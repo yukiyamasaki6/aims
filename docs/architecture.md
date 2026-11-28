@@ -50,7 +50,7 @@
 ## 4. 画面部品の既定
 
 - 開いた直後のフォーカスは、入力欄でなく、開いたもの(ダイアログのポップアップ、パネルの領域)へ置く。スマホでキーボードが勝手に開くのを避けるため。
-- 既定は共通のダイアログ部品(`components/ui/dialog.tsx`)が持ち、個別の画面は上書きしない。入力欄でない先頭の操作へ移す例外は、`DialogContent`の`focusTarget`で明示する。詳細と検査は`features/app/open-focus/`に従う。
+- 既定は共通のダイアログ部品(`components/ui/dialog.tsx`)が持ち、個別の画面は上書きしない。入力欄でない先頭の操作へ移す例外は、`DialogContent`の`focusTarget`で明示する。詳細は`features/app/open-focus/`に従う。
 
 ## 5. テストの状態と資源の境界
 

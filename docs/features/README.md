@@ -6,6 +6,8 @@
 - `requirements.md`: 利用者に保証する要求の正本。目的、要求、対象外を書く。
 - `design.md`: 現在の実現方法と、守るべき判断の理由・見直す条件。経緯（過去の判断、却下案、出典）は書かず、Issue / PR / git履歴を参照する。
 
+`docs/features/`には、`requirements.md`、`design.md`、このREADME以外のファイル(テスト設計など)を置かない。
+
 ## requirements.md の書式
 
 見出しは「目的」「要求」「対象外」の順にする。
