@@ -588,7 +588,7 @@ select is(
 );
 
 select ok(
-  exists (select 1 from auth.users where id = pg_temp.deleted_user() and banned_until = 'infinity' and email is null)
+  exists (select 1 from auth.users where id = pg_temp.deleted_user() and banned_until = '9999-01-01 00:00:00+00' and email is null)
     and exists (select 1 from public.users where id = pg_temp.deleted_user()),
   '匿名化の置き先は、サインインできない(無期限に禁止、メールなし)利用者として、認証とプロフィールの両方に存在する'
 );
