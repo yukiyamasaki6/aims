@@ -14,6 +14,8 @@ concurrency:
   group: deploy-prod-db
   # DBと認証設定の反映を途中で取り消さないため
   cancel-in-progress: false
+  # 本番へ反映しない実行も待機に入るため、後の実行が待機中の実行を取り消さないようにする
+  queue: max
 
 permissions:
   contents: read
@@ -36,6 +38,25 @@ jobs:
         uses: supabase/setup-cli@v1
         with:
           version: 3.1.0
+
+      # 待機や再実行で古くなった内容を本番へ反映しないため、本番への接続の直前に、同じjobで確かめる。
+      - name: Verify latest main commit
+        run: |
+          if [[ $GITHUB_REF != refs/heads/main ]]; then
+            echo "::error::mainブランチ以外の実行は本番に反映しません。反映するには、mainで手動実行してください。"
+            exit 1
+          fi
+          refs=$(git ls-remote origin refs/heads/main) || refs=
+          # 末尾が同じ別の参照も返るため、参照名が完全に一致する行を使う。
+          main_sha=$(awk '$2 == "refs/heads/main" { print $1 }' <<<"$refs")
+          if [[ -z $main_sha ]]; then
+            echo "::error::mainの最新のcommitを確かめられないため、本番に反映しません。反映するには、mainで手動実行してください。"
+            exit 1
+          fi
+          if [[ $GITHUB_SHA != "$main_sha" ]]; then
+            echo "::error::mainの最新のcommitではないため、本番に反映しません。反映するには、mainで手動実行してください。"
+            exit 1
+          fi
 
       - name: Link to Production Project
         run: supabase link --project-ref ${{ vars.SUPABASE_PROD_PROJECT_ID }}
