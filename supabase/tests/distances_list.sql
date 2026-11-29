@@ -60,7 +60,7 @@ declare
   v_row record;
   v_id uuid;
 begin
-  insert into public.rounds (id, name, round_date, created_at, format, bow_type, status, disabled_at)
+  insert into public.rounds (id, name, date, created_at, format, bow_type, status, disabled_at)
   values (v_round, p_alias, p_date, v_created, p_format, p_bow_type, p_status, case when p_disabled then v_created end);
   insert into public.round_users (round_id, user_id, role, shooter_number) values (v_round, pg_temp.id(p_owner), 'owner', 1);
   for v_row in select e.v from jsonb_array_elements(p_rows) with ordinality as e(v, ord) order by e.ord loop
@@ -231,13 +231,13 @@ select is(
 
 select is(
   (select array_agg(k order by k) from jsonb_object_keys(pg_temp.list(null, null, null, null, null, 100) -> 'distances' -> 0) as k),
-  array['bow_type', 'distance', 'format', 'id', 'is_marked', 'name', 'round_date', 'round_id', 'total'],
+  array['bow_type', 'date', 'distance', 'format', 'id', 'is_marked', 'name', 'round_id', 'total'],
   '1件の項目は距離のID・属するラウンドのID・名前・実施日・種別・弓種・距離・無印か・小計だけで、作成時刻・矢・的・距離の番号を含まない'
 );
 
 select is(
   pg_temp.item(pg_temp.list(null, null, null, null, null, 100), 'A2'),
-  jsonb_build_object('id', pg_temp.did('A2'), 'round_id', pg_temp.id('A'), 'name', 'A', 'round_date', '2026-09-10', 'format', 'outdoor', 'bow_type', 'recurve', 'distance', 30, 'is_marked', true, 'total', 320),
+  jsonb_build_object('id', pg_temp.did('A2'), 'round_id', pg_temp.id('A'), 'name', 'A', 'date', '2026-09-10', 'format', 'outdoor', 'bow_type', 'recurve', 'distance', 30, 'is_marked', true, 'total', 320),
   '1件の項目は、距離の値、属するラウンドの名前・実施日・種別・弓種、小計を持つ'
 );
 
@@ -645,8 +645,8 @@ language sql stable
 as $$
   select string_agg(i.alias, ',' order by
     case when p_score_direction is not null then t.total * (case p_score_direction when 'asc' then 1 else -1 end)
-      else (r.round_date - date '2000-01-01') * (case p_date_direction when 'asc' then 1 else -1 end) end,
-    case when p_score_direction is not null then (r.round_date - date '2000-01-01') * (case p_date_direction when 'asc' then 1 else -1 end) else 0 end,
+      else (r.date - date '2000-01-01') * (case p_date_direction when 'asc' then 1 else -1 end) end,
+    case when p_score_direction is not null then (r.date - date '2000-01-01') * (case p_date_direction when 'asc' then 1 else -1 end) else 0 end,
     r.created_at desc, r.id, d.position_key, d.id)
   from public.rounds r
   join public.distances d on d.round_id = r.id and d.disabled_at is null

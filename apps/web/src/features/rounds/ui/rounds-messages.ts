@@ -40,6 +40,16 @@ export const roundsMessages = {
     newRoundTitle: "ラウンドを開始",
     homeInProgressHeading: "入力中のラウンド",
     homeEmpty: "入力中のラウンドはありません",
+    // 点数一覧のCSV出力
+    exportAction: "CSV出力",
+    exportDescription:
+      "フィルターに一致する全ての記録を、CSVファイルで出力します。",
+    exportStopNotice: "画面を閉じると出力は停止されます。",
+    exportRun: "出力",
+    exportProgress: "出力（{percent}%）",
+    exportComplete: "出力が完了しました。",
+    exportEmpty: "フィルターに一致する記録がありません。",
+    exportFailed: "出力に失敗しました。",
     historyEmpty: "該当するラウンドがありません",
     historyEnd: "該当するラウンドは以上です",
     historyEndDistance: "該当する距離は以上です",

@@ -45,10 +45,10 @@ create function pg_temp.mk_round(p_alias text, p_author text, p_status text defa
 language plpgsql
 as $$
 begin
-  insert into public.rounds (id, name, round_date, format, bow_type, status, disabled_at)
+  insert into public.rounds (id, name, date, format, bow_type, status, disabled_at)
   values (pg_temp.uid(p_alias), p_alias, '2026-09-10', 'outdoor', 'recurve', p_status, case when p_disabled then now() end);
   insert into public.round_users (round_id, user_id, role, shooter_number) values (pg_temp.uid(p_alias), pg_temp.uid(p_author), 'owner', 1);
-  insert into public.round_events (event_id, round_id, type, author_id, revision, name, round_date, format, bow_type, status)
+  insert into public.round_events (event_id, round_id, type, author_id, revision, name, date, format, bow_type, status)
   values (pg_temp.uid(p_alias || '.re1'), pg_temp.uid(p_alias), 'CREATED', pg_temp.uid(p_author), 1, p_alias, '2026-09-10', 'outdoor', 'recurve', p_status);
   insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked)
   values (pg_temp.uid(p_alias || '.d'), pg_temp.uid(p_alias), 'a', 70, 12, 3, pg_temp.face(), true);
@@ -531,21 +531,21 @@ select results_eq(
 );
 
 select results_eq(
-  $$select event_id, round_id, type, author_id, revision, name, round_date, format, bow_type, status, set_fields, created_at
+  $$select event_id, round_id, type, author_id, revision, name, date, format, bow_type, status, set_fields, created_at
     from public.round_events where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4']) a) order by event_id$$,
   $$select event_id, round_id, type,
       case when author_id = pg_temp.uid('A') then pg_temp.deleted_user() else author_id end,
-      revision, name, round_date, format, bow_type, status, set_fields, created_at
+      revision, name, date, format, bow_type, status, set_fields, created_at
     from bef_round_events where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4']) a) order by event_id$$,
   'ラウンドの履歴は、利用者が操作者のものだけが削除済みの利用者になり、他の参加者が操作した履歴は変わらない'
 );
 
 select results_eq(
-  $$select r.id, r.name, r.round_date, r.format, r.bow_type, r.status, r.revision, r.disabled_at, r.created_at,
+  $$select r.id, r.name, r.date, r.format, r.bow_type, r.status, r.revision, r.disabled_at, r.created_at,
       d.id, d.round_id, d.position_key, d.distance, d.total_ends, d.arrows_per_end, d.target_face_id, d.is_marked, d.revision, d.disabled_at
     from public.rounds r join public.distances d on d.round_id = r.id
     where r.id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4']) a) order by r.id$$,
-  $$select r.id, r.name, r.round_date, r.format, r.bow_type, r.status, r.revision, r.disabled_at, r.created_at,
+  $$select r.id, r.name, r.date, r.format, r.bow_type, r.status, r.revision, r.disabled_at, r.created_at,
       d.id, d.round_id, d.position_key, d.distance, d.total_ends, d.arrows_per_end, d.target_face_id, d.is_marked, d.revision, d.disabled_at
     from bef_rounds r join bef_distances d on d.round_id = r.id
     where r.id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4']) a) order by r.id$$,

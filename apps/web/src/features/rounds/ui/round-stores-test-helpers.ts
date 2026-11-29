@@ -135,6 +135,10 @@ export function createFakeRoundProcedures() {
         .fn()
         .mockResolvedValue({ status: "created", roundId: "r-1" }),
     },
+    roundExport: {
+      // 既定は永遠に未解決の1個のPromiseを返す(理由は`fetchPresets`と同じ)。
+      exportRounds: vi.fn().mockReturnValue(new Promise<never>(() => {})),
+    },
     presetSaving: {
       savePreset: vi.fn().mockResolvedValue({ status: "saved" }),
     },

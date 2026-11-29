@@ -37,7 +37,7 @@ as $$ select status from public.rounds where id = pg_temp.id(p_alias) $$;
 insert into auth.users (id) values (pg_temp.id('E'));
 
 -- 直接INSERTしたラウンドは、列の既定値の入力中になる。
-insert into public.rounds (id, name, round_date, format, bow_type) values
+insert into public.rounds (id, name, date, format, bow_type) values
   (pg_temp.id('R1'), 'Status 1', '2026-01-01', 'outdoor', 'recurve'),
   (pg_temp.id('R2'), 'Status 2', '2026-01-01', 'outdoor', 'recurve'),
   (pg_temp.id('RD'), 'Status Disabled', '2026-01-01', 'outdoor', 'recurve');

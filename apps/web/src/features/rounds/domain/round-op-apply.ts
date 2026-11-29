@@ -50,7 +50,7 @@ function updateRound(
   const { changes } = operation;
   const keys = Object.entries({
     name: changes.name,
-    round_date: changes.roundDate,
+    date: changes.roundDate,
     format: changes.format,
     bow_type: changes.bowType,
     status: changes.status,
@@ -65,7 +65,7 @@ function updateRound(
   if (fields.has("name") && changes.name !== undefined) {
     next.name = changes.name;
   }
-  if (fields.has("round_date") && changes.roundDate !== undefined) {
+  if (fields.has("date") && changes.roundDate !== undefined) {
     next.roundDate = changes.roundDate;
   }
   if (fields.has("format") && changes.format !== undefined) {

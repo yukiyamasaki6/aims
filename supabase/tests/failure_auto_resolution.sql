@@ -55,7 +55,7 @@ $$;
 insert into auth.users (id) values (pg_temp.id('E')), (pg_temp.id('N'));
 
 -- RF: field（Unmarked距離Uを持つ）。RO: outdoor。S: 矢あり（6x6）。X: 矢を取り消した（6x6）。
-insert into public.rounds (id, name, round_date, format, bow_type) values
+insert into public.rounds (id, name, date, format, bow_type) values
   (pg_temp.id('RF'), 'Auto Field', '2026-01-01', 'field', 'recurve'),
   (pg_temp.id('RO'), 'Auto Outdoor', '2026-01-01', 'outdoor', 'recurve');
 -- 操作するEは代理の人で、矢は射つ人Nの射手1に記録する。

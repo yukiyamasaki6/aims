@@ -277,7 +277,7 @@ describe("roundsPageOf: ラウンド単位の項目", () => {
     const summary: ServerRoundSummary = {
       id: "round-2",
       name: "午後練習",
-      round_date: "2026-09-16",
+      date: "2026-09-16",
       format: "indoor",
       bow_type: "compound",
       total: 640,
@@ -310,7 +310,7 @@ describe("roundsPageOf", () => {
   const summary = (id: string): ServerRoundSummary => ({
     id,
     name: id,
-    round_date: "2026-09-16",
+    date: "2026-09-16",
     format: "outdoor",
     bow_type: "recurve",
     total: 500,
@@ -347,7 +347,7 @@ describe("roundsPageOf: 距離単位", () => {
     id,
     round_id: roundId,
     name: `${roundId}の名前`,
-    round_date: "2026-09-16",
+    date: "2026-09-16",
     format: "outdoor",
     bow_type: "recurve",
     distance,

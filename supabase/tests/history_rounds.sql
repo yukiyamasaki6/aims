@@ -38,7 +38,7 @@ declare
   v_round uuid := pg_temp.id(p_alias);
   v_created timestamptz := (p_date + time '09:00') at time zone 'UTC';
 begin
-  insert into public.rounds (id, name, round_date, created_at, format, bow_type, status, disabled_at)
+  insert into public.rounds (id, name, date, created_at, format, bow_type, status, disabled_at)
   values (v_round, p_alias, p_date, v_created, p_format, p_bow_type, p_status, case when p_disabled then v_created end);
   insert into public.round_users (round_id, user_id, role, shooter_number) values (v_round, pg_temp.id(p_owner), 'owner', 1);
   insert into public.distances (round_id, position_key, distance, total_ends, arrows_per_end, target_face_id)

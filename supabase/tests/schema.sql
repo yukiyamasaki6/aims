@@ -9,7 +9,7 @@ values ('77777777-7777-7777-7777-777777777777');
 
 select set_config('request.jwt.claim.sub', '77777777-7777-7777-7777-777777777777', true);
 
-insert into public.rounds (id, name, round_date, format, bow_type)
+insert into public.rounds (id, name, date, format, bow_type)
 values ('88888888-8888-8888-8888-888888888888', 'Flexible scores', current_date, 'outdoor', 'recurve');
 
 insert into public.round_users (round_id, user_id, role, shooter_number)

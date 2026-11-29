@@ -42,6 +42,8 @@ type Responses = {
   preset_rounds?: DbResponse;
   rounds_list?: DbResponse;
   distances_list?: DbResponse;
+  // 出力の関数(rounds_export、distances_export)の応答。
+  exports?: DbResponse;
 };
 
 // データベースの境界を、表ごとの応答を返し、受けた問い合わせを記録するゲートウェイで模す。
@@ -63,8 +65,12 @@ function makeDatabase(responses: Responses) {
       throw new Error("取得は削除を使わない");
     },
     async rpc(name, args) {
+      if (name === "rounds_export" || name === "distances_export") {
+        rpcCalls.push({ name, args: args as Record<string, unknown> });
+        return (responses.exports ?? ok({ ids: [], items: [] })) as never;
+      }
       if (name !== "rounds_list" && name !== "distances_list")
-        throw new Error("取得は履歴以外のRPCを使わない");
+        throw new Error("取得は履歴と出力以外のRPCを使わない");
       rpcCalls.push({ name, args: args as Record<string, unknown> });
       // 応答の型は呼び出しごとの生成型で、ここでは値だけを返す。
       if (name === "distances_list") {
@@ -104,7 +110,7 @@ const shotA = {
 const round = {
   id: "round-1",
   name: "午前練習",
-  round_date: "2026-09-15",
+  date: "2026-09-15",
   format: "outdoor",
   bow_type: "recurve",
   status: "completed",
@@ -148,7 +154,7 @@ describe("roundDetail", () => {
       {
         table: "rounds",
         columns:
-          "id, name, round_date, format, bow_type, status, revision, round_users(shooter_number, user_id, role), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, revision, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, revision, disabled_at))",
+          "id, name, date, format, bow_type, status, revision, round_users(shooter_number, user_id, role), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, revision, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, revision, disabled_at))",
         filters: [
           { op: "eq", column: "id", value: "round-1" },
           { op: "is", column: "disabled_at", value: null },
@@ -430,6 +436,211 @@ describe("roundDetails", () => {
   });
 });
 
+describe("exportPage", () => {
+  const specified: Omit<HistoryCondition, "unit"> = {
+    dateDirection: "asc",
+    scoreDirection: "desc",
+    format: "outdoor",
+    bowType: "compound",
+    dateFrom: "2026-05-01",
+    dateTo: "2026-05-31",
+    scoreMin: 0,
+    scoreMax: 600,
+    distances: [{ distance: 70, arrowsPerEnd: 6, targetFaceId: "face-1" }],
+    distanceRow: { distance: 50, arrowsPerEnd: null, targetFaceId: null },
+  };
+  const { unit: _unit, ...unspecified } = DEFAULT_HISTORY_CONDITION;
+
+  // 一覧と出力で同じになるはずの、条件の引数。
+  const conditionArgs = (args: Record<string, unknown>) => {
+    const { p_after_id, p_ids, p_limit, ...rest } = args;
+    return rest;
+  };
+
+  it.each([
+    ["round", "rounds_export", "指定あり", specified],
+    ["round", "rounds_export", "指定なし", unspecified],
+    ["distance", "distances_export", "指定あり", specified],
+    ["distance", "distances_export", "指定なし", unspecified],
+  ] as const)(
+    "%s単位は%sを、一覧と同じ条件の引数と件数で、続きの起点を渡さずに呼ぶ(条件の%s)",
+    async (unit, name, _, filters) => {
+      // Given
+      const database = makeDatabase({ rounds: ok([]), target_faces: ok([]) });
+      const queries = database.createQueries();
+      const condition: HistoryCondition = { ...filters, unit };
+      await queries.roundsList({ condition, after: null, size: 10 });
+
+      // When
+      await queries.exportPage({ condition, ids: null, size: 500 });
+
+      // Then
+      const [listed, exported] = database.rpcCalls;
+      expect(database.rpcCalls).toHaveLength(2);
+      expect(exported.name).toBe(name);
+      expect(conditionArgs(exported.args)).toEqual(conditionArgs(listed.args));
+      expect(exported.args).not.toHaveProperty("p_after_id");
+      expect(exported.args.p_limit).toBe(500);
+      expect("p_distance" in exported.args).toBe(
+        unit === "distance" && filters.distanceRow !== null,
+      );
+    },
+  );
+
+  it.each([
+    ["初回はIDの組を指定せずに", null],
+    ["続きは指定したIDを順のまま渡して", ["id-3", "id-1", "id-2"]],
+  ])("%s呼ぶ", async (_, ids) => {
+    // Given
+    const database = makeDatabase({ rounds: ok([]), target_faces: ok([]) });
+
+    // When
+    await database
+      .createQueries()
+      .exportPage({ condition: DEFAULT_HISTORY_CONDITION, ids, size: 500 });
+
+    // Then
+    expect(database.rpcCalls[0].args.p_ids).toEqual(ids);
+  });
+
+  it("応答の項目、距離、矢を、値と順を保った出力の項目の形にし、IDを持つ", async () => {
+    // Given
+    const database = makeDatabase({
+      rounds: ok([]),
+      target_faces: ok([]),
+      exports: ok({
+        ids: ["round-2", "round-1"],
+        items: [
+          [
+            "round-2",
+            "午後練習",
+            "2026-11-20",
+            "field",
+            "barebow",
+            [
+              [
+                1,
+                true,
+                50,
+                3,
+                12,
+                "face-1",
+                [
+                  [2, 3, "6", 6],
+                  [10, 1, "M", 0],
+                ],
+              ],
+              [2, false, null, 3, 12, "face-2", []],
+            ],
+          ],
+          ["round-1", "", "2026-11-01", "outdoor", "recurve", []],
+        ],
+      }),
+    });
+
+    // When
+    const response = await database.createQueries().exportPage({
+      condition: DEFAULT_HISTORY_CONDITION,
+      ids: null,
+      size: 500,
+    });
+
+    // Then
+    expect(response).toEqual({
+      status: "ok",
+      data: {
+        ids: ["round-2", "round-1"],
+        items: [
+          {
+            roundId: "round-2",
+            name: "午後練習",
+            roundDate: "2026-11-20",
+            format: "field",
+            bowType: "barebow",
+            distances: [
+              {
+                number: 1,
+                isMarked: true,
+                distance: 50,
+                arrowsPerEnd: 3,
+                totalEnds: 12,
+                targetFaceId: "face-1",
+                shots: [
+                  { endNumber: 2, shotNumber: 3, scoreStr: "6", scoreInt: 6 },
+                  { endNumber: 10, shotNumber: 1, scoreStr: "M", scoreInt: 0 },
+                ],
+              },
+              {
+                number: 2,
+                isMarked: false,
+                distance: null,
+                arrowsPerEnd: 3,
+                totalEnds: 12,
+                targetFaceId: "face-2",
+                shots: [],
+              },
+            ],
+          },
+          {
+            roundId: "round-1",
+            name: "",
+            roundDate: "2026-11-01",
+            format: "outdoor",
+            bowType: "recurve",
+            distances: [],
+          },
+        ],
+      },
+    });
+  });
+
+  it("空の結果は、空のIDと項目にする", async () => {
+    // Given
+    const database = makeDatabase({
+      rounds: ok([]),
+      target_faces: ok([]),
+      exports: ok({ ids: [], items: [] }),
+    });
+
+    // When
+    const response = await database.createQueries().exportPage({
+      condition: DEFAULT_HISTORY_CONDITION,
+      ids: null,
+      size: 500,
+    });
+
+    // Then
+    expect(response).toEqual({ status: "ok", data: { ids: [], items: [] } });
+  });
+
+  it.each([
+    ["通信失敗", failed(0), "comm-failure"],
+    [
+      "認証の拒否",
+      failed(401, { code: "PGRST301", message: "jwt" }),
+      "auth-rejected",
+    ],
+    ["サーバーの失敗", failed(500, { message: "x" }), "failed"],
+  ])("%sは、失敗の結果にして項目を返さない", async (_, failure, status) => {
+    // Given
+    const database = makeDatabase({
+      rounds: ok([]),
+      target_faces: ok([]),
+      exports: failure,
+    });
+
+    // When
+    const response = await database.createQueries().exportPage({
+      condition: DEFAULT_HISTORY_CONDITION,
+      ids: null,
+      size: 500,
+    });
+
+    // Then
+    expect(response).toEqual({ status });
+  });
+});
+
 describe("targetFaces", () => {
   it("全ての的を、ラウンドを取得せずに1回の問い合わせで得る", async () => {
     // Given
@@ -682,7 +893,7 @@ describe("roundsList", () => {
       {
         id: "round-1",
         name: "午前練習",
-        round_date: "2026-09-15",
+        date: "2026-09-15",
         format: "outdoor",
         bow_type: "recurve",
         total: 640,
@@ -885,7 +1096,7 @@ describe("roundsList: 距離単位", () => {
         id: "d-1",
         round_id: "round-1",
         name: "午前練習",
-        round_date: "2026-09-15",
+        date: "2026-09-15",
         format: "outdoor",
         bow_type: "recurve",
         distance: 50,

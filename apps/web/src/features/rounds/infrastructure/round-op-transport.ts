@@ -73,7 +73,7 @@ function outcomeOf(
 function roundChangesToJson(changes: RoundChanges): Json {
   const json: { [key: string]: Json } = {};
   if (changes.name !== undefined) json.name = changes.name;
-  if (changes.roundDate !== undefined) json.round_date = changes.roundDate;
+  if (changes.roundDate !== undefined) json.date = changes.roundDate;
   if (changes.format !== undefined) json.format = changes.format;
   if (changes.bowType !== undefined) json.bow_type = changes.bowType;
   if (changes.status !== undefined) json.status = changes.status;
@@ -141,7 +141,7 @@ async function sendRoundOperation(
           p_round_event_id: operation.eventId,
           p_id: operation.roundId,
           p_name: operation.name,
-          p_round_date: operation.roundDate,
+          p_date: operation.roundDate,
           p_format: operation.format,
           p_bow_type: operation.bowType,
           p_distances: operation.distances.map((d) => ({

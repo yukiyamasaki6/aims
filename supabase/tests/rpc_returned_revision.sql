@@ -61,7 +61,7 @@ as $$ select (p_result ->> 'revision')::bigint $$;
 insert into auth.users (id) values (pg_temp.id('E')), (pg_temp.id('N'));
 
 -- R1: outdoor。D1は矢なし、D2は矢あり。R2: field。
-insert into public.rounds (id, name, round_date, format, bow_type) values
+insert into public.rounds (id, name, date, format, bow_type) values
   (pg_temp.id('R1'), 'Rev Outdoor', '2026-01-01', 'outdoor', 'recurve'),
   (pg_temp.id('R2'), 'Rev Field', '2026-01-01', 'field', 'recurve');
 insert into public.round_users (round_id, user_id, role, shooter_number) values
@@ -94,13 +94,13 @@ select is(
 );
 
 select is(
-  pg_temp.rev(public.update_round(pg_temp.ev(1), pg_temp.id('R1'), '{"name":"Rev Outdoor 2","round_date":"2026-01-02"}'::jsonb)),
+  pg_temp.rev(public.update_round(pg_temp.ev(1), pg_temp.id('R1'), '{"name":"Rev Outdoor 2","date":"2026-01-02"}'::jsonb)),
   2::bigint,
   'update_roundは確定したラウンドのrevisionを返す'
 );
 select is(
-  public.update_round(pg_temp.ev(1), pg_temp.id('R1'), '{"name":"Rev Outdoor 2","round_date":"2026-01-02"}'::jsonb),
-  '{"revision":2,"applied":true,"applied_fields":["name","round_date"],"rejected_fields":[],"reason":null}'::jsonb,
+  public.update_round(pg_temp.ev(1), pg_temp.id('R1'), '{"name":"Rev Outdoor 2","date":"2026-01-02"}'::jsonb),
+  '{"revision":2,"applied":true,"applied_fields":["name","date"],"rejected_fields":[],"reason":null}'::jsonb,
   'update_roundの同じevent_idの再送は、既存のrevisionと効いた項目を返す'
 );
 select is(

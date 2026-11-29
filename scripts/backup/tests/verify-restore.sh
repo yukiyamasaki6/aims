@@ -161,7 +161,7 @@ create temp table ids as select '$keep_id'::uuid as keep, '$gone_id'::uuid as go
 -- a1: keepだけのラウンド。b1: goneだけが射つ人のラウンド。
 -- b2: 射つ人keep・gone・gone2、代理の人delegate、欠番(4)のある紐づかない射手5がいるラウンド。
 -- b5: 射つ人keepとcancelledのラウンド(射手は1と4)。
-insert into rounds (id, name, round_date, format, bow_type, status) values
+insert into rounds (id, name, date, format, bow_type, status) values
   ('00000000-0000-4000-8000-0000000000a1', 'keep round', '2026-09-10', 'outdoor', 'recurve', 'in_progress'),
   ('00000000-0000-4000-8000-0000000000b1', 'gone solo', '2026-09-10', 'outdoor', 'recurve', 'completed'),
   ('00000000-0000-4000-8000-0000000000b2', 'gone shared', '2026-09-10', 'outdoor', 'recurve', 'completed'),

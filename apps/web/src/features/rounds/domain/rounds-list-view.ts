@@ -25,6 +25,24 @@ export function homeView(
   );
 }
 
+// 履歴と出力で除くラウンドを決める端末の状態。端末の入力中、この画面で削除したID、一覧の取得時に求めた削除済みID。
+export type RoundExclusions = {
+  local: LocalRoundsList;
+  removed: ReadonlySet<string>;
+  deleted: ReadonlySet<string>;
+};
+
+// 端末の状態で除くラウンドの判定。
+export function excludedRoundJudge({
+  local,
+  removed,
+  deleted,
+}: RoundExclusions): (roundId: string) => boolean {
+  const inProgress = new Set(local.inProgress.map((round) => round.id));
+  return (roundId) =>
+    inProgress.has(roundId) || deleted.has(roundId) || removed.has(roundId);
+}
+
 export type HistoryView =
   // 先頭のページの取得が成功し、端末の入力中を読み終えている。`rounds`は連結したページから除外した後の項目(ラウンド単位ではラウンド、距離単位では距離)で、0件もありうる。`hasMore`は続きの有無。
   | { rounds: HistoryListItem[]; hasMore: boolean; rest: null }
@@ -47,14 +65,13 @@ export function historyView(
   if (local === null || condition === null) {
     return { rounds: null, hasMore: false, rest: { status: "loading" } };
   }
-  const inProgress = new Set(local.inProgress.map((round) => round.id));
-  const rounds = view.data.items.filter((item) => {
-    const roundId = roundIdOfItem(item);
-    return (
-      !inProgress.has(roundId) &&
-      !view.data.deleted.has(roundId) &&
-      !removed.has(roundId)
-    );
+  const isExcluded = excludedRoundJudge({
+    local,
+    removed,
+    deleted: view.data.deleted,
   });
+  const rounds = view.data.items.filter(
+    (item) => !isExcluded(roundIdOfItem(item)),
+  );
   return { rounds, hasMore: view.data.hasMore, rest: null };
 }
