@@ -100,7 +100,7 @@ insert into auth.users (id) select id from hv_id where alias in ('E', 'A', 'X', 
 -- R3: Eのみ。削除済み。削除済みの距離D3と、削除済みの矢S3を持つ。
 -- R4: 別の利用者Yのみ。E・A・Xとも参加しない。距離D4と矢S4を持つ。
 -- 矢はエンドの全矢を満たさないが、見える範囲の確認に必要な最小本数にする。
-insert into public.rounds (id, name, round_date, format, bow_type, status, disabled_at) values
+insert into public.rounds (id, name, date, format, bow_type, status, disabled_at) values
   (pg_temp.id('R1'), 'R1', '2026-10-01', 'outdoor', 'recurve', 'completed', null),
   (pg_temp.id('R2'), 'R2', '2026-10-02', 'outdoor', 'recurve', 'in_progress', null),
   (pg_temp.id('R3'), 'R3', '2026-10-03', 'outdoor', 'recurve', 'completed', '2026-10-04 00:00+00'),
@@ -130,7 +130,7 @@ from (values
 ) as v (cell, round, shooter, score_str, score_int, disabled_at)
 join hv_cell c on c.alias = v.cell;
 
-insert into public.round_events (event_id, round_id, type, author_id, revision, name, round_date, format, bow_type)
+insert into public.round_events (event_id, round_id, type, author_id, revision, name, date, format, bow_type)
 select pg_temp.id(v.event), pg_temp.id(v.round), 'CREATED', pg_temp.id(v.author), 1, v.round, '2026-10-01', 'outdoor', 'recurve'
 from (values ('RE1', 'R1', 'E'), ('RE3', 'R3', 'E'), ('RE4', 'R4', 'Y')) as v (event, round, author);
 

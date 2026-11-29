@@ -46,7 +46,7 @@ erDiagram
     rounds {
         uuid id PK "サロゲートID"
         string name "タイトル（例: 第2回紅白戦、自主練）"
-        date round_date "記録日"
+        date date "記録日"
         string format "種別 [CHECK: outdoor / indoor / field]"
         string bow_type "弓種 [CHECK: recurve / compound / barebow]"
         string status "状態 [NOT NULL] [DEFAULT: in_progress] [CHECK: in_progress / completed]"
@@ -99,7 +99,7 @@ erDiagram
         bigint revision UK "サーバー確定順 [NOT NULL] [CHECK: >= 1] [UK: (round_id, revision)]"
         text_array set_fields "UPDATEDで効いた項目 [DB制約でなくRPCが保つ形。UPDATED: 必須。空でなく、挙げた項目の値が非NULL / CREATED・DISABLED: NULL]"
         string name "rounds.nameと同じ制約 [DB制約でなくRPCが保つ形。CREATED: 必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
-        date round_date "rounds.round_dateと同じ制約 [DB制約でなくRPCが保つ形。CREATED: 必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
+        date date "rounds.dateと同じ制約 [DB制約でなくRPCが保つ形。CREATED: 必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
         string format "rounds.formatと同じ制約 [DB制約でなくRPCが保つ形。CREATED: 必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
         string bow_type "rounds.bow_typeと同じ制約 [DB制約でなくRPCが保つ形。CREATED: 必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
         string status "rounds.statusと同じ制約 [DB制約でなくRPCが保つ形。UPDATED: set_fieldsにstatusを含むとき必須 / それ以外: NULL]"

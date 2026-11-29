@@ -130,7 +130,7 @@ describe("baseOfServerRound", () => {
   const serverRound: ServerRound = {
     id: "round-1",
     name: config.name,
-    round_date: config.roundDate,
+    date: config.roundDate,
     format: config.format,
     bow_type: config.bowType,
     status: "completed",
@@ -228,7 +228,7 @@ describe("取得した取り消し済みの矢", () => {
   const fetched: ServerRound = {
     id: "round-1",
     name: config.name,
-    round_date: config.roundDate,
+    date: config.roundDate,
     format: config.format,
     bow_type: config.bowType,
     status: "in_progress",

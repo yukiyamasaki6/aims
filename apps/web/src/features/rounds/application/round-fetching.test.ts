@@ -15,6 +15,7 @@ import {
 } from "../domain/history-view-state";
 import type { PresetRecord, Presets } from "../domain/preset";
 import type { QueryFailure, QueryOutcome } from "../domain/query-outcome";
+import { exportItem } from "../domain/round-export-test-helpers";
 import type { ServerHistoryPage } from "../domain/round-list";
 import type { ServerRound } from "../domain/round-tables";
 import type { TargetFaceOption } from "../domain/target-face";
@@ -64,7 +65,7 @@ const shotA = {
 const serverRound: ServerRound = {
   id: "round-1",
   name: "午前練習",
-  round_date: "2026-09-15",
+  date: "2026-09-15",
   format: "outdoor",
   bow_type: "recurve",
   status: "completed",
@@ -159,6 +160,9 @@ function setup(
     roundDetail: vi.fn(async () => okResponse(serverRound)),
     roundDetails: vi.fn(async () =>
       okResponse({ rounds: [serverRound], targetFaces: [] }),
+    ),
+    exportPage: vi.fn(async () =>
+      okResponse({ ids: ["round-1"], items: [exportItem("round-1")] }),
     ),
     targetFaces: vi.fn(async () => okResponse<TargetFaceOption[]>([])),
     presets: vi.fn(async () => okResponse<PresetRecord[]>([])),
@@ -308,7 +312,7 @@ describe("fetchRoundDetail", () => {
         data: {
           id: "round-1",
           name: "午前練習",
-          round_date: "2026-09-15",
+          date: "2026-09-15",
           format: "outdoor",
           bow_type: "recurve",
           status: "completed",
@@ -763,6 +767,34 @@ describe("fetchRoundDetails", () => {
   });
 });
 
+describe("fetchExportPage", () => {
+  it("出力の1回分として、IDと項目を返す", async () => {
+    // Given
+    const page = {
+      ids: ["round-1", "round-2"],
+      items: [exportItem("round-1")],
+    };
+    const { fetching, queries } = setup({
+      queries: { exportPage: vi.fn(async () => okResponse(page)) },
+    });
+
+    // When
+    const result = await fetching.fetchExportPage(
+      DEFAULT_HISTORY_CONDITION,
+      null,
+      500,
+    );
+
+    // Then
+    expect(result).toEqual({ status: "ok", data: page });
+    expect(queries.exportPage).toHaveBeenCalledExactlyOnceWith({
+      condition: DEFAULT_HISTORY_CONDITION,
+      ids: null,
+      size: 500,
+    });
+  });
+});
+
 describe("savedTargetFaces", () => {
   it("端末に保存した的の一覧を返す。無ければnullを返す", () => {
     // Given
@@ -784,7 +816,7 @@ describe("fetchRoundsList", () => {
   const summary = (id: string, total: number) => ({
     id,
     name: `ラウンド${id}`,
-    round_date: "2026-09-15",
+    date: "2026-09-15",
     format: "outdoor",
     bow_type: "recurve",
     total,

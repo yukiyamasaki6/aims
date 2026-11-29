@@ -62,7 +62,7 @@ as $$ select id from rpc_id where alias = p_alias $$;
 insert into auth.users (id) values (pg_temp.id('E')), (pg_temp.id('A')), (pg_temp.id('N'));
 
 -- 既存の状態はイベントログと射影を揃えて、RPCを経由せず接続ロールで直接INSERTする。
-insert into public.rounds (id, name, round_date, format, bow_type) values
+insert into public.rounds (id, name, date, format, bow_type) values
   (pg_temp.id('R1'), 'Matrix Outdoor', '2026-01-01', 'outdoor', 'recurve'),
   (pg_temp.id('R2'), 'Matrix Field', '2026-01-01', 'field', 'recurve');
 
@@ -74,7 +74,7 @@ insert into public.round_users (round_id, user_id, role, shooter_number) values
   (pg_temp.id('R2'), pg_temp.id('A'), 'editor', null),
   (pg_temp.id('R2'), null, null, 2);
 
-insert into public.round_events (event_id, round_id, type, author_id, revision, name, round_date, format, bow_type) values
+insert into public.round_events (event_id, round_id, type, author_id, revision, name, date, format, bow_type) values
   ('c0000000-0000-0000-0000-00000000f001', pg_temp.id('R1'), 'CREATED', pg_temp.id('E'), 1, 'Matrix Outdoor', '2026-01-01', 'outdoor', 'recurve'),
   ('c0000000-0000-0000-0000-00000000f002', pg_temp.id('R2'), 'CREATED', pg_temp.id('E'), 1, 'Matrix Field', '2026-01-01', 'field', 'recurve');
 
@@ -124,10 +124,10 @@ $$;
 create temp table rpc_default (fn text primary key, args jsonb not null, element jsonb not null default '{}');
 insert into rpc_default (fn, args, element) values
   ('create_round',
-    '{"p_round_event_id":"@EV1","p_id":"@RN","p_name":"Matrix New Round","p_round_date":"2026-01-01","p_format":"outdoor","p_bow_type":"recurve","p_distances":[{}]}',
+    '{"p_round_event_id":"@EV1","p_id":"@RN","p_name":"Matrix New Round","p_date":"2026-01-01","p_format":"outdoor","p_bow_type":"recurve","p_distances":[{}]}',
     '{"p_distances":{"distance_event_id":"@DEV","id":"@DN","position_key":"a","distance":70,"is_marked":true,"total_ends":6,"arrows_per_end":6,"target_face_id":"@F1"}}'),
   ('update_round',
-    '{"p_round_event_id":"@EV1","p_round_id":"@R1","p_changes":{"name":"Renamed Round","round_date":"2026-02-02","format":"indoor","bow_type":"compound"}}',
+    '{"p_round_event_id":"@EV1","p_round_id":"@R1","p_changes":{"name":"Renamed Round","date":"2026-02-02","format":"indoor","bow_type":"compound"}}',
     '{}'),
   ('create_distance',
     '{"p_distance_event_id":"@EV1","p_id":"@DN","p_round_id":"@R1","p_position_key":"c","p_distance":30,"p_total_ends":4,"p_arrows_per_end":3,"p_target_face_id":"@F2","p_is_marked":true}',
@@ -184,7 +184,7 @@ as $$
   select coalesce((
     select format('events=%s revision=%s name=%s date=%s format=%s bow=%s disabled=%s',
       (select count(*) from round_events where round_id = r.id),
-      r.revision, r.name, r.round_date, r.format, r.bow_type, (r.disabled_at is not null)::text)
+      r.revision, r.name, r.date, r.format, r.bow_type, (r.disabled_at is not null)::text)
     from rounds r where r.id = pg_temp.id(p_alias)
   ), 'round=absent')
 $$;
@@ -244,7 +244,7 @@ language sql stable
 as $$
   select format('%s round=[%s] rounds=%s round_events=%s owners=%s distances=%s distance_events=%s list=[%s]',
     pg_temp.res(p_returned),
-    coalesce((select format('%s/%s/%s/%s', name, round_date, format, bow_type) from rounds where id = pg_temp.id('RN')), '-'),
+    coalesce((select format('%s/%s/%s/%s', name, date, format, bow_type) from rounds where id = pg_temp.id('RN')), '-'),
     (select count(*) from rounds where id = pg_temp.id('RN')),
     (select count(*) from round_events where round_id = pg_temp.id('RN')),
     (select count(*) from round_users where round_id = pg_temp.id('RN') and user_id = pg_temp.id('E') and role = 'owner' and shooter_number = 1),
@@ -372,7 +372,7 @@ insert into rpc_call (rpc, aspect, variant, setup, call, repeat, probe) values
   ('create_round', 'invalid', 'invalid_bow_type', null, pg_temp.q('create_round', '{"p_bow_type":"invalid"}'), 1, 'select pg_temp.st_create_round($1)'),
   ('create_round', 'invalid', 'name_51_chars', null, pg_temp.q('create_round', jsonb_build_object('p_name', repeat('a', 51))), 1, 'select pg_temp.st_create_round($1)'),
   ('create_round', 'invalid', 'missing_name', null, pg_temp.q('create_round', '{"p_name":null}'), 1, 'select pg_temp.st_create_round($1)'),
-  ('create_round', 'invalid', 'missing_round_date', null, pg_temp.q('create_round', '{"p_round_date":null}'), 1, 'select pg_temp.st_create_round($1)'),
+  ('create_round', 'invalid', 'missing_date', null, pg_temp.q('create_round', '{"p_date":null}'), 1, 'select pg_temp.st_create_round($1)'),
   ('create_round', 'invalid', 'missing_format', null, pg_temp.q('create_round', '{"p_format":null}'), 1, 'select pg_temp.st_create_round($1)'),
   ('create_round', 'invalid', 'missing_bow_type', null, pg_temp.q('create_round', '{"p_bow_type":null}'), 1, 'select pg_temp.st_create_round($1)'),
   ('create_round', 'invalid', 'missing_target_face', null, pg_temp.q('create_round', '{"p_distances":[{"target_face_id":null}]}'), 1, 'select pg_temp.st_create_round($1)'),
@@ -412,10 +412,10 @@ insert into rpc_call (rpc, aspect, variant, setup, call, repeat, probe) values
   ('update_round', 'invalid', 'invalid_bow_type', null, pg_temp.q('update_round', '{"p_round_id":"@R1","p_round_event_id":"@EV1","p_changes":{"bow_type":"invalid"}}'), 1, $$select pg_temp.st_round('R1') || ' ' || pg_temp.res($1)$$),
   ('update_round', 'invalid', 'name_51_chars', null, pg_temp.q('update_round', jsonb_build_object('p_changes', jsonb_build_object('name', repeat('a', 51)))), 1, $$select pg_temp.st_round('R1') || ' ' || pg_temp.res($1)$$),
   ('update_round', 'invalid', 'missing_name', null, pg_temp.q('update_round', '{"p_round_id":"@R1","p_round_event_id":"@EV1","p_changes":{"name":null}}'), 1, $$select pg_temp.st_round('R1') || ' ' || pg_temp.res($1)$$),
-  ('update_round', 'invalid', 'missing_round_date', null, pg_temp.q('update_round', '{"p_round_id":"@R1","p_round_event_id":"@EV1","p_changes":{"round_date":null}}'), 1, $$select pg_temp.st_round('R1') || ' ' || pg_temp.res($1)$$),
+  ('update_round', 'invalid', 'missing_date', null, pg_temp.q('update_round', '{"p_round_id":"@R1","p_round_event_id":"@EV1","p_changes":{"date":null}}'), 1, $$select pg_temp.st_round('R1') || ' ' || pg_temp.res($1)$$),
   ('update_round', 'invalid', 'missing_format', null, pg_temp.q('update_round', '{"p_round_id":"@R1","p_round_event_id":"@EV1","p_changes":{"format":null}}'), 1, $$select pg_temp.st_round('R1') || ' ' || pg_temp.res($1)$$),
   ('update_round', 'invalid', 'missing_bow_type', null, pg_temp.q('update_round', '{"p_round_id":"@R1","p_round_event_id":"@EV1","p_changes":{"bow_type":null}}'), 1, $$select pg_temp.st_round('R1') || ' ' || pg_temp.res($1)$$),
-  ('update_round', 'invalid', 'invalid_round_date', null, pg_temp.q('update_round', '{"p_round_id":"@R1","p_round_event_id":"@EV1","p_changes":{"round_date":"2026-02-30"}}'), 1, $$select pg_temp.st_round('R1') || ' ' || pg_temp.res($1)$$),
+  ('update_round', 'invalid', 'invalid_date', null, pg_temp.q('update_round', '{"p_round_id":"@R1","p_round_event_id":"@EV1","p_changes":{"date":"2026-02-30"}}'), 1, $$select pg_temp.st_round('R1') || ' ' || pg_temp.res($1)$$),
   ('update_round', 'invalid', 'unknown_key', null, pg_temp.q('update_round', '{"p_round_id":"@R1","p_round_event_id":"@EV1","p_changes":{"unknown":1}}'), 1, $$select pg_temp.st_round('R1') || ' ' || pg_temp.res($1)$$),
   ('update_round', 'invalid', 'empty_changes', null, pg_temp.q('update_round', '{"p_round_id":"@R1","p_round_event_id":"@EV1","p_changes":{}}'), 1, $$select pg_temp.st_round('R1') || ' ' || pg_temp.res($1)$$),
   ('update_round', 'idempotent', 'replay', null, pg_temp.q('update_round'), 2, $$select pg_temp.st_round('R1') || ' ' || pg_temp.res($1)$$),
@@ -594,7 +594,7 @@ insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
   ('create_round', 'invalid', 'invalid_bow_type', 'shooter', 'error:[PT422]弓種が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 distances=0 distance_events=0 list=[]'),
   ('create_round', 'invalid', 'name_51_chars', 'shooter', 'error:[PT422]ラウンドの指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 distances=0 distance_events=0 list=[]'),
   ('create_round', 'invalid', 'missing_name', 'shooter', 'error:[PT422]ラウンドの指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'missing_round_date', 'shooter', 'error:[PT422]ラウンドの指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'missing_date', 'shooter', 'error:[PT422]ラウンドの指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 distances=0 distance_events=0 list=[]'),
   ('create_round', 'invalid', 'missing_format', 'shooter', 'error:[PT422]ラウンドの指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 distances=0 distance_events=0 list=[]'),
   ('create_round', 'invalid', 'missing_bow_type', 'shooter', 'error:[PT422]ラウンドの指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 distances=0 distance_events=0 list=[]'),
   ('create_round', 'invalid', 'missing_target_face', 'shooter', 'error:[PT422]距離の指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 distances=0 distance_events=0 list=[]'),
@@ -620,8 +620,8 @@ insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
   ('create_round', 'invalid', 'second_distance_over_limit', 'shooter', 'error:[PT422]距離・総エンド数・矢数が上限を超えています。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 distances=0 distance_events=0 list=[]'),
   ('create_round', 'idempotent', 'replay', 'shooter', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve] rounds=1 round_events=1 owners=1 distances=1 distance_events=1 list=[a:70:true:6x6:0001:40]'),
 
-  ('update_round', 'success', 'default', 'shooter', 'ok', 'events=2 revision=2 name=Renamed Round date=2026-02-02 format=indoor bow=compound disabled=false ret=applied fields=name,round_date,format,bow_type'),
-  ('update_round', 'success', 'default', 'delegate', 'ok', 'events=2 revision=2 name=Renamed Round date=2026-02-02 format=indoor bow=compound disabled=false ret=applied fields=name,round_date,format,bow_type'),
+  ('update_round', 'success', 'default', 'shooter', 'ok', 'events=2 revision=2 name=Renamed Round date=2026-02-02 format=indoor bow=compound disabled=false ret=applied fields=name,date,format,bow_type'),
+  ('update_round', 'success', 'default', 'delegate', 'ok', 'events=2 revision=2 name=Renamed Round date=2026-02-02 format=indoor bow=compound disabled=false ret=applied fields=name,date,format,bow_type'),
   ('update_round', 'success', 'status', 'shooter', 'ok', 'events=2 revision=2 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false status=completed ret=applied fields=status'),
   ('update_round', 'success', 'status', 'delegate', 'ok', 'events=2 revision=2 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false status=completed ret=applied fields=status'),
   ('update_round', 'success', 'name_only', 'shooter', 'ok', 'events=2 revision=2 name=Only Name date=2026-01-01 format=outdoor bow=recurve disabled=false ret=applied fields=name'),
@@ -636,13 +636,13 @@ insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
   ('update_round', 'invalid', 'invalid_bow_type', 'shooter', 'error:[PT422]弓種が不正です。', 'events=1 revision=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
   ('update_round', 'invalid', 'name_51_chars', 'shooter', 'error:[PT422]ラウンド名が不正です。', 'events=1 revision=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
   ('update_round', 'invalid', 'missing_name', 'shooter', 'error:[PT422]ラウンド名が不正です。', 'events=1 revision=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
-  ('update_round', 'invalid', 'missing_round_date', 'shooter', 'error:[PT422]実施日が不正です。', 'events=1 revision=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
+  ('update_round', 'invalid', 'missing_date', 'shooter', 'error:[PT422]実施日が不正です。', 'events=1 revision=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
   ('update_round', 'invalid', 'missing_format', 'shooter', 'error:[PT422]種別が不正です。', 'events=1 revision=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
   ('update_round', 'invalid', 'missing_bow_type', 'shooter', 'error:[PT422]弓種が不正です。', 'events=1 revision=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
-  ('update_round', 'invalid', 'invalid_round_date', 'shooter', 'error:[PT422]実施日が不正です。', 'events=1 revision=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
+  ('update_round', 'invalid', 'invalid_date', 'shooter', 'error:[PT422]実施日が不正です。', 'events=1 revision=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
   ('update_round', 'invalid', 'unknown_key', 'shooter', 'error:[PT422]設定の変更に未知の項目が含まれています。', 'events=1 revision=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
   ('update_round', 'invalid', 'empty_changes', 'shooter', 'error:[PT422]設定の変更はキーを持つオブジェクトで指定してください。', 'events=1 revision=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
-  ('update_round', 'idempotent', 'replay', 'shooter', 'ok', 'events=2 revision=2 name=Renamed Round date=2026-02-02 format=indoor bow=compound disabled=false ret=applied fields=name,round_date,format,bow_type'),
+  ('update_round', 'idempotent', 'replay', 'shooter', 'ok', 'events=2 revision=2 name=Renamed Round date=2026-02-02 format=indoor bow=compound disabled=false ret=applied fields=name,date,format,bow_type'),
   ('update_round', 'idempotent', 'replay_partial', 'shooter', 'ok', 'events=2 revision=2 name=Partly Renamed date=2026-01-01 format=field bow=recurve disabled=false ret=applied fields=name rejected=format:REJECTED'),
 
   ('create_distance', 'success', 'default', 'shooter', 'ok', 'distances=1 distance_events=1 revision=1 position=c distance=30 ends=4 arrows=3 face=0002 marked=true ret=applied'),

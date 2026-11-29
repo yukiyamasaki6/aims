@@ -48,7 +48,7 @@ const complete: QueryOutcome<ServerHistoryPage> = {
       {
         id: "123e4567-e89b-12d3-a456-426614174000",
         name: "午前練習",
-        round_date: "2026-09-15",
+        date: "2026-09-15",
         format: "outdoor",
         bow_type: "recurve",
         total: 300,
@@ -99,6 +99,7 @@ async function prepare(state = "成功", home = false) {
       roundsList,
       roundDetail: vi.fn(),
       roundDetails: vi.fn(),
+      exportPage: vi.fn(),
       targetFaces: vi.fn(),
       presets: vi.fn(),
     },

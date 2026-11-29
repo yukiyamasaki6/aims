@@ -145,7 +145,7 @@ type ServerRoundUser = Pick<
 >;
 export type ServerRound = Pick<
   Tables<"rounds">,
-  "id" | "name" | "round_date" | "format" | "bow_type" | "revision"
+  "id" | "name" | "date" | "format" | "bow_type" | "revision"
 > & {
   status: RoundStatus;
   round_users: ServerRoundUser[];
@@ -194,7 +194,7 @@ export function baseOfServerRound(round: ServerRound): {
       round: {
         config: {
           name: round.name,
-          roundDate: round.round_date,
+          roundDate: round.date,
           format: round.format,
           bowType: round.bow_type,
         },

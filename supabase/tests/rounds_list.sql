@@ -74,7 +74,7 @@ declare
   v_distance uuid;
   v_n int;
 begin
-  insert into public.rounds (id, name, round_date, created_at, format, bow_type, status, disabled_at)
+  insert into public.rounds (id, name, date, created_at, format, bow_type, status, disabled_at)
   values (v_round, p_alias, p_date, p_created, p_format, p_bow_type, p_status, case when p_disabled then p_created end);
   insert into public.round_users (round_id, user_id, role, shooter_number) values (v_round, pg_temp.id(p_owner), 'owner', 1);
   for v_n in 1..2 loop
@@ -187,7 +187,7 @@ declare
   v_created timestamptz := (p_date + time '09:00') at time zone 'UTC';
   v_first uuid;
 begin
-  insert into public.rounds (id, name, round_date, created_at, format, bow_type, status, disabled_at)
+  insert into public.rounds (id, name, date, created_at, format, bow_type, status, disabled_at)
   values (v_round, p_alias, p_date, v_created, p_format, p_bow_type, p_status, case when p_disabled then v_created end);
   insert into public.round_users (round_id, user_id, role, shooter_number) values (v_round, pg_temp.id(p_owner), 'owner', 1);
   insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, disabled_at)
@@ -224,7 +224,7 @@ select pg_temp.mk('X', 'E', '2026-09-15', 'outdoor', 'recurve', 'completed', '20
 -- Eが属さない、Nだけの完了のラウンド。
 select pg_temp.mk('Y', 'N', '2026-09-16', 'outdoor', 'recurve', 'completed', '2026-09-16 09:00+00', 500);
 -- 合計点の検証用（Uだけが属する）。Q: 距離なし、R: 矢なし、S: 無効な距離・無効な矢を含む。
-insert into public.rounds (id, name, round_date, format, bow_type, status) values
+insert into public.rounds (id, name, date, format, bow_type, status) values
   (pg_temp.id('Q'), 'Q', '2026-09-01', 'outdoor', 'recurve', 'completed'),
   (pg_temp.id('R'), 'R', '2026-09-01', 'outdoor', 'recurve', 'completed');
 insert into public.round_users (round_id, user_id, role, shooter_number) values
@@ -296,8 +296,8 @@ select is(
 
 select is(
   (select array_agg(k order by k) from jsonb_object_keys(pg_temp.list(null, null, null, null, null, 100) -> 'rounds' -> 0) as k),
-  array['bow_type', 'distances', 'format', 'id', 'name', 'round_date', 'total'],
-  '1件の項目は id・name・round_date・format・bow_type・total・distances だけで、作成時刻・各射の点を含まない'
+  array['bow_type', 'date', 'distances', 'format', 'id', 'name', 'total'],
+  '1件の項目は id・name・date・format・bow_type・total・distances だけで、作成時刻・各射の点を含まない'
 );
 
 select is(
@@ -950,8 +950,8 @@ language sql stable
 as $$
   select string_agg(i.alias, ',' order by
     case when p_score_direction is not null then t.total * (case p_score_direction when 'asc' then 1 else -1 end)
-      else (r.round_date - date '2000-01-01') * (case p_date_direction when 'asc' then 1 else -1 end) end,
-    case when p_score_direction is not null then (r.round_date - date '2000-01-01') * (case p_date_direction when 'asc' then 1 else -1 end) else 0 end,
+      else (r.date - date '2000-01-01') * (case p_date_direction when 'asc' then 1 else -1 end) end,
+    case when p_score_direction is not null then (r.date - date '2000-01-01') * (case p_date_direction when 'asc' then 1 else -1 end) else 0 end,
     r.created_at desc, r.id)
   from public.rounds r
   join rl_id i on i.id = r.id

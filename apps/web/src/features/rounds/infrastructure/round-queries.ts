@@ -10,6 +10,10 @@ import type {
 } from "../domain/history-view-state";
 import type { PresetRecord } from "../domain/preset";
 import { newestById } from "../domain/round-base";
+import type {
+  RoundExportDistance,
+  RoundExportPage,
+} from "../domain/round-export";
 import type { ServerHistoryPage } from "../domain/round-list";
 import type { ServerRound } from "../domain/round-tables";
 import type { TargetFaceOption } from "../domain/target-face";
@@ -22,7 +26,7 @@ import type { RoundsDbSchema } from "./rounds-db-schema";
 
 // 無効化した距離と取り消した矢の行も取得し、表示にはdisabled_atが無い行だけを使う。
 const ROUND_SELECT =
-  "id, name, round_date, format, bow_type, status, revision, round_users(shooter_number, user_id, role), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, revision, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, revision, disabled_at))";
+  "id, name, date, format, bow_type, status, revision, round_users(shooter_number, user_id, role), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, revision, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, revision, disabled_at))";
 
 // 1回の取得に並べるラウンドIDの上限。IDはGETのURLに載るため、ゲートウェイが長いURLを414で拒まない件数に分ける。50件で約3KBで、ローカルで通ることを確かめた長さ(約3.7KB)に収まる。
 const roundIdsPerRequest = 50;
@@ -35,7 +39,7 @@ function chunkIds(ids: readonly string[]): string[][] {
   return chunks;
 }
 
-// 履歴の関数の戻り値を、ページの形に写す。ラウンド単位は({ rounds: [{ id, name, round_date, format, bow_type, total, distances }], has_more })、距離単位は({ distances: [{ id, round_id, name, round_date, format, bow_type, distance, is_marked, total }], has_more })。
+// 履歴の関数の戻り値を、ページの形に写す。ラウンド単位は({ rounds: [{ id, name, date, format, bow_type, total, distances }], has_more })、距離単位は({ distances: [{ id, round_id, name, date, format, bow_type, distance, is_marked, total }], has_more })。
 function pageOfResponse(
   data: unknown,
   unit: HistoryCondition["unit"],
@@ -86,6 +90,85 @@ function distancesArgOf(condition: HistoryCondition) {
 function distanceArgOf(condition: HistoryCondition) {
   if (condition.distanceRow === null) return {};
   return { p_distance: distanceRowArgOf(condition.distanceRow) };
+}
+
+// 単位によらない条件の引数。一覧の取得と出力で共有する。
+function conditionArgsOf(condition: HistoryCondition) {
+  return {
+    p_date_direction: condition.dateDirection,
+    p_score_direction: condition.scoreDirection,
+    p_format: condition.format,
+    p_bow_type: condition.bowType,
+    ...rangeArgsOf(condition),
+    ...distancesArgOf(condition),
+  };
+}
+
+// 出力の関数の戻り値の形。キーの繰り返しを避けて、項目、距離、矢を配列で受け取る。
+type ExportShotTuple = [
+  endNumber: number,
+  shotNumber: number,
+  scoreStr: string,
+  scoreInt: number,
+];
+type ExportDistanceTuple = [
+  number: number,
+  isMarked: boolean,
+  distance: number | null,
+  arrowsPerEnd: number,
+  totalEnds: number,
+  targetFaceId: string,
+  shots: ExportShotTuple[],
+];
+type ExportItemTuple = [
+  roundId: string,
+  name: string,
+  roundDate: string,
+  format: string,
+  bowType: string,
+  distances: ExportDistanceTuple[],
+];
+
+function exportDistanceOf([
+  number,
+  isMarked,
+  distance,
+  arrowsPerEnd,
+  totalEnds,
+  targetFaceId,
+  shots,
+]: ExportDistanceTuple): RoundExportDistance {
+  return {
+    number,
+    isMarked,
+    distance,
+    arrowsPerEnd,
+    totalEnds,
+    targetFaceId,
+    shots: shots.map(([endNumber, shotNumber, scoreStr, scoreInt]) => ({
+      endNumber,
+      shotNumber,
+      scoreStr,
+      scoreInt,
+    })),
+  };
+}
+
+function exportPageOf(data: unknown): RoundExportPage {
+  const body = data as { ids: string[]; items: ExportItemTuple[] };
+  return {
+    ids: body.ids,
+    items: body.items.map(
+      ([roundId, name, roundDate, format, bowType, distances]) => ({
+        roundId,
+        name,
+        roundDate,
+        format,
+        bowType,
+        distances: distances.map(exportDistanceOf),
+      }),
+    ),
+  };
 }
 
 function toTargetFaces(rows: unknown): TargetFaceOption[] {
@@ -193,14 +276,9 @@ export function createRoundQueries(
     // 取得できる行はRLSでユーザーが属するラウンドに限るため、利用者で絞らない。
     async roundsList({ condition, after, size }) {
       const args = {
-        p_date_direction: condition.dateDirection,
-        p_score_direction: condition.scoreDirection,
-        p_format: condition.format,
-        p_bow_type: condition.bowType,
+        ...conditionArgsOf(condition),
         p_after_id: after,
         p_limit: size,
-        ...rangeArgsOf(condition),
-        ...distancesArgOf(condition),
       };
       const response =
         condition.unit === "distance"
@@ -215,6 +293,24 @@ export function createRoundQueries(
         status: "ok",
         data: pageOfResponse(response.data, condition.unit),
       };
+    },
+    // 出力の1回分。ラウンド単位はrounds_export、距離単位はdistances_export。条件の適用と順は、出力の関数がサーバーで行う。
+    async exportPage({ condition, ids, size }) {
+      const args = {
+        ...conditionArgsOf(condition),
+        p_ids: ids === null ? null : [...ids],
+        p_limit: size,
+      };
+      const response =
+        condition.unit === "distance"
+          ? await database.rpc("distances_export", {
+              ...args,
+              ...distanceArgOf(condition),
+            })
+          : await database.rpc("rounds_export", args);
+      const failure = failureOfResponses([response]);
+      if (failure) return failure;
+      return { status: "ok", data: exportPageOf(response.data) };
     },
     // preset_roundsのRLSは認証済みの全員に全行を見せるため、他人の個人プリセットを除くクエリの絞りが必須である。
     async presets(userId) {

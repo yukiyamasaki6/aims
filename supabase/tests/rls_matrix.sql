@@ -49,7 +49,7 @@ values ('b0000000-0000-0000-0000-000000000013', 'b0000000-0000-0000-0000-0000000
 insert into public.preset_distances (id, preset_id, distance, total_ends, arrows_per_end, target_face_id, position_key)
 values ('b0000000-0000-0000-0000-000000000014', 'b0000000-0000-0000-0000-000000000013', 70, 6, 6, 'a1000000-0000-0000-0000-000000000001', 'a');
 
-insert into public.rounds (id, name, round_date, format, bow_type)
+insert into public.rounds (id, name, date, format, bow_type)
 values ('b0000000-0000-0000-0000-000000000020', 'Matrix Round', current_date, 'outdoor', 'recurve');
 
 insert into public.round_users (id, round_id, user_id, role, shooter_number) values
@@ -63,7 +63,7 @@ values ('b0000000-0000-0000-0000-000000000021', 'b0000000-0000-0000-0000-0000000
 insert into public.shots (round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int)
 values ('b0000000-0000-0000-0000-000000000020', 'b0000000-0000-0000-0000-000000000021', 1, 1, 2, 'X', 10);
 
-insert into public.round_events (event_id, round_id, type, author_id, revision, name, round_date, format, bow_type)
+insert into public.round_events (event_id, round_id, type, author_id, revision, name, date, format, bow_type)
 values ('b0000000-0000-0000-0000-000000000030', 'b0000000-0000-0000-0000-000000000020', 'CREATED', 'b0000000-0000-0000-0000-000000000005', 1, 'Matrix Round', current_date, 'outdoor', 'recurve');
 
 insert into public.distance_events (event_id, round_id, distance_id, type, author_id, revision, position_key, distance, is_marked, total_ends, arrows_per_end, target_face_id)
@@ -147,7 +147,7 @@ insert into rls_stmt (tbl, op, stmt) values
   ('preset_distances', 'delete', $q$delete from public.preset_distances where id = 'b0000000-0000-0000-0000-000000000014'$q$),
 
   ('rounds', 'select', $q$select 1 from public.rounds where id = 'b0000000-0000-0000-0000-000000000020'$q$),
-  ('rounds', 'insert', $q$insert into public.rounds (id, name, round_date, format, bow_type) values ('b0000000-0000-0000-0000-000000000095', 'New Round', current_date, 'outdoor', 'recurve')$q$),
+  ('rounds', 'insert', $q$insert into public.rounds (id, name, date, format, bow_type) values ('b0000000-0000-0000-0000-000000000095', 'New Round', current_date, 'outdoor', 'recurve')$q$),
   ('rounds', 'update', $q$update public.rounds set name = 'changed' where id = 'b0000000-0000-0000-0000-000000000020'$q$),
   ('rounds', 'delete', $q$delete from public.rounds where id = 'b0000000-0000-0000-0000-000000000020'$q$),
 
@@ -167,7 +167,7 @@ insert into rls_stmt (tbl, op, stmt) values
   ('round_users', 'delete', $q$delete from public.round_users where id = 'b0000000-0000-0000-0000-000000000023'$q$),
 
   ('round_events', 'select', $q$select 1 from public.round_events where round_id = 'b0000000-0000-0000-0000-000000000020'$q$),
-  ('round_events', 'insert', $q$insert into public.round_events (event_id, round_id, type, author_id, revision, name, round_date, format, bow_type, set_fields) values ('b0000000-0000-0000-0000-000000000098', 'b0000000-0000-0000-0000-000000000020', 'UPDATED', 'b0000000-0000-0000-0000-000000000005', 2, 'Matrix Round', current_date, 'outdoor', 'recurve', array['name', 'round_date', 'format', 'bow_type'])$q$),
+  ('round_events', 'insert', $q$insert into public.round_events (event_id, round_id, type, author_id, revision, name, date, format, bow_type, set_fields) values ('b0000000-0000-0000-0000-000000000098', 'b0000000-0000-0000-0000-000000000020', 'UPDATED', 'b0000000-0000-0000-0000-000000000005', 2, 'Matrix Round', current_date, 'outdoor', 'recurve', array['name', 'date', 'format', 'bow_type'])$q$),
   ('round_events', 'update', $q$update public.round_events set name = 'changed' where event_id = 'b0000000-0000-0000-0000-000000000030'$q$),
   ('round_events', 'delete', $q$delete from public.round_events where event_id = 'b0000000-0000-0000-0000-000000000030'$q$),
 
@@ -572,7 +572,7 @@ cross join (select role_name from rls_role where kind = 'target') as r
 where p.pronamespace = 'public'::regnamespace;
 
 -- 期待値の方針:
---   RPC、アカウント削除（delete_account）、履歴の取得（rounds_list、distances_list）と、それが読むラウンドの条件の関数（history_rounds）、SELECTポリシーのヘルパー（is_round_member、member_round_ids）: authenticatedだけtrue。anonはfalse。
+--   RPC、アカウント削除（delete_account）、履歴の取得（rounds_list、distances_list）と出力の読取（rounds_export、distances_export）と、それらが読むラウンドの条件の関数（history_rounds）、SELECTポリシーのヘルパー（is_round_member、member_round_ids）: authenticatedだけtrue。anonはfalse。
 --   distance_config_over_limit: SECURITY INVOKERのsave_round_as_presetが呼ぶ純関数のため、authenticatedだけtrue。anonはfalse。
 --   purge_account: 復元の手順（docs/backup.md）だけが所有者のpostgresで呼ぶ内部関数のため、どちらもfalse。
 --   anonymize_round_shooter: アカウント削除の本体だけが呼ぶ内部関数のため、どちらもfalse。
@@ -603,6 +603,8 @@ insert into rls_fn_expected (signature, role_name, can_execute) values
   ('public.disable_round(uuid,uuid)',                                                 'authenticated', true),
   ('public.distance_config_over_limit(numeric,numeric,numeric)',                     'anon',          false),
   ('public.distance_config_over_limit(numeric,numeric,numeric)',                     'authenticated', true),
+  ('public.distances_export(text,text,text,text,uuid[],integer,date,date,bigint,bigint,jsonb,jsonb)', 'anon', false),
+  ('public.distances_export(text,text,text,text,uuid[],integer,date,date,bigint,bigint,jsonb,jsonb)', 'authenticated', true),
   ('public.distances_list(text,text,text,text,uuid,integer,date,date,bigint,bigint,jsonb,jsonb)', 'anon',          false),
   ('public.distances_list(text,text,text,text,uuid,integer,date,date,bigint,bigint,jsonb,jsonb)', 'authenticated', true),
   ('public.email_otp_access_token_hook(jsonb)', 'anon', false),
@@ -629,6 +631,8 @@ insert into rls_fn_expected (signature, role_name, can_execute) values
   ('public.record_shots(jsonb)',                                                      'authenticated', true),
   ('public.require_round_owner()', 'anon', false),
   ('public.require_round_owner()', 'authenticated', false),
+  ('public.rounds_export(text,text,text,text,uuid[],integer,date,date,bigint,bigint,jsonb)', 'anon', false),
+  ('public.rounds_export(text,text,text,text,uuid[],integer,date,date,bigint,bigint,jsonb)', 'authenticated', true),
   ('public.rounds_list(text,text,text,text,uuid,integer,date,date,bigint,bigint,jsonb)', 'anon',          false),
   ('public.rounds_list(text,text,text,text,uuid,integer,date,date,bigint,bigint,jsonb)', 'authenticated', true),
   ('public.save_round_as_preset(text,text,text,jsonb)',                               'anon',          false),

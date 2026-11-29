@@ -110,7 +110,7 @@ describe("select", () => {
       table: "rounds",
       columns: "id",
       orders: [
-        { column: "round_date", ascending: false },
+        { column: "date", ascending: false },
         { column: "id", ascending: true },
       ],
     });
@@ -118,7 +118,7 @@ describe("select", () => {
     // Then
     const orders = calls.filter(([method]) => method === "order");
     expect(orders).toEqual([
-      ["order", ["round_date", { ascending: false }]],
+      ["order", ["date", { ascending: false }]],
       ["order", ["id", { ascending: true }]],
     ]);
   });

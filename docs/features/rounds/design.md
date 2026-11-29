@@ -4,8 +4,9 @@
 
 ホーム・点数一覧・ラウンドの開始画面・詳細・同期が共有する構造と、機能ごとに別の言い方にしない判断を書く。
 機能ごとの画面と流れは、各機能の`design.md`に従う。構造の方針は`docs/architecture.md`に従う。
+点数一覧のCSV出力の取得、生成、画面は[出力の設計](export/design.md)に従う。
 画面へ状態と変更の方法を渡す窓口は履歴の取得(`RoundsListStore`。ホームは使わない)と、端末内の取得と同期の窓口(`RoundWindow`。詳細の購読と端末内の入力中一覧)の2つで、ラウンドの開始画面は窓口を持たず、手続きは画面に属し、記録のハブは1つで、同期は同期からラウンドへの一方向である。
-ホーム・点数一覧・ラウンドの開始画面・詳細の画面は、離れる・ラウンドの削除(ホームと点数一覧)・開始・プリセットの保存と削除と取得・IDの払い出し・オンライン復帰の通知(`whenOnline`)を、手続きの入れ物(`RoundProcedures`)から直接受ける。ラウンドの開始画面は窓口を持たず、ホーム(`RoundWindow`だけ)、点数一覧(両方)、詳細は窓口も受ける。
+ホーム・点数一覧・ラウンドの開始画面・詳細の画面は、離れる・ラウンドの削除(ホームと点数一覧)・開始・CSV出力・プリセットの保存と削除と取得・IDの払い出し・オンライン復帰の通知(`whenOnline`)を、手続きの入れ物(`RoundProcedures`)から直接受ける。ラウンドの開始画面は窓口を持たず、ホーム(`RoundWindow`だけ)、点数一覧(両方)、詳細は窓口も受ける。
 複数の画面で使う`whenOnline`は、手続きの入れ物から受け、共有フック`useFetchResult`と点数一覧の`use-history-pages.ts`は受け元を知らずに引数で受ける(詳細の窓口は、offlineの間の自動の再取得を窓口の内側で行う)。
 入口は層までのパスで各層の生成関数を取り込む(`docs/architecture.md`の「2. 規則」の参照の書き方。入口から機能の中へは層までのパス)。
 
@@ -22,6 +23,7 @@ flowchart LR
     deletion["削除 round-deletion"]
     leaving["離れる round-leaving"]
     start["開始 round-start"]
+    export["CSV出力 round-export"]
     presetDeletion["個人プリセット削除 preset-deletion"]
     presetSaving["保存 preset-saving"]
     editing["追記 round-editing"]
@@ -48,6 +50,7 @@ flowchart LR
   leaving --> deletion
   leaving --> hub
   deletion --> hub
+  export --> fetching
   start --> hub
   editing --> hub
   presetSaving --> fetching
@@ -91,7 +94,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | `whenOnline` | 点数一覧(`use-history-pages.ts`。先頭のページのオフラインの間だけ)、ラウンドの開始画面、詳細の不正なID(`use-fetch-result.ts`)。どちらも受け元の関数を引数で受ける | 手続きの入れ物が持つ。実装は`application/when-online.ts`の1つ | 窓口は判断か写しを持つメンバーだけにし、共有フックが窓口に依存しない。契約と挙動は1か所 |
 | 窓口の文脈(`ui/rounds-context.tsx`) | ホーム(`RoundWindow`)、点数一覧、詳細 | 窓口ごとに別の文脈(`RoundsListStore`と`RoundWindow`。Providerとhookを各窓口に1つずつ) | 画面は自分の窓口だけを取り出せる。テストは使う窓口だけを渡す |
-| 手続きの入れ物`RoundProcedures`(`ui/rounds-context.tsx`) | 詳細(完了`use-scorecard.ts`の`leaving.completeRound(roundId, isCurrent)`、削除`round-menu.tsx`の`leaving.deleteRoundAndLeave(roundId, origin, isCurrent)`、プリセットの保存`save-preset-dialog.tsx`、IDの払い出し`round-config-panel.tsx`・`use-distance-draft.ts`・`use-distance-editing.ts`・`use-shot-input.ts`)、ホームと点数一覧(削除`round-delete.tsx`の`deletion.deleteRound`、点数一覧の`whenOnline`、履歴の条件の記憶`use-history-view.ts`の`historyViewMemory`、戻ったときの表示の記憶`use-history-pages.ts`の`historyPagesMemory`)、ラウンドの開始画面(開始`use-start-round.ts`の`roundStart.startRound(preset, isCurrent)`(結果は`created`か`failed`(`unauthenticated`、`left`)。離れた後の追記と遷移を手続きの待ちの後に止めるため`isCurrent`を残す。完了・削除も同じ形で保存の完了の後に`isCurrent`を問う)、個人プリセットの削除`use-preset-delete.ts`の`presetDeletion.deletePreset(presetId)`、取得`round-preset-select.tsx`の`fetching.fetchPresets`、`whenOnline`) | 離れる手続き`leaving`(`completeRound`、`deleteRoundAndLeave`)、離れない削除の手続き`deletion`(`deleteRound`。ホームと点数一覧が使う)、開始の手続き`roundStart`、保存の手続き`presetSaving`(`savePreset`)、個人プリセットの削除の手続き`presetDeletion`、取得`fetching`(`fetchPresets`だけ)、`ids`(`next`)、`whenOnline`、履歴の条件の記憶`historyViewMemory`(`read`、`write`)、戻ったときの表示の記憶`historyPagesMemory`(`save`、`read`、`clear`)を1つの文脈(Providerとhookを1つ)にまとめる | 窓口を通さずに手続きを直接受ける。素通しの窓口(ラウンドの開始画面)を持たず、別の文脈にすると入口の入れ子が増える |
+| 手続きの入れ物`RoundProcedures`(`ui/rounds-context.tsx`) | 詳細(完了`use-scorecard.ts`の`leaving.completeRound(roundId, isCurrent)`、削除`round-menu.tsx`の`leaving.deleteRoundAndLeave(roundId, origin, isCurrent)`、プリセットの保存`save-preset-dialog.tsx`、IDの払い出し`round-config-panel.tsx`・`use-distance-draft.ts`・`use-distance-editing.ts`・`use-shot-input.ts`)、ホームと点数一覧(点数一覧のCSV出力`use-round-export.ts`の`roundExport.exportRounds`、削除`round-delete.tsx`の`deletion.deleteRound`、点数一覧の`whenOnline`、履歴の条件の記憶`use-history-view.ts`の`historyViewMemory`、戻ったときの表示の記憶`use-history-pages.ts`の`historyPagesMemory`)、ラウンドの開始画面(開始`use-start-round.ts`の`roundStart.startRound(preset, isCurrent)`(結果は`created`か`failed`(`unauthenticated`、`left`)。離れた後の追記と遷移を手続きの待ちの後に止めるため`isCurrent`を残す。完了・削除も同じ形で保存の完了の後に`isCurrent`を問う)、個人プリセットの削除`use-preset-delete.ts`の`presetDeletion.deletePreset(presetId)`、取得`round-preset-select.tsx`の`fetching.fetchPresets`、`whenOnline`) | 離れる手続き`leaving`(`completeRound`、`deleteRoundAndLeave`)、離れない削除の手続き`deletion`(`deleteRound`。ホームと点数一覧が使う)、開始の手続き`roundStart`、CSV出力の手続き`roundExport`、保存の手続き`presetSaving`(`savePreset`)、個人プリセットの削除の手続き`presetDeletion`、取得`fetching`(`fetchPresets`だけ)、`ids`(`next`)、`whenOnline`、履歴の条件の記憶`historyViewMemory`(`read`、`write`)、戻ったときの表示の記憶`historyPagesMemory`(`save`、`read`、`clear`)を1つの文脈(Providerとhookを1つ)にまとめる | 窓口を通さずに手続きを直接受ける。素通しの窓口(ラウンドの開始画面)を持たず、別の文脈にすると入口の入れ子が増える |
 
 追記は窓口の`append`が手続き`round-editing.ts`を通して行う。
 窓口の生成は、状態を持たない部分をモジュール関数に出し、deps(受け取る手続きと部品)を引数で受ける。状態を閉じ込める`createRoundEntry`(`round-window-entry.ts`)と`createLocalListWatch`だけが関数の長さの例外を持つ。判断の規則は`features/rounds/domain/round-opening.ts`の純粋関数にある。
@@ -101,7 +104,7 @@ flowchart LR
 | 画面 | ファイル | 窓口(hook) |
 | --- | --- | --- |
 | ホーム | `rounds-home.tsx`、`use-local-rounds-list.ts` | `useRoundWindow`(`watchLocalList`、`localList`)、`useRoundProcedures`(`deletion`) |
-| 点数一覧 | `rounds-history.tsx`、`use-history-pages.ts`、`use-local-rounds-list.ts`、`use-history-view.ts`、`history-controls.tsx` | `useRoundsListStore`(`loadList`、`readDeleted`)、`useRoundWindow`(`watchLocalList`、`localList`)、`useRoundProcedures`(`deletion`、`whenOnline`、`historyViewMemory`、`historyPagesMemory`) |
+| 点数一覧 | `rounds-history.tsx`、`use-history-pages.ts`、`use-local-rounds-list.ts`、`use-history-view.ts`、`history-controls.tsx`、`use-round-export.ts`、`history-export.tsx` | `useRoundsListStore`(`loadList`、`readDeleted`)、`useRoundWindow`(`watchLocalList`、`localList`)、`useRoundProcedures`(`deletion`、`whenOnline`、`historyViewMemory`、`historyPagesMemory`、`roundExport`) |
 | ラウンドの開始画面 | `round-preset-select.tsx`、`preset-list.tsx`、`use-start-round.ts`、`use-preset-delete.ts` | 窓口なし。`useRoundProcedures`(`roundStart`、`presetDeletion`、`fetching`、`whenOnline`) |
 | 詳細 | `round-detail-client.tsx`、`use-round-screen.ts`、`use-scorecard.ts`、`use-shot-input.ts`、`use-distance-editing.ts`、`distance-edit-fields.tsx`、`distance-fields.tsx`、`use-distance-draft.ts`、`round-config-panel.tsx`、`round-menu.tsx`、`save-preset-dialog.tsx` | `useRoundWindow`(`watch`、`view`、`retry`、`append`)、`useRoundProcedures`(`leaving`、`presetSaving`、`ids`。`round-detail-client.tsx`は不正なIDの部品だけが`whenOnline`を使う) |
 | 詳細(窓口を使わない) | 上以外の`ui/`のファイル(`scorecard-client.tsx`、`round-summary-bar.tsx`、`end-row.tsx`、`keypad-panel.tsx`ほか) | なし(propsで値と関数を受ける) |
@@ -121,12 +124,13 @@ flowchart LR
 | 離れる手続き`RoundLeaving` | ハブ、ID、遷移、削除の手続き |
 | 追記の手続き`RoundEditing` | ハブ、ID |
 | 開始の手続き`RoundStart` | ハブ、サインインの読み手、ID、時計、遷移 |
+| CSV出力の手続き`RoundExport` | 取得 |
 | 個人プリセット削除の手続き | サインインの読み手、命令、保存済み |
 | 保存の手続き | サインインの読み手、命令、取得 |
 | 履歴の窓口 | ハブ、取得、時計、接続 |
 | 窓口`RoundWindow` | ハブ、取得、取得と反映(`refreshRound`)、追記の手続き、時計、接続 |
 | 取り直しの制御 | ハブ、窓口(`readyRounds`、`onReadyChange`)、取得と反映 |
-| 手続きの入れ物 | 離れる手続き、削除の手続き、開始の手続き、保存の手続き、個人プリセット削除の手続き、取得、ID、接続(`whenOnline`)、履歴の条件の記憶(識別情報の読み手)、戻ったときの表示の記憶 |
+| 手続きの入れ物 | 離れる手続き、削除の手続き、開始の手続き、CSV出力の手続き、保存の手続き、個人プリセット削除の手続き、取得、ID、接続(`whenOnline`)、履歴の条件の記憶(識別情報の読み手)、戻ったときの表示の記憶 |
 
 取り直しの制御は窓口の準備完了の詳細を読む(`app/round-sync-integration.test.ts`が検証する)。
 履歴と詳細の窓口の文脈と手続きの入れ物の文脈は入れ子にして`children`を包む。同期と契機、オフラインの組み立ては窓口と無関係である。

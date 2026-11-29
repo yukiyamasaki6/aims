@@ -63,7 +63,7 @@ create function pg_temp.insert_round(p_round text) returns text
 language sql stable
 as $$
   select format(
-    'insert into public.rounds (id, name, round_date, format, bow_type) values (%L, %L, ''2026-10-01'', ''outdoor'', ''recurve'')',
+    'insert into public.rounds (id, name, date, format, bow_type) values (%L, %L, ''2026-10-01'', ''outdoor'', ''recurve'')',
     pg_temp.id(p_round), p_round
   )
 $$;
@@ -80,7 +80,7 @@ $$;
 insert into auth.users (id) select id from rr_id where alias in ('A', 'B', 'E');
 
 -- RS: 射つ人Aだけ(交代の確認)。RT: 射つ人AとB。RP: 物理削除用。RL: 最後の射つ人の確認用。R2: 削除を拒否する射つ人2人。
-insert into public.rounds (id, name, round_date, format, bow_type)
+insert into public.rounds (id, name, date, format, bow_type)
 select pg_temp.id(alias), alias, '2026-10-01', 'outdoor', 'recurve' from rr_id where alias in ('RS', 'RT', 'RP', 'RL', 'R2');
 insert into public.round_users (round_id, user_id, role, shooter_number)
 select pg_temp.id(v.round), pg_temp.id(v.usr), v.role, v.n

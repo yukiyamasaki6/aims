@@ -147,7 +147,7 @@ describe("update_round(round.updated)", () => {
     it("項目ごと: 効いた項目だけを、判定せずに反映する", () => {
       // Given
       // When
-      const onlyDate = applyConfirmed(base, op, ["round_date"]);
+      const onlyDate = applyConfirmed(base, op, ["date"]);
       const nameAndBow = applyConfirmed(base, op, ["name", "bow_type"]);
 
       // Then

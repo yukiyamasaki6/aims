@@ -29,7 +29,7 @@ export type RoundListItem = {
 // 履歴の関数(rounds_list)が返す1件。行の列は生成型(rounds、distances)から導き、合計点と距離ごとの小計だけを足す。
 type ServerRoundSummary = Pick<
   Tables<"rounds">,
-  "id" | "name" | "round_date" | "format" | "bow_type"
+  "id" | "name" | "date" | "format" | "bow_type"
 > & {
   total: number;
   distances: (Pick<Tables<"distances">, "distance" | "is_marked"> & {
@@ -48,7 +48,7 @@ type ServerDistanceSummary = Pick<
   Tables<"distances">,
   "id" | "round_id" | "distance" | "is_marked"
 > &
-  Pick<Tables<"rounds">, "name" | "round_date" | "format" | "bow_type"> & {
+  Pick<Tables<"rounds">, "name" | "date" | "format" | "bow_type"> & {
     total: number;
   };
 
@@ -113,7 +113,7 @@ function roundListItemOf(summary: ServerRoundSummary): RoundListItem {
   return {
     id: summary.id,
     name: summary.name,
-    roundDate: summary.round_date,
+    roundDate: summary.date,
     format: summary.format,
     bowType: summary.bow_type,
     total: summary.total,
@@ -130,7 +130,7 @@ function distanceListItemOf(summary: ServerDistanceSummary): DistanceListItem {
     id: summary.id,
     roundId: summary.round_id,
     name: summary.name,
-    roundDate: summary.round_date,
+    roundDate: summary.date,
     format: summary.format,
     bowType: summary.bow_type,
     distance: summary.distance,

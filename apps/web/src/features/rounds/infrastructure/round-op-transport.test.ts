@@ -106,7 +106,7 @@ describe("createRoundOpTransport", () => {
         p_round_event_id: "e-round-created",
         p_id: "round-1",
         p_name: "",
-        p_round_date: "2026-09-29",
+        p_date: "2026-09-29",
         p_format: "indoor",
         p_bow_type: "compound",
         p_distances: [
@@ -372,7 +372,7 @@ describe("createRoundOpTransport", () => {
 
     // Then
     expect(client.rpc.mock.calls[0]?.[1]).toMatchObject({
-      p_changes: { round_date: "2026-10-01", bow_type: "compound" },
+      p_changes: { date: "2026-10-01", bow_type: "compound" },
     });
     expect(client.rpc.mock.calls[0]?.[1].p_changes).not.toHaveProperty("name");
   });

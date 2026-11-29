@@ -79,7 +79,7 @@ export async function createRoundWithClient(
     p_round_event_id: randomUUID(),
     p_id: roundId,
     p_name: input.name,
-    p_round_date: input.roundDate,
+    p_date: input.roundDate,
     p_format: input.format ?? "outdoor",
     p_bow_type: input.bowType ?? "recurve",
     p_distances: input.distances.map((d, index) => ({

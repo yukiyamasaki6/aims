@@ -4,6 +4,7 @@ import type { HistoryCondition } from "../domain/history-view-state";
 import { type PresetRecord, type Presets, presetsOf } from "../domain/preset";
 import type { QueryOutcome } from "../domain/query-outcome";
 import type { RoundBaseRecord } from "../domain/round-base";
+import type { RoundExportPage } from "../domain/round-export";
 import {
   type RoundsPage,
   roundsPageOf,
@@ -26,6 +27,13 @@ type RoundsListRequest = {
   size: number;
 };
 
+// 出力の1回分の問い合わせ。
+type ExportPageRequest = {
+  condition: HistoryCondition;
+  ids: readonly string[] | null;
+  size: number;
+};
+
 // 取得の問い合わせの約束。応答はドメインの形に写して返す。
 export type RoundQueries = {
   // 存在しない・権限なし・論理削除済みのラウンドは、not-found。
@@ -34,6 +42,10 @@ export type RoundQueries = {
   roundDetails(
     roundIds: readonly string[],
   ): Promise<QueryOutcome<RoundDetailsData>>;
+  // 出力の1回分を得る。`ids`がnullは初回で、条件に一致する全項目のIDと先頭の`size`件を得る。`ids`があるときは、指定した項目だけを得る。
+  exportPage(
+    request: ExportPageRequest,
+  ): Promise<QueryOutcome<RoundExportPage>>;
   // 的の一覧を得る。
   targetFaces(): Promise<QueryOutcome<TargetFaceOption[]>>;
   // 個人(owner_idが自分)と公式(owner_idがnull)を1回で得る。
@@ -161,7 +173,19 @@ export function createRoundFetching(deps: {
     return { status: "ok", data: roundsPageOf(result.data) };
   }
 
+  // 出力の1回分を取得する。
+  function fetchExportPage(
+    condition: HistoryCondition,
+    ids: readonly string[] | null,
+    size: number,
+  ): Promise<FetchResult<RoundExportPage>> {
+    return content.fetchContent(() =>
+      queries.exportPage({ condition, ids, size }),
+    );
+  }
+
   return {
+    fetchExportPage,
     fetchPresets,
     fetchRoundsList,
     fetchRoundDetail,

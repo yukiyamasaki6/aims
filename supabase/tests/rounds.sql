@@ -12,7 +12,7 @@ select plan(53);
 -- このテスト用関数は最後のrollbackでDBに残らない。
 create function create_test_round(
   p_name text,
-  p_round_date date,
+  p_date date,
   p_format text,
   p_bow_type text,
   p_distances jsonb
@@ -40,7 +40,7 @@ begin
     from jsonb_array_elements(p_distances) with ordinality as items(distance, ordinality)
   )
   select create_round(
-    gen_random_uuid(), v_round_id, p_name, p_round_date, p_format, p_bow_type, distances
+    gen_random_uuid(), v_round_id, p_name, p_date, p_format, p_bow_type, distances
   )
   into v_result
   from normalized_distances;
@@ -59,7 +59,7 @@ $$;
 insert into auth.users (id) values ('11111111-1111-1111-1111-111111111111');
 insert into auth.users (id) values ('99999999-9999-9999-9999-999999999999');
 
-insert into public.rounds (id, name, round_date, format, bow_type)
+insert into public.rounds (id, name, date, format, bow_type)
 values ('44444444-4444-4444-4444-444444444444', 'Private Round', current_date, 'outdoor', 'recurve');
 
 insert into public.round_users (round_id, user_id, role, shooter_number)

@@ -232,11 +232,11 @@ export type Database = {
           author_id: string;
           bow_type: string | null;
           created_at: string;
+          date: string | null;
           event_id: string;
           format: string | null;
           name: string | null;
           revision: number;
-          round_date: string | null;
           round_id: string;
           set_fields: string[] | null;
           status: string | null;
@@ -248,11 +248,11 @@ export type Database = {
           author_id: string;
           bow_type?: string | null;
           created_at?: string;
+          date?: string | null;
           event_id: string;
           format?: string | null;
           name?: string | null;
           revision: number;
-          round_date?: string | null;
           round_id: string;
           set_fields?: string[] | null;
           status?: string | null;
@@ -263,11 +263,11 @@ export type Database = {
           author_id?: string;
           bow_type?: string | null;
           created_at?: string;
+          date?: string | null;
           event_id?: string;
           format?: string | null;
           name?: string | null;
           revision?: number;
-          round_date?: string | null;
           round_id?: string;
           set_fields?: string[] | null;
           status?: string | null;
@@ -334,12 +334,12 @@ export type Database = {
         Row: {
           bow_type: string;
           created_at: string;
+          date: string;
           disabled_at: string | null;
           format: string;
           id: string;
           name: string;
           revision: number;
-          round_date: string;
           status: string;
           updated_at: string;
         };
@@ -347,24 +347,24 @@ export type Database = {
         Insert: {
           bow_type: string;
           created_at?: string;
+          date: string;
           disabled_at?: string | null;
           format: string;
           id?: string;
           name: string;
           revision?: number;
-          round_date: string;
           status?: string;
           updated_at?: string;
         };
         Update: {
           bow_type?: string;
           created_at?: string;
+          date?: string;
           disabled_at?: string | null;
           format?: string;
           id?: string;
           name?: string;
           revision?: number;
-          round_date?: string;
           status?: string;
           updated_at?: string;
         };
@@ -670,11 +670,11 @@ export type Database = {
       create_round: {
         Args: {
           p_bow_type: string;
+          p_date: string;
           p_distances: Json;
           p_format: string;
           p_id: string;
           p_name: string;
-          p_round_date: string;
           p_round_event_id: string;
         };
         Returns: Json;
@@ -698,6 +698,23 @@ export type Database = {
           p_total_ends: number;
         };
         Returns: boolean;
+      };
+      distances_export: {
+        Args: {
+          p_bow_type: string;
+          p_date_direction: string;
+          p_date_from?: string;
+          p_date_to?: string;
+          p_distance?: Json;
+          p_distances?: Json;
+          p_format: string;
+          p_ids: string[];
+          p_limit: number;
+          p_score_direction: string;
+          p_score_max?: number;
+          p_score_min?: number;
+        };
+        Returns: Json;
       };
       distances_list: {
         Args: {
@@ -732,12 +749,12 @@ export type Database = {
         Returns: {
           bow_type: string;
           created_at: string;
+          date: string;
           disabled_at: string | null;
           format: string;
           id: string;
           name: string;
           revision: number;
-          round_date: string;
           status: string;
           updated_at: string;
         }[];
@@ -753,6 +770,22 @@ export type Database = {
       member_round_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
       purge_account: { Args: { target_user_id: string }; Returns: undefined };
       record_shots: { Args: { p_shots: Json }; Returns: Json };
+      rounds_export: {
+        Args: {
+          p_bow_type: string;
+          p_date_direction: string;
+          p_date_from?: string;
+          p_date_to?: string;
+          p_distances?: Json;
+          p_format: string;
+          p_ids: string[];
+          p_limit: number;
+          p_score_direction: string;
+          p_score_max?: number;
+          p_score_min?: number;
+        };
+        Returns: Json;
+      };
       rounds_list: {
         Args: {
           p_after_id: string;

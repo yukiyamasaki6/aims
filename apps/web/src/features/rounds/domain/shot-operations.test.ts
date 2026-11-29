@@ -49,7 +49,7 @@ const shooters: Shooter[] = [
 const fetchedWithCancelledShot: ServerRound = {
   id: "round-1",
   name: "午前練習",
-  round_date: "2026-09-15",
+  date: "2026-09-15",
   format: "outdoor",
   bow_type: "recurve",
   status: "in_progress",

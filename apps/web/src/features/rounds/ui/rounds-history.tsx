@@ -24,6 +24,7 @@ import {
 import { historyView } from "../domain/rounds-list-view";
 import { FetchState } from "./fetch-state";
 import { HistoryControls } from "./history-controls";
+import { HistoryExportDialog } from "./history-export";
 import { HistoryFilterForm } from "./history-filter-form";
 import { HistoryFilterPanel } from "./history-filter-panel";
 import {
@@ -87,11 +88,13 @@ function HistoryFrame({
   input = null,
   condition = null,
   onApply,
+  exportControl,
   children,
 }: {
   input?: HistoryInput | null;
   condition?: HistoryCondition | null;
   onApply?: (input: HistoryInput) => void;
+  exportControl?: ReactNode;
   children: ReactNode;
 }) {
   const t = useTranslations("rounds");
@@ -104,13 +107,16 @@ function HistoryFrame({
       trailing={
         input &&
         condition && (
-          <HistoryControls
-            condition={condition}
-            open={session?.open ?? false}
-            panelId={panelId}
-            buttonRef={buttonRef}
-            onToggle={toggle}
-          />
+          <>
+            {exportControl}
+            <HistoryControls
+              condition={condition}
+              open={session?.open ?? false}
+              panelId={panelId}
+              buttonRef={buttonRef}
+              onToggle={toggle}
+            />
+          </>
         )
       }
     >
@@ -272,7 +278,21 @@ function RoundsHistoryScreen() {
   }, [shown]);
 
   return (
-    <HistoryFrame input={input} condition={condition} onApply={applyInput}>
+    <HistoryFrame
+      input={input}
+      condition={condition}
+      onApply={applyInput}
+      exportControl={
+        condition && (
+          <HistoryExportDialog
+            condition={condition}
+            view={view}
+            local={local}
+            removed={removed}
+          />
+        )
+      }
+    >
       <div ref={anchorRef}>
         <HistoryBody
           content={content}

@@ -39,6 +39,7 @@ import { createPresetSaving } from "@/features/rounds/application/preset-saving"
 import { createRoundBaseRefreshing } from "@/features/rounds/application/round-base-refreshing";
 import { createRoundDeletion } from "@/features/rounds/application/round-deletion";
 import { createRoundEditing } from "@/features/rounds/application/round-editing";
+import { createRoundExport } from "@/features/rounds/application/round-export";
 import { createRoundFetching } from "@/features/rounds/application/round-fetching";
 import { createRoundLeaving } from "@/features/rounds/application/round-leaving";
 import { createRoundRecordControl } from "@/features/rounds/application/round-record-control";
@@ -194,6 +195,7 @@ function composeStores(inputs: Inputs, records: Records) {
         clock,
         pageNavigation,
       }),
+      roundExport: createRoundExport({ fetching }),
       presetSaving,
       presetDeletion: createPresetDeletion({
         sessionReader,

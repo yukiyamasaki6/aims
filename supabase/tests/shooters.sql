@@ -137,7 +137,7 @@ insert into auth.users (id) select id from sh_id where alias in ('A', 'B', 'E', 
 -- R: 射手1=A(射つ人)、射手2=紐づかない、射手3=B(射つ人)、代理の人E。
 -- R2: 射手1=N、射手2と射手9は紐づかない。RX: 削除済みのラウンド。RY: 削除済みの距離を持つラウンド。
 -- RC: 参加の行の組合せと更新の確認用。RA・RB: 追加の確認用。RP: 物理削除の確認用。RU: 利用者の変更用。
-insert into public.rounds (id, name, round_date, format, bow_type, disabled_at)
+insert into public.rounds (id, name, date, format, bow_type, disabled_at)
 select pg_temp.id(alias), alias, '2026-10-01', 'outdoor', 'recurve', case when alias = 'RX' then now() end
 from sh_id where alias in ('R', 'R2', 'RX', 'RY', 'RC', 'RA', 'RB', 'RP', 'RU');
 

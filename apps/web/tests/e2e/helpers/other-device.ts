@@ -52,7 +52,7 @@ export async function getDistanceIds(
 export async function getRoundRow(supabase: SupabaseClient, roundId: string) {
   const { data, error } = await supabase
     .from("rounds")
-    .select("name, status, format, bow_type, round_date")
+    .select("name, status, format, bow_type, date")
     .eq("id", roundId)
     .single();
   if (error) throw error;

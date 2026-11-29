@@ -1,0 +1,85 @@
+// 出力の関数が返す項目(`RoundExportItem`)の検証データ。屋外の形(各距離6エンド×6射)を既定にする。
+import type { RoundExportDistance, RoundExportItem } from "./round-export";
+import { seedTargetFace } from "./target-face-test-helpers";
+
+type Shot = RoundExportDistance["shots"][number];
+
+// 矢1本。点数は表記から決まる(Xは10、Mは0)。
+export function exportShot(
+  endNumber: number,
+  shotNumber: number,
+  scoreStr: string,
+): Shot {
+  const scoreInt =
+    scoreStr === "X" ? 10 : scoreStr === "M" ? 0 : Number(scoreStr);
+  return { endNumber, shotNumber, scoreStr, scoreInt };
+}
+
+// 1エンドに、1番のマスから順に記録した矢。
+export function exportEnd(
+  endNumber: number,
+  scores: readonly string[],
+): Shot[] {
+  return scores.map((score, index) => exportShot(endNumber, index + 1, score));
+}
+
+// 距離。`number`は有効な距離の中の番号。既定は70mで、シードの屋外122cmの的。
+export function exportDistance(
+  number: number,
+  overrides: Partial<RoundExportDistance> = {},
+): RoundExportDistance {
+  return {
+    number,
+    isMarked: true,
+    distance: 70,
+    arrowsPerEnd: 6,
+    totalEnds: 6,
+    targetFaceId: seedTargetFace("A1").id,
+    shots: [],
+    ...overrides,
+  };
+}
+
+// インドアの距離。既定は18mの10エンド×3射で、シードのインドア60cmの的。
+export function indoorExportDistance(
+  number: number,
+  overrides: Partial<RoundExportDistance> = {},
+): RoundExportDistance {
+  return exportDistance(number, {
+    distance: 18,
+    totalEnds: 10,
+    arrowsPerEnd: 3,
+    targetFaceId: seedTargetFace("A4").id,
+    ...overrides,
+  });
+}
+
+// フィールドの距離。既定は50mの12エンド×3射で、シードのフィールド80cmの的。
+export function fieldExportDistance(
+  number: number,
+  overrides: Partial<RoundExportDistance> = {},
+): RoundExportDistance {
+  return exportDistance(number, {
+    distance: 50,
+    totalEnds: 12,
+    arrowsPerEnd: 3,
+    targetFaceId: seedTargetFace("A10").id,
+    ...overrides,
+  });
+}
+
+// 項目。既定は屋外・リカーブで、距離は無い。
+export function exportItem(
+  roundId: string,
+  overrides: Partial<RoundExportItem> = {},
+): RoundExportItem {
+  return {
+    roundId,
+    name: "午前練習",
+    roundDate: "2026-11-20",
+    format: "outdoor",
+    bowType: "recurve",
+    distances: [],
+    ...overrides,
+  };
+}

@@ -14,18 +14,24 @@ type CreateDistanceWithNullable = Omit<CreateDistance, "Args"> & {
   };
 };
 
-// 履歴の取得は、SQL側が種別・弓種・得点の向き・起点にnullを受け付ける(指定なし、先頭のページ)が、生成した型は文字列で出力する。
-type NullableHistoryArgs<F extends { Args: object }> = Omit<F, "Args"> & {
+// 履歴の取得と出力は、SQL側が種別・弓種・得点の向きと`Position`の引数にnullを受け付けるが、生成した型は値の型だけで出力する。
+// `Position`は、履歴の取得では続きの起点(nullは先頭のページ)、出力では受け取る項目のID(nullは初回)である。
+type NullableHistoryArgs<
+  F extends { Args: object },
+  Position extends object,
+> = Omit<F, "Args"> & {
   Args: Omit<
     F["Args"],
-    "p_format" | "p_bow_type" | "p_score_direction" | "p_after_id"
+    "p_format" | "p_bow_type" | "p_score_direction" | keyof Position
   > & {
     p_score_direction: string | null;
     p_format: string | null;
     p_bow_type: string | null;
-    p_after_id: string | null;
-  };
+  } & Position;
 };
+
+type ListPosition = { p_after_id: string | null };
+type ExportPosition = { p_ids: string[] | null };
 
 // ラウンドが使うデータベースのスキーマの部分。生成した型(`types/supabase.ts`)の部分集合で、列の定義は手で書かない。
 export type RoundsDbSchema = {
@@ -42,8 +48,22 @@ export type RoundsDbSchema = {
     | "add_round_shooter"
   > & {
     create_distance: CreateDistanceWithNullable;
-    rounds_list: NullableHistoryArgs<Full["Functions"]["rounds_list"]>;
-    distances_list: NullableHistoryArgs<Full["Functions"]["distances_list"]>;
+    rounds_list: NullableHistoryArgs<
+      Full["Functions"]["rounds_list"],
+      ListPosition
+    >;
+    distances_list: NullableHistoryArgs<
+      Full["Functions"]["distances_list"],
+      ListPosition
+    >;
+    rounds_export: NullableHistoryArgs<
+      Full["Functions"]["rounds_export"],
+      ExportPosition
+    >;
+    distances_export: NullableHistoryArgs<
+      Full["Functions"]["distances_export"],
+      ExportPosition
+    >;
   };
   Tables: {
     rounds: {
@@ -52,7 +72,7 @@ export type RoundsDbSchema = {
         | "id"
         | "disabled_at"
         | "status"
-        | "round_date"
+        | "date"
         | "format"
         | "bow_type"
         | "created_at"
