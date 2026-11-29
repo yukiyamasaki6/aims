@@ -19,6 +19,7 @@ jobs:
       TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA"
       GOOGLE_OAUTH_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_PREVIEW_CLIENT_ID }}
       GOOGLE_OAUTH_SECRET: ${{ secrets.GOOGLE_OAUTH_PREVIEW_CLIENT_SECRET }}
+      SMTP_PASSWORD: ${{ secrets.SMTP_PREVIEW_PASSWORD }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
