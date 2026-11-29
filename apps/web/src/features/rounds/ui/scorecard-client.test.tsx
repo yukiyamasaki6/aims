@@ -317,11 +317,11 @@ function shotRow(
   };
 }
 
-// 射手1は別の射つ人、射手2は利用者に紐づかない射手、射手3は認証中の利用者`user-1`の射つ人である。
+// 射手1は別の所有者、射手2は利用者に紐づかない射手、射手3は認証中の利用者`user-1`の所有者である。
 const threeShooters: Shooter[] = [
-  { shooter_number: 1, user_id: "user-other", role: "owner" },
-  { shooter_number: 2, user_id: null, role: null },
-  { shooter_number: 3, user_id: "user-1", role: "owner" },
+  { shooter_number: 1, user_id: "user-other" },
+  { shooter_number: 2, user_id: null },
+  { shooter_number: 3, user_id: "user-1" },
 ];
 
 // 距離の全てのマスを埋める、取得した矢の行。
@@ -805,7 +805,7 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
     expect(screen.getByTestId("end-subtotal-1-1")).toHaveTextContent("38");
   });
 
-  it("空のマスへ書くと、そのマスに認証中の射つ人の射手番号で記録し、他の利用者が埋めたマスを飛ばして後ろの最初の空のマスを指す", async () => {
+  it("空のマスへ書くと、そのマスに認証中の所有者の射手番号で記録し、他の利用者が埋めたマスを飛ばして後ろの最初の空のマスを指す", async () => {
     // Given
     const user = userEvent.setup();
     await setup({

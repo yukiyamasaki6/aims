@@ -295,7 +295,7 @@ function addShooter(
     ...tables,
     shooters: [
       ...tables.shooters,
-      { shooter_number: shooterNumber, user_id: null, role: null },
+      { shooter_number: shooterNumber, user_id: null },
     ],
   };
 }

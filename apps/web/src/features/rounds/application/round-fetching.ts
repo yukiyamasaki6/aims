@@ -36,11 +36,15 @@ type ExportPageRequest = {
 
 // 取得の問い合わせの約束。応答はドメインの形に写して返す。
 export type RoundQueries = {
-  // 存在しない・権限なし・論理削除済みのラウンドは、not-found。
-  roundDetail(roundId: string): Promise<QueryOutcome<ServerRound>>;
-  // 入力中のラウンドと、`roundIds`のラウンドをまとめて得る。1つでも失敗したら全体を失敗にする。
+  // `userId`が所有者のラウンドを得る。存在しない・所有者でない・論理削除済みのラウンドは、not-found。
+  roundDetail(
+    roundId: string,
+    userId: string,
+  ): Promise<QueryOutcome<ServerRound>>;
+  // `userId`が所有者の、入力中のラウンドと`roundIds`のラウンドをまとめて得る。1つでも失敗したら全体を失敗にする。
   roundDetails(
     roundIds: readonly string[],
+    userId: string,
   ): Promise<QueryOutcome<RoundDetailsData>>;
   // 出力の1回分を得る。`ids`がnullは初回で、条件に一致する全項目のIDと先頭の`size`件を得る。`ids`があるときは、指定した項目だけを得る。
   exportPage(
@@ -68,7 +72,7 @@ type RoundDetailResult =
   | Exclude<FetchResult<FetchedRoundDetail>, { status: "not-found" }>
   | { status: "not-found"; startedAt: number; userId: string };
 
-// 複数のラウンドの取得。`rounds`は返ったラウンドだけ(削除済みや権限のないラウンドは含まない)。
+// 複数のラウンドの取得。`rounds`は返ったラウンドだけ(削除済みや所有者でないラウンドは含まない)。
 export type FetchedRoundDetails = {
   rounds: Map<string, FetchedRoundDetail>;
   startedAt: number;
@@ -109,14 +113,14 @@ export function createRoundFetching(deps: {
     return { status: "ok", data };
   }
 
-  // 存在しない・権限なし・論理削除済みのラウンドは、いずれもnot-foundで、区別しない。
+  // 存在しない・所有者でない・論理削除済みのラウンドは、いずれもnot-foundで、区別しない。
   // not-foundにも取得の開始時刻と利用者を付ける(端末の保存を消す反映に使う)。
   async function fetchRoundDetail(roundId: string): Promise<RoundDetailResult> {
     const startedAt = clock.now();
     let userId = "";
     const result = await content.fetchContent((session) => {
       userId = session.userId;
-      return queries.roundDetail(roundId);
+      return queries.roundDetail(roundId, session.userId);
     });
     if (result.status === "not-found") {
       return { status: "not-found", startedAt, userId };
@@ -148,7 +152,7 @@ export function createRoundFetching(deps: {
     let userId = "";
     const result = await content.fetchContent<RoundDetailsData>((session) => {
       userId = session.userId;
-      return queries.roundDetails(roundIds);
+      return queries.roundDetails(roundIds, session.userId);
     });
     if (result.status !== "ok") return result;
     const faces = orderTargetFaces(result.data.targetFaces);

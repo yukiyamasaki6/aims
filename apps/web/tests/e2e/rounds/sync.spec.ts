@@ -686,7 +686,7 @@ test("射手の追加の公開APIは、有効な射手番号を受理し、省�
     return postRpc(
       supabase,
       "add_round_shooter",
-      `{"p_round_id":"${roundId}"${argument}}`,
+      `{"p_event_id":"${randomUUID()}","p_round_id":"${roundId}"${argument}}`,
     );
   };
 
@@ -698,7 +698,7 @@ test("射手の追加の公開APIは、有効な射手番号を受理し、省�
   }
 
   const { data, error } = await supabase
-    .from("round_users")
+    .from("round_shooters")
     .select("shooter_number")
     .eq("round_id", roundId)
     .order("shooter_number");
@@ -742,6 +742,31 @@ test("矢の記録の公開APIは、有効な射手番号を受理して保存�
   ]);
 });
 
+test("番号の割り当てと外すの公開APIは、番号と利用者の省略をHTTP 422のPT422で拒否する", async () => {
+  const { supabase, userId } = await openOtherDevice(
+    getSharedEmail(),
+    SHARED_PASSWORD,
+  );
+  const call = (fn: string, args: Record<string, unknown>) =>
+    postRpc(
+      supabase,
+      fn,
+      JSON.stringify({
+        p_event_id: randomUUID(),
+        p_round_id: roundId,
+        ...args,
+      }),
+    );
+
+  const responses = [
+    await call("assign_round_shooter", { p_user_id: userId }),
+    await call("assign_round_shooter", { p_shooter_number: 2 }),
+    await call("unassign_round_shooter", {}),
+  ];
+
+  expect(responses).toEqual([rejected, rejected, rejected]);
+});
+
 // 同じ距離の作成を、指定した接続から呼ぶ。
 function createDistanceOn(
   session: DbSession,
@@ -776,8 +801,8 @@ test("2接続から同じ番号の射手を同時に追加すると、後の追�
   const results = await withDbSessions(2, async ([first, second]) => {
     const add = (session: DbSession) =>
       session.client.query<{ result: { applied: boolean } }>(
-        "select public.add_round_shooter($1, '2'::jsonb) as result",
-        [roundId],
+        "select public.add_round_shooter($1, $2, '2'::jsonb) as result",
+        [randomUUID(), roundId],
       );
     await beginAs(first, userId);
     await beginAs(second, userId);
@@ -794,7 +819,7 @@ test("2接続から同じ番号の射手を同時に追加すると、後の追�
   expect(results).toEqual([true, true]);
   const { rows } = await withLocalDb((client) =>
     client.query(
-      "select count(*)::int as count from public.round_users where round_id = $1 and shooter_number = 2",
+      "select count(*)::int as count from public.round_shooters where round_id = $1 and shooter_number = 2",
       [roundId],
     ),
   );

@@ -32,8 +32,10 @@ export type SyncOperation =
       roundDate: string;
       format: string;
       bowType: string;
-      // 端末が作成者を射つ人(射手1)として持つための、操作した利用者。サーバーへは送らない(作成者は認証で決まる)。
+      // 端末が作成者を射手1として持つための、操作した利用者。サーバーへは送らない(作成者は認証で決まる)。
       creatorUserId: string | null;
+      // 射手1を作る記録のID。
+      shooterEventId: string;
       distances: {
         eventId: string;
         id: string;

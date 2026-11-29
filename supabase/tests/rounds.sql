@@ -1,4 +1,4 @@
--- rounds / round_users / distances / shots は、is_round_memberの
+-- rounds / round_owners / distances / shots は、can_read_roundの
 -- SELECTポリシーという同じRLSの仕組みで繋がり、create_round RPCが3テーブルへ原子的に
 -- 書き込む、切り離せない1つのクラスタとして扱う。
 
@@ -40,7 +40,7 @@ begin
     from jsonb_array_elements(p_distances) with ordinality as items(distance, ordinality)
   )
   select create_round(
-    gen_random_uuid(), v_round_id, p_name, p_date, p_format, p_bow_type, distances
+    gen_random_uuid(), v_round_id, p_name, p_date, p_format, p_bow_type, distances, gen_random_uuid()
   )
   into v_result
   from normalized_distances;
@@ -49,8 +49,8 @@ end;
 $$;
 
 -- ============================================================
--- RLS: 射つ人 / 非参加者
--- 参加の行の制約はshooters.sql、代理の人を含む閲覧の範囲はhistory_read_visibility.sqlで固定している。
+-- RLS: 所有者 / 読めない利用者
+-- 所有者と射手の行の制約はshooters.sql、チームを通して読める範囲はhistory_read_visibility.sqlで固定している。
 -- ============================================================
 
 -- Fixture: user A owns a round. rounds への直接INSERTは create_round RPC経由のみ許可される
@@ -62,8 +62,10 @@ insert into auth.users (id) values ('99999999-9999-9999-9999-999999999999');
 insert into public.rounds (id, name, date, format, bow_type)
 values ('44444444-4444-4444-4444-444444444444', 'Private Round', current_date, 'outdoor', 'recurve');
 
-insert into public.round_users (round_id, user_id, role, shooter_number)
-values ('44444444-4444-4444-4444-444444444444', '11111111-1111-1111-1111-111111111111', 'owner', 1);
+insert into public.round_owners (round_id, user_id)
+values ('44444444-4444-4444-4444-444444444444', '11111111-1111-1111-1111-111111111111');
+insert into public.round_shooters (round_id, shooter_number, user_id)
+values ('44444444-4444-4444-4444-444444444444', 1, '11111111-1111-1111-1111-111111111111');
 
 set local role authenticated;
 
@@ -72,15 +74,15 @@ select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111
 select results_eq(
   $$select count(*) from public.rounds where id = '44444444-4444-4444-4444-444444444444'$$,
   $$values (1::bigint)$$,
-  '射つ人には自分のラウンドが見える'
+  '所有者には自分のラウンドが見える'
 );
 
--- Acting as user B (not a member): the round is hidden by RLS.
+-- Acting as user B (neither an owner nor a teammate of a shooter): the round is hidden by RLS.
 select set_config('request.jwt.claim.sub', '99999999-9999-9999-9999-999999999999', true);
 select results_eq(
   $$select count(*) from public.rounds where id = '44444444-4444-4444-4444-444444444444'$$,
   $$values (0::bigint)$$,
-  'round_usersに存在しないユーザーにはラウンドが見えない'
+  '所有者でも射手と同じチームのメンバーでもないユーザーにはラウンドが見えない'
 );
 
 -- ============================================================
@@ -440,7 +442,7 @@ select lives_ok(
 
 reset role;
 
-insert into auth.users (id) values ('90000000-0000-0000-0000-000000000001'); -- 射つ人
+insert into auth.users (id) values ('90000000-0000-0000-0000-000000000001'); -- 所有者
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '90000000-0000-0000-0000-000000000001', true);
@@ -448,7 +450,8 @@ select set_config('request.jwt.claim.sub', '90000000-0000-0000-0000-000000000001
 select create_round(
   '90000000-0000-0000-0000-000000000010', '90000000-0000-0000-0000-000000000011',
   'Event Log Round', current_date, 'outdoor', 'recurve',
-  '[{"distance_event_id":"90000000-0000-0000-0000-000000000012","id":"90000000-0000-0000-0000-000000000013","position_key":"a","distance":70,"is_marked":true,"total_ends":6,"arrows_per_end":6,"target_face_id":"a1000000-0000-0000-0000-000000000001"}]'::jsonb
+  '[{"distance_event_id":"90000000-0000-0000-0000-000000000012","id":"90000000-0000-0000-0000-000000000013","position_key":"a","distance":70,"is_marked":true,"total_ends":6,"arrows_per_end":6,"target_face_id":"a1000000-0000-0000-0000-000000000001"}]'::jsonb,
+  gen_random_uuid()
 );
 
 select results_eq(
@@ -560,7 +563,8 @@ select create_round(
   '90000000-0000-0000-0000-000000000020', '90000000-0000-0000-0000-000000000021',
   'Disable Distance Round', current_date, 'outdoor', 'recurve',
   '[{"distance_event_id":"90000000-0000-0000-0000-000000000022","id":"90000000-0000-0000-0000-000000000023","position_key":"a","distance":70,"is_marked":true,"total_ends":6,"arrows_per_end":6,"target_face_id":"a1000000-0000-0000-0000-000000000001"},
-    {"distance_event_id":"90000000-0000-0000-0000-000000000027","id":"90000000-0000-0000-0000-000000000028","position_key":"b","distance":50,"is_marked":true,"total_ends":6,"arrows_per_end":6,"target_face_id":"a1000000-0000-0000-0000-000000000001"}]'::jsonb
+    {"distance_event_id":"90000000-0000-0000-0000-000000000027","id":"90000000-0000-0000-0000-000000000028","position_key":"b","distance":50,"is_marked":true,"total_ends":6,"arrows_per_end":6,"target_face_id":"a1000000-0000-0000-0000-000000000001"}]'::jsonb,
+  gen_random_uuid()
 );
 
 select disable_distance('90000000-0000-0000-0000-000000000024', '90000000-0000-0000-0000-000000000023');

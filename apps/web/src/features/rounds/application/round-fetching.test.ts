@@ -70,9 +70,9 @@ const serverRound: ServerRound = {
   bow_type: "recurve",
   status: "completed",
   revision: 3,
-  round_users: [
-    { shooter_number: 1, user_id: "user-1", role: "owner" },
-    { shooter_number: 2, user_id: null, role: null },
+  round_shooters: [
+    { shooter_number: 1, user_id: "user-1" },
+    { shooter_number: 2, user_id: null },
   ],
   distances: [
     {
@@ -206,7 +206,7 @@ describe("fetchRoundDetail", () => {
               status: "completed",
               disabled: false,
             },
-            shooters: serverRound.round_users,
+            shooters: serverRound.round_shooters,
             distances: [{ ...distanceA, disabled: false }],
             shots: [{ ...shotA, disabled: false }],
           },
@@ -230,7 +230,10 @@ describe("fetchRoundDetail", () => {
     await fetching.fetchRoundDetail("round-1");
 
     // Then
-    expect(queries.roundDetail).toHaveBeenCalledExactlyOnceWith("round-1");
+    expect(queries.roundDetail).toHaveBeenCalledExactlyOnceWith(
+      "round-1",
+      "user-1",
+    );
     expect(save).not.toHaveBeenCalled();
   });
 
@@ -317,10 +320,11 @@ describe("fetchRoundDetail", () => {
           bow_type: "recurve",
           status: "completed",
           revision: 3,
-          round_users: [
-            { shooter_number: 1, user_id: "user-1", role: "owner" },
-            { shooter_number: null, user_id: "user-2", role: "editor" },
-            { shooter_number: 2, user_id: null, role: null },
+          // 絞りのためのround_ownersは、取得した利用者の行だけを持つ。
+          round_owners: [{ user_id: "user-1" }],
+          round_shooters: [
+            { shooter_number: 1, user_id: "user-1" },
+            { shooter_number: 2, user_id: null },
           ],
           distances: [
             {
@@ -355,7 +359,7 @@ describe("fetchRoundDetail", () => {
       data: {
         base: {
           tables: {
-            shooters: serverRound.round_users,
+            shooters: serverRound.round_shooters,
             distances: [{ ...distanceA, disabled: false }],
             shots: [{ ...shotA, shooter_number: 2, disabled: true }],
           },
@@ -656,6 +660,37 @@ describe("fetchTargetFaces", () => {
   });
 });
 
+describe("取得に使うセッションの利用者", () => {
+  it("詳細と保持の取得は、セッションの利用者を問い合わせに渡し、結果にその利用者を付ける", async () => {
+    // Given
+    const { fetching, queries } = setup({
+      signIn: { status: "authenticated", userId: "user-session" },
+    });
+
+    // When
+    const detail = await fetching.fetchRoundDetail("round-1");
+    const retained = await fetching.fetchRoundDetails([]);
+
+    // Then
+    expect(queries.roundDetail).toHaveBeenCalledExactlyOnceWith(
+      "round-1",
+      "user-session",
+    );
+    expect(queries.roundDetails).toHaveBeenCalledExactlyOnceWith(
+      [],
+      "user-session",
+    );
+    expect(detail).toMatchObject({ data: { userId: "user-session" } });
+    expect(retained).toMatchObject({
+      data: {
+        rounds: new Map([
+          ["round-1", expect.objectContaining({ userId: "user-session" })],
+        ]),
+      },
+    });
+  });
+});
+
 describe("FETCH_TIMEOUT_MSでの打ち切り後に届いた結果", () => {
   it("ラウンドの取得は打ち切ったerrorのままで、遅れて届いたベースを返さない", async () => {
     // Given
@@ -718,7 +753,10 @@ describe("fetchRoundDetails", () => {
     const result = await fetching.fetchRoundDetails([uuid1]);
 
     // Then
-    expect(queries.roundDetails).toHaveBeenCalledExactlyOnceWith([uuid1]);
+    expect(queries.roundDetails).toHaveBeenCalledExactlyOnceWith(
+      [uuid1],
+      "user-1",
+    );
     if (result.status !== "ok") throw new Error("not ok");
     expect([...result.data.rounds.keys()]).toEqual([uuid1, "round-1"]);
     expect(result.data.rounds.get(uuid1)).toMatchObject({

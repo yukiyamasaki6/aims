@@ -29,7 +29,8 @@ export type CellShooter = Pick<
   "distance_id" | "end_number" | "shot_number" | "shooter_number"
 >;
 
-// ラウンドの射手。番号で区別し、利用者に紐づかない射手は利用者と役割がnull。
-export type Shooter = Pick<Tables<"round_users">, "user_id" | "role"> & {
-  shooter_number: number;
-};
+// ラウンドの射手。番号で区別し、利用者に紐づかない射手は利用者がnull。
+export type Shooter = Pick<
+  Tables<"round_shooters">,
+  "user_id" | "shooter_number"
+>;

@@ -76,6 +76,29 @@ describe("select", () => {
     expect(response).toEqual(ok);
   });
 
+  it("埋め込んだ表の列の等値は、表の名前を付けた列で絞る", async () => {
+    // Given
+    const { client, calls } = fakeClient(ok);
+    const database = createSupabaseDatabase(() => client);
+
+    // When
+    await database.select({
+      table: "rounds",
+      columns: "id, round_owners!inner(user_id)",
+      filters: [
+        {
+          op: "eq",
+          column: "user_id",
+          referencedTable: "round_owners",
+          value: "user-1",
+        },
+      ],
+    });
+
+    // Then
+    expect(calls).toContainEqual(["eq", ["round_owners.user_id", "user-1"]]);
+  });
+
   it("retryにtrueを指定すると、パッケージの再試行を有効にする", async () => {
     // Given
     const { client, calls } = fakeClient(ok);
@@ -414,14 +437,14 @@ describe("rpc", () => {
     );
 
     // When
-    const response = await ok.rpc("is_round_member", {
+    const response = await ok.rpc("can_read_round", {
       target_round_id: "r-1",
     });
 
     // Then
     expect(response).toEqual({ data: 1, error: null, status: 200 });
     await expect(
-      throwing.rpc("is_round_member", { target_round_id: "r-1" }),
+      throwing.rpc("can_read_round", { target_round_id: "r-1" }),
     ).rejects.toThrow("boom");
   });
 });

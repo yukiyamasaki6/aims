@@ -24,11 +24,11 @@ function cell(endNumber: number, shotNumber: number) {
   return { distanceId: "d-1", endNumber, shotNumber };
 }
 
-// 射手1は別の射つ人、射手2は利用者に紐づかない射手、射手3は認証中の利用者`user-1`の射つ人である。
+// 射手1は別の所有者、射手2は利用者に紐づかない射手、射手3は認証中の利用者`user-1`の所有者である。
 const shooters: Shooter[] = [
-  { shooter_number: 1, user_id: "user-other", role: "owner" },
-  { shooter_number: 2, user_id: null, role: null },
-  { shooter_number: 3, user_id: "user-1", role: "owner" },
+  { shooter_number: 1, user_id: "user-other" },
+  { shooter_number: 2, user_id: null },
+  { shooter_number: 3, user_id: "user-1" },
 ];
 
 function shot(endNumber: number, shotNumber: number, shooterNumber = 3): Shot {
@@ -94,7 +94,7 @@ function setup(
 }
 
 describe("useShotInput", () => {
-  it("空のマスへ点数を書くと、そのマスをマスで指す認証中の射つ人の射手番号の記録を積み、矢のIDを持たず、取り消しの列へ記録する", () => {
+  it("空のマスへ点数を書くと、そのマスをマスで指す認証中の所有者の射手番号の記録を積み、矢のIDを持たず、取り消しの列へ記録する", () => {
     // Given
     const { input, append, history } = setup({ pointer: cell(2, 3) });
 
@@ -206,11 +206,11 @@ describe("useShotInput", () => {
     );
   });
 
-  it("射手を決められないマスには、何も積まない", () => {
+  it("番号を持たない所有者が一度も記録していないマスへ書いても、何も積まない", () => {
     // Given
-    // 認証中の利用者が射つ人でないと、一度も記録していないマスの射手は無い。
+    // 認証中の利用者が番号を持たないと、一度も記録していないマスの射手は無い。
     const procedures = createFakeRoundProcedures();
-    procedures.recordUserId.mockReturnValue("user-editor");
+    procedures.recordUserId.mockReturnValue("user-numberless");
     const { input, append, history } = setup({ procedures });
 
     // When

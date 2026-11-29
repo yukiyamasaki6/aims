@@ -3,18 +3,17 @@ import type { CellShooter, Shooter, Shot } from "./scorecard-types";
 import { cellOfShot, type ShotCell, shotAt } from "./shot-cell";
 import type { SyncOperation } from "./sync-events";
 
-// 画面がマスへ書くときに指定する射手の番号。記録済みと取り消し済みのマスはそのマスの射手、一度も記録していないマスは操作する射つ人の射手である。
-// 射つ人でない利用者には、一度も記録していないマスの射手が無い(undefined)。
+// 画面がマスへ書くときに指定する射手の番号。記録済みと取り消し済みのマスはそのマスの射手、一度も記録していないマスは操作する利用者が結び付く射手である。
+// 番号を持たない利用者には、一度も記録していないマスの射手が無い(undefined)。利用者が分からないときも、紐づかない射手を指さない。
 export function shooterNumberFor(
   round: { shooters: Shooter[]; cellShooters: CellShooter[] },
   cell: ShotCell,
   userId: string | null,
 ): number | undefined {
-  return (
-    shotAt(round.cellShooters, cell)?.shooter_number ??
-    round.shooters.find((s) => s.role === "owner" && s.user_id === userId)
-      ?.shooter_number
-  );
+  const recorded = shotAt(round.cellShooters, cell)?.shooter_number;
+  if (recorded !== undefined) return recorded;
+  if (userId === null) return undefined;
+  return round.shooters.find((s) => s.user_id === userId)?.shooter_number;
 }
 
 // 記録済みの矢の状態。

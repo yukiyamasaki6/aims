@@ -284,49 +284,142 @@ export type Database = {
           },
         ];
       };
-      round_users: {
+      round_owners: {
         Row: {
           created_at: string;
-          id: string;
-          role: string | null;
           round_id: string;
-          shooter_number: number | null;
           updated_at: string;
-          user_id: string | null;
+          user_id: string;
         };
         ComputedFields: never;
         Insert: {
           created_at?: string;
-          id?: string;
-          role?: string | null;
           round_id: string;
-          shooter_number?: number | null;
           updated_at?: string;
-          user_id?: string | null;
+          user_id: string;
         };
         Update: {
           created_at?: string;
-          id?: string;
-          role?: string | null;
           round_id?: string;
-          shooter_number?: number | null;
           updated_at?: string;
-          user_id?: string | null;
+          user_id?: string;
         };
         Relationships: [
           {
-            foreignKeyName: "round_users_round_id_fkey";
+            foreignKeyName: "round_owners_round_id_fkey";
             columns: ["round_id"];
             isOneToOne: false;
             referencedRelation: "rounds";
             referencedColumns: ["id"];
           },
           {
-            foreignKeyName: "round_users_user_id_fkey";
+            foreignKeyName: "round_owners_user_id_fkey";
             columns: ["user_id"];
             isOneToOne: false;
             referencedRelation: "users";
             referencedColumns: ["id"];
+          },
+        ];
+      };
+      round_shooter_events: {
+        Row: {
+          author_id: string;
+          created_at: string;
+          event_id: string;
+          revision: number;
+          round_id: string;
+          shooter_number: number;
+          type: string;
+          updated_at: string;
+          user_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          author_id: string;
+          created_at?: string;
+          event_id: string;
+          revision: number;
+          round_id: string;
+          shooter_number: number;
+          type: string;
+          updated_at?: string;
+          user_id?: string | null;
+        };
+        Update: {
+          author_id?: string;
+          created_at?: string;
+          event_id?: string;
+          revision?: number;
+          round_id?: string;
+          shooter_number?: number;
+          type?: string;
+          updated_at?: string;
+          user_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "round_shooter_events_author_id_fkey";
+            columns: ["author_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "round_shooter_events_round_id_shooter_number_fkey";
+            columns: ["round_id", "shooter_number"];
+            isOneToOne: false;
+            referencedRelation: "round_shooters";
+            referencedColumns: ["round_id", "shooter_number"];
+          },
+          {
+            foreignKeyName: "round_shooter_events_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      round_shooters: {
+        Row: {
+          created_at: string;
+          revision: number;
+          round_id: string;
+          shooter_number: number;
+          updated_at: string;
+          user_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          revision?: number;
+          round_id: string;
+          shooter_number: number;
+          updated_at?: string;
+          user_id?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          revision?: number;
+          round_id?: string;
+          shooter_number?: number;
+          updated_at?: string;
+          user_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "round_shooters_round_id_fkey";
+            columns: ["round_id"];
+            isOneToOne: false;
+            referencedRelation: "rounds";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "round_shooters_round_id_user_id_fkey";
+            columns: ["round_id", "user_id"];
+            isOneToOne: true;
+            referencedRelation: "round_owners";
+            referencedColumns: ["round_id", "user_id"];
           },
         ];
       };
@@ -439,7 +532,7 @@ export type Database = {
             foreignKeyName: "shot_events_round_id_shooter_number_fkey";
             columns: ["round_id", "shooter_number"];
             isOneToOne: false;
-            referencedRelation: "round_users";
+            referencedRelation: "round_shooters";
             referencedColumns: ["round_id", "shooter_number"];
           },
         ];
@@ -497,7 +590,7 @@ export type Database = {
             foreignKeyName: "shots_round_id_shooter_number_fkey";
             columns: ["round_id", "shooter_number"];
             isOneToOne: false;
-            referencedRelation: "round_users";
+            referencedRelation: "round_shooters";
             referencedColumns: ["round_id", "shooter_number"];
           },
         ];
@@ -617,6 +710,98 @@ export type Database = {
         };
         Relationships: [];
       };
+      team_invites: {
+        Row: {
+          code: string;
+          created_at: string;
+          team_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          code: string;
+          created_at?: string;
+          team_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          code?: string;
+          created_at?: string;
+          team_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "team_invites_team_id_fkey";
+            columns: ["team_id"];
+            isOneToOne: true;
+            referencedRelation: "teams";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      team_members: {
+        Row: {
+          created_at: string;
+          role: string;
+          team_id: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          role?: string;
+          team_id: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          role?: string;
+          team_id?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "team_members_team_id_fkey";
+            columns: ["team_id"];
+            isOneToOne: false;
+            referencedRelation: "teams";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "team_members_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      teams: {
+        Row: {
+          created_at: string;
+          id: string;
+          name: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          name: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          name?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       users: {
         Row: {
           created_at: string;
@@ -644,14 +829,28 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
-      add_round_shooter: {
-        Args: { p_round_id: string; p_shooter_number?: Json };
+      add_round_owner: {
+        Args: { p_round_id: string; p_user_id: string };
         Returns: Json;
       };
-      anonymize_round_shooter: {
-        Args: { p_round_id: string; p_user_id: string };
-        Returns: undefined;
+      add_round_shooter: {
+        Args: {
+          p_event_id: string;
+          p_round_id: string;
+          p_shooter_number?: Json;
+        };
+        Returns: Json;
       };
+      assign_round_shooter: {
+        Args: {
+          p_event_id: string;
+          p_round_id: string;
+          p_shooter_number?: Json;
+          p_user_id?: string;
+        };
+        Returns: Json;
+      };
+      can_read_round: { Args: { target_round_id: string }; Returns: boolean };
       clear_shots: { Args: { p_shots: Json }; Returns: Json };
       create_distance: {
         Args: {
@@ -676,11 +875,18 @@ export type Database = {
           p_id: string;
           p_name: string;
           p_round_event_id: string;
+          p_shooter_event_id: string;
         };
         Returns: Json;
       };
+      create_team: { Args: { p_name: string }; Returns: string };
       delete_account: {
         Args: { expected_user_id: string };
+        Returns: undefined;
+      };
+      delete_team: { Args: { p_team_id: string }; Returns: undefined };
+      delete_team_invite_code: {
+        Args: { p_team_id: string };
         Returns: undefined;
       };
       disable_distance: {
@@ -766,10 +972,28 @@ export type Database = {
         };
       };
       is_round_editor: { Args: { target_round_id: string }; Returns: boolean };
-      is_round_member: { Args: { target_round_id: string }; Returns: boolean };
-      member_round_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
+      is_team_member: { Args: { target_team_id: string }; Returns: boolean };
+      is_team_owner: { Args: { target_team_id: string }; Returns: boolean };
+      issue_team_invite_code: { Args: { p_team_id: string }; Returns: string };
+      join_team: { Args: { p_invite_code: string }; Returns: string };
+      leave_round: {
+        Args: { p_event_id: string; p_round_id: string };
+        Returns: Json;
+      };
       purge_account: { Args: { target_user_id: string }; Returns: undefined };
+      readable_round_ids: {
+        Args: Record<PropertyKey, never>;
+        Returns: string[];
+      };
       record_shots: { Args: { p_shots: Json }; Returns: Json };
+      remove_team_member: {
+        Args: { p_team_id: string; p_user_id: string };
+        Returns: undefined;
+      };
+      rename_team: {
+        Args: { p_name: string; p_team_id: string };
+        Returns: undefined;
+      };
       rounds_export: {
         Args: {
           p_bow_type: string;
@@ -811,6 +1035,10 @@ export type Database = {
         };
         Returns: string;
       };
+      set_team_member_role: {
+        Args: { p_role: string; p_team_id: string; p_user_id: string };
+        Returns: undefined;
+      };
       shot_fits: {
         Args: {
           p_arrows_per_end: number;
@@ -822,6 +1050,10 @@ export type Database = {
           p_total_ends: number;
         };
         Returns: boolean;
+      };
+      unassign_round_shooter: {
+        Args: { p_event_id: string; p_round_id: string; p_user_id?: string };
+        Returns: Json;
       };
       update_distance: {
         Args: {

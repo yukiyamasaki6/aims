@@ -1,6 +1,6 @@
 begin;
 
-select plan(20);
+select plan(38);
 
 select ok(
   exists (select 1 from auth.users where id = '00000000-0000-4000-8000-000000000001'
@@ -19,9 +19,9 @@ select ok(
 
 select ok(
   exists (select 1 from pg_constraint
-    where conrelid = 'public.round_users'::regclass and conname = 'round_users_round_id_fkey'
+    where conrelid = 'public.round_owners'::regclass and conname = 'round_owners_round_id_fkey'
       and contype = 'f' and not condeferrable),
-  'round_usersのラウンド外部キーは遅延不可である'
+  'round_ownersのラウンド外部キーは遅延不可である'
 );
 
 select is(
@@ -34,7 +34,7 @@ select is(
 );
 
 select is(
-  (select count(*) from pg_class where oid in ('public.distances_round_id_idx'::regclass, 'public.round_users_user_id_idx'::regclass)
+  (select count(*) from pg_class where oid in ('public.distances_round_id_idx'::regclass, 'public.round_owners_user_id_idx'::regclass)
     and relkind = 'i'),
   2::bigint,
   '履歴用の2索引が存在する'
@@ -42,7 +42,7 @@ select is(
 
 select is(
   (select count(*) from pg_policies where schemaname = 'public' and tablename in ('distances', 'shots')
-    and policyname = 'select_if_member' and cmd = 'SELECT'),
+    and policyname = 'select_if_readable' and cmd = 'SELECT'),
   2::bigint,
   'distancesとshotsのSELECTポリシーは各1件である'
 );
@@ -127,6 +127,183 @@ select is(
   'shotsとshot_eventsはshooter_idの列を持たない'
 );
 
+-- 所有者と射手の表
+select is(
+  (select string_agg(column_name || ':' || is_nullable, ' ' order by column_name) from information_schema.columns
+    where table_schema = 'public' and table_name = 'round_owners'),
+  'created_at:NO round_id:NO updated_at:NO user_id:NO',
+  'round_ownersはid、役割、番号の列を持たず、利用者はNOT NULLである'
+);
+
+-- 主キーと一意の制約を 表:種類:列 で表す。
+create function pg_temp.keys(p_tables regclass[]) returns text
+language sql stable
+as $$
+  select string_agg(
+    c.conrelid::regclass::text || ':' || c.contype::text || ':'
+      || (select string_agg(a.attname::text, ',' order by k.ord)
+            from unnest(c.conkey) with ordinality as k(attnum, ord)
+            join pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.attnum),
+    ' ' order by array_position(p_tables, c.conrelid::regclass), c.contype, c.conname)
+  from pg_constraint c
+  where c.contype in ('p', 'u') and c.conrelid = any (p_tables)
+$$;
+
+-- 表が持つ外部キーを 表:列->参照先:削除時の動作 で表す。削除でNULLにする列を限る外部キーは、その列を足す。
+create function pg_temp.own_fks(p_tables regclass[]) returns text
+language sql stable
+as $$
+  select string_agg(
+    c.conrelid::regclass::text || ':'
+      || (select string_agg(a.attname::text, ',' order by k.ord)
+            from unnest(c.conkey) with ordinality as k(attnum, ord)
+            join pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.attnum)
+      || '->' || c.confrelid::regclass::text || ':' || c.confdeltype::text
+      || coalesce('(' || (select string_agg(a.attname::text, ',')
+            from unnest(c.confdelsetcols) as k(attnum)
+            join pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.attnum) || ')', ''),
+    ' ' order by array_position(p_tables, c.conrelid::regclass), c.conname)
+  from pg_constraint c
+  where c.contype = 'f' and c.conrelid = any (p_tables)
+$$;
+
+select is(
+  pg_temp.keys(array['public.round_owners', 'public.round_shooters']::regclass[]),
+  'round_owners:p:round_id,user_id round_shooters:p:round_id,shooter_number round_shooters:u:round_id,user_id',
+  '所有者の行はラウンドと利用者が主キーで、射手の行は番号が主キーでラウンドと利用者で一意である'
+);
+
+select is(
+  pg_temp.own_fks(array['public.round_owners', 'public.round_shooters']::regclass[]),
+  'round_owners:round_id->rounds:c round_owners:user_id->users:a round_shooters:round_id->rounds:c round_shooters:round_id,user_id->round_owners:a',
+  '所有者と射手の行はラウンドの削除に連鎖し、番号の紐づけの外部キーは所有者の行の削除で何もしない(NO ACTION)'
+);
+
+select is(
+  (select count(*) from pg_class where oid = to_regclass('public.round_shooters_user_id_idx') and relkind = 'i'),
+  1::bigint,
+  'round_shooters(user_id)の索引を持つ'
+);
+
+select throws_ok(
+  $$insert into public.round_owners (round_id, user_id) values (gen_random_uuid(), '00000000-0000-4000-8000-000000000001')$$,
+  '23514',
+  null,
+  '削除済みの利用者は所有者にできない'
+);
+
+create function pg_temp.try_round_event(p_type text, p_revision int) returns text
+language plpgsql
+as $$
+begin
+  insert into public.round_events (event_id, round_id, type, author_id, revision)
+  values (gen_random_uuid(), 'f0000000-0000-4000-8000-000000000001', p_type, '00000000-0000-4000-8000-000000000001', p_revision);
+  return 'ok';
+exception when others then
+  return sqlstate;
+end;
+$$;
+
+-- 射手の版と射手の変更履歴
+select is(
+  (select column_default || ' ' || is_nullable || ' ' || data_type from information_schema.columns
+    where table_schema = 'public' and table_name = 'round_shooters' and column_name = 'revision'),
+  '1 NO bigint',
+  'round_shooters.revisionの既定値は1で、NOT NULLである'
+);
+
+select throws_ok(
+  $$insert into public.round_shooters (round_id, shooter_number, revision) values (gen_random_uuid(), 1, 0)$$,
+  '23514',
+  null,
+  'round_shooters.revisionは1未満を持てない'
+);
+
+select is(
+  pg_temp.keys(array['public.round_shooter_events']::regclass[]),
+  'round_shooter_events:p:event_id round_shooter_events:u:round_id,shooter_number,revision',
+  '射手の変更履歴は操作のIDが主キーで、番号と版の組で一意である'
+);
+
+select throws_ok(
+  $$insert into public.round_shooter_events (event_id, round_id, shooter_number, type, user_id, author_id, revision)
+    values (gen_random_uuid(), gen_random_uuid(), 1, 'ASSIGNED', gen_random_uuid(), gen_random_uuid(), 1)$$,
+  '23514',
+  null,
+  '射手の変更履歴の種類は、CREATEDとUPDATED以外を持てない'
+);
+
+select is(
+  (select is_nullable from information_schema.columns
+    where table_schema = 'public' and table_name = 'round_shooter_events' and column_name = 'user_id'),
+  'YES',
+  '射手の変更履歴のuser_idは、利用者の無い値(NULL)を持てる'
+);
+
+-- 外部キーの名前に依らないよう、列の順に並べる。
+select is(
+  (select string_agg(f, ' ' order by f)
+    from unnest(string_to_array(pg_temp.own_fks(array['public.round_shooter_events']::regclass[]), ' ')) as f),
+  'round_shooter_events:author_id->users:a round_shooter_events:round_id,shooter_number->round_shooters:a round_shooter_events:user_id->users:a',
+  '射手の変更履歴は射手と利用者を参照し、どれも削除に連鎖しない'
+);
+
+select is(
+  (select count(*) from information_schema.columns
+    where table_schema = 'public' and table_name = 'round_events' and column_name in ('shooter_number', 'shooter_user_id', 'user_id')),
+  0::bigint,
+  'round_eventsは射手の列を持たない'
+);
+
+-- 同じ列の行を、削除の種類では保存でき、割り当ての種類では保存できないことを比べる。
+insert into public.rounds (id, name, date, format, bow_type)
+values ('f0000000-0000-4000-8000-000000000001', 'Final State', '2026-10-01', 'outdoor', 'recurve');
+select results_eq(
+  $$with attempts as (
+      select pg_temp.try_round_event(t.type, t.revision) as result, t.type
+      from (values ('DISABLED', 1), ('SHOOTER_ASSIGNED', 2), ('SHOOTER_UNASSIGNED', 3)) as t(type, revision)
+    )
+    select type || '=' || result from attempts order by type$$,
+  $$values ('DISABLED=ok'), ('SHOOTER_ASSIGNED=23514'), ('SHOOTER_UNASSIGNED=23514')$$,
+  'round_eventsは射手の割り当てと外すの種類を持たない'
+);
+
+-- チームの表
+select is(
+  (select column_default || ' ' || is_nullable from information_schema.columns
+    where table_schema = 'public' and table_name = 'team_members' and column_name = 'role'),
+  '''member''::text NO',
+  'team_members.roleの既定値はmemberで、NOT NULLである'
+);
+
+select throws_ok(
+  $$insert into public.team_members (team_id, user_id, role) values (gen_random_uuid(), gen_random_uuid(), 'representative')$$,
+  '23514',
+  null,
+  'team_members.roleは、ownerとmember以外の値を持てない'
+);
+
+select is(
+  pg_temp.keys(array['public.teams', 'public.team_members', 'public.team_invites']::regclass[]),
+  'teams:p:id team_members:p:team_id,user_id team_invites:p:team_id team_invites:u:code',
+  'チーム、所属、招待コードの主キーと一意は設計どおりで、招待コードはチームごとに1行である'
+);
+
+select is(
+  pg_temp.own_fks(array['public.team_members', 'public.team_invites']::regclass[]),
+  'team_members:team_id->teams:c team_members:user_id->users:a team_invites:team_id->teams:c',
+  '所属と招待コードはチームの削除に連鎖し、所属は利用者の削除に連鎖しない'
+);
+
+select is(
+  (select string_agg(a.attname::text, ',')
+    from pg_index i
+    join pg_attribute a on a.attrelid = i.indrelid and a.attnum = i.indkey[0]
+    where i.indexrelid = to_regclass('public.team_members_user_id_idx') and i.indisvalid and i.indnatts = 1),
+  'user_id',
+  'team_members(user_id)の索引を持つ'
+);
+
 -- 外部キーを 表:列->参照先の列:削除時の動作+更新時の動作 で表す。
 create function pg_temp.fks(p_parent regclass) returns text
 language sql stable
@@ -154,7 +331,7 @@ select is(
 );
 
 select is(
-  pg_temp.fks('public.round_users'),
+  pg_temp.fks('public.round_shooters'),
   'shot_events:round_id,shooter_number->round_id,shooter_number:aa shots:round_id,shooter_number->round_id,shooter_number:aa',
   'shotsとshot_eventsは射手を(round_id, shooter_number)で参照し、削除と更新に連鎖しない'
 );
@@ -172,9 +349,9 @@ select is(
 
 select is(
   (select string_agg(confdeltype::text, ',') from pg_constraint
-    where conrelid = 'public.round_users'::regclass and contype = 'f' and confrelid = 'public.users'::regclass),
+    where conrelid = 'public.round_owners'::regclass and contype = 'f' and confrelid = 'public.users'::regclass),
   'a',
-  'round_users.user_idの外部キーは利用者の削除に連鎖しない'
+  'round_owners.user_idの外部キーは利用者の削除に連鎖しない'
 );
 
 select * from finish();

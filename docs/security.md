@@ -53,7 +53,7 @@ OTPの再確認は同じ利用者の新セッションを作り、古いJWTや�
 - 同じ放置端末でメールも利用可能なら、新しいコードを取得される可能性がある。OTPはフィッシングへの耐性や要求端末への束縛を保証しない。
 - 直接APIからパスワードの設定・変更自体が成功することはある。保存値や他セッションへの影響は残るが、Hookによりパスワードによる新規認証は復活しない。
 - サインイン済み利用者はメール変更の直接API応答から登録有無を調べられる。画面の登録・ログインは既知の応答を共通表示にする(Googleの手段にだけ残るアドレスの例外を除く。下の「古い・異なるGoogleのアドレス」)。
-- 削除後の旧JWTは期限まで認証サービス以外へ届く。対象の記録は参加・プロフィールのRLSで見えず、書込みは参加検査・外部キーで拒否するが、的や共有プリセットは従来の共有権限で読める。同じメールの再登録先には結び付かない。
+- 削除後の旧JWTは期限まで認証サービス以外へ届く。対象の記録は所有者・所属・チームを通した読み取りのRLSで見えず、書込みは所有者の検査・外部キーで拒否するが、的や共有プリセットは従来の共有権限で読め、全ての利用者の`id`と名前も読める。同じメールの再登録先には結び付かない。
 - 削除の前に取得したバックアップには、削除したアカウント(メールアドレス、認証手段)と記録が、取得から最大30日残る。保管先は運営者だけが読め、期限を過ぎると消える。復元するときは、取得の後に削除されたアカウントを削除の後と同じ状態に戻す(`docs/backup.md`)。
   書き換えを始めた後に失敗したか、確定の成否が分からない復元先は、完了した環境として使わず公開もせず、削除したアカウントを残さないよう、対象を確かめて破棄する(`docs/backup.md`の「失敗したとき」)。
 - そのため、削除の記録(`deletions/<利用者ID>`)が、バックアップの外の保管先に残る。中身と保持期間は`docs/features/auth/delete-account/requirements.md`の「削除される記録」に従う。運営者だけが読め、期間内はロックで消すことも上書きすることもできない。
@@ -73,37 +73,43 @@ OTPの再確認は同じ利用者の新セッションを作り、古いJWTや�
 
 | 対象テーブル   | SELECT                          | INSERT                        | UPDATE                        | DELETE                        |
 | :------------ | :----------------------------- | :---------------------------- | :---------------------------- | :---------------------------- |
-| `users`       | RLS: `auth.uid() = id` | RLS: 不可 | RLS: `auth.uid() = id` | RLS: 不可 |
-| `rounds`      | RLS: `round_users`に自分の役割がある | RLS: 直接操作不可<br>RPC: 認証済みユーザー（作成時に`owner`・射手1として登録） | RLS: 直接操作不可<br>RPC: 所属ラウンドの`round_users.role`が`owner`か`editor` | RLS: 直接操作不可<br>RPC: `owner`で、そのラウンドの`owner`が1人の場合 |
-| `round_users` | RLS: `round_users`に自分の役割がある | RLS: 直接操作不可<br>RPC: `add_round_shooter`（利用者に紐づかない射手。`owner`か`editor`） | RLS: 直接操作不可 | RLS: 直接操作不可 |
-| `distances`   | RLS: `round_users`に自分の役割がある | RLS: 直接操作不可<br>RPC: 所属ラウンドの`round_users.role`が`owner`か`editor` | RLS: 直接操作不可<br>RPC: 所属ラウンドの`round_users.role`が`owner`か`editor` | RLS: 直接操作不可<br>RPC: 所属ラウンドの`round_users.role`が`owner`か`editor` |
-| `shots`       | RLS: `round_users`に自分の役割がある | RLS: 直接操作不可<br>RPC: 所属ラウンドの`round_users.role`が`owner`か`editor` | RLS: 直接操作不可<br>RPC: 所属ラウンドの`round_users.role`が`owner`か`editor` | RLS: 直接操作不可<br>RPC: 所属ラウンドの`round_users.role`が`owner`か`editor` |
-| `round_events` | RLS: `round_users`に自分の役割がある | RLS: 直接操作不可<br>RPC: 作成時は認証済み、以後は`owner`か`editor`（削除は唯一の`owner`） | RLS: 不可（追記専用） | RLS: 不可（追記専用） |
-| `distance_events` | RLS: `round_users`に自分の役割がある | RLS: 直接操作不可<br>RPC: 所属ラウンドの`round_users.role`が`owner`か`editor` | RLS: 不可（追記専用） | RLS: 不可（追記専用） |
-| `shot_events` | RLS: `round_users`に自分の役割がある | RLS: 直接操作不可<br>RPC: 所属ラウンドの`round_users.role`が`owner`か`editor` | RLS: 不可（追記専用） | RLS: 不可（追記専用） |
+| `users`       | RLS: 認証済みユーザー全員(列は`id`・`name`だけ) | RLS: 不可 | RLS: `auth.uid() = id`(`name`は空にできず、決めた後はNULLに戻せない) | RLS: 不可 |
+| `rounds`      | RLS: 読めるラウンド(`can_read_round`) | RLS: 直接操作不可<br>RPC: 認証済みユーザー（作成時に所有者・射手1として登録） | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) | RLS: 直接操作不可<br>RPC: 所有者で、そのラウンドの所有者が1人の場合 |
+| `round_owners` | RLS: 読めるラウンド(`can_read_round`) | RLS: 直接操作不可<br>RPC: `add_round_owner`（所有者が、同じチームのメンバーを加える） | RLS: 直接操作不可 | RLS: 直接操作不可<br>RPC: `leave_round`（自分だけ。ほかに所有者がいる場合） |
+| `round_shooters` | RLS: 読めるラウンド(`can_read_round`) | RLS: 直接操作不可<br>RPC: `add_round_shooter`・`assign_round_shooter`（所有者。割り当てる相手も所有者） | RLS: 直接操作不可<br>RPC: `assign_round_shooter`・`unassign_round_shooter`（所有者。割り当てる相手も所有者）、`leave_round`（自分の番号）、`delete_account`（本人の番号） | RLS: 直接操作不可 |
+| `distances`   | RLS: 見える`rounds`がある | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) |
+| `shots`       | RLS: `readable_round_ids()`にある | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) |
+| `round_events` | RLS: 読めるラウンド(`can_read_round`) | RLS: 直接操作不可<br>RPC: 作成時は認証済み、以後は所有者（削除は唯一の所有者） | RLS: 不可（追記専用） | RLS: 不可（追記専用） |
+| `distance_events` | RLS: 読めるラウンド(`can_read_round`) | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) | RLS: 不可（追記専用） | RLS: 不可（追記専用） |
+| `shot_events` | RLS: `readable_round_ids()`にある | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) | RLS: 不可（追記専用） | RLS: 不可（追記専用） |
+| `round_shooter_events` | RLS: 読めるラウンド(`can_read_round`) | RLS: 直接操作不可<br>RPC: `create_round`・`add_round_shooter`・`assign_round_shooter`・`unassign_round_shooter`・`leave_round`（所有者）、`delete_account`（本人） | RLS: 不可（追記専用） | RLS: 不可（追記専用） |
+| `teams` | RLS: そのチームのメンバー(`is_team_member`) | RLS: 直接操作不可<br>RPC: `create_team`（名前を決めた利用者） | RLS: 直接操作不可<br>RPC: `rename_team`（チームの所有者） | RLS: 直接操作不可<br>RPC: `delete_team`（チームの所有者） |
+| `team_members` | RLS: そのチームのメンバー(`is_team_member`) | RLS: 直接操作不可<br>RPC: `create_team`、`join_team`（招待コードを入力した、名前を決めた利用者） | RLS: 直接操作不可<br>RPC: `set_team_member_role`（チームの所有者） | RLS: 直接操作不可<br>RPC: `remove_team_member`（本人の脱退、またはチームの所有者） |
+| `team_invites` | RLS: そのチームの所有者(`is_team_owner`) | RLS: 直接操作不可<br>RPC: `issue_team_invite_code`（チームの所有者。招待コードが無いときだけ） | RLS: 直接操作不可 | RLS: 直接操作不可<br>RPC: `delete_team_invite_code`（チームの所有者） |
 | `target_faces`, `target_face_spots`, `target_face_rings` | RLS: 認証済みユーザー全員 | RLS: 直接操作不可 | RLS: 直接操作不可 | RLS: 直接操作不可 |
 | `preset_rounds` | RLS: 認証済みユーザー全員 | RLS: `auth.uid() = owner_id` | RLS: 不可 | RLS: `auth.uid() = owner_id` |
 | `preset_distances` | RLS: 認証済みユーザー全員 | RLS: 親の`owner_id`が`auth.uid()`と一致する | RLS: 不可 | RLS: 不可（親の削除の`CASCADE`で消える） |
 
 `preset_distances`のINSERTは親の`preset_rounds.owner_id`判定に従う（親を辿ってRLSを評価する。`distances`が`rounds`を辿るのと同じパターン）。
-`distances`のSELECTは見える`rounds`があることで判定する（親の表のRLSを通して`round_users`を辿る）。`rounds`・`round_users`・`round_events`・`distance_events`は`is_round_member`を直接呼ぶ。
-`shots`・`shot_events`のSELECTは、行の`round_id`が`member_round_ids()`の結果にあることで判定する。利用者に紐づかない射手の行は閲覧の権限を持たない。
-`member_round_ids()`は本人が参加するラウンドのIDだけを返す`SECURITY DEFINER`の関数で、EXECUTEは`authenticated`だけが持つ（`PUBLIC`・`anon`は持たない）。`add_round_shooter`も同じである。
-射手の匿名化の関数`anonymize_round_shooter`と、番号と`owner`を検査するトリガー関数は、`PUBLIC`・`anon`・`authenticated`の実行権限を持たない。
+読めるラウンドは、自分が所有者であるラウンドと、番号に割り当てられた利用者と同じチームのメンバーであるラウンドである(`rounds/sharing`)。番号を持たない所有者と同じチームというだけでは読めない。
+`distances`のSELECTは見える`rounds`があることで判定する。`rounds`・`round_owners`・`round_shooters`・`round_events`・`distance_events`・`round_shooter_events`は`can_read_round`を直接呼ぶ。
+`shots`・`shot_events`のSELECTは、行の`round_id`が`readable_round_ids()`の結果にあることで判定する。
+`can_read_round`・`readable_round_ids`・`is_team_member`・`is_team_owner`は`SECURITY DEFINER`の関数で、EXECUTEは`authenticated`だけが持つ（`PUBLIC`・`anon`は持たない）。ラウンドとチームの書き込みのRPCも同じである。
+ラウンドの所有者・チームの所有者の人数と、番号と名前を検査するトリガー関数は、`PUBLIC`・`anon`・`authenticated`の実行権限を持たない。
+チームの書き込みのRPCの判定は`teams/membership`、ラウンドの所有者と射手のRPCは`rounds/roles`・`rounds/shooters`に従う。
 
 「直接操作不可」はRLSポリシーとテーブルのGRANTの両方がなく、`permission denied`（42501）で拒否される。
 書き込み経路が必要になった時点で、ポリシーとGRANTを設計して追加する。
-`round_users`は参加者を加える・外す書き込み経路がなく、チーム機能で必要になった時点で設計する。
 `target_faces`系はシードのみで、アプリから書き込まない。
 `users`の行は`handle_new_user`トリガーが作り、`auth.users`の削除の`CASCADE`で消える。
-`delete_account(expected_user_id)`はSECURITY DEFINERで、EXECUTEは`authenticated`だけが持つ(`PUBLIC`・`anon`は持たない)。`users`の削除と、他の表の削除・匿名化は、この関数だけが行う。匿名化の置き先は「削除済みの利用者」(`00000000-0000-4000-8000-000000000001`)で、`auth.users`の行を持ち、サインインできない。
+`delete_account(expected_user_id)`はSECURITY DEFINERで、EXECUTEは`authenticated`だけが持つ(`PUBLIC`・`anon`は持たない)。`users`の削除と、他の表の削除・匿名化は、この関数だけが行う。チームの所有者が自分1人のチームがある利用者の削除は拒否する。匿名化の置き先は「削除済みの利用者」(`00000000-0000-4000-8000-000000000001`)で、`auth.users`の行を持ち、サインインできない。
 
-ラウンド・距離・矢の変更は専用のイベントRPCだけを経由する。RPCはクライアントから受け取った識別子を権限判定の根拠としてそのまま信用せず、対象の親関係から実際のラウンドを特定し、`auth.uid()`がそのラウンドの`owner`か`editor`であること（ラウンドの削除は唯一の`owner`であること）を確認する。矢の記録は射手の番号の指定を必須とし、そのラウンドの射手であることを確認する。射手の指定は実行者の記録（`author_id`）や権限を変えない。`author_id`もRPC内で`auth.uid()`から設定する。権限確認、イベント追記、`revision`採番、射影更新は同一トランザクションで行い、確定した`revision`を返す。
+ラウンド・距離・矢の変更は専用のイベントRPCだけを経由する。RPCはクライアントから受け取った識別子を権限判定の根拠としてそのまま信用せず、対象の親関係から実際のラウンドを特定し、`auth.uid()`がそのラウンドの所有者であること（ラウンドの削除は唯一の所有者であること）を確認する。矢の記録は射手の番号の指定を必須とし、そのラウンドの射手であることを確認する。射手の指定は実行者の記録（`author_id`）や権限を変えない。`author_id`もRPC内で`auth.uid()`から設定する。権限確認、イベント追記、`revision`採番、射影更新は同一トランザクションで行い、確定した`revision`を返す。
 
 書き込みRPCの拒否は2種類で、認可の拒否は`PT403`、契約の不一致(引数の形や範囲の不正)は`PT422`である。`PTxyz`はPostgRESTがHTTPステータスxyzで返す独自のSQLSTATEで、Postgres自身のコード(権限不足の`42501`など)と区別できる。
 業務規則(後勝ち、削除、不変条件、構成と矢の整合)で効かない操作・項目は、拒否せず受理して応答で返す。イベントには効いた項目だけを記録し、効かなかった操作・項目と拒否した操作はどこにも記録しない。
 存在しない距離への操作は、認可より前に`MISSING`で効かないと返す。距離IDは端末が作る推測できないUUIDで、他のラウンドの情報は漏れない。存在する距離への権限の無い呼び出しは`PT403`で拒否する。
-履歴の取得の関数`rounds_list`・`distances_list`と、それらが対象のラウンドとして読む`history_rounds`は、呼び出し元の権限で動く(`SECURITY INVOKER`)読み取り専用の関数で、認可はSELECTのRLSに従う。実行権限は`authenticated`だけが持つ。引数は検証せず、返るのは呼び出し元が属するラウンドだけである。
-点数一覧のCSV出力の関数`rounds_export`・`distances_export`も、呼び出し元の権限で動く読み取り専用の関数で、認可はSELECTのRLSに従う。実行権限は`authenticated`だけが持つ。引数に指定できるIDは信用せず、返るのは呼び出し元が属する完了した有効なラウンドの内容だけである。
+履歴の取得の関数`rounds_list`・`distances_list`と、それらが対象のラウンドとして読む`history_rounds`は、呼び出し元の権限で動く(`SECURITY INVOKER`)読み取り専用の関数で、認可はSELECTのRLSに従う。実行権限は`authenticated`だけが持つ。引数は検証せず、返るのは呼び出し元が所有者であるラウンドだけである。
+点数一覧のCSV出力の関数`rounds_export`・`distances_export`も、呼び出し元の権限で動く読み取り専用の関数で、認可はSELECTのRLSに従う。実行権限は`authenticated`だけが持つ。引数に指定できるIDは信用せず、返るのは呼び出し元が所有者である完了した有効なラウンドの内容だけである。
 `history_rounds`だけは、呼び出し元へ展開させるため`SET search_path`を付けず、本文の表と関数の名前を修飾する。`SECURITY INVOKER`の読み取り専用で、`search_path`を変えられても権限は上がらない。
 `shot_fits`(矢がラウンド構成で有効かの判定)は、`PUBLIC`・`anon`・`authenticated`の実行権限を持たない内部関数である。

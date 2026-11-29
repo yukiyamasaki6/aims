@@ -40,7 +40,13 @@ type UntypedClient = {
 // 実装の中では、表と列を文字列として扱う(型の検査は、約束の側が行う)。
 type LooseFilter =
   | {
-      op: "eq" | "neq" | "is";
+      op: "eq";
+      column: string;
+      referencedTable?: string;
+      value: string | number | boolean | null;
+    }
+  | {
+      op: "neq" | "is";
       column: string;
       value: string | number | boolean | null;
     }
@@ -65,8 +71,13 @@ function applyFilter<B extends FilterBuilder<B>>(
   filter: LooseFilter,
 ): B {
   switch (filter.op) {
-    case "eq":
-      return builder.eq(filter.column, filter.value);
+    case "eq": {
+      // 埋め込んだ表の列は、表の名前を前に付けて指定する。
+      const column = filter.referencedTable
+        ? `${filter.referencedTable}.${filter.column}`
+        : filter.column;
+      return builder.eq(column, filter.value);
+    }
     case "neq":
       return builder.neq(filter.column, filter.value);
     case "is":

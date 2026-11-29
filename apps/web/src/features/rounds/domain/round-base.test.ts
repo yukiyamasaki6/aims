@@ -39,9 +39,7 @@ function record(
 
 // 番号だけの射手を持つ記録。
 const knowing = (...numbers: number[]): RoundBaseRecord =>
-  withShooters(
-    numbers.map((n) => ({ shooter_number: n, user_id: null, role: null })),
-  );
+  withShooters(numbers.map((n) => ({ shooter_number: n, user_id: null })));
 
 function withShooters(shooters: Shooter[]): RoundBaseRecord {
   const base = record();
@@ -250,15 +248,18 @@ describe("isOlderBase(射手)", () => {
     expect(results).toEqual([true, false, false]);
   });
 
-  it("射手の匿名化と利用者の変更は、番号が同じため古いとしない", () => {
+  it("匿名化、割り当て、外すで射手の利用者が変わった取得は、番号が同じため古いとしない", () => {
     // Given
+    // 射手1は置き換え、射手2は紐づけの解除(匿名化と外す)、射手3は紐づかない射手への割り当てである。
     const current = withShooters([
-      { shooter_number: 1, user_id: "user-1", role: "owner" },
-      { shooter_number: 2, user_id: "user-2", role: "owner" },
+      { shooter_number: 1, user_id: "user-1" },
+      { shooter_number: 2, user_id: "user-2" },
+      { shooter_number: 3, user_id: null },
     ]);
     const incoming = withShooters([
-      { shooter_number: 1, user_id: "user-3", role: "owner" },
-      { shooter_number: 2, user_id: null, role: null },
+      { shooter_number: 1, user_id: "user-3" },
+      { shooter_number: 2, user_id: null },
+      { shooter_number: 3, user_id: "user-4" },
     ]);
 
     // When

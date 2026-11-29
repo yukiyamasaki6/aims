@@ -89,18 +89,21 @@ export async function expectWaitingForLock(session: DbSession) {
   );
 }
 
-// ラウンドの参加の行を、作る操作の無い役割で直接加える。番号を省くと代理の人にする。
-export function addParticipant(input: {
+// ラウンドの所有者を、DBへ直接加える。番号を指定すると、その番号の射手にする。
+export function addOwner(input: {
   roundId: string;
   userId: string;
   shooterNumber?: number;
 }) {
-  const role = input.shooterNumber === undefined ? "editor" : "owner";
-  return withLocalDb((client) =>
-    client.query(
-      `insert into public.round_users (round_id, user_id, role, shooter_number)
-       values ($1, $2, $3, $4)`,
-      [input.roundId, input.userId, role, input.shooterNumber ?? null],
-    ),
-  );
+  return withLocalDb(async (client) => {
+    await client.query(
+      "insert into public.round_owners (round_id, user_id) values ($1, $2)",
+      [input.roundId, input.userId],
+    );
+    if (input.shooterNumber === undefined) return;
+    await client.query(
+      "insert into public.round_shooters (round_id, shooter_number, user_id) values ($1, $2, $3)",
+      [input.roundId, input.shooterNumber, input.userId],
+    );
+  });
 }

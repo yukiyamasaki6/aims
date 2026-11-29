@@ -118,7 +118,7 @@ describe("createRoundStart", () => {
       expect(result).toEqual({ status: "created", roundId: operation.roundId });
     });
 
-    it("操作・ラウンド・各距離のIDは、全て新しい互いに異なる値で振られ、IDの数が距離の数と対応する", async () => {
+    it("操作・ラウンド・射手1・各距離のIDは、全て新しい互いに異なる値で振られ、IDの数が距離の数と対応する", async () => {
       // Given
       const { roundStart, append, issued } = setup();
 
@@ -129,16 +129,18 @@ describe("createRoundStart", () => {
       const operation = append.mock.calls[0][1] as {
         eventId: string;
         roundId: string;
+        shooterEventId: string;
         distances: { eventId: string; id: string }[];
       };
       const used = [
         operation.eventId,
         operation.roundId,
+        operation.shooterEventId,
         ...operation.distances.flatMap((d) => [d.eventId, d.id]),
       ];
       expect(operation.distances).toHaveLength(2);
-      expect(used).toHaveLength(6);
-      expect(new Set(used).size).toBe(6);
+      expect(used).toHaveLength(7);
+      expect(new Set(used).size).toBe(7);
       expect(new Set(used)).toEqual(new Set(issued()));
     });
 
@@ -153,11 +155,13 @@ describe("createRoundStart", () => {
       const operation = append.mock.calls[0][1] as {
         eventId: string;
         roundId: string;
+        shooterEventId: string;
         distances: { eventId: string; id: string }[];
       };
       const {
         eventId: _eventId,
         roundId: _roundId,
+        shooterEventId: _shooterEventId,
         distances,
         ...rest
       } = operation;
@@ -172,7 +176,7 @@ describe("createRoundStart", () => {
       ).toEqual(draft.distances);
     });
 
-    it("プリセットが無いとき(距離0件)、IDは操作とラウンドの2個だけ払い出される", async () => {
+    it("プリセットが無いとき(距離0件)、IDは操作とラウンドと射手1の3個だけ払い出される", async () => {
       // Given
       const { roundStart, issued } = setup();
 
@@ -180,7 +184,7 @@ describe("createRoundStart", () => {
       await roundStart.startRound(null, () => true);
 
       // Then
-      expect(issued()).toHaveLength(2);
+      expect(issued()).toHaveLength(3);
     });
 
     it("実施日は、手続きが読んだ時計の時刻と時差から求めたローカルの日付になる", async () => {

@@ -172,41 +172,41 @@ CSV出力のダイアログと状態は[出力の設計](../export/design.md)に
 
 #### 履歴の関数(`rounds_list`)
 
-- `SECURITY INVOKER`の読み取り専用(`STABLE`)の関数で、呼び出し元の権限で`rounds`等を読む。取得できるラウンドは、RLSの`select_if_member`により、ユーザーが`round_users`で属するものに限る。実行権限は`authenticated`だけに与える。
-- 対象のラウンドは、呼び出し元の所属(`round_users`の`user_id = auth.uid()`の行)から`rounds`を引いて求める(「索引とRLSと条件の評価の順」)。所属から引く形とラウンドの条件は、ラウンドの条件の関数(`history_rounds`)が持ち、`rounds_list`はその結果を読む。これは読む範囲を利用者のラウンドに狭めるためで、認可ではない。認可はRLSのままで、結んだ`round_users`と`rounds`もRLSを通して読む。RLSで見えるラウンドは所属のあるラウンドと同じ集合のため、結果は変わらない。続きの起点の行は、所属から引かず、IDから引く(変えない)。
+- `SECURITY INVOKER`の読み取り専用(`STABLE`)の関数で、呼び出し元の権限で`rounds`等を読む。取得できるラウンドは、RLSの`select_if_readable`で読める範囲(`rounds/sharing`)に限り、対象は呼び出し元が所有者であるラウンドに限る(下)。実行権限は`authenticated`だけに与える。
+- 対象のラウンドは、呼び出し元が所有者である行(`round_owners`の`user_id = auth.uid()`の行)から`rounds`を引いて求める(「索引とRLSと条件の評価の順」)。所有者の行から引く形とラウンドの条件は、ラウンドの条件の関数(`history_rounds`)が持ち、`rounds_list`はその結果を読む。これは読む範囲を所有者のラウンドに狭めるためで(点数一覧に所有者のラウンドだけを出す規則もこれで満たす。`rounds/sharing`)、認可ではない。認可はRLSのままで、結んだ`round_owners`と`rounds`もRLSを通して読む。所有者のラウンドは全てRLSで見えるため、結果は所有者のラウンドの集合になる。続きの起点の行は、所有者の行から引かず、IDから引く(変えない)。
 - 引数は、日付の向き`p_date_direction`(`text`。`asc`以外は降順として扱う)、得点の向き`p_score_direction`(`text`。`asc`・`desc`以外(`null`を含む)は指定なし)、種別、弓種(どちらも`null`は指定なし)、続きの起点のID(先頭は`null`)、件数、期間の開始日`p_date_from`と終了日`p_date_to`(`date`)、得点の範囲の下限`p_score_min`と上限`p_score_max`(`bigint`)、ラウンド構成`p_distances`(`jsonb`)である。期間・得点の範囲・ラウンド構成は末尾に置き、既定値を`null`(指定なし)にする。追加の絞り込みは、引数を足して表す。
 - `p_distances`は、射つ順の行の配列`[{ distance, arrows_per_end, target_face_id }]`で、指定のない項目は`null`(鍵が無くても`null`として扱う)である。
 - 期間は`rounds.date`が開始日以上・終了日以下、得点の範囲は合計点が下限以上・上限以下のラウンドに絞る(境界を含む)。合計点は並べ替え・返す値と同じ1つの値を使う。続きの起点の行は、条件に関わらずIDから引く。
-- ラウンド構成は、対象の各ラウンドについて、無効でない(`disabled_at is null`)距離に(`position_key`, `id`)の順で番号を振り、`p_distances`の要素の番号(`with ordinality`)と結んだ副問い合わせで判定する。距離の行の数が`p_distances`の要素の数と等しく、全ての行が「条件の定義」の行の一致を満たすラウンドだけを残す。距離が0件のラウンド、行の比較が`null`になる場合(距離なしの行など)は一致しない。この判定は、種別・弓種・期間・完了の判定と所属から引く形とともに、ラウンドの条件の関数(下記)が持つ。列・ビューは持たない。
+- ラウンド構成は、対象の各ラウンドについて、無効でない(`disabled_at is null`)距離に(`position_key`, `id`)の順で番号を振り、`p_distances`の要素の番号(`with ordinality`)と結んだ副問い合わせで判定する。距離の行の数が`p_distances`の要素の数と等しく、全ての行が「条件の定義」の行の一致を満たすラウンドだけを残す。距離が0件のラウンド、行の比較が`null`になる場合(距離なしの行など)は一致しない。この判定は、種別・弓種・期間・完了の判定と所有者の行から引く形とともに、ラウンドの条件の関数(下記)が持つ。列・ビューは持たない。
 - 結果(性能): 判定はラウンドごとに、そのラウンドの距離の行を読み、`p_distances`を展開して番号で結ぶ。`p_distances`の展開はラウンドごとに行うため、処理量は理屈の上では対象のラウンドの数×指定の行の数に比例して増える。行の数に上限はない。
   - 計測(事実。ローカルのPostgreSQL 16、RLSなし、合成データ: 完了したラウンド2000件、各4行の距離、各36本の矢、`distances(round_id)`の索引なし): 判定だけの問い合わせは、指定の行が4・100・1000・10000行のどれでも約1.3秒で、行の数による差は測れなかった。判定の費用の大半は、ラウンドごとの`distances`の全件の走査(索引が無いため)だった。この走査は`distances(round_id)`の索引で除いた(「索引とRLSと条件の評価の順」)。
   - 本番の件数・RLSを含めた時間は確かめていない。指定の行の数で重くなる傾向は、上の範囲では見られない。`p_distances`を1度だけ展開する形は、遅さが問題になったときに検討する(今は持たない)。
   - `rpc`の引数は要求の本文(POST)に載るため、行の数はURLの長さの制限を受けない。
 - 対象は`disabled_at is null`かつ`status = 'completed'`のラウンドで、条件で絞り、「条件の定義」の並びにする。件数+1件を読み、件数を超えれば続きありとして件数分だけ返す。
 - 合計点の規則: ラウンドの無効でない(`disabled_at is null`)距離の、無効でない矢の`score_int`の総和で、矢が無ければ0である。ホームの入力中のラウンドの合計点(端末で求める)と同じ規則である。並べ替え・起点の比較・返す値は、この1つの値を使う。
-- 合計点は、`rounds_list`の中で、対象の各ラウンドについて`distances`と`shots`を結んだ副問い合わせ(`coalesce(sum(...), 0)`)で求める。列・ビュー・別の関数は持たない。呼び出し元の権限で動くため、`distances`と`shots`もRLS(`select_if_member`)を通して読む。所属するラウンドの距離・矢は全て読めるため、合計点は欠けない。
-- 結果(性能): 並べ替えの基準によらず、条件に一致する全ラウンドの合計点を、ページの取得のたびに求める。DBの処理量は、その利用者の完了したラウンドの矢の総数に比例する。矢はRLSを通して読み、`shots`の`select_if_member`は行の`round_id`を`member_round_ids()`の結果と照合する。この関数はポリシーを適用する箇所ごとに1回実行し、矢の行ごとの距離の参照と関数の呼び出しは無い(計測は「索引とRLSと条件の評価の順」)。変更前の取得は、開くたびに全ラウンドの全ての矢の行をDBから読み、端末へ転送していた。変更後は、DBで読む行は同じ程度で、転送は1ページ分になる。このため、変更前より悪くならないとして許容する。続きのページでも同じ量を読む点は、読む範囲が利用者1人が属するラウンドに限られるため許容する。日付順でだけ返す行に絞ってから求める工夫や、集計列は持たない(遅さが問題になったときに足す)。
+- 合計点は、`rounds_list`の中で、対象の各ラウンドについて`distances`と`shots`を結んだ副問い合わせ(`coalesce(sum(...), 0)`)で求める。列・ビュー・別の関数は持たない。呼び出し元の権限で動くため、`distances`と`shots`もRLS(`select_if_readable`)を通して読む。所有者のラウンドの距離・矢は全て読めるため、合計点は欠けない。
+- 結果(性能): 並べ替えの基準によらず、条件に一致する全ラウンドの合計点を、ページの取得のたびに求める。DBの処理量は、その利用者の完了したラウンドの矢の総数に比例する。矢はRLSを通して読み、`shots`の`select_if_readable`は行の`round_id`を`readable_round_ids()`の結果と照合する。この関数はポリシーを適用する箇所ごとに1回実行し、矢の行ごとの距離の参照と関数の呼び出しは無い(計測は「索引とRLSと条件の評価の順」)。変更前の取得は、開くたびに全ラウンドの全ての矢の行をDBから読み、端末へ転送していた。変更後は、DBで読む行は同じ程度で、転送は1ページ分になる。このため、変更前より悪くならないとして許容する。続きのページでも同じ量を読む点は、対象が呼び出し元が所有者であるラウンドに限られるため許容する。矢のRLSの`readable_round_ids()`は、本人の所有者の行に加えて、同じチームのメンバーの番号の行も読むため、その費用はチームの人数と番号の数でも増える。日付順でだけ返す行に絞ってから求める工夫や、集計列は持たない(遅さが問題になったときに足す)。
 - Issue #386 の論点との関係(事実):
   - 一覧が矢の行を転送しないこと: `rounds_list`が合計点だけを返すことで満たす。合計点が要る一覧は点数一覧だけで、ホームは端末の記録から求め、サーバーから取得しない。
   - PostgRESTの集約関数と`db_aggregates_enabled`の有効化: 使わない(並べ替えに使えず、集計は`rounds_list`の中のSQLで行うため)。`supabase/config.toml`も変えない。
   - 詳細画面の都度の集計: 対象外。詳細はスコアカードに矢を1本ずつ表示するため矢の行を取得し、エンドの小計・距離計・合計を端末で求める(`scorecard-scoring.ts`)。矢の行の転送は表示に必要で、集計だけをDBへ移しても転送は減らない。
-- 引数を検証しない。結果: 未知の基準・向きは既定(日付の降順)の並びになり、件数は呼び出し元が決めた値のまま返す。開始日が終了日より後、下限が上限より大きい指定は、該当なしの0件を返す。`p_distances`の空の配列は0件を返し、UUIDでない的のIDや整数でない値はDBが型のエラーにするが、画面は1行以上の検証済みの行しか渡さない。返るのは呼び出し元が属するラウンドだけで、画面は検証済みの条件と10〜50件しか渡さないため、許容する。点数の型が違う値(整数でない数)はDBが型のエラーにするが、画面は検証を通した整数しか渡さない。起点のIDの行が見えないときは、続きなしの0件を返す(所属を外す経路は現状ない)。
+- 引数を検証しない。結果: 未知の基準・向きは既定(日付の降順)の並びになり、件数は呼び出し元が決めた値のまま返す。開始日が終了日より後、下限が上限より大きい指定は、該当なしの0件を返す。`p_distances`の空の配列は0件を返し、UUIDでない的のIDや整数でない値はDBが型のエラーにするが、画面は1行以上の検証済みの行しか渡さない。返るのは呼び出し元が所有者であるラウンドだけで、画面は検証済みの条件と10〜50件しか渡さないため、許容する。点数の型が違う値(整数でない数)はDBが型のエラーにするが、画面は検証を通した整数しか渡さない。起点のIDの行が見えないとき(読み進める間に起点のラウンドを読めなくなったとき)は、続きなしの0件を返す。
 - 並びは第1キー`v1`、第2キー`v2`、作成時刻の新しい順、ID(距離単位はさらに射つ順)で決め、起点との比較も同じ鍵で行う。`v1`は得点の向きがあれば合計点×向き、なければ実施日×日付の向き、`v2`は得点の向きがあれば実施日×日付の向き、なければ`0`とする。
 - 期間と得点の範囲の4引数は、指定がある(`null`でない)ものだけを送る。ラウンド構成は行が1つ以上のときだけ`p_distances`を送り、指定のない引数で通信量を増やさない。
 - 戻り値は`jsonb`の`{ rounds: [{ id, name, date, format, bow_type, total, distances: [{ distance, is_marked, total }] }], has_more }`である(「カードの項目の取得」)。`ServerRoundSummary`は行の列を生成型(`rounds`、`distances`)から導き、合計点と距離ごとの小計だけを足す。画面の名前への写しは`roundListItemOf`の1か所である。
 
 #### ラウンドの条件の関数(`history_rounds`)
 
-- 呼び出し元の所属(`round_users`の`user_id = auth.uid()`の行)から引いた`rounds`のうち、ラウンドの条件(無効でない、`status = 'completed'`、種別、弓種、期間、ラウンド構成)に一致する行を返す関数で、5つの条件の引数(`p_format`、`p_bow_type`、`p_date_from`、`p_date_to`、`p_distances`)を受ける。`rounds_list`と`distances_list`が対象のラウンドとして読み、ラウンドの条件の規則と、所属から引く形の持ち主はこの関数だけである。得点の範囲は単位で対象が違うため、ここに含めない。
-- `SECURITY INVOKER`、`STABLE`の`sql`の関数で、`setof rounds`を返す。読む表はRLSを通る。呼び出し元の権限で動く関数から読むため、`authenticated`に実行権限が要る(無いと`permission denied for function`になる)。結果: PostgRESTから直接呼べる関数が1つ増えるが、返すのは呼び出し元がRLSで読める`rounds`の行だけで、`rounds`を直接読むのと範囲は同じである。`PUBLIC`・`anon`からは取り消し、`rls_matrix.sql`の実行権限の期待値表、`rpc_matrix.sql`の例外、`docs/security.md`に載せる(`distances_list`も同じ)。
+- 呼び出し元が所有者である行(`round_owners`の`user_id = auth.uid()`の行)から引いた`rounds`のうち、ラウンドの条件(無効でない、`status = 'completed'`、種別、弓種、期間、ラウンド構成)に一致する行を返す関数で、5つの条件の引数(`p_format`、`p_bow_type`、`p_date_from`、`p_date_to`、`p_distances`)を受ける。`rounds_list`と`distances_list`が対象のラウンドとして読み、ラウンドの条件の規則と、所有者の行から引く形の持ち主はこの関数だけである。得点の範囲は単位で対象が違うため、ここに含めない。
+- `SECURITY INVOKER`、`STABLE`の`sql`の関数で、`setof rounds`を返す。読む表はRLSを通る。呼び出し元の権限で動く関数から読むため、`authenticated`に実行権限が要る(無いと`permission denied for function`になる)。結果: PostgRESTから直接呼べる関数が1つ増えるが、返すのは呼び出し元が所有者である`rounds`の行だけで、`rounds`を直接読む範囲(チームを通して読めるラウンドを含む)より狭い。`PUBLIC`・`anon`からは取り消し、`rls_matrix.sql`の実行権限の期待値表、`rpc_matrix.sql`の例外、`docs/security.md`に載せる(`distances_list`も同じ)。
   - 変更範囲: `rls_matrix.sql`の期待値表(`rls_fn_expected`)に、`history_rounds`と`distances_list`の行を`authenticated`は`true`、`anon`は`false`で足し、期待値の方針の注記に「履歴の取得(`rounds_list`、`distances_list`)と、それが読むラウンドの条件の関数(`history_rounds`)」を加える。表に無い関数と`PUBLIC`のEXECUTEは、既存の網羅性の検証が落とす。
-  - テストの観点: `history_rounds`を`authenticated`で直接呼ぶと、属するラウンドのうち条件に一致する行だけが返り、属さないラウンドは返らない(代理の人として属するラウンドは返る)。返る行のIDの集合が、同じ条件で`rounds`を直接読んだ結果と一致する。`anon`は実行できない。
+  - テストの観点: `history_rounds`を`authenticated`で直接呼ぶと、所有者であるラウンドのうち条件に一致する行だけが返り、所有者でないラウンドは返らない(番号を持たない所有者のラウンドは返り、チームを通して読めるだけのラウンドは返らない)。返る行のIDの集合が、同じ条件で、呼び出し元が所有者である`rounds`を直接読んだ結果と一致する。`anon`は実行できない。
 - `SET search_path`を付けない。付けると呼び出し元へ展開(インライン化)されず、関数の結果を別に作ってから読むため遅くなる(下の計測)。付けないと展開され、実行計画は`rounds_list`の中に条件を直接書いた形と同じになる。代わりに、本文の表と関数の名前を`public.`・`auth.`で修飾する。リポジトリの他の関数は全て`SET search_path`を付けており、この関数だけが例外である(「設計判断」)。
   - 例外の理由: 展開させ、取得の計画と時間を、条件を`rounds_list`に直接書いた形(#782)と同じに保つため。展開には`SET`句が無いことが要る。
   - 例外の範囲: `history_rounds`の1つだけである。`SECURITY INVOKER`の読み取り専用(`STABLE`)の関数で、呼び出し元の権限で動くため、`search_path`を変えられても権限は上がらない。本文の表・関数は全て`public.`・`auth.`で修飾し、修飾しない名前を持たない。`rounds_list`・`distances_list`を含む他の関数は`SET search_path`を付ける。
   - 変更範囲: 新しい`SECURITY DEFINER`の関数や書き込みの関数には、この例外を広げない。`SET search_path`を付けない関数を足すときは、展開が要ることを計画で確かめ、この節に加える。
   - テストの観点: `rounds_list`の結果が、関数に切り出す前と同じであること(既存の`rounds_list.sql`が変更なしで通ること、使い捨てのDBでの全ページの照合)。`history_rounds`の`proconfig`が空で、本文に修飾しない表名が無いことは、レビューで確かめる。
-- 続きの起点の行は、どちらの取得の関数も条件と所属に関わらずIDから引くため、この関数を通さない。
+- 続きの起点の行は、どちらの取得の関数も条件と所有者に関わらずIDから引くため、この関数を通さない。
 
 #### 距離単位の履歴の関数(`distances_list`)
 
@@ -220,33 +220,33 @@ CSV出力のダイアログと状態は[出力の設計](../export/design.md)に
 #### カードの項目の取得(`rounds_list`・`distances_list`の戻り値)
 
 - カードの項目: `rounds_list`の各ラウンドに`format`、`bow_type`、`distances`(無効でない距離を(`position_key`, `id`)の順に並べた`[{ distance, is_marked, total }]`。`total`は無効でない矢の`score_int`の和で、矢が無ければ0)。`distances_list`の各件に`format`、`bow_type`。ラウンドごとに、`distances`の`total`の和は`total`と等しい。距離一覧の列の数を超える距離の切り詰めは画面で行い、サーバーは全ての距離を返す(ホームの端末の導出と同じ規則を画面の1か所に置くため)。
-- 距離ごとの小計は、ページに入る行(件数分。続きの有無の確認の1件を除く)についてだけ、対象のラウンドの距離と矢から求める。並べ替え・絞り込みのための合計点・小計の求め方は変えない。RLSは今までどおり`distances`・`shots`の`select_if_member`を通す。
+- 距離ごとの小計は、ページに入る行(件数分。続きの有無の確認の1件を除く)についてだけ、対象のラウンドの距離と矢から求める。並べ替え・絞り込みのための合計点・小計の求め方は変えない。RLSは今までどおり`distances`・`shots`の`select_if_readable`を通す。
 - 結果(性能): 追加の読みはページの件数分の距離と矢だけで、全ラウンドの合計点を求める読みは変わらない。合成データ(矢約30万本)の計測でも、`rounds_list`の時間に差は測れなかった。`distances_list`は、種別・弓種の2列を足すだけで、読む行は増えない。
 
 #### 索引とRLSと条件の評価の順
 
-取得の時間を抑え、矢のRLSの費用を減らすための形。読める範囲は、所属するラウンドと、その距離・矢である。
+取得の時間を抑え、矢のRLSの費用を減らすための形。読める範囲は、読めるラウンド(`rounds/sharing`)と、その距離・矢である。
 
-- 索引は、`distances(round_id)`と`round_users(user_id)`のbtreeを持つ。
+- 索引は、`distances(round_id)`と`round_owners(user_id)`のbtreeを持つ。
   - `distances(round_id)`: 合計点、小計、ラウンド構成の判定、距離単位の距離の列挙は、ラウンドIDで`distances`を引く。索引が無いと、ラウンドごとにDB全体の`distances`を走査し、費用が「利用者の件数×DB全体の距離の数」に比例する。PostgRESTの埋め込み(`rounds`から`distances`)も同じ索引を使える。
-  - `round_users(user_id)`: 対象のラウンドを、呼び出し元の所属の行から引く(「履歴の関数」)。索引が無いと、所属を求めるために全利用者の`round_users`を読む。
+  - `round_owners(user_id)`: 対象のラウンドを、呼び出し元の所有者の行から引く(「履歴の関数」)。索引が無いと、所有者の行を求めるために全利用者の`round_owners`を読む。
   - 矢は主キー(`distance_id`, `end_number`, `shot_number`)で距離ごとに引く。
 - 並べ替え(実施日、合計点、小計)のための索引は持たない。並びの値と同値の鍵は関数の中で求め、条件に一致する全ての件に番号を振ってから切り出すため、索引の順では読めない。合計点・小計は矢の集計で、列に無いため索引にできない。
-- SELECTのポリシー(`select_if_member`)は次の形で書く。所属するラウンドが見えれば、その距離も矢も見える。
-  - `rounds`: `is_round_member(id)`。
+- SELECTのポリシー(`select_if_readable`)は次の形で書く。ラウンドが見えれば、その距離も矢も見える。
+  - `rounds`: `can_read_round(id)`。
   - `distances`: 見えるラウンドがあること。`exists (select 1 from rounds r where r.id = distances.round_id)`。
-  - `shots`・`shot_events`: `round_id in (select public.member_round_ids())`。`member_round_ids()`は、本人が参加するラウンドのIDを返す`SECURITY DEFINER`の関数である(`rounds/roles`)。
-  - `member_round_ids`は`round_users`だけを読み、`distances`は`rounds`を辿り、`rounds`は`SECURITY DEFINER`の`is_round_member`を呼ぶため、ポリシーは循環しない。
-  - 矢の`round_id`と距離のラウンドは、`(round_id, distance_id)`の複合外部キーが一致させる。矢の読める範囲は、距離のラウンドに参加していることと同じである。削除済み(`disabled_at`)の行の扱いはポリシーに無い。
-  - `round_users`・`round_events`・`distance_events`は`is_round_member`を直接呼ぶ。このため、表によってポリシーの書き方が3通りある。
-  - 書き込みは`SECURITY DEFINER`のRPCが表の所有者として行い、RLSを通らないため影響しない。`authenticated`の表の権限はSELECTだけで変えない。
+  - `shots`・`shot_events`: `round_id in (select public.readable_round_ids())`。`readable_round_ids()`は、本人が読めるラウンドのIDを返す`SECURITY DEFINER`の関数である(`rounds/sharing`)。
+  - `readable_round_ids`は`round_owners`・`round_shooters`・`team_members`だけを読み、`distances`は`rounds`を辿り、`rounds`は`SECURITY DEFINER`の`can_read_round`を呼ぶため、ポリシーは循環しない。
+  - 矢の`round_id`と距離のラウンドは、`(round_id, distance_id)`の複合外部キーが一致させる。矢の読める範囲は、距離のラウンドを読めることと同じである。削除済み(`disabled_at`)の行の扱いはポリシーに無い。
+  - `round_owners`・`round_shooters`・`round_events`・`distance_events`・`round_shooter_events`は`can_read_round`を直接呼ぶ。このため、表によってポリシーの書き方が3通りある。
+  - 書き込みは`SECURITY DEFINER`のRPCが表を持つ`postgres`として行い、RLSを通らないため影響しない。`authenticated`の表の権限はSELECTだけで変えない。
 - 索引の2文には、それぞれ直前の行に`-- squawk-ignore require-concurrent-index-creation`を書き、その上に理由のコメントを書く(配置先: `20261127010005_history.sql`)。理由: `create index concurrently`はトランザクションの中で使えず、索引と関数を1つのトランザクションで原子的に適用するため。書き込みの停止は`lock_timeout`で上限を付け、作成時間は合成データ(距離約9万行)で数十ミリ秒だった。`pnpm lint:sql`(squawk)は、この2文を無視の指定なしでは`require-concurrent-index-creation`で失敗し、指定すると通る(同じ形の下書きで確かめた。`CREATE OR REPLACE FUNCTION`は検出されない)。
 - 条件の評価の順(事実。PostgreSQL 16の実行計画):
   - 1つの表を読むときの`where`の条件は、書いた順でなく、プランナーが見積もった1行あたりの費用の安い順に並べ替えて評価される。絞り込む量(選択率)は順の決定に使われない。費用が同じ条件は書いた順のまま並んだ。RLSの条件は、leakproofでない条件より先に評価される(比較の演算子のようなleakproofの条件は前に出られる)。PostgreSQLの文書は、式の評価の順を保証しない。
   - 結ぶ表や集計に依る条件は、計画の形で順が決まる。ラウンド構成の判定はラウンドを読むときの副問い合わせで、得点の範囲は合計点の集計の後にしか評価できない。
-  - この形での順: 所属(`round_users`を`user_id`の索引で引く)→ 無効 → 種別 → 弓種 → 期間 → 完了 → RLSの`is_round_member` → ラウンド構成 → 合計点の集計 → 得点の範囲。
-  - 所属は、行ごとの判定(`is_round_member`)を先に評価させても速くならなかった(判定の費用を下げて先に評価させた計測で、変わらないか遅い)。速くなるのは、所属から引く形(読む行そのものを利用者のラウンドに限る)だった。種別と弓種と期間の比較は1行あたりの費用が小さく、順による差は時間に現れない(推論。順を入れ替えた計測はしていない)。
-  - ラウンドの条件の関数(`history_rounds`)は展開されるため、`rounds_list`の計画はこの関数を使う前と同じだった(所属は`round_users_user_id_idx`の`Index Scan`、ラウンドは`rounds_pkey`の`Index Scan`で、`Filter`の条件と順も同じ)。`distances_list`の対象のラウンドも同じ順で絞る。
+  - この形での順: 所有者の行(当時の`round_users`を`user_id`の索引で引く。今の`round_owners`)→ 無効 → 種別 → 弓種 → 期間 → 完了 → RLSの`is_round_member`(当時の名前。今の`can_read_round`) → ラウンド構成 → 合計点の集計 → 得点の範囲。
+  - 所有者の行は、行ごとの判定(当時の`is_round_member`)を先に評価させても速くならなかった(判定の費用を下げて先に評価させた計測で、変わらないか遅い)。速くなるのは、所有者の行から引く形(読む行そのものを利用者のラウンドに限る)だった。種別と弓種と期間の比較は1行あたりの費用が小さく、順による差は時間に現れない(推論。順を入れ替えた計測はしていない)。
+  - ラウンドの条件の関数(`history_rounds`)は展開されるため、`rounds_list`の計画はこの関数を使う前と同じだった(所有者の行は当時の`round_users_user_id_idx`(今の`round_owners_user_id_idx`)の`Index Scan`、ラウンドは`rounds_pkey`の`Index Scan`で、`Filter`の条件と順も同じ)。`distances_list`の対象のラウンドも同じ順で絞る。
   - `SET search_path`を付けた関数は展開されず、計画は`Function Scan`になった。`rounds`の行を引数に取る述語の関数(`where`で呼ぶ形)も展開されず、`Filter: (is_round_member(id) AND 述語の関数(r.*, ...))`のように、RLSの判定の後に1つの条件として行ごとに呼ばれた(関数がleakproofでないため、安い比較もRLSの前に出られない)。
   - 段を分けて書く形(事実。同じ環境の実行計画と計測): 入れ子の副問い合わせと通常のビュー(`security_invoker`)は、プランナーが1つの問い合わせに展開し、条件は1つの表の`where`に戻った(順は書いた形でなく費用で決まる)。`security_barrier`のビューは、leakproofの比較を中へ入れ、ラウンド構成だけが外に残った。`MATERIALIZED`のCTEと`OFFSET 0`の副問い合わせは段ごとに別に評価され、段の順は書いた順になった(`MATERIALIZED`は文書が別に計算すると定める。`OFFSET 0`は文書に定めが無い)。段の中の条件の順は費用で決まる。どの形も結果は同じで、時間は差が出なかった。順で時間が変わるのは、合計点の集計を他の条件より先に行う場合で、遅くなった。今の形は、計画の形で合計点の集計を最後に行う。
 - 計測(事実。ネットワークなしの使い捨てのPostgreSQL 17、合成データ。矢の`round_id`・射手番号の列と距離の複合外部キーを加えた状態。利用者ごとに完了したラウンド2000件(全2222件)、各4距離・各36本。矢は利用者1人で約32万本、10人で約320万本。`authenticated`でRLSを有効にし、予備1回の後の5回の中央値。単位はms):
@@ -258,7 +258,7 @@ CSV出力のダイアログと状態は[出力の設計](../export/design.md)に
 | `rounds_list` 日付順 | 2779 / 207 | 2975 / 378 |
 | `rounds_list` 得点順 | 2787 / 206 | 2997 / 377 |
 
-  - 1件の詳細は同程度で、本人の参加が多いと速くならない(利用者1人の幅は、矢も親の可視性の形が1.88〜2.31ms、今の形が2.06〜2.49ms)。
+  - 1件の詳細は同程度で、本人の所有するラウンドが多いと速くならない(利用者1人の幅は、矢も親の可視性の形が1.88〜2.31ms、今の形が2.06〜2.49ms)。
   - 利用者を1人から10人にすると、`rounds_list`は今の形で約0.17秒、矢も親の可視性の形で約0.2秒増えた。
   - 利用者10人×各20ラウンドと200人×各100ラウンドの合成データでも、`rounds_list`と`distances_list`は今の形が速かった。
   - ラウンドの詳細は取得を模したSQLで測った。本番の件数と設定、PostgRESTとネットワークを含めた時間は確かめていない。
@@ -275,8 +275,8 @@ CSV出力のダイアログと状態は[出力の設計](../export/design.md)に
   - `distances_list`(採用の形)は、同じ環境で絞り込みなし約2.5〜2.9秒、絞り込みあり約0.03〜0.06秒で、条件を直接書いた形と同程度だった。
   - 採用の形の`rounds_list`の全ページ(1ページ400件)の連結は、現行の`rounds_list`の結果と一致した(4通りの条件、`authenticated`で実行)。`distances_list`の全ページの連結は、1ページで全件を取った並びと一致した。
 - 確かめ方(読める範囲):
-  - `history_read_visibility.sql`で、所属するラウンドと、その距離・矢(削除済み、距離のないラウンド、矢のない距離を含む)が読め、所属しないものは読めないことを確かめる。
-  - `rls_matrix.sql`の実行権限の期待値表に`member_round_ids`を持つ。
+  - `history_read_visibility.sql`で、読めるラウンドと、その距離・矢(削除済み、距離のないラウンド、矢のない距離を含む)が読め、読めないラウンドのものは読めないことを確かめる。
+  - `rls_matrix.sql`の実行権限の期待値表に`readable_round_ids`を持つ。
 
 ### 戻ったときの表示
 
@@ -344,7 +344,7 @@ CSV出力のダイアログと状態は[出力の設計](../export/design.md)に
 - `features/rounds/application/rounds-list-store.ts`（手続き）: 点数一覧の画面に渡す状態。`loadList(condition, after, size)`は、端末の記録(`readList`)を読んで削除済みのラウンドのIDを求め、条件と続きの起点と件数で1ページの取得(`RoundFetching.fetchRoundsList`)を行い、失敗したときはその結果を返し、成功したらページと削除済みのIDを返す。`readDeleted()`は、取得せずに端末の記録の削除済みのIDだけを返す(戻ったときの表示に使う)。1ページごとに`withinFetchTimeout`で10秒に打ち切る(`app/offline-pwa`)。削除が確定済みでも端末の記録へは反映しない(反映は一括の取得の`refreshAll`が行う)。取得の拒否はそのまま伝え、画面の取得の hook が`error`にする。端末内の入力中の一覧は窓口(`features/rounds/application/round-window.ts`の`watchLocalList`/`localList`)が持つ。窓口は購読者が0→1で端末の記録を購読し、変化を同じティックで1回にまとめ、全ての列から導き直し、構造が同値なら参照を変えず通知しない。1→0で値を捨てる(再購読は`null`から始める)。導き直しは、端末の各組を`features/rounds/domain/round-view.ts`の`deriveRoundState`で状態にし、`features/rounds/domain/round-retention.ts`の`isRoundInProgress`が真のものを名前・実施日・合計点にする(`round-list.ts`)。保存済みの的は読まない。入力中と端末が保持するラウンドの一括の取得は、履歴の取得とは別に同期が行う(`features/round-sync/application/round-sync.ts`、`features/rounds/application/round-base-refreshing.ts`)。ユーザーの突き合わせは行わない。ベースと操作の列は端末でユーザーごとに隔離され、取得の利用者と記録の利用者が`same`でない反映は端末へ保存されない。通信の復帰の合図(`whenOnline`)は手続きの入れ物から受ける。画面は時刻、乱数、通信の可否に触らない。
 - `features/rounds/application/round-fetching.ts`（手続き）: 取得の順序。`fetchRoundsList(condition, after, size)`が、`fetchContent`（`features/rounds/application/content-fetcher.ts`）経由で認証を確かめて`RoundQueries.roundsList`を呼び、`roundListItemOf`で項目にして続きの有無を添える。
 - `features/rounds/infrastructure/round-queries.ts`（インフラ層）: 履歴の問い合わせを`DatabaseGateway<RoundsDbSchema>`の`rpc`で履歴の関数(`rounds_list`)へ行い(`roundsList({ condition, after, size })`)、応答を`ServerRoundSummary`の列と続きの有無のまま`QueryOutcome`で返す。現在の成功応答を`ServerHistoryPage`へ写し、`has_more`を`hasMore`にする。通信失敗とDBエラーは`failureOfResponses`で判定する。自動の再試行はしない。`rounds_list`の引数のうち、期間と得点の範囲の4つは、`null`でないものだけを送り、ラウンド構成は行が1つ以上のときだけ`p_distances`として送る(指定のない引数は送らない。`rangeArgsOf`と同じ形)。距離単位のときは`distances_list`を呼び(行があれば`p_distance`を送る)、応答の`distances`を距離単位の項目のページにする。生成型では任意の引数がoptionalのため、`rounds-db-schema.ts`にnull許容の上書きは足さない。`rounds-db-schema.ts`は`rounds_list`と`distances_list`を含み、`distances_list`にも`rounds_list`と同じnull許容の上書きを持つ。名前(`roundsList`、`fetchRoundsList`、`loadList`、`RoundsListStore`)は据え置き、履歴の取得を指す。
-- `supabase/migrations/20261127010005_history.sql`（DB）: 履歴の関数、ラウンドの条件の関数、距離単位の履歴の関数(「取得の形」)と、その取得が使う索引。`distances`のSELECTポリシーは`supabase/migrations/20261127010003_rounds.sql`に、`shots`・`shot_events`のSELECTポリシーは`supabase/migrations/20261128010001_shooters_unified.sql`に置く(「索引とRLSと条件の評価の順」)。署名を直書きするDBのテスト(`supabase/tests/rpc_matrix.sql`、`rls_matrix.sql`)と生成型(`apps/web/src/types/supabase.ts`)も、同じ変更で新しい署名に合わせる。
+- `supabase/migrations/20261127010005_history.sql`（DB）: 履歴の関数、距離単位の履歴の関数(「取得の形」)と、`distances(round_id)`の索引。ラウンドの条件の関数`history_rounds`は、所有者の表の名前の変更とともに`supabase/migrations/20261129040001_round_owners.sql`で作り直す。`distances`・`shots`・`shot_events`のSELECTポリシーは`supabase/migrations/20261129040002_teams.sql`に置く(「索引とRLSと条件の評価の順」)。署名を直書きするDBのテスト(`supabase/tests/rpc_matrix.sql`、`rls_matrix.sql`)と生成型(`apps/web/src/types/supabase.ts`)も、同じ変更で新しい署名に合わせる。
 - 端末から導く入力中のラウンドの種別・弓種・距離ごとの小計・合計点は、状態(`deriveRoundState`)の設定、距離・矢から、履歴の関数と同じ規則で端末が求める(`localRoundsList`)。距離は無効でないものを(`position_key`, `id`)の順(`compareDistancePosition`)に並べ、小計は距離ごとの無効でない矢の`score_int`の和、合計点は小計の和(矢が無ければ0)である。ホームでは、途中の値になる。
 
 ## ファイルと層
@@ -371,7 +371,8 @@ CSV出力のダイアログと状態は[出力の設計](../export/design.md)に
 | `features/rounds/application/rounds-list-store.ts`、`round-deletion.ts` | application(点数一覧の画面に渡す状態、削除。削除は手続きの入れ物から画面が直接受ける) |
 | `features/rounds/application/round-fetching.ts` | application(取得の順序)と約束(`RoundQueries`) |
 | `features/rounds/infrastructure/round-queries.ts` | infrastructure(履歴の問い合わせ) |
-| `supabase/migrations/20261127010005_history.sql` | DB(履歴の関数、ラウンドの条件の関数、距離単位の履歴の関数と、その索引) |
+| `supabase/migrations/20261127010005_history.sql` | DB(履歴の関数、距離単位の履歴の関数と、その索引) |
+| `supabase/migrations/20261129040001_round_owners.sql` | DB(ラウンドの条件の関数`history_rounds`の作り直し) |
 | `features/rounds/infrastructure/browser-unique-ids.ts` | infrastructure(新しいIDの払い出し) |
 | `features/rounds/infrastructure/rounds-db-schema.ts` | infrastructure(ラウンドが使うスキーマの部分の型) |
 | `features/rounds/index.ts` | 機能の入口(型だけを公開) |
@@ -392,7 +393,7 @@ CSV出力のダイアログと状態は[出力の設計](../export/design.md)に
 | 論理削除された行を、ラウンド・距離・矢の3段階で履歴と合計点から除く | 削除を`disabled_at`で射影しており、無効化後の後続イベントも通常表示へ戻さないため | 削除の方式を変えるとき |
 | 合計点を`rounds_list`の中の副問い合わせで求め、集計列・ビューを持たない | 合計点を使うのは`rounds_list`だけで、最も単純なため。変更前(全ての矢の行を転送)より転送が減り、DBで読む量は同程度である。集計列は、矢・距離を変える全ての書き込みのRPCで値を保つ必要があり、今の規模では要らないため採らない。PostgRESTの集約関数は並べ替えに使えないため採らない | 履歴の取得の遅さが問題になるとき |
 | 履歴の取得は、呼び出し元の権限で動く関数(`SECURITY INVOKER`の`rounds_list`)で行い、認可はSELECTのRLSに任せる | 合計点での並べ替えと、作成時刻を返さないキーセットの起点(作成時刻をIDから引く)は、直接SELECTでは書けないため。認可をRLSに残し、SELECTポリシーを維持する方針と合わせる | 読み取りも認可RPCへ統一するとき |
-| 取得の時間は、`distances(round_id)`と`round_users(user_id)`の索引、`rounds_list`で対象のラウンドを呼び出し元の所属から引く形、`distances`のSELECTのポリシーを親が見えるかで書き`shots`・`shot_events`を`member_round_ids()`の集合で書く形で縮める。認可はRLSのままにする | 費用が「利用者の件数×DB全体の距離の数」と全ラウンドの走査に比例するのを避け、読める範囲を変えないため。矢は行の`round_id`の照合にして、行ごとの距離の参照と関数の呼び出しをなくし、一覧を速くする。親の可視性を集合(`in (select id from ...)`)で書く形は、DB全体の行を読むため他の利用者のデータの量に比例し、1件の詳細の取得も遅くなったため採らない。`member_round_ids()`は`round_users(user_id)`の索引で本人の参加行だけを読むため、この理由に当たらない(本人の参加が多い場合の1件の詳細は同程度)。行ごとに`is_round_member(round_id)`を呼ぶ形は、行ごとの関数の呼び出しが残り一覧の短縮が小さいため採らない。判定関数の中から`is_round_member`を呼ぶ階層の形は、関数の中から関数を呼ぶ費用が大きいため採らない。`authenticated`が呼べる関数は`member_round_ids`の1つで、返すのは本人の参加ラウンドのIDだけである。`rounds_list`を所有者の権限(`SECURITY DEFINER`)で動かし所属で絞る案は、約0.1秒になったが、認可がRLSから関数の条件へ移り、誤りが他の利用者のデータの漏れになるため採らない。条件の書く順や関数の費用の設定で評価の順を変える案は、文書が順を保証せず、計測で速くならなかったため採らない。段を分けて順を決める形(`MATERIALIZED`のCTE、`OFFSET 0`、ビュー)は、結果も時間も変わらず、ビューは`security_invoker`を付け忘れるとRLSを通らず全てのラウンドが見える(試した)ため採らない。並べ替えの索引は、計画で使われないため持たない | 矢の読み取りの費用が問題になるとき。読み取りの認可の方式を変えるとき |
+| 取得の時間は、`distances(round_id)`と`round_owners(user_id)`の索引、`rounds_list`で対象のラウンドを呼び出し元の所有者の行から引く形、`distances`のSELECTのポリシーを親が見えるかで書き`shots`・`shot_events`を`readable_round_ids()`の集合で書く形で縮める。認可はRLSのままにする | 費用が「利用者の件数×DB全体の距離の数」と全ラウンドの走査に比例するのを避け、読める範囲を変えないため。矢は行の`round_id`の照合にして、行ごとの距離の参照と関数の呼び出しをなくし、一覧を速くする。親の可視性を集合(`in (select id from ...)`)で書く形は、DB全体の行を読むため他の利用者のデータの量に比例し、1件の詳細の取得も遅くなったため採らない。当時の`member_round_ids()`(今の`readable_round_ids()`)は`round_owners(user_id)`の索引で本人の行だけを読むため、この理由に当たらなかった(本人の行が多い場合の1件の詳細は同程度)。今の`readable_round_ids()`は、同じチームのメンバーの番号の行も読み、費用はチームのデータ量でも増える(計測していない)。行ごとに`can_read_round(round_id)`(当時の`is_round_member`で計測)を呼ぶ形は、行ごとの関数の呼び出しが残り一覧の短縮が小さいため採らない。判定関数の中から`can_read_round`(当時の`is_round_member`で計測)を呼ぶ階層の形は、関数の中から関数を呼ぶ費用が大きいため採らない。`authenticated`が呼べる関数は`readable_round_ids`の1つで、返すのは本人が読めるラウンドのIDだけである(当時の計測と比較は`is_round_member`・`member_round_ids`で行った)。`rounds_list`を関数を持つ`postgres`の権限(`SECURITY DEFINER`)で動かし所有者の行で絞る案は、約0.1秒になったが、認可がRLSから関数の条件へ移り、誤りが他の利用者のデータの漏れになるため採らない。条件の書く順や関数の費用の設定で評価の順を変える案は、文書が順を保証せず、計測で速くならなかったため採らない。段を分けて順を決める形(`MATERIALIZED`のCTE、`OFFSET 0`、ビュー)は、結果も時間も変わらず、ビューは`security_invoker`を付け忘れるとRLSを通らず全てのラウンドが見える(試した)ため採らない。並べ替えの索引は、計画で使われないため持たない | 矢の読み取りの費用が問題になるとき。読み取りの認可の方式を変えるとき |
 | 枠は静的にし、取得はクライアントから行う（枠をSWが返す前提。詳細は#648） | 静的な枠を即座に返し、取得の失敗を枠内で区別して示すため | 履歴をサーバーで取得する必要が生じたとき |
 | ラウンドの開始ボタンをホームの右下に固定し、ホームの全状態で表示する。アイコンだけの丸いボタンでなく、文字を並べた両端が丸い横長(`rounded-full`)にする | 入力の入口を常に示し、履歴の取得の状態に左右されないため。入口の名前「ラウンドを開始」を目で見て分かるようにし、レフトパネルの入口と同じ名前にそろえるため。横長にすると本文の右下を覆う範囲が広がるため、本文の下の余白をボタンの上端より上まで取る | 開始の入口の置き場を変えるとき。ボタンの大きさや位置を変えるとき(下の余白も合わせる)。 |
 | ラウンドの開始ボタンに`data-hydrated`を付ける | ハードナビゲーション直後の操作が、ハイドレーション前に空振りするのをE2Eが待てるようにするため | ハイドレーション完了の通知を共通化するとき |
@@ -420,7 +421,7 @@ CSV出力のダイアログと状態は[出力の設計](../export/design.md)に
 | ラウンド構成を、条件の行の配列として持ち、`rounds_list`に`jsonb`の1引数で渡して、同じ関数の中で判定する | 期間・得点の範囲と同じく、条件の適用を履歴の関数1つに保ち、指定のない引数で通信量を増やさないため。行ごとの項目を別々の配列の引数にする案は、行の対応を位置で保つ必要があり、指定なしの表し方が増えるため採らない | 行の項目が増えて`jsonb`の形の検証が要るとき |
 | 距離の検証は、距離のダイアログの確定のボタンで行い、検索では範囲だけを検証する(期間・得点は従来どおり検索で検証)。エラーは、押したときにだけ出し、次に押すまで更新しない | 要約として表示する行を不正にしないため(ユーザーの判断)。取得に渡す値と入力値が変わるのは「検索」のときだけという原則は変わらず、確定の操作が距離だけ二段(ダイアログの確定→検索)になる | 確定の操作が分かりにくいと分かったとき |
 | 的の一覧は、端末に保存した的の一覧だけを使い、点数一覧のために取得しない。一覧に無い的は既存の`missing`の表示で示し、条件は残す | 的の一覧は同期の一括の取得が毎回保存し、新しい取得の手続き・状態・失敗の表示を足さずに済むため。的の削除後の特別な扱いを持たず、外す操作で直せるため | 保存した一覧の古さが問題になるとき |
-| 距離単位は別の関数(`distances_list`)で取得し、所属から引く形とラウンドの条件を集合を返す共通の関数(`history_rounds`)に切り出して、`rounds_list`と`distances_list`から読む。この関数には`SET search_path`を付けず、本文の名前を修飾する | 取得の単位、並びの最後の鍵、起点の引き方、返す形が単位で違うため、関数を分けて各関数の形を1つに保ち、条件の規則は1か所に置くというユーザーの判断のため。`SET search_path`を付けないのもユーザーの判断で、付けると展開されず、試作で絞り込みありの取得が約0.02〜0.06秒から約0.55秒になったため。`rounds_list`に単位の引数を足す案は、試作でラウンド単位が約2〜3割遅くなり、返す形が単位で変わるため採らない。条件を共通化せずに関数だけ分ける案は、条件の規則が2か所になるため採らない。`rounds`の行を受ける述語の関数は、`SET search_path`を付けたまま使えるが、展開されずRLSの判定の後に行ごとに呼ばれ、絞り込みありの取得が約0.14〜0.19秒になったため採らない | 2つの単位の条件の規則が分かれていくとき。`SET search_path`を必須にする検査を入れるとき |
+| 距離単位は別の関数(`distances_list`)で取得し、所有者の行から引く形とラウンドの条件を集合を返す共通の関数(`history_rounds`)に切り出して、`rounds_list`と`distances_list`から読む。この関数には`SET search_path`を付けず、本文の名前を修飾する | 取得の単位、並びの最後の鍵、起点の引き方、返す形が単位で違うため、関数を分けて各関数の形を1つに保ち、条件の規則は1か所に置くというユーザーの判断のため。`SET search_path`を付けないのもユーザーの判断で、付けると展開されず、試作で絞り込みありの取得が約0.02〜0.06秒から約0.55秒になったため。`rounds_list`に単位の引数を足す案は、試作でラウンド単位が約2〜3割遅くなり、返す形が単位で変わるため採らない。条件を共通化せずに関数だけ分ける案は、条件の規則が2か所になるため採らない。`rounds`の行を受ける述語の関数は、`SET search_path`を付けたまま使えるが、展開されずRLSの判定の後に行ごとに呼ばれ、絞り込みありの取得が約0.14〜0.19秒になったため採らない | 2つの単位の条件の規則が分かれていくとき。`SET search_path`を必須にする検査を入れるとき |
 | 距離単位の件にメニュー(削除)を置かない | 距離の件からラウンド全体を消す操作は対象が分かりにくく、削除はラウンド単位と詳細から行えるため。置かなければ削除の確認と`removed`の扱いを変えずに済む | 距離単位から削除する要求が出たとき |
 | 距離単位の絞り込む距離を、ラウンド構成と同じ型・検証・タイル・ダイアログの部品(件数は1)で扱う | 一致の意味と値の範囲がラウンド構成の行と同じという要件に、新しい入力の仕組みを足さずに合わせるため | 距離の行にラウンド構成と違う項目が要るとき |
 | ラウンド構成の距離は、履歴専用の縦長の固定の大きさのタイル(距離・射数/エンド・的の図だけ)を、折り返さない1行に並べて横にスライドさせ、末尾に同じ大きさの追加のタイルを置く。共有の`DistanceInfo`は使わず、的の図は`TargetFaceIcon`の公開で再利用する | 情報量が多い`DistanceInfo`(サイズ・中心の拡大を含む横長の行)を、他の画面の見た目を変えずに縦長へ変えるには、共有部品に向きの引数を足すより、履歴専用の表示を持つ方が共有部品の分岐が増えない。タイルの高さと項目の位置を固定すると、未指定や的なしで並びの高さがばらつかない。追加を並びの末尾に置くことで、増えるたびの位置と横スライドの到達が同じ規則になる | 他の画面でも同じ縦長の表示が必要になったとき。タイルの幅(約80px)が「指定なし」や最大桁の距離で収まらなくなったとき |
@@ -441,7 +442,8 @@ CSV出力のダイアログと状態は[出力の設計](../export/design.md)に
 - 点数一覧のURLは、表示の開始後は常に戻りの印の付いた形(`/rounds/history?return=1`)になり、アドレス欄や共有するURLにも出る。印の付いたURLを再読み込みや別のタブで開いても、記憶が無いため最新を取得する。既存のE2Eは点数一覧のURLを`/\/rounds\/history$/`で照合しており(`tests/e2e/rounds/history.spec.ts`の5か所、`tests/e2e/app/offline-pwa.spec.ts`の1か所)、この照合は印の付いたURLに一致しなくなる。
 - 戻ったときの表示は取得しないため、離れている間の変更は、点数一覧の項目で開くか再読み込みするまで出ない。他の端末での変更に加え、この端末で詳細から変えた完了のラウンドの名前・実施日も、戻ったときは離れる前の値のまま出る(完了のラウンドは詳細で名前・実施日を変えても完了のまま。`rounds/completion`)。点数の記録や距離の追加で入力中に戻ったラウンドは、端末の入力中として除かれ、出ない。
 - 履歴の関数は、ページの取得のたびに条件に一致する全ラウンドの合計点(距離単位では全ての距離の小計)を求めて並べるため、DBの処理量はその利用者の完了したラウンドの矢の総数に比例する(転送量は1ページ分)。矢はRLSを通して読む(合成データで、完了したラウンド2000件・矢約29万本の利用者の絞り込みなしの`rounds_list`が約0.2〜0.4秒。本番では確かめていない)。遅さが問題になったら、書き込みのRPCが保つ集計列、日付順で切り出してから合計点を求める形を検討する。
-- `distances`のSELECTのポリシーは親が見えるかで、`shots`・`shot_events`は`member_round_ids()`で、`rounds`・`round_users`・`round_events`・`distance_events`は`is_round_member`で書く。読める範囲の条件は同じで、参加の条件は2つの関数が持つ。
+- `distances`のSELECTのポリシーは親が見えるかで、`shots`・`shot_events`は`readable_round_ids()`で、`rounds`・`round_owners`・`round_shooters`・`round_events`・`distance_events`・`round_shooter_events`は`can_read_round`で書く。読める範囲の条件は同じで、2つの関数が持つ。
+- 計測と評価の順は、読める範囲が自分のラウンドだけだった時点(`is_round_member`・`member_round_ids`)のもので、チームを通して読める条件を加えた後の時間と計画は確かめていない。
 - ラウンドの条件の関数(`history_rounds`)だけが`SET search_path`を付けない関数である(展開させるため。名前は修飾する)。
 - 読み進める間に、他の端末で続きの起点のラウンドの実施日か合計点が変わると、次のページで行が抜けることがある(要件の例外。開き直すと正しく並ぶ)。
 - 日付の幅は最も広い数字の基準で、固定の幅(合計点40px、距離一覧の1列38px、距離単位の距離44px)は4桁までの数字と、「100m」「Unmarked」が収まる値である。これより広い内容(5桁以上の点数)は、領域からはみ出しうる。

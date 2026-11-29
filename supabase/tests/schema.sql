@@ -12,8 +12,11 @@ select set_config('request.jwt.claim.sub', '77777777-7777-7777-7777-777777777777
 insert into public.rounds (id, name, date, format, bow_type)
 values ('88888888-8888-8888-8888-888888888888', 'Flexible scores', current_date, 'outdoor', 'recurve');
 
-insert into public.round_users (round_id, user_id, role, shooter_number)
-values ('88888888-8888-8888-8888-888888888888', '77777777-7777-7777-7777-777777777777', 'owner', 1);
+insert into public.round_owners (round_id, user_id)
+values ('88888888-8888-8888-8888-888888888888', '77777777-7777-7777-7777-777777777777');
+
+insert into public.round_shooters (round_id, shooter_number, user_id)
+values ('88888888-8888-8888-8888-888888888888', 1, '77777777-7777-7777-7777-777777777777');
 
 insert into public.distances
     (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
