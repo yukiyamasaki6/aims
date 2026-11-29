@@ -4,7 +4,7 @@ select plan(20);
 
 select ok(
   exists (select 1 from auth.users where id = '00000000-0000-4000-8000-000000000001'
-    and banned_until = 'infinity' and email is null and encrypted_password is null)
+    and banned_until = '9999-01-01 00:00:00+00' and email is null and encrypted_password is null)
     and exists (select 1 from public.users where id = '00000000-0000-4000-8000-000000000001'),
   '匿名化先は認証とプロフィールに存在し、無期限停止・メールなし・パスワードなしである'
 );

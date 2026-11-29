@@ -159,7 +159,7 @@ begin
         and r.instance_id = '00000000-0000-0000-0000-000000000000'
         and r.aud = 'authenticated'
         and r.role = 'authenticated'
-        and r.banned_until = 'infinity'
+        and r.banned_until in ('infinity', '9999-01-01 00:00:00+00')
         and not exists (
           select 1
           from jsonb_each(to_jsonb(r) - array['instance_id', 'id', 'aud', 'role', 'banned_until', 'created_at', 'updated_at']) as c
