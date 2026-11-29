@@ -1,7 +1,7 @@
 -- 点数一覧のCSV出力の読取の関数rounds_exportとdistances_exportの振る舞いを確認する。
 --   - 定義（呼んだ利用者の権限、読取専用）
 --   - 初回の全IDと項目。一覧の関数（rounds_list、distances_list）との対象と順の一致
---   - 続きの項目、対象（参加する完了した有効な記録だけ）、返す内容
+--   - 続きの項目、対象（所有者である完了した有効な記録だけ）、返す内容
 -- 関数の実行権限（anon、authenticated、PUBLIC）はrls_matrix.sqlで固定している。
 
 begin;
@@ -15,7 +15,7 @@ from unnest(array[
   'S', 'O',
   'A', 'B', 'C', 'DD', 'E', 'F', 'G', 'H', 'I', 'J',
   'K', 'P', 'Q',
-  'Y', 'Z', 'W'
+  'Y', 'Z', 'W', 'T'
 ]) with ordinality as a(alias, n);
 
 grant select on re_id to authenticated;
@@ -36,7 +36,7 @@ as $$
   end::uuid
 $$;
 
--- 利用者p_ownerが射つ人（番号1）のラウンドを作る。屋外は各距離12エンド×3射か6エンド×6射、インドアは10エンド×3射で、全距離で同じ形にする。
+-- 利用者p_ownerが所有者で射手1のラウンドを作る。屋外は各距離12エンド×3射か6エンド×6射、インドアは10エンド×3射で、全距離で同じ形にする。
 -- p_distancesは距離の行の配列で、項目はk=position_key、d=距離（nullは未定）、f=的の呼び名、m=Markedか（省略時は真）、
 -- x=無効にした行か、t=先頭のマスから順に置く10点の矢の本数（素点は屋外がX、Xのない的のインドアが10。フィールドには置かない）。行は配列の順に挿入する。
 create function pg_temp.mk(
@@ -54,8 +54,8 @@ declare
 begin
   insert into public.rounds (id, name, date, created_at, format, bow_type, status, disabled_at)
   values (v_round, p_alias, p_date, p_created, p_format, p_bow_type, p_status, case when p_disabled then p_created end);
-  insert into public.round_users (round_id, user_id, role, shooter_number)
-  values (v_round, pg_temp.id(p_owner), 'owner', 1);
+  insert into public.round_owners (round_id, user_id) values (v_round, pg_temp.id(p_owner));
+  insert into public.round_shooters (round_id, shooter_number, user_id) values (v_round, 1, pg_temp.id(p_owner));
   for v_row in select e.v from jsonb_array_elements(p_distances) with ordinality as e(v, n) order by e.n loop
     insert into public.distances (round_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, disabled_at)
     values (v_round, v_row ->> 'k', (v_row ->> 'd')::int, v_ends, v_arrows, pg_temp.face(v_row ->> 'f'),
@@ -148,13 +148,16 @@ select pg_temp.mk('H', 'S', '2026-09-14', '2026-09-14 09:00+00', 'outdoor', 'rec
 select pg_temp.mk('I', 'S', '2026-09-08', '2026-09-08 09:00+00', 'outdoor', 'recurve',
   '[{"k":"a","d":30,"f":"80","t":6},{"k":"B","d":50,"f":"80","t":9}]');
 select pg_temp.mk('J', 'S', '2026-09-15', '2026-09-15 09:00+00', 'outdoor', 'recurve', '[]');
--- 対象外: 削除済み（K）、入力中（P）、Sが参加しない（Q）。
+-- 対象外: 削除済み（K）、入力中（P）、Sが所有者でなく、射手Oと同じチームのため読めるだけ（Q）。
 select pg_temp.mk('K', 'S', '2026-09-12', '2026-09-12 11:00+00', 'outdoor', 'recurve',
   '[{"k":"1","d":50,"f":"80","t":15}]', 'completed', true);
 select pg_temp.mk('P', 'S', '2026-09-12', '2026-09-12 12:00+00', 'outdoor', 'recurve',
   '[{"k":"1","d":50,"f":"80","t":15}]', 'in_progress');
 select pg_temp.mk('Q', 'O', '2026-09-12', '2026-09-12 13:00+00', 'outdoor', 'recurve',
   '[{"k":"1","d":50,"f":"80","t":15}]');
+insert into public.teams (id, name) values (pg_temp.id('T'), 'T');
+insert into public.team_members (team_id, user_id, role)
+values (pg_temp.id('T'), pg_temp.id('O'), 'owner'), (pg_temp.id('T'), pg_temp.id('S'), 'member');
 
 -- ============================================================
 -- 定義
@@ -346,8 +349,9 @@ select results_eq(
 -- ============================================================
 
 select ok(
-  not (pg_temp.ids(pg_temp.rx(null)) && array[pg_temp.id('K'), pg_temp.id('P'), pg_temp.id('Q')]),
-  'ラウンド単位の初回は、削除済み、入力中、参加しないラウンドを返さない'
+  exists (select 1 from public.rounds where id = pg_temp.id('Q'))
+  and not (pg_temp.ids(pg_temp.rx(null)) && array[pg_temp.id('K'), pg_temp.id('P'), pg_temp.id('Q')]),
+  'ラウンド単位の初回は、削除済み、入力中、読めるが所有者でないラウンドを返さない'
 );
 
 reset role;
@@ -358,19 +362,19 @@ set local role authenticated;
 
 select ok(
   not (pg_temp.ids(pg_temp.dx(null)) && (select array[k, p, q, h] from re_excluded_distance)),
-  '距離単位の初回は、削除済み、入力中、参加しないラウンドの距離と、無効な距離を返さない'
+  '距離単位の初回は、削除済み、入力中、読めるが所有者でないラウンドの距離と、無効な距離を返さない'
 );
 
 select is(
   pg_temp.item_rounds(pg_temp.rx(array[pg_temp.id('K'), pg_temp.id('P'), pg_temp.id('A'), pg_temp.id('Q')])),
   array[pg_temp.id('A')],
-  'ラウンド単位の続きは、削除済み、入力中、参加しないラウンドを指定しても返さない'
+  'ラウンド単位の続きは、削除済み、入力中、読めるが所有者でないラウンドを指定しても返さない'
 );
 
 select is(
   (select pg_temp.item_keys(pg_temp.dx(array[k, p, pg_temp.did('A', '1'), q, h])) from re_excluded_distance),
   array[pg_temp.id('A')::text || '#1'],
-  '距離単位の続きは、削除済み、入力中、参加しないラウンドの距離と、無効な距離を指定しても返さない'
+  '距離単位の続きは、削除済み、入力中、読めるが所有者でないラウンドの距離と、無効な距離を指定しても返さない'
 );
 
 -- ============================================================
@@ -381,7 +385,8 @@ reset role;
 -- Y: 位置の順と違う順で作った屋外12エンド×3射の距離。先頭の距離は無効で、3番目の位置の距離は矢がない。
 insert into public.rounds (id, name, date, format, bow_type, status)
 values (pg_temp.id('Y'), '大会,"午後"', '2026-07-20', 'outdoor', 'compound', 'completed');
-insert into public.round_users (round_id, user_id, role, shooter_number) values (pg_temp.id('Y'), pg_temp.id('S'), 'owner', 1);
+insert into public.round_owners (round_id, user_id) values (pg_temp.id('Y'), pg_temp.id('S'));
+insert into public.round_shooters (round_id, shooter_number, user_id) values (pg_temp.id('Y'), 1, pg_temp.id('S'));
 insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id, disabled_at) values
   ('e1000000-0000-0000-0000-000000000003', pg_temp.id('Y'), '3', 30, 12, 3, pg_temp.face('80'), null),
   ('e1000000-0000-0000-0000-000000000001', pg_temp.id('Y'), '1', 90, 12, 3, pg_temp.face('122'), now()),

@@ -95,14 +95,16 @@ export function createTestRounds(
 export function createManualTransport() {
   const sent: {
     eventIds: string[];
+    operations: SyncOperation[];
     resolve: (outcome: SendOutcome) => void;
   }[] = [];
   const transport: RoundTransport = {
     send: vi.fn(
-      (entries: { eventId: string }[]) =>
+      (entries: { eventId: string; operation: SyncOperation }[]) =>
         new Promise<SendOutcome>((resolve) => {
           sent.push({
             eventIds: entries.map((entry) => entry.eventId),
+            operations: entries.map((entry) => entry.operation),
             resolve,
           });
         }),

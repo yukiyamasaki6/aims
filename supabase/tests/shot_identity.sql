@@ -120,13 +120,14 @@ as $$ select count(*) from public.shot_events where distance_id = pg_temp.id(p_d
 
 insert into auth.users (id) values (pg_temp.id('E'));
 
--- E: 射つ人（射手1）。射手2は利用者に紐づかない。
+-- E: 所有者（射手1）。射手2は利用者に紐づかない。
 -- D: 6エンド×6射。DC: 6エンド×3射。DS: 6エンド×6射（構成の変更）。DB: 6エンド×6射（範囲の境界）。
 insert into public.rounds (id, name, date, format, bow_type) values
   (pg_temp.id('R'), 'Shot Identity', '2026-01-01', 'outdoor', 'recurve');
-insert into public.round_users (round_id, user_id, role, shooter_number) values
-  (pg_temp.id('R'), pg_temp.id('E'), 'owner', 1),
-  (pg_temp.id('R'), null, null, 2);
+insert into public.round_owners (round_id, user_id) values (pg_temp.id('R'), pg_temp.id('E'));
+insert into public.round_shooters (round_id, shooter_number, user_id) values
+  (pg_temp.id('R'), 1, pg_temp.id('E')),
+  (pg_temp.id('R'), 2, null);
 insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked) values
   (pg_temp.id('D'), pg_temp.id('R'), 'a', 70, 6, 6, pg_temp.face(), true),
   (pg_temp.id('DC'), pg_temp.id('R'), 'b', 50, 6, 3, pg_temp.face(), true),

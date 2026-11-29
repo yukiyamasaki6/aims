@@ -24,7 +24,7 @@ type SeedDistance = {
   faceId: string;
   totalEnds: number;
   arrowsPerEnd: number;
-  // 1エンド目に、1番のマスから順に置く矢。射手を省くと射つ人(番号1)にする。
+  // 1エンド目に、1番のマスから順に置く矢。射手を省くと射手1にする。
   shots?: { str: string; int: number; shooter?: number }[];
 };
 
@@ -83,13 +83,18 @@ async function insertRounds(email: string, rounds: SeedRound[]) {
       [data],
     );
     await client.query(
-      `insert into public.round_users (round_id, user_id, role, shooter_number)
-       select r.id, $2, 'owner', 1 from jsonb_to_recordset($1) as r(id uuid)`,
+      `insert into public.round_owners (round_id, user_id)
+       select r.id, $2 from jsonb_to_recordset($1) as r(id uuid)`,
       [data, userId],
     );
-    // 射つ人以外の番号の矢は、利用者に紐づかない射手の矢にする。
     await client.query(
-      `insert into public.round_users (round_id, shooter_number)
+      `insert into public.round_shooters (round_id, shooter_number, user_id)
+       select r.id, 1, $2 from jsonb_to_recordset($1) as r(id uuid)`,
+      [data, userId],
+    );
+    // 射手1以外の番号の矢は、利用者に紐づかない射手の矢にする。
+    await client.query(
+      `insert into public.round_shooters (round_id, shooter_number)
        select distinct r.id, (s.value->>'shooter')::int
        from jsonb_to_recordset($1) as r(id uuid, distances jsonb),
          jsonb_array_elements(r.distances) as d(value),

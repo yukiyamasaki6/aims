@@ -2,7 +2,7 @@
 --   - 返す行（完了かつ削除されていない）、返す項目、合計点
 --   - 並び（基準 × 向き、同値の並び）と絞り込み（種別、弓種、期間、得点の範囲、距離の構成）
 --   - ページの切り出し（has_more、起点のID、全ページの連結）と、ページの間の変更
---   - 権限（自分が参加するラウンドだけ）、起点が見えない・引数が未知のとき
+--   - 権限（自分が所有者のラウンドだけ）、起点が見えない・引数が未知のとき
 -- 関数の実行権限（anon、authenticated）はrls_matrix.sqlの関数表で固定している。
 
 begin;
@@ -76,7 +76,8 @@ declare
 begin
   insert into public.rounds (id, name, date, created_at, format, bow_type, status, disabled_at)
   values (v_round, p_alias, p_date, p_created, p_format, p_bow_type, p_status, case when p_disabled then p_created end);
-  insert into public.round_users (round_id, user_id, role, shooter_number) values (v_round, pg_temp.id(p_owner), 'owner', 1);
+  insert into public.round_owners (round_id, user_id) values (v_round, pg_temp.id(p_owner));
+  insert into public.round_shooters (round_id, shooter_number, user_id) values (v_round, 1, pg_temp.id(p_owner));
   for v_n in 1..2 loop
     v_distance := gen_random_uuid();
     insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
@@ -189,7 +190,8 @@ declare
 begin
   insert into public.rounds (id, name, date, created_at, format, bow_type, status, disabled_at)
   values (v_round, p_alias, p_date, v_created, p_format, p_bow_type, p_status, case when p_disabled then v_created end);
-  insert into public.round_users (round_id, user_id, role, shooter_number) values (v_round, pg_temp.id(p_owner), 'owner', 1);
+  insert into public.round_owners (round_id, user_id) values (v_round, pg_temp.id(p_owner));
+  insert into public.round_shooters (round_id, shooter_number, user_id) values (v_round, 1, pg_temp.id(p_owner));
   insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, disabled_at)
   select coalesce((e.v ->> 'i')::uuid, gen_random_uuid()), v_round, e.v ->> 'k', (e.v ->> 'd')::int, (e.v ->> 'e')::int, (e.v ->> 'a')::int,
     coalesce((e.v ->> 'f')::uuid, 'a1000000-0000-0000-0000-000000000001'::uuid), coalesce((e.v ->> 'm')::boolean, true),
@@ -215,9 +217,9 @@ select pg_temp.mk('D', 'E', '2026-09-12', 'outdoor', 'recurve', 'completed', '20
 select pg_temp.mk('I', 'E', '2026-09-13', 'outdoor', 'recurve', 'completed', '2026-09-13 09:00+00', 580);
 select pg_temp.mk('F', 'E', '2026-09-14', 'indoor',  'recurve', 'completed', '2026-09-14 09:00+00', 450);
 select pg_temp.mk('G', 'E', '2026-09-14', 'outdoor', 'compound', 'completed', '2026-09-14 08:00+00', 597);
--- Eは代理の人として参加する他人（N）のラウンド。
+-- Eが番号を持たない所有者である、他人（N）が射手のラウンド。
 select pg_temp.mk('Z', 'N', '2026-09-11', 'indoor',  'recurve', 'completed', '2026-09-11 09:00+00', 400);
-insert into public.round_users (round_id, user_id, role) values (pg_temp.id('Z'), pg_temp.id('E'), 'editor');
+insert into public.round_owners (round_id, user_id) values (pg_temp.id('Z'), pg_temp.id('E'));
 -- 返さない行: 入力中、削除済み。
 select pg_temp.mk('P', 'E', '2026-09-15', 'outdoor', 'recurve', 'in_progress', '2026-09-15 09:00+00', 300);
 select pg_temp.mk('X', 'E', '2026-09-15', 'outdoor', 'recurve', 'completed', '2026-09-15 10:00+00', 300, true);
@@ -227,9 +229,12 @@ select pg_temp.mk('Y', 'N', '2026-09-16', 'outdoor', 'recurve', 'completed', '20
 insert into public.rounds (id, name, date, format, bow_type, status) values
   (pg_temp.id('Q'), 'Q', '2026-09-01', 'outdoor', 'recurve', 'completed'),
   (pg_temp.id('R'), 'R', '2026-09-01', 'outdoor', 'recurve', 'completed');
-insert into public.round_users (round_id, user_id, role, shooter_number) values
-  (pg_temp.id('Q'), pg_temp.id('U'), 'owner', 1),
-  (pg_temp.id('R'), pg_temp.id('U'), 'owner', 1);
+insert into public.round_owners (round_id, user_id) values
+  (pg_temp.id('Q'), pg_temp.id('U')),
+  (pg_temp.id('R'), pg_temp.id('U'));
+insert into public.round_shooters (round_id, shooter_number, user_id) values
+  (pg_temp.id('Q'), 1, pg_temp.id('U')),
+  (pg_temp.id('R'), 1, pg_temp.id('U'));
 insert into public.distances (round_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
 values (pg_temp.id('R'), '1', 70, 12, 3, 'a1000000-0000-0000-0000-000000000001');
 select pg_temp.mk('S', 'U', '2026-09-02', 'outdoor', 'recurve', 'completed', '2026-09-02 09:00+00', 300);
@@ -285,7 +290,7 @@ select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
 select is(
   pg_temp.ids(pg_temp.list(null, null, null, null, null, 100)),
   'F,G,I,C,D,B,Z,H,A',
-  '完了かつ削除されていないラウンドだけを返し、入力中と削除済みを返さない（代理の人として参加するラウンドを含む）'
+  '完了かつ削除されていないラウンドだけを返し、入力中と削除済みを返さない（番号を持たない所有者のラウンドを含む）'
 );
 
 select is(

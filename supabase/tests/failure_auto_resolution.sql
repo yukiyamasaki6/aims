@@ -58,12 +58,15 @@ insert into auth.users (id) values (pg_temp.id('E')), (pg_temp.id('N'));
 insert into public.rounds (id, name, date, format, bow_type) values
   (pg_temp.id('RF'), 'Auto Field', '2026-01-01', 'field', 'recurve'),
   (pg_temp.id('RO'), 'Auto Outdoor', '2026-01-01', 'outdoor', 'recurve');
--- 操作するEは代理の人で、矢は射つ人Nの射手1に記録する。
-insert into public.round_users (round_id, user_id, role, shooter_number) values
-  (pg_temp.id('RF'), pg_temp.id('N'), 'owner', 1),
-  (pg_temp.id('RF'), pg_temp.id('E'), 'editor', null),
-  (pg_temp.id('RO'), pg_temp.id('N'), 'owner', 1),
-  (pg_temp.id('RO'), pg_temp.id('E'), 'editor', null);
+-- 操作するEは番号を持たない所有者で、矢は所有者Nの射手1に記録する。
+insert into public.round_owners (round_id, user_id) values
+  (pg_temp.id('RF'), pg_temp.id('N')),
+  (pg_temp.id('RF'), pg_temp.id('E')),
+  (pg_temp.id('RO'), pg_temp.id('N')),
+  (pg_temp.id('RO'), pg_temp.id('E'));
+insert into public.round_shooters (round_id, shooter_number, user_id) values
+  (pg_temp.id('RF'), 1, pg_temp.id('N')),
+  (pg_temp.id('RO'), 1, pg_temp.id('N'));
 insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked) values
   (pg_temp.id('U'), pg_temp.id('RF'), 'a', null, 6, 6, pg_temp.face(), false),
   (pg_temp.id('S'), pg_temp.id('RO'), 'a', 50, 6, 6, pg_temp.face(), true),

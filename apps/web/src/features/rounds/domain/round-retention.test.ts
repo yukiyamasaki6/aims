@@ -227,6 +227,7 @@ describe("isRetainedForRefresh", () => {
       format: "outdoor",
       bowType: "recurve",
       creatorUserId: "user-1",
+      shooterEventId: "cs1",
       distances: [],
     };
 

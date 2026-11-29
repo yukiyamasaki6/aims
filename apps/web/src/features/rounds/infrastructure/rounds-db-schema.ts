@@ -81,6 +81,9 @@ export type RoundsDbSchema = {
     distances: {
       Row: Pick<Full["Tables"]["distances"]["Row"], "position_key" | "id">;
     };
+    round_owners: {
+      Row: Pick<Full["Tables"]["round_owners"]["Row"], "user_id">;
+    };
     target_faces: { Row: Record<never, never> };
     preset_rounds: { Row: Pick<Full["Tables"]["preset_rounds"]["Row"], "id"> };
   };

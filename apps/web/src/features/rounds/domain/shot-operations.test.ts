@@ -38,11 +38,11 @@ function shot(
 
 const score = { scoreStr: "9", scoreInt: 9, shooterNumber: 1 };
 
-// 射手1は別の射つ人、射手2は利用者に紐づかない射手、射手3は操作する射つ人である。
+// 射手1は別の所有者、射手2は利用者に紐づかない射手、射手3は操作する所有者である。
 const shooters: Shooter[] = [
-  { shooter_number: 1, user_id: "user-other", role: "owner" },
-  { shooter_number: 2, user_id: null, role: null },
-  { shooter_number: 3, user_id: "user-1", role: "owner" },
+  { shooter_number: 1, user_id: "user-other" },
+  { shooter_number: 2, user_id: null },
+  { shooter_number: 3, user_id: "user-1" },
 ];
 
 // 取得した結果。マス1は射手2の取り消し済みの矢である。
@@ -54,7 +54,7 @@ const fetchedWithCancelledShot: ServerRound = {
   bow_type: "recurve",
   status: "in_progress",
   revision: 1,
-  round_users: shooters,
+  round_shooters: shooters,
   distances: [
     {
       id: "d-a",
@@ -80,7 +80,7 @@ const fetchedWithCancelledShot: ServerRound = {
 describe("shooterNumberFor", () => {
   const cell = { distanceId: "d-a", endNumber: 1, shotNumber: 1 };
 
-  it("一度も記録していないマスは、操作する射つ人の射手番号を指定する", () => {
+  it("一度も記録していないマスは、操作する所有者の射手番号を指定する", () => {
     // Given
 
     // When
@@ -94,7 +94,7 @@ describe("shooterNumberFor", () => {
     expect(number).toBe(3);
   });
 
-  it("記録済みのマスは、紐づかない射手のマスも別の射つ人のマスも、そのマスの射手番号を指定する", () => {
+  it("記録済みのマスは、紐づかない射手のマスも別の所有者のマスも、そのマスの射手番号を指定する", () => {
     // Given
     const cellShooters = [
       shot("d-a", 1, 1, "9", 9, 2),
@@ -139,18 +139,16 @@ describe("shooterNumberFor", () => {
     expect(numbers).toEqual([2, 2]);
   });
 
-  it("射つ人でない利用者には、一度も記録していないマスの射手番号が無い", () => {
+  it("番号を持たない所有者にも、利用者が分からないときにも、一度も記録していないマスの射手番号が無く、紐づかない射手を指さない", () => {
     // Given
 
     // When
-    const number = shooterNumberFor(
-      { shooters, cellShooters: [] },
-      cell,
-      "user-editor",
+    const numbers = ["user-numberless", null].map((userId) =>
+      shooterNumberFor({ shooters, cellShooters: [] }, cell, userId),
     );
 
     // Then
-    expect(number).toBeUndefined();
+    expect(numbers).toEqual([undefined, undefined]);
   });
 });
 

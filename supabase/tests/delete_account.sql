@@ -1,7 +1,9 @@
 -- アカウント削除(delete_account)の振る舞いを確認する。
 --   - 認可: 認証済みで、JWTのamrにotpの認証が直近60秒以内にあること。満たさない呼び出しは何も変えずにPT403で拒否する
---   - 削除: 他に射つ人がいないラウンドは全ての状態で消え、利用者のプロフィール・参加・個人のプリセット・認証の行も消える
---   - 匿名化: 他の射つ人が残るラウンドの矢・履歴は残り、利用者の射手は番号を保って紐づけと役割を外し、操作者だけが「削除済みの利用者」に置き換わる
+--   - 削除: 他に所有者がいないラウンドは全ての状態で消え、利用者のプロフィール・所有者の行・チームの所属・個人のプリセット・認証の行も消える
+--   - 匿名化: 他の所有者が残るラウンドの矢・履歴は残り、利用者の射手は番号を保って紐づけが外れ、
+--     紐づけの解除は射手の変更履歴に記録され、変更履歴の操作者と利用者だけが「削除済みの利用者」に置き換わる
+--   - 利用者が唯一の所有者であるチームがあるときの拒否
 --   - 再登録と旧トークン、原子性、関数の属性
 --   - 削除の記録(docs/backup.md): 記録先の設定が無い・記録を送れないときの取り消しと、復元で使うpurge_account
 -- 権限(anonとauthenticatedのEXECUTE)は rls_matrix.sql の関数EXECUTE表が固定する。
@@ -10,7 +12,7 @@
 
 begin;
 
-select plan(59);
+select plan(62);
 
 -- ============================================================
 -- fixture
@@ -40,14 +42,15 @@ begin
 end;
 $$;
 
--- ラウンドと、12エンド×3射の距離を1つ作る。作成者を射手1の射つ人とし、作成の履歴を残す。
+-- ラウンドと、12エンド×3射の距離を1つ作る。作成者を射手1の所有者とし、作成の履歴を残す。
 create function pg_temp.mk_round(p_alias text, p_author text, p_status text default 'in_progress', p_disabled boolean default false) returns void
 language plpgsql
 as $$
 begin
   insert into public.rounds (id, name, date, format, bow_type, status, disabled_at)
   values (pg_temp.uid(p_alias), p_alias, '2026-09-10', 'outdoor', 'recurve', p_status, case when p_disabled then now() end);
-  insert into public.round_users (round_id, user_id, role, shooter_number) values (pg_temp.uid(p_alias), pg_temp.uid(p_author), 'owner', 1);
+  insert into public.round_owners (round_id, user_id) values (pg_temp.uid(p_alias), pg_temp.uid(p_author));
+  insert into public.round_shooters (round_id, shooter_number, user_id) values (pg_temp.uid(p_alias), 1, pg_temp.uid(p_author));
   insert into public.round_events (event_id, round_id, type, author_id, revision, name, date, format, bow_type, status)
   values (pg_temp.uid(p_alias || '.re1'), pg_temp.uid(p_alias), 'CREATED', pg_temp.uid(p_author), 1, p_alias, '2026-09-10', 'outdoor', 'recurve', p_status);
   insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked)
@@ -57,15 +60,38 @@ begin
 end;
 $$;
 
--- 射つ人(番号あり)か代理の人(番号なし)を加える。
-create function pg_temp.join_round(p_round text, p_user text, p_role text, p_number int default null) returns void
+-- 所有者を加える。番号を指定すると、その番号の射手にする。
+create function pg_temp.add_owner(p_round text, p_user text, p_number int default null) returns void
 language sql
-as $$ insert into public.round_users (round_id, user_id, role, shooter_number) values (pg_temp.uid(p_round), pg_temp.uid(p_user), p_role, p_number) $$;
+as $$
+  insert into public.round_owners (round_id, user_id) values (pg_temp.uid(p_round), pg_temp.uid(p_user));
+  insert into public.round_shooters (round_id, shooter_number, user_id)
+  select pg_temp.uid(p_round), p_number, pg_temp.uid(p_user) where p_number is not null;
+$$;
 
 -- 利用者に紐づかない射手を加える。
 create function pg_temp.add_shooter(p_round text, p_number int) returns void
 language sql
-as $$ insert into public.round_users (round_id, shooter_number) values (pg_temp.uid(p_round), p_number) $$;
+as $$ insert into public.round_shooters (round_id, shooter_number) values (pg_temp.uid(p_round), p_number) $$;
+
+-- 番号の割り当てを表す射手の変更履歴を足す。p_targetは割り当てた利用者、p_authorは操作者で、版は番号ごとの順にする。
+create function pg_temp.mk_assign(p_round text, p_number int, p_target text, p_author text) returns void
+language sql
+as $$
+  insert into public.round_shooter_events (event_id, round_id, shooter_number, type, user_id, author_id, revision)
+  values (pg_temp.uid(p_round || '.as.' || p_target || p_author), pg_temp.uid(p_round), p_number, 'UPDATED',
+    pg_temp.uid(p_target), pg_temp.uid(p_author),
+    1 + (select count(*) from public.round_shooter_events where round_id = pg_temp.uid(p_round) and shooter_number = p_number));
+$$;
+
+-- チームと、その所属を作る。p_membersは '利用者:役割'(owner、member) の並びである。
+create function pg_temp.mk_team(p_alias text, p_members text[]) returns void
+language sql
+as $$
+  insert into public.teams (id, name) values (pg_temp.uid(p_alias), p_alias);
+  insert into public.team_members (team_id, user_id, role)
+  select pg_temp.uid(p_alias), pg_temp.uid(split_part(m, ':', 1)), split_part(m, ':', 2) from unnest(p_members) as m;
+$$;
 
 -- 距離に、1エンド目の矢と、その記録の履歴を足す。p_shooterが射手の番号、p_authorが記録した操作者。
 create function pg_temp.mk_shot(p_round text, p_n int, p_shooter int, p_author text) returns void
@@ -121,7 +147,7 @@ $$;
 
 -- ---- 利用者 ----
 -- Q: 拒否の確認用。T/O1/O2: 認可の境界と並びの確認用。X: 途中で失敗させる確認用。
--- S: 他に射つ人がいないラウンドを持つ(Wが代理の人)。A: 他の射つ人Bが残るラウンドを持つ(Vが代理の人)。
+-- S: 他に所有者がいないラウンドを持つ。A: 他の所有者が残るラウンドを持つ。
 select pg_temp.mk_user('Q');
 select pg_temp.mk_user('T');
 select pg_temp.mk_user('O1');
@@ -139,38 +165,43 @@ select pg_temp.mk_shot('Q1', 1, 1, 'Q');
 select pg_temp.mk_preset('Qp', 'Q');
 select pg_temp.mk_auth_rows('Q');
 
--- X: 自分だけのラウンドと、他の射つ人が残るラウンド。
+-- X: 自分だけのラウンドと、他の所有者が残るラウンド。
 select pg_temp.mk_round('X1', 'X');
 select pg_temp.mk_shot('X1', 1, 1, 'X');
 select pg_temp.mk_round('X2', 'B');
-select pg_temp.join_round('X2', 'X', 'owner', 2);
+select pg_temp.add_owner('X2', 'X', 2);
 select pg_temp.mk_shot('X2', 1, 2, 'X');
 
--- S: 進行中・完了・論理削除済みの自分だけのラウンドと、代理の人Wと紐づかない射手が残るラウンド。
+-- S: 進行中・完了・論理削除済みの自分だけのラウンドと、紐づかない射手が残るラウンド。
+--    Sは、所有者がもう1人いるチームの所有者と、所有者でないチームに所属する。
 select pg_temp.mk_round('S1', 'S', 'in_progress');
 select pg_temp.mk_round('S2', 'S', 'completed');
 select pg_temp.mk_round('S3', 'S', 'completed', true);
 select pg_temp.mk_round('S4', 'S', 'in_progress');
-select pg_temp.join_round('S4', 'W', 'editor');
 select pg_temp.add_shooter('S4', 3);
 select pg_temp.mk_shot(r, 1, 1, 'S') from unnest(array['S1', 'S2', 'S3', 'S4']) as r;
 select pg_temp.mk_shot(r, 2, 1, 'S') from unnest(array['S1', 'S2', 'S3']) as r;
-select pg_temp.mk_shot('S4', 2, 3, 'W');
+select pg_temp.mk_shot('S4', 2, 3, 'S');
 select pg_temp.mk_edit(r, 'S') from unnest(array['S1', 'S2', 'S3', 'S4']) as r;
+select pg_temp.mk_assign('S4', 1, 'S', 'S');
 select pg_temp.mk_preset('Sp', 'S');
 select pg_temp.mk_auth_rows('S');
+select pg_temp.mk_team('ST1', array['S:owner', 'W:owner']);
+select pg_temp.mk_team('ST2', array['W:owner', 'S:member']);
+insert into public.team_invites (team_id, code) values (pg_temp.uid('ST1'), 'DeleteAccountST1');
 -- Wは自分だけのラウンドも持つ(削除の影響を受けない)。
 select pg_temp.mk_round('W1', 'W');
 select pg_temp.mk_shot('W1', 1, 1, 'W');
 select pg_temp.mk_preset('Wp', 'W');
 
--- A: 他の射つ人Bが残るラウンドR1(Vは代理の人、射手4は紐づかない)、Aが代理の人のラウンドR2、
---    Aが参加していないラウンドR3、Aが矢を1本も記録していない射手のラウンドR4。
+-- A: 番号を持つ所有者Bと番号を持たない所有者Vが残るラウンドR1(射手4は紐づかない)、Aが番号を持たない所有者のラウンドR2、
+--    Aが所有者でないラウンドR3、Aが矢を1本も記録していない射手のラウンドR4、番号を持たない所有者Vだけが残るラウンドR5。
 --   R1の矢: 1=射手A(1)・記録A、2=射手A(1)・記録B、3=射手B(2)・記録A、4=射手B(2)・記録B、5=射手4・記録V
---   R2の矢は代理の人Aが記録した射手Bの矢。R3は各履歴の操作者にAが残った形。
+--   R2の矢は番号を持たない所有者Aが記録した射手Bの矢。R3は各履歴の操作者にAが残った形。
+--   前からある射手の変更履歴は、R1では操作者BがAを、操作者AがBを指し、R3では操作者BがAを指す。
 select pg_temp.mk_round('R1', 'A', 'completed');
-select pg_temp.join_round('R1', 'B', 'owner', 2);
-select pg_temp.join_round('R1', 'V', 'editor');
+select pg_temp.add_owner('R1', 'B', 2);
+select pg_temp.add_owner('R1', 'V');
 select pg_temp.add_shooter('R1', 4);
 select pg_temp.mk_shot('R1', 1, 1, 'A');
 select pg_temp.mk_shot('R1', 2, 1, 'B');
@@ -179,19 +210,26 @@ select pg_temp.mk_shot('R1', 4, 2, 'B');
 select pg_temp.mk_shot('R1', 5, 4, 'V');
 select pg_temp.mk_edit('R1', 'A');
 select pg_temp.mk_edit('R1', 'B');
+select pg_temp.mk_assign('R1', 1, 'A', 'B');
+select pg_temp.mk_assign('R1', 2, 'B', 'A');
 select pg_temp.mk_round('R2', 'B', 'completed');
-select pg_temp.join_round('R2', 'A', 'editor');
+select pg_temp.add_owner('R2', 'A');
 select pg_temp.mk_shot('R2', 1, 1, 'A');
 select pg_temp.mk_shot('R2', 2, 1, 'B');
 select pg_temp.mk_round('R3', 'B', 'completed');
 select pg_temp.mk_shot('R3', 1, 1, 'A');
 select pg_temp.mk_shot('R3', 2, 1, 'B');
 select pg_temp.mk_edit('R3', 'A');
+select pg_temp.mk_assign('R3', 1, 'A', 'B');
 select pg_temp.mk_round('R4', 'B', 'in_progress');
-select pg_temp.join_round('R4', 'A', 'owner', 3);
+select pg_temp.add_owner('R4', 'A', 3);
 select pg_temp.mk_shot('R4', 1, 1, 'B');
+select pg_temp.mk_round('R5', 'A', 'in_progress');
+select pg_temp.add_owner('R5', 'V');
+select pg_temp.mk_shot('R5', 1, 1, 'A');
 select pg_temp.mk_preset('Ap', 'A');
 select pg_temp.mk_auth_rows('A');
+select pg_temp.mk_team('AT', array['B:owner', 'A:owner']);
 
 -- G: Googleだけで作った確認済みの利用者(メールの手段なし。メールの手段を残すトリガーの対象外の形)。
 select pg_temp.mk_user('G', 'google-only@example.test');
@@ -241,8 +279,9 @@ declare
 begin
   foreach v_table in array array[
     'auth.users', 'auth.sessions', 'auth.refresh_tokens', 'auth.identities',
-    'public.users', 'public.rounds', 'public.round_users', 'public.distances', 'public.shots',
-    'public.shot_events', 'public.distance_events', 'public.round_events', 'public.preset_rounds', 'public.preset_distances'
+    'public.users', 'public.rounds', 'public.round_owners', 'public.round_shooters', 'public.distances', 'public.shots',
+    'public.shot_events', 'public.distance_events', 'public.round_events', 'public.preset_rounds', 'public.preset_distances',
+    'public.teams', 'public.team_members', 'public.team_invites', 'public.round_shooter_events'
   ] loop
     execute format('select md5(coalesce(jsonb_agg(to_jsonb(t) order by to_jsonb(t)::text), ''[]'')::text) from %s t', v_table) into v_hash;
     v_result := v_result || jsonb_build_object(v_table, v_hash);
@@ -280,7 +319,9 @@ create temp table bef_distance_events as select * from public.distance_events;
 create temp table bef_round_events as select * from public.round_events;
 create temp table bef_rounds as select * from public.rounds;
 create temp table bef_distances as select * from public.distances;
-create temp table bef_round_users as select * from public.round_users;
+create temp table bef_round_owners as select * from public.round_owners;
+create temp table bef_round_shooters as select * from public.round_shooters;
+create temp table bef_round_shooter_events as select * from public.round_shooter_events;
 create temp table bef_users as select * from public.users;
 
 -- ============================================================
@@ -336,7 +377,7 @@ select is_empty(
 select is(
   pg_temp.snapshot(),
   (select snap from da_before),
-  '拒否された呼び出しの後、利用者・ラウンド・矢・履歴・参加・プリセット・認証の行が呼び出し前と同一である'
+  '拒否された呼び出しの後、利用者・ラウンド・矢・履歴・所有者・射手・チーム・プリセット・認証の行が呼び出し前と同一である'
 );
 
 -- 実時計の近傍(61秒前・59秒前)。厳密な等号と小数秒の境界は別途固定時計での確認が必要。
@@ -411,7 +452,7 @@ drop trigger da_fail_user_delete on public.users;
 
 create temp table da_s_call as select pg_temp.call_as(pg_temp.uid('S'), pg_temp.fresh()) as r;
 
-select is((select r from da_s_call), 'ok', '自分だけが射つ人のラウンドを持つ利用者が、削除できる');
+select is((select r from da_s_call), 'ok', '自分だけが所有者のラウンドを持つ利用者が、削除できる');
 
 select is_empty(
   $$select 'rounds' as t from public.rounds where id in (select pg_temp.uid(a) from unnest(array['S1','S2','S3','S4']) a)
@@ -420,8 +461,10 @@ select is_empty(
     union all select 'shot_events' from public.shot_events where round_id in (select pg_temp.uid(a) from unnest(array['S1','S2','S3','S4']) a)
     union all select 'distance_events' from public.distance_events where round_id in (select pg_temp.uid(a) from unnest(array['S1','S2','S3','S4']) a)
     union all select 'round_events' from public.round_events where round_id in (select pg_temp.uid(a) from unnest(array['S1','S2','S3','S4']) a)
-    union all select 'round_users' from public.round_users where round_id in (select pg_temp.uid(a) from unnest(array['S1','S2','S3','S4']) a)$$,
-  '他に射つ人がいないラウンドは、進行中・完了・論理削除済み・代理の人と紐づかない射手が残るもののどれも、距離・矢・射手・全ての履歴を含めて消える'
+    union all select 'round_owners' from public.round_owners where round_id in (select pg_temp.uid(a) from unnest(array['S1','S2','S3','S4']) a)
+    union all select 'round_shooters' from public.round_shooters where round_id in (select pg_temp.uid(a) from unnest(array['S1','S2','S3','S4']) a)
+    union all select 'round_shooter_events' from public.round_shooter_events where round_id in (select pg_temp.uid(a) from unnest(array['S1','S2','S3','S4']) a)$$,
+  '他に所有者がいないラウンドは、進行中・完了・論理削除済み・紐づかない射手が残るもののどれも、距離・矢・射手・全ての履歴を含めて消える'
 );
 
 select is_empty(
@@ -431,14 +474,19 @@ select is_empty(
     union all select 'refresh_tokens' from auth.refresh_tokens where user_id = pg_temp.uid('S')::text
     union all select 'identities' from auth.identities where user_id = pg_temp.uid('S')
     union all select 'preset_rounds' from public.preset_rounds where owner_id = pg_temp.uid('S')
-    union all select 'preset_distances' from public.preset_distances where preset_id = pg_temp.uid('Sp')$$,
-  '利用者のプロフィール、個人のプリセットとその距離、認証の利用者・セッション・リフレッシュトークン・identitiesが消える'
+    union all select 'preset_distances' from public.preset_distances where preset_id = pg_temp.uid('Sp')
+    union all select 'team_members' from public.team_members where user_id = pg_temp.uid('S')$$,
+  '利用者のプロフィール、チームの所属、個人のプリセットとその距離、認証の利用者・セッション・リフレッシュトークン・identitiesが消える'
 );
 
 select results_eq(
-  $$select (select count(*) from public.round_users where user_id = pg_temp.uid('W')), (select count(*) from public.users where id = pg_temp.uid('W'))$$,
-  $$values (1::bigint, 1::bigint)$$,
-  '他の利用者(代理の人だったW)は、消えたラウンドの参加だけがなくなり、自分のラウンドの参加とプロフィールは残る'
+  $$select (select count(*) from public.round_owners where user_id = pg_temp.uid('W')),
+      (select count(*) from public.users where id = pg_temp.uid('W')),
+      (select count(*) from public.team_members where user_id = pg_temp.uid('W') and role = 'owner'),
+      (select count(*) from public.teams where id in (pg_temp.uid('ST1'), pg_temp.uid('ST2'))),
+      (select count(*) from public.team_invites where team_id = pg_temp.uid('ST1'))$$,
+  $$values (1::bigint, 1::bigint, 2::bigint, 2::bigint, 1::bigint)$$,
+  '他の利用者の所有者の行、プロフィール、所属と、削除した利用者がいたチームと招待コードは残る'
 );
 
 select is(
@@ -469,7 +517,7 @@ select is_empty(
 -- A3 匿名化
 -- ============================================================
 
--- 残る射つ人Bから見た、一覧と詳細の集計。
+-- 残る所有者Bから見た、一覧と詳細の集計。
 create function pg_temp.summary_as(p_uid uuid) returns jsonb
 language plpgsql
 as $$
@@ -500,89 +548,111 @@ create temp table da_summary_before as select pg_temp.summary_as(pg_temp.uid('B'
 
 create temp table da_a_call as select pg_temp.call_as(pg_temp.uid('A'), pg_temp.fresh()) as r;
 
-select is((select r from da_a_call), 'ok', '他の射つ人が残るラウンドに射手・矢・履歴を持つ利用者が、削除できる');
+select is((select r from da_a_call), 'ok', '他の所有者が残るラウンドに射手・矢・履歴を持つ利用者が、削除できる');
 
 select results_eq(
   $$select round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int, revision, disabled_at, created_at
-    from public.shots where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4']) a) order by distance_id, end_number, shot_number$$,
+    from public.shots where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4','R5']) a) order by distance_id, end_number, shot_number$$,
   $$select round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int, revision, disabled_at, created_at
-    from bef_shots where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4']) a) order by distance_id, end_number, shot_number$$,
-  '他の射つ人が残るラウンドの矢は残り、射手・点数・マスの番号・revisionは変わらない(代理の人が記録した矢を含む)'
+    from bef_shots where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4','R5']) a) order by distance_id, end_number, shot_number$$,
+  '他の所有者が残るラウンドの矢は残り、射手・点数・マスの番号・revisionは変わらない(番号を持たない所有者が記録した矢を含む)'
 );
 
 select results_eq(
   $$select event_id, round_id, distance_id, type, author_id, revision, end_number, shooter_number, score_str, score_int, shot_number, set_fields, created_at
-    from public.shot_events where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4']) a) order by event_id$$,
+    from public.shot_events where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4','R5']) a) order by event_id$$,
   $$select event_id, round_id, distance_id, type,
       case when author_id = pg_temp.uid('A') then pg_temp.deleted_user() else author_id end,
       revision, end_number, shooter_number, score_str, score_int, shot_number, set_fields, created_at
-    from bef_shot_events where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4']) a) order by event_id$$,
+    from bef_shot_events where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4','R5']) a) order by event_id$$,
   '矢の変更履歴は、操作者だけが削除済みの利用者になり、射手・操作の種類・前後の値は変わらない'
 );
 
 select results_eq(
   $$select event_id, round_id, distance_id, type, author_id, revision, position_key, distance, is_marked, total_ends, arrows_per_end, target_face_id, set_fields, created_at
-    from public.distance_events where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4']) a) order by event_id$$,
+    from public.distance_events where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4','R5']) a) order by event_id$$,
   $$select event_id, round_id, distance_id, type,
       case when author_id = pg_temp.uid('A') then pg_temp.deleted_user() else author_id end,
       revision, position_key, distance, is_marked, total_ends, arrows_per_end, target_face_id, set_fields, created_at
-    from bef_distance_events where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4']) a) order by event_id$$,
-  '距離の履歴は、利用者が操作者のものだけが削除済みの利用者になり、他の参加者が操作した履歴は変わらない'
+    from bef_distance_events where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4','R5']) a) order by event_id$$,
+  '距離の履歴は、利用者が操作者のものだけが削除済みの利用者になり、他の利用者が操作した履歴は変わらない'
 );
 
 select results_eq(
   $$select event_id, round_id, type, author_id, revision, name, date, format, bow_type, status, set_fields, created_at
-    from public.round_events where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4']) a) order by event_id$$,
+    from public.round_events where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4','R5']) a) order by event_id$$,
   $$select event_id, round_id, type,
       case when author_id = pg_temp.uid('A') then pg_temp.deleted_user() else author_id end,
       revision, name, date, format, bow_type, status, set_fields, created_at
-    from bef_round_events where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4']) a) order by event_id$$,
-  'ラウンドの履歴は、利用者が操作者のものだけが削除済みの利用者になり、他の参加者が操作した履歴は変わらない'
+    from bef_round_events where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4','R5']) a) order by event_id$$,
+  'ラウンドの履歴は、利用者が操作者のものだけが削除済みの利用者になり、他の利用者が操作した履歴は変わらない'
+);
+
+select results_eq(
+  $$select event_id, round_id, shooter_number, type, user_id, author_id, revision, created_at
+    from public.round_shooter_events where event_id in (select event_id from bef_round_shooter_events)
+      and round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4','R5']) a) order by event_id$$,
+  $$select event_id, round_id, shooter_number, type,
+      case when user_id = pg_temp.uid('A') then pg_temp.deleted_user() else user_id end,
+      case when author_id = pg_temp.uid('A') then pg_temp.deleted_user() else author_id end,
+      revision, created_at
+    from bef_round_shooter_events where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4','R5']) a) order by event_id$$,
+  '前からある射手の変更履歴は、利用者を指す操作者と利用者だけが削除済みの利用者になり、番号と版と他の利用者を指す値は変わらない'
+);
+
+-- Aが番号を持つ残るラウンドは、R1(射手1)、R4(射手3)、R5(射手1)で、版はどれも1である。
+select bag_eq(
+  $$select round_id, shooter_number, type, user_id, author_id, revision
+    from public.round_shooter_events where event_id not in (select event_id from bef_round_shooter_events)
+      and round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4','R5']) a)$$,
+  $$values
+    (pg_temp.uid('R1'), 1, 'UPDATED'::text, null::uuid, pg_temp.deleted_user(), 2::bigint),
+    (pg_temp.uid('R4'), 3, 'UPDATED', null, pg_temp.deleted_user(), 2),
+    (pg_temp.uid('R5'), 1, 'UPDATED', null, pg_temp.deleted_user(), 2)$$,
+  '利用者が番号を持つ残るラウンドごとに、版を進めたUPDATED(利用者なし、操作者は削除済みの利用者)が1行増え、番号を持たないラウンドと所有者でないラウンドには増えない'
 );
 
 select results_eq(
   $$select r.id, r.name, r.date, r.format, r.bow_type, r.status, r.revision, r.disabled_at, r.created_at,
       d.id, d.round_id, d.position_key, d.distance, d.total_ends, d.arrows_per_end, d.target_face_id, d.is_marked, d.revision, d.disabled_at
     from public.rounds r join public.distances d on d.round_id = r.id
-    where r.id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4']) a) order by r.id$$,
+    where r.id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4','R5']) a) order by r.id$$,
   $$select r.id, r.name, r.date, r.format, r.bow_type, r.status, r.revision, r.disabled_at, r.created_at,
       d.id, d.round_id, d.position_key, d.distance, d.total_ends, d.arrows_per_end, d.target_face_id, d.is_marked, d.revision, d.disabled_at
     from bef_rounds r join bef_distances d on d.round_id = r.id
-    where r.id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4']) a) order by r.id$$,
-  '他の射つ人が残るラウンドとその距離は、変わらない(行の更新日時を除く)'
+    where r.id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4','R5']) a) order by r.id$$,
+  '他の所有者が残るラウンドとその距離は、変わらない(行の更新日時を除く)'
 );
 
--- 射つ人Aの行(R1の射手1、矢の無いR4の射手3)は行のIDと番号を保って紐づけと役割が外れ、代理の人の行(R2)は消える。
 select results_eq(
-  $$select id, round_id, user_id, role, shooter_number, created_at
-    from public.round_users where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4']) a) order by id$$,
-  $$select id, round_id,
-      case when user_id = pg_temp.uid('A') then null else user_id end,
-      case when user_id = pg_temp.uid('A') then null else role end,
-      shooter_number, created_at
-    from bef_round_users
-    where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4']) a)
-      and not (user_id is not distinct from pg_temp.uid('A') and shooter_number is null)
-    order by id$$,
-  '利用者の射手は矢の有無を問わず利用者と役割だけがNULLになり、代理の人の参加は消え、射手は増えず、他の利用者の行は変わらない'
+  $$select round_id, user_id, created_at, updated_at
+    from public.round_owners where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4','R5']) a) order by round_id, user_id$$,
+  $$select round_id, user_id, created_at, updated_at
+    from bef_round_owners
+    where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4','R5']) a) and user_id <> pg_temp.uid('A')
+    order by round_id, user_id$$,
+  '利用者の所有者の行は番号の有無を問わず消え、他の所有者の行は変わらない'
 );
 
-select is(
-  (select string_agg(r.a || ':' || u.shooter_number, ',' order by r.a, u.shooter_number)
-    from unnest(array['R1','R4']) as r(a)
-    join public.round_users u on u.round_id = pg_temp.uid(r.a) and u.user_id is null and u.role is null),
-  'R1:1,R1:4,R4:3',
-  '紐づかない射手は、匿名化した射手と元からの射手だけである'
+select results_eq(
+  $$select round_id, shooter_number, user_id, revision, created_at
+    from public.round_shooters where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4','R5']) a)
+    order by round_id, shooter_number$$,
+  $$select round_id, shooter_number, case when user_id = pg_temp.uid('A') then null else user_id end,
+      revision + case when user_id = pg_temp.uid('A') then 1 else 0 end, created_at
+    from bef_round_shooters where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4','R5']) a)
+    order by round_id, shooter_number$$,
+  '利用者の射手は矢の有無を問わず番号を保って利用者がNULLになって版が1進み、射手は増減せず、他の射手は変わらない'
 );
 
 select is(
   pg_temp.leftover_refs(pg_temp.uid('A')),
   0::bigint,
-  '参加していないラウンドに残った行を含め、利用者のIDを値に持つ行が、利用者を指す全ての外部キーの列で0件になる'
+  '所有者でないラウンドに残った行を含め、利用者のIDを値に持つ行が、利用者を指す全ての外部キーの列で0件になる'
 );
 
 select is(
-  (select count(*) from public.round_users where user_id = pg_temp.deleted_user()),
+  (select count(*) from public.round_shooters where user_id = pg_temp.deleted_user()),
   0::bigint,
   '匿名化先は、どの射手の利用者にもならない'
 );
@@ -605,14 +675,14 @@ select is(
   '残る利用者の一覧と詳細の集計は、削除の前後で同じである'
 );
 
--- 匿名化の後も、残る参加者の取得と書き込みが成り立つ。
+-- 匿名化の後も、残る所有者の取得と書き込みが成り立つ。
 set local role authenticated;
 select set_config('request.jwt.claims', jsonb_build_object('sub', pg_temp.uid('B'), 'role', 'authenticated')::text, true);
 
 select ok(
   (select count(*) = 3 from public.history_rounds(null, null, null, null, null) h
     where h.id in (pg_temp.uid('R1'), pg_temp.uid('R2'), pg_temp.uid('R3'))),
-  '残る射つ人は、匿名化されたラウンドを履歴のラウンドの取得で読める'
+  '残る所有者は、匿名化されたラウンドを履歴のラウンドの取得で読める'
 );
 
 select is(
@@ -620,14 +690,14 @@ select is(
     'shot_event_id', pg_temp.uid('new.se'), 'distance_id', pg_temp.uid('R1.d'),
     'end_number', 2, 'shot_number', 1, 'score_str', '10', 'score_int', 10, 'shooter_number', 1)))) -> 0 ->> 'applied'),
   'true',
-  '残る射つ人は、匿名化された射手の矢を記録できる'
+  '残る所有者は、紐づけの外れた射手の矢を記録できる'
 );
 
 reset role;
 
 select lives_ok(
   'set constraints all immediate',
-  'アカウント削除の後に残るラウンドは、射つ人の検査を通る'
+  'アカウント削除の後に残るラウンドは、所有者の検査を通る'
 );
 set constraints all deferred;
 
@@ -640,7 +710,7 @@ insert into auth.users (id, email) values (pg_temp.uid('A2'), 'alice@example.tes
 select ok(
   pg_temp.uid('A2') <> pg_temp.uid('A')
     and exists (select 1 from public.users where id = pg_temp.uid('A2'))
-    and not exists (select 1 from public.round_users where user_id = pg_temp.uid('A2'))
+    and not exists (select 1 from public.round_owners where user_id = pg_temp.uid('A2'))
     and not exists (select 1 from public.shot_events where author_id = pg_temp.uid('A2')),
   '削除したメールアドレスで新しく登録でき、新しい利用者は旧データを引き継がない'
 );
@@ -655,7 +725,7 @@ select throws_ok(
     'end_number', 3, 'shot_number', 1, 'score_str', '9', 'score_int', 9, 'shooter_number', 1)))$$,
   'PT403',
   null,
-  '旧IDのJWTでの矢の記録は、参加の確認でPT403になる'
+  '旧IDのJWTでの矢の記録は、所有者の確認でPT403になる'
 );
 
 select throws_ok(
@@ -689,15 +759,17 @@ select is(
 -- A6 削除の記録(docs/backup.md)と、復元で使う内部関数purge_account
 -- ============================================================
 
--- P: 自分だけのラウンドと、他の射つ人Bが残るラウンドを持つ。復元で削除の記録を適用するときと同じ入力(削除の後の状態へ戻す利用者)に使う。
+-- P: 自分だけのラウンドと、他の所有者Bが残るラウンドを持ち、チームに所属する。復元で削除の記録を適用するときと同じ入力(削除の後の状態へ戻す利用者)に使う。
 select pg_temp.mk_user('P', 'pat@example.test', 'Pat Archer');
 select pg_temp.mk_round('P1', 'P');
 select pg_temp.mk_shot('P1', 1, 1, 'P');
 select pg_temp.mk_round('P2', 'B', 'completed');
-select pg_temp.join_round('P2', 'P', 'owner', 2);
+select pg_temp.add_owner('P2', 'P', 2);
 select pg_temp.mk_shot('P2', 1, 2, 'P');
 select pg_temp.mk_shot('P2', 2, 1, 'P');
 select pg_temp.mk_edit('P2', 'P');
+select pg_temp.mk_assign('P2', 2, 'P', 'B');
+select pg_temp.mk_team('PT', array['B:owner', 'P:member']);
 select pg_temp.mk_preset('Pp', 'P');
 select pg_temp.mk_auth_rows('P');
 
@@ -736,7 +808,11 @@ begin
 end;
 $$;
 
--- snapshot()から、更新日時(更新のたびに現在時刻になり、実行ごとに異なる)を除いた指紋。
+-- 比べる実行の前からある射手の変更履歴。
+create temp table da_pre_shooter_events as select event_id from public.round_shooter_events;
+
+-- snapshot()から、実行ごとに異なる値を除いた指紋。除くのは、更新日時(更新のたびに現在時刻になる)と、
+-- 削除の処理が足す射手の変更履歴の操作のIDと受領時刻(サーバーが実行のたびに作る)である。
 create function pg_temp.snapshot_without_updated_at() returns jsonb
 language plpgsql stable
 as $$
@@ -747,17 +823,24 @@ declare
 begin
   foreach v_table in array array[
     'auth.users', 'auth.sessions', 'auth.refresh_tokens', 'auth.identities',
-    'public.users', 'public.rounds', 'public.round_users', 'public.distances', 'public.shots',
-    'public.shot_events', 'public.distance_events', 'public.round_events', 'public.preset_rounds', 'public.preset_distances'
+    'public.users', 'public.rounds', 'public.round_owners', 'public.round_shooters', 'public.distances', 'public.shots',
+    'public.shot_events', 'public.distance_events', 'public.round_events', 'public.preset_rounds', 'public.preset_distances',
+    'public.teams', 'public.team_members', 'public.team_invites', 'public.round_shooter_events'
   ] loop
-    execute format('select md5(coalesce(jsonb_agg(to_jsonb(t) - ''updated_at'' order by (to_jsonb(t) - ''updated_at'')::text), ''[]'')::text) from %s t', v_table) into v_hash;
+    execute format(
+      'select md5(coalesce(jsonb_agg(v.row order by v.row::text), ''[]'')::text) from (select %s as row from %s t) v',
+      case when v_table = 'public.round_shooter_events'
+        then 'case when t.event_id in (select event_id from da_pre_shooter_events) then to_jsonb(t) - ''updated_at'' else to_jsonb(t) - ''updated_at'' - ''event_id'' - ''created_at'' end'
+        else 'to_jsonb(t) - ''updated_at''' end,
+      v_table
+    ) into v_hash;
     v_result := v_result || jsonb_build_object(v_table, v_hash);
   end loop;
   return v_result;
 end;
 $$;
 
--- 関数を実行した後の全記録の指紋(更新日時を除く)を返し、実行は取り消す。
+-- 関数を実行した後の全記録の指紋(上の値を除く)を返し、実行は取り消す。
 create function pg_temp.snapshot_after(p_kind text, p_uid uuid) returns jsonb
 language plpgsql
 as $$
@@ -785,7 +868,7 @@ $$;
 select is(
   pg_temp.snapshot_after('purge', pg_temp.uid('P')),
   pg_temp.snapshot_after('delete', pg_temp.uid('P')),
-  '利用者が自分だけのラウンドと他の射つ人が残るラウンドを持つとき、purge_accountの後の全記録は、delete_accountの成功後と同一である'
+  '利用者が自分だけのラウンドと他の所有者が残るラウンドを持つとき、purge_accountの後の全記録は、delete_accountの成功後と同一である'
 );
 
 create temp table da_before_missing as select pg_temp.snapshot() as snap;
@@ -824,11 +907,11 @@ select results_eq(
   $$select (select count(*) from auth.users where id = pg_temp.uid('P')),
          (select count(*) from public.rounds where id = pg_temp.uid('P1')),
          (select count(*) from public.rounds where id = pg_temp.uid('P2')),
-         (select count(*) from public.round_users where round_id = pg_temp.uid('P2') and shooter_number = 2 and user_id is null and role is null),
+         (select count(*) from public.round_shooters where round_id = pg_temp.uid('P2') and shooter_number = 2 and user_id is null),
          (select count(*) from public.shots where distance_id = pg_temp.uid('P2.d') and shooter_number = 2),
          pg_temp.leftover_refs(pg_temp.uid('P'))$$,
   $$values (0::bigint, 0::bigint, 1::bigint, 1::bigint, 1::bigint, 0::bigint)$$,
-  'purge_accountの後は、利用者と自分だけのラウンドが消え、他の射つ人が残るラウンドは残って利用者の射手が紐づかなくなり、利用者を指す行が無い'
+  'purge_accountの後は、利用者と自分だけのラウンドが消え、他の所有者が残るラウンドは残って利用者の射手が紐づかなくなり、利用者を指す行が無い'
 );
 
 create temp table da_before_twice as select pg_temp.snapshot() as snap;
@@ -884,17 +967,50 @@ select is(
 );
 
 -- ============================================================
--- A7 射つ人が複数いるラウンドの順の削除、利用者の変更、匿名化の内部関数
+-- A7 利用者が唯一の所有者で、メンバーも1人のチーム
 -- ============================================================
 
--- M: 射つ人M1(射手1)・M2(射手2)・M3(射手3)が、自分の射手の矢を持つ。N: 射つ人M1・M2だけ。
+select pg_temp.mk_user('H');
+select pg_temp.mk_round('H1', 'H');
+select pg_temp.mk_shot('H1', 1, 1, 'H');
+select pg_temp.mk_auth_rows('H');
+select pg_temp.mk_team('HT', array['H:owner']);
+
+create temp table da_sole_before as select pg_temp.snapshot() as snap;
+select pg_temp.set_log_target(null, null);
+create temp table da_sole_unconfigured as select pg_temp.call_as(pg_temp.uid('H'), pg_temp.fresh()) as r;
+select pg_temp.set_log_target('disabled', null);
+create temp table da_sole_disabled as select pg_temp.call_as(pg_temp.uid('H'), pg_temp.fresh()) as r;
+
+select is(
+  (select r from da_sole_unconfigured) || ' ' || (select r from da_sole_disabled),
+  'error:23514 error:23514',
+  'チームの所有者が自分1人のチームがあるdelete_accountは23514で拒否し、削除の記録の記録先の設定が無くても同じである'
+);
+select throws_ok(
+  format('select public.purge_account(%L::uuid)', pg_temp.uid('H')),
+  '23514',
+  null,
+  'チームの所有者が自分1人のチームがあるpurge_accountは23514で拒否する'
+);
+select is(
+  pg_temp.snapshot(),
+  (select snap from da_sole_before),
+  'チームの所有者が自分1人のチームによる拒否は、何も変えない'
+);
+
+-- ============================================================
+-- A8 所有者が複数いるラウンドの順の削除と、番号の置き換え
+-- ============================================================
+
+-- M: 所有者M1(射手1)・M2(射手2)・M3(射手3)が、自分の射手の矢を持つ。N: 所有者M1・M2だけ。
 select pg_temp.mk_user(u) from unnest(array['M1', 'M2', 'M3']) as u;
 select pg_temp.mk_round('M', 'M1');
-select pg_temp.join_round('M', 'M2', 'owner', 2);
-select pg_temp.join_round('M', 'M3', 'owner', 3);
+select pg_temp.add_owner('M', 'M2', 2);
+select pg_temp.add_owner('M', 'M3', 3);
 select pg_temp.mk_shot('M', n, n, 'M' || n) from generate_series(1, 3) as n;
 select pg_temp.mk_round('N', 'M1');
-select pg_temp.join_round('N', 'M2', 'owner', 2);
+select pg_temp.add_owner('N', 'M2', 2);
 select pg_temp.mk_shot('N', n, n, 'M' || n) from generate_series(1, 2) as n;
 
 -- ラウンドの射手と、矢・履歴の射手番号を表す。操作者は利用者の別名か、削除済み(D)で表す。
@@ -904,7 +1020,7 @@ as $$
   select format('round=%s shooters=[%s] shots=[%s] authors=[%s]',
     (select count(*) from public.rounds where id = pg_temp.uid(p_round)),
     (select string_agg(u.shooter_number || ':' || coalesce(a.alias, '-'), ' ' order by u.shooter_number)
-      from public.round_users u
+      from public.round_shooters u
       left join (select alias, pg_temp.uid(alias) as id from unnest(array['M1', 'M2', 'M3', 'B', 'C1', 'C2']) as alias) a on a.id = u.user_id
       where u.round_id = pg_temp.uid(p_round)),
     (select string_agg(s.shot_number || ':' || s.shooter_number, ' ' order by s.shot_number)
@@ -919,75 +1035,44 @@ create temp table da_m1 as select pg_temp.call_as(pg_temp.uid('M1'), pg_temp.fre
 select is(
   (select r from da_m1) || ' ' || pg_temp.round_state('N'),
   'ok round=1 shooters=[1:- 2:M2] shots=[1:1 2:2] authors=[1:1:D 2:2:M2]',
-  '射つ人2人のラウンドは、1人目の削除でその射手が紐づかなくなって残る'
+  '所有者2人のラウンドは、1人目の削除でその射手が紐づかなくなって残る'
 );
 create temp table da_m2 as select pg_temp.call_as(pg_temp.uid('M2'), pg_temp.fresh()) as r;
 select is(
   (select r from da_m2) || ' ' || pg_temp.round_state('M'),
   'ok round=1 shooters=[1:- 2:- 3:M3] shots=[1:1 2:2 3:3] authors=[1:1:D 2:2:D 3:3:M3]',
-  '射つ人3人のうち2人が順に削除すると、2人の矢と履歴は別々の番号の射手として残る'
+  '所有者3人のうち2人が順に削除すると、2人の矢と履歴は別々の番号の射手として残る'
 );
 select is(
   (select count(*) from public.rounds where id = pg_temp.uid('N'))
-    + (select count(*) from public.round_users where round_id = pg_temp.uid('N'))
+    + (select count(*) from public.round_owners where round_id = pg_temp.uid('N'))
+    + (select count(*) from public.round_shooters where round_id = pg_temp.uid('N'))
     + (select count(*) from public.shots where round_id = pg_temp.uid('N'))
     + (select count(*) from public.shot_events where round_id = pg_temp.uid('N')),
   0::bigint,
-  '射つ人2人のラウンドは、2人目の削除で記録を残さず消える'
+  '所有者2人のラウンドは、2人目の削除で記録を残さず消える'
 );
 
--- CH: 射手1の利用者をC1からC2へ変えた後に、C1を削除する。
+-- CH: 射手1をC1からC2へ置き換えた後に、C1を削除する。BとC2は所有者である。
 select pg_temp.mk_user(u) from unnest(array['C1', 'C2']) as u;
 select pg_temp.mk_round('CH', 'C1');
-select pg_temp.join_round('CH', 'B', 'owner', 2);
+select pg_temp.add_owner('CH', 'B', 2);
+select pg_temp.add_owner('CH', 'C2');
 select pg_temp.mk_shot('CH', 1, 1, 'C1');
-update public.round_users set user_id = pg_temp.uid('C2') where round_id = pg_temp.uid('CH') and shooter_number = 1;
+set local role authenticated;
+select set_config('request.jwt.claims', jsonb_build_object('sub', pg_temp.uid('B'), 'role', 'authenticated')::text, true);
+select public.assign_round_shooter(pg_temp.uid('CH.assign'), pg_temp.uid('CH'), '1', pg_temp.uid('C2'));
+reset role;
 create temp table da_c1 as select pg_temp.call_as(pg_temp.uid('C1'), pg_temp.fresh()) as r;
 select is(
   (select r from da_c1) || ' ' || pg_temp.round_state('CH'),
   'ok round=1 shooters=[1:C2 2:B] shots=[1:1] authors=[1:1:D]',
-  '射手の利用者を変えた後に元の利用者を削除しても、番号は変更後の利用者のままで、操作者だけが匿名化先になる'
-);
-
--- AN1・AN2: BとKが射つ人。AN3: Kは代理の人。
-select pg_temp.mk_user('K');
-select pg_temp.mk_round('AN1', 'B');
-select pg_temp.join_round('AN1', 'K', 'owner', 2);
-select pg_temp.mk_round('AN2', 'K');
-select pg_temp.join_round('AN2', 'B', 'owner', 2);
-select pg_temp.mk_round('AN3', 'B');
-select pg_temp.join_round('AN3', 'K', 'editor');
-
-create temp table da_anon_before as
-select id, user_id, role, shooter_number from public.round_users
-where round_id in (select pg_temp.uid(a) from unnest(array['AN1', 'AN2', 'AN3']) a);
-select public.anonymize_round_shooter(pg_temp.uid('AN1'), pg_temp.uid('K'));
-select public.anonymize_round_shooter(pg_temp.uid('AN3'), pg_temp.uid('K'));
-
-select results_eq(
-  $$select id, user_id, role, shooter_number from public.round_users
-    where round_id in (select pg_temp.uid(a) from unnest(array['AN1', 'AN2', 'AN3']) a) order by id$$,
-  $$select b.id,
-      case when t.id is null then b.user_id end,
-      case when t.id is null then b.role end,
-      b.shooter_number
-    from da_anon_before b
-    left join public.round_users t on t.id = b.id and t.round_id = pg_temp.uid('AN1') and b.user_id = pg_temp.uid('K')
-    order by b.id$$,
-  '匿名化の内部関数は、指定したラウンドの指定した利用者の射手だけを匿名化し、番号の無い参加の行と他のラウンドは変えない'
-);
-
-create temp table da_anon_once as select pg_temp.snapshot() as snap;
-select public.anonymize_round_shooter(pg_temp.uid('AN1'), pg_temp.uid('K'));
-select is(
-  pg_temp.snapshot(),
-  (select snap from da_anon_once),
-  '匿名化の内部関数をもう一度呼んでも、結果は変わらない'
+  '番号の利用者を置き換えた後に元の利用者を削除しても、番号は置き換えた後の利用者のままで、操作者だけが匿名化先になる'
 );
 
 select lives_ok(
   'set constraints all immediate',
-  '順の削除と利用者の変更の後に残るラウンドは、射つ人の検査を通る'
+  '順の削除と番号の置き換えの後に残るラウンドは、所有者の検査を通る'
 );
 set constraints all deferred;
 

@@ -29,7 +29,7 @@ export type ShotRow = Shot & { disabled: boolean };
 // サーバーのテーブルのうち、1つのラウンドに属する行。端末の基準と操作を重ねた最終状態の形。
 export type RoundTables = {
   round: RoundRow;
-  // round_usersのうち、射手の番号を持つ行。
+  // round_shooters行。
   shooters: Shooter[];
   distances: DistanceRow[];
   shots: ShotRow[];
@@ -64,10 +64,8 @@ export function roundTablesFromCreated(
       status: "in_progress",
       disabled: false,
     },
-    // 作成者は射つ人で、射手1に結び付いて始まる。
-    shooters: [
-      { shooter_number: 1, user_id: operation.creatorUserId, role: "owner" },
-    ],
+    // 作成者は射手1に結び付いて始まる。
+    shooters: [{ shooter_number: 1, user_id: operation.creatorUserId }],
     distances: operation.distances.map((d) => ({
       id: d.id,
       position_key: d.positionKey,
@@ -139,25 +137,14 @@ type ServerDistance = Pick<
   | "revision"
   | "disabled_at"
 > & { shots: ServerShot[] };
-type ServerRoundUser = Pick<
-  Tables<"round_users">,
-  "shooter_number" | "user_id" | "role"
->;
 export type ServerRound = Pick<
   Tables<"rounds">,
   "id" | "name" | "date" | "format" | "bow_type" | "revision"
 > & {
   status: RoundStatus;
-  round_users: ServerRoundUser[];
+  round_shooters: Shooter[];
   distances: ServerDistance[];
 };
-
-// 射手は、番号を持つ参加者の行である。
-function shootersOf(rows: readonly ServerRoundUser[]): Shooter[] {
-  return rows.flatMap(({ shooter_number, user_id, role }) =>
-    shooter_number === null ? [] : [{ shooter_number, user_id, role }],
-  );
-}
 
 // 取得した行から、端末に持つベース(表と、対象ごとのrevision)を作る。無効化した距離と、その矢は表に入れない。取り消した矢の行は、射手を保つため削除済みの印を付けて残す。
 // 戻りは、`round-base.ts`の`RoundBaseRecord`と同じ構造である(`round-base.ts`がこのファイルを参照するため、型の名前では書かない)。
@@ -201,7 +188,7 @@ export function baseOfServerRound(round: ServerRound): {
         status: round.status,
         disabled: false,
       },
-      shooters: shootersOf(round.round_users),
+      shooters: round.round_shooters,
       distances,
       shots,
     },

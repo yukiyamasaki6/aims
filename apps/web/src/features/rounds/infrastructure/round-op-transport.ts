@@ -123,6 +123,7 @@ async function sendSingle(
     case "shooter.added":
       return outcomeOf(
         await database.rpc("add_round_shooter", {
+          p_event_id: operation.eventId,
           p_round_id: operation.roundId,
           p_shooter_number: operation.shooterNumber,
         }),
@@ -144,6 +145,7 @@ async function sendRoundOperation(
           p_date: operation.roundDate,
           p_format: operation.format,
           p_bow_type: operation.bowType,
+          p_shooter_event_id: operation.shooterEventId,
           p_distances: operation.distances.map((d) => ({
             distance_event_id: d.eventId,
             id: d.id,

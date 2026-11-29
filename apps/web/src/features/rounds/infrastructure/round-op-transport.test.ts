@@ -89,7 +89,7 @@ describe("createRoundOpTransport", () => {
   });
 
   describe("ラウンドの作成", () => {
-    it("create_roundへ距離を含めて送り、作成者は送らず、jsonbの返りを判定結果として返す", async () => {
+    it("create_roundへ距離と射手1の操作のIDを含めて送り、作成者は送らず、jsonbの返りを判定結果として返す", async () => {
       // Given
       client.rpc.mockResolvedValue({
         data: resultJson(1),
@@ -109,6 +109,7 @@ describe("createRoundOpTransport", () => {
         p_date: "2026-09-29",
         p_format: "indoor",
         p_bow_type: "compound",
+        p_shooter_event_id: "e-created-shooter",
         p_distances: [
           {
             distance_event_id: "e-created-d-1",
@@ -168,7 +169,7 @@ describe("createRoundOpTransport", () => {
     });
   });
 
-  it("射手の追加は、ラウンドと数値の番号でadd_round_shooterを1回呼び、revisionの無い成功を適用された結果にする", async () => {
+  it("射手の追加は、操作のIDとラウンドと数値の番号でadd_round_shooterを1回呼び、revisionの無い成功を適用された結果にする", async () => {
     // Given
     client.rpc.mockResolvedValue({
       data: { revision: null, applied: true, reason: null },
@@ -181,6 +182,7 @@ describe("createRoundOpTransport", () => {
 
     // Then
     expect(client.rpc).toHaveBeenCalledExactlyOnceWith("add_round_shooter", {
+      p_event_id: "e-shooter-added",
       p_round_id: "round-1",
       p_shooter_number: 2147483647,
     });

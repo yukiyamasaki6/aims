@@ -29,6 +29,16 @@ type DbFilter<S extends DbSchema, T extends TableOf<S>> =
   | { op: "in"; column: ColumnOf<S, T>; values: readonly string[] }
   | { op: "or"; expression: string };
 
+// 埋め込んだ表の列の等値。問い合わせだけが使う。
+type DbReferencedFilter<S extends DbSchema> = {
+  [R in TableOf<S>]: {
+    op: "eq";
+    column: ColumnOf<S, R>;
+    referencedTable: R;
+    value: string | number | boolean | null;
+  };
+}[TableOf<S>];
+
 // ascendingの既定は昇順。
 export type DbOrder<S extends DbSchema, T extends TableOf<S>> =
   | { column: ColumnOf<S, T>; ascending?: boolean }
@@ -44,7 +54,7 @@ type DbSelect<S extends DbSchema, T extends TableOf<S>> = {
   table: T;
   // 列の文字列と`or`の式は、文字列で、型では確かめない。
   columns: string;
-  filters?: readonly DbFilter<S, T>[];
+  filters?: readonly (DbFilter<S, T> | DbReferencedFilter<S>)[];
   orders?: readonly DbOrder<S, T>[];
   // 1行を返す問い合わせ。無ければdataがnull。
   single?: "maybe";

@@ -126,6 +126,7 @@ export function addShooterAs(
   shooterNumber: number,
 ) {
   return call(supabase, "add_round_shooter", {
+    p_event_id: randomUUID(),
     p_round_id: roundId,
     p_shooter_number: shooterNumber,
   });

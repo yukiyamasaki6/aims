@@ -108,6 +108,7 @@ export const roundCreated = (
   format: "indoor",
   bowType: "compound",
   creatorUserId: "user-1",
+  shooterEventId: "e-created-shooter",
   distances: [
     {
       eventId: "e-created-d-1",
@@ -123,10 +124,8 @@ export const roundCreated = (
   ...overrides,
 });
 
-// 作成したばかりのラウンドの射手。作成者`user-1`が射手1の射つ人である。
-const creatorShooters: Shooter[] = [
-  { shooter_number: 1, user_id: "user-1", role: "owner" },
-];
+// 作成したばかりのラウンドの射手。作成者`user-1`が射手1である。
+const creatorShooters: Shooter[] = [{ shooter_number: 1, user_id: "user-1" }];
 
 // 取得した状態から作る表。与える行は、全て削除済みでない行である。射手を省くと、作成者の射手1だけにする。
 export function roundTablesFromServer(fetched: {

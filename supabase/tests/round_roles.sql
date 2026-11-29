@@ -1,7 +1,7 @@
--- 射つ人の不変条件と、射つ人が複数いるラウンドの削除を確認する。
---   - 残るラウンドには射つ人が1人以上いる。検査はコミットの時点で働くため、SET CONSTRAINTS ALL IMMEDIATEで発火させる
---   - 射つ人が他にいるラウンドは、どの射つ人も削除できない
--- 唯一の射つ人の削除の許可と代理の人の拒否はrpc_matrix.sql、削除の再送と削除済みの結果はrounds.sqlで固定している。
+-- 所有者の不変条件と、所有者を加える振る舞いを確認する。
+--   - 残るラウンドには所有者が1人以上いる。検査はコミットの時点で働くため、SET CONSTRAINTS ALL IMMEDIATEで発火させる
+--   - 加えられた利用者は番号を持たない所有者で、チームを脱退しても所有者のままである
+-- 利用者ごとの可否と、加える・外れる・削除の拒否はrpc_matrix.sql、削除の再送と削除済みの結果はrounds.sqlで固定している。
 
 begin;
 
@@ -12,14 +12,16 @@ insert into rr_id (alias, id) values
   ('A',  'a6000000-0000-0000-0000-000000000001'),
   ('B',  'a6000000-0000-0000-0000-000000000002'),
   ('E',  'a6000000-0000-0000-0000-000000000003'),
+  ('T',  'a6000000-0000-0000-0000-000000000004'),
   ('RN', 'a6000000-0000-0000-0000-000000000101'),
-  ('RS', 'a6000000-0000-0000-0000-000000000102'),
-  ('RT', 'a6000000-0000-0000-0000-000000000103'),
+  ('RA', 'a6000000-0000-0000-0000-000000000102'),
+  ('RS', 'a6000000-0000-0000-0000-000000000103'),
   ('RP', 'a6000000-0000-0000-0000-000000000104'),
   ('R0', 'a6000000-0000-0000-0000-000000000105'),
   ('R1', 'a6000000-0000-0000-0000-000000000106'),
   ('RL', 'a6000000-0000-0000-0000-000000000107'),
-  ('R2', 'a6000000-0000-0000-0000-000000000108');
+  ('D',  'a6000000-0000-0000-0000-000000000201'),
+  ('T1', 'a6000000-0000-0000-0000-000000000301');
 
 grant select on rr_id to authenticated;
 
@@ -49,14 +51,35 @@ exception when others then
 end;
 $$;
 
--- ラウンドの参加の行を 利用者:役割:番号 で表す。
-create function pg_temp.participants(p_round text) returns text
-language sql stable
+-- ラウンドの所有者を別名の順に、射手を 番号:利用者 で番号順に表す。
+create function pg_temp.members(p_round text) returns text
+language sql security definer
 as $$
-  select coalesce(string_agg(coalesce(i.alias, '-') || ':' || coalesce(u.role, '-') || ':' || coalesce(u.shooter_number::text, '-'), ' ' order by u.shooter_number, i.alias), '')
-  from public.round_users u
-  left join rr_id i on i.id = u.user_id
-  where u.round_id = pg_temp.id(p_round)
+  select 'owners=' || coalesce((
+      select string_agg(i.alias, ',' order by i.alias)
+      from public.round_owners u join rr_id i on i.id = u.user_id
+      where u.round_id = pg_temp.id(p_round)
+    ), '') || ' shooters=' || coalesce((
+      select string_agg(s.shooter_number || ':' || coalesce(i.alias, '-'), ',' order by s.shooter_number)
+      from public.round_shooters s left join rr_id i on i.id = s.user_id
+      where s.round_id = pg_temp.id(p_round)
+    ), '')
+$$;
+
+-- ラウンドの射手の版を 番号@版 で、射手の変更履歴を 種別/番号/利用者/操作のID/操作者@版 で表す。
+create function pg_temp.shooter_history(p_round text) returns text
+language sql security definer
+as $$
+  select 'versions=' || coalesce((
+      select string_agg(s.shooter_number || '@' || s.revision, ',' order by s.shooter_number)
+      from public.round_shooters s where s.round_id = pg_temp.id(p_round)
+    ), '') || ' history=' || coalesce((
+      select string_agg(format('%s/%s/%s/%s/%s@%s', h.type, h.shooter_number, u.alias, h.event_id, a.alias, h.revision), ',' order by h.shooter_number, h.revision)
+      from public.round_shooter_events h
+      left join rr_id u on u.id = h.user_id
+      left join rr_id a on a.id = h.author_id
+      where h.round_id = pg_temp.id(p_round)
+    ), '')
 $$;
 
 create function pg_temp.insert_round(p_round text) returns text
@@ -68,71 +91,89 @@ as $$
   )
 $$;
 
-create function pg_temp.insert_user(p_round text, p_user text, p_role text, p_number int) returns text
-language sql stable
-as $$
-  select format(
-    'insert into public.round_users (round_id, user_id, role, shooter_number) values (%L, %L, %L, %L)',
-    pg_temp.id(p_round), pg_temp.id(p_user), p_role, p_number
-  )
-$$;
+insert into auth.users (id) select id from rr_id where alias in ('A', 'B', 'E', 'T');
 
-insert into auth.users (id) select id from rr_id where alias in ('A', 'B', 'E');
+-- TはAと同じチームのメンバーである。
+update public.users set name = 'member' where id in (pg_temp.id('A'), pg_temp.id('T'));
+insert into public.teams (id, name) values (pg_temp.id('T1'), 'Roles Team');
+insert into public.team_members (team_id, user_id, role) values
+  (pg_temp.id('T1'), pg_temp.id('A'), 'owner'),
+  (pg_temp.id('T1'), pg_temp.id('T'), 'member');
 
--- RS: 射つ人Aだけ(交代の確認)。RT: 射つ人AとB。RP: 物理削除用。RL: 最後の射つ人の確認用。R2: 削除を拒否する射つ人2人。
+-- RA: 所有者を加える確認用(所有者A、距離D)。RS: 所有者の交代用(Aは番号を持たない)。RP: 物理削除用。RL: 最後の所有者の脱退用。
 insert into public.rounds (id, name, date, format, bow_type)
-select pg_temp.id(alias), alias, '2026-10-01', 'outdoor', 'recurve' from rr_id where alias in ('RS', 'RT', 'RP', 'RL', 'R2');
-insert into public.round_users (round_id, user_id, role, shooter_number)
-select pg_temp.id(v.round), pg_temp.id(v.usr), v.role, v.n
-from (values
-  ('RS', 'A', 'owner', 1),
-  ('RT', 'A', 'owner', 1), ('RT', 'B', 'owner', 2),
-  ('RP', 'A', 'owner', 1),
-  ('RL', 'A', 'owner', 1), ('RL', 'E', 'editor', null), ('RL', null, null, 2),
-  ('R2', 'A', 'owner', 1), ('R2', 'B', 'owner', 2), ('R2', 'E', 'editor', null)
-) as v (round, usr, role, n);
+select pg_temp.id(alias), alias, '2026-10-01', 'outdoor', 'recurve' from rr_id where alias in ('RA', 'RS', 'RP', 'RL');
+insert into public.round_owners (round_id, user_id)
+select pg_temp.id(v.round), pg_temp.id(v.usr)
+from (values ('RA', 'A'), ('RS', 'A'), ('RP', 'A'), ('RL', 'A')) as v (round, usr);
+insert into public.round_shooters (round_id, shooter_number, user_id)
+select pg_temp.id(v.round), 1, pg_temp.id('A') from (values ('RA'), ('RP'), ('RL')) as v (round);
+insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
+values (pg_temp.id('D'), pg_temp.id('RA'), 'a', 70, 12, 3, (select id from public.target_faces order by id limit 1));
 set constraints all immediate;
 set constraints all deferred;
 
 -- ============================================================
--- 作成
+-- 作成と所有者を加える
 -- ============================================================
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', pg_temp.id('A')::text, true);
 
 select is(
-  pg_temp.commit_check(format('select public.create_round(%L, %L, ''New'', ''2026-10-01'', ''outdoor'', ''recurve'', ''[]'')', pg_temp.ev(1), pg_temp.id('RN'))),
+  pg_temp.commit_check(format('select public.create_round(%L, %L, ''New'', ''2026-10-01'', ''outdoor'', ''recurve'', ''[]'', %L)', pg_temp.ev(1), pg_temp.id('RN'), pg_temp.ev(3))),
   'ok',
-  'create_roundで作ったラウンドは、射つ人の検査を通る'
+  'create_roundで作ったラウンドは、所有者の検査を通る'
 );
-select is(pg_temp.participants('RN'), 'A:owner:1', 'create_roundは、作成者を射手1の射つ人にする');
 select is(
-  pg_temp.commit_check(format('select public.create_round(%L, %L, ''New'', ''2026-10-01'', ''outdoor'', ''recurve'', ''[]'')', pg_temp.ev(1), pg_temp.id('RN'))),
-  'ok',
-  '作成の再送は成功する'
+  array[pg_temp.members('RN'), pg_temp.shooter_history('RN')],
+  array['owners=A shooters=1:A', 'versions=1@1 history=CREATED/1/A/' || pg_temp.ev(3) || '/A@1'],
+  'create_roundは、作成者を射手1の所有者にし、射手の変更履歴に記録する'
 );
-select is(pg_temp.participants('RN'), 'A:owner:1', '作成の再送は射手を増やさない');
+select is(
+  pg_temp.commit_check(format('select public.create_round(%L, %L, ''New'', ''2026-10-01'', ''outdoor'', ''recurve'', ''[]'', %L)', pg_temp.ev(1), pg_temp.id('RN'), pg_temp.ev(3))),
+  'ok',
+  '同じ引数の作成の再送は成功する'
+);
+select is(
+  array[pg_temp.members('RN'), pg_temp.shooter_history('RN')],
+  array['owners=A shooters=1:A', 'versions=1@1 history=CREATED/1/A/' || pg_temp.ev(3) || '/A@1'],
+  '作成の再送は、所有者、射手、射手の変更履歴の行を増やさない'
+);
+
+select is(
+  array[public.add_round_owner(pg_temp.id('RA'), pg_temp.id('T'))::text, pg_temp.members('RA')],
+  array['{"reason": null, "applied": true, "revision": null}', 'owners=A,T shooters=1:A'],
+  '同じチームのメンバーを加えると、所有者の行だけが増え、加えられた人は番号を持たない所有者になる'
+);
+
+select set_config('request.jwt.claim.sub', pg_temp.id('T')::text, true);
+select public.remove_team_member(pg_temp.id('T1'), pg_temp.id('T'));
+select is(
+  array[
+    public.record_shots(jsonb_build_array(jsonb_build_object(
+      'shot_event_id', pg_temp.ev(2), 'distance_id', pg_temp.id('D'), 'end_number', 1, 'shot_number', 1,
+      'score_str', '9', 'score_int', 9, 'shooter_number', 1
+    ))) -> 0 ->> 'applied',
+    pg_temp.members('RA')
+  ],
+  array['true', 'owners=A,T shooters=1:A'],
+  '加えられた人は、チームを脱退しても所有者のまま記録できる'
+);
 
 reset role;
 
 -- ============================================================
--- 射つ人の不変条件
+-- 所有者の不変条件
 -- ============================================================
 
 select is(
   pg_temp.commit_check(
-    format('update public.round_users set user_id = null, role = null where round_id = %L and user_id = %L', pg_temp.id('RS'), pg_temp.id('A')),
-    pg_temp.insert_user('RS', 'B', 'owner', 2)
+    format('delete from public.round_owners where round_id = %L and user_id = %L', pg_temp.id('RS'), pg_temp.id('A')),
+    format('insert into public.round_owners (round_id, user_id) values (%L, %L)', pg_temp.id('RS'), pg_temp.id('B'))
   ),
   'ok',
-  '同じトランザクションの途中で射つ人がいなくても、確定の時点でいれば通る'
-);
-
-select is(
-  pg_temp.commit_check(format('delete from public.round_users where round_id = %L and user_id = %L', pg_temp.id('RT'), pg_temp.id('A'))),
-  'ok',
-  '射つ人が他にいれば、射つ人の行を消せる'
+  '同じトランザクションの途中で所有者がいなくても、確定の時点でいれば通る'
 );
 
 select is(
@@ -144,59 +185,33 @@ select is(
   'ラウンドを物理削除するトランザクションは検査を通る'
 );
 
+-- R0は番号を持たない所有者だけ、R1は紐づかない射手だけを持つ。
 select is(
   array[
-    pg_temp.commit_check(pg_temp.insert_round('R0')),
+    pg_temp.commit_check(
+      pg_temp.insert_round('R0'),
+      format('insert into public.round_owners (round_id, user_id) values (%L, %L)', pg_temp.id('R0'), pg_temp.id('E'))
+    ),
     pg_temp.commit_check(
       pg_temp.insert_round('R1'),
-      pg_temp.insert_user('R1', 'E', 'editor', null),
-      format('insert into public.round_users (round_id, shooter_number) values (%L, 1)', pg_temp.id('R1'))
+      format('insert into public.round_shooters (round_id, shooter_number) values (%L, 1)', pg_temp.id('R1'))
     )
   ],
-  array['23514', '23514'],
-  '参加の行が無いラウンドと、代理の人と紐づかない射手だけのラウンドは作れない'
+  array['ok', '23514'],
+  '番号を持たない所有者も数え、所有者のいないラウンドは作れない'
 );
-
-select is(
-  array[
-    pg_temp.commit_check(format('delete from public.round_users where round_id = %L and user_id = %L', pg_temp.id('RL'), pg_temp.id('A'))),
-    pg_temp.commit_check(format('update public.round_users set user_id = null, role = null where round_id = %L and user_id = %L', pg_temp.id('RL'), pg_temp.id('A')))
-  ],
-  array['23514', '23514'],
-  '最後の射つ人は、行の削除でも匿名化でも失えない'
-);
-
--- ============================================================
--- 射つ人が複数いるラウンドの削除
--- ============================================================
-
-create temp table rr_before as
-select to_jsonb(r) as round, (select count(*) from public.round_events e where e.round_id = r.id) as events
-from public.rounds r where r.id = pg_temp.id('R2');
-
-create function pg_temp.disable_code(p_event int, p_user text) returns text
-language plpgsql
-as $$
-begin
-  perform set_config('request.jwt.claim.sub', pg_temp.id(p_user)::text, true);
-  perform public.disable_round(pg_temp.ev(p_event), pg_temp.id('R2'));
-  return 'ok';
-exception when others then
-  return sqlstate;
-end;
-$$;
 
 set local role authenticated;
+select set_config('request.jwt.claim.sub', pg_temp.id('A')::text, true);
 select is(
-  array[pg_temp.disable_code(2, 'A'), pg_temp.disable_code(3, 'B')],
-  array['PT403', 'PT403'],
-  '他に射つ人がいるラウンドは、どの射つ人も削除できない'
+  pg_temp.commit_check(format('select public.leave_round(%L, %L)', pg_temp.ev(4), pg_temp.id('RL'))),
+  '23514',
+  '所有者が自分だけのときは、ラウンドから外れられない'
 );
-reset role;
-select results_eq(
-  $$select to_jsonb(r), (select count(*) from public.round_events e where e.round_id = r.id) from public.rounds r where r.id = pg_temp.id('R2')$$,
-  $$select round, events from rr_before$$,
-  '拒否された削除は、ラウンドの行と履歴を変えない'
+select is(
+  array[pg_temp.members('RL'), pg_temp.shooter_history('RL')],
+  array['owners=A shooters=1:A', 'versions=1@1 history='],
+  '拒否された脱退は、所有者、射手、射手の変更履歴を変えない'
 );
 
 select * from finish();

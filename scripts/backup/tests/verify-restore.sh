@@ -36,12 +36,18 @@ psql_value() {
 }
 
 # 更新日時(更新のたびに現在時刻になる列)を除いた、認証とpublicの全ての行の指紋。
-snapshot() {
-  local result="" table
+# 削除の記録を適用した後の状態を比べるときは、引数に適用の前からある射手の変更履歴の操作のIDを渡し、
+# 削除の処理が足す行の操作のIDと受領時刻(実行のたびにサーバーが作る)も除く。
+snapshot() { # snapshot [操作のIDのSQLの列挙]
+  local result="" table row
   for table in auth.users auth.identities auth.sessions auth.refresh_tokens \
     $(psql_value "select 'public.' || tablename from pg_tables where schemaname = 'public' order by 1"); do
+    row="to_jsonb(r) - 'updated_at'"
+    if [[ $table == public.round_shooter_events && -n ${1:-} ]]; then
+      row="case when event_id in ($1) then $row else $row - 'event_id' - 'created_at' end"
+    fi
     result+="$table="
-    result+=$(psql_value "select md5(coalesce(string_agg((to_jsonb(r) - 'updated_at')::text, ',' order by (to_jsonb(r) - 'updated_at')::text), '')) from $table r")
+    result+=$(psql_value "select md5(coalesce(string_agg(($row)::text, ',' order by ($row)::text), '')) from $table r")
     result+=$'\n'
   done
   echo "$result"
@@ -51,10 +57,10 @@ reset_db() {
   pnpm --silent db:reset >/dev/null 2>&1
 }
 
-# 指定したラウンドの射手の行(行のIDと番号)と、矢と矢の履歴の射手番号。
+# 指定したラウンドの射手の番号と、矢と矢の履歴の射手番号。
 shooter_numbers() { # shooter_numbers <ラウンドIDの条件のSQL>
   psql_value "select concat_ws(' / ',
-    (select string_agg(round_id || ':' || id || ':' || shooter_number, ',' order by round_id, shooter_number) from public.round_users where shooter_number is not null and round_id $1),
+    (select string_agg(round_id || ':' || shooter_number, ',' order by round_id, shooter_number) from public.round_shooters where round_id $1),
     (select string_agg(distance_id || ':' || end_number || ':' || shot_number || ':' || shooter_number, ',' order by distance_id, end_number, shot_number) from public.shots where round_id $1),
     (select string_agg(event_id || ':' || shooter_number, ',' order by event_id) from public.shot_events where round_id $1))"
 }
@@ -153,29 +159,46 @@ gone_id=$(sign_in gone@example.test)
 gone2_id=$(sign_in gone2@example.test)
 delegate_id=$(sign_in delegate@example.test)
 cancelled_id=$(sign_in cancelled@example.test)
-# 射つ人の検査はコミットの時点で働くため、1トランザクションで作る。
+# 所有者の検査はコミットの時点で働くため、1トランザクションで作る。
 psql "$database_url" -X -q --single-transaction -v ON_ERROR_STOP=1 <<SQL
 set search_path = public;
 create temp table ids as select '$keep_id'::uuid as keep, '$gone_id'::uuid as gone, '$gone2_id'::uuid as gone2,
   '$delegate_id'::uuid as delegate, '$cancelled_id'::uuid as cancelled;
--- a1: keepだけのラウンド。b1: goneだけが射つ人のラウンド。
--- b2: 射つ人keep・gone・gone2、代理の人delegate、欠番(4)のある紐づかない射手5がいるラウンド。
--- b5: 射つ人keepとcancelledのラウンド(射手は1と4)。
+-- a1: keepだけのラウンド。b1: goneだけが所有者のラウンド。
+-- b2: 射手1・2・3に結び付く所有者keep・gone・gone2、番号を持たない所有者delegate、欠番(4)のある紐づかない射手5がいるラウンド。
+-- b5: 所有者keepとcancelledのラウンド(射手は1と4)。
 insert into rounds (id, name, date, format, bow_type, status) values
   ('00000000-0000-4000-8000-0000000000a1', 'keep round', '2026-09-10', 'outdoor', 'recurve', 'in_progress'),
   ('00000000-0000-4000-8000-0000000000b1', 'gone solo', '2026-09-10', 'outdoor', 'recurve', 'completed'),
   ('00000000-0000-4000-8000-0000000000b2', 'gone shared', '2026-09-10', 'outdoor', 'recurve', 'completed'),
   ('00000000-0000-4000-8000-0000000000b5', 'cancelled shared', '2026-09-10', 'outdoor', 'recurve', 'completed');
-insert into round_users (round_id, user_id, role, shooter_number)
-select '00000000-0000-4000-8000-0000000000a1'::uuid, keep, 'owner', 1 from ids
-union all select '00000000-0000-4000-8000-0000000000b1'::uuid, gone, 'owner', 1 from ids
-union all select '00000000-0000-4000-8000-0000000000b2'::uuid, keep, 'owner', 1 from ids
-union all select '00000000-0000-4000-8000-0000000000b2'::uuid, gone, 'owner', 2 from ids
-union all select '00000000-0000-4000-8000-0000000000b2'::uuid, gone2, 'owner', 3 from ids
-union all select '00000000-0000-4000-8000-0000000000b2'::uuid, delegate, 'editor', null from ids
-union all select '00000000-0000-4000-8000-0000000000b2'::uuid, null, null, 5 from ids
-union all select '00000000-0000-4000-8000-0000000000b5'::uuid, keep, 'owner', 1 from ids
-union all select '00000000-0000-4000-8000-0000000000b5'::uuid, cancelled, 'owner', 4 from ids;
+insert into round_owners (round_id, user_id)
+select '00000000-0000-4000-8000-0000000000a1'::uuid, keep from ids
+union all select '00000000-0000-4000-8000-0000000000b1'::uuid, gone from ids
+union all select '00000000-0000-4000-8000-0000000000b2'::uuid, keep from ids
+union all select '00000000-0000-4000-8000-0000000000b2'::uuid, gone from ids
+union all select '00000000-0000-4000-8000-0000000000b2'::uuid, gone2 from ids
+union all select '00000000-0000-4000-8000-0000000000b2'::uuid, delegate from ids
+union all select '00000000-0000-4000-8000-0000000000b5'::uuid, keep from ids
+union all select '00000000-0000-4000-8000-0000000000b5'::uuid, cancelled from ids;
+insert into round_shooters (round_id, shooter_number, user_id)
+select '00000000-0000-4000-8000-0000000000a1'::uuid, 1, keep from ids
+union all select '00000000-0000-4000-8000-0000000000b1'::uuid, 1, gone from ids
+union all select '00000000-0000-4000-8000-0000000000b2'::uuid, 1, keep from ids
+union all select '00000000-0000-4000-8000-0000000000b2'::uuid, 2, gone from ids
+union all select '00000000-0000-4000-8000-0000000000b2'::uuid, 3, gone2 from ids
+union all select '00000000-0000-4000-8000-0000000000b2'::uuid, 5, null from ids
+union all select '00000000-0000-4000-8000-0000000000b5'::uuid, 1, keep from ids
+union all select '00000000-0000-4000-8000-0000000000b5'::uuid, 4, cancelled from ids;
+-- チーム: 削除する利用者goneは所有者でないメンバー、gone2は所有者で、ほかに所有者keepがいる。
+update users set name = 'keep name' from ids where users.id = ids.keep;
+update users set name = 'gone name' from ids where users.id = ids.gone;
+insert into teams (id, name) values ('00000000-0000-4000-8000-0000000000e1', 'backup team');
+insert into team_members (team_id, user_id, role)
+select '00000000-0000-4000-8000-0000000000e1'::uuid, keep, 'owner' from ids
+union all select '00000000-0000-4000-8000-0000000000e1'::uuid, gone, 'member' from ids
+union all select '00000000-0000-4000-8000-0000000000e1'::uuid, gone2, 'owner' from ids;
+insert into team_invites (team_id, code) values ('00000000-0000-4000-8000-0000000000e1', 'VERFYREST0RE');
 insert into distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked)
 select d.id::uuid, d.round_id::uuid, 'a', 70, 12, 3, (select id from target_faces order by id limit 1), true
 from (values
@@ -204,6 +227,15 @@ cross join lateral (values
   ('00000000-0000-4000-8000-0000000000c4', '00000000-0000-4000-8000-0000000000b6', ids.cancelled, 1, 4, 5)
 ) as v(event_id, distance_id, author, shot_number, shooter_number, score)
 join distances d on d.id = v.distance_id::uuid;
+-- 射手の変更履歴: 消えるラウンドb1は操作者と利用者がgone、残るラウンドb2は利用者がgoneの行と操作者がgoneの行を持つ。
+insert into round_shooter_events (event_id, round_id, shooter_number, type, user_id, author_id, revision)
+select v.event_id::uuid, v.round_id::uuid, v.shooter_number, 'CREATED', v.target, v.author, 1
+from ids
+cross join lateral (values
+  ('00000000-0000-4000-8000-0000000000c5', '00000000-0000-4000-8000-0000000000b1', 1, ids.gone, ids.gone),
+  ('00000000-0000-4000-8000-0000000000c6', '00000000-0000-4000-8000-0000000000b2', 2, ids.gone, ids.keep),
+  ('00000000-0000-4000-8000-0000000000c7', '00000000-0000-4000-8000-0000000000b2', 1, ids.keep, ids.gone)
+) as v(event_id, round_id, shooter_number, target, author);
 insert into preset_rounds (id, owner_id, name, format, bow_type)
 select '00000000-0000-4000-8000-0000000000d1'::uuid, gone, 'gone preset', 'outdoor', 'recurve' from ids;
 SQL
@@ -238,10 +270,11 @@ check "取得の記録のauth.usersの行数が、取得したDBの行数と一�
 check "取得物はpublicとauthの表だけを含む" 0 "$(jq '[.row_counts | keys[] | select(test("^\"(public|auth)\"\\.") | not)] | length' "$work/backup/manifest.json")"
 
 echo "== 取得の後にgone、gone2の順に削除した状態(期待)を作る"
+history_ids=$(psql_value "select string_agg(quote_literal(event_id), ',') from public.round_shooter_events")
 psql_value "select public.purge_account('$gone_id')" >/dev/null
 psql_value "select public.purge_account('$gone2_id')" >/dev/null
-expected_after_delete=$(snapshot)
-check "削除の後も、残るラウンドの射手の行のIDと番号、矢と履歴の射手番号は変わらない" "$numbers_before" "$(shooter_numbers "$surviving")"
+expected_after_delete=$(snapshot "$history_ids")
+check "削除の後も、残るラウンドの射手の番号、矢と履歴の射手番号は変わらない" "$numbers_before" "$(shooter_numbers "$surviving")"
 # 削除の記録は、実行と逆の順に並べる。
 printf '%s\n' "$gone2_id" "$gone_id" >"$work/deletions.txt"
 
@@ -277,15 +310,15 @@ check_rejected "取得の記録と行数が違う" "行数が一致しません"
 echo "== 復元(削除の記録あり)は、削除の後と同じ状態にする"
 reset_empty
 scripts/backup/restore-db.sh "$work/backup" "$work/deletions.txt" >/dev/null
-check "復元(削除の記録あり)の後の全記録が、取得の後に削除した状態と一致する" "$expected_after_delete" "$(snapshot)"
+check "復元(削除の記録あり)の後の全記録が、取得の後に削除した状態と一致する" "$expected_after_delete" "$(snapshot "$history_ids")"
 
 echo "== 削除の記録だけが残り、削除が取り消された利用者を含めて復元する"
 reset_empty
 printf '%s\n' "$cancelled_id" "$gone2_id" "$gone_id" >"$work/deletions-with-cancelled.txt"
 scripts/backup/restore-db.sh "$work/backup" "$work/deletions-with-cancelled.txt" >/dev/null
-check "削除が取り消された利用者の射手は、紐づけと役割だけが外れる" "4:-:-" \
-  "$(psql_value "select shooter_number || ':' || coalesce(user_id::text, '-') || ':' || coalesce(role, '-') from public.round_users where round_id = '00000000-0000-4000-8000-0000000000b5' and shooter_number = 4")"
-check "全ての射手の行のIDと番号、矢と履歴の射手番号は、取得の時点と同じである" "$numbers_before" "$(shooter_numbers "$surviving")"
+check "削除が取り消された利用者の射手は、紐づけだけが外れる" "4:-" \
+  "$(psql_value "select shooter_number || ':' || coalesce(user_id::text, '-') from public.round_shooters where round_id = '00000000-0000-4000-8000-0000000000b5' and shooter_number = 4")"
+check "全ての射手の番号、矢と履歴の射手番号は、取得の時点と同じである" "$numbers_before" "$(shooter_numbers "$surviving")"
 
 echo "== 復元した利用者のサインイン"
 keep_again=$(sign_in keep@example.test)

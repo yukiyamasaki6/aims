@@ -702,7 +702,6 @@ describe("射手の追加", () => {
       shooters: numbers.map((shooterNumber) => ({
         shooter_number: shooterNumber,
         user_id: null,
-        role: null,
       })),
     });
 
@@ -770,7 +769,7 @@ describe("射手の追加", () => {
     expect(shooterNumbers(rig)).toEqual([1, 2]);
   });
 
-  it("応答を失った追加は再送し、同じ番号の記録は追加の成功の後に送る", async () => {
+  it("応答を失った追加は同じ操作のIDと番号で再送し、同じ番号の記録は追加の成功の後に送る", async () => {
     // Given
     const rig = await adding();
     await rig.hub.append(STREAM, recordOf("r2", 1, 2));
@@ -785,6 +784,7 @@ describe("射手の追加", () => {
     // Then
     expect(beforeSuccess).toEqual([["add"], ["add"]]);
     expect(sentIds(rig)).toEqual([["add"], ["add"], ["r2"]]);
+    expect(rig.sent[1].operations).toEqual([add]);
   });
 
   it("適用されない追加は列から外し、再取得が要る印を付ける", async () => {

@@ -25,8 +25,9 @@ import {
 import type { RoundsDbSchema } from "./rounds-db-schema";
 
 // 無効化した距離と取り消した矢の行も取得し、表示にはdisabled_atが無い行だけを使う。
+// round_ownersの内部結合は、利用者が所有者のラウンドに絞るためだけに使う。
 const ROUND_SELECT =
-  "id, name, date, format, bow_type, status, revision, round_users(shooter_number, user_id, role), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, revision, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, revision, disabled_at))";
+  "id, name, date, format, bow_type, status, revision, round_owners!inner(user_id), round_shooters(shooter_number, user_id), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, revision, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, revision, disabled_at))";
 
 // 1回の取得に並べるラウンドIDの上限。IDはGETのURLに載るため、ゲートウェイが長いURLを414で拒まない件数に分ける。50件で約3KBで、ローカルで通ることを確かめた長さ(約3.7KB)に収まる。
 const roundIdsPerRequest = 50;
@@ -171,6 +172,16 @@ function exportPageOf(data: unknown): RoundExportPage {
   };
 }
 
+// 利用者が所有者のラウンドに絞る条件。読める範囲(RLS)はチームのラウンドも含むため、サーバーの側で絞り、件数の上限にチームのラウンドが数えられないようにする。
+function ownedBy(userId: string) {
+  return {
+    op: "eq",
+    column: "user_id",
+    referencedTable: "round_owners",
+    value: userId,
+  } as const;
+}
+
 function toTargetFaces(rows: unknown): TargetFaceOption[] {
   return rows as TargetFaceOption[];
 }
@@ -201,6 +212,7 @@ export function createRoundQueries(
   function selectRoundsChunk(
     chunk: readonly string[],
     index: number,
+    userId: string,
   ): Promise<DbResponse> {
     const notDisabled = {
       op: "is",
@@ -213,6 +225,7 @@ export function createRoundQueries(
         columns: ROUND_SELECT,
         filters: [
           notDisabled,
+          ownedBy(userId),
           { op: "neq", column: "status", value: "in_progress" },
           { op: "in", column: "id", values: chunk },
         ],
@@ -225,20 +238,25 @@ export function createRoundQueries(
     return database.select({
       table: "rounds",
       columns: ROUND_SELECT,
-      filters: [notDisabled, { op: "or", expression: filter.join(",") }],
+      filters: [
+        notDisabled,
+        ownedBy(userId),
+        { op: "or", expression: filter.join(",") },
+      ],
       orders: roundOrders,
       retry: true,
     });
   }
 
   return {
-    async roundDetail(roundId) {
+    async roundDetail(roundId, userId) {
       const round = await database.select({
         table: "rounds",
         columns: ROUND_SELECT,
         filters: [
           { op: "eq", column: "id", value: roundId },
           { op: "is", column: "disabled_at", value: null },
+          ownedBy(userId),
         ],
         orders: roundOrders,
         single: "maybe",
@@ -255,11 +273,13 @@ export function createRoundQueries(
       if (failure) return failure;
       return { status: "ok", data: toTargetFaces(faces.data) };
     },
-    async roundDetails(roundIds) {
+    async roundDetails(roundIds, userId) {
       const chunks = roundIds.length > 0 ? chunkIds(roundIds) : [[]];
       const [faces, ...responses] = await Promise.all([
         selectTargetFaces(),
-        ...chunks.map((chunk, index) => selectRoundsChunk(chunk, index)),
+        ...chunks.map((chunk, index) =>
+          selectRoundsChunk(chunk, index, userId),
+        ),
       ]);
       const failure = failureOfResponses([...responses, faces]);
       if (failure) return failure;
@@ -273,7 +293,7 @@ export function createRoundQueries(
       };
     },
     // 履歴の1ページ。条件の適用(絞り込み、並び、合計点・小計)とページの切り出しは、履歴の関数がサーバーで行う。ラウンド単位はrounds_list、距離単位はdistances_list。
-    // 取得できる行はRLSでユーザーが属するラウンドに限るため、利用者で絞らない。
+    // 履歴の関数が呼び出し元が所有者のラウンドだけを返すため、利用者で絞らない。
     async roundsList({ condition, after, size }) {
       const args = {
         ...conditionArgsOf(condition),

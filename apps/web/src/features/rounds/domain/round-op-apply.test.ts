@@ -907,16 +907,13 @@ describe("record_shots(shot.recorded)", () => {
 });
 
 describe("add_round_shooter(shooter.added)", () => {
-  // 射手1は作成者の射つ人、射手2は利用者に紐づかない射手である。
+  // 射手1は作成者、射手2は利用者に紐づかない射手である。
   const twoShooters: RoundTables = {
     ...base,
-    shooters: [
-      ...base.shooters,
-      { shooter_number: 2, user_id: null, role: null },
-    ],
+    shooters: [...base.shooters, { shooter_number: 2, user_id: null }],
   };
 
-  it("無い番号の追加は、利用者と役割の無い射手を1つだけ足し、欠けた番号は補わず、重ねて適用しても増えない", () => {
+  it("無い番号の追加は、利用者の無い射手を1つだけ足し、欠けた番号は補わず、重ねて適用しても増えない", () => {
     // Given
     const added = apply(twoShooters, shooterAdded(7));
 
@@ -926,7 +923,7 @@ describe("add_round_shooter(shooter.added)", () => {
     // Then
     expect(again.shooters).toEqual([
       ...twoShooters.shooters,
-      { shooter_number: 7, user_id: null, role: null },
+      { shooter_number: 7, user_id: null },
     ]);
   });
 
@@ -1050,7 +1047,7 @@ describe("round.created", () => {
         status: "in_progress",
         disabled: false,
       },
-      shooters: [{ shooter_number: 1, user_id: "user-1", role: "owner" }],
+      shooters: [{ shooter_number: 1, user_id: "user-1" }],
       distances: [
         {
           id: "d-1",

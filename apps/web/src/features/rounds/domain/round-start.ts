@@ -5,10 +5,10 @@ import type { SyncOperation } from "./sync-events";
 export type RoundCreated = Extract<SyncOperation, { type: "round.created" }>;
 type CreatedDistance = RoundCreated["distances"][number];
 
-// 作成の操作から、新しく振るID(操作とラウンドと各距離のID)と作成者を除いたもの。
+// 作成の操作から、新しく振るID(操作とラウンドと射手1と各距離のID)と作成者を除いたもの。
 export type RoundCreatedDraft = Omit<
   RoundCreated,
-  "eventId" | "roundId" | "creatorUserId" | "distances"
+  "eventId" | "roundId" | "creatorUserId" | "shooterEventId" | "distances"
 > & {
   distances: Omit<CreatedDistance, "eventId" | "id">[];
 };

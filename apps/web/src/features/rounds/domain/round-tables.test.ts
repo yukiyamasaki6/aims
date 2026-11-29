@@ -36,10 +36,10 @@ const config = {
   bowType: "recurve",
 };
 
-// 射手1は射つ人、射手2は利用者に紐づかない射手である。
+// 射手1は所有者、射手2は利用者に紐づかない射手である。
 const shooters: Shooter[] = [
-  { shooter_number: 1, user_id: "user-1", role: "owner" },
-  { shooter_number: 2, user_id: null, role: null },
+  { shooter_number: 1, user_id: "user-1" },
+  { shooter_number: 2, user_id: null },
 ];
 
 const tables: RoundTables = {
@@ -135,12 +135,10 @@ describe("baseOfServerRound", () => {
     bow_type: config.bowType,
     status: "completed",
     revision: 3,
-    round_users: [
-      { shooter_number: 1, user_id: "user-1", role: "owner" },
-      { shooter_number: null, user_id: "user-editor", role: "editor" },
-      { shooter_number: 2, user_id: null, role: null },
+    round_shooters: [
+      ...shooters,
       // 矢を持たない、利用者に紐づかない射手。
-      { shooter_number: 7, user_id: null, role: null },
+      { shooter_number: 7, user_id: null },
     ],
     distances: [
       {
@@ -186,16 +184,21 @@ describe("baseOfServerRound", () => {
     });
   });
 
-  it("番号を持つ参加の行(矢の無い射手を含む)を、数値の番号の射手の一覧にし、代理の人は射手にしない", () => {
+  it("射手の表の行(矢の無い射手を含む)を射手の一覧にし、絞りのためのround_ownersの利用者は射手にしない", () => {
     // Given
+    // 取得の応答のround_ownersは、取得した利用者(ここでは番号を持たない所有者)の行だけを持つ。
+    const response = {
+      ...serverRound,
+      round_owners: [{ user_id: "user-numberless" }],
+    };
 
     // When
-    const result = baseOfServerRound(serverRound);
+    const result = baseOfServerRound(response);
 
     // Then
     expect(result.tables.shooters).toEqual([
       ...shooters,
-      { shooter_number: 7, user_id: null, role: null },
+      { shooter_number: 7, user_id: null },
     ]);
   });
 
@@ -233,7 +236,7 @@ describe("取得した取り消し済みの矢", () => {
     bow_type: config.bowType,
     status: "in_progress",
     revision: 1,
-    round_users: shooters,
+    round_shooters: shooters,
     distances: [
       {
         ...origin,

@@ -15,7 +15,7 @@ import {
   resetOtpSendInterval,
 } from "../helpers/auth-db";
 import {
-  addParticipant,
+  addOwner,
   beginAs,
   type DbSession,
   expectWaitingForLock,
@@ -306,10 +306,10 @@ async function deleteAccountOf(email: string) {
   }
 }
 
-test("2人の射つ人のラウンドの片方がアカウントを削除した後、残る射つ人は同じ点数と合計を表示でき、削除した人のマスを直すと射手1の矢、空のマスへの記録は自分の射手の矢として保存される", async ({
+test("2人の所有者のラウンドの片方がアカウントを削除した後、残る所有者は同じ点数と合計を表示でき、削除した人のマスを直すと射手1の矢、空のマスへの記録は自分の射手の矢として保存される", async ({
   page,
 }) => {
-  // 削除する利用者が作って記録したラウンドに、残る利用者を射手2の射つ人として加える。射つ人を加える操作は無いため、DBへ直接用意する。
+  // 削除する利用者が作って記録したラウンドに、残る利用者を射手2の所有者として加える。DBへ直接用意する。
   const remaining = await createPreparedUser(page, "delete-remaining");
   const deleted = {
     email: `delete-shooter-${randomUUID()}@aims.test`,
@@ -318,7 +318,7 @@ test("2人の射つ人のラウンドの片方がアカウントを削除した�
   await createConfirmedUser(deleted);
   const roundId = await createRound({
     ...deleted,
-    name: "2人の射つ人",
+    name: "2人の所有者",
     roundDate: "2026-08-24",
     distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
     shots: [
@@ -342,7 +342,7 @@ test("2人の射つ人のラウンドの片方がアカウントを削除した�
     remaining.email,
     remaining.password,
   );
-  await addParticipant({ roundId, userId, shooterNumber: 2 });
+  await addOwner({ roundId, userId, shooterNumber: 2 });
   await deleteAccountOf(deleted.email);
 
   // 残る利用者がラウンドを開くと、同じ点数と合計が表示される。
@@ -419,16 +419,16 @@ function recordOn(
   );
 }
 
-// 1人目が作ったラウンドに、残りの射つ人(射手2から)と代理の人を加え、各射つ人が自分の射手の矢を記録する。
+// 1人目が作ったラウンドに、残りの所有者(射手2から)と番号を持たない所有者を加え、番号を持つ所有者が自分の射手の矢を記録する。
 async function createSharedRound(
-  owners: string[],
-  editor?: string,
+  numbered: string[],
+  numberless?: string,
 ): Promise<SharedRound> {
   const round = { roundId: randomUUID(), distanceId: randomUUID() };
   await withDbSessions(1, async ([session]) => {
-    await beginAs(session, owners[0]);
+    await beginAs(session, numbered[0]);
     await session.client.query(
-      `select public.create_round($1, $2, '競合', '2026-08-24', 'outdoor', 'recurve', $3::jsonb)`,
+      `select public.create_round($1, $2, '競合', '2026-08-24', 'outdoor', 'recurve', $3::jsonb, $4)`,
       [
         randomUUID(),
         round.roundId,
@@ -444,21 +444,24 @@ async function createSharedRound(
             target_face_id: TARGET_FACE_ID,
           },
         ]),
+        randomUUID(),
       ],
     );
     await session.client.query("commit");
   });
-  for (const [index, userId] of owners.entries()) {
+  for (const [index, userId] of numbered.entries()) {
     if (index > 0) {
-      await addParticipant({
+      await addOwner({
         roundId: round.roundId,
         userId,
         shooterNumber: index + 1,
       });
     }
   }
-  if (editor) await addParticipant({ roundId: round.roundId, userId: editor });
-  for (const [index, userId] of owners.entries()) {
+  if (numberless) {
+    await addOwner({ roundId: round.roundId, userId: numberless });
+  }
+  for (const [index, userId] of numbered.entries()) {
     await withDbSessions(1, async ([session]) => {
       await beginAs(session, userId);
       await recordOn(session, round, index + 1);
@@ -505,7 +508,8 @@ async function remainingRecords(roundId: string): Promise<number> {
   const { rows } = await withLocalDb((client) =>
     client.query<{ count: number }>(
       `select ((select count(*) from public.rounds where id = $1)
-        + (select count(*) from public.round_users where round_id = $1)
+        + (select count(*) from public.round_owners where round_id = $1)
+        + (select count(*) from public.round_shooters where round_id = $1)
         + (select count(*) from public.distances where round_id = $1)
         + (select count(*) from public.shots where round_id = $1)
         + (select count(*) from public.round_events where round_id = $1)
@@ -517,14 +521,17 @@ async function remainingRecords(roundId: string): Promise<number> {
   return rows[0].count;
 }
 
-// 射手の行と、矢と矢の履歴の射手番号。
+// 所有者と射手の行と、矢と矢の履歴の射手番号。
 function shooterRecords(roundId: string) {
   return withLocalDb(async (client) => {
     const select = async (sql: string) =>
       (await client.query(sql, [roundId])).rows;
     return {
+      owners: await select(
+        "select user_id from public.round_owners where round_id = $1 order by user_id",
+      ),
       shooters: await select(
-        "select id, shooter_number, user_id, role from public.round_users where round_id = $1 order by shooter_number",
+        "select shooter_number, user_id from public.round_shooters where round_id = $1 order by shooter_number",
       ),
       shots: await select(
         "select shot_number, shooter_number from public.shots where round_id = $1 order by shot_number",
@@ -536,11 +543,9 @@ function shooterRecords(roundId: string) {
   });
 }
 
-test("2人の射つ人が同時にアカウントを削除しても、射つ人のいないラウンドは記録を残さず消える", async () => {
-  const [a, b, editor] = await Promise.all(
-    ["race-a", "race-b", "race-editor"].map(confirmedUserId),
-  );
-  const round = await createSharedRound([a, b], editor);
+test("番号を持つ所有者と持たない所有者が同時にアカウントを削除しても、所有者のいないラウンドは記録を残さず消える", async () => {
+  const [a, b] = await Promise.all(["race-a", "race-b"].map(confirmedUserId));
+  const round = await createSharedRound([a], b);
   expect(await remainingRecords(round.roundId)).toBeGreaterThan(0);
 
   await purgeConcurrently(a, b);
@@ -548,7 +553,7 @@ test("2人の射つ人が同時にアカウントを削除しても、射つ人�
   expect(await remainingRecords(round.roundId)).toBe(0);
 });
 
-test("射つ人3人のうち2人が同時にアカウントを削除しても、2人の射手は番号を保って別々に残る", async () => {
+test("所有者3人のうち2人が同時にアカウントを削除しても、2人の射手は番号を保って別々に残る", async () => {
   const [a, b, c] = await Promise.all(
     ["race-a", "race-b", "race-c"].map(confirmedUserId),
   );
@@ -558,10 +563,10 @@ test("射つ人3人のうち2人が同時にアカウントを削除しても、
   await purgeConcurrently(a, b);
 
   const after = await shooterRecords(round.roundId);
-  const unlinked = { user_id: null, role: null };
+  expect(after.owners).toEqual([{ user_id: c }]);
   expect(after.shooters).toEqual([
-    { ...before.shooters[0], ...unlinked },
-    { ...before.shooters[1], ...unlinked },
+    { ...before.shooters[0], user_id: null },
+    { ...before.shooters[1], user_id: null },
     before.shooters[2],
   ]);
   expect(after.shots).toEqual(before.shots);
@@ -572,7 +577,7 @@ test("射つ人3人のうち2人が同時にアカウントを削除しても、
   ]);
 });
 
-test("他の射つ人の削除と並行するラウンドの削除は、削除の確定を待ち、残った1人の射つ人の削除として成功する", async () => {
+test("他の所有者の削除と並行するラウンドの削除は、削除の確定を待ち、残った1人の所有者の削除として成功する", async () => {
   const [a, b] = await Promise.all(["race-a", "race-b"].map(confirmedUserId));
   const round = await createSharedRound([a, b]);
 
@@ -597,15 +602,13 @@ test("他の射つ人の削除と並行するラウンドの削除は、削除�
   expect(rows).toEqual([{ disabled: true }]);
 });
 
-test("唯一の射つ人の削除と並行する記録は、デッドロックせず削除の確定を待ってMISSINGになる", async () => {
-  const [owner, editor] = await Promise.all(
-    ["race-owner", "race-editor"].map(confirmedUserId),
-  );
-  const round = await createSharedRound([owner], editor);
+test("唯一の所有者の削除と並行する本人の記録は、デッドロックせず削除の確定を待ってMISSINGになる", async () => {
+  const owner = await confirmedUserId("race-owner");
+  const round = await createSharedRound([owner]);
 
   const result = await withDbSessions(2, async ([first, second]) => {
     await beginPurge(first, owner);
-    await beginAs(second, editor);
+    await beginAs(second, owner);
     return commitAfterWaiting(first, second, () => recordOn(second, round, 1));
   });
 
@@ -613,14 +616,12 @@ test("唯一の射つ人の削除と並行する記録は、デッドロック�
   expect(await remainingRecords(round.roundId)).toBe(0);
 });
 
-test("記録の確定の前に唯一の射つ人を削除すると、削除は記録の確定を待ち、記録を残さず消す", async () => {
-  const [owner, editor] = await Promise.all(
-    ["race-owner", "race-editor"].map(confirmedUserId),
-  );
-  const round = await createSharedRound([owner], editor);
+test("記録の確定の前に唯一の所有者を削除すると、削除は記録の確定を待ち、記録を残さず消す", async () => {
+  const owner = await confirmedUserId("race-owner");
+  const round = await createSharedRound([owner]);
 
   const recorded = await withDbSessions(2, async ([first, second]) => {
-    await beginAs(first, editor);
+    await beginAs(first, owner);
     const record = await recordOn(first, round, 1);
     await second.client.query("begin");
     await commitAfterWaiting(first, second, () =>
@@ -631,4 +632,53 @@ test("記録の確定の前に唯一の射つ人を削除すると、削除は�
 
   expect(recorded).toEqual([null]);
   expect(await remainingRecords(round.roundId)).toBe(0);
+});
+
+// 2人の利用者がどちらも所有者のチームを、DBへ直接用意する。
+async function createTeamOfOwners(userIds: string[]) {
+  const teamId = randomUUID();
+  await withLocalDb(async (client) => {
+    await client.query(
+      "insert into public.teams (id, name) values ($1, '競合')",
+      [teamId],
+    );
+    await client.query(
+      `insert into public.team_members (team_id, user_id, role)
+       select $1, id, 'owner' from unnest($2::uuid[]) as id`,
+      [teamId, userIds],
+    );
+  });
+  return teamId;
+}
+
+test("チームの所有者の脱退ともう1人の所有者のアカウント削除が同時でも、削除は脱退の確定を待って拒否され、所有者が残る", async () => {
+  const [a, b] = await Promise.all(["race-a", "race-b"].map(confirmedUserId));
+  const teamId = await createTeamOfOwners([a, b]);
+
+  const rejection = await withDbSessions(2, async ([first, second]) => {
+    await beginAs(first, b);
+    await first.client.query("select public.remove_team_member($1, $2)", [
+      teamId,
+      b,
+    ]);
+    await second.client.query("begin");
+    const purged = second.client
+      .query("select public.purge_account($1)", [a])
+      .then(
+        () => null,
+        (error: { code: string }) => error.code,
+      );
+    await expectWaitingForLock(second);
+    await first.client.query("commit");
+    return purged;
+  });
+
+  expect(rejection).toBe("23514");
+  const { rows } = await withLocalDb((client) =>
+    client.query(
+      "select user_id, role from public.team_members where team_id = $1",
+      [teamId],
+    ),
+  );
+  expect(rows).toEqual([{ user_id: a, role: "owner" }]);
 });

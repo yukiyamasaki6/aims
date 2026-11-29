@@ -115,9 +115,10 @@ const round = {
   bow_type: "recurve",
   status: "completed",
   revision: 3,
-  round_users: [
-    { shooter_number: 1, user_id: "user-1", role: "owner" },
-    { shooter_number: 2, user_id: null, role: null },
+  round_owners: [{ user_id: "user-1" }],
+  round_shooters: [
+    { shooter_number: 1, user_id: "user-1" },
+    { shooter_number: 2, user_id: null },
   ],
   distances: [
     {
@@ -127,6 +128,14 @@ const round = {
       shots: [{ ...shotA, revision: 5, disabled_at: null }],
     },
   ],
+};
+
+// 利用者`user-1`が所有者のラウンドに絞る条件。
+const ownedByUser = {
+  op: "eq",
+  column: "user_id",
+  referencedTable: "round_owners",
+  value: "user-1",
 };
 
 function face(id: string) {
@@ -146,7 +155,7 @@ describe("roundDetail", () => {
     const database = makeDatabase({ rounds: ok(round), target_faces: ok([]) });
 
     // When
-    await database.createQueries().roundDetail("round-1");
+    await database.createQueries().roundDetail("round-1", "user-1");
 
     // Then
     // 論理削除された距離・記録は、revisionの判定に使うため取得する。
@@ -154,10 +163,11 @@ describe("roundDetail", () => {
       {
         table: "rounds",
         columns:
-          "id, name, date, format, bow_type, status, revision, round_users(shooter_number, user_id, role), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, revision, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, revision, disabled_at))",
+          "id, name, date, format, bow_type, status, revision, round_owners!inner(user_id), round_shooters(shooter_number, user_id), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, revision, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, revision, disabled_at))",
         filters: [
           { op: "eq", column: "id", value: "round-1" },
           { op: "is", column: "disabled_at", value: null },
+          ownedByUser,
         ],
         orders: [
           { column: "position_key", referencedTable: "distances" },
@@ -187,7 +197,9 @@ describe("roundDetail", () => {
     });
 
     // When
-    const response = await database.createQueries().roundDetail("round-1");
+    const response = await database
+      .createQueries()
+      .roundDetail("round-1", "user-1");
 
     // Then
     expect(response).toEqual({ status: "ok", data: row });
@@ -198,7 +210,7 @@ describe("roundDetail", () => {
     const missing = makeDatabase({ rounds: ok(null), target_faces: ok([]) });
 
     // When
-    const notFound = await missing.createQueries().roundDetail("r");
+    const notFound = await missing.createQueries().roundDetail("r", "user-1");
 
     // Then
     expect(notFound).toEqual({ status: "not-found" });
@@ -218,9 +230,9 @@ describe("roundDetail", () => {
     });
 
     // When
-    const first = await comm.createQueries().roundDetail("r");
-    const second = await rejected.createQueries().roundDetail("r");
-    const third = await errored.createQueries().roundDetail("r");
+    const first = await comm.createQueries().roundDetail("r", "user-1");
+    const second = await rejected.createQueries().roundDetail("r", "user-1");
+    const third = await errored.createQueries().roundDetail("r", "user-1");
 
     // Then
     expect(first).toEqual({ status: "comm-failure" });
@@ -243,8 +255,8 @@ describe("再試行の指定", () => {
     const ids = Array.from({ length: 120 }, (_, i) => `id-${i}`);
 
     // When
-    await detailDatabase.createQueries().roundDetail("round-1");
-    await batchDatabase.createQueries().roundDetails(ids);
+    await detailDatabase.createQueries().roundDetail("round-1", "user-1");
+    await batchDatabase.createQueries().roundDetails(ids, "user-1");
 
     // Then
     const retries = [...detailDatabase.queries, ...batchDatabase.queries].map(
@@ -304,12 +316,15 @@ describe("roundDetails", () => {
     });
 
     // When
-    const response = await database.createQueries().roundDetails([uuid2]);
+    const response = await database
+      .createQueries()
+      .roundDetails([uuid2], "user-1");
 
     // Then
     const [query] = database.queries_of("rounds");
     expect(query.filters).toEqual([
       { op: "is", column: "disabled_at", value: null },
+      ownedByUser,
       { op: "or", expression: `status.eq.in_progress,id.in.(${uuid2})` },
     ]);
     expect(dataOf(response)?.rounds.map((r) => r.id)).toEqual([uuid1, uuid2]);
@@ -322,7 +337,7 @@ describe("roundDetails", () => {
     const database = makeDatabase({ rounds: ok([]), target_faces: ok([]) });
 
     // When
-    await database.createQueries().roundDetails([]);
+    await database.createQueries().roundDetails([], "user-1");
 
     // Then
     expect(database.queries_of("rounds")[0].filters).toContainEqual({
@@ -338,7 +353,7 @@ describe("roundDetails", () => {
     // When
     for (const n of [0, 50, 51]) {
       const database = makeDatabase({ rounds: ok([]), target_faces: ok([]) });
-      await database.createQueries().roundDetails(uuids(n));
+      await database.createQueries().roundDetails(uuids(n), "user-1");
       counts[n] = database.queries_of("rounds");
     }
 
@@ -350,9 +365,31 @@ describe("roundDetails", () => {
     });
     expect(counts[51][1].filters).toEqual([
       { op: "is", column: "disabled_at", value: null },
+      ownedByUser,
       { op: "neq", column: "status", value: "in_progress" },
       { op: "in", column: "id", values: [uuidAt(51)] },
     ]);
+  });
+
+  it("詳細の問い合わせと、保持の先頭と続きの全ての問い合わせは、渡した利用者が所有者であるラウンドに絞る", async () => {
+    // Given
+    const database = makeDatabase({ rounds: ok([]), target_faces: ok([]) });
+    const queries = database.createQueries();
+
+    // When
+    await queries.roundDetail("round-1", "user-1");
+    await queries.roundDetails(uuids(51), "user-1");
+
+    // Then
+    const sent = database.queries_of("rounds");
+    expect(sent).toHaveLength(3);
+    for (const query of sent) {
+      expect(query.columns).toContain("round_owners!inner(user_id)");
+      expect(query.columns).toContain(
+        "round_shooters(shooter_number, user_id)",
+      );
+      expect(query.filters).toContainEqual(ownedByUser);
+    }
   });
 
   it("300件では、取得が6回に分かれ、各取得のIDは50件以下で文字列が確認済みの長さを下回り、全IDが重複なく1回ずつ含まれる", async () => {
@@ -361,7 +398,7 @@ describe("roundDetails", () => {
     const all = uuids(300);
 
     // When
-    await database.createQueries().roundDetails(all);
+    await database.createQueries().roundDetails(all, "user-1");
 
     // Then
     const sent = database.queries_of("rounds").map(idsOf);
@@ -389,7 +426,9 @@ describe("roundDetails", () => {
     });
 
     // When
-    const response = await database.createQueries().roundDetails(uuids(51));
+    const response = await database
+      .createQueries()
+      .roundDetails(uuids(51), "user-1");
 
     // Then
     expect(dataOf(response)?.rounds.map((r) => [r.id, r.revision])).toEqual([
@@ -409,7 +448,9 @@ describe("roundDetails", () => {
     });
 
     // When
-    const response = await database.createQueries().roundDetails([uuid1]);
+    const response = await database
+      .createQueries()
+      .roundDetails([uuid1], "user-1");
 
     // Then
     expect(response).toEqual({ status: "failed" });
@@ -427,8 +468,10 @@ describe("roundDetails", () => {
     });
 
     // When
-    const first = await comm.createQueries().roundDetails(uuids(51));
-    const second = await server.createQueries().roundDetails(uuids(120));
+    const first = await comm.createQueries().roundDetails(uuids(51), "user-1");
+    const second = await server
+      .createQueries()
+      .roundDetails(uuids(120), "user-1");
 
     // Then
     expect(first).toEqual({ status: "comm-failure" });
