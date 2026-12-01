@@ -759,8 +759,8 @@ test.describe("履歴", () => {
 
     // 件を押して詳細へ移り、戻るリンクで履歴へ戻ると、同じ表示が取得し直されずに残る。
     await cards.first().click();
-    await waitForHydration(page);
     await expect(page).toHaveURL(new RegExp(`/rounds/${roundId}`));
+    await waitForHydration(page);
     await page.waitForLoadState("networkidle");
     const before = requests.all();
     await page.getByRole("link", { name: roundsText("back") }).click();
@@ -810,8 +810,8 @@ test.describe("履歴", () => {
 
     // 2番目の距離のカードを押して、そのラウンドの詳細へ移る。
     await secondDistance.click();
-    await waitForHydration(page);
     await expect(page).toHaveURL(new RegExp(`/rounds/${roundId}`));
+    await waitForHydration(page);
 
     // 戻るリンクで履歴へ戻る。
     await page.getByRole("link", { name: roundsText("back") }).click();
@@ -839,6 +839,8 @@ test.describe("履歴", () => {
 
     // 1件をラウンド詳細で開き、オフラインで入力を完了してホームへ移る。
     await page.getByText(completingName).click();
+    // 水和の待ちはホームでも成立し、遷移の前にService Workerの待ちが読み込み直すと遷移が失われるため、詳細のURLを先に待つ。
+    await expect(page).toHaveURL(`/rounds/${completingId}`);
     await waitForHydration(page);
     await waitForServiceWorkerControl(page);
     await expect(page.getByTestId("distance-summary-1")).toBeVisible();
@@ -982,8 +984,8 @@ test.describe("履歴", () => {
       await scrollToHistoryEnd(page);
       const last = page.getByRole("link", { name: /復元-00/ });
       await last.click();
-      await waitForHydration(page);
       await expect(page).toHaveURL(/\/rounds\/[0-9a-f-]{36}/);
+      await waitForHydration(page);
       await page.waitForLoadState("networkidle");
       const before = requests.all();
 
