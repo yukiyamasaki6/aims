@@ -903,6 +903,39 @@ describe("セッション喪失の見張り", () => {
       );
     });
 
+    it("記録の利用者と同じ利用者のsigned-inが2回届いた後でも、別の利用者のsigned-inでは、今の文書を1回読み込み直す", () => {
+      // Given
+      const { session, page, emit } = setup();
+      session.watch();
+      emit({ kind: "signed-in", userId: "user-1", summary: null });
+      emit({ kind: "signed-in", userId: "user-1", summary: null });
+
+      // When
+      emit({ kind: "signed-in", userId: "user-2", summary: null });
+
+      // Then
+      expect(page.reload).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ["同じ利用者", "user-2"],
+      ["さらに別の利用者", "user-3"],
+    ])(
+      "別の利用者のsigned-inに続けて%sのsigned-inが届いても、読み込み直しの指示は1回である",
+      (_name, secondUserId) => {
+        // Given
+        const { session, page, emit } = setup();
+        session.watch();
+
+        // When
+        emit({ kind: "signed-in", userId: "user-2", summary: null });
+        emit({ kind: "signed-in", userId: secondUserId, summary: null });
+
+        // Then
+        expect(page.reload).toHaveBeenCalledOnce();
+      },
+    );
+
     it("記録の利用者と照合できないときのsigned-inでも、今の文書を読み込み直す", () => {
       // Given
       const { session, page, recordUser, emit } = setup({ here: "/rounds" });

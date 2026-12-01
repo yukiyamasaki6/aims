@@ -77,7 +77,11 @@ test.describe("使い捨てのユーザー", () => {
     });
     await page.goto("/rounds");
     const card = page.getByRole("link", { name: new RegExp(name) });
+    const totals = new RegExp(`${distanceText(70)}${distanceText(50)}9413$`);
     await expect(card).toBeVisible();
+    // サインイン直後の画面の取得がラウンドの作成と矢の記録の間に読むと、矢の無い内容が端末に残る。
+    // この画面の取得が反映される前にオフラインにしないよう、合計点を待つ。
+    await expect(card).toContainText(totals);
     await waitForServiceWorkerControl(page);
     await goOffline(page.context());
     await page.goto("/rounds");
@@ -85,9 +89,7 @@ test.describe("使い捨てのユーザー", () => {
     await expect(card).toContainText("2026/03/01");
     await expect(card).toContainText(roundsText("formatOption.outdoor"));
     await expect(card).toContainText(roundsText("bowTypeOption.recurve"));
-    await expect(card).toContainText(
-      new RegExp(`${distanceText(70)}${distanceText(50)}9413$`),
-    );
+    await expect(card).toContainText(totals);
     await expect(page.getByText(roundsText("fetchOffline"))).toHaveCount(0);
 
     // 入力中のラウンドのカードを押し、オフラインのままラウンド詳細を開く。

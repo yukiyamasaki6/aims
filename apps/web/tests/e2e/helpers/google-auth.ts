@@ -10,7 +10,8 @@ export type GoogleAuthorization = {
 };
 
 export type GoogleBlock = {
-  // Googleのドメインへ要求が起きたら、その要求の`state`と戻り先を返す。
+  // Googleのドメインへ要求が起きたら、止めた要求のURLへの遷移の確定を待って、その要求の`state`と戻り先を返す。
+  // 確定の前に次の遷移を始めると、後から確定した遷移が次の遷移を中断するためである。
   authorization: () => Promise<GoogleAuthorization>;
   // Googleのドメインへ起きた要求のURL。
   requests: string[];
@@ -19,16 +20,23 @@ export type GoogleBlock = {
 // Googleへの転送を止める(Googleの画面は開かない)。画面を開いたまま、押した後の`authorization`で`state`を読む。
 export async function blockGoogle(page: Page): Promise<GoogleBlock> {
   const requests: string[] = [];
-  let resolve: (value: GoogleAuthorization) => void = () => {};
-  const authorization = new Promise<GoogleAuthorization>((done) => {
+  type Stopped = { value: GoogleAuthorization; stoppedUrl: string };
+  let resolve: (stopped: Stopped) => void = () => {};
+  const stopped = new Promise<Stopped>((done) => {
     resolve = done;
   });
-  function capture(location: string) {
+  function capture(location: string, stoppedUrl: string) {
     const url = new URL(location);
     requests.push(url.href);
     const state = url.searchParams.get("state");
     const callbackUrl = url.searchParams.get("redirect_uri");
-    if (state && callbackUrl) resolve({ state, callbackUrl });
+    if (state && callbackUrl)
+      resolve({ value: { state, callbackUrl }, stoppedUrl });
+  }
+  async function authorization() {
+    const { value, stoppedUrl } = await stopped;
+    await page.waitForURL((url) => url.href === stoppedUrl);
+    return value;
   }
   // ブラウザの遷移の転送先(Googleへの転送)は、`page.route`で止められない。転送を起こす認証サービスの開始の要求で止め、転送先のURLを読む。
   await page.route(/\/auth\/v1\/authorize\?/, async (route) => {
@@ -38,7 +46,7 @@ export async function blockGoogle(page: Page): Promise<GoogleBlock> {
       await route.fulfill({ response });
       return;
     }
-    capture(location);
+    capture(location, route.request().url());
     await route.fulfill({ status: 200, contentType: "text/html", body: "" });
   });
   // Googleの追加(`linkIdentity`)は、開始の応答のJSONでGoogleのURLを受け取り、ブラウザがそこへ直接移る(転送を経ない)。移る遷移を止める。
@@ -46,7 +54,7 @@ export async function blockGoogle(page: Page): Promise<GoogleBlock> {
     /^https:\/\/accounts\.google\.com\/o\/oauth2\//,
     async (route) => {
       if (route.request().isNavigationRequest()) {
-        capture(route.request().url());
+        capture(route.request().url(), route.request().url());
         await route.fulfill({
           status: 200,
           contentType: "text/html",
@@ -57,7 +65,7 @@ export async function blockGoogle(page: Page): Promise<GoogleBlock> {
       await route.continue();
     },
   );
-  return { authorization: () => authorization, requests };
+  return { authorization, requests };
 }
 
 // Googleの画面で取り消した戻りを、認証サービスが実際に付ける形(`error=access_denied`と説明、`error_code`なし)で開く。
