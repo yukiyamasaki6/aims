@@ -1,6 +1,6 @@
 begin;
 
-select plan(38);
+select plan(39);
 
 select ok(
   exists (select 1 from auth.users where id = '00000000-0000-4000-8000-000000000001'
@@ -50,6 +50,11 @@ select is(
 select ok(
   to_regprocedure('public.history_rounds(text,text,date,date,jsonb)') is not null,
   'history_roundsは距離の構成の引数を持つ'
+);
+
+select ok(
+  to_regprocedure('public.owned_round_ids()') is not null,
+  'owned_round_idsは引数を持たず存在する'
 );
 
 select ok(

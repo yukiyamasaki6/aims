@@ -173,7 +173,7 @@ CSV出力のダイアログと状態は[出力の設計](../export/design.md)に
 #### 履歴の関数(`rounds_list`)
 
 - `SECURITY INVOKER`の読み取り専用(`STABLE`)の関数で、呼び出し元の権限で`rounds`等を読む。取得できるラウンドは、RLSの`select_if_readable`で読める範囲(`rounds/sharing`)に限り、対象は呼び出し元が所有者であるラウンドに限る(下)。実行権限は`authenticated`だけに与える。
-- 対象のラウンドは、呼び出し元が所有者である行(`round_owners`の`user_id = auth.uid()`の行)から`rounds`を引いて求める(「索引とRLSと条件の評価の順」)。所有者の行から引く形とラウンドの条件は、ラウンドの条件の関数(`history_rounds`)が持ち、`rounds_list`はその結果を読む。これは読む範囲を所有者のラウンドに狭めるためで(点数一覧に所有者のラウンドだけを出す規則もこれで満たす。`rounds/sharing`)、認可ではない。認可はRLSのままで、結んだ`round_owners`と`rounds`もRLSを通して読む。所有者のラウンドは全てRLSで見えるため、結果は所有者のラウンドの集合になる。続きの起点の行は、所有者の行から引かず、IDから引く(変えない)。
+- 対象のラウンドは、呼び出し元が所有者である行のラウンドID(`owned_round_ids()`。`round_owners`の`user_id = auth.uid()`の行)から`rounds`を引いて求める(「索引とRLSと条件の評価の順」)。所有者の行から引く形とラウンドの条件は、ラウンドの条件の関数(`history_rounds`)が持ち、`rounds_list`はその結果を読む。これは読む範囲を所有者のラウンドに狭めるためで(点数一覧に所有者のラウンドだけを出す規則もこれで満たす。`rounds/sharing`)、認可ではない。認可はRLSのままで、`rounds`もRLSを通して読む(`owned_round_ids`は呼び出し元の所有者の行のIDを返すだけで、`rounds`の可視性を決めない)。所有者のラウンドは全てRLSで見えるため、結果は所有者のラウンドの集合になる。続きの起点の行は、所有者の行から引かず、IDから引く(変えない)。
 - 引数は、日付の向き`p_date_direction`(`text`。`asc`以外は降順として扱う)、得点の向き`p_score_direction`(`text`。`asc`・`desc`以外(`null`を含む)は指定なし)、種別、弓種(どちらも`null`は指定なし)、続きの起点のID(先頭は`null`)、件数、期間の開始日`p_date_from`と終了日`p_date_to`(`date`)、得点の範囲の下限`p_score_min`と上限`p_score_max`(`bigint`)、ラウンド構成`p_distances`(`jsonb`)である。期間・得点の範囲・ラウンド構成は末尾に置き、既定値を`null`(指定なし)にする。追加の絞り込みは、引数を足して表す。
 - `p_distances`は、射つ順の行の配列`[{ distance, arrows_per_end, target_face_id }]`で、指定のない項目は`null`(鍵が無くても`null`として扱う)である。
 - 期間は`rounds.date`が開始日以上・終了日以下、得点の範囲は合計点が下限以上・上限以下のラウンドに絞る(境界を含む)。合計点は並べ替え・返す値と同じ1つの値を使う。続きの起点の行は、条件に関わらずIDから引く。
@@ -197,7 +197,7 @@ CSV出力のダイアログと状態は[出力の設計](../export/design.md)に
 
 #### ラウンドの条件の関数(`history_rounds`)
 
-- 呼び出し元が所有者である行(`round_owners`の`user_id = auth.uid()`の行)から引いた`rounds`のうち、ラウンドの条件(無効でない、`status = 'completed'`、種別、弓種、期間、ラウンド構成)に一致する行を返す関数で、5つの条件の引数(`p_format`、`p_bow_type`、`p_date_from`、`p_date_to`、`p_distances`)を受ける。`rounds_list`と`distances_list`が対象のラウンドとして読み、ラウンドの条件の規則と、所有者の行から引く形の持ち主はこの関数だけである。得点の範囲は単位で対象が違うため、ここに含めない。
+- 呼び出し元が所有者である行のラウンドID(`owned_round_ids()`)から引いた`rounds`のうち、ラウンドの条件(無効でない、`status = 'completed'`、種別、弓種、期間、ラウンド構成)に一致する行を返す関数で、5つの条件の引数(`p_format`、`p_bow_type`、`p_date_from`、`p_date_to`、`p_distances`)を受ける。`rounds_list`と`distances_list`が対象のラウンドとして読み、ラウンドの条件の規則と、所有者の行から引く形の持ち主はこの関数だけである。得点の範囲は単位で対象が違うため、ここに含めない。
 - `SECURITY INVOKER`、`STABLE`の`sql`の関数で、`setof rounds`を返す。読む表はRLSを通る。呼び出し元の権限で動く関数から読むため、`authenticated`に実行権限が要る(無いと`permission denied for function`になる)。結果: PostgRESTから直接呼べる関数が1つ増えるが、返すのは呼び出し元が所有者である`rounds`の行だけで、`rounds`を直接読む範囲(チームを通して読めるラウンドを含む)より狭い。`PUBLIC`・`anon`からは取り消し、`rls_matrix.sql`の実行権限の期待値表、`rpc_matrix.sql`の例外、`docs/security.md`に載せる(`distances_list`も同じ)。
   - 変更範囲: `rls_matrix.sql`の期待値表(`rls_fn_expected`)に、`history_rounds`と`distances_list`の行を`authenticated`は`true`、`anon`は`false`で足し、期待値の方針の注記に「履歴の取得(`rounds_list`、`distances_list`)と、それが読むラウンドの条件の関数(`history_rounds`)」を加える。表に無い関数と`PUBLIC`のEXECUTEは、既存の網羅性の検証が落とす。
   - テストの観点: `history_rounds`を`authenticated`で直接呼ぶと、所有者であるラウンドのうち条件に一致する行だけが返り、所有者でないラウンドは返らない(番号を持たない所有者のラウンドは返り、チームを通して読めるだけのラウンドは返らない)。返る行のIDの集合が、同じ条件で、呼び出し元が所有者である`rounds`を直接読んだ結果と一致する。`anon`は実行できない。
@@ -229,7 +229,7 @@ CSV出力のダイアログと状態は[出力の設計](../export/design.md)に
 
 - 索引は、`distances(round_id)`と`round_owners(user_id)`のbtreeを持つ。
   - `distances(round_id)`: 合計点、小計、ラウンド構成の判定、距離単位の距離の列挙は、ラウンドIDで`distances`を引く。索引が無いと、ラウンドごとにDB全体の`distances`を走査し、費用が「利用者の件数×DB全体の距離の数」に比例する。PostgRESTの埋め込み(`rounds`から`distances`)も同じ索引を使える。
-  - `round_owners(user_id)`: 対象のラウンドを、呼び出し元の所有者の行から引く(「履歴の関数」)。索引が無いと、所有者の行を求めるために全利用者の`round_owners`を読む。
+  - `round_owners(user_id)`: 対象のラウンドを、呼び出し元の所有者の行から引く(「履歴の関数」)。索引が無いと、所有者の行を求めるために全利用者の`round_owners`を読む。この索引は`owned_round_ids()`の中でだけ使える。`round_owners`を呼び出し元の権限で直接読むと、RLSの`can_read_round(round_id)`が`user_id = auth.uid()`より先に全行へ評価され(関数がleakproofでないため`auth.uid()`との比較は前に出られない)、索引が使われず、費用がDB全体のラウンド数に比例する。
   - 矢は主キー(`distance_id`, `end_number`, `shot_number`)で距離ごとに引く。
 - 並べ替え(実施日、合計点、小計)のための索引は持たない。並びの値と同値の鍵は関数の中で求め、条件に一致する全ての件に番号を振ってから切り出すため、索引の順では読めない。合計点・小計は矢の集計で、列に無いため索引にできない。
 - SELECTのポリシー(`select_if_readable`)は次の形で書く。ラウンドが見えれば、その距離も矢も見える。
@@ -246,6 +246,7 @@ CSV出力のダイアログと状態は[出力の設計](../export/design.md)に
   - 結ぶ表や集計に依る条件は、計画の形で順が決まる。ラウンド構成の判定はラウンドを読むときの副問い合わせで、得点の範囲は合計点の集計の後にしか評価できない。
   - この形での順: 所有者の行(当時の`round_users`を`user_id`の索引で引く。今の`round_owners`)→ 無効 → 種別 → 弓種 → 期間 → 完了 → RLSの`is_round_member`(当時の名前。今の`can_read_round`) → ラウンド構成 → 合計点の集計 → 得点の範囲。
   - 所有者の行は、行ごとの判定(当時の`is_round_member`)を先に評価させても速くならなかった(判定の費用を下げて先に評価させた計測で、変わらないか遅い)。速くなるのは、所有者の行から引く形(読む行そのものを利用者のラウンドに限る)だった。種別と弓種と期間の比較は1行あたりの費用が小さく、順による差は時間に現れない(推論。順を入れ替えた計測はしていない)。
+  - 所有者の行から引く形(事実。専用のローカルDB、PostgreSQL 17、合成データ。2000ラウンドの利用者が11人で1チーム、DB全体の`rounds`を2.2万・20万・50万に増やした): `round_owners`を直接読む形(旧)は`Seq Scan on round_owners`で、`history_rounds`が約1.0秒・3.3秒・8秒超(タイムアウト)に増えた。`owned_round_ids()`から引く形(今)は、`Function Scan on owned_round_ids`と`rounds_pkey`の`Index Scan`の入れ子ループで、`history_rounds`が約0.04秒、`rounds_list`が約0.3秒、`rounds_export`が約1.2秒、`distances_export`が約0.6秒(2.2万・20万・50万で変わらない)。`round_owners`のポリシーを`user_id = auth.uid() OR can_read_round(round_id)`に変える形は、全行を読む形のままで、50万行で約8.8秒だったため採らなかった。
   - ラウンドの条件の関数(`history_rounds`)は展開されるため、`rounds_list`の計画はこの関数を使う前と同じだった(所有者の行は当時の`round_users_user_id_idx`(今の`round_owners_user_id_idx`)の`Index Scan`、ラウンドは`rounds_pkey`の`Index Scan`で、`Filter`の条件と順も同じ)。`distances_list`の対象のラウンドも同じ順で絞る。
   - `SET search_path`を付けた関数は展開されず、計画は`Function Scan`になった。`rounds`の行を引数に取る述語の関数(`where`で呼ぶ形)も展開されず、`Filter: (is_round_member(id) AND 述語の関数(r.*, ...))`のように、RLSの判定の後に1つの条件として行ごとに呼ばれた(関数がleakproofでないため、安い比較もRLSの前に出られない)。
   - 段を分けて書く形(事実。同じ環境の実行計画と計測): 入れ子の副問い合わせと通常のビュー(`security_invoker`)は、プランナーが1つの問い合わせに展開し、条件は1つの表の`where`に戻った(順は書いた形でなく費用で決まる)。`security_barrier`のビューは、leakproofの比較を中へ入れ、ラウンド構成だけが外に残った。`MATERIALIZED`のCTEと`OFFSET 0`の副問い合わせは段ごとに別に評価され、段の順は書いた順になった(`MATERIALIZED`は文書が別に計算すると定める。`OFFSET 0`は文書に定めが無い)。段の中の条件の順は費用で決まる。どの形も結果は同じで、時間は差が出なかった。順で時間が変わるのは、合計点の集計を他の条件より先に行う場合で、遅くなった。今の形は、計画の形で合計点の集計を最後に行う。

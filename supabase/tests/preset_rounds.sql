@@ -1,6 +1,6 @@
 begin;
 
-select plan(31);
+select plan(34);
 
 select results_eq(
   $$select count(*) from public.preset_rounds where owner_id is null$$,
@@ -21,6 +21,13 @@ select results_eq(
 -- Fixture: two users. RLS挙動を確認する。
 insert into auth.users (id) values ('11111111-1111-1111-1111-111111111111');
 insert into auth.users (id) values ('99999999-9999-9999-9999-999999999999');
+insert into auth.users (id) values ('cccccccc-cccc-cccc-cccc-cccccccccccc');
+
+-- AとBは同じチームで、Cはどのチームにも属さない。
+insert into public.teams (id, name) values ('dddddddd-dddd-dddd-dddd-dddddddddddd', 'Preset Team');
+insert into public.team_members (team_id, user_id, role) values
+  ('dddddddd-dddd-dddd-dddd-dddddddddddd', '11111111-1111-1111-1111-111111111111', 'owner'),
+  ('dddddddd-dddd-dddd-dddd-dddddddddddd', '99999999-9999-9999-9999-999999999999', 'member');
 
 set local role authenticated;
 
@@ -60,14 +67,6 @@ select throws_like(
     values ('99999999-9999-9999-9999-999999999999', 'Other owner attempt', 'outdoor', 'recurve')$$,
   '%row-level security%',
   'ユーザーは他人のowner_idでプリセットを作成できない'
-);
-
--- User B: 他人の個人的なプリセットも含め、グローバル・個人問わず全て閲覧できる。
-select set_config('request.jwt.claim.sub', '99999999-9999-9999-9999-999999999999', true);
-select results_eq(
-  $$select count(*) from public.preset_rounds where id = '22222222-2222-2222-2222-222222222222'$$,
-  $$values (1::bigint)$$,
-  '他ユーザーの個人的なプリセットも閲覧できる'
 );
 
 -- このアプリは認証済みユーザーだけが利用するため、未認証では参照できない。
@@ -268,6 +267,42 @@ select throws_ok(
   '親が残っている間は、preset_distancesを直接DELETEできない'
 );
 
+-- 公式と自分の個人プリセットだけを閲覧できる。他人から個人プリセットが読めないことは、rls_matrix.sqlの行列が固定している。
+select results_eq(
+  $$select
+      (select count(*) from public.preset_rounds where id = '22222222-2222-2222-2222-222222222222'),
+      (select count(*) from public.preset_distances where preset_id = '22222222-2222-2222-2222-222222222222')$$,
+  $$values (1::bigint, 7::bigint)$$,
+  '所有者は自分の個人プリセットと、その距離構成を全て閲覧できる'
+);
+
+select set_config('request.jwt.claim.sub', '99999999-9999-9999-9999-999999999999', true);
+select results_eq(
+  $$select
+      (select count(*) from public.preset_rounds where id = '22222222-2222-2222-2222-222222222222'),
+      (select count(*) from public.preset_distances where preset_id = '22222222-2222-2222-2222-222222222222')$$,
+  $$values (0::bigint, 0::bigint)$$,
+  '同じチームのメンバーでも、他の射手の個人プリセットとその距離構成は閲覧できない'
+);
+
+select results_eq(
+  $$select
+      (select count(*) from public.preset_rounds where owner_id is null),
+      (select count(*) from public.preset_distances d join public.preset_rounds p on p.id = d.preset_id where p.owner_id is null)$$,
+  $$values (10::bigint, 18::bigint)$$,
+  'チームのメンバーでも、公式のプリセットとその距離構成は全て閲覧できる'
+);
+
+select set_config('request.jwt.claim.sub', 'cccccccc-cccc-cccc-cccc-cccccccccccc', true);
+select results_eq(
+  $$select
+      (select count(*) from public.preset_rounds where owner_id is null),
+      (select count(*) from public.preset_distances d join public.preset_rounds p on p.id = d.preset_id where p.owner_id is null)$$,
+  $$values (10::bigint, 18::bigint)$$,
+  'チームに属さない利用者でも、公式のプリセットとその距離構成は全て閲覧できる'
+);
+
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', true);
 select lives_ok(
   $$delete from public.preset_rounds where id = '22222222-2222-2222-2222-222222222222'$$,
   '所有者は自分のプリセットを削除できる'

@@ -332,7 +332,7 @@ export function createRoundQueries(
       if (failure) return failure;
       return { status: "ok", data: exportPageOf(response.data) };
     },
-    // preset_roundsのRLSは認証済みの全員に全行を見せるため、他人の個人プリセットを除くクエリの絞りが必須である。
+    // preset_roundsのRLSは公式と自分の行だけを見せる。クエリの絞りは同じ範囲を明示する。
     async presets(userId) {
       const presets = await database.select({
         table: "preset_rounds",

@@ -980,6 +980,7 @@ export type Database = {
         Args: { p_event_id: string; p_round_id: string };
         Returns: Json;
       };
+      owned_round_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
       purge_account: { Args: { target_user_id: string }; Returns: undefined };
       readable_round_ids: {
         Args: Record<PropertyKey, never>;

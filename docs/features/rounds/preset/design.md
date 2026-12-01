@@ -48,6 +48,7 @@
 - 名前は50文字以内とし、クライアントの検証とDBのCHECK制約の両方で守る。
 - 距離(m)・総エンド数・射数/エンドが上限(`rounds/setup`)を超える構成は、`save_round_as_preset`がPT422で拒否し、何も保存しない。保存ダイアログは入力欄を持たず、検証済みの表示中の構成を送るため、通常は起きない。起きたときは他の失敗と同じ`saveFailed`になる。
 - `save_round_as_preset`は、渡された名前・種別・弓種・距離配列を`preset_rounds`と`preset_distances`へ1トランザクションで書く。`rounds`・`distances`は読まない。SECURITY INVOKERで、呼び出し元のRLSに従う。
+- 読める範囲は、公式プリセット(`owner_id`がnull)と、自分の個人プリセットだけである。他の利用者の個人プリセットは、同じチームでも読めない。`preset_rounds`のSELECTは`owner_id is null or owner_id = auth.uid()`、`preset_distances`のSELECTは読める`preset_rounds`があること(`distances`が`rounds`を辿るのと同じ)で判定する。一覧の取得(`presets`)の`owner_id`の絞りは、RLSと同じ範囲を明示するために残す。
 - 削除は直接のDELETEで、`preset_rounds`のDELETEポリシーが認可を担う。`preset_distances`は外部キーのCASCADEで消える。
 - アプリが書き込む経路は、保存のRPCと削除だけである。`preset_rounds`のUPDATEと`preset_distances`のUPDATE・DELETEのポリシーとGRANTは持たない。
 - 削除は操作の列を使わず、削除側のフック(`use-preset-delete.ts`)が実行中と失敗を持ち、実行中の`state`で二重実行を拒否する。`BlockingConfirmDialog`は`busy`と`error`を受け取って完了を待つ表現だけを担う。
