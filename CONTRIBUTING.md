@@ -106,7 +106,6 @@ gh auth login
     ```bash
     pnpm validate
     ```
-    `pnpm validate` runs the checks concurrently. It runs every check even if one fails, prints each check's output as one block, and exits with an error if any check fails.
     If lint/formatting errors occur, fix them automatically:
     ```bash
     pnpm lint:fix
