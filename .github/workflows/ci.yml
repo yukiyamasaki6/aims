@@ -223,6 +223,28 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 3.1.0
+
+      - name: Setup Supabase CLI environment variables
+        run: cp .env.example .env
+
+      - name: Log in to ghcr.io
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      # 結果が出るまでの時間を縮めるため、Supabaseの起動は裏で始め、依存のインストールと並行させる。
+      # 起動の成否は、後の「Wait for local Supabase」で確かめる。
+      - name: Start local Supabase in background
+        run: |
+          (
+            status=0
+            supabase start -x studio,postgres-meta || status=$?
+            echo "$status" > "$RUNNER_TEMP/supabase-start.exit"
+          ) > "$RUNNER_TEMP/supabase-start.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/supabase-start.pid"
+
       - name: Install pnpm
         uses: pnpm/action-setup@v4
 
@@ -254,27 +276,12 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: pnpm --filter web exec playwright install-deps chromium
 
-      - name: Cache Next.js build cache
-        uses: actions/cache@v4
-        with:
-          path: apps/web/.next/cache
-          key: ${{ runner.os }}-nextjs-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/**/*.[jt]s', 'apps/web/**/*.[jt]sx') }}
-          restore-keys: |
-            ${{ runner.os }}-nextjs-${{ hashFiles('pnpm-lock.yaml') }}-
-
-      - name: Setup Supabase CLI
-        uses: supabase/setup-cli@v1
-        with:
-          version: 3.1.0
-
-      - name: Setup Supabase CLI environment variables
-        run: cp .env.example .env
-
-      - name: Log in to ghcr.io
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-
-      - name: Start local Supabase
-        run: supabase start -x studio,postgres-meta
+      # 起動の出力を表示しながら裏の起動の終了を待ち、起動の終了コードでこの手順の成否を決める。
+      - name: Wait for local Supabase
+        timeout-minutes: 5
+        run: |
+          tail -n +1 -f --pid="$(cat "$RUNNER_TEMP/supabase-start.pid")" "$RUNNER_TEMP/supabase-start.log"
+          exit "$(cat "$RUNNER_TEMP/supabase-start.exit")"
 
       - name: Setup environment variables
         run: |
