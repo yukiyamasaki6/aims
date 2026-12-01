@@ -1,4 +1,5 @@
--- 履歴の読み取りの共通関数history_roundsの契約を確認する。
+-- 履歴の読み取りの共通関数history_roundsと、所有者のラウンドIDを返すowned_round_idsの契約を確認する。
+--   - owned_round_idsは、完了・無効の条件をかけず、呼び出し元が所有者の全ラウンドのIDだけを返す
 --   - authenticatedで直接呼ぶと、所有者のラウンドのうち、完了・無効でない・条件に一致する行だけを返す
 --   - 返すラウンドの集合が、所有者のroundsを同じ条件で直接読んだ結果と一致する
 -- 条件ごとの詳細な組合せ（境界、距離の構成の順など）は、この関数を通すrounds_list.sqlが担う。
@@ -6,7 +7,7 @@
 
 begin;
 
-select plan(5);
+select plan(8);
 
 create temp table hr_id (alias text primary key, id uuid not null);
 insert into hr_id (alias, id) values
@@ -117,7 +118,28 @@ select is(
   '種別・弓種・期間・距離の構成の5条件を全て渡すと、全てに一致するラウンドだけを返す'
 );
 
+select is(
+  (select string_agg(i.alias, ',' order by i.alias) from public.owned_round_ids() as o(id) join hr_id i on i.id = o.id),
+  'HA,HB,HP,HV,HX',
+  'owned_round_idsは、呼び出し元が所有者の全ラウンドのIDを返し、完了・無効の条件はかけない'
+);
+
+select is(
+  array[
+    (select count(*) from public.owned_round_ids() as o(id) where o.id = pg_temp.id('HN')),
+    (select count(*) from public.rounds where id = pg_temp.id('HN'))
+  ],
+  array[0, 1]::bigint[],
+  'owned_round_idsは、チームを通して読めるだけのラウンドのIDを返さない'
+);
+
 select set_config('request.jwt.claim.sub', pg_temp.id('W')::text, true);
+
+select is(
+  (select string_agg(i.alias, ',' order by i.alias) from public.owned_round_ids() as o(id) join hr_id i on i.id = o.id),
+  'HW',
+  '利用者を切り替えると、owned_round_idsが返すIDも、その利用者が所有者のラウンドだけになる'
+);
 
 select is(
   pg_temp.aliases(),

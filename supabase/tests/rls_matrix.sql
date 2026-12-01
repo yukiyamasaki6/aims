@@ -340,7 +340,7 @@ insert into rls_expected (tbl, op, actor, expected) values
   ('target_face_rings',  'delete',  'other',       'error:42501'),
   ('target_face_rings',  'delete',  'anon',        'error:42501'),
   ('preset_rounds',      'select',  'owner',       'rows:1'),
-  ('preset_rounds',      'select',  'other',       'rows:1'),
+  ('preset_rounds',      'select',  'other',       'rows:0'),
   ('preset_rounds',      'select',  'anon',        'error:42501'),
   ('preset_rounds',      'insert',  'owner',       'rows:1'),
   ('preset_rounds',      'insert',  'other',       'error:42501'),
@@ -352,7 +352,7 @@ insert into rls_expected (tbl, op, actor, expected) values
   ('preset_rounds',      'delete',  'other',       'rows:0'),
   ('preset_rounds',      'delete',  'anon',        'error:42501'),
   ('preset_distances',   'select',  'owner',       'rows:1'),
-  ('preset_distances',   'select',  'other',       'rows:1'),
+  ('preset_distances',   'select',  'other',       'rows:0'),
   ('preset_distances',   'select',  'anon',        'error:42501'),
   ('preset_distances',   'insert',  'owner',       'rows:1'),
   ('preset_distances',   'insert',  'other',       'error:42501'),
@@ -558,7 +558,7 @@ cross join (select role_name from rls_role where kind = 'target') as r
 where p.pronamespace = 'public'::regnamespace;
 
 -- 期待値の方針:
---   RPC、アカウント削除（delete_account）、履歴の取得（rounds_list、distances_list）と出力の読取（rounds_export、distances_export）と、それらが読むラウンドの条件の関数（history_rounds）、SELECTポリシーのヘルパー（can_read_round、readable_round_ids、is_team_member、is_team_owner）: authenticatedだけtrue。anonはfalse。
+--   RPC、アカウント削除（delete_account）、履歴の取得（rounds_list、distances_list）と出力の読取（rounds_export、distances_export）と、それらが読むラウンドの条件の関数（history_rounds、owned_round_ids）、SELECTポリシーのヘルパー（can_read_round、readable_round_ids、is_team_member、is_team_owner）: authenticatedだけtrue。anonはfalse。
 --   distance_config_over_limit: SECURITY INVOKERのsave_round_as_presetが呼ぶ純関数のため、authenticatedだけtrue。anonはfalse。
 --   purge_account: 復元の手順（docs/backup.md）だけが所有者のpostgresで呼ぶ内部関数のため、どちらもfalse。
 --   is_round_editor、shot_fits: RPC（SECURITY DEFINER）の内部だけが呼ぶため、どちらもfalse。
@@ -610,6 +610,8 @@ insert into rls_fn_expected (signature, role_name, can_execute) values
   ('public.handle_new_user()', 'authenticated', false),
   ('public.history_rounds(text,text,date,date,jsonb)', 'anon', false),
   ('public.history_rounds(text,text,date,date,jsonb)', 'authenticated', true),
+  ('public.owned_round_ids()', 'anon', false),
+  ('public.owned_round_ids()', 'authenticated', true),
   ('public.is_round_editor(uuid)', 'anon', false),
   ('public.is_round_editor(uuid)', 'authenticated', false),
   ('public.is_team_member(uuid)', 'anon', false),
@@ -698,6 +700,7 @@ insert into rls_fn_attribute (signature, needs_definer) values
   ('public.keep_shooter_number()', false),
   ('public.keep_user_name()', false),
   ('public.leave_round(uuid,uuid)', true),
+  ('public.owned_round_ids()', true),
   ('public.readable_round_ids()', true),
   ('public.record_shots(jsonb)', true),
   ('public.remove_team_member(uuid,uuid)', true),

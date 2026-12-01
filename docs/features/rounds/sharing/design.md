@@ -17,7 +17,7 @@
 
 ### 読める範囲の関数
 
-どちらも`SECURITY DEFINER`の`STABLE`な関数で、`postgres`が持ち、実行権限は`PUBLIC`・`anon`から剥奪して`authenticated`へ付与する。
+いずれも`SECURITY DEFINER`の`STABLE`な関数で、`postgres`が持ち、実行権限は`PUBLIC`・`anon`から剥奪して`authenticated`へ付与する。
 
 ```sql
 -- 呼び出し元が読めるラウンドのID。
@@ -36,6 +36,18 @@ $$;
 ```
 
 `can_read_round(target_round_id uuid) returns boolean`は、同じ条件を1つのラウンドについて判定する。
+
+```sql
+-- 呼び出し元が所有者であるラウンドのID。履歴の取得が対象を引くために使う(`rounds/history`)。認可ではない。
+CREATE FUNCTION public.owned_round_ids() RETURNS SETOF uuid
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select ru.round_id from public.round_owners ru where ru.user_id = auth.uid();
+$$;
+```
+
+`owned_round_ids`は`readable_round_ids`の所有者の分と同じ条件である。
 索引は`round_owners(user_id)`、`round_shooters(user_id)`、`team_members(user_id)`と`team_members`の主キーを使う。
 
 | 表 | SELECTのポリシー(`select_if_readable`) |
@@ -67,4 +79,4 @@ $$;
 ## 制約と未対応
 
 - チームのラウンドの一覧・絞り込み・読めるだけのラウンドの表示は無い。
-- 読める範囲の条件を`readable_round_ids`と`can_read_round`の2つの関数に書くため、条件を変えるときは両方を変える。
+- 読める範囲の条件を`readable_round_ids`と`can_read_round`の2つの関数に書くため、条件を変えるときは両方を変える。所有者の条件は`owned_round_ids`にも書くため、所有者の定義を変えるときは3つを確かめる。
