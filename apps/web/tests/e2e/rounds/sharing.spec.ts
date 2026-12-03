@@ -8,6 +8,7 @@ import {
   type Credentials,
   createPreparedUser,
 } from "../helpers/round-fixtures";
+import { signInAsTestUser } from "../helpers/rounds";
 import { createOtherUser, createTeam, nameUser } from "../helpers/teams";
 
 const roundsText = translatorFor("rounds");
@@ -47,7 +48,8 @@ function collectRoundResponses(page: Page) {
   page.on("response", async (response) => {
     // 画面の通信は同じオリジンの中継を通るため、パスの末尾で見分ける。
     const { pathname } = new URL(response.url());
-    if (!/\/rest\/v1\/(rounds|rpc\/rounds_list)$/.test(pathname)) return;
+    if (!/\/rest\/v1\/(rounds|rpc\/(rounds_list|owned_rounds))$/.test(pathname))
+      return;
     // 画面を移ると本文を読めない応答があり、その分は集めない。
     bodies.push(await response.text().catch(() => ""));
   });
@@ -132,4 +134,30 @@ test("同じチームの人の入力中のラウンドは点数一覧とホー�
   await expect(page).toHaveURL(/\/rounds$/);
   await expect(page.getByText(myInProgress.name)).toBeVisible();
   await expect(page.getByText(theirs.name)).toHaveCount(0);
+});
+
+test("仲間のラウンドがあっても、非公開スキーマの仲間のラウンドの一覧は、公開APIから要求すると拒否される", async ({
+  page,
+}) => {
+  const { viewer, mate } = await prepareTeammates(page);
+  await addScoredRound(mate, "相手の完了", true);
+  const { supabase } = await signInAsTestUser(viewer.email, viewer.password);
+  const { data } = await supabase.auth.getSession();
+
+  const response = await fetch(
+    `${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/team_rounds?select=round_id`,
+    {
+      headers: {
+        apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
+        authorization: `Bearer ${data.session?.access_token}`,
+        "accept-profile": "private",
+      },
+    },
+  );
+  await supabase.auth.stopAutoRefresh();
+
+  expect([response.status, (await response.json()).code]).toEqual([
+    406,
+    "PGRST106",
+  ]);
 });

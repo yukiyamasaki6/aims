@@ -275,6 +275,187 @@ describe("select", () => {
   });
 });
 
+// 集合を返す関数の問い合わせは、rpcが返すビルダーに続けて組み立てる。呼び出しを同じ順の記録に残す。
+function fakeFunctionClient(response: unknown) {
+  const { client, calls } = fakeClient(response);
+  const builder = (client as unknown as { from(table: string): unknown }).from(
+    "unused",
+  );
+  calls.length = 0;
+  const rpc = vi.fn((...args: unknown[]) => {
+    calls.push(["rpc", args]);
+    return builder;
+  });
+  return {
+    client: { rpc } as unknown as SupabaseClient<Database>,
+    calls,
+  };
+}
+
+describe("selectRpc", () => {
+  it("関数をGETで呼び、列・フィルタ・並びの順に組み立て、最後に再試行の指定を付けて、応答を平らな形で返す", async () => {
+    // Given
+    const { client, calls } = fakeFunctionClient(ok);
+    const database = createSupabaseDatabase(() => client);
+
+    // When
+    const response = await database.selectRpc(
+      "owned_rounds",
+      { p_ids: ["a", "b"] },
+      {
+        columns: "id, name",
+        filters: [
+          { op: "is", column: "disabled_at", value: null },
+          { op: "neq", column: "status", value: "in_progress" },
+          { op: "in", column: "id", values: ["a", "b"] },
+          { op: "or", expression: "a.eq.1,b.eq.2" },
+          {
+            op: "eq",
+            column: "user_id",
+            referencedTable: "round_owners",
+            value: "user-1",
+          },
+        ],
+        orders: [
+          { column: "position_key", referencedTable: "distances" },
+          { column: "id", ascending: false },
+        ],
+      },
+    );
+
+    // Then
+    expect(calls).toEqual([
+      ["rpc", ["owned_rounds", { p_ids: ["a", "b"] }, { get: true }]],
+      ["select", ["id, name"]],
+      ["is", ["disabled_at", null]],
+      ["neq", ["status", "in_progress"]],
+      ["in", ["id", ["a", "b"]]],
+      ["or", ["a.eq.1,b.eq.2"]],
+      ["eq", ["round_owners.user_id", "user-1"]],
+      ["order", ["position_key", { referencedTable: "distances" }]],
+      ["order", ["id", { ascending: false }]],
+      ["retry", [false]],
+    ]);
+    expect(response).toEqual(ok);
+  });
+
+  it("引数が空なら空の引数で呼び、retryにtrueを指定すると再試行を有効にする", async () => {
+    // Given
+    const { client, calls } = fakeFunctionClient(ok);
+    const database = createSupabaseDatabase(() => client);
+
+    // When
+    await database.selectRpc(
+      "owned_rounds",
+      {},
+      { columns: "id", retry: true },
+    );
+
+    // Then
+    expect(calls).toEqual([
+      ["rpc", ["owned_rounds", {}, { get: true }]],
+      ["select", ["id"]],
+      ["retry", [true]],
+    ]);
+  });
+
+  it("1行を返す指定では、並びの後に最大1行の指定を付けてから再試行なしを指定する", async () => {
+    // Given
+    const { client, calls } = fakeFunctionClient(ok);
+    const database = createSupabaseDatabase(() => client);
+
+    // When
+    await database.selectRpc(
+      "owned_rounds",
+      {},
+      { columns: "id", orders: [{ column: "id" }], single: "maybe" },
+    );
+
+    // Then
+    expect(calls.slice(2)).toEqual([
+      ["order", ["id"]],
+      ["maybeSingle", []],
+      ["retry", [false]],
+    ]);
+  });
+
+  it("エラーの応答は、投げずに、データ・エラーの符号と文言・HTTPの状態だけの平らな形で返す", async () => {
+    // Given
+    const { client } = fakeFunctionClient({
+      data: null,
+      error: { code: "42501", message: "denied", details: "x", hint: "y" },
+      status: 403,
+    });
+    const database = createSupabaseDatabase(() => client);
+
+    // When
+    const response = await database.selectRpc(
+      "owned_rounds",
+      {},
+      { columns: "id" },
+    );
+
+    // Then
+    expect(response).toEqual({
+      data: null,
+      error: { code: "42501", message: "denied" },
+      status: 403,
+    });
+  });
+
+  it("実際の接続では、p_idsの有無がURLの引数になるGETを送り、通信が失敗したら再試行せず1回の呼び出しでstatus 0になる", async () => {
+    // Given
+    const fetchMock = vi.fn(async (_url: unknown, _init?: RequestInit) => {
+      throw new TypeError("Failed to fetch");
+    });
+    const client = createClient<Database>(
+      "https://example.supabase.co",
+      "anon-key",
+      {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { fetch: fetchMock as unknown as typeof fetch },
+      },
+    );
+    const database = createSupabaseDatabase(() => client);
+
+    // When
+    const first = await database.selectRpc(
+      "owned_rounds",
+      {},
+      { columns: "id" },
+    );
+    const next = await database.selectRpc(
+      "owned_rounds",
+      { p_ids: ["a", "b"] },
+      { columns: "id" },
+    );
+
+    // Then
+    const sent = fetchMock.mock.calls.map(([url, init]) => {
+      const parsed = new URL(String(url));
+      return [init?.method, parsed.pathname, parsed.searchParams.get("p_ids")];
+    });
+    expect(sent).toEqual([
+      ["GET", "/rest/v1/rpc/owned_rounds", null],
+      ["GET", "/rest/v1/rpc/owned_rounds", "{a,b}"],
+    ]);
+    expect([first.status, next.status]).toEqual([0, 0]);
+  });
+
+  it("接続を得られないときは投げる", async () => {
+    // Given
+    const database = createSupabaseDatabase(() => {
+      throw new Error("環境変数が無い");
+    });
+
+    // When
+    const response = database.selectRpc("owned_rounds", {}, { columns: "id" });
+
+    // Then
+    await expect(response).rejects.toThrow("環境変数が無い");
+  });
+});
+
 describe("delete", () => {
   it("表を指定して削除を始め、絞りを当てる", async () => {
     // Given

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, test } from "../fixtures";
@@ -36,6 +36,11 @@ import {
   updateRound,
 } from "../helpers/other-device";
 import { expectRoundBasesFetched } from "../helpers/reference-data";
+import {
+  type Credentials,
+  createRoundFixture,
+  signInFreshUser,
+} from "../helpers/round-fixtures";
 import { editRoundName, roundName } from "../helpers/round-name";
 import {
   createRound,
@@ -62,7 +67,9 @@ const RECORD_SHOTS_RPC = "**/rest/v1/rpc/record_shots";
 
 let roundId: string;
 
-test.beforeEach(async () => {
+test.beforeEach(async ({ storageState }) => {
+  // サインアウトで始めるケースは自分の利用者とラウンドを作る。ここで作ると、並列のケースが共有の利用者のOTPを取り合う。
+  if (storageState !== SHARED_AUTH_STATE_PATH) return;
   roundId = await createRound({
     email: getSharedEmail(),
     password: SHARED_PASSWORD,
@@ -876,5 +883,169 @@ test("操作の照合の後に同じ作成が確定しても、距離の作成�
   expect(await distanceCounts(ids.distanceId)).toEqual({
     distances: 1,
     events: 1,
+  });
+});
+
+type OwnedRound = { id: string; name: string; status: string };
+
+// 端末の保持の一括の取得(owned_rounds)の要求を、送った順に集める。画面の通信は同じオリジンの中継を通るため、パスの末尾で見分ける。
+function collectOwnedRoundReads(context: BrowserContext) {
+  const reads: {
+    url: string;
+    pIds: string[] | null;
+    filter: URLSearchParams;
+    rows: Promise<OwnedRound[]>;
+  }[] = [];
+  context.on("request", (request) => {
+    const { pathname, searchParams } = new URL(request.url());
+    if (!pathname.endsWith("/rest/v1/rpc/owned_rounds")) return;
+    const pIds = searchParams.get("p_ids");
+    reads.push({
+      url: request.url(),
+      pIds: pIds === null ? null : idsIn(pIds),
+      filter: searchParams,
+      rows: request.response().then(async (response) => {
+        if (!response?.ok())
+          throw new Error(`owned_rounds failed: ${response?.status()}`);
+        return (await response.json()) as OwnedRound[];
+      }),
+    });
+    // 画面を閉じて読めなくなった、検証に使わない要求の失敗は、未処理にしない。
+    reads.at(-1)?.rows.catch(() => {});
+  });
+  return reads;
+}
+
+function idsIn(text: string): string[] {
+  return text.match(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g) ?? [];
+}
+
+// 入力中のラウンドを主端末に保持させ、主端末が取得しない間に、別端末で全て完了にして入力中を1件作り、主端末でホームを開き直す。
+// withUnheldなら、別端末で、主端末が保持していない完了のラウンドも作る。
+async function refetchAfterOtherDeviceCompletes(
+  page: Page,
+  count: number,
+  { withUnheld = false } = {},
+) {
+  const credentials: Credentials = await signInFreshUser(page, "e2e-sync-held");
+  const suffix = randomUUID().slice(0, 8);
+  const held = await createRoundFixture(credentials, async (fixture) => {
+    const rounds: { id: string; name: string }[] = [];
+    for (let i = 1; i <= count; i++) {
+      const name = `保持-${suffix}-${i}`;
+      rounds.push({ id: await fixture.addRound(name, "2026-08-24"), name });
+    }
+    return rounds;
+  });
+
+  // ホームを開き、対象の全てのラウンドを端末の保存に持たせる。
+  await page.goto("/rounds");
+  for (const round of held) {
+    await expectRoundBasesFetched(page, { roundId: round.id });
+  }
+
+  // 主端末をアプリの外へ移し、別端末で対象を完了にして、入力中のラウンドを作る。
+  await page.goto("about:blank");
+  const { supabase } = await openOtherDevice(
+    credentials.email,
+    credentials.password,
+  );
+  for (const round of held) {
+    await updateRound(supabase, round.id, { status: "completed" });
+  }
+  const addedName = `追加-${suffix}`;
+  const addedId = await createRoundFixture(credentials, async (fixture) => {
+    const id = await fixture.addRound(addedName, "2026-08-25");
+    if (withUnheld)
+      await fixture.addRound(`保持外-${suffix}`, "2026-08-23", {
+        completed: true,
+      });
+    return id;
+  });
+
+  // ホームを開き直し、取得の反映で、追加の入力中だけが残ることを確かめる。
+  const reads = collectOwnedRoundReads(page.context());
+  await page.goto("/rounds");
+  await expect(page.getByText(addedName)).toHaveCount(1);
+  await expect(page.getByText(`保持-${suffix}-`)).toHaveCount(0);
+
+  const added = { id: addedId, name: addedName };
+  return { held, added, reads };
+}
+
+function summaries(rows: OwnedRound[]) {
+  return rows.map((row) => `${row.id} ${row.name} ${row.status}`).sort();
+}
+
+function expectedSummaries(
+  held: { id: string; name: string }[],
+  added: { id: string; name: string },
+) {
+  return summaries([
+    ...held.map((round) => ({ ...round, status: "completed" })),
+    { ...added, status: "in_progress" },
+  ]);
+}
+
+test.describe("端末が保持するラウンドの取り直し", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("入力中のラウンドを保持した端末が取得しない間に、別端末がそれを完了にして新しいラウンドを始めると、開き直したホームには新しいラウンドだけが表示される", async ({
+    page,
+  }) => {
+    const { held, added, reads } = await refetchAfterOtherDeviceCompletes(
+      page,
+      1,
+    );
+
+    const first = reads.find((read) => read.pIds === null);
+    expect(idsIn(first?.filter.get("or") ?? "")).toEqual([held[0].id]);
+    expect(summaries((await first?.rows) ?? [])).toEqual(
+      expectedSummaries(held, added),
+    );
+  });
+
+  test("入力中の101件を保持した端末が取得しない間に、別端末が全て完了にして新しいラウンドを始めると、分かれた取得の短いURLの応答に保持の全件と新しいラウンドだけが1回ずつ含まれ、ホームには新しいラウンドだけが表示される", async ({
+    page,
+  }) => {
+    // 101件の作成と完了の準備が長いため。
+    test.slow();
+
+    const { held, added, reads } = await refetchAfterOtherDeviceCompletes(
+      page,
+      101,
+      { withUnheld: true },
+    );
+
+    const heldIds = held.map((round) => round.id);
+    const first = reads.find((read) => read.pIds === null);
+    const listed = idsIn(first?.filter.get("or") ?? "");
+    expect(listed).toHaveLength(50);
+    expect(heldIds).toEqual(expect.arrayContaining(listed));
+    const rest = heldIds.filter((id) => !listed.includes(id));
+    // 別の契機の取得が重なっても対になるよう、順番でなくIDの内容で続きの要求を選び、同じ内容は1つに数える。
+    const followUps = [
+      ...new Map(
+        reads
+          .filter((read) => read.pIds?.every((id) => rest.includes(id)))
+          .map((read) => [read.pIds?.join(), read]),
+      ).values(),
+    ];
+    expect(followUps.map((read) => read.pIds?.length).sort()).toEqual([1, 50]);
+    expect(followUps.flatMap((read) => read.pIds ?? []).sort()).toEqual(
+      [...rest].sort(),
+    );
+    for (const read of followUps) {
+      expect(read.filter.get("disabled_at")).toBe("is.null");
+      expect(read.filter.get("status")).toBe("neq.in_progress");
+      expect(read.filter.has("id")).toBe(false);
+    }
+    const requests = first ? [first, ...followUps] : followUps;
+    for (const read of requests) {
+      // 3755バイトは、ゲートウェイが通すことを確かめた長さ。URLはASCIIのため、文字数がバイト数。
+      expect(read.url.length, read.url).toBeLessThan(3755);
+    }
+    const responses = await Promise.all(requests.map((read) => read.rows));
+    expect(summaries(responses.flat())).toEqual(expectedSummaries(held, added));
   });
 });

@@ -8,7 +8,7 @@
 
 begin;
 
-select plan(123);
+select plan(131);
 
 create temp table rl_id (alias text primary key, id uuid not null);
 insert into rl_id (alias, id) values
@@ -1112,6 +1112,70 @@ select is(
   pg_temp.owned_walk(array[pg_temp.id('MM')], 2),
   'OB,OD|OE',
   '所有者を指定して件数より多いときは、全ページの連結が1回の取得と一致する'
+);
+
+-- ============================================================
+-- 引数のIDは読める範囲を広げない（持ち主の権限で読むため、関数の中の判定を確かめる）
+-- ============================================================
+-- SVは呼び出し元、SXはどのチームも共にしない利用者。SXのラウンドは、実施日も合計点もSVの2件の間にあり、
+-- 起点として引けてしまえば、日付と得点のどの並びでも続きが返る。
+reset role;
+insert into rl_id (alias, id) values
+  ('SV', 'c0000000-0000-0000-0000-000000000161'),
+  ('SX', 'c0000000-0000-0000-0000-000000000162'),
+  ('SA', 'c0000000-0000-0000-0000-000000000163'),
+  ('SZ', 'c0000000-0000-0000-0000-000000000164'),
+  ('SB', 'c0000000-0000-0000-0000-000000000165'),
+  ('ST', 'c0000000-0000-0000-0000-000000000166');
+insert into auth.users (id) values (pg_temp.id('SV')), (pg_temp.id('SX'));
+select pg_temp.mk('SA', 'SV', '2026-09-01', 'outdoor', 'recurve', 'completed', '2026-09-01 09:00+00', 300);
+select pg_temp.mk('SZ', 'SX', '2026-09-02', 'outdoor', 'recurve', 'completed', '2026-09-02 09:00+00', 400);
+select pg_temp.mk('SB', 'SV', '2026-09-03', 'outdoor', 'recurve', 'completed', '2026-09-03 09:00+00', 500);
+select set_config('request.jwt.claim.sub', pg_temp.id('SV')::text, true);
+set local role authenticated;
+
+create function pg_temp.scoped(p_date text, p_score text, p_after uuid default null, p_owner_ids uuid[] default null) returns jsonb
+language sql stable
+as $$ select public.rounds_list(p_date, p_score, null, null, p_after, 10, p_owner_ids => p_owner_ids) $$;
+
+select is(
+  pg_temp.scoped('desc', null, p_owner_ids => array[pg_temp.id('SX')]),
+  '{"rounds": [], "has_more": false}'::jsonb,
+  '所有者の指定がチーム外の利用者だけなら、1件も返さない'
+);
+
+select is(
+  pg_temp.ids(pg_temp.scoped('desc', null, p_owner_ids => array[pg_temp.id('SV'), pg_temp.id('SX')])),
+  'SB,SA',
+  '所有者の指定にチーム外の利用者を足しても、そのラウンドは返さない'
+);
+
+select is(
+  pg_temp.scoped(v.d, v.s, pg_temp.id('SZ')),
+  pg_temp.scoped(v.d, v.s, 'c0000000-0000-0000-0000-00000000ffff'),
+  '読めないラウンドを起点にした結果は、存在しない起点と同じである（日付の向き' || v.d || '、得点の向き' || coalesce(v.s, '指定なし') || '）'
+)
+from (values ('desc', null), ('asc', null), ('desc', 'desc'), ('desc', 'asc')) as v(d, s);
+
+select set_config('request.jwt.claim.sub', '', true);
+
+select is(
+  pg_temp.scoped('desc', null),
+  '{"rounds": [], "has_more": false}'::jsonb,
+  '利用者IDの無い呼び出しは、1件も返さない'
+);
+
+reset role;
+insert into public.teams (id, name) values (pg_temp.id('ST'), 'Scope Team');
+insert into public.team_members (team_id, user_id, role)
+values (pg_temp.id('ST'), pg_temp.id('SV'), 'admin'), (pg_temp.id('ST'), pg_temp.id('SX'), 'member');
+select set_config('request.jwt.claim.sub', pg_temp.id('SV')::text, true);
+set local role authenticated;
+
+select is(
+  pg_temp.ids(pg_temp.scoped('desc', null, pg_temp.id('SZ'))),
+  'SA',
+  '前提: 同じラウンドは、読めるようになれば起点としてその続きが返る位置にある'
 );
 
 select * from finish();

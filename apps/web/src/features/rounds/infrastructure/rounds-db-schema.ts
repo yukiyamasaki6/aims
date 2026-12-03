@@ -48,6 +48,7 @@ export type RoundsDbSchema = {
     | "add_round_shooter"
   > & {
     create_distance: CreateDistanceWithNullable;
+    owned_rounds: Full["Functions"]["owned_rounds"];
     rounds_list: NullableHistoryArgs<
       Full["Functions"]["rounds_list"],
       ListPosition

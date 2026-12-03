@@ -37,6 +37,11 @@ type UntypedClient = {
     delete(): WriteBuilder;
   };
   rpc(name: string, args: Record<string, unknown>): PromiseLike<DbResponse>;
+  rpc(
+    name: string,
+    args: object,
+    options: { get: true },
+  ): { select(columns: string): QueryBuilder };
 };
 
 // 実装の中では、表と列を文字列として扱う(型の検査は、約束の側が行う)。
@@ -121,6 +126,18 @@ function applyFilters<B extends FilterBuilder<B>>(
   return filters.reduce(applyFilter, builder);
 }
 
+async function readQuery(
+  builder: QueryBuilder,
+  query: Omit<LooseSelect, "table">,
+): Promise<DbResponse> {
+  let filtered = applyFilters(builder, query.filters ?? []);
+  for (const order of query.orders ?? []) {
+    filtered = applyOrder(filtered, order);
+  }
+  if (query.single === "maybe") filtered = filtered.maybeSingle();
+  return toResponse(await filtered.retry(query.retry === true));
+}
+
 // 接続は、呼ぶたびに得る(環境変数の欠落は呼び出しの失敗になる)。
 // スキーマ`S`は、使う側が生成した型(`Database["public"]`)の部分集合として宣言する。実行時の写しは変えない。
 export function createSupabaseDatabase<S extends DbSchema = Database["public"]>(
@@ -129,15 +146,17 @@ export function createSupabaseDatabase<S extends DbSchema = Database["public"]>(
   const client = () => getClient() as unknown as UntypedClient;
   const gateway = {
     async select(query: LooseSelect) {
-      let builder = client().from(query.table).select(query.columns);
-      for (const filter of query.filters ?? []) {
-        builder = applyFilter(builder, filter);
-      }
-      for (const order of query.orders ?? []) {
-        builder = applyOrder(builder, order);
-      }
-      if (query.single === "maybe") builder = builder.maybeSingle();
-      return toResponse(await builder.retry(query.retry === true));
+      return readQuery(client().from(query.table).select(query.columns), query);
+    },
+    async selectRpc(
+      name: string,
+      args: object,
+      query: Omit<LooseSelect, "table">,
+    ) {
+      const builder = client()
+        .rpc(name, args, { get: true })
+        .select(query.columns);
+      return readQuery(builder, query);
     },
     async update(command: {
       table: string;

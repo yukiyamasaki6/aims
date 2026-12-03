@@ -22,7 +22,7 @@
 
 begin;
 
-select plan(19);
+select plan(23);
 
 -- fixture: 各アクターに対応するユーザーと、検証対象の行を用意する。
 -- 接続ロール（RLS対象外）で直接INSERTする。
@@ -565,7 +565,7 @@ cross join (select role_name from rls_role where kind = 'target') as r
 where p.pronamespace = 'public'::regnamespace;
 
 -- 期待値の方針:
---   RPC、アカウント削除（delete_account）、履歴の取得（rounds_list、distances_list）と出力の読取（rounds_export、distances_export）と、それらが読むラウンドの条件の関数（history_rounds）、SELECTポリシーのヘルパー（can_read_round、readable_round_ids、is_team_member、is_team_admin）: authenticatedだけtrue。anonはfalse。
+--   RPC、アカウント削除（delete_account）、履歴の取得（rounds_list、distances_list）と出力の読取（rounds_export、distances_export）と、それらが読むラウンドの条件の関数（history_rounds）、一括の取得の関数（owned_rounds）、SELECTポリシーのヘルパー（can_read_round、readable_round_ids、owned_round_ids、is_team_member、is_team_admin）: authenticatedだけtrue。anonはfalse。
 --   distance_config_over_limit: SECURITY INVOKERのsave_round_as_presetが呼ぶ純関数のため、authenticatedだけtrue。anonはfalse。
 --   purge_account: 復元の手順（docs/backup.md）だけが所有者のpostgresで呼ぶ内部関数のため、どちらもfalse。
 --   is_round_editor、shot_fits: RPC（SECURITY DEFINER）の内部だけが呼ぶため、どちらもfalse。
@@ -635,6 +635,10 @@ insert into rls_fn_expected (signature, role_name, can_execute) values
   ('public.keep_user_name()', 'authenticated', false),
   ('public.leave_round(uuid,uuid)', 'anon', false),
   ('public.leave_round(uuid,uuid)', 'authenticated', true),
+  ('public.owned_round_ids()', 'anon', false),
+  ('public.owned_round_ids()', 'authenticated', true),
+  ('public.owned_rounds(uuid[])', 'anon', false),
+  ('public.owned_rounds(uuid[])', 'authenticated', true),
   ('public.purge_account(uuid)', 'anon', false),
   ('public.purge_account(uuid)', 'authenticated', false),
   ('public.readable_round_ids()', 'anon', false),
@@ -705,6 +709,12 @@ insert into rls_fn_attribute (signature, needs_definer) values
   ('public.keep_shooter_number()', false),
   ('public.keep_user_name()', false),
   ('public.leave_round(uuid,uuid)', true),
+  ('public.distances_export(text,text,text,text,uuid[],integer,date,date,bigint,bigint,jsonb,jsonb,uuid[])', true),
+  ('public.distances_list(text,text,text,text,uuid,integer,date,date,bigint,bigint,jsonb,jsonb,uuid[])', true),
+  ('public.history_rounds(text,text,date,date,jsonb,uuid[])', true),
+  ('public.owned_round_ids()', true),
+  ('public.rounds_export(text,text,text,text,uuid[],integer,date,date,bigint,bigint,jsonb,uuid[])', true),
+  ('public.rounds_list(text,text,text,text,uuid,integer,date,date,bigint,bigint,jsonb,uuid[])', true),
   ('public.readable_round_ids()', true),
   ('public.record_shots(jsonb)', true),
   ('public.remove_team_member(uuid,uuid)', true),
@@ -723,7 +733,52 @@ select is_empty(
     where (a.needs_definer and not p.prosecdef)
       or p.proowner <> 'postgres'::regrole
       or not exists (select 1 from unnest(p.proconfig) as c(v) where c.v like 'search\_path=%')$$,
-  '所有者、射手、チームの関数は、持ち主がpostgresでsearch_pathを固定し、トリガー関数以外はSECURITY DEFINERである'
+  '所有者、射手、チーム、履歴の関数は、持ち主がpostgresでsearch_pathを固定し、トリガー関数以外はSECURITY DEFINERである'
+);
+
+select is(
+  (select jsonb_build_array(p.prosecdef, p.provolatile) from pg_proc p where p.oid = 'public.owned_round_ids()'::regprocedure),
+  '[true, "s"]'::jsonb,
+  'owned_round_idsは持ち主の権限で動く読取専用（STABLE）である'
+);
+
+-- owned_roundsはsearch_pathを固定しない（固定すると問い合わせへ展開されない。owned_rounds.sqlで展開を確かめる）ため、上の属性の表に含めない。
+select is(
+  (select jsonb_build_array(p.prosecdef, p.provolatile, p.proowner::regrole::text,
+     exists (select 1 from unnest(p.proconfig) as c(v) where c.v like 'search\_path=%'))
+   from pg_proc p where p.oid = 'public.owned_rounds(uuid[])'::regprocedure),
+  '[false, "s", "postgres", false]'::jsonb,
+  'owned_roundsは呼んだ利用者の権限で動くSTABLEの関数で、持ち主はpostgresで、search_pathを固定しない'
+);
+
+-- ============================================================
+-- 非公開スキーマprivateとビューteam_rounds: ロール × 権限
+-- ============================================================
+
+select set_eq(
+  $$select r.role_name, p.priv,
+      case p.object
+        when 'schema' then has_schema_privilege(r.role_name, 'private', p.priv)
+        else has_table_privilege(r.role_name, 'private.team_rounds', p.priv)
+      end
+    from (values ('anon'), ('authenticated')) as r(role_name)
+    cross join (values
+      ('schema', 'usage'), ('schema', 'create'),
+      ('view', 'select'), ('view', 'insert'), ('view', 'update'), ('view', 'delete')
+    ) as p(object, priv)$$,
+  $$select r.role_name, p.priv, r.role_name = 'authenticated' and p.priv in ('usage', 'select')
+    from (values ('anon'), ('authenticated')) as r(role_name)
+    cross join (values ('usage'), ('create'), ('select'), ('insert'), ('update'), ('delete')) as p(priv)$$,
+  'privateスキーマとteam_roundsは、authenticatedのスキーマの利用とビューの読み取りだけを許し、anonには何も許さない'
+);
+
+select is(
+  (select jsonb_build_array(c.relowner::regrole::text, coalesce('security_barrier=true' = any (c.reloptions), false),
+     exists (select 1 from aclexplode(c.relacl) a where a.grantee = 0),
+     exists (select 1 from pg_namespace n cross join lateral aclexplode(n.nspacl) a where n.nspname = 'private' and a.grantee = 0))
+   from pg_class c where c.oid = 'private.team_rounds'::regclass),
+  '["postgres", true, false, false]'::jsonb,
+  'team_roundsは持ち主がpostgresのsecurity_barrierのビューで、ビューにもスキーマにもPUBLICの権限が無い'
 );
 
 -- 検証対象外のロールに、publicの関数のEXECUTEが付いていない。proaclがnullの関数は既定権限で判定する。

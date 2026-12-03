@@ -73,6 +73,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => nav }));
 
 // SupabaseのSDKは外部サービスとの境界のため、セッションの取得結果とRPCの結果を任意に制御できるスタブで模す。
 // 画面の操作は、実物のSupabaseクライアントラッパー・操作の列を通してこのスタブのrpcに届く。
+// GETの関数の呼び出し(端末の保持の一括の取得)はこのテストの対象外の読み取りで、表の読み取りと同じく失敗させ、書き込みの記録に含めない。
 const supabase = vi.hoisted(() => ({
   getSession: vi.fn(),
   rpc: vi.fn(),
@@ -86,7 +87,10 @@ vi.mock("@supabase/ssr", () => ({
         data: { subscription: { unsubscribe: () => {} } },
       }),
     },
-    rpc: supabase.rpc,
+    rpc: (name: string, args?: object, options?: { get?: boolean }) => {
+      if (options?.get) throw new Error(`読み取り(${name})は使わない`);
+      return supabase.rpc(name, args);
+    },
   }),
 }));
 

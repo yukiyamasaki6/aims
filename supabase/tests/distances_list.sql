@@ -8,7 +8,7 @@
 
 begin;
 
-select plan(94);
+select plan(101);
 
 -- 利用者とラウンドの別名。距離の別名は、ラウンドの別名に番号を付けた形（A1、A2）にする。
 create temp table dl_id (alias text primary key, id uuid not null);
@@ -786,6 +786,57 @@ select is(
   pg_temp.owned_walk(array[pg_temp.id('MM')], 2),
   'OB1,OB2|OE1',
   '所有者を指定して件数より多いときは、全ページの連結が1回の取得と一致する'
+);
+
+-- ============================================================
+-- 引数のIDは読める範囲を広げない（持ち主の権限で読むため、関数の中の判定を確かめる）
+-- ============================================================
+-- DVは呼び出し元、DXはどのチームも共にしない利用者。DXの距離は、実施日も小計もDVの2件の間にある。
+reset role;
+insert into dl_id (alias, id) values
+  ('DV', 'c2000000-0000-0000-0000-000000000161'),
+  ('DX', 'c2000000-0000-0000-0000-000000000162'),
+  ('QA', 'c2000000-0000-0000-0000-000000000163'),
+  ('QZ', 'c2000000-0000-0000-0000-000000000164'),
+  ('QB', 'c2000000-0000-0000-0000-000000000165');
+insert into auth.users (id) values (pg_temp.id('DV')), (pg_temp.id('DX'));
+select pg_temp.mkd('QA', 'DV', '2026-09-01', 'outdoor', 'recurve', 'completed', '[{"n":"QA1","k":"1","d":70,"e":6,"a":6,"t":10}]');
+select pg_temp.mkd('QZ', 'DX', '2026-09-02', 'outdoor', 'recurve', 'completed', '[{"n":"QZ1","k":"1","d":70,"e":6,"a":6,"t":20}]');
+select pg_temp.mkd('QB', 'DV', '2026-09-03', 'outdoor', 'recurve', 'completed', '[{"n":"QB1","k":"1","d":70,"e":6,"a":6,"t":30}]');
+create temp table dl_scope as select pg_temp.did('QZ1') as outside;
+grant select on dl_scope to authenticated;
+select set_config('request.jwt.claim.sub', pg_temp.id('DV')::text, true);
+set local role authenticated;
+
+create function pg_temp.scoped(p_date text, p_score text, p_after uuid default null, p_owner_ids uuid[] default null) returns jsonb
+language sql stable
+as $$ select public.distances_list(p_date, p_score, null, null, p_after, 10, p_owner_ids => p_owner_ids) $$;
+
+select is(
+  pg_temp.scoped('desc', null, p_owner_ids => array[pg_temp.id('DX')]),
+  '{"distances": [], "has_more": false}'::jsonb,
+  '所有者の指定がチーム外の利用者だけなら、1件も返さない'
+);
+
+select is(
+  pg_temp.ids(pg_temp.scoped('desc', null, p_owner_ids => array[pg_temp.id('DV'), pg_temp.id('DX')])),
+  'QB1,QA1',
+  '所有者の指定にチーム外の利用者を足しても、その距離は返さない'
+);
+
+select is(
+  pg_temp.scoped(v.d, v.s, (select outside from dl_scope)),
+  pg_temp.scoped(v.d, v.s, 'c2000000-0000-0000-0000-00000000ffff'),
+  '読めない距離を起点にした結果は、存在しない起点と同じである（日付の向き' || v.d || '、得点の向き' || coalesce(v.s, '指定なし') || '）'
+)
+from (values ('desc', null), ('asc', null), ('desc', 'desc'), ('desc', 'asc')) as v(d, s);
+
+select set_config('request.jwt.claim.sub', '', true);
+
+select is(
+  pg_temp.scoped('desc', null),
+  '{"distances": [], "has_more": false}'::jsonb,
+  '利用者IDの無い呼び出しは、1件も返さない'
 );
 
 select * from finish();

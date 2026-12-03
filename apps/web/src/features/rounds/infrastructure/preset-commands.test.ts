@@ -15,6 +15,9 @@ function setup(respond: () => Promise<DbResponse>) {
     select: async () => {
       throw new Error("書き込みは問い合わせを使わない");
     },
+    selectRpc: async () => {
+      throw new Error("書き込みは関数の問い合わせを使わない");
+    },
     update: async () => {
       throw new Error("プリセットの書き込みは更新を使わない");
     },

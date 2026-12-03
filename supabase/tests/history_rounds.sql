@@ -6,7 +6,7 @@
 
 begin;
 
-select plan(7);
+select plan(11);
 
 create temp table hr_id (alias text primary key, id uuid not null);
 insert into hr_id (alias, id) values
@@ -21,7 +21,10 @@ insert into hr_id (alias, id) values
   ('HV', 'c1000000-0000-0000-0000-000000000106'),
   ('HW', 'c1000000-0000-0000-0000-000000000107'),
   ('HQ', 'c1000000-0000-0000-0000-000000000108'),
-  ('HM', 'c1000000-0000-0000-0000-000000000109');
+  ('HM', 'c1000000-0000-0000-0000-000000000109'),
+  ('O', 'c1000000-0000-0000-0000-000000000004'),
+  ('U', 'c1000000-0000-0000-0000-000000000005'),
+  ('HO', 'c1000000-0000-0000-0000-00000000010a');
 
 grant select on hr_id to authenticated;
 
@@ -90,10 +93,16 @@ select pg_temp.mk('HM', 'W', '2026-09-17', 'outdoor', 'recurve', 'completed',
   '[{"d":50,"e":6,"a":6,"f":"a1000000-0000-0000-0000-000000000001"}]');
 insert into public.round_owners (round_id, user_id) values (pg_temp.id('HM'), pg_temp.id('N'));
 
+-- HO: どのチームにも属さないOだけが所有者の完了。Uは、Eと同じチームで、HOの所有者でも射手の番号に結び付く利用者でもない。
+insert into auth.users (id) values (pg_temp.id('O')), (pg_temp.id('U'));
+select pg_temp.mk('HO', 'O', '2026-09-18', 'outdoor', 'recurve', 'completed',
+  '[{"d":70,"e":6,"a":6,"f":"a1000000-0000-0000-0000-000000000001"}]');
+
 insert into public.teams (id, name) values ('c1000000-0000-0000-0000-000000000201', 'History Team');
 insert into public.team_members (team_id, user_id, role) values
   ('c1000000-0000-0000-0000-000000000201', pg_temp.id('E'), 'admin'),
-  ('c1000000-0000-0000-0000-000000000201', pg_temp.id('N'), 'member');
+  ('c1000000-0000-0000-0000-000000000201', pg_temp.id('N'), 'member'),
+  ('c1000000-0000-0000-0000-000000000201', pg_temp.id('U'), 'member');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
@@ -123,6 +132,24 @@ select is(
 );
 
 select is(
+  pg_temp.aliases(p_owner_ids => array[pg_temp.id('E'), pg_temp.id('W')]),
+  'HA,HB,HM,HV',
+  '自分とチーム外の利用者を指定すると、自分が所有者のラウンドと読める共同所有のラウンドだけを返す'
+);
+
+select is(
+  pg_temp.aliases(p_owner_ids => array[pg_temp.id('O')]),
+  '',
+  '所有者でない利用者とだけ同じチームのラウンドは、所有者を指定しても返さない'
+);
+
+select is(
+  pg_temp.aliases(p_owner_ids => array[pg_temp.id('U')]),
+  '',
+  '所有者でない仲間を指定しても、所有者でないラウンドは返さない'
+);
+
+select is(
   pg_temp.aliases(p_owner_ids => array[]::uuid[]),
   '',
   '所有者の指定が空の配列のときは、1件も返さない'
@@ -140,6 +167,14 @@ select is(
   pg_temp.aliases(),
   'HM,HW',
   '利用者を切り替えると、その利用者が読めるラウンドだけを返す'
+);
+
+select set_config('request.jwt.claim.sub', '', true);
+
+select is(
+  pg_temp.aliases() || '|' || pg_temp.aliases(p_owner_ids => array[pg_temp.id('E'), pg_temp.id('W')]),
+  '|',
+  '利用者IDの無い呼び出しは、所有者の指定の有無によらず1件も返さない'
 );
 
 select * from finish();
