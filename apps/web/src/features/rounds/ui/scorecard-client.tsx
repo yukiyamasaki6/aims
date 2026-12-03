@@ -123,7 +123,7 @@ function ScorecardBody({ model }: { model: ScorecardModel }) {
   const { roundConfig, distances, shots } = sync.state;
 
   return (
-    <div className="flex flex-1 flex-col gap-6 p-8">
+    <div className="flex flex-1 flex-col gap-6 px-8 pt-4 pb-8">
       <RoundConfigPanel
         roundId={model.roundId}
         initial={roundConfig}

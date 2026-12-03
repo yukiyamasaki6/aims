@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 // 入力欄とそのエラー文。入力欄にはaria属性を渡し、エラー文はエラーIDで結び付ける。
-export function AuthField({
+export function FieldError({
   errorId,
   error,
   children,

@@ -4,6 +4,7 @@ export const navigationMessages = {
     leftPanelStartRound: "ラウンドを開始",
     leftPanelHome: "ホーム",
     leftPanelHistory: "点数一覧",
+    leftPanelTeams: "チーム",
     leftPanelSettings: "設定",
     leftPanelOpenMenu: "メニューを開く",
     leftPanelCloseMenu: "メニューを閉じる",

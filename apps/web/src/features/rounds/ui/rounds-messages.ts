@@ -32,7 +32,7 @@ export const roundsMessages = {
     fetchRetry: "再試行",
     fetchFailure: {
       unauthenticated: signInFailureText.unauthenticated,
-      failed: "読み込めませんでした。",
+      failed: "読み込みに失敗しました。",
     } satisfies Record<FetchFailure, string>,
     // ホームと履歴
     homeTitle: "ホーム",
@@ -118,14 +118,14 @@ export const roundsMessages = {
     presetDeleteConfirm: "「{name}」を削除しますか？",
     presetDeleteFailure: {
       ...signInFailureText,
-      deleteFailed: "削除できませんでした。",
+      deleteFailed: "削除に失敗しました。",
     } satisfies Record<PresetDeleteFailure, string>,
     presetSaveTrigger: "プリセット保存",
     presetSaveTitle: "現在の構成をプリセットとして保存しますか？",
     presetName: "プリセット名",
     presetSaveFailure: {
       ...signInFailureText,
-      saveFailed: "保存できませんでした。",
+      saveFailed: "保存に失敗しました。",
       noDistances: "距離がないため、プリセットとして保存できません。",
       nameTooLong: `プリセット名は${NAME_MAX_LENGTH}文字以内で入力してください。`,
     } satisfies Record<PresetDialogError, string>,

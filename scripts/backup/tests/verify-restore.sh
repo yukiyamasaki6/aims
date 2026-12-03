@@ -195,9 +195,9 @@ update users set name = 'keep name' from ids where users.id = ids.keep;
 update users set name = 'gone name' from ids where users.id = ids.gone;
 insert into teams (id, name) values ('00000000-0000-4000-8000-0000000000e1', 'backup team');
 insert into team_members (team_id, user_id, role)
-select '00000000-0000-4000-8000-0000000000e1'::uuid, keep, 'owner' from ids
+select '00000000-0000-4000-8000-0000000000e1'::uuid, keep, 'admin' from ids
 union all select '00000000-0000-4000-8000-0000000000e1'::uuid, gone, 'member' from ids
-union all select '00000000-0000-4000-8000-0000000000e1'::uuid, gone2, 'owner' from ids;
+union all select '00000000-0000-4000-8000-0000000000e1'::uuid, gone2, 'admin' from ids;
 insert into team_invites (team_id, code) values ('00000000-0000-4000-8000-0000000000e1', 'VERFYREST0RE');
 insert into distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked)
 select d.id::uuid, d.round_id::uuid, 'a', 70, 12, 3, (select id from target_faces order by id limit 1), true

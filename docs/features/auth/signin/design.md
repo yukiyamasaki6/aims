@@ -73,12 +73,12 @@ Googleの手段にだけ残るアドレス(どの利用者の`auth.users.email`�
 | `features/auth/ui/otp-code-step.tsx` | 本文見出しを描かず、従来の戻る操作と送付先の説明を直接描く。確認・再送・チェックの振る舞いを保つ |
 | `features/auth/ui/auth-messages.ts` | `emailContinue`に「メールで続ける」を持ち、不要になる`signInTitle`・`signUpTitle`・`otpTitle`を持たない。`otpSendCode`はメール変更用の既存文言として維持する |
 | `features/auth/infrastructure/supabase-auth.ts` | `signInWithOtp`へ指定の登録可否を渡し、`verifyOtp`のtype:emailと結果を内側の型へ変換する。登録を許す送付の`user_already_exists`を`google_only_address`に写す。Googleの`signInWithOAuth`と`exchangeCodeForSession` |
-| `features/auth/domain/auth-routes.ts` | `/rounds`配下のパス・クエリ・ハッシュだけを遷移元に許可し、認証済みの`/signin`に同じ行き先を適用する |
+| `features/auth/domain/auth-routes.ts` | `/rounds`配下と`/teams`配下のパス・クエリ・ハッシュだけを遷移元に許可し、認証済みの`/signin`に同じ行き先を適用する |
 | `features/auth/ui/google-sign-in-section.tsx`、`google-button.tsx` | 「Googleで続ける」とその失敗の文言、続く区切り「または」(メールのフォームより上に置く。`otp-email-step`/`email-otp-form`がメール入力の段階の先頭に差し込む)、Googleの集約の状態と表示。押下と戻りの時点で、画面から受けた読み出し(戻り先`returnPath = signInHref(from)`、行き先`destination = from`)を呼ぶ。読み込み後に1回`resume`する。`use-page-restore`で`restored`を送る |
 | `features/auth/application/google-sign-in.ts` | `start`(オフラインの判定、`startGoogleSignIn`)と`resume`(戻りの読み取り、URLの後始末、交換、置き換え)。約束`GoogleSignInAuthenticator`(`startGoogleSignIn({ returnPath })`、`exchangeGoogleCode(code)`)、`PageAddress`、`PageReplace`、`Connectivity` |
 | `features/auth/domain/google-sign-in-flow.ts` | `beginGoogleSignIn`(実行中 → オフライン)、`beginGoogleReturn`、事実`failed`・`restored` |
 | `routes.ts` | 認証入口の定数は`SIGN_IN_PATH`だけを持つ |
-| `proxy.ts` | matcherは`/signin`と`/rounds/:path*`とし、既存の認証ガードを呼ぶ |
+| `proxy.ts` | matcherは`/signin`と`/rounds/:path*`と`/teams/:path*`とし、既存の認証ガードを呼ぶ |
 | `components/logo-image.tsx` | 既存のlogo.svgを使う。紹介用の拡大によって他の利用画面の既定サイズを変えない |
 | `components/screen-messages.ts` | `headerSignIn`・`headerSignUp`を持たない |
 | `features/introduction/ui/start-button.tsx` | 既存の静的リンクを`SIGN_IN_PATH`へ向ける |

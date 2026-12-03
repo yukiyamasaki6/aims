@@ -259,7 +259,7 @@ describe("createPresetDeletion", () => {
       expect(deletePreset).toHaveBeenCalledWith("preset-1");
     });
 
-    it("削除が失敗したとき、「削除できませんでした。」でfailedを返し、保存済みは変えない", async () => {
+    it("削除が失敗したとき、「削除に失敗しました。」の種類(deleteFailed)でfailedを返し、保存済みは変えない", async () => {
       // Given
       const { deletion, update, saved } = setup({ deleteResult: "failed" });
 

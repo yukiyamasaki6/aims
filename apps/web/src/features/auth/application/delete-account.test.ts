@@ -197,6 +197,28 @@ describe("アカウント削除", () => {
     expect(h.page.replace).not.toHaveBeenCalled();
     expect(h.clock.pendingCount()).toBe(0);
   });
+  it("管理者が自分1人のチームがあるために削除を断られると、記録を消さず、意思確認へ戻ってその種類の失敗を持ち、対象と再送待機を保ってトークンを破棄し、保持を解く", async () => {
+    // Given
+    const h = setup();
+    await sendOtp(h);
+    h.view.dispatch({ type: "captchaChecked", token: "resend-check" });
+    h.account.delete.mockResolvedValue({ kind: "sole-team-admin" });
+    // When
+    await h.deleteAccount.verifyCode({ code: "123456" }, h.view);
+    // Then
+    expect(h.view.observedState).toMatchObject({
+      step: "confirmation",
+      error: "soleTeamAdmin",
+      pending: null,
+      userId: "user-1",
+      email: "archer@example.test",
+      resendCooldown: 60,
+      captchaToken: null,
+    });
+    expect(h.eraser.erase).not.toHaveBeenCalled();
+    expect(h.page.replace).not.toHaveBeenCalled();
+    expect(h.clock.pendingCount()).toBe(0);
+  });
   it.each(["code_expired", "rate_limited", "unreachable"] as const)(
     "コード確認の%sでは削除せずコード段階を保つ",
     async (kind) => {

@@ -1,14 +1,21 @@
 // サインインの前後の経路の規則。保護対象の画面、サインインのURL、サインインの後に戻ってよい場所(遷移元)。
-// 認証の画面の経路の文字列は、経路表(src/routes.ts)が持つ。保護対象の画面の範囲は、ラウンドの画面の根の経路(ROUNDS_PATH)とその配下である。根は、サインインの後の既定の行き先でもある。
+// 認証の画面の経路の文字列は、経路表(src/routes.ts)が持つ。保護対象の画面の範囲は、ラウンドとチームの画面の根の経路(ROUNDS_PATH、TEAMS_PATH)とその配下である。ラウンドの根は、サインインの後の既定の行き先でもある。
 // 遷移元は、パスとクエリに加えてハッシュ(設定パネルの表示)を含む。ハッシュは同じ文書の中の表示だけを決め、行き先のオリジンとパスを変えないため、検証の対象にしない。
-import { ROUNDS_HOME_PATH, ROUNDS_PATH, SIGN_IN_PATH } from "@/routes";
+import {
+  ROUNDS_HOME_PATH,
+  ROUNDS_PATH,
+  SIGN_IN_PATH,
+  TEAMS_PATH,
+} from "@/routes";
 
 export const RETURN_TO_PARAM = "returnTo";
 const BASE = "http://localhost";
 
 // サインインが要る画面(保護の範囲の根とその配下)かを返す。
 function isProtectedPath(pathname: string): boolean {
-  return pathname === ROUNDS_PATH || pathname.startsWith(`${ROUNDS_PATH}/`);
+  return [ROUNDS_PATH, TEAMS_PATH].some(
+    (root) => pathname === root || pathname.startsWith(`${root}/`),
+  );
 }
 
 // 遷移元として受け付けるのは、保護対象の同一オリジンのパスに限る。

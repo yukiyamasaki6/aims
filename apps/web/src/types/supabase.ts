@@ -879,7 +879,7 @@ export type Database = {
         };
         Returns: Json;
       };
-      create_team: { Args: { p_name: string }; Returns: string };
+      create_team: { Args: { p_id: string; p_name: string }; Returns: string };
       delete_account: {
         Args: { expected_user_id: string };
         Returns: undefined;
@@ -972,8 +972,8 @@ export type Database = {
         };
       };
       is_round_editor: { Args: { target_round_id: string }; Returns: boolean };
+      is_team_admin: { Args: { target_team_id: string }; Returns: boolean };
       is_team_member: { Args: { target_team_id: string }; Returns: boolean };
-      is_team_owner: { Args: { target_team_id: string }; Returns: boolean };
       issue_team_invite_code: { Args: { p_team_id: string }; Returns: string };
       join_team: { Args: { p_invite_code: string }; Returns: string };
       leave_round: {

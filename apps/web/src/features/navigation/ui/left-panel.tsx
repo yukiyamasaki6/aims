@@ -1,6 +1,14 @@
 "use client";
 
-import { House, ListOrdered, Menu, Plus, Settings, X } from "lucide-react";
+import {
+  House,
+  ListOrdered,
+  Menu,
+  Plus,
+  Settings,
+  UsersRound,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -22,6 +30,7 @@ import {
   ROUNDS_HISTORY_PATH,
   ROUNDS_HOME_PATH,
   SETTINGS_ACCOUNT_HASH,
+  TEAMS_PATH,
 } from "@/routes";
 
 // 画面の幅768px未満のドロワーと、768px以上の縦の列は別の枠で、それぞれの開閉を持つ。初期値は固定で、幅で分岐しない。
@@ -276,7 +285,7 @@ export function LeftPanel({
   settings: LeftPanelSettings;
 }) {
   const { drawerOpen, setDrawerOpen, railOpen, setRailOpen } = useOpenState();
-  // ホーム・点数一覧・設定の項目の押下は、ドロワーの値だけを閉にする。列の値は変えない。
+  // ホーム・点数一覧・チーム・設定の項目の押下は、ドロワーの値だけを閉にする。列の値は変えない。
   const closeDrawer = () => setDrawerOpen(false);
   const closeRail = () => setRailOpen(false);
   const wide = useWide();
@@ -570,6 +579,10 @@ function PanelBody({ nav }: { nav: PanelNav }) {
         <NavItem href={ROUNDS_HISTORY_PATH} onNavigate={nav.onNavigate}>
           <ListOrdered aria-hidden="true" className="size-5 shrink-0" />
           {t("leftPanelHistory")}
+        </NavItem>
+        <NavItem href={TEAMS_PATH} onNavigate={nav.onNavigate}>
+          <UsersRound aria-hidden="true" className="size-5 shrink-0" />
+          {t("leftPanelTeams")}
         </NavItem>
       </nav>
 

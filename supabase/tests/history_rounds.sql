@@ -82,7 +82,7 @@ select pg_temp.mk('HW', 'W', '2026-09-16', 'outdoor', 'barebow', 'completed',
 
 insert into public.teams (id, name) values ('c1000000-0000-0000-0000-000000000201', 'History Team');
 insert into public.team_members (team_id, user_id, role) values
-  ('c1000000-0000-0000-0000-000000000201', pg_temp.id('E'), 'owner'),
+  ('c1000000-0000-0000-0000-000000000201', pg_temp.id('E'), 'admin'),
   ('c1000000-0000-0000-0000-000000000201', pg_temp.id('N'), 'member');
 
 set local role authenticated;

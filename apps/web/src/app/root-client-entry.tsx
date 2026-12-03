@@ -71,6 +71,12 @@ import {
   RoundsListStoreProvider,
   RoundWindowProvider,
 } from "@/features/rounds/ui/rounds-context";
+import { createTeamCommands } from "@/features/teams/application/team-commands";
+import {
+  createSupabaseTeamGateway,
+  type TeamsDbSchema,
+} from "@/features/teams/infrastructure/supabase-team-gateway";
+import { TeamCommandsProvider } from "@/features/teams/ui/teams-context";
 import { useAppHeight } from "@/hooks/use-app-height";
 import { intlConfig } from "@/i18n/messages";
 import { createBrowserClock } from "@/lib/clock/infrastructure/browser-clock";
@@ -299,6 +305,19 @@ function composeLinkGoogle(inputs: Inputs) {
   });
 }
 
+// チームの画面の読み込みと操作。
+function composeTeams(inputs: Inputs) {
+  return createTeamCommands({
+    gateway: createSupabaseTeamGateway(
+      createSupabaseDatabase<TeamsDbSchema>(createClient),
+    ),
+    sessionReader: inputs.sessionReader,
+    connectivity: inputs.connectivity,
+    clock: inputs.clock,
+    ids: createBrowserUniqueIds(),
+  });
+}
+
 // アプリで1つの部品を、1度だけ生成して結ぶ。
 function composeApp(router: PageRouter) {
   const inputs = composeInputs(router);
@@ -309,6 +328,7 @@ function composeApp(router: PageRouter) {
     session,
     deleteAccount: composeAccount(inputs, records, session),
     linkGoogle: composeLinkGoogle(inputs),
+    teamCommands: composeTeams(inputs),
     roundWindow: records.roundWindow,
     ...composeStores(inputs, records),
     ...composeSync(inputs, records),
@@ -339,7 +359,9 @@ export function RootClientEntry({ children }: { children: ReactNode }) {
               <DeleteAccountProvider deleteAccount={app.deleteAccount}>
                 <LinkGoogleProvider linkGoogle={app.linkGoogle}>
                   <SwUpdateActivator activation={app.swUpdate} />
-                  {children}
+                  <TeamCommandsProvider commands={app.teamCommands}>
+                    {children}
+                  </TeamCommandsProvider>
                 </LinkGoogleProvider>
               </DeleteAccountProvider>
             </SessionProvider>

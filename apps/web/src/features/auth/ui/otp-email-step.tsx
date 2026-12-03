@@ -2,8 +2,8 @@
 
 import { useTranslations } from "next-intl";
 import type { FormEvent, ReactNode, RefObject } from "react";
+import { FieldError } from "@/components/field-error";
 import { Input } from "@/components/ui/input";
-import { AuthField } from "./auth-field";
 import { OtpSendForm } from "./otp-send-form";
 import type { TurnstileReset } from "./turnstile";
 
@@ -65,7 +65,7 @@ export function OtpEmailStep({
         resendError={resendError}
         error={error}
       >
-        <AuthField errorId={`${idPrefix}-email-error`} error={emailError}>
+        <FieldError errorId={`${idPrefix}-email-error`} error={emailError}>
           {(aria) => (
             <Input
               type="email"
@@ -78,7 +78,7 @@ export function OtpEmailStep({
               {...aria}
             />
           )}
-        </AuthField>
+        </FieldError>
       </OtpSendForm>
     </>
   );

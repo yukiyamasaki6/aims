@@ -21,11 +21,11 @@ export const initialDeleteAccountFlow: DeleteAccountFlow = {
   email: "",
 };
 // codeSent: 送付先の利用者を伴う`codeSentTo`で置き換える。
-// returnedWithFailure: コード確認に成功した後の失敗で、意思確認へ戻る。
+// returnedWithFailure: コード確認に成功した後の失敗で、意思確認へ戻る。`failure`は、管理者が自分1人のチームによる拒否か、それ以外。
 export type DeleteAccountEvent =
   | Exclude<EmailOtpEvent, { type: "codeSent" }>
   | { type: "codeSentTo"; userId: string; email: string }
-  | { type: "returnedWithFailure" };
+  | { type: "returnedWithFailure"; failure: "soleTeamAdmin" | "other" };
 
 function otpFlow(flow: DeleteAccountFlow): EmailOtpFlow {
   return { ...flow, step: flow.step === "code" ? "code" : "email" };
@@ -94,7 +94,7 @@ export function deleteAccountReducer(
             type: "emailStepReturned",
           }),
         ),
-        error: "other",
+        error: event.failure,
       };
     case "codeSentTo":
       return {

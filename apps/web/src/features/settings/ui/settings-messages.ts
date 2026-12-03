@@ -8,6 +8,5 @@ export const settingsMessages = {
     emailChange: "変更",
     googleRow: "Google認証",
     deleteAccountRow: "アカウント削除",
-    deleteAccountAction: "削除",
   },
 } as const;

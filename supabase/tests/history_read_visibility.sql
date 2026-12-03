@@ -64,7 +64,7 @@ update public.users set name = i.alias from hv_id i where users.id = i.id;
 insert into public.teams (id, name) values (pg_temp.id('TX'), 'X'), (pg_temp.id('TY'), 'Y');
 insert into public.team_members (team_id, user_id, role)
 select pg_temp.id(v.team), pg_temp.id(v.usr), v.role
-from (values ('TX', 'S1', 'owner'), ('TX', 'MX', 'member'), ('TY', 'S2', 'owner'), ('TY', 'MY', 'member')) as v (team, usr, role);
+from (values ('TX', 'S1', 'admin'), ('TX', 'MX', 'member'), ('TY', 'S2', 'admin'), ('TY', 'MY', 'member')) as v (team, usr, role);
 insert into public.team_invites (team_id, code) values (pg_temp.id('TX'), 'VisibilityTeamX1');
 
 -- RI(入力中)とRC(完了): 射手1=S1、射手2=S2、射手3=紐づかない。Eは番号を持たない所有者。

@@ -97,7 +97,7 @@ insert into auth.users (id) select id from rr_id where alias in ('A', 'B', 'E', 
 update public.users set name = 'member' where id in (pg_temp.id('A'), pg_temp.id('T'));
 insert into public.teams (id, name) values (pg_temp.id('T1'), 'Roles Team');
 insert into public.team_members (team_id, user_id, role) values
-  (pg_temp.id('T1'), pg_temp.id('A'), 'owner'),
+  (pg_temp.id('T1'), pg_temp.id('A'), 'admin'),
   (pg_temp.id('T1'), pg_temp.id('T'), 'member');
 
 -- RA: 所有者を加える確認用(所有者A、距離D)。RS: 所有者の交代用(Aは番号を持たない)。RP: 物理削除用。RL: 最後の所有者の脱退用。

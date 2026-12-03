@@ -90,7 +90,7 @@ erDiagram
     team_members {
         uuid team_id PK, FK "チーム [PK: (team_id, user_id)] [削除は連鎖]"
         uuid user_id PK, FK "メンバー [利用者の削除は連鎖しない] [CHECK: 削除済みの利用者でない]"
-        string role "チームの中の役割 [NOT NULL] [DEFAULT: member] [CHECK: owner / member]"
+        string role "チームの中の権限 [NOT NULL] [DEFAULT: member] [CHECK: admin / member]"
         timestamp created_at "作成時刻"
         timestamp updated_at "最終更新時刻"
     }
@@ -246,7 +246,7 @@ erDiagram
 
 ## チーム
 
-- 残るチームにチームの所有者(`role`が`owner`の行)が1人以上いることを、`team_members`の更新と削除の直後のトリガーが検査する(`teams/membership`)。
+- 残るチームにチームの管理者(`role`が`admin`の行)が1人以上いることを、`team_members`の更新と削除の直後のトリガーが検査する(`teams/membership`)。
 - 招待コードの発行は`team_invites`の行を足し、削除は行を消す。行を書き換えることはない。
 
 ## 矢の記録
@@ -260,7 +260,7 @@ erDiagram
 
 `delete_account()`が、1トランザクションで、利用者のアカウントと記録を取り除く(`auth/delete-account`)。
 
-- 利用者の`team_members`の行を削除する。チームの所有者が利用者1人のチームがあれば、チームの所有者の検査で拒否され、何も変わらない。
+- 利用者の`team_members`の行を削除する。チームの管理者が利用者1人のチームがあれば、チームの管理者の検査で拒否され、何も変わらない。
 - 利用者を除くと所有者がいなくなるラウンドは、番号の有無を問わず、ラウンド・距離・矢と、4つの変更履歴を全て消す(`round_events`・`distance_events`の`round_id`・`distance_id`は論理FKのため、関数が明示して消す。変更履歴を先に消してからラウンドを消す)。
 - 残るラウンドでは、利用者の番号の`user_id`をNULLにして`round_shooter_events`に`UPDATED`を記録してから、利用者の`round_owners`の行を削除する(番号、矢と履歴の射手は変えない)。各変更履歴の`author_id`と、`round_shooter_events.user_id`は「削除済みの利用者」へ置き換える。
 - `users`の行と個人の`preset_rounds`は、`auth.users`の削除の連鎖で消える。

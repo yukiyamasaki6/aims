@@ -3,7 +3,7 @@
 --   - 削除: 他に所有者がいないラウンドは全ての状態で消え、利用者のプロフィール・所有者の行・チームの所属・個人のプリセット・認証の行も消える
 --   - 匿名化: 他の所有者が残るラウンドの矢・履歴は残り、利用者の射手は番号を保って紐づけが外れ、
 --     紐づけの解除は射手の変更履歴に記録され、変更履歴の操作者と利用者だけが「削除済みの利用者」に置き換わる
---   - 利用者が唯一の所有者であるチームがあるときの拒否
+--   - 利用者が唯一の管理者であるチームがあるときの拒否
 --   - 再登録と旧トークン、原子性、関数の属性
 --   - 削除の記録(docs/backup.md): 記録先の設定が無い・記録を送れないときの取り消しと、復元で使うpurge_account
 -- 権限(anonとauthenticatedのEXECUTE)は rls_matrix.sql の関数EXECUTE表が固定する。
@@ -84,7 +84,7 @@ as $$
     1 + (select count(*) from public.round_shooter_events where round_id = pg_temp.uid(p_round) and shooter_number = p_number));
 $$;
 
--- チームと、その所属を作る。p_membersは '利用者:役割'(owner、member) の並びである。
+-- チームと、その所属を作る。p_membersは '利用者:役割'(admin、member) の並びである。
 create function pg_temp.mk_team(p_alias text, p_members text[]) returns void
 language sql
 as $$
@@ -173,7 +173,7 @@ select pg_temp.add_owner('X2', 'X', 2);
 select pg_temp.mk_shot('X2', 1, 2, 'X');
 
 -- S: 進行中・完了・論理削除済みの自分だけのラウンドと、紐づかない射手が残るラウンド。
---    Sは、所有者がもう1人いるチームの所有者と、所有者でないチームに所属する。
+--    Sは、管理者がもう1人いるチームの管理者と、管理者でないチームに所属する。
 select pg_temp.mk_round('S1', 'S', 'in_progress');
 select pg_temp.mk_round('S2', 'S', 'completed');
 select pg_temp.mk_round('S3', 'S', 'completed', true);
@@ -186,8 +186,8 @@ select pg_temp.mk_edit(r, 'S') from unnest(array['S1', 'S2', 'S3', 'S4']) as r;
 select pg_temp.mk_assign('S4', 1, 'S', 'S');
 select pg_temp.mk_preset('Sp', 'S');
 select pg_temp.mk_auth_rows('S');
-select pg_temp.mk_team('ST1', array['S:owner', 'W:owner']);
-select pg_temp.mk_team('ST2', array['W:owner', 'S:member']);
+select pg_temp.mk_team('ST1', array['S:admin', 'W:admin']);
+select pg_temp.mk_team('ST2', array['W:admin', 'S:member']);
 insert into public.team_invites (team_id, code) values (pg_temp.uid('ST1'), 'DeleteAccountST1');
 -- Wは自分だけのラウンドも持つ(削除の影響を受けない)。
 select pg_temp.mk_round('W1', 'W');
@@ -229,7 +229,7 @@ select pg_temp.add_owner('R5', 'V');
 select pg_temp.mk_shot('R5', 1, 1, 'A');
 select pg_temp.mk_preset('Ap', 'A');
 select pg_temp.mk_auth_rows('A');
-select pg_temp.mk_team('AT', array['B:owner', 'A:owner']);
+select pg_temp.mk_team('AT', array['B:admin', 'A:admin']);
 
 -- G: Googleだけで作った確認済みの利用者(メールの手段なし。メールの手段を残すトリガーの対象外の形)。
 select pg_temp.mk_user('G', 'google-only@example.test');
@@ -482,7 +482,7 @@ select is_empty(
 select results_eq(
   $$select (select count(*) from public.round_owners where user_id = pg_temp.uid('W')),
       (select count(*) from public.users where id = pg_temp.uid('W')),
-      (select count(*) from public.team_members where user_id = pg_temp.uid('W') and role = 'owner'),
+      (select count(*) from public.team_members where user_id = pg_temp.uid('W') and role = 'admin'),
       (select count(*) from public.teams where id in (pg_temp.uid('ST1'), pg_temp.uid('ST2'))),
       (select count(*) from public.team_invites where team_id = pg_temp.uid('ST1'))$$,
   $$values (1::bigint, 1::bigint, 2::bigint, 2::bigint, 1::bigint)$$,
@@ -769,7 +769,7 @@ select pg_temp.mk_shot('P2', 1, 2, 'P');
 select pg_temp.mk_shot('P2', 2, 1, 'P');
 select pg_temp.mk_edit('P2', 'P');
 select pg_temp.mk_assign('P2', 2, 'P', 'B');
-select pg_temp.mk_team('PT', array['B:owner', 'P:member']);
+select pg_temp.mk_team('PT', array['B:admin', 'P:member']);
 select pg_temp.mk_preset('Pp', 'P');
 select pg_temp.mk_auth_rows('P');
 
@@ -967,14 +967,14 @@ select is(
 );
 
 -- ============================================================
--- A7 利用者が唯一の所有者で、メンバーも1人のチーム
+-- A7 利用者が唯一の管理者で、メンバーも1人のチーム
 -- ============================================================
 
 select pg_temp.mk_user('H');
 select pg_temp.mk_round('H1', 'H');
 select pg_temp.mk_shot('H1', 1, 1, 'H');
 select pg_temp.mk_auth_rows('H');
-select pg_temp.mk_team('HT', array['H:owner']);
+select pg_temp.mk_team('HT', array['H:admin']);
 
 create temp table da_sole_before as select pg_temp.snapshot() as snap;
 select pg_temp.set_log_target(null, null);
@@ -985,18 +985,18 @@ create temp table da_sole_disabled as select pg_temp.call_as(pg_temp.uid('H'), p
 select is(
   (select r from da_sole_unconfigured) || ' ' || (select r from da_sole_disabled),
   'error:23514 error:23514',
-  'チームの所有者が自分1人のチームがあるdelete_accountは23514で拒否し、削除の記録の記録先の設定が無くても同じである'
+  'チームの管理者が自分1人のチームがあるdelete_accountは23514で拒否し、削除の記録の記録先の設定が無くても同じである'
 );
 select throws_ok(
   format('select public.purge_account(%L::uuid)', pg_temp.uid('H')),
   '23514',
   null,
-  'チームの所有者が自分1人のチームがあるpurge_accountは23514で拒否する'
+  'チームの管理者が自分1人のチームがあるpurge_accountは23514で拒否する'
 );
 select is(
   pg_temp.snapshot(),
   (select snap from da_sole_before),
-  'チームの所有者が自分1人のチームによる拒否は、何も変えない'
+  'チームの管理者が自分1人のチームによる拒否は、何も変えない'
 );
 
 -- ============================================================

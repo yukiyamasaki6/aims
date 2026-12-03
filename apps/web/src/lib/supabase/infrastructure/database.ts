@@ -25,14 +25,16 @@ interface QueryBuilder extends FilterBuilder<QueryBuilder> {
   retry(enabled: boolean): PromiseLike<DbResponse>;
 }
 
-interface DeleteBuilder
-  extends FilterBuilder<DeleteBuilder>,
+// 更新と削除のビルダー。
+interface WriteBuilder
+  extends FilterBuilder<WriteBuilder>,
     PromiseLike<DbResponse> {}
 
 type UntypedClient = {
   from(table: string): {
     select(columns: string): QueryBuilder;
-    delete(): DeleteBuilder;
+    update(values: object): WriteBuilder;
+    delete(): WriteBuilder;
   };
   rpc(name: string, args: Record<string, unknown>): PromiseLike<DbResponse>;
 };
@@ -112,6 +114,13 @@ function toResponse({ data, error, status }: DbResponse): DbResponse {
   };
 }
 
+function applyFilters<B extends FilterBuilder<B>>(
+  builder: B,
+  filters: readonly LooseFilter[],
+): B {
+  return filters.reduce(applyFilter, builder);
+}
+
 // 接続は、呼ぶたびに得る(環境変数の欠落は呼び出しの失敗になる)。
 // スキーマ`S`は、使う側が生成した型(`Database["public"]`)の部分集合として宣言する。実行時の写しは変えない。
 export function createSupabaseDatabase<S extends DbSchema = Database["public"]>(
@@ -130,12 +139,17 @@ export function createSupabaseDatabase<S extends DbSchema = Database["public"]>(
       if (query.single === "maybe") builder = builder.maybeSingle();
       return toResponse(await builder.retry(query.retry === true));
     },
+    async update(command: {
+      table: string;
+      values: object;
+      filters: readonly LooseFilter[];
+    }) {
+      const builder = client().from(command.table).update(command.values);
+      return toResponse(await applyFilters(builder, command.filters));
+    },
     async delete(command: { table: string; filters: readonly LooseFilter[] }) {
-      let builder = client().from(command.table).delete();
-      for (const filter of command.filters) {
-        builder = applyFilter(builder, filter);
-      }
-      return toResponse(await builder);
+      const builder = client().from(command.table).delete();
+      return toResponse(await applyFilters(builder, command.filters));
     },
     // 戻り値の型は、生成した型の宣言どおりに返ることを前提にする(実行時の写しは変えない)。
     rpc: async (name: string, args: object) =>

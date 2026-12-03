@@ -344,6 +344,28 @@ describe("削除画面のコード入力", () => {
     expect(h.page.replace).not.toHaveBeenCalled();
     expect(h.onBusyChange).toHaveBeenLastCalledWith(false);
   });
+  it("管理者が自分1人のチームがあるために削除を断られると、意思確認へ戻って解消の方法を含む専用の文言を示し、その他の失敗の文言は出さない(文言)", async () => {
+    // Given
+    const h = setup();
+    h.account.delete.mockResolvedValue({ kind: "sole-team-admin" });
+    const user = userEvent.setup();
+    await enterCode(user);
+    // When
+    await confirmWithCode(user);
+    // Then
+    expect(
+      await screen.findByText(
+        "管理者が自分1人のチームがあるため、アカウントを削除できません。ほかのメンバーを管理者にするか、チームを削除してください。",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(authText("failure.other"))).toBeNull();
+    expect(noticeIsShown()).toBe(true);
+    expect(
+      screen.queryByPlaceholderText(authText("otpCodePlaceholder")),
+    ).toBeNull();
+    expect(h.eraser.erase).not.toHaveBeenCalled();
+    expect(h.page.replace).not.toHaveBeenCalled();
+  });
   it("確認応答の後に現在メールが変わっていると、削除を呼ばず、意思確認へ戻ってその他の失敗を示す", async () => {
     // Given
     const h = setup();

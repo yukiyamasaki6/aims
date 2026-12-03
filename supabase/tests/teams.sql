@@ -1,9 +1,9 @@
--- チームの作成、招待コードと加入、チームの所有者の操作、脱退、削除と、利用者の名前の振る舞いを確認する。
+-- チームの作成、招待コードと加入、チームの管理者の操作、脱退、削除と、利用者の名前の振る舞いを確認する。
 -- 認可と拒否の組合せはrpc_matrix.sql、閲覧と権限はrls_matrix.sql、アカウント削除との関係はdelete_account.sqlで固定している。
 
 begin;
 
-select plan(12);
+select plan(16);
 
 create temp table tm_id (alias text primary key, id uuid not null);
 insert into tm_id (alias, id) values
@@ -37,10 +37,10 @@ exception when others then
 end;
 $$;
 
--- 呼び出し元がチームを作り、別名を付ける。
-create function pg_temp.mk_team(p_alias text) returns void
+-- 呼び出し元がIDを渡してチームを作り、返り値のIDに別名を付ける。
+create function pg_temp.mk_team(p_alias text, p_id uuid) returns void
 language sql
-as $$ insert into tm_id (alias, id) values (p_alias, public.create_team(p_alias)) $$;
+as $$ insert into tm_id (alias, id) values (p_alias, public.create_team(p_id, p_alias)) $$;
 
 -- チームの所属を 利用者:役割 で利用者の順に表す。
 create function pg_temp.members(p_team text) returns text
@@ -108,12 +108,12 @@ update public.users set name = 'C' where id = pg_temp.id('C');
 -- ============================================================
 
 select pg_temp.act('A');
-select pg_temp.mk_team('T1');
-select pg_temp.mk_team('T2');
+select pg_temp.mk_team('T1', 'a7000000-0000-0000-0000-000000000301');
+select pg_temp.mk_team('T2', 'a7000000-0000-0000-0000-000000000302');
 select is(
-  array[pg_temp.members('T1'), pg_temp.rows('T1')],
-  array['A:owner', 'teams=1 members=1 codes=0'],
-  'チームを作ると、作った人がチームの所有者になり、招待コードは無い'
+  array[pg_temp.id('T1')::text, pg_temp.members('T1'), pg_temp.rows('T1')],
+  array['a7000000-0000-0000-0000-000000000301', 'A:admin', 'teams=1 members=1 codes=0'],
+  'チームを作ると、渡したIDが返り、作った人がチームの管理者になり、招待コードは無い'
 );
 
 insert into tm_code select 'T1', public.issue_team_invite_code(pg_temp.id('T1'));
@@ -137,8 +137,8 @@ select is(
 );
 select is(
   array[pg_temp.members('T1'), pg_temp.members('T2')],
-  array['A:owner B:member', 'A:owner B:member'],
-  '加入するとすぐ所有者でないメンバーになり、複数のチームに所属できる'
+  array['A:admin B:member', 'A:admin B:member'],
+  '加入するとすぐ管理者でないメンバーになり、複数のチームに所属できる'
 );
 
 select pg_temp.act('A');
@@ -149,15 +149,15 @@ select is(
     pg_temp.code(format('select public.join_team(%L)', (select code from tm_code where team = 'T1'))),
     pg_temp.members('T1')
   ],
-  array['PT403', 'A:owner B:member'],
+  array['PT403', 'A:admin B:member'],
   '削除した招待コードでは加入できず、所属は増えない'
 );
 
 -- ============================================================
--- チームの所有者の操作
+-- チームの管理者の操作
 -- ============================================================
 
--- T2にCを加え、A(所有者)、B・C(メンバー)にする。
+-- T2にCを加え、A(管理者)、B・C(メンバー)にする。
 select public.join_team((select code from tm_code where team = 'T2'));
 
 -- 操作を指定の利用者で呼び、呼んだ後の所属を返す。
@@ -183,27 +183,27 @@ as $$ select pg_temp.after(p_actor, format('select public.remove_team_member(%L,
 
 select is(
   array[
-    pg_temp.set_role('A', 'B', 'owner'),
-    pg_temp.set_role('B', 'C', 'owner'),
+    pg_temp.set_role('A', 'B', 'admin'),
+    pg_temp.set_role('B', 'C', 'admin'),
     pg_temp.set_role('B', 'C', 'member'),
-    pg_temp.set_role('B', 'C', 'owner'),
+    pg_temp.set_role('B', 'C', 'admin'),
     pg_temp.remove('B', 'C', 'T2'),
     pg_temp.set_role('A', 'A', 'member')
   ],
   array[
-    'A:owner B:owner C:member',
-    'A:owner B:owner C:owner',
-    'A:owner B:owner C:member',
-    'A:owner B:owner C:owner',
-    'A:owner B:owner',
-    'A:member B:owner'
+    'A:admin B:admin C:member',
+    'A:admin B:admin C:admin',
+    'A:admin B:admin C:member',
+    'A:admin B:admin C:admin',
+    'A:admin B:admin',
+    'A:member B:admin'
   ],
-  'チームの所有者は、メンバーを所有者にし、他の所有者をメンバーに戻すか外し、自分もメンバーに戻れる'
+  'チームの管理者は、メンバーを管理者にし、他の管理者をメンバーに戻すか外し、自分もメンバーに戻れる'
 );
 
--- Aは、他にメンバー(B)がいるT1と、自分1人のT3の、唯一の所有者である。
+-- Aは、他にメンバー(B)がいるT1と、自分1人のT3の、唯一の管理者である。
 select pg_temp.act('A');
-select pg_temp.mk_team('T3');
+select pg_temp.mk_team('T3', 'a7000000-0000-0000-0000-000000000303');
 select is(
   array[
     pg_temp.remove('A', 'A', 'T1'),
@@ -212,9 +212,68 @@ select is(
     pg_temp.after('A', format('select public.set_team_member_role(%L, %L, ''member'')', pg_temp.id('T3'), pg_temp.id('A')), 'T3'),
     pg_temp.members('T1'), pg_temp.members('T3')
   ],
-  array['23514', '23514', '23514', '23514', 'A:owner B:member', 'A:owner'],
-  'チームの所有者が自分1人のときは、脱退もメンバーに戻ることもできない'
+  array['23514', '23514', '23514', '23514', 'A:admin B:member', 'A:admin'],
+  'チームの管理者が自分1人のときは、脱退もメンバーに戻ることもできない'
 );
+
+-- 文を実行し、拒否されたときはSQLERRM、受け付けたときはokを返す。
+create function pg_temp.message(p_sql text) returns text
+language plpgsql
+as $$
+begin
+  execute p_sql;
+  return 'ok';
+exception when others then
+  return sqlerrm;
+end;
+$$;
+
+select is(
+  array[
+    pg_temp.message(format('select public.remove_team_member(%L, %L)', pg_temp.id('T3'), pg_temp.id('A'))),
+    pg_temp.message(format('select public.set_team_member_role(%L, %L, ''member'')', pg_temp.id('T3'), pg_temp.id('A')))
+  ],
+  array['team_admin_required', 'team_admin_required'],
+  '管理者が自分1人のときの脱退とメンバーに戻る操作の拒否は、管理者が1人以上必要という識別子である'
+);
+
+-- errcodeごとの代表。管理者でない利用者の変更(PT403)と、不正な名前(PT422)の文は、英語の識別子である。
+select pg_temp.act('B');
+select is(
+  pg_temp.message(format('select public.rename_team(%L, %L)', pg_temp.id('T1'), 'X')),
+  'team_admin_forbidden',
+  'チームの管理者でない利用者のチーム名の変更の拒否(PT403)は、team_admin_forbiddenである'
+);
+select pg_temp.act('A');
+select is(
+  pg_temp.message(format('select public.rename_team(%L, %L)', pg_temp.id('T1'), '')),
+  'team_rename_invalid',
+  '空のチーム名への変更の拒否(PT422)は、team_rename_invalidである'
+);
+
+-- 権限の値の制約。旧い値ownerは、列の制約が拒否する。関数の持ち主が更新の権限を持つように、ロールを戻して作る。
+reset role;
+create function pg_temp.raw_role(p_role text) returns text
+language plpgsql security definer
+as $$
+declare
+  v_constraint text;
+begin
+  update public.team_members set role = p_role
+  where team_id = pg_temp.id('T1') and user_id = pg_temp.id('B');
+  return 'ok';
+exception when others then
+  get stacked diagnostics v_constraint = constraint_name;
+  return sqlstate || ' ' || coalesce(v_constraint, '');
+end;
+$$;
+
+select is(
+  array[pg_temp.raw_role('owner'), pg_temp.members('T1')],
+  array['23514 team_members_role_check', 'A:admin B:member'],
+  '権限の値にownerを入れると、team_members_role_checkで拒否され、所属は変わらない'
+);
+set local role authenticated;
 
 -- ============================================================
 -- チームの削除
@@ -257,7 +316,7 @@ set constraints all deferred;
 select is(
   array[pg_temp.rows('T1'), pg_temp.rows('T2')],
   array['teams=0 members=0 codes=0', 'teams=1 members=2 codes=1'],
-  '唯一の所有者がチームを削除すると、そのチームの所属と招待コードが消え、他のチームは残る'
+  '唯一の管理者がチームを削除すると、そのチームの所属と招待コードが消え、他のチームは残る'
 );
 select is(pg_temp.round_rows(), (select rows from tm_before), 'チームを削除しても、メンバーのラウンドは変わらない');
 

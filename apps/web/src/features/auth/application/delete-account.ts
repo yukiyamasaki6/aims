@@ -24,7 +24,10 @@ export type DeleteAccountAuthenticator = SessionReader &
   EmailOtpAuthenticator & {
     readCurrentAccount(): Promise<CurrentAccountResult>;
   };
-export type AccountDeletionResult = { kind: "deleted" } | { kind: "failed" };
+export type AccountDeletionResult =
+  | { kind: "deleted" }
+  | { kind: "sole-team-admin" }
+  | { kind: "failed" };
 export type AccountDeletion = {
   delete(expectedUserId: string): Promise<AccountDeletionResult>;
 };
@@ -55,8 +58,11 @@ function showFailure(view: View, failure: AuthFailure) {
 }
 
 // コード確認に成功した後の失敗。意思確認へ戻す。
-function returnWithFailure(view: View) {
-  settle(view, { type: "returnedWithFailure" });
+function returnWithFailure(
+  view: View,
+  failure: "soleTeamAdmin" | "other" = "other",
+) {
+  settle(view, { type: "returnedWithFailure", failure });
 }
 
 async function currentAccount(authenticator: DeleteAccountAuthenticator) {
@@ -109,7 +115,10 @@ async function deleteCurrent(
   hold.disarm();
   if (result.kind === "deleted")
     return finish(dependencies.eraser, hold, view, userId);
-  returnWithFailure(view);
+  returnWithFailure(
+    view,
+    result.kind === "sole-team-admin" ? "soleTeamAdmin" : "other",
+  );
   await hold.release();
 }
 

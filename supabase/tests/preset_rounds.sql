@@ -26,7 +26,7 @@ insert into auth.users (id) values ('cccccccc-cccc-cccc-cccc-cccccccccccc');
 -- AとBは同じチームで、Cはどのチームにも属さない。
 insert into public.teams (id, name) values ('dddddddd-dddd-dddd-dddd-dddddddddddd', 'Preset Team');
 insert into public.team_members (team_id, user_id, role) values
-  ('dddddddd-dddd-dddd-dddd-dddddddddddd', '11111111-1111-1111-1111-111111111111', 'owner'),
+  ('dddddddd-dddd-dddd-dddd-dddddddddddd', '11111111-1111-1111-1111-111111111111', 'admin'),
   ('dddddddd-dddd-dddd-dddd-dddddddddddd', '99999999-9999-9999-9999-999999999999', 'member');
 
 set local role authenticated;

@@ -44,7 +44,7 @@ function renderAccount(
 }
 
 describe("SettingsAccount", () => {
-  it("メールアドレス、Google認証、アカウント削除、サインアウトの順に4行を並べる", () => {
+  it("メールアドレス、Google認証、サインアウト、アカウント削除の順に4行を並べる", () => {
     // Given
     // When
     const { container } = renderAccount();
@@ -57,9 +57,8 @@ describe("SettingsAccount", () => {
       settingsText("emailChange"),
       settingsText("googleRow"),
       googleRowText,
-      settingsText("deleteAccountRow"),
-      settingsText("deleteAccountAction"),
       authText("signOut"),
+      settingsText("deleteAccountRow"),
     ].map((part) => text.indexOf(part));
     expect(positions.every((position) => position >= 0)).toBe(true);
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
@@ -119,7 +118,7 @@ describe("SettingsAccount", () => {
 
   it.each([
     ["emailChange", "email", CHANGE_EMAIL_HASH],
-    ["deleteAccountAction", "delete-account", DELETE_ACCOUNT_HASH],
+    ["deleteAccountRow", "delete-account", DELETE_ACCOUNT_HASH],
   ] as const)(
     "%sのリンクは経路表のハッシュを持ち、押すと既定の動作を止めて%sで移る操作を呼ぶ",
     async (textKey, view, hash) => {

@@ -4,10 +4,14 @@ import {
   DELETE_ACCOUNT_HASH,
   FRAME_PATHS,
   frameHtmlOf,
+  NEW_TEAM_PATH,
   roundPath,
   SETTINGS_ACCOUNT_HASH,
   SETTINGS_HASH,
   shellUrlOf,
+  TEAM_FRAME_PATH,
+  TEAMS_PATH,
+  teamPath,
 } from "./routes";
 
 describe("routes", () => {
@@ -48,6 +52,23 @@ describe("routes", () => {
           "/rounds/_",
         ]),
       );
+    });
+  });
+
+  describe("チームの経路", () => {
+    it("チームの一覧、チームの追加、チームのIDから作る画面、全チーム共通の枠の経路を持つ", () => {
+      // Given
+
+      // When
+      const paths = [
+        TEAMS_PATH,
+        NEW_TEAM_PATH,
+        teamPath("abc"),
+        TEAM_FRAME_PATH,
+      ];
+
+      // Then
+      expect(paths).toEqual(["/teams", "/teams/new", "/teams/abc", "/teams/_"]);
     });
   });
 

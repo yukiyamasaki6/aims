@@ -61,6 +61,9 @@ function makeDatabase(responses: Responses) {
       const source = responses.rounds;
       return typeof source === "function" ? source(roundsCount++) : source;
     },
+    async update() {
+      throw new Error("取得は更新を使わない");
+    },
     async delete() {
       throw new Error("取得は削除を使わない");
     },

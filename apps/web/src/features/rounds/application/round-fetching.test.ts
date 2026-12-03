@@ -341,6 +341,9 @@ describe("fetchRoundDetail", () => {
     };
     const database: DatabaseGateway<RoundsDbSchema> = {
       select: async (query) => rows[query.table],
+      update: async () => {
+        throw new Error("使わない");
+      },
       delete: async () => {
         throw new Error("使わない");
       },

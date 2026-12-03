@@ -21,6 +21,8 @@ export const authMessages = {
       google_only_address:
         "このメールアドレスはGoogleアカウントで登録されています。",
       google_link_taken: "このGoogleアカウントは既に使用されています。",
+      soleTeamAdmin:
+        "管理者が自分1人のチームがあるため、アカウントを削除できません。ほかのメンバーを管理者にするか、チームを削除してください。",
       other: "エラーが発生しました。しばらくしてから再度お試しください。",
     } satisfies Record<AuthFailureKind, string>,
     // 入力の誤りの種類。欄ごとに持つ。

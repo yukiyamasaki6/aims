@@ -23,6 +23,7 @@ import {
 const introductionText = translatorFor("introduction");
 const navigationText = translatorFor("navigation");
 const roundsText = translatorFor("rounds");
+const teamsText = translatorFor("teams");
 
 // supabase/config.tomlのjwt_expiry（3600秒）を越える時間。
 const PAST_JWT_EXPIRY_MS = 3_600_000 + 60_000;
@@ -53,6 +54,24 @@ test.describe("認証済み", () => {
     await expect(
       page.getByRole("heading", { name: introductionText("catch") }),
     ).toBeVisible();
+  });
+
+  test("ラウンドの開始画面でレフトパネルのチームの項目を押すと、ユーザー名を決めていない利用者は追加の画面へ移り、設定の入力が表示される", async ({
+    page,
+  }) => {
+    await page.goto("/rounds/new");
+    await waitForHydration(page);
+
+    await page
+      .getByRole("link", { name: navigationText("leftPanelTeams") })
+      .click();
+
+    await expect(page).toHaveURL(/\/teams\/new$/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: teamsText("title") }),
+    ).toBeVisible();
+    // 共有の利用者はユーザー名を決めていないため、設定の入力が表示される。
+    await expect(page.getByText(teamsText("userNameSetup"))).toBeVisible();
   });
 
   test("ラウンドの開始画面でレフトパネルのホームの項目を押すと、ホームへ移動する", async ({

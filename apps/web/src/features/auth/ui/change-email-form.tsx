@@ -9,6 +9,7 @@ import {
   useId,
   useState,
 } from "react";
+import { FieldError } from "@/components/field-error";
 import { ScreenFrame } from "@/components/screen-frame";
 import { BusyButton } from "@/components/ui/busy-button";
 import { Input } from "@/components/ui/input";
@@ -22,7 +23,6 @@ import {
   changeEmailReducer,
   initialChangeEmailFlow,
 } from "../domain/change-email-flow";
-import { AuthField } from "./auth-field";
 import { ResendSection } from "./otp-code-step";
 import { SettingsBackLink } from "./settings-back-link";
 import { Turnstile, type TurnstileReset } from "./turnstile";
@@ -254,7 +254,7 @@ function CodeField({
       <label htmlFor={inputId} className="break-all text-sm font-medium">
         {label}
       </label>
-      <AuthField
+      <FieldError
         errorId={`${ID_PREFIX}-${field}-error`}
         error={texts.fieldError(field, flow.fieldErrors[field])}
       >
@@ -271,7 +271,7 @@ function CodeField({
             {...aria}
           />
         )}
-      </AuthField>
+      </FieldError>
     </div>
   );
 }
@@ -311,7 +311,7 @@ function EmailStep({
         data-hydrated={hydrated}
         className="flex w-full flex-col gap-3"
       >
-        <AuthField
+        <FieldError
           errorId={`${ID_PREFIX}-email-error`}
           error={texts.fieldError("email", flow.fieldErrors.email)}
         >
@@ -326,7 +326,7 @@ function EmailStep({
               {...aria}
             />
           )}
-        </AuthField>
+        </FieldError>
         <BusyButton type="submit" busy={flow.pending === "request"}>
           {t("otpSendCode")}
         </BusyButton>
