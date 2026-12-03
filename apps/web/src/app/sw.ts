@@ -4,6 +4,7 @@ import { Serwist } from "serwist";
 import { precacheGuard } from "@/features/offline-pwa/infrastructure/precache-guard";
 import { createRuntimeCaching } from "@/features/offline-pwa/infrastructure/runtime-caching";
 import { roundFramePathOf } from "@/features/rounds/domain/round-routes";
+import { teamFramePathOf } from "@/features/teams/domain/team-routes";
 import { OFFLINE_PATH, shellUrlOf } from "@/routes";
 
 declare global {
@@ -26,7 +27,7 @@ const serwist: Serwist = new Serwist({
   },
   runtimeCaching: createRuntimeCaching({
     frameUrlOf: (pathname) => {
-      const framePath = roundFramePathOf(pathname);
+      const framePath = roundFramePathOf(pathname) ?? teamFramePathOf(pathname);
       return framePath === null ? null : shellUrlOf(framePath);
     },
     // serwistは生成の後に参照する(ハンドラは生成の後にだけ呼ばれる)。

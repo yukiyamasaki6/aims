@@ -97,8 +97,41 @@ describe("localRoundsList", () => {
         bowType: "recurve",
         total: 0,
         distances: [],
+        owned: true,
+        ownerNames: [],
       },
     ]);
+  });
+
+  it("読むだけの入力中のラウンドを含めない", () => {
+    // Given
+    const owned = roundBase({ name: "自分" });
+    const teammate = roundBase({ name: "仲間" });
+    const snapshots = new Map([
+      ["r-owned", { base: { startedAt: 1, base: owned }, operations: [] }],
+      [
+        "r-teammate",
+        {
+          base: {
+            startedAt: 1,
+            base: {
+              ...teammate,
+              tables: {
+                ...teammate.tables,
+                round: { ...teammate.tables.round, readOnly: true },
+              },
+            },
+          },
+          operations: [],
+        },
+      ],
+    ]);
+
+    // When
+    const { inProgress } = localRoundsList(snapshots);
+
+    // Then
+    expect(inProgress.map((item) => item.id)).toEqual(["r-owned"]);
   });
 
   it("作成が未確定で記録した矢の点数を、合計に含める", () => {
@@ -137,6 +170,8 @@ describe("localRoundsList", () => {
         bowType: "compound",
         total: 19,
         distances: [{ distance: 18, isMarked: true, total: 19 }],
+        owned: true,
+        ownerNames: [],
       },
     ]);
   });
@@ -266,13 +301,15 @@ describe("localRoundsList: 的に無い点数", () => {
         bowType: "compound",
         total: 17,
         distances: [{ distance: 18, isMarked: true, total: 17 }],
+        owned: true,
+        ownerNames: [],
       },
     ]);
   });
 });
 
 describe("roundsPageOf: ラウンド単位の項目", () => {
-  it("サーバーの応答の列を、画面の名前(roundDate、format、bowType、total、距離ごとの小計)へ写す", () => {
+  it("サーバーの応答の列を、画面の名前(roundDate、format、bowType、total、距離ごとの小計、owned、ownerNames)へ写す", () => {
     // Given
     const summary: ServerRoundSummary = {
       id: "round-2",
@@ -285,6 +322,8 @@ describe("roundsPageOf: ラウンド単位の項目", () => {
         { distance: 18, is_marked: true, total: 400 },
         { distance: null, is_marked: false, total: 240 },
       ],
+      owned: false,
+      owner_names: ["佐藤", "鈴木"],
     };
 
     // When
@@ -302,6 +341,8 @@ describe("roundsPageOf: ラウンド単位の項目", () => {
         { distance: 18, isMarked: true, total: 400 },
         { distance: null, isMarked: false, total: 240 },
       ],
+      owned: false,
+      ownerNames: ["佐藤", "鈴木"],
     });
   });
 });
@@ -315,6 +356,8 @@ describe("roundsPageOf", () => {
     bow_type: "recurve",
     total: 500,
     distances: [],
+    owned: true,
+    owner_names: [],
   });
 
   it("サーバーの順のまま項目にし、続きの有無と、返した最後のラウンドのIDを起点にする", () => {
@@ -353,6 +396,7 @@ describe("roundsPageOf: 距離単位", () => {
     distance,
     is_marked: distance !== null,
     total: 300,
+    owner_names: [`${id}の所有者`],
   });
 
   it("サーバーの応答の列を画面の名前へ写し、距離がnullならnullのまま写す", () => {
@@ -377,6 +421,7 @@ describe("roundsPageOf: 距離単位", () => {
         distance: 50,
         isMarked: true,
         total: 300,
+        ownerNames: ["d-1の所有者"],
       },
       {
         id: "d-2",
@@ -388,6 +433,7 @@ describe("roundsPageOf: 距離単位", () => {
         distance: null,
         isMarked: false,
         total: 300,
+        ownerNames: ["d-2の所有者"],
       },
     ]);
   });
@@ -428,6 +474,8 @@ const entry = (id: string): RoundListItem => ({
   bowType: "recurve",
   total: 500,
   distances: [{ distance: 70, isMarked: true, total: 500 }],
+  owned: true,
+  ownerNames: [],
 });
 const distanceEntry = (id: string, roundId: string): DistanceListItem => ({
   id,
@@ -439,6 +487,7 @@ const distanceEntry = (id: string, roundId: string): DistanceListItem => ({
   distance: 50,
   isMarked: true,
   total: 500,
+  ownerNames: [],
 });
 
 describe("roundIdOfItem", () => {

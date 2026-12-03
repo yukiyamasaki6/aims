@@ -3,7 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useCardFit } from "./use-card-fit";
 
 const texts = { format: "屋外", bow: "リカーブ" };
-const fonts = { date: { fontSize: "14px" }, tag: { fontSize: "11px" } };
+const fonts = {
+  date: { fontSize: "14px" },
+  name: { fontSize: "10px" },
+  owner: { fontSize: "13px" },
+  tag: { fontSize: "11px" },
+};
 
 const renders = { count: 0 };
 
@@ -12,6 +17,8 @@ function Probe({ label = texts }: { label?: typeof texts }) {
   renders.count += 1;
   const { ref, metrics } = useCardFit(label, {
     date: { ...fonts.date },
+    name: { ...fonts.name },
+    owner: { ...fonts.owner },
     tag: { ...fonts.tag },
   });
   return (
@@ -70,8 +77,39 @@ describe("useCardFit", () => {
       available: 276,
       date: 42,
       nameMin: 42,
+      ownerMin: 42,
       format: 42,
       bow: 42,
+    });
+  });
+
+  it("日付・ラウンド名の最小の幅・所有者の名前の列の幅・タグを、それぞれの文字の大きさの指定で測る", () => {
+    // Given
+    stubLayout(300, 0);
+    const widthByFont: Record<string, number> = {
+      [fonts.date.fontSize]: 10,
+      [fonts.name.fontSize]: 20,
+      [fonts.owner.fontSize]: 30,
+      [fonts.tag.fontSize]: 40,
+    };
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        return { width: widthByFont[this.style.fontSize] ?? 0 } as DOMRect;
+      },
+    );
+
+    // When
+    render(<Probe />);
+
+    // Then
+    const metrics = JSON.parse(shown() ?? "");
+    const margin = metrics.date - 10;
+    expect(metrics).toMatchObject({
+      date: 10 + margin,
+      nameMin: 20 + margin,
+      ownerMin: 30 + margin,
+      format: 40 + margin,
+      bow: 40 + margin,
     });
   });
 

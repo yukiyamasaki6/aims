@@ -53,7 +53,8 @@ export function useScorecard(options: ScorecardOptions) {
   const mountedRef = useMountedRef();
   const sync = { state: screen.state, append };
   const { distances } = sync.state;
-  const inProgress = isRoundInProgress(sync.state);
+  // 読むだけのラウンドは、入力中でも矢を指さず、設定のダイアログを開かない。
+  const inProgress = isRoundInProgress(sync.state) && !sync.state.readOnly;
 
   const { pointer, keypad, history, input } = useScorecardInput(
     sync,

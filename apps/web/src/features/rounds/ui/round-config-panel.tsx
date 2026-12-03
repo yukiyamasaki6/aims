@@ -2,7 +2,12 @@
 
 import { ChevronRight } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type Dispatch, type SetStateAction, useState } from "react";
+import {
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+  useState,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -36,6 +41,27 @@ function useSummaryText(config: RoundConfig): string {
   ]
     .filter((part) => part !== "")
     .join(" / ");
+}
+
+// 要約を載せるカードの枠。
+function SummaryCard({ children }: { children: ReactNode }) {
+  return (
+    <div className="rounded-t-xl border-x border-t bg-card text-card-foreground shadow-sm [clip-path:inset(-8px_-8px_0_-8px)]">
+      {children}
+    </div>
+  );
+}
+
+// 読むだけの設定のカード。要約だけを出し、押せない。
+export function ReadOnlyRoundConfig({ config }: { config: RoundConfig }) {
+  const summary = useSummaryText(config);
+  return (
+    <SummaryCard>
+      <p data-testid="round-config-summary" className="truncate p-3 text-sm">
+        {summary}
+      </p>
+    </SummaryCard>
+  );
 }
 
 // ラウンドの設定のカード。
@@ -93,7 +119,7 @@ export function RoundConfigPanel({
 
   return (
     <>
-      <div className="rounded-t-xl border-x border-t bg-card text-card-foreground shadow-sm [clip-path:inset(-8px_-8px_0_-8px)]">
+      <SummaryCard>
         <button
           type="button"
           data-testid="round-config-summary"
@@ -103,7 +129,7 @@ export function RoundConfigPanel({
           <span className="truncate">{summary}</span>
           <ChevronRight className="size-4 shrink-0" />
         </button>
-      </div>
+      </SummaryCard>
 
       <Dialog
         open={expanded}

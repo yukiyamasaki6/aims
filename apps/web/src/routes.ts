@@ -59,16 +59,19 @@ export function teamPath(teamId: string): string {
   return `${TEAMS_PATH}/${teamId}`;
 }
 
-// チームの画面は、全てのチームで同じ静的な枠で配る。枠の配布(FRAME_PATHS)には含めない。
+// チームの画面は、全てのチームで同じ静的な枠(プレースホルダーのIDで描く)で配る。
 export const TEAM_FRAME_ID = "_";
 export const TEAM_FRAME_PATH = `${TEAMS_PATH}/${TEAM_FRAME_ID}`;
 
-// 全ての画面の枠の経路。ラウンドのホーム、履歴、ラウンドの開始画面、詳細の4つ。
+// 全ての画面の枠の経路。ラウンドのホーム、履歴、ラウンドの開始画面、詳細の4つと、チームの一覧、追加、チームの画面の3つ。
 export const FRAME_PATHS: string[] = [
   ROUNDS_HOME_PATH,
   ROUNDS_HISTORY_PATH,
   NEW_ROUND_PATH,
   ROUND_FRAME_PATH,
+  TEAMS_PATH,
+  NEW_TEAM_PATH,
+  TEAM_FRAME_PATH,
 ];
 
 // 設定パネルの表示を表すURLのハッシュ。設定はパスを持たず、ログイン後の画面の上に重ねる。

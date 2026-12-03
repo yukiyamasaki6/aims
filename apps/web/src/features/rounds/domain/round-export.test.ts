@@ -54,7 +54,7 @@ function columnsOf(rows: string[][], ...columns: CsvColumn[]): string[][] {
 }
 
 describe("roundExportHeaderOf", () => {
-  it("見出しは、20列の名前を要件の順に固定の文字列で1行にし、CRLFで終える", () => {
+  it("見出しは、22列の名前を要件の順に固定の文字列で1行にし、CRLFで終える", () => {
     // Given
 
     // When
@@ -63,21 +63,24 @@ describe("roundExportHeaderOf", () => {
     // Then
     // 先頭のBOMは、applicationのテストがファイルのバイト列で確かめる。
     expect(header.replace(/^\uFEFF/, "")).toBe(
-      "round_number,date,name,format,bow_type,round_total,distance_number,is_marked,distance,size,placement,rings,arrows_per_end,total_ends,distance_total,end_number,end_total,shot_number,score_str,score_int\r\n",
+      "round_number,date,name,format,bow_type,round_total,distance_number,is_marked,distance,size,placement,rings,arrows_per_end,total_ends,distance_total,end_number,end_total,shot_number,score_str,score_int,shooter_number,shooter_name\r\n",
     );
   });
 });
 
 describe("roundExportItemCsvOf", () => {
   describe("列と値", () => {
-    it("矢1本を1行にし、20列に保存値を要件の順に並べて、属性を反復し、番号を詰めず、内部IDを出さない", () => {
+    it("矢1本を1行にし、22列に保存値を要件の順に並べて、属性を反復し、射手の番号と名前は矢ごとの値を出し、番号を詰めず、内部IDを出さない", () => {
       // Given
       const item = exportItem("round-id-1", {
         name: "練習",
         distances: [
           exportDistance(1, {
             targetFaceId: FACE_122.id,
-            shots: [exportShot(1, 2, "X"), exportShot(1, 5, "9")],
+            shots: [
+              exportShot(1, 2, "X", { shooterNumber: 3, shooterName: "佐藤" }),
+              exportShot(1, 5, "9", { shooterNumber: 2, shooterName: null }),
+            ],
           }),
           exportDistance(2, {
             distance: 50,
@@ -100,9 +103,9 @@ describe("roundExportItemCsvOf", () => {
         ...["2", "true", "50", "80", "single", bands, "6", "6", "0"],
       ];
       expect(parseCsv(text)).toEqual([
-        [...common, ...first, "1", "19", "2", "X", "10"],
-        [...common, ...first, "1", "19", "5", "9", "9"],
-        [...common, ...second, "6", "0", "1", "M", "0"],
+        [...common, ...first, "1", "19", "2", "X", "10", "3", "佐藤"],
+        [...common, ...first, "1", "19", "5", "9", "9", "2", ""],
+        [...common, ...second, "6", "0", "1", "M", "0", "1", ""],
       ]);
       expect(text.endsWith("\r\n")).toBe(true);
       expect(text.split("\r\n")).toHaveLength(4);
@@ -190,7 +193,7 @@ describe("roundExportItemCsvOf", () => {
   describe("矢や距離がない項目", () => {
     it.each([
       [
-        "矢のない距離は、end_numberからscore_intまでを空欄にしてdistance_totalが0の",
+        "矢のない距離は、end_numberからshooter_nameまでを空欄にしてdistance_totalが0の",
         [exportDistance(1, { distance: 50, targetFaceId: FACE_80.id })],
         [
           "0",
@@ -203,13 +206,13 @@ describe("roundExportItemCsvOf", () => {
           "6",
           "6",
           "0",
-          ...Array<string>(5).fill(""),
+          ...Array<string>(7).fill(""),
         ],
       ],
       [
-        "距離のないラウンドは、distance_numberからscore_intまでを空欄にしてround_totalが0の",
+        "距離のないラウンドは、distance_numberからshooter_nameまでを空欄にしてround_totalが0の",
         [],
-        ["0", ...Array<string>(14).fill("")],
+        ["0", ...Array<string>(16).fill("")],
       ],
     ])("%s1行を残す", (_, distances, expected) => {
       // Given
@@ -299,6 +302,31 @@ describe("roundExportItemCsvOf", () => {
         // Then
         expect(columnsOf(rows, "size", "placement", "rings")).toEqual([
           [size, placement, rings],
+        ]);
+      },
+    );
+  });
+
+  describe("射手の名前", () => {
+    it.each(["佐藤,花子", '佐藤"花子"', "佐藤\n花子", "佐藤\r\n花子"])(
+      "区切り、引用符、改行を含む名前「%s」は、原文のまま読み戻せる",
+      (shooterName) => {
+        // Given
+        const item = exportItem("round-1", {
+          distances: [
+            exportDistance(1, {
+              shots: [exportShot(1, 1, "X", { shooterNumber: 1, shooterName })],
+            }),
+          ],
+        });
+
+        // When
+        const rows = rowsOf(item);
+
+        // Then
+        expect(rows).toHaveLength(1);
+        expect(columnsOf(rows, "shooter_number", "shooter_name")).toEqual([
+          ["1", shooterName],
         ]);
       },
     );

@@ -6,11 +6,12 @@ import {
   useState,
 } from "react";
 
-// カードの実際の寸法。availableは、枠と左右の余白を除いた、列を並べられる幅。dateは日付の文字の幅(カードによらない基準の文字で測る)、nameMinはラウンド名の最小の幅(全角4文字)、format・bowはタグの文字の幅。
+// カードの実際の寸法。availableは、枠と左右の余白を除いた、列を並べられる幅。dateは日付の文字の幅(カードによらない基準の文字で測る)、nameMinはラウンド名の最小の幅(全角4文字)、ownerMinは所有者の名前の列の幅(全角4文字)、format・bowはタグの文字の幅。
 interface CardMetrics {
   available: number;
   date: number;
   nameMin: number;
+  ownerMin: number;
   format: number;
   bow: number;
 }
@@ -22,6 +23,8 @@ export interface CardTexts {
 
 export interface CardFonts {
   date: CSSProperties;
+  name: CSSProperties;
+  owner: CSSProperties;
   tag: CSSProperties;
 }
 
@@ -58,7 +61,8 @@ function measureCard(
   return {
     available: Math.floor(element.clientWidth - padding),
     date: textWidth(element, fonts.date, DATE_REFERENCE),
-    nameMin: textWidth(element, fonts.date, NAME_REFERENCE),
+    nameMin: textWidth(element, fonts.name, NAME_REFERENCE),
+    ownerMin: textWidth(element, fonts.owner, NAME_REFERENCE),
     format: textWidth(element, fonts.tag, texts.format),
     bow: textWidth(element, fonts.tag, texts.bow),
   };
@@ -72,6 +76,7 @@ function sameMetrics(a: CardMetrics | null, b: CardMetrics | null): boolean {
       a.available === b.available &&
       a.date === b.date &&
       a.nameMin === b.nameMin &&
+      a.ownerMin === b.ownerMin &&
       a.format === b.format &&
       a.bow === b.bow)
   );

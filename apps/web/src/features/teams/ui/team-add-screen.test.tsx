@@ -40,13 +40,9 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-// `/teams`配下のレイアウトと同じく、ユーザー名の確認の下で、名前を決めている利用者として描く。
+// 名前を決めている利用者として描く。
 async function show(options: Options = {}, arrange?: Arrange) {
-  const rig = renderWithTeams(
-    <TeamAddScreen />,
-    { ...options, gated: true },
-    arrange,
-  );
+  const rig = renderWithTeams(<TeamAddScreen />, options, arrange);
   await settle();
   return rig;
 }
@@ -98,6 +94,79 @@ async function fillAndCreate(user: User, name = "夜練") {
 
 const sentIds = (rig: Awaited<ReturnType<typeof show>>) =>
   rig.gateway.createTeam.mock.calls.map(([teamId]) => teamId);
+
+describe("TeamAddScreen: ユーザー名", () => {
+  const start = () => screen.getByRole("button", { name: t("userNameStart") });
+  const setupMessage = () => screen.queryByText(t("userNameSetup"));
+
+  it("ユーザー名の読み込みの間は、本文全体のスケルトン1つを出し、入力欄とボタンを出さない", async () => {
+    // Given
+    const arrange: Arrange = ({ gateway }) => {
+      gateway.userName.mockReturnValue(new Promise(() => {}));
+    };
+
+    // When
+    await show({}, arrange);
+
+    // Then
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(
+      screen.getAllByTestId("team-add-skeleton-section").length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it.each([
+    ["失敗", { status: "failed" } as const, t("loadFailed")],
+    ["オフライン", { status: "offline" } as const, t("offline")],
+  ])(
+    "ユーザー名の取得が%sなら、失敗の文言と再試行だけを出す",
+    async (_name, result, text) => {
+      // Given
+      const arrange: Arrange = ({ gateway }) => {
+        gateway.userName.mockResolvedValue(result);
+      };
+
+      // When
+      await show({}, arrange);
+
+      // Then
+      expect(screen.getByText(text)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: t("retry") })).toBeEnabled();
+      expect(screen.queryByRole("textbox")).toBeNull();
+      expect(screen.queryByRole("status")).toBeNull();
+    },
+  );
+
+  it("ユーザー名を決めていなければ、設定の画面だけを出し、移さず、設定に成功すると追加の画面を出す", async () => {
+    // Given
+    const user = userEvent.setup();
+    const rig = await show({ userName: null });
+    const onlySetup =
+      setupMessage() !== null &&
+      screen.queryByRole("textbox", { name: t("inviteCode") }) === null;
+
+    // When
+    await user.type(
+      screen.getByRole("textbox", { name: t("userName") }),
+      "佐藤",
+    );
+    await user.click(start());
+    await settle();
+
+    // Then
+    expect(onlySetup).toBe(true);
+    expect(nav.replace).not.toHaveBeenCalled();
+    expect(rig.gateway.updateUserName).toHaveBeenCalledExactlyOnceWith(
+      "user-1",
+      "佐藤",
+    );
+    expect(setupMessage()).toBeNull();
+    expect(codeInput()).toBeInTheDocument();
+    expect(nameInput()).toBeInTheDocument();
+  });
+});
 
 describe("TeamAddScreen", () => {
   describe("表示", () => {
@@ -588,7 +657,7 @@ describe("TeamAddScreen", () => {
         <Toggleable>
           <TeamAddScreen />
         </Toggleable>,
-        { gated: true },
+        {},
         ({ gateway }) => {
           gateway.createTeam.mockResolvedValue({ status: "failed" });
         },

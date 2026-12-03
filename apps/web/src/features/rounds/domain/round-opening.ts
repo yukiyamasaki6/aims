@@ -14,6 +14,8 @@ type OpeningInput = {
   };
   // 購読の最初の判定で、記録に削除の操作があったか。
   deletedAtStart: boolean;
+  // 購読の最初の判定で、記録のベースが削除済み(null)で、その後もベースが得られていない。
+  missingAtStart: boolean;
   // 端末に保存済みの的の一覧。無ければnull(空配列は保存済み)。
   savedFaces: TargetFaceOption[] | null;
   // ラウンドの取得の結果。始まっていない、または結果待ちはnull。
@@ -32,9 +34,14 @@ export type OpeningReady = {
 // 戻りのokは、画面を導く起点のテーブルと、保存済みの的。
 export function roundOpening(input: OpeningInput): FetchView<OpeningReady> {
   const { record, savedFaces, roundFetch, facesFetch } = input;
-  // 削除済み(メモリのベースがnull)、または最初の判定で削除の操作があった。
-  if (record.base?.base === null || input.deletedAtStart) {
-    return { status: "not-found" };
+  // 最初の判定で削除の操作があった。
+  if (input.deletedAtStart) return { status: "not-found" };
+  // 削除済み(メモリのベースがnull)。開いた時点で既にそうなら取り直しの結果で決め、開いた後にそうなったら見つからない。
+  if (record.base?.base === null) {
+    if (!input.missingAtStart || roundFetch?.status === "not-found") {
+      return { status: "not-found" };
+    }
+    return failureOrLoading(roundFetch);
   }
   const origin = originOf(record);
   if (origin) {

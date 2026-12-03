@@ -168,6 +168,7 @@ function installExport() {
     roundDetails: vi.fn(),
     roundsList: vi.fn(),
     presets: vi.fn(),
+    historyPeople: vi.fn(),
   };
   const fetching = createRoundFetching({
     content: createContentFetcher({ sessionReader, connectivity, clock }),
@@ -321,7 +322,8 @@ async function release(
 const answer = async (request: ExportRequest) => respond(request);
 
 // 既定の対象(2件)の初回の応答。
-const firstPage = () => respond({ condition: CONDITION, ids: null, size: 500 });
+const firstPage = () =>
+  respond({ userId: "user-1", condition: CONDITION, ids: null, size: 500 });
 const CONDITION: HistoryCondition = DEFAULT_HISTORY_VIEW_STATE.input;
 
 const savedText = (index = 0) => textOf(downloads.saved[index].blob);
@@ -441,7 +443,7 @@ describe("点数一覧のCSV出力", () => {
       await waitFor(() => expect(downloads.saved).toHaveLength(1));
     });
 
-    it("完了すると、保存を渡した時点の端末の日時の名前で20列のCSVを保存し、進捗を消して完了を示す(文言)", async () => {
+    it("完了すると、保存を渡した時点の端末の日時の名前で22列のCSVを保存し、進捗を消して完了を示す(文言)", async () => {
       // Given
       const vertical = seedTargetFace("A13");
       const field = exportItem("round-field", {

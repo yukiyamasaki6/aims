@@ -66,6 +66,9 @@ export type RoundsDbSchema = {
     >;
   };
   Tables: {
+    users: {
+      Row: Pick<Full["Tables"]["users"]["Row"], "id" | "name">;
+    };
     rounds: {
       Row: Pick<
         Full["Tables"]["rounds"]["Row"],
@@ -82,9 +85,13 @@ export type RoundsDbSchema = {
       Row: Pick<Full["Tables"]["distances"]["Row"], "position_key" | "id">;
     };
     round_owners: {
-      Row: Pick<Full["Tables"]["round_owners"]["Row"], "user_id">;
+      Row: Pick<
+        Full["Tables"]["round_owners"]["Row"],
+        "user_id" | "created_at"
+      >;
     };
     target_faces: { Row: Record<never, never> };
+    teams: { Row: Record<never, never> };
     preset_rounds: { Row: Pick<Full["Tables"]["preset_rounds"]["Row"], "id"> };
   };
 };

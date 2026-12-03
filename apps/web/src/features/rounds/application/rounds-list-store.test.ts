@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createFakeSessionReader } from "@/features/auth/application/session-reader-test-helpers";
 import type { FetchResult } from "../domain/fetch-status";
 import { FETCH_TIMEOUT_MS } from "../domain/fetch-wait";
 import {
@@ -8,7 +9,10 @@ import {
 import type { RoundsPage } from "../domain/round-list";
 import { roundCreated } from "../domain/round-op-test-helpers";
 import { roundStreamId } from "../domain/sync-events";
+import { createContentFetcher } from "./content-fetcher";
+import { createRoundFetching, type RoundQueries } from "./round-fetching";
 import { createTestRounds } from "./round-record-test-helpers";
+import { createRoundsListStore } from "./rounds-list-store";
 
 // 一覧の取得(ラウンドの取得の手続きの差し込み口)を差し替えて、先頭のページを読み込む。
 function loadListWith(
@@ -29,6 +33,8 @@ const page: RoundsPage = {
       bowType: "recurve",
       total: 0,
       distances: [],
+      owned: true,
+      ownerNames: [],
     },
   ],
   hasMore: true,
@@ -74,6 +80,8 @@ describe("loadList", () => {
       scoreMax: 600,
       distances: [],
       distanceRow: null,
+      teamId: null,
+      ownerIds: [],
     };
 
     // When
@@ -184,6 +192,52 @@ describe("readDeleted", () => {
     // Then
     expect([...deleted]).toEqual(["deleted"]);
     expect(tab.fetching.fetchRoundsList).not.toHaveBeenCalled();
+  });
+});
+
+describe("loadPeople", () => {
+  // 選択肢の問い合わせが終わらない一覧の窓口。取得の手続きは実物を使う。
+  async function pendingPeople() {
+    const tab = createTestRounds();
+    await tab.hub.ready();
+    const { sessionReader } = createFakeSessionReader();
+    const queries: Pick<RoundQueries, "historyPeople"> = {
+      historyPeople: () => new Promise(() => {}),
+    };
+    const fetching = createRoundFetching({
+      content: createContentFetcher({
+        sessionReader,
+        connectivity: tab.connectivity,
+        clock: tab.clock,
+      }),
+      queries: queries as RoundQueries,
+      // 選択肢の取得は、参照データの保存を使わない。
+      snapshots: {} as Parameters<typeof createRoundFetching>[0]["snapshots"],
+      clock: tab.clock,
+    });
+    const list = createRoundsListStore({
+      hub: tab.hub,
+      fetching,
+      clock: tab.clock,
+      connectivity: tab.connectivity,
+    });
+    return { tab, list };
+  }
+
+  it("選択肢の取得が終わらなければ、10秒の直前まで結果を返さず、10秒で失敗にする", async () => {
+    // Given
+    const { tab, list } = await pendingPeople();
+    const results: unknown[] = [];
+    void list.loadPeople().then((result) => results.push(result));
+
+    // When
+    await tab.clock.advanceAsync(9_999);
+    const before = [...results];
+    await tab.clock.advanceAsync(1);
+
+    // Then
+    expect(before).toEqual([]);
+    expect(results).toEqual([{ status: "error", reason: "failed" }]);
   });
 });
 

@@ -87,6 +87,20 @@ describe("isRoundInProgress", () => {
 });
 
 describe("roundStreamRules.keeps", () => {
+  // 自分が所有者でない(読むだけの)ベース。
+  function readOnlyRecord(
+    status: "in_progress" | "completed",
+  ): RoundBaseRecord {
+    const owned = record({ status });
+    return {
+      ...owned,
+      tables: {
+        ...owned.tables,
+        round: { ...owned.tables.round, readOnly: true },
+      },
+    };
+  }
+
   it("入力中のベースは、操作が無くても保持する", () => {
     // Given
     // When
@@ -94,6 +108,51 @@ describe("roundStreamRules.keeps", () => {
 
     // Then
     expect(result).toBe(true);
+  });
+
+  it.each(["in_progress", "completed"] as const)(
+    "読むだけの%sのベースは、操作が無ければ保持しない",
+    (status) => {
+      // Given
+
+      // When
+      const result = roundStreamRules.keeps(readOnlyRecord(status), []);
+
+      // Then
+      expect(result).toBe(false);
+    },
+  );
+
+  it.each(["in_progress", "completed"] as const)(
+    "読むだけの%sのベースは、未送信の操作が残れば保持する",
+    (status) => {
+      // Given
+
+      // When
+      const result = roundStreamRules.keeps(readOnlyRecord(status), [
+        entry(roundUpdated),
+      ]);
+
+      // Then
+      expect(result).toBe(true);
+    },
+  );
+
+  it("読むだけの完了のベースは、確定済みで取得に未反映の操作が残れば保持し、反映済みの操作だけなら保持しない", () => {
+    // Given
+    const readOnly = readOnlyRecord("completed");
+
+    // When
+    const notReflected = roundStreamRules.keeps(readOnly, [
+      entry(roundUpdated, 4),
+    ]);
+    const reflected = roundStreamRules.keeps(readOnly, [
+      entry(roundUpdated, 1),
+    ]);
+
+    // Then
+    expect(notReflected).toBe(true);
+    expect(reflected).toBe(false);
   });
 
   it("完了のベースは、ベースに反映されていない操作が残るときだけ保持する", () => {

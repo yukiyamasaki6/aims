@@ -44,6 +44,7 @@ export function EndRow({
   end,
   shots,
   targetFace,
+  readOnly,
   pointer,
   onSelectCell,
   onLinesChange,
@@ -53,6 +54,8 @@ export function EndRow({
   end: number;
   shots: Shot[];
   targetFace: ScoringTargetFace | undefined;
+  // 読むだけ。マスを押せない。
+  readOnly: boolean;
   pointer: Pointer;
   onSelectCell: (cell: ShotCell) => void;
   // 段の数が変わったときに呼ぶ。行の高さが変わり、指す行の位置がずれるため。
@@ -101,6 +104,7 @@ export function EndRow({
               shot={shotAt(endShots, cell)}
               pointed={pointer !== null && isSameCell(pointer, cell)}
               targetFace={targetFace}
+              disabled={readOnly}
               onSelect={() => onSelectCell(cell)}
             />
           );
@@ -124,6 +128,7 @@ function CellButton({
   shot,
   pointed,
   targetFace,
+  disabled,
   onSelect,
 }: {
   cell: ShotCell;
@@ -131,6 +136,7 @@ function CellButton({
   shot: Shot | undefined;
   pointed: boolean;
   targetFace: ScoringTargetFace | undefined;
+  disabled: boolean;
   onSelect: () => void;
 }) {
   const t = useTranslations("rounds");
@@ -147,6 +153,7 @@ function CellButton({
       aria-label={
         shot ? undefined : t("emptyCell", { number: String(cell.shotNumber) })
       }
+      disabled={disabled}
       onClick={onSelect}
       className="group flex h-10 w-9 items-center justify-center justify-self-center"
     >
@@ -160,7 +167,9 @@ function CellButton({
           // Material Designのstate layerの目安（hover 8%/pressed
           // 12%）に合わせる（issue #286で他の対話的要素も含めて
           // 同じ基準に揃える予定）。
-          "flex size-8 items-center justify-center rounded-full text-base font-medium transition-shadow group-hover:shadow-[inset_0_0_0_999px_rgba(128,128,128,0.08)] group-active:shadow-[inset_0_0_0_999px_rgba(128,128,128,0.12)]",
+          "flex size-8 items-center justify-center rounded-full text-base font-medium transition-shadow",
+          !disabled &&
+            "group-hover:shadow-[inset_0_0_0_999px_rgba(128,128,128,0.08)] group-active:shadow-[inset_0_0_0_999px_rgba(128,128,128,0.12)]",
           !shot && "border border-muted-foreground/40",
           pointed &&
             (shot

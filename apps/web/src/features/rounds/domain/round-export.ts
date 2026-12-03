@@ -8,6 +8,9 @@ type RoundExportShot = {
   shotNumber: Tables<"shots">["shot_number"];
   scoreStr: Tables<"shots">["score_str"];
   scoreInt: Tables<"shots">["score_int"];
+  shooterNumber: Tables<"shots">["shooter_number"];
+  // 射手に結び付く利用者の出力するときの名前。利用者が無い、名前を決めていないときはnull。
+  shooterName: Tables<"users">["name"];
 };
 
 // `number`は、ラウンドの有効な全距離の中の射つ順の番号。`shots`は有効な矢で、エンドとマス番号の順である。
@@ -61,11 +64,13 @@ const COLUMN_NAMES = [
   "shot_number",
   "score_str",
   "score_int",
+  "shooter_number",
+  "shooter_name",
 ];
 
-// 距離の列(7〜15列目)と、矢の列(16〜20列目)の数。
+// 距離の列(7〜15列目)と、矢の列(16〜22列目)の数。
 const DISTANCE_COLUMN_COUNT = 9;
-const SHOT_COLUMN_COUNT = 5;
+const SHOT_COLUMN_COUNT = 7;
 
 function emptyCells(count: number): CsvCell[] {
   return Array<string>(count).fill("");
@@ -124,6 +129,8 @@ function shotCellRowsOf(shots: readonly RoundExportShot[]): CsvCell[][] {
     shot.shotNumber,
     shot.scoreStr,
     shot.scoreInt,
+    shot.shooterNumber,
+    shot.shooterName,
   ]);
 }
 

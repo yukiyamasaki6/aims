@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { ScreenFrame } from "@/components/screen-frame";
+import type { HistoryPeople } from "../domain/history-people";
 import type {
   HistoryCondition,
   HistoryInput,
@@ -87,12 +88,14 @@ function useHistoryFilterSession(input: HistoryInput | null) {
 function HistoryFrame({
   input = null,
   condition = null,
+  people = null,
   onApply,
   exportControl,
   children,
 }: {
   input?: HistoryInput | null;
   condition?: HistoryCondition | null;
+  people?: HistoryPeople | null;
   onApply?: (input: HistoryInput) => void;
   exportControl?: ReactNode;
   children: ReactNode;
@@ -131,6 +134,7 @@ function HistoryFrame({
             <HistoryFilterForm
               key={session.id}
               input={input}
+              people={people}
               onApply={(next) => {
                 if (activeId.current !== session.id) return;
                 onApply?.(next);
@@ -184,7 +188,7 @@ function HistoryTail({
   );
 }
 
-// 履歴のカード。単位がラウンドならラウンドのカード(削除のメニュー付き)、距離なら距離のカード(メニューなし)。
+// 履歴のカード。単位がラウンドならラウンドのカード(自分が所有者のラウンドは削除のメニュー付き)、距離なら距離のカード(メニューなし)。
 function HistoryCards({
   unit,
   items,
@@ -264,9 +268,11 @@ function RoundsHistoryScreen() {
   const { removed, target, requestDelete, cancel, confirmDelete } =
     useRoundDelete();
   const { input, condition, applyInput } = useHistoryView(historyViewMemory);
-  const { view, more, retry, retryMore, restoreScroll, tailRef } =
+  const { view, more, people, retry, retryMore, restoreScroll, tailRef } =
     useHistoryPages({
+      input,
       condition,
+      applyInput,
       removed,
       anchorRef,
     });
@@ -281,6 +287,7 @@ function RoundsHistoryScreen() {
     <HistoryFrame
       input={input}
       condition={condition}
+      people={people}
       onApply={applyInput}
       exportControl={
         condition && (

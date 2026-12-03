@@ -33,6 +33,8 @@ const loaded: LocalRoundsList = {
       bowType: "recurve",
       total: 3,
       distances: [{ distance: 70, isMarked: true, total: 3 }],
+      owned: true,
+      ownerNames: [],
     },
   ],
 };

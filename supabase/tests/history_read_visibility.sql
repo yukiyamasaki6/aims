@@ -1,11 +1,11 @@
 -- 所有者でない利用者がラウンドを読める範囲を、利用者の視点ごとの行の数で確認する。
---   - 射手の1人と同じチームのメンバーは、そのラウンドの全ての表の全ての行を読める
---   - 読めるかは、今の所属と今の番号の割り当てで決まる
--- 所有者、番号を持たない所有者とだけ同じチームの利用者、利用者IDなし、anonの読み取りと、書き込みの拒否はrls_matrix.sqlで固定している。
+--   - 所有者の1人と同じチームのメンバーは、そのラウンドの全ての表の全ての行を読める。番号を持たない所有者も含む
+--   - 読めるかは、今の所属と今の所有者で決まり、射手の番号の割り当てでは変わらない
+-- 所有者、所有者でない利用者とだけ同じチームの利用者、利用者IDなし、anonの読み取りと、書き込みの拒否はrls_matrix.sqlで固定している。
 
 begin;
 
-select plan(7);
+select plan(9);
 
 create temp table hv_id (alias text primary key, id uuid not null);
 insert into hv_id (alias, id) values
@@ -15,13 +15,16 @@ insert into hv_id (alias, id) values
   ('MX', 'd0000000-0000-0000-0000-000000000004'),
   ('MY', 'd0000000-0000-0000-0000-000000000005'),
   ('U',  'd0000000-0000-0000-0000-000000000006'),
+  ('ME', 'd0000000-0000-0000-0000-000000000007'),
   ('RI', 'd0000000-0000-0000-0000-000000000101'),
   ('RC', 'd0000000-0000-0000-0000-000000000102'),
   ('O1', 'd0000000-0000-0000-0000-000000000103'),
   ('O2', 'd0000000-0000-0000-0000-000000000104'),
   ('TX', 'd0000000-0000-0000-0000-000000000201'),
   ('TY', 'd0000000-0000-0000-0000-000000000202'),
-  ('EV', 'd0000000-0000-0000-0000-000000000301');
+  ('TE', 'd0000000-0000-0000-0000-000000000203'),
+  ('EV', 'd0000000-0000-0000-0000-000000000301'),
+  ('LV', 'd0000000-0000-0000-0000-000000000302');
 
 grant select on hv_id to authenticated;
 
@@ -57,14 +60,16 @@ as $$
   where split_part(split_part(part, ':', 2), '=', 1) = any (p_rounds)
 $$;
 
-insert into auth.users (id) select id from hv_id where alias in ('S1', 'S2', 'E', 'MX', 'MY', 'U');
+insert into auth.users (id) select id from hv_id where alias in ('S1', 'S2', 'E', 'MX', 'MY', 'U', 'ME');
 update public.users set name = i.alias from hv_id i where users.id = i.id;
 
--- チームTXはS1とMX、チームTYはS2とMY。Eはどのチームにも所属しない。
-insert into public.teams (id, name) values (pg_temp.id('TX'), 'X'), (pg_temp.id('TY'), 'Y');
+-- チームTXはS1とMX、チームTYはS2とMY、チームTEは番号を持たない所有者EとME。Uはどのチームにも所属しない。
+insert into public.teams (id, name) values (pg_temp.id('TX'), 'X'), (pg_temp.id('TY'), 'Y'), (pg_temp.id('TE'), 'E');
 insert into public.team_members (team_id, user_id, role)
 select pg_temp.id(v.team), pg_temp.id(v.usr), v.role
-from (values ('TX', 'S1', 'admin'), ('TX', 'MX', 'member'), ('TY', 'S2', 'admin'), ('TY', 'MY', 'member')) as v (team, usr, role);
+from (values
+  ('TX', 'S1', 'admin'), ('TX', 'MX', 'member'), ('TY', 'S2', 'admin'), ('TY', 'MY', 'member'), ('TE', 'E', 'admin'), ('TE', 'ME', 'member')
+) as v (team, usr, role);
 insert into public.team_invites (team_id, code) values (pg_temp.id('TX'), 'VisibilityTeamX1');
 
 -- RI(入力中)とRC(完了): 射手1=S1、射手2=S2、射手3=紐づかない。Eは番号を持たない所有者。
@@ -115,7 +120,7 @@ select is(
 );
 
 -- ============================================================
--- 射手の1人と同じチームのメンバー
+-- 所有者の1人と同じチームのメンバー
 -- ============================================================
 
 set local role authenticated;
@@ -123,7 +128,7 @@ select set_config('request.jwt.claim.sub', pg_temp.id('MX')::text, true);
 select is(
   pg_temp.seen(),
   pg_temp.full_rows(array['RI', 'RC', 'O1']),
-  '射手S1と同じチームのメンバーは、入力中と完了の対象のラウンドの全体を読め、他方の射手だけのラウンドは読めない'
+  '所有者S1と同じチームのメンバーは、入力中と完了の対象のラウンドの全体を読め、他方の所有者だけのラウンドは読めない'
 );
 
 reset role;
@@ -132,11 +137,20 @@ select set_config('request.jwt.claim.sub', pg_temp.id('MY')::text, true);
 select is(
   pg_temp.seen(),
   pg_temp.full_rows(array['RI', 'RC', 'O2']),
-  '射手S2と同じチームのメンバーは、入力中と完了の対象のラウンドの全体を読め、他方の射手だけのラウンドは読めない'
+  '所有者S2と同じチームのメンバーは、入力中と完了の対象のラウンドの全体を読め、他方の所有者だけのラウンドは読めない'
+);
+
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', pg_temp.id('ME')::text, true);
+select is(
+  pg_temp.seen(),
+  pg_temp.full_rows(array['RI', 'RC']),
+  '番号を持たない所有者Eだけと同じチームのメンバーは、入力中と完了の対象のラウンドの全体を読め、Eが所有者でないラウンドは読めない'
 );
 
 -- ============================================================
--- 今の所属と今の番号の割り当て
+-- 今の所属と今の所有者
 -- ============================================================
 
 -- Uは、ラウンドRIより後にチームTXへ加入し、脱退し、加入し直す。
@@ -147,7 +161,7 @@ select public.join_team('VisibilityTeamX1');
 select is(
   pg_temp.seen(),
   pg_temp.full_rows(array['RI', 'RC', 'O1']),
-  '射手のチームに加入すると、加入の前からあるラウンドを読める'
+  '所有者のチームに加入すると、加入の前からあるラウンドを読める'
 );
 
 select public.remove_team_member(pg_temp.id('TX'), pg_temp.id('U'));
@@ -160,14 +174,24 @@ select is(
   '加入し直すと読める'
 );
 
--- 所有者Eが、RIのS1の割り当てを外す。
+-- 所有者Eが、RIのS1の番号の割り当てを外す。S1は所有者のままである。
 select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
 select public.unassign_round_shooter(pg_temp.id('EV'), pg_temp.id('RI'), pg_temp.id('S1'));
 select set_config('request.jwt.claim.sub', pg_temp.id('U')::text, true);
 select is(
   pg_temp.seen(),
+  pg_temp.full_rows(array['RI', 'RC', 'O1']),
+  '番号の割り当てを外しても、所有者のS1のチームからはラウンドを引き続き読める'
+);
+
+-- 続けて、S1がRIの所有者を抜ける。
+select set_config('request.jwt.claim.sub', pg_temp.id('S1')::text, true);
+select public.leave_round(pg_temp.id('LV'), pg_temp.id('RI'));
+select set_config('request.jwt.claim.sub', pg_temp.id('U')::text, true);
+select is(
+  pg_temp.seen(),
   pg_temp.full_rows(array['RC', 'O1']),
-  '射手の割り当てを外すと、その射手のチームを通しては読めない'
+  '所有者を抜けると、その利用者のチームを通してはそのラウンドを読めず、ほかのラウンドは読める'
 );
 
 reset role;

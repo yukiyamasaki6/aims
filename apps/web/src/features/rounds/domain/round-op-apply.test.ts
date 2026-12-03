@@ -1046,6 +1046,7 @@ describe("round.created", () => {
         },
         status: "in_progress",
         disabled: false,
+        readOnly: false,
       },
       shooters: [{ shooter_number: 1, user_id: "user-1" }],
       distances: [

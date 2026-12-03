@@ -204,8 +204,8 @@ async function chooseUnit(
 }
 
 // 適用を押して、編集中の値の検証と確定を起こす。
-function leaveRange(_name: string) {
-  applyFilter();
+async function leaveRange(_name: string) {
+  await applyFilter();
 }
 
 // 保存した的の一覧。公式の的の実データで、屋外・インドアが混ざる。
@@ -367,9 +367,11 @@ function filterAction(action: "apply" | "reset") {
   ).getByTestId(`history-controls-${action}`);
 }
 
-// 適用を押す。
-function applyFilter() {
-  fireEvent.click(filterAction("apply"));
+// 適用を押して、続く選択肢の取得の解決まで進める(一覧のページの取得は、その後に始まる)。
+async function applyFilter() {
+  await act(async () => {
+    fireEvent.click(filterAction("apply"));
+  });
 }
 
 const FORMAT_TEST_ID = "history-filter-format";
@@ -455,7 +457,7 @@ describe("RoundsHistory", () => {
         const user = await renderOpenedHistory();
         draftRange("scoreMin", "9");
         draftRange("scoreMax", "1");
-        applyFilter();
+        await applyFilter();
         const requests = [...fake.store.loadList.mock.calls];
         const stored = memory.stored();
         const toggle = screen.getByTestId("history-controls-toggle");
@@ -578,7 +580,7 @@ describe("RoundsHistory", () => {
       const user = await renderOpenedHistory();
       draftRange("scoreMin", "9");
       draftRange("scoreMax", "1");
-      applyFilter();
+      await applyFilter();
       await user.click(screen.getByTestId("history-filter-format"));
       await screen.findAllByRole("option");
 
@@ -599,7 +601,7 @@ describe("RoundsHistory", () => {
       const user = await renderOpenedHistory();
       draftRange("scoreMin", "9");
       draftRange("scoreMax", "1");
-      applyFilter();
+      await applyFilter();
       const item = screen.getByText("夜練習").closest("li");
       if (!item) throw new Error("round item not found");
       await user.click(within(item).getByTestId("round-menu-trigger"));
@@ -624,7 +626,7 @@ describe("RoundsHistory", () => {
       const user = await renderOpenedHistory();
       draftRange("scoreMin", "9");
       draftRange("scoreMax", "1");
-      applyFilter();
+      await applyFilter();
       const add = screen.getByTestId("history-filter-distance-add");
 
       // When
@@ -764,7 +766,7 @@ describe("RoundsHistory", () => {
       await renderOpenedHistory();
       draftRange("scoreMin", "9");
       draftRange("scoreMax", "1");
-      applyFilter();
+      await applyFilter();
       const toggle = screen.getByTestId("history-controls-toggle");
 
       // When
@@ -783,7 +785,7 @@ describe("RoundsHistory", () => {
       await renderOpenedHistory();
       draftRange("scoreMin", "9");
       draftRange("scoreMax", "1");
-      applyFilter();
+      await applyFilter();
       const requests = [...fake.store.loadList.mock.calls];
       const main = screen.getByRole("main");
 
@@ -828,7 +830,7 @@ describe("RoundsHistory", () => {
         const user = await renderOpenedHistory();
         draftRange("scoreMin", "9");
         draftRange("scoreMax", "1");
-        applyFilter();
+        await applyFilter();
         const requests = [...fake.store.loadList.mock.calls];
         const stored = memory.stored();
         rangeInput("scoreMin").focus();
@@ -857,11 +859,11 @@ describe("RoundsHistory", () => {
       await renderOpenedHistory();
       draftRange("scoreMin", "9");
       draftRange("scoreMax", "1");
-      applyFilter();
+      await applyFilter();
       draftRange("scoreMin", "0");
 
       // When
-      applyFilter();
+      await applyFilter();
 
       // Then
       expect(
@@ -888,7 +890,7 @@ describe("RoundsHistory", () => {
         const user = userEvent.setup();
         await openFilter(user);
         draftRange("scoreMin", "-");
-        applyFilter();
+        await applyFilter();
 
         // When
         await act(async () =>
@@ -924,7 +926,7 @@ describe("RoundsHistory", () => {
       await screen.findByRole("button", { name: roundsText("fetchRetry") });
       await openFilter(user);
       draftRange("scoreMin", "-");
-      applyFilter();
+      await applyFilter();
       fetchResolves(varied);
 
       // When
@@ -1282,7 +1284,7 @@ describe("RoundsHistory", () => {
         oldCollapse();
         vi.advanceTimersByTime(200);
       });
-      applyFilter();
+      await applyFilter();
 
       // Then
       expect(reopenedScoreMin).toBe("");
@@ -1465,7 +1467,7 @@ describe("RoundsHistory", () => {
           roundsText("formatOption.indoor"),
         );
 
-        applyFilter();
+        await applyFilter();
 
         await waitFor(() => expect(panel()).toBeNull());
         const markAfterNonDefault = mark();
@@ -1477,7 +1479,7 @@ describe("RoundsHistory", () => {
         );
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(markAfterNonDefault).not.toBeNull();
@@ -1577,7 +1579,7 @@ describe("RoundsHistory", () => {
           const user = await renderOpenedHistory();
           draftRange("scoreMin", "9");
           draftRange("scoreMax", "1");
-          applyFilter();
+          await applyFilter();
           draftRange("scoreMax", "7");
           const requests = [...fake.store.loadList.mock.calls];
           const stored = memory.stored();
@@ -1838,7 +1840,7 @@ describe("RoundsHistory", () => {
         );
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(fake.store.loadList).toHaveBeenLastCalledWith(
@@ -1883,7 +1885,7 @@ describe("RoundsHistory", () => {
         );
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(fake.store.loadList).toHaveBeenLastCalledWith(
@@ -1909,7 +1911,7 @@ describe("RoundsHistory", () => {
         const lastCondition = () =>
           fake.store.loadList.mock.calls.at(-1)?.[0] as HistoryCondition;
 
-        applyFilter();
+        await applyFilter();
 
         const ascendingCondition = lastCondition();
         await waitFor(() => expect(panel()).toBeNull());
@@ -1924,7 +1926,7 @@ describe("RoundsHistory", () => {
           SCORE_DIRECTION_TEST_ID,
           roundsText("historyScoreDirection.desc"),
         );
-        applyFilter();
+        await applyFilter();
         const descendingCondition = lastCondition();
         await waitFor(() => expect(panel()).toBeNull());
         await openFilter(user);
@@ -1935,7 +1937,7 @@ describe("RoundsHistory", () => {
         );
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(ascendingCondition).toMatchObject({
@@ -1958,7 +1960,7 @@ describe("RoundsHistory", () => {
         const fetches = fake.store.loadList.mock.calls.length;
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         await waitFor(() => expect(panel()).toBeNull());
@@ -1975,7 +1977,7 @@ describe("RoundsHistory", () => {
           FORMAT_TEST_ID,
           roundsText("formatOption.indoor"),
         );
-        applyFilter();
+        await applyFilter();
         await screen.findByText("午後練習");
         await openDeleteDialog(user, "夜練習");
 
@@ -1999,7 +2001,7 @@ describe("RoundsHistory", () => {
         );
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(
@@ -2021,7 +2023,7 @@ describe("RoundsHistory", () => {
         const before = memory.stored();
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(
@@ -2043,7 +2045,7 @@ describe("RoundsHistory", () => {
         await user.type(rangeInput("scoreMin"), "9");
         await user.type(rangeInput("scoreMax"), "1");
         const beforeApply = screen.queryByRole("alert");
-        applyFilter();
+        await applyFilter();
         const shown = screen.getByTestId(
           "history-filter-error-scoreOrder",
         ).isConnected;
@@ -2054,7 +2056,7 @@ describe("RoundsHistory", () => {
         const afterFix = screen.queryByTestId(
           "history-filter-error-scoreOrder",
         );
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(beforeApply).toBeNull();
@@ -2117,7 +2119,7 @@ describe("RoundsHistory", () => {
         const user = await renderOpenedHistory();
         draftRange("scoreMin", "9");
         draftRange("scoreMax", "1");
-        applyFilter();
+        await applyFilter();
         const shown = screen.queryByTestId("history-filter-error-scoreOrder");
 
         // When
@@ -2149,7 +2151,7 @@ describe("RoundsHistory", () => {
         await selectDistance(user, "30");
         draftRange("scoreMin", "9");
         draftRange("scoreMax", "1");
-        applyFilter();
+        await applyFilter();
 
         // When
         await user.click(filterAction("reset"));
@@ -2188,7 +2190,7 @@ describe("RoundsHistory", () => {
         await user.click(filterAction("reset"));
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(fake.store.loadList).toHaveBeenLastCalledWith(
@@ -2365,7 +2367,7 @@ describe("RoundsHistory", () => {
         await chooseUnit(user, "distance");
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(lastCondition()).toEqual({
@@ -2397,7 +2399,7 @@ describe("RoundsHistory", () => {
         await chooseUnit(user, "round");
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(lastCondition()).toEqual({
@@ -2519,7 +2521,7 @@ describe("RoundsHistory", () => {
         const user = await renderOpenedHistory();
         await chooseUnit(user, "distance");
 
-        applyFilter();
+        await applyFilter();
 
         const distanceCondition = lastCondition();
         await waitFor(() => expect(panel()).toBeNull());
@@ -2529,7 +2531,7 @@ describe("RoundsHistory", () => {
         await chooseUnit(user, "round");
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(distanceCondition).toEqual({
@@ -2568,7 +2570,7 @@ describe("RoundsHistory", () => {
         await selectDistance(user, "50");
         await chooseUnit(user, "round");
 
-        applyFilter();
+        await applyFilter();
 
         await waitFor(() => expect(panel()).toBeNull());
         const fetchesAfterApply = fake.store.loadList.mock.calls.length;
@@ -2598,7 +2600,7 @@ describe("RoundsHistory", () => {
         await openFilter(user);
         await chooseUnit(user, "round");
 
-        applyFilter();
+        await applyFilter();
 
         const roundCondition = lastCondition();
         const storedRow = memory.stored().input.distanceRow;
@@ -2608,7 +2610,7 @@ describe("RoundsHistory", () => {
         const restoredSummary = summary()?.textContent;
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(roundCondition).toEqual({
@@ -2725,7 +2727,7 @@ describe("RoundsHistory", () => {
         );
         draftRange("scoreMin", "9");
         draftRange("scoreMax", "1");
-        applyFilter();
+        await applyFilter();
         cleanup();
 
         // When
@@ -2765,7 +2767,7 @@ describe("RoundsHistory", () => {
 
         // When
         await user.type(rangeInput(field), text);
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(fake.store.loadList).toHaveBeenLastCalledWith(
@@ -2788,7 +2790,7 @@ describe("RoundsHistory", () => {
       // When
       await user.type(rangeInput("scoreMin"), "500");
       const duringTyping = fake.store.loadList.mock.calls.length;
-      applyFilter();
+      await applyFilter();
 
       // Then
       expect(duringTyping).toBe(fetches);
@@ -2813,7 +2815,7 @@ describe("RoundsHistory", () => {
 
       // When
       await user.clear(rangeInput("scoreMin"));
-      applyFilter();
+      await applyFilter();
 
       // Then
       expect(fake.store.loadList).toHaveBeenLastCalledWith(
@@ -2834,7 +2836,7 @@ describe("RoundsHistory", () => {
       // When
       await user.clear(rangeInput("scoreMin"));
       await user.type(rangeInput("scoreMin"), "300");
-      applyFilter();
+      await applyFilter();
 
       // Then
       expect(fake.store.loadList).toHaveBeenCalledTimes(fetches);
@@ -2852,13 +2854,13 @@ describe("RoundsHistory", () => {
       const user = await renderOpened();
       await user.type(rangeInput("dateTo"), "2026-05-01");
       await user.type(rangeInput("dateFrom"), "2026-05-02");
-      applyFilter();
+      await applyFilter();
       const fetches = fake.store.loadList.mock.calls.length;
 
       // When
       await user.clear(rangeInput("dateTo"));
       await user.type(rangeInput("dateTo"), "2026-05-31");
-      applyFilter();
+      await applyFilter();
 
       // Then
       expect(fake.store.loadList).toHaveBeenCalledTimes(fetches + 1);
@@ -2911,7 +2913,7 @@ describe("RoundsHistory", () => {
         for (const [field, value] of Object.entries(drafts)) {
           draftRange(field, value);
         }
-        leaveRange(leaving);
+        await leaveRange(leaving);
 
         // Then
         expect(
@@ -2937,12 +2939,12 @@ describe("RoundsHistory", () => {
       // Given
       await renderOpened();
       draftRange("scoreMin", "12a");
-      leaveRange("scoreMin");
+      await leaveRange("scoreMin");
       const fetches = fake.store.loadList.mock.calls.length;
 
       // When
       draftRange("scoreMin", "12");
-      leaveRange("scoreMin");
+      await leaveRange("scoreMin");
 
       // Then
       expect(screen.queryByRole("alert")).toBeNull();
@@ -2963,7 +2965,7 @@ describe("RoundsHistory", () => {
       draftRange("dateTo", "2026-05-01");
       draftRange("scoreMin", "10");
       draftRange("scoreMax", "9");
-      leaveRange("scoreMax");
+      await leaveRange("scoreMax");
 
       // Then
       expect(
@@ -2980,7 +2982,7 @@ describe("RoundsHistory", () => {
 
       // When
       draftRange("scoreMin", "12a");
-      leaveRange("scoreMin");
+      await leaveRange("scoreMin");
 
       // Then
       expect(memory.stored()).toEqual(DEFAULT_HISTORY_VIEW_STATE);
@@ -3050,7 +3052,7 @@ describe("RoundsHistory", () => {
       // When
       await user.type(rangeInput("dateFrom"), "2026-05-01");
       await user.type(rangeInput("scoreMax"), "600");
-      applyFilter();
+      await applyFilter();
 
       // Then
       expect(memory.stored()).toEqual({
@@ -3069,7 +3071,7 @@ describe("RoundsHistory", () => {
 
       // When
       await user.type(rangeInput("scoreMin"), "9999");
-      applyFilter();
+      await applyFilter();
 
       // Then
       expect(
@@ -3260,7 +3262,7 @@ describe("RoundsHistory", () => {
         expect(summaries()).toHaveLength(1);
         expect(summaries()[0]).toHaveTextContent("30m");
         expect(addButton()).toBeVisible();
-        applyFilter();
+        await applyFilter();
         expect(fake.store.loadList).toHaveBeenLastCalledWith(
           conditionWith([distanceRow(30)]),
           null,
@@ -3310,7 +3312,7 @@ describe("RoundsHistory", () => {
         nextFetchPends();
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(fake.store.loadList).toHaveBeenLastCalledWith(
@@ -3331,7 +3333,7 @@ describe("RoundsHistory", () => {
         await addDistance(user, "30");
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(fake.store.loadList).toHaveBeenLastCalledWith(
@@ -3354,7 +3356,7 @@ describe("RoundsHistory", () => {
         const shown = summaryTexts();
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(shown).toHaveLength(3);
@@ -3376,7 +3378,7 @@ describe("RoundsHistory", () => {
         await addDistance(user, "50");
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(fake.store.loadList).toHaveBeenCalledTimes(fetches);
@@ -3391,7 +3393,7 @@ describe("RoundsHistory", () => {
         fetchResolves([]);
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(
@@ -3407,7 +3409,7 @@ describe("RoundsHistory", () => {
         await addDistance(user, "50");
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         await waitFor(() => expect(shownNames()).toEqual(VARIED_NAMES));
@@ -3526,7 +3528,7 @@ describe("RoundsHistory", () => {
         const editedSummaries = summaries().map((row) => row.textContent);
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(opened.distance).toBe("50");
@@ -3596,7 +3598,7 @@ describe("RoundsHistory", () => {
         const fetchesAfterDelete = fake.store.loadList.mock.calls.length;
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(remainingSummaries).toHaveLength(2);
@@ -3618,7 +3620,7 @@ describe("RoundsHistory", () => {
         await waitForDistanceDialogClosed();
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(summaries()).toEqual([]);
@@ -3646,7 +3648,7 @@ describe("RoundsHistory", () => {
         await user.click(screen.getByTestId("history-distance-dialog-delete"));
         await waitForDistanceDialogClosed();
         await addDistance(user, "20");
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(fake.store.loadList).toHaveBeenLastCalledWith(
@@ -3704,7 +3706,7 @@ describe("RoundsHistory", () => {
         await waitForDistanceDialogClosed();
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(fake.store.loadList).toHaveBeenLastCalledWith(
@@ -3733,7 +3735,7 @@ describe("RoundsHistory", () => {
         await waitForDistanceDialogClosed();
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(before).not.toBe(roundsText("historyFilterNone"));
@@ -3760,7 +3762,7 @@ describe("RoundsHistory", () => {
         await waitForDistanceDialogClosed();
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(fake.store.loadList).toHaveBeenLastCalledWith(
@@ -4035,7 +4037,7 @@ describe("RoundsHistory", () => {
         );
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(missingNotice).toBeNull();
@@ -4055,7 +4057,7 @@ describe("RoundsHistory", () => {
         // When
         await addDistance(user, "50", "6");
         const beforeApply = memory.stored();
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(beforeApply).toEqual(DEFAULT_HISTORY_VIEW_STATE);
@@ -4346,7 +4348,7 @@ describe("RoundsHistory", () => {
 
         // When
         const shown = { select: selectButton(), summary: summary() };
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(opened.confirm).toBe(roundsText("historyDistanceDecide"));
@@ -4383,7 +4385,7 @@ describe("RoundsHistory", () => {
         const selectAfterDelete = selectButton();
 
         // When
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(replaced).toContain("30m");
@@ -4427,7 +4429,7 @@ describe("RoundsHistory", () => {
         await user.type(dialogInput("distance"), "70");
         await user.click(screen.getByTestId("history-distance-dialog-confirm"));
         await waitForDistanceDialogClosed();
-        applyFilter();
+        await applyFilter();
 
         // Then
         expect(fake.store.loadList).toHaveBeenLastCalledWith(
@@ -4850,5 +4852,241 @@ describe("RoundsHistory", () => {
       expect(await screen.findByText("午後練習")).toBeInTheDocument();
       expect(screen.queryByText("午前練習")).toBeNull();
     });
+  });
+
+  describe("「チーム」「ユーザー」の絞り込み", () => {
+    const SelfId = "b2000000-0000-0000-0000-000000000001";
+    const UedaId = "b2000000-0000-0000-0000-000000000002";
+    const LeftId = "b2000000-0000-0000-0000-000000000003";
+    const team = {
+      id: "team-1",
+      name: "朝練",
+      members: [
+        { id: SelfId, name: "わたなべ" },
+        { id: UedaId, name: "うえだ" },
+      ],
+    };
+    const people = { selfId: SelfId, selfName: "わたなべ", teams: [team] };
+
+    function peopleResolves(data = people) {
+      fake.store.loadPeople.mockResolvedValue({ status: "ok", data });
+    }
+
+    const teamField = () => screen.getByTestId("history-filter-team");
+    const userField = () => screen.getByTestId("history-filter-owners");
+    // 開いた「ユーザー」欄の、指定した名前のチェック。
+    const owner = (name: string) =>
+      within(screen.getByRole("dialog")).getByRole("checkbox", { name });
+    // ページの取得に渡した、チームと選んだ利用者。
+    const requested = () =>
+      fake.store.loadList.mock.calls.map(([condition]) => [
+        condition.teamId,
+        condition.ownerIds,
+      ]);
+    const appliedMark = () =>
+      screen.queryByText(roundsText("historyFilterActive"));
+
+    // 縦長では検索でパネルが閉じるため、閉じていれば開き直す。
+    async function openPanelIfClosed(user: ReturnType<typeof userEvent.setup>) {
+      const toggle = screen.getByTestId("history-controls-toggle");
+      if (toggle.getAttribute("aria-expanded") === "false") {
+        await openFilter(user);
+      }
+    }
+
+    async function chooseTeam(
+      user: ReturnType<typeof userEvent.setup>,
+      name: string,
+    ) {
+      await user.click(teamField());
+      await user.click(await screen.findByRole("option", { name }));
+    }
+
+    // 選択肢のある一覧を表示してから、パネルを開く。
+    async function openWithPeople() {
+      peopleResolves();
+      return renderOpenedHistory();
+    }
+
+    it.each(["round", "distance"] as const)(
+      "%s単位のパネルに「チーム」と「ユーザー」の欄があり、チームが指定なしなら自分のユーザー名を出して操作できない",
+      async (unit) => {
+        // Given
+        remember({ condition: { unit } });
+        peopleResolves();
+        fetchResolves([]);
+        renderHistory();
+        await act(async () => {});
+        const user = userEvent.setup();
+
+        // When
+        await openFilter(user);
+
+        // Then
+        expect(teamField()).toBeEnabled();
+        expect(userField()).toBeDisabled();
+        expect(userField()).toHaveTextContent("わたなべ");
+      },
+    );
+
+    it("チームを選んで利用者のチェックを外し、検索すると、その条件で取得し、入力値を書いて、適用中の印を出す", async () => {
+      // Given
+      const user = await openWithPeople();
+      await chooseTeam(user, team.name);
+      await user.click(userField());
+      await user.click(owner("わたなべ"));
+      await user.keyboard("{Escape}");
+
+      // When
+      await applyFilter();
+
+      // Then
+      expect(requested()).toEqual([
+        [null, []],
+        [team.id, [UedaId]],
+      ]);
+      expect(memory.stored().input).toMatchObject({
+        teamId: team.id,
+        ownerIds: [UedaId],
+      });
+      expect(appliedMark()).toBeInTheDocument();
+    });
+
+    it("チームを選ぶと、全員を選んだ状態になり、「ユーザー」欄に「全員」を出す", async () => {
+      // Given
+      const user = await openWithPeople();
+
+      // When
+      await chooseTeam(user, team.name);
+
+      // Then
+      expect(userField()).toBeEnabled();
+      expect(userField()).toHaveTextContent(
+        roundsText("historyFilterOwnersAll"),
+      );
+    });
+
+    it("検索しないままパネルを閉じると、選択を破棄し、取得し直さない", async () => {
+      // Given
+      const user = await openWithPeople();
+      await chooseTeam(user, team.name);
+
+      // When
+      await user.keyboard("{Escape}");
+      await openFilter(user);
+
+      // Then
+      expect(userField()).toBeDisabled();
+      expect(requested()).toEqual([[null, []]]);
+    });
+
+    it("利用者を0人にして検索すると、エラーを表示し、取得し直さない", async () => {
+      // Given
+      const user = await openWithPeople();
+      await chooseTeam(user, team.name);
+      await user.click(userField());
+      await user.click(owner(roundsText("historyFilterOwnersAll")));
+      await user.keyboard("{Escape}");
+
+      // When
+      await applyFilter();
+
+      // Then
+      expect(
+        screen.getByText(roundsText("historyFilterOwnersError")),
+      ).toBeInTheDocument();
+      expect(requested()).toEqual([[null, []]]);
+    });
+
+    it("リセットして検索すると、チームを指定しない条件で取得し直す", async () => {
+      // Given
+      const user = await openWithPeople();
+      await chooseTeam(user, team.name);
+      await applyFilter();
+      await openPanelIfClosed(user);
+      await user.click(filterAction("reset"));
+
+      // When
+      await applyFilter();
+
+      // Then
+      expect(requested()).toEqual([
+        [null, []],
+        [team.id, [SelfId, UedaId]],
+        [null, []],
+      ]);
+      expect(memory.stored().input).toMatchObject({
+        teamId: null,
+        ownerIds: [],
+      });
+      expect(appliedMark()).toBeNull();
+    });
+
+    it("保存した選択を復元して、その条件で取得し、欄と印に表す", async () => {
+      // Given
+      remember({ condition: { teamId: team.id, ownerIds: [UedaId] } });
+
+      // When
+      const user = await openWithPeople();
+
+      // Then
+      expect(requested()).toEqual([[team.id, [UedaId]]]);
+      expect(teamField()).toHaveTextContent(team.name);
+      expect(userField()).toHaveTextContent(
+        roundsText("historyFilterOwnersCount", { count: "1" }),
+      );
+      await user.click(userField());
+      expect(owner("うえだ")).toBeChecked();
+      expect(owner("わたなべ")).not.toBeChecked();
+      expect(appliedMark()).toBeInTheDocument();
+    });
+
+    it("パネルを開いたまま選べない利用者が外れると、下書きの選択と入力値からも外れる", async () => {
+      // Given
+      remember({
+        condition: { teamId: team.id, ownerIds: [UedaId, LeftId] },
+      });
+      const pending = Promise.withResolvers<unknown>();
+      fake.store.loadPeople.mockReturnValueOnce(pending.promise);
+      fetchResolves(varied);
+      renderHistory();
+      const user = userEvent.setup();
+      await openFilter(user);
+
+      // When
+      // 取得した選択肢には、外れる利用者がどのチームにもいない。
+      await act(async () => pending.resolve({ status: "ok", data: people }));
+      await applyFilter();
+
+      // Then
+      expect(memory.stored().input).toMatchObject({
+        teamId: team.id,
+        ownerIds: [UedaId],
+      });
+      expect(requested()).toEqual([[team.id, [UedaId]]]);
+    });
+
+    it.each([
+      ["取得の前", () => new Promise<never>(() => {})],
+      [
+        "取得の失敗の後",
+        () => Promise.resolve({ status: "error", reason: "failed" }),
+      ],
+    ])(
+      "選択肢の%sは、「チーム」「ユーザー」の欄を出さない",
+      async (_when, result) => {
+        // Given
+        fake.store.loadPeople.mockReturnValue(result());
+        renderHistory();
+        await act(async () => {});
+        const user = userEvent.setup();
+
+        // When
+        await openFilter(user);
+
+        // Then
+        expect(screen.queryByTestId("history-filter-owner-fields")).toBeNull();
+      },
+    );
   });
 });

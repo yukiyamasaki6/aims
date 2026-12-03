@@ -28,6 +28,9 @@ const NO_RANGE = {
 };
 
 const TARGET_FACE_ID = "a1000000-0000-0000-0000-000000000001";
+const OWNER_A = "b2000000-0000-0000-0000-00000000000a";
+const OWNER_B = "b2000000-0000-0000-0000-00000000000b";
+const TEAM = "b2000000-0000-0000-0000-0000000000c1";
 
 // 既定の入力値(ラウンド単位・距離単位の得点の範囲を持つ)。
 const DEFAULT_INPUT: HistoryInput = DEFAULT_HISTORY_VIEW_STATE.input;
@@ -534,6 +537,8 @@ describe("historyConditionOf", () => {
     distanceScoreMin: 50,
     distanceScoreMax: 100,
     distances: [distanceRowOf(30)],
+    teamId: TEAM,
+    ownerIds: [OWNER_A, OWNER_B],
   };
 
   it("既定の入力値から、既定の条件を導く", () => {
@@ -569,6 +574,8 @@ describe("historyConditionOf", () => {
       scoreMax: 600,
       distances: [distanceRowOf(30)],
       distanceRow: null,
+      teamId: TEAM,
+      ownerIds: [OWNER_A, OWNER_B],
     });
   });
 
@@ -597,6 +604,8 @@ describe("historyConditionOf", () => {
       scoreMax: 100,
       distances: [],
       distanceRow: row,
+      teamId: TEAM,
+      ownerIds: [OWNER_A, OWNER_B],
     });
   });
 
@@ -641,6 +650,46 @@ describe("historyConditionOf", () => {
       expect(second).toEqual(first);
     },
   );
+
+  it.each(["round", "distance"] as const)(
+    "単位が%sのとき、選んだ利用者は重複を除いて昇順にし、並びと重複だけが違う入力値は同じ条件を導く",
+    (unit) => {
+      // Given
+      const ordered: HistoryInput = {
+        ...input,
+        unit,
+        ownerIds: [OWNER_A, OWNER_B],
+      };
+      const shuffled: HistoryInput = {
+        ...ordered,
+        ownerIds: [OWNER_B, OWNER_A, OWNER_B],
+      };
+
+      // When
+      const first = historyConditionOf(ordered);
+      const second = historyConditionOf(shuffled);
+
+      // Then
+      expect(second.ownerIds).toEqual([OWNER_A, OWNER_B]);
+      expect(second).toEqual(first);
+    },
+  );
+
+  it("チームが指定なしのときは、入力値に利用者が残っていても、条件の利用者は空にする", () => {
+    // Given
+    const unspecified: HistoryInput = {
+      ...input,
+      teamId: null,
+      ownerIds: [OWNER_A],
+    };
+
+    // When
+    const condition = historyConditionOf(unspecified);
+
+    // Then
+    expect(condition.teamId).toBeNull();
+    expect(condition.ownerIds).toEqual([]);
+  });
 
   it("条件は距離単位の範囲の項目を持たない", () => {
     // Given
@@ -692,6 +741,8 @@ describe("historyViewStateOf", () => {
       arrowsPerEnd: 6,
       targetFaceId: TARGET_FACE_ID,
     },
+    teamId: TEAM,
+    ownerIds: [OWNER_B, OWNER_A],
   };
   const inputOf = (raw: unknown) => historyViewStateOf(raw).input;
 
@@ -809,6 +860,70 @@ describe("historyViewStateOf", () => {
     ]) {
       expect(input).not.toHaveProperty(key);
     }
+  });
+
+  it.each([
+    ["項目が無い", undefined],
+    ["null", null],
+    ["配列でない文字列", OWNER_A],
+    ["配列でないオブジェクト", { 0: OWNER_A }],
+  ])(
+    "選んだ利用者の保存値が%sなら、チームを指定なしに、利用者を空にし、他の項目は保存値のままにする",
+    (_name, ownerIds) => {
+      // Given
+      const raw = { input: { ...stored, ownerIds } };
+
+      // When
+      const input = inputOf(structuredClone(raw));
+
+      // Then
+      expect(input).toEqual({ ...stored, teamId: null, ownerIds: [] });
+    },
+  );
+
+  it.each([
+    ["項目が無い", undefined],
+    ["UUIDの形でない文字列", "not-a-uuid"],
+    ["文字列でない値", 1],
+  ])(
+    "チームの保存値が%sなら、チームを指定なしに、利用者を空にする",
+    (_name, teamId) => {
+      // Given
+      const raw = { input: { ...stored, teamId } };
+
+      // When
+      const input = inputOf(structuredClone(raw));
+
+      // Then
+      expect(input).toEqual({ ...stored, teamId: null, ownerIds: [] });
+    },
+  );
+
+  it("選んだ利用者の保存値は、UUIDの形でない要素と重複を除き、ほかの要素を残す", () => {
+    // Given
+    const raw = {
+      input: {
+        ...stored,
+        ownerIds: [OWNER_A, "not-a-uuid", 1, null, OWNER_B, OWNER_A],
+      },
+    };
+
+    // When
+    const input = inputOf(raw);
+
+    // Then
+    expect(input.teamId).toBe(TEAM);
+    expect(input.ownerIds).toEqual([OWNER_A, OWNER_B]);
+  });
+
+  it("全体の既定は、チームが指定なしで利用者が空である", () => {
+    // Given
+
+    // When
+    const state = historyViewStateOf(undefined);
+
+    // Then
+    expect(state.input).toMatchObject({ teamId: null, ownerIds: [] });
   });
 
   it("単位がラウンドでも、検証済みの距離の行は入力値に保つ", () => {

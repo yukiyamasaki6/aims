@@ -4,6 +4,10 @@ import type {
   DbResponse,
 } from "@/lib/supabase/contract/database";
 import type { RoundQueries } from "../application/round-fetching";
+import {
+  historyPeopleOf,
+  type ServerHistoryTeam,
+} from "../domain/history-people";
 import type {
   HistoryCondition,
   HistoryDistanceRow,
@@ -25,9 +29,15 @@ import {
 import type { RoundsDbSchema } from "./rounds-db-schema";
 
 // 無効化した距離と取り消した矢の行も取得し、表示にはdisabled_atが無い行だけを使う。
-// round_ownersの内部結合は、利用者が所有者のラウンドに絞るためだけに使う。
-const ROUND_SELECT =
-  "id, name, date, format, bow_type, status, revision, round_owners!inner(user_id), round_shooters(shooter_number, user_id), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, revision, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, revision, disabled_at))";
+const roundSelectOf = (owners: string) =>
+  `id, name, date, format, bow_type, status, revision, ${owners}, round_shooters(shooter_number, user_id), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, revision, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, revision, disabled_at))`;
+// 詳細は所有者で絞らず、全ての所有者と名前を受ける(自分がいなければ読むだけにして、名前を出す)。
+const ROUND_DETAIL_SELECT = roundSelectOf(
+  "round_owners(user_id, created_at, users(name))",
+);
+// 端末の保持の取得は、内部結合で利用者が所有者のラウンドに絞る。
+const OWNED_ROUND_SELECT = roundSelectOf("round_owners!inner(user_id)");
+const HISTORY_PEOPLE_SELECT = "id, name, team_members(user_id, users(name))";
 
 // 1回の取得に並べるラウンドIDの上限。IDはGETのURLに載るため、ゲートウェイが長いURLを414で拒まない件数に分ける。50件で約3KBで、ローカルで通ることを確かめた長さ(約3.7KB)に収まる。
 const roundIdsPerRequest = 50;
@@ -93,8 +103,15 @@ function distanceArgOf(condition: HistoryCondition) {
   return { p_distance: distanceRowArgOf(condition.distanceRow) };
 }
 
+// 所有者の引数。チームを選んでいないときは自分だけ、選んでいるときは選んだ利用者を送る。
+function ownerIdsArgOf(condition: HistoryCondition, userId: string) {
+  return {
+    p_owner_ids: condition.teamId === null ? [userId] : [...condition.ownerIds],
+  };
+}
+
 // 単位によらない条件の引数。一覧の取得と出力で共有する。
-function conditionArgsOf(condition: HistoryCondition) {
+function conditionArgsOf(condition: HistoryCondition, userId: string) {
   return {
     p_date_direction: condition.dateDirection,
     p_score_direction: condition.scoreDirection,
@@ -102,6 +119,7 @@ function conditionArgsOf(condition: HistoryCondition) {
     p_bow_type: condition.bowType,
     ...rangeArgsOf(condition),
     ...distancesArgOf(condition),
+    ...ownerIdsArgOf(condition, userId),
   };
 }
 
@@ -111,6 +129,8 @@ type ExportShotTuple = [
   shotNumber: number,
   scoreStr: string,
   scoreInt: number,
+  shooterNumber: number,
+  shooterName: string | null,
 ];
 type ExportDistanceTuple = [
   number: number,
@@ -130,6 +150,24 @@ type ExportItemTuple = [
   distances: ExportDistanceTuple[],
 ];
 
+function exportShotOf([
+  endNumber,
+  shotNumber,
+  scoreStr,
+  scoreInt,
+  shooterNumber,
+  shooterName,
+]: ExportShotTuple): RoundExportDistance["shots"][number] {
+  return {
+    endNumber,
+    shotNumber,
+    scoreStr,
+    scoreInt,
+    shooterNumber,
+    shooterName,
+  };
+}
+
 function exportDistanceOf([
   number,
   isMarked,
@@ -146,12 +184,7 @@ function exportDistanceOf([
     arrowsPerEnd,
     totalEnds,
     targetFaceId,
-    shots: shots.map(([endNumber, shotNumber, scoreStr, scoreInt]) => ({
-      endNumber,
-      shotNumber,
-      scoreStr,
-      scoreInt,
-    })),
+    shots: shots.map(exportShotOf),
   };
 }
 
@@ -170,6 +203,10 @@ function exportPageOf(data: unknown): RoundExportPage {
       }),
     ),
   };
+}
+
+function toHistoryTeams(rows: unknown): ServerHistoryTeam[] {
+  return rows as ServerHistoryTeam[];
 }
 
 // 利用者が所有者のラウンドに絞る条件。読める範囲(RLS)はチームのラウンドも含むため、サーバーの側で絞り、件数の上限にチームのラウンドが数えられないようにする。
@@ -222,7 +259,7 @@ export function createRoundQueries(
     if (index > 0) {
       return database.select({
         table: "rounds",
-        columns: ROUND_SELECT,
+        columns: OWNED_ROUND_SELECT,
         filters: [
           notDisabled,
           ownedBy(userId),
@@ -237,7 +274,7 @@ export function createRoundQueries(
     if (chunk.length > 0) filter.push(`id.in.(${chunk.join(",")})`);
     return database.select({
       table: "rounds",
-      columns: ROUND_SELECT,
+      columns: OWNED_ROUND_SELECT,
       filters: [
         notDisabled,
         ownedBy(userId),
@@ -249,14 +286,13 @@ export function createRoundQueries(
   }
 
   return {
-    async roundDetail(roundId, userId) {
+    async roundDetail(roundId) {
       const round = await database.select({
         table: "rounds",
-        columns: ROUND_SELECT,
+        columns: ROUND_DETAIL_SELECT,
         filters: [
           { op: "eq", column: "id", value: roundId },
           { op: "is", column: "disabled_at", value: null },
-          ownedBy(userId),
         ],
         orders: roundOrders,
         single: "maybe",
@@ -293,10 +329,10 @@ export function createRoundQueries(
       };
     },
     // 履歴の1ページ。条件の適用(絞り込み、並び、合計点・小計)とページの切り出しは、履歴の関数がサーバーで行う。ラウンド単位はrounds_list、距離単位はdistances_list。
-    // 履歴の関数が呼び出し元が所有者のラウンドだけを返すため、利用者で絞らない。
-    async roundsList({ condition, after, size }) {
+    // 履歴の関数が呼び出し元の読める完了したラウンドを返すため、利用者で絞らない。
+    async roundsList({ condition, userId, after, size }) {
       const args = {
-        ...conditionArgsOf(condition),
+        ...conditionArgsOf(condition, userId),
         p_after_id: after,
         p_limit: size,
       };
@@ -315,9 +351,9 @@ export function createRoundQueries(
       };
     },
     // 出力の1回分。ラウンド単位はrounds_export、距離単位はdistances_export。条件の適用と順は、出力の関数がサーバーで行う。
-    async exportPage({ condition, ids, size }) {
+    async exportPage({ condition, userId, ids, size }) {
       const args = {
-        ...conditionArgsOf(condition),
+        ...conditionArgsOf(condition, userId),
         p_ids: ids === null ? null : [...ids],
         p_limit: size,
       };
@@ -331,6 +367,28 @@ export function createRoundQueries(
       const failure = failureOfResponses([response]);
       if (failure) return failure;
       return { status: "ok", data: exportPageOf(response.data) };
+    },
+    // teamsのRLSは、呼び出し元が所属するチームだけを見せる。
+    async historyPeople(userId) {
+      const teams = await database.select({
+        table: "teams",
+        columns: HISTORY_PEOPLE_SELECT,
+      });
+      const self = await database.select({
+        table: "users",
+        columns: "name",
+        filters: [{ op: "eq", column: "id", value: userId }],
+        single: "maybe",
+      });
+      const failure = failureOfResponses([teams, self]);
+      if (failure) return failure;
+      return {
+        status: "ok",
+        data: historyPeopleOf(toHistoryTeams(teams.data), {
+          id: userId,
+          name: (self.data as { name: string | null } | null)?.name ?? null,
+        }),
+      };
     },
     // preset_roundsのRLSは公式と自分の行だけを見せる。クエリの絞りは同じ範囲を明示する。
     async presets(userId) {

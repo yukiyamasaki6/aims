@@ -1,14 +1,5 @@
-import { useTranslations } from "next-intl";
-import { ScreenFrame } from "@/components/screen-frame";
 import { SectionHeading } from "@/components/section-heading";
 import { Skeleton } from "@/components/ui/skeleton";
-import { NEW_TEAM_PATH, TEAMS_PATH } from "@/routes";
-import {
-  BackToTeams,
-  TeamBody,
-  TeamCenteredBody,
-  TeamLoading,
-} from "./team-load-state";
 
 const ROWS = [0, 1, 2];
 
@@ -21,7 +12,7 @@ function HeadingBar() {
 }
 
 // チームの一覧の行。見出しの下に、チームの行3つ。
-export function TeamsListSkeleton() {
+function TeamsListSkeleton() {
   return (
     <div className="border-t">
       {ROWS.map((row) => (
@@ -37,7 +28,7 @@ export function TeamsListSkeleton() {
   );
 }
 
-// チームの詳細。全員に出るメンバーの区画と、チーム管理の区画(見出しの棒と「脱退」の行の枠1つ)。
+// チームの詳細の画面の本文全体。全員に出るメンバーの区画と、チーム管理の区画(見出しの棒と「脱退」の行の枠1つ)。
 export function TeamDetailSkeleton() {
   return (
     <div className="flex flex-col gap-6">
@@ -69,8 +60,8 @@ export function TeamDetailSkeleton() {
   );
 }
 
-// チームの一覧の全体。ユーザー名の区画と、一覧の区画。
-function TeamsScreenSkeleton() {
+// チームの一覧の画面の本文全体。ユーザー名の区画と、一覧の区画。
+export function TeamsScreenSkeleton() {
   return (
     <div className="flex flex-col gap-6">
       <section>
@@ -104,8 +95,8 @@ function AddSectionSkeleton() {
   );
 }
 
-// チームの追加。加入の区画と、線の下の作成の区画。
-function TeamAddSkeleton() {
+// チームの追加の画面の本文全体。加入の区画と、線の下の作成の区画。
+export function TeamAddSkeleton() {
   return (
     <div className="flex flex-col gap-6">
       <AddSectionSkeleton />
@@ -113,41 +104,5 @@ function TeamAddSkeleton() {
         <AddSectionSkeleton />
       </div>
     </div>
-  );
-}
-
-// ユーザー名の確認の読み込み中。開こうとした経路の画面のヘッダーとスケルトンを出す。
-export function TeamRouteSkeleton({ pathname }: { pathname: string }) {
-  const t = useTranslations("teams");
-  if (pathname === TEAMS_PATH) {
-    return (
-      <ScreenFrame title={t("title")}>
-        <TeamBody className="pb-24">
-          <TeamLoading>
-            <TeamsScreenSkeleton />
-          </TeamLoading>
-        </TeamBody>
-      </ScreenFrame>
-    );
-  }
-  if (pathname === NEW_TEAM_PATH) {
-    return (
-      <ScreenFrame leading={<BackToTeams />} title={t("addTeam")}>
-        <TeamCenteredBody>
-          <TeamLoading>
-            <TeamAddSkeleton />
-          </TeamLoading>
-        </TeamCenteredBody>
-      </ScreenFrame>
-    );
-  }
-  return (
-    <ScreenFrame leading={<BackToTeams />}>
-      <TeamBody>
-        <TeamLoading>
-          <TeamDetailSkeleton />
-        </TeamLoading>
-      </TeamBody>
-    </ScreenFrame>
   );
 }

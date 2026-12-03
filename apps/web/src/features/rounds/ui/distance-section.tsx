@@ -21,6 +21,7 @@ export function DistanceSection({
   targetFaces,
   roundFormat,
   roundBowType,
+  readOnly,
   editing,
   pointer,
   onToggleEditing,
@@ -36,6 +37,8 @@ export function DistanceSection({
   targetFaces: TargetFaceOption[];
   roundFormat: string;
   roundBowType: string;
+  // 読むだけ。距離の編集を開けず、マスを指せない。
+  readOnly: boolean;
   editing: boolean;
   pointer: Pointer;
   onToggleEditing: () => void;
@@ -58,6 +61,7 @@ export function DistanceSection({
       end={end}
       shots={shots}
       targetFace={face}
+      readOnly={readOnly}
       pointer={pointer}
       onSelectCell={onSelectCell}
       onLinesChange={onLinesChange}
@@ -81,7 +85,7 @@ export function DistanceSection({
           displayNumber={displayNumber}
           roundFormat={roundFormat}
           targetFaces={targetFaces}
-          onToggle={onToggleEditing}
+          onToggle={readOnly ? undefined : onToggleEditing}
         />
         {editing && (
           <DistanceEditFields
@@ -142,23 +146,37 @@ function DistanceToggle({
   displayNumber: number;
   roundFormat: string;
   targetFaces: TargetFaceOption[];
-  onToggle: () => void;
+  // 無いときは、押せない見出しにする。
+  onToggle: (() => void) | undefined;
 }) {
+  const testId = `distance-config-toggle-${displayNumber}`;
+  const className =
+    "relative z-[15] flex w-full items-center gap-1 rounded-t-xl border-b bg-card px-3 py-2 text-left text-muted-foreground text-sm";
+  const info = (
+    <DistanceInfo
+      distance={d.distance}
+      isMarked={d.is_marked}
+      format={roundFormat}
+      face={lookupTargetFace(targetFaces, d.target_face_id)}
+      arrowsPerEnd={d.arrows_per_end}
+      totalEnds={d.total_ends}
+    />
+  );
+  if (!onToggle) {
+    return (
+      <div data-testid={testId} className={className}>
+        {info}
+      </div>
+    );
+  }
   return (
     <button
       type="button"
-      data-testid={`distance-config-toggle-${displayNumber}`}
+      data-testid={testId}
       onClick={onToggle}
-      className="relative z-[15] flex w-full items-center gap-1 rounded-t-xl border-b bg-card px-3 py-2 text-left text-muted-foreground text-sm"
+      className={className}
     >
-      <DistanceInfo
-        distance={d.distance}
-        isMarked={d.is_marked}
-        format={roundFormat}
-        face={lookupTargetFace(targetFaces, d.target_face_id)}
-        arrowsPerEnd={d.arrows_per_end}
-        totalEnds={d.total_ends}
-      />
+      {info}
       <ChevronRight className="ml-auto size-4 shrink-0" />
     </button>
   );

@@ -29,9 +29,14 @@ import {
 import { useCardFit } from "./use-card-fit";
 import { useOptionLabels } from "./use-option-labels";
 
-const { widthPx } = cardLayout;
+const { widthPx, lines } = cardLayout;
 // 測定の効果の依存になるため、描画のたびに作り直さない定数にする。
-const CARD_FONTS = { date: cardLayout.dateFont, tag: cardLayout.tagFont };
+const CARD_FONTS = {
+  date: cardLayout.dateFont,
+  name: cardLayout.nameFont,
+  owner: cardLayout.ownerFont,
+  tag: cardLayout.tagFont,
+};
 
 // 行は、境界の線(下側)だけで区切る(枠・背景・影はない)。リストは左右に-mx-3で広げ、行の内容を本文の端にそろえる。
 const listClassName = "-mx-3 border-t";
@@ -78,44 +83,99 @@ export function RowNotice({ children }: { children: string }) {
   );
 }
 
-// 左の塊。左上に日付とラウンド名(足りないときは「…」で切る)、左下に種別と弓種のタグ。どの要素も、列の出し分けで入るときだけ出す。
-function NameBlock({
-  name,
-  date,
-  format,
-  bowType,
-  shown,
-}: {
+type CardItem = {
   name: string;
-  date: string;
+  roundDate: string;
   format: string;
   bowType: string;
+  ownerNames: string[];
+};
+
+// 所有者の名前を縦に並べる行。3人まで1人1行で、4人以上は1〜2行目に2人の名前、3行目に残りの人数「+N」を出す。
+function ownerLinesOf(names: string[]): string[] {
+  if (names.length <= 3) return names;
+  return [...names.slice(0, 2), `+${names.length - 2}`];
+}
+
+// 左端の列。所有者の名前を縦に並べ、右に縦線を挟んで左の塊が続く。幅は名前の最小幅で、あふれる名前は「…」で切る。
+function OwnersColumn({ names, width }: { names: string[]; width: number }) {
+  return (
+    <>
+      <span
+        className="flex shrink-0 flex-col justify-center self-stretch overflow-hidden text-foreground text-xs leading-4"
+        style={{ width }}
+      >
+        {ownerLinesOf(names).map((line, index) => (
+          // 名前は重複しうるため、並びの位置で区別する。
+          // biome-ignore lint/suspicious/noArrayIndexKey: 行は並びで決まり、入れ替えない。
+          <span key={index} className="truncate">
+            {line}
+          </span>
+        ))}
+      </span>
+      <Divider />
+    </>
+  );
+}
+
+// 左の塊。上に日付とその直下のラウンド名(小さい文字)、その下に種別と弓種のタグ(左寄せ)。どの要素も、列の出し分けで入るときだけ出す。
+function NameBlock({
+  item,
+  shown,
+}: {
+  item: CardItem;
   shown: ColumnSelection;
 }) {
+  // 文字の左端を基準にする。塊の左にタグの囲みの余白(tagPadding/2)の分の内側の余白を取り、タグの行だけがその分左へ出る(囲みは文字より左に出る)。所有者の名前の列の縦線から文字の左端までは ownersGap(列の間隔gapとの差だけmarginLeftで調整する)。
+  const pad = widthPx.tagPadding / 2;
+  const style = {
+    marginLeft: (shown.owners ? widthPx.ownersGap - widthPx.gap : 0) - pad,
+    paddingLeft: pad,
+  };
   const { formatLabel, bowTypeLabel } = useOptionLabels();
   const tag = (label: string) => (
     <span
-      className="rounded bg-muted"
-      style={{ paddingInline: widthPx.tagPadding / 2 }}
+      className="rounded bg-muted leading-[11px]"
+      style={{
+        paddingInline: widthPx.tagPadding / 2,
+        paddingBlock: widthPx.tagPadding / 2,
+      }}
     >
       {label}
     </span>
   );
   return (
-    <span className="flex min-w-0 flex-1 flex-col justify-between self-stretch overflow-hidden">
+    <span
+      className="-my-1.5 flex min-w-0 flex-1 flex-col self-stretch overflow-hidden"
+      style={{ ...style, paddingTop: lines.top }}
+    >
+      {/* 3段は、ラウンド名や日付が無くても高さを確保し、日付とタグの位置を変えない。 */}
       <span
-        className="flex h-5 whitespace-nowrap text-muted-foreground text-sm"
-        style={{ gap: widthPx.gap }}
+        className="whitespace-nowrap text-sm"
+        style={{ height: lines.date, lineHeight: `${lines.date}px` }}
       >
-        {shown.date && <span className="shrink-0">{formatCardDate(date)}</span>}
-        {shown.name && <span className="min-w-0 truncate">{name}</span>}
+        {shown.date && formatCardDate(item.roundDate)}
       </span>
       <span
-        className="flex h-4 whitespace-nowrap font-semibold text-[11px] leading-4"
-        style={{ gap: widthPx.tagGap }}
+        className="truncate text-[10px] text-muted-foreground"
+        style={{
+          height: lines.name,
+          lineHeight: `${lines.name}px`,
+        }}
       >
-        {shown.format && tag(formatLabel(format))}
-        {shown.bow && tag(bowTypeLabel(bowType))}
+        {shown.name && item.name}
+      </span>
+      <span
+        className="flex whitespace-nowrap text-[11px]"
+        style={{
+          height: lines.tag,
+          marginTop: lines.nameToTag,
+          marginLeft: -pad,
+          gap: widthPx.tagGap,
+        }}
+      >
+        {shown.format && tag(formatLabel(item.format))}
+        {shown.bow && tag(bowTypeLabel(item.bowType))}
       </span>
     </span>
   );
@@ -124,14 +184,17 @@ function NameBlock({
 // 行。左の塊と、種類ごとの右側(trailing)を、列の出し分けの結果に合わせて並べる。
 function CardRow({
   kind,
-  href,
+  origin,
+  roundId,
   item,
   hasDistances,
   trailing,
 }: {
   kind: CardKind;
-  href: string;
-  item: { name: string; roundDate: string; format: string; bowType: string };
+  // 点数一覧の行だけが、所有者の名前の幅を取る。
+  origin: RoundOrigin;
+  roundId: string;
+  item: CardItem;
   hasDistances: boolean;
   trailing: (shown: ColumnSelection) => ReactNode;
 }) {
@@ -147,33 +210,34 @@ function CardRow({
           kind,
           metrics.available,
           { ...widthPx, ...metrics } satisfies CardWidths,
-          { hasName: item.name !== "", hasDistances },
+          {
+            hasName: item.name !== "",
+            hasDistances,
+            withOwners: origin === "history",
+          },
         );
   return (
     <Link
       ref={ref}
-      href={href}
+      href={roundPath(roundId, origin)}
       className={rowClassName}
       style={{ gap: widthPx.gap, height: cardLayout.heightPx }}
     >
-      <NameBlock
-        name={item.name}
-        date={item.roundDate}
-        format={item.format}
-        bowType={item.bowType}
-        shown={shown}
-      />
+      {shown.owners && metrics !== null && (
+        <OwnersColumn names={item.ownerNames} width={metrics.ownerMin} />
+      )}
+      <NameBlock item={item} shown={shown} />
       {trailing(shown)}
     </Link>
   );
 }
 
-function Divider() {
+function Divider({ marginLeft }: { marginLeft?: number }) {
   return (
     <span
       aria-hidden="true"
       className="shrink-0 self-stretch bg-border"
-      style={{ width: widthPx.divider }}
+      style={{ width: widthPx.divider, marginLeft }}
     />
   );
 }
@@ -199,12 +263,12 @@ function RoundCardItem({
   origin: RoundOrigin;
   onDelete: (round: RoundListItem) => void;
 }) {
-  const t = useTranslations("rounds");
   return (
     <li className="relative border-b">
       <CardRow
         kind="round"
-        href={roundPath(round.id, origin)}
+        origin={origin}
+        roundId={round.id}
         item={round}
         hasDistances={round.distances.length > 0}
         trailing={(shown) => (
@@ -216,7 +280,7 @@ function RoundCardItem({
                   format={round.format}
                   cellCount={shown.cells}
                 />
-                <Divider />
+                <Divider marginLeft={-widthPx.gap} />
               </>
             )}
             {shown.total && (
@@ -233,29 +297,43 @@ function RoundCardItem({
           </>
         )}
       />
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          aria-label={
-            round.name === ""
-              ? t("roundMenuLabel")
-              : t("roundMenuLabelNamed", { name: round.name })
-          }
-          data-testid="round-menu-trigger"
-          className="-translate-y-1/2 absolute top-1/2 right-1 p-2 text-muted-foreground hover:text-foreground"
-        >
-          <MoreHorizontal className="size-5" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent>
-          <DropdownMenuItem
-            data-testid="round-delete"
-            className="text-destructive data-[highlighted]:text-destructive"
-            onClick={() => onDelete(round)}
-          >
-            {t("delete")}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {round.owned && <RoundCardMenu round={round} onDelete={onDelete} />}
     </li>
+  );
+}
+
+// 自分が所有者のラウンドのカードに置く、削除のメニュー。
+function RoundCardMenu({
+  round,
+  onDelete,
+}: {
+  round: RoundListItem;
+  onDelete: (round: RoundListItem) => void;
+}) {
+  const t = useTranslations("rounds");
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={
+          round.name === ""
+            ? t("roundMenuLabel")
+            : t("roundMenuLabelNamed", { name: round.name })
+        }
+        data-testid="round-menu-trigger"
+        className="-translate-y-1/2 absolute top-1/2 right-1 p-2 text-muted-foreground hover:text-foreground"
+      >
+        <MoreHorizontal className="size-5" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <DropdownMenuItem
+          data-testid="round-delete"
+          className="text-destructive data-[highlighted]:text-destructive"
+          onClick={() => onDelete(round)}
+        >
+          {t("delete")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -295,7 +373,8 @@ function DistanceCardItem({
     <li className="border-b">
       <CardRow
         kind="distance"
-        href={roundPath(item.roundId, origin)}
+        origin={origin}
+        roundId={item.roundId}
         item={item}
         hasDistances
         trailing={(shown) => (
@@ -304,7 +383,10 @@ function DistanceCardItem({
               <>
                 <span
                   className="flex shrink-0 justify-end whitespace-nowrap text-base leading-5"
-                  style={{ width: widthPx.distanceCell }}
+                  style={{
+                    width: widthPx.distanceCell,
+                    paddingInline: widthPx.cellPadding,
+                  }}
                 >
                   <DistanceLabel
                     {...distanceParts(item, item.format)}
@@ -312,7 +394,7 @@ function DistanceCardItem({
                     markClassName={cardLayout.distanceMarkText}
                   />
                 </span>
-                <Divider />
+                <Divider marginLeft={-widthPx.gap} />
               </>
             )}
             {shown.total && <Total>{item.total}</Total>}

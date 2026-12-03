@@ -1,8 +1,13 @@
+import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, it, vi } from "vitest";
 import { roundBase, roundUpdated } from "../domain/round-op-test-helpers";
 import { operationsOf } from "../domain/round-record";
 import { roundStreamId, type SyncOperation } from "../domain/sync-events";
-import { createTestRoundHub } from "./round-record-test-helpers";
+import {
+  createDeviceRoundHub,
+  createTestRoundHub,
+} from "./round-record-test-helpers";
 
 const STREAM = roundStreamId("round-1");
 
@@ -557,6 +562,60 @@ describe("commit", () => {
     // Then
     expect(beforeLoad).toBe(false);
     expect(hub.record(STREAM).base?.startedAt).toBe(10);
+  });
+});
+
+describe("読むだけのベースの端末の保存", () => {
+  // 自分が所有者でない(読むだけの)ベース。
+  function readOnlyBase(revision: number) {
+    const base = roundBase({ revisions: { round: revision } });
+    return {
+      ...base,
+      tables: {
+        ...base.tables,
+        round: { ...base.tables.round, readOnly: true },
+      },
+    };
+  }
+
+  // 保持の規則は端末の保存の実物が当てる。所有者のときに追記して未送信の操作がある組を作る。
+  async function ownedWithUnsent() {
+    globalThis.indexedDB = new IDBFactory();
+    const { hub } = createDeviceRoundHub();
+    hub.start("user-1");
+    await hub.ready();
+    await hub.commit(STREAM, roundBase(), 10, "user-1");
+    await hub.append(STREAM, op("a"));
+    return hub;
+  }
+
+  it("未送信の操作がある組は、読むだけのベースを反映しても、ベースと操作が端末の保存に残る", async () => {
+    // Given
+    const hub = await ownedWithUnsent();
+
+    // When
+    await hub.commit(STREAM, readOnlyBase(2), 20, "user-1");
+
+    // Then
+    const group = (await hub.readStored()).get(STREAM);
+    expect(group?.base).toMatchObject({
+      startedAt: 20,
+      base: { tables: { round: { readOnly: true } } },
+    });
+    expect(group?.entries.map((entry) => entry.eventId)).toEqual(["a"]);
+  });
+
+  it("サーバーの拒否で操作を破棄した後は、次の新しいベースの反映で組が端末の保存に残らない", async () => {
+    // Given
+    const hub = await ownedWithUnsent();
+    await hub.commit(STREAM, readOnlyBase(2), 20, "user-1");
+    await hub.discard(STREAM, ["a"]);
+
+    // When
+    await hub.commit(STREAM, readOnlyBase(2), 30, "user-1");
+
+    // Then
+    expect((await hub.readStored()).has(STREAM)).toBe(false);
   });
 });
 

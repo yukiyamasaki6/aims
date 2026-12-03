@@ -46,7 +46,7 @@
 - `infrastructure/round-queries.ts`: 表示単位に応じた出力の関数を呼び、応答を出力の項目の形にする。条件の引数は一覧の取得と共有する。
 - `infrastructure/rounds-db-schema.ts`: 使える関数に出力の関数を足し、指定なしの引数がnullを受ける型にする。
 - `domain/rounds-list-view.ts`: 端末の状態で除くラウンドの判定を持ち、`historyView`と出力で共有する。
-- `domain/round-export.ts`: 列の名前と順序を持ち、見出しの行を作る`roundExportHeaderOf`と、1項目の行を作る`roundExportItemCsvOf`を持つ純粋関数である。`rings`は`domain/scorecard-scoring.ts`の`scoreKeysFor`で作る。
+- `domain/round-export.ts`: 列の名前と順序を持ち、見出しの行を作る`roundExportHeaderOf`と、1項目の行を作る`roundExportItemCsvOf`を持つ純粋関数である。矢の型(`RoundExportShot`)に`shooterNumber: number`と`shooterName: string | null`を足し、列21`shooter_number`と列22`shooter_name`を末尾に出す。矢が無い距離・距離が無いラウンドの行は、空欄の範囲を`shooter_name`まで広げる。`shooter_name`も今の引用の規則で出す。`infrastructure/round-queries.ts`の矢の組(`ExportShotTuple`)にも2つを足す。`rings`は`domain/scorecard-scoring.ts`の`scoreKeysFor`で作る。
 - `supabase/migrations/`(リポジトリの直下から): 出力の関数`rounds_export`(ラウンド単位)と`distances_export`(距離単位)と、その実行権限を持つ。
 
 ### 出力の関数
@@ -61,12 +61,13 @@
 
 1項目は、ラウンドのID、名前、実施日、種別、弓種と、射つ順の距離の組である。
 距離単位の組は該当の距離だけを持つ。
-距離は、有効な全距離の中の番号、Marked、距離、射数/エンド、総エンド数、的のIDと、エンドとマス番号の順の有効な矢(エンド、マス番号、素点、点数)を持つ。
+距離は、有効な全距離の中の番号、Marked、距離、射数/エンド、総エンド数、的のIDと、エンドとマス番号の順の有効な矢(エンド、マス番号、素点、点数、射手の番号、射手の名前)を持つ。
+矢の配列は、距離の矢(`shots s`)に、そのラウンドの番号と名前の組を1回だけ引いて結ぶ: `left join (select rs.shooter_number, u.name from round_shooters rs left join users u on u.id = rs.user_id where rs.round_id = r.id) n on n.shooter_number = s.shooter_number`。要素は`jsonb_build_array(s.end_number, s.shot_number, s.score_str, s.score_int, s.shooter_number, n.name)`である(`rounds_export`・`distances_export`の両方)。矢ごとの副問い合わせにしないのは、矢の数だけ`round_shooters`のRLS(`can_read_round`)が評価され、500ラウンド・7.2万本の1回分で約0.32秒が約1.77秒になったため(結ぶ形は約0.43秒)。射手の名前は、番号に結び付く利用者の出力するときの`users.name`で、結び付く利用者が無い、名前を決めていないときは`null`(CSVでは空欄)である。
 戻り値は1つのJSONで、1項目はキーの繰り返しを避けて配列にする。
 
 - 呼んだ利用者の権限(`SECURITY INVOKER`)で動く読取専用(`STABLE`)の関数で、1回の呼び出しの値は同じ時点になる。
 - `EXECUTE`は`authenticated`だけに許し、RLSと読める人の定義は変えない。
-- 返すのは、利用者が所有者である完了した有効なラウンドの、有効な距離と矢である。ラウンドの条件は`history_rounds`を使う。得点の範囲、距離の行、並びの鍵は一覧の関数と同じ規則([点数一覧の設計](../history/design.md))にし、`position_key`は列の照合順序で並べる。
+- 返すのは、利用者が読める(`readable_round_ids()`)完了した有効なラウンドの、有効な距離と矢である。ラウンドの条件(チームとユーザーの絞り込みを含む)は`history_rounds`を使い、所有者のIDの配列の引数`p_owner_ids`も点数一覧と同じに渡す([点数一覧の設計](../history/design.md)の「チームとユーザーの絞り込み」)。得点の範囲、距離の行、並びの鍵は一覧の関数と同じ規則([点数一覧の設計](../history/design.md))にし、`position_key`は列の照合順序で並べる。
 - 合計と小計は、得点順か得点の範囲があるときだけ求める。
 
 ### 手続き

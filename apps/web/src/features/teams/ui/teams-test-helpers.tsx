@@ -16,7 +16,6 @@ import {
   type FakeTeam,
 } from "../application/team-gateway-test-helpers";
 import { TeamCommandsProvider } from "./teams-context";
-import { UserNameGate } from "./user-name-gate";
 
 export const TEAM_ID = "123e4567-e89b-12d3-a456-426614174000";
 
@@ -49,8 +48,6 @@ export function renderWithTeams(
     offline?: boolean;
     // 描画の時点のサインインの状態。省くと認証済み。
     reading?: SessionReading;
-    // `/teams`配下のレイアウトと同じく、ユーザー名の確認で包む。
-    gated?: boolean;
   } = {},
   // 描画の前の、偽物の準備。
   arrange: (
@@ -79,9 +76,7 @@ export function renderWithTeams(
     ids,
   });
   const rendered = render(
-    <TeamCommandsProvider commands={commands}>
-      {options.gated ? <UserNameGate>{screen}</UserNameGate> : screen}
-    </TeamCommandsProvider>,
+    <TeamCommandsProvider commands={commands}>{screen}</TeamCommandsProvider>,
     { wrapper: IntlTestProvider },
   );
   return { ...rendered, ...fake, clock, connectivity, session };

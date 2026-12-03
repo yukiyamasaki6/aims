@@ -80,6 +80,8 @@ function localRound(id: string) {
     bowType: "recurve",
     total: 0,
     distances: [],
+    owned: true,
+    ownerNames: [],
   };
 }
 
@@ -125,6 +127,7 @@ function setup(options: Options = {}) {
     roundDetails: vi.fn(),
     roundsList: vi.fn(),
     presets: vi.fn(),
+    historyPeople: vi.fn(),
   };
   const fetching = createRoundFetching({
     content: createContentFetcher({ sessionReader, connectivity, clock }),
@@ -202,7 +205,12 @@ describe("createRoundExport", () => {
 
         // Then
         expect(rig.exportPage.mock.calls.map(([request]) => request)).toEqual(
-          [null, ...continuations].map((ids) => ({ condition, ids, size })),
+          [null, ...continuations].map((ids) => ({
+            userId: "user-1",
+            condition,
+            ids,
+            size,
+          })),
         );
         expect(csvColumn(await csvOf(result), "name")).toEqual(
           entriesOf(unit, count).map((entry) => entry.item.name),

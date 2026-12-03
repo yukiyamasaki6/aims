@@ -2,7 +2,7 @@
 
 ## 概要
 
-アプリをPWAとしてインストールでき、Service Workerが `/rounds`(ホーム)、`/rounds/history`、`/rounds/new`、`/rounds/<任意のID>` の枠をプリキャッシュから返す（キャッシュ優先）。設定はこれらの画面の上に重ねるパネルで、枠を持たない(`app/settings`)。
+アプリをPWAとしてインストールでき、Service Workerが `/rounds`(ホーム)、`/rounds/history`、`/rounds/new`、`/rounds/<任意のID>`、`/teams`、`/teams/new`、`/teams/<任意のID>` の枠をプリキャッシュから返す（キャッシュ優先）。設定はこれらの画面の上に重ねるパネルで、枠を持たない(`app/settings`)。
 オフラインでも枠が開き、内容は枠内で取得し、`navigator.onLine` が false のときは「ネットワークに接続されていません」、通信の失敗は「読み込みに失敗しました。」を示す。
 枠のないパスのオフライン時だけ、静的な `/offline` を返す。
 ページ内容、RSC、APIはキャッシュしない。
@@ -19,6 +19,7 @@
 | 設定パネル（`#settings/…`） | ナビゲーションの要求にハッシュは含まれないため、Service Workerは背景の画面の枠を返し、ハッシュはURLに残る。パネルは枠の中で開き、通信を要しない(`app/settings`)。項目の画面も開けるが、送信は通信を要し、オフラインでは送らずに拒否する(`auth/change-email`、`auth/delete-account`)。端末に保存する利用者の記録は、Service Workerのキャッシュに無い(静的資産と枠だけ)ため、アカウント削除の消去の対象にならない。 |
 | 旧版の`/settings`配下 | 枠を持たないパスとして扱う。オンラインはネットワークから見つからない旨の画面、オフラインは`/offline`を返す。旧版のService Workerが保存した設定の枠(`/__shell/settings`など)は、新版の有効化(`activate`)でプリキャッシュの掃除(現在の一覧に無い項目の削除)が消す。有効化の前の旧版の画面は、旧版の枠と資産のまま動く。 |
 | ラウンドの枠（`/rounds`、`/rounds/history`、`/rounds/new`、`/rounds/<ID>`） | オンライン・オフラインともService Workerが枠を返す。内容は枠内の取得結果で決まり、オフラインの枠はオンライン復帰で自動再取得する。保存済みの参照データ（的・プリセット）があるときは、プリセットは取得を待たずに先に表示し、取得できなくてもそれを表示し続ける(`rounds/start`)。作成が未確定のラウンド詳細は、ラウンドを取得せず端末の操作の列から表示し、的の一覧の保存分があればオフラインでも内容を表示する。端末がオフラインで開けるベースを持つラウンド(入力中、またはベースに反映されていない操作(未送信、または確定済みで取得に未反映)が残るもの)の詳細も、端末のベースと操作の列から表示する(的の一覧の保存分があるとき。`rounds/detail`)。ベースか的の一覧の保存分を持たないラウンドは、枠と「ネットワークに接続されていません」を表示する。ホームは取得せず、端末が知る入力中のラウンドを出し、オフライン表示は出さない。点数一覧は、点数一覧の中に「ネットワークに接続されていません」を出し、ラウンドは出さない(`rounds/history`)。 |
+| チームの枠（`/teams`、`/teams/new`、`/teams/<ID>`） | オンライン・オフラインともService Workerが枠を返し、内容は枠内の取得結果で決まる(`teams/membership`)。 |
 | 未認証・期限切れ | 枠のレイアウトが始める喪失の見張りが `/signin` へ移す。 |
 
 ## 構成とデータの流れ
@@ -30,9 +31,9 @@
   - 枠のないパスのナビゲーションの失敗時は `/offline` を返す。`navigationPreload` は使わない。
   - `infrastructure/precache-guard.ts`(`precacheGuard`)が、プリキャッシュ応答が `ok` でないとき、インストールを失敗させる。
 - `src/app/offline/page.tsx`(入口)は、`ui/offline-screen.tsx`の`OfflineScreen`(ロゴ、枠、文言)を描くだけである。文言は`ui/offline-pwa-messages.ts`の一覧(名前空間`offlinePwa`)から`useTranslations`で得る。要求の設定は`headers()`と`cookies()`を読まないため、ページは静的なままで、文言は最初のHTMLに含まれ、プリキャッシュされた枠はオフラインでも文言を表示する。
-- 経路の持ち主は、経路表(`src/routes.ts`)と各機能の経路のファイルである。`/offline`、枠の配布URL(`OFFLINE_PATH`、`shellUrlOf`、`frameHtmlOf`)、枠の経路の一覧(`FRAME_PATHS`。ラウンドの4画面)と、詳細のプレースホルダー(`ROUND_FRAME_ID`)は経路表が持つ。判定・変換の関数は、`roundFramePathOf` を `src/features/rounds/domain/round-routes.ts` が持つ。`sw.ts`(入口)は、ナビゲーションのパスを`roundFramePathOf`で枠の経路に変え、`shellUrlOf`で枠の配布URLを導く(`FRAME_PATHS`は参照しない)。`FRAME_PATHS`の4件はどれもラウンドの画面で、`roundFramePathOf`が自身の枠を返すため、`roundFramePathOf`が返す枠と`FRAME_PATHS`は一致する。ラウンドの外の画面の枠を`FRAME_PATHS`に加えるときは、`sw.ts`にもその枠の判定を加える。`FRAME_PATHS`は、`serwist.config.mjs`(枠のプリキャッシュ)と`next.config.ts`(`/__shell/*`のrewrite)が使う。`OFFLINE_PATH`は`sw.ts`と`serwist.config.mjs`が使う。`proxy.ts` の `matcher` だけは、Next.jsが静的に読むため文字列で再掲し、`proxy.test.ts` が一致を確かめる。
-- `serwist.config.mjs` が `public/sw.js`(経路表の `SW_PATH` から導く)を生成し、woff2を含む静的アセットと `/offline` と枠4件（`/__shell/rounds`、`/__shell/rounds/history`、`/__shell/rounds/new`、`/__shell/rounds/_`）をHTMLの内容ハッシュのリビジョンでプリキャッシュする。リビジョンはビルドごとに変わる。
-- `next.config.ts` が `/__shell/*` を実ルートへrewriteし（`beforeFiles`）、`/rounds/<ID>` を `/rounds/_` へrewriteする（`afterFiles`）。`/__shell/*` は `proxy.ts` の対象外なので、未認証の登録でも各画面の枠が保存される。オンラインの `/rounds/<ID>` も `/rounds/_` の枠だけが配信され、IDごとの生成物は作られない（`rounds/[id]/page.tsx` の `dynamicParams = false`）。
+- 経路の持ち主は、経路表(`src/routes.ts`)と各機能の経路のファイルである。`/offline`、枠の配布URL(`OFFLINE_PATH`、`shellUrlOf`、`frameHtmlOf`)、枠の経路の一覧(`FRAME_PATHS`。ラウンドの4画面とチームの3画面の7件)と、詳細のプレースホルダー(`ROUND_FRAME_ID`)は経路表が持つ。判定・変換の関数は、`roundFramePathOf` を `src/features/rounds/domain/round-routes.ts` が持つ。`sw.ts`(入口)は、ナビゲーションのパスを`roundFramePathOf`と`teamFramePathOf`(`src/features/teams/domain/team-routes.ts`)で枠の経路に変え、`shellUrlOf`で枠の配布URLを導く(`FRAME_PATHS`は参照しない)。`FRAME_PATHS`の7件は、ラウンドの4件を`roundFramePathOf`が、チームの3件を`teamFramePathOf`が自身の枠として返すため、2つの関数が返す枠と`FRAME_PATHS`は一致する。ラウンドとチームの外の画面の枠を`FRAME_PATHS`に加えるときは、`sw.ts`にもその枠の判定を加える。`FRAME_PATHS`は、`serwist.config.mjs`(枠のプリキャッシュ)と`next.config.ts`(`/__shell/*`のrewrite)が使う。`OFFLINE_PATH`は`sw.ts`と`serwist.config.mjs`が使う。`proxy.ts` の `matcher` だけは、Next.jsが静的に読むため文字列で再掲し、`proxy.test.ts` が一致を確かめる。
+- `serwist.config.mjs` が `public/sw.js`(経路表の `SW_PATH` から導く)を生成し、woff2を含む静的アセットと `/offline` と枠7件（`/__shell/rounds`、`/__shell/rounds/history`、`/__shell/rounds/new`、`/__shell/rounds/_`、`/__shell/teams`、`/__shell/teams/new`、`/__shell/teams/_`）をHTMLの内容ハッシュのリビジョンでプリキャッシュする。リビジョンはビルドごとに変わる。
+- `next.config.ts` が `/__shell/*` を実ルートへrewriteし（`beforeFiles`）、`/rounds/<ID>` を `/rounds/_` へ、`/teams/<ID>` を `/teams/_` へrewriteする（`afterFiles`）。`/__shell/*` は `proxy.ts` の対象外なので、未認証の登録でも各画面の枠が保存される。オンラインの `/rounds/<ID>` も `/rounds/_` の枠だけが配信され、IDごとの生成物は作られない（`rounds/[id]/page.tsx` の `dynamicParams = false`）。
 - 更新の切り替えは、機能 `offline-pwa` の手続き `application/update-activation.ts`(`createUpdateActivation`)が担う。経路の変化で登録を保持し、待機中の版があるときの内部リンクの遷移を止め、`SKIP_WAITING`を1回送り、`controllerchange`の後、文書を読み直す直前に端末の保存の完了(記録のハブの`whenPersisted`)を再確認して遷移する。これらの待ちは、クリックからの合計で上限1秒(`SHORT_WAIT_MS`)を時計(`Clock`)で共有する。切り替えをしない経路は`whenPersisted`を呼ばない。待機の判定は保持した登録の`waiting`の同期の読み取りだけで行い、登録の保持の前の操作は止めない。経路の変化では、待機の有無によらず`registration.update()`を呼ぶ。読み込み時には切り替えない。
   - 約束(`SwHost`、`SwRegistration`、`LinkClicks`、`LinkClick`、`PersistenceWait`)を実装する外部への実装は、インフラ層 `browser-service-worker.ts`(`navigator.serviceWorker`)と `browser-link-clicks.ts`(`document`のcapture段階の`click`。修飾キーと同じ画面へのリンクのみを除く)である。
   - `ui/sw-update-activator.tsx`の`SwUpdateActivator`が、経路(`usePathname()`)の変化を手続きへ知らせる(表示は行わない)。
@@ -53,6 +54,7 @@
 | 判断 | 理由 | 見直す条件 |
 | :--- | :--- | :--- |
 | データを含まない枠だけをプリキャッシュし、枠のナビゲーションはキャッシュ優先、ページ内容、RSC、APIはキャッシュしない(ナビゲーションはNetworkOnly、それ以外はService Workerが応答しない) | 認証依存のレスポンスをキャッシュすると、サインアウト後に前のユーザーのデータが残り、認証ガードも迂回されうるため。枠は通信が不安定でも待たずに起動でき、オフラインで開く。`proxy.ts` が走らないため、未認証の遷移は枠のレイアウトが始める喪失の見張りが担う。参照データ（的・プリセット）だけは、取得関数がユーザーごとのキーで`localStorage`に保存する（`rounds/start`）。SWはキャッシュしない。 | 読み取りキャッシュを導入するとき。認証ガードをサーバーに戻す必要が生じたとき。 |
+| サインインが要る画面(`app/(main)`の下)は全て枠を持ち、紹介(`/`)とサインイン(`/signin`)は持たない | 枠の無い画面へ移ると`/offline`になり、オフラインで他の画面へ戻れず、ラウンドの開始ができなくなるため。サインインの枠をキャッシュ優先で返すと、`proxy.ts`の認証済みの移動が走らなくなるため。 | 枠を持たない保護された画面を足すとき。 |
 | 枠を `proxy.ts` の対象外の `/__shell/*` で配り、資産と同一のプリキャッシュで更新する（全か無か） | プリキャッシュの取得も `proxy.ts` を通り、未認証の登録で `/signin` のHTMLが枠として保存されるため。内容ハッシュのリビジョンで新旧が混在せず、新しいビルドは待機させ、画面の遷移の瞬間に切り替える。 | `proxy.ts` の対象を変えるとき(`/__shell/*`を対象に含めると、未認証の/signinのHTMLが枠として保存されうる)。更新プロンプトを導入するとき（#478）。 |
 | 任意のIDは、Service Workerがキャッシュキーを変えて `/rounds/_` の枠を返し、サーバーも `next.config.ts` のrewriteで同じ枠へ向ける | URLを変えずに枠を共有でき、`dynamicParams` が既定のままではIDごとのHTMLが永続化され続けるため（`dynamicParams = false` で固定する）。`proxy.ts` でのrewriteはCookieの複写が要るため採らない。 | 枠をIDごとに分ける必要が生じたとき。 |
 | ナビゲーション以外とクロスオリジンのリクエストをService Workerへ通さない | 全体に一致するcatch-allがTurnstileの検証通信を拾い、検証が完了しなくなったため、全体を拾う設定をやめた。 | 通すべき外部リソースが生じたとき。 |

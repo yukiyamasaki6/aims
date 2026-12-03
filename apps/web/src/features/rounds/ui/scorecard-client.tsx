@@ -2,6 +2,7 @@
 
 import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { RoundScreen } from "../application/round-window";
 import { completionConfirmation } from "../domain/round-progress";
@@ -14,7 +15,7 @@ import { CompleteRoundBar } from "./complete-round-bar";
 import { DistanceSection } from "./distance-section";
 import { KeypadButtons } from "./keypad-buttons";
 import { KeypadPanel } from "./keypad-panel";
-import { RoundConfigPanel } from "./round-config-panel";
+import { ReadOnlyRoundConfig, RoundConfigPanel } from "./round-config-panel";
 import { RoundDetailFrame } from "./round-detail-frame";
 import { RoundMenu } from "./round-menu";
 import { RoundNameEditor } from "./round-name-editor";
@@ -34,7 +35,8 @@ export function ScorecardClient({
 }) {
   const model = useScorecard({ roundId, screen, append });
   const { sync, keypad, targetFaces } = model;
-  const { roundConfig, distances, shots, status } = sync.state;
+  // 読むだけのときは、ラウンドを変える操作と、テンキー、完了の帯を出さない。
+  const { roundConfig, distances, shots, readOnly } = sync.state;
   // テンキーは指すマスがあるか、格納の待ち(直近の距離を保持)のときだけ付く。一度も指していないときは距離が無く、付かない。
   const keypadButtons = keypad.keypadDistance && (
     <KeypadButtons
@@ -58,11 +60,15 @@ export function ScorecardClient({
     // する。<main>の矩形が、行が見える範囲そのものになる。
     <RoundDetailFrame
       title={
-        <RoundNameEditor
-          roundId={roundId}
-          config={roundConfig}
-          enqueue={sync.append}
-        />
+        readOnly ? (
+          roundConfig.name
+        ) : (
+          <RoundNameEditor
+            roundId={roundId}
+            config={roundConfig}
+            enqueue={sync.append}
+          />
+        )
       }
       actions={
         <>
@@ -73,7 +79,7 @@ export function ScorecardClient({
             distances={distances}
             targetFaces={targetFaces}
           />
-          <RoundMenu roundId={roundId} />
+          {!readOnly && <RoundMenu roundId={roundId} />}
         </>
       }
     >
@@ -89,20 +95,13 @@ export function ScorecardClient({
             </div>
           </main>
 
-          <BottomFrame
-            keypad={keypad}
-            completeBar={
-              <CompleteRoundBar
-                status={status}
-                confirmation={completionConfirmation(distances, shots)}
-                onComplete={model.onComplete}
-              />
-            }
-          >
-            {keypadButtons}
-          </BottomFrame>
+          {readOnly ? (
+            <ReadOnlyOwners names={sync.state.ownerNames} />
+          ) : (
+            <ScorecardBottom model={model}>{keypadButtons}</ScorecardBottom>
+          )}
         </div>
-        {keypad.isLandscape && (
+        {!readOnly && keypad.isLandscape && (
           <KeypadPanel
             open={keypad.keypadOpen}
             onNodeChange={keypad.setKeypadNode}
@@ -116,21 +115,63 @@ export function ScorecardClient({
   );
 }
 
+// 読むだけで開いたラウンドの所有者の名前。完了の帯とテンキーの代わりに、左下に出す。
+function ReadOnlyOwners({ names }: { names: string[] }) {
+  const t = useTranslations("rounds");
+  if (names.length === 0) return null;
+  return (
+    <div className="shrink-0 border-t">
+      <p className="mx-auto w-full max-w-xl px-8 py-3 text-muted-foreground text-sm">
+        {names.join(t("historyOwnerSeparator"))}
+      </p>
+    </div>
+  );
+}
+
+// 完了の帯と、縦向きのテンキー。
+function ScorecardBottom({
+  model,
+  children,
+}: {
+  model: ScorecardModel;
+  children: ReactNode;
+}) {
+  const { status, distances, shots } = model.sync.state;
+  return (
+    <BottomFrame
+      keypad={model.keypad}
+      completeBar={
+        <CompleteRoundBar
+          status={status}
+          confirmation={completionConfirmation(distances, shots)}
+          onComplete={model.onComplete}
+        />
+      }
+    >
+      {children}
+    </BottomFrame>
+  );
+}
+
 // ラウンドの設定、合計、距離ごとのカード。
 function ScorecardBody({ model }: { model: ScorecardModel }) {
   const t = useTranslations("rounds");
   const { sync, editing, input, targetFaces } = model;
-  const { roundConfig, distances, shots } = sync.state;
+  const { roundConfig, distances, shots, readOnly } = sync.state;
 
   return (
     <div className="flex flex-1 flex-col gap-6 px-8 pt-4 pb-8">
-      <RoundConfigPanel
-        roundId={model.roundId}
-        initial={roundConfig}
-        defaultExpanded={model.initiallyEmpty && model.inProgress}
-        hasUnmarkedDistances={distances.some((d) => !d.is_marked)}
-        enqueue={sync.append}
-      />
+      {readOnly ? (
+        <ReadOnlyRoundConfig config={roundConfig} />
+      ) : (
+        <RoundConfigPanel
+          roundId={model.roundId}
+          initial={roundConfig}
+          defaultExpanded={model.initiallyEmpty && model.inProgress}
+          hasUnmarkedDistances={distances.some((d) => !d.is_marked)}
+          enqueue={sync.append}
+        />
+      )}
       <RoundSummaryBar
         roundSummary={summarizeRound(distances, targetFaces, shots)}
       />
@@ -145,6 +186,7 @@ function ScorecardBody({ model }: { model: ScorecardModel }) {
             targetFaces={targetFaces}
             roundFormat={roundConfig.format}
             roundBowType={roundConfig.bowType}
+            readOnly={readOnly}
             editing={editing.editingDistanceId === d.id}
             pointer={model.pointer}
             onToggleEditing={() => editing.toggleDistanceEditing(d.id)}
@@ -156,17 +198,19 @@ function ScorecardBody({ model }: { model: ScorecardModel }) {
             onLinesChange={model.keypad.follow}
           />
         ))}
-        <Button
-          type="button"
-          variant="outline"
-          size="lg"
-          data-testid="add-distance-button"
-          onClick={editing.handleAddDistance}
-          className="h-12 border-dashed"
-        >
-          <Plus />
-          {t("addDistance")}
-        </Button>
+        {!readOnly && (
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            data-testid="add-distance-button"
+            onClick={editing.handleAddDistance}
+            className="h-12 border-dashed"
+          >
+            <Plus />
+            {t("addDistance")}
+          </Button>
+        )}
       </div>
     </div>
   );

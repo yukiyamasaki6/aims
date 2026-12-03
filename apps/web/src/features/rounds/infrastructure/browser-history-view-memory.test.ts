@@ -34,6 +34,8 @@ const saved: HistoryViewState = {
       },
     ],
     distanceRow: { distance: 30, arrowsPerEnd: 3, targetFaceId: null },
+    teamId: "b2000000-0000-0000-0000-0000000000c1",
+    ownerIds: ["b2000000-0000-0000-0000-00000000000a"],
   },
 };
 

@@ -22,7 +22,12 @@ import {
   type TeamView,
 } from "../domain/team";
 import { teamIdOfPath } from "../domain/team-routes";
-import { BackToTeams, TeamBody, TeamLoadState } from "./team-load-state";
+import {
+  BackToTeams,
+  TeamBody,
+  TeamLoading,
+  TeamLoadState,
+} from "./team-load-state";
 import { TeamMemberList } from "./team-member-list";
 import { TeamDetailSkeleton } from "./team-skeletons";
 import { useTeamCommands } from "./teams-context";
@@ -79,12 +84,12 @@ function TeamLoader({ teamId }: { teamId: string | null }) {
             {topFailure}
           </p>
         )}
-        {result?.status !== "ok" ? (
-          <TeamLoadState
-            status={result?.status ?? null}
-            loading={<TeamDetailSkeleton />}
-            onRetry={retry}
-          />
+        {result === null ? (
+          <TeamLoading>
+            <TeamDetailSkeleton />
+          </TeamLoading>
+        ) : result.status !== "ok" ? (
+          <TeamLoadState status={result.status} onRetry={retry} />
         ) : view ? (
           <TeamContent view={view} operations={operations} />
         ) : (

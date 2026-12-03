@@ -10,7 +10,8 @@
 --     save_round_as_presetはevent_idを持たないため、同じ入力の重複保存の扱いを固定する
 -- アクター(ラウンド)
 --   number_owner: 射手1の所有者。numberless_owner: 番号を持たない所有者
---   reader: 所有者でなく、射手1と同じチームのメンバーとして読めるだけの利用者
+--   reader: 所有者でなく、所有者(射手1のE)と同じチームのメンバーとして読めるだけの利用者
+--   numberless_teammate: 所有者でなく、番号を持たない所有者Aとだけ同じチームのメンバーとして読めるだけの利用者。読める範囲が広がっても書き込めないことを、代表のRPCで固定する
 -- アクター(チーム)
 --   team_admin: 対象のチームの管理者(管理者はもう1人いる)。team_member: 管理者でないメンバー
 --   outsider: 対象のチームのメンバーでない、別のチームの管理者。nameless: 名前を決めていない利用者
@@ -162,7 +163,7 @@ insert into public.shot_events (event_id, round_id, distance_id, type, author_id
 
 create temp table rpc_actor (actor text primary key, alias text not null references rpc_id);
 insert into rpc_actor (actor, alias) values
-  ('number_owner', 'E'), ('numberless_owner', 'A'), ('reader', 'N'),
+  ('number_owner', 'E'), ('numberless_owner', 'A'), ('reader', 'N'), ('numberless_teammate', 'F'),
   ('team_admin', 'TR'), ('team_member', 'TMB'), ('outsider', 'TOUT'), ('nameless', 'TNN');
 
 -- 別名 '@R1' を実際のuuidへ置き換える。長い別名から置換し、'@EV1' が '@E' に誤って一致しないようにする。
@@ -845,6 +846,7 @@ insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
   ('update_round', 'success', 'unmarked_resolved', 'number_owner', 'ok', 'events=2 revision=2 name=Outdoor Renamed date=2026-01-01 format=outdoor bow=recurve disabled=false ret=applied fields=name,format,bow_type'),
   ('update_round', 'success', 'partial_invariant', 'number_owner', 'ok', 'events=2 revision=2 name=Partly Renamed date=2026-01-01 format=field bow=recurve disabled=false ret=applied fields=name rejected=format:INVARIANT'),
   ('update_round', 'unauthorized', 'default', 'reader', 'error:[PT403]このラウンドを編集する権限がありません。', 'events=1 revision=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
+  ('update_round', 'unauthorized', 'default', 'numberless_teammate', 'error:[PT403]このラウンドを編集する権限がありません。', 'events=1 revision=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
   ('update_round', 'invalid', 'unmarked_remains', 'number_owner', 'ok', 'events=1 revision=1 name=Matrix Field date=2026-01-01 format=field bow=recurve disabled=false ret=none rejected=format:INVARIANT'),
   ('update_round', 'invalid', 'round_disabled', 'number_owner', 'ok', 'events=2 revision=2 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=true ret=DISABLED'),
   ('update_round', 'invalid', 'unknown_round', 'number_owner', 'error:[PT403]このラウンドを編集する権限がありません。', 'events=1 revision=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
@@ -924,6 +926,7 @@ insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
   ('disable_round', 'unauthorized', 'other_owners', 'number_owner', 'error:[PT403]このラウンドを削除する権限がありません。', 'events=1 revision=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false'),
   ('disable_round', 'unauthorized', 'other_owners', 'numberless_owner', 'error:[PT403]このラウンドを削除する権限がありません。', 'events=1 revision=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false'),
   ('disable_round', 'unauthorized', 'other_owners', 'reader', 'error:[PT403]このラウンドを削除する権限がありません。', 'events=1 revision=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false'),
+  ('disable_round', 'unauthorized', 'other_owners', 'numberless_teammate', 'error:[PT403]このラウンドを削除する権限がありません。', 'events=1 revision=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false'),
   ('disable_round', 'unauthorized', 'sole_owner', 'reader', 'error:[PT403]このラウンドを削除する権限がありません。', 'events=1 revision=1 name=Matrix Sole Number date=2026-01-01 format=outdoor bow=recurve disabled=false'),
   ('disable_round', 'invalid', 'unknown_round', 'number_owner', 'error:[PT403]このラウンドを削除する権限がありません。', 'events=1 revision=1 name=Matrix Sole Number date=2026-01-01 format=outdoor bow=recurve disabled=false'),
   ('disable_round', 'idempotent', 'replay', 'number_owner', 'ok', 'events=2 revision=2 name=Matrix Sole Number date=2026-01-01 format=outdoor bow=recurve disabled=true'),
@@ -987,6 +990,7 @@ insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
   ('assign_round_shooter', 'success', 'default', 'numberless_owner', 'ok', 'owners=[A E] shooters=[1:E@1 2:-@1 3:A@1] events=1 revision=1 changes=[CREATED/3/A/A@1] ret=applied rev=1'),
   ('unassign_round_shooter', 'success', 'default', 'numberless_owner', 'ok', 'owners=[A E] shooters=[1:-@2 2:-@1] events=1 revision=1 changes=[UPDATED/1/-/A@2] ret=applied rev=2'),
   ('add_round_owner', 'unauthorized', 'default', 'reader', 'error:[PT403]', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=-'),
+  ('add_round_owner', 'unauthorized', 'default', 'numberless_teammate', 'error:[PT403]', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=-'),
   ('leave_round', 'unauthorized', 'default', 'reader', 'error:[PT403]', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=-'),
   ('assign_round_shooter', 'unauthorized', 'default', 'reader', 'error:[PT403]', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=- rev=-'),
   ('unassign_round_shooter', 'unauthorized', 'default', 'reader', 'error:[PT403]', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=- rev=-'),

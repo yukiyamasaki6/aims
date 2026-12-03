@@ -58,20 +58,28 @@ async function removeMember(page: Page, name: string) {
 const confirm = (page: Page) =>
   page.getByTestId("confirm-dialog-confirm").click();
 
-test("ユーザー名を決めていない利用者が一覧を開くと追加の画面でユーザー名を設定でき、続けてチームを作って招待コードを発行すると、再読み込みの後もコードと管理者の権限が出て、一覧にチームと名前が出る", async ({
+test("ユーザー名を決めていない利用者は、一覧でプレースホルダーの編集欄が出て、追加の画面でユーザー名を設定でき、続けてチームを作って招待コードを発行すると、再読み込みの後もコードと管理者の権限が出て、一覧にチームと名前が出る", async ({
   page,
 }) => {
   await createPreparedUser(page, "e2e-team-create");
 
-  // 一覧を開くと、追加の画面へ移り、設定の入力だけが表示される(一覧と追加の区画は表示されない)。
+  // 一覧を開くと、移らずに一覧が表示され、ユーザー名の欄はプレースホルダーの編集欄になる。
   await page.goto("/teams");
+  await expect(page).toHaveURL(/\/teams$/);
+  await expect(page.getByText(t("noTeams"))).toBeVisible();
+  await expect(button(page, t("userNameEdit"))).toHaveText(
+    t("userNamePlaceholder"),
+  );
+  await expect(page.getByText(t("userNameSetup"))).toHaveCount(0);
+
+  // 「チームに参加」で追加の画面へ入ると、設定の入力だけが表示される(加入と作成の区画は表示されない)。
+  await page.getByRole("link", { name: t("addTeam") }).click();
   await expect(page).toHaveURL(/\/teams\/new$/);
   await expect(page.getByText(t("userNameSetup"))).toBeVisible();
   await expect(page.getByLabel(t("userName"))).toHaveValue("");
   await expect(page.getByLabel(t("inviteCode"))).toHaveCount(0);
-  await expect(page.getByRole("link", { name: t("addTeam") })).toHaveCount(0);
 
-  // ユーザー名を入れて「交流を開始」を押すと、開こうとした一覧ではなく、追加の画面が表示される。
+  // ユーザー名を入れて「交流を開始」を押すと、追加の画面(加入と作成の区画)が表示される。
   await page.getByLabel(t("userName")).fill("佐藤");
   await button(page, t("userNameStart")).click();
   await expect(page.getByLabel(t("inviteCode"))).toBeVisible();
@@ -122,17 +130,17 @@ test("ユーザー名を決めていない利用者が一覧を開くと追加�
   await expect(userNameButton(page, "佐藤")).toBeVisible();
 });
 
-test("ユーザー名を決めていない利用者は、存在しないチームの画面でも追加の画面でも設定の入力だけが表示され、名前を決めると開こうとした画面ではなく追加の画面が表示される", async ({
+test("ユーザー名を決めていない利用者は、存在しないチームの画面ではそのまま見つからない表示になり、追加の画面では設定の入力だけが表示され、名前を決めると追加の画面が表示される", async ({
   page,
 }) => {
   await createPreparedUser(page, "e2e-team-gate");
 
-  // 存在しないチームのURLでは、「チームが見つかりません。」ではなく設定の入力が表示され、追加の画面のURLになる。
+  // 存在しないチームのURLでは、移らず、設定の入力ではなく「チームが見つかりません。」が表示される。
   const missing = crypto.randomUUID();
   await page.goto(`/teams/${missing}`);
-  await expect(page).toHaveURL(/\/teams\/new$/);
-  await expect(page.getByText(t("userNameSetup"))).toBeVisible();
-  await expect(page.getByText(t("notFound"))).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/teams/${missing}$`));
+  await expect(page.getByText(t("notFound"))).toBeVisible();
+  await expect(page.getByText(t("userNameSetup"))).toHaveCount(0);
 
   // 追加の画面を直接開くと、追加の区画は表示されず、設定の入力が表示される(移動しない)。
   await page.goto("/teams/new");
@@ -140,14 +148,7 @@ test("ユーザー名を決めていない利用者は、存在しないチー�
   await expect(page.getByText(t("userNameSetup"))).toBeVisible();
   await expect(page.getByLabel(t("inviteCode"))).toHaveCount(0);
 
-  // ブラウザの戻る操作で、元の経路には戻らない(置き換えで移ったため、履歴に残らない)。
-  await page.goBack();
-  expect(page.url()).not.toContain(missing);
-  // 戻った先は、追加の画面より前の画面(何も無い画面)で、設定の入力は表示されない。続きのため、追加の画面を開き直す。
-  await page.goto("/teams/new");
-  await expect(page.getByText(t("userNameSetup"))).toBeVisible();
-
-  // 名前を決めると、開こうとした画面ではなく、追加の画面が表示される。
+  // 名前を決めると、追加の画面が表示される。
   await page.getByLabel(t("userName")).fill("佐藤");
   await button(page, t("userNameStart")).click();
   await expect(page.getByLabel(t("inviteCode"))).toBeVisible();

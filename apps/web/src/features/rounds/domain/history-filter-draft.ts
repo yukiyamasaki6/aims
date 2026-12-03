@@ -11,7 +11,7 @@ import {
 } from "./history-view-state";
 
 // フィルターのパネルの編集中の値。開くたびに入力値から作り、閉じると破棄する。
-// 種別・弓種・向き・単位は入力値と同じ型、期間と単位ごとの得点の範囲は入力途中の文字、ラウンド構成と絞り込む距離は距離のダイアログで確定した検証済みの行である。
+// 種別・弓種・向き・単位・選んだ利用者は入力値と同じ型、期間と単位ごとの得点の範囲は入力途中の文字、ラウンド構成と絞り込む距離は距離のダイアログで確定した検証済みの行である。
 export type HistoryFilterDraft = {
   unit: HistoryInput["unit"];
   dateDirection: HistoryInput["dateDirection"];
@@ -22,11 +22,14 @@ export type HistoryFilterDraft = {
   distances: HistoryDistanceRow[];
   // 絞り込む距離(単位が距離のときの距離の行)。
   distanceRow: HistoryDistanceRow | null;
+  teamId: string | null;
+  ownerIds: string[];
 };
 
-// 検索で見つかったエラー。期間と得点の範囲の原因の一覧(距離は距離のダイアログの確定で検証済み)。
+// 検索で見つかったエラー。期間と得点の範囲の原因の一覧(距離は距離のダイアログの確定で検証済み)と、チームを選んだのに利用者が0人であること。
 export type HistoryFilterErrors = {
   range: HistoryRangeError[];
+  ownersEmpty: boolean;
 };
 
 export type HistoryInputResult =
@@ -35,6 +38,7 @@ export type HistoryInputResult =
 
 export const NO_HISTORY_FILTER_ERRORS: HistoryFilterErrors = {
   range: [],
+  ownersEmpty: false,
 };
 
 function textOf(value: number | null): string {
@@ -59,6 +63,8 @@ export function historyFilterDraftOf(input: HistoryInput): HistoryFilterDraft {
     },
     distances: input.distances,
     distanceRow: input.distanceRow,
+    teamId: input.teamId,
+    ownerIds: input.ownerIds,
   };
 }
 
@@ -79,13 +85,19 @@ function rangeFieldsOf(draft: HistoryFilterDraft): HistoryRangeFields {
     : range;
 }
 
-// 編集中の値を新しい入力値にする。検証するのは期間と表示している単位の得点の範囲だけで、もう一方の単位の得点の範囲は、現在の入力値(base)のままにする。距離は距離のダイアログの確定で検証済みのため、そのまま入力値にする。
+// 編集中の値を新しい入力値にする。検証するのは期間と表示している単位の得点の範囲と、チームを選んだときの利用者(1人以上)だけで、もう一方の単位の得点の範囲は、現在の入力値(base)のままにする。距離は距離のダイアログの確定で検証済みのため、そのまま入力値にする。
 export function historyInputOfDraft(
   draft: HistoryFilterDraft,
   base: HistoryInput,
 ): HistoryInputResult {
   const result = historyRangeOf(rangeFieldsOf(draft));
-  if (!result.ok) return { ok: false, errors: { range: result.errors } };
+  const ownersEmpty = draft.teamId !== null && draft.ownerIds.length === 0;
+  if (!result.ok || ownersEmpty) {
+    return {
+      ok: false,
+      errors: { range: result.ok ? [] : result.errors, ownersEmpty },
+    };
+  }
   const { dateFrom, dateTo, scoreMin, scoreMax } = result.range;
   const scores =
     draft.unit === "distance"
@@ -105,6 +117,8 @@ export function historyInputOfDraft(
       ...scores,
       distances: draft.distances,
       distanceRow: draft.distanceRow,
+      teamId: draft.teamId,
+      ownerIds: draft.ownerIds,
     },
   };
 }
@@ -139,6 +153,7 @@ export function isDefaultHistoryCondition(
     condition.scoreMin === base.scoreMin &&
     condition.scoreMax === base.scoreMax &&
     condition.distances.length === 0 &&
+    condition.teamId === base.teamId &&
     isSameRow(condition.distanceRow, base.distanceRow)
   );
 }

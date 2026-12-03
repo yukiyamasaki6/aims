@@ -1,11 +1,15 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import type { ReactNode, RefObject } from "react";
+import { type ReactNode, type RefObject, useMemo, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { createHistoryPagesMemory } from "../application/history-pages-memory";
 import type { FetchResult } from "../domain/fetch-status";
+import type { HistoryPeople } from "../domain/history-people";
 import {
   DEFAULT_HISTORY_CONDITION,
+  DEFAULT_HISTORY_VIEW_STATE,
   type HistoryCondition,
+  type HistoryInput,
+  historyConditionOf,
 } from "../domain/history-view-state";
 import type { LoadedRoundsList } from "../domain/round-list";
 import { cardLayout } from "./card-layout";
@@ -64,6 +68,8 @@ function page(
       bowType: "recurve",
       total: 0,
       distances: [],
+      owned: true,
+      ownerNames: [],
     })),
     hasMore: false,
     after: ids.at(-1) ?? null,
@@ -88,6 +94,7 @@ function distancePage(
       distance: 50,
       isMarked: true,
       total: 0,
+      ownerNames: [],
     })),
     hasMore: false,
     after: ids.at(-1) ?? null,
@@ -110,6 +117,13 @@ type Props = {
   condition: HistoryCondition | null;
   removed?: ReadonlySet<string>;
 };
+
+// 利用者を選んでいない条件のため、入力値は利用者の選択だけを条件に合わせる(選べない利用者は外れず、入力値は確定されない)。
+const inputOf = (condition: HistoryCondition | null): HistoryInput | null =>
+  condition && {
+    ...DEFAULT_HISTORY_VIEW_STATE.input,
+    ownerIds: condition.ownerIds,
+  };
 
 // 画面の要素の入れ物(スクロールの入れ物 > 履歴の要素)と、末尾の要素。
 function mountElements() {
@@ -165,7 +179,13 @@ function setup(
   vi.stubGlobal("innerHeight", rig.viewportHeight ?? ROW_HEIGHT * 8);
   const hook = renderHook(
     ({ condition, removed = new Set<string>() }: Props) =>
-      useHistoryPages({ condition, removed, anchorRef }),
+      useHistoryPages({
+        input: inputOf(condition),
+        condition,
+        applyInput: () => {},
+        removed,
+        anchorRef,
+      }),
     {
       initialProps: initial,
       wrapper: ({ children }: { children: ReactNode }) => (
@@ -248,9 +268,11 @@ describe("useHistoryPages", () => {
       ["行の何百件分もある", ROW_HEIGHT * 500, 50],
     ])(
       "画面の高さが%sときも、件数は行の固定の高さから10から50の範囲で渡す",
-      (_name, viewportHeight, expected) => {
+      async (_name, viewportHeight, expected) => {
         // Given
         const { loadList } = setup(undefined, { viewportHeight });
+        // ページの取得は、選択肢の取得の解決の後に始まる。
+        await act(async () => {});
 
         // When
         const size = loadList.mock.calls[0]?.[2];
@@ -269,7 +291,7 @@ describe("useHistoryPages", () => {
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
 
       // When
-      rerender({ condition: scoreCondition });
+      await act(async () => rerender({ condition: scoreCondition }));
 
       // Then
       expect(result.current.view).toEqual({ status: "loading" });
@@ -306,7 +328,7 @@ describe("useHistoryPages", () => {
       };
 
       // When
-      rerender({ condition: ascCondition });
+      await act(async () => rerender({ condition: ascCondition }));
 
       // Then
       expect(result.current.view).toEqual({ status: "loading" });
@@ -343,7 +365,7 @@ describe("useHistoryPages", () => {
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
 
       // When
-      rerender({ condition: distanceUnitCondition });
+      await act(async () => rerender({ condition: distanceUnitCondition }));
 
       // Then
       expect(result.current.view).toEqual({ status: "loading" });
@@ -407,9 +429,11 @@ describe("useHistoryPages", () => {
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
 
       // When
-      rerender({
-        condition: { ...distanceUnitCondition, distanceRow: distanceRow(50) },
-      });
+      await act(async () =>
+        rerender({
+          condition: { ...distanceUnitCondition, distanceRow: distanceRow(50) },
+        }),
+      );
 
       // Then
       expect(loadList).toHaveBeenCalledTimes(1);
@@ -425,7 +449,9 @@ describe("useHistoryPages", () => {
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
 
       // When
-      rerender({ condition: { ...DEFAULT_HISTORY_CONDITION } });
+      await act(async () =>
+        rerender({ condition: { ...DEFAULT_HISTORY_CONDITION } }),
+      );
 
       // Then
       expect(loadList).toHaveBeenCalledTimes(1);
@@ -467,12 +493,14 @@ describe("useHistoryPages", () => {
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
 
       // When
-      rerender({
-        condition: {
-          ...DEFAULT_HISTORY_CONDITION,
-          distances: [distanceRow(50)],
-        },
-      });
+      await act(async () =>
+        rerender({
+          condition: {
+            ...DEFAULT_HISTORY_CONDITION,
+            distances: [distanceRow(50)],
+          },
+        }),
+      );
 
       // Then
       expect(loadList).toHaveBeenCalledTimes(1);
@@ -901,6 +929,7 @@ describe("useHistoryPages", () => {
           hasMore: true,
           deleted: new Set(["gone", "removed"]),
         }),
+        people: { selfId: "user-1", selfName: "わたなべ", teams: [] },
         scrollTop: 240,
       });
     });
@@ -1190,7 +1219,7 @@ describe("useHistoryPages", () => {
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
 
       // When
-      rerender({ condition: DEFAULT_HISTORY_CONDITION });
+      await act(async () => rerender({ condition: DEFAULT_HISTORY_CONDITION }));
       act(() => fakeSearchParams.set("?return=1"));
 
       // Then
@@ -1200,6 +1229,407 @@ describe("useHistoryPages", () => {
   });
 });
 
+// 「ユーザー名」の選択肢。自分と、同じチームのうえだを選べる。
+const peopleWithTeam: HistoryPeople = {
+  selfId: "user-1",
+  selfName: "わたなべ",
+  teams: [
+    {
+      id: "team-1",
+      name: "朝練",
+      members: [
+        { id: "user-1", name: "わたなべ" },
+        { id: "user-ueda", name: "うえだ" },
+      ],
+    },
+  ],
+};
+
+const okPeople = (
+  data: HistoryPeople = peopleWithTeam,
+): FetchResult<HistoryPeople> => ({ status: "ok", data });
+
+// 入力値を画面と同じように持ち、確定した値から条件を導く使い方で、フックを描画する。
+// `people`は、順に起きる選択肢の取得の結果。使い切った後の取得は終わらない。
+function setupPeople(
+  rig: {
+    teamId?: string | null;
+    ownerIds?: string[];
+    people?: (
+      | FetchResult<HistoryPeople>
+      | Promise<FetchResult<HistoryPeople>>
+    )[];
+    loads?: FetchResult<LoadedRoundsList>[];
+    stored?: HistoryPagesSnapshot;
+    offline?: boolean;
+  } = {},
+) {
+  const listStore = createFakeRoundsListStore();
+  const procedures = createFakeRoundProcedures();
+  const { loadList, loadPeople } = listStore.store;
+  loadList.mockReturnValue(new Promise(() => {}));
+  for (const load of rig.loads ?? []) loadList.mockResolvedValueOnce(load);
+  loadPeople.mockReset();
+  loadPeople.mockReturnValue(new Promise(() => {}));
+  for (const result of rig.people ?? []) {
+    loadPeople.mockReturnValueOnce(Promise.resolve(result));
+  }
+  if (rig.stored) procedures.historyPagesMemory.write(rig.stored);
+  if (rig.offline) procedures.goOffline();
+  const intersection = installFakeIntersectionObserver();
+  const elements = mountElements();
+  const anchorRef: RefObject<HTMLElement | null> = {
+    current: elements.anchor,
+  };
+  const applyInput = vi.fn<(input: HistoryInput) => void>();
+  const removed = new Set<string>();
+  const hook = renderHook(
+    () => {
+      const [input, setInput] = useState<HistoryInput>({
+        ...DEFAULT_HISTORY_VIEW_STATE.input,
+        teamId: rig.teamId ?? null,
+        ownerIds: rig.ownerIds ?? [],
+      });
+      const condition = useMemo(() => historyConditionOf(input), [input]);
+      const pages = useHistoryPages({
+        input,
+        condition,
+        applyInput: (next) => {
+          applyInput(next);
+          setInput(next);
+        },
+        removed,
+        anchorRef,
+      });
+      return { ...pages, input, setInput };
+    },
+    {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <RoundsListStoreProvider store={listStore.store}>
+          <RoundProceduresProvider procedures={procedures}>
+            {children}
+          </RoundProceduresProvider>
+        </RoundsListStoreProvider>
+      ),
+    },
+  );
+  // 検索で入力値を確定する。
+  const search = (change: Partial<HistoryInput>) =>
+    act(async () =>
+      hook.result.current.setInput((input) => ({ ...input, ...change })),
+    );
+  const attachTail = () =>
+    act(() => {
+      hook.result.current.tailRef(elements.tail);
+    });
+  // ページの取得に渡した、選んだ利用者の並び。
+  const requestedOwners = () =>
+    loadList.mock.calls.map(([condition]) => condition.ownerIds);
+  return {
+    ...hook,
+    loadList,
+    loadPeople,
+    applyInput,
+    procedures,
+    intersection,
+    attachTail,
+    search,
+    requestedOwners,
+  };
+}
+
+type PeopleRig = ReturnType<typeof setupPeople>;
+
+describe("useHistoryPages: 「ユーザー名」の選択肢", () => {
+  const first = ok(page(["a"]));
+  const failedPeople: FetchResult<HistoryPeople> = {
+    status: "error",
+    reason: "failed",
+  };
+
+  // 先頭のページを取得する場面。`arrange`はその直前までを整え、返した操作で取得が始まる。
+  const occasions: [
+    string,
+    () => Promise<{ rig: PeopleRig; act: () => Promise<unknown> }>,
+  ][] = [
+    [
+      "戻りの印が無いURLで開く",
+      async () => {
+        const deferred = Promise.withResolvers<FetchResult<HistoryPeople>>();
+        const rig = setupPeople({ people: [deferred.promise] });
+        return {
+          rig,
+          act: () => act(async () => deferred.resolve(okPeople())),
+        };
+      },
+    ],
+    [
+      "戻りの印があり記憶が無いURLで開く",
+      async () => {
+        fakeSearchParams.set("?return=1");
+        const deferred = Promise.withResolvers<FetchResult<HistoryPeople>>();
+        const rig = setupPeople({ people: [deferred.promise] });
+        return {
+          rig,
+          act: () => act(async () => deferred.resolve(okPeople())),
+        };
+      },
+    ],
+    [
+      "条件を変える",
+      async () => {
+        const deferred = Promise.withResolvers<FetchResult<HistoryPeople>>();
+        const rig = setupPeople({
+          people: [okPeople(), deferred.promise],
+          loads: [first],
+        });
+        await act(async () => {});
+        await rig.search({ format: "outdoor" });
+        return {
+          rig,
+          act: () => act(async () => deferred.resolve(okPeople())),
+        };
+      },
+    ],
+    [
+      "再試行する",
+      async () => {
+        const deferred = Promise.withResolvers<FetchResult<HistoryPeople>>();
+        const rig = setupPeople({
+          people: [okPeople(), deferred.promise],
+          loads: [{ status: "error", reason: "failed" }],
+        });
+        await act(async () => {});
+        await act(async () => rig.result.current.retry());
+        return {
+          rig,
+          act: () => act(async () => deferred.resolve(okPeople())),
+        };
+      },
+    ],
+    [
+      "オフラインから通信が戻る",
+      async () => {
+        const deferred = Promise.withResolvers<FetchResult<HistoryPeople>>();
+        const rig = setupPeople({
+          offline: true,
+          people: [{ status: "offline" }, deferred.promise],
+        });
+        await act(async () => {});
+        await act(async () => rig.procedures.returnOnline());
+        return {
+          rig,
+          act: () => act(async () => deferred.resolve(okPeople())),
+        };
+      },
+    ],
+  ];
+
+  it.each(occasions)(
+    "%sと、選択肢を取得し、その解決の後に先頭のページを取得する",
+    async (_name, arrange) => {
+      // Given
+      const { rig, act: resolvePeople } = await arrange();
+      const peopleRequested = rig.loadPeople.mock.calls.length;
+      const pagesBefore = rig.loadList.mock.calls.length;
+
+      // When
+      await resolvePeople();
+
+      // Then
+      expect(peopleRequested).toBeGreaterThan(0);
+      expect(rig.loadList).toHaveBeenCalledTimes(pagesBefore + 1);
+      expect(rig.loadList.mock.lastCall?.[1]).toBeNull();
+      expect(rig.result.current.people).toEqual(peopleWithTeam);
+    },
+  );
+
+  it("続きの取得は、選択肢を取得し直さない", async () => {
+    // Given
+    const rig = setupPeople({
+      people: [okPeople()],
+      loads: [ok(page(["a"], { hasMore: true })), ok(page(["b"]))],
+    });
+    await act(async () => {});
+    rig.attachTail();
+
+    // When
+    await act(async () => rig.intersection.intersect());
+
+    // Then
+    expect(rig.loadList).toHaveBeenCalledTimes(2);
+    expect(rig.loadPeople).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["オフライン", { status: "offline" }],
+    ["失敗", { status: "error", reason: "failed" }],
+    [
+      "サインインの必要による拒否",
+      { status: "error", reason: "unauthenticated" },
+    ],
+  ] as [string, FetchResult<HistoryPeople>][])(
+    "選択肢の取得が%sなら、先頭のページの失敗と同じ状態にし、ページを取得しない",
+    async (_name, result) => {
+      // Given
+      // 通信が切れていないと、オフラインの結果はすぐ取り直す。
+      const rig = setupPeople({ offline: true, people: [result] });
+
+      // When
+      await act(async () => {});
+
+      // Then
+      expect(rig.result.current.view).toEqual(result);
+      expect(rig.result.current.people).toBeNull();
+      expect(rig.loadList).not.toHaveBeenCalled();
+    },
+  );
+
+  it("選択肢の取得が拒否(例外)されても、エラーにし、ページを取得しない", async () => {
+    // Given
+    const deferred = Promise.withResolvers<FetchResult<HistoryPeople>>();
+    const rig = setupPeople({ people: [deferred.promise] });
+
+    // When
+    await act(async () => deferred.reject(new Error("boom")));
+
+    // Then
+    expect(rig.result.current.view).toEqual(failedPeople);
+    expect(rig.loadList).not.toHaveBeenCalled();
+  });
+
+  it("選べない利用者を含む条件は、外した後の選択だけでページを取得し、確定した入力値を書く", async () => {
+    // Given
+    const deferred = Promise.withResolvers<FetchResult<HistoryPeople>>();
+    const rig = setupPeople({
+      teamId: "team-1",
+      ownerIds: ["user-left", "user-ueda"],
+      people: [deferred.promise],
+    });
+
+    // When
+    await act(async () => deferred.resolve(okPeople()));
+
+    // Then
+    expect(rig.applyInput).toHaveBeenCalledExactlyOnceWith({
+      ...DEFAULT_HISTORY_VIEW_STATE.input,
+      teamId: "team-1",
+      ownerIds: ["user-ueda"],
+    });
+    expect(rig.requestedOwners()).toEqual([["user-ueda"]]);
+    expect(rig.loadPeople).toHaveBeenCalledTimes(1);
+    expect(rig.result.current.people).toEqual(peopleWithTeam);
+  });
+
+  it("選んだ利用者が全員選べなければ、チームを指定なしに戻した条件でページを取得する", async () => {
+    // Given
+    const rig = setupPeople({
+      teamId: "team-1",
+      ownerIds: ["user-left"],
+      people: [okPeople()],
+    });
+
+    // When
+    await act(async () => {});
+
+    // Then
+    expect(rig.result.current.input).toMatchObject({
+      teamId: null,
+      ownerIds: [],
+    });
+    expect(rig.loadList).toHaveBeenCalledWith(
+      expect.objectContaining({ teamId: null, ownerIds: [] }),
+      null,
+      expect.any(Number),
+    );
+  });
+
+  it("選択肢の取得中に条件を変えると、古い選択肢の結果で入力値もページも変わらない", async () => {
+    // Given
+    const stale = Promise.withResolvers<FetchResult<HistoryPeople>>();
+    const rig = setupPeople({
+      ownerIds: ["user-ueda"],
+      people: [stale.promise],
+    });
+    await rig.search({ format: "outdoor" });
+
+    // When
+    // 古い結果は、選んだ利用者が選べない選択肢である。
+    await act(async () =>
+      stale.resolve(
+        okPeople({ selfId: "user-1", selfName: "わたなべ", teams: [] }),
+      ),
+    );
+
+    // Then
+    expect(rig.applyInput).not.toHaveBeenCalled();
+    expect(rig.result.current.input.ownerIds).toEqual(["user-ueda"]);
+    expect(rig.loadList).not.toHaveBeenCalled();
+    expect(rig.result.current.people).toBeNull();
+  });
+
+  it("選択肢の取得中に離れると、遅れて届いた結果で入力値もページも変わらない", async () => {
+    // Given
+    const stale = Promise.withResolvers<FetchResult<HistoryPeople>>();
+    const rig = setupPeople({
+      ownerIds: ["user-left"],
+      people: [stale.promise],
+    });
+    rig.unmount();
+
+    // When
+    await act(async () => stale.resolve(okPeople()));
+
+    // Then
+    expect(rig.applyInput).not.toHaveBeenCalled();
+    expect(rig.loadList).not.toHaveBeenCalled();
+  });
+
+  describe("戻りの表示", () => {
+    // 記憶の選択肢は今は選べない利用者を含まないが、戻る操作では選択を変えない。
+    const stored: HistoryPagesSnapshot = {
+      list: page(["a"]),
+      people: peopleWithTeam,
+      scrollTop: 0,
+    };
+
+    it("記憶があれば、選択肢もページも取得せず、記憶の選択肢と選択のままにする", async () => {
+      // Given
+      fakeSearchParams.set("?return=1");
+      const remembered = { ownerIds: ["user-left"], stored };
+
+      // When
+      const rig = setupPeople(remembered);
+      await act(async () => {});
+
+      // Then
+      expect(rig.loadPeople).not.toHaveBeenCalled();
+      expect(rig.loadList).not.toHaveBeenCalled();
+      expect(rig.result.current.people).toEqual(peopleWithTeam);
+      expect(rig.result.current.input.ownerIds).toEqual(["user-left"]);
+      expect(rig.applyInput).not.toHaveBeenCalled();
+    });
+
+    it("その後に条件を変えると、選択肢を取得し直してからページを取得する", async () => {
+      // Given
+      fakeSearchParams.set("?return=1");
+      const rig = setupPeople({ stored, people: [okPeople()] });
+      await act(async () => {});
+
+      // When
+      await rig.search({ format: "outdoor" });
+
+      // Then
+      expect(rig.loadPeople).toHaveBeenCalledTimes(1);
+      expect(rig.loadList).toHaveBeenCalledTimes(1);
+    });
+  });
+});
+
 function snapshot(list: LoadedRoundsList, scrollTop = 0): HistoryPagesSnapshot {
-  return { list, scrollTop };
+  return {
+    list,
+    people: { selfId: "user-1", selfName: "わたなべ", teams: [] },
+    scrollTop,
+  };
 }
