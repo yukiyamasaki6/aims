@@ -77,12 +77,12 @@ select results_eq(
   '所有者には自分のラウンドが見える'
 );
 
--- Acting as user B (neither an owner nor a teammate of a shooter): the round is hidden by RLS.
+-- Acting as user B (neither an owner nor a teammate of an owner): the round is hidden by RLS.
 select set_config('request.jwt.claim.sub', '99999999-9999-9999-9999-999999999999', true);
 select results_eq(
   $$select count(*) from public.rounds where id = '44444444-4444-4444-4444-444444444444'$$,
   $$values (0::bigint)$$,
-  '所有者でも射手と同じチームのメンバーでもないユーザーにはラウンドが見えない'
+  '所有者でも所有者と同じチームのメンバーでもないユーザーにはラウンドが見えない'
 );
 
 -- ============================================================

@@ -189,6 +189,17 @@ describe("TeamScreen", () => {
       expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
     });
 
+    it("ユーザー名を読まず、チームの取得だけを呼ぶ", async () => {
+      // Given
+
+      // When
+      const rig = await show("member");
+
+      // Then
+      expect(rig.gateway.userName).not.toHaveBeenCalled();
+      expect(rig.gateway.team).toHaveBeenCalledTimes(1);
+    });
+
     it("URLのIDのチームを読み、チームの名前を見出しにして、メンバーを表示する", async () => {
       // Given
 

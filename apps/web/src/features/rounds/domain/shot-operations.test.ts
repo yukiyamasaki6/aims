@@ -54,6 +54,7 @@ const fetchedWithCancelledShot: ServerRound = {
   bow_type: "recurve",
   status: "in_progress",
   revision: 1,
+  round_owners: [{ user_id: "user-other" }, { user_id: "user-1" }],
   round_shooters: shooters,
   distances: [
     {
@@ -116,7 +117,10 @@ describe("shooterNumberFor", () => {
 
   it("端末で取り消した矢と、取得した取り消し済みの矢のマスは、取り消し前の射手番号を指定する", () => {
     // Given
-    const fetched = baseOfServerRound(fetchedWithCancelledShot).tables;
+    const fetched = baseOfServerRound(
+      fetchedWithCancelledShot,
+      "user-1",
+    ).tables;
     const recorded: RoundTables = {
       ...fetched,
       shots: [{ ...shot("d-a", 1, 1, "8", 8, 2), disabled: false }],

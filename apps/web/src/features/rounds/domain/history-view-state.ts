@@ -28,7 +28,7 @@ export type HistoryDistanceRow = {
   targetFaceId: string | null;
 };
 
-// 履歴の条件(導出されるフィルター)。単位は`round`か`distance`。並べ替えは、日付の向き(必ず指定)と得点の向き(null は指定なし)。得点の向きがあれば、得点を第1キー、日付を第2キーにする。種別と弓種はそれぞれ1つ(null は指定なし)。期間と、表示中の単位の得点の範囲、距離の構成、距離の行は反映済みの値(距離の構成は空の配列、距離の行は null が指定なし)。距離の構成はラウンド単位のとき、距離の行は距離単位のときだけ入る。
+// 履歴の条件(導出されるフィルター)。`teamId`は選んだチーム(null は指定なし)、`ownerIds`はチームを選んだときに絞り込む利用者のID(指定なしのときは空)。単位は`round`か`distance`。並べ替えは、日付の向き(必ず指定)と得点の向き(null は指定なし)。得点の向きがあれば、得点を第1キー、日付を第2キーにする。種別と弓種はそれぞれ1つ(null は指定なし)。期間と、表示中の単位の得点の範囲、距離の構成、距離の行は反映済みの値(距離の構成は空の配列、距離の行は null が指定なし)。距離の構成はラウンド単位のとき、距離の行は距離単位のときだけ入る。
 export type HistoryCondition = HistoryRange & {
   unit: HistoryUnit;
   dateDirection: HistorySortDirection;
@@ -37,6 +37,8 @@ export type HistoryCondition = HistoryRange & {
   bowType: BowTypeOption | null;
   distances: HistoryDistanceRow[];
   distanceRow: HistoryDistanceRow | null;
+  teamId: string | null;
+  ownerIds: string[];
 };
 
 // 期間と、単位ごとの得点の範囲の入力途中の文字列(編集中の値)。`scoreMin`・`scoreMax`はラウンド単位(合計点)、`distanceScoreMin`・`distanceScoreMax`は距離単位(小計)の範囲である。
@@ -109,6 +111,8 @@ export const DEFAULT_HISTORY_CONDITION: HistoryCondition = {
   scoreMax: null,
   distances: [],
   distanceRow: null,
+  teamId: null,
+  ownerIds: [],
 };
 
 export const DEFAULT_HISTORY_INPUT: HistoryInput = {
@@ -338,6 +342,24 @@ function historyDistancesOfStored(value: unknown): HistoryDistanceRow[] {
   return rows;
 }
 
+// 保存した値のチームと選んだ利用者。チームがUUIDの形でないときは指定なし(利用者は空)にする。利用者は、配列でない、項目が無いときは空にし、UUIDの形でない要素と重複を除く。
+function historyOwnersOfStored(
+  raw: Record<string, unknown>,
+): Pick<HistoryCondition, "teamId" | "ownerIds"> {
+  const { teamId, ownerIds } = raw;
+  if (
+    typeof teamId !== "string" ||
+    !UUID_PATTERN.test(teamId) ||
+    !Array.isArray(ownerIds)
+  )
+    return { teamId: null, ownerIds: [] };
+  const ids = ownerIds.filter(
+    (item): item is string =>
+      typeof item === "string" && UUID_PATTERN.test(item),
+  );
+  return { teamId, ownerIds: [...new Set(ids)] };
+}
+
 // 保存した値の並べ替え。日付の向きと得点の向きを項目ごとに読み、型に合わない値は既定(日付は降順、得点は指定なし)にする。
 function historySortOfStored(
   raw: Record<string, unknown>,
@@ -364,12 +386,17 @@ function storedInputOf(raw: unknown): HistoryInput {
     distanceScoreMax: distanceScore.max,
     distances: historyDistancesOfStored(raw.distances),
     distanceRow: storedDistanceRowOf(raw.distanceRow),
+    ...historyOwnersOfStored(raw),
   };
 }
 
-// 入力値から導出されるフィルター。得点の範囲は表示中の単位のものにし、使わない単位の値(ラウンド単位のときの距離の行、距離単位のときのラウンド構成)は条件に入れない。純粋で全域である。
+// 入力値から導出されるフィルター。選んだ利用者は、並びだけの違いで条件が変わらないよう、重複を除いて昇順にする。得点の範囲は表示中の単位のものにし、使わない単位の値(ラウンド単位のときの距離の行、距離単位のときのラウンド構成)は条件に入れない。純粋で全域である。
 export function historyConditionOf(input: HistoryInput): HistoryCondition {
-  const { distanceScoreMin, distanceScoreMax, ...condition } = input;
+  const { distanceScoreMin, distanceScoreMax, ...rest } = input;
+  const condition = {
+    ...rest,
+    ownerIds: rest.teamId === null ? [] : [...new Set(rest.ownerIds)].sort(),
+  };
   return input.unit === "round"
     ? { ...condition, distanceRow: null }
     : {

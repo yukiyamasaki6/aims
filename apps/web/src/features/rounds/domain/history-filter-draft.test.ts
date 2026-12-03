@@ -19,6 +19,9 @@ import {
 const DEFAULT_INPUT: HistoryInput = DEFAULT_HISTORY_VIEW_STATE.input;
 
 const TARGET_FACE_ID = "a1000000-0000-0000-0000-000000000001";
+const OWNER_ID = "b2000000-0000-0000-0000-00000000000a";
+const OWNER_ID_B = "b2000000-0000-0000-0000-00000000000b";
+const TEAM_ID = "b2000000-0000-0000-0000-0000000000c1";
 
 function row(overrides: Partial<HistoryDistanceRow> = {}): HistoryDistanceRow {
   return {
@@ -70,6 +73,8 @@ describe("historyFilterDraftOf", () => {
       distanceScoreMax: 80,
       distances: [row({ arrowsPerEnd: 6, targetFaceId: TARGET_FACE_ID })],
       distanceRow: row({ distance: 30 }),
+      teamId: TEAM_ID,
+      ownerIds: [OWNER_ID],
     };
 
     // When
@@ -92,6 +97,8 @@ describe("historyFilterDraftOf", () => {
       },
       distances: [row({ arrowsPerEnd: 6, targetFaceId: TARGET_FACE_ID })],
       distanceRow: row({ distance: 30 }),
+      teamId: TEAM_ID,
+      ownerIds: [OWNER_ID],
     });
   });
 });
@@ -166,6 +173,52 @@ describe("historyInputOfDraft", () => {
       });
     },
   );
+
+  it.each(["round", "distance"] as const)(
+    "単位が%sでも、チームと選んだ下書きの利用者を入力値にする",
+    (unit) => {
+      // Given
+      const draft = draftOf({
+        unit,
+        teamId: TEAM_ID,
+        ownerIds: [OWNER_ID_B, OWNER_ID],
+      });
+
+      // When
+      const result = historyInputOfDraft(draft, DEFAULT_INPUT);
+
+      // Then
+      expect(result).toMatchObject({
+        ok: true,
+        input: { unit, teamId: TEAM_ID, ownerIds: [OWNER_ID_B, OWNER_ID] },
+      });
+    },
+  );
+
+  it("チームが指定なしなら、利用者が空でもエラーにしない", () => {
+    // Given
+    const draft = draftOf({ teamId: null, ownerIds: [] });
+
+    // When
+    const result = historyInputOfDraft(draft, DEFAULT_INPUT);
+
+    // Then
+    expect(result.ok).toBe(true);
+  });
+
+  it("チームを選んで利用者が0人なら、失敗して利用者が0人のエラーを返す", () => {
+    // Given
+    const draft = draftOf({ teamId: TEAM_ID, ownerIds: [] });
+
+    // When
+    const result = historyInputOfDraft(draft, DEFAULT_INPUT);
+
+    // Then
+    expect(result).toEqual({
+      ok: false,
+      errors: { range: [], ownersEmpty: true },
+    });
+  });
 
   it("ラウンド単位で検索すると、ラウンド単位の得点の範囲だけを確定し、距離単位の範囲は入力の文字によらずbaseの値のままにする", () => {
     // Given
@@ -288,7 +341,7 @@ describe("historyInputOfDraft", () => {
       // Then
       expect(result).toEqual({
         ok: false,
-        errors: { range: ["scoreOrder"] },
+        errors: { range: ["scoreOrder"], ownersEmpty: false },
       });
     },
   );
@@ -312,7 +365,7 @@ describe("historyInputOfDraft", () => {
     // Then
     expect(result).toEqual({
       ok: false,
-      errors: { range: ["dateOrder", "scoreOrder"] },
+      errors: { range: ["dateOrder", "scoreOrder"], ownersEmpty: false },
     });
   });
 
@@ -330,7 +383,7 @@ describe("historyInputOfDraft", () => {
     // Then
     expect(result).toEqual({
       ok: false,
-      errors: { range: ["scoreInvalid"] },
+      errors: { range: ["scoreInvalid"], ownersEmpty: false },
     });
   });
 });
@@ -358,6 +411,7 @@ describe("isDefaultHistoryCondition", () => {
     ["最高点", { scoreMax: 600 }],
     ["ラウンド構成", { distances: [row()] }],
     ["絞り込む距離", { distanceRow: row() }],
+    ["チームの選択", { teamId: TEAM_ID, ownerIds: [OWNER_ID] }],
   ] as [string, Partial<HistoryCondition>][])(
     "%sが既定と違えば、既定でない",
     (_name, change) => {

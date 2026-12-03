@@ -25,7 +25,9 @@ import { homeHeading } from "../helpers/settings";
 
 const authText = translatorFor("auth");
 const offlinePwaText = translatorFor("offlinePwa");
+const navigationText = translatorFor("navigation");
 const roundsText = translatorFor("rounds");
+const teamsText = translatorFor("teams");
 
 // 認証に依存しない/を使い、Service Workerが有効になるまで待つ。
 async function openWithServiceWorker(page: Page) {
@@ -353,5 +355,36 @@ test.describe("認証済みで開く", () => {
     await comeBackOnline(context, page);
     await expect(page.getByTestId("round-preset-button").first()).toBeVisible();
     await expect(page.getByText(roundsText("fetchOffline"))).toHaveCount(0);
+  });
+
+  test("オフラインでチームの一覧を開くと、枠とレフトパネルと「ネットワークに接続されていません」と再試行が表示され、サインイン画面にならず、レフトパネルからラウンドの開始画面へ移れる", async ({
+    page,
+    context,
+  }) => {
+    // オフラインでチームの一覧を開き、Service Workerが返した枠と失敗の表示を確かめる。
+    const errors = collectHydrationErrors(page);
+    await openWithServiceWorker(page);
+    await goOffline(context);
+    const response = await page.goto("/teams");
+    expect(response?.fromServiceWorker()).toBe(true);
+    await expect(page).toHaveURL(/\/teams$/);
+    await expect(
+      page.getByRole("link", { name: navigationText("leftPanelHome") }),
+    ).toBeVisible();
+    await expect(page.getByText(teamsText("offline"))).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: teamsText("retry") }),
+    ).toBeVisible();
+    await expect(
+      page.getByPlaceholder(authText("emailPlaceholder")),
+    ).toHaveCount(0);
+    expect(errors, "ハイドレーションエラーがないこと").toEqual([]);
+
+    // レフトパネルから、ラウンドの開始画面へ移れる。
+    await page
+      .getByRole("link", { name: navigationText("leftPanelStartRound") })
+      .click();
+    await expect(page).toHaveURL(/\/rounds\/new$/);
+    await expect(page.getByTestId("round-start-button")).toBeVisible();
   });
 });

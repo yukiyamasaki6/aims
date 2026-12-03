@@ -7,6 +7,7 @@ import {
   signOutFromSettings,
   waitForHydration,
 } from "../helpers/auth";
+import { applyFilter, chooseTeam, openFilter } from "../helpers/history-filter";
 import { getRoundRow, openOtherDevice } from "../helpers/other-device";
 import { expectRoundBasesFetched } from "../helpers/reference-data";
 import {
@@ -21,6 +22,7 @@ import {
   goOffline,
   waitForServiceWorkerControl,
 } from "../helpers/service-worker";
+import { createOtherUser, createTeam, nameUser } from "../helpers/teams";
 
 const navigationText = translatorFor("navigation");
 const roundsText = translatorFor("rounds");
@@ -45,26 +47,6 @@ test.use({ storageState: SHARED_AUTH_STATE_PATH });
 async function chooseOption(page: Page, testId: string, optionName: string) {
   await page.getByTestId(testId).click();
   await page.getByRole("option", { name: optionName, exact: true }).click();
-}
-
-// 右上のフィルターのアイコンを押して、パネルを開く。
-async function openFilter(page: Page) {
-  await page.getByTestId("history-controls-toggle").click();
-  await expect(page.getByTestId("history-controls")).toBeVisible();
-}
-
-// 検索を押す。縦長では検索で閉じ、横長では開いたままのため、ヘッダーのフィルターで閉じて、パネルが閉じるまで待つ。
-async function applyFilter(page: Page) {
-  const size = page.viewportSize();
-  const landscape = size !== null && size.width > size.height;
-  await page
-    .getByTestId("history-controls-apply")
-    .filter({ visible: true })
-    .click();
-  if (landscape) await page.getByTestId("history-controls-toggle").click();
-  await expect(
-    page.getByRole("region", { name: roundsText("historyFilterTitle") }),
-  ).toBeHidden();
 }
 
 const SCORE_DESC = roundsText("historyScoreDirection.desc");
@@ -214,6 +196,57 @@ async function isOnTop(card: Locator) {
 // 完了や入力中の有無で表示が変わるため、全てのテストは使い捨てのユーザーで前提を作る。
 test.describe("履歴", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
+
+  it("チームを選んで「ユーザー」欄で仲間の1人だけを残して検索すると、その人が所有者のラウンドだけが表示され、0人で検索するとエラーが出て表示は変わらない", async ({
+    page,
+  }) => {
+    const viewer = await createPreparedUser(page, "e2e-history");
+    const mate = await createOtherUser("e2e-history-mate");
+    const other = await createOtherUser("e2e-history-other");
+    await nameUser(viewer, "佐藤");
+    await nameUser(mate, "鈴木");
+    await nameUser(other, "高橋");
+    await createTeam(mate, "朝練", [viewer, other]);
+    await addRound(viewer, "自分の記録", "2026-05-03", { completed: true });
+    await addRound(mate, "鈴木の記録", "2026-05-02", { completed: true });
+    await addRound(other, "高橋の記録", "2026-05-01", { completed: true });
+
+    // 既定の点数一覧は、自分のラウンドだけを表示し、ユーザー欄は自分の名前で操作できない。
+    await page.goto("/rounds/history");
+    await expect(page.getByText("自分の記録")).toBeVisible();
+    await expect(page.getByText("鈴木の記録")).toHaveCount(0);
+    await openFilter(page);
+    await expect(page.getByTestId("history-filter-owners")).toHaveText("佐藤");
+    await expect(page.getByTestId("history-filter-owners")).toBeDisabled();
+
+    // チームを選ぶと全員になり、鈴木だけを残して検索すると、鈴木のラウンドだけになる。
+    await chooseTeam(page, "朝練");
+    const owners = page.getByTestId("history-filter-owners");
+    await expect(owners).toHaveText(roundsText("historyFilterOwnersAll"));
+    await owners.click();
+    await page.getByRole("checkbox", { name: "佐藤" }).uncheck();
+    await page.getByRole("checkbox", { name: "高橋" }).uncheck();
+    await page.keyboard.press("Escape");
+    await applyFilter(page);
+    await expect(page.getByText("鈴木の記録")).toBeVisible();
+    await expect(page.getByText("自分の記録")).toHaveCount(0);
+    await expect(page.getByText("高橋の記録")).toHaveCount(0);
+
+    // 全員を外して検索すると、エラーが出て、表示は変わらない。
+    await openFilter(page);
+    await page.getByTestId("history-filter-owners").click();
+    await page.getByRole("checkbox", { name: "鈴木" }).uncheck();
+    await page.keyboard.press("Escape");
+    await page
+      .getByTestId("history-controls-apply")
+      .filter({ visible: true })
+      .click();
+    await expect(
+      page.getByText(roundsText("historyFilterOwnersError")),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByText("鈴木の記録")).toBeVisible();
+  });
 
   it("ホームの入力中ラウンドを確認して点数一覧を開くと完了ラウンドだけが表示されカードから詳細を開ける", async ({
     page,

@@ -76,6 +76,7 @@ flowchart LR
 | --- | --- | --- |
 | `readDeleted()` | 端末の列で削除済みのラウンドのIDを、取得せずに返す(戻ったときの表示に使う) | `hub` |
 | `loadList(condition, after, size)` | 条件と続きの起点と件数で、履歴の1ページ(サーバーで完了と記録されたラウンド)の取得を行い、端末の列で削除済みのラウンドのIDを添えて履歴の材料を返す。`FETCH_TIMEOUT_MS`で打ち切る。拒否することがある | 窓口内、`fetching.fetchRoundsList`、`hub` |
+| `loadPeople()` | 点数一覧の「チーム」「ユーザー」の選択肢(`HistoryPeople`。自分の名前と、所属するチームごとのメンバー)を取得する。`FETCH_TIMEOUT_MS`で打ち切る | 窓口内、`fetching.fetchHistoryPeople` |
 
 窓口`RoundWindow`(`features/rounds/application/round-window.ts`。エントリは`round-window-entry.ts`)
 
@@ -104,7 +105,7 @@ flowchart LR
 | 画面 | ファイル | 窓口(hook) |
 | --- | --- | --- |
 | ホーム | `rounds-home.tsx`、`use-local-rounds-list.ts` | `useRoundWindow`(`watchLocalList`、`localList`)、`useRoundProcedures`(`deletion`) |
-| 点数一覧 | `rounds-history.tsx`、`use-history-pages.ts`、`use-local-rounds-list.ts`、`use-history-view.ts`、`history-controls.tsx`、`use-round-export.ts`、`history-export.tsx` | `useRoundsListStore`(`loadList`、`readDeleted`)、`useRoundWindow`(`watchLocalList`、`localList`)、`useRoundProcedures`(`deletion`、`whenOnline`、`historyViewMemory`、`historyPagesMemory`、`roundExport`) |
+| 点数一覧 | `rounds-history.tsx`、`use-history-pages.ts`、`use-local-rounds-list.ts`、`use-history-view.ts`、`history-controls.tsx`、`use-round-export.ts`、`history-export.tsx` | `useRoundsListStore`(`loadList`、`loadPeople`、`readDeleted`)、`useRoundWindow`(`watchLocalList`、`localList`)、`useRoundProcedures`(`deletion`、`whenOnline`、`historyViewMemory`、`historyPagesMemory`、`roundExport`) |
 | ラウンドの開始画面 | `round-preset-select.tsx`、`preset-list.tsx`、`use-start-round.ts`、`use-preset-delete.ts` | 窓口なし。`useRoundProcedures`(`roundStart`、`presetDeletion`、`fetching`、`whenOnline`) |
 | 詳細 | `round-detail-client.tsx`、`use-round-screen.ts`、`use-scorecard.ts`、`use-shot-input.ts`、`use-distance-editing.ts`、`distance-edit-fields.tsx`、`distance-fields.tsx`、`use-distance-draft.ts`、`round-config-panel.tsx`、`round-menu.tsx`、`save-preset-dialog.tsx` | `useRoundWindow`(`watch`、`view`、`retry`、`append`)、`useRoundProcedures`(`leaving`、`presetSaving`、`ids`。`round-detail-client.tsx`は不正なIDの部品だけが`whenOnline`を使う) |
 | 詳細(窓口を使わない) | 上以外の`ui/`のファイル(`scorecard-client.tsx`、`round-summary-bar.tsx`、`end-row.tsx`、`keypad-panel.tsx`ほか) | なし(propsで値と関数を受ける) |

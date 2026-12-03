@@ -517,7 +517,16 @@ select is_empty(
 -- A3 匿名化
 -- ============================================================
 
--- 残る所有者Bから見た、一覧と詳細の集計。
+-- 一覧の応答の各項目から、所有者の名前を除く。
+create function pg_temp.without_owner_names(p_page jsonb, p_key text) returns jsonb
+language sql immutable
+as $$
+  select p_page || jsonb_build_object(p_key, (
+    select coalesce(jsonb_agg(t.item - 'owner_names' order by t.ord), '[]'::jsonb)
+    from jsonb_array_elements(p_page -> p_key) with ordinality as t(item, ord)))
+$$;
+
+-- 残る所有者Bから見た、一覧と詳細の集計。所有者の名前(owner_names)は、削除した利用者の名前が消えるため集計に含めない。
 create function pg_temp.summary_as(p_uid uuid) returns jsonb
 language plpgsql
 as $$
@@ -527,8 +536,8 @@ begin
   perform set_config('request.jwt.claims', jsonb_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
   set local role authenticated;
   select jsonb_build_object(
-    'rounds', public.rounds_list(null, null, null, null, null, 100),
-    'distances', public.distances_list(null, null, null, null, null, 100),
+    'rounds', pg_temp.without_owner_names(public.rounds_list(null, null, null, null, null, 100), 'rounds'),
+    'distances', pg_temp.without_owner_names(public.distances_list(null, null, null, null, null, 100), 'distances'),
     'details', (
       select jsonb_agg(to_jsonb(t) order by t.distance_id, t.shooter_number)
       from (
@@ -680,7 +689,7 @@ set local role authenticated;
 select set_config('request.jwt.claims', jsonb_build_object('sub', pg_temp.uid('B'), 'role', 'authenticated')::text, true);
 
 select ok(
-  (select count(*) = 3 from public.history_rounds(null, null, null, null, null) h
+  (select count(*) = 3 from public.history_rounds(null, null, null, null, null, null) h
     where h.id in (pg_temp.uid('R1'), pg_temp.uid('R2'), pg_temp.uid('R3'))),
   '残る所有者は、匿名化されたラウンドを履歴のラウンドの取得で読める'
 );

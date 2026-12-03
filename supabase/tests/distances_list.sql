@@ -2,12 +2,13 @@
 --   - 返す行（完了かつ無効でないラウンドの、無効でない距離）、返す項目、小計
 --   - 並び（基準 × 向き、同値の並び）と絞り込み（種別、弓種、期間、得点の範囲、距離の構成、距離の行）
 --   - ページの切り出し（has_more、起点の距離のID、全ページの連結）と、ページの間の変更
---   - 権限（自分が属するラウンドだけ）、起点が見えない・引数が未知のとき
+--   - 権限（読めるラウンドだけ。自分と仲間が所有者のラウンド）、起点が見えない・引数が未知のとき
+--   - 所有者の名前（owner_names）、所有者の指定（p_owner_ids）
 -- 関数の実行権限（anon、authenticated）はrls_matrix.sqlの関数表で固定している。
 
 begin;
 
-select plan(89);
+select plan(94);
 
 -- 利用者とラウンドの別名。距離の別名は、ラウンドの別名に番号を付けた形（A1、A2）にする。
 create temp table dl_id (alias text primary key, id uuid not null);
@@ -232,14 +233,14 @@ select is(
 
 select is(
   (select array_agg(k order by k) from jsonb_object_keys(pg_temp.list(null, null, null, null, null, 100) -> 'distances' -> 0) as k),
-  array['bow_type', 'date', 'distance', 'format', 'id', 'is_marked', 'name', 'round_id', 'total'],
-  '1件の項目は距離のID・属するラウンドのID・名前・実施日・種別・弓種・距離・無印か・小計だけで、作成時刻・矢・的・距離の番号を含まない'
+  array['bow_type', 'date', 'distance', 'format', 'id', 'is_marked', 'name', 'owner_names', 'round_id', 'total'],
+  '1件の項目は距離のID・属するラウンドのID・名前・実施日・種別・弓種・距離・無印か・小計・所有者の名前だけで、作成時刻・矢・的・距離の番号を含まない'
 );
 
 select is(
   pg_temp.item(pg_temp.list(null, null, null, null, null, 100), 'A2'),
-  jsonb_build_object('id', pg_temp.did('A2'), 'round_id', pg_temp.id('A'), 'name', 'A', 'date', '2026-09-10', 'format', 'outdoor', 'bow_type', 'recurve', 'distance', 30, 'is_marked', true, 'total', 320),
-  '1件の項目は、距離の値、属するラウンドの名前・実施日・種別・弓種、小計を持つ'
+  jsonb_build_object('id', pg_temp.did('A2'), 'round_id', pg_temp.id('A'), 'name', 'A', 'date', '2026-09-10', 'format', 'outdoor', 'bow_type', 'recurve', 'distance', 30, 'is_marked', true, 'total', 320, 'owner_names', '[]'::jsonb),
+  '1件の項目は、距離の値、属するラウンドの名前・実施日・種別・弓種、小計、所有者の名前を持つ'
 );
 
 select is(
@@ -696,6 +697,96 @@ select isnt(pg_temp.expected('asc', 'desc'), pg_temp.expected('desc', 'desc'), '
 
 select is(pg_temp.ids(pg_temp.list2('up', null, 100)), pg_temp.ids(pg_temp.list2('desc', null, 100)), '日付の向きがasc以外（未知）なら降順になる');
 select is(pg_temp.ids(pg_temp.list2('asc', 'up', 100)), pg_temp.ids(pg_temp.list2('asc', null, 100)), '得点の向きがasc・desc以外（未知）なら指定なしになる');
+
+-- ============================================================
+-- 仲間のラウンド、所有者の名前、所有者の指定
+-- ============================================================
+-- 利用者MV（呼び出し元）、MM、MUは同じチーム。MA（名前あり）は別のチームで、下のラウンドOEの所有者である。MUは名前を決めていない。
+--   OA: MVが所有者の完了。OB: MMだけが所有者の完了（2距離）。OC: MMの入力中。
+--   OE: 所有者はMM、MV、MU（名前なし）、MAの順に加わる。加わった順は、利用者のIDの順とも名前の順とも違う。
+--   OF: 所有者がMU（名前なし）だけの完了。
+
+reset role;
+insert into dl_id (alias, id)
+select alias, ('c2000000-0000-0000-0000-' || lpad((900 + n)::text, 12, '0'))::uuid
+from unnest(array['MV', 'MM', 'MA', 'MU', 'OA', 'OB', 'OC', 'OE', 'OF', 'OT']) with ordinality as a(alias, n);
+
+insert into auth.users (id) select id from dl_id where alias in ('MV', 'MM', 'MA', 'MU');
+update public.users set name = 'Viewer' where id = pg_temp.id('MV');
+update public.users set name = 'Zed' where id = pg_temp.id('MM');
+update public.users set name = 'Aoi' where id = pg_temp.id('MA');
+insert into public.teams (id, name) values (pg_temp.id('OT'), 'Owned Team');
+insert into public.team_members (team_id, user_id, role) values
+  (pg_temp.id('OT'), pg_temp.id('MV'), 'admin'), (pg_temp.id('OT'), pg_temp.id('MM'), 'member'), (pg_temp.id('OT'), pg_temp.id('MU'), 'member');
+
+select pg_temp.mkd('OA', 'MV', '2026-08-06', 'outdoor', 'recurve', 'completed', '[{"n":"OA1","k":"1","d":50,"e":6,"a":6,"t":10}]');
+select pg_temp.mkd('OB', 'MM', '2026-08-05', 'outdoor', 'recurve', 'completed',
+  '[{"n":"OB1","k":"1","d":50,"e":6,"a":6,"t":10},{"n":"OB2","k":"2","d":30,"e":6,"a":6,"t":10}]');
+select pg_temp.mkd('OC', 'MM', '2026-08-04', 'outdoor', 'recurve', 'in_progress', '[{"n":"OC1","k":"1","d":50,"e":6,"a":6,"t":10}]');
+select pg_temp.mkd('OE', 'MM', '2026-08-02', 'outdoor', 'recurve', 'completed', '[{"n":"OE1","k":"1","d":50,"e":6,"a":6}]');
+select pg_temp.mkd('OF', 'MU', '2026-08-01', 'outdoor', 'recurve', 'completed', '[{"n":"OF1","k":"1","d":50,"e":6,"a":6}]');
+-- OEの所有者が加わった時刻を明示する。
+update public.round_owners set created_at = '2026-08-02 09:00+00' where round_id = pg_temp.id('OE') and user_id = pg_temp.id('MM');
+insert into public.round_owners (round_id, user_id, created_at)
+select pg_temp.id('OE'), pg_temp.id(v.usr), v.at::timestamptz
+from (values ('MV', '2026-08-02 09:01+00'), ('MU', '2026-08-02 09:02+00'), ('MA', '2026-08-02 09:03+00')) as v (usr, at);
+
+select set_config('request.jwt.claim.sub', pg_temp.id('MV')::text, true);
+set local role authenticated;
+
+create function pg_temp.owned_list(p_owner_ids uuid[], p_limit int default 100, p_after uuid default null) returns jsonb
+language sql stable
+as $$ select public.distances_list('desc', null, null, null, p_after, p_limit, p_owner_ids => p_owner_ids) $$;
+
+create function pg_temp.owned_walk(p_owner_ids uuid[], p_limit int) returns text
+language plpgsql stable
+as $$
+declare
+  v_page jsonb;
+  v_after uuid := null;
+  v_pages text[] := '{}';
+begin
+  for v_n in 1..20 loop
+    v_page := pg_temp.owned_list(p_owner_ids, p_limit, v_after);
+    v_pages := v_pages || pg_temp.ids(v_page);
+    exit when not (v_page ->> 'has_more')::boolean;
+    v_after := (v_page -> 'distances' -> -1 ->> 'id')::uuid;
+  end loop;
+  return array_to_string(v_pages, '|');
+end;
+$$;
+
+select is(
+  pg_temp.ids(pg_temp.owned_list(null)),
+  'OA1,OB1,OB2,OE1,OF1',
+  '自分と仲間が所有者の完了の距離を返し、仲間の入力中の距離は返さない'
+);
+
+select is(
+  (select array_agg(i.alias || '=' || (e.r ->> 'owner_names') order by e.ord)
+   from jsonb_array_elements(pg_temp.owned_list(null) -> 'distances') with ordinality as e(r, ord)
+   join dl_dist i on i.id = (e.r ->> 'id')::uuid),
+  array['OA1=["Viewer"]', 'OB1=["Zed"]', 'OB2=["Zed"]', 'OE1=["Zed", "Viewer", "Aoi"]', 'OF1=[]'],
+  'owner_namesは属するラウンドの所有者に加わった順の名前で、名前を決めていない所有者を除き、該当がなければ空の配列である'
+);
+
+select is(
+  array[pg_temp.ids(public.distances_list('desc', null, null, null, null, 100)), pg_temp.ids(pg_temp.owned_list(null))],
+  array['OA1,OB1,OB2,OE1,OF1', 'OA1,OB1,OB2,OE1,OF1'],
+  '所有者の指定は、省略してもnullを渡しても絞り込まない'
+);
+
+select is(
+  pg_temp.ids(pg_temp.owned_list(array[pg_temp.id('MM')])),
+  'OB1,OB2,OE1',
+  '所有者を指定すると、その利用者が所有者のラウンドの距離だけを返す'
+);
+
+select is(
+  pg_temp.owned_walk(array[pg_temp.id('MM')], 2),
+  'OB1,OB2|OE1',
+  '所有者を指定して件数より多いときは、全ページの連結が1回の取得と一致する'
+);
 
 select * from finish();
 

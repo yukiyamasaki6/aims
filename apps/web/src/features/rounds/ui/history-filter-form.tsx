@@ -2,7 +2,7 @@
 
 import { Eraser } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/utils";
@@ -13,12 +13,14 @@ import {
   historyInputOfDraft,
   NO_HISTORY_FILTER_ERRORS,
 } from "../domain/history-filter-draft";
+import type { HistoryPeople } from "../domain/history-people";
 import type { HistoryInput, HistoryUnit } from "../domain/history-view-state";
 import {
   HistoryDistanceList,
   HistoryDistanceSelect,
 } from "./history-distance-fields";
 import { NullableSelect } from "./history-nullable-select";
+import { HistoryOwnerFields } from "./history-owner-checklist";
 import { HistoryRangeFields } from "./history-range-fields";
 import { useOptionLabels } from "./use-option-labels";
 
@@ -60,10 +62,19 @@ function useFilterDraft(
 ) {
   const [draft, setDraft] = useState(() => historyFilterDraftOf(input));
   const [errors, setErrors] = useState(NO_HISTORY_FILTER_ERRORS);
+  // 選べなくなった利用者が外れて入力値が変わったら、下書きの選択も同じ値にする。
+  useEffect(() => {
+    setDraft((current) => ({
+      ...current,
+      teamId: input.teamId,
+      ownerIds: input.ownerIds,
+    }));
+  }, [input.teamId, input.ownerIds]);
   const change: Change = (patch) => {
     // 表示単位を切り替えると、得点の範囲のエラーは消える(期間は単位によらず共通なので残る。下書きの文字は残す)。
     if (patch.unit !== undefined && patch.unit !== draft.unit) {
       setErrors((current) => ({
+        ...current,
         range: current.range.filter((error) => !error.startsWith("score")),
       }));
     }
@@ -160,12 +171,14 @@ function FilterActionRow() {
   );
 }
 
-// 編集セッションごとの下書きと検証を持つ単一フォーム。input は現在の入力値で、開いたときの下書きの元であり、検索のたびに、使わない単位の値を引き継ぐ基準(base)にもなる(横長で検索後も開いたままのとき、更新された値が届く)。上から、表示単位の切り替えとリセットの行(スクロールしない)、入力欄(スクロールする)、検索の行(スクロールしない)。
+// 編集セッションごとの下書きと検証を持つ単一フォーム。people は「チーム」「ユーザー」の選択肢で、持っていない間はnull。input は現在の入力値で、開いたときの下書きの元であり、検索のたびに、使わない単位の値を引き継ぐ基準(base)にもなる(横長で検索後も開いたままのとき、更新された値が届く)。上から、表示単位の切り替えとリセットの行(スクロールしない)、入力欄(スクロールする)、検索の行(スクロールしない)。
 export function HistoryFilterForm({
   input,
+  people,
   onApply,
 }: {
   input: HistoryInput;
+  people: HistoryPeople | null;
   onApply: (input: HistoryInput) => void;
 }) {
   const { draft, errors, change, apply, reset } = useFilterDraft(
@@ -199,6 +212,13 @@ export function HistoryFilterForm({
         onUnitChange={(unit) => change({ unit })}
       />
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+        <HistoryOwnerFields
+          people={people}
+          teamId={draft.teamId}
+          ownerIds={draft.ownerIds}
+          error={errors.ownersEmpty}
+          onChange={change}
+        />
         <HistoryRangeFields
           draft={draft}
           errors={errors.range}

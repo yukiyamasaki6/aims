@@ -108,7 +108,7 @@ type Handlers = {
   onRemove: (userId: string) => void;
 };
 
-// メンバーの行。名前、自分の印と、右に寄せた権限とメニュー。管理者が見るとき、メニューの無い行には同じ幅の空き箱を置き、権限を縦に揃える。
+// メンバーの行。名前と、右に寄せた権限とメニュー。管理者が見るとき、メニューの無い行には同じ幅の空き箱を置き、権限を縦に揃える。
 function MemberRow({
   team,
   selfId,
@@ -123,7 +123,6 @@ function MemberRow({
   member: TeamMember;
   busy: boolean;
 } & Handlers) {
-  const t = useTranslations("teams");
   const isSelf = member.userId === selfId;
   const viewerIsAdmin = isTeamAdmin(team, selfId);
   const select = (role: TeamRole) => {
@@ -134,11 +133,6 @@ function MemberRow({
   return (
     <li className="flex min-h-12 flex-wrap items-center gap-x-2 px-3">
       <span className="min-w-0 truncate text-sm">{member.name}</span>
-      {isSelf && (
-        <span className="shrink-0 text-muted-foreground text-sm">
-          {t("selfMark")}
-        </span>
-      )}
       <div className="ml-auto flex shrink-0 items-center gap-1">
         <MemberRole
           member={member}

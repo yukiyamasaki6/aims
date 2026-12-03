@@ -8,13 +8,21 @@ import { ScreenFrame } from "@/components/screen-frame";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { teamPath } from "@/routes";
-import { BackToTeams, TeamCenteredBody } from "./team-load-state";
+import {
+  BackToTeams,
+  TeamBody,
+  TeamCenteredBody,
+  TeamLoading,
+  TeamLoadState,
+} from "./team-load-state";
+import { TeamAddSkeleton } from "./team-skeletons";
 import { useTeamCommands } from "./teams-context";
 import {
   type FailurePlace,
   type OperationFailure,
   useTeamOperations,
 } from "./use-team-screen";
+import { UserNameSetupForm, useUserName } from "./user-name";
 
 // その区画の失敗。一致なしは欄固有。
 function sectionFailure(failure: OperationFailure | null, place: FailurePlace) {
@@ -76,8 +84,8 @@ function AddSection({
   );
 }
 
-// チームの追加の画面。上に招待コードでの加入、下にチームの作成。作成のIDは開いたときに1つ払い出し、画面を離れるまで変えない。成功したら、そのチームの画面へ進み、移るまで処理中のままにする。
-export function TeamAddScreen() {
+// チームの追加の画面の本文。上に招待コードでの加入、下にチームの作成。作成のIDは開いたときに1つ払い出し、画面を離れるまで変えない。成功したら、そのチームの画面へ進み、移るまで処理中のままにする。
+function TeamAddForm() {
   const t = useTranslations("teams");
   const commands = useTeamCommands();
   const router = useRouter();
@@ -117,6 +125,32 @@ export function TeamAddScreen() {
           />
         </div>
       </TeamCenteredBody>
+    </ScreenFrame>
+  );
+}
+
+// チームの追加の画面。ユーザー名を読み、読み込みの間は本文全体のスケルトン1つ、失敗は再試行、決めていなければ設定の画面、決めていれば追加の画面を出す。
+export function TeamAddScreen() {
+  const t = useTranslations("teams");
+  const { result, retry, userName, changeUserName } = useUserName();
+  if (result?.status === "ok" && userName !== null) return <TeamAddForm />;
+  return (
+    <ScreenFrame leading={<BackToTeams />} title={t("addTeam")}>
+      {result === null ? (
+        <TeamCenteredBody>
+          <TeamLoading>
+            <TeamAddSkeleton />
+          </TeamLoading>
+        </TeamCenteredBody>
+      ) : result.status === "ok" ? (
+        <TeamCenteredBody>
+          <UserNameSetupForm changeUserName={changeUserName} />
+        </TeamCenteredBody>
+      ) : (
+        <TeamBody>
+          <TeamLoadState status={result.status} onRetry={retry} />
+        </TeamBody>
+      )}
     </ScreenFrame>
   );
 }

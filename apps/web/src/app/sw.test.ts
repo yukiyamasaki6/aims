@@ -96,6 +96,9 @@ describe("sw", () => {
         ["/rounds/new", "/__shell/rounds/new"],
         ["/rounds/6f1c2f3e-0000-4000-8000-000000000000", "/__shell/rounds/_"],
         ["/rounds/abc", "/__shell/rounds/_"],
+        ["/teams", "/__shell/teams"],
+        ["/teams/new", "/__shell/teams/new"],
+        ["/teams/123e4567-e89b-12d3-a456-426614174000", "/__shell/teams/_"],
       ])("%sはプリキャッシュの%sを返す", async (url, frameUrl) => {
         // Given
         const frame = new Response("frame");

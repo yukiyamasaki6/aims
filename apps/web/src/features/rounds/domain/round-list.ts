@@ -15,7 +15,7 @@ export type DistanceSubtotal = {
   total: number;
 };
 
-// ラウンド単位の1件。`distances`は射つ順の距離ごとの小計で、`total`はその和。
+// ラウンド単位の1件。`distances`は射つ順の距離ごとの小計で、`total`はその和。`owned`は自分が所有者か、`ownerNames`は名前を決めた所有者の名前(所有者に加わった順)。
 export type RoundListItem = {
   id: string;
   name: string;
@@ -24,9 +24,11 @@ export type RoundListItem = {
   bowType: string;
   total: number;
   distances: DistanceSubtotal[];
+  owned: boolean;
+  ownerNames: string[];
 };
 
-// 履歴の関数(rounds_list)が返す1件。行の列は生成型(rounds、distances)から導き、合計点と距離ごとの小計だけを足す。
+// 履歴の関数(rounds_list)が返す1件。行の列は生成型(rounds、distances)から導き、合計点と距離ごとの小計、所有者か、所有者の名前だけを足す。
 type ServerRoundSummary = Pick<
   Tables<"rounds">,
   "id" | "name" | "date" | "format" | "bow_type"
@@ -35,6 +37,8 @@ type ServerRoundSummary = Pick<
   distances: (Pick<Tables<"distances">, "distance" | "is_marked"> & {
     total: number;
   })[];
+  owned: boolean;
+  owner_names: string[];
 };
 
 // 履歴の関数が返す1ページ。続きがあるかを添える。
@@ -43,13 +47,14 @@ type ServerRoundsPage = {
   hasMore: boolean;
 };
 
-// 距離単位の履歴の関数(distances_list)が返す1件。距離のID、属するラウンドのID・名前・実施日・種別・弓種、距離、無印か、小計。行の列は生成型(distances、rounds)から導き、小計だけを足す。
+// 距離単位の履歴の関数(distances_list)が返す1件。距離のID、属するラウンドのID・名前・実施日・種別・弓種、距離、無印か、小計、所有者の名前。行の列は生成型(distances、rounds)から導き、小計と所有者の名前だけを足す。
 type ServerDistanceSummary = Pick<
   Tables<"distances">,
   "id" | "round_id" | "distance" | "is_marked"
 > &
   Pick<Tables<"rounds">, "name" | "date" | "format" | "bow_type"> & {
     total: number;
+    owner_names: string[];
   };
 
 // 距離単位の履歴の関数が返す1ページ。
@@ -72,6 +77,7 @@ export type DistanceListItem = {
   distance: number | null;
   isMarked: boolean;
   total: number;
+  ownerNames: string[];
 };
 
 // 履歴の1件。ラウンド単位はラウンド、距離単位は距離。
@@ -122,6 +128,8 @@ function roundListItemOf(summary: ServerRoundSummary): RoundListItem {
       isMarked: d.is_marked,
       total: d.total,
     })),
+    owned: summary.owned,
+    ownerNames: summary.owner_names,
   };
 }
 
@@ -136,6 +144,7 @@ function distanceListItemOf(summary: ServerDistanceSummary): DistanceListItem {
     distance: summary.distance,
     isMarked: summary.is_marked,
     total: summary.total,
+    ownerNames: summary.owner_names,
   };
 }
 
@@ -205,14 +214,14 @@ export function deletedRoundIdsOf(
 // 一覧は的を読まない。未送信の矢の点数が的に無い異常系だけ、合計が詳細と異なり得る。
 const NO_TARGET_FACES: ScoringTargetFace[] = [];
 
-// 端末の各組から、詳細と同じ導出と表示の規則で入力中のラウンドを求める。距離は射つ順に並べ、合計点は小計の和(矢の点の和と同じ値)。削除済みの組は、導出が削除済みの状態を返し、入力中の判定(`isRoundInProgress`)が除く。
+// 端末の各組から、詳細と同じ導出と表示の規則で入力中のラウンドを求める。距離は射つ順に並べ、合計点は小計の和(矢の点の和と同じ値)。削除済みの組は、導出が削除済みの状態を返し、入力中の判定(`isRoundInProgress`)が除く。読むだけのラウンドは出さない。端末の一覧は自分が所有者のラウンドだけで、所有者の名前は出さない。
 export function localRoundsList(
   snapshots: ReadonlyMap<string, RecordSnapshot>,
 ): LocalRoundsList {
   const inProgress: RoundListItem[] = [];
   for (const [roundId, { base, operations }] of snapshots) {
     const state = deriveRoundState(base, operations, NO_TARGET_FACES);
-    if (!state || !isRoundInProgress(state)) continue;
+    if (!state || state.readOnly || !isRoundInProgress(state)) continue;
     const distances = [...state.distances]
       .sort(compareDistancePosition)
       .map((d) => ({
@@ -230,6 +239,8 @@ export function localRoundsList(
       bowType: state.roundConfig.bowType,
       total: distances.reduce((sum, d) => sum + d.total, 0),
       distances,
+      owned: true,
+      ownerNames: [],
     });
   }
   return { inProgress };

@@ -262,10 +262,16 @@ async function setup(
     shooters?: Shooter[];
     targetFaces?: TargetFaceOption[];
     status?: "in_progress" | "completed";
+    // 自分が所有者でないラウンド。
+    readOnly?: boolean;
+    // 読むだけのラウンドの所有者の名前。
+    ownerNames?: string[];
   } = {},
 ) {
   const {
     status = "in_progress",
+    readOnly,
+    ownerNames,
     initialRoundConfig = roundConfig,
     distances = [distanceA],
     initialShots = [],
@@ -283,7 +289,11 @@ async function setup(
   const cancelled = cancelledShots.map((s) => ({ ...s, disabled: true }));
   await seedDevice(
     {
-      tables: { ...tables, shots: [...tables.shots, ...cancelled] },
+      tables: {
+        ...tables,
+        round: { ...tables.round, readOnly, ownerNames },
+        shots: [...tables.shots, ...cancelled],
+      },
       revisions: { round: 1, distances: {}, shots: {} },
     },
     faces,
@@ -2704,5 +2714,146 @@ describe("ScorecardClient ラウンドの完了", () => {
     await waitFor(() => expect(sentShots("record_shots")).toHaveLength(1));
     expect(sentStatuses()).toEqual([]);
     expect(screen.queryByTestId("complete-round-button")).toBeNull();
+  });
+});
+
+describe("ScorecardClient 読むだけのラウンド", () => {
+  // 1本目だけを記録した、入力中の仲間のラウンド。
+  const teammate = {
+    readOnly: true,
+    distances: [distanceA],
+    initialShots: [shotRow(distanceA.id, 1, 1, "10", 10, 1)],
+  };
+
+  // テンキーと、その枠(縦向きの下の枠、横向きの右の枠)。
+  const keypadParts = () => [
+    screen.queryByTestId("score-button-10"),
+    screen.queryByTestId("bottom-frame"),
+    screen.queryByTestId("keypad-panel"),
+  ];
+
+  function stubOrientation(landscape: boolean) {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn().mockImplementation((query: string) => ({
+        matches: landscape && query === "(orientation: landscape)",
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    );
+  }
+
+  it.each([
+    ["縦向き", false],
+    ["横向き", true],
+  ])(
+    "%sで入力中のラウンドを開いても、最初の空のマスを指さず、テンキーを出さない",
+    async (_name, landscape) => {
+      // Given
+      stubOrientation(landscape);
+
+      // When
+      await setup(teammate);
+
+      // Then
+      expect(pointedCell()).toBeNull();
+      expect(keypadParts()).toEqual([null, null, null]);
+    },
+  );
+
+  it("記録を表示し、ラウンドを変える操作を出さず、プリセットの保存は出す", async () => {
+    // Given
+
+    // When
+    await setup(teammate);
+
+    // Then
+    expect(cellsOf(1, 1)).toEqual(["10", "", ""]);
+    expect(screen.getByText("テストラウンド")).toBeInTheDocument();
+    for (const testId of [
+      "round-name-display",
+      "round-menu-trigger",
+      "add-distance-button",
+      "score-button-undo",
+      "score-button-redo",
+      "complete-round-button",
+    ]) {
+      expect(screen.queryByTestId(testId)).toBeNull();
+    }
+    // 設定と距離の見出しは、表示だけで押せない。
+    expect(
+      screen.getByTestId("round-config-summary").closest("button"),
+    ).toBeNull();
+    expect(
+      screen.getByTestId("distance-config-toggle-1").closest("button"),
+    ).toBeNull();
+    expect(screen.getByTestId("save-as-preset-trigger")).toBeInTheDocument();
+  });
+
+  it("所有者の名前を、文言の区切り「、」でつないで表示する", async () => {
+    // Given
+    const owners = { ...teammate, ownerNames: ["佐藤", "鈴木"] };
+
+    // When
+    await setup(owners);
+
+    // Then
+    expect(screen.getByText("佐藤、鈴木")).toBeInTheDocument();
+  });
+
+  it("全てのマスが埋まった入力中のラウンドでも、完了の帯を出さない", async () => {
+    // Given
+    const filled = {
+      readOnly: true,
+      distances: [distanceSix],
+      initialShots: fullEndShots(distanceSix),
+    };
+
+    // When
+    await setup(filled);
+
+    // Then
+    expect(screen.queryByTestId("complete-round-button")).toBeNull();
+  });
+
+  describe.each(["in_progress", "completed"] as const)(
+    "状態が%sのとき",
+    (status) => {
+      it.each([
+        ["空のマス", "shot-cell-1-1-2"],
+        ["記録済みのマス", "shot-cell-1-1-1"],
+      ])(
+        "%sを押しても、指さず、テンキーを出さず、操作を積まない",
+        async (_name, testId) => {
+          // Given
+          const user = userEvent.setup();
+          await setup({ ...teammate, status });
+
+          // When
+          await user.click(screen.getByTestId(testId));
+          await flushMicrotasks();
+
+          // Then
+          expect(pointedCell()).toBeNull();
+          expect(keypadParts()).toEqual([null, null, null]);
+          expect(await ackedStates()).toEqual([]);
+          expect(supabase.rpc).not.toHaveBeenCalled();
+          expect(screen.queryByTestId("complete-round-button")).toBeNull();
+        },
+      );
+    },
+  );
+
+  it("距離が無い入力中のラウンドを開いても、ラウンドの編集のダイアログを開かない", async () => {
+    // Given
+    const empty = { readOnly: true, distances: [] };
+
+    // When
+    await setup(empty);
+
+    // Then
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByTestId("round-config-date")).toBeNull();
   });
 });

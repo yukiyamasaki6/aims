@@ -19,6 +19,8 @@ function item(id: string, roundDate = "2026-09-15", total = 0): RoundListItem {
     bowType: "recurve",
     total,
     distances: [],
+    owned: true,
+    ownerNames: [],
   };
 }
 
@@ -33,6 +35,7 @@ function distanceItem(id: string, roundId: string): DistanceListItem {
     distance: 50,
     isMarked: true,
     total: 0,
+    ownerNames: [],
   };
 }
 

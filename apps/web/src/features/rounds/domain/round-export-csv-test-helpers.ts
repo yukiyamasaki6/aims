@@ -22,6 +22,8 @@ export const CSV_COLUMN_NAMES = [
   "shot_number",
   "score_str",
   "score_int",
+  "shooter_number",
+  "shooter_name",
 ] as const;
 
 export type CsvColumn = (typeof CSV_COLUMN_NAMES)[number];

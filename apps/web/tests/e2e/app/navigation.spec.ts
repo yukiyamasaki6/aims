@@ -56,7 +56,7 @@ test.describe("認証済み", () => {
     ).toBeVisible();
   });
 
-  test("ラウンドの開始画面でレフトパネルのチームの項目を押すと、ユーザー名を決めていない利用者は追加の画面へ移り、設定の入力が表示される", async ({
+  test("ラウンドの開始画面でレフトパネルのチームの項目を押すと、ユーザー名を決めていない利用者もチームの一覧へ移り、ユーザー名のプレースホルダーの編集欄が表示される", async ({
     page,
   }) => {
     await page.goto("/rounds/new");
@@ -66,12 +66,15 @@ test.describe("認証済み", () => {
       .getByRole("link", { name: navigationText("leftPanelTeams") })
       .click();
 
-    await expect(page).toHaveURL(/\/teams\/new$/);
+    await expect(page).toHaveURL(/\/teams$/);
     await expect(
       page.getByRole("heading", { level: 1, name: teamsText("title") }),
     ).toBeVisible();
-    // 共有の利用者はユーザー名を決めていないため、設定の入力が表示される。
-    await expect(page.getByText(teamsText("userNameSetup"))).toBeVisible();
+    // 共有の利用者はユーザー名を決めていないため、プレースホルダーの編集欄が表示され、設定の画面は表示されない。
+    await expect(
+      page.getByRole("button", { name: teamsText("userNameEdit") }),
+    ).toHaveText(teamsText("userNamePlaceholder"));
+    await expect(page.getByText(teamsText("userNameSetup"))).toHaveCount(0);
   });
 
   test("ラウンドの開始画面でレフトパネルのホームの項目を押すと、ホームへ移動する", async ({

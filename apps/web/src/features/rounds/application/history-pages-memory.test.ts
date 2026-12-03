@@ -17,12 +17,15 @@ const snapshot = (id: string): HistoryPagesSnapshot => ({
         bowType: "recurve",
         total: 500,
         distances: [{ distance: 70, isMarked: true, total: 500 }],
+        owned: true,
+        ownerNames: ["佐藤"],
       },
     ],
     hasMore: true,
     after: id,
     deleted: new Set(),
   },
+  people: { selfId: "user-1", selfName: "わたなべ", teams: [] },
   scrollTop: 120,
 });
 

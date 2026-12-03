@@ -11,6 +11,7 @@ export const teamsMessages = {
     back: "戻る",
     notFound: "チームが見つかりません。",
     userName: "ユーザー名",
+    userNamePlaceholder: "ユーザー名を設定してください",
     userNameSetup: "チームに参加するにはユーザー名を設定してください",
     userNameStart: "交流を開始",
     userNameEdit: "ユーザー名を編集",
@@ -24,7 +25,6 @@ export const teamsMessages = {
     teamNameEditNamed: "チーム名を編集: {name}",
     members: "メンバー",
     memberCount: "{count}人",
-    selfMark: "(自分)",
     memberMenuLabel: "{name}のメニュー",
     memberRole: { admin: "管理者", member: "メンバー" } satisfies Record<
       TeamRole,

@@ -32,13 +32,8 @@ type Options = NonNullable<Parameters<typeof renderWithTeams>[1]>;
 type Arrange = Parameters<typeof renderWithTeams>[2];
 type User = ReturnType<typeof userEvent.setup>;
 
-// `/teams`配下のレイアウトと同じく、ユーザー名の確認の下で描く。
 async function show(options: Options = {}, arrange?: Arrange) {
-  const rig = renderWithTeams(
-    <TeamsScreen />,
-    { ...options, gated: true },
-    arrange,
-  );
+  const rig = renderWithTeams(<TeamsScreen />, options, arrange);
   await settle();
   return rig;
 }
@@ -69,31 +64,39 @@ const toggle = () => screen.getByRole("button", { name: "toggle" });
 
 describe("TeamsScreen", () => {
   describe("読み込み", () => {
-    it("読み込みの間は、項目名とユーザー名と、見出し「参加中のチーム」の下の読み込み中の表示と、「チームに参加」だけを出し、ほかの表示と操作を出さない", async () => {
-      // Given
+    it.each([
+      ["チームの一覧", teamsPending],
+      [
+        "ユーザー名",
+        ({ gateway }: Parameters<NonNullable<Arrange>>[0]) => {
+          gateway.userName.mockReturnValue(new Promise(() => {}));
+        },
+      ],
+    ])(
+      "%sの読み込みの間は、ヘッダー「チーム」と本文全体のスケルトン1つだけを出し、ユーザー名と一覧の内容も、操作も、「チームに参加」も出さない",
+      async (_name, arrange) => {
+        // Given
 
-      // When
-      await show({}, teamsPending);
+        // When
+        await show({}, arrange);
 
-      // Then
-      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-        t("title"),
-      );
-      expect(screen.getByText(t("userName"))).toBeInTheDocument();
-      expect(nameButton()).toHaveTextContent("佐藤");
-      expect(
-        screen.getByRole("heading", {
-          level: 2,
-          name: t("joinedTeamsHeading"),
-        }),
-      ).toBeInTheDocument();
-      expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
-      expect(screen.getAllByTestId("team-skeleton-row").length).toBeGreaterThan(
-        0,
-      );
-      expect(screen.getAllByRole("button")).toEqual([nameButton()]);
-      expect(screen.getAllByRole("link")).toEqual([addLink()]);
-    });
+        // Then
+        expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+          t("title"),
+        );
+        expect(screen.getAllByRole("status")).toHaveLength(1);
+        expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
+        expect(
+          screen.getAllByTestId("user-name-skeleton").length,
+        ).toBeGreaterThan(0);
+        expect(
+          screen.getAllByTestId("team-skeleton-row").length,
+        ).toBeGreaterThan(0);
+        expect(screen.queryByRole("button")).toBeNull();
+        expect(screen.queryByRole("link")).toBeNull();
+        expect(screen.queryByText(t("userName"))).toBeNull();
+      },
+    );
 
     it("読み込めたら、チームを名前の昇順に、各チームの画面へのリンクで、チームの名前だけを持つ行として出す", async () => {
       // Given
@@ -169,7 +172,7 @@ describe("TeamsScreen", () => {
       ).toEqual(["朝練", t("addTeam")]);
     });
 
-    it("取得に失敗したら、読み込み中の表示の代わりに「読み込みに失敗しました。」と再試行を出し、見出しとユーザー名と「チームに参加」は出したままにする", async () => {
+    it("取得に失敗したら、スケルトンの代わりに「読み込みに失敗しました。」と再試行だけを出し、ユーザー名と「チームに参加」を出さない", async () => {
       // Given
       const arrange: Arrange = ({ gateway }) => {
         gateway.teams.mockResolvedValue({ status: "failed" });
@@ -184,11 +187,43 @@ describe("TeamsScreen", () => {
       );
       expect(retry()).toBeEnabled();
       expect(screen.queryByRole("status")).toBeNull();
+      expect(screen.queryByRole("button", { name: /ユーザー名/ })).toBeNull();
+      expect(screen.queryByRole("link", { name: t("addTeam") })).toBeNull();
+    });
+
+    it("ユーザー名の取得に失敗したときも、同じ失敗の表示と再試行を出し、再試行で両方を読み直す", async () => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show({}, ({ gateway }) => {
+        gateway.userName.mockResolvedValueOnce({ status: "failed" });
+      });
+
+      // When
+      await user.click(retry());
+      await settle();
+
+      // Then
+      expect(rig.gateway.userName).toHaveBeenCalledTimes(2);
+      expect(rig.gateway.teams).toHaveBeenCalledTimes(2);
       expect(nameButton()).toBeInTheDocument();
+    });
+
+    it("ユーザー名を決めていなくても、一覧を出し、名前の欄は空の表示の文言を出す", async () => {
+      // Given
+      const unnamed = { userName: null, teams: [] };
+
+      // When
+      await show(unnamed);
+
+      // Then
+      expect(screen.getByText(t("noTeams"))).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: t("userNameEdit") }),
+      ).toHaveTextContent(t("userNamePlaceholder"));
       expect(addLink()).toBeInTheDocument();
     });
 
-    it("通信できないときは、「ネットワークに接続されていません」と再試行を出し、「チームに参加」は出したままにする", async () => {
+    it("通信できないときは、「ネットワークに接続されていません」と再試行を出し、「チームに参加」を出さない", async () => {
       // Given
       const arrange: Arrange = ({ gateway }) => {
         gateway.teams.mockResolvedValue({ status: "offline" });
@@ -202,7 +237,7 @@ describe("TeamsScreen", () => {
         screen.getByText("ネットワークに接続されていません"),
       ).toBeInTheDocument();
       expect(retry()).toBeEnabled();
-      expect(addLink()).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: t("addTeam") })).toBeNull();
     });
 
     it.each<[string, TeamResult<never>]>([
@@ -246,12 +281,6 @@ describe("TeamsScreen", () => {
     });
 
     it.each<[string, Arrange | undefined, Options]>([
-      ["読み込み中", teamsPending, {}],
-      [
-        "読み込みの失敗",
-        ({ gateway }) => gateway.teams.mockResolvedValue({ status: "failed" }),
-        {},
-      ],
       ["0件", undefined, { teams: [] }],
       ["一覧あり", undefined, { teams: [teamWith("admin")] }],
     ])(
@@ -272,6 +301,22 @@ describe("TeamsScreen", () => {
         );
       },
     );
+
+    it.each<[string, Arrange]>([
+      ["読み込み中", teamsPending],
+      [
+        "読み込みの失敗",
+        ({ gateway }) => gateway.teams.mockResolvedValue({ status: "failed" }),
+      ],
+    ])("%sのときは、出さない", async (_name, arrange) => {
+      // Given
+
+      // When
+      await show({}, arrange);
+
+      // Then
+      expect(screen.queryByRole("link", { name: t("addTeam") })).toBeNull();
+    });
   });
 
   describe("一覧を読み直さない", () => {
@@ -476,7 +521,7 @@ describe("ユーザー名の編集", () => {
         <Toggleable>
           <TeamsScreen />
         </Toggleable>,
-        { gated: true },
+        {},
         ({ gateway }) => {
           gateway.updateUserName.mockResolvedValue({ status: "failed" });
         },
@@ -519,14 +564,13 @@ describe("ユーザー名の編集", () => {
     });
   });
 
-  it("成功した後に、同じ確認の下で別の画面へ移って戻っても、新しい名前を表示し、読み直さない", async () => {
+  it("成功した後に、別の画面へ移って戻ると、名前を読み直して新しい名前を表示する", async () => {
     // Given
     const user = userEvent.setup();
     const rig = renderWithTeams(
       <Toggleable>
         <TeamsScreen />
       </Toggleable>,
-      { gated: true },
     );
     await settle();
     await change(user, "鈴木");
@@ -540,6 +584,6 @@ describe("ユーザー名の編集", () => {
 
     // Then
     expect(nameButton("鈴木")).toBeInTheDocument();
-    expect(rig.gateway.userName).toHaveBeenCalledTimes(1);
+    expect(rig.gateway.userName).toHaveBeenCalledTimes(2);
   });
 });

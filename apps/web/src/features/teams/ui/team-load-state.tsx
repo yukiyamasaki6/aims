@@ -61,20 +61,15 @@ export function TeamLoading({ children }: { children: ReactNode }) {
   );
 }
 
-// 画面のデータが無い間の表示。読み込み中(その画面のスケルトン)と、初回の読み込みの失敗。
+// 初回の読み込みの失敗の表示と再試行。オフラインは「ネットワークに接続されていません」。
 export function TeamLoadState({
   status,
-  loading,
   onRetry,
 }: {
-  // nullは読み込み中。
-  status: TeamFailure | null;
-  // 読み込み中に出す、その画面のスケルトン。
-  loading: ReactNode;
+  status: TeamFailure;
   onRetry: () => void;
 }) {
   const t = useTranslations("teams");
-  if (status === null) return <TeamLoading>{loading}</TeamLoading>;
   return (
     <div
       role={status === "offline" ? undefined : "alert"}

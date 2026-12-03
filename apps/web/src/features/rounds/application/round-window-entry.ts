@@ -98,6 +98,7 @@ export function createRoundEntry(
   let loadFailure: FetchResult<never> | null = null;
   let loadAttempt = 0;
   let deletedAtStart = false;
+  let missingAtStart = false;
   // ラウンドの取得。`fetched`は取得を始めたか(購読の開始、確定、retryで偽に戻す)。
   let fetched = false;
   let roundRun = 0;
@@ -242,18 +243,21 @@ export function createRoundEntry(
       return;
     }
     const record = hub.record(streamId);
-    const unavailable = deletedAtStart || record.base?.base === null;
-    // 取得の規則は1つ。削除済みでなく、取得を始めておらず、サーバーに無いのでなければ、取得を1回始める。
-    if (!unavailable && !fetched && !isUnknownToServer(record)) startRound();
+    // 一度ベースが得られた後にnullになれば、開いた後に削除を知ったことになる。
+    if (record.base?.base) missingAtStart = false;
+    // 取得の規則は1つ。最初の判定で削除の操作がなく、取得を始めておらず、サーバーに無いのでなければ、取得を1回始める。
+    // ベースがnull(見つからないと分かった)でも取り直す(後から読めるようになるため)。
+    if (!deletedAtStart && !fetched && !isUnknownToServer(record)) startRound();
     const saved = fetching.savedTargetFaces();
     const opening = roundOpening({
       record: { base: record.base, operations: operationsOf(record) },
       deletedAtStart,
+      missingAtStart,
       savedFaces: saved,
       roundFetch,
       facesFetch,
     });
-    if (!unavailable && saved === null && !facesRequested) startFaces();
+    if (!deletedAtStart && saved === null && !facesRequested) startFaces();
     const ready = present(record, opening);
     syncReadyMarks(ready);
     syncOnlineWatch();
@@ -277,10 +281,12 @@ export function createRoundEntry(
     if (loaded || stopped) return;
     loaded = true;
     loadFailure = null;
-    // 削除の操作の判定は、この最初の1回だけに使う。
+    // 削除の操作と、ベースがnullかの判定は、この最初の1回だけに使う。
+    const first = hub.record(streamId);
     deletedAtStart = hasRoundDeletion(
-      operationsOf(hub.record(streamId)).map((entry) => entry.operation),
+      operationsOf(first).map((entry) => entry.operation),
     );
+    missingAtStart = first.base?.base === null;
     evaluate();
   }
 

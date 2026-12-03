@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
@@ -20,6 +20,7 @@ afterEach(() => {
 });
 
 // 距離一覧のセル数は、日付だけの左の塊に対して、245px以上で2、289px以上で3、333px以上で4になる(card-columns.test.tsの境界と同じ値)。
+// 所有者の名前の幅を取らないホームのカードで確かめる。
 const CELLS = { two: 260, three: 300, four: 340 };
 
 // availableがnullは、レイアウトのない状態(スタブを置かない)。
@@ -37,7 +38,7 @@ function renderRound(
     available,
     <RoundCards
       rounds={[roundListItem(overrides)]}
-      origin="history"
+      origin="home"
       onDelete={vi.fn()}
     />,
   );
@@ -49,10 +50,7 @@ function renderDistance(
 ) {
   return renderWith(
     available,
-    <DistanceCards
-      distances={[distanceListItem(overrides)]}
-      origin="history"
-    />,
+    <DistanceCards distances={[distanceListItem(overrides)]} origin="home" />,
   );
 }
 
@@ -170,15 +168,113 @@ describe("RoundCards", () => {
     expect(metersOf(card)).toEqual([]);
   });
 
-  it("行はメニューを持つ", () => {
+  it("自分が所有者のラウンドの行だけがメニューを持つ", () => {
     // Given
-    const overrides = {};
+    const rounds = [
+      roundListItem({ id: "owned", name: "自分の記録", owned: true }),
+      roundListItem({ id: "teammate", name: "仲間の記録", owned: false }),
+    ];
 
     // When
-    renderRound(overrides);
+    render(<RoundCards rounds={rounds} origin="history" onDelete={vi.fn()} />, {
+      wrapper: IntlTestProvider,
+    });
 
     // Then
-    expect(screen.getByTestId("round-menu-trigger")).toBeInTheDocument();
+    const [owned, teammate] = screen.getAllByRole("listitem");
+    expect(within(owned).getByTestId("round-menu-trigger")).toBeInTheDocument();
+    expect(within(teammate).queryByTestId("round-menu-trigger")).toBeNull();
+  });
+});
+
+describe("所有者の名前", () => {
+  type Unit = "round" | "distance";
+
+  // 指定した単位と遷移元の一覧を、1件で描画する。
+  function renderUnit(
+    unit: Unit,
+    origin: "history" | "home",
+    ownerNames: string[],
+  ) {
+    stubCardLayout();
+    render(
+      unit === "round" ? (
+        <RoundCards
+          rounds={[roundListItem({ name: "午前練習", ownerNames })]}
+          origin={origin}
+          onDelete={vi.fn()}
+        />
+      ) : (
+        <DistanceCards
+          distances={[distanceListItem({ name: "午前練習", ownerNames })]}
+          origin={origin}
+        />
+      ),
+      { wrapper: IntlTestProvider },
+    );
+    return screen.getByRole("listitem");
+  }
+
+  // 所有者の名前の列(名前を縦に並べる要素)の各行の文字。列は、先頭の名前の親の要素。
+  const ownerLines = (card: HTMLElement, first: string) =>
+    Array.from(
+      within(card).getByText(first).parentElement?.children ?? [],
+      (element) => element.textContent,
+    );
+
+  describe.each(["round", "distance"] as const)("%s単位", (unit) => {
+    it.each([
+      [["佐藤"], ["佐藤"]],
+      [
+        ["佐藤", "鈴木"],
+        ["佐藤", "鈴木"],
+      ],
+      [
+        ["佐藤", "鈴木", "高橋"],
+        ["佐藤", "鈴木", "高橋"],
+      ],
+      [
+        ["佐藤", "鈴木", "高橋", "田中"],
+        ["佐藤", "鈴木", "+2"],
+      ],
+      [
+        ["佐藤", "鈴木", "高橋", "田中", "伊藤"],
+        ["佐藤", "鈴木", "+3"],
+      ],
+    ])(
+      "点数一覧は、所有者の名前%jを縦に並べ、4人以上は2人の名前と「+N」にする",
+      (ownerNames, lines) => {
+        // Given
+
+        // When
+        const card = renderUnit(unit, "history", ownerNames);
+
+        // Then
+        expect(ownerLines(card, "佐藤")).toEqual(lines);
+      },
+    );
+
+    it("点数一覧は、所有者の名前がなければ名前を表示しない", () => {
+      // Given
+
+      // When
+      const card = renderUnit(unit, "history", []);
+
+      // Then
+      expect(card).toHaveTextContent("午前練習");
+      expect(card).not.toHaveTextContent("佐藤");
+    });
+
+    it("ホームは、所有者の名前を持つ項目でも表示しない", () => {
+      // Given
+
+      // When
+      const card = renderUnit(unit, "home", ["佐藤"]);
+
+      // Then
+      expect(card).toHaveTextContent("午前練習");
+      expect(card).not.toHaveTextContent("佐藤");
+    });
   });
 });
 

@@ -76,7 +76,7 @@ function useStripCells(
 
 type StripCell = ReturnType<typeof useStripCells>[number];
 
-// 段: Marked/Unmarked(フィールドだけ)、距離、小計。縦線は距離と小計の段にだけ引く。
+// 段: Marked/Unmarked(フィールドだけ)、距離、小計。
 const STRIP_ROWS = [
   {
     id: "mark",
@@ -85,7 +85,6 @@ const STRIP_ROWS = [
     content: (c: StripCell) => (
       <span className={cardLayout.markText}>{c.mark}</span>
     ),
-    divider: null,
   },
   {
     id: "distance",
@@ -93,7 +92,6 @@ const STRIP_ROWS = [
     cellClassName:
       "flex items-center justify-center font-medium text-sm leading-[14px]",
     content: (c: StripCell) => c.distance,
-    divider: "h-4",
   },
   {
     id: "total",
@@ -101,10 +99,19 @@ const STRIP_ROWS = [
     cellClassName:
       "flex items-center justify-center text-muted-foreground text-xs leading-4 tabular-nums",
     content: (c: StripCell) => c.total,
-    divider: "h-2.5",
   },
 ] as const;
 
+// 列の間の縦線の左端の位置(列の左端から)。i番目(1から)の区切りの左端に、線(1px)を区切りの中の整数の位置に置く。区切りの幅は偶数で、中央は半画素になるため、小数のずれを避けて、中央のすぐ左の画素に置く。
+function dividerLeft(i: number): number {
+  return (
+    roundCell * i +
+    roundSeparator * (i - 1) +
+    Math.floor((roundSeparator - 1) / 2)
+  );
+}
+
+// 縦線は、Marked/Unmarked の段の有無によらず、列の上下中央(距離と小計の段の範囲に収まる)に、同じ長さ(24px)で置く。
 // ラウンド単位の中央の列。距離と小計を同じ列に、全カード共通の固定幅で右揃えに並べる(同じセル数なら全カードで列の位置が一致する)。「+N」のセルは段をまたぎ、まとまりの上下中央に置く。Marked/Unmarked の段は、フィールドだけに取る。
 export function DistanceStrip({
   distances,
@@ -130,26 +137,25 @@ export function DistanceStrip({
       style={{ width: stripWidth("round", cellCount, cardLayout.widthPx) }}
     >
       <span
-        className="grid w-fit whitespace-nowrap"
+        className="relative grid w-fit whitespace-nowrap"
         style={{
           gridTemplateColumns: columns,
           gridTemplateRows: rows.map((row) => row.height).join(" "),
         }}
       >
-        {rows.flatMap((row, rowIndex) =>
-          cells.flatMap((c, i) => [
+        {cells.map(
+          (c, i) =>
             i > 0 && (
               <span
-                key={`${row.id}-${c.key}-divider`}
-                className="flex items-center justify-center"
-              >
-                {row.divider !== null && (
-                  <span
-                    className={`${row.divider} ${cardLayout.columnDivider}`}
-                  />
-                )}
-              </span>
+                key={`${c.key}-divider`}
+                aria-hidden="true"
+                className={`absolute inset-y-0 my-auto ${cardLayout.columnDivider}`}
+                style={{ left: dividerLeft(i) }}
+              />
             ),
+        )}
+        {rows.flatMap((row, rowIndex) =>
+          cells.map((c, i) =>
             c.more ? (
               rowIndex === 0 && (
                 <span
@@ -161,11 +167,15 @@ export function DistanceStrip({
                 </span>
               )
             ) : (
-              <span key={`${row.id}-${c.key}`} className={row.cellClassName}>
+              <span
+                key={`${row.id}-${c.key}`}
+                className={row.cellClassName}
+                style={{ gridRow: rowIndex + 1, gridColumn: 2 * i + 1 }}
+              >
                 {row.content(c)}
               </span>
             ),
-          ]),
+          ),
         )}
       </span>
     </span>

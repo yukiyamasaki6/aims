@@ -48,13 +48,13 @@ select is(
 );
 
 select ok(
-  to_regprocedure('public.history_rounds(text,text,date,date,jsonb)') is not null,
-  'history_roundsは距離の構成の引数を持つ'
+  to_regprocedure('public.history_rounds(text,text,date,date,jsonb,uuid[])') is not null,
+  'history_roundsは所有者の指定の引数を持つ'
 );
 
 select ok(
-  to_regprocedure('public.owned_round_ids()') is not null,
-  'owned_round_idsは引数を持たず存在する'
+  to_regprocedure('public.owned_round_ids()') is null,
+  'owned_round_idsは存在しない'
 );
 
 select ok(

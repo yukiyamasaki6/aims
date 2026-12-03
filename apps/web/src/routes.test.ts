@@ -36,20 +36,23 @@ describe("routes", () => {
   });
 
   describe("FRAME_PATHS", () => {
-    it("ラウンドの4画面だけを、重複なく含む", () => {
+    it("ラウンドの4画面とチームの3画面の7件を、重複なく含む", () => {
       // Given
       // When
       const paths = FRAME_PATHS;
 
       // Then
-      expect(paths).toHaveLength(4);
-      expect(new Set(paths).size).toBe(4);
+      expect(paths).toHaveLength(7);
+      expect(new Set(paths).size).toBe(7);
       expect(paths).toEqual(
         expect.arrayContaining([
           "/rounds",
           "/rounds/history",
           "/rounds/new",
           "/rounds/_",
+          "/teams",
+          "/teams/new",
+          "/teams/_",
         ]),
       );
     });

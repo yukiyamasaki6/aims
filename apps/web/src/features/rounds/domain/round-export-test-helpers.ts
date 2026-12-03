@@ -4,15 +4,19 @@ import { seedTargetFace } from "./target-face-test-helpers";
 
 type Shot = RoundExportDistance["shots"][number];
 
-// 矢1本。点数は表記から決まる(Xは10、Mは0)。
+// 矢1本。点数は表記から決まる(Xは10、Mは0)。射手の既定は、名前を決めていない番号1。
 export function exportShot(
   endNumber: number,
   shotNumber: number,
   scoreStr: string,
+  shooter: Pick<Shot, "shooterNumber" | "shooterName"> = {
+    shooterNumber: 1,
+    shooterName: null,
+  },
 ): Shot {
   const scoreInt =
     scoreStr === "X" ? 10 : scoreStr === "M" ? 0 : Number(scoreStr);
-  return { endNumber, shotNumber, scoreStr, scoreInt };
+  return { endNumber, shotNumber, scoreStr, scoreInt, ...shooter };
 }
 
 // 1エンドに、1番のマスから順に記録した矢。

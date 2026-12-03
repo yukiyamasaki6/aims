@@ -1,3 +1,5 @@
+import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, it, vi } from "vitest";
 import type { FetchResult } from "../domain/fetch-status";
 import {
@@ -9,7 +11,10 @@ import {
 import { roundStreamId } from "../domain/sync-events";
 import { createRoundBaseRefreshing } from "./round-base-refreshing";
 import type { FetchedRoundDetails, RoundFetching } from "./round-fetching";
-import { createTestRoundHub } from "./round-record-test-helpers";
+import {
+  createDeviceRoundHub,
+  createTestRoundHub,
+} from "./round-record-test-helpers";
 
 // 公開の契約(取得の戻り値)から、取得の結果の型を得る。
 type RoundDetailResult = Awaited<ReturnType<RoundFetching["fetchRoundDetail"]>>;
@@ -49,8 +54,14 @@ function fetchedOf(
 }
 
 // 取得の順序は別のテストで確かめるため、取得の約束を差し替える。端末の記録と依頼の記録は実物を使う。
-async function setup(userId: string | null = "user-1") {
-  const { hub, store } = createTestRoundHub();
+async function setup(
+  userId: string | null = "user-1",
+  createHub: () => Pick<
+    ReturnType<typeof createTestRoundHub>,
+    "hub"
+  > = createTestRoundHub,
+) {
+  const { hub } = createHub();
   hub.start(userId);
   await hub.ready();
   const fetching = {
@@ -61,7 +72,7 @@ async function setup(userId: string | null = "user-1") {
     hub,
     fetching: fetching as unknown as RoundFetching,
   });
-  return { hub, store, fetching, refresh };
+  return { hub, fetching, refresh };
 }
 
 // 端末に、取得して保存したベースを持つ列を作る。
@@ -100,6 +111,39 @@ describe("refreshAll", () => {
       base: { revisions: { round: 3 } },
     });
     expect(tab.hub.record(roundStreamId("kept")).base?.startedAt).toBe(100);
+  });
+
+  it("未反映の操作がない読むだけのベースを反映したラウンドは、端末に保存せず、取得にIDを渡さない", async () => {
+    // Given
+    // 保持の規則は端末の保存の実物が当てる。
+    globalThis.indexedDB = new IDBFactory();
+    const tab = await setup("user-1", createDeviceRoundHub);
+    await storeBase(tab, "owned", "in_progress");
+    const teammate = detail("in_progress").base;
+    await tab.hub.commit(
+      roundStreamId("teammate"),
+      {
+        ...teammate,
+        tables: {
+          ...teammate.tables,
+          round: { ...teammate.tables.round, readOnly: true },
+        },
+      },
+      50,
+      "user-1",
+    );
+    tab.fetching.fetchRoundDetails.mockResolvedValue(
+      fetchedOf([["owned", detail("in_progress")]]),
+    );
+
+    // When
+    await tab.refresh.refreshAll();
+
+    // Then
+    expect(tab.fetching.fetchRoundDetails).toHaveBeenCalledWith(["owned"]);
+    expect([...(await tab.hub.readStored()).keys()]).toEqual([
+      roundStreamId("owned"),
+    ]);
   });
 
   it("端末の保存を読めないときは、取得全体が失敗扱いで何も取得せず、拒否しない", async () => {

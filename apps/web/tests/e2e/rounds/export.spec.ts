@@ -11,6 +11,7 @@ import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, test } from "../fixtures";
 import { withLocalDb } from "../helpers/local-db";
 import { addRound, createPreparedUser } from "../helpers/round-fixtures";
+import { nameUser } from "../helpers/teams";
 
 const roundsText = translatorFor("rounds");
 
@@ -179,10 +180,11 @@ async function exportCsv(page: Page) {
 // 全てのテストは使い捨てのユーザーで前提を作る。
 test.use({ storageState: { cookies: [], origins: [] } });
 
-test("屋外に絞った点数一覧から出力すると、画面に未読み込みの続きを含む501件が、要件の見出しと値のCSVで保存される", async ({
+test("屋外に絞った点数一覧から出力すると、画面に未読み込みの続きを含む501件が、要件の見出しと値(射手の番号と名前を含む)のCSVで保存される", async ({
   page,
 }) => {
   const credentials = await createPreparedUser(page, "e2e-export");
+  await nameUser(credentials, "佐藤");
   const oldestName = '大会,"午後"';
   // 最も古い1件の翌日から、1日ずつ新しい500件。番号が大きいほど新しい。
   const others = Array.from({ length: 500 }, (_, index) => ({
@@ -260,13 +262,15 @@ test("屋外に絞った点数一覧から出力すると、画面に未読み�
   const common = ["501", "2024-01-01", oldestName, "outdoor", "recurve", "44"];
   const first = ["1", "true", "70", "122", "single", bands, "6", "6", "19"];
   const second = ["2", "true", "50", "80", "single", bands, "6", "6", "25"];
+  // 射手1は名前を決めた利用者、射手2は利用者に紐づかない射手である。
+  const named = ["1", "佐藤"];
   expect(csvRows(file.text).slice(-6)).toEqual([
-    [...common, ...first, "1", "19", "1", "X", "10"],
-    [...common, ...first, "1", "19", "2", "9", "9"],
-    [...common, ...first, "1", "19", "3", "M", "0"],
-    [...common, ...second, "1", "25", "1", "10", "10"],
-    [...common, ...second, "1", "25", "2", "8", "8"],
-    [...common, ...second, "1", "25", "3", "7", "7"],
+    [...common, ...first, "1", "19", "1", "X", "10", ...named],
+    [...common, ...first, "1", "19", "2", "9", "9", ...named],
+    [...common, ...first, "1", "19", "3", "M", "0", ...named],
+    [...common, ...second, "1", "25", "1", "10", "10", ...named],
+    [...common, ...second, "1", "25", "2", "8", "8", ...named],
+    [...common, ...second, "1", "25", "3", "7", "7", "2", ""],
   ]);
 });
 

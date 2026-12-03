@@ -70,6 +70,7 @@ const serverRound: ServerRound = {
   bow_type: "recurve",
   status: "completed",
   revision: 3,
+  round_owners: [{ user_id: "user-1" }],
   round_shooters: [
     { shooter_number: 1, user_id: "user-1" },
     { shooter_number: 2, user_id: null },
@@ -169,6 +170,9 @@ function setup(
     roundsList: vi.fn(async () =>
       okResponse<ServerRoundsPage>({ rounds: [], hasMore: false }),
     ),
+    historyPeople: vi.fn(async (userId: string) =>
+      okResponse({ selfId: userId, selfName: "わたなべ", teams: [] }),
+    ),
     ...options.queries,
   };
   const fetching = createRoundFetching({
@@ -205,6 +209,7 @@ describe("fetchRoundDetail", () => {
               },
               status: "completed",
               disabled: false,
+              readOnly: false,
             },
             shooters: serverRound.round_shooters,
             distances: [{ ...distanceA, disabled: false }],
@@ -219,6 +224,29 @@ describe("fetchRoundDetail", () => {
         startedAt: 1000,
         userId: "user-1",
       },
+    });
+  });
+
+  it("セッションの利用者が所有者でない応答は、読むだけのベースにする", async () => {
+    // Given
+    const { fetching } = setup({
+      queries: {
+        roundDetail: vi.fn(async () =>
+          okResponse({
+            ...serverRound,
+            round_owners: [{ user_id: "user-teammate" }],
+          }),
+        ),
+      },
+    });
+
+    // When
+    const result = await fetching.fetchRoundDetail("round-1");
+
+    // Then
+    expect(result).toMatchObject({
+      status: "ok",
+      data: { base: { tables: { round: { readOnly: true } } } },
     });
   });
 
@@ -320,7 +348,6 @@ describe("fetchRoundDetail", () => {
           bow_type: "recurve",
           status: "completed",
           revision: 3,
-          // 絞りのためのround_ownersは、取得した利用者の行だけを持つ。
           round_owners: [{ user_id: "user-1" }],
           round_shooters: [
             { shooter_number: 1, user_id: "user-1" },
@@ -829,10 +856,74 @@ describe("fetchExportPage", () => {
     // Then
     expect(result).toEqual({ status: "ok", data: page });
     expect(queries.exportPage).toHaveBeenCalledExactlyOnceWith({
+      userId: "user-1",
       condition: DEFAULT_HISTORY_CONDITION,
       ids: null,
       size: 500,
     });
+  });
+});
+
+describe("fetchHistoryPeople", () => {
+  it("セッションの利用者を自分にして選択肢を問い合わせ、返す", async () => {
+    // Given
+    const { fetching, queries } = setup({
+      signIn: { status: "authenticated", userId: "user-session" },
+    });
+
+    // When
+    const result = await fetching.fetchHistoryPeople();
+
+    // Then
+    expect(queries.historyPeople).toHaveBeenCalledExactlyOnceWith(
+      "user-session",
+    );
+    expect(result).toEqual({
+      status: "ok",
+      data: { selfId: "user-session", selfName: "わたなべ", teams: [] },
+    });
+  });
+
+  it("サインインしていないときは、問い合わせずにサインインが必要なerrorを返す", async () => {
+    // Given
+    const { fetching, queries } = setup({
+      signIn: { status: "unauthenticated" },
+    });
+
+    // When
+    const result = await fetching.fetchHistoryPeople();
+
+    // Then
+    expect(result).toEqual({ status: "error", reason: "unauthenticated" });
+    expect(queries.historyPeople).not.toHaveBeenCalled();
+  });
+
+  it("通信できないと分かっているときは、問い合わせずにofflineを返す", async () => {
+    // Given
+    const { fetching, queries } = setup({ offline: true });
+
+    // When
+    const result = await fetching.fetchHistoryPeople();
+
+    // Then
+    expect(result).toEqual({ status: "offline" });
+    expect(queries.historyPeople).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["サーバーの失敗", failed],
+    ["通信の失敗", commFailure],
+  ])("問い合わせが%sなら、errorを返す", async (_name, failure) => {
+    // Given
+    const { fetching } = setup({
+      queries: { historyPeople: vi.fn(async () => failure) },
+    });
+
+    // When
+    const result = await fetching.fetchHistoryPeople();
+
+    // Then
+    expect(result).toEqual({ status: "error", reason: "failed" });
   });
 });
 
@@ -862,6 +953,8 @@ describe("fetchRoundsList", () => {
     bow_type: "recurve",
     total,
     distances: [{ distance: 70, is_marked: true, total }],
+    owned: id === "round-2",
+    owner_names: [`所有者${id}`],
   });
 
   it("取得できたら、各行を一覧の1件にして問い合わせの返した順のまま返し、続きの有無と、最後の行のIDを起点にして返す", async () => {
@@ -892,6 +985,8 @@ describe("fetchRoundsList", () => {
             bowType: "recurve",
             total: 10,
             distances: [{ distance: 70, isMarked: true, total: 10 }],
+            owned: true,
+            ownerNames: ["所有者round-2"],
           },
           {
             id: "round-1",
@@ -901,6 +996,8 @@ describe("fetchRoundsList", () => {
             bowType: "recurve",
             total: 9,
             distances: [{ distance: 70, isMarked: true, total: 9 }],
+            owned: false,
+            ownerNames: ["所有者round-1"],
           },
         ],
         hasMore: true,
@@ -924,6 +1021,8 @@ describe("fetchRoundsList", () => {
       scoreMax: 600,
       distances: [],
       distanceRow: null,
+      teamId: "team-1",
+      ownerIds: ["owner-1"],
     };
 
     // When
@@ -931,6 +1030,7 @@ describe("fetchRoundsList", () => {
 
     // Then
     expect(queries.roundsList).toHaveBeenCalledWith({
+      userId: "user-1",
       condition: scoreCondition,
       after: "round-9",
       size: 25,

@@ -1,6 +1,7 @@
 import type { Clock } from "@/lib/clock/contract/clock";
 import type { Connectivity } from "@/lib/connectivity/contract/connectivity";
 import type { FetchResult } from "../domain/fetch-status";
+import type { HistoryPeople } from "../domain/history-people";
 import type { HistoryCondition } from "../domain/history-view-state";
 import {
   deletedRoundIdsOf,
@@ -18,13 +19,15 @@ export type RoundsListStore = {
     after: string | null,
     size: number,
   ): Promise<FetchResult<LoadedRoundsList>>;
+  // 「チーム」「ユーザー」の選択肢を取得する。FETCH_TIMEOUT_MSで打ち切る。
+  loadPeople(): Promise<FetchResult<HistoryPeople>>;
   // 取得せずに、端末の列で削除済みのラウンドのIDだけを返す。戻ったときの表示に使う。
   readDeleted(): Promise<Set<string>>;
 };
 
 type Deps = {
   hub: Pick<RoundRecordHub, "readList">;
-  fetching: Pick<RoundFetching, "fetchRoundsList">;
+  fetching: Pick<RoundFetching, "fetchRoundsList" | "fetchHistoryPeople">;
   clock: Clock;
   connectivity: Connectivity;
 };
@@ -55,6 +58,7 @@ export function createRoundsListStore(deps: Deps): RoundsListStore {
         connectivity,
         listDetail(deps, condition, after, size),
       ),
+    loadPeople: () => deps.fetching.fetchHistoryPeople(),
     readDeleted: () => deletedIds(deps),
   };
 }

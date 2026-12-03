@@ -916,6 +916,7 @@ export type Database = {
           p_format: string;
           p_ids: string[];
           p_limit: number;
+          p_owner_ids?: string[];
           p_score_direction: string;
           p_score_max?: number;
           p_score_min?: number;
@@ -933,6 +934,7 @@ export type Database = {
           p_distances?: Json;
           p_format: string;
           p_limit: number;
+          p_owner_ids?: string[];
           p_score_direction: string;
           p_score_max?: number;
           p_score_min?: number;
@@ -951,6 +953,7 @@ export type Database = {
           p_date_to: string;
           p_distances: Json;
           p_format: string;
+          p_owner_ids: string[];
         };
         Returns: {
           bow_type: string;
@@ -980,7 +983,6 @@ export type Database = {
         Args: { p_event_id: string; p_round_id: string };
         Returns: Json;
       };
-      owned_round_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
       purge_account: { Args: { target_user_id: string }; Returns: undefined };
       readable_round_ids: {
         Args: Record<PropertyKey, never>;
@@ -1005,6 +1007,7 @@ export type Database = {
           p_format: string;
           p_ids: string[];
           p_limit: number;
+          p_owner_ids?: string[];
           p_score_direction: string;
           p_score_max?: number;
           p_score_min?: number;
@@ -1021,6 +1024,7 @@ export type Database = {
           p_distances?: Json;
           p_format: string;
           p_limit: number;
+          p_owner_ids?: string[];
           p_score_direction: string;
           p_score_max?: number;
           p_score_min?: number;

@@ -91,10 +91,10 @@ OTPの再確認は同じ利用者の新セッションを作り、古いJWTや�
 | `preset_distances` | RLS: 読める`preset_rounds`がある | RLS: 親の`owner_id`が`auth.uid()`と一致する | RLS: 不可 | RLS: 不可（親の削除の`CASCADE`で消える） |
 
 `preset_distances`のSELECTは読める`preset_rounds`があることで、INSERTは親の`preset_rounds.owner_id`判定に従う（親を辿ってRLSを評価する。`distances`が`rounds`を辿るのと同じパターン）。他の利用者の個人プリセットは、同じチームでも読めない。
-読めるラウンドは、自分が所有者であるラウンドと、番号に割り当てられた利用者と同じチームのメンバーであるラウンドである(`rounds/sharing`)。番号を持たない所有者と同じチームというだけでは読めない。
+読めるラウンドは、自分が所有者であるラウンドと、所有者の誰かと自分が同じチームのメンバーであるラウンドである(`rounds/sharing`)。番号を持たない所有者も同じである。
 `distances`のSELECTは見える`rounds`があることで判定する。`rounds`・`round_owners`・`round_shooters`・`round_events`・`distance_events`・`round_shooter_events`は`can_read_round`を直接呼ぶ。
 `shots`・`shot_events`のSELECTは、行の`round_id`が`readable_round_ids()`の結果にあることで判定する。
-`can_read_round`・`readable_round_ids`・`owned_round_ids`・`is_team_member`・`is_team_admin`は`SECURITY DEFINER`の関数で、EXECUTEは`authenticated`だけが持つ（`PUBLIC`・`anon`は持たない）。ラウンドとチームの書き込みのRPCも同じである。
+`can_read_round`・`readable_round_ids`・`is_team_member`・`is_team_admin`は`SECURITY DEFINER`の関数で、EXECUTEは`authenticated`だけが持つ（`PUBLIC`・`anon`は持たない）。ラウンドとチームの書き込みのRPCも同じである。
 ラウンドの所有者・チームの管理者の人数と、番号と名前を検査するトリガー関数は、`PUBLIC`・`anon`・`authenticated`の実行権限を持たない。
 チームの書き込みのRPCの判定は`teams/membership`、ラウンドの所有者と射手のRPCは`rounds/roles`・`rounds/shooters`に従う。
 
@@ -109,7 +109,7 @@ OTPの再確認は同じ利用者の新セッションを作り、古いJWTや�
 書き込みRPCの拒否は2種類で、認可の拒否は`PT403`、契約の不一致(引数の形や範囲の不正)は`PT422`である。`PTxyz`はPostgRESTがHTTPステータスxyzで返す独自のSQLSTATEで、Postgres自身のコード(権限不足の`42501`など)と区別できる。
 業務規則(後勝ち、削除、不変条件、構成と矢の整合)で効かない操作・項目は、拒否せず受理して応答で返す。イベントには効いた項目だけを記録し、効かなかった操作・項目と拒否した操作はどこにも記録しない。
 存在しない距離への操作は、認可より前に`MISSING`で効かないと返す。距離IDは端末が作る推測できないUUIDで、他のラウンドの情報は漏れない。存在する距離への権限の無い呼び出しは`PT403`で拒否する。
-履歴の取得の関数`rounds_list`・`distances_list`と、それらが対象のラウンドとして読む`history_rounds`は、呼び出し元の権限で動く(`SECURITY INVOKER`)読み取り専用の関数で、認可はSELECTのRLSに従う。実行権限は`authenticated`だけが持つ。引数は検証せず、返るのは呼び出し元が所有者であるラウンドだけである。`history_rounds`は対象のIDを`owned_round_ids()`(呼び出し元の所有者の行のラウンドIDだけを返す)から引くが、これは読む行を絞るためで認可ではなく、`rounds`はRLSを通して読む。
-点数一覧のCSV出力の関数`rounds_export`・`distances_export`も、呼び出し元の権限で動く読み取り専用の関数で、認可はSELECTのRLSに従う。実行権限は`authenticated`だけが持つ。引数に指定できるIDは信用せず、返るのは呼び出し元が所有者である完了した有効なラウンドの内容だけである。
+履歴の取得の関数`rounds_list`・`distances_list`と、それらが対象のラウンドとして読む`history_rounds`は、呼び出し元の権限で動く(`SECURITY INVOKER`)読み取り専用の関数で、認可はSELECTのRLSに従う。実行権限は`authenticated`だけが持つ。引数は検証せず、返るのは呼び出し元が読めるラウンド(`readable_round_ids()`)のうち完了したものだけである。
+点数一覧のCSV出力の関数`rounds_export`・`distances_export`も、呼び出し元の権限で動く読み取り専用の関数で、認可はSELECTのRLSに従う。実行権限は`authenticated`だけが持つ。引数に指定できるIDは信用せず、返るのは呼び出し元が読める(`readable_round_ids()`)完了した有効なラウンドの内容だけである。
 `history_rounds`だけは、呼び出し元へ展開させるため`SET search_path`を付けず、本文の表と関数の名前を修飾する。`SECURITY INVOKER`の読み取り専用で、`search_path`を変えられても権限は上がらない。
 `shot_fits`(矢がラウンド構成で有効かの判定)は、`PUBLIC`・`anon`・`authenticated`の実行権限を持たない内部関数である。

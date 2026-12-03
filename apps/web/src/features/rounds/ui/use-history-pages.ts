@@ -16,7 +16,15 @@ import type {
   FetchResult,
   FetchView,
 } from "../domain/fetch-status";
-import type { HistoryCondition } from "../domain/history-view-state";
+import {
+  type HistoryPeople,
+  historyInputWithin,
+} from "../domain/history-people";
+import {
+  type HistoryCondition,
+  type HistoryInput,
+  historyConditionOf,
+} from "../domain/history-view-state";
 import {
   appendRoundsList,
   historyPageSizeOf,
@@ -41,8 +49,11 @@ type Pages = {
 };
 
 type Options = {
-  // 保存した条件。読み終えるまでnullで、nullの間は取得しない。
+  // 保存した入力値と、そこから導出される条件。読み終えるまでnullで、nullの間は取得しない。
+  input: HistoryInput | null;
   condition: HistoryCondition | null;
+  // 入力値を確定する。選べなくなった利用者を外すときに呼ぶ。
+  applyInput: (input: HistoryInput) => void;
   // この画面で削除したラウンドのID。離れるときの記憶の除外するIDに含める。
   removed: ReadonlySet<string>;
   // 履歴の画面の要素。スクロールの入れ物をたどる起点。
@@ -77,41 +88,51 @@ function moreStatusOf(result: FetchResult<unknown>): MoreStatus {
 }
 
 // 取得の関数が拒否しても、取得中のまま固定されないようerrorにする。
-function settled(
-  loading: Promise<FetchResult<LoadedRoundsList>>,
-  apply: (result: FetchResult<LoadedRoundsList>) => void,
+function settled<T>(
+  loading: Promise<FetchResult<T>>,
+  apply: (result: FetchResult<T>) => void,
 ): void {
   loading.then(apply, () => apply({ status: "error", reason: "failed" }));
 }
 
-type Latest = {
-  condition: HistoryCondition | null;
+type Latest = Pick<
+  Options,
+  "input" | "condition" | "applyInput" | "removed"
+> & {
   pages: Pages;
-  removed: ReadonlySet<string>;
+  // 「チーム」「ユーザー」の選択肢。取得の前と、取得の失敗の後はnull。
+  people: HistoryPeople | null;
 };
 
 // 履歴のページの取得、連結、再試行、続きの自動の取得、戻ったときの表示の記憶を扱う。
-// 先頭のページは、条件の変更、再試行、履歴の項目で開いたとき(URLに戻りの印が無いとき)に取得する。取得の直前に、画面の高さと行の固定の高さから件数を決める。
+// 先頭のページは、条件の変更、再試行、履歴の項目で開いたとき(URLに戻りの印が無いとき)に、「チーム」「ユーザー」の選択肢に続けて取得する。取得の直前に、画面の高さと行の固定の高さから件数を決める。
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: 状態と、取得・記憶・監視の各効果を1つの組にする hook で、内側の関数は個々に上限内である。
 export function useHistoryPages(options: Options) {
-  const { condition, removed, anchorRef } = options;
+  const { input, condition, applyInput, removed, anchorRef } = options;
   const store = useRoundsListStore();
   const { whenOnline, historyPagesMemory } = useRoundProcedures();
   const marked = isHistoryReturn(useSearchParams().toString());
   const [run, setRun] = useState(0);
   const [state, setState] = useState<Pages>({ key: "", ...LOADING });
+  const [people, setPeople] = useState<HistoryPeople | null>(null);
   const [moreRequest, setMoreRequest] = useState(0);
   const [tail, setTail] = useState<HTMLElement | null>(null);
 
   const key = `${run}|${condition ? JSON.stringify(condition) : ""}`;
   // 取得の組が替わった直後の描画は、前の内容を見せず取得中にする。
   const pages: Pages = state.key === key ? state : { key, ...LOADING };
-  const latest = useRef<Latest>({
+  const values: Latest = {
+    input,
     condition,
+    applyInput,
     pages,
     removed,
-  });
-  latest.current = { condition, pages, removed };
+    people,
+  };
+  const latest = useRef(values);
+  latest.current = values;
+  // 選べない利用者を外して確定した条件。その条件の取得では、選択肢を取り直さない。
+  const prunedCondition = useRef<string | null>(null);
   // 古い取得の結果を捨てるための世代。取得の組が替わる・離れるたびに進める。
   const generation = useRef(0);
   const restorable = useRef(marked);
@@ -141,18 +162,38 @@ export function useHistoryPages(options: Options) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: 取得するのは取得の組が替わったときだけで、最新の値はrefから読む
   useEffect(() => {
     generation.current += 1;
+    const pruned = prunedCondition.current;
+    prunedCondition.current = null;
     if (condition === null) return;
     const gen = generation.current;
     const apply = (result: FetchResult<LoadedRoundsList>) => {
       if (generation.current !== gen) return;
       setState({ key, view: result, more: { status: "idle" } });
     };
-    const load = () =>
+    const loadPage = () =>
       settled(store.loadList(condition, null, pageSizeOf()), apply);
+    if (pruned === JSON.stringify(condition)) return loadPage();
+    // 選択肢を取得し、選べない利用者を外した入力値が変わらなければ、先頭のページを取得する。変われば確定し、次の取得の組で取得する。
+    const load = () =>
+      settled(store.loadPeople(), (result) => {
+        if (generation.current !== gen) return;
+        if (result.status !== "ok") {
+          setPeople(null);
+          return apply(result);
+        }
+        setPeople(result.data);
+        // 条件がある間は、入力値もある。
+        const before = latest.current.input as HistoryInput;
+        const next = historyInputWithin(before, result.data);
+        if (next === before) return loadPage();
+        prunedCondition.current = JSON.stringify(historyConditionOf(next));
+        latest.current.applyInput(next);
+      });
     const snapshot = restorable.current ? historyPagesMemory.read() : null;
     restorable.current = false;
     if (!snapshot) return load();
     // 戻ったときは取得せず、記憶の表示に、端末の記録の削除済みを足して使う。
+    setPeople(snapshot.people);
     store.readDeleted().then((deleted) => {
       pendingScroll.current = snapshot.scrollTop;
       apply({
@@ -264,6 +305,7 @@ export function useHistoryPages(options: Options) {
   return {
     view: pages.view,
     more: pages.more,
+    people,
     retry,
     retryMore,
     restoreScroll,
@@ -278,16 +320,18 @@ function pageSizeOf(): number {
 
 function rememberPages(
   memory: HistoryPagesMemory,
-  { pages, removed }: Latest,
+  { pages, removed, people }: Latest,
   scrollContainer: () => HTMLElement | null,
 ): void {
-  if (pages.view.status !== "ok") {
+  // 先頭のページが成功していれば、選択肢もある。
+  if (pages.view.status !== "ok" || people === null) {
     memory.clear();
     return;
   }
   const list = pages.view.data;
   memory.write({
     list: { ...list, deleted: new Set([...list.deleted, ...removed]) },
+    people,
     scrollTop: scrollContainer()?.scrollTop ?? 0,
   });
 }

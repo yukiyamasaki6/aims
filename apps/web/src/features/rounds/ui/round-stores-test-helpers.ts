@@ -58,10 +58,16 @@ export function createFakeRoundsListStore(
 ) {
   const store = {
     loadList: vi.fn(),
+    // 選択肢の既定は、どのチームにも所属しない利用者の取得の成功。
+    loadPeople: vi.fn().mockResolvedValue({
+      status: "ok",
+      data: { selfId: "user-1", selfName: "わたなべ", teams: [] },
+    }),
     readDeleted: vi.fn().mockResolvedValue(new Set<string>()),
     ...overrides,
   } as unknown as RoundsListStore & {
     loadList: ReturnType<typeof vi.fn>;
+    loadPeople: ReturnType<typeof vi.fn>;
     readDeleted: ReturnType<typeof vi.fn>;
   };
   return { store };
@@ -175,6 +181,8 @@ export function roundListItem(
     bowType: "recurve",
     total,
     distances: [{ distance: 70, isMarked: true, total }],
+    owned: true,
+    ownerNames: [],
     ...overrides,
   };
 }
@@ -193,6 +201,7 @@ export function distanceListItem(
     distance: 50,
     isMarked: true,
     total: 300,
+    ownerNames: [],
     ...overrides,
   };
 }

@@ -20,6 +20,10 @@ type RoundRow = {
   config: RoundConfig;
   status: RoundStatus;
   disabled: boolean;
+  // 自分が所有者でない(読むだけ)。持たない保存のベースは、読むだけでないとして扱う。
+  readOnly?: boolean;
+  // 読むだけのときの、名前を決めた所有者の名前(所有者に加わった順)。
+  ownerNames?: string[];
 };
 // distances行。
 export type DistanceRow = Distance & { disabled: boolean };
@@ -46,6 +50,10 @@ export type RoundState = {
   cellShooters: CellShooter[];
   // ラウンドの削除が列にあるか。画面は枠の中の見つからない表示にする。
   roundDisabled: boolean;
+  // 自分が所有者でない。画面はラウンドを変える操作を出さない。
+  readOnly: boolean;
+  // 読むだけのときの、名前を決めた所有者の名前。読むだけでないときは空。
+  ownerNames: string[];
 };
 
 // 作成の操作が表す、作成直後のラウンドの状態。
@@ -63,6 +71,7 @@ export function roundTablesFromCreated(
       // 作成直後は入力中。作成の操作は状態を持たない。
       status: "in_progress",
       disabled: false,
+      readOnly: false,
     },
     // 作成者は射手1に結び付いて始まる。
     shooters: [{ shooter_number: 1, user_id: operation.creatorUserId }],
@@ -109,6 +118,8 @@ export function selectRoundState(tables: RoundTables): RoundState {
       }),
     ),
     roundDisabled: tables.round.disabled,
+    readOnly: tables.round.readOnly === true,
+    ownerNames: tables.round.ownerNames ?? [],
   };
 }
 
@@ -142,13 +153,38 @@ export type ServerRound = Pick<
   "id" | "name" | "date" | "format" | "bow_type" | "revision"
 > & {
   status: RoundStatus;
+  round_owners: (Pick<Tables<"round_owners">, "user_id"> & {
+    created_at?: string;
+    users?: { name: string | null } | null;
+  })[];
   round_shooters: Shooter[];
   distances: ServerDistance[];
 };
 
-// 取得した行から、端末に持つベース(表と、対象ごとのrevision)を作る。無効化した距離と、その矢は表に入れない。取り消した矢の行は、射手を保つため削除済みの印を付けて残す。
+// 自分が所有者でなければ読むだけにし、名前を決めた所有者の名前を、所有者に加わった順に持つ。
+function readOnlyOf(
+  round: ServerRound,
+  userId: string,
+): Pick<RoundRow, "readOnly" | "ownerNames"> {
+  if (round.round_owners.some((owner) => owner.user_id === userId)) {
+    return { readOnly: false };
+  }
+  const ownerNames = [...round.round_owners]
+    .sort(
+      (a, b) =>
+        (a.created_at ?? "").localeCompare(b.created_at ?? "") ||
+        a.user_id.localeCompare(b.user_id),
+    )
+    .flatMap((owner) => (owner.users?.name ? [owner.users.name] : []));
+  return { readOnly: true, ownerNames };
+}
+
+// 取得した行から、端末に持つベース(表と、対象ごとのrevision)を作る。`userId`が所有者でなければ読むだけにする。無効化した距離と、その矢は表に入れない。取り消した矢の行は、射手を保つため削除済みの印を付けて残す。
 // 戻りは、`round-base.ts`の`RoundBaseRecord`と同じ構造である(`round-base.ts`がこのファイルを参照するため、型の名前では書かない)。
-export function baseOfServerRound(round: ServerRound): {
+export function baseOfServerRound(
+  round: ServerRound,
+  userId: string,
+): {
   tables: RoundTables;
   revisions: RoundRevisions;
 } {
@@ -187,6 +223,7 @@ export function baseOfServerRound(round: ServerRound): {
         },
         status: round.status,
         disabled: false,
+        ...readOnlyOf(round, userId),
       },
       shooters: round.round_shooters,
       distances,

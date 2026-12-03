@@ -6,7 +6,7 @@ export type PrecachedFrameDeps = {
   matchPrecache(url: string): Promise<Response | undefined>;
 };
 
-// 画面の枠(/rounds、/rounds/new、/rounds/<任意のID>)のナビゲーションは、
+// 画面の枠(ラウンドの/rounds、/rounds/new、/rounds/<任意のID>と、チームの/teams、/teams/new、/teams/<任意のID>)のナビゲーションは、
 // ユーザーデータを含まない静的なHTMLなので、プリキャッシュから返す
 // (キャッシュ優先)。枠が未格納ならネットワークへ落とし、通信にも失敗した
 // ときはfallbacksが/offlineを返す。fallbacksのプラグインはStrategyの

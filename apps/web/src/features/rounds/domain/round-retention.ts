@@ -16,7 +16,7 @@ export function isRoundInProgress(
   return !state.roundDisabled && state.status === "in_progress";
 }
 
-// オフラインで開けるよう端末に保持するか。ベースに操作を重ねた状態が入力中か、ベースに反映されていない操作が残るものを保持する。
+// オフラインで開けるよう端末に保持するか。ベースに操作を重ねた状態が読むだけでない入力中か、ベースに反映されていない操作が残るものを保持する。
 // ベースに反映されていない操作は、未確定(未送信)の操作と、確定済みで取得に未反映の操作。
 // ベースが知らない確定済みの操作が残る間に組を消すと、後から届いた古い取得で古い状態に戻るため保持する。
 // 表示の規則(`isRoundInProgress`)とは別で、保持して入力中と見せないラウンドがある。
@@ -34,7 +34,7 @@ function keepsRoundBase(
   // 保持の判定に的は要らない(状態の`status`と削除だけを使う)。
   const state = selectRoundState(applyOperations(base.tables, applied, []));
   return (
-    isRoundInProgress(state) ||
+    (!state.readOnly && isRoundInProgress(state)) ||
     entries.some((entry) => !reflectsBase(base, entry))
   );
 }
