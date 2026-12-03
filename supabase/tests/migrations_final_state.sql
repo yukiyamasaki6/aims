@@ -52,9 +52,12 @@ select ok(
   'history_roundsは所有者の指定の引数を持つ'
 );
 
-select ok(
-  to_regprocedure('public.owned_round_ids()') is null,
-  'owned_round_idsは存在しない'
+select is(
+  (select jsonb_build_array(p.prosecdef, p.proowner::regrole::text,
+     exists (select 1 from unnest(p.proconfig) as c(v) where c.v like 'search\_path=%'))
+   from pg_proc p where p.oid = to_regprocedure('public.owned_round_ids()')),
+  '[true, "postgres", true]'::jsonb,
+  'owned_round_idsは、持ち主がpostgresでsearch_pathを固定したSECURITY DEFINERの関数として存在する'
 );
 
 select ok(

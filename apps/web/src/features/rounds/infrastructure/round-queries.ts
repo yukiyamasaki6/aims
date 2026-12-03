@@ -35,11 +35,12 @@ const roundSelectOf = (owners: string) =>
 const ROUND_DETAIL_SELECT = roundSelectOf(
   "round_owners(user_id, created_at, users(name))",
 );
-// 端末の保持の取得は、内部結合で利用者が所有者のラウンドに絞る。
-const OWNED_ROUND_SELECT = roundSelectOf("round_owners!inner(user_id)");
+// 端末の保持の取得は、owned_roundsで呼び出し元が所有者のラウンドに絞る。
+const OWNED_ROUND_SELECT = roundSelectOf("round_owners(user_id)");
 const HISTORY_PEOPLE_SELECT = "id, name, team_members(user_id, users(name))";
 
-// 1回の取得に並べるラウンドIDの上限。IDはGETのURLに載るため、ゲートウェイが長いURLを414で拒まない件数に分ける。50件で約3KBで、ローカルで通ることを確かめた長さ(約3.7KB)に収まる。
+// 1回の取得に並べるラウンドIDの上限。GETのURLが長くなりすぎないよう50件ずつに分ける。
+// IDは初回のor条件、2回目以降のp_idsにそれぞれ1回だけ載せ、ローカルで通ることを確かめた長さ(約3.7KB)を下回る形にする。
 const roundIdsPerRequest = 50;
 
 function chunkIds(ids: readonly string[]): string[][] {
@@ -209,16 +210,6 @@ function toHistoryTeams(rows: unknown): ServerHistoryTeam[] {
   return rows as ServerHistoryTeam[];
 }
 
-// 利用者が所有者のラウンドに絞る条件。読める範囲(RLS)はチームのラウンドも含むため、サーバーの側で絞り、件数の上限にチームのラウンドが数えられないようにする。
-function ownedBy(userId: string) {
-  return {
-    op: "eq",
-    column: "user_id",
-    referencedTable: "round_owners",
-    value: userId,
-  } as const;
-}
-
 function toTargetFaces(rows: unknown): TargetFaceOption[] {
   return rows as TargetFaceOption[];
 }
@@ -249,7 +240,6 @@ export function createRoundQueries(
   function selectRoundsChunk(
     chunk: readonly string[],
     index: number,
-    userId: string,
   ): Promise<DbResponse> {
     const notDisabled = {
       op: "is",
@@ -257,32 +247,33 @@ export function createRoundQueries(
       value: null,
     } as const;
     if (index > 0) {
-      return database.select({
-        table: "rounds",
-        columns: OWNED_ROUND_SELECT,
-        filters: [
-          notDisabled,
-          ownedBy(userId),
-          { op: "neq", column: "status", value: "in_progress" },
-          { op: "in", column: "id", values: chunk },
-        ],
-        orders: roundOrders,
-        retry: true,
-      });
+      return database.selectRpc(
+        "owned_rounds",
+        { p_ids: [...chunk] },
+        {
+          columns: OWNED_ROUND_SELECT,
+          filters: [
+            notDisabled,
+            { op: "neq", column: "status", value: "in_progress" },
+          ],
+          orders: roundOrders,
+          retry: true,
+        },
+      );
     }
     const filter = ["status.eq.in_progress"];
     if (chunk.length > 0) filter.push(`id.in.(${chunk.join(",")})`);
-    return database.select({
-      table: "rounds",
-      columns: OWNED_ROUND_SELECT,
-      filters: [
-        notDisabled,
-        ownedBy(userId),
-        { op: "or", expression: filter.join(",") },
-      ],
-      orders: roundOrders,
-      retry: true,
-    });
+    // 初回は指定外の入力中も取得するため、関数のp_idsで絞らない。
+    return database.selectRpc(
+      "owned_rounds",
+      {},
+      {
+        columns: OWNED_ROUND_SELECT,
+        filters: [notDisabled, { op: "or", expression: filter.join(",") }],
+        orders: roundOrders,
+        retry: true,
+      },
+    );
   }
 
   return {
@@ -309,13 +300,11 @@ export function createRoundQueries(
       if (failure) return failure;
       return { status: "ok", data: toTargetFaces(faces.data) };
     },
-    async roundDetails(roundIds, userId) {
+    async roundDetails(roundIds) {
       const chunks = roundIds.length > 0 ? chunkIds(roundIds) : [[]];
       const [faces, ...responses] = await Promise.all([
         selectTargetFaces(),
-        ...chunks.map((chunk, index) =>
-          selectRoundsChunk(chunk, index, userId),
-        ),
+        ...chunks.map((chunk, index) => selectRoundsChunk(chunk, index)),
       ]);
       const failure = failureOfResponses([...responses, faces]);
       if (failure) return failure;

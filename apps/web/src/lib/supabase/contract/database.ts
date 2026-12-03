@@ -20,14 +20,18 @@ type ColumnOf<
   T extends TableOf<S>,
 > = keyof S["Tables"][T]["Row"] & string;
 
-type DbFilter<S extends DbSchema, T extends TableOf<S>> =
+type DbColumnFilter<C extends string> =
   | {
       op: "eq" | "neq" | "is";
-      column: ColumnOf<S, T>;
+      column: C;
       value: string | number | boolean | null;
     }
-  | { op: "in"; column: ColumnOf<S, T>; values: readonly string[] }
+  | { op: "in"; column: C; values: readonly string[] }
   | { op: "or"; expression: string };
+
+type DbFilter<S extends DbSchema, T extends TableOf<S>> = DbColumnFilter<
+  ColumnOf<S, T>
+>;
 
 // 埋め込んだ表の列の等値。問い合わせだけが使う。
 type DbReferencedFilter<S extends DbSchema> = {
@@ -40,8 +44,8 @@ type DbReferencedFilter<S extends DbSchema> = {
 }[TableOf<S>];
 
 // ascendingの既定は昇順。
-export type DbOrder<S extends DbSchema, T extends TableOf<S>> =
-  | { column: ColumnOf<S, T>; ascending?: boolean }
+type DbColumnOrder<S extends DbSchema, C extends string> =
+  | { column: C; ascending?: boolean }
   | {
       [R in TableOf<S>]: {
         column: ColumnOf<S, R>;
@@ -49,6 +53,35 @@ export type DbOrder<S extends DbSchema, T extends TableOf<S>> =
         ascending?: boolean;
       };
     }[TableOf<S>];
+
+export type DbOrder<S extends DbSchema, T extends TableOf<S>> = DbColumnOrder<
+  S,
+  ColumnOf<S, T>
+>;
+
+type SetFunctionOf<S extends DbSchema> = {
+  [N in keyof S["Functions"] &
+    string]: S["Functions"][N]["Returns"] extends object[] ? N : never;
+}[keyof S["Functions"] & string];
+
+type FunctionColumnOf<
+  S extends DbSchema,
+  N extends SetFunctionOf<S>,
+> = S["Functions"][N]["Returns"] extends (infer Row)[]
+  ? keyof Row & string
+  : never;
+
+// 集合を返す関数をGETで読み、返る行と埋め込んだ表に条件と並びを付ける。
+type DbFunctionSelect<S extends DbSchema, N extends SetFunctionOf<S>> = {
+  columns: string;
+  filters?: readonly (
+    | DbColumnFilter<FunctionColumnOf<S, N>>
+    | DbReferencedFilter<S>
+  )[];
+  orders?: readonly DbColumnOrder<S, FunctionColumnOf<S, N>>[];
+  single?: "maybe";
+  retry?: boolean;
+};
 
 type DbSelect<S extends DbSchema, T extends TableOf<S>> = {
   table: T;
@@ -76,6 +109,11 @@ type DbUpdate<S extends DbSchema, T extends TableOf<S>> = DbDelete<S, T> & {
 export type DatabaseGateway<S extends DbSchema> = {
   // 問い合わせは、`retry`を指定したときだけ、パッケージの再試行を使う。
   select<T extends TableOf<S>>(query: DbSelect<S, T>): Promise<DbResponse>;
+  selectRpc<N extends SetFunctionOf<S>>(
+    name: N,
+    args: S["Functions"][N]["Args"],
+    query: DbFunctionSelect<S, N>,
+  ): Promise<DbResponse>;
   update<T extends TableOf<S>>(command: DbUpdate<S, T>): Promise<DbResponse>;
   delete<T extends TableOf<S>>(command: DbDelete<S, T>): Promise<DbResponse>;
   rpc<N extends keyof S["Functions"] & string>(

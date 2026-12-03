@@ -983,6 +983,28 @@ export type Database = {
         Args: { p_event_id: string; p_round_id: string };
         Returns: Json;
       };
+      owned_round_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
+      owned_rounds: {
+        Args: { p_ids?: string[] };
+        Returns: {
+          bow_type: string;
+          created_at: string;
+          date: string;
+          disabled_at: string | null;
+          format: string;
+          id: string;
+          name: string;
+          revision: number;
+          status: string;
+          updated_at: string;
+        }[];
+        SetofOptions: {
+          from: "*";
+          to: "rounds";
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
       purge_account: { Args: { target_user_id: string }; Returns: undefined };
       readable_round_ids: {
         Args: Record<PropertyKey, never>;

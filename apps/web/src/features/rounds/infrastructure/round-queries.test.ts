@@ -15,6 +15,13 @@ import type { RoundsDbSchema } from "./rounds-db-schema";
 // 問い合わせの値が検証対象で、表の名前の型引数は区別しない。
 type Query = Parameters<DatabaseGateway<RoundsDbSchema>["select"]>[0];
 
+// 集合を返す関数の問い合わせ1回分の、名前と引数と読み方。
+type FunctionRead = {
+  name: string;
+  args: { p_ids?: string[] };
+  query: Parameters<DatabaseGateway<RoundsDbSchema>["selectRpc"]>[2];
+};
+
 const listRequest = {
   userId: "user-1",
   condition: DEFAULT_HISTORY_CONDITION,
@@ -52,6 +59,7 @@ type Responses = {
 // データベースの境界を、表ごとの応答を返し、受けた問い合わせを記録するゲートウェイで模す。
 function makeDatabase(responses: Responses) {
   const queries: Query[] = [];
+  const functionReads: FunctionRead[] = [];
   const rpcCalls: { name: string; args: Record<string, unknown> }[] = [];
   let roundsCount = 0;
   const database: DatabaseGateway<RoundsDbSchema> = {
@@ -63,6 +71,15 @@ function makeDatabase(responses: Responses) {
       }
       if (query.table === "teams") return responses.teams ?? ok([]);
       if (query.table === "users") return responses.users ?? ok(null);
+      const source = responses.rounds;
+      return typeof source === "function" ? source(roundsCount++) : source;
+    },
+    async selectRpc(name, args, query) {
+      functionReads.push({
+        name,
+        args: args as FunctionRead["args"],
+        query: query as unknown as FunctionRead["query"],
+      });
       const source = responses.rounds;
       return typeof source === "function" ? source(roundsCount++) : source;
     },
@@ -91,6 +108,7 @@ function makeDatabase(responses: Responses) {
   };
   return {
     queries,
+    functionReads,
     rpcCalls,
     queries_of: (table: string) => queries.filter((q) => q.table === table),
     createQueries: () => createRoundQueries(database),
@@ -136,14 +154,6 @@ const round = {
       shots: [{ ...shotA, revision: 5, disabled_at: null }],
     },
   ],
-};
-
-// 利用者`user-1`が所有者のラウンドに絞る条件。
-const ownedByUser = {
-  op: "eq",
-  column: "user_id",
-  referencedTable: "round_owners",
-  value: "user-1",
 };
 
 function face(id: string) {
@@ -249,7 +259,7 @@ describe("roundDetail", () => {
 });
 
 describe("再試行の指定", () => {
-  it("個別の取得と一括の取得は、ラウンドの全てのselectと一括の取得の的のselectにretry: trueを付ける", async () => {
+  it("個別の取得と一括の取得は、ラウンドの全ての問い合わせと一括の取得の的のselectにretry: trueを付ける", async () => {
     // Given
     const detailDatabase = makeDatabase({
       rounds: ok(round),
@@ -266,10 +276,13 @@ describe("再試行の指定", () => {
     await batchDatabase.createQueries().roundDetails(ids, "user-1");
 
     // Then
-    const retries = [...detailDatabase.queries, ...batchDatabase.queries].map(
-      (query) => query.retry,
-    );
-    expect(retries.length).toBeGreaterThan(4);
+    const retries = [
+      ...detailDatabase.queries,
+      ...batchDatabase.queries,
+      ...batchDatabase.functionReads.map((read) => read.query),
+    ].map((query) => query.retry);
+    expect(batchDatabase.functionReads).toHaveLength(3);
+    expect(retries).toHaveLength(5);
     expect(retries.every((retry) => retry === true)).toBe(true);
   });
 
@@ -300,11 +313,18 @@ describe("roundDetails", () => {
   const uuids = (count: number) =>
     Array.from({ length: count }, (_, i) => uuidAt(i + 1));
 
-  // 取得に並べたIDを、絞りの種類によらず取り出す。
-  function idsOf(query: Query): string[] {
-    const inFilter = query.filters?.find((f) => f.op === "in");
-    if (inFilter?.op === "in") return [...inFilter.values];
-    const orFilter = query.filters?.find((f) => f.op === "or");
+  const notDisabled = { op: "is", column: "disabled_at", value: null };
+  const ownedColumns =
+    "id, name, date, format, bow_type, status, revision, round_owners(user_id), round_shooters(shooter_number, user_id), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, revision, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, revision, disabled_at))";
+  const distanceOrders = [
+    { column: "position_key", referencedTable: "distances" },
+    { column: "id", referencedTable: "distances" },
+  ];
+
+  // 先頭の取得は条件のorに、続きの取得は関数の引数に、指定したIDを並べる。
+  function idsOf(read: FunctionRead): string[] {
+    if (read.args.p_ids) return read.args.p_ids;
+    const orFilter = read.query.filters?.find((f) => f.op === "or");
     const listed =
       orFilter?.op === "or"
         ? orFilter.expression.split("id.in.(")[1]
@@ -312,7 +332,7 @@ describe("roundDetails", () => {
     return listed ? listed.replace(")", "").split(",") : [];
   }
 
-  it("入力中のラウンドと指定したラウンドを1回の取得で得る", async () => {
+  it("入力中のラウンドと指定したラウンドを、owned_roundsをp_idsなしで読む1回の取得で得る", async () => {
     // Given
     const database = makeDatabase({
       rounds: ok([
@@ -328,18 +348,28 @@ describe("roundDetails", () => {
       .roundDetails([uuid2], "user-1");
 
     // Then
-    const [query] = database.queries_of("rounds");
-    expect(query.filters).toEqual([
-      { op: "is", column: "disabled_at", value: null },
-      ownedByUser,
-      { op: "or", expression: `status.eq.in_progress,id.in.(${uuid2})` },
+    expect(database.functionReads).toEqual([
+      {
+        name: "owned_rounds",
+        args: {},
+        query: {
+          columns: ownedColumns,
+          filters: [
+            notDisabled,
+            { op: "or", expression: `status.eq.in_progress,id.in.(${uuid2})` },
+          ],
+          orders: distanceOrders,
+          retry: true,
+        },
+      },
     ]);
+    expect(database.functionReads[0].args).not.toHaveProperty("p_ids");
     expect(dataOf(response)?.rounds.map((r) => r.id)).toEqual([uuid1, uuid2]);
     expect(dataOf(response)?.targetFaces).toEqual([face("face-1")]);
     expect(database.queries_of("target_faces")[0].filters).toBeUndefined();
   });
 
-  it("指定したラウンドが無ければ、入力中のラウンドだけで絞る", async () => {
+  it("指定したラウンドが無ければ、p_idsなしで入力中のラウンドだけで絞る", async () => {
     // Given
     const database = makeDatabase({ rounds: ok([]), target_faces: ok([]) });
 
@@ -347,38 +377,52 @@ describe("roundDetails", () => {
     await database.createQueries().roundDetails([], "user-1");
 
     // Then
-    expect(database.queries_of("rounds")[0].filters).toContainEqual({
-      op: "or",
-      expression: "status.eq.in_progress",
-    });
+    expect(database.functionReads).toHaveLength(1);
+    expect(database.functionReads[0].args).not.toHaveProperty("p_ids");
+    expect(database.functionReads[0].query.filters).toEqual([
+      notDisabled,
+      { op: "or", expression: "status.eq.in_progress" },
+    ]);
   });
 
-  it("50件までは1回の取得で、51件目から取得が増え、2回目以降は入力中を除く", async () => {
+  it("50件までは1回の取得で、51件目から取得が増え、2回目以降は指定IDをp_idsだけで渡して入力中を除く", async () => {
     // Given
-    const counts: Record<number, Query[]> = {};
+    const counts: Record<number, FunctionRead[]> = {};
 
     // When
     for (const n of [0, 50, 51]) {
       const database = makeDatabase({ rounds: ok([]), target_faces: ok([]) });
       await database.createQueries().roundDetails(uuids(n), "user-1");
-      counts[n] = database.queries_of("rounds");
+      counts[n] = database.functionReads;
     }
 
     // Then
     expect([0, 50, 51].map((n) => counts[n].length)).toEqual([1, 1, 2]);
-    expect(counts[50][0].filters).toContainEqual({
-      op: "or",
-      expression: `status.eq.in_progress,id.in.(${uuids(50).join(",")})`,
-    });
-    expect(counts[51][1].filters).toEqual([
-      { op: "is", column: "disabled_at", value: null },
-      ownedByUser,
-      { op: "neq", column: "status", value: "in_progress" },
-      { op: "in", column: "id", values: [uuidAt(51)] },
+    expect(counts[50][0].args).not.toHaveProperty("p_ids");
+    expect(counts[51][0].args).not.toHaveProperty("p_ids");
+    expect(counts[51][0].query.filters).toEqual([
+      notDisabled,
+      {
+        op: "or",
+        expression: `status.eq.in_progress,id.in.(${uuids(50).join(",")})`,
+      },
     ]);
+    expect(counts[51][1]).toEqual({
+      name: "owned_rounds",
+      args: { p_ids: [uuidAt(51)] },
+      query: {
+        columns: ownedColumns,
+        filters: [
+          notDisabled,
+          { op: "neq", column: "status", value: "in_progress" },
+        ],
+        orders: distanceOrders,
+        retry: true,
+      },
+    });
   });
 
-  it("保持の先頭と続きの全ての問い合わせは、渡した利用者が所有者であるラウンドに絞る", async () => {
+  it("一括の取得は表roundsを読まず、全てowned_roundsを読む", async () => {
     // Given
     const database = makeDatabase({ rounds: ok([]), target_faces: ok([]) });
     const queries = database.createQueries();
@@ -387,18 +431,14 @@ describe("roundDetails", () => {
     await queries.roundDetails(uuids(51), "user-1");
 
     // Then
-    const sent = database.queries_of("rounds");
-    expect(sent).toHaveLength(2);
-    for (const query of sent) {
-      expect(query.columns).toContain("round_owners!inner(user_id)");
-      expect(query.columns).toContain(
-        "round_shooters(shooter_number, user_id)",
-      );
-      expect(query.filters).toContainEqual(ownedByUser);
-    }
+    expect(database.queries_of("rounds")).toEqual([]);
+    expect(database.functionReads.map((read) => read.name)).toEqual([
+      "owned_rounds",
+      "owned_rounds",
+    ]);
   });
 
-  it("300件では、取得が6回に分かれ、各取得のIDは50件以下で文字列が確認済みの長さを下回り、全IDが重複なく1回ずつ含まれる", async () => {
+  it("300件では、取得が6回に分かれ、2回目以降は指定IDを条件に並べず、各取得のIDは50件で、全IDが重複なく1回ずつ含まれる", async () => {
     // Given
     const database = makeDatabase({ rounds: ok([]), target_faces: ok([]) });
     const all = uuids(300);
@@ -407,13 +447,20 @@ describe("roundDetails", () => {
     await database.createQueries().roundDetails(all, "user-1");
 
     // Then
-    const sent = database.queries_of("rounds").map(idsOf);
+    const [first, ...rest] = database.functionReads;
+    const sent = database.functionReads.map(idsOf);
     expect(sent).toHaveLength(6);
-    for (const ids of sent) {
-      expect(ids.length).toBeLessThanOrEqual(50);
-      // 3755バイトは、ゲートウェイが通すことを確かめた長さ。
-      expect(encodeURIComponent(ids.join(",")).length).toBeLessThan(3755);
+    expect(first.args).not.toHaveProperty("p_ids");
+    expect(rest.map((read) => read.args.p_ids?.length)).toEqual([
+      50, 50, 50, 50, 50,
+    ]);
+    for (const read of rest) {
+      expect(read.query.filters).toEqual([
+        notDisabled,
+        { op: "neq", column: "status", value: "in_progress" },
+      ]);
     }
+    expect(sent[0]).toHaveLength(50);
     expect(sent.flat()).toEqual(all);
   });
 

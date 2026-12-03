@@ -1,12 +1,12 @@
 -- 点数一覧のCSV出力の読取の関数rounds_exportとdistances_exportの振る舞いを確認する。
---   - 定義（呼んだ利用者の権限、読取専用）
+--   - 定義（持ち主の権限、読取専用）
 --   - 初回の全IDと項目。一覧の関数（rounds_list、distances_list）との対象と順の一致
 --   - 続きの項目、対象（読める完了した有効な記録だけ。自分と仲間が所有者の記録）、返す内容
 -- 関数の実行権限（anon、authenticated、PUBLIC）はrls_matrix.sqlで固定している。
 
 begin;
 
-select plan(22);
+select plan(29);
 
 create temp table re_id (alias text primary key, id uuid not null);
 insert into re_id (alias, id)
@@ -186,8 +186,8 @@ select is(
   (select jsonb_agg(jsonb_build_array(p.proname, p.prosecdef, p.provolatile) order by p.proname)
    from pg_proc p
    where p.pronamespace = 'public'::regnamespace and p.proname in ('rounds_export', 'distances_export')),
-  '[["distances_export", false, "s"], ["rounds_export", false, "s"]]'::jsonb,
-  '出力の2関数は、呼んだ利用者の権限で動き、読取専用（STABLE）である'
+  '[["distances_export", true, "s"], ["rounds_export", true, "s"]]'::jsonb,
+  '出力の2関数は、持ち主の権限で動き、読取専用（STABLE）である'
 );
 
 -- ============================================================
@@ -507,6 +507,61 @@ select ok(
     where (e.v ->> 0)::uuid = pg_temp.id('W')
   ),
   '距離単位は、距離のないラウンドの項目を返さない'
+);
+
+-- ============================================================
+-- 引数のIDは読める範囲を広げない（持ち主の権限で読むため、関数の中の判定を確かめる）
+-- ============================================================
+-- Rは、Sのチームに属さないUだけが所有者の、距離と矢を持つ完了のラウンドである。
+
+select is(
+  jsonb_build_array(pg_temp.rx(null, p_owner_ids => array[pg_temp.id('U')]), pg_temp.dx(null, p_owner_ids => array[pg_temp.id('U')])),
+  '[{"ids": [], "items": []}, {"ids": [], "items": []}]'::jsonb,
+  '所有者の指定がチーム外の利用者だけなら、出力の2関数は空のIDと項目を返す'
+);
+
+select is(
+  pg_temp.rx(null, p_owner_ids => array[pg_temp.id('S'), pg_temp.id('U')]),
+  pg_temp.rx(null, p_owner_ids => array[pg_temp.id('S')]),
+  'ラウンド単位は、所有者の指定にチーム外の利用者を足しても、そのラウンドが増えない'
+);
+
+select is(
+  pg_temp.dx(null, p_owner_ids => array[pg_temp.id('S'), pg_temp.id('U')]),
+  pg_temp.dx(null, p_owner_ids => array[pg_temp.id('S')]),
+  '距離単位は、所有者の指定にチーム外の利用者を足しても、その距離が増えない'
+);
+
+select is(
+  pg_temp.rx(array[pg_temp.id('A'), pg_temp.id('R'), 'e0000000-0000-0000-0000-00000000ffff'::uuid, pg_temp.id('Q')]),
+  pg_temp.rx(array[pg_temp.id('A'), pg_temp.id('Q')]),
+  'ラウンド単位の続きは、読めないIDと存在しないIDを混ぜても、読めるラウンドの項目の並びと内容が変わらない'
+);
+
+reset role;
+create temp table re_mixed as
+select pg_temp.did('A', '1') as a, pg_temp.did('R', '1') as r, pg_temp.did('Q', '1') as q;
+grant select on re_mixed to authenticated;
+set local role authenticated;
+
+select is(
+  (select pg_temp.dx(array[a, r, 'e0000000-0000-0000-0000-00000000ffff'::uuid, q]) from re_mixed),
+  (select pg_temp.dx(array[a, q]) from re_mixed),
+  '距離単位の続きは、読めない距離と存在しないIDを混ぜても、読める距離の項目の並びと内容が変わらない'
+);
+
+select is(
+  (select jsonb_array_length(pg_temp.rx(array[pg_temp.id('A'), pg_temp.id('Q')]) -> 'items') || ':' || jsonb_array_length(pg_temp.dx(array[a, q]) -> 'items') from re_mixed),
+  '2:2',
+  '前提: 続きの比較の対象は、読めるラウンドと距離が2件ずつ返る'
+);
+
+select set_config('request.jwt.claim.sub', '', true);
+
+select is(
+  (select jsonb_build_array(pg_temp.rx(null), pg_temp.rx(array[pg_temp.id('A')]), pg_temp.dx(null), pg_temp.dx(array[a])) from re_mixed),
+  '[{"ids": [], "items": []}, {"ids": [], "items": []}, {"ids": [], "items": []}, {"ids": [], "items": []}]'::jsonb,
+  '利用者IDの無い呼び出しは、出力の初回も続きも空である'
 );
 
 select * from finish();
