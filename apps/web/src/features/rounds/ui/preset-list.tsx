@@ -2,16 +2,16 @@
 
 import { MoreHorizontal } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { cn } from "@/lib/utils";
-import { type Preset, presetDistancesInOrder } from "../domain/preset";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "./dropdown-menu";
+} from "@/components/ui/dropdown-menu";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
+import { type Preset, presetDistancesInOrder } from "../domain/preset";
 import { PresetInfo } from "./preset-info";
-import { Skeleton } from "./skeleton";
 
 // 読み込み後の2つの節と同じ形にする（見出し20px、個人プリセットの案内1行20px、
 // 公式プリセット行50px、間隔gap-2/gap-4）。

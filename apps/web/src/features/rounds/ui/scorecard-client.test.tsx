@@ -2440,7 +2440,7 @@ describe("ScorecardClient プリセット保存の失敗", () => {
       name === "save_round_as_preset"
         ? Promise.resolve({
             data: null,
-            error: { message: "保存に失敗しました。" },
+            error: { message: "サーバー側の拒否の文言" },
             status: 403,
           })
         : rpcSucceeds(name),
@@ -2453,7 +2453,9 @@ describe("ScorecardClient プリセット保存の失敗", () => {
     expect(
       await screen.findByText(roundsText("presetSaveFailure.saveFailed")),
     ).toBeInTheDocument();
-    expect(screen.queryByText("保存に失敗しました。")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("サーバー側の拒否の文言"),
+    ).not.toBeInTheDocument();
     expect(screen.getByTestId("save-as-preset-name")).toHaveValue(
       "テストラウンド",
     );

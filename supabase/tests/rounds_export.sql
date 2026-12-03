@@ -157,7 +157,7 @@ select pg_temp.mk('Q', 'O', '2026-09-12', '2026-09-12 13:00+00', 'outdoor', 'rec
   '[{"k":"1","d":50,"f":"80","t":15}]');
 insert into public.teams (id, name) values (pg_temp.id('T'), 'T');
 insert into public.team_members (team_id, user_id, role)
-values (pg_temp.id('T'), pg_temp.id('O'), 'owner'), (pg_temp.id('T'), pg_temp.id('S'), 'member');
+values (pg_temp.id('T'), pg_temp.id('O'), 'admin'), (pg_temp.id('T'), pg_temp.id('S'), 'member');
 
 -- ============================================================
 -- 定義

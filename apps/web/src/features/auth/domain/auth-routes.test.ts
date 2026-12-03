@@ -139,6 +139,63 @@ describe("destinationOf: 遷移元の検証", () => {
   });
 });
 
+describe("チームの画面の遷移元と保護", () => {
+  const Team = "/teams/123e4567-e89b-12d3-a456-426614174000";
+
+  it.each(["/teams", "/teams/new", Team, `${Team}#settings/account`])(
+    "%sは遷移元として受け付ける",
+    (raw) => {
+      // Given
+
+      // When
+      const result = destinationOf(raw);
+
+      // Then
+      expect(result).toBe(raw);
+    },
+  );
+
+  it.each([
+    ["/teams", "/signin?returnTo=%2Fteams"],
+    ["/teams/new", "/signin?returnTo=%2Fteams%2Fnew"],
+    [Team, `/signin?returnTo=${encodeURIComponent(Team)}`],
+  ])(
+    "未認証で%sを開くと、それを遷移元に付けたサインインへ移す",
+    (pathname, expected) => {
+      // Given
+
+      // When
+      const result = redirectFor({ signedIn: false, pathname, search: "" });
+
+      // Then
+      expect(result).toBe(expected);
+    },
+  );
+
+  it.each([
+    ["未認証で/teamsで始まる別のパス", false, "/teamsx"],
+    ["認証済みでチームの画面", true, Team],
+  ])("%sを開くと、リダイレクトしない", (_name, signedIn, pathname) => {
+    // Given
+
+    // When
+    const result = redirectFor({ signedIn, pathname, search: "" });
+
+    // Then
+    expect(result).toBeNull();
+  });
+
+  it("/teamsで始まる別のパスは遷移元にしない", () => {
+    // Given
+
+    // When
+    const result = destinationOf("/teamsx");
+
+    // Then
+    expect(result).toBe(ROUNDS_HOME_PATH);
+  });
+});
+
 describe("destinationOf", () => {
   it("許可された遷移元を返す", () => {
     // Given

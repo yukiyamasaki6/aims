@@ -12,8 +12,8 @@
 --   number_owner: 射手1の所有者。numberless_owner: 番号を持たない所有者
 --   reader: 所有者でなく、射手1と同じチームのメンバーとして読めるだけの利用者
 -- アクター(チーム)
---   team_owner: 対象のチームの所有者(所有者はもう1人いる)。team_member: 所有者でないメンバー
---   outsider: 対象のチームのメンバーでない、別のチームの所有者。nameless: 名前を決めていない利用者
+--   team_admin: 対象のチームの管理者(管理者はもう1人いる)。team_member: 管理者でないメンバー
+--   outsider: 対象のチームのメンバーでない、別のチームの管理者。nameless: 名前を決めていない利用者
 --   anonの実行拒否は rls_matrix.sql の関数EXECUTE表が固定済みのため、ここでは扱わない
 --
 -- 実測は 'ok' か 'error:<メッセージ>' に正規化し、呼び出し後の状態（イベント件数、revision、射影の値）と併せて期待値表と比較する。
@@ -36,8 +36,9 @@ select plan(1);
 --   M: EとAの両方と同じチームの、所有者でない利用者。F: 以前はEと同じチームで、今はAとだけ同じチームの利用者
 --   R1/R2: outdoorのラウンドとfieldのラウンド（射手1の所有者E、番号を持たない所有者A、利用者に紐づかない射手2）
 --   R3/R4: 所有者がEだけ(射手1)と、番号を持たない所有者Aだけのラウンド
---   TG/TN/TO: 対象のチーム(招待コードあり)、招待コードの無い対象のチーム、別のチーム。TR/TR2は所有者、TMB/TMB2はメンバー、
---   TOUTは別のチームの所有者、TNNは名前を決めていない利用者
+--   TG/TN/TO: 対象のチーム(招待コードあり)、招待コードの無い対象のチーム、別のチーム。TR/TR2は管理者、TMB/TMB2はメンバー、
+--   TOUTは別のチームの管理者、TNNは名前を決めていない利用者
+--   NT: create_teamが新規に作るチーム
 --   D1: R1の距離（得点なし）、D2: R1の距離（得点2件）、D3: R2のUnmarkedの距離（得点1件）
 --   RN/DN/DN2: 作成系RPCが新規に作るラウンド・距離。DEV/DEV2はその初期距離のイベントID
 --   EV1〜EV3: 呼び出しごとのevent_id。ケースは巻き戻されるため、ケース間で使い回せる
@@ -78,6 +79,7 @@ insert into rpc_id (alias, id) values
   ('TG',      'c0000000-0000-0000-0000-000000000071'),
   ('TN',      'c0000000-0000-0000-0000-000000000072'),
   ('TO',      'c0000000-0000-0000-0000-000000000073'),
+  ('NT',      'c0000000-0000-0000-0000-000000000074'),
   ('F1',      'a1000000-0000-0000-0000-000000000001'),
   ('F2',      'a1000000-0000-0000-0000-000000000002'),
   ('UNKNOWN', 'c0000000-0000-0000-0000-0000000000ff');
@@ -108,12 +110,12 @@ select pg_temp.id(v.round), v.n, pg_temp.id(v.usr)
 from (values ('R1', 1, 'E'), ('R1', 2, null), ('R2', 1, 'E'), ('R2', 2, null), ('R3', 1, 'E'), ('R4', 2, null)) as v(round, n, usr);
 
 -- T1: E・A・M・N。T2: A・F。Fは以前Eと同じT1にいた想定で、今はT2だけに所属する。
-insert into public.teams (id, name) values (pg_temp.id('T1'), 'Round Team'), (pg_temp.id('T2'), 'Other Owner Team');
+insert into public.teams (id, name) values (pg_temp.id('T1'), 'Round Team'), (pg_temp.id('T2'), 'Other Admin Team');
 insert into public.team_members (team_id, user_id, role)
 select pg_temp.id(v.team), pg_temp.id(v.usr), v.role
 from (values
-  ('T1', 'E', 'owner'), ('T1', 'A', 'member'), ('T1', 'M', 'member'), ('T1', 'N', 'member'),
-  ('T2', 'A', 'owner'), ('T2', 'F', 'member')
+  ('T1', 'E', 'admin'), ('T1', 'A', 'member'), ('T1', 'M', 'member'), ('T1', 'N', 'member'),
+  ('T2', 'A', 'admin'), ('T2', 'F', 'member')
 ) as v(team, usr, role);
 
 -- チームのRPCの対象。所属の更新日時は、変更の有無を見分けるために過去の値にする。
@@ -122,9 +124,9 @@ insert into public.teams (id, name) values
 insert into public.team_members (team_id, user_id, role, updated_at)
 select pg_temp.id(v.team), pg_temp.id(v.usr), v.role, '2026-01-01'
 from (values
-  ('TG', 'TR', 'owner'), ('TG', 'TR2', 'owner'), ('TG', 'TMB', 'member'), ('TG', 'TMB2', 'member'),
-  ('TN', 'TR', 'owner'), ('TN', 'TMB', 'member'),
-  ('TO', 'TOUT', 'owner')
+  ('TG', 'TR', 'admin'), ('TG', 'TR2', 'admin'), ('TG', 'TMB', 'member'), ('TG', 'TMB2', 'member'),
+  ('TN', 'TR', 'admin'), ('TN', 'TMB', 'member'),
+  ('TO', 'TOUT', 'admin')
 ) as v(team, usr, role);
 insert into public.team_invites (team_id, code) values (pg_temp.id('TG'), 'MatrixCodeTarget');
 
@@ -161,7 +163,7 @@ insert into public.shot_events (event_id, round_id, distance_id, type, author_id
 create temp table rpc_actor (actor text primary key, alias text not null references rpc_id);
 insert into rpc_actor (actor, alias) values
   ('number_owner', 'E'), ('numberless_owner', 'A'), ('reader', 'N'),
-  ('team_owner', 'TR'), ('team_member', 'TMB'), ('outsider', 'TOUT'), ('nameless', 'TNN');
+  ('team_admin', 'TR'), ('team_member', 'TMB'), ('outsider', 'TOUT'), ('nameless', 'TNN');
 
 -- 別名 '@R1' を実際のuuidへ置き換える。長い別名から置換し、'@EV1' が '@E' に誤って一致しないようにする。
 create function pg_temp.resolve(p_text text) returns text
@@ -206,14 +208,14 @@ insert into rpc_default (fn, args, element) values
   ('leave_round', '{"p_event_id":"@EV1","p_round_id":"@R1"}', '{}'),
   ('assign_round_shooter', '{"p_event_id":"@EV1","p_round_id":"@R1","p_shooter_number":3,"p_user_id":"@A"}', '{}'),
   ('unassign_round_shooter', '{"p_event_id":"@EV1","p_round_id":"@R1","p_user_id":"@E"}', '{}'),
-  ('create_team', '{"p_name":"Matrix New Team"}', '{}'),
+  ('create_team', '{"p_id":"@NT","p_name":"Matrix New Team"}', '{}'),
   ('rename_team', '{"p_team_id":"@TG","p_name":"Renamed Team"}', '{}'),
   ('delete_team', '{"p_team_id":"@TG"}', '{}'),
   ('issue_team_invite_code', '{"p_team_id":"@TN"}', '{}'),
   ('delete_team_invite_code', '{"p_team_id":"@TG"}', '{}'),
   ('join_team', '{"p_invite_code":"MatrixCodeTarget"}', '{}'),
   ('remove_team_member', '{"p_team_id":"@TG","p_user_id":"@TMB2"}', '{}'),
-  ('set_team_member_role', '{"p_team_id":"@TG","p_user_id":"@TMB","p_role":"owner"}', '{}'),
+  ('set_team_member_role', '{"p_team_id":"@TG","p_user_id":"@TMB","p_role":"admin"}', '{}'),
   ('save_round_as_preset',
     '{"p_name":"Matrix Preset","p_format":"field","p_bow_type":"compound","p_distances":[{},{"position_key":"b","distance":null,"is_marked":false,"total_ends":4}]}',
     '{"p_distances":{"position_key":"a","distance":50,"is_marked":true,"total_ends":6,"arrows_per_end":6,"target_face_id":"@F1"}}');
@@ -406,10 +408,19 @@ $$;
 create function pg_temp.st_new_team() returns text
 language sql stable
 as $$
-  select format('new_teams=%s members=[%s]', count(distinct t.id),
+  select format('new_teams=%s ids=[%s] members=[%s]', count(distinct t.id),
+    coalesce(string_agg(distinct pg_temp.alias_of(t.id), ' '), ''),
     coalesce(string_agg(format('%s:%s', pg_temp.alias_of(m.user_id), m.role), ' ' order by pg_temp.alias_of(m.user_id)), ''))
   from teams t left join team_members m on m.team_id = t.id
   where t.name = 'Matrix New Team'
+$$;
+
+-- create_teamの戻り値と対象のチーム。作る名前のチームの件数で、再送が別のチームを足していないことも見る。
+create function pg_temp.st_created_team(p_alias text, p_returned text) returns text
+language sql stable
+as $$
+  select format('ret=%s %s new_teams=%s', coalesce(pg_temp.alias_of(p_returned::uuid), '-'), pg_temp.st_team(p_alias),
+    (select count(*) from teams where name in ('Matrix New Team', 'Resent New Team')))
 $$;
 
 -- プリセットは名前で特定する。ラウンドと紐付かないため、所有者と内容だけを見る。
@@ -696,6 +707,9 @@ insert into rpc_call (rpc, aspect, variant, setup, call, repeat, probe) values
   ('unassign_round_shooter', 'idempotent', 'replay', null, pg_temp.q('unassign_round_shooter'), 2, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res_revision($1)$$),
   ('create_team', 'success', 'default', null, pg_temp.q('create_team'), 1, $$select pg_temp.st_new_team()$$),
   ('create_team', 'unauthorized', 'default', null, pg_temp.q('create_team'), 1, $$select pg_temp.st_new_team()$$),
+  ('create_team', 'unauthorized', 'others_team', null, pg_temp.q('create_team', '{"p_id":"@TG"}'), 1, $$select pg_temp.st_created_team('TG', $1)$$),
+  ('create_team', 'idempotent', 'replay_renamed', pg_temp.q('create_team'), pg_temp.q('create_team', '{"p_name":"Resent New Team"}'), 1, $$select pg_temp.st_created_team('NT', $1)$$),
+  ('create_team', 'idempotent', 'existing_team_of_member', null, pg_temp.q('create_team', '{"p_id":"@TG"}'), 1, $$select pg_temp.st_created_team('TG', $1)$$),
   ('join_team', 'success', 'default', null, pg_temp.q('join_team'), 1, $$select pg_temp.st_team('TG') || ' ret=' || pg_temp.alias_of($1::uuid)$$),
   ('join_team', 'unauthorized', 'default', null, pg_temp.q('join_team'), 1, $$select pg_temp.st_team('TG')$$),
   ('join_team', 'idempotent', 'member', null, pg_temp.q('join_team'), 1, $$select pg_temp.st_team('TG') || ' ret=' || pg_temp.alias_of($1::uuid)$$),
@@ -712,14 +726,16 @@ insert into rpc_call (rpc, aspect, variant, setup, call, repeat, probe) values
   ('issue_team_invite_code', 'unauthorized', 'default', null, pg_temp.q('issue_team_invite_code'), 1, $$select pg_temp.st_team('TN') || ' returned=' || coalesce((select (code = $1)::text from team_invites where team_id = pg_temp.id('TN')), '-')$$),
   ('remove_team_member', 'success', 'default', null, pg_temp.q('remove_team_member'), 1, $$select pg_temp.st_team('TG')$$),
   ('remove_team_member', 'unauthorized', 'default', null, pg_temp.q('remove_team_member'), 1, $$select pg_temp.st_team('TG')$$),
-  ('remove_team_member', 'success', 'self_owner', null, pg_temp.q('remove_team_member', '{"p_user_id":"@TR"}'), 1, $$select pg_temp.st_team('TG')$$),
+  ('remove_team_member', 'success', 'self_admin', null, pg_temp.q('remove_team_member', '{"p_user_id":"@TR"}'), 1, $$select pg_temp.st_team('TG')$$),
   ('remove_team_member', 'success', 'self_member', null, pg_temp.q('remove_team_member', '{"p_user_id":"@TMB"}'), 1, $$select pg_temp.st_team('TG')$$),
   ('remove_team_member', 'unauthorized', 'self_outsider', null, pg_temp.q('remove_team_member', '{"p_user_id":"@TOUT"}'), 1, $$select pg_temp.st_team('TG')$$),
   ('remove_team_member', 'invalid', 'non_member', null, pg_temp.q('remove_team_member', '{"p_user_id":"@TOUT"}'), 1, $$select pg_temp.st_team('TG')$$),
-  ('set_team_member_role', 'invalid', 'non_member_owner', null, pg_temp.q('set_team_member_role', '{"p_user_id":"@TOUT","p_role":"owner"}'), 1, $$select pg_temp.st_team('TG')$$),
+  ('set_team_member_role', 'invalid', 'non_member_admin', null, pg_temp.q('set_team_member_role', '{"p_user_id":"@TOUT","p_role":"admin"}'), 1, $$select pg_temp.st_team('TG')$$),
   ('set_team_member_role', 'invalid', 'non_member_unknown_role', null, pg_temp.q('set_team_member_role', '{"p_user_id":"@TOUT","p_role":"representative"}'), 1, $$select pg_temp.st_team('TG')$$),
   ('set_team_member_role', 'invalid', 'unknown_role', null, pg_temp.q('set_team_member_role', '{"p_role":"representative"}'), 1, $$select pg_temp.st_team('TG')$$),
+  ('set_team_member_role', 'invalid', 'owner_role', null, pg_temp.q('set_team_member_role', '{"p_role":"owner"}'), 1, $$select pg_temp.st_team('TG')$$),
   ('issue_team_invite_code', 'invalid', 'code_exists', null, pg_temp.q('issue_team_invite_code', '{"p_team_id":"@TG"}'), 1, $$select pg_temp.st_team('TG')$$),
+  ('create_team', 'invalid', 'null_p_id', null, pg_temp.q('create_team', '{"p_id":null}'), 1, $$select pg_temp.st_new_team()$$),
   ('create_team', 'invalid', 'null_p_name', null, pg_temp.q('create_team', '{"p_name":null}'), 1, $$select pg_temp.st_new_team()$$),
   ('rename_team', 'invalid', 'null_p_team_id', null, pg_temp.q('rename_team', '{"p_team_id":null}'), 1, $$select pg_temp.st_team('TG')$$),
   ('rename_team', 'invalid', 'null_p_name', null, pg_temp.q('rename_team', '{"p_name":null}'), 1, $$select pg_temp.st_team('TG')$$),
@@ -987,54 +1003,59 @@ insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
   ('assign_round_shooter', 'invalid', 'not_owner', 'number_owner', 'error:[PT403]', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=- rev=-'),
   ('assign_round_shooter', 'idempotent', 'replay', 'number_owner', 'ok', 'owners=[A E] shooters=[1:E@1 2:-@1 3:A@1] events=1 revision=1 changes=[CREATED/3/A/E@1] ret=applied rev=1'),
   ('unassign_round_shooter', 'idempotent', 'replay', 'number_owner', 'ok', 'owners=[A E] shooters=[1:-@2 2:-@1] events=1 revision=1 changes=[UPDATED/1/-/E@2] ret=applied rev=2'),
-  ('create_team', 'success', 'default', 'team_owner', 'ok', 'new_teams=1 members=[TR:owner]'),
-  ('create_team', 'success', 'default', 'team_member', 'ok', 'new_teams=1 members=[TMB:owner]'),
-  ('create_team', 'success', 'default', 'outsider', 'ok', 'new_teams=1 members=[TOUT:owner]'),
-  ('create_team', 'unauthorized', 'default', 'nameless', 'error:[PT403]', 'new_teams=0 members=[]'),
-  ('join_team', 'success', 'default', 'outsider', 'ok', 'name=Target members=[TMB:member@old TMB2:member@old TOUT:member@new TR:owner@old TR2:owner@old] code=original ret=TG'),
-  ('join_team', 'unauthorized', 'default', 'nameless', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('join_team', 'idempotent', 'member', 'team_member', 'ok', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original ret=TG'),
-  ('join_team', 'invalid', 'unknown_code', 'outsider', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('rename_team', 'success', 'default', 'team_owner', 'ok', 'name=Renamed Team members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('rename_team', 'unauthorized', 'default', 'team_member', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('rename_team', 'unauthorized', 'default', 'outsider', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('delete_team', 'success', 'default', 'team_owner', 'ok', 'name=- members=[] code=none'),
-  ('delete_team', 'unauthorized', 'default', 'team_member', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('delete_team', 'unauthorized', 'default', 'outsider', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('delete_team_invite_code', 'success', 'default', 'team_owner', 'ok', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=none'),
-  ('delete_team_invite_code', 'unauthorized', 'default', 'team_member', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('delete_team_invite_code', 'unauthorized', 'default', 'outsider', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('set_team_member_role', 'success', 'default', 'team_owner', 'ok', 'name=Target members=[TMB:owner@new TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('set_team_member_role', 'unauthorized', 'default', 'team_member', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('set_team_member_role', 'unauthorized', 'default', 'outsider', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('issue_team_invite_code', 'success', 'default', 'team_owner', 'ok', 'name=No Code members=[TMB:member@old TR:owner@old] code=new returned=true'),
-  ('issue_team_invite_code', 'unauthorized', 'default', 'team_member', 'error:[PT403]', 'name=No Code members=[TMB:member@old TR:owner@old] code=none returned=-'),
-  ('issue_team_invite_code', 'unauthorized', 'default', 'outsider', 'error:[PT403]', 'name=No Code members=[TMB:member@old TR:owner@old] code=none returned=-'),
-  ('remove_team_member', 'success', 'default', 'team_owner', 'ok', 'name=Target members=[TMB:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('remove_team_member', 'unauthorized', 'default', 'team_member', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('remove_team_member', 'unauthorized', 'default', 'outsider', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('remove_team_member', 'success', 'self_owner', 'team_owner', 'ok', 'name=Target members=[TMB:member@old TMB2:member@old TR2:owner@old] code=original'),
-  ('remove_team_member', 'success', 'self_member', 'team_member', 'ok', 'name=Target members=[TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('remove_team_member', 'unauthorized', 'self_outsider', 'outsider', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('remove_team_member', 'invalid', 'non_member', 'team_owner', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('set_team_member_role', 'invalid', 'non_member_owner', 'team_owner', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('set_team_member_role', 'invalid', 'non_member_unknown_role', 'team_owner', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('set_team_member_role', 'invalid', 'unknown_role', 'team_owner', 'error:[23514]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('issue_team_invite_code', 'invalid', 'code_exists', 'team_owner', 'error:[23505]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('create_team', 'invalid', 'null_p_name', 'team_owner', 'error:[PT422]', 'new_teams=0 members=[]'),
-  ('rename_team', 'invalid', 'null_p_team_id', 'team_owner', 'error:[PT422]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('rename_team', 'invalid', 'null_p_name', 'team_owner', 'error:[PT422]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('delete_team', 'invalid', 'null_p_team_id', 'team_owner', 'error:[PT422]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('issue_team_invite_code', 'invalid', 'null_p_team_id', 'team_owner', 'error:[PT422]', 'name=No Code members=[TMB:member@old TR:owner@old] code=none'),
-  ('delete_team_invite_code', 'invalid', 'null_p_team_id', 'team_owner', 'error:[PT422]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('join_team', 'invalid', 'null_p_invite_code', 'outsider', 'error:[PT422]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('remove_team_member', 'invalid', 'null_p_team_id', 'team_owner', 'error:[PT422]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('remove_team_member', 'invalid', 'null_p_user_id', 'team_owner', 'error:[PT422]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('set_team_member_role', 'invalid', 'null_p_team_id', 'team_owner', 'error:[PT422]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('set_team_member_role', 'invalid', 'null_p_user_id', 'team_owner', 'error:[PT422]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('set_team_member_role', 'invalid', 'null_p_role', 'team_owner', 'error:[PT422]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
-  ('create_team', 'invalid', 'empty_name', 'team_owner', 'error:[PT422]', 'empty_teams=0'),
-  ('rename_team', 'invalid', 'empty_name', 'team_owner', 'error:[PT422]', 'name=Target members=[TMB:member@old TMB2:member@old TR:owner@old TR2:owner@old] code=original'),
+  ('create_team', 'success', 'default', 'team_admin', 'ok', 'new_teams=1 ids=[NT] members=[TR:admin]'),
+  ('create_team', 'success', 'default', 'team_member', 'ok', 'new_teams=1 ids=[NT] members=[TMB:admin]'),
+  ('create_team', 'success', 'default', 'outsider', 'ok', 'new_teams=1 ids=[NT] members=[TOUT:admin]'),
+  ('create_team', 'unauthorized', 'default', 'nameless', 'error:[PT403]', 'new_teams=0 ids=[] members=[]'),
+  ('create_team', 'unauthorized', 'others_team', 'outsider', 'error:[PT403]', 'ret=- name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original new_teams=0'),
+  ('create_team', 'idempotent', 'replay_renamed', 'team_admin', 'ok', 'ret=NT name=Matrix New Team members=[TR:admin@new] code=none new_teams=1'),
+  ('create_team', 'idempotent', 'existing_team_of_member', 'team_member', 'ok', 'ret=TG name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original new_teams=0'),
+  ('join_team', 'success', 'default', 'outsider', 'ok', 'name=Target members=[TMB:member@old TMB2:member@old TOUT:member@new TR:admin@old TR2:admin@old] code=original ret=TG'),
+  ('join_team', 'unauthorized', 'default', 'nameless', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('join_team', 'idempotent', 'member', 'team_member', 'ok', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original ret=TG'),
+  ('join_team', 'invalid', 'unknown_code', 'outsider', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('rename_team', 'success', 'default', 'team_admin', 'ok', 'name=Renamed Team members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('rename_team', 'unauthorized', 'default', 'team_member', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('rename_team', 'unauthorized', 'default', 'outsider', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('delete_team', 'success', 'default', 'team_admin', 'ok', 'name=- members=[] code=none'),
+  ('delete_team', 'unauthorized', 'default', 'team_member', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('delete_team', 'unauthorized', 'default', 'outsider', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('delete_team_invite_code', 'success', 'default', 'team_admin', 'ok', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=none'),
+  ('delete_team_invite_code', 'unauthorized', 'default', 'team_member', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('delete_team_invite_code', 'unauthorized', 'default', 'outsider', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('set_team_member_role', 'success', 'default', 'team_admin', 'ok', 'name=Target members=[TMB:admin@new TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('set_team_member_role', 'unauthorized', 'default', 'team_member', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('set_team_member_role', 'unauthorized', 'default', 'outsider', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('issue_team_invite_code', 'success', 'default', 'team_admin', 'ok', 'name=No Code members=[TMB:member@old TR:admin@old] code=new returned=true'),
+  ('issue_team_invite_code', 'unauthorized', 'default', 'team_member', 'error:[PT403]', 'name=No Code members=[TMB:member@old TR:admin@old] code=none returned=-'),
+  ('issue_team_invite_code', 'unauthorized', 'default', 'outsider', 'error:[PT403]', 'name=No Code members=[TMB:member@old TR:admin@old] code=none returned=-'),
+  ('remove_team_member', 'success', 'default', 'team_admin', 'ok', 'name=Target members=[TMB:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('remove_team_member', 'unauthorized', 'default', 'team_member', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('remove_team_member', 'unauthorized', 'default', 'outsider', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('remove_team_member', 'success', 'self_admin', 'team_admin', 'ok', 'name=Target members=[TMB:member@old TMB2:member@old TR2:admin@old] code=original'),
+  ('remove_team_member', 'success', 'self_member', 'team_member', 'ok', 'name=Target members=[TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('remove_team_member', 'unauthorized', 'self_outsider', 'outsider', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('remove_team_member', 'invalid', 'non_member', 'team_admin', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('set_team_member_role', 'invalid', 'non_member_admin', 'team_admin', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('set_team_member_role', 'invalid', 'non_member_unknown_role', 'team_admin', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('set_team_member_role', 'invalid', 'unknown_role', 'team_admin', 'error:[23514]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('set_team_member_role', 'invalid', 'owner_role', 'team_admin', 'error:[23514]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('issue_team_invite_code', 'invalid', 'code_exists', 'team_admin', 'error:[23505]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('create_team', 'invalid', 'null_p_id', 'team_admin', 'error:[PT422]', 'new_teams=0 ids=[] members=[]'),
+  ('create_team', 'invalid', 'null_p_name', 'team_admin', 'error:[PT422]', 'new_teams=0 ids=[] members=[]'),
+  ('rename_team', 'invalid', 'null_p_team_id', 'team_admin', 'error:[PT422]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('rename_team', 'invalid', 'null_p_name', 'team_admin', 'error:[PT422]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('delete_team', 'invalid', 'null_p_team_id', 'team_admin', 'error:[PT422]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('issue_team_invite_code', 'invalid', 'null_p_team_id', 'team_admin', 'error:[PT422]', 'name=No Code members=[TMB:member@old TR:admin@old] code=none'),
+  ('delete_team_invite_code', 'invalid', 'null_p_team_id', 'team_admin', 'error:[PT422]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('join_team', 'invalid', 'null_p_invite_code', 'outsider', 'error:[PT422]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('remove_team_member', 'invalid', 'null_p_team_id', 'team_admin', 'error:[PT422]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('remove_team_member', 'invalid', 'null_p_user_id', 'team_admin', 'error:[PT422]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('set_team_member_role', 'invalid', 'null_p_team_id', 'team_admin', 'error:[PT422]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('set_team_member_role', 'invalid', 'null_p_user_id', 'team_admin', 'error:[PT422]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('set_team_member_role', 'invalid', 'null_p_role', 'team_admin', 'error:[PT422]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('create_team', 'invalid', 'empty_name', 'team_admin', 'error:[PT422]', 'empty_teams=0'),
+  ('rename_team', 'invalid', 'empty_name', 'team_admin', 'error:[PT422]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
 
   ('add_round_shooter', 'success', 'default', 'number_owner', 'ok', 'owners=[A E] shooters=[1:E@1 2:-@1 3:-@1] events=1 revision=1 changes=[CREATED/3/-/E@1] ret=applied'),
   ('add_round_shooter', 'success', 'existing_number', 'number_owner', 'ok', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=applied'),

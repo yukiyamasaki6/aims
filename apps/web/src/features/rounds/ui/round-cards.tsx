@@ -2,6 +2,13 @@ import { MoreHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Skeleton } from "@/components/ui/skeleton";
 import { roundPath } from "@/routes";
 import { formatCardDate } from "../domain/round-date";
 import type { DistanceListItem, RoundListItem } from "../domain/round-list";
@@ -19,13 +26,6 @@ import {
   DistanceStrip,
   useDistanceParts,
 } from "./distance-strip";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "./dropdown-menu";
-import { Skeleton } from "./skeleton";
 import { useCardFit } from "./use-card-fit";
 import { useOptionLabels } from "./use-option-labels";
 

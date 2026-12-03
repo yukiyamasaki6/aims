@@ -74,7 +74,7 @@ test("OTPでログインした直後の利用者が設定から削除を選ぶ�
     .getByRole("link", { name: navigation("leftPanelSettings"), exact: true })
     .click();
   await settingsPanel(page)
-    .getByRole("link", { name: settings("deleteAccountAction"), exact: true })
+    .getByRole("link", { name: settings("deleteAccountRow"), exact: true })
     .click();
   await expect(
     settingsPanel(page).getByRole("heading", { name: t("deleteAccountTitle") }),
@@ -121,7 +121,7 @@ test("Googleで作ったアカウントは、メールのコードの流れで�
     .getByRole("link", { name: navigation("leftPanelSettings"), exact: true })
     .click();
   await settingsPanel(page)
-    .getByRole("link", { name: settings("deleteAccountAction"), exact: true })
+    .getByRole("link", { name: settings("deleteAccountRow"), exact: true })
     .click();
   await expect(
     settingsPanel(page).getByRole("heading", { name: t("deleteAccountTitle") }),
@@ -634,8 +634,8 @@ test("記録の確定の前に唯一の所有者を削除すると、削除は�
   expect(await remainingRecords(round.roundId)).toBe(0);
 });
 
-// 2人の利用者がどちらも所有者のチームを、DBへ直接用意する。
-async function createTeamOfOwners(userIds: string[]) {
+// 2人の利用者がどちらも管理者のチームを、DBへ直接用意する。
+async function createTeamOfAdmins(userIds: string[]) {
   const teamId = randomUUID();
   await withLocalDb(async (client) => {
     await client.query(
@@ -644,16 +644,16 @@ async function createTeamOfOwners(userIds: string[]) {
     );
     await client.query(
       `insert into public.team_members (team_id, user_id, role)
-       select $1, id, 'owner' from unnest($2::uuid[]) as id`,
+       select $1, id, 'admin' from unnest($2::uuid[]) as id`,
       [teamId, userIds],
     );
   });
   return teamId;
 }
 
-test("チームの所有者の脱退ともう1人の所有者のアカウント削除が同時でも、削除は脱退の確定を待って拒否され、所有者が残る", async () => {
+test("チームの管理者の脱退ともう1人の管理者のアカウント削除が同時でも、削除は脱退の確定を待って拒否され、管理者が残る", async () => {
   const [a, b] = await Promise.all(["race-a", "race-b"].map(confirmedUserId));
-  const teamId = await createTeamOfOwners([a, b]);
+  const teamId = await createTeamOfAdmins([a, b]);
 
   const rejection = await withDbSessions(2, async ([first, second]) => {
     await beginAs(first, b);
@@ -680,5 +680,5 @@ test("チームの所有者の脱退ともう1人の所有者のアカウント�
       [teamId],
     ),
   );
-  expect(rows).toEqual([{ user_id: a, role: "owner" }]);
+  expect(rows).toEqual([{ user_id: a, role: "admin" }]);
 });

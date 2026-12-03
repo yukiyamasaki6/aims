@@ -144,6 +144,7 @@ function expectMenu(panel: HTMLElement) {
   for (const key of [
     "leftPanelHome",
     "leftPanelHistory",
+    "leftPanelTeams",
     "leftPanelSettings",
   ] as const) {
     const link = menu.getByRole("link", {
@@ -182,7 +183,7 @@ async function toggleMenu(user: ReturnType<typeof userEvent.setup>) {
 describe("点数一覧とメニューの接続", () => {
   describe.each([false, true])("広い画面=%s", (wide) => {
     it.each(["取得中", "空", "成功", "通信失敗", "オフライン"])(
-      "%sでもメニューの3項目と見出しが整合する",
+      "%sでもメニューの4項目と見出しが整合する",
       async (state) => {
         // Given
         viewport.setWide(wide);

@@ -6,6 +6,7 @@ import { navigationMessages } from "@/features/navigation/ui/navigation-messages
 import { offlinePwaMessages } from "@/features/offline-pwa/ui/offline-pwa-messages";
 import { roundsMessages } from "@/features/rounds/ui/rounds-messages";
 import { settingsMessages } from "@/features/settings/ui/settings-messages";
+import { teamsMessages } from "@/features/teams/ui/teams-messages";
 
 const locale = "ja";
 
@@ -17,6 +18,7 @@ const messages = {
   navigation: navigationMessages.ja,
   offlinePwa: offlinePwaMessages.ja,
   settings: settingsMessages.ja,
+  teams: teamsMessages.ja,
   shared: screenMessages.ja,
 } as const;
 

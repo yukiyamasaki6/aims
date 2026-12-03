@@ -3,11 +3,11 @@
 import { ChevronLeft } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { FormEvent, RefObject } from "react";
+import { FieldError } from "@/components/field-error";
 import { BusyButton } from "@/components/ui/busy-button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { AUTH_CODE_LENGTH } from "../domain/auth-code";
-import { AuthField } from "./auth-field";
 import { Turnstile, type TurnstileReset } from "./turnstile";
 
 // 実行中の確認(verify)か、コードの送付(send。この段階では再送)。
@@ -130,7 +130,7 @@ function CodeEntryForm({
   const t = useTranslations("auth");
   return (
     <form onSubmit={onSubmit} noValidate className="flex w-full flex-col gap-3">
-      <AuthField errorId={errorId} error={error}>
+      <FieldError errorId={errorId} error={error}>
         {(aria) => (
           <Input
             type="text"
@@ -145,7 +145,7 @@ function CodeEntryForm({
             {...aria}
           />
         )}
-      </AuthField>
+      </FieldError>
       <BusyButton
         type="submit"
         variant={verifyVariant}

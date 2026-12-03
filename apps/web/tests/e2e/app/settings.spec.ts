@@ -94,14 +94,10 @@ test.describe("認証済み", () => {
       await openHomeThenSettings(page);
 
       const panel = settingsPanel(page);
-      for (const row of [
-        "emailRow",
-        "googleRow",
-        "deleteAccountRow",
-      ] as const) {
+      for (const row of ["emailRow", "googleRow"] as const) {
         await expect(panel.getByText(settingsText(row))).toBeVisible();
       }
-      for (const action of ["emailChange", "deleteAccountAction"] as const) {
+      for (const action of ["emailChange", "deleteAccountRow"] as const) {
         await expect(
           panel.getByRole("link", { name: settingsText(action), exact: true }),
         ).toBeVisible();
@@ -122,7 +118,7 @@ test.describe("認証済み", () => {
 
     for (const [item, title, hash] of [
       ["emailChange", "changeEmailTitle", CHANGE_EMAIL_HASH],
-      ["deleteAccountAction", "deleteAccountTitle", DELETE_ACCOUNT_HASH],
+      ["deleteAccountRow", "deleteAccountTitle", DELETE_ACCOUNT_HASH],
     ] as const) {
       test(`「${settingsText(item)}」項目を押すと、設定パネルの中に項目の画面が出て、URLが${hash}になる`, async ({
         page,

@@ -282,28 +282,49 @@ describe("削除の段階", () => {
     });
     expect(late.state).toMatchObject({ step: "confirmation", pending: "send" });
   });
-  it("確認に成功した後の失敗では、処理中でも意思確認へ戻り、その他の失敗を持ち、処理中を解き、トークンを破棄し、対象とメールと再送待機を保つ", () => {
-    // Given
-    const verifying = beginDeleteCodeVerify(
-      deleteAccountReducer(entering, {
-        type: "captchaChecked",
-        token: "resend-check",
-      }),
-      { code: "123456", offline: false },
-    ).state;
-    // When
-    const next = deleteAccountReducer(verifying, {
-      type: "returnedWithFailure",
-    });
-    // Then
-    expect(next).toMatchObject({
-      step: "confirmation",
-      error: "other",
-      pending: null,
-      captchaToken: null,
-      userId: "user-1",
-      email: "archer@example.test",
-      resendCooldown: 60,
-    });
-  });
+  it.each(["soleTeamAdmin", "other"] as const)(
+    "確認に成功した後の失敗(%s)では、処理中でも意思確認へ戻り、失敗の種類を持ち、処理中を解き、トークンを破棄し、対象とメールと再送待機を保つ",
+    (failure) => {
+      // Given
+      const verifying = beginDeleteCodeVerify(
+        deleteAccountReducer(entering, {
+          type: "captchaChecked",
+          token: "resend-check",
+        }),
+        { code: "123456", offline: false },
+      ).state;
+      // When
+      const next = deleteAccountReducer(verifying, {
+        type: "returnedWithFailure",
+        failure,
+      });
+      // Then
+      expect(next).toMatchObject({
+        step: "confirmation",
+        error: failure,
+        pending: null,
+        captchaToken: null,
+        userId: "user-1",
+        email: "archer@example.test",
+        resendCooldown: 60,
+      });
+    },
+  );
+  it.each(["soleTeamAdmin", "other"] as const)(
+    "確認後の失敗(%s)の表示は、再送待機の後の次の送信で消える",
+    (failure) => {
+      // Given
+      const returned = deleteAccountReducer(entering, {
+        type: "returnedWithFailure",
+        failure,
+      });
+      const waited = afterResendWait(returned);
+      // When
+      const send = beginDeleteCodeSend(waited, false);
+      // Then
+      expect(waited.error).toBe(failure);
+      expect(send.request).not.toBeNull();
+      expect(send.state.error).toBeNull();
+    },
+  );
 });

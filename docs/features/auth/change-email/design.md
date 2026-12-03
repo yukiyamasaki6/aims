@@ -75,7 +75,7 @@ Turnstileは再送だけに使う(要求と確認の呼び出しはチェック�
 - `src/features/auth/ui/auth-messages.ts`: 上の種類と画面の文言を足す。
 - `src/features/auth/ui/otp-code-step.tsx`: `ResendSection`だけをexportする(`OtpCodeStep`の振る舞いは変えない)。`ResendSection`は再送ボタンと再送の失敗だけを描き、セキュリティチェックの失敗の文言は持たない。文言は、画面が`flow.error`と同じ段落(再送の部分の下)に出す(`docs/features/auth/design.md`の「セキュリティチェックの待ち」)。
 - `src/features/settings/ui/settings-account.tsx`、`settings-messages.ts`、`src/routes.ts`: 「メールアドレス変更」項目(分類の先頭)と、`CHANGE_EMAIL_HASH`(`#settings/account/email`)。
-  保護と遷移元は背景の画面(`/rounds`の配下)のものが効き、遷移元はハッシュを含む(`auth/signin`)。
+  保護と遷移元は背景の画面(`/rounds`の配下と`/teams`の配下)のものが効き、遷移元はハッシュを含む(`auth/signin`)。
 
 流れは次のとおりである。
 

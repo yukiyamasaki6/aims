@@ -2,12 +2,12 @@
 
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { roundIdOfPath } from "../domain/round-routes";
 import { FetchState, LoadingState, NotFoundState } from "./fetch-state";
 import { RoundDetailFrame } from "./round-detail-frame";
 import { useRoundProcedures } from "./rounds-context";
 import { ScorecardClient } from "./scorecard-client";
-import { Skeleton } from "./skeleton";
 import { useFetchResult } from "./use-fetch-result";
 import { useRoundScreen } from "./use-round-screen";
 
@@ -27,7 +27,7 @@ function ScorecardSkeleton() {
 function DetailScroll({ children }: { children: ReactNode }) {
   return (
     <main className="h-full overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-xl flex-1 flex-col p-8">
+      <div className="mx-auto flex w-full max-w-xl flex-1 flex-col px-8 pt-4 pb-8">
         {children}
       </div>
     </main>

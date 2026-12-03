@@ -49,6 +49,20 @@ export function roundPath(roundId: string, from?: string): string {
 export const ROUND_FRAME_ID = "_";
 export const ROUND_FRAME_PATH = `${ROUNDS_PATH}/${ROUND_FRAME_ID}`;
 
+// チームの一覧、追加、チームの画面の経路。
+export const TEAMS_PATH = "/teams";
+
+// チームの追加の画面。静的な経路のため、`/teams/:id`のrewriteより先に当たる。
+export const NEW_TEAM_PATH = `${TEAMS_PATH}/new`;
+
+export function teamPath(teamId: string): string {
+  return `${TEAMS_PATH}/${teamId}`;
+}
+
+// チームの画面は、全てのチームで同じ静的な枠で配る。枠の配布(FRAME_PATHS)には含めない。
+export const TEAM_FRAME_ID = "_";
+export const TEAM_FRAME_PATH = `${TEAMS_PATH}/${TEAM_FRAME_ID}`;
+
 // 全ての画面の枠の経路。ラウンドのホーム、履歴、ラウンドの開始画面、詳細の4つ。
 export const FRAME_PATHS: string[] = [
   ROUNDS_HOME_PATH,

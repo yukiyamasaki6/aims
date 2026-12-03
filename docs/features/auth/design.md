@@ -19,6 +19,7 @@
 | `src/features/auth/application/sign-in.ts` | 登録を許可する統合OTP手続きと、安全な遷移元またはホームへの完了処理を生成する |
 | `src/features/auth/infrastructure/supabase-auth.ts` | SDKのOTP送信/確認、利用者取得、メール変更、セッションIO、応答の内側への変換 |
 | `src/features/auth/ui/email-otp-form.tsx` | メール/コードの共通画面。`otp-email-step.tsx`・`otp-code-step.tsx`を利用する |
+| `src/components/field-error.tsx` | 入力欄の失敗の共有の部品`FieldError`。欄を`aria-invalid`にし、欄の下の文を`aria-describedby`で結ぶ。`otp-email-step.tsx`・`otp-code-step.tsx`・`change-email-form.tsx`と、チームの追加の画面の加入の欄(`teams/membership`)が使う |
 | `src/features/auth/ui/signin-form.tsx` | 統合入口の文言・遷移元の読み出しを共通画面へ渡す |
 | `src/features/auth/ui/use-code-entry.ts` | 共通OTP画面のフック（`useResendCooldownTick`・`useCodeInput`）。統合入口・削除・メール変更が共有する。再送待機の`CooldownTick`型はapplicationに置いて共有する |
 | `src/features/auth/ui/otp-send-form.tsx` | 送付の入力・ボタン・再送待機の失敗を描く共通部品（`OtpSendForm`） |

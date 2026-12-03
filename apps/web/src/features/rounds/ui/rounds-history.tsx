@@ -142,7 +142,7 @@ function HistoryFrame({
           )}
         </HistoryFilterPanel>
         <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-          <main className="mx-auto max-w-xl px-8 py-8">{children}</main>
+          <main className="mx-auto max-w-xl px-8 pt-4 pb-8">{children}</main>
         </div>
       </div>
     </ScreenFrame>

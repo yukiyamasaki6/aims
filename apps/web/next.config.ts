@@ -6,6 +6,8 @@ import {
   ROUND_FRAME_PATH,
   ROUNDS_PATH,
   shellUrlOf,
+  TEAM_FRAME_PATH,
+  TEAMS_PATH,
 } from "./src/routes";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -40,6 +42,8 @@ const nextConfig: NextConfig = {
         // /rounds/<ID>は全IDで同一の静的な枠なので、プレースホルダーの/rounds/_
         // へ向け、IDごとのHTMLが生成・永続化されないようにする。
         { source: `${ROUNDS_PATH}/:id`, destination: ROUND_FRAME_PATH },
+        // /teams/<ID>も同じ。
+        { source: `${TEAMS_PATH}/:id`, destination: TEAM_FRAME_PATH },
         ...(isLocalSupabase
           ? [
               {

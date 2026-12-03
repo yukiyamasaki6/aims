@@ -13,8 +13,8 @@
 --   numberless_owner / shooter_teammate / owner_teammate / no_uid / anon: ラウンド系。numberless_ownerは対象ラウンドの番号を持たない所有者、
 --     shooter_teammateは射手と同じチームのメンバー、owner_teammateは番号を持たない所有者とだけ同じチームのメンバー、
 --     no_uidは利用者IDの無いauthenticated。対象ラウンドには番号を持つ所有者と、利用者に紐づかない射手を置く。
---   team_owner / team_member / other_team_owner / no_uid / anon: チーム系。順に、対象のチームの所有者、
---     所有者でないメンバー、別のチームの所有者、利用者IDの無いauthenticated。
+--   team_admin / team_member / other_team_admin / no_uid / anon: チーム系。順に、対象のチームの管理者、
+--     管理者でないメンバー、別のチームの管理者、利用者IDの無いauthenticated。
 --   owner / other / anon: 所有者系。ownerは対象行の所有者、otherは別のauthenticatedユーザー
 --   self / other / no_uid / anon: users。selfは対象行の本人、otherはチームもラウンドも共にしない利用者
 -- INSERTは所有者（owner）または対象ラウンドに属する新規行を追加する文で、アクターだけを切り替える。
@@ -75,11 +75,11 @@ insert into public.teams (id, name) values
   ('b0000000-0000-0000-0000-000000000040', 'Matrix Team'),
   ('b0000000-0000-0000-0000-000000000041', 'Other Team');
 insert into public.team_members (team_id, user_id, role) values
-  ('b0000000-0000-0000-0000-000000000040', 'b0000000-0000-0000-0000-000000000008', 'owner'),
+  ('b0000000-0000-0000-0000-000000000040', 'b0000000-0000-0000-0000-000000000008', 'admin'),
   ('b0000000-0000-0000-0000-000000000040', 'b0000000-0000-0000-0000-000000000009', 'member'),
   ('b0000000-0000-0000-0000-000000000040', 'b0000000-0000-0000-0000-000000000001', 'member'),
   ('b0000000-0000-0000-0000-000000000040', 'b0000000-0000-0000-0000-000000000003', 'member'),
-  ('b0000000-0000-0000-0000-000000000041', 'b0000000-0000-0000-0000-00000000000a', 'owner'),
+  ('b0000000-0000-0000-0000-000000000041', 'b0000000-0000-0000-0000-00000000000a', 'admin'),
   ('b0000000-0000-0000-0000-000000000041', 'b0000000-0000-0000-0000-000000000002', 'member'),
   ('b0000000-0000-0000-0000-000000000041', 'b0000000-0000-0000-0000-000000000007', 'member');
 insert into public.team_invites (team_id, code) values
@@ -116,9 +116,9 @@ insert into rls_actor (actor, db_role, uid) values
   ('numberless_owner', 'authenticated', 'b0000000-0000-0000-0000-000000000002'),
   ('shooter_teammate', 'authenticated', 'b0000000-0000-0000-0000-000000000003'),
   ('owner_teammate', 'authenticated', 'b0000000-0000-0000-0000-000000000007'),
-  ('team_owner', 'authenticated', 'b0000000-0000-0000-0000-000000000008'),
+  ('team_admin', 'authenticated', 'b0000000-0000-0000-0000-000000000008'),
   ('team_member', 'authenticated', 'b0000000-0000-0000-0000-000000000009'),
-  ('other_team_owner', 'authenticated', 'b0000000-0000-0000-0000-00000000000a'),
+  ('other_team_admin', 'authenticated', 'b0000000-0000-0000-0000-00000000000a'),
   ('no_uid', 'authenticated', null),
   ('owner', 'authenticated', 'b0000000-0000-0000-0000-000000000001'),
   ('other', 'authenticated', 'b0000000-0000-0000-0000-000000000003'),
@@ -140,7 +140,7 @@ from (values
 ) as t(tbl, kind)
 join (values
   ('round', 'numberless_owner'), ('round', 'shooter_teammate'), ('round', 'owner_teammate'), ('round', 'no_uid'), ('round', 'anon'),
-  ('team', 'team_owner'), ('team', 'team_member'), ('team', 'other_team_owner'), ('team', 'no_uid'), ('team', 'anon'),
+  ('team', 'team_admin'), ('team', 'team_member'), ('team', 'other_team_admin'), ('team', 'no_uid'), ('team', 'anon'),
   ('owner', 'owner'), ('owner', 'other'), ('owner', 'anon'),
   ('self', 'self'), ('self', 'other'), ('self', 'no_uid'), ('self', 'anon')
 ) as a(kind, actor) using (kind);
@@ -216,7 +216,7 @@ insert into rls_stmt (tbl, op, stmt) values
 
   ('team_members', 'select', $q$select 1 from public.team_members where team_id = 'b0000000-0000-0000-0000-000000000040'$q$),
   ('team_members', 'insert', $q$insert into public.team_members (team_id, user_id) values ('b0000000-0000-0000-0000-000000000040', 'b0000000-0000-0000-0000-00000000000a')$q$),
-  ('team_members', 'update', $q$update public.team_members set role = 'owner' where team_id = 'b0000000-0000-0000-0000-000000000040'$q$),
+  ('team_members', 'update', $q$update public.team_members set role = 'admin' where team_id = 'b0000000-0000-0000-0000-000000000040'$q$),
   ('team_members', 'delete', $q$delete from public.team_members where team_id = 'b0000000-0000-0000-0000-000000000040'$q$),
 
   ('team_invites', 'select', $q$select 1 from public.team_invites where team_id = 'b0000000-0000-0000-0000-000000000040'$q$),
@@ -381,9 +381,9 @@ left join (values
   ('distance_events', 'numberless_owner', 1), ('distance_events', 'shooter_teammate', 1),
   ('shot_events', 'numberless_owner', 1), ('shot_events', 'shooter_teammate', 1),
   ('round_shooter_events', 'numberless_owner', 1), ('round_shooter_events', 'shooter_teammate', 1),
-  ('teams', 'team_owner', 1), ('teams', 'team_member', 1),
-  ('team_members', 'team_owner', 4), ('team_members', 'team_member', 4),
-  ('team_invites', 'team_owner', 1)
+  ('teams', 'team_admin', 1), ('teams', 'team_member', 1),
+  ('team_members', 'team_admin', 4), ('team_members', 'team_member', 4),
+  ('team_invites', 'team_admin', 1)
 ) as r(tbl, actor, n) on (r.tbl, r.actor) = (a.tbl, a.actor)
 where a.tbl in (
   'rounds', 'distances', 'shots', 'round_owners', 'round_shooters', 'round_events', 'distance_events', 'shot_events',
@@ -558,12 +558,12 @@ cross join (select role_name from rls_role where kind = 'target') as r
 where p.pronamespace = 'public'::regnamespace;
 
 -- 期待値の方針:
---   RPC、アカウント削除（delete_account）、履歴の取得（rounds_list、distances_list）と出力の読取（rounds_export、distances_export）と、それらが読むラウンドの条件の関数（history_rounds、owned_round_ids）、SELECTポリシーのヘルパー（can_read_round、readable_round_ids、is_team_member、is_team_owner）: authenticatedだけtrue。anonはfalse。
+--   RPC、アカウント削除（delete_account）、履歴の取得（rounds_list、distances_list）と出力の読取（rounds_export、distances_export）と、それらが読むラウンドの条件の関数（history_rounds、owned_round_ids）、SELECTポリシーのヘルパー（can_read_round、readable_round_ids、is_team_member、is_team_admin）: authenticatedだけtrue。anonはfalse。
 --   distance_config_over_limit: SECURITY INVOKERのsave_round_as_presetが呼ぶ純関数のため、authenticatedだけtrue。anonはfalse。
 --   purge_account: 復元の手順（docs/backup.md）だけが所有者のpostgresで呼ぶ内部関数のため、どちらもfalse。
 --   is_round_editor、shot_fits: RPC（SECURITY DEFINER）の内部だけが呼ぶため、どちらもfalse。
 --   ensure_email_identity: authenticatedだけtrue。anonはfalse（メールの手段の作成は呼び出した本人だけ）。
---   トリガー関数（handle_new_user, set_updated_at, keep_email_identity, keep_shooter_number, require_round_owner, keep_user_name, require_team_owner）: EXECUTEはCREATE TRIGGERの時点で検査されるため、どちらもfalse。
+--   トリガー関数（handle_new_user, set_updated_at, keep_email_identity, keep_shooter_number, require_round_owner, keep_user_name, require_team_admin）: EXECUTEはCREATE TRIGGERの時点で検査されるため、どちらもfalse。
 -- 新しい関数を追加したら、PUBLICからREVOKEし、この表に行を追加する。
 create temp table rls_fn_expected (
   signature text, role_name text, can_execute boolean,
@@ -584,8 +584,8 @@ insert into rls_fn_expected (signature, role_name, can_execute) values
   ('public.create_distance(uuid,uuid,uuid,text,bigint,bigint,bigint,uuid,boolean)', 'authenticated', true),
   ('public.create_round(uuid,uuid,text,date,text,text,jsonb,uuid)', 'anon', false),
   ('public.create_round(uuid,uuid,text,date,text,text,jsonb,uuid)', 'authenticated', true),
-  ('public.create_team(text)', 'anon', false),
-  ('public.create_team(text)', 'authenticated', true),
+  ('public.create_team(uuid,text)', 'anon', false),
+  ('public.create_team(uuid,text)', 'authenticated', true),
   ('public.delete_account(uuid)', 'anon', false),
   ('public.delete_account(uuid)', 'authenticated', true),
   ('public.delete_team(uuid)', 'anon', false),
@@ -616,8 +616,8 @@ insert into rls_fn_expected (signature, role_name, can_execute) values
   ('public.is_round_editor(uuid)', 'authenticated', false),
   ('public.is_team_member(uuid)', 'anon', false),
   ('public.is_team_member(uuid)', 'authenticated', true),
-  ('public.is_team_owner(uuid)', 'anon', false),
-  ('public.is_team_owner(uuid)', 'authenticated', true),
+  ('public.is_team_admin(uuid)', 'anon', false),
+  ('public.is_team_admin(uuid)', 'authenticated', true),
   ('public.issue_team_invite_code(uuid)', 'anon', false),
   ('public.issue_team_invite_code(uuid)', 'authenticated', true),
   ('public.join_team(text)', 'anon', false),
@@ -642,8 +642,8 @@ insert into rls_fn_expected (signature, role_name, can_execute) values
   ('public.rename_team(uuid,text)', 'authenticated', true),
   ('public.require_round_owner()', 'anon', false),
   ('public.require_round_owner()', 'authenticated', false),
-  ('public.require_team_owner()', 'anon', false),
-  ('public.require_team_owner()', 'authenticated', false),
+  ('public.require_team_admin()', 'anon', false),
+  ('public.require_team_admin()', 'authenticated', false),
   ('public.rounds_export(text,text,text,text,uuid[],integer,date,date,bigint,bigint,jsonb)', 'anon', false),
   ('public.rounds_export(text,text,text,text,uuid[],integer,date,date,bigint,bigint,jsonb)', 'authenticated', true),
   ('public.rounds_list(text,text,text,text,uuid,integer,date,date,bigint,bigint,jsonb)', 'anon', false),
@@ -687,14 +687,14 @@ insert into rls_fn_attribute (signature, needs_definer) values
   ('public.clear_shots(jsonb)', true),
   ('public.create_distance(uuid,uuid,uuid,text,bigint,bigint,bigint,uuid,boolean)', true),
   ('public.create_round(uuid,uuid,text,date,text,text,jsonb,uuid)', true),
-  ('public.create_team(text)', true),
+  ('public.create_team(uuid,text)', true),
   ('public.delete_team(uuid)', true),
   ('public.delete_team_invite_code(uuid)', true),
   ('public.disable_distance(uuid,uuid)', true),
   ('public.disable_round(uuid,uuid)', true),
   ('public.is_round_editor(uuid)', true),
   ('public.is_team_member(uuid)', true),
-  ('public.is_team_owner(uuid)', true),
+  ('public.is_team_admin(uuid)', true),
   ('public.issue_team_invite_code(uuid)', true),
   ('public.join_team(text)', true),
   ('public.keep_shooter_number()', false),
@@ -706,7 +706,7 @@ insert into rls_fn_attribute (signature, needs_definer) values
   ('public.remove_team_member(uuid,uuid)', true),
   ('public.rename_team(uuid,text)', true),
   ('public.require_round_owner()', false),
-  ('public.require_team_owner()', false),
+  ('public.require_team_admin()', false),
   ('public.set_team_member_role(uuid,uuid,text)', true),
   ('public.unassign_round_shooter(uuid,uuid,uuid)', true),
   ('public.update_distance(uuid,uuid,jsonb)', true),

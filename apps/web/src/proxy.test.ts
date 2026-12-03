@@ -16,11 +16,14 @@ import {
 import {
   FRAME_PATHS,
   HOME_PATH,
+  NEW_TEAM_PATH,
   OFFLINE_PATH,
   ROUNDS_PATH,
   SIGN_IN_PATH,
   SW_PATH,
   shellUrlOf,
+  TEAMS_PATH,
+  teamPath,
 } from "@/routes";
 import { config, proxy } from "./proxy";
 
@@ -68,17 +71,22 @@ afterEach(() => {
 
 describe("proxy", () => {
   describe("対象パス", () => {
-    it.each(["/signin", "/rounds/1/edit", ROUNDS_PATH, `${ROUNDS_PATH}/1`])(
-      "%sで実行する",
-      (url) => {
-        // Given
-        // When
-        const matched = unstable_doesMiddlewareMatch({ config, url });
+    it.each([
+      "/signin",
+      "/rounds/1/edit",
+      ROUNDS_PATH,
+      `${ROUNDS_PATH}/1`,
+      TEAMS_PATH,
+      NEW_TEAM_PATH,
+      teamPath("123e4567-e89b-12d3-a456-426614174000"),
+    ])("%sで実行する", (url) => {
+      // Given
+      // When
+      const matched = unstable_doesMiddlewareMatch({ config, url });
 
-        // Then
-        expect(matched).toBe(true);
-      },
-    );
+      // Then
+      expect(matched).toBe(true);
+    });
 
     it.each([
       HOME_PATH,
@@ -89,6 +97,7 @@ describe("proxy", () => {
       "/signin/extra",
       "/signup",
       "/roundsx",
+      "/teamsx",
       "/settings",
       "/settings/1",
       "/settings/delete-account",
@@ -121,6 +130,10 @@ describe("proxy", () => {
       "/settings",
       "/settings/1",
       "/settingsx",
+      TEAMS_PATH,
+      NEW_TEAM_PATH,
+      teamPath("123e4567-e89b-12d3-a456-426614174000"),
+      "/teamsx",
       ...FRAME_PATHS.map(shellUrlOf),
     ];
 
@@ -161,6 +174,28 @@ describe("proxy", () => {
         "https://app.example.com/signin?returnTo=%2Frounds",
       );
     });
+
+    it.each([
+      [TEAMS_PATH, "%2Fteams"],
+      [NEW_TEAM_PATH, "%2Fteams%2Fnew"],
+      [teamPath("abc"), "%2Fteams%2Fabc"],
+    ])(
+      "未認証で%sを開くと、その経路を遷移元に付けてサインインへリダイレクトする",
+      async (path, returnTo) => {
+        // Given
+        db.getClaims.mockResolvedValue({ data: null, error: null });
+
+        // When
+        const request = new NextRequest(`https://app.example.com${path}`);
+        const response = await proxy(request);
+
+        // Then
+        expect(response.status).toBe(307);
+        expect(response.headers.get("location")).toBe(
+          `https://app.example.com/signin?returnTo=${returnTo}`,
+        );
+      },
+    );
 
     it.each([true, false])(
       "認証済み=%sで遷移元付きの/signupを開いても、廃止された経路としてリダイレクトしない",

@@ -42,6 +42,21 @@ describe("createSupabaseAccountDeletion", () => {
     });
   });
 
+  it("管理者が自分1人のチームによる拒否(23514)は、専用の種類に写す", async () => {
+    // Given
+    const { account } = setup(async () => ({
+      data: null,
+      error: { code: "23514", message: "check_violation" },
+      status: 400,
+    }));
+
+    // When
+    const result = await account.delete("user-1");
+
+    // Then
+    expect(result).toEqual({ kind: "sole-team-admin" });
+  });
+
   it.each([
     [
       "認可条件の不足(PT403、otp_confirmation_required)",

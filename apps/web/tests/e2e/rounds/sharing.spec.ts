@@ -27,7 +27,10 @@ async function joinSameTeam(owner: Credentials, member: Credentials) {
       return client;
     }),
   );
-  const team = await first.supabase.rpc("create_team", { p_name: "共有" });
+  const team = await first.supabase.rpc("create_team", {
+    p_id: crypto.randomUUID(),
+    p_name: "共有",
+  });
   expect(team.error).toBeNull();
   const code = await first.supabase.rpc("issue_team_invite_code", {
     p_team_id: team.data,

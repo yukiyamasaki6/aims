@@ -1,6 +1,6 @@
 begin;
 
-select plan(39);
+select plan(44);
 
 select ok(
   exists (select 1 from auth.users where id = '00000000-0000-4000-8000-000000000001'
@@ -285,7 +285,68 @@ select throws_ok(
   $$insert into public.team_members (team_id, user_id, role) values (gen_random_uuid(), gen_random_uuid(), 'representative')$$,
   '23514',
   null,
-  'team_members.roleは、ownerとmember以外の値を持てない'
+  'team_members.roleは、adminとmember以外の値を持てない'
+);
+
+select throws_ok(
+  $$insert into public.team_members (team_id, user_id, role) values (gen_random_uuid(), gen_random_uuid(), 'owner')$$,
+  '23514',
+  null,
+  'team_members.roleに旧い値ownerを入れると、制約が拒否する'
+);
+
+select is(
+  (select array_agg(v order by v) from (
+    select unnest(array['admin', 'member', 'owner']) as v) x
+    where pg_get_constraintdef(
+      (select oid from pg_constraint
+        where conrelid = 'public.team_members'::regclass and conname = 'team_members_role_check')
+    ) like '%''' || v || '''%'),
+  array['admin', 'member'],
+  'team_members_role_checkは、adminとmemberだけを許す'
+);
+
+-- 管理者の関数とトリガーと方針は新しい名前で、旧い名前は残らない。
+select is(
+  array[
+    to_regprocedure('public.is_team_owner(uuid)') is null,
+    to_regprocedure('public.require_team_owner()') is null,
+    not exists (select 1 from pg_trigger where tgname = 'require_team_owner' and not tgisinternal),
+    not exists (select 1 from pg_policy where polname = 'select_if_owner'),
+    to_regprocedure('public.is_team_admin(uuid)') is not null,
+    to_regprocedure('public.require_team_admin()') is not null,
+    exists (select 1 from pg_trigger where tgname = 'require_team_admin' and not tgisinternal
+      and tgrelid = 'public.team_members'::regclass),
+    exists (select 1 from pg_policy where polname = 'select_if_admin'
+      and polrelid = 'public.team_invites'::regclass)
+  ],
+  array[true, true, true, true, true, true, true, true],
+  '旧いis_team_owner・require_team_owner・select_if_ownerは無く、is_team_admin・require_team_admin(関数とトリガー)・select_if_adminがある'
+);
+
+-- 旧い名前と値への参照は、PL/pgSQLの本文からは依存に記録されないため、本文の検索で確かめる。ラウンドの所有者の関数は対象にしない。
+select is(
+  array[
+    (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.prosrc like '%is_team_owner%'),
+    (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.prosrc like '%team_members%' and p.prosrc like '%''owner''%')
+  ],
+  array[0::bigint, 0::bigint],
+  'publicの関数の本文に、is_team_ownerと、team_membersを書く本文の中のownerが残らない'
+);
+
+-- チームの書き込みの関数は、定義者の権限、固定のsearch_path、持ち主postgresを持つ。
+select is(
+  (select string_agg(p.proname || ':' || p.prosecdef || ':' || coalesce(p.proconfig @> array['search_path=""'], false) || ':' || r.rolname || ':' || p.provolatile::text,
+      ' ' order by p.proname)
+    from pg_proc p
+    join pg_roles r on r.oid = p.proowner
+    where p.pronamespace = 'public'::regnamespace
+      and p.proname in ('create_team', 'rename_team', 'delete_team', 'issue_team_invite_code',
+        'delete_team_invite_code', 'remove_team_member', 'set_team_member_role', 'is_team_admin')),
+  'create_team:true:true:postgres:v delete_team:true:true:postgres:v delete_team_invite_code:true:true:postgres:v is_team_admin:true:true:postgres:s issue_team_invite_code:true:true:postgres:v remove_team_member:true:true:postgres:v rename_team:true:true:postgres:v set_team_member_role:true:true:postgres:v',
+  'チームの書き込みの関数と is_team_admin は、定義者の権限、固定のsearch_path、持ち主postgresを持ち、is_team_adminだけSTABLEである'
 );
 
 select is(

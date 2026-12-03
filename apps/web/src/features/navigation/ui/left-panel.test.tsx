@@ -13,6 +13,7 @@ import {
   NEW_ROUND_PATH,
   ROUNDS_HISTORY_PATH,
   ROUNDS_HOME_PATH,
+  TEAMS_PATH,
 } from "@/routes";
 import { LeftPanel } from "./left-panel";
 
@@ -104,6 +105,7 @@ function drawerLink(
     | "leftPanelStartRound"
     | "leftPanelHome"
     | "leftPanelHistory"
+    | "leftPanelTeams"
     | "leftPanelSettings",
 ) {
   return within(drawerPanel()).getByRole("link", {
@@ -433,7 +435,7 @@ describe("LeftPanel", () => {
       expect(drawerLink("leftPanelSettings")).toHaveFocus();
     });
 
-    it("Tabを繰り返すと、閉じる・ロゴ・ラウンドを開始・ホーム・点数一覧・設定の順に一巡する", async () => {
+    it("Tabを繰り返すと、閉じる・ロゴ・ラウンドを開始・ホーム・点数一覧・チーム・設定の順に一巡する", async () => {
       // Given
       const user = userEvent.setup();
       render(<PanelWithFrame />, { wrapper: IntlTestProvider });
@@ -442,7 +444,7 @@ describe("LeftPanel", () => {
       const visited: (Element | null)[] = [document.activeElement];
 
       // When
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 7; i++) {
         await user.tab();
         visited.push(document.activeElement);
       }
@@ -454,6 +456,7 @@ describe("LeftPanel", () => {
         drawerLink("leftPanelStartRound"),
         drawerLink("leftPanelHome"),
         drawerLink("leftPanelHistory"),
+        drawerLink("leftPanelTeams"),
         drawerLink("leftPanelSettings"),
         drawerCloseButton(),
       ]);
@@ -645,6 +648,7 @@ describe("LeftPanel", () => {
     it.each([
       ["leftPanelHome"],
       ["leftPanelHistory"],
+      ["leftPanelTeams"],
       ["leftPanelSettings"],
     ] as const)("列の%sの項目を押しても、列は閉じない", async (name) => {
       // Given
@@ -789,7 +793,7 @@ describe("LeftPanel", () => {
     });
   });
 
-  describe("ホーム・点数一覧の項目", () => {
+  describe("ホーム・点数一覧・チームの項目", () => {
     // 項目は2つの枠に1つずつあり、DOM順で先のドロワーの枠を押す。
     function homeLink() {
       return screen.getAllByRole("link", {
@@ -806,6 +810,7 @@ describe("LeftPanel", () => {
     it.each([
       [ROUNDS_HOME_PATH, "leftPanelHome"],
       [ROUNDS_HISTORY_PATH, "leftPanelHistory"],
+      [TEAMS_PATH, "leftPanelTeams"],
     ] as const)(
       "パスが%sのとき、%sの項目だけが現在のページになり、項目の行き先はそのパスである",
       (pathname, current) => {
@@ -828,8 +833,13 @@ describe("LeftPanel", () => {
       },
     );
 
-    it.each(["/rounds/new", "/rounds/123e4567-e89b-12d3-a456-426614174000"])(
-      "パスが%s(詳細・ラウンドの開始画面)のとき、どの項目も現在のページにならない",
+    it.each([
+      "/rounds/new",
+      "/rounds/123e4567-e89b-12d3-a456-426614174000",
+      "/teams/new",
+      "/teams/123e4567-e89b-12d3-a456-426614174000",
+    ])(
+      "パスが%s(詳細・ラウンドの開始画面・チームの追加・チームの画面)のとき、どの項目も現在のページにならない",
       (pathname) => {
         // Given
         nav.pathname = pathname;
@@ -851,6 +861,19 @@ describe("LeftPanel", () => {
       // When
       expect(homeLink()).toHaveAttribute("href", ROUNDS_HOME_PATH);
       await user.click(homeLink());
+
+      // Then
+      expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
+    });
+
+    it("ドロワーを開き、チームの項目を押すと、ドロワーが閉じる", async () => {
+      // Given
+      const user = userEvent.setup();
+      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
+      await user.click(openMenuButton());
+
+      // When
+      await user.click(drawerLink("leftPanelTeams"));
 
       // Then
       expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
@@ -953,6 +976,7 @@ describe("LeftPanel", () => {
     it.each([
       ["/rounds", "leftPanelHome"],
       ["/rounds/history", "leftPanelHistory"],
+      ["/teams", "leftPanelTeams"],
     ] as const)(
       "パスが%sのとき、表示中の画面の項目が現在のビューのままで、設定の項目はaria-currentを持たない",
       (pathname, current) => {
@@ -977,7 +1001,7 @@ describe("LeftPanel", () => {
       },
     );
 
-    it.each(["/rounds", "/rounds/history"])(
+    it.each(["/rounds", "/rounds/history", "/teams"])(
       "パスが%sのとき、パネルを開閉しても現在のビューの項目が変わらない",
       (pathname) => {
         // Given

@@ -399,6 +399,98 @@ describe("delete", () => {
   });
 });
 
+describe("update", () => {
+  const command = {
+    table: "users",
+    values: { name: "佐藤" },
+    filters: [{ op: "eq", column: "id", value: "u1" }],
+  } as const;
+
+  it("表と値を指定して更新を始め、複数の絞りを渡した順にすべて当てる", async () => {
+    // Given
+    const { client, calls } = fakeClient({
+      data: null,
+      error: null,
+      status: 204,
+    });
+    const database = createSupabaseDatabase(() => client);
+
+    // When
+    await database.update({
+      ...command,
+      filters: [
+        { op: "eq", column: "id", value: "u1" },
+        { op: "is", column: "name", value: null },
+      ],
+    });
+
+    // Then
+    expect(calls).toEqual([
+      ["from", ["users"]],
+      ["update", [{ name: "佐藤" }]],
+      ["eq", ["id", "u1"]],
+      ["is", ["name", null]],
+    ]);
+  });
+
+  it("応答を、データ・エラーの符号と文言・HTTPの状態だけの平らな形で返す", async () => {
+    // Given
+    const { client } = fakeClient({
+      data: null,
+      error: { code: "23514", message: "violation", details: "x", hint: "y" },
+      status: 400,
+    });
+    const database = createSupabaseDatabase(() => client);
+
+    // When
+    const response = await database.update(command);
+
+    // Then
+    expect(response).toEqual({
+      data: null,
+      error: { code: "23514", message: "violation" },
+      status: 400,
+    });
+  });
+
+  it("通信が失敗したとき、投げずに、再試行せず1回の呼び出しでstatus 0の応答にする", async () => {
+    // Given
+    // 偽のビルダーの素通しでは「投げない」を観測できないため、実際のクライアントに失敗するfetchを渡す。
+    const fetchMock = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    const client = createClient<Database>(
+      "https://example.supabase.co",
+      "anon-key",
+      {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { fetch: fetchMock as unknown as typeof fetch },
+      },
+    );
+    const database = createSupabaseDatabase(() => client);
+
+    // When
+    const response = await database.update(command);
+
+    // Then
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(response.status).toBe(0);
+  });
+
+  it("接続を得られないときは投げる", async () => {
+    // Given
+    const failing = createSupabaseDatabase(() => {
+      throw new Error("環境変数が無い");
+    });
+
+    // When
+    const updating = failing.update(command);
+
+    // Then
+    await expect(updating).rejects.toThrow("環境変数が無い");
+  });
+});
+
 describe("rpc", () => {
   it("再試行の指定なしで、名前と引数を渡し、応答を平らな形で返す", async () => {
     // Given

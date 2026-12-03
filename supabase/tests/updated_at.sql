@@ -20,7 +20,7 @@ insert into public.teams (id, name)
 values ('d0000000-0000-0000-0000-000000000011', 'updated_at team');
 
 insert into public.team_members (team_id, user_id, role)
-values ('d0000000-0000-0000-0000-000000000011', 'd0000000-0000-0000-0000-000000000001', 'owner');
+values ('d0000000-0000-0000-0000-000000000011', 'd0000000-0000-0000-0000-000000000001', 'admin');
 
 insert into public.team_invites (team_id, code)
 values ('d0000000-0000-0000-0000-000000000011', 'UpdatedAtCode01');

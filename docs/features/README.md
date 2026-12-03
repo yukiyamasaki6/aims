@@ -78,7 +78,7 @@
 | rounds | shooters | 1人で記録しても、どの矢を誰が射ったかが分かるように記録し、番号に結び付く利用者を後から割り当て・外す | なし |
 | rounds | roles | ラウンドを所有者が共同で持ち、ほかの所有者の記録を守る | なし |
 | rounds | sharing | 射手の記録をチームのメンバーが読み合う | チームコンテキスト・共有一覧 |
-| teams | membership | チームを作り、招待コードで加入し、所有者がチームを管理する | チーム管理・権限、招待コード |
+| teams | membership | チームを作り、招待コードで加入し、管理者がチームを管理する | チーム管理・権限、招待コード |
 | app | introduction | やりたいことが実現できるかを知り、記録を始める | 最小限の紹介画面、機能紹介 |
 | app | navigation | 迷わず移動する | 基本テーマ |
 | app | offline-pwa | アプリとして入れて、オフラインでも使う | PWA・オフライン点数記録 |
@@ -102,13 +102,16 @@ flowchart TD
 
     subgraph main ["(main)"]
         LeftPanel(("レフトパネル<br/>（全画面に常設）"))
-        Settings["#settings/…<br/>設定パネル<br/>（ホーム・点数一覧・ラウンドの開始画面・詳細の上に重ねる）"]
+        Settings["#settings/…<br/>設定パネル<br/>（ホーム・点数一覧・ラウンドの開始画面・詳細・チームの上に重ねる）"]
         subgraph rounds ["rounds"]
             Rounds["/rounds<br/>ホーム"]
             History["/rounds/history<br/>点数一覧"]
             RoundsNew["/rounds/new<br/>ラウンドの開始画面"]
             RoundDetail["/rounds/[id]<br/>ラウンド入力・閲覧"]
         end
+        Teams["/teams<br/>チームの一覧"]
+        TeamNew["/teams/new<br/>チームの追加"]
+        TeamDetail["/teams/[id]<br/>チームの画面"]
     end
 
     %% 認証状態による自動リダイレクト
@@ -134,6 +137,12 @@ flowchart TD
     LeftPanel -->|ラウンドの開始ボタン| RoundsNew
     LeftPanel -->|「ホーム」項目| Rounds
     LeftPanel -->|「点数一覧」項目| History
+    LeftPanel -->|「チーム」項目| Teams
+    Teams -->|チームの行| TeamDetail
+    Teams -->|「チームに参加」| TeamNew
+    TeamNew -->|「戻る」リンク| Teams
+    TeamNew -->|加入・作成の成功| TeamDetail
+    TeamDetail -->|「戻る」リンク、脱退・削除の成功| Teams
     LeftPanel -->|「設定」項目| Settings
     Settings -->|サインアウト成功| SignIn
     Settings -->|アカウント削除成功| SignIn

@@ -194,7 +194,7 @@ test("サインインが切れた後に開始すると、サインインが必�
   await expect(page).toHaveURL(/\/rounds\/new$/);
 });
 
-test("プリセットを取得できない(通信できない)ときも、「読み込めませんでした。」と再試行が表示され、プリセット無しで開始できる", async ({
+test("プリセットを取得できない(通信できない)ときも、「読み込みに失敗しました。」と再試行が表示され、プリセット無しで開始できる", async ({
   page,
 }) => {
   await page.route(PRESET_ROUNDS_REST, (route) => route.abort("failed"));

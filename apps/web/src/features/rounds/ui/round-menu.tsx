@@ -4,13 +4,13 @@ import { MoreHorizontal } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { useMountedRef } from "@/hooks/use-mounted-ref";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "./dropdown-menu";
+} from "@/components/ui/dropdown-menu";
+import { useMountedRef } from "@/hooks/use-mounted-ref";
 import { useRoundProcedures } from "./rounds-context";
 import { useRoundOrigin } from "./use-round-origin";
 

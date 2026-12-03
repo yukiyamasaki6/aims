@@ -5,7 +5,7 @@ export type DbSchema = {
   Tables: Record<string, { Row: object }>;
 };
 
-// データベースへの問い合わせ、削除、手続きの呼び出し。応答は外部の型を含まない、平らな形で返す。
+// データベースへの問い合わせ、更新、削除、手続きの呼び出し。応答は外部の型を含まない、平らな形で返す。
 // 例外: 投げることがある(接続を得られない、呼び出しが投げた)。使う側は通信の失敗と同じに扱う。
 export type DbResponse<T = unknown> = {
   data: T | null;
@@ -68,9 +68,15 @@ type DbDelete<S extends DbSchema, T extends TableOf<S>> = {
   filters: readonly [DbFilter<S, T>, ...DbFilter<S, T>[]];
 };
 
+// 1行以上を絞る更新。削除と同じく、絞りの無い更新は型で書けない。
+type DbUpdate<S extends DbSchema, T extends TableOf<S>> = DbDelete<S, T> & {
+  values: Partial<S["Tables"][T]["Row"]>;
+};
+
 export type DatabaseGateway<S extends DbSchema> = {
   // 問い合わせは、`retry`を指定したときだけ、パッケージの再試行を使う。
   select<T extends TableOf<S>>(query: DbSelect<S, T>): Promise<DbResponse>;
+  update<T extends TableOf<S>>(command: DbUpdate<S, T>): Promise<DbResponse>;
   delete<T extends TableOf<S>>(command: DbDelete<S, T>): Promise<DbResponse>;
   rpc<N extends keyof S["Functions"] & string>(
     name: N,
