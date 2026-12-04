@@ -124,15 +124,15 @@ select is(pg_temp.status('R1'), 'completed', 'update_round: 再送は状態を�
 
 select throws_ok(
   format($$select public.update_round(%L, %L, '{"status":"done"}')$$, pg_temp.ev(20), pg_temp.id('R1')),
-  'PT422', '状態が不正です。', 'update_round: 未知の状態はPT422'
+  'PT422', 'round_status_invalid', 'update_round: 未知の状態はPT422'
 );
 select throws_ok(
   format($$select public.update_round(%L, %L, '{"status":true}')$$, pg_temp.ev(21), pg_temp.id('R1')),
-  'PT422', '状態が不正です。', 'update_round: 文字列でない状態はPT422'
+  'PT422', 'round_status_invalid', 'update_round: 文字列でない状態はPT422'
 );
 select throws_ok(
   format($$select public.update_round(%L, %L, '{"status":null}')$$, pg_temp.ev(22), pg_temp.id('R1')),
-  'PT422', '状態が不正です。', 'update_round: nullの状態はPT422'
+  'PT422', 'round_status_invalid', 'update_round: nullの状態はPT422'
 );
 
 -- ============================================================

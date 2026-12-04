@@ -196,7 +196,7 @@
 全て`SECURITY DEFINER`で`postgres`が持ち、`search_path`を固定し、実行権限は`PUBLIC`・`anon`から剥奪して`authenticated`へ付与する。
 操作者の`users`の行を`FOR KEY SHARE`で先に取る(今の書き込みと同じ)。
 引数の形の不正(NULL、空の名前)は`PT422`、認可と前提(名前を決めていない、招待コードが一致しない、相手がチームにいない)の拒否は`PT403`である。制約の違反は、その制約の応答(一意は`23505`、検査は`23514`)のまま返す。
-`20261201020001_team_screens.sql`と`20261202010001_team_admin_role.sql`の例外の文は英語の識別子(`team_admin_required`、`team_admin_forbidden`など)で、画面に出さない。
+チームのRPCとトリガーの例外の文は英語の識別子(`team_admin_required`、`team_admin_forbidden`など)で、画面に出さない。
 
 | RPC | 振る舞い |
 | :--- | :--- |
