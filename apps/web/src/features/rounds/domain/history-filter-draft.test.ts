@@ -4,12 +4,9 @@ import {
   type HistoryFilterDraft,
   historyFilterDraftOf,
   historyInputOfDraft,
-  isDefaultHistoryCondition,
 } from "./history-filter-draft";
 import {
-  DEFAULT_HISTORY_CONDITION,
   DEFAULT_HISTORY_VIEW_STATE,
-  type HistoryCondition,
   type HistoryDistanceRow,
   type HistoryInput,
   historyConditionOf,
@@ -385,71 +382,6 @@ describe("historyInputOfDraft", () => {
       ok: false,
       errors: { range: ["scoreInvalid"], ownersEmpty: false },
     });
-  });
-});
-
-describe("isDefaultHistoryCondition", () => {
-  it("既定の条件は既定である", () => {
-    // Given
-
-    // When
-    const result = isDefaultHistoryCondition(DEFAULT_HISTORY_CONDITION);
-
-    // Then
-    expect(result).toBe(true);
-  });
-
-  it.each([
-    ["単位", { unit: "distance" }],
-    ["日付の向き", { dateDirection: "asc" }],
-    ["得点の向き", { scoreDirection: "desc" }],
-    ["種別", { format: "indoor" }],
-    ["弓種", { bowType: "compound" }],
-    ["開始日", { dateFrom: "2026-05-01" }],
-    ["終了日", { dateTo: "2026-05-31" }],
-    ["最低点(0を含む)", { scoreMin: 0 }],
-    ["最高点", { scoreMax: 600 }],
-    ["ラウンド構成", { distances: [row()] }],
-    ["絞り込む距離", { distanceRow: row() }],
-    ["チームの選択", { teamId: TEAM_ID, ownerIds: [OWNER_ID] }],
-  ] as [string, Partial<HistoryCondition>][])(
-    "%sが既定と違えば、既定でない",
-    (_name, change) => {
-      // Given
-      const condition = { ...DEFAULT_HISTORY_CONDITION, ...change };
-
-      // When
-      const result = isDefaultHistoryCondition(condition);
-
-      // Then
-      expect(result).toBe(false);
-    },
-  );
-
-  it("単位がラウンドの間の絞り込む距離は、導出に含まれないため、既定のままである", () => {
-    // Given
-    const input: HistoryInput = { ...DEFAULT_INPUT, distanceRow: row() };
-
-    // When
-    const result = isDefaultHistoryCondition(historyConditionOf(input));
-
-    // Then
-    expect(result).toBe(true);
-  });
-
-  it("単位が距離で絞り込む距離があれば、既定でない", () => {
-    // Given
-    const input: HistoryInput = {
-      ...DEFAULT_INPUT,
-      unit: "distance",
-      distanceRow: row(),
-    };
-
-    // When
-    const result = isDefaultHistoryCondition(historyConditionOf(input));
-
-    // Then
-    expect(result).toBe(false);
   });
 });
 

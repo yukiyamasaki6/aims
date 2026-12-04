@@ -1,7 +1,5 @@
 import {
-  DEFAULT_HISTORY_CONDITION,
   DEFAULT_HISTORY_INPUT,
-  type HistoryCondition,
   type HistoryDistanceRow,
   type HistoryInput,
   type HistoryRangeDraft,
@@ -121,39 +119,4 @@ export function historyInputOfDraft(
       ownerIds: draft.ownerIds,
     },
   };
-}
-
-function isSameRow(
-  a: HistoryCondition["distanceRow"],
-  b: HistoryCondition["distanceRow"],
-): boolean {
-  return (
-    a === b ||
-    (a !== null &&
-      b !== null &&
-      a.distance === b.distance &&
-      a.arrowsPerEnd === b.arrowsPerEnd &&
-      a.targetFaceId === b.targetFaceId)
-  );
-}
-
-// 導出されるフィルターが既定か。適用中の印に使う。使わない単位の絞り込む距離・ラウンド構成・得点の範囲は導出に含まれないため数えない。
-export function isDefaultHistoryCondition(
-  condition: HistoryCondition,
-): boolean {
-  const base = DEFAULT_HISTORY_CONDITION;
-  return (
-    condition.unit === base.unit &&
-    condition.dateDirection === base.dateDirection &&
-    condition.scoreDirection === base.scoreDirection &&
-    condition.format === base.format &&
-    condition.bowType === base.bowType &&
-    condition.dateFrom === base.dateFrom &&
-    condition.dateTo === base.dateTo &&
-    condition.scoreMin === base.scoreMin &&
-    condition.scoreMax === base.scoreMax &&
-    condition.distances.length === 0 &&
-    condition.teamId === base.teamId &&
-    isSameRow(condition.distanceRow, base.distanceRow)
-  );
 }

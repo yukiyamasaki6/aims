@@ -55,7 +55,11 @@ export const roundsMessages = {
     historyEnd: "該当するラウンドは以上です",
     historyEndDistance: "該当する距離は以上です",
     historyFilterTitle: "フィルター",
-    historyFilterActive: "適用中",
+    // 一覧の表示領域の最上部の帯の、適用中の条件のタグ。
+    historyTagUnit: "距離表示",
+    historyTagRange: "{from}~{to}",
+    historyTagScore: "{score}点",
+    historyTagRemove: "「{tag}」を外す",
     historyControlsApply: "検索",
     historyUnitLabel: "表示単位",
     historyUnitRound: "ラウンド",
