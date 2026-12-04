@@ -377,7 +377,6 @@ test.describe("履歴", () => {
       /屋内コンパウンド/,
       /屋外リカーブ/,
     ]);
-    await expect(page.getByTestId("history-controls-active")).toHaveCount(0);
     await openFilter(page);
     await chooseOption(page, "history-sort-date-direction", DATE_ASC);
     await applyFilter(page);
@@ -400,13 +399,12 @@ test.describe("履歴", () => {
     await applyFilter(page);
     await expect(cards).toHaveText([/屋内コンパウンド/, /屋内リカーブ/]);
 
-    // 再読み込みしても、入力値が保たれ、アイコンに印が出て、パネルは閉じている。
+    // 再読み込みしても、入力値が保たれ、パネルは閉じている。
     await page.reload();
     await expect(cards).toHaveText([/屋内コンパウンド/, /屋内リカーブ/]);
     await expect(
       page.getByRole("region", { name: roundsText("historyFilterTitle") }),
     ).toBeHidden();
-    await expect(page.getByTestId("history-controls-active")).toHaveCount(1);
     await openFilter(page);
     await expect(page.getByTestId("history-sort-score-direction")).toHaveText(
       SCORE_DESC,
@@ -427,7 +425,7 @@ test.describe("履歴", () => {
       page.getByRole("region", { name: roundsText("historyFilterTitle") }),
     ).toBeHidden();
 
-    // フィルターを開いてリセットし、適用すると、3件が実施日の新しい順に戻り、印が消える。
+    // フィルターを開いてリセットし、適用すると、3件が実施日の新しい順に戻る。
     await openFilter(page);
     await page
       .getByTestId("history-controls-reset")
@@ -439,7 +437,6 @@ test.describe("履歴", () => {
       /屋内コンパウンド/,
       /屋外リカーブ/,
     ]);
-    await expect(page.getByTestId("history-controls-active")).toHaveCount(0);
   });
 
   it("完了したラウンドを期間と得点の範囲で絞り込むと、境界の当日・点を含む一致するラウンドだけが表示され、不正な指定は欄にエラーが出て表示が変わらず、再読み込みで条件が保たれる", async ({

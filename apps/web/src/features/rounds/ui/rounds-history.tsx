@@ -28,6 +28,7 @@ import { HistoryControls } from "./history-controls";
 import { HistoryExportDialog } from "./history-export";
 import { HistoryFilterForm } from "./history-filter-form";
 import { HistoryFilterPanel } from "./history-filter-panel";
+import { HistoryFilterTags } from "./history-filter-tags";
 import {
   DistanceCards,
   RoundCards,
@@ -70,19 +71,26 @@ function useHistoryFilterSession(input: HistoryInput | null) {
     setSession((current) => current && { ...current, open: false });
     buttonRef.current?.focus({ preventScroll: true });
   };
-  const toggle = () => {
-    if (activeId.current !== null) return close();
-    if (!input) return;
+  const openSession = () => {
     const id = ++sequence.current;
     activeId.current = id;
     setSession({ id, open: true });
+  };
+  const toggle = () => {
+    if (activeId.current !== null) return close();
+    if (!input) return;
+    openSession();
+  };
+  // 開いているときだけ、開いたまま新しいセッションにする。下書きとエラーは入力値から作り直される。
+  const restart = () => {
+    if (activeId.current !== null) openSession();
   };
   const collapse = (id: number | undefined) => {
     setSession((current) =>
       current && current.id === id && !current.open ? null : current,
     );
   };
-  return { session, activeId, buttonRef, close, toggle, collapse };
+  return { session, activeId, buttonRef, close, toggle, restart, collapse };
 }
 
 // 本文だけを分割し、一覧のスクロール要素は開閉・向き変更でも保つ。
@@ -104,17 +112,16 @@ function HistoryFrame({
   const t = useTranslations("rounds");
   const panelId = useId();
   const filter = useHistoryFilterSession(input);
-  const { session, activeId, buttonRef, close, toggle, collapse } = filter;
+  const { session, activeId, buttonRef, close, toggle, restart, collapse } =
+    filter;
   return (
     <ScreenFrame
       title={t("historyTitle")}
       trailing={
-        input &&
-        condition && (
+        input && (
           <>
             {exportControl}
             <HistoryControls
-              condition={condition}
               open={session?.open ?? false}
               panelId={panelId}
               buttonRef={buttonRef}
@@ -146,8 +153,19 @@ function HistoryFrame({
             />
           )}
         </HistoryFilterPanel>
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-          <main className="mx-auto max-w-xl px-8 pt-4 pb-8">{children}</main>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <HistoryFilterTags
+            input={input}
+            condition={condition}
+            people={people}
+            applyInput={(next) => {
+              onApply?.(next);
+              restart();
+            }}
+          />
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <main className="mx-auto max-w-xl px-8 pt-4 pb-8">{children}</main>
+          </div>
         </div>
       </div>
     </ScreenFrame>
