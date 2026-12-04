@@ -9,18 +9,20 @@ import type { RoundDeletion } from "../application/round-deletion";
 import type { RoundExport } from "../application/round-export";
 import type { RoundFetching } from "../application/round-fetching";
 import type { RoundLeaving } from "../application/round-leaving";
+import type { RoundMemberCommands } from "../application/round-member-commands";
 import type { RoundStart } from "../application/round-start";
 import type { RoundWindow } from "../application/round-window";
 import type { RoundsListStore } from "../application/rounds-list-store";
 import type { UniqueIds } from "../application/unique-ids";
 import type { WhenOnline } from "../application/when-online";
 
-// 画面が窓口を通さずに使う手続き。離れる(完了、削除)、ラウンドの削除(一覧)、開始、CSV出力、プリセットの保存・削除・取得、IDの払い出し、記録の利用者、オンライン復帰の通知、履歴の条件の記憶、戻ったときの履歴の表示の記憶。
+// 画面が窓口を通さずに使う手続き。離れる(完了、削除)、ラウンドの削除(一覧)、開始、CSV出力、所有者の追加と射手の番号の変更、プリセットの保存・削除・取得、IDの払い出し、記録の利用者、オンライン復帰の通知、履歴の条件の記憶、戻ったときの履歴の表示の記憶。
 type RoundProcedures = {
   leaving: RoundLeaving;
   deletion: RoundDeletion;
   roundStart: RoundStart;
   roundExport: RoundExport;
+  members: RoundMemberCommands;
   presetSaving: PresetSaving;
   presetDeletion: PresetDeletion;
   fetching: Pick<

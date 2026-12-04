@@ -98,7 +98,7 @@ type ShotCellInput = {
   shotNumber: number;
 };
 
-// 他端末が、マスへ点数を記録する。射手の番号を省くと、作った人の射手1にする。
+// 他端末が、マスへ点数を記録する。射手の番号を省くと、作った人の番号1にする。
 export function recordShotAs(
   supabase: SupabaseClient,
   cell: ShotCellInput,
@@ -116,19 +116,6 @@ export function recordShotAs(
         shooter_number: score.shooterNumber ?? 1,
       },
     ],
-  });
-}
-
-// 他端末が、利用者に紐づかない射手を番号を選んで加える。
-export function addShooterAs(
-  supabase: SupabaseClient,
-  roundId: string,
-  shooterNumber: number,
-) {
-  return call(supabase, "add_round_shooter", {
-    p_event_id: randomUUID(),
-    p_round_id: roundId,
-    p_shooter_number: shooterNumber,
   });
 }
 

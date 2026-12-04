@@ -88,17 +88,12 @@ from (values
   ('TI', 'in_progress', false), ('TC', 'completed', false), ('T2', 'completed', false), ('OC', 'completed', false),
   ('NN', 'completed', false)
 ) as v (round, status, disabled);
-insert into public.round_owners (round_id, user_id)
-select pg_temp.id(v.round), pg_temp.id(v.usr)
+insert into public.round_owners (round_id, user_id, shooter_number)
+select pg_temp.id(v.round), pg_temp.id(v.usr), v.n
 from (values
-  ('MI', 'ME'), ('MC', 'ME'), ('MD', 'ME'), ('CO', 'ME'), ('CO', 'O'),
-  ('TI', 'M'), ('TC', 'M'), ('T2', 'M2'), ('OC', 'O'), ('NN', 'O'), ('NN', 'NL')
-) as v (round, usr);
-insert into public.round_shooters (round_id, shooter_number, user_id)
-select pg_temp.id(v.round), 1, pg_temp.id(v.usr)
-from (values
-  ('MI', 'ME'), ('MC', 'ME'), ('MD', 'ME'), ('CO', 'ME'), ('TI', 'M'), ('TC', 'M'), ('T2', 'M2'), ('OC', 'O'), ('NN', 'O')
-) as v (round, usr);
+  ('MI', 'ME', 1), ('MC', 'ME', 1), ('MD', 'ME', 1), ('CO', 'ME', 1), ('CO', 'O', null),
+  ('TI', 'M', 1), ('TC', 'M', 1), ('T2', 'M2', 1), ('OC', 'O', 1), ('NN', 'O', 1), ('NN', 'NL', null)
+) as v (round, usr, n);
 
 set constraints all immediate;
 set constraints all deferred;

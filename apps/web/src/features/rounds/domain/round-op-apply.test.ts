@@ -13,7 +13,6 @@ import {
   roundDisabled,
   roundTablesFromServer,
   roundUpdated,
-  shooterAdded,
   shotCleared,
   shotRecorded,
 } from "./round-op-test-helpers";
@@ -906,57 +905,6 @@ describe("record_shots(shot.recorded)", () => {
   });
 });
 
-describe("add_round_shooter(shooter.added)", () => {
-  // 射手1は作成者、射手2は利用者に紐づかない射手である。
-  const twoShooters: RoundTables = {
-    ...base,
-    shooters: [...base.shooters, { shooter_number: 2, user_id: null }],
-  };
-
-  it("無い番号の追加は、利用者の無い射手を1つだけ足し、欠けた番号は補わず、重ねて適用しても増えない", () => {
-    // Given
-    const added = apply(twoShooters, shooterAdded(7));
-
-    // When
-    const again = apply(added, shooterAdded(7));
-
-    // Then
-    expect(again.shooters).toEqual([
-      ...twoShooters.shooters,
-      { shooter_number: 7, user_id: null },
-    ]);
-  });
-
-  it("利用者に紐づく射手と紐づかない射手の、既にある番号の追加は、行を変えない", () => {
-    // Given
-
-    // When
-    const linked = apply(twoShooters, shooterAdded(1));
-    const unlinked = apply(twoShooters, shooterAdded(2));
-
-    // Then
-    expect(linked).toBe(twoShooters);
-    expect(unlinked).toBe(twoShooters);
-  });
-
-  it("射手の追加に続くその番号の記録は、射手の一覧と矢に反映される", () => {
-    // Given
-
-    // When
-    const next = applyOperations(
-      base,
-      [pending(shooterAdded(2)), pending(shotRecorded({ shooterNumber: 2 }))],
-      faces,
-    );
-
-    // Then
-    expect(next.shooters.map((s) => s.shooter_number)).toEqual([1, 2]);
-    expect(next.shots).toEqual([
-      expect.objectContaining({ score_str: "10", shooter_number: 2 }),
-    ]);
-  });
-});
-
 describe("clear_shots(shot.cleared)", () => {
   it("同じマスの行を、射手を残したまま削除済みにする", () => {
     // Given
@@ -1027,7 +975,7 @@ describe("clear_shots(shot.cleared)", () => {
 });
 
 describe("round.created", () => {
-  it("作成の操作から、ラウンドの設定と距離を持つ矢の無いテーブルを作る", () => {
+  it("作成の操作から、ラウンドの設定と距離を持つ矢の無いテーブルを作り、作成者を番号1を持つ唯一の所有者にする", () => {
     // Given
     const operation = roundCreated();
     if (operation.type !== "round.created") throw new Error("type");
@@ -1048,7 +996,7 @@ describe("round.created", () => {
         disabled: false,
         readOnly: false,
       },
-      shooters: [{ shooter_number: 1, user_id: "user-1" }],
+      owners: [{ user_id: "user-1", shooter_number: 1, name: null }],
       distances: [
         {
           id: "d-1",
@@ -1063,6 +1011,19 @@ describe("round.created", () => {
       ],
       shots: [],
     });
+  });
+
+  it("作成者が分からない作成の操作は、所有者の無い、読むだけでないテーブルにする", () => {
+    // Given
+    const operation = roundCreated({ creatorUserId: null });
+    if (operation.type !== "round.created") throw new Error("type");
+
+    // When
+    const tables = roundTablesFromCreated(operation);
+
+    // Then
+    expect(tables.owners).toEqual([]);
+    expect(tables.round.readOnly).toBe(false);
   });
 
   it("基準が作成の操作から作られているため、重ねても変えない", () => {

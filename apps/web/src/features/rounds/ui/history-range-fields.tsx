@@ -10,7 +10,7 @@ import {
   type HistoryRangeDraft,
   type HistoryRangeError,
 } from "../domain/history-view-state";
-import { NullableSelect } from "./history-nullable-select";
+import { NullableSelect } from "./nullable-select";
 
 // 範囲の2つの入力の間の記号。翻訳しない装飾である。
 const RANGE_SEPARATOR = "~";

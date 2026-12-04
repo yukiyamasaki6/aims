@@ -34,6 +34,7 @@ const page: RoundsPage = {
       total: 0,
       distances: [],
       owned: true,
+      deletable: true,
       ownerNames: [],
     },
   ],

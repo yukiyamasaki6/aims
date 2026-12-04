@@ -1,5 +1,6 @@
 "use client";
 
+import { Save } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type Dispatch, type SetStateAction, useState } from "react";
 import { BusyButton } from "@/components/ui/busy-button";
@@ -55,14 +56,18 @@ export function SavePresetDialog({
         setState((prev) => changePresetDialogOpen(prev, open, roundName))
       }
     >
+      {/* ヘッダーの幅を抑えるため、見える表示は保存の図柄と「プリセット」にする。 */}
       <DialogTrigger
         data-testid="save-as-preset-trigger"
+        aria-label={t("presetSaveTrigger")}
         className={cn(
           buttonVariants({ variant: "default", size: "sm" }),
-          "mx-1",
+          "mx-1 px-1.5",
         )}
       >
-        {t("presetSaveTrigger")}
+        {/* 図柄の見た目の高さを、文字の高さにそろえる(16pxの図柄の描画は約13px)。 */}
+        <Save className="size-4" />
+        {t("presetSaveTriggerShort")}
       </DialogTrigger>
       <DialogContent>
         <PresetDialogBody

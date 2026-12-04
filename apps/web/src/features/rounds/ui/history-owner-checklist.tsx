@@ -9,7 +9,7 @@ import {
   memberIdsOf,
   toggleOwner,
 } from "../domain/history-people";
-import { NullableSelect } from "./history-nullable-select";
+import { NullableSelect } from "./nullable-select";
 
 function CheckRow({
   label,

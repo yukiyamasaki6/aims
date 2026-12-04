@@ -58,6 +58,7 @@ describe("watchLocalList / localList", () => {
         total: 0,
         distances: [],
         owned: true,
+        deletable: true,
         ownerNames: [],
       },
     ]);
@@ -463,6 +464,9 @@ describe("watch / view: 開く時点で記録のベースがnull(見つからな
           ...base,
           tables: {
             ...base.tables,
+            owners: [
+              { user_id: "user-other", shooter_number: 1, name: "佐藤" },
+            ],
             round: { ...base.tables.round, readOnly: true },
           },
         },

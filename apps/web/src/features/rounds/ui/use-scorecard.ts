@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useMountedRef } from "@/hooks/use-mounted-ref";
 import type { RoundScreen } from "../application/round-window";
@@ -19,7 +20,7 @@ type ScorecardSync = {
 
 // 矢の入力に関わる状態(ポインタ、テンキー、履歴、入力)。
 function useScorecardInput(sync: ScorecardSync, inProgress: boolean) {
-  const { distances, shots, shooters, cellShooters } = sync.state;
+  const { distances, shots, owners } = sync.state;
   const [pointer, setPointer] = useReconciledPointer(
     inProgress,
     distances,
@@ -27,11 +28,14 @@ function useScorecardInput(sync: ScorecardSync, inProgress: boolean) {
   );
   const keypad = useKeypad({ pointer, distances, setPointer });
   const history = useScoreHistory();
+  // 選んだ射手の番号。画面の中だけで持ち、保存しない。
+  const [chosen, setChosen] = useState<number | undefined>();
   const input = useShotInput({
     distances,
     shots,
-    shooters,
-    cellShooters,
+    owners,
+    chosen,
+    setChosen,
     pointer,
     setPointer: keypad.followPointer,
     append: sync.append,

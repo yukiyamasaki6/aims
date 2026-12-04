@@ -98,6 +98,7 @@ describe("localRoundsList", () => {
         total: 0,
         distances: [],
         owned: true,
+        deletable: true,
         ownerNames: [],
       },
     ]);
@@ -118,6 +119,9 @@ describe("localRoundsList", () => {
               ...teammate,
               tables: {
                 ...teammate.tables,
+                owners: [
+                  { user_id: "user-other", shooter_number: 1, name: "佐藤" },
+                ],
                 round: { ...teammate.tables.round, readOnly: true },
               },
             },
@@ -133,6 +137,35 @@ describe("localRoundsList", () => {
     // Then
     expect(inProgress.map((item) => item.id)).toEqual(["r-owned"]);
   });
+
+  it.each([
+    ["1人", 1, true],
+    ["2人", 2, false],
+  ])(
+    "端末の記録の所有者が%sなら、削除できるかを%sにする",
+    (_name, count, deletable) => {
+      // Given
+      const owners = [
+        { user_id: "user-1", shooter_number: 1, name: "わたなべ" },
+        { user_id: "user-2", shooter_number: 2, name: "佐藤" },
+      ].slice(0, count);
+      const snapshots = new Map([
+        [
+          "r-1",
+          {
+            base: { startedAt: 1, base: roundBase({ owners }) },
+            operations: [],
+          },
+        ],
+      ]);
+
+      // When
+      const { inProgress } = localRoundsList(snapshots);
+
+      // Then
+      expect(inProgress.map((item) => item.deletable)).toEqual([deletable]);
+    },
+  );
 
   it("作成が未確定で記録した矢の点数を、合計に含める", () => {
     // Given
@@ -171,6 +204,7 @@ describe("localRoundsList", () => {
         total: 19,
         distances: [{ distance: 18, isMarked: true, total: 19 }],
         owned: true,
+        deletable: true,
         ownerNames: [],
       },
     ]);
@@ -302,10 +336,42 @@ describe("localRoundsList: 的に無い点数", () => {
         total: 17,
         distances: [{ distance: 18, isMarked: true, total: 17 }],
         owned: true,
+        deletable: true,
         ownerNames: [],
       },
     ]);
   });
+});
+
+describe("roundsPageOf: 削除できるか", () => {
+  it.each([
+    ["所有者が名前を決めていない自分だけ", true, [], true],
+    ["所有者が自分だけ", true, ["わたなべ"], true],
+    ["所有者が2人以上", true, ["わたなべ", "佐藤"], false],
+    ["自分が所有者でない", false, ["佐藤"], false],
+  ])(
+    "%sのラウンドは、削除できるかを所有者から決める",
+    (_name, owned, names, deletable) => {
+      // Given
+      const summary = {
+        id: "round-1",
+        name: "午前練習",
+        date: "2026-09-15",
+        format: "outdoor",
+        bow_type: "recurve",
+        total: 0,
+        distances: [],
+        owned,
+        owner_names: names,
+      };
+
+      // When
+      const [item] = roundsPageOf({ rounds: [summary], hasMore: false }).items;
+
+      // Then
+      expect(item).toMatchObject({ deletable });
+    },
+  );
 });
 
 describe("roundsPageOf: ラウンド単位の項目", () => {
@@ -342,6 +408,7 @@ describe("roundsPageOf: ラウンド単位の項目", () => {
         { distance: null, isMarked: false, total: 240 },
       ],
       owned: false,
+      deletable: false,
       ownerNames: ["佐藤", "鈴木"],
     });
   });
@@ -475,6 +542,7 @@ const entry = (id: string): RoundListItem => ({
   total: 500,
   distances: [{ distance: 70, isMarked: true, total: 500 }],
   owned: true,
+  deletable: true,
   ownerNames: [],
 });
 const distanceEntry = (id: string, roundId: string): DistanceListItem => ({

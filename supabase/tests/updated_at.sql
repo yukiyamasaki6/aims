@@ -1,20 +1,17 @@
 begin;
 
-select plan(25);
+select plan(24);
 
 insert into auth.users (id) values ('d0000000-0000-0000-0000-000000000001');
 
 insert into public.rounds (id, name, date, format, bow_type)
 values ('d0000000-0000-0000-0000-000000000002', 'updated_at round', current_date, 'outdoor', 'recurve');
 
-insert into public.round_owners (round_id, user_id)
-values ('d0000000-0000-0000-0000-000000000002', 'd0000000-0000-0000-0000-000000000001');
+insert into public.round_owners (round_id, user_id, shooter_number)
+values ('d0000000-0000-0000-0000-000000000002', 'd0000000-0000-0000-0000-000000000001', 1);
 
-insert into public.round_shooters (round_id, shooter_number, user_id)
-values ('d0000000-0000-0000-0000-000000000002', 1, 'd0000000-0000-0000-0000-000000000001');
-
-insert into public.round_shooter_events (event_id, round_id, shooter_number, type, user_id, author_id, revision)
-values ('d0000000-0000-0000-0000-000000000012', 'd0000000-0000-0000-0000-000000000002', 1, 'CREATED', 'd0000000-0000-0000-0000-000000000001', 'd0000000-0000-0000-0000-000000000001', 1);
+insert into public.round_owner_events (event_id, round_id, user_id, author_id, type, shooter_number)
+values ('d0000000-0000-0000-0000-000000000012', 'd0000000-0000-0000-0000-000000000002', 'd0000000-0000-0000-0000-000000000001', 'd0000000-0000-0000-0000-000000000001', 'ADDED', 1);
 
 insert into public.teams (id, name)
 values ('d0000000-0000-0000-0000-000000000011', 'updated_at team');
@@ -52,9 +49,7 @@ update public.rounds set updated_at = '2000-01-01', name = 'updated round'
   where id = 'd0000000-0000-0000-0000-000000000002';
 update public.round_owners set updated_at = '2000-01-01'
   where round_id = 'd0000000-0000-0000-0000-000000000002' and user_id = 'd0000000-0000-0000-0000-000000000001';
-update public.round_shooters set updated_at = '2000-01-01'
-  where round_id = 'd0000000-0000-0000-0000-000000000002';
-update public.round_shooter_events set updated_at = '2000-01-01'
+update public.round_owner_events set updated_at = '2000-01-01'
   where event_id = 'd0000000-0000-0000-0000-000000000012';
 update public.teams set updated_at = '2000-01-01', name = 'updated team'
   where id = 'd0000000-0000-0000-0000-000000000011';
@@ -80,8 +75,7 @@ update public.preset_distances set updated_at = '2000-01-01', distance = 60
 select ok((select updated_at > '2000-01-01' from public.users where id = 'd0000000-0000-0000-0000-000000000001'), 'usersのupdated_atが更新される');
 select ok((select updated_at > '2000-01-01' from public.rounds where id = 'd0000000-0000-0000-0000-000000000002'), 'roundsのupdated_atが更新される');
 select ok((select updated_at > '2000-01-01' from public.round_owners where round_id = 'd0000000-0000-0000-0000-000000000002' and user_id = 'd0000000-0000-0000-0000-000000000001'), 'round_ownersのupdated_atが更新される');
-select ok((select updated_at > '2000-01-01' from public.round_shooters where round_id = 'd0000000-0000-0000-0000-000000000002'), 'round_shootersのupdated_atが更新される');
-select ok((select updated_at > '2000-01-01' from public.round_shooter_events where event_id = 'd0000000-0000-0000-0000-000000000012'), 'round_shooter_eventsのupdated_atが更新される');
+select ok((select updated_at > '2000-01-01' from public.round_owner_events where event_id = 'd0000000-0000-0000-0000-000000000012'), 'round_owner_eventsのupdated_atが更新される');
 select ok((select updated_at > '2000-01-01' from public.teams where id = 'd0000000-0000-0000-0000-000000000011'), 'teamsのupdated_atが更新される');
 select ok((select updated_at > '2000-01-01' from public.team_members where team_id = 'd0000000-0000-0000-0000-000000000011'), 'team_membersのupdated_atが更新される');
 select ok((select updated_at > '2000-01-01' from public.team_invites where team_id = 'd0000000-0000-0000-0000-000000000011'), 'team_invitesのupdated_atが更新される');

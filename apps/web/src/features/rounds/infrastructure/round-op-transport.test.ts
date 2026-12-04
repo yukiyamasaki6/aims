@@ -8,7 +8,6 @@ import {
   roundCreated,
   roundDisabled,
   roundUpdated,
-  shooterAdded,
   shotCleared,
   shotRecorded,
 } from "../domain/round-op-test-helpers";
@@ -81,7 +80,6 @@ describe("createRoundOpTransport", () => {
     ["create_distance", distanceCreated()],
     ["update_distance", distanceUpdated()],
     ["disable_distance", distanceDisabled()],
-    ["add_round_shooter", shooterAdded()],
   ])("単独の操作は%sで送り、判定結果を返す", async (rpc, operation) => {
     // Given
 
@@ -95,7 +93,7 @@ describe("createRoundOpTransport", () => {
   });
 
   describe("ラウンドの作成", () => {
-    it("create_roundへ距離と射手1の操作のIDを含めて送り、作成者は送らず、jsonbの返りを判定結果として返す", async () => {
+    it("create_roundへ距離の操作のIDを含めて送り、作成者と射手の操作のIDは送らず、jsonbの返りを判定結果として返す", async () => {
       // Given
       client.rpc.mockResolvedValue({
         data: resultJson(1),
@@ -108,14 +106,13 @@ describe("createRoundOpTransport", () => {
 
       // Then
       expect(outcome).toEqual({ ok: true, results: [resultOf(1)] });
-      expect(client.rpc).toHaveBeenCalledWith("create_round", {
+      expect(client.rpc).toHaveBeenCalledExactlyOnceWith("create_round", {
         p_round_event_id: "e-round-created",
         p_id: "round-1",
         p_name: "",
         p_date: "2026-09-29",
         p_format: "indoor",
         p_bow_type: "compound",
-        p_shooter_event_id: "e-created-shooter",
         p_distances: [
           {
             distance_event_id: "e-created-d-1",
@@ -175,57 +172,6 @@ describe("createRoundOpTransport", () => {
     });
   });
 
-  it("射手の追加は、操作のIDとラウンドと数値の番号でadd_round_shooterを1回呼び、revisionの無い成功を適用された結果にする", async () => {
-    // Given
-    client.rpc.mockResolvedValue({
-      data: { revision: null, applied: true, reason: null },
-      error: null,
-      status: 200,
-    });
-
-    // When
-    const outcome = await sendRoundBatch(flight(shooterAdded(2147483647)));
-
-    // Then
-    expect(client.rpc).toHaveBeenCalledExactlyOnceWith("add_round_shooter", {
-      p_event_id: "e-shooter-added",
-      p_round_id: "round-1",
-      p_shooter_number: 2147483647,
-    });
-    expect(outcome).toEqual({
-      ok: true,
-      results: [
-        {
-          revision: null,
-          applied: true,
-          appliedFields: null,
-          hasRejectedFields: false,
-        },
-      ],
-    });
-  });
-
-  it.each(["MISSING", "DISABLED"])(
-    "射手の追加の%sの返りは、適用されない結果にする",
-    async (reason) => {
-      // Given
-      client.rpc.mockResolvedValue({
-        data: { revision: null, applied: false, reason },
-        error: null,
-        status: 200,
-      });
-
-      // When
-      const outcome = await sendRoundBatch(flight(shooterAdded()));
-
-      // Then
-      expect(outcome).toMatchObject({
-        ok: true,
-        results: [{ revision: null, applied: false }],
-      });
-    },
-  );
-
   it("矢の束は1回のRPCへ列の順で詰め、マスで指し、各矢の射手番号を数値で送り、矢のIDは送らず、revisionを同じ順で返す", async () => {
     // Given
     client.rpc.mockResolvedValue({
@@ -242,7 +188,7 @@ describe("createRoundOpTransport", () => {
         shotRecorded({
           eventId: "c",
           shotNumber: 3,
-          shooterNumber: 2147483647,
+          shooterNumber: 4,
         }),
       ),
     );
@@ -263,7 +209,7 @@ describe("createRoundOpTransport", () => {
     ).toEqual([1, 2, 3]);
     expect(
       p_shots.map((shot: { shooter_number: number }) => shot.shooter_number),
-    ).toEqual([1, 2, 2147483647]);
+    ).toEqual([1, 2, 4]);
     for (const shot of p_shots) {
       expect(shot).not.toHaveProperty("shooter_id");
       expect(shot).not.toHaveProperty("shot_id");

@@ -1,7 +1,7 @@
 import type { RoundBaseRecord } from "./round-base";
 import type { RoundConfig } from "./round-config";
 import type { RoundRevisions, RoundTables } from "./round-tables";
-import type { Distance, Shooter, Shot } from "./scorecard-types";
+import type { Distance, RoundOwner, Shot } from "./scorecard-types";
 import type { RoundStatus, SyncOperation } from "./sync-events";
 
 type Op<T extends SyncOperation["type"]> = Extract<SyncOperation, { type: T }>;
@@ -87,16 +87,6 @@ export const shotCleared = (
   ...overrides,
 });
 
-export const shooterAdded = (
-  shooterNumber = 2,
-  eventId = "e-shooter-added",
-): SyncOperation => ({
-  type: "shooter.added",
-  eventId,
-  roundId: "round-1",
-  shooterNumber,
-});
-
 export const roundCreated = (
   overrides: Partial<Op<"round.created">> = {},
 ): SyncOperation => ({
@@ -108,7 +98,6 @@ export const roundCreated = (
   format: "indoor",
   bowType: "compound",
   creatorUserId: "user-1",
-  shooterEventId: "e-created-shooter",
   distances: [
     {
       eventId: "e-created-d-1",
@@ -124,24 +113,27 @@ export const roundCreated = (
   ...overrides,
 });
 
-// 作成したばかりのラウンドの射手。作成者`user-1`が射手1である。
-const creatorShooters: Shooter[] = [{ shooter_number: 1, user_id: "user-1" }];
+// 作成したばかりのラウンドの所有者。作成者`user-1`が射手の番号1を持つ。
+const creatorOwners: RoundOwner[] = [
+  { user_id: "user-1", shooter_number: 1, name: null },
+];
 
-// 取得した状態から作る表。与える行は、全て削除済みでない行である。射手を省くと、作成者の射手1だけにする。
+// 取得した状態から作る表。与える行は、全て削除済みでない行である。所有者を省くと、作成者だけにする。
 export function roundTablesFromServer(fetched: {
   roundConfig: RoundConfig;
   status: RoundStatus;
   distances: Distance[];
   shots: Shot[];
-  shooters?: Shooter[];
+  owners?: RoundOwner[];
 }): RoundTables {
   return {
     round: {
       config: fetched.roundConfig,
       status: fetched.status,
       disabled: false,
+      readOnly: false,
     },
-    shooters: fetched.shooters ?? creatorShooters,
+    owners: fetched.owners ?? creatorOwners,
     distances: fetched.distances.map((d) => ({ ...d, disabled: false })),
     shots: fetched.shots.map((s) => ({ ...s, disabled: false })),
   };
@@ -154,7 +146,7 @@ export function roundBase(
     name?: string;
     distances?: Distance[];
     shots?: Shot[];
-    shooters?: Shooter[];
+    owners?: RoundOwner[];
     revisions?: Partial<RoundRevisions>;
   } = {},
 ): RoundBaseRecord {
@@ -169,7 +161,7 @@ export function roundBase(
       },
       distances: overrides.distances ?? [],
       shots: overrides.shots ?? [],
-      shooters: overrides.shooters,
+      owners: overrides.owners,
     }),
     revisions: { round: 1, distances: {}, shots: {}, ...overrides.revisions },
   };

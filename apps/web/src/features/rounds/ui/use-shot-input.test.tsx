@@ -2,7 +2,7 @@ import { renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { RoundState } from "../domain/round-tables";
-import type { Distance, Shooter, Shot } from "../domain/scorecard-types";
+import type { Distance, RoundOwner, Shot } from "../domain/scorecard-types";
 import type { Pointer } from "../domain/shot-pointer";
 import type { SyncOperation } from "../domain/sync-events";
 import { createFakeRoundProcedures } from "./round-stores-test-helpers";
@@ -14,7 +14,7 @@ const distance: Distance = {
   id: "d-1",
   position_key: "a",
   distance: 70,
-  total_ends: 6,
+  total_ends: 12,
   arrows_per_end: 3,
   target_face_id: "face-1",
   is_marked: true,
@@ -24,11 +24,11 @@ function cell(endNumber: number, shotNumber: number) {
   return { distanceId: "d-1", endNumber, shotNumber };
 }
 
-// 射手1は別の所有者、射手2は利用者に紐づかない射手、射手3は認証中の利用者`user-1`の所有者である。
-const shooters: Shooter[] = [
-  { shooter_number: 1, user_id: "user-other" },
-  { shooter_number: 2, user_id: null },
-  { shooter_number: 3, user_id: "user-1" },
+// 番号1は別の所有者、番号3は認証中の利用者`user-1`が持ち、番号2はどの所有者も持たない。
+const owners: RoundOwner[] = [
+  { user_id: "user-other", shooter_number: 1, name: "佐藤" },
+  { user_id: "user-1", shooter_number: 3, name: "わたなべ" },
+  { user_id: "user-numberless", shooter_number: null, name: "鈴木" },
 ];
 
 function shot(endNumber: number, shotNumber: number, shooterNumber = 3): Shot {
@@ -49,8 +49,8 @@ function setup(
     distances?: Distance[];
     history?: Partial<ScoreHistory>;
     shots?: Shot[];
-    // 取り消した矢を含むマスの射手。省くと、生きている矢の射手にする。
-    cellShooters?: Shot[];
+    // 選んでいる射手の番号。
+    chosen?: number;
     resultShots?: Shot[];
     procedures?: ReturnType<typeof createFakeRoundProcedures>;
   } = {},
@@ -62,6 +62,7 @@ function setup(
       ({ shots: options.resultShots ?? [] }) as RoundState,
   );
   const setPointer = vi.fn();
+  const setChosen = vi.fn();
   const history = {
     canUndo: false,
     canRedo: false,
@@ -81,8 +82,9 @@ function setup(
       useShotInput({
         distances: options.distances ?? [distance],
         shots: options.shots ?? [],
-        shooters,
-        cellShooters: options.cellShooters ?? options.shots ?? [],
+        owners,
+        chosen: options.chosen,
+        setChosen,
         pointer: options.pointer === undefined ? cell(1, 1) : options.pointer,
         setPointer,
         append,
@@ -90,7 +92,7 @@ function setup(
       }),
     { wrapper },
   );
-  return { input: result.current, append, history, setPointer };
+  return { input: result.current, append, history, setPointer, setChosen };
 }
 
 describe("useShotInput", () => {
@@ -169,12 +171,13 @@ describe("useShotInput", () => {
     expect(setPointer).toHaveBeenCalledWith(cell(1, 2));
   });
 
-  it("紐づかない射手のマスを直すと、同じ射手の記録を積む", () => {
+  it("どの所有者も持たない番号の矢のマスを、別の番号を選んだまま直すと、矢の番号の記録を積む", () => {
     // Given
     const { input, append } = setup({
       pointer: cell(1, 2),
       shots: [shot(1, 2, 2)],
       resultShots: [shot(1, 2, 2)],
+      chosen: 4,
     });
 
     // When
@@ -188,64 +191,126 @@ describe("useShotInput", () => {
     });
   });
 
-  it("矢を取り消したマスへ書くと、そのマスの射手の記録を積み、前の状態は空にする", () => {
+  it("空のマス(取り消し済みのマスを含む)へ書くと、選択の番号の記録を積み、前の状態は空にする", () => {
     // Given
+    // 取り消した矢のマスは、画面の矢には無い。
     const { input, append, history } = setup({
       pointer: cell(1, 2),
       shots: [],
-      cellShooters: [shot(1, 2, 2)],
+      chosen: 4,
     });
 
     // When
     input.handleScore("9", 9);
 
     // Then
-    expect(append.mock.calls[0][0]).toMatchObject({ shooterNumber: 2 });
+    expect(append.mock.calls[0][0]).toMatchObject({ shooterNumber: 4 });
     expect(history.recordHistory).toHaveBeenCalledWith(
       expect.objectContaining({ before: { alive: false } }),
     );
   });
 
-  it("番号を持たない所有者が一度も記録していないマスへ書いても、何も積まない", () => {
+  it("番号を持たない所有者が選ばずに空のマスへ書くと、射手1の記録を積む", () => {
     // Given
-    // 認証中の利用者が番号を持たないと、一度も記録していないマスの射手は無い。
     const procedures = createFakeRoundProcedures();
     procedures.recordUserId.mockReturnValue("user-numberless");
-    const { input, append, history } = setup({ procedures });
+    const { input, append } = setup({ procedures });
 
     // When
     input.handleScore("10", 10);
 
     // Then
+    expect(append.mock.calls[0][0]).toMatchObject({
+      type: "shot.recorded",
+      shooterNumber: 1,
+    });
+  });
+
+  it("矢のあるマスを指して射手を変えると、選択を変え、点数が同じで番号だけ違う記録を1件積んで、取り消しの列へ記録する", () => {
+    // Given
+    const { input, append, history, setChosen, setPointer } = setup({
+      pointer: cell(1, 2),
+      shots: [shot(1, 2)],
+    });
+
+    // When
+    input.handleShooterChange(2);
+
+    // Then
+    expect(setChosen).toHaveBeenCalledWith(2);
+    expect(append).toHaveBeenCalledTimes(1);
+    expect(append.mock.calls[0][0]).toMatchObject({
+      type: "shot.recorded",
+      endNumber: 1,
+      shotNumber: 2,
+      scoreStr: "10",
+      scoreInt: 10,
+      shooterNumber: 2,
+    });
+    expect(history.recordHistory).toHaveBeenCalledExactlyOnceWith({
+      ...cell(1, 2),
+      before: { alive: true, scoreStr: "10", scoreInt: 10, shooterNumber: 3 },
+      after: { alive: true, scoreStr: "10", scoreInt: 10, shooterNumber: 2 },
+    });
+    expect(setPointer).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["矢と同じ番号を選ぶ", cell(1, 2), 3],
+    ["空のマスを指して番号を選ぶ", cell(1, 1), 2],
+    ["何も指さずに番号を選ぶ", null, 2],
+  ])("%sと、選択だけを変え、何も積まない", (_name, pointer, number) => {
+    // Given
+    const { input, append, history, setChosen } = setup({
+      pointer,
+      shots: [shot(1, 2)],
+    });
+
+    // When
+    input.handleShooterChange(number);
+
+    // Then
+    expect(setChosen).toHaveBeenCalledWith(number);
     expect(append).not.toHaveBeenCalled();
     expect(history.recordHistory).not.toHaveBeenCalled();
   });
 
   it.each([
-    ["戻る", "handleUndo", "undo", "7"],
-    ["進む", "handleRedo", "redo", "9"],
-  ] as const)(
-    "%sと、取り消しの列の射手の記録を積む",
-    (_name, handle, take, scoreStr) => {
+    ["矢のあるマス", cell(1, 2), [[2]]],
+    ["空のマス", cell(1, 1), []],
+  ])(
+    "%sを選ぶと、そのマスを指し、矢があれば選択をその番号にする",
+    (_name, target, chosenCalls) => {
       // Given
-      // マスの射手は、列を積んだ後に射手3へ変わっている。
+      const { input, append, setPointer, setChosen } = setup({
+        shots: [shot(1, 2, 2)],
+      });
+
+      // When
+      input.selectCell(target);
+
+      // Then
+      expect(setPointer).toHaveBeenCalledWith(target);
+      expect(setChosen.mock.calls).toEqual(chosenCalls);
+      expect(append).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["戻る", "handleUndo", "undo", 3],
+    ["進む", "handleRedo", "redo", 2],
+  ] as const)(
+    "番号の付け替えを%sと、その状態の番号の記録を積み、指すマスと選択が従う",
+    (_name, handle, take, shooterNumber) => {
+      // Given
+      const alive = { alive: true as const, scoreStr: "10", scoreInt: 10 };
       const entry = {
         ...cell(1, 2),
-        before: {
-          alive: true as const,
-          scoreStr: "7",
-          scoreInt: 7,
-          shooterNumber: 2,
-        },
-        after: {
-          alive: true as const,
-          scoreStr: "9",
-          scoreInt: 9,
-          shooterNumber: 2,
-        },
+        before: { ...alive, shooterNumber: 3 },
+        after: { ...alive, shooterNumber: 2 },
       };
-      const { input, append } = setup({
-        shots: [shot(1, 2, 3)],
+      const { input, append, setPointer, setChosen } = setup({
+        shots: [shot(1, 2, 4)],
         history: { [take]: vi.fn(() => entry) },
       });
 
@@ -255,9 +320,11 @@ describe("useShotInput", () => {
       // Then
       expect(append.mock.calls[0][0]).toMatchObject({
         type: "shot.recorded",
-        scoreStr,
-        shooterNumber: 2,
+        scoreStr: "10",
+        shooterNumber,
       });
+      expect(setPointer).toHaveBeenCalledWith(cell(1, 2));
+      expect(setChosen).toHaveBeenCalledExactlyOnceWith(shooterNumber);
     },
   );
 
@@ -282,7 +349,7 @@ describe("useShotInput", () => {
     expect(setPointer).not.toHaveBeenCalled();
   });
 
-  it("戻ると、前の状態でそのマスを上書きする操作を積み、そのマスを指す", () => {
+  it("矢の無い状態へ戻ると、そのマスのクリアを積んでそのマスを指し、選択は変えない", () => {
     // Given
     const entry = {
       ...cell(1, 2),
@@ -294,7 +361,7 @@ describe("useShotInput", () => {
         shooterNumber: 3,
       },
     };
-    const { input, append, setPointer } = setup({
+    const { input, append, setPointer, setChosen } = setup({
       history: { undo: vi.fn(() => entry) },
     });
 
@@ -308,6 +375,7 @@ describe("useShotInput", () => {
       shotNumber: 2,
     });
     expect(setPointer).toHaveBeenCalledWith(cell(1, 2));
+    expect(setChosen).not.toHaveBeenCalled();
   });
 
   it("空のマスを指しているときのクリアは、何も積まず、履歴も指すマスも変えない", () => {

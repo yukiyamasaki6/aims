@@ -54,8 +54,7 @@ declare
 begin
   insert into public.rounds (id, name, date, created_at, format, bow_type, status, disabled_at)
   values (v_round, p_alias, p_date, p_created, p_format, p_bow_type, p_status, case when p_disabled then p_created end);
-  insert into public.round_owners (round_id, user_id) values (v_round, pg_temp.id(p_owner));
-  insert into public.round_shooters (round_id, shooter_number, user_id) values (v_round, 1, pg_temp.id(p_owner));
+  insert into public.round_owners (round_id, user_id, shooter_number) values (v_round, pg_temp.id(p_owner), 1);
   for v_row in select e.v from jsonb_array_elements(p_distances) with ordinality as e(v, n) order by e.n loop
     insert into public.distances (round_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, disabled_at)
     values (v_round, v_row ->> 'k', (v_row ->> 'd')::int, v_ends, v_arrows, pg_temp.face(v_row ->> 'f'),
@@ -407,12 +406,10 @@ select is(
 
 reset role;
 -- Y: 位置の順と違う順で作った屋外12エンド×3射の距離。先頭の距離は無効で、3番目の位置の距離は矢がない。
--- Yの射手は、番号1が名前のあるS、番号2が名前を決めていないN、番号3が利用者に紐づかない射手である。
+-- Yの射手は、番号1が名前のあるSで、番号2が名前を決めていないN、番号3はどの所有者も持たない。
 insert into public.rounds (id, name, date, format, bow_type, status)
 values (pg_temp.id('Y'), '大会,"午後"', '2026-07-20', 'outdoor', 'compound', 'completed');
-insert into public.round_owners (round_id, user_id) values (pg_temp.id('Y'), pg_temp.id('S')), (pg_temp.id('Y'), pg_temp.id('N'));
-insert into public.round_shooters (round_id, shooter_number, user_id) values
-  (pg_temp.id('Y'), 1, pg_temp.id('S')), (pg_temp.id('Y'), 2, pg_temp.id('N')), (pg_temp.id('Y'), 3, null);
+insert into public.round_owners (round_id, user_id, shooter_number) values (pg_temp.id('Y'), pg_temp.id('S'), 1), (pg_temp.id('Y'), pg_temp.id('N'), 2);
 insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id, disabled_at) values
   ('e1000000-0000-0000-0000-000000000003', pg_temp.id('Y'), '3', 30, 12, 3, pg_temp.face('80'), null),
   ('e1000000-0000-0000-0000-000000000001', pg_temp.id('Y'), '1', 90, 12, 3, pg_temp.face('122'), now()),
@@ -431,8 +428,8 @@ from (values
 select pg_temp.mk('Z', 'S', '2026-07-19', '2026-07-19 09:00+00', 'outdoor', 'recurve', '[]');
 select pg_temp.mk('W', 'S', '2026-07-01', '2026-07-01 09:00+00', 'outdoor', 'recurve',
   '[{"k":"1","d":70,"f":"122","t":6},{"k":"2","d":50,"f":"80","t":2},{"k":"3","d":30,"f":"80","t":1}]');
-insert into public.round_owners (round_id, user_id) values (pg_temp.id('W'), pg_temp.id('O'));
-update public.round_shooters set user_id = pg_temp.id('O') where round_id = pg_temp.id('W') and shooter_number = 1;
+update public.round_owners set shooter_number = null where round_id = pg_temp.id('W') and user_id = pg_temp.id('S');
+insert into public.round_owners (round_id, user_id, shooter_number) values (pg_temp.id('W'), pg_temp.id('O'), 1);
 create temp table re_w as select pg_temp.did('W', '2') as second, pg_temp.did('W', '3') as third;
 grant select on re_w to authenticated;
 set local role authenticated;
@@ -485,7 +482,7 @@ select is(
     'W#1 1-1 1 Oka', 'W#1 1-2 1 Oka', 'W#1 1-3 1 Oka', 'W#1 1-4 1 Oka', 'W#1 1-5 1 Oka', 'W#1 1-6 1 Oka',
     'W#2 1-1 1 Oka', 'W#2 1-2 1 Oka', 'W#3 1-1 1 Oka'
   ],
-  'ラウンド単位の矢は射手の番号と名前を矢ごとに持ち、名前のない利用者と紐づかない射手の名前はnullで、ラウンドをまたいで名前が混ざらない'
+  'ラウンド単位の矢は射手の番号と名前を矢ごとに持ち、名前のない利用者と持ち主の無い番号の名前はnullで、ラウンドをまたいで名前が混ざらない'
 );
 
 select is(
@@ -494,7 +491,7 @@ select is(
     '大会,"午後"#1 2-1 1 Saki', '大会,"午後"#1 2-3 2 (null)', '大会,"午後"#1 10-1 3 (null)', '大会,"午後"#1 10-3 1 Saki',
     'W#2 1-1 1 Oka', 'W#2 1-2 1 Oka', 'W#3 1-1 1 Oka'
   ],
-  '距離単位の矢は射手の番号と名前を矢ごとに持ち、名前のない利用者と紐づかない射手の名前はnullで、ラウンドをまたいで名前が混ざらない'
+  '距離単位の矢は射手の番号と名前を矢ごとに持ち、名前のない利用者と持ち主の無い番号の名前はnullで、ラウンドをまたいで名前が混ざらない'
 );
 
 select ok(

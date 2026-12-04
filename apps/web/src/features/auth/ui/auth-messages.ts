@@ -78,9 +78,9 @@ export const authMessages = {
     deleteAccountTitle: "アカウント削除",
     deleteAccountIrreversible: "アカウントを削除すると元に戻せません。",
     deleteAccountItemRelated:
-      "アカウントに関連するラウンド・プリセットが削除されます",
+      "ほかのユーザーと共有していないラウンドと、プリセットが削除されます",
     deleteAccountItemOthersRemain:
-      "ラウンドに他の編集可能な利用者がいる場合は削除されません",
+      "ほかのユーザーと共有しているラウンドは、矢の記録とともに残ります",
     deleteAccountItemDuration: "削除には時間がかかる場合があります",
     deleteAccountPrompt:
       "内容を確認して、削除する場合はボタンを押してください。",

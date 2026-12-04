@@ -64,12 +64,9 @@ insert into auth.users (id) values (pg_temp.id('E')), (pg_temp.id('N'));
 insert into public.rounds (id, name, date, format, bow_type) values
   (pg_temp.id('R1'), 'Rev Outdoor', '2026-01-01', 'outdoor', 'recurve'),
   (pg_temp.id('R2'), 'Rev Field', '2026-01-01', 'field', 'recurve');
-insert into public.round_owners (round_id, user_id) values
-  (pg_temp.id('R1'), pg_temp.id('E')),
-  (pg_temp.id('R2'), pg_temp.id('E'));
-insert into public.round_shooters (round_id, shooter_number, user_id) values
-  (pg_temp.id('R1'), 1, pg_temp.id('E')),
-  (pg_temp.id('R2'), 1, pg_temp.id('E'));
+insert into public.round_owners (round_id, user_id, shooter_number) values
+  (pg_temp.id('R1'), pg_temp.id('E'), 1),
+  (pg_temp.id('R2'), pg_temp.id('E'), 1);
 insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked) values
   (pg_temp.id('D1'), pg_temp.id('R1'), 'a', 70, 6, 6, pg_temp.face(), true),
   (pg_temp.id('D2'), pg_temp.id('R1'), 'b', 50, 6, 6, pg_temp.face(), true);
@@ -81,12 +78,12 @@ select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
 -- 返り値: ラウンド・距離
 -- ============================================================
 select is(
-  public.create_round(pg_temp.ev(35), pg_temp.id('RN'), 'Rev New', '2026-01-01', 'outdoor', 'recurve', '[]'::jsonb, pg_temp.ev(990)),
+  public.create_round(pg_temp.ev(35), pg_temp.id('RN'), 'Rev New', '2026-01-01', 'outdoor', 'recurve', '[]'::jsonb),
   '{"revision":1,"applied":true,"reason":null}'::jsonb,
   'create_roundは作成のrevision 1を返す'
 );
 select is(
-  public.create_round(pg_temp.ev(35), pg_temp.id('RN'), 'Rev New', '2026-01-01', 'outdoor', 'recurve', '[]'::jsonb, pg_temp.ev(990)),
+  public.create_round(pg_temp.ev(35), pg_temp.id('RN'), 'Rev New', '2026-01-01', 'outdoor', 'recurve', '[]'::jsonb),
   '{"revision":1,"applied":true,"reason":null}'::jsonb,
   'create_roundの同じevent_idの再送は、作成のrevision 1を返す'
 );

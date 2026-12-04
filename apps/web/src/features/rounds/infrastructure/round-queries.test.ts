@@ -141,10 +141,13 @@ const round = {
   bow_type: "recurve",
   status: "completed",
   revision: 3,
-  round_owners: [{ user_id: "user-1" }],
-  round_shooters: [
-    { shooter_number: 1, user_id: "user-1" },
-    { shooter_number: 2, user_id: null },
+  owners: [
+    {
+      user_id: "user-1",
+      shooter_number: 1,
+      created_at: "2026-09-15T00:00:00+00:00",
+      users: { name: "わたなべ" },
+    },
   ],
   distances: [
     {
@@ -168,7 +171,7 @@ function face(id: string) {
 }
 
 describe("roundDetail", () => {
-  it("ラウンド(全ての所有者・射手の行・距離・射手番号を持つ記録を含む)だけを所有者で絞らずに1回取得し、矢のIDは取得しない", async () => {
+  it("ラウンド(射手の番号と名前を持つ全ての所有者・距離・射手番号を持つ記録を含む)だけを所有者で絞らずに1回取得し、矢のIDは取得しない", async () => {
     // Given
     const database = makeDatabase({ rounds: ok(round), target_faces: ok([]) });
 
@@ -181,7 +184,7 @@ describe("roundDetail", () => {
       {
         table: "rounds",
         columns:
-          "id, name, date, format, bow_type, status, revision, round_owners(user_id, created_at, users(name)), round_shooters(shooter_number, user_id), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, revision, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, revision, disabled_at))",
+          "id, name, date, format, bow_type, status, revision, owners:round_owners(user_id, shooter_number, created_at, users(name)), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, revision, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, revision, disabled_at))",
         filters: [
           { op: "eq", column: "id", value: "round-1" },
           { op: "is", column: "disabled_at", value: null },
@@ -315,7 +318,7 @@ describe("roundDetails", () => {
 
   const notDisabled = { op: "is", column: "disabled_at", value: null };
   const ownedColumns =
-    "id, name, date, format, bow_type, status, revision, round_owners(user_id), round_shooters(shooter_number, user_id), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, revision, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, revision, disabled_at))";
+    "id, name, date, format, bow_type, status, revision, owners:round_owners(user_id, shooter_number, created_at, users(name)), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, revision, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, revision, disabled_at))";
   const distanceOrders = [
     { column: "position_key", referencedTable: "distances" },
     { column: "id", referencedTable: "distances" },

@@ -17,10 +17,13 @@ import { KeypadButtons } from "./keypad-buttons";
 import { KeypadPanel } from "./keypad-panel";
 import { ReadOnlyRoundConfig, RoundConfigPanel } from "./round-config-panel";
 import { RoundDetailFrame } from "./round-detail-frame";
+import { RoundMembersDialog, useMembersDialog } from "./round-members-dialog";
 import { RoundMenu } from "./round-menu";
 import { RoundNameEditor } from "./round-name-editor";
+import { RoundShareButton } from "./round-share-button";
 import { RoundSummaryBar } from "./round-summary-bar";
 import { SavePresetDialog } from "./save-preset-dialog";
+import { ShooterSelect } from "./shooter-select";
 import { type ScorecardModel, useScorecard } from "./use-scorecard";
 
 export function ScorecardClient({
@@ -34,9 +37,11 @@ export function ScorecardClient({
   append: (operation: SyncOperation) => RoundState;
 }) {
   const model = useScorecard({ roundId, screen, append });
+  // 所有者のダイアログは、ヘッダーの共有のボタンと、射手の選択欄の「射手を登録」から開く。
+  const members = useMembersDialog();
   const { sync, keypad, targetFaces } = model;
   // 読むだけのときは、ラウンドを変える操作と、テンキー、完了の帯を出さない。
-  const { roundConfig, distances, shots, readOnly } = sync.state;
+  const { shots, readOnly } = sync.state;
   // テンキーは指すマスがあるか、格納の待ち(直近の距離を保持)のときだけ付く。一度も指していないときは距離が無く、付かない。
   const keypadButtons = keypad.keypadDistance && (
     <KeypadButtons
@@ -50,6 +55,10 @@ export function ScorecardClient({
     />
   );
 
+  const shooterSelect = keypad.keypadDistance && (
+    <ShooterSelect input={model.input} onManage={members.openDialog} />
+  );
+
   return (
     // h-fullにすることで、この行の高さがヘッダーの下の本文領域の高さ
     // （--app-heightからヘッダー分を除いた高さ）に一致する。KeypadPanelはこの行の
@@ -59,29 +68,8 @@ export function ScorecardClient({
     // スクロール領域（<main>）の外に置き、<main>がその間の高さで内部スクロール
     // する。<main>の矩形が、行が見える範囲そのものになる。
     <RoundDetailFrame
-      title={
-        readOnly ? (
-          roundConfig.name
-        ) : (
-          <RoundNameEditor
-            roundId={roundId}
-            config={roundConfig}
-            enqueue={sync.append}
-          />
-        )
-      }
-      actions={
-        <>
-          <SavePresetDialog
-            roundName={roundConfig.name}
-            format={roundConfig.format}
-            bowType={roundConfig.bowType}
-            distances={distances}
-            targetFaces={targetFaces}
-          />
-          {!readOnly && <RoundMenu roundId={roundId} />}
-        </>
-      }
+      title={<ScorecardTitle model={model} />}
+      actions={<ScorecardActions model={model} onShare={members.openDialog} />}
     >
       <div data-hydrated={model.hydrated} className="@container flex h-full">
         <div className="flex min-w-0 flex-1 flex-col">
@@ -98,7 +86,9 @@ export function ScorecardClient({
           {readOnly ? (
             <ReadOnlyOwners names={sync.state.ownerNames} />
           ) : (
-            <ScorecardBottom model={model}>{keypadButtons}</ScorecardBottom>
+            <ScorecardBottom model={model} shooterSelect={shooterSelect}>
+              {keypadButtons}
+            </ScorecardBottom>
           )}
         </div>
         {!readOnly && keypad.isLandscape && (
@@ -106,12 +96,75 @@ export function ScorecardClient({
             open={keypad.keypadOpen}
             onNodeChange={keypad.setKeypadNode}
             onClose={keypad.closeKeypad}
+            shooterSelect={shooterSelect}
           >
             {keypadButtons}
           </KeypadPanel>
         )}
+        {!readOnly && <ScorecardMembers model={model} dialog={members} />}
       </div>
     </RoundDetailFrame>
+  );
+}
+
+// ヘッダーのラウンド名。読むだけでなければ編集できる。
+function ScorecardTitle({ model }: { model: ScorecardModel }) {
+  const { sync } = model;
+  const { roundConfig, readOnly } = sync.state;
+  if (readOnly) return roundConfig.name;
+  return (
+    <RoundNameEditor
+      roundId={model.roundId}
+      config={roundConfig}
+      enqueue={sync.append}
+    />
+  );
+}
+
+function ScorecardMembers({
+  model,
+  dialog,
+}: {
+  model: ScorecardModel;
+  dialog: ReturnType<typeof useMembersDialog>;
+}) {
+  const { owners } = model.sync.state;
+  return (
+    <RoundMembersDialog
+      open={dialog.open}
+      onOpenChange={dialog.onOpenChange}
+      roundId={model.roundId}
+      owners={owners}
+    />
+  );
+}
+
+// ヘッダーの操作。プリセット保存と、(読むだけでなければ)共有とラウンドのメニュー。
+function ScorecardActions({
+  model,
+  onShare,
+}: {
+  model: ScorecardModel;
+  onShare: () => void;
+}) {
+  const { sync, targetFaces } = model;
+  const { roundConfig, distances, owners, readOnly } = sync.state;
+  return (
+    <>
+      <SavePresetDialog
+        roundName={roundConfig.name}
+        format={roundConfig.format}
+        bowType={roundConfig.bowType}
+        distances={distances}
+        targetFaces={targetFaces}
+      />
+      {!readOnly && (
+        <>
+          <RoundShareButton onClick={onShare} />
+          <RoundMenu roundId={model.roundId} shared={owners.length > 1} />
+        </>
+      )}
+    </>
   );
 }
 
@@ -131,15 +184,18 @@ function ReadOnlyOwners({ names }: { names: string[] }) {
 // 完了の帯と、縦向きのテンキー。
 function ScorecardBottom({
   model,
+  shooterSelect,
   children,
 }: {
   model: ScorecardModel;
+  shooterSelect: ReactNode;
   children: ReactNode;
 }) {
   const { status, distances, shots } = model.sync.state;
   return (
     <BottomFrame
       keypad={model.keypad}
+      shooterSelect={shooterSelect}
       completeBar={
         <CompleteRoundBar
           status={status}

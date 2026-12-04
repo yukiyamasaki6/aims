@@ -106,7 +106,7 @@ CSV出力のダイアログと状態は[出力の設計](../export/design.md)に
   - 測定: `useCardFit`が、描画の前(`useLayoutEffect`)に行の幅と文字の幅を測り、行の幅の変化(`ResizeObserver`)とフォントの読み込み後に測り直す。測定の前(サーバーの描画、測定できない環境)は、合計点・日付・ラウンド名だけを出す(行の高さは固定なので変わらない)。
 - 戻ったときの表示、端末での除外、0件の文言(`historyEmpty`)、続きの取得の扱いは、距離単位でもラウンド単位と同じである。末尾の文言は、距離単位だけ`historyEndDistance`にする。除外はラウンドのIDで行い、除くラウンドの距離は全て出さない。
 - パネルが閉じている間は、未適用の編集を利用せず、入力値と導出されるフィルターは有効であり続ける。パネルを開くたびに、入力値(オフのときの絞り込む距離も含む)から編集中の値を作る。表示するラウンドは、開閉で変わらない。
-- 種別と弓種は、それぞれ共通の`Select`(`components/ui/select.tsx`)の単一選択で、未選択の表示は「指定なし」(`null`)で、絞り込みなしである。`Select`の値は文字列のため、指定なしを表す定数の値を選択肢の1つとして渡し、`null`との写しは`history-nullable-select.tsx`(UI層。種別・弓種・得点順の3か所が使う`NullableSelect`)の1か所に置く。選択肢の表示名は画面の既存の表記(`formatOption`、`bowTypeOption`)を使う。点数一覧に「すべて」の選択肢は持たない。
+- 種別と弓種は、それぞれ共通の`Select`(`components/ui/select.tsx`)の単一選択で、未選択の表示は「指定なし」(`null`)で、絞り込みなしである。`Select`の値は文字列のため、指定なしを表す定数の値を選択肢の1つとして渡し、`null`との写しは`nullable-select.tsx`(UI層。点数一覧の指定なしを持つ単一選択の欄と、所有者のダイアログの「チーム」の欄(`rounds/detail`)が使う`NullableSelect`)の1か所に置く。選択肢の表示名は画面の既存の表記(`formatOption`、`bowTypeOption`)を使う。点数一覧に「すべて」の選択肢は持たない。
 - 絞り込みの期間は開始日と終了日の2つの日付の入力(`type="date"`)、得点の範囲は最低点と最高点の2つの数字の入力(項目名は「開始日」「終了日」「最低点」「最高点」)で、どれも空が指定なしである。得点の入力は`type="number"`にしない。`-`や`e`などの途中の入力はブラウザが空として返し、指定なしと区別できず、不正であることを示せないため、文字列として受けて検証する(数字キーボードは`inputMode="numeric"`で出す)。
 - パネル内の値は、パネルの部品(`history-filter-form.tsx`)が1つの編集中の値(`HistoryFilterDraft`)としてまとめて持つ。種別・弓種・日付順・得点順・単位は入力値と同じ型の値、期間の2つの入力と、単位ごと(ラウンド・距離)の得点の2つの入力は入力途中の文字(`HistoryRangeDraft`)、ラウンド構成(`distances`)と絞り込む距離(`distanceRow`)は、距離のダイアログで確定した検証済みの行(`HistoryDistanceRow`の配列と、`HistoryDistanceRow`か`null`)である。単位を切り替えても、単位ごとの得点の入力途中の文字は編集中の値に残る。編集中の値は、パネルを開いたときに入力値から作り(`historyFilterDraftOf`)、閉じると破棄する。入力欄の部品(`history-range-fields.tsx`、`history-distance-fields.tsx`)は値を持たず、値を受けて変更を返すだけである(距離のダイアログだけは、確定までの入力の文字とエラーを自身の`useState`で持つ)。入力の欄を離れる(blur)・Enterでは検証も反映もせず、共通の`Input`の既存の規則(変換中でないEnterはフォーカスを外すだけ)のままである。入力の要素は取得の状態によらず同じ要素で描き続ける。
 - 「検索」は、編集中の値を入力値に確定する。1つの処理(`historyInputOfDraft(draft, base)`。`base`は現在の入力値)が、既存の検証(`historyRangeOf`)を呼んで期間と、表示している単位の得点の範囲を検証する。もう一方の単位の得点の範囲は検証せず、`base`の値のまま入力値に残す(その単位を表示して検索するまで、編集中の文字は反映しない)。距離(ラウンド構成と絞り込む距離)は、ダイアログの確定のときに検証済みなので、検索では検証せず、そのまま入力値にする。範囲が正しければ、新しい入力値を返し、画面は入力値を更新して記憶へ書き、縦長ではパネルを閉じ、横長では開いたままにする。取得し直すかは、導出されるフィルターが変わるかで決まり(次の項)、使わない単位の得点の範囲・ラウンド構成・距離の指定だけを変えた検索では取得し直さない。範囲が不正なら、入力値を変えず、記憶へ書かず、取得もせず、パネルを開いたままにして、エラーを返す。エラーは該当の入力の近くに原因ごとの文言で出し(日付・得点の組の下)、入力した文字は直るまで残す。原因は、日付の不正、開始日が終了日より後、点数の不正、最低点が最高点より大きいの4つである。範囲のエラーは検索を押したときにだけ出し、入力を直したり別の操作をしても、次に検索を押すまで更新しない(直した欄のエラーも、検索を押すまで残る)。ただし、表示単位を切り替えるときは、得点の範囲のエラーを消す(切り替えた先の得点の欄は、エラーのない状態から始まる。期間は単位によらず共通なので、期間のエラーは残る。下書きの文字は残す)。距離のエラーも同じ規則で、距離のダイアログの確定のボタンを押したときにだけ出し、次にそのボタンを押すまで更新しない。リセットは編集中の値を既定(両単位の得点の範囲を空、ラウンド構成を空、絞り込む距離を指定なし)に戻し、範囲のエラーも消す。入力値は変えない。検索せずに閉じた変更とエラーは破棄される。
@@ -235,7 +235,7 @@ CSV出力のダイアログと状態は[出力の設計](../export/design.md)に
   - `shots`・`shot_events`: 自分のラウンドは`owned_round_ids()`の集合、それ以外は`private.team_rounds`で1行ずつ判定する(`rounds/sharing`)。
   - `owned_round_ids`と`private.team_rounds`は`round_owners`・`team_members`だけを持ち主の権限で読み、`distances`は`rounds`を辿り、`rounds`は`SECURITY DEFINER`の`can_read_round`を呼ぶため、ポリシーは循環しない。
   - 矢の`round_id`と距離のラウンドは、`(round_id, distance_id)`の複合外部キーが一致させる。矢の読める範囲は、距離のラウンドを読めることと同じである。削除済み(`disabled_at`)の行の扱いはポリシーに無い。
-  - `round_owners`・`round_shooters`・`round_events`・`distance_events`・`round_shooter_events`は`can_read_round`を直接呼ぶ。このため、表によってポリシーの書き方が3通りある。
+  - `round_owners`・`round_events`・`distance_events`・`round_owner_events`は`can_read_round`を直接呼ぶ。このため、表によってポリシーの書き方が3通りある。
   - 書き込みは`SECURITY DEFINER`のRPCが表を持つ`postgres`として行い、RLSを通らないため影響しない。`authenticated`の表の権限はSELECTだけで変えない。
 - 索引の2文には、それぞれ直前の行に`-- squawk-ignore require-concurrent-index-creation`を書き、その上に理由のコメントを書く(配置先: `20261127010005_history.sql`)。理由: `create index concurrently`はトランザクションの中で使えず、索引と関数を1つのトランザクションで原子的に適用するため。書き込みの停止は`lock_timeout`で上限を付け、作成時間は合成データ(距離約9万行)で数十ミリ秒だった。`pnpm lint:sql`(squawk)は、この2文を無視の指定なしでは`require-concurrent-index-creation`で失敗し、指定すると通る(同じ形の下書きで確かめた。`CREATE OR REPLACE FUNCTION`は検出されない)。
 - 条件の評価の順(事実。PostgreSQL 16の実行計画):
@@ -336,11 +336,11 @@ CREATE OR REPLACE FUNCTION public.history_rounds(p_format text, p_bow_type text,
 $$;
 ```
 
-- 絞り込みの基準は所有者である(要件。射手の番号を持たない所有者のラウンドも出る)。対象のラウンドは、`p_owner_ids`の利用者の`round_owners`を`round_owners(user_id)`の索引で引き、ラウンドごとに読める範囲を判定する(「所有者の権限での読み取り」)。チームとメンバーの関係はDBで調べず、画面が選んだ人のIDの配列を送る。配列の中身は検証せず、読める範囲の外のラウンドは返らない。
+- 絞り込みの基準は所有者である(要件。番号を持たない所有者のラウンドも出る)。対象のラウンドは、`p_owner_ids`の利用者の`round_owners`を`round_owners(user_id)`の索引で引き、ラウンドごとに読める範囲を判定する(「所有者の権限での読み取り」)。チームとメンバーの関係はDBで調べず、画面が選んだ人のIDの配列を送る。配列の中身は検証せず、読める範囲の外のラウンドは返らない。
 - `rounds_list`・`distances_list`・`rounds_export`・`distances_export`は、今の引数の末尾に`p_owner_ids uuid[] DEFAULT NULL`を足し、`history_rounds`の呼び出しに渡す。`rounds_export`・`distances_export`の項目(`p_ids`ありの続きを含む)は、`history_rounds`を通さず、項目ごとにそのラウンドを引いて、無効でない・完了・読める範囲を判定する。
 - `rounds_list`の各ラウンドに`owned`(`exists (select 1 from round_owners ro where ro.round_id = page.id and ro.user_id = auth.uid())`)と`owner_names`を、`distances_list`の各件に`owner_names`を足す。`owner_names`は`(select coalesce(jsonb_agg(u.name order by ro.created_at, ro.user_id), '[]'::jsonb) from round_owners ro join users u on u.id = ro.user_id where ro.round_id = <ラウンドのID> and u.name is not null)`である(名前を決めた所有者の名前を、所有者に加わった順に並べる。番号を持たない所有者も含む)。
-- 出力の関数は、矢の配列の各要素の末尾に、矢の射手の番号と、その射手に結び付く利用者の今の名前を足す(`rounds/export`)。
-- 画面の項目: `RoundListItem`に`ownerNames: string[]`と`owned: boolean`、`DistanceListItem`に`ownerNames`を足す。ホームの項目(`localRoundsList`)は`ownerNames: []`、`owned: true`である。
+- 出力の関数は、矢の配列の各要素の末尾に、矢の射手の番号と、その番号を持つ所有者の今の名前を足す(`rounds/export`)。
+- 画面の項目: `RoundListItem`に`ownerNames: string[]`、`owned: boolean`、`deletable: boolean`(`owned`で、所有者の名前が1つ以下)、`DistanceListItem`に`ownerNames`を足す。ホームの項目(`localRoundsList`)は`ownerNames: []`、`owned: true`で、`deletable`は端末の記録の所有者が自分だけかである。
 - カード: 点数一覧のカード(ラウンド単位・距離単位)は、左端に所有者の名前の列を持つ。ホームのカードは持たない(`selectCardColumns`の`withOwners`。点数一覧は真、ホームは偽)。
   - 名前は、名前を決めた所有者を所有者に加わった順(`round_owners.created_at`、同じなら`user_id`)に、1人1行で縦に並べる(`text-xs`)。3人までは全員、4人以上は2人の名前と、3行目に残りの人数「+N」を出す。あふれた名前は「…」で切る。自分が所有者のときも、自分の名前をほかの所有者と同じに出す。
   - 列の幅は、14pxの全角4文字分を測った幅(`ownerMin`。`ownerFont`)で、右に縦線(1px)を置く。名前のないカードも同じ幅を取るため、同じ一覧の全てのカードで、距離一覧の列の数(距離単位は距離を出すか)がそろう。
@@ -349,7 +349,8 @@ $$;
   - 距離単位の距離の領域(`distanceCell`)は、文字の幅44pxに左右2px(`cellPadding`)ずつを足した48pxで、右の縦線との間に余白を持つ。ラウンド単位の距離の列は、余白を足さない。
   - 左の塊の幅は、日付・ラウンド名の最小幅(全角4文字分)・タグの幅(種別と弓種)のうち最も広いもので測る。タグの囲みが文字より左に出る3pxは差し引く(`blockWidth`)。
   - 仲間のラウンドのカードには、名前が必ず1つ以上出る。読める理由になった仲間の所有者は、チームの作成・加入で名前を求められ(`create_team`、`join_team`)、決めた名前は消せないためである。
-  - ラウンド単位のメニューは`owned`のときだけ置き、置かないときもメニューの場所(20px)は空けたままにする(列の位置をそろえるため)。
+  - ラウンド単位のメニューは`owned`のときだけ置き、置かないときもメニューの場所(20px)は空けたままにする(列の位置をそろえるため)。項目は1つで、`deletable`なら「削除」、そうでなければ「ラウンドから抜ける」である。
+  - カードから抜ける確認(`useRoundCardLeave`)は画面が持ち、確認と文言は詳細と同じである(`rounds/detail`)。手続きは`members.leaveInPlace`で、抜けられたら記憶した点数一覧の表示を捨て、移らずに端末のベースの取り直しを待ってから確認を閉じる。ホームはそのラウンドを`removed`へ足して除く(取り直しに失敗しても残さない)。点数一覧は先頭のページから取り直し、表示の条件に合えば仲間のラウンドとして出る。点数一覧は、拒否と失敗の後に一覧を取り直さず、カードは次の取得まで変わらない。
 
 ### 戻ったときの表示
 
@@ -360,7 +361,7 @@ $$;
 - この結果、点数一覧の項目(どの画面からでも、点数一覧の表示中でも)は最新を取得し、ブラウザの戻る・進むでこの項目に戻ると、印のあるURLで開く。
 - `useSearchParams`を使う部分は、静的な枠の生成のためにSuspenseで包む(待つ間はスケルトン)。
 - 詳細の戻り先(`originPathOf("history")`)は印のあるURLにする。詳細の戻るリンク(`back-link.tsx`)と、詳細での削除の後の移動(`round-leaving.ts`)が使う。点数一覧の項目(レフトパネル/ドロワー)は印の無い`ROUNDS_HISTORY_PATH`のままである。
-- 点数一覧を離れるとき(画面を外すとき)、先頭のページの取得が成功していれば、連結したページ(項目、除外するIDの和、続きの有無、続きの起点)とスクロールの位置を、タブのメモリの記憶(`historyPagesMemory`)に書く。成功していなければ記憶を消す。続きの取得中・失敗の状態は書かない。記憶は最後に離れた点数一覧の1つだけである。
+- 点数一覧を離れるとき(画面を外すとき)、先頭のページの取得が成功していれば、連結したページ(項目、除外するIDの和、続きの有無、続きの起点)とスクロールの位置を、タブのメモリの記憶(`historyPagesMemory`)に書く。成功していなければ記憶を消す。続きの取得中・失敗の状態は書かない。記憶は最後に離れた点数一覧の1つだけである。詳細でラウンドから抜けたときと、共有(所有者の追加)・共有の取り消しを呼び出したとき(通信できない場合を除く)は記憶を消し(`rounds/detail`)、戻ると先頭から取得する。
 - 除外するIDの和は、各ページの取得時の削除済みのIDと、この画面で削除したID(`removed`)の和である。`removed`を含めないと、点数一覧で削除した後に一括の取得が端末の記録から削除の操作を外すと、戻ったときにそのラウンドが再び出るため含める。スクロールの位置は、スクロールの入れ物の位置で、画面を外す直前(DOMを替える前)に読む。
 - スクロールの入れ物は、点数一覧の枠(`HistoryFrame`)の`overflow-y-auto`の要素である。点数一覧の画面は、一覧の要素から先祖をたどり、`overflow-y`が`auto`か`scroll`の最も近い要素として得る(`app`の要素を参照しない)。続きの自動の取得の`root`、スクロールの位置の読み書きに使う。
 - 表示の開始時にURLに印があり記憶があれば、取得せずに記憶のページを表示し、描いた後にスクロールの位置を戻す。そのとき、端末の記録から削除済みのIDを読み直して(`readDeleted`)、記憶の除外するIDの和に足す。端末の入力中は購読のまま除く。続きは、通常どおり一覧の末尾が画面に近づくと取得する。印があり記憶が無ければ、先頭のページから取得する。
@@ -400,7 +401,7 @@ $$;
 - `features/rounds/ui/history-controls.tsx`（UI層）: ヘッダーに置く操作。漏斗のボタン(`HistoryControls`)と、適用済み条件から決める適用中の印だけを描く。開閉の状態・パネルのid・押下の処理を枠から受け、`aria-expanded`と`aria-controls`で開閉と領域を伝え、同じ開閉の状態から展開中の背景(やや灰色)を付ける。図柄と名前は開閉で変えない。Escの処理も、先頭の行・下部の行も持たない。編集値と開閉の状態は持たない。
 - `features/rounds/ui/rounds-messages.ts`（UI層）: 点数一覧専用のリセット表示を「リセット」、検索の操作の表示を「検索」、リセットの操作の名前を「リセット」(`historyControlsReset`。画面には出さない)、距離単位の距離の指定の見出しを「距離構成」(`historyFilterDistanceGroup`)、表示単位の切り替えの名前と選択肢を「表示単位」(`historyUnitLabel`)・「ラウンド」(`historyUnitRound`)・「距離」(`historyUnitDistance`)にする。
 - `features/rounds/ui/history-filter-panel.tsx`（UI層）: 点数一覧専用のパネル`HistoryFilterPanel`。点数一覧の本文の中での領域確保と開閉の動き、縦長の下端の枠線・影(角丸なし)と横長の左の線だけの枠、名前付きregion、領域内のEscの処理(`closeOnEscape`)、閉じる時点での操作無効化と格納完了通知、横長の開閉の間の中身の幅の固定を担当する。`HistoryFrame`から開閉・閉じる処理を受け、単一のフォームをchildrenとして表示する。先頭の行・下部の行はフォームが持つ。向き別にフォームを複製しない。
-- `features/rounds/ui/history-filter-form.tsx`（UI層）: 単一のHTMLフォーム。編集セッションの開始時に入力値から作る下書きとエラーを持ち、先頭の行(表示単位の切り替えとリセット)、スクロールする入力欄、下部の行(検索)を描く。閉じる処理は`HistoryFrame`からpropsで受ける。submitで`historyInputOfDraft`を1回呼んで成功時だけ入力値を渡し、resetで下書きとエラーだけを既定に戻す。`history-range-fields.tsx`は期間と得点の行(表示している単位の得点)、`history-nullable-select.tsx`は指定なしつきのSelectを担う。
+- `features/rounds/ui/history-filter-form.tsx`（UI層）: 単一のHTMLフォーム。編集セッションの開始時に入力値から作る下書きとエラーを持ち、先頭の行(表示単位の切り替えとリセット)、スクロールする入力欄、下部の行(検索)を描く。閉じる処理は`HistoryFrame`からpropsで受ける。submitで`historyInputOfDraft`を1回呼んで成功時だけ入力値を渡し、resetで下書きとエラーだけを既定に戻す。`history-range-fields.tsx`は期間と得点の行(表示している単位の得点)、`nullable-select.tsx`は指定なしつきのSelectを担う。
 - `features/rounds/ui/history-distance-fields.tsx`（UI層）: ラウンド構成の欄(`HistoryDistanceList`。追加済みの距離のタイルと末尾の追加のタイルを射つ順に並べた横スライドの並び。タイル2種と並びはこのファイルが持つ)と、距離単位の欄(`HistoryDistanceSelect`。「距離を選択」かタイル1件)。値(検証済みの行)を受けて描き、追加・置換・削除の変更を返すだけで、検証はしない。どのダイアログを開いているかは、タイル・追加・選択のトリガーごとの`HistoryDistanceDialog`が自身の`useState`で持つ。タイルの的の図は`target-face-info.tsx`が公開する`TargetFaceIcon`を使い、`DistanceInfo`(`preset-info.tsx`)は使わない。ゴミ箱、空の行、`single`は持たない。`features/rounds/ui/history-distance-dialog.tsx`（UI層）: 距離のダイアログ(上記)。入力の文字・的・エラーを持ち、確定で`onConfirm(row)`、削除で`onDelete`を返す。的の選択(`history-target-selection.tsx`(UI層)の`TargetFaceSelection`・`TargetFaceChoice`・`TargetSlot`。一覧の先頭の「指定なし」を含む入れ子の`Dialog`。`target-face-picker.tsx`の`TargetFaceFilters`・`TargetFaceList`)と、同ファイルの的の一覧(`useSavedTargetFaces`。手続きの入れ物の`fetching.savedTargetFaces()`を表示の開始後に読む)を使う。矢の総数の入力は持たない。`features/rounds/ui/preset-info.tsx`: `DistanceInfo`は他の画面(プリセット選択・ラウンド詳細)の距離の表示だけが使い、履歴のために持たせていたnull可(`arrowsPerEnd`・`totalEnds`・`face`)と`history-target-selection.tsx`への依存は持たない。`features/rounds/ui/target-face-info.tsx`: 的の全体像の図`TargetFaceIcon`を公開する(`TargetFaceInfo`の見た目・寸法は変えない)。
 - `features/rounds/domain/history-filter-draft.ts`（domain）: 編集中の値の型(`HistoryFilterDraft`)と、入力値からの作成(`historyFilterDraftOf`)、既定の編集中の値、検証と入力値への写し(`historyInputOfDraft`。範囲だけを既存の`historyRangeOf`で検証し、距離は検証済みなのでそのまま写す。結果は、正しい入力値か、範囲のエラー)、導出されるフィルターが既定かの判定(`isDefaultHistoryCondition`)を持つ。入力値(`HistoryInput`)と導出(`historyConditionOf`)は`history-view-state.ts`が持つ。純粋な関数だけで、環境のグローバルを参照しない。
 - `components/ui/segmented-control.tsx`（共有の画面部品）: 選択肢を並べて常に見せる単一選択。名前、選択肢(値と表示)、値、変更の通知を受け、業務の言葉を持たない。
@@ -417,7 +418,7 @@ $$;
 - `features/rounds/application/rounds-list-store.ts`（手続き）: 点数一覧の画面に渡す状態。`loadList(condition, after, size)`は、端末の記録(`readList`)を読んで削除済みのラウンドのIDを求め、条件と続きの起点と件数で1ページの取得(`RoundFetching.fetchRoundsList`)を行い、失敗したときはその結果を返し、成功したらページと削除済みのIDを返す。`readDeleted()`は、取得せずに端末の記録の削除済みのIDだけを返す(戻ったときの表示に使う)。1ページごとに`withinFetchTimeout`で10秒に打ち切る(`app/offline-pwa`)。削除が確定済みでも端末の記録へは反映しない(反映は一括の取得の`refreshAll`が行う)。取得の拒否はそのまま伝え、画面の取得の hook が`error`にする。端末内の入力中の一覧は窓口(`features/rounds/application/round-window.ts`の`watchLocalList`/`localList`)が持つ。窓口は購読者が0→1で端末の記録を購読し、変化を同じティックで1回にまとめ、全ての列から導き直し、構造が同値なら参照を変えず通知しない。1→0で値を捨てる(再購読は`null`から始める)。導き直しは、端末の各組を`features/rounds/domain/round-view.ts`の`deriveRoundState`で状態にし、`features/rounds/domain/round-retention.ts`の`isRoundInProgress`が真のものを名前・実施日・合計点にする(`round-list.ts`)。保存済みの的は読まない。入力中と端末が保持するラウンドの一括の取得は、履歴の取得とは別に同期が行う(`features/round-sync/application/round-sync.ts`、`features/rounds/application/round-base-refreshing.ts`)。ユーザーの突き合わせは行わない。ベースと操作の列は端末でユーザーごとに隔離され、取得の利用者と記録の利用者が`same`でない反映は端末へ保存されない。通信の復帰の合図(`whenOnline`)は手続きの入れ物から受ける。画面は時刻、乱数、通信の可否に触らない。
 - `features/rounds/application/round-fetching.ts`（手続き）: 取得の順序。`fetchRoundsList(condition, after, size)`が、`fetchContent`（`features/rounds/application/content-fetcher.ts`）経由で認証を確かめて`RoundQueries.roundsList`を呼び、`roundListItemOf`で項目にして続きの有無を添える。
 - `features/rounds/infrastructure/round-queries.ts`（インフラ層）: 履歴の問い合わせを`DatabaseGateway<RoundsDbSchema>`の`rpc`で履歴の関数(`rounds_list`)へ行い(`roundsList({ condition, after, size })`)、応答を`ServerRoundSummary`の列と続きの有無のまま`QueryOutcome`で返す。現在の成功応答を`ServerHistoryPage`へ写し、`has_more`を`hasMore`にする。通信失敗とDBエラーは`failureOfResponses`で判定する。自動の再試行はしない。`rounds_list`の引数のうち、期間と得点の範囲の4つは、`null`でないものだけを送り、ラウンド構成は行が1つ以上のときだけ`p_distances`として送る(指定のない引数は送らない。`rangeArgsOf`と同じ形)。距離単位のときは`distances_list`を呼び(行があれば`p_distance`を送る)、応答の`distances`を距離単位の項目のページにする。生成型では任意の引数がoptionalのため、`rounds-db-schema.ts`にnull許容の上書きは足さない。`rounds-db-schema.ts`は`rounds_list`と`distances_list`を含み、`distances_list`にも`rounds_list`と同じnull許容の上書きを持つ。名前(`roundsList`、`fetchRoundsList`、`loadList`、`RoundsListStore`)は据え置き、履歴の取得を指す。
-- `supabase/migrations/20261127010005_history.sql`（DB）: 履歴の関数、距離単位の履歴の関数(「取得の形」)と、`distances(round_id)`の索引。ラウンドの条件の関数`history_rounds`と、`rounds_list`・`distances_list`・`rounds_export`・`distances_export`の今の定義は`supabase/migrations/20261204010002_history_read_definer.sql`にある(引数は`20261203010001_history_teammates.sql`で足した)。`distances`のSELECTポリシーは`supabase/migrations/20261129040002_teams.sql`、`shots`・`shot_events`は`20261204010001_rounds_read_scope.sql`に置く(「索引とRLSと条件の評価の順」)。署名を直書きするDBのテスト(`supabase/tests/rpc_matrix.sql`、`rls_matrix.sql`)と生成型(`apps/web/src/types/supabase.ts`)も、同じ変更で新しい署名に合わせる。
+- `supabase/migrations/20261127010005_history.sql`（DB）: 履歴の関数、距離単位の履歴の関数(「取得の形」)と、`distances(round_id)`の索引。ラウンドの条件の関数`history_rounds`と、`rounds_list`・`distances_list`の今の定義は`supabase/migrations/20261204010002_history_read_definer.sql`に、`rounds_export`・`distances_export`の今の定義は`20261204020001_owner_shooter_numbers.sql`にある(引数は`20261203010001_history_teammates.sql`で足した)。`distances`のSELECTポリシーは`supabase/migrations/20261129040002_teams.sql`、`shots`・`shot_events`は`20261204010001_rounds_read_scope.sql`に置く(「索引とRLSと条件の評価の順」)。署名を直書きするDBのテスト(`supabase/tests/rpc_matrix.sql`、`rls_matrix.sql`)と生成型(`apps/web/src/types/supabase.ts`)も、同じ変更で新しい署名に合わせる。
 - 端末から導く入力中のラウンドの種別・弓種・距離ごとの小計・合計点は、状態(`deriveRoundState`)の設定、距離・矢から、履歴の関数と同じ規則で端末が求める(`localRoundsList`)。距離は無効でないものを(`position_key`, `id`)の順(`compareDistancePosition`)に並べ、小計は距離ごとの無効でない矢の`score_int`の和、合計点は小計の和(矢が無ければ0)である。ホームでは、途中の値になる。
 
 ## ファイルと層
@@ -427,7 +428,7 @@ $$;
 | `app/(main)/rounds/page.tsx`、`app/(main)/rounds/history/page.tsx` | 入口 |
 | `features/rounds/ui/rounds-home.tsx` | ui(ホームの描画) |
 | `features/rounds/ui/rounds-history.tsx` | ui(点数一覧の描画) |
-| `features/rounds/ui/round-cards.tsx`、`round-delete.tsx` | ui(カードとメニュー、削除の確認。ホームと点数一覧で共有) |
+| `features/rounds/ui/round-cards.tsx`、`round-delete.tsx`、`round-leave-dialog.tsx` | ui(カードとメニュー、削除と抜ける確認。ホームと点数一覧で共有) |
 | `features/rounds/ui/card-layout.ts`、`card-columns.ts`、`use-card-fit.ts`、`distance-strip.tsx` | ui(カードの寸法、列の出し分け、行の幅と文字の幅の測定、距離一覧) |
 | `features/rounds/domain/round-date.ts` | domain(カードの日付の整形) |
 | `features/rounds/ui/use-local-rounds-list.ts` | ui(端末の入力中のラウンドの購読) |
@@ -446,7 +447,8 @@ $$;
 | `features/rounds/infrastructure/round-queries.ts` | infrastructure(履歴の問い合わせ) |
 | `supabase/migrations/20261127010005_history.sql` | DB(履歴の関数、距離単位の履歴の関数と、その索引) |
 | `supabase/migrations/20261203010001_history_teammates.sql` | DB(5つの関数に`p_owner_ids`を足した定義) |
-| `supabase/migrations/20261204010002_history_read_definer.sql` | DB(`history_rounds`、`rounds_list`、`distances_list`、`rounds_export`、`distances_export`を所有者の権限で動かす今の定義) |
+| `supabase/migrations/20261204010002_history_read_definer.sql` | DB(`history_rounds`、`rounds_list`、`distances_list`を所有者の権限で動かす今の定義) |
+| `supabase/migrations/20261204020001_owner_shooter_numbers.sql` | DB(`rounds_export`、`distances_export`の今の定義。射手の名前を同じ番号の所有者から引く) |
 | `features/rounds/ui/history-owner-checklist.tsx` | UI(「チーム」「ユーザー」の2欄`HistoryOwnerFields`) |
 | `features/rounds/domain/history-people.ts` | domain(チームとユーザーの選択肢と、選べないものを外す規則) |
 | `features/rounds/infrastructure/browser-unique-ids.ts` | infrastructure(新しいIDの払い出し) |
@@ -520,7 +522,7 @@ $$;
 - 戻ったときの表示は取得しないため、離れている間の変更は、点数一覧の項目で開くか再読み込みするまで出ない。他の端末での変更に加え、この端末で詳細から変えた完了のラウンドの名前・実施日も、戻ったときは離れる前の値のまま出る(完了のラウンドは詳細で名前・実施日を変えても完了のまま。`rounds/completion`)。点数の記録や距離の追加で入力中に戻ったラウンドは、端末の入力中として除かれ、出ない。
 - 履歴の関数は、ページの取得のたびに条件に一致する全ラウンドの合計点(距離単位では全ての距離の小計)を求めて並べるため、DBの処理量は選んだ利用者が所有者の完了したラウンドの矢の総数に比例する(転送量は1ページ分。合成データで、完了したラウンド2000件・矢約29万本の利用者の絞り込みなしの`rounds_list`が約0.13秒。本番では確かめていない)。遅さが問題になったら、書き込みのRPCが保つ集計列、日付順で切り出してから合計点を求める形を検討する。
 - チームを選んだときは、選んだ利用者の記録が合計点を求める対象になるため、選んだ人数と記録が多いと遅くなる(合成データで、1人2000ラウンド・各4距離36本の12人全員を選ぶと`rounds_list`が約1.3秒、50人全員で約5.9秒。DBの1回の上限は8秒)。選んでいないメンバーとチーム指定なしの取得は、チームの記録の量で遅くならない。今は速くする仕組みを持たず、遅さが問題になったときに足す(返すページの分だけ合計点を求める形、合計点を保存する列など)。
-- `distances`のSELECTのポリシーは親が見えるかで、`shots`・`shot_events`は`owned_round_ids()`と`private.team_rounds`で、`rounds`・`round_owners`・`round_shooters`・`round_events`・`distance_events`・`round_shooter_events`は`can_read_round`で書く。履歴の5つの関数は関数の中で判定する。読める範囲の条件は同じで、書く箇所は`rounds/sharing`の「制約と未対応」に挙げる。
+- `distances`のSELECTのポリシーは親が見えるかで、`shots`・`shot_events`は`owned_round_ids()`と`private.team_rounds`で、`rounds`・`round_owners`・`round_events`・`distance_events`・`round_owner_events`は`can_read_round`で書く。履歴の5つの関数は関数の中で判定する。読める範囲の条件は同じで、書く箇所は`rounds/sharing`の「制約と未対応」に挙げる。
 - 計測と評価の順は、読める範囲が自分のラウンドだけだった時点(`is_round_member`・`member_round_ids`)のもので、チームを通して読める条件を加えた後の時間と計画は確かめていない。
 - チームに属さない利用者を`p_owner_ids`に含めた取得(画面では選べない)は、その利用者のラウンドを判定してから除くため、その利用者のラウンドの数に比例して遅くなる。
 - 読み進める間に、他の端末で続きの起点のラウンドの実施日か合計点が変わると、次のページで行が抜けることがある(要件の例外。開き直すと正しく並ぶ)。

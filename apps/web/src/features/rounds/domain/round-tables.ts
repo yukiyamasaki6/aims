@@ -1,6 +1,6 @@
 import type { Tables } from "@/types/supabase";
 import type { RoundConfig } from "./round-config";
-import type { CellShooter, Distance, Shooter, Shot } from "./scorecard-types";
+import type { Distance, RoundOwner, Shot } from "./scorecard-types";
 import { cellOfShot, shotCellKey } from "./shot-cell";
 import type { RoundStatus, SyncOperation } from "./sync-events";
 
@@ -20,10 +20,8 @@ type RoundRow = {
   config: RoundConfig;
   status: RoundStatus;
   disabled: boolean;
-  // 自分が所有者でない(読むだけ)。持たない保存のベースは、読むだけでないとして扱う。
-  readOnly?: boolean;
-  // 読むだけのときの、名前を決めた所有者の名前(所有者に加わった順)。
-  ownerNames?: string[];
+  // 自分が所有者でない(読むだけ)。
+  readOnly: boolean;
 };
 // distances行。
 export type DistanceRow = Distance & { disabled: boolean };
@@ -33,8 +31,8 @@ export type ShotRow = Shot & { disabled: boolean };
 // サーバーのテーブルのうち、1つのラウンドに属する行。端末の基準と操作を重ねた最終状態の形。
 export type RoundTables = {
   round: RoundRow;
-  // round_shooters行。
-  shooters: Shooter[];
+  // round_owners行。加わった順(同時は利用者ID順)。
+  owners: RoundOwner[];
   distances: DistanceRow[];
   shots: ShotRow[];
 };
@@ -45,9 +43,7 @@ export type RoundState = {
   status: RoundStatus;
   distances: Distance[];
   shots: Shot[];
-  shooters: Shooter[];
-  // 取り消した矢を含む全てのマスの射手。書き直すマスの射手を決めるために持つ。
-  cellShooters: CellShooter[];
+  owners: RoundOwner[];
   // ラウンドの削除が列にあるか。画面は枠の中の見つからない表示にする。
   roundDisabled: boolean;
   // 自分が所有者でない。画面はラウンドを変える操作を出さない。
@@ -73,8 +69,11 @@ export function roundTablesFromCreated(
       disabled: false,
       readOnly: false,
     },
-    // 作成者は射手1に結び付いて始まる。
-    shooters: [{ shooter_number: 1, user_id: operation.creatorUserId }],
+    // 作成者は射手の番号1を持つ所有者として始まる。名前は取得するまで持たない。
+    owners:
+      operation.creatorUserId === null
+        ? []
+        : [{ user_id: operation.creatorUserId, shooter_number: 1, name: null }],
     distances: operation.distances.map((d) => ({
       id: d.id,
       position_key: d.positionKey,
@@ -96,6 +95,11 @@ function withoutDisabled<T extends { disabled: boolean }>(
   return rest;
 }
 
+// 名前を決めた所有者の名前を、`owners`の順(加わった順)に並べる。
+function namedOwners(owners: readonly RoundOwner[]): string[] {
+  return owners.flatMap((owner) => (owner.name ? [owner.name] : []));
+}
+
 // 画面に出す状態。削除済みのラウンドは`roundDisabled`で表し、距離と矢は削除済みを除く。
 // 削除した距離の矢の行は残るが、画面には出さない。
 export function selectRoundState(tables: RoundTables): RoundState {
@@ -108,18 +112,10 @@ export function selectRoundState(tables: RoundTables): RoundState {
     shots: tables.shots
       .filter((s) => !s.disabled && liveIds.has(s.distance_id))
       .map(withoutDisabled),
-    shooters: tables.shooters,
-    cellShooters: tables.shots.map(
-      ({ distance_id, end_number, shot_number, shooter_number }) => ({
-        distance_id,
-        end_number,
-        shot_number,
-        shooter_number,
-      }),
-    ),
+    owners: tables.owners,
     roundDisabled: tables.round.disabled,
-    readOnly: tables.round.readOnly === true,
-    ownerNames: tables.round.ownerNames ?? [],
+    readOnly: tables.round.readOnly,
+    ownerNames: tables.round.readOnly ? namedOwners(tables.owners) : [],
   };
 }
 
@@ -148,38 +144,35 @@ type ServerDistance = Pick<
   | "revision"
   | "disabled_at"
 > & { shots: ServerShot[] };
+type ServerOwner = Pick<
+  Tables<"round_owners">,
+  "user_id" | "shooter_number" | "created_at"
+> & { users: { name: string | null } | null };
 export type ServerRound = Pick<
   Tables<"rounds">,
   "id" | "name" | "date" | "format" | "bow_type" | "revision"
 > & {
   status: RoundStatus;
-  round_owners: (Pick<Tables<"round_owners">, "user_id"> & {
-    created_at?: string;
-    users?: { name: string | null } | null;
-  })[];
-  round_shooters: Shooter[];
+  owners: ServerOwner[];
   distances: ServerDistance[];
 };
 
-// 自分が所有者でなければ読むだけにし、名前を決めた所有者の名前を、所有者に加わった順に持つ。
-function readOnlyOf(
-  round: ServerRound,
-  userId: string,
-): Pick<RoundRow, "readOnly" | "ownerNames"> {
-  if (round.round_owners.some((owner) => owner.user_id === userId)) {
-    return { readOnly: false };
-  }
-  const ownerNames = [...round.round_owners]
+// 所有者を、加わった順(同時は利用者ID順)に並べる。
+function ownersInJoinOrder(owners: readonly ServerOwner[]): RoundOwner[] {
+  return [...owners]
     .sort(
       (a, b) =>
-        (a.created_at ?? "").localeCompare(b.created_at ?? "") ||
+        a.created_at.localeCompare(b.created_at) ||
         a.user_id.localeCompare(b.user_id),
     )
-    .flatMap((owner) => (owner.users?.name ? [owner.users.name] : []));
-  return { readOnly: true, ownerNames };
+    .map(({ user_id, shooter_number, users }) => ({
+      user_id,
+      shooter_number,
+      name: users?.name ?? null,
+    }));
 }
 
-// 取得した行から、端末に持つベース(表と、対象ごとのrevision)を作る。`userId`が所有者でなければ読むだけにする。無効化した距離と、その矢は表に入れない。取り消した矢の行は、射手を保つため削除済みの印を付けて残す。
+// 取得した行から、端末に持つベース(表と、対象ごとのrevision)を作る。`userId`が所有者でなければ読むだけにする。無効化した距離と、その矢は表に入れない。取り消した矢の行は、削除済みの印を付けて残す。
 // 戻りは、`round-base.ts`の`RoundBaseRecord`と同じ構造である(`round-base.ts`がこのファイルを参照するため、型の名前では書かない)。
 export function baseOfServerRound(
   round: ServerRound,
@@ -193,6 +186,7 @@ export function baseOfServerRound(
     distances: {},
     shots: {},
   };
+  const owners = ownersInJoinOrder(round.owners);
   const distances: DistanceRow[] = [];
   const shots: ShotRow[] = [];
   for (const row of round.distances) {
@@ -223,9 +217,9 @@ export function baseOfServerRound(
         },
         status: round.status,
         disabled: false,
-        ...readOnlyOf(round, userId),
+        readOnly: !owners.some((owner) => owner.user_id === userId),
       },
-      shooters: round.round_shooters,
+      owners,
       distances,
       shots,
     },

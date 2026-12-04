@@ -77,8 +77,7 @@ declare
 begin
   insert into public.rounds (id, name, date, created_at, format, bow_type, status, disabled_at)
   values (v_round, p_alias, p_date, p_created, p_format, p_bow_type, p_status, case when p_disabled then p_created end);
-  insert into public.round_owners (round_id, user_id) values (v_round, pg_temp.id(p_owner));
-  insert into public.round_shooters (round_id, shooter_number, user_id) values (v_round, 1, pg_temp.id(p_owner));
+  insert into public.round_owners (round_id, user_id, shooter_number) values (v_round, pg_temp.id(p_owner), 1);
   for v_n in 1..2 loop
     v_distance := gen_random_uuid();
     insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
@@ -191,8 +190,7 @@ declare
 begin
   insert into public.rounds (id, name, date, created_at, format, bow_type, status, disabled_at)
   values (v_round, p_alias, p_date, v_created, p_format, p_bow_type, p_status, case when p_disabled then v_created end);
-  insert into public.round_owners (round_id, user_id) values (v_round, pg_temp.id(p_owner));
-  insert into public.round_shooters (round_id, shooter_number, user_id) values (v_round, 1, pg_temp.id(p_owner));
+  insert into public.round_owners (round_id, user_id, shooter_number) values (v_round, pg_temp.id(p_owner), 1);
   insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, disabled_at)
   select coalesce((e.v ->> 'i')::uuid, gen_random_uuid()), v_round, e.v ->> 'k', (e.v ->> 'd')::int, (e.v ->> 'e')::int, (e.v ->> 'a')::int,
     coalesce((e.v ->> 'f')::uuid, 'a1000000-0000-0000-0000-000000000001'::uuid), coalesce((e.v ->> 'm')::boolean, true),
@@ -230,12 +228,9 @@ select pg_temp.mk('Y', 'N', '2026-09-16', 'outdoor', 'recurve', 'completed', '20
 insert into public.rounds (id, name, date, format, bow_type, status) values
   (pg_temp.id('Q'), 'Q', '2026-09-01', 'outdoor', 'recurve', 'completed'),
   (pg_temp.id('R'), 'R', '2026-09-01', 'outdoor', 'recurve', 'completed');
-insert into public.round_owners (round_id, user_id) values
-  (pg_temp.id('Q'), pg_temp.id('U')),
-  (pg_temp.id('R'), pg_temp.id('U'));
-insert into public.round_shooters (round_id, shooter_number, user_id) values
-  (pg_temp.id('Q'), 1, pg_temp.id('U')),
-  (pg_temp.id('R'), 1, pg_temp.id('U'));
+insert into public.round_owners (round_id, user_id, shooter_number) values
+  (pg_temp.id('Q'), pg_temp.id('U'), 1),
+  (pg_temp.id('R'), pg_temp.id('U'), 1);
 insert into public.distances (round_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
 values (pg_temp.id('R'), '1', 70, 12, 3, 'a1000000-0000-0000-0000-000000000001');
 select pg_temp.mk('S', 'U', '2026-09-02', 'outdoor', 'recurve', 'completed', '2026-09-02 09:00+00', 300);

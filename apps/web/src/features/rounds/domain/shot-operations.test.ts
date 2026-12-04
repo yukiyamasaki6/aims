@@ -8,13 +8,17 @@ import {
   selectRoundState,
 } from "@/features/rounds/domain/round-tables";
 import type { HistoryEntry } from "@/features/rounds/domain/score-history";
-import type { Shooter, Shot } from "@/features/rounds/domain/scorecard-types";
+import type {
+  RoundOwner,
+  Shot,
+} from "@/features/rounds/domain/scorecard-types";
 import {
-  buildAddShooterOperation,
   buildShotOperation,
   clearHistoryEntry,
+  reassignHistoryEntry,
   replayHistoryEntry,
   scoreHistoryEntry,
+  selectedShooterNumber,
   shooterNumberFor,
 } from "@/features/rounds/domain/shot-operations";
 
@@ -38,14 +42,14 @@ function shot(
 
 const score = { scoreStr: "9", scoreInt: 9, shooterNumber: 1 };
 
-// 射手1は別の所有者、射手2は利用者に紐づかない射手、射手3は操作する所有者である。
-const shooters: Shooter[] = [
-  { shooter_number: 1, user_id: "user-other" },
-  { shooter_number: 2, user_id: null },
-  { shooter_number: 3, user_id: "user-1" },
+// 番号1は別の所有者、番号3は操作する所有者が持ち、番号2はどの所有者も持たない。
+const owners: RoundOwner[] = [
+  { user_id: "user-other", shooter_number: 1, name: "佐藤" },
+  { user_id: "user-1", shooter_number: 3, name: "わたなべ" },
+  { user_id: "user-numberless", shooter_number: null, name: "鈴木" },
 ];
 
-// 取得した結果。マス1は射手2の取り消し済みの矢である。
+// 取得した結果。マス1は番号2の取り消し済みの矢である。
 const fetchedWithCancelledShot: ServerRound = {
   id: "round-1",
   name: "午前練習",
@@ -54,15 +58,19 @@ const fetchedWithCancelledShot: ServerRound = {
   bow_type: "recurve",
   status: "in_progress",
   revision: 1,
-  round_owners: [{ user_id: "user-other" }, { user_id: "user-1" }],
-  round_shooters: shooters,
+  owners: owners.map(({ user_id, shooter_number, name }) => ({
+    user_id,
+    shooter_number,
+    created_at: "2026-09-15T00:00:00+00:00",
+    users: { name },
+  })),
   distances: [
     {
       id: "d-a",
       position_key: "a",
       distance: 70,
-      total_ends: 6,
-      arrows_per_end: 6,
+      total_ends: 12,
+      arrows_per_end: 3,
       target_face_id: "face-1",
       is_marked: true,
       revision: 1,
@@ -78,44 +86,40 @@ const fetchedWithCancelledShot: ServerRound = {
   ],
 };
 
+describe("selectedShooterNumber", () => {
+  it.each([
+    ["選んだ番号があれば", "user-1", 4, 4],
+    ["選んでいなければ、自分が持つ番号3を", "user-1", undefined, 3],
+    ["自分が番号を持たなければ、1を", "user-numberless", undefined, 1],
+    ["利用者が分からなければ、1を", null, undefined, 1],
+  ])("%s選択している番号にする", (_name, userId, chosen, expected) => {
+    // Given
+
+    // When
+    const number = selectedShooterNumber(owners, userId, chosen);
+
+    // Then
+    expect(number).toBe(expected);
+  });
+});
+
 describe("shooterNumberFor", () => {
   const cell = { distanceId: "d-a", endNumber: 1, shotNumber: 1 };
 
-  it("一度も記録していないマスは、操作する所有者の射手番号を指定する", () => {
+  it("矢のあるマスは、どの所有者も持たない番号の矢でも、選択が別でも、その矢の番号を指定する", () => {
     // Given
-
-    // When
-    const number = shooterNumberFor(
-      { shooters, cellShooters: [shot("d-a", 1, 2, "9", 9, 2)] },
-      cell,
-      "user-1",
-    );
-
-    // Then
-    expect(number).toBe(3);
-  });
-
-  it("記録済みのマスは、紐づかない射手のマスも別の所有者のマスも、そのマスの射手番号を指定する", () => {
-    // Given
-    const cellShooters = [
-      shot("d-a", 1, 1, "9", 9, 2),
-      shot("d-a", 1, 2, "9", 9, 1),
-    ];
+    const shots = [shot("d-a", 1, 1, "9", 9, 2), shot("d-a", 1, 2, "9", 9, 1)];
 
     // When
     const numbers = [1, 2].map((shotNumber) =>
-      shooterNumberFor(
-        { shooters, cellShooters },
-        { ...cell, shotNumber },
-        "user-1",
-      ),
+      shooterNumberFor({ owners, shots }, { ...cell, shotNumber }, "user-1", 4),
     );
 
     // Then
     expect(numbers).toEqual([2, 1]);
   });
 
-  it("端末で取り消した矢と、取得した取り消し済みの矢のマスは、取り消し前の射手番号を指定する", () => {
+  it("空のマスと、端末で取り消した矢や取得した取り消し済みの矢のマスは、選択の番号を指定し、選んでいなければ既定値にする", () => {
     // Given
     const fetched = baseOfServerRound(
       fetchedWithCancelledShot,
@@ -133,26 +137,44 @@ describe("shooterNumberFor", () => {
       },
       [],
     );
+    const emptyCell = { ...cell, shotNumber: 2 };
+    const cases = [
+      [selectRoundState(cancelledHere), cell],
+      [selectRoundState(fetched), cell],
+      [selectRoundState(fetched), emptyCell],
+    ] as const;
 
     // When
-    const numbers = [cancelledHere, fetched].map((tables) =>
-      shooterNumberFor(selectRoundState(tables), cell, "user-1"),
+    const numbers = [4, undefined].map((chosen) =>
+      cases.map(([state, target]) =>
+        shooterNumberFor(state, target, "user-1", chosen),
+      ),
     );
 
     // Then
-    expect(numbers).toEqual([2, 2]);
+    expect(numbers).toEqual([
+      [4, 4, 4],
+      [3, 3, 3],
+    ]);
   });
+});
 
-  it("番号を持たない所有者にも、利用者が分からないときにも、一度も記録していないマスの射手番号が無く、紐づかない射手を指さない", () => {
+describe("reassignHistoryEntry", () => {
+  it("記録済みのマスの付け替えは、元の矢の状態から、点数が同じで番号だけが違う状態への、マスの1件になる", () => {
     // Given
+    const s = shot("d-a", 1, 2, "X", 10, 2);
 
     // When
-    const numbers = ["user-numberless", null].map((userId) =>
-      shooterNumberFor({ shooters, cellShooters: [] }, cell, userId),
-    );
+    const entry = reassignHistoryEntry(s, 4);
 
     // Then
-    expect(numbers).toEqual([undefined, undefined]);
+    expect(entry).toEqual({
+      distanceId: "d-a",
+      endNumber: 1,
+      shotNumber: 2,
+      before: { alive: true, scoreStr: "X", scoreInt: 10, shooterNumber: 2 },
+      after: { alive: true, scoreStr: "X", scoreInt: 10, shooterNumber: 4 },
+    });
   });
 });
 
@@ -303,7 +325,7 @@ describe("replayHistoryEntry", () => {
     });
   });
 
-  // 射手2(紐づかない)のマスを、射手2のまま直す。
+  // 番号2(持ち主が無い)の矢のマスを、番号2のまま直す。
   const unlinkedShot = shot("d-a", 1, 2, "7", 7, 2);
   const cell = { distanceId: "d-a", endNumber: 1, shotNumber: 2 };
 
@@ -385,22 +407,5 @@ describe("replayHistoryEntry", () => {
       expect.objectContaining({ scoreStr: "7", shooterNumber: 2 }),
       expect.objectContaining({ scoreStr: "9", shooterNumber: 2 }),
     ]);
-  });
-});
-
-describe("buildAddShooterOperation", () => {
-  it("射手の追加の操作は、ラウンドと選んだ番号と操作のIDを持つ", () => {
-    // Given
-
-    // When
-    const operation = buildAddShooterOperation("round-1", 7, "e-1");
-
-    // Then
-    expect(operation).toEqual({
-      type: "shooter.added",
-      eventId: "e-1",
-      roundId: "round-1",
-      shooterNumber: 7,
-    });
   });
 });

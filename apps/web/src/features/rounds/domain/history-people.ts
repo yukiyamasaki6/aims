@@ -29,19 +29,34 @@ function byName(a: { name: string }, b: { name: string }): number {
   return a.name.localeCompare(b.name, "ja");
 }
 
+// メンバーの並び。自分が先頭で、ほかは名前の昇順。
+function memberOrder(selfId: string) {
+  return (a: HistoryPerson, b: HistoryPerson) =>
+    Number(b.id === selfId) - Number(a.id === selfId) || byName(a, b);
+}
+
+// 所属する全チームのメンバー。複数のチームにいる人は1回だけで、並びはチームの中と同じである。
+export function allMembersOf({
+  selfId,
+  teams,
+}: HistoryPeople): HistoryTeam["members"] {
+  const members = new Map(
+    teams.flatMap((team) => team.members).map((member) => [member.id, member]),
+  );
+  return [...members.values()].sort(memberOrder(selfId));
+}
+
 export function historyPeopleOf(
   rows: readonly ServerHistoryTeam[],
   self: { id: string; name: string | null },
 ): HistoryPeople {
-  const selfFirst = (a: HistoryPerson, b: HistoryPerson) =>
-    Number(b.id === self.id) - Number(a.id === self.id) || byName(a, b);
   const teams = rows
     .map((row) => ({
       id: row.id,
       name: row.name,
       members: row.team_members
         .map((member) => ({ id: member.user_id, name: member.users.name }))
-        .sort(selfFirst),
+        .sort(memberOrder(self.id)),
     }))
     .sort(byName);
   return { selfId: self.id, selfName: self.name, teams };

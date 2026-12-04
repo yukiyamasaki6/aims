@@ -45,7 +45,11 @@ export type RoundsDbSchema = {
     | "save_round_as_preset"
     | "record_shots"
     | "clear_shots"
-    | "add_round_shooter"
+    | "add_round_owner"
+    | "set_round_owner_number"
+    | "leave_round"
+    | "cancellable_round_owner_ids"
+    | "cancel_round_owner_addition"
   > & {
     create_distance: CreateDistanceWithNullable;
     owned_rounds: Full["Functions"]["owned_rounds"];
@@ -88,7 +92,7 @@ export type RoundsDbSchema = {
     round_owners: {
       Row: Pick<
         Full["Tables"]["round_owners"]["Row"],
-        "user_id" | "created_at"
+        "user_id" | "shooter_number" | "created_at"
       >;
     };
     target_faces: { Row: Record<never, never> };

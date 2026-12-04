@@ -41,14 +41,10 @@ insert into public.rounds (id, name, date, format, bow_type) values
   (pg_temp.id('R1'), 'Status 1', '2026-01-01', 'outdoor', 'recurve'),
   (pg_temp.id('R2'), 'Status 2', '2026-01-01', 'outdoor', 'recurve'),
   (pg_temp.id('RD'), 'Status Disabled', '2026-01-01', 'outdoor', 'recurve');
-insert into public.round_owners (round_id, user_id) values
-  (pg_temp.id('R1'), pg_temp.id('E')),
-  (pg_temp.id('R2'), pg_temp.id('E')),
-  (pg_temp.id('RD'), pg_temp.id('E'));
-insert into public.round_shooters (round_id, shooter_number, user_id) values
-  (pg_temp.id('R1'), 1, pg_temp.id('E')),
-  (pg_temp.id('R2'), 1, pg_temp.id('E')),
-  (pg_temp.id('RD'), 1, pg_temp.id('E'));
+insert into public.round_owners (round_id, user_id, shooter_number) values
+  (pg_temp.id('R1'), pg_temp.id('E'), 1),
+  (pg_temp.id('R2'), pg_temp.id('E'), 1),
+  (pg_temp.id('RD'), pg_temp.id('E'), 1);
 
 -- 既定値
 select is(pg_temp.status('R1'), 'in_progress', 'rounds.status: 状態を指定せず作った行は入力中になる');
@@ -58,8 +54,7 @@ select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
 -- create_roundで作るラウンドは入力中で始まる。
 select public.create_round(
   pg_temp.ev(1), pg_temp.id('RN'), 'Created', '2026-01-02', 'outdoor', 'recurve',
-  jsonb_build_array(jsonb_build_object('distance_event_id', 'f0000000-0000-0000-0000-0000000e0100', 'id', 'f0000000-0000-0000-0000-0000000000d1', 'position_key', 'a', 'distance', 50, 'total_ends', 6, 'arrows_per_end', 6, 'target_face_id', (select id from public.target_faces order by id limit 1), 'is_marked', true)),
-  gen_random_uuid()
+  jsonb_build_array(jsonb_build_object('distance_event_id', 'f0000000-0000-0000-0000-0000000e0100', 'id', 'f0000000-0000-0000-0000-0000000000d1', 'position_key', 'a', 'distance', 50, 'total_ends', 6, 'arrows_per_end', 6, 'target_face_id', (select id from public.target_faces order by id limit 1), 'is_marked', true))
 );
 select is(pg_temp.status('RN'), 'in_progress', 'create_round: 作成直後のラウンドは入力中になる');
 select is((select status from public.round_events where event_id = pg_temp.ev(1)), null, 'create_round: CREATEDのイベントはstatusを持たない');

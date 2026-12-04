@@ -306,10 +306,10 @@ async function deleteAccountOf(email: string) {
   }
 }
 
-test("2人の所有者のラウンドの片方がアカウントを削除した後、残る所有者は同じ点数と合計を表示でき、削除した人のマスを直すと射手1の矢、空のマスへの記録は自分の射手の矢として保存される", async ({
+test("2人の所有者のラウンドの片方がアカウントを削除した後、残る所有者は同じ点数と合計を表示でき、削除した人のマスを直すと番号1の矢、続けて書いた空のマスは直前に選んだマスの番号の矢として保存される", async ({
   page,
 }) => {
-  // 削除する利用者が作って記録したラウンドに、残る利用者を射手2の所有者として加える。DBへ直接用意する。
+  // 削除する利用者が作って記録したラウンドに、残る利用者を番号2の所有者として加える。DBへ直接用意する。
   const remaining = await createPreparedUser(page, "delete-remaining");
   const deleted = {
     email: `delete-shooter-${randomUUID()}@aims.test`,
@@ -369,7 +369,7 @@ test("2人の所有者のラウンドの片方がアカウントを削除した�
   await expect.poll(savedShots).toEqual(["1:7:1", "2:9:1"]);
   await cell(page, 1, 1, 3).click();
   await page.getByTestId("score-button-8").click();
-  await expect.poll(savedShots).toEqual(["1:7:1", "2:9:1", "3:8:2"]);
+  await expect.poll(savedShots).toEqual(["1:7:1", "2:9:1", "3:8:1"]);
 
   // 再読み込みしても、同じ点数が表示される。
   await page.reload();
@@ -419,7 +419,7 @@ function recordOn(
   );
 }
 
-// 1人目が作ったラウンドに、残りの所有者(射手2から)と番号を持たない所有者を加え、番号を持つ所有者が自分の射手の矢を記録する。
+// 1人目が作ったラウンドに、残りの所有者(番号2から)と番号を持たない所有者を加え、番号を持つ所有者が自分の番号の矢を記録する。
 async function createSharedRound(
   numbered: string[],
   numberless?: string,
@@ -428,7 +428,7 @@ async function createSharedRound(
   await withDbSessions(1, async ([session]) => {
     await beginAs(session, numbered[0]);
     await session.client.query(
-      `select public.create_round($1, $2, '競合', '2026-08-24', 'outdoor', 'recurve', $3::jsonb, $4)`,
+      `select public.create_round($1, $2, '競合', '2026-08-24', 'outdoor', 'recurve', $3::jsonb)`,
       [
         randomUUID(),
         round.roundId,
@@ -444,7 +444,6 @@ async function createSharedRound(
             target_face_id: TARGET_FACE_ID,
           },
         ]),
-        randomUUID(),
       ],
     );
     await session.client.query("commit");
@@ -509,7 +508,7 @@ async function remainingRecords(roundId: string): Promise<number> {
     client.query<{ count: number }>(
       `select ((select count(*) from public.rounds where id = $1)
         + (select count(*) from public.round_owners where round_id = $1)
-        + (select count(*) from public.round_shooters where round_id = $1)
+        + (select count(*) from public.round_owner_events where round_id = $1)
         + (select count(*) from public.distances where round_id = $1)
         + (select count(*) from public.shots where round_id = $1)
         + (select count(*) from public.round_events where round_id = $1)
@@ -521,17 +520,14 @@ async function remainingRecords(roundId: string): Promise<number> {
   return rows[0].count;
 }
 
-// 所有者と射手の行と、矢と矢の履歴の射手番号。
+// 所有者の番号と、矢と矢の履歴の射手の番号。
 function shooterRecords(roundId: string) {
   return withLocalDb(async (client) => {
     const select = async (sql: string) =>
       (await client.query(sql, [roundId])).rows;
     return {
       owners: await select(
-        "select user_id from public.round_owners where round_id = $1 order by user_id",
-      ),
-      shooters: await select(
-        "select shooter_number, user_id from public.round_shooters where round_id = $1 order by shooter_number",
+        "select user_id, shooter_number from public.round_owners where round_id = $1 order by user_id",
       ),
       shots: await select(
         "select shot_number, shooter_number from public.shots where round_id = $1 order by shot_number",
@@ -553,7 +549,7 @@ test("番号を持つ所有者と持たない所有者が同時にアカウン�
   expect(await remainingRecords(round.roundId)).toBe(0);
 });
 
-test("所有者3人のうち2人が同時にアカウントを削除しても、2人の射手は番号を保って別々に残る", async () => {
+test("所有者3人のうち2人が同時にアカウントを削除しても、残る所有者の番号と全ての矢の番号は変わらない", async () => {
   const [a, b, c] = await Promise.all(
     ["race-a", "race-b", "race-c"].map(confirmedUserId),
   );
@@ -563,12 +559,7 @@ test("所有者3人のうち2人が同時にアカウントを削除しても、
   await purgeConcurrently(a, b);
 
   const after = await shooterRecords(round.roundId);
-  expect(after.owners).toEqual([{ user_id: c }]);
-  expect(after.shooters).toEqual([
-    { ...before.shooters[0], user_id: null },
-    { ...before.shooters[1], user_id: null },
-    before.shooters[2],
-  ]);
+  expect(after.owners).toEqual([{ user_id: c, shooter_number: 3 }]);
   expect(after.shots).toEqual(before.shots);
   expect(after.events).toEqual([
     { ...before.events[0], author_id: DELETED_USER_ID },

@@ -19,9 +19,9 @@ import {
   HistoryDistanceList,
   HistoryDistanceSelect,
 } from "./history-distance-fields";
-import { NullableSelect } from "./history-nullable-select";
 import { HistoryOwnerFields } from "./history-owner-checklist";
 import { HistoryRangeFields } from "./history-range-fields";
+import { NullableSelect } from "./nullable-select";
 import { useOptionLabels } from "./use-option-labels";
 
 type Change = (change: Partial<HistoryFilterDraft>) => void;

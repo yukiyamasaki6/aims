@@ -7,7 +7,6 @@ import {
   waitForHydration,
 } from "../helpers/auth";
 import {
-  addShooterAs,
   getDistanceIds,
   openOtherDevice,
   recordShotAs,
@@ -202,20 +201,19 @@ test("一つ戻った後に一つ進むと、同じマスに同じ点数が戻�
   await expectCells(page, 1, 1, ["X", null, null]);
 });
 
-test("紐づかない射手のマスを直し、戻して進め、消して書き直すと、再読み込み後まで同じ射手の矢として保存され、空だったマスは作った人の射手の矢になる", async ({
+test("持ち主の無い番号の矢を直し、戻して進め、消すと、続けて書いた空のマスは同じ番号の矢になり、再読み込み後に書き直した消したマスは自分の番号の矢として保存される", async ({
   page,
 }) => {
-  // 射手2(紐づかない射手)の矢があるラウンドを開く。射手を選ぶ画面は無いため、射手とその矢は公開APIで用意する。
+  // どの所有者も持たない番号2の矢があるラウンドを開く。矢は公開APIで用意する。
   const device = await openOtherDevice(getSharedEmail(), SHARED_PASSWORD);
   const roundId = await createRound({
     email: getSharedEmail(),
     password: SHARED_PASSWORD,
-    name: "射手の保持テスト",
+    name: "射手の番号の保持テスト",
     roundDate: "2026-08-24",
     distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
   });
   const [distanceId] = await getDistanceIds(device.supabase, roundId);
-  await addShooterAs(device.supabase, roundId, 2);
   await recordShotAs(
     device.supabase,
     { distanceId, endNumber: 1, shotNumber: 1 },
@@ -238,7 +236,7 @@ test("紐づかない射手のマスを直し、戻して進め、消して書�
   await waitForHydration(page);
   await expectCells(page, 1, 1, ["8", null, null]);
 
-  // 射手2のマスを直し、一つ戻って一つ進める。
+  // 番号2のマスを直し、一つ戻って一つ進める。
   await cell(page, 1, 1, 1).click();
   await page.getByTestId("score-button-9").click();
   await expect.poll(savedShots).toEqual(["1:9:2"]);
@@ -247,12 +245,12 @@ test("紐づかない射手のマスを直し、戻して進め、消して書�
   await page.getByTestId("score-button-redo").click();
   await expect.poll(savedShots).toEqual(["1:9:2"]);
 
-  // 射手2のマスを消し、空だった別のマスへ書く。
+  // 番号2のマスを消し、空だった別のマスへ書く。
   await page.getByTestId("score-button-clear").click();
   await expect.poll(savedShots).toEqual([]);
   await cell(page, 1, 1, 2).click();
   await page.getByTestId("score-button-X").click();
-  await expect.poll(savedShots).toEqual(["2:X:1"]);
+  await expect.poll(savedShots).toEqual(["2:X:2"]);
 
   // 再読み込みしてから、消したマスへ書き直す。
   await page.reload();
@@ -260,13 +258,13 @@ test("紐づかない射手のマスを直し、戻して進め、消して書�
   await expectCells(page, 1, 1, [null, "X", null]);
   await cell(page, 1, 1, 1).click();
   await page.getByTestId("score-button-7").click();
-  await expect.poll(savedShots).toEqual(["1:7:2", "2:X:1"]);
+  await expect.poll(savedShots).toEqual(["1:7:1", "2:X:2"]);
 
-  // もう一度再読み込みして、画面の点数と射手が保たれることを確かめる。
+  // もう一度再読み込みして、画面の点数と射手の番号が保たれることを確かめる。
   await page.reload();
   await waitForHydration(page);
   await expectCells(page, 1, 1, ["7", "X", null]);
-  expect(await savedShots()).toEqual(["1:7:2", "2:X:1"]);
+  expect(await savedShots()).toEqual(["1:7:1", "2:X:2"]);
 });
 
 test("途中まで記録した入力中のラウンドを開くと、最初の空のマスが指されてテンキーが展開される", async ({

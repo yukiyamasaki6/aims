@@ -23,7 +23,7 @@ import {
 import { roundStreamRules } from "@/features/rounds/domain/round-retention";
 import type {
   Distance,
-  Shooter,
+  RoundOwner,
   Shot,
 } from "@/features/rounds/domain/scorecard-types";
 import {
@@ -263,24 +263,21 @@ async function setup(
     initialShots?: Shot[];
     // 取得した取り消し済みの矢。
     cancelledShots?: Shot[];
-    shooters?: Shooter[];
+    owners?: RoundOwner[];
     targetFaces?: TargetFaceOption[];
     status?: "in_progress" | "completed";
     // 自分が所有者でないラウンド。
     readOnly?: boolean;
-    // 読むだけのラウンドの所有者の名前。
-    ownerNames?: string[];
   } = {},
 ) {
   const {
     status = "in_progress",
-    readOnly,
-    ownerNames,
+    readOnly = false,
     initialRoundConfig = roundConfig,
     distances = [distanceA],
     initialShots = [],
     cancelledShots = [],
-    shooters,
+    owners,
     targetFaces: faces = targetFaces,
   } = overrides;
   const tables = roundTablesFromServer({
@@ -288,14 +285,14 @@ async function setup(
     roundConfig: initialRoundConfig,
     distances,
     shots: initialShots,
-    shooters,
+    owners,
   });
   const cancelled = cancelledShots.map((s) => ({ ...s, disabled: true }));
   await seedDevice(
     {
       tables: {
         ...tables,
-        round: { ...tables.round, readOnly, ownerNames },
+        round: { ...tables.round, readOnly },
         shots: [...tables.shots, ...cancelled],
       },
       revisions: { round: 1, distances: {}, shots: {} },
@@ -331,11 +328,10 @@ function shotRow(
   };
 }
 
-// 射手1は別の所有者、射手2は利用者に紐づかない射手、射手3は認証中の利用者`user-1`の所有者である。
-const threeShooters: Shooter[] = [
-  { shooter_number: 1, user_id: "user-other" },
-  { shooter_number: 2, user_id: null },
-  { shooter_number: 3, user_id: "user-1" },
+// 番号1は別の所有者、番号3は認証中の利用者`user-1`が持ち、番号2はどの所有者も持たない。
+const sharedOwners: RoundOwner[] = [
+  { user_id: "user-other", shooter_number: 1, name: "佐藤" },
+  { user_id: "user-1", shooter_number: 3, name: "わたなべ" },
 ];
 
 // 距離の全てのマスを埋める、取得した矢の行。
@@ -823,7 +819,7 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
     // Given
     const user = userEvent.setup();
     await setup({
-      shooters: threeShooters,
+      owners: sharedOwners,
       initialShots: [shotRow(distanceA.id, 1, 3, "8", 8)],
     });
     await user.click(screen.getByTestId("shot-cell-1-1-2"));
@@ -930,11 +926,11 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
     expect(pointedCell()).toBe("shot-cell-1-1-2");
   });
 
-  it("紐づかない射手の記録済みのマスへ点数を書くと、そのマスの点数だけが変わり、同じ射手の記録を送り、位置も指すマスも変わらない", async () => {
+  it("持ち主の無い番号の記録済みのマスへ点数を書くと、そのマスの点数だけが変わり、同じ番号の記録を送り、位置も指すマスも変わらない", async () => {
     // Given
     const user = userEvent.setup();
     await setup({
-      shooters: threeShooters,
+      owners: sharedOwners,
       initialShots: [
         shotRow(distanceA.id, 1, 1, "10", 10, 3),
         shotRow(distanceA.id, 1, 2, "9", 9, 2),
@@ -960,11 +956,11 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
     });
   });
 
-  it("紐づかない射手のマスをクリアして書き直すと、クリア前の射手の記録を送る", async () => {
+  it("持ち主の無い番号のマスを消して書き直すと、選択の番号の記録を送る", async () => {
     // Given
     const user = userEvent.setup();
     await setup({
-      shooters: threeShooters,
+      owners: sharedOwners,
       initialShots: [shotRow(distanceA.id, 1, 1, "9", 9, 2)],
     });
     await user.click(screen.getByTestId("shot-cell-1-1-1"));
@@ -982,11 +978,11 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
     });
   });
 
-  it("取得した取り消し済みのマスは空に描き、書くとそのマスの射手の記録を送る", async () => {
+  it("取得した取り消し済みのマスは空に描き、書くと選択の射手の記録を送る", async () => {
     // Given
     const user = userEvent.setup();
     await setup({
-      shooters: threeShooters,
+      owners: sharedOwners,
       cancelledShots: [shotRow(distanceA.id, 1, 1, "9", 9, 2)],
     });
     const before = cellsOf(1, 1);
@@ -1001,17 +997,17 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
         expect.objectContaining({
           end_number: 1,
           shot_number: 1,
-          shooter_number: 2,
+          shooter_number: 3,
         }),
       ]);
     });
   });
 
-  it("紐づかない射手のマスを直し、一つ戻って一つ進むと、どの記録もそのマスの射手で送る", async () => {
+  it("持ち主の無い番号のマスを直し、一つ戻って一つ進むと、どの記録もそのマスの番号で送る", async () => {
     // Given
     const user = userEvent.setup();
     await setup({
-      shooters: threeShooters,
+      owners: sharedOwners,
       initialShots: [shotRow(distanceA.id, 1, 1, "9", 9, 2)],
     });
     await user.click(screen.getByTestId("shot-cell-1-1-1"));
@@ -1294,6 +1290,267 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
   });
 });
 
+describe("ScorecardClient 射手の選択と共有", () => {
+  const select = () => screen.getByTestId("shooter-select");
+  const shooterLabel = (number: number) =>
+    roundsText("shooterLabel", { number: String(number) });
+  const namedLabel = (number: number, name: string) =>
+    roundsText("shooterLabelNamed", { number: String(number), name });
+  async function chooseShooter(
+    user: ReturnType<typeof userEvent.setup>,
+    optionName: string,
+  ) {
+    await user.click(select());
+    await user.click(await screen.findByRole("option", { name: optionName }));
+  }
+  // 送った記録の、マスと点数と射手の番号。
+  const sentRecords = () =>
+    sentShots("record_shots").map(
+      (s) =>
+        `${s.end_number}:${s.shot_number}:${s.score_str}:${s.shooter_number}`,
+    );
+
+  it.each([
+    [
+      "所有者が1人で番号1を持つ利用者",
+      [{ user_id: "user-1", shooter_number: 1, name: "わたなべ" }],
+      1,
+      "わたなべ",
+    ],
+    [
+      "番号を持たない所有者",
+      [{ user_id: "user-1", shooter_number: null, name: "わたなべ" }],
+      1,
+      null,
+    ],
+    ["番号3を持つ所有者", sharedOwners, 3, "わたなべ"],
+  ])(
+    "%sが開くと、選択欄を出して既定の番号を選び、その番号で点数を書ける",
+    async (_name, owners, number, ownerName) => {
+      // Given
+      const user = userEvent.setup();
+      await setup({ owners });
+      expect(select()).toHaveTextContent(
+        ownerName ? namedLabel(number, ownerName) : shooterLabel(number),
+      );
+
+      // When
+      await user.click(screen.getByTestId("score-button-9"));
+
+      // Then
+      await waitFor(() => expect(sentRecords()).toEqual([`1:1:9:${number}`]));
+    },
+  );
+
+  it("選択欄は読み上げの名前を持ち、候補は常に1〜4で、番号を持つ所有者の名前(名前の無い本人は「自分」)を併せる", async () => {
+    // Given
+    const user = userEvent.setup();
+    await setup({
+      owners: [
+        { user_id: "user-other", shooter_number: 1, name: "佐藤" },
+        { user_id: "user-1", shooter_number: 3, name: null },
+      ],
+    });
+
+    // When
+    await user.click(
+      screen.getByRole("combobox", { name: roundsText("shooterSelectLabel") }),
+    );
+
+    // Then
+    const options = await screen.findAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual([
+      namedLabel(1, "佐藤"),
+      shooterLabel(2),
+      namedLabel(3, roundsText("selfName")),
+      shooterLabel(4),
+      roundsText("shooterManage"),
+    ]);
+  });
+
+  it("矢のあるマスを押すと選択はその番号になり、次に空のマスを押しても保つ", async () => {
+    // Given
+    const user = userEvent.setup();
+    await setup({
+      owners: sharedOwners,
+      initialShots: [shotRow(distanceA.id, 1, 1, "9", 9, 2)],
+    });
+    await user.click(screen.getByTestId("shot-cell-1-1-1"));
+    const onShot = select().textContent;
+
+    // When
+    await user.click(screen.getByTestId("shot-cell-1-2-1"));
+
+    // Then
+    expect(onShot).toContain(shooterLabel(2));
+    expect(select()).toHaveTextContent(shooterLabel(2));
+  });
+
+  it("番号を選んで空のマスへ書くと、その番号の記録を送り、指すマスが移っても選択は同じである", async () => {
+    // Given
+    const user = userEvent.setup();
+    await setup({ owners: sharedOwners });
+    await chooseShooter(user, shooterLabel(4));
+
+    // When
+    await user.click(screen.getByTestId("score-button-9"));
+
+    // Then
+    await waitFor(() => expect(sentRecords()).toEqual(["1:1:9:4"]));
+    expect(pointedCell()).toBe("shot-cell-1-1-2");
+    expect(select()).toHaveTextContent(shooterLabel(4));
+  });
+
+  // 番号2の矢のマスを指した状態にする。
+  async function setupPointingShot(user: ReturnType<typeof userEvent.setup>) {
+    await setup({
+      owners: sharedOwners,
+      initialShots: [shotRow(distanceA.id, 1, 1, "9", 9, 2)],
+    });
+    await user.click(screen.getByTestId("shot-cell-1-1-1"));
+  }
+
+  it("矢のあるマスで番号を変えると、点数が同じで番号だけが違う記録を1件送る", async () => {
+    // Given
+    const user = userEvent.setup();
+    await setupPointingShot(user);
+
+    // When
+    await chooseShooter(user, shooterLabel(4));
+
+    // Then
+    await waitFor(() => expect(sentRecords()).toEqual(["1:1:9:4"]));
+    expect(cellsOf(1, 1)).toEqual(["9", "", ""]);
+    expect(pointedCell()).toBe("shot-cell-1-1-1");
+  });
+
+  it("番号の付け替えを戻すと元の番号の記録を送り、選択欄も従う", async () => {
+    // Given
+    const user = userEvent.setup();
+    await setupPointingShot(user);
+    await chooseShooter(user, shooterLabel(4));
+    await waitFor(() => expect(sentRecords()).toEqual(["1:1:9:4"]));
+
+    // When
+    await user.click(screen.getByTestId("score-button-undo"));
+
+    // Then
+    await waitFor(() => expect(sentRecords()).toEqual(["1:1:9:4", "1:1:9:2"]));
+    expect(select()).toHaveTextContent(shooterLabel(2));
+  });
+
+  it("戻した番号の付け替えを進むと後の番号の記録を送り、選択欄も従う", async () => {
+    // Given
+    const user = userEvent.setup();
+    await setupPointingShot(user);
+    await chooseShooter(user, shooterLabel(4));
+    await user.click(screen.getByTestId("score-button-undo"));
+    await waitFor(() => expect(sentRecords()).toHaveLength(2));
+
+    // When
+    await user.click(screen.getByTestId("score-button-redo"));
+
+    // Then
+    await waitFor(() =>
+      expect(sentRecords()).toEqual(["1:1:9:4", "1:1:9:2", "1:1:9:4"]),
+    );
+    expect(select()).toHaveTextContent(shooterLabel(4));
+  });
+
+  it("通信できない状態で番号を付け替えると、未送信の操作として端末に保存する", async () => {
+    // Given
+    const user = userEvent.setup();
+    setOnline(false);
+    await setupPointingShot(user);
+
+    // When
+    await chooseShooter(user, shooterLabel(4));
+
+    // Then
+    await waitFor(async () => expect(await ackedStates()).toEqual(["unacked"]));
+    const group = await loadStreamGroup(
+      createIndexedDbOpLogStore(roundStreamRules),
+      roundStreamId("round-1"),
+      "user-1",
+    );
+    expect(group.entries[0].operation).toMatchObject({
+      type: "shot.recorded",
+      scoreStr: "9",
+      shooterNumber: 4,
+    });
+    expect(sentShots("record_shots")).toEqual([]);
+  });
+
+  it("ヘッダーの共有のボタンを押すと、「射手を登録」を開く", async () => {
+    // Given
+    const user = userEvent.setup();
+    await setup();
+
+    // When
+    await user.click(screen.getByTestId("round-share-trigger"));
+
+    // Then
+    expect(
+      screen.getByRole("dialog", { name: roundsText("membersTitle") }),
+    ).toBeInTheDocument();
+  });
+
+  it("選択欄の「射手を登録」を選ぶと、ダイアログを開き、選択とマスの矢を変えない", async () => {
+    // Given
+    const user = userEvent.setup();
+    await setupPointingShot(user);
+
+    // When
+    await chooseShooter(user, roundsText("shooterManage"));
+
+    // Then
+    expect(
+      await screen.findByRole("dialog", { name: roundsText("membersTitle") }),
+    ).toBeInTheDocument();
+    expect(select()).toHaveTextContent(shooterLabel(2));
+    expect(await ackedStates()).toEqual([]);
+  });
+
+  it("選択欄の「射手を登録」から開いたダイアログを閉じると、フォーカスは選択欄へ戻る", async () => {
+    // Given
+    const user = userEvent.setup();
+    await setup();
+    await chooseShooter(user, roundsText("shooterManage"));
+    await screen.findByRole("dialog", { name: roundsText("membersTitle") });
+
+    // When
+    await user.keyboard("{Escape}");
+
+    // Then
+    await waitFor(() => expect(select()).toHaveFocus());
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it.each([
+    [
+      "1人",
+      [{ user_id: "user-1", shooter_number: 1, name: "わたなべ" }],
+      "round-delete",
+      "round-leave",
+    ],
+    ["2人", sharedOwners, "round-leave", "round-delete"],
+  ])(
+    "所有者が%sなら、ラウンドのメニューの項目は1つになる",
+    async (_name, owners, shown, hidden) => {
+      // Given
+      const user = userEvent.setup();
+      await setup({ owners });
+
+      // When
+      await user.click(screen.getByTestId("round-menu-trigger"));
+
+      // Then
+      expect(await screen.findByTestId(shown)).toBeInTheDocument();
+      expect(screen.queryByTestId(hidden)).toBeNull();
+    },
+  );
+});
+
 describe("ScorecardClient 玉の折り返し", () => {
   it("玉の領域に射数/エンド分のマスが収まらないときは、射数/エンドから決めた段の数の高さを確保する", async () => {
     // Given
@@ -1502,12 +1759,12 @@ describe("ScorecardClient 指しているマスへのスクロール", () => {
     };
   }
 
-  it("領域の大きさが変わったとき(テンキーの高さが測れたとき)、選択中のマスが領域の下端の格納ボタン（48px）に隠れる場合は、隠れる分だけ下へスクロールする", async () => {
+  it("領域の大きさが変わったとき(テンキーの高さが測れたとき)、選択中のマスが領域の下端に重なるテンキーの上端の線(2px)と余白に掛かる場合は、掛かる分だけ下へスクロールする", async () => {
     // Given
-    // 高さ800の領域（テンキーの上端まで）の700〜740にマスがある。見える下端は800-格納ボタンのはみ出し48-余白16=736のため、4だけ隠れている（初期表示でもスクロールする）。
+    // 高さ800の領域（テンキーの上端まで）の750〜786にマスがある。見える下端は800-テンキーの上端の線2-余白16=782のため、4だけ隠れている（初期表示でもスクロールする）。
     const { resizeContainer } = stubResizeObserver();
     stubLayout({
-      cell: { top: 700, bottom: 740 },
+      cell: { top: 750, bottom: 786 },
       container: { top: 0, bottom: 800 },
     });
     await setup();
@@ -1542,7 +1799,7 @@ describe("ScorecardClient 指しているマスへのスクロール", () => {
     // Then
     expect(Element.prototype.scrollBy).toHaveBeenCalledTimes(1);
     expect(Element.prototype.scrollBy).toHaveBeenCalledWith({
-      top: 790 - (800 - 48 - 16),
+      top: 790 - (800 - 2 - 16),
       behavior: "smooth",
     });
   });
@@ -1802,7 +2059,7 @@ describe("ScorecardClient 指しているマスへのスクロール", () => {
   });
 
   describe("同じエンドの中で指すマスが移る操作", () => {
-    // 行が見える位置から、隠れる位置（見える下端736を超える）へ動かしてから操作する。
+    // 行が見える位置から、隠れる位置（見える下端782を超える）へ動かしてから操作する。
     function hideCell(layout: { cell: Box }) {
       layout.cell = { top: 760, bottom: 790 };
       vi.mocked(Element.prototype.scrollBy).mockClear();
@@ -1830,7 +2087,7 @@ describe("ScorecardClient 指しているマスへのスクロール", () => {
       await waitFor(() => expect(ballsOf(1, 1)).toEqual(["10"]));
       expect(Element.prototype.scrollBy).toHaveBeenCalledTimes(1);
       expect(Element.prototype.scrollBy).toHaveBeenCalledWith({
-        top: 790 - (800 - 48 - 16),
+        top: 790 - (800 - 2 - 16),
         behavior: "smooth",
       });
     });
@@ -2066,7 +2323,7 @@ describe("ScorecardClient 一つ戻る・一つ進む", () => {
     // Given
     const user = userEvent.setup();
     await setup({
-      shooters: threeShooters,
+      owners: sharedOwners,
       initialShots: [shotRow(distanceA.id, 1, 1, "10", 10, 2)],
     });
     await user.click(screen.getByTestId("shot-cell-1-1-1"));
@@ -2096,7 +2353,7 @@ describe("ScorecardClient 一つ戻る・一つ進む", () => {
     // Given
     const user = userEvent.setup();
     await setup({
-      shooters: threeShooters,
+      owners: sharedOwners,
       initialShots: [shotRow(distanceA.id, 1, 1, "10", 10, 2)],
     });
     await user.click(screen.getByTestId("shot-cell-1-1-1"));
@@ -2128,7 +2385,7 @@ describe("ScorecardClient 一つ戻る・一つ進む", () => {
     // Given
     const user = userEvent.setup();
     await setup({
-      shooters: threeShooters,
+      owners: sharedOwners,
       initialShots: [shotRow(distanceA.id, 1, 1, "10", 10, 2)],
     });
     await user.click(screen.getByTestId("shot-cell-1-1-1"));
@@ -2723,8 +2980,12 @@ describe("ScorecardClient ラウンドの完了", () => {
 
 describe("ScorecardClient 読むだけのラウンド", () => {
   // 1本目だけを記録した、入力中の仲間のラウンド。
+  const teammateOwners: RoundOwner[] = [
+    { user_id: "user-other", shooter_number: 1, name: "佐藤" },
+  ];
   const teammate = {
     readOnly: true,
+    owners: teammateOwners,
     distances: [distanceA],
     initialShots: [shotRow(distanceA.id, 1, 1, "10", 10, 1)],
   };
@@ -2782,6 +3043,8 @@ describe("ScorecardClient 読むだけのラウンド", () => {
       "score-button-undo",
       "score-button-redo",
       "complete-round-button",
+      "round-share-trigger",
+      "shooter-select",
     ]) {
       expect(screen.queryByTestId(testId)).toBeNull();
     }
@@ -2797,10 +3060,17 @@ describe("ScorecardClient 読むだけのラウンド", () => {
 
   it("所有者の名前を、文言の区切り「、」でつないで表示する", async () => {
     // Given
-    const owners = { ...teammate, ownerNames: ["佐藤", "鈴木"] };
+    const shared = {
+      ...teammate,
+      owners: [
+        ...teammateOwners,
+        { user_id: "user-numberless", shooter_number: null, name: null },
+        { user_id: "user-third", shooter_number: 2, name: "鈴木" },
+      ],
+    };
 
     // When
-    await setup(owners);
+    await setup(shared);
 
     // Then
     expect(screen.getByText("佐藤、鈴木")).toBeInTheDocument();
@@ -2810,6 +3080,7 @@ describe("ScorecardClient 読むだけのラウンド", () => {
     // Given
     const filled = {
       readOnly: true,
+      owners: teammateOwners,
       distances: [distanceSix],
       initialShots: fullEndShots(distanceSix),
     };
@@ -2851,7 +3122,7 @@ describe("ScorecardClient 読むだけのラウンド", () => {
 
   it("距離が無い入力中のラウンドを開いても、ラウンドの編集のダイアログを開かない", async () => {
     // Given
-    const empty = { readOnly: true, distances: [] };
+    const empty = { readOnly: true, owners: teammateOwners, distances: [] };
 
     // When
     await setup(empty);

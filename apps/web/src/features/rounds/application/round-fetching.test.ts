@@ -70,10 +70,13 @@ const serverRound: ServerRound = {
   bow_type: "recurve",
   status: "completed",
   revision: 3,
-  round_owners: [{ user_id: "user-1" }],
-  round_shooters: [
-    { shooter_number: 1, user_id: "user-1" },
-    { shooter_number: 2, user_id: null },
+  owners: [
+    {
+      user_id: "user-1",
+      shooter_number: 1,
+      created_at: "2026-09-15T00:00:00+00:00",
+      users: { name: "わたなべ" },
+    },
   ],
   distances: [
     {
@@ -211,7 +214,9 @@ describe("fetchRoundDetail", () => {
               disabled: false,
               readOnly: false,
             },
-            shooters: serverRound.round_shooters,
+            owners: [
+              { user_id: "user-1", shooter_number: 1, name: "わたなべ" },
+            ],
             distances: [{ ...distanceA, disabled: false }],
             shots: [{ ...shotA, disabled: false }],
           },
@@ -234,7 +239,7 @@ describe("fetchRoundDetail", () => {
         roundDetail: vi.fn(async () =>
           okResponse({
             ...serverRound,
-            round_owners: [{ user_id: "user-teammate" }],
+            owners: [{ ...serverRound.owners[0], user_id: "user-teammate" }],
           }),
         ),
       },
@@ -348,10 +353,13 @@ describe("fetchRoundDetail", () => {
           bow_type: "recurve",
           status: "completed",
           revision: 3,
-          round_owners: [{ user_id: "user-1" }],
-          round_shooters: [
-            { shooter_number: 1, user_id: "user-1" },
-            { shooter_number: 2, user_id: null },
+          owners: [
+            {
+              user_id: "user-1",
+              shooter_number: 1,
+              created_at: "2026-09-15T00:00:00+00:00",
+              users: { name: "わたなべ" },
+            },
           ],
           distances: [
             {
@@ -392,7 +400,7 @@ describe("fetchRoundDetail", () => {
       data: {
         base: {
           tables: {
-            shooters: serverRound.round_shooters,
+            owners: [{ user_id: "user-1", shooter_number: 1 }],
             distances: [{ ...distanceA, disabled: false }],
             shots: [{ ...shotA, shooter_number: 2, disabled: true }],
           },
@@ -989,6 +997,7 @@ describe("fetchRoundsList", () => {
             total: 10,
             distances: [{ distance: 70, isMarked: true, total: 10 }],
             owned: true,
+            deletable: true,
             ownerNames: ["所有者round-2"],
           },
           {
@@ -1000,6 +1009,7 @@ describe("fetchRoundsList", () => {
             total: 9,
             distances: [{ distance: 70, isMarked: true, total: 9 }],
             owned: false,
+            deletable: false,
             ownerNames: ["所有者round-1"],
           },
         ],

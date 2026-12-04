@@ -9,23 +9,30 @@ const NONE = "none";
 // 先頭に「指定なし」を持つ単一選択。値と指定なし(null)の写しは、ここだけが持つ。
 export function NullableSelect<T extends string>({
   label,
+  labelHidden,
   options,
   value,
   onChange,
   testId,
   className,
+  disabled,
 }: {
   label: string;
+  // 見出しを出さず、読み上げの名前だけにする。
+  labelHidden?: boolean;
   options: readonly SelectOption<T>[];
   value: T | null;
   onChange: (value: T | null) => void;
   testId?: string;
   className?: string;
+  disabled?: boolean;
 }) {
   const t = useTranslations("rounds");
   return (
     <Select
       label={label}
+      labelHidden={labelHidden}
+      disabled={disabled}
       options={[{ value: NONE, label: t("historyFilterNone") }, ...options]}
       value={value ?? NONE}
       onChange={(next) =>

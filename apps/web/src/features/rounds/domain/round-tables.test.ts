@@ -10,7 +10,7 @@ import {
   type ServerRound,
   selectRoundState,
 } from "./round-tables";
-import type { Shooter } from "./scorecard-types";
+import type { RoundOwner } from "./scorecard-types";
 import { cellOfShot, shotCellKey } from "./shot-cell";
 import { firstEmptyCell } from "./shot-pointer";
 
@@ -18,8 +18,8 @@ const distance = (id: string, key: string) => ({
   id,
   position_key: key,
   distance: 70,
-  total_ends: 6,
-  arrows_per_end: 6,
+  total_ends: 12,
+  arrows_per_end: 3,
   target_face_id: "face-1",
   is_marked: true,
 });
@@ -38,15 +38,14 @@ const config = {
   bowType: "recurve",
 };
 
-// 射手1は所有者、射手2は利用者に紐づかない射手である。
-const shooters: Shooter[] = [
-  { shooter_number: 1, user_id: "user-1" },
-  { shooter_number: 2, user_id: null },
+// 利用者`user-1`は番号1の所有者で、番号2はどの所有者も持たない。
+const owners: RoundOwner[] = [
+  { user_id: "user-1", shooter_number: 1, name: "わたなべ" },
 ];
 
 const tables: RoundTables = {
-  round: { config, status: "in_progress", disabled: false },
-  shooters,
+  round: { config, status: "in_progress", disabled: false, readOnly: false },
+  owners,
   distances: [
     { ...distance("d-1", "a"), disabled: false },
     { ...distance("d-2", "b"), disabled: true },
@@ -71,28 +70,7 @@ describe("selectRoundState", () => {
       roundConfig: config,
       distances: [distance("d-1", "a")],
       shots: [shot("d-1", 1)],
-      shooters,
-      // 取り消した矢のマスの射手も持つ。
-      cellShooters: [
-        {
-          distance_id: "d-1",
-          end_number: 1,
-          shot_number: 1,
-          shooter_number: 1,
-        },
-        {
-          distance_id: "d-1",
-          end_number: 2,
-          shot_number: 1,
-          shooter_number: 2,
-        },
-        {
-          distance_id: "d-2",
-          end_number: 1,
-          shot_number: 1,
-          shooter_number: 1,
-        },
-      ],
+      owners,
       roundDisabled: false,
       ownerNames: [],
       readOnly: false,
@@ -100,27 +78,46 @@ describe("selectRoundState", () => {
   });
 
   it.each([
-    ["表が読むだけでない", false, false],
-    ["表が読むだけ", true, true],
-    ["表が読むだけの項目を持たない(以前の保存)", undefined, false],
-  ])("%sなら、状態のreadOnlyにその値を表す", (_name, readOnly, expected) => {
+    ["表が読むだけでない", false],
+    ["表が読むだけ", true],
+  ])("%sなら、状態のreadOnlyにその値を表す", (_name, readOnly) => {
     // Given
     const stored: RoundTables = {
       ...tables,
-      round: {
-        config,
-        status: "in_progress",
-        disabled: false,
-        ...(readOnly === undefined ? {} : { readOnly }),
-      },
+      round: { ...tables.round, readOnly },
     };
 
     // When
     const state = selectRoundState(stored);
 
     // Then
-    expect(state.readOnly).toBe(expected);
+    expect(state.readOnly).toBe(readOnly);
   });
+
+  it.each([
+    ["読むだけ", true, ["佐藤", "鈴木"]],
+    ["読むだけでない", false, []],
+  ])(
+    "表が%sなら、状態のownerNamesは、読むだけのときだけ名前のある所有者の名前を加わった順にする",
+    (_name, readOnly, names) => {
+      // Given
+      const stored: RoundTables = {
+        ...tables,
+        round: { ...tables.round, readOnly },
+        owners: [
+          { user_id: "user-2", shooter_number: 2, name: "佐藤" },
+          { user_id: "user-numberless", shooter_number: null, name: null },
+          { user_id: "user-3", shooter_number: null, name: "鈴木" },
+        ],
+      };
+
+      // When
+      const state = selectRoundState(stored);
+
+      // Then
+      expect(state.ownerNames).toEqual(names);
+    },
+  );
 
   it("作成の操作が表す作成直後のラウンドは、読むだけでない", () => {
     // Given
@@ -141,7 +138,7 @@ describe("selectRoundState", () => {
     // When
     const state = selectRoundState({
       ...tables,
-      round: { config, status: "completed", disabled: false },
+      round: { config, status: "completed", disabled: false, readOnly: false },
     });
 
     // Then
@@ -154,7 +151,7 @@ describe("selectRoundState", () => {
     // When
     const state = selectRoundState({
       ...tables,
-      round: { config, status: "in_progress", disabled: true },
+      round: { config, status: "in_progress", disabled: true, readOnly: false },
     });
 
     // Then
@@ -167,6 +164,17 @@ describe("baseOfServerRound", () => {
     ...shot(distanceId, end),
     shooter_number: shooterNumber,
   });
+  const ownerRow = (
+    userId: string,
+    shooterNumber: number | null,
+    createdAt = "2026-09-15T00:00:00+00:00",
+    name: string | null = null,
+  ): ServerRound["owners"][number] => ({
+    user_id: userId,
+    shooter_number: shooterNumber,
+    created_at: createdAt,
+    users: { name },
+  });
   const serverRound: ServerRound = {
     id: "round-1",
     name: config.name,
@@ -175,12 +183,7 @@ describe("baseOfServerRound", () => {
     bow_type: config.bowType,
     status: "completed",
     revision: 3,
-    round_owners: [{ user_id: "user-1" }],
-    round_shooters: [
-      ...shooters,
-      // 矢を持たない、利用者に紐づかない射手。
-      { shooter_number: 7, user_id: null },
-    ],
+    owners: [ownerRow("user-1", 1)],
     distances: [
       {
         ...distance("d-1", "a"),
@@ -225,39 +228,39 @@ describe("baseOfServerRound", () => {
     });
   });
 
-  it("射手の表の行(矢の無い射手を含む)を射手の一覧にし、番号を持たない所有者は射手にしない", () => {
+  it("所有者を、加わった順(同時は利用者ID順)に、番号の無い所有者と名前の無い所有者も含めて表に入れる", () => {
     // Given
-    const response = {
+    const response: ServerRound = {
       ...serverRound,
-      round_owners: [{ user_id: "user-1" }, { user_id: "user-numberless" }],
+      owners: [
+        ownerRow("user-c", null, "2026-09-16T00:00:00+00:00", "鈴木"),
+        ownerRow("user-b", 4, "2026-09-15T00:00:00+00:00", "佐藤"),
+        ownerRow("user-a", 2, "2026-09-15T00:00:00+00:00"),
+      ],
     };
 
     // When
-    const result = baseOfServerRound(response, "user-numberless");
+    const result = baseOfServerRound(response, "user-a");
 
     // Then
-    expect(result.tables.shooters).toEqual([
-      ...shooters,
-      { shooter_number: 7, user_id: null },
+    expect(result.tables.owners).toEqual([
+      { user_id: "user-a", shooter_number: 2, name: null },
+      { user_id: "user-b", shooter_number: 4, name: "佐藤" },
+      { user_id: "user-c", shooter_number: null, name: "鈴木" },
     ]);
   });
 
   it.each([
-    ["番号を持つ所有者の1人", ["user-1", "user-2"], "user-1", false],
-    [
-      "番号を持たない所有者の1人",
-      ["user-1", "user-numberless"],
-      "user-numberless",
-      false,
-    ],
-    ["所有者でない", ["user-1", "user-2"], "user-3", true],
+    ["番号を持つ所有者の1人", "user-1", false],
+    ["番号を持たない所有者の1人", "user-numberless", false],
+    ["所有者でない", "user-3", true],
   ])(
     "利用者が%sなら、読むだけかを所有者の中にいるかで表す",
-    (_name, owners, userId, readOnly) => {
+    (_name, userId, readOnly) => {
       // Given
       const response: ServerRound = {
         ...serverRound,
-        round_owners: owners.map((id) => ({ user_id: id })),
+        owners: [ownerRow("user-1", 1), ownerRow("user-numberless", null)],
       };
 
       // When
@@ -303,8 +306,14 @@ describe("取得した取り消し済みの矢", () => {
     bow_type: config.bowType,
     status: "in_progress",
     revision: 1,
-    round_owners: [{ user_id: "user-1" }],
-    round_shooters: shooters,
+    owners: [
+      {
+        user_id: "user-1",
+        shooter_number: 1,
+        created_at: "2026-09-15T00:00:00+00:00",
+        users: { name: "わたなべ" },
+      },
+    ],
     distances: [
       {
         ...origin,
@@ -323,7 +332,7 @@ describe("取得した取り消し済みの矢", () => {
     ],
   };
 
-  it("画面の矢と合計に含めず、マスの射手は持つ", () => {
+  it("画面の矢と合計に含めない", () => {
     // Given
     const base = baseOfServerRound(fetched, "user-1");
 
@@ -337,7 +346,6 @@ describe("取得した取り消し済みの矢", () => {
 
     // Then
     expect(state.shots.map((s) => s.end_number)).toEqual([1]);
-    expect(state.cellShooters.map((s) => s.shooter_number)).toEqual([1, 2]);
     expect(list.inProgress.map((item) => item.total)).toEqual([10]);
   });
 

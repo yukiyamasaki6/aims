@@ -35,6 +35,7 @@ import {
   RowNotice,
 } from "./round-cards";
 import { RoundDeleteDialog, useRoundDelete } from "./round-delete";
+import { useRoundCardLeave } from "./round-leave-dialog";
 import { useRoundProcedures } from "./rounds-context";
 import { type MoreStatus, useHistoryPages } from "./use-history-pages";
 import { useHistoryView } from "./use-history-view";
@@ -188,15 +189,17 @@ function HistoryTail({
   );
 }
 
-// 履歴のカード。単位がラウンドならラウンドのカード(自分が所有者のラウンドは削除のメニュー付き)、距離なら距離のカード(メニューなし)。
+// 履歴のカード。単位がラウンドならラウンドのカード(自分が所有者のラウンドはメニュー付き)、距離なら距離のカード(メニューなし)。
 function HistoryCards({
   unit,
   items,
   onDelete,
+  onLeave,
 }: {
   unit: HistoryUnit | undefined;
   items: HistoryListItem[];
   onDelete: (round: RoundListItem) => void;
+  onLeave: (round: RoundListItem) => void;
 }) {
   if (unit === "distance") {
     return (
@@ -211,6 +214,7 @@ function HistoryCards({
       rounds={items.filter(isRoundListItem)}
       origin="history"
       onDelete={onDelete}
+      onLeave={onLeave}
     />
   );
 }
@@ -224,6 +228,7 @@ function HistoryBody({
   onRetry,
   onRetryMore,
   onDelete,
+  onLeave,
 }: {
   content: ReturnType<typeof historyView>;
   unit: HistoryUnit | undefined;
@@ -232,6 +237,7 @@ function HistoryBody({
   onRetry: () => void;
   onRetryMore: () => void;
   onDelete: (round: RoundListItem) => void;
+  onLeave: (round: RoundListItem) => void;
 }) {
   const t = useTranslations("rounds");
   const { rest, rounds, hasMore } = content;
@@ -249,7 +255,12 @@ function HistoryBody({
   }
   return (
     <>
-      <HistoryCards unit={unit} items={rounds} onDelete={onDelete} />
+      <HistoryCards
+        unit={unit}
+        items={rounds}
+        onDelete={onDelete}
+        onLeave={onLeave}
+      />
       <HistoryTail
         unit={unit}
         hasMore={hasMore}
@@ -276,6 +287,8 @@ function RoundsHistoryScreen() {
       removed,
       anchorRef,
     });
+  // 抜けたラウンドは仲間のラウンドとして残る場合があるため、除かずに先頭のページから取り直す。
+  const { requestLeave, dialog: leaveDialog } = useRoundCardLeave(retry);
   const content = historyView(view, local, removed, condition);
   const shown = content.rest === null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: 一覧が描かれたときに、戻ったときのスクロールの位置を戻す
@@ -309,8 +322,10 @@ function RoundsHistoryScreen() {
           onRetry={retry}
           onRetryMore={retryMore}
           onDelete={requestDelete}
+          onLeave={requestLeave}
         />
 
+        {leaveDialog}
         <RoundDeleteDialog
           target={target}
           onCancel={cancel}

@@ -1,17 +1,14 @@
 import type { RoundState } from "../domain/round-tables";
 import type { HistoryEntry } from "../domain/score-history";
-import type {
-  CellShooter,
-  Distance,
-  Shooter,
-  Shot,
-} from "../domain/scorecard-types";
+import type { Distance, RoundOwner, Shot } from "../domain/scorecard-types";
 import { shotAt } from "../domain/shot-cell";
 import {
   buildShotOperation,
   clearHistoryEntry,
+  reassignHistoryEntry,
   replayHistoryEntry,
   scoreHistoryEntry,
+  selectedShooterNumber,
   shooterNumberFor,
 } from "../domain/shot-operations";
 import { type Pointer, pointerAfterScore } from "../domain/shot-pointer";
@@ -22,9 +19,11 @@ import type { ScoreHistory } from "./use-score-history";
 type ShotInputContext = {
   distances: Distance[];
   shots: Shot[];
-  shooters: Shooter[];
-  cellShooters: CellShooter[];
+  owners: RoundOwner[];
   userId: string | null;
+  // 選んだ射手の番号。選んでいなければundefined(既定値は`selectedShooterNumber`)。
+  chosen: number | undefined;
+  setChosen: (shooterNumber: number) => void;
   pointer: Pointer;
   setPointer: (pointer: Pointer) => void;
   append: (operation: SyncOperation) => RoundState;
@@ -35,9 +34,7 @@ type ShotInputContext = {
 function scoreShot(ctx: ShotInputContext, scoreStr: string, scoreInt: number) {
   const { pointer, distances, shots } = ctx;
   if (!pointer) return;
-  const shooterNumber = shooterNumberFor(ctx, pointer, ctx.userId);
-  // 射手を指定できないマスには書かない。
-  if (shooterNumber === undefined) return;
+  const shooterNumber = shooterNumberFor(ctx, pointer, ctx.userId, ctx.chosen);
   // 指しているマスの距離と範囲は、reconcilePointerが常に保証する。
   const entry = scoreHistoryEntry(shots, pointer, {
     scoreStr,
@@ -64,23 +61,39 @@ function clearShot(ctx: ShotInputContext) {
   ctx.history.recordHistory(entry);
 }
 
-// 戻した・やり直したマスを指し、何が変わったか見えるようにする。
+// 戻した・やり直したマスを指し、何が変わったか見えるようにする。矢のあるマスなら、選択をそのマスの番号にする。
 function replay(ctx: ShotInputContext, entry: HistoryEntry, forward: boolean) {
-  const result = replayHistoryEntry(
-    entry,
-    forward ? entry.after : entry.before,
-    ctx.newId(),
-  );
+  const state = forward ? entry.after : entry.before;
+  const result = replayHistoryEntry(entry, state, ctx.newId());
   ctx.append(result.operation);
   ctx.setPointer(result.pointer);
+  if (state.alive) ctx.setChosen(state.shooterNumber);
+}
+
+// マスを選ぶ。矢のあるマスなら、選択をそのマスの番号にする。空のマスでは選択を変えない。
+function selectCell(ctx: ShotInputContext, cell: NonNullable<Pointer>) {
+  ctx.setPointer(cell);
+  const shot = shotAt(ctx.shots, cell);
+  if (shot) ctx.setChosen(shot.shooter_number);
+}
+
+// 選択の射手を変える。矢のあるマスを指していて射手が違うときは、点数を変えずにそのマスの矢を選んだ射手の矢にする(通常の記録として積み、戻す・進むの対象にする)。矢の無いマスでは書き込まず、次に記録する矢の射手が変わるだけである。
+function changeShooter(ctx: ShotInputContext, shooterNumber: number) {
+  ctx.setChosen(shooterNumber);
+  const shot = ctx.pointer ? shotAt(ctx.shots, ctx.pointer) : undefined;
+  if (!shot || shot.shooter_number === shooterNumber) return;
+  const entry = reassignHistoryEntry(shot, shooterNumber);
+  ctx.append(buildShotOperation(entry, entry.after, ctx.newId()));
+  ctx.history.recordHistory(entry);
 }
 
 // テンキーとマスの操作。
 export function useShotInput({
   distances,
   shots,
-  shooters,
-  cellShooters,
+  owners,
+  chosen,
+  setChosen,
   pointer,
   setPointer,
   append,
@@ -90,23 +103,33 @@ export function useShotInput({
   const ctx: ShotInputContext = {
     distances,
     shots,
-    shooters,
-    cellShooters,
+    owners,
     userId: recordUserId(),
+    chosen,
+    setChosen,
     pointer,
     setPointer,
     append,
     history,
     newId: () => ids.next(),
   };
+  // 指しているマスに書く射手の番号。矢のあるマスはその矢の番号、空のマスは選択している番号である。
+  // 何も指していない(テンキーの格納中)ときは選択している番号で、格納の間に選択欄が変わらない。
+  const currentShooter = pointer
+    ? shooterNumberFor(ctx, pointer, ctx.userId, chosen)
+    : selectedShooterNumber(owners, ctx.userId, chosen);
 
   return {
+    owners,
+    currentShooter,
     handleScore: (scoreStr: string, scoreInt: number) =>
       scoreShot(ctx, scoreStr, scoreInt),
     handleClear: () => clearShot(ctx),
     handleUndo: () => replay(ctx, history.undo(), false),
     handleRedo: () => replay(ctx, history.redo(), true),
-    selectCell: (cell: NonNullable<Pointer>) => setPointer(cell),
+    handleShooterChange: (shooterNumber: number) =>
+      changeShooter(ctx, shooterNumber),
+    selectCell: (cell: NonNullable<Pointer>) => selectCell(ctx, cell),
   };
 }
 

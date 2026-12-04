@@ -246,4 +246,91 @@ describe("RoundsHome", () => {
       expect(screen.getByText("午前練習")).toBeInTheDocument();
     });
   });
+
+  describe("カードからラウンドを抜ける", () => {
+    const shared: RoundListItem[] = inProgress.map((round) => ({
+      ...round,
+      deletable: false,
+    }));
+
+    async function openLeaveDialog(
+      user: ReturnType<typeof userEvent.setup>,
+      roundName: string,
+    ) {
+      const item = screen.getByText(roundName).closest("li");
+      if (!item) throw new Error(`round item not found: ${roundName}`);
+      await user.click(within(item).getByTestId("round-menu-trigger"));
+      await user.click(await screen.findByTestId("round-leave"));
+    }
+
+    async function setup(roundName: string) {
+      const user = userEvent.setup();
+      fakeWindow.setLocal({ inProgress: shared });
+      renderHome();
+      await openLeaveDialog(user, roundName);
+      return user;
+    }
+
+    it("確認して抜けられると、移らずに抜ける操作を呼び、確認を閉じてカードを取り除く", async () => {
+      // Given
+      const user = await setup("午前練習");
+
+      // When
+      await user.click(screen.getByTestId("confirm-dialog-confirm"));
+
+      // Then
+      await waitFor(() => {
+        expect(screen.queryByText("午前練習")).not.toBeInTheDocument();
+      });
+      expect(procedures.members.leaveInPlace).toHaveBeenCalledExactlyOnceWith(
+        "round-1",
+      );
+      expect(procedures.members.leave).not.toHaveBeenCalled();
+      expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
+      expect(screen.getByText("午後練習")).toBeInTheDocument();
+    });
+
+    it("抜けた後に別のカードで抜けると、処理中でない確認が開き、確定できる", async () => {
+      // Given
+      const user = await setup("午前練習");
+      await user.click(screen.getByTestId("confirm-dialog-confirm"));
+      await waitFor(() => {
+        expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
+      });
+      await openLeaveDialog(user, "午後練習");
+      const busy = screen
+        .getByTestId("confirm-dialog-confirm")
+        .getAttribute("aria-disabled");
+
+      // When
+      await user.click(screen.getByTestId("confirm-dialog-confirm"));
+
+      // Then
+      expect(busy).toBe("false");
+      expect(procedures.members.leaveInPlace).toHaveBeenLastCalledWith(
+        "round-2",
+      );
+    });
+
+    it("未送信の記録があって抜けられない場合は、理由を確認に示し、カードを残す", async () => {
+      // Given
+      procedures.members.leaveInPlace.mockResolvedValue({
+        write: {
+          status: "ok",
+          data: { applied: false, reason: "UNSENT_RECORDS" },
+        },
+        refresh: null,
+      });
+      const user = await setup("午前練習");
+
+      // When
+      await user.click(screen.getByTestId("confirm-dialog-confirm"));
+
+      // Then
+      expect(
+        await screen.findByText(roundsText("membersFailure.unsentRecords")),
+      ).toBeInTheDocument();
+      expect(screen.getByText("午前練習")).toBeInTheDocument();
+    });
+  });
 });

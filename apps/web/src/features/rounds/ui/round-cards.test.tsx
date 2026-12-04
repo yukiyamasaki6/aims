@@ -1,4 +1,5 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
@@ -40,6 +41,7 @@ function renderRound(
       rounds={[roundListItem(overrides)]}
       origin="home"
       onDelete={vi.fn()}
+      onLeave={vi.fn()}
     />,
   );
 }
@@ -176,14 +178,71 @@ describe("RoundCards", () => {
     ];
 
     // When
-    render(<RoundCards rounds={rounds} origin="history" onDelete={vi.fn()} />, {
-      wrapper: IntlTestProvider,
-    });
+    render(
+      <RoundCards
+        rounds={rounds}
+        origin="history"
+        onDelete={vi.fn()}
+        onLeave={vi.fn()}
+      />,
+      {
+        wrapper: IntlTestProvider,
+      },
+    );
 
     // Then
     const [owned, teammate] = screen.getAllByRole("listitem");
     expect(within(owned).getByTestId("round-menu-trigger")).toBeInTheDocument();
     expect(within(teammate).queryByTestId("round-menu-trigger")).toBeNull();
+  });
+});
+
+describe("RoundCards のメニュー", () => {
+  async function openMenu(
+    overrides: Parameters<typeof roundListItem>[0],
+    onLeave = vi.fn(),
+  ) {
+    const user = userEvent.setup();
+    const round = roundListItem(overrides);
+    render(
+      <RoundCards
+        rounds={[round]}
+        origin="home"
+        onDelete={vi.fn()}
+        onLeave={onLeave}
+      />,
+      { wrapper: IntlTestProvider },
+    );
+    await user.click(screen.getByTestId("round-menu-trigger"));
+    return { user, round };
+  }
+
+  it("削除できるラウンドのメニューは、削除の項目だけを出す", async () => {
+    // Given
+    const overrides = { owned: true, deletable: true };
+
+    // When
+    await openMenu(overrides);
+
+    // Then
+    expect(await screen.findByTestId("round-delete")).toBeInTheDocument();
+    expect(screen.queryByTestId("round-leave")).toBeNull();
+  });
+
+  it("ほかに所有者がいる自分のラウンドは、「ラウンドから抜ける」を押すと、そのラウンドを渡す", async () => {
+    // Given
+    const onLeave = vi.fn();
+    const { user, round } = await openMenu(
+      { owned: true, deletable: false },
+      onLeave,
+    );
+
+    // When
+    await user.click(await screen.findByTestId("round-leave"));
+
+    // Then
+    expect(onLeave).toHaveBeenCalledExactlyOnceWith(round);
+    expect(screen.queryByTestId("round-delete")).toBeNull();
   });
 });
 
@@ -203,6 +262,7 @@ describe("所有者の名前", () => {
           rounds={[roundListItem({ name: "午前練習", ownerNames })]}
           origin={origin}
           onDelete={vi.fn()}
+          onLeave={vi.fn()}
         />
       ) : (
         <DistanceCards

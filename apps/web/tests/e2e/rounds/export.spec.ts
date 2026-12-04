@@ -84,24 +84,9 @@ async function insertRounds(email: string, rounds: SeedRound[]) {
       [data],
     );
     await client.query(
-      `insert into public.round_owners (round_id, user_id)
-       select r.id, $2 from jsonb_to_recordset($1) as r(id uuid)`,
+      `insert into public.round_owners (round_id, user_id, shooter_number)
+       select r.id, $2, 1 from jsonb_to_recordset($1) as r(id uuid)`,
       [data, userId],
-    );
-    await client.query(
-      `insert into public.round_shooters (round_id, shooter_number, user_id)
-       select r.id, 1, $2 from jsonb_to_recordset($1) as r(id uuid)`,
-      [data, userId],
-    );
-    // 射手1以外の番号の矢は、利用者に紐づかない射手の矢にする。
-    await client.query(
-      `insert into public.round_shooters (round_id, shooter_number)
-       select distinct r.id, (s.value->>'shooter')::int
-       from jsonb_to_recordset($1) as r(id uuid, distances jsonb),
-         jsonb_array_elements(r.distances) as d(value),
-         jsonb_array_elements(coalesce(d.value->'shots', '[]')) as s(value)
-       where (s.value->>'shooter')::int > 1`,
-      [data],
     );
     await client.query(
       `insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id)

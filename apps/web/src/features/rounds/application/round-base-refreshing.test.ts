@@ -126,6 +126,7 @@ describe("refreshAll", () => {
         ...teammate,
         tables: {
           ...teammate.tables,
+          owners: [{ user_id: "user-other", shooter_number: 1, name: "佐藤" }],
           round: { ...teammate.tables.round, readOnly: true },
         },
       },
