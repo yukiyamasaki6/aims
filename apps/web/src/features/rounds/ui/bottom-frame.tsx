@@ -2,6 +2,7 @@ import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { KeypadTopRow } from "./keypad-top-row";
 import type { useKeypad } from "./use-keypad";
 
 type KeypadState = ReturnType<typeof useKeypad>;
@@ -16,19 +17,19 @@ type KeypadState = ReturnType<typeof useKeypad>;
 // 高さを戻す。一度に戻すと、<main>の高さが急に変わる。
 // テンキーは常に描画し、開閉は位置と`visibility`のtransitionだけで行う
 // (格納後は不可視のまま残り、操作もTabの移動の対象にもならない)。
-// 格納ボタン（テンキーの上に3rem出ている）は、枠の上へはみ出して<main>の下端に重なる。
-// テンキーは枠の上3remから下端までのクリップ枠に入れ、格納中にスライドで
-// 枠の下へ出た分が画面を広げないようにしつつ、ボタンは切らない。
-// 枠の高さにはボタンを含めないため、枠の高さは帯の高さへ単調に戻り、
-// <main>の高さが後から急に変わらない。
+// テンキーは、上端の線と影が見えるように枠の上へ12px広げたクリップ枠に入れ、格納中にスライドで
+// 枠の下へ出た分が画面を広げないようにする。
 // shrink-0は必須: 縦の列のflexアイテムとして、枠がデフォルトのshrinkで潰されないようにする。
 export function BottomFrame({
   keypad,
   completeBar,
+  shooterSelect,
   children,
 }: {
   keypad: KeypadState;
   completeBar: ReactNode;
+  // 格納ボタンの左に置く射手の選択欄。
+  shooterSelect?: ReactNode;
   // テンキーの中身。
   children: ReactNode;
 }) {
@@ -48,8 +49,10 @@ export function BottomFrame({
       <div className="pointer-events-auto">{completeBar}</div>
 
       {!isLandscape && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 -top-12 overflow-clip">
-          <KeypadSheet keypad={keypad}>{children}</KeypadSheet>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 -top-3 overflow-clip">
+          <KeypadSheet keypad={keypad} shooterSelect={shooterSelect}>
+            {children}
+          </KeypadSheet>
         </div>
       )}
     </div>
@@ -59,9 +62,11 @@ export function BottomFrame({
 // 縦向きのボトムシート。
 function KeypadSheet({
   keypad,
+  shooterSelect,
   children,
 }: {
   keypad: KeypadState;
+  shooterSelect: ReactNode;
   children: ReactNode;
 }) {
   const t = useTranslations("rounds");
@@ -70,26 +75,19 @@ function KeypadSheet({
       ref={keypad.setKeypadNode}
       className={cn(
         "pointer-events-auto absolute inset-x-0 bottom-0 z-30 border-t-2 border-foreground/20 bg-card shadow-[0_-4px_6px_-1px_rgb(0_0_0/0.1),0_-2px_4px_-2px_rgb(0_0_0/0.1)] transition-[transform,translate,visibility] duration-200",
-        // 格納ボタンが本体の上に3rem（-top-12）はみ出しているため、
-        // 100%移動だけではそのはみ出し分が画面下端に残って見えて
-        // しまう。はみ出し分を上乗せして完全に隠す。
         // 格納中のキーは動きの終わりまで見えて押せ、終わりに不可視になる。
-        keypad.keypadOpen
-          ? "translate-y-0"
-          : "invisible translate-y-[calc(100%+3rem)]",
+        keypad.keypadOpen ? "translate-y-0" : "invisible translate-y-full",
       )}
     >
-      <div className="relative mx-auto max-w-xl">
-        <button
-          type="button"
-          data-testid="keypad-toggle"
-          onClick={keypad.closeKeypad}
-          aria-label={t("keypadClose")}
-          className="-top-12 absolute right-4 flex h-12 w-[calc((100%-3.5rem)/4)] items-center justify-center rounded-t-lg border-2 border-b-0 border-foreground/20 bg-card text-muted-foreground shadow-[0_-4px_6px_-1px_rgb(0_0_0/0.1),0_-2px_4px_-2px_rgb(0_0_0/0.1)] hover:text-foreground active:bg-muted"
-        >
-          <ChevronDown className="size-6" />
-        </button>
-        <div className="flex flex-col gap-2 p-4 pt-4">{children}</div>
+      <div className="mx-auto flex max-w-xl flex-col gap-2 px-4 pt-2 pb-4">
+        <KeypadTopRow
+          shooterSelect={shooterSelect}
+          closeTestId="keypad-toggle"
+          closeLabel={t("keypadClose")}
+          onClose={keypad.closeKeypad}
+          closeIcon={<ChevronDown className="size-6" />}
+        />
+        {children}
       </div>
     </div>
   );

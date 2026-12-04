@@ -105,11 +105,9 @@ type DistanceOperation = Extract<
   { type: "distance.created" | "distance.updated" | "distance.disabled" }
 >;
 
-type ShooterOperation = Extract<SyncOperation, { type: "shooter.added" }>;
-
 async function sendSingle(
   database: DatabaseGateway<RoundsDbSchema>,
-  operation: RoundOperation | DistanceOperation | ShooterOperation,
+  operation: RoundOperation | DistanceOperation,
 ): Promise<SendOutcome> {
   switch (operation.type) {
     case "round.created":
@@ -120,14 +118,6 @@ async function sendSingle(
     case "distance.updated":
     case "distance.disabled":
       return sendDistanceOperation(database, operation);
-    case "shooter.added":
-      return outcomeOf(
-        await database.rpc("add_round_shooter", {
-          p_event_id: operation.eventId,
-          p_round_id: operation.roundId,
-          p_shooter_number: operation.shooterNumber,
-        }),
-      );
   }
 }
 
@@ -145,7 +135,6 @@ async function sendRoundOperation(
           p_date: operation.roundDate,
           p_format: operation.format,
           p_bow_type: operation.bowType,
-          p_shooter_event_id: operation.shooterEventId,
           p_distances: operation.distances.map((d) => ({
             distance_event_id: d.eventId,
             id: d.id,

@@ -8,6 +8,7 @@ import type {
 import type { RoundConfigError } from "../domain/round-config";
 import type { BowTypeOption, FormatOption } from "../domain/round-constants";
 import { NAME_MAX_LENGTH } from "../domain/round-constants";
+import type { RoundMemberFailure } from "../domain/round-members";
 import type { PlacementOption } from "../domain/target-face";
 import type { PresetDeleteFailure } from "../domain/write-result";
 import type { PresetDialogError } from "./save-preset-dialog-state";
@@ -106,12 +107,75 @@ export const roundsMessages = {
     newRoundLabel: "ラウンドを開始",
     roundMenuLabel: "ラウンドのメニュー",
     roundMenuLabelNamed: "「{name}」のメニュー",
+    roundShareLabel: "ラウンドを共有",
     roundDelete: "ラウンドを削除",
     roundDeleteConfirm:
       "このラウンドを削除しますか？記録したスコアもすべて失われます。",
     roundDeleteConfirmNamed:
       "「{name}」を削除しますか？記録したスコアもすべて失われます。",
     detailNotFound: "ラウンドが見つかりません。",
+    // 射手
+    shooterLabel: "射手{number}",
+    shooterLabelNamed: "射手{number} {name}",
+    selfName: "自分",
+    shooterSelectLabel: "記録する射手",
+    shooterManage: "射手を登録",
+    // 所有者
+    membersTitle: "射手を登録",
+    membersShooterColumn: "射手",
+    membersColumn: "共有中",
+    membersAdd: "追加",
+    membersUnassigned: "未登録",
+    membersRemoveNumber: "射手{number}の{name}の番号を外す",
+    membersDragRole: "ドラッグできるタグ",
+    membersDragInstructions:
+      "スペースキーかEnterキーで持ち上げ、上下の矢印キーで射手のマスを選びます。右の矢印キーで「共有中」の列へ、左の矢印キーで射手のマスへ移り、もう一度スペースキーかEnterキーで置きます。Escキーで中止します。",
+    membersDragStart: "{name}を持ち上げました。",
+    membersDragOver: "{name}は射手{number}のマスの上にあります。",
+    membersDragOverColumn: "{name}は「共有中」の列の上にあります。",
+    membersDragOutside: "{name}は置ける場所の外にあります。",
+    membersDragEnd: "{name}を射手{number}のマスに置きました。",
+    membersDragEndColumn: "{name}を「共有中」の列に置きました。",
+    membersDragCancel: "{name}の移動を中止しました。",
+    // 共有設定
+    membersShareTitle: "共有設定",
+    membersBack: "射手を登録に戻る",
+    membersShareNote:
+      "・共有相手は、ラウンドの編集、共有相手の追加ができます。\n・ラウンドの削除、共有相手の削除はできません。\n・15分以内であれば共有を取り消すことができます。",
+    membersShareList: "チームのメンバー",
+    membersShare: "共有",
+    membersShareNamed: "{name}と共有",
+    membersUnshare: "共有取消",
+    membersUnshareNamed: "{name}の共有取消",
+    membersShared: "共有中",
+    membersNoCandidates: "追加可能なメンバーがいません",
+    // ラウンドから抜ける
+    membersLeave: "ラウンドから抜ける",
+    membersLeaveConfirm:
+      "このラウンドから抜けますか？抜けると、このラウンドを変更できなくなります。",
+    membersLeaveSubmit: "抜ける",
+    membersClose: "閉じる",
+    membersFailure: {
+      offline: "ネットワークに接続されていません",
+      addOwnerFailed: "共有に失敗しました。",
+      setNumberFailed: "射手の番号の変更に失敗しました。",
+      refreshFailed: "ラウンドの取得に失敗しました。",
+      unsent: "ラウンドがまだ送信されていないため、操作できません。",
+      notOwner:
+        "対象のユーザーとは共有していないため、射手の番号を変更できません。",
+      leaveFailed: "ラウンドからの離脱に失敗しました。",
+      soleOwner:
+        "ほかに共有しているユーザーがいなくなったため、ラウンドから抜けられません。",
+      unsentRecords:
+        "このラウンドに未送信の記録があるため、抜けられません。送信が終わってから、もう一度操作してください。",
+      cancelAdditionFailed: "共有の取り消しに失敗しました。",
+      cancelNotOwner:
+        "対象のユーザーとは共有していないため、共有を取り消せません。",
+      cancelNotAdder:
+        "自分が共有したユーザーではないため、共有を取り消せません。",
+      cancelExpired: "共有から15分を過ぎたため、取り消せません。",
+      addOwnerForbidden: "同じチームのメンバーではないため、共有できません。",
+    } satisfies Record<RoundMemberFailure, string>,
     // ラウンドの作成とプリセット
     startNotice: "種別・弓種・距離は開始後に変更可能です。",
     startWithPreset: "「{name}」で開始",
@@ -127,6 +191,7 @@ export const roundsMessages = {
       deleteFailed: "削除に失敗しました。",
     } satisfies Record<PresetDeleteFailure, string>,
     presetSaveTrigger: "プリセット保存",
+    presetSaveTriggerShort: "プリセット",
     presetSaveTitle: "現在の構成をプリセットとして保存しますか？",
     presetName: "プリセット名",
     presetSaveFailure: {

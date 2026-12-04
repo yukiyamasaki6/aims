@@ -62,7 +62,7 @@
 1項目は、ラウンドのID、名前、実施日、種別、弓種と、射つ順の距離の組である。
 距離単位の組は該当の距離だけを持つ。
 距離は、有効な全距離の中の番号、Marked、距離、射数/エンド、総エンド数、的のIDと、エンドとマス番号の順の有効な矢(エンド、マス番号、素点、点数、射手の番号、射手の名前)を持つ。
-矢の配列は、距離の矢(`shots s`)に、そのラウンドの番号と名前の組を1回だけ引いて結ぶ: `left join (select rs.shooter_number, u.name from round_shooters rs left join users u on u.id = rs.user_id where rs.round_id = r.id) n on n.shooter_number = s.shooter_number`。要素は`jsonb_build_array(s.end_number, s.shot_number, s.score_str, s.score_int, s.shooter_number, n.name)`である(`rounds_export`・`distances_export`の両方)。矢ごとの副問い合わせにしないのは、矢の数だけ`round_shooters`のRLS(`can_read_round`)が評価され、500ラウンド・7.2万本の1回分で約0.32秒が約1.77秒になったため(結ぶ形は約0.43秒)。射手の名前は、番号に結び付く利用者の出力するときの`users.name`で、結び付く利用者が無い、名前を決めていないときは`null`(CSVでは空欄)である。
+矢の配列は、距離の矢(`shots s`)に、そのラウンドの番号と名前の組を1回だけ引いて結ぶ: `left join (select ro.shooter_number, u.name from round_owners ro join users u on u.id = ro.user_id where ro.round_id = r.id) n on n.shooter_number = s.shooter_number`。要素は`jsonb_build_array(s.end_number, s.shot_number, s.score_str, s.score_int, s.shooter_number, n.name)`である(`rounds_export`・`distances_export`の両方)。矢ごとの副問い合わせにしないのは、矢の数だけ名前を引き直さないためである。射手の名前は、矢と同じ番号を持つ所有者の出力するときの`users.name`で、番号を持つ所有者がいない、名前を決めていないときは`null`(CSVでは空欄)である。
 戻り値は1つのJSONで、1項目はキーの繰り返しを避けて配列にする。
 
 - 所有者`postgres`の権限(`SECURITY DEFINER`、`search_path`を固定)で動く読取専用(`STABLE`)の関数で、1回の呼び出しの値は同じ時点になる。表のRLSを通らず、読める範囲は関数の中で判定する([点数一覧の設計](../history/design.md)の「所有者の権限での読み取り」)。

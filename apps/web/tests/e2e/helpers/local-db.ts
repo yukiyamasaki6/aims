@@ -89,7 +89,7 @@ export async function expectWaitingForLock(session: DbSession) {
   );
 }
 
-// ラウンドの所有者を、DBへ直接加える。番号を指定すると、その番号の射手にする。
+// ラウンドの所有者を、DBへ直接加える。番号を指定すると、その番号を持つ所有者にする。
 export function addOwner(input: {
   roundId: string;
   userId: string;
@@ -97,13 +97,8 @@ export function addOwner(input: {
 }) {
   return withLocalDb(async (client) => {
     await client.query(
-      "insert into public.round_owners (round_id, user_id) values ($1, $2)",
-      [input.roundId, input.userId],
-    );
-    if (input.shooterNumber === undefined) return;
-    await client.query(
-      "insert into public.round_shooters (round_id, shooter_number, user_id) values ($1, $2, $3)",
-      [input.roundId, input.shooterNumber, input.userId],
+      "insert into public.round_owners (round_id, user_id, shooter_number) values ($1, $2, $3)",
+      [input.roundId, input.userId, input.shooterNumber ?? null],
     );
   });
 }

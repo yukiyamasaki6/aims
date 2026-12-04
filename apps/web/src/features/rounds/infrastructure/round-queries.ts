@@ -29,14 +29,9 @@ import {
 import type { RoundsDbSchema } from "./rounds-db-schema";
 
 // 無効化した距離と取り消した矢の行も取得し、表示にはdisabled_atが無い行だけを使う。
-const roundSelectOf = (owners: string) =>
-  `id, name, date, format, bow_type, status, revision, ${owners}, round_shooters(shooter_number, user_id), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, revision, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, revision, disabled_at))`;
-// 詳細は所有者で絞らず、全ての所有者と名前を受ける(自分がいなければ読むだけにして、名前を出す)。
-const ROUND_DETAIL_SELECT = roundSelectOf(
-  "round_owners(user_id, created_at, users(name))",
-);
-// 端末の保持の取得は、owned_roundsで呼び出し元が所有者のラウンドに絞る。
-const OWNED_ROUND_SELECT = roundSelectOf("round_owners(user_id)");
+// 所有者は別名`owners`で、射手の番号と名前とともに全員を受ける。詳細は所有者で絞らない(自分がいなければ読むだけにして、名前を出す)。端末の保持の取得は、owned_roundsで呼び出し元が所有者のラウンドに絞る。
+const ROUND_SELECT =
+  "id, name, date, format, bow_type, status, revision, owners:round_owners(user_id, shooter_number, created_at, users(name)), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, revision, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, revision, disabled_at))";
 const HISTORY_PEOPLE_SELECT = "id, name, team_members(user_id, users(name))";
 
 // 1回の取得に並べるラウンドIDの上限。GETのURLが長くなりすぎないよう50件ずつに分ける。
@@ -251,7 +246,7 @@ export function createRoundQueries(
         "owned_rounds",
         { p_ids: [...chunk] },
         {
-          columns: OWNED_ROUND_SELECT,
+          columns: ROUND_SELECT,
           filters: [
             notDisabled,
             { op: "neq", column: "status", value: "in_progress" },
@@ -268,7 +263,7 @@ export function createRoundQueries(
       "owned_rounds",
       {},
       {
-        columns: OWNED_ROUND_SELECT,
+        columns: ROUND_SELECT,
         filters: [notDisabled, { op: "or", expression: filter.join(",") }],
         orders: roundOrders,
         retry: true,
@@ -280,7 +275,7 @@ export function createRoundQueries(
     async roundDetail(roundId) {
       const round = await database.select({
         table: "rounds",
-        columns: ROUND_DETAIL_SELECT,
+        columns: ROUND_SELECT,
         filters: [
           { op: "eq", column: "id", value: roundId },
           { op: "is", column: "disabled_at", value: null },

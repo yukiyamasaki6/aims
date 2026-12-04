@@ -258,10 +258,12 @@ function RoundCardItem({
   round,
   origin,
   onDelete,
+  onLeave,
 }: {
   round: RoundListItem;
   origin: RoundOrigin;
   onDelete: (round: RoundListItem) => void;
+  onLeave: (round: RoundListItem) => void;
 }) {
   return (
     <li className="relative border-b">
@@ -297,18 +299,22 @@ function RoundCardItem({
           </>
         )}
       />
-      {round.owned && <RoundCardMenu round={round} onDelete={onDelete} />}
+      {round.owned && (
+        <RoundCardMenu round={round} onDelete={onDelete} onLeave={onLeave} />
+      )}
     </li>
   );
 }
 
-// 自分が所有者のラウンドのカードに置く、削除のメニュー。
+// 自分が所有者のラウンドのカードに置くメニュー。項目は1つで、削除できるラウンドは「削除」、ほかに所有者がいるラウンドは「ラウンドから抜ける」。
 function RoundCardMenu({
   round,
   onDelete,
+  onLeave,
 }: {
   round: RoundListItem;
   onDelete: (round: RoundListItem) => void;
+  onLeave: (round: RoundListItem) => void;
 }) {
   const t = useTranslations("rounds");
   return (
@@ -325,13 +331,22 @@ function RoundCardMenu({
         <MoreHorizontal className="size-5" />
       </DropdownMenuTrigger>
       <DropdownMenuContent>
-        <DropdownMenuItem
-          data-testid="round-delete"
-          className="text-destructive data-[highlighted]:text-destructive"
-          onClick={() => onDelete(round)}
-        >
-          {t("delete")}
-        </DropdownMenuItem>
+        {round.deletable ? (
+          <DropdownMenuItem
+            data-testid="round-delete"
+            className="text-destructive data-[highlighted]:text-destructive"
+            onClick={() => onDelete(round)}
+          >
+            {t("delete")}
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem
+            data-testid="round-leave"
+            onClick={() => onLeave(round)}
+          >
+            {t("membersLeave")}
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -342,10 +357,12 @@ export function RoundCards({
   rounds,
   origin,
   onDelete,
+  onLeave,
 }: {
   rounds: RoundListItem[];
   origin: RoundOrigin;
   onDelete: (round: RoundListItem) => void;
+  onLeave: (round: RoundListItem) => void;
 }) {
   return (
     <ul className={listClassName}>
@@ -355,6 +372,7 @@ export function RoundCards({
           round={round}
           origin={origin}
           onDelete={onDelete}
+          onLeave={onLeave}
         />
       ))}
     </ul>

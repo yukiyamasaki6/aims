@@ -1,6 +1,6 @@
 -- 所有者でない利用者がラウンドを読める範囲を、利用者の視点ごとの行の数で確認する。
 --   - 所有者の1人と同じチームのメンバーは、そのラウンドの全ての表の全ての行を読める。番号を持たない所有者も含む
---   - 読めるかは、今の所属と今の所有者で決まり、射手の番号の割り当てでは変わらない
+--   - 読めるかは、今の所属と今の所有者で決まり、所有者の射手の番号では変わらない
 --   - 持ち主の権限で読む履歴の関数も、同じ視点と所属の変化で、読める完了のラウンドだけを返す
 -- 所有者、所有者でない利用者とだけ同じチームの利用者、利用者IDなし、anonの読み取りと、書き込みの拒否はrls_matrix.sqlで固定している。
 
@@ -23,9 +23,7 @@ insert into hv_id (alias, id) values
   ('O2', 'd0000000-0000-0000-0000-000000000104'),
   ('TX', 'd0000000-0000-0000-0000-000000000201'),
   ('TY', 'd0000000-0000-0000-0000-000000000202'),
-  ('TE', 'd0000000-0000-0000-0000-000000000203'),
-  ('EV', 'd0000000-0000-0000-0000-000000000301'),
-  ('LV', 'd0000000-0000-0000-0000-000000000302');
+  ('TE', 'd0000000-0000-0000-0000-000000000203');
 
 grant select on hv_id to authenticated;
 
@@ -41,13 +39,12 @@ as $$
   from (
     select 'rounds' as tbl, id as round_id, count(*) as n from public.rounds group by id
     union all select 'round_owners', round_id, count(*) from public.round_owners group by round_id
-    union all select 'round_shooters', round_id, count(*) from public.round_shooters group by round_id
     union all select 'distances', round_id, count(*) from public.distances group by round_id
     union all select 'shots', round_id, count(*) from public.shots group by round_id
     union all select 'round_events', round_id, count(*) from public.round_events group by round_id
     union all select 'distance_events', round_id, count(*) from public.distance_events group by round_id
     union all select 'shot_events', round_id, count(*) from public.shot_events group by round_id
-    union all select 'round_shooter_events', round_id, count(*) from public.round_shooter_events group by round_id
+    union all select 'round_owner_events', round_id, count(*) from public.round_owner_events group by round_id
   ) t
   join hv_id i on i.id = t.round_id
 $$;
@@ -95,37 +92,31 @@ from (values
 ) as v (team, usr, role);
 insert into public.team_invites (team_id, code) values (pg_temp.id('TX'), 'VisibilityTeamX1');
 
--- RI(入力中)とRC(完了): 射手1=S1、射手2=S2、射手3=紐づかない。Eは番号を持たない所有者。
--- O1: 射手はS1だけ。O2: 射手はS2だけ。
+-- RI(入力中)とRC(完了): 所有者S1は番号1、S2は番号2を持ち、Eは番号を持たない。矢の番号3はどの所有者も持たない。
+-- O1: 所有者はS1だけ。O2: 所有者はS2だけ。
 insert into public.rounds (id, name, date, format, bow_type, status)
 select pg_temp.id(v.round), v.round, '2026-10-01', 'outdoor', 'recurve', v.status
 from (values ('RI', 'in_progress'), ('RC', 'completed'), ('O1', 'completed'), ('O2', 'completed')) as v (round, status);
-insert into public.round_owners (round_id, user_id)
-select pg_temp.id(v.round), pg_temp.id(v.usr)
+insert into public.round_owners (round_id, user_id, shooter_number)
+select pg_temp.id(v.round), pg_temp.id(v.usr), v.n
 from (values
-  ('RI', 'S1'), ('RI', 'S2'), ('RI', 'E'), ('RC', 'S1'), ('RC', 'S2'), ('RC', 'E'), ('O1', 'S1'), ('O2', 'S2')
-) as v (round, usr);
-insert into public.round_shooters (round_id, shooter_number, user_id)
-select pg_temp.id(v.round), v.n, pg_temp.id(v.usr)
-from (values
-  ('RI', 1, 'S1'), ('RI', 2, 'S2'), ('RI', 3, null), ('RC', 1, 'S1'), ('RC', 2, 'S2'), ('RC', 3, null),
-  ('O1', 1, 'S1'), ('O2', 1, 'S2')
-) as v (round, n, usr);
+  ('RI', 'S1', 1), ('RI', 'S2', 2), ('RI', 'E', null), ('RC', 'S1', 1), ('RC', 'S2', 2), ('RC', 'E', null), ('O1', 'S1', 1), ('O2', 'S2', 1)
+) as v (round, usr, n);
 
 -- 検証データは屋外の形(12エンド×3射)にし、矢は射手ごとに1本置く。
 insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
 select gen_random_uuid(), pg_temp.id(r), 'a', 70, 12, 3, 'a1000000-0000-0000-0000-000000000001'
 from unnest(array['RI', 'RC', 'O1', 'O2']) as r;
 insert into public.shots (round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int)
-select s.round_id, d.id, 1, s.shooter_number, s.shooter_number, '9', 9
-from public.round_shooters s join public.distances d on d.round_id = s.round_id
-where s.round_id in (select id from hv_id);
+select d.round_id, d.id, 1, v.n, v.n, '9', 9
+from (values ('RI', 1), ('RI', 2), ('RI', 3), ('RC', 1), ('RC', 2), ('RC', 3), ('O1', 1), ('O2', 1)) as v (round, n)
+join public.distances d on d.round_id = pg_temp.id(v.round);
 insert into public.round_events (event_id, round_id, type, author_id, revision, name, date, format, bow_type)
 select gen_random_uuid(), r.id, 'CREATED', pg_temp.id('E'), 1, r.name, r.date, r.format, r.bow_type
 from public.rounds r where r.id in (select id from hv_id);
-insert into public.round_shooter_events (event_id, round_id, shooter_number, type, user_id, author_id, revision)
-select gen_random_uuid(), pg_temp.id(r), 1, 'CREATED', pg_temp.id(s), pg_temp.id('E'), 1
-from (values ('RI', 'S1'), ('RC', 'S1'), ('O1', 'S1'), ('O2', 'S2')) as v (r, s);
+insert into public.round_owner_events (round_id, user_id, author_id, type, shooter_number)
+select o.round_id, o.user_id, pg_temp.id('E'), 'ADDED', o.shooter_number
+from public.round_owners o where o.round_id in (select id from hv_id);
 insert into public.distance_events (event_id, round_id, distance_id, type, author_id, revision, position_key, distance, is_marked, total_ends, arrows_per_end, target_face_id)
 select gen_random_uuid(), d.round_id, d.id, 'CREATED', pg_temp.id('E'), 1, 'a', 70, true, 12, 3, d.target_face_id
 from public.distances d where d.round_id in (select id from hv_id);
@@ -138,8 +129,8 @@ set constraints all deferred;
 
 select is(
   (select count(*) from regexp_split_to_table(pg_temp.full_rows(array['RI', 'RC']), ' ')),
-  18::bigint,
-  '前提: 入力中と完了の対象のラウンドは、9つの表の全てに行を持つ'
+  16::bigint,
+  '前提: 入力中と完了の対象のラウンドは、8つの表の全てに行を持つ'
 );
 
 -- ============================================================
@@ -211,19 +202,19 @@ select is(
 );
 select is(pg_temp.history(), 'O1,RC|O1,RC|O1,RC', '再加入の後: 履歴の関数は読める完了のラウンドを返す');
 
--- 所有者Eが、RIのS1の番号の割り当てを外す。S1は所有者のままである。
+-- 所有者Eが、RIのS1の番号を外す。S1は所有者のままである。
 select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
-select public.unassign_round_shooter(pg_temp.id('EV'), pg_temp.id('RI'), pg_temp.id('S1'));
+select public.set_round_owner_number(pg_temp.id('RI'), pg_temp.id('S1'), 'null');
 select set_config('request.jwt.claim.sub', pg_temp.id('U')::text, true);
 select is(
   pg_temp.seen(),
   pg_temp.full_rows(array['RI', 'RC', 'O1']),
-  '番号の割り当てを外しても、所有者のS1のチームからはラウンドを引き続き読める'
+  '所有者の番号を外しても、所有者のS1のチームからはラウンドを引き続き読める'
 );
 
 -- 続けて、S1がRIの所有者を抜ける。
 select set_config('request.jwt.claim.sub', pg_temp.id('S1')::text, true);
-select public.leave_round(pg_temp.id('LV'), pg_temp.id('RI'));
+select public.leave_round(pg_temp.id('RI'));
 select set_config('request.jwt.claim.sub', pg_temp.id('U')::text, true);
 select is(
   pg_temp.seen(),

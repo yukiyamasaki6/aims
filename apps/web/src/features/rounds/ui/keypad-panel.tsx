@@ -1,9 +1,10 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
+import { X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { KeypadTopRow } from "./keypad-top-row";
 
 // レフトパネル（src/features/navigation/ui/left-panel.tsx）と同じ器（常設パネル
 // 化・開閉アニメーション）を左右反転して踏襲した、横向き専用の側パネル。
@@ -18,11 +19,14 @@ export function KeypadPanel({
   open,
   onNodeChange,
   onClose,
+  shooterSelect,
   children,
 }: {
   open: boolean;
   onNodeChange: (el: HTMLDivElement | null) => void;
   onClose: () => void;
+  // 閉じるボタンの左に置く射手の選択欄。
+  shooterSelect?: ReactNode;
   children?: ReactNode;
 }) {
   const t = useTranslations("rounds");
@@ -43,22 +47,21 @@ export function KeypadPanel({
     >
       {/* 中身は開いたときの外枠(w-2/5、左の線1px)と同じ幅(40cqw-1px、親の@container基準)に固定し、右端に寄せて外枠で切り取る。 */}
       <div className="ml-auto flex h-full w-[calc(40cqw-1px)] shrink-0 flex-col">
-        <div className="flex items-center justify-start p-4">
-          <button
-            type="button"
-            data-testid="keypad-panel-close"
-            onClick={onClose}
-            aria-label={t("keypadPanelClose")}
-            className="shrink-0"
-          >
-            <ChevronRight className="size-5" />
-          </button>
-        </div>
-        {/* テンキー本体をパネル中央に置く。スマホでは下部固定と体感距離が
+        {/* 選択欄と閉じるボタンの行と、テンキー本体を、まとめてパネル中央に置く。スマホでは下部固定と体感距離が
             大差なく、PCではマウス操作に指の届きやすさは関係しない上、
-            縦長パネルの上半分が常に空白になる下部固定より見た目のバランスが良い。 */}
-        <div className="flex flex-1 flex-col justify-center gap-2 overflow-y-auto p-4">
-          {children}
+            縦長パネルの上半分が常に空白になる下部固定より見た目のバランスが良い。
+            高さが足りないときは上端から並べてスクロールできるように、余白(my-auto)で中央に置く。 */}
+        <div className="flex flex-1 flex-col overflow-y-auto p-4">
+          <div className="my-auto flex flex-col gap-2">
+            <KeypadTopRow
+              shooterSelect={shooterSelect}
+              closeTestId="keypad-panel-close"
+              closeLabel={t("keypadPanelClose")}
+              onClose={onClose}
+              closeIcon={<X className="size-5" />}
+            />
+            {children}
+          </div>
         </div>
       </div>
     </div>

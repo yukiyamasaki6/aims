@@ -23,14 +23,8 @@ export type Shot = Pick<
   | "shooter_number"
 >;
 
-// マスの射手。取り消した矢のマスも持つ。
-export type CellShooter = Pick<
-  Shot,
-  "distance_id" | "end_number" | "shot_number" | "shooter_number"
->;
-
-// ラウンドの射手。番号で区別し、利用者に紐づかない射手は利用者がnull。
-export type Shooter = Pick<
-  Tables<"round_shooters">,
+// ラウンドの所有者。`shooter_number`は所有者が持つ射手の番号で、持たなければnull。`name`は名前を決めていなければnull。
+export type RoundOwner = Pick<
+  Tables<"round_owners">,
   "user_id" | "shooter_number"
->;
+> & { name: string | null };

@@ -283,8 +283,7 @@ set local role authenticated;
 reset role;
 insert into public.rounds (id, name, date, format, bow_type)
 values (pg_temp.id('R'), 'Member Round', '2026-10-01', 'outdoor', 'recurve');
-insert into public.round_owners (round_id, user_id) values (pg_temp.id('R'), pg_temp.id('B'));
-insert into public.round_shooters (round_id, shooter_number, user_id) values (pg_temp.id('R'), 1, pg_temp.id('B'));
+insert into public.round_owners (round_id, user_id, shooter_number) values (pg_temp.id('R'), pg_temp.id('B'), 1);
 insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
 values (pg_temp.id('D'), pg_temp.id('R'), 'a', 70, 12, 3, (select id from public.target_faces order by id limit 1));
 insert into public.shots (round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int)
@@ -298,7 +297,6 @@ as $$
   select concat_ws(' ',
     (select to_jsonb(r)::text from public.rounds r where r.id = pg_temp.id('R')),
     (select string_agg(to_jsonb(u)::text, ',') from public.round_owners u where u.round_id = pg_temp.id('R')),
-    (select string_agg(to_jsonb(s)::text, ',') from public.round_shooters s where s.round_id = pg_temp.id('R')),
     (select string_agg(to_jsonb(d)::text, ',') from public.distances d where d.round_id = pg_temp.id('R')),
     (select string_agg(to_jsonb(s)::text, ',') from public.shots s where s.round_id = pg_temp.id('R')))
 $$;

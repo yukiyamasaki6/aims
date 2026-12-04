@@ -40,7 +40,7 @@ begin
     from jsonb_array_elements(p_distances) with ordinality as items(distance, ordinality)
   )
   select create_round(
-    gen_random_uuid(), v_round_id, p_name, p_date, p_format, p_bow_type, distances, gen_random_uuid()
+    gen_random_uuid(), v_round_id, p_name, p_date, p_format, p_bow_type, distances
   )
   into v_result
   from normalized_distances;
@@ -62,10 +62,8 @@ insert into auth.users (id) values ('99999999-9999-9999-9999-999999999999');
 insert into public.rounds (id, name, date, format, bow_type)
 values ('44444444-4444-4444-4444-444444444444', 'Private Round', current_date, 'outdoor', 'recurve');
 
-insert into public.round_owners (round_id, user_id)
-values ('44444444-4444-4444-4444-444444444444', '11111111-1111-1111-1111-111111111111');
-insert into public.round_shooters (round_id, shooter_number, user_id)
-values ('44444444-4444-4444-4444-444444444444', 1, '11111111-1111-1111-1111-111111111111');
+insert into public.round_owners (round_id, user_id, shooter_number)
+values ('44444444-4444-4444-4444-444444444444', '11111111-1111-1111-1111-111111111111', 1);
 
 set local role authenticated;
 
@@ -450,8 +448,7 @@ select set_config('request.jwt.claim.sub', '90000000-0000-0000-0000-000000000001
 select create_round(
   '90000000-0000-0000-0000-000000000010', '90000000-0000-0000-0000-000000000011',
   'Event Log Round', current_date, 'outdoor', 'recurve',
-  '[{"distance_event_id":"90000000-0000-0000-0000-000000000012","id":"90000000-0000-0000-0000-000000000013","position_key":"a","distance":70,"is_marked":true,"total_ends":6,"arrows_per_end":6,"target_face_id":"a1000000-0000-0000-0000-000000000001"}]'::jsonb,
-  gen_random_uuid()
+  '[{"distance_event_id":"90000000-0000-0000-0000-000000000012","id":"90000000-0000-0000-0000-000000000013","position_key":"a","distance":70,"is_marked":true,"total_ends":6,"arrows_per_end":6,"target_face_id":"a1000000-0000-0000-0000-000000000001"}]'::jsonb
 );
 
 select results_eq(
@@ -563,8 +560,7 @@ select create_round(
   '90000000-0000-0000-0000-000000000020', '90000000-0000-0000-0000-000000000021',
   'Disable Distance Round', current_date, 'outdoor', 'recurve',
   '[{"distance_event_id":"90000000-0000-0000-0000-000000000022","id":"90000000-0000-0000-0000-000000000023","position_key":"a","distance":70,"is_marked":true,"total_ends":6,"arrows_per_end":6,"target_face_id":"a1000000-0000-0000-0000-000000000001"},
-    {"distance_event_id":"90000000-0000-0000-0000-000000000027","id":"90000000-0000-0000-0000-000000000028","position_key":"b","distance":50,"is_marked":true,"total_ends":6,"arrows_per_end":6,"target_face_id":"a1000000-0000-0000-0000-000000000001"}]'::jsonb,
-  gen_random_uuid()
+    {"distance_event_id":"90000000-0000-0000-0000-000000000027","id":"90000000-0000-0000-0000-000000000028","position_key":"b","distance":50,"is_marked":true,"total_ends":6,"arrows_per_end":6,"target_face_id":"a1000000-0000-0000-0000-000000000001"}]'::jsonb
 );
 
 select disable_distance('90000000-0000-0000-0000-000000000024', '90000000-0000-0000-0000-000000000023');

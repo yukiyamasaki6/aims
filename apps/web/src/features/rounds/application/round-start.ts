@@ -62,7 +62,6 @@ export function createRoundStart(deps: {
         eventId: ids.next(),
         roundId: ids.next(),
         creatorUserId: hub.userId(),
-        shooterEventId: ids.next(),
         distances: draft.distances.map((d) => ({
           ...d,
           eventId: ids.next(),

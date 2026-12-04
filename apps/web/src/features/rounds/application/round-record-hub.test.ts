@@ -573,6 +573,7 @@ describe("読むだけのベースの端末の保存", () => {
       ...base,
       tables: {
         ...base.tables,
+        owners: [{ user_id: "user-other", shooter_number: 1, name: "佐藤" }],
         round: { ...base.tables.round, readOnly: true },
       },
     };

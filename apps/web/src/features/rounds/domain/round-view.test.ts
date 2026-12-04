@@ -49,7 +49,6 @@ describe("deriveRoundState", () => {
     format: "outdoor",
     bowType: "recurve",
     creatorUserId: "user-1",
-    shooterEventId: "cs1",
     distances: [
       {
         eventId: "cd1",
@@ -108,7 +107,7 @@ describe("deriveRoundState", () => {
     expect(state?.shots.map((s) => s.score_int)).toEqual([10]);
   });
 
-  it("作成の操作だけの記録は、射手を作った利用者の射手1だけにし、空のマスの射手は1になる", () => {
+  it("作成の操作だけの記録は、作った利用者を番号1の所有者だけにし、空のマスの射手は1になる", () => {
     // Given
 
     // When
@@ -118,10 +117,13 @@ describe("deriveRoundState", () => {
       state,
       { distanceId: "d1", endNumber: 1, shotNumber: 1 },
       "user-1",
+      undefined,
     );
 
     // Then
-    expect(state.shooters).toEqual([{ shooter_number: 1, user_id: "user-1" }]);
+    expect(state.owners).toEqual([
+      { user_id: "user-1", shooter_number: 1, name: null },
+    ]);
     expect(number).toBe(1);
   });
 

@@ -45,8 +45,7 @@ declare
 begin
   insert into public.rounds (id, name, date, created_at, format, bow_type, status, disabled_at)
   values (v_round, p_alias, p_date, v_created, p_format, p_bow_type, p_status, case when p_disabled then v_created end);
-  insert into public.round_owners (round_id, user_id) values (v_round, pg_temp.id(p_owner));
-  insert into public.round_shooters (round_id, shooter_number, user_id) values (v_round, 1, pg_temp.id(p_owner));
+  insert into public.round_owners (round_id, user_id, shooter_number) values (v_round, pg_temp.id(p_owner), 1);
   insert into public.distances (round_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
   select v_round, e.ord::text, (e.v ->> 'd')::int, (e.v ->> 'e')::int, (e.v ->> 'a')::int, (e.v ->> 'f')::uuid
   from jsonb_array_elements(p_rows) with ordinality as e(v, ord);

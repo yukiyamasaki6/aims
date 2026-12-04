@@ -9,7 +9,7 @@ type RoundExportShot = {
   scoreStr: Tables<"shots">["score_str"];
   scoreInt: Tables<"shots">["score_int"];
   shooterNumber: Tables<"shots">["shooter_number"];
-  // 射手に結び付く利用者の出力するときの名前。利用者が無い、名前を決めていないときはnull。
+  // 同じ番号の所有者の、出力するときの名前。番号を持つ所有者がいない、名前を決めていないときはnull。
   shooterName: Tables<"users">["name"];
 };
 

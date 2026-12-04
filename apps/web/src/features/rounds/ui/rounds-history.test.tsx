@@ -4854,6 +4854,60 @@ describe("RoundsHistory", () => {
     });
   });
 
+  describe("カードからラウンドを抜ける", () => {
+    const shared = completed.map((round) => ({ ...round, deletable: false }));
+
+    async function openLeaveConfirm() {
+      fetchResolves(shared);
+      const user = userEvent.setup();
+      renderHistory();
+      const item = (await screen.findByText("午前練習")).closest("li");
+      if (!item) throw new Error("round item not found");
+      await user.click(within(item).getByTestId("round-menu-trigger"));
+      await user.click(await screen.findByTestId("round-leave"));
+      return user;
+    }
+
+    it("抜けられると、確認を閉じ、先頭のページから取り直す", async () => {
+      // Given
+      const user = await openLeaveConfirm();
+
+      // When
+      await user.click(screen.getByTestId("confirm-dialog-confirm"));
+
+      // Then
+      await waitFor(() => {
+        expect(fake.store.loadList).toHaveBeenCalledTimes(2);
+      });
+      expect(fake.store.loadList.mock.calls[1]).toEqual(
+        fake.store.loadList.mock.calls[0],
+      );
+      expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
+    });
+
+    it("抜けられないと、理由を確認に示し、取り直さない", async () => {
+      // Given
+      procedures.members.leaveInPlace.mockResolvedValue({
+        write: {
+          status: "ok",
+          data: { applied: false, reason: "SOLE_OWNER" },
+        },
+        refresh: { status: "ok", data: null },
+      });
+      const user = await openLeaveConfirm();
+
+      // When
+      await user.click(screen.getByTestId("confirm-dialog-confirm"));
+
+      // Then
+      expect(
+        await screen.findByText(roundsText("membersFailure.soleOwner")),
+      ).toBeInTheDocument();
+      expect(fake.store.loadList).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("午前練習")).toBeInTheDocument();
+    });
+  });
+
   describe("「チーム」「ユーザー」の絞り込み", () => {
     const SelfId = "b2000000-0000-0000-0000-000000000001";
     const UedaId = "b2000000-0000-0000-0000-000000000002";

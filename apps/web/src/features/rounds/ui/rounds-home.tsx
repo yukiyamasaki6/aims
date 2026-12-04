@@ -10,6 +10,7 @@ import { NEW_ROUND_PATH } from "@/routes";
 import { homeView } from "../domain/rounds-list-view";
 import { RoundCards, RowNotice } from "./round-cards";
 import { RoundDeleteDialog, useRoundDelete } from "./round-delete";
+import { useRoundCardLeave } from "./round-leave-dialog";
 import { useLocalRoundsList } from "./use-local-rounds-list";
 
 // ホーム。端末の記録の入力中のラウンドだけを表示し、履歴の取得も同期の完了も待たない。
@@ -18,8 +19,10 @@ export function RoundsHome() {
   const headingId = useId();
   const hydrated = useHydrated();
   const local = useLocalRoundsList();
-  const { removed, target, requestDelete, cancel, confirmDelete } =
+  const { removed, remove, target, requestDelete, cancel, confirmDelete } =
     useRoundDelete();
+  // 抜けたラウンドは、端末のベースの取り直しに失敗しても、一覧から除く。
+  const { requestLeave, dialog: leaveDialog } = useRoundCardLeave(remove);
   const rounds = homeView(local, removed);
 
   return (
@@ -38,10 +41,12 @@ export function RoundsHome() {
                   rounds={rounds}
                   origin="home"
                   onDelete={requestDelete}
+                  onLeave={requestLeave}
                 />
               ))}
           </section>
 
+          {leaveDialog}
           <RoundDeleteDialog
             target={target}
             onCancel={cancel}

@@ -18,6 +18,7 @@ const snapshot = (id: string): HistoryPagesSnapshot => ({
         total: 500,
         distances: [{ distance: 70, isMarked: true, total: 500 }],
         owned: true,
+        deletable: true,
         ownerNames: ["佐藤"],
       },
     ],

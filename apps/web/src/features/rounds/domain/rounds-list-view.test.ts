@@ -20,6 +20,7 @@ function item(id: string, roundDate = "2026-09-15", total = 0): RoundListItem {
     total,
     distances: [],
     owned: true,
+    deletable: true,
     ownerNames: [],
   };
 }

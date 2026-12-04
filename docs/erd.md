@@ -4,8 +4,7 @@
 | :------------------------ | :------------------------------------------------------------------------------ |
 | `users`                   | ユーザーの基本プロフィール情報を保持する。アカウント削除で、操作者の置き先になる「削除済みの利用者」(`00000000-0000-4000-8000-000000000001`。対応する`auth.users`の行はサインインできない)の1行を持つ |
 | `rounds`                  | アーチェリーの記録単位となる「ラウンド」（1回の練習・試合セッション）を表す。距離構成は`distances`が持つ |
-| `round_owners`            | ラウンドの所有者を持つ |
-| `round_shooters`          | ラウンドの射手(番号)と、番号に結び付く所有者を持つ |
+| `round_owners`            | ラウンドの所有者と、所有者の射手の番号(持たなくてもよい)を持つ |
 | `teams`                   | チームを表す |
 | `team_members`            | チームの所属を表す |
 | `team_invites`       | チームの招待コードを表す |
@@ -14,7 +13,7 @@
 | `round_events` | `rounds`への変更を表す追記専用イベントログ。書き込みの正。削除・修正は行わない。効かせた操作の、効いた項目だけを記録する |
 | `distance_events` | `distances`への変更を表す追記専用イベントログ。書き込みの正。削除・修正は行わない。効かせた操作の、効いた項目だけを記録する |
 | `shot_events` | `shots`への変更を表す追記専用イベントログ。書き込みの正。削除・修正は行わない            |
-| `round_shooter_events` | `round_shooters`への変更を表す追記専用イベントログ。書き込みの正。削除・修正は行わない |
+| `round_owner_events` | `round_owners`への変更を表す追記専用イベントログ。アカウント削除の匿名化を除き、削除・修正は行わない |
 | `target_faces`            | 的を表す。                                                                                 |
 | `target_face_spots`       | 的の中の的中スポット（中心座標）を表す。1つの的が複数スポットを持てる（3つ目等の複数的配置）   |
 | `target_face_rings`       | スポットの中の点数帯（同心円1本）を表す。半径・色・重なり順・得点を持つ                    |
@@ -27,15 +26,11 @@
 erDiagram
     users ||--o{ round_owners : "1対多"
     rounds ||--o{ round_owners : "1対多"
-    rounds ||--o{ round_shooters : "1対多"
-    round_owners |o--o| round_shooters : "番号に結び付く所有者"
     teams ||--o{ team_members : "1対多"
     users ||--o{ team_members : "1対多"
     teams ||--o| team_invites : "1対0か1"
     rounds ||--o{ distances : "1対多"
     distances ||--o{ shots : "1対多"
-    round_shooters ||--o{ shots : "射手"
-    round_shooters ||--o{ shot_events : "射手"
     distances ||--o{ shot_events : "1対多"
     target_faces ||--o{ target_face_spots : "1対多"
     target_face_spots ||--o{ target_face_rings : "1対多"
@@ -44,8 +39,8 @@ erDiagram
     preset_rounds ||--o{ preset_distances : "1対多"
     target_faces ||--o{ preset_distances : "1対多"
     users ||--o{ round_events : "1対多"
-    round_shooters ||--o{ round_shooter_events : "1対多"
-    users ||--o{ round_shooter_events : "1対多(操作者、番号の利用者)"
+    rounds ||--o{ round_owner_events : "1対多"
+    users ||--o{ round_owner_events : "1対多(操作者、対象の所有者)"
     users ||--o{ distance_events : "1対多"
     users ||--o{ shot_events : "1対多"
 
@@ -70,14 +65,7 @@ erDiagram
     round_owners {
         uuid round_id PK, FK "対象ラウンド [PK: (round_id, user_id)] [削除は連鎖]"
         uuid user_id PK, FK "所有者 [利用者の削除は連鎖しない] [CHECK: 削除済みの利用者でない]"
-        timestamp created_at "作成時刻"
-        timestamp updated_at "最終更新時刻"
-    }
-    round_shooters {
-        uuid round_id PK, FK "対象ラウンド [PK: (round_id, shooter_number)] [削除は連鎖] [変更不可(トリガー)]"
-        integer shooter_number PK "射手の番号 [NOT NULL] [CHECK: > 0] [変更不可(トリガー)]"
-        uuid user_id FK, UK "番号に結び付く所有者 [NULLABLE: null=利用者に紐づかない射手] [UK: (round_id, user_id)] [FK: (round_id, user_id) → round_owners、削除は連鎖しない]"
-        bigint revision "番号の割り当ての現在のサーバー確定リビジョン [NOT NULL] [DEFAULT: 1] [CHECK: >= 1]"
+        integer shooter_number UK "射手の番号 [NULLABLE: null=番号を持たない] [CHECK: 1〜4] [UK: (round_id, shooter_number)]"
         timestamp created_at "作成時刻"
         timestamp updated_at "最終更新時刻"
     }
@@ -115,11 +103,11 @@ erDiagram
         timestamp updated_at "最終更新時刻"
     }
     shots {
-        uuid round_id FK "対象ラウンド [NOT NULL] [FK: (round_id, distance_id)、(round_id, shooter_number)]"
+        uuid round_id FK "対象ラウンド [NOT NULL] [FK: (round_id, distance_id)]"
         uuid distance_id PK, FK "所属する距離 [PK: (distance_id, end_number, shot_number)] [FK: (round_id, distance_id) → distances、削除は連鎖]"
         integer end_number PK "距離内で何番目のエンドか [PK: (distance_id, end_number, shot_number)] [CHECK: > 0] [エンド数以下(RPCが判定する)]"
         integer shot_number PK "エンド内のマスの番号で、その矢の射順 [PK: (distance_id, end_number, shot_number)] [NOT NULL] [CHECK: >= 1] [射数/エンド以下(RPCが判定する)]"
-        integer shooter_number FK "射手の番号 [NOT NULL] [FK: (round_id, shooter_number) → round_shooters]"
+        integer shooter_number "射手の番号 [NOT NULL] [CHECK: 1〜4]"
         string score_str "点数の文字列表現（例：X, M, 10）"
         integer score_int "点数の整数表現"
         bigint revision "現在のサーバー確定リビジョン [NOT NULL] [CHECK: >= 1]"
@@ -161,7 +149,7 @@ erDiagram
     }
     shot_events {
         uuid event_id PK "クライアント生成UUID。冪等性キー"
-        uuid round_id FK "対象ラウンド [NOT NULL] [FK: (round_id, distance_id)、(round_id, shooter_number)]"
+        uuid round_id FK "対象ラウンド [NOT NULL] [FK: (round_id, distance_id)]"
         uuid distance_id FK "対象距離 [FK: (round_id, distance_id) → distances]"
         string type "操作種別 [CHECK: RECORDED / CLEARED]"
         uuid author_id FK "操作実行ユーザ"
@@ -169,20 +157,19 @@ erDiagram
         text_array set_fields "RECORDEDで効いた属性(score、shooter_number) [DB制約でなくRPCが保つ形。RECORDED: 必須、scoreを含む / CLEARED: NULL]"
         integer end_number "対象のマスのエンド。shots.end_numberと同じ制約。全イベント種別で必須"
         integer shot_number "対象のマスの番号。shots.shot_numberと同じ制約。全イベント種別で必須"
-        integer shooter_number FK "射手の番号。全イベント種別で必須。CLEAREDは取り消した矢の射手 [NOT NULL] [FK: (round_id, shooter_number) → round_shooters]"
+        integer shooter_number "射手の番号。全イベント種別で必須。CLEAREDは取り消した矢の射手 [NOT NULL] [CHECK: 1〜4]"
         string score_str "shots.score_strと同じ制約 [DB制約でなくRPCが保つ形。RECORDED: 必須 / CLEARED: NULL]"
         integer score_int "shots.score_intと同じ制約 [DB制約でなくRPCが保つ形。RECORDED: 必須 / CLEARED: NULL]"
         timestamp created_at "サーバー受領時刻 [DEFAULT: clock_timestamp()]"
         timestamp updated_at "最終更新時刻"
     }
-    round_shooter_events {
-        uuid event_id PK "クライアント生成UUID。冪等性キー [アカウント削除の記録だけはサーバー生成]"
-        uuid round_id FK "対象ラウンド [NOT NULL] [FK: (round_id, shooter_number) → round_shooters、削除は連鎖しない]"
-        integer shooter_number FK "対象の番号 [NOT NULL]"
-        string type "操作種別 [CHECK: CREATED / UPDATED]"
-        uuid user_id FK "round_shooters.user_idの効いた後の値 [NULLABLE: null=利用者に紐づかない] [FK: users、削除は連鎖しない]"
-        uuid author_id FK "操作実行ユーザ"
-        bigint revision UK "番号ごとのサーバー確定順 [NOT NULL] [CHECK: >= 1] [UK: (round_id, shooter_number, revision)]"
+    round_owner_events {
+        uuid event_id PK "サーバー生成"
+        uuid round_id FK "対象ラウンド [NOT NULL] [FK: rounds、削除は連鎖しない]"
+        uuid user_id FK "対象の所有者 [NOT NULL] [FK: users、削除は連鎖しない]"
+        uuid author_id FK "操作実行ユーザ [NOT NULL] [FK: users、削除は連鎖しない]"
+        string type "操作種別 [CHECK: ADDED / NUMBER_CHANGED / LEFT / ACCOUNT_DELETED / ADD_CANCELLED]"
+        integer shooter_number "操作の後の射手の番号 [NULLABLE: null=番号なし] [CHECK: 1〜4]"
         timestamp created_at "サーバー受領時刻 [DEFAULT: clock_timestamp()]"
         timestamp updated_at "最終更新時刻"
     }
@@ -241,7 +228,8 @@ erDiagram
 ## 所有者と射手
 
 - 残るラウンドに所有者が1人以上いることを、遅延制約トリガーがコミットの時点で検査する(`rounds/roles`)。
-- `shots`と`shot_events`の射手の外部キーは`ON DELETE NO ACTION`・`ON UPDATE NO ACTION`で、両表は`(round_id, shooter_number)`の索引を持つ。`round_shooter_events`の射手の外部キーも`ON DELETE NO ACTION`で、ラウンドを物理削除するときは先に消す。
+- `shots`と`shot_events`の`shooter_number`は、他の表への外部キーを持たない。番号の利用者は、同じラウンドで同じ番号を持つ所有者で、いなければ番号だけの射手である(`rounds/shooters`)。両表は`(round_id, shooter_number)`の索引を持つ。
+- `round_owner_events`は`(round_id)`の索引を持つ。`rounds`への外部キーは削除を連鎖しないため、ラウンドを物理削除するときは先に消す。
 - 距離の外部キーは`(round_id, distance_id)`が`distances(round_id, id)`を参照し、`shots`は`ON DELETE CASCADE`、`shot_events`は`ON DELETE NO ACTION`である(どちらも`ON UPDATE NO ACTION`)。
 
 ## チーム
@@ -262,6 +250,6 @@ erDiagram
 
 - 利用者の`team_members`の行を削除する。チームの管理者が利用者1人のチームがあれば、チームの管理者の検査で拒否され、何も変わらない。
 - 利用者を除くと所有者がいなくなるラウンドは、番号の有無を問わず、ラウンド・距離・矢と、4つの変更履歴を全て消す(`round_events`・`distance_events`の`round_id`・`distance_id`は論理FKのため、関数が明示して消す。変更履歴を先に消してからラウンドを消す)。
-- 残るラウンドでは、利用者の番号の`user_id`をNULLにして`round_shooter_events`に`UPDATED`を記録してから、利用者の`round_owners`の行を削除する(番号、矢と履歴の射手は変えない)。各変更履歴の`author_id`と、`round_shooter_events.user_id`は「削除済みの利用者」へ置き換える。
+- 残るラウンドでは、`round_owner_events`に`ACCOUNT_DELETED`を記録してから、利用者の`round_owners`の行を削除する(番号は行とともに無くなり、矢と履歴の射手の番号は変えない)。各変更履歴の`author_id`と、`round_owner_events.user_id`は「削除済みの利用者」へ置き換える。
 - `users`の行と個人の`preset_rounds`は、`auth.users`の削除の連鎖で消える。
 - `users`を参照する列を足すときは、この関数の削除または置き換えに加える。

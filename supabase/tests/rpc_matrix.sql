@@ -9,8 +9,8 @@
 --   idempotent: 冪等性。同じevent_idで2回呼び、2回目も成功してイベントもrevisionも増えない
 --     save_round_as_presetはevent_idを持たないため、同じ入力の重複保存の扱いを固定する
 -- アクター(ラウンド)
---   number_owner: 射手1の所有者。numberless_owner: 番号を持たない所有者
---   reader: 所有者でなく、所有者(射手1のE)と同じチームのメンバーとして読めるだけの利用者
+--   number_owner: 射手の番号1を持つ所有者。numberless_owner: 番号を持たない所有者
+--   reader: 所有者でなく、所有者(番号1のE)と同じチームのメンバーとして読めるだけの利用者
 --   numberless_teammate: 所有者でなく、番号を持たない所有者Aとだけ同じチームのメンバーとして読めるだけの利用者。読める範囲が広がっても書き込めないことを、代表のRPCで固定する
 -- アクター(チーム)
 --   team_admin: 対象のチームの管理者(管理者はもう1人いる)。team_member: 管理者でないメンバー
@@ -19,8 +19,7 @@
 --
 -- 実測は 'ok' か 'error:<メッセージ>' に正規化し、呼び出し後の状態（イベント件数、revision、射影の値）と併せて期待値表と比較する。
 -- 拒否はPT403（認可）とPT422（契約の不一致）を、'error:[PT403]<メッセージ>' のようにSQLSTATE付きで固定する。それ以外はメッセージで区別する。
--- チームのRPCと、所有者と番号を変えるRPC(add_round_owner、leave_round、assign_round_shooter、unassign_round_shooter)の拒否、
--- 射手の変更履歴の操作のIDの拒否(create_roundのp_shooter_event_id、add_round_shooterのp_event_id)は、
+-- チームのRPCと、所有者と番号を変えるRPC(add_round_owner、leave_round、set_round_owner_number、cancel_round_owner_addition)の拒否は、
 -- メッセージを定めないため、'error:[SQLSTATE]' だけを固定する。
 -- 成功した呼び出しは、戻り値の要約（効いたか、効いた項目、効かなかった項目と理由）を状態の末尾に付けて固定する。
 -- 拒否された呼び出しの状態は、サブトランザクションの巻き戻し後に測る。RPCが例外にせず黙って成功した場合は、状態の変化として検出される。
@@ -33,17 +32,16 @@ select plan(1);
 -- fixture
 -- ============================================================
 -- 識別子は別名で扱う。呼び出しSQLと期待値では '@R1' のように別名で参照し、q() が実際のuuidへ置き換える。
---   E/A/N: 射手1の所有者・番号を持たない所有者・読めるだけの利用者(Eと同じチーム)
+--   E/A/N: 番号1を持つ所有者・番号を持たない所有者・読めるだけの利用者(Eと同じチーム)
 --   M: EとAの両方と同じチームの、所有者でない利用者。F: 以前はEと同じチームで、今はAとだけ同じチームの利用者
---   R1/R2: outdoorのラウンドとfieldのラウンド（射手1の所有者E、番号を持たない所有者A、利用者に紐づかない射手2）
---   R3/R4: 所有者がEだけ(射手1)と、番号を持たない所有者Aだけのラウンド
+--   R1/R2: outdoorのラウンドとfieldのラウンド（番号1を持つ所有者E、番号を持たない所有者A）
+--   R3/R4: 所有者がEだけ(番号1)と、番号を持たない所有者Aだけのラウンド
 --   TG/TN/TO: 対象のチーム(招待コードあり)、招待コードの無い対象のチーム、別のチーム。TR/TR2は管理者、TMB/TMB2はメンバー、
 --   TOUTは別のチームの管理者、TNNは名前を決めていない利用者
 --   NT: create_teamが新規に作るチーム
 --   D1: R1の距離（得点なし）、D2: R1の距離（得点2件）、D3: R2のUnmarkedの距離（得点1件）
 --   RN/DN/DN2: 作成系RPCが新規に作るラウンド・距離。DEV/DEV2はその初期距離のイベントID
 --   EV1〜EV3: 呼び出しごとのevent_id。ケースは巻き戻されるため、ケース間で使い回せる
---   SEV: create_roundの射手1の操作のID
 --   矢はIDでなくマス(距離、エンド、番号)で指す。D2の1エンド目のマス1・2とD3の1エンド目のマス1に矢がある
 --   F1/F2: シードの的。UNKNOWN: どこにも存在しないID
 create temp table rpc_id (alias text primary key, id uuid not null);
@@ -62,7 +60,6 @@ insert into rpc_id (alias, id) values
   ('EV1',     'c0000000-0000-0000-0000-0000000000e1'),
   ('EV2',     'c0000000-0000-0000-0000-0000000000e2'),
   ('EV3',     'c0000000-0000-0000-0000-0000000000e3'),
-  ('SEV',     'c0000000-0000-0000-0000-0000000000e9'),
   ('DEV',     'c0000000-0000-0000-0000-0000000000d1'),
   ('DEV2',    'c0000000-0000-0000-0000-0000000000d2'),
   ('M',       'c0000000-0000-0000-0000-000000000004'),
@@ -102,13 +99,9 @@ insert into public.rounds (id, name, date, format, bow_type) values
   (pg_temp.id('R3'), 'Matrix Sole Number', '2026-01-01', 'outdoor', 'recurve'),
   (pg_temp.id('R4'), 'Matrix Sole Numberless', '2026-01-01', 'outdoor', 'recurve');
 
-insert into public.round_owners (round_id, user_id)
-select pg_temp.id(v.round), pg_temp.id(v.usr)
-from (values ('R1', 'E'), ('R1', 'A'), ('R2', 'E'), ('R2', 'A'), ('R3', 'E'), ('R4', 'A')) as v(round, usr);
-
-insert into public.round_shooters (round_id, shooter_number, user_id)
-select pg_temp.id(v.round), v.n, pg_temp.id(v.usr)
-from (values ('R1', 1, 'E'), ('R1', 2, null), ('R2', 1, 'E'), ('R2', 2, null), ('R3', 1, 'E'), ('R4', 2, null)) as v(round, n, usr);
+insert into public.round_owners (round_id, user_id, shooter_number)
+select pg_temp.id(v.round), pg_temp.id(v.usr), v.n
+from (values ('R1', 'E', 1), ('R1', 'A', null), ('R2', 'E', 1), ('R2', 'A', null), ('R3', 'E', 1), ('R4', 'A', null)) as v(round, usr, n);
 
 -- T1: E・A・M・N。T2: A・F。Fは以前Eと同じT1にいた想定で、今はT2だけに所属する。
 insert into public.teams (id, name) values (pg_temp.id('T1'), 'Round Team'), (pg_temp.id('T2'), 'Other Admin Team');
@@ -185,7 +178,7 @@ $$;
 create temp table rpc_default (fn text primary key, args jsonb not null, element jsonb not null default '{}');
 insert into rpc_default (fn, args, element) values
   ('create_round',
-    '{"p_round_event_id":"@EV1","p_id":"@RN","p_name":"Matrix New Round","p_date":"2026-01-01","p_format":"outdoor","p_bow_type":"recurve","p_distances":[{}],"p_shooter_event_id":"@SEV"}',
+    '{"p_round_event_id":"@EV1","p_id":"@RN","p_name":"Matrix New Round","p_date":"2026-01-01","p_format":"outdoor","p_bow_type":"recurve","p_distances":[{}]}',
     '{"p_distances":{"distance_event_id":"@DEV","id":"@DN","position_key":"a","distance":70,"is_marked":true,"total_ends":6,"arrows_per_end":6,"target_face_id":"@F1"}}'),
   ('update_round',
     '{"p_round_event_id":"@EV1","p_round_id":"@R1","p_changes":{"name":"Renamed Round","date":"2026-02-02","format":"indoor","bow_type":"compound"}}',
@@ -204,11 +197,11 @@ insert into rpc_default (fn, args, element) values
   ('clear_shots',
     '{"p_shots":[{}]}',
     '{"p_shots":{"shot_event_id":"@EV1","distance_id":"@D2","end_number":1,"shot_number":1}}'),
-  ('add_round_shooter', '{"p_event_id":"@EV1","p_round_id":"@R1","p_shooter_number":3}', '{}'),
   ('add_round_owner', '{"p_round_id":"@R1","p_user_id":"@M"}', '{}'),
-  ('leave_round', '{"p_event_id":"@EV1","p_round_id":"@R1"}', '{}'),
-  ('assign_round_shooter', '{"p_event_id":"@EV1","p_round_id":"@R1","p_shooter_number":3,"p_user_id":"@A"}', '{}'),
-  ('unassign_round_shooter', '{"p_event_id":"@EV1","p_round_id":"@R1","p_user_id":"@E"}', '{}'),
+  ('leave_round', '{"p_round_id":"@R1"}', '{}'),
+  ('set_round_owner_number', '{"p_round_id":"@R1","p_user_id":"@A","p_shooter_number":2}', '{}'),
+  ('cancel_round_owner_addition', '{"p_round_id":"@R1","p_user_id":"@M"}', '{}'),
+  ('cancellable_round_owner_ids', '{"p_round_id":"@R1"}', '{}'),
   ('create_team', '{"p_id":"@NT","p_name":"Matrix New Team"}', '{}'),
   ('rename_team', '{"p_team_id":"@TG","p_name":"Renamed Team"}', '{}'),
   ('delete_team', '{"p_team_id":"@TG"}', '{}'),
@@ -315,21 +308,19 @@ $$;
 create function pg_temp.st_create_round(p_returned text) returns text
 language sql stable
 as $$
-  select format('%s round=[%s] rounds=%s round_events=%s owners=%s shooter_events=[%s] distances=%s distance_events=%s list=[%s]',
+  select format('%s round=[%s] rounds=%s round_events=%s owners=%s owner_events=[%s] distances=%s distance_events=%s list=[%s]',
     pg_temp.res(p_returned),
     coalesce((select format('%s/%s/%s/%s', name, date, format, bow_type) from rounds where id = pg_temp.id('RN')), '-'),
     (select count(*) from rounds where id = pg_temp.id('RN')),
     (select count(*) from round_events where round_id = pg_temp.id('RN')),
     (select count(*) from round_owners u
-      join round_shooters s on s.round_id = u.round_id and s.user_id = u.user_id and s.shooter_number = 1
-      where u.round_id = pg_temp.id('RN') and u.user_id = pg_temp.id('E')),
+      where u.round_id = pg_temp.id('RN') and u.user_id = pg_temp.id('E') and u.shooter_number = 1),
     coalesce((
       select string_agg(
-        format('%s/%s/%s/%s/%s@%s', h.type, h.shooter_number,
-          (select alias from rpc_id where id = h.user_id), (select alias from rpc_id where id = h.event_id),
-          (select alias from rpc_id where id = h.author_id), h.revision),
-        ' ' order by h.shooter_number, h.revision)
-      from round_shooter_events h where h.round_id = pg_temp.id('RN')
+        format('%s/%s/%s/%s', h.type, (select alias from rpc_id where id = h.user_id), coalesce(h.shooter_number::text, '-'),
+          (select alias from rpc_id where id = h.author_id)),
+        ' ' order by h.created_at)
+      from round_owner_events h where h.round_id = pg_temp.id('RN')
     ), ''),
     (select count(*) from distances where round_id = pg_temp.id('RN')),
     (select count(*) from distance_events where round_id = pg_temp.id('RN')),
@@ -363,22 +354,33 @@ create function pg_temp.alias_of(p_id uuid) returns text
 language sql stable
 as $$ select coalesce((select alias from rpc_id where id = p_id), '-') $$;
 
--- 所有者、射手(番号:利用者@版)、ラウンドの変更履歴の件数とrevision、射手の変更履歴(種類/番号/利用者/操作者@版)。
+-- 所有者(利用者:番号)、ラウンドの変更履歴の件数とrevision、所有者の変更履歴(種類/対象/番号/操作者を記録した順)。
 create function pg_temp.st_members(p_alias text) returns text
 language sql stable
 as $$
-  select format('owners=[%s] shooters=[%s] events=%s revision=%s changes=[%s]',
-    coalesce((select string_agg(pg_temp.alias_of(user_id), ' ' order by pg_temp.alias_of(user_id)) from round_owners where round_id = pg_temp.id(p_alias)), ''),
-    coalesce((
-      select string_agg(format('%s:%s@%s', shooter_number, pg_temp.alias_of(user_id), revision), ' ' order by shooter_number)
-      from round_shooters where round_id = pg_temp.id(p_alias)
-    ), ''),
+  select format('owners=[%s] events=%s revision=%s changes=[%s]',
+    coalesce((select string_agg(pg_temp.alias_of(user_id) || ':' || coalesce(shooter_number::text, '-'), ' ' order by pg_temp.alias_of(user_id))
+      from round_owners where round_id = pg_temp.id(p_alias)), ''),
     (select count(*) from round_events where round_id = pg_temp.id(p_alias)),
     (select revision from rounds where id = pg_temp.id(p_alias)),
     coalesce((
-      select string_agg(format('%s/%s/%s/%s@%s', type, shooter_number, pg_temp.alias_of(user_id), pg_temp.alias_of(author_id), revision), ' ' order by shooter_number, revision)
-      from round_shooter_events where round_id = pg_temp.id(p_alias)
+      select string_agg(format('%s/%s/%s/%s', type, pg_temp.alias_of(user_id), coalesce(shooter_number::text, '-'), pg_temp.alias_of(author_id)), ' ' order by created_at)
+      from round_owner_events where round_id = pg_temp.id(p_alias)
     ), ''))
+$$;
+
+-- 追加を取り消せる所有者の戻り値を、別名の順に表す。
+create function pg_temp.ids(p_returned text) returns text
+language sql stable
+as $$ select 'ids=[' || coalesce((select string_agg(pg_temp.alias_of(i), ' ' order by pg_temp.alias_of(i)) from unnest(p_returned::uuid[]) as i), '') || ']' $$;
+
+-- R1へ、指定した利用者が指定した時間だけ前に追加した所有者を作る準備。
+create function pg_temp.added_by(p_target text, p_author text, p_ago interval default '0') returns void
+language sql security definer
+as $$
+  insert into public.round_owners (round_id, user_id) values (pg_temp.id('R1'), pg_temp.id(p_target));
+  insert into public.round_owner_events (round_id, user_id, author_id, type, created_at)
+  values (pg_temp.id('R1'), pg_temp.id(p_target), pg_temp.id(p_author), 'ADDED', clock_timestamp() - p_ago);
 $$;
 
 -- 応答の理由と、返ったrevision。
@@ -538,8 +540,6 @@ insert into rpc_call (rpc, aspect, variant, setup, call, repeat, probe) values
   ('create_round', 'invalid', 'arrows_per_end_over_limit', null, pg_temp.q('create_round', '{"p_distances":[{"arrows_per_end":13}]}'), 1, 'select pg_temp.st_create_round($1)'),
   ('create_round', 'invalid', 'second_distance_over_limit', null, pg_temp.q('create_round', '{"p_distances":[{},{"id":"@DN2","distance_event_id":"@DEV2","position_key":"b","distance":101}]}'), 1, 'select pg_temp.st_create_round($1)'),
   ('create_round', 'idempotent', 'replay', null, pg_temp.q('create_round'), 2, 'select pg_temp.st_create_round($1)'),
-  ('create_round', 'invalid', 'missing_shooter_event_id', null, pg_temp.q('create_round', '{"p_shooter_event_id":null}'), 1, 'select pg_temp.st_create_round($1)'),
-  ('create_round', 'invalid', 'used_shooter_event_id', pg_temp.q('add_round_shooter', '{"p_event_id":"@EV2"}'), pg_temp.q('create_round', '{"p_shooter_event_id":"@EV2"}'), 1, 'select pg_temp.st_create_round($1)'),
 
   -- update_round
   ('update_round', 'success', 'default', null, pg_temp.q('update_round'), 1, $$select pg_temp.st_round('R1') || ' ' || pg_temp.res($1)$$),
@@ -650,8 +650,9 @@ insert into rpc_call (rpc, aspect, variant, setup, call, repeat, probe) values
   ('record_shots', 'success', 'last_cell_of_range', null, pg_temp.q('record_shots', '{"p_shots":[{"end_number":6,"shot_number":6}]}'), 1, $$select pg_temp.st_shots('D1') || ' ' || pg_temp.res($1)$$),
   ('record_shots', 'success', 'same_cell_later_event_wins', null, pg_temp.q('record_shots', '{"p_shots":[{},{"shot_event_id":"@EV2","score_str":"7","score_int":7}]}'), 1, $$select pg_temp.st_shots('D1') || ' ' || pg_temp.res($1)$$),
   ('record_shots', 'unauthorized', 'default', null, pg_temp.q('record_shots'), 1, $$select pg_temp.st_shots('D1') || ' ' || pg_temp.res($1)$$),
-  ('record_shots', 'invalid', 'shooter_not_in_round', null, pg_temp.q('record_shots', '{"p_shots":[{"shooter_number":9}]}'), 1, $$select pg_temp.st_shots('D1') || ' ' || pg_temp.res($1)$$),
-  ('record_shots', 'invalid', 'batch_with_invalid_shooter', null, pg_temp.q('record_shots', '{"p_shots":[{},{"shot_event_id":"@EV2","shot_number":2,"shooter_number":9}]}'), 1, $$select pg_temp.st_shots('D1') || ' ' || pg_temp.res($1)$$),
+  ('record_shots', 'success', 'unowned_number', null, pg_temp.q('record_shots', '{"p_shots":[{"shooter_number":4}]}'), 1, $$select pg_temp.st_shots('D1') || ' ' || pg_temp.res($1)$$),
+  ('record_shots', 'invalid', 'shooter_out_of_range', null, pg_temp.q('record_shots', '{"p_shots":[{"shooter_number":5}]}'), 1, $$select pg_temp.st_shots('D1') || ' ' || pg_temp.res($1)$$),
+  ('record_shots', 'invalid', 'batch_with_invalid_shooter', null, pg_temp.q('record_shots', '{"p_shots":[{},{"shot_event_id":"@EV2","shot_number":2,"shooter_number":5}]}'), 1, $$select pg_temp.st_shots('D1') || ' ' || pg_temp.res($1)$$),
   ('record_shots', 'invalid', 'unknown_distance', null, pg_temp.q('record_shots', '{"p_shots":[{"distance_id":"@UNKNOWN"}]}'), 1, $$select pg_temp.st_shots('D1') || ' ' || pg_temp.res($1)$$),
   ('record_shots', 'invalid', 'end_out_of_range', null, pg_temp.q('record_shots', '{"p_shots":[{"end_number":7}]}'), 1, $$select pg_temp.st_shots('D1') || ' ' || pg_temp.res($1)$$),
   ('record_shots', 'invalid', 'score_not_on_target', null, pg_temp.q('record_shots', '{"p_shots":[{"score_str":"Z","score_int":99}]}'), 1, $$select pg_temp.st_shots('D1') || ' ' || pg_temp.res($1)$$),
@@ -688,24 +689,30 @@ insert into rpc_call (rpc, aspect, variant, setup, call, repeat, probe) values
   ('add_round_owner', 'success', 'default', null, pg_temp.q('add_round_owner'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
   ('add_round_owner', 'unauthorized', 'default', null, pg_temp.q('add_round_owner'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
   ('add_round_owner', 'invalid', 'unknown_round', null, pg_temp.q('add_round_owner', '{"p_round_id":"@UNKNOWN"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
+  ('add_round_owner', 'invalid', 'round_disabled', $$select pg_temp.sole_owner('R1'); $$ || pg_temp.q('disable_round', '{"p_round_event_id":"@EV2"}'), pg_temp.q('add_round_owner'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
+  ('add_round_owner', 'invalid', 'former_teammate', null, pg_temp.q('add_round_owner', '{"p_user_id":"@F"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
+  ('add_round_owner', 'idempotent', 'existing_owner', null, pg_temp.q('add_round_owner', '{"p_user_id":"@A"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
   ('leave_round', 'success', 'default', null, pg_temp.q('leave_round'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
   ('leave_round', 'unauthorized', 'default', null, pg_temp.q('leave_round'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
   ('leave_round', 'invalid', 'unknown_round', null, pg_temp.q('leave_round', '{"p_round_id":"@UNKNOWN"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('leave_round', 'invalid', 'missing_event_id', null, pg_temp.q('leave_round', '{"p_event_id":null}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('assign_round_shooter', 'success', 'default', null, pg_temp.q('assign_round_shooter'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res_revision($1)$$),
-  ('assign_round_shooter', 'unauthorized', 'default', null, pg_temp.q('assign_round_shooter'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res_revision($1)$$),
-  ('assign_round_shooter', 'invalid', 'unknown_round', null, pg_temp.q('assign_round_shooter', '{"p_round_id":"@UNKNOWN"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res_revision($1)$$),
-  ('unassign_round_shooter', 'success', 'default', null, pg_temp.q('unassign_round_shooter'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res_revision($1)$$),
-  ('unassign_round_shooter', 'unauthorized', 'default', null, pg_temp.q('unassign_round_shooter'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res_revision($1)$$),
-  ('unassign_round_shooter', 'invalid', 'unknown_round', null, pg_temp.q('unassign_round_shooter', '{"p_round_id":"@UNKNOWN"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res_revision($1)$$),
-  ('add_round_owner', 'invalid', 'round_disabled', $$select pg_temp.sole_owner('R1'); $$ || pg_temp.q('disable_round', '{"p_round_event_id":"@EV2"}'), pg_temp.q('add_round_owner'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('assign_round_shooter', 'invalid', 'round_disabled', $$select pg_temp.sole_owner('R1'); $$ || pg_temp.q('disable_round', '{"p_round_event_id":"@EV2"}'), pg_temp.q('assign_round_shooter'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res_revision($1)$$),
-  ('unassign_round_shooter', 'invalid', 'round_disabled', $$select pg_temp.sole_owner('R1'); $$ || pg_temp.q('disable_round', '{"p_round_event_id":"@EV2"}'), pg_temp.q('unassign_round_shooter'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res_revision($1)$$),
-  ('add_round_owner', 'invalid', 'former_teammate', null, pg_temp.q('add_round_owner', '{"p_user_id":"@F"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('add_round_owner', 'idempotent', 'existing_owner', null, pg_temp.q('add_round_owner', '{"p_user_id":"@A"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('assign_round_shooter', 'invalid', 'not_owner', null, pg_temp.q('assign_round_shooter', '{"p_user_id":"@M"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res_revision($1)$$),
-  ('assign_round_shooter', 'idempotent', 'replay', null, pg_temp.q('assign_round_shooter'), 2, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res_revision($1)$$),
-  ('unassign_round_shooter', 'idempotent', 'replay', null, pg_temp.q('unassign_round_shooter'), 2, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res_revision($1)$$),
+  ('set_round_owner_number', 'success', 'default', null, pg_temp.q('set_round_owner_number'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
+  ('set_round_owner_number', 'success', 'take_over', null, pg_temp.q('set_round_owner_number', '{"p_shooter_number":1}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
+  ('set_round_owner_number', 'unauthorized', 'default', null, pg_temp.q('set_round_owner_number'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
+  ('set_round_owner_number', 'invalid', 'unknown_round', null, pg_temp.q('set_round_owner_number', '{"p_round_id":"@UNKNOWN"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
+  ('set_round_owner_number', 'invalid', 'round_disabled', $$select pg_temp.sole_owner('R1'); $$ || pg_temp.q('disable_round', '{"p_round_event_id":"@EV2"}'), pg_temp.q('set_round_owner_number'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
+  ('set_round_owner_number', 'invalid', 'not_owner', null, pg_temp.q('set_round_owner_number', '{"p_user_id":"@M"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
+  ('set_round_owner_number', 'idempotent', 'replay', null, pg_temp.q('set_round_owner_number'), 2, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
+  ('cancel_round_owner_addition', 'success', 'default', pg_temp.q('add_round_owner'), pg_temp.q('cancel_round_owner_addition'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
+  ('cancel_round_owner_addition', 'unauthorized', 'default', null, pg_temp.q('cancel_round_owner_addition', '{"p_user_id":"@A"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
+  ('cancel_round_owner_addition', 'invalid', 'unknown_round', null, pg_temp.q('cancel_round_owner_addition', '{"p_round_id":"@UNKNOWN"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
+  ('cancel_round_owner_addition', 'invalid', 'round_disabled', $$select pg_temp.sole_owner('R1'); $$ || pg_temp.q('disable_round', '{"p_round_event_id":"@EV2"}'), pg_temp.q('cancel_round_owner_addition'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
+  ('cancel_round_owner_addition', 'invalid', 'not_owner', null, pg_temp.q('cancel_round_owner_addition'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
+  ('cancel_round_owner_addition', 'invalid', 'not_adder', $$select pg_temp.added_by('M', 'A')$$, pg_temp.q('cancel_round_owner_addition'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
+  ('cancel_round_owner_addition', 'invalid', 'expired', $$select pg_temp.added_by('M', 'E', '16 minutes')$$, pg_temp.q('cancel_round_owner_addition'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
+  ('cancel_round_owner_addition', 'idempotent', 'replay', pg_temp.q('add_round_owner'), pg_temp.q('cancel_round_owner_addition'), 2, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
+  ('cancellable_round_owner_ids', 'success', 'adder', pg_temp.q('add_round_owner'), pg_temp.q('cancellable_round_owner_ids'), 1, 'select pg_temp.ids($1)'),
+  ('cancellable_round_owner_ids', 'success', 'added_by_other_owner', $$select pg_temp.added_by('M', 'A')$$, pg_temp.q('cancellable_round_owner_ids'), 1, 'select pg_temp.ids($1)'),
+  ('cancellable_round_owner_ids', 'unauthorized', 'non_owner', $$select pg_temp.added_by('M', 'N')$$, pg_temp.q('cancellable_round_owner_ids'), 1, 'select pg_temp.ids($1)'),
   ('create_team', 'success', 'default', null, pg_temp.q('create_team'), 1, $$select pg_temp.st_new_team()$$),
   ('create_team', 'unauthorized', 'default', null, pg_temp.q('create_team'), 1, $$select pg_temp.st_new_team()$$),
   ('create_team', 'unauthorized', 'others_team', null, pg_temp.q('create_team', '{"p_id":"@TG"}'), 1, $$select pg_temp.st_created_team('TG', $1)$$),
@@ -752,16 +759,6 @@ insert into rpc_call (rpc, aspect, variant, setup, call, repeat, probe) values
   ('create_team', 'invalid', 'empty_name', null, pg_temp.q('create_team', '{"p_name":""}'), 1, $$select format('empty_teams=%s', (select count(*) from teams where name = ''))$$),
   ('rename_team', 'invalid', 'empty_name', null, pg_temp.q('rename_team', '{"p_name":""}'), 1, $$select pg_temp.st_team('TG')$$),
 
-  -- add_round_shooter
-  ('add_round_shooter', 'success', 'default', null, pg_temp.q('add_round_shooter'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('add_round_shooter', 'success', 'existing_number', null, pg_temp.q('add_round_shooter', '{"p_shooter_number":2}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('add_round_shooter', 'unauthorized', 'default', null, pg_temp.q('add_round_shooter'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('add_round_shooter', 'invalid', 'unknown_round', null, pg_temp.q('add_round_shooter', '{"p_round_id":"@UNKNOWN"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('add_round_shooter', 'invalid', 'round_disabled', $$select pg_temp.sole_owner('R1'); $$ || pg_temp.q('disable_round', '{"p_round_event_id":"@EV2"}'), pg_temp.q('add_round_shooter'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('add_round_shooter', 'invalid', 'zero_number', null, pg_temp.q('add_round_shooter', '{"p_shooter_number":0}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('add_round_shooter', 'idempotent', 'replay', null, pg_temp.q('add_round_shooter'), 2, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('add_round_shooter', 'invalid', 'missing_event_id', null, pg_temp.q('add_round_shooter', '{"p_event_id":null}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-
   -- save_round_as_preset
   ('save_round_as_preset', 'success', 'default', null, pg_temp.q('save_round_as_preset'), 1, $$select pg_temp.st_preset('Matrix Preset')$$),
   ('save_round_as_preset', 'success', 'name_50_chars', null, pg_temp.q('save_round_as_preset', jsonb_build_object('p_name', repeat('a', 50))), 1, $$select pg_temp.st_preset(repeat('a', 50))$$),
@@ -797,45 +794,43 @@ create temp table rpc_expected (
 );
 
 insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
-  ('create_round', 'success', 'default', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve] rounds=1 round_events=1 owners=1 shooter_events=[CREATED/1/E/SEV/E@1] distances=1 distance_events=1 list=[a:70:true:6x6:0001:40]'),
-  ('create_round', 'success', 'field_unmarked', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/field/recurve] rounds=1 round_events=1 owners=1 shooter_events=[CREATED/1/E/SEV/E@1] distances=1 distance_events=1 list=[a:-:false:6x6:0001:40]'),
-  ('create_round', 'success', 'empty_distances', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve] rounds=1 round_events=1 owners=1 shooter_events=[CREATED/1/E/SEV/E@1] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'success', 'multi_distances', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve] rounds=1 round_events=1 owners=1 shooter_events=[CREATED/1/E/SEV/E@1] distances=2 distance_events=2 list=[a:70:true:6x6:0001:40 b:50:true:6x6:0001:41]'),
-  ('create_round', 'success', 'name_50_chars', 'number_owner', 'ok', 'ret=applied round=[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/2026-01-01/outdoor/recurve] rounds=1 round_events=1 owners=1 shooter_events=[CREATED/1/E/SEV/E@1] distances=1 distance_events=1 list=[a:70:true:6x6:0001:40]'),
-  ('create_round', 'success', 'at_limit', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve] rounds=1 round_events=1 owners=1 shooter_events=[CREATED/1/E/SEV/E@1] distances=1 distance_events=1 list=[a:100:true:60x12:0001:40]'),
-  ('create_round', 'invalid', 'missing_is_marked', 'number_owner', 'error:[PT422]距離の指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'unmarked_in_outdoor', 'number_owner', 'error:[PT422]Unmarkedの距離はフィールド種別でのみ使用できます。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'invalid_format', 'number_owner', 'error:[PT422]種別が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'invalid_bow_type', 'number_owner', 'error:[PT422]弓種が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'name_51_chars', 'number_owner', 'error:[PT422]ラウンドの指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'missing_name', 'number_owner', 'error:[PT422]ラウンドの指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'missing_date', 'number_owner', 'error:[PT422]ラウンドの指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'missing_format', 'number_owner', 'error:[PT422]ラウンドの指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'missing_bow_type', 'number_owner', 'error:[PT422]ラウンドの指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'missing_target_face', 'number_owner', 'error:[PT422]距離の指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'missing_position_key', 'number_owner', 'error:[PT422]距離の指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'marked_without_distance', 'number_owner', 'error:[PT422]Markedの距離には距離(m)が必要です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'total_ends_zero', 'number_owner', 'error:[PT422]距離の指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'unknown_target_face', 'number_owner', 'error:[PT422]指定された的が存在しません。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'missing_shooter_event_id', 'number_owner', 'error:[PT422]', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'used_shooter_event_id', 'number_owner', 'error:[PT422]', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'success', 'default', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=1 distance_events=1 list=[a:70:true:6x6:0001:40]'),
+  ('create_round', 'success', 'field_unmarked', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/field/recurve] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=1 distance_events=1 list=[a:-:false:6x6:0001:40]'),
+  ('create_round', 'success', 'empty_distances', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'success', 'multi_distances', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=2 distance_events=2 list=[a:70:true:6x6:0001:40 b:50:true:6x6:0001:41]'),
+  ('create_round', 'success', 'name_50_chars', 'number_owner', 'ok', 'ret=applied round=[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/2026-01-01/outdoor/recurve] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=1 distance_events=1 list=[a:70:true:6x6:0001:40]'),
+  ('create_round', 'success', 'at_limit', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=1 distance_events=1 list=[a:100:true:60x12:0001:40]'),
+  ('create_round', 'invalid', 'missing_is_marked', 'number_owner', 'error:[PT422]距離の指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'unmarked_in_outdoor', 'number_owner', 'error:[PT422]Unmarkedの距離はフィールド種別でのみ使用できます。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'invalid_format', 'number_owner', 'error:[PT422]種別が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'invalid_bow_type', 'number_owner', 'error:[PT422]弓種が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'name_51_chars', 'number_owner', 'error:[PT422]ラウンドの指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'missing_name', 'number_owner', 'error:[PT422]ラウンドの指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'missing_date', 'number_owner', 'error:[PT422]ラウンドの指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'missing_format', 'number_owner', 'error:[PT422]ラウンドの指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'missing_bow_type', 'number_owner', 'error:[PT422]ラウンドの指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'missing_target_face', 'number_owner', 'error:[PT422]距離の指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'missing_position_key', 'number_owner', 'error:[PT422]距離の指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'marked_without_distance', 'number_owner', 'error:[PT422]Markedの距離には距離(m)が必要です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'total_ends_zero', 'number_owner', 'error:[PT422]距離の指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'unknown_target_face', 'number_owner', 'error:[PT422]指定された的が存在しません。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
   ('create_round', 'invalid', 'existing_round_id', 'number_owner', 'error:[PT422]既に存在するラウンドIDです。', 'events=1 revision=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false'),
-  ('create_round', 'unauthorized', 'replay_of_others_event', 'numberless_owner', 'error:[PT403]このラウンドを作成した操作ではありません。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'unauthorized', 'replay_of_others_event', 'reader', 'error:[PT403]このラウンドを作成した操作ではありません。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'event_id_of_update', 'number_owner', 'error:[PT422]イベントIDが作成以外の操作で使われています。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'duplicate_distance_id', 'number_owner', 'error:[PT422]距離のID・イベントIDが重複しています。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'duplicate_distance_event_id', 'number_owner', 'error:[PT422]距離のID・イベントIDが重複しています。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'success', 'duplicate_position_key', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve] rounds=1 round_events=1 owners=1 shooter_events=[CREATED/1/E/SEV/E@1] distances=2 distance_events=2 list=[a:70:true:6x6:0001:40 a:70:true:6x6:0001:41]'),
-  ('create_round', 'invalid', 'existing_distance_id', 'number_owner', 'error:[PT422]既に存在する距離IDです。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'existing_distance_event_id', 'number_owner', 'error:[PT422]既に使われている距離のイベントIDです。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'distances_not_array', 'number_owner', 'error:[PT422]距離の指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'invalid_distance_id', 'number_owner', 'error:[PT422]距離の指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'fractional_total_ends', 'number_owner', 'error:[PT422]距離の指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'distance_over_limit', 'number_owner', 'error:[PT422]距離・総エンド数・矢数が上限を超えています。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'total_ends_over_limit', 'number_owner', 'error:[PT422]距離・総エンド数・矢数が上限を超えています。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'arrows_per_end_over_limit', 'number_owner', 'error:[PT422]距離・総エンド数・矢数が上限を超えています。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'second_distance_over_limit', 'number_owner', 'error:[PT422]距離・総エンド数・矢数が上限を超えています。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 shooter_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'idempotent', 'replay', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve] rounds=1 round_events=1 owners=1 shooter_events=[CREATED/1/E/SEV/E@1] distances=1 distance_events=1 list=[a:70:true:6x6:0001:40]'),
+  ('create_round', 'unauthorized', 'replay_of_others_event', 'numberless_owner', 'error:[PT403]このラウンドを作成した操作ではありません。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'unauthorized', 'replay_of_others_event', 'reader', 'error:[PT403]このラウンドを作成した操作ではありません。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'event_id_of_update', 'number_owner', 'error:[PT422]イベントIDが作成以外の操作で使われています。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'duplicate_distance_id', 'number_owner', 'error:[PT422]距離のID・イベントIDが重複しています。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'duplicate_distance_event_id', 'number_owner', 'error:[PT422]距離のID・イベントIDが重複しています。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'success', 'duplicate_position_key', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=2 distance_events=2 list=[a:70:true:6x6:0001:40 a:70:true:6x6:0001:41]'),
+  ('create_round', 'invalid', 'existing_distance_id', 'number_owner', 'error:[PT422]既に存在する距離IDです。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'existing_distance_event_id', 'number_owner', 'error:[PT422]既に使われている距離のイベントIDです。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'distances_not_array', 'number_owner', 'error:[PT422]距離の指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'invalid_distance_id', 'number_owner', 'error:[PT422]距離の指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'fractional_total_ends', 'number_owner', 'error:[PT422]距離の指定が不正です。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'distance_over_limit', 'number_owner', 'error:[PT422]距離・総エンド数・矢数が上限を超えています。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'total_ends_over_limit', 'number_owner', 'error:[PT422]距離・総エンド数・矢数が上限を超えています。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'arrows_per_end_over_limit', 'number_owner', 'error:[PT422]距離・総エンド数・矢数が上限を超えています。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'second_distance_over_limit', 'number_owner', 'error:[PT422]距離・総エンド数・矢数が上限を超えています。', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'idempotent', 'replay', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=1 distance_events=1 list=[a:70:true:6x6:0001:40]'),
 
   ('update_round', 'success', 'default', 'number_owner', 'ok', 'events=2 revision=2 name=Renamed Round date=2026-02-02 format=indoor bow=compound disabled=false ret=applied fields=name,date,format,bow_type'),
   ('update_round', 'success', 'default', 'numberless_owner', 'ok', 'events=2 revision=2 name=Renamed Round date=2026-02-02 format=indoor bow=compound disabled=false ret=applied fields=name,date,format,bow_type'),
@@ -948,8 +943,9 @@ insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
   ('record_shots', 'success', 'last_cell_of_range', 'number_owner', 'ok', 'events=1 shots=[6#6:9/s1/r1] ret=[applied{score,shooter_number}]'),
   ('record_shots', 'success', 'same_cell_later_event_wins', 'number_owner', 'ok', 'events=2 shots=[1#1:7/s1/r2] ret=[applied{score,shooter_number},applied{score,shooter_number}]'),
   ('record_shots', 'unauthorized', 'default', 'reader', 'error:[PT403]この距離に矢を記録する権限がありません。', 'events=0 shots=[] ret=-'),
-  ('record_shots', 'invalid', 'shooter_not_in_round', 'number_owner', 'error:[PT403]指定された射手はこのラウンドの射手ではありません。', 'events=0 shots=[] ret=-'),
-  ('record_shots', 'invalid', 'batch_with_invalid_shooter', 'number_owner', 'error:[PT403]指定された射手はこのラウンドの射手ではありません。', 'events=0 shots=[] ret=-'),
+  ('record_shots', 'success', 'unowned_number', 'number_owner', 'ok', 'events=1 shots=[1#1:9/s4/r1] ret=[applied{score,shooter_number}]'),
+  ('record_shots', 'invalid', 'shooter_out_of_range', 'number_owner', 'error:[PT422]射手の番号が不正です。', 'events=0 shots=[] ret=-'),
+  ('record_shots', 'invalid', 'batch_with_invalid_shooter', 'number_owner', 'error:[PT422]射手の番号が不正です。', 'events=0 shots=[] ret=-'),
   ('record_shots', 'invalid', 'unknown_distance', 'number_owner', 'ok', 'events=0 shots=[] ret=[MISSING]'),
   ('record_shots', 'invalid', 'end_out_of_range', 'number_owner', 'ok', 'events=0 shots=[] ret=[UNFIT]'),
   ('record_shots', 'invalid', 'score_not_on_target', 'number_owner', 'ok', 'events=0 shots=[] ret=[UNFIT]'),
@@ -981,32 +977,38 @@ insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
   ('clear_shots', 'invalid', 'missing_event_id', 'number_owner', 'error:[PT422]矢の取り消しの指定が不正です。', 'events=2 shots=[1#1:X/s1/r1 1#2:9/s1/r1] ret=-'),
   ('clear_shots', 'idempotent', 'replay', 'number_owner', 'ok', 'events=3 shots=[1#1:X/s1/r2/cleared 1#2:9/s1/r1] ret=[applied]'),
 
-  ('add_round_owner', 'success', 'default', 'number_owner', 'ok', 'owners=[A E M] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=applied'),
-  ('leave_round', 'success', 'default', 'number_owner', 'ok', 'owners=[A] shooters=[1:-@2 2:-@1] events=1 revision=1 changes=[UPDATED/1/-/E@2] ret=applied'),
-  ('assign_round_shooter', 'success', 'default', 'number_owner', 'ok', 'owners=[A E] shooters=[1:E@1 2:-@1 3:A@1] events=1 revision=1 changes=[CREATED/3/A/E@1] ret=applied rev=1'),
-  ('unassign_round_shooter', 'success', 'default', 'number_owner', 'ok', 'owners=[A E] shooters=[1:-@2 2:-@1] events=1 revision=1 changes=[UPDATED/1/-/E@2] ret=applied rev=2'),
-  ('add_round_owner', 'success', 'default', 'numberless_owner', 'ok', 'owners=[A E M] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=applied'),
-  ('leave_round', 'success', 'default', 'numberless_owner', 'ok', 'owners=[E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=applied'),
-  ('assign_round_shooter', 'success', 'default', 'numberless_owner', 'ok', 'owners=[A E] shooters=[1:E@1 2:-@1 3:A@1] events=1 revision=1 changes=[CREATED/3/A/A@1] ret=applied rev=1'),
-  ('unassign_round_shooter', 'success', 'default', 'numberless_owner', 'ok', 'owners=[A E] shooters=[1:-@2 2:-@1] events=1 revision=1 changes=[UPDATED/1/-/A@2] ret=applied rev=2'),
-  ('add_round_owner', 'unauthorized', 'default', 'reader', 'error:[PT403]', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=-'),
-  ('add_round_owner', 'unauthorized', 'default', 'numberless_teammate', 'error:[PT403]', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=-'),
-  ('leave_round', 'unauthorized', 'default', 'reader', 'error:[PT403]', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=-'),
-  ('assign_round_shooter', 'unauthorized', 'default', 'reader', 'error:[PT403]', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=- rev=-'),
-  ('unassign_round_shooter', 'unauthorized', 'default', 'reader', 'error:[PT403]', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=- rev=-'),
-  ('add_round_owner', 'invalid', 'unknown_round', 'number_owner', 'ok', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=MISSING'),
-  ('leave_round', 'invalid', 'unknown_round', 'number_owner', 'ok', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=MISSING'),
-  ('leave_round', 'invalid', 'missing_event_id', 'number_owner', 'error:[PT422]', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=-'),
-  ('assign_round_shooter', 'invalid', 'unknown_round', 'number_owner', 'ok', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=MISSING rev=-'),
-  ('unassign_round_shooter', 'invalid', 'unknown_round', 'number_owner', 'ok', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=MISSING rev=-'),
-  ('add_round_owner', 'invalid', 'round_disabled', 'number_owner', 'ok', 'owners=[E] shooters=[1:E@1 2:-@1] events=2 revision=2 changes=[] ret=DISABLED'),
-  ('assign_round_shooter', 'invalid', 'round_disabled', 'number_owner', 'ok', 'owners=[E] shooters=[1:E@1 2:-@1] events=2 revision=2 changes=[] ret=DISABLED rev=-'),
-  ('unassign_round_shooter', 'invalid', 'round_disabled', 'number_owner', 'ok', 'owners=[E] shooters=[1:E@1 2:-@1] events=2 revision=2 changes=[] ret=DISABLED rev=-'),
-  ('add_round_owner', 'invalid', 'former_teammate', 'number_owner', 'error:[PT403]', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=-'),
-  ('add_round_owner', 'idempotent', 'existing_owner', 'number_owner', 'ok', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=applied'),
-  ('assign_round_shooter', 'invalid', 'not_owner', 'number_owner', 'error:[PT403]', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=- rev=-'),
-  ('assign_round_shooter', 'idempotent', 'replay', 'number_owner', 'ok', 'owners=[A E] shooters=[1:E@1 2:-@1 3:A@1] events=1 revision=1 changes=[CREATED/3/A/E@1] ret=applied rev=1'),
-  ('unassign_round_shooter', 'idempotent', 'replay', 'number_owner', 'ok', 'owners=[A E] shooters=[1:-@2 2:-@1] events=1 revision=1 changes=[UPDATED/1/-/E@2] ret=applied rev=2'),
+  ('add_round_owner', 'success', 'default', 'number_owner', 'ok', 'owners=[A:- E:1 M:-] events=1 revision=1 changes=[ADDED/M/-/E] ret=applied'),
+  ('add_round_owner', 'success', 'default', 'numberless_owner', 'ok', 'owners=[A:- E:1 M:-] events=1 revision=1 changes=[ADDED/M/-/A] ret=applied'),
+  ('add_round_owner', 'unauthorized', 'default', 'reader', 'error:[PT403]', 'owners=[A:- E:1] events=1 revision=1 changes=[] ret=-'),
+  ('add_round_owner', 'unauthorized', 'default', 'numberless_teammate', 'error:[PT403]', 'owners=[A:- E:1] events=1 revision=1 changes=[] ret=-'),
+  ('add_round_owner', 'invalid', 'unknown_round', 'number_owner', 'ok', 'owners=[A:- E:1] events=1 revision=1 changes=[] ret=MISSING'),
+  ('add_round_owner', 'invalid', 'round_disabled', 'number_owner', 'ok', 'owners=[E:1] events=2 revision=2 changes=[] ret=DISABLED'),
+  ('add_round_owner', 'invalid', 'former_teammate', 'number_owner', 'error:[PT403]', 'owners=[A:- E:1] events=1 revision=1 changes=[] ret=-'),
+  ('add_round_owner', 'idempotent', 'existing_owner', 'number_owner', 'ok', 'owners=[A:- E:1] events=1 revision=1 changes=[] ret=applied'),
+  ('leave_round', 'success', 'default', 'number_owner', 'ok', 'owners=[A:-] events=1 revision=1 changes=[LEFT/E/-/E] ret=applied'),
+  ('leave_round', 'success', 'default', 'numberless_owner', 'ok', 'owners=[E:1] events=1 revision=1 changes=[LEFT/A/-/A] ret=applied'),
+  ('leave_round', 'unauthorized', 'default', 'reader', 'error:[PT403]', 'owners=[A:- E:1] events=1 revision=1 changes=[] ret=-'),
+  ('leave_round', 'invalid', 'unknown_round', 'number_owner', 'ok', 'owners=[A:- E:1] events=1 revision=1 changes=[] ret=MISSING'),
+  ('set_round_owner_number', 'success', 'default', 'number_owner', 'ok', 'owners=[A:2 E:1] events=1 revision=1 changes=[NUMBER_CHANGED/A/2/E] ret=applied'),
+  ('set_round_owner_number', 'success', 'default', 'numberless_owner', 'ok', 'owners=[A:2 E:1] events=1 revision=1 changes=[NUMBER_CHANGED/A/2/A] ret=applied'),
+  ('set_round_owner_number', 'success', 'take_over', 'number_owner', 'ok', 'owners=[A:1 E:-] events=1 revision=1 changes=[NUMBER_CHANGED/E/-/E NUMBER_CHANGED/A/1/E] ret=applied'),
+  ('set_round_owner_number', 'unauthorized', 'default', 'reader', 'error:[PT403]', 'owners=[A:- E:1] events=1 revision=1 changes=[] ret=-'),
+  ('set_round_owner_number', 'invalid', 'unknown_round', 'number_owner', 'ok', 'owners=[A:- E:1] events=1 revision=1 changes=[] ret=MISSING'),
+  ('set_round_owner_number', 'invalid', 'round_disabled', 'number_owner', 'ok', 'owners=[E:1] events=2 revision=2 changes=[] ret=DISABLED'),
+  ('set_round_owner_number', 'invalid', 'not_owner', 'number_owner', 'ok', 'owners=[A:- E:1] events=1 revision=1 changes=[] ret=NOT_OWNER'),
+  ('set_round_owner_number', 'idempotent', 'replay', 'number_owner', 'ok', 'owners=[A:2 E:1] events=1 revision=1 changes=[NUMBER_CHANGED/A/2/E] ret=applied'),
+  ('cancel_round_owner_addition', 'success', 'default', 'number_owner', 'ok', 'owners=[A:- E:1] events=1 revision=1 changes=[ADDED/M/-/E ADD_CANCELLED/M/-/E] ret=applied'),
+  ('cancel_round_owner_addition', 'success', 'default', 'numberless_owner', 'ok', 'owners=[A:- E:1] events=1 revision=1 changes=[ADDED/M/-/A ADD_CANCELLED/M/-/A] ret=applied'),
+  ('cancel_round_owner_addition', 'unauthorized', 'default', 'reader', 'error:[PT403]', 'owners=[A:- E:1] events=1 revision=1 changes=[] ret=-'),
+  ('cancel_round_owner_addition', 'invalid', 'unknown_round', 'number_owner', 'ok', 'owners=[A:- E:1] events=1 revision=1 changes=[] ret=MISSING'),
+  ('cancel_round_owner_addition', 'invalid', 'round_disabled', 'number_owner', 'ok', 'owners=[E:1] events=2 revision=2 changes=[] ret=DISABLED'),
+  ('cancel_round_owner_addition', 'invalid', 'not_owner', 'number_owner', 'ok', 'owners=[A:- E:1] events=1 revision=1 changes=[] ret=NOT_OWNER'),
+  ('cancel_round_owner_addition', 'invalid', 'not_adder', 'number_owner', 'ok', 'owners=[A:- E:1 M:-] events=1 revision=1 changes=[ADDED/M/-/A] ret=NOT_ADDER'),
+  ('cancel_round_owner_addition', 'invalid', 'expired', 'number_owner', 'ok', 'owners=[A:- E:1 M:-] events=1 revision=1 changes=[ADDED/M/-/E] ret=EXPIRED'),
+  ('cancel_round_owner_addition', 'idempotent', 'replay', 'number_owner', 'ok', 'owners=[A:- E:1] events=1 revision=1 changes=[ADDED/M/-/E ADD_CANCELLED/M/-/E] ret=NOT_OWNER'),
+  ('cancellable_round_owner_ids', 'success', 'adder', 'number_owner', 'ok', 'ids=[M]'),
+  ('cancellable_round_owner_ids', 'success', 'added_by_other_owner', 'number_owner', 'ok', 'ids=[]'),
+  ('cancellable_round_owner_ids', 'unauthorized', 'non_owner', 'reader', 'ok', 'ids=[]'),
   ('create_team', 'success', 'default', 'team_admin', 'ok', 'new_teams=1 ids=[NT] members=[TR:admin]'),
   ('create_team', 'success', 'default', 'team_member', 'ok', 'new_teams=1 ids=[NT] members=[TMB:admin]'),
   ('create_team', 'success', 'default', 'outsider', 'ok', 'new_teams=1 ids=[NT] members=[TOUT:admin]'),
@@ -1061,16 +1063,6 @@ insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
   ('create_team', 'invalid', 'empty_name', 'team_admin', 'error:[PT422]', 'empty_teams=0'),
   ('rename_team', 'invalid', 'empty_name', 'team_admin', 'error:[PT422]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
 
-  ('add_round_shooter', 'success', 'default', 'number_owner', 'ok', 'owners=[A E] shooters=[1:E@1 2:-@1 3:-@1] events=1 revision=1 changes=[CREATED/3/-/E@1] ret=applied'),
-  ('add_round_shooter', 'success', 'existing_number', 'number_owner', 'ok', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=applied'),
-  ('add_round_shooter', 'success', 'default', 'numberless_owner', 'ok', 'owners=[A E] shooters=[1:E@1 2:-@1 3:-@1] events=1 revision=1 changes=[CREATED/3/-/A@1] ret=applied'),
-  ('add_round_shooter', 'success', 'existing_number', 'numberless_owner', 'ok', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=applied'),
-  ('add_round_shooter', 'unauthorized', 'default', 'reader', 'error:[PT403]このラウンドに射手を追加する権限がありません。', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=-'),
-  ('add_round_shooter', 'invalid', 'unknown_round', 'number_owner', 'ok', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=MISSING'),
-  ('add_round_shooter', 'invalid', 'round_disabled', 'number_owner', 'ok', 'owners=[E] shooters=[1:E@1 2:-@1] events=2 revision=2 changes=[] ret=DISABLED'),
-  ('add_round_shooter', 'invalid', 'zero_number', 'number_owner', 'error:[PT422]射手の番号が不正です。', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=-'),
-  ('add_round_shooter', 'idempotent', 'replay', 'number_owner', 'ok', 'owners=[A E] shooters=[1:E@1 2:-@1 3:-@1] events=1 revision=1 changes=[CREATED/3/-/E@1] ret=applied'),
-  ('add_round_shooter', 'invalid', 'missing_event_id', 'number_owner', 'error:[PT422]', 'owners=[A E] shooters=[1:E@1 2:-@1] events=1 revision=1 changes=[] ret=-'),
 
   ('save_round_as_preset', 'success', 'default', 'number_owner', 'ok', 'presets=1 owner=number_owner format=field bow=compound distance_rows=2 distances=[a:50:true:6x6:0001 b:-:false:4x6:0001]'),
   ('save_round_as_preset', 'success', 'default', 'numberless_owner', 'ok', 'presets=1 owner=numberless_owner format=field bow=compound distance_rows=2 distances=[a:50:true:6x6:0001 b:-:false:4x6:0001]'),
@@ -1099,11 +1091,9 @@ select e.rpc, e.aspect, e.variant, e.actor, r.result, r.state
 from rpc_expected e
 join rpc_call c using (rpc, aspect, variant)
 cross join lateral pg_temp.rpc_run(e.actor, c.setup, c.call, c.repeat, c.probe, e.rpc in (
-  'add_round_owner', 'leave_round', 'assign_round_shooter', 'unassign_round_shooter',
+  'add_round_owner', 'leave_round', 'set_round_owner_number', 'cancel_round_owner_addition',
   'create_team', 'rename_team', 'delete_team', 'issue_team_invite_code', 'delete_team_invite_code', 'join_team',
   'remove_team_member', 'set_team_member_role'
-) or (e.rpc, e.variant) in (
-  ('create_round', 'missing_shooter_event_id'), ('create_round', 'used_shooter_event_id'), ('add_round_shooter', 'missing_event_id')
 )) as r;
 
 -- ============================================================

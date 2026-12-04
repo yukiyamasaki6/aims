@@ -15,7 +15,7 @@ export type DistanceSubtotal = {
   total: number;
 };
 
-// ラウンド単位の1件。`distances`は射つ順の距離ごとの小計で、`total`はその和。`owned`は自分が所有者か、`ownerNames`は名前を決めた所有者の名前(所有者に加わった順)。
+// ラウンド単位の1件。`distances`は射つ順の距離ごとの小計で、`total`はその和。`owned`は自分が所有者か、`deletable`は自分が削除できる(所有者が自分だけ)か、`ownerNames`は名前を決めた所有者の名前(所有者に加わった順)。
 export type RoundListItem = {
   id: string;
   name: string;
@@ -25,6 +25,7 @@ export type RoundListItem = {
   total: number;
   distances: DistanceSubtotal[];
   owned: boolean;
+  deletable: boolean;
   ownerNames: string[];
 };
 
@@ -129,6 +130,8 @@ function roundListItemOf(summary: ServerRoundSummary): RoundListItem {
       total: d.total,
     })),
     owned: summary.owned,
+    // 所有者が2人以上のラウンドの所有者は、全員が名前を決めている(加えられるのは同じチームのメンバーで、チームには名前が要り、名前は消せない)ため、名前の数で判定する。
+    deletable: summary.owned && summary.owner_names.length <= 1,
     ownerNames: summary.owner_names,
   };
 }
@@ -240,6 +243,7 @@ export function localRoundsList(
       total: distances.reduce((sum, d) => sum + d.total, 0),
       distances,
       owned: true,
+      deletable: state.owners.length <= 1,
       ownerNames: [],
     });
   }

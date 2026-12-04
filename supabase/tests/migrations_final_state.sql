@@ -1,6 +1,6 @@
 begin;
 
-select plan(44);
+select plan(42);
 
 select ok(
   exists (select 1 from auth.users where id = '00000000-0000-4000-8000-000000000001'
@@ -135,12 +135,12 @@ select is(
   'shotsとshot_eventsはshooter_idの列を持たない'
 );
 
--- 所有者と射手の表
+-- 所有者の表
 select is(
   (select string_agg(column_name || ':' || is_nullable, ' ' order by column_name) from information_schema.columns
     where table_schema = 'public' and table_name = 'round_owners'),
-  'created_at:NO round_id:NO updated_at:NO user_id:NO',
-  'round_ownersはid、役割、番号の列を持たず、利用者はNOT NULLである'
+  'created_at:NO round_id:NO shooter_number:YES updated_at:NO user_id:NO',
+  'round_ownersはidと役割の列を持たず、射手の番号はNULLを持て、利用者はNOT NULLである'
 );
 
 -- 主キーと一意の制約を 表:種類:列 で表す。
@@ -176,21 +176,15 @@ as $$
 $$;
 
 select is(
-  pg_temp.keys(array['public.round_owners', 'public.round_shooters']::regclass[]),
-  'round_owners:p:round_id,user_id round_shooters:p:round_id,shooter_number round_shooters:u:round_id,user_id',
-  '所有者の行はラウンドと利用者が主キーで、射手の行は番号が主キーでラウンドと利用者で一意である'
+  pg_temp.keys(array['public.round_owners']::regclass[]),
+  'round_owners:p:round_id,user_id round_owners:u:round_id,shooter_number',
+  '所有者の行はラウンドと利用者が主キーで、射手の番号はラウンドの中で一意である'
 );
 
 select is(
-  pg_temp.own_fks(array['public.round_owners', 'public.round_shooters']::regclass[]),
-  'round_owners:round_id->rounds:c round_owners:user_id->users:a round_shooters:round_id->rounds:c round_shooters:round_id,user_id->round_owners:a',
-  '所有者と射手の行はラウンドの削除に連鎖し、番号の紐づけの外部キーは所有者の行の削除で何もしない(NO ACTION)'
-);
-
-select is(
-  (select count(*) from pg_class where oid = to_regclass('public.round_shooters_user_id_idx') and relkind = 'i'),
-  1::bigint,
-  'round_shooters(user_id)の索引を持つ'
+  pg_temp.own_fks(array['public.round_owners']::regclass[]),
+  'round_owners:round_id->rounds:c round_owners:user_id->users:a',
+  '所有者の行はラウンドの削除に連鎖し、利用者の削除には連鎖しない'
 );
 
 select throws_ok(
@@ -212,48 +206,42 @@ exception when others then
 end;
 $$;
 
--- 射手の版と射手の変更履歴
+-- 所有者の変更履歴
 select is(
-  (select column_default || ' ' || is_nullable || ' ' || data_type from information_schema.columns
-    where table_schema = 'public' and table_name = 'round_shooters' and column_name = 'revision'),
-  '1 NO bigint',
-  'round_shooters.revisionの既定値は1で、NOT NULLである'
-);
-
-select throws_ok(
-  $$insert into public.round_shooters (round_id, shooter_number, revision) values (gen_random_uuid(), 1, 0)$$,
-  '23514',
-  null,
-  'round_shooters.revisionは1未満を持てない'
+  pg_temp.keys(array['public.round_owner_events']::regclass[]),
+  'round_owner_events:p:event_id',
+  '所有者の変更履歴は記録ごとのIDが主キーである'
 );
 
 select is(
-  pg_temp.keys(array['public.round_shooter_events']::regclass[]),
-  'round_shooter_events:p:event_id round_shooter_events:u:round_id,shooter_number,revision',
-  '射手の変更履歴は操作のIDが主キーで、番号と版の組で一意である'
-);
-
-select throws_ok(
-  $$insert into public.round_shooter_events (event_id, round_id, shooter_number, type, user_id, author_id, revision)
-    values (gen_random_uuid(), gen_random_uuid(), 1, 'ASSIGNED', gen_random_uuid(), gen_random_uuid(), 1)$$,
-  '23514',
-  null,
-  '射手の変更履歴の種類は、CREATEDとUPDATED以外を持てない'
-);
-
-select is(
-  (select is_nullable from information_schema.columns
-    where table_schema = 'public' and table_name = 'round_shooter_events' and column_name = 'user_id'),
-  'YES',
-  '射手の変更履歴のuser_idは、利用者の無い値(NULL)を持てる'
+  (select string_agg(a.attname::text, ',')
+    from pg_index i
+    join pg_attribute a on a.attrelid = i.indrelid and a.attnum = i.indkey[0]
+    where i.indexrelid = to_regclass('public.round_owner_events_round_id_idx') and i.indisvalid and i.indnatts = 1),
+  'round_id',
+  'round_owner_events(round_id)の索引を持つ'
 );
 
 -- 外部キーの名前に依らないよう、列の順に並べる。
 select is(
   (select string_agg(f, ' ' order by f)
-    from unnest(string_to_array(pg_temp.own_fks(array['public.round_shooter_events']::regclass[]), ' ')) as f),
-  'round_shooter_events:author_id->users:a round_shooter_events:round_id,shooter_number->round_shooters:a round_shooter_events:user_id->users:a',
-  '射手の変更履歴は射手と利用者を参照し、どれも削除に連鎖しない'
+    from unnest(string_to_array(pg_temp.own_fks(array['public.round_owner_events']::regclass[]), ' ')) as f),
+  'round_owner_events:author_id->users:a round_owner_events:round_id->rounds:a round_owner_events:user_id->users:a',
+  '所有者の変更履歴はラウンドと利用者を参照し、どれも削除に連鎖しない'
+);
+
+select is(
+  (select column_default || ' ' || is_nullable from information_schema.columns
+    where table_schema = 'public' and table_name = 'round_owner_events' and column_name = 'created_at'),
+  'clock_timestamp() NO',
+  'round_owner_events.created_atの既定値はclock_timestamp()で、NOT NULLである'
+);
+
+select is(
+  (select pronargdefaults::int from pg_proc
+    where oid = to_regprocedure('public.set_round_owner_number(uuid,uuid,jsonb)')),
+  0,
+  'set_round_owner_numberの引数は既定値を持たない(省略で番号が外れない)'
 );
 
 select is(
@@ -274,6 +262,26 @@ select results_eq(
     select type || '=' || result from attempts order by type$$,
   $$values ('DISABLED=ok'), ('SHOOTER_ASSIGNED=23514'), ('SHOOTER_UNASSIGNED=23514')$$,
   'round_eventsは射手の割り当てと外すの種類を持たない'
+);
+
+create function pg_temp.try_owner_event(p_type text) returns text
+language plpgsql
+as $$
+begin
+  insert into public.round_owner_events (round_id, user_id, author_id, type)
+  values ('f0000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', p_type);
+  return 'ok';
+exception when others then
+  return sqlstate;
+end;
+$$;
+
+select is(
+  (select string_agg(t.type || '=' || pg_temp.try_owner_event(t.type), ' ' order by t.ord)
+    from unnest(array['ADDED', 'NUMBER_CHANGED', 'LEFT', 'ACCOUNT_DELETED', 'ADD_CANCELLED', 'CREATED', 'UPDATED'])
+      with ordinality as t(type, ord)),
+  'ADDED=ok NUMBER_CHANGED=ok LEFT=ok ACCOUNT_DELETED=ok ADD_CANCELLED=ok CREATED=23514 UPDATED=23514',
+  '所有者の変更履歴の種類は、追加、番号の変更、離脱、アカウント削除、追加の取り消しだけである'
 );
 
 -- チームの表
@@ -397,12 +405,6 @@ select is(
   pg_temp.fks('public.distances'),
   'shot_events:round_id,distance_id->round_id,id:aa shots:round_id,distance_id->round_id,id:ca',
   'shotsとshot_eventsの距離の外部キーは(round_id, distance_id)の1本だけで、矢だけが削除に連鎖する'
-);
-
-select is(
-  pg_temp.fks('public.round_shooters'),
-  'shot_events:round_id,shooter_number->round_id,shooter_number:aa shots:round_id,shooter_number->round_id,shooter_number:aa',
-  'shotsとshot_eventsは射手を(round_id, shooter_number)で参照し、削除と更新に連鎖しない'
 );
 
 select is(

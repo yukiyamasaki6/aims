@@ -6,8 +6,8 @@ import { scrollPointerIntoView } from "./scroll-to-pointer";
 // テンキーは中身のキー数が距離の的ごとに変わるため実測高さを使う。この値は
 // ResizeObserverが初回計測を終えるまでの暫定値。
 const KEYPAD_HEIGHT_FALLBACK = 220;
-// 格納ボタンがテンキー本体の上にはみ出す高さ（-top-12 = 3rem = 48px。右端の点数キーと同じ高さ）。
-const KEYPAD_TOGGLE_OVERHANG = 48;
+// 縦向きのテンキーの上端の線の太さ。実測の高さ(内容の矩形)に含まれず、スクロール領域の下端に重なる。
+const KEYPAD_TOP_BORDER = 2;
 
 // 横向きではテンキーをスコア領域の隣に並ぶ側パネルとして<main>の外側に、
 // 縦向きでは<main>内蔵のボトムシートとして描画を完全に分ける（CSSの
@@ -101,7 +101,7 @@ export function useKeypad({
   const keypadDistance = useLastDistance(pointedDistance);
   // 利用者の操作で指す矢を設定するたびに増やし、同じ矢でも同じエンド内の移動でもスクロールを促す。
   const [followKey, setFollowKey] = useState(0);
-  const follow = useFollow(pointer, isLandscape ? 0 : KEYPAD_TOGGLE_OVERHANG);
+  const follow = useFollow(pointer, isLandscape ? 0 : KEYPAD_TOP_BORDER);
   // 追従の契機は2系統で、処理はどちらもfollow()。
   // (a) 利用者の操作で指す矢を設定したとき(マウント時の最初の1回を含む)。他の端末の変化で指す矢が直されても、追従しない。
   // biome-ignore lint/correctness/useExhaustiveDependencies: followKeyだけを契機にする

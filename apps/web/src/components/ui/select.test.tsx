@@ -154,6 +154,67 @@ describe("Select", () => {
   });
 });
 
+describe("Select 操作の項目(action)", () => {
+  it.each([
+    [
+      "押す",
+      async (user: ReturnType<typeof userEvent.setup>) => {
+        await user.click(
+          await screen.findByRole("option", { name: "色を足す" }),
+        );
+      },
+    ],
+    [
+      "キーボードで選ぶ",
+      async (user: ReturnType<typeof userEvent.setup>) => {
+        await screen.findByRole("option", { name: "色を足す" });
+        await user.keyboard("{End}{Enter}");
+      },
+    ],
+  ])(
+    "操作の項目を%sと、onSelectだけを呼び、onChangeは呼ばない",
+    async (_name, choose) => {
+      // Given
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      const onSelect = vi.fn();
+      renderSelect({ onChange, action: { label: "色を足す", onSelect } });
+      await user.click(screen.getByRole("combobox"));
+
+      // When
+      await choose(user);
+
+      // Then
+      await vi.waitFor(() => expect(onSelect).toHaveBeenCalledTimes(1));
+      expect(onChange).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe("Select 無効と見出し", () => {
+  it("disabledなら、押しても選択肢を開かない", async () => {
+    // Given
+    const user = userEvent.setup();
+    renderSelect({ disabled: true });
+
+    // When
+    await user.click(screen.getByRole("combobox"));
+
+    // Then
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+  });
+
+  it("labelHiddenでも、項目名を読み上げの名前にしてトリガーを引ける", () => {
+    // Given
+
+    // When
+    renderSelect({ labelHidden: true });
+
+    // Then
+    expect(screen.getByRole("combobox", { name: "色" })).toBeInTheDocument();
+  });
+});
+
 describe("Select 開いている間の周りの操作", () => {
   it("選択肢を開いたまま別の入力欄を押して、入力を続けられる", async () => {
     // Given

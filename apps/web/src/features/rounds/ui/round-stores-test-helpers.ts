@@ -145,6 +145,29 @@ export function createFakeRoundProcedures() {
       // 既定は永遠に未解決の1個のPromiseを返す(理由は`fetchPresets`と同じ)。
       exportRounds: vi.fn().mockReturnValue(new Promise<never>(() => {})),
     },
+    members: {
+      load: vi.fn().mockReturnValue(new Promise<never>(() => {})),
+      addOwner: vi.fn().mockResolvedValue({
+        write: { status: "ok", data: { applied: true } },
+        refresh: { status: "ok", data: null },
+      }),
+      cancelAddition: vi.fn().mockResolvedValue({
+        write: { status: "ok", data: { applied: true } },
+        refresh: { status: "ok", data: null },
+      }),
+      setNumber: vi.fn().mockResolvedValue({
+        write: { status: "ok", data: { applied: true } },
+        refresh: { status: "ok", data: null },
+      }),
+      leave: vi.fn().mockResolvedValue({
+        write: { status: "ok", data: { applied: true } },
+        refresh: null,
+      }),
+      leaveInPlace: vi.fn().mockResolvedValue({
+        write: { status: "ok", data: { applied: true } },
+        refresh: null,
+      }),
+    },
     presetSaving: {
       savePreset: vi.fn().mockResolvedValue({ status: "saved" }),
     },
@@ -182,6 +205,7 @@ export function roundListItem(
     total,
     distances: [{ distance: 70, isMarked: true, total }],
     owned: true,
+    deletable: overrides.owned ?? true,
     ownerNames: [],
     ...overrides,
   };

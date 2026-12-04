@@ -69,6 +69,7 @@ function page(
       total: 0,
       distances: [],
       owned: true,
+      deletable: true,
       ownerNames: [],
     })),
     hasMore: false,

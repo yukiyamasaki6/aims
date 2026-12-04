@@ -81,6 +81,7 @@ function localRound(id: string) {
     total: 0,
     distances: [],
     owned: true,
+    deletable: true,
     ownerNames: [],
   };
 }

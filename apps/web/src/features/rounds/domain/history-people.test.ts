@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  allMembersOf,
   type HistoryPeople,
   historyInputWithin,
   historyPeopleOf,
@@ -83,6 +84,34 @@ describe("historyPeopleOf", () => {
 
     // Then
     expect(result.teams).toEqual([]);
+  });
+});
+
+describe("allMembersOf", () => {
+  it("所属する全チームのメンバーを、複数のチームにいる人も1回だけ、自分を先頭にほかは名前の昇順で並べる", () => {
+    // Given
+
+    // When
+    const members = allMembersOf(people);
+
+    // Then
+    expect(members).toEqual([
+      { id: "self", name: "わたなべ" },
+      { id: "aoki", name: "あおき" },
+      { id: "ueda", name: "うえだ" },
+      { id: "kato", name: "かとう" },
+    ]);
+  });
+
+  it("所属するチームが無ければ、空にする", () => {
+    // Given
+    const alone = historyPeopleOf([], { id: "self", name: "わたなべ" });
+
+    // When
+    const members = allMembersOf(alone);
+
+    // Then
+    expect(members).toEqual([]);
   });
 });
 

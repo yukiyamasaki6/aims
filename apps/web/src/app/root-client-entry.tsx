@@ -42,6 +42,7 @@ import { createRoundEditing } from "@/features/rounds/application/round-editing"
 import { createRoundExport } from "@/features/rounds/application/round-export";
 import { createRoundFetching } from "@/features/rounds/application/round-fetching";
 import { createRoundLeaving } from "@/features/rounds/application/round-leaving";
+import { createRoundMemberCommands } from "@/features/rounds/application/round-member-commands";
 import { createRoundRecordControl } from "@/features/rounds/application/round-record-control";
 import { createRoundRecordHub } from "@/features/rounds/application/round-record-hub";
 import { createRoundRefreshControl } from "@/features/rounds/application/round-refresh-control";
@@ -63,6 +64,7 @@ import {
   createReferenceSnapshots,
   eraseReferenceSnapshots,
 } from "@/features/rounds/infrastructure/reference-snapshot";
+import { createRoundMemberGateway } from "@/features/rounds/infrastructure/round-member-gateway";
 import { createRoundOpTransport } from "@/features/rounds/infrastructure/round-op-transport";
 import { createRoundQueries } from "@/features/rounds/infrastructure/round-queries";
 import type { RoundsDbSchema } from "@/features/rounds/infrastructure/rounds-db-schema";
@@ -125,8 +127,9 @@ function composeRecords(inputs: Inputs) {
   const ids = createBrowserUniqueIds();
   const editing = createRoundEditing({ hub, ids });
   const snapshots = createReferenceSnapshots(identityStore);
+  const content = createContentFetcher({ sessionReader, connectivity, clock });
   const fetching = createRoundFetching({
-    content: createContentFetcher({ sessionReader, connectivity, clock }),
+    content,
     queries: createRoundQueries(database),
     snapshots,
     clock,
@@ -162,13 +165,32 @@ function composeRecords(inputs: Inputs) {
     ids,
     roundWindow,
     snapshots,
+    content,
     fetching,
+    refreshing,
     control,
     refresh,
   };
 }
 
 type Records = ReturnType<typeof composeRecords>;
+
+// 所有者の追加、射手の番号の変更、ラウンドから抜ける手続き。
+function composeMembers(
+  inputs: Inputs,
+  records: Records,
+  historyPagesMemory: ReturnType<typeof createHistoryPagesMemory>,
+) {
+  return createRoundMemberCommands({
+    content: records.content,
+    gateway: createRoundMemberGateway(inputs.database),
+    fetching: records.fetching,
+    refreshing: records.refreshing,
+    pageNavigation: inputs.pageNavigation,
+    historyPagesMemory,
+    hub: records.hub,
+  });
+}
 
 // 窓口(手続きと、一覧、詳細の窓口)。
 function composeStores(inputs: Inputs, records: Records) {
@@ -182,6 +204,7 @@ function composeStores(inputs: Inputs, records: Records) {
   } = inputs;
   const { hub, ids, snapshots, fetching } = records;
   const commands = createPresetCommands(database);
+  const historyPagesMemory = createHistoryPagesMemory();
   const deletion = createRoundDeletion({ hub, ids });
   const leaving = createRoundLeaving({ hub, ids, pageNavigation, deletion });
   const presetSaving = createPresetSaving({
@@ -202,6 +225,7 @@ function composeStores(inputs: Inputs, records: Records) {
         pageNavigation,
       }),
       roundExport: createRoundExport({ fetching }),
+      members: composeMembers(inputs, records, historyPagesMemory),
       presetSaving,
       presetDeletion: createPresetDeletion({
         sessionReader,
@@ -215,7 +239,7 @@ function composeStores(inputs: Inputs, records: Records) {
       // 参照を安定させるため、1度だけ作る。
       whenOnline: whenOnline.bind(null, connectivity),
       historyViewMemory: createBrowserHistoryViewMemory(identityStore),
-      historyPagesMemory: createHistoryPagesMemory(),
+      historyPagesMemory,
     },
     listStore: createRoundsListStore({
       hub,
