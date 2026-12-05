@@ -17,6 +17,7 @@ import {
   FRAME_PATHS,
   HOME_PATH,
   NEW_TEAM_PATH,
+  NOTICE_PATH,
   OFFLINE_PATH,
   ROUNDS_PATH,
   SIGN_IN_PATH,
@@ -93,6 +94,8 @@ describe("proxy", () => {
       OFFLINE_PATH,
       SW_PATH,
       "/manifest.webmanifest",
+      // 運営からの告知の文書は、未認証でも読めるように、サインインへ送らない。
+      NOTICE_PATH,
       "/_next/static/chunks/main.js",
       "/signin/extra",
       "/signup",

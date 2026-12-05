@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# DBの取得(docs/backup.md)。データ・スキーマ・migration履歴と取得の記録を、出力先のディレクトリに平文で置く。
+# DBの取得(recovery/mechanism.md)。データ・スキーマ・migration履歴と取得の記録を、出力先のディレクトリに平文で置く。
 # 暗号化と保管は呼び出し側(.github/actions/backup-prod-db)が行う。
 #
-# 使い方: scripts/backup/dump-db.sh <出力先のディレクトリ> [--remote]
+# 使い方: recovery/scripts/dump-db.sh <出力先のディレクトリ> [--remote]
 #   --remote: linkしたプロジェクトから取る(本番の取得)。省略するとローカルのDBから取る(復元の手順の確認)
 # 環境変数:
 #   BACKUP_KIND    取得の種類。scheduled、pre-migration、local(既定)

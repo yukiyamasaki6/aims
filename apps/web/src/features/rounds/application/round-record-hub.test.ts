@@ -1,9 +1,13 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createIndexedDbOpLogStore } from "@/lib/local-op-log/infrastructure/indexeddb-op-log-store";
+import type { RoundBaseRecord } from "../domain/round-base";
 import { roundBase, roundUpdated } from "../domain/round-op-test-helpers";
 import { operationsOf } from "../domain/round-record";
+import { roundStreamRules } from "../domain/round-retention";
 import { roundStreamId, type SyncOperation } from "../domain/sync-events";
+import { createRoundRecordHub } from "./round-record-hub";
 import {
   createDeviceRoundHub,
   createTestRoundHub,
@@ -66,7 +70,7 @@ describe("ready", () => {
     // When
     const ready = hub.ready();
     const beforeLoad = await settled(ready);
-    loading.resolve(new Map());
+    loading.resolve({ streams: new Map(), generation: null });
     const afterLoad = await settled(ready);
 
     // Then
@@ -179,7 +183,7 @@ describe("append", () => {
     // Given
     const { hub, store } = await startedHub("user-1");
     const append = vi.spyOn(store, "append");
-    await hub.commit(STREAM, roundBase(), 10, "user-1");
+    await hub.commit(STREAM, roundBase(), 10, "user-1", null);
 
     // When
     await hub.append(STREAM, op("a"));
@@ -191,7 +195,7 @@ describe("append", () => {
         streamId: STREAM,
         userId: "user-1",
       }),
-      { startedAt: 10, base: roundBase() },
+      { startedAt: 10, generation: null, base: roundBase() },
     );
   });
 });
@@ -317,7 +321,7 @@ describe("applySendResults と discard", () => {
     await hub.discard(STREAM, ["rejected"]);
 
     // When
-    await hub.commit(STREAM, roundBase(), 10, "user-1");
+    await hub.commit(STREAM, roundBase(), 10, "user-1", null);
     await hub.append(STREAM, op("later"));
 
     // Then
@@ -356,6 +360,7 @@ describe("commit", () => {
       roundBase({ revisions: { round: 1 } }),
       10,
       "user-1",
+      null,
     );
 
     // Then
@@ -372,6 +377,7 @@ describe("commit", () => {
       roundBase({ revisions: { round: 5 } }),
       20,
       "user-1",
+      null,
     );
 
     // When
@@ -380,11 +386,13 @@ describe("commit", () => {
       roundBase({ revisions: { round: 1 } }),
       10,
       "user-1",
+      null,
     );
 
     // Then
     expect(hub.record(STREAM).base).toEqual({
       startedAt: 20,
+      generation: null,
       base: roundBase({ revisions: { round: 5 } }),
     });
   });
@@ -397,6 +405,7 @@ describe("commit", () => {
       roundBase({ revisions: { round: 2 } }),
       10,
       "user-1",
+      null,
     );
     const commit = vi.spyOn(store, "commit");
 
@@ -406,6 +415,7 @@ describe("commit", () => {
       roundBase({ revisions: { round: 1 } }),
       11,
       "user-1",
+      null,
     );
 
     // Then
@@ -424,7 +434,7 @@ describe("commit", () => {
       const commit = vi.spyOn(store, "commit");
 
       // When
-      await hub.commit(STREAM, roundBase(), 30, fetchedUser);
+      await hub.commit(STREAM, roundBase(), 30, fetchedUser, null);
 
       // Then
       expect(commit).not.toHaveBeenCalled();
@@ -438,32 +448,40 @@ describe("commit", () => {
     const { hub } = await startedHub();
 
     // When
-    await hub.commit(STREAM, null, 10, "user-1");
+    await hub.commit(STREAM, null, 10, "user-1", null);
 
     // Then
-    expect(hub.record(STREAM).base).toEqual({ startedAt: 10, base: null });
+    expect(hub.record(STREAM).base).toEqual({
+      startedAt: 10,
+      generation: null,
+      base: null,
+    });
   });
 
   it("削除済みの後に届いた、開始時刻が古い取得のベースは、保存へ書かず、記録も変えない", async () => {
     // Given
     const { hub, store } = await startedHub();
-    await hub.commit(STREAM, roundBase(), 10, "user-1");
-    await hub.commit(STREAM, null, 30, "user-1");
+    await hub.commit(STREAM, roundBase(), 10, "user-1", null);
+    await hub.commit(STREAM, null, 30, "user-1", null);
     const commit = vi.spyOn(store, "commit");
 
     // When
-    await hub.commit(STREAM, roundBase(), 20, "user-1");
+    await hub.commit(STREAM, roundBase(), 20, "user-1", null);
 
     // Then
     expect(commit).not.toHaveBeenCalled();
-    expect(hub.record(STREAM).base).toEqual({ startedAt: 30, base: null });
+    expect(hub.record(STREAM).base).toEqual({
+      startedAt: 30,
+      generation: null,
+      base: null,
+    });
     expect((await hub.readStored()).has(STREAM)).toBe(false);
   });
 
   it("削除済みの保存中に届いた、遅れた古い取得と追記は、保存へベースを書き戻さない", async () => {
     // Given
     const { hub, store } = await startedHub();
-    await hub.commit(STREAM, roundBase(), 5, "user-1");
+    await hub.commit(STREAM, roundBase(), 5, "user-1", null);
     const release = deferred<void>();
     const storeCommit = store.commit.bind(store);
     vi.spyOn(store, "commit").mockImplementationOnce(async (...args) => {
@@ -472,14 +490,18 @@ describe("commit", () => {
     });
 
     // When
-    const deleting = hub.commit(STREAM, null, 30, "user-1");
-    const late = hub.commit(STREAM, roundBase(), 20, "user-1");
+    const deleting = hub.commit(STREAM, null, 30, "user-1", null);
+    const late = hub.commit(STREAM, roundBase(), 20, "user-1", null);
     const appending = hub.append(STREAM, op("late"));
     release.resolve();
     await Promise.all([deleting, late, appending]);
 
     // Then
-    expect(hub.record(STREAM).base).toEqual({ startedAt: 30, base: null });
+    expect(hub.record(STREAM).base).toEqual({
+      startedAt: 30,
+      generation: null,
+      base: null,
+    });
     const stored = (await hub.readStored()).get(STREAM);
     expect(stored?.base).toBeUndefined();
     expect(stored?.entries.map((row) => row.eventId)).toEqual(["late"]);
@@ -488,7 +510,7 @@ describe("commit", () => {
   it("削除済みの保存を待つ間、古い取得と追記は保存へ進まず、解放後の追記はベースを書かない記録で保存する", async () => {
     // Given
     const { hub, store } = await startedHub();
-    await hub.commit(STREAM, roundBase(), 5, "user-1");
+    await hub.commit(STREAM, roundBase(), 5, "user-1", null);
     const release = deferred<void>();
     const storeCommit = store.commit.bind(store);
     const commit = vi
@@ -500,10 +522,10 @@ describe("commit", () => {
     const append = vi.spyOn(store, "append");
 
     // When
-    const deleting = hub.commit(STREAM, null, 30, "user-1");
+    const deleting = hub.commit(STREAM, null, 30, "user-1", null);
     // 削除の保存が連鎖に入ってから、遅れた取得と追記を投げる(追記は同期で連鎖に入るため)。
     await flush();
-    const late = hub.commit(STREAM, roundBase(), 20, "user-1");
+    const late = hub.commit(STREAM, roundBase(), 20, "user-1", null);
     const appending = hub.append(STREAM, op("late"));
     await flush();
     const whileHeld = {
@@ -516,7 +538,11 @@ describe("commit", () => {
     // Then
     expect(whileHeld).toEqual({ commits: 1, appends: 0 });
     expect(commit).toHaveBeenCalledTimes(1);
-    expect(append.mock.calls[0][1]).toEqual({ startedAt: 30, base: null });
+    expect(append.mock.calls[0][1]).toEqual({
+      startedAt: 30,
+      generation: null,
+      base: null,
+    });
   });
 
   it("別の列の保存は、ある列の保存を待たない。前の保存が失敗しても次を止めない", async () => {
@@ -530,11 +556,11 @@ describe("commit", () => {
     });
 
     // When
-    const failing = hub.commit(STREAM, roundBase(), 10, "user-1");
+    const failing = hub.commit(STREAM, roundBase(), 10, "user-1", null);
     const failed = failing.catch((error: Error) => error.message);
-    const next = hub.commit(STREAM, roundBase(), 20, "user-1");
+    const next = hub.commit(STREAM, roundBase(), 20, "user-1", null);
     const other = roundStreamId("round-2");
-    await hub.commit(other, roundBase(), 10, "user-1");
+    await hub.commit(other, roundBase(), 10, "user-1", null);
     const otherDone = hub.record(other).base?.startedAt;
     release.resolve();
     vi.spyOn(store, "commit").mockImplementation(storeCommit);
@@ -554,9 +580,9 @@ describe("commit", () => {
     hub.start("user-1");
 
     // When
-    const committing = hub.commit(STREAM, roundBase(), 10, "user-1");
+    const committing = hub.commit(STREAM, roundBase(), 10, "user-1", null);
     const beforeLoad = await settled(committing);
-    loading.resolve(new Map());
+    loading.resolve({ streams: new Map(), generation: null });
     await committing;
 
     // Then
@@ -585,7 +611,7 @@ describe("読むだけのベースの端末の保存", () => {
     const { hub } = createDeviceRoundHub();
     hub.start("user-1");
     await hub.ready();
-    await hub.commit(STREAM, roundBase(), 10, "user-1");
+    await hub.commit(STREAM, roundBase(), 10, "user-1", null);
     await hub.append(STREAM, op("a"));
     return hub;
   }
@@ -595,7 +621,7 @@ describe("読むだけのベースの端末の保存", () => {
     const hub = await ownedWithUnsent();
 
     // When
-    await hub.commit(STREAM, readOnlyBase(2), 20, "user-1");
+    await hub.commit(STREAM, readOnlyBase(2), 20, "user-1", null);
 
     // Then
     const group = (await hub.readStored()).get(STREAM);
@@ -609,11 +635,11 @@ describe("読むだけのベースの端末の保存", () => {
   it("サーバーの拒否で操作を破棄した後は、次の新しいベースの反映で組が端末の保存に残らない", async () => {
     // Given
     const hub = await ownedWithUnsent();
-    await hub.commit(STREAM, readOnlyBase(2), 20, "user-1");
+    await hub.commit(STREAM, readOnlyBase(2), 20, "user-1", null);
     await hub.discard(STREAM, ["a"]);
 
     // When
-    await hub.commit(STREAM, readOnlyBase(2), 30, "user-1");
+    await hub.commit(STREAM, readOnlyBase(2), 30, "user-1", null);
 
     // Then
     expect((await hub.readStored()).has(STREAM)).toBe(false);
@@ -701,6 +727,7 @@ describe("readList", () => {
       roundBase({ revisions: { round: 3 } }),
       10,
       "user-1",
+      null,
     );
     const list = await hub.readList();
 
@@ -722,11 +749,15 @@ describe("readList", () => {
     // When
     hub.applySendResults(STREAM, ["ineffective"], [ineffective]);
     await hub.discard(STREAM, ["rejected"]);
-    await hub.commit(STREAM, null, 10, "user-1");
+    await hub.commit(STREAM, null, 10, "user-1", null);
     const list = await hub.readList();
 
     // Then
-    expect(list.get(STREAM)?.base).toEqual({ startedAt: 10, base: null });
+    expect(list.get(STREAM)?.base).toEqual({
+      startedAt: 10,
+      generation: null,
+      base: null,
+    });
     expect(operationIds(list, STREAM)).toEqual(["kept"]);
   });
 
@@ -745,5 +776,319 @@ describe("readList", () => {
     expect(operationIds(await restarted.hub.readList(), STREAM)).toEqual([
       "other-tab",
     ]);
+  });
+});
+
+// 同期の世代の規則は、保存の側の照合(ベースの書き込みと確定済みの操作の削除)と合わせて成り立つため、実物の端末の保存を使う。
+describe("同期の世代", () => {
+  const G1 = "11111111-1111-4111-8111-111111111111";
+  const G2 = "22222222-2222-4222-8222-222222222222";
+  const Other = roundStreamId("round-2");
+
+  beforeEach(() => {
+    globalThis.indexedDB = new IDBFactory();
+  });
+
+  const inProgress = (round: number) => roundBase({ revisions: { round } });
+  const completed = (round: number) =>
+    roundBase({ status: "completed", revisions: { round } });
+
+  // 1つのタブ。作るたびに別の接続で、同じ端末の保存を開く。
+  function openTab(userId: string | null = "user-1") {
+    const store = createIndexedDbOpLogStore<SyncOperation, RoundBaseRecord>(
+      roundStreamRules,
+    );
+    const hub = createRoundRecordHub({ store });
+    const changes: string[] = [];
+    hub.subscribe(({ streamId }) => changes.push(streamId));
+    const start = () => hub.start(userId);
+    return { hub, store, changes, start };
+  }
+
+  async function startedTab(userId: string | null = "user-1") {
+    const tab = openTab(userId);
+    tab.start();
+    await tab.hub.ready();
+    return tab;
+  }
+
+  type Tab = ReturnType<typeof openTab>;
+
+  const stored = (tab: Tab) => tab.store.loadAll("user-1");
+  const eventIds = (tab: Tab, streamId = STREAM) =>
+    tab.hub.record(streamId).items.map((item) => item.eventId);
+
+  // 進行中のラウンドのベースと、ベースに未反映の確定済みの操作と、未送信の操作を持つ端末にする。
+  async function seedDevice() {
+    const tab = await startedTab();
+    await tab.hub.commit(STREAM, inProgress(10), 10, "user-1", null);
+    await tab.hub.append(STREAM, op("confirmed"));
+    tab.hub.applySendResults(STREAM, ["confirmed"], [applied(11)]);
+    await tab.hub.append(STREAM, op("unsent"));
+    return tab;
+  }
+
+  it("起動を終えた記録が別の世代を取り込むと、全ての列が古い写しになり、確定済みの操作が消え、未確定の操作が残り、購読者が変更後の状態を読める", async () => {
+    // Given
+    const tab = await seedDevice();
+    await tab.hub.commit(Other, inProgress(3), 10, "user-1", null);
+    const seen = new Map<string, boolean | undefined>();
+    tab.hub.subscribe(({ streamId }) =>
+      seen.set(streamId, tab.hub.record(streamId).base?.stale),
+    );
+
+    // When
+    await tab.hub.adoptSyncGeneration(G1);
+    const saved = await stored(tab);
+
+    // Then
+    expect(seen).toEqual(
+      new Map([
+        [STREAM, true],
+        [Other, true],
+      ]),
+    );
+    expect(tab.hub.syncGeneration()).toBe(G1);
+    expect(tab.hub.record(STREAM).base?.base).toEqual(inProgress(10));
+    expect(eventIds(tab)).toEqual(["unsent"]);
+    expect(tab.hub.staleStreams()).toEqual([STREAM, Other]);
+    expect(saved.generation).toBe(G1);
+    expect(saved.streams.get(STREAM)?.entries.map((e) => e.eventId)).toEqual([
+      "unsent",
+    ]);
+  });
+
+  it("同じ世代を取り込んでも、記録と保存を変えず、知らせない", async () => {
+    // Given
+    const tab = await seedDevice();
+    const record = tab.hub.record(STREAM);
+    const saved = await stored(tab);
+    const notified = tab.changes.length;
+
+    // When
+    await tab.hub.adoptSyncGeneration(null);
+
+    // Then
+    expect(tab.hub.record(STREAM)).toBe(record);
+    expect(tab.changes).toHaveLength(notified);
+    expect(await stored(tab)).toEqual(saved);
+  });
+
+  it("利用者がいなければ、世代を取り込まず、記録を変えない", async () => {
+    // Given
+    const tab = await startedTab(null);
+    await tab.hub.append(STREAM, op("anonymous"));
+    const record = tab.hub.record(STREAM);
+
+    // When
+    await tab.hub.adoptSyncGeneration(G1);
+
+    // Then
+    expect(tab.hub.syncGeneration()).toBeNull();
+    expect(tab.hub.record(STREAM)).toBe(record);
+    expect((await tab.store.loadAll(null)).generation).toBeNull();
+  });
+
+  it("ある列の反映の途中の取り込みは反映の後に切り替え、切り替えの間に追記した操作は記録と保存に残る", async () => {
+    // Given
+    const tab = await seedDevice();
+    const release = deferred<void>();
+    const commit = tab.store.commit.bind(tab.store);
+    vi.spyOn(tab.store, "commit").mockImplementationOnce(async (...args) => {
+      await release.promise;
+      return commit(...args);
+    });
+    const committing = tab.hub.commit(Other, inProgress(3), 20, "user-1", null);
+    await flush();
+
+    // When
+    const adopting = tab.hub.adoptSyncGeneration(G1);
+    await flush();
+    const appending = tab.hub.append(STREAM, op("during"));
+    const beforeRelease = tab.hub.syncGeneration();
+    release.resolve();
+    await Promise.all([committing, adopting, appending]);
+    const saved = await stored(tab);
+
+    // Then
+    expect(beforeRelease).toBeNull();
+    expect(tab.hub.record(Other).base).toMatchObject({
+      startedAt: 20,
+      stale: true,
+    });
+    expect(eventIds(tab)).toEqual(["unsent", "during"]);
+    expect(tab.hub.record(STREAM).items[1]).toMatchObject({ saved: true });
+    expect(saved.generation).toBe(G1);
+    expect(saved.streams.get(STREAM)?.entries.map((e) => e.eventId)).toEqual([
+      "unsent",
+      "during",
+    ]);
+  });
+
+  it("起動の読み込みより先の取り込みは読み込みの完了を待ち、遅れた読み込みの結果で世代と状態を戻さない", async () => {
+    // Given
+    await seedDevice();
+    const tab = openTab();
+    const release = deferred<void>();
+    const loadAll = tab.store.loadAll.bind(tab.store);
+    // 取り込みより前の保存を読んだ結果が、後から届く。
+    vi.spyOn(tab.store, "loadAll").mockImplementationOnce(async (userId) => {
+      const loaded = await loadAll(userId);
+      await release.promise;
+      return loaded;
+    });
+    tab.start();
+
+    // When
+    const adopting = tab.hub.adoptSyncGeneration(G1);
+    // 読み込みを待たない取り込みなら、2回の読み出しの間に、保存の書き換えと記録の切り替えが終わる。
+    await tab.store.loadAll("user-1");
+    const savedBeforeLoad = (await tab.store.loadAll("user-1")).generation;
+    const doneBeforeLoad = await settled(adopting);
+    release.resolve();
+    await adopting;
+    await flush();
+
+    // Then
+    expect(savedBeforeLoad).toBeNull();
+    expect(doneBeforeLoad).toBe(false);
+    expect(tab.hub.syncGeneration()).toBe(G1);
+    expect(tab.hub.record(STREAM).base?.stale).toBe(true);
+    expect(eventIds(tab)).toEqual(["unsent"]);
+  });
+
+  it("別のタブの取り込みより前の保存を読んだタブは、自分の記録の世代の違いから取り込み直す", async () => {
+    // Given
+    await seedDevice();
+    const first = await startedTab();
+    const second = await startedTab();
+    await first.hub.adoptSyncGeneration(G1);
+
+    // When
+    await second.hub.adoptSyncGeneration(G1);
+
+    // Then
+    expect(second.hub.syncGeneration()).toBe(G1);
+    expect(second.hub.record(STREAM).base?.stale).toBe(true);
+    expect(eventIds(second)).toEqual(["unsent"]);
+  });
+
+  it("別のタブの取り込みより後の保存を読んだタブは、残ったベースの取得した時の世代から古い写しと分かる", async () => {
+    // Given
+    await seedDevice();
+    const first = await startedTab();
+    await first.hub.adoptSyncGeneration(G1);
+
+    // When
+    const second = await startedTab();
+
+    // Then
+    expect(second.hub.syncGeneration()).toBe(G1);
+    expect(second.hub.record(STREAM).base).toMatchObject({
+      generation: null,
+      stale: true,
+    });
+    expect(eventIds(second)).toEqual(["unsent"]);
+  });
+
+  it("別のタブが先に取り込んだ後の古いタブは、追記と取得で古いベースを保存せず、次の取り込みと取得で記録も直る", async () => {
+    // Given
+    await seedDevice();
+    const first = await startedTab();
+    const second = await startedTab();
+    // 完了のラウンドのベースは保存されず、このタブの記録だけが持つ。
+    await second.hub.commit(Other, completed(5), 15, "user-1", null);
+    await first.hub.adoptSyncGeneration(G1);
+    const adopted = await stored(first);
+
+    // When
+    await second.hub.append(Other, op("late"));
+    await second.hub.commit(STREAM, inProgress(20), 30, "user-1", null);
+    const afterOldTab = await stored(first);
+    await second.hub.adoptSyncGeneration(G1);
+    await second.hub.commit(STREAM, inProgress(1), 40, "user-1", G1);
+    const recovered = await stored(first);
+
+    // Then
+    expect(afterOldTab.generation).toBe(G1);
+    expect(afterOldTab.streams.get(STREAM)).toEqual(
+      adopted.streams.get(STREAM),
+    );
+    expect(afterOldTab.streams.get(Other)).toMatchObject({
+      base: undefined,
+      entries: [{ eventId: "late" }],
+    });
+    expect(second.hub.record(STREAM).base).toEqual({
+      startedAt: 40,
+      generation: G1,
+      base: inProgress(1),
+    });
+    expect(recovered.streams.get(STREAM)?.base?.base).toEqual(inProgress(1));
+  });
+
+  it.each([
+    { result: "ベース", fetched: inProgress(20) },
+    { result: "見つからない(null)", fetched: null },
+  ])(
+    "切り替えの前に始めた取得の結果($result)が後に届いても、保存を変えず、記録は古い写しのままにする",
+    async ({ fetched }) => {
+      // Given
+      const tab = await startedTab();
+      await tab.hub.adoptSyncGeneration(G1);
+      await tab.hub.commit(STREAM, inProgress(10), 10, "user-1", G1);
+      const startedUnder = tab.hub.syncGeneration();
+      await tab.hub.adoptSyncGeneration(G2);
+      const adopted = await stored(tab);
+
+      // When
+      await tab.hub.commit(STREAM, fetched, 20, "user-1", startedUnder);
+      const after = await stored(tab);
+
+      // Then
+      expect(after).toEqual(adopted);
+      expect(tab.hub.record(STREAM).base?.stale).toBe(true);
+      expect(tab.hub.staleStreams()).toEqual([STREAM]);
+    },
+  );
+
+  it("古い写しの列は、保存に無い完了のラウンドも取り直しの対象として返し、今の世代の取得で外す", async () => {
+    // Given
+    const tab = await startedTab();
+    await tab.hub.commit(STREAM, completed(5), 10, "user-1", null);
+    await tab.hub.commit(Other, inProgress(3), 10, "user-1", null);
+    const before = tab.hub.staleStreams();
+    await tab.hub.adoptSyncGeneration(G1);
+    const adopted = tab.hub.staleStreams();
+
+    // When
+    await tab.hub.commit(STREAM, completed(1), 20, "user-1", G1);
+
+    // Then
+    expect(before).toEqual([]);
+    expect(adopted).toEqual([STREAM, Other]);
+    expect(tab.hub.staleStreams()).toEqual([Other]);
+  });
+
+  it("保存に無い古い写しに追記し、取り直さずに起動し直しても、古いベースは戻らず、未送信が残り、小さいrevisionの取得を受け入れる", async () => {
+    // Given
+    const before = await startedTab();
+    await before.hub.commit(STREAM, completed(10), 10, "user-1", null);
+    await before.hub.adoptSyncGeneration(G1);
+    await before.hub.append(STREAM, op("unsent"));
+
+    // When
+    const restarted = await startedTab();
+    const loaded = restarted.hub.record(STREAM);
+    await restarted.hub.commit(STREAM, inProgress(1), 20, "user-1", G1);
+
+    // Then
+    expect(loaded.base).toBeUndefined();
+    expect(loaded.items.map((item) => item.eventId)).toEqual(["unsent"]);
+    expect(restarted.hub.record(STREAM).base).toEqual({
+      startedAt: 20,
+      generation: G1,
+      base: inProgress(1),
+    });
+    expect(eventIds(restarted)).toEqual(["unsent"]);
   });
 });

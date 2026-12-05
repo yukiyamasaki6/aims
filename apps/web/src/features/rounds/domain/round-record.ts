@@ -125,8 +125,16 @@ export function mergeStored(
   };
 }
 
+// サーバーの状態の写しを古くする。ベースは残して古い写しにし、確定済みの操作を外し、未確定の操作(保存の完了前を含む)を残す。
+export function markServerCopyStale(record: RoundRecord): RoundRecord {
+  return {
+    base: record.base && { ...record.base, stale: true },
+    items: record.items.filter((item) => !isConfirmed(item)),
+  };
+}
+
 // 取得したベースを反映する。記録のベースより開始時刻が新しいときだけベースを置き換え、そのベースに反映済みの確定済みの操作を外す。
-// 記録のベースよりrevisionが古い取得は反映しない(同じ列への取得が重なったとき、後着の古い状態を入れない)。
+// 記録のベースよりrevisionが古い取得は反映しない(同じ列への取得が重なったとき、後着の古い状態を入れない)。記録のベースが古い写しのときは、revisionを比べない。
 export function commitFetched(
   record: RoundRecord,
   incoming: RecordBase,
@@ -135,14 +143,14 @@ export function commitFetched(
   return dropReflected({ ...record, base: incoming });
 }
 
-// 取得を反映しない状態か。記録のベースより開始時刻が古い(同じを含む)、またはrevisionが古い。
+// 取得を反映しない状態か。記録のベースより開始時刻が古い(同じを含む)、または古い写しでない記録のベースよりrevisionが古い。
 // 保存へ書く前(ハブ)と記録へ反映するとき(`commitFetched`)が、同じ判定を使う。
 export function isStaleFetch(
   record: RoundRecord,
   incoming: RecordBase,
 ): boolean {
   if (record.base && record.base.startedAt >= incoming.startedAt) return true;
-  return isOlderFetch(record, incoming.base);
+  return !record.base?.stale && isOlderFetch(record, incoming.base);
 }
 
 // 組が消えた後でも、最後に取り込んだベースより古い状態の取得は、保存も反映もしない。

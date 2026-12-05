@@ -104,6 +104,7 @@ async function prepare(state = "成功", home = false) {
       exportPage: vi.fn(),
       targetFaces: vi.fn(),
       presets: vi.fn(),
+      syncGeneration: vi.fn(),
       historyPeople: async (userId) => ({
         status: "ok",
         data: { selfId: userId, selfName: "わたなべ", teams: [] },

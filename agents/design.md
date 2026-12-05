@@ -18,4 +18,5 @@
 - 構造の方針: `docs/architecture.md`
 - データモデル: `docs/erd.md`
 - セキュリティ: `docs/security.md`
+- 復旧の手順、仕様、仕組み、運用: `recovery/`（入口は `recovery/README.md`）
 - ロードマップ: `docs/roadmap.md`

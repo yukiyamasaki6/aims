@@ -12,13 +12,22 @@ export type MemoryOpLogStore<Op extends OpBase, Base> = OpLogStore<Op, Base> & {
   rows: OpLogEntry<Op>[];
 };
 
+// 条件に合う行を、保存から除く。
+function removeRows<Row>(rows: Row[], matches: (row: Row) => boolean) {
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    if (matches(rows[index])) rows.splice(index, 1);
+  }
+}
+
 // 端末の保存の代わりに、2つのハブが共有できるメモリの保存先。
-// 実物(IndexedDB)の全ての規則は持たず、取得の反映は「新しい取得だけを採り、反映済みの行を消す」までを再現する。
+// 実物(IndexedDB)の全ての規則は持たず、取得の反映は「今の同期の世代で取得した新しい結果だけを採り、反映済みの行を消す」までを、
+// 同期の世代の取り込みは「確定済みの行を消し、利用者の今の世代を替える」までを再現する。
 export function createMemoryOpLogStore<Op extends OpBase, Base>(
   rules: Pick<StreamRules<Op, Base>, "reflects">,
 ): MemoryOpLogStore<Op, Base> {
   const rows: OpLogEntry<Op>[] = [];
   const bases = new Map<string, StreamBase<Base>>();
+  const generations = new Map<string, string | null>();
   let seq = 0;
 
   const groupOf = (
@@ -51,18 +60,30 @@ export function createMemoryOpLogStore<Op extends OpBase, Base>(
           all.set(streamId, groupOf(streamId, userId));
         }
       }
-      return all;
+      const generation = generations.get(String(userId)) ?? null;
+      return { streams: all, generation };
     },
-    async commit(streamId, userId, base, startedAt) {
+    async adoptSyncGeneration(userId, generation) {
+      if (generation === (generations.get(userId) ?? null)) return;
+      removeRows(
+        rows,
+        (row) => row.userId === userId && row.ackedRevision !== undefined,
+      );
+      generations.set(userId, generation);
+    },
+    async commit(streamId, userId, fetched) {
+      const { startedAt, base } = fetched;
+      if (fetched.generation !== (generations.get(userId) ?? null)) return;
       const key = `${userId}/${streamId}`;
       const stored = bases.get(key);
       const newer = stored !== undefined && stored.startedAt > startedAt;
-      const adopted = newer ? stored : { startedAt, base };
-      for (const row of groupOf(streamId, userId).entries) {
-        if (rules.reflects(adopted.base, row)) {
-          rows.splice(rows.indexOf(row), 1);
-        }
-      }
+      const adopted = newer ? stored : fetched;
+      const reflected = new Set(
+        groupOf(streamId, userId).entries.filter((row) =>
+          rules.reflects(adopted.base, row),
+        ),
+      );
+      removeRows(rows, (row) => reflected.has(row));
       if (newer) return;
       // nullは印を保存せず、ベースの行を消す(未送信の操作は残る)。
       if (base === null) bases.delete(key);
@@ -82,12 +103,11 @@ export function createMemoryOpLogStore<Op extends OpBase, Base>(
       }
     },
     async erase(userId) {
-      for (let index = rows.length - 1; index >= 0; index -= 1) {
-        if (rows[index].userId === userId) rows.splice(index, 1);
-      }
+      removeRows(rows, (row) => row.userId === userId);
       for (const key of [...bases.keys()]) {
         if (key.startsWith(`${userId}/`)) bases.delete(key);
       }
+      generations.delete(userId);
     },
   };
 }

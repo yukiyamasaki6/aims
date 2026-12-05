@@ -1,4 +1,4 @@
-// 削除の記録のWorker(docs/backup.md)の本体。
+// 削除の記録のWorker(recovery/mechanism.md)の本体。
 // delete_accountが削除と同じトランザクションで送る利用者IDを、R2のdeletions/<利用者ID>へ置く。読み出しと削除の口は持たない。
 // R2のバケットは約束(DeletionLogBucket)で受け、テストでは代役に差し替える。
 

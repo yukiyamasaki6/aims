@@ -4,6 +4,7 @@ import { generateGlobPatterns, serwist } from "@serwist/next/config";
 import {
   FRAME_PATHS,
   frameHtmlOf,
+  NOTICE_PATH,
   OFFLINE_PATH,
   SW_PATH,
   shellUrlOf,
@@ -35,6 +36,8 @@ export default serwist({
   precachePrerendered: false,
   // 既定の対象(JS・CSS・画像など)に、フォント(woff2)を足す。woff2のURLはハッシュを含む。
   globPatterns: [...generateGlobPatterns(".next/"), ".next/static/**/*.woff2"],
+  // 告知の文書は、出した内容がすぐ端末に出るように、プリキャッシュに入れず、毎回配信元から読む。
+  globIgnores: [`public${NOTICE_PATH}`],
   additionalPrecacheEntries: [
     { url: OFFLINE_PATH, revision: offlineRevision },
     ...frameEntries,

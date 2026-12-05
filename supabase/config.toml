@@ -267,7 +267,7 @@ sender_name = "AIMS"
 [remotes.preview]
 project_id = "ywrkmawovwceedzzhgwk"
 
-# プレビューはseedを適用しないため、アカウント削除の記録(docs/backup.md)を送らない設定をここで登録する。
+# プレビューはseedを適用しないため、アカウント削除の記録(recovery/mechanism.md)を送らない設定をここで登録する。
 # 全環境共通の[db.vault]に置くと本番の記録先も上書きするため、置かない。
 [remotes.preview.db.vault]
 account_deletion_log_endpoint = "disabled"

@@ -46,7 +46,7 @@ export const roundStreamRules = {
   isOlder: isOlderBase,
 };
 
-// 取得して端末の記録へ反映する対象にするか。端末が持つ(ベースか操作がある)ラウンドのうち、作成が確定しているもの。
+// 取得して端末の記録へ反映する対象にするか。端末が持つ(ベースか操作がある)ラウンドと、古い写しのベース(削除の印を含む)を持つラウンドのうち、作成が確定しているもの。
 // 取得で返らなかった対象は、保存を消す。削除の操作が残っていても同じ規則で対象にする(削除済みのラウンドが、二重の削除の後にベースだけ残って再表示されないため)。
 // 確定していない作成は、サーバーにまだ無い。取得で返らなくても削除と扱わない。
 export function isRetainedForRefresh(group: {
@@ -59,5 +59,7 @@ export function isRetainedForRefresh(group: {
       entry.ackedRevision === undefined,
   );
   if (unconfirmedCreation) return false;
-  return Boolean(group.base?.base) || group.entries.length > 0;
+  return (
+    Boolean(group.base?.stale || group.base?.base) || group.entries.length > 0
+  );
 }

@@ -1,5 +1,5 @@
-// 削除の記録のWorker(docs/backup.md)の入口。Cloudflare Workersの束縛を本体の依存へ渡す。
-// 配備は `npx wrangler@4 deploy`、鍵は `npx wrangler@4 secret put authKey` で行う。名前は docs/backup.md の「設定の一覧」。
+// 削除の記録のWorker(recovery/mechanism.md)の入口。Cloudflare Workersの束縛を本体の依存へ渡す。
+// 配備は `npx wrangler@4 deploy`、鍵は `npx wrangler@4 secret put authKey` で行う。名前は recovery/operations.md の「設定一覧」。
 import {
   type DeletionLogBucket,
   recordAccountDeletion,

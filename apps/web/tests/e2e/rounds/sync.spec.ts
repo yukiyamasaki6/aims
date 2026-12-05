@@ -17,6 +17,7 @@ import {
 import { resetOtpSendInterval } from "../helpers/auth-db";
 import { expectKeypadSettled } from "../helpers/keypad";
 import {
+  addOwner,
   beginAs,
   type DbSession,
   expectWaitingForLock,
@@ -24,6 +25,12 @@ import {
   withLocalDb,
 } from "../helpers/local-db";
 import { getOtpCodeFromMailpit, mailIds } from "../helpers/mailpit";
+import {
+  expectNoUnackedOps,
+  expectOpCounts,
+  expectStoredRoundRevision,
+  storedBaseSummary,
+} from "../helpers/op-log";
 import {
   clearShotAs,
   getDistanceIds,
@@ -46,13 +53,14 @@ import {
   expectNoSyncStatus,
   signInAsTestUser,
 } from "../helpers/rounds";
-import { cell, expectCells } from "../helpers/score-cells";
+import { cell, expectCells, expectPointedCell } from "../helpers/score-cells";
 import {
   comeBackOnline,
   goOffline,
   waitForServiceWorkerControl,
 } from "../helpers/service-worker";
 import { revokeAllSessions } from "../helpers/session-revoke";
+import { placeSyncGeneration } from "../helpers/sync-generation";
 import { mockTurnstile, waitForTurnstileToken } from "../helpers/turnstile";
 
 const authText = translatorFor("auth");
@@ -794,6 +802,182 @@ test("操作の照合の後に同じ作成が確定しても、距離の作成�
   expect(await distanceCounts(ids.distanceId)).toEqual({
     distances: 1,
     events: 1,
+  });
+});
+
+// ラウンドを、名前の変更と矢の記録の前の時点へ戻す。バックアップからの書き戻しで、サーバーが端末の写しより古くなった状態にする。
+function rewindRound(id: string, name: string) {
+  return withLocalDb(async (client) => {
+    await client.query("begin");
+    await client.query("delete from public.shot_events where round_id = $1", [
+      id,
+    ]);
+    await client.query("delete from public.shots where round_id = $1", [id]);
+    await client.query(
+      "delete from public.round_events where round_id = $1 and revision > 1",
+      [id],
+    );
+    await client.query(
+      "update public.rounds set name = $2, revision = 1 where id = $1",
+      [id, name],
+    );
+    await client.query("commit");
+  });
+}
+
+test.describe("サーバーが端末の写しより古くなった後の取り込み直し", () => {
+  // 同期の世代を変えるため、ほかのケースと同時に実行しない。
+  test.use({ syncGenerationAccess: "exclusive" });
+
+  test("サーバーより新しい内容を持つ端末は、同期の世代が変わった後に開くと、サーバーの内容を表示し、未送信の点数を保存する", async ({
+    page,
+  }) => {
+    // 名前を変えたラウンドを開き、点数を1本記録して、端末に新しい内容と確定済みの記録を持たせる。
+    const device = await openOtherDevice(getSharedEmail(), SHARED_PASSWORD);
+    const [distanceId] = await getDistanceIds(device.supabase, roundId);
+    await updateRound(device.supabase, roundId, { name: "戻す前の名前" });
+    await openRound(page);
+    await expect(roundName(page)).toContainText("戻す前の名前");
+    await expectStoredRoundRevision(page, roundId, 2);
+    await page.getByTestId("score-button-10").click();
+    await expectSavedShots(device.supabase, distanceId, ["1-1:10"]);
+    await expectOpCounts(page, roundId, { acked: 1, unsent: 0 });
+
+    // オフラインで次のマスに点数を記録し、端末に保存されたことを確かめて、アプリを閉じる。
+    const context = page.context();
+    await context.setOffline(true);
+    // 1本目の記録で指すマスが次へ進み、テンキーが落ち着いてから押す。進む前に押すと、押した点数がマスに入らない。
+    await expectPointedCell(page, 1, 1, 2);
+    await expectKeypadSettled(page);
+    await page.getByTestId("score-button-9").click();
+    await expectCells(page, 1, 1, ["10", "9", null]);
+    await expectOpCounts(page, roundId, { acked: 1, unsent: 1 });
+    await page.close();
+
+    // サーバーを戻して同期の世代を置き、開き直すと、戻した内容と未送信の点数だけが表示される。
+    await rewindRound(roundId, "同期テスト");
+    await placeSyncGeneration();
+    await context.setOffline(false);
+    const reopened = await context.newPage();
+    await openRound(reopened);
+    await expect(roundName(reopened)).toContainText("同期テスト");
+    await expectCells(reopened, 1, 1, [null, "9", null]);
+
+    // 未送信の点数がサーバーに保存され、読み込み直しても同じ内容が表示される。
+    await expectSavedShots(device.supabase, distanceId, ["1-2:9"]);
+    await expectNoUnackedOps(reopened, roundId);
+    await reloadRound(reopened);
+    await expect(roundName(reopened)).toContainText("同期テスト");
+    await expectCells(reopened, 1, 1, [null, "9", null]);
+  });
+  test("書き戻しで所有者の射手の番号が外れ矢が論理削除されたサーバーは、より高いrevisionを持つ端末が同期の世代が変わった後に開くと、番号と矢の削除を反映し、未送信の点数を保存する", async ({
+    page,
+  }) => {
+    // 別の利用者を射手の番号2の所有者にし、番号2の矢を3回記録して、端末にrevision 3のベースを持たせる。
+    const other = `${uniqueName("writeback")}@example.com`;
+    await createConfirmedUser({ email: other });
+    const device = await openOtherDevice(getSharedEmail(), SHARED_PASSWORD);
+    const [distanceId] = await getDistanceIds(device.supabase, roundId);
+    const { otherId, authorId } = await withLocalDb(async (client) => {
+      const { rows } = await client.query<{ email: string; id: string }>(
+        "select email, id from auth.users where email = any($1)",
+        [[other, getSharedEmail()]],
+      );
+      const id = (email: string) => {
+        const row = rows.find((r) => r.email === email);
+        if (!row) throw new Error(`利用者がいません: ${email}`);
+        return row.id;
+      };
+      return { otherId: id(other), authorId: id(getSharedEmail()) };
+    });
+    await addOwner({ roundId, userId: otherId, shooterNumber: 2 });
+    for (const [scoreStr, scoreInt] of [
+      ["8", 8],
+      ["9", 9],
+      ["7", 7],
+    ] as const) {
+      await recordShotAs(
+        device.supabase,
+        { distanceId, endNumber: 1, shotNumber: 1 },
+        { scoreStr, scoreInt, shooterNumber: 2 },
+      );
+    }
+    await openRound(page);
+    await expectCells(page, 1, 1, ["7", null, null]);
+    await expect
+      .poll(
+        async () =>
+          (await storedBaseSummary(page, roundId))?.ownerNumbers[otherId],
+      )
+      .toBe(2);
+    expect((await storedBaseSummary(page, roundId))?.shotRevisions).toContain(
+      3,
+    );
+
+    // オフラインで別のマスに点数を記録し、端末に保存されたことを確かめて、アプリを閉じる。
+    const context = page.context();
+    await context.setOffline(true);
+    await cell(page, 1, 1, 2).click();
+    await page.getByTestId("score-button-9").click();
+    // 2人の射手の記録があるため、マスは点数とともに記録した射手の番号を示す。
+    await expectCells(page, 1, 1, [
+      { score: "7", shooter: 2 },
+      { score: "9", shooter: 1 },
+      null,
+    ]);
+    await expectOpCounts(page, roundId, { acked: 0, unsent: 1 });
+    await page.close();
+
+    // サーバーを書き戻しの後の状態にする。所有者は残って射手の番号が外れ、番号の変更の履歴が足される。矢は論理削除でrevision 2になり、矢の履歴はその1行だけになる。
+    await withLocalDb(async (client) => {
+      await client.query("begin");
+      await client.query("delete from public.shot_events where round_id = $1", [
+        roundId,
+      ]);
+      await client.query(
+        `update public.shots set disabled_at = now(), revision = 2
+         where round_id = $1 and shooter_number = 2`,
+        [roundId],
+      );
+      await client.query(
+        `insert into public.shot_events (event_id, distance_id, type, author_id, revision,
+           end_number, shot_number, round_id, shooter_number, set_fields)
+         values (gen_random_uuid(), $2, 'CLEARED', $3, 2, 1, 1, $1, 2, null)`,
+        [roundId, distanceId, authorId],
+      );
+      await client.query(
+        "update public.round_owners set shooter_number = null where round_id = $1 and user_id = $2",
+        [roundId, otherId],
+      );
+      // 書き戻しの履歴の操作者は、匿名化先の利用者である。
+      await client.query(
+        `insert into public.round_owner_events (round_id, user_id, author_id, type, shooter_number)
+         values ($1, $2, '00000000-0000-4000-8000-000000000001', 'NUMBER_CHANGED', null)`,
+        [roundId, otherId],
+      );
+      await client.query("commit");
+    });
+    await placeSyncGeneration();
+
+    // 開き直すと、論理削除された矢が消え、未送信の点数だけが表示される。
+    await context.setOffline(false);
+    const reopened = await context.newPage();
+    await openRound(reopened);
+    await expectCells(reopened, 1, 1, [null, "9", null]);
+    await expectSavedShots(device.supabase, distanceId, ["1-2:9"]);
+    await expectNoUnackedOps(reopened, roundId);
+
+    // 端末のベースは、所有者を残して射手の番号を外し、書き戻しの後のrevision 2を持ち、revision 3を残さない。
+    await expect
+      .poll(
+        async () => (await storedBaseSummary(reopened, roundId))?.ownerNumbers,
+      )
+      .toMatchObject({ [otherId]: null });
+    const stored = await storedBaseSummary(reopened, roundId);
+    expect(stored?.shotRevisions).toContain(2);
+    expect(stored?.shotRevisions).not.toContain(3);
+    await reloadRound(reopened);
+    await expectCells(reopened, 1, 1, [null, "9", null]);
   });
 });
 

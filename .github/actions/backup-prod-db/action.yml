@@ -1,6 +1,6 @@
 name: Backup Production Database
 description: >-
-  本番のDBを取得し、ageの公開鍵で暗号化してR2のbackups/へ置き、置いたものと保持期間を確かめる(docs/backup.md)。
+  本番のDBを取得し、ageの公開鍵で暗号化してR2のbackups/へ置き、置いたものと保持期間を確かめる(recovery/mechanism.md)。
   呼び出す前に、リポジトリのcheckout、Supabase CLIの準備、本番へのlinkを済ませておく。
   設定が1つでも無いときは、取得せずに失敗する。
 
@@ -42,7 +42,7 @@ runs:
           [[ -n ${!name} ]] || missing+=("$name")
         done
         if ((${#missing[@]} > 0)); then
-          echo "::error::バックアップの設定がありません: ${missing[*]}(docs/backup.mdの「設定の一覧」)"
+          echo "::error::バックアップの設定がありません: ${missing[*]}(recovery/operations.mdの「設定一覧」)"
           exit 1
         fi
         if [[ $KIND != scheduled && $KIND != pre-migration ]]; then
@@ -83,7 +83,7 @@ runs:
         work=$(mktemp -d "$RUNNER_TEMP/backup.XXXXXX")
         trap 'rm -rf "$work"' EXIT
 
-        scripts/backup/dump-db.sh "$work/dump" --remote
+        recovery/scripts/dump-db.sh "$work/dump" --remote
         name="$(date -u +%Y%m%dT%H%M%SZ)-$BACKUP_KIND.tar.gz.age"
         tar -C "$work/dump" -czf - . | age -r "$AGE_RECIPIENT" -o "$work/$name"
         rm -rf "$work/dump"

@@ -61,7 +61,7 @@ jobs:
       - name: Link to Production Project
         run: supabase link --project-ref ${{ vars.SUPABASE_PROD_PROJECT_ID }}
 
-      # 適用の直前の時点を取る。取れなければ、後続の適用(migrationとconfig)は動かない(docs/backup.md)。
+      # 適用の直前の時点を取る。取れなければ、後続の適用(migrationとconfig)は動かない(recovery/mechanism.md)。
       - name: Backup Production Database
         uses: ./.github/actions/backup-prod-db
         with:

@@ -209,10 +209,15 @@ jobs:
       - name: Run pgTAP Tests
         run: pnpm test:db
 
-      # 復元の仕組み(docs/backup.md)の検証。取得→取得の版のmigrationだけを適用した空のDBの用意→復元をローカルのDBで行う。
+      # 復元の仕組み(recovery/mechanism.md)の検証。取得→取得の版のmigrationだけを適用した空のDBの用意→復元をローカルのDBで行う。
       # psql、jq、git、Python(3.11以上)はランナーのものを使う。
       - name: Run Restore Check
-        run: scripts/backup/tests/verify-restore.sh
+        run: recovery/tests/verify-restore.sh
+
+      # 確認のスクリプト(recovery/mechanism.md)の検証。各項目の合格、不合格、判定できないと、書き戻しの確かめが成り立たないとき確定しないことを確かめる。
+      # curl、jq、psql、python3はランナーのものを使う。
+      - name: Run Recovery Check Script Check
+        run: recovery/tests/verify-checks.sh
 
   e2e-test:
     name: E2E Test

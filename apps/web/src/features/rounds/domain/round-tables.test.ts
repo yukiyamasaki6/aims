@@ -340,7 +340,13 @@ describe("取得した取り消し済みの矢", () => {
     const state = selectRoundState(base.tables);
     const list = localRoundsList(
       new Map([
-        ["round-1", { base: { startedAt: 1, base }, operations: [] } as never],
+        [
+          "round-1",
+          {
+            base: { startedAt: 1, generation: null, base },
+            operations: [],
+          } as never,
+        ],
       ]),
     );
 

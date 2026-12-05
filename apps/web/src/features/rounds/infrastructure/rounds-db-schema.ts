@@ -96,6 +96,9 @@ export type RoundsDbSchema = {
       >;
     };
     target_faces: { Row: Record<never, never> };
+    sync_generation: {
+      Row: Pick<Full["Tables"]["sync_generation"]["Row"], "generation">;
+    };
     teams: { Row: Record<never, never> };
     preset_rounds: { Row: Pick<Full["Tables"]["preset_rounds"]["Row"], "id"> };
   };

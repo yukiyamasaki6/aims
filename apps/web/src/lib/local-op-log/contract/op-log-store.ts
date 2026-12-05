@@ -27,7 +27,13 @@ type NewOpLogEntry<Op extends OpBase> = Omit<
 // 取得して得た、列の対象の状態(ベース)。`base`がnullは、サーバーに無い(削除された)ことの印。
 // nullの印は保存せず、ベースの行を消す。
 // `startedAt`は取得の開始時刻で、古い取得の結果で新しい保存を上書きしないために使う。
-export type StreamBase<Base> = { startedAt: number; base: Base | null };
+// `generation`は、そのベースをサーバーから取得した時の同期の世代で、保存は付け替えない。nullは世代が置かれていないこと。
+// 取得した時の世代が今の世代と違うベースは、サーバーの古い写しである。
+export type StreamBase<Base> = {
+  startedAt: number;
+  generation: string | null;
+  base: Base | null;
+};
 
 // ベースと操作の列の組。ベースは取得されていなければundefined。
 export type StreamGroup<Op extends OpBase, Base> = {
@@ -52,24 +58,31 @@ export type StreamRules<Op extends OpBase, Base> = {
 };
 
 export type OpLogStore<Op extends OpBase, Base> = {
-  // 呼び出された順に保存し、採番された`seq`を返す。`base`(記録のベース)が保存済みより新しく、保持の規則に当たるときは、同じトランザクションで保存する。
+  // 呼び出された順に保存し、採番された`seq`を返す。`base`(記録のベース)の世代が今の世代と同じで、保存済みより新しく、保持の規則に当たるときは、同じトランザクションで保存する。
   append: (
     entry: NewOpLogEntry<Op>,
     base?: StreamBase<Base>,
   ) => Promise<number>;
-  // 現在のユーザーの全ての列の組を、`streamId`ごとに返す。ベースか操作を持つ列だけ。他ユーザーのものは保存したまま読まない。
-  loadAll: (
-    userId: string | null,
-  ) => Promise<Map<string, StreamGroup<Op, Base>>>;
-  // 取得したベースを、1つのトランザクションで反映する。保存済みより`startedAt`が古い取得は何も変えない。
+  // 現在のユーザーの全ての列の組を`streamId`ごとに、そのユーザーの今の同期の世代とともに、1つの時点の保存から返す。
+  // 組はベースか操作を持つ列だけ。他ユーザーのものは保存したまま読まない。
+  loadAll: (userId: string | null) => Promise<{
+    streams: Map<string, StreamGroup<Op, Base>>;
+    generation: string | null;
+  }>;
+  // 指定した利用者の今の同期の世代を`generation`にする。違うときは、1つのトランザクションで、確定済みの操作を消し、未送信の操作とベースの行を残して書き換える。同じなら何もしない。
+  adoptSyncGeneration: (
+    userId: string,
+    generation: string | null,
+  ) => Promise<void>;
+  // 取得したベースを、1つのトランザクションで反映する。今の世代と違う世代で取得した結果と、保存済みより`startedAt`が古い取得は何も変えない。
+  // 保存済みのベースが今の世代のときは、それより古い状態(`isOlder`)を返した取得も何も変えない。
   // 新しければ、ベースに反映済みの操作を消し、保持の規則に当たれば保存する。
   // 当たらなければ、組を丸ごと消す(`keeps`は未送信があれば真を返すため、未送信は消えない)。
   // `base`がnull(サーバーに無い)のときは、`keeps`を呼ばず、確定済みの操作を全て消してベースの行を消す。残る操作は未送信だけで、印は保存しない。
   commit: (
     streamId: string,
     userId: string,
-    base: Base | null,
-    startedAt: number,
+    fetched: StreamBase<Base>,
   ) => Promise<void>;
   // 確定の結果を1度だけ付ける。列に無い、または付いている操作には何もしない。操作は消さない。
   ack: (

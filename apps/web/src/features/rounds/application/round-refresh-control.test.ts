@@ -49,6 +49,9 @@ async function setup() {
   const fetching = {
     fetchRoundDetails: vi.fn(),
     fetchRoundDetail: vi.fn(),
+    fetchSyncGeneration: vi.fn<RoundFetching["fetchSyncGeneration"]>(
+      async () => ({ status: "ok", data: null }),
+    ),
   };
   const control = createRoundRefreshControl({
     hub,

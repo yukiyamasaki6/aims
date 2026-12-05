@@ -19,6 +19,7 @@
 | `target_face_rings`       | スポットの中の点数帯（同心円1本）を表す。半径・色・重なり順・得点を持つ                    |
 | `preset_rounds`           | ラウンドの定型フォーマット（種別・弓種・距離構成）を表す。`owner_id`がnullなら公式(全員が読める)、値があれば個人プリセット(所有者だけが読める) |
 | `preset_distances`        | `preset_rounds`が持つ距離構成の1行を表す                                             |
+| `sync_generation`         | 端末にサーバーの記録を取り込み直させる、同期の世代を持つ。0か1行(`rounds/sync`) |
 
 ---
 
@@ -210,6 +211,11 @@ erDiagram
         string bow_type "弓種 [CHECK: recurve / compound / barebow]"
         timestamp created_at "作成時刻"
         timestamp updated_at "最終更新時刻"
+    }
+    sync_generation {
+        boolean id PK "1行に限る固定値 [DEFAULT: true] [CHECK: true]"
+        uuid generation "同期の世代 [NOT NULL]"
+        timestamp created_at "世代を置いた時刻"
     }
     preset_distances {
         uuid id PK "サロゲートID"
