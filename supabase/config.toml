@@ -5,7 +5,8 @@
 project_id = "aims"
 
 [api]
-enabled = true
+# `enabled`は書かない。書くと、復旧で止めている間のCD(`config push`)がData APIを有効へ戻す。
+# Data APIの有効・無効は、ダッシュボードだけで変える(`recovery/mechanism.md`の停止の仕組み)。ローカルは既定で有効である。
 # Port to use for the API URL.
 port = 54321
 # Schemas to expose in your API. Tables, views and stored procedures in this schema will get API
