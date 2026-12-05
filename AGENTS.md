@@ -11,13 +11,25 @@
 ## 開発ワークフロー
 
 - 開発は原則として、設計 → Issue起票（必要な場合）→ テスト/実装 ↔ 統合 ↔ レビュー → PR作成の流れで進める。
-- 各責務の詳細は、担当時に参照すること。
-    - 設計: `agents/design.md`
-    - Issue起票: `agents/issue.md`
-    - テスト: `agents/testing.md`
-    - 実装: `agents/implementation.md`
-    - 統合: `agents/integration.md`
-    - レビュー: `agents/review.md`
-    - PR作成: `agents/pull-request.md`
 - コードの構造の方針は `docs/architecture.md` に従う。
 - テストと実装は、合意済みの設計を共通の基準とする独立した責務として扱う。
+
+## スキル
+
+作業に応じて該当するスキルを参照する。
+
+| スキル | 用途 |
+| --- | --- |
+| [design](.co-agents/skills/design/SKILL.md) | 設計 |
+| [implementation](.co-agents/skills/implementation/SKILL.md) | コード実装 |
+| [frontend-implementation](.co-agents/skills/frontend-implementation/SKILL.md) | フロントエンド実装 |
+| [database-implementation](.co-agents/skills/database-implementation/SKILL.md) | データベース実装 |
+| [test-design](.co-agents/skills/test-design/SKILL.md) | テスト設計 |
+| [test-implementation](.co-agents/skills/test-implementation/SKILL.md) | テスト実装 |
+| [frontend-testing](.co-agents/skills/frontend-testing/SKILL.md) | 単体・コンポーネントテスト |
+| [database-testing](.co-agents/skills/database-testing/SKILL.md) | データベーステスト |
+| [e2e-testing](.co-agents/skills/e2e-testing/SKILL.md) | E2Eテスト |
+| [integration](.co-agents/skills/integration/SKILL.md) | 統合・検証 |
+| [review](.co-agents/skills/review/SKILL.md) | レビュー |
+| [issue](.co-agents/skills/issue/SKILL.md) | Issue管理 |
+| [pull-request](.co-agents/skills/pull-request/SKILL.md) | PR管理 |
