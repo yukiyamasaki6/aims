@@ -177,13 +177,11 @@ aria-describedbyは、指定済みなら共通の的説明と「タップで変�
 
 ### 命名の規則
 
-構造の部品の命名(型だけ・定数だけのファイルの`-types`、`-constants`、約束のファイル名を含む)は、`agents/implementation.md`の「構造の部品の命名」に従う。
-
 該当ファイルの検査: `features/rounds`と`features/round-sync`の全層から`*types*`、`*constants*`、`*-type.ts`を探すと、`domain/scorecard-types.ts`、`domain/round-constants.ts`、`infrastructure/reference-query-constants.ts`が該当し、いずれも型だけ、定数だけで適合する。型と関数を持つ`domain/target-face.ts`は、概念の名前で呼ぶ。アプリケーション層、UI層、`round-sync`に該当する名前のファイルは無い。
 
 ### テスト補助の置き場の規則
 
-規則と共有の偽物の表は`agents/testing.md`の「テスト補助の置き場」に持つ。ラウンドで共有の偽物を使わない箇所は、次の2つである。
+ラウンドで共有の偽物を使わない箇所は、次の2つである。
 
 | 置き換えない箇所 | 理由 |
 | --- | --- |

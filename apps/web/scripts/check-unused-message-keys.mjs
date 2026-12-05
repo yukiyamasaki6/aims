@@ -1,5 +1,4 @@
 // 文言の一覧に残った、本番のコードから参照されないキーを、型検査器で検出する(`pnpm lint`の一部)。
-// 規則と例外の扱いは、`agents/implementation.md`の「文言」を参照する。
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
