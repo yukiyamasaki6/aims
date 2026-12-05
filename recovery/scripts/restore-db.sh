@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# 復元(docs/backup.md)のDBの部分。取得(dump-db.sh)の出力を、取得の版のmigrationだけを適用した空の復元先へ入れ、確かめる。
-# 手順の全体と前提は docs/backup.md に従う。
+# 復元(recovery/mechanism.md)のDBの部分。取得(dump-db.sh)の出力を、取得の版のmigrationだけを適用した空の復元先へ入れ、確かめる。
+# 手順の全体と前提は recovery/mechanism.md に従う。
 #
-# 使い方: DATABASE_URL=<復元先の接続文字列> scripts/backup/restore-db.sh <取得の出力のディレクトリ> [削除の記録の利用者IDの一覧]
+# 使い方: DATABASE_URL=<復元先の接続文字列> recovery/scripts/restore-db.sh <取得の出力のディレクトリ> [削除の記録の利用者IDの一覧]
 #   利用者IDの一覧は、1行に1つの利用者ID(R2のdeletions/のオブジェクト名から接頭を除いたもの)。省略すると削除の後の状態へ戻す段階を行わない
 #
 # 入力をローカルで確かめた後、1つの接続の1つのトランザクションで次を行う。どれかが失敗したら、確定せずに止まる:
@@ -11,7 +11,7 @@
 #   3. 復元先に利用者や記録のデータが無いことを確かめる(check-empty.sql)
 #   4. 取得にある表を空にしてから(migrationが入れた行を消す)、トリガーと外部キーの検査を止めてデータを入れる
 #   5. 各表の行数が取得の記録と一致し、外部キーごとに参照先の無い行が0であることを確かめる
-#   6. 削除の記録にある利用者を、purge_accountで削除の後の状態へ戻す(居なければ何もしない)
+#   6. 削除の記録にある利用者を、展開の時点の規則(apply-deletions.sql)で削除の後の状態へ戻す(居なければ何もしない)
 #   7. 確定する
 set -euo pipefail
 
@@ -21,7 +21,9 @@ deletions_file=${2:-}
 
 manifest=$backup_dir/manifest.json
 data=$backup_dir/data.sql
-check_empty=$(cd "$(dirname "$0")" && pwd)/check-empty.sql
+script_dir=$(cd "$(dirname "$0")" && pwd)
+check_empty=$script_dir/check-empty.sql
+apply_deletions=$script_dir/apply-deletions.sql
 uuid_pattern='^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 
 fail() {
@@ -53,7 +55,7 @@ copy_tables() {
 }
 
 # 入力の不備は、復元先へ接続する前に止める。
-for file in "$manifest" "$data" "$check_empty"; do
+for file in "$manifest" "$data" "$check_empty" "$apply_deletions"; do
   [[ -f $file ]] || fail "ありません: $file"
 done
 jq -e '
@@ -289,23 +291,7 @@ reset search_path;
 
 \if :with_deletions
 \echo 6. 削除の記録にある利用者を、削除の後の状態へ戻します
-do $$
-declare
-  v_user_id uuid;
-  v_remaining bigint;
-begin
-  for v_user_id in select unnest(i.deletion_ids) from pg_temp.restore_input i
-  loop
-    perform public.purge_account(v_user_id);
-  end loop;
-  select count(*) into v_remaining
-  from auth.users u, pg_temp.restore_input i
-  where u.id = any (i.deletion_ids);
-  if v_remaining > 0 then
-    raise exception '削除の記録にある利用者が % 人残っています', v_remaining;
-  end if;
-end;
-$$;
+\i :apply_deletions_file
 \else
 \echo 6. 削除の記録の一覧が指定されていないため、削除の後の状態へ戻す段階を行いません
 \endif
@@ -322,10 +308,11 @@ fi
 
 # エラーの詳細(行の内容を含み得るDETAILとCONTEXT)は表示しない。
 if ! psql "$DATABASE_URL" -X -q -o /dev/null -v ON_ERROR_STOP=1 -v VERBOSITY=terse \
-  -v check_empty_file="$check_empty" -v data_file="$data" -v writing_file="$writing" -v with_deletions="$with_deletions" \
+  -v check_empty_file="$check_empty" -v data_file="$data" -v writing_file="$writing" \
+  -v with_deletions="$with_deletions" -v apply_deletions_file="$apply_deletions" \
   -f "$work/restore.sql"; then
   if [[ -s $writing ]]; then
-    fail "書き換えを始めた後に失敗したか、確定の成否が分かりません。この復元先は使わず公開もせず、docs/backup.mdの「失敗したとき」に従って、対象を確かめて破棄し、新しい空の復元先で最初からやり直してください。"
+    fail "書き換えを始めた後に失敗したか、確定の成否が分かりません。この復元先は使わず公開もせず、recovery/README.mdの「復元に失敗した場合」に従って、対象を確かめて破棄し、新しい空の復元先で最初からやり直してください。"
   fi
   fail "書き換えを始める前に止まりました。復元先のデータは変えていません。上の理由を確かめてください。"
 fi

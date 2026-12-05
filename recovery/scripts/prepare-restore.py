@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""復元(docs/backup.md)の準備。取得の記録にある版のmigrationだけを持つ、Supabase CLIの作業ディレクトリを作る。
+"""復元(recovery/mechanism.md)の準備。取得の記録にある版のmigrationだけを持つ、Supabase CLIの作業ディレクトリを作る。
 
-使い方: python3 scripts/backup/prepare-restore.py <取得の出力のディレクトリ> <出力先(まだ無いディレクトリ)>
+使い方: python3 recovery/scripts/prepare-restore.py <取得の出力のディレクトリ> <出力先(まだ無いディレクトリ)>
 
 migrationは、取得の記録のcommitから取り出す。このスクリプトのあるリポジトリのGitオブジェクトを読むだけで、
 checkout、index、参照を変えない。DB、Supabase、R2へは接続しない。

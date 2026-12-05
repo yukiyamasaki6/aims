@@ -18,12 +18,22 @@ const DB_NAME = "aims-sync";
 const DB_VERSION = 8;
 const STORE_NAME = "ops";
 const BASE_STORE_NAME = "bases";
+// 利用者の今の同期の世代を置く、`bases`の行の`streamId`。列のIDと重ならない予約の値で、この行は列として扱わない。
+const GENERATION_ROW_ID = "sync-generation";
 
 type StoredBase<Base> = {
   startedAt: number;
+  // この欄の無い行は、世代がnullのときに取得したベース。
+  generation?: string | null;
   base: Base;
   userId: string;
   streamId: string;
+};
+
+type StoredGeneration = {
+  generation: string | null;
+  userId: string;
+  streamId: typeof GENERATION_ROW_ID;
 };
 
 interface OpLogDb<Op extends OpBase, Base> extends DBSchema {
@@ -34,7 +44,7 @@ interface OpLogDb<Op extends OpBase, Base> extends DBSchema {
   };
   bases: {
     key: [string, string];
-    value: StoredBase<Base>;
+    value: StoredBase<Base> | StoredGeneration;
   };
 }
 
@@ -110,18 +120,14 @@ export function createIndexedDbOpLogStore<Op extends OpBase, Base>(
           const seq = await tx
             .objectStore(STORE_NAME)
             .add(entry as OpLogEntry<Op>);
-          if (!base || base.base === null || entry.userId === null) return seq;
-          const bases = tx.objectStore(BASE_STORE_NAME);
-          const stored = await bases.get([entry.userId, entry.streamId]);
-          if (stored && stored.startedAt >= base.startedAt) return seq;
-          const entries = await streamEntries(tx, entry.streamId, entry.userId);
-          if (rules.keeps(base.base, entries)) {
-            await bases.put({
-              userId: entry.userId,
-              streamId: entry.streamId,
-              startedAt: base.startedAt,
-              base: base.base,
-            });
+          if (base && entry.userId !== null) {
+            await putAppendedBase(
+              tx,
+              rules,
+              entry.streamId,
+              entry.userId,
+              base,
+            );
           }
           return seq;
         }),
@@ -137,37 +143,20 @@ export function createIndexedDbOpLogStore<Op extends OpBase, Base>(
         tx.objectStore(BASE_STORE_NAME).getAll(),
       ]);
       await tx.done;
-      return groupByStream(all, bases, userId);
+      return {
+        streams: groupByStream(all, bases.filter(isBaseRow), userId),
+        generation: generationOf(
+          bases.find((row) => !isBaseRow(row) && row.userId === userId),
+        ),
+      };
     },
-    commit(streamId, userId, base, startedAt) {
-      return inTransaction(async (tx) => {
-        const bases = tx.objectStore(BASE_STORE_NAME);
-        const ops = tx.objectStore(STORE_NAME);
-        const stored = await bases.get([userId, streamId]);
-        if (
-          stored !== undefined &&
-          isStaleFetch(stored, startedAt, base, rules)
-        ) {
-          return;
-        }
-        const entries = await streamEntries(tx, streamId, userId);
-        const remaining = await pruneReflected(
-          ops,
-          entries,
-          base,
-          rules.reflects,
-        );
-        // サーバーに無い(null)ときは、印を保存せずベースの行を消す。未送信の操作は残る。
-        if (base === null) {
-          await bases.delete([userId, streamId]);
-          return;
-        }
-        if (rules.keeps(base, remaining)) {
-          await bases.put({ userId, streamId, startedAt, base });
-          return;
-        }
-        await deleteStream(ops, bases, remaining, userId, streamId);
-      });
+    adoptSyncGeneration(userId, generation) {
+      return inTransaction((tx) => replaceGeneration(tx, userId, generation));
+    },
+    commit(streamId, userId, fetched) {
+      return inTransaction((tx) =>
+        commitBase(tx, rules, streamId, userId, fetched),
+      );
     },
     ack(eventId, revision, appliedFields) {
       return inTransaction(async (tx) => {
@@ -205,17 +194,115 @@ export function createIndexedDbOpLogStore<Op extends OpBase, Base>(
   };
 }
 
-// 保存済みより古い取得か。古ければ、何も変えない。
+function isBaseRow<Base>(
+  row: StoredBase<Base> | StoredGeneration,
+): row is StoredBase<Base> {
+  return row.streamId !== GENERATION_ROW_ID;
+}
+
+// 行の無い利用者と、欄の無い行の世代はnull。
+function generationOf(row: { generation?: string | null } | undefined) {
+  return row?.generation ?? null;
+}
+
+async function currentGeneration<Op extends OpBase, Base>(
+  tx: OpLogTx<Op, Base, IDBTransactionMode>,
+  userId: string,
+): Promise<string | null> {
+  const bases = tx.objectStore(BASE_STORE_NAME);
+  return generationOf(await bases.get([userId, GENERATION_ROW_ID]));
+}
+
+// 列のベースの行。列のIDは予約の値と重ならないため、世代の行は返らない。
+async function storedBase<Op extends OpBase, Base>(
+  tx: OpLogTx<Op, Base, IDBTransactionMode>,
+  userId: string,
+  streamId: string,
+): Promise<StoredBase<Base> | undefined> {
+  const row = await tx.objectStore(BASE_STORE_NAME).get([userId, streamId]);
+  return row && isBaseRow(row) ? row : undefined;
+}
+
+// 追記とともに渡されたベースを保存する。今の世代と違うベース(古い写し)は書かない。
+async function putAppendedBase<Op extends OpBase, Base>(
+  tx: OpLogTx<Op, Base, "readwrite">,
+  rules: StreamRules<Op, Base>,
+  streamId: string,
+  userId: string,
+  { startedAt, generation, base }: StreamBase<Base>,
+) {
+  if (base === null) return;
+  if (generation !== (await currentGeneration(tx, userId))) return;
+  const stored = await storedBase(tx, userId, streamId);
+  if (stored && stored.startedAt >= startedAt) return;
+  const entries = await streamEntries(tx, streamId, userId);
+  if (!rules.keeps(base, entries)) return;
+  await tx
+    .objectStore(BASE_STORE_NAME)
+    .put({ userId, streamId, startedAt, generation, base });
+}
+
+// 確定済みの操作は、前の世代のサーバーの状態の写しのため消す。ベースの行は、付いた世代が今と違うため、古い写しになる。
+async function replaceGeneration<Op extends OpBase, Base>(
+  tx: OpLogTx<Op, Base, "readwrite">,
+  userId: string,
+  generation: string | null,
+) {
+  if (generation === (await currentGeneration(tx, userId))) return;
+  const ops = tx.objectStore(STORE_NAME);
+  for (const entry of await ops.getAll()) {
+    if (entry.userId === userId && entry.ackedRevision !== undefined) {
+      await ops.delete(entry.seq);
+    }
+  }
+  await tx
+    .objectStore(BASE_STORE_NAME)
+    .put({ userId, streamId: GENERATION_ROW_ID, generation });
+}
+
+// 取得したベースを列へ反映する。
+async function commitBase<Op extends OpBase, Base>(
+  tx: OpLogTx<Op, Base, "readwrite">,
+  rules: StreamRules<Op, Base>,
+  streamId: string,
+  userId: string,
+  fetched: StreamBase<Base>,
+) {
+  if (fetched.generation !== (await currentGeneration(tx, userId))) return;
+  const stored = await storedBase(tx, userId, streamId);
+  if (stored && isStaleFetch(stored, fetched, rules)) return;
+  const bases = tx.objectStore(BASE_STORE_NAME);
+  const ops = tx.objectStore(STORE_NAME);
+  const { startedAt, generation, base } = fetched;
+  const entries = await streamEntries(tx, streamId, userId);
+  const remaining = await pruneReflected(ops, entries, base, rules.reflects);
+  // サーバーに無い(null)ときは、印を保存せずベースの行を消す。未送信の操作は残る。
+  if (base === null) {
+    await bases.delete([userId, streamId]);
+    return;
+  }
+  if (rules.keeps(base, remaining)) {
+    await bases.put({ userId, streamId, startedAt, generation, base });
+    return;
+  }
+  await deleteStream(ops, bases, remaining, userId, streamId);
+}
+
+// 保存済みより古い取得か。古ければ、何も変えない。取得の世代は今の世代である。
 function isStaleFetch<Op extends OpBase, Base>(
   stored: StoredBase<Base>,
-  startedAt: number,
-  base: Base | null,
+  { startedAt, generation, base }: StreamBase<Base>,
   rules: StreamRules<Op, Base>,
 ): boolean {
   // 保存済みより古い取得。
   if (stored.startedAt > startedAt) return true;
   // 開始時刻が新しくても、保存済みのベースよりrevisionが古い状態を返した取得は、何も変えない。
-  return base !== null && rules.isOlder(stored.base, base);
+  // 保存済みが古い写しのときは、revisionを比べない。
+  return (
+    generationOf(stored) === generation &&
+    base !== null &&
+    rules.isOlder(stored.base, base)
+  );
 }
 
 // 保持の規則に当たらない組は、未送信の操作が無い(あれば必ず当たる)ため、ベースも操作も丸ごと消す。
@@ -248,7 +335,13 @@ async function pruneReflected<Op extends OpBase, Base>(
 function toStreamBase<Base>(
   stored: StoredBase<Base> | undefined,
 ): StreamBase<Base> | undefined {
-  return stored && { startedAt: stored.startedAt, base: stored.base };
+  return (
+    stored && {
+      startedAt: stored.startedAt,
+      generation: generationOf(stored),
+      base: stored.base,
+    }
+  );
 }
 
 type OpLogTx<

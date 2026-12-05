@@ -17,6 +17,10 @@ import {
   setIsolatedEmail,
 } from "./helpers/auth";
 import { trackInflight } from "./helpers/inflight";
+import {
+  type SyncGenerationAccess,
+  withSyncGenerationLock,
+} from "./helpers/sync-generation";
 import { mockTurnstile } from "./helpers/turnstile";
 
 // ブラウザのプロファイル(Cookie・localStorage・IndexedDB・Service Worker)を保ったまま閉じて開き直せる、アプリの再起動の再現。
@@ -49,10 +53,21 @@ function watchAuthentication(context: BrowserContext) {
 
 // UI認証のケースは既定のモックを使い、不要なケースだけ明示的に省く。
 export const test = base.extend<{
+  syncGenerationAccess: SyncGenerationAccess;
+  syncGenerationLock: undefined;
   profile: RestartableProfile;
   turnstile: boolean;
   caseUser: undefined;
 }>({
+  syncGenerationAccess: ["shared", { option: true }],
+  // 最初に宣言した自動のfixtureにして、利用者とページの準備より前に取り、それらの後始末の後に解放する。
+  // lockの待ちは、テストの本文の時間制限とは別の上限にする。
+  syncGenerationLock: [
+    async ({ syncGenerationAccess }, use) => {
+      await withSyncGenerationLock(syncGenerationAccess, () => use(undefined));
+    },
+    { auto: true, timeout: 180_000 },
+  ],
   turnstile: [true, { option: true }],
   caseUser: [
     async ({ context, storageState, baseURL }, use) => {

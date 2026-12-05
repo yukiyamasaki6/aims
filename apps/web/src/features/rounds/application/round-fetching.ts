@@ -55,6 +55,8 @@ export type RoundQueries = {
   ): Promise<QueryOutcome<RoundExportPage>>;
   // 的の一覧を得る。
   targetFaces(): Promise<QueryOutcome<TargetFaceOption[]>>;
+  // サーバーの同期の世代を得る。置かれていなければnull。
+  syncGeneration(): Promise<QueryOutcome<string | null>>;
   // 個人(owner_idが自分)と公式(owner_idがnull)を1回で得る。
   presets(userId: string): Promise<QueryOutcome<PresetRecord[]>>;
   // `userId`が所属するチームとそのメンバーを、点数一覧の「チーム」「ユーザー」の選択肢として得る。
@@ -148,6 +150,11 @@ export function createRoundFetching(deps: {
     return { status: "ok", data: faces };
   }
 
+  // サーバーの同期の世代を取得する。
+  function fetchSyncGeneration(): Promise<FetchResult<string | null>> {
+    return content.fetchContent(() => queries.syncGeneration());
+  }
+
   // 入力中のラウンドと、`roundIds`のラウンドを、的とともに取得する。端末の保持のための取得で、結果は表示に使わない。
   // どれかの取得が失敗したら全体を失敗にする(一部の結果を反映すると、返らなかった保持のラウンドが削除の印になるため)。
   async function fetchRoundDetails(
@@ -207,6 +214,7 @@ export function createRoundFetching(deps: {
     fetchRoundsList,
     fetchRoundDetail,
     fetchRoundDetails,
+    fetchSyncGeneration,
     fetchTargetFaces,
     // 端末に保存した的の一覧。無ければnull。
     savedTargetFaces: (): TargetFaceOption[] | null =>

@@ -295,6 +295,20 @@ export function createRoundQueries(
       if (failure) return failure;
       return { status: "ok", data: toTargetFaces(faces.data) };
     },
+    async syncGeneration() {
+      const response = await database.select({
+        table: "sync_generation",
+        columns: "generation",
+        single: "maybe",
+        retry: true,
+      });
+      const failure = failureOfResponses([response]);
+      if (failure) return failure;
+      const row = response.data as
+        | RoundsDbSchema["Tables"]["sync_generation"]["Row"]
+        | null;
+      return { status: "ok", data: row?.generation ?? null };
+    },
     async roundDetails(roundIds) {
       const chunks = roundIds.length > 0 ? chunkIds(roundIds) : [[]];
       const [faces, ...responses] = await Promise.all([

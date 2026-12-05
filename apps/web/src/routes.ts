@@ -97,3 +97,6 @@ export const HOME_PATH = "/";
 
 // Service Workerのスクリプトの配信先。
 export const SW_PATH = "/sw.js";
+
+// 運営からの告知の文書(`public/`の静的な文書)の配信先。
+export const NOTICE_PATH = "/notice.json";

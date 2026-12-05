@@ -1,4 +1,4 @@
--- 復元先が空であること(利用者や記録のデータが無いこと)を確かめる(docs/backup.md)。
+-- 復元先が空であること(利用者や記録のデータが無いこと)を確かめる(recovery/mechanism.md)。
 -- restore-db.shが、同じトランザクションで表をロックした後に読み込む。照会と例外による拒否だけを行い、永続するオブジェクトと設定を作らない。
 -- 前提: pg_temp.restore_tablesに、ロックした表の一覧(schema_name、table_name、relkind、check_empty)がある。
 --

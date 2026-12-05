@@ -49,7 +49,7 @@ jobs:
         if: success()
         run: |
           if [[ -z $HEALTHCHECK_PING_URL ]]; then
-            echo "::error::BACKUP_HEALTHCHECK_PING_URLがありません(docs/backup.mdの「設定の一覧」)"
+            echo "::error::BACKUP_HEALTHCHECK_PING_URLがありません(recovery/operations.mdの「設定一覧」)"
             exit 1
           fi
           curl -fsS -m 10 --retry 5 -o /dev/null "$HEALTHCHECK_PING_URL"

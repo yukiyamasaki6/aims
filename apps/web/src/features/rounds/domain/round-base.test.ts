@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StreamRules } from "@/lib/local-op-log/contract/op-log-store";
 import {
+  asOfGeneration,
   isOlderBase,
   newestById,
   type RoundBaseRecord,
@@ -151,6 +152,48 @@ describe("reflectsBase", () => {
     expect(withBase).toBe(false);
     expect(withMarker).toBe(true);
     expect(unconfirmedOnMarker).toBe(false);
+  });
+});
+
+describe("asOfGeneration", () => {
+  const taken = (generation: string | null) => ({
+    startedAt: 1,
+    generation,
+    base: record(),
+  });
+
+  it("今の世代で取得したベースは、そのまま返す", () => {
+    // Given
+    const initial = taken(null);
+    const recovered = taken("g1");
+
+    // When
+    const results = [
+      asOfGeneration(initial, null),
+      asOfGeneration(recovered, "g1"),
+    ];
+
+    // Then
+    expect(results[0]).toBe(initial);
+    expect(results[1]).toBe(recovered);
+  });
+
+  it("今の世代と違う世代で取得したベースは、取得した時の世代と内容を保ったまま、古い写しにする", () => {
+    // Given
+    const initial = taken(null);
+    const previous = taken("g1");
+
+    // When
+    const results = [
+      asOfGeneration(initial, "g1"),
+      asOfGeneration(previous, "g2"),
+    ];
+
+    // Then
+    expect(results).toEqual([
+      { ...initial, stale: true },
+      { ...previous, stale: true },
+    ]);
   });
 });
 

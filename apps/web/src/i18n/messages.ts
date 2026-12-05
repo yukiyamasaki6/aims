@@ -3,6 +3,7 @@ import { screenMessages } from "@/components/screen-messages";
 import { authMessages } from "@/features/auth/ui/auth-messages";
 import { introductionMessages } from "@/features/introduction/ui/introduction-messages";
 import { navigationMessages } from "@/features/navigation/ui/navigation-messages";
+import { noticeMessages } from "@/features/notice/ui/notice-messages";
 import { offlinePwaMessages } from "@/features/offline-pwa/ui/offline-pwa-messages";
 import { roundsMessages } from "@/features/rounds/ui/rounds-messages";
 import { settingsMessages } from "@/features/settings/ui/settings-messages";
@@ -16,6 +17,7 @@ const messages = {
   rounds: roundsMessages.ja,
   introduction: introductionMessages.ja,
   navigation: navigationMessages.ja,
+  notice: noticeMessages.ja,
   offlinePwa: offlinePwaMessages.ja,
   settings: settingsMessages.ja,
   teams: teamsMessages.ja,

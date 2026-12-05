@@ -8,7 +8,7 @@ const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost"]);
 // 競合のテストで、ロックの待ちが解けないときに接続を残さないための上限。
 const SESSION_TIMEOUT = "15s";
 
-async function connectLocalDb(): Promise<Client> {
+export async function connectLocalDb(): Promise<Client> {
   const connectionString = process.env.E2E_DATABASE_URL ?? LOCAL_DATABASE_URL;
   const url = new URL(connectionString);
   // `?host=`などのクエリは、検査したホストと別の接続先へ向けられるため認めない。

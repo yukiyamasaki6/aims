@@ -51,7 +51,7 @@ insert into auth.identities (
 )
 on conflict (provider_id, provider) do nothing;
 
--- アカウント削除の記録(docs/backup.md)を、ローカルとCIでは送らない。
+-- アカウント削除の記録(recovery/mechanism.md)を、ローカルとCIでは送らない。
 -- 記録先の設定が無いと削除は拒否されるため、'disabled'を置く。
 -- プレビューはseedを適用しないため、supabase/config.tomlの[remotes.preview.db.vault]で置く。
 -- 本番のVaultには記録先(Workerの宛先と鍵)を置く。

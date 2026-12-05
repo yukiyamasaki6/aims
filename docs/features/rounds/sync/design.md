@@ -41,10 +41,10 @@
 | `app/root-client-entry.tsx` | 入口(クライアントの処理の部分) | 部品を`useState`の初期化で1度だけ生成して結び、効果で識別情報の記録と契機の手続きを始める。窓口をそれぞれの文脈(`RoundsListStoreProvider`、`RoundWindowProvider`)で、手続きの入れ物(`RoundProceduresProvider`)とともに画面へ渡し、セッションの手続き(`createSession`。記録の制御を記録の利用者の照合に、識別情報の記録を書き込みに受ける)を`SessionProvider`(`features/auth/ui`)で渡し、`RoundBaseRefresher`と`SwUpdateActivator`(`features/offline-pwa/ui`。更新の切り替えの手続きを受ける)を描き、効果で更新の切り替えの手続きも始める |
 | `features/rounds/domain/sync-events.ts` | domain | 操作の型。操作はクライアント生成のイベントIDを持つ。`round.updated`と`distance.updated`は、変えた項目だけの差分(`changes`)を持つ。矢の操作(`shot.recorded`・`shot.cleared`)はマス(`distanceId`、`endNumber`、`shotNumber`)で矢を指し、`shot.recorded`は射手の番号を持つ(`rounds/shooters`)。列の削除の有無`hasRoundDeletion`と、列のID(`round:<roundId>`)の変換 |
 | `features/rounds/domain/round-op-conflicts.ts` | domain | 操作の衝突の表と、並べる単位(lane)・送る単位の上限。矢の操作どうしは、同じマスなら衝突とする(別のマスは、同じエンドでも衝突しない) |
-| `features/rounds/domain/round-record.ts` | domain | 1つのラウンドの端末の記録(ベース、操作の列、保存の目印)を、変更しない値と関数にしたもの。起動時の合流(保存の行のうち記録に無い操作を前に、記録の操作を後ろに並べる。ベースは記録のものを優先する)、取得したベースの反映(新しい開始時刻でrevisionが古くないベースだけを採り、反映済みの確定済みの操作を外す)、確定の反映、効かなかった操作の除去 |
+| `features/rounds/domain/round-record.ts` | domain | 1つのラウンドの端末の記録(ベース、操作の列、保存の目印)を、変更しない値と関数にしたもの。起動時の合流(保存の行のうち記録に無い操作を前に、記録の操作を後ろに並べる。ベースは記録のものを優先する)、取得したベースの反映(新しい開始時刻でrevisionが古くないベースだけを採り、反映済みの確定済みの操作を外す。記録のベースが古い写しならrevisionを比べない)、写しを古くする`markServerCopyStale`(ベースを古い写しにし、確定済みの操作を外し、未確定の操作を残す)、確定の反映、効かなかった操作の除去 |
 | `features/rounds/domain/record-user.ts` | domain | 記録の利用者の照合`matchRecordUser`(`same`、`other`、`unowned`。送る前、常駐の一括の取得の前段、取得の反映が使う)。記録の利用者は文書の間、変わらない |
-| `features/rounds/domain/round-base.ts`、`round-tables.ts` | domain | 端末に持つベースの記録(`RoundBaseRecord`。サーバーの状態と対象ごとの`revision`)と、反映済みの判定`reflectsBase`(確定の`revision`と取得の`revision`の比較。削除の印には確定済みの操作がすべて反映済み)・ベースの新旧`isOlderBase`。サーバーのテーブルの行の形(`RoundTables`。行は削除済みの印`disabled`を持ち、矢の`revision`はマスの鍵で引く)と、画面の状態(`RoundState`)を導く`selectRoundState`、取得した行から端末のベースを作る`baseOfServerRound`(所有者の番号と名前は`owners`に持つ。取り消し済みの矢の行は、`disabled: true`の印と射手の番号を付けて残す) |
-| `features/rounds/domain/round-op-apply.ts`、`round-retention.ts` | domain | 基準のテーブルへ操作を重ねる`applyOperations(base, 操作, 的)`。操作ごとの処理は、サーバーの対応するRPCと同じ判定の順序にする。未確定の操作は、サーバーと同じ規則で項目ごとに判定し、確定済みの操作はサーバーが効かせた項目だけを判定せずに重ねる。構成の変更は矢を取り除かない(サーバーと同じ)。矢の記録は同じマスの行を指定の射手で上書きし(消した行は生き返る)、クリアは同じマスの行を消す。端末に保持するかの規則(`isRoundInProgress`、`keepsRoundBase`、`isRetainedForRefresh`) |
+| `features/rounds/domain/round-base.ts`、`round-tables.ts` | domain | 端末に持つベースの記録(`RoundBaseRecord`。サーバーの状態と対象ごとの`revision`)、取得の開始時刻と取得した時の同期の世代を付けた`RecordBase`と古い写しの印(`asOfGeneration`)と、反映済みの判定`reflectsBase`(確定の`revision`と取得の`revision`の比較。削除の印には確定済みの操作がすべて反映済み)・ベースの新旧`isOlderBase`。サーバーのテーブルの行の形(`RoundTables`。行は削除済みの印`disabled`を持ち、矢の`revision`はマスの鍵で引く)と、画面の状態(`RoundState`)を導く`selectRoundState`、取得した行から端末のベースを作る`baseOfServerRound`(所有者の番号と名前は`owners`に持つ。取り消し済みの矢の行は、`disabled: true`の印と射手の番号を付けて残す) |
+| `features/rounds/domain/round-op-apply.ts`、`round-retention.ts` | domain | 基準のテーブルへ操作を重ねる`applyOperations(base, 操作, 的)`。操作ごとの処理は、サーバーの対応するRPCと同じ判定の順序にする。未確定の操作は、サーバーと同じ規則で項目ごとに判定し、確定済みの操作はサーバーが効かせた項目だけを判定せずに重ねる。構成の変更は矢を取り除かない(サーバーと同じ)。矢の記録は同じマスの行を指定の射手で上書きし(消した行は生き返る)、クリアは同じマスの行を消す。端末に保持するかの規則(`isRoundInProgress`、`keepsRoundBase`、`isRetainedForRefresh`。古い写しのベースを持つ列は取り直しの対象に含める) |
 | `features/rounds/domain/round-opening.ts` | domain | 詳細を開くときの判断(`roundOpening`、`isUnknownToServer`)。詳細の窓口が使う |
 | `features/rounds/domain/round-view.ts`、`round-list.ts` | domain | 画面の状態の導出(起点`originOf`、`roundScreenState`)。履歴の材料の型、削除済みと入力中と合計点の導出 |
 | `features/rounds/domain/rounds-list-view.ts` | domain | ホームと点数一覧の表示の内容の決定 |
@@ -55,16 +55,16 @@
 | `features/rounds/domain/query-outcome.ts` | domain | 問い合わせの結果の種類`QueryOutcome`(型だけ) |
 | `features/rounds/domain/fetch-wait.ts` | domain | 時間制限の値(`FETCH_TIMEOUT_MS`、`SHORT_WAIT_MS`)だけ。状態を持たない時間の規則 |
 | `features/rounds/domain/`の他 | domain | `round-config.ts`、`round-constants.ts`、`option-label.ts`(選択肢の表示名)、`scorecard-types.ts`、`target-face.ts`(的を引く関数)、`position-key.ts`、`scorecard-scoring.ts` |
-| `features/rounds/application/round-record-hub.ts` | application | アプリで1つの端末の記録。列ごとの記録を`round-record.ts`の値として保ち、追記を直ちに画面用の列へ入れて変化を知らせる(送信は保存の完了後)。起動時の読み込みの完了を待つ`ready`、保存先を読む`readStored`、一覧の材料を返す`readList`(メモリの記録から作る)、取得したベースを反映する`commit` |
+| `features/rounds/application/round-record-hub.ts` | application | アプリで1つの端末の記録。列ごとの記録を`round-record.ts`の値として保ち、追記を直ちに画面用の列へ入れて変化を知らせる(送信は保存の完了後)。起動時の読み込みの完了を待つ`ready`、保存先を読む`readStored`、一覧の材料を返す`readList`(メモリの記録から作る)、取得したベースを反映する`commit`(取得を始めた時の同期の世代を受ける)、同期の世代を取り込む`adoptSyncGeneration`、取り直しの対象になる古い写しの列`staleStreams` |
 | `features/rounds/application/rounds-list-store.ts`、`round-window.ts`、`round-window-entry.ts`、`when-online.ts` | application | 画面ごとに渡す状態と変更の方法(`RoundsListStore`、`RoundWindow`。メンバーは`rounds/design.md`の表)。開いた詳細の購読と追記は窓口のエントリ(`round-window-entry.ts`)で、追記は手続き`round-editing.ts`を通して、完了のラウンドの編集で入力中へ戻す操作を続けて積む。窓口は準備完了の詳細(`readyRounds`)と、その増減の通知(`onReadyChange`)を、取り直しの制御へ渡す。約束`UniqueIds`(新しいIDの払い出し。`unique-ids.ts`) |
-| `features/rounds/application/round-base-refreshing.ts`、`round-fetching.ts`、`content-fetcher.ts`、`time-limit.ts` | application | ベースの取得と反映(`refreshAll`、`refreshRound`。`refreshRound`は取得の結果を返す)、取得の順序(的の個別取得`fetchTargetFaces`、プリセットの取得`fetchPresets`の保存、保存済みの読み出し`savedPresets`、一覧の取得`fetchRoundsList`)、認証を確かめた取得と取り直し(変換は`fetchResultOf`を呼ぶ)・時間制限。約束`RoundQueries`(戻り値は`QueryOutcome`)、認証の入口の`SessionReader`、`ReferenceSnapshots`(`reference-snapshots.ts`。取得と削除の手続きが使う)。時間制限の補助(`withinTime`)は、取得と画面の状態の2つの手続きが使う |
+| `features/rounds/application/round-base-refreshing.ts`、`round-fetching.ts`、`content-fetcher.ts`、`time-limit.ts` | application | ベースの取得と反映(`refreshAll`、`refreshRound`。`refreshRound`は取得の結果を返す。`refreshAll`は始めに同期の世代を取り込む)、取得の順序(的の個別取得`fetchTargetFaces`、プリセットの取得`fetchPresets`の保存、保存済みの読み出し`savedPresets`、一覧の取得`fetchRoundsList`、同期の世代の取得`fetchSyncGeneration`)、認証を確かめた取得と取り直し(変換は`fetchResultOf`を呼ぶ)・時間制限。約束`RoundQueries`(戻り値は`QueryOutcome`)、認証の入口の`SessionReader`、`ReferenceSnapshots`(`reference-snapshots.ts`。取得と削除の手続きが使う)。時間制限の補助(`withinTime`)は、取得と画面の状態の2つの手続きが使う |
 | `features/rounds/application/round-start.ts`、`preset-deletion.ts` | application | 開始(認証の確認、作成の追記、保存の完了の後に`PageNavigation`で詳細へ進む)と、個人プリセットの削除(保存済みからの除去を含む)。`PageNavigation`は共有の技術の約束(`lib/page-navigation`)、`PresetCommands`は`preset-commands.ts`に置く(約束は使い手が複数のため別ファイルに置く) |
 | `features/rounds/application/round-editing.ts` | application | 追記と再開(完了のラウンドの編集で表示中の距離か矢が変わるとき、追記の前の状態で判定し、続けて入力中へ戻す操作を積む。窓口の`append`が追記の前の状態を値で渡して呼ぶ) |
 | `features/rounds/application/round-deletion.ts`、`round-leaving.ts`、`preset-saving.ts` | application | 削除(ホームと点数一覧用。離れない。`round-deletion.ts`)、完了、削除して離れる(`round-deletion.ts`の後に`PageNavigation`で遷移元へ置き換える。完了は保存の完了の後に`PageNavigation`でホームへ進む。`round-leaving.ts`)と、プリセットの保存(サインインの確認、書き込み、成功の後の保存済みの再取得) |
 | `features/rounds/application/operation-sending.ts`、`op-sender.ts` | application | 操作の送信と確定の記録(約束`RoundTransport`)、列ごとの送信の時機(送信器。送信の状態の保持、計画の実行、リトライの待機、保留と再開。記録のハブ、`OperationSending`、`SessionReader`を直接使う) |
 | `features/rounds/application/round-record-control.ts`、`round-refresh-control.ts` | application | 同期へ公開する、記録の制御`RoundRecordControl`(記録の起動と送信器の起動の順序、サインインの変化への反応を持つ)と、取り直しの制御`RoundRefreshControl`(準備完了の詳細に対する要否の導出と、取り直しの実行の委譲)。取り直しの理由(`diverged`)の型は`RoundRefreshControl`の`refreshNeeds`の戻り値が唯一の定義で、同期は`round-sync.ts`でその型から導く |
 | `features/rounds/index.ts` | 機能の入口 | `RoundRecordControl`、`RoundRefreshControl`の型を公開する |
-| `features/rounds/infrastructure/` | infrastructure | `round-op-transport.ts`(操作の種類ごとにRPCを呼び、操作ごとの判定結果を返す)、`round-queries.ts`(取得の問い合わせ、プリセットと一覧の問い合わせ。行は写さずそのまま返す)、`db-response-outcome.ts`(応答を`QueryOutcome`の種類へ写す。複数の応答の畳む優先順は通信失敗→認証拒否→その他の先頭)、`browser-unique-ids.ts`(新しいIDの払い出し)、`preset-commands.ts`(プリセットの削除と保存の書き込みと結果の種類への写し)、`rounds-db-schema.ts`(ラウンドが使うスキーマの部分の型。一覧が並べる列とプリセットの表、保存の関数を含む)、`reference-snapshot.ts`(保存済みの書き換えを含む)、`reference-query-constants.ts`、`browser-record-channel.ts`(チャネル`aims-sync`) |
+| `features/rounds/infrastructure/` | infrastructure | `round-op-transport.ts`(操作の種類ごとにRPCを呼び、操作ごとの判定結果を返す)、`round-queries.ts`(取得の問い合わせ、プリセットと一覧と同期の世代の問い合わせ。行は写さずそのまま返す)、`db-response-outcome.ts`(応答を`QueryOutcome`の種類へ写す。複数の応答の畳む優先順は通信失敗→認証拒否→その他の先頭)、`browser-unique-ids.ts`(新しいIDの払い出し)、`preset-commands.ts`(プリセットの削除と保存の書き込みと結果の種類への写し)、`rounds-db-schema.ts`(ラウンドが使うスキーマの部分の型。一覧が並べる列とプリセットの表、保存の関数を含む)、`reference-snapshot.ts`(保存済みの書き換えを含む)、`reference-query-constants.ts`、`browser-record-channel.ts`(チャネル`aims-sync`) |
 | `features/rounds/ui/rounds-context.tsx` | ui | 窓口の文脈(`RoundsListStoreProvider`と`useRoundsListStore`、`RoundWindowProvider`と`useRoundWindow`)と、手続きの入れ物の文脈(`RoundProceduresProvider`と`useRoundProcedures`) |
 | `features/rounds/ui/rounds-home.tsx`、`rounds-history.tsx`、`round-cards.tsx`、`round-delete.tsx`、`round-leave-dialog.tsx`、`use-local-rounds-list.ts`、`use-history-pages.ts`、`fetch-state.tsx` | ui | ホームと点数一覧の描画とカードのメニュー、端末の入力中のラウンドの読み込み、履歴のページの取得と再取得、取得の状態の表示。点数一覧の先頭のページのオフライン表示の間の読み直しは、`use-history-pages.ts`が画面から受けた`whenOnline`で行う |
 | `features/rounds/ui/`の詳細の画面の部品 | ui | `round-detail-client.tsx`、`scorecard-client.tsx`、`use-round-screen.ts`(`RoundWindow`の詳細の購読と追記のフック)ほか。ホームと点数一覧は`rounds/history`のファイルと層 |
@@ -74,7 +74,7 @@
 | `features/round-sync/domain/flight-gate.ts` | domain | 取り直しの同時に1回までの実行の制御 |
 | `features/round-sync/application/` | application | `round-sync.ts`(契機を受けて、いつ取り直すかを決める唯一の手続き)、`sync-triggers.ts`(契機の受け取り。約束`Visibility`) |
 | `features/round-sync/infrastructure/` | infrastructure | `browser-visibility.ts` |
-| `lib/local-op-log/` | `lib/<能力>`(操作の列の端末の保存) | 約束`contract/op-log-store.ts`と、IndexedDBの実装`infrastructure/indexeddb-op-log-store.ts`。DB`aims-sync`のstore`ops`(`seq`が`autoIncrement`)と`bases`(キーは`[userId, streamId]`。取得の開始時刻`startedAt`とベース。サーバーに無い`null`の印は保存せず、ベースの行を消す)。追記、`loadAll`(現在のユーザーの組)、取得したベースを反映する`commit`、`ack`、`retire`、アカウント削除のための`erase`(指定した利用者の`ops`と`bases`の行を1トランザクションで消す。他の利用者と利用者なしの行は消さない)。組を変える`commit`・`ack`・追記は`ops`と`bases`にまたがる1つのトランザクションで行い、途中で失敗すれば両方とも変えない。`commit`は、保存済みより`startedAt`が古い取得では何も変えない。保存済みのベース、または記録が最後に取り込んだベースよりrevisionが古い取得も反映しない(`isOlder`)。新しければ、ベースに反映済みの操作を消し、保持の規則に当たればベースを保存し、当たらなければ組(ベースと操作)を丸ごと消す。`null`(サーバーに無い)のときは、確定済みの操作を全て消してベースの行を消し、未送信の操作だけを残す(印は保存しない。未送信の操作は、破棄で組ごと消え、確定では次の取得の反映で消える)(ベースに反映されていない操作が残る組は必ず当たる。古い取得で新しい保存を上書き・削除しない)。`ack`は確定を記録するだけで、操作を消さない。versionの更新が古い版の接続で塞がれているときは、接続を閉じも失敗にもせず、塞ぎが解けるまで開く処理が待つ(画面の読み込みは既存の10秒で「読み込みに失敗しました。」になる)。versionの更新では、全てのstoreを内容を移行せずに作り直す |
+| `lib/local-op-log/` | `lib/<能力>`(操作の列の端末の保存) | 約束`contract/op-log-store.ts`と、IndexedDBの実装`infrastructure/indexeddb-op-log-store.ts`。DB`aims-sync`のstore`ops`(`seq`が`autoIncrement`)と`bases`(キーは`[userId, streamId]`。取得の開始時刻`startedAt`とベース。サーバーに無い`null`の印は保存せず、ベースの行を消す)。ベースは取得した時の同期の世代を欄に持ち(欄の無い行はnull)、利用者の今の世代は`bases`の予約の`streamId`(`sync-generation`)の行に持つ。追記、`loadAll`(現在のユーザーの組と今の世代を、1つの読み取りのトランザクションで返す)、同期の世代を取り込む`adoptSyncGeneration`(今の世代と違えば、その利用者の確定済みの操作を消し、未送信の操作とベースの行を残して、今の世代を書き換える)、取得したベースを反映する`commit`、`ack`、`retire`、アカウント削除のための`erase`(指定した利用者の`ops`と`bases`の行を1トランザクションで消す。他の利用者と利用者なしの行は消さない)。組を変える`commit`・`ack`・追記は`ops`と`bases`にまたがる1つのトランザクションで行い、途中で失敗すれば両方とも変えない。追記と`commit`がベースを書くのは、そのベースの世代が今の世代と同じときだけで、違えば追記は操作だけを書き、`commit`は何も変えない。`commit`は、保存済みより`startedAt`が古い取得では何も変えない。今の世代の保存済みのベース、または古い写しでない記録のベースよりrevisionが古い取得も反映しない(`isOlder`)。新しければ、ベースに反映済みの操作を消し、保持の規則に当たればベースを保存し、当たらなければ組(ベースと操作)を丸ごと消す。`null`(サーバーに無い)のときは、確定済みの操作を全て消してベースの行を消し、未送信の操作だけを残す(印は保存しない。未送信の操作は、破棄で組ごと消え、確定では次の取得の反映で消える)(ベースに反映されていない操作が残る組は必ず当たる。古い取得で新しい保存を上書き・削除しない)。`ack`は確定を記録するだけで、操作を消さない。versionの更新が古い版の接続で塞がれているときは、接続を閉じも失敗にもせず、塞ぎが解けるまで開く処理が待つ(画面の読み込みは既存の10秒で「読み込みに失敗しました。」になる)。versionの更新では、全てのstoreを内容を移行せずに作り直す |
 | `lib/clock/`、`lib/connectivity/`、`lib/supabase/` | `lib/<能力>` | 時刻(`Clock`)、通信の可否(`Connectivity`。復帰の通知を持つ)、データベースへの問い合わせ、削除、手続きの呼び出し(スキーマの形を型引数で受ける`DatabaseGateway<S>`と実装。ラウンドは使う部分の型`RoundsDbSchema`を、生成した型の`Pick`で宣言し、入口が型引数に渡して受け取る) |
 | `SessionReader`の`readSession`(認証の機能の入口が公開する型。実装は`features/auth/infrastructure/supabase-auth.ts`) | 認証の入口 | 保存先を読み直して、認証済み・未認証（確定）・不明に分ける。同期は`SessionReader`の型で直接、取得と送信の手続きも`SessionReader`の型で、送信と取得のたびに読む。認証の変化は`SignInChanges`の型で同期の契機の受け取りが1本だけ受ける |
 
@@ -90,7 +90,7 @@
 照合の結果ごとの反応は、認証の通知は上の表のとおり、送る前は`same`と`unowned`で送り`other`で未認証として保留、常駐の一括の取得の前段は`same`だけ行い、取得したベースの反映は`same`だけ端末へ保存して他はこのタブだけに反映する。
 
 同期の手続き(`round-sync.ts`)は、常駐の一括の取得と、ラウンドごとの取り直しを、それぞれ同時に1回までにする。詳細の窓口の取得(購読の開始、作成の確定、`retry`)は扉を通さず、窓口が自分で始める。これらは互いを待たない。
-一括の取得は、常駐の契機(起動、通信の復帰、画面が見える状態)で行う。サインインの通知と、ホーム・点数一覧を開くことは契機ではない。サインイン済みで記録の利用者と同じときだけ取得と反映を行う。一括の取得の対象は、端末が持つ(ベースか操作がある)ラウンドのうち、作成が確定しているものとし、削除の操作の有無では分けない。返らなかった対象は保存を消し、メモリの記録だけが削除済み(ベース`null`)を持つ(確定していない作成は、サーバーにまだ無いため対象にしない)。取得の問い合わせ(個別と一括)には、ライブラリの再試行(GETの520・503とネットワークの例外を最大3回)を付ける。
+一括の取得は、常駐の契機(起動、通信の復帰、画面が見える状態)で行う。サインインの通知と、ホーム・点数一覧を開くことは契機ではない。サインイン済みで記録の利用者と同じときだけ取得と反映を行う。一括の取得は、始めに同期の世代を取得して端末の記録へ取り込み(読めないときは取り込まずに続ける)、対象は、端末が持つ(ベースか操作がある)ラウンドと、メモリで古い写しのベースを持つラウンド(保存に無い表示中のラウンドを含む)のうち、作成が確定しているものとし、削除の操作の有無では分けない。返らなかった対象は保存を消し、メモリの記録だけが削除済み(ベース`null`)を持つ(確定していない作成は、サーバーにまだ無いため対象にしない)。取得の問い合わせ(個別と一括)には、ライブラリの再試行(GETの520・503とネットワークの例外を最大3回)を付ける。
 1つのラウンドの取り直しは、見つからなかったとき、一括と同じく保存を消してメモリの記録を削除済みにする(未確定の作成だけが起点のラウンドは書かない)。詳細の窓口は、購読の開始ごとに取得を1回始め(サーバーに無いラウンドは、作成が確定した時点で1回。購読の最初の判定で削除の操作があるラウンドは取得しない。メモリが削除済み(ベース`null`)のラウンドも取得し直す。`rounds/detail`)、効かなかった結果の取り直しは、オフラインでは行わない。端末のベースで開いている間に取得が失敗しても、定期的な取り直しは行わず、次の契機まで保存済みの表示が続く。的は、窓口が個別に取得する(常駐の一括の完了を待たない)。
 
 画面に渡す状態と変更の方法は履歴と詳細の2つの窓口で、詳細と端末内の入力中一覧は窓口(`RoundWindow`)の`watch`/`view`/`retry`/`append`、`watchLocalList`/`localList`が、履歴の取得は`RoundsListStore`の`loadList`が持つ。詳細の画面は、完了(ホームへ)・削除して離れる(遷移元へ)・戻る(遷移元へ)・プリセットの保存・IDの払い出しの手続きを、ホームと点数一覧の画面は、ラウンドの削除の手続きを(点数一覧は`whenOnline`も)、ラウンドの開始画面は、ラウンドの開始・個人プリセットの削除・プリセットの取得・`whenOnline`を、窓口を通さず手続きの入れ物から受ける。通信の復帰の合図`whenOnline`は、手続きの入れ物から受ける(詳細の窓口は同じ契約で、offlineの間の自動の再取得を窓口の内側で行う)。`loadList`は履歴の取得を自分で行う。合図は表示の読み直しと切り替えの合図で、同期の経路ではない。詳細は、メモリの記録で、削除の操作があれば取得せずに存在しないとし、確定していない作成があれば取得せずに作成の操作を基準にする。端末にベースと的があれば、取得の結果を待たず、取得が失敗しても端末のベースで開く。記録の読み込みを10秒で打ち切り、打ち切った時点の通信の可否でofflineかerrorを出す。各取得は`fetchContent`の10秒で打ち切る。端末の保存(`aims-sync`)は、現在の形のデータだけを前提にする。
@@ -143,6 +143,15 @@
 - `event_id` はクライアント生成のUUIDで、冪等性キーである。順序はサーバーが対象ごとに採番する `revision` で決める。
 - 削除は論理削除とする。
 
+### 同期の世代
+
+- 同期の世代は、サーバーの値が端末の写し(ベースと確定済みの操作)と食い違う形で置き換わったことを端末に知らせる値である。表`sync_generation`の1行の`generation`で、行が無ければnullである。認証済みの利用者は`generation`の読み取りだけができる。
+- 世代を置くのは、運営者がSQLで行う([`recovery/README.md`](../../../../recovery/README.md)の「クライアントの再同期」)。置くのは、復旧の手順の段階と、変更のRPCを通らずにサーバーの値を変えて`revision`が進まないか戻る場合(運営者のSQLでの直し、データを書き換えるmigrationなど)に運営者が必要と判断したときである。
+- 端末は、常駐の一括の取得の始めにサーバーの世代を読み、メモリの記録の世代と違えば、起動の読み込みの完了を待ち、全ての列の反映を止めて取り込む。保存を同じ世代にし(他のタブが先に行っていれば何も変えない)、全ての列のベースを古い写しにして確定済みの操作を外し、続けて取り直す。未確定の操作は残り、送信器が送る。
+- 古い写しは表示に使い続け、取り直した結果で`revision`によらず置き換わる(取得に返らなければ削除済み)。取り直しに失敗すれば、次の契機で取り直す。
+- 起動の読み込みは、組と今の世代を同じ時点の保存から得て、取得した時の世代が今の世代と違うベースを古い写しにする。
+- 取得の結果は、取得を始めた時のメモリの世代をベースに付けて反映する。
+
 ### 端末の保存
 
 DB_VERSIONは8とし、保存形式を変えるときは版を上げ、全storeを内容を移行せずに作り直す。
@@ -194,6 +203,10 @@ DB_VERSIONは8とし、保存形式を変えるときは版を上げ、全store�
 | 未送信の操作を、端末の最後にサインインしたユーザーごとに分ける | オフラインでは `proxy.ts` が実行されず、JWTの有効期限に頼れないため。暗号的な機密性は対象外とする | 共有端末で秘匿が必要になったとき |
 | 現在の契約に合わない要素は受けず、契約の不一致(`PT422`)で破棄し、知らせない | マスと点数を必須とする現在のRPC契約を守るため。破棄は送信器が後続を止めずに行う | - |
 | 端末DBの保存の形を変えるときはversionを上げ、更新では全てのstoreを内容を移行せずに作り直す | 保存の形の変換を持たず、現在のstoreを作るため。作り直しでは未送信の操作も捨てる | 未送信の操作を更新で失えない要求が出たとき |
+| 同期の世代を端末の保存の予約の行に利用者ごとに持ち、`DB_VERSION`を上げない | 版を上げると全storeを作り直し、未送信の操作も消えるため。`localStorage`に置くのは、保存の消去と原子的に書けないため採らない | 端末の保存の形を変えるとき |
+| 世代が変わってもベースを消さず、古い写しにする | 消すと取り直すラウンドのIDを失い、保存に無い表示中のラウンドが古い表示のまま残るため。古いベースは取り直しが成功するまで表示に使う | 古い内容を表示してはならない要求が出たとき |
+| 世代が変わっても文書を読み込み直さず、メモリの記録を置き換える | 読み込み直すと、保存の完了前の操作を失いうるため | - |
+| ベースの保存を、取得した時の世代が今の世代と同じときに限り、世代を付け替えない | 古いメモリを持つ別のタブの追記や取得が、古いベースを今の写しとして保存し直さないため | - |
 | 取得の新旧は、開始時刻に加えてrevisionで比べる | 同時に始まった取得では、後から始まった取得が先の状態を返すことがあり、開始時刻では決められないため | revisionを持たないデータを列に足すとき |
 | 同期は、ラウンドの記録を自分で持たず、ラウンドが公開する制御の平らな操作(`RoundRecordControl`、`RoundRefreshControl`)だけを呼ぶ。同期が持つのは取り直しの扉だけで、記録の正はラウンドである。同じ記録の知らせが重ねて届いても、取り直しは重ねて実行しない | 同じ事実を2か所に持つと食い違い、通知は合図にすぎないため | 同期が記録の解釈に要る結果を返すようになったとき |
 
@@ -212,6 +225,8 @@ DB_VERSIONは8とし、保存形式を変えるときは版を上げ、全store�
 - 他端末の操作で置き換わった値を、利用者が見て復元する手段は無い。別の作業で扱う。
 - 効かなかった操作は記録されず、復元できない。
 - 確定した操作は、取得(画面を開く取得、一括の取得)でベースとともに外れるまで端末に残る。
+- 同期の世代を確かめるのは常駐の一括の取得だけである。古い世代のメモリを持つタブの詳細の取得は保存されず、画面に反映されないことがあり、次の常駐の一括の取得で直る。
+- 世代が変わった後のサーバーに無いラウンドへの未送信の操作は、送信で拒否されるか効かず、記録されない。
 - 同じマスへの記録が他端末の後の記録で置き換わったことと、範囲外のマスで効かなかった記録は、利用者に知らせない。取り直すまでの間、他端末が置き換えた・消した古い点数が見えることがある。
 - 複数のタブで同じマスを変えたり消したりしたときの送信順序を保証しない。
 - 未送信の操作を持つタブを閉じると、その操作は端末に残り、次の起動などの機会まで送られない。

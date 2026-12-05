@@ -64,6 +64,12 @@ export function createTestRounds(
   const fetching = {
     fetchRoundDetail: vi.fn(),
     fetchRoundDetails: vi.fn(),
+    fetchSyncGeneration: vi.fn(
+      async (): ReturnType<RoundFetching["fetchSyncGeneration"]> => ({
+        status: "ok",
+        data: null,
+      }),
+    ),
     fetchTargetFaces: vi.fn(),
     fetchRoundsList: vi.fn(),
     fetchHistoryPeople: vi.fn(),

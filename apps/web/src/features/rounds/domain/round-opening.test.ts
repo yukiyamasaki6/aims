@@ -48,11 +48,17 @@ describe("roundOpening", () => {
   it("1: 開いた後に記録のベースがnull(削除済み)になったとき、または最初の判定で削除の操作があったときは、存在しない", () => {
     // Given
     const markedDeleted = input({
-      record: { base: { startedAt: 1, base: null }, operations: [created] },
+      record: {
+        base: { startedAt: 1, generation: null, base: null },
+        operations: [created],
+      },
       roundFetch: failedFetch,
     });
     const deletedAtStart = input({
-      record: { base: { startedAt: 1, base: stored }, operations: [deletion] },
+      record: {
+        base: { startedAt: 1, generation: null, base: stored },
+        operations: [deletion],
+      },
       deletedAtStart: true,
     });
 
@@ -67,7 +73,10 @@ describe("roundOpening", () => {
 
   describe("開く時点で記録のベースがnull(見つからないと分かっていた)のとき", () => {
     const missing = input({
-      record: { base: { startedAt: 1, base: null }, operations: [] },
+      record: {
+        base: { startedAt: 1, generation: null, base: null },
+        operations: [],
+      },
       missingAtStart: true,
     });
 
@@ -98,7 +107,10 @@ describe("roundOpening", () => {
   it("開く時点でベースがnullでも、取り直しのベースが記録に入れば準備完了にする", () => {
     // Given
     const refetched = input({
-      record: { base: { startedAt: 2, base: stored }, operations: [] },
+      record: {
+        base: { startedAt: 2, generation: null, base: stored },
+        operations: [],
+      },
       missingAtStart: true,
     });
 
@@ -115,7 +127,10 @@ describe("roundOpening", () => {
   it("2: 起点(ベース、無ければ作成の操作)と保存済みの的があれば、取得の結果によらず準備完了にする", () => {
     // Given
     const withBase = input({
-      record: { base: { startedAt: 1, base: stored }, operations: [] },
+      record: {
+        base: { startedAt: 1, generation: null, base: stored },
+        operations: [],
+      },
       roundFetch: failedFetch,
     });
     const withCreation = input({
@@ -139,7 +154,10 @@ describe("roundOpening", () => {
   it("保存済みの的が空の一覧でも、保存済みとして準備完了にする", () => {
     // Given
     const empty = input({
-      record: { base: { startedAt: 1, base: stored }, operations: [] },
+      record: {
+        base: { startedAt: 1, generation: null, base: stored },
+        operations: [],
+      },
       savedFaces: [],
     });
 
@@ -178,7 +196,10 @@ describe("roundOpening", () => {
   it("5,6: 起点はあるが的が無いときは、的の取得の結果で決める(ラウンドの取得は見ない)", () => {
     // Given
     const base = input({
-      record: { base: { startedAt: 1, base: stored }, operations: [] },
+      record: {
+        base: { startedAt: 1, generation: null, base: stored },
+        operations: [],
+      },
       savedFaces: null,
       roundFetch: failedFetch,
     });
@@ -209,7 +230,7 @@ describe("isUnknownToServer", () => {
 
   it("ベースが無く、未確定の作成の操作があるときだけ、サーバーに無いと判断する", () => {
     // Given
-    const base = { startedAt: 1, base: null };
+    const base = { startedAt: 1, generation: null, base: null };
 
     // When
     const unconfirmed = isUnknownToServer({ base: undefined, items: [item()] });

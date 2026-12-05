@@ -170,6 +170,7 @@ function setup(
     ),
     targetFaces: vi.fn(async () => okResponse<TargetFaceOption[]>([])),
     presets: vi.fn(async () => okResponse<PresetRecord[]>([])),
+    syncGeneration: vi.fn(async () => okResponse<string | null>(null)),
     roundsList: vi.fn(async () =>
       okResponse<ServerRoundsPage>({ rounds: [], hasMore: false }),
     ),
@@ -1121,5 +1122,58 @@ describe("fetchRoundsList", () => {
       reason: "unauthenticated",
     });
     expect(queries.roundsList).not.toHaveBeenCalled();
+  });
+});
+
+describe("fetchSyncGeneration", () => {
+  const generation = "11111111-1111-4111-8111-111111111111";
+
+  it("サインインしている利用者の取得として、サーバーの同期の世代を返す", async () => {
+    // Given
+    const { fetching, readSession } = setup({
+      queries: { syncGeneration: vi.fn(async () => okResponse(generation)) },
+    });
+
+    // When
+    const result = await fetching.fetchSyncGeneration();
+
+    // Then
+    expect(result).toEqual({ status: "ok", data: generation });
+    expect(readSession).toHaveBeenCalled();
+  });
+
+  it("サインインが必要なときは問い合わせずにerrorを返し、問い合わせの失敗は失敗として返す", async () => {
+    // Given
+    const unsigned = setup({ signIn: { status: "unauthenticated" } });
+    const failing = setup({
+      queries: { syncGeneration: vi.fn(async () => commFailure) },
+    });
+
+    // When
+    const signIn = await unsigned.fetching.fetchSyncGeneration();
+    const comm = await failing.fetching.fetchSyncGeneration();
+
+    // Then
+    expect(signIn).toEqual({ status: "error", reason: "unauthenticated" });
+    expect(unsigned.queries.syncGeneration).not.toHaveBeenCalled();
+    expect(comm.status).toBe("error");
+  });
+
+  it("応答が無ければ、FETCH_TIMEOUT_MSで打ち切って失敗を返す", async () => {
+    // Given
+    const { fetching, clock } = setup({
+      queries: { syncGeneration: vi.fn(() => new Promise<never>(() => {})) },
+    });
+    const outcomes: unknown[] = [];
+    void fetching.fetchSyncGeneration().then((r) => outcomes.push(r));
+    await clock.advanceAsync(FETCH_TIMEOUT_MS - 1);
+    const beforeLimit = [...outcomes];
+
+    // When
+    await clock.advanceAsync(1);
+
+    // Then
+    expect(beforeLimit).toEqual([]);
+    expect(outcomes).toEqual([{ status: "error", reason: "failed" }]);
   });
 });

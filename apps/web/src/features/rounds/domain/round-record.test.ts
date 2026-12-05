@@ -7,6 +7,7 @@ import {
   EMPTY_RECORD,
   isStaleFetch,
   markPersisted,
+  markServerCopyStale,
   mergeStored,
   operationsOf,
   outboxOf,
@@ -34,7 +35,11 @@ function row(
 }
 
 function baseAt(startedAt: number, round: number) {
-  return { startedAt, base: roundBase({ revisions: { round } }) };
+  return {
+    startedAt,
+    generation: null,
+    base: roundBase({ revisions: { round } }),
+  };
 }
 
 function group(
@@ -262,10 +267,18 @@ describe("commitFetched", () => {
     record = applySendResults(record, ["a"], [applied(9)]).record;
 
     // When
-    const committed = commitFetched(record, { startedAt: 10, base: null });
+    const committed = commitFetched(record, {
+      startedAt: 10,
+      generation: null,
+      base: null,
+    });
 
     // Then
-    expect(committed.base).toEqual({ startedAt: 10, base: null });
+    expect(committed.base).toEqual({
+      startedAt: 10,
+      generation: null,
+      base: null,
+    });
     expect(ids(committed)).toEqual(["b"]);
   });
 
@@ -294,6 +307,74 @@ describe("commitFetched", () => {
   });
 });
 
+describe("markServerCopyStale", () => {
+  it("ベースを表示用に残して古い写しにし、確定済みの操作だけを外して、保存済みと保存待ちの未確定の操作を残す", () => {
+    // Given
+    const [confirmed, saved, saving] = [op("a"), op("b"), op("c")];
+    let record = commitFetched(savedRecord(confirmed, saved), baseAt(10, 1));
+    record = appendPending(record, saving);
+    record = applySendResults(record, ["a"], [applied(5)]).record;
+
+    // When
+    const stale = markServerCopyStale(record);
+
+    // Then
+    expect(stale.base).toEqual({ ...baseAt(10, 1), stale: true });
+    expect(ids(stale)).toEqual(["b", "c"]);
+    expect(stale.items.map((item) => item.saved)).toEqual([true, false]);
+  });
+
+  it("ベースの無い記録は、ベースを持たないまま、確定済みの操作を外す", () => {
+    // Given
+    let record = savedRecord(op("a"), op("b"));
+    record = applySendResults(record, ["a"], [applied(5)]).record;
+
+    // When
+    const stale = markServerCopyStale(record);
+
+    // Then
+    expect(stale.base).toBeUndefined();
+    expect(ids(stale)).toEqual(["b"]);
+  });
+});
+
+describe("古い写しへの取得の反映", () => {
+  const fetchedAfterRecovery = (startedAt: number, round: number) => ({
+    ...baseAt(startedAt, round),
+    generation: "g2",
+  });
+
+  it("古い写しは、revisionが小さくても、開始時刻が新しい取得に置き換わり、古い写しでなくなる", () => {
+    // Given
+    const record = markServerCopyStale(
+      commitFetched(EMPTY_RECORD, baseAt(10, 9)),
+    );
+
+    // When
+    const committed = commitFetched(record, fetchedAfterRecovery(20, 1));
+    const older = commitFetched(committed, fetchedAfterRecovery(30, 0));
+
+    // Then
+    expect(committed.base).toEqual(fetchedAfterRecovery(20, 1));
+    expect(older).toBe(committed);
+  });
+
+  it("古い写しでも、開始時刻が同じか古い取得は反映しない", () => {
+    // Given
+    const record = markServerCopyStale(
+      commitFetched(EMPTY_RECORD, baseAt(10, 9)),
+    );
+
+    // When
+    const older = isStaleFetch(record, fetchedAfterRecovery(9, 10));
+    const same = isStaleFetch(record, fetchedAfterRecovery(10, 10));
+    const newer = isStaleFetch(record, fetchedAfterRecovery(11, 1));
+
+    // Then
+    expect([older, same, newer]).toEqual([true, true, false]);
+  });
+});
+
 describe("isStaleFetch", () => {
   it("取り込み済みのベースよりrevisionが古い取得だけを、開始時刻が新しくても古いとする", () => {
     // Given
@@ -302,13 +383,19 @@ describe("isStaleFetch", () => {
     // When
     const older = isStaleFetch(record, {
       startedAt: 11,
+      generation: null,
       base: roundBase({ revisions: { round: 2 } }),
     });
     const same = isStaleFetch(record, {
       startedAt: 11,
+      generation: null,
       base: roundBase({ revisions: { round: 3 } }),
     });
-    const marker = isStaleFetch(record, { startedAt: 11, base: null });
+    const marker = isStaleFetch(record, {
+      startedAt: 11,
+      generation: null,
+      base: null,
+    });
     const noBase = isStaleFetch(EMPTY_RECORD, baseAt(1, 1));
 
     // Then

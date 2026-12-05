@@ -28,7 +28,8 @@ aims/
 │   ├── migrations/    # Database migrations
 │   └── tests/         # pgTAP tests
 ├── packages/      # Shared packages (currently empty)
-├── scripts/       # Repository-wide scripts (local setup, backup and restore)
+├── scripts/       # Repository-wide scripts (local setup)
+├── recovery/      # Incident recovery: runbook, specs, scripts, and their tests
 └── .github/       # Issue templates, CI/CD workflows
 ```
 

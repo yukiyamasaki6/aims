@@ -8,9 +8,23 @@ export type RoundBaseRecord = {
   revisions: RoundRevisions;
 };
 
-// 取得の開始時刻を付けたベース。`base`がnullは、サーバーに無い(削除された)ことの印。
+// 取得の開始時刻と、取得した時の同期の世代を付けたベース。`base`がnullは、サーバーに無い(削除された)ことの印。
 // 開始時刻は、古い取得の結果で新しい保存を上書きしないために使う。
-export type RecordBase = { startedAt: number; base: RoundBaseRecord | null };
+// `stale`は古い写し(取得した時の世代が端末の今の世代と違う)の印で、取り直すまで表示に使う。
+export type RecordBase = {
+  startedAt: number;
+  generation: string | null;
+  base: RoundBaseRecord | null;
+  stale?: boolean;
+};
+
+// 今の世代と違う世代で取得したベースに、古い写しの印を付ける。
+export function asOfGeneration(
+  base: RecordBase,
+  generation: string | null,
+): RecordBase {
+  return base.generation === generation ? base : { ...base, stale: true };
+}
 
 // 反映済みの判定が使う、列の1件の項目。
 export type ReflectableEntry = {

@@ -48,6 +48,7 @@ type Responses = {
   rounds: DbResponse | ((roundsQueryIndex: number) => DbResponse);
   target_faces: DbResponse;
   preset_rounds?: DbResponse;
+  sync_generation?: DbResponse;
   rounds_list?: DbResponse;
   distances_list?: DbResponse;
   // 出力の関数(rounds_export、distances_export)の応答。
@@ -65,12 +66,14 @@ function makeDatabase(responses: Responses) {
   const database: DatabaseGateway<RoundsDbSchema> = {
     async select(query) {
       queries.push(query as unknown as Query);
-      if (query.table === "target_faces") return responses.target_faces;
-      if (query.table === "preset_rounds") {
-        return responses.preset_rounds ?? ok(null);
-      }
-      if (query.table === "teams") return responses.teams ?? ok([]);
-      if (query.table === "users") return responses.users ?? ok(null);
+      const others: Record<string, DbResponse> = {
+        target_faces: responses.target_faces,
+        sync_generation: responses.sync_generation ?? ok(null),
+        preset_rounds: responses.preset_rounds ?? ok(null),
+        teams: responses.teams ?? ok([]),
+        users: responses.users ?? ok(null),
+      };
+      if (query.table in others) return others[query.table];
       const source = responses.rounds;
       return typeof source === "function" ? source(roundsCount++) : source;
     },
@@ -1528,6 +1531,48 @@ describe("presets", () => {
     // When
     const first = await comm.createQueries().presets("user-1");
     const second = await errored.createQueries().presets("user-1");
+
+    // Then
+    expect(first).toEqual({ status: "comm-failure" });
+    expect(second).toEqual({ status: "failed" });
+  });
+});
+
+describe("syncGeneration", () => {
+  const generation = "11111111-1111-4111-8111-111111111111";
+  const querying = (response: DbResponse) =>
+    makeDatabase({
+      rounds: ok([]),
+      target_faces: ok([]),
+      sync_generation: response,
+    });
+
+  it("同期の世代の行があればその世代を、行が無ければnullを返し、ラウンドは問い合わせない", async () => {
+    // Given
+    const placed = querying(ok({ generation }));
+    const empty = querying(ok(null));
+
+    // When
+    const first = await placed.createQueries().syncGeneration();
+    const second = await empty.createQueries().syncGeneration();
+
+    // Then
+    expect(first).toEqual({ status: "ok", data: generation });
+    expect(second).toEqual({ status: "ok", data: null });
+    expect(placed.queries.map((query) => query.table)).toEqual([
+      "sync_generation",
+    ]);
+  });
+
+  it("通信の失敗と、表がまだ無いなどのエラー応答は、行が無いことと区別して失敗で返す", async () => {
+    // Given
+    const comm = querying(failed(0));
+    // migrationの適用の前の応答。
+    const missingTable = querying(failed(404, { message: "not found" }));
+
+    // When
+    const first = await comm.createQueries().syncGeneration();
+    const second = await missingTable.createQueries().syncGeneration();
 
     // Then
     expect(first).toEqual({ status: "comm-failure" });

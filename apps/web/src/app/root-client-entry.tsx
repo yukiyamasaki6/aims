@@ -23,6 +23,8 @@ import {
 import { DeleteAccountProvider } from "@/features/auth/ui/delete-account-context";
 import { LinkGoogleProvider } from "@/features/auth/ui/link-google-context";
 import { SessionProvider } from "@/features/auth/ui/session-context";
+import { createFetchNoticeSource } from "@/features/notice/infrastructure/fetch-notice-source";
+import { NoticeBanner } from "@/features/notice/ui/notice-banner";
 import { createUpdateActivation } from "@/features/offline-pwa/application/update-activation";
 import { createBrowserLinkClicks } from "@/features/offline-pwa/infrastructure/browser-link-clicks";
 import { createBrowserServiceWorker } from "@/features/offline-pwa/infrastructure/browser-service-worker";
@@ -90,6 +92,7 @@ import {
 } from "@/lib/page-navigation/infrastructure/router-page-navigation";
 import { createClient } from "@/lib/supabase/infrastructure/client";
 import { createSupabaseDatabase } from "@/lib/supabase/infrastructure/database";
+import { NOTICE_PATH } from "@/routes";
 
 // 入力(認証、識別情報の保存、接続、時計、データベース、遷移)。実行環境の大域の名前に触る実装は、開始の後に初めて触る(事前描画でも生成できる)。
 // routerは画面のパッケージの遷移の部品で、アプリで1つ。
@@ -352,6 +355,7 @@ function composeApp(router: PageRouter) {
     session,
     deleteAccount: composeAccount(inputs, records, session),
     linkGoogle: composeLinkGoogle(inputs),
+    noticeSource: createFetchNoticeSource(NOTICE_PATH),
     teamCommands: composeTeams(inputs),
     roundWindow: records.roundWindow,
     ...composeStores(inputs, records),
@@ -383,9 +387,11 @@ export function RootClientEntry({ children }: { children: ReactNode }) {
               <DeleteAccountProvider deleteAccount={app.deleteAccount}>
                 <LinkGoogleProvider linkGoogle={app.linkGoogle}>
                   <SwUpdateActivator activation={app.swUpdate} />
-                  <TeamCommandsProvider commands={app.teamCommands}>
-                    {children}
-                  </TeamCommandsProvider>
+                  <NoticeBanner source={app.noticeSource}>
+                    <TeamCommandsProvider commands={app.teamCommands}>
+                      {children}
+                    </TeamCommandsProvider>
+                  </NoticeBanner>
                 </LinkGoogleProvider>
               </DeleteAccountProvider>
             </SessionProvider>

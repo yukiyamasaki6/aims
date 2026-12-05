@@ -229,7 +229,11 @@ describe("roundStreamRules.keeps", () => {
 });
 
 describe("isRetainedForRefresh", () => {
-  const baseOf = (startedAt = 1) => ({ startedAt, base: record() });
+  const baseOf = (startedAt = 1) => ({
+    startedAt,
+    generation: null,
+    base: record(),
+  });
 
   it("作成が確定していて、ベースか操作を持つ組は、取得の対象にする", () => {
     // Given
@@ -249,13 +253,38 @@ describe("isRetainedForRefresh", () => {
   it("ベースも操作も無い組と、ベースが削除の印(null)で操作が無い組は、対象にしない", () => {
     // Given
     const empty = { base: undefined, entries: [] };
-    const marker = { base: { startedAt: 1, base: null }, entries: [] };
+    const marker = {
+      base: { startedAt: 1, generation: null, base: null },
+      entries: [],
+    };
 
     // When
     const results = [empty, marker].map(isRetainedForRefresh);
 
     // Then
     expect(results).toEqual([false, false]);
+  });
+
+  it("操作の無い完了のラウンドの古い写しと、削除の印(null)の古い写しも、取り直しの対象にする", () => {
+    // Given
+    const completed = {
+      base: {
+        ...baseOf(),
+        base: record({ status: "completed" }),
+        stale: true,
+      },
+      entries: [],
+    };
+    const marker = {
+      base: { startedAt: 1, generation: null, base: null, stale: true },
+      entries: [],
+    };
+
+    // When
+    const results = [completed, marker].map(isRetainedForRefresh);
+
+    // Then
+    expect(results).toEqual([true, true]);
   });
 
   it("確定していない作成を含む組は、サーバーにまだ無いため対象にしない。確定した作成は対象にする", () => {

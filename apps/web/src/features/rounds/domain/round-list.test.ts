@@ -66,14 +66,22 @@ describe("localRoundsList", () => {
       [
         "r-active",
         {
-          base: { startedAt: 1, base: roundBase({ name: "午前" }) },
+          base: {
+            startedAt: 1,
+            generation: null,
+            base: roundBase({ name: "午前" }),
+          },
           operations: [],
         },
       ],
       [
         "r-done",
         {
-          base: { startedAt: 1, base: roundBase({ status: "completed" }) },
+          base: {
+            startedAt: 1,
+            generation: null,
+            base: roundBase({ status: "completed" }),
+          },
           operations: [],
         },
       ],
@@ -109,12 +117,19 @@ describe("localRoundsList", () => {
     const owned = roundBase({ name: "自分" });
     const teammate = roundBase({ name: "仲間" });
     const snapshots = new Map([
-      ["r-owned", { base: { startedAt: 1, base: owned }, operations: [] }],
+      [
+        "r-owned",
+        {
+          base: { startedAt: 1, generation: null, base: owned },
+          operations: [],
+        },
+      ],
       [
         "r-teammate",
         {
           base: {
             startedAt: 1,
+            generation: null,
             base: {
               ...teammate,
               tables: {
@@ -153,7 +168,11 @@ describe("localRoundsList", () => {
         [
           "r-1",
           {
-            base: { startedAt: 1, base: roundBase({ owners }) },
+            base: {
+              startedAt: 1,
+              generation: null,
+              base: roundBase({ owners }),
+            },
             operations: [],
           },
         ],
