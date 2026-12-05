@@ -240,7 +240,7 @@ enabled = false
 # 本番・プレビュー用の上書き（上のルート値はローカル用）。
 # supabase config pushは認証などの設定を反映する。db.vaultはconfig pushでは反映されず、supabase db reset --remoteや未適用のmigrationがあるsupabase db pushなどで反映される。
 [remotes.production]
-project_id = "lsqbiaosjkcwntewjhzv"
+project_id = "komicoudkmjkjjsibxfj"
 
 [remotes.production.auth]
 site_url = "https://aims-archery.com"
