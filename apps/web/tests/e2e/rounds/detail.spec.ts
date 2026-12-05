@@ -206,7 +206,7 @@ test("他の端末で記録した入力中のラウンドは、オンライン�
   await first.page.goto("/rounds");
   await waitForHydration(first.page);
   await waitForServiceWorkerControl(first.page);
-  await expectRoundBasesFetched(first.page, { roundId });
+  await expectRoundBasesFetched(first.page, { roundIds: [roundId] });
 
   // ブラウザを開き直してオフラインにし、一度も開いていないラウンドを開く。
   await profile.close();
@@ -238,7 +238,7 @@ test("端末の内容で表示しているラウンドが、他の端末で削�
     distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
   });
   await page.goto("/rounds");
-  await expectRoundBasesFetched(page, { roundId });
+  await expectRoundBasesFetched(page, { roundIds: [roundId] });
 
   // 他の端末がラウンドを削除した後に、取得が保留された状態で詳細を開き、端末の内容でラウンドが表示されることを確かめる。
   const { supabase } = await openOtherDevice(getSharedEmail(), SHARED_PASSWORD);

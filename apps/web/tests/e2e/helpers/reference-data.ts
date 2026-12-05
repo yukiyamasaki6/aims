@@ -70,18 +70,22 @@ function targetFacesSaved(page: Page): Promise<boolean> {
   );
 }
 
-// ラウンドのベースが端末の保存(IndexedDBの`aims-sync`の`bases`)にあるか。ベースの保存のキーは[利用者, 列のID]。
-function roundBaseSaved(page: Page, roundId: string): Promise<boolean> {
+// 渡したラウンドのうち、ベースが端末の保存(IndexedDBの`aims-sync`の`bases`)にないもののID。ベースの保存のキーは[利用者, 列のID]。
+// 読み取りは呼ぶたびにDBを開いてトランザクションを作り、アプリの保存の間に挟まって保存を遅らせるため、複数のラウンドは1回の読み取りで確かめる。
+function roundIdsWithoutBase(
+  page: Page,
+  roundIds: readonly string[],
+): Promise<string[]> {
   return page.evaluate(
-    (streamId) =>
-      new Promise<boolean>((resolve, reject) => {
+    (ids) =>
+      new Promise<string[]>((resolve, reject) => {
         const open = indexedDB.open("aims-sync");
         open.onerror = () => reject(open.error);
         open.onsuccess = () => {
           const db = open.result;
           if (!db.objectStoreNames.contains("bases")) {
             db.close();
-            resolve(false);
+            resolve(ids);
             return;
           }
           const request = db
@@ -94,27 +98,32 @@ function roundBaseSaved(page: Page, roundId: string): Promise<boolean> {
           };
           request.onsuccess = () => {
             db.close();
-            resolve(
-              request.result.some(
-                (key) => Array.isArray(key) && key[1] === streamId,
-              ),
+            const saved = new Set(
+              request.result.map((key) => Array.isArray(key) && key[1]),
             );
+            resolve(ids.filter((id) => !saved.has(`round:${id}`)));
           };
         };
       }),
-    `round:${roundId}`,
+    [...roundIds],
   );
 }
 
-// 端末への取得の完了は、端末の保存への書き込みで確かめる。的の一覧が保存されるまで待ち、roundIdを渡したときは、そのラウンドのベースが保存されるまで待つ。
-// 的の一覧は`/rounds/new`の取得でも保存されるため、ラウンドのベースに頼るテストはroundIdを渡す。
+// 端末への取得の完了は、端末の保存への書き込みで確かめる。的の一覧が保存されるまで待ち、roundIdsを渡したときは、その全てのラウンドのベースが保存されるまで待つ。
+// 的の一覧は`/rounds/new`の取得でも保存されるため、ラウンドのベースに頼るテストはroundIdsを渡す。
+// timeoutは、ベースの保存を待つ上限(既定はexpectの既定)。
 export async function expectRoundBasesFetched(
   page: Page,
-  { roundId }: { roundId?: string } = {},
+  {
+    roundIds = [],
+    timeout,
+  }: { roundIds?: readonly string[]; timeout?: number } = {},
 ) {
   await expect.poll(() => targetFacesSaved(page)).toBe(true);
-  if (roundId !== undefined) {
-    await expect.poll(() => roundBaseSaved(page, roundId)).toBe(true);
+  if (roundIds.length > 0) {
+    await expect
+      .poll(() => roundIdsWithoutBase(page, roundIds), { timeout })
+      .toEqual([]);
   }
 }
 

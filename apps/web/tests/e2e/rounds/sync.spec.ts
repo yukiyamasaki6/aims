@@ -851,9 +851,11 @@ async function refetchAfterOtherDeviceCompletes(
 
   // ホームを開き、対象の全てのラウンドを端末の保存に持たせる。
   await page.goto("/rounds");
-  for (const round of held) {
-    await expectRoundBasesFetched(page, { roundId: round.id });
-  }
+  // ベースは1件ずつ保存され、件数に比例して時間がかかるため(101件で数秒)、上限をexpectの既定より延ばす。
+  await expectRoundBasesFetched(page, {
+    roundIds: held.map((round) => round.id),
+    timeout: 15_000,
+  });
 
   // 主端末をアプリの外へ移し、別端末で対象を完了にして、入力中のラウンドを作る。
   await page.goto("about:blank");

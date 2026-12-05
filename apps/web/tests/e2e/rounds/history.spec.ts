@@ -874,7 +874,7 @@ test.describe("履歴", () => {
     await waitForHydration(page);
     await waitForServiceWorkerControl(page);
     await expect(page.getByTestId("distance-summary-1")).toBeVisible();
-    await expectRoundBasesFetched(page, { roundId: completingId });
+    await expectRoundBasesFetched(page, { roundIds: [completingId] });
     await expect(page.getByTestId("complete-round-button")).toBeEnabled();
     await goOffline(context);
     await page.getByTestId("complete-round-button").click();
