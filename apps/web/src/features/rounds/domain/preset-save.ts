@@ -31,7 +31,7 @@ export type PresetToSaveResult =
   | { type: "valid"; preset: PresetToSave }
   | { type: "invalid"; error: "nameTooLong" | "noDistances" };
 
-// プリセット保存ダイアログの名前欄プレースホルダー（自動生成の候補名）。
+// プリセット保存のパネルの名前欄プレースホルダー（自動生成の候補名）。
 // ラウンド名が設定されている場合は、こちらではなくラウンド名自体を名前欄に事前入力するため、ここは距離構成のみのフォールバックでよい。
 export function generatePresetName(distances: Distance[]): string {
   return [...distances]

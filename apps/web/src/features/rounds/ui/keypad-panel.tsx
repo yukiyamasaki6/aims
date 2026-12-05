@@ -14,7 +14,7 @@ import { KeypadTopRow } from "./keypad-top-row";
 // されない。マウント中は閉じていても描画する）ため、ここにモバイル向けの分岐は一切持たない。
 // レフトパネルとの違いは、閉じた際にレフトパネルのアイコン帯（md:w-14）の
 // ような常設の再表示導線を持たず、幅0で完全に見えなくなる点（再表示は
-// 玉と空白を押す側の責務）。
+// マスを押す側の責務）。
 export function KeypadPanel({
   open,
   onNodeChange,

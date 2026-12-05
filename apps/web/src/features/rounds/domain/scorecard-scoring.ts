@@ -31,9 +31,10 @@ type TopScoreSummary = {
   secondCount: number;
 };
 
-// 合計点と、集計できる場合の最高点数などの本数。
+// 合計点、入力済みの矢1本あたりの平均点と、集計できる場合の最高点数などの本数。
 export type ScoreSummary = {
   total: number;
+  average: number | null;
   topScores: TopScoreSummary | null;
 };
 
@@ -191,8 +192,10 @@ function sumScores(shots: Shot[]): number {
 }
 
 function summarize(rule: TopScoreRule | null, shots: Shot[]): ScoreSummary {
+  const total = sumScores(shots);
   return {
-    total: sumScores(shots),
+    total,
+    average: shots.length > 0 ? total / shots.length : null,
     topScores: rule ? countTopScores(rule, shots) : null,
   };
 }

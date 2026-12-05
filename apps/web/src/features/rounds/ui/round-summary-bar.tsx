@@ -1,5 +1,6 @@
 import { useTranslations } from "next-intl";
 import type { summarizeRound } from "../domain/scorecard-scoring";
+import { formatAverage } from "./format-average";
 
 // 合計バー。
 // position: stickyは直接の親の高さの範囲でしか張り付かないため、
@@ -27,9 +28,17 @@ export function RoundSummaryBar({
     <div
       data-testid="round-summary"
       data-sticky-inset
-      className="-mt-6 sticky top-0 z-20 flex items-baseline justify-end gap-2 rounded-b-xl border bg-card px-3 py-2 shadow-sm [clip-path:inset(0_-8px_-8px_-8px)]"
+      className="-mt-6 sticky top-0 z-20 grid grid-cols-3 items-baseline gap-2 text-center rounded-b-xl border bg-card px-3 py-2 shadow-sm [clip-path:inset(0_-8px_-8px_-8px)]"
     >
-      <div className="flex items-baseline gap-2">
+      <span className="font-heading text-lg font-semibold">
+        {t("scoreAverage", {
+          average: formatAverage(roundSummary.average),
+        })}
+      </span>
+      <span className="font-heading text-lg font-semibold">
+        {t("roundTotal", { total: String(roundSummary.total) })}
+      </span>
+      <div>
         {roundSummary.topScores && (
           <span
             data-testid="round-top-scores"
@@ -43,9 +52,6 @@ export function RoundSummaryBar({
             })}
           </span>
         )}
-        <span className="font-heading text-lg font-semibold">
-          {t("roundTotal", { total: String(roundSummary.total) })}
-        </span>
       </div>
     </div>
   );

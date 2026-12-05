@@ -7,7 +7,7 @@ import { NAME_MAX_LENGTH } from "../domain/round-constants";
 import type { SyncOperation } from "../domain/sync-events";
 import { useRoundProcedures } from "./rounds-context";
 
-// 箱の左を、ヘッダーのタイトルの左の余白(6px)のうち3pxだけ左へ出す。残る3pxは、入力欄のフォーカスの縁(3px)がタイトルの枠で切れない余裕である。「戻る」の文字の右端から名前の文字の左端までは、間隔2px+余白6px-3px+箱の左の余白と枠線6px＝11pxで、アイコンと同じ約10pxになる。
+// 箱の左を、ヘッダーのタイトルの左の余白(6px)のうち3pxだけ左へ出す。残る3pxは、入力欄のフォーカスの縁(3px)がタイトルの枠で切れない余裕である。
 const NAME_OFFSET = "-ml-[3px]";
 
 // ヘッダーのラウンド名。表示と編集は共有の部品が持ち、編集を始めたときの名前と異なる確定のときだけ、操作を積む。

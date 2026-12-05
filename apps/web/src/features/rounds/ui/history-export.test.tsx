@@ -26,6 +26,7 @@ import {
 } from "../application/round-fetching";
 import type { FetchResult } from "../domain/fetch-status";
 import {
+  DEFAULT_HISTORY_INPUT,
   DEFAULT_HISTORY_VIEW_STATE,
   type HistoryCondition,
   type HistoryUnit,
@@ -256,11 +257,16 @@ async function openDialog(user: User) {
   return screen.findByRole("dialog", { name: roundsText("exportAction") });
 }
 
+// 出力のパネル。名前付きのポップアップとして`dialog`の役割を持つ。
 function dialog() {
   return screen.getByRole("dialog", { name: roundsText("exportAction") });
 }
 
-// ダイアログのボタンは出力ボタンだけで、名前は処理中に進捗になる。
+function queryDialog() {
+  return screen.queryByRole("dialog", { name: roundsText("exportAction") });
+}
+
+// パネルのボタンは出力ボタンだけで、名前は処理中に進捗になる。
 function runButton() {
   return within(dialog()).getByRole("button");
 }
@@ -271,11 +277,12 @@ function disabledOfButton(name: string) {
   return button?.getAttribute("aria-disabled") ?? null;
 }
 
+// 出力を押す。押すとパネルは閉じる。
 async function pressRun(user: User) {
   await user.click(runButton());
 }
 
-// 一覧を表示してダイアログを開く。
+// 一覧を表示してパネルを開く。
 async function openExport() {
   const view = await openHistory();
   await openDialog(view.user);
@@ -284,21 +291,23 @@ async function openExport() {
 
 async function closeDialog(user: User) {
   await user.keyboard("{Escape}");
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(queryDialog()).toBeNull());
 }
 
 const statusText = () => within(dialog()).getByRole("status").textContent;
 
-// 開いた直後と処理中の、ボタンを除くダイアログの文言。
-const BASE_TEXT =
-  "CSV出力フィルターに一致する全ての記録を、CSVファイルで出力します。画面を閉じると出力は停止されます。";
+// 結果か理由が出るまで待つ。失敗と0件はパネルが自動で開く。
+async function waitForStatus(message: string) {
+  await waitFor(() => expect(statusText()).toBe(message));
+}
 
-// 終了後の表示。結果か理由の文言は状態の領域だけにあり、進捗はどこにも無く、ボタンは押せる「出力」である。
+// 終了後の表示。結果か理由の文言は状態の領域だけにあり、進捗はどこにも無く、ボタンは押せる「CSVで出力」である。
 function expectFinished(message: string) {
   expect(statusText()).toBe(message);
   expect(document.body.textContent?.split(message)).toHaveLength(2);
   expect(document.body.textContent).not.toContain("%");
-  expect(disabledOfButton("出力")).toBe("false");
+  expect(trigger()).not.toHaveAttribute("aria-describedby");
+  expect(disabledOfButton(roundsText("exportRun"))).toBe("false");
 }
 
 // 出力の次の問い合わせを保留にする。
@@ -337,8 +346,33 @@ async function deleteFromCard(user: User, roundName: string) {
   await waitFor(() => expect(screen.queryByText(roundName)).toBeNull());
 }
 
+// 屋外に絞った条件を記憶から読み、条件のタグを1つ持つ一覧にする。
+function rememberOutdoorCondition() {
+  fakeProcedures.historyViewMemory = createFakeHistoryViewMemory({
+    input: { ...DEFAULT_HISTORY_INPUT, format: "outdoor" },
+  }).memory;
+  installExport();
+}
+
+// 屋外の条件のタグの「×」を押して、条件を外す。
+async function removeOutdoorTag(user: User) {
+  await user.click(
+    screen.getByRole("button", {
+      name: roundsText("historyTagRemove", {
+        tag: roundsText("formatOption.outdoor"),
+      }),
+    }),
+  );
+  await act(async () => {});
+}
+
+// 一覧が最後に取得した条件の種別。条件を外したことが一覧へ届いたかを見る。
+function lastListedFormat() {
+  return screenList.store.loadList.mock.lastCall?.[0].format;
+}
+
 describe("点数一覧のCSV出力", () => {
-  describe("操作とダイアログ", () => {
+  describe("操作とパネル", () => {
     it("条件を読み終えると、名前が「CSV出力」のボタンを出し、読み込み前の枠には出さない", async () => {
       // Given
       const loading = Promise.withResolvers<void>();
@@ -358,7 +392,7 @@ describe("点数一覧のCSV出力", () => {
       expect(await screen.findByRole("button", { name })).toBeInTheDocument();
     });
 
-    it("開くと、説明と注意と出力ボタンと、空の状態の領域だけを示す(文言)", async () => {
+    it("開くと、説明と「CSVで出力」のボタンと、空の状態の領域だけを示し、停止の注意は示さない(文言)", async () => {
       // Given
       const { user } = await openHistory();
 
@@ -367,19 +401,40 @@ describe("点数一覧のCSV出力", () => {
 
       // Then
       const opened = await screen.findByRole("dialog", { name: "CSV出力" });
-      expect(opened.textContent).toBe(`${BASE_TEXT}出力`);
+      expect(opened.textContent).toBe(
+        "CSV出力該当する記録をダウンロードします。CSVで出力",
+      );
       expect(within(opened).getByRole("status")).toBeEmptyDOMElement();
     });
 
-    it("出力中は押せないボタンに「出力（0%）」を示し、重ねて押しても保存は1回である(文言)", async () => {
+    it("出力を押すと、パネルを閉じ、トリガーは名前「CSV出力」のまま、説明に「出力（0%）」を持つ(文言)", async () => {
       // Given
-      const pending = holdExport();
+      holdExport();
       const { user } = await openExport();
 
       // When
       await pressRun(user);
+
+      // Then
+      await waitFor(() => expect(queryDialog()).toBeNull());
+      expect(trigger()).toHaveAccessibleName("CSV出力");
+      expect(trigger()).toHaveAccessibleDescription("出力（0%）");
+      expect(downloads.saved).toEqual([]);
+    });
+
+    it("出力中に開き直すと、ボタンは押せない進捗の表示で、押しても取得と保存は増えない", async () => {
+      // Given
+      const pending = holdExport();
+      const { user } = await openExport();
       await pressRun(user);
-      const during = [disabledOfButton("出力（0%）"), statusText()];
+      await openDialog(user);
+
+      // When
+      await pressRun(user);
+      const during = [
+        disabledOfButton(roundsText("exportProgress", { percent: "0" })),
+        statusText(),
+      ];
       await release(pending, firstPage());
 
       // Then
@@ -387,10 +442,32 @@ describe("点数一覧のCSV出力", () => {
       expect(exportPage).toHaveBeenCalledTimes(1);
       expect(downloads.saved).toHaveLength(1);
     });
+
+    it("出力中にパネルを開いて閉じても、出力を続けて1回保存する", async () => {
+      // Given
+      const pending = holdExport();
+      const { user } = await openExport();
+      await pressRun(user);
+      await openDialog(user);
+
+      // When
+      await closeDialog(user);
+      await release(pending, firstPage());
+
+      // Then
+      await waitFor(() => expect(downloads.saved).toHaveLength(1));
+      expect(exportPage).toHaveBeenCalledTimes(1);
+      expect(csvColumn(await savedText(), "name")).toEqual([
+        "午前練習",
+        "午前練習",
+        "午後練習",
+        "午後練習",
+      ]);
+    });
   });
 
   describe("進捗と結果", () => {
-    it("進捗は出力ボタンの文言だけで進み、状態の領域は空で、保存はまだしない(文言)", async () => {
+    it("進捗はトリガーの説明の割合だけで進み、パネルは閉じたまま、保存はまだしない", async () => {
       // Given
       exportItems = manyItems(1201);
       const holds = [
@@ -405,22 +482,21 @@ describe("点数一覧のCSV出力", () => {
         });
       }
       const { user } = await openExport();
-      const seen: Record<"button" | "dialog" | "status", string>[] = [];
+      const seen: string[] = [];
       const saved: number[] = [];
+      const opened: boolean[] = [];
 
       // When
       await pressRun(user);
       for (const hold of holds) {
         await act(() => clock.advanceAsync(0));
-        const button = within(dialog()).getByRole("button", {
-          name: /^出力（\d+%）$/,
-        });
-        seen.push({
-          button: button.textContent ?? "",
-          dialog: dialog().textContent ?? "",
-          status: statusText() ?? "",
-        });
+        seen.push(
+          document.getElementById(
+            trigger().getAttribute("aria-describedby") ?? "",
+          )?.textContent ?? "",
+        );
         saved.push(downloads.saved.length);
+        opened.push(queryDialog() !== null);
         await act(async () => {
           hold.resolve();
           await clock.advanceAsync(0);
@@ -429,21 +505,21 @@ describe("点数一覧のCSV出力", () => {
 
       // Then
       expect(saved).toEqual([0, 0]);
-      // ダイアログの文言はボタンの進捗だけが増えるため、件数も完了の文言もない。
-      for (const at of seen) {
-        expect(at.status).toBe("");
-        expect(at.dialog).toBe(`${BASE_TEXT}${at.button}`);
-      }
-      const [first, second] = seen.map((at) =>
-        Number(at.button.match(/\d+/)?.[0]),
-      );
+      expect(opened).toEqual([false, false]);
+      const [first, second] = seen.map((text) => {
+        const percent = Number(text.match(/\d+/)?.[0]);
+        expect(text).toBe(
+          roundsText("exportProgress", { percent: String(percent) }),
+        );
+        return percent;
+      });
       expect(first).toBeGreaterThan(0);
       expect(second).toBeGreaterThan(first);
       expect(second).toBeLessThan(100);
       await waitFor(() => expect(downloads.saved).toHaveLength(1));
     });
 
-    it("完了すると、保存を渡した時点の端末の日時の名前で22列のCSVを保存し、進捗を消して完了を示す(文言)", async () => {
+    it("閉じたまま完了すると、パネルを開かず、保存を渡した時点の端末の日時の名前で22列のCSVを1回保存する", async () => {
       // Given
       const vertical = seedTargetFace("A13");
       const field = exportItem("round-field", {
@@ -483,11 +559,10 @@ describe("点数一覧のCSV出力", () => {
       });
 
       // Then
-      await waitFor(() => expect(statusText()).toBe("出力が完了しました。"));
-      expectFinished("出力が完了しました。");
-      expect(downloads.saved).toHaveLength(1);
+      await waitFor(() => expect(downloads.saved).toHaveLength(1));
+      expect(queryDialog()).toBeNull();
+      expect(trigger()).not.toHaveAttribute("aria-describedby");
       const [saved] = downloads.saved;
-      expect(saved.textAtSave).not.toContain("出力が完了しました。");
       expect(saved.name).toBe("aims_scores_20270102_000405.csv");
       expect(saved.blob.type).toBe("text/csv;charset=utf-8");
       expect([...(await bytesOf(saved.blob)).slice(0, 3)]).toEqual([
@@ -506,21 +581,78 @@ describe("点数一覧のCSV出力", () => {
       ]);
     });
 
-    it("対象0件は保存せず、進捗を消して0件を示し、完了の文言は示さない(文言)", async () => {
+    it("閉じている間に完了した出力は、次に開いたパネルに完了を示す(文言)", async () => {
+      // Given
+      const { user } = await openExport();
+      await pressRun(user);
+      await waitFor(() => expect(downloads.saved).toHaveLength(1));
+
+      // When
+      await openDialog(user);
+
+      // Then
+      expectFinished("出力が完了しました。");
+      expect(downloads.saved).toHaveLength(1);
+    });
+
+    it.each<[string, HistoryUnit]>([
+      ["ラウンド単位", "round"],
+      ["距離単位", "distance"],
+    ])(
+      "%sの対象0件は保存せず、パネルを自動で開いて「該当する記録がありません。」を示し、完了の文言は示さない(文言)",
+      async (_, unit) => {
+        // Given
+        fakeProcedures.historyViewMemory = createFakeHistoryViewMemory({
+          input: { ...DEFAULT_HISTORY_INPUT, unit },
+        }).memory;
+        installExport();
+        exportItems = [];
+        const { user } = await openExport();
+
+        // When
+        await pressRun(user);
+
+        // Then
+        await waitForStatus("該当する記録がありません。");
+        expectFinished("該当する記録がありません。");
+        expect(document.body.textContent).not.toContain("出力が完了しました。");
+        expect(downloads.saved).toEqual([]);
+      },
+    );
+
+    it("出力の後に一覧の別の操作へフォーカスを移していると、0件でパネルを自動で開いても、フォーカスはその操作のまま", async () => {
+      // Given
+      exportItems = [];
+      const pending = holdExport();
+      const { user } = await openExport();
+      await pressRun(user);
+      const filter = screen.getByRole("button", {
+        name: roundsText("historyFilterTitle"),
+      });
+      act(() => filter.focus());
+
+      // When
+      await release(pending, firstPage());
+
+      // Then
+      await waitForStatus(roundsText("exportEmpty"));
+      expect(filter).toHaveFocus();
+    });
+
+    it("0件を示したパネルを閉じると結果を破棄し、次に開くと状態の領域は空で、ボタンは押せる「CSVで出力」である", async () => {
       // Given
       exportItems = [];
       const { user } = await openExport();
+      await pressRun(user);
+      await waitForStatus(roundsText("exportEmpty"));
+      await closeDialog(user);
 
       // When
-      await pressRun(user);
+      await openDialog(user);
 
       // Then
-      await waitFor(() =>
-        expect(statusText()).toBe("フィルターに一致する記録がありません。"),
-      );
-      expectFinished("フィルターに一致する記録がありません。");
-      expect(document.body.textContent).not.toContain("出力が完了しました。");
-      expect(downloads.saved).toEqual([]);
+      expect(within(dialog()).getByRole("status")).toBeEmptyDOMElement();
+      expect(disabledOfButton(roundsText("exportRun"))).toBe("false");
     });
 
     it("保存に使ったURLは、保存へ渡す時点では解放せず、後で解放する", async () => {
@@ -542,6 +674,50 @@ describe("点数一覧のCSV出力", () => {
       // Then
       expect(saved.revokedAtSave).toBe(false);
       expect(downloads.isRevoked(saved.url)).toBe(true);
+    });
+  });
+
+  describe("開始時の条件", () => {
+    it("屋外に絞って出力を始めた後に条件のタグで絞り込みを外しても、続きは開始時の条件で取得し、1回保存する", async () => {
+      // Given
+      rememberOutdoorCondition();
+      exportItems = manyItems(501);
+      exportPage.mockImplementationOnce(answer);
+      const pending = holdExport();
+      const { user } = await openExport();
+      await pressRun(user);
+      await waitFor(() => expect(exportPage).toHaveBeenCalledTimes(2));
+      const request = exportPage.mock.calls[1][0];
+
+      // When
+      await removeOutdoorTag(user);
+      await release(pending, respond(request));
+
+      // Then
+      await waitFor(() => expect(downloads.saved).toHaveLength(1));
+      expect(lastListedFormat()).toBeNull();
+      expect(
+        exportPage.mock.calls.map(([{ condition }]) => condition.format),
+      ).toEqual(["outdoor", "outdoor"]);
+      expect(csvColumn(await savedText(), "name")).toHaveLength(501 * 2);
+    });
+
+    // 自動で開いた0件・失敗のパネルの外でタグを押すと、閉じる操作として結果を破棄する。条件の変更だけによる破棄が無いことは、閉じたまま終わる完了で確かめる。
+    it("屋外に絞った出力が閉じたまま完了した後に条件のタグで絞り込みを外しても、次に開いたパネルに完了を示す", async () => {
+      // Given
+      rememberOutdoorCondition();
+      const { user } = await openExport();
+      await pressRun(user);
+      await waitFor(() => expect(downloads.saved).toHaveLength(1));
+      await removeOutdoorTag(user);
+      await waitFor(() => expect(lastListedFormat()).toBeNull());
+
+      // When
+      await openDialog(user);
+
+      // Then
+      expect(statusText()).toBe(roundsText("exportComplete"));
+      expect(downloads.saved).toHaveLength(1);
     });
   });
 
@@ -569,7 +745,7 @@ describe("点数一覧のCSV出力", () => {
         "出力に失敗しました。",
       ],
     ])(
-      "続きの取得が%sなら、保存せず、進捗を消して理由を示す(文言)",
+      "続きの取得が%sなら、保存せず、パネルを自動で開いて理由を示す(文言)",
       async (_, fail, message) => {
         // Given
         exportItems = manyItems(501);
@@ -580,14 +756,14 @@ describe("点数一覧のCSV出力", () => {
         await pressRun(user);
 
         // Then
-        await waitFor(() => expect(statusText()).toBe(message));
+        await waitForStatus(message);
         expectFinished(message);
         expect(exportPage).toHaveBeenCalledTimes(2);
         expect(downloads.saved).toEqual([]);
       },
     );
 
-    it("点数一覧の先頭のページの取得中の「出力」は失敗にして保存しない", async () => {
+    it("点数一覧の先頭のページの取得中の出力は失敗にして保存せず、パネルを自動で開いて示す", async () => {
       // Given
       screenList.store.loadList.mockReturnValue(new Promise(() => {}));
       const user = userEvent.setup();
@@ -598,9 +774,7 @@ describe("点数一覧のCSV出力", () => {
       await pressRun(user);
 
       // Then
-      await waitFor(() =>
-        expect(statusText()).toBe(roundsText("exportFailed")),
-      );
+      await waitForStatus(roundsText("exportFailed"));
       expect(downloads.saved).toEqual([]);
     });
   });
@@ -640,7 +814,7 @@ describe("点数一覧のCSV出力", () => {
       await pressRun(user);
 
       // Then
-      await within(dialog()).findByText(roundsText("exportComplete"));
+      await waitFor(() => expect(downloads.saved).toHaveLength(1));
       expect(csvColumn(await savedText(), "name")).toEqual([
         "午後練習",
         "午後練習",
@@ -648,68 +822,7 @@ describe("点数一覧のCSV出力", () => {
     });
   });
 
-  describe("中止", () => {
-    it.each([
-      ["初回", 0],
-      ["続き", 1],
-    ])(
-      "%sの取得中に閉じると、保存せず次の取得をせず、開き直すと出力前である",
-      async (_, answered) => {
-        // Given
-        exportItems = manyItems(1001);
-        if (answered === 1) exportPage.mockImplementationOnce(answer);
-        const pending = holdExport();
-        const { user } = await openExport();
-        await pressRun(user);
-        const request = exportPage.mock.calls[answered][0];
-
-        // When
-        await closeDialog(user);
-        await release(pending, respond(request));
-        await openDialog(user);
-
-        // Then
-        expect(exportPage).toHaveBeenCalledTimes(answered + 1);
-        expect(downloads.saved).toEqual([]);
-        expect(statusText()).toBe("");
-        expect(disabledOfButton(roundsText("exportRun"))).toBe("false");
-      },
-    );
-
-    it("中止した出力の結果は、新しい出力に反映せず、新しい結果だけを保存する", async () => {
-      // Given
-      const old = holdExport();
-      const { user } = await openExport();
-      await pressRun(user);
-      await closeDialog(user);
-      await openDialog(user);
-      const current = holdExport();
-      await pressRun(user);
-
-      // When
-      await release(old, {
-        status: "ok",
-        data: { ids: [MORNING.roundId], items: [MORNING] },
-      });
-      const afterOld = [
-        disabledOfButton(roundsText("exportProgress", { percent: "0" })),
-        statusText(),
-        downloads.saved.length,
-      ];
-      await release(current, {
-        status: "ok",
-        data: { ids: [EVENING.roundId], items: [EVENING] },
-      });
-
-      // Then
-      expect(afterOld).toEqual(["true", "", 0]);
-      expect(downloads.saved).toHaveLength(1);
-      expect(csvColumn(await savedText(), "name")).toEqual([
-        "午後練習",
-        "午後練習",
-      ]);
-    });
-
+  describe("画面を離れる", () => {
     it("出力中に画面を離れると、保存せず次の取得をしない", async () => {
       // Given
       exportItems = manyItems(501);

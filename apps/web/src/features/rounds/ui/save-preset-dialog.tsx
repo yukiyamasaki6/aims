@@ -1,17 +1,15 @@
 "use client";
 
-import { Save } from "lucide-react";
+import { Popover } from "@base-ui/react/popover";
 import { useTranslations } from "next-intl";
 import { type Dispatch, type SetStateAction, useState } from "react";
-import { BusyButton } from "@/components/ui/busy-button";
-import { buttonVariants } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
 import { generatePresetName } from "../domain/preset-save";
 import { compareDistancePosition } from "../domain/scorecard-scoring";
 import type { Distance } from "../domain/scorecard-types";
 import { lookupTargetFace, type TargetFaceOption } from "../domain/target-face";
+import { HeaderPanel, HeaderPanelScrollArea } from "./header-panel";
 import { PresetInfo } from "./preset-info";
 import { useRoundProcedures } from "./rounds-context";
 import {
@@ -40,36 +38,42 @@ export function SavePresetDialog({
   const [state, setState] = useState(CLOSED_PRESET_DIALOG);
 
   async function handleSave() {
-    const start = startPresetSave(state, { format, bowType, distances });
-    if (start.type === "busy") return;
-    setState(start.state);
+    const source = { format, bowType, distances };
+    const start = startPresetSave(state, source);
+    // 描画の後に届いた結果を失わないよう、状態は最新の値から作る。
+    setState((prev) => startPresetSave(prev, source).state);
     if (start.type === "invalid") return;
 
     const result = await presetSaving.savePreset(start.preset);
-    setState((prev) => finishPresetSave(prev, result));
+    setState((prev) => finishPresetSave(prev, state.name, result));
   }
 
+  // 背景を暗くしないポップオーバーで出す。modalにせず、開いている間も外側を操作できる。外側を押すと、閉じると同時に押した対象の操作も行う。保存を始めると閉じ、保存中もいつでも開閉と保存ができる。失敗したときだけ自動で開く。
   return (
-    <Dialog
+    <Popover.Root
       open={state.open}
-      onOpenChange={(open) =>
-        setState((prev) => changePresetDialogOpen(prev, open, roundName))
-      }
+      onOpenChange={(open, details) => {
+        // 示していない失敗がある間は、フォーカスの移動では閉じない。外側のボタンを押すと、閉じる要求がフォーカスの移動と押下の2回届き、次の失敗を示した直後に閉じて見逃すため。
+        if (details.reason === "focus-out" && state.unshown.length > 0) {
+          details.cancel();
+          return;
+        }
+        setState((prev) => changePresetDialogOpen(prev, open, roundName));
+      }}
     >
-      {/* ヘッダーの幅を抑えるため、見える表示は保存の図柄と「プリセット」にする。 */}
-      <DialogTrigger
+      {/* ヘッダーの幅を抑えるため、見える表示は「プリセット」にする。背景と枠の無い文字にし、ヘッダーのほかの操作と同じく、hoverの変化は持たず、フォーカス表示はブラウザの既定を使う。 */}
+      <Popover.Trigger
         data-testid="save-as-preset-trigger"
         aria-label={t("presetSaveTrigger")}
-        className={cn(
-          buttonVariants({ variant: "default", size: "sm" }),
-          "mx-1 px-1.5",
-        )}
+        className="mx-1 inline-flex h-7 shrink-0 cursor-pointer select-none items-center whitespace-nowrap px-[7px] font-medium text-[0.8rem] text-foreground"
       >
-        {/* 図柄の見た目の高さを、文字の高さにそろえる(16pxの図柄の描画は約13px)。 */}
-        <Save className="size-4" />
         {t("presetSaveTriggerShort")}
-      </DialogTrigger>
-      <DialogContent>
+      </Popover.Trigger>
+      {/* 保存の失敗は送信の後に自動で開くため、そのエラーを持って開くときは、フォーカスを移さない。 */}
+      <HeaderPanel
+        className="gap-3"
+        keepFocus={state.error !== null && state.error !== "nameTooLong"}
+      >
         <PresetDialogBody
           state={state}
           setState={setState}
@@ -79,8 +83,8 @@ export function SavePresetDialog({
           targetFaces={targetFaces}
           onSave={handleSave}
         />
-      </DialogContent>
-    </Dialog>
+      </HeaderPanel>
+    </Popover.Root>
   );
 }
 
@@ -106,21 +110,24 @@ function PresetDialogBody({
   const noDistances = distances.length === 0;
   const shown = noDistances ? "noDistances" : state.error;
   return (
-    <div className="flex flex-col gap-3">
-      <h2 className="font-medium text-sm">{t("presetSaveTitle")}</h2>
-      <PresetInfo
-        format={format}
-        bowType={bowType}
-        distances={[...distances].sort(compareDistancePosition).map((d) => ({
-          key: d.id,
-          distance: d.distance,
-          isMarked: d.is_marked,
-          face: lookupTargetFace(targetFaces, d.target_face_id),
-          arrowsPerEnd: d.arrows_per_end,
-          totalEnds: d.total_ends,
-        }))}
-      />
-      <div className="flex flex-col gap-1">
+    <>
+      <Popover.Title className="sr-only">{t("presetSaveTitle")}</Popover.Title>
+      {/* 構成内容だけがスクロールし、下の名前の欄と保存のボタンは常に見える。 */}
+      <HeaderPanelScrollArea>
+        <PresetInfo
+          format={format}
+          bowType={bowType}
+          distances={[...distances].sort(compareDistancePosition).map((d) => ({
+            key: d.id,
+            distance: d.distance,
+            isMarked: d.is_marked,
+            face: lookupTargetFace(targetFaces, d.target_face_id),
+            arrowsPerEnd: d.arrows_per_end,
+            totalEnds: d.total_ends,
+          }))}
+        />
+      </HeaderPanelScrollArea>
+      <div className="flex shrink-0 flex-col gap-1">
         <label
           htmlFor="save-as-preset-name"
           className="text-muted-foreground text-xs"
@@ -129,6 +136,8 @@ function PresetDialogBody({
         </label>
         <Input
           id="save-as-preset-name"
+          // 入力欄の固有の幅でパネルを広げず、ほかの中身で決まる幅いっぱいにする。背景は、パネルの灰色を透かさない。
+          className="w-0 min-w-full bg-card"
           data-testid="save-as-preset-name"
           placeholder={generatePresetName(distances)}
           value={state.name}
@@ -144,15 +153,14 @@ function PresetDialogBody({
           </p>
         )}
       </div>
-      <BusyButton
+      <Button
         type="button"
-        busy={state.submitting}
         disabled={noDistances}
         data-testid="save-as-preset-confirm"
         onClick={onSave}
       >
-        {t("save")}
-      </BusyButton>
-    </div>
+        {t("presetSaveConfirm")}
+      </Button>
+    </>
   );
 }

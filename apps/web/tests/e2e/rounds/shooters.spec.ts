@@ -8,6 +8,7 @@ import { cell, expectCells } from "../helpers/score-cells";
 import { createOtherUser, createTeam, nameUser } from "../helpers/teams";
 
 const roundsText = translatorFor("rounds");
+const teamsText = translatorFor("teams");
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -56,7 +57,11 @@ test("所有者がチームの仲間と共有し、射手2の行へドラッグ�
       name: roundsText("membersUnshareNamed", { name: "鈴木" }),
     }),
   ).toBeEnabled();
-  await page.getByTestId("round-members-back").click();
+
+  // Escapeでラウンド共有だけを閉じ、射手を登録に戻る。
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("round-share-dialog")).toHaveCount(0);
+  await expect(page.getByTestId("round-members-add")).toBeVisible();
 
   // 仲間のタグをマウスで射手2の行へ置く。
   const tag = page
@@ -104,4 +109,25 @@ test("所有者がチームの仲間と共有し、射手2の行へドラッグ�
   await expect(page.getByTestId("shooter-select")).toContainText(
     named("2", "鈴木"),
   );
+});
+
+test("チームに所属しない所有者が、射手を登録の「追加」で開いたラウンド共有の「チームに参加」を押すと、チームの追加の画面が表示される", async ({
+  page,
+}) => {
+  const owner = await createPreparedUser(page, "e2e-shooters-no-team");
+  const roundId = await addRound(owner, "チーム未参加", "2026-08-24");
+  await page.goto(`/rounds/${roundId}`);
+  await waitForHydration(page);
+
+  // 共有のボタンから「追加」を押し、ラウンド共有を開く。
+  await page.getByTestId("round-share-trigger").click();
+  await page.getByTestId("round-members-add").click();
+  await expect(page.getByText(roundsText("membersNoTeam"))).toBeVisible();
+
+  // 「チームに参加」を押すと、チームの追加の画面が表示される。
+  await page.getByRole("link", { name: roundsText("membersJoinTeam") }).click();
+  await expect(page).toHaveURL(/\/teams\/new$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: teamsText("addTeam") }),
+  ).toBeVisible();
 });

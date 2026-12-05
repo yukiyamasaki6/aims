@@ -145,12 +145,14 @@ function runButton(page: Page) {
   });
 }
 
-// 「出力」を押して、完了の表示とボタンが「出力」に戻ることを確かめ、保存されたファイルの名前と中身を得る。
+// 出力を押してパネルが閉じることを確かめ、保存されたファイルの名前と中身を得る。開き直したパネルで完了の表示と、出力のボタンに戻ったことを確かめる。
 async function exportCsv(page: Page) {
   const downloading = page.waitForEvent("download");
   await runButton(page).click();
+  await expect(exportDialog(page)).toBeHidden();
   const download = await downloading;
   const bytes = await readFile(await download.path());
+  await openExportDialog(page);
   await expect(exportDialog(page).getByRole("status")).toHaveText(
     roundsText("exportComplete"),
   );
@@ -216,7 +218,7 @@ test("屋外に絞った点数一覧から出力すると、画面に未読み�
   await expect(page.getByText("対象外-インドア")).toHaveCount(0);
   await expect(page.getByText(oldestName)).toHaveCount(0);
 
-  // ダイアログを開いて出力し、保存されたCSVの内容を確かめる。
+  // パネルを開いて出力し、保存されたCSVの内容を確かめる。
   await openExportDialog(page);
   const file = await exportCsv(page);
 
@@ -307,7 +309,7 @@ test("距離単位で50mに絞って出力すると、一致する距離だけ�
     /先の練習.*50m/,
   ]);
 
-  // ダイアログを開いて出力し、50mの距離だけが保存されたことを確かめる。
+  // パネルを開いて出力し、50mの距離だけが保存されたことを確かめる。
   await openExportDialog(page);
   const file = await exportCsv(page);
 

@@ -1,9 +1,10 @@
 "use client";
 
+import { Pencil } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 
-// 表示のボタンと入力欄が共有する箱(文字の大きさ14px、左右の余白5px、枠線1px)。表示と入力で幅が飛ばない。
+// 表示のボタンと入力欄が共有する箱(文字の大きさ14px、左右の余白5px、枠線1px)。表示側は編集可能なときだけペンの幅を右の余白に加える。
 const BOX = "h-8 items-center border border-transparent px-[5px] text-sm";
 
 // 編集中の入力欄。Enter(変換中を除く)で確定し、Escで取り消す(どちらも、表示に戻った後に表示のボタンへフォーカスを移す)。入力欄の外の操作(blur)での確定は、移した先のフォーカスを残す。
@@ -159,9 +160,15 @@ export function InlineTextEditor({
       aria-label={editLabel}
       aria-disabled={disabled || undefined}
       onClick={start}
-      className={`block max-w-full truncate rounded-lg text-left ${className ?? ""} ${BOX} ${value === "" ? "text-muted-foreground" : ""}`}
+      className={`relative block max-w-full rounded-lg text-left ${className ?? ""} ${BOX} ${value === "" ? "text-muted-foreground" : ""} ${disabled ? "" : "cursor-text hover:bg-muted pr-[27px]"}`}
     >
-      {value === "" ? placeholder : value}
+      <span className="block truncate">
+        {value === "" ? placeholder : value}
+      </span>
+      <Pencil
+        aria-hidden="true"
+        className={`pointer-events-none absolute top-1/2 size-4 -translate-y-1/2 text-muted-foreground ${disabled ? "left-full" : "right-[5px]"}`}
+      />
     </button>
   );
 }

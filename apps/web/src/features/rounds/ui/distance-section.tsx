@@ -9,6 +9,7 @@ import type { SyncOperation } from "../domain/sync-events";
 import { lookupTargetFace, type TargetFaceOption } from "../domain/target-face";
 import { DistanceEditFields } from "./distance-edit-fields";
 import { EndRow } from "./end-row";
+import { formatAverage } from "./format-average";
 import { DistanceInfo } from "./preset-info";
 
 type DistanceSummary = ReturnType<typeof summarizeDistance>;
@@ -29,7 +30,6 @@ export function DistanceSection({
   onDeleted,
   enqueue,
   onSelectCell,
-  onLinesChange,
 }: {
   distance: Distance;
   distances: Distance[];
@@ -46,7 +46,6 @@ export function DistanceSection({
   onDeleted: () => void;
   enqueue: (operation: SyncOperation) => void;
   onSelectCell: (cell: ShotCell) => void;
-  onLinesChange: () => void;
 }) {
   const displayNumber = distanceNumber(distances, d.id);
   const face = targetFaces.find((f) => f.id === d.target_face_id);
@@ -64,7 +63,6 @@ export function DistanceSection({
       readOnly={readOnly}
       pointer={pointer}
       onSelectCell={onSelectCell}
-      onLinesChange={onLinesChange}
     />
   );
 
@@ -203,21 +201,26 @@ function DistanceSubtotalBar({
   return (
     <div
       data-sticky-inset
-      className="-mt-3.5 sticky top-8 z-10 flex items-baseline justify-end gap-2 border-b bg-card px-3 pt-6 pb-2 text-muted-foreground text-xs"
+      className="-mt-3.5 sticky top-8 z-10 grid grid-cols-3 items-baseline gap-2 text-center border-b bg-card px-3 pt-6 pb-2 text-muted-foreground text-xs"
     >
-      {summary.topScores && (
-        <span data-testid={`distance-top-scores-${displayNumber}`}>
-          {t("topScores", {
-            firstLabel: summary.topScores.firstLabel,
-            firstCount: String(summary.topScores.firstCount),
-            secondLabel: summary.topScores.secondLabel,
-            secondCount: String(summary.topScores.secondCount),
-          })}
-        </span>
-      )}
+      <span className="text-foreground text-sm font-semibold">
+        {t("scoreAverage", { average: formatAverage(summary.average) })}
+      </span>
       <span className="text-foreground text-sm font-semibold">
         {t("distanceSubtotal", { total: String(summary.total) })}
       </span>
+      <div>
+        {summary.topScores && (
+          <span data-testid={`distance-top-scores-${displayNumber}`}>
+            {t("topScores", {
+              firstLabel: summary.topScores.firstLabel,
+              firstCount: String(summary.topScores.firstCount),
+              secondLabel: summary.topScores.secondLabel,
+              secondCount: String(summary.topScores.secondCount),
+            })}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

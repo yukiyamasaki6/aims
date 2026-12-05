@@ -118,11 +118,19 @@ function shownOwners(
     : owners;
 }
 
-// 射手の表と「共有中」の列の間でタグを移せることを示す図柄。装飾で、読み上げない。
+// 射手の表と「共有中」の列を区切る縦線と、中央でタグを移せることを示す図柄。装飾で、読み上げない。
+// 縦線は、1行目のタグの上端(見出し32pxと行の余白4px)から下端まで引き、図柄の所で切る。
 function ExchangeMark() {
   return (
-    <div className="flex w-6 shrink-0 items-center justify-center text-muted-foreground">
-      <ArrowLeftRight aria-hidden="true" className="size-4" />
+    <div
+      aria-hidden="true"
+      className="flex w-6 shrink-0 flex-col items-center pt-9 text-muted-foreground"
+    >
+      <span className="w-px flex-1 bg-border" />
+      <span className="flex h-8 shrink-0 items-center">
+        <ArrowLeftRight className="size-4" />
+      </span>
+      <span className="w-px flex-1 bg-border" />
     </div>
   );
 }

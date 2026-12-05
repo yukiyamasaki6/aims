@@ -963,15 +963,17 @@ describe("メールアドレス変更画面の部品", () => {
       const release = await holdings.request(env, user);
 
       // When
+      // 名前「戻る」は読み上げ用の子要素が持つため、その子を含む操作の本体を調べる。
       const during = screen
         .getAllByText(authText("back"))
-        .filter((element) => element.closest("header"));
+        .filter((element) => element.closest("header"))
+        .map((element) => element.closest("[aria-disabled]"));
       await act(async () => release());
 
       // Then
       expect(during).toHaveLength(1);
       expect(during[0]).toHaveAttribute("aria-disabled", "true");
-      expect(during[0].closest("a")).toBeNull();
+      expect(during[0]?.closest("a")).toBeNull();
       expect(
         await screen.findByRole("link", { name: authText("back") }),
       ).toBeInTheDocument();

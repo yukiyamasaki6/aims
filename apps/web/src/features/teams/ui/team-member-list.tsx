@@ -41,7 +41,7 @@ function MemberRole({
     );
   }
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger
         aria-label={t("memberRoleLabel", { name: member.name, role: current })}
         disabled={busy}
@@ -82,7 +82,7 @@ function RemoveMenu({
 }) {
   const t = useTranslations("teams");
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger
         aria-label={t("memberMenuLabel", { name: member.name })}
         disabled={busy}

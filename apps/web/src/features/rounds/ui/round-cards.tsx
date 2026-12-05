@@ -318,7 +318,7 @@ function RoundCardMenu({
 }) {
   const t = useTranslations("rounds");
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger
         aria-label={
           round.name === ""

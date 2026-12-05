@@ -54,42 +54,66 @@ async function removeMember(page: Page, name: string) {
   await page.getByRole("menuitem", { name: t("removeMember") }).click();
 }
 
+// ユーザー名の設定の入力(名前の欄と「交流を開始」)が無い。
+async function expectNoUserNameSetup(page: Page) {
+  await expect(
+    page.getByRole("textbox", { name: t("userName"), exact: true }),
+  ).toHaveCount(0);
+  await expect(button(page, t("userNameStart"))).toHaveCount(0);
+}
+
+// 追加の画面が、空の名前の欄と「交流を開始」だけを出し、加入と作成の区画を出さない。
+async function expectUserNameSetupOnly(page: Page) {
+  await expect(
+    page.getByRole("textbox", { name: t("userName"), exact: true }),
+  ).toHaveValue("");
+  await expect(button(page, t("userNameStart"))).toBeVisible();
+  await expect(page.getByLabel(t("inviteCode"))).toHaveCount(0);
+  await expect(page.getByLabel(t("teamName"))).toHaveCount(0);
+  await expect(button(page, t("joinOtherTeam"))).toHaveCount(0);
+  await expect(button(page, t("createOwnTeam"))).toHaveCount(0);
+}
+
+// 追加の画面が、加入と作成の区画を出し、ユーザー名の設定の入力を出さない。
+async function expectAddSections(page: Page) {
+  await expect(page.getByLabel(t("inviteCode"))).toBeVisible();
+  await expect(page.getByLabel(t("teamName"))).toBeVisible();
+  await expect(button(page, t("joinOtherTeam"))).toBeVisible();
+  await expect(button(page, t("createOwnTeam"))).toBeVisible();
+  await expectNoUserNameSetup(page);
+}
+
 // 確認のダイアログの確定を押す。
 const confirm = (page: Page) =>
   page.getByTestId("confirm-dialog-confirm").click();
 
-test("ユーザー名を決めていない利用者は、一覧でプレースホルダーの編集欄が出て、追加の画面でユーザー名を設定でき、続けてチームを作って招待コードを発行すると、再読み込みの後もコードと管理者の権限が出て、一覧にチームと名前が出る", async ({
+test("ユーザー名を決めていない利用者は、一覧で「未設定」の編集ボタンが出て、追加の画面でユーザー名を設定でき、続けてチームを作って招待コードを発行すると、再読み込みの後もコードと管理者の権限が出て、一覧にチームと名前が出る", async ({
   page,
 }) => {
   await createPreparedUser(page, "e2e-team-create");
 
-  // 一覧を開くと、移らずに一覧が表示され、ユーザー名の欄はプレースホルダーの編集欄になる。
+  // 一覧を開くと、移らずに一覧が表示され、ユーザー名は「未設定」の編集ボタンになり、設定の入力は表示されない。
   await page.goto("/teams");
   await expect(page).toHaveURL(/\/teams$/);
   await expect(page.getByText(t("noTeams"))).toBeVisible();
   await expect(button(page, t("userNameEdit"))).toHaveText(
     t("userNamePlaceholder"),
   );
-  await expect(page.getByText(t("userNameSetup"))).toHaveCount(0);
+  await expectNoUserNameSetup(page);
 
   // 「チームに参加」で追加の画面へ入ると、設定の入力だけが表示される(加入と作成の区画は表示されない)。
   await page.getByRole("link", { name: t("addTeam") }).click();
   await expect(page).toHaveURL(/\/teams\/new$/);
-  await expect(page.getByText(t("userNameSetup"))).toBeVisible();
-  await expect(page.getByLabel(t("userName"))).toHaveValue("");
-  await expect(page.getByLabel(t("inviteCode"))).toHaveCount(0);
+  await expectUserNameSetupOnly(page);
 
   // ユーザー名を入れて「交流を開始」を押すと、追加の画面(加入と作成の区画)が表示される。
   await page.getByLabel(t("userName")).fill("佐藤");
   await button(page, t("userNameStart")).click();
-  await expect(page.getByLabel(t("inviteCode"))).toBeVisible();
-  await expect(page.getByLabel(t("teamName"))).toBeVisible();
-  await expect(page.getByText(t("userNameSetup"))).toHaveCount(0);
+  await expectAddSections(page);
 
   // 再読み込みしても、設定の入力は表示されない(名前が保存されている)。
   await page.reload();
-  await expect(page.getByLabel(t("inviteCode"))).toBeVisible();
-  await expect(page.getByText(t("userNameSetup"))).toHaveCount(0);
+  await expectAddSections(page);
 
   // 「戻る」で一覧へ移り、ユーザー名、見出し、「チームに参加」、空の表示を確かめる。
   await page.getByRole("link", { name: t("back") }).click();
@@ -140,13 +164,12 @@ test("ユーザー名を決めていない利用者は、存在しないチー�
   await page.goto(`/teams/${missing}`);
   await expect(page).toHaveURL(new RegExp(`/teams/${missing}$`));
   await expect(page.getByText(t("notFound"))).toBeVisible();
-  await expect(page.getByText(t("userNameSetup"))).toHaveCount(0);
+  await expectNoUserNameSetup(page);
 
   // 追加の画面を直接開くと、追加の区画は表示されず、設定の入力が表示される(移動しない)。
   await page.goto("/teams/new");
   await expect(page).toHaveURL(/\/teams\/new$/);
-  await expect(page.getByText(t("userNameSetup"))).toBeVisible();
-  await expect(page.getByLabel(t("inviteCode"))).toHaveCount(0);
+  await expectUserNameSetupOnly(page);
 
   // 名前を決めると、追加の画面が表示される。
   await page.getByLabel(t("userName")).fill("佐藤");
@@ -253,6 +276,53 @@ test("管理者がチーム名を変え、メンバーの権限を切り替え�
   await confirm(page);
   await expect(page).toHaveURL(/\/teams$/);
   await expect(page.getByText(t("noTeams"))).toBeVisible();
+});
+
+test("管理者がメンバーの権限の選択を開いたまま、その行のメニューを1回押して「チームから除外」を選ぶと、そのメンバーが一覧から消える", async ({
+  page,
+}) => {
+  const admin = await createPreparedUser(page, "e2e-team-role-open");
+  const member = await createOtherUser("e2e-team-role-open-member");
+  await nameUser(admin, "佐藤");
+  await nameUser(member, "鈴木");
+  const { teamId } = await createTeam(admin, "朝練", [member]);
+
+  // 鈴木の権限の選択を開く。
+  await page.goto(`/teams/${teamId}`);
+  await roleButton(page, "鈴木", "member").click();
+  await expect(
+    page.getByRole("menuitem", { name: t("memberRole.admin"), exact: true }),
+  ).toBeVisible();
+
+  // 選択を閉じる操作を挟まず、同じ行のメニューを押して「チームから除外」を選ぶと、行が消える。
+  await button(page, t("memberMenuLabel", { name: "鈴木" })).click();
+  await page.getByRole("menuitem", { name: t("removeMember") }).click();
+  await expect(memberRow(page, "鈴木")).toHaveCount(0);
+  await expect(page.getByText(t("memberCount", { count: "1" }))).toBeVisible();
+});
+
+test("管理者がメンバーの行のメニューを開いたまま、その行の権限の選択を1回押して「管理者」を選ぶと、そのメンバーが管理者になる", async ({
+  page,
+}) => {
+  const admin = await createPreparedUser(page, "e2e-team-menu-open");
+  const member = await createOtherUser("e2e-team-menu-open-member");
+  await nameUser(admin, "佐藤");
+  await nameUser(member, "鈴木");
+  const { teamId } = await createTeam(admin, "朝練", [member]);
+
+  // 鈴木の行のメニューを開く。
+  await page.goto(`/teams/${teamId}`);
+  await button(page, t("memberMenuLabel", { name: "鈴木" })).click();
+  await expect(
+    page.getByRole("menuitem", { name: t("removeMember") }),
+  ).toBeVisible();
+
+  // メニューを閉じる操作を挟まず、同じ行の権限の選択を押して「管理者」を選ぶと、権限が管理者になる。
+  await roleButton(page, "鈴木", "member").click();
+  await page
+    .getByRole("menuitem", { name: t("memberRole.admin"), exact: true })
+    .click();
+  await expect(memberRow(page, "鈴木")).toContainText(t("memberRole.admin"));
 });
 
 test("管理者が2人のチームで、管理者の1人が自分をメンバーにすると、画面に留まり、管理者の操作が消える", async ({

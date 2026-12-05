@@ -11,8 +11,8 @@ import {
   FRAME_CLASS,
   HEADING_CLASS,
   OVER_CLASS,
-  SCROLL_AREA_PROPS,
 } from "./tag-board-styles";
+import { TagScrollArea } from "./tag-scroll-area";
 import { useOwnerName } from "./use-owner-name";
 
 // 射手の表の1行。番号を含む行全体が置き先で、持つ所有者がいれば、番号を外す「×」を持つそのタグを置く。
@@ -74,7 +74,7 @@ function NumberSlot({
   );
 }
 
-// 射手の表。タグを行へドラッグして番号を割り当て、タグの「×」で外す。枠の見出しは固定する。
+// 射手の表。タグを行へドラッグして番号を割り当て、タグの「×」で外す。見出しは固定する。
 export function ShooterTable({
   owners,
   disabled,
@@ -94,7 +94,7 @@ export function ShooterTable({
         {t("membersShooterColumn")}
       </div>
       <div className={FRAME_CLASS}>
-        <div {...SCROLL_AREA_PROPS}>
+        <TagScrollArea testId="shooter-table-fade">
           <table
             aria-label={t("membersShooterColumn")}
             className="w-full table-fixed border-separate border-spacing-0 text-sm"
@@ -115,7 +115,7 @@ export function ShooterTable({
               ))}
             </tbody>
           </table>
-        </div>
+        </TagScrollArea>
       </div>
     </div>
   );

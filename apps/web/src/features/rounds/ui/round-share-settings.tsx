@@ -1,9 +1,11 @@
-import { ArrowLeft, Check } from "lucide-react";
+import { Check } from "lucide-react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
-import type { Ref } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
+import { NEW_TEAM_PATH } from "@/routes";
 import type { HistoryPeople } from "../domain/history-people";
 import {
   type ShareState,
@@ -21,35 +23,20 @@ type TeamChoice = {
   onTeamChange: (teamId: string | null) => void;
 };
 
-// 共有設定の画面。チームのメンバーの一覧から、ラウンドを共有し、共有を取り消す。一覧の元になるチームのメンバーは、ダイアログを開いたときに通信して取得する。
+// ラウンド共有のダイアログの中身。チームのメンバーの一覧から、ラウンドを共有し、共有を取り消す。一覧の元になるチームのメンバーは、ダイアログを開いたときに通信して取得する。
 export function ShareSettings({
   model,
   owners,
-  backRef,
-  onBack,
   ...choice
 }: TeamChoice & {
   model: RoundMembersModel;
   owners: RoundOwner[];
-  backRef: Ref<HTMLButtonElement>;
-  onBack: () => void;
 }) {
   const t = useTranslations("rounds");
   const { view, retry } = model;
   return (
     <>
-      <div className="flex h-8 shrink-0 items-center gap-1">
-        <Button
-          ref={backRef}
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t("membersBack")}
-          data-testid="round-members-back"
-          onClick={onBack}
-        >
-          <ArrowLeft aria-hidden="true" />
-        </Button>
+      <div className="flex h-8 shrink-0 items-center">
         <DialogTitle className="font-semibold">
           {t("membersShareTitle")}
         </DialogTitle>
@@ -113,10 +100,8 @@ function TeamMembers({
           className="shrink-0"
         />
       )}
-      {members.length === 0 ? (
-        <p className="text-muted-foreground text-sm">
-          {t("membersNoCandidates")}
-        </p>
+      {teams.length === 0 ? (
+        <NoTeamState />
       ) : (
         <ul
           aria-label={t("membersShareList")}
@@ -140,6 +125,22 @@ function TeamMembers({
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+// 所属するチームが無いときの表示。取得の失敗の表示と同じく、残りの領域の中央に、文言と、チームの追加の画面へ進むボタンを置く。
+function NoTeamState() {
+  const t = useTranslations("rounds");
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-sm">
+      <p>{t("membersNoTeam")}</p>
+      <Link
+        href={NEW_TEAM_PATH}
+        className={cn(buttonVariants({ variant: "outline" }))}
+      >
+        {t("membersJoinTeam")}
+      </Link>
     </div>
   );
 }

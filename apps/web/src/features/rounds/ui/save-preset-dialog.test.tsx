@@ -1,6 +1,7 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { PresetSavingResult } from "@/features/rounds/application/preset-saving";
 import type { PresetToSave } from "@/features/rounds/domain/preset-save";
 import type { Distance } from "@/features/rounds/domain/scorecard-types";
 import type { TargetFaceOption } from "@/features/rounds/domain/target-face";
@@ -63,16 +64,19 @@ const distanceB: Distance = {
   is_marked: true,
 };
 
-// 結果を返すまで保存を保留し、送信中の状態を検証できるようにする。
+// 次の1回の保存を、結果を渡すまで保留する。保存中の開閉と、結果が届く時期を検証できるようにする。
 function holdSave() {
-  let resolveSave: (value: { status: "saved" }) => void = () => {};
-  savePreset.mockReturnValue(
-    new Promise((resolve) => {
-      resolveSave = resolve;
-    }),
-  );
-  return () => resolveSave({ status: "saved" });
+  const pending = Promise.withResolvers<PresetSavingResult>();
+  savePreset.mockReturnValueOnce(pending.promise);
+  return async (result: PresetSavingResult) => {
+    await act(async () => {
+      pending.resolve(result);
+      await pending.promise;
+    });
+  };
 }
+
+const FAILED: PresetSavingResult = { status: "failed", error: "saveFailed" };
 
 function setup(
   overrides: Partial<Parameters<typeof SavePresetDialog>[0]> = {},
@@ -80,6 +84,7 @@ function setup(
   const user = userEvent.setup();
   render(
     <RoundProceduresProvider procedures={procedures}>
+      <button type="button" data-testid="outside" />
       <SavePresetDialog
         roundName="午前練習"
         format="outdoor"
@@ -92,6 +97,23 @@ function setup(
     { wrapper: IntlTestProvider },
   );
   return { user };
+}
+
+const trigger = () => screen.getByTestId("save-as-preset-trigger");
+const nameInput = () => screen.getByTestId("save-as-preset-name");
+const queryNameInput = () => screen.queryByTestId("save-as-preset-name");
+const confirmButton = () => screen.getByTestId("save-as-preset-confirm");
+
+async function expectClosed() {
+  await waitFor(() => expect(queryNameInput()).not.toBeInTheDocument());
+}
+
+// 開いて名前を入れ直し、保存を押す。
+async function saveAs(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(trigger());
+  await user.clear(nameInput());
+  await user.type(nameInput(), name);
+  await user.click(confirmButton());
 }
 
 beforeEach(() => {
@@ -141,18 +163,20 @@ describe("SavePresetDialog", () => {
     });
   });
 
-  describe("確認ボタン", () => {
-    it("ダイアログを開くと、確認ボタンの文言は保存のままである", async () => {
+  describe("読み上げ名と文言", () => {
+    it("開くと、名前が「プリセット保存」のパネルになり、トリガーは「プリセット」、保存ボタンは「プリセットを保存」である(文言)", async () => {
       // Given
       const { user } = setup();
 
       // When
-      await user.click(screen.getByTestId("save-as-preset-trigger"));
+      await user.click(trigger());
 
       // Then
-      expect(screen.getByTestId("save-as-preset-confirm")).toHaveTextContent(
-        roundsText("save"),
-      );
+      expect(
+        screen.getByRole("dialog", { name: "プリセット保存" }),
+      ).toBeInTheDocument();
+      expect(trigger()).toHaveTextContent("プリセット");
+      expect(confirmButton()).toHaveTextContent("プリセットを保存");
     });
   });
 
@@ -183,43 +207,35 @@ describe("SavePresetDialog", () => {
     });
   });
 
-  describe("背景のクリック", () => {
-    it("開いたダイアログの背景を押すと、保存せずに閉じる", async () => {
+  describe("パネルの外の押下", () => {
+    it("開いたパネルの外を押すと、保存せずに閉じる", async () => {
       // Given
       const { user } = setup();
-      await user.click(screen.getByTestId("save-as-preset-trigger"));
-      const backdrops = document.querySelectorAll(".bg-black\\/40");
+      await user.click(trigger());
 
       // When
-      await user.click(backdrops[backdrops.length - 1]);
+      await user.click(screen.getByTestId("outside"));
 
       // Then
-      await waitFor(() => {
-        expect(
-          screen.queryByTestId("save-as-preset-name"),
-        ).not.toBeInTheDocument();
-      });
+      await expectClosed();
       expect(savePreset).not.toHaveBeenCalled();
     });
   });
 
   describe("保存", () => {
-    it("入力した名前と表示中の構成で保存の手続きを呼び、ダイアログを閉じる", async () => {
+    it("押した時点の名前と表示中の構成で保存の手続きを1回呼び、応答を待たずに閉じる", async () => {
       // Given
+      holdSave();
       const { user } = setup();
-      await user.click(screen.getByTestId("save-as-preset-trigger"));
-      await user.clear(screen.getByTestId("save-as-preset-name"));
-      await user.type(screen.getByTestId("save-as-preset-name"), "練習用");
+      await user.click(trigger());
+      await user.clear(nameInput());
+      await user.type(nameInput(), "練習用");
 
       // When
-      await user.click(screen.getByTestId("save-as-preset-confirm"));
+      await user.click(confirmButton());
 
       // Then
-      await waitFor(() => {
-        expect(
-          screen.queryByTestId("save-as-preset-name"),
-        ).not.toBeInTheDocument();
-      });
+      await expectClosed();
       const expected: PresetToSave = {
         name: "練習用",
         format: "outdoor",
@@ -246,73 +262,38 @@ describe("SavePresetDialog", () => {
       expect(savePreset).toHaveBeenCalledExactlyOnceWith(expected);
     });
 
-    it("送信中は確定ボタンを無効表示にする", async () => {
+    it("保存中に開き直すと保存ボタンを押せ、押すと先の保存を待たずに2回目の保存を呼ぶ", async () => {
       // Given
       holdSave();
-      const { user } = setup();
-      await user.click(screen.getByTestId("save-as-preset-trigger"));
-
-      // When
-      await user.click(screen.getByTestId("save-as-preset-confirm"));
-
-      // Then
-      expect(screen.getByTestId("save-as-preset-confirm")).toHaveAttribute(
-        "aria-disabled",
-        "true",
-      );
-    });
-
-    it("送信中に連打した後に応答が返ると、閉じて、保存は1回だけ呼ばれる", async () => {
-      // Given
-      const resolveSave = holdSave();
-      const { user } = setup();
-      await user.click(screen.getByTestId("save-as-preset-trigger"));
-      await user.click(screen.getByTestId("save-as-preset-confirm"));
-      await user.click(screen.getByTestId("save-as-preset-confirm"));
-
-      // When
-      resolveSave();
-
-      // Then
-      await waitFor(() => {
-        expect(
-          screen.queryByTestId("save-as-preset-name"),
-        ).not.toBeInTheDocument();
-      });
-      expect(savePreset).toHaveBeenCalledTimes(1);
-    });
-
-    it("送信中はEscapeで閉じない", async () => {
-      // Given
       holdSave();
       const { user } = setup();
-      await user.click(screen.getByTestId("save-as-preset-trigger"));
-      await user.click(screen.getByTestId("save-as-preset-confirm"));
+      await saveAs(user, "1回目");
+      await expectClosed();
 
       // When
-      await user.keyboard("{Escape}");
+      await saveAs(user, "2回目");
 
       // Then
-      expect(screen.getByTestId("save-as-preset-name")).toBeInTheDocument();
+      expect(savePreset).toHaveBeenCalledTimes(2);
+      expect(savePreset.mock.calls[1][0]).toMatchObject({ name: "2回目" });
     });
 
-    it("送信中にEscapeを押した後に応答が返ると、閉じる", async () => {
+    it("保存中に開き直して名前を入力している間に先の保存が成功しても、パネルと入力中の名前は変わらない", async () => {
       // Given
-      const resolveSave = holdSave();
+      const finish = holdSave();
       const { user } = setup();
-      await user.click(screen.getByTestId("save-as-preset-trigger"));
-      await user.click(screen.getByTestId("save-as-preset-confirm"));
-      await user.keyboard("{Escape}");
+      await saveAs(user, "1回目");
+      await expectClosed();
+      await user.click(trigger());
+      await user.clear(nameInput());
+      await user.type(nameInput(), "入力中");
 
       // When
-      resolveSave();
+      await finish({ status: "saved" });
 
       // Then
-      await waitFor(() => {
-        expect(
-          screen.queryByTestId("save-as-preset-name"),
-        ).not.toBeInTheDocument();
-      });
+      expect(nameInput()).toHaveValue("入力中");
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
     });
 
     it("名前が50文字を超える場合は送信せず、エラーを表示する", async () => {
@@ -340,40 +321,112 @@ describe("SavePresetDialog", () => {
     });
 
     it.each([["unauthenticated"], ["saveFailed"]] as const)(
-      "保存の手続きが失敗の結果(%s)を返すと、その文言だけを表示し、名前欄を残して確定ボタンを有効にしたまま開いておく",
+      "閉じている間に保存が失敗の結果(%s)を返すと、その保存の名前とその文言だけで開き、保存ボタンを押せる",
       async (error) => {
         // Given
-        savePreset.mockResolvedValue({ status: "failed", error });
+        const finish = holdSave();
         const { user } = setup();
-        await user.click(screen.getByTestId("save-as-preset-trigger"));
+        await saveAs(user, "練習用");
+        await expectClosed();
 
         // When
-        await user.click(screen.getByTestId("save-as-preset-confirm"));
+        await finish({ status: "failed", error });
 
         // Then
         expect(
           await screen.findByText(roundsText(`presetSaveFailure.${error}`)),
         ).toBeInTheDocument();
-        expect(screen.getByTestId("save-as-preset-name")).toHaveValue(
-          "午前練習",
-        );
-        expect(screen.getByTestId("save-as-preset-confirm")).toHaveAttribute(
-          "aria-disabled",
-          "false",
-        );
+        expect(nameInput()).toHaveValue("練習用");
+        expect(confirmButton()).not.toBeDisabled();
       },
     );
+
+    it("閉じている間に失敗して自動で開くときは、操作中の要素のフォーカスを移さない", async () => {
+      // Given
+      const finish = holdSave();
+      const { user } = setup();
+      await saveAs(user, "練習用");
+      await expectClosed();
+      screen.getByTestId("outside").focus();
+
+      // When
+      await finish(FAILED);
+
+      // Then
+      expect(await screen.findByRole("dialog")).toBeInTheDocument();
+      expect(screen.getByTestId("outside")).toHaveFocus();
+    });
+
+    it("開いて入力している間に先の保存が失敗しても、入力中の名前を保ち、失敗の文言を出さない", async () => {
+      // Given
+      const finish = holdSave();
+      const { user } = setup();
+      await saveAs(user, "1回目");
+      await expectClosed();
+      await user.click(trigger());
+      await user.clear(nameInput());
+      await user.type(nameInput(), "入力中");
+
+      // When
+      await finish(FAILED);
+
+      // Then
+      expect(nameInput()).toHaveValue("入力中");
+      expect(
+        screen.queryByText(roundsText("presetSaveFailure.saveFailed")),
+      ).not.toBeInTheDocument();
+    });
+
+    it("開いている間に届いた失敗は、閉じるとその保存の名前と文言で開き直して示す", async () => {
+      // Given
+      const finish = holdSave();
+      const { user } = setup();
+      await saveAs(user, "1回目");
+      await expectClosed();
+      await user.click(trigger());
+      await finish(FAILED);
+
+      // When
+      await user.keyboard("{Escape}");
+
+      // Then
+      expect(
+        await screen.findByText(roundsText("presetSaveFailure.saveFailed")),
+      ).toBeInTheDocument();
+      expect(nameInput()).toHaveValue("1回目");
+    });
+
+    it("開いている間に2件の失敗が届いたときは、閉じるごとに届いた順に1件ずつ示す", async () => {
+      // Given
+      const finishFirst = holdSave();
+      const finishSecond = holdSave();
+      const { user } = setup();
+      await saveAs(user, "1回目");
+      await expectClosed();
+      await saveAs(user, "2回目");
+      await expectClosed();
+      await user.click(trigger());
+      await finishFirst({ status: "failed", error: "unauthenticated" });
+      await finishSecond(FAILED);
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(nameInput()).toHaveValue("1回目"));
+
+      // When
+      await user.keyboard("{Escape}");
+
+      // Then
+      await waitFor(() => expect(nameInput()).toHaveValue("2回目"));
+      expect(
+        screen.getByText(roundsText("presetSaveFailure.saveFailed")),
+      ).toBeInTheDocument();
+    });
 
     it("1回目は保存して閉じ、再度開いて確定した2回目の失敗の結果を表示する", async () => {
       // Given
       const { user } = setup();
       await user.click(screen.getByTestId("save-as-preset-trigger"));
       await user.click(screen.getByTestId("save-as-preset-confirm"));
-      await waitFor(() => {
-        expect(
-          screen.queryByTestId("save-as-preset-name"),
-        ).not.toBeInTheDocument();
-      });
+      await expectClosed();
       savePreset.mockResolvedValue({
         status: "failed",
         error: "unauthenticated",
@@ -391,6 +444,42 @@ describe("SavePresetDialog", () => {
       ).toBeInTheDocument();
       expect(screen.getByTestId("save-as-preset-name")).toBeInTheDocument();
       expect(savePreset).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe("Tabでパネルの外へ出る", () => {
+    it("示していない失敗がなければ、閉じる", async () => {
+      // Given
+      const { user } = setup();
+      await user.click(trigger());
+      confirmButton().focus();
+
+      // When
+      await user.tab();
+
+      // Then
+      await expectClosed();
+    });
+
+    it("示していない失敗がある間は、閉じず、入力中の名前のまま失敗を示さない", async () => {
+      // Given
+      const finish = holdSave();
+      const { user } = setup();
+      await saveAs(user, "1回目");
+      await expectClosed();
+      await user.click(trigger());
+      await finish(FAILED);
+      confirmButton().focus();
+
+      // When
+      await user.tab();
+
+      // Then
+      // 閉じていれば、示していない失敗(名前「1回目」)で開き直している。
+      expect(nameInput()).toHaveValue("午前練習");
+      expect(
+        screen.queryByText(roundsText("presetSaveFailure.saveFailed")),
+      ).not.toBeInTheDocument();
     });
   });
 
@@ -413,7 +502,7 @@ describe("SavePresetDialog", () => {
   });
 
   describe("名前欄のEnterキー", () => {
-    it("名前欄でEnterを押しても、保存せずダイアログも閉じない", async () => {
+    it("名前欄でEnterを押しても、保存せずパネルも閉じない", async () => {
       // Given
       const { user } = setup();
       await user.click(screen.getByTestId("save-as-preset-trigger"));
@@ -431,7 +520,7 @@ describe("SavePresetDialog", () => {
 });
 
 describe("SavePresetDialog 初期フォーカス", () => {
-  it("開くと先頭が名前の入力欄でも、入力欄でなくダイアログがフォーカスを持つ", async () => {
+  it("開くと先頭が名前の入力欄でも、入力欄でなくパネルがフォーカスを持つ", async () => {
     // Given
     const { user } = setup();
 

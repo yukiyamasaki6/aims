@@ -20,7 +20,7 @@ export type RoundMemberWrite =
   | { applied: true }
   | { applied: false; reason: RoundMemberRejection };
 
-// 共有設定の一覧の1人の状態。shared: 共有していて取り消せない、cancellable: 共有を取り消せる、open: まだ共有していない。
+// ラウンド共有の一覧の1人の状態。shared: 共有していて取り消せない、cancellable: 共有を取り消せる、open: まだ共有していない。
 export type ShareState = "shared" | "cancellable" | "open";
 
 export function shareStateOf(
@@ -32,7 +32,7 @@ export function shareStateOf(
   return cancellableIds.includes(userId) ? "cancellable" : "shared";
 }
 
-// 共有設定の、選んでいるチーム(nullは指定なし)と並べる人。
+// ラウンド共有の、選んでいるチーム(nullは指定なし)と並べる人。
 // `teamId`のundefinedは選んでいない状態で、所属するチームが1つならそのチーム、他は指定なしにする。選んだチームが無ければ指定なしで、所属する全チームのメンバーを並べる。
 export function shareListOf(
   people: HistoryPeople,
@@ -47,7 +47,7 @@ export function shareListOf(
     : { teamId: null, members: allMembersOf(people) };
 }
 
-// 所有者のダイアログが取得する内容。共有設定の一覧の元になるチームと、呼び出し元が今、追加を取り消せる所有者。
+// 所有者のダイアログが取得する内容。ラウンド共有の一覧の元になるチームと、呼び出し元が今、追加を取り消せる所有者。
 export type RoundMembersSource = {
   people: HistoryPeople;
   cancellableIds: string[];

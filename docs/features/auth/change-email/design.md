@@ -41,7 +41,7 @@ Turnstileは再送だけに使う(要求と確認の呼び出しはチェック�
 - 要求と再送が受け付けられたら、コード欄を空にする(欄を作り直す。失敗のときは入力を保つ)。
 - 状態を示す領域(`role="status"`)は常に描画し、完了の文言だけを差し込む。完了の表示は、再読み込みや別の画面への移動の後は出ない。
 - 画面の作りは設定内の入力画面として揃える(`main`は`mx-auto flex min-h-full max-w-sm flex-col items-center justify-center gap-4 p-8`)。
-  `main`は、共用のヘッダー枠(`ScreenFrame`)の本文領域に画面が置くスクロールの入れ物(`h-full overflow-y-auto`)の中に置く。ヘッダーには現在地(メールアドレス変更)と、`leading`に分類「アカウント」へ戻るリンク(`SettingsBackLink`)を入れる。ヘッダー枠は設定パネルの中で描かれ、メニューボタンは出ない(`app/settings`)。本文に段階見出しを置かず、段階の説明(現在のメールアドレス、コード確認の案内)は本文の先頭の文、コード確認の段階の戻る(入力段階へ)は本文の先頭のボタンとして描く。2つのコード欄は、画面が1つのフォームとして`AuthField`と`Input`で描く。再送は`otp-code-step.tsx`の`ResendSection`(exportする)、チェックは`Turnstile`を使う。
+  `main`は、共用のヘッダー枠(`ScreenFrame`)の本文領域に画面が置くスクロールの入れ物(`h-full overflow-y-auto`)の中に置く。ヘッダーには現在地(メールアドレス変更)と、`leading`に分類「アカウント」へ戻るリンク(`SettingsBackLink`)を入れる。ヘッダー枠は設定パネルの中で描かれ、メニューボタンは出ない(`app/settings`)。本文に段階見出しを置かず、段階の説明(現在のメールアドレス、コード確認の案内)は本文の先頭の文、コード確認の段階の戻る(入力段階へ)は本文の先頭のボタンとして、同じ左矢印の外観(名前「戻る」は支援技術に伝える)で描く。2つのコード欄は、画面が1つのフォームとして`AuthField`と`Input`で描く。再送は`otp-code-step.tsx`の`ResendSection`(exportする)、チェックは`Turnstile`を使う。
 
 完了後の新たな認証は統合入口`/signin`で扱う。
 
@@ -63,7 +63,7 @@ Turnstileは再送だけに使う(要求と確認の呼び出しはチェック�
   本文は2つの宛先で同じで、宛先で出し分ける変数は無い。
 - `src/app/(main)/settings-panel-entry.tsx`: 入口。設定パネルの表示が`#settings/account/email`のときに描く項目の画面として、認証の実装、`Connectivity`、`Clock`、手続き、サイトキーを生成して画面へ渡し、設定パネルから受けた戻る操作と処理中の知らせも渡す。表示が変わると画面ごと外れ、次に開くと手続きも作り直す。
 - `src/features/auth/ui/change-email-form.tsx`: 画面。状態を`useScreenView`で持ち、開いたときに現在のメールアドレスを読む。コード欄は要求と再送の受け付けごとに作り直し、完了では本文に完了の文言だけを描く。ヘッダーの戻るの押せなさと、処理中の知らせ(`onBusyChange`)に渡す値は、集約の`pending`から決める。戻るの押下は受け取った`onBack`を呼ぶ。
-- `src/features/auth/ui/settings-back-link.tsx`: 設定パネルの分類「アカウント」へ戻るリンク(文言は「戻る」)。`href`は経路表の`SETTINGS_ACCOUNT_HASH`で、押下は既定の動作を止めて、受け取った`onBack`(設定パネルの移る操作。履歴を1つ積む)を呼ぶ。メールアドレス変更、アカウント削除のヘッダーが使う。押せないとき(`disabled`)は行き先(`href`)を持たない要素として描き、押下もフォーカスも受けず、見た目を薄くする(`opacity-50`)。
+- `src/features/auth/ui/settings-back-link.tsx`: 設定パネルの分類「アカウント」へ戻るリンク。左矢印だけを表示し、名前「戻る」は支援技術に伝える(外観は`app/navigation`の戻る操作)。`href`は経路表の`SETTINGS_ACCOUNT_HASH`で、押下は既定の動作を止めて、受け取った`onBack`(設定パネルの移る操作。履歴を1つ積む)を呼ぶ。メールアドレス変更、アカウント削除のヘッダーが使う。押せないとき(`disabled`)は行き先(`href`)を持たない要素として描き、押下もフォーカスも受けず、見た目を薄くする。
 - `src/features/auth/application/change-email.ts`: 手続き(`createChangeEmail({ authenticator, connectivity, clock })`)と約束(`ChangeEmailAuthenticator`)。操作は`load`、`request`、`confirm`、`resend`、`tickCooldown`である。
   `tickCooldown`は`application/email-otp.ts`の`CooldownTick`型と`tickResendCooldown(clock)`を使い、固有の1秒定数と予約処理を持たない。分類「アカウント」へ戻るのは画面のリンク(設定パネルの移る操作)で、手続きは遷移を持たない。
   約束の頼みごとは、現在のメールアドレスの読み取り、要求(結果は受け付けか失敗。受け付けのとき、応答の現在のメールアドレスを持つ)、確認(1つのコードにつき、結果は一方だけの確認か完了か失敗。手続きが欄の数だけ順に頼み、まとめる)、再送である。
