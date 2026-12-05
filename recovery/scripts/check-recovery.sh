@@ -10,6 +10,7 @@
 #     --round <ラウンドID> --owner <利用者ID> --other <利用者ID> --endpoint <WorkerのURL>
 # 環境変数 CHECK_TIMEOUT(秒。既定15)で、HTTPの要求の待ち時間を変える。
 # 秘密の鍵(service_roleなど)は使わない。接続文字列、キー、Vaultの値、利用者のIDは出さない。
+# HTTPの要求で、公開キーはapikeyだけで送る。利用者のJWTは不要。
 set -uo pipefail
 
 script_dir=$(cd "$(dirname "$0")" && pwd)
@@ -56,7 +57,7 @@ probe() {
   http_status="" http_code="" http_failure=""
   body_file=$(mktemp)
   local -a args=(-sS --max-time "$timeout_seconds" -o "$body_file" -w '%{http_code}' -X "$method"
-    -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY")
+    -H "apikey: $SUPABASE_ANON_KEY")
   if [[ $method == POST ]]; then args+=(-H 'Content-Type: application/json' -d '{}'); fi
   if out=$(curl "${args[@]}" "${SUPABASE_URL%/}$path" 2>/dev/null); then
     http_status=$out

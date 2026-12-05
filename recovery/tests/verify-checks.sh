@@ -32,6 +32,7 @@ identity_id=c0000000-0000-4000-8000-0000000000fe
 team_id=c0000000-0000-4000-8000-0000000000f1
 orphan_round_id=c0000000-0000-4000-8000-0000000000f2
 dummy_password="verify-dummy-password-$$"
+fake_publishable_key=sb_publishable_verify_checks_fake_key
 original_endpoint=""
 
 check() { # check <名前> <期待> <実際>
@@ -104,6 +105,8 @@ import json, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 counter_path = sys.argv[2]
+expected_apikey = sys.argv[3]
+requests_path = counter_path + "-requests"
 
 
 class Server(ThreadingHTTPServer):
@@ -118,7 +121,17 @@ class Server(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
+    def record(self):
+        # 送られたヘッダーの値と本文は書かない。
+        path = "/" + self.path.split("?")[0].lstrip("/").partition("/")[2]
+        apikey = "一致" if self.headers.get_all("apikey") == [expected_apikey] else "不一致"
+        authorization = "あり" if "Authorization" in self.headers else "なし"
+        with open(requests_path, "a") as requests:
+            requests.write(f"{self.command} {path} apikey={apikey} Authorization={authorization}\n")
+
     def respond(self):
+        # 呼び出し元が応答の直後に記録を読むため、応答(と待ち)の前に記録する。
+        self.record()
         kind = self.path.lstrip("/").split("/")[0]
         status, body, content_type = 200, "[]", "application/json"
         if kind == "pgrst":
@@ -167,10 +180,10 @@ class Handler(BaseHTTPRequestHandler):
 Server(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()
 PY
 stub_port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')
-python3 "$work/stub.py" "$stub_port" "$work/stub-connections" &
+python3 "$work/stub.py" "$stub_port" "$work/stub-connections" "$fake_publishable_key" &
 stub_pid=$!
 sink_port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')
-python3 "$work/stub.py" "$sink_port" "$work/sink-connections" &
+python3 "$work/stub.py" "$sink_port" "$work/sink-connections" "$fake_publishable_key" &
 sink_pid=$!
 sleep 1
 stub() { echo "http://127.0.0.1:$stub_port/$1"; }
@@ -236,6 +249,26 @@ SUPABASE_URL=$(stub denied) CHECK_STOP_STATUS=404 CHECK_STOP_CODE=STOPPED run_ch
 SUPABASE_URL=$(stub ok) CHECK_STOP_STATUS=404 CHECK_STOP_CODE=STOPPED run_check "認証の入口(形を入れても2xxは不合格)" 1 "$check_script" stopped --auth
 run_check "引数の誤り(サブコマンド)" 2 "$check_script" unknown
 SUPABASE_URL=$(stub ok) run_check "引数の誤り(不明な引数)" 2 "$check_script" stopped --other
+
+# ---- 公開キーの送り方(apikeyだけで送り、Authorizationを付けない) ----
+# check_sent <名前> <期待する要求の行> <コマンド...>: 偽の公開キーでスタブへ送り、スタブが受けた要求の全てを確かめる。
+check_sent() {
+  local name=$1 expected=$2
+  shift 2
+  : >"$work/stub-connections-requests"
+  output=$(SUPABASE_URL=$(stub ok) SUPABASE_ANON_KEY=$fake_publishable_key "$@" 2>&1) || true
+  printf '%s\n' "$output" >>"$work/all-output.txt"
+  check "$name: 送った要求" "$expected" "$(cat "$work/stub-connections-requests")"
+}
+sent_as_apikey="apikey=一致 Authorization=なし"
+check_sent "停止と認証の入口の公開キー" "GET /rest/v1/rounds $sent_as_apikey
+POST /rest/v1/rpc/readable_round_ids $sent_as_apikey
+GET /auth/v1/settings $sent_as_apikey" "$check_script" stopped --auth
+: >"$work/deletions-none.txt"
+# DBの項目は対象外のため、接続できない先を指定する。
+TARGET_URL=postgresql://postgres:postgres@127.0.0.1:$unused_port/postgres check_sent "再開の前の表の要求の公開キー" \
+  "GET /rest/v1/rounds $sent_as_apikey" \
+  "$check_script" pre-resume --new "$work/deletions-none.txt" --round "$round_id" --owner "$owner_id" --other "$other_id"
 
 # ---- テストの行(ラウンド、利用者、Vault) ----
 psql_run -q >/dev/null <<SQL
@@ -357,7 +390,7 @@ check "送り先へ要求を送らない(送り先の代わりのサーバーへ
 after=$(all_rows)
 check "データを変えない(全ての表の指紋)" "$before" "$after"
 secret_leaks=""
-for secret in "$anon_key" "$database_url" "$vault_key_value" "$dummy_password" "$owner_id" "$other_id"; do
+for secret in "$anon_key" "$fake_publishable_key" "$database_url" "$vault_key_value" "$dummy_password" "$owner_id" "$other_id"; do
   if grep -qF -- "$secret" "$work/all-output.txt"; then secret_leaks+=" [${secret:0:12}...]"; fi
 done
 check "出力に秘密の値と利用者のIDが無い" "" "$secret_leaks"
