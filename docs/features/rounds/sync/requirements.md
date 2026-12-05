@@ -95,7 +95,7 @@
 
 ## 対象外
 
-- ラウンドの開始の操作はrounds/start、削除の操作と確認はrounds/delete、入力の完了の操作はrounds/completion、ホームと点数一覧の表示と取得はrounds/historyで扱う。
+- ラウンドの開始の操作はrounds/start、削除の操作と確認はrounds/delete、入力の完了の操作はrounds/completion、ホームの表示は rounds/home、点数一覧の表示と取得は rounds/history で扱う。
 - 同期の状態、送信の失敗、拒否されて消した操作を、利用者に知らせることは扱わない。
 - 同じマスへの記録が後の記録で置き換わったことと、範囲外で効かなかった設定を、利用者に知らせることは扱わない。
 - アプリの画面を全て閉じている間の送信は扱わない。
