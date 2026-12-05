@@ -28,6 +28,7 @@
 変更のときは、次を行う。
 
 - migrationやワークフローを変えたら、この文書の手順と食い違っていないかを見る。
+- Supabase CLIの版を上げるときは、`config.toml`が書かない`api.enabled`を`config push`が書かないことを、リリースノートか、次の復旧訓練の停止中にCDを手で実行して確かめる。
 - 復元の処理、依存する表、`purge_account`を変えるときは、保持中のバックアップの構造でも、空の確認と復元が成り立つことを確かめる。
 - 削除の処理かチームの管理者の規則を変えるときは、`recovery/scripts/apply-deletions.sql`の規則を見直す。
 - 公式の的やプリセットの行を追加・変更するmigrationを足すときは、`recovery/scripts/check-empty.sql`の固定のIDと親子の組に足す。保持中のバックアップの復元に要る旧IDと組は消さない。
