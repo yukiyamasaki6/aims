@@ -2,11 +2,9 @@
 
 ## 概要
 
-ラウンドの画面を、ホーム(`/rounds`)と点数一覧(`/rounds/history`)に分ける。共用のヘッダー(`app/navigation`)の現在地を「ホーム」「点数一覧」とし、本文の見出しは、ホームの入力中の欄の「入力中のラウンド」だけである。
-ホームは、端末の記録の入力中のラウンドだけを表示する。履歴の取得も同期の完了も待たず、取得を起こさない。
-入力中のラウンドは、端末が知る状態(取得したベースに未送信の操作を重ねた状態)から、詳細と同じ導出と表示の規則(`isRoundInProgress`)で決める。保持の規則(`rounds/sync`)は使わない。
+点数一覧（`/rounds/history`）は完了したラウンドを検索・閲覧する画面である。入力中のラウンドは rounds/home で扱う。
 点数一覧は、点数一覧の項目から開いたとき(戻る操作で戻ったときを除く)にサーバーで完了と記録されたラウンドだけを、画面の高さに応じた件数(10〜50件)のページごとに取得して表示する(ページ送り)。続きは、一覧の末尾が画面に近づくと自動で取得する(無限スクロール)。取得結果から、端末の入力中のIDと削除済みを除く。端末の完了は点数一覧に出さず、取得が成功していないときはラウンドを出さない。
-各カード(行)に日付・ラウンド名・種別・弓種を出し、ラウンド単位は距離ごとの距離と小計の一覧と合計点、距離単位は距離と小計を出す。カードから`/rounds/[id]`へ、ホームの右下のラウンドの開始ボタンから`/rounds/new`(ラウンドの開始画面)へ遷移する。
+各カード(行)に日付・ラウンド名・種別・弓種を出し、ラウンド単位は距離ごとの距離と小計の一覧と合計点、距離単位は距離と小計を出す。カードから`/rounds/[id]`へ遷移する。
 ホームと点数一覧は読み取り中心の画面で、書き込みはカードのメニューからの削除だけである。削除は`rounds/delete`が扱う。
 取得はクライアントで行い、枠は静的である。
 点数一覧の見出しは`rounds-messages.ts`の`historyTitle`で「点数一覧」と定義し、`HistoryFrame`から`ScreenFrame`へ渡す。Suspenseの代替表示と通常表示で同じ枠を使い、取得状態によらず見出しを維持する。
@@ -16,21 +14,6 @@ CSV出力のパネルと状態は[出力の設計](../export/design.md)に従う
 点数一覧を離れるとき、表示済みの内容とスクロールの位置をタブのメモリに記憶する。点数一覧の表示は自分のURLに戻りの印を付け、印のあるURLで開いたとき(詳細の戻る、ブラウザの戻る・進む)は記憶を使い、印の無い`/rounds/history`へ進んだとき(点数一覧の項目など)は最新を取得する。
 
 ## 画面と状態
-
-ホーム:
-
-| 状態 | 表示 |
-| :--- | :--- |
-| 端末の入力中を読み込む前 | 見出し「入力中のラウンド」だけ(空の表示は出さない) |
-| 入力中が0件 | 見出しと、その下に行1つ分の領域の中央に置いた「入力中のラウンドはありません」 |
-| 入力中が1件以上 | 見出しと、実施日の新しい順のカード(折りたたみ、件数バッジなし) |
-
-- ラウンドの開始ボタンは、ホームの全状態で表示する。ホームだけにあり、点数一覧・詳細・ラウンドの開始画面にはない(ホーム以外の画面の入口は、レフトパネルのラウンドの開始ボタン。`app/navigation`)。
-- ラウンドの開始ボタンは、共有の部品`FloatingActionLink`(`components/floating-action-link.tsx`。チームの一覧の「チームに参加」と共有する。`teams/membership`)で描く、`Plus`のアイコン(20px四方、`aria-hidden="true"`)と文字「ラウンドを開始」を横に並べた、両端が丸い横長のリンク(`fixed right-6 bottom-6 flex h-14 items-center justify-center gap-2 rounded-full bg-primary px-5 text-primary-foreground shadow-lg transition-colors hover:bg-primary/80`)である。高さは56px(`h-14`)で、押せる範囲の目安(44px)を満たす。左右の余白は20px(`px-5`)、アイコンと文字の間は8px(`gap-2`)である。文字の大きさは指定せず、ページの既定(16px)に従う。形は、元のアイコンだけの丸いボタンと同じ`rounded-full`(高さの半分の丸み)にする。名前は表示の文字から得て、`aria-label`は付けない。
-- ホームの本文(`main`)は、下の余白を96px(`pb-24`)にする。ボタンは画面の下端から24pxの位置に高さ56pxで重なる(上端は下端から80px)ため、末尾までスクロールしたとき、最後のカードとそのメニューはボタンの上端より16px上で止まり、隠れずに押せる。幅によらず同じ余白で、幅390pxでも成り立つ。
-- 見出し「入力中のラウンド」(`rounds-messages.ts`の`homeInProgressHeading`)は、`rounds-home.tsx`が、ホームの全状態で入力中の欄の先頭に`h2`として描く(現在地「ホーム」はヘッダーの`h1`)。欄は`section`で、見出しで名前を付ける。大きさは本文と同じか大きく、太さで見出しと分かるようにし、色や装飾は足さない。本文(`main`)の左端にそろえる。行の一覧は左右に広がるが行の内容は本文の端にそろうため、見出しと行の内容の左端が一致する。見出しは左寄せのままで、0件の文言は行1つ分の領域(「文言の領域」)の中央に置くため、0件から1件に変わっても見出しの位置は動かない。書式と見出しの下の間隔(`mb-3 font-semibold text-base`)は、共有の部品`SectionHeading`(`components/section-heading.tsx`)だけに持ち、そこだけで調整できる。チームの一覧・詳細の見出し(`teams/membership`)も同じ部品で描き、同じ見た目にする。
-- 同期の取得の状態(取得中・失敗・オフライン)で表示を変えない。同期の反映が端末の記録を変えると、購読で表示が更新される。
-- 入力中のカードも、既存のメニューと確認で削除でき、その場で消える。
 
 点数一覧(取得の状態は点数一覧の中にだけ出す):
 
@@ -105,19 +88,7 @@ CSV出力のパネルと状態は[出力の設計](../export/design.md)に従う
 - 距離の指定の欄(`HistoryDistanceSelect`)の直上に、ラウンド構成の欄と同じ位置関係・書式の見出し「距離構成」(`historyFilterDistanceGroup`)を置く。見出しは距離の指定の有無によらず出る。見出しの要素は両方の欄で同じ作りにして揃える。
 - 共通の`Select`は`modal={false}`にする(実装済み)。既定のmodalでは、開いている間に周りが不活性になり、別の`Select`の取っ手や表示単位の選択肢、入力欄の押下が吸収されるため。modalでなくすことで、パネルの中でも、種別を開いているときに弓種を押すと、種別が閉じて弓種が開く。`Select`の一覧は`Dialog`より手前(`z-[60]`)に出る。
 - 単位を検索で切り替えると、他の条件の変更と同じく表示済みを捨てて先頭から取得し直す。並べ替えの向き・期間・種別・弓種の値は、単位を切り替えても共通である。得点の範囲は単位ごとの値を持ち(「条件の定義」)、ラウンド構成と距離の指定は、使わない単位の間も入力値として保つ。距離単位では、得点の向きと得点の範囲が距離の小計を対象にする(「条件の定義」)。
-- 点数カード(`round-cards.tsx`): ホームの入力中とラウンド単位の点数一覧は`RoundCards`、距離単位は`DistanceCards`が描く。枠・角丸・影・背景のない、行の境界の線(下側の1px)だけで区切る行の一覧で、リストは左右に12px(`-mx-3`)広げ、行の内容は本文の端にそろえる。各行は全体が1つのリンクで、押すと詳細へ移る(点数一覧の行は`?from=history`付き。ホームは付けない。`rounds/detail`)。押せる行は、hover(`bg-muted/60`)とキーボードの焦点(輪を内側に出す)で見た目が変わる。右端のメニュー(削除。`rounds/delete`)はラウンド単位だけで、距離単位は置かない。
-  - 寸法: 行の高さは固定で、60px(上下の余白6pxと内側48px)に境界線1pxを足した61pxである。ラウンド名・距離の数・列の出し分けによらず変わらない。左右の余白は12px、要素の間は8px(所有者の名前の列の縦線と左の塊の間は、文字の左端まで8px。下記「カード」)。高さと幅の値は`card-layout.ts`の`cardLayout`の数値の1か所に持つ(行の高さ60px、境界線1px、合わせて61px)。行、スケルトン(`RoundCardsSkeleton`)、末尾と0件の文言の領域(`RowNotice`)は、数値から`style`で高さを与え、クラス文字列を別に持たない。列の出し分けの計算(`card-columns.ts`)とページの件数の計算(`use-history-pages.ts`)も同じ数値を使う。スケルトンは単位によらず同じ形である。
-  - スケルトン: 3行で、各行は読み込み後の行と同じ高さ(境界線を含めて61px。`cardLayout`の数値)・同じ左右の余白で、間隔は0である。各行は`data-testid="round-skeleton-row"`を持つ。行の構成を簡略に模し、左に太さの違う棒を2段、右端に棒を1本置く(タグの図形は作らない)。棒の大きさは`round-cards.tsx`の1か所に持つ。
-  - ラウンド単位の行(左から): 所有者の名前の列(点数一覧だけ。下記「カード」)と縦線(1px)、左の塊、中央の距離一覧、縦線(1px)、合計点、メニュー。距離単位の行(左から): 所有者の名前の列(点数一覧だけ)と縦線、左の塊、距離、縦線、小計。左の塊は同じで、上から3段(日付14px、日付の直下のラウンド名12px、種別と弓種のタグ17px)である。日付は`text-sm`の通常の色で`YYYY/MM/DD`、ラウンド名は`text-[10px] text-muted-foreground`で、あふれると「…」で切る。種別と弓種は別々の小さなタグ(11pxの通常の太さ、`bg-muted`の角丸、内側の余白は上下左右3px)で、左寄せに並べる。3段は、ラウンド名が空でも高さを持ち、日付とタグの位置は変わらない。n/Nは表示しない。縦の割り振りと余白は、下記「カード」。
-  - 日付: `formatCardDate`(`domain/round-date.ts`)が、ISO形式の`YYYY-MM-DD`の数字を、ロケールやタイムゾーンに頼らず「YYYY/MM/DD」(ゼロ埋めのまま)にする。形式に合わない値はそのまま返す。
-  - 種別・弓種: 既存の表示名(`useOptionLabels`の`formatLabel`・`bowTypeLabel`)をタグにする。値はDBのCHECKで選択肢のどれかに限られ、未設定・nullはない。
-  - 距離一覧(ラウンド単位。`DistanceStrip`): 距離ごとに1列で、射つ順(`compareDistancePosition`と同じ(`position_key`, `id`)の順)に並べ、列の間に薄い縦線(1px、`bg-border/50`)を引く。1列は幅38px(「100m」、7.5pxの「Unmarked」、4桁の小計が収まる値)で、段は、種別がフィールドのときだけ上段の「Marked」「Unmarked」(12px、7.5px)、距離(20px、`text-sm font-medium`)、小計(16px、`text-xs`、`tabular-nums`)の3段で、フィールド以外は距離と小計の2段である。全体は行の上下中央に置く。列の領域は全カード共通の固定の幅で右に寄せ、同じ列の数なら全カードで位置が縦にそろう。
-  - 距離一覧の列の数: 最大4で、4・3・2のうち入る最大の数(「+N」の列も1つと数える)にする。2列でも入らなければ一覧を出さない。距離の総数が列の数以下なら全て出し、多ければ(列の数-1)個の距離と、最後の列に残りの距離の数「+N」(`historyDistancesRest`。段をまたいで上下中央)を出す。列の数は、行ごとに計算するが(`round-cards.tsx`の各行が自分の幅を測って`selectCardColumns`を呼ぶ)、決める値は本文の幅、日付の基準の文字(「0000/00/00」)の幅、固定の幅だけで、全ての行で同じため、同じ画面の幅なら全てのカードで同じ数になる。点数一覧では、所有者の名前の有無によらず、全てのカードを所有者の名前の列(幅`ownerMin`と縦線)があるものとして列の数を決めるため、名前のないカードも名前のあるカードと同じ数になる(ユーザーの判断「点数の列の数はどのカードもそろえる」。下記「カード」)。ホームのカードは名前の列を出さないため、その幅を取らない。距離が0件の行は一覧を出さない。
-  - 距離の表示: 距離が判明していれば`{distance}m`(`historyDistanceMarked`)にする。種別がフィールドのときだけ、距離の上にMarked/Unmarked(`distanceMarked`・`distanceUnmarked`。省略しない)を添える。フィールドの無印で距離が無いときは、Marked/Unmarkedだけを出し、距離の段は空にする。フィールド以外はMarked/Unmarkedを出さない(Marked/Unmarkedを切り替えられるのはフィールドだけ。`rounds/setup`)。フィールド以外で距離が無いときも、距離の段は空にする。`useDistanceParts`が1か所で作り、距離一覧と距離単位の距離で同じである。
-  - 距離単位の距離: 幅44pxの領域に右寄せで、`text-base`の距離と、フィールドのときだけ上にMarked/Unmarked(9px)を置く。縦線の右に小計を置く。
-  - 合計点・小計: `text-lg font-semibold`の数字だけを、幅40pxの領域に右寄せで置く(「点」「小計」の文言を持たない)。ラウンド単位は、右端にメニューのアイコンの場所(20px)を空ける。
-  - 列の出し分け(貪欲法): 優先順位の高い要素から順に、残りの幅に入るなら出し、入らなければその要素だけ出さずに次の要素を試す。順位は、ラウンド単位が合計点(メニューの場所とセット)、日付、所有者の名前(点数一覧だけ)、距離一覧、ラウンド名、種別、弓種(種別が出ているときだけ)、距離単位が小計、日付、所有者の名前、距離、ラウンド名、種別、弓種(同)である。ラウンド名は最小幅(全角4文字分)に入るときに出し、左の塊の残りの幅で「…」で切る。ラウンド名が空・距離が0件の行は、その要素を試さない。幅の基準値(固定のしきい値)は持たず、行の実際の幅から左右の余白を引いた幅と、測った文字の幅(日付は最も広い数字の基準「0000/00/00」、ラウンド名の最小は全角4文字、種別・弓種はタグの文字)と、固定の幅(`cardLayout.widthPx`)から、行ごとに計算する。計算は純粋な関数`selectCardColumns`(`card-columns.ts`)が持ち、測定は`useCardFit`(`use-card-fit.ts`)が行う。画面の幅のメディアクエリでなく行の幅で決めるのは、レフトパネルの開閉で同じ画面の幅でも行の幅が変わるためである。
-  - 測定: `useCardFit`が、描画の前(`useLayoutEffect`)に行の幅と文字の幅を測り、行の幅の変化(`ResizeObserver`)とフォントの読み込み後に測り直す。測定の前(サーバーの描画、測定できない環境)は、合計点・日付・ラウンド名だけを出す(行の高さは固定なので変わらない)。
+- 点数カードの構造と表示規則は[ラウンドの共通設計](../design.md#点数カード)に従う。
 - 戻ったときの表示、端末での除外、0件の文言(`historyEmpty`)、続きの取得の扱いは、距離単位でもラウンド単位と同じである。末尾の文言は、距離単位だけ`historyEndDistance`にする。除外はラウンドのIDで行い、除くラウンドの距離は全て出さない。
 - パネルが閉じている間は、未適用の編集を利用せず、入力値と導出されるフィルターは有効であり続ける。パネルを開くたびに、入力値(オフのときの絞り込む距離も含む)から編集中の値を作る。表示するラウンドは、開閉で変わらない。
 - 種別と弓種は、それぞれ共通の`Select`(`components/ui/select.tsx`)の単一選択で、未選択の表示は「指定なし」(`null`)で、絞り込みなしである。`Select`の値は文字列のため、指定なしを表す定数の値を選択肢の1つとして渡し、`null`との写しは`nullable-select.tsx`(UI層。点数一覧の指定なしを持つ単一選択の欄と、所有者のダイアログの「チーム」の欄(`rounds/detail`)が使う`NullableSelect`)の1か所に置く。選択肢の表示名は画面の既存の表記(`formatOption`、`bowTypeOption`)を使う。点数一覧に「すべて」の選択肢は持たない。
@@ -355,15 +326,7 @@ $$;
 - `rounds_list`の各ラウンドに`owned`(`exists (select 1 from round_owners ro where ro.round_id = page.id and ro.user_id = auth.uid())`)と`owner_names`を、`distances_list`の各件に`owner_names`を足す。`owner_names`は`(select coalesce(jsonb_agg(u.name order by ro.created_at, ro.user_id), '[]'::jsonb) from round_owners ro join users u on u.id = ro.user_id where ro.round_id = <ラウンドのID> and u.name is not null)`である(名前を決めた所有者の名前を、所有者に加わった順に並べる。番号を持たない所有者も含む)。
 - 出力の関数は、矢の配列の各要素の末尾に、矢の射手の番号と、その番号を持つ所有者の今の名前を足す(`rounds/export`)。
 - 画面の項目: `RoundListItem`に`ownerNames: string[]`、`owned: boolean`、`deletable: boolean`(`owned`で、所有者の名前が1つ以下)、`DistanceListItem`に`ownerNames`を足す。ホームの項目(`localRoundsList`)は`ownerNames: []`、`owned: true`で、`deletable`は端末の記録の所有者が自分だけかである。
-- カード: 点数一覧のカード(ラウンド単位・距離単位)は、左端に所有者の名前の列を持つ。ホームのカードは持たない(`selectCardColumns`の`withOwners`。点数一覧は真、ホームは偽)。
-  - 名前は、名前を決めた所有者を所有者に加わった順(`round_owners.created_at`、同じなら`user_id`)に、1人1行で縦に並べる(`text-xs`)。3人までは全員、4人以上は2人の名前と、3行目に残りの人数「+N」を出す。あふれた名前は「…」で切る。自分が所有者のときも、自分の名前をほかの所有者と同じに出す。
-  - 列の幅は、14pxの全角4文字分を測った幅(`ownerMin`。`ownerFont`)で、右に縦線(1px)を置く。名前のないカードも同じ幅を取るため、同じ一覧の全てのカードで、距離一覧の列の数(距離単位は距離を出すか)がそろう。
-  - 列の出し分けの順位は、ラウンド単位が合計点、日付、所有者の名前の列(点数一覧だけ)、距離一覧、ラウンド名、種別、弓種、距離単位が小計、日付、所有者の名前の列、距離、ラウンド名、種別、弓種である。
-  - 左の塊は、日付、日付の直下のラウンド名、種別・弓種のタグの3段で、上から下までの余白は文字を基準にする。値は全て整数pxで`cardLayout`(`lines`・`widthPx`)に持つ。行の高さ60pxに、上7px + 日付14 + ラウンド名12(日付に密着) + ラウンド名とタグの間4px + タグ17(文字11px + 内側の余白3px×2) + 下6pxを割り振り、見た目の余白は、カードの上端から日付の文字が9px、ラウンド名の文字の下端からタグの文字の上端が8px、タグの文字の下端からカードの下端が9px、縦線から文字の左端が8px(`ownersGap`)である(整数で60pxに合う同じ値が無く、余りの2pxを上と下に1pxずつ置く)。タグの囲みの左端は、文字の左端より3px左に出る。
-  - 距離単位の距離の領域(`distanceCell`)は、文字の幅44pxに左右2px(`cellPadding`)ずつを足した48pxで、右の縦線との間に余白を持つ。ラウンド単位の距離の列は、余白を足さない。
-  - 左の塊の幅は、日付・ラウンド名の最小幅(全角4文字分)・タグの幅(種別と弓種)のうち最も広いもので測る。タグの囲みが文字より左に出る3pxは差し引く(`blockWidth`)。
-  - 仲間のラウンドのカードには、名前が必ず1つ以上出る。読める理由になった仲間の所有者は、チームの作成・加入で名前を求められ(`create_team`、`join_team`)、決めた名前は消せないためである。
-  - ラウンド単位のメニューは`owned`のときだけ置き、置かないときもメニューの場所(20px)は空けたままにする(列の位置をそろえるため)。項目は1つで、`deletable`なら「削除」、そうでなければ「ラウンドから抜ける」である。
+- カードの所有者表示・メニューの構造は[ラウンドの共通設計](../design.md#点数カード)に従う。
   - カードから抜ける確認(`useRoundCardLeave`)は画面が持ち、確認と文言は詳細と同じである(`rounds/detail`)。手続きは`members.leaveInPlace`で、抜けられたら記憶した点数一覧の表示を捨て、移らずに端末のベースの取り直しを待ってから確認を閉じる。ホームはそのラウンドを`removed`へ足して除く(取り直しに失敗しても残さない)。点数一覧は先頭のページから取り直し、表示の条件に合えば仲間のラウンドとして出る。点数一覧は、拒否と失敗の後に一覧を取り直さず、カードは次の取得まで変わらない。
 
 ### 戻ったときの表示
@@ -406,8 +369,7 @@ $$;
 - 別のタブとは共有しない。新しいタブは、初めて開いたときの状態(既定の条件、閉)から始まる。
 - 画面は、記憶を手続きの入れ物から受ける(`rounds-context.tsx`)。
 
-- `app/(main)/rounds/page.tsx`（入口）: `RoundsHome`だけを描く。`app/(main)/rounds/history/page.tsx`（入口）は`RoundsHistory`だけを描く。どちらも静的で、何も生成せず、取得もせず、`cookies()`も読まない。本文の見出しは置かない(現在地はヘッダーの`h1`。ホームの入力中の欄の見出しは`rounds-home.tsx`が描く)。
-- `features/rounds/ui/rounds-home.tsx`（UI層、Client Component）: `useLocalRoundsList`と手続きの入れ物の`deletion`だけを使う。共用のヘッダー枠(`ScreenFrame`)に現在地「ホーム」を入れ、本文領域に、ホームが持つスクロールの入れ物(`h-full overflow-y-auto`)と、その中の`main`(`mx-auto flex min-h-full max-w-xl flex-col gap-6 p-8 pb-24`)を置き、`homeView`が決めた入力中のカード、0件の表示、削除の確認、ラウンドの開始ボタン(`FloatingActionLink`に、`href`の`NEW_ROUND_PATH`、`data-hydrated`、`data-testid="new-round-fab"`を渡す)を描く。ボタンの文字は`rounds-messages.ts`の`newRoundLabel`(「ラウンドを開始」)である。履歴の取得の hook と`whenOnline`は使わない。
+- `app/(main)/rounds/history/page.tsx`（入口）: 静的な入口。`RoundsHistory`だけを描き、取得せず、`cookies()`も読まない。本文に現在地と重複する見出しは置かない。
 - `features/rounds/ui/rounds-history.tsx`（UI層、Client Component）: 取得したページ(`use-history-pages.ts`)と端末の入力中から`historyView`が決めた内容に応じて、ヘッダーの右端の操作(`history-export.tsx`と`history-controls.tsx`)とは別に、本文領域に、条件の単位に応じたカード(ラウンドか距離)と一覧の末尾(続きの取得の状態か`historyEnd`)、または取得中・オフライン・エラーの表示を描画する。0件の文言は1つである。`HistoryFrame`はフィルターの開閉・編集セッション・安定したform idとフォーカス復帰先を持ち、一覧の列の最上部に条件のタグの表示領域(`HistoryFilterTags`)を置き、「×」の確定で開いている編集セッションを始め直し、`ScreenFrame`(変更しない)の`trailing`に`HistoryExportDialog`と`HistoryControls`を、本文に`HistoryFilterPanel`(単一の`HistoryFilterForm`を持つ)と一覧の列(条件のタグの表示領域と一覧のスクロールの入れ物)を置く。本文の入れ物は縦長で縦並び、横長で横並びにし(CSSだけ。向きの購読は持たない)、パネルと一覧の列(条件のタグの表示領域と一覧のスクロールの入れ物)を同じ位置に置く。有効な検索は画面から渡された`applyInput`へ返す。検索後に閉じるか(縦長は閉じ、横長は開いたまま)は、`HistoryFrame`が検索の時点の向きで決める(パネルは判断せず、閉じる処理を受けるだけ)。既存の一覧のスクロール要素とanchorRefは開閉・向き変更で作り直さない。
 - `features/rounds/application/history-pages-memory.ts`（application）: 戻ったときの表示の記憶(`createHistoryPagesMemory()`: 書く、読む、消す)。タブのメモリに1つだけ持つ。外部に触れず実装は1つのため、約束と実装に分けない。手続きの入れ物から点数一覧が受ける。
 - `features/rounds/ui/use-history-pages.ts`（UI層）: URLの検索部を購読し、戻りの印(`isHistoryReturn`)が無いときは表示済みを捨てて先頭から取得し、自分のURLを印のある形に置き換える。表示の開始時に印があれば、戻ったときの表示の記憶があればそれを表示し、なければ先頭から取得する。離れるときに記憶を書く(画面の`removed`を受け、除外するIDの和に含める)。条件を受けて、先頭のページと続きのページの取得、連結、再試行、先頭のページのオフラインでの通信の復帰による取り直しを扱う。一覧の末尾が画面に近づいたことを受け、自動の取得の可否(続きあり、取得中でない、失敗でない)を決める。取得の直前に、画面の高さ(`window.innerHeight`)と行の固定の高さ(`cardLayout`)から件数を決め、`loadList(condition, after, size)`で取得する。条件が変わると表示済みを捨てて先頭から取得し、古い取得の結果は捨てる。条件を読む前(null)は取得しない。
@@ -421,7 +383,7 @@ $$;
 - `features/rounds/ui/history-distance-fields.tsx`（UI層）: ラウンド構成の欄(`HistoryDistanceList`。追加済みの距離のタイルと末尾の追加のタイルを射つ順に並べた横スライドの並び。タイル2種と並びはこのファイルが持つ)と、距離単位の欄(`HistoryDistanceSelect`。「距離を選択」かタイル1件)。値(検証済みの行)を受けて描き、追加・置換・削除の変更を返すだけで、検証はしない。どのダイアログを開いているかは、タイル・追加・選択のトリガーごとの`HistoryDistanceDialog`が自身の`useState`で持つ。タイルの的の図は`target-face-info.tsx`が公開する`TargetFaceIcon`を使い、`DistanceInfo`(`preset-info.tsx`)は使わない。ゴミ箱、空の行、`single`は持たない。`features/rounds/ui/history-distance-dialog.tsx`（UI層）: 距離のダイアログ(上記)。入力の文字・的・エラーを持ち、確定で`onConfirm(row)`、削除で`onDelete`を返す。的の選択(`history-target-selection.tsx`(UI層)の`TargetFaceSelection`・`TargetFaceChoice`・`TargetSlot`。一覧の先頭の「指定なし」を含む入れ子の`Dialog`。`target-face-picker.tsx`の`TargetFaceFilters`・`TargetFaceList`)と、同ファイルの的の一覧(`useSavedTargetFaces`。手続きの入れ物の`fetching.savedTargetFaces()`を表示の開始後に読む)を使う。矢の総数の入力は持たない。`features/rounds/ui/preset-info.tsx`: `DistanceInfo`は他の画面(プリセット選択・ラウンド詳細)の距離の表示だけが使い、履歴のために持たせていたnull可(`arrowsPerEnd`・`totalEnds`・`face`)と`history-target-selection.tsx`への依存は持たない。`features/rounds/ui/target-face-info.tsx`: 的の全体像の図`TargetFaceIcon`を公開する(`TargetFaceInfo`の見た目・寸法は変えない)。
 - `features/rounds/domain/history-filter-draft.ts`（domain）: 編集中の値の型(`HistoryFilterDraft`)と、入力値からの作成(`historyFilterDraftOf`)、既定の編集中の値、検証と入力値への写し(`historyInputOfDraft`。範囲だけを既存の`historyRangeOf`で検証し、距離は検証済みなのでそのまま写す。結果は、正しい入力値か、範囲のエラー)を持つ。入力値(`HistoryInput`)と導出(`historyConditionOf`)は`history-view-state.ts`が持つ。純粋な関数だけで、環境のグローバルを参照しない。
 - `components/ui/segmented-control.tsx`（共有の画面部品）: 選択肢を並べて常に見せる単一選択。名前、選択肢(値と表示)、値、変更の通知を受け、業務の言葉を持たない。
-- `features/rounds/ui/round-cards.tsx`（UI層）: ラウンド単位の行(`RoundCards`。メニューあり)、距離単位の行(`DistanceCards`。メニューなし)、スケルトン、末尾と0件の文言の領域(`RowNotice`。点数一覧の末尾と0件、ホームの0件が、同じ形(境界線なし)で使う)を持つ。構成は「点数カード」。点数一覧の行だけが遷移元`history`を渡し、詳細へのリンクに`?from=history`が付く(`rounds/detail`)。`card-layout.ts`(寸法の値)、`card-columns.ts`(列の出し分け`selectCardColumns`。純粋な関数)、`use-card-fit.ts`(行の幅と文字の幅の測定)、`distance-strip.tsx`(距離一覧と距離の表示`useDistanceParts`)が、行の部品である。日付の整形`formatCardDate`は`domain/round-date.ts`(domain)が持つ。
+- `features/rounds/ui/round-cards.tsx`（UI層）: ラウンド単位の行(`RoundCards`。メニューあり)、距離単位の行(`DistanceCards`。メニューなし)、スケルトン、末尾と0件の文言の領域(`RowNotice`。点数一覧の末尾と0件、ホームの0件が、同じ形(境界線なし)で使う)を持つ。構成は[ラウンドの共通設計](../design.md#点数カード)に従う。点数一覧の行だけが遷移元`history`を渡し、詳細へのリンクに`?from=history`が付く(`rounds/detail`)。`card-layout.ts`(寸法の値)、`card-columns.ts`(列の出し分け`selectCardColumns`。純粋な関数)、`use-card-fit.ts`(行の幅と文字の幅の測定)、`distance-strip.tsx`(距離一覧と距離の表示`useDistanceParts`)が、行の部品である。日付の整形`formatCardDate`は`domain/round-date.ts`(domain)が持つ。
 - `features/rounds/ui/round-delete.tsx`（UI層）: ホームと点数一覧が共有する、削除済みの集合(`removed`)、確認の対象、確認ダイアログ。削除は手続きの入れ物の`deletion.deleteRound`で行い、`removed`へ足して除き、取得の状態が変わっても失わない。
 - `features/rounds/ui/use-local-rounds-list.ts`（UI層）: 窓口(`RoundWindow`)の`watchLocalList`/`localList`を`useSyncExternalStore`で購読する。一括の取得の反映も届く。読み終えるまで(サーバー描画、水和を含む)は`null`を返す。
 - `features/rounds/ui/fetch-state.tsx`（UI層）: 取得の状態の表示。点数一覧は先頭のページの状態に使う(`use-fetch-result.ts`は点数一覧では使わない)。
@@ -435,14 +397,12 @@ $$;
 - `features/rounds/application/round-fetching.ts`（手続き）: 取得の順序。`fetchRoundsList(condition, after, size)`が、`fetchContent`（`features/rounds/application/content-fetcher.ts`）経由で認証を確かめて`RoundQueries.roundsList`を呼び、`roundListItemOf`で項目にして続きの有無を添える。
 - `features/rounds/infrastructure/round-queries.ts`（インフラ層）: 履歴の問い合わせを`DatabaseGateway<RoundsDbSchema>`の`rpc`で履歴の関数(`rounds_list`)へ行い(`roundsList({ condition, after, size })`)、応答を`ServerRoundSummary`の列と続きの有無のまま`QueryOutcome`で返す。現在の成功応答を`ServerHistoryPage`へ写し、`has_more`を`hasMore`にする。通信失敗とDBエラーは`failureOfResponses`で判定する。自動の再試行はしない。`rounds_list`の引数のうち、期間と得点の範囲の4つは、`null`でないものだけを送り、ラウンド構成は行が1つ以上のときだけ`p_distances`として送る(指定のない引数は送らない。`rangeArgsOf`と同じ形)。距離単位のときは`distances_list`を呼び(行があれば`p_distance`を送る)、応答の`distances`を距離単位の項目のページにする。生成型では任意の引数がoptionalのため、`rounds-db-schema.ts`にnull許容の上書きは足さない。`rounds-db-schema.ts`は`rounds_list`と`distances_list`を含み、`distances_list`にも`rounds_list`と同じnull許容の上書きを持つ。名前(`roundsList`、`fetchRoundsList`、`loadList`、`RoundsListStore`)は据え置き、履歴の取得を指す。
 - `supabase/migrations/20261127010005_history.sql`（DB）: 履歴の関数、距離単位の履歴の関数(「取得の形」)と、`distances(round_id)`の索引。ラウンドの条件の関数`history_rounds`と、`rounds_list`・`distances_list`の今の定義は`supabase/migrations/20261204010002_history_read_definer.sql`に、`rounds_export`・`distances_export`の今の定義は`20261204020001_owner_shooter_numbers.sql`にある(引数は`20261203010001_history_teammates.sql`で足した)。`distances`のSELECTポリシーは`supabase/migrations/20261129040002_teams.sql`、`shots`・`shot_events`は`20261204010001_rounds_read_scope.sql`に置く(「索引とRLSと条件の評価の順」)。署名を直書きするDBのテスト(`supabase/tests/rpc_matrix.sql`、`rls_matrix.sql`)と生成型(`apps/web/src/types/supabase.ts`)も、同じ変更で新しい署名に合わせる。
-- 端末から導く入力中のラウンドの種別・弓種・距離ごとの小計・合計点は、状態(`deriveRoundState`)の設定、距離・矢から、履歴の関数と同じ規則で端末が求める(`localRoundsList`)。距離は無効でないものを(`position_key`, `id`)の順(`compareDistancePosition`)に並べ、小計は距離ごとの無効でない矢の`score_int`の和、合計点は小計の和(矢が無ければ0)である。ホームでは、途中の値になる。
 
 ## ファイルと層
 
 | ファイル | 層 |
 | :--- | :--- |
-| `app/(main)/rounds/page.tsx`、`app/(main)/rounds/history/page.tsx` | 入口 |
-| `features/rounds/ui/rounds-home.tsx` | ui(ホームの描画) |
+| `app/(main)/rounds/history/page.tsx` | 入口 |
 | `features/rounds/ui/rounds-history.tsx` | ui(点数一覧の描画) |
 | `features/rounds/ui/round-cards.tsx`、`round-delete.tsx`、`round-leave-dialog.tsx` | ui(カードとメニュー、削除と抜ける確認。ホームと点数一覧で共有) |
 | `features/rounds/ui/card-layout.ts`、`card-columns.ts`、`use-card-fit.ts`、`distance-strip.tsx` | ui(カードの寸法、列の出し分け、行の幅と文字の幅の測定、距離一覧) |
@@ -480,21 +440,15 @@ $$;
 | 判断 | 理由 | 見直す条件 |
 | :--- | :--- | :--- |
 | 点数一覧の対象を、選んだ利用者が所有者のラウンドから引き、読める範囲をラウンドごとに判定し、仲間の入力中は`status`で除く | 仲間の記録を自分の記録と1つの一覧にし(ユーザーの判断)、時間を選んだ利用者のデータの量に限るため。読める全ラウンド(`readable_round_ids()`)から引く形は、チーム指定なしでもチームのデータの量で遅くなったため採らない。対象を`rounds`の全行とRLSで求める形は、読めないデータの量に比例して遅くなるため採らない | 読める範囲と一覧の範囲を分けるとき |
-| ホームを履歴の取得から切り離す | 入力するためにラウンドの開始ボタンを押す利用者が、履歴の取得を経由しないため。ホームが取得を経由しないことを、取得する部品を持たない構造で保証する | ホームに点数一覧由来の表示を足すとき |
 | 履歴の取得をサーバーの`status = completed`で絞り、端末の完了を合わせない | 「サーバーで完了と記録されたものだけ」の要件と一致し、入力中や端末だけの完了を取得しないため。全件取得して画面で除く案は、規則を画面の条件に頼るため採らない | 端末の完了を点数一覧に出す要件になったとき |
 | 履歴から、端末の入力中のIDと削除済みの2つを、取得の後に端末で除き、1ページの表示件数が減るのを許す | 他の端末で完了したラウンドが同期の反映までホームと点数一覧の両方に出ること、削除のサーバー受理までの間に出ることを防ぐため。除くIDをサーバーへ渡してページを満たす案は、取得の後の削除を端末で除く仕組みが残り、引数が入力中の件数に比例するため採らない | 同期との時間差がなくなるとき |
-| `ROUNDS_HOME_PATH`と`ROUNDS_PATH`を同じ値で持ち分ける | ホームを指す呼び出しと、画面全体の範囲(保護の範囲、枠)を指す呼び出しを区別し、`HOME_PATH`(`/`)との取り違えを避けるため | 範囲とホームの値が分かれるとき |
 | 本文に現在地と重なる見出し(「ラウンド一覧」など)を置かず、現在地「ホーム」「点数一覧」は共用のヘッダーの`h1`で示す。ホームの入力中の欄だけ、欄の内容を示す見出し「入力中のラウンド」を`h2`で置く | 要件のため。現在地の表示は全画面で同じヘッダーの位置にそろえる(`app/navigation`)。欄の見出しは現在地と別の内容を示し、読み込み前・0件でも欄が何かを示す | 見出しの要件が変わるとき |
-| ホームの入力中は端末の列を表示の開始時に読み、記録が変わるたびに読み直す | 端末の記録の変化(一括の取得の反映)を取得を待たずに反映するため | 読み直しの費用が問題になるとき |
 | 論理削除された行を、ラウンド・距離・矢の3段階で履歴と合計点から除く | 削除を`disabled_at`で射影しており、無効化後の後続イベントも通常表示へ戻さないため | 削除の方式を変えるとき |
 | 合計点を`rounds_list`の中の副問い合わせで求め、集計列・ビューを持たない | 合計点を使うのは`rounds_list`だけで、最も単純なため。変更前(全ての矢の行を転送)より転送が減り、DBで読む量は同程度である。集計列は、矢・距離を変える全ての書き込みのRPCで値を保つ必要があり、今の規模では要らないため採らない。PostgRESTの集約関数は並べ替えに使えないため採らない | 履歴の取得の遅さが問題になるとき |
 | 履歴の取得と出力は、所有者の権限で動く関数(`SECURITY DEFINER`)で行い、読める範囲を関数の中で判定する。RLS以外の形で、この5つの関数に限る | 合計点での並べ替えと、作成時刻を返さないキーセットの起点は、直接SELECTでは書けないため関数にする。RLSの形では、選んでいないメンバーかチーム指定なしでチームのデータの量で遅くなるか、変更前より遅くなるため(「所有者の権限での読み取り」)、理由と守りの違いを示してユーザーが承認した。誤りが他の利用者のデータの漏れになるため、判定の検査をDBテストに持つ | 読める範囲の条件を変えるとき。RLSで同じ時間に収まる形が見つかったとき |
 | (当時の判断。今の矢のポリシーは`rounds/sharing`、履歴の関数は「所有者の権限での読み取り」)取得の時間は、`distances(round_id)`と`round_owners(user_id)`の索引、`rounds_list`で対象のラウンドを呼び出し元が読めるID(`readable_round_ids()`)から引く形、`distances`のSELECTのポリシーを親が見えるかで書き`shots`・`shot_events`を`readable_round_ids()`の集合で書く形で縮める。認可はRLSのままにする | 費用が「利用者の件数×DB全体の距離の数」と全ラウンドの走査に比例するのを避け、読める範囲を変えないため。矢は行の`round_id`の照合にして、行ごとの距離の参照と関数の呼び出しをなくし、一覧を速くする。親の可視性を集合(`in (select id from ...)`)で書く形は、DB全体の行を読むため他の利用者のデータの量に比例し、1件の詳細の取得も遅くなったため採らない。当時の`member_round_ids()`(今の`readable_round_ids()`)は`round_owners(user_id)`の索引で本人の行だけを読むため、この理由に当たらなかった(本人の行が多い場合の1件の詳細は同程度)。今の`readable_round_ids()`は、同じチームのメンバーの所有者の行も読み、費用はチームのデータ量でも増える(計測していない)。行ごとに`can_read_round(round_id)`(当時の`is_round_member`で計測)を呼ぶ形は、行ごとの関数の呼び出しが残り一覧の短縮が小さいため採らない。判定関数の中から`can_read_round`(当時の`is_round_member`で計測)を呼ぶ階層の形は、関数の中から関数を呼ぶ費用が大きいため採らない。`authenticated`が呼べる関数は`readable_round_ids`の1つで、返すのは本人が読めるラウンドのIDだけである(当時の計測と比較は`is_round_member`・`member_round_ids`で行った)。`rounds_list`を関数を持つ`postgres`の権限(`SECURITY DEFINER`)で動かし所有者の行で絞る案は、約0.1秒になったが、認可がRLSから関数の条件へ移り、誤りが他の利用者のデータの漏れになるため当時は採らなかった(後にチームを通した読み取りで、ユーザーの判断により採った。上の行)。条件の書く順や関数の費用の設定で評価の順を変える案は、文書が順を保証せず、計測で速くならなかったため採らない。段を分けて順を決める形(`MATERIALIZED`のCTE、`OFFSET 0`、ビュー)は、結果も時間も変わらず、ビューは`security_invoker`を付け忘れるとRLSを通らず全てのラウンドが見える(試した)ため採らない。並べ替えの索引は、計画で使われないため持たない | 矢の読み取りの費用が問題になるとき。読み取りの認可の方式を変えるとき |
 | 枠は静的にし、取得はクライアントから行う（枠をSWが返す前提。詳細は#648） | 静的な枠を即座に返し、取得の失敗を枠内で区別して示すため | 履歴をサーバーで取得する必要が生じたとき |
-| ラウンドの開始ボタンをホームの右下に固定し、ホームの全状態で表示する。アイコンだけの丸いボタンでなく、文字を並べた両端が丸い横長(`rounded-full`)にする | 入力の入口を常に示し、履歴の取得の状態に左右されないため。入口の名前「ラウンドを開始」を目で見て分かるようにし、レフトパネルの入口と同じ名前にそろえるため。横長にすると本文の右下を覆う範囲が広がるため、本文の下の余白をボタンの上端より上まで取る | 開始の入口の置き場を変えるとき。ボタンの大きさや位置を変えるとき(下の余白も合わせる)。 |
-| ラウンドの開始ボタンに`data-hydrated`を付ける | ハードナビゲーション直後の操作が、ハイドレーション前に空振りするのをE2Eが待てるようにするため | ハイドレーション完了の通知を共通化するとき |
 | 履歴の取得と一括の取得を別々に行い、点数一覧は一括の取得を待たず、一括の失敗で隠さない | 点数一覧の表示を一括の取得の成否に依存させないため。ホームは端末の記録から作り、他の端末で完了したラウンドが残る時間は、次の契機(起動、通信の復帰、画面が見える状態)まで延びる | ホームの鮮度が問題になるとき |
-| 入力中のラウンドは、詳細と同じ導出(`deriveRoundState`)と表示の規則で決め、保持の規則を使わない。的は使わない | 一覧と詳細の値を一致させ、完了で未送信の変更が残るラウンドを入力中と見せないため。的は画面に出ず、未送信の矢の点数が距離の的に無い異常系だけ合計が詳細と異なり得る(送信と取得の後は一致する) | 一覧に的を使う表示が入るとき |
 | 履歴の取得と端末の入力中の読み込みを`RoundsListStore`に持たせ、削除と通信の復帰の合図は手続きの入れ物から受ける。画面は時刻、乱数、通信の可否に触らない | 画面に渡す形を1つにし、画面を変えずに手続きを検証するため。窓口は判断か写しを持つメンバーだけにする | 画面に別の手続きを渡す必要が出たとき |
 | ラウンドの開始画面と詳細の経路を経路表(`src/routes.ts`)が持つ | 経路の文字列の持ち主を1つにするため | 画面の経路の階層を変えるとき |
 | 条件の適用とページの切り出しをサーバーの履歴の関数1つで行い、端末は並べ直さない | 全ページの連結を履歴全体の並びと一致させ、画面に出さない作成時刻を返さないため。同値の並び(実施日、作成時刻、ID)を含め、並びを決める場所を1つにする | 条件をサーバーで扱えない絞り込みを足すとき |
