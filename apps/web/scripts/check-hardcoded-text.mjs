@@ -1,5 +1,4 @@
 // 利用者に届く文言の直書きを、構文木で検出する(`pnpm lint`の一部)。
-// 規則と例外の扱いは、`agents/implementation.md`の「文言」を参照する。
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
