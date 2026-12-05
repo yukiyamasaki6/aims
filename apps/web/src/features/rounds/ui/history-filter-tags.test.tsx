@@ -136,7 +136,7 @@ describe("HistoryFilterTags", () => {
     expectTags([roundsText("historyFilterTeam")]);
   });
 
-  it("既定の条件では、タグも帯も出さない", () => {
+  it("既定の条件では、タグも表示領域も出さない", () => {
     // Given
 
     // When

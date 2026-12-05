@@ -7,6 +7,11 @@ import { SettingsBackLink } from "./settings-back-link";
 
 const authText = translatorFor("auth");
 
+// 操作の本体。名前「戻る」は読み上げ用の子要素が持つため、その子を含む無効表示の要素を返す。
+function disabledControl() {
+  return screen.getByText(authText("back")).closest("[aria-disabled]");
+}
+
 describe("SettingsBackLink", () => {
   it("通常は、名前「戻る」のリンクで、押すと既定の動作を止めてonBackを呼ぶ", async () => {
     // Given
@@ -30,7 +35,7 @@ describe("SettingsBackLink", () => {
   });
 
   describe("disabled", () => {
-    it("リンクではなく、aria-disabledの表示になる", () => {
+    it("リンクではなく、名前「戻る」を含む操作の本体がaria-disabledの表示になる", () => {
       // Given
       // When
       render(<SettingsBackLink disabled onBack={vi.fn()} />, {
@@ -39,10 +44,7 @@ describe("SettingsBackLink", () => {
 
       // Then
       expect(screen.queryByRole("link")).toBeNull();
-      expect(screen.getByText(authText("back"))).toHaveAttribute(
-        "aria-disabled",
-        "true",
-      );
+      expect(disabledControl()).toHaveAttribute("aria-disabled", "true");
     });
 
     it("押しても、onBackを呼ばない", async () => {
@@ -54,7 +56,7 @@ describe("SettingsBackLink", () => {
       });
 
       // When
-      await user.click(screen.getByText(authText("back")));
+      await user.click(disabledControl() as HTMLElement);
 
       // Then
       expect(onBack).not.toHaveBeenCalled();
@@ -72,7 +74,7 @@ describe("SettingsBackLink", () => {
       await user.tab();
 
       // Then
-      expect(screen.getByText(authText("back"))).not.toHaveFocus();
+      expect(disabledControl()).not.toHaveFocus();
       expect(document.body).toHaveFocus();
     });
   });

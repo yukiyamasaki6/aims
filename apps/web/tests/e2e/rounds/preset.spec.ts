@@ -10,6 +10,7 @@ import {
 import { createPreset } from "../helpers/presets";
 import { chooseOption } from "../helpers/round-name";
 import { createRound } from "../helpers/rounds";
+import { cell, expectCells } from "../helpers/score-cells";
 import {
   goOffline,
   waitForServiceWorkerControl,
@@ -84,11 +85,11 @@ function createGate() {
   return { promise, release };
 }
 
-test("表示中の構成を名前を付けて保存すると、ダイアログが閉じ、ラウンドの開始画面の個人プリセットに同じ構成で表示される", async ({
+test("表示中の構成を名前を付けて保存すると、パネルが閉じ、ラウンドの開始画面の個人プリセットに同じ構成で表示される", async ({
   page,
 }) => {
-  // 保存ダイアログを開き、名前を付けて保存する。
-  const name = uniqueName(roundsText("save"));
+  // 保存パネルを開き、名前を付けて保存する。
+  const name = uniqueName("保存実行");
   await openRound(page);
   await page.getByTestId("save-as-preset-trigger").click();
   await expect(page.getByTestId("save-as-preset-name")).toBeVisible();
@@ -106,6 +107,22 @@ test("表示中の構成を名前を付けて保存すると、ダイアログ�
   await expect(card).toContainText(
     roundsText("distanceEnds", { arrowsPerEnd: "6", totalEnds: "6" }),
   );
+});
+
+test("保存パネルを開いたまま、空のマスを1回押してテンキーで点数を押すと、パネルが閉じてそのマスに点数が記録される", async ({
+  page,
+}) => {
+  // 保存パネルを開く。
+  await openRound(page);
+  await page.getByTestId("save-as-preset-trigger").click();
+  await expect(page.getByTestId("save-as-preset-name")).toBeVisible();
+
+  // パネルを閉じる操作を挟まず、2エンド目の最初のマスを押して点数を押すと、パネルが閉じてそのマスに記録される。
+  // パネルはヘッダーの右端の下に開くため、覆われない左端のマスを押す。
+  await cell(page, 1, 2, 1).click();
+  await page.getByTestId("score-button-9").click();
+  await expect(page.getByTestId("save-as-preset-name")).toBeHidden();
+  await expectCells(page, 1, 2, ["9", null]);
 });
 
 test("距離を編集した直後に保存すると、サーバーへの反映を待たずに、編集後の構成で保存される", async ({
@@ -135,7 +152,7 @@ test("距離を編集した直後に保存すると、サーバーへの反映�
     "Unmarked",
   );
 
-  // 保存ダイアログで名前を付けて保存する。
+  // 保存パネルで名前を付けて保存する。
   await page.getByTestId("save-as-preset-trigger").click();
   await page.getByTestId("save-as-preset-name").fill(name);
   await page.getByTestId("save-as-preset-confirm").click();
@@ -150,7 +167,7 @@ test("距離を編集した直後に保存すると、サーバーへの反映�
   );
 });
 
-test("距離が1つもないラウンドでは、保存ダイアログを開くと理由が表示され、保存ボタンを押せず、保存の要求が出ない", async ({
+test("距離が1つもないラウンドでは、保存パネルを開くと理由が表示され、保存ボタンを押せず、保存の要求が出ない", async ({
   page,
 }) => {
   // 距離のないラウンドを開き、保存の要求を数える。
@@ -161,7 +178,7 @@ test("距離が1つもないラウンドでは、保存ダイアログを開く�
     return route.continue();
   });
 
-  // 距離がないラウンドはラウンド編集ダイアログが展開済みのため、閉じてから保存ダイアログを開く。
+  // 距離がないラウンドはラウンド編集ダイアログが展開済みのため、閉じてから保存パネルを開く。
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toBeHidden();
   await page.getByTestId("save-as-preset-trigger").click();
@@ -177,7 +194,7 @@ test("距離が1つもないラウンドでは、保存ダイアログを開く�
 test("保存したプリセットは、その後オフラインで開いたラウンドの開始画面の個人プリセットに表示される", async ({
   page,
 }) => {
-  // 保存ダイアログで名前を付けて保存し、端末に保存されるのを待つ。
+  // 保存パネルで名前を付けて保存し、端末に保存されるのを待つ。
   const name = uniqueName("オフライン");
   await openRound(page);
   await page.getByTestId("save-as-preset-trigger").click();
@@ -203,6 +220,50 @@ test("保存したプリセットは、その後オフラインで開いたラ�
   await goOffline(page.context());
   await page.goto("/rounds/new");
   await expect(presetButton(page, name)).toBeVisible();
+});
+
+test("個人プリセットのメニューを開いたまま別の個人プリセットを1回押して開始すると、押したプリセットの構成のラウンドが表示される", async ({
+  page,
+}) => {
+  const first = uniqueName("メニュー外A");
+  const second = uniqueName("メニュー外B");
+  await createPreset({
+    email: getSharedEmail(),
+    password: SHARED_PASSWORD,
+    name: first,
+    distances: [{ distance: 50, totalEnds: 6, arrowsPerEnd: 6 }],
+  });
+  await openNewRoundWithPreset(page, second);
+  await expect(presetButton(page, first)).toBeVisible();
+  await expect(presetButton(page, second)).toBeVisible();
+  // メニューはトリガーの下に開くため、並びの後ろの行のメニューを開き、前の行を押す(押す行が覆われない)。
+  const names = await page.getByTestId("round-preset-button").allInnerTexts();
+  const firstIndex = names.findIndex((text) => text.includes(first));
+  const secondIndex = names.findIndex((text) => text.includes(second));
+  const [upper, lower] =
+    firstIndex < secondIndex ? [first, second] : [second, first];
+  const upperDistance = upper === first ? "50m" : "30m";
+
+  // 後ろの行のメニューを開く。
+  await presetRow(page, lower).getByTestId("round-preset-menu-trigger").click();
+  await expect(page.getByTestId("round-preset-delete")).toBeVisible();
+
+  // メニューを閉じる操作を挟まず前の行のプリセットを押すと、そのプリセットが選ばれる。
+  await presetButton(page, upper).click();
+  await expect(presetButton(page, upper)).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByTestId("round-start-button")).toHaveText(
+    roundsText("startWithPreset", { name: upper }),
+  );
+
+  // 開始すると、押したプリセットの構成のラウンドが表示される。
+  await page.getByTestId("round-start-button").click();
+  await expect(page).toHaveURL(/\/rounds\/[0-9a-f-]+$/);
+  await expect(page.getByTestId("distance-summary-1")).toContainText(
+    upperDistance,
+  );
 });
 
 test("メニューから削除して確認すると、プリセットが一覧から消え、再読み込みしても現れない", async ({

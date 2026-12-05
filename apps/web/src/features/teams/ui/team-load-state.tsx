@@ -1,7 +1,7 @@
-import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
+import { BACK_CONTROL_CLASS, BackIcon } from "@/components/back-control";
 import { Button } from "@/components/ui/button";
 import { TEAMS_PATH } from "@/routes";
 import type { TeamFailure } from "../domain/team";
@@ -10,12 +10,9 @@ import type { TeamFailure } from "../domain/team";
 export function BackToTeams() {
   const t = useTranslations("teams");
   return (
-    <Link
-      href={TEAMS_PATH}
-      className="inline-flex w-fit items-center gap-0.5 py-1 text-muted-foreground text-sm hover:text-foreground"
-    >
-      <ChevronLeft className="h-6 w-4" preserveAspectRatio="xMidYMid slice" />
-      {t("back")}
+    <Link href={TEAMS_PATH} className={BACK_CONTROL_CLASS}>
+      <BackIcon />
+      <span className="sr-only">{t("back")}</span>
     </Link>
   );
 }

@@ -97,7 +97,8 @@ const sentIds = (rig: Awaited<ReturnType<typeof show>>) =>
 
 describe("TeamAddScreen: ユーザー名", () => {
   const start = () => screen.getByRole("button", { name: t("userNameStart") });
-  const setupMessage = () => screen.queryByText(t("userNameSetup"));
+  const userNameInput = () =>
+    screen.queryByRole("textbox", { name: t("userName") });
 
   it("ユーザー名の読み込みの間は、本文全体のスケルトン1つを出し、入力欄とボタンを出さない", async () => {
     // Given
@@ -144,14 +145,12 @@ describe("TeamAddScreen: ユーザー名", () => {
     const user = userEvent.setup();
     const rig = await show({ userName: null });
     const onlySetup =
-      setupMessage() !== null &&
-      screen.queryByRole("textbox", { name: t("inviteCode") }) === null;
+      userNameInput() !== null &&
+      screen.queryByRole("textbox", { name: t("inviteCode") }) === null &&
+      screen.queryByRole("textbox", { name: t("teamName") }) === null;
 
     // When
-    await user.type(
-      screen.getByRole("textbox", { name: t("userName") }),
-      "佐藤",
-    );
+    await user.type(userNameInput() as HTMLElement, "佐藤");
     await user.click(start());
     await settle();
 
@@ -162,7 +161,7 @@ describe("TeamAddScreen: ユーザー名", () => {
       "user-1",
       "佐藤",
     );
-    expect(setupMessage()).toBeNull();
+    expect(userNameInput()).toBeNull();
     expect(codeInput()).toBeInTheDocument();
     expect(nameInput()).toBeInTheDocument();
   });

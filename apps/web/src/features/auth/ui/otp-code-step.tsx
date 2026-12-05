@@ -1,8 +1,8 @@
 "use client";
 
-import { ChevronLeft } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { FormEvent, RefObject } from "react";
+import { BACK_CONTROL_CLASS, BackIcon } from "@/components/back-control";
 import { FieldError } from "@/components/field-error";
 import { BusyButton } from "@/components/ui/busy-button";
 import { Input } from "@/components/ui/input";
@@ -67,12 +67,13 @@ export function OtpCodeStep({
         onClick={onBack}
         aria-disabled={pending !== null}
         className={cn(
-          "inline-flex w-fit items-center gap-1 self-start text-muted-foreground text-sm hover:text-foreground",
-          pending !== null && "pointer-events-none opacity-50",
+          BACK_CONTROL_CLASS,
+          "self-start",
+          pending !== null && "pointer-events-none",
         )}
       >
-        <ChevronLeft className="size-4" />
-        {t("back")}
+        <BackIcon />
+        <span className="sr-only">{t("back")}</span>
       </button>
       <p className="text-center text-muted-foreground text-sm">
         {t("otpDescription", { email })}

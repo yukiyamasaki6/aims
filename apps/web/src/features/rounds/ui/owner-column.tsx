@@ -12,12 +12,12 @@ import {
   HEADING_CLASS,
   OVER_CLASS,
   ROW_CLASS,
-  SCROLL_AREA_PROPS,
 } from "./tag-board-styles";
 import { COLUMN_ID } from "./tag-drop-targets";
+import { TagScrollArea } from "./tag-scroll-area";
 import { useOwnerName } from "./use-owner-name";
 
-// 所有者全員を縦に並べる列(画面の見出しは「共有中」)。見出しは固定し、置き先はその下の枠の全体である。見出しの右の「追加」で共有設定の画面へ切り替える。
+// 所有者全員を縦に並べる列(画面の見出しは「共有中」)。見出しは固定し、置き先はその下の領域の全体である。見出しの右の「追加」でラウンド共有のダイアログを開く。
 export function OwnerColumn({
   owners,
   disabled,
@@ -47,7 +47,8 @@ export function OwnerColumn({
           variant="outline"
           size="sm"
           data-testid="round-members-add"
-          className="px-2"
+          // 大きさを変えないため、線の幅は残して色だけを消す。
+          className="border-transparent px-2"
           onClick={onAdd}
         >
           <UserPlus aria-hidden="true" />
@@ -55,7 +56,7 @@ export function OwnerColumn({
         </Button>
       </div>
       <div ref={setNodeRef} className={cn(FRAME_CLASS, isOver && OVER_CLASS)}>
-        <div {...SCROLL_AREA_PROPS}>
+        <TagScrollArea highlighted={isOver} testId="owner-column-fade">
           <ul data-testid="owner-column">
             {owners.map((owner) => (
               <li key={owner.user_id} className={ROW_CLASS}>
@@ -71,7 +72,7 @@ export function OwnerColumn({
               </li>
             ))}
           </ul>
-        </div>
+        </TagScrollArea>
       </div>
     </section>
   );

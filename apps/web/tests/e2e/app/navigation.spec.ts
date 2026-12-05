@@ -70,11 +70,19 @@ test.describe("認証済み", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: teamsText("title") }),
     ).toBeVisible();
-    // 共有の利用者はユーザー名を決めていないため、プレースホルダーの編集欄が表示され、設定の画面は表示されない。
+    // 共有の利用者はユーザー名を決めていないため、「未設定」の編集ボタンが表示され、設定の入力は表示されない。
     await expect(
       page.getByRole("button", { name: teamsText("userNameEdit") }),
     ).toHaveText(teamsText("userNamePlaceholder"));
-    await expect(page.getByText(teamsText("userNameSetup"))).toHaveCount(0);
+    await expect(
+      page.getByRole("textbox", { name: teamsText("userName"), exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", {
+        name: teamsText("userNameStart"),
+        exact: true,
+      }),
+    ).toHaveCount(0);
   });
 
   test("ラウンドの開始画面でレフトパネルのホームの項目を押すと、ホームへ移動する", async ({

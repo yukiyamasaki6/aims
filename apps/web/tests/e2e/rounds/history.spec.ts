@@ -303,6 +303,43 @@ test.describe("履歴", () => {
     await expect(page).toHaveURL(new RegExp(`/rounds/${completedId}(?:\\?|$)`));
   });
 
+  it("カードのメニューを開いたまま別のカードを1回押すと、そのラウンドの詳細が表示される", async ({
+    page,
+  }) => {
+    const credentials = await createPreparedUser(page, "e2e-history");
+    const firstId = await addRound(credentials, "朝の記録", "2026-05-02", {
+      completed: true,
+    });
+    const secondId = await addRound(credentials, "夜の記録", "2026-05-01", {
+      completed: true,
+    });
+
+    // 点数一覧を開き、2件のカードを確かめる。
+    await page.goto("/rounds/history");
+    await expect(page.getByText("朝の記録")).toBeVisible();
+    await expect(page.getByText("夜の記録")).toBeVisible();
+    // メニューはトリガーの下に開くため、並びの後ろのカードのメニューを開き、前のカードを押す(押すカードが覆われない)。
+    const items = await page.getByRole("listitem").allInnerTexts();
+    const firstIsUpper =
+      items.findIndex((text) => text.includes("朝の記録")) <
+      items.findIndex((text) => text.includes("夜の記録"));
+    const [upper, upperId, lower] = firstIsUpper
+      ? ["朝の記録", firstId, "夜の記録"]
+      : ["夜の記録", secondId, "朝の記録"];
+
+    // 後ろのカードのメニューを開く。
+    await page
+      .getByRole("listitem")
+      .filter({ hasText: lower })
+      .getByTestId("round-menu-trigger")
+      .click();
+    await expect(page.getByTestId("round-delete")).toBeVisible();
+
+    // メニューを閉じる操作を挟まず前のカードを押すと、そのラウンドの詳細へ進む。
+    await page.getByRole("link", { name: new RegExp(upper) }).click();
+    await expect(page).toHaveURL(new RegExp(`/rounds/${upperId}(?:\\?|$)`));
+  });
+
   it("履歴のカードから開いた詳細の戻るで履歴へ、ホームのカードから開いた詳細の戻るでホームへ戻る", async ({
     page,
   }) => {

@@ -38,7 +38,7 @@ export function RoundMenu({
 
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu modal={false}>
         <DropdownMenuTrigger
           aria-label={t("roundMenuLabel")}
           data-testid="round-menu-trigger"

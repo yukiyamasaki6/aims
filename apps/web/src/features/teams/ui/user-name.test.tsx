@@ -27,7 +27,6 @@ function Screen() {
 }
 
 const content = () => screen.queryByTestId("content");
-const message = () => screen.queryByText(t("userNameSetup"));
 const nameInput = () => screen.queryByRole("textbox", { name: t("userName") });
 const start = () => screen.getByRole("button", { name: t("userNameStart") });
 
@@ -41,7 +40,7 @@ async function show(options: Options = {}, arrange?: Arrange) {
 }
 
 describe("useUserName", () => {
-  it("名前を決めていなければ、メッセージ、空の通常の入力欄、「交流を開始」だけを出し、内容を出さない", async () => {
+  it("名前を決めていなければ、案内の文を出さず、空の通常の入力欄と「交流を開始」だけを出し、内容を出さない", async () => {
     // Given
     const unnamed = { userName: null };
 
@@ -49,7 +48,9 @@ describe("useUserName", () => {
     await show(unnamed);
 
     // Then
-    expect(message()).toBeInTheDocument();
+    expect(nameInput()?.closest("form")?.textContent).toBe(
+      t("userName") + t("userNameStart"),
+    );
     expect(nameInput()).toHaveValue("");
     expect(nameInput()?.tagName).toBe("INPUT");
     expect(start()).toBeEnabled();
@@ -57,7 +58,7 @@ describe("useUserName", () => {
     expect(content()).toBeNull();
   });
 
-  it("名前を決めていれば、内容を出し、メッセージとボタンを出さず、保存済みの名前を編集の部品へ渡す", async () => {
+  it("名前を決めていれば、内容を出し、設定の入力欄とボタンを出さず、保存済みの名前を編集の部品へ渡す", async () => {
     // Given
     const named = { userName: "佐藤" };
 
@@ -66,7 +67,7 @@ describe("useUserName", () => {
 
     // Then
     expect(content()).toBeInTheDocument();
-    expect(message()).toBeNull();
+    expect(nameInput()).toBeNull();
     expect(
       screen.getByRole("button", {
         name: t("userNameEditNamed", { name: "佐藤" }),
@@ -103,7 +104,7 @@ describe("useUserName", () => {
     renderWithTeams(<Screen />, {}, arrange);
 
     // Then
-    expect(message()).toBeNull();
+    expect(nameInput()).toBeNull();
     expect(content()).toBeNull();
   });
 
@@ -112,7 +113,6 @@ describe("useUserName", () => {
 
     // When
     const texts = [
-      t("userNameSetup"),
       t("userNameStart"),
       t("userNamePlaceholder"),
       t("operationFailure.rename"),
@@ -121,9 +121,8 @@ describe("useUserName", () => {
 
     // Then
     expect(texts).toEqual([
-      "チームに参加するにはユーザー名を設定してください",
       "交流を開始",
-      "ユーザー名を設定してください",
+      "未設定",
       "変更に失敗しました。",
       "ネットワークに接続されていません",
     ]);
@@ -153,7 +152,7 @@ describe("UserNameSetupForm", () => {
     return { rig, update };
   }
 
-  it("名前を入れて「交流を開始」を押すと、入力どおりに保存し、内容を出して、メッセージ、入力欄、ボタンを消す。読み直さない", async () => {
+  it("名前を入れて「交流を開始」を押すと、入力どおりに保存し、内容を出して、入力欄とボタンを消す。読み直さない", async () => {
     // Given
     const user = userEvent.setup();
     const rig = await show(unnamed);
@@ -169,7 +168,6 @@ describe("UserNameSetupForm", () => {
       " 佐藤 ",
     );
     expect(content()).toBeInTheDocument();
-    expect(message()).toBeNull();
     expect(nameInput()).toBeNull();
     expect(
       screen.queryByRole("button", { name: t("userNameStart") }),
@@ -195,7 +193,7 @@ describe("UserNameSetupForm", () => {
     expect(content()).toBeInTheDocument();
   });
 
-  it("送っている間は、メッセージ、入力欄、ボタンを変えず、ボタンだけを押せなくし、処理中の印と内容を出さない", async () => {
+  it("送っている間は、入力欄とボタンを変えず、ボタンだけを押せなくし、処理中の印と内容を出さない", async () => {
     // Given
     const user = userEvent.setup();
     await show(unnamed, ({ gateway }) => {
@@ -207,7 +205,6 @@ describe("UserNameSetupForm", () => {
     await user.click(start());
 
     // Then
-    expect(message()).toBeInTheDocument();
     expect(nameInput()).toHaveValue("佐藤");
     expect(nameInput()).toBeEnabled();
     expect(start()).toBeDisabled();
@@ -239,7 +236,6 @@ describe("UserNameSetupForm", () => {
 
     // Then
     expect(rig.gateway.updateUserName).not.toHaveBeenCalled();
-    expect(message()).toBeInTheDocument();
     expect(nameInput()).toHaveValue("");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(start()).toBeEnabled();

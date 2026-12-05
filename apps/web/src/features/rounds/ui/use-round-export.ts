@@ -75,8 +75,7 @@ export function useRoundExport(source: RoundExportSource) {
     [],
   );
 
-  const start = async () => {
-    if (state.status === "loading") return;
+  const execute = async () => {
     const current = ++generation.current;
     const isCurrent = () => generation.current === current;
     setState({ status: "loading", percent: 0 });
@@ -97,6 +96,13 @@ export function useRoundExport(source: RoundExportSource) {
     } catch {
       if (isCurrent()) setState({ status: "error", reason: "failed" });
     }
+  };
+
+  // 出力を始めたかを返す。出力中は始めない。
+  const start = () => {
+    if (state.status === "loading") return false;
+    void execute();
+    return true;
   };
 
   const reset = () => {

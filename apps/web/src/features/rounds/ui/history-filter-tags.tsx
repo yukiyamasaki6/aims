@@ -84,7 +84,7 @@ function FilterTag({ text, onRemove }: { text: string; onRemove: () => void }) {
   );
 }
 
-// 一覧の表示領域の最上部の帯に並べる、適用中の条件のタグ。「×」を押すと、その条件を外した入力値を確定する。既定の条件だけのときは何も出さない。
+// 一覧の表示領域の最上部に並べる、適用中の条件のタグ。「×」を押すと、その条件を外した入力値を確定する。既定の条件だけのときは何も出さない。
 export function HistoryFilterTags({
   input,
   condition,
@@ -100,7 +100,7 @@ export function HistoryFilterTags({
   const kinds = condition === null ? [] : historyTagKindsOf(condition);
   if (input === null || kinds.length === 0) return null;
   return (
-    <div className="flex shrink-0 flex-wrap gap-2 bg-muted px-4 py-2">
+    <div className="flex shrink-0 flex-wrap gap-2 p-2">
       {kinds.map((kind) => (
         <FilterTag
           key={kind}

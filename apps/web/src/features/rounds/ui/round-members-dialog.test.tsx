@@ -10,6 +10,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
+import { NEW_TEAM_PATH } from "@/routes";
 import type { HistoryPeople } from "../domain/history-people";
 import type { RoundMemberOutcome } from "../domain/round-members";
 import type { RoundOwner } from "../domain/scorecard-types";
@@ -120,7 +121,15 @@ const memberRows = () =>
 
 type User = ReturnType<typeof userEvent.setup>;
 
-// 共有設定の画面へ切り替え、一覧の元の取得が出るまで待つ。
+// いちばん上のダイアログのbase-uiのBackdrop。実ブラウザで、そのダイアログの外を押したときに押下を受ける。
+function topBackdrop() {
+  const backdrops = document.querySelectorAll(
+    '[role="presentation"][data-open]',
+  );
+  return backdrops[backdrops.length - 1];
+}
+
+// ラウンド共有を開き、一覧の元の取得が出るまで待つ。
 async function openShare(user: User) {
   await user.click(screen.getByTestId("round-members-add"));
   await screen.findByTestId("member-list");
@@ -131,7 +140,7 @@ afterEach(() => {
 });
 
 describe("RoundMembersDialog", () => {
-  describe("画面の切り替え", () => {
+  describe("開閉と重ね方", () => {
     it("開くと「射手を登録」を示し、ラウンドの内容を取得する", async () => {
       // Given
       const procedures = proceduresWith();
@@ -150,7 +159,7 @@ describe("RoundMembersDialog", () => {
       );
     });
 
-    it("「追加」で「共有設定」へ切り替え、「←」へフォーカスを移し、閉じるボタンは置かない", async () => {
+    it("「追加」で「ラウンド共有」を「射手を登録」に重ねて開き、ラウンド共有自身へフォーカスを移し、戻るも閉じるボタンも置かない", async () => {
       // Given
       const user = userEvent.setup();
       renderDialog(proceduresWith());
@@ -159,36 +168,74 @@ describe("RoundMembersDialog", () => {
       await user.click(screen.getByTestId("round-members-add"));
 
       // Then
+      const share = await screen.findByRole("dialog", {
+        name: t("membersShareTitle"),
+      });
+      expect(share).toHaveFocus();
+      expect(screen.getByTestId("round-members-dialog")).toBeInTheDocument();
       expect(
-        screen.getByRole("dialog", { name: t("membersShareTitle") }),
-      ).toBeInTheDocument();
-      expect(screen.getByTestId("round-members-back")).toHaveFocus();
+        within(share).queryByRole("button", { name: t("back") }),
+      ).not.toBeInTheDocument();
       expect(
-        screen.queryByRole("button", { name: t("membersClose") }),
+        within(share).queryByRole("button", { name: t("membersClose") }),
       ).not.toBeInTheDocument();
     });
 
-    it("「←」で「射手を登録」へ戻し、「追加」へフォーカスを移す", async () => {
+    it("「ラウンド共有」でEscを押すと、ラウンド共有だけを閉じ、「射手を登録」の「追加」へフォーカスを戻す", async () => {
       // Given
       const user = userEvent.setup();
       renderDialog(proceduresWith());
       await openShare(user);
 
       // When
-      await user.click(screen.getByTestId("round-members-back"));
+      await user.keyboard("{Escape}");
 
       // Then
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("dialog", { name: t("membersShareTitle") }),
+        ).not.toBeInTheDocument(),
+      );
       expect(
         screen.getByRole("dialog", { name: t("membersTitle") }),
       ).toBeInTheDocument();
       expect(screen.getByTestId("round-members-add")).toHaveFocus();
     });
 
-    it("「共有設定」でEscを押すと閉じ、開き直すと「射手を登録」を示す", async () => {
+    it("「ラウンド共有」の外(射手を登録に重なる背景)を押すと、ラウンド共有だけを閉じる", async () => {
       // Given
       const user = userEvent.setup();
       renderDialog(proceduresWith());
       await openShare(user);
+
+      // When
+      await user.click(topBackdrop());
+
+      // Then
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("dialog", { name: t("membersShareTitle") }),
+        ).not.toBeInTheDocument(),
+      );
+      expect(
+        screen.getByRole("dialog", { name: t("membersTitle") }),
+      ).toBeInTheDocument();
+    });
+
+    it("「射手を登録」を閉じて開き直すと、ラウンドの内容を取得し直し、チームの選択は初めの状態に戻る", async () => {
+      // Given
+      const user = userEvent.setup();
+      const procedures = proceduresWith(loaded(peopleOf(morning, night)));
+      renderDialog(procedures);
+      await openShare(user);
+      await user.click(screen.getByTestId("round-share-team"));
+      await user.click(await screen.findByRole("option", { name: "夜練" }));
+      await user.keyboard("{Escape}");
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("dialog", { name: t("membersShareTitle") }),
+        ).not.toBeInTheDocument(),
+      );
       await user.keyboard("{Escape}");
       await waitFor(() =>
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
@@ -196,11 +243,13 @@ describe("RoundMembersDialog", () => {
 
       // When
       await user.click(screen.getByRole("button", { name: "開く" }));
+      await openShare(user);
 
       // Then
-      expect(
-        screen.getByRole("dialog", { name: t("membersTitle") }),
-      ).toBeInTheDocument();
+      expect(procedures.members.load).toHaveBeenCalledTimes(2);
+      expect(screen.getByTestId("round-share-team")).toHaveTextContent(
+        t("historyFilterNone"),
+      );
     });
   });
 
@@ -431,7 +480,7 @@ describe("RoundMembersDialog", () => {
     });
   });
 
-  describe("共有設定", () => {
+  describe("ラウンド共有", () => {
     const names = () =>
       memberRows().map((row) => row.querySelector("span")?.textContent);
 
@@ -468,7 +517,7 @@ describe("RoundMembersDialog", () => {
       );
     });
 
-    it("所属するチームが無ければ、選択欄を出さず、並べる人がいないことを示す", async () => {
+    it("所属するチームが無ければ、選択欄と一覧を出さず、未参加の文言と「チームに参加」のリンクを示す", async () => {
       // Given
       const user = userEvent.setup();
       renderDialog(proceduresWith(loaded(peopleOf())));
@@ -477,20 +526,28 @@ describe("RoundMembersDialog", () => {
       await user.click(screen.getByTestId("round-members-add"));
 
       // Then
+      expect(await screen.findByText(t("membersNoTeam"))).toBeInTheDocument();
       expect(
-        await screen.findByText(t("membersNoCandidates")),
-      ).toBeInTheDocument();
+        screen.getByRole("link", { name: t("membersJoinTeam") }),
+      ).toHaveAttribute("href", NEW_TEAM_PATH);
       expect(screen.queryByTestId("round-share-team")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("member-list")).not.toBeInTheDocument();
     });
 
-    it("選んだチームは、画面を切り替えて戻っても保つ", async () => {
+    it("選んだチームは、ラウンド共有を閉じて開き直しても保ち、取得し直さない", async () => {
       // Given
       const user = userEvent.setup();
-      renderDialog(proceduresWith(loaded(peopleOf(morning, night))));
+      const procedures = proceduresWith(loaded(peopleOf(morning, night)));
+      renderDialog(procedures);
       await openShare(user);
       await user.click(screen.getByTestId("round-share-team"));
       await user.click(await screen.findByRole("option", { name: "夜練" }));
-      await user.click(screen.getByTestId("round-members-back"));
+      await user.keyboard("{Escape}");
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("dialog", { name: t("membersShareTitle") }),
+        ).not.toBeInTheDocument(),
+      );
 
       // When
       await openShare(user);
@@ -498,6 +555,7 @@ describe("RoundMembersDialog", () => {
       // Then
       expect(screen.getByTestId("round-share-team")).toHaveTextContent("夜練");
       expect(names()).toEqual(["わたなべ", "高橋"]);
+      expect(procedures.members.load).toHaveBeenCalledTimes(1);
     });
 
     it.each([
@@ -608,7 +666,29 @@ describe("RoundMembersDialog", () => {
       },
     );
 
-    it("追加を取り消せない理由は、重ねたダイアログでなく下部に出し、画面の切り替えで消す", async () => {
+    it("追加を取り消せない理由は、重ねたダイアログでなくラウンド共有の下部に出す", async () => {
+      // Given
+      const user = userEvent.setup();
+      const procedures = proceduresWith(loaded(peopleOf(morning), ["user-2"]));
+      procedures.members.cancelAddition.mockResolvedValue({
+        write: { status: "ok", data: { applied: false, reason: "EXPIRED" } },
+        refresh: { status: "ok", data: null },
+      });
+      renderDialog(procedures);
+      await openShare(user);
+
+      // When
+      await user.click(unshareButton("佐藤"));
+
+      // Then
+      const reason = await screen.findByText(t("membersFailure.cancelExpired"));
+      expect(reason.closest("[role='dialog']")).toBe(
+        screen.getByTestId("round-share-dialog"),
+      );
+      expect(screen.getAllByRole("dialog")).toHaveLength(2);
+    });
+
+    it("追加を取り消せない理由は、ラウンド共有を閉じて開き直すと消えている", async () => {
       // Given
       const user = userEvent.setup();
       const procedures = proceduresWith(loaded(peopleOf(morning), ["user-2"]));
@@ -619,19 +699,42 @@ describe("RoundMembersDialog", () => {
       renderDialog(procedures);
       await openShare(user);
       await user.click(unshareButton("佐藤"));
-      const reason = await screen.findByText(t("membersFailure.cancelExpired"));
-      expect(reason.closest("[role='dialog']")).toBe(
-        screen.getByTestId("round-members-dialog"),
+      await screen.findByText(t("membersFailure.cancelExpired"));
+      await user.keyboard("{Escape}");
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("dialog", { name: t("membersShareTitle") }),
+        ).not.toBeInTheDocument(),
       );
-      expect(screen.getAllByRole("dialog")).toHaveLength(1);
 
       // When
-      await user.click(screen.getByTestId("round-members-back"));
+      await openShare(user);
 
       // Then
       expect(
         screen.queryByText(t("membersFailure.cancelExpired")),
       ).not.toBeInTheDocument();
+    });
+
+    it("ラウンド共有で共有が失敗すると、ラウンド共有に重ねたダイアログに文言を出す", async () => {
+      // Given
+      const user = userEvent.setup();
+      const procedures = proceduresWith();
+      procedures.members.addOwner.mockResolvedValue(failedWrite);
+      renderDialog(procedures);
+      await openShare(user);
+
+      // When
+      await user.click(shareButton("田中"));
+
+      // Then
+      const message = await screen.findByText(
+        t("membersFailure.addOwnerFailed"),
+      );
+      const notice = message.closest("[role='dialog']");
+      expect(notice).not.toBe(screen.getByTestId("round-share-dialog"));
+      expect(notice).not.toBe(screen.getByTestId("round-members-dialog"));
+      expect(screen.getByTestId("round-share-dialog")).toBeInTheDocument();
     });
   });
 });

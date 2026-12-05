@@ -263,7 +263,12 @@ test("持ち主の無い番号の矢を直し、戻して進め、消すと、�
   // もう一度再読み込みして、画面の点数と射手の番号が保たれることを確かめる。
   await page.reload();
   await waitForHydration(page);
-  await expectCells(page, 1, 1, ["7", "X", null]);
+  // 2人の射手の記録があるため、マスは点数とともに記録した射手の番号を示す。
+  await expectCells(page, 1, 1, [
+    { score: "7", shooter: 1 },
+    { score: "X", shooter: 2 },
+    null,
+  ]);
   expect(await savedShots()).toEqual(["1:7:1", "2:X:2"]);
 });
 

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Locator, type Page } from "@playwright/test";
+import { translatorFor } from "@/i18n/translator-test-helpers";
 import { test } from "../fixtures";
 import {
   createConfirmedUser,
@@ -21,6 +22,8 @@ import {
   goOffline,
   waitForServiceWorkerControl,
 } from "../helpers/service-worker";
+
+const roundsText = translatorFor("rounds");
 
 test.use({ storageState: SHARED_AUTH_STATE_PATH });
 
@@ -128,6 +131,25 @@ test("ラウンド詳細のヘッダーのメニューから削除を選んで�
   await page.goBack();
   await expect(page).toHaveURL(/\/rounds$/);
   await expect(link).toBeHidden();
+});
+
+test("ラウンド詳細のヘッダーのメニューを開いたまま「戻る」を1回押すと、ホームへ移り、ラウンドは削除されずに表示される", async ({
+  page,
+}) => {
+  // ホームからラウンドの詳細を開く。
+  const { name, roundId } = await createNamedRound("メニュー外の戻る");
+  const { link } = await openList(page, name, roundId);
+  await link.click();
+  await expect(page).toHaveURL(new RegExp(`/rounds/${roundId}$`));
+
+  // ヘッダーのメニューを開く。
+  await page.getByTestId("round-menu-trigger").click();
+  await expect(page.getByTestId("round-delete")).toBeVisible();
+
+  // メニューを閉じる操作を挟まず「戻る」を押すと、ホームへ移り、ラウンドが残っている。
+  await page.getByRole("link", { name: roundsText("back") }).click();
+  await expect(page).toHaveURL(/\/rounds$/);
+  await expect(link).toBeVisible();
 });
 
 test("オフラインのホームで削除を確認すると、ダイアログがすぐ閉じてラウンドがホームから消え、オンラインに戻った後に再読み込みしても表示されない", async ({

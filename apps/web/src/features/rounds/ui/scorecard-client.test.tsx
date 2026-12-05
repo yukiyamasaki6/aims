@@ -359,8 +359,35 @@ function cellsOf(distanceNumber: number, end: number): string[] {
 }
 
 // エンドの記録済みのマスの点数を、番号順に返す。
-function ballsOf(distanceNumber: number, end: number): string[] {
+function recordedScoresOf(distanceNumber: number, end: number): string[] {
   return cellsOf(distanceNumber, end).filter((score) => score !== "");
+}
+
+// 記録済みのマスの読み上げの名前。射手番号を示すときは、点数の後に「射手N」が続く。
+function cellReading(score: string, shooterNumber?: number): string {
+  return shooterNumber === undefined
+    ? score
+    : `${score}${roundsText("shooterLabel", { number: String(shooterNumber) })}`;
+}
+
+// エンドの各マスの読み上げの名前を、マスの番号順に確かめる。nullは空のマス。
+function expectCellReadings(
+  distanceNumber: number,
+  end: number,
+  readings: (string | null)[],
+) {
+  readings.forEach((reading, index) => {
+    const cell = screen.getByTestId(
+      `shot-cell-${distanceNumber}-${end}-${index + 1}`,
+    );
+    if (reading === null) {
+      expect(cell).toHaveAccessibleName(
+        roundsText("emptyCell", { number: String(index + 1) }),
+      );
+    } else {
+      expect(cell).toHaveAccessibleName(reading);
+    }
+  });
 }
 
 // 指しているマスのtestid。何も指していなければnull。
@@ -499,6 +526,55 @@ describe("ScorecardClient 初期表示・集計", () => {
     );
     expect(
       screen.getByText(roundsText("roundTotal", { total: "20" })),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("round-summary")).toHaveTextContent(
+      roundsText("scoreAverage", { average: "10.0" }),
+    );
+    expect(screen.getByTestId("distance-summary-1")).toHaveTextContent(
+      roundsText("scoreAverage", { average: "10.0" }),
+    );
+  });
+
+  it("ラウンドの結果は全距離、距離の結果はその距離の入力済みの矢1本あたりの平均を、平均の表示の規則で示す", async () => {
+    // Given
+
+    // When
+    await setup({
+      distances: [distanceA, distanceB],
+      initialShots: [
+        shotRow(distanceA.id, 1, 1, "10", 10),
+        shotRow(distanceA.id, 1, 2, "9", 9),
+        shotRow(distanceA.id, 1, 3, "9", 9),
+        shotRow(distanceB.id, 1, 1, "10", 10),
+        shotRow(distanceB.id, 1, 2, "9", 9),
+      ],
+    });
+
+    // Then
+    expect(screen.getByTestId("round-summary")).toHaveTextContent(
+      roundsText("scoreAverage", { average: "9.40" }),
+    );
+    expect(screen.getByTestId("distance-summary-1")).toHaveTextContent(
+      roundsText("scoreAverage", { average: "9.33" }),
+    );
+    expect(screen.getByTestId("distance-summary-2")).toHaveTextContent(
+      roundsText("scoreAverage", { average: "9.50" }),
+    );
+  });
+
+  it("記録の無いラウンドは、ラウンドと距離の結果に平均の値を出さず「平均」だけを示す", async () => {
+    // Given
+
+    // When
+    await setup();
+
+    // Then
+    const label = roundsText("scoreAverage", { average: "" });
+    expect(
+      within(screen.getByTestId("round-summary")).getByText(label),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("distance-summary-1")).getByText(label),
     ).toBeInTheDocument();
   });
 
@@ -643,7 +719,7 @@ describe("ScorecardClient 初期表示・集計", () => {
     await user.click(screen.getByTestId("score-button-10"));
 
     // Then
-    expect(ballsOf(1, 1)).toEqual([]);
+    expect(recordedScoresOf(1, 1)).toEqual([]);
     expect(pointedCell()).toBeNull();
     await flushMicrotasks();
     expect(supabase.rpc).not.toHaveBeenCalled();
@@ -750,6 +826,64 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
     expect(screen.getByTestId("shot-cell-1-1-1")).toHaveAccessibleName("10");
   });
 
+  describe("射手番号の表示", () => {
+    it("ラウンド全体の記録が1つの射手番号だけなら、どの距離の記録済みのマスも点数だけを読み上げる", async () => {
+      // Given
+
+      // When
+      await setup({
+        distances: [distanceA, distanceB],
+        initialShots: [
+          shotRow(distanceA.id, 1, 1, "10", 10, 2),
+          shotRow(distanceB.id, 1, 1, "9", 9, 2),
+        ],
+      });
+
+      // Then
+      expectCellReadings(1, 1, ["10", null, null]);
+      expectCellReadings(2, 1, ["9", null, null]);
+    });
+
+    it("別の距離に別の射手番号の記録があれば、1つの番号だけの距離も含めて、記録済みのマスに射手番号を示し、空のマスには示さない", async () => {
+      // Given
+
+      // When
+      await setup({
+        distances: [distanceA, distanceB],
+        initialShots: [
+          shotRow(distanceA.id, 1, 1, "10", 10, 1),
+          shotRow(distanceB.id, 1, 1, "9", 9, 2),
+        ],
+      });
+
+      // Then
+      expectCellReadings(1, 1, [cellReading("10", 1), null, null]);
+      expectCellReadings(2, 1, [cellReading("9", 2), null, null]);
+    });
+
+    it("1つの射手番号だけの記録に別の番号で書くと、既にある記録済みのマスにも射手番号を示す", async () => {
+      // Given
+      const user = userEvent.setup();
+      await setup({
+        owners: sharedOwners,
+        initialShots: [shotRow(distanceA.id, 1, 1, "10", 10, 1)],
+      });
+      expectCellReadings(1, 1, ["10", null, null]);
+
+      // When
+      await user.click(screen.getByTestId("score-button-9"));
+
+      // Then
+      await waitFor(() =>
+        expectCellReadings(1, 1, [
+          cellReading("10", 1),
+          cellReading("9", 3),
+          null,
+        ]),
+      );
+    });
+  });
+
   it("空のマスも記録済みのマスも押せるボタンで、Tabで順に移動できる", async () => {
     // Given
     const user = userEvent.setup();
@@ -766,7 +900,7 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
     expect(document.activeElement).toBe(screen.getByTestId("shot-cell-1-1-3"));
   });
 
-  it("格納中に空のマスを押すと、そのマスを指して輪が付き、テンキーが展開される", async () => {
+  it("格納中に空のマスを押すと、そのマスを指して選択中になり、テンキーが展開される", async () => {
     // Given
     const user = userEvent.setup();
     await setup();
@@ -795,7 +929,7 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
 
     // Then
     expect(pointedCell()).toBe("shot-cell-1-1-1");
-    expect(ballsOf(1, 1)).toEqual([]);
+    expect(recordedScoresOf(1, 1)).toEqual([]);
   });
 
   it("点数を順不同に書いても、書いたマスに残り、並べ替わらない", async () => {
@@ -828,7 +962,13 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
     await user.click(screen.getByTestId("score-button-9"));
 
     // Then
-    await waitFor(() => expect(cellsOf(1, 1)).toEqual(["", "9", "8"]));
+    await waitFor(() =>
+      expectCellReadings(1, 1, [
+        null,
+        cellReading("9", 3),
+        cellReading("8", 1),
+      ]),
+    );
     expect(pointedCell()).toBe("shot-cell-1-2-1");
     await waitFor(() => {
       expect(sentShots("record_shots")).toEqual([
@@ -859,7 +999,9 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
     await user.click(screen.getByTestId("score-button-M"));
 
     // Then
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual(["10", "9", "M"]));
+    await waitFor(() =>
+      expect(recordedScoresOf(1, 1)).toEqual(["10", "9", "M"]),
+    );
     expect(pointedCell()).toBe("shot-cell-1-2-1");
   });
 
@@ -880,9 +1022,11 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
     await user.click(screen.getByTestId("score-button-9"));
 
     // Then
-    await waitFor(() => expect(ballsOf(1, 12)).toEqual(["10", "10", "9"]));
+    await waitFor(() =>
+      expect(recordedScoresOf(1, 12)).toEqual(["10", "10", "9"]),
+    );
     expect(pointedCell()).toBeNull();
-    expect(ballsOf(2, 1)).toEqual([]);
+    expect(recordedScoresOf(2, 1)).toEqual([]);
     expect(screen.getByTestId("bottom-frame").style.minHeight).toBe("0px");
     await user.click(screen.getByTestId("shot-cell-1-1-1"));
     await user.click(screen.getByTestId("score-button-M"));
@@ -942,7 +1086,13 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
     await user.click(screen.getByTestId("score-button-X"));
 
     // Then
-    await waitFor(() => expect(cellsOf(1, 1)).toEqual(["10", "X", ""]));
+    await waitFor(() =>
+      expectCellReadings(1, 1, [
+        cellReading("10", 3),
+        cellReading("X", 2),
+        null,
+      ]),
+    );
     expect(pointedCell()).toBe("shot-cell-1-1-2");
     await waitFor(() => {
       expect(sentShots("record_shots")).toEqual([
@@ -965,7 +1115,7 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
     });
     await user.click(screen.getByTestId("shot-cell-1-1-1"));
     await user.click(screen.getByTestId("score-button-clear"));
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual([]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual([]));
 
     // When
     await user.click(screen.getByTestId("score-button-X"));
@@ -1012,11 +1162,11 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
     });
     await user.click(screen.getByTestId("shot-cell-1-1-1"));
     await user.click(screen.getByTestId("score-button-X"));
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual(["X"]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["X"]));
 
     // When
     await user.click(screen.getByTestId("score-button-undo"));
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual(["9"]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["9"]));
     await user.click(screen.getByTestId("score-button-redo"));
 
     // Then
@@ -1189,10 +1339,10 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
 
     // When
     await user.click(screen.getByTestId("score-button-10"));
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual(["10"]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["10"]));
     await user.click(screen.getByTestId("shot-cell-1-1-1"));
     await user.click(screen.getByTestId("score-button-clear"));
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual([]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual([]));
     await act(() =>
       appendFromOtherPath({
         type: "shot.recorded",
@@ -1205,7 +1355,7 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
         shooterNumber: 1,
       }),
     );
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual(["9"]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["9"]));
 
     // Then
     expect(animate).not.toHaveBeenCalled();
@@ -1551,78 +1701,6 @@ describe("ScorecardClient 射手の選択と共有", () => {
   );
 });
 
-describe("ScorecardClient 玉の折り返し", () => {
-  it("玉の領域に射数/エンド分のマスが収まらないときは、射数/エンドから決めた段の数の高さを確保する", async () => {
-    // Given
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        constructor(private callback: ResizeObserverCallback) {}
-        observe() {
-          this.callback(
-            [{ contentRect: { width: 108, height: 0 } } as ResizeObserverEntry],
-            this as unknown as ResizeObserver,
-          );
-        }
-        unobserve() {}
-        disconnect() {}
-      },
-    );
-
-    // When
-    await setup({ distances: [distanceSix] });
-
-    // Then
-    const area = screen.getByTestId("shot-cell-1-1-1").parentElement;
-    expect(area).toHaveStyle({ minHeight: "80px" });
-  });
-
-  it("射数/エンド分のマスを、段の数で割った同じ数の列に、左上から番号順に並べる", async () => {
-    // Given
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        constructor(private callback: ResizeObserverCallback) {}
-        observe() {
-          this.callback(
-            [{ contentRect: { width: 144, height: 0 } } as ResizeObserverEntry],
-            this as unknown as ResizeObserver,
-          );
-        }
-        unobserve() {}
-        disconnect() {}
-      },
-    );
-
-    // When
-    await setup({
-      distances: [distanceSix],
-      initialShots: [
-        shotRow(distanceA.id, 1, 1, "10", 10),
-        shotRow(distanceA.id, 1, 2, "9", 9),
-      ],
-    });
-
-    // Then
-    const area = screen.getByTestId("shot-cell-1-1-1")
-      .parentElement as HTMLElement;
-    expect(area).toHaveStyle({
-      gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-      minHeight: "80px",
-    });
-    expect(
-      [...area.children].map((c) => c.getAttribute("data-testid")),
-    ).toEqual([
-      "shot-cell-1-1-1",
-      "shot-cell-1-1-2",
-      "shot-cell-1-1-3",
-      "shot-cell-1-1-4",
-      "shot-cell-1-1-5",
-      "shot-cell-1-1-6",
-    ]);
-  });
-});
-
 describe("ScorecardClient テンキーの開閉と配置", () => {
   it("縦向きでテンキーの閉じるボタンを押すと、枠の高さを完了の帯だけに戻す", async () => {
     // Given
@@ -1637,6 +1715,31 @@ describe("ScorecardClient テンキーの開閉と配置", () => {
     // Then
     expect(heightWhileOpen).toBe("220px");
     expect(frame.style.minHeight).toBe("0px");
+  });
+
+  it("テンキーの高さが測れると、縦向きの枠はその高さを確保する", async () => {
+    // Given
+    // 的のキー数でテンキーの高さが変わるため、測った高さを使う。jsdomは大きさを測らないため、観測の通知で高さを与える。
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private callback: ResizeObserverCallback) {}
+        observe() {
+          this.callback(
+            [{ contentRect: { width: 0, height: 264 } } as ResizeObserverEntry],
+            this as unknown as ResizeObserver,
+          );
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+
+    // When
+    await setup();
+
+    // Then
+    expect(screen.getByTestId("bottom-frame").style.minHeight).toBe("264px");
   });
 
   it("横向きの場合は、テンキーをボトムシートではなく横の側パネルに表示する", async () => {
@@ -1748,14 +1851,6 @@ describe("ScorecardClient 指しているマスへのスクロール", () => {
       // スクロール領域(<main>)の大きさが変わったことを知らせる。
       resizeContainer: () =>
         act(() => observed.get(target("[data-follow-container]"))?.(0, 800)),
-      // エンドの玉の領域の幅が測れた・変わったことを知らせる。
-      resizeBalls: (testId: string, width: number) =>
-        act(() => {
-          const grid = target(`[data-testid="${testId}"]`).querySelector(
-            ".relative.grid",
-          );
-          if (grid) observed.get(grid)?.(width, 0);
-        }),
     };
   }
 
@@ -1781,49 +1876,6 @@ describe("ScorecardClient 指しているマスへのスクロール", () => {
     });
   });
 
-  it("玉の領域の幅が測れて行の段数が変わったとき、指す行が隠れていればスクロールする", async () => {
-    // Given
-    const { resizeBalls } = stubResizeObserver();
-    const layout = stubLayout({
-      cell: { top: 100, bottom: 140 },
-      container: { top: 0, bottom: 800 },
-    });
-    await setup();
-    layout.cell = { top: 760, bottom: 790 };
-    vi.mocked(Element.prototype.scrollBy).mockClear();
-
-    // When
-    // 射数/エンド3で、幅72pxには2つまで収まるため、段数が1から2になる。
-    resizeBalls("end-row-1-1", 72);
-
-    // Then
-    expect(Element.prototype.scrollBy).toHaveBeenCalledTimes(1);
-    expect(Element.prototype.scrollBy).toHaveBeenCalledWith({
-      top: 790 - (800 - 2 - 16),
-      behavior: "smooth",
-    });
-  });
-
-  it("行の段数が変わらない幅の変化では、スクロールしない", async () => {
-    // Given
-    const { resizeBalls } = stubResizeObserver();
-    const layout = stubLayout({
-      cell: { top: 100, bottom: 140 },
-      container: { top: 0, bottom: 800 },
-    });
-    await setup();
-    layout.cell = { top: 760, bottom: 790 };
-    vi.mocked(Element.prototype.scrollBy).mockClear();
-
-    // When
-    // 射数/エンド3は、幅108px(3つ収まる)でも幅144px(4つ収まる)でも1段のまま。
-    resizeBalls("end-row-1-1", 108);
-    resizeBalls("end-row-1-1", 144);
-
-    // Then
-    expect(Element.prototype.scrollBy).not.toHaveBeenCalled();
-  });
-
   it("距離を追加して内容が伸びても、別の場所へスクロールした位置は戻らない", async () => {
     // Given
     const user = userEvent.setup();
@@ -1843,12 +1895,11 @@ describe("ScorecardClient 指しているマスへのスクロール", () => {
 
     // Then
     expect(Element.prototype.scrollBy).not.toHaveBeenCalled();
-    // 内容全体は観測しない。観測するのは、スクロール領域、玉の領域、テンキーだけである。
+    // 内容全体とエンドの行は観測しない。観測するのは、スクロール領域とテンキーだけである。
     const container = document.querySelector("[data-follow-container]");
     for (const element of observed.keys()) {
       const allowed =
         element === container ||
-        element.matches(".relative.grid") ||
         element.closest(
           "[data-testid='keypad-panel'],[data-testid='bottom-frame']",
         );
@@ -1989,7 +2040,7 @@ describe("ScorecardClient 指しているマスへのスクロール", () => {
     await user.click(await screen.findByTestId("shot-cell-1-1-1"));
 
     // Then
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual(["10"]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["10"]));
     expect(Element.prototype.scrollBy).not.toHaveBeenCalled();
   });
 
@@ -2019,7 +2070,7 @@ describe("ScorecardClient 指しているマスへのスクロール", () => {
       );
 
       // Then
-      await waitFor(() => expect(ballsOf(1, 1)).toEqual(["9"]));
+      await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["9"]));
       await flushMicrotasks();
       expect(pointedCell()).toBe("shot-cell-1-1-1");
       expect(Element.prototype.scrollBy).not.toHaveBeenCalled();
@@ -2051,7 +2102,7 @@ describe("ScorecardClient 指しているマスへのスクロール", () => {
       );
 
       // Then
-      await waitFor(() => expect(ballsOf(1, 1)).toEqual([]));
+      await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual([]));
       await flushMicrotasks();
       expect(pointedCell()).toBe("shot-cell-1-1-1");
       expect(Element.prototype.scrollBy).not.toHaveBeenCalled();
@@ -2084,7 +2135,7 @@ describe("ScorecardClient 指しているマスへのスクロール", () => {
       await user.click(screen.getByTestId("score-button-10"));
 
       // Then
-      await waitFor(() => expect(ballsOf(1, 1)).toEqual(["10"]));
+      await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["10"]));
       expect(Element.prototype.scrollBy).toHaveBeenCalledTimes(1);
       expect(Element.prototype.scrollBy).toHaveBeenCalledWith({
         top: 790 - (800 - 2 - 16),
@@ -2114,14 +2165,14 @@ describe("ScorecardClient 指しているマスへのスクロール", () => {
       const layout = visibleLayout();
       await setup();
       await user.click(screen.getByTestId("score-button-10"));
-      await waitFor(() => expect(ballsOf(1, 1)).toEqual(["10"]));
+      await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["10"]));
       hideCell(layout);
 
       // When
       await user.click(screen.getByTestId("score-button-undo"));
 
       // Then
-      await waitFor(() => expect(ballsOf(1, 1)).toEqual([]));
+      await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual([]));
       expect(Element.prototype.scrollBy).toHaveBeenCalledTimes(1);
     });
 
@@ -2135,7 +2186,7 @@ describe("ScorecardClient 指しているマスへのスクロール", () => {
       await user.click(screen.getByTestId("score-button-10"));
 
       // Then
-      await waitFor(() => expect(ballsOf(1, 1)).toEqual(["10"]));
+      await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["10"]));
       expect(Element.prototype.scrollBy).not.toHaveBeenCalled();
     });
   });
@@ -2212,13 +2263,13 @@ describe("ScorecardClient 一つ戻る・一つ進む", () => {
     const user = userEvent.setup();
     await setup();
     await user.click(screen.getByTestId("score-button-10"));
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual(["10"]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["10"]));
 
     // When
     await user.click(screen.getByTestId("score-button-undo"));
 
     // Then
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual([]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual([]));
     expect(pointedCell()).toBe("shot-cell-1-1-1");
     expect(screen.getByTestId("score-button-undo")).toBeDisabled();
     expect(screen.getByTestId("score-button-redo")).toBeEnabled();
@@ -2239,13 +2290,13 @@ describe("ScorecardClient 一つ戻る・一つ進む", () => {
     const user = userEvent.setup();
     await setup();
     await user.click(screen.getByTestId("score-button-10"));
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual(["10"]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["10"]));
 
     // When
     await user.dblClick(screen.getByTestId("score-button-undo"));
 
     // Then
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual([]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual([]));
     expect(screen.getByTestId("score-button-undo")).toBeDisabled();
     expect(screen.getByTestId("score-button-redo")).toBeEnabled();
   });
@@ -2255,15 +2306,15 @@ describe("ScorecardClient 一つ戻る・一つ進む", () => {
     const user = userEvent.setup();
     await setup();
     await user.click(screen.getByTestId("score-button-10"));
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual(["10"]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["10"]));
     await user.click(screen.getByTestId("score-button-undo"));
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual([]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual([]));
 
     // When
     await user.click(screen.getByTestId("score-button-redo"));
 
     // Then
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual(["10"]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["10"]));
     expect(pointedCell()).toBe("shot-cell-1-1-1");
     expect(screen.getByTestId("score-button-undo")).toBeEnabled();
     expect(screen.getByTestId("score-button-redo")).toBeDisabled();
@@ -2281,15 +2332,15 @@ describe("ScorecardClient 一つ戻る・一つ進む", () => {
     const user = userEvent.setup();
     await setup();
     await user.click(screen.getByTestId("score-button-10"));
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual(["10"]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["10"]));
     await user.click(screen.getByTestId("score-button-undo"));
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual([]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual([]));
 
     // When
     await user.click(screen.getByTestId("score-button-9"));
 
     // Then
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual(["9"]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["9"]));
     expect(screen.getByTestId("score-button-redo")).toBeDisabled();
   });
 
@@ -2304,9 +2355,9 @@ describe("ScorecardClient 一つ戻る・一つ進む", () => {
     });
     await user.click(screen.getByTestId("shot-cell-1-2-1"));
     await user.click(screen.getByTestId("score-button-X"));
-    await waitFor(() => expect(ballsOf(1, 2)).toEqual(["X"]));
+    await waitFor(() => expect(recordedScoresOf(1, 2)).toEqual(["X"]));
     await user.click(screen.getByTestId("score-button-undo"));
-    await waitFor(() => expect(ballsOf(1, 2)).toEqual([]));
+    await waitFor(() => expect(recordedScoresOf(1, 2)).toEqual([]));
     await user.click(screen.getByTestId("shot-cell-1-1-1"));
     expect(screen.getByTestId("score-button-redo")).toBeEnabled();
 
@@ -2328,13 +2379,13 @@ describe("ScorecardClient 一つ戻る・一つ進む", () => {
     });
     await user.click(screen.getByTestId("shot-cell-1-1-1"));
     await user.click(screen.getByTestId("score-button-9"));
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual(["9"]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["9"]));
 
     // When
     await user.click(screen.getByTestId("score-button-undo"));
 
     // Then
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual(["10"]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["10"]));
     expect(pointedCell()).toBe("shot-cell-1-1-1");
     await waitFor(() => {
       expect(sentShots("record_shots").at(-1)).toEqual({
@@ -2358,15 +2409,15 @@ describe("ScorecardClient 一つ戻る・一つ進む", () => {
     });
     await user.click(screen.getByTestId("shot-cell-1-1-1"));
     await user.click(screen.getByTestId("score-button-9"));
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual(["9"]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["9"]));
     await user.click(screen.getByTestId("score-button-undo"));
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual(["10"]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["10"]));
 
     // When
     await user.click(screen.getByTestId("score-button-redo"));
 
     // Then
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual(["9"]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["9"]));
     expect(pointedCell()).toBe("shot-cell-1-1-1");
     await waitFor(() => {
       expect(sentShots("record_shots").at(-1)).toEqual({
@@ -2390,13 +2441,13 @@ describe("ScorecardClient 一つ戻る・一つ進む", () => {
     });
     await user.click(screen.getByTestId("shot-cell-1-1-1"));
     await user.click(screen.getByTestId("score-button-clear"));
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual([]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual([]));
 
     // When
     await user.click(screen.getByTestId("score-button-undo"));
 
     // Then
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual(["10"]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["10"]));
     await waitFor(() => {
       expect(sentShots("record_shots").at(-1)).toEqual({
         shot_event_id: expect.any(String),
@@ -2433,7 +2484,7 @@ describe("ScorecardClient 一つ戻る・一つ進む", () => {
     await setup({ initialShots: [shotRow(distanceA.id, 1, 1, "10", 10)] });
     await user.click(screen.getByTestId("shot-cell-1-1-1"));
     await user.click(screen.getByTestId("score-button-clear"));
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual([]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual([]));
     await act(() =>
       appendFromOtherPath({
         type: "shot.recorded",
@@ -2446,13 +2497,13 @@ describe("ScorecardClient 一つ戻る・一つ進む", () => {
         shooterNumber: 1,
       }),
     );
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual(["9"]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["9"]));
 
     // When
     await user.click(screen.getByTestId("score-button-undo"));
 
     // Then
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual(["10"]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["10"]));
     expect(screen.getByTestId("score-button-redo")).toBeEnabled();
   });
 });
@@ -2500,11 +2551,11 @@ describe("ScorecardClient 距離の追加・編集・削除", () => {
     await setup({ distances: [distanceA, distanceB] });
     await user.click(screen.getByTestId("shot-cell-2-1-1"));
     await user.click(screen.getByTestId("score-button-9"));
-    await waitFor(() => expect(ballsOf(2, 1)).toEqual(["9"]));
+    await waitFor(() => expect(recordedScoresOf(2, 1)).toEqual(["9"]));
     await user.click(screen.getByTestId("shot-cell-1-1-1"));
     await user.click(screen.getByTestId("score-button-10"));
     await user.click(screen.getByTestId("score-button-undo"));
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual([]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual([]));
     expect(screen.getByTestId("score-button-undo")).toBeEnabled();
     expect(screen.getByTestId("score-button-redo")).toBeEnabled();
 
@@ -2539,11 +2590,11 @@ describe("ScorecardClient 距離の追加・編集・削除", () => {
     await setup({ distances: [distanceA, distanceB] });
     await user.click(screen.getByTestId("shot-cell-2-1-1"));
     await user.click(screen.getByTestId("score-button-9"));
-    await waitFor(() => expect(ballsOf(2, 1)).toEqual(["9"]));
+    await waitFor(() => expect(recordedScoresOf(2, 1)).toEqual(["9"]));
     await user.click(screen.getByTestId("shot-cell-1-1-1"));
     await user.click(screen.getByTestId("score-button-10"));
     await user.click(screen.getByTestId("score-button-undo"));
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual([]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual([]));
     await user.click(screen.getByTestId("distance-config-toggle-1"));
     await user.click(screen.getByTestId("target-face-picker-trigger"));
     await chooseFilter(
@@ -2565,7 +2616,7 @@ describe("ScorecardClient 距離の追加・編集・削除", () => {
     await user.click(screen.getByTestId("score-button-undo"));
 
     // Then
-    await waitFor(() => expect(ballsOf(2, 1)).toEqual([]));
+    await waitFor(() => expect(recordedScoresOf(2, 1)).toEqual([]));
   });
 
   it("構成が変わらない設定で距離を保存すると、Undo/Redo履歴は維持される", async () => {
@@ -2672,7 +2723,7 @@ describe("ScorecardClient 距離の追加・編集・削除", () => {
     await user.click(screen.getByTestId("score-button-10"));
 
     // Then
-    await waitFor(() => expect(ballsOf(1, 1)).toEqual(["10"]));
+    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["10"]));
   });
 });
 

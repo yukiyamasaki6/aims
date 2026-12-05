@@ -1,16 +1,16 @@
 // 射手の表と「共有中」の列に共通の外観と、行の位置と大きさをそろえる指定。
-// それぞれは、固定した高さ48pxの左寄りの見出しと、その下で画面の下端まで伸びる角丸の枠である。2つの枠は同じ幅で、中身だけを囲み、線を引かない高さ40pxの行を枠の上端から隙間なく並べて、行の中央に高さ32pxのタグを置く。
+// それぞれは、固定した高さ32pxの左寄りの見出しと、その下で画面の下端まで伸びる囲み線の無い領域である。2つの領域は同じ幅で、線を引かない高さ40pxの行を領域の上端から隙間なく並べて、行の中央に高さ32pxのタグを置く。
 
 export const COLUMN_CLASS = "flex h-full min-h-0 min-w-0 flex-1 flex-col";
 export const FRAME_CLASS =
-  "flex min-h-0 flex-1 flex-col overflow-clip rounded-xl border";
-export const HEADING_CLASS = "h-12 shrink-0 font-semibold text-sm";
+  "flex min-h-0 flex-1 flex-col overflow-clip rounded-xl";
+export const HEADING_CLASS = "h-8 shrink-0 font-semibold text-sm";
 // 射手の表と「共有中」の列を並べる幅。偶数pxに切り下げ、2つの列の幅を、端数なく同じにする。
 export const BOARD_WIDTH_CLASS = "w-[round(down,100%,2px)]";
 // 射手の表のマス。タグは番号の列(24px)に続けて置き、右に8pxを空ける。
 export const CELL_CLASS = "p-0 font-normal";
 export const CELL_BODY_CLASS = "flex h-10 items-center pr-2";
-// 置き先(射手の行と、「共有中」の列の枠。見出しを含まない)の上にタグがあるときの強調。背景の色だけを変え、枠の線は変えない。
+// 置き先(射手の行と、「共有中」の列の領域。見出しを含まない)の上にタグがあるときの強調。背景の色だけを変える。
 export const OVER_CLASS = "bg-muted";
 // 「共有中」の並びの行。左右の余白は、射手の表の番号の列と右の余白の合計(32px)の半分ずつで、タグの幅がそろう。
 export const ROW_CLASS = "flex h-10 items-center px-4";

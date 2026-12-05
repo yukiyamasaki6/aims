@@ -1,25 +1,25 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { type RefObject, useCallback, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { isCancelRefusal } from "../domain/round-members";
 import type { RoundOwner } from "../domain/scorecard-types";
 import { ShareSettings } from "./round-share-settings";
 import { ShooterBoard } from "./shooter-board";
-import { useRoundMembers } from "./use-round-members";
+import { type RoundMembersModel, useRoundMembers } from "./use-round-members";
 
 type RoundMembersProps = {
   roundId: string;
   owners: RoundOwner[];
 };
 
-// 所有者のダイアログの画面。射手を登録と、共有設定。
-type Screen = "register" | "share";
-
-// どちらの画面も同じ高さで、画面の高さの段階ごとの整数pxである。中身が入らない分は、画面の中でスクロールする。
-const SCREEN_CLASS =
+// 射手を登録の中身の高さは、見出し32pxと射手の4行(各40px)の合計にする。
+// 画面が低くダイアログの上限(85vh)に収まらないときは、上下の余白と枠線の34pxを引いた高さに縮め、ダイアログ全体でなく列の中でスクロールする。
+const REGISTER_CLASS = "flex h-48 max-h-[calc(85vh-34px)] flex-col gap-2";
+// ラウンド共有の中身の高さは、画面の高さの段階ごとの整数pxである。入らない分は、中でスクロールする。
+const SHARE_CLASS =
   "flex h-[202px] flex-col gap-2 [@media(min-height:400px)]:h-[300px] [@media(min-height:512px)]:h-[398px] [@media(min-height:640px)]:h-[496px]";
 
 // 所有者のダイアログの開閉。入口(共有のボタン、射手の選択欄の「射手を登録」)で1つのダイアログを開く。
@@ -28,7 +28,7 @@ export function useMembersDialog() {
   return { open, openDialog: () => setOpen(true), onOpenChange: setOpen };
 }
 
-// 所有者のダイアログ。開くたびに本体を作り直して射手を登録の画面にし、ラウンドとチームのメンバーを取り直す。
+// 所有者のダイアログ(射手を登録)。開くたびに本体を作り直し、ラウンドとチームのメンバーを取り直す。
 export function RoundMembersDialog({
   open,
   onOpenChange,
@@ -62,25 +62,6 @@ export function RoundMembersDialog({
   );
 }
 
-// 画面を切り替えるボタンは切り替えると消えるため、切り替えた先の対になるボタンへフォーカスを移す。開いた直後は移さない(app/open-focus)。
-function useScreen(onSwitch: () => void) {
-  const [screen, setScreen] = useState<Screen>("register");
-  const switched = useRef(false);
-  // 同じ関数を保ち、ボタンが現れたときだけ呼ばれるようにする。
-  const focusOnSwitch = useCallback((node: HTMLElement | null) => {
-    if (switched.current) node?.focus();
-  }, []);
-  return {
-    screen,
-    focusOnSwitch,
-    show(next: Screen) {
-      switched.current = true;
-      onSwitch();
-      setScreen(next);
-    },
-  };
-}
-
 function RoundMembersBody({
   roundId,
   owners,
@@ -88,42 +69,77 @@ function RoundMembersBody({
 }: RoundMembersProps & { draggingRef: RefObject<boolean> }) {
   const t = useTranslations("rounds");
   const model = useRoundMembers(roundId);
-  const { failure, clearFailure } = model;
-  const { screen, focusOnSwitch, show } = useScreen(clearFailure);
-  // 共有設定で選んだチーム。画面を切り替えても保つ。undefinedは選んでいない。
+  const [sharing, setSharing] = useState(false);
+  // ラウンド共有で選んだチーム。閉じて開き直しても保つ。undefinedは選んでいない。
   const [teamId, setTeamId] = useState<string | null>();
-  // 追加を取り消せない理由はダイアログの下部に、確認の無い操作のほかの失敗はダイアログで示す。
-  const refused = failure !== null && isCancelRefusal(failure);
+  const addRef = useRef<HTMLButtonElement>(null);
+  function changeSharing(next: boolean) {
+    model.clearFailure();
+    setSharing(next);
+  }
   return (
     <div className="flex flex-col gap-2">
-      <div className={SCREEN_CLASS}>
-        {screen === "register" ? (
-          <>
-            <div className="flex h-8 shrink-0 items-center">
-              <DialogTitle className="font-semibold">
-                {t("membersTitle")}
-              </DialogTitle>
-            </div>
-            <ShooterBoard
-              model={model}
-              owners={owners}
-              draggingRef={draggingRef}
-              addRef={focusOnSwitch}
-              onAdd={() => show("share")}
-            />
-          </>
-        ) : (
+      <div className={REGISTER_CLASS}>
+        <DialogTitle className="sr-only">{t("membersTitle")}</DialogTitle>
+        <ShooterBoard
+          model={model}
+          owners={owners}
+          draggingRef={draggingRef}
+          addRef={addRef}
+          onAdd={() => changeSharing(true)}
+        />
+      </div>
+      {/* 失敗は、上にあるダイアログで示す。 */}
+      {!sharing && <MembersFailure model={model} />}
+      <ShareDialog open={sharing} onOpenChange={changeSharing} addRef={addRef}>
+        <div className={SHARE_CLASS}>
           <ShareSettings
             model={model}
             owners={owners}
             teamId={teamId}
             onTeamChange={setTeamId}
-            backRef={focusOnSwitch}
-            onBack={() => show("register")}
           />
-        )}
-      </div>
-      {/* 理由は、次にタグを置くとき、次の操作を始めるとき、画面の切り替えと、ダイアログを閉じるときに消す。ドラッグの始まりでは消さない(ダイアログの高さが変わり、置き先が動くため)。 */}
+        </div>
+        <MembersFailure model={model} />
+      </ShareDialog>
+    </div>
+  );
+}
+
+// 射手を登録に重ねて開くラウンド共有のダイアログ。背景かEscで閉じると射手を登録に戻る。
+// 開いたらダイアログ自身へ(app/open-focus)、閉じたら「追加」へフォーカスを移す。
+function ShareDialog({
+  open,
+  onOpenChange,
+  addRef,
+  children,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  addRef: RefObject<HTMLButtonElement | null>;
+  children: ReactNode;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        nested
+        data-testid="round-share-dialog"
+        finalFocus={addRef}
+      >
+        <div className="flex flex-col gap-2">{children}</div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// 追加を取り消せない理由はダイアログの下部に、確認の無い操作のほかの失敗は重ねたダイアログで示す。
+function MembersFailure({ model }: { model: RoundMembersModel }) {
+  const t = useTranslations("rounds");
+  const { failure, clearFailure } = model;
+  const refused = failure !== null && isCancelRefusal(failure);
+  return (
+    <>
+      {/* 理由は、次にタグを置くとき、次の操作を始めるとき、ラウンド共有の開閉と、ダイアログを閉じるときに消す。ドラッグの始まりでは消さない(ダイアログの高さが変わり、置き先が動くため)。 */}
       {refused && (
         <p
           // 低い画面でダイアログからはみ出す場合も、理由が見える位置までスクロールする。
@@ -154,6 +170,6 @@ function RoundMembersBody({
           </div>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }

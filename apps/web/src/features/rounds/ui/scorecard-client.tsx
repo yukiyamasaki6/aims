@@ -251,7 +251,6 @@ function ScorecardBody({ model }: { model: ScorecardModel }) {
             onDeleted={() => model.history.discardDistance(d.id)}
             enqueue={sync.append}
             onSelectCell={input.selectCell}
-            onLinesChange={model.keypad.follow}
           />
         ))}
         {!readOnly && (

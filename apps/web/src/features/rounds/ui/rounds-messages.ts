@@ -22,7 +22,6 @@ const signInFailureText = {
 export const roundsMessages = {
   ja: {
     // 共通
-    save: "保存",
     confirm: "確定",
     delete: "削除",
     back: "戻る",
@@ -43,19 +42,17 @@ export const roundsMessages = {
     homeEmpty: "入力中のラウンドはありません",
     // 点数一覧のCSV出力
     exportAction: "CSV出力",
-    exportDescription:
-      "フィルターに一致する全ての記録を、CSVファイルで出力します。",
-    exportStopNotice: "画面を閉じると出力は停止されます。",
-    exportRun: "出力",
+    exportDescription: "該当する記録をダウンロードします。",
+    exportRun: "CSVで出力",
     exportProgress: "出力（{percent}%）",
     exportComplete: "出力が完了しました。",
-    exportEmpty: "フィルターに一致する記録がありません。",
+    exportEmpty: "該当する記録がありません。",
     exportFailed: "出力に失敗しました。",
     historyEmpty: "該当するラウンドがありません",
     historyEnd: "該当するラウンドは以上です",
     historyEndDistance: "該当する距離は以上です",
     historyFilterTitle: "フィルター",
-    // 一覧の表示領域の最上部の帯の、適用中の条件のタグ。
+    // 一覧の表示領域の最上部の、適用中の条件のタグ。
     historyTagUnit: "距離表示",
     historyTagRange: "{from}~{to}",
     historyTagScore: "{score}点",
@@ -141,9 +138,8 @@ export const roundsMessages = {
     membersDragEnd: "{name}を射手{number}のマスに置きました。",
     membersDragEndColumn: "{name}を「共有中」の列に置きました。",
     membersDragCancel: "{name}の移動を中止しました。",
-    // 共有設定
-    membersShareTitle: "共有設定",
-    membersBack: "射手を登録に戻る",
+    // ラウンド共有
+    membersShareTitle: "ラウンド共有",
     membersShareNote:
       "・共有相手は、ラウンドの編集、共有相手の追加ができます。\n・ラウンドの削除、共有相手の削除はできません。\n・15分以内であれば共有を取り消すことができます。",
     membersShareList: "チームのメンバー",
@@ -152,7 +148,8 @@ export const roundsMessages = {
     membersUnshare: "共有取消",
     membersUnshareNamed: "{name}の共有取消",
     membersShared: "共有中",
-    membersNoCandidates: "追加可能なメンバーがいません",
+    membersNoTeam: "チームに参加していません",
+    membersJoinTeam: "チームに参加",
     // ラウンドから抜ける
     membersLeave: "ラウンドから抜ける",
     membersLeaveConfirm:
@@ -196,7 +193,8 @@ export const roundsMessages = {
     } satisfies Record<PresetDeleteFailure, string>,
     presetSaveTrigger: "プリセット保存",
     presetSaveTriggerShort: "プリセット",
-    presetSaveTitle: "現在の構成をプリセットとして保存しますか？",
+    presetSaveTitle: "プリセット保存",
+    presetSaveConfirm: "プリセットを保存",
     presetName: "プリセット名",
     presetSaveFailure: {
       ...signInFailureText,
@@ -281,6 +279,7 @@ export const roundsMessages = {
     keypadClearKey: "C",
     emptyCell: "{number}射目、空",
     topScores: "{firstLabel}: {firstCount} / {secondLabel}: {secondCount}",
+    scoreAverage: "平均{average}",
     roundTotal: "合計{total}",
     distanceSubtotal: "小計{total}",
     // 入力の完了

@@ -20,6 +20,7 @@
 | `domain/round-op-apply.ts`、`round-view.ts` | 矢の記録の射手の番号を画面の状態へ反映する |
 | `ui/use-shot-input.ts`、`use-scorecard.ts` | 選んだ射手の番号(`chosen`)を画面の中だけで持ち、記録・戻る・進むの操作に射手を指定する。選択欄の変更で、矢のあるマスの矢の付け替えを通常の記録として積む |
 | `ui/shooter-select.tsx`、`keypad-top-row.tsx`、`use-shooter-label.ts`、`use-owner-name.ts` | テンキーのすぐ上の行の選択欄と、射手の表示、所有者の表示名。一覧の下の「射手を登録」は、共通の`Select`(`components/ui/select.tsx`)の`action`(線で区切って置き、選んでも値を変えない項目) |
+| `ui/end-row.tsx` | 記録済みのマスの射手の番号の表示。表示の有無は距離内でなくラウンド全体の矢の番号の種類で判定するため、距離のカードからラウンド全体の矢を受ける。描き方は`rounds/detail`の設計の「得点表と結果の帯」に置く |
 | `infrastructure/round-op-transport.ts` | 射手の番号を`record_shots`へ送る |
 | `infrastructure/round-queries.ts` | 所有者の番号と名前、矢の射手の番号を取得する |
 

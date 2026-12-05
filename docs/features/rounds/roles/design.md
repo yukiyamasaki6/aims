@@ -15,7 +15,7 @@
 | `supabase/migrations/20261129040002_teams.sql` | 閲覧のポリシー(`rounds/sharing`、`teams/membership`) |
 | `supabase/migrations/20261204020001_owner_shooter_numbers.sql` | 所有者の射手の番号と変更履歴、所有者を加える・追加を取り消す・番号を変える・外れるRPCと、取り消せる所有者を返すRPC |
 | `apps/web/src/features/rounds/` | 未同期の`round.created`でも、認証中の利用者を作成者(射手の番号1の所有者)として端末の状態に持つ |
-| `apps/web/src/features/rounds/application/round-member-commands.ts`、`infrastructure/round-member-gateway.ts`、`domain/round-members.ts` | 所有者を加える・追加を取り消す・番号を変える・外れる手続き、RPCの呼び出し、共有設定の一覧と失敗の種類(画面は`rounds/detail`) |
+| `apps/web/src/features/rounds/application/round-member-commands.ts`、`infrastructure/round-member-gateway.ts`、`domain/round-members.ts` | 所有者を加える・追加を取り消す・番号を変える・外れる手続き、RPCの呼び出し、ラウンド共有の一覧と失敗の種類(画面は`rounds/detail`)。「ラウンドから抜ける」を持つ詳細と一覧のカードのメニューは非モーダル(`modal={false}`)で、抜ける確認のダイアログはモーダルである(`rounds/detail`、`rounds/history`) |
 
 ### データ
 

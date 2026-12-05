@@ -188,7 +188,7 @@ describe("scoreKeysFor", () => {
 
 describe("summarizeDistance", () => {
   describe("Xのある的の場合", () => {
-    it("最高点数はXを含む実点数で、X数は種別で数え、合計にはその距離の記録だけを含める", () => {
+    it("最高点数はXを含む実点数で、X数は種別で数え、合計と平均にはその距離の記録だけを含め、Mは0点の1本として平均に数える", () => {
       // Given
 
       // When
@@ -204,6 +204,7 @@ describe("summarizeDistance", () => {
       // Then
       expect(summary).toEqual({
         total: 29,
+        average: 29 / 4,
         topScores: {
           firstLabel: "10",
           firstCount: 2,
@@ -251,6 +252,7 @@ describe("summarizeDistance", () => {
       // Then
       expect(summary).toEqual({
         total: 20,
+        average: 4,
         topScores: {
           firstLabel: "6",
           firstCount: 1,
@@ -282,7 +284,7 @@ describe("summarizeDistance", () => {
   });
 
   describe("記録が無い場合", () => {
-    it("合計・本数はいずれも0になる", () => {
+    it("合計・本数はいずれも0になり、平均は持たない", () => {
       // Given
 
       // When
@@ -291,6 +293,7 @@ describe("summarizeDistance", () => {
       // Then
       expect(summary).toEqual({
         total: 0,
+        average: null,
         topScores: {
           firstLabel: "10",
           firstCount: 0,
@@ -312,8 +315,8 @@ describe("summarizeDistance", () => {
 
       // Then
       expect(results).toEqual([
-        { total: 10, topScores: null },
-        { total: 10, topScores: null },
+        { total: 10, average: 10, topScores: null },
+        { total: 10, average: 10, topScores: null },
       ]);
     });
   });
@@ -321,7 +324,7 @@ describe("summarizeDistance", () => {
 
 describe("summarizeRound", () => {
   describe("全ての距離で的の点数構成が一致する場合", () => {
-    it("全ての距離の記録をまとめて集計する", () => {
+    it("全ての距離の記録をまとめて集計し、平均は全距離の合計を全距離の入力済みの本数で割る", () => {
       // Given
 
       // When
@@ -339,6 +342,7 @@ describe("summarizeRound", () => {
       // Then
       expect(summary).toEqual({
         total: 29,
+        average: 29 / 3,
         topScores: {
           firstLabel: "10",
           firstCount: 2,
@@ -406,10 +410,24 @@ describe("summarizeRound", () => {
 
       // Then
       expect(results).toEqual([
-        { total: 10, topScores: null },
-        { total: 10, topScores: null },
-        { total: 10, topScores: null },
+        { total: 10, average: 10, topScores: null },
+        { total: 10, average: 10, topScores: null },
+        { total: 10, average: 10, topScores: null },
       ]);
+    });
+
+    it("最高点数などを集計しない場合も、平均は全距離の合計を全距離の入力済みの本数で割る", () => {
+      // Given
+
+      // When
+      const summary = summarizeRound(
+        [distance("d-1", "a", "face-x"), distance("d-2", "b", "face-no-x")],
+        [faceX, faceNoX],
+        [shot("d-1", "X", 10), shot("d-1", "M", 0), shot("d-2", "6", 6)],
+      );
+
+      // Then
+      expect(summary).toEqual({ total: 16, average: 16 / 3, topScores: null });
     });
 
     it("集計できない的の距離が含まれる場合は、合計だけを求める", () => {
@@ -430,21 +448,21 @@ describe("summarizeRound", () => {
 
       // Then
       expect(results).toEqual([
-        { total: 10, topScores: null },
-        { total: 10, topScores: null },
+        { total: 10, average: 10, topScores: null },
+        { total: 10, average: 10, topScores: null },
       ]);
     });
   });
 
   describe("距離が無い場合", () => {
-    it("合計0で、最高点数などは集計しない", () => {
+    it("合計0で、平均を持たず、最高点数などは集計しない", () => {
       // Given
 
       // When
       const summary = summarizeRound([], [faceX], []);
 
       // Then
-      expect(summary).toEqual({ total: 0, topScores: null });
+      expect(summary).toEqual({ total: 0, average: null, topScores: null });
     });
   });
 });

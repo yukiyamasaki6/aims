@@ -30,7 +30,7 @@ export function useUserName() {
 
 export type ChangeUserName = ReturnType<typeof useUserName>["changeUserName"];
 
-// 決めていないユーザー名の設定。メッセージ、入力欄、「交流を開始」だけを出し、送る間はボタンだけを押せなくする。空のときは送らない。
+// 決めていないユーザー名の設定。入力欄と「交流を開始」を出し、送る間はボタンだけを押せなくする。空のときは送らない。
 export function UserNameSetupForm({
   changeUserName,
 }: {
@@ -62,7 +62,6 @@ export function UserNameSetupForm({
         void submit();
       }}
     >
-      <p className="text-sm">{t("userNameSetup")}</p>
       <div className="flex flex-col gap-1">
         <label htmlFor={inputId} className="text-muted-foreground text-xs">
           {t("userName")}
