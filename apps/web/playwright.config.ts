@@ -11,7 +11,8 @@ export default defineConfig({
   use: {
     // biome-ignore lint/style/useNamingConvention: Playwrightの設定の項目名
     baseURL: "http://localhost:3100",
-    trace: "on-first-retry",
+    // 再試行で通る不安定な失敗も原因を追えるよう、失敗した最初の実行と再試行のトレースを残す。
+    trace: "retain-on-failure-and-retries",
     screenshot: "only-on-failure",
   },
   projects: [

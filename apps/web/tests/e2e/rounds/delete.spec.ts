@@ -43,7 +43,7 @@ async function openList(page: Page, name: string, roundId: string) {
   await page.goto("/rounds");
   await waitForHydration(page);
   // 入力中の区画は端末の保存から読むため、一括の取得の反映を待ってから操作する(区画へ移ると、開いたメニューが作り直される)。
-  await expectRoundBasesFetched(page, { roundId });
+  await expectRoundBasesFetched(page, { roundIds: [roundId] });
   return {
     row: page.locator("li", { hasText: name }),
     link: page.getByRole("link", { name: new RegExp(name) }),

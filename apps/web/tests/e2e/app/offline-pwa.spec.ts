@@ -184,7 +184,7 @@ async function openRoundSavedOnDevice(page: Page) {
   await page.goto(`/rounds/${roundId}`);
   await waitForHydration(page);
   await expect(page.getByTestId("round-summary")).toBeVisible();
-  await expectRoundBasesFetched(page, { roundId });
+  await expectRoundBasesFetched(page, { roundIds: [roundId] });
   await waitForServiceWorkerControl(page);
   await expect(page.getByTestId("round-summary")).toBeVisible();
   return { credentials, roundId };
