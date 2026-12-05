@@ -126,8 +126,8 @@
 | `apps/web/src/components/back-control.tsx` | 共有の戻る操作の外観。チームの画面のヘッダーの「戻る」(`team-load-state.tsx`の`BackToTeams`)が使う(`app/navigation`) |
 | `apps/web/src/components/row-list.tsx` | 共有の部品`RowList`(行の間だけに線を引く一覧)、`Row`(行の名と、値と操作)。設定の分類「アカウント」が2つを使い(`app/settings`)、チームの詳細は`RowList`だけを、チーム管理の行に使う |
 | `apps/web/src/components/field-error.tsx` | 共有の部品`FieldError`(入力欄の`aria-invalid`・`aria-describedby`と、欄の下の失敗の文)。認証の入力欄と、追加の画面の加入の欄が使う |
-| `apps/web/src/components/section-heading.tsx` | 共有の部品`SectionHeading`(区画の見出しの`h2`。`mb-3 font-semibold text-base`)。ホームの「入力中のラウンド」(`rounds/history`)と、チームの一覧・詳細の見出しが使う |
-| `apps/web/src/components/floating-action-link.tsx` | 共有の部品`FloatingActionLink`。画面の右下に固定する、`Plus`と文字の両端が丸い横長のリンク。チームの一覧の「チームに参加」とホームの「ラウンドを開始」が使う(`rounds/history`) |
+| `apps/web/src/components/section-heading.tsx` | 共有の部品`SectionHeading`(区画の見出しの`h2`。`mb-3 font-semibold text-base`)。ホームの「入力中のラウンド」(`rounds/home`)と、チームの一覧・詳細の見出しが使う |
+| `apps/web/src/components/floating-action-link.tsx` | 共有の部品`FloatingActionLink`。画面の右下に固定する、`Plus`と文字の両端が丸い横長のリンク。チームの一覧の「チームに参加」とホームの「ラウンドを開始」が使う(`rounds/home`) |
 | `apps/web/src/features/rounds/ui/round-name-editor.tsx` | ラウンド名の編集。`InlineTextEditor`に、ラウンド名の文言、50文字の上限、ヘッダーの位置合わせを渡し、確定で操作を作って積む(`rounds/setup`) |
 | `apps/web/src/routes.ts`、`proxy.ts`、`features/auth/domain/auth-routes.ts` | 経路`TEAMS_PATH`(`/teams`)・`NEW_TEAM_PATH`(`/teams/new`)・`teamPath(id)`・`TEAM_FRAME_PATH`(`/teams/_`)と、保護と遷移元の範囲(`/teams`とその配下。`proxy.ts`のmatcherは`"/teams/:path*"`)への追加。枠の配布(`FRAME_PATHS`)に含める(`app/offline-pwa`)。経路の判定`teamFramePathOf`(`/teams`・`/teams/new`・`/teams/<1段>`を枠の経路へ写し、それ以外はnull)は`features/teams/domain/team-routes.ts`が持つ |
 | `apps/web/src/app/root-client-entry.tsx` | `createTeamCommands`に、`createSupabaseTeamGateway`、`SessionReader`、`Connectivity`、`Clock`、IDの払い出し(`createBrowserUniqueIds()`)を渡し、`TeamCommandsProvider`で画面へ渡す |
