@@ -213,7 +213,7 @@ test.describe("セッション喪失", () => {
   }) => {
     await signInAsDisposableUser(page, "nav-overlap");
     await goOffline(context);
-    const { overlapped } = await overlapNextRefresh(page);
+    const { waitForOverlap } = await overlapNextRefresh(page);
     // /signinへ移っても、保存先に有効なセッションがあると/roundsへ戻されるため、画面を読み込み直していないことを印で確かめる。
     await page.evaluate(() => {
       (window as unknown as { e2eStayed: boolean }).e2eStayed = true;
@@ -222,7 +222,7 @@ test.describe("セッション喪失", () => {
     await comeBackOnline(context, page);
 
     // 更新が実際に別の書き手の更新と重なったことを確かめてから、遷移しないことを確かめる。
-    await overlapped;
+    await waitForOverlap();
     await page.waitForTimeout(1_000);
     await expect(page).toHaveURL(/\/rounds$/);
     expect(

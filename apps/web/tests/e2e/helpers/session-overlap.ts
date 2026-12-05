@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { PROXY_PATH, settleInflight } from "./inflight";
+import { isOffline } from "./service-worker";
 import {
   AUTH_COOKIE,
   encodeStoredSession,
@@ -74,15 +75,26 @@ async function writeFromServer(page: Page) {
   }, OVERLAP_MARK);
 }
 
+// 重ねた更新を通すまで待つ上限。オンラインに戻ってからの更新と別の書き手の書き換えに足りる長さ。
+const OVERLAP_TIMEOUT_MS = 10_000;
+
 // セッションの期限を来させ、ブラウザの次のセッションの更新の通信を止める。
+// オフラインの間に届いた更新は、実機の回線断のように通信の失敗にして止めない(ブラウザは更新をやり直す)。オフラインの間は別の書き手も通信できないためである。
 // requestedは更新が始まったときに解決する。releaseは、別の書き手に保存先を書き換えさせてから止めていた更新を通し、passedはそれを通したときに解決する。
+// 別の書き手の書き換えに失敗したときは、止めていた更新を通してpassedを失敗にする。
 async function holdNextRefresh(page: Page) {
   const requested = Promise.withResolvers<void>();
   const released = Promise.withResolvers<void>();
   const passed = Promise.withResolvers<void>();
+  // 待つ前に失敗しても未処理の拒否にしない。待つ側には失敗が届く。
+  passed.promise.catch(() => {});
   let held = false;
   // Supabaseへの通信はService Workerを通るため、contextで扱う。
   await page.context().route(TOKEN_API, async (route) => {
+    if (isOffline(page.context())) {
+      await route.abort("internetdisconnected");
+      return;
+    }
     if (held) {
       await route.continue();
       return;
@@ -90,9 +102,10 @@ async function holdNextRefresh(page: Page) {
     held = true;
     requested.resolve();
     await released.promise;
-    await writeFromServer(page);
+    const written = writeFromServer(page);
+    await written.catch(() => {});
     await route.continue();
-    passed.resolve();
+    await written.then(passed.resolve, passed.reject);
   });
   // 期限を来させた直後の更新も止めるため、止める準備の後に期限を来させる。
   await expireStoredSession(page.context());
@@ -103,9 +116,34 @@ async function holdNextRefresh(page: Page) {
   };
 }
 
-// セッションの期限を来させ、ブラウザの次のセッションの更新を、すぐに別の書き手の更新と重ねる。overlappedは、重ねた更新を通したときに解決する。
+// セッションの期限を来させ、ブラウザの次のセッションの更新を、すぐに別の書き手の更新と重ねる。
+// waitForOverlapは、重ねた更新を通すまで待つ。呼んでから上限までに通せなければ、更新の要求が届いたかを添えて失敗にする。
 export async function overlapNextRefresh(page: Page) {
   const { requested, release, passed } = await holdNextRefresh(page);
-  void requested.then(release);
-  return { overlapped: passed };
+  let refreshStarted = false;
+  void requested.then(() => {
+    refreshStarted = true;
+    release();
+  });
+  return {
+    waitForOverlap: async () => {
+      let timer: NodeJS.Timeout | undefined;
+      const limit = new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(
+              new Error(
+                `${OVERLAP_TIMEOUT_MS}ミリ秒以内に、ブラウザのセッションの更新を別の書き手の更新と重ねて通せなかった(更新の要求が届いたか: ${refreshStarted})`,
+              ),
+            ),
+          OVERLAP_TIMEOUT_MS,
+        );
+      });
+      try {
+        await Promise.race([passed, limit]);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  };
 }
