@@ -233,8 +233,8 @@ erDiagram
 
 ## 所有者と射手
 
-- 残るラウンドに所有者が1人以上いることを、遅延制約トリガーがコミットの時点で検査する(`rounds/roles`)。
-- `shots`と`shot_events`の`shooter_number`は、他の表への外部キーを持たない。番号の利用者は、同じラウンドで同じ番号を持つ所有者で、いなければ番号だけの射手である(`rounds/shooters`)。両表は`(round_id, shooter_number)`の索引を持つ。
+- 残るラウンドに所有者が1人以上いることを、遅延制約トリガーがコミットの時点で検査する(`rounds/sharing`)。
+- `shots`と`shot_events`の`shooter_number`は、他の表への外部キーを持たない。番号の利用者は、同じラウンドで同じ番号を持つ所有者で、いなければ番号だけの射手である(`rounds/sharing、rounds/scorecard`)。両表は`(round_id, shooter_number)`の索引を持つ。
 - `round_owner_events`は`(round_id)`の索引を持つ。`rounds`への外部キーは削除を連鎖しないため、ラウンドを物理削除するときは先に消す。
 - 距離の外部キーは`(round_id, distance_id)`が`distances(round_id, id)`を参照し、`shots`は`ON DELETE CASCADE`、`shot_events`は`ON DELETE NO ACTION`である(どちらも`ON UPDATE NO ACTION`)。
 
@@ -245,7 +245,7 @@ erDiagram
 
 ## 矢の記録
 
-- `shots`の1行は1つのマスの矢で、マス(`distance_id`、`end_number`、`shot_number`)で識別する。矢のIDの列は持たない。マスの番号が射順で、画面はマスを番号順に固定で並べる(`rounds/score-entry`)。
+- `shots`の1行は1つのマスの矢で、マス(`distance_id`、`end_number`、`shot_number`)で識別する。矢のIDの列は持たない。マスの番号が射順で、画面はマスを番号順に固定で並べる(`rounds/scorecard`)。
 - 1つのマスの行は1つだけである。取り消しは行を残して`disabled_at`を入れ、同じマスへの記録は行を上書きして生き返らせる。同じマスへの書き込みは確定の順の後勝ちである(`rounds/sync`)。
 - マスは、エンドが1〜距離の`total_ends`、マスの番号が1〜距離の`arrows_per_end`の範囲に収まる。書き込みのRPCが距離の行をロックして判定し、範囲外のマスへの記録と、範囲外のマスに生きている矢が残る構成の変更を効かせない。このため、エンドの生きている矢(`disabled_at`がnull)は`arrows_per_end`本を超えない。
 - 変更履歴(`shot_events`)はマスごとに`revision`を持ち、マスを論理FKで指す。

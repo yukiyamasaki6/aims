@@ -7,13 +7,4 @@
 
 ## 設計書
 
-| 対象 | 保存先 |
-| --- | --- |
-| 機能の要求・設計 | `docs/features/` |
-| アーキテクチャ | `docs/architecture.md` |
-| データモデル | `docs/erd.md` |
-| セキュリティ | `docs/security.md` |
-| 復旧 | `recovery/` |
-| ロードマップ | `docs/roadmap.md` |
-
-機能の分類と設計書の書式は `docs/features/README.md` に従う。
+文書体系と記述方針は `docs/README.md` に従う。
