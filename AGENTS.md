@@ -21,12 +21,11 @@
 | スキル | 用途 |
 | --- | --- |
 | [design](.co-agents/skills/design/SKILL.md) | 設計 |
-| [implementation](.co-agents/skills/implementation/SKILL.md) | コード実装 |
-| [frontend-implementation](.co-agents/skills/frontend-implementation/SKILL.md) | フロントエンド実装 |
+| [implementation](.co-agents/skills/implementation/SKILL.md) | コード実装（全コード共通） |
+| [frontend-implementation](.co-agents/skills/frontend-implementation/SKILL.md) | フロントエンド実装（`apps/web`） |
 | [database-implementation](.co-agents/skills/database-implementation/SKILL.md) | データベース実装 |
-| [test-design](.co-agents/skills/test-design/SKILL.md) | テスト設計 |
-| [test-implementation](.co-agents/skills/test-implementation/SKILL.md) | テスト実装 |
-| [frontend-testing](.co-agents/skills/frontend-testing/SKILL.md) | 単体・コンポーネントテスト |
+| [testing](.co-agents/skills/testing/SKILL.md) | テスト（全層共通） |
+| [frontend-testing](.co-agents/skills/frontend-testing/SKILL.md) | 単体・コンポーネントテスト（Vitest） |
 | [database-testing](.co-agents/skills/database-testing/SKILL.md) | データベーステスト |
 | [e2e-testing](.co-agents/skills/e2e-testing/SKILL.md) | E2Eテスト |
 | [integration](.co-agents/skills/integration/SKILL.md) | 統合・検証 |

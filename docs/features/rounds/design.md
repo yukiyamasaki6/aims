@@ -175,13 +175,9 @@ flowchart LR
 aria-describedbyは、指定済みなら共通の的説明と「タップで変更」、未指定なら「指定なし（タップで選択）」、取得不能なら「的データを取得できません（タップで変更）」を指す。
 ボタンのaria-expandedとaria-haspopupはDialogTriggerの開閉状態に従う。
 
-### 命名の規則
+### 共有の偽物を使わないテスト
 
-該当ファイルの検査: `features/rounds`と`features/round-sync`の全層から`*types*`、`*constants*`、`*-type.ts`を探すと、`domain/scorecard-types.ts`、`domain/round-constants.ts`、`infrastructure/reference-query-constants.ts`が該当し、いずれも型だけ、定数だけで適合する。型と関数を持つ`domain/target-face.ts`は、概念の名前で呼ぶ。アプリケーション層、UI層、`round-sync`に該当する名前のファイルは無い。
-
-### テスト補助の置き場の規則
-
-ラウンドで共有の偽物を使わない箇所は、次の2つである。
+ラウンドで、約束の共有の偽物を使わずに別に定義する箇所は、次の2つである。
 
 | 置き換えない箇所 | 理由 |
 | --- | --- |
