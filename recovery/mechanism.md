@@ -12,7 +12,7 @@
 | 保存先 | Cloudflare R2の非公開のバケット`aims-backup`の`backups/<UTC時刻>-<scheduled\|pre-migration>.tar.gz.age` |
 | 暗号化 | GitHub Actionsの中で`age`の公開鍵で暗号化する。秘密鍵は運営者の手元の2か所だけに置き、失うとすべてのバックアップを復元できない |
 | 保持 | 30日でR2のライフサイクルが消す。期間中はバケットロックで消せない |
-| アカウント削除ログ | `delete_account`が、削除と同じトランザクションでWorker(`apps/account-deletion-log/`)を通して`deletions/<利用者ID>`に書く。書けなければ削除しない。中身と保持期間は`docs/features/auth/delete-account/requirements.md`の「削除される記録」に従う |
+| アカウント削除ログ | `delete_account`が、削除と同じトランザクションでWorker(`apps/account-deletion-log/`)を通して`deletions/<利用者ID>`に書く。書けなければ削除しない。中身と保持期間は`docs/features/auth/delete-account/requirements.md`に従う |
 | 通知 | 失敗はGitHubの通知で、失敗と1日を過ぎた未実行はHealthchecks.ioのメールで運営者に届く |
 | 適用するmigration | `recovery/scripts/prepare-restore.py`が、バックアップのメタデータに記録されたmigrationバージョンのファイルだけを、その`commit`から取り出す。状態（適用の前後、失敗後、一部適用）によらず同じ手順になる |
 | DBの復元 | `recovery/scripts/restore-db.sh`が、1つの接続の1つのトランザクションで、表の排他ロック、版の照合、空の確認、データの投入、行数と外部キーの確認、アカウント削除ログの適用(`recovery/scripts/apply-deletions.sql`)を行い、すべて成功した場合だけコミットする |
