@@ -60,7 +60,7 @@ export function getSharedEmail(): string {
   return readFileSync(SHARED_EMAIL_PATH, "utf-8");
 }
 
-// 登録とサインインの画面操作（OTPメール確認）の検証はsignin.spec.tsが
+// 登録とサインインの画面操作（OTPメール確認）の検証はaccount.spec.tsが
 // 担うため、それ以外のテストでは管理APIで確認済みユーザーを直接作成し、Mailpitへの
 // OTPポーリングを経由しない。
 export async function createConfirmedUser(input: {

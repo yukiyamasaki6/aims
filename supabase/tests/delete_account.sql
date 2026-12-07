@@ -7,7 +7,7 @@
 --   - 再登録と旧トークン、原子性、関数の属性
 --   - 削除の記録(recovery/mechanism.md): 記録先の設定が無い・記録を送れないときの取り消しと、復元で使うpurge_account
 -- 権限(anonとauthenticatedのEXECUTE)は rls_matrix.sql の関数EXECUTE表が固定する。
--- 同時の削除は、複数の接続が要るためapps/web/tests/e2e/auth/delete-account.spec.tsで確かめる。
+-- 同時の削除は、複数の接続が要るためapps/web/tests/e2e/account/delete-account.spec.tsで確かめる。
 -- ラウンドの形は実際のデータに合わせ、屋外の12エンド×3射の距離を1つ持つ。
 
 begin;
