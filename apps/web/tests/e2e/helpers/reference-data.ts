@@ -111,19 +111,13 @@ function roundIdsWithoutBase(
 
 // 端末への取得の完了は、端末の保存への書き込みで確かめる。的の一覧が保存されるまで待ち、roundIdsを渡したときは、その全てのラウンドのベースが保存されるまで待つ。
 // 的の一覧は`/rounds/new`の取得でも保存されるため、ラウンドのベースに頼るテストはroundIdsを渡す。
-// timeoutは、ベースの保存を待つ上限(既定はexpectの既定)。
 export async function expectRoundBasesFetched(
   page: Page,
-  {
-    roundIds = [],
-    timeout,
-  }: { roundIds?: readonly string[]; timeout?: number } = {},
+  { roundIds = [] }: { roundIds?: readonly string[] } = {},
 ) {
   await expect.poll(() => targetFacesSaved(page)).toBe(true);
   if (roundIds.length > 0) {
-    await expect
-      .poll(() => roundIdsWithoutBase(page, roundIds), { timeout })
-      .toEqual([]);
+    await expect.poll(() => roundIdsWithoutBase(page, roundIds)).toEqual([]);
   }
 }
 
