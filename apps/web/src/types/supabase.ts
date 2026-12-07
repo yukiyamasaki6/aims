@@ -538,25 +538,6 @@ export type Database = {
           },
         ];
       };
-      sync_generation: {
-        Row: {
-          created_at: string;
-          generation: string;
-          id: boolean;
-        };
-        ComputedFields: never;
-        Insert: {
-          created_at?: string;
-          generation: string;
-          id?: boolean;
-        };
-        Update: {
-          created_at?: string;
-          generation?: string;
-          id?: boolean;
-        };
-        Relationships: [];
-      };
       target_face_rings: {
         Row: {
           color: string;

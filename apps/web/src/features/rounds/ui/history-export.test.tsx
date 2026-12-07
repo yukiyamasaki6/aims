@@ -169,7 +169,6 @@ function installExport() {
     roundDetails: vi.fn(),
     roundsList: vi.fn(),
     presets: vi.fn(),
-    syncGeneration: vi.fn(),
     historyPeople: vi.fn(),
   };
   const fetching = createRoundFetching({

@@ -3,19 +3,13 @@ import type {
   StreamGroup,
 } from "@/lib/local-op-log/contract/op-log-store";
 import { matchRecordUser } from "../domain/record-user";
-import {
-  asOfGeneration,
-  type RecordBase,
-  type RoundBaseRecord,
-} from "../domain/round-base";
+import type { RecordBase, RoundBaseRecord } from "../domain/round-base";
 import {
   appendPending,
   applySendResults,
   commitFetched,
   EMPTY_RECORD,
-  isStaleFetch,
   markPersisted,
-  markServerCopyStale,
   mergeStored,
   operationsOf,
   type RecordSendResult,
@@ -23,7 +17,6 @@ import {
   type RoundRecord,
   retireItems,
 } from "../domain/round-record";
-import { isRetainedForRefresh } from "../domain/round-retention";
 import type { SyncOperation } from "../domain/sync-events";
 
 type RecordChange = {
@@ -43,8 +36,6 @@ export function createRoundRecordHub(deps: {
 }) {
   const { store } = deps;
   let userId: string | null = null;
-  // メモリの記録が取り込んだ同期の世代。
-  let syncGeneration: string | null = null;
   // 起動時の読み込みが終わると解決する。
   let markLoaded: () => void = () => {};
   const loaded = new Promise<void>((resolve) => {
@@ -59,12 +50,9 @@ export function createRoundRecordHub(deps: {
   // 列ごとの保存の連鎖。前の保存と記録の更新が終わってから、次を始める。別の列は待たない。
   const chains = new Map<string, Promise<unknown>>();
 
-  // 全ての列にまたがる処理の終わり。後から始める列の処理は、これを待つ。
-  let barrier: Promise<unknown> = Promise.resolve();
-
   // 同じ列の保存(`append`の保存部分と`commit`)を、呼んだ順に1つずつ実行する。前が失敗しても次を止めない(失敗は呼び手へ返す)。
   function inStream<T>(streamId: string, run: () => Promise<T>): Promise<T> {
-    const result = (chains.get(streamId) ?? barrier).then(run);
+    const result = (chains.get(streamId) ?? Promise.resolve()).then(run);
     const tail = result.then(
       () => undefined,
       () => undefined,
@@ -73,17 +61,6 @@ export function createRoundRecordHub(deps: {
     void tail.then(() => {
       if (chains.get(streamId) === tail) chains.delete(streamId);
     });
-    return result;
-  }
-
-  // 全ての列の処理を止めて実行する。先に始めた列の処理の後に始め、後の列の処理はこの終わりを待つ。
-  function acrossStreams<T>(run: () => Promise<T>): Promise<T> {
-    const result = Promise.all([barrier, ...chains.values()]).then(run);
-    barrier = result.then(
-      () => undefined,
-      () => undefined,
-    );
-    chains.clear();
     return result;
   }
 
@@ -100,31 +77,13 @@ export function createRoundRecordHub(deps: {
     emit(streamId);
   }
 
-  // 現在の利用者の全ての列と同期の世代を読み、記録へ取り込む。
+  // 現在の利用者の全ての列を読み、記録へ取り込む。
   async function reloadAll() {
-    const { streams, generation } = await store.loadAll(userId);
-    syncGeneration = generation;
+    const streams = await store.loadAll(userId);
     for (const [streamId, group] of streams) {
-      const base = group.base && asOfGeneration(group.base, generation);
-      put(streamId, mergeStored(record(streamId), { ...group, base }));
+      put(streamId, mergeStored(record(streamId), group));
     }
     markLoaded();
-  }
-
-  // 同期の世代を取り込む。メモリの世代と違えば、保存を同じ世代にし、全ての列のサーバーの状態の写しを古くする。
-  // 起動時の読み込みの結果で戻らないよう、読み込みの完了を待つ。
-  async function adoptSyncGeneration(generation: string | null): Promise<void> {
-    await ready();
-    const owner = userId;
-    if (owner === null) return;
-    await acrossStreams(async () => {
-      if (generation === syncGeneration) return;
-      await store.adoptSyncGeneration(owner, generation);
-      syncGeneration = generation;
-      for (const [streamId, current] of records) {
-        put(streamId, markServerCopyStale(current));
-      }
-    });
   }
 
   function append(streamId: string, operation: SyncOperation): Promise<void> {
@@ -151,24 +110,19 @@ export function createRoundRecordHub(deps: {
   }
 
   // 取得したベースを反映する。保存(1つのトランザクション)を待ち、取得したベースでこの記録を1回の通知で変える。
-  // 別の利用者の取得は、保存せず、このタブの記録も変えない。`generation`は、取得を始めた時の同期の世代。
+  // ベースの新旧は比べず、届いた順に置き換える。`covered`(取得を始める前に確定していた操作)を、保存と記録から外す。
+  // 別の利用者の取得は、保存せず、このタブの記録も変えない(個別の問い合わせは本人のラウンドだけを返す)。
   async function commit(
     streamId: string,
-    fetched: RoundBaseRecord | null,
-    startedAt: number,
+    fetched: RecordBase,
     fetchedUserId: string,
-    generation: string | null,
+    covered: readonly string[],
   ): Promise<void> {
     await ready();
-    const incoming: RecordBase = { startedAt, generation, base: fetched };
-    // 別の利用者の取得は、保存も反映もしない(個別の問い合わせは本人のラウンドだけを返す)。
     if (matchRecordUser(userId, fetchedUserId) !== "same") return;
     await inStream(streamId, async () => {
-      const marked = asOfGeneration(incoming, syncGeneration);
-      // 前の保存が終わった後の最新の記録で判定する。古い取得は、保存へも書かず、記録も変えない。
-      if (isStaleFetch(record(streamId), marked)) return;
-      await store.commit(streamId, fetchedUserId, incoming);
-      put(streamId, commitFetched(record(streamId), marked));
+      await store.commit(streamId, fetchedUserId, fetched, covered);
+      put(streamId, commitFetched(record(streamId), fetched, covered));
     });
   }
 
@@ -182,24 +136,15 @@ export function createRoundRecordHub(deps: {
       void reloadAll();
     },
     userId: () => userId,
-    syncGeneration: () => syncGeneration,
-    adoptSyncGeneration,
-    // 古い写しのベースを持つ、取り直しの対象の列。保存に無い列(表示中の完了のラウンドなど)を含むため、メモリの記録から求める。
-    staleStreams: (): string[] =>
-      [...records]
-        .filter(
-          ([, { base, items }]) =>
-            base?.stale && isRetainedForRefresh({ base, entries: items }),
-        )
-        .map(([streamId]) => streamId),
     // 起動時の読み込みが終わるまで解決しない。読み込みが失敗すると解決しない。`start`の前も解決しない。
     ready,
     // 端末に保存されている現在の利用者の全ての組を、返す。メモリの記録は使わない。読み込みの完了後に読み、失敗は投げる。
     // 保存から読むままにする理由: 保存は保持の規則に当たらない組を丸ごと消すが、メモリの記録はベースを持ち続ける。
-    // 取り直しの対象(`isRetainedForRefresh`)は保存の組で決めるため、メモリの記録に替えると対象が変わる。
+    // 一括の取得の対象(`isRetainedForRefresh`)は保存の組で決めるため、メモリの記録に替えると対象が変わる。
+    // また、別のタブが確定した操作は、保存の組にだけ確定の印がある。
     async readStored(): Promise<Map<string, RoundStoreGroup>> {
       await ready();
-      return (await store.loadAll(userId)).streams;
+      return store.loadAll(userId);
     },
     // 一覧の材料。読み込みの完了後に、現在の利用者の全ての列のベースと操作を、メモリの記録から作って返す。
     async readList(): Promise<Map<string, RecordSnapshot>> {

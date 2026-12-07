@@ -257,7 +257,7 @@ _recovery_google_client() {
 # ---- 中止の記録 ----
 
 # 新しいプロジェクトを使うのをやめたことを記録する。以後、sql base と writeback の対象にせず、Vaultの写し元にもしない。
-# 完了の記録(Vault、復元、再同期)はIDで照合するため、消さない(別のIDでは使われず、同じプロジェクトで続ける時は使える)。
+# 完了の記録(Vault、復元、セッションの消去)はIDで照合するため、消さない(別のIDでは使われず、同じプロジェクトで続ける時は使える)。
 _recovery_op_abort_new() {
   local new
   _recovery_tool python && _recovery_prod_ref && _recovery_new_ref || return 1

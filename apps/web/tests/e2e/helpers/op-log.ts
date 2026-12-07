@@ -61,17 +61,17 @@ export async function expectOpCounts(
     .toEqual(expected);
 }
 
-// 端末に保存されたラウンドのベースが、指定したラウンドのrevisionになるまで待つ。
-export async function expectStoredRoundRevision(
+// 端末に保存されたラウンドのベースが、指定したラウンドの名前になるまで待つ。
+export async function expectStoredRoundName(
   page: Page,
   roundId: string,
-  revision: number,
+  name: string,
 ) {
   await expect
     .poll(() =>
       page.evaluate(
         (streamId) =>
-          new Promise<number | null>((resolve, reject) => {
+          new Promise<string | null>((resolve, reject) => {
             const open = indexedDB.open("aims-sync");
             open.onerror = () => reject(open.error);
             open.onsuccess = () => {
@@ -88,26 +88,25 @@ export async function expectStoredRoundRevision(
                 db.close();
                 const rows: {
                   streamId: string;
-                  base?: { revisions: { round: number } };
+                  base?: { tables: { round: { config: { name: string } } } };
                 }[] = request.result;
                 const row = rows.find((item) => item.streamId === streamId);
-                resolve(row?.base?.revisions.round ?? null);
+                resolve(row?.base?.tables.round.config.name ?? null);
               };
             };
           }),
         `round:${roundId}`,
       ),
     )
-    .toBe(revision);
+    .toBe(name);
 }
 
-// 端末に保存されたラウンドのベースの、所有者の利用者IDごとの射手の番号と、矢のマスごとのrevisionを返す。
+// 端末に保存されたラウンドのベースの、所有者の利用者IDごとの射手の番号を返す。
 export function storedBaseSummary(page: Page, roundId: string) {
   return page.evaluate(
     (streamId) =>
       new Promise<{
         ownerNumbers: Record<string, number | null>;
-        shotRevisions: number[];
       } | null>((resolve, reject) => {
         const open = indexedDB.open("aims-sync");
         open.onerror = () => reject(open.error);
@@ -132,7 +131,6 @@ export function storedBaseSummary(page: Page, roundId: string) {
                     shooter_number: number | null;
                   }[];
                 };
-                revisions: { shots: Record<string, number> };
               };
             }[] = request.result;
             const base = rows.find((item) => item.streamId === streamId)?.base;
@@ -145,7 +143,6 @@ export function storedBaseSummary(page: Page, roundId: string) {
                         o.shooter_number,
                       ]),
                     ),
-                    shotRevisions: Object.values(base.revisions.shots),
                   }
                 : null,
             );

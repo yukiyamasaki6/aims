@@ -55,7 +55,7 @@ _RECOVERY_OPS=(
   'stopped' 'auth-stopped' 'backup' 'cd stopped' 'cd running'
   'backups' 'base' 'source' 'deletions' 'vault copy' 'vault new-key'
   'restore new' 'restore local' 'align' 'sql prod' 'sql local' 'sql base' 'writeback'
-  'abort-new' 'resync prod' 'resync new' 'pre-resume prod' 'pre-resume new' 'resumed'
+  'abort-new' 'clear-sessions' 'pre-resume prod' 'pre-resume new' 'resumed'
   'cleanup'
 )
 
@@ -315,7 +315,7 @@ _RECOVERY_STATE_LABELS=(
   'BASE_NAME:土台' 'SOURCE_NAME:修復の元' 'VAULT_DONE:Vaultの登録' 'RESTORED_NEW:新しいプロジェクトへの復元'
   'LOCAL_DB:一時DB' 'RESTORED_LOCAL:一時DBへの復元' 'ALIGNED:版合わせ'
   'CD_DISPATCHED:起動したCDのコミット' 'CD_RUN_ID:起動したCDの実行'
-  'RESYNC_NEW:新しいプロジェクトの再同期' 'RESYNC_PROD:本番の再同期' 'GOOGLE_URL:Googleに足すURL'
+  'SESSIONS_CLEARED:新しいプロジェクトのセッションの消去' 'GOOGLE_URL:Googleに足すURL'
   'PREVIOUS_NEW_REF:作り直す前の新しいプロジェクト'
 )
 
@@ -765,9 +765,8 @@ _recovery_op_pre_resume() {
   problems=$(grep -E $'^(不合格|判定できない)\t' <<<"$_recovery_check_output" | grep -Evc "$key_rejected")
   [[ $problems == 0 ]] || { _recovery_fail "再開の前の確認が合格ではありません"; return 1; }
   if [[ $role == new ]]; then
-    counts=$(_recovery_psql "$ref" read -c 'select count(*) from auth.sessions' -c 'select count(*) from public.sync_generation') &&
-      [[ $counts == $'0\n1' ]] ||
-      { _recovery_fail "セッションが残っているか、同期世代が1件ではありません(recovery resync new を確かめてください)"; return 1; }
+    counts=$(_recovery_psql "$ref" read -c 'select count(*) from auth.sessions') && [[ $counts == 0 ]] ||
+      { _recovery_fail "セッションが残っています(recovery clear-sessions を確かめてください)"; return 1; }
   fi
   if grep -Eq "$key_rejected" <<<"$_recovery_check_output"; then
     _recovery_done="Data API以外の項目は合格です。公開キーを削除している間は、Data APIを画面で確かめてください: $(_recovery_api_screen "$ref")"

@@ -81,9 +81,8 @@ const serverRound: ServerRound = {
   distances: [
     {
       ...distanceA,
-      revision: 4,
       disabled_at: null,
-      shots: [{ ...shotA, revision: 5, disabled_at: null }],
+      shots: [{ ...shotA, disabled_at: null }],
     },
   ],
 };
@@ -170,7 +169,6 @@ function setup(
     ),
     targetFaces: vi.fn(async () => okResponse<TargetFaceOption[]>([])),
     presets: vi.fn(async () => okResponse<PresetRecord[]>([])),
-    syncGeneration: vi.fn(async () => okResponse<string | null>(null)),
     roundsList: vi.fn(async () =>
       okResponse<ServerRoundsPage>({ rounds: [], hasMore: false }),
     ),
@@ -221,13 +219,7 @@ describe("fetchRoundDetail", () => {
             distances: [{ ...distanceA, disabled: false }],
             shots: [{ ...shotA, disabled: false }],
           },
-          revisions: {
-            round: 3,
-            distances: { "d-a": 4 },
-            shots: { "d-a:1:1": 5 },
-          },
         },
-        startedAt: 1000,
         userId: "user-1",
       },
     });
@@ -285,7 +277,6 @@ describe("fetchRoundDetail", () => {
     // Then
     expect(result).toEqual({
       status: "not-found",
-      startedAt: 1000,
       userId: "user-1",
     });
     expect(save).not.toHaveBeenCalled();
@@ -405,7 +396,6 @@ describe("fetchRoundDetail", () => {
             distances: [{ ...distanceA, disabled: false }],
             shots: [{ ...shotA, shooter_number: 2, disabled: true }],
           },
-          revisions: { shots: { "d-a:1:1": 5 } },
         },
       },
     });
@@ -802,14 +792,9 @@ describe("fetchRoundDetails", () => {
     if (result.status !== "ok") throw new Error("not ok");
     expect([...result.data.rounds.keys()]).toEqual([uuid1, "round-1"]);
     expect(result.data.rounds.get(uuid1)).toMatchObject({
-      base: {
-        tables: { round: { status: "in_progress" } },
-        revisions: { round: 3 },
-      },
+      base: { tables: { round: { status: "in_progress" } } },
       userId: "user-1",
-      startedAt: result.data.startedAt,
     });
-    expect(result.data.startedAt).toBe(1000);
     expect(idsOf(saved.get("user-1")?.data)).toEqual([
       "a1000000-0000-0000-0000-000000000002",
       "a1000000-0000-0000-0000-000000000003",
@@ -1122,58 +1107,5 @@ describe("fetchRoundsList", () => {
       reason: "unauthenticated",
     });
     expect(queries.roundsList).not.toHaveBeenCalled();
-  });
-});
-
-describe("fetchSyncGeneration", () => {
-  const generation = "11111111-1111-4111-8111-111111111111";
-
-  it("サインインしている利用者の取得として、サーバーの同期の世代を返す", async () => {
-    // Given
-    const { fetching, readSession } = setup({
-      queries: { syncGeneration: vi.fn(async () => okResponse(generation)) },
-    });
-
-    // When
-    const result = await fetching.fetchSyncGeneration();
-
-    // Then
-    expect(result).toEqual({ status: "ok", data: generation });
-    expect(readSession).toHaveBeenCalled();
-  });
-
-  it("サインインが必要なときは問い合わせずにerrorを返し、問い合わせの失敗は失敗として返す", async () => {
-    // Given
-    const unsigned = setup({ signIn: { status: "unauthenticated" } });
-    const failing = setup({
-      queries: { syncGeneration: vi.fn(async () => commFailure) },
-    });
-
-    // When
-    const signIn = await unsigned.fetching.fetchSyncGeneration();
-    const comm = await failing.fetching.fetchSyncGeneration();
-
-    // Then
-    expect(signIn).toEqual({ status: "error", reason: "unauthenticated" });
-    expect(unsigned.queries.syncGeneration).not.toHaveBeenCalled();
-    expect(comm.status).toBe("error");
-  });
-
-  it("応答が無ければ、FETCH_TIMEOUT_MSで打ち切って失敗を返す", async () => {
-    // Given
-    const { fetching, clock } = setup({
-      queries: { syncGeneration: vi.fn(() => new Promise<never>(() => {})) },
-    });
-    const outcomes: unknown[] = [];
-    void fetching.fetchSyncGeneration().then((r) => outcomes.push(r));
-    await clock.advanceAsync(FETCH_TIMEOUT_MS - 1);
-    const beforeLimit = [...outcomes];
-
-    // When
-    await clock.advanceAsync(1);
-
-    // Then
-    expect(beforeLimit).toEqual([]);
-    expect(outcomes).toEqual([{ status: "error", reason: "failed" }]);
   });
 });

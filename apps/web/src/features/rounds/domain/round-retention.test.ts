@@ -11,14 +11,11 @@ import type { SyncOperation } from "./sync-events";
 
 // 公開の契約(規則の引数)から、列の操作の型を得る。
 type StreamEntry<Op extends { eventId: string }> = Parameters<
-  StreamRules<Op, unknown>["reflects"]
->[1];
+  StreamRules<Op, unknown>["keeps"]
+>[1][number];
 
 function record(
-  overrides: {
-    status?: "in_progress" | "completed";
-    revisions?: Partial<RoundBaseRecord["revisions"]>;
-  } = {},
+  overrides: { status?: "in_progress" | "completed" } = {},
 ): RoundBaseRecord {
   return {
     tables: roundTablesFromServer({
@@ -32,7 +29,6 @@ function record(
       distances: [],
       shots: [],
     }),
-    revisions: { round: 1, distances: {}, shots: {}, ...overrides.revisions },
   };
 }
 
@@ -41,18 +37,6 @@ const roundUpdated: SyncOperation = {
   eventId: "e1",
   roundId: "r1",
   changes: { name: "更新後" },
-};
-const completedOp: SyncOperation = {
-  type: "round.updated",
-  eventId: "e2",
-  roundId: "r1",
-  changes: { status: "completed" },
-};
-const reopenedOp: SyncOperation = {
-  type: "round.updated",
-  eventId: "e3",
-  roundId: "r1",
-  changes: { status: "in_progress" },
 };
 const disabledOp: SyncOperation = {
   type: "round.disabled",
@@ -63,9 +47,8 @@ const disabledOp: SyncOperation = {
 function entry(
   operation: SyncOperation,
   ackedRevision?: number,
-  extra: Partial<StreamEntry<SyncOperation>> = {},
 ): StreamEntry<SyncOperation> {
-  return { operation, ackedRevision, ...extra };
+  return { operation, ackedRevision };
 }
 
 describe("isRoundInProgress", () => {
@@ -139,84 +122,24 @@ describe("roundStreamRules.keeps", () => {
     },
   );
 
-  it("読むだけの完了のベースは、確定済みで取得に未反映の操作が残れば保持し、反映済みの操作だけなら保持しない", () => {
-    // Given
-    const readOnly = readOnlyRecord("completed");
-
-    // When
-    const notReflected = roundStreamRules.keeps(readOnly, [
-      entry(roundUpdated, 4),
-    ]);
-    const reflected = roundStreamRules.keeps(readOnly, [
-      entry(roundUpdated, 1),
-    ]);
-
-    // Then
-    expect(notReflected).toBe(true);
-    expect(reflected).toBe(false);
-  });
-
-  it("完了のベースは、ベースに反映されていない操作が残るときだけ保持する", () => {
+  it("完了のベースは、操作が残るときだけ保持する。操作は確定済みでも未確定でも同じ", () => {
     // Given
     const completed = record({ status: "completed" });
 
     // When
     const noOperations = roundStreamRules.keeps(completed, []);
-    const reflected = roundStreamRules.keeps(completed, [
+    const confirmed = roundStreamRules.keeps(completed, [
       entry(roundUpdated, 1),
     ]);
     const unsent = roundStreamRules.keeps(completed, [entry(roundUpdated)]);
-    const notReflected = roundStreamRules.keeps(completed, [
-      entry(roundUpdated, 4),
-    ]);
 
     // Then
     expect(noOperations).toBe(false);
-    expect(reflected).toBe(false);
+    expect(confirmed).toBe(true);
     expect(unsent).toBe(true);
-    expect(notReflected).toBe(true);
   });
 
-  it("確定済みで取得に未反映の完了の操作があるとき、入力中のベースは保持し、反映済みのベースは保持しない", () => {
-    // Given
-    const stale = record({ status: "in_progress", revisions: { round: 1 } });
-    const reflectedBase = record({
-      status: "completed",
-      revisions: { round: 2 },
-    });
-
-    // When
-    const staleKept = roundStreamRules.keeps(stale, [entry(completedOp, 2)]);
-    const reflectedKept = roundStreamRules.keeps(reflectedBase, [
-      entry(completedOp, 2),
-    ]);
-
-    // Then
-    expect(staleKept).toBe(true);
-    expect(reflectedKept).toBe(false);
-  });
-
-  it("操作を重ねた状態で判定する。未送信の完了は、確定済みの入力中への戻しを含め、重ねた状態が完了のとき、未送信があれば保持する", () => {
-    // Given
-    // When
-    const confirmedCompletion = roundStreamRules.keeps(record(), [
-      entry(completedOp, 1),
-    ]);
-    const unsentCompletion = roundStreamRules.keeps(record(), [
-      entry(completedOp),
-    ]);
-    const unsentReopen = roundStreamRules.keeps(
-      record({ status: "completed" }),
-      [entry(reopenedOp)],
-    );
-
-    // Then
-    expect(confirmedCompletion).toBe(false);
-    expect(unsentCompletion).toBe(true);
-    expect(unsentReopen).toBe(true);
-  });
-
-  it("ラウンドの削除が重なっても、未送信なら保持し、確定済みでもベースがあるあいだは(反映済みでないため)保持する", () => {
+  it("ラウンドの削除の操作が残るときも、確定済みか未確定かによらず保持する", () => {
     // Given
     // When
     const unsent = roundStreamRules.keeps(record(), [entry(disabledOp)]);
@@ -229,11 +152,7 @@ describe("roundStreamRules.keeps", () => {
 });
 
 describe("isRetainedForRefresh", () => {
-  const baseOf = (startedAt = 1) => ({
-    startedAt,
-    generation: null,
-    base: record(),
-  });
+  const baseOf = () => record();
 
   it("作成が確定していて、ベースか操作を持つ組は、取得の対象にする", () => {
     // Given
@@ -253,38 +172,13 @@ describe("isRetainedForRefresh", () => {
   it("ベースも操作も無い組と、ベースが削除の印(null)で操作が無い組は、対象にしない", () => {
     // Given
     const empty = { base: undefined, entries: [] };
-    const marker = {
-      base: { startedAt: 1, generation: null, base: null },
-      entries: [],
-    };
+    const marker = { base: null, entries: [] };
 
     // When
     const results = [empty, marker].map(isRetainedForRefresh);
 
     // Then
     expect(results).toEqual([false, false]);
-  });
-
-  it("操作の無い完了のラウンドの古い写しと、削除の印(null)の古い写しも、取り直しの対象にする", () => {
-    // Given
-    const completed = {
-      base: {
-        ...baseOf(),
-        base: record({ status: "completed" }),
-        stale: true,
-      },
-      entries: [],
-    };
-    const marker = {
-      base: { startedAt: 1, generation: null, base: null, stale: true },
-      entries: [],
-    };
-
-    // When
-    const results = [completed, marker].map(isRetainedForRefresh);
-
-    // Then
-    expect(results).toEqual([true, true]);
   });
 
   it("確定していない作成を含む組は、サーバーにまだ無いため対象にしない。確定した作成は対象にする", () => {

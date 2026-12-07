@@ -49,14 +49,14 @@ describe("roundOpening", () => {
     // Given
     const markedDeleted = input({
       record: {
-        base: { startedAt: 1, generation: null, base: null },
+        base: null,
         operations: [created],
       },
       roundFetch: failedFetch,
     });
     const deletedAtStart = input({
       record: {
-        base: { startedAt: 1, generation: null, base: stored },
+        base: stored,
         operations: [deletion],
       },
       deletedAtStart: true,
@@ -74,7 +74,7 @@ describe("roundOpening", () => {
   describe("開く時点で記録のベースがnull(見つからないと分かっていた)のとき", () => {
     const missing = input({
       record: {
-        base: { startedAt: 1, generation: null, base: null },
+        base: null,
         operations: [],
       },
       missingAtStart: true,
@@ -108,7 +108,7 @@ describe("roundOpening", () => {
     // Given
     const refetched = input({
       record: {
-        base: { startedAt: 2, generation: null, base: stored },
+        base: stored,
         operations: [],
       },
       missingAtStart: true,
@@ -128,7 +128,7 @@ describe("roundOpening", () => {
     // Given
     const withBase = input({
       record: {
-        base: { startedAt: 1, generation: null, base: stored },
+        base: stored,
         operations: [],
       },
       roundFetch: failedFetch,
@@ -155,7 +155,7 @@ describe("roundOpening", () => {
     // Given
     const empty = input({
       record: {
-        base: { startedAt: 1, generation: null, base: stored },
+        base: stored,
         operations: [],
       },
       savedFaces: [],
@@ -197,7 +197,7 @@ describe("roundOpening", () => {
     // Given
     const base = input({
       record: {
-        base: { startedAt: 1, generation: null, base: stored },
+        base: stored,
         operations: [],
       },
       savedFaces: null,
@@ -230,7 +230,7 @@ describe("isUnknownToServer", () => {
 
   it("ベースが無く、未確定の作成の操作があるときだけ、サーバーに無いと判断する", () => {
     // Given
-    const base = { startedAt: 1, generation: null, base: null };
+    const base = null;
 
     // When
     const unconfirmed = isUnknownToServer({ base: undefined, items: [item()] });

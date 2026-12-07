@@ -669,68 +669,14 @@ describe("名前だけの更新の操作", () => {
   });
 });
 
-describe("同期の世代の切り替え", () => {
-  const generation = "11111111-1111-4111-8111-111111111111";
-
-  // 確定済みの操作と未送信の操作を持ち、送信器がまだ動いていない端末が、世代の切り替えを終えた状態。
-  async function switched() {
-    const rig = createSenderRig();
-    await rig.hub.ready();
-    await rig.hub.append(STREAM, shot("confirmed", 1));
-    rig.hub.applySendResults(
-      STREAM,
-      ["confirmed"],
-      [
-        {
-          revision: 3,
-          applied: true,
-          appliedFields: null,
-          hasRejectedFields: false,
-        },
-      ],
-    );
-    await rig.hub.append(STREAM, shot("unsent", 2));
-    await rig.hub.adoptSyncGeneration(generation);
-    return rig;
-  }
-
-  it("切り替えを経た未送信の操作はそのまま送り、確定済みの操作は送り直さない", async () => {
-    // Given
-    const rig = await switched();
-
-    // When
-    rig.sender.start();
-    await flush();
-    await respond(rig, 0, appliedOutcome(1));
-
-    // Then
-    expect(sentIds(rig)).toEqual([["unsent"]]);
-    expect(rig.hub.record(STREAM).items[0].ackedRevision).toBe(1);
-  });
-
-  it("切り替えの後に、サーバーに無いラウンドへの操作が拒否されたら、破棄して保存からも外す", async () => {
-    // Given
-    const rig = await switched();
-    rig.sender.start();
-    await flush();
-
-    // When
-    await respond(rig, 0, rpcFailure("PT403"));
-
-    // Then
-    expect(itemIds(rig)).toEqual([]);
-    expect(rig.store.rows).toEqual([]);
-  });
-});
-
 describe("所有者の番号を外した書き戻しの後の送信", () => {
   it("書き戻した状態を取り込んでも、別の項目の未送信の操作は残り、そのまま送る", async () => {
     // Given
     const rig = createSenderRig();
     await rig.hub.ready();
-    await rig.hub.commit(STREAM, baseBeforeWriteback(), 10, "user-1", null);
+    await rig.hub.commit(STREAM, baseBeforeWriteback(), "user-1", []);
     await rig.hub.append(STREAM, shot("unsent", 3));
-    await rig.hub.commit(STREAM, baseAfterWriteback(), 20, "user-1", null);
+    await rig.hub.commit(STREAM, baseAfterWriteback(), "user-1", []);
 
     // When
     rig.sender.start();
@@ -738,7 +684,7 @@ describe("所有者の番号を外した書き戻しの後の送信", () => {
     await respond(rig, 0, appliedOutcome(1));
 
     // Then
-    expect(rig.hub.record(STREAM).base?.base).toEqual(baseAfterWriteback());
+    expect(rig.hub.record(STREAM).base).toEqual(baseAfterWriteback());
     expect(sentIds(rig)).toEqual([["unsent"]]);
     expect(rig.hub.record(STREAM).items[0].ackedRevision).toBe(1);
   });

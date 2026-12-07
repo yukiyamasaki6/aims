@@ -31,7 +31,7 @@ describe("watchLocalList / localList", () => {
   it("購読の前と読み込み前はnullで、読み込み後に入力中のラウンドをラウンドIDで返し、削除済みは含めない", async () => {
     // Given
     const { hub, roundWindow } = await setup();
-    await hub.commit(STREAM, roundBase({ name: "端末" }), 10, "user-1", null);
+    await hub.commit(STREAM, roundBase({ name: "端末" }), "user-1", []);
     await hub.append(roundStreamId("deleted"), {
       type: "round.disabled",
       eventId: "e-deleted",
@@ -76,19 +76,18 @@ describe("watchLocalList / localList", () => {
 
     // When
     await Promise.all([
-      hub.commit(STREAM, roundBase({ name: "A" }), 10, "user-1", null),
+      hub.commit(STREAM, roundBase({ name: "A" }), "user-1", []),
       hub.commit(
         roundStreamId("round-2"),
         roundBase({ name: "B" }),
-        10,
         "user-1",
-        null,
+        [],
       ),
     ]);
     await flush();
     const afterChange = roundWindow.localList();
     listener.mockClear();
-    await hub.commit(STREAM, roundBase({ name: "A" }), 20, "user-1", null);
+    await hub.commit(STREAM, roundBase({ name: "A" }), "user-1", []);
     await flush();
 
     // Then
@@ -112,7 +111,7 @@ describe("watchLocalList / localList", () => {
     // When
     stop();
     stop();
-    await hub.commit(STREAM, roundBase({ name: "A" }), 10, "user-1", null);
+    await hub.commit(STREAM, roundBase({ name: "A" }), "user-1", []);
     await flush();
     const afterStop = roundWindow.localList();
     const again = roundWindow.watchLocalList(vi.fn());
@@ -168,16 +167,15 @@ const FACE = {
 } as unknown as TargetFaceOption;
 const FACES = [FACE];
 
-function fetchedBase(name = "取得した", startedAt = 100): RoundDetailResult {
+function fetchedBase(name = "取得した"): RoundDetailResult {
   return {
     status: "ok",
-    data: { base: roundBase({ name }), startedAt, userId: "user-1" },
+    data: { base: roundBase({ name }), userId: "user-1" },
   };
 }
 
-const NOT_FOUND = (startedAt = 100): RoundDetailResult => ({
+const NOT_FOUND = (): RoundDetailResult => ({
   status: "not-found",
-  startedAt,
   userId: "user-1",
 });
 
@@ -206,7 +204,7 @@ async function detailTab(options: Parameters<typeof createTestRounds>[0] = {}) {
 type Tab = Awaited<ReturnType<typeof detailTab>>;
 
 async function storeBase(tab: Tab, name = "端末") {
-  await tab.hub.commit(STREAM, roundBase({ name }), 50, "user-1", null);
+  await tab.hub.commit(STREAM, roundBase({ name }), "user-1", []);
 }
 
 describe("watch / view: 準備完了の判断", () => {
@@ -316,7 +314,7 @@ describe("watch / view: 準備完了の判断", () => {
     expect(tab.fetching.fetchRoundDetail).toHaveBeenCalledTimes(1);
   });
 
-  it("確定直後の取得が成功すると、ベースが入って起点が替わり、確定済みの作成の操作は外れる", async () => {
+  it("確定直後の取得が成功すると、ベースが入って起点が替わり、サーバーの内容が表示される", async () => {
     // Given
     const tab = await detailTab();
     const created = roundCreated();
@@ -330,7 +328,7 @@ describe("watch / view: 準備完了の判断", () => {
     await flush();
 
     // Then
-    expect(tab.hub.record(STREAM).base?.base).not.toBeNull();
+    expect(tab.hub.record(STREAM).base).not.toBeNull();
     expect(tab.roundWindow.view(ROUND)).toMatchObject({
       status: "ok",
       data: { state: { roundConfig: { name: "サーバー" } } },
@@ -422,7 +420,7 @@ describe("watch / view: 存在しない", () => {
     // Given
     const tab = await detailTab();
     await storeBase(tab);
-    tab.fetching.fetchRoundDetail.mockResolvedValue(NOT_FOUND(200));
+    tab.fetching.fetchRoundDetail.mockResolvedValue(NOT_FOUND());
     tab.watch();
 
     // When
@@ -456,7 +454,7 @@ describe("watch / view: 存在しない", () => {
 
 describe("watch / view: 開く時点で記録のベースがnull(見つからないと分かっていた)", () => {
   // 自分が所有者でない(読むだけの)ベースの取得の結果。
-  function fetchedReadOnly(startedAt = 100): RoundDetailResult {
+  function fetchedReadOnly(): RoundDetailResult {
     const base = roundBase({ name: "仲間の記録" });
     return {
       status: "ok",
@@ -471,7 +469,6 @@ describe("watch / view: 開く時点で記録のベースがnull(見つからな
             round: { ...base.tables.round, readOnly: true },
           },
         },
-        startedAt,
         userId: "user-1",
       },
     };
@@ -482,7 +479,7 @@ describe("watch / view: 開く時点で記録のベースがnull(見つからな
     options: Parameters<typeof createTestRounds>[0] = {},
   ) {
     const tab = await detailTab(options);
-    await tab.hub.commit(STREAM, null, 10, "user-1", null);
+    await tab.hub.commit(STREAM, null, "user-1", []);
     return tab;
   }
 
@@ -608,7 +605,7 @@ describe("watch / view: 開く時点で記録のベースがnull(見つからな
     const stop = tab.watch();
     await flush();
     stop();
-    tab.fetching.fetchRoundDetail.mockResolvedValue(fetchedReadOnly(200));
+    tab.fetching.fetchRoundDetail.mockResolvedValue(fetchedReadOnly());
 
     // When
     tab.watch();
@@ -619,16 +616,16 @@ describe("watch / view: 開く時点で記録のベースがnull(見つからな
     expect(tab.roundWindow.view(ROUND).status).toBe("ok");
   });
 
-  it("取り直しの内容を出した後に、より新しい見つからないが反映されたら、読み込み中にせず存在しないにする", async () => {
+  it("取り直しの内容を出した後に、見つからないが反映されたら、読み込み中にせず存在しないにする", async () => {
     // Given
     const tab = await missingTab();
-    tab.fetching.fetchRoundDetail.mockResolvedValue(fetchedReadOnly(100));
+    tab.fetching.fetchRoundDetail.mockResolvedValue(fetchedReadOnly());
     tab.watch();
     await flush();
     const shown = tab.roundWindow.view(ROUND).status;
 
     // When
-    await tab.hub.commit(STREAM, null, 200, "user-1", null);
+    await tab.hub.commit(STREAM, null, "user-1", []);
     await flush();
 
     // Then
@@ -659,7 +656,7 @@ describe("watch / view: 記録の読み込みの待ち", () => {
     const offline = tab.roundWindow.view(ROUND);
     const error = online.roundWindow.view(ROUND);
     tab.fetching.fetchRoundDetail.mockResolvedValue(fetchedBase());
-    loading.resolve({ streams: new Map(), generation: null });
+    loading.resolve(new Map());
     await flush();
 
     // Then
@@ -776,9 +773,8 @@ describe("watch / view: 的", () => {
     await tab.hub.commit(
       STREAM,
       roundBase({ distances: [distance] }),
-      50,
       "user-1",
-      null,
+      [],
     );
     tab.fetching.fetchTargetFaces.mockResolvedValue({
       status: "ok",
@@ -922,7 +918,7 @@ describe("watch / view: 取得の再試行と購読", () => {
     // Then
     expect(tab.listener).not.toHaveBeenCalled();
     expect(tab.roundWindow.view(ROUND)).toEqual({ status: "loading" });
-    expect(tab.hub.record(STREAM).base?.base).not.toBeNull();
+    expect(tab.hub.record(STREAM).base).not.toBeNull();
   });
 
   it("解除した後に届いた取得の結果で、準備完了の印を付け直さない", async () => {
@@ -1011,9 +1007,8 @@ describe("append / 画面の導出", () => {
     await tab.hub.commit(
       STREAM,
       roundBase({ status: "completed", distances: [distance] }),
-      50,
       "user-1",
-      null,
+      [],
     );
     tab.watch();
     await flush();
@@ -1092,9 +1087,8 @@ describe("append / 画面の導出", () => {
     await tab.hub.commit(
       STREAM,
       roundBase({ distances: [distance], shots: [stored] }),
-      50,
       "user-1",
-      null,
+      [],
     );
     tab.watch();
     await flush();

@@ -31,7 +31,7 @@ import type { RoundsDbSchema } from "./rounds-db-schema";
 // 無効化した距離と取り消した矢の行も取得し、表示にはdisabled_atが無い行だけを使う。
 // 所有者は別名`owners`で、射手の番号と名前とともに全員を受ける。詳細は所有者で絞らない(自分がいなければ読むだけにして、名前を出す)。端末の保持の取得は、owned_roundsで呼び出し元が所有者のラウンドに絞る。
 const ROUND_SELECT =
-  "id, name, date, format, bow_type, status, revision, owners:round_owners(user_id, shooter_number, created_at, users(name)), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, revision, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, revision, disabled_at))";
+  "id, name, date, format, bow_type, status, revision, owners:round_owners(user_id, shooter_number, created_at, users(name)), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, disabled_at))";
 const HISTORY_PEOPLE_SELECT = "id, name, team_members(user_id, users(name))";
 
 // 1回の取得に並べるラウンドIDの上限。GETのURLが長くなりすぎないよう50件ずつに分ける。
@@ -294,20 +294,6 @@ export function createRoundQueries(
       const failure = failureOfResponses([faces]);
       if (failure) return failure;
       return { status: "ok", data: toTargetFaces(faces.data) };
-    },
-    async syncGeneration() {
-      const response = await database.select({
-        table: "sync_generation",
-        columns: "generation",
-        single: "maybe",
-        retry: true,
-      });
-      const failure = failureOfResponses([response]);
-      if (failure) return failure;
-      const row = response.data as
-        | RoundsDbSchema["Tables"]["sync_generation"]["Row"]
-        | null;
-      return { status: "ok", data: row?.generation ?? null };
     },
     async roundDetails(roundIds) {
       const chunks = roundIds.length > 0 ? chunkIds(roundIds) : [[]];

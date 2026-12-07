@@ -6,6 +6,6 @@ export async function loadStreamGroup<Op extends OpBase, Base>(
   streamId: string,
   userId: string | null,
 ): Promise<StreamGroup<Op, Base>> {
-  const { streams } = await store.loadAll(userId);
+  const streams = await store.loadAll(userId);
   return streams.get(streamId) ?? { base: undefined, entries: [] };
 }

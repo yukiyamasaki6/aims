@@ -48,7 +48,6 @@ type Responses = {
   rounds: DbResponse | ((roundsQueryIndex: number) => DbResponse);
   target_faces: DbResponse;
   preset_rounds?: DbResponse;
-  sync_generation?: DbResponse;
   rounds_list?: DbResponse;
   distances_list?: DbResponse;
   // 出力の関数(rounds_export、distances_export)の応答。
@@ -68,7 +67,6 @@ function makeDatabase(responses: Responses) {
       queries.push(query as unknown as Query);
       const others: Record<string, DbResponse> = {
         target_faces: responses.target_faces,
-        sync_generation: responses.sync_generation ?? ok(null),
         preset_rounds: responses.preset_rounds ?? ok(null),
         teams: responses.teams ?? ok([]),
         users: responses.users ?? ok(null),
@@ -155,9 +153,8 @@ const round = {
   distances: [
     {
       ...distanceA,
-      revision: 4,
       disabled_at: null,
-      shots: [{ ...shotA, revision: 5, disabled_at: null }],
+      shots: [{ ...shotA, disabled_at: null }],
     },
   ],
 };
@@ -182,12 +179,12 @@ describe("roundDetail", () => {
     await database.createQueries().roundDetail("round-1", "user-1");
 
     // Then
-    // 論理削除された距離・記録は、revisionの判定に使うため取得する。
+    // 論理削除された距離・記録も取得する(取り消した矢の射手を保つため)。
     expect(database.queries).toEqual([
       {
         table: "rounds",
         columns:
-          "id, name, date, format, bow_type, status, revision, owners:round_owners(user_id, shooter_number, created_at, users(name)), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, revision, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, revision, disabled_at))",
+          "id, name, date, format, bow_type, status, revision, owners:round_owners(user_id, shooter_number, created_at, users(name)), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, disabled_at))",
         filters: [
           { op: "eq", column: "id", value: "round-1" },
           { op: "is", column: "disabled_at", value: null },
@@ -210,7 +207,7 @@ describe("roundDetail", () => {
       distances: [
         {
           ...round.distances[0],
-          shots: [{ ...shotA, revision: 8, disabled_at: disabledAt }],
+          shots: [{ ...shotA, disabled_at: disabledAt }],
         },
       ],
     };
@@ -321,7 +318,7 @@ describe("roundDetails", () => {
 
   const notDisabled = { op: "is", column: "disabled_at", value: null };
   const ownedColumns =
-    "id, name, date, format, bow_type, status, revision, owners:round_owners(user_id, shooter_number, created_at, users(name)), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, revision, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, revision, disabled_at))";
+    "id, name, date, format, bow_type, status, revision, owners:round_owners(user_id, shooter_number, created_at, users(name)), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, disabled_at))";
   const distanceOrders = [
     { column: "position_key", referencedTable: "distances" },
     { column: "id", referencedTable: "distances" },
@@ -1531,48 +1528,6 @@ describe("presets", () => {
     // When
     const first = await comm.createQueries().presets("user-1");
     const second = await errored.createQueries().presets("user-1");
-
-    // Then
-    expect(first).toEqual({ status: "comm-failure" });
-    expect(second).toEqual({ status: "failed" });
-  });
-});
-
-describe("syncGeneration", () => {
-  const generation = "11111111-1111-4111-8111-111111111111";
-  const querying = (response: DbResponse) =>
-    makeDatabase({
-      rounds: ok([]),
-      target_faces: ok([]),
-      sync_generation: response,
-    });
-
-  it("同期の世代の行があればその世代を、行が無ければnullを返し、ラウンドは問い合わせない", async () => {
-    // Given
-    const placed = querying(ok({ generation }));
-    const empty = querying(ok(null));
-
-    // When
-    const first = await placed.createQueries().syncGeneration();
-    const second = await empty.createQueries().syncGeneration();
-
-    // Then
-    expect(first).toEqual({ status: "ok", data: generation });
-    expect(second).toEqual({ status: "ok", data: null });
-    expect(placed.queries.map((query) => query.table)).toEqual([
-      "sync_generation",
-    ]);
-  });
-
-  it("通信の失敗と、表がまだ無いなどのエラー応答は、行が無いことと区別して失敗で返す", async () => {
-    // Given
-    const comm = querying(failed(0));
-    // migrationの適用の前の応答。
-    const missingTable = querying(failed(404, { message: "not found" }));
-
-    // When
-    const first = await comm.createQueries().syncGeneration();
-    const second = await missingTable.createQueries().syncGeneration();
 
     // Then
     expect(first).toEqual({ status: "comm-failure" });

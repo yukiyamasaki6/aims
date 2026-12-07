@@ -81,13 +81,13 @@ describe("deriveRoundState", () => {
     // Given
 
     // When
-    const base = { startedAt: 1, generation: null, base: roundBase() };
+    const base = roundBase();
     const operations = [pending(roundUpdated), pending(completedOp)];
     const state = deriveRoundState(base, operations, faces);
 
     // Then
     expect(state).toEqual(
-      selectRoundState(applyOperations(base.base.tables, operations, faces)),
+      selectRoundState(applyOperations(base.tables, operations, faces)),
     );
   });
 
@@ -156,11 +156,7 @@ describe("deriveRoundState", () => {
     // Given
 
     // When
-    const state = deriveRoundState(
-      { startedAt: 1, generation: null, base: null },
-      [pending(created)],
-      faces,
-    );
+    const state = deriveRoundState(null, [pending(created)], faces);
 
     // Then
     expect(state).toBeNull();
@@ -234,7 +230,7 @@ describe("roundScreenState", () => {
     // When
     const none = originOf({ base: undefined, operations: [operation] });
     const deleted = originOf({
-      base: { startedAt: 1, generation: null, base: null },
+      base: null,
       operations: [created],
     });
 
