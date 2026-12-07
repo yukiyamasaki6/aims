@@ -3,7 +3,9 @@
 # 各項目の合格、不合格、判定できないの場合と終了コード、データを変えないこと、秘密の値を出さないこと、
 # 書き戻しの確かめが成り立たないときに確定しないことを確かめる。
 # HTTPの応答は、停止の応答や5xxなどを返す小さなスタブ(python3)で作る。ローカルのSupabaseのData APIは、稼働している入口として使う。
-# 本番・外部サービスは使わない。テストが作る行(ラウンド、利用者、Vaultの値)は、成否にかかわらず最後に元へ戻す。
+# 本番・外部サービスは使わない。テストが作る行(ラウンド、利用者、Vaultの値)と、一時的に変える状態(他のラウンドの論理削除、チームの所属、
+# public.roundsの行レベルの保護と権限)は、成否にかかわらず最後に元へ戻す。ローカルのSupabaseの全てのラウンドに触れるため、
+# 他の作業と共有している環境では実行しない(CIのDB Testで確かめる)。
 # CIでは、DBテストのジョブ(.github/workflows/ci.ymlのDB Test)で、verify-restore.shの後に実行する。
 #
 # 使い方: pnpm db:start の後に recovery/tests/verify-checks.sh
@@ -57,11 +59,11 @@ psql_run() {
   psql "$database_url" -X -At -v ON_ERROR_STOP=1 "$@"
 }
 
-cleanup() {
-  local status=$?
-  set +e
-  [[ -n $stub_pid ]] && kill "$stub_pid" 2>/dev/null
-  [[ -n $sink_pid ]] && kill "$sink_pid" 2>/dev/null
+# 論理削除の目印。テストが一時的に論理削除したラウンドだけを、この時刻で見分けて戻す。
+disabled_mark='1970-01-01 00:00:01+00'
+
+# テストが作った行と、一時的に変えた状態を元へ戻す。何度呼んでもよい。
+restore_rows() {
   psql "$database_url" -X -q -v ON_ERROR_STOP=0 >/dev/null 2>&1 <<SQL
 begin;
 set local session_replication_role = replica;
@@ -80,9 +82,20 @@ delete from public.users where id = '$other_id';
 delete from auth.users where id = '$other_id';
 delete from auth.identities where id = '$identity_id';
 delete from vault.secrets where name = 'account_deletion_log_key';
+update public.rounds set disabled_at = null where disabled_at = '$disabled_mark';
 commit;
 revoke select on public.rounds from anon;
+alter table public.rounds enable row level security;
+grant select on public.rounds to authenticated;
 SQL
+}
+
+cleanup() {
+  local status=$?
+  set +e
+  [[ -n $stub_pid ]] && kill "$stub_pid" 2>/dev/null
+  [[ -n $sink_pid ]] && kill "$sink_pid" 2>/dev/null
+  restore_rows
   if [[ -n $original_endpoint ]]; then
     psql "$database_url" -X -q -c "select vault.update_secret(id, '$original_endpoint', 'account_deletion_log_endpoint') from vault.secrets where name in ('account_deletion_log_endpoint', 'verify_checks_moved_endpoint')" >/dev/null 2>&1
   fi
@@ -122,39 +135,88 @@ class Server(ThreadingHTTPServer):
 
 class Handler(BaseHTTPRequestHandler):
     def record(self):
-        # 送られたヘッダーの値と本文は書かない。
+        # 送られたヘッダーの値と本文は書かない(スキーマの要求の印だけを書く)。
         path = "/" + self.path.split("?")[0].lstrip("/").partition("/")[2]
         apikey = "一致" if self.headers.get_all("apikey") == [expected_apikey] else "不一致"
         authorization = "あり" if "Authorization" in self.headers else "なし"
+        profile = " Accept-Profile=x_schema_check" if self.headers.get("Accept-Profile") == "x_schema_check" else ""
         with open(requests_path, "a") as requests:
-            requests.write(f"{self.command} {path} apikey={apikey} Authorization={authorization}\n")
+            requests.write(f"{self.command} {path} apikey={apikey} Authorization={authorization}{profile}\n")
 
     def respond(self):
         # 呼び出し元が応答の直後に記録を読むため、応答(と待ち)の前に記録する。
         self.record()
         kind = self.path.lstrip("/").split("/")[0]
+        is_auth = "/auth/v1/" in self.path
+        is_rpc = "/rpc/" in self.path
+        is_schema = "Accept-Profile" in self.headers
         status, body, content_type = 200, "[]", "application/json"
+        # 観測した応答の形。停止(Data APIが無効)、公開キーの拒否、稼働(権限の拒否)、公開するスキーマの外の要求。
+        stopped = (503, json.dumps({"code": "PGRST002", "message": "x"}))
+        key_rejected = (401, json.dumps({"message": "Unregistered API key"}))
+        permission_denied = (401, json.dumps({"code": "42501", "message": "permission denied"}))
+
+        def schema_refused(hint):
+            answer = {"code": "PGRST106", "message": "Invalid schema: x_schema_check"}
+            if hint is not None:
+                answer["hint"] = hint
+            return 406, json.dumps(answer)
+
+        only_public = "Only the following schemas are exposed: public"
         if kind == "pgrst":
             status, body = 400, json.dumps({"code": "PGRST100", "message": "x"})
         elif kind == "denied":
-            status, body = 401, json.dumps({"code": "42501", "message": "permission denied"})
+            status, body = permission_denied
         elif kind == "stop":
-            status, body = 404, json.dumps({"code": "STOPPED", "message": "x"})
-        elif kind == "stop401":
-            status, body = 401, json.dumps({"code": "STOPPED", "message": "x"})
+            # Data APIは停止の応答、認証の入口は稼働している。
+            if not is_auth:
+                status, body = stopped
+        elif kind == "stopcode":
+            status, body = 503, json.dumps({"code": "PGRST001", "message": "x"})
+        elif kind == "stop404":
+            status, body = 404, json.dumps({"code": "PGRST002", "message": "x"})
         elif kind == "rpcrunning":
             # 表は停止の応答、RPCは稼働している応答にする(片方だけが止まっている状態)。
-            if "/rpc/" in self.path:
-                status, body = 200, "[]"
-            else:
-                status, body = 404, json.dumps({"code": "STOPPED", "message": "x"})
+            if not is_rpc:
+                status, body = stopped
         elif kind == "tablerunning":
-            if "/rpc/" in self.path:
-                status, body = 404, json.dumps({"code": "STOPPED", "message": "x"})
-            else:
+            if is_rpc:
+                status, body = stopped
+        elif kind == "keyrejected":
+            status, body = key_rejected
+        elif kind in ("authmessage", "authcode", "autherrorcode", "auth403", "auth503"):
+            # 認証の入口だけを、公開キーの拒否と1点だけ違う応答にする。
+            status, body = key_rejected
+            if is_auth and kind == "authmessage":
+                body = json.dumps({"message": "Invalid API key"})
+            elif is_auth and kind == "authcode":
+                body = json.dumps({"code": "x", "message": "Unregistered API key"})
+            elif is_auth and kind == "autherrorcode":
+                body = json.dumps({"error_code": "x", "message": "Unregistered API key"})
+            elif is_auth and kind == "auth403":
+                status = 403
+            elif is_auth and kind == "auth503":
+                status, body = stopped
+        elif kind.startswith("running"):
+            # 再開した後の形(表とRPCは権限の拒否、認証の入口は200、公開するスキーマはpublicだけ)から、1点だけを替える。
+            if is_auth:
+                if kind == "runningauth503":
+                    status, body = 503, json.dumps({"message": "x"})
+            elif kind == "runningstop":
+                status, body = stopped
+            elif is_schema:
+                if kind == "runningextra":
+                    status, body = schema_refused(only_public + ", graphql_public")
+                elif kind == "runningnoschema":
+                    status, body = permission_denied
+                elif kind == "runningnohint":
+                    status, body = schema_refused(None)
+                else:
+                    status, body = schema_refused(only_public)
+            elif kind == "runningopen" and not is_rpc:
                 status, body = 200, "[]"
-        elif kind == "other404":
-            status, body = 404, json.dumps({"code": "other_x", "message": "x"})
+            else:
+                status, body = permission_denied
         elif kind == "html404":
             status, body, content_type = 404, "<html>not found</html>", "text/html"
         elif kind == "echo":
@@ -204,7 +266,29 @@ export SUPABASE_ANON_KEY=$anon_key
 export TARGET_URL=$database_url
 export CHECK_TIMEOUT=2
 
-# ---- 停止の確かめ(Data APIの表とRPC)。停止の応答の形が空の間 ----
+# 合格の行が1つも無いこと。
+check_no_pass() { # check_no_pass <名前>
+  check "$1: 合格の行が無い" 0 "$(grep -c $'^合格\t' <<<"$output" || true)"
+}
+unreachable_db=postgresql://postgres:postgres@127.0.0.1:$unused_port/postgres
+
+# ---- 停止の確かめ(Data APIの表とRPC) ----
+SUPABASE_URL=$(stub stop) run_check "停止(表とRPCが503・PGRST002で、DBを読める)" 0 "$check_script" stopped
+check_contains "停止(表とRPCが503・PGRST002で、DBを読める): 2項目が合格" "結果: 合格 2、不合格 0、判定できない 0" "$output"
+SUPABASE_URL=$(stub stop) TARGET_URL=$unreachable_db run_check "停止(停止の応答でも、DBへ接続できない)" 2 "$check_script" stopped
+check_no_pass "停止(停止の応答でも、DBへ接続できない)"
+check "停止(DBへ接続できない): 表とRPCの行が判定できないで、理由がDBの接続を示す" 2 \
+  "$(grep -cE $'^判定できない\tData API (表\\(rounds\\)の読み取り|RPC\\(readable_round_ids\\))\t.*DBに接続できない' <<<"$output" || true)"
+check "停止(DBへ接続できない): 項目の行は増えない" 2 "$(grep -c $'\t' <<<"$output" || true)"
+SUPABASE_URL=$(stub stop) run_check "停止(TARGET_URLが無い)" 2 env -u TARGET_URL "$check_script" stopped
+check_no_pass "停止(TARGET_URLが無い)"
+SUPABASE_URL=$(stub stopcode) run_check "停止(503で、codeが別)" 2 "$check_script" stopped
+check_no_pass "停止(503で、codeが別)"
+# 4xxのPostgRESTのエラーは、要求が届いた証拠(不合格)になる。合格にならないことを確かめる。
+output=$(SUPABASE_URL=$(stub stop404) "$check_script" stopped 2>&1) && status=0 || status=$?
+printf '%s\n' "$output" >>"$work/all-output.txt"
+check "停止(codeがPGRST002で、HTTPの状態が404): 終了コードが0でない" true "$([[ $status -ne 0 ]] && echo true || echo false)"
+check_no_pass "停止(codeがPGRST002で、HTTPの状態が404)"
 SUPABASE_URL=$(stub ok) run_check "停止(稼働の2xx)" 1 "$check_script" stopped
 check_contains "停止(稼働の2xx): 不合格" "不合格" "$output"
 SUPABASE_URL=$(stub pgrst) run_check "停止(PostgRESTのエラー)" 1 "$check_script" stopped
@@ -213,8 +297,16 @@ SUPABASE_URL=$(stub denied) run_check "停止(42501)" 1 "$check_script" stopped
 check_contains "停止(42501): 合格にならない" "合格 0、不合格 2" "$output"
 SUPABASE_URL=$api_url run_check "停止(ローカルのData API。有効)" 1 "$check_script" stopped
 check_contains "停止(ローカルのData API): 42501は届いた証拠" "42501" "$output"
-SUPABASE_URL=$(stub stop) run_check "停止(形が空の間の停止の候補)" 2 "$check_script" stopped
-check_contains "停止(形が空の間の停止の候補): 判定できない" "判定できない 2" "$output"
+SUPABASE_URL=$(stub rpcrunning) run_check "停止(表だけ停止、RPCは稼働)" 1 "$check_script" stopped
+check_contains "停止(表だけ停止、RPCは稼働): 不合格が1件" "不合格 1、" "$output"
+SUPABASE_URL=$(stub tablerunning) run_check "停止(RPCだけ停止、表は稼働)" 1 "$check_script" stopped
+check_contains "停止(RPCだけ停止、表は稼働): 不合格が1件" "不合格 1、" "$output"
+for verified in "" 1; do
+  SUPABASE_URL=$(stub keyrejected) CHECK_AUTH_KEY_VERIFIED=$verified run_check "停止(公開キーの拒否。稼働の記録[$verified])" 2 "$check_script" stopped
+  check_no_pass "停止(公開キーの拒否。稼働の記録[$verified])"
+  check_contains "停止(公開キーの拒否。稼働の記録[$verified]): 公開キーの拒否を示す" "公開キー" "$output"
+  check_contains "停止(公開キーの拒否。稼働の記録[$verified]): 画面の確かめを示す" "画面" "$output"
+done
 SUPABASE_URL=$(stub html404) run_check "停止(コードの無い404)" 2 "$check_script" stopped
 SUPABASE_URL=$(stub e500) run_check "停止(5xx)" 2 "$check_script" stopped
 SUPABASE_URL=http://127.0.0.1:$unused_port run_check "停止(接続の失敗)" 2 "$check_script" stopped
@@ -222,55 +314,82 @@ SUPABASE_URL=$(stub slow) run_check "停止(時間切れ)" 2 "$check_script" sto
 SUPABASE_URL=https://127.0.0.1:$stub_port run_check "停止(TLSの失敗)" 2 "$check_script" stopped
 SUPABASE_URL=$(stub echo) run_check "停止(本文に鍵を埋め込むエラー)" 1 "$check_script" stopped
 # ---- 認証の入口 ----
+auth_row() { grep $'\t認証の入口' <<<"$output" | cut -f1; }
+SUPABASE_URL=$(stub keyrejected) CHECK_AUTH_KEY_VERIFIED=1 run_check "認証の入口(公開キーの拒否で、同じキーの稼働の記録がある)" 2 "$check_script" stopped --auth
+check "認証の入口(公開キーの拒否で、稼働の記録がある): 認証の入口は合格" 合格 "$(auth_row)"
+check_contains "認証の入口(公開キーの拒否で、稼働の記録がある): Data APIの2項目は判定できない" "結果: 合格 1、不合格 0、判定できない 2" "$output"
+SUPABASE_URL=$(stub keyrejected) run_check "認証の入口(公開キーの拒否で、稼働の記録が無い)" 2 "$check_script" stopped --auth
+check "認証の入口(公開キーの拒否で、稼働の記録が無い): 認証の入口は判定できない" 判定できない "$(auth_row)"
+check_no_pass "認証の入口(公開キーの拒否で、稼働の記録が無い)"
+for kind in authmessage authcode autherrorcode auth403 auth503; do
+  output=$(SUPABASE_URL=$(stub "$kind") CHECK_AUTH_KEY_VERIFIED=1 "$check_script" stopped --auth 2>&1) || true
+  printf '%s\n' "$output" >>"$work/all-output.txt"
+  check "認証の入口(公開キーの拒否と1点だけ違う応答: $kind): 認証の入口の行があり、合格でない" 1:0 \
+    "$(grep -c $'\t認証の入口' <<<"$output" || true):$(grep -c $'^合格\t認証の入口' <<<"$output" || true)"
+done
+SUPABASE_URL=$(stub stop) CHECK_AUTH_KEY_VERIFIED=1 run_check "認証の入口(Data APIは停止、認証の入口は200)" 1 "$check_script" stopped --auth
+check "認証の入口(Data APIは停止、認証の入口は200): 認証の入口は不合格" 不合格 "$(auth_row)"
 SUPABASE_URL=$(stub ok) run_check "認証の入口(2xx)" 1 "$check_script" stopped --auth
-SUPABASE_URL=$(stub other404) run_check "認証の入口(拒否の候補。形が空の間)" 2 "$check_script" stopped --auth
-check_contains "認証の入口: 項目が出る" "認証の入口" "$output"
 for kind in e500 html404 slow; do
-  SUPABASE_URL=$(stub "$kind") CHECK_STOP_STATUS=404 CHECK_STOP_CODE=STOPPED run_check "停止と認証の入口($kind)" 2 "$check_script" stopped --auth
+  SUPABASE_URL=$(stub "$kind") run_check "停止と認証の入口($kind)" 2 "$check_script" stopped --auth
   check_contains "停止と認証の入口($kind): 全て判定できない" "合格 0、不合格 0、判定できない 3" "$output"
 done
 SUPABASE_URL=http://127.0.0.1:$unused_port run_check "停止と認証の入口(接続の失敗)" 2 "$check_script" stopped --auth
 check_contains "停止と認証の入口(接続の失敗): 全て判定できない" "合格 0、不合格 0、判定できない 3" "$output"
-SUPABASE_URL=$(stub denied) CHECK_STOP_STATUS=404 CHECK_STOP_CODE=STOPPED run_check "認証の入口(42501は稼働の証拠にしない)" 1 "$check_script" stopped --auth
+SUPABASE_URL=$(stub denied) run_check "認証の入口(42501は稼働の証拠にしない)" 1 "$check_script" stopped --auth
 check_contains "認証の入口(42501): 認証の入口は判定できない" "判定できない	認証の入口" "$output"
-# ---- 停止の応答の形を入れた後は、その形だけが合格になる ----
-SUPABASE_URL=$(stub stop) CHECK_STOP_STATUS=404 CHECK_STOP_CODE=STOPPED run_check "停止(形が一致)" 0 "$check_script" stopped
-check_contains "停止(形が一致): 合格" "結果: 合格 2、不合格 0、判定できない 0" "$output"
-SUPABASE_URL=$(stub stop) CHECK_STOP_STATUS=404 CHECK_STOP_CODE=STOPPED run_check "停止と認証の入口(形が一致)" 0 "$check_script" stopped --auth
-check_contains "停止と認証の入口(形が一致): 3項目が合格" "結果: 合格 3、不合格 0、判定できない 0" "$output"
-SUPABASE_URL=$(stub other404) CHECK_STOP_STATUS=404 CHECK_STOP_CODE=STOPPED run_check "停止(別の404)" 2 "$check_script" stopped
-SUPABASE_URL=$(stub ok) CHECK_STOP_STATUS=404 CHECK_STOP_CODE=STOPPED run_check "停止(形を入れても2xxは不合格)" 1 "$check_script" stopped
-SUPABASE_URL=$(stub stop401) CHECK_STOP_STATUS=404 CHECK_STOP_CODE=STOPPED run_check "停止(識別子が同じでもHTTPの状態が違う)" 2 "$check_script" stopped
-SUPABASE_URL=$(stub rpcrunning) CHECK_STOP_STATUS=404 CHECK_STOP_CODE=STOPPED run_check "停止(表だけ停止、RPCは稼働)" 1 "$check_script" stopped
-check_contains "停止(表だけ停止、RPCは稼働): 表は合格、RPCは不合格" "合格 1、不合格 1、判定できない 0" "$output"
-SUPABASE_URL=$(stub tablerunning) CHECK_STOP_STATUS=404 CHECK_STOP_CODE=STOPPED run_check "停止(RPCだけ停止、表は稼働)" 1 "$check_script" stopped
-check_contains "停止(RPCだけ停止、表は稼働): 表は不合格、RPCは合格" "合格 1、不合格 1、判定できない 0" "$output"
-SUPABASE_URL=$(stub denied) CHECK_STOP_STATUS=404 CHECK_STOP_CODE=STOPPED run_check "停止(形を入れても42501は不合格)" 1 "$check_script" stopped
-SUPABASE_URL=$(stub ok) CHECK_STOP_STATUS=404 CHECK_STOP_CODE=STOPPED run_check "認証の入口(形を入れても2xxは不合格)" 1 "$check_script" stopped --auth
 run_check "引数の誤り(サブコマンド)" 2 "$check_script" unknown
 SUPABASE_URL=$(stub ok) run_check "引数の誤り(不明な引数)" 2 "$check_script" stopped --other
 
+# ---- 再開の確かめ ----
+SUPABASE_URL=$api_url run_check "再開(ローカルのSupabase。稼働)" 0 "$check_script" resumed
+check_contains "再開(ローカルのSupabase。稼働): 不合格も判定できないも無い" "不合格 0、判定できない 0" "$output"
+# resumed_fails <名前> <応答の種類> [期待する終了コード]: 合格の形から1点だけ替えた応答は、合格(終了0)にならない。
+resumed_fails() {
+  local status=0
+  output=$(SUPABASE_URL=$(stub "$2") "$check_script" resumed 2>&1) || status=$?
+  printf '%s\n' "$output" >>"$work/all-output.txt"
+  if [[ -n ${3:-} ]]; then
+    check "再開($1): 終了コード" "$3" "$status"
+  else
+    check "再開($1): 終了コードが0でない" true "$([[ $status -ne 0 ]] && echo true || echo false)"
+  fi
+}
+SUPABASE_URL=$(stub running) run_check "再開(スタブの稼働の形)" 0 "$check_script" resumed
+resumed_fails "表とRPCが503・PGRST002" runningstop
+resumed_fails "全ての入口が公開キーの拒否" keyrejected
+check_contains "再開(全ての入口が公開キーの拒否): 公開キーの拒否を示す" "公開キー" "$output"
+resumed_fails "公開するスキーマにpublicの他がある" runningextra 1
+resumed_fails "スキーマの要求がPGRST106でない" runningnoschema
+resumed_fails "スキーマの要求の応答にhintが無い" runningnohint
+resumed_fails "表の読み取りが2xx" runningopen 1
+resumed_fails "認証の入口が503" runningauth503
+
 # ---- 公開キーの送り方(apikeyだけで送り、Authorizationを付けない) ----
-# check_sent <名前> <期待する要求の行> <コマンド...>: 偽の公開キーでスタブへ送り、スタブが受けた要求の全てを確かめる。
-check_sent() {
-  local name=$1 expected=$2
-  shift 2
+# sent_requests <コマンド...>: 偽の公開キーでスタブへ送り、スタブが受けた要求の全てを返す。
+sent_requests() {
   : >"$work/stub-connections-requests"
   output=$(SUPABASE_URL=$(stub ok) SUPABASE_ANON_KEY=$fake_publishable_key "$@" 2>&1) || true
   printf '%s\n' "$output" >>"$work/all-output.txt"
-  check "$name: 送った要求" "$expected" "$(cat "$work/stub-connections-requests")"
+  cat "$work/stub-connections-requests"
 }
 sent_as_apikey="apikey=一致 Authorization=なし"
-check_sent "停止と認証の入口の公開キー" "GET /rest/v1/rounds $sent_as_apikey
+check "停止と認証の入口の公開キー: 送った要求" "GET /rest/v1/rounds $sent_as_apikey
 POST /rest/v1/rpc/readable_round_ids $sent_as_apikey
-GET /auth/v1/settings $sent_as_apikey" "$check_script" stopped --auth
+GET /auth/v1/settings $sent_as_apikey" "$(sent_requests "$check_script" stopped --auth)"
+# スキーマの要求は、経路を問わず1件として数える。
+check "再開の公開キー: 送った要求は、表、RPC、認証の入口、スキーマの要求の4件だけ" "<スキーマの要求> $sent_as_apikey
+GET /auth/v1/settings $sent_as_apikey
+GET /rest/v1/rounds $sent_as_apikey
+POST /rest/v1/rpc/readable_round_ids $sent_as_apikey" \
+  "$(sent_requests "$check_script" resumed | sed -E 's/^[A-Z]+ [^ ]+ (.*) Accept-Profile=x_schema_check$/<スキーマの要求> \1/' | LC_ALL=C sort)"
 : >"$work/deletions-none.txt"
 # DBの項目は対象外のため、接続できない先を指定する。
-TARGET_URL=postgresql://postgres:postgres@127.0.0.1:$unused_port/postgres check_sent "再開の前の表の要求の公開キー" \
-  "GET /rest/v1/rounds $sent_as_apikey" \
-  "$check_script" pre-resume --new "$work/deletions-none.txt" --round "$round_id" --owner "$owner_id" --other "$other_id"
+check "再開の前の要求の公開キー: 全ての要求" "$sent_as_apikey" \
+  "$(TARGET_URL=$unreachable_db sent_requests "$check_script" pre-resume --new "$work/deletions-none.txt" | sed -E 's/^[A-Z]+ [^ ]+ //; s/ Accept-Profile=.*$//' | sort -u)"
 
 # ---- テストの行(ラウンド、利用者、Vault) ----
+initial=$(all_rows)
 psql_run -q >/dev/null <<SQL
 insert into auth.users (id, instance_id, aud, role, email)
 values ('$other_id', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'verify-checks-other@example.test');
@@ -296,6 +415,19 @@ printf '%s\n' "$other_id" >"$work/deletions-other.txt"
 printf '%s\n%s\n' "$absent_id" "" >"$work/deletions-absent.txt"
 printf '%s\n' "not-a-uuid" >"$work/deletions-malformed.txt"
 : >"$work/deletions-empty.txt"
+
+# 再開の前の確認が自分で選ぶ記録と利用者を1通りにする。論理削除されていない記録をテストの1件だけにし、
+# 持ち主のチームに、テストの利用者1人(と、チームに入れない匿名化先)を除く全ての利用者を入れる。
+# トリガーを抑えて、更新日時とrevisionを変えない。
+deleted_user_id=00000000-0000-4000-8000-000000000001
+psql_run -q >/dev/null <<SQL
+begin;
+set local session_replication_role = replica;
+update public.rounds set disabled_at = '$disabled_mark' where disabled_at is null and id <> '$round_id';
+insert into public.team_members (team_id, user_id, role)
+select '$team_id', id, 'member' from public.users where id not in ('$owner_id', '$other_id', '$deleted_user_id');
+commit;
+SQL
 
 before=$(all_rows)
 
@@ -326,7 +458,7 @@ psql_run -q -c "delete from auth.identities where id = '$identity_id'" >/dev/nul
 run_check "削除(空の一覧)" 0 "$check_script" deletions "$work/deletions-empty.txt"
 run_check "削除(IDの形でない行)" 2 "$check_script" deletions "$work/deletions-malformed.txt"
 check_contains "削除(IDの形でない行): 判定できない" "判定できない" "$output"
-TARGET_URL=postgresql://postgres:postgres@127.0.0.1:$unused_port/postgres run_check "削除(DBへ接続できない)" 2 "$check_script" deletions "$work/deletions-absent.txt"
+TARGET_URL=$unreachable_db run_check "削除(DBへ接続できない)" 2 "$check_script" deletions "$work/deletions-absent.txt"
 run_check "削除(一覧が無い)" 2 "$check_script" deletions "$work/no-such-file.txt"
 mkdir "$work/deletions-directory"
 run_check "削除(一覧がディレクトリ)" 2 "$check_script" deletions "$work/deletions-directory"
@@ -338,41 +470,47 @@ TARGET_URL=postgresql://postgres:$dummy_password@127.0.0.1:$unused_port/postgres
 
 # ---- 再開の前の確認 ----
 pre_resume=("$check_script" pre-resume)
-args_ok=(--round "$round_id" --owner "$owner_id" --other "$other_id" --endpoint "$endpoint")
-SUPABASE_URL=$api_url run_check "再開の前(新しい本番環境。全て合格)" 0 "${pre_resume[@]}" --new "$work/deletions-absent.txt" "${args_ok[@]}"
-check_contains "再開の前(新): 権限の合格" "合格	権限" "$output"
+args_ok=(--endpoint "$endpoint")
+permission_row() { grep $'\t権限' <<<"$output"; }
+SUPABASE_URL=$api_url run_check "再開の前(新しい本番環境。記録が1件で、持ち主のチームに居ない利用者が1人。全て合格)" 0 "${pre_resume[@]}" --new "$work/deletions-absent.txt" "${args_ok[@]}"
+check "再開の前(新。持ち主のチームに居ない利用者が1人): 権限は合格" 合格 "$(permission_row | cut -f1)"
 check_contains "再開の前(新): 手作業の項目" "手作業	認証の設定" "$output"
 SUPABASE_URL=$api_url run_check "再開の前(既存の本番環境。Data APIが有効なら不合格)" 1 "${pre_resume[@]}" --old "$work/deletions-absent.txt" "${args_ok[@]}"
-SUPABASE_URL=$(stub stop) CHECK_STOP_STATUS=404 CHECK_STOP_CODE=STOPPED run_check "再開の前(既存の本番環境。止まったまま)" 0 "${pre_resume[@]}" --old "$work/deletions-absent.txt" "${args_ok[@]}"
-SUPABASE_URL=$(stub stop) CHECK_STOP_STATUS=404 CHECK_STOP_CODE=STOPPED run_check "再開の前(新しい本番環境。止まったままは不合格)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" "${args_ok[@]}"
+SUPABASE_URL=$(stub stop) run_check "再開の前(既存の本番環境。止まったまま)" 0 "${pre_resume[@]}" --old "$work/deletions-absent.txt" "${args_ok[@]}"
+SUPABASE_URL=$(stub stop) run_check "再開の前(新しい本番環境。止まったままは不合格)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" "${args_ok[@]}"
 SUPABASE_URL=$(stub ok) run_check "再開の前(新しい本番環境。匿名の読み取りが通ると不合格)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" "${args_ok[@]}"
+SUPABASE_URL=$(stub runningextra) run_check "再開の前(新しい本番環境。公開するスキーマにpublicの他がある)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" "${args_ok[@]}"
+check "再開の前(新。公開するスキーマにpublicの他がある): 公開するスキーマの項目が不合格" 1 "$(grep -c $'^不合格\t[^\t]*スキーマ' <<<"$output" || true)"
 SUPABASE_URL=$api_url run_check "再開の前(削除の記録の利用者が残る)" 1 "${pre_resume[@]}" --new "$work/deletions-present.txt" "${args_ok[@]}"
-SUPABASE_URL=$api_url run_check "再開の前(権限: 読めないはずの利用者が持ち主)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --round "$round_id" --owner "$owner_id" --other "$owner_id" --endpoint "$endpoint"
-SUPABASE_URL=$api_url run_check "再開の前(送り先が違う)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --round "$round_id" --owner "$owner_id" --other "$other_id" --endpoint https://other.verify-checks.example.test
+SUPABASE_URL=$api_url run_check "再開の前(送り先が違う)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --endpoint https://other.verify-checks.example.test
 check_contains "再開の前(送り先が違う): 不合格" "不合格	削除の記録の送り先" "$output"
-SUPABASE_URL=$api_url run_check "再開の前(--endpointが無い)" 2 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --round "$round_id" --owner "$owner_id" --other "$other_id"
+SUPABASE_URL=$api_url run_check "再開の前(--endpointが無い)" 2 "${pre_resume[@]}" --new "$work/deletions-absent.txt"
 check_contains "再開の前(--endpointが無い): 判定できない" "判定できない	削除の記録の送り先" "$output"
-SUPABASE_URL=$api_url run_check "再開の前(--endpointがhttpsでない)" 2 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --round "$round_id" --owner "$owner_id" --other "$other_id" --endpoint http://insecure.example.test
-SUPABASE_URL=$api_url run_check "再開の前(指定のラウンドが無い)" 2 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --round "$absent_id" --owner "$owner_id" --other "$other_id" --endpoint "$endpoint"
-SUPABASE_URL=$api_url run_check "再開の前(指定の利用者が無い)" 2 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --round "$round_id" --owner "$absent_id" --other "$other_id" --endpoint "$endpoint"
-SUPABASE_URL=$api_url run_check "再開の前(引数の誤り)" 2 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --round bad --owner "$owner_id" --other "$other_id"
-SUPABASE_URL=$api_url TARGET_URL=postgresql://postgres:postgres@127.0.0.1:$unused_port/postgres run_check "再開の前(DBへ接続できない)" 2 "${pre_resume[@]}" --new "$work/deletions-absent.txt" "${args_ok[@]}"
-SUPABASE_URL=$api_url run_check "再開の前(権限: 持ち主が読めない)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --round "$round_id" --owner "$other_id" --other "$other_id" --endpoint "$endpoint"
-check_contains "再開の前(持ち主が読めない): 件数" "持ち主 0件" "$output"
+SUPABASE_URL=$api_url run_check "再開の前(--endpointがhttpsでない)" 2 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --endpoint http://insecure.example.test
+SUPABASE_URL=$api_url TARGET_URL=$unreachable_db run_check "再開の前(DBへ接続できない)" 2 "${pre_resume[@]}" --new "$work/deletions-absent.txt" "${args_ok[@]}"
 psql_run -q -c "grant select on public.rounds to anon" >/dev/null
 SUPABASE_URL=$api_url run_check "再開の前(権限: anonが読み取りを拒否されない)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" "${args_ok[@]}"
 check_contains "再開の前(anon): 不合格の理由" "anon allowed" "$output"
 psql_run -q -c "revoke select on public.rounds from anon" >/dev/null
+# 自分で選んだ記録と利用者で、両方の向きの判定が空でないこと。
+psql_run -q -c "alter table public.rounds disable row level security" >/dev/null
+SUPABASE_URL=$api_url run_check "再開の前(権限: 行レベルの保護が外れ、読めないはずの利用者が読める)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" "${args_ok[@]}"
+check "再開の前(行レベルの保護が外れている): 権限は不合格" 不合格 "$(permission_row | cut -f1)"
+psql_run -q -c "alter table public.rounds enable row level security" >/dev/null
+psql_run -q -c "revoke select on public.rounds from authenticated" >/dev/null
+SUPABASE_URL=$api_url run_check "再開の前(権限: authenticatedのselectが外れ、持ち主が読めない)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" "${args_ok[@]}"
+check "再開の前(authenticatedのselectが外れている): 権限は不合格" 不合格 "$(permission_row | cut -f1)"
+psql_run -q -c "grant select on public.rounds to authenticated" >/dev/null
 TARGET_URL=$limited_url SUPABASE_URL=$api_url run_check "再開の前(SQLの失敗)" 2 "${pre_resume[@]}" --new "$work/deletions-absent.txt" "${args_ok[@]}"
 check_contains "再開の前(SQLの失敗): DBの項目は判定できない" "判定できない	権限" "$output"
-SUPABASE_URL=$api_url run_check "再開の前(不合格と判定できないが混ざると不合格)" 1 "${pre_resume[@]}" --new "$work/deletions-present.txt" --round "$round_id" --owner "$owner_id" --other "$other_id"
+SUPABASE_URL=$api_url run_check "再開の前(不合格と判定できないが混ざると不合格)" 1 "${pre_resume[@]}" --new "$work/deletions-present.txt"
 for kind in e500 html404 slow; do
   SUPABASE_URL=$(stub "$kind") run_check "再開の前(新。Data APIが$kind)" 2 "${pre_resume[@]}" --new "$work/deletions-absent.txt" "${args_ok[@]}"
   SUPABASE_URL=$(stub "$kind") run_check "再開の前(既存。Data APIが$kind)" 2 "${pre_resume[@]}" --old "$work/deletions-absent.txt" "${args_ok[@]}"
 done
 SUPABASE_URL=http://127.0.0.1:$unused_port run_check "再開の前(新。Data APIへの接続の失敗)" 2 "${pre_resume[@]}" --new "$work/deletions-absent.txt" "${args_ok[@]}"
 SUPABASE_URL=$(stub ok) run_check "再開の前(既存。Data APIが2xx)" 1 "${pre_resume[@]}" --old "$work/deletions-absent.txt" "${args_ok[@]}"
-SUPABASE_URL=$api_url run_check "再開の前(送り先の末尾の/だけが違う)" 0 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --round "$round_id" --owner "$owner_id" --other "$other_id" --endpoint "$endpoint/"
+SUPABASE_URL=$api_url run_check "再開の前(送り先の末尾の/だけが違う)" 0 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --endpoint "$endpoint/"
 psql_run -q -c "select vault.update_secret(id, new_name => 'verify_checks_moved_endpoint') from vault.secrets where name = 'account_deletion_log_endpoint'" >/dev/null
 SUPABASE_URL=$api_url run_check "再開の前(送り先の行が無い)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" "${args_ok[@]}"
 psql_run -q -c "select vault.update_secret(id, new_name => 'account_deletion_log_endpoint') from vault.secrets where name = 'verify_checks_moved_endpoint'" >/dev/null
@@ -386,14 +524,41 @@ psql_run -q -c "delete from vault.secrets where name = 'account_deletion_log_key
 SUPABASE_URL=$api_url run_check "再開の前(鍵が無い)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" "${args_ok[@]}"
 check "送り先へ要求を送らない(送り先の代わりのサーバーへの接続が0)" 0 "$(cat "$work/sink-connections" 2>/dev/null | wc -c)"
 
-# ---- データを変えないこと、秘密の値を出さないこと ----
+# ---- データを変えないこと ----
 after=$(all_rows)
 check "データを変えない(全ての表の指紋)" "$before" "$after"
+
+# ---- 再開の前の確認: 読めない利用者が居ない場合と、記録が無い場合 ----
+psql_run -q -c "select vault.create_secret('$vault_key_value', 'account_deletion_log_key')" >/dev/null
+psql_run -q -c "insert into public.team_members (team_id, user_id, role) values ('$team_id', '$other_id', 'member')" >/dev/null
+SUPABASE_URL=$api_url run_check "再開の前(新。全ての利用者が持ち主のチームに居る)" 0 "${pre_resume[@]}" --new "$work/deletions-absent.txt" "${args_ok[@]}"
+check "再開の前(全ての利用者が持ち主のチームに居る): 権限は合格" 合格 "$(permission_row | cut -f1)"
+check_contains "再開の前(全ての利用者が持ち主のチームに居る): 読めない利用者は該当なし" "該当なし" "$(permission_row)"
+psql_run -q >/dev/null <<SQL
+begin;
+set local session_replication_role = replica;
+delete from public.team_members where team_id = '$team_id' and user_id = '$other_id';
+update public.rounds set disabled_at = '$disabled_mark' where id = '$round_id';
+commit;
+SQL
+SUPABASE_URL=$api_url run_check "再開の前(新。論理削除されていない記録が無い)" 0 "${pre_resume[@]}" --new "$work/deletions-absent.txt" "${args_ok[@]}"
+check "再開の前(論理削除されていない記録が無い): 権限は合格" 合格 "$(permission_row | cut -f1)"
+check_contains "再開の前(論理削除されていない記録が無い): 権限は該当なし" "該当なし" "$(permission_row)"
+# 選ぶ記録と利用者を1通りにするための状態を戻す(以後の書き戻しの確かめは、元の状態で行う)。
+psql_run -q >/dev/null <<SQL
+begin;
+set local session_replication_role = replica;
+update public.rounds set disabled_at = null where disabled_at = '$disabled_mark';
+delete from public.team_members where team_id = '$team_id' and user_id <> '$owner_id';
+commit;
+SQL
+
+# ---- 秘密の値を出さないこと ----
 secret_leaks=""
-for secret in "$anon_key" "$fake_publishable_key" "$database_url" "$vault_key_value" "$dummy_password" "$owner_id" "$other_id"; do
+for secret in "$anon_key" "$fake_publishable_key" "$database_url" "$vault_key_value" "$dummy_password" "$owner_id" "$other_id" "$round_id"; do
   if grep -qF -- "$secret" "$work/all-output.txt"; then secret_leaks+=" [${secret:0:12}...]"; fi
 done
-check "出力に秘密の値と利用者のIDが無い" "" "$secret_leaks"
+check "出力に秘密の値と、利用者と記録のIDが無い" "" "$secret_leaks"
 # 秘密の鍵を読まない。
 check "service_roleの鍵を使わない" 0 "$(grep -cE 'SERVICE_ROLE|sb_secret' recovery/scripts/check-recovery.sh recovery/scripts/check-*.sql | awk -F: '{ sum += $2 } END { print sum + 0 }')"
 
@@ -490,6 +655,10 @@ SQL
 check "書き戻しの確かめ(範囲の一時表が無い): 失敗する" 失敗 "$(failed_status "$status")"
 check_contains "書き戻しの確かめ(範囲の一時表が無い): 判定できない" "判定できない" "$(cat "$work/writeback.out")"
 check "書き戻しの確かめ(範囲の一時表が無い): 確定しない" "Verify Checks" "$(round_name)"
+
+# ---- テストの行と一時的な状態を戻した後は、始めと同じ ----
+restore_rows
+check "テストの行と状態を戻した後の全ての表の指紋が、始めと同じ" "$initial" "$(all_rows)"
 
 if ((failures > 0)); then
   echo "確認のスクリプトの検証が $failures 件失敗しました" >&2

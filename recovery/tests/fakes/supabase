@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# 偽のsupabase(verify-tools.sh)。実物は呼ばない。
+source "$(dirname "$0")/record.sh"
+vt_scripted supabase "$@"

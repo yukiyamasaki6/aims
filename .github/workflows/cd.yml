@@ -58,8 +58,13 @@ jobs:
             exit 1
           fi
 
+      # 本番の接続先は supabase/config.toml の [remotes.production] の project_id だけで決まる。読めなければ、linkの前に止まる。
+      # 復旧用のシェル(recovery cd)が、この行の表示で反映先を確かめる。
       - name: Link to Production Project
-        run: supabase link --project-ref ${{ vars.SUPABASE_PROD_PROJECT_ID }}
+        run: |
+          ref=$(python3 recovery/scripts/project-ref.py production)
+          echo "本番のプロジェクト: $ref"
+          supabase link --project-ref "$ref"
 
       # 適用の直前の時点を取る。取れなければ、後続の適用(migrationとconfig)は動かない(recovery/mechanism.md)。
       - name: Backup Production Database

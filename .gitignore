@@ -41,6 +41,9 @@ supabase/.branches/
 # Cloudflare Workers(wrangler)
 .wrangler/
 
+# 復旧の作業データ(recovery/scripts/shell.sh)
+.recovery-work/
+
 # Logs
 logs
 *.log

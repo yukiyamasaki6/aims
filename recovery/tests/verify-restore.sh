@@ -5,6 +5,7 @@
 # 射手の番号が保たれること、データのある復元先と取り違えを、データを変えずに止めることを確かめる。
 # 削除の記録の利用者がチームの唯一の管理者でも、管理者が規則どおりに決まること、
 # 削除の記録を適用できないか、適用の後の検査が通らないときは、何も確定しないことを確かめる。
+# 復元先のVaultへ先に登録した値が、復元の後も残ることを確かめる。
 # 本番・外部サービスは使わない。ローカルのDBの中身は入れ替わり、成否にかかわらず最後にpnpm db:resetで初期状態へ戻す。
 # CIでは、DBテストのジョブ(.github/workflows/ci.ymlのDB Test)で実行する。
 #
@@ -535,10 +536,22 @@ reset_empty
 count_mismatch=$(altered_backup count-mismatch '.row_counts["\"public\".\"users\""] += 1')
 check_rejected "取得の記録と行数が違う" "行数が一致しません" "$count_mismatch"
 
-echo "== 復元(削除の記録あり)は、削除の後と同じ状態にする"
+echo "== 復元(削除の記録あり)は、削除の後と同じ状態にする。復元先のVaultへ先に登録した2件は、復元の後も残る"
 reset_empty
+# 新しいプロジェクトでは、復元の前にVaultの2件を登録する(migrationの適用の後、復元の前)。
+psql "$database_url" -X -q -v ON_ERROR_STOP=1 >/dev/null <<'SQL'
+delete from vault.secrets where name in ('account_deletion_log_endpoint', 'account_deletion_log_key');
+select vault.create_secret('https://verify-restore.example.test', 'account_deletion_log_endpoint'),
+  vault.create_secret('verify-restore-vault-key', 'account_deletion_log_key');
+SQL
+vault_values() {
+  psql_value "select string_agg(name || '=' || decrypted_secret, ' ' order by name) from vault.decrypted_secrets
+    where name in ('account_deletion_log_endpoint', 'account_deletion_log_key')"
+}
 recovery/scripts/restore-db.sh "$work/backup" "$work/deletions.txt" >/dev/null
 check "復元(削除の記録あり)の後の全記録が、取得の後に削除した状態と一致する" "$expected_after_delete" "$(snapshot "$history_ids")"
+check "復元の前に登録したVaultの2件の値が、復元の後も同じ" \
+  "account_deletion_log_endpoint=https://verify-restore.example.test account_deletion_log_key=verify-restore-vault-key" "$(vault_values)"
 
 solo="'00000000-0000-4000-8000-0000000000b1'"
 shared="'00000000-0000-4000-8000-0000000000b2'"

@@ -42,7 +42,7 @@ runs:
           [[ -n ${!name} ]] || missing+=("$name")
         done
         if ((${#missing[@]} > 0)); then
-          echo "::error::バックアップの設定がありません: ${missing[*]}(recovery/operations.mdの「設定一覧」)"
+          echo "::error::バックアップの設定がありません: ${missing[*]}(recovery/mechanism.mdの「設定一覧」)"
           exit 1
         fi
         if [[ $KIND != scheduled && $KIND != pre-migration ]]; then

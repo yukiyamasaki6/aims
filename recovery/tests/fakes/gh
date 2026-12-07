@@ -1,0 +1,284 @@
+#!/usr/bin/env python3
+"""偽のgh(verify-tools.sh)。GitHubへは接続しない。
+
+一時ディレクトリの状態(実行の一覧、変数、場面の指定)を読み書きし、復旧用のシェルが使う範囲だけをまねる。
+  auth status / variable get / workflow run / run list・view・watch
+`--json`と`--jq`はjqで処理する。知らない呼び方(pr など)は、失敗して理由を出す。
+呼び出しは、他の偽物と同じ形(引数、環境変数の名前、目印の秘密を持つ環境変数の名前)で記録する。
+
+環境変数: VT_LOG、VT_MARKERS(record.shと同じ)、VT_GH(状態のディレクトリ)、VT_ORIGIN(origin役のbareリポジトリ)
+状態のファイル(VT_GHの下):
+  runs.json   実行の配列。polls が正の間は照会のたびに1減り、0になると status が completed、conclusion が outcome になる
+  vars.json   変数
+  scene.json  場面の指定:
+    dispatch      {"<ワークフローのファイル>": {"outcome": 結論, "log": 記録の文, "polls": 照会の回数,
+                   "hidden": 真なら実行を足さない, "fail": 真なら起動に失敗する}}
+                  (workflow run が足す実行。hidden は、起動した実行が一覧に出ない場合)
+    dispatchListFails  真なら、手動で起動した実行の一覧(run list --event workflow_dispatch)が失敗する
+  記録の文の {production} は、その時点のmainの config.toml の本番のIDに、{name} は実行ごとに違う保管の名前に置き換える。
+"""
+import datetime
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import tomllib
+
+STATE = pathlib.Path(os.environ["VT_GH"])
+ORIGIN = os.environ["VT_ORIGIN"]
+WORKFLOWS = {"backup.yml": "Backup", "cd.yml": "CD"}
+
+
+def record(arguments):
+    markers = [line for line in pathlib.Path(os.environ["VT_MARKERS"]).read_text().split("\n") if line]
+    holders = [name for name, value in os.environ.items() if any(marker in value for marker in markers)]
+    entry = {"name": "gh", "args": arguments, "env": sorted(os.environ), "secret_env": holders,
+             "stdin": "", "pgoptions": "", "pgpassword_sha": ""}
+    with open(os.environ["VT_LOG"], "a") as log:
+        log.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def load(name, default):
+    path = STATE / name
+    return json.loads(path.read_text()) if path.exists() else default
+
+
+def save(name, value):
+    (STATE / name).write_text(json.dumps(value, ensure_ascii=False, indent=1))
+
+
+def fail(message, status=1):
+    print(message, file=sys.stderr)
+    sys.exit(status)
+
+
+def git(*arguments, cwd=None):
+    command = ["git", "-c", "user.name=verify", "-c", "user.email=verify@example.test", "-c", "commit.gpgsign=false",
+               "-c", "core.hooksPath=/dev/null"]
+    if cwd is None:
+        command += ["--git-dir", ORIGIN]
+    result = subprocess.run(command + list(arguments), cwd=cwd, capture_output=True, text=True)
+    if result.returncode != 0:
+        fail(f"git {' '.join(arguments)}: {result.stderr.strip()}")
+    return result.stdout.strip()
+
+
+def snapshot(name):
+    """状態ファイル(.recovery-work/state)の今の内容を、配列に足す。ghは、クローンのルートで呼ばれる。"""
+    state = pathlib.Path(".recovery-work/state")
+    save(name, load(name, []) + [state.read_text() if state.exists() else ""])
+
+
+def timestamp(offset_seconds=0):
+    moment = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=offset_seconds)
+    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def production_ref():
+    try:
+        config = tomllib.loads(git("show", "main:supabase/config.toml"))
+        return config["remotes"]["production"]["project_id"]
+    except Exception:
+        return ""
+
+
+def parse(arguments, value_options, flag_options=()):
+    """引数を、位置引数と、値を取るオプション(--name value、--name=value、短い形)に分ける。"""
+    positional, options = [], {}
+    index = 0
+    while index < len(arguments):
+        argument = arguments[index]
+        name, separator, inline = argument.partition("=")
+        if name in value_options:
+            key = value_options[name]
+            if separator:
+                value = inline
+            else:
+                index += 1
+                if index >= len(arguments):
+                    fail(f"flag needs an argument: {name}")
+                value = arguments[index]
+            options.setdefault(key, []).append(value)
+        elif argument in flag_options:
+            options[flag_options[argument]] = True
+        elif argument.startswith("-") and argument != "-":
+            fail(f"unknown flag: {argument}(偽のghが知らない呼び方です)")
+        else:
+            positional.append(argument)
+        index += 1
+    return positional, options
+
+
+def last(options, key, default=None):
+    return options[key][-1] if key in options else default
+
+
+def output(value, options, fields_of=None):
+    """--json と --jq の出力。"""
+    fields = last(options, "json")
+    if fields is not None:
+        names = fields.split(",")
+        if isinstance(value, list):
+            value = [{name: item.get(name) for name in names} for item in value]
+        else:
+            value = {name: value.get(name) for name in names}
+    text = json.dumps(value, ensure_ascii=False)
+    expression = last(options, "jq")
+    if expression is None:
+        print(text)
+        return
+    result = subprocess.run(["jq", "-r", expression], input=text, capture_output=True, text=True)
+    sys.stdout.write(result.stdout)
+    if result.returncode != 0:
+        fail(result.stderr.strip())
+
+
+def advance(runs, selected):
+    """照会のたびに、実行中の実行を終わりへ近づける。"""
+    for run in runs:
+        if run["databaseId"] in selected and run["status"] != "completed":
+            if run.get("polls", 0) > 0:
+                run["polls"] -= 1
+            else:
+                complete(run)
+
+
+def complete(run):
+    run["status"] = "completed"
+    run["conclusion"] = run.get("outcome", "success")
+    run["updatedAt"] = timestamp()
+
+
+def new_run(runs, workflow_file, event, sha, spec):
+    run = {
+        "databaseId": max([run["databaseId"] for run in runs], default=47000000000) + 1,
+        "workflowName": WORKFLOWS[workflow_file], "workflowFile": workflow_file, "name": WORKFLOWS[workflow_file],
+        "displayTitle": WORKFLOWS[workflow_file], "event": event, "headBranch": "main", "headSha": sha,
+        "status": "in_progress", "conclusion": "", "outcome": spec.get("outcome", "success"),
+        # 停止の記録との秒の同着を避けるため、現在の2秒後にする。
+        "createdAt": timestamp(2), "startedAt": timestamp(2), "updatedAt": timestamp(2),
+        "polls": spec.get("polls", 0), "log": "", "url": "https://github.com/example/aims/actions/runs/0",
+    }
+    # 保管の名前は、実行ごとに違う値にする。
+    number = run["databaseId"] % 86400
+    name = f"20261206T{number // 3600:02}{number // 60 % 60:02}{number % 60:02}Z-scheduled.tar.gz.age"
+    run["log"] = spec.get("log", "").replace("{production}", production_ref()).replace("{name}", name)
+    runs.append(run)
+    return run
+
+
+def matches_workflow(run, workflow):
+    return workflow is None or workflow in (run["workflowFile"], run["workflowName"])
+
+
+def command_run(arguments):
+    if not arguments:
+        fail("gh run: サブコマンドがありません")
+    action, rest = arguments[0], arguments[1:]
+    runs = load("runs.json", [])
+    if action == "list":
+        _, options = parse(rest, {"--workflow": "workflow", "-w": "workflow", "--branch": "branch", "-b": "branch",
+                                  "--event": "event", "-e": "event", "--status": "status", "-s": "status",
+                                  "--commit": "commit", "-c": "commit", "--limit": "limit", "-L": "limit",
+                                  "--json": "json", "--jq": "jq", "-q": "jq", "--created": "created"})
+        if last(options, "event") == "workflow_dispatch":
+            # 起動の前後に、起動した実行を探す一覧。
+            snapshot("list-states.json")
+            if load("scene.json", {}).get("dispatchListFails"):
+                fail("HTTP 502: Bad Gateway")
+        selected = [run for run in runs if matches_workflow(run, last(options, "workflow"))
+                    and last(options, "branch", run["headBranch"]) == run["headBranch"]
+                    and last(options, "event", run["event"]) == run["event"]
+                    and last(options, "commit", run["headSha"]) == run["headSha"]]
+        advance(runs, {run["databaseId"] for run in selected})
+        save("runs.json", runs)
+        status = last(options, "status")
+        if status is not None:
+            selected = [run for run in selected if status in (run["status"], run["conclusion"])]
+        created = last(options, "created")
+        if created is not None:
+            if not created.startswith(">"):
+                fail(f"--created {created}: 偽のghは '>' と '>=' の形だけを知っています")
+            bound = created.lstrip(">=")
+            inclusive = created.startswith(">=")
+            selected = [run for run in selected if run["createdAt"] > bound or (inclusive and run["createdAt"] == bound)]
+        selected.sort(key=lambda run: (run["createdAt"], run["databaseId"]), reverse=True)
+        selected = selected[: int(last(options, "limit", "20"))]
+        if "json" in options:
+            output(selected, options)
+        else:
+            for run in selected:
+                print("\t".join([run["status"], run["conclusion"], run["displayTitle"], run["workflowName"],
+                                 run["headBranch"], run["event"], str(run["databaseId"]), "1m", run["createdAt"]]))
+        return
+    if action in ("view", "watch"):
+        positional, options = parse(rest, {"--json": "json", "--jq": "jq", "-q": "jq", "--interval": "interval", "-i": "interval"},
+                                    {"--log": "log", "--log-failed": "log_failed", "--exit-status": "exit_status"})
+        if len(positional) != 1:
+            fail(f"gh run {action}: 実行のIDを1つ指定してください")
+        found = [run for run in runs if str(run["databaseId"]) == positional[0]]
+        if not found:
+            fail(f"could not find any workflow run with ID {positional[0]}")
+        run = found[0]
+        if action == "watch":
+            complete(run) if run["status"] != "completed" else None
+        else:
+            advance(runs, {run["databaseId"]})
+        save("runs.json", runs)
+        if options.get("log") or options.get("log_failed"):
+            if run["status"] != "completed":
+                fail(f"run {run['databaseId']} is still in progress; logs will be available when it is complete")
+            for line in run["log"].split("\n"):
+                # 実物と同じく、ジョブ名、手順名、時刻を行の前に付ける。
+                print(f"{run['workflowName']}\tUNKNOWN STEP\t{run['createdAt']} {line}")
+        elif "json" in options:
+            output(run, options)
+        else:
+            print(f"{run['status']} {run['conclusion']} {run['workflowName']} {run['databaseId']}")
+        if options.get("exit_status") and run["status"] == "completed" and run["conclusion"] != "success":
+            sys.exit(1)
+        return
+    fail(f"gh run {action}: 偽のghが知らないサブコマンドです")
+
+
+def command_workflow(arguments):
+    if not arguments or arguments[0] != "run":
+        fail(f"gh workflow {' '.join(arguments[:1])}: 偽のghが知らないサブコマンドです")
+    positional, options = parse(arguments[1:], {"--ref": "ref", "-r": "ref"})
+    if len(positional) != 1 or positional[0] not in WORKFLOWS:
+        fail(f"could not find any workflows named {' '.join(positional)}")
+    ref = last(options, "ref", "main")
+    scene = load("scene.json", {})
+    spec = scene.get("dispatch", {}).get(positional[0], {})
+    # 起動の時点の状態ファイル(起動済みの記録の時点の確かめに使う)。
+    snapshot("dispatch-states.json")
+    if spec.get("fail"):
+        fail("could not create workflow dispatch event: HTTP 500")
+    if spec.get("hidden"):
+        return
+    runs = load("runs.json", [])
+    new_run(runs, positional[0], "workflow_dispatch", git("rev-parse", f"refs/heads/{ref}"), spec)
+    save("runs.json", runs)
+
+
+def main():
+    arguments = sys.argv[1:]
+    record(arguments)
+    if arguments[:2] == ["auth", "status"]:
+        print("github.com\n  ✓ Logged in to github.com account verify (keyring)")
+        return
+    if arguments[:2] == ["variable", "get"] and len(arguments) == 3:
+        variables = load("vars.json", {})
+        if arguments[2] not in variables:
+            fail(f"variable {arguments[2]} was not found")
+        print(variables[arguments[2]])
+        return
+    if arguments[:1] == ["run"]:
+        return command_run(arguments[1:])
+    if arguments[:1] == ["workflow"]:
+        return command_workflow(arguments[1:])
+    fail(f"gh {' '.join(arguments[:2])}: 偽のghが知らない呼び方です(recovery/tests/fakes/gh に足してください)")
+
+
+main()

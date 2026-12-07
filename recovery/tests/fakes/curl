@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# curlの包み(verify-tools.sh)。https://<ホスト>/... をスタブ(http://127.0.0.1:<port>/<ホスト>/...)へ書き換えて、本物のcurlを呼ぶ。
+# 環境変数: VT_REAL_CURL(本物のcurl)、VT_HTTP_PORT(スタブのポート)
+source "$(dirname "$0")/record.sh"
+vt_record curl "$@"
+arguments=()
+for argument in "$@"; do
+  if [[ $argument == https://* ]]; then
+    argument=http://127.0.0.1:$VT_HTTP_PORT/${argument#https://}
+  elif [[ $argument == http://* && $argument != http://127.0.0.1[:/]* ]]; then
+    echo "偽のcurl: 127.0.0.1の他へのhttpの要求は送りません" >&2
+    exit 7
+  fi
+  arguments+=("$argument")
+done
+exec "$VT_REAL_CURL" "${arguments[@]}"
