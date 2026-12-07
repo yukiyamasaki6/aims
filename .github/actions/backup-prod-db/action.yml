@@ -113,9 +113,9 @@ runs:
         AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
       run: |
         set -euo pipefail
-        # ライフサイクル(backups/は30日、deletions/は31日)が消し損ねたものを、通常の遅れ(24時間以内)を越えたら失敗にする。
+        # ライフサイクル(backups/は30日、deletions/は31日、provision-records/は1096日)が消し損ねたものを、通常の遅れ(24時間以内)を越えたら失敗にする。
         failed=0
-        for rule in "backups/ 31" "deletions/ 32"; do
+        for rule in "backups/ 31" "deletions/ 32" "provision-records/ 1097"; do
           read -r prefix days <<<"$rule"
           cutoff=$(date -u -d "$days days ago" +%Y-%m-%dT%H:%M:%S)
           expired=$(aws s3api list-objects-v2 --endpoint-url "$R2_ENDPOINT" --bucket "$R2_BUCKET" \
