@@ -66,22 +66,14 @@ describe("localRoundsList", () => {
       [
         "r-active",
         {
-          base: {
-            startedAt: 1,
-            generation: null,
-            base: roundBase({ name: "午前" }),
-          },
+          base: roundBase({ name: "午前" }),
           operations: [],
         },
       ],
       [
         "r-done",
         {
-          base: {
-            startedAt: 1,
-            generation: null,
-            base: roundBase({ status: "completed" }),
-          },
+          base: roundBase({ status: "completed" }),
           operations: [],
         },
       ],
@@ -120,7 +112,7 @@ describe("localRoundsList", () => {
       [
         "r-owned",
         {
-          base: { startedAt: 1, generation: null, base: owned },
+          base: owned,
           operations: [],
         },
       ],
@@ -128,17 +120,13 @@ describe("localRoundsList", () => {
         "r-teammate",
         {
           base: {
-            startedAt: 1,
-            generation: null,
-            base: {
-              ...teammate,
-              tables: {
-                ...teammate.tables,
-                owners: [
-                  { user_id: "user-other", shooter_number: 1, name: "佐藤" },
-                ],
-                round: { ...teammate.tables.round, readOnly: true },
-              },
+            ...teammate,
+            tables: {
+              ...teammate.tables,
+              owners: [
+                { user_id: "user-other", shooter_number: 1, name: "佐藤" },
+              ],
+              round: { ...teammate.tables.round, readOnly: true },
             },
           },
           operations: [],
@@ -168,11 +156,7 @@ describe("localRoundsList", () => {
         [
           "r-1",
           {
-            base: {
-              startedAt: 1,
-              generation: null,
-              base: roundBase({ owners }),
-            },
+            base: roundBase({ owners }),
             operations: [],
           },
         ],

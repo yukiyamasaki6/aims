@@ -18,7 +18,6 @@
 --     管理者でないメンバー、別のチームの管理者、利用者IDの無いauthenticated。
 --   owner / other / anon: 所有者系。ownerは対象行の所有者、otherは別のauthenticatedユーザー
 --   self / other / no_uid / anon: users。selfは対象行の本人、otherはチームもラウンドも共にしない利用者
---     sync_generation(全体で1行)も同じアクターで、どのauthenticatedも同じ行を読む。
 -- INSERTは所有者（owner）または対象ラウンドに属する新規行を追加する文で、アクターだけを切り替える。
 
 begin;
@@ -88,10 +87,6 @@ insert into public.team_members (team_id, user_id, role) values
 insert into public.team_invites (team_id, code) values
   ('b0000000-0000-0000-0000-000000000040', 'RlsMatrixCode001');
 
--- 同期の世代は全体で1行のため、ローカルのDBに行があっても置き直す。
-insert into public.sync_generation (generation) values ('b0000000-0000-0000-0000-000000000042')
-on conflict (id) do update set generation = excluded.generation;
-
 insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
 values ('b0000000-0000-0000-0000-000000000021', 'b0000000-0000-0000-0000-000000000020', 'a', 70, 6, 6, 'a1000000-0000-0000-0000-000000000001');
 
@@ -144,7 +139,7 @@ from (values
   ('teams', 'team'), ('team_members', 'team'), ('team_invites', 'team'),
   ('target_faces', 'owner'), ('target_face_spots', 'owner'), ('target_face_rings', 'owner'),
   ('preset_rounds', 'owner'), ('preset_distances', 'owner'),
-  ('users', 'self'), ('sync_generation', 'self')
+  ('users', 'self')
 ) as t(tbl, kind)
 join (values
   ('round', 'numberless_owner'), ('round', 'numbered_owner_teammate'), ('round', 'owner_teammate'), ('round', 'non_owner_teammate'), ('round', 'no_uid'), ('round', 'anon'),
@@ -157,10 +152,6 @@ join (values
 -- SELECT/UPDATE/DELETEはfixtureの行、INSERTはfixtureの所有者・ラウンドに属する新規行を対象にする。
 create temp table rls_stmt (tbl text, op text, stmt text, primary key (tbl, op));
 insert into rls_stmt (tbl, op, stmt) values
-  ('sync_generation', 'select', $q$select 1 from public.sync_generation where generation = 'b0000000-0000-0000-0000-000000000042'$q$),
-  ('sync_generation', 'insert', $q$insert into public.sync_generation (id, generation) values (true, 'b0000000-0000-0000-0000-000000000090')$q$),
-  ('sync_generation', 'update', $q$update public.sync_generation set generation = 'b0000000-0000-0000-0000-000000000090'$q$),
-  ('sync_generation', 'delete', $q$delete from public.sync_generation$q$),
   ('users', 'select', $q$select 1 from public.users where id = 'b0000000-0000-0000-0000-000000000006'$q$),
   ('users', 'insert', $q$insert into public.users (id) values ('b0000000-0000-0000-0000-000000000004')$q$),
   ('users', 'update', $q$update public.users set name = 'changed' where id = 'b0000000-0000-0000-0000-000000000006'$q$),
@@ -294,22 +285,6 @@ create temp table rls_expected (
   primary key (tbl, op, actor)
 );
 insert into rls_expected (tbl, op, actor, expected) values
-  ('sync_generation',    'select',  'self',       'rows:1'),
-  ('sync_generation',    'select',  'other',      'rows:1'),
-  ('sync_generation',    'select',  'no_uid',     'rows:1'),
-  ('sync_generation',    'select',  'anon',       'error:42501'),
-  ('sync_generation',    'insert',  'self',       'error:42501'),
-  ('sync_generation',    'insert',  'other',      'error:42501'),
-  ('sync_generation',    'insert',  'no_uid',     'error:42501'),
-  ('sync_generation',    'insert',  'anon',       'error:42501'),
-  ('sync_generation',    'update',  'self',       'error:42501'),
-  ('sync_generation',    'update',  'other',      'error:42501'),
-  ('sync_generation',    'update',  'no_uid',     'error:42501'),
-  ('sync_generation',    'update',  'anon',       'error:42501'),
-  ('sync_generation',    'delete',  'self',       'error:42501'),
-  ('sync_generation',    'delete',  'other',      'error:42501'),
-  ('sync_generation',    'delete',  'no_uid',     'error:42501'),
-  ('sync_generation',    'delete',  'anon',       'error:42501'),
   ('users',              'select',  'self',        'rows:1'),
   ('users',              'select',  'other',       'rows:1'),
   ('users',              'select',  'no_uid',      'rows:1'),
@@ -454,8 +429,6 @@ create temp table rls_priv_spec (
   primary key (tbl, role_name)
 );
 insert into rls_priv_spec (tbl, role_name, p_select, p_insert, p_update, p_delete, p_truncate, p_references, p_trigger) values
-  ('sync_generation',   'anon',          false, false, false, false, false, false, false),
-  ('sync_generation',   'authenticated', false, false, false, false, false, false, false),
   ('users',             'anon',          false, false, false, false, false, false, false),
   ('users',             'authenticated', false, false, true,  false, false, false, false),
   ('target_faces',      'anon',          false, false, false, false, false, false, false),
@@ -533,7 +506,7 @@ select is_empty(
 );
 
 -- has_table_privilegeはテーブル単位の権限だけを判定するため、列単位の権限は別に確認する。
--- 列単位の権限は、usersのidとnameと、sync_generationのgenerationの、authenticatedへのSELECTだけである。
+-- 列単位の権限は、usersのidとnameの、authenticatedへのSELECTだけである。
 select set_eq(
   $$select c.relname::text collate "default", a.attname::text collate "default",
       case when x.grantee = 0 then 'PUBLIC' else x.grantee::regrole::text end collate "default", x.privilege_type::text collate "default", x.is_grantable
@@ -544,9 +517,8 @@ select set_eq(
       and a.attnum > 0 and not a.attisdropped$$,
   $$values
     ('users', 'id', 'authenticated', 'SELECT', false),
-    ('users', 'name', 'authenticated', 'SELECT', false),
-    ('sync_generation', 'generation', 'authenticated', 'SELECT', false)$$,
-  'publicの列単位の権限は、usersのidとnameと、sync_generationのgenerationの、authenticatedへのSELECTだけである'
+    ('users', 'name', 'authenticated', 'SELECT', false)$$,
+  'publicの列単位の権限は、usersのidとnameの、authenticatedへのSELECTだけである'
 );
 
 -- usersの列ごとの実効権限は、テーブル単位の権限を含めて固定する。

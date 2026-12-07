@@ -8,39 +8,20 @@ import { createIndexedDbOpLogStore } from "./indexeddb-op-log-store";
 
 type Op = { eventId: string; value: string };
 
-// 公開の契約(append・規則)の引数から、操作の型を得る。
+// 公開の契約(append)の引数から、操作の型を得る。
 type NewOpLogEntry<O extends { eventId: string }> = Parameters<
   OpLogStore<O, unknown>["append"]
 >[0];
-type StreamEntry<O extends { eventId: string }> = Parameters<
-  StreamRules<O, unknown>["reflects"]
->[1];
 
 // ベースは取得時点のrevisionと、保持の対象かだけを持つ。
 type Base = { revision: number; keep: boolean };
 
-const reflects = (base: Base | null, entry: StreamEntry<Op>) =>
-  entry.ackedRevision !== undefined &&
-  (base === null || entry.ackedRevision <= base.revision);
-
-// ベースに反映されていない操作(未送信、または確定済みで未反映)が残るあいだは保持する。
+// ベースが保持の対象か、操作が残るあいだは保持する。
 const rules: StreamRules<Op, Base> = {
-  reflects,
-  keeps: (base, entries) =>
-    base.keep || entries.some((e) => !reflects(base, e)),
-  isOlder: (current, incoming) => incoming.revision < current.revision,
+  keeps: (base, entries) => base.keep || entries.length > 0,
 };
 
 const STREAM = "round:r1";
-
-// 指定した開始時刻と同期の世代で取得した結果。
-function fetched(
-  base: Base | null,
-  startedAt: number,
-  generation: string | null = null,
-) {
-  return { startedAt, generation, base };
-}
 
 function entry(
   value: string,
@@ -95,7 +76,7 @@ describe("op log store", () => {
     await store.append(entry("b2", { streamId: other }));
     await store.append(entry("a3"));
     const first = await loadStreamGroup(store, STREAM, "user-1");
-    const all = (await store.loadAll("user-1")).streams;
+    const all = await store.loadAll("user-1");
 
     // Then
     const seqs = first.entries.map((e) => e.seq);
@@ -232,8 +213,8 @@ describe("op log store", () => {
     await store.append(entry("a2", { streamId: "round:a" }));
 
     // When
-    const all = (await store.loadAll("user-1")).streams;
-    const others = (await store.loadAll("user-2")).streams;
+    const all = await store.loadAll("user-1");
+    const others = await store.loadAll("user-2");
 
     // Then
     expect([...all.keys()].sort()).toEqual(["round:a", "round:b"]);
@@ -258,165 +239,105 @@ describe("op log store", () => {
     });
     const group = (store: OpLogStore<Op, Base>) =>
       loadStreamGroup(store, STREAM, "user-1");
+    const values = (entries: { operation: Op }[]) =>
+      entries.map((e) => e.operation.value);
 
-    it("commitは、ベースの保存と、反映済みの操作の削除を、1つのトランザクションで行う", async () => {
+    it("commitは、取得のベースを保存し、控えの操作だけを消して、それ以外の操作は確定済みも未確定も残す", async () => {
       // Given
       const store = newStore();
+      const covered = entry("covered");
       const confirmed = entry("confirmed");
-      const unsent = entry("unsent");
+      await store.append(covered);
       await store.append(confirmed);
-      await store.append(unsent);
+      await store.append(entry("unsent"));
       await store.ack(confirmed.eventId, 2, null);
 
       // When
-      await store.commit(STREAM, "user-1", fetched(base(2), 10));
+      await store.commit(STREAM, "user-1", base(2), [covered.eventId]);
       const stored = await group(store);
 
       // Then
-      expect(stored.base).toEqual(fetched(base(2), 10));
-      expect(stored.entries.map((e) => e.operation.value)).toEqual(["unsent"]);
+      expect(stored.base).toEqual(base(2));
+      expect(values(stored.entries)).toEqual(["confirmed", "unsent"]);
     });
 
-    it("commitは、保持の規則に当たらなければ、ベースと反映済みの操作を消す", async () => {
+    it("commitは、保存済みよりrevisionが小さいベースでも、届いたベースに置き換える。控えが空なら操作は消さない", async () => {
       // Given
       const store = newStore();
-      const reflected = entry("reflected");
-      await store.append(reflected);
-      await store.commit(STREAM, "user-1", fetched(base(1), 10));
-      await store.ack(reflected.eventId, 1, null);
+      await store.append(entry("unsent"));
+      await store.commit(STREAM, "user-1", base(5), []);
 
       // When
-      await store.commit(STREAM, "user-1", fetched(base(3, false), 20));
+      await store.commit(STREAM, "user-1", base(1), []);
       const stored = await group(store);
+
+      // Then
+      expect(stored.base).toEqual(base(1));
+      expect(values(stored.entries)).toEqual(["unsent"]);
+    });
+
+    it("commitは、保持の規則に当たらなければ、ベースと控えの操作を消し、操作が残るあいだは組を消さない", async () => {
+      // Given
+      const store = newStore();
+      const covered = entry("covered");
+      await store.append(covered);
+      await store.commit(STREAM, "user-1", base(1), []);
+      const kept = entry("kept", { streamId: "round:r2" });
+      await store.append(kept);
+
+      // When
+      await store.commit(STREAM, "user-1", base(3, false), [covered.eventId]);
+      await store.commit("round:r2", "user-1", base(3, false), []);
+      const stored = await group(store);
+      const remaining = await loadStreamGroup(store, "round:r2", "user-1");
 
       // Then
       expect(stored).toEqual({ base: undefined, entries: [] });
-    });
-
-    it("commitは、保存済みのベースより開始時刻が新しくても、revisionが古い取得では何も変えない", async () => {
-      // Given
-      const store = newStore();
-      await store.commit(STREAM, "user-1", fetched(base(2), 10));
-
-      // When
-      const before = await group(store);
-      await store.commit(STREAM, "user-1", fetched(base(1), 20));
-      const stored = await group(store);
-
-      // Then
-      expect(stored.base).toEqual(fetched(base(2), 10));
-      expect(stored).toEqual(before);
-    });
-
-    it("commitは、確定済みでベースに未反映の操作が残るあいだは、古いベースを2回受けても組を消さない", async () => {
-      // Given
-      const store = newStore();
-      const confirmed = entry("confirmed");
-      await store.append(confirmed);
-      await store.ack(confirmed.eventId, 2, null);
-
-      // When
-      await store.commit(STREAM, "user-1", fetched(base(1, false), 10));
-      await store.commit(STREAM, "user-1", fetched(base(1, false), 11));
-      const stored = await group(store);
-
-      // Then
-      expect(stored.base).toEqual(fetched(base(1, false), 11));
-      expect(stored.entries.map((e) => e.operation.value)).toEqual([
-        "confirmed",
-      ]);
-    });
-
-    it("commitは、確定済みの操作が反映された取得を受けると、組を消す", async () => {
-      // Given
-      const store = newStore();
-      const confirmed = entry("confirmed");
-      await store.append(confirmed);
-      await store.ack(confirmed.eventId, 2, null);
-      await store.commit(STREAM, "user-1", fetched(base(1, false), 10));
-      await store.commit(STREAM, "user-1", fetched(base(1, false), 11));
-
-      // When
-      await store.commit(STREAM, "user-1", fetched(base(2, false), 20));
-      const stored = await group(store);
-
-      // Then
-      expect(stored).toEqual({ base: undefined, entries: [] });
-    });
-
-    it("commitは、古い取得で新しい保存済みのベースを上書きせず、確定済みの操作を残す", async () => {
-      // Given
-      const store = newStore();
-      await store.commit(STREAM, "user-1", fetched(base(5), 20));
-      const confirmed = entry("confirmed");
-      await store.append(confirmed);
-      await store.ack(confirmed.eventId, 1, null);
-
-      // When
-      await store.commit(STREAM, "user-1", fetched(base(1), 10));
-      const stored = await group(store);
-
-      // Then
-      expect(stored.base).toEqual(fetched(base(5), 20));
-      expect(stored.entries.map((e) => e.operation.value)).toEqual([
-        "confirmed",
-      ]);
+      expect(remaining.base).toEqual(base(3, false));
+      expect(values(remaining.entries)).toEqual(["kept"]);
     });
 
     it("見つからない(null)の反映は、ベースの行を消し、印を保存しない", async () => {
       // Given
       const store = newStore();
-      await store.commit(STREAM, "user-1", fetched(base(5), 20));
+      await store.commit(STREAM, "user-1", base(5), []);
 
       // When
-      await store.commit(STREAM, "user-1", fetched(null, 30));
-      const all = (await store.loadAll("user-1")).streams;
+      await store.commit(STREAM, "user-1", null, []);
+      const all = await store.loadAll("user-1");
 
       // Then
       expect(all.has(STREAM)).toBe(false);
     });
 
-    it("見つからない(null)の反映は、確定済みの操作を全て外し、未確定の操作は残す", async () => {
+    it("見つからない(null)の反映は、控えの操作を外し、それ以外の操作は残す", async () => {
       // Given
       const store = newStore();
+      const covered = entry("covered");
       const confirmed = entry("confirmed");
+      await store.append(covered);
       await store.append(confirmed);
       await store.append(entry("unsent"));
       await store.ack(confirmed.eventId, 99, null);
-      await store.commit(STREAM, "user-1", fetched(base(1), 5));
+      await store.commit(STREAM, "user-1", base(1), []);
 
       // When
-      await store.commit(STREAM, "user-1", fetched(null, 10));
+      await store.commit(STREAM, "user-1", null, [covered.eventId]);
       const stored = await group(store);
 
       // Then
       expect(stored.base).toBeUndefined();
-      expect(stored.entries.map((e) => e.operation.value)).toEqual(["unsent"]);
-    });
-
-    it("保存済みのベースより開始時刻が古い見つからない(null)の反映は、何も変えない", async () => {
-      // Given
-      const store = newStore();
-      await store.commit(STREAM, "user-1", fetched(base(5), 20));
-
-      // When
-      await store.commit(STREAM, "user-1", fetched(null, 10));
-      const stored = await group(store);
-
-      // Then
-      expect(stored.base).toEqual(fetched(base(5), 20));
+      expect(values(stored.entries)).toEqual(["confirmed", "unsent"]);
     });
 
     it("commitの途中で失敗したら、ベースも操作も変えない", async () => {
       // Given
       const store = newStore();
-      const confirmed = entry("confirmed");
-      await store.append(confirmed);
-      await store.ack(confirmed.eventId, 1, null);
-      await store.commit(STREAM, "user-1", fetched(base(0), 10));
+      const covered = entry("covered");
+      await store.append(covered);
+      await store.commit(STREAM, "user-1", base(0), []);
       const before = await group(store);
       const failing = createIndexedDbOpLogStore<Op, Base>({
-        ...rules,
         keeps: () => {
           throw new Error("keeps");
         },
@@ -424,7 +345,7 @@ describe("op log store", () => {
 
       // When
       const error = await failing
-        .commit(STREAM, "user-1", fetched(base(5), 20))
+        .commit(STREAM, "user-1", base(5), [covered.eventId])
         .catch((e: unknown) => e);
       const after = await group(store);
 
@@ -437,82 +358,49 @@ describe("op log store", () => {
     it("ackは確定を記録するだけで、操作を消さない", async () => {
       // Given
       const store = newStore();
-      const reflected = entry("reflected");
+      const first = entry("first");
       const later = entry("later");
-      await store.append(reflected);
+      await store.append(first);
       await store.append(later);
-      await store.commit(STREAM, "user-1", fetched(base(3), 10));
+      await store.commit(STREAM, "user-1", base(3), []);
 
       // When
-      await store.ack(reflected.eventId, 3, null);
+      await store.ack(first.eventId, 3, null);
       await store.ack(later.eventId, 4, null);
       const { entries } = await group(store);
 
       // Then
       expect(entries.map((e) => [e.operation.value, e.ackedRevision])).toEqual([
-        ["reflected", 3],
+        ["first", 3],
         ["later", 4],
       ]);
     });
 
-    it("反映済みの操作は、後の操作が未反映でも、次の取得のベースとともに消える", async () => {
+    it("appendは、保存にベースの行が無い列へ、操作と同時にベースを保存する", async () => {
       // Given
       const store = newStore();
-      const reflected = entry("reflected");
-      const later = entry("later");
-      await store.append(reflected);
-      await store.append(later);
-      await store.commit(STREAM, "user-1", fetched(base(3), 10));
-      await store.ack(reflected.eventId, 3, null);
-      await store.ack(later.eventId, 4, null);
 
       // When
-      await store.commit(STREAM, "user-1", fetched(base(3), 11));
+      await store.append(entry("a"), base(1));
       const stored = await group(store);
 
       // Then
-      expect(stored.entries.map((e) => e.operation.value)).toEqual(["later"]);
+      expect(stored.base).toEqual(base(1));
+      expect(values(stored.entries)).toEqual(["a"]);
     });
 
-    it("appendは、タブのベースが保存済みより新しく、保持の規則に当たるとき、ベースも保存する", async () => {
+    it("appendは、保存にベースの行がある列では、渡されたベースで上書きせず、操作だけを保存する", async () => {
       // Given
       const store = newStore();
+      await store.commit(STREAM, "user-1", base(5), []);
 
       // When
-      await store.append(entry("a"), fetched(base(1), 10));
+      await store.append(entry("b"), base(1));
       const stored = await group(store);
 
       // Then
-      expect(stored.base).toEqual(fetched(base(1), 10));
-    });
-
-    it("appendは、タブのベースが保存済みより古いとき、ベースを保存しない", async () => {
-      // Given
-      const store = newStore();
-      await store.append(entry("a"), fetched(base(1), 10));
-
-      // When
-      await store.append(entry("b"), fetched(base(0), 5));
-      const stored = await group(store);
-
-      // Then
-      expect(stored.base?.startedAt).toBe(10);
-    });
-
-    it("appendは、保持の規則に当たらないベースでも、操作を足すと未送信が残るため、ベースを保存する", async () => {
-      // Given
-      const store = newStore();
-      const other = "round:r2";
-
-      // When
-      await store.append(
-        entry("c", { streamId: other }),
-        fetched(base(0, false), 1),
-      );
-      const stored = await loadStreamGroup(store, other, "user-1");
-
-      // Then
-      expect(stored.base).toEqual(fetched(base(0, false), 1));
+      expect(stored.base).toEqual(base(5));
+      expect(values(stored.entries)).toEqual(["b"]);
     });
 
     it("appendは、サーバーに無い(null)ベースを受けると、操作だけを保存し、ベースの行を書かない", async () => {
@@ -520,316 +408,75 @@ describe("op log store", () => {
       const store = newStore();
 
       // When
-      await store.append(entry("a"), fetched(null, 10));
+      await store.append(entry("a"), null);
       const stored = await group(store);
 
       // Then
       expect(stored.base).toBeUndefined();
-      expect(stored.entries.map((e) => e.operation.value)).toEqual(["a"]);
+      expect(values(stored.entries)).toEqual(["a"]);
     });
 
     it("loadAllは、ベースだけを持つ列と、他のユーザーのベースを分けて返す", async () => {
       // Given
       const store = newStore();
-      await store.commit("round:a", "user-1", fetched(base(1), 10));
-      await store.commit("round:b", "user-2", fetched(base(1), 10));
+      await store.commit("round:a", "user-1", base(1), []);
+      await store.commit("round:b", "user-2", base(1), []);
       await store.append(entry("x", { streamId: "round:c" }));
 
       // When
-      const all = (await store.loadAll("user-1")).streams;
+      const all = await store.loadAll("user-1");
 
       // Then
       expect([...all.keys()].sort()).toEqual(["round:a", "round:c"]);
-      expect(all.get("round:a")?.base?.base).toEqual(base(1));
-    });
-  });
-
-  describe("同期の世代", () => {
-    const G1 = "11111111-1111-4111-8111-111111111111";
-    const G2 = "22222222-2222-4222-8222-222222222222";
-    const base = (revision: number): Base => ({ revision, keep: true });
-    const group = (store: OpLogStore<Op, Base>) =>
-      loadStreamGroup(store, STREAM, "user-1");
-    const values = (entries: { operation: Op }[]) =>
-      entries.map((e) => e.operation.value);
-
-    // 利用者の1つの列に、今の世代のベース、確定済みの操作(ベースに未反映と、revisionの無い確定)、未送信の操作を置く。
-    async function seedStream(
-      store: OpLogStore<Op, Base>,
-      streamId: string,
-      userId: string | null,
-      generation: string | null = null,
-    ) {
-      const unreflected = entry("unreflected", { streamId, userId });
-      const withoutRevision = entry("without-revision", { streamId, userId });
-      if (userId !== null) {
-        await store.commit(streamId, userId, fetched(base(1), 10, generation));
-      }
-      await store.append(unreflected);
-      await store.append(withoutRevision);
-      await store.append(entry("unsent", { streamId, userId }));
-      await store.ack(unreflected.eventId, 5, null);
-      await store.ack(withoutRevision.eventId, null, null);
-    }
-
-    it.each([
-      { from: null, to: G1 },
-      { from: G1, to: G2 },
-    ])(
-      "利用者の世代が$fromから$toへ変わると、全ての列の確定済みの操作(revisionが0の確定を含む)だけが消え、未送信とベースは残る",
-      async ({ from, to }) => {
-        // Given
-        const store = newStore();
-        if (from !== null) await store.adoptSyncGeneration("user-1", from);
-        await seedStream(store, STREAM, "user-1", from);
-        await seedStream(store, "round:r2", "user-1", from);
-        const before = await group(store);
-
-        // When
-        await store.adoptSyncGeneration("user-1", to);
-        const after = await store.loadAll("user-1");
-
-        // Then
-        expect(before.entries.map((e) => e.ackedRevision)).toEqual([
-          5,
-          0,
-          undefined,
-        ]);
-        expect(after.generation).toBe(to);
-        expect([...after.streams.keys()].sort()).toEqual([STREAM, "round:r2"]);
-        for (const stored of after.streams.values()) {
-          expect(values(stored.entries)).toEqual(["unsent"]);
-          expect(stored.base).toEqual(fetched(base(1), 10, from));
-        }
-      },
-    );
-
-    it("同じ世代をもう一度取り込んでも、その世代で確定した操作を含め、何も変わらない", async () => {
-      // Given
-      const store = newStore();
-      await store.adoptSyncGeneration("user-1", G1);
-      await seedStream(store, STREAM, "user-1", G1);
-      const before = await store.loadAll("user-1");
-
-      // When
-      await store.adoptSyncGeneration("user-1", G1);
-      const after = await store.loadAll("user-1");
-
-      // Then
-      expect(after).toEqual(before);
-      expect(after.streams.get(STREAM)?.entries).toHaveLength(3);
+      expect(all.get("round:a")?.base).toEqual(base(1));
     });
 
-    it("世代を取り込んでも、別の利用者と利用者なしの操作、ベース、世代は変わらない", async () => {
+    it("loadAllは、開始時刻と世代を持つ以前の版のベースの行を、ベースの欄のとおりに読み、書き換えない", async () => {
       // Given
-      const store = newStore();
-      await store.adoptSyncGeneration("user-2", G1);
-      await seedStream(store, STREAM, "user-1");
-      await seedStream(store, STREAM, "user-2", G1);
-      await seedStream(store, STREAM, null);
-      const other = await store.loadAll("user-2");
-      const anonymous = await store.loadAll(null);
-
-      // When
-      await store.adoptSyncGeneration("user-1", G2);
-
-      // Then
-      expect(await store.loadAll("user-2")).toEqual(other);
-      expect(await store.loadAll(null)).toEqual(anonymous);
-      expect(other.generation).toBe(G1);
-      expect(anonymous.generation).toBeNull();
-    });
-
-    it("世代の書き換えが途中で失敗したら、世代も操作もベースも取り込みの前のまま残る", async () => {
-      // Given
-      const store = newStore();
-      await seedStream(store, STREAM, "user-1");
-      const before = await store.loadAll("user-1");
-      // 確定済みの操作の削除の後の、世代の行の書き込みで失敗させる。
-      vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
-        throw new Error("put");
-      });
-
-      // When
-      const error = await store
-        .adoptSyncGeneration("user-1", G1)
-        .catch((e: unknown) => e);
-      vi.restoreAllMocks();
-
-      // Then
-      expect((error as Error).message).toBe("put");
-      expect(await store.loadAll("user-1")).toEqual(before);
-    });
-
-    it.each([
-      { first: "loadAll", generation: null, count: 3 },
-      { first: "adopt", generation: G1, count: 1 },
-    ])(
-      "別の接続の世代の取り込みと読み出しが重なっても($firstが先)、同じ時点の世代と組を返す",
-      async ({ first, generation, count }) => {
-        // Given
-        const reader = newStore();
-        const writer = newStore();
-        await seedStream(writer, STREAM, "user-1");
-        await reader.loadAll("user-1");
-
-        // When
-        const adopt = () => writer.adoptSyncGeneration("user-1", G1);
-        const adopted = first === "adopt" ? adopt() : undefined;
-        const reading = reader.loadAll("user-1");
-        await Promise.all([adopted ?? adopt(), reading]);
-        const result = await reading;
-
-        // Then
-        expect(result.generation).toBe(generation);
-        expect(result.streams.get(STREAM)?.entries).toHaveLength(count);
-      },
-    );
-
-    it("世代だけを持つ利用者は、列の無い組と今の世代を返し、世代の行を列にしない", async () => {
-      // Given
-      const store = newStore();
-      await store.adoptSyncGeneration("user-1", G1);
-
-      // When
-      const result = await store.loadAll("user-1");
-
-      // Then
-      expect(result).toEqual({ streams: new Map(), generation: G1 });
-    });
-
-    it("同じversionのDBの、世代の欄の無い行は、世代がnullのベースと操作として読み、消さない", async () => {
-      // Given
-      // 世代を持たない版が作った保存を、今と同じversionの形で直接置く。
       await newStore().loadAll("user-1");
       const database = await openDB("aims-sync");
-      await database.add("ops", {
-        ...entry("confirmed"),
-        ackedRevision: 2,
-      });
-      await database.add("ops", entry("unsent"));
-      await database.put("bases", {
+      const legacy = {
         userId: "user-1",
         streamId: STREAM,
         startedAt: 10,
+        generation: "11111111-1111-4111-8111-111111111111",
         base: base(1),
-      });
+      };
+      await database.put("bases", legacy);
+      await database.add("ops", { ...entry("confirmed"), ackedRevision: 2 });
+      await database.add("ops", entry("unsent"));
+
+      // When
+      const stored = await group(newStore());
+      const row = await database.get("bases", ["user-1", STREAM]);
       database.close();
 
-      // When
-      const result = await newStore().loadAll("user-1");
-
       // Then
-      expect(result.generation).toBeNull();
-      expect(result.streams.get(STREAM)?.base).toEqual(fetched(base(1), 10));
-      expect(values(result.streams.get(STREAM)?.entries ?? [])).toEqual([
-        "confirmed",
-        "unsent",
-      ]);
+      expect(stored.base).toEqual(base(1));
+      expect(values(stored.entries)).toEqual(["confirmed", "unsent"]);
+      expect(row).toEqual(legacy);
     });
 
-    it("今の世代で取得した結果は、その世代のまま保存し、開始時刻とrevisionの古い取得は受け付けない", async () => {
+    it("loadAllは、ベースの欄が無い以前の版の世代の行を列として返さず、ほかの列は読め、行は消えない", async () => {
       // Given
       const store = newStore();
-      await store.adoptSyncGeneration("user-1", G1);
+      await store.commit(STREAM, "user-1", base(1), []);
+      const database = await openDB("aims-sync");
+      const generationRow = {
+        userId: "user-1",
+        streamId: "sync-generation",
+        generation: "11111111-1111-4111-8111-111111111111",
+      };
+      await database.put("bases", generationRow);
 
       // When
-      await store.commit(STREAM, "user-1", fetched(base(2), 10, G1));
-      await store.commit(STREAM, "user-1", fetched(base(1), 20, G1));
-      await store.commit(STREAM, "user-1", fetched(base(3), 5, G1));
-      const stored = await group(store);
+      const all = await store.loadAll("user-1");
+      const row = await database.get("bases", ["user-1", "sync-generation"]);
+      database.close();
 
       // Then
-      expect(stored.base).toEqual(fetched(base(2), 10, G1));
-    });
-
-    it("appendは、保存にベースの無い列へ、開始時刻が新しくても古い世代のベースを書かず、操作だけを保存する", async () => {
-      // Given
-      const store = newStore();
-      await store.adoptSyncGeneration("user-1", G2);
-
-      // When
-      await store.append(entry("a"), fetched(base(20), 20, G1));
-      const stored = await group(store);
-
-      // Then
-      expect(stored.base).toBeUndefined();
-      expect(values(stored.entries)).toEqual(["a"]);
-    });
-
-    it("appendは、開始時刻が新しくても古い世代のベースで、今の世代のベースを上書きしない", async () => {
-      // Given
-      const store = newStore();
-      await store.adoptSyncGeneration("user-1", G2);
-      await store.commit(STREAM, "user-1", fetched(base(10), 10, G2));
-
-      // When
-      await store.append(entry("a"), fetched(base(20), 20, G1));
-      const stored = await group(store);
-
-      // Then
-      expect(stored.base).toEqual(fetched(base(10), 10, G2));
-      expect(values(stored.entries)).toEqual(["a"]);
-    });
-
-    it.each([
-      { result: "ベース", incoming: base(20) },
-      { result: "見つからない(null)", incoming: null },
-    ])(
-      "古い世代で取得した結果($result)は、開始時刻とrevisionが新しくても、ベースも操作も変えない",
-      async ({ incoming }) => {
-        // Given
-        const store = newStore();
-        await store.adoptSyncGeneration("user-1", G2);
-        await seedStream(store, STREAM, "user-1", G2);
-        await store.commit(STREAM, "user-1", fetched(base(10), 10, G2));
-        const before = await store.loadAll("user-1");
-
-        // When
-        await store.commit(STREAM, "user-1", fetched(incoming, 20, G1));
-
-        // Then
-        expect(await store.loadAll("user-1")).toEqual(before);
-        expect(before.streams.get(STREAM)?.base).toEqual(
-          fetched(base(10), 10, G2),
-        );
-        expect(before.streams.get(STREAM)?.entries).not.toHaveLength(0);
-      },
-    );
-
-    it("今の世代の見つからない(null)結果は、古い世代のベースと確定済みの操作を消し、未送信だけを残し、開き直してもベースが戻らない", async () => {
-      // Given
-      const store = newStore();
-      await store.adoptSyncGeneration("user-1", G1);
-      await store.commit(STREAM, "user-1", fetched(base(10), 10, G1));
-      await store.adoptSyncGeneration("user-1", G2);
-      const confirmed = entry("confirmed");
-      await store.append(confirmed);
-      await store.append(entry("unsent"));
-      await store.ack(confirmed.eventId, 99, null);
-
-      // When
-      await store.commit(STREAM, "user-1", fetched(null, 20, G2));
-      const reopened = await group(newStore());
-
-      // Then
-      expect(reopened.base).toBeUndefined();
-      expect(values(reopened.entries)).toEqual(["unsent"]);
-    });
-
-    it("保存のベースが古い世代なら、今の世代で取得した小さいrevisionのベースに置き換える", async () => {
-      // Given
-      const store = newStore();
-      await store.adoptSyncGeneration("user-1", G1);
-      await store.commit(STREAM, "user-1", fetched(base(10), 10, G1));
-      await store.adoptSyncGeneration("user-1", G2);
-
-      // When
-      await store.commit(STREAM, "user-1", fetched(base(1), 20, G2));
-      const stored = await group(store);
-
-      // Then
-      expect(stored.base).toEqual(fetched(base(1), 20, G2));
+      expect([...all.keys()]).toEqual([STREAM]);
+      expect(row).toEqual(generationRow);
     });
   });
 
@@ -843,16 +490,16 @@ describe("op log store", () => {
       await store.append(entry("mine-2", { streamId: "round:r2" }));
       await store.append(entry("other-user", { userId: "user-2" }));
       await store.append(entry("signed-out", { userId: null }));
-      await store.commit("round:r3", "user-1", fetched(base(1), 10));
-      await store.commit("round:r3", "user-2", fetched(base(1), 10));
+      await store.commit("round:r3", "user-1", base(1), []);
+      await store.commit("round:r3", "user-2", base(1), []);
 
       // When
       await store.erase("user-1");
 
       // Then
-      const mine = (await store.loadAll("user-1")).streams;
-      const other = (await store.loadAll("user-2")).streams;
-      const anonymous = (await store.loadAll(null)).streams;
+      const mine = await store.loadAll("user-1");
+      const other = await store.loadAll("user-2");
+      const anonymous = await store.loadAll(null);
       expect(mine.size).toBe(0);
       expect(other.get(STREAM)?.entries.map((e) => e.operation.value)).toEqual([
         "other-user",
@@ -861,29 +508,6 @@ describe("op log store", () => {
       expect(
         anonymous.get(STREAM)?.entries.map((e) => e.operation.value),
       ).toEqual(["signed-out"]);
-    });
-
-    it("指定した利用者の同期の世代も消し、他の利用者の世代は残す", async () => {
-      // Given
-      const store = newStore();
-      const generation = "11111111-1111-4111-8111-111111111111";
-      await store.adoptSyncGeneration("user-1", generation);
-      await store.adoptSyncGeneration("user-2", generation);
-      await store.commit(
-        "round:r3",
-        "user-1",
-        fetched(base(1), 10, generation),
-      );
-
-      // When
-      await store.erase("user-1");
-
-      // Then
-      expect(await store.loadAll("user-1")).toEqual({
-        streams: new Map(),
-        generation: null,
-      });
-      expect((await store.loadAll("user-2")).generation).toBe(generation);
     });
 
     it("消す行が無くても失敗しない", async () => {
@@ -896,7 +520,7 @@ describe("op log store", () => {
 
       // Then
       await expect(erasing).resolves.toBeUndefined();
-      expect((await store.loadAll("user-2")).streams.size).toBe(1);
+      expect((await store.loadAll("user-2")).size).toBe(1);
     });
 
     it("消去の後に同じ利用者のIDで追記された行(別のタブの追記)は、別の利用者から読めない", async () => {
@@ -909,16 +533,16 @@ describe("op log store", () => {
       await store.append(entry("late-from-other-tab"));
 
       // Then
-      expect((await store.loadAll("user-2")).streams.size).toBe(0);
-      expect((await store.loadAll(null)).streams.size).toBe(0);
+      expect((await store.loadAll("user-2")).size).toBe(0);
+      expect((await store.loadAll(null)).size).toBe(0);
     });
 
     it("ベースの消去が失敗したとき、トランザクションを取り消し、操作もベースも一部だけが消えた状態にならない", async () => {
       // Given
       const store = newStore();
       await store.append(entry("mine"));
-      await store.commit("round:r3", "user-1", fetched(base(1), 10));
-      const before = (await store.loadAll("user-1")).streams;
+      await store.commit("round:r3", "user-1", base(1), []);
+      const before = await store.loadAll("user-1");
       const remove = IDBObjectStore.prototype.delete;
       vi.spyOn(IDBObjectStore.prototype, "delete").mockImplementation(function (
         this: IDBObjectStore,
@@ -934,7 +558,7 @@ describe("op log store", () => {
 
       // Then
       expect((error as Error).message).toBe("bases");
-      expect((await store.loadAll("user-1")).streams).toEqual(before);
+      expect(await store.loadAll("user-1")).toEqual(before);
     });
   });
 
@@ -985,11 +609,7 @@ describe("op log store", () => {
       // When
       const store = newStore();
       await store.append(entry("a"));
-      await store.commit(
-        STREAM,
-        "user-1",
-        fetched({ revision: 1, keep: true }, 10),
-      );
+      await store.commit(STREAM, "user-1", { revision: 1, keep: true }, []);
       const reloaded = await loadStreamGroup(store, STREAM, "user-1");
       const database = await openDB("aims-sync");
       const names = Array.from(database.objectStoreNames).sort();
@@ -997,7 +617,7 @@ describe("op log store", () => {
 
       // Then
       expect(reloaded.entries.map((e) => e.operation.value)).toEqual(["a"]);
-      expect(reloaded.base?.startedAt).toBe(10);
+      expect(reloaded.base).toEqual({ revision: 1, keep: true });
       expect(names).toEqual(["bases", "ops"]);
     });
 

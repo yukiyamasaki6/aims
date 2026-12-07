@@ -1,18 +1,7 @@
 import type { Tables } from "@/types/supabase";
 import type { RoundConfig } from "./round-config";
 import type { Distance, RoundOwner, Shot } from "./scorecard-types";
-import { cellOfShot, shotCellKey } from "./shot-cell";
 import type { RoundStatus, SyncOperation } from "./sync-events";
-
-// 対象ごとに、サーバーが確定した最新のrevision。取り消した矢と無効化した距離の行も含む。
-// 画面を開く前に確定した操作が、取得に反映済みかを判定する。
-export type RoundRevisions = {
-  round: number;
-  // 距離IDごと。
-  distances: Record<string, number>;
-  // マスの鍵(`shotCellKey`)ごと。
-  shots: Record<string, number>;
-};
 
 // サーバーのテーブルの行の形。各行は削除済みの印(`disabled`)を持つ。時刻は端末が持たない。
 // rounds行。
@@ -119,7 +108,8 @@ export function selectRoundState(tables: RoundTables): RoundState {
   };
 }
 
-// サーバーから取得した、1つのラウンドの行。取り消した矢と無効化した距離の行も含み、対象ごとにrevisionを持つ。
+// サーバーから取得した、1つのラウンドの行。取り消した矢と無効化した距離の行も含む。
+// ラウンドの`revision`は、1回の取得の中で重なった行をまとめるために使う(`newestById`)。
 // 列の型は生成型から導く。`status`だけ、生成型が`string`のため状態の型で絞る。
 type ServerShot = Pick<
   Tables<"shots">,
@@ -129,7 +119,6 @@ type ServerShot = Pick<
   | "score_str"
   | "score_int"
   | "shot_number"
-  | "revision"
   | "disabled_at"
 >;
 type ServerDistance = Pick<
@@ -141,7 +130,6 @@ type ServerDistance = Pick<
   | "arrows_per_end"
   | "target_face_id"
   | "is_marked"
-  | "revision"
   | "disabled_at"
 > & { shots: ServerShot[] };
 type ServerOwner = Pick<
@@ -172,35 +160,23 @@ function ownersInJoinOrder(owners: readonly ServerOwner[]): RoundOwner[] {
     }));
 }
 
-// 取得した行から、端末に持つベース(表と、対象ごとのrevision)を作る。`userId`が所有者でなければ読むだけにする。無効化した距離と、その矢は表に入れない。取り消した矢の行は、削除済みの印を付けて残す。
+// 取得した行から、端末に持つベース(表)を作る。`userId`が所有者でなければ読むだけにする。無効化した距離と、その矢は表に入れない。取り消した矢の行は、削除済みの印を付けて残す。
 // 戻りは、`round-base.ts`の`RoundBaseRecord`と同じ構造である(`round-base.ts`がこのファイルを参照するため、型の名前では書かない)。
 export function baseOfServerRound(
   round: ServerRound,
   userId: string,
 ): {
   tables: RoundTables;
-  revisions: RoundRevisions;
 } {
-  const revisions: RoundRevisions = {
-    round: round.revision,
-    distances: {},
-    shots: {},
-  };
   const owners = ownersInJoinOrder(round.owners);
   const distances: DistanceRow[] = [];
   const shots: ShotRow[] = [];
   for (const row of round.distances) {
-    const { shots: shotRows, revision, disabled_at, ...distance } = row;
-    revisions.distances[distance.id] = revision;
+    const { shots: shotRows, disabled_at, ...distance } = row;
     const distanceLive = disabled_at === null;
     if (distanceLive) distances.push({ ...distance, disabled: false });
     for (const shotRow of shotRows) {
-      const {
-        revision: shotRevision,
-        disabled_at: shotDisabledAt,
-        ...shot
-      } = shotRow;
-      revisions.shots[shotCellKey(cellOfShot(shot))] = shotRevision;
+      const { disabled_at: shotDisabledAt, ...shot } = shotRow;
       if (distanceLive) {
         shots.push({ ...shot, disabled: shotDisabledAt !== null });
       }
@@ -223,6 +199,5 @@ export function baseOfServerRound(
       distances,
       shots,
     },
-    revisions,
   };
 }

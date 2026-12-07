@@ -38,7 +38,6 @@ function serverRound(
         arrows_per_end: 3,
         target_face_id: "face-1",
         is_marked: true,
-        revision: 1,
         disabled_at: null,
         shots,
       },

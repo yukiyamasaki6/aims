@@ -73,12 +73,10 @@ const fetchedWithCancelledShot: ServerRound = {
       arrows_per_end: 3,
       target_face_id: "face-1",
       is_marked: true,
-      revision: 1,
       disabled_at: null,
       shots: [
         {
           ...shot("d-a", 1, 1, "8", 8, 2),
-          revision: 2,
           disabled_at: "2026-09-15T00:00:00Z",
         },
       ],

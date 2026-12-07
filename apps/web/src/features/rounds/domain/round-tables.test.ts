@@ -187,23 +187,21 @@ describe("baseOfServerRound", () => {
     distances: [
       {
         ...distance("d-1", "a"),
-        revision: 2,
         disabled_at: null,
         shots: [
-          { ...rowShot("d-1", 1), revision: 5, disabled_at: null },
-          { ...rowShot("d-1", 2, 2), revision: 6, disabled_at: "2026-09-16" },
+          { ...rowShot("d-1", 1), disabled_at: null },
+          { ...rowShot("d-1", 2, 2), disabled_at: "2026-09-16" },
         ],
       },
       {
         ...distance("d-2", "b"),
-        revision: 4,
         disabled_at: "2026-09-16",
-        shots: [{ ...rowShot("d-2", 1), revision: 7, disabled_at: null }],
+        shots: [{ ...rowShot("d-2", 1), disabled_at: null }],
       },
     ],
   };
 
-  it("無効化した距離(その矢を含む)を表に入れず、取り消した矢は射手を保つ削除済みの行にし、全ての行のrevisionをマスの鍵で集める", () => {
+  it("無効化した距離(その矢を含む)を表に入れず、取り消した矢は射手を保つ削除済みの行にする", () => {
     // Given
 
     // When
@@ -221,11 +219,6 @@ describe("baseOfServerRound", () => {
       ["d-1:1:1", 1, false],
       ["d-1:2:1", 2, true],
     ]);
-    expect(result.revisions).toEqual({
-      round: 3,
-      distances: { "d-1": 2, "d-2": 4 },
-      shots: { "d-1:1:1": 5, "d-1:2:1": 6, "d-2:1:1": 7 },
-    });
   });
 
   it("所有者を、加わった順(同時は利用者ID順)に、番号の無い所有者と名前の無い所有者も含めて表に入れる", () => {
@@ -271,7 +264,7 @@ describe("baseOfServerRound", () => {
     },
   );
 
-  it("ラウンドの設定と状態を表に入れ、行からrevisionと削除の印を落とす", () => {
+  it("ラウンドの設定と状態を表に入れ、行から削除の印を落とす", () => {
     // Given
 
     // When
@@ -317,14 +310,12 @@ describe("取得した取り消し済みの矢", () => {
     distances: [
       {
         ...origin,
-        revision: 1,
         disabled_at: null,
         shots: [
-          { ...shot("d-1", 1), revision: 1, disabled_at: null },
+          { ...shot("d-1", 1), disabled_at: null },
           {
             ...shot("d-1", 2),
             shooter_number: 2,
-            revision: 2,
             disabled_at: "2026-09-16",
           },
         ],
@@ -343,7 +334,7 @@ describe("取得した取り消し済みの矢", () => {
         [
           "round-1",
           {
-            base: { startedAt: 1, generation: null, base },
+            base,
             operations: [],
           } as never,
         ],

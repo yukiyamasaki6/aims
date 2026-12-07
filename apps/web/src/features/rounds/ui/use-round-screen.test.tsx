@@ -58,20 +58,17 @@ describe("useRoundScreen", () => {
 });
 
 // 記録、窓口、取り直しは実物(端末の保存はメモリ)で、DBの取得だけを差し替える。
-describe("端末の同期の世代が変わる、表示中の保存に無い完了のラウンド", () => {
-  const generation = "11111111-1111-4111-8111-111111111111";
-  const completed = (name: string, round: number) =>
-    roundBase({ name, status: "completed", revisions: { round } });
+describe("サーバーが戻った後の、表示中の完了のラウンド", () => {
+  const completed = (name: string) => roundBase({ name, status: "completed" });
 
-  // 完了のラウンドを取得して表示した後、サーバーの世代が変わった詳細。
+  // 完了のラウンドを取得して表示した後、サーバーが戻った詳細。
   async function shownBeforeRecovery() {
     const tab = createTestRounds({ savedFaces: seedTargetFaces() });
     await tab.hub.ready();
     tab.fetching.fetchRoundDetail.mockResolvedValue({
       status: "ok",
       data: {
-        base: completed("復旧の前", 10),
-        startedAt: 10,
+        base: completed("復旧の前"),
         userId: "user-1",
       },
     });
@@ -83,10 +80,6 @@ describe("端末の同期の世代が変わる、表示中の保存に無い完�
       ),
     });
     await waitFor(() => expect(screen.result.current.view.status).toBe("ok"));
-    tab.fetching.fetchSyncGeneration.mockResolvedValue({
-      status: "ok",
-      data: generation,
-    });
     const shownName = () => {
       const { view } = screen.result.current;
       return view.status === "ok"
@@ -100,10 +93,9 @@ describe("端末の同期の世代が変わる、表示中の保存に無い完�
           rounds: new Map(
             rounds.map(([id, name]) => [
               id,
-              { base: completed(name, 1), startedAt: 20, userId: "user-1" },
+              { base: completed(name), userId: "user-1" },
             ]),
           ),
-          startedAt: 20,
           userId: "user-1",
         },
       });
@@ -118,7 +110,7 @@ describe("端末の同期の世代が変わる、表示中の保存に無い完�
     },
     { result: "返らなければ削除済み", rounds: [], shown: "not-found" },
   ] satisfies { result: string; rounds: [string, string][]; shown: string }[])(
-    "一括の取り直しで、小さいrevisionでも表示が変わる($result)",
+    "一括の取り直しで、サーバーの内容に表示が変わる($result)",
     async ({ rounds, shown }) => {
       // Given
       const detail = await shownBeforeRecovery();
@@ -155,14 +147,14 @@ describe("端末の同期の世代が変わる、表示中の保存に無い完�
   });
 });
 
-describe("所有者の番号を外した書き戻しの後の、表示中のラウンド(同期の世代は同じ)", () => {
+describe("所有者の番号を外した書き戻しの後の、表示中のラウンド", () => {
   it("取り直すと、外れた所有者の番号と消えた矢を表示し、未送信の変更を残す", async () => {
     // Given
     const tab = createTestRounds({ savedFaces: seedTargetFaces() });
     await tab.hub.ready();
     tab.fetching.fetchRoundDetail.mockResolvedValue({
       status: "ok",
-      data: { base: baseBeforeWriteback(), startedAt: 10, userId: "user-1" },
+      data: { base: baseBeforeWriteback(), userId: "user-1" },
     });
     const screen = renderHook(() => useRoundScreen(ID), {
       wrapper: ({ children }: { children: ReactNode }) => (
@@ -197,9 +189,8 @@ describe("所有者の番号を外した書き戻しの後の、表示中のラ�
       status: "ok",
       data: {
         rounds: new Map([
-          [ID, { base: baseAfterWriteback(), startedAt: 20, userId: "user-1" }],
+          [ID, { base: baseAfterWriteback(), userId: "user-1" }],
         ]),
-        startedAt: 20,
         userId: "user-1",
       },
     });
@@ -224,7 +215,6 @@ describe("所有者の番号を外した書き戻しの後の、表示中のラ�
       ],
       shots: [1],
     });
-    expect(tab.hub.syncGeneration()).toBeNull();
     expect(
       tab.hub.record(roundStreamId(ID)).items.map((item) => item.eventId),
     ).toEqual(["unsent"]);

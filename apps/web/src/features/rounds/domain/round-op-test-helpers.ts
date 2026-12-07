@@ -1,6 +1,6 @@
 import type { RoundBaseRecord } from "./round-base";
 import type { RoundConfig } from "./round-config";
-import type { RoundRevisions, RoundTables } from "./round-tables";
+import type { RoundTables } from "./round-tables";
 import type { Distance, RoundOwner, Shot } from "./scorecard-types";
 import type { RoundStatus, SyncOperation } from "./sync-events";
 
@@ -139,7 +139,7 @@ export function roundTablesFromServer(fetched: {
   };
 }
 
-// 取得したベース。ラウンドの状態と、対象ごとのrevision。
+// 取得したベース。ラウンドの状態。
 export function roundBase(
   overrides: {
     status?: "in_progress" | "completed";
@@ -147,7 +147,6 @@ export function roundBase(
     distances?: Distance[];
     shots?: Shot[];
     owners?: RoundOwner[];
-    revisions?: Partial<RoundRevisions>;
   } = {},
 ): RoundBaseRecord {
   return {
@@ -163,6 +162,5 @@ export function roundBase(
       shots: overrides.shots ?? [],
       owners: overrides.owners,
     }),
-    revisions: { round: 1, distances: {}, shots: {}, ...overrides.revisions },
   };
 }

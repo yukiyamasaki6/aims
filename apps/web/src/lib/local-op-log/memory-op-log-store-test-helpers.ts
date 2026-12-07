@@ -2,9 +2,7 @@ import type {
   OpBase,
   OpLogEntry,
   OpLogStore,
-  StreamBase,
   StreamGroup,
-  StreamRules,
 } from "./contract/op-log-store";
 
 export type MemoryOpLogStore<Op extends OpBase, Base> = OpLogStore<Op, Base> & {
@@ -20,14 +18,14 @@ function removeRows<Row>(rows: Row[], matches: (row: Row) => boolean) {
 }
 
 // 端末の保存の代わりに、2つのハブが共有できるメモリの保存先。
-// 実物(IndexedDB)の全ての規則は持たず、取得の反映は「今の同期の世代で取得した新しい結果だけを採り、反映済みの行を消す」までを、
-// 同期の世代の取り込みは「確定済みの行を消し、利用者の今の世代を替える」までを再現する。
-export function createMemoryOpLogStore<Op extends OpBase, Base>(
-  rules: Pick<StreamRules<Op, Base>, "reflects">,
-): MemoryOpLogStore<Op, Base> {
+// 実物(IndexedDB)と同じ意味で、追記に添えたベースを「列のベースが無いときだけ」保存し、取得の反映は「控えの操作を消し、ベースを置き換える(nullは消す)」までを再現する。
+// 保持の規則は持たない(保持の規則に当たらない組を消す動きは、実物の保存を使うテストが確かめる)。
+export function createMemoryOpLogStore<
+  Op extends OpBase,
+  Base,
+>(): MemoryOpLogStore<Op, Base> {
   const rows: OpLogEntry<Op>[] = [];
-  const bases = new Map<string, StreamBase<Base>>();
-  const generations = new Map<string, string | null>();
+  const bases = new Map<string, Base>();
   let seq = 0;
 
   const groupOf = (
@@ -42,9 +40,13 @@ export function createMemoryOpLogStore<Op extends OpBase, Base>(
 
   return {
     rows,
-    async append(entry) {
+    async append(entry, base) {
       seq += 1;
       rows.push({ ...entry, seq });
+      const key = `${entry.userId}/${entry.streamId}`;
+      if (base && entry.userId !== null && !bases.has(key)) {
+        bases.set(key, base);
+      }
       return seq;
     },
     async loadAll(userId) {
@@ -60,34 +62,22 @@ export function createMemoryOpLogStore<Op extends OpBase, Base>(
           all.set(streamId, groupOf(streamId, userId));
         }
       }
-      const generation = generations.get(String(userId)) ?? null;
-      return { streams: all, generation };
+      return all;
     },
-    async adoptSyncGeneration(userId, generation) {
-      if (generation === (generations.get(userId) ?? null)) return;
+    async commit(streamId, userId, base, covered) {
+      const key = `${userId}/${streamId}`;
       removeRows(
         rows,
-        (row) => row.userId === userId && row.ackedRevision !== undefined,
+        (row) =>
+          row.streamId === streamId &&
+          row.userId === userId &&
+          covered.includes(row.eventId),
       );
-      generations.set(userId, generation);
-    },
-    async commit(streamId, userId, fetched) {
-      const { startedAt, base } = fetched;
-      if (fetched.generation !== (generations.get(userId) ?? null)) return;
-      const key = `${userId}/${streamId}`;
-      const stored = bases.get(key);
-      const newer = stored !== undefined && stored.startedAt > startedAt;
-      const adopted = newer ? stored : fetched;
-      const reflected = new Set(
-        groupOf(streamId, userId).entries.filter((row) =>
-          rules.reflects(adopted.base, row),
-        ),
-      );
-      removeRows(rows, (row) => reflected.has(row));
-      if (newer) return;
-      // nullは印を保存せず、ベースの行を消す(未送信の操作は残る)。
-      if (base === null) bases.delete(key);
-      else bases.set(key, adopted);
+      if (base === null) {
+        bases.delete(key);
+        return;
+      }
+      bases.set(key, base);
     },
     async ack(eventId, revision, appliedFields) {
       const row = rows.find((candidate) => candidate.eventId === eventId);
@@ -107,7 +97,6 @@ export function createMemoryOpLogStore<Op extends OpBase, Base>(
       for (const key of [...bases.keys()]) {
         if (key.startsWith(`${userId}/`)) bases.delete(key);
       }
-      generations.delete(userId);
     },
   };
 }

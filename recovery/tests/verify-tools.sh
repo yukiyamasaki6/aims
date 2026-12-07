@@ -152,10 +152,9 @@ done
 # ---- 復旧用のシェルを動かす環境 ----
 # 使い捨てのDB。
 "$real_psql" "$server_url" -X -q -v ON_ERROR_STOP=1 -c "create database $scratch_database" >/dev/null
-# 書き込みを確かめる1行の表と、空のプロジェクトとして読まれる表(利用者、セッション、同期世代、Vault)。
+# 書き込みを確かめる1行の表と、空のプロジェクトとして読まれる表(利用者、セッション、Vault)。
 scratch_psql -q -c "create schema auth" -c "create table auth.users (id uuid primary key)" \
   -c "create table auth.sessions (id uuid primary key)" -c "create table auth.refresh_tokens (id bigint primary key)" \
-  -c "create table public.sync_generation (id boolean primary key default true, generation uuid not null, created_at timestamptz not null default now())" \
   -c "create schema vault" \
   -c "create table vault.secrets (id uuid primary key default gen_random_uuid(), name text unique, secret text)" \
   -c "create view vault.decrypted_secrets as select id, name, secret as decrypted_secret from vault.secrets" \
@@ -268,7 +267,7 @@ HANDLER
   : >"$work/scene/npx.stdin"
   # DBへ書き込む場面だけ、使い捨てのDBの行を初めの状態に戻す。
   if [[ ${2-} == db ]]; then
-    scratch_psql -q -c "truncate vault.secrets, public.sync_generation, auth.users, auth.sessions, auth.refresh_tokens" \
+    scratch_psql -q -c "truncate vault.secrets, auth.users, auth.sessions, auth.refresh_tokens" \
       -c "update public.verify_tools_rows set value = 'before'" >/dev/null
   fi
   echo "== $scene_name"
@@ -1069,12 +1068,12 @@ if scene "Vault: 中止の後に別のIDでやり直すと、中止したプロ�
   check "$scene_name: 中止したプロジェクトへ接続せず、別のIDへ1回書き込む" "$before:1" "$(ref_calls "$new_ref"):$(psql_writes "$second_new_ref")"
 fi
 
-if scene "切り替え: 新しいプロジェクトを作り直すと、前のプロジェクトの完了(Vault、復元、再同期)を済みとみなさず、最初の旧本番を残す" db; then
+if scene "切り替え: 新しいプロジェクトを作り直すと、前のプロジェクトの完了(Vault、復元、セッションの消去)を済みとみなさず、最初の旧本番を残す" db; then
   begin_switch
   state_put VAULT_DONE "$new_ref"
   do_switch
-  run 'recovery resync new'
-  expect_ok "最初の新しいプロジェクトの再同期"
+  run 'recovery clear-sessions'
+  expect_ok "最初の新しいプロジェクトのセッションの消去"
   # 前の新しいプロジェクトが残っている間に、作り直したプロジェクトの値を入れ、Vaultを写す。
   enter_second
   check_contains "$scene_name: 前のIDを示す" "$new_ref" "$run_output"
@@ -1098,9 +1097,9 @@ if scene "切り替え: 新しいプロジェクトを作り直すと、前の�
   check "$scene_name: restore new は、作り直したプロジェクトへmigrationを適用する" 1 "$(db_pushes "$second_new_ref")"
   do_switch "$second_new_ref"
   check "$scene_name: 2回目の切り替えの後も、旧本番は最初のID" "PROD_REF=$second_new_ref OLD_PROD_REF=$prod_ref" "$(state_lines PROD_REF OLD_PROD_REF)"
-  run 'recovery resync new'
-  expect_ok "作り直した後の再同期"
-  check "$scene_name: resync new は、作り直したプロジェクトへ書き込む" 2 "$(psql_writes "$second_new_ref")"
+  run 'recovery clear-sessions'
+  expect_ok "作り直した後のセッションの消去"
+  check "$scene_name: clear-sessions は、作り直したプロジェクトへ書き込む" 2 "$(psql_writes "$second_new_ref")"
 fi
 
 if scene "戻し: mainが最初の旧本番へ戻ると、cd stopped の合格の後に本番のIDを戻し、その後に新しいプロジェクトをやめられる"; then
@@ -1306,22 +1305,22 @@ if scene "削除ログ: 取り直した一覧が同じなら合格、違うか�
   done
 fi
 
-if scene "再同期: 切り替えのCDの前は、新しいプロジェクトへ書き込まない" db; then
+if scene "セッションの消去: 切り替えのCDの前は、新しいプロジェクトへ書き込まない" db; then
   open_session
   enter_prod
   enter_new
-  run 'recovery resync new'
-  expect_ng "切り替えの前の再同期"
+  run 'recovery clear-sessions'
+  expect_ng "切り替えの前のセッションの消去"
   check "$scene_name: 書き込みのpsqlを呼ばない" 0 "$(psql_writes "$new_ref")"
 fi
 
-if scene "再同期: 切り替えのCDの後は、新しいプロジェクトへ1回だけ書き込み、再実行で増やさない" db; then
+if scene "セッションの消去: 切り替えのCDの後は、新しいプロジェクトへ1回だけ書き込み、再実行で増やさない" db; then
   begin_switch
   do_switch
-  run 'recovery resync new'
-  expect_ok "切り替えの後の再同期"
+  run 'recovery clear-sessions'
+  expect_ok "切り替えの後のセッションの消去"
   check "$scene_name: 書き込みのpsqlは新しいプロジェクトへ1回で、旧本番へは無い" "1:0" "$(psql_writes "$new_ref"):$(psql_writes "$prod_ref")"
-  run 'recovery resync new'
+  run 'recovery clear-sessions'
   check "$scene_name: 再実行で書き込みを増やさない" 1 "$(psql_writes "$new_ref")"
 fi
 

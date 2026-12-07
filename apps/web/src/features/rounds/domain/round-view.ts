@@ -25,8 +25,8 @@ export function originOf(record: {
   base: RecordBase | undefined;
   operations: readonly AppliedOperation[];
 }): RoundTables | undefined {
-  if (record.base?.base === null) return undefined;
-  const stored = record.base?.base?.tables;
+  if (record.base === null) return undefined;
+  const stored = record.base?.tables;
   if (stored) return stored;
   const created = record.operations.find(
     (applied) => applied.operation.type === "round.created",

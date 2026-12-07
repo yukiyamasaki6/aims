@@ -37,7 +37,7 @@ export function roundOpening(input: OpeningInput): FetchView<OpeningReady> {
   // 最初の判定で削除の操作があった。
   if (input.deletedAtStart) return { status: "not-found" };
   // 削除済み(メモリのベースがnull)。開いた時点で既にそうなら取り直しの結果で決め、開いた後にそうなったら見つからない。
-  if (record.base?.base === null) {
+  if (record.base === null) {
     if (!input.missingAtStart || roundFetch?.status === "not-found") {
       return { status: "not-found" };
     }

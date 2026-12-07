@@ -49,9 +49,6 @@ async function setup() {
   const fetching = {
     fetchRoundDetails: vi.fn(),
     fetchRoundDetail: vi.fn(),
-    fetchSyncGeneration: vi.fn<RoundFetching["fetchSyncGeneration"]>(
-      async () => ({ status: "ok", data: null }),
-    ),
   };
   const control = createRoundRefreshControl({
     hub,
@@ -186,11 +183,10 @@ describe("取得と反映", () => {
     const { fetching, control } = await setup();
     fetching.fetchRoundDetails.mockResolvedValue({
       status: "ok",
-      data: { rounds: new Map(), startedAt: 1, userId: "user-1" },
+      data: { rounds: new Map(), userId: "user-1" },
     });
     fetching.fetchRoundDetail.mockResolvedValue({
       status: "not-found",
-      startedAt: 1,
       userId: "user-1",
     });
 

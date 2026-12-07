@@ -253,11 +253,7 @@ async function seedDevice(base: RoundBaseRecord, faces: TargetFaceOption[]) {
     ...roundStreamRules,
     keeps: () => true,
   });
-  await seeding.commit(roundStreamId("round-1"), "user-1", {
-    startedAt: 1,
-    generation: null,
-    base,
-  });
+  await seeding.commit(roundStreamId("round-1"), "user-1", base, []);
 }
 
 async function setup(
@@ -299,7 +295,6 @@ async function setup(
         round: { ...tables.round, readOnly },
         shots: [...tables.shots, ...cancelled],
       },
-      revisions: { round: 1, distances: {}, shots: {} },
     },
     faces,
   );

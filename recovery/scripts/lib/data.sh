@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # 復旧用のシェルのR2とDBの操作(recovery/scripts/shell.sh が読む)。
-# バックアップの一覧、取得と展開、削除ログの取得と比較、復元、版合わせ、Vault、再同期、sql、書き戻し、一時DB。
+# バックアップの一覧、取得と展開、削除ログの取得と比較、復元、版合わせ、Vault、セッションの消去、sql、書き戻し、一時DB。
 
 _RECOVERY_BACKUP_PATTERN='^[0-9]{8}T[0-9]{6}Z-[a-z-]+\.tar\.gz\.age$'
 
@@ -350,28 +350,25 @@ _recovery_op_vault() {
   "_recovery_vault_${1//-/_}"
 }
 
-# ---- 再同期、sql、書き戻し ----
+# ---- セッションの消去、sql、書き戻し ----
 
-_recovery_op_resync() {
-  local role=$1 again=${2-} ref key=RESYNC_PROD sql
-  [[ -z $again || $again == --again ]] || { _recovery_fail "使い方: recovery resync <prod|new> [--again]"; return 1; }
-  # 同期世代を替える。端末は、サーバーの記録の写しを取り直し、未送信の記録を送る。
-  sql='insert into public.sync_generation (generation) values (gen_random_uuid()) on conflict (id) do update set generation = excluded.generation, created_at = now();'
-  if [[ $role == new ]]; then
-    _recovery_new_ref || return 1
-    [[ $(_recovery_state_get PROD_REF) == "$_recovery_ref" ]] ||
-      { _recovery_fail "新しいプロジェクトの再同期は、切り替えのCDの判定の後に行います(recovery cd running)"; return 1; }
-    key=RESYNC_NEW sql="delete from auth.refresh_tokens; delete from auth.sessions; $sql"
-  fi
-  _recovery_project_values "$role" || return 1
+# 新しいプロジェクトのセッションとリフレッシュトークンを消す。復元した前のセッションを使わせない。
+# 公開の後に誤って実行して利用者をサインアウトさせないため、同じプロジェクトでは再実行しない。
+_recovery_op_clear_sessions() {
+  local ref
+  _recovery_new_ref || return 1
+  [[ $(_recovery_state_get PROD_REF) == "$_recovery_ref" ]] ||
+    { _recovery_fail "セッションの消去は、切り替えのCDの判定の後に行います(recovery cd running)"; return 1; }
+  _recovery_project_values new || return 1
   ref=$_recovery_ref
-  if [[ $(_recovery_state_get "$key") == "$ref" && -z $again ]]; then
-    _recovery_done="再同期は済んでいます($ref)。書き戻しをやり直した時は --again を付けてください"
+  if [[ $(_recovery_state_get SESSIONS_CLEARED) == "$ref" ]]; then
+    _recovery_done="セッションの消去は済んでいます($ref)"
     return 0
   fi
-  _recovery_psql "$ref" write -1 -c "$sql" || { _recovery_fail "再同期のSQLに失敗しました(確定していません)"; return 1; }
-  _recovery_state_set "$key" "$ref" || return 1
-  _recovery_done="再同期しました($ref)"
+  _recovery_psql "$ref" write -1 -c 'delete from auth.refresh_tokens; delete from auth.sessions;' ||
+    { _recovery_fail "セッションを消すSQLに失敗しました(確定していません)"; return 1; }
+  _recovery_state_set SESSIONS_CLEARED "$ref" || return 1
+  _recovery_done="セッションを消しました($ref)"
 }
 
 # _recovery_role_values <ID>: そのIDの役割(本番か新しいプロジェクト)の値を用意する。

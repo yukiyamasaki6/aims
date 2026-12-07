@@ -16,11 +16,9 @@ import { createRoundRecordHub } from "./round-record-hub";
 import { createRoundWindow } from "./round-window";
 import { createRoundsListStore } from "./rounds-list-store";
 
-// 端末の保存の、ラウンドの規則を使うメモリの実装。2つのハブで共有できる。
+// 端末の保存の、メモリの実装。2つのハブで共有できる。
 export function createMemoryRoundStore() {
-  return createMemoryOpLogStore<SyncOperation, RoundBaseRecord>(
-    roundStreamRules,
-  );
+  return createMemoryOpLogStore<SyncOperation, RoundBaseRecord>();
 }
 
 // 保存先を共有できる、ラウンドの端末の記録。同じ保存先で2つ作ると、2つのタブを表す。
@@ -64,12 +62,6 @@ export function createTestRounds(
   const fetching = {
     fetchRoundDetail: vi.fn(),
     fetchRoundDetails: vi.fn(),
-    fetchSyncGeneration: vi.fn(
-      async (): ReturnType<RoundFetching["fetchSyncGeneration"]> => ({
-        status: "ok",
-        data: null,
-      }),
-    ),
     fetchTargetFaces: vi.fn(),
     fetchRoundsList: vi.fn(),
     fetchHistoryPeople: vi.fn(),

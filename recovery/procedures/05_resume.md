@@ -49,12 +49,6 @@
 
       - うまくいかない時: 再開せず、設定の誤りを[01_triage.md](01_triage.md)の切り分けの2の「認証」で調べる。CDが当てる設定なら、修正をmainへ入れて2から。
 
-   3. **端末: 同期の世代を替える**
-      - コマンド: `recovery resync prod`
-      - 内容: 端末に、持っている記録の写しを取り直させる([仕組み](../mechanism.md#クライアントの再同期))。書き戻しで`revision`が戻った対象も取り込み直させる。
-      - 合格: `OK`
-      - うまくいかない時: 済みと表示され、その後に書き戻しをやり直していれば、`recovery resync prod --again`。
-
 4. **再開する**
    1. **画面: Data APIをオンにして Save を押す**
       - 場所: Supabase > 本番 > Integrations > Data API > Overview の「Enable Data API」

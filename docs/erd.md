@@ -16,7 +16,6 @@ DBの実体(表)の意味、実体の間の関係、各表の列、複数の機�
 | `teams`、`team_members`、`team_invites` | チーム、チームのメンバーとその権限(管理者かメンバーか)、チームの招待コード(`teams/requirements.md`) |
 | `target_faces`、`target_face_spots`、`target_face_rings` | 的、的の中のスポット(1枚に3つの的が並ぶ三つ目の的では3つ)、スポットの中の点数の帯 |
 | `preset_rounds`、`preset_distances` | ラウンドの構成のプリセットと、その距離の構成。所有者の無いプリセットは公式のプリセットで、全員が使える(`rounds/preset`) |
-| `sync_generation` | 同期の世代。端末に、サーバーの記録を取り込み直させるための値(`rounds/sync/design.md`の「同期の世代」) |
 
 ```mermaid
 erDiagram
@@ -220,11 +219,6 @@ erDiagram
         boolean is_marked "距離が判明しているか [true=距離が判明している、false=距離不明] [trueならdistanceは必須]"
         timestamp created_at "作成時刻"
         timestamp updated_at "最終更新時刻"
-    }
-    sync_generation {
-        boolean id PK "1行に限る固定値 [DEFAULT: true] [CHECK: true]"
-        uuid generation "同期の世代 [NOT NULL]"
-        timestamp created_at "世代を置いた時刻"
     }
 ```
 

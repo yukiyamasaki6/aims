@@ -28,7 +28,7 @@ import { getOtpCodeFromMailpit, mailIds } from "../helpers/mailpit";
 import {
   expectNoUnackedOps,
   expectOpCounts,
-  expectStoredRoundRevision,
+  expectStoredRoundName,
   storedBaseSummary,
 } from "../helpers/op-log";
 import {
@@ -62,7 +62,6 @@ import {
   waitForServiceWorkerControl,
 } from "../helpers/service-worker";
 import { revokeAllSessions } from "../helpers/session-revoke";
-import { placeSyncGeneration } from "../helpers/sync-generation";
 import { mockTurnstile, waitForTurnstileToken } from "../helpers/turnstile";
 
 const authText = translatorFor("auth");
@@ -758,10 +757,7 @@ function rewindRound(id: string, name: string) {
 }
 
 test.describe("サーバーが端末の写しより古くなった後の取り込み直し", () => {
-  // 同期の世代を変えるため、ほかのケースと同時に実行しない。
-  test.use({ syncGenerationAccess: "exclusive" });
-
-  test("サーバーより新しい内容を持つ端末は、同期の世代が変わった後に開くと、サーバーの内容を表示し、未送信の点数を保存する", async ({
+  test("サーバーより新しい内容を持つ端末は、サーバーを戻した後に開くと、サーバーの内容を表示し、未送信の点数を保存する", async ({
     page,
   }) => {
     // 名前を変えたラウンドを開き、点数を1本記録して、端末に新しい内容と確定済みの記録を持たせる。
@@ -770,7 +766,7 @@ test.describe("サーバーが端末の写しより古くなった後の取り�
     await updateRound(device.supabase, roundId, { name: "戻す前の名前" });
     await openRound(page);
     await expect(roundName(page)).toContainText("戻す前の名前");
-    await expectStoredRoundRevision(page, roundId, 2);
+    await expectStoredRoundName(page, roundId, "戻す前の名前");
     await page.getByTestId("score-button-10").click();
     await expectSavedShots(device.supabase, distanceId, ["1-1:10"]);
     await expectOpCounts(page, roundId, { acked: 1, unsent: 0 });
@@ -786,9 +782,8 @@ test.describe("サーバーが端末の写しより古くなった後の取り�
     await expectOpCounts(page, roundId, { acked: 1, unsent: 1 });
     await page.close();
 
-    // サーバーを戻して同期の世代を置き、開き直すと、戻した内容と未送信の点数だけが表示される。
+    // サーバーを戻して開き直すと、戻した内容と未送信の点数だけが表示される。
     await rewindRound(roundId, "同期テスト");
-    await placeSyncGeneration();
     await context.setOffline(false);
     const reopened = await context.newPage();
     await openRound(reopened);
@@ -802,7 +797,7 @@ test.describe("サーバーが端末の写しより古くなった後の取り�
     await expect(roundName(reopened)).toContainText("同期テスト");
     await expectCells(reopened, 1, 1, [null, "9", null]);
   });
-  test("書き戻しで所有者の射手の番号が外れ矢が論理削除されたサーバーは、より高いrevisionを持つ端末が同期の世代が変わった後に開くと、番号と矢の削除を反映し、未送信の点数を保存する", async ({
+  test("書き戻しで所有者の射手の番号が外れ矢が論理削除されたサーバーは、より高いrevisionを持つ端末が開くと、番号と矢の削除を反映し、未送信の点数を保存する", async ({
     page,
   }) => {
     // 別の利用者を射手の番号2の所有者にし、番号2の矢を3回記録して、端末にrevision 3のベースを持たせる。
@@ -842,9 +837,6 @@ test.describe("サーバーが端末の写しより古くなった後の取り�
           (await storedBaseSummary(page, roundId))?.ownerNumbers[otherId],
       )
       .toBe(2);
-    expect((await storedBaseSummary(page, roundId))?.shotRevisions).toContain(
-      3,
-    );
 
     // オフラインで別のマスに点数を記録し、端末に保存されたことを確かめて、アプリを閉じる。
     const context = page.context();
@@ -889,7 +881,6 @@ test.describe("サーバーが端末の写しより古くなった後の取り�
       );
       await client.query("commit");
     });
-    await placeSyncGeneration();
 
     // 開き直すと、論理削除された矢が消え、未送信の点数だけが表示される。
     await context.setOffline(false);
@@ -899,15 +890,12 @@ test.describe("サーバーが端末の写しより古くなった後の取り�
     await expectSavedShots(device.supabase, distanceId, ["1-2:9"]);
     await expectNoUnackedOps(reopened, roundId);
 
-    // 端末のベースは、所有者を残して射手の番号を外し、書き戻しの後のrevision 2を持ち、revision 3を残さない。
+    // 端末のベースは、所有者を残して射手の番号を外している。
     await expect
       .poll(
         async () => (await storedBaseSummary(reopened, roundId))?.ownerNumbers,
       )
       .toMatchObject({ [otherId]: null });
-    const stored = await storedBaseSummary(reopened, roundId);
-    expect(stored?.shotRevisions).toContain(2);
-    expect(stored?.shotRevisions).not.toContain(3);
     await reloadRound(reopened);
     await expectCells(reopened, 1, 1, [null, "9", null]);
   });

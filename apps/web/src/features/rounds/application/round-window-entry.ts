@@ -244,7 +244,7 @@ export function createRoundEntry(
     }
     const record = hub.record(streamId);
     // 一度ベースが得られた後にnullになれば、開いた後に削除を知ったことになる。
-    if (record.base?.base) missingAtStart = false;
+    if (record.base) missingAtStart = false;
     // 取得の規則は1つ。最初の判定で削除の操作がなく、取得を始めておらず、サーバーに無いのでなければ、取得を1回始める。
     // ベースがnull(見つからないと分かった)でも取り直す(後から読めるようになるため)。
     if (!deletedAtStart && !fetched && !isUnknownToServer(record)) startRound();
@@ -286,7 +286,7 @@ export function createRoundEntry(
     deletedAtStart = hasRoundDeletion(
       operationsOf(first).map((entry) => entry.operation),
     );
-    missingAtStart = first.base?.base === null;
+    missingAtStart = first.base === null;
     evaluate();
   }
 

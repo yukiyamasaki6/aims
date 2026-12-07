@@ -1,9 +1,4 @@
-import {
-  isOlderBase,
-  type RecordBase,
-  type RoundBaseRecord,
-  reflectsBase,
-} from "./round-base";
+import type { RecordBase, RoundBaseRecord } from "./round-base";
 import type { AppliedOperation } from "./round-op-apply";
 import type { SyncOperation } from "./sync-events";
 
@@ -32,9 +27,9 @@ type StoredRow = {
   operation: SyncOperation;
 };
 
-// 保存先の1つの列の組。
+// 保存先の1つの列の組。保存先はサーバーに無いことの印(null)を持たない。
 type StoredGroup = {
-  base: RecordBase | undefined;
+  base: RoundBaseRecord | undefined;
   entries: readonly StoredRow[];
 };
 
@@ -83,25 +78,6 @@ export function markPersisted(
   };
 }
 
-// ベースに反映済みの確定済みの操作を外す。ベースが削除の印(null)のときは、確定済みの操作を全て外す。
-function dropReflected(record: RoundRecord): RoundRecord {
-  const current = record.base?.base;
-  if (current === undefined) return record;
-  return {
-    ...record,
-    items: record.items.filter(
-      (item) => !(isConfirmed(item) && reflectsBase(current, rowOf(item))),
-    ),
-  };
-}
-
-function rowOf(item: RecordItem) {
-  return {
-    operation: item.operation,
-    ackedRevision: item.ackedRevision,
-  };
-}
-
 // 起動時の読み込みで読んだ保存の組を、記録へ合流する。
 // 起動時の記録は、ベースも確定も持たず、読み込み中に追記した操作だけを持つ。保存の行のうち記録に無い操作を前に、記録の操作を後ろに並べる。
 export function mergeStored(
@@ -120,46 +96,30 @@ export function mergeStored(
         row.ackedRevision !== undefined ? (row.ackedFields ?? null) : undefined,
     }));
   return {
-    base: record.base ?? group.base,
+    base: record.base !== undefined ? record.base : group.base,
     items: [...stored, ...record.items],
   };
 }
 
-// サーバーの状態の写しを古くする。ベースは残して古い写しにし、確定済みの操作を外し、未確定の操作(保存の完了前を含む)を残す。
-export function markServerCopyStale(record: RoundRecord): RoundRecord {
-  return {
-    base: record.base && { ...record.base, stale: true },
-    items: record.items.filter((item) => !isConfirmed(item)),
-  };
+// 確定済みの操作のイベントID。取得を始める前に控え、その取得の結果をベースにするときに外す(`commitFetched`)。
+export function confirmedEventIds(
+  items: readonly { eventId: string; ackedRevision?: number }[],
+): string[] {
+  return items
+    .filter((item) => item.ackedRevision !== undefined)
+    .map((item) => item.eventId);
 }
 
-// 取得したベースを反映する。記録のベースより開始時刻が新しいときだけベースを置き換え、そのベースに反映済みの確定済みの操作を外す。
-// 記録のベースよりrevisionが古い取得は反映しない(同じ列への取得が重なったとき、後着の古い状態を入れない)。記録のベースが古い写しのときは、revisionを比べない。
+// 取得したベースで、記録のベースを置き換える(新旧は比べない)。`covered`(取得を始める前に確定していた操作)を外す。
 export function commitFetched(
   record: RoundRecord,
-  incoming: RecordBase,
+  base: RecordBase,
+  covered: readonly string[],
 ): RoundRecord {
-  if (isStaleFetch(record, incoming)) return record;
-  return dropReflected({ ...record, base: incoming });
-}
-
-// 取得を反映しない状態か。記録のベースより開始時刻が古い(同じを含む)、または古い写しでない記録のベースよりrevisionが古い。
-// 保存へ書く前(ハブ)と記録へ反映するとき(`commitFetched`)が、同じ判定を使う。
-export function isStaleFetch(
-  record: RoundRecord,
-  incoming: RecordBase,
-): boolean {
-  if (record.base && record.base.startedAt >= incoming.startedAt) return true;
-  return !record.base?.stale && isOlderFetch(record, incoming.base);
-}
-
-// 組が消えた後でも、最後に取り込んだベースより古い状態の取得は、保存も反映もしない。
-function isOlderFetch(
-  record: RoundRecord,
-  fetched: RoundBaseRecord | null,
-): boolean {
-  const current = record.base?.base;
-  return current != null && fetched !== null && isOlderBase(current, fetched);
+  return {
+    base,
+    items: record.items.filter((item) => !covered.includes(item.eventId)),
+  };
 }
 
 // 送信が成功した結果を記録へ書く。効かなかった操作は列から外す。
