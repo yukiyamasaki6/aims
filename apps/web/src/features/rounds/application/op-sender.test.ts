@@ -162,7 +162,7 @@ describe("送信の順序", () => {
     await flush();
 
     // Then
-    expect(rig.signIn.read).toHaveBeenCalledTimes(2);
+    expect(rig.readSession).toHaveBeenCalledTimes(2);
     expect(sentIds(rig)).toEqual([["a"]]);
   });
 

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { SessionReader } from "@/features/auth";
 import { createFakeSessionReader } from "@/features/auth/application/session-reader-test-helpers";
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
-import type { Connectivity } from "@/lib/connectivity/contract/connectivity";
+import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
 import { FETCH_TIMEOUT_MS } from "../domain/fetch-wait";
 import type { QueryOutcome } from "../domain/query-outcome";
 import { createContentFetcher } from "./content-fetcher";
@@ -19,22 +19,6 @@ const unauthenticated = { status: "unauthenticated" } as const;
 
 type Reading = Awaited<ReturnType<SessionReader["readSession"]>>;
 
-// 切断の状態を、テストから動かせる通信の可否。
-function makeConnectivity(offline = false) {
-  const state = { offline };
-  const connectivity: Connectivity = {
-    isOffline: () => state.offline,
-    onOnline: () => () => {},
-  };
-  return {
-    connectivity,
-    state,
-    goOffline() {
-      state.offline = true;
-    },
-  };
-}
-
 function setup(
   options: {
     readings?: (Reading | (() => Promise<Reading>))[];
@@ -42,16 +26,16 @@ function setup(
   } = {},
 ) {
   const clock = createManualClock();
-  const network = makeConnectivity(options.offline);
+  const connectivity = createFakeConnectivity(options.offline);
   const { sessionReader, readSession: read } = createFakeSessionReader(
     options.readings ?? [authenticated],
   );
   const fetcher = createContentFetcher({
     sessionReader,
-    connectivity: network.connectivity,
+    connectivity,
     clock,
   });
-  return { fetcher, clock, network, read };
+  return { fetcher, clock, connectivity, read };
 }
 
 describe("fetchContent", () => {
@@ -261,12 +245,12 @@ describe("fetchContent", () => {
 
     it("サインインの読み取りの待機中に切断になっても、読み取りを待ち続け、打ち切りでofflineにする", async () => {
       // Given
-      const { fetcher, network, clock } = setup({
+      const { fetcher, connectivity, clock } = setup({
         readings: [() => new Promise<Reading>(() => {})],
       });
       const run = vi.fn(async () => okResponse);
       const pending = fetcher.fetchContent(run);
-      network.goOffline();
+      connectivity.goOffline();
 
       // When
       await clock.advanceAsync(FETCH_TIMEOUT_MS - 1);
@@ -326,9 +310,9 @@ describe("fetchContent", () => {
       "取得中に回線が落ちて切断になり、%sと、offlineにする",
       async (_name, query) => {
         // Given
-        const { fetcher, network } = setup();
+        const { fetcher, connectivity } = setup();
         const run = async () => {
-          network.state.offline = true;
+          connectivity.goOffline();
           return query();
         };
 
@@ -342,9 +326,9 @@ describe("fetchContent", () => {
 
     it("取得中に回線が落ちて切断になり、クエリが時間内に終わらないと、offlineにする", async () => {
       // Given
-      const { fetcher, network, clock } = setup();
+      const { fetcher, connectivity, clock } = setup();
       const pending = fetcher.fetchContent(() => {
-        network.state.offline = true;
+        connectivity.goOffline();
         return new Promise<never>(() => {});
       });
 
@@ -357,15 +341,15 @@ describe("fetchContent", () => {
 
     it("サインインの読み取りが確かめられなかった時点で切断なら、offlineにする", async () => {
       // Given
-      const network = makeConnectivity();
+      const connectivity = createFakeConnectivity();
       const fetcher = createContentFetcher({
         sessionReader: createFakeSessionReader([
           async () => {
-            network.state.offline = true;
+            connectivity.goOffline();
             return unknown;
           },
         ]).sessionReader,
-        connectivity: network.connectivity,
+        connectivity,
         clock: createManualClock(),
       });
 
@@ -378,9 +362,9 @@ describe("fetchContent", () => {
 
     it("切断でも、HTTP応答のあるエラー(failed)はerrorのままにする", async () => {
       // Given
-      const { fetcher, network } = setup();
+      const { fetcher, connectivity } = setup();
       const run = async (): Promise<QueryOutcome<{ id: string }>> => {
-        network.state.offline = true;
+        connectivity.goOffline();
         return { status: "failed" } as const;
       };
 
@@ -449,11 +433,11 @@ describe("fetchContent", () => {
 
     it("取得中に切断になっていれば、時間切れはofflineを返す", async () => {
       // Given
-      const { fetcher, clock, network } = setup();
+      const { fetcher, clock, connectivity } = setup();
       const pending = fetcher.fetchContent(
         slowQuery(clock, FETCH_TIMEOUT_MS + 5_000),
       );
-      network.state.offline = true;
+      connectivity.goOffline();
 
       // When
       await clock.advanceAsync(FETCH_TIMEOUT_MS);

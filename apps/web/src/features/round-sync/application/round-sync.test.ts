@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SessionReader } from "@/features/auth";
+import { createFakeSessionReader } from "@/features/auth/application/session-reader-test-helpers";
 import type {
   RoundRecordControl,
   RoundRefreshControl,
@@ -40,13 +41,20 @@ function setup(options: { reading?: Reading; same?: boolean } = {}) {
     refreshAll,
     refreshRound,
   } satisfies RoundRefreshControl;
-  const session: Pick<SessionReader, "readSession"> & { reading: Reading } = {
+  const session: { reading: Reading } = {
     reading:
       options.reading ??
       ({ status: "authenticated", userId: "user-1" } as Reading),
-    readSession: vi.fn(async (): Promise<Reading> => session.reading),
   };
-  const sync = createRoundSync({ control, refresh, session, connectivity });
+  const { sessionReader, readSession } = createFakeSessionReader([
+    async () => session.reading,
+  ]);
+  const sync = createRoundSync({
+    control,
+    refresh,
+    session: sessionReader,
+    connectivity,
+  });
   return {
     sync,
     network,
@@ -54,6 +62,7 @@ function setup(options: { reading?: Reading; same?: boolean } = {}) {
     control,
     refresh,
     session,
+    readSession,
     refreshAll,
     refreshRound,
     changeNeeds(next: Needs) {
@@ -129,7 +138,7 @@ describe("常駐の一括の取得", () => {
     await flush();
 
     // Then
-    expect(t.session.readSession).toHaveBeenCalledTimes(1);
+    expect(t.readSession).toHaveBeenCalledTimes(1);
     expect(t.refreshAll).toHaveBeenCalledTimes(1);
   });
 
