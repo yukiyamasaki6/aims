@@ -3,7 +3,8 @@
 
 使い方: python3 recovery/scripts/project-ref.py <production|preview> [config.tomlのパス]
 
-本番の接続先は、[remotes.production] の project_id だけで決まる。CD、毎日のバックアップ、復旧用のシェルが読む。
+本番とプレビューの接続先は、それぞれ [remotes.production] と [remotes.preview] の project_id だけで決まる。
+本番はCD、毎日のバックアップ、復旧用のシェルが、プレビューはプレビューDBの同期(sync-preview-db.yml)が読む。
 成功すると、標準出力にIDの1行だけを出す。失敗すると、標準出力には何も出さず、理由を標準エラーに出して0以外で終わる。
 IDが20文字の英小文字でない場合と、本番とプレビューが同じIDの場合は失敗にする(本番の設定をプレビューへ当てる誤りを、linkの前に止める)。
 """

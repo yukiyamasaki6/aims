@@ -25,6 +25,7 @@
 - `recovery/scripts/project-ref.py`がこの値を読む。20文字の英小文字でない場合と、`[remotes.preview]`と同じIDの場合は失敗する(本番の設定をプレビューへ当てる誤りを、接続の前に止める)。
 - CD(`cd.yml`)と毎日のバックアップ(`backup.yml`)は、この値で`supabase link`し、その前に`本番のプロジェクト: <ID>`を記録に出す。読み出しに失敗すれば、接続の前に止まる。接続先とSupabase CLIの本番の設定の上書き(`[remotes.production]`)は同じ値から決まるため、常に一致する(一致した実行の記録には`Loading config override: [remotes.production]`が出る)。
 - 本番を新しいプロジェクトへ切り替えることと旧本番へ戻すことは、この1行を変えるPRを運営者がGitHubの画面で作り、必須のチェックの後にマージするだけで行う。マージで動くCDは、mainの先頭の値の先へ当たる。PRの差分が1行であることは運営者が目で確かめ、誤ったIDは`recovery cd running`と`recovery cd stopped`が見つける(下の「保全とCDの判定」)。
+- プレビューのプロジェクトのIDも同様に、`[remotes.preview]`の`project_id`の1か所に置く。プレビューDBの同期(`sync-preview-db.yml`)が`recovery/scripts/project-ref.py preview`で読み、`プレビューのプロジェクト: <ID>`を記録に出して`supabase link`する。
 - このほかに本番のIDを持つのは、Vercelの本番の環境変数`NEXT_PUBLIC_SUPABASE_URL`(と、プロジェクトに属する`NEXT_PUBLIC_SUPABASE_ANON_KEY`)と、Googleの本番のクライアントの戻り先である。Vercelの変数を保存する時点を公開の境目にしているため、`config.toml`から自動では決めない。切り替えの間、Googleの戻り先には旧と新の2件が並び、旧本番の後始末で旧を除く。
 
 ### 停止の仕組み
