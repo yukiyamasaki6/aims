@@ -54,7 +54,7 @@ function columnsOf(rows: string[][], ...columns: CsvColumn[]): string[][] {
 }
 
 describe("roundExportHeaderOf", () => {
-  it("見出しは、22列の名前を要件の順に固定の文字列で1行にし、CRLFで終える", () => {
+  it("見出しは、22列の名前を決まった順に固定の文字列で1行にし、CRLFで終える", () => {
     // Given
 
     // When
@@ -70,7 +70,7 @@ describe("roundExportHeaderOf", () => {
 
 describe("roundExportItemCsvOf", () => {
   describe("列と値", () => {
-    it("矢1本を1行にし、22列に保存値を要件の順に並べて、属性を反復し、射手の番号と名前は矢ごとの値を出し、番号を詰めず、内部IDを出さない", () => {
+    it("矢1本を1行にし、22列に保存値を決まった順に並べて、属性を反復し、射手の番号と名前は矢ごとの値を出し、番号を詰めず、内部IDを出さない", () => {
       // Given
       const item = exportItem("round-id-1", {
         name: "練習",

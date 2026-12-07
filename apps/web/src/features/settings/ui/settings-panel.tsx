@@ -86,7 +86,7 @@ export function SettingsPanel({
         if (!open) close();
       }}
     >
-      {/* 例外: 入力欄でなく、閉じる操作へフォーカスを移す(app/open-focus) */}
+      {/* 例外: ダイアログ自身でなく、閉じる操作へフォーカスを移す。入力欄でなくキーボードを出さず、設定を見て閉じる目的に合うため */}
       <DialogContent
         focusTarget={closeRef}
         finalFocus={false}

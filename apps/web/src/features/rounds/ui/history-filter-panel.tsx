@@ -46,7 +46,7 @@ export function HistoryFilterPanel({
 }) {
   const t = useTranslations("rounds");
   useFilterCollapse(open, onCollapsed);
-  // 開いたとき入力欄でなく領域自身へフォーカスを移す(app/open-focus)。初期表示(閉)では移さない。
+  // 開いたとき入力欄でなく領域自身へフォーカスを移す(キーボードが勝手に出ないようにするため)。初期表示(閉)では移さない。
   const sectionRef = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     if (open) sectionRef.current?.focus({ preventScroll: true });

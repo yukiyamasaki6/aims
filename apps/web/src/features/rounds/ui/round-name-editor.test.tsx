@@ -84,7 +84,7 @@ describe("RoundNameEditor", () => {
       const { user } = setup({ ...initial, name: "" });
 
       // When
-      // 文言そのもの(設計の「ラウンド名を編集で始まる」)を確かめるため、文字列を書く。
+      // 名前が「ラウンド名を編集」で始まること自体を確かめるため、文字列を書く。
       const button = screen.getByRole("button", { name: /^ラウンド名を編集/ });
       expect(button).toHaveTextContent(roundsText("roundNamePlaceholder"));
       expect(button).toHaveAccessibleName(

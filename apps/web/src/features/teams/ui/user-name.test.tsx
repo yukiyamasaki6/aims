@@ -108,7 +108,7 @@ describe("useUserName", () => {
     expect(content()).toBeNull();
   });
 
-  it("文言が、要件の文字列と一致する", () => {
+  it("文言が、固定の文言と一致する", () => {
     // Given
 
     // When

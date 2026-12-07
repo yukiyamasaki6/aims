@@ -22,7 +22,7 @@ const contains = (rect: ClientRect, { x, y }: { x: number; y: number }) =>
 const areaOf = (node: HTMLElement | null) =>
   node?.closest(SCROLL_AREA_SELECTOR)?.getBoundingClientRect();
 
-// 置き先の判定。動かすタグの中心がある置き先を選び、どの置き先の上にも無ければ選ばない(`docs/architecture.md`の画面部品の既定)。
+// 置き先の判定。動かすタグの中心がある置き先を選び、どの置き先の上にも無ければ選ばない。利用者がドラッグで捉える位置は、つかんだ場所でなく動かすものの中心のため。
 // スクロールして隠れた部分は、置き先にしない。
 export const slotCollision: CollisionDetection = (args) => {
   const point = center(args.collisionRect);
