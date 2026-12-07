@@ -107,7 +107,7 @@ function RoundMembersBody({
 }
 
 // 射手を登録に重ねて開くラウンド共有のダイアログ。背景かEscで閉じると射手を登録に戻る。
-// 開いたらダイアログ自身へ(app/open-focus)、閉じたら「追加」へフォーカスを移す。
+// 開いたらダイアログ自身へ、閉じたら「追加」へフォーカスを移す。
 function ShareDialog({
   open,
   onOpenChange,

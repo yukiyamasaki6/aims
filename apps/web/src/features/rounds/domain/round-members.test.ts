@@ -118,7 +118,7 @@ const OPERATIONS: readonly RoundMemberOperation[] = [
   "leave",
 ];
 
-// rounds/detail設計の失敗の表の行。
+// 所有者の操作ごとに、呼び出しと取り直しの結果から示す失敗の種類。
 describe("roundMemberFailureOf", () => {
   describe.each(OPERATIONS)("操作が%sのとき", (operation) => {
     it("呼び出しが通信できなければ、通信できないことを示す", () => {

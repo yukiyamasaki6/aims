@@ -167,7 +167,7 @@ async function exportCsv(page: Page) {
 // 全てのテストは使い捨てのユーザーで前提を作る。
 test.use({ storageState: { cookies: [], origins: [] } });
 
-test("屋外に絞った点数一覧から出力すると、画面に未読み込みの続きを含む501件が、要件の見出しと値(射手の番号と名前を含む)のCSVで保存される", async ({
+test("屋外に絞った点数一覧から出力すると、画面に未読み込みの続きを含む501件が、決まった見出しと値(射手の番号と名前を含む)のCSVで保存される", async ({
   page,
 }) => {
   const credentials = await createPreparedUser(page, "e2e-export");

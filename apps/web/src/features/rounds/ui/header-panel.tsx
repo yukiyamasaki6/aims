@@ -14,7 +14,7 @@ export function HeaderPanel({
   keepFocus?: boolean;
   children: ReactNode;
 }) {
-  // 開いたとき入力欄へ自動でフォーカスせず、パネル自身へ移す(app/open-focus)。共通のダイアログ部品と同じく、マウント時に移す。
+  // 開いたとき入力欄へ自動でフォーカスせず、パネル自身へ移す(キーボードが勝手に出ないようにするため)。共通のダイアログ部品と同じく、マウント時に移す。
   const keepFocusRef = useRef(keepFocus);
   keepFocusRef.current = keepFocus;
   const focusOnOpen = useCallback((node: HTMLDivElement | null) => {

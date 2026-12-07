@@ -5,7 +5,7 @@ import {
 } from "./sync-events";
 
 // 操作の列の順序づけに使う、ラウンド詳細画面の操作の衝突規則と送信のlane。
-// 衝突する組だけを順序づける。詳細は`docs/features/rounds/sync/design.md`。
+// 衝突する組だけを順序づける。全体を直列にすると、拒否や再試行中の1件が無関係な操作まで止めるため。
 
 function distanceIdOf(operation: SyncOperation): string | null {
   switch (operation.type) {

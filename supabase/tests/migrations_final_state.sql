@@ -363,7 +363,7 @@ select is(
 select is(
   pg_temp.keys(array['public.teams', 'public.team_members', 'public.team_invites']::regclass[]),
   'teams:p:id team_members:p:team_id,user_id team_invites:p:team_id team_invites:u:code',
-  'チーム、所属、招待コードの主キーと一意は設計どおりで、招待コードはチームごとに1行である'
+  'チーム、所属、招待コードの主キーと一意が期待どおりで、招待コードはチームごとに1行である'
 );
 
 select is(
