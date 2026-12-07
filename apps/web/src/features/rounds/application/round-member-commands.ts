@@ -87,7 +87,8 @@ async function hasUnsent(hub: Deps["hub"], roundId: string): Promise<boolean> {
   if (outboxOf(hub.record(streamId)).length > 0) return true;
   const stored = (await hub.readStored()).get(streamId);
   return (
-    stored?.entries.some((entry) => entry.ackedRevision === undefined) ?? false
+    stored?.entries.some((entry) => entry.confirmedFields === undefined) ??
+    false
   );
 }
 

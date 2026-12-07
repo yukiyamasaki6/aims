@@ -49,18 +49,16 @@ function flight(...operations: SyncOperation[]) {
   };
 }
 
-const resultJson = (revision: number | null = 5) => ({
-  revision,
-  applied: revision !== null,
-  applied_fields: revision === null ? [] : null,
+const resultJson = (applied = true) => ({
+  applied,
+  applied_fields: applied ? null : [],
   rejected_fields: [],
-  reason: revision === null ? "UNFIT" : null,
+  reason: applied ? null : "UNFIT",
 });
 
-const resultOf = (revision: number | null = 5) => ({
-  revision,
-  applied: revision !== null,
-  appliedFields: revision === null ? [] : null,
+const resultOf = (applied = true) => ({
+  applied,
+  appliedFields: applied ? null : [],
   hasRejectedFields: false,
 });
 
@@ -96,7 +94,7 @@ describe("createRoundOpTransport", () => {
     it("create_roundへ距離の操作のIDを含めて送り、作成者と射手の操作のIDは送らず、jsonbの返りを判定結果として返す", async () => {
       // Given
       client.rpc.mockResolvedValue({
-        data: resultJson(1),
+        data: resultJson(),
         error: null,
         status: 200,
       });
@@ -105,7 +103,7 @@ describe("createRoundOpTransport", () => {
       const outcome = await sendRoundBatch(flight(roundCreated()));
 
       // Then
-      expect(outcome).toEqual({ ok: true, results: [resultOf(1)] });
+      expect(outcome).toEqual({ ok: true, results: [resultOf()] });
       expect(client.rpc).toHaveBeenCalledExactlyOnceWith("create_round", {
         p_round_event_id: "e-round-created",
         p_id: "round-1",
@@ -147,7 +145,7 @@ describe("createRoundOpTransport", () => {
   it("矢1件の記録は、マス(距離・エンド・番号)と点数と射手番号を、矢のIDと射手の利用者IDを送らずにrecord_shotsへ送る", async () => {
     // Given
     client.rpc.mockResolvedValue({
-      data: [resultJson(7)],
+      data: [resultJson()],
       error: null,
       status: 200,
     });
@@ -156,7 +154,7 @@ describe("createRoundOpTransport", () => {
     const outcome = await sendRoundBatch(flight(shotRecorded()));
 
     // Then
-    expect(outcome).toEqual({ ok: true, results: [resultOf(7)] });
+    expect(outcome).toEqual({ ok: true, results: [resultOf()] });
     expect(client.rpc).toHaveBeenCalledWith("record_shots", {
       p_shots: [
         {
@@ -172,10 +170,10 @@ describe("createRoundOpTransport", () => {
     });
   });
 
-  it("矢の束は1回のRPCへ列の順で詰め、マスで指し、各矢の射手番号を数値で送り、矢のIDは送らず、revisionを同じ順で返す", async () => {
+  it("矢の束は1回のRPCへ列の順で詰め、マスで指し、各矢の射手番号を数値で送り、矢のIDは送らず、判定結果を同じ順で返す", async () => {
     // Given
     client.rpc.mockResolvedValue({
-      data: [resultJson(2), resultJson(3), resultJson(4)],
+      data: [resultJson(), resultJson(false), resultJson()],
       error: null,
       status: 200,
     });
@@ -196,7 +194,7 @@ describe("createRoundOpTransport", () => {
     // Then
     expect(outcome).toEqual({
       ok: true,
-      results: [resultOf(2), resultOf(3), resultOf(4)],
+      results: [resultOf(), resultOf(false), resultOf()],
     });
     const [, { p_shots }] = client.rpc.mock.calls[0];
     expect(p_shots).toEqual([
@@ -221,7 +219,6 @@ describe("createRoundOpTransport", () => {
     client.rpc.mockResolvedValue({
       data: [
         {
-          revision: 3,
           applied: true,
           applied_fields: ["score", "shooter_number"],
           rejected_fields: [{ field: "score", reason: "UNFIT" }],
@@ -239,7 +236,6 @@ describe("createRoundOpTransport", () => {
       ok: true,
       results: [
         {
-          revision: 3,
           applied: true,
           appliedFields: ["score", "shooter_number"],
           hasRejectedFields: true,
@@ -251,7 +247,7 @@ describe("createRoundOpTransport", () => {
   it("取り消しの束は、マスをclear_shotsへ送り、矢のIDと射手は送らない", async () => {
     // Given
     client.rpc.mockResolvedValue({
-      data: [resultJson(4), resultJson(5)],
+      data: [resultJson(), resultJson()],
       error: null,
       status: 200,
     });
@@ -265,7 +261,7 @@ describe("createRoundOpTransport", () => {
     );
 
     // Then
-    expect(outcome).toEqual({ ok: true, results: [resultOf(4), resultOf(5)] });
+    expect(outcome).toEqual({ ok: true, results: [resultOf(), resultOf()] });
     expect(client.rpc).toHaveBeenCalledWith("clear_shots", {
       p_shots: [
         {
@@ -287,7 +283,7 @@ describe("createRoundOpTransport", () => {
   it("取り消し1件はclear_shotsへ送る", async () => {
     // Given
     client.rpc.mockResolvedValue({
-      data: [resultJson(4)],
+      data: [resultJson()],
       error: null,
       status: 200,
     });
@@ -356,10 +352,10 @@ describe("createRoundOpTransport", () => {
     });
   });
 
-  it("効かなかった操作は、revisionなしの判定結果として返す", async () => {
+  it("効かなかった操作は、効かなかった判定結果として返す", async () => {
     // Given
     client.rpc.mockResolvedValue({
-      data: resultJson(null),
+      data: resultJson(false),
       error: null,
       status: 200,
     });
@@ -368,14 +364,13 @@ describe("createRoundOpTransport", () => {
     const outcome = await sendRoundBatch(flight(distanceUpdated()));
 
     // Then
-    expect(outcome).toEqual({ ok: true, results: [resultOf(null)] });
+    expect(outcome).toEqual({ ok: true, results: [resultOf(false)] });
   });
 
   it("一部の項目だけが効いた操作は、効いた項目と拒否した項目を返す", async () => {
     // Given
     client.rpc.mockResolvedValue({
       data: {
-        revision: 3,
         applied: true,
         applied_fields: ["name"],
         rejected_fields: [{ field: "format", reason: "INVARIANT" }],
@@ -393,7 +388,6 @@ describe("createRoundOpTransport", () => {
       ok: true,
       results: [
         {
-          revision: 3,
           applied: true,
           appliedFields: ["name"],
           hasRejectedFields: true,
@@ -463,7 +457,7 @@ describe("createRoundOpTransport", () => {
         shotRecorded({ eventId: "a" }),
         shotRecorded({ eventId: "b", shotNumber: 2 }),
       ),
-      [resultJson(1)],
+      [resultJson()],
     ],
     [
       "矢の束が判定結果でない値を含む",
@@ -471,7 +465,7 @@ describe("createRoundOpTransport", () => {
         shotRecorded({ eventId: "a" }),
         shotRecorded({ eventId: "b", shotNumber: 2 }),
       ),
-      [resultJson(1), "x"],
+      [resultJson(), "x"],
     ],
   ])("応答が不正なら、失敗として返す: %s", async (_name, request, data) => {
     // Given

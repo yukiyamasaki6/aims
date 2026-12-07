@@ -8,7 +8,7 @@
 
 begin;
 
-select plan(32);
+select plan(31);
 
 create temp table si_id (alias text primary key, id uuid not null);
 insert into si_id (alias, id) values
@@ -82,25 +82,25 @@ exception when others then
 end;
 $$;
 
--- マスの行を 点数/射手番号/revision/生死 で表す。
+-- マスの行を 点数/射手番号/生死 で表す。
 create function pg_temp.st(p_distance text, p_end int, p_number int) returns text
 language sql stable
 as $$
   select coalesce((
-    select s.score_str || '/s' || s.shooter_number || '/r' || s.revision
+    select s.score_str || '/s' || s.shooter_number
       || case when s.disabled_at is null then '/live' else '/cleared' end
     from public.shots s
     where s.distance_id = pg_temp.id(p_distance) and s.end_number = p_end and s.shot_number = p_number
   ), 'absent')
 $$;
 
--- イベントを 種別/set_fields/射手番号/マス/revision で表す。
+-- イベントを 種別/set_fields/射手番号/マス で表す。
 create function pg_temp.evst(p_event int) returns text
 language sql stable
 as $$
   select coalesce((
     select e.type || '/' || coalesce(array_to_string(e.set_fields, ','), '-') || '/s' || e.shooter_number
-      || '/' || e.end_number || '#' || e.shot_number || '/r' || e.revision
+      || '/' || e.end_number || '#' || e.shot_number
     from public.shot_events e
     where e.event_id = pg_temp.ev(p_event)
   ), 'absent')
@@ -144,8 +144,8 @@ select is(
   'applied{score,shooter_number}',
   '空のマスへの記録は、点数と射手番号を効いた属性にし、効かなかった属性を持たない'
 );
-select is(pg_temp.st('D', 1, 1) || ' ' || pg_temp.rows('D', 1), '9/s1/r1/live 1', '空のマスへの記録は、そのマスに行を1つ作る');
-select is(pg_temp.evst(1), 'RECORDED/score,shooter_number/s1/1#1/r1', '履歴はマスと点数・射手番号を持ち、revisionはマスごとに1から始まる');
+select is(pg_temp.st('D', 1, 1) || ' ' || pg_temp.rows('D', 1), '9/s1/live 1', '空のマスへの記録は、そのマスに行を1つ作る');
+select is(pg_temp.evst(1), 'RECORDED/score,shooter_number/s1/1#1', '履歴はマスと点数・射手番号を持つ');
 
 -- When: 別の射手を指定して、記録済みのマスへ重ねる
 select is(
@@ -155,8 +155,8 @@ select is(
 );
 select is(
   pg_temp.st('D', 1, 1) || ' ' || pg_temp.rows('D', 1) || ' ' || pg_temp.evst(2),
-  '8/s2/r2/live 1 RECORDED/score,shooter_number/s2/1#1/r2',
-  '記録済みのマスへの記録は、同じ行の点数と射手を置き換えてrevisionを進める'
+  '8/s2/live 1 RECORDED/score,shooter_number/s2/1#1',
+  '記録済みのマスへの記録は、同じ行の点数と射手を置き換える'
 );
 
 -- Given: 同じマスへ別のevent_idで後から記録する
@@ -164,18 +164,18 @@ select public.record_shots(jsonb_build_array(pg_temp.rec(6, 'D', 2, 1, 9)));
 select public.record_shots(jsonb_build_array(pg_temp.rec(7, 'D', 2, 1, 5)));
 select is(
   pg_temp.st('D', 2, 1) || ' rows=' || pg_temp.rows('D', 2) || ' events=' || (select count(*) from public.shot_events where distance_id = pg_temp.id('D') and end_number = 2),
-  '5/s1/r2/live rows=1 events=2',
+  '5/s1/live rows=1 events=2',
   '同じマスへ別のevent_idで後から記録すると、後の点数だけが1行に残り、履歴は2件になる'
 );
 
 -- Given: 記録したマスを消す。When: 別の射手を指定して記録する
 select public.record_shots(jsonb_build_array(pg_temp.rec(8, 'D', 3, 1, 9)));
 select public.clear_shots(jsonb_build_array(pg_temp.clr(9, 'D', 3, 1)));
-select is(pg_temp.st('D', 3, 1), '9/s1/r2/cleared', '消したマスは、行を残したまま取り消し済みにする');
+select is(pg_temp.st('D', 3, 1), '9/s1/cleared', '消したマスは、行を残したまま取り消し済みにする');
 insert into si_r (n, r) values (1, public.record_shots(jsonb_build_array(pg_temp.rec(10, 'D', 3, 1, 10, '{"shooter_number":2}'))));
 select is(
   pg_temp.res((select r from si_r where n = 1)) || ' ' || pg_temp.st('D', 3, 1),
-  'applied{score,shooter_number} 10/s2/r3/live',
+  'applied{score,shooter_number} 10/s2/live',
   '取り消したマスへの記録は、行を指定の点数と射手で生き返らせる'
 );
 select is(
@@ -195,7 +195,7 @@ select public.record_shots(jsonb_build_array(
 ));
 select is(
   pg_temp.live('DC', 1) || ' ' || pg_temp.st('DC', 1, 1) || ' ' || pg_temp.st('DC', 1, 3),
-  '3 7/s1/r2/live 7/s1/r2/live',
+  '3 7/s1/live 7/s1/live',
   '同じエンドの全てのマスを埋めて重ねて記録しても、生きている矢は射数/エンドの個数を超えず、後の点数に置き換わる'
 );
 
@@ -272,8 +272,8 @@ select is(
 );
 select is(
   pg_temp.events('DS') || ' ' || pg_temp.st('DS', 1, 1),
-  '1 9/s1/r1/live',
-  '同じevent_idの再送は、履歴もrevisionも増やさない'
+  '1 9/s1/live',
+  '同じevent_idの再送は、履歴を増やさない'
 );
 select is(
   pg_temp.res(public.record_shots(jsonb_build_array(pg_temp.rec(50, 'DS', 1, 1, 9)))),
@@ -289,7 +289,7 @@ select public.record_shots(jsonb_build_array(pg_temp.rec(60, 'DS', 2, 1, 9), pg_
 select public.clear_shots(jsonb_build_array(pg_temp.clr(62, 'DS', 2, 1)));
 select is(
   pg_temp.st('DS', 2, 1) || ' ' || pg_temp.st('DS', 2, 2) || ' ' || pg_temp.evst(62),
-  '9/s1/r2/cleared 8/s1/r1/live CLEARED/-/s1/2#1/r2',
+  '9/s1/cleared 8/s1/live CLEARED/-/s1/2#1',
   'クリアは、記録済みのマスだけを取り消し済みにして履歴を足し、同じエンドの別のマスは変えない'
 );
 select is(
@@ -314,7 +314,7 @@ select is(
 );
 select is(
   pg_temp.st('DS', 6, 6) || ' ' || pg_temp.st('DS', 2, 2) || ' ' || pg_temp.st('DS', 1, 1),
-  '9/s1/r1/live 8/s1/r1/live 9/s1/r1/live',
+  '9/s1/live 8/s1/live 9/s1/live',
   '効いた構成の変更の後も、矢はマスも値も変わらない'
 );
 
@@ -366,14 +366,6 @@ select throws_ok(
   null,
   'RPCを通らない挿入でも、取り消し済みを含めて同じマスの2行目は主キーで止まる'
 );
-select throws_ok(
-  format($$insert into public.shot_events (event_id, round_id, distance_id, type, author_id, revision, end_number, shot_number, shooter_number)
-    values (gen_random_uuid(), %L, %L, 'CLEARED', %L, 1, 1, 1, 1)$$, pg_temp.id('R'), pg_temp.id('D'), pg_temp.id('E')),
-  '23505',
-  null,
-  '同じマスの履歴に、同じrevisionは入れられない'
-);
-
 select * from finish();
 
 rollback;

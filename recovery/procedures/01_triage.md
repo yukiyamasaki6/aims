@@ -77,10 +77,10 @@ DBの異常と、正当な変更、権限、端末の未送信の操作を区別
      \set rid '<ラウンドID>'
      begin read only;
      set local statement_timeout = '10s';
-     select id, revision, disabled_at from public.rounds where id = :'rid'::uuid;
-     select id, revision, disabled_at from public.distances where round_id = :'rid'::uuid;
+     select id, disabled_at from public.rounds where id = :'rid'::uuid;
+     select id, disabled_at from public.distances where round_id = :'rid'::uuid;
      select distance_id, end_number, shot_number, shooter_number, score_str, score_int,
-            revision, disabled_at from public.shots where round_id = :'rid'::uuid;
+            disabled_at from public.shots where round_id = :'rid'::uuid;
      select user_id, shooter_number from public.round_owners where round_id = :'rid'::uuid;
      rollback;
      ```
@@ -95,7 +95,7 @@ DBの異常と、正当な変更、権限、端末の未送信の操作を区別
 
 2. **画面: 報告者の端末の未送信の操作を確かめる**
    - 注意: 端末のサイトのデータを消させない。調べるために操作を送り直させない。
-   - 内容: AIMSは楽観的UIとIndexedDBの操作の列を使い、端末に出た値がDBに確定していないことがある。報告者の端末で、開発者ツールのNetworkとConsole、ApplicationのIndexedDB(`aims-sync`の`ops`と`bases`)を必要な範囲だけ見る。未送信、再試行中、確定済みでベースに未反映の操作を区別し、応答の`applied`、`reason`、`rejected_fields`(ある場合)、`revision`を見る。`PT403`と`PT422`は拒否、`DISABLED`や`UNFIT`などは仕様で効かない場合がある。同期の仕様は[`docs/features/rounds/sync/design.md`](../../docs/features/rounds/sync/design.md)。
+   - 内容: AIMSは楽観的UIとIndexedDBの操作の列を使い、端末に出た値がDBに確定していないことがある。報告者の端末で、開発者ツールのNetworkとConsole、ApplicationのIndexedDB(`aims-sync`の`ops`と`bases`)を必要な範囲だけ見る。未送信、再試行中、確定済みでベースに未反映の操作を区別し、応答の`applied`、`reason`、`rejected_fields`(ある場合)を見る。`PT403`と`PT422`は拒否、`DISABLED`や`UNFIT`などは仕様で効かない場合がある。同期の仕様は[`docs/features/rounds/sync/design.md`](../../docs/features/rounds/sync/design.md)。
 
 3. **端末: 閲覧権限を確かめる**
    - 条件: 他人の記録が見える、または見えるはずの記録が見えない場合。
@@ -128,16 +128,16 @@ DBの異常と、正当な変更、権限、端末の未送信の操作を区別
 
 1. **端末: 変更履歴と整合性を確かめる**
    - 注意: 全体の確かめは、負荷が問題にならないと確かめるか、一時DB(`recovery sql local`)で行う。一時DBでは、[04_repair.md](04_repair.md)の3で版をそろえた後に行う。
-   - 内容: 変更履歴の`revision`は対象ごとの確定の順で、異なる対象の間の順や時刻を示さない。所有者の変更履歴(射手の番号を含む)は`revision`を持たず、`created_at`で並べる。`created_at`はサーバーが受けた時刻で、端末で操作した時刻とは限らない。
-   - コマンド: `recovery sql prod`で開いたpsqlに、次の2つを貼る。1つ目は対象のラウンドの変更履歴、2つ目は、ラウンド系の行の`revision`と変更履歴の最大の不一致、所有者のいないラウンド、管理者のいないチームを数える(今のmigrationに対応する)。
+   - 内容: 変更履歴の`seq`は、同じ対象の中では確定の順を示し、異なる対象の間の確定の順や時刻を示すとは限らない。所有者の変更履歴(射手の番号を含む)は`seq`を持たず、`created_at`で並べる。`created_at`はサーバーが受けた時刻で、端末で操作した時刻とは限らない。
+   - コマンド: `recovery sql prod`で開いたpsqlに、次の2つを貼る。1つ目は対象のラウンドの変更履歴、2つ目は、所有者のいないラウンドと管理者のいないチームを数える(今のmigrationに対応する)。
 
      ```sql
      \set rid '<ラウンドID>'
      begin read only;
      set local statement_timeout = '10s';
-     select * from public.round_events where round_id = :'rid'::uuid order by revision;
-     select * from public.distance_events where round_id = :'rid'::uuid order by distance_id, revision;
-     select * from public.shot_events where round_id = :'rid'::uuid order by distance_id, end_number, shot_number, revision;
+     select * from public.round_events where round_id = :'rid'::uuid order by seq;
+     select * from public.distance_events where round_id = :'rid'::uuid order by distance_id, seq;
+     select * from public.shot_events where round_id = :'rid'::uuid order by distance_id, end_number, shot_number, seq;
      select * from public.round_owner_events where round_id = :'rid'::uuid order by created_at;
      rollback;
      ```
@@ -145,17 +145,7 @@ DBの異常と、正当な変更、権限、端末の未送信の操作を区別
      ```sql
      begin read only;
      set local statement_timeout = '15s';
-     select 'rounds' as item, count(*) as mismatches from public.rounds r
-     where r.revision is distinct from (select max(e.revision) from public.round_events e where e.round_id = r.id)
-     union all
-     select 'distances', count(*) from public.distances d
-     where d.revision is distinct from (select max(e.revision) from public.distance_events e where e.distance_id = d.id)
-     union all
-     select 'shots', count(*) from public.shots s
-     where s.revision is distinct from (select max(e.revision) from public.shot_events e
-       where (e.distance_id, e.end_number, e.shot_number) = (s.distance_id, s.end_number, s.shot_number))
-     union all
-     select 'rounds_without_owner', count(*) from public.rounds r
+     select 'rounds_without_owner' as item, count(*) as violations from public.rounds r
      where not exists (select 1 from public.round_owners o where o.round_id = r.id)
      union all
      select 'teams_without_admin', count(*) from public.teams t
@@ -163,7 +153,7 @@ DBの異常と、正当な変更、権限、端末の未送信の操作を区別
      rollback;
      ```
 
-   - 結果と次: 対象が大きければ、主キー、時刻、件数で絞る。正当な共同編集、論理削除、アカウント削除に伴う変更、拒否された操作を除き、期待する値と履歴を照合する。履歴に無い変更や履歴そのものの破損もあるため、履歴だけを正としない。2つ目は全て0が期待で、0でなければその行の主キーと履歴を調べる。全て0でも、行と履歴が同時に変えられた場合や両方が消えた場合は見つからない。外部キーや業務の制約も事案に応じて確かめる。
+   - 結果と次: 対象が大きければ、主キー、時刻、件数で絞る。正当な共同編集、論理削除、アカウント削除に伴う変更、拒否された操作を除き、期待する値と履歴を照合する。履歴に無い変更や履歴そのものの破損もあるため、履歴だけを正としない。2つ目は全て0が期待で、0でなければその行の主キーと履歴を調べる。行と履歴の食い違いは2つ目では見つからないため、1つ目の照合で確かめる。外部キーや業務の制約も事案に応じて確かめる。
 
 2. **範囲と時点を絞る**
    - 内容: 次を順に行う。

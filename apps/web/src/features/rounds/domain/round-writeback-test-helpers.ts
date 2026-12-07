@@ -3,7 +3,6 @@ import { baseOfServerRound, type ServerRound } from "./round-tables";
 const shot = (
   shotNumber: number,
   shooterNumber: number,
-  revision: number,
   disabledAt: string | null = null,
 ) => ({
   distance_id: "d-1",
@@ -12,7 +11,6 @@ const shot = (
   shooter_number: shooterNumber,
   score_str: "9",
   score_int: 9,
-  revision,
   disabled_at: disabledAt,
 });
 
@@ -27,7 +25,6 @@ function serverRound(
     format: "outdoor",
     bow_type: "recurve",
     status: "completed",
-    revision: 1,
     owners,
     distances: [
       {
@@ -57,17 +54,17 @@ export const baseBeforeWriteback = () =>
   baseOfServerRound(
     serverRound(
       [owner("user-1", 1), owner("user-2", 2)],
-      [shot(1, 1, 1), shot(2, 2, 1)],
+      [shot(1, 1), shot(2, 2)],
     ),
     "user-1",
   );
 
-// user-2の番号が正に無い範囲を書き戻した後(recovery/procedures/04_repair.md の5の規則)。所有者は残って番号が外れ、矢は版が進んで論理削除になる。
+// user-2の番号が正に無い範囲を書き戻した後(recovery/procedures/04_repair.md の5の規則)。所有者は残って番号が外れ、矢は論理削除になる。
 export const baseAfterWriteback = () =>
   baseOfServerRound(
     serverRound(
       [owner("user-1", 1), owner("user-2", null)],
-      [shot(1, 1, 1), shot(2, 2, 2, "2026-12-01T00:00:00+00:00")],
+      [shot(1, 1), shot(2, 2, "2026-12-01T00:00:00+00:00")],
     ),
     "user-1",
   );

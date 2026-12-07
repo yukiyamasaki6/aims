@@ -46,9 +46,9 @@ const disabledOp: SyncOperation = {
 
 function entry(
   operation: SyncOperation,
-  ackedRevision?: number,
+  confirmedFields?: string[] | null,
 ): StreamEntry<SyncOperation> {
-  return { operation, ackedRevision };
+  return { operation, confirmedFields };
 }
 
 describe("isRoundInProgress", () => {
@@ -129,7 +129,7 @@ describe("roundStreamRules.keeps", () => {
     // When
     const noOperations = roundStreamRules.keeps(completed, []);
     const confirmed = roundStreamRules.keeps(completed, [
-      entry(roundUpdated, 1),
+      entry(roundUpdated, null),
     ]);
     const unsent = roundStreamRules.keeps(completed, [entry(roundUpdated)]);
 
@@ -143,7 +143,9 @@ describe("roundStreamRules.keeps", () => {
     // Given
     // When
     const unsent = roundStreamRules.keeps(record(), [entry(disabledOp)]);
-    const confirmed = roundStreamRules.keeps(record(), [entry(disabledOp, 5)]);
+    const confirmed = roundStreamRules.keeps(record(), [
+      entry(disabledOp, null),
+    ]);
 
     // Then
     expect(unsent).toBe(true);
@@ -158,7 +160,7 @@ describe("isRetainedForRefresh", () => {
     // Given
     const withBase = { base: baseOf(), entries: [] };
     const withOperation = { base: undefined, entries: [entry(roundUpdated)] };
-    const withBoth = { base: baseOf(), entries: [entry(roundUpdated, 2)] };
+    const withBoth = { base: baseOf(), entries: [entry(roundUpdated, null)] };
 
     // When
     const results = [withBase, withOperation, withBoth].map(
@@ -202,7 +204,7 @@ describe("isRetainedForRefresh", () => {
     });
     const confirmed = isRetainedForRefresh({
       base: undefined,
-      entries: [entry(created, 1)],
+      entries: [entry(created, null)],
     });
 
     // Then
@@ -215,7 +217,7 @@ describe("isRetainedForRefresh", () => {
     const withUnsentDeletion = { base: baseOf(), entries: [entry(disabledOp)] };
     const withAckedDeletion = {
       base: baseOf(),
-      entries: [entry(disabledOp, 3)],
+      entries: [entry(disabledOp, null)],
     };
 
     // When

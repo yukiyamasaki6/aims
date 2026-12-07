@@ -69,7 +69,6 @@ const serverRound: ServerRound = {
   format: "outdoor",
   bow_type: "recurve",
   status: "completed",
-  revision: 3,
   owners: [
     {
       user_id: "user-1",
@@ -344,7 +343,6 @@ describe("fetchRoundDetail", () => {
           format: "outdoor",
           bow_type: "recurve",
           status: "completed",
-          revision: 3,
           owners: [
             {
               user_id: "user-1",
@@ -356,9 +354,8 @@ describe("fetchRoundDetail", () => {
           distances: [
             {
               ...distanceA,
-              revision: 4,
               disabled_at: null,
-              shots: [{ ...shotA, revision: 5, disabled_at: "2026-09-16" }],
+              shots: [{ ...shotA, disabled_at: "2026-09-16" }],
             },
           ],
         },

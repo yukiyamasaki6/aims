@@ -111,17 +111,17 @@ insert into public.shots (round_id, distance_id, end_number, shot_number, shoote
 select d.round_id, d.id, 1, v.n, v.n, '9', 9
 from (values ('RI', 1), ('RI', 2), ('RI', 3), ('RC', 1), ('RC', 2), ('RC', 3), ('O1', 1), ('O2', 1)) as v (round, n)
 join public.distances d on d.round_id = pg_temp.id(v.round);
-insert into public.round_events (event_id, round_id, type, author_id, revision, name, date, format, bow_type)
-select gen_random_uuid(), r.id, 'CREATED', pg_temp.id('E'), 1, r.name, r.date, r.format, r.bow_type
+insert into public.round_events (event_id, round_id, type, author_id, name, date, format, bow_type)
+select gen_random_uuid(), r.id, 'CREATED', pg_temp.id('E'), r.name, r.date, r.format, r.bow_type
 from public.rounds r where r.id in (select id from hv_id);
 insert into public.round_owner_events (round_id, user_id, author_id, type, shooter_number)
 select o.round_id, o.user_id, pg_temp.id('E'), 'ADDED', o.shooter_number
 from public.round_owners o where o.round_id in (select id from hv_id);
-insert into public.distance_events (event_id, round_id, distance_id, type, author_id, revision, position_key, distance, is_marked, total_ends, arrows_per_end, target_face_id)
-select gen_random_uuid(), d.round_id, d.id, 'CREATED', pg_temp.id('E'), 1, 'a', 70, true, 12, 3, d.target_face_id
+insert into public.distance_events (event_id, round_id, distance_id, type, author_id, position_key, distance, is_marked, total_ends, arrows_per_end, target_face_id)
+select gen_random_uuid(), d.round_id, d.id, 'CREATED', pg_temp.id('E'), 'a', 70, true, 12, 3, d.target_face_id
 from public.distances d where d.round_id in (select id from hv_id);
-insert into public.shot_events (event_id, round_id, distance_id, end_number, shot_number, type, author_id, revision, shooter_number, score_str, score_int, set_fields)
-select gen_random_uuid(), s.round_id, s.distance_id, s.end_number, s.shot_number, 'RECORDED', pg_temp.id('E'), 1, s.shooter_number, '9', 9, array['score', 'shooter_number']
+insert into public.shot_events (event_id, round_id, distance_id, end_number, shot_number, type, author_id, shooter_number, score_str, score_int, set_fields)
+select gen_random_uuid(), s.round_id, s.distance_id, s.end_number, s.shot_number, 'RECORDED', pg_temp.id('E'), s.shooter_number, '9', 9, array['score', 'shooter_number']
 from public.shots s where s.round_id in (select id from hv_id);
 
 set constraints all immediate;

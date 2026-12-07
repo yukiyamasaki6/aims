@@ -182,7 +182,6 @@ describe("baseOfServerRound", () => {
     format: config.format,
     bow_type: config.bowType,
     status: "completed",
-    revision: 3,
     owners: [ownerRow("user-1", 1)],
     distances: [
       {
@@ -298,7 +297,6 @@ describe("取得した取り消し済みの矢", () => {
     format: config.format,
     bow_type: config.bowType,
     status: "in_progress",
-    revision: 1,
     owners: [
       {
         user_id: "user-1",

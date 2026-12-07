@@ -180,7 +180,6 @@ const NOT_FOUND = (): RoundDetailResult => ({
 });
 
 const ackedOnce = {
-  revision: 1,
   applied: true,
   appliedFields: null,
   hasRejectedFields: false,

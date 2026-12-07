@@ -121,7 +121,7 @@ as $$
   )
 $$;
 
--- 矢、矢の履歴、ラウンド(revisionを含む)、ラウンドの履歴の指紋。
+-- 矢、矢の履歴、ラウンド、ラウンドの履歴の指紋。
 create function pg_temp.score_state() returns text
 language sql security definer
 as $$
@@ -176,7 +176,7 @@ select is(
 );
 select is(
   (select string_agg(n || '=' || pg_temp.probe(format(
-      'insert into public.shot_events (event_id, round_id, distance_id, end_number, shot_number, type, author_id, revision, shooter_number, score_str, score_int, set_fields) values (gen_random_uuid(), %L, %L, 1, 1, ''RECORDED'', %L, 1, %s, ''9'', 9, array[''score'', ''shooter_number''])',
+      'insert into public.shot_events (event_id, round_id, distance_id, end_number, shot_number, type, author_id, shooter_number, score_str, score_int, set_fields) values (gen_random_uuid(), %L, %L, 1, 1, ''RECORDED'', %L, %s, ''9'', 9, array[''score'', ''shooter_number''])',
       pg_temp.id('RC'), pg_temp.id('DC'), pg_temp.id('A'), n)), ' ' order by n)
     from unnest(array[0, 1, 4, 5]) as n),
   '0=23514 1=ok 4=ok 5=23514',
@@ -230,7 +230,7 @@ select is(
 select is(
   array[
     (select shooter_number || '/' || (disabled_at is not null)::text from public.shots where distance_id = pg_temp.id('D1') and end_number = 1 and shot_number = 1),
-    (select string_agg(type || '/' || shooter_number, ' ' order by revision) from public.shot_events where distance_id = pg_temp.id('D1'))
+    (select string_agg(type || '/' || shooter_number, ' ' order by seq) from public.shot_events where distance_id = pg_temp.id('D1'))
   ],
   array['4/true', 'RECORDED/4 CLEARED/4'],
   '矢と矢の変更履歴は、その番号を持つ'
@@ -339,7 +339,7 @@ select is(pg_temp.owner_state(), (select v from sh_state where n = 'noop'), '変
 select is(
   pg_temp.score_state(),
   (select v from sh_state where n = 'score'),
-  '番号の割り当て、置き換え、外すは、矢、矢の履歴、ラウンドのrevision、ラウンドの履歴を書き換えない'
+  '番号の割り当て、置き換え、外すは、矢、矢の履歴、ラウンド、ラウンドの履歴を書き換えない'
 );
 
 reset role;

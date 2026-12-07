@@ -50,7 +50,7 @@
      | 土台にだけある | `created_at`が壊れた期間の中 | 壊れた変更が作った行か、正常に作られた行かを、誤った処理の条件と変更履歴で分ける | 壊れた変更が作った行は消す(5の規則4の削除) |
      | 修復の元にだけある | (物理削除の時刻は残らない) | ラウンド、距離、矢は論理削除の時刻と変更履歴で分ける。ほかの表は誤った処理の条件で判断し、分けられなければ分けにくい行 | 壊れた変更が消した行は、修復の元の値で入れる |
 
-     - 判断には、誤った処理の条件と実行の時刻(CDと配信の記録、運営者のSQL)、ラウンド、距離、矢の変更履歴(種類、`author_id`、`created_at`、変えた項目と値)、所有者の変更履歴(射手の番号を含む。`revision`は無い)も使う。
+     - 判断には、誤った処理の条件と実行の時刻(CDと配信の記録、運営者のSQL)、ラウンド、距離、矢の変更履歴(種類、`author_id`、`created_at`、変えた項目と値)、所有者の変更履歴(射手の番号を含む)も使う。
      - 範囲が列で定まる場合は、壊れた変更が変えた列だけを戻す値にし、ほかの列は土台の値のままにする。
      - 修復の元の取得から壊れ始めまでの間に正常な変更があった行は、修復の元の値に戻すとその変更が失われる。変更履歴のある表は、履歴から壊れる直前の値を作る。ほかの表は分けにくい行とする。
      - 分けにくい行(壊れた期間の後に再び変わった行、物理削除された行、修復の元の取得から壊れ始めまでに変わった行など)は、運営者が土台のままか戻す値かを決めて障害対応記録に残し、失われる内容を再開の告知に含める。分けにくい行が多く行ごとに分けられない時は、範囲の行をまとめて修復の元の値に戻してよい。その場合は、範囲の中の正常な変更が失われることを障害対応記録に残し、再開の告知に含める。
@@ -75,9 +75,9 @@
      -- 土台で作成か更新が壊れ始めより後の行のうち、修復の元と違う行と、違う列。
      select b.id, b.created_at, b.updated_at, s.id is null as 土台にだけある,
        (select array_agg(e.key) from jsonb_each(to_jsonb(b)) e
-        where s.id is not null and e.key not in ('revision', 'updated_at') and e.value is distinct from to_jsonb(s) -> e.key) as 違う列
+        where s.id is not null and e.key <> 'updated_at' and e.value is distinct from to_jsonb(s) -> e.key) as 違う列
      from base b left join public.<表> s on s.id = b.id
-     where s.id is null or to_jsonb(b) - 'revision' - 'updated_at' <> to_jsonb(s) - 'revision' - 'updated_at'
+     where s.id is null or to_jsonb(b) - 'updated_at' <> to_jsonb(s) - 'updated_at'
      order by b.updated_at;
      -- 修復の元にだけある行(土台で消えた行)。
      select s.id, s.created_at, s.updated_at from public.<表> s where s.id not in (select id from base_keys);
@@ -96,27 +96,26 @@
         - 壊れた変更が値を変えた行は、変えた列を壊れる前の値(修復の元か変更履歴の値)にし、ほかの列は書き戻し先の値のままにする。
         - 壊れた変更が消した行は、修復の元の値にする。
         - 壊れた変更が作った行は、戻す値を持たない。
-        - 変更履歴の表(`round_events`、`distance_events`、`shot_events`、`round_owner_events`)の行も、ほかの表の行と同じく、修復する行と戻す値を決める。
+        - 変更履歴の表(`round_events`、`distance_events`、`shot_events`、`round_owner_events`)の行も、ほかの表の行と同じく、修復する行と戻す値を決める。ラウンド、距離、矢の変更履歴の戻す値は、`seq`も修復の元の値にする(入れるときは`overriding system value`で`seq`を書く)。`seq`は同じ対象の履歴の中の順を表すので、元の値で入れると元の位置に戻る。
         - 修復の元と書き戻し先のmigrationの版が違う場合は、先に版をそろえる(この手順の3)。
         - 範囲の中でも、壊れていない行と、以降の正常な変更だけを受けた行は、修復する行に入れない。
         - 分けにくい行が多く行ごとに分けられないときは、範囲の行をまとめて修復する行にし、戻す値を修復の元の値にしてよい(失われる内容を記録して告知する)。
      2. 修復する行のうち、戻す値があり書き戻し先にある行は変更、戻す値があり書き戻し先にない行は追加、戻す値がない行は削除とする。修復する行は、業務の値が同じでも変更として書く。修復する行の外は書かない。
      3. 外部キー、一意の制約、所有者と管理者の検査を満たす順に書く。例として、消すのは子から親へ(矢、距離、所有、ラウンドの順など)、入れるのは親から子へ行い、所有者の行は外す前に入れる。所有者の射手の番号を別の所有者へ移すときのように一意の値を移すときは、先に外してから付ける。
-     4. ラウンド、距離、矢(マス)は`revision`と変更履歴を、所有者の行(射手の番号を含む)は所有者の変更履歴を、次のとおりにする。変更履歴の`author_id`は匿名化先の利用者にし、`set_fields`がある表では変えた項目を入れる。その他の表(利用者の名前、プリセット、チーム、変更履歴の表の修復する行など)は、値の追加、変更、削除だけを行う。
-        - `revision`: 追加、変更、論理削除のすべてで、書き戻し先と修復の元にあるその対象の行と変更履歴の`revision`の最大より1大きい値にし、行と、足す変更履歴の1行の両方に付ける。変更履歴が失われて`revision`が戻っていても、一意の制約を満たし、後の変更のRPCが次の値で書ける。
+     4. ラウンド、距離、矢(マス)は変更履歴を、所有者の行(射手の番号を含む)は所有者の変更履歴を、次のとおりにする。変更履歴の`author_id`は匿名化先の利用者にし、`set_fields`がある表では変えた項目を入れる。足す変更履歴の`seq`は書かない(自動で振られ、その対象の既存の履歴より後になる)。その他の表(利用者の名前、プリセット、チーム、変更履歴の表の修復する行など)は、値の追加、変更、削除だけを行う。
         - 変更: 行を戻す値にし、変更履歴に1行足す。
-        - 追加: 行を戻す値で入れ、追加を表す変更履歴を1行足す。
+        - 追加: 行を戻す値で入れ、追加を表す変更履歴を1行足す。ラウンド、距離、矢の行は`updated_at`を書かない(既定でこのトランザクションの時刻になり、確かめが書き戻した行として見分ける)。
         - 削除: アカウント削除ログの適用で修復の元から消えたラウンドは、距離、矢、所有者の行、すべての変更履歴とともに消す。その他の戻す値のない行は、次のとおりにする。
-          - ラウンド、距離、矢: 論理削除にして`revision`を進め、変更履歴を足す。
+          - ラウンド、距離、矢: 論理削除にし、変更履歴を足す。
           - 論理削除して残すラウンドの所有者の行: 書き換えない(所有者のいないラウンドは残せない)。
           - その他の行(上を除く所有者の行を含む): 消す。
-        - 所有者の行: 追加、変更、削除のたびに、所有者の変更履歴(`round_owner_events`)に1行足す。`user_id`は対象の利用者にする。`type`と`shooter_number`は、追加が`ADDED`と追加した番号、番号の変更が`NUMBER_CHANGED`と変えた後の番号、削除が`LEFT`と空である。`revision`はない。操作者が匿名化先の利用者であることで、利用者の操作と見分けられ、書き戻しで足した所有者の追加は利用者が取り消せない。
+        - 所有者の行: 追加、変更、削除のたびに、所有者の変更履歴(`round_owner_events`)に1行足す。`user_id`は対象の利用者にする。`type`と`shooter_number`は、追加が`ADDED`と追加した番号、番号の変更が`NUMBER_CHANGED`と変えた後の番号、削除が`LEFT`と空である。操作者が匿名化先の利用者であることで、利用者の操作と見分けられ、書き戻しで足した所有者の追加は利用者が取り消せない。
      5. 修復する行が表の全体に及ぶ場合も結果は4のとおりで、行ごとではなく表の集合の操作で書いてよい。行をすべて消して入れ直す書き方は取らない(変更履歴の外部キー、所有者の検査、4の論理削除の扱いに反する)。
-     6. コミットの前に、次をすべて確かめる。修復する行は、修復の元そのものではなく、4が作る状態と比べる。書き戻しが作る行と値(4で足す変更履歴の行、ラウンド、距離、矢の`revision`、`updated_at`)は、書き込みの時に決まるため戻す値と比べず、足す行は修復する行の外の照合からも外す。代わりに、`revision`と変更履歴の最大の一致で確かめる。
+     6. コミットの前に、次をすべて確かめる。修復する行は、修復の元そのものではなく、4が作る状態と比べる。書き戻しが作る行と値(4で足す変更履歴の行と、`updated_at`)は、書き込みの時に決まるため戻す値と比べず、足す行は修復する行の外の照合からも外す。代わりに、作成か変更した行ごとに変更履歴を足してあることで確かめる。書き戻した行は、`updated_at`がこのトランザクションの開始以後であることで見分ける(変更は更新のトリガーが、追加は4のとおり書かないことで、そうなる)。
         - 修復する行の外(範囲の中の書かない行と、4で書き換えない行を含む)のすべての表の行数と内容が、書き戻しの前と同じ。
-        - 修復する行のうち戻す値のある行は、値が戻す値と同じ(書き戻しが作る値であるラウンド、距離、矢の`revision`と、`updated_at`を除く)。
+        - 修復する行のうち戻す値のある行は、値が戻す値と同じ(書き戻しが作る値である`updated_at`を除く)。
         - 修復する行のうち戻す値のない行は、次の状態である。ラウンド、距離、矢は、論理削除の印がある。その他の表は、行がない(論理削除して残すラウンドの所有者の行は、上の書き換えない行として照合する)。
-        - ラウンド、距離、矢の行の`revision`が、その対象の変更履歴の`revision`の最大と同じ(`check-writeback.sql`)。
+        - 作成か変更したラウンド、距離、矢の行ごとに、同じ対象の変更履歴を足してある(`check-writeback.sql`)。
         - 所有者のいないラウンドと管理者のいないチームがない(`check-writeback.sql`)。
 
         上の3項目は事案ごとのSQLで確かめる([例: 矢のマスの書き戻しSQL](#例-矢のマスの書き戻しsql)の4)。`check-writeback.sql`の2項目は、`recovery writeback`が同じトランザクションの中で確定の前に読む([確認のスクリプトの仕組み](../mechanism.md#確認のスクリプトの仕組み))。成り立たなければ、トランザクションはコミットできない。
@@ -127,7 +126,7 @@
 
    - 注意: 書き戻し先へ書き込み、確定する。
    - コマンド: `recovery deletions && recovery writeback <ファイル>`
-   - 内容: アカウント削除ログの一覧を取っていなければ取る(2〜4を行わなかった場合)。書き戻し先を表示する。書き戻し先が旧本番なら、止まったままかを確かめる(公開キーを削除している間は、Data APIの画面の確かめの`yes`を求める)。どちらの書き戻し先も、アカウント削除ログを取り直して前の一覧と比べる。その後、1つのトランザクションでファイルと`check-writeback.sql`(`revision`と変更履歴の最大、所有者のいないラウンドと管理者のいないチーム)を実行し、全て合格した時だけ確定する。
+   - 内容: アカウント削除ログの一覧を取っていなければ取る(2〜4を行わなかった場合)。書き戻し先を表示する。書き戻し先が旧本番なら、止まったままかを確かめる(公開キーを削除している間は、Data APIの画面の確かめの`yes`を求める)。どちらの書き戻し先も、アカウント削除ログを取り直して前の一覧と比べる。その後、1つのトランザクションでファイルと`check-writeback.sql`(変えた行の変更履歴、所有者のいないラウンドと管理者のいないチーム)を実行し、全て合格した時だけ確定する。
    - 合格: `OK`と戻り先([05_resume.md](05_resume.md)の2か[06_switch.md](06_switch.md)の5)。戻り先へ進む。
    - うまくいかない時: 確定していない。止まっていなければ、[03_stop.md](03_stop.md)の「止め直す時」の後、止め直した後のデータで4からやり直す。削除ログの一覧に差があれば、2から(最新の一覧で一時DBへ復元し直し、版もそろえ直し、範囲を確かめ直す)やり直す。土台が新しいプロジェクトなら、新しいプロジェクトも作り直す([06_switch.md](06_switch.md)の「新しいプロジェクトを作り直す時」)。SQLの確かめが合格しなければ、SQLを直して5をやり直す。
 
@@ -141,7 +140,7 @@
 2と4は、修復する行の表を1の`range_tables`に並べれば、そのまま使う。
 この例の壊れた変更(点数を直接変えた誤り)は変更履歴を書いていないため、変更履歴の行は修復する行に入れない。
 壊れた変更が変更履歴にも及ぶ事案では、ほかの表と同じく、その行を`range_tables`に並べる。
-書き戻しで足す変更履歴は`created_at`を書かない。確かめは、書き込みのトランザクションの始まり以後に作られた行を、書き戻しが足した行とみなす。
+書き戻しで足す変更履歴は`seq`と`created_at`を書かない。確かめは、書き込みのトランザクションの始まり以後に作られた行を、書き戻しが足した行とみなす。
 
 ファイルは全て作業ディレクトリ(`.recovery-work/`)に置かれる。`recovery sql base`と`recovery sql local`のpsqlも、`recovery writeback`も作業ディレクトリで動くため、相対の名前で読み書きできる。
 
@@ -151,13 +150,12 @@
 \copy (select distance_id, end_number, shot_number from public.shots where round_id = '<ラウンドID>' and created_at < '<壊れ始めた時刻>' and updated_at >= '<壊れ始めた時刻>' and updated_at <= '<壊れた期間の終わり>') to 'range.csv' csv
 ```
 
-次に、一時DB(`recovery sql local`)で開いたpsqlに次を貼り、修復の元の値と変更履歴を書き出す。
+次に、一時DB(`recovery sql local`)で開いたpsqlに次を貼り、修復の元の値を書き出す。
 
 ```sql
 create temp table range_shots (distance_id uuid, end_number bigint, shot_number bigint);
 \copy range_shots from 'range.csv' csv
-\copy (select s.distance_id, s.end_number, s.shot_number, s.score_str, s.score_int, s.revision from public.shots s join range_shots k using (distance_id, end_number, shot_number)) to 'source-scores.csv' csv
-\copy (select e.* from public.shot_events e join range_shots k using (distance_id, end_number, shot_number)) to 'source-events.csv' csv
+\copy (select s.distance_id, s.end_number, s.shot_number, s.score_str, s.score_int from public.shots s join range_shots k using (distance_id, end_number, shot_number)) to 'source-scores.csv' csv
 ```
 
 書き戻しのファイル(例: `.recovery-work/writeback.sql`)は次の内容にし、`recovery writeback <ファイル>`(この例では`writeback.sql`)で実行する。
@@ -172,24 +170,16 @@ set transaction isolation level repeatable read;
 create temporary table range_shots (distance_id uuid, end_number bigint, shot_number bigint) on commit drop;
 \copy range_shots from 'range.csv' csv
 -- 戻す値は、書き戻し先の行の点数の列だけを、修復の元の値にしたものにする。
--- revisionの列も修復の元の行の値にする(3で新しいrevisionを決めるのに使う)。
 create temporary table source_scores on commit drop as
-  select distance_id, end_number, shot_number, score_str, score_int, revision from public.shots with no data;
+  select distance_id, end_number, shot_number, score_str, score_int from public.shots with no data;
 \copy source_scores from 'source-scores.csv' csv
 create temporary table source_shots (like public.shots) on commit drop;
 insert into source_shots
   select t.* from public.shots t
   where (t.distance_id, t.end_number, t.shot_number) in (select distance_id, end_number, shot_number from source_scores);
-update source_shots s set score_str = c.score_str, score_int = c.score_int, revision = c.revision
+update source_shots s set score_str = c.score_str, score_int = c.score_int
 from source_scores c
 where (s.distance_id, s.end_number, s.shot_number) = (c.distance_id, c.end_number, c.shot_number);
-create temporary table source_shot_events (like public.shot_events) on commit drop;
-\copy source_shot_events from 'source-events.csv' csv
--- 修復する行が属するラウンド(check-writeback.sqlが読む)。
-create temporary table writeback_rounds (round_id uuid primary key) on commit drop;
-insert into writeback_rounds
-  select distinct r.round_id from public.shots r
-  where (r.distance_id, r.end_number, r.shot_number) in (select * from pg_temp.range_shots);
 -- 表ごとに、修復する行を見分ける条件(行の別名はr)と、戻す値の行を入れた一時表を並べる。
 create temporary table range_tables (table_name text, condition text, source_name text) on commit drop;
 insert into range_tables values
@@ -260,34 +250,29 @@ $$;
 create temporary table outside_before on commit drop as select * from pg_temp.outside_range();
 
 -- 3. 書き込み(事案に合わせる)
--- 変更: 戻す値にし、revisionを書き戻し先と修復の元の行と履歴の最大+1にし、変更履歴を足す。操作者は匿名化先の利用者にする。
+-- 変更: 戻す値にし、変更履歴を足す。操作者は匿名化先の利用者にする。
 with changed as (
   update public.shots t
   set score_str = s.score_str, score_int = s.score_int, shooter_number = s.shooter_number,
-    disabled_at = s.disabled_at,
-    revision = 1 + greatest(t.revision, s.revision,
-      (select coalesce(max(e.revision), 0) from public.shot_events e
-        where (e.distance_id, e.end_number, e.shot_number) = (t.distance_id, t.end_number, t.shot_number)),
-      (select coalesce(max(e.revision), 0) from source_shot_events e
-        where (e.distance_id, e.end_number, e.shot_number) = (t.distance_id, t.end_number, t.shot_number)))
+    disabled_at = s.disabled_at
   from source_shots s
   where (t.distance_id, t.end_number, t.shot_number) = (s.distance_id, s.end_number, s.shot_number)
   returning t.*
 )
 insert into public.shot_events (
-  event_id, round_id, distance_id, end_number, shot_number, type, author_id, revision,
+  event_id, round_id, distance_id, end_number, shot_number, type, author_id,
   shooter_number, score_str, score_int, set_fields
 )
 select gen_random_uuid(), c.round_id, c.distance_id, c.end_number, c.shot_number,
   case when c.disabled_at is null then 'RECORDED' else 'CLEARED' end,
-  '00000000-0000-4000-8000-000000000001', c.revision, c.shooter_number,
+  '00000000-0000-4000-8000-000000000001', c.shooter_number,
   case when c.disabled_at is null then c.score_str end,
   case when c.disabled_at is null then c.score_int end,
   case when c.disabled_at is null then array['score', 'shooter_number'] end
 from changed c;
 
 -- 4. 確定の前の確かめ(このまま使う)
--- 1つでも成り立たなければ、確定しない。revisionと所有者の2項目は、このファイルの後に`recovery writeback`が読むcheck-writeback.sqlが確かめる。
+-- 1つでも成り立たなければ、確定しない。変えた行の変更履歴と所有者の2項目は、このファイルの後に`recovery writeback`が読むcheck-writeback.sqlが確かめる。
 do $$
 declare
   checked record;
@@ -311,11 +296,8 @@ begin
   for checked in select * from pg_temp.range_tables loop
     row_key := pg_temp.key_columns(checked.table_name, 'r.');
     source_key := pg_temp.key_columns(checked.table_name, '');
-    -- 書き戻しが作る値は比べない。変更履歴のrevisionは書き戻しが作らないため、比べる。
-    created_values := case
-      when checked.table_name in ('public.rounds', 'public.distances', 'public.shots') then array['revision', 'updated_at']
-      else array['updated_at']
-    end;
+    -- 書き戻しが作る値(updated_at)は比べない。変更履歴のseqは戻す値の一部として比べる。
+    created_values := array['updated_at'];
     execute format(
       'select exists (select to_jsonb(s) - %1$L::text[] from pg_temp.%2$I s except select to_jsonb(r) - %1$L::text[] from %3$s r)',
       created_values, checked.source_name, checked.table_name) into violated;

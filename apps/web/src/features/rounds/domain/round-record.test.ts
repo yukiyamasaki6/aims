@@ -78,7 +78,7 @@ describe("sameRecordedOperations", () => {
     const base = savedRecord(a, b);
     const reversed = operationsOf(savedRecord(b, a));
     const confirmed = (fields: string[] | null) =>
-      operationsOf(applySendResults(base, ["a"], [applied(5, fields)]).record);
+      operationsOf(applySendResults(base, ["a"], [applied(fields)]).record);
     const confirmedNull = confirmed(null);
     const confirmedFields1 = confirmed(["name"]);
     const confirmedFields2 = confirmed(["name"]);
@@ -118,7 +118,7 @@ describe("射影", () => {
     const unsaved = op("unsaved");
     const saved = op("saved");
     let record = savedRecord(confirmed);
-    record = applySendResults(record, ["confirmed"], [applied(1)]).record;
+    record = applySendResults(record, ["confirmed"], [applied()]).record;
     record = appendPending(record, unsaved);
     record = markPersisted(appendPending(record, saved), "saved");
 
@@ -137,7 +137,7 @@ describe("射影", () => {
     const a = op("a");
     const b = op("b");
     let record = savedRecord(a, b);
-    record = applySendResults(record, ["a"], [applied(1, ["name"])]).record;
+    record = applySendResults(record, ["a"], [applied(["name"])]).record;
     const unsaved = op("unsaved");
     record = appendPending(record, unsaved);
 
@@ -153,11 +153,8 @@ describe("射影", () => {
   });
 });
 
-function applied(
-  revision: number | null,
-  appliedFields: string[] | null = null,
-) {
-  return { revision, applied: true, appliedFields, hasRejectedFields: false };
+function applied(appliedFields: string[] | null = null) {
+  return { applied: true, appliedFields, hasRejectedFields: false };
 }
 
 describe("mergeStored", () => {
@@ -191,8 +188,8 @@ describe("mergeStored", () => {
     const merged = mergeStored(
       EMPTY_RECORD,
       group([
-        row(a, { ackedRevision: 5, ackedFields: ["f"] }),
-        row(b, { ackedRevision: 2 }),
+        row(a, { confirmedFields: ["f"] }),
+        row(b, { confirmedFields: null }),
         row(op("c")),
       ]),
     );
@@ -237,7 +234,7 @@ describe("confirmedEventIds", () => {
     record = applySendResults(
       record,
       ["a", "c"],
-      [applied(2), applied(3)],
+      [applied(), applied()],
     ).record;
 
     // When
@@ -254,7 +251,7 @@ describe("commitFetched", () => {
     const record = applySendResults(
       savedRecord(op("a"), op("b"), op("c")),
       ["a", "b"],
-      [applied(2), applied(5)],
+      [applied(), applied()],
     ).record;
     return { ...record, base: baseNamed("端末の写し") };
   }
@@ -322,33 +319,21 @@ describe("applySendResults", () => {
     const record = savedRecord(op("a"));
 
     // When
-    const result = applySendResults(record, ["a"], [applied(4)]);
+    const result = applySendResults(record, ["a"], [applied()]);
 
     // Then
     expect(result.diverged).toBe(false);
     expect(result.ineffective).toEqual([]);
     expect(result.record.items[0]).toMatchObject({
-      ackedRevision: 4,
       confirmedFields: null,
     });
-  });
-
-  it("revisionがnullで確定した結果は0として確定させる", () => {
-    // Given
-    const record = savedRecord(op("a"));
-
-    // When
-    const result = applySendResults(record, ["a"], [applied(null)]);
-
-    // Then
-    expect(result.record.items[0].ackedRevision).toBe(0);
   });
 
   it("効かなかった操作は列から外し、効かなかった項目があれば確定しつつdivergedにする", () => {
     // Given
     const record = savedRecord(op("a"), op("b"), op("c"));
     const rejectedPart = {
-      ...applied(5, ["name"]),
+      ...applied(["name"]),
       hasRejectedFields: true,
     };
 
@@ -358,13 +343,12 @@ describe("applySendResults", () => {
       ["a", "b", "c"],
       [
         {
-          revision: 1,
           applied: false,
           appliedFields: null,
           hasRejectedFields: false,
         },
         rejectedPart,
-        applied(6),
+        applied(),
       ],
     );
 
@@ -373,7 +357,6 @@ describe("applySendResults", () => {
     expect(result.ineffective).toEqual(["a"]);
     expect(ids(result.record)).toEqual(["b", "c"]);
     expect(result.record.items[0]).toMatchObject({
-      ackedRevision: 5,
       confirmedFields: ["name"],
     });
   });
@@ -384,7 +367,7 @@ describe("applySendResults", () => {
     const snapshot = structuredClone(record);
 
     // When
-    applySendResults(record, ["a"], [applied(1)]);
+    applySendResults(record, ["a"], [applied()]);
 
     // Then
     expect(record).toEqual(snapshot);

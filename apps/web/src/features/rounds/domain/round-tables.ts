@@ -109,7 +109,6 @@ export function selectRoundState(tables: RoundTables): RoundState {
 }
 
 // サーバーから取得した、1つのラウンドの行。取り消した矢と無効化した距離の行も含む。
-// ラウンドの`revision`は、1回の取得の中で重なった行をまとめるために使う(`newestById`)。
 // 列の型は生成型から導く。`status`だけ、生成型が`string`のため状態の型で絞る。
 type ServerShot = Pick<
   Tables<"shots">,
@@ -138,7 +137,7 @@ type ServerOwner = Pick<
 > & { users: { name: string | null } | null };
 export type ServerRound = Pick<
   Tables<"rounds">,
-  "id" | "name" | "date" | "format" | "bow_type" | "revision"
+  "id" | "name" | "date" | "format" | "bow_type"
 > & {
   status: RoundStatus;
   owners: ServerOwner[];

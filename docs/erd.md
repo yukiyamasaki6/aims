@@ -54,7 +54,6 @@ erDiagram
         string format "種別 [CHECK: outdoor / indoor / field]"
         string bow_type "弓種 [CHECK: recurve / compound / barebow]"
         string status "状態 [NOT NULL] [DEFAULT: in_progress] [CHECK: in_progress / completed]"
-        bigint revision "現在のサーバー確定リビジョン [NOT NULL] [CHECK: >= 1]"
         timestamp disabled_at "論理削除時刻 [NULLABLE: null=有効、値あり=無効]"
         timestamp created_at "作成時刻"
         timestamp updated_at "最終更新時刻"
@@ -94,7 +93,6 @@ erDiagram
         bigint arrows_per_end "射数/エンド(1エンドあたりに射つ数) [CHECK: > 0, <= 12]"
         uuid target_face_id FK "使用する的"
         boolean is_marked "距離が判明しているか [true=距離が判明している、false=距離不明] [trueならdistanceは必須]"
-        bigint revision "現在のサーバー確定リビジョン [NOT NULL] [CHECK: >= 1]"
         timestamp disabled_at "論理削除時刻 [NULLABLE: null=有効、値あり=無効]"
         timestamp created_at "作成時刻"
         timestamp updated_at "最終更新時刻"
@@ -107,7 +105,6 @@ erDiagram
         integer shooter_number "射手の番号 [NOT NULL] [CHECK: 1〜4]"
         string score_str "点数の文字列表現（例：X, M, 10）"
         bigint score_int "点数の整数表現"
-        bigint revision "現在のサーバー確定リビジョン [NOT NULL] [CHECK: >= 1]"
         timestamp disabled_at "論理削除時刻 [NULLABLE: null=有効、値あり=無効]"
         timestamp created_at "作成時刻"
         timestamp updated_at "最終更新時刻"
@@ -117,7 +114,7 @@ erDiagram
         uuid round_id "対象ラウンドの論理FK"
         string type "操作種別 [CHECK: CREATED / UPDATED / DISABLED]"
         uuid author_id FK "操作実行ユーザ"
-        bigint revision UK "サーバー確定順 [NOT NULL] [CHECK: >= 1] [UK: (round_id, revision)]"
+        bigint seq "変更の順 [自動の連番]"
         text_array set_fields "UPDATEDで効いた項目 [DB制約でなくRPCが保つ形。UPDATED: 必須。空でなく、挙げた項目の値が非NULL / CREATED・DISABLED: NULL]"
         string name "rounds.nameと同じ制約 [DB制約でなくRPCが保つ形。CREATED: 必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
         date date "rounds.dateと同じ制約 [DB制約でなくRPCが保つ形。CREATED: 必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
@@ -133,7 +130,7 @@ erDiagram
         uuid distance_id "対象距離の論理FK"
         string type "操作種別 [CHECK: CREATED / UPDATED / DISABLED]"
         uuid author_id FK "操作実行ユーザ"
-        bigint revision UK "サーバー確定順 [NOT NULL] [CHECK: >= 1] [UK: (distance_id, revision)]"
+        bigint seq "変更の順 [自動の連番]"
         text_array set_fields "UPDATEDで効いた項目 [DB制約でなくRPCが保つ形。UPDATED: 必須。空でなく、挙げた項目の値が非NULL。構成の3項目は全て含むか全て含まない / CREATED・DISABLED: NULL]"
         string position_key "distances.position_keyと同じ制約 [DB制約でなくRPCが保つ形。CREATED・UPDATED: 必須 / DISABLED: NULL]"
         bigint distance "distances.distanceと同じ制約 [DB制約でなくRPCが保つ形。CREATED: is_marked=trueなら必須・falseならNULL / UPDATED: set_fieldsに含むときの値(NULLは未設定) / DISABLED: NULL]"
@@ -150,7 +147,7 @@ erDiagram
         uuid distance_id FK "対象距離 [FK: (round_id, distance_id) → distances]"
         string type "操作種別 [CHECK: RECORDED / CLEARED]"
         uuid author_id FK "操作実行ユーザ"
-        bigint revision UK "サーバー確定順 [NOT NULL] [CHECK: >= 1] [UK: (distance_id, end_number, shot_number, revision)]"
+        bigint seq "変更の順 [自動の連番]"
         text_array set_fields "RECORDEDで効いた属性(score、shooter_number) [DB制約でなくRPCが保つ形。RECORDED: 必須、scoreを含む / CLEARED: NULL]"
         bigint end_number "対象のマスのエンド。shots.end_numberと同じ制約。全イベント種別で必須"
         bigint shot_number "対象のマスの番号。shots.shot_numberと同じ制約。全イベント種別で必須"
@@ -226,7 +223,7 @@ erDiagram
 
 ## データの規則
 
-- ラウンド、距離、矢の変更は、追記だけを行う変更の履歴に記録する。`rounds`、`distances`、`shots`の各表は、現在の値を持つ。現在の値は、変更の履歴を順に当てはめた結果である(書き込みの約束は`rounds/sync`)。利用者の操作で変更の履歴を書き換えたり消したりするのは、アカウントの削除だけである。
+- ラウンド、距離、矢の変更は、追記だけを行う変更の履歴に記録する。`rounds`、`distances`、`shots`の各表は、現在の値を持つ。現在の値は、変更の履歴を、対象(ラウンド、距離、マス)ごとに`seq`の順に当てはめた結果である(書き込みの約束は`rounds/sync`)。`seq`は追記の順に振る連番で、同じ対象の中では確定の順と一致する。対象をまたいだ確定の順とは一致するとは限らない。時刻は`created_at`が表す。利用者の操作で変更の履歴を書き換えたり消したりするのは、アカウントの削除だけである。
 - ラウンド、距離、矢を削除するときと、矢を取り消すときは、行を消さずに、削除済みの印を付ける(論理削除)。
 - 矢は、マスごとに1行だけを持つ。矢を取り消すと、行は残って削除済みの印が付き、同じマスにもう一度記録すると、その行を上書きする。
 - マスは、エンドが1からその距離のエンド数まで、マスの番号が1から1エンドの射数までの範囲にある。範囲の外のマスへの記録と、範囲の外に有効な矢が残る構成の変更は、書き込みの関数が効かせない(`rounds/sync`)。

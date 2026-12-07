@@ -408,7 +408,6 @@ function pointedCell(): string | null {
 
 // 効いた操作の判定結果。
 const APPLIED = {
-  revision: 2,
   applied: true,
   applied_fields: null,
   rejected_fields: [],
@@ -456,7 +455,7 @@ async function ackedStates(): Promise<("acked" | "unacked")[]> {
     createBrowserIdentityStore().read(),
   );
   return group.entries.map((entry) =>
-    entry.ackedRevision === undefined ? "unacked" : "acked",
+    entry.confirmedFields === undefined ? "unacked" : "acked",
   );
 }
 

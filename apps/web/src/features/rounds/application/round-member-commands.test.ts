@@ -32,21 +32,31 @@ const failedFetch = { status: "error", reason: "failed" } as const;
 
 type StoredGroups = Awaited<ReturnType<RoundRecordHub["readStored"]>>;
 
-// このタブの記録。`ackedRevision`を省くと未確定の操作になる。
-const recordWith = (ackedRevision?: number): RoundRecord => ({
+// このタブの記録。`confirmedFields`を省くと未確定の操作になる。
+const recordWith = (confirmedFields?: string[] | null): RoundRecord => ({
   base: undefined,
   items: [
-    { eventId: "e-1", operation: shotRecorded(), saved: true, ackedRevision },
+    {
+      eventId: "e-1",
+      operation: shotRecorded(),
+      saved: true,
+      confirmedFields,
+    },
   ],
 });
 // 端末の保存の組。
-const storedWith = (streamId: string, ackedRevision?: number): StoredGroups =>
+const storedWith = (
+  streamId: string,
+  confirmedFields?: string[] | null,
+): StoredGroups =>
   new Map([
     [
       streamId,
       {
         base: undefined,
-        entries: [{ eventId: "e-1", operation: shotRecorded(), ackedRevision }],
+        entries: [
+          { eventId: "e-1", operation: shotRecorded(), confirmedFields },
+        ],
       },
     ],
   ]) as unknown as StoredGroups;
@@ -331,8 +341,8 @@ describe("createRoundMemberCommands", () => {
       [
         "確定済みの操作だけがある",
         (rig: Rig) => {
-          rig.record.mockReturnValue(recordWith(3));
-          rig.readStored.mockResolvedValue(storedWith(STREAM, 3));
+          rig.record.mockReturnValue(recordWith(null));
+          rig.readStored.mockResolvedValue(storedWith(STREAM, null));
         },
       ],
       [

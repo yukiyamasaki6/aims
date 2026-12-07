@@ -32,7 +32,6 @@ other_id=c0000000-0000-4000-8000-000000000002
 absent_id=c0000000-0000-4000-8000-0000000000ff
 identity_id=c0000000-0000-4000-8000-0000000000fe
 team_id=c0000000-0000-4000-8000-0000000000f1
-orphan_round_id=c0000000-0000-4000-8000-0000000000f2
 dummy_password="verify-dummy-password-$$"
 fake_publishable_key=sb_publishable_verify_checks_fake_key
 original_endpoint=""
@@ -77,7 +76,6 @@ delete from public.round_owners where round_id = '$round_id';
 delete from public.rounds where id = '$round_id';
 delete from public.team_members where team_id = '$team_id';
 delete from public.teams where id = '$team_id';
-delete from public.rounds where id = '$orphan_round_id';
 delete from public.users where id = '$other_id';
 delete from auth.users where id = '$other_id';
 delete from auth.identities where id = '$identity_id';
@@ -417,7 +415,7 @@ printf '%s\n' "not-a-uuid" >"$work/deletions-malformed.txt"
 
 # 再開の前の確認が自分で選ぶ記録と利用者を1通りにする。論理削除されていない記録をテストの1件だけにし、
 # 持ち主のチームに、テストの利用者1人(と、チームに入れない匿名化先)を除く全ての利用者を入れる。
-# トリガーを抑えて、更新日時とrevisionを変えない。
+# トリガーを抑えて、更新日時を変えない。
 deleted_user_id=00000000-0000-4000-8000-000000000001
 psql_run -q >/dev/null <<SQL
 begin;
@@ -575,39 +573,52 @@ check "check-writeback.sqlは書き込まず確定もしない" 0 "$(grep -v '^\
 writeback() { # writeback <トランザクションの中身> => 終了コードと出力
   psql "$database_url" -X -At -v ON_ERROR_STOP=1 >"$work/writeback.out" 2>&1 <<SQL
 begin;
-create temp table writeback_rounds (round_id uuid primary key) on commit drop;
-insert into writeback_rounds values ('$round_id');
 $1
 \ir $repo_root/recovery/scripts/check-writeback.sql
 commit;
 SQL
 }
 failed_status() { if (($1 != 0)); then echo 失敗; else echo 成功; fi; }
-round_name() { psql_run -c "select name from public.rounds where id = '$round_id'"; }
-revision_of() { psql_run -c "select revision from public.rounds where id = '$round_id'"; }
+
+distance_id=c0000000-0000-4000-8000-000000000013
+shot_cell() { echo "distance_id = '$distance_id' and end_number = 1 and shot_number = $1"; } # shot_cell <マスの番号>
+add_shot() { # add_shot <マスの番号> => 矢を足す文。updated_atは書かない。
+  echo "insert into public.shots (round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int)
+values ('$round_id', '$distance_id', 1, $1, 1, '8', 8);"
+}
+add_shot_event() { # add_shot_event <マスの番号> => 矢の変更履歴を足す文
+  echo "insert into public.shot_events (event_id, round_id, distance_id, type, author_id, end_number, shot_number, shooter_number, score_str, score_int, set_fields)
+values (gen_random_uuid(), '$round_id', '$distance_id', 'RECORDED', '$owner_id', 1, $1, 1, '8', 8, array['score', 'shooter_number']);"
+}
 
 status=0
-writeback "update public.rounds set name = 'Verify Checks' where id = '$round_id';" || status=$?
+writeback "update public.rounds set name = 'Verify Checks' where id = '$round_id';
+update public.distances set distance = 60 where id = '$distance_id';
+update public.shots set score_str = '8', score_int = 8 where $(shot_cell 1);
+$(add_shot 2)
+insert into public.round_events (event_id, round_id, type, author_id, name, set_fields)
+values (gen_random_uuid(), '$round_id', 'UPDATED', '$owner_id', 'Verify Checks', array['name']);
+insert into public.distance_events (event_id, round_id, distance_id, type, author_id, distance, set_fields)
+values (gen_random_uuid(), '$round_id', '$distance_id', 'UPDATED', '$owner_id', 60, array['distance']);
+$(add_shot_event 1)
+$(add_shot_event 2)" || status=$?
 check "書き戻しの確かめ(合格): 確定する" 0 "$status"
-check_contains "書き戻しの確かめ(合格): 判定" "合格: revisionと変更履歴の最大" "$(cat "$work/writeback.out")"
+check_contains "書き戻しの確かめ(合格): 判定" "合格: 変えた行の変更履歴" "$(cat "$work/writeback.out")"
 
-before_revision=$(revision_of)
-status=0
-writeback "update public.rounds set name = 'Changed', revision = revision + 1 where id = '$round_id';" || status=$?
-check "書き戻しの確かめ(変更履歴が無いrevision): 失敗する" 失敗 "$(failed_status "$status")"
-check_contains "書き戻しの確かめ(変更履歴が無いrevision): 不合格" "不合格: revisionと変更履歴の最大" "$(cat "$work/writeback.out")"
-check "書き戻しの確かめ(変更履歴が無いrevision): 確定しない" "Verify Checks:$before_revision" "$(round_name):$(revision_of)"
-
-# 距離と矢の、どちらか1対象だけのrevisionの不一致。
-for target in "distances:round_id = '$round_id'" "shots:round_id = '$round_id'"; do
-  table=${target%%:*}
+no_history() { # no_history <名前> <トランザクションの中身>
+  local rows_before status=0
   rows_before=$(all_rows)
-  status=0
-  writeback "update public.$table set revision = revision + 1 where ${target#*:};" || status=$?
-  check "書き戻しの確かめ($tableのrevisionの不一致): 失敗する" 失敗 "$(failed_status "$status")"
-  check_contains "書き戻しの確かめ($tableのrevisionの不一致): 1件の不合格" "等しくない行が 1 件あります" "$(cat "$work/writeback.out")"
-  check "書き戻しの確かめ($tableのrevisionの不一致): 全ての表が変わらない" "$rows_before" "$(all_rows)"
-done
+  writeback "$2" || status=$?
+  check "書き戻しの確かめ($1): 失敗する" 失敗 "$(failed_status "$status")"
+  check_contains "書き戻しの確かめ($1): 1件の不合格" "不合格: 変えた行の変更履歴: 変更履歴のない行が 1 件あります" "$(cat "$work/writeback.out")"
+  check "書き戻しの確かめ($1): 全ての表が変わらない" "$rows_before" "$(all_rows)"
+}
+no_history ラウンドの変更だけ "update public.rounds set name = 'Changed' where id = '$round_id';"
+no_history 距離の変更だけ "update public.distances set distance = 50 where id = '$distance_id';"
+no_history 別の対象の履歴だけ "update public.shots set score_str = '7', score_int = 7 where $(shot_cell 1);
+update public.shots set score_str = '7', score_int = 7 where $(shot_cell 2);
+$(add_shot_event 2)"
+no_history 履歴の無い追加 "$(add_shot 3)"
 
 # 所有者のいないラウンドと管理者のいないチームは、それぞれ単独で不合格になる。異常な状態はトリガーを抑えて作り、確かめの前に戻す。
 anomaly() { # anomaly <名前> <異常を作る文>
@@ -622,39 +633,17 @@ set local session_replication_role = origin;" || status=$?
 }
 anomaly 所有者のいないラウンド "delete from public.round_owners where round_id = '$round_id';"
 anomaly 管理者のいないチーム "update public.team_members set role = 'member' where team_id = '$team_id';"
-anomaly 範囲の外の所有者のいないラウンド "insert into public.rounds (id, name, date, format, bow_type, status) values ('$orphan_round_id', 'orphan', current_date, 'outdoor', 'recurve', 'completed');"
 
 # 失敗の後に、同じトランザクションでcommitを続けても、何も確定しない。
-# commit_anyway <名前> <範囲の一時表を作る文>
-commit_anyway() {
-  local rows_before
-  rows_before=$(all_rows)
-  psql "$database_url" -X -At >"$work/writeback.out" 2>&1 <<SQL
-begin;
-$2
-update public.rounds set name = 'Changed', revision = revision + 1 where id = '$round_id';
-\ir $repo_root/recovery/scripts/check-writeback.sql
-commit;
-SQL
-  check_contains "書き戻しの確かめ($1の後のcommit): rollbackになる" ROLLBACK "$(cat "$work/writeback.out")"
-  check "書き戻しの確かめ($1の後のcommit): 全ての表が変わらない" "$rows_before" "$(all_rows)"
-}
-scope="create temp table writeback_rounds (round_id uuid primary key) on commit drop;
-insert into writeback_rounds values ('$round_id');"
-commit_anyway 不合格 "$scope"
-commit_anyway 範囲の一時表が無い判定できない ""
-commit_anyway SQLの失敗 "create temp table writeback_rounds (wrong_column integer) on commit drop;"
-
-status=0
-psql "$database_url" -X -At -v ON_ERROR_STOP=1 >"$work/writeback.out" 2>&1 <<SQL || status=$?
+rows_before=$(all_rows)
+psql "$database_url" -X -At >"$work/writeback.out" 2>&1 <<SQL
 begin;
 update public.rounds set name = 'Changed' where id = '$round_id';
 \ir $repo_root/recovery/scripts/check-writeback.sql
 commit;
 SQL
-check "書き戻しの確かめ(範囲の一時表が無い): 失敗する" 失敗 "$(failed_status "$status")"
-check_contains "書き戻しの確かめ(範囲の一時表が無い): 判定できない" "判定できない" "$(cat "$work/writeback.out")"
-check "書き戻しの確かめ(範囲の一時表が無い): 確定しない" "Verify Checks" "$(round_name)"
+check_contains "書き戻しの確かめ(不合格の後のcommit): rollbackになる" ROLLBACK "$(cat "$work/writeback.out")"
+check "書き戻しの確かめ(不合格の後のcommit): 全ての表が変わらない" "$rows_before" "$(all_rows)"
 
 # ---- テストの行と一時的な状態を戻した後は、始めと同じ ----
 restore_rows

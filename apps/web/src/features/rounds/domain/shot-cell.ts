@@ -17,7 +17,7 @@ export function cellOfShot(shot: CellShot): ShotCell {
   };
 }
 
-// マスの鍵。`revision`の表の鍵に使う。
+// マスの鍵。
 export function shotCellKey(cell: ShotCell): string {
   return `${cell.distanceId}:${cell.endNumber}:${cell.shotNumber}`;
 }

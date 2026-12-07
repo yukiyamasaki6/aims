@@ -680,7 +680,7 @@ function distanceCounts(distanceId: string) {
   });
 }
 
-const createdDistance = { revision: 1, applied: true, reason: null };
+const createdDistance = { applied: true, reason: null };
 
 test("未確定の同じ作成と並行する距離の作成は、先の確定を待って記録した結果を返し、距離は1つになる", async () => {
   const { userId } = await openOtherDevice(getSharedEmail(), SHARED_PASSWORD);
@@ -744,13 +744,13 @@ function rewindRound(id: string, name: string) {
     ]);
     await client.query("delete from public.shots where round_id = $1", [id]);
     await client.query(
-      "delete from public.round_events where round_id = $1 and revision > 1",
+      "delete from public.round_events where round_id = $1 and type = 'UPDATED'",
       [id],
     );
-    await client.query(
-      "update public.rounds set name = $2, revision = 1 where id = $1",
-      [id, name],
-    );
+    await client.query("update public.rounds set name = $2 where id = $1", [
+      id,
+      name,
+    ]);
     await client.query("commit");
   });
 }
@@ -796,10 +796,10 @@ test.describe("サーバーが端末の写しより古くなった後の取り�
     await expect(roundName(reopened)).toContainText("同期テスト");
     await expectCells(reopened, 1, 1, [null, "9", null]);
   });
-  test("書き戻しで所有者の射手の番号が外れ矢が論理削除されたサーバーは、より高いrevisionを持つ端末が開くと、番号と矢の削除を反映し、未送信の点数を保存する", async ({
+  test("書き戻しで所有者の射手の番号が外れ矢が論理削除されたサーバーは、書き戻し前の内容を持つ端末が開くと、番号と矢の削除を反映し、未送信の点数を保存する", async ({
     page,
   }) => {
-    // 別の利用者を射手の番号2の所有者にし、番号2の矢を3回記録して、端末にrevision 3のベースを持たせる。
+    // 別の利用者を射手の番号2の所有者にし、番号2の矢を記録して、端末に書き戻し前のベースを持たせる。
     const other = `${uniqueName("writeback")}@example.com`;
     await createConfirmedUser({ email: other });
     const device = await openOtherDevice(getSharedEmail(), SHARED_PASSWORD);
@@ -817,17 +817,11 @@ test.describe("サーバーが端末の写しより古くなった後の取り�
       return { otherId: id(other), authorId: id(getSharedEmail()) };
     });
     await addOwner({ roundId, userId: otherId, shooterNumber: 2 });
-    for (const [scoreStr, scoreInt] of [
-      ["8", 8],
-      ["9", 9],
-      ["7", 7],
-    ] as const) {
-      await recordShotAs(
-        device.supabase,
-        { distanceId, endNumber: 1, shotNumber: 1 },
-        { scoreStr, scoreInt, shooterNumber: 2 },
-      );
-    }
+    await recordShotAs(
+      device.supabase,
+      { distanceId, endNumber: 1, shotNumber: 1 },
+      { scoreStr: "7", scoreInt: 7, shooterNumber: 2 },
+    );
     await openRound(page);
     await expectCells(page, 1, 1, ["7", null, null]);
     await expect
@@ -851,21 +845,21 @@ test.describe("サーバーが端末の写しより古くなった後の取り�
     await expectOpCounts(page, roundId, { acked: 0, unsent: 1 });
     await page.close();
 
-    // サーバーを書き戻しの後の状態にする。所有者は残って射手の番号が外れ、番号の変更の履歴が足される。矢は論理削除でrevision 2になり、矢の履歴はその1行だけになる。
+    // サーバーを書き戻しの後の状態にする。所有者は残って射手の番号が外れ、番号の変更の履歴が足される。矢は論理削除になり、矢の履歴はその1行だけになる。
     await withLocalDb(async (client) => {
       await client.query("begin");
       await client.query("delete from public.shot_events where round_id = $1", [
         roundId,
       ]);
       await client.query(
-        `update public.shots set disabled_at = now(), revision = 2
+        `update public.shots set disabled_at = now()
          where round_id = $1 and shooter_number = 2`,
         [roundId],
       );
       await client.query(
-        `insert into public.shot_events (event_id, distance_id, type, author_id, revision,
+        `insert into public.shot_events (event_id, distance_id, type, author_id,
            end_number, shot_number, round_id, shooter_number, set_fields)
-         values (gen_random_uuid(), $2, 'CLEARED', $3, 2, 1, 1, $1, 2, null)`,
+         values (gen_random_uuid(), $2, 'CLEARED', $3, 1, 1, $1, 2, null)`,
         [roundId, distanceId, authorId],
       );
       await client.query(

@@ -13,8 +13,8 @@ type NewOpLogEntry<O extends { eventId: string }> = Parameters<
   OpLogStore<O, unknown>["append"]
 >[0];
 
-// ベースは取得時点のrevisionと、保持の対象かだけを持つ。
-type Base = { revision: number; keep: boolean };
+// ベースは取得時点を区別する番号と、保持の対象かだけを持つ。
+type Base = { version: number; keep: boolean };
 
 // ベースが保持の対象か、操作が残るあいだは保持する。
 const rules: StreamRules<Op, Base> = {
@@ -177,14 +177,13 @@ describe("op log store", () => {
     await store.append(first);
 
     // When
-    await store.ack(first.eventId, 4, ["name"]);
-    await store.ack(first.eventId, 9, null);
-    await store.ack(crypto.randomUUID(), 1, null);
+    await store.ack(first.eventId, ["name"]);
+    await store.ack(first.eventId, null);
+    await store.ack(crypto.randomUUID(), null);
     const [stored] = (await loadStreamGroup(store, STREAM, "user-1")).entries;
 
     // Then
-    expect(stored.ackedRevision).toBe(4);
-    expect(stored.ackedFields).toEqual(["name"]);
+    expect(stored.confirmedFields).toEqual(["name"]);
     expect(stored.operation).toEqual(first.operation);
   });
 
@@ -233,10 +232,7 @@ describe("op log store", () => {
   });
 
   describe("ベースと操作の組", () => {
-    const base = (revision: number, keep = true): Base => ({
-      revision,
-      keep,
-    });
+    const base = (version: number, keep = true): Base => ({ version, keep });
     const group = (store: OpLogStore<Op, Base>) =>
       loadStreamGroup(store, STREAM, "user-1");
     const values = (entries: { operation: Op }[]) =>
@@ -250,7 +246,7 @@ describe("op log store", () => {
       await store.append(covered);
       await store.append(confirmed);
       await store.append(entry("unsent"));
-      await store.ack(confirmed.eventId, 2, null);
+      await store.ack(confirmed.eventId, null);
 
       // When
       await store.commit(STREAM, "user-1", base(2), [covered.eventId]);
@@ -261,7 +257,7 @@ describe("op log store", () => {
       expect(values(stored.entries)).toEqual(["confirmed", "unsent"]);
     });
 
-    it("commitは、保存済みよりrevisionが小さいベースでも、届いたベースに置き換える。控えが空なら操作は消さない", async () => {
+    it("commitは、保存済みのベースを届いたベースに置き換える。控えが空なら操作は消さない", async () => {
       // Given
       const store = newStore();
       await store.append(entry("unsent"));
@@ -318,7 +314,7 @@ describe("op log store", () => {
       await store.append(covered);
       await store.append(confirmed);
       await store.append(entry("unsent"));
-      await store.ack(confirmed.eventId, 99, null);
+      await store.ack(confirmed.eventId, null);
       await store.commit(STREAM, "user-1", base(1), []);
 
       // When
@@ -365,14 +361,16 @@ describe("op log store", () => {
       await store.commit(STREAM, "user-1", base(3), []);
 
       // When
-      await store.ack(first.eventId, 3, null);
-      await store.ack(later.eventId, 4, null);
+      await store.ack(first.eventId, null);
+      await store.ack(later.eventId, null);
       const { entries } = await group(store);
 
       // Then
-      expect(entries.map((e) => [e.operation.value, e.ackedRevision])).toEqual([
-        ["first", 3],
-        ["later", 4],
+      expect(
+        entries.map((e) => [e.operation.value, e.confirmedFields]),
+      ).toEqual([
+        ["first", null],
+        ["later", null],
       ]);
     });
 
@@ -430,58 +428,10 @@ describe("op log store", () => {
       expect([...all.keys()].sort()).toEqual(["round:a", "round:c"]);
       expect(all.get("round:a")?.base).toEqual(base(1));
     });
-
-    it("loadAllは、開始時刻と世代を持つ以前の版のベースの行を、ベースの欄のとおりに読み、書き換えない", async () => {
-      // Given
-      await newStore().loadAll("user-1");
-      const database = await openDB("aims-sync");
-      const legacy = {
-        userId: "user-1",
-        streamId: STREAM,
-        startedAt: 10,
-        generation: "11111111-1111-4111-8111-111111111111",
-        base: base(1),
-      };
-      await database.put("bases", legacy);
-      await database.add("ops", { ...entry("confirmed"), ackedRevision: 2 });
-      await database.add("ops", entry("unsent"));
-
-      // When
-      const stored = await group(newStore());
-      const row = await database.get("bases", ["user-1", STREAM]);
-      database.close();
-
-      // Then
-      expect(stored.base).toEqual(base(1));
-      expect(values(stored.entries)).toEqual(["confirmed", "unsent"]);
-      expect(row).toEqual(legacy);
-    });
-
-    it("loadAllは、ベースの欄が無い以前の版の世代の行を列として返さず、ほかの列は読め、行は消えない", async () => {
-      // Given
-      const store = newStore();
-      await store.commit(STREAM, "user-1", base(1), []);
-      const database = await openDB("aims-sync");
-      const generationRow = {
-        userId: "user-1",
-        streamId: "sync-generation",
-        generation: "11111111-1111-4111-8111-111111111111",
-      };
-      await database.put("bases", generationRow);
-
-      // When
-      const all = await store.loadAll("user-1");
-      const row = await database.get("bases", ["user-1", "sync-generation"]);
-      database.close();
-
-      // Then
-      expect([...all.keys()]).toEqual([STREAM]);
-      expect(row).toEqual(generationRow);
-    });
   });
 
   describe("erase", () => {
-    const base = (revision: number): Base => ({ revision, keep: true });
+    const base = (version: number): Base => ({ version, keep: true });
 
     it("指定した利用者の操作とベースを全ての列から消し、他の利用者と利用者なしの行は残す", async () => {
       // Given
@@ -584,7 +534,7 @@ describe("op log store", () => {
         userId: "user-1",
         streamId: STREAM,
         startedAt: 1,
-        base: { revision: 1, keep: true },
+        base: { version: 1, keep: true },
       });
       await previous.put("other", { eventId: "previous" });
       previous.close();
@@ -609,7 +559,7 @@ describe("op log store", () => {
       // When
       const store = newStore();
       await store.append(entry("a"));
-      await store.commit(STREAM, "user-1", { revision: 1, keep: true }, []);
+      await store.commit(STREAM, "user-1", { version: 1, keep: true }, []);
       const reloaded = await loadStreamGroup(store, STREAM, "user-1");
       const database = await openDB("aims-sync");
       const names = Array.from(database.objectStoreNames).sort();
@@ -617,7 +567,7 @@ describe("op log store", () => {
 
       // Then
       expect(reloaded.entries.map((e) => e.operation.value)).toEqual(["a"]);
-      expect(reloaded.base).toEqual({ revision: 1, keep: true });
+      expect(reloaded.base).toEqual({ version: 1, keep: true });
       expect(names).toEqual(["bases", "ops"]);
     });
 

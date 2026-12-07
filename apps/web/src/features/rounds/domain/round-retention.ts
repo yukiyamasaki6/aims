@@ -29,12 +29,15 @@ export const roundStreamRules = { keeps: keepsRoundBase };
 // 確定していない作成は、サーバーにまだ無い。取得で返らなくても削除と扱わない。
 export function isRetainedForRefresh(group: {
   base: RecordBase | undefined;
-  entries: readonly { operation: SyncOperation; ackedRevision?: number }[];
+  entries: readonly {
+    operation: SyncOperation;
+    confirmedFields?: string[] | null;
+  }[];
 }): boolean {
   const unconfirmedCreation = group.entries.some(
     (entry) =>
       entry.operation.type === "round.created" &&
-      entry.ackedRevision === undefined,
+      entry.confirmedFields === undefined,
   );
   if (unconfirmedCreation) return false;
   return Boolean(group.base) || group.entries.length > 0;

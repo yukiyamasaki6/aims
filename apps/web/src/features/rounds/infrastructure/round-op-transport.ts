@@ -28,15 +28,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 // RPCの結果(jsonb)を、操作ごとの判定結果へ写す。形が不正ならundefined。
 function parseResult(data: unknown): OpResult | undefined {
   if (!isRecord(data) || typeof data.applied !== "boolean") return undefined;
-  const { revision, applied_fields, rejected_fields } = data;
-  if (revision !== null && typeof revision !== "number") return undefined;
+  const { applied_fields, rejected_fields } = data;
   const appliedFields =
     Array.isArray(applied_fields) &&
     applied_fields.every((f) => typeof f === "string")
       ? applied_fields
       : null;
   return {
-    revision: revision ?? null,
     applied: data.applied,
     appliedFields,
     hasRejectedFields:

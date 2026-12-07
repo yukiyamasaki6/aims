@@ -95,13 +95,13 @@ select ok((select updated_at > '2000-01-01' from public.preset_distances where i
 -- created_atより前にならないこと、(3) UPDATEトリガーが実際に発火することを
 -- 確認する。
 
-insert into public.round_events (event_id, round_id, type, author_id, revision, name, date, format, bow_type)
-values ('d0000000-0000-0000-0000-00000000000b', 'd0000000-0000-0000-0000-000000000002', 'CREATED', 'd0000000-0000-0000-0000-000000000001', 1, 'a', current_date, 'outdoor', 'recurve');
+insert into public.round_events (event_id, round_id, type, author_id, name, date, format, bow_type)
+values ('d0000000-0000-0000-0000-00000000000b', 'd0000000-0000-0000-0000-000000000002', 'CREATED', 'd0000000-0000-0000-0000-000000000001', 'a', current_date, 'outdoor', 'recurve');
 
 select pg_sleep(0.01);
 
-insert into public.round_events (event_id, round_id, type, author_id, revision, name, date, format, bow_type, set_fields)
-values ('d0000000-0000-0000-0000-00000000000c', 'd0000000-0000-0000-0000-000000000002', 'UPDATED', 'd0000000-0000-0000-0000-000000000001', 2, 'b', current_date, 'outdoor', 'recurve', array['name', 'date', 'format', 'bow_type']);
+insert into public.round_events (event_id, round_id, type, author_id, name, date, format, bow_type, set_fields)
+values ('d0000000-0000-0000-0000-00000000000c', 'd0000000-0000-0000-0000-000000000002', 'UPDATED', 'd0000000-0000-0000-0000-000000000001', 'b', current_date, 'outdoor', 'recurve', array['name', 'date', 'format', 'bow_type']);
 
 select ok(
   (select created_at from public.round_events where event_id = 'd0000000-0000-0000-0000-00000000000c')
@@ -121,13 +121,13 @@ select ok(
   'round_eventsのupdated_atはUPDATEで更新される'
 );
 
-insert into public.distance_events (event_id, round_id, distance_id, type, author_id, revision, position_key, distance, is_marked, total_ends, arrows_per_end, target_face_id)
-values ('d0000000-0000-0000-0000-00000000000d', 'd0000000-0000-0000-0000-000000000002', 'd0000000-0000-0000-0000-000000000007', 'CREATED', 'd0000000-0000-0000-0000-000000000001', 1, 'a', 70, true, 6, 6, 'd0000000-0000-0000-0000-000000000004');
+insert into public.distance_events (event_id, round_id, distance_id, type, author_id, position_key, distance, is_marked, total_ends, arrows_per_end, target_face_id)
+values ('d0000000-0000-0000-0000-00000000000d', 'd0000000-0000-0000-0000-000000000002', 'd0000000-0000-0000-0000-000000000007', 'CREATED', 'd0000000-0000-0000-0000-000000000001', 'a', 70, true, 6, 6, 'd0000000-0000-0000-0000-000000000004');
 
 select pg_sleep(0.01);
 
-insert into public.distance_events (event_id, round_id, distance_id, type, author_id, revision, position_key, distance, is_marked, total_ends, arrows_per_end, target_face_id)
-values ('d0000000-0000-0000-0000-00000000000f', 'd0000000-0000-0000-0000-000000000002', 'd0000000-0000-0000-0000-000000000007', 'CREATED', 'd0000000-0000-0000-0000-000000000001', 2, 'a', 70, true, 6, 6, 'd0000000-0000-0000-0000-000000000004');
+insert into public.distance_events (event_id, round_id, distance_id, type, author_id, position_key, distance, is_marked, total_ends, arrows_per_end, target_face_id)
+values ('d0000000-0000-0000-0000-00000000000f', 'd0000000-0000-0000-0000-000000000002', 'd0000000-0000-0000-0000-000000000007', 'CREATED', 'd0000000-0000-0000-0000-000000000001', 'a', 70, true, 6, 6, 'd0000000-0000-0000-0000-000000000004');
 
 select ok(
   (select created_at from public.distance_events where event_id = 'd0000000-0000-0000-0000-00000000000f')
@@ -147,13 +147,13 @@ select ok(
   'distance_eventsのupdated_atはUPDATEで更新される'
 );
 
-insert into public.shot_events (event_id, round_id, distance_id, type, author_id, revision, end_number, shot_number, shooter_number, score_str, score_int, set_fields)
-values ('d0000000-0000-0000-0000-00000000000e', 'd0000000-0000-0000-0000-000000000002', 'd0000000-0000-0000-0000-000000000007', 'RECORDED', 'd0000000-0000-0000-0000-000000000001', 1, 1, 1, 1, 'X', 10, array['score', 'shooter_number']);
+insert into public.shot_events (event_id, round_id, distance_id, type, author_id, end_number, shot_number, shooter_number, score_str, score_int, set_fields)
+values ('d0000000-0000-0000-0000-00000000000e', 'd0000000-0000-0000-0000-000000000002', 'd0000000-0000-0000-0000-000000000007', 'RECORDED', 'd0000000-0000-0000-0000-000000000001', 1, 1, 1, 'X', 10, array['score', 'shooter_number']);
 
 select pg_sleep(0.01);
 
-insert into public.shot_events (event_id, round_id, distance_id, type, author_id, revision, end_number, shot_number, shooter_number, score_str, score_int, set_fields)
-values ('d0000000-0000-0000-0000-000000000010', 'd0000000-0000-0000-0000-000000000002', 'd0000000-0000-0000-0000-000000000007', 'RECORDED', 'd0000000-0000-0000-0000-000000000001', 2, 1, 1, 1, 'X', 10, array['score', 'shooter_number']);
+insert into public.shot_events (event_id, round_id, distance_id, type, author_id, end_number, shot_number, shooter_number, score_str, score_int, set_fields)
+values ('d0000000-0000-0000-0000-000000000010', 'd0000000-0000-0000-0000-000000000002', 'd0000000-0000-0000-0000-000000000007', 'RECORDED', 'd0000000-0000-0000-0000-000000000001', 1, 1, 1, 'X', 10, array['score', 'shooter_number']);
 
 select ok(
   (select created_at from public.shot_events where event_id = 'd0000000-0000-0000-0000-000000000010')

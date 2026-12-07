@@ -223,9 +223,9 @@ describe("roundOpening", () => {
 
 describe("isUnknownToServer", () => {
   const createdOp = roundCreated();
-  const item = (ackedRevision?: number) => ({
+  const item = (confirmedFields?: string[] | null) => ({
     operation: createdOp,
-    ackedRevision,
+    confirmedFields,
   });
 
   it("ベースが無く、未確定の作成の操作があるときだけ、サーバーに無いと判断する", () => {
@@ -234,7 +234,10 @@ describe("isUnknownToServer", () => {
 
     // When
     const unconfirmed = isUnknownToServer({ base: undefined, items: [item()] });
-    const confirmed = isUnknownToServer({ base: undefined, items: [item(1)] });
+    const confirmed = isUnknownToServer({
+      base: undefined,
+      items: [item(null)],
+    });
     const empty = isUnknownToServer({ base: undefined, items: [] });
     const withBase = isUnknownToServer({ base, items: [item()] });
 

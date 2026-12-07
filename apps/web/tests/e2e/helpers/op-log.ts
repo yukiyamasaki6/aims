@@ -4,29 +4,31 @@ import { expect, type Page } from "@playwright/test";
 async function roundOps(
   page: Page,
   roundId: string,
-): Promise<{ ackedRevision?: number }[]> {
+): Promise<{ confirmedFields?: string[] | null }[]> {
   return page.evaluate(
     (streamId) =>
-      new Promise<{ ackedRevision?: number }[]>((resolve, reject) => {
-        const open = indexedDB.open("aims-sync");
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const db = open.result;
-          const request = db
-            .transaction("ops", "readonly")
-            .objectStore("ops")
-            .index("by-stream")
-            .getAll(streamId);
-          request.onerror = () => {
-            db.close();
-            reject(request.error);
+      new Promise<{ confirmedFields?: string[] | null }[]>(
+        (resolve, reject) => {
+          const open = indexedDB.open("aims-sync");
+          open.onerror = () => reject(open.error);
+          open.onsuccess = () => {
+            const db = open.result;
+            const request = db
+              .transaction("ops", "readonly")
+              .objectStore("ops")
+              .index("by-stream")
+              .getAll(streamId);
+            request.onerror = () => {
+              db.close();
+              reject(request.error);
+            };
+            request.onsuccess = () => {
+              db.close();
+              resolve(request.result);
+            };
           };
-          request.onsuccess = () => {
-            db.close();
-            resolve(request.result);
-          };
-        };
-      }),
+        },
+      ),
     `round:${roundId}`,
   );
 }
@@ -36,7 +38,7 @@ export async function expectNoUnackedOps(page: Page, roundId: string) {
   await expect
     .poll(async () => {
       const ops = await roundOps(page, roundId);
-      return ops.filter((op) => op.ackedRevision === undefined).length;
+      return ops.filter((op) => op.confirmedFields === undefined).length;
     })
     .toBe(0);
 }
@@ -55,7 +57,9 @@ export async function expectOpCounts(
   await expect
     .poll(async () => {
       const ops = await roundOps(page, roundId);
-      const unsent = ops.filter((op) => op.ackedRevision === undefined).length;
+      const unsent = ops.filter(
+        (op) => op.confirmedFields === undefined,
+      ).length;
       return { acked: ops.length - unsent, unsent };
     })
     .toEqual(expected);
