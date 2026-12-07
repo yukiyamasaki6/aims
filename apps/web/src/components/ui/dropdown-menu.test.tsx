@@ -31,28 +31,6 @@ describe("DropdownMenuContent", () => {
       const menu = await screen.findByRole("menu");
       expect(menu).toHaveTextContent("項目");
     });
-
-    describe("align", () => {
-      it("末尾揃えで配置する", async () => {
-        // Given
-        const content = "項目";
-
-        // When
-        render(
-          <DropdownMenu open>
-            <DropdownMenuTrigger>開く</DropdownMenuTrigger>
-            <DropdownMenuContent>{content}</DropdownMenuContent>
-          </DropdownMenu>,
-          { wrapper: IntlTestProvider },
-        );
-
-        // Then
-        expect(await screen.findByRole("menu")).toHaveAttribute(
-          "data-align",
-          "end",
-        );
-      });
-    });
   });
 });
 

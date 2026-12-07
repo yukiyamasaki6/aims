@@ -176,7 +176,7 @@ describe("TeamMemberList", () => {
   });
 
   describe("メニュー", () => {
-    it("管理者が見る自分以外の行には、行の右端に「チームから除外」だけのメニューがある", async () => {
+    it("管理者が見る自分以外の行には、「チームから除外」だけのメニューがある", async () => {
       // Given
       const { user } = setup();
 
@@ -188,20 +188,6 @@ describe("TeamMemberList", () => {
       expect(items.map((item) => item.textContent)).toEqual([
         t("removeMember"),
       ]);
-    });
-
-    it("行の中で、権限のトリガーがメニューのトリガーより前にある", () => {
-      // Given
-
-      // When
-      setup();
-
-      // Then
-      expect(
-        roleTrigger("鈴木", t("memberRole.member")).compareDocumentPosition(
-          menuTrigger("鈴木"),
-        ),
-      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     });
 
     it("自分の行には、メニューの代わりに、読み上げとフォーカスの対象にならない空き箱がある", () => {

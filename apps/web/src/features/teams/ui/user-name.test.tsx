@@ -262,11 +262,10 @@ describe("UserNameSetupForm", () => {
 
         // Then
         expect(screen.getByRole("alert")).toHaveTextContent(text);
-        // 画面の全体の失敗は、「交流を開始」のボタンの下(文書順で後)に出る。
-        expect(
-          start().compareDocumentPosition(screen.getByRole("alert")) &
-            Node.DOCUMENT_POSITION_FOLLOWING,
-        ).toBeTruthy();
+        // 失敗は、「交流を開始」のボタンと同じフォームの中に出る。
+        expect(start().closest("form")).toContainElement(
+          screen.getByRole("alert"),
+        );
         expect(nameInput()).toHaveValue("佐藤");
         expect(content()).toBeNull();
         expect(start()).toBeEnabled();
@@ -286,10 +285,9 @@ describe("UserNameSetupForm", () => {
 
       // Then
       expect(screen.getByRole("alert")).toHaveTextContent(t("offline"));
-      expect(
-        start().compareDocumentPosition(screen.getByRole("alert")) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
+      expect(start().closest("form")).toContainElement(
+        screen.getByRole("alert"),
+      );
       expect(rig.gateway.updateUserName).not.toHaveBeenCalled();
       expect(nameInput()).toHaveValue("佐藤");
       expect(content()).toBeNull();

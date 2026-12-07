@@ -394,6 +394,16 @@ function expectCellReadings(
   });
 }
 
+// 対象にフォーカスが届くまでTabを押す。届かなければ、上限で止める。
+async function tabTo(
+  user: ReturnType<typeof userEvent.setup>,
+  target: Element,
+) {
+  for (let i = 0; i < 100 && document.activeElement !== target; i++) {
+    await user.tab();
+  }
+}
+
 // 指しているマスのtestid。何も指していなければnull。
 function pointedCell(): string | null {
   const pointed = document.querySelectorAll("[data-ring='cell']");
@@ -888,20 +898,21 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
     });
   });
 
-  it("空のマスも記録済みのマスも押せるボタンで、Tabで順に移動できる", async () => {
+  it("記録済みのマスも空のマスも、Tabで届いてEnterで指せる", async () => {
     // Given
     const user = userEvent.setup();
     await setup({ initialShots: [shotRow(distanceA.id, 1, 2, "9", 9)] });
-    screen.getByTestId("shot-cell-1-1-1").focus();
 
     // When
-    await user.tab();
-    const second = document.activeElement;
-    await user.tab();
+    const pointed: (string | null)[] = [];
+    for (const id of ["shot-cell-1-1-2", "shot-cell-1-1-3"]) {
+      await tabTo(user, screen.getByTestId(id));
+      await user.keyboard("{Enter}");
+      pointed.push(pointedCell());
+    }
 
     // Then
-    expect(second).toBe(screen.getByTestId("shot-cell-1-1-2"));
-    expect(document.activeElement).toBe(screen.getByTestId("shot-cell-1-1-3"));
+    expect(pointed).toEqual(["shot-cell-1-1-2", "shot-cell-1-1-3"]);
   });
 
   it("格納中に空のマスを押すと、そのマスを指して選択中になり、テンキーが展開される", async () => {

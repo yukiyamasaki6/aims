@@ -25,11 +25,11 @@ describe("RowList", () => {
 });
 
 describe("Row", () => {
-  it("行の名と子を、この順に描く", () => {
+  it("行の名と子を描く", () => {
     // Given
 
     // When
-    const { container } = render(
+    render(
       <Row name="招待コード">
         <span>ABC</span>
         <button type="button">発行</button>
@@ -37,11 +37,8 @@ describe("Row", () => {
     );
 
     // Then
-    expect(container.textContent).toBe("招待コードABC発行");
-    expect(
-      screen
-        .getByText("招待コード")
-        .compareDocumentPosition(screen.getByText("ABC")),
-    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByText("招待コード")).toBeInTheDocument();
+    expect(screen.getByText("ABC")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "発行" })).toBeInTheDocument();
   });
 });

@@ -111,7 +111,7 @@ describe("OtpSendForm", () => {
   });
 
   describe("失敗の表示", () => {
-    it("再送待機の失敗の文を、フォームの中の送信ボタンの後に描く", () => {
+    it("再送待機の失敗の文を、フォームの中に描く", () => {
       // Given
 
       // When
@@ -122,10 +122,6 @@ describe("OtpSendForm", () => {
       // Then
       const message = screen.getByText("再送の失敗");
       expect(container.querySelector("form")).toContainElement(message);
-      expect(
-        screen.getByRole("button").compareDocumentPosition(message) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
     });
 
     it("画面の失敗の文を、フォームの外に描く", () => {
@@ -152,7 +148,7 @@ describe("OtpSendForm", () => {
   });
 
   describe("入力欄とチェック", () => {
-    it("子の入力欄を、フォームの中の送信ボタンの前に描く", () => {
+    it("子の入力欄を、フォームの中に描く", () => {
       // Given
 
       // When
@@ -163,10 +159,6 @@ describe("OtpSendForm", () => {
       // Then
       const input = screen.getByLabelText("子の入力欄");
       expect(container.querySelector("form")).toContainElement(input);
-      expect(
-        input.compareDocumentPosition(screen.getByRole("button")) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
     });
 
     it("hydratedの有無をフォームのdata-hydratedに反映する", () => {

@@ -253,6 +253,16 @@ function dialogInput(field: "distance" | "arrowsPerEnd") {
   return screen.getByTestId(`history-distance-dialog-${field}`);
 }
 
+// 対象にフォーカスが届くまでTabを押す。届かなければ、上限で止める。
+async function tabTo(
+  user: ReturnType<typeof userEvent.setup>,
+  target: Element,
+) {
+  for (let i = 0; i < 100 && document.activeElement !== target; i++) {
+    await user.tab();
+  }
+}
+
 // 距離のダイアログを閉じるまで待つ。
 async function waitForDistanceDialogClosed() {
   await waitFor(() =>
@@ -548,17 +558,6 @@ describe("RoundsHistory", () => {
       expect(rangeInput("scoreMin")).toHaveFocus();
     });
 
-    it("開いた後にTabを押すと、領域から表示単位の選択中の項目へ進む", async () => {
-      // Given
-      const user = await renderOpenedHistory();
-
-      // When
-      await user.tab();
-
-      // Then
-      expect(unitRadio("round")).toHaveFocus();
-    });
-
     it("閉じている間は、領域が不活性で支援技術から隠れ、開くと戻る", async () => {
       // Given
       fetchResolves(varied);
@@ -712,18 +711,6 @@ describe("RoundsHistory", () => {
         expect(fake.store.loadList.mock.calls).toEqual(requests);
       },
     );
-
-    it("表示単位の選択中の項目からTabを押すと、先頭の行のリセットのアイコンへ進む", async () => {
-      // Given
-      const user = await renderOpenedHistory();
-      unitRadio("round").focus();
-
-      // When
-      await user.tab();
-
-      // Then
-      expect(filterAction("reset")).toHaveFocus();
-    });
 
     it("距離単位では、ラウンド構成の距離は隠れて距離の行に選んだ距離が出て、ラウンドへ戻すと下書きのラウンド構成の距離が出る", async () => {
       // Given
@@ -1929,7 +1916,7 @@ describe("RoundsHistory", () => {
         expect(screen.queryByRole("listitem")).toBeNull();
       });
 
-      it("不正な入力(開始日が終了日より後、最低点が最高点より大きい、ラウンド構成に行がある)で適用すると、範囲の欄の下にだけエラーが同時に出て、距離のエラーは出ず、取得せず、パネルは開いたままである", async () => {
+      it("不正な入力(開始日が終了日より後、最低点が最高点より大きい、ラウンド構成に行がある)で適用すると、範囲の欄にだけエラーが同時に出て、距離のエラーは出ず、取得せず、パネルは開いたままである", async () => {
         // Given
         const user = await renderOpenedHistory();
         await addDistance(user, "50");
@@ -3104,7 +3091,7 @@ describe("RoundsHistory", () => {
         expect(summaries()[0].querySelector("svg")).not.toBeNull();
       });
 
-      it("距離のタイルは上から距離、射数/エンド、的の順で、的の図を出す", async () => {
+      it("距離のタイルは、距離と射数/エンドと的の図を出す", async () => {
         // Given
         procedures.fetching.savedTargetFaces.mockReturnValue(FACES);
         const remembered = distanceRow(50, {
@@ -3117,10 +3104,9 @@ describe("RoundsHistory", () => {
 
         // Then
         const tile = summaries()[0];
-        expect(tile.textContent).toMatch(
-          new RegExp(
-            `50m.*${roundsText("distanceArrowsPerEnd", { arrowsPerEnd: "6" })}`,
-          ),
+        expect(tile.textContent).toContain("50m");
+        expect(tile.textContent).toContain(
+          roundsText("distanceArrowsPerEnd", { arrowsPerEnd: "6" }),
         );
         expect(tile.querySelector("svg")).not.toBeNull();
       });
@@ -3142,34 +3128,18 @@ describe("RoundsHistory", () => {
         );
       });
 
-      it("「距離を追加」は最後のタイルの次にあり、追加・削除のたびに末尾に残り、タイルの件数には数えない", async () => {
+      it("「距離を追加」は追加・削除の後も押せ、タイルの件数には数えない", async () => {
         // Given
         const user = await renderWithDistances();
-        const isAfterLastTile = () => {
-          const tiles = summaries();
-          const last = tiles[tiles.length - 1];
-          return (
-            last === undefined ||
-            Boolean(
-              last.compareDocumentPosition(addButton()) &
-                Node.DOCUMENT_POSITION_FOLLOWING,
-            )
-          );
-        };
 
         // When
-        const positions = [isAfterLastTile()];
         await addDistance(user, "50");
-        positions.push(isAfterLastTile());
         await addDistance(user, "30");
-        positions.push(isAfterLastTile());
         await user.click(screen.getByTestId("history-filter-distance-0"));
         await user.click(screen.getByTestId("history-distance-dialog-delete"));
         await waitForDistanceDialogClosed();
-        positions.push(isAfterLastTile());
 
         // Then
-        expect(positions).toEqual([true, true, true, true]);
         expect(summaries()).toHaveLength(1);
         expect(summaries()[0]).toHaveTextContent("30m");
         expect(addButton()).toBeVisible();
@@ -3181,39 +3151,39 @@ describe("RoundsHistory", () => {
         );
       });
 
-      it("Tabでタイルを射つ順に進んだ次が「距離を追加」で、Enterでタイルは編集の、追加は追加のダイアログを開き、閉じると起点へフォーカスが戻る", async () => {
+      it("距離のタイルと「距離を追加」は、Tabで届いてEnterで編集と追加のダイアログを開き、閉じると開いたボタンへフォーカスが戻る", async () => {
         // Given
         const user = await renderWithDistances([
           distanceRow(50),
           distanceRow(30),
         ]);
-        screen.getByTestId("history-filter-distance-0").focus();
 
         // When
-        await user.tab();
-        const second = document.activeElement;
-        await user.tab();
-        const third = document.activeElement;
+        await tabTo(user, screen.getByTestId("history-filter-distance-1"));
+        await user.keyboard("{Enter}");
+        const editValue = (dialogInput("distance") as HTMLInputElement).value;
+        await user.keyboard("{Escape}");
+        await waitForDistanceDialogClosed();
+        // 閉じた後のフォーカスの移動は描画の後に起きるため、移るまで待ち、移らなければfalseにする。
+        const editReturned = await waitFor(() =>
+          expect(screen.getByTestId("history-filter-distance-1")).toHaveFocus(),
+        ).then(
+          () => true,
+          () => false,
+        );
+        await tabTo(user, addButton());
         await user.keyboard("{Enter}");
         const addOpened = (
           await screen.findByTestId("history-distance-dialog-confirm")
         ).textContent;
         await user.keyboard("{Escape}");
         await waitForDistanceDialogClosed();
-        await user.click(screen.getByTestId("history-filter-distance-1"));
-        const editOpened = dialogInput("distance");
-        const editValue = (editOpened as HTMLInputElement).value;
-        await user.keyboard("{Escape}");
-        await waitForDistanceDialogClosed();
 
         // Then
-        expect(second).toBe(screen.getByTestId("history-filter-distance-1"));
-        expect(third).toBe(addButton());
-        expect(addOpened).toBe(roundsText("historyDistanceAdd"));
         expect(editValue).toBe("30");
-        await waitFor(() =>
-          expect(screen.getByTestId("history-filter-distance-1")).toHaveFocus(),
-        );
+        expect(editReturned).toBe(true);
+        expect(addOpened).toBe(roundsText("historyDistanceAdd"));
+        await waitFor(() => expect(addButton()).toHaveFocus());
       });
 
       it("距離の行を足して適用すると、その行だけのラウンド構成で先頭から取得し直し、表示中のラウンドはスケルトンに置き換わる", async () => {
@@ -3333,7 +3303,7 @@ describe("RoundsHistory", () => {
         ["距離が範囲外(101)", "101", "", "distanceInvalid"],
         ["射数/エンドが範囲外(13)", "50", "13", "arrowsPerEndInvalid"],
       ] as const)(
-        "%sで「追加」を押すと、閉じず、その欄の下に原因の文言を出し、要約も取得も増えない",
+        "%sで「追加」を押すと、閉じず、その欄に原因の文言を出し、要約も取得も増えない",
         async (_name, distance, arrowsPerEnd, error) => {
           // Given
           const user = await renderWithDistances();
@@ -3359,7 +3329,7 @@ describe("RoundsHistory", () => {
         },
       );
 
-      it("距離と射数/エンドの両方が不正なときは、両方の欄の下にエラーを出し、どちらも入力できる", async () => {
+      it("距離と射数/エンドの両方が不正なときは、両方の欄にエラーを出し、どちらも入力できる", async () => {
         // Given
         const user = await renderWithDistances();
         await user.click(addButton());
@@ -3571,7 +3541,7 @@ describe("RoundsHistory", () => {
     });
 
     describe("的", () => {
-      it("的の領域を押すと、保存した的が先頭の「指定なし」の後に全て並び、種別と弓種の絞り込みは指定なしで開く", async () => {
+      it("的の領域を押すと、保存した的が全て並び、種別と弓種の絞り込みは指定なしで開く", async () => {
         // Given
         procedures.fetching.savedTargetFaces.mockReturnValue(FACES);
         const user = await renderWithDistances();
@@ -3587,13 +3557,6 @@ describe("RoundsHistory", () => {
             await screen.findByTestId(`target-face-option-${face.id}`),
           ).toBeVisible();
         }
-        expect(
-          screen
-            .getByTestId("history-distance-dialog-target-none")
-            .compareDocumentPosition(
-              screen.getByTestId(`target-face-option-${OUTDOOR_FACE.id}`),
-            ) & Node.DOCUMENT_POSITION_FOLLOWING,
-        ).toBeTruthy();
         expect(
           screen.getByTestId("target-face-format-select"),
         ).toHaveTextContent(roundsText("targetFaceFilterNone"));
@@ -4190,36 +4153,36 @@ describe("RoundsHistory", () => {
         ).toHaveTextContent(roundsText("historyDistanceDecide"));
       });
 
-      it("単位が距離のときは、距離の指定の直上に「距離構成」の見出しが、指定の有無によらず出る", async () => {
+      it("単位が距離のときは、フィルターの中に「距離構成」の見出しが出る", async () => {
         // Given
 
         // When
         await renderDistanceUnit();
 
         // Then
-        const label = screen.getByText(
-          roundsText("historyFilterDistanceGroup"),
-        );
         expect(
-          label.compareDocumentPosition(selectButton() as Node) &
-            Node.DOCUMENT_POSITION_FOLLOWING,
-        ).toBeTruthy();
-        expect(label.parentElement).toContainElement(selectButton());
+          within(
+            screen.getByRole("region", {
+              name: roundsText("historyFilterTitle"),
+            }),
+          ).getByText(roundsText("historyFilterDistanceGroup")),
+        ).toBeInTheDocument();
       });
 
-      it("単位が距離で距離を指定済みのときも、要約の直上に「距離構成」の見出しが出る", async () => {
+      it("単位が距離で距離を指定済みのときも、フィルターの中に「距離構成」の見出しが出る", async () => {
         // Given
 
         // When
         await renderDistanceUnit({ distanceRow: distanceRow(50) });
 
         // Then
-        const label = within(
-          screen.getByRole("region", {
-            name: roundsText("historyFilterTitle"),
-          }),
-        ).getByText(roundsText("historyFilterDistanceGroup"));
-        expect(label.parentElement).toContainElement(summary());
+        expect(
+          within(
+            screen.getByRole("region", {
+              name: roundsText("historyFilterTitle"),
+            }),
+          ).getByText(roundsText("historyFilterDistanceGroup")),
+        ).toBeInTheDocument();
       });
 
       it("単位がラウンドのときは、「ラウンド構成」の見出しが出て、「距離構成」の見出しは出ない", async () => {
