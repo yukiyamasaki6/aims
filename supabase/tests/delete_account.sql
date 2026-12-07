@@ -5,14 +5,14 @@
 --     所有者の変更履歴に記録され、変更履歴の操作者と利用者だけが「削除済みの利用者」に置き換わる
 --   - 利用者が唯一の管理者であるチームがあるときの拒否
 --   - 再登録と旧トークン、原子性、関数の属性
---   - 削除の記録(recovery/mechanism.md): 記録先の設定が無い・記録を送れないときの取り消しと、復元で使うpurge_account
+--   - 削除の記録(recovery/mechanism.md): 記録先の設定が無い・記録を送れないとき、法定記録を作れない(メールアドレスが無い)ときの取り消しと、復元で使うpurge_account
 -- 権限(anonとauthenticatedのEXECUTE)は rls_matrix.sql の関数EXECUTE表が固定する。
 -- 同時の削除は、複数の接続が要るためapps/web/tests/e2e/account/delete-account.spec.tsで確かめる。
 -- ラウンドの形は実際のデータに合わせ、屋外の12エンド×3射の距離を1つ持つ。
 
 begin;
 
-select plan(62);
+select plan(64);
 
 -- ============================================================
 -- fixture
@@ -31,11 +31,12 @@ create function pg_temp.face() returns uuid
 language sql stable
 as $$ select id from public.target_faces order by id limit 1 $$;
 
+-- 現実の利用者は必ずメールアドレスを持つため、指定が無ければ別名からアドレスを作る。
 create function pg_temp.mk_user(p_alias text, p_email text default null, p_name text default null) returns void
 language plpgsql
 as $$
 begin
-  insert into auth.users (id, email) values (pg_temp.uid(p_alias), p_email);
+  insert into auth.users (id, email) values (pg_temp.uid(p_alias), coalesce(p_email, lower(p_alias) || '@example.test'));
   if p_name is not null then
     update public.users set name = p_name where id = pg_temp.uid(p_alias);
   end if;
@@ -961,6 +962,26 @@ select is(
   pg_temp.call_message(pg_temp.uid('L')),
   'ok',
   '記録先が記録しない設定(disabled)のとき、削除は成功する'
+);
+
+-- E: メールアドレスの無い利用者。法定記録を作れないため、記録先がdisabledでも削除しない。
+insert into auth.users (id, email) values (pg_temp.uid('E'), null);
+select pg_temp.mk_round('E1', 'E');
+select pg_temp.mk_shot('E1', 1, 1, 'E');
+select pg_temp.mk_auth_rows('E');
+
+create temp table da_no_email_before as select pg_temp.snapshot() as snap;
+create temp table da_no_email as select pg_temp.call_message(pg_temp.uid('E')) as r;
+
+select ok(
+  (select r from da_no_email) not in ('ok', 'account_deletion_forbidden', 'otp_confirmation_required', 'account_deletion_log_unconfigured'),
+  'メールアドレスの無い利用者の削除は、記録先がdisabledでも、認可や記録先の設定と異なる例外になる'
+);
+
+select is(
+  pg_temp.snapshot(),
+  (select snap from da_no_email_before),
+  'メールアドレスの無い利用者の拒否された削除は、削除も匿名化も残さない'
 );
 
 -- ============================================================

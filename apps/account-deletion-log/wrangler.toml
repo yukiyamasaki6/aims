@@ -10,4 +10,9 @@ preview_urls = false
 binding = "bucket"
 bucket_name = "aims-backup"
 
+# 法定記録を暗号化する、法定記録専用のageの公開鍵。秘密ではない。置き場所はここだけで、バックアップの鍵(BACKUP_AGE_RECIPIENT)とは別の組。
+# 秘密鍵は運営者が保管する。
+[vars]
+ageRecipient = "age12ndsec29qa8dhkwnzumt2wjv9g0scghnz6nxjmcj3vfs3thkrutsf8cz5s"
+
 # 鍵は `wrangler secret put authKey` で登録し、このファイルに書かない。

@@ -13,7 +13,7 @@
 | 保存先 | Cloudflare R2の非公開のバケット`aims-backup`の`backups/<UTC時刻>-<scheduled\|pre-migration>.tar.gz.age` |
 | 暗号化 | GitHub Actionsの中で`age`の公開鍵で暗号化する。秘密鍵は運営者の手元の2か所だけに置き、失うとすべてのバックアップを復元できない |
 | 保持 | 30日でR2のライフサイクルが消す。期間中はバケットロックで消せない |
-| アカウント削除ログ | `delete_account`が、削除と同じトランザクションでWorker(`apps/account-deletion-log/`)を通して`deletions/<利用者ID>`に書く。書けなければ削除しない。中身と保持期間は`docs/features/account/delete-account/requirements.md`の「削除される記録」に従う |
+| アカウント削除ログ | `delete_account`が、削除と同じトランザクションでWorker(`apps/account-deletion-log/`)を通して`deletions/<利用者ID>`に書く。書けなければ削除しない。中身と保持期間は`docs/features/account/delete-account/requirements.md`の「削除される記録」に従う。同じ要求で、法定記録を暗号化して`provision-records/<利用者ID>/<削除の時刻>.age`にも書く(復旧では使わず、消さない。中身は`docs/features/account/legal/design.md`)。法定記録を先に書き、どちらかを書けなければ削除しない |
 | 通知 | 失敗はGitHubの通知で、失敗と1日を過ぎた未実行はHealthchecks.ioのメールで運営者に届く |
 | 適用するmigration | `recovery/scripts/prepare-restore.py`が、バックアップのメタデータに記録されたmigrationバージョンのファイルだけを、その`commit`から取り出す。状態（適用の前後、失敗後、一部適用）によらず同じ手順になる |
 | DBの復元 | `recovery/scripts/restore-db.sh`が、1つの接続の1つのトランザクションで、表の排他ロック、版の照合、空の確認、データの投入、行数と外部キーの確認、アカウント削除ログの適用(`recovery/scripts/apply-deletions.sql`)を行い、すべて成功した場合だけコミットする |
@@ -194,6 +194,8 @@ CIで作れないもの(本番のData APIと認証の入口の応答、本番の
 | --- | --- |
 | GitHub Secrets | `BACKUP_R2_ACCESS_KEY_ID`、`BACKUP_R2_SECRET_ACCESS_KEY`、`BACKUP_HEALTHCHECK_PING_URL`と、`cd.yml`が参照する認証の秘密 |
 | GitHub Variables | `BACKUP_R2_ENDPOINT`、`BACKUP_R2_BUCKET`、`BACKUP_AGE_RECIPIENT`(`age`の公開鍵)、`GOOGLE_OAUTH_PROD_CLIENT_ID` |
+| `apps/account-deletion-log/wrangler.toml` | `[vars]`の法定記録専用の`age`の公開鍵。置き場所はここだけで、`BACKUP_AGE_RECIPIENT`とは別の値。秘密ではない |
+| Cloudflare R2の画面 | `provision-records/`のライフサイクルとバケットロック(どちらも1096日)。設定した後に画面で読み戻して確かめる。日次の検査は、1097日(ライフサイクルの日数に`backups/`、`deletions/`と同じ1日を足した値)を過ぎて残る物を失敗にする |
 | `supabase/config.toml` | `[remotes.production]`の本番の接続先(`project_id`。CD、毎日のバックアップ、復旧用のシェルが読む唯一の置き場所。[本番の接続先](#本番の接続先))と認証の設定 |
 | 本番のVault | `account_deletion_log_endpoint`(WorkerのURL)、`account_deletion_log_key`(Workerの秘密`authKey`と同じ値) |
 | Vercelの本番の環境変数 | `NEXT_PUBLIC_SUPABASE_URL`、`NEXT_PUBLIC_SUPABASE_ANON_KEY`(本番の公開キー。通常は名前`default`の1件) |
@@ -204,6 +206,7 @@ CIで作れないもの(本番のData APIと認証の入口の応答、本番の
 | 物 | 置き場所 |
 | --- | --- |
 | `age`の秘密鍵 | 運営者の手元の2か所 |
+| 法定記録専用の`age`の秘密鍵 | 運営者が保管する。失うと、`provision-records/`の法定記録を復号できない。鍵を交換するなら、交換前の秘密鍵を、それで暗号化した最後の記録から1096日を過ぎるまで残す |
 | 本番のDBのパスワード | 運営者の保管先。新しいプロジェクトへ切り替えた時は、そのプロジェクトのパスワードにする |
 | 管理の権限 | GitHub、Supabase、Vercel、Google、Cloudflareの、本番を管理できるアカウント |
 | 復旧に使う端末 | AIMSのクローンがあり、`recovery start`の道具の確認が合格する端末 |
@@ -239,5 +242,6 @@ CIで作れないもの(本番のData APIと認証の入口の応答、本番の
 - migration、ワークフロー、復旧用のシェルを変えたら、手順書と部品が食い違っていないか(手順書に書いた`recovery`の操作とリンク先を含む)を見る。
 - Supabase CLIの版を上げるときは、`config.toml`が書かない`api.enabled`を`config push`が書かないことを、リリースノートか、次の復旧訓練の停止中にCDを手で実行して確かめる。あわせて、CDの記録の判定が頼る文言([復旧用のシェルの仕組み](#復旧用のシェルの仕組み))と、テストの記録の写しを見直す。
 - 復元の処理、依存する表、`purge_account`を変えるときは、保持中のバックアップの構造でも、空の確認と復元が成り立つことを確かめる。
+- 法定記録の期限削除の予約(`pg_cron`)は、復元先(一時DBと、復旧で作る新しいプロジェクト)にも、migrationで入る。復元の処理は表を排他ロックした1つのトランザクションで行うため、その間は仕事が待つ。復元の後に動くと、3年を過ぎた登録を完了していない利用者が消え、本番の土台との比較に差として出ることがある。対象は記録を持たない利用者だけで、本番でも同じ日に消える。止めている本番でも動くが、同じ理由で害は無い。
 - 削除の処理かチームの管理者の規則を変えるときは、`recovery/scripts/apply-deletions.sql`の規則を見直す。
 - 公式の的やプリセットの行を追加・変更するmigrationを足すときは、`recovery/scripts/check-empty.sql`の固定のIDと親子の組に足す。保持中のバックアップの復元に要る旧IDと組は消さない。

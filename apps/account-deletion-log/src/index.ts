@@ -5,10 +5,11 @@ import {
   recordAccountDeletion,
 } from "./account-deletion-log";
 
-// wrangler.tomlの束縛(bucket)と、wrangler secret putで登録する鍵(authKey)。
+// wrangler.tomlの束縛(bucket)と変数(ageRecipient)、wrangler secret putで登録する鍵(authKey)。
 type Env = {
   bucket: DeletionLogBucket;
   authKey?: string;
+  ageRecipient?: string;
 };
 
 export default {
@@ -16,6 +17,7 @@ export default {
     return recordAccountDeletion(request, {
       bucket: env.bucket,
       authKey: env.authKey,
+      ageRecipient: env.ageRecipient,
       now: () => new Date(),
     });
   },
