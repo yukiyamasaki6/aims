@@ -31,8 +31,12 @@ jobs:
         with:
           version: 3.1.0
 
+      # プレビューの接続先は supabase/config.toml の [remotes.preview] の project_id だけで決まる。読めなければ、linkの前に止まる。
       - name: Link to Preview Project
-        run: supabase link --project-ref ${{ vars.SUPABASE_PREVIEW_PROJECT_ID }}
+        run: |
+          ref=$(python3 recovery/scripts/project-ref.py preview)
+          echo "プレビューのプロジェクト: $ref"
+          supabase link --project-ref "$ref"
 
       - name: Reset Preview DB
         run: supabase db reset --remote --yes

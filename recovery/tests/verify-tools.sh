@@ -185,9 +185,20 @@ for name in ("cd.yml", "backup.yml"):
         findings.append(f"{name}: linkより前に、main以外の実行を止める判定が要る")
     if not any("本番のプロジェクト: $ref" in line for line in step):
         findings.append(f"{name}: linkと同じ手順の中で、linkより前に「本番のプロジェクト: $ref」を出す行が要る")
+# プレビューDBの同期も、config.tomlから読んだプレビューのIDへlinkし、読めなければlinkの前に止まる。
+lines = lines_of(root / ".github/workflows/sync-preview-db.yml")
+links = [number for number, line in enumerate(lines) if "supabase link" in line]
+if len(links) != 1 or 'supabase link --project-ref "$ref"' not in lines[links[0]]:
+    findings.append('sync-preview-db.yml: supabase link は1件で、--project-ref "$ref" の形にする')
+else:
+    start = max(number for number in range(links[0] + 1) if re.match(r"\s*- ", lines[number]))
+    step = lines[start:links[0]]
+    if not any("ref=$(python3 recovery/scripts/project-ref.py preview)" in line for line in step):
+        findings.append("sync-preview-db.yml: linkと同じ手順の中で、linkより前に ref=$(python3 recovery/scripts/project-ref.py preview) が要る")
 for path in files(".github"):
-    if any("SUPABASE_PROD_PROJECT_ID" in line for line in lines_of(path)):
-        findings.append(f"{path.relative_to(root)}: 変数 SUPABASE_PROD_PROJECT_ID を参照している")
+    for variable in ("SUPABASE_PROD_PROJECT_ID", "SUPABASE_PREVIEW_PROJECT_ID"):
+        if any(variable in line for line in lines_of(path)):
+            findings.append(f"{path.relative_to(root)}: 変数 {variable} を参照している")
 
 # 移動前のREADMEの節、手順としてのREADME、統合、改名、削除の前のファイル(operations.md、writeback.md、templates.md、templates/、番号の無い手順書)への参照が残っていない。
 old_references = [re.compile(pattern) for pattern in (
