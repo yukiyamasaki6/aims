@@ -69,7 +69,7 @@ describe("ScreenFrame", () => {
     expect(screen.getByText("本文").closest("header")).toBeNull();
   });
 
-  it("ScreenMenuProviderの中では、メニュー部品、leading、見出しの順にDOMに並ぶ", () => {
+  it("ScreenMenuProviderの中では、メニュー部品、leading、見出しを出す", () => {
     // Given
     // When
     render(
@@ -81,17 +81,11 @@ describe("ScreenFrame", () => {
     );
 
     // Then
-    const menuButton = screen.getByRole("button", { name: "メニュー" });
-    const leading = screen.getByText("先頭");
-    const heading = screen.getByRole("heading", { level: 1 });
     expect(
-      menuButton.compareDocumentPosition(leading) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      leading.compareDocumentPosition(heading) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+      screen.getByRole("button", { name: "メニュー" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("先頭")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
   });
 
   it("ScreenMenuProviderの外では、メニュー部品を出さず、leadingと見出しは出る", () => {

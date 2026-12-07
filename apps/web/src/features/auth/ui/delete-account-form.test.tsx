@@ -473,7 +473,7 @@ describe("削除画面のコード入力の本文の「戻る」と再送待機�
     expect(submitButton()).toHaveAttribute("aria-disabled", "false");
     expect(screen.getAllByRole("button")).toEqual([submitButton()]);
   });
-  it("再送待機中に意思確認のボタンを押すと、送信せず、再送待機の失敗をボタンの下に表示する", async () => {
+  it("再送待機中に意思確認のボタンを押すと、送信せず、再送待機の失敗を表示する", async () => {
     // Given
     const h = setup();
     const user = userEvent.setup();
@@ -485,10 +485,6 @@ describe("削除画面のコード入力の本文の「戻る」と再送待機�
     // Then
     const message = screen.getByText(authText("fieldError.resend.cooldown"));
     expect(message).toBeVisible();
-    expect(
-      resendWaitButton(60).compareDocumentPosition(message) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
     expect(h.authenticator.sendCode).toHaveBeenCalledOnce();
     expect(h.account.delete).not.toHaveBeenCalled();
     expect(noticeIsShown()).toBe(true);

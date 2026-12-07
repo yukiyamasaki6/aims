@@ -1,5 +1,5 @@
-import { vi } from "vitest";
 import type { SessionReader } from "@/features/auth";
+import { createFakeSessionReader } from "@/features/auth/application/session-reader-test-helpers";
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
 import { createOpSender } from "./op-sender";
@@ -30,14 +30,16 @@ export function createSenderRig(
   const sending = createOperationSending({ hub, transport });
   const clock = createManualClock(1000);
   const connectivity = createFakeConnectivity(options.offline);
-  const signIn: { reading: Reading; read: () => Promise<Reading> } = {
+  const signIn: { reading: Reading } = {
     reading: options.reading ?? { status: "authenticated", userId: "user-1" },
-    read: vi.fn(async (): Promise<Reading> => signIn.reading),
   };
+  const { sessionReader, readSession } = createFakeSessionReader([
+    async () => signIn.reading,
+  ]);
   const sender = createOpSender({
     hub,
     sending,
-    sessionReader: { readSession: signIn.read },
+    sessionReader,
     clock,
     connectivity,
   });
@@ -51,5 +53,6 @@ export function createSenderRig(
     clock,
     connectivity,
     signIn,
+    readSession,
   };
 }

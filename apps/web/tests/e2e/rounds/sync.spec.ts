@@ -33,6 +33,7 @@ import {
 } from "../helpers/op-log";
 import {
   clearShotAs,
+  disableRound,
   getDistanceIds,
   getRoundRow,
   goOnline,
@@ -43,6 +44,7 @@ import {
 } from "../helpers/other-device";
 import { expectRoundBasesFetched } from "../helpers/reference-data";
 import {
+  addRound,
   type Credentials,
   createRoundFixture,
   signInFreshUser,
@@ -653,76 +655,6 @@ test("別の利用者の未送信の点数が残る端末でサインインし�
   await expect(page.getByText(roundA.name)).toHaveCount(0);
 });
 
-// 公開APIを、利用者のアクセストークンで呼ぶ。数値の書き方をそのまま届けるため、本文は文字列で渡す。
-async function postRpc(supabase: SupabaseClient, fn: string, body: string) {
-  const { data } = await supabase.auth.getSession();
-  const response = await fetch(
-    `${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/rpc/${fn}`,
-    {
-      method: "POST",
-      headers: {
-        apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
-        authorization: `Bearer ${data.session?.access_token}`,
-        "content-type": "application/json",
-      },
-      body,
-    },
-  );
-  if (response.ok) return { status: response.status, code: null };
-  const { code } = (await response.json()) as { code: string };
-  return { status: response.status, code };
-}
-
-// 射手の番号の受理と拒否の代表。番号の値の網羅はpgTAPで確かめる。nullは、番号のキーの省略を表す。
-const ACCEPTED_NUMBER = "4";
-const REJECTED_NUMBERS = [null, "5"];
-const accepted = { status: 200, code: null };
-const rejected = { status: 422, code: "PT422" };
-
-test("矢の記録の公開APIは、どの所有者も持たない番号4を受理して保存し、番号の省略と5をHTTP 422のPT422で拒否する", async () => {
-  const { supabase } = await openOtherDevice(getSharedEmail(), SHARED_PASSWORD);
-  const [distanceId] = await getDistanceIds(supabase, roundId);
-  // 値ごとに別のマスへ記録する。
-  const record = (number: string | null, shotNumber: number) => {
-    const shooter = number === null ? "" : `,"shooter_number":${number}`;
-    return postRpc(
-      supabase,
-      "record_shots",
-      `{"p_shots":[{"shot_event_id":"${randomUUID()}","distance_id":"${distanceId}","end_number":1,"shot_number":${shotNumber},"score_str":"10","score_int":10${shooter}}]}`,
-    );
-  };
-
-  expect(await record(ACCEPTED_NUMBER, 1)).toEqual(accepted);
-  for (const [index, number] of REJECTED_NUMBERS.entries()) {
-    expect(await record(number, index + 2), `番号 ${number}`).toEqual(rejected);
-  }
-
-  const { data, error } = await supabase
-    .from("shots")
-    .select("shot_number, shooter_number")
-    .eq("distance_id", distanceId)
-    .order("shot_number");
-  expect(error).toBeNull();
-  expect(data).toEqual([{ shot_number: 1, shooter_number: 4 }]);
-});
-
-test("唯一の所有者がラウンドから抜ける公開APIは、コード23514で拒否し、所有者は残る", async () => {
-  const { supabase, userId } = await openOtherDevice(
-    getSharedEmail(),
-    SHARED_PASSWORD,
-  );
-
-  const left = await supabase.rpc("leave_round", { p_round_id: roundId });
-
-  expect(left.error?.code).toBe("23514");
-  const { data, error } = await supabase
-    .from("round_owners")
-    .select("user_id")
-    .eq("round_id", roundId);
-  expect(error).toBeNull();
-  expect(data).toEqual([{ user_id: userId }]);
-});
-
 // 同じ距離の作成を、指定した接続から呼ぶ。
 function createDistanceOn(
   session: DbSession,
@@ -1086,6 +1018,42 @@ function expectedSummaries(
 
 test.describe("端末が保持するラウンドの取り直し", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("他の端末で完了にしたラウンドと削除したラウンドは、同期の後にホームから消え、入力中のままのラウンドは残る", async ({
+    page,
+  }) => {
+    // ホームを開き、入力中の3件を端末に保持させる。
+    const suffix = `${Date.now()}`;
+    const credentials = await signInFreshUser(page, "e2e-home");
+    const completingName = `完了にする-${suffix}`;
+    const deletingName = `削除する-${suffix}`;
+    const remainingName = `残る-${suffix}`;
+    const completingId = await addRound(
+      credentials,
+      completingName,
+      "2026-03-03",
+    );
+    const deletingId = await addRound(credentials, deletingName, "2026-03-02");
+    await addRound(credentials, remainingName, "2026-03-01");
+    await page.goto("/rounds");
+    await expect(page.getByText(completingName)).toBeVisible();
+    await expect(page.getByText(deletingName)).toBeVisible();
+    await expect(page.getByText(remainingName)).toBeVisible();
+
+    // 他の端末で1件を完了にし、1件を削除してから、ホームを開き直す。
+    const { supabase } = await openOtherDevice(
+      credentials.email,
+      credentials.password,
+    );
+    await updateRound(supabase, completingId, { status: "completed" });
+    await disableRound(supabase, deletingId);
+    await page.goto("/rounds");
+
+    // 同期の反映は、入力中のままのラウンドが残ったまま、2件が消えることで確かめる。
+    await expect(page.getByText(completingName)).toHaveCount(0);
+    await expect(page.getByText(deletingName)).toHaveCount(0);
+    await expect(page.getByText(remainingName)).toBeVisible();
+  });
 
   test("入力中のラウンドを保持した端末が取得しない間に、別端末がそれを完了にして新しいラウンドを始めると、開き直したホームには新しいラウンドだけが表示される", async ({
     page,

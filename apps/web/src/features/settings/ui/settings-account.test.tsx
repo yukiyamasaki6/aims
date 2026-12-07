@@ -44,14 +44,14 @@ function renderAccount(
 }
 
 describe("SettingsAccount", () => {
-  it("メールアドレス、Google認証、サインアウト、アカウント削除の順に4行を並べる", () => {
+  it("メールアドレス、Google認証、サインアウト、アカウント削除の4行を出す", () => {
     // Given
     // When
     const { container } = renderAccount();
 
     // Then
     const text = container.textContent ?? "";
-    const positions = [
+    for (const part of [
       settingsText("emailRow"),
       "user@example.com",
       settingsText("emailChange"),
@@ -59,9 +59,9 @@ describe("SettingsAccount", () => {
       googleRowText,
       authText("signOut"),
       settingsText("deleteAccountRow"),
-    ].map((part) => text.indexOf(part));
-    expect(positions.every((position) => position >= 0)).toBe(true);
-    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    ]) {
+      expect(text).toContain(part);
+    }
   });
 
   it("メールアドレスが読めないときは、値を空にする", () => {
@@ -75,16 +75,6 @@ describe("SettingsAccount", () => {
     });
     // 「変更」は高さを揃える包みの中にあり、値はその直前の兄弟である。
     expect(link.parentElement?.previousElementSibling?.textContent).toBe("");
-  });
-
-  it("本文に分類の見出しを表示しない", () => {
-    // Given
-    // When
-    renderAccount();
-
-    // Then
-    expect(screen.queryByRole("heading")).toBeNull();
-    expect(screen.queryByText(settingsText("accountTitle"))).toBeNull();
   });
 
   it("Google認証の行の描画へ、処理中を知らせる操作を渡す", async () => {

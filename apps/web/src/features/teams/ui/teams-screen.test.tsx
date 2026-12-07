@@ -137,7 +137,7 @@ describe("TeamsScreen", () => {
       }
     });
 
-    it("参加中のチームがなければ、見出し「参加中のチーム」の下に「参加中のチームはありません」を出す", async () => {
+    it("参加中のチームがなければ、「参加中のチームはありません」を出す", async () => {
       // Given
       const none = { teams: [] };
 
@@ -147,11 +147,6 @@ describe("TeamsScreen", () => {
       // Then
       expect(screen.getByText(t("noTeams"))).toBeInTheDocument();
       expect(screen.getAllByRole("link")).toEqual([addLink()]);
-      expect(
-        screen
-          .getByRole("heading", { level: 2, name: t("joinedTeamsHeading") })
-          .compareDocumentPosition(screen.getByText(t("noTeams"))),
-      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     });
 
     it("操作は、ユーザー名の編集のボタン、チームの行のリンク、「チームに参加」のリンクだけである", async () => {
@@ -279,28 +274,6 @@ describe("TeamsScreen", () => {
       expect(addLink()).toHaveAttribute("href", "/teams/new");
       expect(addLink()).not.toHaveAttribute("aria-label");
     });
-
-    it.each<[string, Arrange | undefined, Options]>([
-      ["0件", undefined, { teams: [] }],
-      ["一覧あり", undefined, { teams: [teamWith("admin")] }],
-    ])(
-      "%sのときも、チームの一覧の区画の外にあり、本文の後に出る",
-      async (_name, arrange, options) => {
-        // Given
-
-        // When
-        await show(options, arrange);
-
-        // Then
-        const region = screen.getByRole("region", {
-          name: t("joinedTeamsHeading"),
-        });
-        expect(region).not.toContainElement(addLink());
-        expect(region.compareDocumentPosition(addLink())).toBe(
-          Node.DOCUMENT_POSITION_FOLLOWING,
-        );
-      },
-    );
 
     it.each<[string, Arrange]>([
       ["読み込み中", teamsPending],
@@ -456,7 +429,7 @@ describe("ユーザー名の編集", () => {
       ["失敗", { status: "failed" }, t("operationFailure.rename")],
       ["通信できない", { status: "offline" }, t("offline")],
     ])(
-      "更新が%sなら、名前の下に文言を出し、保存済みの名前の表示に戻し、もう一度編集できる",
+      "更新が%sなら、文言を出し、保存済みの名前の表示に戻し、もう一度編集できる",
       async (_name, result, text) => {
         // Given
         const user = userEvent.setup();

@@ -4,14 +4,13 @@ import type {
   SignInChange,
   SignInChanges,
 } from "@/features/auth";
-import type { Connectivity } from "@/lib/connectivity/contract/connectivity";
+import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
 import type { RoundSync } from "./round-sync";
 import { createSyncTriggers, type Visibility } from "./sync-triggers";
 
 // 契機の受け取りは、受けた契機を同期の手続きの操作に変える。通知の源、同期の手続きは約束で差し替える。
 function setup(initialUserId: string | null = "user-1") {
   const signIn = new Set<(change: SignInChange) => void>();
-  const online = new Set<() => void>();
   const visible = new Set<() => void>();
   const changes: SignInChanges = {
     subscribe: (listener) => {
@@ -25,13 +24,7 @@ function setup(initialUserId: string | null = "user-1") {
       visible.add(listener);
     },
   };
-  const connectivity: Connectivity = {
-    isOffline: () => false,
-    onOnline: (listener) => {
-      online.add(listener);
-      return () => online.delete(listener);
-    },
-  };
+  const connectivity = createFakeConnectivity();
   const sync = {
     start: vi.fn(),
     signInChanged: vi.fn(),
@@ -47,13 +40,11 @@ function setup(initialUserId: string | null = "user-1") {
   return {
     triggers,
     sync,
+    connectivity,
     emitSignIn: (change: SignInChange) => {
       for (const listener of [...signIn]) listener(change);
     },
     fire: {
-      online: () => {
-        for (const listener of [...online]) listener();
-      },
       visible: () => {
         for (const listener of [...visible]) listener();
       },
@@ -109,7 +100,7 @@ describe("通信と画面の状態", () => {
     t.triggers.start();
 
     // When
-    t.fire.online();
+    t.connectivity.goOnline();
     t.fire.visible();
 
     // Then

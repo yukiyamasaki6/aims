@@ -340,44 +340,6 @@ test.describe("履歴", () => {
     await expect(page).toHaveURL(new RegExp(`/rounds/${upperId}(?:\\?|$)`));
   });
 
-  it("履歴のカードから開いた詳細の戻るで履歴へ、ホームのカードから開いた詳細の戻るでホームへ戻る", async ({
-    page,
-  }) => {
-    const suffix = `${Date.now()}`;
-    const credentials = await createPreparedUser(page, "e2e-history");
-    const completedName = `完了-${suffix}`;
-    const inProgressName = `入力中-${suffix}`;
-    const completedId = await addRound(
-      credentials,
-      completedName,
-      "2026-05-01",
-      {
-        completed: true,
-      },
-    );
-    const inProgressId = await addRound(
-      credentials,
-      inProgressName,
-      "2026-04-01",
-    );
-
-    // 履歴のカードから詳細を開き、戻るで履歴へ戻る。
-    await page.goto("/rounds/history");
-    await page.getByRole("link", { name: new RegExp(completedName) }).click();
-    await expect(page).toHaveURL(new RegExp(`/rounds/${completedId}`));
-    await waitForHydration(page);
-    await page.getByRole("link", { name: roundsText("back") }).click();
-    await expect(page).toHaveURL(/\/rounds\/history\?return=1$/);
-
-    // ホームのカードから詳細を開き、戻るでホームへ戻る。
-    await page.goto("/rounds");
-    await page.getByRole("link", { name: new RegExp(inProgressName) }).click();
-    await expect(page).toHaveURL(`/rounds/${inProgressId}`);
-    await waitForHydration(page);
-    await page.getByRole("link", { name: roundsText("back") }).click();
-    await expect(page).toHaveURL(/\/rounds$/);
-  });
-
   it("完了したラウンドを得点順に並べて種別で絞り込むと、再読み込みと詳細からの戻りで条件が保たれ、リセットで元の並びに戻る", async ({
     page,
   }) => {

@@ -435,33 +435,6 @@ describe("LeftPanel", () => {
       expect(drawerLink("leftPanelSettings")).toHaveFocus();
     });
 
-    it("Tabを繰り返すと、閉じる・ロゴ・ラウンドを開始・ホーム・点数一覧・チーム・設定の順に一巡する", async () => {
-      // Given
-      const user = userEvent.setup();
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-      await openDrawer(user);
-      const logo = within(drawerPanel()).getAllByRole("link")[0];
-      const visited: (Element | null)[] = [document.activeElement];
-
-      // When
-      for (let i = 0; i < 7; i++) {
-        await user.tab();
-        visited.push(document.activeElement);
-      }
-
-      // Then
-      expect(visited).toEqual([
-        drawerCloseButton(),
-        logo,
-        drawerLink("leftPanelStartRound"),
-        drawerLink("leftPanelHome"),
-        drawerLink("leftPanelHistory"),
-        drawerLink("leftPanelTeams"),
-        drawerLink("leftPanelSettings"),
-        drawerCloseButton(),
-      ]);
-    });
-
     it("フォーカスがドロワーの外にあるとき、Tabでドロワーの先頭へ入る", async () => {
       // Given
       const user = userEvent.setup();

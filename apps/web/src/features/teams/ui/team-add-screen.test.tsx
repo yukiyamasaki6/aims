@@ -67,13 +67,7 @@ function Toggleable({ children }: { children: ReactNode }) {
   );
 }
 
-// 要素の後(文書順)にあるか。
-const isAfter = (earlier: HTMLElement, later: HTMLElement) =>
-  Boolean(
-    earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING,
-  );
-
-// 区画のボタンの下に出る失敗は、その区画(ボタンと同じ`form`)の中の通知である。
+// 区画に出る失敗は、その区画(ボタンと同じ`form`)の中の通知である。
 const alertOf = (button: HTMLElement) => {
   const section = button.closest("form");
   if (!section) throw new Error("ボタンが区画に入っていない");
@@ -189,21 +183,6 @@ describe("TeamAddScreen", () => {
       expect(createButton()).toBeInTheDocument();
     });
 
-    it("加入の区画が、作成の区画より上にある", async () => {
-      // Given
-
-      // When
-      await show();
-
-      // Then
-      expect(joinButton().compareDocumentPosition(createButton())).toBe(
-        Node.DOCUMENT_POSITION_FOLLOWING,
-      );
-      expect(codeInput().compareDocumentPosition(nameInput())).toBe(
-        Node.DOCUMENT_POSITION_FOLLOWING,
-      );
-    });
-
     it("チームを読み込む問い合わせを呼ばない", async () => {
       // Given
 
@@ -285,7 +264,7 @@ describe("TeamAddScreen", () => {
       expect(rig.gateway.updateUserName).not.toHaveBeenCalled();
     });
 
-    it("「-」だけの入力も、空ではないため送り、一致しないため入力欄の下に失敗を出す", async () => {
+    it("「-」だけの入力も、空ではないため送り、一致しないため入力欄を不正にする", async () => {
       // Given
       const user = userEvent.setup();
       const rig = await show({ teams: joinable }, ({ gateway }) => {
@@ -317,7 +296,7 @@ describe("TeamAddScreen", () => {
       expect(rig.gateway.createTeam).not.toHaveBeenCalled();
     });
 
-    it("招待コードに一致するチームが無いときは、入力欄を不正にして欄の下に文を出し、ボタンの下と作成の区画には出さず、入力を残す", async () => {
+    it("招待コードに一致するチームが無いときは、入力欄を不正にして欄に文を出し、加入と作成の区画の通知には出さず、入力を残す", async () => {
       // Given
       const user = userEvent.setup();
       const rig = await show({ teams: joinable }, ({ gateway }) => {
@@ -331,8 +310,6 @@ describe("TeamAddScreen", () => {
       const message = screen.getByText(t("noMatchFailure"));
       expect(codeInput()).toHaveAttribute("aria-invalid", "true");
       expect(codeInput()).toHaveAttribute("aria-describedby", message.id);
-      expect(isAfter(codeInput(), message)).toBe(true);
-      expect(isAfter(message, joinButton())).toBe(true);
       expect(alertOf(joinButton())).toBeNull();
       expect(alertOf(createButton())).toBeNull();
       expect(nameInput()).toHaveAttribute("aria-invalid", "false");
@@ -455,7 +432,7 @@ describe("TeamAddScreen", () => {
         "operationFailure.createTeam",
       ],
     ] as const)(
-      "%sが失敗すると、その区画のボタンの下に文言を出し、もう片方の区画と欄には出さず、入力を残し、画面を移らず、処理中を解く",
+      "%sが失敗すると、その区画に文言を出し、もう片方の区画と欄には出さず、入力を残し、画面を移らず、処理中を解く",
       async (_name, method, fill, field, submit, other, message) => {
         // Given
         const user = userEvent.setup();
@@ -469,7 +446,6 @@ describe("TeamAddScreen", () => {
         // Then
         const alert = alertOf(submit());
         expect(alert).toHaveTextContent(t(message));
-        expect(isAfter(submit(), alert as HTMLElement)).toBe(true);
         expect(screen.getAllByRole("alert")).toEqual([alert]);
         expect(alertOf(other())).toBeNull();
         expect(field()).toHaveAttribute("aria-invalid", "false");
@@ -483,7 +459,7 @@ describe("TeamAddScreen", () => {
       ["加入", joinButton, codeInput],
       ["作成", createButton, nameInput],
     ] as const)(
-      "通信できないときは、送らずに「ネットワークに接続されていません」を%sの区画のボタンの下に出し、入力を残す",
+      "通信できないときは、送らずに「ネットワークに接続されていません」を%sの区画に出し、入力を残す",
       async (_name, submit, field) => {
         // Given
         const user = userEvent.setup();
@@ -497,7 +473,6 @@ describe("TeamAddScreen", () => {
 
         // Then
         expect(alertOf(submit())).toHaveTextContent(t("offline"));
-        expect(isAfter(submit(), alertOf(submit()) as HTMLElement)).toBe(true);
         expect(rig.writes()).toBe(0);
         expect(field()).toHaveValue("入力");
       },

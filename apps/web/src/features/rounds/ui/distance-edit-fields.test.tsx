@@ -552,7 +552,7 @@ describe("DistanceEditFields", () => {
         DISTANCE_LIMITS.totalEnds,
       ],
     ])(
-      "%sが1以上の整数でないと、保存せずに項目の下に理由を出し、上限の理由は出さない",
+      "%sが1以上の整数でないと、保存せずに項目に理由を出し、上限の理由は出さない",
       async (_label, testId, value, max) => {
         // Given
         const user = userEvent.setup();
@@ -685,7 +685,7 @@ describe("DistanceEditFields", () => {
       );
     });
 
-    it("複数の項目が上限を超えると、超えた項目それぞれの下に、その項目の上限を示す理由を出す", async () => {
+    it("複数の項目が上限を超えると、超えた項目それぞれに、その項目の上限を示す理由を出す", async () => {
       // Given
       const user = userEvent.setup();
       const { onSaved, enqueue } = setup();
@@ -763,7 +763,7 @@ describe("DistanceEditFields", () => {
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
 
-    it("記録済みの矢が収まらない値は、総エンド数の下に理由を出し、保存せず入力も残す。射数/エンドからも理由を参照する", async () => {
+    it("記録済みの矢が収まらない値は、総エンド数の欄に理由を出し、保存せず入力も残す。射数/エンドからも理由を参照する", async () => {
       // Given
       const user = userEvent.setup();
       const { onSaved, enqueue } = setup({ shots: recordedShots });

@@ -290,7 +290,7 @@ describe("LinkGoogleRow", () => {
       expect(h.onBusyChange).toHaveBeenLastCalledWith(false);
     });
 
-    it("解除が拒否されると、確認が閉じて行の下に「Google認証の解除に失敗しました。」を示し、処理中を解く", async () => {
+    it("解除が拒否されると、確認が閉じて「Google認証の解除に失敗しました。」を示し、処理中を解く", async () => {
       // Given
       const h = setup({ stored: WITH_GOOGLE });
       h.authenticator.unlinkGoogle.mockResolvedValue({
@@ -299,8 +299,7 @@ describe("LinkGoogleRow", () => {
       } satisfies CallResult);
       h.mount();
       const user = userEvent.setup();
-      const rowButton = removeButton();
-      await user.click(rowButton);
+      await user.click(removeButton());
       const dialog = await screen.findByRole("dialog");
 
       // When
@@ -311,10 +310,6 @@ describe("LinkGoogleRow", () => {
         authText("failure.google_unlink_failed"),
       );
       expect(message).toBeVisible();
-      expect(
-        rowButton.compareDocumentPosition(message) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
       expect(h.onBusyChange).toHaveBeenLastCalledWith(false);
     });

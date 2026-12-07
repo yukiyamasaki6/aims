@@ -24,6 +24,7 @@ async function setup(outcome: SendOutcome | (() => Promise<SendOutcome>)) {
   const { hub, store } = createTestRoundHub();
   hub.start("user-1");
   await hub.ready();
+  // 決まった結果を返すか投げる転送。共有の手動の転送は結果を待つだけで、投げる転送を作れない。
   const send = vi.fn(async () =>
     typeof outcome === "function" ? outcome() : outcome,
   );

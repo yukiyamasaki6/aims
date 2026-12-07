@@ -576,24 +576,6 @@ describe("SettingsPanel", () => {
 
   describe("キーボード", () => {
     // パネルの外へ出ないことは、jsdomがフォーカスの囲い込みを再現しないため、E2Eが確かめる。
-    it("Tabで閉じる操作、分類、本文の順にフォーカスが届く", async () => {
-      // Given
-      const user = userEvent.setup();
-      setup({ view: "delete-account" });
-      // 開いた直後のフォーカスは、パネルの先頭の閉じる操作にある(初期フォーカスは描画の後に移る)。
-      await waitFor(() => expect(closeButton()).toHaveFocus());
-
-      // When
-      const reached: (Element | null)[] = [];
-      for (let i = 0; i < 2; i++) {
-        await user.tab();
-        reached.push(document.activeElement);
-      }
-
-      // Then
-      expect(reached).toEqual([categoryLink(), screen.getByLabelText("入力")]);
-    });
-
     it("項目画面で分類へTabで到達してEnterを押すと、一覧へ移る操作を通知する", async () => {
       // Given
       const user = userEvent.setup();

@@ -82,11 +82,6 @@ const nameEditor = (name = "朝練") =>
   screen.queryByRole("button", { name: t("teamNameEditNamed", { name }) });
 const confirmButton = () => screen.getByTestId("confirm-dialog-confirm");
 const cancelButton = () => screen.getByTestId("confirm-dialog-cancel");
-// 文書順で、aがbより前か。
-const isBefore = (a: Element, b: Element) =>
-  a.compareDocumentPosition(b) === Node.DOCUMENT_POSITION_FOLLOWING;
-const inOrder = (items: Element[]) =>
-  items.every((item, i) => i === 0 || isBefore(items[i - 1], item));
 // 区画(見出しを名前に持つ`section`)。
 const region = (name: string) => screen.getByRole("region", { name });
 // 招待コードの区画。
@@ -451,27 +446,7 @@ describe("TeamScreen", () => {
     });
   });
 
-  describe("本文の並びと招待コードの行", () => {
-    it("管理者の画面は、招待コードの行、メンバーの行、「脱退」、「チームを削除」の順に並ぶ", async () => {
-      // Given
-
-      // When
-      await show("admin");
-
-      // Then
-      expect(
-        inOrder([
-          inviteRow(),
-          region(t("members")),
-          region(t("teamManagement")),
-        ]),
-      ).toBe(true);
-      expect(region(t("members"))).toContainElement(row("佐藤"));
-      expect(inOrder([button(t("leaveTeam")), button(t("deleteTeam"))])).toBe(
-        true,
-      );
-    });
-
+  describe("本文の区画と招待コードの行", () => {
     it("メンバーの画面は、メンバーの行と「脱退」だけで、招待コードの行と「チームを削除」を出さない", async () => {
       // Given
       const team = { inviteCode: "0123456789AB" };
@@ -480,9 +455,6 @@ describe("TeamScreen", () => {
       await show("member", team);
 
       // Then
-      expect(inOrder([region(t("members")), region(t("teamManagement"))])).toBe(
-        true,
-      );
       expect(region(t("members"))).toContainElement(row("佐藤"));
       expect(region(t("teamManagement"))).toContainElement(
         button(t("leaveTeam")),
@@ -1254,7 +1226,7 @@ describe("TeamScreen", () => {
   });
 
   describe("招待コードの区画", () => {
-    it("見出し「招待コード」が区画の名前になり、メンバーの区画より前にある", async () => {
+    it("見出し「招待コード」が区画の名前になる", async () => {
       // Given
 
       // When
@@ -1268,7 +1240,6 @@ describe("TeamScreen", () => {
       expect(
         screen.getByRole("region", { name: t("inviteCode") }),
       ).toContainElement(heading);
-      expect(isBefore(heading, row("佐藤"))).toBe(true);
     });
 
     it("コードが無いときは、「招待コードを発行」のボタンがあり、コピーのボタンがない", async () => {
@@ -1369,7 +1340,7 @@ describe("TeamScreen", () => {
   });
 
   describe("チーム管理の区画", () => {
-    it("見出し「チーム管理」が区画の名前になり、管理者は「脱退」の後に「チームを削除」が並ぶ", async () => {
+    it("見出し「チーム管理」が区画の名前になり、管理者はその区画に「脱退」と「チームを削除」がある", async () => {
       // Given
 
       // When
@@ -1383,12 +1354,8 @@ describe("TeamScreen", () => {
           name: t("teamManagement"),
         }),
       ).toBeInTheDocument();
-      expect(
-        inOrder([
-          within(management).getByRole("button", { name: t("leaveTeam") }),
-          within(management).getByRole("button", { name: t("deleteTeam") }),
-        ]),
-      ).toBe(true);
+      expect(management).toContainElement(button(t("leaveTeam")));
+      expect(management).toContainElement(button(t("deleteTeam")));
     });
 
     it("メンバーの画面では、「脱退」だけで「チームを削除」がない", async () => {

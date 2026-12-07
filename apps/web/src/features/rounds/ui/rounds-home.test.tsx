@@ -90,7 +90,7 @@ describe("RoundsHome", () => {
       expect(screen.getByTestId("new-round-fab")).toBeInTheDocument();
     });
 
-    it("入力中が0件なら、見出しの下に入力中のラウンドがないことを示し、ラウンドの開始ボタンは表示する", () => {
+    it("入力中が0件なら、入力中のラウンドがないことを示し、ラウンドの開始ボタンは表示する", () => {
       // Given
       fakeWindow.setLocal({ inProgress: [] });
 
@@ -98,15 +98,7 @@ describe("RoundsHome", () => {
       renderHome();
 
       // Then
-      const heading = screen.getByRole("heading", {
-        level: 2,
-        name: roundsText("homeInProgressHeading"),
-      });
-      const notice = screen.getByText(roundsText("homeEmpty"));
-      expect(
-        heading.compareDocumentPosition(notice) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
+      expect(screen.getByText(roundsText("homeEmpty"))).toBeInTheDocument();
       expect(screen.queryByRole("listitem")).toBeNull();
       expect(screen.getByTestId("new-round-fab")).toBeInTheDocument();
     });

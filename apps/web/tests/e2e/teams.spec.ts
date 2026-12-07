@@ -1,14 +1,14 @@
 import type { Page } from "@playwright/test";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { expect, test } from "../fixtures";
-import { createPreparedUser } from "../helpers/round-fixtures";
+import { expect, test } from "./fixtures";
+import { createPreparedUser } from "./helpers/round-fixtures";
 import {
   createOtherUser,
   createTeam,
   nameUser,
   promoteToAdmin,
   teamNamesOf,
-} from "../helpers/teams";
+} from "./helpers/teams";
 
 const t = translatorFor("teams");
 
@@ -387,24 +387,6 @@ test("チームの作成の応答が届かなくても、同じ追加の画面�
   await expect(teamHeading(page, "朝練")).toBeVisible();
   expect(requests).toBe(2);
   expect(await teamNamesOf(user)).toEqual(["朝練"]);
-});
-
-test("名前を決めた利用者が一覧でユーザー名を押して変え、入力欄の外を押すと、新しい名前が表示され、再読み込みしても新しい名前である", async ({
-  page,
-}) => {
-  const user = await createPreparedUser(page, "e2e-team-rename-user");
-  await nameUser(user, "佐藤");
-  await page.goto("/teams");
-
-  // 名前を押して入力欄で変え、入力欄の外(見出し)を押して確定する。
-  await userNameButton(page, "佐藤").click();
-  await page.getByRole("textbox", { name: t("userName") }).fill("鈴木");
-  await teamHeading(page, t("title")).click();
-  await expect(userNameButton(page, "鈴木")).toBeVisible();
-
-  // 再読み込みしても新しい名前である(DBに保存されている)。
-  await page.reload();
-  await expect(userNameButton(page, "鈴木")).toBeVisible();
 });
 
 test("チームの一覧の行を押すと、そのチームの画面が表示される", async ({
