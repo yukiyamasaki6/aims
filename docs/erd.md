@@ -1,59 +1,56 @@
-# Entity Relationship Diagram (実体関連図)
+# 実体関連図
 
-| テーブル名                  | 説明                                                                             |
-| :------------------------ | :------------------------------------------------------------------------------ |
-| `users`                   | ユーザーの基本プロフィール情報を保持する。アカウント削除で、操作者の置き先になる「削除済みの利用者」(`00000000-0000-4000-8000-000000000001`。対応する`auth.users`の行はサインインできない)の1行を持つ |
-| `rounds`                  | アーチェリーの記録単位となる「ラウンド」（1回の練習・試合セッション）を表す。距離構成は`distances`が持つ |
-| `round_owners`            | ラウンドの所有者と、所有者の射手の番号(持たなくてもよい)を持つ |
-| `teams`                   | チームを表す |
-| `team_members`            | チームの所属を表す |
-| `team_invites`       | チームの招待コードを表す |
-| `distances`               | ラウンド中に射撃する特定の距離（70m、50m等）を表す。1ラウンドに複数の距離を持てる            |
-| `shots`                   | 1行が1つのマス(距離・エンド・マスの番号)の矢で、点数・射手を記録する。矢はマスで識別し、マスの番号が射順である。1つのマスの行は1つだけである |
-| `round_events` | `rounds`への変更を表す追記専用イベントログ。書き込みの正。削除・修正は行わない。効かせた操作の、効いた項目だけを記録する |
-| `distance_events` | `distances`への変更を表す追記専用イベントログ。書き込みの正。削除・修正は行わない。効かせた操作の、効いた項目だけを記録する |
-| `shot_events` | `shots`への変更を表す追記専用イベントログ。書き込みの正。削除・修正は行わない            |
-| `round_owner_events` | `round_owners`への変更を表す追記専用イベントログ。アカウント削除の匿名化を除き、削除・修正は行わない |
-| `target_faces`            | 的を表す。                                                                                 |
-| `target_face_spots`       | 的の中の的中スポット（中心座標）を表す。1つの的が複数スポットを持てる（3つ目等の複数的配置）   |
-| `target_face_rings`       | スポットの中の点数帯（同心円1本）を表す。半径・色・重なり順・得点を持つ                    |
-| `preset_rounds`           | ラウンドの定型フォーマット（種別・弓種・距離構成）を表す。`owner_id`がnullなら公式(全員が読める)、値があれば個人プリセット(所有者だけが読める) |
-| `preset_distances`        | `preset_rounds`が持つ距離構成の1行を表す                                             |
-| `sync_generation`         | 端末にサーバーの記録を取り込み直させる、同期の世代を持つ。0か1行(`rounds/sync`) |
+DBの実体(表)の意味、実体の間の関係、各表の列、複数の機能にまたがるデータの規則を書く。
 
----
+## 実体
+
+| 実体 | 意味 |
+| :--- | :--- |
+| `users` | 利用者。認証のアカウントと1対1で対応し、チームのメンバーに見せる名前を持つ。「削除済みの利用者」という特別な1行があり、削除したアカウントが残した操作の履歴は、操作した人としてこの行を指す。この行の利用者でサインインすることはできない |
+| `rounds` | ラウンド。1回の練習や試合の記録の単位で、種別、弓種、状態(入力中か完了か)を持つ |
+| `round_owners` | ラウンドの所有者(`rounds/co-ownership`)と、所有者が持つ射手の番号(`rounds/shooters`) |
+| `distances` | ラウンドの中の1つの距離と、その構成(エンド数、1エンドの射数、的) |
+| `shots` | 1つのマスに記録した矢の点数と、その矢の射手の番号。マスは、1本の矢を記録する枠で、距離、エンド、マスの番号で決まる。マスの番号が、そのエンドの中で矢を射った順を表す |
+| `round_events`、`distance_events`、`shot_events` | ラウンド、距離、矢への変更の履歴 |
+| `round_owner_events` | 所有者の変更の履歴(`rounds/co-ownership`) |
+| `teams`、`team_members`、`team_invites` | チーム、チームのメンバーとその権限(管理者かメンバーか)、チームの招待コード(`teams/requirements.md`) |
+| `target_faces`、`target_face_spots`、`target_face_rings` | 的、的の中のスポット(1枚に3つの的が並ぶ三つ目の的では3つ)、スポットの中の点数の帯 |
+| `preset_rounds`、`preset_distances` | ラウンドの構成のプリセットと、その距離の構成。所有者の無いプリセットは公式のプリセットで、全員が使える(`rounds/preset`) |
+| `sync_generation` | 同期の世代。端末に、サーバーの記録を取り込み直させるための値(`rounds/sync/design.md`の「同期の世代」) |
 
 ```mermaid
 erDiagram
-    users ||--o{ round_owners : "1対多"
-    rounds ||--o{ round_owners : "1対多"
-    teams ||--o{ team_members : "1対多"
-    users ||--o{ team_members : "1対多"
-    teams ||--o| team_invites : "1対0か1"
-    rounds ||--o{ distances : "1対多"
-    distances ||--o{ shots : "1対多"
-    distances ||--o{ shot_events : "1対多"
-    target_faces ||--o{ target_face_spots : "1対多"
-    target_face_spots ||--o{ target_face_rings : "1対多"
-    target_faces ||--o{ distances : "1対多"
-    users ||--o{ preset_rounds : "1対多（owner）"
-    preset_rounds ||--o{ preset_distances : "1対多"
-    target_faces ||--o{ preset_distances : "1対多"
-    users ||--o{ round_events : "1対多"
-    rounds ||--o{ round_owner_events : "1対多"
-    users ||--o{ round_owner_events : "1対多(操作者、対象の所有者)"
-    users ||--o{ distance_events : "1対多"
-    users ||--o{ shot_events : "1対多"
+    users ||--o{ round_owners : "所有する"
+    rounds ||--|{ round_owners : "所有される"
+    rounds ||--o{ distances : "持つ"
+    distances ||--o{ shots : "マスごとに持つ"
+    target_faces ||--o{ distances : "使われる"
+    rounds ||--o{ round_events : "変更の履歴"
+    rounds ||--o{ round_owner_events : "所有者の履歴"
+    distances ||--o{ distance_events : "変更の履歴"
+    distances ||--o{ shot_events : "マスの変更の履歴"
+    users ||--o{ round_events : "操作する"
+    users ||--o{ distance_events : "操作する"
+    users ||--o{ shot_events : "操作する"
+    users ||--o{ round_owner_events : "操作する・対象になる"
+    teams ||--|{ team_members : "持つ"
+    users ||--o{ team_members : "所属する"
+    teams ||--o| team_invites : "持つ"
+    target_faces ||--o{ target_face_spots : "持つ"
+    target_face_spots ||--o{ target_face_rings : "持つ"
+    users ||--o{ preset_rounds : "個人のプリセットを持つ"
+    preset_rounds ||--o{ preset_distances : "持つ"
+    target_faces ||--o{ preset_distances : "使われる"
 
     users {
-        uuid id PK "auth.users.idと同一。認証基盤側のアカウントと1対1対応"
+        uuid id PK "auth.users.idと同一。認証のアカウントと1対1で対応する。削除済みの利用者は00000000-0000-4000-8000-000000000001"
         string name "利用者の名前 [NULLABLE: null=名前を決めていない] [CHECK: <> ''] [決めた後はNULLに戻せない(トリガー)]"
         timestamp created_at "作成時刻"
         timestamp updated_at "最終更新時刻"
     }
     rounds {
         uuid id PK "サロゲートID"
-        string name "タイトル（例: 第2回紅白戦、自主練）"
+        string name "タイトル（例: 第2回紅白戦、自主練） [CHECK: 50文字以下]"
         date date "記録日"
         string format "種別 [CHECK: outdoor / indoor / field]"
         string bow_type "弓種 [CHECK: recurve / compound / barebow]"
@@ -93,11 +90,11 @@ erDiagram
         uuid id PK "サロゲートID"
         uuid round_id FK, UK "対象ラウンド [UK: (round_id, id)]"
         string position_key "ラウンド内の並び順を表す可変長キー。重複を許し、同じキーはIDで順序を決める。表示番号は(position_key, id)順から導出"
-        integer distance "距離（m） [CHECK: > 0, <= 100] [NULLABLE: is_marked=falseの場合]"
-        integer total_ends "総エンド数 [CHECK: > 0, <= 60]"
-        integer arrows_per_end "射数/エンド(1エンドあたりに射つ数) [CHECK: > 0, <= 12]"
+        bigint distance "距離（m） [CHECK: > 0, <= 100] [NULLABLE: is_marked=falseの場合]"
+        bigint total_ends "総エンド数 [CHECK: > 0, <= 60]"
+        bigint arrows_per_end "射数/エンド(1エンドあたりに射つ数) [CHECK: > 0, <= 12]"
         uuid target_face_id FK "使用する的"
-        boolean is_marked "距離が判明しているか [true=距離が判明している、false=距離不明]"
+        boolean is_marked "距離が判明しているか [true=距離が判明している、false=距離不明] [trueならdistanceは必須]"
         bigint revision "現在のサーバー確定リビジョン [NOT NULL] [CHECK: >= 1]"
         timestamp disabled_at "論理削除時刻 [NULLABLE: null=有効、値あり=無効]"
         timestamp created_at "作成時刻"
@@ -106,11 +103,11 @@ erDiagram
     shots {
         uuid round_id FK "対象ラウンド [NOT NULL] [FK: (round_id, distance_id)]"
         uuid distance_id PK, FK "所属する距離 [PK: (distance_id, end_number, shot_number)] [FK: (round_id, distance_id) → distances、削除は連鎖]"
-        integer end_number PK "距離内で何番目のエンドか [PK: (distance_id, end_number, shot_number)] [CHECK: > 0] [エンド数以下(RPCが判定する)]"
-        integer shot_number PK "エンド内のマスの番号で、その矢の射順 [PK: (distance_id, end_number, shot_number)] [NOT NULL] [CHECK: >= 1] [射数/エンド以下(RPCが判定する)]"
+        bigint end_number PK "距離内で何番目のエンドか [PK: (distance_id, end_number, shot_number)] [1以上、エンド数以下(RPCが判定する)]"
+        bigint shot_number PK "エンド内のマスの番号で、その矢の射順 [PK: (distance_id, end_number, shot_number)] [NOT NULL] [CHECK: >= 1] [射数/エンド以下(RPCが判定する)]"
         integer shooter_number "射手の番号 [NOT NULL] [CHECK: 1〜4]"
         string score_str "点数の文字列表現（例：X, M, 10）"
-        integer score_int "点数の整数表現"
+        bigint score_int "点数の整数表現"
         bigint revision "現在のサーバー確定リビジョン [NOT NULL] [CHECK: >= 1]"
         timestamp disabled_at "論理削除時刻 [NULLABLE: null=有効、値あり=無効]"
         timestamp created_at "作成時刻"
@@ -140,10 +137,10 @@ erDiagram
         bigint revision UK "サーバー確定順 [NOT NULL] [CHECK: >= 1] [UK: (distance_id, revision)]"
         text_array set_fields "UPDATEDで効いた項目 [DB制約でなくRPCが保つ形。UPDATED: 必須。空でなく、挙げた項目の値が非NULL。構成の3項目は全て含むか全て含まない / CREATED・DISABLED: NULL]"
         string position_key "distances.position_keyと同じ制約 [DB制約でなくRPCが保つ形。CREATED・UPDATED: 必須 / DISABLED: NULL]"
-        integer distance "distances.distanceと同じ制約 [DB制約でなくRPCが保つ形。CREATED: is_marked=trueなら必須・falseならNULL / UPDATED: set_fieldsに含むときの値(NULLは未設定) / DISABLED: NULL]"
+        bigint distance "distances.distanceと同じ制約 [DB制約でなくRPCが保つ形。CREATED: is_marked=trueなら必須・falseならNULL / UPDATED: set_fieldsに含むときの値(NULLは未設定) / DISABLED: NULL]"
         boolean is_marked "distances.is_markedと同じ制約 [DB制約でなくRPCが保つ形。CREATED: 必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
-        integer total_ends "distances.total_endsと同じ制約 [DB制約でなくRPCが保つ形。CREATED: 必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
-        integer arrows_per_end "distances.arrows_per_endと同じ制約 [DB制約でなくRPCが保つ形。CREATED: 必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
+        bigint total_ends "distances.total_endsと同じ制約 [DB制約でなくRPCが保つ形。CREATED: 必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
+        bigint arrows_per_end "distances.arrows_per_endと同じ制約 [DB制約でなくRPCが保つ形。CREATED: 必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
         uuid target_face_id "distances.target_face_idと同じ制約 [DB制約でなくRPCが保つ形。CREATED: 必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
         timestamp created_at "サーバー受領時刻 [DEFAULT: clock_timestamp()]"
         timestamp updated_at "最終更新時刻"
@@ -156,11 +153,11 @@ erDiagram
         uuid author_id FK "操作実行ユーザ"
         bigint revision UK "サーバー確定順 [NOT NULL] [CHECK: >= 1] [UK: (distance_id, end_number, shot_number, revision)]"
         text_array set_fields "RECORDEDで効いた属性(score、shooter_number) [DB制約でなくRPCが保つ形。RECORDED: 必須、scoreを含む / CLEARED: NULL]"
-        integer end_number "対象のマスのエンド。shots.end_numberと同じ制約。全イベント種別で必須"
-        integer shot_number "対象のマスの番号。shots.shot_numberと同じ制約。全イベント種別で必須"
+        bigint end_number "対象のマスのエンド。shots.end_numberと同じ制約。全イベント種別で必須"
+        bigint shot_number "対象のマスの番号。shots.shot_numberと同じ制約。全イベント種別で必須"
         integer shooter_number "射手の番号。全イベント種別で必須。CLEAREDは取り消した矢の射手 [NOT NULL] [CHECK: 1〜4]"
         string score_str "shots.score_strと同じ制約 [DB制約でなくRPCが保つ形。RECORDED: 必須 / CLEARED: NULL]"
-        integer score_int "shots.score_intと同じ制約 [DB制約でなくRPCが保つ形。RECORDED: 必須 / CLEARED: NULL]"
+        bigint score_int "shots.score_intと同じ制約 [DB制約でなくRPCが保つ形。RECORDED: 必須 / CLEARED: NULL]"
         timestamp created_at "サーバー受領時刻 [DEFAULT: clock_timestamp()]"
         timestamp updated_at "最終更新時刻"
     }
@@ -179,7 +176,7 @@ erDiagram
         string placement "スポットの配置(単一・三角三つ目・縦三つ目) [NOT NULL] [CHECK: single / triangle / vertical]"
         bigint size "的の呼称サイズ（cm） [CHECK: > 0]"
         string format "対応する種別 [CHECK: outdoor / indoor / field]"
-        string_array bow_type "対応する弓種配列 [CHECK: recurve / compound / barebow] [NULLABLE: 空配列=弓種指定なし]"
+        string_array bow_type "対応する弓種の配列 [NOT NULL] [CHECK: recurve / compound / barebow、1つ以上]"
         timestamp created_at "作成時刻"
         timestamp updated_at "最終更新時刻"
     }
@@ -197,18 +194,30 @@ erDiagram
         numeric radius "リングの外側半径（cm）"
         string color "リングの色（HEX）"
         string line_color "境界線の色（HEX） [NULLABLE: null=境界線なし]"
-        integer z_index "target_face全体での重なり順"
+        bigint z_index "target_face全体での重なり順"
         string score_str "点数の文字列表現（例：X, M, 10）"
-        integer score_int "点数の整数表現"
+        bigint score_int "点数の整数表現"
         timestamp created_at "作成時刻"
         timestamp updated_at "最終更新時刻"
     }
     preset_rounds {
         uuid id PK "サロゲートID"
-        uuid owner_id FK "所有ユーザー [NULLABLE: null=グローバル、値あり=個人プリセット]"
-        string name "プリセット名（例：WA 1440）"
+        uuid owner_id FK "所有する利用者 [NULLABLE: null=公式のプリセット、値あり=個人のプリセット] [利用者の削除は連鎖]"
+        string name "プリセット名（例：WA 1440） [CHECK: 50文字以下]"
         string format "種別 [CHECK: outdoor / indoor / field]"
         string bow_type "弓種 [CHECK: recurve / compound / barebow]"
+        timestamp created_at "作成時刻"
+        timestamp updated_at "最終更新時刻"
+    }
+    preset_distances {
+        uuid id PK "サロゲートID"
+        uuid preset_id FK "所属するプリセット"
+        string position_key "プリセット内の並び順を表す可変長キー。表示番号は(position_key, id)順から導出"
+        bigint distance "距離（m） [CHECK: > 0, <= 100] [NULLABLE: is_marked=falseの場合]"
+        bigint total_ends "総エンド数 [CHECK: > 0, <= 60]"
+        bigint arrows_per_end "射数/エンド(1エンドあたりに射つ数) [CHECK: > 0, <= 12]"
+        uuid target_face_id FK "使用する的"
+        boolean is_marked "距離が判明しているか [true=距離が判明している、false=距離不明] [trueならdistanceは必須]"
         timestamp created_at "作成時刻"
         timestamp updated_at "最終更新時刻"
     }
@@ -217,45 +226,27 @@ erDiagram
         uuid generation "同期の世代 [NOT NULL]"
         timestamp created_at "世代を置いた時刻"
     }
-    preset_distances {
-        uuid id PK "サロゲートID"
-        uuid preset_id FK "所属するプリセット"
-        string position_key "プリセット内の並び順を表す可変長キー。表示番号は(position_key, id)順から導出"
-        integer distance "距離（m） [CHECK: > 0, <= 100]"
-        integer total_ends "総エンド数 [CHECK: > 0, <= 60]"
-        integer arrows_per_end "射数/エンド(1エンドあたりに射つ数) [CHECK: > 0, <= 12]"
-        uuid target_face_id FK "使用する的"
-        boolean is_marked "距離が判明しているか [true=距離が判明している、false=距離不明]"
-        timestamp created_at "作成時刻"
-        timestamp updated_at "最終更新時刻"
-    }
 ```
 
-## 所有者と射手
+図の列の説明で、`[NULLABLE]`と書いていない列は、NULLにできない。ただし、変更の履歴の表で、操作の種別ごとに必須かNULLかを書いた列を除く。「論理FK」は、DBの外部キー制約を置かずに、ほかの表の行を指す列である。
 
-- 残るラウンドに所有者が1人以上いることを、遅延制約トリガーがコミットの時点で検査する(`rounds/roles`)。
-- `shots`と`shot_events`の`shooter_number`は、他の表への外部キーを持たない。番号の利用者は、同じラウンドで同じ番号を持つ所有者で、いなければ番号だけの射手である(`rounds/shooters`)。両表は`(round_id, shooter_number)`の索引を持つ。
-- `round_owner_events`は`(round_id)`の索引を持つ。`rounds`への外部キーは削除を連鎖しないため、ラウンドを物理削除するときは先に消す。
-- 距離の外部キーは`(round_id, distance_id)`が`distances(round_id, id)`を参照し、`shots`は`ON DELETE CASCADE`、`shot_events`は`ON DELETE NO ACTION`である(どちらも`ON UPDATE NO ACTION`)。
+## データの規則
 
-## チーム
+- ラウンド、距離、矢の変更は、追記だけを行う変更の履歴に記録する。`rounds`、`distances`、`shots`の各表は、現在の値を持つ。現在の値は、変更の履歴を順に当てはめた結果である(書き込みの約束は`rounds/sync`)。利用者の操作で変更の履歴を書き換えたり消したりするのは、アカウントの削除だけである。
+- ラウンド、距離、矢を削除するときと、矢を取り消すときは、行を消さずに、削除済みの印を付ける(論理削除)。
+- 矢は、マスごとに1行だけを持つ。矢を取り消すと、行は残って削除済みの印が付き、同じマスにもう一度記録すると、その行を上書きする。
+- マスは、エンドが1からその距離のエンド数まで、マスの番号が1から1エンドの射数までの範囲にある。範囲の外のマスへの記録と、範囲の外に有効な矢が残る構成の変更は、書き込みの関数が効かせない(`rounds/sync`)。
+- 残るラウンドには、所有者が常に1人以上いる(`rounds/co-ownership`)。残るチームには、管理者が常に1人以上いる(`teams/requirements.md`)。この2つは、DBが制約として検査する。
+- 射手の番号は、利用者を直接は指さない。同じラウンドにその番号を持つ所有者がいればその所有者の矢を表し、いなければ、番号だけを持つ射手の矢を表す(`rounds/shooters`)。所有者の番号が変わっても、記録済みの矢の番号は変わらない。
+- ラウンドの距離とプリセットの距離は、並び順を表す値の順に並べ、その値が同じときはIDの順に並べる。画面に表示する距離の番号は、この順から求める。画面とサーバーの関数は、どちらもこの順に従う。
+- 複数の行をロックする関数は、利用者、チーム、ラウンド、距離の順にロックし、同じ種類の行が複数あるときはIDの順にロックする。ただし、所属や所有者を変える操作は、相手の利用者が存在するかを確かめるために相手の利用者の行もロックし、このロックは上の順に含まれない。そのため、それらの操作と、相手のアカウントの削除が同時に起きると、互いにロックを待ち合って(デッドロック)、片方が失敗することがある。失敗した操作は、やり直せば成功する。
+- 的は、運営者が用意する全員に共通のデータで、ラウンドとプリセットから参照される。
 
-- 残るチームにチームの管理者(`role`が`admin`の行)が1人以上いることを、`team_members`の更新と削除の直後のトリガーが検査する(`teams/membership`)。
-- 招待コードの発行は`team_invites`の行を足し、削除は行を消す。行を書き換えることはない。
+## アカウントの削除
 
-## 矢の記録
+アカウントの削除(`account/delete-account`)では、削除する利用者を参照するデータを、次のどちらかにする。
 
-- `shots`の1行は1つのマスの矢で、マス(`distance_id`、`end_number`、`shot_number`)で識別する。矢のIDの列は持たない。マスの番号が射順で、画面はマスを番号順に固定で並べる(`rounds/score-entry`)。
-- 1つのマスの行は1つだけである。取り消しは行を残して`disabled_at`を入れ、同じマスへの記録は行を上書きして生き返らせる。同じマスへの書き込みは確定の順の後勝ちである(`rounds/sync`)。
-- マスは、エンドが1〜距離の`total_ends`、マスの番号が1〜距離の`arrows_per_end`の範囲に収まる。書き込みのRPCが距離の行をロックして判定し、範囲外のマスへの記録と、範囲外のマスに生きている矢が残る構成の変更を効かせない。このため、エンドの生きている矢(`disabled_at`がnull)は`arrows_per_end`本を超えない。
-- 変更履歴(`shot_events`)はマスごとに`revision`を持ち、マスを論理FKで指す。
+- 消す: 利用者の所属、その利用者を除くと所有者がいなくなるラウンド(距離、矢、変更の履歴を含む)、個人のプリセット、`users`の行。
+- 削除済みの利用者へ置き換える: 残るラウンドの変更の履歴と所有者の履歴の中で、その利用者を指す値。その利用者は残るラウンドの所有者から外し、その利用者の射手の番号も外す。矢と履歴に記録された射手の番号は変えない。
 
-## アカウントの削除と匿名化
-
-`delete_account()`が、1トランザクションで、利用者のアカウントと記録を取り除く(`auth/delete-account`)。
-
-- 利用者の`team_members`の行を削除する。チームの管理者が利用者1人のチームがあれば、チームの管理者の検査で拒否され、何も変わらない。
-- 利用者を除くと所有者がいなくなるラウンドは、番号の有無を問わず、ラウンド・距離・矢と、4つの変更履歴を全て消す(`round_events`・`distance_events`の`round_id`・`distance_id`は論理FKのため、関数が明示して消す。変更履歴を先に消してからラウンドを消す)。
-- 残るラウンドでは、`round_owner_events`に`ACCOUNT_DELETED`を記録してから、利用者の`round_owners`の行を削除する(番号は行とともに無くなり、矢と履歴の射手の番号は変えない)。各変更履歴の`author_id`と、`round_owner_events.user_id`は「削除済みの利用者」へ置き換える。
-- `users`の行と個人の`preset_rounds`は、`auth.users`の削除の連鎖で消える。
-- `users`を参照する列を足すときは、この関数の削除または置き換えに加える。
+`users`を参照する列を足すときは、その列を消すか置き換えるかを決め、アカウントの削除の処理に加える。
