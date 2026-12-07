@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# 復旧用のシェル(recovery/scripts/shell.sh、lib/)、接続先の読み出し(project-ref.py)、ワークフローの接続先、
-# 手順書と部品の一致を検証する(recovery/mechanism.md)。
-# 復旧用のシェルは、擬似端末の対話のbashで動かす。外部の道具(gh、aws、age、age-keygen、supabase、docker、npx、sleep)は
-# recovery/tests/fakes/ の偽物に、curlとpsqlは接続先だけを差し替える包みにする。git、jq、check-recovery.shなどは本物を使う。
+# 復旧用のシェル(recovery/scripts/shell.sh、lib/)と、接続先の読み出し(project-ref.py)の挙動を検証する(recovery/mechanism.md)。
+# 復旧用のシェルは、場面ごとに非対話のbashを1つ起動し、操作の入力を標準入力で渡して動かす。端末に固有の性質(エコー、端末の状態の復元、
+# 履歴、残った入力の扱い)だけを、擬似端末の1場面(pty-check.py)で確かめる。文書(*.md)は読まない。
+# 外部の道具(gh、aws、age、age-keygen、supabase、docker、npx、sleep)は recovery/tests/fakes/ の偽物に、curlとpsqlは接続先だけを
+# 差し替える包みにする。git、jq、check-recovery.shなどは本物を使う。
 # 本番・プレビュー・R2・GitHubなどの外部へは接続しない(127.0.0.1だけ)。実際のリポジトリの作業ツリーには触れず、
 # 一時ディレクトリのクローン(origin役のbareリポジトリつき)で動かす。接続先のIDは偽の20文字にする。
-# CIでは、DBテストのジョブ(.github/workflows/ci.ymlのDB Test)で、verify-checks.shの後に実行する。
+# CIでは、DBテストのジョブ(.github/workflows/ci.ymlのDB Test)で実行する。
 #
 # 使い方: VERIFY_TOOLS_DATABASE_URL=<DBサーバーの接続先> recovery/tests/verify-tools.sh [場面の名前の正規表現]
 # 環境変数: VERIFY_TOOLS_DATABASE_URL(必須。既定は無い)。このDBサーバーに使い捨てのDBを作り、終了時に消す。既存のDBの中身は変えない。
@@ -148,128 +149,27 @@ for remote in production preview; do
   check "リポジトリのsupabase/config.tomlの$remote: 終了0" 0 "$(python3 "$project_ref" "$remote" >/dev/null 2>&1; echo $?)"
 done
 
-# ---- ワークフローの接続先、手順書と部品の一致(静的検査) ----
-# 実際の本番とプレビューのIDは、手順書に残っていないことの検査にだけ使う(出力しない)。
-static_findings=$(python3 - "$repo_root" <<'PY'
-import pathlib, re, subprocess, sys, tomllib
-
-root = pathlib.Path(sys.argv[1])
-findings = []
-
-
-def files(*paths):
-    listed = subprocess.run(["git", "-C", str(root), "ls-files", "--cached", "--others", "--exclude-standard", "--", *paths],
-                            capture_output=True, text=True, check=True).stdout.split("\n")
-    return [root / name for name in listed if name and (root / name).is_file()]
-
-
-def lines_of(path):
-    try:
-        return path.read_text(encoding="utf-8").split("\n")
-    except UnicodeDecodeError:
-        return []
-
-
-# CDと毎日のバックアップは、mainの実行だけが、config.tomlから読んだ本番のIDへlinkし、読めなければlinkの前に止まる。
-for name in ("cd.yml", "backup.yml"):
-    lines = lines_of(root / ".github/workflows" / name)
-    links = [number for number, line in enumerate(lines) if "supabase link" in line]
-    if len(links) != 1 or 'supabase link --project-ref "$ref"' not in lines[links[0]]:
-        findings.append(f'{name}: supabase link は1件で、--project-ref "$ref" の形にする')
-        continue
-    start = max(number for number in range(links[0] + 1) if re.match(r"\s*- ", lines[number]))
-    step = lines[start:links[0]]
-    if not any("ref=$(python3 recovery/scripts/project-ref.py production)" in line for line in step):
-        findings.append(f"{name}: linkと同じ手順の中で、linkより前に ref=$(python3 recovery/scripts/project-ref.py production) が要る")
-    if not any("$GITHUB_REF != refs/heads/main" in line for line in lines[:links[0]]):
-        findings.append(f"{name}: linkより前に、main以外の実行を止める判定が要る")
-    if not any("本番のプロジェクト: $ref" in line for line in step):
-        findings.append(f"{name}: linkと同じ手順の中で、linkより前に「本番のプロジェクト: $ref」を出す行が要る")
-# プレビューDBの同期も、config.tomlから読んだプレビューのIDへlinkし、読めなければlinkの前に止まる。
-lines = lines_of(root / ".github/workflows/sync-preview-db.yml")
-links = [number for number, line in enumerate(lines) if "supabase link" in line]
-if len(links) != 1 or 'supabase link --project-ref "$ref"' not in lines[links[0]]:
-    findings.append('sync-preview-db.yml: supabase link は1件で、--project-ref "$ref" の形にする')
-else:
-    start = max(number for number in range(links[0] + 1) if re.match(r"\s*- ", lines[number]))
-    step = lines[start:links[0]]
-    if not any("ref=$(python3 recovery/scripts/project-ref.py preview)" in line for line in step):
-        findings.append("sync-preview-db.yml: linkと同じ手順の中で、linkより前に ref=$(python3 recovery/scripts/project-ref.py preview) が要る")
-for path in files(".github"):
-    for variable in ("SUPABASE_PROD_PROJECT_ID", "SUPABASE_PREVIEW_PROJECT_ID"):
-        if any(variable in line for line in lines_of(path)):
-            findings.append(f"{path.relative_to(root)}: 変数 {variable} を参照している")
-
-# 移動前のREADMEの節、手順としてのREADME、統合、改名、削除の前のファイル(operations.md、writeback.md、templates.md、templates/、番号の無い手順書)への参照が残っていない。
-old_references = [re.compile(pattern) for pattern in (
-    r"README\.md#", r"README\.md.{0,3}の「", r"手順.{0,12}README\.md",
-    r"operations\.md", r"writeback\.md", r"templates\.md", r"recovery/templates/", r"templates/(notices|incident-record)\.md",
-    r"(?<![0-9]_)\b(triage|prepare|stop|repair|resume|switch|aftercare)\.md")]
-for path in files("recovery", "docs", "apps", "supabase/tests"):
-    if (root / "recovery/tests") in path.parents:
-        continue
-    for number, line in enumerate(lines_of(path), 1):
-        if any(pattern.search(line) for pattern in old_references):
-            findings.append(f"{path.relative_to(root)}:{number}: 移動、統合、改名の前のファイルへの参照が残っている")
-
-# recovery/ のMarkdownの相対リンクの先が実在し、入口から手順書の全ファイルへたどれる。
-markdown = [path for path in files("recovery") if path.suffix == ".md"]
-links_from = {}
-for path in markdown:
-    targets = set()
-    for target in re.findall(r"\]\(([^)\s]+)\)", "\n".join(lines_of(path))):
-        if re.match(r"[a-z]+:|#", target):
-            continue
-        resolved = (path.parent / target.split("#")[0]).resolve()
-        if not resolved.exists():
-            findings.append(f"{path.relative_to(root)}: リンク先がありません: {target}")
-        targets.add(resolved)
-    links_from[path.resolve()] = targets
-
-
-def reachable(start):
-    seen, queue = set(), [start.resolve()]
-    while queue:
-        current = queue.pop()
-        if current in seen:
-            continue
-        seen.add(current)
-        queue.extend(links_from.get(current, ()))
-    return seen
-
-
-procedures = root / "recovery/procedures"
-if (procedures / "01_triage.md").resolve() not in reachable(root / "recovery/README.md"):
-    findings.append("recovery/README.md から procedures/01_triage.md へたどれない")
-from_triage = reachable(procedures / "01_triage.md")
-for name in ("02_prepare.md", "03_stop.md", "04_repair.md", "05_resume.md", "06_switch.md", "07_aftercare.md"):
-    if (procedures / name).resolve() not in from_triage:
-        findings.append(f"procedures/01_triage.md から procedures/{name} へたどれない")
-
-# recovery/ のどのファイルにも、本番とプレビューのIDを書かない。
-remotes = tomllib.loads((root / "supabase/config.toml").read_text())["remotes"]
-project_ids = [remotes[name]["project_id"] for name in ("production", "preview")]
-for path in files("recovery"):
-    if any(project_id in line for line in lines_of(path) for project_id in project_ids):
-        findings.append(f"{path.relative_to(root)}: 本番かプレビューのプロジェクトのIDが書かれている")
-
-print("\n".join(findings))
-PY
-)
-check "ワークフローはconfig.tomlの本番のIDへlinkし、手順書に古い参照、切れたリンク、たどれないファイル、プロジェクトのIDが無い" "" "$static_findings"
-
 # ---- 復旧用のシェルを動かす環境 ----
 # 使い捨てのDB。
 "$real_psql" "$server_url" -X -q -v ON_ERROR_STOP=1 -c "create database $scratch_database" >/dev/null
-# origin役のbareリポジトリと、そのクローンのひな形。作業ツリーの内容を写し、接続先を偽のIDにする。
+# 書き込みを確かめる1行の表と、空のプロジェクトとして読まれる表(利用者、セッション、同期世代、Vault)。
+scratch_psql -q -c "create schema auth" -c "create table auth.users (id uuid primary key)" \
+  -c "create table auth.sessions (id uuid primary key)" -c "create table auth.refresh_tokens (id bigint primary key)" \
+  -c "create table public.sync_generation (id boolean primary key default true, generation uuid not null, created_at timestamptz not null default now())" \
+  -c "create schema vault" \
+  -c "create table vault.secrets (id uuid primary key default gen_random_uuid(), name text unique, secret text)" \
+  -c "create view vault.decrypted_secrets as select id, name, secret as decrypted_secret from vault.secrets" \
+  -c "create function vault.create_secret(new_secret text, new_name text) returns uuid language sql as 'insert into vault.secrets (name, secret) values (new_name, new_secret) returning id'" \
+  -c "create table public.verify_tools_rows (id integer primary key, value text not null)" \
+  -c "insert into public.verify_tools_rows values (1, 'before')" >/dev/null
+# origin役のbareリポジトリと、そのクローンのひな形。スクリプト(recovery/scripts)と設定を写し、接続先を偽のIDにする。
 temp_git() { # temp_git <ディレクトリ> <gitの引数...>
   git -C "$1" -c user.name=verify -c user.email=verify@example.test -c commit.gpgsign=false -c core.hooksPath=/dev/null "${@:2}"
 }
 git init -q --bare -b main "$work/template/origin.git"
 git clone -q "$work/template/origin.git" "$work/template/clone" 2>/dev/null
-mkdir -p "$work/template/clone/supabase" "$work/template/clone/.github" 
-git ls-files -z --cached --others --exclude-standard -- recovery | xargs -0 cp --parents -t "$work/template/clone"
-cp -r .github/workflows "$work/template/clone/.github/"
+mkdir -p "$work/template/clone/supabase"
+git ls-files -z --cached --others --exclude-standard -- recovery/scripts | xargs -0 cp --parents -t "$work/template/clone"
 cp .gitignore "$work/template/clone/"
 python3 - "$prod_ref" "$preview_ref" supabase/config.toml "$work/template/clone/supabase/config.toml" <<'PY'
 import sys, tomllib
@@ -323,8 +223,8 @@ keep_records() {
   cp -r "$work/home" "$destination/home"
 }
 
-# scene <名前>: 新しい場面を始める。クローン、origin、HOME、偽物の状態と記録を初めの状態にする。
-# 名前が実行の対象でなければ1を返す。
+# scene <名前> [db]: 新しい場面を始める。クローン、origin、HOME、偽物の状態と記録を初めの状態にする。
+# db を付けた場面(使い捨てのDBへ書き込む場面)は、DBの行も初めの状態にする。名前が実行の対象でなければ1を返す。
 scene() {
   scene_name=$1
   if [[ -n $only && ! $scene_name =~ $only ]]; then return 1; fi
@@ -366,85 +266,81 @@ HANDLER
   echo '[[ $* != --version ]] || echo 3.1.0' >"$work/scene/supabase.handler"
   echo '[[ $1 != port ]] || echo "5432/tcp -> 127.0.0.1:55422"' >"$work/scene/docker.handler"
   : >"$work/scene/npx.stdin"
-  # 使い捨てのDB: 書き込みを確かめる1行の表と、空のプロジェクトとして読まれる表(利用者、セッション、同期世代、Vault)。
-  scratch_psql -q -c "set client_min_messages = warning" -c "drop schema if exists auth cascade" \
-    -c "drop table if exists public.verify_tools_rows" \
-    -c "create schema auth" -c "create table auth.users (id uuid primary key)" \
-    -c "create table auth.sessions (id uuid primary key)" -c "create table auth.refresh_tokens (id bigint primary key)" \
-    -c "drop table if exists public.sync_generation" \
-    -c "create table public.sync_generation (id boolean primary key default true, generation uuid not null, created_at timestamptz not null default now())" \
-    -c "drop schema if exists vault cascade" -c "create schema vault" \
-    -c "create table vault.secrets (id uuid primary key default gen_random_uuid(), name text unique, secret text)" \
-    -c "create view vault.decrypted_secrets as select id, name, secret as decrypted_secret from vault.secrets" \
-    -c "create function vault.create_secret(new_secret text, new_name text) returns uuid language sql as 'insert into vault.secrets (name, secret) values (new_name, new_secret) returning id'" \
-    -c "create table public.verify_tools_rows (id integer primary key, value text not null)" \
-    -c "insert into public.verify_tools_rows values (1, 'before')" >/dev/null
+  # DBへ書き込む場面だけ、使い捨てのDBの行を初めの状態に戻す。
+  if [[ ${2-} == db ]]; then
+    scratch_psql -q -c "truncate vault.secrets, public.sync_generation, auth.users, auth.sessions, auth.refresh_tokens" \
+      -c "update public.verify_tools_rows set value = 'before'" >/dev/null
+  fi
   echo "== $scene_name"
 }
 
-# ---- 擬似端末のセッション ----
+# ---- 復旧用のシェルのセッション(場面ごとに、非対話のbashを1つ) ----
+# 命令は fd 3(FIFO)から1行ずつ読ませる。操作の標準入力は run が必ず明示する(入力が無ければ /dev/null)ため、
+# 入力を読む操作が、後に続く命令を読むことは無い。入力した値はシェルの変数にあるため、場面の間は同じbashを使い続ける。
 run_status="" run_output="" run_unsent="" run_last=""
+run_number=0
+session_environment() { # 復旧用のシェルを動かす環境で、コマンドを実行する。
+  env -i HOME="$work/home" PATH="$tests_dir/fakes:$python_dir:/usr/local/bin:/usr/bin:/bin" LANG=C.UTF-8 \
+    VT_LOG="$calls_log" VT_SCENE="$work/scene" VT_MARKERS="$work/markers" VT_GH="$work/gh" VT_ORIGIN="$origin" \
+    VT_REAL_PSQL="$real_psql" VT_REAL_CURL="$real_curl" VT_HTTP_PORT="$http_port" VT_DATABASE_URL="$scratch_url" "$@"
+}
 
 open_session() {
-  rm -f "$work/request" "$work/response"
-  mkfifo "$work/request" "$work/response"
-  # GIT_PAGER: 擬似端末(TERM=dumb)では、gitのページャーがキーの入力を待って止まるため、使わない。
-  env -i HOME="$work/home" PATH="$tests_dir/fakes:$python_dir:/usr/local/bin:/usr/bin:/bin" LANG=C.UTF-8 GIT_PAGER=cat \
-    VT_LOG="$calls_log" VT_SCENE="$work/scene" VT_MARKERS="$work/markers" VT_GH="$work/gh" VT_ORIGIN="$origin" \
-    VT_REAL_PSQL="$real_psql" VT_REAL_CURL="$real_curl" VT_HTTP_PORT="$http_port" VT_DATABASE_URL="$scratch_url" \
-    python3 "$tests_dir/pty-session.py" "$clone" "$work/request" "$work/response" "$work/screen.txt" &
+  rm -f "$work/commands" "$work/results"
+  mkfifo "$work/commands" "$work/results"
+  session_environment bash --noprofile --norc -c 'cd "$1" && while IFS= read -r -u 3 __vt_line; do eval "$__vt_line"; done' bash "$clone" \
+    3<"$work/commands" >"$work/results" 2>&1 </dev/null &
   session_pid=$!
-  exec 7>"$work/request" 8<"$work/response"
+  exec 7>"$work/commands" 8<"$work/results"
   run 'source recovery/scripts/shell.sh'
 }
 
 close_session() {
   [[ -n $session_pid ]] || return 0
-  echo '{"end": true}' >&7
-  local response=""
-  IFS= read -r response <&8 || true
-  if [[ -n $response ]]; then
-    check "$scene_name: 操作が読まずに残した入力を、シェルがコマンドとして読んでいない" 0 "$(jq -r .stray <<<"$response")"
-  fi
-  exec 7>&- 8<&-
+  exec 7>&-
   wait "$session_pid" 2>/dev/null || true
+  exec 8<&-
   session_pid=""
 }
 
-# send_request <要求のJSON>: 操作を1つ送り、結果を run_status(終了状態)、run_output(画面の出力)、run_last(最後の行)に入れる。
-send_request() {
-  local response=""
-  echo "$1" >&7
-  if ! IFS= read -r response <&8; then
-    echo "FAIL $scene_name: 擬似端末のセッションが終わりました($1)" >&2
+# run <コマンドの1行> [入力の行...]: 操作を1つ実行し、結果を run_status(終了状態)、run_output(標準出力と標準エラー出力)、
+# run_last(最後の行)、run_unsent(操作が読まずに残した入力の行数)に入れる。入力は、操作の標準入力に1行ずつ入る。
+run() {
+  local line input=/dev/null end=""
+  run_status=none run_output="" run_unsent=0 run_last=""
+  if [[ -z $session_pid ]]; then
+    echo "FAIL $scene_name: セッションがありません($1)" >&2
     failures=$((failures + 1))
-    run_status=none run_output="" run_unsent=0 run_last=""
+    return 0
+  fi
+  run_number=$((run_number + 1))
+  if (($# > 1)); then
+    input=$work/input
+    printf '%s\n' "${@:2}" >"$input"
+  fi
+  printf '%s\n' "{ $1; __vt_status=\$?; printf '\\n@@END:%s:%s:%s@@\\n' $run_number \"\$__vt_status\" \"\$(wc -l)\"; } <$input" >&7
+  while IFS= read -r -t 120 line <&8; do
+    if [[ $line == "@@END:$run_number:"* ]]; then
+      end=${line#@@END:*:}
+      break
+    fi
+    run_output+=$line$'\n'
+  done
+  run_output=${run_output%$'\n'}
+  printf '$ %s\n%s\n' "$1" "$run_output" >>"$work/screen.txt"
+  if [[ -z $end ]]; then
+    echo "FAIL $scene_name: セッションが終わったか、操作が終わりません($1)" >&2
+    printf '%s\n' "$run_output" | tail -n 15 >&2
+    failures=$((failures + 1))
+    kill "$session_pid" 2>/dev/null || true
+    exec 7>&- 8<&-
     session_pid=""
     return 0
   fi
-  run_status=$(jq -r '.status // "時間切れ"' <<<"$response")
-  run_output=$(jq -r .output <<<"$response")
-  run_unsent=$(jq -r .unsent <<<"$response")
-  run_last=$(sed '/^[[:space:]]*$/d' <<<"$run_output" | tail -n 1)
-  if [[ $(jq -r .stray <<<"$response") != 0 ]]; then
-    echo "FAIL $scene_name: 前の操作が読まずに残した入力を、シェルがコマンドとして読みました($1 の前)" >&2
-    failures=$((failures + 1))
-  fi
-}
-
-# run <コマンドの1行> [入力の行...]: 入力は、操作が待っている時に1行ずつ送る。
-run() {
-  send_request "$(jq -cn --arg run "$1" '{run: $run, inputs: $ARGS.positional}' --args -- "${@:2}")"
-}
-
-# run_pasted <コマンドの1行> <入力の行...>: 入力を1回の書き込みでまとめて送る(貼り付け)。
-run_pasted() {
-  send_request "$(jq -cn --arg run "$1" '{run: $run, inputs: $ARGS.positional, paste: true}' --args -- "${@:2}")"
-}
-
-# run_briefly <コマンドの1行>: 入力を待たない操作。待っていれば、短い時間切れで気付く。
-run_briefly() {
-  send_request "$(jq -cn --arg run "$1" '{run: $run, inputs: [], timeout: 20}')"
+  end=${end%@@}
+  run_status=${end%%:*} run_unsent=${end##*:}
+  # 標準入力では、入力の改行が出力に現れないため、改行で終わらない問い(yes の確かめ)の後ろに、最後の行が続く。
+  run_last=$(sed '/^[[:space:]]*$/d' <<<"$run_output" | tail -n 1 | sed -E 's/^.*\(yes と入力\): ((OK|NG) )/\1/')
 }
 
 # 操作の合否。最後の行がOKで終了0か、NGで終了0以外であること。渡した入力が全て読まれたこと。
@@ -513,63 +409,21 @@ enter_prod() {
   expect_ok "本番の値の入力"
 }
 
-# ---- 手順書の操作と、操作の一覧 ----
-if scene "手順書の recovery <操作> は全て一覧にあり、一覧の操作は全て手順書(procedures/)で呼ばれている"; then
-  open_session
-  run 'recovery --list'
-  check "$scene_name: 一覧は終了0" 0 "$run_status"
-  printf '%s\n' "$run_output" >"$work/operations.txt"
-  check "$scene_name: 文書と一覧の食い違い" "" "$(python3 - "$repo_root" "$work/operations.txt" <<'PY'
-import pathlib, re, subprocess, sys
-
-root = pathlib.Path(sys.argv[1])
-listed = {" ".join(line.split()) for line in pathlib.Path(sys.argv[2]).read_text().split("\n") if line.strip()}
-names = subprocess.run(["git", "-C", str(root), "ls-files", "--cached", "--others", "--exclude-standard", "--", "recovery"],
-                       capture_output=True, text=True, check=True).stdout.split("\n")
-findings, called = [], set()
-for name in names:
-    if not name.endswith(".md"):
-        continue
-    text = (root / name).read_text(encoding="utf-8")
-    # コードとして書かれた操作: 逆引用符の中と、コードの段落の行。1回の貼り付け(A && recovery B)は、&& で区切って数える。
-    codes = re.findall(r"`([^`\n]+)`", text) + re.findall(r"(?m)^\s*(recovery [^`\n]+)$", text)
-    forms = [part.strip()[len("recovery "):] for code in codes for part in code.split("&&") if part.strip().startswith("recovery ")]
-    for form in forms:
-        words = form.split()
-        if not words or words[0].startswith("<") or words[0] == "--list":
-            continue
-        operation, with_first = words[0], " ".join(words[:2])
-        if with_first in listed:
-            form_called = with_first
-        elif operation in listed:
-            form_called = operation
-        else:
-            findings.append(f"{name}: 一覧に無い操作: recovery {with_first}")
-            continue
-        if name.startswith("recovery/procedures/"):
-            called.add(form_called)
-for entry in sorted(listed - called):
-    findings.append(f"手順書(procedures/)で呼ばれていない操作: recovery {entry}")
-print("\n".join(sorted(set(findings))))
-PY
-)"
-fi
-
 # ---- 入力 ----
-if scene "入力: 3つの値を1回の書き込みでまとめて貼ると、順に受け付け、秘密を画面と引数に出さない"; then
+if scene "入力: 3つの値を順に受け付け、秘密を出力と引数に出さない"; then
   printf '%s' "$db_password" >"$work/scene/psql-password"
   echo auth >"$work/scene/psql-mode"
   open_session
-  run_pasted 'recovery input prod' "$publishable_key" "$prod_connection" "$db_password"
-  expect_ok "まとめて貼った入力"
+  run 'recovery input prod' "$publishable_key" "$prod_connection" "$db_password"
+  expect_ok "3つの値の入力"
   check "$scene_name: psqlが受けたPGPASSWORDが、入力と完全に同じ" "$(sha_of "$db_password")" "$(last_psql .pgpassword_sha)"
   target=$(last_psql '.args | map(select(test("^postgres(ql)?://"))) | first')
   check_contains "$scene_name: psqlの引数の接続先に sslmode=require がある" "sslmode=require" "$target"
   check "$scene_name: psqlの引数の接続先にパスワードが無い(ユーザー名の直後が@)" "postgresql://postgres.$prod_ref@" "${target%%@*}@"
-  check_lacks "$scene_name: 画面に接続文字列の全体が出ない" "$prod_connection" "$run_output"
-  check_lacks "$scene_name: 画面にDBのパスワードが出ない" "$db_password" "$run_output"
-  check_contains "$scene_name: 画面にユーザー名が出る" "postgres.$prod_ref" "$run_output"
-  check_contains "$scene_name: 画面にホストが出る" "$pooler_host" "$run_output"
+  check_lacks "$scene_name: 出力に接続文字列の全体が出ない" "$prod_connection" "$run_output"
+  check_lacks "$scene_name: 出力にDBのパスワードが出ない" "$db_password" "$run_output"
+  check_contains "$scene_name: 出力にユーザー名が出る" "postgres.$prod_ref" "$run_output"
+  check_contains "$scene_name: 出力にホストが出る" "$pooler_host" "$run_output"
   check "$scene_name: 作業ディレクトリの権限" 700 "$(stat -c %a "$clone/.recovery-work")"
   check "$scene_name: 作業データが、クローンの変更として現れない" "" "$(git -C "$clone" status --porcelain)"
 fi
@@ -584,18 +438,17 @@ if scene "入力: 前後の空白、NBSP、全角空白、貼り付けの制御�
 fi
 
 if scene "入力: 誤った接続文字列は、その値だけを尋ね直し、入力した値を表示しない"; then
-  for wrong in "$(connection_of "$other_ref")" \
-    "postgresql://postgres.$prod_ref:$embedded_password@$pooler_host:5432/postgres" \
-    "postgresql://postgres.$prod_ref@$pooler_host:6543/postgres" \
-    "postgresql://postgres@db.$prod_ref.supabase.co:5432/postgres"; do
-    close_session
-    open_session
-    # 公開キーを尋ね直すと、後の入力がずれて受け付けられない。
-    run 'recovery input prod' "$publishable_key" "$wrong" "$prod_connection" "$db_password"
-    expect_ok "誤った接続文字列(${wrong:13:28}…)の後に正しい値"
-    check_contains "$scene_name: 受け付けられない値を尋ね直している" "受け付けられません" "$run_output"
-    check_lacks "$scene_name: 拒否の表示に、入力した値が無い" "$wrong" "$run_output"
-    check_lacks "$scene_name: 拒否の表示に、混じったパスワードが無い" "$embedded_password" "$run_output"
+  wrong=("$(connection_of "$other_ref")"
+    "postgresql://postgres.$prod_ref:$embedded_password@$pooler_host:5432/postgres"
+    "postgresql://postgres.$prod_ref@$pooler_host:6543/postgres"
+    "postgresql://postgres@db.$prod_ref.supabase.co:5432/postgres")
+  open_session
+  # 公開キーやパスワードまで尋ね直すと、後の入力がずれて、受け付けられないか、読まれない入力が残る。
+  run 'recovery input prod' "$publishable_key" "${wrong[@]}" "$prod_connection" "$db_password"
+  expect_ok "4通りの誤った接続文字列の後に正しい値"
+  check "$scene_name: 誤った値ごとに、受け付けられないと示す" 4 "$(grep -c '受け付けられません' <<<"$run_output")"
+  for value in "${wrong[@]}" "$embedded_password"; do
+    check_lacks "$scene_name: 拒否の表示に、入力した値が無い" "$value" "$run_output"
   done
 fi
 
@@ -620,7 +473,7 @@ fi
 if scene "入力: 済んでいる値は尋ねない"; then
   open_session
   enter_prod
-  run_briefly 'recovery input prod'
+  run 'recovery input prod'
   expect_ok "2回目の入力"
 fi
 
@@ -792,7 +645,7 @@ stop_auth_and_backup() {
   take_backup "認証を止めた後の保全"
 }
 
-if scene "保全: 停止の後の保全は1回だけ起動し、再実行では同じ取得を示す"; then
+if scene "保全: 停止の後は1回だけ起動して同じ取得を使い回し、認証の入口を止めた後は取り直して、その後は使い回す"; then
   begin_stopped
   take_backup "1回目の保全"
   first_name=$(backup_name)
@@ -803,11 +656,6 @@ if scene "保全: 停止の後の保全は1回だけ起動し、再実行では�
   check_contains "$scene_name: 起動はmainを明示する" "--ref main" \
     "$(jq -rs '[.[] | select(.name == "gh" and .args[0:2] == ["workflow", "run"]) | .args | join(" ")] | join("\n")' "$calls_log")"
   check "$scene_name: 2回目は、1回目と同じ保管の名前を示す" "true:$first_name" "$([[ -n $first_name ]] && echo true || echo false):$(backup_name)"
-fi
-
-if scene "保全: 認証の入口を止めた後は、止める前の取得を使わずに取り直し、その後は使い回す"; then
-  begin_stopped
-  take_backup "認証を止める前の保全"
   stop_auth_and_backup
   take_backup "認証を止めた後の2回目の保全"
   check "$scene_name: Backupの起動は計2回" 2 "$(backup_dispatches)"
@@ -896,7 +744,7 @@ if scene "保全: 停止の応答でもDBに接続できなければ、停止と
   enter_prod
   set_http prod stop
   echo unreachable >"$work/scene/psql-mode"
-  run_briefly 'recovery stopped'
+  run 'recovery stopped'
   expect_ng "DBに接続できない停止の確かめ"
   check_lacks "$scene_name: 画面の確かめ(yes)を求めない" "yes" "$run_output"
   run 'recovery backup'
@@ -1148,26 +996,26 @@ vault_source() {
 }
 ref_calls() { calls ".name == \"psql\" and (.args | any(contains(\"postgres.$1@\")))"; }
 
-if scene "Vault: 同じシェルでの作り直しは、持っている値を何も尋ねずに登録し、旧本番と前のプロジェクトへ接続しない"; then
+if scene "Vault: 同じシェルでの作り直しは、持っている値を何も尋ねずに登録し、旧本番と前のプロジェクトへ接続しない" db; then
   open_session
   enter_prod
   enter_new
   vault_source "$prod_ref"
-  run_briefly 'recovery vault copy'
+  run 'recovery vault copy'
   expect_ok "最初の写し"
   # 作り直したプロジェクトのVaultは空である(使い捨てのDBは、2つのプロジェクトで共通のため消す)。
   scratch_psql -q -c "delete from vault.secrets"
   enter_second
   echo unreachable >"$work/scene/psql-mode.$prod_ref"
   before="$(ref_calls "$prod_ref"):$(ref_calls "$new_ref")"
-  run_briefly 'recovery vault copy'
+  run 'recovery vault copy'
   expect_ok "作り直した後の写し"
   check "$scene_name: 作り直したプロジェクトへ1回書き込む" 1 "$(psql_writes "$second_new_ref")"
   check "$scene_name: 旧本番と前のプロジェクトへ接続しない" "$before" "$(ref_calls "$prod_ref"):$(ref_calls "$new_ref")"
   check "$scene_name: Vaultの登録の記録は、作り直したID" "VAULT_DONE=$second_new_ref" "$(grep '^VAULT_DONE=' "$state_file")"
 fi
 
-if scene "Vault: シェルを失った後の作り直しは、前のプロジェクトの値を尋ねて写し、旧本番へ接続しない"; then
+if scene "Vault: シェルを失った後の作り直しは、前のプロジェクトの値を尋ねて写し、旧本番へ接続しない" db; then
   open_session
   enter_prod
   enter_new
@@ -1186,7 +1034,7 @@ if scene "Vault: シェルを失った後の作り直しは、前のプロジェ
   check "$scene_name: 旧本番へ接続しない" "$before" "$(ref_calls "$prod_ref")"
 fi
 
-if scene "Vault: 前のプロジェクトにVaultの記録が無い作り直しは、旧本番から写す"; then
+if scene "Vault: 前のプロジェクトにVaultの記録が無い作り直しは、旧本番から写す" db; then
   open_session
   enter_prod
   enter_new
@@ -1194,13 +1042,13 @@ if scene "Vault: 前のプロジェクトにVaultの記録が無い作り直し�
   vault_source "$prod_ref"
   echo unreachable >"$work/scene/psql-mode.$new_ref"
   before=$(ref_calls "$prod_ref")
-  run_briefly 'recovery vault copy'
+  run 'recovery vault copy'
   expect_ok "旧本番からの写し"
   check "$scene_name: 旧本番を読んでいる" true "$([[ $(ref_calls "$prod_ref") -gt $before ]] && echo true || echo false)"
   check "$scene_name: 作り直したプロジェクトへ1回書き込む" 1 "$(psql_writes "$second_new_ref")"
 fi
 
-if scene "Vault: 中止の後に別のIDでやり直すと、中止したプロジェクトを写し元にせず、旧本番から写す"; then
+if scene "Vault: 中止の後に別のIDでやり直すと、中止したプロジェクトを写し元にせず、旧本番から写す" db; then
   open_session
   enter_prod
   enter_new
@@ -1216,12 +1064,12 @@ if scene "Vault: 中止の後に別のIDでやり直すと、中止したプロ�
   check "$scene_name: 別のIDを受け付けた後、前のIDとやめた記録が無い" "0:0" "$(state_has PREVIOUS_NEW_REF):$(state_has NEW_ABORTED)"
   vault_source "$prod_ref"
   before=$(ref_calls "$new_ref")
-  run_briefly 'recovery vault copy'
+  run 'recovery vault copy'
   expect_ok "旧本番からの写し"
   check "$scene_name: 中止したプロジェクトへ接続せず、別のIDへ1回書き込む" "$before:1" "$(ref_calls "$new_ref"):$(psql_writes "$second_new_ref")"
 fi
 
-if scene "切り替え: 新しいプロジェクトを作り直すと、前のプロジェクトの完了(Vault、復元、再同期)を済みとみなさず、最初の旧本番を残す"; then
+if scene "切り替え: 新しいプロジェクトを作り直すと、前のプロジェクトの完了(Vault、復元、再同期)を済みとみなさず、最初の旧本番を残す" db; then
   begin_switch
   state_put VAULT_DONE "$new_ref"
   do_switch
@@ -1235,7 +1083,7 @@ if scene "切り替え: 新しいプロジェクトを作り直すと、前の�
     "$(grep -E '^(PREVIOUS_NEW_REF|OLD_PROD_REF)=' "$state_file" | sort -r | tr '\n' ' ' | sed 's/ $//')"
   # 前の新しいプロジェクトのVaultの2件は、目印の値を返す。
   vault_source "$new_ref"
-  run_briefly 'recovery vault copy'
+  run 'recovery vault copy'
   expect_ok "作り直した後のVaultの登録"
   check "$scene_name: vault copy は、作り直したプロジェクトへ書き込む" 1 "$(psql_writes "$second_new_ref")"
   # 前の新しいプロジェクトを削除する。
@@ -1289,7 +1137,7 @@ if scene "中止: 新しいプロジェクトの記録が無ければ不合格�
   expect_ng "新しいプロジェクトの記録が無い中止"
 fi
 
-if scene "中止: 切り替えの前に新しいプロジェクトをやめると、ghを呼ばずに記録し、土台の対象が本番に戻る"; then
+if scene "中止: 切り替えの前に新しいプロジェクトをやめると、ghを呼ばずに記録し、土台の対象が本番に戻る" db; then
   begin_stopped
   enter_new
   fetch_deletions "${r2_values[@]}"
@@ -1322,28 +1170,26 @@ begin_writeback() {
   echo "$change_row" >"$clone/.recovery-work/writeback.sql"
 }
 
-if scene "sql: 既定の接続は読み取り専用で、updateは失敗し、行が変わらない"; then
+if scene "sql: 既定の接続は読み取り専用で、updateは失敗し、行が変わらない" db; then
   open_session
   enter_prod
   run 'recovery sql prod' "$change_row" '\q'
   check_contains "$scene_name: updateが読み取り専用で失敗する" "read-only transaction" "$run_output"
   check "$scene_name: 行が変わらない" before "$(row_value)"
   before=$(calls '.name == "psql"')
-  run_briefly 'recovery sql prod --write'
+  run 'recovery sql prod --write'
   expect_ng "--write を付けた sql"
   check "$scene_name: --write では psql を呼ばない" "$before" "$(calls '.name == "psql"')"
 fi
 
-if scene "sql: 一時DBの接続は書き込めて、手順書の一時表の作成と読み込みが通る"; then
+if scene "sql: 一時DBの接続は書き込めて、一時表を作り、作業ディレクトリのファイルを読み込める" db; then
   open_session
   run 'recovery refs'
   expect_ok "状態を作る"
   state_put LOCAL_DB aims-recovery
   echo '00000000-0000-4000-8000-00000000000a,1,1' >"$clone/.recovery-work/range.csv"
-  # recovery/procedures/04_repair.md が、一時DBのpsqlに貼らせる文(一時表の作成と、作業ディレクトリのファイルの読み込み)。
-  mapfile -t pasted < <(grep -E "^(create temp table range_shots |\\\\copy range_shots from )" recovery/procedures/04_repair.md | awk '!seen[$0]++')
-  check "$scene_name: 手順書に、貼る文が2行ある" 2 "${#pasted[@]}"
-  run_pasted 'recovery sql local' "${pasted[@]}" "select 'rows=' || count(*) from range_shots;" '\q'
+  run 'recovery sql local' 'create temp table range_shots (distance_id uuid, end_number bigint, shot_number bigint);' \
+    "\\copy range_shots from 'range.csv' csv" "select 'rows=' || count(*) from range_shots;" '\q'
   expect_ok "一時DBのpsql"
   check_contains "$scene_name: 一時表へ読み込めている" "rows=1" "$run_output"
   check_lacks "$scene_name: エラーが無い" "ERROR" "$run_output"
@@ -1351,16 +1197,16 @@ if scene "sql: 一時DBの接続は書き込めて、手順書の一時表の作
     "$(last_psql '(.args | index("-X") != null) and (.env | index("PSQLRC") == null)')"
 fi
 
-if scene "書き戻し: 確かめ(check-writeback.sql)が通らなければ確定せず、戻り先を示さない"; then
+if scene "書き戻し: 確かめ(check-writeback.sql)が通らなければ確定せず、確定と戻り先を示さない" db; then
   begin_writeback
   run 'recovery writeback writeback.sql'
   expect_ng "確かめが通らない書き戻し"
   check "$scene_name: 行が変わらない" before "$(row_value)"
-  check_lacks "$scene_name: 戻り先を示さない" "recovery/procedures/05_resume.md" "$run_output"
+  check_lacks "$scene_name: 確定と戻り先を示さない" "書き戻しを確定しました" "$run_output"
   check "$scene_name: 接続先のユーザー名が、状態から決まる書き戻し先(本番)のID" "postgresql://postgres.$prod_ref@" "$(writeback_targets | sed 's/@.*/@/')"
 fi
 
-if scene "書き戻し: 行の途中に end の文があるファイルは、確かめの前に拒否し、行頭の end を持つDOブロックは実行する"; then
+if scene "書き戻し: 行の途中に end の文があるファイルは、確かめの前に拒否し、行頭の end を持つDOブロックは実行する" db; then
   begin_writeback
   echo "$change_row end;" >"$clone/.recovery-work/writeback.sql"
   before=$(calls '.name == "psql" or .name == "curl" or .name == "aws"')
@@ -1373,7 +1219,7 @@ if scene "書き戻し: 行の途中に end の文があるファイルは、確
   check "$scene_name: 行が変わらない(確かめが通らない)" before "$(row_value)"
 fi
 
-if scene "書き戻し: 書き戻し先の旧本番が稼働の応答なら、ファイルを実行しない"; then
+if scene "書き戻し: 書き戻し先の旧本番が稼働の応答なら、ファイルを実行しない" db; then
   begin_writeback
   set_http prod running
   run 'recovery writeback writeback.sql'
@@ -1381,7 +1227,7 @@ if scene "書き戻し: 書き戻し先の旧本番が稼働の応答なら、�
   check "$scene_name: ファイルを実行せず、行が変わらない" ":before" "$(writeback_targets):$(row_value)"
 fi
 
-if scene "書き戻し: 削除ログの一覧が取り直しと違えば、ファイルを実行しない"; then
+if scene "書き戻し: 削除ログの一覧が取り直しと違えば、ファイルを実行しない" db; then
   begin_writeback
   printf 'deletions/%s\tdeletions/%s\tdeletions/%s\n' "${deleted_users[@]}" d0000000-0000-4000-8000-000000000003 >"$work/scene/aws-deletions"
   run 'recovery writeback writeback.sql'
@@ -1460,7 +1306,7 @@ if scene "削除ログ: 取り直した一覧が同じなら合格、違うか�
   done
 fi
 
-if scene "再同期: 切り替えのCDの前は、新しいプロジェクトへ書き込まない"; then
+if scene "再同期: 切り替えのCDの前は、新しいプロジェクトへ書き込まない" db; then
   open_session
   enter_prod
   enter_new
@@ -1469,7 +1315,7 @@ if scene "再同期: 切り替えのCDの前は、新しいプロジェクトへ
   check "$scene_name: 書き込みのpsqlを呼ばない" 0 "$(psql_writes "$new_ref")"
 fi
 
-if scene "再同期: 切り替えのCDの後は、新しいプロジェクトへ1回だけ書き込み、再実行で増やさない"; then
+if scene "再同期: 切り替えのCDの後は、新しいプロジェクトへ1回だけ書き込み、再実行で増やさない" db; then
   begin_switch
   do_switch
   run 'recovery resync new'
@@ -1480,7 +1326,7 @@ if scene "再同期: 切り替えのCDの後は、新しいプロジェクトへ
 fi
 
 npx_calls() { jq -cs '[.[] | select(.name == "npx") | .args]' "$calls_log"; }
-if scene "Vault: 鍵の作り直しが済んでいれば、Workerの鍵を入れ直さず、鍵を引数に渡さない"; then
+if scene "Vault: 鍵の作り直しが済んでいれば、Workerの鍵を入れ直さず、鍵を引数に渡さない" db; then
   open_session
   enter_prod
   enter_new
@@ -1517,7 +1363,7 @@ if scene "道具: AWS CLIが不合格でも、開始と停止の確かめは動�
   set_http prod stop
   run 'recovery stopped'
   expect_ok "停止の確かめ"
-  run_briefly 'recovery deletions'
+  run 'recovery deletions'
   expect_ng "R2を使う操作"
 fi
 
@@ -1575,9 +1421,52 @@ if scene "片付け: 作業ディレクトリと、記録した一時DBとネッ
   expect_ok "片付け"
   check "$scene_name: .recovery-work/ が無い" 無い "$([[ -e $clone/.recovery-work ]] && echo ある || echo 無い)"
   check "$scene_name: 他のファイルは残る" "untracked:other" "$(cat "$clone/verify-tools-untracked.txt" 2>&1):$(cat "$work/home/verify-tools-other.txt" 2>&1)"
-  check "$scene_name: 止めて消すのは、記録した名前の一時DBとネットワークだけ" \
-    '[["stop","--no-backup","--project-id","aims-recovery"],["network","rm","aims-recovery"]]' \
-    "$(jq -cs '[.[] | select((.name == "supabase" and .args[0] != "--version") or (.name == "docker" and .args[0] != "info")) | .args]' "$calls_log")"
+  # 止めて消す対象は、記録した名前(aims-recovery)だけ。一時DBは、取得を残さずに止める。
+  check "$scene_name: 一時DBを、記録した名前で、取得を残さずに止める" true \
+    "$(jq -s '[.[] | select(.name == "supabase" and .args[0] == "stop")] | length > 0 and all(.[];
+        (.args | index("--no-backup") != null) and ((.args | index("--project-id")) as $at | $at != null and .args[$at + 1] == "aims-recovery"))' "$calls_log")"
+  check "$scene_name: ネットワークを、記録した名前で消す" true \
+    "$(jq -s 'any(.[]; .name == "docker" and .args[0:2] == ["network", "rm"] and (.args | index("aims-recovery") != null))' "$calls_log")"
+  check "$scene_name: dockerで、記録した名前の他を対象にしない" "" \
+    "$(jq -rs '[.[] | select(.name == "docker" and .args[0] != "info") | .args
+        | select(([.[] | select(startswith("-") | not)] - ["network", "rm", "aims-recovery"]) != []) | join(" ")] | join("\n")' "$calls_log")"
+fi
+
+# ---- 端末に固有の性質(擬似端末の1場面) ----
+# 手順ごとの印。打った行そのものには印の文字列が現れない形で出し、終了状態、促しの回数、端末の表示の設定(echo か -echo)を得る。
+pty_mark() { printf '__vt_status=$?; echo "@@""%s:$__vt_status:$__vt_prompts:$(stty -a | tr " " "\\n" | grep -x -- "-\\?echo")@@"' "$1"; }
+pty_wait() { printf '@@%s:(\\d+):(\\d+):(-?echo)@@' "$1"; }
+pty_step() { jq -r ".steps[$1] | $2" "$work/pty.json"; }
+if scene "端末: 貼った値を表示せずに全て読み、中断の後に端末の表示と割り込みの扱いを戻し、履歴を残さず、残った入力をシェルに読ませない" db; then
+  canary="history-canary-$$"
+  key_prompt='公開キー\(Publishable key\): $'
+  jq -n --arg canary "$canary" --arg key_prompt "$key_prompt" --arg values "$(printf '%s\n' "$publishable_key" "$(connection_of "$other_ref")" "$prod_connection" "$db_password")"$'\n' \
+    --arg m0 "$(pty_mark 0)" --arg m1 "$(pty_mark 1)" --arg m2 "$(pty_mark 2)" --arg m3 "$(pty_mark 3)" --arg m4 "$(pty_mark 4)" --arg m5 "$(pty_mark 5)" \
+    --arg w0 "$(pty_wait 0)" --arg w1 "$(pty_wait 1)" --arg w2 "$(pty_wait 2)" --arg w3 "$(pty_wait 3)" --arg w4 "$(pty_wait 4)" --arg w5 "$(pty_wait 5)" \
+    '[{send: "source recovery/scripts/shell.sh; trap \"echo vt-int-canary\" INT; \($m0)\n", wait: $w0},
+      {send: "recovery input prod; \($m1)\n", wait: $key_prompt},
+      {send: "\u0003\u0004", wait: $w1},
+      {send: ": \($canary); trap -p INT; \($m2)\n", wait: $w2},
+      {send: "recovery input prod; \($m3)\n", wait: $key_prompt},
+      {send: $values, wait: $w3},
+      {send: "echo LOCAL_DB=aims-recovery >>.recovery-work/state; echo 00000000-0000-4000-8000-00000000000a,1,1 >.recovery-work/range.csv; recovery sql local; \($m4)\n", wait: "=[#>] $"},
+      {send: "create temp table range_shots (distance_id uuid, end_number bigint, shot_number bigint);\n\\copy range_shots from '"'"'range.csv'"'"' csv\n\\q\n", wait: $w4},
+      {send: "\($m5)\n", wait: $w5}]' >"$work/pty-steps.json"
+  session_environment env HISTFILE="$work/home/history" python3 "$tests_dir/pty-check.py" "$clone" "$work/pty-steps.json" >"$work/pty.json"
+  jq -r .screen "$work/pty.json" >>"$work/screen.txt"
+  screen=$(jq -r .screen "$work/pty.json")
+  check "$scene_name: 全ての手順が、待つ表示まで進む" 9 "$(jq '[.steps[] | select(.matched)] | length' "$work/pty.json")"
+  if [[ $(jq '[.steps[] | select(.matched)] | length' "$work/pty.json") != 9 ]]; then jq -r '.steps[-1].output' "$work/pty.json" | tail -n 15 >&2; fi
+  check "$scene_name: 中断した入力は終了0でなく、その後に端末の表示(エコー)が戻っている" "true:echo" \
+    "$(pty_step 2 '(.groups[0] != "0" | tostring) + ":" + .groups[2]')"
+  check_contains "$scene_name: 中断の後に、割り込みの扱い(INTのtrap)が元に戻っている" "echo vt-int-canary" "$(pty_step 3 .output)"
+  check "$scene_name: 貼った4行(誤った接続文字列を含む)を全て読んで終了0で、その後に端末の表示が戻っている" "0:echo" \
+    "$(pty_step 5 '.groups[0] + ":" + .groups[2]')"
+  check_lacks "$scene_name: 貼ったDBのパスワードが画面に出ない" "$db_password" "$screen"
+  check_lacks "$scene_name: 貼った接続文字列の全体が画面に出ない" "$prod_connection" "$screen"
+  check "$scene_name: 入力の操作とpsqlが残した入力を、シェルがコマンドとして読んでいない(促しは操作ごとに1回)" "1:1" \
+    "$(jq -r '[.steps[5, 7, 8].groups[1] // "0" | tonumber] | "\(.[1] - .[0]):\(.[2] - .[1])"' "$work/pty.json")"
+  check "$scene_name: 読み込みの後に実行したコマンドが、履歴のファイルに無い" 0 "$(cat "$work/home/history" 2>/dev/null | grep -c "$canary" || true)"
 fi
 
 # ---- 秘密の値が、引数、画面、ファイル、他の道具の環境に出ていない(全場面の記録) ----

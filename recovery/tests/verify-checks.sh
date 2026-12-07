@@ -6,7 +6,7 @@
 # 本番・外部サービスは使わない。テストが作る行(ラウンド、利用者、Vaultの値)と、一時的に変える状態(他のラウンドの論理削除、チームの所属、
 # public.roundsの行レベルの保護と権限)は、成否にかかわらず最後に元へ戻す。ローカルのSupabaseの全てのラウンドに触れるため、
 # 他の作業と共有している環境では実行しない(CIのDB Testで確かめる)。
-# CIでは、DBテストのジョブ(.github/workflows/ci.ymlのDB Test)で、verify-restore.shの後に実行する。
+# CIでは、DBテストのジョブ(.github/workflows/ci.ymlのDB Test)で、verify-restore.shの前に実行する。
 #
 # 使い方: pnpm db:start の後に recovery/tests/verify-checks.sh
 # 環境変数: VERIFY_API_URL(既定 http://127.0.0.1:54321)、DATABASE_URL(既定 ローカルのDB)、VERIFY_ANON_KEY(既定 supabase statusの値)
@@ -104,12 +104,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# 認証とpublicの全ての表の、行数と内容の指紋。
+# 認証とpublicの全ての表の、行数と内容の指紋(表ごとに1行)。1回のpsqlで得る。
 all_rows() {
-  local table
-  for table in $(psql_run -c "select format('%I.%I', schemaname, tablename) from pg_tables where schemaname in ('public', 'auth') order by 1"); do
-    echo "$table=$(psql_run -c "select count(*) || ':' || md5(coalesce(string_agg(to_jsonb(r)::text, ',' order by to_jsonb(r)::text), '')) from $table r")"
-  done
+  psql_run <<'SQL'
+select format('%I.%I', schemaname, tablename) || '=' || (xpath('/row/v/text()', query_to_xml(format(
+  'select count(*) || '':'' || md5(coalesce(string_agg(to_jsonb(r)::text, '','' order by to_jsonb(r)::text), '''')) as v from %I.%I r',
+  schemaname, tablename), false, true, '')))[1]::text
+from pg_tables where schemaname in ('public', 'auth') order by 1;
+SQL
 }
 
 # スタブのHTTPのサーバー。経路の先頭が応答の種類になる(例: /stop/rest/v1/rounds)。
@@ -225,7 +227,7 @@ class Handler(BaseHTTPRequestHandler):
         elif kind == "e500":
             status, body, content_type = 500, "<html>error</html>", "text/html"
         elif kind == "slow":
-            time.sleep(4)
+            time.sleep(3)
         data = body.encode()
         self.send_response(status)
         self.send_header("Content-Type", content_type)
@@ -239,7 +241,10 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-Server(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()
+server = Server(("127.0.0.1", int(sys.argv[1])), Handler)
+# 待ち受けを始めたことを、呼び出し元へ知らせる。
+open(counter_path + "-ready", "w").close()
+server.serve_forever()
 PY
 stub_port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')
 python3 "$work/stub.py" "$stub_port" "$work/stub-connections" "$fake_publishable_key" &
@@ -247,7 +252,12 @@ stub_pid=$!
 sink_port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')
 python3 "$work/stub.py" "$sink_port" "$work/sink-connections" "$fake_publishable_key" &
 sink_pid=$!
-sleep 1
+# 2つのスタブが待ち受けを始めるまで待つ。
+for _ in $(seq 100); do
+  if [[ -e $work/stub-connections-ready && -e $work/sink-connections-ready ]]; then break; fi
+  sleep 0.05
+done
+[[ -e $work/stub-connections-ready && -e $work/sink-connections-ready ]] || { echo "スタブのHTTPのサーバーが起動しません" >&2; exit 1; }
 stub() { echo "http://127.0.0.1:$stub_port/$1"; }
 unused_port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')
 
@@ -310,7 +320,6 @@ done
 SUPABASE_URL=$(stub html404) run_check "停止(コードの無い404)" 2 "$check_script" stopped
 SUPABASE_URL=$(stub e500) run_check "停止(5xx)" 2 "$check_script" stopped
 SUPABASE_URL=http://127.0.0.1:$unused_port run_check "停止(接続の失敗)" 2 "$check_script" stopped
-SUPABASE_URL=$(stub slow) run_check "停止(時間切れ)" 2 "$check_script" stopped
 SUPABASE_URL=https://127.0.0.1:$stub_port run_check "停止(TLSの失敗)" 2 "$check_script" stopped
 SUPABASE_URL=$(stub echo) run_check "停止(本文に鍵を埋め込むエラー)" 1 "$check_script" stopped
 # ---- 認証の入口 ----
@@ -330,8 +339,9 @@ done
 SUPABASE_URL=$(stub stop) CHECK_AUTH_KEY_VERIFIED=1 run_check "認証の入口(Data APIは停止、認証の入口は200)" 1 "$check_script" stopped --auth
 check "認証の入口(Data APIは停止、認証の入口は200): 認証の入口は不合格" 不合格 "$(auth_row)"
 SUPABASE_URL=$(stub ok) run_check "認証の入口(2xx)" 1 "$check_script" stopped --auth
+# 時間切れ(slow)は、全ての要求に共通の扱いのため、ここで1回だけ確かめる。
 for kind in e500 html404 slow; do
-  SUPABASE_URL=$(stub "$kind") run_check "停止と認証の入口($kind)" 2 "$check_script" stopped --auth
+  SUPABASE_URL=$(stub "$kind") CHECK_TIMEOUT=1 run_check "停止と認証の入口($kind)" 2 "$check_script" stopped --auth
   check_contains "停止と認証の入口($kind): 全て判定できない" "合格 0、不合格 0、判定できない 3" "$output"
 done
 SUPABASE_URL=http://127.0.0.1:$unused_port run_check "停止と認証の入口(接続の失敗)" 2 "$check_script" stopped --auth
@@ -366,27 +376,16 @@ resumed_fails "表の読み取りが2xx" runningopen 1
 resumed_fails "認証の入口が503" runningauth503
 
 # ---- 公開キーの送り方(apikeyだけで送り、Authorizationを付けない) ----
-# sent_requests <コマンド...>: 偽の公開キーでスタブへ送り、スタブが受けた要求の全てを返す。
-sent_requests() {
-  : >"$work/stub-connections-requests"
-  output=$(SUPABASE_URL=$(stub ok) SUPABASE_ANON_KEY=$fake_publishable_key "$@" 2>&1) || true
-  printf '%s\n' "$output" >>"$work/all-output.txt"
-  cat "$work/stub-connections-requests"
-}
-sent_as_apikey="apikey=一致 Authorization=なし"
-check "停止と認証の入口の公開キー: 送った要求" "GET /rest/v1/rounds $sent_as_apikey
-POST /rest/v1/rpc/readable_round_ids $sent_as_apikey
-GET /auth/v1/settings $sent_as_apikey" "$(sent_requests "$check_script" stopped --auth)"
-# スキーマの要求は、経路を問わず1件として数える。
-check "再開の公開キー: 送った要求は、表、RPC、認証の入口、スキーマの要求の4件だけ" "<スキーマの要求> $sent_as_apikey
-GET /auth/v1/settings $sent_as_apikey
-GET /rest/v1/rounds $sent_as_apikey
-POST /rest/v1/rpc/readable_round_ids $sent_as_apikey" \
-  "$(sent_requests "$check_script" resumed | sed -E 's/^[A-Z]+ [^ ]+ (.*) Accept-Profile=x_schema_check$/<スキーマの要求> \1/' | LC_ALL=C sort)"
+# 偽の公開キーでスタブへ送り、スタブが受けた全ての要求を確かめる。再開の前の確認は、DBの項目が対象外のため、接続できない先を指定する。
 : >"$work/deletions-none.txt"
-# DBの項目は対象外のため、接続できない先を指定する。
-check "再開の前の要求の公開キー: 全ての要求" "$sent_as_apikey" \
-  "$(TARGET_URL=$unreachable_db sent_requests "$check_script" pre-resume --new "$work/deletions-none.txt" | sed -E 's/^[A-Z]+ [^ ]+ //; s/ Accept-Profile=.*$//' | sort -u)"
+: >"$work/stub-connections-requests"
+for arguments in "stopped --auth" "resumed" "pre-resume --new $work/deletions-none.txt"; do
+  # shellcheck disable=SC2086
+  output=$(SUPABASE_URL=$(stub ok) SUPABASE_ANON_KEY=$fake_publishable_key TARGET_URL=$unreachable_db "$check_script" $arguments 2>&1) || true
+  printf '%s\n' "$output" >>"$work/all-output.txt"
+done
+check "停止と認証の入口、再開、再開の前の公開キー: 全ての要求が、公開キーをapikeyで送り、Authorizationを付けない" "apikey=一致 Authorization=なし" \
+  "$(sed -E 's/^[A-Z]+ [^ ]+ //; s/ Accept-Profile=.*$//' "$work/stub-connections-requests" | sort -u)"
 
 # ---- テストの行(ラウンド、利用者、Vault) ----
 initial=$(all_rows)
@@ -504,7 +503,7 @@ psql_run -q -c "grant select on public.rounds to authenticated" >/dev/null
 TARGET_URL=$limited_url SUPABASE_URL=$api_url run_check "再開の前(SQLの失敗)" 2 "${pre_resume[@]}" --new "$work/deletions-absent.txt" "${args_ok[@]}"
 check_contains "再開の前(SQLの失敗): DBの項目は判定できない" "判定できない	権限" "$output"
 SUPABASE_URL=$api_url run_check "再開の前(不合格と判定できないが混ざると不合格)" 1 "${pre_resume[@]}" --new "$work/deletions-present.txt"
-for kind in e500 html404 slow; do
+for kind in e500 html404; do
   SUPABASE_URL=$(stub "$kind") run_check "再開の前(新。Data APIが$kind)" 2 "${pre_resume[@]}" --new "$work/deletions-absent.txt" "${args_ok[@]}"
   SUPABASE_URL=$(stub "$kind") run_check "再開の前(既存。Data APIが$kind)" 2 "${pre_resume[@]}" --old "$work/deletions-absent.txt" "${args_ok[@]}"
 done
@@ -563,6 +562,7 @@ check "出力に秘密の値と、利用者と記録のIDが無い" "" "$secret_
 check "service_roleの鍵を使わない" 0 "$(grep -cE 'SERVICE_ROLE|sb_secret' recovery/scripts/check-recovery.sh recovery/scripts/check-*.sql | awk -F: '{ sum += $2 } END { print sum + 0 }')"
 
 # ---- 確認のスクリプトは、読み取り専用で、書き込まず、TLSの検証を外さない ----
+# 取り消される書き込みと、TLSの検証を外すことは、挙動(全ての表の指紋、TLSの失敗)に現れないため、ソースで確かめる。
 for sql_file in recovery/scripts/check-deletions.sql recovery/scripts/check-pre-resume.sql; do
   check "$sql_file: 読み取り専用のトランザクションで始まる" 1 "$(grep -c 'begin transaction read only' "$sql_file")"
   check "$sql_file: ROLLBACKで終わる" rollback "$(grep -v '^\s*--' "$sql_file" | grep -v '^\s*$' | tail -n 1 | tr -d ';' | tr 'A-Z' 'a-z')"

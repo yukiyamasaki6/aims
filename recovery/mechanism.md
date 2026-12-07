@@ -170,13 +170,13 @@ Vaultは空の確認と復元の対象外のため、復元の前に新しいプ
 
 ## CIでの検証
 
-CIの`DB Test`のジョブ(`.github/workflows/ci.yml`)が、ローカルのSupabaseで次を確かめる。`recovery/`のMarkdownだけを変えたPRでも動く。
+CIの`DB Test`のジョブ(`.github/workflows/ci.yml`)が、ローカルのSupabaseで次の順に確かめる。手順書などの文書の正しさは確かめない。
 
 | テスト | 確かめること |
 | --- | --- |
-| `recovery/tests/verify-restore.sh` | 取得と復元 |
 | `recovery/tests/verify-checks.sh` | 確認のスクリプトの合格、不合格、判定できないの各場合 |
-| `recovery/tests/verify-tools.sh` | 本番の接続先の読み出しとワークフローの形、復旧用のシェルの各操作(偽のGitHub、R2、Supabase CLI、Docker、擬似端末)、手順書と部品の一致(手順書に書いた`recovery`の操作が操作の一覧にあること、リンク先のファイルがあること、移した節への古い参照とプロジェクトのIDが`recovery/`に無いこと) |
+| `recovery/tests/verify-restore.sh` | 取得と復元 |
+| `recovery/tests/verify-tools.sh` | 接続先の読み出しと、復旧用のシェルの各操作(GitHub、R2、Supabase CLI、Dockerは偽物。端末に固有の性質は擬似端末で確かめる) |
 
 CIで作れないもの(本番のData APIと認証の入口の応答、本番の接続の形、実際のGitHub、R2、Vercel、Cloudflareでの動き)は、確かめられない。
 
@@ -232,7 +232,7 @@ CIで作れないもの(本番のData APIと認証の入口の応答、本番の
 
 変更のときは、次を行う。
 
-- migrationやワークフローを変えたら、手順書と部品が食い違っていないかを見る。
+- migration、ワークフロー、復旧用のシェルを変えたら、手順書と部品が食い違っていないか(手順書に書いた`recovery`の操作とリンク先を含む)を見る。
 - Supabase CLIの版を上げるときは、`config.toml`が書かない`api.enabled`を`config push`が書かないことを、リリースノートか、次の復旧訓練の停止中にCDを手で実行して確かめる。あわせて、CDの記録の判定が頼る文言([復旧用のシェルの仕組み](#復旧用のシェルの仕組み))と、テストの記録の写しを見直す。
 - 復元の処理、依存する表、`purge_account`を変えるときは、保持中のバックアップの構造でも、空の確認と復元が成り立つことを確かめる。
 - 削除の処理かチームの管理者の規則を変えるときは、`recovery/scripts/apply-deletions.sql`の規則を見直す。

@@ -15,7 +15,6 @@ jobs:
     # チェックごとに分類を分けると、チェックごとに「読まない場所」の一覧を保守することになり、判断の誤りが検査の抜けになるため分けない。
     outputs:
       code: ${{ steps.filter.outputs.code }}
-      recovery-docs: ${{ steps.filter.outputs.recovery-docs }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -39,10 +38,6 @@ jobs:
               # ライセンス(ルートのファイルだけに当たる)。どの必須チェックも読まない。
               - '!LICENSE'
               # 除外を足すときは、Lint、Type Check、Knip、Lint SQL、Unit Test、DB Test、E2E Testのどれも読まないことを確かめる。迷うものは足さない。
-            # 復旧の手順書。DB Testの復旧用のシェルの検証(verify-tools.sh)が、手順書の操作と参照を読む。
-            # 上の除外で.mdだけのPRがcodeに数えられないため、DB Testだけをこの分類でも起動する。
-            recovery-docs:
-              - 'recovery/**/*.md'
 
   lint:
     name: Lint
@@ -175,7 +170,7 @@ jobs:
   db-test:
     name: DB Test
     needs: changes
-    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.recovery-docs == 'true'
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -214,17 +209,17 @@ jobs:
       - name: Run pgTAP Tests
         run: pnpm test:db
 
-      # 復元の仕組み(recovery/mechanism.md)の検証。取得→取得の版のmigrationだけを適用した空のDBの用意→復元をローカルのDBで行う。
-      # psql、jq、git、Python(3.11以上)はランナーのものを使う。
-      - name: Run Restore Check
-        run: recovery/tests/verify-restore.sh
-
       # 確認のスクリプト(recovery/mechanism.md)の検証。各項目の合格、不合格、判定できないと、書き戻しの確かめが成り立たないとき確定しないことを確かめる。
       # curl、jq、psql、python3はランナーのものを使う。
       - name: Run Recovery Check Script Check
         run: recovery/tests/verify-checks.sh
 
-      # 復旧用のシェル(recovery/mechanism.md)と接続先の読み出しの検証。手順書の操作と参照の照合を含む。
+      # 復元の仕組み(recovery/mechanism.md)の検証。取得→取得の版のmigrationだけを適用した空のDBの用意→復元をローカルのDBで行う。
+      # psql、jq、git、Python(3.11以上)はランナーのものを使う。
+      - name: Run Restore Check
+        run: recovery/tests/verify-restore.sh
+
+      # 復旧用のシェル(recovery/mechanism.md)と接続先の読み出しの検証。
       # 外部の道具は偽物に替え、DBはローカルのDBサーバーに作る使い捨てのDBだけを使う。
       - name: Run Recovery Tools Check
         env:

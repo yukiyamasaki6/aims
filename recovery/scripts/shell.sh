@@ -458,7 +458,7 @@ _recovery_quiet_input() {
   local saved='' interrupt status
   if [[ -t $_recovery_in ]] && saved=$(stty -g <&"$_recovery_in" 2>/dev/null); then
     interrupt=$(trap -p INT)
-    # 中断(Ctrl-C)で入力をやめても、下で端末の表示を戻す。
+    # Ctrl-Cだけでは入力は終わらない(Ctrl-DかEnterで抜ける)。Ctrl-Cでシェルへ戻らないようにして、下で端末の表示を必ず戻す。
     trap : INT
     stty -echo <&"$_recovery_in"
   fi
