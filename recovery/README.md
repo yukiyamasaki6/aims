@@ -37,6 +37,6 @@ AIMSの本番の障害から復旧するための文書、部品、関連ファ�
 | `.github/workflows/backup.yml`、`cd.yml`、`ci.yml` | 毎日と手動のバックアップ、反映の前のバックアップ、CI | GitHubは`.github/workflows/`のワークフローだけを読む |
 | `.github/actions/backup-prod-db/` | バックアップを取って暗号化しR2へ置く部品。`recovery/scripts/dump-db.sh`を呼ぶ | 呼ぶのは`backup.yml`と`cd.yml`で、反映(デプロイ)と共有する、GitHub Actionsの部品のため |
 | `apps/account-deletion-log/` | アカウント削除ログを書くWorker | アカウント削除の機能が削除のたびに書く実行時の部品で、pnpmのworkspaceのパッケージとして型検査、Knip、単体テストを受け、Cloudflareへ配備する単位のため |
-| `apps/web/public/notice.json` | アプリの中の告知 | アプリと一緒に配信するため |
+| `apps/web/src/content/notice/notices.ts` | アプリの中の告知 | アプリと一緒に配信するため |
 | `supabase/`(migration、テスト、`config.toml`、seed) | DBの定義、認証の設定、本番の接続先(`config.toml`の`[remotes.production]`の`project_id`) | アプリと共有し、Supabase CLIが決まった場所から読むため |
 | `docs/security.md`、`docs/features/`の設計と要件 | 他の機能と共有する文書。`recovery/`の文書を参照する | 他の機能と共有するため |

@@ -84,6 +84,24 @@ vi.mock("@supabase/ssr", () => ({
   })),
 }));
 
+// 同梱のお知らせは、入口が一覧へ渡す実データのため、テストでは2件に差し替える。
+vi.mock("@/content/notice/notices", () => ({
+  notices: [
+    {
+      publishedAt: "2026-12-01T09:00:00+09:00",
+      importance: "normal",
+      persistence: "permanent",
+      body: "通常の案内です。",
+    },
+    {
+      publishedAt: "2026-12-02T09:00:00+09:00",
+      importance: "important",
+      persistence: "temporary",
+      body: "重要な案内です。",
+    },
+  ],
+}));
+
 // セキュリティチェックは外部のウィジェットのため、トークンを発行できる代役に差し替える。
 const widget = vi.hoisted(() => ({
   onVerify: undefined as ((token: string | null) => void) | undefined,
@@ -304,6 +322,16 @@ describe("SettingsPanelEntry", () => {
       expect(
         screen.getByRole("button", { name: authText("linkGoogleAdd") }),
       ).toBeInTheDocument();
+    });
+
+    it("分類「お知らせ」では、入口が渡した全件を一覧に表示する", () => {
+      // Given
+      // When
+      renderEntry("notices");
+
+      // Then
+      expect(screen.getByText("通常の案内です。")).toBeInTheDocument();
+      expect(screen.getByText("重要な案内です。")).toBeInTheDocument();
     });
 
     it("Supabaseの環境変数が無くても、描画時に接続を作らず描画できる", () => {

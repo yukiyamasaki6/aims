@@ -5,16 +5,18 @@ import {
   DELETE_ACCOUNT_HASH,
   SETTINGS_ACCOUNT_HASH,
   SETTINGS_HASH,
+  SETTINGS_NOTICES_HASH,
 } from "@/routes";
 
 // 項目の画面の表示。
 export type SettingsItemView = "email" | "delete-account";
 
-// 設定パネルの表示。分類「アカウント」か、その項目の画面。
-export type SettingsView = "account" | SettingsItemView;
+// 設定パネルの表示。分類「アカウント」か、その項目の画面か、分類「お知らせ」。
+export type SettingsView = "account" | "notices" | SettingsItemView;
 
 const HASH_OF_VIEW: Record<SettingsView, string> = {
   account: SETTINGS_ACCOUNT_HASH,
+  notices: SETTINGS_NOTICES_HASH,
   email: CHANGE_EMAIL_HASH,
   "delete-account": DELETE_ACCOUNT_HASH,
 };

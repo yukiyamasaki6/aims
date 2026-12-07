@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { FRAME_PATHS, NOTICE_PATH, shellUrlOf } from "@/routes";
+import { FRAME_PATHS, shellUrlOf } from "@/routes";
 import { expect, test } from "../fixtures";
 import { SHARED_AUTH_STATE_PATH, signUpAndSignIn } from "../helpers/auth";
 import { collectHydrationErrors } from "../helpers/hydration";
@@ -62,8 +62,6 @@ test("未認証で紹介画面を開くと画面の枠が保存され、サイ�
   expect(urls.some((url) => url.includes("/_next/static/"))).toBe(true);
   expect(urls.some((url) => url.includes("/offline"))).toBe(true);
   expect(urls.some((url) => url.endsWith(".woff2"))).toBe(true);
-  // 告知の文書は、出した内容がすぐ端末に出るように、保存しない。
-  expect(urls.map((url) => new URL(url).pathname)).not.toContain(NOTICE_PATH);
   for (const frame of SHELL_URLS) {
     expect(
       urls.some((url) => url.includes(`${frame}?__WB_REVISION__=`)),

@@ -1,287 +1,233 @@
-import { act, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import type { NoticeSource } from "../application/notice-source";
 import type { Notice } from "../domain/notice";
-import { createFetchNoticeSource } from "../infrastructure/fetch-notice-source";
+import { createBrowserClosedNoticeStore } from "../infrastructure/browser-closed-notice-store";
 import { NoticeBanner } from "./notice-banner";
 
 const t = translatorFor("notice");
-const FIVE_MINUTES = 5 * 60 * 1000;
 
-const noticeWith = (body: string): Notice => ({
-  body,
-  publishedAt: Date.UTC(2026, 11, 1, 0, 0),
+const notice = (publishedAt: string, fields: Partial<Notice> = {}): Notice => ({
+  publishedAt,
+  importance: "normal",
+  persistence: "permanent",
+  body: `本文${publishedAt}`,
+  ...fields,
 });
-
-// 配信している告知を、テストが差し替える。読み込みの回数を数える。
-function fakeSource(initial: Notice | null) {
-  const published = { notice: initial };
-  const read = vi.fn<NoticeSource["read"]>(async () => published.notice);
-  return { published, read, source: { read } };
-}
-
-let visibility: DocumentVisibilityState = "visible";
-
-beforeEach(() => {
-  visibility = "visible";
-  vi.spyOn(document, "visibilityState", "get").mockImplementation(
-    () => visibility,
-  );
-  vi.useFakeTimers();
-});
+const A = "2026-12-01T09:00:00+09:00";
+const B = "2026-12-02T09:00:00+09:00";
 
 afterEach(() => {
-  vi.useRealTimers();
   vi.restoreAllMocks();
-  vi.unstubAllGlobals();
+  window.localStorage.clear();
+  window.sessionStorage.clear();
 });
 
-const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
-
-async function shown(source: NoticeSource) {
-  const view = render(
+// 閉じた状態の保存は実物(jsdomのlocalStorage)を使う。再度呼ぶと、アプリを開き直したことになる。
+function shown(notices: Notice[]) {
+  return render(
     <IntlTestProvider>
-      <NoticeBanner source={source}>
+      <NoticeBanner
+        notices={notices}
+        closedStore={createBrowserClosedNoticeStore()}
+      >
         <p>画面の内容</p>
       </NoticeBanner>
     </IntlTestProvider>,
   );
-  await advance(0);
-  return view;
 }
 
 const banner = () => screen.queryByRole("region", { name: t("bannerLabel") });
-
-async function emit(target: Window | Document, type: string) {
-  await act(async () => {
-    target.dispatchEvent(new Event(type));
-  });
-}
-
-async function becomeVisibility(next: DocumentVisibilityState) {
-  visibility = next;
-  await emit(document, "visibilitychange");
-}
+const bodyText = () => banner()?.textContent ?? "";
+const close = () => fireEvent.click(screen.getByRole("button"));
 
 describe("NoticeBanner", () => {
   describe("表示", () => {
-    it("告知があれば、起動で読んで本文を画面の内容とともに表示する", async () => {
+    it("お知らせの日時を日本時間で、本文を画面の内容とともに表示する", () => {
       // Given
-      const fake = fakeSource(noticeWith("サービスを停止しています。"));
+      const notices = [notice(A, { body: "再開しました。" })];
 
       // When
-      await shown(fake.source);
+      shown(notices);
 
       // Then
-      expect(banner()?.textContent).toContain("サービスを停止しています。");
-      expect(screen.getByText("画面の内容")).toBeTruthy();
-      expect(fake.read).toHaveBeenCalledTimes(1);
-    });
-
-    it("見出しの文言は、出した日時を日本時間で「お知らせ(12月1日 09:00)」と示す", async () => {
-      // Given
-      const fake = fakeSource(noticeWith("本文"));
-
-      // When
-      await shown(fake.source);
-
-      // Then
-      expect(screen.getByText("お知らせ(12月1日 09:00)")).toBeTruthy();
-    });
-
-    it("手順書の戻せないときの文例を本文にすると、戻せないこと、失われた範囲、お詫びを全て表示する", async () => {
-      // Given
-      const body = [
-        "障害で失われたデータは、元に戻せませんでした。",
-        "11月30日の記録のデータは失われました。",
-        "ご迷惑をおかけし、申し訳ありません。",
-      ].join("\n");
-
-      // When
-      await shown(fakeSource(noticeWith(body)).source);
-
-      // Then
+      expect(bodyText()).toContain("再開しました。");
       expect(
-        screen.getByText((_, element) => element?.textContent === body, {
-          selector: "p",
-        }),
+        screen.getByText(t("normalHeading", { publishedAt: "12月1日 09:00" })),
       ).toBeTruthy();
+      expect(screen.getByText("画面の内容")).toBeTruthy();
     });
 
-    it("告知が無ければ、告知を出さず画面の内容を表示する", async () => {
+    it("お知らせが無ければ、帯を出さず画面の内容を表示する", () => {
       // Given
-      const fake = fakeSource(null);
-
       // When
-      await shown(fake.source);
+      shown([]);
 
       // Then
       expect(banner()).toBeNull();
       expect(screen.getByText("画面の内容")).toBeTruthy();
+    });
+
+    it("本文はHTMLとして解釈せず、改行を保って文字で表示し、キーボードでフォーカスできる", () => {
+      // Given
+      const body = "1行目\n<b>太字</b><img src=x>";
+
+      // When
+      shown([notice(A, { body })]);
+
+      // Then
+      const section = banner() as HTMLElement;
+      const bodyElement = within(section).getByText(
+        (_, element) => element?.textContent === body,
+        { selector: "p" },
+      );
+      expect(section.querySelector("b, img")).toBeNull();
+      // スクロールする本文は、キーボードで操作できる。
+      bodyElement.focus();
+      expect(bodyElement).toHaveFocus();
     });
 
     it.each([
       {
-        state: "文書の形が違う",
-        respond: async () => new Response('{"notice": {"body": "本文"}}'),
+        importance: "important",
+        persistence: "permanent",
+        role: "alert",
+        label: "重要",
       },
       {
-        state: "オフラインで文書を読めない",
-        respond: async (): Promise<Response> => {
-          throw new TypeError("Failed to fetch");
-        },
+        importance: "important",
+        persistence: "temporary",
+        role: "alert",
+        label: "重要",
       },
-    ])("$stateときは、告知を出さない", async ({ respond }) => {
+      {
+        importance: "normal",
+        persistence: "permanent",
+        role: "status",
+        label: "お知らせ",
+      },
+      {
+        importance: "normal",
+        persistence: "temporary",
+        role: "status",
+        label: "お知らせ",
+      },
+    ] as const)(
+      "$importanceで$persistenceのお知らせは、$roleと「$label」で表示し、閉じるはroleの外に置く",
+      ({ importance, persistence, role, label }) => {
+        // Given
+        const notices = [notice(A, { importance, persistence })];
+
+        // When
+        shown(notices);
+
+        // Then
+        const live = screen.getByRole(role);
+        expect(live.textContent).toContain(`${label}(`);
+        expect(live.contains(screen.getByRole("button"))).toBe(false);
+      },
+    );
+
+    it("最初の描画(サーバーでの事前描画)では、閉じた一時のお知らせを一瞬も出さず、画面の内容は出す", () => {
       // Given
-      vi.stubGlobal("fetch", vi.fn(respond));
+      window.localStorage.setItem("aims:closed-notices", JSON.stringify([A]));
+      const notices = [notice(A, { persistence: "temporary" })];
 
       // When
-      await shown(createFetchNoticeSource("/notice.json"));
+      const html = renderToString(
+        <IntlTestProvider>
+          <NoticeBanner
+            notices={notices}
+            closedStore={createBrowserClosedNoticeStore()}
+          >
+            <p>画面の内容</p>
+          </NoticeBanner>
+        </IntlTestProvider>,
+      );
 
       // Then
+      expect(html).not.toContain(`本文${A}`);
+      expect(html).toContain("画面の内容");
+    });
+  });
+
+  describe("閉じる", () => {
+    it("閉じるたびに次のお知らせを表示し、全て閉じると帯が消えて画面の内容は残る", () => {
+      // Given
+      shown([notice(A), notice(B, { importance: "important" })]);
+
+      // When
+      const first = bodyText();
+      close();
+      const second = bodyText();
+      close();
+
+      // Then
+      expect(first).toContain(`本文${B}`);
+      expect(second).toContain(`本文${A}`);
       expect(banner()).toBeNull();
       expect(screen.getByText("画面の内容")).toBeTruthy();
     });
 
-    it("表示している間にオフラインになると、告知を隠す", async () => {
+    it("一時のお知らせは、閉じると開き直しても出ず、同じ日時の訂正でも出ず、別の日時なら出る", () => {
       // Given
-      const fake = fakeSource(noticeWith("停止中です。"));
-      await shown(fake.source);
-      // オフラインでは、告知の文書を読めない。
-      fake.published.notice = null;
-      vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      const first = shown([notice(A, { persistence: "temporary" })]);
+      close();
+      first.unmount();
 
       // When
-      await emit(window, "offline");
+      shown([
+        notice(A, { persistence: "temporary", body: "訂正" }),
+        notice(B, { persistence: "temporary" }),
+      ]);
 
       // Then
-      expect(banner()).toBeNull();
+      expect(bodyText()).toContain(`本文${B}`);
+      expect(screen.queryByText("訂正")).toBeNull();
     });
-  });
 
-  describe("オフラインへの移行と読み込みの重なり", () => {
-    it("オフラインになる前に始めた読み込みの結果は、後から届いても表示しない", async () => {
+    it("恒久のお知らせは、同じ利用では開き直しても出ず、新しい利用では再び出て、端末の保存には書かない", () => {
       // Given
-      const slow = Promise.withResolvers<Notice | null>();
-      const fake = fakeSource(null);
-      fake.read.mockReturnValueOnce(slow.promise);
-      await shown(fake.source);
-      await emit(window, "offline");
+      const first = shown([notice(A)]);
+      close();
+      const closed = banner();
+      first.unmount();
 
       // When
-      await act(async () => slow.resolve(noticeWith("停止中です。")));
+      const sameUse = shown([notice(A)]);
+      const reopened = banner();
+      sameUse.unmount();
+      window.sessionStorage.clear();
+      shown([notice(A)]);
 
       // Then
-      expect(banner()).toBeNull();
+      expect(closed).toBeNull();
+      expect(reopened).toBeNull();
+      expect(bodyText()).toContain(`本文${A}`);
+      expect(createBrowserClosedNoticeStore().read().temporary.size).toBe(0);
     });
-  });
 
-  describe("読み直し", () => {
-    it.each([
-      {
-        trigger: "画面が見える状態になる",
-        happen: async () => {
-          await becomeVisibility("hidden");
-          await becomeVisibility("visible");
-        },
+    it.each(["temporary", "permanent"] as const)(
+      "保存が使えなくても%sのお知らせを閉じられ、開き直すと再び出る",
+      (persistence) => {
+        // Given
+        vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+          throw new Error("denied");
+        });
+        const first = shown([notice(A, { persistence })]);
+
+        // When
+        close();
+        const closed = banner();
+        first.unmount();
+        shown([notice(A, { persistence })]);
+
+        // Then
+        expect(closed).toBeNull();
+        expect(bodyText()).toContain(`本文${A}`);
       },
-      { trigger: "通信が復帰する", happen: () => emit(window, "online") },
-    ])("$triggerと、読み直して出た告知を表示する", async ({ happen }) => {
-      // Given
-      const fake = fakeSource(null);
-      await shown(fake.source);
-      fake.published.notice = noticeWith("停止中です。");
-
-      // When
-      await happen();
-
-      // Then
-      expect(banner()?.textContent).toContain("停止中です。");
-      expect(fake.read).toHaveBeenCalledTimes(2);
-    });
-
-    it("画面が見えている間は、5分ごとに読み直す", async () => {
-      // Given
-      const fake = fakeSource(null);
-      await shown(fake.source);
-
-      // When
-      await advance(FIVE_MINUTES - 1);
-      const before = fake.read.mock.calls.length;
-      await advance(1);
-      const reached = fake.read.mock.calls.length;
-      await advance(1);
-      const after = fake.read.mock.calls.length;
-      await advance(FIVE_MINUTES - 1);
-      const next = fake.read.mock.calls.length;
-
-      // Then
-      expect([before, reached, after, next]).toEqual([1, 2, 2, 3]);
-    });
-
-    it("画面が見えない間は、5分を過ぎても読み直さず、見えない状態への変化でも読み直さない", async () => {
-      // Given
-      const fake = fakeSource(null);
-      await shown(fake.source);
-
-      // When
-      await becomeVisibility("hidden");
-      await advance(FIVE_MINUTES * 3);
-
-      // Then
-      expect(fake.read).toHaveBeenCalledTimes(1);
-    });
-
-    it("書き換えた本文と告知の解除を、読み直しで反映する", async () => {
-      // Given
-      const fake = fakeSource(noticeWith("停止中です。"));
-      await shown(fake.source);
-      fake.published.notice = noticeWith("再開しました。");
-
-      // When
-      await advance(FIVE_MINUTES);
-      const updated = banner()?.textContent;
-      fake.published.notice = null;
-      await advance(FIVE_MINUTES);
-
-      // Then
-      expect(updated).toContain("再開しました。");
-      expect(updated).not.toContain("停止中です。");
-      expect(banner()).toBeNull();
-      expect(screen.getByText("画面の内容")).toBeTruthy();
-    });
-
-    it("先に始めた読み込みが後から終わっても、後に始めた読み込みの結果を表示し続ける", async () => {
-      // Given
-      const slow = Promise.withResolvers<Notice | null>();
-      const fake = fakeSource(noticeWith("再開しました。"));
-      fake.read.mockReturnValueOnce(slow.promise);
-      await shown(fake.source);
-      await emit(window, "online");
-
-      // When
-      await act(async () => slow.resolve(noticeWith("停止中です。")));
-
-      // Then
-      expect(banner()?.textContent).toContain("再開しました。");
-    });
-
-    it("画面から外した後は、時間の経過、画面の状態、通信の復帰で読み直さず、タイマーを残さない", async () => {
-      // Given
-      const fake = fakeSource(null);
-      const view = await shown(fake.source);
-
-      // When
-      view.unmount();
-      await emit(window, "online");
-      await becomeVisibility("visible");
-      await advance(FIVE_MINUTES);
-
-      // Then
-      expect(fake.read).toHaveBeenCalledTimes(1);
-      expect(vi.getTimerCount()).toBe(0);
-    });
+    );
   });
 });

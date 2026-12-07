@@ -35,8 +35,9 @@ const VALUE_OPERATORS = new Set([
 ]);
 const NON_ASCII = /[\u0080-￿]/;
 const LETTER = /\p{L}/u;
+// `content/`は運営が書くデータ(お知らせの本文など)を置く場所で、文言の置き場として除く。
 const EXCLUDED_FILE =
-  /(\.(test|spec)\.tsx?$|-test-helpers\.tsx?$|-messages\.ts$|^types\/supabase\.ts$)/;
+  /(\.(test|spec)\.tsx?$|-test-helpers\.tsx?$|-messages\.ts$|^types\/supabase\.ts$|^content\/)/;
 const SOURCE_FILE = /\.tsx?$/;
 
 const RULES = {

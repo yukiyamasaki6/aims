@@ -81,6 +81,9 @@ export const SETTINGS_HASH = "#settings";
 // 分類「アカウント」。
 export const SETTINGS_ACCOUNT_HASH = `${SETTINGS_HASH}/account`;
 
+// 分類「お知らせ」。
+export const SETTINGS_NOTICES_HASH = `${SETTINGS_HASH}/notices`;
+
 // 分類「アカウント」の項目の画面。
 export const CHANGE_EMAIL_HASH = `${SETTINGS_ACCOUNT_HASH}/email`;
 export const DELETE_ACCOUNT_HASH = `${SETTINGS_ACCOUNT_HASH}/delete-account`;
@@ -97,6 +100,3 @@ export const HOME_PATH = "/";
 
 // Service Workerのスクリプトの配信先。
 export const SW_PATH = "/sw.js";
-
-// 運営からの告知の文書(`public/`の静的な文書)の配信先。
-export const NOTICE_PATH = "/notice.json";
