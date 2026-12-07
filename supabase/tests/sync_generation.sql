@@ -43,7 +43,7 @@ select is_empty(
   '拒否された書き込みの後も、行は無い'
 );
 
--- 管理権限で、手順書(recovery/README.md)と同じ形の文で置き、置き直す。
+-- 管理権限で、復旧の再同期(recovery/scripts/lib/data.sh の resync)と同じ形の文で置き、置き直す。
 insert into public.sync_generation (generation) values ('c0000000-0000-4000-8000-000000000001')
 on conflict (id) do update set generation = excluded.generation, created_at = now();
 insert into public.sync_generation (generation) values ('c0000000-0000-4000-8000-000000000002')

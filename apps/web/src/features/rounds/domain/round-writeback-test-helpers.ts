@@ -63,7 +63,7 @@ export const baseBeforeWriteback = () =>
     "user-1",
   );
 
-// user-2の番号が正に無い範囲を書き戻した後(recovery/writeback.md)。所有者は残って番号が外れ、矢は版が進んで論理削除になる。
+// user-2の番号が正に無い範囲を書き戻した後(recovery/procedures/04_repair.md の5の規則)。所有者は残って番号が外れ、矢は版が進んで論理削除になる。
 export const baseAfterWriteback = () =>
   baseOfServerRound(
     serverRound(

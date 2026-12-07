@@ -67,7 +67,7 @@ export async function withSyncGenerationLock(
   }
 }
 
-// 復旧の手順(recovery/README.md の「クライアントの再同期」)と同じ文で、世代を置き直す。排他のlockを持つケースだけが呼ぶ。
+// 復旧の再同期(recovery/scripts/lib/data.sh の resync。recovery/mechanism.md の「クライアントの再同期」)と同じ文で、世代を置き直す。排他のlockを持つケースだけが呼ぶ。
 export function placeSyncGeneration() {
   return withLocalDb((client) =>
     client.query(

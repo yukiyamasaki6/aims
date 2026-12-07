@@ -312,7 +312,7 @@ if ! psql "$DATABASE_URL" -X -q -o /dev/null -v ON_ERROR_STOP=1 -v VERBOSITY=ter
   -v with_deletions="$with_deletions" -v apply_deletions_file="$apply_deletions" \
   -f "$work/restore.sql"; then
   if [[ -s $writing ]]; then
-    fail "書き換えを始めた後に失敗したか、確定の成否が分かりません。この復元先は使わず公開もせず、recovery/README.mdの「復元に失敗した場合」に従って、対象を確かめて破棄し、新しい空の復元先で最初からやり直してください。"
+    fail "書き換えを始めた後に失敗したか、確定の成否が分かりません。この復元先は使わず公開もせず、recovery/procedures/01_triage.md の「復元に失敗した場合」に従って、対象を確かめて破棄し、新しい空の復元先で最初からやり直してください。"
   fi
   fail "書き換えを始める前に止まりました。復元先のデータは変えていません。上の理由を確かめてください。"
 fi

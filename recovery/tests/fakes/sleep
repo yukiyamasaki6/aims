@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# 偽のsleep(verify-tools.sh)。引数を記録してすぐ返る。場面の指定(sleep.handler)があれば、待ちの間に起きる変化を起こす。
+source "$(dirname "$0")/record.sh"
+vt_scripted sleep "$@"

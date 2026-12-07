@@ -31,8 +31,18 @@ jobs:
         with:
           version: 3.1.0
 
+      # 本番の接続先は supabase/config.toml の [remotes.production] の project_id だけで決まる。読めなければ、linkの前に止まる。
+      # 復旧用のシェル(recovery cd)が、この行の表示で反映先を確かめる。
       - name: Link to Production Project
-        run: supabase link --project-ref ${{ vars.SUPABASE_PROD_PROJECT_ID }}
+        run: |
+          # 接続先はチェックアウトした config.toml で決まるため、main以外のブランチの接続先を取得しない。
+          if [[ $GITHUB_REF != refs/heads/main ]]; then
+            echo "::error::mainブランチ以外の実行では取得しません。取得するには、mainで手動実行してください。"
+            exit 1
+          fi
+          ref=$(python3 recovery/scripts/project-ref.py production)
+          echo "本番のプロジェクト: $ref"
+          supabase link --project-ref "$ref"
 
       - name: Backup Production Database
         uses: ./.github/actions/backup-prod-db
@@ -49,7 +59,7 @@ jobs:
         if: success()
         run: |
           if [[ -z $HEALTHCHECK_PING_URL ]]; then
-            echo "::error::BACKUP_HEALTHCHECK_PING_URLがありません(recovery/operations.mdの「設定一覧」)"
+            echo "::error::BACKUP_HEALTHCHECK_PING_URLがありません(recovery/mechanism.mdの「設定一覧」)"
             exit 1
           fi
           curl -fsS -m 10 --retry 5 -o /dev/null "$HEALTHCHECK_PING_URL"
