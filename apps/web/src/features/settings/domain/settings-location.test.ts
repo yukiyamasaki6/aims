@@ -3,6 +3,7 @@ import {
   CHANGE_EMAIL_HASH,
   DELETE_ACCOUNT_HASH,
   SETTINGS_ACCOUNT_HASH,
+  SETTINGS_NOTICES_HASH,
 } from "@/routes";
 import {
   type SettingsView,
@@ -17,6 +18,7 @@ describe("settingsLocationOf", () => {
     ["#settings/account", "account"],
     ["#settings/account/email", "email"],
     ["#settings/account/delete-account", "delete-account"],
+    ["#settings/notices", "notices"],
   ])("%sは、正規化せずに%sの表示で開く", (hash, view) => {
     // Given
     // When
@@ -64,6 +66,7 @@ describe("settingsHashOf", () => {
     ["account", SETTINGS_ACCOUNT_HASH],
     ["email", CHANGE_EMAIL_HASH],
     ["delete-account", DELETE_ACCOUNT_HASH],
+    ["notices", SETTINGS_NOTICES_HASH],
   ] as [SettingsView, string][])(
     "%sの表示のハッシュは、経路表の%sである",
     (view, hash) => {

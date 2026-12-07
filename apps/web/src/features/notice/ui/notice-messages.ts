@@ -2,6 +2,11 @@
 export const noticeMessages = {
   ja: {
     bannerLabel: "お知らせ",
-    bannerHeading: "お知らせ({publishedAt})",
+    importantHeading: "重要({publishedAt})",
+    normalHeading: "お知らせ({publishedAt})",
+    closeImportant: "重要なお知らせを閉じる",
+    closeNormal: "お知らせを閉じる",
+    closeLabel: "閉じる",
+    empty: "お知らせはありません",
   },
 } as const;

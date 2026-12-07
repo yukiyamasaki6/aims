@@ -1,6 +1,6 @@
 "use client";
 
-import { UserRound, X } from "lucide-react";
+import { Bell, type LucideIcon, UserRound, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   type MouseEvent,
@@ -11,7 +11,7 @@ import {
 } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { SETTINGS_ACCOUNT_HASH } from "@/routes";
+import { SETTINGS_ACCOUNT_HASH, SETTINGS_NOTICES_HASH } from "@/routes";
 import type {
   SettingsItemView,
   SettingsView,
@@ -45,6 +45,7 @@ function useBusy(view: SettingsView | null) {
 // 設定パネル。今の画面の上に重ねるモーダルのダイアログで、見出し、閉じる、分類の一覧と、表示の領域を描く。
 // view: 開いている表示(閉じているときはnull)。onMove: パネルの中で移る。onClose: 閉じる。
 // email: 現在のメールアドレス。renderGoogle: 「Google認証」の値と操作。signOut: 分類「アカウント」のサインアウトの行。renderItem: 項目の画面。表示が変わると外す(入力と途中の経過は残らない)。
+// renderNotices: 分類「お知らせ」の中身。
 // 閉じた後のフォーカスはパネルが戻さない(戻し先はレフトパネルの要素で、入口がレフトパネルへ渡す)。
 export function SettingsPanel({
   view,
@@ -54,6 +55,7 @@ export function SettingsPanel({
   renderGoogle,
   signOut,
   renderItem,
+  renderNotices,
 }: {
   view: SettingsView | null;
   onMove: (view: SettingsView) => void;
@@ -64,6 +66,7 @@ export function SettingsPanel({
   }) => ReactNode;
   signOut: ReactNode;
   renderItem: SettingsItemRenderer;
+  renderNotices: () => ReactNode;
 }) {
   const t = useTranslations("settings");
   const { busy, setBusy } = useBusy(view);
@@ -112,11 +115,21 @@ export function SettingsPanel({
           <nav className="flex shrink-0 gap-0 p-2 max-md:overflow-x-auto max-md:border-b md:w-48 md:flex-col md:border-r">
             <CategoryLink
               href={SETTINGS_ACCOUNT_HASH}
-              current={view !== null}
+              icon={UserRound}
+              current={view !== null && view !== "notices"}
               disabled={busy}
               onSelect={() => move("account")}
             >
               {t("accountTitle")}
+            </CategoryLink>
+            <CategoryLink
+              href={SETTINGS_NOTICES_HASH}
+              icon={Bell}
+              current={view === "notices"}
+              disabled={busy}
+              onSelect={() => move("notices")}
+            >
+              {t("noticesTitle")}
             </CategoryLink>
           </nav>
           <div className="min-h-0 min-w-0 flex-1">
@@ -129,7 +142,8 @@ export function SettingsPanel({
                 signOut={signOut}
               />
             )}
-            {view !== null && view !== "account" && (
+            {view === "notices" && renderNotices()}
+            {view !== null && view !== "account" && view !== "notices" && (
               // 表示ごとにkeyを変えて作り直す。
               <div key={view} className="h-full">
                 {renderItem(view, { onBack, onBusyChange: setBusy })}
@@ -145,12 +159,14 @@ export function SettingsPanel({
 // 分類の一覧の項目。選んでいる分類にaria-current="page"と現在の見た目を付ける。処理中は押下を受け付けない。
 function CategoryLink({
   href,
+  icon: Icon,
   current,
   disabled,
   onSelect,
   children,
 }: {
   href: string;
+  icon: LucideIcon;
   current: boolean;
   disabled: boolean;
   onSelect: () => void;
@@ -174,10 +190,7 @@ function CategoryLink({
         disabled && "opacity-50",
       )}
     >
-      <UserRound
-        className="hidden size-5 shrink-0 md:block"
-        aria-hidden="true"
-      />
+      <Icon className="hidden size-5 shrink-0 md:block" aria-hidden="true" />
       {children}
     </a>
   );

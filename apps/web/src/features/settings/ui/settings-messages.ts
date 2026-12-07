@@ -4,6 +4,7 @@ export const settingsMessages = {
     title: "設定",
     close: "閉じる",
     accountTitle: "アカウント",
+    noticesTitle: "お知らせ",
     emailRow: "メールアドレス",
     emailChange: "変更",
     googleRow: "Google認証",

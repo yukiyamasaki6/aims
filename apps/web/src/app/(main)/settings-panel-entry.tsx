@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { notices } from "@/content/notice/notices";
 import { createChangeEmail } from "@/features/auth/application/change-email";
 import { createBrowserAccountSummaryStore } from "@/features/auth/infrastructure/browser-account-summary-store";
 import { createBrowserIdentityStore } from "@/features/auth/infrastructure/browser-identity-store";
@@ -11,6 +12,7 @@ import { DeleteAccountForm } from "@/features/auth/ui/delete-account-form";
 import { LinkGoogleRow } from "@/features/auth/ui/link-google-row";
 import { useSession } from "@/features/auth/ui/session-context";
 import { SignOutButton } from "@/features/auth/ui/sign-out-button";
+import { NoticeList } from "@/features/notice/ui/notice-list";
 import type { SettingsItemView } from "@/features/settings/domain/settings-location";
 import {
   type SettingsItemControls,
@@ -38,6 +40,7 @@ export function SettingsPanelEntry({ route }: { route: SettingsRoute }) {
       renderItem={(view, controls) => (
         <SettingsItem view={view} controls={controls} />
       )}
+      renderNotices={() => <NoticeList notices={notices} />}
     />
   );
 }

@@ -151,6 +151,21 @@
       }
     },
     {
+      "includes": ["apps/web/src/content/**", "!**/*.test.*"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [{ "group": ["**", "!./**", "!@/features/*"] }]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": [
         "apps/web/src/features/*/ui/**",
         "!**/*.test.*",
@@ -168,6 +183,7 @@
                     "group": [
                       "../infrastructure/**",
                       "@/features/**",
+                      "@/content/**",
                       "@/lib/*/**",
                       "@/types/**",
                       "@/app/**",
@@ -205,6 +221,7 @@
                     "group": [
                       "../ui/**",
                       "@/features/*/**",
+                      "@/content/**",
                       "@/lib/*/infrastructure/**",
                       "@/components/**",
                       "@/routes",
@@ -239,6 +256,7 @@
                   {
                     "group": [
                       "@/features/**",
+                      "@/content/**",
                       "@/lib/*/**",
                       "@/types/**",
                       "@/app/**",
@@ -297,6 +315,7 @@
                   {
                     "group": [
                       "@/features/**",
+                      "@/content/**",
                       "@/components/**",
                       "@/routes",
                       "@/hooks/**",

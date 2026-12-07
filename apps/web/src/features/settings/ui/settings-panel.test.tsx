@@ -68,6 +68,9 @@ const renderGoogle: ComponentProps<typeof SettingsPanel>["renderGoogle"] = ({
   </div>
 );
 
+// 分類「お知らせ」の本文の代役。
+const renderNotices = () => <p>お知らせの一覧</p>;
+
 function setup(props: Partial<ComponentProps<typeof SettingsPanel>> = {}) {
   const onMove = vi.fn();
   const onClose = vi.fn();
@@ -80,6 +83,7 @@ function setup(props: Partial<ComponentProps<typeof SettingsPanel>> = {}) {
       renderGoogle={renderGoogle}
       signOut={<button type="button">サインアウトの行</button>}
       renderItem={renderItem}
+      renderNotices={renderNotices}
       {...props}
     />,
     { wrapper: IntlTestProvider },
@@ -109,7 +113,12 @@ function backdrop() {
   return backdrops[backdrops.length - 1];
 }
 
-const ALL_VIEWS: SettingsView[] = ["account", "email", "delete-account"];
+const ALL_VIEWS: SettingsView[] = [
+  "account",
+  "email",
+  "delete-account",
+  "notices",
+];
 
 describe("SettingsPanel", () => {
   describe("表示", () => {
@@ -137,7 +146,7 @@ describe("SettingsPanel", () => {
     });
 
     it.each(ALL_VIEWS)(
-      "%sの表示で開くと、名前「設定」の対話の領域に、閉じる操作と分類の一覧(「アカウント」だけ)を表示する",
+      "%sの表示で開くと、名前「設定」の対話の領域に、閉じる操作と分類の一覧(「アカウント」と「お知らせ」)を表示する",
       (view) => {
         // Given
         // When
@@ -150,22 +159,40 @@ describe("SettingsPanel", () => {
         const links = within(panel())
           .getAllByRole("link")
           .filter((link) => link.closest("nav"));
-        expect(links).toHaveLength(1);
-        expect(links[0]).toHaveTextContent(settingsText("accountTitle"));
+        expect(links.map((link) => link.textContent)).toEqual([
+          settingsText("accountTitle"),
+          settingsText("noticesTitle"),
+        ]);
       },
     );
 
     it.each(ALL_VIEWS)(
-      "%sの表示でも、分類「アカウント」が現在の分類としてaria-current=pageを持つ",
+      "%sの表示では、その分類だけが現在の分類としてaria-current=pageを持つ",
       (view) => {
         // Given
+        const current = view === "notices" ? "noticesTitle" : "accountTitle";
+
         // When
         setup({ view });
 
         // Then
-        expect(categoryLink()).toHaveAttribute("aria-current", "page");
+        const pages = within(panel())
+          .getAllByRole("link")
+          .filter((link) => link.getAttribute("aria-current") === "page");
+        expect(pages.map((link) => link.textContent)).toEqual([
+          settingsText(current),
+        ]);
       },
     );
+
+    it("分類「お知らせ」の表示では、お知らせの一覧を描く", () => {
+      // Given
+      // When
+      setup({ view: "notices" });
+
+      // Then
+      expect(screen.getByText("お知らせの一覧")).toBeInTheDocument();
+    });
 
     it("分類の表示では、項目の画面でなく分類の本文(サインアウトの行)を描く", () => {
       // Given
@@ -203,6 +230,7 @@ describe("SettingsPanel", () => {
           renderGoogle={renderGoogle}
           signOut={null}
           renderItem={renderItem}
+          renderNotices={renderNotices}
         />,
       );
 
@@ -223,6 +251,20 @@ describe("SettingsPanel", () => {
 
       // Then
       expect(onMove).toHaveBeenCalledExactlyOnceWith("account");
+    });
+
+    it("分類「お知らせ」を選ぶと、その表示で移る操作を呼ぶ", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { onMove } = setup({ view: "account" });
+
+      // When
+      await user.click(
+        screen.getByRole("link", { name: settingsText("noticesTitle") }),
+      );
+
+      // Then
+      expect(onMove).toHaveBeenCalledExactlyOnceWith("notices");
     });
 
     it("項目の画面から渡された戻る操作は、分類の表示で移る操作を呼ぶ", async () => {
@@ -292,6 +334,7 @@ describe("SettingsPanel", () => {
           renderGoogle={renderGoogle}
           signOut={null}
           renderItem={renderItem}
+          renderNotices={renderNotices}
         />,
       );
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -437,6 +480,7 @@ describe("SettingsPanel", () => {
           renderGoogle={renderGoogle}
           signOut={null}
           renderItem={renderItem}
+          renderNotices={renderNotices}
         />,
       );
 
@@ -523,6 +567,7 @@ describe("SettingsPanel", () => {
             )}
             signOut={<button type="button">サインアウトの行</button>}
             renderItem={renderItem}
+            renderNotices={renderNotices}
           />
         </LinkGoogleProvider>,
         { wrapper: IntlTestProvider },

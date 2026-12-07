@@ -4,8 +4,6 @@ import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createBrowserIdentityStore } from "@/features/auth/infrastructure/browser-identity-store";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
-import { translatorFor } from "@/i18n/translator-test-helpers";
-import { NOTICE_PATH } from "@/routes";
 import { RootClientEntry } from "./root-client-entry";
 
 // 画面のパッケージの遷移の部品は外部の境界のため、pushとreplaceを持つ1つの偽の部品に差し替える。
@@ -17,6 +15,18 @@ vi.mock("next/navigation", () => ({ useRouter: () => nav.router }));
 // 再読み込みを担う別の入口は別のテストで確かめるため、何も描かない代役に差し替える。
 vi.mock("@/features/offline-pwa/ui/sw-update-activator", () => ({
   SwUpdateActivator: () => null,
+}));
+
+// 同梱のお知らせは、入口が読む実データのため、テストでは1件に差し替える。
+vi.mock("@/content/notice/notices", () => ({
+  notices: [
+    {
+      publishedAt: "2026-12-01T09:00:00+09:00",
+      importance: "important",
+      persistence: "permanent",
+      body: "停止中です。",
+    },
+  ],
 }));
 
 afterEach(() => {
@@ -53,23 +63,17 @@ describe("RootClientEntry", () => {
       { device: "利用者の記録の無い端末", userId: null },
       { device: "利用者を記録した端末", userId: "user-1" },
     ])(
-      "$deviceで、認証とDBへ通信できなくても、告知の文書を読んで画面の内容とともに表示する",
+      "$deviceで、通信が全て失敗しても、同梱のお知らせを画面の内容とともに表示する",
       async ({ userId }) => {
         // Given
         if (userId) createBrowserIdentityStore().write(userId);
-        // 告知の配信元だけが応答し、認証とDBへの通信は失敗する。
-        const fetch = vi.fn(async (input: RequestInfo | URL) => {
-          if (input !== NOTICE_PATH) throw new TypeError("Failed to fetch");
-          return new Response(
-            JSON.stringify({
-              notice: {
-                body: "停止中です。",
-                publishedAt: "2026-12-01T09:00:00+09:00",
-              },
-            }),
-          );
-        });
-        vi.stubGlobal("fetch", fetch);
+        // お知らせはビルドに同梱されているため、全ての通信が失敗しても出る。
+        vi.stubGlobal(
+          "fetch",
+          vi.fn(async (): Promise<Response> => {
+            throw new TypeError("Failed to fetch");
+          }),
+        );
         // jsdomには、画面の幅の問い合わせが無い。
         vi.stubGlobal("matchMedia", () => ({
           matches: false,
@@ -85,12 +89,10 @@ describe("RootClientEntry", () => {
             </RootClientEntry>
           </IntlTestProvider>,
         );
-        const banner = await screen.findByRole("region", {
-          name: translatorFor("notice")("bannerLabel"),
-        });
+        const body = await screen.findByText("停止中です。");
 
         // Then
-        expect(banner.textContent).toContain("停止中です。");
+        expect(body).toBeTruthy();
         expect(screen.getByText("子要素")).toBeTruthy();
       },
     );
