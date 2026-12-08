@@ -44,7 +44,7 @@ type LinkGoogleView = ScreenView<LinkGoogleFlow, LinkGoogleEvent>;
 export type LinkGoogle = {
   // 記録のアカウントの概要(行の初期表示)。無いときはnull。
   stored(): AccountSummary | null;
-  // 「追加」の押下。オフラインなら示して留まり、そうでなければGoogleの画面へ移す。移動を始めたら実行中を解く。
+  // 「追加」の押下。オフラインなら示して留まり、そうでなければGoogleの画面へ移す。
   start(view: LinkGoogleView): Promise<void>;
   // 行の部品のマウント時に呼ぶ。追加の戻り(入口が読み込み時に読んで渡す)があれば処理する。無ければ、オンラインのとき読み直す。
   load(view: LinkGoogleView, googleReturn: GoogleReturn | null): Promise<void>;
@@ -149,11 +149,11 @@ export function createLinkGoogle(dependencies: Dependencies): LinkGoogle {
       // 押下の直前に1回だけ読む(購読しない)。判定は集約が行う。
       const offline = connectivity.isOffline();
       if (!view.begin((flow) => beginAddGoogle(flow, { offline }))) return;
-      // 成功では、SDKがGoogleの画面へ移す。移る前に実行中を解く(ブラウザの戻るで復元されても押せる)。
+      // 成功では、SDKがGoogleの画面へ移す。実行中は解除しない(bfcacheで戻ったときは画面が解く)。
       const failure = failureOf(
         await authenticator.startGoogleLink({ returnPath: RETURN_PATH }),
       );
-      finish(view, { account: null, failure: failure ? AUTH_FAILED : null });
+      if (failure) finish(view, { account: null, failure: AUTH_FAILED });
     },
     load: (view, googleReturn) =>
       googleReturn === null

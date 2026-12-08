@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useEffect } from "react";
 import { BusyButton } from "@/components/ui/busy-button";
 import { BlockingConfirmDialog } from "@/components/ui/confirm-dialog";
+import { usePageRestore } from "@/hooks/use-page-restore";
 import type { LinkGoogle } from "../application/link-google";
 import type { GoogleReturn } from "../domain/google-return";
 import {
@@ -40,6 +41,7 @@ export function LinkGoogleRow({
   useEffect(() => {
     void linkGoogle.load(view, takeReturn());
   }, []);
+  usePageRestore(() => dispatch({ type: "restored" }));
   // 行の枠(設定の機能)が`flex-wrap`で、値と操作の横に並べ、失敗の段落を行全体の幅で下に折り返す。
   return (
     <>

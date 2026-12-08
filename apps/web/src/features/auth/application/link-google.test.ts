@@ -88,35 +88,19 @@ describe("Googleアカウントの追加・解除の手続き", () => {
   });
 
   describe("追加の開始", () => {
-    it("オンラインなら、「追加」の印つきの戻り先でGoogleの認証を始め、応答まで追加中にする", async () => {
+    it("オンラインなら、「追加」の印つきの戻り先でGoogleの認証を始め、Googleの画面へ移る間も追加中のままにする", async () => {
       // Given
       const { linkGoogle, authenticator, viewOf } = setup();
-      const response = Promise.withResolvers<CallResult>();
-      authenticator.startGoogleLink.mockReturnValue(response.promise);
-      const view = viewOf();
-
-      // When
-      const running = linkGoogle.start(view);
-
-      // Then
-      expect(authenticator.startGoogleLink).toHaveBeenCalledExactlyOnceWith({
-        returnPath: RETURN_PATH,
-      });
-      expect(view.observedState.pending).toBe("adding");
-      response.resolve({ kind: "accepted" });
-      await running;
-    });
-
-    it("Googleの画面への移動が始まったら、失敗を示さずに追加中を解く", async () => {
-      // Given
-      const { linkGoogle, viewOf } = setup();
       const view = viewOf();
 
       // When
       await linkGoogle.start(view);
 
       // Then
-      expect(view.observedState).toEqual(initialLinkGoogleFlow(unlinked));
+      expect(authenticator.startGoogleLink).toHaveBeenCalledExactlyOnceWith({
+        returnPath: RETURN_PATH,
+      });
+      expect(view.observedState.pending).toBe("adding");
     });
 
     it("オフラインなら、理由を示して始めない", async () => {
@@ -138,9 +122,8 @@ describe("Googleアカウントの追加・解除の手続き", () => {
     it("追加中の再押下は、認証を呼ばず、何も変えない", async () => {
       // Given
       const { linkGoogle, authenticator, events, viewOf } = setup();
-      authenticator.startGoogleLink.mockReturnValue(new Promise(() => {}));
       const view = viewOf();
-      void linkGoogle.start(view);
+      await linkGoogle.start(view);
       const before = view.observedState;
 
       // When

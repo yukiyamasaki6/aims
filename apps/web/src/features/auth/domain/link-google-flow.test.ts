@@ -267,5 +267,16 @@ describe("linkGoogleReducer", () => {
         error: "google_unlink_failed",
       });
     });
+
+    it("restoredは、追加中だけを解く", () => {
+      // Given
+      // When
+      const results = [adding, removing, idle].map((flow) =>
+        linkGoogleReducer(flow, { type: "restored" }),
+      );
+
+      // Then
+      expect(results).toEqual([idle, removing, idle]);
+    });
   });
 });

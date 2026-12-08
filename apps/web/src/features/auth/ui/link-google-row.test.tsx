@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
@@ -192,6 +192,26 @@ describe("LinkGoogleRow", () => {
       // Then
       expect(h.authenticator.startGoogleLink).not.toHaveBeenCalled();
       expect(screen.getByText(authText("failure.offline"))).toBeVisible();
+    });
+
+    it("移動中にbfcacheで復元されると、処理中を解く", async () => {
+      // Given
+      const h = setup();
+      h.authenticator.startGoogleLink.mockReturnValue(pending());
+      h.mount();
+      const user = userEvent.setup();
+      await user.click(addButton());
+
+      // When
+      act(() => {
+        window.dispatchEvent(
+          new PageTransitionEvent("pageshow", { persisted: true }),
+        );
+      });
+
+      // Then
+      expect(addButton()).toBeEnabled();
+      expect(h.onBusyChange).toHaveBeenLastCalledWith(false);
     });
   });
 

@@ -89,7 +89,8 @@ export type LinkGoogleEvent =
       type: "finished";
       account: AccountSummary | null;
       failure: AuthFailureKind | null;
-    };
+    }
+  | { type: "restored" };
 
 export function linkGoogleReducer(
   flow: LinkGoogleFlow,
@@ -114,5 +115,7 @@ export function linkGoogleReducer(
         confirming: false,
         error: event.failure,
       };
+    case "restored":
+      return flow.pending === "adding" ? { ...flow, pending: null } : flow;
   }
 }
