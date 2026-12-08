@@ -54,7 +54,6 @@ export function DeleteAccountForm({
         <main className="mx-auto flex min-h-full max-w-sm flex-col items-center justify-center gap-4 p-8">
           {flow.step === "code" ? (
             <FlowOtpCodeStep
-              idPrefix="delete-account"
               email={flow.email}
               screen={screen}
               siteKey={siteKey}
@@ -111,7 +110,6 @@ function DeleteAccountConfirmation({
         label={t("deleteAccountSubmit")}
         variant="destructive"
         resendCooldown={flow.resendCooldown}
-        resendError={texts.fieldError("resend", flow.fieldErrors.resend)}
         error={texts.screenError(flow.error, flow.fieldErrors.captcha)}
       />
     </>

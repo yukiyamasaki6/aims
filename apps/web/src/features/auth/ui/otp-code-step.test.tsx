@@ -20,12 +20,10 @@ type Props = ComponentProps<typeof OtpCodeStep>;
 
 function createForm(overrides: Partial<Props> = {}) {
   return {
-    idPrefix: "test",
     email: "user@example.com",
     code: "",
     onCodeChange: vi.fn(),
     codeError: undefined,
-    resendError: undefined,
     pending: null,
     error: null,
     onBack: vi.fn(),
@@ -43,8 +41,8 @@ function createForm(overrides: Partial<Props> = {}) {
   } satisfies Props;
 }
 
-function renderStep(form: Props, idPrefix = form.idPrefix) {
-  return render(<OtpCodeStep {...form} idPrefix={idPrefix} />, {
+function renderStep(form: Props) {
+  return render(<OtpCodeStep {...form} />, {
     wrapper: IntlTestProvider,
   });
 }
@@ -127,23 +125,16 @@ describe("OtpCodeStep", () => {
   });
 
   describe("エラー文の結びつき", () => {
-    it("コードのエラー文の要素のidをidPrefixから作り、入力欄と結びつける", () => {
+    it("コードのエラー文を、入力欄の直下に置き、入力欄と結びつける", () => {
       // Given
 
       // When
       const form = createForm({ codeError: "コードのエラー" });
-      renderStep(form, "custom-otp");
+      renderStep(form);
 
       // Then
       const input = screen.getByPlaceholderText("123456");
-      expect(screen.getByText("コードのエラー")).toHaveAttribute(
-        "id",
-        "custom-otp-code-error",
-      );
-      expect(input).toHaveAttribute(
-        "aria-describedby",
-        "custom-otp-code-error",
-      );
+      expect(input).toHaveAccessibleDescription("コードのエラー");
       expect(input).toHaveAttribute("aria-invalid", "true");
     });
 
@@ -157,19 +148,6 @@ describe("OtpCodeStep", () => {
       const input = screen.getByPlaceholderText("123456");
       expect(input).not.toHaveAttribute("aria-describedby");
       expect(input).toHaveAttribute("aria-invalid", "false");
-    });
-  });
-
-  describe("再送のエラー", () => {
-    it("再送のエラーを再送の欄に表示する", () => {
-      // Given
-
-      // When
-      const form = createForm({ resendError: "再送のエラー" });
-      renderStep(form);
-
-      // Then
-      expect(screen.getByText("再送のエラー")).toBeInTheDocument();
     });
   });
 
@@ -300,6 +278,20 @@ describe("OtpCodeStep", () => {
   });
 
   describe("再送ボタンの表示", () => {
+    it("再送待機中は、再送ボタンを押せなくし、スピナーは出さない", () => {
+      // Given
+
+      // When
+      renderStep(createForm({ resendCooldown: 30 }));
+
+      // Then
+      const button = screen.getByRole("button", {
+        name: authText("otpResendWait", { seconds: "30" }),
+      });
+      expect(button).toBeDisabled();
+      expect(button.querySelector("svg")).toBeNull();
+    });
+
     it("クールダウンの境界（0/1秒）で、1秒のみ残り秒数を表示する", () => {
       // Given
 

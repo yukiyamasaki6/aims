@@ -35,7 +35,7 @@ describe("削除の段階", () => {
     const flow = initialDeleteAccountFlow;
     // Then
     expect(flow).toMatchObject({
-      step: "confirmation",
+      step: "email",
       userId: null,
       email: "",
       pending: null,
@@ -51,7 +51,7 @@ describe("削除の段階", () => {
       known: null,
     });
     expect(send.state).toMatchObject({
-      step: "confirmation",
+      step: "email",
       pending: "send",
     });
   });
@@ -62,7 +62,7 @@ describe("削除の段階", () => {
     // Then
     expect(send.request).toBeNull();
     expect(send.state).toMatchObject({
-      step: "confirmation",
+      step: "email",
       awaitingCheck: true,
       pending: "send",
     });
@@ -150,7 +150,7 @@ describe("削除の段階", () => {
     // Then
     expect(send.request).toBeNull();
     expect(send.state).toMatchObject({
-      step: "confirmation",
+      step: "email",
       error: "offline",
       pending: null,
     });
@@ -163,19 +163,6 @@ describe("削除の段階", () => {
     expect(next.request).toBeNull();
     expect(next.state).toMatchObject({ pending: "send" });
   });
-  it("再送待機の60秒が過ぎる前の再送は開始せず、コード入力のまま再送の不備を持つ", () => {
-    // Given
-    const early = deleteAccountReducer(entering, {
-      type: "captchaChecked",
-      token: "resend-check",
-    });
-    // When
-    const send = beginDeleteCodeSend(early, false);
-    // Then
-    expect(send.request).toBeNull();
-    expect(send.state.step).toBe("code");
-    expect(send.state.fieldErrors.resend).toBeDefined();
-  });
   it.each(["refused", "failed"] as const)(
     "意思確認での送信が%sで終わると、意思確認に留まり、その理由を持ち、処理中を解く",
     (type) => {
@@ -187,14 +174,14 @@ describe("削除の段階", () => {
       });
       // Then
       expect(next).toMatchObject({
-        step: "confirmation",
+        step: "email",
         userId: null,
         pending: null,
         error: "rate_limited",
       });
     },
   );
-  it.each(["code_expired", "rate_limited", "unreachable"] as const)(
+  it.each(["rate_limited", "unreachable"] as const)(
     "コード入力でのコード確認が%sで終わると、意思確認へ戻らずコード入力に留まり、その理由を持ち、処理中を解く",
     (kind) => {
       // Given
@@ -234,7 +221,7 @@ describe("削除の段階", () => {
     const next = deleteAccountReducer(failed, { type: "emailStepReturned" });
     // Then
     expect(next).toMatchObject({
-      step: "confirmation",
+      step: "email",
       captchaToken: null,
       error: null,
       fieldErrors: {},
@@ -255,33 +242,6 @@ describe("削除の段階", () => {
     // Then
     expect(next).toEqual(verifying);
   });
-  it("再送待機中に戻った意思確認での送信は開始せず、意思確認のまま再送待機の不備を持ち、待機が過ぎると送付済みの対象で開始できる", () => {
-    // Given
-    const returned = deleteAccountReducer(entering, {
-      type: "emailStepReturned",
-    });
-    // When
-    const early = beginDeleteCodeSend(
-      deleteAccountReducer(returned, {
-        type: "captchaChecked",
-        token: "resend-check",
-      }),
-      false,
-    );
-    const late = beginDeleteCodeSend(afterResendWait(returned), false);
-    // Then
-    expect(early.request).toBeNull();
-    expect(early.state).toMatchObject({
-      step: "confirmation",
-      pending: null,
-    });
-    expect(early.state.fieldErrors.resend).toBeDefined();
-    expect(late.request).toEqual({
-      captchaToken: "resend-check",
-      known: { userId: "user-1", email: "archer@example.test" },
-    });
-    expect(late.state).toMatchObject({ step: "confirmation", pending: "send" });
-  });
   it.each(["soleTeamAdmin", "other"] as const)(
     "確認に成功した後の失敗(%s)では、処理中でも意思確認へ戻り、失敗の種類を持ち、処理中を解き、トークンを破棄し、対象とメールと再送待機を保つ",
     (failure) => {
@@ -300,7 +260,7 @@ describe("削除の段階", () => {
       });
       // Then
       expect(next).toMatchObject({
-        step: "confirmation",
+        step: "email",
         error: failure,
         pending: null,
         captchaToken: null,

@@ -224,8 +224,7 @@ async function sendEmailCode(
   try {
     const { email, ...options } = request;
     const { error } = await auth().signInWithOtp({ email, options });
-    if (!error || (!options.shouldCreateUser && error.code === "otp_disabled"))
-      return { kind: "accepted" };
+    if (!error) return { kind: "accepted" };
     // 登録を許す送付(サインインの統合入口)で、Googleの手段にだけ残るアドレスは、認証サービスが422 `user_already_exists`を返す。
     // 削除の再確認(shouldCreateUser: false)とメール変更には足さない。
     if (options.shouldCreateUser && error.code === "user_already_exists") {

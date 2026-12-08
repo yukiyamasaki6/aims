@@ -49,11 +49,16 @@ async function deleteWithNewCode(page: Page, email: string) {
   const previous = await mailIds(email);
   await page.getByRole("button", { name: t("deleteAccountSubmit") }).click();
   await expect(page.getByPlaceholder(t("otpCodePlaceholder"))).toBeVisible();
-  // コードを確認するまでは削除されず、設定パネルに留まる。
+  // コードを確認するまでは削除されず、設定パネルに留まる。誤ったコードでは、理由がコード欄の直下に出る。
   await expect(page).toHaveURL(/#settings\/account\/delete-account$/);
-  await page
-    .getByPlaceholder(t("otpCodePlaceholder"))
-    .fill(await getOtpCodeFromMailpit(email, previous));
+  const code = page.getByPlaceholder(t("otpCodePlaceholder"));
+  await code.fill("000000");
+  await page.getByRole("button", { name: t("deleteAccountVerify") }).click();
+  await expect(code).toHaveAccessibleDescription(
+    t("fieldError.code.expiredOrInvalid"),
+  );
+  await expect(page).toHaveURL(/#settings\/account\/delete-account$/);
+  await code.fill(await getOtpCodeFromMailpit(email, previous));
   await page.getByRole("button", { name: t("deleteAccountVerify") }).click();
   await expect(page).toHaveURL(/\/signin$/);
 }

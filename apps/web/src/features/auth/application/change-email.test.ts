@@ -570,7 +570,6 @@ describe("メールアドレス変更の手続き", () => {
     });
 
     it.each([
-      ["待ち時間が残っている", { resendCooldown: 30 }, false],
       ["チェックが未完了", { captchaToken: null }, false],
       ["オフライン", {}, true],
     ] as const)("%sなら、再送を頼まない", async (_name, overrides, offline) => {

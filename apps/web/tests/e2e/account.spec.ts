@@ -549,9 +549,45 @@ test.describe("サインインする", () => {
       .getByRole("button", { name: authText("otpVerify"), exact: true })
       .click();
     await expect(
-      page.getByText(authText("failure.code_expired")),
-    ).toBeVisible();
+      page.getByPlaceholder(authText("otpCodePlaceholder")),
+    ).toHaveAccessibleDescription(authText("fieldError.code.expiredOrInvalid"));
     await expect(page).toHaveURL(/\/signin$/);
+  });
+
+  test("チェックの完了前に「メールで続ける」を押しても、チェックが終わるとそのままコード入力へ進み、再送は待ちの間は押せない", async ({
+    page,
+  }) => {
+    // 1つ目のウィジェットのトークンを止めて、チェックが終わる前に押す。
+    await page.addInitScript(() => {
+      Object.assign(window, { e2eTurnstileFailFromCall: 1 });
+    });
+    await page.goto("/signin");
+    await waitForHydration(page);
+    await page
+      .getByPlaceholder(authText("emailPlaceholder"))
+      .fill(`check-wait-${randomUUID()}@aims.test`);
+    const submit = page.getByRole("button", {
+      name: authText("emailContinue"),
+    });
+    await submit.click();
+    await expect(submit).toBeDisabled();
+
+    // チェックが終わると、押し直さずにコード入力へ進む。
+    await page.evaluate(() =>
+      (
+        window as unknown as { e2eTurnstileRelease(): void }
+      ).e2eTurnstileRelease(),
+    );
+    await expect(
+      page.getByPlaceholder(authText("otpCodePlaceholder")),
+    ).toBeVisible();
+
+    // 再送は、待ちの間は押せず、スピナーを出さない。
+    const resend = page.getByRole("button", {
+      name: new RegExp(`^${authText("otpResend")}`),
+    });
+    await expect(resend).toBeDisabled();
+    await expect(resend.locator("svg")).toHaveCount(0);
   });
 });
 

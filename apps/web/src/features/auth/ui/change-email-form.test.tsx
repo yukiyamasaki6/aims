@@ -575,14 +575,13 @@ describe("メールアドレス変更画面の部品", () => {
         await screen.findByText(authText("changeEmailDone"));
       }
 
-      it("見出しと戻ると、状態の領域の完了の文言が出て、現在のメールアドレス、入力欄、コード欄、確認と再送の操作は描かれず、画面に留まり、待機の刻みも続かない", async () => {
+      it("見出しと戻ると、状態の領域の完了の文言が出て、現在のメールアドレス、入力欄、コード欄、確認と再送の操作は描かれず、画面に留まる", async () => {
         // Given
-        const { authenticator, clock } = setup();
+        const { authenticator } = setup();
         const user = userEvent.setup();
 
         // When
         await complete(user, authenticator);
-        act(() => clock.advance(5000));
 
         // Then
         expect(screen.getByRole("status")).toHaveTextContent(
@@ -598,7 +597,6 @@ describe("メールアドレス変更画面の部品", () => {
             authText("changeEmailCurrent", { email: newEmail }),
           ),
         ).toBeNull();
-        expect(clock.pendingCount()).toBe(0);
       });
 
       it("戻るはヘッダーのボタンだけで、本文に戻るのボタンは無く、入力段階にもコード確認にも戻らない", async () => {

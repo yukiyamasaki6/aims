@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { type CheckWaiting, isCaptchaCompleted } from "../domain/captcha-token";
+import type { CheckWaiting } from "../domain/captcha-token";
 
 // セキュリティチェックを待つ送信を、トークンの到着で再開するフック(UIの副作用)。
 // 待ちの状態と判定は集約が持ち、待ちの上限(追加チェックの表示中を除く)は、チェックの部品が数える。
@@ -24,7 +24,7 @@ export function useCheckWait<Input>({
   useEffect(() => {
     latestResume.current = resume;
   });
-  const completed = isCaptchaCompleted(captchaToken);
+  const completed = captchaToken !== null;
 
   useEffect(() => {
     if (!awaitingCheck || !completed) return;

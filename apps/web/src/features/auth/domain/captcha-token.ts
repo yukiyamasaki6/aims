@@ -5,10 +5,6 @@ export type CaptchaError = "incomplete";
 // チェックの待ちの上限(ミリ秒)。追加チェックが表示されていない間に、トークンも失敗の通知も無いまま、この時間が過ぎたら待ちを打ち切る。計測に基づく値ではない。
 export const CHECK_WAIT_LIMIT_MS = 10_000;
 
-export function isCaptchaCompleted(token: string | null): token is string {
-  return token !== null && token !== "";
-}
-
 // チェックの待ちを持つ集約の状態。
 // awaitingCheck: チェック未完了のまま押された操作が、トークンを待っている(実行中のまま)。
 export type CheckWaiting = {
@@ -46,7 +42,7 @@ export function applyCheckedToken<F extends CheckWaiting>(
   flow: F,
   token: string | null,
 ): F {
-  return isCaptchaCompleted(token)
+  return token !== null
     ? {
         ...flow,
         captchaToken: token,

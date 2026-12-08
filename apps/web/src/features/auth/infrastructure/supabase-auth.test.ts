@@ -1128,23 +1128,9 @@ describe("標準メールOTPのアダプター", () => {
       });
     },
   );
-  it("未登録拒否だけを送付受理へ写す", async () => {
-    // Given
-    const { service, auth } = setup();
-    auth.signInWithOtp.mockResolvedValue({
-      error: new AuthApiError("disabled", 400, "otp_disabled"),
-    });
-    // When
-    const result = await service.sendCode({
-      email: "archer@example.test",
-      captchaToken: "check",
-      shouldCreateUser: false,
-    });
-    // Then
-    expect(result).toEqual({ kind: "accepted" });
-  });
   it.each([
     [new AuthApiError("expired", 403, "otp_expired"), "code_expired"],
+    [new AuthApiError("disabled", 400, "otp_disabled"), "other"],
     [rateLimited, "rate_limited"],
     [new AuthApiError("captcha", 400, "captcha_failed"), "captcha_failed"],
     [connectionLost, "unreachable"],

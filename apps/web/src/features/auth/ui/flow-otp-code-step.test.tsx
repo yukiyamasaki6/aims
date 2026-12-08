@@ -31,7 +31,6 @@ type State = Props["screen"]["state"];
 function createStep(state: Partial<State> = {}) {
   const dispatch = vi.fn();
   const props = {
-    idPrefix: "test",
     email: "archer@example.test",
     screen: {
       state: {
@@ -78,26 +77,23 @@ describe("FlowOtpCodeStep", () => {
       ).toBeInTheDocument();
     });
 
-    it("流れの失敗とコード・再送の不備を、それぞれの文言で描く", () => {
+    it("流れの失敗とコードの不備を、それぞれの文言で描き、コードの不備はコード欄と結びつける", () => {
       // Given
 
       // When
       const { props } = createStep({
-        error: "code_expired",
-        fieldErrors: { code: "required", resend: "cooldown" },
+        error: "unreachable",
+        fieldErrors: { code: "expiredOrInvalid" },
       });
       renderStep(props);
 
       // Then
       expect(
-        screen.getByText(authText("failure.code_expired")),
+        screen.getByText(authText("failure.unreachable")),
       ).toBeInTheDocument();
-      expect(
-        screen.getByText(authText("fieldError.code.required")),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText(authText("fieldError.resend.cooldown")),
-      ).toBeInTheDocument();
+      expect(codeInput()).toHaveAccessibleDescription(
+        authText("fieldError.code.expiredOrInvalid"),
+      );
     });
 
     it("流れの再送待機の残り秒数を、再送ボタンに描く", () => {

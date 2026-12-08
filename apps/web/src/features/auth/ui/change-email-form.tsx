@@ -136,7 +136,6 @@ function CodeStep({
   checkProps: ReturnType<typeof useCheckWait>["checkProps"];
 }) {
   const t = useTranslations("auth");
-  const texts = useAuthTexts();
   const busy = flow.pending !== null;
   return (
     <>
@@ -171,7 +170,6 @@ function CodeStep({
               : "verify"
         }
         resendCooldown={flow.resendCooldown}
-        resendError={texts.fieldError("resend", flow.fieldErrors.resend)}
         onResend={onResend}
       />
     </>

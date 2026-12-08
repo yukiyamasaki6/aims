@@ -261,8 +261,10 @@ test("コード確認で再送の待機を過ぎて再送すると、新しい�
     name: new RegExp(`^${authText("otpResend")}`),
   });
   await waitForTurnstileToken(page, 1);
+  await expect(resendButton).toBeDisabled();
   await fastForwardResendCooldown(page);
   await expect(resendButton).toHaveText(authText("otpResend"));
+  await expect(resendButton).toBeEnabled();
   // ブラウザ時計の早送りはAuthの送信間隔を進めないため、送信時刻の記録を戻して実時間の経過の代わりにする。
   await resetOtpSendInterval(addresses.current);
   previousMail.set(addresses.current, await mailIds(addresses.current));

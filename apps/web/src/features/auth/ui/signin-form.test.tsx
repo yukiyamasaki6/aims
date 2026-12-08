@@ -45,12 +45,13 @@ function setup(options: { search?: string; offline?: boolean } = {}) {
   };
   const googleAuthenticator = createFakeGoogleSignInAuthenticator();
   const pageReplace = { replace: vi.fn() };
+  const clock = createManualClock();
   const address = createFakePageAddress(options.search ?? "");
   const connectivity = createFakeConnectivity(options.offline ?? false);
   const signIn = createSignIn({
     authenticator,
     pageReplace,
-    clock: createManualClock(),
+    clock,
     connectivity,
   });
   const googleSignIn = createGoogleSignIn({
@@ -69,7 +70,13 @@ function setup(options: { search?: string; offline?: boolean } = {}) {
       />,
       { wrapper: IntlTestProvider },
     );
-  return { authenticator, googleAuthenticator, pageReplace, render: render_ };
+  return {
+    authenticator,
+    googleAuthenticator,
+    pageReplace,
+    clock,
+    render: render_,
+  };
 }
 
 function googleButton() {
@@ -267,4 +274,183 @@ describe("SignInForm", () => {
       expect(googleButton()).toBeEnabled();
     });
   });
+});
+
+describe("SignInFormのメールのコード", () => {
+  it("メール入力に自動入力の属性を渡す", () => {
+    // Given
+    // When
+    setup().render();
+    // Then
+    expect(
+      screen.getByPlaceholderText(authText("emailPlaceholder")),
+    ).toHaveAttribute("autocomplete", "email");
+  });
+  it("メールを送るとコード入力へ進む", async () => {
+    // Given
+    const h = setup();
+    h.render();
+    const user = userEvent.setup();
+    // When
+    await sendEmail(user);
+    // Then
+    expect(
+      screen.getByPlaceholderText(authText("otpCodePlaceholder")),
+    ).toBeVisible();
+    expect(h.authenticator.sendCode).toHaveBeenCalledExactlyOnceWith({
+      email: "archer@example.test",
+      captchaToken: "check",
+      shouldCreateUser: true,
+    });
+  });
+  it("コード欄のEnterから確認して遷移元へ戻る", async () => {
+    // Given
+    const h = setup();
+    h.render();
+    const user = userEvent.setup();
+    await sendEmail(user);
+    // When
+    await user.type(
+      screen.getByPlaceholderText(authText("otpCodePlaceholder")),
+      "123456{Enter}",
+    );
+    // Then
+    await waitFor(() =>
+      expect(h.pageReplace.replace).toHaveBeenCalledExactlyOnceWith(FROM),
+    );
+    expect(h.authenticator.verifyCode).toHaveBeenCalledExactlyOnceWith({
+      email: "archer@example.test",
+      code: "123456",
+    });
+  });
+  it("チェック待ちの送付は押下時のメールを保持する", async () => {
+    // Given
+    const h = setup();
+    h.render();
+    const user = userEvent.setup();
+    await user.type(
+      screen.getByPlaceholderText(authText("emailPlaceholder")),
+      "archer@example.test",
+    );
+    await user.click(
+      screen.getByRole("button", { name: authText("emailContinue") }),
+    );
+    // When
+    act(() => widget.onVerify?.("late-check"));
+    // Then
+    await screen.findByPlaceholderText(authText("otpCodePlaceholder"));
+    expect(h.authenticator.sendCode).toHaveBeenCalledExactlyOnceWith({
+      email: "archer@example.test",
+      captchaToken: "late-check",
+      shouldCreateUser: true,
+    });
+  });
+  it("戻るとメールと待機を残しコードを破棄する", async () => {
+    // Given
+    setup().render();
+    const user = userEvent.setup();
+    await sendEmail(user);
+    await user.type(
+      screen.getByPlaceholderText(authText("otpCodePlaceholder")),
+      "123",
+    );
+    // When
+    await user.click(screen.getByRole("button", { name: authText("back") }));
+    // Then
+    expect(
+      screen.getByPlaceholderText(authText("emailPlaceholder")),
+    ).toHaveValue("archer@example.test");
+    expect(
+      screen.queryByPlaceholderText(authText("otpCodePlaceholder")),
+    ).toBeNull();
+    expect(
+      screen.getByText(authText("otpResendWait", { seconds: "60" })),
+    ).toBeVisible();
+  });
+  it("コードの誤りと期限切れは、コード入力と値を保って、理由をコード欄の直下に示す", async () => {
+    // Given
+    const h = setup();
+    h.render();
+    const user = userEvent.setup();
+    await sendEmail(user);
+    h.authenticator.verifyCode.mockResolvedValue({
+      kind: "failed",
+      failure: { kind: "code_expired" },
+    });
+    await user.type(
+      screen.getByPlaceholderText(authText("otpCodePlaceholder")),
+      "000000",
+    );
+    // When
+    await user.click(
+      screen.getByRole("button", { name: authText("otpVerify") }),
+    );
+    // Then
+    const input = screen.getByPlaceholderText(authText("otpCodePlaceholder"));
+    await waitFor(() =>
+      expect(input).toHaveAccessibleDescription(
+        authText("fieldError.code.expiredOrInvalid"),
+      ),
+    );
+    expect(input).toHaveValue("000000");
+    expect(h.pageReplace.replace).not.toHaveBeenCalled();
+  });
+});
+
+it("送付成功から60秒の1ms前は再送を押せず、ちょうどから再送してコードを消す", async () => {
+  // Given
+  const h = setup();
+  h.render();
+  const user = userEvent.setup();
+  await sendEmail(user);
+  await user.type(
+    screen.getByPlaceholderText(authText("otpCodePlaceholder")),
+    "123",
+  );
+  act(() => widget.onVerify?.("resend-check"));
+  for (let second = 0; second < 59; second += 1)
+    await act(() => h.clock.advanceAsync(1000));
+  // When
+  await act(() => h.clock.advanceAsync(999));
+  const before = screen
+    .getByRole("button", {
+      name: authText("otpResendWait", { seconds: "1" }),
+    })
+    .hasAttribute("disabled");
+  await act(() => h.clock.advanceAsync(1));
+  await user.click(screen.getByRole("button", { name: authText("otpResend") }));
+  const at = h.authenticator.sendCode.mock.calls.length;
+  await act(() => h.clock.advanceAsync(1));
+  // Then
+  expect(before).toBe(true);
+  expect(at).toBe(2);
+  expect(h.authenticator.sendCode).toHaveBeenLastCalledWith({
+    email: "archer@example.test",
+    captchaToken: "resend-check",
+    shouldCreateUser: true,
+  });
+  expect(
+    screen.getByPlaceholderText(authText("otpCodePlaceholder")),
+  ).toHaveValue("");
+});
+
+it("コードの入力から戻り、待機が終わると送付ボタンが「メールで続ける」に戻る", async () => {
+  // Given
+  const h = setup();
+  h.render();
+  const user = userEvent.setup();
+  await sendEmail(user);
+  await user.click(screen.getByRole("button", { name: authText("back") }));
+
+  // When
+  for (let second = 0; second < 60; second += 1)
+    await act(() => h.clock.advanceAsync(1000));
+
+  // Then
+  expect(
+    screen.getByRole("button", { name: authText("emailContinue") }),
+  ).toBeVisible();
+  expect(
+    screen.queryByText(authText("otpResendWait", { seconds: "1" })),
+  ).toBeNull();
 });

@@ -37,6 +37,7 @@ export const authMessages = {
       },
       code: {
         required: "認証コードを入力してください。",
+        expiredOrInvalid: "認証コードが正しくないか、有効期限が切れています。",
       },
       currentCode: {
         required: "変更前のメールアドレスの認証コードを入力してください。",
@@ -45,10 +46,6 @@ export const authMessages = {
       newCode: {
         required: "変更後のメールアドレスの認証コードを入力してください。",
         expiredOrInvalid: "認証コードが正しくないか、有効期限が切れています。",
-      },
-      resend: {
-        cooldown:
-          "再送はクールダウン中です。しばらくしてから再度お試しください。",
       },
     } satisfies {
       [Field in keyof FieldErrorKinds]: Record<FieldErrorKinds[Field], string>;

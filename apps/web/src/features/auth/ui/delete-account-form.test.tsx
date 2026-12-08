@@ -346,7 +346,7 @@ describe("削除画面のコード入力", () => {
     // 失敗は赤、案内は通常色で描き分ける。失敗の色の指定を持つことで区別する。
     expect(message).toHaveClass("text-destructive");
     expect(noticeIsShown()).toBe(true);
-    expect(resendWaitButton(60)).toBeEnabled();
+    expect(resendWaitButton(60)).toBeDisabled();
     expect(
       screen.queryByPlaceholderText(authText("otpCodePlaceholder")),
     ).toBeNull();
@@ -465,7 +465,7 @@ describe("削除画面のコード入力の本文の「戻る」と再送待機�
     expect(noticeIsShown()).toBe(true);
     expect(screen.queryByText(authText("failure.code_expired"))).toBeNull();
   });
-  it("再送待機中に戻った意思確認のボタンは、残り秒数つきの「再送」の文言で押せる状態であり、待機が0になると「アカウントを削除」になる", async () => {
+  it("再送待機中に戻った意思確認のボタンは、残り秒数つきの「再送」の文言で押せず、待機が0になると「アカウントを削除」になって押せる", async () => {
     // Given
     const h = setup();
     const user = userEvent.setup();
@@ -478,28 +478,12 @@ describe("削除画面のコード入力の本文の「戻る」と再送待機�
     // When
     await act(() => h.clock.advanceAsync(1000));
     // Then
-    expect(waiting).toBe(false);
-    expect(last).toBe(false);
+    expect(waiting).toBe(true);
+    expect(last).toBe(true);
     expect(submitButton()).toBeEnabled();
     expect(within(screen.getByRole("main")).getAllByRole("button")).toEqual([
       submitButton(),
     ]);
-  });
-  it("再送待機中に意思確認のボタンを押すと、送信せず、再送待機の失敗を表示する", async () => {
-    // Given
-    const h = setup();
-    const user = userEvent.setup();
-    await enterCode(user);
-    await user.click(bodyBackButton());
-    act(() => widget.onVerify?.("resend-check"));
-    // When
-    await user.click(resendWaitButton(60));
-    // Then
-    const message = screen.getByText(authText("fieldError.resend.cooldown"));
-    expect(message).toBeVisible();
-    expect(h.authenticator.sendCode).toHaveBeenCalledOnce();
-    expect(h.account.delete).not.toHaveBeenCalled();
-    expect(noticeIsShown()).toBe(true);
   });
   it("本文の「戻る」で戻った後、再送待機の60秒とチェックの取り直しの後に「アカウントを削除」を押すと、同じ現在メールへ送り直し、空のコード欄のコード入力へ進む", async () => {
     // Given

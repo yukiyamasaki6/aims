@@ -2,17 +2,20 @@ import {
   decrementResendCooldown,
   RESEND_COOLDOWN_SECONDS,
   validateAuthCode,
-  validateResendWait,
 } from "./auth-code";
 import type { AuthFailure, AuthFailureKind } from "./auth-failure";
 import {
   applyCheckedToken,
   applyCheckWaitReleased,
   type CheckEvent,
-  isCaptchaCompleted,
 } from "./captcha-token";
 import { validateEmail } from "./email-address";
-import type { FieldErrors, Start } from "./flow";
+import {
+  beginCheckedOperation,
+  beginOperation,
+  type FieldErrors,
+  type Start,
+} from "./flow";
 
 // メールアドレス変更の流れ。入力の段階とコード確認の段階、実行中の操作、確認できたコード、再送の待ち時間、
 // セキュリティチェックのトークンと、操作の開始の可否と入力の検証の順序、失敗の後の状態、トークンの消費、完了の状態を守る集約。
@@ -37,7 +40,7 @@ export type ChangeEmailFlow = {
   // チェック未完了のまま押され、実行中の操作がトークンを待っている。
   readonly awaitingCheck: boolean;
   readonly resendCooldown: number;
-  readonly fieldErrors: FieldErrors<"email" | "captcha" | "resend" | CodeField>;
+  readonly fieldErrors: FieldErrors<"email" | "captcha" | CodeField>;
   readonly error: AuthFailureKind | null;
   // 変更が完了したか。終わりの状態で、入力の段階には戻らない。
   readonly completed: boolean;
@@ -62,63 +65,12 @@ export const initialChangeEmailFlow: ChangeEmailFlow = {
   generation: 0,
 };
 
-type FieldErrorSet = ChangeEmailFlow["fieldErrors"];
-
-// 入力の検証の結果。不備があれば欄ごとのエラー、無ければ認証サービスへ頼む内容。
-type Checked<Request> =
-  | { readonly ok: false; readonly fieldErrors: FieldErrorSet }
-  | { readonly ok: true; readonly request: Request };
-
-// 開始の命令。判定の順序は、実行中(待ち以外) → 入力の判定 → オフラインの判定 → チェックの判定(チェックを要する操作だけ)。
-// 実行中の操作が無いか、同じ操作がチェックを待っているときだけ開始できる。待ちの間は、トークンが無い再押下では何も変えず、トークンが届いた後の開始は通常の開始と同じに進む。
-// 画面は現在の段階の操作だけを描くため、段階は検査しない。
-// 入力の不備は、検査できる全てを示す。
-// 入力に不備が無くオフラインなら、通信もトークンの消費もせず、オフラインを示す(チェックの状態によらず、待たない)。
-// 入力に不備もオフラインも無いとき、チェックが完了なら操作を実行中にして依頼を返し、未完了(失敗の後を含む)なら依頼を返さず、操作を実行中の待ちにする。
-// 開始では以前のエラーを消す(4操作で同じ)。
-// 実行中の間はエラーを持たない。
-function begin<Request>(
-  flow: ChangeEmailFlow,
-  operation: Operation,
-  offline: boolean,
-  requiresCheck: boolean,
-  check: () => Checked<Request>,
-): Start<ChangeEmailFlow, Request> {
-  const waiting = requiresCheck && !isCaptchaCompleted(flow.captchaToken);
-  const resuming = flow.awaitingCheck && flow.pending === operation;
-  if (flow.pending !== null && (!resuming || waiting)) {
-    return { state: flow, request: null };
-  }
-  const idle = { ...flow, pending: null, awaitingCheck: false };
-  const checked = check();
-  if (!checked.ok) {
-    return {
-      state: {
-        ...idle,
-        error: null,
-        fieldErrors: checked.fieldErrors,
-      },
-      request: null,
-    };
-  }
-  if (offline) {
-    return {
-      state: { ...idle, error: "offline", fieldErrors: {} },
-      request: null,
-    };
-  }
-  const running = { ...idle, error: null, fieldErrors: {}, pending: operation };
-  return waiting
-    ? { state: { ...running, awaitingCheck: true }, request: null }
-    : { state: running, request: checked.request };
-}
-
 // 新しいメールアドレスの要求。送るのは新しいメールアドレスだけで、同じアドレスかどうかは認証サービスの応答で判定する。
 export function beginRequestEmailChange(
   flow: ChangeEmailFlow,
   input: { email: string; offline: boolean },
 ): Start<ChangeEmailFlow, { newEmail: string }> {
-  return begin(flow, "request", input.offline, false, () => {
+  return beginOperation(flow, "request", input.offline, () => {
     const email = validateEmail(input.email);
     if (email) return { ok: false, fieldErrors: { email } };
     return { ok: true, request: { newEmail: input.email } };
@@ -137,7 +89,7 @@ const CODE_FIELDS: readonly CodeField[] = ["currentCode", "newCode"];
 // コードの確認。入力の値が確認できた値と同じ欄は呼ばず、値を変えた欄は新しい入力として、変更前、変更後の順に確認する依頼にする。
 // 送信前に見るのは未入力だけで、桁数と正しさは認証サービスに任せる。どちらかの欄が未入力なら、未入力の欄ごとに示し、どの欄も確認しない。
 // コードは、その欄のメールアドレス(変更前の欄は現在、変更後の欄は新しいメールアドレス)を付けて確認する。
-// 確認する欄が無いとき、メールアドレスを持たない状態(コード確認の段階の前)では開始しない。
+// メールアドレスを持たない状態(コード確認の段階の前)では開始しない。
 export function beginConfirmEmailChange(
   flow: ChangeEmailFlow,
   input: { codes: { readonly [F in CodeField]: string }; offline: boolean },
@@ -146,11 +98,11 @@ export function beginConfirmEmailChange(
   const targets = CODE_FIELDS.filter(
     (field) => input.codes[field] !== flow.confirmedCodes[field],
   );
-  if (currentEmail === null || newEmail === null || targets.length === 0) {
+  if (currentEmail === null || newEmail === null) {
     return { state: flow, request: null };
   }
   const emails = { currentCode: currentEmail, newCode: newEmail };
-  return begin(flow, "confirm", input.offline, false, () => {
+  return beginOperation(flow, "confirm", input.offline, () => {
     const missing = CODE_FIELDS.filter((field) =>
       validateAuthCode(input.codes[field]),
     );
@@ -173,23 +125,18 @@ export function beginConfirmEmailChange(
   });
 }
 
-// コードの再送。待ち時間に不備が無く、オフラインでなく、セキュリティチェックが完了していれば送れる。
+// コードの再送。オフラインでなく、セキュリティチェックが完了していれば送れる。再送の待ちの間は、画面が操作を押せなくする。
 // 再送は、現在のメールアドレスを付けて頼む(新しいメールアドレスを付けると、認証サービスは何も送らず成功を返す)。
 export function beginResendEmailChangeCode(
   flow: ChangeEmailFlow,
   input: { offline: boolean },
 ): Start<ChangeEmailFlow, { email: string; captchaToken: string }> {
-  const { currentEmail, captchaToken } = flow;
+  const { currentEmail } = flow;
   if (currentEmail === null) return { state: flow, request: null };
-  return begin(flow, "resend", input.offline, true, () => {
-    const wait = validateResendWait(flow.resendCooldown);
-    if (wait) return { ok: false, fieldErrors: { resend: wait } };
-    // チェック未完了のとき、トークンは使われない(beginが送らない)。
-    return {
-      ok: true,
-      request: { email: currentEmail, captchaToken: captchaToken ?? "" },
-    };
-  });
+  return beginCheckedOperation(flow, "resend", input.offline, () => ({
+    ok: true,
+    request: { email: currentEmail },
+  }));
 }
 
 // 画面で起きた事実。開始の命令は含まない(begin*)。
@@ -279,13 +226,7 @@ function settle(flow: ChangeEmailFlow, event: Settlement): ChangeEmailFlow {
       };
     case "confirmed":
       return event.completed
-        ? {
-            ...flow,
-            captchaToken: null,
-            pending: null,
-            resendCooldown: 0,
-            completed: true,
-          }
+        ? { ...flow, pending: null, completed: true }
         : {
             ...flow,
             confirmedCodes: {

@@ -28,11 +28,8 @@ export function beginGoogleSignIn(
   return { state: { running: true, error: null }, request: true };
 }
 
-// 戻りの交換の開始。実行中なら開始しない。
-export function beginGoogleReturn(
-  flow: GoogleSignInFlow,
-): Start<GoogleSignInFlow, true> {
-  if (flow.running) return { state: flow, request: null };
+// 戻りの交換の開始。戻りの処理は画面の最初の効果で1回だけ呼ばれるため、常に開始する。
+export function beginGoogleReturn(): Start<GoogleSignInFlow, true> {
   return { state: { running: true, error: null }, request: true };
 }
 

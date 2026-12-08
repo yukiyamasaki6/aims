@@ -5,7 +5,6 @@ import {
   deleteAccountReducer,
   initialDeleteAccountFlow,
 } from "../domain/delete-account-flow";
-import type { CallResult } from "./call-result";
 import type {
   AccountDeletionResult,
   CurrentAccountResult,
@@ -76,7 +75,7 @@ describe("アカウント削除", () => {
     expect(h.authenticator.readCurrentAccount).not.toHaveBeenCalled();
     expect(h.authenticator.sendCode).not.toHaveBeenCalled();
     expect(h.view.observedState).toMatchObject({
-      step: "confirmation",
+      step: "email",
       pending: "send",
       awaitingCheck: true,
     });
@@ -170,7 +169,7 @@ describe("アカウント削除", () => {
     expect(h.account.delete).not.toHaveBeenCalled();
     expect(h.eraser.erase).not.toHaveBeenCalled();
     expect(h.view.observedState).toMatchObject({
-      step: "confirmation",
+      step: "email",
       error: "other",
       pending: null,
     });
@@ -185,7 +184,7 @@ describe("アカウント削除", () => {
     await h.deleteAccount.verifyCode({ code: "123456" }, h.view);
     // Then
     expect(h.view.observedState).toMatchObject({
-      step: "confirmation",
+      step: "email",
       error: "other",
       pending: null,
       userId: "user-1",
@@ -207,7 +206,7 @@ describe("アカウント削除", () => {
     await h.deleteAccount.verifyCode({ code: "123456" }, h.view);
     // Then
     expect(h.view.observedState).toMatchObject({
-      step: "confirmation",
+      step: "email",
       error: "soleTeamAdmin",
       pending: null,
       userId: "user-1",
@@ -219,9 +218,13 @@ describe("アカウント削除", () => {
     expect(h.page.replace).not.toHaveBeenCalled();
     expect(h.clock.pendingCount()).toBe(0);
   });
-  it.each(["code_expired", "rate_limited", "unreachable"] as const)(
+  it.each([
+    ["code_expired", { fieldErrors: { code: "expiredOrInvalid" } }],
+    ["rate_limited", { error: "rate_limited" }],
+    ["unreachable", { error: "unreachable" }],
+  ] as const)(
     "コード確認の%sでは削除せずコード段階を保つ",
-    async (kind) => {
+    async (kind, shown) => {
       // Given
       const h = setup();
       await sendOtp(h);
@@ -234,8 +237,8 @@ describe("アカウント削除", () => {
       // Then
       expect(h.view.observedState).toMatchObject({
         step: "code",
-        error: kind,
         pending: null,
+        ...shown,
       });
       expect(h.account.delete).not.toHaveBeenCalled();
       expect(h.eraser.erase).not.toHaveBeenCalled();
@@ -415,7 +418,7 @@ describe("対象の確認の失敗", () => {
     expect(h.account.delete).not.toHaveBeenCalled();
     expect(h.authenticator.readSession).toHaveBeenCalledWith({ refresh: true });
     expect(h.view.observedState).toMatchObject({
-      step: "confirmation",
+      step: "email",
       pending: null,
     });
   });
@@ -440,7 +443,7 @@ describe("対象の確認の失敗", () => {
       expect(h.authenticator.verifyCode).not.toHaveBeenCalled();
       expect(h.account.delete).not.toHaveBeenCalled();
       expect(h.view.observedState).toMatchObject({
-        step: operation === "send" ? "confirmation" : "code",
+        step: operation === "send" ? "email" : "code",
         error: "unreachable",
         pending: null,
       });
@@ -463,7 +466,7 @@ describe("対象の確認の失敗", () => {
     expect(h.account.delete).not.toHaveBeenCalled();
     expect(h.eraser.erase).not.toHaveBeenCalled();
     expect(h.view.observedState).toMatchObject({
-      step: "confirmation",
+      step: "email",
       error: "other",
       pending: null,
     });
@@ -483,7 +486,7 @@ describe("コード送付と確認の失敗・オフライン・離脱", () => {
     await h.deleteAccount.sendCode(h.view);
     // Then
     expect(h.view.observedState).toMatchObject({
-      step: "confirmation",
+      step: "email",
       error: "rate_limited",
       pending: null,
     });
@@ -559,22 +562,6 @@ describe("コード送付と確認の失敗・オフライン・離脱", () => {
     await running;
     // Then
     expect(h.authenticator.sendCode).not.toHaveBeenCalled();
-  });
-  it("コード送付の応答を待つ間に画面を離れると遅い応答で段階を進めない", async () => {
-    // Given
-    const h = setup();
-    ready(h);
-    const response = Promise.withResolvers<CallResult>();
-    h.authenticator.sendCode.mockReturnValue(response.promise);
-    const running = h.deleteAccount.sendCode(h.view);
-    await vi.waitFor(() => expect(h.authenticator.sendCode).toHaveBeenCalled());
-    h.screen.mounted = false;
-    // When
-    response.resolve({ kind: "accepted" });
-    await running;
-    // Then
-    expect(h.view.observedState.step).toBe("confirmation");
-    expect(h.events.map(({ type }) => type)).not.toContain("codeSentTo");
   });
   it("削除応答待ちに離脱しても、成功確認後の消去と終了は進め、表示は更新しない", async () => {
     // Given

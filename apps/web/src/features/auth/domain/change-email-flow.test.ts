@@ -316,13 +316,6 @@ describe("beginConfirmEmailChange", () => {
 
   it.each([
     [
-      "呼ぶ欄が無い(2欄とも確認できたコードと同じ値)",
-      flowWith({
-        ...onCodeStep,
-        confirmedCodes: { currentCode: "111111", newCode: "222222" },
-      }),
-    ],
-    [
       "現在のメールアドレスを持たない",
       flowWith({ ...onCodeStep, currentEmail: null }),
     ],
@@ -444,7 +437,7 @@ describe("changeEmailReducer の確認の結果", () => {
     ["確認できたコードなし", noCodes],
     ["一方が確認できたコードを持つ", { currentCode: "111111", newCode: null }],
   ])(
-    "完了では(%s)、完了が真の終わりの状態になり、再送の待ちを止め、チェックのトークンを消し、実行中を解き、失敗も欄エラーも示さない",
+    "完了では(%s)、完了が真の終わりの状態になり、実行中を解き、失敗も欄エラーも示さない",
     (_name, confirmedCodes) => {
       // Given
       const confirming = flowWith({
@@ -467,8 +460,6 @@ describe("changeEmailReducer の確認の結果", () => {
       // Then
       expect(next).toMatchObject({
         completed: true,
-        resendCooldown: 0,
-        captchaToken: null,
         pending: null,
         error: null,
         fieldErrors: {},
@@ -558,28 +549,7 @@ describe("beginResendEmailChangeCode", () => {
 
   it.each([
     [
-      "待ち中でトークンありは、待機だけ",
-      { resendCooldown: 30 },
-      false,
-      { resend: "cooldown" },
-      null,
-    ],
-    [
-      "待ち中でトークン無しのオンラインは、チェックが待ちなら待機だけ",
-      { resendCooldown: 30, captchaToken: null },
-      false,
-      { resend: "cooldown" },
-      null,
-    ],
-    [
-      "待ち中のオフラインは、待機だけ(チェック未完了は示さない)",
-      { resendCooldown: 30, captchaToken: null },
-      true,
-      { resend: "cooldown" },
-      null,
-    ],
-    [
-      "待ちが明けたオフラインは、トークンの有無によらずoffline",
+      "オフラインは、トークンの有無によらずoffline",
       { captchaToken: null },
       true,
       {},

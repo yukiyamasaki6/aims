@@ -49,9 +49,8 @@ export function createGoogleSignIn({
   pageReplace: Pick<PageReplace, "replace">;
   connectivity: Pick<Connectivity, "isOffline">;
 }): GoogleSignIn {
-  // 表示中のときだけ、失敗を示す(離れた画面は表示しない)。
   function show(view: GoogleSignInView, failure: AuthFailure) {
-    if (view.isMounted()) view.dispatch({ type: "failed", failure });
+    view.dispatch({ type: "failed", failure });
   }
 
   return {
@@ -59,7 +58,7 @@ export function createGoogleSignIn({
       // 送信の直前に1回だけ読む(購読しない)。判定は集約が行う。
       const offline = connectivity.isOffline();
       if (!view.begin((flow) => beginGoogleSignIn(flow, { offline }))) return;
-      // 成功では、SDKがGoogleの画面へ移す。実行中は解除しない(bfcacheで戻ったときは画面が解く)。
+      // 成功では、SDKがGoogleの画面へ移す。実行中は解除しない(移る前の再押下で、確認用の値が別の開始のものに置き換わるため)。bfcacheで戻ったときは画面が解く。
       const failure = failureOf(
         await authenticator.startGoogleSignIn({ returnPath: input.returnPath }),
       );
@@ -78,7 +77,7 @@ export function createGoogleSignIn({
         show(view, GOOGLE_AUTH_FAILED);
         return;
       }
-      if (!view.begin(beginGoogleReturn)) return;
+      view.begin(beginGoogleReturn);
       const failure = failureOf(
         await authenticator.exchangeGoogleCode(googleReturn.code),
       );
