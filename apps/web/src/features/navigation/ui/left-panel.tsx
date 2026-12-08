@@ -112,7 +112,7 @@ function subscribeWide(onChange: () => void) {
   return () => query.removeEventListener("change", onChange);
 }
 
-// 幅768px以上か。サーバーと水和時はfalse。ドロワーの閉じ込めの有効判定だけに使う。
+// 幅768px以上か。サーバーと水和時はfalse。ドロワーが開いている間に本文を操作できなくし、Escで閉じるかの判定だけに使う。
 function useWide() {
   return useSyncExternalStore(
     subscribeWide,
@@ -134,9 +134,8 @@ function useDrawerEscape(active: boolean, onClose: () => void) {
 }
 
 // 設定パネルとの接点。入口が設定の経路の操作から渡す。
-// open: 設定パネルが開いているか。onOpen: 開く操作。
+// onOpen: 設定パネルを開く操作。
 type LeftPanelSettings = {
-  open: boolean;
   onOpen: () => void;
 };
 

@@ -50,12 +50,7 @@ export default function MainLayout() {
   // 設定パネルの入口はLeftPanelの外(兄弟)に描く。LeftPanelが本文領域に渡すメニューの文脈を受けず、項目の画面のヘッダーにメニューボタンを出さないため。
   return (
     <div className="flex h-full overflow-hidden">
-      <LeftPanel
-        settings={{
-          open: settings.view !== null,
-          onOpen: settings.open,
-        }}
-      >
+      <LeftPanel settings={{ onOpen: settings.open }}>
         <Page />
       </LeftPanel>
       <SettingsPanelEntry route={settings} />

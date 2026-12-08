@@ -27,7 +27,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
 
 let viewport: FakeViewport;
 
-// 既定は幅768px未満(ドロワーの閉じ込めが有効になりうる幅)。
+// 既定は幅768px未満(ドロワーが開いている間に本文を操作できなくし、Escで閉じる幅)。
 beforeEach(() => {
   nav.pathname = "/rounds";
   viewport = installFakeViewport();
@@ -48,7 +48,6 @@ function PanelWithFrame({
   return (
     <LeftPanel
       settings={{
-        open: false,
         onOpen: () => {},
         ...settings,
       }}
@@ -171,7 +170,7 @@ describe("LeftPanel", () => {
       // Given
       // When
       render(
-        <LeftPanel settings={{ open: false, onOpen: () => {} }}>
+        <LeftPanel settings={{ onOpen: () => {} }}>
           <p>本文</p>
         </LeftPanel>,
         { wrapper: IntlTestProvider },
@@ -310,7 +309,7 @@ describe("LeftPanel", () => {
     });
   });
 
-  describe("ドロワーの閉じ込め(幅768px未満)", () => {
+  describe("ドロワーが開いている間の本文とEsc(幅768px未満)", () => {
     const closers: [string, (user: User) => Promise<unknown>][] = [
       ["閉じるボタン", async (user) => user.click(drawerCloseButton())],
       ["背景", async (user) => user.click(drawerBackdrop())],
@@ -737,58 +736,5 @@ describe("LeftPanel", () => {
       expect(railCloseButton()).toBeInTheDocument();
       expect(openMenuButtons()).toHaveLength(1);
     });
-  });
-
-  describe("設定パネルが開いている間の現在のビュー", () => {
-    it.each([
-      ["/rounds", "leftPanelHome"],
-      ["/rounds/history", "leftPanelHistory"],
-      ["/teams", "leftPanelTeams"],
-    ] as const)(
-      "パスが%sのとき、表示中の画面の項目が現在のビューのままで、設定の項目はaria-currentを持たない",
-      (pathname, current) => {
-        // Given
-        nav.pathname = pathname;
-
-        // When
-        render(<PanelWithFrame settings={{ open: true }} />, {
-          wrapper: IntlTestProvider,
-        });
-
-        // Then
-        const currentLinks = screen.getAllByRole("link", { current: "page" });
-        expect(currentLinks.map((link) => link.textContent)).toEqual([
-          navigationText(current),
-          navigationText(current),
-        ]);
-        for (const link of screen.getAllByRole("link", {
-          name: navigationText("leftPanelSettings"),
-        }))
-          expect(link).not.toHaveAttribute("aria-current");
-      },
-    );
-
-    it.each(["/rounds", "/rounds/history", "/teams"])(
-      "パスが%sのとき、パネルを開閉しても現在のビューの項目が変わらない",
-      (pathname) => {
-        // Given
-        nav.pathname = pathname;
-        const currentTexts = () =>
-          screen
-            .getAllByRole("link", { current: "page" })
-            .map((link) => link.textContent);
-        const { rerender } = render(
-          <PanelWithFrame settings={{ open: true }} />,
-          { wrapper: IntlTestProvider },
-        );
-        const whileOpen = currentTexts();
-
-        // When
-        rerender(<PanelWithFrame settings={{ open: false }} />);
-
-        // Then
-        expect(currentTexts()).toEqual(whileOpen);
-      },
-    );
   });
 });
