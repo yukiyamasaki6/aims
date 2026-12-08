@@ -217,8 +217,8 @@ describe("RoundMenu", () => {
       expect(isCurrent()).toBe(false);
     });
 
-    // ほかの所有者がいなくなっていて拒否され、取り直しで項目が削除に替わった状態にする。
-    async function rejectAsSoleOwner(user: ReturnType<typeof userEvent.setup>) {
+    // 抜けるのに失敗し(ほかの所有者がいなくなっていた拒否を含む)、取り直しで項目が削除に替わった状態にする。
+    async function failToLeave(user: ReturnType<typeof userEvent.setup>) {
       const leaving = Promise.withResolvers<RoundMemberOutcome>();
       procedures.members.leave.mockReturnValue(leaving.promise);
       const { rerender } = render(<RoundMenu roundId="round-1" shared />);
@@ -233,33 +233,30 @@ describe("RoundMenu", () => {
       );
       await act(async () =>
         leaving.resolve({
-          write: {
-            status: "ok",
-            data: { applied: false, reason: "SOLE_OWNER" },
-          },
+          write: { status: "error" },
           refresh: { status: "ok", data: null },
         }),
       );
     }
 
-    it("ほかの所有者がいないと拒否された場合は、項目が削除に替わっても、確認を開いたまま理由を示す", async () => {
+    it("抜けるのに失敗した場合は、確認を開いたまま失敗を示す", async () => {
       // Given
       const user = userEvent.setup();
 
       // When
-      await rejectAsSoleOwner(user);
+      await failToLeave(user);
 
       // Then
       expect(
-        screen.getByText(roundsText("membersFailure.soleOwner")),
+        screen.getByText(roundsText("membersFailure.leaveFailed")),
       ).toBeInTheDocument();
       expect(screen.getByTestId("confirm-dialog-confirm")).toBeEnabled();
     });
 
-    it("理由を示した確認を閉じると、理由は消える", async () => {
+    it("失敗を示した確認を閉じると、失敗は消える", async () => {
       // Given
       const user = userEvent.setup();
-      await rejectAsSoleOwner(user);
+      await failToLeave(user);
 
       // When
       await user.click(screen.getByTestId("confirm-dialog-cancel"));
@@ -267,7 +264,7 @@ describe("RoundMenu", () => {
       // Then
       await waitFor(() =>
         expect(
-          screen.queryByText(roundsText("membersFailure.soleOwner")),
+          screen.queryByText(roundsText("membersFailure.leaveFailed")),
         ).toBeNull(),
       );
     });

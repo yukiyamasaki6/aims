@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import type { Locator, Page } from "@playwright/test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, test } from "../fixtures";
@@ -26,23 +25,7 @@ test.use({ storageState: { cookies: [], origins: [] } });
 const named = (shooterNumber: string, name: string) =>
   roundsText("shooterLabelNamed", { number: shooterNumber, name });
 
-// 要素の中心。寸法は、ドラッグで押す場所と離す場所を決めるためだけに使う。
-async function centerOf(target: Locator) {
-  const box = await target.boundingBox();
-  if (!box) throw new Error("Element to drag is not visible.");
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-}
-
-async function dragWithMouse(page: Page, source: Locator, target: Locator) {
-  const from = await centerOf(source);
-  const to = await centerOf(target);
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  await page.mouse.move(to.x, to.y, { steps: 10 });
-  await page.mouse.up();
-}
-
-test("所有者がチームの仲間と共有し、射手2の行へドラッグして割り当て、射手2を選んで記録すると、矢は射手2で保存され、再読み込み後にその矢のマスを押すと射手2に仲間の名前が出る", async ({
+test("所有者がチームの仲間と共有し、射手2の行の選択欄で仲間を選んで割り当て、射手2を選んで記録すると、矢は射手2で保存され、再読み込み後にその矢のマスを押すと射手2に仲間の名前が出る", async ({
   page,
 }) => {
   // 同じチームの2人と、自分の入力中のラウンドを用意して開く。
@@ -77,18 +60,16 @@ test("所有者がチームの仲間と共有し、射手2の行へドラッグ�
   await expect(page.getByTestId("round-share-dialog")).toHaveCount(0);
   await expect(page.getByTestId("round-members-add")).toBeVisible();
 
-  // 仲間のタグをマウスで射手2の行へ置く。
-  const tag = page
-    .getByTestId("owner-column")
-    .getByTestId("owner-tag")
-    .filter({ hasText: "鈴木" });
-  await expect(tag).toBeEnabled();
+  // 射手2の行の選択欄で仲間を選ぶ。
+  const slotSelect = page.getByTestId("shooter-slot-select-2");
+  await expect(slotSelect).toBeEnabled();
   const numbered = page.waitForResponse(
     "**/rest/v1/rpc/set_round_owner_number",
   );
-  await dragWithMouse(page, tag, page.getByTestId("shooter-slot-2"));
+  await slotSelect.click();
+  await page.getByRole("option", { name: "鈴木" }).click();
   expect((await numbered).ok()).toBe(true);
-  await expect(page.getByTestId("shooter-slot-2")).toContainText("鈴木");
+  await expect(slotSelect).toContainText("鈴木");
 
   // ダイアログを閉じて射手2を選び、点数を書く。
   await page.keyboard.press("Escape");

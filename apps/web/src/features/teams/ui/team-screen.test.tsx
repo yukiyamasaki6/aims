@@ -249,22 +249,31 @@ describe("TeamScreen", () => {
       expect(screen.queryAllByRole("button")).toEqual([]);
     });
 
-    it.each(["/teams/_", "/teams/abc"])(
-      "IDがUUIDでないパス(%s)は、問い合わせずに見つからないと表示する",
-      async (pathname) => {
-        // Given
-        nav.pathname = pathname;
-        const options = { teams: [teamWith("admin")] };
+    it("経路にIDが無ければ、問い合わせずに見つからないと表示する", async () => {
+      // Given
+      nav.pathname = "/teams/";
+      const options = { teams: [teamWith("admin")] };
 
-        // When
-        const rig = renderWithTeams(<TeamScreen />, options);
-        await settle();
+      // When
+      const rig = renderWithTeams(<TeamScreen />, options);
+      await settle();
 
-        // Then
-        expect(screen.getByText(t("notFound"))).toBeInTheDocument();
-        expect(rig.gateway.team).not.toHaveBeenCalled();
-      },
-    );
+      // Then
+      expect(screen.getByText(t("notFound"))).toBeInTheDocument();
+      expect(rig.gateway.team).not.toHaveBeenCalled();
+    });
+
+    it("IDの形は確かめず、経路の値で問い合わせる", async () => {
+      // Given
+      nav.pathname = "/teams/abc";
+
+      // When
+      const rig = renderWithTeams(<TeamScreen />);
+      await settle();
+
+      // Then
+      expect(rig.gateway.team).toHaveBeenCalledExactlyOnceWith("abc");
+    });
 
     it.each<[string, Arrange, string]>([
       [
@@ -1310,7 +1319,7 @@ describe("TeamScreen", () => {
     const copyName = "0123-4567-89AB";
     const withCode = { inviteCode: "0123456789AB" };
 
-    function stubClipboard(writeText: () => Promise<void> | undefined) {
+    function stubClipboard(writeText: () => Promise<void>) {
       const write = vi.fn(writeText);
       Object.defineProperty(navigator, "clipboard", {
         configurable: true,
@@ -1352,26 +1361,40 @@ describe("TeamScreen", () => {
       expect(write).toHaveBeenCalledTimes(1);
     });
 
-    it.each([
-      ["書き込みが拒否される", () => Promise.reject(new Error("拒否"))],
-      ["clipboardが無い", null],
-    ] as const)(
-      "%sときも、表示を足さず、例外を出さず、失敗の文言を出さない",
-      async (_name, write) => {
-        // Given
-        const user = userEvent.setup();
-        if (write) stubClipboard(write);
-        await show("admin", withCode);
+    // コピーできた印は、アイコンの緑である。
+    const copiedMark = () =>
+      button(copyName)
+        .querySelector("svg")
+        ?.classList.contains("text-green-600");
 
-        // When
-        await user.click(button(copyName));
-        await settle();
+    it("書き込めたら、コピーできた印を出す", async () => {
+      // Given
+      const user = userEvent.setup();
+      stubClipboard(async () => {});
+      await show("admin", withCode);
 
-        // Then
-        expect(screen.queryByRole("alert")).toBeNull();
-        expect(screen.getByText("0123-4567-89AB")).toBeInTheDocument();
-      },
-    );
+      // When
+      await user.click(button(copyName));
+      await settle();
+
+      // Then
+      expect(copiedMark()).toBe(true);
+    });
+
+    it("書き込みが拒否されたときは、コピーできた印も失敗の文言も出さない", async () => {
+      // Given
+      const user = userEvent.setup();
+      stubClipboard(() => Promise.reject(new Error("拒否")));
+      await show("admin", withCode);
+
+      // When
+      await user.click(button(copyName));
+      await settle();
+
+      // Then
+      expect(copiedMark()).toBe(false);
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
 
     it("ほかの操作の処理中も、コピーのボタンは押せてコピーする", async () => {
       // Given

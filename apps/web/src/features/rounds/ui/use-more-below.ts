@@ -13,7 +13,7 @@ export function useMoreBelow() {
   }, []);
   const ref = useCallback(
     (area: HTMLElement | null) => {
-      if (!area || typeof ResizeObserver === "undefined") return;
+      if (!area) return;
       const observer = new ResizeObserver(() => measure(area));
       for (const element of [area, ...area.children]) observer.observe(element);
       return () => observer.disconnect();

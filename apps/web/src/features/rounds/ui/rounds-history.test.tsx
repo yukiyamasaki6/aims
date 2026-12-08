@@ -4817,13 +4817,10 @@ describe("RoundsHistory", () => {
       expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
     });
 
-    it("抜けられないと、理由を確認に示し、取り直さない", async () => {
+    it("抜けるのに失敗すると、失敗を確認に示し、取り直さない", async () => {
       // Given
       procedures.members.leaveInPlace.mockResolvedValue({
-        write: {
-          status: "ok",
-          data: { applied: false, reason: "SOLE_OWNER" },
-        },
+        write: { status: "error" },
         refresh: { status: "ok", data: null },
       });
       const user = await openLeaveConfirm();
@@ -4833,7 +4830,7 @@ describe("RoundsHistory", () => {
 
       // Then
       expect(
-        await screen.findByText(roundsText("membersFailure.soleOwner")),
+        await screen.findByText(roundsText("membersFailure.leaveFailed")),
       ).toBeInTheDocument();
       expect(fake.store.loadList).toHaveBeenCalledTimes(1);
       expect(screen.getByText("午前練習")).toBeInTheDocument();

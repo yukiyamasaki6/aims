@@ -14,11 +14,19 @@ describe("teamIdOfPath", () => {
     expect(result).toBe(TEAM_ID);
   });
 
+  it("IDの形は確かめず、1つの区切りの値をそのまま読む", () => {
+    // Given
+
+    // When
+    const result = teamIdOfPath("/teams/abc");
+
+    // Then
+    expect(result).toBe("abc");
+  });
+
   it.each([
     "/teams",
-    "/teams/_",
-    "/teams/abc",
-    `/teams/${TEAM_ID}0`,
+    "/teams/",
     `/teams/${TEAM_ID}/`,
     `/teams/${TEAM_ID}/members`,
     `/rounds/${TEAM_ID}`,

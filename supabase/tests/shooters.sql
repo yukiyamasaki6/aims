@@ -1,12 +1,12 @@
 -- 射手の番号と、所有者の番号の変更を確認する。
 --   - 射手の番号は所有者、矢、矢の変更履歴、所有者の変更履歴のどれでも1〜4である。番号を持てる所有者はラウンドの中で1人である
 --   - 矢の番号は事前の登録を要らず、どの所有者も持たない番号でも記録できる
---   - set_round_owner_numberは、番号の形の拒否を認可と存在の確認より先に行い、効いた変更だけを所有者の変更履歴に記録し、矢を書き換えない
+--   - set_round_owner_numberは、範囲外の番号を表の制約で拒否し、効いた変更だけを所有者の変更履歴に記録し、矢を書き換えない
 -- 利用者ごとの可否、再送、5と拒否を含む一括はrpc_matrix.sql、追加と追加の取り消しはround_roles.sqlで固定している。
 
 begin;
 
-select plan(45);
+select plan(40);
 
 create temp table sh_id (alias text primary key, id uuid not null);
 insert into sh_id (alias, id) values
@@ -258,22 +258,18 @@ order by v.ord;
 select is(array[pg_temp.set_number('R', 'E', '''3'''), pg_temp.owners('R')], array['ok', 'A:1 B:2 E:3'], '番号の変更: 空きの番号3を結び付ける');
 select is(array[pg_temp.set_number('R', 'E', 'null'), pg_temp.owners('R')], array['ok', 'A:1 B:2 E:-'], '番号の変更: SQLのnullは番号を外す');
 select is(array[pg_temp.set_number('R', 'E', '''4'''), pg_temp.owners('R')], array['ok', 'A:1 B:2 E:4'], '番号の変更: 番号4を結び付ける');
-select is(array[pg_temp.set_number('R', 'E', '''null'''), pg_temp.owners('R')], array['ok', 'A:1 B:2 E:-'], '番号の変更: JSONのnullは番号を外す');
 
 insert into sh_state values ('before_invalid', pg_temp.owner_state());
-select is(pg_temp.set_number('R', 'E', v.value), 'PT422', '番号の変更: ' || v.name || 'はPT422で拒否する')
-from (values
-  (1, '番号0', '''0'''), (2, '番号5', '''5'''), (3, '番号2.5', '''2.5'''), (4, '番号2147483648', '''2147483648'''),
-  (5, '文字列の番号', '''"1"'''), (6, '真偽値の番号', '''true''')
-) as v (ord, name, value)
+select is(pg_temp.set_number('R', 'E', v.value), '23514', '番号の変更: ' || v.name || 'は表の制約(23514)で拒否する')
+from (values (1, '番号0', '0'), (2, '番号5', '5')) as v (ord, name, value)
 order by v.ord;
 select is(
   array[
-    pg_temp.code(format('select public.set_round_owner_number(null, %L, ''1'')', pg_temp.id('E'))),
-    pg_temp.code(format('select public.set_round_owner_number(%L, null, ''1'')', pg_temp.id('R')))
+    public.set_round_owner_number(null, pg_temp.id('E'), 1) ->> 'reason',
+    public.set_round_owner_number(pg_temp.id('R'), null, 1) ->> 'reason'
   ],
-  array['PT422', 'PT422'],
-  '番号の変更: ラウンドか利用者がnullならPT422で拒否する'
+  array['MISSING', 'NOT_OWNER'],
+  '番号の変更: ラウンドがnullなら無いラウンド、利用者がnullなら所有者でない結果にする'
 );
 select is(pg_temp.owner_state(), (select v from sh_state where n = 'before_invalid'), '番号の変更: 拒否した指定は、所有者と履歴を変えない');
 
@@ -282,7 +278,7 @@ select is(pg_temp.owner_state(), (select v from sh_state where n = 'before_inval
 -- ============================================================
 
 select pg_temp.act('N');
-select is(pg_temp.set_number('R', 'E', '''5'''), 'PT422', '判定の順: 非所有者の不正な番号は、権限より先にPT422になる');
+select is(pg_temp.set_number('R', 'E', '5'), 'PT403', '判定の順: 非所有者の範囲外の番号は、権限の拒否になる');
 select is(pg_temp.set_number('RZ', 'E', '''1'''), 'MISSING', '判定の順: 非所有者でも、無いラウンドはMISSINGになる');
 select is(pg_temp.set_number('RX', 'A', '''1'''), 'PT403', '判定の順: 非所有者の削除済みのラウンドは、権限の拒否になる');
 select pg_temp.act('A');

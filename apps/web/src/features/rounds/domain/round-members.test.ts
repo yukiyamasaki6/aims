@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { FetchResult } from "./fetch-status";
 import type { HistoryPeople } from "./history-people";
 import {
-  isCancelRefusal,
   type RoundMemberFailure,
   type RoundMemberOperation,
   type RoundMemberOutcome,
@@ -146,7 +145,7 @@ describe("roundMemberFailureOf", () => {
       expect(kinds).toEqual(Array(3).fill(`${operation}Failed`));
     });
 
-    it("応答の後の取り直しが通信できない・失敗なら、効かなかった理由より先にそれを示す", () => {
+    it("応答の後の取り直しが通信できない・失敗なら、効かなかった理由より先に、通信できないこと・その操作の失敗を示す", () => {
       // Given
 
       // When
@@ -158,7 +157,7 @@ describe("roundMemberFailureOf", () => {
       );
 
       // Then
-      expect(kinds).toEqual(["offline", "refreshFailed"]);
+      expect(kinds).toEqual(["offline", `${operation}Failed`]);
     });
 
     it("MISSINGで画面が残れば、未送信のラウンドであることを示し、取り直しの「見つからない」は失敗にしない", () => {
@@ -191,12 +190,11 @@ describe("roundMemberFailureOf", () => {
   });
 
   it.each<[RoundMemberOperation, RoundMemberRejection, RoundMemberFailure]>([
-    ["addOwner", "FORBIDDEN", "addOwnerForbidden"],
-    ["cancelAddition", "NOT_OWNER", "cancelNotOwner"],
-    ["cancelAddition", "NOT_ADDER", "cancelNotAdder"],
-    ["cancelAddition", "EXPIRED", "cancelExpired"],
-    ["setNumber", "NOT_OWNER", "notOwner"],
-    ["leave", "SOLE_OWNER", "soleOwner"],
+    ["addOwner", "FORBIDDEN", "addOwnerFailed"],
+    ["cancelAddition", "NOT_OWNER", "cancelAdditionFailed"],
+    ["cancelAddition", "NOT_ADDER", "cancelAdditionFailed"],
+    ["cancelAddition", "EXPIRED", "cancelAdditionFailed"],
+    ["setNumber", "NOT_OWNER", "setNumberFailed"],
     ["leave", "UNSENT_RECORDS", "unsentRecords"],
   ])("%sが%sで効かなければ、%sを示す", (operation, reason, expected) => {
     // Given
@@ -226,32 +224,4 @@ describe("roundMemberFailureOf", () => {
       expect(kind).toBeNull();
     },
   );
-});
-
-describe("isCancelRefusal", () => {
-  it("追加を取り消せない理由(NOT_OWNER、NOT_ADDER、EXPIRED)の種類だけを真にする", () => {
-    // Given
-    const kinds: RoundMemberFailure[] = [
-      "cancelNotOwner",
-      "cancelNotAdder",
-      "cancelExpired",
-      "offline",
-      "cancelAdditionFailed",
-      "refreshFailed",
-      "unsent",
-      "notOwner",
-      "addOwnerForbidden",
-      "soleOwner",
-    ];
-
-    // When
-    const refusals = kinds.filter(isCancelRefusal);
-
-    // Then
-    expect(refusals).toEqual([
-      "cancelNotOwner",
-      "cancelNotAdder",
-      "cancelExpired",
-    ]);
-  });
 });

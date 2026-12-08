@@ -16,6 +16,7 @@ export function NullableSelect<T extends string>({
   testId,
   className,
   disabled,
+  noneLabel,
 }: {
   label: string;
   // 見出しを出さず、読み上げの名前だけにする。
@@ -26,6 +27,8 @@ export function NullableSelect<T extends string>({
   testId?: string;
   className?: string;
   disabled?: boolean;
+  // 指定なしの文言。省くと「指定なし」。
+  noneLabel?: string;
 }) {
   const t = useTranslations("rounds");
   return (
@@ -33,7 +36,10 @@ export function NullableSelect<T extends string>({
       label={label}
       labelHidden={labelHidden}
       disabled={disabled}
-      options={[{ value: NONE, label: t("historyFilterNone") }, ...options]}
+      options={[
+        { value: NONE, label: noneLabel ?? t("historyFilterNone") },
+        ...options,
+      ]}
       value={value ?? NONE}
       onChange={(next) =>
         onChange(options.find((option) => option.value === next)?.value ?? null)

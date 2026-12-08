@@ -6,13 +6,12 @@ import {
 } from "./history-people";
 import type { RoundOwner } from "./scorecard-types";
 
-// 所有者を加える・追加を取り消す・射手の番号を変える・ラウンドから抜けるの結果。効かなかった(applied: false)理由は、MISSING: ラウンドが無い(作成が未送信を含む)、DISABLED: ラウンドが削除済み、NOT_OWNER: 対象が所有者でない、FORBIDDEN: 権限が無い(拒否)、SOLE_OWNER: ほかに所有者がいないため抜けられない(拒否)、NOT_ADDER: 対象の所有者を呼び出し元が追加していない、EXPIRED: 追加から取り消せる時間を過ぎた、UNSENT_RECORDS: 端末にラウンドの送信待ちの記録があるため抜けない(呼び出さない)。
+// 所有者を加える・追加を取り消す・射手の番号を変える・ラウンドから抜けるの結果。効かなかった(applied: false)理由は、MISSING: ラウンドが無い(作成が未送信を含む)、DISABLED: ラウンドが削除済み、NOT_OWNER: 対象が所有者でない、FORBIDDEN: 権限が無い(拒否)、NOT_ADDER: 対象の所有者を呼び出し元が追加していない、EXPIRED: 追加から取り消せる時間を過ぎた、UNSENT_RECORDS: 端末にラウンドの送信待ちの記録があるため抜けない(呼び出さない)。
 export type RoundMemberRejection =
   | "MISSING"
   | "DISABLED"
   | "NOT_OWNER"
   | "FORBIDDEN"
-  | "SOLE_OWNER"
   | "UNSENT_RECORDS"
   | "NOT_ADDER"
   | "EXPIRED";
@@ -66,65 +65,29 @@ export type RoundMemberOutcome = {
   cancellableIds?: string[];
 };
 
-// 操作が成功でなかったときに利用者へ示す内容の種類。失敗(`...Failed`)は届かなかった・失敗した場合で、それ以外は効かなかった理由と拒否である。
+// 操作が成功でなかったときに利用者へ示す内容の種類。オフライン、操作ごとの失敗、ラウンドが未送信、未送信の記録があって抜けられない、の4つである。
 export type RoundMemberFailure =
   | "offline"
-  | "addOwnerFailed"
-  | "cancelAdditionFailed"
-  | "setNumberFailed"
-  | "leaveFailed"
-  | "refreshFailed"
+  | `${RoundMemberOperation}Failed`
   | "unsent"
-  | "notOwner"
-  | "addOwnerForbidden"
-  | "soleOwner"
-  | "unsentRecords"
-  | "cancelNotOwner"
-  | "cancelNotAdder"
-  | "cancelExpired";
-
-// 効かなかった理由ごとに示す内容。示さない理由は載せない。
-// MISSINGは作成が未送信の場合で、削除の場合は取り直しで画面がラウンドの見つからない表示に変わる。DISABLEDと、番号の変更と抜けるのFORBIDDEN(呼び出し元が所有者でない)も、画面が切り替わる。
-const REJECTION_FAILURES: Record<
-  RoundMemberOperation,
-  Partial<Record<RoundMemberRejection, RoundMemberFailure>>
-> = {
-  addOwner: { MISSING: "unsent", FORBIDDEN: "addOwnerForbidden" },
-  cancelAddition: {
-    MISSING: "unsent",
-    NOT_OWNER: "cancelNotOwner",
-    NOT_ADDER: "cancelNotAdder",
-    EXPIRED: "cancelExpired",
-  },
-  setNumber: { MISSING: "unsent", NOT_OWNER: "notOwner" },
-  leave: {
-    MISSING: "unsent",
-    SOLE_OWNER: "soleOwner",
-    UNSENT_RECORDS: "unsentRecords",
-  },
-};
+  | "unsentRecords";
 
 // 操作の結果から、利用者へ示す内容を決める。呼び出し、取り直し、効かなかった理由の順に優先し、示すものが無ければnull。
-// 取り直しの「見つからない」は失敗にしない。
+// 取り直しの「見つからない」は失敗にしない。効かなかった理由のうち、DISABLEDと、番号の変更と抜けるのFORBIDDEN(呼び出し元が所有者でない)は、取り直しで画面が切り替わるため示さない。
 export function roundMemberFailureOf(
   operation: RoundMemberOperation,
   { write, refresh }: RoundMemberOutcome,
 ): RoundMemberFailure | null {
+  const failed = `${operation}Failed` as const;
   if (write.status === "offline") return "offline";
-  if (write.status !== "ok") return `${operation}Failed`;
+  if (write.status !== "ok") return failed;
   if (refresh?.status === "offline") return "offline";
-  if (refresh?.status === "error") return "refreshFailed";
+  if (refresh?.status === "error") return failed;
   if (write.data.applied) return null;
-  return REJECTION_FAILURES[operation][write.data.reason] ?? null;
-}
-
-// 追加を取り消せない理由。失敗でなく、確認の無いほかの内容と違い、所有者のダイアログの下部に示す。
-const CANCEL_REFUSALS: readonly RoundMemberFailure[] = [
-  "cancelNotOwner",
-  "cancelNotAdder",
-  "cancelExpired",
-];
-
-export function isCancelRefusal(kind: RoundMemberFailure): boolean {
-  return CANCEL_REFUSALS.includes(kind);
+  const { reason } = write.data;
+  if (reason === "MISSING") return "unsent";
+  if (reason === "UNSENT_RECORDS") return "unsentRecords";
+  if (reason === "DISABLED") return null;
+  if (reason === "FORBIDDEN" && operation !== "addOwner") return null;
+  return failed;
 }

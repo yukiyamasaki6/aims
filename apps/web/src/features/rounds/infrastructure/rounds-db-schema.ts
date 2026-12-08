@@ -14,6 +14,15 @@ type CreateDistanceWithNullable = Omit<CreateDistance, "Args"> & {
   };
 };
 
+type SetOwnerNumber = Full["Functions"]["set_round_owner_number"];
+
+// 射手の番号の変更は、SQL側が`p_shooter_number`にnullを受け付ける(番号を外す)が、生成した型は数値で出力する。
+type SetOwnerNumberWithNullable = Omit<SetOwnerNumber, "Args"> & {
+  Args: Omit<SetOwnerNumber["Args"], "p_shooter_number"> & {
+    p_shooter_number: number | null;
+  };
+};
+
 // 履歴の取得と出力は、SQL側が種別・弓種・得点の向きと`Position`の引数にnullを受け付けるが、生成した型は値の型だけで出力する。
 // `Position`は、履歴の取得では続きの起点(nullは先頭のページ)、出力では受け取る項目のID(nullは初回)である。
 type NullableHistoryArgs<
@@ -46,12 +55,12 @@ export type RoundsDbSchema = {
     | "record_shots"
     | "clear_shots"
     | "add_round_owner"
-    | "set_round_owner_number"
     | "leave_round"
     | "cancellable_round_owner_ids"
     | "cancel_round_owner_addition"
   > & {
     create_distance: CreateDistanceWithNullable;
+    set_round_owner_number: SetOwnerNumberWithNullable;
     owned_rounds: Full["Functions"]["owned_rounds"];
     rounds_list: NullableHistoryArgs<
       Full["Functions"]["rounds_list"],

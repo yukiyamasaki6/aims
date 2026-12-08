@@ -204,7 +204,7 @@ select is(pg_temp.history(), 'O1,RC|O1,RC|O1,RC', '再加入の後: 履歴の関
 
 -- 所有者Eが、RIのS1の番号を外す。S1は所有者のままである。
 select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
-select public.set_round_owner_number(pg_temp.id('RI'), pg_temp.id('S1'), 'null');
+select public.set_round_owner_number(pg_temp.id('RI'), pg_temp.id('S1'), null);
 select set_config('request.jwt.claim.sub', pg_temp.id('U')::text, true);
 select is(
   pg_temp.seen(),

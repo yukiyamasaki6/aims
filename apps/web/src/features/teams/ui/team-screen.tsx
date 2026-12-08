@@ -128,12 +128,16 @@ function TeamTitle({
 // コピーしたことを示す時間。
 const COPIED_MS = 1500;
 
-// 招待コードの領域。どこを押しても、表示と同じ区切りのあるコードをコピーする。コピーの結果は表示せず、押した後の短い間だけアイコンをチェックの緑にする。
+// 招待コードの領域。どこを押しても、表示と同じ区切りのあるコードをコピーする。コピーできたら、短い間だけアイコンをチェックの緑にする。失敗は表示しない。
 function InviteCodeCopy({ shown }: { shown: string }) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  function copy() {
-    void navigator.clipboard?.writeText(shown)?.catch(() => {});
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(shown);
+    } catch {
+      return;
+    }
     setCopied(true);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setCopied(false), COPIED_MS);
@@ -143,7 +147,7 @@ function InviteCodeCopy({ shown }: { shown: string }) {
     <button
       type="button"
       className={`${INVITE_AREA} flex items-center justify-between gap-3 bg-muted px-4 text-left`}
-      onClick={copy}
+      onClick={() => void copy()}
     >
       <span className="min-w-0 truncate font-semibold text-base tracking-wide">
         {shown}

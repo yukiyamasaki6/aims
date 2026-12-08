@@ -1,10 +1,9 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { type ReactNode, type RefObject, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { isCancelRefusal } from "../domain/round-members";
 import type { RoundOwner } from "../domain/scorecard-types";
 import { ShareSettings } from "./round-share-settings";
 import { ShooterBoard } from "./shooter-board";
@@ -37,36 +36,16 @@ export function RoundMembersDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  // タグのドラッグ中は、Escはドラッグの中止だけにし、矢印キーはドラッグの移動に届ける(共通のダイアログ部品は、矢印キーの伝播を止める)。
-  const draggingRef = useRef(false);
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next, details) => {
-        if (draggingRef.current && details.reason === "escape-key") {
-          details.cancel();
-          return;
-        }
-        onOpenChange(next);
-      }}
-    >
-      <DialogContent
-        data-testid="round-members-dialog"
-        onKeyDown={(event) => {
-          if (draggingRef.current) event.preventBaseUIHandler();
-        }}
-      >
-        <RoundMembersBody {...props} draggingRef={draggingRef} />
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent data-testid="round-members-dialog">
+        <RoundMembersBody {...props} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function RoundMembersBody({
-  roundId,
-  owners,
-  draggingRef,
-}: RoundMembersProps & { draggingRef: RefObject<boolean> }) {
+function RoundMembersBody({ roundId, owners }: RoundMembersProps) {
   const t = useTranslations("rounds");
   const model = useRoundMembers(roundId);
   const [sharing, setSharing] = useState(false);
@@ -83,11 +62,10 @@ function RoundMembersBody({
         <ShooterBoard
           model={model}
           owners={owners}
-          draggingRef={draggingRef}
           onAdd={() => changeSharing(true)}
         />
       </div>
-      {/* 失敗は、上にあるダイアログで示す。 */}
+      {/* 失敗は、一番上にあるダイアログに重ねて示す。 */}
       {!sharing && <MembersFailure model={model} />}
       <ShareDialog open={sharing} onOpenChange={changeSharing}>
         <div className={SHARE_CLASS}>
@@ -105,7 +83,6 @@ function RoundMembersBody({
 }
 
 // 射手を登録に重ねて開くラウンド共有のダイアログ。背景かEscで閉じると射手を登録に戻る。
-// 開いたらダイアログ自身へ、閉じたら「追加」へフォーカスを移す。
 function ShareDialog({
   open,
   onOpenChange,
@@ -124,44 +101,25 @@ function ShareDialog({
   );
 }
 
-// 追加を取り消せない理由はダイアログの下部に、確認の無い操作のほかの失敗は重ねたダイアログで示す。
+// 操作の失敗を、重ねたダイアログで示す。
 function MembersFailure({ model }: { model: RoundMembersModel }) {
   const t = useTranslations("rounds");
   const { failure, clearFailure } = model;
-  const refused = failure !== null && isCancelRefusal(failure);
   return (
-    <>
-      {/* 理由は、次にタグを置くとき、次の操作を始めるとき、ラウンド共有の開閉と、ダイアログを閉じるときに消す。ドラッグの始まりでは消さない(ダイアログの高さが変わり、置き先が動くため)。 */}
-      {refused && (
-        <p
-          // 低い画面でダイアログからはみ出す場合も、理由が見える位置までスクロールする。
-          ref={(node) => node?.scrollIntoView?.({ block: "nearest" })}
-          role="alert"
-          className="text-center text-destructive text-sm"
-        >
-          {t(`membersFailure.${failure}`)}
-        </p>
-      )}
-      {/* 番号の変更、共有、共有の取り消しは確認の無い操作のため、失敗はダイアログで示す。 */}
-      <Dialog
-        open={failure !== null && !refused}
-        onOpenChange={(next) => {
-          if (!next) clearFailure();
-        }}
-      >
-        <DialogContent nested>
-          <div className="flex flex-col gap-4">
-            <p className="text-sm" role="alert">
-              {failure && !refused && t(`membersFailure.${failure}`)}
-            </p>
-            <div className="flex justify-end">
-              <Button type="button" variant="outline" onClick={clearFailure}>
-                {t("membersClose")}
-              </Button>
-            </div>
+    // 開くのは失敗を示すときだけなので、開閉の知らせは閉じることである。
+    <Dialog open={failure !== null} onOpenChange={clearFailure}>
+      <DialogContent nested>
+        <div className="flex flex-col gap-4">
+          <p className="text-sm" role="alert">
+            {failure && t(`membersFailure.${failure}`)}
+          </p>
+          <div className="flex justify-end">
+            <Button type="button" variant="outline" onClick={clearFailure}>
+              {t("membersClose")}
+            </Button>
           </div>
-        </DialogContent>
-      </Dialog>
-    </>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

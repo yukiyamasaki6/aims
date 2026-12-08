@@ -138,29 +138,6 @@ describe("TagScrollArea", () => {
     });
   });
 
-  describe("置き先の強調", () => {
-    it("領域の全体を置き先として強調している間だけ、ぼかしを強調の背景の色へ合わせる", () => {
-      // Given
-      vi.stubGlobal("ResizeObserver", FakeResizeObserver);
-      const { area, rerender } = renderArea();
-      stubScroll(area, { scrollHeight: 400, clientHeight: 200, scrollTop: 0 });
-      notifyResize();
-      const normal = fade()?.className;
-
-      // When
-      rerender(
-        <TagScrollArea highlighted testId={FADE}>
-          <div data-testid="content" />
-        </TagScrollArea>,
-      );
-
-      // Then
-      expect(normal).toContain("from-card");
-      expect(fade()).toHaveClass("from-muted");
-      expect(fade()).not.toHaveClass("from-card");
-    });
-  });
-
   describe("大きさの観測", () => {
     it("領域とその時点の中身の大きさを観測し、取り外すと観測をやめる", () => {
       // Given

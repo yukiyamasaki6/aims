@@ -18,17 +18,3 @@ export function ownersWithNumber(
       : owner;
   });
 }
-
-// タグを置いた結果の番号の変更。`drag`はタグのある場所(射手の表か「共有中」の列)と所有者で、`to`は置き先の番号(nullは「共有中」の列)である。
-// 所有者でないタグ、「共有中」の列のタグをその列に置く、番号が変わらない置き方はnull。
-export function numberChangeOfDrop(
-  owners: readonly RoundOwner[],
-  drag: { kind: "slot" | "column"; userId: string },
-  to: number | null,
-): { userId: string; shooterNumber: number | null } | null {
-  const owner = owners.find((o) => o.user_id === drag.userId);
-  if (!owner || (to === null && drag.kind === "column")) return null;
-  return to === owner.shooter_number
-    ? null
-    : { userId: drag.userId, shooterNumber: to };
-}

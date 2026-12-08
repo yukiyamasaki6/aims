@@ -355,13 +355,7 @@ describe("createRoundMemberCommands", () => {
       expect(rig.replace).not.toHaveBeenCalled();
     });
 
-    it.each([
-      [
-        "ほかに所有者がいない拒否",
-        { status: "ok", data: { applied: false, reason: "SOLE_OWNER" } },
-      ],
-      ["サーバーの失敗", { status: "failed" }],
-    ] as const)(
+    it.each([["サーバーの失敗", { status: "failed" }]] as const)(
       "%sなら、移らず、記憶した点数一覧も捨てず、取り直す",
       async (_case, response) => {
         // Given

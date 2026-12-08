@@ -110,16 +110,6 @@ export const roundsMessages = {
     membersColumn: "共有中",
     membersAdd: "追加",
     membersUnassigned: "未登録",
-    membersRemoveNumber: "射手{number}の{name}の番号を外す",
-    membersDragInstructions:
-      "スペースキーかEnterキーで持ち上げ、上下の矢印キーで射手のマスを選びます。右の矢印キーで「共有中」の列へ、左の矢印キーで射手のマスへ移り、もう一度スペースキーかEnterキーで置きます。Escキーで中止します。",
-    membersDragStart: "{name}を持ち上げました。",
-    membersDragOver: "{name}は射手{number}のマスの上にあります。",
-    membersDragOverColumn: "{name}は「共有中」の列の上にあります。",
-    membersDragOutside: "{name}は置ける場所の外にあります。",
-    membersDragEnd: "{name}を射手{number}のマスに置きました。",
-    membersDragEndColumn: "{name}を「共有中」の列に置きました。",
-    membersDragCancel: "{name}の移動を中止しました。",
     // ラウンド共有
     membersShareTitle: "ラウンド共有",
     membersShareNote:
@@ -139,22 +129,11 @@ export const roundsMessages = {
       offline: "ネットワークに接続されていません",
       addOwnerFailed: "共有に失敗しました。",
       setNumberFailed: "射手の番号の変更に失敗しました。",
-      refreshFailed: "ラウンドの取得に失敗しました。",
       unsent: "ラウンドがまだ送信されていないため、操作できません。",
-      notOwner:
-        "対象のユーザーとは共有していないため、射手の番号を変更できません。",
       leaveFailed: "ラウンドからの離脱に失敗しました。",
-      soleOwner:
-        "ほかに共有しているユーザーがいなくなったため、ラウンドから抜けられません。",
       unsentRecords:
         "このラウンドに未送信の記録があるため、抜けられません。送信が終わってから、もう一度操作してください。",
       cancelAdditionFailed: "共有の取り消しに失敗しました。",
-      cancelNotOwner:
-        "対象のユーザーとは共有していないため、共有を取り消せません。",
-      cancelNotAdder:
-        "自分が共有したユーザーではないため、共有を取り消せません。",
-      cancelExpired: "共有から15分を過ぎたため、取り消せません。",
-      addOwnerForbidden: "同じチームのメンバーではないため、共有できません。",
     } satisfies Record<RoundMemberFailure, string>,
     // ラウンドの作成とプリセット
     startNotice: "種別・弓種・距離は開始後に変更可能です。",

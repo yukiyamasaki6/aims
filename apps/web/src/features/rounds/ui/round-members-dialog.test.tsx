@@ -1,10 +1,4 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -17,7 +11,6 @@ import type { RoundOwner } from "../domain/scorecard-types";
 import { RoundMembersDialog } from "./round-members-dialog";
 import { createFakeRoundProcedures } from "./round-stores-test-helpers";
 import { RoundProceduresProvider } from "./rounds-context";
-import { stubTagBoardRects } from "./tag-board-test-helpers";
 
 const t = translatorFor("rounds");
 const sharedText = translatorFor("shared");
@@ -106,13 +99,10 @@ function renderDialog(procedures: Procedures, initial = owners) {
   };
 }
 
-const slot = (n: number) => screen.getByTestId(`shooter-slot-${n}`);
 const columnTags = () =>
   within(screen.getByTestId("owner-column")).getAllByTestId("owner-tag");
-const removeButton = (number: number, name: string) =>
-  screen.getByRole("button", {
-    name: t("membersRemoveNumber", { number: String(number), name }),
-  });
+const slotSelect = (n: number) =>
+  screen.getByTestId(`shooter-slot-select-${n}`);
 const memberRows = () =>
   within(screen.getByTestId("member-list")).getAllByRole("listitem");
 // ラウンド共有の一覧の、名前の行。
@@ -134,6 +124,12 @@ function topBackdrop() {
     '[role="presentation"][data-open]',
   );
   return backdrops[backdrops.length - 1];
+}
+
+// 射手の行の選択欄で、選択肢を選ぶ。
+async function choose(user: User, n: number, option: string) {
+  await user.click(slotSelect(n));
+  await user.click(await screen.findByRole("option", { name: option }));
 }
 
 // ラウンド共有を開き、一覧の元の取得が出るまで待つ。
@@ -260,7 +256,7 @@ describe("RoundMembersDialog", () => {
   });
 
   describe("射手の表と「共有中」の列", () => {
-    it("射手の行は1〜4で、番号を持つ所有者のタグか「未登録」を出し、名前の無い本人は「自分」にする", () => {
+    it("射手の行は1〜4で、選択欄に番号を持つ所有者か「未登録」を出し、名前の無い本人は「自分」にする", () => {
       // Given
       const procedures = proceduresWith();
 
@@ -268,17 +264,29 @@ describe("RoundMembersDialog", () => {
       renderDialog(procedures);
 
       // Then
-      expect(screen.getAllByTestId(/^shooter-slot-/)).toHaveLength(4);
-      expect(within(slot(1)).getByTestId("owner-tag")).toHaveTextContent(
+      expect(screen.getAllByTestId(/^shooter-slot-\d$/)).toHaveLength(4);
+      expect(slotSelect(1)).toHaveTextContent(t("selfName"));
+      expect(slotSelect(2)).toHaveTextContent("佐藤");
+      expect(slotSelect(3)).toHaveTextContent(t("membersUnassigned"));
+      expect(slotSelect(4)).toHaveTextContent(t("membersUnassigned"));
+    });
+
+    it("選択欄の選択肢は、「未登録」と所有者の全員である", async () => {
+      // Given
+      const user = userEvent.setup();
+      renderDialog(proceduresWith());
+
+      // When
+      await user.click(slotSelect(3));
+
+      // Then
+      const options = await screen.findAllByRole("option");
+      expect(options.map((option) => option.textContent)).toEqual([
+        t("membersUnassigned"),
         t("selfName"),
-      );
-      expect(within(slot(2)).getByTestId("owner-tag")).toHaveTextContent(
         "佐藤",
-      );
-      for (const empty of [slot(3), slot(4)]) {
-        expect(empty).toHaveTextContent(t("membersUnassigned"));
-        expect(within(empty).queryByTestId("owner-tag")).toBeNull();
-      }
+        "鈴木",
+      ]);
     });
 
     it("「共有中」の列は所有者の全員を並べる", () => {
@@ -296,14 +304,14 @@ describe("RoundMembersDialog", () => {
       ]);
     });
 
-    it("行のタグの「×」を押すと、確認なしで番号を外す", async () => {
+    it("行で「未登録」を選ぶと、確認なしでその番号の持ち主から番号を外す", async () => {
       // Given
       const user = userEvent.setup();
       const procedures = proceduresWith();
       renderDialog(procedures);
 
       // When
-      await user.click(removeButton(2, "佐藤"));
+      await choose(user, 2, t("membersUnassigned"));
 
       // Then
       expect(procedures.members.setNumber).toHaveBeenCalledExactlyOnceWith(
@@ -312,136 +320,40 @@ describe("RoundMembersDialog", () => {
         null,
       );
     });
-  });
 
-  describe("ドラッグ(キーボード)", () => {
-    // タグをスペースキーで持ち上げる。移動のキーは、持ち上げた後の次の処理から受け付けられる。
-    async function pickUp(user: User, tag: HTMLElement) {
-      tag.focus();
-      await user.keyboard(" ");
-      await waitFor(() => expect(tag).toHaveAttribute("aria-pressed", "true"));
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-
-    it("「共有中」の列のタグを射手2の行へ置くと、その番号を割り当てる", async () => {
+    it("行で所有者を選ぶと、確認なしでその所有者にその番号を割り当てる", async () => {
       // Given
-      stubTagBoardRects();
       const user = userEvent.setup();
       const procedures = proceduresWith();
       renderDialog(procedures);
-      await pickUp(user, columnTags()[2]);
 
       // When
-      await user.keyboard("{ArrowLeft}{ArrowUp} ");
+      await choose(user, 2, "鈴木");
 
       // Then
-      await waitFor(() =>
-        expect(procedures.members.setNumber).toHaveBeenCalledExactlyOnceWith(
-          "round-1",
-          "user-3",
-          2,
-        ),
+      expect(procedures.members.setNumber).toHaveBeenCalledExactlyOnceWith(
+        "round-1",
+        "user-3",
+        2,
       );
     });
 
-    it("射手の行のタグを「共有中」の列へ置くと、番号を外す", async () => {
+    it("空きの行で「未登録」を選んでも、送らない", async () => {
       // Given
-      stubTagBoardRects();
       const user = userEvent.setup();
       const procedures = proceduresWith();
       renderDialog(procedures);
-      await pickUp(user, within(slot(2)).getByTestId("owner-tag"));
 
       // When
-      await user.keyboard("{ArrowRight} ");
+      await choose(user, 3, t("membersUnassigned"));
 
       // Then
-      await waitFor(() =>
-        expect(procedures.members.setNumber).toHaveBeenCalledExactlyOnceWith(
-          "round-1",
-          "user-2",
-          null,
-        ),
-      );
-    });
-
-    it("持ち上げたタグを同じ場所へ置くと、番号を変えない", async () => {
-      // Given
-      stubTagBoardRects();
-      const user = userEvent.setup();
-      const procedures = proceduresWith();
-      renderDialog(procedures);
-      const tag = within(slot(2)).getByTestId("owner-tag");
-      await pickUp(user, tag);
-
-      // When
-      await user.keyboard(" ");
-
-      // Then
-      await waitFor(() =>
-        expect(tag).not.toHaveAttribute("aria-pressed", "true"),
-      );
       expect(procedures.members.setNumber).not.toHaveBeenCalled();
-    });
-
-    it("タグを置き先の外で離すと、番号を変えず、取り消したことを読み上げる", async () => {
-      // Given
-      stubTagBoardRects();
-      const procedures = proceduresWith();
-      renderDialog(procedures);
-      const tag = within(slot(2)).getByTestId("owner-tag");
-      const pointer = { isPrimary: true, button: 0, pointerId: 1 };
-      // 重ねて描くタグの矩形は、つかんだ(フォーカスのある)タグから決める。
-      tag.focus();
-      fireEvent.pointerDown(tag, { ...pointer, clientX: 58, clientY: 60 });
-      await waitFor(() => expect(tag).toHaveAttribute("aria-pressed", "true"));
-      fireEvent.pointerMove(document.body, {
-        ...pointer,
-        clientX: 600,
-        clientY: 600,
-      });
-      await screen.findByText(t("membersDragOutside", { name: "佐藤" }));
-
-      // When
-      fireEvent.pointerUp(document.body, {
-        ...pointer,
-        clientX: 600,
-        clientY: 600,
-      });
-
-      // Then
-      expect(
-        await screen.findByText(t("membersDragCancel", { name: "佐藤" })),
-      ).toBeInTheDocument();
-      expect(procedures.members.setNumber).not.toHaveBeenCalled();
-    });
-
-    it("ドラッグ中のEscは中止だけにし、番号を変えず、ダイアログは開いたままにする", async () => {
-      // Given
-      stubTagBoardRects();
-      const user = userEvent.setup();
-      const procedures = proceduresWith();
-      renderDialog(procedures);
-      const tag = columnTags()[2];
-      await pickUp(user, tag);
-      await user.keyboard("{ArrowLeft}");
-
-      // When
-      await user.keyboard("{Escape}");
-
-      // Then
-      await waitFor(() =>
-        expect(tag).not.toHaveAttribute("aria-pressed", "true"),
-      );
-      expect(procedures.members.setNumber).not.toHaveBeenCalled();
-      expect(
-        screen.getByRole("dialog", { name: t("membersTitle") }),
-      ).toBeInTheDocument();
     });
   });
 
   describe("処理中", () => {
-    it("番号の変更の処理中は、変えた後の割り当てを示し、タグと「×」を無効にする", async () => {
+    it("番号の変更の処理中は、前の持ち主から外して付け替えた後の割り当てを示し、選択欄を無効にする", async () => {
       // Given
       const user = userEvent.setup();
       const procedures = proceduresWith();
@@ -451,14 +363,12 @@ describe("RoundMembersDialog", () => {
       renderDialog(procedures);
 
       // When
-      await user.click(removeButton(2, "佐藤"));
+      await choose(user, 2, t("selfName"));
 
       // Then
-      expect(slot(2)).toHaveTextContent(t("membersUnassigned"));
-      for (const tag of screen.getAllByTestId("owner-tag")) {
-        expect(tag).toHaveAttribute("aria-disabled", "true");
-      }
-      expect(removeButton(1, t("selfName"))).toBeDisabled();
+      expect(slotSelect(1)).toHaveTextContent(t("membersUnassigned"));
+      expect(slotSelect(2)).toHaveTextContent(t("selfName"));
+      for (const n of [1, 2, 3, 4]) expect(slotSelect(n)).toBeDisabled();
     });
 
     it("共有の処理中は、「共有」と「共有取消」を無効にし、チームの選択欄も無効にする", async () => {
@@ -650,7 +560,7 @@ describe("RoundMembersDialog", () => {
         const procedures = proceduresWith();
         procedures.members.setNumber.mockResolvedValue(failedWrite);
         renderDialog(procedures);
-        await user.click(removeButton(2, "佐藤"));
+        await choose(user, 2, t("membersUnassigned"));
         const message = await screen.findByText(
           t("membersFailure.setNumberFailed"),
         );
@@ -671,7 +581,7 @@ describe("RoundMembersDialog", () => {
       },
     );
 
-    it("追加を取り消せない理由は、重ねたダイアログでなくラウンド共有の下部に出す", async () => {
+    it("追加を取り消せないと、操作の失敗として、ラウンド共有に重ねたダイアログに文言を出す", async () => {
       // Given
       const user = userEvent.setup();
       const procedures = proceduresWith(loaded(peopleOf(morning), ["user-2"]));
@@ -686,39 +596,12 @@ describe("RoundMembersDialog", () => {
       await user.click(unshareButton("佐藤"));
 
       // Then
-      const reason = await screen.findByText(t("membersFailure.cancelExpired"));
-      expect(reason.closest("[role='dialog']")).toBe(
-        screen.getByTestId("round-share-dialog"),
+      const message = await screen.findByText(
+        t("membersFailure.cancelAdditionFailed"),
       );
-      expect(screen.getAllByRole("dialog")).toHaveLength(2);
-    });
-
-    it("追加を取り消せない理由は、ラウンド共有を閉じて開き直すと消えている", async () => {
-      // Given
-      const user = userEvent.setup();
-      const procedures = proceduresWith(loaded(peopleOf(morning), ["user-2"]));
-      procedures.members.cancelAddition.mockResolvedValue({
-        write: { status: "ok", data: { applied: false, reason: "EXPIRED" } },
-        refresh: { status: "ok", data: null },
-      });
-      renderDialog(procedures);
-      await openShare(user);
-      await user.click(unshareButton("佐藤"));
-      await screen.findByText(t("membersFailure.cancelExpired"));
-      await user.keyboard("{Escape}");
-      await waitFor(() =>
-        expect(
-          screen.queryByRole("dialog", { name: t("membersShareTitle") }),
-        ).not.toBeInTheDocument(),
-      );
-
-      // When
-      await openShare(user);
-
-      // Then
-      expect(
-        screen.queryByText(t("membersFailure.cancelExpired")),
-      ).not.toBeInTheDocument();
+      const notice = message.closest("[role='dialog']");
+      expect(notice).not.toBe(screen.getByTestId("round-share-dialog"));
+      expect(notice).not.toBe(screen.getByTestId("round-members-dialog"));
     });
 
     it("ラウンド共有で共有が失敗すると、ラウンド共有に重ねたダイアログに文言を出す", async () => {

@@ -77,7 +77,7 @@ describe("createRoundMemberGateway", () => {
     ["追加の取り消し", cancelAddition],
     ["番号の変更", setNumber],
     ["抜ける", leave],
-  ])("%sの適用の応答を、適用された結果にする", async (_name, call) => {
+  ])("%sの適用の応答を、そのまま結果にする", async (_name, call) => {
     // Given
     const { gateway } = setup();
 
@@ -85,7 +85,10 @@ describe("createRoundMemberGateway", () => {
     const outcome = await call(gateway);
 
     // Then
-    expect(outcome).toEqual({ status: "ok", data: { applied: true } });
+    expect(outcome).toEqual({
+      status: "ok",
+      data: { applied: true, reason: null },
+    });
   });
 
   it.each(["MISSING", "DISABLED", "NOT_OWNER", "NOT_ADDER", "EXPIRED"])(
@@ -104,20 +107,6 @@ describe("createRoundMemberGateway", () => {
       });
     },
   );
-
-  it.each([
-    ["知らない理由", { applied: false, reason: "UNKNOWN" }],
-    ["形の不正な返り", null],
-  ])("%sは、失敗にする", async (_name, data) => {
-    // Given
-    const { gateway } = setup(ok(data));
-
-    // When
-    const outcome = await addOwner(gateway);
-
-    // Then
-    expect(outcome).toEqual({ status: "failed" });
-  });
 
   it.each<[string, Call]>([
     ["追加", addOwner],
@@ -141,26 +130,15 @@ describe("createRoundMemberGateway", () => {
     },
   );
 
-  it("抜けるの23514は、ほかに所有者がいないため効かなかった結果にする", async () => {
+  it.each<[string, Call]>([
+    ["抜ける", leave],
+    ["番号の変更", setNumber],
+  ])("%sの23514は、失敗にする", async (_name, call) => {
     // Given
     const { gateway } = setup(errored(400, "23514"));
 
     // When
-    const outcome = await leave(gateway);
-
-    // Then
-    expect(outcome).toEqual({
-      status: "ok",
-      data: { applied: false, reason: "SOLE_OWNER" },
-    });
-  });
-
-  it("番号の変更の23514は、失敗にする", async () => {
-    // Given
-    const { gateway } = setup(errored(400, "23514"));
-
-    // When
-    const outcome = await setNumber(gateway);
+    const outcome = await call(gateway);
 
     // Then
     expect(outcome).toEqual({ status: "failed" });

@@ -992,7 +992,11 @@ export type Database = {
         Returns: string;
       };
       set_round_owner_number: {
-        Args: { p_round_id: string; p_shooter_number: Json; p_user_id: string };
+        Args: {
+          p_round_id: string;
+          p_shooter_number: number;
+          p_user_id: string;
+        };
         Returns: Json;
       };
       set_team_member_role: {

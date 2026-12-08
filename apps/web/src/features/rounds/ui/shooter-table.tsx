@@ -1,87 +1,32 @@
-import { useDroppable } from "@dnd-kit/core";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import type { RoundOwner } from "../domain/scorecard-types";
 import { SHOOTER_NUMBERS } from "../domain/shooter-numbers";
-import { DragTag } from "./owner-tag";
+import { NullableSelect } from "./nullable-select";
 import {
   CELL_BODY_CLASS,
   CELL_CLASS,
   COLUMN_CLASS,
-  FRAME_CLASS,
   HEADING_CLASS,
-  OVER_CLASS,
 } from "./tag-board-styles";
-import { TagScrollArea } from "./tag-scroll-area";
 import { useOwnerName } from "./use-owner-name";
 
-// 射手の表の1行。番号を含む行全体が置き先で、持つ所有者がいれば、番号を外す「×」を持つそのタグを置く。
-function NumberSlot({
-  number,
-  owner,
-  disabled,
-  onRemove,
-}: {
-  number: number;
-  owner: RoundOwner | undefined;
-  disabled: boolean;
-  onRemove: (userId: string) => void;
-}) {
-  const t = useTranslations("rounds");
-  const name = useOwnerName()(owner);
-  const { setNodeRef, isOver } = useDroppable({ id: number });
-  return (
-    <tr
-      ref={setNodeRef}
-      data-testid={`shooter-slot-${number}`}
-      className={cn(isOver && OVER_CLASS)}
-    >
-      {/* 見える表示はスコアの表の左の列と同じ数字だけにし、読み上げは「射手N」にする。 */}
-      <th
-        scope="row"
-        className={cn(
-          CELL_CLASS,
-          "text-center text-muted-foreground text-sm tabular-nums",
-        )}
-      >
-        {number}
-      </th>
-      <td className={CELL_CLASS}>
-        <div className={CELL_BODY_CLASS}>
-          {owner ? (
-            <DragTag
-              data={{ kind: "slot", userId: owner.user_id, name }}
-              disabled={disabled}
-              remove={{
-                label: t("membersRemoveNumber", {
-                  number: String(number),
-                  name,
-                }),
-                onClick: () => onRemove(owner.user_id),
-              }}
-            />
-          ) : (
-            <span className="px-2 text-muted-foreground text-sm">
-              {t("membersUnassigned")}
-            </span>
-          )}
-        </div>
-      </td>
-    </tr>
-  );
-}
-
-// 射手の表。タグを行へドラッグして番号を割り当て、タグの「×」で外す。見出しは固定する。
+// 射手の表。行ごとの選択欄で、その番号の所有者を選ぶ。選んだ所有者の前の番号と、その番号の前の持ち主はサーバーが外す。「未登録」を選ぶと、その番号の持ち主から番号を外す。
 export function ShooterTable({
   owners,
   disabled,
-  onRemove,
+  onChange,
 }: {
   owners: RoundOwner[];
   disabled: boolean;
-  onRemove: (userId: string) => void;
+  onChange: (userId: string, shooterNumber: number | null) => void;
 }) {
   const t = useTranslations("rounds");
+  const nameOf = useOwnerName();
+  const options = owners.map((owner) => ({
+    value: owner.user_id,
+    label: nameOf(owner),
+  }));
   return (
     <div className={COLUMN_CLASS}>
       <div
@@ -90,30 +35,51 @@ export function ShooterTable({
       >
         {t("membersShooterColumn")}
       </div>
-      <div className={FRAME_CLASS}>
-        <TagScrollArea testId="shooter-table-fade">
-          <table
-            aria-label={t("membersShooterColumn")}
-            className="w-full table-fixed border-separate border-spacing-0 text-sm"
-          >
-            <colgroup>
-              <col className="w-6" />
-              <col />
-            </colgroup>
-            <tbody>
-              {SHOOTER_NUMBERS.map((number) => (
-                <NumberSlot
-                  key={number}
-                  number={number}
-                  owner={owners.find((o) => o.shooter_number === number)}
-                  disabled={disabled}
-                  onRemove={onRemove}
-                />
-              ))}
-            </tbody>
-          </table>
-        </TagScrollArea>
-      </div>
+      <table
+        aria-label={t("membersShooterColumn")}
+        className="w-full table-fixed border-separate border-spacing-0 text-sm"
+      >
+        <colgroup>
+          <col className="w-6" />
+          <col />
+        </colgroup>
+        <tbody>
+          {SHOOTER_NUMBERS.map((number) => {
+            const holder = owners.find((o) => o.shooter_number === number);
+            return (
+              <tr key={number} data-testid={`shooter-slot-${number}`}>
+                <th
+                  scope="row"
+                  className={cn(
+                    CELL_CLASS,
+                    "text-center text-muted-foreground text-sm tabular-nums",
+                  )}
+                >
+                  {number}
+                </th>
+                <td className={CELL_CLASS}>
+                  <div className={CELL_BODY_CLASS}>
+                    <NullableSelect
+                      label={t("shooterLabel", { number: String(number) })}
+                      labelHidden
+                      noneLabel={t("membersUnassigned")}
+                      disabled={disabled}
+                      options={options}
+                      value={holder?.user_id ?? null}
+                      onChange={(userId) => {
+                        if (userId !== null) onChange(userId, number);
+                        else if (holder) onChange(holder.user_id, null);
+                      }}
+                      testId={`shooter-slot-select-${number}`}
+                      className="w-full min-w-0"
+                    />
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }
