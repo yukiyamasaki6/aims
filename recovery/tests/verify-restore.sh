@@ -42,7 +42,7 @@ psql_value() {
 
 # 更新日時(更新のたびに現在時刻になる列)を除いた、認証とpublicの全ての行の指紋(表ごとに1行)。1回のpsqlで得る。
 # 削除の記録を適用した後の状態を比べるときは、1つ目の引数に適用の前からある所有者の変更履歴の操作のIDを渡し、
-# 削除の処理が足す行の操作のIDと受領時刻(実行のたびにサーバーが作る)も除く。
+# 削除の処理が足す行の操作のID、順の連番、受領時刻(実行のたびにサーバーが作る)も除く。
 # 2つ目の引数に正規表現を渡すと、内容が当てはまる行を除く(期待値を作れない範囲を、比較から外す)。
 snapshot() { # snapshot [操作のIDのSQLの列挙] [除く行の正規表現]
   psql "$database_url" -X -At -v ON_ERROR_STOP=1 -v history="${1-}" -v exclude="${2-}" <<'SQL'
@@ -50,7 +50,7 @@ select t || '=' || (xpath('/row/v/text()', query_to_xml(
   'select md5(coalesce(string_agg(x, '','' order by x), '''')) as v from (select ('
   || case when t = 'public.round_owner_events' and :'history' <> ''
        then 'case when event_id in (' || :'history' || ') then to_jsonb(r) - ''updated_at'''
-         || ' else to_jsonb(r) - ''updated_at'' - ''event_id'' - ''created_at'' end'
+         || ' else to_jsonb(r) - ''updated_at'' - ''event_id'' - ''seq'' - ''created_at'' end'
        else 'to_jsonb(r) - ''updated_at''' end
   || ')::text as x from ' || t || ' r) s'
   || case when :'exclude' <> '' then ' where x !~ ' || quote_literal(:'exclude') else '' end,
@@ -101,6 +101,17 @@ from pg_constraint con
 where con.contype = 'f' and con.connamespace in ('public'::regnamespace, 'auth'::regnamespace)
 \gexec
 SQL
+}
+
+# 変更の履歴の表へ、復元した行を写した1行を足し、その順が復元した全ての行より後になるかを調べる。
+# 表に行が無ければ空になる。
+appended_order() { # appended_order <表> <操作のIDと順の連番を除く列>
+  psql_value "with added as (
+      insert into public.$1 (event_id, $2)
+      select gen_random_uuid(), $2 from public.$1 order by seq limit 1
+      returning seq)
+    select case when seq > last then 'later' else seq || '(復元した最大は' || last || ')' end
+    from added, (select max(seq) as last from public.$1) as restored"
 }
 
 reset_db() {
@@ -619,13 +630,10 @@ reset_empty
 recovery/scripts/restore-db.sh "$work/backup" >/dev/null
 check "復元(削除の記録なし)の後の全記録が、チームを含めて取得の時点と一致する" "$before_all" "$(snapshot)"
 # seqに一意の制約は無く、採番が戻っても何も失敗しないため、復元の後の追記が続きから振られることを確かめる。
-check "復元の後に足した矢の変更履歴は、復元した履歴より後の順になる" later "$(psql_value "with added as (
-    insert into public.shot_events (event_id, round_id, distance_id, type, author_id, end_number, shot_number, shooter_number, score_str, score_int, set_fields)
-    select gen_random_uuid(), round_id, distance_id, type, author_id, end_number, shot_number, shooter_number, score_str, score_int, set_fields
-    from public.shot_events order by seq limit 1
-    returning seq)
-  select case when seq > last then 'later' else seq || '(復元した最大は' || last || ')' end
-  from added, (select max(seq) as last from public.shot_events) as restored")"
+check "復元の後に足した矢の変更履歴は、復元した履歴より後の順になる" later \
+  "$(appended_order shot_events "round_id, distance_id, type, author_id, end_number, shot_number, shooter_number, score_str, score_int, set_fields")"
+check "復元の後に足した所有者の変更履歴は、復元した履歴より後の順になる" later \
+  "$(appended_order round_owner_events "round_id, user_id, author_id, type, shooter_number")"
 
 echo "== データのある復元先は、書き換えずに止める"
 # 取得に無い状態を作る。入れ直した後に失敗する誤りは、同じ内容に戻ると指紋で気付けないためである。

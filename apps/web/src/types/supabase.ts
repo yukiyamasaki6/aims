@@ -287,6 +287,7 @@ export type Database = {
           created_at: string;
           event_id: string;
           round_id: string;
+          seq: number;
           shooter_number: number | null;
           type: string;
           updated_at: string;
@@ -298,6 +299,7 @@ export type Database = {
           created_at?: string;
           event_id?: string;
           round_id: string;
+          seq?: never;
           shooter_number?: number | null;
           type: string;
           updated_at?: string;
@@ -308,6 +310,7 @@ export type Database = {
           created_at?: string;
           event_id?: string;
           round_id?: string;
+          seq?: never;
           shooter_number?: number | null;
           type?: string;
           updated_at?: string;

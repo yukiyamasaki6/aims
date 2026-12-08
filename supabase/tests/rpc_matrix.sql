@@ -319,7 +319,7 @@ as $$
       select string_agg(
         format('%s/%s/%s/%s', h.type, (select alias from rpc_id where id = h.user_id), coalesce(h.shooter_number::text, '-'),
           (select alias from rpc_id where id = h.author_id)),
-        ' ' order by h.created_at)
+        ' ' order by h.seq)
       from round_owner_events h where h.round_id = pg_temp.id('RN')
     ), ''),
     (select count(*) from distances where round_id = pg_temp.id('RN')),
@@ -363,7 +363,7 @@ as $$
       from round_owners where round_id = pg_temp.id(p_alias)), ''),
     (select count(*) from round_events where round_id = pg_temp.id(p_alias)),
     coalesce((
-      select string_agg(format('%s/%s/%s/%s', type, pg_temp.alias_of(user_id), coalesce(shooter_number::text, '-'), pg_temp.alias_of(author_id)), ' ' order by created_at)
+      select string_agg(format('%s/%s/%s/%s', type, pg_temp.alias_of(user_id), coalesce(shooter_number::text, '-'), pg_temp.alias_of(author_id)), ' ' order by seq)
       from round_owner_events where round_id = pg_temp.id(p_alias)
     ), ''))
 $$;

@@ -1,12 +1,12 @@
 -- 所有者の不変条件と、所有者を加える・追加を取り消す振る舞いを確認する。
 --   - 残るラウンドには所有者が1人以上いる。検査はコミットの時点で働くため、SET CONSTRAINTS ALL IMMEDIATEで発火させる
 --   - 作成者は番号1の所有者になる。加えられた利用者は番号を持たない所有者で、チームを脱退しても所有者のままである
---   - 追加の取り消しは、最後の追加をした本人が、追加から15分以内に限る
+--   - 追加の取り消しは、最後の追加をした本人が、追加から15分以内に限る。最後の追加は、追加の日時ではなく記録の順で決まる
 -- 利用者ごとの可否と、加える・外れる・削除の拒否はrpc_matrix.sql、削除の再送と削除済みの結果はrounds.sqlで固定している。
 
 begin;
 
-select plan(26);
+select plan(31);
 
 create temp table rr_id (alias text primary key, id uuid not null);
 insert into rr_id (alias, id) values
@@ -72,7 +72,7 @@ $$;
 create function pg_temp.history(p_round text) returns text
 language sql security definer
 as $$
-  select coalesce(string_agg(format('%s/%s/%s/%s', h.type, u.alias, coalesce(h.shooter_number::text, '-'), a.alias), ',' order by h.created_at), '')
+  select coalesce(string_agg(format('%s/%s/%s/%s', h.type, u.alias, coalesce(h.shooter_number::text, '-'), a.alias), ',' order by h.seq), '')
   from public.round_owner_events h
   left join rr_id u on u.id = h.user_id
   left join rr_id a on a.id = h.author_id
@@ -119,6 +119,30 @@ language sql
 as $$
   update public.round_owner_events set created_at = created_at - p_ago
   where round_id = pg_temp.id(p_round) and user_id = pg_temp.id(p_user) and type = 'ADDED'
+$$;
+
+-- RCの対象Vの追加の記録を、追加した回ごとの目印で覚える。
+create temp table rr_addition (event_id uuid primary key, label text not null);
+
+-- まだ覚えていないVの追加に、目印を付ける。
+create function pg_temp.keep_addition(p_label text) returns void
+language sql security definer
+as $$
+  insert into rr_addition (event_id, label)
+  select event_id, p_label from public.round_owner_events
+  where round_id = pg_temp.id('RC') and user_id = pg_temp.id('V') and type = 'ADDED'
+    and event_id not in (select event_id from rr_addition)
+$$;
+
+-- Vの追加の日時を、同じ基準の時刻から、AとBの追加は指定した時間だけ前、それより前の追加は10分前にする。管理者の権限で呼ぶ。
+create function pg_temp.set_addition_times(p_a_ago interval, p_b_ago interval) returns void
+language sql
+as $$
+  with base as (select clock_timestamp() as t0)
+  update public.round_owner_events e
+  set created_at = base.t0 - case a.label when 'A' then p_a_ago when 'B' then p_b_ago else interval '10 minutes' end
+  from rr_addition a, base
+  where e.event_id = a.event_id
 $$;
 
 insert into auth.users (id) select id from rr_id where alias in ('A', 'B', 'E', 'T', 'U', 'V', 'W');
@@ -244,19 +268,46 @@ select is(
 
 -- 追加した本人
 select is(pg_temp.cancel('RC', 'A'), 'NOT_ADDER', '呼び出し元自身の追加は取り消せない');
+select pg_temp.keep_addition('earlier');
 select pg_temp.add('RC', 'V');
+select pg_temp.keep_addition('A');
 select is(pg_temp.cancel('RC', 'V'), 'ok', '追加し直した対象は、その追加から15分以内なら取り消せる');
 select pg_temp.act('B');
 select pg_temp.add('RC', 'V');
-select is(pg_temp.cancellable('RC'), 'U,V', '別の所有者が追加し直すと、新しい追加者の取り消せる所有者になる');
-select pg_temp.act('A');
-select is(
-  array[pg_temp.cancellable('RC'), pg_temp.cancel('RC', 'V')],
-  array['', 'NOT_ADDER'],
-  '元の追加者は、別の所有者が追加し直した対象を取り消せない(最後の追加で決まる)'
-);
+select pg_temp.keep_addition('B');
+reset role;
+select pg_temp.set_addition_times(interval '2 minutes', interval '2 minutes');
+set local role authenticated;
 select pg_temp.act('B');
-select is(pg_temp.cancel('RC', 'V'), 'ok', '新しい追加者は取り消せる');
+select is(pg_temp.cancellable('RC'), 'U,V', '追加の日時が同じでも、別の所有者が追加し直すと、新しい追加者の取り消せる所有者になる');
+select pg_temp.act('A');
+select is(pg_temp.cancellable('RC'), '', '追加の日時が同じでも、別の所有者が追加し直した対象は、元の追加者の取り消せる所有者に出ない');
+select is(pg_temp.cancel('RC', 'V'), 'NOT_ADDER', '追加の日時が同じでも、元の追加者は、別の所有者が追加し直した対象を取り消せない');
+select pg_temp.act('B');
+select is(pg_temp.cancel('RC', 'V'), 'ok', '追加の日時が同じでも、新しい追加者は取り消せる');
+
+-- もう一度、Aが追加して取り消し、Bが追加し直す。後に記録したBの追加の日時を、Aの追加より前にする。
+reset role;
+update rr_addition set label = 'earlier';
+set local role authenticated;
+select pg_temp.act('A');
+select pg_temp.add('RC', 'V');
+select pg_temp.keep_addition('A');
+-- pg_temp.cancelの戻り値のokはTAPの行と読まれるため、準備ではRPCを直接呼ぶ。
+select public.cancel_round_owner_addition(pg_temp.id('RC'), pg_temp.id('V'));
+select pg_temp.act('B');
+select pg_temp.add('RC', 'V');
+select pg_temp.keep_addition('B');
+reset role;
+select pg_temp.set_addition_times(interval '2 minutes', interval '5 minutes');
+set local role authenticated;
+select pg_temp.act('B');
+select is(pg_temp.cancellable('RC'), 'U,V', '追加の日時が記録の順と逆でも、別の所有者が追加し直すと、新しい追加者の取り消せる所有者になる');
+select pg_temp.act('A');
+select is(pg_temp.cancellable('RC'), '', '追加の日時が記録の順と逆でも、別の所有者が追加し直した対象は、元の追加者の取り消せる所有者に出ない');
+select is(pg_temp.cancel('RC', 'V'), 'NOT_ADDER', '追加の日時が記録の順と逆でも、元の追加者は、別の所有者が追加し直した対象を取り消せない');
+select pg_temp.act('B');
+select is(pg_temp.cancel('RC', 'V'), 'ok', '追加の日時が記録の順と逆でも、新しい追加者は取り消せる');
 
 -- 判定の順
 select pg_temp.act('E');
