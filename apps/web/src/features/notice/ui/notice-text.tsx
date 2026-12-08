@@ -21,7 +21,6 @@ export function NoticeText({
   const format = useFormatter();
   const important = notice.importance === "important";
   const publishedAt = format.dateTime(new Date(notice.publishedAt), {
-    timeZone: "Asia/Tokyo",
     month: "long",
     day: "numeric",
     hour: "2-digit",
