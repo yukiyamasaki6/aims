@@ -34,19 +34,20 @@ async function setup(outcome: SendOutcome | (() => Promise<SendOutcome>)) {
 
 const operation = (id: string) =>
   roundUpdated({ eventId: id, changes: { name: id } });
+const entry = (id: string) => ({ eventId: id, operation: operation(id) });
 
 describe("send", () => {
-  it("記録にある操作を、要求の順で転送し、成功したら確定を記録へ書く", async () => {
+  it("渡した操作を転送し、成功したら確定を記録へ書き、効かなかったものが無いことを返す", async () => {
     // Given
     const tab = await setup({ ok: true, results: [result()] });
     await tab.hub.append(STREAM, operation("a"));
 
     // When
-    const report = await tab.sending.send(STREAM, ["a"]);
+    const report = await tab.sending.send(STREAM, [entry("a")]);
     await flush();
 
     // Then
-    expect(report).toEqual({ ok: true });
+    expect(report).toEqual({ ok: true, diverged: false });
     expect(tab.send).toHaveBeenCalledExactlyOnceWith([
       { eventId: "a", operation: operation("a") },
     ]);
@@ -56,7 +57,7 @@ describe("send", () => {
     expect(tab.store.rows[0].confirmedFields).toBeNull();
   });
 
-  it("効かなかった操作は記録と保存先から外す", async () => {
+  it("効かなかった操作は記録と保存先から外し、効かなかったものがあることを返す", async () => {
     // Given
     const tab = await setup({
       ok: true,
@@ -65,11 +66,11 @@ describe("send", () => {
     await tab.hub.append(STREAM, operation("a"));
 
     // When
-    const report = await tab.sending.send(STREAM, ["a"]);
+    const report = await tab.sending.send(STREAM, [entry("a")]);
     await flush();
 
     // Then
-    expect(report).toEqual({ ok: true });
+    expect(report).toEqual({ ok: true, diverged: true });
     expect(tab.hub.record(STREAM).items).toEqual([]);
     expect(tab.store.rows).toEqual([]);
   });
@@ -78,17 +79,17 @@ describe("send", () => {
     // Given
     const tab = await setup({
       ok: false,
-      failure: { cause: "rpc", code: "XX000" },
+      failure: { code: "XX000" },
     });
     await tab.hub.append(STREAM, operation("a"));
 
     // When
-    const report = await tab.sending.send(STREAM, ["a"]);
+    const report = await tab.sending.send(STREAM, [entry("a")]);
 
     // Then
     expect(report).toEqual({
       ok: false,
-      failure: { cause: "rpc", code: "XX000" },
+      failure: { code: "XX000" },
     });
     expect(tab.hub.record(STREAM).items[0].confirmedFields).toBeUndefined();
   });
@@ -101,22 +102,10 @@ describe("send", () => {
     await tab.hub.append(STREAM, operation("a"));
 
     // When
-    const sending = tab.sending.send(STREAM, ["a"]);
+    const sending = tab.sending.send(STREAM, [entry("a")]);
 
     // Then
     await expect(sending).rejects.toThrow("接続できない");
     expect(tab.hub.record(STREAM).items[0].confirmedFields).toBeUndefined();
-  });
-
-  it("記録に無い操作は転送せず、成功として返す", async () => {
-    // Given
-    const tab = await setup({ ok: true, results: [] });
-
-    // When
-    const report = await tab.sending.send(STREAM, ["missing"]);
-
-    // Then
-    expect(report).toEqual({ ok: true });
-    expect(tab.send).not.toHaveBeenCalled();
   });
 });

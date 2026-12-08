@@ -1,3 +1,4 @@
+import { vi } from "vitest";
 import type { SessionReader } from "@/features/auth";
 import { createFakeSessionReader } from "@/features/auth/application/session-reader-test-helpers";
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
@@ -36,9 +37,15 @@ export function createSenderRig(
   const { sessionReader, readSession } = createFakeSessionReader([
     async () => signIn.reading,
   ]);
+  // 効かなかった後の取り直しは、呼ばれたことだけを見る。
+  const refreshRound = vi.fn(async (_roundId: string) => ({
+    status: "ok" as const,
+    data: null,
+  }));
   const sender = createOpSender({
     hub,
     sending,
+    refreshing: { refreshRound },
     sessionReader,
     clock,
     connectivity,
@@ -54,5 +61,6 @@ export function createSenderRig(
     connectivity,
     signIn,
     readSession,
+    refreshRound,
   };
 }

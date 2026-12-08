@@ -3,12 +3,11 @@
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { roundIdOfPath } from "../domain/round-routes";
 import { FetchState, LoadingState, NotFoundState } from "./fetch-state";
 import { RoundDetailFrame } from "./round-detail-frame";
-import { useRoundProcedures } from "./rounds-context";
 import { ScorecardClient } from "./scorecard-client";
-import { useFetchResult } from "./use-fetch-result";
 import { useRoundScreen } from "./use-round-screen";
 
 // 設定カードと合計バー（45px+46px、-mt-6で接するため合わせて91px）を1枠で、
@@ -48,12 +47,11 @@ export function RoundDetailClient() {
 
 // IDが読めないパス(枠のプレースホルダー、UUIDでないID)。問い合わせず、初回描画は取得中の枠、その後は見つからない。
 function InvalidRoundDetail() {
-  const { whenOnline } = useRoundProcedures();
-  const { view } = useFetchResult<never>(notFoundNow, whenOnline);
+  const hydrated = useHydrated();
   return (
     <RoundDetailFrame>
       <DetailScroll>
-        {view.status === "loading" ? (
+        {!hydrated ? (
           <LoadingState loading={<ScorecardSkeleton />} />
         ) : (
           <NotFoundState />
@@ -62,8 +60,6 @@ function InvalidRoundDetail() {
     </RoundDetailFrame>
   );
 }
-
-const notFoundNow = () => Promise.resolve({ status: "not-found" as const });
 
 // 存在の判断・取得・再試行は窓口が持つ。ここは窓口の状態を描くだけ。
 function RoundDetailLoader({ roundId }: { roundId: string }) {

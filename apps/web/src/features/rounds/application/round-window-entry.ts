@@ -45,8 +45,6 @@ export type RoundEntryDeps = {
   hub: Pick<RoundRecordHub, "ready" | "record" | "subscribe">;
   fetching: Pick<RoundFetching, "savedTargetFaces" | "fetchTargetFaces">;
   refresh: Pick<RoundBaseRefreshing, "refreshRound">;
-  // 準備完了の印。trueは準備完了、falseは準備完了でない。
-  marks: { set(roundId: string, ready: boolean): void };
   editing: RoundEditing;
   clock: Clock;
   connectivity: Connectivity;
@@ -81,7 +79,7 @@ export function createRoundEntry(
   roundId: string,
   deps: RoundEntryDeps,
 ): RoundEntry {
-  const { hub, fetching, refresh, marks, editing, clock, connectivity } = deps;
+  const { hub, fetching, refresh, editing, clock, connectivity } = deps;
   const streamId = roundStreamId(roundId);
   let notify: () => void = () => {};
   let stopped = false;
@@ -177,11 +175,6 @@ export function createRoundEntry(
     return derivation;
   }
 
-  // 準備完了の間だけ、取り直しの対象にする印を付ける。
-  function syncReadyMarks(ready: Derivation | null) {
-    marks.set(roundId, ready !== null);
-  }
-
   // offlineの間だけ、通信が戻ったら自動で再取得する。errorは自動で再取得しない。
   function syncOnlineWatch() {
     if (view.status !== "offline") {
@@ -203,10 +196,10 @@ export function createRoundEntry(
   function present(
     record: ReturnType<typeof hub.record>,
     opening: FetchView<OpeningReady>,
-  ): Derivation | null {
+  ) {
     if (opening.status !== "ok") {
       setView(opening);
-      return null;
+      return;
     }
     const ready = derive(record, opening.data);
     // 的が揃ったら、一回きりの印を戻す。足りないままの間は繰り返さない。
@@ -224,14 +217,12 @@ export function createRoundEntry(
         initiallyEmpty,
       },
     });
-    return ready;
   }
 
   function evaluate() {
     if (stopped) return;
     if (!loaded) {
       setView(loadFailure ?? LOADING);
-      syncReadyMarks(null);
       syncOnlineWatch();
       return;
     }
@@ -251,8 +242,7 @@ export function createRoundEntry(
       facesFetch,
     });
     if (!deletedAtStart && saved === null && !facesRequested) startFaces();
-    const ready = present(record, opening);
-    syncReadyMarks(ready);
+    present(record, opening);
     syncOnlineWatch();
   }
 
@@ -323,7 +313,6 @@ export function createRoundEntry(
       stopped = true;
       stopHub?.();
       stopOnline?.();
-      marks.set(roundId, false);
     },
   };
 }

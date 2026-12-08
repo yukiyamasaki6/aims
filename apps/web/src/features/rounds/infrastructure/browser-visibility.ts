@@ -1,4 +1,4 @@
-import type { Visibility } from "../application/sync-triggers";
+import type { Visibility } from "../application/round-sync";
 
 export function createBrowserVisibility(): Visibility {
   return {

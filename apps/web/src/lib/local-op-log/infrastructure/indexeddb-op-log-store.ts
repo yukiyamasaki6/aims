@@ -137,7 +137,7 @@ export function createIndexedDbOpLogStore<Op extends OpBase, Base>(
       return inTransaction(async (tx) => {
         const ops = tx.objectStore(STORE_NAME);
         const entry = await ops.index("by-event-id").get(eventId);
-        if (!entry || entry.confirmedFields !== undefined) return;
+        if (!entry) return;
         await ops.put({ ...entry, confirmedFields: appliedFields });
       });
     },

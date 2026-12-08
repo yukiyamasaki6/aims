@@ -18,8 +18,7 @@ import {
 
 const STREAM = roundStreamId("round-1");
 
-// 送信の規則(順序、衝突、リトライ、保留)が検証対象で、矢の点数は問わないため、矢は識別子とマスだけで表す。
-// 同じマスの矢は互いに衝突し、同じエンドの別のマスや別の距離の矢は衝突しない。
+// 送信の規則(順序、まとめ、リトライ)が検証対象で、矢の点数は問わないため、矢は識別子とマスだけで表す。
 const shot = (id: string, cell = 1, distance = "d-1") =>
   shotRecorded({
     eventId: id,
@@ -37,7 +36,7 @@ const clear = (id: string, cell = 1, distance = "d-1") =>
 
 const rpcFailure = (code?: string): SendOutcome => ({
   ok: false,
-  failure: { cause: "rpc", code },
+  failure: code === undefined ? {} : { code },
 });
 
 type Rig = ReturnType<typeof createSenderRig>;
@@ -62,7 +61,7 @@ async function respond(rig: Rig, index: number, outcome: SendOutcome) {
 }
 
 describe("送信の順序", () => {
-  it("追記は保存の完了前には送らず、完了後に送る", async () => {
+  it("追記は保存の完了を待たずに送る", async () => {
     // Given
     const rig = await started();
     const saving = Promise.withResolvers<void>();
@@ -75,16 +74,13 @@ describe("送信の順序", () => {
     // When
     void rig.hub.append(STREAM, shot("a"));
     await flush();
-    const beforeSave = rig.sent.length;
-    saving.resolve();
-    await flush();
 
     // Then
-    expect(beforeSave).toBe(0);
     expect(sentIds(rig)).toEqual([["a"]]);
+    saving.resolve();
   });
 
-  it("成功すると確定を記録へ書き、操作は列に残す", async () => {
+  it("成功すると確定を記録へ書き、操作は列に残し、取り直さない", async () => {
     // Given
     const rig = await started();
     await rig.hub.append(STREAM, shot("a"));
@@ -99,6 +95,7 @@ describe("送信の順序", () => {
       confirmedFields: null,
     });
     expect(rig.sent).toHaveLength(1);
+    expect(rig.refreshRound).not.toHaveBeenCalled();
   });
 
   it("応答待ちの間に積んだ操作は、応答の後に残りを1本の要求にまとめて送る", async () => {
@@ -136,13 +133,29 @@ describe("送信の順序", () => {
     expect(sentIds(rig)).toEqual([["rec"], ["clr"]]);
   });
 
-  it("異なる距離の要求は、前の応答を待たずに同時に送る", async () => {
+  it("同じラウンドの要求は、異なる距離でも前の応答を待って1本ずつ送る", async () => {
+    // Given
+    const rig = await started();
+    await rig.hub.append(STREAM, shot("a", 1, "d-1"));
+    await rig.hub.append(STREAM, shot("b", 1, "d-2"));
+    await flush();
+    const beforeResponse = sentIds(rig);
+
+    // When
+    await respond(rig, 0, appliedOutcome(1));
+
+    // Then
+    expect(beforeResponse).toEqual([["a"]]);
+    expect(sentIds(rig)).toEqual([["a"], ["b"]]);
+  });
+
+  it("別のラウンドの要求は、前の応答を待たずに送る", async () => {
     // Given
     const rig = await started();
 
     // When
-    await rig.hub.append(STREAM, shot("a", 1, "d-1"));
-    await rig.hub.append(STREAM, shot("b", 1, "d-2"));
+    await rig.hub.append(STREAM, shot("a"));
+    await rig.hub.append(roundStreamId("round-2"), shot("b"));
     await flush();
 
     // Then
@@ -198,7 +211,7 @@ describe("送信の順序", () => {
   });
 });
 
-describe("送る候補と衝突の判定", () => {
+describe("送る候補", () => {
   it("確定済みの操作は送らず、確定していない操作だけを送る", async () => {
     // Given
     const rig = createSenderRig();
@@ -225,23 +238,7 @@ describe("送る候補と衝突の判定", () => {
     expect(sentIds(rig)).toEqual([["shot"]]);
   });
 
-  it("同じマスの記録と取り消しは衝突として、記録の送信が終わるまで取り消しを送らない", async () => {
-    // Given
-    const rig = await started();
-    await rig.hub.append(STREAM, shotRecorded({ eventId: "rec" }));
-    await rig.hub.append(STREAM, shotCleared({ eventId: "clr" }));
-    await flush();
-    const whileSending = sentIds(rig);
-
-    // When
-    await respond(rig, 0, appliedOutcome(1));
-
-    // Then
-    expect(whileSending).toEqual([["rec"]]);
-    expect(sentIds(rig)).toEqual([["rec"], ["clr"]]);
-  });
-
-  it("記録が変わった後に追記した操作も、送信中の操作との衝突を判定する", async () => {
+  it("応答待ちの間に追記した操作は、応答まで送らない", async () => {
     // Given
     const rig = await started();
     await rig.hub.append(STREAM, shotRecorded({ eventId: "rec" }));
@@ -261,32 +258,11 @@ describe("記録が返す平らな失敗", () => {
   type Report = Awaited<ReturnType<Rig["sending"]["send"]>>;
   type Row = [string, Report | Error, "破棄" | "再送"];
   const rows: Row[] = [
-    [
-      "rpc 403 PT403",
-      { ok: false, failure: { cause: "rpc", code: "PT403" } },
-      "破棄",
-    ],
-    [
-      "rpc 422 PT422",
-      { ok: false, failure: { cause: "rpc", code: "PT422" } },
-      "破棄",
-    ],
-    [
-      "rpc 500 XX000",
-      { ok: false, failure: { cause: "rpc", code: "XX000" } },
-      "再送",
-    ],
-    [
-      "rpc 404 PGRST202",
-      { ok: false, failure: { cause: "rpc", code: "PGRST202" } },
-      "再送",
-    ],
-    [
-      "rpc 状態もコードも無い",
-      { ok: false, failure: { cause: "rpc" } },
-      "再送",
-    ],
-    ["exception", { ok: false, failure: { cause: "exception" } }, "再送"],
+    ["PT403", { ok: false, failure: { code: "PT403" } }, "破棄"],
+    ["PT422", { ok: false, failure: { code: "PT422" } }, "破棄"],
+    ["XX000", { ok: false, failure: { code: "XX000" } }, "再送"],
+    ["PGRST202", { ok: false, failure: { code: "PGRST202" } }, "再送"],
+    ["コードの無い失敗", { ok: false, failure: {} }, "再送"],
     ["sendが例外を投げる", new Error("boom"), "再送"],
   ];
 
@@ -326,22 +302,21 @@ describe("記録が返す平らな失敗", () => {
 });
 
 describe("失敗の扱い", () => {
-  it("一時的な失敗の後のリトライ待機中は、衝突する後続を送らず、衝突しない操作は送る", async () => {
+  it("一時的な失敗の後のリトライ待機中は、同じラウンドの後続を送らない", async () => {
     // Given
     const rig = await started();
     await rig.hub.append(STREAM, shot("a", 1));
     await flush();
-    await rig.hub.append(STREAM, shot("same-cell", 1));
     await rig.hub.append(STREAM, shot("other-cell", 2));
 
     // When
     await respond(rig, 0, rpcFailure());
 
     // Then
-    expect(sentIds(rig)).toEqual([["a"], ["other-cell"]]);
+    expect(sentIds(rig)).toEqual([["a"]]);
   });
 
-  it("待機時間が経つと同じ要求を再送し、確定すると止めていた衝突する後続を送る", async () => {
+  it("待機時間が経つと同じ要求を再送し、確定すると止めていた後続を送る", async () => {
     // Given
     const rig = await started();
     await rig.hub.append(STREAM, shot("a", 1));
@@ -362,7 +337,7 @@ describe("失敗の扱い", () => {
     expect(sentIds(rig)).toEqual([["a"], ["a"], ["follower"]]);
   });
 
-  it("失敗が続くと待機時間を3秒、6秒と伸ばして再送し、その間も衝突する後続は止めたまま別の対象は送る", async () => {
+  it("失敗が続くと待機時間を3秒、6秒と伸ばして再送し、その間も後続は止める", async () => {
     // Given
     const rig = await started();
     await rig.hub.append(STREAM, shot("a", 1));
@@ -472,7 +447,7 @@ describe("失敗の扱い", () => {
     expect(rig.hub.record(STREAM).items[0].confirmedFields).toBeNull();
   });
 
-  it("効かなかった操作は列から外し、再取得が要る印を付けて、後続を送る", async () => {
+  it("効かなかった操作は列から外し、そのラウンドを1回取り直して、後続を送る", async () => {
     // Given
     const rig = await started();
     await rig.hub.append(STREAM, shot("a", 1));
@@ -493,30 +468,28 @@ describe("失敗の扱い", () => {
 
     // Then
     expect(itemIds(rig)).toEqual(["follower"]);
-    expect(rig.hub.divergedStreams().has(STREAM)).toBe(true);
+    expect(rig.refreshRound).toHaveBeenCalledExactlyOnceWith("round-1");
     expect(sentIds(rig)).toEqual([["a"], ["follower"]]);
   });
 });
 
 describe("サインインの状態", () => {
-  it("未認証なら送らずに保留し、衝突する後続も止める。サインインし直して再開すると送る", async () => {
+  it("未認証なら送らずに再試行し、サインインし直した後の再試行で送る", async () => {
     // Given
     const rig = await started({
       reading: { status: "unauthenticated" },
     });
     await rig.hub.append(STREAM, shot("a", 1));
-    await rig.hub.append(STREAM, shot("follower", 1));
     await flush();
-    const whileHeld = rig.sent.length;
+    const whileSignedOut = rig.sent.length;
 
     // When
     rig.signIn.reading = { status: "authenticated", userId: "user-1" };
-    rig.sender.resumeHeld();
-    await flush();
+    await rig.clock.advanceAsync(3000);
 
     // Then
-    expect(whileHeld).toBe(0);
-    expect(sentIds(rig)).toEqual([["a", "follower"]]);
+    expect(whileSignedOut).toBe(0);
+    expect(sentIds(rig)).toEqual([["a"]]);
   });
 
   it("サインインの状態が不明(通信失敗)なら送らずに再試行し、確認できるようになると送る", async () => {
@@ -535,7 +508,7 @@ describe("サインインの状態", () => {
     expect(sentIds(rig)).toEqual([["a"]]);
   });
 
-  it("サインインしている利用者が列の利用者と違えば、未認証として保留し、送らない", async () => {
+  it("サインインしている利用者が列の利用者と違えば、送らない", async () => {
     // Given
     const rig = await started({
       reading: { status: "authenticated", userId: "user-2" },
@@ -544,6 +517,7 @@ describe("サインインの状態", () => {
     // When
     await rig.hub.append(STREAM, shot("a"));
     await flush();
+    await rig.clock.advanceAsync(3000);
 
     // Then
     expect(rig.sent).toHaveLength(0);
@@ -562,7 +536,7 @@ describe("サインインの状態", () => {
   });
 });
 
-describe("保存の読み込みの待ち", () => {
+describe("保存の読み込み", () => {
   it("別のタブが保存していた新しい列の操作も、起動したタブが保存から読んで送る", async () => {
     // Given
     const store = createMemoryRoundStore();
@@ -578,29 +552,6 @@ describe("保存の読み込みの待ち", () => {
 
     // Then
     expect(sentIds(starting)).toEqual([["a"]]);
-  });
-
-  it("読み込みが終わるまで、既知の列の保存済みの操作を送らず、終わると列の順に送る", async () => {
-    // Given
-    const rig = createSenderRig();
-    await rig.hub.ready();
-    await rig.hub.append(STREAM, shot("saved"));
-    const reload = Promise.withResolvers<void>();
-    vi.spyOn(rig.hub, "ready").mockReturnValueOnce(reload.promise);
-    rig.sender.start();
-    await flush();
-
-    // When
-    rig.connectivity.goOnline();
-    await rig.hub.append(STREAM, shot("later", 3));
-    await flush();
-    const whileReloading = sentIds(rig).flat();
-    reload.resolve();
-    await flush();
-
-    // Then
-    expect(whileReloading).toEqual([]);
-    expect(sentIds(rig).flat()).toEqual(["saved", "later"]);
   });
 });
 

@@ -1,4 +1,4 @@
-import type { SyncOperation } from "../domain/sync-events";
+import type { OutboxItem } from "../domain/send-queue";
 import type { SyncFailure } from "../domain/sync-failure";
 import type { RoundRecordHub } from "./round-record-hub";
 
@@ -15,18 +15,19 @@ export type SendOutcome =
   | { ok: true; results: OpResult[] }
   | { ok: false; failure: SyncFailure };
 
-// 書き込みのRPC。例外: 投げることがある(手続きがexceptionの失敗に変える)。
+// 書き込みのRPC。例外: 投げることがある(送信器が再試行する失敗に変える)。
 export type RoundTransport = {
-  send(
-    entries: { eventId: string; operation: SyncOperation }[],
-  ): Promise<SendOutcome>;
+  send(entries: readonly OutboxItem[]): Promise<SendOutcome>;
 };
 
-export type SendReport = { ok: true } | { ok: false; failure: SyncFailure };
+// 送信の結果。成功したときは、効かなかった操作か項目があったか(diverged)を持つ。
+export type SendReport =
+  | { ok: true; diverged: boolean }
+  | { ok: false; failure: SyncFailure };
 
 // 操作の送信と、確定の記録。
 export function createOperationSending(deps: {
-  hub: Pick<RoundRecordHub, "record" | "applySendResults">;
+  hub: Pick<RoundRecordHub, "applySendResults">;
   transport: RoundTransport;
 }) {
   const { hub, transport } = deps;
@@ -34,22 +35,16 @@ export function createOperationSending(deps: {
     // 成功したら記録へ確定を書き、効かなかった操作を外す。
     async send(
       streamId: string,
-      eventIds: readonly string[],
+      entries: readonly OutboxItem[],
     ): Promise<SendReport> {
-      const items = hub.record(streamId).items;
-      const entries = eventIds.flatMap((eventId) => {
-        const item = items.find((entry) => entry.eventId === eventId);
-        return item ? [{ eventId, operation: item.operation }] : [];
-      });
-      if (entries.length === 0) return { ok: true };
       const outcome = await transport.send(entries);
       if (!outcome.ok) return outcome;
-      hub.applySendResults(
+      const diverged = hub.applySendResults(
         streamId,
         entries.map((entry) => entry.eventId),
         outcome.results,
       );
-      return { ok: true };
+      return { ok: true, diverged };
     },
   };
 }

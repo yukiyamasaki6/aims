@@ -9,12 +9,11 @@ import {
   applySendResults,
   commitFetched,
   EMPTY_RECORD,
-  markPersisted,
-  mergeStored,
   operationsOf,
   type RecordSendResult,
   type RecordSnapshot,
   type RoundRecord,
+  recordOfStored,
   retireItems,
 } from "../domain/round-record";
 import type { SyncOperation } from "../domain/sync-events";
@@ -43,7 +42,6 @@ export function createRoundRecordHub(deps: {
   });
   const records = new Map<string, RoundRecord>();
   const listeners = new Set<(change: RecordChange) => void>();
-  const diverged = new Set<string>();
   // 保存の途中の`append`。`whenPersisted`が終わりを待つ。
   const persisting = new Set<Promise<void>>();
   const ready = (): Promise<void> => loaded;
@@ -81,7 +79,7 @@ export function createRoundRecordHub(deps: {
   async function reloadAll() {
     const streams = await store.loadAll(userId);
     for (const [streamId, group] of streams) {
-      put(streamId, mergeStored(record(streamId), group));
+      put(streamId, recordOfStored(group));
     }
     markLoaded();
   }
@@ -90,8 +88,8 @@ export function createRoundRecordHub(deps: {
     const entryUserId = userId;
     put(streamId, appendPending(record(streamId), operation));
     // 保存へ渡すベースは、実行する時点のメモリから読む(先の`commit`が削除済みにしていれば保存しない)。
-    const persisted = inStream(streamId, () =>
-      store.append(
+    const persisted = inStream(streamId, async () => {
+      await store.append(
         {
           eventId: operation.eventId,
           streamId,
@@ -99,10 +97,7 @@ export function createRoundRecordHub(deps: {
           operation,
         },
         record(streamId).base,
-      ),
-    ).then(() => {
-      // 画面へは追記の時点で反映済みで、保存の完了では画面の状態は変わらない(送信だけが保存の完了を待つ)。
-      put(streamId, markPersisted(record(streamId), operation.eventId));
+      );
     });
     persisting.add(persisted);
     void persisted.finally(() => persisting.delete(persisted));
@@ -136,6 +131,8 @@ export function createRoundRecordHub(deps: {
       void reloadAll();
     },
     userId: () => userId,
+    isRecordUser: (candidate: string | null): boolean =>
+      matchRecordUser(userId, candidate) === "same",
     // 起動時の読み込みが終わるまで解決しない。読み込みが失敗すると解決しない。`start`の前も解決しない。
     ready,
     // 端末に保存されている現在の利用者の全ての組を、返す。メモリの記録は使わない。読み込みの完了後に読み、失敗は投げる。
@@ -164,22 +161,20 @@ export function createRoundRecordHub(deps: {
         listeners.delete(listener);
       };
     },
-    // 記録へ追記し、画面へは直ちに反映する(送信は保存の完了後)。戻り値は、保存が終わった時点で解決する。保存先の失敗では拒否する。
+    // 記録へ追記し、画面へは直ちに反映する。戻り値は、保存が終わった時点で解決する。保存先の失敗では拒否する。
     append,
     // 呼んだ時点で保存の途中の操作が全て終わる(失敗した追記も待ちの対象に含める)と解決し、自身は拒否しない。`append`は保存先の失敗で拒否しうる。再読み込みの前に呼び、保存の途中の操作を失わないため。
     async whenPersisted(): Promise<void> {
       await Promise.allSettled([...persisting]);
     },
     commit,
-    // 送信が成功した結果を記録へ書く。保存先への書き込みは待たない。
+    // 送信が成功した結果を記録へ書く。保存先への書き込みは待たない。効かなかった操作か項目があったか(diverged)を返す。
     applySendResults(
       streamId: string,
       eventIds: readonly string[],
       results: readonly RecordSendResult[],
-    ) {
+    ): boolean {
       const applied = applySendResults(record(streamId), eventIds, results);
-      // 印を先に付ける(変化の通知を受けた側が、印を読めるようにするため)。
-      if (applied.diverged) diverged.add(streamId);
       put(streamId, applied.record);
       eventIds.forEach((eventId, index) => {
         const result = results[index];
@@ -189,16 +184,12 @@ export function createRoundRecordHub(deps: {
       if (applied.ineffective.length > 0) {
         void store.retire(applied.ineffective);
       }
+      return applied.diverged;
     },
     // 認可・契約で拒否された操作を、記録から外し、保存先からも退かせる。
     async discard(streamId: string, eventIds: readonly string[]) {
       put(streamId, retireItems(record(streamId), eventIds));
       await store.retire([...eventIds]);
-    },
-    divergedStreams: (): ReadonlySet<string> => diverged,
-    // 取り直しを始める時点で、効かなかった結果の印を消す。取り直しの途中に届いた次の印は残り、完了後にもう1度取り直す。
-    clearDiverged: (streamId: string) => {
-      diverged.delete(streamId);
     },
   };
 }

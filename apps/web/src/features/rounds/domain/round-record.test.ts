@@ -6,18 +6,17 @@ import {
   commitFetched,
   confirmedEventIds,
   EMPTY_RECORD,
-  markPersisted,
-  mergeStored,
   operationsOf,
   outboxOf,
   type RoundRecord,
+  recordOfStored,
   retireItems,
   sameRecordedOperations,
 } from "./round-record";
 import type { SyncOperation } from "./sync-events";
 
-// 公開の契約(保存の組の合流)の引数から、保存の組の型を得る。
-type StoredGroup = Parameters<typeof mergeStored>[1];
+// 公開の契約(保存の組からの記録)の引数から、保存の組の型を得る。
+type StoredGroup = Parameters<typeof recordOfStored>[0];
 
 // 記録の集約の規則(値の入出力)が検証対象で、操作の中身は問わないため、名前だけの更新を使う。
 function op(id: string): SyncOperation {
@@ -41,33 +40,26 @@ function group(entries: StoredRow[], baseName?: string): StoredGroup {
   return { base: baseName ? baseNamed(baseName) : undefined, entries };
 }
 
-// 保存が終わった操作を持つ記録を、追記と保存の完了で作る。
+// 操作を追記した記録。
 function savedRecord(...operations: SyncOperation[]): RoundRecord {
   return operations.reduce(
-    (record, operation) =>
-      markPersisted(appendPending(record, operation), operation.eventId),
+    (record, operation) => appendPending(record, operation),
     EMPTY_RECORD,
   );
 }
 
 const ids = (record: RoundRecord) => record.items.map((item) => item.eventId);
 
-describe("appendPending と markPersisted", () => {
-  it("追記は未保存の項目を足し、保存の完了で保存済みにする", () => {
+describe("appendPending", () => {
+  it("追記は未確定の項目を足す", () => {
     // Given
     const a = op("a");
-    const appended = appendPending(EMPTY_RECORD, a);
 
     // When
-    const persisted = markPersisted(appended, "a");
+    const appended = appendPending(EMPTY_RECORD, a);
 
     // Then
-    expect(appended.items).toEqual([
-      { eventId: "a", operation: a, saved: false },
-    ]);
-    expect(persisted.items).toEqual([
-      { eventId: "a", operation: a, saved: true },
-    ]);
+    expect(appended.items).toEqual([{ eventId: "a", operation: a }]);
   });
 });
 
@@ -112,27 +104,26 @@ describe("sameRecordedOperations", () => {
 });
 
 describe("射影", () => {
-  it("outboxOfは確定していない操作だけを列の順に返し、保存の有無を持つ", () => {
+  it("outboxOfは確定していない操作だけを列の順に返す", () => {
     // Given
     const confirmed = op("confirmed");
-    const unsaved = op("unsaved");
-    const saved = op("saved");
+    const first = op("first");
+    const second = op("second");
     let record = savedRecord(confirmed);
     record = applySendResults(record, ["confirmed"], [applied()]).record;
-    record = appendPending(record, unsaved);
-    record = markPersisted(appendPending(record, saved), "saved");
+    record = appendPending(appendPending(record, first), second);
 
     // When
     const outbox = outboxOf(record);
 
     // Then
     expect(outbox).toEqual([
-      { eventId: "unsaved", saved: false, operation: unsaved },
-      { eventId: "saved", saved: true, operation: saved },
+      { eventId: "first", operation: first },
+      { eventId: "second", operation: second },
     ]);
   });
 
-  it("operationsOfは保存の完了前を含む全ての操作を返し、確定した操作には効いた項目を付ける", () => {
+  it("operationsOfは全ての操作を返し、確定した操作には効いた項目を付ける", () => {
     // Given
     const a = op("a");
     const b = op("b");
@@ -157,36 +148,13 @@ function applied(appliedFields: string[] | null = null) {
   return { applied: true, appliedFields, hasRejectedFields: false };
 }
 
-describe("mergeStored", () => {
-  it("保存の行のうち記録に無い操作を前に、記録の操作を後ろに並べ、保存の完了が読み込みに映った操作を重複させない", () => {
-    // Given
-    const [a, b, c, d] = [op("a"), op("b"), op("c"), op("d")];
-    // 読み込み中に追記したc(保存の完了前)とd(保存が読み込みに映った)。
-    const record = markPersisted(
-      appendPending(appendPending(EMPTY_RECORD, c), d),
-      "d",
-    );
-
-    // When
-    const merged = mergeStored(record, group([row(a), row(b), row(d)]));
-
-    // Then
-    expect(ids(merged)).toEqual(["a", "b", "c", "d"]);
-    expect(merged.items.map((item) => item.saved)).toEqual([
-      true,
-      true,
-      false,
-      true,
-    ]);
-  });
-
+describe("recordOfStored", () => {
   it("保存の行の確定を反映し、確定していない行は未確定のままにする", () => {
     // Given
     const [a, b] = [op("a"), op("b")];
 
     // When
-    const merged = mergeStored(
-      EMPTY_RECORD,
+    const merged = recordOfStored(
       group([
         row(a, { confirmedFields: ["f"] }),
         row(b, { confirmedFields: null }),
@@ -208,22 +176,10 @@ describe("mergeStored", () => {
     const stored = group([], "サーバー");
 
     // When
-    const merged = mergeStored(EMPTY_RECORD, stored);
+    const merged = recordOfStored(stored);
 
     // Then
     expect(merged.base).toEqual(stored.base);
-  });
-
-  it("入力の記録を変更しない", () => {
-    // Given
-    const record = savedRecord(op("a"), op("b"));
-    const snapshot = structuredClone(record);
-
-    // When
-    mergeStored(record, group([row(op("c"))], "サーバー"));
-
-    // Then
-    expect(record).toEqual(snapshot);
   });
 });
 

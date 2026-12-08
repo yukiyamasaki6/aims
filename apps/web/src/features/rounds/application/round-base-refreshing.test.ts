@@ -336,34 +336,6 @@ describe("refreshRound", () => {
     );
   });
 
-  it("取り直しの開始で、効かなかった結果の印を消す", async () => {
-    // Given
-    const tab = await setup();
-    await tab.hub.append(roundStreamId("r-1"), roundUpdated());
-    tab.hub.applySendResults(
-      roundStreamId("r-1"),
-      [roundUpdated().eventId],
-      [
-        {
-          applied: false,
-          appliedFields: null,
-          hasRejectedFields: false,
-        },
-      ],
-    );
-    const pending = Promise.withResolvers<RoundDetailResult>();
-    tab.fetching.fetchRoundDetail.mockReturnValue(pending.promise);
-
-    // When
-    const refreshing = tab.refresh.refreshRound("r-1");
-    const clearedAtStart = !tab.hub.divergedStreams().has(roundStreamId("r-1"));
-    pending.resolve(NOT_FOUND);
-    await refreshing;
-
-    // Then
-    expect(clearedAtStart).toBe(true);
-  });
-
   it("取得が見つからない、または失敗したときは、その結果を返し、見つからないときだけ記録を削除済みにする", async () => {
     // Given
     const tab = await setup();

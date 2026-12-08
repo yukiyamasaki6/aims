@@ -2856,7 +2856,8 @@ describe("ScorecardClient ラウンドの完了", () => {
     // 同期に押して取り除く(userEventの待ちの間に保存が終わらないようにする)。
     fireEvent.click(screen.getByTestId("complete-round-button"));
     unmount();
-    await waitFor(async () => expect(await ackedStates()).toEqual(["unacked"]));
+    // 完了の操作が端末に保存されるまで待つ(送信は保存の完了を待たないため、確定の有無は問わない)。
+    await waitFor(async () => expect(await ackedStates()).toHaveLength(1));
     await new Promise<void>((resolve) => setTimeout(resolve, 50));
 
     // Then

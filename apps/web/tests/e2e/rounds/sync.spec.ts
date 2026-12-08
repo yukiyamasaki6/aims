@@ -680,6 +680,7 @@ function distanceCounts(distanceId: string) {
   });
 }
 
+// 作成(ラウンド、距離)が効いたときの結果。
 const createdDistance = { applied: true, reason: null };
 
 test("未確定の同じ作成と並行する距離の作成は、先の確定を待って記録した結果を返し、距離は1つになる", async () => {
@@ -733,6 +734,79 @@ test("操作の照合の後に同じ作成が確定しても、距離の作成�
     distances: 1,
     events: 1,
   });
+});
+
+// 同じラウンドの作成を、指定した接続から呼ぶ。関数が的の表を読む位置で待たせるため、距離を1つ持たせる。
+function createRoundOn(
+  session: DbSession,
+  ids: {
+    eventId: string;
+    roundId: string;
+    distanceEventId: string;
+    distanceId: string;
+  },
+) {
+  const distances = [
+    {
+      distance_event_id: ids.distanceEventId,
+      id: ids.distanceId,
+      target_face_id: "a1000000-0000-0000-0000-000000000001",
+      position_key: "a",
+      is_marked: true,
+      distance: 70,
+      total_ends: 6,
+      arrows_per_end: 6,
+    },
+  ];
+  const result = session.client.query<{ result: Record<string, unknown> }>(
+    `select public.create_round($1, $2, '並行の作成', '2026-12-08', 'outdoor', 'recurve', $3::jsonb) as result`,
+    [ids.eventId, ids.roundId, JSON.stringify(distances)],
+  );
+  // 待ちの確認が先に失敗しても、接続を閉じるときの失敗を未処理にしない。
+  result.catch(() => undefined);
+  return result;
+}
+
+test("操作の照合の後に同じ作成が確定しても、ラウンドの作成は拒否せず記録した結果を返し、ラウンドと距離は1つになる", async () => {
+  const { userId } = await openOtherDevice(getSharedEmail(), SHARED_PASSWORD);
+  const ids = {
+    eventId: randomUUID(),
+    roundId: randomUUID(),
+    distanceEventId: randomUUID(),
+    distanceId: randomUUID(),
+  };
+  const results = await withDbSessions(3, async ([first, second, blocker]) => {
+    await beginAs(first, userId);
+    await beginAs(second, userId);
+    const firstResult = await createRoundOn(first, ids);
+    // 関数を変えずに、後の要求を操作の照合と作成済みの行の確認の間で待たせる。関数がその間で的の表を読むことに依る。
+    await blocker.client.query("begin");
+    const lock = blocker.client.query(
+      "lock table public.target_faces in access exclusive mode",
+    );
+    lock.catch(() => undefined);
+    await expectWaitingForLock(blocker);
+    const waiting = createRoundOn(second, ids);
+    await expectWaitingForLock(second);
+    await first.client.query("commit");
+    await lock;
+    await blocker.client.query("commit");
+    const secondResult = await waiting;
+    await second.client.query("commit");
+    return [firstResult, secondResult].map((r) => r.rows[0].result);
+  });
+
+  expect(results).toEqual([createdDistance, createdDistance]);
+  const counts = await withLocalDb(async (client) => {
+    const { rows } = await client.query(
+      `select (select count(*)::int from public.rounds where id = $1) as rounds,
+              (select count(*)::int from public.round_events where round_id = $1) as events,
+              (select count(*)::int from public.distances where round_id = $1) as distances`,
+      [ids.roundId],
+    );
+    return rows[0];
+  });
+  expect(counts).toEqual({ rounds: 1, events: 1, distances: 1 });
 });
 
 // ラウンドを、名前の変更と矢の記録の前の時点へ戻す。バックアップからの書き戻しで、サーバーが端末の写しより古くなった状態にする。

@@ -32,9 +32,6 @@ import { NoticeBanner } from "@/features/notice/ui/notice-banner";
 import { createUpdateActivation } from "@/features/offline-pwa/application/update-activation";
 import { createBrowserServiceWorker } from "@/features/offline-pwa/infrastructure/browser-service-worker";
 import { SwUpdateActivator } from "@/features/offline-pwa/ui/sw-update-activator";
-import { createRoundSync } from "@/features/round-sync/application/round-sync";
-import { createSyncTriggers } from "@/features/round-sync/application/sync-triggers";
-import { createBrowserVisibility } from "@/features/round-sync/infrastructure/browser-visibility";
 import { createContentFetcher } from "@/features/rounds/application/content-fetcher";
 import { createHistoryPagesMemory } from "@/features/rounds/application/history-pages-memory";
 import { createOpSender } from "@/features/rounds/application/op-sender";
@@ -48,10 +45,9 @@ import { createRoundExport } from "@/features/rounds/application/round-export";
 import { createRoundFetching } from "@/features/rounds/application/round-fetching";
 import { createRoundLeaving } from "@/features/rounds/application/round-leaving";
 import { createRoundMemberCommands } from "@/features/rounds/application/round-member-commands";
-import { createRoundRecordControl } from "@/features/rounds/application/round-record-control";
 import { createRoundRecordHub } from "@/features/rounds/application/round-record-hub";
-import { createRoundRefreshControl } from "@/features/rounds/application/round-refresh-control";
 import { createRoundStart } from "@/features/rounds/application/round-start";
+import { createRoundSync } from "@/features/rounds/application/round-sync";
 import { createRoundWindow } from "@/features/rounds/application/round-window";
 import { createRoundsListStore } from "@/features/rounds/application/rounds-list-store";
 import { whenOnline } from "@/features/rounds/application/when-online";
@@ -64,6 +60,7 @@ import {
   eraseHistoryViewMemory,
 } from "@/features/rounds/infrastructure/browser-history-view-memory";
 import { createBrowserUniqueIds } from "@/features/rounds/infrastructure/browser-unique-ids";
+import { createBrowserVisibility } from "@/features/rounds/infrastructure/browser-visibility";
 import { createPresetCommands } from "@/features/rounds/infrastructure/preset-commands";
 import {
   createReferenceSnapshots,
@@ -118,7 +115,7 @@ function composeInputs() {
 
 type Inputs = ReturnType<typeof composeInputs>;
 
-// 記録と取得(記録のハブ、取得、送信、記録の制御、窓口、取り直しの制御)。
+// 記録と取得(記録のハブ、取得、送信、窓口)。
 function composeRecords(inputs: Inputs) {
   const { identityStore, sessionReader, connectivity, clock, database } =
     inputs;
@@ -135,18 +132,18 @@ function composeRecords(inputs: Inputs) {
     queries: createRoundQueries(database),
     snapshots,
   });
+  const refreshing = createRoundBaseRefreshing({ hub, fetching });
   const sender = createOpSender({
     hub,
     sending: createOperationSending({
       hub,
       transport: createRoundOpTransport(database),
     }),
+    refreshing,
     sessionReader,
     clock,
     connectivity,
   });
-  const control = createRoundRecordControl({ hub, sender });
-  const refreshing = createRoundBaseRefreshing({ hub, fetching });
   const roundWindow = createRoundWindow({
     hub,
     fetching,
@@ -154,11 +151,6 @@ function composeRecords(inputs: Inputs) {
     editing,
     clock,
     connectivity,
-  });
-  const refresh = createRoundRefreshControl({
-    hub,
-    roundWindow,
-    refresh: refreshing,
   });
   return {
     store,
@@ -169,8 +161,7 @@ function composeRecords(inputs: Inputs) {
     content,
     fetching,
     refreshing,
-    control,
-    refresh,
+    sender,
   };
 }
 
@@ -242,23 +233,16 @@ function composeStores(inputs: Inputs, records: Records) {
   };
 }
 
-// 同期(同期と、その契機)。
+// 同期(記録と送信の起動と、一括の取得の契機)。
 function composeSync(inputs: Inputs, records: Records) {
-  const { authenticator, identityStore, connectivity } = inputs;
-  const sync = createRoundSync({
-    control: records.control,
-    refresh: records.refresh,
-    session: authenticator,
-    connectivity,
-  });
-  const triggers = createSyncTriggers({
-    identityReader: identityStore,
-    changes: authenticator,
+  return createRoundSync({
+    hub: records.hub,
+    sender: records.sender,
+    refreshing: records.refreshing,
+    identityReader: inputs.identityStore,
+    connectivity: inputs.connectivity,
     visibility: createBrowserVisibility(),
-    connectivity,
-    sync,
   });
-  return { triggers };
 }
 
 // オフラインとアプリの更新(Service Workerの登録と、アプリの中のリンクの移動での更新の切り替え)。
@@ -279,7 +263,7 @@ function composeSession(inputs: Inputs, records: Records) {
   return createSession({
     authenticator: inputs.authenticator,
     pageReplace: createBrowserPageLoad(),
-    recordUser: records.control,
+    recordUser: records.hub,
     identity: inputs.identityStore,
     clock: inputs.clock,
     connectivity: inputs.connectivity,
@@ -365,7 +349,7 @@ function composeApp() {
     teamCommands: composeTeams(inputs),
     roundWindow: records.roundWindow,
     ...composeStores(inputs, records),
-    ...composeSync(inputs, records),
+    sync: composeSync(inputs, records),
     ...composeOffline(inputs, records),
   };
 }
@@ -378,7 +362,7 @@ export function RootClientEntry({ children }: { children: ReactNode }) {
   useAppHeight();
   useEffect(() => app.localIdentity.start(), [app]);
   useEffect(() => {
-    app.triggers.start();
+    app.sync.start();
   }, [app]);
   useEffect(() => {
     app.swUpdate.start();

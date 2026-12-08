@@ -23,10 +23,10 @@ export function roundIdOfPath(pathname: string): string | null {
 // 詳細の遷移元。履歴から開いたときだけ"history"で、それ以外はホーム。
 export type RoundOrigin = "home" | "history";
 
-// URLの検索部から遷移元を読む。`from`が`history`と完全に一致するときだけ履歴、無い・未知の値・重複などは全てホーム。
+// URLの検索部から遷移元を読む。`from`が`history`と完全に一致するときだけ履歴、無い・未知の値などは全てホーム。
 export function roundOriginOf(search: string): RoundOrigin {
-  const values = new URLSearchParams(search).getAll(ROUND_ORIGIN_PARAM);
-  return values.length === 1 && values[0] === ROUND_ORIGIN_HISTORY
+  return new URLSearchParams(search).get(ROUND_ORIGIN_PARAM) ===
+    ROUND_ORIGIN_HISTORY
     ? "history"
     : "home";
 }

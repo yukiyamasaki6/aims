@@ -55,13 +55,10 @@ function confirmedBeforeFetch(
   return covered;
 }
 
-// ベースの取得と反映。取り直しの制御(`round-refresh-control.ts`)から呼ばれる。
+// ベースの取得と反映。同期の制御(`round-sync.ts`)と送信器、詳細の窓口から呼ばれる。
 // 控え(取得を始める前に確定していた操作)は、取得の問い合わせを送る前に、同期的に作る。
 export function createRoundBaseRefreshing(deps: {
-  hub: Pick<
-    RoundRecordHub,
-    "clearDiverged" | "commit" | "readStored" | "record" | "streams"
-  >;
+  hub: Pick<RoundRecordHub, "commit" | "readStored" | "record" | "streams">;
   fetching: Pick<RoundFetching, "fetchRoundDetail" | "fetchRoundDetails">;
 }) {
   const { hub, fetching } = deps;
@@ -87,7 +84,6 @@ export function createRoundBaseRefreshing(deps: {
   // 見つからないときは、サーバーに無いのでなければ(未確定の作成だけが起点でなければ)、保存を消して記録を削除済みにする。
   async function refreshRound(id: string): Promise<FetchResult<null>> {
     const streamId = roundStreamId(id);
-    hub.clearDiverged(streamId);
     // 取得の開始時点の記録で求める(取得中に作成が確定しても、削除と扱わない。取得中に確定した操作は外さない)。
     const current = hub.record(streamId);
     const unknown = isUnknownToServer(current);

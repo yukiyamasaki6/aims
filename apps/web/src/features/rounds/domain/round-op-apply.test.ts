@@ -4,7 +4,6 @@ import {
   applyOperation,
   applyOperations,
 } from "./round-op-apply";
-import { conflicts } from "./round-op-conflicts";
 import {
   distanceCreated,
   distanceDisabled,
@@ -1059,22 +1058,6 @@ describe("applyOperations", () => {
 
     // Then
     expect(twice).toEqual(once);
-  });
-
-  it("衝突しない操作の入れ替えは、結果を変えない", () => {
-    // Given
-    const a = shotRecorded({ shotNumber: 1 });
-    const b = shotRecorded({ shotNumber: 2, eventId: "e-2" });
-    expect(conflicts(a, b)).toBe(false);
-
-    // When
-    const ab = applyOperations(base, [pending(a), pending(b)], faces);
-    const ba = applyOperations(base, [pending(b), pending(a)], faces);
-
-    // Then
-    const byNumber = (x: { shot_number: number }, y: { shot_number: number }) =>
-      x.shot_number - y.shot_number;
-    expect([...ab.shots].sort(byNumber)).toEqual([...ba.shots].sort(byNumber));
   });
 
   it("同じマスの操作は、適用の順で最後の操作の結果が残る", () => {

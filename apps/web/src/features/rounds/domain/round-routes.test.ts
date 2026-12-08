@@ -68,8 +68,6 @@ describe("roundOriginOf", () => {
     ["home", "?from=home"],
     ["空の値", "?from="],
     ["大文字小文字が違う値", "?from=History"],
-    ["同じ値の重複", "?from=history&from=history"],
-    ["異なる値の重複", "?from=history&from=home"],
   ])("%sはホームを返す", (_name, search) => {
     // Given
 

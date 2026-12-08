@@ -190,53 +190,21 @@ function disableDistance(
   return replaceDistance(tables, { ...target, disabled: true });
 }
 
-// record_shotsで端末が送る項目。
-const SHOT_FIELDS = ["score", "shooter_number"];
-
-// record_shotsで効く項目。効かないときはnull。
-function effectiveShotFields(
+// record_shotsが効くか。確定済みの矢は判定せずに効かせる(サーバーは点数と射手を常に両方書く)。
+// 未確定の矢は、現在の構成で無効なマス・点数なら効かない。
+function shotApplies(
   distance: DistanceRow,
   operation: Op<"shot.recorded">,
   confirmedFields: Confirmed,
   faces: ScoringTargetFace[],
-): Set<string> | null {
-  if (confirmedFields !== undefined)
-    return appliedFields(confirmedFields, SHOT_FIELDS);
-  // 現在の構成で無効なマス・点数は効かない。
-  const fits = shotFitsDistance(
+): boolean {
+  if (confirmedFields !== undefined) return true;
+  return shotFitsDistance(
     distance,
     { endNumber: operation.endNumber, shotNumber: operation.shotNumber },
     { scoreStr: operation.scoreStr, scoreInt: operation.scoreInt },
     faces,
   );
-  return fits ? new Set(SHOT_FIELDS) : null;
-}
-
-// 効く項目だけを変えた、矢の行。
-function buildShotRow(
-  existing: ShotRow | undefined,
-  operation: Op<"shot.recorded">,
-  fields: Set<string>,
-): ShotRow {
-  const row: ShotRow = existing
-    ? { ...existing, disabled: false }
-    : {
-        distance_id: operation.distanceId,
-        end_number: operation.endNumber,
-        shot_number: operation.shotNumber,
-        score_str: "",
-        score_int: 0,
-        shooter_number: operation.shooterNumber,
-        disabled: false,
-      };
-  if (fields.has("score")) {
-    row.score_str = operation.scoreStr;
-    row.score_int = operation.scoreInt;
-  }
-  if (fields.has("shooter_number")) {
-    row.shooter_number = operation.shooterNumber;
-  }
-  return row;
 }
 
 // record_shots。点数と指定の射手を書く。同じマスの行は上書きし、消した矢の行は記録で復活させる。
@@ -248,15 +216,17 @@ function recordShot(
 ): RoundTables {
   const distance = tables.distances.find((d) => d.id === operation.distanceId);
   if (!distance || distance.disabled) return tables;
-  const fields = effectiveShotFields(
-    distance,
-    operation,
-    confirmedFields,
-    faces,
-  );
-  if (!fields) return tables;
+  if (!shotApplies(distance, operation, confirmedFields, faces)) return tables;
   const existing = shotAt(tables.shots, operation);
-  const row = buildShotRow(existing, operation, fields);
+  const row: ShotRow = {
+    distance_id: operation.distanceId,
+    end_number: operation.endNumber,
+    shot_number: operation.shotNumber,
+    score_str: operation.scoreStr,
+    score_int: operation.scoreInt,
+    shooter_number: operation.shooterNumber,
+    disabled: false,
+  };
   return {
     ...tables,
     shots: existing

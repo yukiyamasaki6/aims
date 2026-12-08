@@ -140,12 +140,24 @@ describe("読み込みの取り込み", () => {
     expect(
       operationsOf(hub.record(STREAM)).map((o) => o.operation.eventId),
     ).toEqual(["a"]);
-    expect(hub.record(STREAM).items[0]).toMatchObject({ saved: true });
+  });
+});
+
+describe("isRecordUser", () => {
+  it("記録の利用者と同じなら真、違う利用者とnullは偽を返す", async () => {
+    // Given
+    const { hub } = await startedHub("user-1");
+
+    // When
+    const matches = ["user-1", "user-2", null].map(hub.isRecordUser);
+
+    // Then
+    expect(matches).toEqual([true, false, false]);
   });
 });
 
 describe("append", () => {
-  it("追記は直ちに画面用の列へ入り、保存の完了を知らせ、戻り値は保存の完了後に解決する", async () => {
+  it("追記は直ちに画面用の列へ入って知らせ、戻り値は保存の完了後に解決する", async () => {
     // Given
     const { hub, store, changes } = await startedHub();
     const saving = deferred<number>();
@@ -154,7 +166,6 @@ describe("append", () => {
     // When
     const appended = hub.append(STREAM, op("a"));
     const beforeSave = {
-      saved: hub.record(STREAM).items[0]?.saved,
       shown: operationsOf(hub.record(STREAM)).length,
       notified: changes.length,
       settled: await settled(appended),
@@ -164,14 +175,12 @@ describe("append", () => {
 
     // Then
     expect(beforeSave).toEqual({
-      saved: false,
       shown: 1,
       notified: 1,
       settled: false,
     });
-    expect(hub.record(STREAM).items[0]).toMatchObject({ saved: true });
     expect(operationsOf(hub.record(STREAM))).toHaveLength(1);
-    expect(changes).toHaveLength(2);
+    expect(changes).toHaveLength(1);
   });
 
   it("利用者と、このタブのベースを、保存の依頼に渡す", async () => {
@@ -232,16 +241,17 @@ describe("whenPersisted", () => {
 });
 
 describe("applySendResults と discard", () => {
-  it("確定した結果を記録と保存先に書き、操作は列に残す", async () => {
+  it("確定した結果を記録と保存先に書き、操作は列に残し、効かなかったものが無いことを返す", async () => {
     // Given
     const { hub, store } = await startedHub();
     await hub.append(STREAM, op("a"));
 
     // When
-    hub.applySendResults(STREAM, ["a"], [applied(["name"])]);
+    const diverged = hub.applySendResults(STREAM, ["a"], [applied(["name"])]);
     await flush();
 
     // Then
+    expect(diverged).toBe(false);
     expect(hub.record(STREAM).items[0]).toMatchObject({
       confirmedFields: ["name"],
     });
@@ -251,56 +261,19 @@ describe("applySendResults と discard", () => {
     });
   });
 
-  it("効かなかった操作は記録から外して保存先からも退かせ、再取得が要る印を付ける。印は取り直しの開始で消せる", async () => {
+  it("効かなかった操作は記録から外して保存先からも退かせ、効かなかったものがあることを返す", async () => {
     // Given
     const { hub, store } = await startedHub();
     await hub.append(STREAM, op("a"));
 
     // When
-    hub.applySendResults(
-      STREAM,
-      ["a"],
-      [
-        {
-          applied: false,
-          appliedFields: null,
-          hasRejectedFields: false,
-        },
-      ],
-    );
+    const diverged = hub.applySendResults(STREAM, ["a"], [ineffective]);
     await flush();
-    const marked = hub.divergedStreams().has(STREAM);
-    hub.clearDiverged(STREAM);
 
     // Then
     expect(hub.record(STREAM).items).toEqual([]);
     expect(store.rows).toEqual([]);
-    expect(marked).toBe(true);
-    expect(hub.divergedStreams().has(STREAM)).toBe(false);
-  });
-
-  it("効かなかった結果の印は、購読者への通知の時点で既に付いている", async () => {
-    // Given
-    const { hub } = await startedHub();
-    await hub.append(STREAM, op("a"));
-    const seen: boolean[] = [];
-    hub.subscribe(() => seen.push(hub.divergedStreams().has(STREAM)));
-
-    // When
-    hub.applySendResults(
-      STREAM,
-      ["a"],
-      [
-        {
-          applied: false,
-          appliedFields: null,
-          hasRejectedFields: false,
-        },
-      ],
-    );
-
-    // Then
-    expect(seen).toEqual([true]);
+    expect(diverged).toBe(true);
   });
 
   it("効かなかった操作・拒否された操作は、記録から外れた後、取得の反映や別の操作の追記で記録に戻らない", async () => {
@@ -321,7 +294,7 @@ describe("applySendResults と discard", () => {
     ]);
   });
 
-  it("認可・契約で拒否された操作は、記録から外して保存先からも退かせ、再取得の印は付けない", async () => {
+  it("認可・契約で拒否された操作は、記録から外して保存先からも退かせる", async () => {
     // Given
     const { hub, store } = await startedHub();
     await hub.append(STREAM, op("a"));
@@ -332,7 +305,6 @@ describe("applySendResults と discard", () => {
     // Then
     expect(hub.record(STREAM).items).toEqual([]);
     expect(store.rows).toEqual([]);
-    expect(hub.divergedStreams().size).toBe(0);
   });
 });
 

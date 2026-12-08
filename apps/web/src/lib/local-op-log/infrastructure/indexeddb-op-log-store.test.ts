@@ -170,7 +170,7 @@ describe("op log store", () => {
     ]);
   });
 
-  it("ackは確定の結果を1度だけ付け、操作は列に残る", async () => {
+  it("ackは確定の結果を付け(後のackで上書きする)、無い操作には何もせず、操作は列に残る", async () => {
     // Given
     const store = newStore();
     const first = entry("a");
@@ -183,7 +183,7 @@ describe("op log store", () => {
     const [stored] = (await loadStreamGroup(store, STREAM, "user-1")).entries;
 
     // Then
-    expect(stored.confirmedFields).toEqual(["name"]);
+    expect(stored.confirmedFields).toBeNull();
     expect(stored.operation).toEqual(first.operation);
   });
 

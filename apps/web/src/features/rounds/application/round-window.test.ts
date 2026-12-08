@@ -65,7 +65,7 @@ describe("watchLocalList / localList", () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
-  it("同じティックの変更は1回の通知にまとめ、同値の導き直しは通知しない", async () => {
+  it("記録の変更ごとに導き直して通知する", async () => {
     // Given
     const { hub, roundWindow } = await setup();
     const listener = vi.fn();
@@ -75,28 +75,43 @@ describe("watchLocalList / localList", () => {
     listener.mockClear();
 
     // When
-    await Promise.all([
-      hub.commit(STREAM, roundBase({ name: "A" }), "user-1", []),
-      hub.commit(
-        roundStreamId("round-2"),
-        roundBase({ name: "B" }),
-        "user-1",
-        [],
-      ),
-    ]);
-    await flush();
-    const afterChange = roundWindow.localList();
-    listener.mockClear();
     await hub.commit(STREAM, roundBase({ name: "A" }), "user-1", []);
+    await hub.commit(
+      roundStreamId("round-2"),
+      roundBase({ name: "B" }),
+      "user-1",
+      [],
+    );
     await flush();
 
     // Then
     expect(first).toEqual({ inProgress: [] });
-    expect(afterChange?.inProgress.map((item) => item.name).sort()).toEqual([
-      "A",
-      "B",
-    ]);
-    expect(roundWindow.localList()).toBe(afterChange);
+    expect(
+      roundWindow
+        .localList()
+        ?.inProgress.map((item) => item.name)
+        .sort(),
+    ).toEqual(["A", "B"]);
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it("購読をやめた後に届いた読み込みの結果で、値を残さず通知もしない", async () => {
+    // Given
+    const { hub, roundWindow } = await setup();
+    const reading =
+      Promise.withResolvers<Awaited<ReturnType<typeof hub.readList>>>();
+    const readList = hub.readList.bind(hub);
+    vi.spyOn(hub, "readList").mockImplementationOnce(() => reading.promise);
+    const listener = vi.fn();
+    const stop = roundWindow.watchLocalList(listener);
+
+    // When
+    stop();
+    reading.resolve(await readList());
+    await flush();
+
+    // Then
+    expect(roundWindow.localList()).toBeNull();
     expect(listener).not.toHaveBeenCalled();
   });
 
@@ -109,7 +124,6 @@ describe("watchLocalList / localList", () => {
     listener.mockClear();
 
     // When
-    stop();
     stop();
     await hub.commit(STREAM, roundBase({ name: "A" }), "user-1", []);
     await flush();
@@ -913,26 +927,6 @@ describe("watch / view: 取得の再試行と購読", () => {
     expect(tab.hub.record(STREAM).base).not.toBeNull();
   });
 
-  it("解除した後に届いた取得の結果で、準備完了の印を付け直さない", async () => {
-    // Given
-    const tab = await detailTab();
-    const run = Promise.withResolvers<RoundDetailResult>();
-    tab.fetching.fetchRoundDetail.mockReturnValue(run.promise);
-    const stop = tab.watch();
-    await flush();
-    stop();
-    const changed = vi.fn();
-    tab.roundWindow.onReadyChange(changed);
-
-    // When
-    run.resolve(fetchedBase("遅れた"));
-    await flush();
-
-    // Then
-    expect(tab.roundWindow.readyRounds()).toEqual([]);
-    expect(changed).not.toHaveBeenCalled();
-  });
-
   it("最後に始めた実行の結果だけを採用する(先の実行が後に終わっても上書きしない)", async () => {
     // Given
     const tab = await detailTab({ savedFaces: FACES });
@@ -1033,30 +1027,7 @@ describe("append / 画面の導出", () => {
     expect(tab.listener).not.toHaveBeenCalled();
   });
 
-  it("準備完了のラウンドだけをreadyRoundsに出し、準備完了の増減で通知する。解除すると外れる", async () => {
-    // Given
-    const tab = await detailTab();
-    await storeBase(tab);
-    const changed = vi.fn();
-    tab.roundWindow.onReadyChange(changed);
-
-    // When
-    const stop = tab.watch();
-    const beforeLoaded = tab.roundWindow.readyRounds();
-    await flush();
-    const whileReady = tab.roundWindow.readyRounds();
-    const callsWhileReady = changed.mock.calls.length;
-    stop();
-
-    // Then
-    expect(beforeLoaded).toEqual([]);
-    expect(whileReady).toEqual([{ roundId: ROUND }]);
-    expect(callsWhileReady).toBe(1);
-    expect(tab.roundWindow.readyRounds()).toEqual([]);
-    expect(changed).toHaveBeenCalledTimes(2);
-  });
-
-  it("確定済みの操作は、構成に収まらなくても常にベースへ重なり、準備完了の増減を起こさない", async () => {
+  it("確定済みの操作は、構成に収まらなくても常にベースへ重なる", async () => {
     // Given
     const tab = await detailTab();
     const distance = {
@@ -1084,8 +1055,6 @@ describe("append / 画面の導出", () => {
     );
     tab.watch();
     await flush();
-    const changed = vi.fn();
-    tab.roundWindow.onReadyChange(changed);
     const op = shotRecorded({ shotNumber: 2, eventId: "e-s2" });
     await tab.hub.append(STREAM, op);
 
@@ -1104,7 +1073,5 @@ describe("append / 画面の導出", () => {
         },
       },
     });
-    expect(tab.roundWindow.readyRounds()).toEqual([{ roundId: ROUND }]);
-    expect(changed).not.toHaveBeenCalled();
   });
 });

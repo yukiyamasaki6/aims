@@ -27,7 +27,7 @@
 
 2つのストアと手続きは、どれも端末の記録を通して、ラウンドの記録を読み書きする。
 画面での変更(作成、完了、削除、設定・距離・矢の変更)は、操作として操作の列へ積み、積んだ直後の画面の状態をすぐ表示する。送信、送り直し、操作どうしの順序、画面の状態の求め方は、`rounds/sync`に従う。
-同期の制御は、いつ送り、いつ取り直すかを決める処理である(`rounds/sync/design.md`の「方式の要点」)。同期の制御はラウンドの記録の処理を呼ぶが、ラウンドの記録の処理は同期の制御を呼ばない。
+同期の制御は、起動で端末の記録と送信の処理を始め、一括の取得をいつ行うかを決める処理である(`rounds/sync/design.md`の「方式の要点」)。同期の制御はラウンドの記録の処理を呼ぶが、ラウンドの記録の処理は同期の制御を呼ばない。
 
 次の図は、アプリの入口が作る部品と、部品の間の依存を表す。矢印は、元の部品が先の部品を使うことを表す。括弧の中は、コードでの名前である。
 
@@ -49,19 +49,16 @@ flowchart LR
   end
   hub["端末の記録(RoundRecordHub)"]
   fetching["サーバーからの取得(round-fetching)"]
-  subgraph syncing["送信と取り直し"]
-    sender["送信の処理(op-sender)"]
-    control["記録の制御(round-record-control)"]
-    refreshControl["取り直しの制御(round-refresh-control)"]
-  end
+  sender["送信の処理(op-sender)"]
+  refreshing["取り直し(round-base-refreshing)"]
   sync["同期の制御(round-sync)"]
   entry --> stores
   entry --> procedures
-  entry --> syncing
   entry --> sync
   detail --> editing
   detail --> hub
   detail --> fetching
+  detail --> refreshing
   list --> hub
   list --> fetching
   start --> hub
@@ -72,13 +69,12 @@ flowchart LR
   export --> fetching
   presetSaving --> fetching
   sender --> hub
-  control --> hub
-  control --> sender
-  refreshControl --> hub
-  refreshControl --> fetching
-  refreshControl --> detail
-  sync --> control
-  sync --> refreshControl
+  sender --> refreshing
+  refreshing --> hub
+  refreshing --> fetching
+  sync --> hub
+  sync --> sender
+  sync --> refreshing
 ```
 
 認証、通信の状態、時計、DBは、図に書いていない。

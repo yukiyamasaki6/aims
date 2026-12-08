@@ -410,7 +410,7 @@ describe("createRoundOpTransport", () => {
     // Then
     expect(outcome).toEqual({
       ok: false,
-      failure: { cause: "rpc", code: "P0001" },
+      failure: { code: "P0001" },
     });
   });
 
@@ -475,7 +475,7 @@ describe("createRoundOpTransport", () => {
     const outcome = await sendRoundBatch(request);
 
     // Then
-    expect(outcome).toEqual({ ok: false, failure: { cause: "exception" } });
+    expect(outcome).toEqual({ ok: false, failure: {} });
   });
 
   it("ゲートウェイが投げたら、そのまま投げる(手続きが例外の失敗にする)", async () => {

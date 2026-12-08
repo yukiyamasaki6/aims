@@ -61,7 +61,7 @@ export type OpLogStore<Op extends OpBase, Base> = {
     base: Base | null,
     covered: readonly string[],
   ) => Promise<void>;
-  // 確定の結果を1度だけ付ける。列に無い、または付いている操作には何もしない。操作は消さない。
+  // 確定の結果を付ける。列に無い操作には何もしない。操作は消さない。
   ack: (eventId: string, appliedFields: string[] | null) => Promise<void>;
   // 列から外す。
   retire: (eventIds: string[]) => Promise<void>;

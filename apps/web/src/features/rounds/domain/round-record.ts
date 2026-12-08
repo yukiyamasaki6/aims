@@ -1,14 +1,13 @@
 import type { RecordBase, RoundBaseRecord } from "./round-base";
 import type { AppliedOperation } from "./round-op-apply";
+import type { OutboxItem } from "./send-queue";
 import type { SyncOperation } from "./sync-events";
 
 // 1つのラウンドの端末の記録。ベースと操作の列のうち、画面が読む部分を、変更しない値と関数にしたもの。
-// 送信の状態(送信中、リトライ待機、保留)は持たない(送る側が持つ)。
+// 送信の状態(送信中、リトライ待機)は持たない(送る側が持つ)。
 type RecordItem = {
   readonly eventId: string;
   readonly operation: SyncOperation;
-  // 保存が終わった。
-  readonly saved: boolean;
   // 確定の印。未確定ならundefined、全項目が効いたならnull、項目に分ける操作で一部だけ効いたなら効いた項目。
   readonly confirmedFields?: string[] | null;
 };
@@ -31,7 +30,7 @@ type StoredGroup = {
   entries: readonly StoredRow[];
 };
 
-// 1つの列の、ベースと、保存の完了前を含む操作。
+// 1つの列の、ベースと操作。
 export type RecordSnapshot = {
   base: RecordBase | undefined;
   operations: readonly AppliedOperation[];
@@ -54,45 +53,19 @@ export function appendPending(
   record: RoundRecord,
   operation: SyncOperation,
 ): RoundRecord {
-  const item: RecordItem = {
-    eventId: operation.eventId,
-    operation,
-    saved: false,
-  };
+  const item: RecordItem = { eventId: operation.eventId, operation };
   return { ...record, items: [...record.items, item] };
 }
 
-// 保存が終わった。
-export function markPersisted(
-  record: RoundRecord,
-  eventId: string,
-): RoundRecord {
+// 起動時の読み込みで読んだ保存の組から、記録を作る。
+export function recordOfStored(group: StoredGroup): RoundRecord {
   return {
-    ...record,
-    items: record.items.map((item) =>
-      item.eventId === eventId ? { ...item, saved: true } : item,
-    ),
-  };
-}
-
-// 起動時の読み込みで読んだ保存の組を、記録へ合流する。
-// 起動時の記録は、ベースも確定も持たず、読み込み中に追記した操作だけを持つ。保存の行のうち記録に無い操作を前に、記録の操作を後ろに並べる。
-export function mergeStored(
-  record: RoundRecord,
-  group: StoredGroup,
-): RoundRecord {
-  const own = new Set(record.items.map((item) => item.eventId));
-  const stored: RecordItem[] = group.entries
-    .filter((row) => !own.has(row.eventId))
-    .map((row) => ({
+    base: group.base,
+    items: group.entries.map((row) => ({
       eventId: row.eventId,
       operation: row.operation,
-      saved: true,
       confirmedFields: row.confirmedFields,
-    }));
-  return {
-    base: record.base !== undefined ? record.base : group.base,
-    items: [...stored, ...record.items],
+    })),
   };
 }
 
@@ -158,21 +131,13 @@ export function retireItems(
 }
 
 // 送る候補になる、確定していない操作(列の順)。確定済みの操作は他の操作を止めないため含めない。
-export function outboxOf(record: RoundRecord): {
-  eventId: string;
-  saved: boolean;
-  operation: SyncOperation;
-}[] {
+export function outboxOf(record: RoundRecord): OutboxItem[] {
   return record.items
     .filter((item) => !isConfirmed(item))
-    .map((item) => ({
-      eventId: item.eventId,
-      saved: item.saved,
-      operation: item.operation,
-    }));
+    .map((item) => ({ eventId: item.eventId, operation: item.operation }));
 }
 
-// 画面が適用に使う操作。保存の完了前の操作を含む全項目(保存の完了では変わらない)。
+// 画面が適用に使う操作。保存の完了前の操作を含む全項目。
 export function operationsOf(record: RoundRecord): AppliedOperation[] {
   return record.items.map((item) => ({
     operation: item.operation,
@@ -181,7 +146,7 @@ export function operationsOf(record: RoundRecord): AppliedOperation[] {
 }
 
 // 2つの画面用の操作の列が、同じ操作を同じ順に、同じ確定の項目で並べているか。
-// 操作と確定の項目は参照で比べる(記録の集約は、保存の完了や確定で操作の参照を変えない)。
+// 操作と確定の項目は参照で比べる(記録の集約は、確定で操作の参照を変えない)。
 export function sameRecordedOperations(
   a: readonly AppliedOperation[],
   b: readonly AppliedOperation[],

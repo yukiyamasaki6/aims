@@ -18,49 +18,31 @@ import {
 export type { RoundScreen } from "./round-window-entry";
 
 // 端末内の入力中一覧の購読。購読者が0→1で記録の購読を始め、1→0で捨てる(再購読はnullから始める)。
-// 記録の変化は同じティックで1回にまとめ、全ての列から導き直す。構造が同値なら参照を変えず、通知しない。
+// 記録の変化のたびに、全ての列から導き直して通知する。
 function createLocalListWatch(
   hub: Pick<RoundRecordHub, "readList" | "subscribe">,
 ) {
   const listeners = new Set<() => void>();
   let value: LocalRoundsList | null = null;
   let stopHub: (() => void) | undefined;
-  // 読み直しが重なったとき、後に始めた読み込みの結果だけを使う。
-  let latest = 0;
-  let scheduled = false;
 
+  // 読み込みは呼んだ順に解決する。購読をやめた後に届いた結果は捨てる。
   function load() {
-    latest += 1;
-    const mine = latest;
     void hub.readList().then((all) => {
-      if (mine !== latest) return;
-      const next = localRoundsList(snapshotsByRoundId(all));
-      if (value !== null && JSON.stringify(value) === JSON.stringify(next)) {
-        return;
-      }
-      value = next;
+      if (!stopHub) return;
+      value = localRoundsList(snapshotsByRoundId(all));
       for (const listener of [...listeners]) listener();
     });
   }
 
-  function schedule() {
-    if (scheduled) return;
-    scheduled = true;
-    queueMicrotask(() => {
-      scheduled = false;
-      if (stopHub) load();
-    });
-  }
-
   function start() {
-    stopHub = hub.subscribe(schedule);
+    stopHub = hub.subscribe(load);
     load();
   }
 
   function stop() {
     stopHub?.();
     stopHub = undefined;
-    latest += 1;
     value = null;
   }
 
@@ -69,7 +51,7 @@ function createLocalListWatch(
       listeners.add(listener);
       if (listeners.size === 1) start();
       return () => {
-        if (!listeners.delete(listener)) return;
+        listeners.delete(listener);
         if (listeners.size === 0) stop();
       };
     },
@@ -82,25 +64,11 @@ export type RoundWindow = ReturnType<typeof createRoundWindow>;
 // 画面が読む、端末内の取得と同期の窓口。
 // 詳細はIDを購読し、購読者が0→1でエントリを作り、1→0で捨てる。同じIDの購読者は1つのエントリを共有する。
 export function createRoundWindow(
-  deps: Omit<RoundEntryDeps, "marks"> & {
+  deps: RoundEntryDeps & {
     hub: Pick<RoundRecordHub, "readList">;
   },
 ) {
   const localList = createLocalListWatch(deps.hub);
-  // 準備完了の詳細。送信後の取り直しの対象になる。
-  const ready = new Set<string>();
-  const readyListeners = new Set<() => void>();
-  const marks = {
-    set(roundId: string, isReady: boolean) {
-      if (isReady) {
-        if (ready.has(roundId)) return;
-        ready.add(roundId);
-      } else if (!ready.delete(roundId)) {
-        return;
-      }
-      for (const listener of [...readyListeners]) listener();
-    },
-  };
   const entries = new Map<
     string,
     { entry: RoundEntry; listeners: Set<() => void> }
@@ -110,7 +78,7 @@ export function createRoundWindow(
       let shared = entries.get(roundId);
       if (!shared) {
         const created = {
-          entry: createRoundEntry(roundId, { ...deps, marks }),
+          entry: createRoundEntry(roundId, deps),
           listeners: new Set<() => void>(),
         };
         entries.set(roundId, created);
@@ -122,10 +90,10 @@ export function createRoundWindow(
       const current = shared;
       current.listeners.add(listener);
       return () => {
-        if (!current.listeners.delete(listener)) return;
+        current.listeners.delete(listener);
         if (current.listeners.size > 0) return;
         current.entry.stop();
-        if (entries.get(roundId) === current) entries.delete(roundId);
+        entries.delete(roundId);
       };
     },
     // 購読が無い、または記録の読み込み前はloading。参照は内容が変わるまで同じ。
@@ -140,16 +108,6 @@ export function createRoundWindow(
       const found = entries.get(roundId);
       if (!found) throw new Error("購読していないラウンドへは追記できません。");
       return found.entry.append(operation);
-    },
-    // 準備完了の詳細(送信後の取り直しの対象)。取り直しの制御だけが使う。
-    readyRounds: (): { roundId: string }[] =>
-      [...ready].map((roundId) => ({ roundId })),
-    // 準備完了の詳細が増減したときに呼ぶ。返す関数で解除する。
-    onReadyChange(listener: () => void): () => void {
-      readyListeners.add(listener);
-      return () => {
-        readyListeners.delete(listener);
-      };
     },
     // 端末内の入力中一覧。購読が無い、または読み込み前はnull。
     watchLocalList: localList.watch,

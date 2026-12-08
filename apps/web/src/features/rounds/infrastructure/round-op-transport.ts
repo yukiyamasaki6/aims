@@ -16,10 +16,7 @@ import {
 } from "../domain/sync-events";
 import type { Json, RoundsDbSchema } from "./rounds-db-schema";
 
-const INVALID_RESPONSE: SendOutcome = {
-  ok: false,
-  failure: { cause: "exception" },
-};
+const INVALID_RESPONSE: SendOutcome = { ok: false, failure: {} };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -63,7 +60,7 @@ function outcomeOf(
   parse: (data: unknown) => SendOutcome = single,
 ): SendOutcome {
   const { data, error } = response;
-  if (error) return { ok: false, failure: { cause: "rpc", code: error.code } };
+  if (error) return { ok: false, failure: { code: error.code } };
   return parse(data);
 }
 

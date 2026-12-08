@@ -49,7 +49,7 @@ export type RoundMemberCommands = {
     userId: string,
     shooterNumber: number | null,
   ): Promise<RoundMemberOutcome>;
-  // 抜ける。端末にこのラウンドの送信待ちの記録がある間は、呼び出さずに`UNSENT_RECORDS`を返す。端末の保存を読めないときも呼び出さず、失敗の結果を返す。成功したら、画面が残っている(`isCurrent`)ときは遷移元(`origin`)へ置き換えて移り、端末のベースの取り直しは待たない。
+  // 抜ける。このタブにこのラウンドの送信待ちの記録がある間は、呼び出さずに`UNSENT_RECORDS`を返す。成功したら、画面が残っている(`isCurrent`)ときは遷移元(`origin`)へ置き換えて移り、端末のベースの取り直しは待たない。
   leave(
     roundId: string,
     origin: RoundOrigin,
@@ -66,7 +66,7 @@ type Deps = {
   refreshing: Pick<RoundBaseRefreshing, "refreshRound">;
   pageNavigation: Pick<PageNavigation, "replace">;
   historyPagesMemory: Pick<HistoryPagesMemory, "clear">;
-  hub: Pick<RoundRecordHub, "record" | "readStored">;
+  hub: Pick<RoundRecordHub, "record">;
 };
 
 // 送信待ちの記録があるため、抜けるを呼び出さなかった結果。
@@ -75,21 +75,9 @@ const REFUSED_UNSENT: RoundMemberOutcome = {
   refresh: null,
 };
 
-// 端末の保存を読めず送信待ちの有無を確かめられないため、抜けるを呼び出さなかった結果。
-const FAILED_UNREADABLE: RoundMemberOutcome = {
-  write: { status: "error" },
-  refresh: null,
-};
-
-// 端末に、このラウンドの送信待ち(サーバーで確定していない)の操作があるか。このタブの記録(保存の完了前を含む)と、端末の保存(ほかのタブが保存した操作を含む)の両方を見る。
-async function hasUnsent(hub: Deps["hub"], roundId: string): Promise<boolean> {
-  const streamId = roundStreamId(roundId);
-  if (outboxOf(hub.record(streamId)).length > 0) return true;
-  const stored = (await hub.readStored()).get(streamId);
-  return (
-    stored?.entries.some((entry) => entry.confirmedFields === undefined) ??
-    false
-  );
+// このタブの記録(保存の完了前を含む)に、このラウンドの送信待ち(サーバーで確定していない)の操作があるか。
+function hasUnsent(hub: Deps["hub"], roundId: string): boolean {
+  return outboxOf(hub.record(roundStreamId(roundId))).length > 0;
 }
 
 function refresh(deps: Deps, roundId: string): Promise<FetchResult<null>> {
@@ -162,9 +150,7 @@ async function leaveRound(
   afterLeft: () => Promise<void>,
 ): Promise<RoundMemberOutcome> {
   // 抜けた後に送る操作は権限が無く捨てられるため、送信が終わるまで抜けない。
-  const unsent = await hasUnsent(deps.hub, roundId).catch(() => null);
-  if (unsent === null) return FAILED_UNREADABLE;
-  if (unsent) return REFUSED_UNSENT;
+  if (hasUnsent(deps.hub, roundId)) return REFUSED_UNSENT;
   const write = await deps.content.fetchContent(() =>
     deps.gateway.leave(roundId),
   );

@@ -16,7 +16,6 @@ import {
   type RoundMemberCommands,
   type RoundMemberGateway,
 } from "./round-member-commands";
-import type { RoundRecordHub } from "./round-record-hub";
 
 const ROUND = "round-1";
 const STREAM = roundStreamId(ROUND);
@@ -30,8 +29,6 @@ const applied = { status: "ok", data: { applied: true } } as const;
 const ok: FetchResult<null> = { status: "ok", data: null };
 const failedFetch = { status: "error" } as const;
 
-type StoredGroups = Awaited<ReturnType<RoundRecordHub["readStored"]>>;
-
 // このタブの記録。`confirmedFields`を省くと未確定の操作になる。
 const recordWith = (confirmedFields?: string[] | null): RoundRecord => ({
   base: undefined,
@@ -39,28 +36,10 @@ const recordWith = (confirmedFields?: string[] | null): RoundRecord => ({
     {
       eventId: "e-1",
       operation: shotRecorded(),
-      saved: true,
       confirmedFields,
     },
   ],
 });
-// 端末の保存の組。
-const storedWith = (
-  streamId: string,
-  confirmedFields?: string[] | null,
-): StoredGroups =>
-  new Map([
-    [
-      streamId,
-      {
-        base: undefined,
-        entries: [
-          { eventId: "e-1", operation: shotRecorded(), confirmedFields },
-        ],
-      },
-    ],
-  ]) as unknown as StoredGroups;
-
 function setup() {
   const connectivity = createFakeConnectivity();
   const content = createContentFetcher({
@@ -87,7 +66,6 @@ function setup() {
     }),
   );
   const record = vi.fn((_streamId: string): RoundRecord => EMPTY_RECORD);
-  const readStored = vi.fn(async (): Promise<StoredGroups> => new Map());
   const { pageNavigation, replace } = createFakePageNavigation();
   const clear = vi.fn();
   const commands = createRoundMemberCommands({
@@ -97,7 +75,7 @@ function setup() {
     refreshing: { refreshRound },
     pageNavigation,
     historyPagesMemory: { clear },
-    hub: { record, readStored },
+    hub: { record },
   });
   return {
     commands,
@@ -106,7 +84,6 @@ function setup() {
     refreshRound,
     fetchHistoryPeople,
     record,
-    readStored,
     replace,
     clear,
   };
@@ -299,50 +276,30 @@ describe("createRoundMemberCommands", () => {
   });
 
   describe.each(LEAVES)("%sときの送信待ち", (_name, run) => {
-    it.each([
-      [
-        "このタブの記録に未確定の操作がある",
-        (rig: Rig) => rig.record.mockReturnValue(recordWith()),
-      ],
-      [
-        "端末の保存だけに(ほかのタブの)未確定の操作がある",
-        (rig: Rig) => rig.readStored.mockResolvedValue(storedWith(STREAM)),
-      ],
-      [
-        "このタブの記録に未確定の操作があり、端末の保存を読めない",
-        (rig: Rig) => {
-          rig.record.mockReturnValue(recordWith());
-          rig.readStored.mockRejectedValue(new Error("storage"));
+    it("このタブの記録に未確定の操作があるなら、抜けるを呼ばず、未送信の記録があることを返す", async () => {
+      // Given
+      const rig = setup();
+      rig.record.mockReturnValue(recordWith());
+
+      // When
+      const outcome = await run(rig.commands);
+
+      // Then
+      expect(outcome).toEqual({
+        write: {
+          status: "ok",
+          data: { applied: false, reason: "UNSENT_RECORDS" },
         },
-      ],
-    ])(
-      "%sなら、抜けるを呼ばず、未送信の記録があることを返す",
-      async (_case, arrange) => {
-        // Given
-        const rig = setup();
-        arrange(rig);
-
-        // When
-        const outcome = await run(rig.commands);
-
-        // Then
-        expect(outcome).toEqual({
-          write: {
-            status: "ok",
-            data: { applied: false, reason: "UNSENT_RECORDS" },
-          },
-          refresh: null,
-        });
-        expect(rig.gateway.leave).not.toHaveBeenCalled();
-      },
-    );
+        refresh: null,
+      });
+      expect(rig.gateway.leave).not.toHaveBeenCalled();
+    });
 
     it.each([
       [
         "確定済みの操作だけがある",
         (rig: Rig) => {
           rig.record.mockReturnValue(recordWith(null));
-          rig.readStored.mockResolvedValue(storedWith(STREAM, null));
         },
       ],
       [
@@ -350,9 +307,6 @@ describe("createRoundMemberCommands", () => {
         (rig: Rig) => {
           rig.record.mockImplementation((streamId) =>
             streamId === STREAM ? EMPTY_RECORD : recordWith(),
-          );
-          rig.readStored.mockResolvedValue(
-            storedWith(roundStreamId("round-other")),
           );
         },
       ],
@@ -367,29 +321,6 @@ describe("createRoundMemberCommands", () => {
       // Then
       expect(rig.gateway.leave).toHaveBeenCalledExactlyOnceWith(ROUND);
     });
-
-    it.each([
-      ["通信できる", false],
-      ["通信できない", true],
-    ])(
-      "端末の保存を読めなければ、%sときも、抜けるを呼ばず、取り直さず、失敗を返す",
-      async (_case, offline) => {
-        // Given
-        const rig = setup();
-        if (offline) rig.connectivity.goOffline();
-        rig.readStored.mockRejectedValue(new Error("storage"));
-
-        // When
-        const outcome = await run(rig.commands);
-
-        // Then
-        expect(outcome).toEqual({ write: failedFetch, refresh: null });
-        expect(rig.gateway.leave).not.toHaveBeenCalled();
-        expect(rig.refreshRound).not.toHaveBeenCalled();
-        expect(rig.clear).not.toHaveBeenCalled();
-        expect(rig.replace).not.toHaveBeenCalled();
-      },
-    );
   });
 
   describe("詳細から抜ける", () => {

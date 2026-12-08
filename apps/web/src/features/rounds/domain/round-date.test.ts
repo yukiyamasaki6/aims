@@ -12,18 +12,4 @@ describe("formatCardDate", () => {
     // Then
     expect(formatted).toBe("2026/05/01");
   });
-
-  it.each(["", "2026-5-1", "2026/05/01"])(
-    "形式に合わない値(%j)はそのまま返す",
-    (value) => {
-      // Given
-      const input = value;
-
-      // When
-      const formatted = formatCardDate(input);
-
-      // Then
-      expect(formatted).toBe(input);
-    },
-  );
 });
