@@ -93,6 +93,7 @@ import {
 } from "@/lib/page-navigation/infrastructure/router-page-navigation";
 import { createClient } from "@/lib/supabase/infrastructure/client";
 import { createSupabaseDatabase } from "@/lib/supabase/infrastructure/database";
+import { SW_PATH } from "@/routes";
 
 // 入力(認証、識別情報の保存、接続、時計、データベース、遷移)。実行環境の大域の名前に触る実装は、開始の後に初めて触る(事前描画でも生成できる)。
 // routerは画面のパッケージの遷移の部品で、アプリで1つ。
@@ -275,7 +276,7 @@ function composeSync(inputs: Inputs, records: Records) {
 // オフラインとアプリの更新(Service Workerの更新の切り替え)。
 function composeOffline(inputs: Inputs, records: Records) {
   const swUpdate = createUpdateActivation({
-    host: createBrowserServiceWorker(),
+    host: createBrowserServiceWorker(SW_PATH),
     links: createBrowserLinkClicks(),
     persistence: records.hub,
     clock: inputs.clock,

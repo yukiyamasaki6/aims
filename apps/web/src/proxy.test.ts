@@ -17,7 +17,6 @@ import {
   FRAME_PATHS,
   HOME_PATH,
   NEW_TEAM_PATH,
-  OFFLINE_PATH,
   ROUNDS_PATH,
   SIGN_IN_PATH,
   SW_PATH,
@@ -90,7 +89,6 @@ describe("proxy", () => {
 
     it.each([
       HOME_PATH,
-      OFFLINE_PATH,
       SW_PATH,
       "/manifest.webmanifest",
       "/_next/static/chunks/main.js",
@@ -122,7 +120,6 @@ describe("proxy", () => {
       ROUNDS_PATH,
       `${ROUNDS_PATH}/1`,
       HOME_PATH,
-      OFFLINE_PATH,
       SW_PATH,
       "/manifest.webmanifest",
       "/roundsx",

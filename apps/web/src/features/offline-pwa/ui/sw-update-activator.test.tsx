@@ -1,6 +1,7 @@
 import { fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBrowserClock } from "@/lib/clock/infrastructure/browser-clock";
+import { SW_PATH } from "@/routes";
 import {
   createUpdateActivation,
   type UpdateActivation,
@@ -109,7 +110,7 @@ describe("SwUpdateActivator と実物のインフラの合成", () => {
     stops = [];
     vi.stubGlobal("navigator", {
       serviceWorker: {
-        getRegistration: () => Promise.resolve(registration),
+        register: () => Promise.resolve(registration),
         addEventListener: (_: string, listener: () => void) =>
           controllerListeners.push(listener),
         removeEventListener: (_: string, listener: () => void) => {
@@ -142,7 +143,7 @@ describe("SwUpdateActivator と実物のインフラの合成", () => {
   // ルートの入口と同じ形で、手続きを始め、画面の部品へ渡す。
   async function mount() {
     const activation = createUpdateActivation({
-      host: createBrowserServiceWorker(),
+      host: createBrowserServiceWorker(SW_PATH),
       links: createBrowserLinkClicks(),
       persistence,
       clock: createBrowserClock(),

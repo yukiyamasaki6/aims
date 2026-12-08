@@ -148,7 +148,6 @@ test.describe("未認証", () => {
   for (const [name, path] of [
     ["サインイン", "/signin"],
     ["紹介", "/"],
-    ["オフライン", "/offline"],
     ["見つからない旨", `/not-found-${randomUUID().slice(0, 8)}`],
   ] as const) {
     test(`${name}の画面に#settings/accountを付けても、パネルは開かない`, async ({

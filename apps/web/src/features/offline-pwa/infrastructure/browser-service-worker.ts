@@ -15,12 +15,11 @@ function registrationOf(
   };
 }
 
-// ブラウザのService Workerの提供元。未対応の環境では、取得が拒否される。
-export function createBrowserServiceWorker(): SwHost {
+// ブラウザのService Workerの提供元。scriptUrl: 登録するService Workerのスクリプトの配信先。
+export function createBrowserServiceWorker(scriptUrl: string): SwHost {
   return {
-    async getRegistration() {
-      const registration = await navigator.serviceWorker.getRegistration();
-      return registration ? registrationOf(registration) : undefined;
+    async register() {
+      return registrationOf(await navigator.serviceWorker.register(scriptUrl));
     },
     onControllerChange(listener) {
       const container = navigator.serviceWorker;

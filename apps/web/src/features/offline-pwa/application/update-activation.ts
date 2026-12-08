@@ -10,9 +10,10 @@ export type SwRegistration = {
 };
 
 // Service Workerの提供元。
-// 例外: getRegistrationは拒否することがある(未対応の環境を含む)。手続きが受け止め、登録が無い場合と同様に扱い、次の機会に再取得する。onControllerChangeは投げない。
+// 例外: registerは拒否することがある(スクリプトの取得の失敗など)。手続きが受け止め、その文書では切り替えない。onControllerChangeは投げない。
 export type SwHost = {
-  getRegistration(): Promise<SwRegistration | undefined>;
+  // Service Workerを登録し、その登録を返す。登録済みなら同じ登録を返す。
+  register(): Promise<SwRegistration>;
   // 制御するService Workerが替わる通知の購読。解除する関数を返す。
   onControllerChange(listener: () => void): () => void;
 };
@@ -39,9 +40,9 @@ type PersistenceWait = {
 };
 
 export type UpdateActivation = {
-  // リンク操作の購読を始める。返す関数で購読を解除する。始めた切り替えは終わるまで進む。
+  // Service Workerを登録して登録を保持し、リンク操作の購読を始める。返す関数で購読を解除する。始めた切り替えは終わるまで進む。
   start(): () => void;
-  // 画面の経路が変わった。登録を保持し、更新の確認を行う。
+  // 画面の経路が変わった。更新の確認を行う。
   pathChanged(): void;
 };
 
@@ -102,17 +103,6 @@ export function createUpdateActivation(deps: Dependencies): UpdateActivation {
   // 切り替え中。完了(onSwitched)・諦め(giveUp)で偽に戻す。
   let switching = false;
 
-  // 登録を未保持なら取得して保持する。保持だけを行い、切り替えも更新もしない。
-  function holdRegistration() {
-    if (registration) return;
-    void host
-      .getRegistration()
-      .then((found) => {
-        if (found) registration = found;
-      })
-      .catch(() => {});
-  }
-
   // 切り替えを諦めたとき、同じ操作を押し直して通常の遷移を進める(旧版が旧ビルドの枠を返す)。
   function giveUp(link: LinkClick) {
     switching = false;
@@ -137,11 +127,16 @@ export function createUpdateActivation(deps: Dependencies): UpdateActivation {
 
   return {
     start() {
+      void host
+        .register()
+        .then((registered) => {
+          registration = registered;
+        })
+        .catch(() => {});
       return links.onClick(handleClick);
     },
-    // 経路の変化のあと、登録を保持して更新を確認する。失敗は無視する。
+    // 経路の変化のあと、更新を確認する。失敗は無視する。
     pathChanged() {
-      holdRegistration();
       registration?.update().catch(() => {});
     },
   };

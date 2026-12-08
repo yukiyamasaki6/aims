@@ -1,10 +1,10 @@
 import type {
-  HandlerDidErrorCallbackParam,
   PrecacheEntry,
+  RouteHandlerCallback,
   RouteMatchCallbackOptions,
   SerwistOptions,
 } from "serwist";
-import { NetworkOnly, RegExpRoute, Strategy } from "serwist";
+import { RegExpRoute } from "serwist";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { FRAME_PATHS, shellUrlOf } from "@/routes";
 
@@ -27,7 +27,7 @@ vi.mock("serwist", async (importOriginal) => ({
 
 // ビルド時にserwistが注入するプリキャッシュ対象の一覧。
 const MANIFEST: PrecacheEntry[] = [
-  { url: "/offline", revision: "abc123" },
+  { url: "/__shell/rounds", revision: "abc123" },
   { url: "/_next/static/chunks/main.js", revision: null },
 ];
 
@@ -49,15 +49,6 @@ function matchOptions(
   };
 }
 
-// ネットワークへの取得が失敗したリクエストとして、フォールバックの判定に渡す引数。
-function failedFetch(mode: RequestMode): HandlerDidErrorCallbackParam {
-  return {
-    request: { mode } as Request,
-    event: {} as ExtendableEvent,
-    error: new TypeError("Failed to fetch"),
-  };
-}
-
 // serwistと同じく、runtimeCachingを先頭から照合し最初にマッチしたハンドラを返す。
 function findHandler(url: string, mode: RequestMode = "no-cors") {
   const options = matchOptions(url, mode);
@@ -68,14 +59,10 @@ function findHandler(url: string, mode: RequestMode = "no-cors") {
   )?.handler;
 }
 
-// 枠のハンドラ（PrecachedFrame）の取得処理を、ネットワーク取得をスタブにして直接呼ぶ。
-async function handleFrame(url: string, fetchStub: () => Promise<Response>) {
-  const handler = findHandler(url, "navigate") as unknown as {
-    _handle(request: Request, handler: { fetch: unknown }): Promise<Response>;
-  };
-  return handler._handle(new Request(new URL(url, location.origin)), {
-    fetch: fetchStub,
-  });
+// 枠のハンドラを直接呼ぶ。
+async function handleFrame(url: string) {
+  const handler = findHandler(url, "navigate") as RouteHandlerCallback;
+  return handler(matchOptions(url, "navigate"));
 }
 
 beforeEach(() => {
@@ -103,17 +90,13 @@ describe("sw", () => {
         // Given
         const frame = new Response("frame");
         sw.matchPrecache.mockResolvedValue(frame);
-        const network = vi.fn();
 
         // When
-        const handler = findHandler(url, "navigate");
-        const response = await handleFrame(url, network);
+        const response = await handleFrame(url);
 
         // Then
-        expect(handler).toBeInstanceOf(Strategy);
         expect(response).toBe(frame);
         expect(sw.matchPrecache).toHaveBeenCalledWith(frameUrl);
-        expect(network).not.toHaveBeenCalled();
       });
 
       it.each(FRAME_PATHS)(
@@ -124,45 +107,17 @@ describe("sw", () => {
           sw.matchPrecache.mockResolvedValue(frame);
 
           // When
-          const handler = findHandler(path, "navigate");
-          const response = await handleFrame(path, vi.fn());
+          const response = await handleFrame(path);
 
           // Then
-          expect(handler).toBeInstanceOf(Strategy);
           expect(response).toBe(frame);
           expect(sw.matchPrecache).toHaveBeenCalledWith(shellUrlOf(path));
         },
       );
 
-      it("枠が未格納ならネットワークから取得する", async () => {
-        // Given
-        sw.matchPrecache.mockResolvedValue(undefined);
-        const fetched = new Response("network");
-
-        // When
-        const response = await handleFrame("/rounds", async () => fetched);
-
-        // Then
-        expect(response).toBe(fetched);
-      });
-
-      it("枠が未格納でネットワークも失敗したら、失敗を伝えてfallbacksに委ねる", async () => {
-        // Given
-        sw.matchPrecache.mockResolvedValue(undefined);
-
-        // When
-        const result = handleFrame("/rounds", async () => {
-          throw new TypeError("Failed to fetch");
-        });
-
-        // Then
-        await expect(result).rejects.toThrow("Failed to fetch");
-      });
-
       it.each([
         "/",
         "/signin",
-        "/offline",
         "/rounds/",
         "/rounds/1/edit",
         "/roundsx",
@@ -175,13 +130,13 @@ describe("sw", () => {
         "/settings/delete-account",
         "/settings/email/",
         "/settings/emailx",
-      ])("枠のない%sのナビゲーションはネットワークへ通す", (url) => {
+      ])("枠のない%sのナビゲーションはどのルートにもマッチさせない", (url) => {
         // Given
         // When
         const handler = findHandler(url, "navigate");
 
         // Then
-        expect(handler).toBeInstanceOf(NetworkOnly);
+        expect(handler).toBeUndefined();
       });
     });
 
@@ -213,80 +168,5 @@ describe("sw", () => {
         expect(handler).toBeUndefined();
       });
     });
-  });
-
-  describe("オフライン時のフォールバック", () => {
-    it("ナビゲーションのリクエストには/offlineを返す", () => {
-      // Given
-      const [entry] = config().fallbacks?.entries ?? [];
-
-      // When
-      const matched = entry.matcher(failedFetch("navigate"));
-
-      // Then
-      expect(entry.url).toBe("/offline");
-      expect(matched).toBe(true);
-    });
-
-    it.each<RequestMode>(["cors", "no-cors", "same-origin"])(
-      "ナビゲーション以外（%s）のリクエストには返さない",
-      (mode) => {
-        // Given
-        const [entry] = config().fallbacks?.entries ?? [];
-
-        // When
-        const matched = entry.matcher(failedFetch(mode));
-
-        // Then
-        expect(matched).toBe(false);
-      },
-    );
-  });
-
-  describe("プリキャッシュ", () => {
-    function guard() {
-      const plugin = config().precacheOptions?.plugins?.[0];
-      if (!plugin?.cacheWillUpdate) throw new Error("ガードがありません。");
-      return plugin.cacheWillUpdate;
-    }
-
-    function updated(url: string, status = 200) {
-      const response = {
-        ok: status < 400,
-        status,
-      } as Response;
-      return {
-        request: new Request(new URL(url, location.origin)),
-        response,
-        event: {} as ExtendableEvent,
-        state: undefined,
-      };
-    }
-
-    it.each([404, 500])(
-      "ステータス%sの応答は保存せずエラーにする",
-      async (status) => {
-        // Given
-        // When
-        const params = updated("/_next/static/chunks/main.js", status);
-        const result = guard()(params);
-
-        // Then
-        await expect(result).rejects.toThrow();
-      },
-    );
-
-    it.each(["/__shell/rounds", "/_next/static/chunks/main.js", "/offline"])(
-      "%sは保存する",
-      async (url) => {
-        // Given
-        // When
-        const params = updated(url);
-        const result = await guard()(params);
-
-        // Then
-        expect(result).toBe(params.response);
-      },
-    );
   });
 });

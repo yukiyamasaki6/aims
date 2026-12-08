@@ -4,9 +4,6 @@
 // `export const …`と、型注釈つきの`export function …`だけで書く(Nodeの型除去で読める形)。
 // 何も参照しないため、全ての層と設定とテストが参照してよい。
 
-// オフライン時に返す、認証に依存しない静的なページ。
-export const OFFLINE_PATH = "/offline";
-
 // プリキャッシュの枠のURL。proxy.tsのmatcher外の/__shell/*で配り、未認証での登録でも/signinのHTMLを保存しない。
 const SHELL_PREFIX = "/__shell";
 

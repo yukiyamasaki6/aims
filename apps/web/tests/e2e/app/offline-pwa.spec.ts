@@ -13,7 +13,6 @@ import {
 import { homeHeading } from "../helpers/settings";
 
 const authText = translatorFor("auth");
-const offlinePwaText = translatorFor("offlinePwa");
 const navigationText = translatorFor("navigation");
 const roundsText = translatorFor("rounds");
 const teamsText = translatorFor("teams");
@@ -50,7 +49,7 @@ test("未認証で紹介画面を開くと画面の枠が保存され、サイ�
   page,
   context,
 }) => {
-  // 未認証で紹介画面を開き、Service Workerが静的アセットと/offlineと画面の枠を保存したことを確かめる。
+  // 未認証で紹介画面を開き、Service Workerが静的アセットと画面の枠を保存したことを確かめる。
   const errors = collectHydrationErrors(page);
   await openWithServiceWorker(page);
   const registered = await page.evaluate(async () => {
@@ -60,7 +59,6 @@ test("未認証で紹介画面を開くと画面の枠が保存され、サイ�
   expect(registered).toBe("activated");
   const urls = await precachedUrls(page);
   expect(urls.some((url) => url.includes("/_next/static/"))).toBe(true);
-  expect(urls.some((url) => url.includes("/offline"))).toBe(true);
   expect(urls.some((url) => url.endsWith(".woff2"))).toBe(true);
   for (const frame of SHELL_URLS) {
     expect(
@@ -127,25 +125,6 @@ test("未認証で紹介画面を開くと画面の枠が保存され、サイ�
   await expect(page.getByText(roundsText("historyEmpty"))).toHaveCount(0);
   await expect(page.getByPlaceholder("you@example.com")).toHaveCount(0);
   expect(errors, "ハイドレーションエラーがないこと").toEqual([]);
-});
-
-test("Service Workerが登録済みでオフラインのとき、紹介画面を開くと、オフラインのページが表示される", async ({
-  page,
-  context,
-}) => {
-  // /はプリキャッシュ対象外のため、
-  // ナビゲーションの失敗を認証に依存しない静的な/offlineで受け止める。
-  await openWithServiceWorker(page);
-  await context.setOffline(true);
-
-  await page.goto("/");
-
-  await expect(
-    page.getByRole("heading", { name: offlinePwaText("offlineTitle") }),
-  ).toBeVisible();
-  await expect(
-    page.getByText(offlinePwaText("offlineDescription")),
-  ).toBeVisible();
 });
 
 test.describe("認証済みで開く", () => {

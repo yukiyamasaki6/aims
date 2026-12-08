@@ -1,9 +1,7 @@
-import { SerwistProvider } from "@serwist/next/react";
 import { GeistSans } from "geist/font/sans";
 import type { Metadata, Viewport } from "next";
 import { createTranslator } from "next-intl";
 import { intlConfig } from "@/i18n/messages";
-import { SW_PATH } from "@/routes";
 import "./globals.css";
 import { RootClientEntry } from "./root-client-entry";
 
@@ -37,27 +35,7 @@ export default function RootLayout({
           せず、下部要素が隠れることがある）で、スタンドアロンでは
           useAppHeightがinnerHeightに差し替える。 */}
       <body className="h-(--app-height) overflow-hidden">
-        <RootClientEntry>
-          <SerwistProvider
-            swUrl={SW_PATH}
-            disable={process.env.NODE_ENV !== "production"}
-            // sw.tsはページ内容をキャッシュしない（枠はプリキャッシュで配り、
-            // 内容は枠内で取得する）ため、reloadOnOnlineの本来の目的（古い
-            // キャッシュ済みページの最新化）はそもそも発生しない。
-            // さらに操作の列の常駐の送信（同期の契機の受け取り）が`online`イベント検知で
-            // 既にリロード無しの再送を行っているため、trueのままだと目的の
-            // 重複に加え、展開中のパネルや入力中の下書きを毎回失わせる
-            // だけの余計な副作用になる。
-            reloadOnOnline={false}
-            // ページ（HTML/RSC）はランタイムキャッシュの対象外（枠はプリ
-            // キャッシュ、それ以外はNetworkOnly）のため、デフォルトのtrueの
-            // ままだとナビゲーションのたびに何もキャッシュしない無駄な
-            // リクエストが余計に発生してしまう。
-            cacheOnNavigation={false}
-          >
-            {children}
-          </SerwistProvider>
-        </RootClientEntry>
+        <RootClientEntry>{children}</RootClientEntry>
       </body>
     </html>
   );

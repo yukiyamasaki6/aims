@@ -16,19 +16,17 @@ type FakeRegistration = SwRegistration & {
 };
 
 // 境界(Service Workerの提供元、リンク操作の購読、保存の待ち、時計)を、テストが動かせる偽に替える。
-function setup(options: { registered?: boolean } = {}) {
+function setup() {
   const clock = createManualClock();
   const registration: FakeRegistration = {
     waiting: false,
     skipWaiting: vi.fn<() => void>(),
     update: vi.fn<() => Promise<void>>(async () => {}),
   };
-  let registrationReady: (value: SwRegistration | undefined) => void = () => {};
+  let registrationReady: (value: SwRegistration) => void = () => {};
   const controllerListeners = new Set<() => void>();
   const host: SwHost = {
-    getRegistration: vi.fn(async () =>
-      options.registered === false ? undefined : registration,
-    ),
+    register: vi.fn(async () => registration),
     onControllerChange: (listener) => {
       controllerListeners.add(listener);
       return () => controllerListeners.delete(listener);
@@ -67,9 +65,9 @@ function setup(options: { registered?: boolean } = {}) {
     click: (link: LinkClick) => clickListener?.(link),
     hasListener: () => clickListener !== undefined,
     withheldRegistration() {
-      host.getRegistration = vi.fn(
+      host.register = vi.fn(
         () =>
-          new Promise<SwRegistration | undefined>((resolve) => {
+          new Promise<SwRegistration>((resolve) => {
             registrationReady = resolve;
           }),
       );
@@ -83,8 +81,8 @@ function fakeLink() {
 }
 
 // 読み込み(最初の経路の通知)を済ませ、登録を保持した状態で始める。
-async function started(options: { registered?: boolean } = {}) {
-  const env = setup(options);
+async function started() {
+  const env = setup();
   const stop = env.activation.start();
   env.activation.pathChanged();
   await env.clock.advanceAsync(0);
@@ -161,19 +159,6 @@ describe("createUpdateActivation", () => {
       expect(link.block).not.toHaveBeenCalled();
       expect(env.registration.skipWaiting).not.toHaveBeenCalled();
       expect(env.persistence.whenPersisted).not.toHaveBeenCalled();
-    });
-
-    it("登録が無ければ、リンクの遷移を止めない", async () => {
-      // Given
-      const env = await started({ registered: false });
-      const link = fakeLink();
-
-      // When
-      env.click(link);
-      await env.clock.advanceAsync(0);
-
-      // Then
-      expect(link.block).not.toHaveBeenCalled();
     });
 
     it("controllerchangeが1秒来なければ、合図を1回だけ送り、押し直して通常の遷移を進める", async () => {
@@ -345,12 +330,10 @@ describe("createUpdateActivation", () => {
       expect(env.hasListener()).toBe(false);
     });
 
-    it("登録の取得が拒否されても未処理の拒否を出さず、リンクの遷移を止めない", async () => {
+    it("登録が拒否されても未処理の拒否を出さず、リンクの遷移を止めない", async () => {
       // Given
       const env = setup();
-      vi.mocked(env.host.getRegistration).mockRejectedValue(
-        new Error("failed"),
-      );
+      vi.mocked(env.host.register).mockRejectedValue(new Error("failed"));
       const watcher = watchUnhandledRejections();
       const link = fakeLink();
 
@@ -370,34 +353,6 @@ describe("createUpdateActivation", () => {
         expect(link.repeat).not.toHaveBeenCalled();
         expect(env.registration.skipWaiting).not.toHaveBeenCalled();
         expect(env.persistence.whenPersisted).not.toHaveBeenCalled();
-      } finally {
-        watcher.stop();
-      }
-    });
-
-    it("取得の拒否の後、次の機会に取得が成功すれば登録を保持する", async () => {
-      // Given
-      const env = setup();
-      env.registration.waiting = true;
-      vi.mocked(env.host.getRegistration).mockRejectedValueOnce(
-        new Error("failed"),
-      );
-      const watcher = watchUnhandledRejections();
-      const link = fakeLink();
-      env.activation.start();
-      env.activation.pathChanged();
-      await env.clock.advanceAsync(0);
-
-      try {
-        // When
-        env.activation.pathChanged();
-        await env.clock.advanceAsync(0);
-        env.click(link);
-        await watcher.settle();
-
-        // Then
-        expect(env.host.getRegistration).toHaveBeenCalledTimes(2);
-        expect(link.block).toHaveBeenCalledTimes(1);
       } finally {
         watcher.stop();
       }
@@ -430,12 +385,10 @@ describe("createUpdateActivation", () => {
       expect(env.registration.update).toHaveBeenCalledTimes(1);
     });
 
-    it("登録の取得が拒否されても、未処理の拒否を出さず、更新の確認もしない", async () => {
+    it("登録が拒否されても、未処理の拒否を出さず、更新の確認もしない", async () => {
       // Given
       const env = setup();
-      vi.mocked(env.host.getRegistration).mockRejectedValue(
-        new Error("failed"),
-      );
+      vi.mocked(env.host.register).mockRejectedValue(new Error("failed"));
       const watcher = watchUnhandledRejections();
       env.activation.start();
       await env.clock.advanceAsync(0);
