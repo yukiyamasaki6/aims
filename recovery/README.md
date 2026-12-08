@@ -24,7 +24,7 @@ AIMSの本番の障害から復旧するための文書、部品、関連ファ�
 | `scripts/shell.sh`、`scripts/lib/` | 復旧用のシェル。手順の端末の操作(`recovery`の各操作)の入口と処理 | 手順から呼ぶ |
 | `scripts/project-ref.py` | `supabase/config.toml`から本番とプレビューのIDを読む。ワークフローと復旧用のシェルが使う | 部品から呼ぶ |
 | `scripts/check-recovery.sh`、`scripts/check-*.sql` | 確認のスクリプト | 部品から呼ぶ |
-| `scripts/prepare-restore.py`、`scripts/restore-db.sh`、`scripts/apply-deletions.sql`、`scripts/check-empty.sql` | 復元 | 部品から呼ぶ |
+| `scripts/prepare-restore.py`、`scripts/restore-db.sh`、`scripts/apply-deletions.sql` | 復元 | 部品から呼ぶ |
 | `scripts/dump-db.sh` | バックアップの取得 | 取得のアクションから呼ぶ |
 | `tests/` | CIの検証(`verify-restore.sh`、`verify-checks.sh`、`verify-tools.sh`) | CI |
 

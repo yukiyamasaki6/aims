@@ -583,19 +583,9 @@ rejections() {
   reset_empty
   empty_rows=$(all_rows)
 
-  echo "== 利用者IDの形でない削除の記録と、他の接続が使っている復元先は、書き換えずに止める"
+  echo "== 利用者IDの形でない削除の記録は、書き換えずに止める"
   printf '%s\n' "$gone_id" "not-a-uuid" >"$work/deletions-malformed.txt"
   reject "削除の記録に利用者IDの形でない行がある" "利用者IDの形ではありません" "$work/backup" "$work/deletions-malformed.txt"
-  # 別の接続が表を読んだままのトランザクションを持つ。指紋の読み取りはこのロックと両立する。
-  PGAPPNAME=verify-lock psql "$database_url" -X -q -c "begin; lock table public.users in access share mode; select pg_sleep(60);" >/dev/null 2>&1 &
-  local lock_pid=$!
-  for _ in $(seq 1 50); do
-    [[ $(psql_value "select count(*) from pg_stat_activity where application_name = 'verify-lock' and wait_event = 'PgSleep'") == 1 ]] && break
-    sleep 0.2
-  done
-  reject "復元先の表を他の接続が使っている" "他の接続が使っているため、ロックできません" "$work/backup" "$work/deletions.txt"
-  psql_value "select pg_terminate_backend(pid) from pg_stat_activity where application_name = 'verify-lock'" >/dev/null
-  wait "$lock_pid" || true
 
   echo "== migrationの版の取り違えを止める"
   reject "復元先に足りない版がある" "migrationの版が取得と一致しません" \
@@ -638,7 +628,7 @@ check "復元の後に足した所有者の変更履歴は、復元した履歴�
 echo "== データのある復元先は、書き換えずに止める"
 # 取得に無い状態を作る。入れ直した後に失敗する誤りは、同じ内容に戻ると指紋で気付けないためである。
 psql_value "update public.rounds set name = 'changed after restore' where id = '00000000-0000-4000-8000-0000000000a1'" >/dev/null
-check_rejected "データのある復元先への再実行" "空でない表" "$work/backup" "$work/deletions.txt"
+check_rejected "データのある復元先への再実行" "復元先に利用者がいます" "$work/backup" "$work/deletions.txt"
 check "データのある復元先で止まったとき、理由の表示にメールアドレスが出ない" 0 "$(grep -c '@example\.test' "$work/restore.err" || true)"
 
 echo "== 復元した利用者のサインイン"

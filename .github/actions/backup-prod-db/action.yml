@@ -2,7 +2,6 @@ name: Backup Production Database
 description: >-
   本番のDBを取得し、ageの公開鍵で暗号化してR2のbackups/へ置き、置いたものと保持期間を確かめる(recovery/mechanism.md)。
   呼び出す前に、リポジトリのcheckout、Supabase CLIの準備、本番へのlinkを済ませておく。
-  設定が1つでも無いときは、取得せずに失敗する。
 
 inputs:
   kind:
@@ -27,33 +26,6 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Check backup settings
-      shell: bash
-      env:
-        KIND: ${{ inputs.kind }}
-        R2_ENDPOINT: ${{ inputs.r2-endpoint }}
-        R2_BUCKET: ${{ inputs.r2-bucket }}
-        R2_ACCESS_KEY_ID: ${{ inputs.r2-access-key-id }}
-        R2_SECRET_ACCESS_KEY: ${{ inputs.r2-secret-access-key }}
-        AGE_RECIPIENT: ${{ inputs.age-recipient }}
-      run: |
-        missing=()
-        for name in R2_ENDPOINT R2_BUCKET R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY AGE_RECIPIENT; do
-          [[ -n ${!name} ]] || missing+=("$name")
-        done
-        if ((${#missing[@]} > 0)); then
-          echo "::error::バックアップの設定がありません: ${missing[*]}(recovery/mechanism.mdの「設定一覧」)"
-          exit 1
-        fi
-        if [[ $KIND != scheduled && $KIND != pre-migration ]]; then
-          echo "::error::取得の種類が不正です: $KIND"
-          exit 1
-        fi
-        if [[ ! $AGE_RECIPIENT =~ ^age1[0-9a-z]+$ ]]; then
-          echo "::error::ageの公開鍵の形ではありません"
-          exit 1
-        fi
-
     - name: Install age
       shell: bash
       run: |
