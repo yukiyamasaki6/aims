@@ -1,8 +1,8 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import type { FetchResult } from "@/features/rounds/domain/fetch-status";
+import { createFakeRoundProcedures } from "@/features/rounds/ui/round-stores-test-helpers";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
-import type { FetchResult } from "../domain/fetch-status";
-import { createFakeRoundProcedures } from "./round-stores-test-helpers";
 import { useFetchResult } from "./use-fetch-result";
 
 function deferred<T>() {
@@ -87,6 +87,87 @@ describe("useFetchResult", () => {
         expect(result.current.view).toEqual({ status: "ok", data: 2 }),
       );
       expect(fetcher).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe("reload", () => {
+    it("表示を保ったまま取り直し、okが返ると差し替える", async () => {
+      // Given
+      const { fake } = setup();
+      const d = deferred<FetchResult<number>>();
+      const fetcher = vi
+        .fn<() => Promise<FetchResult<number>>>()
+        .mockResolvedValueOnce({ status: "ok", data: 1 })
+        .mockReturnValueOnce(d.promise);
+      const { result } = renderHook(
+        () => useFetchResult(fetcher, fake.whenOnline),
+        { wrapper: IntlTestProvider },
+      );
+      await waitFor(() =>
+        expect(result.current.view).toEqual({ status: "ok", data: 1 }),
+      );
+
+      // When
+      act(() => result.current.reload());
+      const during = result.current.view;
+      await act(async () => d.resolve({ status: "ok", data: 2 }));
+
+      // Then
+      expect(during).toEqual({ status: "ok", data: 1 });
+      expect(result.current.view).toEqual({ status: "ok", data: 2 });
+    });
+
+    it.each([
+      ["error", { status: "error" }],
+      ["offline", { status: "offline" }],
+    ] satisfies [string, FetchResult<number>][])(
+      "okの表示中に取り直しが%sなら、今の表示を保つ",
+      async (_name, failure) => {
+        // Given
+        const { fake } = setup();
+        const fetcher = vi
+          .fn<() => Promise<FetchResult<number>>>()
+          .mockResolvedValueOnce({ status: "ok", data: 1 })
+          .mockResolvedValueOnce(failure);
+        const { result } = renderHook(
+          () => useFetchResult(fetcher, fake.whenOnline),
+          { wrapper: IntlTestProvider },
+        );
+        await waitFor(() => expect(result.current.view.status).toBe("ok"));
+
+        // When
+        await act(async () => result.current.reload());
+
+        // Then
+        expect(fetcher).toHaveBeenCalledTimes(2);
+        expect(result.current.view).toEqual({ status: "ok", data: 1 });
+      },
+    );
+
+    it("先の取り直しの結果が後から届いても、後の取り直しの結果を採る", async () => {
+      // Given
+      const { fake } = setup();
+      const first = deferred<FetchResult<number>>();
+      const second = deferred<FetchResult<number>>();
+      const fetcher = vi
+        .fn<() => Promise<FetchResult<number>>>()
+        .mockResolvedValueOnce({ status: "ok", data: 1 })
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise);
+      const { result } = renderHook(
+        () => useFetchResult(fetcher, fake.whenOnline),
+        { wrapper: IntlTestProvider },
+      );
+      await waitFor(() => expect(result.current.view.status).toBe("ok"));
+      act(() => result.current.reload());
+      act(() => result.current.reload());
+
+      // When
+      await act(async () => second.resolve({ status: "ok", data: 3 }));
+      await act(async () => first.resolve({ status: "ok", data: 2 }));
+
+      // Then
+      expect(result.current.view).toEqual({ status: "ok", data: 3 });
     });
   });
 
@@ -203,7 +284,6 @@ describe("useFetchResult", () => {
 
     it.each([
       ["error", { status: "error" }],
-      ["not-found", { status: "not-found" }],
       ["ok", { status: "ok", data: 1 }],
     ] satisfies [string, FetchResult<number>][])(
       "%sのとき、通信の復帰を待たず、復帰しても再取得しない",

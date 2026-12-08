@@ -17,6 +17,7 @@ import {
 // 結果かエラー。出力前と処理中は何も出さない。
 function ExportStatus({ state }: { state: RoundExportState }) {
   const t = useTranslations("rounds");
+  const sharedText = useTranslations("shared");
   const failure = (message: string) => (
     <p className="mt-3 text-center text-destructive text-sm">{message}</p>
   );
@@ -32,7 +33,7 @@ function ExportStatus({ state }: { state: RoundExportState }) {
         </p>
       );
     case "offline":
-      return failure(t("fetchOffline"));
+      return failure(sharedText("fetchOffline"));
     case "error":
       return failure(t("exportFailed"));
   }

@@ -75,20 +75,6 @@ describe("fetchContent", () => {
       expect(run).toHaveBeenLastCalledWith({ userId: "u1-refreshed" });
     });
 
-    it("クエリがnot-foundで返ると、not-foundを返す", async () => {
-      // Given
-      const { fetcher } = setup();
-      const run = async (): Promise<QueryOutcome<{ id: string }>> => ({
-        status: "not-found",
-      });
-
-      // When
-      const result = await fetcher.fetchContent(run);
-
-      // Then
-      expect(result).toEqual({ status: "not-found" });
-    });
-
     it("クエリがcomm-failureを返すと、オンラインなら原因を断定せずerrorにする", async () => {
       // Given
       const { fetcher } = setup();

@@ -6,26 +6,24 @@ import { InlineTextEditor } from "@/components/inline-text-editor";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useMountedRef } from "@/hooks/use-mounted-ref";
 import type { TeamResult } from "../domain/team";
-import { useTeamCommands } from "./teams-context";
-import { useFailureText, useTeamData } from "./use-team-screen";
+import { useTeamCommands, useTeamData } from "./teams-context";
+import { useFailureText } from "./use-team-screen";
 
-// 自分のユーザー名の読み込みと変更。読み込めた名前は`userName`(決めていなければnull)、保存に成功した後は保存した名前になる。`result`は読み込み中はnull。
+// 自分のユーザー名の読み込みと変更。読み込めた名前は`userName`(決めていなければnull)、保存に成功した後は保存した名前になる。
 export function useUserName() {
   const commands = useTeamCommands();
-  const mounted = useMountedRef();
-  const { result, retry } = useTeamData(commands.loadUserName);
+  const { view, retry } = useTeamData(commands.loadUserName);
   // 保存に成功した名前。読み込んだ名前より新しい。
   const [saved, setSaved] = useState<string | null>(null);
-  const loaded = result?.status === "ok" ? result.data : null;
+  const loaded = view.status === "ok" ? view.data : null;
   // 保存し、成功したときだけ保存済みのユーザー名を変える。
   const changeUserName = async (name: string): Promise<TeamResult> => {
     const changed = await commands.changeUserName(name);
-    if (changed.status === "ok" && mounted.current) setSaved(name);
+    if (changed.status === "ok") setSaved(name);
     return changed;
   };
-  return { result, retry, userName: saved ?? loaded, changeUserName };
+  return { view, retry, userName: saved ?? loaded, changeUserName };
 }
 
 export type ChangeUserName = ReturnType<typeof useUserName>["changeUserName"];
@@ -38,7 +36,6 @@ export function UserNameSetupForm({
 }) {
   const t = useTranslations("teams");
   const failureText = useFailureText();
-  const mounted = useMountedRef();
   const inputId = useId();
   const [name, setName] = useState("");
   const [sending, setSending] = useState(false);
@@ -49,7 +46,7 @@ export function UserNameSetupForm({
     setFailure(null);
     setSending(true);
     const result = await changeUserName(name);
-    if (!mounted.current || result.status === "ok") return;
+    if (result.status === "ok") return;
     setFailure(failureText("rename", result.status));
     setSending(false);
   }
@@ -94,7 +91,6 @@ export function UserNameEditor({
 }) {
   const t = useTranslations("teams");
   const failureText = useFailureText();
-  const mounted = useMountedRef();
   const [sending, setSending] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -103,7 +99,6 @@ export function UserNameEditor({
     setFailure(null);
     setSending(next);
     const result = await changeUserName(next);
-    if (!mounted.current) return;
     setSending(null);
     if (result.status !== "ok")
       setFailure(failureText("rename", result.status));

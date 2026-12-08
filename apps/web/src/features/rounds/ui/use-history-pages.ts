@@ -77,7 +77,6 @@ function moreStatusOf(result: FetchResult<unknown>): MoreStatus {
     case "offline":
       return { status: "offline" };
     case "error":
-    case "not-found":
       return { status: "error" };
   }
 }

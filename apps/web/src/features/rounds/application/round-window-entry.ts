@@ -2,8 +2,9 @@ import type { Clock } from "@/lib/clock/contract/clock";
 import type { Connectivity } from "@/lib/connectivity/contract/connectivity";
 import {
   commFailure,
+  type DetailResult,
+  type DetailView,
   type FetchResult,
-  type FetchView,
 } from "../domain/fetch-status";
 import { FETCH_TIMEOUT_MS } from "../domain/fetch-wait";
 import type { AppliedOperation } from "../domain/round-op-apply";
@@ -51,7 +52,7 @@ export type RoundEntryDeps = {
 };
 
 export type RoundEntry = {
-  view(): FetchView<RoundScreen>;
+  view(): DetailView<RoundScreen>;
   retry(): void;
   append(operation: SyncOperation): RoundState;
   // 記録と取得の購読を始める。変化のたびにlistenerを呼ぶ。
@@ -59,7 +60,7 @@ export type RoundEntry = {
   stop(): void;
 };
 
-export const LOADING: FetchView<RoundScreen> = { status: "loading" };
+export const LOADING: DetailView<RoundScreen> = { status: "loading" };
 
 function failed(): FetchResult<never> {
   return { status: "error" };
@@ -83,7 +84,7 @@ export function createRoundEntry(
   const streamId = roundStreamId(roundId);
   let notify: () => void = () => {};
   let stopped = false;
-  let view: FetchView<RoundScreen> = LOADING;
+  let view: DetailView<RoundScreen> = LOADING;
   // 記録の読み込み。
   let loaded = false;
   let loadFailure: FetchResult<never> | null = null;
@@ -93,7 +94,7 @@ export function createRoundEntry(
   // ラウンドの取得。`fetched`は取得を始めたか(購読の開始、確定、retryで偽に戻す)。
   let fetched = false;
   let roundRun = 0;
-  let roundFetch: FetchResult<null> | null = null;
+  let roundFetch: DetailResult<null> | null = null;
   // 的の取得。`facesRequested`は一回きりの印。
   let facesRequested = false;
   let facesRun = 0;
@@ -107,7 +108,7 @@ export function createRoundEntry(
   let stopOnline: (() => void) | undefined;
   let stopHub: (() => void) | undefined;
 
-  function setView(next: FetchView<RoundScreen>) {
+  function setView(next: DetailView<RoundScreen>) {
     if (next.status === "ok" && view.status === "ok") {
       const same =
         next.data.state === view.data.state &&
@@ -126,7 +127,7 @@ export function createRoundEntry(
     roundRun += 1;
     const run = roundRun;
     roundFetch = null;
-    const settle = (result: FetchResult<null>) => {
+    const settle = (result: DetailResult<null>) => {
       if (stopped || run !== roundRun) return;
       roundFetch = result;
       evaluate();
@@ -195,7 +196,7 @@ export function createRoundEntry(
   // 準備完了なら画面の値を出す。起点が無い、または的が無いときは、判断の結果(取得中、失敗)を出す。
   function present(
     record: ReturnType<typeof hub.record>,
-    opening: FetchView<OpeningReady>,
+    opening: DetailView<OpeningReady>,
   ) {
     if (opening.status !== "ok") {
       setView(opening);

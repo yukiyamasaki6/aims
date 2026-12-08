@@ -53,12 +53,9 @@ export async function createTeam(
 ): Promise<{ teamId: string; inviteCode: string }> {
   return test.step("チームを準備する", async () => {
     const team = await asUser(admin, async (supabase) => {
-      const teamId = crypto.randomUUID();
-      const created = await supabase.rpc("create_team", {
-        p_id: teamId,
-        p_name: name,
-      });
+      const created = await supabase.rpc("create_team", { p_name: name });
       expect(created.error).toBeNull();
+      const teamId = created.data as string;
       const issued = await supabase.rpc("issue_team_invite_code", {
         p_team_id: teamId,
       });
@@ -74,15 +71,6 @@ export async function createTeam(
       });
     }
     return team;
-  });
-}
-
-// 利用者が所属するチームの名前。
-export async function teamNamesOf(credentials: Credentials): Promise<string[]> {
-  return asUser(credentials, async (supabase) => {
-    const { data, error } = await supabase.from("teams").select("name");
-    expect(error).toBeNull();
-    return (data ?? []).map((team) => team.name as string);
   });
 }
 

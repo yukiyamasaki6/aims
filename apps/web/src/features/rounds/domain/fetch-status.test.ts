@@ -18,16 +18,14 @@ describe("commFailure", () => {
 describe("fetchResultOf", () => {
   const errorResult = { status: "error" };
 
-  it("okはデータ付きのok、not-foundはnot-foundにする", () => {
+  it("okはデータ付きのokにする", () => {
     // Given
 
     // When
     const ok = fetchResultOf({ status: "ok", data: { id: "a" } }, false);
-    const notFound = fetchResultOf({ status: "not-found" }, false);
 
     // Then
     expect(ok).toEqual({ status: "ok", data: { id: "a" } });
-    expect(notFound).toEqual({ status: "not-found" });
   });
 
   it("comm-failureは、オフラインならoffline、そうでなければ固定文のerrorにする", () => {

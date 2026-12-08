@@ -5,7 +5,7 @@ import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { FetchState } from "./fetch-state";
 
-const roundsText = translatorFor("rounds");
+const sharedText = translatorFor("shared");
 
 describe("FetchState", () => {
   describe("正常系", () => {
@@ -27,27 +27,6 @@ describe("FetchState", () => {
       );
     });
 
-    it("not-foundのとき、見つからない旨だけを表示し、リンクを表示しない", () => {
-      // Given
-      // When
-      render(
-        <FetchState
-          view={{ status: "not-found" }}
-          onRetry={vi.fn()}
-          loading={null}
-        />,
-        {
-          wrapper: IntlTestProvider,
-        },
-      );
-
-      // Then
-      expect(
-        screen.getByText(roundsText("detailNotFound")),
-      ).toBeInTheDocument();
-      expect(screen.queryByRole("link")).not.toBeInTheDocument();
-    });
-
     it("offlineのとき、「ネットワークに接続されていません」と再試行ボタンを表示する", () => {
       // Given
       // When
@@ -63,9 +42,9 @@ describe("FetchState", () => {
       );
 
       // Then
-      expect(screen.getByText(roundsText("fetchOffline"))).toBeInTheDocument();
+      expect(screen.getByText(sharedText("fetchOffline"))).toBeInTheDocument();
       expect(
-        screen.getByRole("button", { name: roundsText("fetchRetry") }),
+        screen.getByRole("button", { name: sharedText("fetchRetry") }),
       ).toBeInTheDocument();
     });
 
@@ -85,7 +64,7 @@ describe("FetchState", () => {
 
       // When
       await userEvent.click(
-        screen.getByRole("button", { name: roundsText("fetchRetry") }),
+        screen.getByRole("button", { name: sharedText("fetchRetry") }),
       );
 
       // Then
@@ -106,10 +85,10 @@ describe("FetchState", () => {
 
       // Then
       expect(screen.getByRole("alert")).toHaveTextContent(
-        roundsText("fetchFailed"),
+        sharedText("fetchFailed"),
       );
       expect(
-        screen.getByRole("button", { name: roundsText("fetchRetry") }),
+        screen.getByRole("button", { name: sharedText("fetchRetry") }),
       ).toBeInTheDocument();
     });
 
@@ -127,7 +106,7 @@ describe("FetchState", () => {
 
       // When
       await userEvent.click(
-        screen.getByRole("button", { name: roundsText("fetchRetry") }),
+        screen.getByRole("button", { name: sharedText("fetchRetry") }),
       );
 
       // Then

@@ -2,11 +2,11 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 import type { RoundScreen } from "../application/round-window";
-import type { FetchView } from "../domain/fetch-status";
+import type { DetailView } from "../domain/fetch-status";
 import type { SyncOperation } from "../domain/sync-events";
 import { useRoundWindow } from "./rounds-context";
 
-const LOADING: FetchView<RoundScreen> = { status: "loading" };
+const LOADING: DetailView<RoundScreen> = { status: "loading" };
 
 // 詳細の画面の状態を、窓口から購読する。サーバー描画と水和は読み込み中。
 // 画面が出ている間だけ購読し、閉じると窓口が購読を捨てる(送信は常駐の送信器が続ける)。

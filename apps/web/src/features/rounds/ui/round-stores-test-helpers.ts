@@ -5,7 +5,7 @@ import { createFakeHistoryViewMemory } from "../application/fake-history-view-me
 import { createHistoryPagesMemory } from "../application/history-pages-memory";
 import type { RoundScreen, RoundWindow } from "../application/round-window";
 import type { RoundsListStore } from "../application/rounds-list-store";
-import type { FetchView } from "../domain/fetch-status";
+import type { DetailView } from "../domain/fetch-status";
 import { BOW_TYPE_OPTIONS, FORMAT_OPTIONS } from "../domain/round-constants";
 import type {
   DistanceListItem,
@@ -77,9 +77,9 @@ export function createFakeRoundsListStore(
 export function createFakeRoundWindow() {
   let local: LocalRoundsList | null = null;
   const localListeners = new Set<() => void>();
-  const views = new Map<string, FetchView<RoundScreen>>();
+  const views = new Map<string, DetailView<RoundScreen>>();
   const listeners = new Map<string, Set<() => void>>();
-  const loading: FetchView<RoundScreen> = { status: "loading" };
+  const loading: DetailView<RoundScreen> = { status: "loading" };
   const roundWindow = {
     watch: vi.fn((roundId: string, listener: () => void) => {
       const set = listeners.get(roundId) ?? new Set();
@@ -117,7 +117,7 @@ export function createFakeRoundWindow() {
       for (const listener of [...localListeners]) listener();
     },
     // 詳細の画面の状態を設定し、購読者へ知らせる。
-    setView(roundId: string, next: FetchView<RoundScreen>) {
+    setView(roundId: string, next: DetailView<RoundScreen>) {
       views.set(roundId, next);
       for (const listener of [...(listeners.get(roundId) ?? [])]) listener();
     },

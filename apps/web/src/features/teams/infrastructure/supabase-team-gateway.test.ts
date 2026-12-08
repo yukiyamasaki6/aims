@@ -95,8 +95,8 @@ const calls: [string, Run, Sent][] = [
   ],
   [
     "チームの作成",
-    (g) => g.createTeam("t-1", "朝練"),
-    rpc("create_team", { p_id: "t-1", p_name: "朝練" }),
+    (g) => g.createTeam("朝練"),
+    rpc("create_team", { p_name: "朝練" }),
   ],
   [
     "加入",
@@ -171,30 +171,65 @@ describe("createSupabaseTeamGateway", () => {
     },
   );
 
-  describe.each(calls)("%sの応答", (name, run) => {
-    // 招待コードに一致するチームが無い拒否(PT403)を区別するのは、加入だけである。
-    const noMatchStatus = name === "加入" ? "no-match" : "failed";
-    it.each<[string, () => Promise<DbResponse>, string]>([
-      ["管理者の検査の拒否(23514)", async () => refused("23514"), "sole-admin"],
-      ["PT403の拒否", async () => refused("PT403", 403), noMatchStatus],
-      ["ほかのコードの拒否", async () => refused("42501", 403), "failed"],
-      ["コードの無い失敗", async () => refused(undefined, 0), "failed"],
-      [
-        "呼び出しの例外",
-        async () => {
-          throw new Error("network down");
-        },
-        "failed",
-      ],
-    ])("%sは、%sの結果にする", async (_case, respond, status) => {
+  // 失敗の応答の分け方は、読み込みと書き込みで同じである。
+  describe.each(calls)("%sの失敗の応答", (_name, run) => {
+    it.each<[string, DbResponse, string]>([
+      ["通信の失敗(status 0)", refused(undefined, 0), "comm-failure"],
+      ["認証の拒否(401)", refused(undefined, 401), "auth-rejected"],
+      ["認証の拒否(PGRST301)", refused("PGRST301"), "auth-rejected"],
+      ["ほかのコードの拒否", refused("42501", 403), "failed"],
+    ])("%sは、%sの結果にする", async (_case, response, status) => {
       // Given
-      const { gateway } = setup(respond);
+      const { gateway } = setup(async () => response);
 
       // When
       const result = await run(gateway);
 
       // Then
       expect(result).toEqual({ status });
+    });
+  });
+
+  describe("書き込みの拒否", () => {
+    const writes = calls.slice(3);
+
+    it.each(writes)(
+      "%sは、管理者の検査の拒否(23514)を、届いたsole-adminの結果にする",
+      async (_name, run) => {
+        // Given
+        const { gateway } = setup(async () => refused("23514"));
+
+        // When
+        const result = await run(gateway);
+
+        // Then
+        expect(result).toEqual({
+          status: "ok",
+          data: { status: "sole-admin" },
+        });
+      },
+    );
+
+    it("加入は、PT403の拒否を、届いたno-matchの結果にする", async () => {
+      // Given
+      const { gateway } = setup(async () => refused("PT403", 403));
+
+      // When
+      const result = await gateway.joinTeam("CODE");
+
+      // Then
+      expect(result).toEqual({ status: "ok", data: { status: "no-match" } });
+    });
+
+    it("加入以外は、PT403の拒否を失敗にする", async () => {
+      // Given
+      const { gateway } = setup(async () => refused("PT403", 403));
+
+      // When
+      const result = await gateway.renameTeam("t-1", "夜練");
+
+      // Then
+      expect(result).toEqual({ status: "failed" });
     });
   });
 
@@ -251,7 +286,7 @@ describe("createSupabaseTeamGateway", () => {
     });
 
     it.each<[string, Run]>([
-      ["作成", (g) => g.createTeam("t-1", "朝練")],
+      ["作成", (g) => g.createTeam("朝練")],
       ["加入", (g) => g.joinTeam("CODE")],
     ])("%sは、返ったチームのIDを返す", async (_name, run) => {
       // Given
@@ -261,7 +296,10 @@ describe("createSupabaseTeamGateway", () => {
       const result = await run(gateway);
 
       // Then
-      expect(result).toEqual({ status: "ok", data: "t-9" });
+      expect(result).toEqual({
+        status: "ok",
+        data: { status: "ok", data: "t-9" },
+      });
     });
   });
 });

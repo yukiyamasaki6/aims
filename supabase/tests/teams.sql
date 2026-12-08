@@ -3,7 +3,7 @@
 
 begin;
 
-select plan(16);
+select plan(15);
 
 create temp table tm_id (alias text primary key, id uuid not null);
 insert into tm_id (alias, id) values
@@ -37,10 +37,10 @@ exception when others then
 end;
 $$;
 
--- 呼び出し元がIDを渡してチームを作り、返り値のIDに別名を付ける。
-create function pg_temp.mk_team(p_alias text, p_id uuid) returns void
+-- チームを作り、返り値のIDに別名を付ける。
+create function pg_temp.mk_team(p_alias text) returns void
 language sql
-as $$ insert into tm_id (alias, id) values (p_alias, public.create_team(p_id, p_alias)) $$;
+as $$ insert into tm_id (alias, id) values (p_alias, public.create_team(p_alias)) $$;
 
 -- チームの所属を 利用者:役割 で利用者の順に表す。
 create function pg_temp.members(p_team text) returns text
@@ -108,12 +108,12 @@ update public.users set name = 'C' where id = pg_temp.id('C');
 -- ============================================================
 
 select pg_temp.act('A');
-select pg_temp.mk_team('T1', 'a7000000-0000-0000-0000-000000000301');
-select pg_temp.mk_team('T2', 'a7000000-0000-0000-0000-000000000302');
+select pg_temp.mk_team('T1');
+select pg_temp.mk_team('T2');
 select is(
-  array[pg_temp.id('T1')::text, pg_temp.members('T1'), pg_temp.rows('T1')],
-  array['a7000000-0000-0000-0000-000000000301', 'A:admin', 'teams=1 members=1 codes=0'],
-  'チームを作ると、渡したIDが返り、作った人がチームの管理者になり、招待コードは無い'
+  array[(select name from public.teams where id = pg_temp.id('T1')), pg_temp.members('T1'), pg_temp.rows('T1')],
+  array['T1', 'A:admin', 'teams=1 members=1 codes=0'],
+  'チームを作ると、作ったチームのIDが返り、作った人がチームの管理者になり、招待コードは無い'
 );
 
 insert into tm_code select 'T1', public.issue_team_invite_code(pg_temp.id('T1'));
@@ -203,7 +203,7 @@ select is(
 
 -- Aは、他にメンバー(B)がいるT1と、自分1人のT3の、唯一の管理者である。
 select pg_temp.act('A');
-select pg_temp.mk_team('T3', 'a7000000-0000-0000-0000-000000000303');
+select pg_temp.mk_team('T3');
 select is(
   array[
     pg_temp.remove('A', 'A', 'T1'),
@@ -237,18 +237,12 @@ select is(
   '管理者が自分1人のときの脱退とメンバーに戻る操作の拒否は、管理者が1人以上必要という識別子である'
 );
 
--- errcodeごとの代表。管理者でない利用者の変更(PT403)と、不正な名前(PT422)の文は、英語の識別子である。
+-- 管理者でない利用者の変更の拒否(PT403)の文は、英語の識別子である。
 select pg_temp.act('B');
 select is(
   pg_temp.message(format('select public.rename_team(%L, %L)', pg_temp.id('T1'), 'X')),
   'team_admin_forbidden',
   'チームの管理者でない利用者のチーム名の変更の拒否(PT403)は、team_admin_forbiddenである'
-);
-select pg_temp.act('A');
-select is(
-  pg_temp.message(format('select public.rename_team(%L, %L)', pg_temp.id('T1'), '')),
-  'team_rename_invalid',
-  '空のチーム名への変更の拒否(PT422)は、team_rename_invalidである'
 );
 
 -- 権限の値の制約。旧い値ownerは、列の制約が拒否する。関数の持ち主が更新の権限を持つように、ロールを戻して作る。

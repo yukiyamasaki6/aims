@@ -1,8 +1,5 @@
 import type { Tables } from "@/types/supabase";
 
-// チームの画面の読み込みと各操作の時間の上限。
-export const TEAM_TIMEOUT_MS = 10_000;
-
 export type TeamRole = "admin" | "member";
 
 export type TeamSummary = Pick<Tables<"teams">, "id" | "name">;
@@ -18,13 +15,17 @@ export type Team = TeamSummary & {
 // チームの画面のデータ。`selfId`は自分の利用者のID。
 export type TeamView = { selfId: string; team: Team };
 
-// 読み込みと操作の結果。sole-adminは、管理者が自分1人のための拒否。no-matchは、加入の招待コードに一致するチームが無い拒否。
-export type TeamResult<T = null> =
+// 書き込みの結果。拒否は、原因を利用者に伝える2つだけを持つ。sole-adminは、管理者が自分1人のための拒否。no-matchは、加入の招待コードに一致するチームが無い拒否。
+export type TeamWrite<T = null> =
   | { status: "ok"; data: T }
-  | { status: "offline" }
   | { status: "sole-admin" }
-  | { status: "no-match" }
-  | { status: "failed" };
+  | { status: "no-match" };
+
+// 操作の結果。届かなかったときはoffline、ほかの失敗はerror。
+export type TeamResult<T = null> =
+  | TeamWrite<T>
+  | { status: "offline" }
+  | { status: "error" };
 
 export type TeamFailure = Exclude<TeamResult["status"], "ok">;
 

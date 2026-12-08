@@ -2,18 +2,13 @@
 
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
+import { FetchState } from "@/components/fetch-state";
 import { FieldError } from "@/components/field-error";
 import { ScreenFrame } from "@/components/screen-frame";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { teamPath } from "@/routes";
-import {
-  BackToTeams,
-  TeamBody,
-  TeamCenteredBody,
-  TeamLoading,
-  TeamLoadState,
-} from "./team-load-state";
+import { BackToTeams, TeamBody, TeamCenteredBody } from "./team-load-state";
 import { TeamAddSkeleton } from "./team-skeletons";
 import { useTeamCommands } from "./teams-context";
 import {
@@ -87,12 +82,11 @@ function AddSection({
   );
 }
 
-// チームの追加の画面の本文。上に招待コードでの加入、下にチームの作成。作成のIDは開いたときに1つ払い出し、画面を離れるまで変えない。成功したら、そのチームの画面へ進み、移るまで処理中のままにする。
+// チームの追加の画面の本文。上に招待コードでの加入、下にチームの作成。成功したら、そのチームの画面へ進み、移るまで処理中のままにする。
 function TeamAddForm() {
   const t = useTranslations("teams");
   const commands = useTeamCommands();
   const { failure, busy, run } = useTeamOperations<never>();
-  const [teamId] = useState(() => commands.newTeamId());
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   // ページを読み込み直さずに、チームの画面へ進む。
@@ -123,7 +117,7 @@ function TeamAddForm() {
             onSubmit={() =>
               void run(
                 "createTeam",
-                () => commands.createTeam({ teamId, name }),
+                () => commands.createTeam(name),
                 enter,
                 "create",
               )
@@ -138,23 +132,25 @@ function TeamAddForm() {
 // チームの追加の画面。ユーザー名を読み、読み込みの間は本文全体のスケルトン1つ、失敗は再試行、決めていなければ設定の画面、決めていれば追加の画面を出す。
 export function TeamAddScreen() {
   const t = useTranslations("teams");
-  const { result, retry, userName, changeUserName } = useUserName();
-  if (result?.status === "ok" && userName !== null) return <TeamAddForm />;
+  const { view, retry, userName, changeUserName } = useUserName();
+  if (view.status === "ok" && userName !== null) return <TeamAddForm />;
   return (
     <ScreenFrame leading={<BackToTeams />} title={t("addTeam")}>
-      {result === null ? (
-        <TeamCenteredBody>
-          <TeamLoading>
-            <TeamAddSkeleton />
-          </TeamLoading>
-        </TeamCenteredBody>
-      ) : result.status === "ok" ? (
+      {view.status === "ok" ? (
         <TeamCenteredBody>
           <UserNameSetupForm changeUserName={changeUserName} />
         </TeamCenteredBody>
+      ) : view.status === "loading" ? (
+        <TeamCenteredBody>
+          <FetchState
+            view={view}
+            onRetry={retry}
+            loading={<TeamAddSkeleton />}
+          />
+        </TeamCenteredBody>
       ) : (
         <TeamBody>
-          <TeamLoadState status={result.status} onRetry={retry} />
+          <FetchState view={view} onRetry={retry} loading={null} />
         </TeamBody>
       )}
     </ScreenFrame>

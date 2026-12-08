@@ -38,11 +38,11 @@ type ExportPageRequest = {
 
 // 取得の問い合わせの約束。応答はドメインの形に写して返す。
 export type RoundQueries = {
-  // `userId`が読めるラウンドを、全ての所有者とともに得る。存在しない・読めない・論理削除済みのラウンドは、not-found。
+  // `userId`が読めるラウンドを、全ての所有者とともに得る。存在しない・読めない・論理削除済みのラウンドは、null。
   roundDetail(
     roundId: string,
     userId: string,
-  ): Promise<QueryOutcome<ServerRound>>;
+  ): Promise<QueryOutcome<ServerRound | null>>;
   // `userId`が所有者の、入力中のラウンドと`roundIds`のラウンドをまとめて得る。1つでも失敗したら全体を失敗にする。
   roundDetails(
     roundIds: readonly string[],
@@ -72,7 +72,7 @@ type FetchedRoundDetail = {
 
 // 1つのラウンドの取得の結果。not-foundにも、利用者を付ける。
 type RoundDetailResult =
-  | Exclude<FetchResult<FetchedRoundDetail>, { status: "not-found" }>
+  | FetchResult<FetchedRoundDetail>
   | { status: "not-found"; userId: string };
 
 // 複数のラウンドの取得。`rounds`は返ったラウンドだけ(削除済みや所有者でないラウンドは含まない)。
@@ -117,10 +117,8 @@ export function createRoundFetching(deps: {
       userId = session.userId;
       return queries.roundDetail(roundId, session.userId);
     });
-    if (result.status === "not-found") {
-      return { status: "not-found", userId };
-    }
     if (result.status !== "ok") return result;
+    if (result.data === null) return { status: "not-found", userId };
     return { status: "ok", data: toDetail(result.data, userId) };
   }
 

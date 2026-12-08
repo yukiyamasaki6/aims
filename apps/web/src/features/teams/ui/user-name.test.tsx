@@ -2,8 +2,8 @@ import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import type { TeamResult } from "../domain/team";
-import { renderWithTeams, settle } from "./teams-test-helpers";
+import type { TeamGateway } from "../application/team-commands";
+import { offlineReply, renderWithTeams, settle } from "./teams-test-helpers";
 import { UserNameEditor, UserNameSetupForm, useUserName } from "./user-name";
 
 const t = translatorFor("teams");
@@ -14,8 +14,8 @@ afterEach(() => {
 
 // 名前を決めていなければ設定を、決めていれば内容を出す画面。読み込み中と失敗は何も出さない。
 function Screen() {
-  const { result, userName, changeUserName } = useUserName();
-  if (result?.status !== "ok") return null;
+  const { view, userName, changeUserName } = useUserName();
+  if (view.status !== "ok") return null;
   return userName === null ? (
     <UserNameSetupForm changeUserName={changeUserName} />
   ) : (
@@ -139,7 +139,10 @@ describe("UserNameSetupForm", () => {
 
   // 更新が終わらない状態で、名前を入れて送る。
   async function sendPending(user: ReturnType<typeof userEvent.setup>) {
-    const update = Promise.withResolvers<TeamResult>();
+    const update =
+      Promise.withResolvers<
+        Awaited<ReturnType<TeamGateway["updateUserName"]>>
+      >();
     const rig = await show(unnamed, ({ gateway }) => {
       gateway.updateUserName.mockReturnValue(update.promise);
     });
@@ -239,17 +242,27 @@ describe("UserNameSetupForm", () => {
   });
 
   describe("失敗", () => {
-    it.each<[string, TeamResult, string]>([
-      ["失敗", { status: "failed" }, t("operationFailure.rename")],
-      ["通信できない", { status: "offline" }, t("offline")],
+    it.each<[string, Arrange, string]>([
+      [
+        "失敗",
+        ({ gateway }) => {
+          gateway.updateUserName.mockResolvedValue({ status: "failed" });
+        },
+        t("operationFailure.rename"),
+      ],
+      [
+        "送っている間に通信できなくなって届かない",
+        ({ gateway, connectivity }) => {
+          gateway.updateUserName.mockImplementation(offlineReply(connectivity));
+        },
+        t("offline"),
+      ],
     ])(
       "更新が%sなら、文言を出し、入力を残し、内容を出さず、もう一度押せる",
-      async (_name, result, text) => {
+      async (_name, arrange, text) => {
         // Given
         const user = userEvent.setup();
-        await show(unnamed, ({ gateway }) => {
-          gateway.updateUserName.mockResolvedValue(result);
-        });
+        await show(unnamed, arrange);
         await typeName(user, "佐藤");
 
         // When

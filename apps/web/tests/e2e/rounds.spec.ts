@@ -41,6 +41,7 @@ import {
 import { mockTurnstile } from "./helpers/turnstile";
 
 const roundsText = translatorFor("rounds");
+const sharedText = translatorFor("shared");
 
 test.use({ storageState: SHARED_AUTH_STATE_PATH });
 
@@ -217,9 +218,9 @@ test.describe("ラウンドを始める", () => {
       page.getByRole("link", { name: roundsText("back") }),
     ).toBeVisible();
     await expect(page.getByTestId("round-start-button")).toBeVisible();
-    await expect(page.getByText(roundsText("fetchFailed"))).toBeVisible();
+    await expect(page.getByText(sharedText("fetchFailed"))).toBeVisible();
     await expect(
-      page.getByRole("button", { name: roundsText("fetchRetry") }),
+      page.getByRole("button", { name: sharedText("fetchRetry") }),
     ).toBeVisible();
     await page.getByTestId("round-start-button").click();
     await expect(page).toHaveURL(/\/rounds\/[0-9a-f-]+$/);
@@ -295,7 +296,7 @@ test.describe("入力中のラウンドを続ける(ホーム)", () => {
       await expect(card).toContainText(roundsText("formatOption.outdoor"));
       await expect(card).toContainText(roundsText("bowTypeOption.recurve"));
       await expect(card).toContainText(totals);
-      await expect(page.getByText(roundsText("fetchOffline"))).toHaveCount(0);
+      await expect(page.getByText(sharedText("fetchOffline"))).toHaveCount(0);
 
       // 入力中のラウンドのカードを押し、オフラインのままラウンド詳細を開く。
       await card.click();

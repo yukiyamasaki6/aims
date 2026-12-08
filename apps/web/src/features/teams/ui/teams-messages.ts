@@ -4,10 +4,7 @@ import type { TeamOperation, TeamRole } from "../domain/team";
 export const teamsMessages = {
   ja: {
     title: "チーム",
-    loading: "読み込み中",
-    loadFailed: "読み込みに失敗しました。",
     offline: "ネットワークに接続されていません",
-    retry: "再試行",
     back: "戻る",
     notFound: "チームが見つかりません。",
     userName: "ユーザー名",

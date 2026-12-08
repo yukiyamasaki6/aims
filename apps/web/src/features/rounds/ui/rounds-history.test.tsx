@@ -65,6 +65,7 @@ vi.mock("next/navigation", async () => {
 });
 
 const roundsText = translatorFor("rounds");
+const sharedText = translatorFor("shared");
 
 // 取得、端末の列、削除の実物はそれぞれのテストで確かめる。ここでは偽の約束で渡す。
 let fake: ReturnType<typeof createFakeRoundsListStore>;
@@ -937,7 +938,7 @@ describe("RoundsHistory", () => {
       });
       renderHistory();
       const user = userEvent.setup();
-      await screen.findByRole("button", { name: roundsText("fetchRetry") });
+      await screen.findByRole("button", { name: sharedText("fetchRetry") });
       await openFilter(user);
       draftRange("scoreMin", "-");
       await applyFilter();
@@ -945,7 +946,7 @@ describe("RoundsHistory", () => {
 
       // When
       await user.click(
-        screen.getByRole("button", { name: roundsText("fetchRetry") }),
+        screen.getByRole("button", { name: sharedText("fetchRetry") }),
       );
 
       // Then
@@ -1755,9 +1756,7 @@ describe("RoundsHistory", () => {
           null,
           expect.any(Number),
         );
-        expect(screen.getByRole("status")).toHaveTextContent(
-          roundsText("fetchLoading"),
-        );
+        expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
         expect(screen.queryByRole("listitem")).toBeNull();
         await waitFor(() => expect(panel()).toBeNull());
         expect(memory.stored().input).toMatchObject({
@@ -2671,9 +2670,7 @@ describe("RoundsHistory", () => {
           null,
           expect.any(Number),
         );
-        expect(screen.getByRole("status")).toHaveTextContent(
-          roundsText("fetchLoading"),
-        );
+        expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
         expect(screen.queryByRole("listitem")).toBeNull();
       },
     );
@@ -3199,9 +3196,7 @@ describe("RoundsHistory", () => {
           null,
           expect.any(Number),
         );
-        expect(screen.getByRole("status")).toHaveTextContent(
-          roundsText("fetchLoading"),
-        );
+        expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
         expect(screen.queryByRole("listitem")).toBeNull();
       });
 
@@ -4429,9 +4424,7 @@ describe("RoundsHistory", () => {
       await act(async () => intersection.intersect());
 
       // Then
-      expect(screen.getByRole("status")).toHaveTextContent(
-        roundsText("fetchLoading"),
-      );
+      expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
       expect(screen.getByText("午前練習")).toBeInTheDocument();
     });
 
@@ -4452,11 +4445,11 @@ describe("RoundsHistory", () => {
       await screen.findByText("午前練習");
       await act(async () => intersection.intersect());
       const retry = await screen.findByRole("button", {
-        name: roundsText("fetchRetry"),
+        name: sharedText("fetchRetry"),
       });
       const keptName = screen.queryByText("午前練習") !== null;
       const offlineNotice =
-        screen.queryByText(roundsText("fetchOffline")) !== null;
+        screen.queryByText(sharedText("fetchOffline")) !== null;
 
       // When
       await user.click(retry);
@@ -4482,9 +4475,7 @@ describe("RoundsHistory", () => {
       renderHistory();
 
       // Then
-      expect(screen.getByRole("status")).toHaveTextContent(
-        roundsText("fetchLoading"),
-      );
+      expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
       expect(screen.queryByRole("listitem")).toBeNull();
       expect(screen.queryByText(roundsText("historyEmpty"))).toBeNull();
     });
@@ -4498,9 +4489,7 @@ describe("RoundsHistory", () => {
       renderHistory();
 
       // Then
-      expect(screen.getByRole("status")).toHaveTextContent(
-        roundsText("fetchLoading"),
-      );
+      expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
       expect(screen.queryByRole("listitem")).toBeNull();
     });
 
@@ -4548,7 +4537,7 @@ describe("RoundsHistory", () => {
 
       // Then
       expect(
-        await screen.findByText(roundsText("fetchOffline")),
+        await screen.findByText(sharedText("fetchOffline")),
       ).toBeInTheDocument();
       expect(screen.queryByRole("listitem")).toBeNull();
       expect(screen.queryByText(roundsText("historyEmpty"))).toBeNull();
@@ -4565,7 +4554,7 @@ describe("RoundsHistory", () => {
 
       // Then
       expect(await screen.findByRole("alert")).toHaveTextContent(
-        roundsText("fetchFailed"),
+        sharedText("fetchFailed"),
       );
       expect(screen.queryByRole("listitem")).toBeNull();
       expect(screen.queryByText(roundsText("historyEmpty"))).toBeNull();
@@ -4577,7 +4566,7 @@ describe("RoundsHistory", () => {
         .mockResolvedValueOnce({ status: "offline" })
         .mockResolvedValueOnce({ status: "ok", data: loaded(completed) });
       renderHistory();
-      await screen.findByText(roundsText("fetchOffline"));
+      await screen.findByText(sharedText("fetchOffline"));
 
       // When
       await act(async () => procedures.returnOnline());
@@ -4595,7 +4584,7 @@ describe("RoundsHistory", () => {
       const user = userEvent.setup();
       renderHistory();
       const retry = await screen.findByRole("button", {
-        name: roundsText("fetchRetry"),
+        name: sharedText("fetchRetry"),
       });
 
       // When
@@ -4605,7 +4594,7 @@ describe("RoundsHistory", () => {
       expect(await screen.findByText("午前練習")).toBeInTheDocument();
       expect(fake.store.loadList).toHaveBeenCalledTimes(2);
       expect(
-        screen.queryByText(roundsText("fetchOffline")),
+        screen.queryByText(sharedText("fetchOffline")),
       ).not.toBeInTheDocument();
     });
   });

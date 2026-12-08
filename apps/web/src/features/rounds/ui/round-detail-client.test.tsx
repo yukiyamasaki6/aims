@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RoundScreen } from "@/features/rounds/application/round-window";
-import type { FetchView } from "@/features/rounds/domain/fetch-status";
+import type { DetailView } from "@/features/rounds/domain/fetch-status";
 import { roundTablesFromServer } from "@/features/rounds/domain/round-op-test-helpers";
 import { selectRoundState } from "@/features/rounds/domain/round-tables";
 import type { TargetFaceOption } from "@/features/rounds/domain/target-face";
@@ -20,6 +20,7 @@ import { translatorFor } from "@/i18n/translator-test-helpers";
 import { RoundDetailClient } from "./round-detail-client";
 
 const roundsText = translatorFor("rounds");
+const sharedText = translatorFor("shared");
 
 const ID = "123e4567-e89b-12d3-a456-426614174000";
 const OTHER_ID = "223e4567-e89b-12d3-a456-426614174000";
@@ -77,7 +78,7 @@ function faces(...ids: string[]): TargetFaceOption[] {
 function ready(
   name: string,
   targetFaces: TargetFaceOption[] = [],
-): FetchView<RoundScreen> {
+): DetailView<RoundScreen> {
   return {
     status: "ok",
     data: {
@@ -169,9 +170,7 @@ describe("RoundDetailClient", () => {
       expect(
         screen.getByRole("link", { name: roundsText("back") }),
       ).toBeInTheDocument();
-      expect(screen.getByRole("status")).toHaveTextContent(
-        roundsText("fetchLoading"),
-      );
+      expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
       expect(screen.queryByTestId("scorecard")).not.toBeInTheDocument();
     });
 
@@ -189,7 +188,7 @@ describe("RoundDetailClient", () => {
       // Then
       // 水和の不一致を避けるため、サーバーの描画は読み込み中の表示と同一になる(窓口に値があっても出さない)。
       expect(html).toBe(placeholderHtml);
-      expect(html).toContain(roundsText("fetchLoading"));
+      expect(html).toContain('aria-busy="true"');
       expect(fake.roundWindow.watch).not.toHaveBeenCalled();
     });
   });
@@ -228,9 +227,7 @@ describe("RoundDetailClient", () => {
 
       // Then
       expect(screen.queryByText("最初")).not.toBeInTheDocument();
-      expect(screen.getByRole("status")).toHaveTextContent(
-        roundsText("fetchLoading"),
-      );
+      expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
       expect(fake.roundWindow.watch).toHaveBeenLastCalledWith(
         OTHER_ID,
         expect.any(Function),
@@ -299,7 +296,7 @@ describe("RoundDetailClient", () => {
       renderDetail();
 
       // Then
-      expect(screen.getByText(roundsText("fetchOffline"))).toBeVisible();
+      expect(screen.getByText(sharedText("fetchOffline"))).toBeVisible();
     });
   });
 });

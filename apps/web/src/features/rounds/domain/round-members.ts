@@ -1,4 +1,4 @@
-import type { FetchResult } from "./fetch-status";
+import type { DetailResult, FetchResult } from "./fetch-status";
 import {
   allMembersOf,
   type HistoryPeople,
@@ -62,7 +62,7 @@ export type RoundMemberOperation =
 // 操作の呼び出しの結果と、その後のラウンドの取り直しの結果(取り直していなければnull)。`cancellableIds`は、所有者を加える・追加を取り消すの後に取り直せた、追加を取り消せる所有者である。
 export type RoundMemberOutcome = {
   write: FetchResult<RoundMemberWrite>;
-  refresh: FetchResult<null> | null;
+  refresh: DetailResult<null> | null;
   cancellableIds?: string[];
 };
 

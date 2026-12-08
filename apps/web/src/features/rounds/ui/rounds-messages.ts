@@ -19,11 +19,6 @@ export const roundsMessages = {
     delete: "削除",
     back: "戻る",
     requiredMark: "*",
-    // 取得の状態
-    fetchLoading: "読み込み中",
-    fetchOffline: "ネットワークに接続されていません",
-    fetchRetry: "再試行",
-    fetchFailed: "読み込みに失敗しました。",
     // ホームと履歴
     homeTitle: "ホーム",
     historyTitle: "点数一覧",

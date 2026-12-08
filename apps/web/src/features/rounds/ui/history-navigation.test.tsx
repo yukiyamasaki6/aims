@@ -41,6 +41,7 @@ vi.mock("next/navigation", async () => {
 
 const navigationText = translatorFor("navigation");
 const roundsText = translatorFor("rounds");
+const sharedText = translatorFor("shared");
 const complete: QueryOutcome<ServerHistoryPage> = {
   status: "ok",
   data: {
@@ -160,19 +161,17 @@ function expectMenu(panel: HTMLElement) {
 
 async function waitForBody(state: string) {
   if (state === "取得中")
-    expect(screen.getByRole("status")).toHaveTextContent(
-      roundsText("fetchLoading"),
-    );
+    expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
   if (state === "空")
     expect(await screen.findByText(roundsText("historyEmpty"))).toBeVisible();
   if (state === "成功")
     expect(await screen.findByText("午前練習")).toBeVisible();
   if (state === "通信失敗")
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      roundsText("fetchFailed"),
+      sharedText("fetchFailed"),
     );
   if (state === "オフライン")
-    expect(await screen.findByText(roundsText("fetchOffline"))).toBeVisible();
+    expect(await screen.findByText(sharedText("fetchOffline"))).toBeVisible();
 }
 
 async function toggleMenu(user: ReturnType<typeof userEvent.setup>) {
@@ -276,7 +275,7 @@ describe("点数一覧とメニューの接続", () => {
 
     // When
     await user.click(
-      screen.getByRole("button", { name: roundsText("fetchRetry") }),
+      screen.getByRole("button", { name: sharedText("fetchRetry") }),
     );
 
     // Then

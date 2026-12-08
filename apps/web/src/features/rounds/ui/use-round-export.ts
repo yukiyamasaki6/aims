@@ -54,8 +54,7 @@ function savedStateOf(result: FetchResult<Blob | null>): RoundExportState {
     saveCsv(result.data);
     return { status: "complete" };
   }
-  // 出力と的の取得は`not-found`を返さない。
-  return result as Exclude<typeof result, { status: "not-found" }>;
+  return result;
 }
 
 // CSV出力の実行の状態と世代。`reset`と画面の離脱で実行を無効にし、無効な実行の進捗と結果は反映も保存もしない。

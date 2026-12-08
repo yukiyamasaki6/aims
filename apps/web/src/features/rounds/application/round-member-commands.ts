@@ -1,5 +1,5 @@
 import type { PageNavigation } from "@/lib/page-navigation/contract/page-navigation";
-import type { FetchResult } from "../domain/fetch-status";
+import type { DetailResult, FetchResult } from "../domain/fetch-status";
 import type { QueryOutcome } from "../domain/query-outcome";
 import type {
   RoundMemberOutcome,
@@ -80,7 +80,7 @@ function hasUnsent(hub: Deps["hub"], roundId: string): boolean {
   return outboxOf(hub.record(roundStreamId(roundId))).length > 0;
 }
 
-function refresh(deps: Deps, roundId: string): Promise<FetchResult<null>> {
+function refresh(deps: Deps, roundId: string): Promise<DetailResult<null>> {
   return deps.refreshing
     .refreshRound(roundId)
     .catch(() => ({ status: "error" }));

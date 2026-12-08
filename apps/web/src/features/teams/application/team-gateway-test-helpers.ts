@@ -1,7 +1,8 @@
 // チームの問い合わせと書き込みの偽物。内容をメモリに持ち、書き込みの成功を次の読み込みに反映する。
 // 拒否の規則(認可、管理者の検査)は持たない。失敗は、テストが各メソッドの戻り値で与える。
 import { vi } from "vitest";
-import type { ServerTeam, TeamResult, TeamRole } from "../domain/team";
+import type { QueryOutcome } from "@/features/rounds";
+import type { ServerTeam, TeamRole, TeamWrite } from "../domain/team";
 import type { TeamGateway } from "./team-commands";
 
 export type FakeTeam = {
@@ -17,18 +18,27 @@ type State = {
   teams?: FakeTeam[];
 };
 
-const ok = <T>(data: T): TeamResult<T> => ({ status: "ok", data });
+const ok = <T>(data: T): QueryOutcome<T> => ({ status: "ok", data });
+// 届いて効いた書き込み。
+export const done = <T>(data: T): QueryOutcome<TeamWrite<T>> =>
+  ok({ status: "ok", data });
+
+// 届いて、拒否された書き込み。
+export const refused = (
+  status: "sole-admin" | "no-match",
+): QueryOutcome<TeamWrite<never>> => ok({ status });
 
 export function createFakeTeamGateway(initial: State = {}) {
   const selfId = initial.selfId ?? "user-1";
   let userName = initial.userName === undefined ? "佐藤" : initial.userName;
   let teams = structuredClone(initial.teams ?? []);
+  let created = 0;
   const find = (teamId: string) => teams.find((team) => team.id === teamId);
   const isMember = (team: FakeTeam, userId: string) =>
     team.members.some((member) => member.userId === userId);
   const change = (teamId: string, edit: (team: FakeTeam) => FakeTeam) => {
     teams = teams.map((team) => (team.id === teamId ? edit(team) : team));
-    return ok(null);
+    return done(null);
   };
 
   // 呼び出し元が所属していないチームは読めない。招待コードは管理者だけが読める。
@@ -74,27 +84,32 @@ export function createFakeTeamGateway(initial: State = {}) {
           member.userId === selfId ? { ...member, name } : member,
         ),
       }));
-      return ok(null);
+      return done(null);
     }),
-    createTeam: vi.fn<TeamGateway["createTeam"]>(async (teamId, name) => {
-      if (!find(teamId)) {
-        const created = { id: teamId, name, inviteCode: null, members: [] };
-        teams = [...teams, addSelf(created, "admin")];
-      }
-      return ok(teamId);
+    // IDはDBが決める。作った順に new-team-1、new-team-2 とする。
+    createTeam: vi.fn<TeamGateway["createTeam"]>(async (name) => {
+      created += 1;
+      const team = {
+        id: `new-team-${created}`,
+        name,
+        inviteCode: null,
+        members: [],
+      };
+      teams = [...teams, addSelf(team, "admin")];
+      return done(team.id);
     }),
     joinTeam: vi.fn<TeamGateway["joinTeam"]>(async (inviteCode) => {
       const joined = teams.find((team) => team.inviteCode === inviteCode);
-      if (!joined) return { status: "failed" };
+      if (!joined) return ok({ status: "no-match" });
       change(joined.id, (team) => addSelf(team, "member"));
-      return ok(joined.id);
+      return done(joined.id);
     }),
     renameTeam: vi.fn<TeamGateway["renameTeam"]>(async (teamId, name) =>
       change(teamId, (team) => ({ ...team, name })),
     ),
     deleteTeam: vi.fn<TeamGateway["deleteTeam"]>(async (teamId) => {
       teams = teams.filter((team) => team.id !== teamId);
-      return ok(null);
+      return done(null);
     }),
     issueInviteCode: vi.fn<TeamGateway["issueInviteCode"]>(async (teamId) =>
       change(teamId, (team) => ({ ...team, inviteCode: "NEWCODE12345" })),

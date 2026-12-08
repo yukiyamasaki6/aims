@@ -7,7 +7,6 @@ import {
   createTeam,
   nameUser,
   promoteToAdmin,
-  teamNamesOf,
 } from "./helpers/teams";
 
 const t = translatorFor("teams");
@@ -351,47 +350,6 @@ test("管理者が2人のチームで、管理者の1人が自分をメンバー
   await expect(button(page, t("deleteTeam"))).toHaveCount(0);
   await expect(page.getByText(t("inviteCode"))).toHaveCount(0);
   await expect(teamNameButton(page, "朝練")).toHaveCount(0);
-});
-
-test("チームの作成の応答が届かなくても、同じ追加の画面でやり直すとチームの画面へ移り、チームは1つだけできる", async ({
-  page,
-}) => {
-  const user = await createPreparedUser(page, "e2e-team-retry");
-  await nameUser(user, "佐藤");
-  // 1回目は要求をサーバーへ届けてから、応答だけを落とす。
-  let requests = 0;
-  await page.context().route("**/rest/v1/rpc/create_team", async (route) => {
-    requests += 1;
-    if (requests > 1) return route.continue();
-    expect((await route.fetch()).ok()).toBe(true);
-    await route.abort("failed");
-  });
-
-  // 追加の画面でチームを作り、失敗の文言が作成の区画のボタンの下に出て(加入の区画には出ない)、入力が残ることを確かめる。
-  await page.goto("/teams/new");
-  await page.getByLabel(t("teamName")).fill("朝練");
-  await button(page, t("createOwnTeam")).click();
-  const createSection = page
-    .locator("form")
-    .filter({ has: button(page, t("createOwnTeam")) });
-  const joinSection = page
-    .locator("form")
-    .filter({ has: button(page, t("joinOtherTeam")) });
-  await expect(
-    createSection
-      .getByRole("alert")
-      .filter({ hasText: t("operationFailure.createTeam") }),
-  ).toBeVisible();
-  await expect(joinSection.getByRole("alert")).toHaveCount(0);
-  await expect(page.getByLabel(t("teamName"))).toHaveValue("朝練");
-  expect(await teamNamesOf(user)).toEqual(["朝練"]);
-
-  // 同じ追加の画面でやり直して、チームの画面へ移る。
-  await button(page, t("createOwnTeam")).click();
-  await expect(page).toHaveURL(TEAM_URL);
-  await expect(teamHeading(page, "朝練")).toBeVisible();
-  expect(requests).toBe(2);
-  expect(await teamNamesOf(user)).toEqual(["朝練"]);
 });
 
 test("チームの一覧の行を押すと、そのチームの画面が表示される", async ({

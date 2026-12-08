@@ -30,6 +30,7 @@ import {
 } from "../helpers/service-worker";
 
 const roundsText = translatorFor("rounds");
+const sharedText = translatorFor("shared");
 
 test.use({ storageState: SHARED_AUTH_STATE_PATH });
 
@@ -158,11 +159,11 @@ test("端末にオフラインで開ける内容がないラウンドを開い�
     page.getByRole("link", { name: roundsText("back") }),
   ).toBeVisible();
   // 取得の再試行が尽きるまで約7秒かかり、10秒の打ち切りより前に失敗が表示される。
-  await expect(page.getByText(roundsText("fetchFailed"))).toBeVisible({
+  await expect(page.getByText(sharedText("fetchFailed"))).toBeVisible({
     timeout: 10_000,
   });
   await expect(
-    page.getByRole("button", { name: roundsText("fetchRetry") }),
+    page.getByRole("button", { name: sharedText("fetchRetry") }),
   ).toBeVisible();
 });
 
@@ -180,14 +181,14 @@ test("的の一覧を端末に保存せずにオフラインで開始したラ�
   page,
 }) => {
   await startRoundOfflineWithoutTargetFaces(page);
-  await expect(page.getByText(roundsText("fetchOffline"))).toBeVisible();
+  await expect(page.getByText(sharedText("fetchOffline"))).toBeVisible();
   await expect(page.getByTestId("round-summary")).toHaveCount(0);
 
   // 的の一覧の取得を戻してオンラインに戻り、ラウンドの内容が表示されるのを確かめる。
   await page.context().unroute(TARGET_FACES_REST);
   await comeBackOnline(page.context(), page);
   await expect(page.getByTestId("round-summary")).toBeVisible();
-  await expect(page.getByText(roundsText("fetchOffline"))).toHaveCount(0);
+  await expect(page.getByText(sharedText("fetchOffline"))).toHaveCount(0);
 });
 
 test("他の端末で記録した入力中のラウンドは、オンラインで取得を済ませた後なら、一度も開かずにオフラインで再起動して開いても、記録と合計と最初の空のマスとテンキーが表示される", async ({
@@ -428,14 +429,14 @@ test.describe("使い捨てのユーザー", () => {
     await replaceSavedTargetFacesWithDifferentShape(page);
     // 内容を出さない間は水和の属性が付かないため、水和を待たない。
     await page.reload();
-    await expect(page.getByText(roundsText("fetchOffline"))).toBeVisible();
+    await expect(page.getByText(sharedText("fetchOffline"))).toBeVisible();
     await expect(page.getByTestId("round-summary")).toHaveCount(0);
     await expect(page.getByTestId(/^score-button-/)).toHaveCount(0);
 
     // オンラインに戻り、記録を含む内容が表示されて、次のマスから入力できることを確かめる。
     await comeBackOnline(context, page);
     await expect(page.getByTestId("round-summary")).toBeVisible();
-    await expect(page.getByText(roundsText("fetchOffline"))).toHaveCount(0);
+    await expect(page.getByText(sharedText("fetchOffline"))).toHaveCount(0);
     await expectCells(page, 1, 1, ["9", null, null]);
     await expectPointedCell(page, 1, 1, 2);
 

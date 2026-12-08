@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useFetchResult } from "@/hooks/use-fetch-result";
 import { useMountedRef } from "@/hooks/use-mounted-ref";
 import {
   type RoundMemberFailure,
@@ -6,7 +7,6 @@ import {
   roundMemberFailureOf,
 } from "../domain/round-members";
 import { useRoundProcedures } from "./rounds-context";
-import { useFetchResult } from "./use-fetch-result";
 import { useRoundOrigin } from "./use-round-origin";
 
 // 処理中の操作。番号の変更は対象の所有者と選んだ番号を持つ。

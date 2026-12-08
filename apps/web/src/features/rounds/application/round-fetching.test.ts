@@ -89,7 +89,6 @@ const serverRound: ServerRound = {
 const okResponse = <T>(data: T): QueryOutcome<T> => ({ status: "ok", data });
 const commFailure: QueryFailure = { status: "comm-failure" };
 const failed: QueryFailure = { status: "failed" };
-const notFound: QueryFailure = { status: "not-found" };
 
 // 参照データの保存は端末の境界のため、種類と利用者ごとのメモリで模す。読む利用者は、テストが切り替える。
 // savedは的の保存、savedPresetsはプリセットの保存(どちらも利用者のIDがキー)。
@@ -261,7 +260,7 @@ describe("fetchRoundDetail", () => {
     // Given
     const { fetching, save } = setup({
       queries: {
-        roundDetail: vi.fn(async () => notFound),
+        roundDetail: vi.fn(async () => okResponse(null)),
       },
     });
 

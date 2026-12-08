@@ -3,7 +3,8 @@
 import { Check, Copy, Plus } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { FetchState } from "@/components/fetch-state";
 import { InlineTextEditor } from "@/components/inline-text-editor";
 import { RowList } from "@/components/row-list";
 import { ScreenFrame } from "@/components/screen-frame";
@@ -22,20 +23,11 @@ import {
   type TeamView,
 } from "../domain/team";
 import { teamIdOfPath } from "../domain/team-routes";
-import {
-  BackToTeams,
-  TeamBody,
-  TeamLoading,
-  TeamLoadState,
-} from "./team-load-state";
+import { BackToTeams, TeamBody } from "./team-load-state";
 import { TeamMemberList } from "./team-member-list";
 import { TeamDetailSkeleton } from "./team-skeletons";
-import { useTeamCommands } from "./teams-context";
-import {
-  type FailurePlace,
-  useTeamData,
-  useTeamOperations,
-} from "./use-team-screen";
+import { useTeamCommands, useTeamData } from "./teams-context";
+import { useTeamOperations } from "./use-team-screen";
 
 // refused: 管理者が自分1人のときの直接の拒否。確認の問いも実行の選択肢も持たない。
 type TeamDialog = "leave" | "delete" | "demoteSelf" | "refused";
@@ -43,7 +35,7 @@ type TeamDialog = "leave" | "delete" | "demoteSelf" | "refused";
 type Operations = ReturnType<typeof useTeamOperations<TeamDialog>>;
 
 // IDが読めないパスは、問い合わせずに見つからないとする。
-const NOT_FOUND: TeamResult<null> = { status: "ok", data: null };
+const NOT_FOUND = { status: "ok", data: null } as const;
 
 // チームの画面。初回の描画は、どのIDでも読み込み中の枠になる(静的な枠のHTMLと水和が一致する)。IDごとに部品を作り直す。
 export function TeamScreen() {
@@ -51,27 +43,21 @@ export function TeamScreen() {
   return <TeamLoader key={teamId} teamId={teamId} />;
 }
 
-// 失敗の文言を出す場所が、今の画面にあるか。無ければ(見つからない)画面の先頭に出す。
-function hasPlace(place: FailurePlace, view: TeamView | null): boolean {
-  if (view === null || place === "top") return false;
-  if (place === "join" || place === "create") return false;
-  return true;
-}
-
 function TeamLoader({ teamId }: { teamId: string | null }) {
   const t = useTranslations("teams");
   const commands = useTeamCommands();
-  const load = useCallback(
-    (): Promise<TeamResult<TeamView | null>> =>
-      teamId === null ? Promise.resolve(NOT_FOUND) : commands.loadTeam(teamId),
-    [commands, teamId],
+  const {
+    view: result,
+    retry,
+    reload,
+  } = useTeamData(async () =>
+    teamId === null ? NOT_FOUND : commands.loadTeam(teamId),
   );
-  const { result, retry, reload } = useTeamData(load);
   const operations = useTeamOperations<TeamDialog>(reload);
-  const view = result?.status === "ok" ? result.data : null;
+  const view = result.status === "ok" ? result.data : null;
   const { failure } = operations;
-  const topFailure =
-    failure && !hasPlace(failure.place, view) ? failure.text : null;
+  // 画面の先頭に出すのは、チームの名前の変更の失敗だけである。ダイアログの失敗は、チームが見つからなくなってダイアログが無くなると出さない。
+  const topFailure = failure?.place === "top" ? failure.text : null;
 
   return (
     <ScreenFrame
@@ -84,12 +70,12 @@ function TeamLoader({ teamId }: { teamId: string | null }) {
             {topFailure}
           </p>
         )}
-        {result === null ? (
-          <TeamLoading>
-            <TeamDetailSkeleton />
-          </TeamLoading>
-        ) : result.status !== "ok" ? (
-          <TeamLoadState status={result.status} onRetry={retry} />
+        {result.status !== "ok" ? (
+          <FetchState
+            view={result}
+            onRetry={retry}
+            loading={<TeamDetailSkeleton />}
+          />
         ) : view ? (
           <TeamContent view={view} operations={operations} />
         ) : (
@@ -146,12 +132,6 @@ const COPIED_MS = 1500;
 function InviteCodeCopy({ shown }: { shown: string }) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
   function copy() {
     void navigator.clipboard?.writeText(shown)?.catch(() => {});
     setCopied(true);

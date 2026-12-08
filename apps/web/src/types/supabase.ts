@@ -806,7 +806,7 @@ export type Database = {
         };
         Returns: Json;
       };
-      create_team: { Args: { p_id: string; p_name: string }; Returns: string };
+      create_team: { Args: { p_name: string }; Returns: string };
       delete_account: {
         Args: { expected_user_id: string };
         Returns: undefined;

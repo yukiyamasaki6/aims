@@ -323,16 +323,13 @@ function composeLinkGoogle(inputs: Inputs) {
   });
 }
 
-// チームの画面の読み込みと操作。
-function composeTeams(inputs: Inputs) {
+// チームの画面の読み込みと操作。取得の手続きはラウンドと同じものを使う。
+function composeTeams(records: Records) {
   return createTeamCommands({
     gateway: createSupabaseTeamGateway(
       createSupabaseDatabase<TeamsDbSchema>(createClient),
     ),
-    sessionReader: inputs.sessionReader,
-    connectivity: inputs.connectivity,
-    clock: inputs.clock,
-    ids: createBrowserUniqueIds(),
+    content: records.content,
   });
 }
 
@@ -346,7 +343,7 @@ function composeApp() {
     session,
     account: composeAccount(inputs, records, session),
     closedNoticeStore: createBrowserClosedNoticeStore(),
-    teamCommands: composeTeams(inputs),
+    teamCommands: composeTeams(records),
     roundWindow: records.roundWindow,
     ...composeStores(inputs, records),
     sync: composeSync(inputs, records),
@@ -380,7 +377,10 @@ export function RootClientEntry({ children }: { children: ReactNode }) {
                   notices={notices}
                   closedStore={app.closedNoticeStore}
                 >
-                  <TeamCommandsProvider commands={app.teamCommands}>
+                  <TeamCommandsProvider
+                    commands={app.teamCommands}
+                    whenOnline={app.procedures.whenOnline}
+                  >
                     <AppLinkProvider follow={app.swUpdate.follow}>
                       {children}
                     </AppLinkProvider>

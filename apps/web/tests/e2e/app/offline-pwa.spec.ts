@@ -16,6 +16,7 @@ const authText = translatorFor("auth");
 const navigationText = translatorFor("navigation");
 const roundsText = translatorFor("rounds");
 const teamsText = translatorFor("teams");
+const sharedText = translatorFor("shared");
 
 // 認証に依存しない/を使い、Service Workerが有効になるまで待つ。
 async function openWithServiceWorker(page: Page) {
@@ -110,7 +111,7 @@ test("未認証で紹介画面を開くと画面の枠が保存され、サイ�
   await expect(page).toHaveURL(/\/rounds$/);
   await expect(homeHeading(page)).toBeVisible();
   await expect(page.getByText(roundsText("homeEmpty"))).toBeVisible();
-  await expect(page.getByText(roundsText("fetchOffline"))).toHaveCount(0);
+  await expect(page.getByText(sharedText("fetchOffline"))).toHaveCount(0);
   await expect(page.getByPlaceholder("you@example.com")).toHaveCount(0);
   await expect(page.getByPlaceholder(authText("emailPlaceholder"))).toHaveCount(
     0,
@@ -121,7 +122,7 @@ test("未認証で紹介画面を開くと画面の枠が保存され、サイ�
   const historyResponse = await page.goto("/rounds/history");
   expect(historyResponse?.fromServiceWorker()).toBe(true);
   await expect(page).toHaveURL(/\/rounds\/history\?return=1$/);
-  await expect(page.getByText(roundsText("fetchOffline"))).toBeVisible();
+  await expect(page.getByText(sharedText("fetchOffline"))).toBeVisible();
   await expect(page.getByText(roundsText("historyEmpty"))).toHaveCount(0);
   await expect(page.getByPlaceholder("you@example.com")).toHaveCount(0);
   expect(errors, "ハイドレーションエラーがないこと").toEqual([]);
@@ -141,13 +142,31 @@ test.describe("認証済みで開く", () => {
     const response = await page.goto("/rounds/new");
     expect(response?.fromServiceWorker()).toBe(true);
     await expect(page.getByTestId("round-start-button")).toBeVisible();
-    await expect(page.getByText(roundsText("fetchOffline"))).toBeVisible();
+    await expect(page.getByText(sharedText("fetchOffline"))).toBeVisible();
     expect(errors, "ハイドレーションエラーがないこと").toEqual([]);
 
     // オンラインに戻り、プリセット一覧が表示されることを確かめる。
     await comeBackOnline(context, page);
     await expect(page.getByTestId("round-preset-button").first()).toBeVisible();
-    await expect(page.getByText(roundsText("fetchOffline"))).toHaveCount(0);
+    await expect(page.getByText(sharedText("fetchOffline"))).toHaveCount(0);
+  });
+
+  test("オフラインでチームの一覧を開くと「ネットワークに接続されていません」が表示され、オンラインに戻ると再試行を押さずにチームの一覧が表示される", async ({
+    page,
+    context,
+  }) => {
+    // オフラインでチームの一覧を開き、通信できない表示を確かめる。
+    await openWithServiceWorker(page);
+    await goOffline(context);
+    await page.goto("/teams");
+    await expect(page.getByText(sharedText("fetchOffline"))).toBeVisible();
+
+    // オンラインに戻り、チームの一覧が表示されることを確かめる。
+    await comeBackOnline(context, page);
+    await expect(
+      page.getByRole("heading", { name: teamsText("joinedTeamsHeading") }),
+    ).toBeVisible();
+    await expect(page.getByText(sharedText("fetchOffline"))).toHaveCount(0);
   });
 
   test("オフラインでチームの一覧を開くと、枠とレフトパネルと「ネットワークに接続されていません」と再試行が表示され、サインイン画面にならず、レフトパネルからラウンドの開始画面へ移れる", async ({
@@ -164,9 +183,9 @@ test.describe("認証済みで開く", () => {
     await expect(
       page.getByRole("link", { name: navigationText("leftPanelHome") }),
     ).toBeVisible();
-    await expect(page.getByText(teamsText("offline"))).toBeVisible();
+    await expect(page.getByText(sharedText("fetchOffline"))).toBeVisible();
     await expect(
-      page.getByRole("button", { name: teamsText("retry") }),
+      page.getByRole("button", { name: sharedText("fetchRetry") }),
     ).toBeVisible();
     await expect(
       page.getByPlaceholder(authText("emailPlaceholder")),

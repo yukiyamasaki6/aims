@@ -1,4 +1,4 @@
-import type { FetchView } from "../domain/fetch-status";
+import type { DetailView } from "../domain/fetch-status";
 import {
   type LocalRoundsList,
   localRoundsList,
@@ -97,7 +97,7 @@ export function createRoundWindow(
       };
     },
     // 購読が無い、または記録の読み込み前はloading。参照は内容が変わるまで同じ。
-    view: (roundId: string): FetchView<RoundScreen> =>
+    view: (roundId: string): DetailView<RoundScreen> =>
       entries.get(roundId)?.entry.view() ?? LOADING,
     // offline/errorのときだけ意味を持つ。取得をやり直す。
     retry(roundId: string) {

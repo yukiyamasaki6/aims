@@ -224,7 +224,7 @@ describe("roundDetail", () => {
     expect(response).toEqual({ status: "ok", data: row });
   });
 
-  it("ラウンドがnullならnot-foundにする", async () => {
+  it("ラウンドが無ければ、okのnullにする", async () => {
     // Given
     const missing = makeDatabase({ rounds: ok(null), target_faces: ok([]) });
 
@@ -232,7 +232,7 @@ describe("roundDetail", () => {
     const notFound = await missing.createQueries().roundDetail("r", "user-1");
 
     // Then
-    expect(notFound).toEqual({ status: "not-found" });
+    expect(notFound).toEqual({ status: "ok", data: null });
   });
 
   it("通信失敗(status 0)はcomm-failure、401はauth-rejected、サーバーエラーはfailedにする", async () => {

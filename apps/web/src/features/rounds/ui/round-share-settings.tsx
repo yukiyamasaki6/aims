@@ -1,6 +1,7 @@
 import { Check } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { AppLink } from "@/components/app-link";
+import { FetchState } from "@/components/fetch-state";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -13,7 +14,7 @@ import {
   shareStateOf,
 } from "../domain/round-members";
 import type { RoundOwner } from "../domain/scorecard-types";
-import { FetchState } from "./fetch-state";
+
 import { NullableSelect } from "./nullable-select";
 import type { RoundMembersModel } from "./use-round-members";
 

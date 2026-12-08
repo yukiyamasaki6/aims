@@ -286,8 +286,7 @@ export function createRoundQueries(
       });
       const failure = failureOfResponses([round]);
       if (failure) return failure;
-      if (!round.data) return { status: "not-found" };
-      return { status: "ok", data: round.data as ServerRound };
+      return { status: "ok", data: round.data as ServerRound | null };
     },
     async targetFaces() {
       const faces = await selectTargetFaces();

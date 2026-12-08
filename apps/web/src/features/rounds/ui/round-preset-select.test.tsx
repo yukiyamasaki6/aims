@@ -18,6 +18,7 @@ import { createFakeRoundProcedures } from "./round-stores-test-helpers";
 import { RoundProceduresProvider } from "./rounds-context";
 
 const roundsText = translatorFor("rounds");
+const sharedText = translatorFor("shared");
 
 // 取得、削除、開始の手続きは、それぞれのテストで確かめるため、手続きの入れ物は偽の約束で渡す。
 // offlineの結果が返る状況は通信が切れている(切れていないと、すぐ再取得する)。
@@ -224,9 +225,7 @@ describe("RoundPresetSelect", () => {
       render(<RoundPresetSelect />);
 
       // Then
-      expect(screen.getByRole("status")).toHaveTextContent(
-        roundsText("fetchLoading"),
-      );
+      expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
       expect(
         screen.getByRole("link", { name: roundsText("back") }),
       ).toBeInTheDocument();
@@ -261,7 +260,7 @@ describe("RoundPresetSelect", () => {
       fetchResolves({ status: "offline" });
       const user = userEvent.setup();
       render(<RoundPresetSelect />);
-      await screen.findByText(roundsText("fetchOffline"));
+      await screen.findByText(sharedText("fetchOffline"));
 
       // When
       await user.click(
@@ -311,13 +310,13 @@ describe("RoundPresetSelect", () => {
 
       // When
       await user.click(
-        await screen.findByRole("button", { name: roundsText("fetchRetry") }),
+        await screen.findByRole("button", { name: sharedText("fetchRetry") }),
       );
 
       // Then
       expect(await screen.findByText("公式720ラウンド")).toBeInTheDocument();
       expect(
-        screen.queryByText(roundsText("fetchOffline")),
+        screen.queryByText(sharedText("fetchOffline")),
       ).not.toBeInTheDocument();
       expect(loadPresets).toHaveBeenCalledTimes(2);
     });
@@ -348,7 +347,7 @@ describe("RoundPresetSelect", () => {
           data: { personal: [], global: [globalPreset] },
         });
       render(<RoundPresetSelect />);
-      await screen.findByText(roundsText("fetchOffline"));
+      await screen.findByText(sharedText("fetchOffline"));
 
       // When
       await act(async () => fake.returnOnline());
@@ -414,7 +413,7 @@ describe("RoundPresetSelect", () => {
       expect(await screen.findByText("別の個人セット")).toBeInTheDocument();
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
       expect(
-        screen.queryByRole("button", { name: roundsText("fetchRetry") }),
+        screen.queryByRole("button", { name: sharedText("fetchRetry") }),
       ).not.toBeInTheDocument();
     });
 

@@ -1,11 +1,12 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
+import { FetchState, LoadingState } from "@/components/fetch-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { roundIdOfPath } from "../domain/round-routes";
-import { FetchState, LoadingState, NotFoundState } from "./fetch-state";
 import { RoundDetailFrame } from "./round-detail-frame";
 import { ScorecardClient } from "./scorecard-client";
 import { useRoundScreen } from "./use-round-screen";
@@ -30,6 +31,16 @@ function DetailScroll({ children }: { children: ReactNode }) {
         {children}
       </div>
     </main>
+  );
+}
+
+// ラウンドが見つからない(存在しない・読めない・削除済み)表示。
+function NotFoundState() {
+  const t = useTranslations("rounds");
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-sm">
+      <p>{t("detailNotFound")}</p>
+    </div>
   );
 }
 
@@ -72,11 +83,15 @@ function RoundDetailLoader({ roundId }: { roundId: string }) {
   return (
     <RoundDetailFrame>
       <DetailScroll>
-        <FetchState
-          view={view}
-          onRetry={retry}
-          loading={<ScorecardSkeleton />}
-        />
+        {view.status === "not-found" ? (
+          <NotFoundState />
+        ) : (
+          <FetchState
+            view={view}
+            onRetry={retry}
+            loading={<ScorecardSkeleton />}
+          />
+        )}
       </DetailScroll>
     </RoundDetailFrame>
   );

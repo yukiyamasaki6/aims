@@ -20,6 +20,7 @@ import { RoundProceduresProvider } from "./rounds-context";
 import { stubTagBoardRects } from "./tag-board-test-helpers";
 
 const t = translatorFor("rounds");
+const sharedText = translatorFor("shared");
 
 const self: RoundOwner = { user_id: "user-1", shooter_number: 1, name: null };
 const sato: RoundOwner = { user_id: "user-2", shooter_number: 2, name: "佐藤" };
@@ -614,10 +615,14 @@ describe("RoundMembersDialog", () => {
       procedures.members.load.mockResolvedValueOnce({ status: "offline" });
       renderDialog(procedures);
       await user.click(screen.getByTestId("round-members-add"));
-      expect(await screen.findByText(t("fetchOffline"))).toBeInTheDocument();
+      expect(
+        await screen.findByText(sharedText("fetchOffline")),
+      ).toBeInTheDocument();
 
       // When
-      await user.click(screen.getByRole("button", { name: t("fetchRetry") }));
+      await user.click(
+        screen.getByRole("button", { name: sharedText("fetchRetry") }),
+      );
 
       // Then
       expect(await screen.findByTestId("member-list")).toBeInTheDocument();

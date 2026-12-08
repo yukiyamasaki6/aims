@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { FetchState } from "@/components/fetch-state";
 import { ScreenFrame } from "@/components/screen-frame";
 import type { HistoryPeople } from "../domain/history-people";
 import type {
@@ -23,7 +24,7 @@ import {
   type RoundListItem,
 } from "../domain/round-list";
 import { historyView } from "../domain/rounds-list-view";
-import { FetchState } from "./fetch-state";
+
 import { HistoryControls } from "./history-controls";
 import { HistoryExportDialog } from "./history-export";
 import { HistoryFilterForm } from "./history-filter-form";

@@ -3,9 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { type ReactNode, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import type { TeamResult } from "../domain/team";
+import type { TeamGateway } from "../application/team-commands";
 import { TeamsScreen } from "./teams-screen";
 import {
+  offlineReply,
   renderWithTeams,
   settle,
   TEAM_ID,
@@ -18,6 +19,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 const t = translatorFor("teams");
+const sharedText = translatorFor("shared");
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -38,7 +40,8 @@ const teamsPending: Arrange = ({ gateway }) => {
 };
 
 const addLink = () => screen.getByRole("link", { name: t("addTeam") });
-const retry = () => screen.getByRole("button", { name: t("retry") });
+const retry = () =>
+  screen.getByRole("button", { name: sharedText("fetchRetry") });
 const nameButton = () =>
   screen.getByRole("button", { name: t("userNameEdit") });
 const nameInput = () => screen.getByRole("textbox", { name: t("userName") });
@@ -209,12 +212,10 @@ describe("TeamsScreen", () => {
 
     it("通信できないときは、「ネットワークに接続されていません」と再試行を出し、「チームに参加」を出さない", async () => {
       // Given
-      const arrange: Arrange = ({ gateway }) => {
-        gateway.teams.mockResolvedValue({ status: "offline" });
-      };
+      const offline = { offline: true };
 
       // When
-      await show({}, arrange);
+      await show(offline);
 
       // Then
       expect(
@@ -224,31 +225,44 @@ describe("TeamsScreen", () => {
       expect(screen.queryByRole("link", { name: t("addTeam") })).toBeNull();
     });
 
-    it.each<[string, TeamResult<never>]>([
-      ["失敗", { status: "failed" }],
-      ["オフライン", { status: "offline" }],
-    ])(
-      "取得の%sの後に再試行すると、読み直して内容を出す",
-      async (_name, result) => {
-        // Given
-        const user = userEvent.setup();
-        const rig = await show(
-          { teams: [teamWith("admin")] },
-          ({ gateway }) => {
-            gateway.teams.mockResolvedValueOnce(result);
-          },
-        );
+    it("取得の失敗の後に再試行すると、読み直して内容を出す", async () => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show({ teams: [teamWith("admin")] }, ({ gateway }) => {
+        gateway.teams.mockResolvedValueOnce({ status: "failed" });
+      });
 
-        // When
-        await user.click(retry());
-        await settle();
+      // When
+      await user.click(retry());
+      await settle();
 
-        // Then
-        expect(rig.gateway.teams).toHaveBeenCalledTimes(2);
-        expect(screen.getByRole("link", { name: "朝練" })).toBeInTheDocument();
-        expect(screen.queryByRole("button", { name: t("retry") })).toBeNull();
-      },
-    );
+      // Then
+      expect(rig.gateway.teams).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole("link", { name: "朝練" })).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: sharedText("fetchRetry") }),
+      ).toBeNull();
+    });
+
+    it("取得が届かずに通信できなくなった後、通信が戻ると、再試行を押さずに読み直して内容を出す", async () => {
+      // Given
+      const rig = await show(
+        { teams: [teamWith("admin")] },
+        ({ gateway, connectivity }) => {
+          gateway.teams.mockImplementationOnce(offlineReply(connectivity));
+        },
+      );
+      expect(screen.getByText(sharedText("fetchOffline"))).toBeInTheDocument();
+
+      // When
+      await act(async () => rig.connectivity.goOnline());
+      await settle();
+
+      // Then
+      expect(rig.gateway.teams).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole("link", { name: "朝練" })).toBeInTheDocument();
+      expect(screen.queryByText(sharedText("fetchOffline"))).toBeNull();
+    });
   });
 
   describe("「チームに参加」", () => {
@@ -402,17 +416,27 @@ describe("ユーザー名の編集", () => {
   });
 
   describe("失敗", () => {
-    it.each<[string, TeamResult, string]>([
-      ["失敗", { status: "failed" }, t("operationFailure.rename")],
-      ["通信できない", { status: "offline" }, t("offline")],
+    it.each<[string, Arrange, string]>([
+      [
+        "失敗",
+        ({ gateway }) => {
+          gateway.updateUserName.mockResolvedValue({ status: "failed" });
+        },
+        t("operationFailure.rename"),
+      ],
+      [
+        "送っている間に通信できなくなって届かない",
+        ({ gateway, connectivity }) => {
+          gateway.updateUserName.mockImplementation(offlineReply(connectivity));
+        },
+        t("offline"),
+      ],
     ])(
       "更新が%sなら、文言を出し、保存済みの名前の表示に戻し、もう一度編集できる",
-      async (_name, result, text) => {
+      async (_name, arrange, text) => {
         // Given
         const user = userEvent.setup();
-        await show({}, ({ gateway }) => {
-          gateway.updateUserName.mockResolvedValue(result);
-        });
+        await show({}, arrange);
         await change(user, "鈴木");
 
         // When
@@ -496,7 +520,10 @@ describe("ユーザー名の編集", () => {
       const consoleError = vi
         .spyOn(console, "error")
         .mockImplementation(() => {});
-      const update = Promise.withResolvers<TeamResult>();
+      const update =
+        Promise.withResolvers<
+          Awaited<ReturnType<TeamGateway["updateUserName"]>>
+        >();
       const rig = await show({}, ({ gateway }) => {
         gateway.updateUserName.mockReturnValue(update.promise);
       });

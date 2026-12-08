@@ -2,10 +2,13 @@ import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import type { FakeTeam } from "../application/team-gateway-test-helpers";
-import type { TeamResult } from "../domain/team";
+import {
+  type FakeTeam,
+  refused,
+} from "../application/team-gateway-test-helpers";
 import { TeamScreen } from "./team-screen";
 import {
+  offlineReply,
   renderWithTeams,
   settle,
   TEAM_ID,
@@ -22,6 +25,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 const t = translatorFor("teams");
+const sharedText = translatorFor("shared");
 
 type Rig = ReturnType<typeof renderWithTeams>;
 type User = ReturnType<typeof userEvent.setup>;
@@ -195,7 +199,6 @@ describe("TeamScreen", () => {
 
       // Then
       expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
-      expect(screen.getByRole("status")).toHaveTextContent(t("loading"));
       expect(
         screen.getAllByTestId("member-skeleton-row").length,
       ).toBeGreaterThan(0);
@@ -263,47 +266,66 @@ describe("TeamScreen", () => {
       },
     );
 
-    const failures: [string, TeamResult<never>, string][] = [
-      ["失敗", { status: "failed" }, "読み込みに失敗しました。"],
-      ["オフライン", { status: "offline" }, "ネットワークに接続されていません"],
-    ];
-
-    it.each(failures)(
+    it.each<[string, Arrange, string]>([
+      [
+        "失敗",
+        ({ gateway }) => {
+          gateway.team.mockResolvedValue({ status: "failed" });
+        },
+        "読み込みに失敗しました。",
+      ],
+      [
+        "オフライン",
+        ({ gateway, connectivity }) => {
+          gateway.team.mockImplementation(offlineReply(connectivity));
+        },
+        "ネットワークに接続されていません",
+      ],
+    ])(
       "取得の%sは、失敗の文言と戻ると再試行を出し、内容を出さない(文言)",
-      async (_name, result, message) => {
+      async (_name, arrange, message) => {
         // Given
-        const arrange: Arrange = ({ gateway }) => {
-          gateway.team.mockResolvedValue(result);
-        };
 
         // When
         await show("admin", {}, arrange);
 
         // Then
         expect(screen.getByText(message)).toBeInTheDocument();
-        expect(button(t("retry"))).toBeInTheDocument();
+        expect(button(sharedText("fetchRetry"))).toBeInTheDocument();
         expect(screen.getByRole("link", { name: "戻る" })).toBeInTheDocument();
         expect(screen.queryAllByRole("listitem")).toEqual([]);
       },
     );
 
-    it.each(failures)(
-      "取得の%sの後に再試行すると、内容を表示する",
-      async (_name, result, message) => {
-        // Given
-        const user = userEvent.setup();
-        await show("admin", {}, ({ gateway }) => {
-          gateway.team.mockResolvedValueOnce(result);
-        });
+    it("取得の失敗の後に再試行すると、内容を表示する", async () => {
+      // Given
+      const user = userEvent.setup();
+      await show("admin", {}, ({ gateway }) => {
+        gateway.team.mockResolvedValueOnce({ status: "failed" });
+      });
 
-        // When
-        await press(user, t("retry"));
+      // When
+      await press(user, sharedText("fetchRetry"));
 
-        // Then
-        expect(screen.getAllByRole("listitem").length).toBeGreaterThan(0);
-        expect(screen.queryByText(message)).toBeNull();
-      },
-    );
+      // Then
+      expect(screen.getAllByRole("listitem").length).toBeGreaterThan(0);
+      expect(screen.queryByText(sharedText("fetchFailed"))).toBeNull();
+    });
+
+    it("取得が届かずに通信できなくなった後、通信が戻ると、再試行を押さずに内容を表示する", async () => {
+      // Given
+      const rig = await show("admin", {}, ({ gateway, connectivity }) => {
+        gateway.team.mockImplementationOnce(offlineReply(connectivity));
+      });
+
+      // When
+      await act(async () => rig.connectivity.goOnline());
+      await settle();
+
+      // Then
+      expect(screen.getAllByRole("listitem").length).toBeGreaterThan(0);
+      expect(screen.queryByText(sharedText("fetchOffline"))).toBeNull();
+    });
   });
 
   describe("チームの名前の編集", () => {
@@ -378,7 +400,7 @@ describe("TeamScreen", () => {
       // Given
       const user = userEvent.setup();
       const rig = await show("admin");
-      const reload = Promise.withResolvers<TeamResult<never>>();
+      const reload = Promise.withResolvers<never>();
       rig.gateway.team.mockImplementationOnce(() => reload.promise as never);
 
       // When
@@ -680,7 +702,7 @@ describe("TeamScreen", () => {
       // Given
       const user = userEvent.setup();
       const rig = await show("admin", bothAdmins, ({ gateway }) => {
-        gateway.setMemberRole.mockResolvedValue({ status: "sole-admin" });
+        gateway.setMemberRole.mockResolvedValue(refused("sole-admin"));
       });
 
       // When
@@ -699,17 +721,27 @@ describe("TeamScreen", () => {
       expect(row("佐藤")).toHaveTextContent(t("memberRole.admin"));
     });
 
-    it.each([
-      ["失敗", { status: "failed" }, t("operationFailure.changeMemberRole")],
-      ["通信できない", { status: "offline" }, t("offline")],
-    ] as const)(
+    it.each<[string, Arrange, string]>([
+      [
+        "失敗",
+        ({ gateway }) => {
+          gateway.setMemberRole.mockResolvedValue({ status: "failed" });
+        },
+        t("operationFailure.changeMemberRole"),
+      ],
+      [
+        "送っている間に通信できなくなって届かない",
+        ({ gateway, connectivity }) => {
+          gateway.setMemberRole.mockImplementation(offlineReply(connectivity));
+        },
+        t("offline"),
+      ],
+    ])(
       "確定して%sになると、文言をダイアログの中に出し、閉じない",
-      async (_name, result, text) => {
+      async (_name, arrange, text) => {
         // Given
         const user = userEvent.setup();
-        await show("admin", bothAdmins, ({ gateway }) => {
-          gateway.setMemberRole.mockResolvedValue(result);
-        });
+        await show("admin", bothAdmins, arrange);
 
         // When
         await demoteSelf(user);
@@ -796,7 +828,7 @@ describe("TeamScreen", () => {
       expect(suzuki).not.toHaveTextContent(t("operationFailure.removeMember"));
     });
 
-    it("失敗の後の読み直しでチームが見つからなくなると、失敗の文言を先頭の通知に移し、見つからないの表示でも消さない", async () => {
+    it("失敗の後の読み直しでチームが見つからなくなると、見つからないの表示だけを出し、失敗の文言を残さない", async () => {
       // Given
       const user = userEvent.setup();
       const rig = await show("admin");
@@ -810,10 +842,11 @@ describe("TeamScreen", () => {
       await chooseRole(user, "鈴木", "member", "admin");
 
       // Then
-      const alert = screen.getByRole("alert");
-      expect(alert).toHaveTextContent(t("operationFailure.changeMemberRole"));
-      expect(alert.closest("li")).toBeNull();
       expect(screen.getByText(t("notFound"))).toBeInTheDocument();
+      expect(
+        screen.queryByText(t("operationFailure.changeMemberRole")),
+      ).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
       expect(screen.queryByRole("dialog")).toBeNull();
     });
   });
@@ -887,7 +920,7 @@ describe("TeamScreen", () => {
       // Given
       const user = userEvent.setup();
       const rig = await show("admin", bothAdmins, ({ gateway }) => {
-        gateway.removeMember.mockResolvedValue({ status: "sole-admin" });
+        gateway.removeMember.mockResolvedValue(refused("sole-admin"));
       });
 
       // When
@@ -906,17 +939,27 @@ describe("TeamScreen", () => {
       expect(screen.queryByText(t("soleAdminFailure.leaveTeam"))).toBeNull();
     });
 
-    it.each([
-      ["失敗", { status: "failed" }, t("operationFailure.leaveTeam")],
-      ["通信できない", { status: "offline" }, t("offline")],
-    ] as const)(
+    it.each<[string, Arrange, string]>([
+      [
+        "失敗",
+        ({ gateway }) => {
+          gateway.removeMember.mockResolvedValue({ status: "failed" });
+        },
+        t("operationFailure.leaveTeam"),
+      ],
+      [
+        "送っている間に通信できなくなって届かない",
+        ({ gateway, connectivity }) => {
+          gateway.removeMember.mockImplementation(offlineReply(connectivity));
+        },
+        t("offline"),
+      ],
+    ])(
       "%sになると、文言をダイアログの中に出し、閉じない",
-      async (_name, result, text) => {
+      async (_name, arrange, text) => {
         // Given
         const user = userEvent.setup();
-        await show("member", {}, ({ gateway }) => {
-          gateway.removeMember.mockResolvedValue(result);
-        });
+        await show("member", {}, arrange);
 
         // When
         await leave(user);
@@ -1206,7 +1249,7 @@ describe("TeamScreen", () => {
         "チームの削除に失敗しました。",
       ],
     ] as const)(
-      "打ち切った%sの後の読み直しで見つからなくなると、見つからないの表示と、その操作の失敗の文言の通知を出す(文言)",
+      "打ち切った%sの後の読み直しで見つからなくなると、見つからないの表示だけを出し、その操作の失敗の文言を出さない(文言)",
       async (_name, method, role, run, message) => {
         // Given
         const user = userEvent.setup();
@@ -1220,7 +1263,7 @@ describe("TeamScreen", () => {
         expect(
           screen.getByText("チームが見つかりません。"),
         ).toBeInTheDocument();
-        expect(screen.getByRole("alert")).toHaveTextContent(message);
+        expect(screen.queryByText(message)).toBeNull();
         expect(screen.queryByRole("dialog")).toBeNull();
         expect(nav.replace).not.toHaveBeenCalled();
       },
@@ -1243,7 +1286,7 @@ describe("TeamScreen", () => {
       expect(
         screen.getByRole("heading", { level: 1, hidden: true }),
       ).toHaveTextContent("朝練");
-      expect(screen.queryByText(t("loadFailed"))).toBeNull();
+      expect(screen.queryByText(sharedText("fetchFailed"))).toBeNull();
       expect(screen.queryByText(t("notFound"))).toBeNull();
     });
   });

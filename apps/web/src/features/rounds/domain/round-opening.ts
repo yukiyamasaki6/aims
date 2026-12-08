@@ -1,4 +1,4 @@
-import type { FetchResult, FetchView } from "./fetch-status";
+import type { DetailResult, DetailView, FetchResult } from "./fetch-status";
 import type { RecordBase } from "./round-base";
 import type { AppliedOperation } from "./round-op-apply";
 import type { RoundTables } from "./round-tables";
@@ -19,7 +19,7 @@ type OpeningInput = {
   // 端末に保存済みの的の一覧。無ければnull(空配列は保存済み)。
   savedFaces: TargetFaceOption[] | null;
   // ラウンドの取得の結果。始まっていない、または結果待ちはnull。
-  roundFetch: FetchResult<null> | null;
+  roundFetch: DetailResult<null> | null;
   // 的の取得の結果。始まっていない、または結果待ちはnull。
   facesFetch: FetchResult<TargetFaceOption[]> | null;
 };
@@ -32,7 +32,7 @@ export type OpeningReady = {
 
 // 詳細を開くときの判断。記録(ベースと操作)を真とし、取得の結果は起点が無いとき、的が無いときにだけ見る。
 // 戻りのokは、画面を導く起点のテーブルと、保存済みの的。
-export function roundOpening(input: OpeningInput): FetchView<OpeningReady> {
+export function roundOpening(input: OpeningInput): DetailView<OpeningReady> {
   const { record, savedFaces, roundFetch, facesFetch } = input;
   // 最初の判定で削除の操作があった。
   if (input.deletedAtStart) return { status: "not-found" };
@@ -54,7 +54,9 @@ export function roundOpening(input: OpeningInput): FetchView<OpeningReady> {
   return failureOrLoading(roundFetch);
 }
 
-function failureOrLoading<T>(result: FetchResult<T> | null): FetchView<never> {
+function failureOrLoading<T>(
+  result: DetailResult<T> | null,
+): DetailView<never> {
   if (result?.status === "offline") return { status: "offline" };
   if (result?.status === "error") return result;
   return { status: "loading" };

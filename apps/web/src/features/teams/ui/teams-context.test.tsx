@@ -9,7 +9,7 @@ describe("useTeamCommands", () => {
     // Given
     const commands = {} as TeamCommands;
     const wrapper = ({ children }: { children: ReactNode }) => (
-      <TeamCommandsProvider commands={commands}>
+      <TeamCommandsProvider commands={commands} whenOnline={vi.fn()}>
         {children}
       </TeamCommandsProvider>
     );
