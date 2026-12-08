@@ -32,13 +32,12 @@ function ensureWebEnvLocal() {
   // container is (re)created. Safe to call even if already running.
   execSync("pnpm exec supabase start", { cwd: rootDir, stdio: "inherit" });
 
-  const statusOutput = execSync("pnpm exec supabase status -o json", {
-    cwd: rootDir,
-    encoding: "utf-8",
-  });
-  const jsonStart = statusOutput.indexOf("{");
-  const jsonEnd = statusOutput.lastIndexOf("}");
-  const status = JSON.parse(statusOutput.slice(jsonStart, jsonEnd + 1));
+  const status = JSON.parse(
+    execSync("pnpm exec supabase status -o json", {
+      cwd: rootDir,
+      encoding: "utf-8",
+    }),
+  );
 
   const template = readFileSync(
     path.join(rootDir, "apps/web/.env.example"),

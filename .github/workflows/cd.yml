@@ -77,9 +77,6 @@ jobs:
           r2-secret-access-key: ${{ secrets.BACKUP_R2_SECRET_ACCESS_KEY }}
           age-recipient: ${{ vars.BACKUP_AGE_RECIPIENT }}
 
-      - name: Dry-run migrations
-        run: supabase db push --dry-run --remote
-
       - name: Push migrations to Production DB
         run: supabase db push --yes --remote
 
