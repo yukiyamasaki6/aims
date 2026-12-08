@@ -79,11 +79,10 @@ export function createMemoryOpLogStore<
       }
       bases.set(key, base);
     },
-    async ack(eventId, revision, appliedFields) {
+    async ack(eventId, appliedFields) {
       const row = rows.find((candidate) => candidate.eventId === eventId);
-      if (row && row.ackedRevision === undefined) {
-        row.ackedRevision = revision ?? 0;
-        if (appliedFields) row.ackedFields = appliedFields;
+      if (row && row.confirmedFields === undefined) {
+        row.confirmedFields = appliedFields;
       }
     },
     async retire(eventIds) {

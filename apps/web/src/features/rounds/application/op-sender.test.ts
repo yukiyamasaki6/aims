@@ -84,19 +84,19 @@ describe("送信の順序", () => {
     expect(sentIds(rig)).toEqual([["a"]]);
   });
 
-  it("成功すると確定したrevisionを記録へ書き、操作は列に残す", async () => {
+  it("成功すると確定を記録へ書き、操作は列に残す", async () => {
     // Given
     const rig = await started();
     await rig.hub.append(STREAM, shot("a"));
     await flush();
 
     // When
-    await respond(rig, 0, appliedOutcome(1, 7));
+    await respond(rig, 0, appliedOutcome(1));
 
     // Then
     expect(rig.hub.record(STREAM).items[0]).toMatchObject({
       eventId: "a",
-      ackedRevision: 7,
+      confirmedFields: null,
     });
     expect(rig.sent).toHaveLength(1);
   });
@@ -209,7 +209,6 @@ describe("送る候補と衝突の判定", () => {
       ["confirmed"],
       [
         {
-          revision: 1,
           applied: true,
           appliedFields: null,
           hasRejectedFields: false,
@@ -466,11 +465,11 @@ describe("失敗の扱い", () => {
 
     // When
     await respond(rig, 0, rpcFailure("PT403"));
-    await respond(rig, 1, appliedOutcome(1, 3));
+    await respond(rig, 1, appliedOutcome(1));
 
     // Then
     expect(itemIds(rig)).toEqual(["b"]);
-    expect(rig.hub.record(STREAM).items[0].ackedRevision).toBe(3);
+    expect(rig.hub.record(STREAM).items[0].confirmedFields).toBeNull();
   });
 
   it("効かなかった操作は列から外し、再取得が要る印を付けて、後続を送る", async () => {
@@ -485,7 +484,6 @@ describe("失敗の扱い", () => {
       ok: true,
       results: [
         {
-          revision: null,
           applied: false,
           appliedFields: null,
           hasRejectedFields: false,
@@ -686,6 +684,6 @@ describe("所有者の番号を外した書き戻しの後の送信", () => {
     // Then
     expect(rig.hub.record(STREAM).base).toEqual(baseAfterWriteback());
     expect(sentIds(rig)).toEqual([["unsent"]]);
-    expect(rig.hub.record(STREAM).items[0].ackedRevision).toBe(1);
+    expect(rig.hub.record(STREAM).items[0].confirmedFields).toBeNull();
   });
 });

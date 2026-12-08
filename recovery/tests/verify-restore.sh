@@ -322,9 +322,9 @@ select '00000000-0000-4000-8000-000000000f91', '00000000-0000-4000-8000-00000000
   (select id from target_faces order by id limit 1), true;
 insert into shots (round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int)
 values ('00000000-0000-4000-8000-0000000000f9', '00000000-0000-4000-8000-000000000f91', 1, 1, 1, '10', 10);
-insert into shot_events (event_id, round_id, distance_id, type, author_id, revision, end_number, shooter_number, score_str, score_int, shot_number, set_fields)
+insert into shot_events (event_id, round_id, distance_id, type, author_id, end_number, shooter_number, score_str, score_int, shot_number, set_fields)
 values ('00000000-0000-4000-8000-000000000f92', '00000000-0000-4000-8000-0000000000f9', '00000000-0000-4000-8000-000000000f91',
-  'RECORDED', :'u6', 1, 1, 1, '10', 10, 1, array['score', 'shooter_number']);
+  'RECORDED', :'u6', 1, 1, '10', 10, 1, array['score', 'shooter_number']);
 SQL
 }
 
@@ -470,8 +470,8 @@ from (values
   ('00000000-0000-4000-8000-0000000000b6', 1, 1, 4, 5)) as v(distance_id, end_number, shot_number, shooter_number, score)
 join distances d on d.id = v.distance_id::uuid;
 -- 操作者は、b2のマス1(射手2)がgone、マス2がgone2、マス3がdelegate、b6がcancelled。
-insert into shot_events (event_id, round_id, distance_id, type, author_id, revision, end_number, shooter_number, score_str, score_int, shot_number, set_fields)
-select v.event_id::uuid, d.round_id, d.id, 'RECORDED', v.author, 1, 1, v.shooter_number, v.score::text, v.score, v.shot_number, array['score', 'shooter_number']
+insert into shot_events (event_id, round_id, distance_id, type, author_id, end_number, shooter_number, score_str, score_int, shot_number, set_fields)
+select v.event_id::uuid, d.round_id, d.id, 'RECORDED', v.author, 1, v.shooter_number, v.score::text, v.score, v.shot_number, array['score', 'shooter_number']
 from ids
 cross join lateral (values
   ('00000000-0000-4000-8000-0000000000c1', '00000000-0000-4000-8000-0000000000b4', ids.gone, 1, 2, 8),
@@ -618,6 +618,14 @@ echo "== 復元(削除の記録なし)は、取得の時点の状態に戻す"
 reset_empty
 recovery/scripts/restore-db.sh "$work/backup" >/dev/null
 check "復元(削除の記録なし)の後の全記録が、チームを含めて取得の時点と一致する" "$before_all" "$(snapshot)"
+# seqに一意の制約は無く、採番が戻っても何も失敗しないため、復元の後の追記が続きから振られることを確かめる。
+check "復元の後に足した矢の変更履歴は、復元した履歴より後の順になる" later "$(psql_value "with added as (
+    insert into public.shot_events (event_id, round_id, distance_id, type, author_id, end_number, shot_number, shooter_number, score_str, score_int, set_fields)
+    select gen_random_uuid(), round_id, distance_id, type, author_id, end_number, shot_number, shooter_number, score_str, score_int, set_fields
+    from public.shot_events order by seq limit 1
+    returning seq)
+  select case when seq > last then 'later' else seq || '(復元した最大は' || last || ')' end
+  from added, (select max(seq) as last from public.shot_events) as restored")"
 
 echo "== データのある復元先は、書き換えずに止める"
 # 取得に無い状態を作る。入れ直した後に失敗する誤りは、同じ内容に戻ると指紋で気付けないためである。

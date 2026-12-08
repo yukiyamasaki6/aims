@@ -174,7 +174,7 @@ select is(
 
 select is(
   array[public.add_round_owner(pg_temp.id('RA'), pg_temp.id('T'))::text, pg_temp.owners('RA'), pg_temp.history('RA')],
-  array['{"reason": null, "applied": true, "revision": null}', 'A:1,T:-', 'ADDED/T/-/A'],
+  array['{"reason": null, "applied": true}', 'A:1,T:-', 'ADDED/T/-/A'],
   '同じチームのメンバーを加えると、番号を持たない所有者になり、追加を記録する'
 );
 

@@ -1,6 +1,6 @@
 begin;
 
-select plan(42);
+select plan(41);
 
 select ok(
   exists (select 1 from auth.users where id = '00000000-0000-4000-8000-000000000001'
@@ -104,16 +104,6 @@ select is(
   'shotsとshot_eventsのマスの列はNOT NULLである'
 );
 
-select is(
-  (select array_agg(a.attname::text order by k.ord)
-    from pg_constraint c
-    cross join lateral unnest(c.conkey) with ordinality as k(attnum, ord)
-    join pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.attnum
-    where c.conrelid = 'public.shot_events'::regclass and c.contype = 'u'),
-  array['distance_id', 'end_number', 'shot_number', 'revision'],
-  'shot_eventsはマスとrevisionの組で一意である'
-);
-
 select ok(
   to_regprocedure('public.ensure_email_identity()') is not null
     and to_regprocedure('public.keep_email_identity()') is not null,
@@ -194,12 +184,12 @@ select throws_ok(
   '削除済みの利用者は所有者にできない'
 );
 
-create function pg_temp.try_round_event(p_type text, p_revision int) returns text
+create function pg_temp.try_round_event(p_type text) returns text
 language plpgsql
 as $$
 begin
-  insert into public.round_events (event_id, round_id, type, author_id, revision)
-  values (gen_random_uuid(), 'f0000000-0000-4000-8000-000000000001', p_type, '00000000-0000-4000-8000-000000000001', p_revision);
+  insert into public.round_events (event_id, round_id, type, author_id)
+  values (gen_random_uuid(), 'f0000000-0000-4000-8000-000000000001', p_type, '00000000-0000-4000-8000-000000000001');
   return 'ok';
 exception when others then
   return sqlstate;
@@ -256,8 +246,8 @@ insert into public.rounds (id, name, date, format, bow_type)
 values ('f0000000-0000-4000-8000-000000000001', 'Final State', '2026-10-01', 'outdoor', 'recurve');
 select results_eq(
   $$with attempts as (
-      select pg_temp.try_round_event(t.type, t.revision) as result, t.type
-      from (values ('DISABLED', 1), ('SHOOTER_ASSIGNED', 2), ('SHOOTER_UNASSIGNED', 3)) as t(type, revision)
+      select pg_temp.try_round_event(t.type) as result, t.type
+      from (values ('DISABLED'), ('SHOOTER_ASSIGNED'), ('SHOOTER_UNASSIGNED')) as t(type)
     )
     select type || '=' || result from attempts order by type$$,
   $$values ('DISABLED=ok'), ('SHOOTER_ASSIGNED=23514'), ('SHOOTER_UNASSIGNED=23514')$$,

@@ -11,7 +11,6 @@ const STREAM = roundStreamId("round-1");
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 const unfitResult = {
-  revision: null,
   applied: false,
   appliedFields: null,
   hasRejectedFields: false,

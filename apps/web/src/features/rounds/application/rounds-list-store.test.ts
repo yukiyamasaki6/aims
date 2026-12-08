@@ -149,7 +149,6 @@ describe("loadList", () => {
       ["e-confirmed"],
       [
         {
-          revision: 2,
           applied: true,
           appliedFields: null,
           hasRejectedFields: false,

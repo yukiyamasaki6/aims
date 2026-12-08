@@ -141,7 +141,6 @@ const round = {
   format: "outdoor",
   bow_type: "recurve",
   status: "completed",
-  revision: 3,
   owners: [
     {
       user_id: "user-1",
@@ -184,7 +183,7 @@ describe("roundDetail", () => {
       {
         table: "rounds",
         columns:
-          "id, name, date, format, bow_type, status, revision, owners:round_owners(user_id, shooter_number, created_at, users(name)), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, disabled_at))",
+          "id, name, date, format, bow_type, status, owners:round_owners(user_id, shooter_number, created_at, users(name)), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, disabled_at))",
         filters: [
           { op: "eq", column: "id", value: "round-1" },
           { op: "is", column: "disabled_at", value: null },
@@ -318,7 +317,7 @@ describe("roundDetails", () => {
 
   const notDisabled = { op: "is", column: "disabled_at", value: null };
   const ownedColumns =
-    "id, name, date, format, bow_type, status, revision, owners:round_owners(user_id, shooter_number, created_at, users(name)), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, disabled_at))";
+    "id, name, date, format, bow_type, status, owners:round_owners(user_id, shooter_number, created_at, users(name)), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, disabled_at))";
   const distanceOrders = [
     { column: "position_key", referencedTable: "distances" },
     { column: "id", referencedTable: "distances" },
@@ -467,7 +466,7 @@ describe("roundDetails", () => {
     expect(sent.flat()).toEqual(all);
   });
 
-  it("複数の取得の行を1つにまとめ、同じIDはrevisionが大きい行を使う", async () => {
+  it("複数の取得の行を1つにまとめ、同じIDは先の行を使う", async () => {
     // Given
     const dup = uuidAt(51);
     const database = makeDatabase({
@@ -475,9 +474,9 @@ describe("roundDetails", () => {
         index === 0
           ? ok([
               { ...round, id: uuidAt(1), status: "in_progress" },
-              { ...round, id: dup, revision: 3 },
+              { ...round, id: dup, name: "先の行" },
             ])
-          : ok([{ ...round, id: dup, revision: 9 }]),
+          : ok([{ ...round, id: dup, name: "後の行" }]),
       target_faces: ok([]),
     });
 
@@ -487,9 +486,9 @@ describe("roundDetails", () => {
       .roundDetails(uuids(51), "user-1");
 
     // Then
-    expect(dataOf(response)?.rounds.map((r) => [r.id, r.revision])).toEqual([
-      [uuidAt(1), 3],
-      [dup, 9],
+    expect(dataOf(response)?.rounds.map((r) => [r.id, r.name])).toEqual([
+      [uuidAt(1), round.name],
+      [dup, "先の行"],
     ]);
   });
 

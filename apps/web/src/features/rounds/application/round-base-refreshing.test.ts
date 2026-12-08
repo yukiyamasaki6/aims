@@ -219,7 +219,6 @@ describe("refreshAll", () => {
       [roundDisabled().eventId],
       [
         {
-          revision: null,
           applied: false,
           appliedFields: null,
           hasRejectedFields: false,
@@ -347,7 +346,6 @@ describe("refreshRound", () => {
       [roundUpdated().eventId],
       [
         {
-          revision: null,
           applied: false,
           appliedFields: null,
           hasRejectedFields: false,
@@ -453,7 +451,6 @@ describe("refreshRound の見つからない反映", () => {
       [created.eventId],
       [
         {
-          revision: 1,
           applied: true,
           appliedFields: null,
           hasRejectedFields: false,
@@ -549,7 +546,6 @@ describe("サーバーの内容による置き換え", () => {
       [eventId],
       [
         {
-          revision: 9,
           applied: true,
           appliedFields: null,
           hasRejectedFields: false,
@@ -654,7 +650,7 @@ describe("サーバーの内容による置き換え", () => {
     // 別のタブの確定の印が、保存に書かれるまで待つ。
     await vi.waitFor(async () => {
       const entries = (await store.loadAll("user-1")).get(Stream)?.entries;
-      expect(entries?.[0].ackedRevision).toBe(9);
+      expect(entries?.[0].confirmedFields).toBeNull();
     });
     first.fetching.fetchRoundDetails.mockResolvedValue({
       status: "ok",

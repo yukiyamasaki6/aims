@@ -9,8 +9,7 @@ type RecordItem = {
   readonly operation: SyncOperation;
   // 保存が終わった。
   readonly saved: boolean;
-  readonly ackedRevision?: number;
-  // 確定済みの結果。未確定ならundefined、全項目が効いたならnull、項目に分ける操作で一部だけ効いたなら効いた項目。
+  // 確定の印。未確定ならundefined、全項目が効いたならnull、項目に分ける操作で一部だけ効いたなら効いた項目。
   readonly confirmedFields?: string[] | null;
 };
 
@@ -22,8 +21,7 @@ export type RoundRecord = {
 // 保存先の1行。保存先の型に依存しないよう、同じ形をここで宣言する。
 type StoredRow = {
   eventId: string;
-  ackedRevision?: number;
-  ackedFields?: string[];
+  confirmedFields?: string[] | null;
   operation: SyncOperation;
 };
 
@@ -41,7 +39,6 @@ export type RecordSnapshot = {
 
 // 送信の結果(操作ごと)。
 export type RecordSendResult = {
-  revision: number | null;
   applied: boolean;
   appliedFields: string[] | null;
   hasRejectedFields: boolean;
@@ -50,7 +47,7 @@ export type RecordSendResult = {
 export const EMPTY_RECORD: RoundRecord = { base: undefined, items: [] };
 
 function isConfirmed(item: RecordItem): boolean {
-  return item.ackedRevision !== undefined;
+  return item.confirmedFields !== undefined;
 }
 
 export function appendPending(
@@ -91,9 +88,7 @@ export function mergeStored(
       eventId: row.eventId,
       operation: row.operation,
       saved: true,
-      ackedRevision: row.ackedRevision,
-      confirmedFields:
-        row.ackedRevision !== undefined ? (row.ackedFields ?? null) : undefined,
+      confirmedFields: row.confirmedFields,
     }));
   return {
     base: record.base !== undefined ? record.base : group.base,
@@ -103,10 +98,10 @@ export function mergeStored(
 
 // 確定済みの操作のイベントID。取得を始める前に控え、その取得の結果をベースにするときに外す(`commitFetched`)。
 export function confirmedEventIds(
-  items: readonly { eventId: string; ackedRevision?: number }[],
+  items: readonly { eventId: string; confirmedFields?: string[] | null }[],
 ): string[] {
   return items
-    .filter((item) => item.ackedRevision !== undefined)
+    .filter((item) => item.confirmedFields !== undefined)
     .map((item) => item.eventId);
 }
 
@@ -141,11 +136,7 @@ export function applySendResults(
   const items = record.items.map((item) => {
     const result = confirmed.get(item.eventId);
     if (!result) return item;
-    return {
-      ...item,
-      confirmedFields: result.appliedFields,
-      ackedRevision: result.revision ?? 0,
-    };
+    return { ...item, confirmedFields: result.appliedFields };
   });
   return {
     record: retireItems({ ...record, items }, ineffective),
@@ -185,9 +176,7 @@ export function outboxOf(record: RoundRecord): {
 export function operationsOf(record: RoundRecord): AppliedOperation[] {
   return record.items.map((item) => ({
     operation: item.operation,
-    confirmedFields: isConfirmed(item)
-      ? (item.confirmedFields ?? null)
-      : undefined,
+    confirmedFields: item.confirmedFields,
   }));
 }
 

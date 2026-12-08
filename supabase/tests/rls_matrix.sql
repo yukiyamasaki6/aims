@@ -93,14 +93,14 @@ values ('b0000000-0000-0000-0000-000000000021', 'b0000000-0000-0000-0000-0000000
 insert into public.shots (round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int)
 values ('b0000000-0000-0000-0000-000000000020', 'b0000000-0000-0000-0000-000000000021', 1, 1, 2, 'X', 10);
 
-insert into public.round_events (event_id, round_id, type, author_id, revision, name, date, format, bow_type)
-values ('b0000000-0000-0000-0000-000000000030', 'b0000000-0000-0000-0000-000000000020', 'CREATED', 'b0000000-0000-0000-0000-000000000005', 1, 'Matrix Round', current_date, 'outdoor', 'recurve');
+insert into public.round_events (event_id, round_id, type, author_id, name, date, format, bow_type)
+values ('b0000000-0000-0000-0000-000000000030', 'b0000000-0000-0000-0000-000000000020', 'CREATED', 'b0000000-0000-0000-0000-000000000005', 'Matrix Round', current_date, 'outdoor', 'recurve');
 
-insert into public.distance_events (event_id, round_id, distance_id, type, author_id, revision, position_key, distance, is_marked, total_ends, arrows_per_end, target_face_id)
-values ('b0000000-0000-0000-0000-000000000031', 'b0000000-0000-0000-0000-000000000020', 'b0000000-0000-0000-0000-000000000021', 'CREATED', 'b0000000-0000-0000-0000-000000000005', 1, 'a', 70, true, 6, 6, 'a1000000-0000-0000-0000-000000000001');
+insert into public.distance_events (event_id, round_id, distance_id, type, author_id, position_key, distance, is_marked, total_ends, arrows_per_end, target_face_id)
+values ('b0000000-0000-0000-0000-000000000031', 'b0000000-0000-0000-0000-000000000020', 'b0000000-0000-0000-0000-000000000021', 'CREATED', 'b0000000-0000-0000-0000-000000000005', 'a', 70, true, 6, 6, 'a1000000-0000-0000-0000-000000000001');
 
-insert into public.shot_events (event_id, round_id, distance_id, type, author_id, revision, end_number, shot_number, shooter_number, score_str, score_int, set_fields)
-values ('b0000000-0000-0000-0000-000000000032', 'b0000000-0000-0000-0000-000000000020', 'b0000000-0000-0000-0000-000000000021', 'RECORDED', 'b0000000-0000-0000-0000-000000000005', 1, 1, 1, 2, 'X', 10, array['score', 'shooter_number']);
+insert into public.shot_events (event_id, round_id, distance_id, type, author_id, end_number, shot_number, shooter_number, score_str, score_int, set_fields)
+values ('b0000000-0000-0000-0000-000000000032', 'b0000000-0000-0000-0000-000000000020', 'b0000000-0000-0000-0000-000000000021', 'RECORDED', 'b0000000-0000-0000-0000-000000000005', 1, 1, 2, 'X', 10, array['score', 'shooter_number']);
 
 -- 検証対象のDBロール（target）と、権限を持っていてよい内部ロール（internal）。
 -- PUBLICの権限は、targetの各ロールへの実効権限として実測側に現れるため、内部ロールとして許容する。
@@ -223,17 +223,17 @@ insert into rls_stmt (tbl, op, stmt) values
   ('team_invites', 'delete', $q$delete from public.team_invites where team_id = 'b0000000-0000-0000-0000-000000000040'$q$),
 
   ('round_events', 'select', $q$select 1 from public.round_events where round_id = 'b0000000-0000-0000-0000-000000000020'$q$),
-  ('round_events', 'insert', $q$insert into public.round_events (event_id, round_id, type, author_id, revision, name, date, format, bow_type, set_fields) values ('b0000000-0000-0000-0000-000000000098', 'b0000000-0000-0000-0000-000000000020', 'UPDATED', 'b0000000-0000-0000-0000-000000000005', 2, 'Matrix Round', current_date, 'outdoor', 'recurve', array['name', 'date', 'format', 'bow_type'])$q$),
+  ('round_events', 'insert', $q$insert into public.round_events (event_id, round_id, type, author_id, name, date, format, bow_type, set_fields) values ('b0000000-0000-0000-0000-000000000098', 'b0000000-0000-0000-0000-000000000020', 'UPDATED', 'b0000000-0000-0000-0000-000000000005', 'Matrix Round', current_date, 'outdoor', 'recurve', array['name', 'date', 'format', 'bow_type'])$q$),
   ('round_events', 'update', $q$update public.round_events set name = 'changed' where event_id = 'b0000000-0000-0000-0000-000000000030'$q$),
   ('round_events', 'delete', $q$delete from public.round_events where event_id = 'b0000000-0000-0000-0000-000000000030'$q$),
 
   ('distance_events', 'select', $q$select 1 from public.distance_events where round_id = 'b0000000-0000-0000-0000-000000000020'$q$),
-  ('distance_events', 'insert', $q$insert into public.distance_events (event_id, round_id, distance_id, type, author_id, revision, position_key, distance, is_marked, total_ends, arrows_per_end, target_face_id, set_fields) values ('b0000000-0000-0000-0000-000000000099', 'b0000000-0000-0000-0000-000000000020', 'b0000000-0000-0000-0000-000000000021', 'UPDATED', 'b0000000-0000-0000-0000-000000000005', 2, 'a', 50, true, 6, 6, 'a1000000-0000-0000-0000-000000000001', array['distance', 'is_marked', 'total_ends', 'arrows_per_end', 'target_face_id'])$q$),
+  ('distance_events', 'insert', $q$insert into public.distance_events (event_id, round_id, distance_id, type, author_id, position_key, distance, is_marked, total_ends, arrows_per_end, target_face_id, set_fields) values ('b0000000-0000-0000-0000-000000000099', 'b0000000-0000-0000-0000-000000000020', 'b0000000-0000-0000-0000-000000000021', 'UPDATED', 'b0000000-0000-0000-0000-000000000005', 'a', 50, true, 6, 6, 'a1000000-0000-0000-0000-000000000001', array['distance', 'is_marked', 'total_ends', 'arrows_per_end', 'target_face_id'])$q$),
   ('distance_events', 'update', $q$update public.distance_events set distance = 50 where event_id = 'b0000000-0000-0000-0000-000000000031'$q$),
   ('distance_events', 'delete', $q$delete from public.distance_events where event_id = 'b0000000-0000-0000-0000-000000000031'$q$),
 
   ('shot_events', 'select', $q$select 1 from public.shot_events where distance_id = 'b0000000-0000-0000-0000-000000000021'$q$),
-  ('shot_events', 'insert', $q$insert into public.shot_events (event_id, round_id, distance_id, type, author_id, revision, end_number, shot_number, shooter_number, score_str, score_int, set_fields) values ('b0000000-0000-0000-0000-00000000009a', 'b0000000-0000-0000-0000-000000000020', 'b0000000-0000-0000-0000-000000000021', 'RECORDED', 'b0000000-0000-0000-0000-000000000005', 2, 1, 1, 2, '9', 9, array['score', 'shooter_number'])$q$),
+  ('shot_events', 'insert', $q$insert into public.shot_events (event_id, round_id, distance_id, type, author_id, end_number, shot_number, shooter_number, score_str, score_int, set_fields) values ('b0000000-0000-0000-0000-00000000009a', 'b0000000-0000-0000-0000-000000000020', 'b0000000-0000-0000-0000-000000000021', 'RECORDED', 'b0000000-0000-0000-0000-000000000005', 1, 1, 2, '9', 9, array['score', 'shooter_number'])$q$),
   ('shot_events', 'update', $q$update public.shot_events set score_int = 0 where event_id = 'b0000000-0000-0000-0000-000000000032'$q$),
   ('shot_events', 'delete', $q$delete from public.shot_events where event_id = 'b0000000-0000-0000-0000-000000000032'$q$);
 
@@ -799,7 +799,7 @@ select is_empty(
 -- ============================================================
 -- シーケンス権限: シーケンス × ロール × 権限
 -- ============================================================
--- 主キーはUUIDでアプリはシーケンスを使わないため、現在publicのシーケンスは存在せず、期待値表は空である。
+-- publicのシーケンスは、変更の履歴の連番(seq)のものだけである。追記は所有者の権限で動くRPCが行うため、権限を付けない。
 -- serial・identityを追加したら、必要な権限だけを付けて期待値表に行を追加する。
 -- has_sequence_privilegeはPUBLIC経由を含む実効権限を返す。
 
@@ -808,6 +808,14 @@ create temp table rls_seq_priv_spec (
   p_usage boolean, p_select boolean, p_update boolean,
   primary key (seq, role_name)
 );
+
+insert into rls_seq_priv_spec (seq, role_name, p_usage, p_select, p_update) values
+  ('round_events_seq_seq', 'anon', false, false, false),
+  ('round_events_seq_seq', 'authenticated', false, false, false),
+  ('distance_events_seq_seq', 'anon', false, false, false),
+  ('distance_events_seq_seq', 'authenticated', false, false, false),
+  ('shot_events_seq_seq', 'anon', false, false, false),
+  ('shot_events_seq_seq', 'authenticated', false, false, false);
 
 create temp table rls_seq_priv_expected as
 select s.seq, s.role_name, p.priv, p.allowed

@@ -175,7 +175,7 @@ export function createRoundRecordHub(deps: {
     applySendResults(
       streamId: string,
       eventIds: readonly string[],
-      results: readonly (RecordSendResult & { revision: number | null })[],
+      results: readonly RecordSendResult[],
     ) {
       const applied = applySendResults(record(streamId), eventIds, results);
       // 印を先に付ける(変化の通知を受けた側が、印を読めるようにするため)。
@@ -184,7 +184,7 @@ export function createRoundRecordHub(deps: {
       eventIds.forEach((eventId, index) => {
         const result = results[index];
         if (!result.applied) return;
-        void store.ack(eventId, result.revision, result.appliedFields);
+        void store.ack(eventId, result.appliedFields);
       });
       if (applied.ineffective.length > 0) {
         void store.retire(applied.ineffective);

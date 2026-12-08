@@ -72,9 +72,9 @@ select public.update_round(pg_temp.ev(10), pg_temp.id('R1'), '{"status":"complet
 select is(pg_temp.fields((select r from st_r1)), 'status', 'update_round: statusが効いた項目として返る');
 select is(pg_temp.status('R1'), 'completed', 'update_round: ラウンドのstatusが完了になる');
 select is(
-  (select set_fields::text || '/' || status || '/' || revision from public.round_events where event_id = pg_temp.ev(10)),
-  '{status}/completed/2',
-  'update_round: イベントのset_fieldsとstatusとrevisionが記録される'
+  (select set_fields::text || '/' || status from public.round_events where event_id = pg_temp.ev(10)),
+  '{status}/completed',
+  'update_round: イベントのset_fieldsとstatusが記録される'
 );
 select is(
   (select name from public.round_events where event_id = pg_temp.ev(10)) is null, true,
@@ -85,7 +85,7 @@ select is(
 select public.update_round(pg_temp.ev(11), pg_temp.id('R1'), '{"status":"in_progress"}');
 select is(pg_temp.status('R1'), 'in_progress', 'update_round: 完了から入力中へ戻せる');
 select public.update_round(pg_temp.ev(12), pg_temp.id('R1'), '{"status":"in_progress"}');
-select is((select revision from public.rounds where id = pg_temp.id('R1')), 4::bigint, 'update_round: 同じ状態への変更も別の操作として確定する');
+select is((select count(*) from public.round_events where event_id = pg_temp.ev(12)), 1::bigint, 'update_round: 同じ状態への変更も別の操作として確定する');
 
 -- ============================================================
 -- 他の項目との同時の変更
@@ -115,7 +115,7 @@ select is(
 -- When: 確定済みのevent_idを再送する
 create temp table st_r3 as
 select public.update_round(pg_temp.ev(10), pg_temp.id('R1'), '{"status":"in_progress"}') as r;
-select is(pg_temp.fields((select r from st_r3)) || '/' || (select r ->> 'revision' from st_r3), 'status/2', 'update_round: statusの再送は既存のrevisionと効いた項目を返す');
+select is(pg_temp.fields((select r from st_r3)), 'status', 'update_round: statusの再送は効いた項目を返す');
 select is(pg_temp.status('R1'), 'completed', 'update_round: 再送は状態を変えない');
 
 -- ============================================================

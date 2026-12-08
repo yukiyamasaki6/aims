@@ -126,12 +126,11 @@ export function createManualTransport() {
   return { transport, sent };
 }
 
-// 全ての操作が効いた応答。revisionは1から付ける。
-export function appliedOutcome(count: number, firstRevision = 1): SendOutcome {
+// 全ての操作が効いた応答。
+export function appliedOutcome(count: number): SendOutcome {
   return {
     ok: true,
-    results: Array.from({ length: count }, (_, index) => ({
-      revision: firstRevision + index,
+    results: Array.from({ length: count }, () => ({
       applied: true,
       appliedFields: null,
       hasRejectedFields: false,

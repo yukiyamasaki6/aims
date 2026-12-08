@@ -57,7 +57,6 @@ const fetchedWithCancelledShot: ServerRound = {
   format: "outdoor",
   bow_type: "recurve",
   status: "in_progress",
-  revision: 1,
   owners: owners.map(({ user_id, shooter_number, name }) => ({
     user_id,
     shooter_number,

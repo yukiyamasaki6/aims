@@ -19,8 +19,8 @@ export type Database = {
           event_id: string;
           is_marked: boolean | null;
           position_key: string | null;
-          revision: number;
           round_id: string;
+          seq: number;
           set_fields: string[] | null;
           target_face_id: string | null;
           total_ends: number | null;
@@ -37,8 +37,8 @@ export type Database = {
           event_id: string;
           is_marked?: boolean | null;
           position_key?: string | null;
-          revision: number;
           round_id: string;
+          seq?: never;
           set_fields?: string[] | null;
           target_face_id?: string | null;
           total_ends?: number | null;
@@ -54,8 +54,8 @@ export type Database = {
           event_id?: string;
           is_marked?: boolean | null;
           position_key?: string | null;
-          revision?: number;
           round_id?: string;
+          seq?: never;
           set_fields?: string[] | null;
           target_face_id?: string | null;
           total_ends?: number | null;
@@ -81,7 +81,6 @@ export type Database = {
           id: string;
           is_marked: boolean;
           position_key: string;
-          revision: number;
           round_id: string;
           target_face_id: string;
           total_ends: number;
@@ -96,7 +95,6 @@ export type Database = {
           id?: string;
           is_marked?: boolean;
           position_key: string;
-          revision?: number;
           round_id: string;
           target_face_id: string;
           total_ends: number;
@@ -110,7 +108,6 @@ export type Database = {
           id?: string;
           is_marked?: boolean;
           position_key?: string;
-          revision?: number;
           round_id?: string;
           target_face_id?: string;
           total_ends?: number;
@@ -236,8 +233,8 @@ export type Database = {
           event_id: string;
           format: string | null;
           name: string | null;
-          revision: number;
           round_id: string;
+          seq: number;
           set_fields: string[] | null;
           status: string | null;
           type: string;
@@ -252,8 +249,8 @@ export type Database = {
           event_id: string;
           format?: string | null;
           name?: string | null;
-          revision: number;
           round_id: string;
+          seq?: never;
           set_fields?: string[] | null;
           status?: string | null;
           type: string;
@@ -267,8 +264,8 @@ export type Database = {
           event_id?: string;
           format?: string | null;
           name?: string | null;
-          revision?: number;
           round_id?: string;
+          seq?: never;
           set_fields?: string[] | null;
           status?: string | null;
           type?: string;
@@ -389,7 +386,6 @@ export type Database = {
           format: string;
           id: string;
           name: string;
-          revision: number;
           status: string;
           updated_at: string;
         };
@@ -402,7 +398,6 @@ export type Database = {
           format: string;
           id?: string;
           name: string;
-          revision?: number;
           status?: string;
           updated_at?: string;
         };
@@ -414,7 +409,6 @@ export type Database = {
           format?: string;
           id?: string;
           name?: string;
-          revision?: number;
           status?: string;
           updated_at?: string;
         };
@@ -427,10 +421,10 @@ export type Database = {
           distance_id: string;
           end_number: number;
           event_id: string;
-          revision: number;
           round_id: string;
           score_int: number | null;
           score_str: string | null;
+          seq: number;
           set_fields: string[] | null;
           shooter_number: number;
           shot_number: number;
@@ -444,10 +438,10 @@ export type Database = {
           distance_id: string;
           end_number: number;
           event_id: string;
-          revision: number;
           round_id: string;
           score_int?: number | null;
           score_str?: string | null;
+          seq?: never;
           set_fields?: string[] | null;
           shooter_number: number;
           shot_number: number;
@@ -460,10 +454,10 @@ export type Database = {
           distance_id?: string;
           end_number?: number;
           event_id?: string;
-          revision?: number;
           round_id?: string;
           score_int?: number | null;
           score_str?: string | null;
+          seq?: never;
           set_fields?: string[] | null;
           shooter_number?: number;
           shot_number?: number;
@@ -493,7 +487,6 @@ export type Database = {
           disabled_at: string | null;
           distance_id: string;
           end_number: number;
-          revision: number;
           round_id: string;
           score_int: number;
           score_str: string;
@@ -507,7 +500,6 @@ export type Database = {
           disabled_at?: string | null;
           distance_id: string;
           end_number: number;
-          revision?: number;
           round_id: string;
           score_int: number;
           score_str: string;
@@ -520,7 +512,6 @@ export type Database = {
           disabled_at?: string | null;
           distance_id?: string;
           end_number?: number;
-          revision?: number;
           round_id?: string;
           score_int?: number;
           score_str?: string;
@@ -896,7 +887,6 @@ export type Database = {
           format: string;
           id: string;
           name: string;
-          revision: number;
           status: string;
           updated_at: string;
         }[];
@@ -931,7 +921,6 @@ export type Database = {
           format: string;
           id: string;
           name: string;
-          revision: number;
           status: string;
           updated_at: string;
         }[];

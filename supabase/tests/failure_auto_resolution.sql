@@ -1,5 +1,5 @@
 -- 項目ごとの自動解決（update_round / update_distanceのp_changes）の、規則表に収まらない振る舞いを確認する。
---   - 効いた項目だけがイベントのset_fieldsに残り、効かなかった項目と操作は記録されない（revisionに欠番を作らない）
+--   - 効いた項目だけがイベントのset_fieldsに残り、効かなかった項目と操作は記録されない
 --   - 同じ操作の中で、is_markedを距離(m)より先に判定する
 --   - configは3項目を一体で判定し、見えている矢が収まらなければ3項目とも反映しない
 --   - 取り消し済みの矢は、configの判定に使わない
@@ -8,7 +8,7 @@
 
 begin;
 
-select plan(23);
+select plan(22);
 
 create temp table fa_id (alias text primary key, id uuid not null);
 insert into fa_id (alias, id) values
@@ -99,25 +99,21 @@ select is(
 );
 select is(pg_temp.set_fields(10), 'name', 'update_round: イベントのset_fieldsには効いた項目だけが残る');
 
--- Given: 上の操作でrevisionが2になった
--- When: 全項目が効かない操作を送り、続けて効く操作を送る
+-- When: 全項目が効かない操作を送る
 create temp table fa_r2 as
 select public.update_round(pg_temp.ev(11), pg_temp.id('RF'), '{"format":"outdoor"}') as r;
-create temp table fa_r3 as
-select public.update_round(pg_temp.ev(12), pg_temp.id('RF'), '{"bow_type":"barebow"}') as r;
 
--- Then: 効かない操作は記録されず、次の操作が欠番なく連続したrevisionになる
+-- Then: 効かない操作は記録されない
 select is(
-  (select coalesce(r ->> 'revision', '') || '/' || (r ->> 'applied') from fa_r2),
-  '/false',
-  'update_round: 全項目が効かない操作はrevisionを持たず、appliedがfalseになる'
+  (select r ->> 'applied' from fa_r2),
+  'false',
+  'update_round: 全項目が効かない操作は、appliedがfalseになる'
 );
 select is(
   (select count(*)::int from public.round_events where event_id = pg_temp.ev(11)),
   0,
   'update_round: 全項目が効かない操作はイベントに残らない'
 );
-select is((select r ->> 'revision' from fa_r3), '3', 'update_round: 効かない操作の後の次の操作は欠番なく連続したrevisionになる');
 
 -- ============================================================
 -- 距離: Markedの判定に同じ操作の距離(m)を使う

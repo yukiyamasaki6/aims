@@ -1,37 +1,34 @@
 -- 書き戻しのトランザクションの中で、確定の前に読む(recovery/procedures/04_repair.md の5の規則)。
--- 範囲のラウンドの一時表 writeback_rounds (round_id uuid) が要る。
--- 項目ごとに NOTICE で判定を出し、不合格か判定できないがあれば例外にして、トランザクションを確定できなくする。
+-- 書き戻しのSQLは、追加するラウンド、距離、矢の行に updated_at を書かない(5の規則4)。書き戻した行は、updated_at がトランザクションの開始以後であることで見分ける。
+-- 項目ごとに NOTICE で判定を出し、不合格があれば例外にして、トランザクションを確定できなくする。
 -- このファイルは読むだけで、書き込まない。
 do $$
 declare
   bad bigint;
   total bigint := 0;
-  undetermined boolean := false;
   entry record;
 begin
-  if to_regclass('pg_temp.writeback_rounds') is null then
-    raise notice '判定できない: revisionと変更履歴の最大: 範囲の一時表 writeback_rounds がありません';
-    raise notice '判定できない: 所有者のいないラウンドと管理者のいないチーム: 範囲の一時表 writeback_rounds がありません';
-    raise exception '書き戻しの確かめを判定できません。確定しません';
-  end if;
-  -- revisionが、その対象の変更履歴のrevisionの最大と等しいこと。
+  -- このトランザクションで作成か変更したラウンド、距離、矢の行ごとに、同じ対象の、このトランザクションで足した変更履歴があること。
   for entry in
     select * from (values
-      ('rounds', 'public.rounds r', 'r.id in (select round_id from pg_temp.writeback_rounds)',
-        'select max(e.revision) from public.round_events e where e.round_id = r.id'),
-      ('distances', 'public.distances r', 'r.round_id in (select round_id from pg_temp.writeback_rounds)',
-        'select max(e.revision) from public.distance_events e where e.distance_id = r.id'),
-      ('shots', 'public.shots r', 'r.round_id in (select round_id from pg_temp.writeback_rounds)',
-        'select max(e.revision) from public.shot_events e where (e.distance_id, e.end_number, e.shot_number) = (r.distance_id, r.end_number, r.shot_number)')
-    ) as v (name, source, condition, latest)
+      ('public.rounds r',
+        'select 1 from public.round_events e where e.round_id = r.id'),
+      ('public.distances r',
+        'select 1 from public.distance_events e where e.distance_id = r.id'),
+      ('public.shots r',
+        'select 1 from public.shot_events e where (e.distance_id, e.end_number, e.shot_number) = (r.distance_id, r.end_number, r.shot_number)')
+    ) as v (source, history)
   loop
-    execute format('select count(*) from %s where (%s) and r.revision is distinct from (%s)', entry.source, entry.condition, entry.latest) into bad;
+    execute format(
+      'select count(*) from %s where r.updated_at >= transaction_timestamp() and not exists (%s and e.created_at >= transaction_timestamp())',
+      entry.source, entry.history
+    ) into bad;
     total := total + bad;
   end loop;
   if total = 0 then
-    raise notice '合格: revisionと変更履歴の最大: 範囲の行の revision が変更履歴の最大と等しい';
+    raise notice '合格: 変えた行の変更履歴: 作成か変更した行のすべてに、このトランザクションで足した変更履歴がある';
   else
-    raise notice '不合格: revisionと変更履歴の最大: 等しくない行が % 件あります', total;
+    raise notice '不合格: 変えた行の変更履歴: 変更履歴のない行が % 件あります', total;
   end if;
   -- 所有者のいないラウンドと管理者のいないチームが、DB全体で無いこと。
   select (select count(*) from public.rounds r where not exists (select 1 from public.round_owners o where o.round_id = r.id))

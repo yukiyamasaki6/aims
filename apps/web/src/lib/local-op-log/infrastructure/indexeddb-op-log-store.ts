@@ -14,14 +14,13 @@ import type {
 
 const DB_NAME = "aims-sync";
 // 保存の形を変えたら上げる。更新では、以前の内容を移行せずに全てのstoreを作り直す。
-const DB_VERSION = 8;
+const DB_VERSION = 9;
 const STORE_NAME = "ops";
 const BASE_STORE_NAME = "bases";
 
-// `bases`の行。`base`の欄が無い行(以前の版が置いた予約の行)は、列のベースとして読まず、消しもしない。
-// 以前の版が書いた行にある、ほかの欄(取得の開始時刻など)は読まない。
+// `bases`の行。
 type StoredBase<Base> = {
-  base?: Base;
+  base: Base;
   userId: string;
   streamId: string;
 };
@@ -134,16 +133,12 @@ export function createIndexedDbOpLogStore<Op extends OpBase, Base>(
         commitBase(tx, rules, { streamId, userId, base, covered }),
       );
     },
-    ack(eventId, revision, appliedFields) {
+    ack(eventId, appliedFields) {
       return inTransaction(async (tx) => {
         const ops = tx.objectStore(STORE_NAME);
         const entry = await ops.index("by-event-id").get(eventId);
-        if (!entry || entry.ackedRevision !== undefined) return;
-        await ops.put({
-          ...entry,
-          ackedRevision: revision ?? 0,
-          ...(appliedFields ? { ackedFields: appliedFields } : {}),
-        });
+        if (!entry || entry.confirmedFields !== undefined) return;
+        await ops.put({ ...entry, confirmedFields: appliedFields });
       });
     },
     async retire(eventIds) {
@@ -170,7 +165,7 @@ export function createIndexedDbOpLogStore<Op extends OpBase, Base>(
   };
 }
 
-// 列のベース。ベースの行が無いか、`base`の欄が無い行ならundefined。
+// 列のベース。ベースの行が無ければundefined。
 async function storedBase<Op extends OpBase, Base>(
   tx: OpLogTx<Op, Base, IDBTransactionMode>,
   userId: string,
@@ -274,9 +269,7 @@ function groupByStream<Op extends OpBase, Base>(
     group(entry.streamId).entries.push(entry);
   }
   for (const stored of bases) {
-    if (stored.userId === userId && stored.base !== undefined) {
-      group(stored.streamId).base = stored.base;
-    }
+    if (stored.userId === userId) group(stored.streamId).base = stored.base;
   }
   return groups;
 }

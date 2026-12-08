@@ -13,7 +13,7 @@ import type {
   HistoryDistanceRow,
 } from "../domain/history-view-state";
 import type { PresetRecord } from "../domain/preset";
-import { newestById } from "../domain/round-base";
+import { firstById } from "../domain/round-base";
 import type {
   RoundExportDistance,
   RoundExportPage,
@@ -31,7 +31,7 @@ import type { RoundsDbSchema } from "./rounds-db-schema";
 // 無効化した距離と取り消した矢の行も取得し、表示にはdisabled_atが無い行だけを使う。
 // 所有者は別名`owners`で、射手の番号と名前とともに全員を受ける。詳細は所有者で絞らない(自分がいなければ読むだけにして、名前を出す)。端末の保持の取得は、owned_roundsで呼び出し元が所有者のラウンドに絞る。
 const ROUND_SELECT =
-  "id, name, date, format, bow_type, status, revision, owners:round_owners(user_id, shooter_number, created_at, users(name)), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, disabled_at))";
+  "id, name, date, format, bow_type, status, owners:round_owners(user_id, shooter_number, created_at, users(name)), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, disabled_at))";
 const HISTORY_PEOPLE_SELECT = "id, name, team_members(user_id, users(name))";
 
 // 1回の取得に並べるラウンドIDの上限。GETのURLが長くなりすぎないよう50件ずつに分ける。
@@ -307,7 +307,7 @@ export function createRoundQueries(
       return {
         status: "ok",
         data: {
-          rounds: newestById(rows),
+          rounds: firstById(rows),
           targetFaces: toTargetFaces(faces.data),
         },
       };

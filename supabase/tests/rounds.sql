@@ -4,7 +4,7 @@
 
 begin;
 
-select plan(53);
+select plan(52);
 
 -- 既存の制約・権限テスト向けのfixture生成ヘルパー。プロダクションの
 -- create_roundはid/position_keyを必須とするため、簡潔なfixtureの入力を、
@@ -452,21 +452,15 @@ select create_round(
 );
 
 select results_eq(
-  $$select type, revision, name from round_events where round_id = '90000000-0000-0000-0000-000000000011'$$,
-  $$values ('CREATED'::text, 1::bigint, 'Event Log Round'::text)$$,
-  'create_roundはround_eventsにCREATED・revision=1のイベントを記録する'
+  $$select type, name from round_events where round_id = '90000000-0000-0000-0000-000000000011'$$,
+  $$values ('CREATED'::text, 'Event Log Round'::text)$$,
+  'create_roundはround_eventsにCREATEDのイベントを記録する'
 );
 
 select results_eq(
-  $$select revision from rounds where id = '90000000-0000-0000-0000-000000000011'$$,
-  $$values (1::bigint)$$,
-  '射影(rounds)のrevisionはイベントのrevisionと一致する'
-);
-
-select results_eq(
-  $$select type, revision, position_key from distance_events where distance_id = '90000000-0000-0000-0000-000000000013'$$,
-  $$values ('CREATED'::text, 1::bigint, 'a'::text)$$,
-  'create_roundは初期距離についてdistance_eventsにCREATED・revision=1のイベントを記録する'
+  $$select type, position_key from distance_events where distance_id = '90000000-0000-0000-0000-000000000013'$$,
+  $$values ('CREATED'::text, 'a'::text)$$,
+  'create_roundは初期距離についてdistance_eventsにCREATEDのイベントを記録する'
 );
 
 select update_round(
@@ -475,9 +469,9 @@ select update_round(
 );
 
 select results_eq(
-  $$select revision, type from round_events where round_id = '90000000-0000-0000-0000-000000000011' order by revision$$,
-  $$values (1::bigint, 'CREATED'::text), (2::bigint, 'UPDATED'::text)$$,
-  'round_eventsはCREATED→UPDATEDの順でrevisionが確定する'
+  $$select type from round_events where round_id = '90000000-0000-0000-0000-000000000011' order by seq$$,
+  $$values ('CREATED'::text), ('UPDATED'::text)$$,
+  'round_eventsはCREATED→UPDATEDの順に並ぶ'
 );
 
 select record_shots(jsonb_build_array(jsonb_build_object(
@@ -487,9 +481,9 @@ select record_shots(jsonb_build_array(jsonb_build_object(
 )));
 
 select results_eq(
-  $$select type, revision from shot_events where event_id = '90000000-0000-0000-0000-000000000015'$$,
-  $$values ('RECORDED'::text, 1::bigint)$$,
-  'record_shotsはshot_eventsにRECORDED・revision=1のイベントを記録する'
+  $$select type from shot_events where event_id = '90000000-0000-0000-0000-000000000015'$$,
+  $$values ('RECORDED'::text)$$,
+  'record_shotsはshot_eventsにRECORDEDのイベントを記録する'
 );
 
 select clear_shots(jsonb_build_array(jsonb_build_object(
@@ -499,16 +493,16 @@ select clear_shots(jsonb_build_array(jsonb_build_object(
 )));
 
 select results_eq(
-  $$select type, revision from shot_events where event_id = '90000000-0000-0000-0000-000000000016'$$,
-  $$values ('CLEARED'::text, 2::bigint)$$,
-  'clear_shotsは同じマスのrevisionを2に進めてCLEAREDイベントを記録する'
+  $$select type from shot_events where event_id = '90000000-0000-0000-0000-000000000016'$$,
+  $$values ('CLEARED'::text)$$,
+  'clear_shotsはCLEAREDイベントを記録する'
 );
 
 select results_eq(
-  $$select revision, (disabled_at is not null) from shots
+  $$select (disabled_at is not null) from shots
     where distance_id = '90000000-0000-0000-0000-000000000013' and end_number = 1 and shot_number = 1$$,
-  $$values (2::bigint, true)$$,
-  'clear_shots後の射影(shots)はrevision=2・disabled_at設定済みになる（物理削除ではない）'
+  $$values (true)$$,
+  'clear_shots後の射影(shots)はdisabled_at設定済みになる（物理削除ではない）'
 );
 
 select record_shots(jsonb_build_array(jsonb_build_object(
@@ -518,10 +512,10 @@ select record_shots(jsonb_build_array(jsonb_build_object(
 )));
 
 select results_eq(
-  $$select revision, disabled_at, score_str from shots
+  $$select disabled_at, score_str from shots
     where distance_id = '90000000-0000-0000-0000-000000000013' and end_number = 1 and shot_number = 1$$,
-  $$values (3::bigint, null::timestamptz, '9'::text)$$,
-  '取消済みのマスへの再記録はdisabled_atを解除しrevisionを進める'
+  $$values (null::timestamptz, '9'::text)$$,
+  '取消済みのマスへの再記録はdisabled_atを解除し点数を置き換える'
 );
 
 select disable_round('90000000-0000-0000-0000-000000000018', '90000000-0000-0000-0000-000000000011');
@@ -547,12 +541,10 @@ select results_eq(
 
 select results_eq(
   $$select (select count(*) from round_events where round_id = '90000000-0000-0000-0000-000000000011'),
-           (select max(revision) from round_events where round_id = '90000000-0000-0000-0000-000000000011'),
-           (select revision from rounds where id = '90000000-0000-0000-0000-000000000011'),
            (select count(*) from distance_events where round_id = '90000000-0000-0000-0000-000000000011'),
            (select count(*) from shot_events where distance_id = '90000000-0000-0000-0000-000000000013' and end_number = 2)$$,
-  $$values (3::bigint, 3::bigint, 3::bigint, 1::bigint, 0::bigint)$$,
-  '削除済みのラウンドへの後続の操作は、イベントも射影のrevisionも進めない'
+  $$values (3::bigint, 1::bigint, 0::bigint)$$,
+  '削除済みのラウンドへの後続の操作は、イベントを増やさない'
 );
 
 -- 削除済みの距離への後続の操作も、効かない操作として返し、記録しない。
@@ -578,10 +570,10 @@ select results_eq(
 );
 
 select results_eq(
-  $$select disabled_at is not null, revision, (select count(*) from distance_events where distance_id = '90000000-0000-0000-0000-000000000023'), (select count(*) from shot_events where distance_id = '90000000-0000-0000-0000-000000000023')
+  $$select disabled_at is not null, (select count(*) from distance_events where distance_id = '90000000-0000-0000-0000-000000000023'), (select count(*) from shot_events where distance_id = '90000000-0000-0000-0000-000000000023')
     from distances where id = '90000000-0000-0000-0000-000000000023'$$,
-  $$values (true, 2::bigint, 2::bigint, 0::bigint)$$,
-  '削除済みの距離への後続の操作は、削除を維持し、イベントも射影のrevisionも進めない'
+  $$values (true, 2::bigint, 0::bigint)$$,
+  '削除済みの距離への後続の操作は、削除を維持し、イベントを増やさない'
 );
 
 -- 行の無いマスの取り消しは効かない操作として返し、記録しない。
@@ -599,8 +591,8 @@ select clear_shots(jsonb_build_array(jsonb_build_object('shot_event_id', '900000
 select record_shots(jsonb_build_array(jsonb_build_object('shot_event_id', '90000000-0000-0000-0000-00000000002a', 'distance_id', '90000000-0000-0000-0000-000000000028', 'end_number', 6, 'shot_number', 2, 'score_str', '9', 'score_int', 9, 'shooter_number', 1)));
 
 select results_eq(
-  $$select type, revision, end_number from shot_events where distance_id = '90000000-0000-0000-0000-000000000028' and end_number = 6 and shot_number = 2 order by revision$$,
-  $$values ('RECORDED'::text, 1::bigint, 6::bigint), ('CLEARED'::text, 2::bigint, 6::bigint), ('RECORDED'::text, 3::bigint, 6::bigint)$$,
+  $$select type, end_number from shot_events where distance_id = '90000000-0000-0000-0000-000000000028' and end_number = 6 and shot_number = 2 order by seq$$,
+  $$values ('RECORDED'::text, 6::bigint), ('CLEARED'::text, 6::bigint), ('RECORDED'::text, 6::bigint)$$,
   '記録・取り消し・再記録はマスごとの順序を保って追記され、取り消しにも行のエンドを写す'
 );
 

@@ -46,9 +46,8 @@ async function startedHub(
   return { ...tab, changes };
 }
 
-function applied(revision: number, fields: string[] | null = null) {
+function applied(fields: string[] | null = null) {
   return {
-    revision,
     applied: true,
     appliedFields: fields,
     hasRejectedFields: false,
@@ -239,18 +238,16 @@ describe("applySendResults と discard", () => {
     await hub.append(STREAM, op("a"));
 
     // When
-    hub.applySendResults(STREAM, ["a"], [applied(5, ["name"])]);
+    hub.applySendResults(STREAM, ["a"], [applied(["name"])]);
     await flush();
 
     // Then
     expect(hub.record(STREAM).items[0]).toMatchObject({
-      ackedRevision: 5,
       confirmedFields: ["name"],
     });
     expect(store.rows[0]).toMatchObject({
       eventId: "a",
-      ackedRevision: 5,
-      ackedFields: ["name"],
+      confirmedFields: ["name"],
     });
   });
 
@@ -265,7 +262,6 @@ describe("applySendResults と discard", () => {
       ["a"],
       [
         {
-          revision: null,
           applied: false,
           appliedFields: null,
           hasRejectedFields: false,
@@ -296,7 +292,6 @@ describe("applySendResults と discard", () => {
       ["a"],
       [
         {
-          revision: null,
           applied: false,
           appliedFields: null,
           hasRejectedFields: false,
@@ -353,7 +348,7 @@ describe("commit", () => {
     hub.applySendResults(
       STREAM,
       ["covered", "confirmed"],
-      [applied(1), applied(2)],
+      [applied(), applied()],
     );
     await flush();
 
@@ -414,7 +409,7 @@ describe("commit", () => {
     await hub.commit(STREAM, named("サーバー"), "user-1", []);
     await hub.append(STREAM, op("covered"));
     await hub.append(STREAM, op("unsent"));
-    hub.applySendResults(STREAM, ["covered"], [applied(1)]);
+    hub.applySendResults(STREAM, ["covered"], [applied()]);
     await flush();
 
     // When
@@ -583,7 +578,6 @@ describe("読み出し", () => {
 });
 
 const ineffective = {
-  revision: null,
   applied: false,
   appliedFields: null,
   hasRejectedFields: false,
@@ -627,7 +621,7 @@ describe("readList", () => {
     hub.applySendResults(
       STREAM,
       ["reflected", "confirmed"],
-      [applied(1), applied(5, ["name"])],
+      [applied(), applied(["name"])],
     );
 
     // When

@@ -3,7 +3,7 @@
 
 export type OpBase = { eventId: string };
 
-// 端末の操作の列の要素。保存後は`ackedRevision`の付与以外で変わらない。
+// 端末の操作の列の要素。保存後は`confirmedFields`の付与以外で変わらない。
 export type OpLogEntry<Op extends OpBase> = {
   // 列の順序。保存時にIndexedDBが採番する（時計に依存しない）。
   seq: number;
@@ -12,16 +12,15 @@ export type OpLogEntry<Op extends OpBase> = {
   // 順序を保つ単位。ラウンド詳細画面の操作は`round:<roundId>`。
   streamId: string;
   userId: string | null;
-  // サーバーが確定した対象のrevision。送信の成功（重複の再送を含む）で1度だけ付く。付いていることが確定の印で、値は比べない。
-  ackedRevision?: number;
-  // 項目に分ける操作で、効いた項目。未定義は全項目が効いたものとして扱う。
-  ackedFields?: string[];
+  // 確定の印。送信の成功（重複の再送を含む）で1度だけ付く。
+  // 未定義は未確定、nullは全項目が効いた確定、項目の並びはその項目(RPCのキー名)だけが効いた確定。
+  confirmedFields?: string[] | null;
   operation: Op;
 };
 
 type NewOpLogEntry<Op extends OpBase> = Omit<
   OpLogEntry<Op>,
-  "seq" | "ackedRevision" | "ackedFields"
+  "seq" | "confirmedFields"
 >;
 
 // ベースと操作の列の組。ベース(取得して得た、列の対象の状態)は取得されていなければundefined。
@@ -34,7 +33,7 @@ export type StreamGroup<Op extends OpBase, Base> = {
 // 保持の判定が使う、列の1件の項目。
 type StreamEntry<Op extends OpBase> = Pick<
   OpLogEntry<Op>,
-  "operation" | "ackedRevision" | "ackedFields"
+  "operation" | "confirmedFields"
 >;
 
 // 列の対象ごとに決まる規則。保存の中で、組を保持するかを決めるために使う。
@@ -63,11 +62,7 @@ export type OpLogStore<Op extends OpBase, Base> = {
     covered: readonly string[],
   ) => Promise<void>;
   // 確定の結果を1度だけ付ける。列に無い、または付いている操作には何もしない。操作は消さない。
-  ack: (
-    eventId: string,
-    revision: number | null,
-    appliedFields: string[] | null,
-  ) => Promise<void>;
+  ack: (eventId: string, appliedFields: string[] | null) => Promise<void>;
   // 列から外す。
   retire: (eventIds: string[]) => Promise<void>;
   // 指定した利用者の操作とベースを、1つのトランザクションで全て消す。他の利用者と、利用者なし(null)の行は消さない。アカウント削除で、端末の記録を消すために使う。
