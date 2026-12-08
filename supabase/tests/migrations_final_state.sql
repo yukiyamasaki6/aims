@@ -1,6 +1,6 @@
 begin;
 
-select plan(45);
+select plan(39);
 
 select ok(
   exists (select 1 from auth.users where id = '00000000-0000-4000-8000-000000000001'
@@ -117,14 +117,6 @@ select is(
   'メールの手段の削除を拒否するトリガーがauth.identitiesに1件、有効で存在する'
 );
 
--- 射手の番号参照
-select is(
-  (select count(*) from information_schema.columns
-    where table_schema = 'public' and table_name in ('shots', 'shot_events') and column_name = 'shooter_id'),
-  0::bigint,
-  'shotsとshot_eventsはshooter_idの列を持たない'
-);
-
 -- 所有者の表
 select is(
   (select string_agg(column_name || ':' || is_nullable, ' ' order by column_name) from information_schema.columns
@@ -184,18 +176,6 @@ select throws_ok(
   '削除済みの利用者は所有者にできない'
 );
 
-create function pg_temp.try_round_event(p_type text) returns text
-language plpgsql
-as $$
-begin
-  insert into public.round_events (event_id, round_id, type, author_id)
-  values (gen_random_uuid(), 'f0000000-0000-4000-8000-000000000001', p_type, '00000000-0000-4000-8000-000000000001');
-  return 'ok';
-exception when others then
-  return sqlstate;
-end;
-$$;
-
 -- 所有者の変更履歴
 select is(
   pg_temp.keys(array['public.round_owner_events']::regclass[]),
@@ -234,25 +214,8 @@ select is(
   'set_round_owner_numberの引数は既定値を持たない(省略で番号が外れない)'
 );
 
-select is(
-  (select count(*) from information_schema.columns
-    where table_schema = 'public' and table_name = 'round_events' and column_name in ('shooter_number', 'shooter_user_id', 'user_id')),
-  0::bigint,
-  'round_eventsは射手の列を持たない'
-);
-
--- 同じ列の行を、削除の種類では保存でき、割り当ての種類では保存できないことを比べる。
 insert into public.rounds (id, name, date, format, bow_type)
 values ('f0000000-0000-4000-8000-000000000001', 'Final State', '2026-10-01', 'outdoor', 'recurve');
-select results_eq(
-  $$with attempts as (
-      select pg_temp.try_round_event(t.type) as result, t.type
-      from (values ('DISABLED'), ('SHOOTER_ASSIGNED'), ('SHOOTER_UNASSIGNED')) as t(type)
-    )
-    select type || '=' || result from attempts order by type$$,
-  $$values ('DISABLED=ok'), ('SHOOTER_ASSIGNED=23514'), ('SHOOTER_UNASSIGNED=23514')$$,
-  'round_eventsは射手の割り当てと外すの種類を持たない'
-);
 
 create function pg_temp.try_owner_event(p_type text) returns text
 language plpgsql
@@ -323,13 +286,6 @@ select throws_ok(
   'team_members.roleは、adminとmember以外の値を持てない'
 );
 
-select throws_ok(
-  $$insert into public.team_members (team_id, user_id, role) values (gen_random_uuid(), gen_random_uuid(), 'owner')$$,
-  '23514',
-  null,
-  'team_members.roleに旧い値ownerを入れると、制約が拒否する'
-);
-
 select is(
   (select array_agg(v order by v) from (
     select unnest(array['admin', 'member', 'owner']) as v) x
@@ -339,36 +295,6 @@ select is(
     ) like '%''' || v || '''%'),
   array['admin', 'member'],
   'team_members_role_checkは、adminとmemberだけを許す'
-);
-
--- 管理者の関数とトリガーと方針は新しい名前で、旧い名前は残らない。
-select is(
-  array[
-    to_regprocedure('public.is_team_owner(uuid)') is null,
-    to_regprocedure('public.require_team_owner()') is null,
-    not exists (select 1 from pg_trigger where tgname = 'require_team_owner' and not tgisinternal),
-    not exists (select 1 from pg_policy where polname = 'select_if_owner'),
-    to_regprocedure('public.is_team_admin(uuid)') is not null,
-    to_regprocedure('public.require_team_admin()') is not null,
-    exists (select 1 from pg_trigger where tgname = 'require_team_admin' and not tgisinternal
-      and tgrelid = 'public.team_members'::regclass),
-    exists (select 1 from pg_policy where polname = 'select_if_admin'
-      and polrelid = 'public.team_invites'::regclass)
-  ],
-  array[true, true, true, true, true, true, true, true],
-  '旧いis_team_owner・require_team_owner・select_if_ownerは無く、is_team_admin・require_team_admin(関数とトリガー)・select_if_adminがある'
-);
-
--- 旧い名前と値への参照は、PL/pgSQLの本文からは依存に記録されないため、本文の検索で確かめる。ラウンドの所有者の関数は対象にしない。
-select is(
-  array[
-    (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-      where n.nspname = 'public' and p.prosrc like '%is_team_owner%'),
-    (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-      where n.nspname = 'public' and p.prosrc like '%team_members%' and p.prosrc like '%''owner''%')
-  ],
-  array[0::bigint, 0::bigint],
-  'publicの関数の本文に、is_team_ownerと、team_membersを書く本文の中のownerが残らない'
 );
 
 -- チームの書き込みの関数は、定義者の権限、固定のsearch_path、持ち主postgresを持つ。

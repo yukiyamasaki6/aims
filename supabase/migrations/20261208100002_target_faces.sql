@@ -1,113 +1,78 @@
+-- 的の定義と、公式の的のデータ。
 begin;
 
 set lock_timeout = '1s';
 set statement_timeout = '5s';
 
-CREATE TABLE IF NOT EXISTS "public"."target_face_rings" (
-    "id" "uuid" DEFAULT "gen_random_uuid"() PRIMARY KEY,
-    "spot_id" "uuid" NOT NULL,
-    "radius" numeric NOT NULL,
-    "color" "text" NOT NULL,
-    "line_color" "text",
-    "z_index" bigint NOT NULL,
-    "score_str" "text" NOT NULL,
-    "score_int" bigint NOT NULL,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL
+-- 的。公式の的は、固定のIDと配置で下のデータとして定義する(supabase/docs/target-faces.md)。
+-- 配置とスポットの座標の整合は、supabase/tests/target_faces.sqlで確かめる。
+CREATE TABLE public.target_faces (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    size bigint NOT NULL,
+    format text NOT NULL,
+    bow_type text[] NOT NULL,
+    placement text NOT NULL,
+    CONSTRAINT target_faces_bow_type_check CHECK (bow_type <@ ARRAY['recurve'::text, 'compound'::text, 'barebow'::text]),
+    CONSTRAINT target_faces_bow_type_check1 CHECK (cardinality(bow_type) > 0),
+    CONSTRAINT target_faces_format_check CHECK (format IN ('outdoor', 'indoor', 'field')),
+    CONSTRAINT target_faces_placement_check CHECK (placement IN ('single', 'triangle', 'vertical')),
+    CONSTRAINT target_faces_pkey PRIMARY KEY (id)
 );
 
+CREATE TRIGGER set_target_faces_updated_at BEFORE UPDATE ON public.target_faces FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
-ALTER TABLE "public"."target_face_rings" OWNER TO "postgres";
+ALTER TABLE public.target_faces ENABLE ROW LEVEL SECURITY;
 
+GRANT SELECT ON TABLE public.target_faces TO authenticated;
 
-CREATE TABLE IF NOT EXISTS "public"."target_face_spots" (
-    "id" "uuid" DEFAULT "gen_random_uuid"() PRIMARY KEY,
-    "target_face_id" "uuid" NOT NULL,
-    "center_x" numeric NOT NULL,
-    "center_y" numeric NOT NULL,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL
+CREATE TABLE public.target_face_spots (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    target_face_id uuid NOT NULL,
+    center_x numeric NOT NULL,
+    center_y numeric NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT target_face_spots_pkey PRIMARY KEY (id),
+    CONSTRAINT target_face_spots_target_face_id_fkey FOREIGN KEY (target_face_id) REFERENCES public.target_faces(id) ON DELETE CASCADE
 );
 
+CREATE TRIGGER set_target_face_spots_updated_at BEFORE UPDATE ON public.target_face_spots FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
-ALTER TABLE "public"."target_face_spots" OWNER TO "postgres";
+ALTER TABLE public.target_face_spots ENABLE ROW LEVEL SECURITY;
 
+GRANT SELECT ON TABLE public.target_face_spots TO authenticated;
 
-CREATE TABLE IF NOT EXISTS "public"."target_faces" (
-    "id" "uuid" DEFAULT "gen_random_uuid"() PRIMARY KEY,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "size" bigint NOT NULL,
-    "format" "text" NOT NULL,
-    "bow_type" "text"[] NOT NULL,
-    "placement" text NOT NULL,
-    CONSTRAINT "target_faces_placement_check" CHECK (placement in ('single', 'triangle', 'vertical')),
-    CONSTRAINT "target_faces_bow_type_check" CHECK (("bow_type" <@ ARRAY['recurve'::"text", 'compound'::"text", 'barebow'::"text"])),
-    CONSTRAINT "target_faces_bow_type_check1" CHECK (("cardinality"("bow_type") > 0)),
-    CONSTRAINT "target_faces_format_check" CHECK (("format" = ANY (ARRAY['outdoor'::"text", 'indoor'::"text", 'field'::"text"])))
+CREATE TABLE public.target_face_rings (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    spot_id uuid NOT NULL,
+    radius numeric NOT NULL,
+    color text NOT NULL,
+    line_color text,
+    z_index bigint NOT NULL,
+    score_str text NOT NULL,
+    score_int bigint NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT target_face_rings_pkey PRIMARY KEY (id),
+    CONSTRAINT target_face_rings_spot_id_fkey FOREIGN KEY (spot_id) REFERENCES public.target_face_spots(id) ON DELETE CASCADE
 );
 
+CREATE TRIGGER set_target_face_rings_updated_at BEFORE UPDATE ON public.target_face_rings FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
-ALTER TABLE "public"."target_faces" OWNER TO "postgres";
+ALTER TABLE public.target_face_rings ENABLE ROW LEVEL SECURITY;
 
+GRANT SELECT ON TABLE public.target_face_rings TO authenticated;
 
-CREATE OR REPLACE TRIGGER "set_target_face_rings_updated_at" BEFORE UPDATE ON "public"."target_face_rings" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+CREATE POLICY select_all_authenticated ON public.target_faces FOR SELECT TO authenticated USING (true);
 
+CREATE POLICY select_all_authenticated ON public.target_face_spots FOR SELECT TO authenticated USING (true);
 
-CREATE OR REPLACE TRIGGER "set_target_face_spots_updated_at" BEFORE UPDATE ON "public"."target_face_spots" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+CREATE POLICY select_all_authenticated ON public.target_face_rings FOR SELECT TO authenticated USING (true);
 
-
-CREATE OR REPLACE TRIGGER "set_target_faces_updated_at" BEFORE UPDATE ON "public"."target_faces" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
-
-
-ALTER TABLE ONLY "public"."target_face_rings"
-    ADD CONSTRAINT "target_face_rings_spot_id_fkey" FOREIGN KEY ("spot_id") REFERENCES "public"."target_face_spots"("id") ON DELETE CASCADE;
-
-
-ALTER TABLE ONLY "public"."target_face_spots"
-    ADD CONSTRAINT "target_face_spots_target_face_id_fkey" FOREIGN KEY ("target_face_id") REFERENCES "public"."target_faces"("id") ON DELETE CASCADE;
-
-
-
-
-CREATE POLICY "select_all_authenticated" ON "public"."target_face_rings" FOR SELECT TO "authenticated" USING (true);
-
-
-CREATE POLICY "select_all_authenticated" ON "public"."target_face_spots" FOR SELECT TO "authenticated" USING (true);
-
-
-CREATE POLICY "select_all_authenticated" ON "public"."target_faces" FOR SELECT TO "authenticated" USING (true);
-
-
-ALTER TABLE "public"."target_face_rings" ENABLE ROW LEVEL SECURITY;
-
-
-ALTER TABLE "public"."target_face_spots" ENABLE ROW LEVEL SECURITY;
-
-
-ALTER TABLE "public"."target_faces" ENABLE ROW LEVEL SECURITY;
-
-
-
-
-GRANT SELECT ON TABLE "public"."target_face_rings" TO "authenticated";
-
-
-
-
-GRANT SELECT ON TABLE "public"."target_face_spots" TO "authenticated";
-
-
-
-
-GRANT SELECT ON TABLE "public"."target_faces" TO "authenticated";
-
-
---
--- Data for Name: target_faces; Type: TABLE DATA; Schema: public; Owner: postgres
---
-
-INSERT INTO "public"."target_faces" ("id", "created_at", "updated_at", "size", "format", "bow_type", "placement") VALUES
+-- 公式の的。
+INSERT INTO public.target_faces (id, created_at, updated_at, size, format, bow_type, placement) VALUES
 	('b1000000-0000-0000-0000-000000000001', '2026-09-14 15:04:24.440127+00', '2026-09-14 15:04:24.440127+00', 60, 'indoor', '{compound}', 'single'),
 	('b1000000-0000-0000-0000-000000000002', '2026-09-14 15:04:24.440127+00', '2026-09-14 15:04:24.440127+00', 40, 'indoor', '{compound}', 'single'),
 	('b1000000-0000-0000-0000-000000000003', '2026-09-14 15:04:24.440127+00', '2026-09-14 15:04:24.440127+00', 60, 'indoor', '{compound}', 'triangle'),
@@ -128,12 +93,7 @@ INSERT INTO "public"."target_faces" ("id", "created_at", "updated_at", "size", "
 	('a1000000-0000-0000-0000-000000000008', '2026-09-14 15:04:23.519408+00', '2026-09-14 15:04:23.519408+00', 40, 'indoor', '{recurve,barebow}', 'triangle'),
 	('a1000000-0000-0000-0000-000000000009', '2026-09-14 15:04:23.519408+00', '2026-09-14 15:04:23.519408+00', 40, 'indoor', '{recurve,barebow}', 'vertical');
 
-
---
--- Data for Name: target_face_spots; Type: TABLE DATA; Schema: public; Owner: postgres
---
-
-INSERT INTO "public"."target_face_spots" ("id", "target_face_id", "center_x", "center_y", "created_at", "updated_at") VALUES
+INSERT INTO public.target_face_spots (id, target_face_id, center_x, center_y, created_at, updated_at) VALUES
 	('a2000000-0000-0000-0000-000000000001', 'a1000000-0000-0000-0000-000000000001', 0, 0, '2026-09-14 15:04:23.519408+00', '2026-09-14 15:04:23.519408+00'),
 	('a2000000-0000-0000-0000-000000000002', 'a1000000-0000-0000-0000-000000000002', 0, 0, '2026-09-14 15:04:23.519408+00', '2026-09-14 15:04:23.519408+00'),
 	('a2000000-0000-0000-0000-000000000003', 'a1000000-0000-0000-0000-000000000003', 0, 0, '2026-09-14 15:04:23.519408+00', '2026-09-14 15:04:23.519408+00'),
@@ -172,12 +132,7 @@ INSERT INTO "public"."target_face_spots" ("id", "target_face_id", "center_x", "c
 	('b2000000-0000-0000-0000-000000000013', 'b1000000-0000-0000-0000-000000000006', 0, 0, '2026-09-14 15:04:24.440127+00', '2026-09-14 15:04:24.440127+00'),
 	('b2000000-0000-0000-0000-000000000014', 'b1000000-0000-0000-0000-000000000006', 0, -22, '2026-09-14 15:04:24.440127+00', '2026-09-14 15:04:24.440127+00');
 
-
---
--- Data for Name: target_face_rings; Type: TABLE DATA; Schema: public; Owner: postgres
---
-
-INSERT INTO "public"."target_face_rings" ("id", "spot_id", "radius", "color", "line_color", "z_index", "score_str", "score_int", "created_at", "updated_at") VALUES
+INSERT INTO public.target_face_rings (id, spot_id, radius, color, line_color, z_index, score_str, score_int, created_at, updated_at) VALUES
 	('cbc23584-4343-4541-905f-1b608c0440d2', 'a2000000-0000-0000-0000-000000000001', 3.05, '#FFE552', '#231F20', 11, 'X', 10, '2026-09-14 15:04:23.519408+00', '2026-09-14 15:04:23.519408+00'),
 	('d356d96d-5ffe-4db5-a9c4-cd29c65acbd7', 'a2000000-0000-0000-0000-000000000001', 6.1, '#FFE552', '#231F20', 10, '10', 10, '2026-09-14 15:04:23.519408+00', '2026-09-14 15:04:23.519408+00'),
 	('17d26cf7-9568-4e2d-a8bf-45291da4867d', 'a2000000-0000-0000-0000-000000000001', 12.2, '#FFE552', '#231F20', 9, '9', 9, '2026-09-14 15:04:23.519408+00', '2026-09-14 15:04:23.519408+00'),
@@ -403,10 +358,5 @@ INSERT INTO "public"."target_face_rings" ("id", "spot_id", "radius", "color", "l
 	('a964f707-51ea-47b2-80d1-6bbba52734f3', 'b2000000-0000-0000-0000-000000000014', 6, '#F65058', '#231F20', 3, '8', 8, '2026-09-14 15:04:24.440127+00', '2026-09-14 15:04:24.440127+00'),
 	('9274e4bc-42e4-4df4-bd15-8061398d13fb', 'b2000000-0000-0000-0000-000000000014', 8, '#F65058', '#231F20', 2, '7', 7, '2026-09-14 15:04:24.440127+00', '2026-09-14 15:04:24.440127+00'),
 	('ca511c37-7830-45bc-b639-b7c5fa46996b', 'b2000000-0000-0000-0000-000000000014', 10, '#00B4E4', '#231F20', 1, '6', 6, '2026-09-14 15:04:24.440127+00', '2026-09-14 15:04:24.440127+00');
-
--- Supabaseの既定権限から、不要な権限を除く。
-REVOKE REFERENCES, TRIGGER, TRUNCATE, MAINTAIN ON TABLE "public"."target_faces" FROM "service_role";
-REVOKE REFERENCES, TRIGGER, TRUNCATE, MAINTAIN ON TABLE "public"."target_face_spots" FROM "service_role";
-REVOKE REFERENCES, TRIGGER, TRUNCATE, MAINTAIN ON TABLE "public"."target_face_rings" FROM "service_role";
 
 commit;
