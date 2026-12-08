@@ -68,15 +68,23 @@ as $$
   where r.status = 'completed' and r.disabled_at is null and public.can_read_round(r.id)
 $$;
 
+-- history_roundsはauthenticatedが直接呼べないため、持ち主の権限で呼ぶ（判定は呼び出し元の利用者IDによる）。
+-- 所有者には全ての利用者（hv_idの全ID）を指定し、利用者で絞り込まない。
+create function pg_temp.history_rounds_aliases() returns text
+language sql security definer
+as $$
+  select coalesce(string_agg(i.alias, ',' order by i.alias), '')
+  from public.history_rounds(null, null, null, null, null, (select array_agg(id) from hv_id)) h join hv_id i on i.id = h.id
+$$;
+
 create function pg_temp.history() returns text
 language sql
 as $$
   select
-    (select coalesce(string_agg(i.alias, ',' order by i.alias), '')
-     from public.history_rounds(null, null, null, null, null, null) h join hv_id i on i.id = h.id)
+    pg_temp.history_rounds_aliases()
     || '|' ||
     (select coalesce(string_agg(i.alias, ',' order by i.alias), '')
-     from jsonb_array_elements(public.rounds_list('desc', null, null, null, null, 100) -> 'rounds') as e(v) join hv_id i on i.id = (e.v ->> 'id')::uuid)
+     from jsonb_array_elements(public.rounds_list((select array_agg(id) from hv_id), 'desc', null, null, null, null, 100) -> 'rounds') as e(v) join hv_id i on i.id = (e.v ->> 'id')::uuid)
     || '|' || pg_temp.readable_completed()
 $$;
 

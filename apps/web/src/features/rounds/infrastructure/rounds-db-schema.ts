@@ -1,5 +1,5 @@
 // biome-ignore-all lint/style/useNamingConvention: 生成した型(types/supabase.ts)のスキーマの形(Functions、Tables、Row)と同じ名前で宣言するため。
-import type { Database } from "@/types/supabase";
+import type { Database, Json } from "@/types/supabase";
 
 export type { Json } from "@/types/supabase";
 
@@ -24,7 +24,7 @@ type SetOwnerNumberWithNullable = Omit<SetOwnerNumber, "Args"> & {
 };
 
 // 履歴の取得と出力は、SQL側が種別・弓種・得点の向きと`Position`の引数にnullを受け付けるが、生成した型は値の型だけで出力する。
-// `Position`は、履歴の取得では続きの起点(nullは先頭のページ)、出力では受け取る項目のID(nullは初回)である。
+// `Position`は、履歴の取得では続きの位置(nullは先頭のページ)、出力では受け取る項目のID(nullは初回)である。
 type NullableHistoryArgs<
   F extends { Args: object },
   Position extends object,
@@ -39,7 +39,7 @@ type NullableHistoryArgs<
   } & Position;
 };
 
-type ListPosition = { p_after_id: string | null };
+type ListPosition = { p_after: Json | null };
 type ExportPosition = { p_ids: string[] | null };
 
 // ラウンドが使うデータベースのスキーマの部分。生成した型(`types/supabase.ts`)の部分集合で、列の定義は手で書かない。
@@ -72,10 +72,6 @@ export type RoundsDbSchema = {
     >;
     rounds_export: NullableHistoryArgs<
       Full["Functions"]["rounds_export"],
-      ExportPosition
-    >;
-    distances_export: NullableHistoryArgs<
-      Full["Functions"]["distances_export"],
       ExportPosition
     >;
   };

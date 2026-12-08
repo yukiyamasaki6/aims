@@ -2,19 +2,18 @@
 
 import { Eraser } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/utils";
-import {
-  DEFAULT_HISTORY_FILTER_DRAFT,
-  type HistoryFilterDraft,
-  historyFilterDraftOf,
-  historyInputOfDraft,
-  NO_HISTORY_FILTER_ERRORS,
-} from "../domain/history-filter-draft";
 import type { HistoryPeople } from "../domain/history-people";
-import type { HistoryInput, HistoryUnit } from "../domain/history-view-state";
+import {
+  DEFAULT_HISTORY_INPUT,
+  type HistoryInput,
+  type HistoryUnit,
+  historyInputErrorsOf,
+  NO_HISTORY_INPUT_ERRORS,
+} from "../domain/history-view-state";
 import {
   HistoryDistanceList,
   HistoryDistanceSelect,
@@ -24,14 +23,14 @@ import { HistoryRangeFields } from "./history-range-fields";
 import { NullableSelect } from "./nullable-select";
 import { useOptionLabels } from "./use-option-labels";
 
-type Change = (change: Partial<HistoryFilterDraft>) => void;
+type Change = (change: Partial<HistoryInput>) => void;
 
 // 種別と弓種の選択。
 function FormatAndBowType({
   draft,
   onChange,
 }: {
-  draft: HistoryFilterDraft;
+  draft: HistoryInput;
   onChange: Change;
 }) {
   const t = useTranslations("rounds");
@@ -60,40 +59,20 @@ function useFilterDraft(
   input: HistoryInput,
   onApply: (input: HistoryInput) => void,
 ) {
-  const [draft, setDraft] = useState(() => historyFilterDraftOf(input));
-  const [errors, setErrors] = useState(NO_HISTORY_FILTER_ERRORS);
-  // 選べなくなった利用者が外れて入力値が変わったら、下書きの選択も同じ値にする。
-  useEffect(() => {
-    setDraft((current) => ({
-      ...current,
-      teamId: input.teamId,
-      ownerIds: input.ownerIds,
-    }));
-  }, [input.teamId, input.ownerIds]);
-  const change: Change = (patch) => {
-    // 表示単位を切り替えると、得点の範囲のエラーは消える(期間は単位によらず共通なので残る。下書きの文字は残す)。
-    if (patch.unit !== undefined && patch.unit !== draft.unit) {
-      setErrors((current) => ({
-        ...current,
-        range: current.range.filter((error) => !error.startsWith("score")),
-      }));
-    }
+  const [draft, setDraft] = useState(input);
+  const [errors, setErrors] = useState(NO_HISTORY_INPUT_ERRORS);
+  const change: Change = (patch) =>
     setDraft((current) => ({ ...current, ...patch }));
-  };
 
   function apply() {
-    const result = historyInputOfDraft(draft, input);
-    if (result.ok) {
-      setErrors(NO_HISTORY_FILTER_ERRORS);
-      onApply(result.input);
-    } else {
-      setErrors(result.errors);
-    }
+    const found = historyInputErrorsOf(draft);
+    setErrors(found);
+    if (!found.dateOrder && !found.ownersEmpty) onApply(draft);
   }
 
   const reset = () => {
-    setDraft(DEFAULT_HISTORY_FILTER_DRAFT);
-    setErrors(NO_HISTORY_FILTER_ERRORS);
+    setDraft(DEFAULT_HISTORY_INPUT);
+    setErrors(NO_HISTORY_INPUT_ERRORS);
   };
   return { draft, errors, change, apply, reset };
 }
@@ -171,7 +150,7 @@ function FilterActionRow() {
   );
 }
 
-// 編集セッションごとの下書きと検証を持つ単一フォーム。people は「チーム」「ユーザー」の選択肢で、持っていない間はnull。input は現在の入力値で、開いたときの下書きの元であり、検索のたびに、使わない単位の値を引き継ぐ基準(base)にもなる(横長で検索後も開いたままのとき、更新された値が届く)。上から、表示単位の切り替えとリセットの行(スクロールしない)、入力欄(スクロールする)、検索の行(スクロールしない)。
+// 開くたびに作り直す、下書きと検証を持つ単一フォーム。people は「チーム」「ユーザー」の選択肢で、持っていない間はnull。input は適用済みの条件で、下書きの元になる。上から、表示単位の切り替えとリセットの行(スクロールしない)、入力欄(スクロールする)、検索の行(スクロールしない)。
 export function HistoryFilterForm({
   input,
   people,
@@ -198,14 +177,6 @@ export function HistoryFilterForm({
         event.preventDefault();
         reset();
       }}
-      onKeyDown={(event) => {
-        if (
-          event.key === "Enter" &&
-          event.target instanceof HTMLInputElement &&
-          event.currentTarget.contains(event.target)
-        )
-          event.preventDefault();
-      }}
     >
       <FilterHeaderRow
         unit={draft.unit}
@@ -221,7 +192,7 @@ export function HistoryFilterForm({
         />
         <HistoryRangeFields
           draft={draft}
-          errors={errors.range}
+          dateOrderError={errors.dateOrder}
           onChange={change}
         />
         <FormatAndBowType draft={draft} onChange={change} />

@@ -1,6 +1,5 @@
 import type { Page } from "@playwright/test";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { targetFaceDescription } from "@/features/rounds/ui/target-face-label-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { roundPath } from "@/routes";
 import { expect, test, testWithoutTurnstile } from "../fixtures";
@@ -274,16 +273,6 @@ test("端末の内容で表示しているラウンドが、他の端末で削�
 // 公式の的: ラウンドの準備で使うアウトドア・122cmと、選び直し先のアウトドア・80cmの5〜10点。
 const OUTDOOR_122CM_FACE_ID = "a1000000-0000-0000-0000-000000000001";
 const OUTDOOR_80CM_FIVE_ZONE_FACE_ID = "a1000000-0000-0000-0000-000000000003";
-const OUTDOOR_80CM_FIVE_ZONE_DESCRIPTION = targetFaceDescription({
-  format: "outdoor",
-  size: 80,
-  bowTypes: ["recurve", "compound", "barebow"],
-  minScore: 5,
-  maxScore: 10,
-  hasX: true,
-  tenRadius: 4,
-  placement: "single",
-});
 
 // 現在と取得する項目の並びが違う的の取得のselect(配置が無く、名称を持つ)。
 const TARGET_FACE_SELECT_WITH_NAME =
@@ -356,21 +345,14 @@ test.describe("使い捨てのユーザー", () => {
     await waitForHydration(page);
     await expect(page.getByTestId("round-summary")).toBeVisible();
 
-    // 距離の的を読み上げの説明で選び直して保存し、選んだ的の点数のキーに変わることを確かめる。
+    // 距離の的を選び直して保存し、選んだ的の点数のキーに変わることを確かめる。
     await page.getByTestId("distance-config-toggle-1").click();
     await page.getByTestId("target-face-picker-trigger").click();
     await page
-      .getByRole("button", {
-        name: OUTDOOR_80CM_FIVE_ZONE_DESCRIPTION,
-        exact: true,
-      })
+      .getByTestId(`target-face-option-${OUTDOOR_80CM_FIVE_ZONE_FACE_ID}`)
       .click();
-    await expect(
-      page.getByTestId("target-face-picker-trigger"),
-    ).toHaveAccessibleName(
-      roundsText("targetFaceTrigger", {
-        name: OUTDOOR_80CM_FIVE_ZONE_DESCRIPTION,
-      }),
+    await expect(page.getByTestId("target-face-picker-trigger")).toContainText(
+      roundsText("targetFaceSize", { size: "80" }),
     );
     await page.getByTestId("distance-config-save-1").click();
     await expect(page.getByTestId("distance-config-save-1")).toBeHidden();

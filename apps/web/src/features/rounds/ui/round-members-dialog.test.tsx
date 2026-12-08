@@ -44,7 +44,6 @@ const night = {
 };
 const peopleOf = (...teams: HistoryPeople["teams"]): HistoryPeople => ({
   selfId: "user-1",
-  selfName: "わたなべ",
   teams,
 });
 

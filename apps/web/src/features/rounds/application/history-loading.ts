@@ -2,9 +2,10 @@ import type { Clock } from "@/lib/clock/contract/clock";
 import type { Connectivity } from "@/lib/connectivity/contract/connectivity";
 import type { FetchResult } from "../domain/fetch-status";
 import type { HistoryPeople } from "../domain/history-people";
-import type { HistoryCondition } from "../domain/history-view-state";
+import type { HistoryInput } from "../domain/history-view-state";
 import {
   deletedRoundIdsOf,
+  type HistoryPageCursor,
   type LoadedRoundsList,
   snapshotsByRoundId,
 } from "../domain/round-list";
@@ -12,12 +13,12 @@ import type { RoundFetching } from "./round-fetching";
 import type { RoundRecordHub } from "./round-record-hub";
 import { withinFetchTimeout } from "./time-limit";
 
-export type RoundsListStore = {
-  // 履歴の1ページ。条件と続きの起点(先頭のページはnull)と件数で取得した結果に、端末の列で削除済みのラウンドのIDを添えて返す。1ページごとにFETCH_TIMEOUT_MSで打ち切る。拒否することがある。画面の取得の hook が error にする。
+// 点数一覧の取得。
+export type HistoryLoading = {
+  // 履歴の1ページ。条件と続きの位置(先頭のページはnull)で取得した結果に、端末の列で削除済みのラウンドのIDを添えて返す。1ページごとにFETCH_TIMEOUT_MSで打ち切る(端末の記録の読み出しが止まる場合を含む)。
   loadList(
-    condition: HistoryCondition,
-    after: string | null,
-    size: number,
+    input: HistoryInput,
+    after: HistoryPageCursor | null,
   ): Promise<FetchResult<LoadedRoundsList>>;
   // 「チーム」「ユーザー」の選択肢を取得する。FETCH_TIMEOUT_MSで打ち切る。
   loadPeople(): Promise<FetchResult<HistoryPeople>>;
@@ -38,26 +39,20 @@ async function deletedIds(deps: Deps): Promise<Set<string>> {
 
 async function listDetail(
   deps: Deps,
-  condition: HistoryCondition,
-  after: string | null,
-  size: number,
+  input: HistoryInput,
+  after: HistoryPageCursor | null,
 ): Promise<FetchResult<LoadedRoundsList>> {
   const deleted = await deletedIds(deps);
-  const page = await deps.fetching.fetchRoundsList(condition, after, size);
+  const page = await deps.fetching.fetchRoundsList(input, after);
   if (page.status !== "ok") return page;
   return { status: "ok", data: { ...page.data, deleted } };
 }
 
-// 一覧の画面へ渡す、状態と変更の方法。
-export function createRoundsListStore(deps: Deps): RoundsListStore {
+export function createHistoryLoading(deps: Deps): HistoryLoading {
   const { clock, connectivity } = deps;
   return {
-    loadList: (condition, after, size) =>
-      withinFetchTimeout(
-        clock,
-        connectivity,
-        listDetail(deps, condition, after, size),
-      ),
+    loadList: (input, after) =>
+      withinFetchTimeout(clock, connectivity, listDetail(deps, input, after)),
     loadPeople: () => deps.fetching.fetchHistoryPeople(),
     readDeleted: () => deletedIds(deps),
   };

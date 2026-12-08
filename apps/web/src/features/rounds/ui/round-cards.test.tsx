@@ -5,41 +5,29 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import type { DistanceSubtotal } from "../domain/round-list";
+import { cardStages } from "./card-layout";
 import { DistanceCards, RoundCards, RoundCardsSkeleton } from "./round-cards";
-import {
-  distanceListItem,
-  roundListItem,
-  stubCardLayout,
-  WIDE_CARD_WIDTH,
-} from "./round-stores-test-helpers";
+import { distanceListItem, roundListItem } from "./round-stores-test-helpers";
 
 const roundsText = translatorFor("rounds");
 
-// jsdomは幅を測れないため、カードの幅は寸法のスタブで与える。
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// 距離一覧のセル数は、日付だけの左の塊に対して、245px以上で2、289px以上で3、333px以上で4になる(card-columns.test.tsの境界と同じ値)。
-// 所有者の名前の幅を取らないホームのカードで確かめる。
-const CELLS = { two: 260, three: 300, four: 340 };
-
-// availableがnullは、レイアウトのない状態(スタブを置かない)。
-function renderWith(available: number | null, children: ReactNode) {
-  if (available !== null) stubCardLayout(available);
+function renderWith(children: ReactNode) {
   render(children, { wrapper: IntlTestProvider });
   return screen.getByRole("listitem");
 }
 
 function renderRound(
   overrides: Parameters<typeof roundListItem>[0] = {},
-  available: number | null = WIDE_CARD_WIDTH,
+  origin: "home" | "history" = "home",
 ) {
   return renderWith(
-    available,
     <RoundCards
       rounds={[roundListItem(overrides)]}
-      origin="home"
+      origin={origin}
       onDelete={vi.fn()}
       onLeave={vi.fn()}
     />,
@@ -48,15 +36,35 @@ function renderRound(
 
 function renderDistance(
   overrides: Parameters<typeof distanceListItem>[0] = {},
-  available: number | null = WIDE_CARD_WIDTH,
 ) {
   return renderWith(
-    available,
     <DistanceCards distances={[distanceListItem(overrides)]} origin="home" />,
   );
 }
 
+type StripStages = (typeof cardStages)["home" | "history"];
+const CELL_COUNTS = [2, 3, 4] as const;
+
+// jsdomはスタイルシートを読まないため、各セルの段階のクラスから、セル数cの段階で出るセルの文字を求める。
+// `only`のクラスはそのセル数だけ、`from`のクラスはそのセル数以上で出す。
+function cellsAt(card: HTMLElement, stages: StripStages, cells: number) {
+  const strip = card.querySelector(
+    `[class="${`shrink-0 self-stretch ${stages.strip}`}"]`,
+  );
+  if (!strip) throw new Error("strip not found");
+  return Array.from(strip.querySelectorAll("span"))
+    .filter((element) => {
+      const name = element.className;
+      const only = CELL_COUNTS.find((c) => name.includes(stages.only[c]));
+      if (only !== undefined) return only === cells;
+      const from = CELL_COUNTS.find((c) => name.includes(stages.from[c]));
+      return from !== undefined && from <= cells;
+    })
+    .map((element) => element.textContent);
+}
+
 const metersOf = (card: HTMLElement) => card.textContent?.match(/\d+m/g) ?? [];
+const metersOfText = (text: string | null) => text?.match(/\d+m/)?.[0];
 const marked = (distance: number, total: number): DistanceSubtotal => ({
   distance,
   isMarked: true,
@@ -68,35 +76,73 @@ const many = (count: number) =>
   Array.from({ length: count }, (_, i) => marked(100 - i * 10, (i + 1) * 11));
 
 describe("RoundCards", () => {
-  it("距離が列の数以下なら全て表示し、列の数を超えるときだけ「+N」を出す(境界の両側)", () => {
+  it("距離が列の数以下なら全て出し、列の数を超えるときだけ「+N」を出す(境界の両側)", () => {
     // Given
     // When
-    const atLimit = renderRound({ distances: many(4) }, CELLS.four);
+    const card = renderRound({ distances: many(4) });
 
     // Then
-    expect(metersOf(atLimit)).toEqual(["100m", "90m", "80m", "70m"]);
-    expect(atLimit).not.toHaveTextContent("+");
+    expect(cellsAt(card, cardStages.home, 4).map(metersOfText)).toEqual([
+      "100m",
+      "90m",
+      "80m",
+      "70m",
+    ]);
+    expect(cellsAt(card, cardStages.home, 4).join("")).not.toContain("+");
   });
 
   it.each([
-    [CELLS.four, 5, ["100m", "90m", "80m"], 2],
-    [CELLS.four, 6, ["100m", "90m", "80m"], 3],
-    [CELLS.three, 5, ["100m", "90m"], 3],
-    [CELLS.two, 5, ["100m"], 4],
+    [4, 5, ["100m", "90m", "80m"], 2],
+    [4, 6, ["100m", "90m", "80m"], 3],
+    [3, 5, ["100m", "90m"], 3],
+    [2, 5, ["100m"], 4],
   ])(
-    "列の数に合う幅%spxで距離が%s個なら、(列の数-1)個の距離と、残りを示す「+N」を表示する",
-    (available, count, shown, rest) => {
+    "セル数%sの段階で距離が%s個なら、(セル数-1)個の距離と、残りを示す「+N」を出す",
+    (cells, count, shown, rest) => {
       // Given
       // When
-      const card = renderRound({ distances: many(count) }, available);
+      const card = renderRound({ distances: many(count) });
 
       // Then
-      expect(metersOf(card)).toEqual(shown);
-      expect(card).toHaveTextContent(
+      const texts = cellsAt(card, cardStages.home, cells);
+      expect(texts.slice(0, -1).map(metersOfText)).toEqual(shown);
+      expect(texts.at(-1)).toBe(
         roundsText("historyDistancesRest", { count: String(rest) }),
       );
     },
   );
+
+  it("点数一覧のカードは、所有者の名前の列を含む段階で距離一覧と所有者の列を出し、ホームは所有者の列の分だけ狭い段階で出す", () => {
+    // Given
+    const distances = many(2);
+
+    // When
+    const history = renderRound({ distances, ownerNames: ["佐藤"] }, "history");
+    const historyOwners =
+      within(history).getByText("佐藤").parentElement?.parentElement?.className;
+    const historyStrip = history.querySelector(
+      `[class*="${cardStages.history.strip}"]`,
+    );
+    cleanup();
+    const home = renderRound({ distances });
+    const homeStrip = home.querySelector(`[class*="${cardStages.home.strip}"]`);
+
+    // Then
+    expect(historyOwners).toContain(cardStages.owners);
+    expect(historyStrip).not.toBeNull();
+    expect(homeStrip).not.toBeNull();
+  });
+
+  it("距離のないラウンドは、距離一覧を置かない", () => {
+    // Given
+    // When
+    const card = renderRound({ distances: [], total: 0 });
+
+    // Then
+    expect(
+      card.querySelector(`[class*="${cardStages.home.strip}"]`),
+    ).toBeNull();
+  });
 
   it("フィールドの行はMarked/Unmarkedを距離に添え、距離のない無印は距離を表示しない", () => {
     // Given
@@ -129,7 +175,7 @@ describe("RoundCards", () => {
 
       // Then
       expect(card).not.toHaveTextContent(/marked/i);
-      expect(card).toHaveTextContent(`${meters(70)}${meters(50)}1122`);
+      expect(card).toHaveTextContent(`${meters(70)}11${meters(50)}22`);
     },
   );
 
@@ -151,23 +197,6 @@ describe("RoundCards", () => {
     expect(card).toHaveTextContent(
       roundsText(`bowTypeOption.${bowType as "recurve"}`),
     );
-  });
-
-  it("測定の前は、合計点・日付・ラウンド名だけを表示する", () => {
-    // Given
-    // レイアウトのないjsdomでは幅が測れず、測定値がnullになる。
-    const distances = [marked(70, 320), marked(50, 280)];
-
-    // When
-    const card = renderRound({ name: "午前練習", total: 600, distances }, null);
-
-    // Then
-    expect(card).toHaveTextContent("午前練習");
-    expect(card).toHaveTextContent("2026/09/15");
-    expect(card.textContent).toMatch(/600$/);
-    expect(card).not.toHaveTextContent(roundsText("formatOption.outdoor"));
-    expect(card).not.toHaveTextContent(roundsText("bowTypeOption.recurve"));
-    expect(metersOf(card)).toEqual([]);
   });
 
   it("自分が所有者のラウンドの行だけがメニューを持つ", () => {
@@ -255,7 +284,6 @@ describe("所有者の名前", () => {
     origin: "history" | "home",
     ownerNames: string[],
   ) {
-    stubCardLayout();
     render(
       unit === "round" ? (
         <RoundCards
@@ -381,19 +409,17 @@ describe("DistanceCards", () => {
     expect(outdoorCard).toHaveTextContent(meters(50));
   });
 
-  it("測定の前は、小計・日付・ラウンド名だけを表示する", () => {
+  it("距離の列は、距離単位の段階のクラスで出す", () => {
     // Given
-    const overrides = { name: "午前練習", distance: 30, total: 321 };
-
     // When
-    const card = renderDistance(overrides, null);
+    const card = renderDistance({ distance: 30 });
 
     // Then
-    expect(card).toHaveTextContent("午前練習");
-    expect(card).toHaveTextContent("2026/09/15");
-    expect(card.textContent).toMatch(/321$/);
-    expect(card).not.toHaveTextContent(roundsText("formatOption.outdoor"));
-    expect(metersOf(card)).toEqual([]);
+    expect(
+      within(card)
+        .getByText(meters(30))
+        .closest(`[class*="${cardStages.distance}"]`),
+    ).not.toBeNull();
   });
 
   it("メニューを持たない", () => {

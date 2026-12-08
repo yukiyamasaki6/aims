@@ -9,8 +9,8 @@ import {
   type ServerHistoryTeam,
 } from "../domain/history-people";
 import type {
-  HistoryCondition,
   HistoryDistanceRow,
+  HistoryInput,
 } from "../domain/history-view-state";
 import type { PresetRecord } from "../domain/preset";
 import { firstById } from "../domain/round-base";
@@ -18,7 +18,10 @@ import type {
   RoundExportDistance,
   RoundExportPage,
 } from "../domain/round-export";
-import type { ServerHistoryPage } from "../domain/round-list";
+import {
+  HISTORY_PAGE_SIZE,
+  type ServerHistoryPage,
+} from "../domain/round-list";
 import type { ServerRound } from "../domain/round-tables";
 import type { TargetFaceOption } from "../domain/target-face";
 import { failureOfResponses } from "./db-response-outcome";
@@ -46,77 +49,34 @@ function chunkIds(ids: readonly string[]): string[][] {
   return chunks;
 }
 
-// 履歴の関数の戻り値を、ページの形に写す。ラウンド単位は({ rounds: [{ id, name, date, format, bow_type, total, distances }], has_more })、距離単位は({ distances: [{ id, round_id, name, date, format, bow_type, distance, is_marked, total }], has_more })。
-function pageOfResponse(
-  data: unknown,
-  unit: HistoryCondition["unit"],
-): ServerHistoryPage {
-  if (unit === "distance") {
-    const body = data as {
-      distances: Extract<
-        ServerHistoryPage,
-        { distances: unknown }
-      >["distances"];
-      has_more: boolean;
-    };
-    return { distances: body.distances, hasMore: body.has_more };
-  }
-  const body = data as {
-    rounds: Extract<ServerHistoryPage, { rounds: unknown }>["rounds"];
-    has_more: boolean;
-  };
-  return { rounds: body.rounds, hasMore: body.has_more };
+// 履歴の関数の戻り値を、ページの形に写す。ラウンド単位は({ rounds: [{ id, name, date, format, bow_type, total, distances, owned, owner_names }], after })、距離単位は({ distances: [{ id, round_id, name, date, format, bow_type, distance, is_marked, total, owner_names }], after })。`after`は続きの位置(続きが無ければnull)。
+function pageOfResponse(data: unknown): ServerHistoryPage {
+  return data as ServerHistoryPage;
 }
 
-// 期間と得点の範囲の引数。通信量を抑えるため、指定があるものだけ送る。
-function rangeArgsOf(condition: HistoryCondition) {
-  return {
-    ...(condition.dateFrom !== null && { p_date_from: condition.dateFrom }),
-    ...(condition.dateTo !== null && { p_date_to: condition.dateTo }),
-    ...(condition.scoreMin !== null && { p_score_min: condition.scoreMin }),
-    ...(condition.scoreMax !== null && { p_score_max: condition.scoreMax }),
-  };
-}
-
-// 距離の行の引数の形(distance、arrows_per_end、target_face_id)。
+// 距離の行の引数の形(distance、target_face_id)。
 function distanceRowArgOf(row: HistoryDistanceRow) {
+  return { distance: row.distance, target_face_id: row.targetFaceId };
+}
+
+// 単位によらない条件の引数。一覧の取得と出力で共有する。期間は通信量を抑えるため、指定があるものだけ送る。
+// 利用者は、チームを選んでいないときは自分だけ、選んでいるときは選んだ利用者を送る。
+function commonArgsOf(input: HistoryInput, userId: string) {
   return {
-    distance: row.distance,
-    arrows_per_end: row.arrowsPerEnd,
-    target_face_id: row.targetFaceId,
+    p_owner_ids: input.teamId === null ? [userId] : input.ownerIds,
+    p_date_direction: input.dateDirection,
+    p_score_direction: input.scoreDirection,
+    p_format: input.format,
+    p_bow_type: input.bowType,
+    ...(input.dateFrom !== null && { p_date_from: input.dateFrom }),
+    ...(input.dateTo !== null && { p_date_to: input.dateTo }),
   };
 }
 
-// 距離の構成の引数。行が1つ以上のときだけ送る。
-function distancesArgOf(condition: HistoryCondition) {
-  if (condition.distances.length === 0) return {};
-  return { p_distances: condition.distances.map(distanceRowArgOf) };
-}
-
-// 距離単位の距離の行の引数。行があるときだけ送る。
-function distanceArgOf(condition: HistoryCondition) {
-  if (condition.distanceRow === null) return {};
-  return { p_distance: distanceRowArgOf(condition.distanceRow) };
-}
-
-// 所有者の引数。チームを選んでいないときは自分だけ、選んでいるときは選んだ利用者を送る。
-function ownerIdsArgOf(condition: HistoryCondition, userId: string) {
-  return {
-    p_owner_ids: condition.teamId === null ? [userId] : [...condition.ownerIds],
-  };
-}
-
-// 単位によらない条件の引数。一覧の取得と出力で共有する。
-function conditionArgsOf(condition: HistoryCondition, userId: string) {
-  return {
-    p_date_direction: condition.dateDirection,
-    p_score_direction: condition.scoreDirection,
-    p_format: condition.format,
-    p_bow_type: condition.bowType,
-    ...rangeArgsOf(condition),
-    ...distancesArgOf(condition),
-    ...ownerIdsArgOf(condition, userId),
-  };
+// ラウンド構成の引数。行が1つ以上のときだけ送る。
+function distancesArgOf(input: HistoryInput) {
+  if (input.distances.length === 0) return {};
+  return { p_distances: input.distances.map(distanceRowArgOf) };
 }
 
 // 出力の関数の戻り値の形。キーの繰り返しを避けて、項目、距離、矢を配列で受け取る。
@@ -313,40 +273,38 @@ export function createRoundQueries(
     },
     // 履歴の1ページ。条件の適用(絞り込み、並び、合計点・小計)とページの切り出しは、履歴の関数がサーバーで行う。ラウンド単位はrounds_list、距離単位はdistances_list。
     // 履歴の関数が呼び出し元の読める完了したラウンドを返すため、利用者で絞らない。
-    async roundsList({ condition, userId, after, size }) {
+    // ラウンド構成はラウンド単位のときだけ、距離の指定は距離単位のときだけ送る。
+    async roundsList({ input, userId, after }) {
       const args = {
-        ...conditionArgsOf(condition, userId),
-        p_after_id: after,
-        p_limit: size,
+        ...commonArgsOf(input, userId),
+        p_after: after,
+        p_limit: HISTORY_PAGE_SIZE,
       };
       const response =
-        condition.unit === "distance"
+        input.unit === "distance"
           ? await database.rpc("distances_list", {
               ...args,
-              ...distanceArgOf(condition),
+              ...(input.distanceRow !== null && {
+                p_distance: distanceRowArgOf(input.distanceRow),
+              }),
             })
-          : await database.rpc("rounds_list", args);
+          : await database.rpc("rounds_list", {
+              ...args,
+              ...distancesArgOf(input),
+            });
       const failure = failureOfResponses([response]);
       if (failure) return failure;
-      return {
-        status: "ok",
-        data: pageOfResponse(response.data, condition.unit),
-      };
+      return { status: "ok", data: pageOfResponse(response.data) };
     },
-    // 出力の1回分。ラウンド単位はrounds_export、距離単位はdistances_export。条件の適用と順は、出力の関数がサーバーで行う。
-    async exportPage({ condition, userId, ids, size }) {
-      const args = {
-        ...conditionArgsOf(condition, userId),
+    // 出力の1回分。条件の適用と順は、出力の関数(rounds_export)がサーバーで行う。
+    // 出力は常にラウンド単位で、距離単位の表示中は共通の条件だけで選ぶ(ラウンド構成も距離の指定も送らない。得点順はラウンドの合計点に適用する)。
+    async exportPage({ input, userId, ids, size }) {
+      const response = await database.rpc("rounds_export", {
+        ...commonArgsOf(input, userId),
+        ...(input.unit === "round" && distancesArgOf(input)),
         p_ids: ids === null ? null : [...ids],
         p_limit: size,
-      };
-      const response =
-        condition.unit === "distance"
-          ? await database.rpc("distances_export", {
-              ...args,
-              ...distanceArgOf(condition),
-            })
-          : await database.rpc("rounds_export", args);
+      });
       const failure = failureOfResponses([response]);
       if (failure) return failure;
       return { status: "ok", data: exportPageOf(response.data) };
@@ -357,20 +315,11 @@ export function createRoundQueries(
         table: "teams",
         columns: HISTORY_PEOPLE_SELECT,
       });
-      const self = await database.select({
-        table: "users",
-        columns: "name",
-        filters: [{ op: "eq", column: "id", value: userId }],
-        single: "maybe",
-      });
-      const failure = failureOfResponses([teams, self]);
+      const failure = failureOfResponses([teams]);
       if (failure) return failure;
       return {
         status: "ok",
-        data: historyPeopleOf(toHistoryTeams(teams.data), {
-          id: userId,
-          name: (self.data as { name: string | null } | null)?.name ?? null,
-        }),
+        data: historyPeopleOf(toHistoryTeams(teams.data), userId),
       };
     },
     // preset_roundsのRLSは公式と自分の行だけを見せる。クエリの絞りは同じ範囲を明示する。

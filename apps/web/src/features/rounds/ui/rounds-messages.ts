@@ -1,14 +1,9 @@
 import type { DistanceConfigError } from "../domain/distance-config";
-import type {
-  HistoryDistanceError,
-  HistoryRangeError,
-  HistorySortDirection,
-} from "../domain/history-view-state";
+import type { HistorySortDirection } from "../domain/history-view-state";
 import type { RoundConfigError } from "../domain/round-config";
 import type { BowTypeOption, FormatOption } from "../domain/round-constants";
 import { NAME_MAX_LENGTH } from "../domain/round-constants";
 import type { RoundMemberFailure } from "../domain/round-members";
-import type { PlacementOption } from "../domain/target-face";
 import type { PresetDialogError } from "./save-preset-dialog-state";
 
 // roundsの画面の文言(名前空間: rounds)。結果の種類ごとの文言は、種類の値をキーにした入れ子の表に置く。
@@ -29,18 +24,14 @@ export const roundsMessages = {
     exportAction: "CSV出力",
     exportDescription: "該当する記録をダウンロードします。",
     exportRun: "CSVで出力",
-    exportProgress: "出力（{percent}%）",
-    exportComplete: "出力が完了しました。",
     exportEmpty: "該当する記録がありません。",
     exportFailed: "出力に失敗しました。",
     historyEmpty: "該当するラウンドがありません",
-    historyEnd: "該当するラウンドは以上です",
-    historyEndDistance: "該当する距離は以上です",
+    historyEnd: "以上です",
     historyFilterTitle: "フィルター",
     // 一覧の表示領域の最上部の、適用中の条件のタグ。
     historyTagUnit: "距離表示",
     historyTagRange: "{from}~{to}",
-    historyTagScore: "{score}点",
     historyTagRemove: "条件を外す",
     historyControlsApply: "検索",
     historyUnitLabel: "表示単位",
@@ -60,14 +51,7 @@ export const roundsMessages = {
     historyControlsReset: "リセット",
     historyFilterDateFrom: "開始日",
     historyFilterDateTo: "終了日",
-    historyFilterScoreMin: "最低点",
-    historyFilterScoreMax: "最高点",
-    historyRangeError: {
-      dateInvalid: "日付を正しく入力してください",
-      dateOrder: "開始日は終了日以前にしてください",
-      scoreInvalid: "点数は0以上の整数で入力してください",
-      scoreOrder: "下限は上限以下にしてください",
-    } satisfies Record<HistoryRangeError, string>,
+    historyFilterDateOrderError: "開始日は終了日以前にしてください",
     historyFilterTeam: "チーム",
     historyFilterUser: "ユーザー",
     historyFilterOwnersError: "ユーザーを選択してください",
@@ -77,15 +61,11 @@ export const roundsMessages = {
     historyFilterDistances: "ラウンド構成",
     historyFilterDistanceGroup: "距離構成",
     historyFilterDistance: "距離(m)",
-    historyFilterArrowsPerEnd: "射数/エンド",
     historyFilterTarget: "的",
     historyFilterDistanceSelect: "距離を選択",
     historyDistanceAdd: "追加",
     historyDistanceDecide: "決定",
-    historyDistanceError: {
-      distanceInvalid: "距離は1〜100の整数で入力してください",
-      arrowsPerEndInvalid: "射数/エンドは1〜12の整数で入力してください",
-    } satisfies Record<HistoryDistanceError, string>,
+    historyDistanceError: "距離は1〜100の整数で入力してください",
     // 点数カードの中央で、表示しきれない距離の数。
     historyDistancesRest: "+{count}",
     historyDistanceMarked: "{distance}m",
@@ -191,7 +171,6 @@ export const roundsMessages = {
     distanceMarked: "Marked",
     distanceUnmarked: "Unmarked",
     distanceEnds: "{arrowsPerEnd}射×{totalEnds}エンド",
-    distanceArrowsPerEnd: "{arrowsPerEnd}射",
     distanceConfigError: {
       required: "距離を入力してください。",
       notPositiveInteger: "1以上の整数を入力してください。",
@@ -203,21 +182,6 @@ export const roundsMessages = {
     targetFaceName: "的",
     targetFaceMissing: "的データを取得できません",
     targetFaceSize: "{size}cm",
-    targetFaceTrigger: "{name}（タップで変更）",
-    targetFaceTriggerLocked: "{name}（スコア記録済みのため変更不可）",
-    targetFaceTriggerMissing: "的データを取得できません（タップで変更）",
-    targetFaceDescription:
-      "{format}、{size}cm、{bowTypes}、{scoring}、{placement}",
-    targetFaceBowTypeSeparator: "・",
-    targetFaceScoreRange: "{min}〜{max}点",
-    targetFaceHasX: "Xあり",
-    targetFaceTenRadius: "10点半径{radius}cm",
-    targetFaceScoringSeparator: "、",
-    targetFacePlacement: {
-      single: "単一",
-      triangle: "三角三つ目",
-      vertical: "縦三つ目",
-    } satisfies Record<PlacementOption, string>,
     targetFaceFilterNone: "指定なし",
     // スコア入力
     keypadClose: "テンキーを閉じる",

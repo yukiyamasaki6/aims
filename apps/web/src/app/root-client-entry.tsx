@@ -33,6 +33,7 @@ import { createUpdateActivation } from "@/features/offline-pwa/application/updat
 import { createBrowserServiceWorker } from "@/features/offline-pwa/infrastructure/browser-service-worker";
 import { SwUpdateActivator } from "@/features/offline-pwa/ui/sw-update-activator";
 import { createContentFetcher } from "@/features/rounds/application/content-fetcher";
+import { createHistoryLoading } from "@/features/rounds/application/history-loading";
 import { createHistoryPagesMemory } from "@/features/rounds/application/history-pages-memory";
 import { createOpSender } from "@/features/rounds/application/op-sender";
 import { createOperationSending } from "@/features/rounds/application/operation-sending";
@@ -49,7 +50,6 @@ import { createRoundRecordHub } from "@/features/rounds/application/round-record
 import { createRoundStart } from "@/features/rounds/application/round-start";
 import { createRoundSync } from "@/features/rounds/application/round-sync";
 import { createRoundWindow } from "@/features/rounds/application/round-window";
-import { createRoundsListStore } from "@/features/rounds/application/rounds-list-store";
 import { whenOnline } from "@/features/rounds/application/when-online";
 import { SHORT_WAIT_MS } from "@/features/rounds/domain/fetch-wait";
 import type { RoundBaseRecord } from "@/features/rounds/domain/round-base";
@@ -72,7 +72,6 @@ import { createRoundQueries } from "@/features/rounds/infrastructure/round-queri
 import type { RoundsDbSchema } from "@/features/rounds/infrastructure/rounds-db-schema";
 import {
   RoundProceduresProvider,
-  RoundsListStoreProvider,
   RoundWindowProvider,
 } from "@/features/rounds/ui/rounds-context";
 import { createTeamCommands } from "@/features/teams/application/team-commands";
@@ -184,7 +183,7 @@ function composeMembers(
   });
 }
 
-// 窓口(手続きと、一覧、詳細の窓口)。
+// 窓口を通さない手続き。
 function composeStores(inputs: Inputs, records: Records) {
   const { identityStore, connectivity, clock, database, pageNavigation } =
     inputs;
@@ -221,15 +220,15 @@ function composeStores(inputs: Inputs, records: Records) {
       recordUserId: hub.userId,
       // 参照を安定させるため、1度だけ作る。
       whenOnline: whenOnline.bind(null, connectivity),
+      historyLoading: createHistoryLoading({
+        hub,
+        fetching,
+        clock,
+        connectivity,
+      }),
       historyViewMemory: createBrowserHistoryViewMemory(identityStore),
       historyPagesMemory,
     },
-    listStore: createRoundsListStore({
-      hub,
-      fetching,
-      clock,
-      connectivity,
-    }),
   };
 }
 
@@ -368,28 +367,26 @@ export function RootClientEntry({ children }: { children: ReactNode }) {
   return (
     <NextIntlClientProvider {...intlConfig}>
       <RoundWindowProvider roundWindow={app.roundWindow}>
-        <RoundsListStoreProvider store={app.listStore}>
-          <RoundProceduresProvider procedures={app.procedures}>
-            <SessionProvider session={app.session}>
-              <AccountProceduresProvider procedures={app.account}>
-                <SwUpdateActivator activation={app.swUpdate} />
-                <NoticeBanner
-                  notices={notices}
-                  closedStore={app.closedNoticeStore}
+        <RoundProceduresProvider procedures={app.procedures}>
+          <SessionProvider session={app.session}>
+            <AccountProceduresProvider procedures={app.account}>
+              <SwUpdateActivator activation={app.swUpdate} />
+              <NoticeBanner
+                notices={notices}
+                closedStore={app.closedNoticeStore}
+              >
+                <TeamCommandsProvider
+                  commands={app.teamCommands}
+                  whenOnline={app.procedures.whenOnline}
                 >
-                  <TeamCommandsProvider
-                    commands={app.teamCommands}
-                    whenOnline={app.procedures.whenOnline}
-                  >
-                    <AppLinkProvider follow={app.swUpdate.follow}>
-                      {children}
-                    </AppLinkProvider>
-                  </TeamCommandsProvider>
-                </NoticeBanner>
-              </AccountProceduresProvider>
-            </SessionProvider>
-          </RoundProceduresProvider>
-        </RoundsListStoreProvider>
+                  <AppLinkProvider follow={app.swUpdate.follow}>
+                    {children}
+                  </AppLinkProvider>
+                </TeamCommandsProvider>
+              </NoticeBanner>
+            </AccountProceduresProvider>
+          </SessionProvider>
+        </RoundProceduresProvider>
       </RoundWindowProvider>
     </NextIntlClientProvider>
   );

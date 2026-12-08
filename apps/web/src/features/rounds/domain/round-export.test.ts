@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { HistoryUnit } from "./history-view-state";
 import {
   type RoundExportItem,
   roundExportHeaderOf,
@@ -29,15 +28,14 @@ const FACE_80 = seedTargetFace("A2");
 
 type Faces = ReturnType<typeof seedTargetFaces>;
 
-// 既定はラウンド単位で、番号は1、的はシードの全ての的。
+// 既定は番号が1、的はシードの全ての的。
 function rowsTextOf(
   item: RoundExportItem,
-  options: { unit?: HistoryUnit; roundNumber?: number; faces?: Faces } = {},
+  options: { roundNumber?: number; faces?: Faces } = {},
 ) {
   const faces = options.faces ?? seedTargetFaces();
   return roundExportItemCsvOf({
     item,
-    unit: options.unit ?? "round",
     roundNumber: options.roundNumber ?? 1,
     targetFaces: new Map(faces.map((face) => [face.id, face])),
   });
@@ -224,26 +222,6 @@ describe("roundExportItemCsvOf", () => {
       // Then
       expect(rows).toEqual([
         ["1", "2026-11-20", "午前練習", "outdoor", "recurve", ...expected],
-      ]);
-    });
-
-    it("距離単位はround_totalを空欄にし、distance_numberは項目の値を出して、distance_totalをその距離の矢の和にする", () => {
-      // Given
-      const item = exportItem("round-1", {
-        distances: [
-          exportDistance(2, { distance: 50, shots: exportEnd(1, ["10", "9"]) }),
-        ],
-      });
-
-      // When
-      const rows = rowsOf(item, { unit: "distance" });
-
-      // Then
-      expect(
-        columnsOf(rows, "round_total", "distance_number", "distance_total"),
-      ).toEqual([
-        ["", "2", "19"],
-        ["", "2", "19"],
       ]);
     });
 

@@ -1,11 +1,12 @@
 import type { FetchResult } from "../domain/fetch-status";
 import type { HistoryPeople } from "../domain/history-people";
-import type { HistoryCondition } from "../domain/history-view-state";
+import type { HistoryInput } from "../domain/history-view-state";
 import { type PresetRecord, type Presets, presetsOf } from "../domain/preset";
 import type { QueryOutcome } from "../domain/query-outcome";
 import type { RoundBaseRecord } from "../domain/round-base";
 import type { RoundExportPage } from "../domain/round-export";
 import {
+  type HistoryPageCursor,
   type RoundsPage,
   roundsPageOf,
   type ServerHistoryPage,
@@ -22,15 +23,14 @@ export type RoundDetailsData = {
 
 // 履歴の1ページの問い合わせ。
 type RoundsListRequest = {
-  condition: HistoryCondition;
+  input: HistoryInput;
   userId: string;
-  after: string | null;
-  size: number;
+  after: HistoryPageCursor | null;
 };
 
 // 出力の1回分の問い合わせ。
 type ExportPageRequest = {
-  condition: HistoryCondition;
+  input: HistoryInput;
   userId: string;
   ids: readonly string[] | null;
   size: number;
@@ -58,7 +58,7 @@ export type RoundQueries = {
   presets(userId: string): Promise<QueryOutcome<PresetRecord[]>>;
   // `userId`が所属するチームとそのメンバーを、点数一覧の「チーム」「ユーザー」の選択肢として得る。
   historyPeople(userId: string): Promise<QueryOutcome<HistoryPeople>>;
-  // 完了と記録された削除されていないラウンド(条件の単位が距離なら、その距離)を、条件で絞り並べた1ページとして得る。`after`は続きの起点のID(先頭のページはnull。距離単位では距離のID)、`size`は件数。
+  // 完了と記録された削除されていないラウンド(条件の単位が距離なら、その距離)を、条件で絞り並べた1ページ(HISTORY_PAGE_SIZE件)として得る。`after`は前のページが返した続きの位置(先頭のページはnull)。
   roundsList(
     request: RoundsListRequest,
   ): Promise<QueryOutcome<ServerHistoryPage>>;
@@ -155,14 +155,13 @@ export function createRoundFetching(deps: {
     return { status: "ok", data: { rounds, userId } };
   }
 
-  // 履歴の1ページを、条件と続きの起点と件数で取得する。
+  // 履歴の1ページを、条件と続きの位置で取得する。
   async function fetchRoundsList(
-    condition: HistoryCondition,
-    after: string | null,
-    size: number,
+    input: HistoryInput,
+    after: HistoryPageCursor | null,
   ): Promise<FetchResult<RoundsPage>> {
     const result = await content.fetchContent((session) =>
-      queries.roundsList({ condition, userId: session.userId, after, size }),
+      queries.roundsList({ input, userId: session.userId, after }),
     );
     if (result.status !== "ok") return result;
     return { status: "ok", data: roundsPageOf(result.data) };
@@ -177,12 +176,12 @@ export function createRoundFetching(deps: {
 
   // 出力の1回分を取得する。
   function fetchExportPage(
-    condition: HistoryCondition,
+    input: HistoryInput,
     ids: readonly string[] | null,
     size: number,
   ): Promise<FetchResult<RoundExportPage>> {
     return content.fetchContent((session) =>
-      queries.exportPage({ condition, userId: session.userId, ids, size }),
+      queries.exportPage({ input, userId: session.userId, ids, size }),
     );
   }
 

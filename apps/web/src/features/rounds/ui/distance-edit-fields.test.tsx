@@ -11,7 +11,6 @@ import { seedTargetFace } from "../domain/target-face-test-helpers";
 import { DistanceEditFields } from "./distance-edit-fields";
 import { createFakeRoundProcedures } from "./round-stores-test-helpers";
 import { RoundProceduresProvider } from "./rounds-context";
-import { targetFaceDescription } from "./target-face-label-test-helpers";
 
 const roundsText = translatorFor("rounds");
 
@@ -21,46 +20,12 @@ const targetFaceIndoorCompound = seedTargetFace("B2");
 
 const targetFaces = [targetFaceOutdoorRecurve, targetFaceIndoorCompound];
 
-const OUTDOOR_DESCRIPTION = targetFaceDescription({
-  format: "outdoor",
-  size: 122,
-  bowTypes: ["recurve", "compound", "barebow"],
-  minScore: 1,
-  maxScore: 10,
-  hasX: true,
-  tenRadius: 6.1,
-  placement: "single",
-});
-
-// 同じサイズの単一、三角三つ目、縦三つ目の公式の的と、その説明。
+// 同じサイズの単一、三角三つ目、縦三つ目の公式の的。
 const sameSizeFaces = [
   seedTargetFace("A4"),
   seedTargetFace("A5"),
   seedTargetFace("A6"),
 ];
-const SAME_SIZE_ATTRIBUTES = {
-  format: "indoor",
-  size: 60,
-  bowTypes: ["recurve", "barebow"],
-  maxScore: 10,
-  hasX: false,
-  tenRadius: 3,
-} as const;
-const SINGLE_DESCRIPTION = targetFaceDescription({
-  ...SAME_SIZE_ATTRIBUTES,
-  minScore: 1,
-  placement: "single",
-});
-const TRIANGLE_DESCRIPTION = targetFaceDescription({
-  ...SAME_SIZE_ATTRIBUTES,
-  minScore: 6,
-  placement: "triangle",
-});
-const VERTICAL_DESCRIPTION = targetFaceDescription({
-  ...SAME_SIZE_ATTRIBUTES,
-  minScore: 6,
-  placement: "vertical",
-});
 
 const baseDistance: Distance = {
   id: "distance-1",
@@ -185,7 +150,7 @@ describe("DistanceEditFields", () => {
     });
 
     describe("スコアが未記録の場合", () => {
-      it("的の選択中ボタンの名前は、的の説明に変更の案内を添えたものになる", () => {
+      it("的の選択中ボタンの名前は、固定の「的」になる", () => {
         // Given
 
         // When
@@ -194,9 +159,7 @@ describe("DistanceEditFields", () => {
         // Then
         expect(
           screen.getByTestId("target-face-picker-trigger"),
-        ).toHaveAccessibleName(
-          roundsText("targetFaceTrigger", { name: OUTDOOR_DESCRIPTION }),
-        );
+        ).toHaveAccessibleName(roundsText("targetFaceName"));
       });
     });
 
@@ -254,35 +217,6 @@ describe("DistanceEditFields", () => {
         // Then
         expect(screen.queryByRole("alert")).not.toBeInTheDocument();
       });
-
-      it("的の選択中ボタンの名前は、的の説明に変更不可の理由を添えたものになる", () => {
-        // Given
-        // When
-        setup({ shots: recordedShots });
-
-        // Then
-        expect(
-          screen.getByTestId("target-face-picker-trigger"),
-        ).toHaveAccessibleName(
-          roundsText("targetFaceTriggerLocked", { name: OUTDOOR_DESCRIPTION }),
-        );
-      });
-
-      it("選択中の的が存在しなければ、ラベルは「的（スコア記録済みのため変更不可）」になる", () => {
-        // Given
-        // When
-        setup({
-          shots: recordedShots,
-          distance: { ...baseDistance, target_face_id: "unknown-face" },
-        });
-
-        // Then
-        expect(
-          screen.getByLabelText(
-            roundsText("targetFaceTriggerLocked", { name: "的" }),
-          ),
-        ).toBeInTheDocument();
-      });
     });
 
     describe("選択中の的が一覧に存在しない場合", () => {
@@ -290,15 +224,13 @@ describe("DistanceEditFields", () => {
         distance: { ...baseDistance, target_face_id: "unknown-face" },
       };
 
-      it("選択中の的が一覧に無ければ、トリガーは「的データを取得できません」の表示とラベルになり、操作不可にならない", () => {
+      it("選択中の的が一覧に無ければ、トリガーは「的データを取得できません」の表示になり、操作不可にならない", () => {
         // Given
         // When
         setup(props);
 
         // Then
-        const trigger = screen.getByLabelText(
-          roundsText("targetFaceTriggerMissing"),
-        );
+        const trigger = screen.getByTestId("target-face-picker-trigger");
         expect(trigger).toHaveTextContent(roundsText("targetFaceMissing"));
         expect(trigger).not.toHaveAttribute("aria-disabled");
       });
@@ -309,9 +241,7 @@ describe("DistanceEditFields", () => {
         setup(props);
 
         // When
-        await user.click(
-          screen.getByLabelText(roundsText("targetFaceTriggerMissing")),
-        );
+        await user.click(screen.getByTestId("target-face-picker-trigger"));
 
         // Then
         expect(
@@ -328,9 +258,7 @@ describe("DistanceEditFields", () => {
 
         // Then
         expect(
-          screen.getByLabelText(
-            roundsText("targetFaceTriggerLocked", { name: "的" }),
-          ),
+          screen.getByTestId("target-face-picker-trigger"),
         ).toHaveAttribute("aria-disabled", "true");
       });
     });
@@ -1239,25 +1167,6 @@ describe("DistanceEditFields", () => {
         ).not.toBeInTheDocument();
       });
 
-      it("的を選ぶと、選択中のボタンの名前が選んだ的の説明に変わる", async () => {
-        // Given
-        const user = userEvent.setup();
-        setup(sameSizeProps);
-        await user.click(screen.getByTestId("target-face-picker-trigger"));
-
-        // When
-        await user.click(
-          screen.getByTestId(`target-face-option-${sameSizeFaces[1].id}`),
-        );
-
-        // Then
-        expect(
-          screen.getByTestId("target-face-picker-trigger"),
-        ).toHaveAccessibleName(
-          roundsText("targetFaceTrigger", { name: TRIANGLE_DESCRIPTION }),
-        );
-      });
-
       it("的を選んで保存すると、選んだ的で同期操作を登録する", async () => {
         // Given
         const user = userEvent.setup();
@@ -1298,7 +1207,7 @@ describe("DistanceEditFields", () => {
     });
 
     describe("一覧の並べ方", () => {
-      it("一覧は、的の説明を名前に持つ候補を渡された順に並べ、選択中の的を押された状態で示す", async () => {
+      it("一覧は、候補を渡された順に並べ、選択中の的を押された状態で示す", async () => {
         // Given
         const user = userEvent.setup();
         setup(sameSizeProps);
@@ -1308,10 +1217,9 @@ describe("DistanceEditFields", () => {
 
         // Then
         const items = screen.getAllByTestId(/^target-face-option-/);
-        expect(items).toHaveLength(3);
-        expect(items[0]).toHaveAccessibleName(SINGLE_DESCRIPTION);
-        expect(items[1]).toHaveAccessibleName(TRIANGLE_DESCRIPTION);
-        expect(items[2]).toHaveAccessibleName(VERTICAL_DESCRIPTION);
+        expect(items.map((item) => item.dataset.testid)).toEqual(
+          sameSizeFaces.map((face) => `target-face-option-${face.id}`),
+        );
         for (const item of items) {
           expect(item.tagName).toBe("BUTTON");
         }

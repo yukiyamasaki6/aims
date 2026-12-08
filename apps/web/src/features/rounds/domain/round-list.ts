@@ -1,4 +1,4 @@
-import type { Tables } from "@/types/supabase";
+import type { Json, Tables } from "@/types/supabase";
 import type { RecordSnapshot } from "./round-record";
 import { isRoundInProgress } from "./round-retention";
 import { deriveRoundState } from "./round-view";
@@ -42,10 +42,16 @@ type ServerRoundSummary = Pick<
   owner_names: string[];
 };
 
-// 履歴の関数が返す1ページ。続きがあるかを添える。
+// 点数一覧の1ページの件数。
+export const HISTORY_PAGE_SIZE = 50;
+
+// 続きの位置。履歴の関数が返した最後の行の並びの値で、端末は中身を読まずに、続きの取得でそのまま送り返す。続きが無ければnull。
+export type HistoryPageCursor = Json;
+
+// 履歴の関数が返す1ページ。
 type ServerRoundsPage = {
   rounds: ServerRoundSummary[];
-  hasMore: boolean;
+  after: HistoryPageCursor | null;
 };
 
 // 距離単位の履歴の関数(distances_list)が返す1件。距離のID、属するラウンドのID・名前・実施日・種別・弓種、距離、無印か、小計、所有者の名前。行の列は生成型(distances、rounds)から導き、小計と所有者の名前だけを足す。
@@ -61,7 +67,7 @@ type ServerDistanceSummary = Pick<
 // 距離単位の履歴の関数が返す1ページ。
 type ServerDistancesPage = {
   distances: ServerDistanceSummary[];
-  hasMore: boolean;
+  after: HistoryPageCursor | null;
 };
 
 // 履歴の取得の1ページ。単位がラウンドなら`rounds`、距離なら`distances`を持つ。
@@ -104,11 +110,11 @@ export type LocalRoundsList = {
   inProgress: RoundListItem[];
 };
 
-// 1ページの材料。items はサーバーが返した順(端末の列は重ねていない。入力中も含む)、hasMore は続きの有無、after は続きの起点(返した最後のラウンドのID。除外の前の行)。
+// 1ページの材料。items はサーバーが返した順(端末の列は重ねていない。入力中も含む)、hasMore は続きの有無、after は続きの位置(続きが無ければnull)。
 export type RoundsPage = {
   items: HistoryListItem[];
   hasMore: boolean;
-  after: string | null;
+  after: HistoryPageCursor | null;
 };
 
 // 一覧の材料。ページを連結した結果に、端末の列で削除済みのID(ページごとの取得時の和)を添える。
@@ -151,13 +157,13 @@ function distanceListItemOf(summary: ServerDistanceSummary): DistanceListItem {
   };
 }
 
-// 履歴の関数が返した1ページを、材料の1ページにする。続きの起点は、返した最後の項目のID(距離単位では距離のID)。
+// 履歴の関数が返した1ページを、材料の1ページにする。
 export function roundsPageOf(page: ServerHistoryPage): RoundsPage {
   const items =
     "distances" in page
       ? page.distances.map(distanceListItemOf)
       : page.rounds.map(roundListItemOf);
-  return { items, hasMore: page.hasMore, after: items.at(-1)?.id ?? null };
+  return { items, hasMore: page.after !== null, after: page.after };
 }
 
 // 取得済みの一覧に次のページを連結する。IDが重なる項目は先の方を残す(他の端末での変更で境界がずれても、同じラウンドを2回出さない)。削除済みIDは和をとり、続きの有無と起点は次のページのものにする。
@@ -175,19 +181,6 @@ export function appendRoundsList(
     hasMore: next.hasMore,
     after: next.after,
   };
-}
-
-const HISTORY_PAGE_SIZE_MIN = 10;
-const HISTORY_PAGE_SIZE_MAX = 50;
-
-// 1ページの件数。画面の高さで2画面分を埋める件数(画面の高さ ÷ 1件分の高さ × 2 の切り上げ)を、下限と上限に収める。1件分の高さが測れない(0以下)ときは下限にする。
-export function historyPageSizeOf(
-  viewportHeight: number,
-  itemHeight: number,
-): number {
-  if (!(itemHeight > 0) || !(viewportHeight > 0)) return HISTORY_PAGE_SIZE_MIN;
-  const fill = Math.ceil((viewportHeight / itemHeight) * 2);
-  return Math.min(HISTORY_PAGE_SIZE_MAX, Math.max(HISTORY_PAGE_SIZE_MIN, fill));
 }
 
 // 列のIDで引く材料を、ラウンドIDで引く材料に写す。

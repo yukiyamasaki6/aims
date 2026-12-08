@@ -3,16 +3,16 @@ import { createFakeSessionReader } from "@/features/auth/application/session-rea
 import type { FetchResult } from "../domain/fetch-status";
 import { FETCH_TIMEOUT_MS } from "../domain/fetch-wait";
 import {
-  DEFAULT_HISTORY_CONDITION,
-  type HistoryCondition,
+  DEFAULT_HISTORY_INPUT,
+  type HistoryInput,
 } from "../domain/history-view-state";
 import type { RoundsPage } from "../domain/round-list";
 import { roundCreated } from "../domain/round-op-test-helpers";
 import { roundStreamId } from "../domain/sync-events";
 import { createContentFetcher } from "./content-fetcher";
+import { createHistoryLoading } from "./history-loading";
 import { createRoundFetching, type RoundQueries } from "./round-fetching";
 import { createTestRounds } from "./round-record-test-helpers";
-import { createRoundsListStore } from "./rounds-list-store";
 
 // 一覧の取得(ラウンドの取得の手続きの差し込み口)を差し替えて、先頭のページを読み込む。
 function loadListWith(
@@ -20,7 +20,7 @@ function loadListWith(
   fetchList: () => Promise<FetchResult<RoundsPage>>,
 ) {
   tab.fetching.fetchRoundsList.mockImplementation(fetchList);
-  return tab.list.loadList(DEFAULT_HISTORY_CONDITION, null, 10);
+  return tab.list.loadList(DEFAULT_HISTORY_INPUT, null);
 }
 
 const page: RoundsPage = {
@@ -39,13 +39,13 @@ const page: RoundsPage = {
     },
   ],
   hasMore: true,
-  after: "round-1",
+  after: { id: "round-1" },
 };
 
 describe("loadList", () => {
   const ok = async () => ({ status: "ok", data: page }) as const;
 
-  it("ページの取得が成功したら、ページ(項目、続きの有無、起点)と、端末の列で削除済みのラウンドのIDを返す", async () => {
+  it("ページの取得が成功したら、ページ(項目、続きの有無、続きの位置)と、端末の列で削除済みのラウンドのIDを返す", async () => {
     // Given
     const tab = createTestRounds();
     await tab.hub.ready();
@@ -65,35 +65,23 @@ describe("loadList", () => {
     });
   });
 
-  it("条件(期間と得点の範囲を含む)、続きの起点、件数を、ページの取得へそのまま渡す", async () => {
+  it("条件と続きの位置を、ページの取得へそのまま渡す", async () => {
     // Given
     const tab = createTestRounds();
     tab.fetching.fetchRoundsList.mockImplementation(ok);
-    const condition: HistoryCondition = {
-      unit: "round",
-      dateDirection: "desc",
+    const input: HistoryInput = {
+      ...DEFAULT_HISTORY_INPUT,
       scoreDirection: "asc",
       format: "indoor",
-      bowType: "compound",
       dateFrom: "2026-05-01",
-      dateTo: "2026-05-31",
-      scoreMin: 0,
-      scoreMax: 600,
-      distances: [],
-      distanceRow: null,
-      teamId: null,
-      ownerIds: [],
     };
+    const after = { v1: 1, v2: 2, created_at: "t", id: "round-9" };
 
     // When
-    await tab.list.loadList(condition, "round-9", 25);
+    await tab.list.loadList(input, after);
 
     // Then
-    expect(tab.fetching.fetchRoundsList).toHaveBeenCalledWith(
-      condition,
-      "round-9",
-      25,
-    );
+    expect(tab.fetching.fetchRoundsList).toHaveBeenCalledWith(input, after);
   });
 
   it("一覧を読み込んでも、一括の取得は起こさず、一括の取得を待たない(時計を進めずに解決する)", async () => {
@@ -196,7 +184,7 @@ describe("readDeleted", () => {
 });
 
 describe("loadPeople", () => {
-  // 選択肢の問い合わせが終わらない一覧の窓口。取得の手続きは実物を使う。
+  // 選択肢の問い合わせが終わらない点数一覧の取得。取得の手続きは実物を使う。
   async function pendingPeople() {
     const tab = createTestRounds();
     await tab.hub.ready();
@@ -214,7 +202,7 @@ describe("loadPeople", () => {
       // 選択肢の取得は、参照データの保存を使わない。
       snapshots: {} as Parameters<typeof createRoundFetching>[0]["snapshots"],
     });
-    const list = createRoundsListStore({
+    const list = createHistoryLoading({
       hub: tab.hub,
       fetching,
       clock: tab.clock,

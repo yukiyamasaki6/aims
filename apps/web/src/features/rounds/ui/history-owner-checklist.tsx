@@ -7,6 +7,7 @@ import {
   type HistoryPeople,
   type HistoryTeam,
   memberIdsOf,
+  selfNameOf,
   toggleOwner,
 } from "../domain/history-people";
 import { NullableSelect } from "./nullable-select";
@@ -134,7 +135,7 @@ function HistoryUserField({
   );
 }
 
-// 点数一覧の「チーム」「ユーザー」の欄。チームは指定なしと所属するチームの1つだけを選べる。選択肢を取得し終えていて、自分のユーザー名が設定されているときだけ、2つの欄を出す(名前を決めていない利用者はチームに所属できない)。
+// 点数一覧の「チーム」「ユーザー」の欄。チームは指定なしと所属するチームの1つだけを選べる。選択肢を取得し終えていて、所属するチームがあるときだけ、2つの欄を出す。
 export function HistoryOwnerFields({
   people,
   teamId,
@@ -149,7 +150,8 @@ export function HistoryOwnerFields({
   onChange: (change: { teamId: string | null; ownerIds: string[] }) => void;
 }) {
   const t = useTranslations("rounds");
-  if (people === null || people.selfName === null) return null;
+  const selfName = people && selfNameOf(people);
+  if (people === null || selfName === null) return null;
   const team = people.teams.find((candidate) => candidate.id === teamId);
   return (
     <div
@@ -173,9 +175,8 @@ export function HistoryOwnerFields({
         testId="history-filter-team"
       />
       <HistoryUserField
-        key={team?.id ?? "none"}
         team={team ?? null}
-        selfName={people.selfName}
+        selfName={selfName}
         ownerIds={ownerIds}
         error={error}
         onChange={(ids) =>

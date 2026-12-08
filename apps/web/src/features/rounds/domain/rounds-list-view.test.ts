@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FetchView } from "./fetch-status";
-import { DEFAULT_HISTORY_CONDITION } from "./history-view-state";
+import { DEFAULT_HISTORY_INPUT } from "./history-view-state";
 import type {
   DistanceListItem,
   HistoryListItem,
@@ -125,7 +125,7 @@ describe("historyView", () => {
       loaded({ items }),
       empty,
       new Set(),
-      DEFAULT_HISTORY_CONDITION,
+      DEFAULT_HISTORY_INPUT,
     );
 
     // Then
@@ -142,7 +142,7 @@ describe("historyView", () => {
       loaded({ items: [item("a"), item("p1")] }),
       local,
       new Set(),
-      DEFAULT_HISTORY_CONDITION,
+      DEFAULT_HISTORY_INPUT,
     );
 
     // Then
@@ -160,7 +160,7 @@ describe("historyView", () => {
       }),
       empty,
       new Set(["c"]),
-      DEFAULT_HISTORY_CONDITION,
+      DEFAULT_HISTORY_INPUT,
     );
 
     // Then
@@ -173,17 +173,12 @@ describe("historyView", () => {
     const withoutMore = loaded({ items: [item("a")], hasMore: false });
 
     // When
-    const more = historyView(
-      withMore,
-      empty,
-      new Set(),
-      DEFAULT_HISTORY_CONDITION,
-    );
+    const more = historyView(withMore, empty, new Set(), DEFAULT_HISTORY_INPUT);
     const last = historyView(
       withoutMore,
       empty,
       new Set(),
-      DEFAULT_HISTORY_CONDITION,
+      DEFAULT_HISTORY_INPUT,
     );
 
     // Then
@@ -208,7 +203,7 @@ describe("historyView", () => {
       loaded({ items, deleted: new Set(["r-deleted"]) }),
       local,
       new Set(["r-removed"]),
-      DEFAULT_HISTORY_CONDITION,
+      DEFAULT_HISTORY_INPUT,
     );
 
     // Then
@@ -224,7 +219,7 @@ describe("historyView", () => {
       loaded({ items: [distanceItem("d-1", "p1")], hasMore: true }),
       local,
       new Set(),
-      DEFAULT_HISTORY_CONDITION,
+      DEFAULT_HISTORY_INPUT,
     );
 
     // Then
@@ -240,7 +235,7 @@ describe("historyView", () => {
       loaded({ items: [item("p1")], hasMore: true }),
       local,
       new Set(),
-      DEFAULT_HISTORY_CONDITION,
+      DEFAULT_HISTORY_INPUT,
     );
 
     // Then
@@ -251,12 +246,7 @@ describe("historyView", () => {
     // Given
 
     // When
-    const view = historyView(
-      loaded(),
-      empty,
-      new Set(),
-      DEFAULT_HISTORY_CONDITION,
-    );
+    const view = historyView(loaded(), empty, new Set(), DEFAULT_HISTORY_INPUT);
 
     // Then
     expect(view).toEqual({ rounds: [], hasMore: false, rest: null });
@@ -270,7 +260,7 @@ describe("historyView", () => {
       loaded({ items: [item("a")] }),
       null,
       new Set(),
-      DEFAULT_HISTORY_CONDITION,
+      DEFAULT_HISTORY_INPUT,
     );
 
     // Then
@@ -315,7 +305,7 @@ describe("historyView", () => {
         fetchView,
         local,
         new Set(),
-        DEFAULT_HISTORY_CONDITION,
+        DEFAULT_HISTORY_INPUT,
       );
 
       // Then

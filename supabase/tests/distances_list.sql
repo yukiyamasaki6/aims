@@ -1,14 +1,14 @@
 -- 履歴の距離単位の取得の関数distances_listの振る舞いを確認する。
 --   - 返す行（完了かつ無効でないラウンドの、無効でない距離）、返す項目、小計
---   - 並び（基準 × 向き、同値の並び）と絞り込み（種別、弓種、期間、得点の範囲、距離の構成、距離の行）
---   - ページの切り出し（has_more、起点の距離のID、全ページの連結）と、ページの間の変更
---   - 権限（読めるラウンドだけ。自分と仲間が所有者のラウンド）、起点が見えない・引数が未知のとき
+--   - 並び（基準 × 向き、同値の並び）と絞り込み（種別、弓種、期間、距離の行）
+--   - ページの切り出し（続きの位置after、全ページの連結）と、ページの間の変更
+--   - 権限（読めるラウンドだけ。自分と仲間が所有者のラウンド）、続きの位置が読めない行の値・引数が未知のとき
 --   - 所有者の名前（owner_names）、所有者の指定（p_owner_ids）
 -- 関数の実行権限（anon、authenticated）はrls_matrix.sqlの関数表で固定している。
 
 begin;
 
-select plan(101);
+select plan(77);
 
 -- 利用者とラウンドの別名。距離の別名は、ラウンドの別名に番号を付けた形（A1、A2）にする。
 create temp table dl_id (alias text primary key, id uuid not null);
@@ -91,22 +91,44 @@ create function pg_temp.score_direction(p_sort_key text, p_sort_direction text) 
 language sql immutable
 as $$ select case when p_sort_key = 'score' then case when p_sort_direction = 'asc' then 'asc' else 'desc' end end $$;
 
--- 引数は、基準、向き、種別、弓種、起点（距離の別名）、件数、期間（p_from、p_to）、得点の範囲（p_min、p_max）、距離の構成（p_distances）、距離の行（p_distance）。
--- 期間以降は任意で、指定しなければ絞り込まない。
+-- 全ての利用者（dl_idの全ID。利用者でないIDは一致しない）を所有者に指定し、利用者で絞り込まない。
+create function pg_temp.everyone() returns uuid[]
+language sql stable
+as $$ select array_agg(id) from dl_id $$;
+
+-- 引数は、基準、向き、種別、弓種、続きの位置、件数、期間（p_from、p_to）、距離の行（p_distance）。
+-- 期間以降は任意で、指定しなければ絞り込まない。所有者は全員を指定する。
 create function pg_temp.list(
-  p_sort_key text, p_sort_direction text, p_format text, p_bow_type text, p_after text, p_limit int,
-  p_from date default null, p_to date default null, p_min bigint default null, p_max bigint default null,
-  p_distances jsonb default null, p_distance jsonb default null
+  p_sort_key text, p_sort_direction text, p_format text, p_bow_type text, p_after jsonb, p_limit int,
+  p_from date default null, p_to date default null, p_distance jsonb default null
 ) returns jsonb
 language sql stable
 as $$
-  select public.distances_list(pg_temp.date_direction(p_sort_key, p_sort_direction), pg_temp.score_direction(p_sort_key, p_sort_direction), p_format, p_bow_type, pg_temp.did(p_after), p_limit, p_from, p_to, p_min, p_max, p_distances, p_distance)
+  select public.distances_list(pg_temp.everyone(), pg_temp.date_direction(p_sort_key, p_sort_direction), pg_temp.score_direction(p_sort_key, p_sort_direction), p_format, p_bow_type, p_after, p_limit, p_from, p_to, p_distance)
 $$;
 
--- 起点に、距離の別名でなくIDそのものを渡す。
-create function pg_temp.list_after_id(p_after uuid, p_limit int) returns jsonb
-language sql stable
-as $$ select public.distances_list(null, null, null, null, p_after, p_limit) $$;
+-- 距離の並びの値で作った続きの位置（サーバーが返すafterと同じ形）。読めない距離の値も作れるよう、持ち主の権限で読む。
+create function pg_temp.cursor(p_alias text, p_sort_key text default null, p_sort_direction text default null) returns jsonb
+language sql stable security definer
+as $$
+  select jsonb_build_object(
+    'v1', case when s.dir is not null then t.total * s.dir else (r.date - date '2000-01-01') * d.dir end,
+    'v2', case when s.dir is not null then (r.date - date '2000-01-01') * d.dir else 0 end,
+    'created_at', r.created_at,
+    'round_id', r.id,
+    'position_key', ds.position_key,
+    'id', ds.id)
+  from public.distances ds
+  join public.rounds r on r.id = ds.round_id
+  cross join (select case pg_temp.date_direction(p_sort_key, p_sort_direction) when 'asc' then 1 else -1 end as dir) d
+  cross join (select case pg_temp.score_direction(p_sort_key, p_sort_direction) when 'asc' then 1 when 'desc' then -1 end as dir) s
+  cross join lateral (
+    select coalesce(sum(sh.score_int), 0) as total
+    from public.shots sh
+    where sh.distance_id = ds.id and sh.disabled_at is null
+  ) t
+  where ds.id = (select id from dl_dist where alias = p_alias)
+$$;
 
 -- 返した距離の別名を、返した順に並べる。
 create function pg_temp.ids(p_page jsonb) returns text
@@ -128,7 +150,7 @@ $$;
 -- 件数と続きの有無。
 create function pg_temp.shape(p_page jsonb) returns text
 language sql stable
-as $$ select jsonb_array_length(p_page -> 'distances') || ':' || (p_page ->> 'has_more') $$;
+as $$ select jsonb_array_length(p_page -> 'distances') || ':' || (jsonb_typeof(p_page -> 'after') = 'object') $$;
 
 -- 1件の項目。距離の別名で選ぶ。
 create function pg_temp.item(p_page jsonb, p_alias text) returns jsonb
@@ -139,27 +161,26 @@ as $$
   where (e.r ->> 'id')::uuid = pg_temp.did(p_alias)
 $$;
 
--- 起点の距離のIDで全ページをたどり、返した順に連結する。件数はp_sizesを順に使う（ページごとに違う）。
+-- 返したafterで全ページをたどり、返した順に連結する。件数はp_sizesを順に使う（ページごとに違う）。
 create function pg_temp.walk(
   p_sort_key text, p_sort_direction text, p_sizes int[],
-  p_from date default null, p_to date default null, p_min bigint default null, p_max bigint default null,
-  p_distances jsonb default null, p_distance jsonb default null
+  p_from date default null, p_to date default null, p_distance jsonb default null
 ) returns text
 language plpgsql stable
 as $$
 declare
   v_page jsonb;
-  v_after uuid := null;
+  v_after jsonb := null;
   v_ids text := '';
   v_n int := 0;
   v_pages text;
 begin
   loop
-    v_page := public.distances_list(pg_temp.date_direction(p_sort_key, p_sort_direction), pg_temp.score_direction(p_sort_key, p_sort_direction), null, null, v_after, p_sizes[v_n % cardinality(p_sizes) + 1], p_from, p_to, p_min, p_max, p_distances, p_distance);
+    v_page := pg_temp.list(p_sort_key, p_sort_direction, null, null, v_after, p_sizes[v_n % cardinality(p_sizes) + 1], p_from, p_to, p_distance);
     v_pages := pg_temp.ids(v_page);
     v_ids := v_ids || case when v_ids = '' or v_pages = '' then '' else ',' end || v_pages;
-    exit when not (v_page ->> 'has_more')::boolean;
-    v_after := (v_page -> 'distances' -> -1 ->> 'id')::uuid;
+    exit when jsonb_typeof(v_page -> 'after') is distinct from 'object';
+    v_after := v_page -> 'after';
     v_n := v_n + 1;
     exit when v_n > 50;
   end loop;
@@ -226,8 +247,8 @@ select is(
 
 select is(
   (select array_agg(k order by k) from jsonb_object_keys(pg_temp.list(null, null, null, null, null, 100)) as k),
-  array['distances', 'has_more'],
-  '戻り値の項目は distances と has_more だけである'
+  array['after', 'distances'],
+  '戻り値の項目は distances と after だけである'
 );
 
 select is(
@@ -337,82 +358,8 @@ select is(
 
 select is(
   pg_temp.list(null, null, null, null, null, 10, '2026-09-13', '2026-09-12'),
-  '{"distances": [], "has_more": false}'::jsonb,
+  '{"after": null, "distances": []}'::jsonb,
   '開始日が終了日より後なら、例外にせず、空で続きなしを返す'
-);
-
--- ============================================================
--- 得点の範囲（小計が対象）
--- ============================================================
-
-select is(
-  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, 280)),
-  'C1,C2,D1,A1,A2',
-  '下限だけを指定すると、小計が下限以上（境界を含む）の距離を返す'
-);
-
-select is(
-  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, null, 50)),
-  'L1,L3',
-  '上限だけを指定すると、小計が上限以下（境界を含む）の距離を返す'
-);
-
-select is(
-  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, 100, 120)),
-  'H1,F1,F3,L2',
-  '下限と上限の両方を指定すると、小計が両端を含む範囲の距離を返す'
-);
-
-select is(
-  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, 310, 330)),
-  'A2',
-  '範囲に入る小計の距離は、ラウンドの合計点（A: 620）が範囲の外でも返る'
-);
-
-select is(
-  pg_temp.list(null, null, null, null, null, 100, null, null, 600, 650),
-  '{"distances": [], "has_more": false}'::jsonb,
-  'ラウンドの合計点（A: 620）が範囲に入っても、小計（300、320）が範囲の外の距離は返らない'
-);
-
-select is(
-  pg_temp.list(null, null, null, null, null, 10, null, null, 600, 500),
-  '{"distances": [], "has_more": false}'::jsonb,
-  '下限が上限より大きくても、例外にせず、空で続きなしを返す'
-);
-
--- ============================================================
--- 距離の構成（ラウンドが対象）
--- ============================================================
-
-select is(
-  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, null, null, '[{"distance": 50}, {"distance": 30}]')),
-  'A1,A2',
-  '距離の構成に一致するラウンドの全ての距離を返す（50m→30mのA）'
-);
-
-select is(
-  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, null, null, '[{"distance": 70}, {"distance": 50}]')),
-  'C1,C2',
-  '距離の構成に一致するラウンドは、構成に含まれない距離の行（70m→50mのCの70m）も全て返す'
-);
-
-select is(
-  pg_temp.list(null, null, null, null, null, 100, null, null, null, null, '[{"distance": 50}, {"distance": 70}]'),
-  '{"distances": [], "has_more": false}'::jsonb,
-  '射つ順が違う（逆順）構成のラウンドの距離は返らない'
-);
-
-select is(
-  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, null, null, '[{"distance": 50}]')),
-  'J1,D1',
-  '距離の行の個数が違うラウンドの距離は返らない（50mの1行だけのDとJだけが返り、2行のAは返らない）'
-);
-
-select is(
-  pg_temp.list(null, null, null, null, null, 100, null, null, null, null, '[]'),
-  '{"distances": [], "has_more": false}'::jsonb,
-  '距離の構成が空の配列なら、0件で続きなしを返す'
 );
 
 -- ============================================================
@@ -420,57 +367,39 @@ select is(
 -- ============================================================
 
 select is(
-  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, null, null, null, '{"distance": 50}')),
+  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, '{"distance": 50}')),
   'J1,I1,I2,F1,L1,C2,D1,A1',
   '距離だけの行は、距離が50mの距離を、属するラウンドの構成によらず全て返す（30m、70m、距離が判明しない距離、無効な距離は返らない）'
 );
 
 select is(
-  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, null, null, null, '{"distance": 50, "arrows_per_end": 6}')),
-  'J1,I2,F1,L1,C2,D1,A1',
-  '射数/エンドを加えると、射数/エンドも等しい距離だけを返す（6射のとき、12エンド×3射のI1は返らない）'
+  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, '{"distance": 50, "arrows_per_end": 3}')),
+  'J1,I1,I2,F1,L1,C2,D1,A1',
+  '射数/エンドは比べない（鍵があっても無視する）'
 );
 
 select is(
-  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, null, null, null, '{"distance": 50, "arrows_per_end": 3}')),
-  'I1',
-  '射数/エンドが3の行は、12エンド×3射の距離だけを返す'
-);
-
-select is(
-  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, null, null, null, '{"distance": 50, "target_face_id": "a1000000-0000-0000-0000-000000000002"}')),
+  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, '{"distance": 50, "target_face_id": "a1000000-0000-0000-0000-000000000002"}')),
   'J1',
   '的を加えると、的が等しい距離だけを返す'
 );
 
 select is(
-  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, null, null, null, '{"distance": 50, "arrows_per_end": null, "target_face_id": null}')),
-  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, null, null, null, '{"distance": 50}')),
+  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, '{"distance": 50, "target_face_id": null}')),
+  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, '{"distance": 50}')),
   '外した項目（nullの項目）は、鍵が無い項目と同じく、問わない'
 );
 
 select is(
-  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, null, null, null, '{"distance": 18, "arrows_per_end": 3, "target_face_id": "a1000000-0000-0000-0000-000000000004"}')),
+  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, '{"distance": 18, "target_face_id": "a1000000-0000-0000-0000-000000000004"}')),
   'H2,H1,B1,B2,Z1',
-  '距離・射数/エンド・的を全て加えた行は、全てが等しい距離だけを返す'
+  '距離と的を両方加えた行は、両方が等しい距離だけを返す'
 );
 
 select is(
-  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, null, null, null, null)),
+  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, null)),
   pg_temp.ids(pg_temp.list(null, null, null, null, null, 100)),
   '距離の行がnullなら、指定なしと同じ結果になる'
-);
-
-select is(
-  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, null, null, '[{"distance": 50}, {"distance": 30}]', '{"distance": 50}')),
-  'A1',
-  '距離の構成と距離の行を併用すると、構成に一致するラウンドの、行に一致する距離だけを返す（50m→30mのAの50mだけ）'
-);
-
-select is(
-  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, null, null, '[{"distance": 70}, {"distance": 50}]', '{"distance": 50}')),
-  'C2',
-  '距離の構成と距離の行を併用すると、構成に一致しないラウンドの50mと、行に一致しない距離（Cの70m）は返らない'
 );
 
 -- ============================================================
@@ -483,9 +412,9 @@ select is(pg_temp.shape(pg_temp.list(null, null, null, null, null, 18)), '18:fal
 select is(pg_temp.shape(pg_temp.list(null, null, null, null, null, 19)), '18:false', '全件より多い件数では、全件を返して続きなしにする');
 
 select is(
-  pg_temp.list(null, null, null, null, null, 5) -> 'has_more',
-  'true'::jsonb,
-  '起点なしの先頭ページは、件数分だけ返し、続きありにする'
+  pg_temp.list(null, null, null, null, null, 5) -> 'after',
+  pg_temp.cursor('H1'),
+  '続きがあるときのafterは、返した最後の距離の並びの値（v1、v2、作成時刻、ラウンドのID、距離の位置、ID）である'
 );
 
 select is(
@@ -495,9 +424,9 @@ select is(
 );
 
 select is(
-  pg_temp.ids(pg_temp.list(null, null, null, null, 'I2', 3)),
+  pg_temp.ids(pg_temp.list(null, null, null, null, pg_temp.list(null, null, null, null, null, 3) -> 'after', 3)),
   'H2,H1,F1',
-  '起点の距離のIDを指定すると、その距離より後を返す（同じラウンドの距離がページの境界をまたぐ）'
+  '返したafterを送り返すと、その距離より後を返す（同じラウンドの距離がページの境界をまたぐ）'
 );
 
 select is(pg_temp.walk('date', 'desc', array[2, 3, 1]), pg_temp.ids(pg_temp.list('date', 'desc', null, null, null, 100)), '日付の降順、条件なし: ページごとに件数が違っても、全ページの連結が1回の取得と一致する');
@@ -510,42 +439,22 @@ select is(pg_temp.walk('date', 'asc', array[1, 2], p_distance => '{"distance": 5
 select is(pg_temp.walk('score', 'desc', array[1, 2], p_distance => '{"distance": 50}'), pg_temp.ids(pg_temp.list('score', 'desc', null, null, null, 100, p_distance => '{"distance": 50}')), '得点の降順、距離の行あり: 全ページの連結が1回の取得と一致する');
 select is(pg_temp.walk('score', 'asc', array[1, 2], p_distance => '{"distance": 50}'), pg_temp.ids(pg_temp.list('score', 'asc', null, null, null, 100, p_distance => '{"distance": 50}')), '得点の昇順、距離の行あり: 全ページの連結が1回の取得と一致する');
 
-select is(pg_temp.walk('date', 'desc', array[2, 3], p_min => 100, p_max => 300), pg_temp.ids(pg_temp.list('date', 'desc', null, null, null, 100, null, null, 100, 300)), '日付の降順、得点の範囲あり: 全ページの連結が1回の取得と一致する');
-select is(pg_temp.walk('date', 'asc', array[2, 3], p_min => 100, p_max => 300), pg_temp.ids(pg_temp.list('date', 'asc', null, null, null, 100, null, null, 100, 300)), '日付の昇順、得点の範囲あり: 全ページの連結が1回の取得と一致する');
-select is(pg_temp.walk('score', 'desc', array[2, 3], p_min => 100, p_max => 300), pg_temp.ids(pg_temp.list('score', 'desc', null, null, null, 100, null, null, 100, 300)), '得点の降順、得点の範囲あり: 全ページの連結が1回の取得と一致する');
-select is(pg_temp.walk('score', 'asc', array[2, 3], p_min => 100, p_max => 300), pg_temp.ids(pg_temp.list('score', 'asc', null, null, null, 100, null, null, 100, 300)), '得点の昇順、得点の範囲あり: 全ページの連結が1回の取得と一致する');
 
-select is(pg_temp.walk('date', 'desc', array[1, 2], p_distances => '[{"distance": 18}, {"distance": 18}]', p_distance => '{"distance": 18}'), pg_temp.ids(pg_temp.list('date', 'desc', null, null, null, 100, null, null, null, null, '[{"distance": 18}, {"distance": 18}]', '{"distance": 18}')), '日付の降順、構成と距離の行の併用: 全ページの連結が1回の取得と一致する');
-select is(pg_temp.walk('date', 'asc', array[1, 2], p_distances => '[{"distance": 18}, {"distance": 18}]', p_distance => '{"distance": 18}'), pg_temp.ids(pg_temp.list('date', 'asc', null, null, null, 100, null, null, null, null, '[{"distance": 18}, {"distance": 18}]', '{"distance": 18}')), '日付の昇順、構成と距離の行の併用: 全ページの連結が1回の取得と一致する');
-select is(pg_temp.walk('score', 'desc', array[1, 2], p_distances => '[{"distance": 18}, {"distance": 18}]', p_distance => '{"distance": 18}'), pg_temp.ids(pg_temp.list('score', 'desc', null, null, null, 100, null, null, null, null, '[{"distance": 18}, {"distance": 18}]', '{"distance": 18}')), '得点の降順、構成と距離の行の併用: 全ページの連結が1回の取得と一致する');
-select is(pg_temp.walk('score', 'asc', array[1, 2], p_distances => '[{"distance": 18}, {"distance": 18}]', p_distance => '{"distance": 18}'), pg_temp.ids(pg_temp.list('score', 'asc', null, null, null, 100, null, null, null, null, '[{"distance": 18}, {"distance": 18}]', '{"distance": 18}')), '得点の昇順、構成と距離の行の併用: 全ページの連結が1回の取得と一致する');
 
 select is(
-  pg_temp.ids(pg_temp.list(null, null, null, null, 'C1', 10, null, null, null, null, null, '{"distance": 50}')),
+  pg_temp.ids(pg_temp.list(null, null, null, null, pg_temp.cursor('C1'), 10, null, null, '{"distance": 50}')),
   'C2,D1,A1',
-  '起点の距離（Cの70m）が距離の行の条件に一致しなくても、起点として引け、その続きを返す'
-);
-
-select is(
-  pg_temp.ids(pg_temp.list(null, null, null, null, 'F1', 10, null, null, 290)),
-  'C2,D1,A1,A2',
-  '起点の距離（小計120）が得点の範囲（下限290）の外でも、起点として引け、その続きを返す'
+  '続きの位置の距離（Cの70m）が距離の行の条件に一致しなくても、その値より後の一致する距離を返す'
 );
 
 -- ============================================================
--- 起点が見えない・存在しない
+-- 続きの位置が読めない距離の値
 -- ============================================================
 
 select is(
-  pg_temp.list_after_id('00000000-0000-4000-8000-000000000000', 10),
-  '{"distances": [], "has_more": false}'::jsonb,
-  '存在しない起点の距離のIDでは、0件で続きなしを返す'
-);
-
-select is(
-  pg_temp.list(null, null, null, null, 'Y1', 10),
-  '{"distances": [], "has_more": false}'::jsonb,
-  '自分が属さないラウンドの距離を起点にしても、中身を返さず、0件で続きなしを返す'
+  pg_temp.ids(pg_temp.list(null, null, null, null, pg_temp.cursor('Y1'), 100)),
+  'J1,I1,I2,H2,H1,F1,F3,L1,L2,L3,C1,C2,D1,B1,B2,Z1,A1,A2',
+  '自分が属さないラウンドの距離（Y1、最新）の値を続きの位置にしても、その位置より後の読める距離だけを返し、Y1自身は返さない'
 );
 
 -- ============================================================
@@ -561,7 +470,7 @@ select is(
 );
 
 select is(
-  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, null, null, null, '{"distance": 50}')),
+  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, '{"distance": 50}')),
   'Y1',
   '距離の行を指定しても、属するラウンドの距離だけを返す'
 );
@@ -578,28 +487,31 @@ select is(
   'ページの間の変更の前: 先頭のページの最後は I2 である'
 );
 
+create temp table dl_after as select pg_temp.list(null, null, null, null, null, 3) -> 'after' as after;
+grant select on dl_after to authenticated;
+
 reset role;
--- 起点の距離（I2）が無効にされた。行は残る。
+-- 続きの位置の距離（I2）が無効にされた。
 update public.distances set disabled_at = now() where id = pg_temp.did('I2');
 select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
 set local role authenticated;
 
 select is(
-  pg_temp.ids(pg_temp.list(null, null, null, null, 'I2', 3)),
+  pg_temp.ids(pg_temp.list(null, null, null, null, (select after from dl_after), 3)),
   'H2,H1,F1',
-  '起点の距離が無効にされても、起点として引け、次のページが重複も抜けもなく続く'
+  '続きの位置の距離が無効にされても、次のページが重複も抜けもなく続く'
 );
 
 reset role;
--- 起点のラウンド（I）が削除された。
+-- 続きの位置のラウンド（I）が削除された。
 update public.rounds set disabled_at = now() where id = pg_temp.id('I');
 select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
 set local role authenticated;
 
 select is(
-  pg_temp.ids(pg_temp.list(null, null, null, null, 'I2', 3)),
+  pg_temp.ids(pg_temp.list(null, null, null, null, (select after from dl_after), 3)),
   'H2,H1,F1',
-  '起点のラウンドが削除されても、起点として引け、次のページが続く'
+  '続きの位置のラウンドが削除されても、次のページが続く'
 );
 
 reset role;
@@ -609,21 +521,21 @@ select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
 set local role authenticated;
 
 select is(
-  pg_temp.ids(pg_temp.list(null, null, null, null, 'I2', 3)),
+  pg_temp.ids(pg_temp.list(null, null, null, null, (select after from dl_after), 3)),
   'F1,F3,L1',
-  '起点より後のラウンドが完了でなくなっても、次のページに抜けも重複も出ない'
+  '続きの位置より後のラウンドが完了でなくなっても、次のページに抜けも重複も出ない'
 );
 
 reset role;
--- 起点より前に、新しいラウンド（K）が完了した。
+-- 続きの位置より前に、新しいラウンド（K）が完了した。
 select pg_temp.mkd('K', 'E', '2026-09-30', 'outdoor', 'recurve', 'completed', '[{"n":"K1","k":"1","d":50,"e":6,"a":6,"t":10}]');
 select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
 set local role authenticated;
 
 select is(
-  pg_temp.ids(pg_temp.list(null, null, null, null, 'I2', 3)),
+  pg_temp.ids(pg_temp.list(null, null, null, null, (select after from dl_after), 3)),
   'F1,F3,L1',
-  '起点より前に新しい距離が完了して現れても、次のページに重複して現れない'
+  '続きの位置より前に新しい距離が完了して現れても、次のページに重複して現れない'
 );
 
 select is(
@@ -659,16 +571,16 @@ as $$
   where r.status = 'completed' and r.disabled_at is null
 $$;
 
-create function pg_temp.list2(p_date_direction text, p_score_direction text, p_limit int, p_after uuid default null) returns jsonb
+create function pg_temp.list2(p_date_direction text, p_score_direction text, p_limit int, p_after jsonb default null) returns jsonb
 language sql stable
-as $$ select public.distances_list(p_date_direction, p_score_direction, null, null, p_after, p_limit) $$;
+as $$ select public.distances_list(pg_temp.everyone(), p_date_direction, p_score_direction, null, null, p_after, p_limit) $$;
 
 create function pg_temp.walk2(p_date_direction text, p_score_direction text, p_limit int) returns text
 language plpgsql stable
 as $$
 declare
   v_page jsonb;
-  v_after uuid := null;
+  v_after jsonb := null;
   v_ids text := '';
   v_n int := 0;
   v_pages text;
@@ -677,8 +589,8 @@ begin
     v_page := pg_temp.list2(p_date_direction, p_score_direction, p_limit, v_after);
     v_pages := pg_temp.ids(v_page);
     v_ids := v_ids || case when v_ids = '' or v_pages = '' then '' else ',' end || v_pages;
-    exit when not (v_page ->> 'has_more')::boolean;
-    v_after := (v_page -> 'distances' -> -1 ->> 'id')::uuid;
+    exit when jsonb_typeof(v_page -> 'after') is distinct from 'object';
+    v_after := v_page -> 'after';
     v_n := v_n + 1;
     exit when v_n > 100;
   end loop;
@@ -733,46 +645,46 @@ from (values ('MV', '2026-08-02 09:01+00'), ('MU', '2026-08-02 09:02+00'), ('MA'
 select set_config('request.jwt.claim.sub', pg_temp.id('MV')::text, true);
 set local role authenticated;
 
-create function pg_temp.owned_list(p_owner_ids uuid[], p_limit int default 100, p_after uuid default null) returns jsonb
+create function pg_temp.owned_list(p_owner_ids uuid[], p_limit int default 100, p_after jsonb default null) returns jsonb
 language sql stable
-as $$ select public.distances_list('desc', null, null, null, p_after, p_limit, p_owner_ids => p_owner_ids) $$;
+as $$ select public.distances_list(p_owner_ids, 'desc', null, null, null, p_after, p_limit) $$;
 
 create function pg_temp.owned_walk(p_owner_ids uuid[], p_limit int) returns text
 language plpgsql stable
 as $$
 declare
   v_page jsonb;
-  v_after uuid := null;
+  v_after jsonb := null;
   v_pages text[] := '{}';
 begin
   for v_n in 1..20 loop
     v_page := pg_temp.owned_list(p_owner_ids, p_limit, v_after);
     v_pages := v_pages || pg_temp.ids(v_page);
-    exit when not (v_page ->> 'has_more')::boolean;
-    v_after := (v_page -> 'distances' -> -1 ->> 'id')::uuid;
+    exit when jsonb_typeof(v_page -> 'after') is distinct from 'object';
+    v_after := v_page -> 'after';
   end loop;
   return array_to_string(v_pages, '|');
 end;
 $$;
 
 select is(
-  pg_temp.ids(pg_temp.owned_list(null)),
+  pg_temp.ids(pg_temp.owned_list(pg_temp.everyone())),
   'OA1,OB1,OB2,OE1,OF1',
   '自分と仲間が所有者の完了の距離を返し、仲間の入力中の距離は返さない'
 );
 
 select is(
   (select array_agg(i.alias || '=' || (e.r ->> 'owner_names') order by e.ord)
-   from jsonb_array_elements(pg_temp.owned_list(null) -> 'distances') with ordinality as e(r, ord)
+   from jsonb_array_elements(pg_temp.owned_list(pg_temp.everyone()) -> 'distances') with ordinality as e(r, ord)
    join dl_dist i on i.id = (e.r ->> 'id')::uuid),
   array['OA1=["Viewer"]', 'OB1=["Zed"]', 'OB2=["Zed"]', 'OE1=["Zed", "Viewer", "Aoi"]', 'OF1=[]'],
   'owner_namesは属するラウンドの所有者に加わった順の名前で、名前を決めていない所有者を除き、該当がなければ空の配列である'
 );
 
 select is(
-  array[pg_temp.ids(public.distances_list('desc', null, null, null, null, 100)), pg_temp.ids(pg_temp.owned_list(null))],
-  array['OA1,OB1,OB2,OE1,OF1', 'OA1,OB1,OB2,OE1,OF1'],
-  '所有者の指定は、省略してもnullを渡しても絞り込まない'
+  pg_temp.owned_list(null),
+  '{"after": null, "distances": []}'::jsonb,
+  '所有者の指定がnullなら、1件も返さない（既定は無く、画面が必ず送る）'
 );
 
 select is(
@@ -802,18 +714,16 @@ insert into auth.users (id) values (pg_temp.id('DV')), (pg_temp.id('DX'));
 select pg_temp.mkd('QA', 'DV', '2026-09-01', 'outdoor', 'recurve', 'completed', '[{"n":"QA1","k":"1","d":70,"e":6,"a":6,"t":10}]');
 select pg_temp.mkd('QZ', 'DX', '2026-09-02', 'outdoor', 'recurve', 'completed', '[{"n":"QZ1","k":"1","d":70,"e":6,"a":6,"t":20}]');
 select pg_temp.mkd('QB', 'DV', '2026-09-03', 'outdoor', 'recurve', 'completed', '[{"n":"QB1","k":"1","d":70,"e":6,"a":6,"t":30}]');
-create temp table dl_scope as select pg_temp.did('QZ1') as outside;
-grant select on dl_scope to authenticated;
 select set_config('request.jwt.claim.sub', pg_temp.id('DV')::text, true);
 set local role authenticated;
 
-create function pg_temp.scoped(p_date text, p_score text, p_after uuid default null, p_owner_ids uuid[] default null) returns jsonb
+create function pg_temp.scoped(p_date text, p_score text, p_after jsonb default null, p_owner_ids uuid[] default null) returns jsonb
 language sql stable
-as $$ select public.distances_list(p_date, p_score, null, null, p_after, 10, p_owner_ids => p_owner_ids) $$;
+as $$ select public.distances_list(coalesce(p_owner_ids, pg_temp.everyone()), p_date, p_score, null, null, p_after, 10) $$;
 
 select is(
   pg_temp.scoped('desc', null, p_owner_ids => array[pg_temp.id('DX')]),
-  '{"distances": [], "has_more": false}'::jsonb,
+  '{"after": null, "distances": []}'::jsonb,
   '所有者の指定がチーム外の利用者だけなら、1件も返さない'
 );
 
@@ -824,17 +734,17 @@ select is(
 );
 
 select is(
-  pg_temp.scoped(v.d, v.s, (select outside from dl_scope)),
-  pg_temp.scoped(v.d, v.s, 'c2000000-0000-0000-0000-00000000ffff'),
-  '読めない距離を起点にした結果は、存在しない起点と同じである（日付の向き' || v.d || '、得点の向き' || coalesce(v.s, '指定なし') || '）'
+  pg_temp.ids(pg_temp.scoped(v.d, v.s, pg_temp.cursor('QZ1', case when v.s is null then 'date' else 'score' end, coalesce(v.s, v.d)))),
+  v.expected,
+  '読めない距離の値を続きの位置にしても、その位置より後の読める距離だけを返す（日付の向き' || v.d || '、得点の向き' || coalesce(v.s, '指定なし') || '）'
 )
-from (values ('desc', null), ('asc', null), ('desc', 'desc'), ('desc', 'asc')) as v(d, s);
+from (values ('desc', null, 'QA1'), ('asc', null, 'QB1'), ('desc', 'desc', 'QA1'), ('desc', 'asc', 'QB1')) as v(d, s, expected);
 
 select set_config('request.jwt.claim.sub', '', true);
 
 select is(
   pg_temp.scoped('desc', null),
-  '{"distances": [], "has_more": false}'::jsonb,
+  '{"after": null, "distances": []}'::jsonb,
   '利用者IDの無い呼び出しは、1件も返さない'
 );
 

@@ -6,35 +6,23 @@ import { translatorFor } from "@/i18n/translator-test-helpers";
 import type { RoundListItem } from "../domain/round-list";
 import {
   createFakeRoundProcedures,
-  createFakeRoundsListStore,
   createFakeRoundWindow,
   roundListItem,
-  stubCardLayout,
 } from "./round-stores-test-helpers";
-import {
-  RoundProceduresProvider,
-  RoundsListStoreProvider,
-  RoundWindowProvider,
-} from "./rounds-context";
+import { RoundProceduresProvider, RoundWindowProvider } from "./rounds-context";
 import { RoundsHome } from "./rounds-home";
 
 const roundsText = translatorFor("rounds");
 
-// ホームは端末の記録だけを表示する。履歴の取得(loadList)を呼ばないことを確かめるため、取得の窓口も渡す。
-let fake: ReturnType<typeof createFakeRoundsListStore>;
 let fakeWindow: ReturnType<typeof createFakeRoundWindow>;
 let procedures: ReturnType<typeof createFakeRoundProcedures>;
 
 function renderHome() {
-  // jsdomは幅を測れないため、全ての要素が入る寸法をスタブで与える。
-  stubCardLayout();
   return render(
     <RoundWindowProvider roundWindow={fakeWindow.roundWindow}>
-      <RoundsListStoreProvider store={fake.store}>
-        <RoundProceduresProvider procedures={procedures}>
-          <RoundsHome />
-        </RoundProceduresProvider>
-      </RoundsListStoreProvider>
+      <RoundProceduresProvider procedures={procedures}>
+        <RoundsHome />
+      </RoundProceduresProvider>
     </RoundWindowProvider>,
     { wrapper: IntlTestProvider },
   );
@@ -65,7 +53,6 @@ afterEach(() => {
 });
 
 beforeEach(() => {
-  fake = createFakeRoundsListStore();
   procedures = createFakeRoundProcedures();
   fakeWindow = createFakeRoundWindow();
   fakeWindow.setLocal({ inProgress: [] });

@@ -1,18 +1,15 @@
 "use client";
 
 import { Popover } from "@base-ui/react/popover";
-import { Download } from "lucide-react";
+import { Download, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { BusyButton } from "@/components/ui/busy-button";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import type { HistoryInput } from "../domain/history-view-state";
 import { HeaderPanel, HeaderPanelScrollArea } from "./header-panel";
-import {
-  type RoundExportSource,
-  type RoundExportState,
-  useRoundExport,
-} from "./use-round-export";
+import { type RoundExportState, useRoundExport } from "./use-round-export";
 
 // 結果かエラー。出力前と処理中は何も出さない。
 function ExportStatus({ state }: { state: RoundExportState }) {
@@ -25,13 +22,8 @@ function ExportStatus({ state }: { state: RoundExportState }) {
     case "idle":
     case "loading":
       return null;
-    case "complete":
     case "empty":
-      return (
-        <p className="mt-3 text-center text-sm">
-          {t(state.status === "empty" ? "exportEmpty" : "exportComplete")}
-        </p>
-      );
+      return <p className="mt-3 text-center text-sm">{t("exportEmpty")}</p>;
     case "offline":
       return failure(sharedText("fetchOffline"));
     case "error":
@@ -40,11 +32,11 @@ function ExportStatus({ state }: { state: RoundExportState }) {
 }
 
 // ヘッダーのアイコンと、その直下の出力のパネル。modalにせず、開いている間も外側を操作できる。
-// 出力を始めるとパネルを閉じ、出力中はアイコンを進捗の輪にする。閉じても出力は続き、中止は画面を離れたときだけである。
-// 結果は、パネルを閉じる操作まで保つ。閉じている間に終わった結果のうち、ファイルを保存できなかったもの(失敗、対象0件)は、フォーカスを移さずにパネルを開いて示し、完了は次に開いたパネルに示す。
-export function HistoryExportDialog(source: RoundExportSource) {
+// 出力を始めるとパネルを閉じ、出力中はアイコンをスピナーにする。閉じても出力は続き、中止は画面を離れたときだけである。
+// 保存できたら出力前の状態に戻る。保存できなかった結果(失敗、対象0件)は、パネルを開いて示し、パネルを閉じる操作まで保つ。
+export function HistoryExportDialog({ input }: { input: HistoryInput }) {
   const [open, setOpen] = useState(false);
-  const { state, start, reset } = useRoundExport(source);
+  const { state, start, reset } = useRoundExport(input);
   const unsaved =
     state.status === "empty" ||
     state.status === "offline" ||
@@ -69,52 +61,24 @@ export function HistoryExportDialog(source: RoundExportSource) {
   );
 }
 
-// 読み上げの名前は常に「CSV出力」で、出力中の進捗は説明として持つ。
+// 読み上げの名前は常に「CSV出力」。
 function ExportTrigger({ state }: { state: RoundExportState }) {
   const t = useTranslations("rounds");
-  const progressId = useId();
-  const loading = state.status === "loading";
   return (
     <Popover.Trigger
       className={cn(buttonVariants({ variant: "ghost" }), "size-8 px-0")}
-      aria-describedby={loading ? progressId : undefined}
     >
       <span className="sr-only">{t("exportAction")}</span>
-      {loading ? (
-        <>
-          <ProgressRing percent={state.percent} />
-          <span id={progressId} hidden>
-            {t("exportProgress", { percent: String(state.percent) })}
-          </span>
-        </>
+      {state.status === "loading" ? (
+        <Loader2
+          aria-hidden="true"
+          data-testid="export-spinner"
+          className="size-6 animate-spin"
+        />
       ) : (
         <Download aria-hidden="true" className="size-6" />
       )}
     </Popover.Trigger>
-  );
-}
-
-// 出力の進捗の割合を示すドーナツ状の輪。大きさと色は、置き換えるアイコンに合わせる。
-function ProgressRing({ percent }: { percent: number }) {
-  return (
-    <svg
-      aria-hidden="true"
-      data-testid="export-progress-ring"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={3}
-      className="size-6 -rotate-90"
-    >
-      <circle cx={12} cy={12} r={9} className="opacity-20" />
-      <circle
-        cx={12}
-        cy={12}
-        r={9}
-        pathLength={100}
-        strokeDasharray={`${percent} 100`}
-      />
-    </svg>
   );
 }
 
@@ -139,9 +103,7 @@ function ExportPanelBody({
         busy={state.status === "loading"}
         onClick={onRun}
       >
-        {state.status === "loading"
-          ? t("exportProgress", { percent: String(state.percent) })
-          : t("exportRun")}
+        {t("exportRun")}
       </BusyButton>
       <div role="status" className="shrink-0">
         <ExportStatus state={state} />

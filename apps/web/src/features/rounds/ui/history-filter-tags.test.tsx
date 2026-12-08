@@ -4,10 +4,9 @@ import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import type { HistoryPeople } from "../domain/history-people";
 import {
-  DEFAULT_HISTORY_CONDITION,
   DEFAULT_HISTORY_INPUT,
-  type HistoryCondition,
   type HistoryDistanceRow,
+  type HistoryInput,
 } from "../domain/history-view-state";
 import { HistoryFilterTags } from "./history-filter-tags";
 
@@ -18,7 +17,6 @@ const SELF_ID = "b2000000-0000-0000-0000-00000000000a";
 
 const people: HistoryPeople = {
   selfId: SELF_ID,
-  selfName: "わたなべ",
   teams: [
     {
       id: TEAM_ID,
@@ -29,17 +27,16 @@ const people: HistoryPeople = {
 };
 
 function row(distance: number): HistoryDistanceRow {
-  return { distance, arrowsPerEnd: null, targetFaceId: null };
+  return { distance, targetFaceId: null };
 }
 
 function renderTags(
-  change: Partial<HistoryCondition>,
+  change: Partial<HistoryInput>,
   loadedPeople: HistoryPeople | null = people,
 ) {
   return render(
     <HistoryFilterTags
-      input={DEFAULT_HISTORY_INPUT}
-      condition={{ ...DEFAULT_HISTORY_CONDITION, ...change }}
+      input={{ ...DEFAULT_HISTORY_INPUT, ...change }}
       people={loadedPeople}
       applyInput={vi.fn()}
     />,
@@ -73,11 +70,10 @@ describe("HistoryFilterTags", () => {
       dateFrom: "2026-01-01",
       dateTo: "2026-12-31",
       dateDirection: "asc",
-      scoreMin: 300,
-      scoreMax: 350,
       scoreDirection: "desc",
       format: "outdoor",
       bowType: "recurve",
+      distances: [row(30)],
       distanceRow: row(50),
     });
 
@@ -85,9 +81,8 @@ describe("HistoryFilterTags", () => {
     expectTags([
       roundsText("historyTagUnit"),
       "朝練",
-      "2026/01/01~12/31",
+      "2026-01-01~2026-12-31",
       roundsText("historyDateDirection.asc"),
-      "300点~350点",
       roundsText("historyScoreDirection.desc"),
       roundsText("formatOption.outdoor"),
       roundsText("bowTypeOption.recurve"),
@@ -95,37 +90,34 @@ describe("HistoryFilterTags", () => {
     ]);
   });
 
-  it("同じ日の期間は日付1つの文字にし、得点の低い順とラウンド構成の文字を出して、距離の内容は出さない", () => {
+  it("ラウンド単位では、片側だけの期間をそのまま出し、ラウンド構成の文字を出して、距離の内容と距離の指定は出さない", () => {
     // Given
 
     // When
     renderTags({
       dateFrom: "2026-01-01",
-      dateTo: "2026-01-01",
       scoreDirection: "asc",
       distances: [row(50), row(30)],
+      distanceRow: row(70),
     });
 
     // Then
     expectTags([
-      "2026/01/01",
+      "2026-01-01~",
       roundsText("historyScoreDirection.asc"),
       roundsText("historyFilterDistances"),
     ]);
     expect(screen.queryByText(/50m|30m/)).toBeNull();
   });
 
-  it.each([
-    ["0点~", 0, null],
-    ["~600点", null, 600],
-  ])("片側だけの得点の範囲の文字は「%s」にする", (tag, scoreMin, scoreMax) => {
+  it("終了日だけの期間は、開始日の側を空にする", () => {
     // Given
 
     // When
-    renderTags({ scoreMin, scoreMax });
+    renderTags({ dateTo: "2026-12-31" });
 
     // Then
-    expectTags([tag]);
+    expectTags(["~2026-12-31"]);
   });
 
   it("チーム名が分からない間は、チームのタグを「チーム」にする", () => {

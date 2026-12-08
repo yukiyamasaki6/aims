@@ -3,7 +3,8 @@ import {
   appendRoundsList,
   type DistanceListItem,
   deletedRoundIdsOf,
-  historyPageSizeOf,
+  isDistanceListItem,
+  isRoundListItem,
   type LoadedRoundsList,
   localRoundsList,
   type RoundListItem,
@@ -369,7 +370,7 @@ describe("roundsPageOf: 削除できるか", () => {
       };
 
       // When
-      const [item] = roundsPageOf({ rounds: [summary], hasMore: false }).items;
+      const [item] = roundsPageOf({ rounds: [summary], after: null }).items;
 
       // Then
       expect(item).toMatchObject({ deletable });
@@ -396,7 +397,7 @@ describe("roundsPageOf: ラウンド単位の項目", () => {
     };
 
     // When
-    const [item] = roundsPageOf({ rounds: [summary], hasMore: false }).items;
+    const [item] = roundsPageOf({ rounds: [summary], after: null }).items;
 
     // Then
     expect(item).toEqual({
@@ -430,9 +431,10 @@ describe("roundsPageOf", () => {
     owner_names: [],
   });
 
-  it("サーバーの順のまま項目にし、続きの有無と、返した最後のラウンドのIDを起点にする", () => {
+  it("サーバーの順のまま項目にし、サーバーが返した続きの位置をそのまま持ち、続きがあるとする", () => {
     // Given
-    const page = { rounds: [summary("b"), summary("a")], hasMore: true };
+    const after = { v1: -9500, v2: 0, created_at: "t", id: "a" };
+    const page = { rounds: [summary("b"), summary("a")], after };
 
     // When
     const result = roundsPageOf(page);
@@ -440,12 +442,12 @@ describe("roundsPageOf", () => {
     // Then
     expect(result.items.map((item) => item.id)).toEqual(["b", "a"]);
     expect(result.hasMore).toBe(true);
-    expect(result.after).toBe("a");
+    expect(result.after).toBe(after);
   });
 
-  it("空のページは、起点をnullにする", () => {
+  it("続きの位置がnullのページは、続きが無いとする", () => {
     // Given
-    const page = { rounds: [], hasMore: false };
+    const page = { rounds: [], after: null };
 
     // When
     const result = roundsPageOf(page);
@@ -473,7 +475,7 @@ describe("roundsPageOf: 距離単位", () => {
     // Given
     const page = {
       distances: [summary("d-1", "r-1", 50), summary("d-2", "r-1", null)],
-      hasMore: true,
+      after: null,
     };
 
     // When
@@ -508,11 +510,12 @@ describe("roundsPageOf: 距離単位", () => {
     ]);
   });
 
-  it("サーバーの順のまま項目にし、続きの起点を、返した最後の距離のID(ラウンドのIDでない)にする", () => {
+  it("サーバーの順のまま項目にし、サーバーが返した続きの位置をそのまま持つ", () => {
     // Given
+    const after = { id: "d-3", round_id: "r-1", position_key: "a0" };
     const page = {
       distances: [summary("d-9", "r-2", 30), summary("d-3", "r-1", 50)],
-      hasMore: true,
+      after,
     };
 
     // When
@@ -521,12 +524,12 @@ describe("roundsPageOf: 距離単位", () => {
     // Then
     expect(result.items.map((item) => item.id)).toEqual(["d-9", "d-3"]);
     expect(result.hasMore).toBe(true);
-    expect(result.after).toBe("d-3");
+    expect(result.after).toBe(after);
   });
 
-  it("空のページは、起点をnullにする", () => {
+  it("続きの位置がnullのページは、続きが無いとする", () => {
     // Given
-    const page = { distances: [], hasMore: false };
+    const page = { distances: [], after: null };
 
     // When
     const result = roundsPageOf(page);
@@ -573,6 +576,23 @@ describe("roundIdOfItem", () => {
     // Then
     expect(ids).toEqual(["r-1", "r-2"]);
   });
+
+  it("項目の種類を、距離単位とラウンド単位で見分ける", () => {
+    // Given
+    const items = [entry("r-1"), distanceEntry("d-1", "r-2")];
+
+    // When
+    const kinds = items.map((item) => [
+      isRoundListItem(item),
+      isDistanceListItem(item),
+    ]);
+
+    // Then
+    expect(kinds).toEqual([
+      [true, false],
+      [false, true],
+    ]);
+  });
 });
 
 describe("appendRoundsList", () => {
@@ -612,7 +632,7 @@ describe("appendRoundsList", () => {
     expect(result.items).toEqual([entry("a"), entry("b"), entry("c")]);
   });
 
-  it("続きの有無と起点は新しいページのものにし、削除済みのIDは和にする", () => {
+  it("続きの有無と位置は新しいページのものにし、削除済みのIDは和にする", () => {
     // Given
     const current = loaded(["a"], { deleted: new Set(["x"]) });
     const next = loaded(["b"], {
@@ -660,49 +680,5 @@ describe("appendRoundsList", () => {
     // Then
     expect(result.items.map((item) => item.id)).toEqual(["a", "b"]);
     expect(result.hasMore).toBe(false);
-  });
-});
-
-describe("historyPageSizeOf", () => {
-  it("画面の高さを1件分の高さで割った2画面分(切り上げ)にし、10と50の境界とその前後はその範囲に収める", () => {
-    // Given
-    // 画面の高さ1000に対し、1件分の高さを変えて、下限(10)・上限(50)の境界とその前後を作る。
-    const viewport = 1000;
-
-    // When
-    const sizes = {
-      belowMin: historyPageSizeOf(viewport, 250),
-      atMin: historyPageSizeOf(viewport, 200),
-      aboveMin: historyPageSizeOf(viewport, 199),
-      middle: historyPageSizeOf(viewport, 80),
-      belowMax: historyPageSizeOf(viewport, 41),
-      atMax: historyPageSizeOf(viewport, 40),
-      aboveMax: historyPageSizeOf(viewport, 39),
-    };
-
-    // Then
-    expect(sizes).toEqual({
-      belowMin: 10,
-      atMin: 10,
-      aboveMin: 11,
-      middle: 25,
-      belowMax: 49,
-      atMax: 50,
-      aboveMax: 50,
-    });
-  });
-
-  it.each([
-    ["0", 0],
-    ["負", -10],
-    ["NaN", Number.NaN],
-  ])("1件分の高さが%sのとき、下限にする", (_name, itemHeight) => {
-    // Given
-
-    // When
-    const size = historyPageSizeOf(800, itemHeight);
-
-    // Then
-    expect(size).toBe(10);
   });
 });

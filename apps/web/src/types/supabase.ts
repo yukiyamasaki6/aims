@@ -832,39 +832,18 @@ export type Database = {
         };
         Returns: boolean;
       };
-      distances_export: {
-        Args: {
-          p_bow_type: string;
-          p_date_direction: string;
-          p_date_from?: string;
-          p_date_to?: string;
-          p_distance?: Json;
-          p_distances?: Json;
-          p_format: string;
-          p_ids: string[];
-          p_limit: number;
-          p_owner_ids?: string[];
-          p_score_direction: string;
-          p_score_max?: number;
-          p_score_min?: number;
-        };
-        Returns: Json;
-      };
       distances_list: {
         Args: {
-          p_after_id: string;
+          p_after: Json;
           p_bow_type: string;
           p_date_direction: string;
           p_date_from?: string;
           p_date_to?: string;
           p_distance?: Json;
-          p_distances?: Json;
           p_format: string;
           p_limit: number;
-          p_owner_ids?: string[];
+          p_owner_ids: string[];
           p_score_direction: string;
-          p_score_max?: number;
-          p_score_min?: number;
         };
         Returns: Json;
       };
@@ -958,16 +937,14 @@ export type Database = {
           p_format: string;
           p_ids: string[];
           p_limit: number;
-          p_owner_ids?: string[];
+          p_owner_ids: string[];
           p_score_direction: string;
-          p_score_max?: number;
-          p_score_min?: number;
         };
         Returns: Json;
       };
       rounds_list: {
         Args: {
-          p_after_id: string;
+          p_after: Json;
           p_bow_type: string;
           p_date_direction: string;
           p_date_from?: string;
@@ -975,10 +952,8 @@ export type Database = {
           p_distances?: Json;
           p_format: string;
           p_limit: number;
-          p_owner_ids?: string[];
+          p_owner_ids: string[];
           p_score_direction: string;
-          p_score_max?: number;
-          p_score_min?: number;
         };
         Returns: Json;
       };

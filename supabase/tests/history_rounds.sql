@@ -1,12 +1,13 @@
 -- 履歴の読み取りの共通関数history_roundsの契約を確認する。
---   - authenticatedで直接呼ぶと、読めるラウンド（自分か、同じチームの利用者が所有者）のうち、完了・無効でない・条件に一致する行だけを返す
---   - p_owner_idsは、配列の誰かが所有者のラウンドに絞り、読める範囲は広げない
+--   - 呼び出し元（auth.uid()）が読めるラウンド（自分か、同じチームの利用者が所有者）のうち、完了・無効でない・条件に一致する行だけを返す
+--   - p_owner_idsは、配列の誰かが所有者のラウンドに絞り、読める範囲は広げない。nullは1件も返さない
+--   - authenticatedは直接呼べず、履歴の関数（rounds_list、distances_list、rounds_export）だけが呼ぶ
 -- 条件ごとの詳細な組合せ（境界、距離の構成の順など）は、この関数を通すrounds_list.sqlが担う。
 -- 関数の実行権限（anon、authenticated）はrls_matrix.sqlの関数表で固定している。
 
 begin;
 
-select plan(11);
+select plan(13);
 
 create temp table hr_id (alias text primary key, id uuid not null);
 insert into hr_id (alias, id) values
@@ -53,6 +54,8 @@ end;
 $$;
 
 -- 条件を指定して呼び、返したラウンドの別名を、別名の順に並べる。同じラウンドを重ねて返すと、別名も重なる。
+-- 所有者を省くと、全ての利用者（hr_idの全ID）を指定して、利用者で絞り込まない。
+-- authenticatedは直接呼べないため、接続ロールのまま、利用者IDだけを切り替えて呼ぶ（持ち主の権限で動くため、判定は同じである）。
 create function pg_temp.aliases(
   p_format text default null, p_bow_type text default null, p_from date default null, p_to date default null, p_distances jsonb default null,
   p_owner_ids uuid[] default null
@@ -60,7 +63,7 @@ create function pg_temp.aliases(
 language sql stable
 as $$
   select coalesce(string_agg(i.alias, ',' order by i.alias), '')
-  from public.history_rounds(p_format, p_bow_type, p_from, p_to, p_distances, p_owner_ids) as r
+  from public.history_rounds(p_format, p_bow_type, p_from, p_to, p_distances, coalesce(p_owner_ids, (select array_agg(id) from hr_id))) as r
   join hr_id i on i.id = r.id
 $$;
 
@@ -106,10 +109,25 @@ insert into public.team_members (team_id, user_id, role) values
 set local role authenticated;
 select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
 
+select throws_ok(
+  $$select * from public.history_rounds(null, null, null, null, null, array['c1000000-0000-0000-0000-000000000001'::uuid])$$,
+  '42501',
+  null,
+  'authenticatedは、対象のラウンドを決める関数を直接呼べない'
+);
+
+reset role;
+
 select is(
   pg_temp.aliases(),
   'HA,HB,HM,HN,HV',
-  '条件を全て指定しないと、自分と仲間が所有者の完了で無効でないラウンドを返し、入力中・削除済み・読めないラウンドを返さない'
+  '所有者に全員を指定し、ほかの条件を指定しないと、自分と仲間が所有者の完了で無効でないラウンドを返し、入力中・削除済み・読めないラウンドを返さない'
+);
+
+select is(
+  (select count(*) from public.history_rounds(null, null, null, null, null, null)),
+  0::bigint,
+  '所有者の指定がnullなら、1件も返さない'
 );
 
 select is(

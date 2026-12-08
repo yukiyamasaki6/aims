@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import {
   type ReactNode,
+  type RefObject,
   Suspense,
   useId,
   useLayoutEffect,
@@ -12,11 +13,7 @@ import {
 import { FetchState } from "@/components/fetch-state";
 import { ScreenFrame } from "@/components/screen-frame";
 import type { HistoryPeople } from "../domain/history-people";
-import type {
-  HistoryCondition,
-  HistoryInput,
-  HistoryUnit,
-} from "../domain/history-view-state";
+import type { HistoryInput, HistoryUnit } from "../domain/history-view-state";
 import {
   type HistoryListItem,
   isDistanceListItem,
@@ -58,63 +55,38 @@ export function RoundsHistory() {
   );
 }
 
-type FilterSession = { id: number; open: boolean };
-
-// 閉じたセッションから遅れて届く検索・格納通知を無視する。
-function useHistoryFilterSession(input: HistoryInput | null) {
-  const [session, setSession] = useState<FilterSession | null>(null);
-  const sequence = useRef(0);
-  const activeId = useRef<number | null>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const close = () => {
-    if (activeId.current === null) return;
-    activeId.current = null;
-    setSession((current) => current && { ...current, open: false });
-    buttonRef.current?.focus({ preventScroll: true });
-  };
-  const openSession = () => {
-    const id = ++sequence.current;
-    activeId.current = id;
-    setSession({ id, open: true });
-  };
+// フィルターの開閉と、フォームを作り直す鍵。開くたびと、タグで条件を外したときに鍵を進め、下書きとエラーを適用済みの条件から作り直す。
+function useHistoryFilter() {
+  const [open, setOpen] = useState(false);
+  const [formKey, setFormKey] = useState(0);
+  const restart = () => setFormKey((key) => key + 1);
   const toggle = () => {
-    if (activeId.current !== null) return close();
-    if (!input) return;
-    openSession();
+    if (!open) restart();
+    setOpen(!open);
   };
-  // 開いているときだけ、開いたまま新しいセッションにする。下書きとエラーは入力値から作り直される。
-  const restart = () => {
-    if (activeId.current !== null) openSession();
-  };
-  const collapse = (id: number | undefined) => {
-    setSession((current) =>
-      current && current.id === id && !current.open ? null : current,
-    );
-  };
-  return { session, activeId, buttonRef, close, toggle, restart, collapse };
+  return { open, formKey, close: () => setOpen(false), toggle, restart };
 }
 
-// 本文だけを分割し、一覧のスクロール要素は開閉・向き変更でも保つ。
+// 本文だけを分割し、一覧のスクロール要素は開閉・向き変更でも保つ。フィルターのフォームは、条件を読み終えた後は常に置き、閉じている間は操作できない。
 function HistoryFrame({
   input = null,
-  condition = null,
   people = null,
   onApply,
   exportControl,
+  scrollRef,
   children,
 }: {
   input?: HistoryInput | null;
-  condition?: HistoryCondition | null;
   people?: HistoryPeople | null;
   onApply?: (input: HistoryInput) => void;
   exportControl?: ReactNode;
+  scrollRef?: RefObject<HTMLDivElement | null>;
   children: ReactNode;
 }) {
   const t = useTranslations("rounds");
   const panelId = useId();
-  const filter = useHistoryFilterSession(input);
-  const { session, activeId, buttonRef, close, toggle, restart, collapse } =
-    filter;
+  const { open, formKey, close, toggle, restart } = useHistoryFilter();
+  const apply = (next: HistoryInput) => onApply?.(next);
   return (
     <ScreenFrame
       title={t("historyTitle")}
@@ -122,32 +94,21 @@ function HistoryFrame({
         input && (
           <>
             {exportControl}
-            <HistoryControls
-              open={session?.open ?? false}
-              panelId={panelId}
-              buttonRef={buttonRef}
-              onToggle={toggle}
-            />
+            <HistoryControls open={open} panelId={panelId} onToggle={toggle} />
           </>
         )
       }
     >
       <div className="@container flex h-full min-h-0 flex-col landscape:flex-row">
-        <HistoryFilterPanel
-          open={session?.open ?? false}
-          panelId={panelId}
-          onClose={close}
-          onCollapsed={() => collapse(session?.id)}
-        >
-          {session && input && (
+        <HistoryFilterPanel open={open} panelId={panelId} onClose={close}>
+          {input && (
             <HistoryFilterForm
-              key={session.id}
+              key={formKey}
               input={input}
               people={people}
               onApply={(next) => {
-                if (activeId.current !== session.id) return;
-                onApply?.(next);
-                // 検索を押した時点の向きで決める。縦長は閉じ、横長は開いたまま(フォーカスも動かさない)。
+                apply(next);
+                // 検索を押した時点の向きで決める。縦長は閉じ、横長は開いたまま。
                 if (!window.matchMedia("(orientation: landscape)").matches)
                   close();
               }}
@@ -155,16 +116,17 @@ function HistoryFrame({
           )}
         </HistoryFilterPanel>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <HistoryFilterTags
-            input={input}
-            condition={condition}
-            people={people}
-            applyInput={(next) => {
-              onApply?.(next);
-              restart();
-            }}
-          />
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          {input && (
+            <HistoryFilterTags
+              input={input}
+              people={people}
+              applyInput={(next) => {
+                apply(next);
+                restart();
+              }}
+            />
+          )}
+          <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
             <main className="mx-auto max-w-xl px-8 pt-4 pb-8">{children}</main>
           </div>
         </div>
@@ -173,15 +135,13 @@ function HistoryFrame({
   );
 }
 
-// 一覧の末尾。続きがあるときは続きの取得の状態を出す場所(自動の取得の監視の対象)、続きがなければ「以上」の文言(ラウンド単位は「該当するラウンドは以上です」、距離単位は「該当する距離は以上です」)。
+// 一覧の末尾。続きがあるときは続きの取得の状態を出す場所(自動の取得の監視の対象)、続きがなければ「以上です」。
 function HistoryTail({
-  unit,
   hasMore,
   more,
   tailRef,
   onRetry,
 }: {
-  unit: HistoryUnit | undefined;
   hasMore: boolean;
   more: MoreStatus;
   tailRef: (element: HTMLDivElement | null) => void;
@@ -189,11 +149,7 @@ function HistoryTail({
 }) {
   const t = useTranslations("rounds");
   if (!hasMore) {
-    return (
-      <RowNotice>
-        {t(unit === "distance" ? "historyEndDistance" : "historyEnd")}
-      </RowNotice>
-    );
+    return <RowNotice>{t("historyEnd")}</RowNotice>;
   }
   return (
     <div ref={tailRef}>
@@ -281,7 +237,6 @@ function HistoryBody({
         onLeave={onLeave}
       />
       <HistoryTail
-        unit={unit}
         hasMore={hasMore}
         more={more}
         tailRef={tailRef}
@@ -293,22 +248,16 @@ function HistoryBody({
 
 function RoundsHistoryScreen() {
   const { historyViewMemory } = useRoundProcedures();
-  const anchorRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const local = useLocalRoundsList();
   const { removed, target, requestDelete, cancel, confirmDelete } =
     useRoundDelete();
-  const { input, condition, applyInput } = useHistoryView(historyViewMemory);
+  const { input, applyInput } = useHistoryView(historyViewMemory);
   const { view, more, people, retry, retryMore, restoreScroll, tailRef } =
-    useHistoryPages({
-      input,
-      condition,
-      applyInput,
-      removed,
-      anchorRef,
-    });
+    useHistoryPages({ input, removed, scrollRef });
   // 抜けたラウンドは仲間のラウンドとして残る場合があるため、除かずに先頭のページから取り直す。
   const { requestLeave, dialog: leaveDialog } = useRoundCardLeave(retry);
-  const content = historyView(view, local, removed, condition);
+  const content = historyView(view, local, removed, input);
   const shown = content.rest === null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: 一覧が描かれたときに、戻ったときのスクロールの位置を戻す
   useLayoutEffect(() => {
@@ -318,24 +267,15 @@ function RoundsHistoryScreen() {
   return (
     <HistoryFrame
       input={input}
-      condition={condition}
       people={people}
       onApply={applyInput}
-      exportControl={
-        condition && (
-          <HistoryExportDialog
-            condition={condition}
-            view={view}
-            local={local}
-            removed={removed}
-          />
-        )
-      }
+      scrollRef={scrollRef}
+      exportControl={input && <HistoryExportDialog input={input} />}
     >
-      <div ref={anchorRef}>
+      <div>
         <HistoryBody
           content={content}
-          unit={condition?.unit}
+          unit={input?.unit}
           more={more}
           tailRef={tailRef}
           onRetry={retry}

@@ -10,8 +10,8 @@ import type {
 import type { FetchResult } from "../domain/fetch-status";
 import { FETCH_TIMEOUT_MS } from "../domain/fetch-wait";
 import {
-  DEFAULT_HISTORY_CONDITION,
-  type HistoryCondition,
+  DEFAULT_HISTORY_INPUT,
+  type HistoryInput,
 } from "../domain/history-view-state";
 import type { PresetRecord, Presets } from "../domain/preset";
 import type { QueryFailure, QueryOutcome } from "../domain/query-outcome";
@@ -164,10 +164,10 @@ function setup(
     targetFaces: vi.fn(async () => okResponse<TargetFaceOption[]>([])),
     presets: vi.fn(async () => okResponse<PresetRecord[]>([])),
     roundsList: vi.fn(async () =>
-      okResponse<ServerRoundsPage>({ rounds: [], hasMore: false }),
+      okResponse<ServerRoundsPage>({ rounds: [], after: null }),
     ),
     historyPeople: vi.fn(async (userId: string) =>
-      okResponse({ selfId: userId, selfName: "わたなべ", teams: [] }),
+      okResponse({ selfId: userId, teams: [] }),
     ),
     ...options.queries,
   };
@@ -821,7 +821,7 @@ describe("fetchExportPage", () => {
 
     // When
     const result = await fetching.fetchExportPage(
-      DEFAULT_HISTORY_CONDITION,
+      DEFAULT_HISTORY_INPUT,
       null,
       500,
     );
@@ -830,7 +830,7 @@ describe("fetchExportPage", () => {
     expect(result).toEqual({ status: "ok", data: page });
     expect(queries.exportPage).toHaveBeenCalledExactlyOnceWith({
       userId: "user-1",
-      condition: DEFAULT_HISTORY_CONDITION,
+      input: DEFAULT_HISTORY_INPUT,
       ids: null,
       size: 500,
     });
@@ -853,7 +853,7 @@ describe("fetchHistoryPeople", () => {
     );
     expect(result).toEqual({
       status: "ok",
-      data: { selfId: "user-session", selfName: "わたなべ", teams: [] },
+      data: { selfId: "user-session", teams: [] },
     });
   });
 
@@ -917,7 +917,7 @@ describe("savedTargetFaces", () => {
 });
 
 describe("fetchRoundsList", () => {
-  const condition = DEFAULT_HISTORY_CONDITION;
+  const input = DEFAULT_HISTORY_INPUT;
   const summary = (id: string, total: number) => ({
     id,
     name: `ラウンド${id}`,
@@ -930,20 +930,20 @@ describe("fetchRoundsList", () => {
     owner_names: [`所有者${id}`],
   });
 
-  it("取得できたら、各行を一覧の1件にして問い合わせの返した順のまま返し、続きの有無と、最後の行のIDを起点にして返す", async () => {
+  it("取得できたら、各行を一覧の1件にして問い合わせの返した順のまま返し、続きの有無と、問い合わせが返した続きの位置を返す", async () => {
     // Given
     const { fetching } = setup({
       queries: {
         roundsList: async () =>
           okResponse<ServerRoundsPage>({
             rounds: [summary("round-2", 10), summary("round-1", 9)],
-            hasMore: true,
+            after: { id: "round-1" },
           }),
       },
     });
 
     // When
-    const result = await fetching.fetchRoundsList(condition, null, 10);
+    const result = await fetching.fetchRoundsList(input, null);
 
     // Then
     expect(result).toEqual({
@@ -976,39 +976,31 @@ describe("fetchRoundsList", () => {
           },
         ],
         hasMore: true,
-        after: "round-1",
+        after: { id: "round-1" },
       },
     });
   });
 
-  it("条件、続きの起点、件数を、そのまま問い合わせに渡す", async () => {
+  it("条件と続きの位置を、そのまま問い合わせに渡す", async () => {
     // Given
     const { fetching, queries } = setup();
-    const scoreCondition: HistoryCondition = {
-      unit: "round",
-      dateDirection: "desc",
+    const filtered: HistoryInput = {
+      ...DEFAULT_HISTORY_INPUT,
       scoreDirection: "asc",
       format: "indoor",
-      bowType: "compound",
-      dateFrom: "2026-05-01",
-      dateTo: "2026-05-31",
-      scoreMin: 0,
-      scoreMax: 600,
-      distances: [],
-      distanceRow: null,
       teamId: "team-1",
       ownerIds: ["owner-1"],
     };
+    const after = { v1: 1, v2: 2, created_at: "t", id: "round-9" };
 
     // When
-    await fetching.fetchRoundsList(scoreCondition, "round-9", 25);
+    await fetching.fetchRoundsList(filtered, after);
 
     // Then
     expect(queries.roundsList).toHaveBeenCalledWith({
       userId: "user-1",
-      condition: scoreCondition,
-      after: "round-9",
-      size: 25,
+      input: filtered,
+      after,
     });
   });
 
@@ -1017,7 +1009,7 @@ describe("fetchRoundsList", () => {
     const { fetching } = setup();
 
     // When
-    const result = await fetching.fetchRoundsList(condition, null, 10);
+    const result = await fetching.fetchRoundsList(input, null);
 
     // Then
     expect(result).toEqual({
@@ -1035,7 +1027,7 @@ describe("fetchRoundsList", () => {
     });
 
     // When
-    const result = await fetching.fetchRoundsList(condition, null, 10);
+    const result = await fetching.fetchRoundsList(input, null);
 
     // Then
     expect(result).toEqual({ status: "error" });
@@ -1050,7 +1042,7 @@ describe("fetchRoundsList", () => {
     });
 
     // When
-    const result = await fetching.fetchRoundsList(condition, null, 10);
+    const result = await fetching.fetchRoundsList(input, null);
 
     // Then
     expect(result).toEqual({ status: "error" });
@@ -1061,7 +1053,7 @@ describe("fetchRoundsList", () => {
     const { fetching, queries } = setup({ offline: true });
 
     // When
-    const result = await fetching.fetchRoundsList(condition, null, 10);
+    const result = await fetching.fetchRoundsList(input, null);
 
     // Then
     expect(result).toEqual({ status: "offline" });
@@ -1075,7 +1067,7 @@ describe("fetchRoundsList", () => {
     });
 
     // When
-    const result = await fetching.fetchRoundsList(condition, null, 10);
+    const result = await fetching.fetchRoundsList(input, null);
 
     // Then
     expect(result).toEqual({

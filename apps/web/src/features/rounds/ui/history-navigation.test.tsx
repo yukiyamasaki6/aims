@@ -7,12 +7,12 @@ import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { installFakeViewport } from "@/lib/viewport/fake-viewport-test-helpers";
 import { createContentFetcher } from "../application/content-fetcher";
+import { createHistoryLoading } from "../application/history-loading";
 import {
   createRoundFetching,
   type RoundQueries,
 } from "../application/round-fetching";
 import { createTestRounds } from "../application/round-record-test-helpers";
-import { createRoundsListStore } from "../application/rounds-list-store";
 import { whenOnline } from "../application/when-online";
 import type { QueryOutcome } from "../domain/query-outcome";
 import type { ServerHistoryPage } from "../domain/round-list";
@@ -22,11 +22,7 @@ import {
   followReplaceState,
 } from "./navigation-test-helpers";
 import { createFakeRoundProcedures } from "./round-stores-test-helpers";
-import {
-  RoundProceduresProvider,
-  RoundsListStoreProvider,
-  RoundWindowProvider,
-} from "./rounds-context";
+import { RoundProceduresProvider, RoundWindowProvider } from "./rounds-context";
 import { RoundsHistory } from "./rounds-history";
 import { RoundsHome } from "./rounds-home";
 
@@ -58,7 +54,7 @@ const complete: QueryOutcome<ServerHistoryPage> = {
         owner_names: [],
       },
     ],
-    hasMore: false,
+    after: null,
   },
 };
 let viewport: ReturnType<typeof installFakeViewport>;
@@ -89,7 +85,7 @@ async function prepare(state = "成功", home = false) {
   if (state === "空")
     roundsList.mockResolvedValue({
       status: "ok",
-      data: { rounds: [], hasMore: false },
+      data: { rounds: [], after: null },
     });
   if (state === "通信失敗") roundsList.mockResolvedValue({ status: "failed" });
   const fetching = createRoundFetching({
@@ -107,18 +103,18 @@ async function prepare(state = "成功", home = false) {
       presets: vi.fn(),
       historyPeople: async (userId) => ({
         status: "ok",
-        data: { selfId: userId, selfName: "わたなべ", teams: [] },
+        data: { selfId: userId, teams: [] },
       }),
     },
     snapshots: { load: () => null, save: vi.fn(), update: vi.fn() },
   });
-  const store = createRoundsListStore({
+  const procedures = createFakeRoundProcedures();
+  procedures.historyLoading = createHistoryLoading({
     hub: tab.hub,
     fetching,
     clock: tab.clock,
     connectivity: tab.connectivity,
-  });
-  const procedures = createFakeRoundProcedures();
+  }) as typeof procedures.historyLoading;
   procedures.whenOnline = vi.fn((listener) =>
     whenOnline(tab.connectivity, listener),
   );
@@ -126,13 +122,11 @@ async function prepare(state = "成功", home = false) {
   const mount = () =>
     render(
       <RoundWindowProvider roundWindow={tab.roundWindow}>
-        <RoundsListStoreProvider store={store}>
-          <RoundProceduresProvider procedures={procedures}>
-            <LeftPanel settings={{ open: false, onOpen: () => {} }}>
-              {home ? <RoundsHome /> : <RoundsHistory />}
-            </LeftPanel>
-          </RoundProceduresProvider>
-        </RoundsListStoreProvider>
+        <RoundProceduresProvider procedures={procedures}>
+          <LeftPanel settings={{ open: false, onOpen: () => {} }}>
+            {home ? <RoundsHome /> : <RoundsHistory />}
+          </LeftPanel>
+        </RoundProceduresProvider>
       </RoundWindowProvider>,
       { wrapper: IntlTestProvider },
     );

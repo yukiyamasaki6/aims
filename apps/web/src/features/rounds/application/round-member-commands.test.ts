@@ -22,7 +22,6 @@ const STREAM = roundStreamId(ROUND);
 
 const people: HistoryPeople = {
   selfId: "user-1",
-  selfName: "わたなべ",
   teams: [],
 };
 const applied = { status: "ok", data: { applied: true } } as const;

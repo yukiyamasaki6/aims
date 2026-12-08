@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
-import { targetFaceDescription } from "@/features/rounds/ui/target-face-label-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, test } from "./fixtures";
 import {
@@ -283,7 +282,7 @@ test.describe("入力中のラウンドを続ける(ホーム)", () => {
       });
       await page.goto("/rounds");
       const card = page.getByRole("link", { name: new RegExp(name) });
-      const totals = new RegExp(`${distanceText(70)}${distanceText(50)}9413$`);
+      const totals = new RegExp(`${distanceText(70)}9${distanceText(50)}413$`);
       await expect(card).toBeVisible();
       // サインイン直後の画面の取得がラウンドの作成と矢の記録の間に読むと、矢の無い内容が端末に残る。
       // この画面の取得が反映される前にオフラインにしないよう、合計点を待つ。
@@ -327,22 +326,9 @@ test.describe("入力中のラウンドを続ける(ホーム)", () => {
   });
 });
 
-// インドア・40cmの1〜10点の単一の的と、その選択中のボタンの名前。
+// インドア・40cmの1〜10点の単一の的と、選択中のボタンに出る大きさ。
 const INDOOR_40CM_TARGET_FACE_ID = "a1000000-0000-0000-0000-000000000007";
-const INDOOR_40CM_TARGET_FACE_DESCRIPTION = targetFaceDescription({
-  format: "indoor",
-  size: 40,
-  bowTypes: ["recurve", "barebow"],
-  minScore: 1,
-  maxScore: 10,
-  hasX: false,
-  tenRadius: 2,
-  placement: "single",
-});
-
-const INDOOR_40CM_TRIGGER_NAME = roundsText("targetFaceTrigger", {
-  name: INDOOR_40CM_TARGET_FACE_DESCRIPTION,
-});
+const INDOOR_40CM_SIZE = roundsText("targetFaceSize", { size: "40" });
 
 const UPDATE_ROUND_RPC = "**/rest/v1/rpc/update_round";
 const CREATE_DISTANCE_RPC = "**/rest/v1/rpc/create_distance";
@@ -435,9 +421,9 @@ test.describe("形を決める・直す", () => {
       "10",
     );
     await expect(page.getByTestId("distance-config-arrows-2")).toHaveValue("3");
-    await expect(
-      page.getByTestId("target-face-picker-trigger"),
-    ).toHaveAccessibleName(INDOOR_40CM_TRIGGER_NAME);
+    await expect(page.getByTestId("target-face-picker-trigger")).toContainText(
+      INDOOR_40CM_SIZE,
+    );
 
     // 再読み込みして、変えた内容が残ることを確かめる。
     await reloadAfter(page, sent);
@@ -463,10 +449,7 @@ test.describe("形を決める・直す", () => {
       .getByRole("option", { name: roundsText("formatOption.indoor") })
       .click();
     await page
-      .getByRole("button", {
-        name: INDOOR_40CM_TARGET_FACE_DESCRIPTION,
-        exact: true,
-      })
+      .getByTestId(`target-face-option-${INDOOR_40CM_TARGET_FACE_ID}`)
       .click();
     const sent = page.waitForResponse(UPDATE_DISTANCE_RPC);
     await page.getByTestId("distance-config-save-1").click();
@@ -484,9 +467,9 @@ test.describe("形を決める・直す", () => {
       roundsText("distanceEnds", { arrowsPerEnd: "6", totalEnds: "6" }),
     );
     await page.getByTestId("distance-config-toggle-1").click();
-    await expect(
-      page.getByTestId("target-face-picker-trigger"),
-    ).toHaveAccessibleName(INDOOR_40CM_TRIGGER_NAME);
+    await expect(page.getByTestId("target-face-picker-trigger")).toContainText(
+      INDOOR_40CM_SIZE,
+    );
   });
 
   test("スコアが記録済みの距離は、記録済みのスコアに収まる総エンド数だけ保存でき、収まらない値は理由が出て保存されない", async ({

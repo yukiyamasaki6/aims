@@ -8,13 +8,13 @@ import { roundStreamRules } from "../domain/round-retention";
 import type { SyncOperation } from "../domain/sync-events";
 import type { TargetFaceOption } from "../domain/target-face";
 import { createFakeUniqueIds } from "./fake-unique-ids-test-helpers";
+import { createHistoryLoading } from "./history-loading";
 import type { RoundTransport, SendOutcome } from "./operation-sending";
 import { createRoundBaseRefreshing } from "./round-base-refreshing";
 import { createRoundEditing } from "./round-editing";
 import type { RoundFetching } from "./round-fetching";
 import { createRoundRecordHub } from "./round-record-hub";
 import { createRoundWindow } from "./round-window";
-import { createRoundsListStore } from "./rounds-list-store";
 
 // 端末の保存の、メモリの実装。2つのハブで共有できる。
 export function createMemoryRoundStore() {
@@ -82,7 +82,7 @@ export function createTestRounds(
     clock,
     connectivity,
   });
-  const list = createRoundsListStore({
+  const list = createHistoryLoading({
     hub,
     fetching: fetching as unknown as RoundFetching,
     clock,

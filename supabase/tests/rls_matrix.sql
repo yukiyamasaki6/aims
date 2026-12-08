@@ -553,7 +553,8 @@ cross join (select role_name from rls_role where kind = 'target') as r
 where p.pronamespace = 'public'::regnamespace;
 
 -- 期待値の方針:
---   RPC、アカウント削除（delete_account）、履歴の取得（rounds_list、distances_list）と出力の読取（rounds_export、distances_export）と、それらが読むラウンドの条件の関数（history_rounds）、一括の取得の関数（owned_rounds）、SELECTポリシーのヘルパー（can_read_round、readable_round_ids、owned_round_ids、is_team_member、is_team_admin）: authenticatedだけtrue。anonはfalse。
+--   RPC、アカウント削除（delete_account）、履歴の取得（rounds_list、distances_list）と出力の読取（rounds_export）、一括の取得の関数（owned_rounds）、SELECTポリシーのヘルパー（can_read_round、readable_round_ids、owned_round_ids、is_team_member、is_team_admin）: authenticatedだけtrue。anonはfalse。
+--   history_rounds: 履歴の取得と出力の関数（SECURITY DEFINER）の内部だけが呼ぶため、どちらもfalse。
 --   purge_account: 復元の手順（recovery/mechanism.md）だけが所有者のpostgresで呼ぶ内部関数のため、どちらもfalse。
 --   is_round_editor、shot_fits、own_round_owner_additions、distance_config_over_limit: RPC（SECURITY DEFINER）の内部だけが呼ぶため、どちらもfalse。
 --   ensure_email_identity: authenticatedだけtrue。anonはfalse（メールの手段の作成は呼び出した本人だけ）。
@@ -588,10 +589,8 @@ insert into rls_fn_expected (signature, role_name, can_execute) values
   ('public.disable_round(uuid,uuid)', 'authenticated', true),
   ('public.distance_config_over_limit(numeric,numeric,numeric)', 'anon', false),
   ('public.distance_config_over_limit(numeric,numeric,numeric)', 'authenticated', false),
-  ('public.distances_export(text,text,text,text,uuid[],integer,date,date,bigint,bigint,jsonb,jsonb,uuid[])', 'anon', false),
-  ('public.distances_export(text,text,text,text,uuid[],integer,date,date,bigint,bigint,jsonb,jsonb,uuid[])', 'authenticated', true),
-  ('public.distances_list(text,text,text,text,uuid,integer,date,date,bigint,bigint,jsonb,jsonb,uuid[])', 'anon', false),
-  ('public.distances_list(text,text,text,text,uuid,integer,date,date,bigint,bigint,jsonb,jsonb,uuid[])', 'authenticated', true),
+  ('public.distances_list(uuid[],text,text,text,text,jsonb,integer,date,date,jsonb)', 'anon', false),
+  ('public.distances_list(uuid[],text,text,text,text,jsonb,integer,date,date,jsonb)', 'authenticated', true),
   ('public.email_otp_access_token_hook(jsonb)', 'anon', false),
   ('public.email_otp_access_token_hook(jsonb)', 'authenticated', false),
   ('public.ensure_email_identity()', 'anon', false),
@@ -599,7 +598,7 @@ insert into rls_fn_expected (signature, role_name, can_execute) values
   ('public.handle_new_user()', 'anon', false),
   ('public.handle_new_user()', 'authenticated', false),
   ('public.history_rounds(text,text,date,date,jsonb,uuid[])', 'anon', false),
-  ('public.history_rounds(text,text,date,date,jsonb,uuid[])', 'authenticated', true),
+  ('public.history_rounds(text,text,date,date,jsonb,uuid[])', 'authenticated', false),
   ('public.is_round_editor(uuid)', 'anon', false),
   ('public.is_round_editor(uuid)', 'authenticated', false),
   ('public.is_team_member(uuid)', 'anon', false),
@@ -642,10 +641,10 @@ insert into rls_fn_expected (signature, role_name, can_execute) values
   ('public.require_round_owner()', 'authenticated', false),
   ('public.require_team_admin()', 'anon', false),
   ('public.require_team_admin()', 'authenticated', false),
-  ('public.rounds_export(text,text,text,text,uuid[],integer,date,date,bigint,bigint,jsonb,uuid[])', 'anon', false),
-  ('public.rounds_export(text,text,text,text,uuid[],integer,date,date,bigint,bigint,jsonb,uuid[])', 'authenticated', true),
-  ('public.rounds_list(text,text,text,text,uuid,integer,date,date,bigint,bigint,jsonb,uuid[])', 'anon', false),
-  ('public.rounds_list(text,text,text,text,uuid,integer,date,date,bigint,bigint,jsonb,uuid[])', 'authenticated', true),
+  ('public.rounds_export(uuid[],text,text,text,text,uuid[],integer,date,date,jsonb)', 'anon', false),
+  ('public.rounds_export(uuid[],text,text,text,text,uuid[],integer,date,date,jsonb)', 'authenticated', true),
+  ('public.rounds_list(uuid[],text,text,text,text,jsonb,integer,date,date,jsonb)', 'anon', false),
+  ('public.rounds_list(uuid[],text,text,text,text,jsonb,integer,date,date,jsonb)', 'authenticated', true),
   ('public.save_round_as_preset(text,text,text,jsonb)', 'anon', false),
   ('public.save_round_as_preset(text,text,text,jsonb)', 'authenticated', true),
   ('public.set_team_member_role(uuid,uuid,text)', 'anon', false),
@@ -697,12 +696,11 @@ insert into rls_fn_attribute (signature, needs_definer) values
   ('public.cancellable_round_owner_ids(uuid)', true),
   ('public.own_round_owner_additions(uuid)', true),
   ('public.set_round_owner_number(uuid,uuid,integer)', true),
-  ('public.distances_export(text,text,text,text,uuid[],integer,date,date,bigint,bigint,jsonb,jsonb,uuid[])', true),
-  ('public.distances_list(text,text,text,text,uuid,integer,date,date,bigint,bigint,jsonb,jsonb,uuid[])', true),
+  ('public.distances_list(uuid[],text,text,text,text,jsonb,integer,date,date,jsonb)', true),
   ('public.history_rounds(text,text,date,date,jsonb,uuid[])', true),
   ('public.owned_round_ids()', true),
-  ('public.rounds_export(text,text,text,text,uuid[],integer,date,date,bigint,bigint,jsonb,uuid[])', true),
-  ('public.rounds_list(text,text,text,text,uuid,integer,date,date,bigint,bigint,jsonb,uuid[])', true),
+  ('public.rounds_export(uuid[],text,text,text,text,uuid[],integer,date,date,jsonb)', true),
+  ('public.rounds_list(uuid[],text,text,text,text,jsonb,integer,date,date,jsonb)', true),
   ('public.readable_round_ids()', true),
   ('public.record_shots(jsonb)', true),
   ('public.remove_team_member(uuid,uuid)', true),

@@ -1,7 +1,7 @@
 const ROW_HEIGHT_PX = 60;
 const ROW_BORDER_PX = 1;
 
-// 点数カード(行)の寸法。数値は1か所に持ち、行・スケルトン・末尾と0件の領域の高さ(style)、幅と列の出し分けの計算(card-columns.ts)、1ページの件数の計算(use-history-pages.ts)が同じ値を使う。
+// 点数カード(行)の寸法。数値は1か所に持ち、行・スケルトン・末尾と0件の領域の高さ(style)と、列の出し分けの幅の段階(下の`stages`)が同じ値を使う。
 export const cardLayout = {
   // 行の高さ(上下の余白6px×2+内側48px)。内側は3段: 距離一覧は Marked/Unmarked 12px+距離20px+小計16px、左の塊は 上から日付14px・ラウンド名12px・タグ17px(下の`lines`。上7px・ラウンド名とタグの間4px・下6pxを含めて60px)。
   heightPx: ROW_HEIGHT_PX,
@@ -16,14 +16,11 @@ export const cardLayout = {
   lines: { top: 7, date: 14, name: 12, nameToTag: 4, tag: 17 },
   widthPx: {
     gap: 8,
-    // 所有者の名前の列の縦線と、左の塊の文字(日付・ラウンド名・タグの文字)の左端の間(タグの囲みはtagPadding/2だけ左に出る)。左の余白M(8px)と同じにする。
-    ownersGap: 8,
     total: 40,
     menu: 20,
     divider: 1,
-    // 中央の距離・小計の1列(「100m」14pxの約35px、7.5pxの「Unmarked」約34.6px、4桁の小計約27pxが収まる値)と、列の間の区切り。
-    roundCell: 38,
-    roundSeparator: 6,
+    // 所有者の名前の列。表示の文字(12px)の全角4文字分。
+    owners: 48,
     // 距離単位の1列。文字の幅44pxに、左右の余白cellPadding(2px)ずつを足した値。右の縦線との間隔になる。
     distanceCell: 48,
     cellPadding: 2,
@@ -31,16 +28,52 @@ export const cardLayout = {
     tagPadding: 6,
     tagGap: 4,
   },
-  // 文字の幅の測定に使う文字の大きさ・太さ(日付はtext-sm、タグは11pxの通常の太さ)。
-  dateFont: { fontSize: "14px" },
-  // 所有者の名前の列の幅の測定に使う文字の大きさ。列の幅は日付と同じ14pxの全角4文字分(57px)で、表示の文字(text-xs、12px)より広く、以前の幅を保つ。
-  ownerFont: { fontSize: "14px" },
-  // ラウンド名は10px(タグの11pxより小さい)、行の高さ12px。
-  nameFont: { fontSize: "10px" },
-  tagFont: { fontSize: "11px", fontWeight: "400" },
-  // 距離のまとまりの上の段(Marked/Unmarked)。最長の「Unmarked」が、下の段の「100m」の幅を超えない大きさにする。
-  markText: "h-2 text-[7.5px] leading-[8px] text-muted-foreground font-normal",
+  // 距離のまとまりの上の段(Marked/Unmarked)。最長の「Unmarked」が、列の幅を超えない大きさにする。
+  markText: "h-2 text-[8px] leading-[8px] text-muted-foreground font-normal",
   distanceMarkText: "text-[9px] leading-3 text-muted-foreground",
-  // 距離・小計の列の間の区切り線。距離と小計の2段にまたがる1本で、カードの縦線と同じ色・太さ(長さだけ短い)。
-  columnDivider: "h-6 w-px bg-border",
+} as const;
+
+// 列の出し分けの幅の段階。一覧(`ul`、`@container`)の幅で、入る列だけを出す。優先順位(高→低)は、合計点(ラウンド単位はメニューの場所とセット)と日付、所有者の名前の列(点数一覧だけ)、距離一覧(ラウンド単位は4・3・2のうち入る最大のセル数、距離単位は1つ)、種別と弓種のタグ。ラウンド名は残りの幅で「…」で切る。
+// 各段階の幅は、一覧の左右の余白(24px)、日付の文字の幅(DATE 87px。text-smの「0000/00/00」の86pxに1pxの余裕)、上の固定の幅、列の間隔(gap)の和である。
+//   基本(合計点、メニュー、日付): 24 + DATE + 40 + 20 + 8×2 = 187(距離単位はメニューが無く 159)。
+//   所有者の名前の列: +48 +1(縦線) +8×2 = +65。
+//   距離一覧のセル数c: +(40c + 6(c-1)) +1(縦線) +8 = +(46c+3)。セル(distance-strip.tsx)は40px(「100m」14pxの36px、8pxの「Unmarked」39px、4桁の小計約27pxが収まる値)で、セルの間は6px。距離単位の1列: +48 +1 +8 = +57。
+// Tailwindが読むため、段階のクラスは文字のまま書く。
+export const cardStages = {
+  // 所有者の名前の列(点数一覧): 187+65。距離単位も同じ段階で出す。
+  owners: "hidden @min-[252px]:flex",
+  // 点数一覧のラウンド単位(所有者の名前の列あり): 252+95、+46ずつ。ホーム(所有者の名前の列なし): 187+95、+46ずつ。
+  // `only`はセル数がcのときだけ出す要素(「+N」)、`from`はセル数がc以上のときに出す要素。
+  history: {
+    strip: "hidden @min-[347px]:flex",
+    width:
+      "@min-[347px]:w-[86px] @min-[393px]:w-[132px] @min-[439px]:w-[178px]",
+    only: {
+      2: "hidden @min-[347px]:flex @min-[393px]:hidden",
+      3: "hidden @min-[393px]:flex @min-[439px]:hidden",
+      4: "hidden @min-[439px]:flex",
+    },
+    from: {
+      2: "hidden @min-[347px]:flex",
+      3: "hidden @min-[393px]:flex",
+      4: "hidden @min-[439px]:flex",
+    },
+  },
+  home: {
+    strip: "hidden @min-[282px]:flex",
+    width:
+      "@min-[282px]:w-[86px] @min-[328px]:w-[132px] @min-[374px]:w-[178px]",
+    only: {
+      2: "hidden @min-[282px]:flex @min-[328px]:hidden",
+      3: "hidden @min-[328px]:flex @min-[374px]:hidden",
+      4: "hidden @min-[374px]:flex",
+    },
+    from: {
+      2: "hidden @min-[282px]:flex",
+      3: "hidden @min-[328px]:flex",
+      4: "hidden @min-[374px]:flex",
+    },
+  },
+  // 距離単位の距離の列(所有者の名前の列あり): 159+65+57。
+  distance: "hidden @min-[281px]:flex",
 } as const;

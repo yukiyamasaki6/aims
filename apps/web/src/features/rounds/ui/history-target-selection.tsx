@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import type { HistoryInput } from "../domain/history-view-state";
@@ -134,12 +134,8 @@ export function TargetFaceSelection({
   );
 }
 
-// 保存済みの的の一覧。表示の開始後に読み、無ければ空の一覧とする。
+// 保存済みの的の一覧。無ければ空の一覧とする。フィルターは条件を読み終えた後に描くため、描画のときに読む。
 export function useSavedTargetFaces(): TargetFaceOption[] {
   const { fetching } = useRoundProcedures();
-  const [targetFaces, setTargetFaces] = useState<TargetFaceOption[]>([]);
-  useEffect(() => {
-    setTargetFaces(fetching.savedTargetFaces() ?? []);
-  }, [fetching]);
-  return targetFaces;
+  return fetching.savedTargetFaces() ?? [];
 }

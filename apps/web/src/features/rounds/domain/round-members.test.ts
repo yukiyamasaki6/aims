@@ -52,7 +52,6 @@ describe("shareListOf", () => {
   };
   const peopleOf = (teams: HistoryPeople["teams"]): HistoryPeople => ({
     selfId: "self",
-    selfName: "わたなべ",
     teams,
   });
   const everyone = ["self", "ueda", "aoki"].sort();

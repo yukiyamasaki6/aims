@@ -26,7 +26,7 @@ const snapshot = (id: string): HistoryPagesSnapshot => ({
     after: id,
     deleted: new Set(),
   },
-  people: { selfId: "user-1", selfName: "わたなべ", teams: [] },
+  people: { selfId: "user-1", teams: [] },
   scrollTop: 120,
 });
 

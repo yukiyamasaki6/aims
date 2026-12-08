@@ -1,5 +1,4 @@
 import type { Tables } from "@/types/supabase";
-import type { HistoryUnit } from "./history-view-state";
 import { scoreKeysFor } from "./scorecard-scoring";
 import type { TargetFaceOption } from "./target-face";
 
@@ -142,20 +141,17 @@ export function roundExportHeaderOf(): string {
 // 1項目の行。各行はCRLFで終わる。
 export function roundExportItemCsvOf(input: {
   item: RoundExportItem;
-  unit: HistoryUnit;
   roundNumber: number;
   targetFaces: ReadonlyMap<string, TargetFaceOption>;
 }): string {
-  const { item, unit, roundNumber, targetFaces } = input;
+  const { item, roundNumber, targetFaces } = input;
   const roundCells: CsvCell[] = [
     roundNumber,
     item.roundDate,
     item.name,
     item.format,
     item.bowType,
-    unit === "distance"
-      ? ""
-      : totalOf(item.distances.flatMap((distance) => distance.shots)),
+    totalOf(item.distances.flatMap((distance) => distance.shots)),
   ];
   if (item.distances.length === 0) {
     return csvLineOf([

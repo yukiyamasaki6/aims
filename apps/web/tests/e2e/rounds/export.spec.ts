@@ -145,7 +145,7 @@ function runButton(page: Page) {
   });
 }
 
-// 出力を押してパネルが閉じることを確かめ、保存されたファイルの名前と中身を得る。開き直したパネルで完了の表示と、出力のボタンに戻ったことを確かめる。
+// 出力を押してパネルが閉じることを確かめ、保存されたファイルの名前と中身を得る。開き直したパネルで、結果の表示がなく出力のボタンに戻った(出力前の状態に戻った)ことを確かめる。
 async function exportCsv(page: Page) {
   const downloading = page.waitForEvent("download");
   await runButton(page).click();
@@ -153,9 +153,7 @@ async function exportCsv(page: Page) {
   const download = await downloading;
   const bytes = await readFile(await download.path());
   await openExportDialog(page);
-  await expect(exportDialog(page).getByRole("status")).toHaveText(
-    roundsText("exportComplete"),
-  );
+  await expect(exportDialog(page).getByRole("status")).toHaveText("");
   await expect(runButton(page)).toBeEnabled();
   return {
     name: download.suggestedFilename(),
@@ -261,12 +259,13 @@ test("屋外に絞った点数一覧から出力すると、画面に未読み�
   ]);
 });
 
-test("距離単位で50mに絞って出力すると、一致する距離だけが、元のdistance_numberで保存される", async ({
+test("距離単位で50mに絞り得点順にして出力すると、距離の指定によらず共通の条件に一致するラウンドの全ての距離が、ラウンドの合計点の順で保存される", async ({
   page,
 }) => {
   const credentials = await createPreparedUser(page, "e2e-export");
+  const seventy = { distance: 70, totalEnds: 6, arrowsPerEnd: 6 };
   const distances = [
-    { distance: 70, totalEnds: 6, arrowsPerEnd: 6 },
+    seventy,
     {
       distance: 50,
       totalEnds: 6,
@@ -274,6 +273,7 @@ test("距離単位で50mに絞って出力すると、一致する距離だけ�
       targetFaceId: SMALL_FACE_ID,
     },
   ];
+  // 合計点は、先の練習が24、後の練習が16、七十だけが5である。
   await addRound(credentials, "先の練習", "2026-05-01", {
     completed: true,
     distances,
@@ -291,10 +291,15 @@ test("距離単位で50mに絞って出力すると、一致する距離だけ�
       { scoreStr: "10", scoreInt: 10, distanceIndex: 1 },
     ],
   });
+  await addRound(credentials, "七十だけ", "2026-05-03", {
+    completed: true,
+    distances: [seventy],
+    shots: [{ scoreStr: "5", scoreInt: 5, distanceIndex: 0 }],
+  });
 
-  // 点数一覧を開き、距離単位にして50mで検索する。
+  // 点数一覧を開き、距離単位にして50mと得点の高い順で検索する。一覧は50mの距離を小計の順に表示する。
   await page.goto("/rounds/history");
-  await expect(page.getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByRole("listitem")).toHaveCount(3);
   await openFilter(page);
   await page.getByTestId("history-unit-distance").click();
   await page.getByTestId("history-filter-distance-select").click();
@@ -303,13 +308,20 @@ test("距離単位で50mに絞って出力すると、一致する距離だけ�
   await expect(page.getByTestId("history-distance-dialog-confirm")).toHaveCount(
     0,
   );
+  await page.getByTestId("history-sort-score-direction").click();
+  await page
+    .getByRole("option", {
+      name: roundsText("historyScoreDirection.desc"),
+      exact: true,
+    })
+    .click();
   await applyFilter(page);
   await expect(page.getByRole("listitem")).toHaveText([
-    /後の練習.*50m/,
     /先の練習.*50m/,
+    /後の練習.*50m/,
   ]);
 
-  // パネルを開いて出力し、50mの距離だけが保存されたことを確かめる。
+  // パネルを開いて出力し、距離の指定によらず3件のラウンドの全ての距離が、合計点の高い順に保存されたことを確かめる。
   await openExportDialog(page);
   const file = await exportCsv(page);
 
@@ -325,8 +337,11 @@ test("距離単位で50mに絞って出力すると、一致する距離だけ�
       "score_str",
     ),
   ).toEqual([
-    ["1", "後の練習", "", "2", "50", "10", "10"],
-    ["2", "先の練習", "", "2", "50", "17", "9"],
-    ["2", "先の練習", "", "2", "50", "17", "8"],
+    ["1", "先の練習", "24", "1", "70", "7", "7"],
+    ["1", "先の練習", "24", "2", "50", "17", "9"],
+    ["1", "先の練習", "24", "2", "50", "17", "8"],
+    ["2", "後の練習", "16", "1", "70", "6", "6"],
+    ["2", "後の練習", "16", "2", "50", "10", "10"],
+    ["3", "七十だけ", "5", "1", "70", "5", "5"],
   ]);
 });

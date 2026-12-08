@@ -4,8 +4,8 @@ import type {
   DbResponse,
 } from "@/lib/supabase/contract/database";
 import {
-  DEFAULT_HISTORY_CONDITION,
-  type HistoryCondition,
+  DEFAULT_HISTORY_INPUT,
+  type HistoryInput,
 } from "../domain/history-view-state";
 import type { QueryOutcome } from "../domain/query-outcome";
 import { ROUND_PRESET_SELECT } from "./reference-query-constants";
@@ -24,9 +24,8 @@ type FunctionRead = {
 
 const listRequest = {
   userId: "user-1",
-  condition: DEFAULT_HISTORY_CONDITION,
+  input: DEFAULT_HISTORY_INPUT,
   after: null,
-  size: 10,
 };
 
 const ok = (data: unknown): DbResponse => ({ data, error: null, status: 200 });
@@ -50,10 +49,9 @@ type Responses = {
   preset_rounds?: DbResponse;
   rounds_list?: DbResponse;
   distances_list?: DbResponse;
-  // 出力の関数(rounds_export、distances_export)の応答。
+  // 出力の関数(rounds_export)の応答。
   exports?: DbResponse;
   teams?: DbResponse;
-  users?: DbResponse;
 };
 
 // データベースの境界を、表ごとの応答を返し、受けた問い合わせを記録するゲートウェイで模す。
@@ -69,7 +67,6 @@ function makeDatabase(responses: Responses) {
         target_faces: responses.target_faces,
         preset_rounds: responses.preset_rounds ?? ok(null),
         teams: responses.teams ?? ok([]),
-        users: responses.users ?? ok(null),
       };
       if (query.table in others) return others[query.table];
       const source = responses.rounds;
@@ -91,7 +88,7 @@ function makeDatabase(responses: Responses) {
       throw new Error("取得は削除を使わない");
     },
     async rpc(name, args) {
-      if (name === "rounds_export" || name === "distances_export") {
+      if (name === "rounds_export") {
         rpcCalls.push({ name, args: args as Record<string, unknown> });
         return (responses.exports ?? ok({ ids: [], items: [] })) as never;
       }
@@ -101,10 +98,10 @@ function makeDatabase(responses: Responses) {
       // 応答の型は呼び出しごとの生成型で、ここでは値だけを返す。
       if (name === "distances_list") {
         return (responses.distances_list ??
-          ok({ distances: [], has_more: false })) as never;
+          ok({ distances: [], after: null })) as never;
       }
       return (responses.rounds_list ??
-        ok({ rounds: [], has_more: false })) as never;
+        ok({ rounds: [], after: null })) as never;
     },
   };
   return {
@@ -535,67 +532,75 @@ describe("roundDetails", () => {
 });
 
 describe("exportPage", () => {
-  const specified: Omit<HistoryCondition, "unit"> = {
+  const specified: Omit<HistoryInput, "unit"> = {
     dateDirection: "asc",
     scoreDirection: "desc",
     format: "outdoor",
     bowType: "compound",
     dateFrom: "2026-05-01",
     dateTo: "2026-05-31",
-    scoreMin: 0,
-    scoreMax: 600,
-    distances: [{ distance: 70, arrowsPerEnd: 6, targetFaceId: "face-1" }],
-    distanceRow: { distance: 50, arrowsPerEnd: null, targetFaceId: null },
+    distances: [{ distance: 70, targetFaceId: "face-1" }],
+    distanceRow: { distance: 50, targetFaceId: null },
     teamId: "team-1",
     ownerIds: ["owner-1", "owner-2"],
   };
-  const { unit: _unit, ...unspecified } = DEFAULT_HISTORY_CONDITION;
-
-  // 一覧と出力で同じになるはずの、条件の引数。
-  const conditionArgs = (args: Record<string, unknown>) => {
-    const { p_after_id, p_ids, p_limit, ...rest } = args;
-    return rest;
+  // 単位によらない条件の引数。
+  const commonArgs = {
+    p_owner_ids: ["owner-1", "owner-2"],
+    p_date_direction: "asc",
+    p_score_direction: "desc",
+    p_format: "outdoor",
+    p_bow_type: "compound",
+    p_date_from: "2026-05-01",
+    p_date_to: "2026-05-31",
   };
 
-  it.each([
-    ["round", "rounds_export", "指定あり", specified],
-    ["round", "rounds_export", "指定なし", unspecified],
-    ["distance", "distances_export", "指定あり", specified],
-    ["distance", "distances_export", "指定なし", unspecified],
-  ] as const)(
-    "%s単位は%sを、一覧と同じ条件の引数と件数で、続きの起点を渡さずに呼ぶ(条件の%s)",
-    async (unit, name, _, filters) => {
-      // Given
-      const database = makeDatabase({ rounds: ok([]), target_faces: ok([]) });
-      const queries = database.createQueries();
-      const condition: HistoryCondition = { ...filters, unit };
-      await queries.roundsList({
-        userId: "user-1",
-        condition,
-        after: null,
-        size: 10,
-      });
+  it("ラウンド単位は、rounds_exportを、共通の条件とラウンド構成と件数で呼ぶ", async () => {
+    // Given
+    const database = makeDatabase({ rounds: ok([]), target_faces: ok([]) });
 
-      // When
-      await queries.exportPage({
-        userId: "user-1",
-        condition,
-        ids: null,
-        size: 500,
-      });
+    // When
+    await database.createQueries().exportPage({
+      userId: "user-1",
+      input: { ...specified, unit: "round" },
+      ids: null,
+      size: 500,
+    });
 
-      // Then
-      const [listed, exported] = database.rpcCalls;
-      expect(database.rpcCalls).toHaveLength(2);
-      expect(exported.name).toBe(name);
-      expect(conditionArgs(exported.args)).toEqual(conditionArgs(listed.args));
-      expect(exported.args).not.toHaveProperty("p_after_id");
-      expect(exported.args.p_limit).toBe(500);
-      expect("p_distance" in exported.args).toBe(
-        unit === "distance" && filters.distanceRow !== null,
-      );
-    },
-  );
+    // Then
+    expect(database.rpcCalls).toEqual([
+      {
+        name: "rounds_export",
+        args: {
+          ...commonArgs,
+          p_distances: [{ distance: 70, target_face_id: "face-1" }],
+          p_ids: null,
+          p_limit: 500,
+        },
+      },
+    ]);
+  });
+
+  it("距離単位の表示中も、rounds_exportを、共通の条件だけで(ラウンド構成も距離の指定も送らずに)呼ぶ", async () => {
+    // Given
+    const database = makeDatabase({ rounds: ok([]), target_faces: ok([]) });
+
+    // When
+    await database.createQueries().exportPage({
+      userId: "user-1",
+      input: { ...specified, unit: "distance" },
+      ids: null,
+      size: 500,
+    });
+
+    // Then
+    expect(database.rpcCalls).toEqual([
+      {
+        name: "rounds_export",
+        args: { ...commonArgs, p_ids: null, p_limit: 500 },
+      },
+    ]);
+  });
 
   it.each([
     ["初回はIDの組を指定せずに", null],
@@ -607,7 +612,7 @@ describe("exportPage", () => {
     // When
     await database.createQueries().exportPage({
       userId: "user-1",
-      condition: DEFAULT_HISTORY_CONDITION,
+      input: DEFAULT_HISTORY_INPUT,
       ids,
       size: 500,
     });
@@ -654,7 +659,7 @@ describe("exportPage", () => {
     // When
     const response = await database.createQueries().exportPage({
       userId: "user-1",
-      condition: DEFAULT_HISTORY_CONDITION,
+      input: DEFAULT_HISTORY_INPUT,
       ids: null,
       size: 500,
     });
@@ -733,7 +738,7 @@ describe("exportPage", () => {
     // When
     const response = await database.createQueries().exportPage({
       userId: "user-1",
-      condition: DEFAULT_HISTORY_CONDITION,
+      input: DEFAULT_HISTORY_INPUT,
       ids: null,
       size: 500,
     });
@@ -761,7 +766,7 @@ describe("exportPage", () => {
     // When
     const response = await database.createQueries().exportPage({
       userId: "user-1",
-      condition: DEFAULT_HISTORY_CONDITION,
+      input: DEFAULT_HISTORY_INPUT,
       ids: null,
       size: 500,
     });
@@ -811,7 +816,10 @@ describe("targetFaces", () => {
 
 describe("roundsList", () => {
   const noFaces = ok(null);
-  const condition: HistoryCondition = {
+  const faceId = "a1000000-0000-0000-0000-000000000001";
+  const after = { v1: -9500, v2: 0, created_at: "t", id: "round-9" };
+  // 全項目を指定した条件。ラウンド構成と距離の指定の両方を持つ。
+  const specified: HistoryInput = {
     unit: "round",
     dateDirection: "asc",
     scoreDirection: "desc",
@@ -819,21 +827,34 @@ describe("roundsList", () => {
     bowType: "compound",
     dateFrom: "2026-05-01",
     dateTo: "2026-05-31",
-    scoreMin: 0,
-    scoreMax: 600,
-    distances: [],
-    distanceRow: null,
+    distances: [
+      { distance: 50, targetFaceId: faceId },
+      { distance: 30, targetFaceId: null },
+    ],
+    distanceRow: { distance: 70, targetFaceId: faceId },
     teamId: null,
     ownerIds: [],
   };
-  const request = { userId: "user-1", condition, after: "round-9", size: 25 };
+  const commonArgs = {
+    p_owner_ids: ["user-1"],
+    p_date_direction: "asc",
+    p_score_direction: "desc",
+    p_format: "indoor",
+    p_bow_type: "compound",
+    p_date_from: "2026-05-01",
+    p_date_to: "2026-05-31",
+    p_after: after,
+    p_limit: 50,
+  };
 
-  it("条件(日付の向き・得点の向き・種別・弓種・期間・得点の範囲)、続きの起点、件数を、履歴の関数(rounds_list)の引数に写して1回呼ぶ", async () => {
+  it("ラウンド単位は、rounds_listを、共通の条件、射つ順のラウンド構成、続きの位置、50件で1回呼び、距離の指定は送らない", async () => {
     // Given
     const database = makeDatabase({ rounds: ok([]), target_faces: noFaces });
 
     // When
-    await database.createQueries().roundsList(request);
+    await database
+      .createQueries()
+      .roundsList({ userId: "user-1", input: specified, after });
 
     // Then
     expect(database.queries).toHaveLength(0);
@@ -841,46 +862,67 @@ describe("roundsList", () => {
       {
         name: "rounds_list",
         args: {
-          p_date_direction: "asc",
-          p_score_direction: "desc",
-          p_format: "indoor",
-          p_bow_type: "compound",
-          p_after_id: "round-9",
-          p_limit: 25,
-          p_date_from: "2026-05-01",
-          p_date_to: "2026-05-31",
-          p_score_min: 0,
-          p_score_max: 600,
-          p_owner_ids: ["user-1"],
+          ...commonArgs,
+          p_distances: [
+            { distance: 50, target_face_id: faceId },
+            { distance: 30, target_face_id: null },
+          ],
         },
       },
     ]);
   });
 
-  it("期間・得点の範囲・距離の構成の指定が全くなければ、それらの引数を含めず、所有者の引数を足して呼ぶ", async () => {
+  it("距離単位は、distances_listを、共通の条件、距離の指定、続きの位置、50件で1回呼び、ラウンド構成は送らない", async () => {
     // Given
     const database = makeDatabase({ rounds: ok([]), target_faces: noFaces });
 
     // When
-    await database.createQueries().roundsList(listRequest);
+    await database.createQueries().roundsList({
+      userId: "user-1",
+      input: { ...specified, unit: "distance" },
+      after,
+    });
 
     // Then
-    expect(Object.keys(database.rpcCalls[0]?.args ?? {}).sort()).toEqual([
-      "p_after_id",
-      "p_bow_type",
-      "p_date_direction",
-      "p_format",
-      "p_limit",
-      "p_owner_ids",
-      "p_score_direction",
+    expect(database.rpcCalls).toEqual([
+      {
+        name: "distances_list",
+        args: {
+          ...commonArgs,
+          p_distance: { distance: 70, target_face_id: faceId },
+        },
+      },
     ]);
   });
+
+  it.each(["round", "distance"] as const)(
+    "単位が%sで期間・ラウンド構成・距離の指定が無ければ、それらの引数を含めず、指定なしの種別・弓種・得点の向きと先頭のページの位置はnullで渡す",
+    async (unit) => {
+      // Given
+      const database = makeDatabase({ rounds: ok([]), target_faces: noFaces });
+
+      // When
+      await database.createQueries().roundsList({
+        ...listRequest,
+        input: { ...DEFAULT_HISTORY_INPUT, unit },
+      });
+
+      // Then
+      expect(database.rpcCalls[0]?.args).toEqual({
+        p_owner_ids: ["user-1"],
+        p_date_direction: "desc",
+        p_score_direction: null,
+        p_format: null,
+        p_bow_type: null,
+        p_after: null,
+        p_limit: 50,
+      });
+    },
+  );
 
   it.each([
     ["開始日だけ", { dateFrom: "2026-05-01" }, { p_date_from: "2026-05-01" }],
     ["終了日だけ", { dateTo: "2026-05-31" }, { p_date_to: "2026-05-31" }],
-    ["下限だけ(0を含む)", { scoreMin: 0 }, { p_score_min: 0 }],
-    ["上限だけ", { scoreMax: 600 }, { p_score_max: 600 }],
   ])(
     "%sの指定なら、その引数だけを追加して送る",
     async (_name, range, expected) => {
@@ -890,139 +932,40 @@ describe("roundsList", () => {
       // When
       await database.createQueries().roundsList({
         ...listRequest,
-        condition: { ...listRequest.condition, ...range },
+        input: { ...DEFAULT_HISTORY_INPUT, ...range },
       });
 
       // Then
       const args = database.rpcCalls[0]?.args ?? {};
       expect(args).toMatchObject(expected);
       expect(
-        Object.keys(args).filter((key) =>
-          /^p_(date_(from|to)|score_(min|max))$/.test(key),
-        ),
+        Object.keys(args).filter((key) => /^p_date_(from|to)$/.test(key)),
       ).toEqual(Object.keys(expected));
     },
   );
 
-  it("距離の構成が1行以上なら、p_distancesに射つ順の行を、他の引数と一緒に1回のrpcで送る", async () => {
-    // Given
-    const database = makeDatabase({ rounds: ok([]), target_faces: noFaces });
-    const distances = [
-      {
-        distance: 50,
-        arrowsPerEnd: 6,
-        targetFaceId: "a1000000-0000-0000-0000-000000000001",
-      },
-      {
-        distance: 30,
-        arrowsPerEnd: null,
-        targetFaceId: null,
-      },
-    ];
-
-    // When
-    await database.createQueries().roundsList({
-      ...listRequest,
-      condition: { ...listRequest.condition, distances },
-    });
-
-    // Then
-    expect(database.rpcCalls).toHaveLength(1);
-    expect(database.rpcCalls[0]?.args).toMatchObject({
-      p_date_direction: listRequest.condition.dateDirection,
-      p_distances: [
-        {
-          distance: 50,
-          arrows_per_end: 6,
-          target_face_id: "a1000000-0000-0000-0000-000000000001",
-        },
-        {
-          distance: 30,
-          arrows_per_end: null,
-          target_face_id: null,
-        },
-      ],
-    });
-  });
-
-  it("距離の構成が空の配列なら、p_distancesを含めない", async () => {
+  it("チームを選んでいれば、選んだ利用者をp_owner_idsにそのままの並びで送る", async () => {
     // Given
     const database = makeDatabase({ rounds: ok([]), target_faces: noFaces });
 
     // When
     await database.createQueries().roundsList({
       ...listRequest,
-      condition: { ...listRequest.condition, distances: [] },
-    });
-
-    // Then
-    expect(database.rpcCalls[0]?.args).not.toHaveProperty("p_distances");
-  });
-
-  it("期間・得点の範囲と距離の構成を両方指定したら、10個の引数とp_distancesを共存させて送る", async () => {
-    // Given
-    const database = makeDatabase({ rounds: ok([]), target_faces: noFaces });
-    const distances = [
-      {
-        distance: 70,
-        arrowsPerEnd: null,
-        targetFaceId: null,
+      input: {
+        ...DEFAULT_HISTORY_INPUT,
+        teamId: "team-1",
+        ownerIds: ["owner-2", "owner-1"],
       },
-    ];
-
-    // When
-    await database.createQueries().roundsList({
-      ...request,
-      condition: { ...request.condition, distances },
     });
 
     // Then
-    expect(Object.keys(database.rpcCalls[0]?.args ?? {}).sort()).toEqual([
-      "p_after_id",
-      "p_bow_type",
-      "p_date_direction",
-      "p_date_from",
-      "p_date_to",
-      "p_distances",
-      "p_format",
-      "p_limit",
-      "p_owner_ids",
-      "p_score_direction",
-      "p_score_max",
-      "p_score_min",
+    expect(database.rpcCalls[0]?.args.p_owner_ids).toEqual([
+      "owner-2",
+      "owner-1",
     ]);
   });
 
-  it("種別・弓種の指定なしと先頭のページの起点なしは、nullで渡す", async () => {
-    // Given
-    const database = makeDatabase({ rounds: ok([]), target_faces: noFaces });
-
-    // When
-    await database.createQueries().roundsList(listRequest);
-
-    // Then
-    expect(database.rpcCalls[0]?.args).toMatchObject({
-      p_format: null,
-      p_bow_type: null,
-      p_after_id: null,
-    });
-  });
-
-  it("得点の向きの指定なしはnullで、日付の向きはその値で渡す", async () => {
-    // Given
-    const database = makeDatabase({ rounds: ok([]), target_faces: noFaces });
-
-    // When
-    await database.createQueries().roundsList(listRequest);
-
-    // Then
-    expect(database.rpcCalls[0]?.args).toMatchObject({
-      p_date_direction: "desc",
-      p_score_direction: null,
-    });
-  });
-
-  it("応答の行と続きの有無(has_more)を、ページ(行と続きの有無)にして返す", async () => {
+  it("ラウンド単位の応答の行と続きの位置を、そのままページにして返す", async () => {
     // Given
     const rounds = [
       {
@@ -1038,201 +981,17 @@ describe("roundsList", () => {
     const database = makeDatabase({
       rounds: ok([]),
       target_faces: noFaces,
-      rounds_list: ok({ rounds, has_more: true }),
+      rounds_list: ok({ rounds, after }),
     });
 
     // When
     const response = await database.createQueries().roundsList(listRequest);
 
     // Then
-    expect(response).toEqual({
-      status: "ok",
-      data: { rounds, hasMore: true },
-    });
+    expect(response).toEqual({ status: "ok", data: { rounds, after } });
   });
 
-  it("通信失敗(status 0)はcomm-failure、エラー応答はfailedの種類で返す", async () => {
-    // Given
-    const comm = makeDatabase({
-      rounds: ok([]),
-      target_faces: noFaces,
-      rounds_list: failed(0),
-    });
-    const errored = makeDatabase({
-      rounds: ok([]),
-      target_faces: noFaces,
-      rounds_list: failed(500, { message: "x" }),
-    });
-
-    // When
-    const first = await comm.createQueries().roundsList(listRequest);
-    const second = await errored.createQueries().roundsList(listRequest);
-
-    // Then
-    expect(first).toEqual({ status: "comm-failure" });
-    expect(second).toEqual({ status: "failed" });
-  });
-
-  it("失敗しても自動で再試行せず、1回だけ呼ぶ", async () => {
-    // Given
-    const database = makeDatabase({
-      rounds: ok([]),
-      target_faces: noFaces,
-      rounds_list: failed(500, { message: "x" }),
-    });
-
-    // When
-    await database.createQueries().roundsList(listRequest);
-
-    // Then
-    expect(database.rpcCalls).toHaveLength(1);
-  });
-});
-
-describe("roundsList: 距離単位", () => {
-  const noFaces = ok(null);
-  const rowArg = {
-    distance: 50,
-    arrows_per_end: 6,
-    target_face_id: "a1000000-0000-0000-0000-000000000001",
-  };
-  const distanceRow = {
-    distance: 50,
-    arrowsPerEnd: 6,
-    targetFaceId: "a1000000-0000-0000-0000-000000000001",
-  };
-  const distanceCondition: HistoryCondition = {
-    unit: "distance",
-    dateDirection: "asc",
-    scoreDirection: "desc",
-    format: "indoor",
-    bowType: "compound",
-    dateFrom: "2026-05-01",
-    dateTo: "2026-05-31",
-    scoreMin: 0,
-    scoreMax: 600,
-    distances: [],
-    distanceRow: null,
-    teamId: null,
-    ownerIds: [],
-  };
-  const request = {
-    userId: "user-1",
-    condition: distanceCondition,
-    after: "d-9",
-    size: 25,
-  };
-
-  it("単位が距離なら、distances_listを1回のrpcで呼び、rounds_listは呼ばず、他の条件と続きの起点(距離のID)と件数を、rounds_listと同じ名前で写す", async () => {
-    // Given
-    const database = makeDatabase({ rounds: ok([]), target_faces: noFaces });
-
-    // When
-    await database.createQueries().roundsList(request);
-
-    // Then
-    expect(database.queries).toHaveLength(0);
-    expect(database.rpcCalls).toEqual([
-      {
-        name: "distances_list",
-        args: {
-          p_date_direction: "asc",
-          p_score_direction: "desc",
-          p_format: "indoor",
-          p_bow_type: "compound",
-          p_after_id: "d-9",
-          p_limit: 25,
-          p_date_from: "2026-05-01",
-          p_date_to: "2026-05-31",
-          p_score_min: 0,
-          p_score_max: 600,
-          p_owner_ids: ["user-1"],
-        },
-      },
-    ]);
-  });
-
-  it("得点の向きの指定なしはnullで、日付の向きはその値で渡す", async () => {
-    // Given
-    const database = makeDatabase({ rounds: ok([]), target_faces: noFaces });
-
-    // When
-    await database.createQueries().roundsList({
-      ...request,
-      condition: {
-        ...distanceCondition,
-        dateDirection: "asc",
-        scoreDirection: null,
-      },
-    });
-
-    // Then
-    expect(database.rpcCalls[0]).toMatchObject({
-      name: "distances_list",
-      args: { p_date_direction: "asc", p_score_direction: null },
-    });
-  });
-
-  it("距離の行が指定ありなら、p_distanceに距離・射数/エンド・的の3鍵だけの1つのオブジェクトで送る", async () => {
-    // Given
-    const database = makeDatabase({ rounds: ok([]), target_faces: noFaces });
-
-    // When
-    await database.createQueries().roundsList({
-      ...request,
-      condition: { ...distanceCondition, distanceRow },
-    });
-
-    // Then
-    expect(database.rpcCalls[0]?.args?.p_distance).toStrictEqual(rowArg);
-  });
-
-  it("距離の行が指定なしなら、p_distanceを含めない", async () => {
-    // Given
-    const database = makeDatabase({ rounds: ok([]), target_faces: noFaces });
-
-    // When
-    await database.createQueries().roundsList(request);
-
-    // Then
-    expect(database.rpcCalls[0]?.args).not.toHaveProperty("p_distance");
-  });
-
-  it("距離の構成と距離の行の両方があれば、p_distancesとp_distanceを共存させて送る", async () => {
-    // Given
-    const database = makeDatabase({ rounds: ok([]), target_faces: noFaces });
-    const distances = [{ ...distanceRow, distance: 30 }];
-
-    // When
-    await database.createQueries().roundsList({
-      ...request,
-      condition: { ...distanceCondition, distances, distanceRow },
-    });
-
-    // Then
-    expect(database.rpcCalls[0]?.args).toMatchObject({
-      p_distances: [{ ...rowArg, distance: 30 }],
-      p_distance: rowArg,
-    });
-  });
-
-  it("単位がラウンドなら、距離の行が条件に残っていても、rounds_listの引数に含めず、distances_listを呼ばない", async () => {
-    // Given
-    const database = makeDatabase({ rounds: ok([]), target_faces: noFaces });
-
-    // When
-    await database.createQueries().roundsList({
-      ...request,
-      condition: { ...distanceCondition, unit: "round", distanceRow },
-    });
-
-    // Then
-    expect(database.rpcCalls).toHaveLength(1);
-    expect(database.rpcCalls[0]?.name).toBe("rounds_list");
-    expect(database.rpcCalls[0]?.args).not.toHaveProperty("p_distance");
-  });
-
-  it("応答の距離の行と続きの有無(has_more)を、ページにして返す", async () => {
+  it("距離単位の応答の行と続きの位置を、そのままページにして返す", async () => {
     // Given
     const distances = [
       {
@@ -1250,109 +1009,54 @@ describe("roundsList: 距離単位", () => {
     const database = makeDatabase({
       rounds: ok([]),
       target_faces: noFaces,
-      distances_list: ok({ distances, has_more: false }),
+      distances_list: ok({ distances, after: null }),
     });
 
     // When
-    const response = await database.createQueries().roundsList(request);
+    const response = await database.createQueries().roundsList({
+      ...listRequest,
+      input: { ...DEFAULT_HISTORY_INPUT, unit: "distance" },
+    });
 
     // Then
     expect(response).toEqual({
       status: "ok",
-      data: { distances, hasMore: false },
+      data: { distances, after: null },
     });
   });
 
-  it("通信失敗(status 0)はcomm-failure、エラー応答はfailedの種類で返し、どちらも再試行せず1回だけ呼ぶ", async () => {
-    // Given
-    const comm = makeDatabase({
-      rounds: ok([]),
-      target_faces: noFaces,
-      distances_list: failed(0),
-    });
-    const errored = makeDatabase({
-      rounds: ok([]),
-      target_faces: noFaces,
-      distances_list: failed(500, { message: "x" }),
-    });
-
-    // When
-    const first = await comm.createQueries().roundsList(request);
-    const second = await errored.createQueries().roundsList(request);
-
-    // Then
-    expect(first).toEqual({ status: "comm-failure" });
-    expect(second).toEqual({ status: "failed" });
-    expect(comm.rpcCalls).toHaveLength(1);
-    expect(errored.rpcCalls).toHaveLength(1);
-  });
-});
-
-describe("利用者の指定", () => {
-  // 一覧と出力の、単位ごとの呼び出し。
-  const calls = [
-    ["rounds_list", "round", "roundsList"],
-    ["distances_list", "distance", "roundsList"],
-    ["rounds_export", "round", "exportPage"],
-    ["distances_export", "distance", "exportPage"],
-  ] as const;
-
-  async function argsOf(
-    unit: HistoryCondition["unit"],
-    method: "roundsList" | "exportPage",
-    owners: { teamId: string | null; ownerIds: string[] },
-  ) {
-    const database = makeDatabase({ rounds: ok([]), target_faces: ok([]) });
-    const queries = database.createQueries();
-    const condition = { ...DEFAULT_HISTORY_CONDITION, unit, ...owners };
-    if (method === "roundsList") {
-      await queries.roundsList({
-        userId: "user-1",
-        condition,
-        after: null,
-        size: 10,
-      });
-    } else {
-      await queries.exportPage({
-        userId: "user-1",
-        condition,
-        ids: null,
-        size: 500,
-      });
-    }
-    return database.rpcCalls[0];
-  }
-
-  it.each(calls)(
-    "%sは、チームを選んでいれば、選んだ利用者をp_owner_idsにそのままの並びで送る",
-    async (name, unit, method) => {
+  it.each(["rounds_list", "distances_list"] as const)(
+    "%sの通信失敗(status 0)はcomm-failure、エラー応答はfailedの種類で返し、どちらも再試行せず1回だけ呼ぶ",
+    async (name) => {
       // Given
-      const owners = ["owner-2", "owner-1"];
+      const input = {
+        ...DEFAULT_HISTORY_INPUT,
+        unit: name === "rounds_list" ? "round" : "distance",
+      } as const;
+      const comm = makeDatabase({
+        rounds: ok([]),
+        target_faces: noFaces,
+        [name]: failed(0),
+      });
+      const errored = makeDatabase({
+        rounds: ok([]),
+        target_faces: noFaces,
+        [name]: failed(500, { message: "x" }),
+      });
 
       // When
-      const call = await argsOf(unit, method, {
-        teamId: "team-1",
-        ownerIds: owners,
-      });
+      const first = await comm
+        .createQueries()
+        .roundsList({ ...listRequest, input });
+      const second = await errored
+        .createQueries()
+        .roundsList({ ...listRequest, input });
 
       // Then
-      expect(call.name).toBe(name);
-      expect(call.args.p_owner_ids).toEqual(owners);
-      expect(call.args).not.toHaveProperty("p_team_id");
-    },
-  );
-
-  it.each(calls)(
-    "%sは、チームが指定なしなら、渡した利用者のIDだけをp_owner_idsに送る",
-    async (name, unit, method) => {
-      // Given
-
-      // When
-      const call = await argsOf(unit, method, { teamId: null, ownerIds: [] });
-
-      // Then
-      expect(call.name).toBe(name);
-      expect(call.args.p_owner_ids).toEqual(["user-1"]);
+      expect(first).toEqual({ status: "comm-failure" });
+      expect(second).toEqual({ status: "failed" });
+      expect(comm.rpcCalls).toHaveLength(1);
+      expect(errored.rpcCalls).toHaveLength(1);
     },
   );
 });
@@ -1360,7 +1064,7 @@ describe("利用者の指定", () => {
 describe("historyPeople", () => {
   const noFaces = ok(null);
 
-  it("チームとメンバーの名前をteamsへの1回の問い合わせで、自分のユーザー名をusersへの問い合わせで得て、渡した利用者を自分にした選択肢にする", async () => {
+  it("チームとメンバーの名前をteamsへの1回の問い合わせで得て、渡した利用者を自分にした選択肢にする", async () => {
     // Given
     const database = makeDatabase({
       rounds: ok(null),
@@ -1372,7 +1076,6 @@ describe("historyPeople", () => {
           team_members: [{ user_id: "user-1", users: { name: "佐藤" } }],
         },
       ]),
-      users: ok({ name: "佐藤" }),
     });
 
     // When
@@ -1384,19 +1087,12 @@ describe("historyPeople", () => {
         table: "teams",
         columns: "id, name, team_members(user_id, users(name))",
       },
-      {
-        table: "users",
-        columns: "name",
-        filters: [{ op: "eq", column: "id", value: "user-1" }],
-        single: "maybe",
-      },
     ]);
     expect(database.rpcCalls).toEqual([]);
     expect(response).toEqual({
       status: "ok",
       data: {
         selfId: "user-1",
-        selfName: "佐藤",
         teams: [
           {
             id: "team-1",
@@ -1405,24 +1101,6 @@ describe("historyPeople", () => {
           },
         ],
       },
-    });
-  });
-
-  it("自分のユーザー名が未設定なら、名前をnullにする", async () => {
-    // Given
-    const database = makeDatabase({
-      rounds: ok(null),
-      target_faces: noFaces,
-      users: ok({ name: null }),
-    });
-
-    // When
-    const response = await database.createQueries().historyPeople("user-1");
-
-    // Then
-    expect(response).toEqual({
-      status: "ok",
-      data: { selfId: "user-1", selfName: null, teams: [] },
     });
   });
 

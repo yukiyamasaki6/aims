@@ -32,7 +32,7 @@ const people: HistoryPeople = historyPeopleOf(
       team_members: [member("self", "わたなべ"), member("kato", "かとう")],
     },
   ],
-  { id: "self", name: "わたなべ" },
+  "self",
 );
 
 // 選択の状態を持つ親。確定ボタンは無く、チェックを押すたびに選択へ反映する。
@@ -81,7 +81,7 @@ const states = () =>
     .map((box) => [box.closest("label")?.textContent, box.checked]);
 
 describe("HistoryOwnerFields", () => {
-  it("選択肢を取得し終え、自分のユーザー名があれば、「チーム」欄と「ユーザー」欄を出し、「チーム」欄の選択肢は指定なしと所属するチームの名前の昇順にする", async () => {
+  it("選択肢を取得し終え、所属するチームがあれば、「チーム」欄と「ユーザー」欄を出し、「チーム」欄の選択肢は指定なしと所属するチームの名前の昇順にする", async () => {
     // Given
     const user = renderFields();
 
@@ -216,7 +216,7 @@ describe("HistoryOwnerFields", () => {
 
   it.each([
     ["選択肢を取得していない", null],
-    ["自分のユーザー名が未設定", { ...people, selfName: null }],
+    ["所属するチームが無い", { ...people, teams: [] }],
   ])("%sときは、2つの欄を出さない", (_name, value) => {
     // Given
 

@@ -1,31 +1,21 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { type ReactNode, type RefObject, useMemo, useState } from "react";
+import type { ReactNode, RefObject } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { createHistoryPagesMemory } from "../application/history-pages-memory";
 import type { FetchResult } from "../domain/fetch-status";
 import type { HistoryPeople } from "../domain/history-people";
 import {
-  DEFAULT_HISTORY_CONDITION,
-  DEFAULT_HISTORY_VIEW_STATE,
-  type HistoryCondition,
+  DEFAULT_HISTORY_INPUT,
   type HistoryInput,
-  historyConditionOf,
 } from "../domain/history-view-state";
 import type { LoadedRoundsList } from "../domain/round-list";
-import { cardLayout } from "./card-layout";
 import { installFakeIntersectionObserver } from "./intersection-observer-test-helpers";
 import {
   fakeSearchParams,
   followReplaceState,
 } from "./navigation-test-helpers";
-import {
-  createFakeRoundProcedures,
-  createFakeRoundsListStore,
-} from "./round-stores-test-helpers";
-import {
-  RoundProceduresProvider,
-  RoundsListStoreProvider,
-} from "./rounds-context";
+import { createFakeRoundProcedures } from "./round-stores-test-helpers";
+import { RoundProceduresProvider } from "./rounds-context";
 import { useHistoryPages } from "./use-history-pages";
 
 // 公開の契約(記憶の書き込み)の引数から、表示の記憶の型を得る。
@@ -33,26 +23,19 @@ type HistoryPagesSnapshot = Parameters<
   ReturnType<typeof createHistoryPagesMemory>["write"]
 >[0];
 
-// 行の固定の高さ(境界線を含む)。件数は、この値と画面の高さから決まる。
-const ROW_HEIGHT = cardLayout.pitchPx;
-
 vi.mock("next/navigation", async () => {
   const { fakeSearchParams: fake } = await import("./navigation-test-helpers");
   return { useSearchParams: fake.useSearchParams };
 });
 
 const RETURN_URL = "/rounds/history?return=1";
-const scoreCondition: HistoryCondition = {
-  ...DEFAULT_HISTORY_CONDITION,
+const scoreCondition: HistoryInput = {
+  ...DEFAULT_HISTORY_INPUT,
   scoreDirection: "desc",
 };
 
 function distanceRow(distance: number) {
-  return {
-    distance,
-    arrowsPerEnd: null,
-    targetFaceId: null,
-  };
+  return { distance, targetFaceId: null };
 }
 
 function page(
@@ -104,8 +87,8 @@ function distancePage(
   };
 }
 
-const distanceUnitCondition: HistoryCondition = {
-  ...DEFAULT_HISTORY_CONDITION,
+const distanceUnitCondition: HistoryInput = {
+  ...DEFAULT_HISTORY_INPUT,
   unit: "distance",
 };
 
@@ -115,86 +98,73 @@ const ok = (data: LoadedRoundsList): FetchResult<LoadedRoundsList> => ({
 });
 
 type Props = {
-  condition: HistoryCondition | null;
+  input: HistoryInput | null;
   removed?: ReadonlySet<string>;
 };
 
-// 利用者を選んでいない条件のため、入力値は利用者の選択だけを条件に合わせる(選べない利用者は外れず、入力値は確定されない)。
-const inputOf = (condition: HistoryCondition | null): HistoryInput | null =>
-  condition && {
-    ...DEFAULT_HISTORY_VIEW_STATE.input,
-    ownerIds: condition.ownerIds,
-  };
-
-// 画面の要素の入れ物(スクロールの入れ物 > 履歴の要素)と、末尾の要素。
+// 画面の要素(スクロールの入れ物 > 末尾の要素)。
 function mountElements() {
   const container = document.createElement("div");
-  container.style.overflowY = "auto";
-  const anchor = document.createElement("div");
   const tail = document.createElement("div");
-  anchor.append(tail);
-  container.append(anchor);
+  container.append(tail);
   document.body.append(container);
-  return { container, anchor, tail };
+  return { container, tail };
 }
 
-// Errorは、取得の関数が拒否することを表す。
 type Load =
   | FetchResult<LoadedRoundsList>
-  | Promise<FetchResult<LoadedRoundsList>>
-  | Error;
+  | Promise<FetchResult<LoadedRoundsList>>;
+
+type PeopleLoad =
+  | FetchResult<HistoryPeople>
+  | Promise<FetchResult<HistoryPeople>>;
 
 type Rig = {
   loads?: Load[];
+  // 順に起きる選択肢の取得の結果。省略時は、どのチームにも所属しない利用者の取得の成功。指定したときは、使い切った後の取得は終わらない。
+  people?: PeopleLoad[];
   // 描画の前に書いておく、戻ったときの表示の記憶。
   stored?: HistoryPagesSnapshot;
-  // 描画の前に設定する、端末の記録の削除済みのID。Errorは、読み直しが拒否されることを表す。
-  deleted?: Set<string> | Error;
-  // 画面の高さ(`window.innerHeight`)。省略時は行の高さの8倍。
-  viewportHeight?: number;
+  // 描画の前に設定する、端末の記録の削除済みのID。
+  deleted?: Set<string>;
   offline?: boolean;
 };
 
 // `loads`は、描画の直後から順に起きる取得の結果。使い切った後の取得は終わらない。
 function setup(
-  initial: Props = { condition: DEFAULT_HISTORY_CONDITION },
+  initial: Props = { input: DEFAULT_HISTORY_INPUT },
   rig: Rig = {},
 ) {
-  const listStore = createFakeRoundsListStore();
   const procedures = createFakeRoundProcedures();
-  const { loadList, readDeleted } = listStore.store;
+  const { loadList, loadPeople, readDeleted } = procedures.historyLoading;
   loadList.mockReturnValue(new Promise(() => {}));
   for (const load of rig.loads ?? []) {
-    if (load instanceof Error) loadList.mockRejectedValueOnce(load);
-    else loadList.mockReturnValueOnce(Promise.resolve(load));
+    loadList.mockReturnValueOnce(Promise.resolve(load));
   }
-  if (rig.deleted instanceof Error) readDeleted.mockRejectedValue(rig.deleted);
-  else readDeleted.mockResolvedValue(rig.deleted ?? new Set());
+  if (rig.people) {
+    loadPeople.mockReset();
+    loadPeople.mockReturnValue(new Promise(() => {}));
+    for (const result of rig.people) {
+      loadPeople.mockReturnValueOnce(Promise.resolve(result));
+    }
+  }
+  readDeleted.mockResolvedValue(rig.deleted ?? new Set());
   if (rig.stored) procedures.historyPagesMemory.write(rig.stored);
   if (rig.offline) procedures.goOffline();
   const intersection = installFakeIntersectionObserver();
   const elements = mountElements();
-  const anchorRef: RefObject<HTMLElement | null> = {
-    current: elements.anchor,
+  const scrollRef: RefObject<HTMLElement | null> = {
+    current: elements.container,
   };
-  vi.stubGlobal("innerHeight", rig.viewportHeight ?? ROW_HEIGHT * 8);
   const hook = renderHook(
-    ({ condition, removed = new Set<string>() }: Props) =>
-      useHistoryPages({
-        input: inputOf(condition),
-        condition,
-        applyInput: () => {},
-        removed,
-        anchorRef,
-      }),
+    ({ input, removed = new Set<string>() }: Props) =>
+      useHistoryPages({ input, removed, scrollRef }),
     {
       initialProps: initial,
       wrapper: ({ children }: { children: ReactNode }) => (
-        <RoundsListStoreProvider store={listStore.store}>
-          <RoundProceduresProvider procedures={procedures}>
-            {children}
-          </RoundProceduresProvider>
-        </RoundsListStoreProvider>
+        <RoundProceduresProvider procedures={procedures}>
+          {children}
+        </RoundProceduresProvider>
       ),
     },
   );
@@ -209,6 +179,7 @@ function setup(
   return {
     ...hook,
     loadList,
+    loadPeople,
     readDeleted,
     procedures,
     intersection,
@@ -239,49 +210,26 @@ describe("useHistoryPages", () => {
       // Given
       const first = page(["a", "b"]);
       const { result, rerender, loadList } = setup(
-        { condition: null },
+        { input: null },
         { loads: [ok(first)] },
       );
-      const callsBeforeCondition = loadList.mock.calls.length;
-      const viewBeforeCondition = result.current.view;
+      const callsBeforeInput = loadList.mock.calls.length;
+      const viewBeforeInput = result.current.view;
 
       // When
-      rerender({ condition: DEFAULT_HISTORY_CONDITION });
+      rerender({ input: DEFAULT_HISTORY_INPUT });
 
       // Then
-      expect(callsBeforeCondition).toBe(0);
-      expect(viewBeforeCondition).toEqual({ status: "loading" });
+      expect(callsBeforeInput).toBe(0);
+      expect(viewBeforeInput).toEqual({ status: "loading" });
       await waitFor(() =>
         expect(result.current.view).toEqual({ status: "ok", data: first }),
       );
-      // 画面の高さ(行の高さの8倍)を行の高さで割った2画面分。
       expect(loadList).toHaveBeenCalledExactlyOnceWith(
-        DEFAULT_HISTORY_CONDITION,
+        DEFAULT_HISTORY_INPUT,
         null,
-        16,
       );
     });
-
-    it.each([
-      ["測れない(0)", 0, 10],
-      ["行の4件分しかない", ROW_HEIGHT * 4, 10],
-      ["行の20件分", ROW_HEIGHT * 20, 40],
-      ["行の何百件分もある", ROW_HEIGHT * 500, 50],
-    ])(
-      "画面の高さが%sときも、件数は行の固定の高さから10から50の範囲で渡す",
-      async (_name, viewportHeight, expected) => {
-        // Given
-        const { loadList } = setup(undefined, { viewportHeight });
-        // ページの取得は、選択肢の取得の解決の後に始まる。
-        await act(async () => {});
-
-        // When
-        const size = loadList.mock.calls[0]?.[2];
-
-        // Then
-        expect(size).toBe(expected);
-      },
-    );
 
     it("条件を変えると、表示済みを捨てて取得中にし、新しい条件で先頭から取得し直す", async () => {
       // Given
@@ -292,11 +240,11 @@ describe("useHistoryPages", () => {
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
 
       // When
-      await act(async () => rerender({ condition: scoreCondition }));
+      await act(async () => rerender({ input: scoreCondition }));
 
       // Then
       expect(result.current.view).toEqual({ status: "loading" });
-      expect(loadList).toHaveBeenLastCalledWith(scoreCondition, null, 16);
+      expect(loadList).toHaveBeenLastCalledWith(scoreCondition, null);
     });
 
     it("条件を変えた後の取得が終わると、新しい条件の結果を表示する", async () => {
@@ -306,7 +254,7 @@ describe("useHistoryPages", () => {
         loads: [ok(page(["a"])), next.promise],
       });
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
-      rerender({ condition: scoreCondition });
+      rerender({ input: scoreCondition });
       const second = page(["b"]);
 
       // When
@@ -323,38 +271,37 @@ describe("useHistoryPages", () => {
         loads: [ok(page(["a"])), next.promise],
       });
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
-      const ascCondition: HistoryCondition = {
-        ...DEFAULT_HISTORY_CONDITION,
+      const ascCondition: HistoryInput = {
+        ...DEFAULT_HISTORY_INPUT,
         dateDirection: "asc",
       };
 
       // When
-      await act(async () => rerender({ condition: ascCondition }));
+      await act(async () => rerender({ input: ascCondition }));
 
       // Then
       expect(result.current.view).toEqual({ status: "loading" });
-      expect(loadList).toHaveBeenLastCalledWith(ascCondition, null, 16);
+      expect(loadList).toHaveBeenLastCalledWith(ascCondition, null);
     });
 
-    it("期間と得点の範囲だけを変えた条件でも、表示済みを捨てて、その条件で先頭から取得し直す", async () => {
+    it("期間だけを変えた条件でも、表示済みを捨てて、その条件で先頭から取得し直す", async () => {
       // Given
       const { result, rerender, loadList } = setup(undefined, {
         loads: [ok(page(["a"])), ok(page(["b"]))],
       });
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
-      const rangeCondition: HistoryCondition = {
-        ...DEFAULT_HISTORY_CONDITION,
+      const rangeCondition: HistoryInput = {
+        ...DEFAULT_HISTORY_INPUT,
         dateFrom: "2026-05-01",
-        scoreMax: 0,
       };
 
       // When
-      rerender({ condition: rangeCondition });
+      rerender({ input: rangeCondition });
 
       // Then
       expect(result.current.view).toEqual({ status: "loading" });
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
-      expect(loadList).toHaveBeenLastCalledWith(rangeCondition, null, 16);
+      expect(loadList).toHaveBeenLastCalledWith(rangeCondition, null);
     });
 
     it("単位だけを変えた条件でも、表示済みを捨てて取得中にし、新しい条件で先頭から取得し直す", async () => {
@@ -366,15 +313,11 @@ describe("useHistoryPages", () => {
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
 
       // When
-      await act(async () => rerender({ condition: distanceUnitCondition }));
+      await act(async () => rerender({ input: distanceUnitCondition }));
 
       // Then
       expect(result.current.view).toEqual({ status: "loading" });
-      expect(loadList).toHaveBeenLastCalledWith(
-        distanceUnitCondition,
-        null,
-        16,
-      );
+      expect(loadList).toHaveBeenLastCalledWith(distanceUnitCondition, null);
     });
 
     it("単位を変えた後の取得が終わると、新しい単位の結果を表示する", async () => {
@@ -384,7 +327,7 @@ describe("useHistoryPages", () => {
         loads: [ok(page(["a"])), next.promise],
       });
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
-      rerender({ condition: distanceUnitCondition });
+      rerender({ input: distanceUnitCondition });
       const second = distancePage(["d-1"]);
 
       // When
@@ -397,22 +340,22 @@ describe("useHistoryPages", () => {
     it("距離の行だけを変えた条件(単位が距離)でも、表示済みを捨てて、その条件で先頭から取得し直す", async () => {
       // Given
       const { result, rerender, loadList } = setup(
-        { condition: distanceUnitCondition },
+        { input: distanceUnitCondition },
         { loads: [ok(distancePage(["d-1"])), ok(distancePage(["d-2"]))] },
       );
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
-      const rowCondition: HistoryCondition = {
+      const rowCondition: HistoryInput = {
         ...distanceUnitCondition,
         distanceRow: distanceRow(50),
       };
 
       // When
-      rerender({ condition: rowCondition });
+      rerender({ input: rowCondition });
 
       // Then
       expect(result.current.view).toEqual({ status: "loading" });
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
-      expect(loadList).toHaveBeenLastCalledWith(rowCondition, null, 16);
+      expect(loadList).toHaveBeenLastCalledWith(rowCondition, null);
     });
 
     it("距離の行の中身が同じでオブジェクトだけを作り直した条件を渡し直しても、取得し直さず表示を保つ", async () => {
@@ -420,7 +363,7 @@ describe("useHistoryPages", () => {
       const first = distancePage(["d-1"]);
       const { result, rerender, loadList } = setup(
         {
-          condition: {
+          input: {
             ...distanceUnitCondition,
             distanceRow: distanceRow(50),
           },
@@ -432,7 +375,7 @@ describe("useHistoryPages", () => {
       // When
       await act(async () =>
         rerender({
-          condition: { ...distanceUnitCondition, distanceRow: distanceRow(50) },
+          input: { ...distanceUnitCondition, distanceRow: distanceRow(50) },
         }),
       );
 
@@ -450,9 +393,7 @@ describe("useHistoryPages", () => {
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
 
       // When
-      await act(async () =>
-        rerender({ condition: { ...DEFAULT_HISTORY_CONDITION } }),
-      );
+      await act(async () => rerender({ input: { ...DEFAULT_HISTORY_INPUT } }));
 
       // Then
       expect(loadList).toHaveBeenCalledTimes(1);
@@ -465,18 +406,18 @@ describe("useHistoryPages", () => {
         loads: [ok(page(["a"])), ok(page(["b"]))],
       });
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
-      const distanceCondition: HistoryCondition = {
-        ...DEFAULT_HISTORY_CONDITION,
+      const distanceCondition: HistoryInput = {
+        ...DEFAULT_HISTORY_INPUT,
         distances: [distanceRow(50)],
       };
 
       // When
-      rerender({ condition: distanceCondition });
+      rerender({ input: distanceCondition });
 
       // Then
       expect(result.current.view).toEqual({ status: "loading" });
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
-      expect(loadList).toHaveBeenLastCalledWith(distanceCondition, null, 16);
+      expect(loadList).toHaveBeenLastCalledWith(distanceCondition, null);
     });
 
     it("距離の構成の中身が同じで配列だけを作り直した条件を渡し直しても、取得し直さず表示を保つ", async () => {
@@ -484,8 +425,8 @@ describe("useHistoryPages", () => {
       const first = page(["a"]);
       const { result, rerender, loadList } = setup(
         {
-          condition: {
-            ...DEFAULT_HISTORY_CONDITION,
+          input: {
+            ...DEFAULT_HISTORY_INPUT,
             distances: [distanceRow(50)],
           },
         },
@@ -496,8 +437,8 @@ describe("useHistoryPages", () => {
       // When
       await act(async () =>
         rerender({
-          condition: {
-            ...DEFAULT_HISTORY_CONDITION,
+          input: {
+            ...DEFAULT_HISTORY_INPUT,
             distances: [distanceRow(50)],
           },
         }),
@@ -512,29 +453,29 @@ describe("useHistoryPages", () => {
       // Given
       const { result, rerender, loadList } = setup(
         {
-          condition: {
-            ...DEFAULT_HISTORY_CONDITION,
+          input: {
+            ...DEFAULT_HISTORY_INPUT,
             distances: [distanceRow(50), distanceRow(30)],
           },
         },
         { loads: [ok(page(["a"])), ok(page(["b"]))] },
       );
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
-      const reversed: HistoryCondition = {
-        ...DEFAULT_HISTORY_CONDITION,
+      const reversed: HistoryInput = {
+        ...DEFAULT_HISTORY_INPUT,
         distances: [distanceRow(30), distanceRow(50)],
       };
 
       // When
-      rerender({ condition: reversed });
+      rerender({ input: reversed });
 
       // Then
       expect(result.current.view).toEqual({ status: "loading" });
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
-      expect(loadList).toHaveBeenLastCalledWith(reversed, null, 16);
+      expect(loadList).toHaveBeenLastCalledWith(reversed, null);
     });
 
-    it("遅れて返った、範囲を変える前の条件の結果は捨て、新しい条件の表示に連結しない", async () => {
+    it("遅れて返った、期間を変える前の条件の結果は捨て、新しい条件の表示に連結しない", async () => {
       // Given
       const stale = Promise.withResolvers<FetchResult<LoadedRoundsList>>();
       const fresh = Promise.withResolvers<FetchResult<LoadedRoundsList>>();
@@ -543,7 +484,7 @@ describe("useHistoryPages", () => {
       });
       await waitFor(() => expect(loadList).toHaveBeenCalledTimes(1));
       rerender({
-        condition: { ...DEFAULT_HISTORY_CONDITION, scoreMin: 500 },
+        input: { ...DEFAULT_HISTORY_INPUT, dateFrom: "2026-05-01" },
       });
 
       // When
@@ -565,7 +506,7 @@ describe("useHistoryPages", () => {
         loads: [stale.promise, fresh.promise],
       });
       await waitFor(() => expect(loadList).toHaveBeenCalledTimes(1));
-      rerender({ condition: scoreCondition });
+      rerender({ input: scoreCondition });
 
       // When
       await act(async () => fresh.resolve(ok(page(["new"]))));
@@ -575,19 +516,6 @@ describe("useHistoryPages", () => {
       expect(result.current.view).toEqual({
         status: "ok",
         data: page(["new"]),
-      });
-    });
-
-    it("取得が拒否されても、取得中のまま固定せずエラーにする", async () => {
-      // Given
-
-      // When
-      const { result } = setup(undefined, { loads: [new Error("boom")] });
-      await waitFor(() => expect(result.current.view.status).toBe("error"));
-
-      // Then
-      expect(result.current.view).toEqual({
-        status: "error",
       });
     });
 
@@ -605,11 +533,7 @@ describe("useHistoryPages", () => {
       expect(result.current.view).toEqual({ status: "loading" });
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
       expect(loadList).toHaveBeenCalledTimes(2);
-      expect(loadList).toHaveBeenLastCalledWith(
-        DEFAULT_HISTORY_CONDITION,
-        null,
-        16,
-      );
+      expect(loadList).toHaveBeenLastCalledWith(DEFAULT_HISTORY_INPUT, null);
     });
   });
 
@@ -647,7 +571,7 @@ describe("useHistoryPages", () => {
   });
 
   describe("続きの取得", () => {
-    it("末尾が近づくと、前のページの最後のラウンドを起点に1ページだけ取得して連結する", async () => {
+    it("末尾が近づくと、前のページが返した続きの位置で1ページだけ取得する", async () => {
       // Given
       const next = Promise.withResolvers<FetchResult<LoadedRoundsList>>();
       const { result, loadList, intersection, attachTail } = setup(undefined, {
@@ -663,11 +587,26 @@ describe("useHistoryPages", () => {
       // Then
       expect(result.current.more).toEqual({ status: "loading" });
       expect(loadList).toHaveBeenCalledTimes(2);
-      expect(loadList).toHaveBeenLastCalledWith(
-        DEFAULT_HISTORY_CONDITION,
-        "b",
-        16,
-      );
+      expect(loadList).toHaveBeenLastCalledWith(DEFAULT_HISTORY_INPUT, "b");
+    });
+
+    it("再描画の前に末尾の通知が2回届いても、続きの取得は1回だけ始める", async () => {
+      // Given
+      const { result, loadList, intersection, attachTail } = setup(undefined, {
+        loads: [ok(page(["a", "b"], { hasMore: true }))],
+      });
+      await waitFor(() => expect(result.current.view.status).toBe("ok"));
+      attachTail();
+
+      // When
+      act(() => {
+        intersection.intersect();
+        intersection.intersect();
+      });
+
+      // Then
+      expect(loadList).toHaveBeenCalledTimes(2);
+      expect(result.current.more).toEqual({ status: "loading" });
     });
 
     it("続きの取得が終わると、取得済みの下に連結し、続きの取得を終える", async () => {
@@ -688,11 +627,11 @@ describe("useHistoryPages", () => {
       expect(itemIds()).toEqual(["a", "b", "c"]);
     });
 
-    it("距離単位の続きの取得は、前のページの最後の項目の距離のID(属するラウンドのIDでない)を起点にする", async () => {
+    it("距離単位の続きの取得も、前のページが返した続きの位置で取得する", async () => {
       // Given
       const next = Promise.withResolvers<FetchResult<LoadedRoundsList>>();
       const { result, loadList, intersection, attachTail } = setup(
-        { condition: distanceUnitCondition },
+        { input: distanceUnitCondition },
         {
           loads: [
             ok(distancePage(["d-1", "d-2"], { hasMore: true })),
@@ -708,18 +647,14 @@ describe("useHistoryPages", () => {
       act(() => intersection.intersect());
 
       // Then
-      expect(loadList).toHaveBeenLastCalledWith(
-        distanceUnitCondition,
-        "d-2",
-        16,
-      );
+      expect(loadList).toHaveBeenLastCalledWith(distanceUnitCondition, "d-2");
     });
 
     it("距離単位の続きの取得が終わると、取得済みの下に連結する", async () => {
       // Given
       const next = Promise.withResolvers<FetchResult<LoadedRoundsList>>();
       const { result, intersection, attachTail, itemIds } = setup(
-        { condition: distanceUnitCondition },
+        { input: distanceUnitCondition },
         {
           loads: [
             ok(distancePage(["d-1", "d-2"], { hasMore: true })),
@@ -852,30 +787,9 @@ describe("useHistoryPages", () => {
       // Then
       expect(callsAfterReturnOnline).toBe(2);
       expect(loadList).toHaveBeenCalledTimes(3);
-      expect(loadList).toHaveBeenLastCalledWith(
-        DEFAULT_HISTORY_CONDITION,
-        "a",
-        16,
-      );
+      expect(loadList).toHaveBeenLastCalledWith(DEFAULT_HISTORY_INPUT, "a");
       expect(result.current.more).toEqual({ status: "idle" });
       expect(itemIds()).toEqual(["a", "b"]);
-    });
-
-    it("続きの取得が拒否されても、取得中のまま固定せずエラーにする", async () => {
-      // Given
-      const { result, intersection, attachTail } = setup(undefined, {
-        loads: [ok(page(["a"], { hasMore: true })), new Error("boom")],
-      });
-      await waitFor(() => expect(result.current.view.status).toBe("ok"));
-      attachTail();
-
-      // When
-      await act(async () => intersection.intersect());
-
-      // Then
-      expect(result.current.more).toEqual({
-        status: "error",
-      });
     });
 
     it("続きの取得中に条件が変わったら、その結果は捨てる", async () => {
@@ -894,7 +808,7 @@ describe("useHistoryPages", () => {
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
       attachTail();
       act(() => intersection.intersect());
-      rerender({ condition: scoreCondition });
+      rerender({ input: scoreCondition });
       await waitFor(() => expect(itemIds()).toEqual(["fresh"]));
 
       // When
@@ -906,10 +820,10 @@ describe("useHistoryPages", () => {
   });
 
   describe("離れるときの記憶", () => {
-    it("先頭のページが成功していれば、連結したページ、削除済みと画面で除いたIDの和、続きの有無と起点、スクロールの位置を書く", async () => {
+    it("先頭のページが成功していれば、連結したページ、削除済みと画面で除いたIDの和、続きの有無と位置、選択肢、スクロールの位置を書く", async () => {
       // Given
       const { result, unmount, procedures, elements } = setup(
-        { condition: DEFAULT_HISTORY_CONDITION, removed: new Set(["removed"]) },
+        { input: DEFAULT_HISTORY_INPUT, removed: new Set(["removed"]) },
         {
           loads: [
             ok(page(["a", "b"], { hasMore: true, deleted: new Set(["gone"]) })),
@@ -928,7 +842,7 @@ describe("useHistoryPages", () => {
           hasMore: true,
           deleted: new Set(["gone", "removed"]),
         }),
-        people: { selfId: "user-1", selfName: "わたなべ", teams: [] },
+        people: { selfId: "user-1", teams: [] },
         scrollTop: 240,
       });
     });
@@ -1046,7 +960,7 @@ describe("useHistoryPages", () => {
       // Given
       const shown = distancePage(["d-1", "d-2"], { hasMore: true });
       const first = setup(
-        { condition: distanceUnitCondition },
+        { input: distanceUnitCondition },
         { loads: [ok(shown)] },
       );
       await waitFor(() => expect(first.result.current.view.status).toBe("ok"));
@@ -1056,7 +970,7 @@ describe("useHistoryPages", () => {
 
       // When
       const { result, loadList } = setup(
-        { condition: distanceUnitCondition },
+        { input: distanceUnitCondition },
         { stored: stored ?? undefined },
       );
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
@@ -1108,30 +1022,9 @@ describe("useHistoryPages", () => {
 
       // Then
       expect(loadList).toHaveBeenCalledExactlyOnceWith(
-        DEFAULT_HISTORY_CONDITION,
+        DEFAULT_HISTORY_INPUT,
         null,
-        16,
       );
-    });
-
-    it("記憶の削除済みの読み直しが失敗したら、記憶を使わず先頭から取得する", async () => {
-      // Given
-      fakeSearchParams.set("?return=1");
-
-      // When
-      const { result, loadList } = setup(undefined, {
-        stored: snapshot(page(["stale"])),
-        deleted: new Error("boom"),
-        loads: [ok(page(["fresh"]))],
-      });
-      await waitFor(() => expect(result.current.view.status).toBe("ok"));
-
-      // Then
-      expect(loadList).toHaveBeenCalledTimes(1);
-      expect(result.current.view).toEqual({
-        status: "ok",
-        data: page(["fresh"]),
-      });
     });
 
     it("印の無いURLで開くと、記憶があっても使わず先頭から取得し、自分のURLに印を付ける", async () => {
@@ -1218,7 +1111,7 @@ describe("useHistoryPages", () => {
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
 
       // When
-      await act(async () => rerender({ condition: DEFAULT_HISTORY_CONDITION }));
+      await act(async () => rerender({ input: DEFAULT_HISTORY_INPUT }));
       act(() => fakeSearchParams.set("?return=1"));
 
       // Then
@@ -1228,10 +1121,9 @@ describe("useHistoryPages", () => {
   });
 });
 
-// 「ユーザー名」の選択肢。自分と、同じチームのうえだを選べる。
+// 「ユーザー」の選択肢。自分と、同じチームのうえだを選べる。
 const peopleWithTeam: HistoryPeople = {
   selfId: "user-1",
-  selfName: "わたなべ",
   teams: [
     {
       id: "team-1",
@@ -1248,383 +1140,152 @@ const okPeople = (
   data: HistoryPeople = peopleWithTeam,
 ): FetchResult<HistoryPeople> => ({ status: "ok", data });
 
-// 入力値を画面と同じように持ち、確定した値から条件を導く使い方で、フックを描画する。
-// `people`は、順に起きる選択肢の取得の結果。使い切った後の取得は終わらない。
-function setupPeople(
-  rig: {
-    teamId?: string | null;
-    ownerIds?: string[];
-    people?: (
-      | FetchResult<HistoryPeople>
-      | Promise<FetchResult<HistoryPeople>>
-    )[];
-    loads?: FetchResult<LoadedRoundsList>[];
-    stored?: HistoryPagesSnapshot;
-    offline?: boolean;
-  } = {},
-) {
-  const listStore = createFakeRoundsListStore();
-  const procedures = createFakeRoundProcedures();
-  const { loadList, loadPeople } = listStore.store;
-  loadList.mockReturnValue(new Promise(() => {}));
-  for (const load of rig.loads ?? []) loadList.mockResolvedValueOnce(load);
-  loadPeople.mockReset();
-  loadPeople.mockReturnValue(new Promise(() => {}));
-  for (const result of rig.people ?? []) {
-    loadPeople.mockReturnValueOnce(Promise.resolve(result));
-  }
-  if (rig.stored) procedures.historyPagesMemory.write(rig.stored);
-  if (rig.offline) procedures.goOffline();
-  const intersection = installFakeIntersectionObserver();
-  const elements = mountElements();
-  const anchorRef: RefObject<HTMLElement | null> = {
-    current: elements.anchor,
-  };
-  const applyInput = vi.fn<(input: HistoryInput) => void>();
-  const removed = new Set<string>();
-  const hook = renderHook(
-    () => {
-      const [input, setInput] = useState<HistoryInput>({
-        ...DEFAULT_HISTORY_VIEW_STATE.input,
-        teamId: rig.teamId ?? null,
-        ownerIds: rig.ownerIds ?? [],
-      });
-      const condition = useMemo(() => historyConditionOf(input), [input]);
-      const pages = useHistoryPages({
-        input,
-        condition,
-        applyInput: (next) => {
-          applyInput(next);
-          setInput(next);
-        },
-        removed,
-        anchorRef,
-      });
-      return { ...pages, input, setInput };
-    },
-    {
-      wrapper: ({ children }: { children: ReactNode }) => (
-        <RoundsListStoreProvider store={listStore.store}>
-          <RoundProceduresProvider procedures={procedures}>
-            {children}
-          </RoundProceduresProvider>
-        </RoundsListStoreProvider>
-      ),
-    },
-  );
-  // 検索で入力値を確定する。
-  const search = (change: Partial<HistoryInput>) =>
-    act(async () =>
-      hook.result.current.setInput((input) => ({ ...input, ...change })),
-    );
-  const attachTail = () =>
-    act(() => {
-      hook.result.current.tailRef(elements.tail);
-    });
-  // ページの取得に渡した、選んだ利用者の並び。
-  const requestedOwners = () =>
-    loadList.mock.calls.map(([condition]) => condition.ownerIds);
-  return {
-    ...hook,
-    loadList,
-    loadPeople,
-    applyInput,
-    procedures,
-    intersection,
-    attachTail,
-    search,
-    requestedOwners,
-  };
-}
-
-type PeopleRig = ReturnType<typeof setupPeople>;
-
-describe("useHistoryPages: 「ユーザー名」の選択肢", () => {
-  const first = ok(page(["a"]));
-  const failedPeople: FetchResult<HistoryPeople> = {
-    status: "error",
-  };
-
-  // 先頭のページを取得する場面。`arrange`はその直前までを整え、返した操作で取得が始まる。
-  const occasions: [
-    string,
-    () => Promise<{ rig: PeopleRig; act: () => Promise<unknown> }>,
-  ][] = [
-    [
-      "戻りの印が無いURLで開く",
-      async () => {
-        const deferred = Promise.withResolvers<FetchResult<HistoryPeople>>();
-        const rig = setupPeople({ people: [deferred.promise] });
-        return {
-          rig,
-          act: () => act(async () => deferred.resolve(okPeople())),
-        };
-      },
-    ],
-    [
-      "戻りの印があり記憶が無いURLで開く",
-      async () => {
-        fakeSearchParams.set("?return=1");
-        const deferred = Promise.withResolvers<FetchResult<HistoryPeople>>();
-        const rig = setupPeople({ people: [deferred.promise] });
-        return {
-          rig,
-          act: () => act(async () => deferred.resolve(okPeople())),
-        };
-      },
-    ],
-    [
-      "条件を変える",
-      async () => {
-        const deferred = Promise.withResolvers<FetchResult<HistoryPeople>>();
-        const rig = setupPeople({
-          people: [okPeople(), deferred.promise],
-          loads: [first],
-        });
-        await act(async () => {});
-        await rig.search({ format: "outdoor" });
-        return {
-          rig,
-          act: () => act(async () => deferred.resolve(okPeople())),
-        };
-      },
-    ],
-    [
-      "再試行する",
-      async () => {
-        const deferred = Promise.withResolvers<FetchResult<HistoryPeople>>();
-        const rig = setupPeople({
-          people: [okPeople(), deferred.promise],
-          loads: [{ status: "error" }],
-        });
-        await act(async () => {});
-        await act(async () => rig.result.current.retry());
-        return {
-          rig,
-          act: () => act(async () => deferred.resolve(okPeople())),
-        };
-      },
-    ],
-    [
-      "オフラインから通信が戻る",
-      async () => {
-        const deferred = Promise.withResolvers<FetchResult<HistoryPeople>>();
-        const rig = setupPeople({
-          offline: true,
-          people: [{ status: "offline" }, deferred.promise],
-        });
-        await act(async () => {});
-        await act(async () => rig.procedures.returnOnline());
-        return {
-          rig,
-          act: () => act(async () => deferred.resolve(okPeople())),
-        };
-      },
-    ],
-  ];
-
-  it.each(occasions)(
-    "%sと、選択肢を取得し、その解決の後に先頭のページを取得する",
-    async (_name, arrange) => {
-      // Given
-      const { rig, act: resolvePeople } = await arrange();
-      const peopleRequested = rig.loadPeople.mock.calls.length;
-      const pagesBefore = rig.loadList.mock.calls.length;
-
-      // When
-      await resolvePeople();
-
-      // Then
-      expect(peopleRequested).toBeGreaterThan(0);
-      expect(rig.loadList).toHaveBeenCalledTimes(pagesBefore + 1);
-      expect(rig.loadList.mock.lastCall?.[1]).toBeNull();
-      expect(rig.result.current.people).toEqual(peopleWithTeam);
-    },
-  );
-
-  it("続きの取得は、選択肢を取得し直さない", async () => {
+describe("useHistoryPages: 「チーム」「ユーザー」の選択肢", () => {
+  it("先頭のページと選択肢を並行して取得し、一覧は選択肢の取得を待たずに出す", async () => {
     // Given
-    const rig = setupPeople({
-      people: [okPeople()],
-      loads: [ok(page(["a"], { hasMore: true })), ok(page(["b"]))],
-    });
-    await act(async () => {});
-    rig.attachTail();
+    const people = Promise.withResolvers<FetchResult<HistoryPeople>>();
+    const first = page(["a"]);
 
     // When
-    await act(async () => rig.intersection.intersect());
+    const { result, loadList, loadPeople } = setup(undefined, {
+      loads: [ok(first)],
+      people: [people.promise],
+    });
 
     // Then
-    expect(rig.loadList).toHaveBeenCalledTimes(2);
-    expect(rig.loadPeople).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(result.current.view).toEqual({ status: "ok", data: first }),
+    );
+    expect(loadList).toHaveBeenCalledTimes(1);
+    expect(loadPeople).toHaveBeenCalledTimes(1);
+    expect(result.current.people).toBeNull();
+    await act(async () => people.resolve(okPeople()));
+    expect(result.current.people).toEqual(peopleWithTeam);
   });
 
   it.each([
     ["オフライン", { status: "offline" }],
     ["失敗", { status: "error" }],
-    ["サインインの必要による拒否", { status: "error" }],
   ] as [string, FetchResult<HistoryPeople>][])(
-    "選択肢の取得が%sなら、先頭のページの失敗と同じ状態にし、ページを取得しない",
-    async (_name, result) => {
+    "選択肢の取得が%sでも、一覧は出し、選択肢はnullにする",
+    async (_name, failure) => {
       // Given
-      // 通信が切れていないと、オフラインの結果はすぐ取り直す。
-      const rig = setupPeople({ offline: true, people: [result] });
+      const first = page(["a"]);
 
       // When
-      await act(async () => {});
+      const { result } = setup(undefined, {
+        offline: true,
+        loads: [ok(first)],
+        people: [failure],
+      });
 
       // Then
-      expect(rig.result.current.view).toEqual(result);
-      expect(rig.result.current.people).toBeNull();
-      expect(rig.loadList).not.toHaveBeenCalled();
+      await waitFor(() =>
+        expect(result.current.view).toEqual({ status: "ok", data: first }),
+      );
+      expect(result.current.people).toBeNull();
     },
   );
 
-  it("選択肢の取得が拒否(例外)されても、エラーにし、ページを取得しない", async () => {
+  it("選べない利用者を含む条件も、外さずにそのまま取得する", async () => {
     // Given
-    const deferred = Promise.withResolvers<FetchResult<HistoryPeople>>();
-    const rig = setupPeople({ people: [deferred.promise] });
-
-    // When
-    await act(async () => deferred.reject(new Error("boom")));
-
-    // Then
-    expect(rig.result.current.view).toEqual(failedPeople);
-    expect(rig.loadList).not.toHaveBeenCalled();
-  });
-
-  it("選べない利用者を含む条件は、外した後の選択だけでページを取得し、確定した入力値を書く", async () => {
-    // Given
-    const deferred = Promise.withResolvers<FetchResult<HistoryPeople>>();
-    const rig = setupPeople({
+    const input: HistoryInput = {
+      ...DEFAULT_HISTORY_INPUT,
       teamId: "team-1",
       ownerIds: ["user-left", "user-ueda"],
-      people: [deferred.promise],
-    });
-
-    // When
-    await act(async () => deferred.resolve(okPeople()));
-
-    // Then
-    expect(rig.applyInput).toHaveBeenCalledExactlyOnceWith({
-      ...DEFAULT_HISTORY_VIEW_STATE.input,
-      teamId: "team-1",
-      ownerIds: ["user-ueda"],
-    });
-    expect(rig.requestedOwners()).toEqual([["user-ueda"]]);
-    expect(rig.loadPeople).toHaveBeenCalledTimes(1);
-    expect(rig.result.current.people).toEqual(peopleWithTeam);
-  });
-
-  it("選んだ利用者が全員選べなければ、チームを指定なしに戻した条件でページを取得する", async () => {
-    // Given
-    const rig = setupPeople({
-      teamId: "team-1",
-      ownerIds: ["user-left"],
-      people: [okPeople()],
-    });
-
-    // When
-    await act(async () => {});
-
-    // Then
-    expect(rig.result.current.input).toMatchObject({
-      teamId: null,
-      ownerIds: [],
-    });
-    expect(rig.loadList).toHaveBeenCalledWith(
-      expect.objectContaining({ teamId: null, ownerIds: [] }),
-      null,
-      expect.any(Number),
-    );
-  });
-
-  it("選択肢の取得中に条件を変えると、古い選択肢の結果で入力値もページも変わらない", async () => {
-    // Given
-    const stale = Promise.withResolvers<FetchResult<HistoryPeople>>();
-    const rig = setupPeople({
-      ownerIds: ["user-ueda"],
-      people: [stale.promise],
-    });
-    await rig.search({ format: "outdoor" });
-
-    // When
-    // 古い結果は、選んだ利用者が選べない選択肢である。
-    await act(async () =>
-      stale.resolve(
-        okPeople({ selfId: "user-1", selfName: "わたなべ", teams: [] }),
-      ),
-    );
-
-    // Then
-    expect(rig.applyInput).not.toHaveBeenCalled();
-    expect(rig.result.current.input.ownerIds).toEqual(["user-ueda"]);
-    expect(rig.loadList).not.toHaveBeenCalled();
-    expect(rig.result.current.people).toBeNull();
-  });
-
-  it("選択肢の取得中に離れると、遅れて届いた結果で入力値もページも変わらない", async () => {
-    // Given
-    const stale = Promise.withResolvers<FetchResult<HistoryPeople>>();
-    const rig = setupPeople({
-      ownerIds: ["user-left"],
-      people: [stale.promise],
-    });
-    rig.unmount();
-
-    // When
-    await act(async () => stale.resolve(okPeople()));
-
-    // Then
-    expect(rig.applyInput).not.toHaveBeenCalled();
-    expect(rig.loadList).not.toHaveBeenCalled();
-  });
-
-  describe("戻りの表示", () => {
-    // 記憶の選択肢は今は選べない利用者を含まないが、戻る操作では選択を変えない。
-    const stored: HistoryPagesSnapshot = {
-      list: page(["a"]),
-      people: peopleWithTeam,
-      scrollTop: 0,
     };
 
-    it("記憶があれば、選択肢もページも取得せず、記憶の選択肢と選択のままにする", async () => {
-      // Given
-      fakeSearchParams.set("?return=1");
-      const remembered = { ownerIds: ["user-left"], stored };
+    // When
+    const { result, loadList } = setup(
+      { input },
+      { loads: [ok(page(["a"]))], people: [okPeople()] },
+    );
 
-      // When
-      const rig = setupPeople(remembered);
-      await act(async () => {});
+    // Then
+    await waitFor(() => expect(result.current.people).toEqual(peopleWithTeam));
+    expect(loadList).toHaveBeenCalledExactlyOnceWith(input, null);
+  });
 
-      // Then
-      expect(rig.loadPeople).not.toHaveBeenCalled();
-      expect(rig.loadList).not.toHaveBeenCalled();
-      expect(rig.result.current.people).toEqual(peopleWithTeam);
-      expect(rig.result.current.input.ownerIds).toEqual(["user-left"]);
-      expect(rig.applyInput).not.toHaveBeenCalled();
+  it("条件を変えると選択肢も取得し直し、続きの取得では取得し直さない", async () => {
+    // Given
+    const { result, rerender, loadPeople, intersection, attachTail } = setup(
+      undefined,
+      {
+        loads: [ok(page(["a"])), ok(page(["b"], { hasMore: true }))],
+        people: [okPeople(), okPeople()],
+      },
+    );
+    await waitFor(() => expect(result.current.view.status).toBe("ok"));
+    rerender({ input: scoreCondition });
+    await waitFor(() => expect(result.current.view.status).toBe("ok"));
+    attachTail();
+
+    // When
+    await act(async () => intersection.intersect());
+
+    // Then
+    expect(loadPeople).toHaveBeenCalledTimes(2);
+  });
+
+  it("条件を変えた後に遅れて届いた、前の条件の選択肢の結果は使わない", async () => {
+    // Given
+    const stale = Promise.withResolvers<FetchResult<HistoryPeople>>();
+    const { result, rerender } = setup(undefined, {
+      people: [stale.promise, okPeople()],
     });
+    rerender({ input: scoreCondition });
+    await waitFor(() => expect(result.current.people).toEqual(peopleWithTeam));
 
-    it("その後に条件を変えると、選択肢を取得し直してからページを取得する", async () => {
-      // Given
-      fakeSearchParams.set("?return=1");
-      const rig = setupPeople({ stored, people: [okPeople()] });
-      await act(async () => {});
+    // When
+    await act(async () =>
+      stale.resolve(okPeople({ selfId: "user-1", teams: [] })),
+    );
 
-      // When
-      await rig.search({ format: "outdoor" });
+    // Then
+    expect(result.current.people).toEqual(peopleWithTeam);
+  });
 
-      // Then
-      expect(rig.loadPeople).toHaveBeenCalledTimes(1);
-      expect(rig.loadList).toHaveBeenCalledTimes(1);
+  it("選択肢を取得できないまま離れても、先頭のページが成功していれば、選択肢なしで記憶する", async () => {
+    // Given
+    const first = page(["a"]);
+    const { result, unmount, procedures } = setup(undefined, {
+      loads: [ok(first)],
+      people: [{ status: "error" }],
     });
+    await waitFor(() => expect(result.current.view.status).toBe("ok"));
+
+    // When
+    unmount();
+
+    // Then
+    expect(procedures.historyPagesMemory.read()).toEqual({
+      list: first,
+      people: null,
+      scrollTop: 0,
+    });
+  });
+
+  it("戻りの記憶があれば、選択肢もページも取得せず、記憶の選択肢を使う", async () => {
+    // Given
+    fakeSearchParams.set("?return=1");
+
+    // When
+    const { result, loadList, loadPeople } = setup(undefined, {
+      stored: { list: page(["a"]), people: peopleWithTeam, scrollTop: 0 },
+    });
+    await waitFor(() => expect(result.current.view.status).toBe("ok"));
+
+    // Then
+    expect(loadPeople).not.toHaveBeenCalled();
+    expect(loadList).not.toHaveBeenCalled();
+    expect(result.current.people).toEqual(peopleWithTeam);
   });
 });
 
 function snapshot(list: LoadedRoundsList, scrollTop = 0): HistoryPagesSnapshot {
   return {
     list,
-    people: { selfId: "user-1", selfName: "わたなべ", teams: [] },
+    people: { selfId: "user-1", teams: [] },
     scrollTop,
   };
 }

@@ -1,16 +1,14 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
-  type HistoryDistanceDraftRow,
-  type HistoryDistanceError,
   type HistoryDistanceRow,
-  historyDistanceDraftRowOf,
-  historyDistancesOf,
+  historyDistanceDraftOf,
+  historyDistanceRowOf,
 } from "../domain/history-view-state";
 import {
   TargetFaceSelection,
@@ -22,54 +20,6 @@ import {
 export type HistoryDistanceDialogMode = "add" | "select" | "edit";
 
 const TEST_ID = "history-distance-dialog";
-
-const EMPTY_DRAFT: HistoryDistanceDraftRow = {
-  distance: "",
-  arrowsPerEnd: "",
-  targetFaceId: null,
-};
-
-function NumberField({
-  field,
-  label,
-  value,
-  error,
-  onChange,
-}: {
-  field: "distance" | "arrowsPerEnd";
-  label: string;
-  value: string;
-  error: HistoryDistanceError | null;
-  onChange: (value: string) => void;
-}) {
-  const t = useTranslations("rounds");
-  const testId = `${TEST_ID}-${field}`;
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={testId} className="text-muted-foreground text-xs">
-        {label}
-      </label>
-      <Input
-        id={testId}
-        type="text"
-        inputMode="numeric"
-        data-testid={testId}
-        value={value}
-        aria-invalid={error !== null}
-        onChange={(e) => onChange(e.target.value)}
-      />
-      {error !== null && (
-        <p
-          role="alert"
-          className="text-destructive text-sm"
-          data-testid={`${TEST_ID}-error-${error}`}
-        >
-          {t(`historyDistanceError.${error}`)}
-        </p>
-      )}
-    </div>
-  );
-}
 
 // 確定のボタン。編集のときは、その左に「削除」を置く(確認はない。距離単位では指定を外す操作)。
 function DistanceActions({
@@ -130,40 +80,41 @@ function DistanceForm({
 }) {
   const t = useTranslations("rounds");
   const targetFaces = useSavedTargetFaces();
-  const [draft, setDraft] = useState<HistoryDistanceDraftRow>(
-    row === null ? EMPTY_DRAFT : historyDistanceDraftRowOf(row),
-  );
-  const [errors, setErrors] = useState<HistoryDistanceError[]>([]);
-  const errorOf = (error: HistoryDistanceError) =>
-    errors.includes(error) ? error : null;
+  const [draft, setDraft] = useState(() => historyDistanceDraftOf(row));
+  const [invalid, setInvalid] = useState(false);
+  const distanceId = `${TEST_ID}-distance`;
 
   function confirm() {
-    const result = historyDistancesOf([draft]);
-    if (result.ok) {
-      onConfirm(result.distances[0]);
-      onClose();
-    } else {
-      setErrors(result.errors.map((e) => e.error));
-    }
+    const next = historyDistanceRowOf(draft);
+    if (next === null) return setInvalid(true);
+    onConfirm(next);
+    onClose();
   }
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 items-start gap-3">
-        <NumberField
-          field="distance"
-          label={t("historyFilterDistance")}
+      <div className="flex min-w-0 flex-col gap-1">
+        <label htmlFor={distanceId} className="text-muted-foreground text-xs">
+          {t("historyFilterDistance")}
+        </label>
+        <Input
+          id={distanceId}
+          type="text"
+          inputMode="numeric"
+          data-testid={distanceId}
           value={draft.distance}
-          error={errorOf("distanceInvalid")}
-          onChange={(distance) => setDraft({ ...draft, distance })}
+          aria-invalid={invalid}
+          onChange={(e) => setDraft({ ...draft, distance: e.target.value })}
         />
-        <NumberField
-          field="arrowsPerEnd"
-          label={t("historyFilterArrowsPerEnd")}
-          value={draft.arrowsPerEnd}
-          error={errorOf("arrowsPerEndInvalid")}
-          onChange={(arrowsPerEnd) => setDraft({ ...draft, arrowsPerEnd })}
-        />
+        {invalid && (
+          <p
+            role="alert"
+            className="text-destructive text-sm"
+            data-testid={`${TEST_ID}-error-distanceInvalid`}
+          >
+            {t("historyDistanceError")}
+          </p>
+        )}
       </div>
       <div className="flex flex-col gap-1">
         <label
@@ -195,7 +146,7 @@ function DistanceForm({
   );
 }
 
-// 距離のダイアログ。トリガー(追加・選択のボタン、または距離の要約)を押すと、入れ子の`Dialog`で距離・射数/エンド・的を入力する。Esc・外側のタップで閉じると入力は破棄され、呼び出し側の値は変わらない。
+// 距離のダイアログ。トリガー(追加・選択のボタン、または距離の要約)を押すと、入れ子の`Dialog`で距離と的を入力する。Esc・外側のタップで閉じると入力は破棄され、呼び出し側の値は変わらない。
 export function HistoryDistanceDialog({
   mode,
   row,
@@ -205,7 +156,6 @@ export function HistoryDistanceDialog({
   triggerClassName,
   onConfirm,
   onDelete,
-  deletedFocus,
 }: {
   mode: HistoryDistanceDialogMode;
   row: HistoryDistanceRow | null;
@@ -216,37 +166,20 @@ export function HistoryDistanceDialog({
   onConfirm: (row: HistoryDistanceRow) => void;
   // 編集のときだけ渡す(追加・選択には削除がない)。
   onDelete?: () => void;
-  deletedFocus?: () => HTMLElement | null;
 }) {
   const [open, setOpen] = useState(false);
-  const deleted = useRef(false);
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (next) deleted.current = false;
-        setOpen(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger data-testid={triggerTestId} className={triggerClassName}>
         {trigger}
       </DialogTrigger>
-      <DialogContent
-        nested
-        finalFocus={() => (deleted.current ? (deletedFocus?.() ?? true) : true)}
-      >
+      <DialogContent nested>
         <DistanceForm
           mode={mode}
           row={row}
           filter={filter}
           onConfirm={onConfirm}
-          onDelete={
-            onDelete &&
-            (() => {
-              deleted.current = true;
-              onDelete();
-            })
-          }
+          onDelete={onDelete}
           onClose={() => setOpen(false)}
         />
       </DialogContent>
