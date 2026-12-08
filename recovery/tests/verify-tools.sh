@@ -1097,9 +1097,11 @@ if scene "切り替え: 新しいプロジェクトを作り直すと、前の�
   check "$scene_name: restore new は、作り直したプロジェクトへmigrationを適用する" 1 "$(db_pushes "$second_new_ref")"
   do_switch "$second_new_ref"
   check "$scene_name: 2回目の切り替えの後も、旧本番は最初のID" "PROD_REF=$second_new_ref OLD_PROD_REF=$prod_ref" "$(state_lines PROD_REF OLD_PROD_REF)"
+  # 前のプロジェクトでの消去を済みとみなさないことを、clear-sessions自身の書き込みで確かめる(restore newも復元先へ書き込みに行くため、差で数える)。
+  writes_before=$(psql_writes "$second_new_ref")
   run 'recovery clear-sessions'
   expect_ok "作り直した後のセッションの消去"
-  check "$scene_name: clear-sessions は、作り直したプロジェクトへ書き込む" 2 "$(psql_writes "$second_new_ref")"
+  check "$scene_name: clear-sessions は、作り直したプロジェクトへ1回書き込む" 1 "$(($(psql_writes "$second_new_ref") - writes_before))"
 fi
 
 if scene "戻し: mainが最初の旧本番へ戻ると、cd stopped の合格の後に本番のIDを戻し、その後に新しいプロジェクトをやめられる"; then
