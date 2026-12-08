@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ROUNDS_HOME_PATH } from "@/routes";
+import { ROUNDS_PATH } from "@/routes";
 import {
   destinationOf,
   redirectFor,
@@ -102,7 +102,7 @@ describe("destinationOf: 遷移元の検証", () => {
       const result = destinationOf(raw);
 
       // Then
-      expect(result).toBe(ROUNDS_HOME_PATH);
+      expect(result).toBe(ROUNDS_PATH);
     });
   });
 
@@ -192,7 +192,7 @@ describe("チームの画面の遷移元と保護", () => {
     const result = destinationOf("/teamsx");
 
     // Then
-    expect(result).toBe(ROUNDS_HOME_PATH);
+    expect(result).toBe(ROUNDS_PATH);
   });
 });
 

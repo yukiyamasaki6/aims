@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { AppLink } from "@/components/app-link";
 import { FloatingActionLink } from "@/components/floating-action-link";
 import { ScreenFrame } from "@/components/screen-frame";
 import { SectionHeading } from "@/components/section-heading";
@@ -84,12 +84,12 @@ function TeamList({ teams }: { teams: TeamSummary[] }) {
     <ul className="border-t">
       {teams.map((team) => (
         <li key={team.id} className="border-b">
-          <Link
+          <AppLink
             href={teamPath(team.id)}
             className="block truncate p-3 text-sm transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
             {team.name}
-          </Link>
+          </AppLink>
         </li>
       ))}
     </ul>

@@ -1,8 +1,7 @@
 /// <reference lib="webworker" />
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
 import { Serwist } from "serwist";
-import { roundFramePathOf } from "@/features/rounds/domain/round-routes";
-import { teamFramePathOf } from "@/features/teams/domain/team-routes";
+import { framePathOf } from "@/features/offline-pwa/domain/frame-routes";
 import { shellUrlOf } from "@/routes";
 
 declare global {
@@ -16,7 +15,7 @@ declare const self: ServiceWorkerGlobalScope;
 
 // ナビゲーションのpathnameに対応する枠の配布URL。無ければnull。
 function frameUrlOf(pathname: string): string | null {
-  const framePath = roundFramePathOf(pathname) ?? teamFramePathOf(pathname);
+  const framePath = framePathOf(pathname);
   return framePath === null ? null : shellUrlOf(framePath);
 }
 

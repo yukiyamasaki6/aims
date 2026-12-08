@@ -1,8 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
+import { AppLinkProvider } from "@/components/app-link";
 import { notices } from "@/content/notice/notices";
 import { createDeleteAccount } from "@/features/auth/application/delete-account";
 import { createLinkGoogle } from "@/features/auth/application/link-google";
@@ -27,7 +27,6 @@ import { SessionProvider } from "@/features/auth/ui/session-context";
 import { createBrowserClosedNoticeStore } from "@/features/notice/infrastructure/browser-closed-notice-store";
 import { NoticeBanner } from "@/features/notice/ui/notice-banner";
 import { createUpdateActivation } from "@/features/offline-pwa/application/update-activation";
-import { createBrowserLinkClicks } from "@/features/offline-pwa/infrastructure/browser-link-clicks";
 import { createBrowserServiceWorker } from "@/features/offline-pwa/infrastructure/browser-service-worker";
 import { SwUpdateActivator } from "@/features/offline-pwa/ui/sw-update-activator";
 import { createRoundSync } from "@/features/round-sync/application/round-sync";
@@ -87,17 +86,13 @@ import { intlConfig } from "@/i18n/messages";
 import { createBrowserClock } from "@/lib/clock/infrastructure/browser-clock";
 import { createBrowserConnectivity } from "@/lib/connectivity/infrastructure/browser-connectivity";
 import { createIndexedDbOpLogStore } from "@/lib/local-op-log/infrastructure/indexeddb-op-log-store";
-import {
-  createRouterPageNavigation,
-  type PageRouter,
-} from "@/lib/page-navigation/infrastructure/router-page-navigation";
+import { createBrowserPageNavigation } from "@/lib/page-navigation/infrastructure/browser-page-navigation";
 import { createClient } from "@/lib/supabase/infrastructure/client";
 import { createSupabaseDatabase } from "@/lib/supabase/infrastructure/database";
 import { SW_PATH } from "@/routes";
 
 // 入力(認証、識別情報の保存、接続、時計、データベース、遷移)。実行環境の大域の名前に触る実装は、開始の後に初めて触る(事前描画でも生成できる)。
-// routerは画面のパッケージの遷移の部品で、アプリで1つ。
-function composeInputs(router: PageRouter) {
+function composeInputs() {
   const authenticator = createSupabaseAuth(createClient);
   const identityStore = createBrowserIdentityStore();
   const accountSummaries = createBrowserAccountSummaryStore(identityStore);
@@ -114,7 +109,7 @@ function composeInputs(router: PageRouter) {
     connectivity: createBrowserConnectivity(),
     clock: createBrowserClock(),
     database: createSupabaseDatabase<RoundsDbSchema>(createClient),
-    pageNavigation: createRouterPageNavigation(router),
+    pageNavigation: createBrowserPageNavigation(),
   };
 }
 
@@ -273,13 +268,13 @@ function composeSync(inputs: Inputs, records: Records) {
   return { triggers };
 }
 
-// オフラインとアプリの更新(Service Workerの更新の切り替え)。
+// オフラインとアプリの更新(Service Workerの登録と、アプリの中のリンクの移動での更新の切り替え)。
 function composeOffline(inputs: Inputs, records: Records) {
   const swUpdate = createUpdateActivation({
     host: createBrowserServiceWorker(SW_PATH),
-    links: createBrowserLinkClicks(),
     persistence: records.hub,
     clock: inputs.clock,
+    navigation: inputs.pageNavigation,
     deadlineMs: SHORT_WAIT_MS,
   });
   return { swUpdate };
@@ -347,8 +342,8 @@ function composeTeams(inputs: Inputs) {
 }
 
 // アプリで1つの部品を、1度だけ生成して結ぶ。
-function composeApp(router: PageRouter) {
-  const inputs = composeInputs(router);
+function composeApp() {
+  const inputs = composeInputs();
   const records = composeRecords(inputs);
   const session = composeSession(inputs, records);
   return {
@@ -368,15 +363,16 @@ function composeApp(router: PageRouter) {
 // ルートレイアウトはサーバー専用のexport(メタデータ)を持ち、クライアントの処理を持てないため、この入口が起動地点の代わりに、アプリで1度だけ動く部品を生成して始め、アプリの全体を包んで、画面へ状態と変更の方法を渡す。
 // 端末の識別情報の記録は、サインイン(新規登録を含む)を含む全ページで有効にする。
 export function RootClientEntry({ children }: { children: ReactNode }) {
-  const router = useRouter();
-  const [app] = useState(() => composeApp(router));
+  const [app] = useState(composeApp);
   // アプリ全体の領域の高さ(根の枠が決める)を、スタンドアロンでは実測の可視の高さに合わせる。
   useAppHeight();
   useEffect(() => app.localIdentity.start(), [app]);
   useEffect(() => {
     app.triggers.start();
   }, [app]);
-  useEffect(() => app.swUpdate.start(), [app]);
+  useEffect(() => {
+    app.swUpdate.start();
+  }, [app]);
 
   return (
     <NextIntlClientProvider {...intlConfig}>
@@ -392,7 +388,9 @@ export function RootClientEntry({ children }: { children: ReactNode }) {
                     closedStore={app.closedNoticeStore}
                   >
                     <TeamCommandsProvider commands={app.teamCommands}>
-                      {children}
+                      <AppLinkProvider follow={app.swUpdate.follow}>
+                        {children}
+                      </AppLinkProvider>
                     </TeamCommandsProvider>
                   </NoticeBanner>
                 </LinkGoogleProvider>

@@ -49,10 +49,28 @@ const supabase = vi.hoisted(() => {
     },
   };
 });
-// 画面のパッケージの遷移の部品は、アプリの外では得られないため、RootClientEntryが受け取れる偽に差し替える。
-vi.mock("next/navigation", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/navigation")>()),
-  useRouter: () => ({ push: vi.fn() }),
+// 画面のパッケージのパスの読み出しは、アプリの外では得られないため、jsdomの実の場所のパスを返す偽に差し替える。
+vi.mock("next/navigation", () => ({
+  usePathname: () => window.location.pathname,
+}));
+
+// 各経路のページは、それぞれのテストで確かめるため、どのページかだけを描く代役に差し替える。
+vi.mock("./rounds/page", () => ({ default: () => <p>ホームのページ</p> }));
+vi.mock("./rounds/history/page", () => ({
+  default: () => <p>点数一覧のページ</p>,
+}));
+vi.mock("./rounds/new/page", () => ({
+  default: () => <p>ラウンドの開始のページ</p>,
+}));
+vi.mock("./rounds/[id]/page", () => ({
+  default: () => <p>ラウンドの詳細のページ</p>,
+}));
+vi.mock("./teams/page", () => ({ default: () => <p>チームの一覧のページ</p> }));
+vi.mock("./teams/new/page", () => ({
+  default: () => <p>チームの追加のページ</p>,
+}));
+vi.mock("./teams/[id]/page", () => ({
+  default: () => <p>チームの画面のページ</p>,
 }));
 
 // 常駐の同期と取得の部品は、この入口の関心の外のため、何も描画しない代役に差し替える。
@@ -144,12 +162,7 @@ function setLocation(pathname: string, search = "", hash = "") {
 }
 
 function renderLayout() {
-  return render(
-    <MainLayout>
-      <p>子要素</p>
-    </MainLayout>,
-    { wrapper: SessionWrapper },
-  );
+  return render(<MainLayout />, { wrapper: SessionWrapper });
 }
 
 async function flush() {
@@ -193,14 +206,51 @@ describe("MainLayout", () => {
       const render = () =>
         renderToString(
           <SessionWrapper>
-            <MainLayout>
-              <p>子要素</p>
-            </MainLayout>
+            <MainLayout />
           </SessionWrapper>,
         );
 
       // Then
       expect(render).not.toThrow();
+    });
+  });
+
+  describe("画面", () => {
+    const Id = "123e4567-e89b-12d3-a456-426614174000";
+
+    it.each([
+      ["/rounds", "ホームのページ"],
+      ["/rounds/history", "点数一覧のページ"],
+      ["/rounds/new", "ラウンドの開始のページ"],
+      [`/rounds/${Id}`, "ラウンドの詳細のページ"],
+      ["/teams", "チームの一覧のページ"],
+      ["/teams/new", "チームの追加のページ"],
+      [`/teams/${Id}`, "チームの画面のページ"],
+    ])("パスが%sのとき、%sを描く", async (pathname, page) => {
+      // Given
+      setLocation(pathname);
+
+      // When
+      renderLayout();
+      await flush();
+
+      // Then
+      expect(screen.getByText(page)).toBeInTheDocument();
+    });
+
+    it("履歴を積んでパスが変わると、新しいパスのページに描き替える", async () => {
+      // Given
+      setLocation("/rounds");
+      const view = renderLayout();
+      await flush();
+
+      // When
+      window.history.pushState(null, "", "/teams");
+      view.rerender(<MainLayout />);
+
+      // Then
+      expect(screen.getByText("チームの一覧のページ")).toBeInTheDocument();
+      expect(screen.queryByText("ホームのページ")).toBeNull();
     });
   });
 

@@ -18,7 +18,6 @@ const nav = vi.hoisted(() => ({
   replace: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => nav,
   usePathname: () => nav.pathname,
 }));
 
@@ -29,8 +28,19 @@ type User = ReturnType<typeof userEvent.setup>;
 type Role = "admin" | "member";
 type Arrange = Parameters<typeof renderWithTeams>[2];
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+// 画面の移動は、History APIの履歴を積む・置き換える呼び出しを、移り先の経路で観測する(URLは変えない)。
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.spyOn(window.history, "pushState").mockImplementation((_s, _t, url) =>
+    nav.push(url),
+  );
+  vi.spyOn(window.history, "replaceState").mockImplementation((_s, _t, url) =>
+    nav.replace(url),
+  );
   nav.pathname = `/teams/${TEAM_ID}`;
 });
 

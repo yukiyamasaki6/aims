@@ -21,6 +21,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { AppLink } from "@/components/app-link";
 import { LogoImage } from "@/components/logo-image";
 import { ScreenMenuProvider } from "@/components/screen-frame";
 import { cn } from "@/lib/utils";
@@ -28,7 +29,7 @@ import {
   HOME_PATH,
   NEW_ROUND_PATH,
   ROUNDS_HISTORY_PATH,
-  ROUNDS_HOME_PATH,
+  ROUNDS_PATH,
   SETTINGS_ACCOUNT_HASH,
   TEAMS_PATH,
 } from "@/routes";
@@ -524,14 +525,14 @@ function NavItem({
   const pathname = usePathname();
   const current = pathname === href;
   return (
-    <Link
+    <AppLink
       href={href}
       onClick={onNavigate}
       aria-current={current ? "page" : undefined}
       className={navItemClassName(current)}
     >
       {children}
-    </Link>
+    </AppLink>
   );
 }
 
@@ -543,24 +544,20 @@ type PanelNav = {
   settingsRef?: RefObject<HTMLAnchorElement | null>;
 };
 
-// ラウンドの開始画面への入口。押すとドロワーを閉じる。開始画面を表示中は遷移を止め、画面の選択を保つ。
+// ラウンドの開始画面への入口。押すとドロワーを閉じる。
 function StartRoundLink({ onNavigate }: { onNavigate: () => void }) {
   const t = useTranslations("navigation");
-  const pathname = usePathname();
   return (
     <div className="px-2 pt-1 pb-5">
-      <Link
+      <AppLink
         href={NEW_ROUND_PATH}
-        onClick={(event) => {
-          if (pathname === NEW_ROUND_PATH) event.preventDefault();
-          onNavigate();
-        }}
+        onClick={onNavigate}
         // transition-allだと継承したvisibilityの切替が遅れ、閉じたパネルの中身が閉じた後も届く。色だけに限る。
         className="flex w-full items-center gap-2 rounded-lg px-3 py-3 font-medium text-sm transition-colors hover:bg-foreground/5"
       >
         <Plus aria-hidden="true" className="size-5 shrink-0" />
         {t("leftPanelStartRound")}
-      </Link>
+      </AppLink>
     </div>
   );
 }
@@ -572,7 +569,7 @@ function PanelBody({ nav }: { nav: PanelNav }) {
       <StartRoundLink onNavigate={nav.onNavigate} />
 
       <nav className="flex flex-1 flex-col px-2">
-        <NavItem href={ROUNDS_HOME_PATH} onNavigate={nav.onNavigate}>
+        <NavItem href={ROUNDS_PATH} onNavigate={nav.onNavigate}>
           <House aria-hidden="true" className="size-5 shrink-0" />
           {t("leftPanelHome")}
         </NavItem>

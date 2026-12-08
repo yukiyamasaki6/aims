@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createFakePageNavigation } from "@/lib/page-navigation/fake-page-navigation-test-helpers";
-import { ROUNDS_HISTORY_RETURN_PATH, ROUNDS_HOME_PATH } from "@/routes";
+import { ROUNDS_HISTORY_RETURN_PATH, ROUNDS_PATH } from "@/routes";
 import {
   roundDisabledOperation,
   statusOperation,
@@ -67,7 +67,7 @@ describe("createRoundLeaving", () => {
         roundStreamId("round-1"),
         statusOperation("round-1", "completed", issued()[0]),
       );
-      expect(calls).toEqual(["append:done", `go:${ROUNDS_HOME_PATH}`]);
+      expect(calls).toEqual(["append:done", `go:${ROUNDS_PATH}`]);
       expect(go).toHaveBeenCalledTimes(1);
       expect(replace).not.toHaveBeenCalled();
     });
@@ -122,7 +122,7 @@ describe("createRoundLeaving", () => {
         roundStreamId("round-1"),
         roundDisabledOperation("round-1", issued()[0]),
       );
-      expect(calls).toEqual(["append:done", `replace:${ROUNDS_HOME_PATH}`]);
+      expect(calls).toEqual(["append:done", `replace:${ROUNDS_PATH}`]);
       expect(replace).toHaveBeenCalledTimes(1);
       expect(go).not.toHaveBeenCalled();
     });

@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
+import { AppLink } from "@/components/app-link";
 import { BACK_CONTROL_CLASS, BackIcon } from "@/components/back-control";
 import { Button } from "@/components/ui/button";
 import { TEAMS_PATH } from "@/routes";
@@ -10,10 +10,10 @@ import type { TeamFailure } from "../domain/team";
 export function BackToTeams() {
   const t = useTranslations("teams");
   return (
-    <Link href={TEAMS_PATH} className={BACK_CONTROL_CLASS}>
+    <AppLink href={TEAMS_PATH} className={BACK_CONTROL_CLASS}>
       <BackIcon />
       <span className="sr-only">{t("back")}</span>
-    </Link>
+    </AppLink>
   );
 }
 

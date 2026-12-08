@@ -1,6 +1,6 @@
 import { Check } from "lucide-react";
-import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { AppLink } from "@/components/app-link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -135,12 +135,12 @@ function NoTeamState() {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-sm">
       <p>{t("membersNoTeam")}</p>
-      <Link
+      <AppLink
         href={NEW_TEAM_PATH}
         className={cn(buttonVariants({ variant: "outline" }))}
       >
         {t("membersJoinTeam")}
-      </Link>
+      </AppLink>
     </div>
   );
 }

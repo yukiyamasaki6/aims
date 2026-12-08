@@ -1,12 +1,12 @@
-import { fireEvent, render } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBrowserClock } from "@/lib/clock/infrastructure/browser-clock";
+import { createBrowserPageNavigation } from "@/lib/page-navigation/infrastructure/browser-page-navigation";
 import { SW_PATH } from "@/routes";
 import {
   createUpdateActivation,
   type UpdateActivation,
 } from "../application/update-activation";
-import { createBrowserLinkClicks } from "../infrastructure/browser-link-clicks";
 import { createBrowserServiceWorker } from "../infrastructure/browser-service-worker";
 import { SwUpdateActivator } from "./sw-update-activator";
 
@@ -15,9 +15,12 @@ vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
 
 function fakeActivation() {
   const pathChanged = vi.fn();
-  const start = vi.fn(() => () => {});
   return {
-    activation: { start, pathChanged } satisfies UpdateActivation,
+    activation: {
+      start: vi.fn(),
+      pathChanged,
+      follow: vi.fn(),
+    } satisfies UpdateActivation,
     pathChanged,
   };
 }
@@ -82,7 +85,6 @@ describe("SwUpdateActivator と実物のインフラの合成", () => {
   const assign = vi.fn();
   let registration = fakeRegistration();
   let controllerListeners: Array<() => void> = [];
-  let stops: Array<() => void> = [];
 
   function fakeWorker() {
     return { postMessage: vi.fn() };
@@ -107,7 +109,6 @@ describe("SwUpdateActivator と実物のインフラの合成", () => {
     assign.mockReset();
     registration = fakeRegistration();
     controllerListeners = [];
-    stops = [];
     vi.stubGlobal("navigator", {
       serviceWorker: {
         register: () => Promise.resolve(registration),
@@ -130,10 +131,8 @@ describe("SwUpdateActivator と実物のインフラの合成", () => {
   });
 
   afterEach(() => {
-    for (const stop of stops) stop();
     vi.useRealTimers();
     vi.unstubAllGlobals();
-    document.body.replaceChildren();
   });
 
   async function settle() {
@@ -144,15 +143,16 @@ describe("SwUpdateActivator と実物のインフラの合成", () => {
   async function mount() {
     const activation = createUpdateActivation({
       host: createBrowserServiceWorker(SW_PATH),
-      links: createBrowserLinkClicks(),
       persistence,
       clock: createBrowserClock(),
+      navigation: createBrowserPageNavigation(),
       deadlineMs: 1_000,
     });
-    stops.push(activation.start());
+    activation.start();
     const view = render(<SwUpdateActivator activation={activation} />);
     await settle();
     return {
+      activation,
       navigate: async (to: string) => {
         nav.pathname = to;
         view.rerender(<SwUpdateActivator activation={activation} />);
@@ -161,15 +161,7 @@ describe("SwUpdateActivator と実物のインフラの合成", () => {
     };
   }
 
-  function addLink(href: string) {
-    const a = document.createElement("a");
-    a.href = href;
-    a.addEventListener("click", (e) => e.preventDefault());
-    document.body.append(a);
-    return a;
-  }
-
-  it("waitingがあれば遷移を止め、SKIP_WAITINGを1回送り、controllerchangeと保存の再確認の後にlocation.assignする", async () => {
+  it("waitingがあればリンクの移動で、SKIP_WAITINGを1回送り、controllerchangeと保存の再確認の後にlocation.assignする", async () => {
     // Given
     let finish: () => void = () => {};
     persistence.whenPersisted.mockReturnValueOnce(
@@ -179,13 +171,10 @@ describe("SwUpdateActivator と実物のインフラの合成", () => {
     );
     const waiting = fakeWorker();
     registration.waiting = waiting;
-    await mount();
-    const link = addLink("http://localhost/rounds/new");
-    const passed = vi.fn();
-    document.addEventListener("click", passed);
+    const { activation } = await mount();
 
     // When
-    fireEvent.click(link);
+    activation.follow("/rounds/new");
     await settle();
     const sentBeforeChange = waiting.postMessage.mock.calls.length;
     emitControllerChange();
@@ -198,8 +187,7 @@ describe("SwUpdateActivator と実物のインフラの合成", () => {
     expect(sentBeforeChange).toBe(1);
     expect(waiting.postMessage).toHaveBeenCalledWith({ type: "SKIP_WAITING" });
     expect(assignedBeforePersisted).toBe(0);
-    expect(passed).not.toHaveBeenCalled();
-    expect(assign).toHaveBeenCalledWith("http://localhost/rounds/new");
+    expect(assign).toHaveBeenCalledWith("/rounds/new");
   });
 
   it("画面の経路が変わると、waitingが無ければ更新を確認する", async () => {

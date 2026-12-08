@@ -1,7 +1,7 @@
 import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type ReactNode, useState } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { TeamAddScreen } from "./team-add-screen";
 import {
@@ -18,7 +18,6 @@ const nav = vi.hoisted(() => ({
 }));
 vi.mock("next/navigation", () => ({
   usePathname: () => nav.pathname,
-  useRouter: () => nav,
 }));
 
 const t = translatorFor("teams");
@@ -36,8 +35,19 @@ const joinable = [
   }),
 ];
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+// 画面の移動は、History APIの履歴を積む・置き換える呼び出しを、移り先の経路で観測する(URLは変えない)。
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.spyOn(window.history, "pushState").mockImplementation((_s, _t, url) =>
+    nav.push(url),
+  );
+  vi.spyOn(window.history, "replaceState").mockImplementation((_s, _t, url) =>
+    nav.replace(url),
+  );
 });
 
 // 名前を決めている利用者として描く。

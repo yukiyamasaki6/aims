@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
+import { createFakePageNavigation } from "@/lib/page-navigation/fake-page-navigation-test-helpers";
 import {
   createUpdateActivation,
-  type LinkClick,
   type SwHost,
   type SwRegistration,
 } from "./update-activation";
 
 const DEADLINE_MS = 1000;
+const PATH = "/rounds/new";
 
 type FakeRegistration = SwRegistration & {
   waiting: boolean;
@@ -15,7 +16,7 @@ type FakeRegistration = SwRegistration & {
   update: ReturnType<typeof vi.fn<() => Promise<void>>>;
 };
 
-// 境界(Service Workerの提供元、リンク操作の購読、保存の待ち、時計)を、テストが動かせる偽に替える。
+// 境界(Service Workerの提供元、画面の遷移、保存の待ち、時計)を、テストが動かせる偽に替える。
 function setup() {
   const clock = createManualClock();
   const registration: FakeRegistration = {
@@ -32,23 +33,15 @@ function setup() {
       return () => controllerListeners.delete(listener);
     },
   };
-  let clickListener: ((link: LinkClick) => void) | undefined;
-  const links = {
-    onClick: vi.fn((listener: (link: LinkClick) => void) => {
-      clickListener = listener;
-      return () => {
-        clickListener = undefined;
-      };
-    }),
-  };
+  const { pageNavigation, go, load } = createFakePageNavigation();
   const persistence = {
     whenPersisted: vi.fn<() => Promise<void>>(async () => {}),
   };
   const activation = createUpdateActivation({
     host,
-    links,
     persistence,
     clock,
+    navigation: pageNavigation,
     deadlineMs: DEADLINE_MS,
   });
   return {
@@ -57,13 +50,12 @@ function setup() {
     registration,
     host,
     persistence,
-    links,
+    go,
+    load,
     controllerListeners,
     emitControllerChange: () => {
       for (const listener of [...controllerListeners]) listener();
     },
-    click: (link: LinkClick) => clickListener?.(link),
-    hasListener: () => clickListener !== undefined,
     withheldRegistration() {
       host.register = vi.fn(
         () =>
@@ -76,17 +68,12 @@ function setup() {
   };
 }
 
-function fakeLink() {
-  return { block: vi.fn(), follow: vi.fn(), repeat: vi.fn() };
-}
-
-// 読み込み(最初の経路の通知)を済ませ、登録を保持した状態で始める。
+// 登録を保持した状態で始める。
 async function started() {
   const env = setup();
-  const stop = env.activation.start();
-  env.activation.pathChanged();
+  env.activation.start();
   await env.clock.advanceAsync(0);
-  return { ...env, stop };
+  return env;
 }
 
 // 未処理の拒否は実イベントループの次のターンで通知されるため、manual clockとは別に実タイマーで1ターン待ってから数える。
@@ -104,82 +91,78 @@ function watchUnhandledRejections() {
 }
 
 describe("createUpdateActivation", () => {
-  describe("リンク操作の前の切り替え", () => {
-    it("waitingがあれば遷移を止め、SKIP_WAITINGを1回送り、controllerchangeの後に遷移する", async () => {
+  describe("follow", () => {
+    it("waitingがあれば、SKIP_WAITINGを1回送り、controllerchangeと保存の再確認の後に、移り先のページを読み込む", async () => {
       // Given
       const env = await started();
       env.registration.waiting = true;
-      const link = fakeLink();
 
       // When
-      env.click(link);
+      env.activation.follow(PATH);
       await env.clock.advanceAsync(0);
       const sentBeforeChange = env.registration.skipWaiting.mock.calls.length;
-      const followedBeforeChange = link.follow.mock.calls.length;
+      const loadedBeforeChange = env.load.mock.calls.length;
       env.emitControllerChange();
       await env.clock.advanceAsync(0);
 
       // Then
-      expect(link.block).toHaveBeenCalledTimes(1);
       expect(sentBeforeChange).toBe(1);
-      expect(followedBeforeChange).toBe(0);
-      expect(link.follow).toHaveBeenCalledTimes(1);
-      expect(link.repeat).not.toHaveBeenCalled();
+      expect(loadedBeforeChange).toBe(0);
+      expect(env.persistence.whenPersisted).toHaveBeenCalledTimes(1);
+      expect(env.load).toHaveBeenCalledExactlyOnceWith(PATH);
+      expect(env.go).not.toHaveBeenCalled();
     });
 
-    it("waitingが無ければ止めず、保存の完了も待たない", async () => {
+    it("waitingが無ければ、ページを読み込み直さずに移り、保存の完了も待たない", async () => {
       // Given
       const env = await started();
-      const link = fakeLink();
 
       // When
-      env.click(link);
+      env.activation.follow(PATH);
       await env.clock.advanceAsync(0);
 
       // Then
-      expect(link.block).not.toHaveBeenCalled();
+      expect(env.go).toHaveBeenCalledExactlyOnceWith(PATH);
+      expect(env.load).not.toHaveBeenCalled();
       expect(env.persistence.whenPersisted).not.toHaveBeenCalled();
     });
 
-    it("登録の保持の前のclickは止めず、遅れて登録が返っても、合図を送らず保存の完了も待たない", async () => {
+    it("登録の保持の前の移動は切り替えず、遅れて登録が返っても、合図を送らず保存の完了も待たない", async () => {
       // Given
       const env = setup();
       env.registration.waiting = true;
       const release = env.withheldRegistration();
       env.activation.start();
-      env.activation.pathChanged();
-      const link = fakeLink();
 
       // When
-      env.click(link);
+      env.activation.follow(PATH);
       release();
       await env.clock.advanceAsync(0);
 
       // Then
-      expect(link.block).not.toHaveBeenCalled();
+      expect(env.go).toHaveBeenCalledExactlyOnceWith(PATH);
       expect(env.registration.skipWaiting).not.toHaveBeenCalled();
       expect(env.persistence.whenPersisted).not.toHaveBeenCalled();
     });
 
-    it("controllerchangeが1秒来なければ、合図を1回だけ送り、押し直して通常の遷移を進める", async () => {
+    it("controllerchangeが1秒来なければ、合図を1回だけ送り、ページを読み込み直さずに移る", async () => {
       // Given
       const env = await started();
       env.registration.waiting = true;
-      const link = fakeLink();
 
       // When
-      env.click(link);
+      env.activation.follow(PATH);
       await env.clock.advanceAsync(DEADLINE_MS);
 
       // Then
       expect(env.registration.skipWaiting).toHaveBeenCalledTimes(1);
-      expect(link.repeat).toHaveBeenCalledTimes(1);
-      expect(link.follow).not.toHaveBeenCalled();
+      expect(env.go).toHaveBeenCalledExactlyOnceWith(PATH);
+      expect(env.load).not.toHaveBeenCalled();
       expect(env.persistence.whenPersisted).not.toHaveBeenCalled();
       expect(env.controllerListeners.size).toBe(0);
     });
 
-    it("controllerchangeの後、遷移の直前に保存を再確認し、追記された保存の完了を待つ", async () => {
+    it("controllerchangeの後、読み込みの直前に保存を再確認し、追記された保存の完了を待つ", async () => {
       // Given
       const env = await started();
       env.registration.waiting = true;
@@ -189,31 +172,29 @@ describe("createUpdateActivation", () => {
           finish = resolve;
         }),
       );
-      const link = fakeLink();
-      env.click(link);
+      env.activation.follow(PATH);
       await env.clock.advanceAsync(0);
 
       // When
       env.emitControllerChange();
       await env.clock.advanceAsync(100);
-      const beforeFinish = link.follow.mock.calls.length;
+      const beforeFinish = env.load.mock.calls.length;
       finish();
       await env.clock.advanceAsync(0);
 
       // Then
       expect(beforeFinish).toBe(0);
-      expect(link.follow).toHaveBeenCalledTimes(1);
+      expect(env.load).toHaveBeenCalledTimes(1);
     });
 
-    it("再確認が期限を超えたときは遷移せず、押し直して通常の遷移を進める", async () => {
+    it("再確認が期限を超えたときは読み込まず、ページを読み込み直さずに移る", async () => {
       // Given
       const env = await started();
       env.registration.waiting = true;
       env.persistence.whenPersisted.mockReturnValueOnce(
         new Promise<void>(() => {}),
       );
-      const link = fakeLink();
-      env.click(link);
+      env.activation.follow(PATH);
       await env.clock.advanceAsync(0);
       env.emitControllerChange();
 
@@ -221,11 +202,11 @@ describe("createUpdateActivation", () => {
       await env.clock.advanceAsync(DEADLINE_MS);
 
       // Then
-      expect(link.follow).not.toHaveBeenCalled();
-      expect(link.repeat).toHaveBeenCalledTimes(1);
+      expect(env.load).not.toHaveBeenCalled();
+      expect(env.go).toHaveBeenCalledExactlyOnceWith(PATH);
     });
 
-    it("有効化待ちと保存の再確認は、クリックから1つの1秒を共有する", async () => {
+    it("有効化待ちと保存の再確認は、押下から1つの1秒を共有する", async () => {
       // Given
       const env = await started();
       env.registration.waiting = true;
@@ -235,21 +216,20 @@ describe("createUpdateActivation", () => {
           finish = resolve;
         }),
       );
-      const link = fakeLink();
-      env.click(link);
+      env.activation.follow(PATH);
       await env.clock.advanceAsync(900);
       env.emitControllerChange();
       await env.clock.advanceAsync(0);
 
       // When
       await env.clock.advanceAsync(99);
-      const beforeDeadline = link.follow.mock.calls.length;
+      const beforeDeadline = env.load.mock.calls.length;
       finish();
       await env.clock.advanceAsync(0);
 
       // Then
       expect(beforeDeadline).toBe(0);
-      expect(link.follow).toHaveBeenCalledTimes(1);
+      expect(env.load).toHaveBeenCalledTimes(1);
     });
 
     it("有効化待ちを900msで済ませても、1秒を過ぎた保存の再確認では切り替えない", async () => {
@@ -262,8 +242,7 @@ describe("createUpdateActivation", () => {
           finish = resolve;
         }),
       );
-      const link = fakeLink();
-      env.click(link);
+      env.activation.follow(PATH);
       await env.clock.advanceAsync(900);
       env.emitControllerChange();
       await env.clock.advanceAsync(0);
@@ -274,83 +253,64 @@ describe("createUpdateActivation", () => {
       await env.clock.advanceAsync(0);
 
       // Then
-      expect(link.follow).not.toHaveBeenCalled();
-      expect(link.repeat).toHaveBeenCalledTimes(1);
+      expect(env.load).not.toHaveBeenCalled();
+      expect(env.go).toHaveBeenCalledTimes(1);
     });
 
-    it("切り替え中の追加のclickは止めたまま、二重に始めない", async () => {
+    it("切り替え中の追加の移動は無視し、二重に始めない", async () => {
       // Given
       const env = await started();
       env.registration.waiting = true;
-      const first = fakeLink();
-      const second = fakeLink();
-      env.click(first);
+      env.activation.follow(PATH);
       await env.clock.advanceAsync(0);
 
       // When
-      env.click(second);
+      env.activation.follow("/teams");
       await env.clock.advanceAsync(0);
 
       // Then
-      expect(second.block).toHaveBeenCalledTimes(1);
+      expect(env.go).not.toHaveBeenCalled();
       expect(env.registration.skipWaiting).toHaveBeenCalledTimes(1);
     });
 
-    it("諦めた遷移の次の遷移では、再び判定して切り替える", async () => {
+    it("諦めた移動の次の移動では、再び判定して切り替える", async () => {
       // Given
       const env = await started();
       env.registration.waiting = true;
-      env.click(fakeLink());
+      env.activation.follow(PATH);
       await env.clock.advanceAsync(DEADLINE_MS);
-      env.activation.pathChanged();
-      const next = fakeLink();
 
       // When
-      env.click(next);
+      env.activation.follow("/teams");
       await env.clock.advanceAsync(0);
       env.emitControllerChange();
       await env.clock.advanceAsync(0);
 
       // Then
       expect(env.registration.skipWaiting).toHaveBeenCalledTimes(2);
-      expect(next.block).toHaveBeenCalledTimes(1);
-      expect(next.follow).toHaveBeenCalledTimes(1);
+      expect(env.load).toHaveBeenCalledExactlyOnceWith("/teams");
     });
   });
 
   describe("start", () => {
-    it("返した関数で、リンク操作の購読を解除する", async () => {
-      // Given
-      const env = await started();
-
-      // When
-      env.stop();
-
-      // Then
-      expect(env.hasListener()).toBe(false);
-    });
-
-    it("登録が拒否されても未処理の拒否を出さず、リンクの遷移を止めない", async () => {
+    it("登録が拒否されても未処理の拒否を出さず、移動では切り替えない", async () => {
       // Given
       const env = setup();
+      env.registration.waiting = true;
       vi.mocked(env.host.register).mockRejectedValue(new Error("failed"));
       const watcher = watchUnhandledRejections();
-      const link = fakeLink();
 
       try {
         // When
         env.activation.start();
-        env.activation.pathChanged();
         await env.clock.advanceAsync(0);
-        env.click(link);
+        env.activation.follow(PATH);
         await env.clock.advanceAsync(0);
         await watcher.settle();
 
         // Then
         expect(watcher.reasons).toEqual([]);
-        expect(link.block).not.toHaveBeenCalled();
-        expect(link.follow).not.toHaveBeenCalled();
-        expect(link.repeat).not.toHaveBeenCalled();
+        expect(env.go).toHaveBeenCalledExactlyOnceWith(PATH);
         expect(env.registration.skipWaiting).not.toHaveBeenCalled();
         expect(env.persistence.whenPersisted).not.toHaveBeenCalled();
       } finally {
@@ -371,7 +331,7 @@ describe("createUpdateActivation", () => {
       expect(env.registration.update).toHaveBeenCalledTimes(1);
     });
 
-    it("waitingがあるリンク以外の遷移では、合図も保存の待ちもしないが、更新は確認する", async () => {
+    it("waitingがあるリンク以外の移動では、合図も保存の待ちもしないが、更新は確認する", async () => {
       // Given
       const env = await started();
       env.registration.waiting = true;
@@ -395,7 +355,6 @@ describe("createUpdateActivation", () => {
 
       try {
         // When
-        env.activation.pathChanged();
         env.activation.pathChanged();
         await env.clock.advanceAsync(0);
         await watcher.settle();

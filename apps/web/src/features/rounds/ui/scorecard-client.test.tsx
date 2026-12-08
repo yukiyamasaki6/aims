@@ -64,12 +64,8 @@ vi.mock("@/features/offline-pwa/ui/sw-update-activator", () => ({
   SwUpdateActivator: () => null,
 }));
 
-const nav = vi.hoisted(() => ({
-  push: vi.fn(),
-  replace: vi.fn(),
-  refresh: vi.fn(),
-}));
-vi.mock("next/navigation", () => ({ useRouter: () => nav }));
+// 画面の移動は、History APIの履歴を積む・置き換える呼び出しを、移り先の経路で観測する(URLは変えない)。
+const nav = { push: vi.fn(), replace: vi.fn() };
 
 // SupabaseのSDKは外部サービスとの境界のため、セッションの取得結果とRPCの結果を任意に制御できるスタブで模す。
 // 画面の操作は、実物のSupabaseクライアントラッパー・操作の列を通してこのスタブのrpcに届く。
@@ -461,6 +457,12 @@ async function ackedStates(): Promise<("acked" | "unacked")[]> {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.spyOn(window.history, "pushState").mockImplementation((_s, _t, url) =>
+    nav.push(url),
+  );
+  vi.spyOn(window.history, "replaceState").mockImplementation((_s, _t, url) =>
+    nav.replace(url),
+  );
   vi.spyOn(userEvent, "setup").mockImplementation((options) =>
     userEventSetup({ delay: 10, ...options }),
   );

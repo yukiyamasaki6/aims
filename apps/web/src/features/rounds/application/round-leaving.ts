@@ -1,5 +1,5 @@
 import type { PageNavigation } from "@/lib/page-navigation/contract/page-navigation";
-import { ROUNDS_HOME_PATH } from "@/routes";
+import { ROUNDS_PATH } from "@/routes";
 import { statusOperation } from "../domain/round-progress";
 import { originPathOf, type RoundOrigin } from "../domain/round-routes";
 import { roundStreamId } from "../domain/sync-events";
@@ -35,7 +35,7 @@ export function createRoundLeaving(deps: {
         statusOperation(roundId, "completed", ids.next()),
       );
       if (!isCurrent()) return;
-      pageNavigation.go(ROUNDS_HOME_PATH);
+      pageNavigation.go(ROUNDS_PATH);
     },
     async deleteRoundAndLeave(roundId, origin, isCurrent) {
       await deletion.deleteRound(roundId);

@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { AppLink } from "@/components/app-link";
 import { BACK_CONTROL_CLASS, BackIcon } from "@/components/back-control";
 import { cn } from "@/lib/utils";
 import { originPathOf, type RoundOrigin } from "../domain/round-routes";
@@ -14,12 +14,12 @@ export function BackLink({
 }) {
   const t = useTranslations("rounds");
   return (
-    <Link
+    <AppLink
       href={originPathOf(origin)}
       className={cn(BACK_CONTROL_CLASS, className)}
     >
       <BackIcon />
       <span className="sr-only">{t("back")}</span>
-    </Link>
+    </AppLink>
   );
 }

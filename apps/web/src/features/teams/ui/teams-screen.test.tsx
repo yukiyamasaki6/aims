@@ -12,14 +12,9 @@ import {
   teamWith,
 } from "./teams-test-helpers";
 
-const nav = vi.hoisted(() => ({
-  pathname: "/teams",
-  push: vi.fn(),
-  replace: vi.fn(),
-}));
+const nav = vi.hoisted(() => ({ pathname: "/teams" }));
 vi.mock("next/navigation", () => ({
   usePathname: () => nav.pathname,
-  useRouter: () => nav,
 }));
 
 const t = translatorFor("teams");

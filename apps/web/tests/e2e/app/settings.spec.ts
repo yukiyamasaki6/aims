@@ -4,7 +4,7 @@ import { translatorFor } from "@/i18n/translator-test-helpers";
 import {
   CHANGE_EMAIL_HASH,
   DELETE_ACCOUNT_HASH,
-  ROUNDS_HOME_PATH,
+  ROUNDS_PATH,
   SETTINGS_ACCOUNT_HASH,
 } from "@/routes";
 import { expect, test } from "../fixtures";
@@ -26,7 +26,7 @@ function signOutButton(page: Page) {
 }
 
 async function openHome(page: Page) {
-  await page.goto(ROUNDS_HOME_PATH);
+  await page.goto(ROUNDS_PATH);
   await waitForHydration(page);
 }
 

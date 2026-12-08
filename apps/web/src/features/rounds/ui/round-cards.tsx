@@ -1,7 +1,7 @@
 import { MoreHorizontal } from "lucide-react";
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
+import { AppLink } from "@/components/app-link";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -217,7 +217,7 @@ function CardRow({
           },
         );
   return (
-    <Link
+    <AppLink
       ref={ref}
       href={roundPath(roundId, origin)}
       className={rowClassName}
@@ -228,7 +228,7 @@ function CardRow({
       )}
       <NameBlock item={item} shown={shown} />
       {trailing(shown)}
-    </Link>
+    </AppLink>
   );
 }
 

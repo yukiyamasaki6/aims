@@ -12,7 +12,7 @@ import {
 import {
   NEW_ROUND_PATH,
   ROUNDS_HISTORY_PATH,
-  ROUNDS_HOME_PATH,
+  ROUNDS_PATH,
   TEAMS_PATH,
 } from "@/routes";
 import { LeftPanel } from "./left-panel";
@@ -35,6 +35,8 @@ beforeEach(() => {
 
 afterEach(() => {
   viewport.restore();
+  vi.restoreAllMocks();
+  window.history.replaceState(null, "", "/");
 });
 
 // ドロワーの開き口はScreenFrameが置くため、ヘッダー枠を描く子を持たせる。
@@ -731,38 +733,36 @@ describe("LeftPanel", () => {
         expect(link).not.toHaveAttribute("aria-current");
     });
 
-    it("開始画面で押すと、遷移を起こさずドロワーを閉じる", async () => {
+    it("開始画面で押すと、履歴を積まずドロワーを閉じる", async () => {
       // Given
-      nav.pathname = "/rounds/new";
+      nav.pathname = NEW_ROUND_PATH;
+      window.history.replaceState(null, "", NEW_ROUND_PATH);
       const user = userEvent.setup();
       render(<PanelWithFrame />, { wrapper: IntlTestProvider });
       await openDrawer(user);
+      const pushState = vi.spyOn(window.history, "pushState");
 
       // When
-      const notPrevented = fireEvent.click(drawerLink("leftPanelStartRound"));
+      fireEvent.click(drawerLink("leftPanelStartRound"));
 
       // Then
-      expect(notPrevented).toBe(false);
+      expect(pushState).not.toHaveBeenCalled();
       expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
     });
 
-    it("開始画面以外で押すと、既定の動作を止めずドロワーを閉じる", async () => {
+    it("開始画面以外で押すと、開始画面へ移り、ドロワーを閉じる", async () => {
       // Given
-      nav.pathname = "/rounds";
+      window.history.replaceState(null, "", "/rounds");
       const user = userEvent.setup();
       render(<PanelWithFrame />, { wrapper: IntlTestProvider });
       await openDrawer(user);
 
       // When
-      const notPrevented = fireEvent.click(drawerLink("leftPanelStartRound"));
+      fireEvent.click(drawerLink("leftPanelStartRound"));
 
       // Then
-      expect(notPrevented).toBe(true);
+      expect(window.location.pathname).toBe(NEW_ROUND_PATH);
       expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
-      expect(drawerLink("leftPanelStartRound")).toHaveAttribute(
-        "href",
-        NEW_ROUND_PATH,
-      );
     });
   });
 
@@ -781,7 +781,7 @@ describe("LeftPanel", () => {
     }
 
     it.each([
-      [ROUNDS_HOME_PATH, "leftPanelHome"],
+      [ROUNDS_PATH, "leftPanelHome"],
       [ROUNDS_HISTORY_PATH, "leftPanelHistory"],
       [TEAMS_PATH, "leftPanelTeams"],
     ] as const)(
@@ -832,7 +832,7 @@ describe("LeftPanel", () => {
       await user.click(openMenuButton());
 
       // When
-      expect(homeLink()).toHaveAttribute("href", ROUNDS_HOME_PATH);
+      expect(homeLink()).toHaveAttribute("href", ROUNDS_PATH);
       await user.click(homeLink());
 
       // Then

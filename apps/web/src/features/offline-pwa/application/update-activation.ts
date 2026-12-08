@@ -1,4 +1,5 @@
 import type { Clock } from "@/lib/clock/contract/clock";
+import type { PageNavigation } from "@/lib/page-navigation/contract/page-navigation";
 
 // Service Workerの登録。waitingは、待機中の版が今あるかを同期で返す。
 // 例外: skipWaitingは投げない。updateは失敗で拒否することがあり、手続きが無視する。
@@ -18,61 +19,44 @@ export type SwHost = {
   onControllerChange(listener: () => void): () => void;
 };
 
-// 内部へ移る通常のリンク操作。
-export type LinkClick = {
-  // 遷移を止める。
-  block(): void;
-  // 文書を読み直して遷移先へ進む。
-  follow(): void;
-  // 同じ操作を押し直して、通常の遷移を進める。押し直しは購読者へ届かない。
-  repeat(): void;
-};
-
-// リンクの操作の購読。内部の通常のリンク操作だけが届く。解除する関数を返す。
-// 例外: どれも投げない。
-export type LinkClicks = {
-  onClick(listener: (link: LinkClick) => void): () => void;
-};
-
 // 保存の途中の操作が全て終わるまで解決しない。
 type PersistenceWait = {
   whenPersisted(): Promise<void>;
 };
 
 export type UpdateActivation = {
-  // Service Workerを登録して登録を保持し、リンク操作の購読を始める。返す関数で購読を解除する。始めた切り替えは終わるまで進む。
-  start(): () => void;
+  // Service Workerを登録し、登録を保持する。
+  start(): void;
   // 画面の経路が変わった。更新の確認を行う。
   pathChanged(): void;
+  // アプリの中のリンクで、その経路へ移る。待機中の版があれば、切り替えてからページ全体を読み込む。無ければ、ページを読み込み直さずに移る。
+  follow(path: string): void;
 };
 
 type Dependencies = {
   host: SwHost;
-  links: LinkClicks;
   persistence: PersistenceWait;
   clock: Clock;
-  // 1回の切り替えがクリックから共有する期限(ms)。
+  navigation: Pick<PageNavigation, "go" | "load">;
+  // 1回の切り替えがリンクの押下から共有する期限(ms)。
   deadlineMs: number;
 };
 
-// 待機中の版を有効にしてから遷移先の文書を取得させる。リンクの操作を止めている間の処理で、クリックから1つの期限を共有する。
-// 順序は、SKIP_WAITINGの送信(1回)、controllerchangeの待ち、文書を読み直す直前の保存の再確認。
-// 保存の途中の操作を失わないため、文書を読み直す経路だけで保存を待つ。保存が終わらないときは、読み直さずに諦める。
-// 期限までに終わらないときはonGiveUp、済めばonSwitchedを呼ぶ。中止はできず、始めた切り替えは終わるまで進む。
+// 待機中の版を有効にする。押下から1つの期限を共有する。
+// 順序は、SKIP_WAITINGの送信(1回)、controllerchangeの待ち、ページを読み込む直前の保存の再確認。
+// 保存の途中の操作を失わないため、ページを読み込む経路だけで保存を待つ。
+// 期限までに済めばdone(true)、済まなければdone(false)を呼ぶ。中止はできず、始めた切り替えは終わるまで進む。
 function switchToWaiting(
   { host, persistence, clock, deadlineMs }: Dependencies,
   registration: SwRegistration,
-  { onSwitched, onGiveUp }: { onSwitched: () => void; onGiveUp: () => void },
+  done: (switched: boolean) => void,
 ): void {
   let unsubscribe: (() => void) | undefined;
-  let cancelDeadline = () => {};
+  // Promiseの実行関数は同期で呼ばれるため、期限の取り消しはここで必ず決まる。
+  let cancelDeadline!: () => void;
   const deadline = new Promise<false>((resolve) => {
     cancelDeadline = clock.after(deadlineMs, () => resolve(false));
   });
-  const cleanup = () => {
-    cancelDeadline();
-    unsubscribe?.();
-  };
 
   const run = async () => {
     const changed = new Promise<true>((resolve) => {
@@ -87,43 +71,21 @@ function switchToWaiting(
   };
 
   void run().then((switched) => {
-    cleanup();
-    if (switched) onSwitched();
-    else onGiveUp();
+    cancelDeadline();
+    unsubscribe?.();
+    done(switched);
   });
 }
 
-// 待機中の版を、内部リンクの操作の前に有効にしてから遷移させ、遷移先を最初から新しいビルドで表示する。
-// 遷移の文書取得を旧版が返すと旧ビルドの枠が出るため、取得の前に切り替える。待機の判定は、保持した登録のwaitingの同期の読み取りだけで行う。
-// 経路の変化ごとに、待機の有無によらず更新を確認し、見つかった版は次のリンク操作で切り替える。
-// 保持の前の操作、切り替えの失敗、リンク以外の経路(router.push、戻る・進む)では切り替えない。次の遷移で通常どおり判定する。
+// アプリの中のリンクの移動を受け持ち、待機中の版があれば、移る前に有効にしてから移り先のページを読み込む。
+// アプリの中の移動はページを読み込み直さないため、これが開いたままの画面が新しい版へ移る機会になる。移り先は最初から新しいビルドで表示される。
+// 経路の変化ごとに、待機の有無によらず更新を確認し、見つかった版は次のリンクの移動で切り替える。
+// 登録の保持の前の移動、切り替えの失敗、リンク以外の移動(手続きの移動、戻る・進む)では切り替えない。切り替えを諦めたときは、古い版のまま移る。
+// 切り替えの間のリンクの押下は無視する。
 export function createUpdateActivation(deps: Dependencies): UpdateActivation {
-  const { host, links } = deps;
+  const { host, navigation } = deps;
   let registration: SwRegistration | undefined;
-  // 切り替え中。完了(onSwitched)・諦め(giveUp)で偽に戻す。
   let switching = false;
-
-  // 切り替えを諦めたとき、同じ操作を押し直して通常の遷移を進める(旧版が旧ビルドの枠を返す)。
-  function giveUp(link: LinkClick) {
-    switching = false;
-    link.repeat();
-  }
-
-  // 待機中の版があれば遷移を止めて、切り替えてから文書を取得させる。
-  function handleClick(link: LinkClick) {
-    if (!registration) return;
-    if (!registration.waiting && !switching) return;
-    link.block();
-    if (switching) return;
-    switching = true;
-    switchToWaiting(deps, registration, {
-      onSwitched: () => {
-        switching = false;
-        link.follow();
-      },
-      onGiveUp: () => giveUp(link),
-    });
-  }
 
   return {
     start() {
@@ -133,11 +95,20 @@ export function createUpdateActivation(deps: Dependencies): UpdateActivation {
           registration = registered;
         })
         .catch(() => {});
-      return links.onClick(handleClick);
     },
     // 経路の変化のあと、更新を確認する。失敗は無視する。
     pathChanged() {
       registration?.update().catch(() => {});
+    },
+    follow(path) {
+      if (switching) return;
+      if (!registration?.waiting) return navigation.go(path);
+      switching = true;
+      switchToWaiting(deps, registration, (switched) => {
+        switching = false;
+        if (switched) navigation.load(path);
+        else navigation.go(path);
+      });
     },
   };
 }

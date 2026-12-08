@@ -10,7 +10,7 @@ import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { ROUNDS_HOME_PATH } from "@/routes";
+import { ROUNDS_PATH } from "@/routes";
 import type { FetchResult } from "../domain/fetch-status";
 import type { Preset, Presets } from "../domain/preset";
 import { RoundPresetSelect } from "./round-preset-select";
@@ -192,7 +192,7 @@ describe("RoundPresetSelect", () => {
       const backs = screen.getAllByRole("link", { name: roundsText("back") });
       expect(backs).toHaveLength(1);
       expect(backs[0].closest("header")).not.toBeNull();
-      expect(backs[0]).toHaveAttribute("href", ROUNDS_HOME_PATH);
+      expect(backs[0]).toHaveAttribute("href", ROUNDS_PATH);
       expect(within(screen.getByRole("main")).queryByRole("link")).toBeNull();
     });
   });

@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
 import { FieldError } from "@/components/field-error";
@@ -92,12 +91,13 @@ function AddSection({
 function TeamAddForm() {
   const t = useTranslations("teams");
   const commands = useTeamCommands();
-  const router = useRouter();
   const { failure, busy, run } = useTeamOperations<never>();
   const [teamId] = useState(() => commands.newTeamId());
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
-  const enter = (id: string) => router.push(teamPath(id));
+  // ページを読み込み直さずに、チームの画面へ進む。
+  const enter = (id: string) =>
+    window.history.pushState(null, "", teamPath(id));
   return (
     <ScreenFrame leading={<BackToTeams />} title={t("addTeam")}>
       <TeamCenteredBody>

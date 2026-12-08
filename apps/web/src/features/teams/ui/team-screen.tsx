@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Copy, Plus } from "lucide-react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { InlineTextEditor } from "@/components/inline-text-editor";
@@ -267,10 +267,9 @@ function TeamActions({
   );
 }
 
-// 脱退とチームの削除が成功したら、戻る操作でこの画面に戻らないように、一覧へ置き換えで移る。
-function useLeaveToList() {
-  const router = useRouter();
-  return () => router.replace(TEAMS_PATH);
+// 脱退とチームの削除が成功したら、戻る操作でこの画面に戻らないように、一覧へ置き換えで移る(ページは読み込み直さない)。
+function leaveToList() {
+  window.history.replaceState(null, "", TEAMS_PATH);
 }
 
 // 確認ダイアログ。確定で送り、失敗はダイアログの中に出す。やめると送らない。
@@ -283,7 +282,6 @@ function TeamDialogs({
 }) {
   const t = useTranslations("teams");
   const commands = useTeamCommands();
-  const toList = useLeaveToList();
   const error = failure?.place === "dialog" ? failure.text : null;
   // 確認ダイアログの無い操作(メンバーの行、招待コード)の失敗も、拒否と同じ形のダイアログで出す。
   const refused = dialog === "refused" || (dialog === null && error !== null);
@@ -305,7 +303,7 @@ function TeamDialogs({
           void run(
             "leaveTeam",
             () => commands.leaveTeam(team.id),
-            toList,
+            leaveToList,
             "dialog",
           )
         }
@@ -318,7 +316,7 @@ function TeamDialogs({
           void run(
             "deleteTeam",
             () => commands.deleteTeam(team.id),
-            toList,
+            leaveToList,
             "dialog",
           )
         }

@@ -2,11 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   isHistoryReturn,
   originPathOf,
-  roundFramePathOf,
   roundIdOfPath,
   roundOriginOf,
 } from "@/features/rounds/domain/round-routes";
-import { FRAME_PATHS, ROUND_FRAME_PATH } from "@/routes";
 
 const ID = "123e4567-e89b-12d3-a456-426614174000";
 
@@ -46,69 +44,6 @@ describe("roundIdOfPath", () => {
 
     // Then
     expect(id).toBeNull();
-  });
-});
-
-describe("roundFramePathOf", () => {
-  it.each([
-    ["/rounds", "/rounds"],
-    ["/rounds/history", "/rounds/history"],
-    ["/rounds/new", "/rounds/new"],
-    ["/rounds/6f1c2f3e-0000-4000-8000-000000000000", "/rounds/_"],
-    ["/rounds/abc", "/rounds/_"],
-    ["/rounds/_", "/rounds/_"],
-  ])("%sに対応する枠の経路は%sである", (pathname, expected) => {
-    // Given
-    // When
-    const framePath = roundFramePathOf(pathname);
-
-    // Then
-    expect(framePath).toBe(expected);
-  });
-
-  it.each([
-    "/",
-    "/signin",
-    "/offline",
-    "/rounds/",
-    "/rounds/abc/x",
-    "/rounds/new/x",
-    "/roundsx",
-    "/__shell/rounds",
-    "/settings",
-    "/settings/x",
-  ])("%sは枠がない", (pathname) => {
-    // Given
-    // When
-    const framePath = roundFramePathOf(pathname);
-
-    // Then
-    expect(framePath).toBeNull();
-  });
-
-  it("newは任意IDの枠にならない", () => {
-    // Given
-    // When
-    const framePath = roundFramePathOf("/rounds/new");
-
-    // Then
-    expect(framePath).not.toBe(ROUND_FRAME_PATH);
-  });
-
-  it("返す枠の経路は、全てFRAME_PATHSに含まれる", () => {
-    // Given
-    const pathnames = [
-      "/rounds",
-      "/rounds/history",
-      "/rounds/new",
-      "/rounds/x",
-    ];
-
-    // When
-    const frames = pathnames.map(roundFramePathOf);
-
-    // Then
-    for (const frame of frames) expect(FRAME_PATHS).toContain(frame);
   });
 });
 
