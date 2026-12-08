@@ -578,6 +578,38 @@ describe("RoundMembersDialog", () => {
       expect(procedures.members.load).toHaveBeenCalledTimes(3);
     });
 
+    it("開いた直後の取得の完了前に操作して取り直せなければ、後からその取得が成功しても読み込みの失敗と再試行のままにし、再試行で取得できれば表に戻す", async () => {
+      // Given
+      const user = userEvent.setup();
+      const procedures = proceduresWith();
+      let finishOpening!: (source: ReturnType<typeof loaded>) => void;
+      procedures.members.load.mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishOpening = resolve;
+        }),
+      );
+      procedures.members.setNumber.mockResolvedValue(refreshFailed);
+      renderDialog(procedures);
+      await choose(user, 2, t("membersUnassigned"));
+      await waitFor(() =>
+        expect(screen.queryByTestId("shooter-slot-select-1")).toBeNull(),
+      );
+
+      // When
+      finishOpening(loaded());
+
+      // Then
+      expect(
+        await screen.findByText(sharedText("fetchFailed")),
+      ).toBeInTheDocument();
+      expect(screen.queryByTestId("shooter-slot-select-1")).toBeNull();
+      await user.click(
+        screen.getByRole("button", { name: sharedText("fetchRetry") }),
+      );
+      expect(await screen.findByTestId("shooter-slot-select-1")).toBeVisible();
+      expect(procedures.members.load).toHaveBeenCalledTimes(2);
+    });
+
     it("共有の後に取り直せなければ、ラウンド共有の一覧を読み込みの失敗と再試行にし、再試行で取得し直した一覧に戻す", async () => {
       // Given
       const user = userEvent.setup();

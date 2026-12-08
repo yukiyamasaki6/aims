@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useFetchResult } from "@/hooks/use-fetch-result";
 import { useMountedRef } from "@/hooks/use-mounted-ref";
 import {
@@ -93,12 +93,18 @@ export function useRoundLeave(roundId: string, onLeft?: () => void) {
 // 所有者のダイアログの、チームのメンバーと追加を取り消せる所有者の取得と、通信を要する操作。
 // 失敗は、新しい操作を始めるときと、ダイアログを閉じるとき(この部品がアンマウントされるとき)に消す。
 // 操作の後のラウンドの取り直しに失敗したら(`stale`)、取得し直せるまで、射手の表とラウンド共有の一覧を取得の表示(失敗、再試行中)にする。再試行は開いたときと同じ取得である。
+// 取り直しの失敗より前に始めた取得(開いた直後の取得)は、成功しても失敗の表示を解かない。
 export function useRoundMembers(roundId: string) {
   const { members, whenOnline } = useRoundProcedures();
   const [stale, setStale] = useState(false);
+  // 取り直しに失敗した回数。取得の開始時と終了時で比べ、間に失敗があったかを知る。
+  const staleCount = useRef(0);
   const fetched = useFetchResult(async () => {
+    const before = staleCount.current;
     const result = await members.load(roundId);
-    if (result.status === "ok") setStale(false);
+    if (result.status === "ok" && staleCount.current === before) {
+      setStale(false);
+    }
     return result;
   }, whenOnline);
   const view =
@@ -108,7 +114,9 @@ export function useRoundMembers(roundId: string) {
   );
   const { run, ...operation } = useMemberOperation((outcome) => {
     cancellable.update(outcome);
-    if (isRefreshFailed(outcome)) setStale(true);
+    if (!isRefreshFailed(outcome)) return;
+    staleCount.current += 1;
+    setStale(true);
   });
 
   return {
