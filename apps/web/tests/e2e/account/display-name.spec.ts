@@ -8,11 +8,11 @@ const t = translatorFor("teams");
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
+// ユーザー名の編集のボタンは、名前を見える文字に持つ。
 const userNameButton = (page: Page, name: string) =>
-  page.getByRole("button", {
-    name: t("userNameEditNamed", { name }),
-    exact: true,
-  });
+  page
+    .getByRole("button", { name: t("userNameEdit"), exact: true })
+    .filter({ hasText: name });
 const teamHeading = (page: Page, name: string) =>
   page.getByRole("heading", { level: 1, name });
 

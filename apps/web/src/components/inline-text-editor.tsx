@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 // 表示のボタンと入力欄が共有する箱(文字の大きさ14px、左右の余白5px、枠線1px)。表示側は編集可能なときだけペンの幅を右の余白に加える。
 const BOX = "h-8 items-center border border-transparent px-[5px] text-sm";
 
-// 編集中の入力欄。Enter(変換中を除く)で確定し、Escで取り消す(どちらも、表示に戻った後に表示のボタンへフォーカスを移す)。入力欄の外の操作(blur)での確定は、移した先のフォーカスを残す。
+// 編集中の入力欄。Enter(変換中を除く)と入力欄の外の操作(blur)で確定し、Escで取り消す。
 function TextInput({
   value,
   placeholder,
@@ -26,7 +26,7 @@ function TextInput({
   testId?: string;
   className?: string;
   onChange: (value: string) => void;
-  onFinish: (commit: boolean, refocus: boolean) => void;
+  onFinish: (commit: boolean) => void;
   inputRef: RefObject<HTMLInputElement | null>;
 }) {
   return (
@@ -50,14 +50,14 @@ function TextInput({
         data-testid={testId}
         className="col-start-1 row-start-1 w-0 min-w-full px-[5px] text-sm md:text-sm"
         onChange={(e) => onChange(e.target.value)}
-        onBlur={() => onFinish(true, false)}
+        onBlur={() => onFinish(true)}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             e.preventDefault();
-            onFinish(false, true);
+            onFinish(false);
           } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
             e.preventDefault();
-            onFinish(true, true);
+            onFinish(true);
           }
         }}
       />
@@ -65,22 +65,16 @@ function TextInput({
   );
 }
 
-// 編集に入ったら入力欄へ(文字を全て選択して)、Enter・Escで編集を終えたら表示に戻った後に表示のボタンへ、フォーカスを移す。
-function useFocusHandoff(
+// 編集に入ったら、入力欄へ文字を全て選択してフォーカスを移す。
+function useFocusOnEdit(
   editing: boolean,
   inputRef: RefObject<HTMLInputElement | null>,
-  buttonRef: RefObject<HTMLButtonElement | null>,
-  refocus: RefObject<boolean>,
 ) {
   useEffect(() => {
-    if (editing) {
-      inputRef.current?.focus();
-      inputRef.current?.select();
-    } else if (refocus.current) {
-      refocus.current = false;
-      buttonRef.current?.focus();
-    }
-  }, [editing, inputRef, buttonRef, refocus]);
+    if (!editing) return;
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, [editing, inputRef]);
 }
 
 // その場で編集する文字の部品。表示のボタンを押すと入力欄に変わり、Enter(変換中を除く)と入力欄の外の操作で確定し、Escで取り消す。確定した値が編集を始めたときの値と異なるときだけ`onCommit`を呼ぶ。確定の後に表示する値は、呼び出し側が`value`で決める。
@@ -115,11 +109,8 @@ export function InlineTextEditor({
   // 確定か取り消しの後に届くblurで、二重に確定しない。
   const finished = useRef(true);
   const inputRef = useRef<HTMLInputElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  // Enter・Escで終えたとき、表示に戻った後に表示のボタンへフォーカスを移す。
-  const refocus = useRef(false);
 
-  useFocusHandoff(editing, inputRef, buttonRef, refocus);
+  useFocusOnEdit(editing, inputRef);
 
   function start() {
     origin.current = value;
@@ -128,10 +119,9 @@ export function InlineTextEditor({
     setEditing(true);
   }
 
-  function finish(commit: boolean, moveFocus: boolean) {
+  function finish(commit: boolean) {
     if (finished.current) return;
     finished.current = true;
-    refocus.current = moveFocus;
     setEditing(false);
     if (commit && draft !== origin.current) onCommit(draft);
   }
@@ -153,7 +143,6 @@ export function InlineTextEditor({
   }
   return (
     <button
-      ref={buttonRef}
       type="button"
       data-testid={displayTestId}
       aria-label={editLabel}

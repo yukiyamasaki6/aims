@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
@@ -99,14 +99,15 @@ describe("TargetFaceInfo", () => {
     };
 
     // When
-    render(<TargetFaceInfo face={standardFace} />, {
+    const { container } = render(<TargetFaceInfo face={standardFace} />, {
       wrapper: IntlTestProvider,
     });
 
     // Then
-    const detail = screen.getByRole("img");
+    // 得点の文字を持つ図は、中心の拡大図だけである。
+    const score = container.querySelector("text") as Element;
+    const detail = score.closest("svg") as SVGSVGElement;
     const viewBoxWidth = Number(detail.getAttribute("viewBox")?.split(" ")[2]);
-    const score = detail.querySelector("text") as Element;
     const fontPx =
       Number(score.getAttribute("font-size")) * (73 / viewBoxWidth);
     expect(fontPx).toBeGreaterThanOrEqual(10.5);

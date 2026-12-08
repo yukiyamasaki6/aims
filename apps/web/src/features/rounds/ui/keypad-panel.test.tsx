@@ -19,13 +19,9 @@ describe("KeypadPanel", () => {
     // Then
     expect(screen.getByText("score buttons")).toBeInTheDocument();
     expect(screen.getByTestId("keypad-panel-close")).toBeInTheDocument();
-    expect(screen.getByTestId("keypad-panel")).toHaveAttribute(
-      "aria-hidden",
-      "false",
-    );
   });
 
-  it("marks the panel aria-hidden while closed", () => {
+  it("keeps the panel in place but invisible with zero width while closed", () => {
     // Given
 
     // When
@@ -37,10 +33,7 @@ describe("KeypadPanel", () => {
     );
 
     // Then
-    expect(screen.getByTestId("keypad-panel")).toHaveAttribute(
-      "aria-hidden",
-      "true",
-    );
+    expect(screen.getByTestId("keypad-panel")).toHaveClass("invisible", "w-0");
   });
 
   it("calls onClose when the close button is clicked", async () => {

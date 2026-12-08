@@ -99,10 +99,11 @@ export function ChangeEmailForm({
             />
           )}
           <ErrorText flow={flow} />
-          {/* 領域は常に描画し、完了の文言だけを差し込む(後から挿入された領域は、読み上げられない場合があるため)。 */}
-          <p role="status" className="text-center text-sm">
-            {flow.completed ? t("changeEmailDone") : null}
-          </p>
+          {flow.completed && (
+            <p role="status" className="text-center text-sm">
+              {t("changeEmailDone")}
+            </p>
+          )}
         </main>
       </div>
     </ScreenFrame>

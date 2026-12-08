@@ -320,11 +320,7 @@ function RoundCardMenu({
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger
-        aria-label={
-          round.name === ""
-            ? t("roundMenuLabel")
-            : t("roundMenuLabelNamed", { name: round.name })
-        }
+        aria-label={t("roundMenuLabel")}
         data-testid="round-menu-trigger"
         className="-translate-y-1/2 absolute top-1/2 right-1 p-2 text-muted-foreground hover:text-foreground"
       >

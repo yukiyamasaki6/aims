@@ -1,6 +1,5 @@
 import { Check, ChevronDown, MoreHorizontal } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId } from "react";
 import { SectionHeading } from "@/components/section-heading";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -43,7 +42,6 @@ function MemberRole({
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger
-        aria-label={t("memberRoleLabel", { name: member.name, role: current })}
         disabled={busy}
         className={buttonVariants({ variant: "ghost", size: "sm" })}
       >
@@ -168,11 +166,10 @@ export function TeamMemberList({
   busy: boolean;
 } & Handlers) {
   const t = useTranslations("teams");
-  const headingId = useId();
   return (
-    <section aria-labelledby={headingId}>
+    <section>
       <div className="mb-3 flex items-baseline gap-2 [&>h2]:mb-0">
-        <SectionHeading id={headingId}>{t("members")}</SectionHeading>
+        <SectionHeading>{t("members")}</SectionHeading>
         <span className="text-muted-foreground text-sm">
           {t("memberCount", { count: String(team.members.length) })}
         </span>

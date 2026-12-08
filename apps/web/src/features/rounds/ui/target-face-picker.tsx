@@ -10,7 +10,7 @@ import { useOptionLabels } from "./use-option-labels";
 import { useTargetFaceLabel } from "./use-target-face-label";
 
 // 選択中の的のボタンの、読み上げの説明と操作の案内。
-export function targetFaceTriggerLabel(
+function targetFaceTriggerLabel(
   t: ReturnType<typeof useTranslations<"rounds">>,
   describe: (face: TargetFaceOption) => string,
   selected: TargetFaceOption | "missing",

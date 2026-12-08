@@ -210,16 +210,6 @@ describe("メールアドレス変更画面の部品", () => {
       expect(authenticator.requestEmailChange).toHaveBeenCalledOnce();
     });
 
-    it("状態を示す領域は、画面にあり、空である", () => {
-      // Given
-
-      // When
-      setup();
-
-      // Then
-      expect(screen.getByRole("status")).toBeEmptyDOMElement();
-    });
-
     it("水和が済んだ目印をフォームに付ける", () => {
       // Given
 
@@ -525,7 +515,7 @@ describe("メールアドレス変更画面の部品", () => {
       // Then
       expect(queryCodeInput("current")).toBeInstanceOf(HTMLInputElement);
       expect(queryCodeInput("new")).toBeInstanceOf(HTMLInputElement);
-      expect(screen.getByRole("status")).toBeEmptyDOMElement();
+      expect(screen.queryByRole("status")).toBeNull();
       expect(codeInput("current")).toHaveAttribute("aria-invalid", "true");
       expect(codeInput("new")).toHaveAttribute("aria-invalid", "false");
       expect(
@@ -577,15 +567,15 @@ describe("メールアドレス変更画面の部品", () => {
         // Given
         const { authenticator, clock } = setup();
         const user = userEvent.setup();
-        const region = screen.getByRole("status");
 
         // When
         await complete(user, authenticator);
         act(() => clock.advance(5000));
 
         // Then
-        expect(screen.getByRole("status")).toBe(region);
-        expect(region).toHaveTextContent(authText("changeEmailDone"));
+        expect(screen.getByRole("status")).toHaveTextContent(
+          authText("changeEmailDone"),
+        );
         expect(
           screen.getByRole("heading", { name: authText("changeEmailTitle") }),
         ).toBeInTheDocument();

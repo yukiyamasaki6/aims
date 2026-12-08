@@ -85,15 +85,29 @@ function row(name: string) {
   return found;
 }
 
-const roleName = (name: string, role: Role) =>
-  t("memberRoleLabel", { name, role: t(`memberRole.${role}`) });
+// 行の権限のトリガー。名前は見える今の権限の文字である。
+const roleButton = (name: string, role: Role) =>
+  within(row(name)).getByRole("button", { name: t(`memberRole.${role}`) });
+const queryRoleButton = (name: string, role: Role) =>
+  within(row(name)).queryByRole("button", {
+    name: t(`memberRole.${role}`),
+  });
 const menuName = (name: string) => t("memberMenuLabel", { name });
-const nameEditor = (name = "朝練") =>
-  screen.queryByRole("button", { name: t("teamNameEditNamed", { name }) });
+// チーム名の編集のボタン。その名前を表示しているときだけ返す。
+const nameEditor = (name = "朝練") => {
+  const editor = screen.queryByRole("button", { name: t("teamNameEdit") });
+  return editor?.textContent === name ? editor : null;
+};
 const confirmButton = () => screen.getByTestId("confirm-dialog-confirm");
 const cancelButton = () => screen.getByTestId("confirm-dialog-cancel");
-// 区画(見出しを名前に持つ`section`)。
-const region = (name: string) => screen.getByRole("region", { name });
+// 区画(見出しを持つ`section`)。
+const region = (name: string) => {
+  const section = screen
+    .getByRole("heading", { level: 2, name })
+    .closest("section");
+  if (!section) throw new Error(`section not found: ${name}`);
+  return section;
+};
 // 招待コードの区画。
 const inviteRow = () => region(t("inviteCode"));
 const closeButton = () => screen.getByRole("button", { name: t("close") });
@@ -117,7 +131,7 @@ async function press(user: User, name: string) {
 }
 
 async function chooseRole(user: User, name: string, from: Role, to: Role) {
-  await user.click(button(roleName(name, from)));
+  await user.click(roleButton(name, from));
   await user.click(
     await screen.findByRole("menuitem", { name: t(`memberRole.${to}`) }),
   );
@@ -146,7 +160,7 @@ async function deleteTeam(user: User) {
 
 // 自分の行で「メンバー」を選び、確認のダイアログを開く。
 async function chooseSelfMember(user: User) {
-  await user.click(button(roleName("佐藤", "admin")));
+  await user.click(roleButton("佐藤", "admin"));
   await user.click(
     await screen.findByRole("menuitem", { name: t("memberRole.member") }),
   );
@@ -489,10 +503,9 @@ describe("TeamScreen", () => {
         name: t("inviteCodeDelete"),
       });
       expect(heading.parentElement).toContainElement(disable);
-      const copy = within(inviteRow()).getByRole("button", {
-        name: t("inviteCodeCopy", { code: "0123-4567-89AB" }),
-      });
-      expect(copy).toHaveTextContent("0123-4567-89AB");
+      expect(
+        within(inviteRow()).getByRole("button", { name: "0123-4567-89AB" }),
+      ).toBeInTheDocument();
       expect(queryButton(t("inviteCodeIssue"))).toBeNull();
     });
 
@@ -658,7 +671,7 @@ describe("TeamScreen", () => {
       expect(row("佐藤")).toHaveTextContent(t("memberRole.member"));
       expect(screen.queryByText(t("inviteCode"))).toBeNull();
       expect(queryButton(t("deleteTeam"))).toBeNull();
-      expect(queryButton(roleName("佐藤", "member"))).toBeNull();
+      expect(queryRoleButton("佐藤", "member")).toBeNull();
       expect(queryButton(menuName("鈴木"))).toBeNull();
       expect(nameEditor()).toBeNull();
     });
@@ -1048,8 +1061,8 @@ describe("TeamScreen", () => {
 
       // Then
       expect(button(t("inviteCodeIssue"))).toBeDisabled();
-      expect(button(roleName("佐藤", "admin"))).toBeDisabled();
-      expect(button(roleName("鈴木", "member"))).toBeDisabled();
+      expect(roleButton("佐藤", "admin")).toBeDisabled();
+      expect(roleButton("鈴木", "member")).toBeDisabled();
       expect(button(menuName("鈴木"))).toBeDisabled();
       expect(button(t("leaveTeam"))).toBeDisabled();
       expect(button(t("deleteTeam"))).toBeDisabled();
@@ -1236,22 +1249,6 @@ describe("TeamScreen", () => {
   });
 
   describe("招待コードの区画", () => {
-    it("見出し「招待コード」が区画の名前になる", async () => {
-      // Given
-
-      // When
-      await show("admin");
-
-      // Then
-      const heading = screen.getByRole("heading", {
-        level: 2,
-        name: t("inviteCode"),
-      });
-      expect(
-        screen.getByRole("region", { name: t("inviteCode") }),
-      ).toContainElement(heading);
-    });
-
     it("コードが無いときは、「招待コードを発行」のボタンがあり、コピーのボタンがない", async () => {
       // Given
 
@@ -1259,13 +1256,15 @@ describe("TeamScreen", () => {
       await show("admin");
 
       // Then
-      expect(button(t("inviteCodeIssue"))).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /をコピー/ })).toBeNull();
+      expect(within(inviteRow()).getAllByRole("button")).toEqual([
+        button(t("inviteCodeIssue")),
+      ]);
     });
   });
 
   describe("招待コードのコピー", () => {
-    const copyName = t("inviteCodeCopy", { code: "0123-4567-89AB" });
+    // コピーのボタンの名前は、見えるコードの文字である。
+    const copyName = "0123-4567-89AB";
     const withCode = { inviteCode: "0123456789AB" };
 
     function stubClipboard(writeText: () => Promise<void> | undefined) {

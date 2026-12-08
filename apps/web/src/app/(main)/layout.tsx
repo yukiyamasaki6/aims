@@ -68,7 +68,6 @@ export default function MainLayout() {
         settings={{
           open: settings.view !== null,
           onOpen: settings.open,
-          closeFocus: settings.closeFocus,
         }}
       >
         <Page />

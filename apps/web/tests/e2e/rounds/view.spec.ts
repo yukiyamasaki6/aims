@@ -224,8 +224,9 @@ test("他の端末で記録した入力中のラウンドは、オンライン�
   await expect(page.getByTestId("distance-summary-1")).toContainText("18m");
   await expectCells(page, 1, 1, ["X", "8", null]);
   await expectPointedCell(page, 1, 1, 3);
+  // 的の中心の拡大図(得点の文字を持つ図)。
   await expect(
-    page.getByTestId("distance-summary-1").locator('[role="img"]').first(),
+    page.getByTestId("distance-summary-1").locator("svg:has(text)").first(),
   ).toBeVisible();
   await expect(page.getByTestId("score-button-9")).toBeVisible();
 });

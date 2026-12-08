@@ -1,7 +1,4 @@
 import { expect, type Page } from "@playwright/test";
-import { translatorFor } from "@/i18n/translator-test-helpers";
-
-const roundsText = translatorFor("rounds");
 
 // エンドのマス(距離・エンド・マスの番号は1始まり)。
 export function cell(
@@ -22,7 +19,7 @@ function escapeRegExp(text: string) {
 
 // エンドの各マスの点数を、マスの番号順に確かめる。nullは空のマス。
 // 文字列は点数だけを表示するマス(ラウンドの記録の射手の番号が1種類)で、文字が点数と一致する。
-// NumberedScoreは射手の番号を表示するマス(2種類以上)で、読み上げの名前が点数と「射手N」からなる(間の空白は問わない)。
+// NumberedScoreは射手の番号を表示するマス(2種類以上)で、見える文字が点数と射手の番号からなる(間の空白は問わない)。
 export async function expectCells(
   page: Page,
   distance: number,
@@ -38,13 +35,8 @@ export async function expectCells(
       await expect(target).toHaveText(expected);
     } else {
       await expect(target).not.toHaveAttribute("data-empty", "true");
-      const shooter = roundsText("shooterLabel", {
-        number: String(expected.shooter),
-      });
-      await expect(target).toHaveAccessibleName(
-        new RegExp(
-          `^${escapeRegExp(expected.score)}\\s*${escapeRegExp(shooter)}$`,
-        ),
+      await expect(target).toHaveText(
+        new RegExp(`^${escapeRegExp(expected.score)}\\s*${expected.shooter}$`),
       );
     }
   }

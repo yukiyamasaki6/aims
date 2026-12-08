@@ -152,7 +152,6 @@ function setLocation(pathname: string, search = "", hash = "") {
 function routeOf(view: SettingsView | null): SettingsRoute {
   return {
     view,
-    closeFocus: "opener",
     open: vi.fn(),
     move: vi.fn(),
     close: vi.fn(),

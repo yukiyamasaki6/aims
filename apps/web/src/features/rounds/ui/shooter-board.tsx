@@ -10,7 +10,7 @@ import {
 } from "@dnd-kit/core";
 import { ArrowLeftRight } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type Ref, type RefObject, useEffect, useState } from "react";
+import { type RefObject, useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { RoundOwner } from "../domain/scorecard-types";
 import {
@@ -140,13 +140,11 @@ export function ShooterBoard({
   model,
   owners,
   draggingRef,
-  addRef,
   onAdd,
 }: {
   model: RoundMembersModel;
   owners: RoundOwner[];
   draggingRef: RefObject<boolean>;
-  addRef: Ref<HTMLButtonElement>;
   onAdd: () => void;
 }) {
   const accessibility = useDragAccessibility();
@@ -174,12 +172,7 @@ export function ShooterBoard({
           onRemove={(userId) => void model.setNumber(userId, null)}
         />
         <ExchangeMark />
-        <OwnerColumn
-          owners={shown}
-          disabled={disabled}
-          addRef={addRef}
-          onAdd={onAdd}
-        />
+        <OwnerColumn owners={shown} disabled={disabled} onAdd={onAdd} />
       </div>
       <DraggingTag name={activeName} />
     </DndContext>

@@ -97,7 +97,8 @@ test.describe("ラウンドを始める", () => {
     );
     const card = presetCard(page, "WA 1440");
     await expect(card).toContainText("90m");
-    await expect(card.locator('[role="img"]')).toHaveCount(4);
+    // 距離ごとの的の中心の拡大図(得点の文字を持つ図)。
+    await expect(card.locator("svg:has(text)")).toHaveCount(4);
 
     // 選んだプリセットで開始し、ラウンドの画面へ進む。
     await page.getByTestId("round-start-button").click();

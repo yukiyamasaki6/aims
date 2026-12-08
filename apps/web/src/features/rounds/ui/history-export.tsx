@@ -67,7 +67,7 @@ export function HistoryExportDialog(source: RoundExportSource) {
       }}
     >
       <ExportTrigger state={state} />
-      <HeaderPanel keepFocus={!open}>
+      <HeaderPanel>
         <ExportPanelBody state={state} onRun={run} />
       </HeaderPanel>
     </Popover.Root>

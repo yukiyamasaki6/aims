@@ -66,30 +66,25 @@ function setup(config: RoundConfig = initial) {
 
 describe("RoundNameEditor", () => {
   describe("表示", () => {
-    it("名前のボタンの名前は「ラウンド名を編集: <名前>」である", () => {
+    it("名前のボタンは、名前が「ラウンド名を編集」で、見える文字が名前である", () => {
       // Given
       // When
       setup();
 
       // Then
       expect(
-        screen.getByRole("button", {
-          name: roundsText("roundNameEditNamed", { name: "午前練習" }),
-        }),
+        screen.getByRole("button", { name: roundsText("roundNameEdit") }),
       ).toBe(display());
+      expect(display()).toHaveTextContent("午前練習");
     });
 
-    it("名前が空のときは、見える文字がプレースホルダー「ラウンド名」で、ボタンの名前が「ラウンド名を編集」で始まり、押すと入力欄になる", async () => {
+    it("名前が空のときは、見える文字がプレースホルダー「ラウンド名」で、押すと入力欄になる", async () => {
       // Given
       const { user } = setup({ ...initial, name: "" });
 
       // When
-      // 名前が「ラウンド名を編集」で始まること自体を確かめるため、文字列を書く。
-      const button = screen.getByRole("button", { name: /^ラウンド名を編集/ });
+      const button = display();
       expect(button).toHaveTextContent(roundsText("roundNamePlaceholder"));
-      expect(button).toHaveAccessibleName(
-        expect.stringContaining(roundsText("roundNamePlaceholder")),
-      );
       await user.click(button);
 
       // Then
@@ -161,7 +156,7 @@ describe("RoundNameEditor", () => {
   });
 
   describe("確定", () => {
-    it("Enterで確定すると、名前だけを変える操作を1件積み、新しい名前の表示に戻り、フォーカスが名前のボタンへ移る", async () => {
+    it("Enterで確定すると、名前だけを変える操作を1件積み、新しい名前の表示に戻る", async () => {
       // Given
       const { user, enqueue } = setup();
       await user.click(display());
@@ -179,7 +174,6 @@ describe("RoundNameEditor", () => {
         changes: { name: "午後練習" },
       });
       expect(display()).toHaveTextContent("午後練習");
-      expect(display()).toHaveFocus();
     });
 
     it("入力欄の外へフォーカスを移すと確定し、操作を1件積み、フォーカスは移した先に残る", async () => {
@@ -268,19 +262,6 @@ describe("RoundNameEditor", () => {
       // Then
       expect(enqueue).not.toHaveBeenCalled();
       expect(display()).toHaveTextContent("午前練習");
-    });
-
-    it("Escで取り消した直後は、フォーカスが名前のボタンにある", async () => {
-      // Given
-      const { user } = setup();
-      await user.click(display());
-      await user.type(input(), "追加");
-
-      // When
-      await user.keyboard("{Escape}");
-
-      // Then
-      expect(display()).toHaveFocus();
     });
   });
 

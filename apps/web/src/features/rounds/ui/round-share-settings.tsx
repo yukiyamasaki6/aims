@@ -103,11 +103,7 @@ function TeamMembers({
       {teams.length === 0 ? (
         <NoTeamState />
       ) : (
-        <ul
-          aria-label={t("membersShareList")}
-          data-testid="member-list"
-          className="shrink-0"
-        >
+        <ul data-testid="member-list" className="shrink-0">
           {/* 行の左右の余白をそろえ、名前と右端の状態・操作をチームの選択欄の左右の端より内側に置く。 */}
           {members.map((member) => (
             <li key={member.id} className="flex h-12 items-center gap-2 px-3">
@@ -116,7 +112,6 @@ function TeamMembers({
               </span>
               <ShareControl
                 state={shareStateOf(member.id, owners, model.cancellableIds)}
-                name={member.name}
                 disabled={disabled}
                 onShare={() => void model.addOwner(member.id)}
                 onUnshare={() => void model.cancelAddition(member.id)}
@@ -148,13 +143,11 @@ function NoTeamState() {
 // 一覧の1人の右端の、状態か操作。どちらの操作も確認しない。
 function ShareControl({
   state,
-  name,
   disabled,
   onShare,
   onUnshare,
 }: {
   state: ShareState;
-  name: string;
   disabled: boolean;
   onShare: () => void;
   onUnshare: () => void;
@@ -174,9 +167,6 @@ function ShareControl({
       type="button"
       variant="outline"
       disabled={disabled}
-      aria-label={t(cancellable ? "membersUnshareNamed" : "membersShareNamed", {
-        name,
-      })}
       className="w-24 rounded-full font-semibold"
       onClick={cancellable ? onUnshare : onShare}
     >

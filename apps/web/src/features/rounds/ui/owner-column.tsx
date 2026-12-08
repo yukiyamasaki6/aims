@@ -1,7 +1,6 @@
 import { useDroppable } from "@dnd-kit/core";
 import { UserPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { RoundOwner } from "../domain/scorecard-types";
@@ -21,12 +20,10 @@ import { useOwnerName } from "./use-owner-name";
 export function OwnerColumn({
   owners,
   disabled,
-  addRef,
   onAdd,
 }: {
   owners: RoundOwner[];
   disabled: boolean;
-  addRef: Ref<HTMLButtonElement>;
   onAdd: () => void;
 }) {
   const t = useTranslations("rounds");
@@ -42,7 +39,6 @@ export function OwnerColumn({
       >
         <h3>{t("membersColumn")}</h3>
         <Button
-          ref={addRef}
           type="button"
           variant="outline"
           size="sm"

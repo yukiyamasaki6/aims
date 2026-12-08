@@ -42,8 +42,9 @@ const row = (name: string) =>
   screen
     .getAllByRole("listitem")
     .find((item) => item.textContent?.includes(name)) as HTMLElement;
+// 行の権限のトリガー。名前は見える今の権限の文字である。
 const roleTrigger = (name: string, role: string) =>
-  screen.getByRole("button", { name: t("memberRoleLabel", { name, role }) });
+  within(row(name)).getByRole("button", { name: role });
 const menuTrigger = (name: string) =>
   screen.getByRole("button", { name: t("memberMenuLabel", { name }) });
 
@@ -253,9 +254,7 @@ describe("TeamMemberList", () => {
         const heading = screen.getByRole("heading", { name: t("members") });
         const count = t("memberCount", { count: "3" });
         expect(heading.parentElement).toHaveTextContent(count);
-        expect(heading.parentElement).not.toBe(
-          screen.getByRole("region", { name: t("members") }),
-        );
+        expect(heading.parentElement).not.toBe(heading.closest("section"));
       },
     );
   });

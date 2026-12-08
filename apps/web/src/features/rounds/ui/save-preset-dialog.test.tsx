@@ -163,8 +163,8 @@ describe("SavePresetDialog", () => {
     });
   });
 
-  describe("読み上げ名と文言", () => {
-    it("開くと、名前が「プリセット保存」のパネルになり、トリガーは「プリセット」、保存ボタンは「プリセットを保存」である(文言)", async () => {
+  describe("文言", () => {
+    it("開くと、パネルが出て、トリガーは「プリセット」、保存ボタンは「プリセットを保存」である", async () => {
       // Given
       const { user } = setup();
 
@@ -172,10 +172,8 @@ describe("SavePresetDialog", () => {
       await user.click(trigger());
 
       // Then
-      expect(
-        screen.getByRole("dialog", { name: "プリセット保存" }),
-      ).toBeInTheDocument();
-      expect(trigger()).toHaveTextContent("プリセット");
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      expect(trigger()).toHaveAccessibleName("プリセット");
       expect(confirmButton()).toHaveTextContent("プリセットを保存");
     });
   });
@@ -340,22 +338,6 @@ describe("SavePresetDialog", () => {
         expect(confirmButton()).not.toBeDisabled();
       },
     );
-
-    it("閉じている間に失敗して自動で開くときは、操作中の要素のフォーカスを移さない", async () => {
-      // Given
-      const finish = holdSave();
-      const { user } = setup();
-      await saveAs(user, "練習用");
-      await expectClosed();
-      screen.getByTestId("outside").focus();
-
-      // When
-      await finish(FAILED);
-
-      // Then
-      expect(await screen.findByRole("dialog")).toBeInTheDocument();
-      expect(screen.getByTestId("outside")).toHaveFocus();
-    });
 
     it("開いて入力している間に先の保存が失敗しても、入力中の名前を保ち、失敗の文言を出さない", async () => {
       // Given

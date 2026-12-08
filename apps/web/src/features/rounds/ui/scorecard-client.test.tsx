@@ -358,41 +358,28 @@ function recordedScoresOf(distanceNumber: number, end: number): string[] {
   return cellsOf(distanceNumber, end).filter((score) => score !== "");
 }
 
-// 記録済みのマスの読み上げの名前。射手番号を示すときは、点数の後に「射手N」が続く。
-function cellReading(score: string, shooterNumber?: number): string {
-  return shooterNumber === undefined
-    ? score
-    : `${score}${roundsText("shooterLabel", { number: String(shooterNumber) })}`;
+// 記録済みのマスの見える文字。射手番号を示すときは、点数の後に右上の射手番号が続く。
+function cellText(score: string, shooterNumber?: number): string {
+  return shooterNumber === undefined ? score : `${score}${shooterNumber}`;
 }
 
-// エンドの各マスの読み上げの名前を、マスの番号順に確かめる。nullは空のマス。
-function expectCellReadings(
+// エンドの各マスの見える文字を、マスの番号順に確かめる。nullは空のマス。
+function expectCellTexts(
   distanceNumber: number,
   end: number,
-  readings: (string | null)[],
+  texts: (string | null)[],
 ) {
-  readings.forEach((reading, index) => {
+  texts.forEach((text, index) => {
     const cell = screen.getByTestId(
       `shot-cell-${distanceNumber}-${end}-${index + 1}`,
     );
-    if (reading === null) {
-      expect(cell).toHaveAccessibleName(
-        roundsText("emptyCell", { number: String(index + 1) }),
-      );
+    if (text === null) {
+      expect(cell).toHaveAttribute("data-empty", "true");
+      expect(cell.textContent).toBe("");
     } else {
-      expect(cell).toHaveAccessibleName(reading);
+      expect(cell.textContent).toBe(text);
     }
   });
-}
-
-// 対象にフォーカスが届くまでTabを押す。届かなければ、上限で止める。
-async function tabTo(
-  user: ReturnType<typeof userEvent.setup>,
-  target: Element,
-) {
-  for (let i = 0; i < 100 && document.activeElement !== target; i++) {
-    await user.tab();
-  }
 }
 
 // 指しているマスのtestid。何も指していなければnull。
@@ -751,8 +738,9 @@ describe("ScorecardClient 初期表示・集計", () => {
 
     // Then
     const name = screen.getByRole("button", {
-      name: roundsText("roundNameEditNamed", { name: "テストラウンド" }),
+      name: roundsText("roundNameEdit"),
     });
+    expect(name).toHaveTextContent("テストラウンド");
     expect(name.closest("h1")).not.toBeNull();
     expect(screen.getByTestId("round-config-summary")).not.toHaveTextContent(
       "テストラウンド",
@@ -817,27 +805,8 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
     expect(screen.getByTestId("shot-cell-1-1-2")).toHaveTextContent(/^$/);
   });
 
-  it("空のマスには番号と空であることの読み上げの名前を付け、記録済みのマスには名前を付けず中の点数が読まれる", async () => {
-    // Given
-
-    // When
-    await setup({ initialShots: [shotRow(distanceA.id, 1, 1, "10", 10)] });
-
-    // Then
-    expect(screen.getByTestId("shot-cell-1-1-2")).toHaveAccessibleName(
-      roundsText("emptyCell", { number: "2" }),
-    );
-    expect(screen.getByTestId("shot-cell-1-1-3")).toHaveAccessibleName(
-      roundsText("emptyCell", { number: "3" }),
-    );
-    expect(screen.getByTestId("shot-cell-1-1-1")).not.toHaveAttribute(
-      "aria-label",
-    );
-    expect(screen.getByTestId("shot-cell-1-1-1")).toHaveAccessibleName("10");
-  });
-
   describe("射手番号の表示", () => {
-    it("ラウンド全体の記録が1つの射手番号だけなら、どの距離の記録済みのマスも点数だけを読み上げる", async () => {
+    it("ラウンド全体の記録が1つの射手番号だけなら、どの距離の記録済みのマスも点数だけを示す", async () => {
       // Given
 
       // When
@@ -850,8 +819,8 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
       });
 
       // Then
-      expectCellReadings(1, 1, ["10", null, null]);
-      expectCellReadings(2, 1, ["9", null, null]);
+      expectCellTexts(1, 1, ["10", null, null]);
+      expectCellTexts(2, 1, ["9", null, null]);
     });
 
     it("別の距離に別の射手番号の記録があれば、1つの番号だけの距離も含めて、記録済みのマスに射手番号を示し、空のマスには示さない", async () => {
@@ -867,8 +836,8 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
       });
 
       // Then
-      expectCellReadings(1, 1, [cellReading("10", 1), null, null]);
-      expectCellReadings(2, 1, [cellReading("9", 2), null, null]);
+      expectCellTexts(1, 1, [cellText("10", 1), null, null]);
+      expectCellTexts(2, 1, [cellText("9", 2), null, null]);
     });
 
     it("1つの射手番号だけの記録に別の番号で書くと、既にある記録済みのマスにも射手番号を示す", async () => {
@@ -878,37 +847,16 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
         owners: sharedOwners,
         initialShots: [shotRow(distanceA.id, 1, 1, "10", 10, 1)],
       });
-      expectCellReadings(1, 1, ["10", null, null]);
+      expectCellTexts(1, 1, ["10", null, null]);
 
       // When
       await user.click(screen.getByTestId("score-button-9"));
 
       // Then
       await waitFor(() =>
-        expectCellReadings(1, 1, [
-          cellReading("10", 1),
-          cellReading("9", 3),
-          null,
-        ]),
+        expectCellTexts(1, 1, [cellText("10", 1), cellText("9", 3), null]),
       );
     });
-  });
-
-  it("記録済みのマスも空のマスも、Tabで届いてEnterで指せる", async () => {
-    // Given
-    const user = userEvent.setup();
-    await setup({ initialShots: [shotRow(distanceA.id, 1, 2, "9", 9)] });
-
-    // When
-    const pointed: (string | null)[] = [];
-    for (const id of ["shot-cell-1-1-2", "shot-cell-1-1-3"]) {
-      await tabTo(user, screen.getByTestId(id));
-      await user.keyboard("{Enter}");
-      pointed.push(pointedCell());
-    }
-
-    // Then
-    expect(pointed).toEqual(["shot-cell-1-1-2", "shot-cell-1-1-3"]);
   });
 
   it("格納中に空のマスを押すと、そのマスを指して選択中になり、テンキーが展開される", async () => {
@@ -974,11 +922,7 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
 
     // Then
     await waitFor(() =>
-      expectCellReadings(1, 1, [
-        null,
-        cellReading("9", 3),
-        cellReading("8", 1),
-      ]),
+      expectCellTexts(1, 1, [null, cellText("9", 3), cellText("8", 1)]),
     );
     expect(pointedCell()).toBe("shot-cell-1-2-1");
     await waitFor(() => {
@@ -1098,11 +1042,7 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
 
     // Then
     await waitFor(() =>
-      expectCellReadings(1, 1, [
-        cellReading("10", 3),
-        cellReading("X", 2),
-        null,
-      ]),
+      expectCellTexts(1, 1, [cellText("10", 3), cellText("X", 2), null]),
     );
     expect(pointedCell()).toBe("shot-cell-1-1-2");
     await waitFor(() => {

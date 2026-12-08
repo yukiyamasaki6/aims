@@ -1,6 +1,5 @@
 import { DragOverlay, useDraggable } from "@dnd-kit/core";
 import { GripVertical, X } from "lucide-react";
-import { useTranslations } from "next-intl";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import { TAG_CLASS, TAG_ICON_SLOT_CLASS } from "./tag-board-styles";
@@ -51,7 +50,7 @@ function TagGrip() {
 
 // ドラッグできるタグ。名前と右端の図柄を1つのボタンにしてつかみ、タグ全体が動く。`remove`のあるタグは、図柄の代わりに同じ位置へ「×」を重ね、「×」以外の部分をつかむ。
 // タッチでは、射手の表のタグはつかむ部分に触れた移動をドラッグにする。「共有中」の列のタグは、置き先が左の射手の表にあるため、つかむ部分に触れた横の移動をドラッグ、縦の移動を並びのスクロールにする。
-// `fadedNumber`は、薄く示すタグ(「共有中」の列の、番号を持つ所有者)の番号で、読み上げに添える。`remove`は、その「×」である。
+// `fadedNumber`は、薄く示すタグ(「共有中」の列の、番号を持つ所有者)の番号である。`remove`は、その「×」である。
 export function DragTag({
   data,
   disabled,
@@ -63,13 +62,11 @@ export function DragTag({
   fadedNumber?: number | null;
   remove?: TagRemove;
 }) {
-  const t = useTranslations("rounds");
   const drag = useDraggable({
     // 同じ利用者のタグは射手の表と「共有中」の列の両方にあるため、場所をIDに含める。
     id: `${data.kind}:${data.userId}`,
     data,
     disabled,
-    attributes: { roleDescription: t("membersDragRole") },
   });
   return (
     <span
@@ -100,33 +97,13 @@ export function DragTag({
             fadedNumber !== null && "opacity-50",
           )}
         >
-          <TagLabel name={data.name} fadedNumber={fadedNumber} />
+          <span className="truncate">{data.name}</span>
         </span>
         {/* 「×」を重ねる場所は、図柄の場所と同じ幅にする。 */}
         {remove ? <span className={TAG_ICON_SLOT_CLASS} /> : <TagGrip />}
       </button>
       {remove && <TagRemoveButton {...remove} disabled={disabled} />}
     </span>
-  );
-}
-
-function TagLabel({
-  name,
-  fadedNumber,
-}: {
-  name: string;
-  fadedNumber: number | null;
-}) {
-  const t = useTranslations("rounds");
-  return (
-    <>
-      <span className="truncate">{name}</span>
-      {fadedNumber !== null && (
-        <span className="sr-only">
-          {t("shooterLabel", { number: String(fadedNumber) })}
-        </span>
-      )}
-    </>
   );
 }
 

@@ -357,11 +357,7 @@ function rememberOutdoorCondition() {
 // 屋外の条件のタグの「×」を押して、条件を外す。
 async function removeOutdoorTag(user: User) {
   await user.click(
-    screen.getByRole("button", {
-      name: roundsText("historyTagRemove", {
-        tag: roundsText("formatOption.outdoor"),
-      }),
-    }),
+    screen.getByRole("button", { name: roundsText("historyTagRemove") }),
   );
   await act(async () => {});
 }
@@ -619,25 +615,6 @@ describe("点数一覧のCSV出力", () => {
         expect(downloads.saved).toEqual([]);
       },
     );
-
-    it("出力の後に一覧の別の操作へフォーカスを移していると、0件でパネルを自動で開いても、フォーカスはその操作のまま", async () => {
-      // Given
-      exportItems = [];
-      const pending = holdExport();
-      const { user } = await openExport();
-      await pressRun(user);
-      const filter = screen.getByRole("button", {
-        name: roundsText("historyFilterTitle"),
-      });
-      act(() => filter.focus());
-
-      // When
-      await release(pending, firstPage());
-
-      // Then
-      await waitForStatus(roundsText("exportEmpty"));
-      expect(filter).toHaveFocus();
-    });
 
     it("0件を示したパネルを閉じると結果を破棄し、次に開くと状態の領域は空で、ボタンは押せる「CSVで出力」である", async () => {
       // Given

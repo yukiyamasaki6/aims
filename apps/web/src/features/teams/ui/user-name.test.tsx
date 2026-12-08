@@ -69,10 +69,8 @@ describe("useUserName", () => {
     expect(content()).toBeInTheDocument();
     expect(nameInput()).toBeNull();
     expect(
-      screen.getByRole("button", {
-        name: t("userNameEditNamed", { name: "佐藤" }),
-      }),
-    ).toBeInTheDocument();
+      screen.getByRole("button", { name: t("userNameEdit") }),
+    ).toHaveTextContent("佐藤");
   });
 
   it("設定で保存した名前を、読み直さずに編集の部品へ渡す", async () => {
@@ -87,10 +85,8 @@ describe("useUserName", () => {
 
     // Then
     expect(
-      screen.getByRole("button", {
-        name: t("userNameEditNamed", { name: "鈴木" }),
-      }),
-    ).toBeInTheDocument();
+      screen.getByRole("button", { name: t("userNameEdit") }),
+    ).toHaveTextContent("鈴木");
     expect(rig.gateway.userName).toHaveBeenCalledTimes(1);
   });
 

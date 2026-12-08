@@ -324,57 +324,6 @@ describe("useSettingsRoute", () => {
     });
   });
 
-  describe("閉じたときのフォーカスの戻し先", () => {
-    it("起点でハッシュを外して閉じると、背景の画面の先頭を指す", async () => {
-      // Given
-      await openedAtLoad(SETTINGS_ACCOUNT_HASH);
-      const { result } = setup();
-
-      // When
-      act(() => result.current.close());
-
-      // Then
-      expect(result.current.closeFocus).toBe("content");
-    });
-
-    it("起点へ戻るだけの閉じ方では、開き口を指す", async () => {
-      // Given
-      const { result } = setup();
-      act(() => result.current.open());
-
-      // When
-      act(() => result.current.close());
-      await waitFor(() => expect(result.current.view).toBeNull());
-
-      // Then
-      expect(result.current.closeFocus).toBe("opener");
-    });
-
-    it("ブラウザの戻るで閉じると、開き口を指す", async () => {
-      // Given
-      const { result } = setup();
-      act(() => result.current.open());
-
-      // When
-      act(() => window.history.back());
-      await waitFor(() => expect(result.current.view).toBeNull());
-
-      // Then
-      expect(result.current.closeFocus).toBe("opener");
-    });
-
-    it("開いた直後は、開き口を指す", () => {
-      // Given
-      const { result } = setup();
-
-      // When
-      act(() => result.current.open());
-
-      // Then
-      expect(result.current.closeFocus).toBe("opener");
-    });
-  });
-
   describe("複数の利用と連続した操作", () => {
     it("2つの利用が購読している間、片方を外しても、もう片方はハッシュの変化に追従する", async () => {
       // Given

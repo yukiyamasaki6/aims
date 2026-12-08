@@ -97,7 +97,6 @@ export function UserNameEditor({
   const mounted = useMountedRef();
   const [sending, setSending] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const headingId = useId();
 
   async function commit(next: string) {
     if (next === "") return;
@@ -112,16 +111,12 @@ export function UserNameEditor({
 
   const shown = sending ?? userName ?? "";
   return (
-    <section aria-labelledby={headingId}>
-      <SectionHeading id={headingId}>{t("userName")}</SectionHeading>
+    <section>
+      <SectionHeading>{t("userName")}</SectionHeading>
       <InlineTextEditor
         value={shown}
         placeholder={t("userNamePlaceholder")}
-        editLabel={
-          shown === ""
-            ? t("userNameEdit")
-            : t("userNameEditNamed", { name: shown })
-        }
+        editLabel={t("userNameEdit")}
         inputLabel={t("userName")}
         className="ml-1.5"
         disabled={sending !== null}

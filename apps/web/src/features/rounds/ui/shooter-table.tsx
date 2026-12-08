@@ -44,10 +44,7 @@ function NumberSlot({
           "text-center text-muted-foreground text-sm tabular-nums",
         )}
       >
-        <span aria-hidden="true">{number}</span>
-        <span className="sr-only">
-          {t("shooterLabel", { number: String(number) })}
-        </span>
+        {number}
       </th>
       <td className={CELL_CLASS}>
         <div className={CELL_BODY_CLASS}>

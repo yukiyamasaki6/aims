@@ -1,7 +1,6 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useId } from "react";
 import { FloatingActionLink } from "@/components/floating-action-link";
 import { ScreenFrame } from "@/components/screen-frame";
 import { SectionHeading } from "@/components/section-heading";
@@ -16,7 +15,6 @@ import { useLocalRoundsList } from "./use-local-rounds-list";
 // ホーム。端末の記録の入力中のラウンドだけを表示し、履歴の取得も同期の完了も待たない。
 export function RoundsHome() {
   const t = useTranslations("rounds");
-  const headingId = useId();
   const hydrated = useHydrated();
   const local = useLocalRoundsList();
   const { removed, remove, target, requestDelete, cancel, confirmDelete } =
@@ -29,10 +27,8 @@ export function RoundsHome() {
     <ScreenFrame title={t("homeTitle")}>
       <div className="h-full overflow-y-auto">
         <main className="mx-auto flex min-h-full max-w-xl flex-col gap-6 px-8 pt-4 pb-24">
-          <section aria-labelledby={headingId}>
-            <SectionHeading id={headingId}>
-              {t("homeInProgressHeading")}
-            </SectionHeading>
+          <section>
+            <SectionHeading>{t("homeInProgressHeading")}</SectionHeading>
             {rounds !== null &&
               (rounds.length === 0 ? (
                 <RowNotice>{t("homeEmpty")}</RowNotice>

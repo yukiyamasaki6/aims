@@ -315,34 +315,6 @@ describe("SettingsPanel", () => {
       // Then
       expect(onClose).toHaveBeenCalledOnce();
     });
-
-    it("閉じても、開く前にフォーカスがあった要素へフォーカスを戻さない", async () => {
-      // Given
-      const opener = document.createElement("button");
-      document.body.append(opener);
-      opener.focus();
-      const { rerender, onMove, onClose } = setup();
-      await waitFor(() => expect(closeButton()).toHaveFocus());
-
-      // When
-      rerender(
-        <SettingsPanel
-          view={null}
-          onMove={onMove}
-          onClose={onClose}
-          email={EMAIL}
-          renderGoogle={renderGoogle}
-          signOut={null}
-          renderItem={renderItem}
-          renderNotices={renderNotices}
-        />,
-      );
-      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-
-      // Then
-      expect(opener).not.toHaveFocus();
-      opener.remove();
-    });
   });
 
   describe("処理中", () => {
@@ -616,24 +588,6 @@ describe("SettingsPanel", () => {
       expect(authenticator.unlinkGoogle).not.toHaveBeenCalled();
       expect(onClose).not.toHaveBeenCalled();
       expect(panel()).toBeInTheDocument();
-    });
-  });
-
-  describe("キーボード", () => {
-    // パネルの外へ出ないことは、jsdomがフォーカスの囲い込みを再現しないため、E2Eが確かめる。
-    it("項目画面で分類へTabで到達してEnterを押すと、一覧へ移る操作を通知する", async () => {
-      // Given
-      const user = userEvent.setup();
-      const { onMove } = setup({ view: "email" });
-      await waitFor(() => expect(closeButton()).toHaveFocus());
-
-      // When
-      await user.tab();
-      await user.keyboard("{Enter}");
-
-      // Then
-      expect(categoryLink()).toHaveFocus();
-      expect(onMove).toHaveBeenCalledWith("account");
     });
   });
 });

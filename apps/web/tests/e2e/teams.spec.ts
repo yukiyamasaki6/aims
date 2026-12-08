@@ -22,18 +22,23 @@ test.use({ storageState: { cookies: [], origins: [] } });
 
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
-// 管理者の画面の見出しは、編集のボタンの名前「チーム名を編集: {name}」を読み上げ名に持つため、部分一致で探す。
+// 管理者の画面の見出しは、編集のボタンの名前「チーム名を編集」を読み上げ名に持つため、見える文字で探す。
 const teamHeading = (page: Page, name: string) =>
-  page.getByRole("heading", { level: 1, name });
+  page.getByRole("heading", { level: 1 }).filter({ hasText: name });
 const memberRow = (page: Page, name: string) =>
   page.getByRole("listitem").filter({ hasText: name });
+// 名前の編集のボタンは、名前を見える文字に持つ。
 const userNameButton = (page: Page, name: string) =>
-  button(page, t("userNameEditNamed", { name }));
+  button(page, t("userNameEdit")).filter({ hasText: name });
 
 const teamNameButton = (page: Page, name: string) =>
-  button(page, t("teamNameEditNamed", { name }));
+  button(page, t("teamNameEdit")).filter({ hasText: name });
+// 権限のボタンは、今の権限を見える文字に持つ。
 const roleButton = (page: Page, name: string, role: "admin" | "member") =>
-  button(page, t("memberRoleLabel", { name, role: t(`memberRole.${role}`) }));
+  memberRow(page, name).getByRole("button", {
+    name: t(`memberRole.${role}`),
+    exact: true,
+  });
 
 // 権限のプルダウンから、権限を選ぶ。
 async function chooseRole(

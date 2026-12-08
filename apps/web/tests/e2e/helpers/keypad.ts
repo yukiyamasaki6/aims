@@ -4,7 +4,7 @@ import { expect, type Page } from "@playwright/test";
 // 閉じたテンキーを開き直した直後にキーを押す前に、横向きの側パネルが開いて、その動き(幅の遷移)が終わるのを待つ。
 export async function expectKeypadSettled(page: Page) {
   const panel = page.getByTestId("keypad-panel");
-  await expect(panel).toHaveAttribute("aria-hidden", "false");
+  await expect(panel).toBeVisible();
   await expect
     .poll(() =>
       panel.evaluate((el) => el.getAnimations({ subtree: true }).length),

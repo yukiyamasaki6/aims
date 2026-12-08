@@ -72,7 +72,6 @@ function RoundMembersBody({
   const [sharing, setSharing] = useState(false);
   // ラウンド共有で選んだチーム。閉じて開き直しても保つ。undefinedは選んでいない。
   const [teamId, setTeamId] = useState<string | null>();
-  const addRef = useRef<HTMLButtonElement>(null);
   function changeSharing(next: boolean) {
     model.clearFailure();
     setSharing(next);
@@ -85,13 +84,12 @@ function RoundMembersBody({
           model={model}
           owners={owners}
           draggingRef={draggingRef}
-          addRef={addRef}
           onAdd={() => changeSharing(true)}
         />
       </div>
       {/* 失敗は、上にあるダイアログで示す。 */}
       {!sharing && <MembersFailure model={model} />}
-      <ShareDialog open={sharing} onOpenChange={changeSharing} addRef={addRef}>
+      <ShareDialog open={sharing} onOpenChange={changeSharing}>
         <div className={SHARE_CLASS}>
           <ShareSettings
             model={model}
@@ -111,21 +109,15 @@ function RoundMembersBody({
 function ShareDialog({
   open,
   onOpenChange,
-  addRef,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  addRef: RefObject<HTMLButtonElement | null>;
   children: ReactNode;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        nested
-        data-testid="round-share-dialog"
-        finalFocus={addRef}
-      >
+      <DialogContent nested data-testid="round-share-dialog">
         <div className="flex flex-col gap-2">{children}</div>
       </DialogContent>
     </Dialog>

@@ -1,4 +1,4 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type ReactNode, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -39,8 +39,8 @@ const teamsPending: Arrange = ({ gateway }) => {
 
 const addLink = () => screen.getByRole("link", { name: t("addTeam") });
 const retry = () => screen.getByRole("button", { name: t("retry") });
-const nameButton = (name = "佐藤") =>
-  screen.getByRole("button", { name: t("userNameEditNamed", { name }) });
+const nameButton = () =>
+  screen.getByRole("button", { name: t("userNameEdit") });
 const nameInput = () => screen.getByRole("textbox", { name: t("userName") });
 
 // 画面の外から、画面を外して戻すボタンと一緒に描く。
@@ -104,10 +104,9 @@ describe("TeamsScreen", () => {
       await show({ teams });
 
       // Then
-      const region = screen.getByRole("region", {
-        name: t("joinedTeamsHeading"),
-      });
-      const rows = within(region).getAllByRole("link");
+      const rows = screen
+        .getAllByRole("link")
+        .filter((link) => link !== addLink());
       expect(
         rows.map((link) => [link.textContent, link.getAttribute("href")]),
       ).toEqual([
@@ -117,7 +116,7 @@ describe("TeamsScreen", () => {
       expect(screen.queryByText(t("noTeams"))).toBeNull();
     });
 
-    it("見出し「ユーザー名」と「参加中のチーム」は2つとも見出しで、それぞれの区画の名前になる", async () => {
+    it("見出し「ユーザー名」と「参加中のチーム」は2つとも見出しである", async () => {
       // Given
 
       // When
@@ -128,7 +127,6 @@ describe("TeamsScreen", () => {
         expect(
           screen.getByRole("heading", { level: 2, name }),
         ).toBeInTheDocument();
-        expect(screen.getByRole("region", { name })).toBeInTheDocument();
       }
     });
 
@@ -152,11 +150,7 @@ describe("TeamsScreen", () => {
       await show({ teams });
 
       // Then
-      expect(
-        screen
-          .getAllByRole("button")
-          .map((control) => control.getAttribute("aria-label")),
-      ).toEqual([t("userNameEditNamed", { name: "佐藤" })]);
+      expect(screen.getAllByRole("button")).toEqual([nameButton()]);
       expect(
         screen.getAllByRole("link").map((link) => link.textContent),
       ).toEqual(["朝練", t("addTeam")]);
@@ -338,7 +332,7 @@ describe("ユーザー名の編集", () => {
       "user-1",
       "鈴木",
     );
-    expect(nameButton("鈴木")).toHaveTextContent("鈴木");
+    expect(nameButton()).toHaveTextContent("鈴木");
     expect(rig.gateway.userName).toHaveBeenCalledTimes(1);
   });
 
@@ -357,7 +351,7 @@ describe("ユーザー名の編集", () => {
       "user-1",
       "鈴木",
     );
-    expect(nameButton("鈴木")).toBeInTheDocument();
+    expect(nameButton()).toHaveTextContent("鈴木");
     expect(addLink()).toHaveFocus();
   });
 
@@ -398,11 +392,11 @@ describe("ユーザー名の編集", () => {
       await sending(user);
 
       // When
-      await user.click(nameButton("鈴木"));
+      await user.click(nameButton());
 
       // Then
-      expect(nameButton("鈴木")).toHaveTextContent("鈴木");
-      expect(nameButton("鈴木")).toBeDisabled();
+      expect(nameButton()).toHaveTextContent("鈴木");
+      expect(nameButton()).toBeDisabled();
       expect(screen.queryByRole("textbox")).toBeNull();
     });
   });
@@ -539,7 +533,7 @@ describe("ユーザー名の編集", () => {
     await settle();
 
     // Then
-    expect(nameButton("鈴木")).toBeInTheDocument();
+    expect(nameButton()).toHaveTextContent("鈴木");
     expect(rig.gateway.userName).toHaveBeenCalledTimes(2);
   });
 });

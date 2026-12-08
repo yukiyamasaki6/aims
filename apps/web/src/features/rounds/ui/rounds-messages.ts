@@ -56,7 +56,7 @@ export const roundsMessages = {
     historyTagUnit: "距離表示",
     historyTagRange: "{from}~{to}",
     historyTagScore: "{score}点",
-    historyTagRemove: "「{tag}」を外す",
+    historyTagRemove: "条件を外す",
     historyControlsApply: "検索",
     historyUnitLabel: "表示単位",
     historyUnitRound: "ラウンド",
@@ -97,7 +97,6 @@ export const roundsMessages = {
     historyFilterDistanceSelect: "距離を選択",
     historyDistanceAdd: "追加",
     historyDistanceDecide: "決定",
-    historyDistanceEdit: "距離を編集",
     historyDistanceError: {
       distanceInvalid: "距離は1〜100の整数で入力してください",
       arrowsPerEndInvalid: "射数/エンドは1〜12の整数で入力してください",
@@ -107,7 +106,6 @@ export const roundsMessages = {
     historyDistanceMarked: "{distance}m",
     newRoundLabel: "ラウンドを開始",
     roundMenuLabel: "ラウンドのメニュー",
-    roundMenuLabelNamed: "「{name}」のメニュー",
     roundShareLabel: "ラウンドを共有",
     roundDelete: "ラウンドを削除",
     roundDeleteConfirm:
@@ -128,7 +126,6 @@ export const roundsMessages = {
     membersAdd: "追加",
     membersUnassigned: "未登録",
     membersRemoveNumber: "射手{number}の{name}の番号を外す",
-    membersDragRole: "ドラッグできるタグ",
     membersDragInstructions:
       "スペースキーかEnterキーで持ち上げ、上下の矢印キーで射手のマスを選びます。右の矢印キーで「共有中」の列へ、左の矢印キーで射手のマスへ移り、もう一度スペースキーかEnterキーで置きます。Escキーで中止します。",
     membersDragStart: "{name}を持ち上げました。",
@@ -142,11 +139,8 @@ export const roundsMessages = {
     membersShareTitle: "ラウンド共有",
     membersShareNote:
       "・共有相手は、ラウンドの編集、共有相手の追加ができます。\n・ラウンドの削除、共有相手の削除はできません。\n・15分以内であれば共有を取り消すことができます。",
-    membersShareList: "チームのメンバー",
     membersShare: "共有",
-    membersShareNamed: "{name}と共有",
     membersUnshare: "共有取消",
-    membersUnshareNamed: "{name}の共有取消",
     membersShared: "共有中",
     membersNoTeam: "チームに参加していません",
     membersJoinTeam: "チームに参加",
@@ -191,9 +185,7 @@ export const roundsMessages = {
       ...signInFailureText,
       deleteFailed: "削除に失敗しました。",
     } satisfies Record<PresetDeleteFailure, string>,
-    presetSaveTrigger: "プリセット保存",
     presetSaveTriggerShort: "プリセット",
-    presetSaveTitle: "プリセット保存",
     presetSaveConfirm: "プリセットを保存",
     presetName: "プリセット名",
     presetSaveFailure: {
@@ -218,7 +210,6 @@ export const roundsMessages = {
     roundConfigName: "ラウンド名",
     roundNamePlaceholder: "ラウンド名",
     roundNameEdit: "ラウンド名を編集",
-    roundNameEditNamed: "ラウンド名を編集: {name}",
     roundConfigDate: "実施日",
     roundConfigFormat: "種別",
     roundConfigBowType: "弓種",
@@ -256,7 +247,6 @@ export const roundsMessages = {
     targetFaceTrigger: "{name}（タップで変更）",
     targetFaceTriggerLocked: "{name}（スコア記録済みのため変更不可）",
     targetFaceTriggerMissing: "的データを取得できません（タップで変更）",
-    targetFaceTriggerNone: "指定なし（タップで選択）",
     targetFaceDescription:
       "{format}、{size}cm、{bowTypes}、{scoring}、{placement}",
     targetFaceBowTypeSeparator: "・",
@@ -277,7 +267,6 @@ export const roundsMessages = {
     keypadRedo: "一つ進む",
     keypadClear: "クリア",
     keypadClearKey: "C",
-    emptyCell: "{number}射目、空",
     topScores: "{firstLabel}: {firstCount} / {secondLabel}: {secondCount}",
     scoreAverage: "平均{average}",
     roundTotal: "合計{total}",

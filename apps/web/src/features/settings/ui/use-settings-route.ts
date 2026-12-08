@@ -10,26 +10,19 @@ import {
   settingsLocationOf,
 } from "../domain/settings-location";
 
-// 設定パネルが閉じたときの、キーボードのフォーカスの戻し先の種類。
-// opener: 開き口(「設定」項目かメニューボタン)。content: 背景の画面の先頭(本文領域)。
-type SettingsCloseFocus = "opener" | "content";
-
 // 設定パネルの経路の操作。
 // view: 開いている表示。閉じているときはnull。
 // open: 分類「アカウント」で開く。move: パネルの中で移る。どちらも今と同じ表示へは積まない。
-// close: 起点まで履歴を戻して閉じる。closeFocus: 直近に閉じたときの戻し先の種類。
+// close: 起点まで履歴を戻して閉じる。
 export type SettingsRoute = {
   view: SettingsView | null;
-  closeFocus: SettingsCloseFocus;
   open(): void;
   move(view: SettingsView): void;
   close(): void;
 };
 
-type Snapshot = { hash: string; closeFocus: SettingsCloseFocus };
-
 // 事前描画と水和では閉じている(枠は静的なため、開くのは水和の後)。
-const SERVER_SNAPSHOT: Snapshot = { hash: "", closeFocus: "opener" };
+const SERVER_HASH = "";
 
 // 文書の読み込みごとに作る識別子。再読み込みの後に、前の文書が積んだ項目の段数で戻りすぎないために、積んだ項目に記す。
 let documentId: string | null = null;
@@ -43,15 +36,13 @@ function urlWithHash(hash: string): string {
   return window.location.pathname + window.location.search + hash;
 }
 
-// 今のハッシュと閉じたときの戻し先の種類の値と、その購読。購読の間、popstateとhashchangeをonTraverseへ渡す。
+// 今のハッシュの購読。購読の間、popstateとhashchangeをonTraverseへ渡す。
+// 1回の移動でpopstateとhashchangeの両方が届くが、ハッシュが同じ値なら描き直さない。
 function createHashStore(onTraverse: () => void) {
   const listeners = new Set<() => void>();
-  let snapshot: Snapshot = SERVER_SNAPSHOT;
   return {
-    current: () => snapshot,
     // 自分の書き込みと、ブラウザの移動を購読者へ知らせる。
-    notify(closeFocus: SettingsCloseFocus) {
-      snapshot = { hash: window.location.hash, closeFocus };
+    notify() {
       for (const listener of listeners) listener();
     },
     subscribe(listener: () => void) {
@@ -67,11 +58,7 @@ function createHashStore(onTraverse: () => void) {
         window.removeEventListener("hashchange", onTraverse);
       };
     },
-    getSnapshot(): Snapshot {
-      if (snapshot.hash !== window.location.hash)
-        snapshot = { hash: window.location.hash, closeFocus: "opener" };
-      return snapshot;
-    },
+    getSnapshot: () => window.location.hash,
   };
 }
 
@@ -82,14 +69,13 @@ function createSettingsHistory() {
   // 閉じるための戻り(history.go)が、起点に着くのを待っている間は真。
   let closing = false;
 
-  // 起点でハッシュを外して閉じる。フォーカスは背景の画面の先頭へ戻す。
+  // 起点でハッシュを外して閉じる。
   function removeHash() {
     window.history.replaceState({}, "", urlWithHash(""));
-    store.notify("content");
+    store.notify();
   }
 
   // ブラウザの戻る・進む、アドレス欄でのハッシュの書き換え、閉じるための戻りの到着。
-  // 1回の移動でpopstateとhashchangeの両方が届くため、ハッシュが変わらない2回目は無視する。
   function onTraverse() {
     if (closing) {
       closing = false;
@@ -98,8 +84,7 @@ function createSettingsHistory() {
         return;
       }
     }
-    if (window.location.hash === store.current().hash) return;
-    store.notify("opener");
+    store.notify();
   }
 
   // 今の段数に1を足した項目を積む。今と同じハッシュへは積まない。
@@ -109,7 +94,7 @@ function createSettingsHistory() {
     const depth = settingsDepthOf(window.history.state, id) + 1;
     const state = settingsHistoryStateOf(depth, id);
     window.history.pushState(state, "", urlWithHash(hash));
-    store.notify("opener");
+    store.notify();
   }
 
   return {
@@ -123,7 +108,7 @@ function createSettingsHistory() {
       const depth = settingsDepthOf(window.history.state, id);
       const state = depth > 0 ? settingsHistoryStateOf(depth, id) : {};
       window.history.replaceState(state, "", urlWithHash(hash));
-      store.notify(store.current().closeFocus);
+      store.notify();
     },
     // 今の段数だけ戻って起点へ着き、起点のハッシュが設定のハッシュなら外す(着いたときのpopstateで行う)。段数が0なら戻らずに外す。
     close() {
@@ -139,12 +124,12 @@ function createSettingsHistory() {
 // 設定パネルの開閉と表示を、URLのハッシュと履歴から決める。`(main)`のレイアウトが1つ呼ぶ。
 export function useSettingsRoute(): SettingsRoute {
   const [history] = useState(createSettingsHistory);
-  const snapshot = useSyncExternalStore(
+  const hash = useSyncExternalStore(
     history.subscribe,
     history.getSnapshot,
-    () => SERVER_SNAPSHOT,
+    () => SERVER_HASH,
   );
-  const location = settingsLocationOf(snapshot.hash);
+  const location = settingsLocationOf(hash);
 
   // `#settings`と存在しない分類・項目は、分類「アカウント」のハッシュへ書き換える。
   useEffect(() => {
@@ -153,7 +138,6 @@ export function useSettingsRoute(): SettingsRoute {
 
   return {
     view: location.view,
-    closeFocus: snapshot.closeFocus,
     open: history.open,
     move: history.move,
     close: history.close,

@@ -594,8 +594,8 @@ test.describe("履歴", () => {
     await expect(targetButton).toHaveAccessibleName(
       roundsText("historyFilterTarget"),
     );
-    await expect(targetButton).toHaveAccessibleDescription(
-      roundsText("targetFaceTrigger", { name: LARGE_FACE_DESCRIPTION }),
+    await expect(targetButton).toContainText(
+      roundsText("targetFaceSize", { size: "122" }),
     );
     await confirmDistance.click();
     await expect(confirmDistance).toHaveCount(0);

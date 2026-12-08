@@ -112,12 +112,18 @@ const removeButton = (number: number, name: string) =>
   screen.getByRole("button", {
     name: t("membersRemoveNumber", { number: String(number), name }),
   });
-const shareButton = (name: string) =>
-  screen.getByRole("button", { name: t("membersShareNamed", { name }) });
-const unshareButton = (name: string) =>
-  screen.getByRole("button", { name: t("membersUnshareNamed", { name }) });
 const memberRows = () =>
   within(screen.getByTestId("member-list")).getAllByRole("listitem");
+// ラウンド共有の一覧の、名前の行。
+const memberRow = (name: string) => {
+  const row = memberRows().find((item) => within(item).queryByText(name));
+  if (!row) throw new Error(`member row not found: ${name}`);
+  return row;
+};
+const shareButton = (name: string) =>
+  within(memberRow(name)).getByRole("button", { name: t("membersShare") });
+const unshareButton = (name: string) =>
+  within(memberRow(name)).getByRole("button", { name: t("membersUnshare") });
 
 type User = ReturnType<typeof userEvent.setup>;
 
@@ -181,7 +187,7 @@ describe("RoundMembersDialog", () => {
       ).not.toBeInTheDocument();
     });
 
-    it("「ラウンド共有」でEscを押すと、ラウンド共有だけを閉じ、「射手を登録」の「追加」へフォーカスを戻す", async () => {
+    it("「ラウンド共有」でEscを押すと、ラウンド共有だけを閉じる", async () => {
       // Given
       const user = userEvent.setup();
       renderDialog(proceduresWith());
@@ -199,7 +205,6 @@ describe("RoundMembersDialog", () => {
       expect(
         screen.getByRole("dialog", { name: t("membersTitle") }),
       ).toBeInTheDocument();
-      expect(screen.getByTestId("round-members-add")).toHaveFocus();
     });
 
     it("「ラウンド共有」の外(射手を登録に重なる背景)を押すと、ラウンド共有だけを閉じる", async () => {
@@ -275,7 +280,7 @@ describe("RoundMembersDialog", () => {
       }
     });
 
-    it("「共有中」の列は所有者の全員を並べ、番号を持つ所有者のタグは読み上げに「射手N」を持つ", () => {
+    it("「共有中」の列は所有者の全員を並べる", () => {
       // Given
       const procedures = proceduresWith();
 
@@ -283,15 +288,11 @@ describe("RoundMembersDialog", () => {
       renderDialog(procedures);
 
       // Then
-      const [first, second, third] = columnTags();
-      expect(columnTags()).toHaveLength(3);
-      expect(first).toHaveAccessibleName(
-        new RegExp(`${t("selfName")}.*${t("shooterLabel", { number: "1" })}`),
-      );
-      expect(second).toHaveAccessibleName(
-        new RegExp(`佐藤.*${t("shooterLabel", { number: "2" })}`),
-      );
-      expect(third).toHaveAccessibleName("鈴木");
+      expect(columnTags().map((tag) => tag.textContent)).toEqual([
+        t("selfName"),
+        "佐藤",
+        "鈴木",
+      ]);
     });
 
     it("行のタグの「×」を押すと、確認なしで番号を外す", async () => {

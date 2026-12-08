@@ -34,7 +34,6 @@ export function KeypadPanel({
     <div
       ref={onNodeChange}
       data-testid="keypad-panel"
-      aria-hidden={!open}
       className={cn(
         // スコア領域（flex-1）とのおおよそ3:2の比率になるよう、固定pxでは
         // なく画面幅に対する割合（40%）で幅を決める。<main>が自身の

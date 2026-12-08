@@ -64,16 +64,11 @@ export function SavePresetDialog({
       {/* ヘッダーの幅を抑えるため、見える表示は「プリセット」にする。背景と枠の無い文字にし、ヘッダーのほかの操作と同じく、hoverの変化は持たず、フォーカス表示はブラウザの既定を使う。 */}
       <Popover.Trigger
         data-testid="save-as-preset-trigger"
-        aria-label={t("presetSaveTrigger")}
         className="mx-1 inline-flex h-7 shrink-0 cursor-pointer select-none items-center whitespace-nowrap px-[7px] font-medium text-[0.8rem] text-foreground"
       >
         {t("presetSaveTriggerShort")}
       </Popover.Trigger>
-      {/* 保存の失敗は送信の後に自動で開くため、そのエラーを持って開くときは、フォーカスを移さない。 */}
-      <HeaderPanel
-        className="gap-3"
-        keepFocus={state.error !== null && state.error !== "nameTooLong"}
-      >
+      <HeaderPanel className="gap-3">
         <PresetDialogBody
           state={state}
           setState={setState}
@@ -111,7 +106,6 @@ function PresetDialogBody({
   const shown = noDistances ? "noDistances" : state.error;
   return (
     <>
-      <Popover.Title className="sr-only">{t("presetSaveTitle")}</Popover.Title>
       {/* 構成内容だけがスクロールし、下の名前の欄と保存のボタンは常に見える。 */}
       <HeaderPanelScrollArea>
         <PresetInfo

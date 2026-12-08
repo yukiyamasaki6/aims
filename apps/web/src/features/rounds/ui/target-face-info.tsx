@@ -164,8 +164,7 @@ function TargetFaceCenterDetail({
       width={pixelWidth}
       height={g.pixelHeight}
       className="box-content shrink-0 rounded-md border overflow-hidden"
-      role="img"
-      aria-label={cluster.map((r) => r.score_str).join(", ")}
+      aria-hidden="true"
     >
       {nextRing && <RingCircle ring={nextRing} strokeWidth={g.strokeWidth} />}
       {[...cluster].reverse().map((r) => (

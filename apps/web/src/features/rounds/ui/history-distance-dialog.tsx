@@ -3,12 +3,7 @@
 import { useTranslations } from "next-intl";
 import { type ReactNode, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   type HistoryDistanceDraftRow,
@@ -223,14 +218,8 @@ export function HistoryDistanceDialog({
   onDelete?: () => void;
   deletedFocus?: () => HTMLElement | null;
 }) {
-  const t = useTranslations("rounds");
   const [open, setOpen] = useState(false);
   const deleted = useRef(false);
-  const title = {
-    add: t("addDistance"),
-    select: t("historyFilterDistanceSelect"),
-    edit: t("historyDistanceEdit"),
-  }[mode];
   return (
     <Dialog
       open={open}
@@ -246,7 +235,6 @@ export function HistoryDistanceDialog({
         nested
         finalFocus={() => (deleted.current ? (deletedFocus?.() ?? true) : true)}
       >
-        <DialogTitle className="sr-only">{title}</DialogTitle>
         <DistanceForm
           mode={mode}
           row={row}

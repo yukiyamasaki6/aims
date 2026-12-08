@@ -17,8 +17,6 @@ function failureOf(result: TeamResult<unknown> | null): TeamFailure | null {
   return result !== null && result.status !== "ok" ? result.status : null;
 }
 
-const HEADING_ID = "joined-teams-heading";
-
 // チームの一覧の画面。自分のユーザー名と、所属するチームの一覧だけを持つ。ユーザー名とチームの一覧を読み終えるまで、本文全体のスケルトン1つを出し、読み終えてから全体を出す。
 export function TeamsScreen() {
   const t = useTranslations("teams");
@@ -50,13 +48,8 @@ export function TeamsScreen() {
               userName={name.userName}
               changeUserName={name.changeUserName}
             />
-            <section
-              aria-labelledby={HEADING_ID}
-              className="flex flex-1 flex-col"
-            >
-              <SectionHeading id={HEADING_ID}>
-                {t("joinedTeamsHeading")}
-              </SectionHeading>
+            <section className="flex flex-1 flex-col">
+              <SectionHeading>{t("joinedTeamsHeading")}</SectionHeading>
               <TeamList teams={result.data} />
             </section>
           </>

@@ -128,9 +128,7 @@ async function prepare(state = "成功", home = false) {
       <RoundWindowProvider roundWindow={tab.roundWindow}>
         <RoundsListStoreProvider store={store}>
           <RoundProceduresProvider procedures={procedures}>
-            <LeftPanel
-              settings={{ open: false, onOpen: () => {}, closeFocus: "opener" }}
-            >
+            <LeftPanel settings={{ open: false, onOpen: () => {} }}>
               {home ? <RoundsHome /> : <RoundsHistory />}
             </LeftPanel>
           </RoundProceduresProvider>

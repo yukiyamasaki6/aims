@@ -384,25 +384,26 @@ async function applyFilter() {
   });
 }
 
-// 条件のタグの「×」。
-function queryTagRemove(tag: string) {
-  return screen.queryByRole("button", {
-    name: roundsText("historyTagRemove", { tag }),
+// どのタグかを問わない「×」の全部。
+function queryAllTagRemoves() {
+  return screen.queryAllByRole("button", {
+    name: roundsText("historyTagRemove"),
   });
 }
 
-// どのタグかを問わない「×」の全部。
-function queryAllTagRemoves() {
-  const [head, tail] = roundsText("historyTagRemove", { tag: "|" }).split("|");
-  return screen.queryAllByRole("button", {
-    name: (name) => name.startsWith(head) && name.endsWith(tail),
-  });
+// 条件のタグの「×」。「×」の名前はどのタグも同じため、並ぶタグの文字で選ぶ。
+function queryTagRemove(tag: string) {
+  return (
+    queryAllTagRemoves().find(
+      (button) => button.parentElement?.textContent === tag,
+    ) ?? null
+  );
 }
 
 function tagRemove(tag: string) {
-  return screen.getByRole("button", {
-    name: roundsText("historyTagRemove", { tag }),
-  });
+  const button = queryTagRemove(tag);
+  if (!button) throw new Error(`tag not found: ${tag}`);
+  return button;
 }
 
 // タグの「×」を押して、続く選択肢の取得の解決まで進める(一覧のページの取得は、その後に始まる)。
@@ -3742,25 +3743,15 @@ describe("RoundsHistory", () => {
         const targetButton = () =>
           screen.getByTestId("history-distance-dialog-target");
 
-        const states: [string, typeof FACES, string | null, string][] = [
-          [
-            "指定済み",
-            FACES,
-            OUTDOOR_FACE.id,
-            roundsText("targetFaceTrigger", { name: OUTDOOR_DESCRIPTION }),
-          ],
-          ["未指定", FACES, null, roundsText("targetFaceTriggerNone")],
-          [
-            "保存した一覧に無い的",
-            [INDOOR_FACE],
-            OUTDOOR_FACE.id,
-            roundsText("targetFaceTriggerMissing"),
-          ],
+        const states: [string, typeof FACES, string | null][] = [
+          ["指定済み", FACES, OUTDOOR_FACE.id],
+          ["未指定", FACES, null],
+          ["保存した一覧に無い的", [INDOOR_FACE], OUTDOOR_FACE.id],
         ];
 
         it.each(states)(
-          "的が%sのとき、閉じた状態の的のボタンは、名前が「的」で、状態の説明を持つ",
-          async (_state, saved, targetFaceId, description) => {
+          "的が%sのとき、閉じた状態の的のボタンは、名前が「的」である",
+          async (_state, saved, targetFaceId) => {
             // Given
             const user = await renderDistance(saved, targetFaceId);
 
@@ -3771,7 +3762,6 @@ describe("RoundsHistory", () => {
             expect(targetButton()).toHaveAccessibleName(
               roundsText("historyFilterTarget"),
             );
-            expect(targetButton()).toHaveAccessibleDescription(description);
             expect(targetButton()).toHaveAttribute("aria-expanded", "false");
             expect(targetButton()).toHaveAttribute("aria-haspopup", "dialog");
           },
@@ -3791,43 +3781,6 @@ describe("RoundsHistory", () => {
             expect(targetButton()).toHaveAttribute("aria-expanded", "true");
           },
         );
-
-        it("的を選ぶと、的のボタンは名前が「的」のまま、説明が選んだ的の説明になる", async () => {
-          // Given
-          const user = await renderDistance(FACES, OUTDOOR_FACE.id);
-          await openDistance(user);
-          await user.click(targetButton());
-
-          // When
-          await user.click(
-            await screen.findByTestId(`target-face-option-${INDOOR_FACE.id}`),
-          );
-
-          // Then
-          expect(targetButton()).toHaveAccessibleName(
-            roundsText("historyFilterTarget"),
-          );
-          expect(targetButton()).toHaveAccessibleDescription(
-            roundsText("targetFaceTrigger", { name: INDOOR_DESCRIPTION }),
-          );
-        });
-
-        it("指定済みの的から「指定なし」を選ぶと、的のボタンの説明が指定なしの案内になる", async () => {
-          // Given
-          const user = await renderDistance(FACES, OUTDOOR_FACE.id);
-          await openDistance(user);
-          await user.click(targetButton());
-
-          // When
-          await user.click(
-            await screen.findByTestId("history-distance-dialog-target-none"),
-          );
-
-          // Then
-          expect(targetButton()).toHaveAccessibleDescription(
-            roundsText("targetFaceTriggerNone"),
-          );
-        });
 
         it("的の一覧の各候補は、的の説明を名前に持つ", async () => {
           // Given

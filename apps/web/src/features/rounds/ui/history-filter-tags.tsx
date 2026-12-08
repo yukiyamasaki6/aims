@@ -74,7 +74,7 @@ function FilterTag({ text, onRemove }: { text: string; onRemove: () => void }) {
       <span className="truncate">{text}</span>
       <button
         type="button"
-        aria-label={t("historyTagRemove", { tag: text })}
+        aria-label={t("historyTagRemove")}
         onClick={onRemove}
         className="flex h-full w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
       >

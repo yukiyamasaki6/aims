@@ -47,16 +47,18 @@ function renderTags(
   );
 }
 
-// 表示の文字があり、「×」の名前がその文字を順に入れたものであることを確かめる。
+// 表示の文字があり、タグごとに名前が「条件を外す」の「×」を持ち、タグがその文字の順に並ぶことを確かめる。
 function expectTags(tags: string[]) {
   for (const tag of tags) {
     expect(screen.getByText(tag)).toBeVisible();
   }
-  expect(
-    screen
-      .getAllByRole("button")
-      .map((button) => button.getAttribute("aria-label")),
-  ).toEqual(tags.map((tag) => roundsText("historyTagRemove", { tag })));
+  const removes = screen.getAllByRole("button");
+  for (const remove of removes) {
+    expect(remove).toHaveAccessibleName(roundsText("historyTagRemove"));
+  }
+  expect(removes.map((remove) => remove.parentElement?.textContent)).toEqual(
+    tags,
+  );
 }
 
 describe("HistoryFilterTags", () => {

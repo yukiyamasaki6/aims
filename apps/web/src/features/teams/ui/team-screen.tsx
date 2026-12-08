@@ -3,7 +3,7 @@
 import { Check, Copy, Plus } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { InlineTextEditor } from "@/components/inline-text-editor";
 import { RowList } from "@/components/row-list";
 import { ScreenFrame } from "@/components/screen-frame";
@@ -130,7 +130,7 @@ function TeamTitle({
     <InlineTextEditor
       value={name}
       placeholder={t("teamName")}
-      editLabel={t("teamNameEditNamed", { name })}
+      editLabel={t("teamNameEdit")}
       inputLabel={t("teamName")}
       className="-ml-[3px]"
       disabled={busy}
@@ -144,7 +144,6 @@ const COPIED_MS = 1500;
 
 // 招待コードの領域。どこを押しても、表示と同じ区切りのあるコードをコピーする。コピーの結果は表示せず、押した後の短い間だけアイコンをチェックの緑にする。
 function InviteCodeCopy({ shown }: { shown: string }) {
-  const t = useTranslations("teams");
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
@@ -163,7 +162,6 @@ function InviteCodeCopy({ shown }: { shown: string }) {
   return (
     <button
       type="button"
-      aria-label={t("inviteCodeCopy", { code: shown })}
       className={`${INVITE_AREA} flex items-center justify-between gap-3 bg-muted px-4 text-left`}
       onClick={copy}
     >
@@ -194,11 +192,10 @@ function InviteRow({
   onDelete: () => void;
 }) {
   const t = useTranslations("teams");
-  const headingId = useId();
   return (
-    <section aria-labelledby={headingId}>
+    <section>
       <div className="mb-3 flex items-center justify-between [&>h2]:mb-0">
-        <SectionHeading id={headingId}>{t("inviteCode")}</SectionHeading>
+        <SectionHeading>{t("inviteCode")}</SectionHeading>
         {code !== null && (
           <Button
             type="button"
@@ -243,7 +240,6 @@ function TeamActions({
   onDelete: () => void;
 }) {
   const t = useTranslations("teams");
-  const headingId = useId();
   const action = (label: string, onClick: () => void) => (
     <Button
       type="button"
@@ -257,8 +253,8 @@ function TeamActions({
     </Button>
   );
   return (
-    <section aria-labelledby={headingId}>
-      <SectionHeading id={headingId}>{t("teamManagement")}</SectionHeading>
+    <section>
+      <SectionHeading>{t("teamManagement")}</SectionHeading>
       <RowList>
         {action(t("leaveTeam"), onLeave)}
         {isAdmin && action(t("deleteTeam"), onDelete)}

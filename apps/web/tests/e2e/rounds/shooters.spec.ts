@@ -58,14 +58,17 @@ test("所有者がチームの仲間と共有し、射手2の行へドラッグ�
   // 共有のボタンから「追加」を押し、仲間と共有すると、仲間の行が「共有取消」になる。
   await page.getByTestId("round-share-trigger").click();
   await page.getByTestId("round-members-add").click();
-  await page
-    .getByRole("button", {
-      name: roundsText("membersShareNamed", { name: "鈴木" }),
-    })
+  const mateRow = page
+    .getByTestId("member-list")
+    .getByRole("listitem")
+    .filter({ hasText: "鈴木" });
+  await mateRow
+    .getByRole("button", { name: roundsText("membersShare"), exact: true })
     .click();
   await expect(
-    page.getByRole("button", {
-      name: roundsText("membersUnshareNamed", { name: "鈴木" }),
+    mateRow.getByRole("button", {
+      name: roundsText("membersUnshare"),
+      exact: true,
     }),
   ).toBeEnabled();
 

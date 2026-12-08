@@ -168,34 +168,6 @@ describe("RoundsHome", () => {
       ).toBeInTheDocument();
     });
 
-    it("名前の有るラウンドのメニューボタンは名前を引用し、名前の無いラウンドのメニューボタンは「ラウンドのメニュー」にする", () => {
-      // Given
-      fakeWindow.setLocal({
-        inProgress: [
-          inProgress[0],
-          roundListItem({
-            id: "round-9",
-            name: "",
-            roundDate: "2026-09-17",
-            total: 100,
-          }),
-        ],
-      });
-
-      // When
-      renderHome();
-
-      // Then
-      expect(
-        screen.getByRole("button", {
-          name: roundsText("roundMenuLabelNamed", { name: "午前練習" }),
-        }),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole("button", { name: roundsText("roundMenuLabel") }),
-      ).toBeInTheDocument();
-    });
-
     it("名前の無いラウンドの削除確認は、名前を引用しない", async () => {
       // Given
       fakeWindow.setLocal({
