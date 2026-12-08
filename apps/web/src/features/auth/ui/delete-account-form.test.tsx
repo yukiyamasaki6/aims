@@ -376,29 +376,6 @@ describe("削除画面のコード入力", () => {
     expect(h.eraser.erase).not.toHaveBeenCalled();
     expect(h.page.replace).not.toHaveBeenCalled();
   });
-  it("確認応答の後に現在メールが変わっていると、削除を呼ばず、意思確認へ戻ってその他の失敗を示す", async () => {
-    // Given
-    const h = setup();
-    const user = userEvent.setup();
-    await enterCode(user);
-    h.authenticator.readCurrentAccount
-      .mockResolvedValueOnce({
-        kind: "current",
-        userId: "user-1",
-        email: "archer@example.test",
-      })
-      .mockResolvedValue({
-        kind: "current",
-        userId: "user-1",
-        email: "changed@example.test",
-      });
-    // When
-    await confirmWithCode(user);
-    // Then
-    expect(await screen.findByText(authText("failure.other"))).toBeVisible();
-    expect(noticeIsShown()).toBe(true);
-    expect(h.account.delete).not.toHaveBeenCalled();
-  });
   it("確認後の削除の失敗で意思確認へ戻った後、再送待機の60秒とチェックの取り直しの後に押し直すと、同じ現在メールへ送り直し、空のコード欄のコード入力へ進む", async () => {
     // Given
     const h = setup();

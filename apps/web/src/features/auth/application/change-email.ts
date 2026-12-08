@@ -80,7 +80,7 @@ export function createChangeEmail({
 }
 
 // 各操作は、送信の直前にオフラインを1回読み(購読しない)、判定は集約が行う。
-// 応答の後、画面が表示中のときだけ状態を更新する。呼び出しは取り消さない。
+// 応答の後に状態を更新する。呼び出しは取り消さない。
 async function request(
   { authenticator, connectivity }: Dependencies,
   input: { email: string },
@@ -92,7 +92,6 @@ async function request(
   );
   if (!started) return;
   const result = await authenticator.requestEmailChange(started);
-  if (!view.isMounted()) return;
   view.dispatch(
     result.kind === "accepted"
       ? {
@@ -107,7 +106,7 @@ async function request(
 // 値を変えた欄を、変更前、変更後の順に1回ずつ確認する。
 // 片方が失敗しても、もう一方も確認する。完了したら、以降は確認しない。
 // 誤りまたは期限切れは、その欄の誤りとして、それ以外の失敗は最初の1つだけを、1つの事実にまとめる。
-// 離れた後も、残りの確認は進める。画面が表示中のときだけ反映する。
+// 離れた後も、残りの確認は進める。
 async function confirm(
   { authenticator, connectivity }: Dependencies,
   input: { codes: { readonly [F in CodeField]: string } },
@@ -132,7 +131,6 @@ async function confirm(
       break;
     }
   }
-  if (!view.isMounted()) return;
   view.dispatch({ type: "confirmed", confirmed, expired, completed, failure });
 }
 
@@ -147,7 +145,6 @@ async function resend(
   );
   if (!started) return;
   const result = await authenticator.resendEmailChangeCode(started);
-  if (!view.isMounted()) return;
   const failure = failureOf(result);
   view.dispatch(failure ? { type: "refused", failure } : { type: "resent" });
   view.resetCheck();

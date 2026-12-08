@@ -1231,18 +1231,21 @@ it("登録可の送信に対するotp_disabledを成功へ変換しない", asyn
   expect(result).toEqual({ kind: "failed", failure: { kind: "other" } });
 });
 
-it.each([401, 403])("現在利用者の%sは認証喪失として返す", async (status) => {
-  // Given
-  const { service, auth } = setup();
-  auth.getUser.mockResolvedValue({
-    data: { user: null },
-    error: new AuthApiError("rejected", status, "bad_jwt"),
-  });
-  // When
-  const result = await service.readCurrentAccount();
-  // Then
-  expect(result).toEqual({ kind: "lost" });
-});
+it.each([401, 403])(
+  "現在利用者の%sは、ほかの拒否と同じく失敗として返す",
+  async (status) => {
+    // Given
+    const { service, auth } = setup();
+    auth.getUser.mockResolvedValue({
+      data: { user: null },
+      error: new AuthApiError("rejected", status, "bad_jwt"),
+    });
+    // When
+    const result = await service.readCurrentAccount();
+    // Then
+    expect(result).toEqual({ kind: "failed", failure: { kind: "other" } });
+  },
+);
 
 // 認証サービスの手段の形(`identities`の要素)。
 function identityOf(provider: string, id: string, email: string) {
@@ -1484,20 +1487,23 @@ describe("アカウントの読み直し(readAccount)", () => {
     },
   );
 
-  it.each([401, 403])("%sの拒否は、サインインの喪失にする", async (status) => {
-    // Given
-    const { service, auth } = setup();
-    auth.getUser.mockResolvedValue({
-      data: { user: null },
-      error: new AuthApiError("rejected", status, "bad_jwt"),
-    });
+  it.each([401, 403])(
+    "%sの拒否は、ほかの拒否と同じく失敗にする",
+    async (status) => {
+      // Given
+      const { service, auth } = setup();
+      auth.getUser.mockResolvedValue({
+        data: { user: null },
+        error: new AuthApiError("rejected", status, "bad_jwt"),
+      });
 
-    // When
-    const result = await service.readAccount();
+      // When
+      const result = await service.readAccount();
 
-    // Then
-    expect(result).toEqual({ kind: "lost" });
-  });
+      // Then
+      expect(result).toEqual({ kind: "failed", failure: { kind: "other" } });
+    },
+  );
 
   it("通信エラーは、届かなかった失敗にする", async () => {
     // Given

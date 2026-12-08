@@ -8,7 +8,6 @@ import { createChangeEmail } from "@/features/auth/application/change-email";
 import { createDeleteAccount } from "@/features/auth/application/delete-account";
 import { createLinkGoogle } from "@/features/auth/application/link-google";
 import { createLocalIdentity } from "@/features/auth/application/local-identity";
-import { createLocalRecordsEraser } from "@/features/auth/application/local-records-eraser";
 import { createSession } from "@/features/auth/application/session";
 import { createBrowserAccountSummaryStore } from "@/features/auth/infrastructure/browser-account-summary-store";
 import { createBrowserIdentityStore } from "@/features/auth/infrastructure/browser-identity-store";
@@ -293,12 +292,11 @@ function composeDeleteAccount(
     account: createSupabaseAccountDeletion(
       createSupabaseDatabase<AccountDeletionDbSchema>(createClient),
     ),
-    // この端末にある、指定した利用者の記録の消去。操作の列、参照データ、このタブの履歴の表示条件を、それぞれ独立に消す(1つの失敗が他を止めない)。
-    eraser: createLocalRecordsEraser([
-      records.store.erase,
-      eraseReferenceSnapshots,
-      eraseHistoryViewMemory,
-    ]),
+    // この端末にある、指定した利用者の記録の消去。操作の列と、参照データ、このタブの履歴の表示条件。
+    erasure: {
+      records: records.store.erase,
+      others: [eraseReferenceSnapshots, eraseHistoryViewMemory],
+    },
     session,
     clock: inputs.clock,
     connectivity: inputs.connectivity,

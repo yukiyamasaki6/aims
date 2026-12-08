@@ -210,20 +210,6 @@ describe("Googleアカウントの追加・解除の手続き", () => {
       });
       expect(summaries.write).not.toHaveBeenCalled();
     });
-
-    it("戻った時点でサインインが切れていれば、失敗も記録の書き換えも無い", async () => {
-      // Given
-      const { linkGoogle, summaries, events, viewOf } = setup({
-        reading: { kind: "lost" },
-      });
-
-      // When
-      await linkGoogle.load(viewOf(), CODE_RETURN);
-
-      // Then
-      expect(events).toEqual([]);
-      expect(summaries.write).not.toHaveBeenCalled();
-    });
   });
 
   describe("失敗の戻り", () => {
@@ -410,45 +396,6 @@ describe("Googleアカウントの追加・解除の手続き", () => {
       expect(emailIdentity.ensure).not.toHaveBeenCalled();
       expect(events).toEqual([]);
       expect(view.observedState).toBe(before);
-    });
-  });
-
-  describe("画面の離脱", () => {
-    it("開始の失敗を返されても、離脱後は表示を変えない", async () => {
-      // Given
-      const { linkGoogle, authenticator, screen, events, viewOf } = setup();
-      const response = Promise.withResolvers<CallResult>();
-      authenticator.startGoogleLink.mockReturnValue(response.promise);
-      const running = linkGoogle.start(viewOf());
-      screen.mounted = false;
-
-      // When
-      response.resolve(failed(UNREACHABLE));
-      await running;
-
-      // Then
-      expect(events).toEqual([]);
-    });
-
-    it("解除の途中で離脱したら、完了しても表示を変えない", async () => {
-      // Given
-      const { linkGoogle, emailIdentity, screen, events, viewOf } = setup({
-        stored: linked,
-      });
-      const response = Promise.withResolvers<CallResult>();
-      emailIdentity.ensure.mockReturnValue(response.promise);
-      const running = linkGoogle.remove(
-        { identityId: "identity-google" },
-        viewOf(),
-      );
-      screen.mounted = false;
-
-      // When
-      response.resolve({ kind: "accepted" });
-      await running;
-
-      // Then
-      expect(events).toEqual([]);
     });
   });
 });

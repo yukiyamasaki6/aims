@@ -740,27 +740,6 @@ describe("メールアドレス変更の手続き", () => {
         expect(authenticator[call]).toHaveBeenCalledTimes(calls);
       },
     );
-
-    it.each(operations)(
-      "%sの応答の前に画面を離れても、呼び出しは頼んだまま進み、応答の後に状態を更新しない",
-      async (_name, run, flow, call, resolved, calls) => {
-        // Given
-        const { changeEmail, authenticator, events, screen, viewOf } = setup();
-        const view = viewOf(flow);
-        const response = Promise.withResolvers<never>();
-        authenticator[call].mockReturnValue(response.promise);
-        const running = run(changeEmail, view as never);
-
-        // When
-        screen.mounted = false;
-        response.resolve(resolved as never);
-        await running;
-
-        // Then
-        expect(authenticator[call]).toHaveBeenCalledTimes(calls);
-        expect(events).toEqual([]);
-      },
-    );
   });
 
   it("オフラインで送信して拒否された後、オンラインで再送信すると、要求は1回だけ頼まれる", async () => {

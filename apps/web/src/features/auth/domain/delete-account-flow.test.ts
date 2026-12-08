@@ -46,10 +46,7 @@ describe("削除の段階", () => {
     // When
     const send = beginDeleteCodeSend(checked, false);
     // Then
-    expect(send.request).toEqual({
-      captchaToken: "check",
-      known: null,
-    });
+    expect(send.request).toEqual({ captchaToken: "check" });
     expect(send.state).toMatchObject({
       step: "email",
       pending: "send",
@@ -103,16 +100,13 @@ describe("削除の段階", () => {
       pending: "verify",
     });
   });
-  it("再送待機の60秒とチェックの取り直しの後の再送は、送付済みの対象とメールで開始する", () => {
+  it("再送待機の60秒とチェックの取り直しの後の再送は、取り直したチェックの結果で開始する", () => {
     // Given
     const waited = afterResendWait(entering);
     // When
     const send = beginDeleteCodeSend(waited, false);
     // Then
-    expect(send.request).toEqual({
-      captchaToken: "resend-check",
-      known: { userId: "user-1", email: "archer@example.test" },
-    });
+    expect(send.request).toEqual({ captchaToken: "resend-check" });
     expect(send.state).toMatchObject({ step: "code", pending: "send" });
   });
   it("再送が受理されると、コード入力のまま対象を保ち、再送待機を60秒から始め直す", () => {

@@ -9,7 +9,7 @@ import {
 type Env = {
   bucket: DeletionLogBucket;
   authKey?: string;
-  ageRecipient?: string;
+  ageRecipient: string;
 };
 
 export default {

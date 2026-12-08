@@ -263,9 +263,7 @@ async function readCurrentAccount(
   try {
     const { data, error } = await auth().getUser();
     if (error)
-      return error.status === 401 || error.status === 403
-        ? { kind: "lost" }
-        : { kind: "failed", failure: toAuthFailure(error, REJECTION_KINDS) };
+      return { kind: "failed", failure: toAuthFailure(error, REJECTION_KINDS) };
     return data.user?.email
       ? { kind: "current", userId: data.user.id, email: data.user.email }
       : { kind: "failed", failure: { kind: "other" } };
@@ -326,14 +324,12 @@ function summaryOf(user: User): AccountSummary | null {
   };
 }
 
-// 現在の利用者を認証サービスで読み直す(401・403の拒否はサインインの喪失)。
+// 現在の利用者を認証サービスで読み直す。
 async function readAccount(auth: () => Auth): Promise<AccountReading> {
   try {
     const { data, error } = await auth().getUser();
     if (error) {
-      return error.status === 401 || error.status === 403
-        ? { kind: "lost" }
-        : { kind: "failed", failure: toAuthFailure(error, REJECTION_KINDS) };
+      return { kind: "failed", failure: toAuthFailure(error, REJECTION_KINDS) };
     }
     const account = summaryOf(data.user);
     return account

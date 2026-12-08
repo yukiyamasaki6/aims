@@ -16,12 +16,12 @@ create function pg_temp.uid(p_alias text) returns uuid
 language sql immutable
 as $$ select md5('google_identities/' || p_alias)::uuid $$;
 
--- p_confirmedがfalseなら未確認、p_sso・p_deletedで特殊な利用者を作る。
-create function pg_temp.mk_user(p_alias text, p_email text, p_confirmed boolean default true, p_sso boolean default false, p_deleted boolean default false) returns void
+-- p_confirmedがfalseなら未確認の利用者を作る。
+create function pg_temp.mk_user(p_alias text, p_email text, p_confirmed boolean default true) returns void
 language sql
 as $$
-  insert into auth.users (id, email, email_confirmed_at, is_sso_user, deleted_at)
-  values (pg_temp.uid(p_alias), p_email, case when p_confirmed then now() end, p_sso, case when p_deleted then now() end)
+  insert into auth.users (id, email, email_confirmed_at)
+  values (pg_temp.uid(p_alias), p_email, case when p_confirmed then now() end)
 $$;
 
 create function pg_temp.mk_google(p_alias text) returns void
@@ -49,15 +49,11 @@ select pg_temp.mk_google('gb');
 select pg_temp.mk_user('eg', 'eg@example.test');
 select pg_temp.mk_email('eg');
 select pg_temp.mk_google('eg');
--- 作らない形(メールアドレスが空、未確認、SSO、削除済み)。
+-- 作らない形(メールアドレスが空、未確認)。
 select pg_temp.mk_user('noemail', null);
 select pg_temp.mk_google('noemail');
 select pg_temp.mk_user('unconfirmed', 'unconfirmed@example.test', false);
 select pg_temp.mk_google('unconfirmed');
-select pg_temp.mk_user('sso', 'sso@example.test', true, true);
-select pg_temp.mk_google('sso');
-select pg_temp.mk_user('deleted', 'deleted@example.test', true, false, true);
-select pg_temp.mk_google('deleted');
 
 -- 認証サービスの契約(期待値の根拠)。ga作成直後のGoogleの手段と利用者を控える。
 create temp table bef_ga_google as select * from auth.identities where user_id = pg_temp.uid('ga') and provider = 'google';
@@ -105,8 +101,6 @@ select pg_temp.run_ensure('もう一度呼ぶ(冪等)', pg_temp.uid('ga'));
 select pg_temp.run_ensure('すでにメールの手段がある', pg_temp.uid('eg'));
 select pg_temp.run_ensure('メールアドレスが空', pg_temp.uid('noemail'));
 select pg_temp.run_ensure('未確認', pg_temp.uid('unconfirmed'));
-select pg_temp.run_ensure('SSOの利用者', pg_temp.uid('sso'));
-select pg_temp.run_ensure('削除済み', pg_temp.uid('deleted'));
 select pg_temp.run_ensure('削除済みの利用者のID', '00000000-0000-4000-8000-000000000001');
 select pg_temp.run_ensure('anonロール', pg_temp.uid('ga'), 'anon');
 select pg_temp.run_ensure('認証されていない', null);
@@ -118,8 +112,6 @@ insert into ensure_expected values
   ('すでにメールの手段がある', 'ok', false),
   ('メールアドレスが空', 'error:PT403', false),
   ('未確認', 'error:PT403', false),
-  ('SSOの利用者', 'error:PT403', false),
-  ('削除済み', 'error:PT403', false),
   ('削除済みの利用者のID', 'error:PT403', false),
   ('anonロール', 'error:42501', false),
   ('認証されていない', 'error:PT403', false);

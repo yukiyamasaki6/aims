@@ -24,25 +24,14 @@ export type DeleteAccountEvent =
   | { type: "codeSentTo"; userId: string; email: string }
   | { type: "returnedWithFailure"; failure: "soleTeamAdmin" | "other" };
 
-// 送付先は手続きが認証サービスから読む。known: 初回は送付先が未確定でnull。再送では、最初の送付先。
+// 送付先は手続きが認証サービスから読む。
 export function beginDeleteCodeSend(
   flow: DeleteAccountFlow,
   offline: boolean,
-): Start<
-  DeleteAccountFlow,
-  {
-    captchaToken: string;
-    known: { userId: string; email: string } | null;
-  }
-> {
+): Start<DeleteAccountFlow, { captchaToken: string }> {
   return beginCheckedOperation(flow, "send", offline, () => ({
     ok: true,
-    request: {
-      known:
-        flow.userId === null
-          ? null
-          : { userId: flow.userId, email: flow.email },
-    },
+    request: {},
   }));
 }
 

@@ -19,11 +19,10 @@ import type { AccountSummaryStore } from "./account-summary-store";
 import { type CallResult, failureOf } from "./call-result";
 import type { ScreenView } from "./screen-view";
 
-// アカウントの概要の読み直しの結果。lost: 認証サービスが現在の利用者を拒否した(サインインを失った)。
+// アカウントの概要の読み直しの結果。
 export type AccountReading =
   | { readonly kind: "read"; readonly account: AccountSummary }
-  | { readonly kind: "failed"; readonly failure: AuthFailure }
-  | { readonly kind: "lost" };
+  | { readonly kind: "failed"; readonly failure: AuthFailure };
 
 // 認証サービスにGoogleアカウントの追加・解除を頼む。例外は投げず、結果は値で返す。
 // startGoogleLink: Googleの画面へ移す(移った後は結果を受け取らない)。returnPathは今のオリジンからの戻り先。
@@ -87,7 +86,7 @@ function returnFailureOf(googleReturn: GoogleReturn): AuthFailure | null {
   }
 }
 
-// 表示中のときだけ、操作の終わりを反映する。
+// 操作の終わりを反映する。
 function finish(
   view: LinkGoogleView,
   result: {
@@ -95,7 +94,6 @@ function finish(
     failure: AuthFailure | null;
   },
 ) {
-  if (!view.isMounted()) return;
   view.dispatch({
     type: "finished",
     account: result.account,
@@ -103,7 +101,7 @@ function finish(
   });
 }
 
-// 読み直して記録を更新する。読めたときは概要を返し、サインインを失ったときと読めなかったときは理由を返す。
+// 読み直して記録を更新する。読めたときは概要を返し、読めなかったときは理由を返す。
 async function reread({
   authenticator,
   summaries,
@@ -125,7 +123,6 @@ async function handleReturn(
   view.begin(beginGoogleLinkReturn);
   // `code`は交換しない。結び付けは認証サービスが戻り(`/callback`)の時点で済ませている。読み直して行を更新する(知らせは出さない)。読み直せなかったときも何も示さず、行は記録のままにする(次に開いたときの読み直しで追いつく)。
   const reading = await reread(dependencies);
-  if (reading.kind === "lost") return;
   finish(view, {
     account: reading.kind === "read" ? reading.account : null,
     failure: null,
@@ -135,7 +132,7 @@ async function handleReturn(
 async function refresh(dependencies: Dependencies, view: LinkGoogleView) {
   if (dependencies.connectivity.isOffline()) return;
   const reading = await reread(dependencies);
-  if (reading.kind === "read" && view.isMounted()) {
+  if (reading.kind === "read") {
     view.dispatch({ type: "read", account: reading.account });
   }
 }

@@ -13,8 +13,8 @@ import { createSession, type SessionReading } from "./session";
 
 const accepted: CallResult = { kind: "accepted" };
 
-// アカウント削除の手続きと、それが保持を取る実物のセッションを、境界(認証サービス、データベース、端末の消去、ページ遷移、時計、通信)の偽物で組む。
-// 認証サービスの偽物は、サインインの状態(state.status)を持ち、この端末のサインインを終えると未認証にする。
+// アカウント削除の手続きと、それが完了に使う実物のセッションを、境界(認証サービス、データベース、端末の消去、ページ遷移、時計、通信)の偽物で組む。
+// 認証サービスの偽物は、サインインの状態を持ち、この端末のサインインを終えると未認証にする。
 // 既定は、OTP確認が成功(利用者"user-1")、削除が成功、消去が成功。
 export function createDeleteAccountHarness({
   offline = false,
@@ -24,7 +24,6 @@ export function createDeleteAccountHarness({
   here?: string;
 } = {}) {
   const state: { status: SessionStatus } = { status: "authenticated" };
-  const listeners: Array<(change: SignInChange) => void> = [];
   const readingOf = (): SessionReading =>
     state.status === "authenticated"
       ? { status: "authenticated", userId: "user-1" }
@@ -52,19 +51,16 @@ export function createDeleteAccountHarness({
       state.status = "unauthenticated";
       return accepted;
     }),
-    subscribe: vi.fn((listener: (change: SignInChange) => void) => {
-      listeners.push(listener);
-      return () => {
-        listeners.splice(listeners.indexOf(listener), 1);
-      };
-    }),
+    subscribe: vi.fn((_listener: (change: SignInChange) => void) => () => {}),
   };
   const account = {
     delete: vi.fn(
       async (): Promise<AccountDeletionResult> => ({ kind: "deleted" }),
     ),
   };
+  // 操作の列の消去と、同期の消去。
   const eraser = { erase: vi.fn(async (_userId: string): Promise<void> => {}) };
+  const eraseOther = vi.fn((_userId: string) => {});
   const clock = createManualClock();
   const connectivity = createFakeConnectivity(offline);
   const page = {
@@ -83,7 +79,7 @@ export function createDeleteAccountHarness({
   const deleteAccount = createDeleteAccount({
     authenticator,
     account,
-    eraser,
+    erasure: { records: eraser.erase, others: [eraseOther] },
     session,
     clock,
     connectivity,
@@ -94,12 +90,9 @@ export function createDeleteAccountHarness({
     authenticator,
     account,
     eraser,
+    eraseOther,
     clock,
     connectivity,
     page,
-    state,
-    emit(change: SignInChange) {
-      for (const listener of [...listeners]) listener(change);
-    },
   };
 }

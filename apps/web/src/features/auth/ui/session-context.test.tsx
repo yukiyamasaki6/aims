@@ -9,7 +9,7 @@ describe("SessionProvider", () => {
     // Given
     const session: Session = {
       signOut: vi.fn(),
-      holdEnd: vi.fn(),
+      endDeleted: vi.fn(),
       watch: vi.fn(),
     };
     const wrapper = ({ children }: { children: ReactNode }) => (
@@ -27,7 +27,7 @@ describe("SessionProvider", () => {
     // Given
     const session: Session = {
       signOut: vi.fn(),
-      holdEnd: vi.fn(),
+      endDeleted: vi.fn(),
       watch: vi.fn(),
     };
 

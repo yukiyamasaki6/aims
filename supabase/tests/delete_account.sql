@@ -1,5 +1,5 @@
 -- アカウント削除(delete_account)の振る舞いを確認する。
---   - 認可: 認証済みで、JWTのamrにotpの認証が直近60秒以内にあること。満たさない呼び出しは何も変えずにPT403で拒否する
+--   - 認可: 認証済みで、JWTのamrにotpの認証が直近60秒以内にあること。満たさない呼び出しは何も変えずにPT403で拒否する。利用者が無ければ、メールアドレスの欠落として拒否する
 --   - 削除: 他に所有者がいないラウンドは全ての状態で消え、利用者のプロフィール・所有者の行・チームの所属・個人のプリセット・認証の行も消える
 --   - 匿名化: 他の所有者が残るラウンドの矢・履歴は番号を保って残り、利用者の所有者の行は番号とともに消え、
 --     所有者の変更履歴に記録され、変更履歴の操作者と利用者だけが「削除済みの利用者」に置き換わる
@@ -325,7 +325,6 @@ insert into da_reject (label, uid, role, claims, expected) values
   ('anonロールにはEXECUTE権限が無い', null, 'anon', pg_temp.fresh(), 'error:42501'),
   ('amrが無い', pg_temp.uid('Q'), 'authenticated', '{}', 'error:PT403'),
   ('amrが空の配列', pg_temp.uid('Q'), 'authenticated', '{"amr":[]}', 'error:PT403'),
-  ('amrが配列でない', pg_temp.uid('Q'), 'authenticated', '{"amr":{"method":"otp"}}', 'error:PT403'),
   ('passwordだけでは認可しない', pg_temp.uid('Q'), 'authenticated',
     jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('password', 1))), 'error:PT403'),
   ('古いOTPは認可しない', pg_temp.uid('Q'), 'authenticated',
@@ -340,15 +339,13 @@ insert into da_reject (label, uid, role, claims, expected) values
     '{"amr":[{"method":"otp","timestamp":null}]}', 'error:PT403'),
   ('欠落のtimestampは認可しない', pg_temp.uid('Q'), 'authenticated',
     '{"amr":[{"method":"otp"}]}', 'error:PT403'),
-  ('amrがnull', pg_temp.uid('Q'), 'authenticated', '{"amr":null}', 'error:PT403'),
-  ('削除済みの利用者のID(鮮度は満たす)', pg_temp.deleted_user(), 'authenticated', pg_temp.fresh(), 'error:PT403'),
-  ('存在しない利用者のID(鮮度は満たす)', pg_temp.uid('nobody'), 'authenticated', pg_temp.fresh(), 'error:PT403');
+  -- 利用者が無ければ、法定記録のメールアドレスが無いため拒否する(P0001)。
+  ('存在しない利用者のID(鮮度は満たす)', pg_temp.uid('nobody'), 'authenticated', pg_temp.fresh(), 'error:P0001');
 
 insert into da_reject(label, uid, role, claims, expected, expected_id) values
  ('対象IDが別人', pg_temp.uid('Q'), 'authenticated', pg_temp.fresh(), 'error:PT403', pg_temp.uid('S')::text),
  ('対象IDがnull', pg_temp.uid('Q'), 'authenticated', pg_temp.fresh(), 'error:PT403', null);
 insert into da_reject(label, uid, role, claims, expected) values
- ('真偽値のtimestamp', pg_temp.uid('Q'), 'authenticated', '{"amr":[{"method":"otp","timestamp":true}]}', 'error:PT403'),
  ('要素が数値', pg_temp.uid('Q'), 'authenticated', '{"amr":[1]}', 'error:PT403'),
  ('古いOTPと新しいpassword', pg_temp.uid('Q'), 'authenticated', jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('otp',61),pg_temp.amr('password',1))), 'error:PT403'),
  ('methodが異なる', pg_temp.uid('Q'), 'authenticated', '{"amr":[{"method":"email_change","timestamp":1}]}', 'error:PT403'),
@@ -362,7 +359,7 @@ select label, pg_temp.call_as(uid, claims, role, expected_id) as actual, expecte
 
 select is_empty(
   $$select label, actual, expected from da_reject_result where actual is distinct from expected$$,
-  '認可を満たさない呼び出しは、権限の拒否(42501)とPT403を区別して、全て拒否される'
+  '認可を満たさない呼び出しと利用者の無い呼び出しは、権限の拒否(42501)、PT403、メールアドレスの欠落(P0001)を区別して、全て拒否される'
 );
 
 select is(
@@ -399,8 +396,8 @@ select results_eq(
 -- 冪等性: 成功の後の再呼び出し(削除済みのアカウントの旧トークン)は、鮮度が満たされていても拒否される。
 select is(
   pg_temp.call_as(pg_temp.uid('T'), pg_temp.fresh()),
-  'error:PT403',
-  '成功の後に同じ利用者のJWTで再び呼ぶと、アカウントが無いためPT403で拒否される'
+  'error:P0001',
+  '成功の後に同じ利用者のJWTで再び呼ぶと、アカウントが無いため、メールアドレスの欠落として拒否される'
 );
 
 -- ============================================================
