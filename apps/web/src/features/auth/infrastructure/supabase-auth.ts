@@ -190,15 +190,13 @@ const CHANGE_EMAIL_REJECTION_KINDS = new Map<string, RejectionKind>([
   ["email_exists", "email_exists"],
 ]);
 
-type AuthServiceError = { name?: string; code?: string };
-
 // 認証サービスのエラー(通信の断を含む)を、失敗の種類に写す。
-// 通信の断はerror.codeの無いAuthRetryableFetchErrorになるため、コードより先に名前で見る。
+// 通信の断はerror.codeの無いAuthRetryableFetchErrorになるため、コードより先に見る。
 function toAuthFailure(
-  error: AuthServiceError,
+  error: AuthError,
   kinds: ReadonlyMap<string, RejectionKind>,
 ): AuthFailure {
-  if (error.name === "AuthRetryableFetchError") return UNREACHABLE;
+  if (isAuthRetryableFetchError(error)) return UNREACHABLE;
   const kind = error.code === undefined ? undefined : kinds.get(error.code);
   return { kind: kind ?? "other" };
 }

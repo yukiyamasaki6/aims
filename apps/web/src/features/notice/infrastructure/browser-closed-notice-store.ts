@@ -12,16 +12,7 @@ function storageOf(persistence: Notice["persistence"]): Storage {
 }
 
 function readIds(persistence: Notice["persistence"]): string[] {
-  try {
-    const value: unknown = JSON.parse(
-      storageOf(persistence).getItem(STORAGE_KEY) ?? "[]",
-    );
-    return Array.isArray(value)
-      ? value.filter((item): item is string => typeof item === "string")
-      : [];
-  } catch {
-    return [];
-  }
+  return JSON.parse(storageOf(persistence).getItem(STORAGE_KEY) ?? "[]");
 }
 
 export function createBrowserClosedNoticeStore(): ClosedNoticeStore {
@@ -30,15 +21,10 @@ export function createBrowserClosedNoticeStore(): ClosedNoticeStore {
       temporary: new Set(readIds("temporary")),
       permanent: new Set(readIds("permanent")),
     }),
-    add: (persistence, publishedAt) => {
-      try {
-        storageOf(persistence).setItem(
-          STORAGE_KEY,
-          JSON.stringify([...new Set([...readIds(persistence), publishedAt])]),
-        );
-      } catch {
-        // 保存できなくても、この画面の中では閉じたままにする。
-      }
-    },
+    add: (persistence, publishedAt) =>
+      storageOf(persistence).setItem(
+        STORAGE_KEY,
+        JSON.stringify([...new Set([...readIds(persistence), publishedAt])]),
+      ),
   };
 }

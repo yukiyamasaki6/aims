@@ -72,19 +72,12 @@ export function createDeleteAccountHarness({
     replace: vi.fn<(to: string) => void>(),
     reload: vi.fn<() => void>(),
   };
-  // 端末に記録された最後の利用者。
-  const recorded: { userId: string | null } = { userId: "user-1" };
   const session = createSession({
     clock,
     authenticator,
     pageReplace: page,
     recordUser: { isRecordUser: (userId: string) => userId === "user-1" },
-    identity: {
-      read: () => recorded.userId,
-      write: (userId: string | null) => {
-        recorded.userId = userId;
-      },
-    },
+    identity: { write: () => {} },
     connectivity,
   });
   const deleteAccount = createDeleteAccount({

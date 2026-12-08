@@ -17,7 +17,6 @@ import {
 } from "../domain/session-end-flow";
 import type { SignInChanges } from "./auth-changes";
 import { type CallResult, failureOf } from "./call-result";
-import type { IdentityReader } from "./identity-reader";
 import type { IdentityWriter } from "./local-identity";
 import type { PageReplace } from "./page-replace";
 
@@ -77,7 +76,7 @@ type Dependencies = {
   authenticator: SessionAuthenticator;
   pageReplace: PageReplace;
   recordUser: RecordUser;
-  identity: IdentityReader & IdentityWriter;
+  identity: IdentityWriter;
   clock: Clock;
   connectivity: Pick<Connectivity, "isOffline">;
 };
@@ -199,7 +198,7 @@ export function createSession({
   }
 
   // 記録の利用者と違う利用者のサインインは、今の文書を読み込み直す。
-  // 先に識別情報へ書いて読み戻し、一致しないとき(保存先が使えない環境)は、読み込み直しを繰り返さないために読み込み直さない。
+  // 読み込み直しの前に、識別情報へ書く。
   // 読み込み直しの指示は、1つの文書で1回にする。認証サービスのクライアント(auth-js)は起動時に`SIGNED_IN`と`INITIAL_SESSION`の両方を通知し、どちらもサインインとして届くためである。
   function reloadFor(userId: string) {
     const target = leave(
@@ -209,7 +208,6 @@ export function createSession({
     );
     if (target === null || reloadRequested) return;
     identity.write(userId);
-    if (identity.read() !== userId) return;
     reloadRequested = true;
     pageReplace.reload();
   }

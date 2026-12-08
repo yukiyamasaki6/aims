@@ -1,4 +1,4 @@
-import type { IntlConfig, IntlError } from "next-intl";
+import type { IntlConfig } from "next-intl";
 import { screenMessages } from "@/components/screen-messages";
 import { authMessages } from "@/features/auth/ui/auth-messages";
 import { introductionMessages } from "@/features/introduction/ui/introduction-messages";
@@ -33,13 +33,7 @@ declare module "next-intl" {
   }
 }
 
-// 見つからないとき、書式に失敗したときは、キーを利用者に出さず、空の文字列にする。
-// 開発時だけ、console.errorで知らせる。
 export const intlConfig = {
   locale,
   messages,
-  getMessageFallback: () => "",
-  onError: (error: IntlError) => {
-    if (process.env.NODE_ENV !== "production") console.error(error);
-  },
 } as const satisfies IntlConfig;

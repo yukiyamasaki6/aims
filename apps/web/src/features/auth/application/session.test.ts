@@ -33,8 +33,6 @@ function setup(
     offline?: boolean;
     check?: () => Promise<SessionStatus>;
     here?: string;
-    // 識別情報を保存できない環境(書いても読み戻せない)にする。
-    canStore?: boolean;
     clock?: Clock;
   } = {},
 ) {
@@ -67,13 +65,7 @@ function setup(
   const recordUser = {
     isRecordUser: vi.fn((userId: string) => userId === "user-1"),
   };
-  const stored: { userId: string | null } = { userId: null };
-  const identity = {
-    read: vi.fn(() => stored.userId),
-    write: vi.fn((userId: string | null) => {
-      if (options.canStore !== false) stored.userId = userId;
-    }),
-  };
+  const identity = { write: vi.fn() };
   const manualClock = createManualClock();
   const session = createSession({
     clock: options.clock ?? manualClock,
@@ -948,19 +940,6 @@ describe("セッション喪失の見張り", () => {
 
       // Then
       expect(page.reload).toHaveBeenCalledOnce();
-    });
-
-    it("識別情報を読み戻せない(保存できない環境)ときは、読み込み直さない", () => {
-      // Given
-      const { session, page, identity, emit } = setup({ canStore: false });
-      session.watch();
-
-      // When
-      emit({ kind: "signed-in", userId: "user-2", summary: null });
-
-      // Then
-      expect(identity.write).toHaveBeenCalledExactlyOnceWith("user-2");
-      expect(page.reload).not.toHaveBeenCalled();
     });
 
     it("識別情報の書き込みが例外を投げるときは、読み込み直さない", () => {

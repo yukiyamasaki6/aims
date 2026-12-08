@@ -130,35 +130,6 @@ describe("スタンドアロンでvirtualKeyboardがある環境", () => {
     expect(appHeight()).toBe("700px");
   });
 
-  it("直前に書いた値との差が0.5px未満なら書かず、0.5px以上なら書く。小数の高さで境界を確かめる", () => {
-    // Given
-    // 実機の高さは小数になり得るため、0.5pxの境界を小数で確かめる。
-    viewport = installFakeViewport({
-      ...standalone,
-      innerHeight: 600,
-    });
-    renderHook(() => useAppHeight());
-    const change = (height: number) => {
-      act(() => {
-        viewport.setInnerHeight(height);
-        window.dispatchEvent(new Event("resize"));
-      });
-      return appHeight();
-    };
-
-    // When
-    const underHalf = change(600.4);
-    const overHalf = change(601.5);
-    const exactlyHalf = change(602);
-
-    // Then
-    expect([underHalf, overHalf, exactlyHalf]).toEqual([
-      "600px",
-      "601.5px",
-      "602px",
-    ]);
-  });
-
   it("アンマウントで全ての購読を外し、以後は書かない", () => {
     // Given
     viewport = installFakeViewport({

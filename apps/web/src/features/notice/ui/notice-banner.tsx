@@ -39,14 +39,12 @@ function NoticeSection({
       >
         <NoticeText
           notice={notice}
-          scrollable
           bodyClassName="max-h-[5.625rem] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         />
       </div>
       <Button
         variant="outline"
         className="h-11 shrink-0 px-4"
-        aria-label={t(important ? "closeImportant" : "closeNormal")}
         onClick={onClose}
       >
         {t("closeLabel")}
@@ -75,16 +73,7 @@ export function NoticeBanner({
       : pickVisible(notices, closedKeysOf(notices, stored));
   const close = (notice: Notice) => {
     closedStore.add(notice.persistence, notice.publishedAt);
-    setStored((current) =>
-      current === null
-        ? current
-        : {
-            ...current,
-            [notice.persistence]: new Set(current[notice.persistence]).add(
-              notice.publishedAt,
-            ),
-          },
-    );
+    setStored(closedStore.read());
   };
   return (
     <div className="flex h-full flex-col">

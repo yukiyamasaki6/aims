@@ -377,7 +377,6 @@ export function RootClientEntry({ children }: { children: ReactNode }) {
   }, [app]);
   useEffect(() => app.swUpdate.start(), [app]);
 
-  // getMessageFallbackとonErrorは関数で、サーバーから渡せないため、クライアントのこの入口で設定を直接読み込む。
   return (
     <NextIntlClientProvider {...intlConfig}>
       <RoundWindowProvider roundWindow={app.roundWindow}>
