@@ -89,10 +89,7 @@ describe("useSettingsRoute", () => {
       expect(window.location.search).toBe(search);
       expect(pushState).toHaveBeenCalledTimes(1);
       expect(pushState).toHaveBeenCalledWith(
-        expect.objectContaining({
-          settingsDepth: 1,
-          settingsDocumentId: expect.stringMatching(/\S/),
-        }),
+        { settingsDepth: 1 },
         "",
         `${pathname}${search}${SETTINGS_ACCOUNT_HASH}`,
       );
@@ -333,23 +330,21 @@ describe("useSettingsRoute", () => {
       expect(window.location.pathname).toBe("/rounds");
     });
 
-    it("別の文書が積んだ履歴の項目は段数0として扱い、戻らずにハッシュを外す", async () => {
+    it("再読み込みの前に積んだ履歴の項目でも、その段数だけ戻って閉じる", () => {
       // Given
       window.history.replaceState(
-        { settingsDepth: 2, settingsDocumentId: "previous-document" },
+        { settingsDepth: 2 },
         "",
         SETTINGS_ACCOUNT_HASH,
       );
       const { result } = setup();
-      const go = vi.spyOn(window.history, "go");
+      const go = vi.spyOn(window.history, "go").mockImplementation(() => {});
 
       // When
       act(() => result.current.close());
 
       // Then
-      expect(go).not.toHaveBeenCalled();
-      expect(result.current.view).toBeNull();
-      expect(window.location.hash).toBe("");
+      expect(go).toHaveBeenCalledExactlyOnceWith(-2);
     });
   });
 

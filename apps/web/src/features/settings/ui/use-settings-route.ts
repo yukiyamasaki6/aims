@@ -29,14 +29,6 @@ export type SettingsRoute = {
 // 事前描画と水和では閉じている(枠は静的なため、開くのは水和の後)。
 const SERVER_HASH = "";
 
-// 文書の読み込みごとに作る識別子。再読み込みの後に、前の文書が積んだ項目の段数で戻りすぎないために、積んだ項目に記す。
-let documentId: string | null = null;
-
-function currentDocumentId(): string {
-  documentId ??= `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-  return documentId;
-}
-
 function urlWithHash(hash: string): string {
   return window.location.pathname + window.location.search + hash;
 }
@@ -95,18 +87,16 @@ function createSettingsHistory() {
   // 今の段数に1を足した項目を積む。今と同じハッシュへは積まない。
   function push(hash: string) {
     if (closing || window.location.hash === hash) return;
-    const id = currentDocumentId();
-    const depth = settingsDepthOf(window.history.state, id) + 1;
-    const state = settingsHistoryStateOf(depth, id);
+    const depth = settingsDepthOf(window.history.state) + 1;
+    const state = settingsHistoryStateOf(depth);
     window.history.pushState(state, "", urlWithHash(hash));
     store.notify();
   }
 
   // 履歴を増やさずに、ハッシュを書き換える。今の項目の段数は保つ。
   function replace(hash: string) {
-    const id = currentDocumentId();
-    const depth = settingsDepthOf(window.history.state, id);
-    const state = depth > 0 ? settingsHistoryStateOf(depth, id) : {};
+    const depth = settingsDepthOf(window.history.state);
+    const state = depth > 0 ? settingsHistoryStateOf(depth) : {};
     window.history.replaceState(state, "", urlWithHash(hash));
     store.notify();
   }
@@ -122,10 +112,10 @@ function createSettingsHistory() {
       if (isSettingsItemView(view)) return push(hash);
       if (!closing && window.location.hash !== hash) replace(hash);
     },
-    // 積んだ項目なら1つ戻って、下りる前の分類へ着く。この文書が積んでいない項目(読み込み時に開いた項目の画面)では、置き換えて分類「アカウント」へ移る。
+    // 積んだ項目なら1つ戻って、下りる前の分類へ着く。パネルが積んでいない項目(アドレス欄や読み込みで開いた項目の画面)では、置き換えて分類「アカウント」へ移る。
     back() {
       if (closing) return;
-      if (settingsDepthOf(window.history.state, currentDocumentId()) > 0) {
+      if (settingsDepthOf(window.history.state) > 0) {
         window.history.back();
         return;
       }
@@ -134,7 +124,7 @@ function createSettingsHistory() {
     // 今の段数だけ戻って起点へ着き、起点のハッシュが設定のハッシュなら外す(着いたときのpopstateで行う)。段数が0なら戻らずに外す。
     close() {
       if (closing) return;
-      const depth = settingsDepthOf(window.history.state, currentDocumentId());
+      const depth = settingsDepthOf(window.history.state);
       if (depth === 0) return removeHash();
       closing = true;
       window.history.go(-depth);

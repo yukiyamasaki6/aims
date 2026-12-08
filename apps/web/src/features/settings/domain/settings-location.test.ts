@@ -82,40 +82,26 @@ describe("settingsHashOf", () => {
 });
 
 describe("settingsDepthOf", () => {
-  const documentId = "doc-1";
+  it.each([1, 2, 7])("段数%sの状態から、その段数を読む", (depth) => {
+    // Given
+    const state = { settingsDepth: depth };
 
-  it.each([1, 2, 7])(
-    "今の文書が積んだ段数%sの状態から、その段数を読む",
-    (depth) => {
-      // Given
-      const state = { settingsDepth: depth, settingsDocumentId: documentId };
+    // When
+    const result = settingsDepthOf(state);
 
-      // When
-      const result = settingsDepthOf(state, documentId);
-
-      // Then
-      expect(result).toBe(depth);
-    },
-  );
+    // Then
+    expect(result).toBe(depth);
+  });
 
   it.each([
-    [
-      "文書の識別子が違う(前の文書が積んだ)",
-      {
-        settingsDepth: 2,
-        settingsDocumentId: "doc-0",
-      },
-    ],
     ["null", null],
     ["オブジェクトでない文字列", "state"],
-    ["識別子が無い", { settingsDepth: 2 }],
-    ["段数が0", { settingsDepth: 0, settingsDocumentId: documentId }],
-    ["段数が文字列", { settingsDepth: "2", settingsDocumentId: documentId }],
-    ["段数が無い", { settingsDocumentId: documentId }],
+    ["段数が文字列", { settingsDepth: "2" }],
+    ["段数が無い", {}],
   ])("%sの状態は、段数0として読む", (_name, state) => {
     // Given
     // When
-    const result = settingsDepthOf(state, documentId);
+    const result = settingsDepthOf(state);
 
     // Then
     expect(result).toBe(0);
@@ -123,26 +109,23 @@ describe("settingsDepthOf", () => {
 });
 
 describe("settingsHistoryStateOf", () => {
-  it("渡した段数と文書の識別子を持つ、読み戻せる状態を返す", () => {
+  it("渡した段数を持つ、読み戻せる状態を返す", () => {
     // Given
     // When
-    const state = settingsHistoryStateOf(3, "doc-1");
+    const state = settingsHistoryStateOf(3);
 
     // Then
-    expect(settingsDepthOf(state, "doc-1")).toBe(3);
+    expect(settingsDepthOf(state)).toBe(3);
   });
 
   it("Next.jsの内部の印を含まない状態を、呼ぶたびに新しく返す", () => {
     // Given
     // When
-    const first = settingsHistoryStateOf(1, "doc-1");
-    const second = settingsHistoryStateOf(1, "doc-1");
+    const first = settingsHistoryStateOf(1);
+    const second = settingsHistoryStateOf(1);
 
     // Then
-    expect(Object.keys(first).sort()).toEqual([
-      "settingsDepth",
-      "settingsDocumentId",
-    ]);
+    expect(Object.keys(first)).toEqual(["settingsDepth"]);
     expect(first).not.toBe(second);
   });
 });

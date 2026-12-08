@@ -75,6 +75,28 @@ test.describe("認証済み", () => {
       ).toBe("kept");
       expect(reloads).toEqual([]);
     });
+
+    test("項目の画面で再読み込みしてから閉じると、開く前の画面に戻り、ブラウザの戻るで設定は開かない", async ({
+      page,
+    }) => {
+      await openHomeThenSettings(page);
+      await settingsPanel(page)
+        .getByRole("link", { name: settingsText("emailChange"), exact: true })
+        .click();
+      await expect(page).toHaveURL(new RegExp(`${CHANGE_EMAIL_HASH}$`));
+      await page.reload();
+      await expect(settingsPanel(page)).toBeVisible();
+      await expect(
+        page.locator('[data-hydrated="true"]').first(),
+      ).toBeAttached();
+
+      await closeButton(page).click();
+      await expectClosedOnHome(page);
+      await page.goBack();
+
+      await expect(page).not.toHaveURL(/#settings/);
+      await expect(settingsPanel(page)).toHaveCount(0);
+    });
   });
 
   test.describe("中を使う", () => {
