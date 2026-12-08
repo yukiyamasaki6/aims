@@ -30,7 +30,7 @@ function setup(selected: Preset | null = null, mounted = { current: true }) {
 
 beforeEach(() => {
   startRound.mockReset();
-  startRound.mockResolvedValue({ status: "created", roundId: "r-1" });
+  startRound.mockResolvedValue(undefined);
 });
 
 describe("useStartRound", () => {
@@ -71,7 +71,7 @@ describe("useStartRound", () => {
       expect(isCurrent()).toBe(false);
     });
 
-    it("createdのとき、実行中を戻さない", async () => {
+    it("開始の後も、実行中を戻さない", async () => {
       // Given
       const { result } = setup();
 
@@ -81,53 +81,7 @@ describe("useStartRound", () => {
       });
 
       // Then
-      expect(result.current).toMatchObject({
-        submitting: true,
-        unauthenticated: false,
-      });
-    });
-
-    it("未認証のfailedのとき、unauthenticatedを立てて実行中を戻し、再び開始できる", async () => {
-      // Given
-      startRound.mockResolvedValueOnce({
-        status: "failed",
-        error: "unauthenticated",
-      });
-      const { result } = setup();
-      await act(async () => {
-        await result.current.handleStart();
-      });
-      const afterFailure = { ...result.current };
-
-      // When
-      await act(async () => {
-        await result.current.handleStart();
-      });
-
-      // Then
-      expect(afterFailure).toMatchObject({
-        submitting: false,
-        unauthenticated: true,
-      });
-      expect(result.current.unauthenticated).toBe(false);
-      expect(startRound).toHaveBeenCalledTimes(2);
-    });
-
-    it("画面が無くなって失敗(left)したとき、実行中を戻し、unauthenticatedを立てない", async () => {
-      // Given
-      startRound.mockResolvedValue({ status: "failed", error: "left" });
-      const { result } = setup();
-
-      // When
-      await act(async () => {
-        await result.current.handleStart();
-      });
-
-      // Then
-      expect(result.current).toMatchObject({
-        submitting: false,
-        unauthenticated: false,
-      });
+      expect(result.current.submitting).toBe(true);
     });
   });
 });

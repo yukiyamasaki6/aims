@@ -28,7 +28,7 @@ const people: HistoryPeople = {
 };
 const applied = { status: "ok", data: { applied: true } } as const;
 const ok: FetchResult<null> = { status: "ok", data: null };
-const failedFetch = { status: "error", reason: "failed" } as const;
+const failedFetch = { status: "error" } as const;
 
 type StoredGroups = Awaited<ReturnType<RoundRecordHub["readStored"]>>;
 

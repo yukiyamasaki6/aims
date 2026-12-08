@@ -202,7 +202,7 @@ describe("useFetchResult", () => {
     });
 
     it.each([
-      ["error", { status: "error", reason: "failed" }],
+      ["error", { status: "error" }],
       ["not-found", { status: "not-found" }],
       ["ok", { status: "ok", data: 1 }],
     ] satisfies [string, FetchResult<number>][])(
@@ -314,7 +314,6 @@ describe("useFetchResult", () => {
       await waitFor(() =>
         expect(result.current.view).toEqual({
           status: "error",
-          reason: "failed",
         }),
       );
     });

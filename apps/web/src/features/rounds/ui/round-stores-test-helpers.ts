@@ -137,9 +137,7 @@ export function createFakeRoundProcedures() {
       deleteRound: vi.fn().mockResolvedValue(undefined),
     },
     roundStart: {
-      startRound: vi
-        .fn()
-        .mockResolvedValue({ status: "created", roundId: "r-1" }),
+      startRound: vi.fn().mockResolvedValue(undefined),
     },
     roundExport: {
       // 既定は永遠に未解決の1個のPromiseを返す(理由は`fetchPresets`と同じ)。
@@ -169,10 +167,10 @@ export function createFakeRoundProcedures() {
       }),
     },
     presetSaving: {
-      savePreset: vi.fn().mockResolvedValue({ status: "saved" }),
+      savePreset: vi.fn().mockResolvedValue("saved"),
     },
     presetDeletion: {
-      deletePreset: vi.fn().mockResolvedValue({ status: "deleted" }),
+      deletePreset: vi.fn().mockResolvedValue("deleted"),
     },
     fetching: {
       // 既定は永遠に未解決の1個のPromiseを返す。呼び手の無い既定の関数がファイルごとの関数カバレッジ閾値(95%)を割るため、関数ではなく戻り値で指定する。

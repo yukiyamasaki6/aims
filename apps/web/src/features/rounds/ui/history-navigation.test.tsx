@@ -110,7 +110,6 @@ async function prepare(state = "成功", home = false) {
       }),
     },
     snapshots: { load: () => null, save: vi.fn(), update: vi.fn() },
-    clock: tab.clock,
   });
   const store = createRoundsListStore({
     hub: tab.hub,
@@ -170,7 +169,7 @@ async function waitForBody(state: string) {
     expect(await screen.findByText("午前練習")).toBeVisible();
   if (state === "通信失敗")
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      roundsText("fetchFailure.failed"),
+      roundsText("fetchFailed"),
     );
   if (state === "オフライン")
     expect(await screen.findByText(roundsText("fetchOffline"))).toBeVisible();

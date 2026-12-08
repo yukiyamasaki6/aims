@@ -1,4 +1,3 @@
-import type { Clock } from "@/lib/clock/contract/clock";
 import type { FetchResult } from "../domain/fetch-status";
 import type { HistoryPeople } from "../domain/history-people";
 import type { HistoryCondition } from "../domain/history-view-state";
@@ -89,18 +88,16 @@ function toDetail(round: ServerRound, userId: string): FetchedRoundDetail {
 export type RoundFetching = ReturnType<typeof createRoundFetching>;
 
 // ラウンドの取得の順序。的とプリセットを保存して返す、などを行う。
-// biome-ignore lint/complexity/noExcessiveLinesPerFunction: 取得ごとの手続きを依存(取得、問い合わせ、保存、時計)とともに閉じ込めるファクトリで、内側の関数は個々に上限内である。外へ分けると依存を引数で渡し回すことになり、責務は分かれず追いにくくなる。
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: 取得ごとの手続きを依存(取得、問い合わせ、保存)とともに閉じ込めるファクトリで、内側の関数は個々に上限内である。外へ分けると依存を引数で渡し回すことになり、責務は分かれず追いにくくなる。
 export function createRoundFetching(deps: {
   content: ContentFetcher;
   queries: RoundQueries;
   snapshots: ReferenceSnapshots;
-  clock: Clock;
 }) {
-  const { content, queries, snapshots, clock } = deps;
+  const { content, queries, snapshots } = deps;
 
   // プリセット（個人と公式）を取得する。取得できたら取得に使った利用者のキーへ最新で保存して返す。取得できないときは取得の結果をそのまま返す(保存済みは画面が先に見せる)。
   async function fetchPresets(): Promise<FetchResult<Presets>> {
-    const startedAt = clock.now();
     let queriedUserId = "";
     const result = await content.fetchContent((session) => {
       queriedUserId = session.userId;
@@ -108,7 +105,7 @@ export function createRoundFetching(deps: {
     });
     if (result.status !== "ok") return result;
     const data = presetsOf(result.data);
-    snapshots.save("presets", queriedUserId, data, startedAt);
+    snapshots.save("presets", queriedUserId, data);
     return { status: "ok", data };
   }
 
@@ -129,7 +126,6 @@ export function createRoundFetching(deps: {
 
   // 的の一覧を取得して端末へ保存する。ラウンドの取得とは独立で、画面が的を待つときに使う。
   async function fetchTargetFaces(): Promise<FetchResult<TargetFaceOption[]>> {
-    const startedAt = clock.now();
     let userId = "";
     const result = await content.fetchContent((session) => {
       userId = session.userId;
@@ -137,7 +133,7 @@ export function createRoundFetching(deps: {
     });
     if (result.status !== "ok") return result;
     const faces = orderTargetFaces(result.data);
-    snapshots.save("target-faces", userId, faces, startedAt);
+    snapshots.save("target-faces", userId, faces);
     return { status: "ok", data: faces };
   }
 
@@ -146,7 +142,6 @@ export function createRoundFetching(deps: {
   async function fetchRoundDetails(
     roundIds: readonly string[],
   ): Promise<FetchResult<FetchedRoundDetails>> {
-    const startedAt = clock.now();
     let userId = "";
     const result = await content.fetchContent<RoundDetailsData>((session) => {
       userId = session.userId;
@@ -154,7 +149,7 @@ export function createRoundFetching(deps: {
     });
     if (result.status !== "ok") return result;
     const faces = orderTargetFaces(result.data.targetFaces);
-    snapshots.save("target-faces", userId, faces, startedAt);
+    snapshots.save("target-faces", userId, faces);
     const rounds = new Map<string, FetchedRoundDetail>();
     for (const round of result.data.rounds) {
       rounds.set(round.id, toDetail(round, userId));

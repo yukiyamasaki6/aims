@@ -97,7 +97,7 @@ describe("FetchState", () => {
       // When
       render(
         <FetchState
-          view={{ status: "error", reason: "failed" }}
+          view={{ status: "error" }}
           onRetry={vi.fn()}
           loading={null}
         />,
@@ -106,7 +106,7 @@ describe("FetchState", () => {
 
       // Then
       expect(screen.getByRole("alert")).toHaveTextContent(
-        roundsText("fetchFailure.failed"),
+        roundsText("fetchFailed"),
       );
       expect(
         screen.getByRole("button", { name: roundsText("fetchRetry") }),
@@ -118,7 +118,7 @@ describe("FetchState", () => {
       const onRetry = vi.fn();
       render(
         <FetchState
-          view={{ status: "error", reason: "failed" }}
+          view={{ status: "error" }}
           onRetry={onRetry}
           loading={null}
         />,

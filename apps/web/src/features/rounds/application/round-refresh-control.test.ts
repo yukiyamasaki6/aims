@@ -125,10 +125,7 @@ describe("refreshNeeds", () => {
       await tab.hub.append(stream, roundUpdated({ eventId: "d" }));
       tab.hub.applySendResults(stream, ["d"], [unfitResult]);
       tab.fake.setReady("r-1");
-      const detailFetch = Promise.withResolvers<{
-        status: "error";
-        reason: "failed";
-      }>();
+      const detailFetch = Promise.withResolvers<{ status: "error" }>();
       tab.fetching.fetchRoundDetail.mockReturnValueOnce(detailFetch.promise);
       const before = tab.control.refreshNeeds().rounds;
       const refreshing = tab.control.refreshRound("r-1");
@@ -153,7 +150,7 @@ describe("refreshNeeds", () => {
       const { control, detailFetch, refreshing } = await withDivergedMark();
 
       // When
-      detailFetch.resolve({ status: "error", reason: "failed" });
+      detailFetch.resolve({ status: "error" });
       await refreshing;
 
       // Then

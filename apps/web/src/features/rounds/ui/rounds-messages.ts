@@ -1,5 +1,4 @@
 import type { DistanceConfigError } from "../domain/distance-config";
-import type { FetchFailure, SignInFailure } from "../domain/fetch-status";
 import type {
   HistoryDistanceError,
   HistoryRangeError,
@@ -10,13 +9,7 @@ import type { BowTypeOption, FormatOption } from "../domain/round-constants";
 import { NAME_MAX_LENGTH } from "../domain/round-constants";
 import type { RoundMemberFailure } from "../domain/round-members";
 import type { PlacementOption } from "../domain/target-face";
-import type { PresetDeleteFailure } from "../domain/write-result";
 import type { PresetDialogError } from "./save-preset-dialog-state";
-
-// サインインが必要なときの文言。取得、開始、プリセットの保存と削除が共有する。
-const signInFailureText = {
-  unauthenticated: "サインインが必要です。",
-} as const satisfies Record<SignInFailure, string>;
 
 // roundsの画面の文言(名前空間: rounds)。結果の種類ごとの文言は、種類の値をキーにした入れ子の表に置く。
 export const roundsMessages = {
@@ -30,10 +23,7 @@ export const roundsMessages = {
     fetchLoading: "読み込み中",
     fetchOffline: "ネットワークに接続されていません",
     fetchRetry: "再試行",
-    fetchFailure: {
-      unauthenticated: signInFailureText.unauthenticated,
-      failed: "読み込みに失敗しました。",
-    } satisfies Record<FetchFailure, string>,
+    fetchFailed: "読み込みに失敗しました。",
     // ホームと履歴
     homeTitle: "ホーム",
     historyTitle: "点数一覧",
@@ -175,21 +165,16 @@ export const roundsMessages = {
     startNotice: "種別・弓種・距離は開始後に変更可能です。",
     startWithPreset: "「{name}」で開始",
     startWithoutPreset: "プリセット無しで開始",
-    roundStartUnauthenticated: signInFailureText.unauthenticated,
     presetPersonal: "個人プリセット",
     presetPersonalEmpty: "プリセットとして保存すると、ここに表示されます。",
     presetGlobal: "公式プリセット",
     presetMenuLabel: "「{name}」のメニュー",
     presetDeleteConfirm: "「{name}」を削除しますか？",
-    presetDeleteFailure: {
-      ...signInFailureText,
-      deleteFailed: "削除に失敗しました。",
-    } satisfies Record<PresetDeleteFailure, string>,
+    presetDeleteFailed: "削除に失敗しました。",
     presetSaveTriggerShort: "プリセット",
     presetSaveConfirm: "プリセットを保存",
     presetName: "プリセット名",
     presetSaveFailure: {
-      ...signInFailureText,
       saveFailed: "保存に失敗しました。",
       noDistances: "距離がないため、プリセットとして保存できません。",
       nameTooLong: `プリセット名は${NAME_MAX_LENGTH}文字以内で入力してください。`,

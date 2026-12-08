@@ -41,7 +41,6 @@ function input(overrides: Partial<OpeningInput> = {}): OpeningInput {
 const offline: FetchResult<never> = { status: "offline" };
 const failedFetch: FetchResult<never> = {
   status: "error",
-  reason: "unauthenticated",
 };
 
 describe("roundOpening", () => {
@@ -188,7 +187,7 @@ describe("roundOpening", () => {
     // Then
     expect(pending).toEqual({ status: "loading" });
     expect(offlineView).toEqual({ status: "offline" });
-    expect(errorView).toEqual({ status: "error", reason: "unauthenticated" });
+    expect(errorView).toEqual({ status: "error" });
     expect(okNoRecord).toEqual({ status: "loading" });
     expect(notFoundNoRecord).toEqual({ status: "loading" });
   });
@@ -216,7 +215,7 @@ describe("roundOpening", () => {
     // Then
     expect(pending).toEqual({ status: "loading" });
     expect(offlineView).toEqual({ status: "offline" });
-    expect(errorView).toEqual({ status: "error", reason: "unauthenticated" });
+    expect(errorView).toEqual({ status: "error" });
     expect(savedButNotRead).toEqual({ status: "loading" });
   });
 });

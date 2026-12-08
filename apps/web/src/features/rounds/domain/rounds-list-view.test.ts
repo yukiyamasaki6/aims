@@ -303,7 +303,7 @@ describe("historyView", () => {
   it.each([
     ["loading", { status: "loading" }],
     ["offline", { status: "offline" }],
-    ["error", { status: "error", reason: "failed" }],
+    ["error", { status: "error" }],
   ] as const)(
     "取得が%sなら、ラウンドを出さず取得の状態だけを返す",
     (_name, fetchView) => {

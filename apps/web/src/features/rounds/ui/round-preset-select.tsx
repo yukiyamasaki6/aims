@@ -10,7 +10,6 @@ import { useMountedRef } from "@/hooks/use-mounted-ref";
 import { withSaved } from "../domain/fetch-status";
 import type { Preset, Presets } from "../domain/preset";
 import { presetListView } from "../domain/preset-list-view";
-import type { PresetDeleteFailure } from "../domain/write-result";
 import { BackLink } from "./back-link";
 import { FetchState } from "./fetch-state";
 import { PresetListSkeleton, PresetSections } from "./preset-list";
@@ -39,10 +38,7 @@ export function RoundPresetSelect() {
     global: globalPresets,
     selected: selectedPreset,
   } = presetListView(view, removedIds, selectedId);
-  const { unauthenticated, submitting, handleStart } = useStartRound(
-    selectedPreset,
-    mountedRef,
-  );
+  const { submitting, handleStart } = useStartRound(selectedPreset, mountedRef);
 
   function toggleSelect(id: string) {
     setSelectedId((prev) => (prev === id ? null : id));
@@ -73,7 +69,6 @@ export function RoundPresetSelect() {
         </div>
 
         <StartBar
-          unauthenticated={unauthenticated}
           submitting={submitting}
           selectedPreset={selectedPreset}
           onStart={handleStart}
@@ -98,12 +93,10 @@ function NewRoundFrame({ children }: { children: ReactNode }) {
 }
 
 function StartBar({
-  unauthenticated,
   submitting,
   selectedPreset,
   onStart,
 }: {
-  unauthenticated: boolean;
   submitting: boolean;
   selectedPreset: Preset | null;
   onStart: () => void;
@@ -112,11 +105,6 @@ function StartBar({
   return (
     <div className="border-t bg-card shadow-lg">
       <div className="mx-auto flex w-full max-w-xl flex-col gap-2 p-4">
-        {unauthenticated && (
-          <p className="text-destructive text-sm">
-            {t("roundStartUnauthenticated")}
-          </p>
-        )}
         <p className="text-center font-medium text-sm">{t("startNotice")}</p>
         <BusyButton
           type="button"
@@ -138,13 +126,13 @@ function DeletePresetDialog({
   onClose,
   onConfirm,
   busy,
-  error,
+  failed,
 }: {
   preset: Preset | null;
   onClose: () => void;
   onConfirm: () => void;
   busy: boolean;
-  error: PresetDeleteFailure | null;
+  failed: boolean;
 }) {
   const t = useTranslations("rounds");
   return (
@@ -156,7 +144,7 @@ function DeletePresetDialog({
       description={t("presetDeleteConfirm", { name: preset?.name ?? "" })}
       onConfirm={onConfirm}
       busy={busy}
-      error={error && t(`presetDeleteFailure.${error}`)}
+      error={failed ? t("presetDeleteFailed") : null}
     />
   );
 }

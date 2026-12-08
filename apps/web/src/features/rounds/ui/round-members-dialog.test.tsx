@@ -626,7 +626,7 @@ describe("RoundMembersDialog", () => {
 
   describe("失敗", () => {
     const failedWrite: RoundMemberOutcome = {
-      write: { status: "error", reason: "failed" },
+      write: { status: "error" },
       refresh: { status: "ok", data: null },
     };
 

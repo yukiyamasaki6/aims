@@ -30,7 +30,7 @@ export type RoundExport = {
 
 type Fetching = Pick<RoundFetching, "fetchExportPage" | "fetchTargetFaces">;
 
-const failed = { status: "error", reason: "failed" } as const;
+const failed = { status: "error" } as const;
 
 // 受け取った項目を端末の状態で除き、1回分ごとのCSVの断片にする。項目と行は持ち続けない。
 function createCsvParts(

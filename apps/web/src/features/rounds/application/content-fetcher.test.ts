@@ -98,7 +98,7 @@ describe("fetchContent", () => {
       const result = await fetcher.fetchContent(run);
 
       // Then
-      expect(result).toEqual({ status: "error", reason: "failed" });
+      expect(result).toEqual({ status: "error" });
     });
 
     it("同じ取得器で続けて取得すると、取得のたびにサインインしている利用者を読み直す", async () => {
@@ -136,7 +136,7 @@ describe("fetchContent", () => {
       expect(run).not.toHaveBeenCalled();
     });
 
-    it("未認証のとき、クエリを実行せず、約束の文言のerrorにする", async () => {
+    it("未認証のとき、クエリを実行せず、通常の失敗と同じerrorにする", async () => {
       // Given
       const { fetcher } = setup({ readings: [unauthenticated] });
       const run = vi.fn(async () => okResponse);
@@ -147,12 +147,11 @@ describe("fetchContent", () => {
       // Then
       expect(result).toEqual({
         status: "error",
-        reason: "unauthenticated",
       });
       expect(run).not.toHaveBeenCalled();
     });
 
-    it("続けて取得し、2回目に未認証になると、2回目はクエリを実行せずサインインが必要なerrorにする", async () => {
+    it("続けて取得し、2回目に未認証になると、2回目はクエリを実行せずerrorにする", async () => {
       // Given
       const { fetcher } = setup({ readings: [authenticated, unauthenticated] });
       const run = vi.fn(async () => okResponse);
@@ -165,7 +164,6 @@ describe("fetchContent", () => {
       expect(first).toEqual({ status: "ok", data: { id: "a" } });
       expect(second).toEqual({
         status: "error",
-        reason: "unauthenticated",
       });
       expect(run).toHaveBeenCalledTimes(1);
     });
@@ -179,11 +177,11 @@ describe("fetchContent", () => {
       const result = await fetcher.fetchContent(run);
 
       // Then
-      expect(result).toEqual({ status: "error", reason: "failed" });
+      expect(result).toEqual({ status: "error" });
       expect(run).not.toHaveBeenCalled();
     });
 
-    it("クエリがauth-rejectedで返り、更新で未認証と分かると、サインインが必要なerrorにする", async () => {
+    it("クエリがauth-rejectedで返り、更新で未認証と分かると、errorにする", async () => {
       // Given
       const { fetcher } = setup({ readings: [authenticated, unauthenticated] });
       const run = vi.fn(async () => authRejected);
@@ -194,7 +192,6 @@ describe("fetchContent", () => {
       // Then
       expect(result).toEqual({
         status: "error",
-        reason: "unauthenticated",
       });
       expect(run).toHaveBeenCalledTimes(1);
     });
@@ -210,7 +207,7 @@ describe("fetchContent", () => {
       const result = await fetcher.fetchContent(run);
 
       // Then
-      expect(result).toEqual({ status: "error", reason: "failed" });
+      expect(result).toEqual({ status: "error" });
       expect(run).toHaveBeenCalledTimes(1);
     });
 
@@ -223,7 +220,7 @@ describe("fetchContent", () => {
       const result = await fetcher.fetchContent(run);
 
       // Then
-      expect(result).toEqual({ status: "error", reason: "failed" });
+      expect(result).toEqual({ status: "error" });
       expect(run).toHaveBeenCalledTimes(2);
       expect(read).toHaveBeenCalledTimes(2);
     });
@@ -240,7 +237,7 @@ describe("fetchContent", () => {
       const result = await fetcher.fetchContent(run);
 
       // Then
-      expect(result).toEqual({ status: "error", reason: "failed" });
+      expect(result).toEqual({ status: "error" });
     });
 
     it("サインインの読み取りの待機中に切断になっても、読み取りを待ち続け、打ち切りでofflineにする", async () => {
@@ -276,7 +273,6 @@ describe("fetchContent", () => {
       // Then
       await expect(pending).resolves.toEqual({
         status: "error",
-        reason: "failed",
       });
     });
 
@@ -294,7 +290,6 @@ describe("fetchContent", () => {
       expect(early).toBe("running");
       await expect(pending).resolves.toEqual({
         status: "error",
-        reason: "failed",
       });
     });
 
@@ -372,7 +367,7 @@ describe("fetchContent", () => {
       const result = await fetcher.fetchContent(run);
 
       // Then
-      expect(result).toEqual({ status: "error", reason: "failed" });
+      expect(result).toEqual({ status: "error" });
     });
 
     it("時間内に終われば、時間切れの登録を残さない", async () => {
@@ -398,7 +393,7 @@ describe("fetchContent", () => {
       const result = await fetcher.fetchContent(run);
 
       // Then
-      expect(result).toEqual({ status: "error", reason: "failed" });
+      expect(result).toEqual({ status: "error" });
     });
   });
 
@@ -427,7 +422,6 @@ describe("fetchContent", () => {
       // Then
       await expect(pending).resolves.toEqual({
         status: "error",
-        reason: "failed",
       });
     });
 

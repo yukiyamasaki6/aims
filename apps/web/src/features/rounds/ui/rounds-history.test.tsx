@@ -912,9 +912,7 @@ describe("RoundsHistory", () => {
         // When
         await act(async () =>
           pending.resolve(
-            status === "ok"
-              ? { status, data: loaded(varied) }
-              : { status, reason: "failed" },
+            status === "ok" ? { status, data: loaded(varied) } : { status },
           ),
         );
 
@@ -936,7 +934,6 @@ describe("RoundsHistory", () => {
       // Given
       fake.store.loadList.mockResolvedValue({
         status: "error",
-        reason: "failed",
       });
       renderHistory();
       const user = userEvent.setup();
@@ -4508,7 +4505,7 @@ describe("RoundsHistory", () => {
     });
 
     it.each([
-      ["取得の失敗", { status: "error", reason: "failed" }],
+      ["取得の失敗", { status: "error" }],
       ["0件", { status: "ok", data: loaded([]) }],
       ["オフライン", { status: "offline" }],
     ])(
@@ -4561,7 +4558,6 @@ describe("RoundsHistory", () => {
       // Given
       fake.store.loadList.mockResolvedValue({
         status: "error",
-        reason: "failed",
       });
 
       // When
@@ -4569,7 +4565,7 @@ describe("RoundsHistory", () => {
 
       // Then
       expect(await screen.findByRole("alert")).toHaveTextContent(
-        roundsText("fetchFailure.failed"),
+        roundsText("fetchFailed"),
       );
       expect(screen.queryByRole("listitem")).toBeNull();
       expect(screen.queryByText(roundsText("historyEmpty"))).toBeNull();
@@ -4719,7 +4715,6 @@ describe("RoundsHistory", () => {
       // Given
       fake.store.loadList.mockResolvedValue({
         status: "error",
-        reason: "failed",
       });
       renderHistory();
       await screen.findByRole("alert");
@@ -5085,10 +5080,7 @@ describe("RoundsHistory", () => {
 
     it.each([
       ["取得の前", () => new Promise<never>(() => {})],
-      [
-        "取得の失敗の後",
-        () => Promise.resolve({ status: "error", reason: "failed" }),
-      ],
+      ["取得の失敗の後", () => Promise.resolve({ status: "error" })],
     ])(
       "選択肢の%sは、「チーム」「ユーザー」の欄を出さない",
       async (_when, result) => {

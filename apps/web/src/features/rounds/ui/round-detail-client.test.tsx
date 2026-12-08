@@ -137,7 +137,7 @@ describe("RoundDetailClient", () => {
       ["取得中", { status: "loading" }],
       ["見つからない", { status: "not-found" }],
       ["オフライン", { status: "offline" }],
-      ["エラー", { status: "error", reason: "failed" }],
+      ["エラー", { status: "error" }],
     ] as const)(
       "%sでは、戻るのリンクだけがヘッダーにあり、ラウンド名・プリセット保存・ラウンドのメニューは出ない",
       (_name, view) => {

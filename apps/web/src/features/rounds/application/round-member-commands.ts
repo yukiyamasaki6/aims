@@ -77,7 +77,7 @@ const REFUSED_UNSENT: RoundMemberOutcome = {
 
 // 端末の保存を読めず送信待ちの有無を確かめられないため、抜けるを呼び出さなかった結果。
 const FAILED_UNREADABLE: RoundMemberOutcome = {
-  write: { status: "error", reason: "failed" },
+  write: { status: "error" },
   refresh: null,
 };
 
@@ -95,7 +95,7 @@ async function hasUnsent(hub: Deps["hub"], roundId: string): Promise<boolean> {
 function refresh(deps: Deps, roundId: string): Promise<FetchResult<null>> {
   return deps.refreshing
     .refreshRound(roundId)
-    .catch(() => ({ status: "error", reason: "failed" }));
+    .catch(() => ({ status: "error" }));
 }
 
 // 通信できない場合を除き、失敗でも端末のベースを取り直し(時間切れでも効いた可能性がある)、完了を待って返す。

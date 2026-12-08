@@ -1,15 +1,10 @@
 import type { QueryOutcome } from "./query-outcome";
 
-// 保存・削除・開始・取得の失敗の種類が共有する、サインインの確認の失敗。unauthenticated: サインインが必要。確かめられない(不明)ときは失敗にしない。
-export type SignInFailure = "unauthenticated";
-// 取得の失敗の種類。unauthenticated: サインインが必要。failed: それ以外。
-export type FetchFailure = "unauthenticated" | "failed";
-
 export type FetchResult<T> =
   | { status: "ok"; data: T }
   | { status: "not-found" }
   | { status: "offline" }
-  | { status: "error"; reason: FetchFailure };
+  | { status: "error" };
 
 // loadingは画面の状態で、取得関数は返さない。
 export type FetchView<T> = { status: "loading" } | FetchResult<T>;
@@ -27,7 +22,7 @@ export function withSaved<T>(
 // 復帰のonlineイベントで再取得できるようにする。それ以外は原因を断定せずerrorにする。
 export function commFailure<T>(offline: boolean): FetchResult<T> {
   if (offline) return { status: "offline" };
-  return { status: "error", reason: "failed" };
+  return { status: "error" };
 }
 
 // 問い合わせの結果の種類を、利用者向けの結果へ対応させる。失敗の種類を付けるのはここだけ。
@@ -46,6 +41,6 @@ export function fetchResultOf<T>(
       return commFailure(offline);
     case "auth-rejected":
     case "failed":
-      return { status: "error", reason: "failed" };
+      return { status: "error" };
   }
 }

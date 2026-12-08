@@ -107,7 +107,7 @@ describe("presetListView", () => {
   it.each<[string, FetchView<Presets>]>([
     ["取得中", { status: "loading" }],
     ["オフライン", { status: "offline" }],
-    ["取得エラー", { status: "error", reason: "failed" }],
+    ["取得エラー", { status: "error" }],
   ])(
     "%sのときは、個人と公式は空でselectedはnullになる",
     (_label, notLoaded) => {

@@ -136,6 +136,26 @@ describe("presetToSave", () => {
         error: "nameTooLong",
       });
     });
+
+    it("絵文字はDBと同じく1文字と数え、50文字は有効で、51文字は無効にする", () => {
+      // Given
+      const within = "🏹".repeat(50);
+      const over = "🏹".repeat(51);
+
+      // When
+      const withinResult = presetToSave(within, source);
+      const overResult = presetToSave(over, source);
+
+      // Then
+      expect(withinResult).toMatchObject({
+        type: "valid",
+        preset: { name: within },
+      });
+      expect(overResult).toEqual({
+        type: "invalid",
+        error: "nameTooLong",
+      });
+    });
   });
 
   describe("名前が空白のみの場合", () => {

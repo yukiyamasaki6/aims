@@ -170,8 +170,8 @@ beforeEach(() => {
   loadPresets = fake.fetching.fetchPresets;
   startRound = fake.roundStart.startRound;
   deletePreset = fake.presetDeletion.deletePreset;
-  startRound.mockResolvedValue({ status: "created", roundId: "new-round-id" });
-  deletePreset.mockResolvedValue({ status: "deleted" });
+  startRound.mockResolvedValue(undefined);
+  deletePreset.mockResolvedValue("deleted");
 });
 
 describe("RoundPresetSelect", () => {
@@ -282,7 +282,7 @@ describe("RoundPresetSelect", () => {
 
     it("取得がエラーの場合も、開始ボタンを押すとラウンドの開始を依頼する", async () => {
       // Given
-      fetchResolves({ status: "error", reason: "failed" });
+      fetchResolves({ status: "error" });
       const user = userEvent.setup();
       render(<RoundPresetSelect />);
       await screen.findByRole("alert");
@@ -404,7 +404,7 @@ describe("RoundPresetSelect", () => {
     it("取得が失敗しても保存済みの一覧が残り、エラーも再試行の操作も出さない", async () => {
       // Given
       fake.fetching.savedPresets.mockReturnValue(saved);
-      fetchResolves({ status: "error", reason: "failed" });
+      fetchResolves({ status: "error" });
 
       // When
       render(<RoundPresetSelect />);
@@ -702,10 +702,7 @@ describe("RoundPresetSelect", () => {
     describe("送信中に再度押した場合", () => {
       it("開始中に開始ボタンを再度押しても、開始を1回だけ行う", async () => {
         // Given
-        const deferred = createDeferred<{
-          status: "created";
-          roundId: string;
-        }>();
+        const deferred = createDeferred<void>();
         startRound.mockReturnValue(deferred.promise);
         const user = userEvent.setup();
         await renderSelect([], []);
@@ -742,10 +739,7 @@ describe("RoundPresetSelect", () => {
 
       it("開始が完了した後も、開始ボタンを押せない表示のままにする", async () => {
         // Given
-        const deferred = createDeferred<{
-          status: "created";
-          roundId: string;
-        }>();
+        const deferred = createDeferred<void>();
         startRound.mockReturnValue(deferred.promise);
         const user = userEvent.setup();
         await renderSelect([], []);
@@ -759,41 +753,12 @@ describe("RoundPresetSelect", () => {
         await user.click(button);
 
         // When
-        deferred.resolve({ status: "created", roundId: "new-round-id" });
+        deferred.resolve();
 
         await flushMacrotask();
 
         // Then
         expect(button).toBeDisabled();
-      });
-    });
-
-    describe("開始できなかった場合", () => {
-      it("エラーを表示し、開始ボタンを再度押せる表示に戻す", async () => {
-        // Given
-        startRound.mockResolvedValue({
-          status: "failed",
-          error: "unauthenticated",
-        });
-        const user = userEvent.setup();
-        await renderSelect([], []);
-
-        // When
-        await user.click(
-          screen.getByRole("button", {
-            name: roundsText("startWithoutPreset"),
-          }),
-        );
-
-        // Then
-        expect(
-          await screen.findByText(roundsText("roundStartUnauthenticated")),
-        ).toBeInTheDocument();
-        expect(
-          screen.getByRole("button", {
-            name: roundsText("startWithoutPreset"),
-          }),
-        ).toBeEnabled();
       });
     });
   });
@@ -871,10 +836,7 @@ describe("RoundPresetSelect", () => {
     describe("削除に失敗した場合", () => {
       it("エラーを表示し、一覧から取り除かない", async () => {
         // Given
-        deletePreset.mockResolvedValue({
-          status: "failed",
-          error: "deleteFailed",
-        });
+        deletePreset.mockResolvedValue("failed");
         const user = userEvent.setup();
         await renderSelect([personalPreset], []);
         await openDeleteDialog(user, "個人練習セット");
@@ -884,9 +846,7 @@ describe("RoundPresetSelect", () => {
 
         // Then
         expect(
-          await screen.findByText(
-            roundsText("presetDeleteFailure.deleteFailed"),
-          ),
+          await screen.findByText(roundsText("presetDeleteFailed")),
         ).toBeInTheDocument();
         expect(screen.getByText("個人練習セット")).toBeInTheDocument();
       });

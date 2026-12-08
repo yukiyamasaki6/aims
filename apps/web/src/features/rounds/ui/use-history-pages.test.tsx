@@ -588,14 +588,13 @@ describe("useHistoryPages", () => {
       // Then
       expect(result.current.view).toEqual({
         status: "error",
-        reason: "failed",
       });
     });
 
     it("再試行すると、表示を取得中にして先頭から取得し直す", async () => {
       // Given
       const { result, loadList } = setup(undefined, {
-        loads: [{ status: "error", reason: "failed" }, ok(page(["a"]))],
+        loads: [{ status: "error" }, ok(page(["a"]))],
       });
       await waitFor(() => expect(result.current.view.status).toBe("error"));
 
@@ -635,7 +634,7 @@ describe("useHistoryPages", () => {
       // Given
       const { result, loadList, procedures } = setup(undefined, {
         offline: true,
-        loads: [{ status: "error", reason: "failed" }, ok(page(["a"]))],
+        loads: [{ status: "error" }, ok(page(["a"]))],
       });
       await waitFor(() => expect(result.current.view.status).toBe("error"));
 
@@ -800,7 +799,7 @@ describe("useHistoryPages", () => {
 
     it.each([
       ["オフライン", { status: "offline" }],
-      ["エラー", { status: "error", reason: "failed" }],
+      ["エラー", { status: "error" }],
     ] as const)(
       "続きの取得が%sで失敗すると、表示済みを残して自動の取得を止める",
       async (_name, failure) => {
@@ -876,7 +875,6 @@ describe("useHistoryPages", () => {
       // Then
       expect(result.current.more).toEqual({
         status: "error",
-        reason: "failed",
       });
     });
 
@@ -972,7 +970,7 @@ describe("useHistoryPages", () => {
     });
 
     it.each([
-      ["エラー", { status: "error", reason: "failed" }],
+      ["エラー", { status: "error" }],
       ["オフライン", { status: "offline" }],
     ] as const)(
       "先頭のページが%sのまま離れると、記憶を消す",
@@ -1345,7 +1343,6 @@ describe("useHistoryPages: 「ユーザー名」の選択肢", () => {
   const first = ok(page(["a"]));
   const failedPeople: FetchResult<HistoryPeople> = {
     status: "error",
-    reason: "failed",
   };
 
   // 先頭のページを取得する場面。`arrange`はその直前までを整え、返した操作で取得が始まる。
@@ -1398,7 +1395,7 @@ describe("useHistoryPages: 「ユーザー名」の選択肢", () => {
         const deferred = Promise.withResolvers<FetchResult<HistoryPeople>>();
         const rig = setupPeople({
           people: [okPeople(), deferred.promise],
-          loads: [{ status: "error", reason: "failed" }],
+          loads: [{ status: "error" }],
         });
         await act(async () => {});
         await act(async () => rig.result.current.retry());
@@ -1464,11 +1461,8 @@ describe("useHistoryPages: 「ユーザー名」の選択肢", () => {
 
   it.each([
     ["オフライン", { status: "offline" }],
-    ["失敗", { status: "error", reason: "failed" }],
-    [
-      "サインインの必要による拒否",
-      { status: "error", reason: "unauthenticated" },
-    ],
+    ["失敗", { status: "error" }],
+    ["サインインの必要による拒否", { status: "error" }],
   ] as [string, FetchResult<HistoryPeople>][])(
     "選択肢の取得が%sなら、先頭のページの失敗と同じ状態にし、ページを取得しない",
     async (_name, result) => {

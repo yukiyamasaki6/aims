@@ -3,7 +3,7 @@
 import { Popover } from "@base-ui/react/popover";
 import { useTranslations } from "next-intl";
 import { type Dispatch, type SetStateAction, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { BusyButton } from "@/components/ui/busy-button";
 import { Input } from "@/components/ui/input";
 import { generatePresetName } from "../domain/preset-save";
 import { compareDistancePosition } from "../domain/scorecard-scoring";
@@ -48,18 +48,13 @@ export function SavePresetDialog({
     setState((prev) => finishPresetSave(prev, state.name, result));
   }
 
-  // 背景を暗くしないポップオーバーで出す。modalにせず、開いている間も外側を操作できる。外側を押すと、閉じると同時に押した対象の操作も行う。保存を始めると閉じ、保存中もいつでも開閉と保存ができる。失敗したときだけ自動で開く。
+  // 背景を暗くしないポップオーバーで出す。modalにせず、開いている間も外側を操作できる。外側を押すと、閉じると同時に押した対象の操作も行う。保存を始めると閉じ、保存中も開閉はできるが、次の保存は終わるまで押せない。失敗したときだけ自動で開く。
   return (
     <Popover.Root
       open={state.open}
-      onOpenChange={(open, details) => {
-        // 示していない失敗がある間は、フォーカスの移動では閉じない。外側のボタンを押すと、閉じる要求がフォーカスの移動と押下の2回届き、次の失敗を示した直後に閉じて見逃すため。
-        if (details.reason === "focus-out" && state.unshown.length > 0) {
-          details.cancel();
-          return;
-        }
-        setState((prev) => changePresetDialogOpen(prev, open, roundName));
-      }}
+      onOpenChange={(open) =>
+        setState((prev) => changePresetDialogOpen(prev, open, roundName))
+      }
     >
       {/* ヘッダーの幅を抑えるため、見える表示は「プリセット」にする。背景と枠の無い文字にし、ヘッダーのほかの操作と同じく、hoverの変化は持たず、フォーカス表示はブラウザの既定を使う。 */}
       <Popover.Trigger
@@ -147,14 +142,15 @@ function PresetDialogBody({
           </p>
         )}
       </div>
-      <Button
+      <BusyButton
         type="button"
-        disabled={noDistances}
+        busy={noDistances || state.saving}
+        spinner={state.saving}
         data-testid="save-as-preset-confirm"
         onClick={onSave}
       >
         {t("presetSaveConfirm")}
-      </Button>
+      </BusyButton>
     </>
   );
 }

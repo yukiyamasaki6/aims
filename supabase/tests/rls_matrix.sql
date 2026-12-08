@@ -554,9 +554,8 @@ where p.pronamespace = 'public'::regnamespace;
 
 -- 期待値の方針:
 --   RPC、アカウント削除（delete_account）、履歴の取得（rounds_list、distances_list）と出力の読取（rounds_export、distances_export）と、それらが読むラウンドの条件の関数（history_rounds）、一括の取得の関数（owned_rounds）、SELECTポリシーのヘルパー（can_read_round、readable_round_ids、owned_round_ids、is_team_member、is_team_admin）: authenticatedだけtrue。anonはfalse。
---   distance_config_over_limit: SECURITY INVOKERのsave_round_as_presetが呼ぶ純関数のため、authenticatedだけtrue。anonはfalse。
 --   purge_account: 復元の手順（recovery/mechanism.md）だけが所有者のpostgresで呼ぶ内部関数のため、どちらもfalse。
---   is_round_editor、shot_fits、own_round_owner_additions: RPC（SECURITY DEFINER）の内部だけが呼ぶため、どちらもfalse。
+--   is_round_editor、shot_fits、own_round_owner_additions、distance_config_over_limit: RPC（SECURITY DEFINER）の内部だけが呼ぶため、どちらもfalse。
 --   ensure_email_identity: authenticatedだけtrue。anonはfalse（メールの手段の作成は呼び出した本人だけ）。
 --   トリガー関数（handle_new_user, set_updated_at, keep_email_identity, require_round_owner, keep_user_name, require_team_admin）: EXECUTEはCREATE TRIGGERの時点で検査されるため、どちらもfalse。
 -- 新しい関数を追加したら、PUBLICからREVOKEし、この表に行を追加する。
@@ -588,7 +587,7 @@ insert into rls_fn_expected (signature, role_name, can_execute) values
   ('public.disable_round(uuid,uuid)', 'anon', false),
   ('public.disable_round(uuid,uuid)', 'authenticated', true),
   ('public.distance_config_over_limit(numeric,numeric,numeric)', 'anon', false),
-  ('public.distance_config_over_limit(numeric,numeric,numeric)', 'authenticated', true),
+  ('public.distance_config_over_limit(numeric,numeric,numeric)', 'authenticated', false),
   ('public.distances_export(text,text,text,text,uuid[],integer,date,date,bigint,bigint,jsonb,jsonb,uuid[])', 'anon', false),
   ('public.distances_export(text,text,text,text,uuid[],integer,date,date,bigint,bigint,jsonb,jsonb,uuid[])', 'authenticated', true),
   ('public.distances_list(text,text,text,text,uuid,integer,date,date,bigint,bigint,jsonb,jsonb,uuid[])', 'anon', false),

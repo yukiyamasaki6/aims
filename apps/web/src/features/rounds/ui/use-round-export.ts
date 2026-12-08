@@ -1,11 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import type {
-  FetchFailure,
-  FetchResult,
-  FetchView,
-} from "../domain/fetch-status";
+import type { FetchResult, FetchView } from "../domain/fetch-status";
 import type { HistoryCondition } from "../domain/history-view-state";
 import type { LoadedRoundsList, LocalRoundsList } from "../domain/round-list";
 import { useRoundProcedures } from "./rounds-context";
@@ -14,7 +10,7 @@ export type RoundExportState =
   | { status: "idle" }
   | { status: "loading"; percent: number }
   | { status: "complete" | "empty" | "offline" }
-  | { status: "error"; reason: FetchFailure };
+  | { status: "error" };
 
 export type RoundExportSource = {
   condition: HistoryCondition;

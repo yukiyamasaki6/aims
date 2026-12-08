@@ -243,7 +243,7 @@ async function seedDevice(base: RoundBaseRecord, faces: TargetFaceOption[]) {
   createBrowserIdentityStore().write("user-1");
   window.localStorage.setItem(
     "aims:reference:target-faces:user-1",
-    JSON.stringify({ shape: TARGET_FACE_SELECT, startedAt: 1, data: faces }),
+    JSON.stringify({ shape: TARGET_FACE_SELECT, data: faces }),
   );
   const seeding = createIndexedDbOpLogStore<SyncOperation, RoundBaseRecord>({
     ...roundStreamRules,
@@ -1144,7 +1144,6 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
       "aims:reference:target-faces:user-1",
       JSON.stringify({
         shape: TARGET_FACE_SELECT,
-        startedAt: 1,
         data: targetFaces,
       }),
     );
@@ -2701,12 +2700,6 @@ describe("ScorecardClient プリセット保存の失敗", () => {
     await user.click(screen.getByTestId("save-as-preset-confirm"));
   }
 
-  function savePresetCalls() {
-    return supabase.rpc.mock.calls.filter(
-      ([name]) => name === "save_round_as_preset",
-    );
-  }
-
   it("サーバーが保存を拒否したとき、サーバーの文言ではなく固定の文言を表示し、ダイアログを開いたままにする", async () => {
     // Given
     supabase.rpc.mockImplementation((name: string) =>
@@ -2754,21 +2747,6 @@ describe("ScorecardClient プリセット保存の失敗", () => {
       await screen.findByText(roundsText("presetSaveFailure.saveFailed")),
     ).toBeInTheDocument();
     expect(screen.getByTestId("save-as-preset-name")).toBeInTheDocument();
-  });
-
-  it("サインインを確かめられないとき、手続きの文言を表示し、書き込まない", async () => {
-    // Given
-    supabase.getSession.mockResolvedValue({ data: { session: null } });
-
-    // When
-    await confirmSave();
-
-    // Then
-    expect(
-      await screen.findByText(roundsText("fetchFailure.unauthenticated")),
-    ).toBeInTheDocument();
-    expect(screen.getByTestId("save-as-preset-name")).toBeInTheDocument();
-    expect(savePresetCalls()).toEqual([]);
   });
 });
 

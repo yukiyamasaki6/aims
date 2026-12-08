@@ -34,13 +34,7 @@ function ExportStatus({ state }: { state: RoundExportState }) {
     case "offline":
       return failure(t("fetchOffline"));
     case "error":
-      return failure(
-        t(
-          state.reason === "unauthenticated"
-            ? "fetchFailure.unauthenticated"
-            : "exportFailed",
-        ),
-      );
+      return failure(t("exportFailed"));
   }
 }
 

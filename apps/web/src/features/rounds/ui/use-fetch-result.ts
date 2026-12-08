@@ -25,7 +25,7 @@ export function useFetchResult<T>(
   useEffect(() => {
     const settle = (result: FetchResult<T>) => setSettled({ attempt, result });
     // 取得関数がrejectしても、loadingのまま固定されないようerrorにする。
-    fetcher().then(settle, () => settle({ status: "error", reason: "failed" }));
+    fetcher().then(settle, () => settle({ status: "error" }));
   }, [attempt]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);

@@ -158,7 +158,7 @@ test("端末にオフラインで開ける内容がないラウンドを開い�
     page.getByRole("link", { name: roundsText("back") }),
   ).toBeVisible();
   // 取得の再試行が尽きるまで約7秒かかり、10秒の打ち切りより前に失敗が表示される。
-  await expect(page.getByText(roundsText("fetchFailure.failed"))).toBeVisible({
+  await expect(page.getByText(roundsText("fetchFailed"))).toBeVisible({
     timeout: 10_000,
   });
   await expect(
@@ -311,7 +311,6 @@ test.describe("使い捨てのユーザー", () => {
       for (const [key, value] of Object.entries(localStorage)) {
         if (!key.startsWith("aims:reference:target-faces:")) continue;
         const stored = JSON.parse(value) as {
-          startedAt: number;
           data: { placement?: string }[];
         };
         const data = stored.data.map(({ placement: _, ...face }) => ({

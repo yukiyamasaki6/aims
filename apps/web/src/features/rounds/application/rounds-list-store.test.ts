@@ -111,7 +111,7 @@ describe("loadList", () => {
   it("ページの取得が失敗したら、その結果をそのまま返す", async () => {
     // Given
     const tab = createTestRounds();
-    const failure = { status: "error", reason: "failed" } as const;
+    const failure = { status: "error" } as const;
 
     // When
     const result = await loadListWith(tab, async () => failure);
@@ -213,7 +213,6 @@ describe("loadPeople", () => {
       queries: queries as RoundQueries,
       // 選択肢の取得は、参照データの保存を使わない。
       snapshots: {} as Parameters<typeof createRoundFetching>[0]["snapshots"],
-      clock: tab.clock,
     });
     const list = createRoundsListStore({
       hub: tab.hub,
@@ -237,7 +236,7 @@ describe("loadPeople", () => {
 
     // Then
     expect(before).toEqual([]);
-    expect(results).toEqual([{ status: "error", reason: "failed" }]);
+    expect(results).toEqual([{ status: "error" }]);
   });
 });
 

@@ -175,7 +175,6 @@ function installExport() {
     content: createContentFetcher({ sessionReader, connectivity, clock }),
     queries,
     snapshots: { load: () => null, save: vi.fn(), update: vi.fn() },
-    clock,
   });
   procedures = {
     ...fakeProcedures,
@@ -707,14 +706,6 @@ describe("点数一覧のCSV出力", () => {
           return { status: "comm-failure" };
         },
         "ネットワークに接続されていません",
-      ],
-      [
-        "サインインが必要",
-        async () => {
-          auth.read = async () => ({ status: "unauthenticated" });
-          return { status: "auth-rejected" };
-        },
-        "サインインが必要です。",
       ],
       [
         "取得の失敗",

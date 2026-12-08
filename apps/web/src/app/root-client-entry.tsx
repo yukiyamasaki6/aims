@@ -134,7 +134,6 @@ function composeRecords(inputs: Inputs) {
     content,
     queries: createRoundQueries(database),
     snapshots,
-    clock,
   });
   const sender = createOpSender({
     hub,
@@ -196,21 +195,14 @@ function composeMembers(
 
 // 窓口(手続きと、一覧、詳細の窓口)。
 function composeStores(inputs: Inputs, records: Records) {
-  const {
-    identityStore,
-    sessionReader,
-    connectivity,
-    clock,
-    database,
-    pageNavigation,
-  } = inputs;
+  const { identityStore, connectivity, clock, database, pageNavigation } =
+    inputs;
   const { hub, ids, snapshots, fetching } = records;
   const commands = createPresetCommands(database);
   const historyPagesMemory = createHistoryPagesMemory();
   const deletion = createRoundDeletion({ hub, ids });
   const leaving = createRoundLeaving({ hub, ids, pageNavigation, deletion });
   const presetSaving = createPresetSaving({
-    sessionReader,
     commands,
     fetching,
     clock,
@@ -221,7 +213,6 @@ function composeStores(inputs: Inputs, records: Records) {
       deletion,
       roundStart: createRoundStart({
         hub,
-        sessionReader,
         ids,
         clock,
         pageNavigation,
@@ -230,7 +221,6 @@ function composeStores(inputs: Inputs, records: Records) {
       members: composeMembers(inputs, records, historyPagesMemory),
       presetSaving,
       presetDeletion: createPresetDeletion({
-        sessionReader,
         commands,
         snapshots,
         clock,

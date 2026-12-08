@@ -11,12 +11,12 @@ describe("commFailure", () => {
 
     // Then
     expect(offline).toEqual({ status: "offline" });
-    expect(error).toEqual({ status: "error", reason: "failed" });
+    expect(error).toEqual({ status: "error" });
   });
 });
 
 describe("fetchResultOf", () => {
-  const errorResult = { status: "error", reason: "failed" };
+  const errorResult = { status: "error" };
 
   it("okはデータ付きのok、not-foundはnot-foundにする", () => {
     // Given
@@ -64,7 +64,7 @@ describe("withSaved", () => {
   it.each([
     ["取得中", { status: "loading" }],
     ["オフライン", { status: "offline" }],
-    ["エラー", { status: "error", reason: "failed" }],
+    ["エラー", { status: "error" }],
   ] as const)(
     "%sのとき、保存済みがあれば保存済みをokとして見せる",
     (_name, view) => {

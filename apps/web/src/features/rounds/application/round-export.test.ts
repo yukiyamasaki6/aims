@@ -134,7 +134,6 @@ function setup(options: Options = {}) {
     content: createContentFetcher({ sessionReader, connectivity, clock }),
     queries,
     snapshots: { load: () => null, save: vi.fn(), update: vi.fn() },
-    clock,
   });
   const roundExport = createRoundExport({ fetching });
   const condition: HistoryCondition = {
@@ -397,13 +396,8 @@ describe("createRoundExport", () => {
     // 呼び出しは、失敗する取得までに始まる、出力の取得と的の取得の回数。
     it.each<[Step, Kind, unknown, [number, number]]>([
       ["初回", "オフライン", { status: "offline" }, [1, 0]],
-      [
-        "的",
-        "サインインが必要",
-        { status: "error", reason: "unauthenticated" },
-        [1, 1],
-      ],
-      ["続き", "失敗", { status: "error", reason: "failed" }, [2, 1]],
+      ["的", "サインインが必要", { status: "error" }, [1, 1]],
+      ["続き", "失敗", { status: "error" }, [2, 1]],
     ])(
       "%sの取得が%sなら、同じ種類の失敗にしてファイルを返さず、後続を取得しない",
       async (step, kind, expected, calls) => {

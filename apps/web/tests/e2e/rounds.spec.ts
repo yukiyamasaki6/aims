@@ -206,22 +206,6 @@ test.describe("ラウンドを始める", () => {
     await context.close();
   });
 
-  test("サインインが切れた後に開始すると、サインインが必要なエラーが表示され、ラウンドの画面へ進まない", async ({
-    page,
-  }) => {
-    await openNewRound(page);
-    // 取得の完了を待ち、サインイン切れが開始ボタンの操作だけに影響する状態にする。
-    await expect(presetButton(page, "WA 1440")).toBeVisible();
-    await page.context().clearCookies();
-
-    await page.getByTestId("round-start-button").click();
-
-    await expect(
-      page.getByText(roundsText("roundStartUnauthenticated")),
-    ).toBeVisible();
-    await expect(page).toHaveURL(/\/rounds\/new$/);
-  });
-
   test("プリセットを取得できない(通信できない)ときも、「読み込みに失敗しました。」と再試行が表示され、プリセット無しで開始できる", async ({
     page,
   }) => {
@@ -233,9 +217,7 @@ test.describe("ラウンドを始める", () => {
       page.getByRole("link", { name: roundsText("back") }),
     ).toBeVisible();
     await expect(page.getByTestId("round-start-button")).toBeVisible();
-    await expect(
-      page.getByText(roundsText("fetchFailure.failed")),
-    ).toBeVisible();
+    await expect(page.getByText(roundsText("fetchFailed"))).toBeVisible();
     await expect(
       page.getByRole("button", { name: roundsText("fetchRetry") }),
     ).toBeVisible();

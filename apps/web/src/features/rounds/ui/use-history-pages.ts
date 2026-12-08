@@ -11,11 +11,7 @@ import {
 } from "react";
 import { ROUNDS_HISTORY_RETURN_PATH } from "@/routes";
 import type { HistoryPagesMemory } from "../application/history-pages-memory";
-import type {
-  FetchFailure,
-  FetchResult,
-  FetchView,
-} from "../domain/fetch-status";
+import type { FetchResult, FetchView } from "../domain/fetch-status";
 import {
   type HistoryPeople,
   historyInputWithin,
@@ -39,7 +35,7 @@ export type MoreStatus =
   | { status: "idle" }
   | { status: "loading" }
   | { status: "offline" }
-  | { status: "error"; reason: FetchFailure };
+  | { status: "error" };
 
 // 取得の組(key)ごとに持つ、先頭のページの状態(成功のときは連結したページ)と続きの状態。
 type Pages = {
@@ -81,9 +77,8 @@ function moreStatusOf(result: FetchResult<unknown>): MoreStatus {
     case "offline":
       return { status: "offline" };
     case "error":
-      return { status: "error", reason: result.reason };
     case "not-found":
-      return { status: "error", reason: "failed" };
+      return { status: "error" };
   }
 }
 
@@ -92,7 +87,7 @@ function settled<T>(
   loading: Promise<FetchResult<T>>,
   apply: (result: FetchResult<T>) => void,
 ): void {
-  loading.then(apply, () => apply({ status: "error", reason: "failed" }));
+  loading.then(apply, () => apply({ status: "error" }));
 }
 
 type Latest = Pick<

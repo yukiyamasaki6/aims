@@ -68,7 +68,8 @@ export function presetToSave(
   const trimmed = name.trim();
   const resolved =
     trimmed !== "" ? trimmed : generatePresetName(source.distances);
-  if (resolved.length > NAME_MAX_LENGTH) {
+  // 文字数はDBの`char_length`と同じく、コードポイントで数える(UTF-16の単位で数えると絵文字が2文字になる)。
+  if ([...resolved].length > NAME_MAX_LENGTH) {
     return {
       type: "invalid",
       error: "nameTooLong",

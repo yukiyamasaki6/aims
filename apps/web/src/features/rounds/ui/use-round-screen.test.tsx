@@ -132,7 +132,6 @@ describe("サーバーが戻った後の、表示中の完了のラウンド", (
     const detail = await shownBeforeRecovery();
     detail.fetching.fetchRoundDetails.mockResolvedValueOnce({
       status: "error",
-      reason: "failed",
     });
     await act(() => detail.refreshing.refreshAll());
     const afterFailure = detail.shownName();

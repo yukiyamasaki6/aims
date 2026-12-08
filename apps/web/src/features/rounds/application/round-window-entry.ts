@@ -64,14 +64,7 @@ export type RoundEntry = {
 export const LOADING: FetchView<RoundScreen> = { status: "loading" };
 
 function failed(): FetchResult<never> {
-  return { status: "error", reason: "failed" };
-}
-
-function sameFailure(a: FetchView<unknown>, b: FetchView<unknown>): boolean {
-  if (a.status !== b.status) return false;
-  return (
-    a.status !== "error" || (b.status === "error" && a.reason === b.reason)
-  );
+  return { status: "error" };
 }
 
 type Derivation = {
@@ -123,7 +116,7 @@ export function createRoundEntry(
         next.data.targetFaces === view.data.targetFaces &&
         next.data.initiallyEmpty === view.data.initiallyEmpty;
       if (same) return;
-    } else if (next.status !== "ok" && sameFailure(next, view)) {
+    } else if (next.status !== "ok" && next.status === view.status) {
       return;
     }
     view = next;

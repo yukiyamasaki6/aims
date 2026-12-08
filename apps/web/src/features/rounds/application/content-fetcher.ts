@@ -28,13 +28,14 @@ export function createContentFetcher(deps: {
   }
 
   // サインインの状態を確かめる。認証済みでなければ、取得の結果をfailureで返す。
+  // 未認証も通常の失敗にする。サインインの画面へ移すのはセッションの見張りである。
   async function confirmSession<T>(
     opts: { refresh?: boolean } = {},
   ): Promise<{ session: { userId: string } } | { failure: FetchResult<T> }> {
     const reading = await sessionReader.readSession(opts);
     if (reading.status === "unknown") return { failure: failureOfComm() };
     if (reading.status === "unauthenticated") {
-      return { failure: { status: "error", reason: "unauthenticated" } };
+      return { failure: { status: "error" } };
     }
     return { session: { userId: reading.userId } };
   }

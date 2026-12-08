@@ -270,7 +270,6 @@ describe("refreshAll", () => {
     await storeBase(tab, "kept");
     tab.fetching.fetchRoundDetails.mockResolvedValue({
       status: "error",
-      reason: "failed",
     } satisfies FetchResult<FetchedRoundDetails>);
 
     // When
@@ -376,14 +375,13 @@ describe("refreshRound", () => {
     const offline = await tab.refresh.refreshRound("r-2");
     tab.fetching.fetchRoundDetail.mockResolvedValueOnce({
       status: "error",
-      reason: "unauthenticated",
     });
     const error = await tab.refresh.refreshRound("r-3");
 
     // Then
     expect(missing).toEqual({ status: "not-found" });
     expect(offline).toEqual({ status: "offline" });
-    expect(error).toEqual({ status: "error", reason: "unauthenticated" });
+    expect(error).toEqual({ status: "error" });
     expect(tab.hub.record(roundStreamId("r-1")).base).toBeNull();
     expect(tab.hub.record(roundStreamId("r-2")).base).toBeUndefined();
     expect(tab.hub.record(roundStreamId("r-3")).base).toBeUndefined();

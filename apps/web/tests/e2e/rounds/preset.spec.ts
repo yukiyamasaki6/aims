@@ -167,6 +167,35 @@ test("距離を編集した直後に保存すると、サーバーへの反映�
   );
 });
 
+test("保存の応答を待つ間は、パネルを開き直しても保存を押せず、保存が失敗するとその名前でパネルが開いて失敗が表示される", async ({
+  page,
+}) => {
+  // 保存の要求を保留し、解いたら通信の失敗にする。
+  const name = uniqueName("保存中");
+  await openRound(page);
+  const response = createGate();
+  await page.route("**/rest/v1/rpc/save_round_as_preset", async (route) => {
+    await response.promise;
+    await route.abort("failed");
+  });
+  await page.getByTestId("save-as-preset-trigger").click();
+  await page.getByTestId("save-as-preset-name").fill(name);
+  await page.getByTestId("save-as-preset-confirm").click();
+  await expect(page.getByTestId("save-as-preset-name")).toBeHidden();
+
+  // 保存の間に開き直すと、保存を押せない。
+  await page.getByTestId("save-as-preset-trigger").click();
+  await expect(page.getByTestId("save-as-preset-confirm")).toBeDisabled();
+
+  // 失敗すると、その保存の名前と失敗が表示され、もう一度保存できる。
+  response.release();
+  await expect(
+    page.getByText(roundsText("presetSaveFailure.saveFailed")),
+  ).toBeVisible();
+  await expect(page.getByTestId("save-as-preset-name")).toHaveValue(name);
+  await expect(page.getByTestId("save-as-preset-confirm")).toBeEnabled();
+});
+
 test("距離が1つもないラウンドでは、保存パネルを開くと理由が表示され、保存ボタンを押せず、保存の要求が出ない", async ({
   page,
 }) => {

@@ -109,7 +109,7 @@ const rejected = (
 });
 const refreshed: FetchResult<null> = { status: "ok", data: null };
 const offline = { status: "offline" } as const;
-const failed = { status: "error", reason: "failed" } as const;
+const failed = { status: "error" } as const;
 
 const OPERATIONS: readonly RoundMemberOperation[] = [
   "addOwner",

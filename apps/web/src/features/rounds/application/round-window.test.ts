@@ -231,7 +231,7 @@ describe("watch / view: 準備完了の判断", () => {
 
   it.each([
     ["オフライン", { status: "offline" } as RoundDetailResult],
-    ["エラー", { status: "error", reason: "failed" } as RoundDetailResult],
+    ["エラー", { status: "error" } as RoundDetailResult],
   ])(
     "端末にベースと的があれば、取得が%sでも準備完了のまま",
     async (_name, result) => {
@@ -340,10 +340,7 @@ describe("watch / view: 準備完了の判断", () => {
       [fetchedBase(), { status: "ok" }],
       [NOT_FOUND(), { status: "not-found" }],
       [{ status: "offline" }, { status: "offline" }],
-      [
-        { status: "error", reason: "unauthenticated" },
-        { status: "error", reason: "unauthenticated" },
-      ],
+      [{ status: "error" }, { status: "error" }],
     ];
 
     for (const [result, expected] of results) {
@@ -561,7 +558,6 @@ describe("watch / view: 開く時点で記録のベースがnull(見つからな
     const tab = await missingTab();
     tab.fetching.fetchRoundDetail.mockResolvedValueOnce({
       status: "error",
-      reason: "failed",
     });
     tab.watch();
     await flush();
@@ -573,7 +569,7 @@ describe("watch / view: 開く時点で記録のベースがnull(見つからな
     await flush();
 
     // Then
-    expect(failed).toEqual({ status: "error", reason: "failed" });
+    expect(failed).toEqual({ status: "error" });
     expect(tab.roundWindow.view(ROUND).status).toBe("ok");
   });
 
@@ -660,7 +656,7 @@ describe("watch / view: 記録の読み込みの待ち", () => {
 
     // Then
     expect(offline).toEqual({ status: "offline" });
-    expect(error).toEqual({ status: "error", reason: "failed" });
+    expect(error).toEqual({ status: "error" });
     expect(tab.roundWindow.view(ROUND).status).toBe("ok");
   });
 
@@ -712,7 +708,7 @@ describe("watch / view: 的", () => {
 
   it.each([
     ["offline", { status: "offline" }],
-    ["error", { status: "error", reason: "failed" }],
+    ["error", { status: "error" }],
   ] as const)(
     "的の取得が%sなら、10秒を待たずにその結果を出し、retryで的の取得をやり直す",
     async (_name, result) => {
@@ -814,7 +810,6 @@ describe("watch / view: 取得が拒否されたとき", () => {
     // Then
     expect(tab.roundWindow.view(ROUND)).toEqual({
       status: "error",
-      reason: "failed",
     });
   });
 
@@ -831,7 +826,6 @@ describe("watch / view: 取得が拒否されたとき", () => {
     // Then
     expect(tab.roundWindow.view(ROUND)).toEqual({
       status: "error",
-      reason: "failed",
     });
   });
 });
@@ -850,7 +844,6 @@ describe("watch / view: 取得の再試行と購読", () => {
     const failing = await detailTab();
     failing.fetching.fetchRoundDetail.mockResolvedValueOnce({
       status: "error",
-      reason: "failed",
     });
     failing.watch();
     await flush();
@@ -957,7 +950,7 @@ describe("watch / view: 取得の再試行と購読", () => {
     // When
     runB.resolve({ status: "offline" });
     await flush();
-    runA.resolve({ status: "error", reason: "failed" });
+    runA.resolve({ status: "error" });
     await flush();
 
     // Then
