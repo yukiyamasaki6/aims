@@ -37,7 +37,6 @@ export type TargetFaceOption = Pick<
 
 // 配置の分類。値はDBのCHECKで選択肢のどれかに限られ、並びは一覧の表示順に使う。
 const PLACEMENT_OPTIONS = ["single", "triangle", "vertical"] as const;
-type PlacementOption = (typeof PLACEMENT_OPTIONS)[number];
 
 export type TargetFaceScoring = {
   minScore: number;
