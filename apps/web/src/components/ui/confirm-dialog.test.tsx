@@ -275,12 +275,12 @@ describe("ConfirmDialog", () => {
 });
 
 // 実行中とエラーは呼び出し側が持つため、この部品には状態として渡す。
-function renderBlocking({
+function blockingDialog({
   busy = false,
   error = null,
   ...props
 }: Partial<ComponentProps<typeof BlockingConfirmDialog>> = {}) {
-  return render(
+  return (
     <BlockingConfirmDialog
       open
       onOpenChange={vi.fn()}
@@ -289,9 +289,14 @@ function renderBlocking({
       busy={busy}
       error={error}
       {...props}
-    />,
-    { wrapper: IntlTestProvider },
+    />
   );
+}
+
+function renderBlocking(
+  props: Partial<ComponentProps<typeof BlockingConfirmDialog>> = {},
+) {
+  return render(blockingDialog(props), { wrapper: IntlTestProvider });
 }
 
 describe("BlockingConfirmDialog", () => {
@@ -306,11 +311,8 @@ describe("BlockingConfirmDialog", () => {
       expect(screen.getByRole("dialog")).toHaveTextContent(
         "このラウンドを削除しますか？",
       );
-      expect(cancelButton()).toHaveAttribute("aria-disabled", "false");
-      expect(confirmButton(sharedText("confirmDelete"))).toHaveAttribute(
-        "aria-disabled",
-        "false",
-      );
+      expect(cancelButton()).toBeEnabled();
+      expect(confirmButton(sharedText("confirmDelete"))).toBeEnabled();
     });
 
     it("openがfalseの場合、ダイアログを表示しない", () => {
@@ -369,8 +371,8 @@ describe("BlockingConfirmDialog", () => {
 
       // Then
       expect(screen.getByRole("dialog")).toBeInTheDocument();
-      expect(cancelButton()).toHaveAttribute("aria-disabled", "true");
-      expect(confirmButton()).toHaveAttribute("aria-disabled", "true");
+      expect(cancelButton()).toBeDisabled();
+      expect(confirmButton()).toBeDisabled();
       expect(confirmButton().querySelector("svg")).not.toBeNull();
       expect(cancelButton().querySelector("svg")).toBeNull();
     });
@@ -382,8 +384,8 @@ describe("BlockingConfirmDialog", () => {
       renderBlocking({ busy: false, error: "削除に失敗しました" });
 
       // Then
-      expect(cancelButton()).toHaveAttribute("aria-disabled", "false");
-      expect(confirmButton()).toHaveAttribute("aria-disabled", "false");
+      expect(cancelButton()).toBeEnabled();
+      expect(confirmButton()).toBeEnabled();
       expect(confirmButton().querySelector("svg")).toBeNull();
     });
   });
@@ -500,6 +502,28 @@ describe("BlockingConfirmDialog", () => {
 
       // Then
       expect(handleOpenChange).not.toHaveBeenCalled();
+    });
+
+    it("押した確認ボタンが実行中に無効になっても、完了した後はEscで閉じる", async () => {
+      // Given
+      const handleOpenChange = vi.fn();
+      const user = userEvent.setup();
+      const { rerender } = renderBlocking({ onOpenChange: handleOpenChange });
+      await user.click(confirmButton());
+      rerender(blockingDialog({ busy: true, onOpenChange: handleOpenChange }));
+      rerender(
+        blockingDialog({
+          busy: false,
+          error: "削除に失敗しました",
+          onOpenChange: handleOpenChange,
+        }),
+      );
+
+      // When
+      await user.keyboard("{Escape}");
+
+      // Then
+      expect(openStates(handleOpenChange)).toEqual([false]);
     });
   });
 

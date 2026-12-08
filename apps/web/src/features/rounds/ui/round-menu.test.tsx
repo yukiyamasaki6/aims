@@ -180,10 +180,7 @@ describe("RoundMenu", () => {
         "history",
         expect.any(Function),
       );
-      expect(screen.getByTestId("confirm-dialog-confirm")).toHaveAttribute(
-        "aria-disabled",
-        "true",
-      );
+      expect(screen.getByTestId("confirm-dialog-confirm")).toBeDisabled();
     });
 
     it("抜けられた後も、確認は処理中のままにする", async () => {
@@ -199,10 +196,7 @@ describe("RoundMenu", () => {
       await waitFor(() =>
         expect(procedures.members.leave).toHaveBeenCalledOnce(),
       );
-      expect(screen.getByTestId("confirm-dialog-confirm")).toHaveAttribute(
-        "aria-disabled",
-        "true",
-      );
+      expect(screen.getByTestId("confirm-dialog-confirm")).toBeDisabled();
     });
 
     it("抜ける操作へ渡す画面が残っているかの判定は、メニューが取り除かれると偽になる", async () => {
@@ -259,10 +253,7 @@ describe("RoundMenu", () => {
       expect(
         screen.getByText(roundsText("membersFailure.soleOwner")),
       ).toBeInTheDocument();
-      expect(screen.getByTestId("confirm-dialog-confirm")).toHaveAttribute(
-        "aria-disabled",
-        "false",
-      );
+      expect(screen.getByTestId("confirm-dialog-confirm")).toBeEnabled();
     });
 
     it("理由を示した確認を閉じると、理由は消える", async () => {

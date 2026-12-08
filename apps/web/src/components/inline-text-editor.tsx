@@ -101,7 +101,7 @@ export function InlineTextEditor({
   editLabel: string;
   inputLabel: string;
   maxLength?: number;
-  // 真の間は、表示のボタンを押しても編集を始めない。`disabled`属性ではなく`aria-disabled`で表し、フォーカスは受ける。
+  // 真の間は、表示のボタンを無効にし、編集を始めない。
   disabled?: boolean;
   displayTestId?: string;
   inputTestId?: string;
@@ -122,7 +122,6 @@ export function InlineTextEditor({
   useFocusHandoff(editing, inputRef, buttonRef, refocus);
 
   function start() {
-    if (disabled) return;
     origin.current = value;
     finished.current = false;
     setDraft(value);
@@ -158,7 +157,7 @@ export function InlineTextEditor({
       type="button"
       data-testid={displayTestId}
       aria-label={editLabel}
-      aria-disabled={disabled || undefined}
+      disabled={disabled}
       onClick={start}
       className={`relative block max-w-full rounded-lg text-left ${className ?? ""} ${BOX} ${value === "" ? "text-muted-foreground" : ""} ${disabled ? "" : "cursor-text hover:bg-muted pr-[27px]"}`}
     >

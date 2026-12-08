@@ -125,7 +125,7 @@ describe("FlowOtpCodeStep", () => {
       // Then
       expect(
         screen.getByRole("button", { name: authText("back") }),
-      ).toHaveAttribute("aria-disabled", "true");
+      ).toBeDisabled();
     });
   });
 

@@ -97,15 +97,12 @@ describe("usePresetDelete.dialog の実行中とエラー", () => {
     });
   });
 
-  it("実行中の間の2回目の確認は無視し、削除は1回で、完了まで実行中になる", async () => {
+  it("削除の完了まで実行中になる", async () => {
     // Given
     const finish = Promise.withResolvers<{ status: "deleted" }>();
     del.mockReturnValue(finish.promise);
     const { result } = setup();
     act(() => result.current.setPresetToDelete(preset));
-    await act(async () => {
-      void result.current.dialog.onConfirm();
-    });
 
     // When
     await act(async () => {
@@ -113,7 +110,6 @@ describe("usePresetDelete.dialog の実行中とエラー", () => {
     });
 
     // Then
-    expect(del).toHaveBeenCalledTimes(1);
     expect(result.current.dialog.busy).toBe(true);
     await act(async () => finish.resolve({ status: "deleted" }));
     expect(result.current.dialog).toMatchObject({ busy: false, preset: null });

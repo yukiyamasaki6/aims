@@ -444,7 +444,7 @@ test.describe("サインインする", () => {
     // Googleの画面で取り消して、サインイン画面へ戻る。
     await returnCancelledFromGoogle(page, authorization);
     await expect(page).toHaveURL(/\/signin/);
-    await expect(googleButton).toHaveAttribute("aria-disabled", "false");
+    await expect(googleButton).toBeEnabled();
     await expect(
       page.getByText(authText("failure.google_auth_failed")),
     ).toHaveCount(0);
@@ -452,7 +452,7 @@ test.describe("サインインする", () => {
     expect(
       (await page.context().cookies()).some(({ name }) => name === AUTH_COOKIE),
     ).toBe(false);
-    await expect(googleButton).toHaveAttribute("aria-disabled", "false");
+    await expect(googleButton).toBeEnabled();
   });
 
   test("オフラインで「Googleで続ける」を押すと、オフラインの文言が示され、Googleへ移らない", async ({
@@ -727,7 +727,7 @@ test.describe("サインアウトする", () => {
     await page.context().setOffline(true);
     await confirmButton.click();
     await expect(page.getByText(authText("failure.offline"))).toBeVisible();
-    await expect(confirmButton).toHaveAttribute("aria-disabled", "false");
+    await expect(confirmButton).toBeEnabled();
     await expect(page).toHaveURL(new RegExp(`${SETTINGS_ACCOUNT_HASH}$`));
 
     // オンラインへ戻して再度確認し、サインイン画面へ移る。
@@ -801,7 +801,7 @@ test.describe("サインアウトする", () => {
         { intervals: [100], timeout: 15_000 },
       )
       .toBe(true);
-    await expect(confirmButton).toHaveAttribute("aria-disabled", "false");
+    await expect(confirmButton).toBeEnabled();
     // 確認ダイアログが開いている間、背後のパネルは支援技術から隠れる。
     await expect(
       page.getByRole("dialog", {

@@ -6,7 +6,6 @@ import { BACK_CONTROL_CLASS, BackIcon } from "@/components/back-control";
 import { FieldError } from "@/components/field-error";
 import { BusyButton } from "@/components/ui/busy-button";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
 import { AUTH_CODE_LENGTH } from "../domain/auth-code";
 import { Turnstile, type TurnstileReset } from "./turnstile";
 
@@ -65,12 +64,8 @@ export function OtpCodeStep({
       <button
         type="button"
         onClick={onBack}
-        aria-disabled={pending !== null}
-        className={cn(
-          BACK_CONTROL_CLASS,
-          "self-start",
-          pending !== null && "pointer-events-none",
-        )}
+        disabled={pending !== null}
+        className={`${BACK_CONTROL_CLASS} self-start`}
       >
         <BackIcon />
         <span className="sr-only">{t("back")}</span>

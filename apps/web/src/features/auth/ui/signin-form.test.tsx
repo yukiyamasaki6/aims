@@ -182,9 +182,7 @@ describe("SignInForm", () => {
       h.render();
 
       // Then
-      await waitFor(() =>
-        expect(googleButton()).toHaveAttribute("aria-disabled", "false"),
-      );
+      await waitFor(() => expect(googleButton()).toBeEnabled());
       expect(
         screen.queryByText(authText("failure.google_auth_failed")),
       ).toBeNull();
@@ -201,7 +199,7 @@ describe("SignInForm", () => {
       expect(
         await screen.findByText("Googleでの認証に失敗しました。"),
       ).toBeVisible();
-      expect(googleButton()).toHaveAttribute("aria-disabled", "false");
+      expect(googleButton()).toBeEnabled();
     });
 
     it("codeの戻りで処理中になり、交換に成功すると遷移元へ進む", async () => {
@@ -218,9 +216,7 @@ describe("SignInForm", () => {
       h.render();
 
       // Then
-      await waitFor(() =>
-        expect(googleButton()).toHaveAttribute("aria-disabled", "true"),
-      );
+      await waitFor(() => expect(googleButton()).toBeDisabled());
       expect(h.pageReplace.replace).not.toHaveBeenCalled();
       await act(async () => finish(accepted));
       expect(h.pageReplace.replace).toHaveBeenCalledExactlyOnceWith(FROM);
@@ -235,7 +231,7 @@ describe("SignInForm", () => {
       h.render();
       const user = userEvent.setup();
       await user.click(googleButton());
-      expect(googleButton()).toHaveAttribute("aria-disabled", "true");
+      expect(googleButton()).toBeDisabled();
 
       // When
       act(() => {
@@ -245,7 +241,7 @@ describe("SignInForm", () => {
       });
 
       // Then
-      expect(googleButton()).toHaveAttribute("aria-disabled", "false");
+      expect(googleButton()).toBeEnabled();
     });
 
     it("Googleにだけ残るアドレスでは、コード入力へ進まず案内を示し、ボタンを押せる", async () => {
@@ -268,7 +264,7 @@ describe("SignInForm", () => {
       expect(
         screen.queryByPlaceholderText(authText("otpCodePlaceholder")),
       ).toBeNull();
-      expect(googleButton()).toHaveAttribute("aria-disabled", "false");
+      expect(googleButton()).toBeEnabled();
     });
   });
 });

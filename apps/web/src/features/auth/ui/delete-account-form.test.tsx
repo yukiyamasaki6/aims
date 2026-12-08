@@ -122,7 +122,7 @@ describe("削除画面の意思確認", () => {
     // When
     await user.click(submitButton());
     // Then
-    expect(submitButton()).toHaveAttribute("aria-disabled", "true");
+    expect(submitButton()).toBeDisabled();
     expect(noticeIsShown()).toBe(true);
     expect(screen.getAllByRole("button")).toEqual([submitButton()]);
     expect(h.authenticator.sendCode).not.toHaveBeenCalled();
@@ -168,7 +168,7 @@ describe("削除画面の意思確認", () => {
     expect(
       await screen.findByText(authText("failure.rate_limited")),
     ).toBeVisible();
-    expect(submitButton()).toHaveAttribute("aria-disabled", "false");
+    expect(submitButton()).toBeEnabled();
     expect(noticeIsShown()).toBe(true);
     expect(
       screen.queryByPlaceholderText(authText("otpCodePlaceholder")),
@@ -223,7 +223,7 @@ describe("削除画面の意思確認", () => {
     expect(
       await screen.findByText(authText("fieldError.captcha.incomplete")),
     ).toBeVisible();
-    expect(submitButton()).toHaveAttribute("aria-disabled", "false");
+    expect(submitButton()).toBeEnabled();
     expect(noticeIsShown()).toBe(true);
     expect(h.authenticator.sendCode).not.toHaveBeenCalled();
     expect(h.account.delete).not.toHaveBeenCalled();
@@ -298,7 +298,7 @@ describe("削除画面のコード入力", () => {
     // Then
     expect(screen.getAllByText(authText("back"))).toHaveLength(2);
     expect(h.onBack).not.toHaveBeenCalled();
-    expect(bodyBackButton()).toHaveAttribute("aria-disabled", "true");
+    expect(bodyBackButton()).toBeDisabled();
     expect(noticeIsShown()).toBe(false);
     expect(h.onBusyChange).toHaveBeenLastCalledWith(true);
   });
@@ -336,7 +336,7 @@ describe("削除画面のコード入力", () => {
     // 失敗は赤、案内は通常色で描き分ける。失敗の色の指定を持つことで区別する。
     expect(message).toHaveClass("text-destructive");
     expect(noticeIsShown()).toBe(true);
-    expect(resendWaitButton(60)).toHaveAttribute("aria-disabled", "false");
+    expect(resendWaitButton(60)).toBeEnabled();
     expect(
       screen.queryByPlaceholderText(authText("otpCodePlaceholder")),
     ).toBeNull();
@@ -461,16 +461,16 @@ describe("削除画面のコード入力の本文の「戻る」と再送待機�
     const user = userEvent.setup();
     await enterCode(user);
     await user.click(bodyBackButton());
-    const waiting = resendWaitButton(60).getAttribute("aria-disabled");
+    const waiting = resendWaitButton(60).hasAttribute("disabled");
     for (let second = 0; second < 59; second += 1)
       await act(() => h.clock.advanceAsync(1000));
-    const last = resendWaitButton(1).getAttribute("aria-disabled");
+    const last = resendWaitButton(1).hasAttribute("disabled");
     // When
     await act(() => h.clock.advanceAsync(1000));
     // Then
-    expect(waiting).toBe("false");
-    expect(last).toBe("false");
-    expect(submitButton()).toHaveAttribute("aria-disabled", "false");
+    expect(waiting).toBe(false);
+    expect(last).toBe(false);
+    expect(submitButton()).toBeEnabled();
     expect(screen.getAllByRole("button")).toEqual([submitButton()]);
   });
   it("再送待機中に意思確認のボタンを押すと、送信せず、再送待機の失敗を表示する", async () => {

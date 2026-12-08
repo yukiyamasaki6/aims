@@ -216,7 +216,7 @@ describe("OtpCodeStep", () => {
   });
 
   describe("処理中の表示", () => {
-    it("処理中でないとき、3つのボタンはaria-disabledでなくスピナーも出ない", () => {
+    it("処理中でないとき、3つのボタンは無効でなくスピナーも出ない", () => {
       // Given
 
       // When
@@ -230,7 +230,7 @@ describe("OtpCodeStep", () => {
         authText("back"),
       ]) {
         const button = screen.getByRole("button", { name });
-        expect(button, name).toHaveAttribute("aria-disabled", "false");
+        expect(button, name).toBeEnabled();
       }
       expect(
         screen
@@ -244,7 +244,7 @@ describe("OtpCodeStep", () => {
       ).toBeNull();
     });
 
-    it("確認の処理中は、3つのボタンをaria-disabledにし、確認だけにスピナーを出す", () => {
+    it("確認の処理中は、3つのボタンを無効にし、確認だけにスピナーを出す", () => {
       // Given
 
       // When
@@ -257,10 +257,7 @@ describe("OtpCodeStep", () => {
         authText("otpResend"),
         authText("back"),
       ]) {
-        expect(screen.getByRole("button", { name }), name).toHaveAttribute(
-          "aria-disabled",
-          "true",
-        );
+        expect(screen.getByRole("button", { name }), name).toBeDisabled();
       }
       expect(
         screen
@@ -274,7 +271,7 @@ describe("OtpCodeStep", () => {
       ).toBeNull();
     });
 
-    it("再送の処理中は、3つのボタンをaria-disabledにし、再送だけにスピナーを出す", () => {
+    it("再送の処理中は、3つのボタンを無効にし、再送だけにスピナーを出す", () => {
       // Given
 
       // When
@@ -287,10 +284,7 @@ describe("OtpCodeStep", () => {
         authText("otpResend"),
         authText("back"),
       ]) {
-        expect(screen.getByRole("button", { name }), name).toHaveAttribute(
-          "aria-disabled",
-          "true",
-        );
+        expect(screen.getByRole("button", { name }), name).toBeDisabled();
       }
       expect(
         screen

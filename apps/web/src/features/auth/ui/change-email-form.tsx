@@ -14,7 +14,6 @@ import { ScreenFrame } from "@/components/screen-frame";
 import { BusyButton } from "@/components/ui/busy-button";
 import { Input } from "@/components/ui/input";
 import { useHydrated } from "@/hooks/use-hydrated";
-import { cn } from "@/lib/utils";
 import type { ChangeEmail, ChangeEmailView } from "../application/change-email";
 import { AUTH_CODE_LENGTH } from "../domain/auth-code";
 import {
@@ -143,12 +142,8 @@ function CodeStep({
       <button
         type="button"
         onClick={() => view.dispatch({ type: "backed" })}
-        aria-disabled={busy}
-        className={cn(
-          BACK_CONTROL_CLASS,
-          "self-start",
-          busy && "pointer-events-none",
-        )}
+        disabled={busy}
+        className={`${BACK_CONTROL_CLASS} self-start`}
       >
         <BackIcon />
         <span className="sr-only">{t("back")}</span>

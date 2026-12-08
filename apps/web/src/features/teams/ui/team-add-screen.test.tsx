@@ -364,7 +364,7 @@ describe("TeamAddScreen", () => {
       return rig;
     }
 
-    it("送っている間も、入力欄とボタンは押せない状態にならず、表示を変えない", async () => {
+    it("送っている間は、2つのボタンを無効にし、入力欄と入力は残す", async () => {
       // Given
       const user = userEvent.setup();
 
@@ -374,8 +374,8 @@ describe("TeamAddScreen", () => {
       // Then
       expect(codeInput()).toBeEnabled();
       expect(nameInput()).toBeEnabled();
-      expect(joinButton()).toBeEnabled();
-      expect(createButton()).toBeEnabled();
+      expect(joinButton()).toBeDisabled();
+      expect(createButton()).toBeDisabled();
       expect(nameInput()).toHaveValue("夜練");
     });
 

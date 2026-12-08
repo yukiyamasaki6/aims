@@ -292,13 +292,13 @@ describe("RoundsHome", () => {
       await openLeaveDialog(user, "午後練習");
       const busy = screen
         .getByTestId("confirm-dialog-confirm")
-        .getAttribute("aria-disabled");
+        .hasAttribute("disabled");
 
       // When
       await user.click(screen.getByTestId("confirm-dialog-confirm"));
 
       // Then
-      expect(busy).toBe("false");
+      expect(busy).toBe(false);
       expect(procedures.members.leaveInPlace).toHaveBeenLastCalledWith(
         "round-2",
       );

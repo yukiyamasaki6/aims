@@ -232,7 +232,7 @@ describe("RoundPresetSelect", () => {
       ).toBeInTheDocument();
       expect(
         screen.getByRole("button", { name: roundsText("startWithoutPreset") }),
-      ).toHaveAttribute("aria-disabled", "false");
+      ).toBeEnabled();
       expect(
         screen.queryByText(roundsText("presetPersonal")),
       ).not.toBeInTheDocument();
@@ -724,6 +724,22 @@ describe("RoundPresetSelect", () => {
         expect(startRound).toHaveBeenCalledTimes(1);
       });
 
+      it("開始ボタンでEnterを続けて押しても、開始を1回だけ行う", async () => {
+        // Given
+        startRound.mockReturnValue(new Promise(() => {}));
+        const user = userEvent.setup();
+        await renderSelect([], []);
+        screen
+          .getByRole("button", { name: roundsText("startWithoutPreset") })
+          .focus();
+
+        // When
+        await user.keyboard("{Enter}{Enter}{Enter}");
+
+        // Then
+        expect(startRound).toHaveBeenCalledTimes(1);
+      });
+
       it("開始が完了した後も、開始ボタンを押せない表示のままにする", async () => {
         // Given
         const deferred = createDeferred<{
@@ -748,7 +764,7 @@ describe("RoundPresetSelect", () => {
         await flushMacrotask();
 
         // Then
-        expect(button).toHaveAttribute("aria-disabled", "true");
+        expect(button).toBeDisabled();
       });
     });
 
@@ -777,7 +793,7 @@ describe("RoundPresetSelect", () => {
           screen.getByRole("button", {
             name: roundsText("startWithoutPreset"),
           }),
-        ).toHaveAttribute("aria-disabled", "false");
+        ).toBeEnabled();
       });
     });
   });
@@ -814,6 +830,25 @@ describe("RoundPresetSelect", () => {
             name: roundsText("startWithoutPreset"),
           }),
         ).toBeInTheDocument();
+      });
+    });
+
+    describe("削除の実行中に再度押した場合", () => {
+      it("確認を続けて押しても、削除を1回だけ行う", async () => {
+        // Given
+        deletePreset.mockReturnValue(new Promise(() => {}));
+        const user = userEvent.setup();
+        await renderSelect([personalPreset], []);
+        await openDeleteDialog(user, "個人練習セット");
+        const confirm = screen.getByTestId("confirm-dialog-confirm");
+
+        // When
+        await user.click(confirm);
+        await user.click(confirm);
+
+        // Then
+        expect(deletePreset).toHaveBeenCalledTimes(1);
+        expect(confirm).toBeDisabled();
       });
     });
 

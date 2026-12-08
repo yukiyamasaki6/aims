@@ -79,13 +79,10 @@ describe("OtpSendForm", () => {
       renderForm(createForm({ resendCooldown: 30 }));
 
       // Then
-      expect(screen.getByRole("button")).toHaveAttribute(
-        "aria-disabled",
-        "false",
-      );
+      expect(screen.getByRole("button")).toBeEnabled();
     });
 
-    it("送信の処理中は、送信ボタンをaria-disabledにしスピナーを出す", () => {
+    it("送信の処理中は、送信ボタンを無効にしスピナーを出す", () => {
       // Given
 
       // When
@@ -93,7 +90,7 @@ describe("OtpSendForm", () => {
 
       // Then
       const button = screen.getByRole("button");
-      expect(button).toHaveAttribute("aria-disabled", "true");
+      expect(button).toBeDisabled();
       expect(button.querySelector("svg")).not.toBeNull();
     });
 

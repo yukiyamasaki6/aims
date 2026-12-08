@@ -79,31 +79,22 @@ export function useRoundExport(source: RoundExportSource) {
     const current = ++generation.current;
     const isCurrent = () => generation.current === current;
     setState({ status: "loading", percent: 0 });
-    try {
-      const result = await roundExport.exportRounds({
-        condition,
-        // 開始の時点の除外の状態。一覧の内容を表示できていないときはnull。
-        exclusions:
-          view.status === "ok" && local !== null
-            ? { local, removed, deleted: view.data.deleted }
-            : null,
-        isCurrent,
-        // 手続きは、実行が有効なときだけ進捗を知らせる。
-        onProgress: (percent) => setState({ status: "loading", percent }),
-      });
-      if (!isCurrent()) return;
-      setState(savedStateOf(result));
-    } catch {
-      if (isCurrent()) setState({ status: "error", reason: "failed" });
-    }
+    const result = await roundExport.exportRounds({
+      condition,
+      // 開始の時点の除外の状態。一覧の内容を表示できていないときはnull。
+      exclusions:
+        view.status === "ok" && local !== null
+          ? { local, removed, deleted: view.data.deleted }
+          : null,
+      isCurrent,
+      // 手続きは、実行が有効なときだけ進捗を知らせる。
+      onProgress: (percent) => setState({ status: "loading", percent }),
+    });
+    if (!isCurrent()) return;
+    setState(savedStateOf(result));
   };
 
-  // 出力を始めたかを返す。出力中は始めない。
-  const start = () => {
-    if (state.status === "loading") return false;
-    void execute();
-    return true;
-  };
+  const start = () => void execute();
 
   const reset = () => {
     generation.current += 1;

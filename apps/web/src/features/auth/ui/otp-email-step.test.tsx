@@ -134,7 +134,7 @@ describe("OtpEmailStep", () => {
       expect(input).toHaveAttribute("aria-invalid", "false");
     });
 
-    it("submittingのとき、送信ボタンをaria-disabledにしスピナーを出す", () => {
+    it("submittingのとき、送信ボタンを無効にしスピナーを出す", () => {
       // Given
 
       // When
@@ -145,7 +145,7 @@ describe("OtpEmailStep", () => {
       const button = screen.getByRole("button", {
         name: authText("emailContinue"),
       });
-      expect(button).toHaveAttribute("aria-disabled", "true");
+      expect(button).toBeDisabled();
       expect(button.querySelector("svg")).not.toBeNull();
     });
 
@@ -160,7 +160,7 @@ describe("OtpEmailStep", () => {
       const button = screen.getByRole("button", {
         name: authText("emailContinue"),
       });
-      expect(button).toHaveAttribute("aria-disabled", "false");
+      expect(button).toBeEnabled();
       expect(button.querySelector("svg")).toBeNull();
     });
 

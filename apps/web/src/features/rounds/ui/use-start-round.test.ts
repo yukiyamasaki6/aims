@@ -71,28 +71,6 @@ describe("useStartRound", () => {
       expect(isCurrent()).toBe(false);
     });
 
-    it("実行中の間の2回目の開始は無視し、startRoundは1回だけ呼ぶ", async () => {
-      // Given
-      const pending = Promise.withResolvers<{
-        status: "created";
-        roundId: string;
-      }>();
-      startRound.mockReturnValue(pending.promise);
-      const { result } = setup();
-      await act(async () => {
-        void result.current.handleStart();
-      });
-
-      // When
-      await act(async () => {
-        void result.current.handleStart();
-      });
-
-      // Then
-      expect(startRound).toHaveBeenCalledTimes(1);
-      expect(result.current.submitting).toBe(true);
-    });
-
     it("createdのとき、実行中を戻さない", async () => {
       // Given
       const { result } = setup();

@@ -459,7 +459,7 @@ describe("RoundMembersDialog", () => {
       expect(removeButton(1, t("selfName"))).toBeDisabled();
     });
 
-    it("共有の処理中は、「共有」と「共有取消」を無効にしてフォーカスを保ち、チームの選択欄も無効にする", async () => {
+    it("共有の処理中は、「共有」と「共有取消」を無効にし、チームの選択欄も無効にする", async () => {
       // Given
       const user = userEvent.setup();
       const procedures = proceduresWith(
@@ -473,9 +473,8 @@ describe("RoundMembersDialog", () => {
       await user.click(shareButton("田中"));
 
       // Then
-      expect(shareButton("田中")).toHaveAttribute("aria-disabled", "true");
-      expect(shareButton("田中")).toHaveFocus();
-      expect(unshareButton("佐藤")).toHaveAttribute("aria-disabled", "true");
+      expect(shareButton("田中")).toBeDisabled();
+      expect(unshareButton("佐藤")).toBeDisabled();
       expect(screen.getByTestId("round-share-team")).toBeDisabled();
     });
   });

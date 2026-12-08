@@ -156,7 +156,7 @@ async function exportCsv(page: Page) {
   await expect(exportDialog(page).getByRole("status")).toHaveText(
     roundsText("exportComplete"),
   );
-  await expect(runButton(page)).toHaveAttribute("aria-disabled", "false");
+  await expect(runButton(page)).toBeEnabled();
   return {
     name: download.suggestedFilename(),
     bytes,

@@ -699,7 +699,7 @@ describe("メールアドレス変更画面の部品", () => {
       expect(oneSecondLater).toBeInTheDocument();
       expect(
         screen.getByRole("button", { name: authText("otpResend") }),
-      ).toHaveAttribute("aria-disabled", "false");
+      ).toBeEnabled();
       expect(clock.pendingCount()).toBe(0);
     });
   });
@@ -930,7 +930,7 @@ describe("メールアドレス変更画面の部品", () => {
       ["確認", "confirm"],
       ["再送", "resend"],
     ] as const)(
-      "%sの応答を待つ間は、全ての操作ボタンがaria-disabledになり、押しても追加の頼みごとは起きない",
+      "%sの応答を待つ間は、全ての操作ボタンが無効になり、押しても追加の頼みごとは起きない",
       async (_name, pending) => {
         // Given
         const env = setup();
@@ -943,7 +943,7 @@ describe("メールアドレス変更画面の部品", () => {
 
         // Then
         for (const button of buttons) {
-          expect(button).toHaveAttribute("aria-disabled", "true");
+          expect(button).toBeDisabled();
         }
         expect(env.authenticator.requestEmailChange).toHaveBeenCalledTimes(1);
         expect(env.authenticator.confirmEmailChange).toHaveBeenCalledTimes(

@@ -15,7 +15,6 @@ export function useStartRound(
   const [submitting, setSubmitting] = useState(false);
 
   async function handleStart() {
-    if (submitting) return;
     setUnauthenticated(false);
     setSubmitting(true);
 

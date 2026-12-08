@@ -55,7 +55,8 @@ export function HistoryExportDialog(source: RoundExportSource) {
     state.status === "offline" ||
     state.status === "error";
   const run = () => {
-    if (start()) setOpen(false);
+    start();
+    setOpen(false);
   };
   return (
     <Popover.Root

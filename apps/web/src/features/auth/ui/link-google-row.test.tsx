@@ -173,7 +173,7 @@ describe("LinkGoogleRow", () => {
 
       // Then
       expect(h.authenticator.startGoogleLink).toHaveBeenCalledOnce();
-      expect(addButton()).toHaveAttribute("aria-disabled", "true");
+      expect(addButton()).toBeDisabled();
       expect(h.onBusyChange).toHaveBeenLastCalledWith(true);
     });
 
@@ -207,7 +207,7 @@ describe("LinkGoogleRow", () => {
       });
 
       // Then
-      expect(addButton()).toHaveAttribute("aria-disabled", "false");
+      expect(addButton()).toBeEnabled();
       expect(h.onBusyChange).toHaveBeenLastCalledWith(false);
     });
   });
@@ -252,10 +252,8 @@ describe("LinkGoogleRow", () => {
       await user.click(confirm);
 
       // Then
-      await waitFor(() =>
-        expect(confirm).toHaveAttribute("aria-disabled", "true"),
-      );
-      expect(rowButton).toHaveAttribute("aria-disabled", "false");
+      await waitFor(() => expect(confirm).toBeDisabled());
+      expect(rowButton).toBeEnabled();
       expect(
         screen.queryByRole("button", { name: authText("linkGoogleAdd") }),
       ).toBeNull();

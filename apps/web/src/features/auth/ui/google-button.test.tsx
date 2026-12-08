@@ -37,7 +37,7 @@ describe("GoogleButton", () => {
 
     // Then
     expect(onClick).not.toHaveBeenCalled();
-    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toBeDisabled();
     expect(button.querySelector(".animate-spin")).not.toBeNull();
   });
 
@@ -52,7 +52,7 @@ describe("GoogleButton", () => {
 
     // Then
     const button = screen.getByRole("button", { name: "渡した文言" });
-    expect(button).toHaveAttribute("aria-disabled", "false");
+    expect(button).toBeEnabled();
     expect(button.querySelector(".animate-spin")).toBeNull();
   });
 });

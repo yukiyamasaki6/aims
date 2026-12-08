@@ -23,7 +23,7 @@ export function usePresetDelete() {
   }
 
   async function confirmDelete() {
-    if (!presetToDelete || deleting) return;
+    if (!presetToDelete) return;
     setDeleting(true);
     setError(null);
     const result = await presetDeletion.deletePreset(presetToDelete.id);

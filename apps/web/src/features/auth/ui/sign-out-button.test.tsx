@@ -67,10 +67,7 @@ describe("SignOutButton", () => {
 
     // Then
     expect(screen.getByText(authText("signOutConfirm"))).toBeInTheDocument();
-    expect(screen.getByTestId("confirm-dialog-confirm")).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
+    expect(screen.getByTestId("confirm-dialog-confirm")).toBeDisabled();
     expect(signOut).toHaveBeenCalledTimes(1);
   });
 
@@ -93,10 +90,7 @@ describe("SignOutButton", () => {
       await screen.findByText(authText("failure.rate_limited")),
     ).toBeInTheDocument();
     expect(screen.getByText(authText("signOutConfirm"))).toBeInTheDocument();
-    expect(screen.getByTestId("confirm-dialog-confirm")).toHaveAttribute(
-      "aria-disabled",
-      "false",
-    );
+    expect(screen.getByTestId("confirm-dialog-confirm")).toBeEnabled();
   });
 
   it("その他の失敗は、固定の文言を表示する", async () => {
@@ -130,15 +124,13 @@ describe("SignOutButton", () => {
     await confirmSignOut(user);
     await screen.findByText(NETWORK_ERROR_MESSAGE);
     const confirm = screen.getByTestId("confirm-dialog-confirm");
-    await waitFor(() =>
-      expect(confirm).toHaveAttribute("aria-disabled", "false"),
-    );
+    await waitFor(() => expect(confirm).toBeEnabled());
 
     // When
     await user.click(confirm);
 
     // Then
-    expect(confirm).toHaveAttribute("aria-disabled", "true");
+    expect(confirm).toBeDisabled();
     expect(screen.queryByText(NETWORK_ERROR_MESSAGE)).not.toBeInTheDocument();
     expect(signOut).toHaveBeenCalledTimes(2);
   });

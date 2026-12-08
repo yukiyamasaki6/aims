@@ -391,7 +391,7 @@ describe("TeamScreen", () => {
       await user.click(nameEditor("夜練") as HTMLElement);
 
       // Then
-      expect(nameEditor("夜練")).toHaveAttribute("aria-disabled", "true");
+      expect(nameEditor("夜練")).toBeDisabled();
       expect(screen.queryByRole("textbox")).toBeNull();
     });
 
@@ -407,7 +407,7 @@ describe("TeamScreen", () => {
       await user.click(nameEditor() as HTMLElement);
 
       // Then
-      expect(nameEditor()).toHaveAttribute("aria-disabled", "true");
+      expect(nameEditor()).toBeDisabled();
       expect(screen.queryByRole("textbox")).toBeNull();
     });
 
@@ -932,7 +932,7 @@ describe("TeamScreen", () => {
 
       // Then
       expect(screen.getByRole("dialog")).toBeInTheDocument();
-      expect(cancelButton()).toHaveAttribute("aria-disabled", "true");
+      expect(cancelButton()).toBeDisabled();
       expect(rig.gateway.removeMember).toHaveBeenCalledTimes(1);
     });
   });
@@ -1019,8 +1019,8 @@ describe("TeamScreen", () => {
       await user.keyboard("{Escape}");
 
       // Then
-      expect(confirmButton()).toHaveAttribute("aria-disabled", "true");
-      expect(cancelButton()).toHaveAttribute("aria-disabled", "true");
+      expect(confirmButton()).toBeDisabled();
+      expect(cancelButton()).toBeDisabled();
       expect(rig.gateway.deleteTeam).toHaveBeenCalledTimes(1);
     });
   });
@@ -1043,7 +1043,7 @@ describe("TeamScreen", () => {
       expect(button(menuName("鈴木"))).toBeDisabled();
       expect(button(t("leaveTeam"))).toBeDisabled();
       expect(button(t("deleteTeam"))).toBeDisabled();
-      expect(nameEditor()).toHaveAttribute("aria-disabled", "true");
+      expect(nameEditor()).toBeDisabled();
     });
   });
 

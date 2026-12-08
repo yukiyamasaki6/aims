@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { type ComponentProps, useState } from "react";
+import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { InlineTextEditor } from "./inline-text-editor";
 
@@ -114,7 +114,7 @@ describe("InlineTextEditor", () => {
   });
 
   describe("無効", () => {
-    it("表示のボタンを押しても、入力欄にならず、確定を呼ばない", async () => {
+    it("表示のボタンは無効で、押しても入力欄にならず、確定を呼ばない", async () => {
       // Given
       const user = userEvent.setup();
       const onCommit = vi.fn();
@@ -124,46 +124,9 @@ describe("InlineTextEditor", () => {
       await user.click(display());
 
       // Then
+      expect(display()).toBeDisabled();
       expect(screen.queryByRole("textbox")).toBeNull();
       expect(onCommit).not.toHaveBeenCalled();
-    });
-
-    it("表示のボタンは、aria-disabledで表し、disabled属性を持たず、キーボードでフォーカスを受ける", async () => {
-      // Given
-      const user = userEvent.setup();
-      render(<InlineTextEditor {...baseProps} disabled />);
-
-      // When
-      await user.tab();
-
-      // Then
-      expect(display()).toHaveAttribute("aria-disabled", "true");
-      expect(display()).not.toHaveAttribute("disabled");
-      expect(display()).toHaveFocus();
-    });
-
-    it("Enterで確定した直後に呼び出し側が無効にしても、表示に戻ったボタンにフォーカスがある", async () => {
-      // Given
-      const user = userEvent.setup();
-      function Sending() {
-        const [sending, setSending] = useState(false);
-        return (
-          <InlineTextEditor
-            {...baseProps}
-            disabled={sending}
-            onCommit={() => setSending(true)}
-          />
-        );
-      }
-      render(<Sending />);
-      await user.click(display());
-
-      // When
-      await user.type(input(), "田中{Enter}");
-
-      // Then
-      expect(display()).toHaveAttribute("aria-disabled", "true");
-      expect(display()).toHaveFocus();
     });
   });
 

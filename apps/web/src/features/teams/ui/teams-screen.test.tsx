@@ -328,7 +328,7 @@ describe("ユーザー名の編集", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
-  it("名前を変えてEnterで確定すると、新しい名前で1回保存して表示し、読み直さず、表示のボタンにフォーカスがある", async () => {
+  it("名前を変えてEnterで確定すると、新しい名前で1回保存して表示し、読み直さない", async () => {
     // Given
     const user = userEvent.setup();
     const rig = await show();
@@ -344,7 +344,6 @@ describe("ユーザー名の編集", () => {
       "鈴木",
     );
     expect(nameButton("鈴木")).toHaveTextContent("鈴木");
-    expect(nameButton("鈴木")).toHaveFocus();
     expect(rig.gateway.userName).toHaveBeenCalledTimes(1);
   });
 
@@ -408,19 +407,8 @@ describe("ユーザー名の編集", () => {
 
       // Then
       expect(nameButton("鈴木")).toHaveTextContent("鈴木");
-      expect(nameButton("鈴木")).toHaveAttribute("aria-disabled", "true");
+      expect(nameButton("鈴木")).toBeDisabled();
       expect(screen.queryByRole("textbox")).toBeNull();
-    });
-
-    it("Enterで確定した直後も、フォーカスは表示のボタンにある", async () => {
-      // Given
-      const user = userEvent.setup();
-
-      // When
-      await sending(user);
-
-      // Then
-      expect(nameButton("鈴木")).toHaveFocus();
     });
   });
 
@@ -445,7 +433,7 @@ describe("ユーザー名の編集", () => {
         // Then
         expect(screen.getByRole("alert")).toHaveTextContent(text);
         expect(nameButton()).toHaveTextContent("佐藤");
-        expect(nameButton()).not.toHaveAttribute("aria-disabled");
+        expect(nameButton()).toBeEnabled();
       },
     );
 

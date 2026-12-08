@@ -271,10 +271,10 @@ function runButton() {
   return within(dialog()).getByRole("button");
 }
 
-// 指定の名前の出力ボタンの`aria-disabled`。その名前のボタンが無ければnull。
+// 指定の名前の出力ボタンが無効か。その名前のボタンが無ければnull。
 function disabledOfButton(name: string) {
   const button = within(dialog()).queryByRole("button", { name });
-  return button?.getAttribute("aria-disabled") ?? null;
+  return button ? button.hasAttribute("disabled") : null;
 }
 
 // 出力を押す。押すとパネルは閉じる。
@@ -307,7 +307,7 @@ function expectFinished(message: string) {
   expect(document.body.textContent?.split(message)).toHaveLength(2);
   expect(document.body.textContent).not.toContain("%");
   expect(trigger()).not.toHaveAttribute("aria-describedby");
-  expect(disabledOfButton(roundsText("exportRun"))).toBe("false");
+  expect(disabledOfButton(roundsText("exportRun"))).toBe(false);
 }
 
 // 出力の次の問い合わせを保留にする。
@@ -438,7 +438,7 @@ describe("点数一覧のCSV出力", () => {
       await release(pending, firstPage());
 
       // Then
-      expect(during).toEqual(["true", ""]);
+      expect(during).toEqual([true, ""]);
       expect(exportPage).toHaveBeenCalledTimes(1);
       expect(downloads.saved).toHaveLength(1);
     });
@@ -652,7 +652,7 @@ describe("点数一覧のCSV出力", () => {
 
       // Then
       expect(within(dialog()).getByRole("status")).toBeEmptyDOMElement();
-      expect(disabledOfButton(roundsText("exportRun"))).toBe("false");
+      expect(disabledOfButton(roundsText("exportRun"))).toBe(false);
     });
 
     it("保存に使ったURLは、保存へ渡す時点では解放せず、後で解放する", async () => {

@@ -170,16 +170,14 @@ function ShareControl({
   }
   const cancellable = state === "cancellable";
   return (
-    // 処理中もフォーカスを保つ。
     <Button
       type="button"
       variant="outline"
-      focusableWhenDisabled
       disabled={disabled}
       aria-label={t(cancellable ? "membersUnshareNamed" : "membersShareNamed", {
         name,
       })}
-      className="w-24 rounded-full font-semibold data-disabled:pointer-events-none data-disabled:opacity-50"
+      className="w-24 rounded-full font-semibold"
       onClick={cancellable ? onUnshare : onShare}
     >
       {t(cancellable ? "membersUnshare" : "membersShare")}

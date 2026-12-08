@@ -31,12 +31,13 @@ function sectionFailure(failure: OperationFailure | null, place: FailurePlace) {
     : null;
 }
 
-// 1つの欄と1つの操作のボタンの区画。欄もボタンも常に押せ、欄が空のときは押しても送らない。
+// 1つの欄と1つの操作のボタンの区画。ボタンは処理中だけ無効にし、欄が空のときは押しても送らない。
 function AddSection({
   label,
   submitLabel,
   value,
   onChange,
+  busy,
   failure,
   onSubmit,
 }: {
@@ -44,6 +45,7 @@ function AddSection({
   submitLabel: string;
   value: string;
   onChange: (value: string) => void;
+  busy: boolean;
   // この区画の操作の失敗。欄固有の失敗(`field`が真。招待コードに一致なし)は、欄を赤枠にして直下に、それ以外はボタンの下に出す。
   failure: { text: string; field: boolean } | null;
   onSubmit: () => void;
@@ -74,7 +76,9 @@ function AddSection({
           </>
         )}
       </FieldError>
-      <Button type="submit">{submitLabel}</Button>
+      <Button type="submit" disabled={busy}>
+        {submitLabel}
+      </Button>
       {failure && !failure.field && (
         <p role="alert" className="text-center text-destructive text-sm">
           {failure.text}
@@ -89,7 +93,7 @@ function TeamAddForm() {
   const t = useTranslations("teams");
   const commands = useTeamCommands();
   const router = useRouter();
-  const { failure, run } = useTeamOperations<never>();
+  const { failure, busy, run } = useTeamOperations<never>();
   const [teamId] = useState(() => commands.newTeamId());
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
@@ -102,6 +106,7 @@ function TeamAddForm() {
           submitLabel={t("joinOtherTeam")}
           value={code}
           onChange={setCode}
+          busy={busy}
           failure={sectionFailure(failure, "join")}
           onSubmit={() =>
             void run("joinTeam", () => commands.joinTeam(code), enter, "join")
@@ -113,6 +118,7 @@ function TeamAddForm() {
             submitLabel={t("createOwnTeam")}
             value={name}
             onChange={setName}
+            busy={busy}
             failure={sectionFailure(failure, "create")}
             onSubmit={() =>
               void run(

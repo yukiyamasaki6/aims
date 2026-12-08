@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
 import { BusyButton } from "./busy-button";
 
 function spinnerOf(container: HTMLElement) {
@@ -14,23 +15,27 @@ describe("BusyButton", () => {
     const { container } = render(<BusyButton busy={false}>保存</BusyButton>);
 
     // Then
-    const button = screen.getByRole("button", { name: "保存" });
-    expect(button).toHaveAttribute("aria-disabled", "false");
-    expect(button).not.toHaveClass("pointer-events-none");
+    expect(screen.getByRole("button", { name: "保存" })).toBeEnabled();
     expect(spinnerOf(container)).toBeNull();
   });
 
-  it("処理中は、aria-disabledを真にして押せない表示にし、スピナーを出す", () => {
+  it("処理中は、無効にしてスピナーを出し、押しても知らせない", async () => {
     // Given
+    const onClick = vi.fn();
+    const { container } = render(
+      <BusyButton busy onClick={onClick}>
+        保存
+      </BusyButton>,
+    );
+    const button = screen.getByRole("button", { name: "保存" });
 
     // When
-    const { container } = render(<BusyButton busy>保存</BusyButton>);
+    await userEvent.click(button);
 
     // Then
-    const button = screen.getByRole("button", { name: "保存" });
-    expect(button).toHaveAttribute("aria-disabled", "true");
-    expect(button).toHaveClass("pointer-events-none", "opacity-50");
+    expect(button).toBeDisabled();
     expect(spinnerOf(container)).not.toBeNull();
+    expect(onClick).not.toHaveBeenCalled();
   });
 
   it("処理中でも、spinnerを偽にすればスピナーを出さない", () => {
@@ -44,7 +49,7 @@ describe("BusyButton", () => {
     );
 
     // Then
-    expect(screen.getByRole("button")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button")).toBeDisabled();
     expect(spinnerOf(container)).toBeNull();
   });
 
