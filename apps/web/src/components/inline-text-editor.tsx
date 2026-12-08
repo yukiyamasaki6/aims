@@ -7,15 +7,7 @@ import { Input } from "@/components/ui/input";
 // 表示のボタンと入力欄が共有する箱(文字の大きさ14px、左右の余白5px、枠線1px)。表示側は編集可能なときだけペンの幅を右の余白に加える。
 const BOX = "h-8 items-center border border-transparent px-[5px] text-sm";
 
-// 文字(コードポイント)の数で、先頭からmaxLength文字までに切る。DBの`char_length`と同じ数え方にする(入力欄の`maxLength`属性はUTF-16の単位で数え、絵文字を2文字と数える)。
-function limited(value: string, maxLength: number | undefined): string {
-  if (maxLength === undefined) return value;
-  const chars = [...value];
-  return chars.length > maxLength ? chars.slice(0, maxLength).join("") : value;
-}
-
 // 編集中の入力欄。Enter(変換中を除く)と入力欄の外の操作(blur)で確定し、Escで取り消す。
-// maxLength: 文字(コードポイント)の数の上限。超えた分は末尾から切る。変換中は切らず、変換の確定で切る。
 function TextInput({
   value,
   placeholder,
@@ -52,20 +44,12 @@ function TextInput({
       <Input
         ref={inputRef}
         value={value}
+        maxLength={maxLength}
         aria-label={label}
         placeholder={placeholder}
         data-testid={testId}
         className="col-start-1 row-start-1 w-0 min-w-full px-[5px] text-sm md:text-sm"
-        onChange={(e) =>
-          onChange(
-            (e.nativeEvent as InputEvent).isComposing
-              ? e.target.value
-              : limited(e.target.value, maxLength),
-          )
-        }
-        onCompositionEnd={(e) =>
-          onChange(limited(e.currentTarget.value, maxLength))
-        }
+        onChange={(e) => onChange(e.target.value)}
         onBlur={() => onFinish(true)}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
@@ -110,7 +94,6 @@ export function InlineTextEditor({
   placeholder: string;
   editLabel: string;
   inputLabel: string;
-  // 文字(コードポイント)の数の上限。
   maxLength?: number;
   // 真の間は、表示のボタンを無効にし、編集を始めない。
   disabled?: boolean;

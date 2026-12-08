@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -97,39 +97,6 @@ describe("InlineTextEditor", () => {
 
       // Then
       expect(input()).toHaveValue("あ".repeat(10));
-    });
-
-    it("文字(コードポイント)の数で数え、絵文字も1文字として上限まで入力できる", async () => {
-      // Given
-      const user = userEvent.setup();
-      render(<InlineTextEditor {...baseProps} value="" maxLength={10} />);
-      await user.click(display());
-
-      // When
-      await user.paste("🎯".repeat(12));
-
-      // Then
-      expect(input()).toHaveValue("🎯".repeat(10));
-    });
-
-    it("変換中は切らず、変換を確定したときに上限で切る", async () => {
-      // Given
-      const user = userEvent.setup();
-      render(<InlineTextEditor {...baseProps} value="" maxLength={3} />);
-      await user.click(display());
-
-      // When
-      fireEvent.compositionStart(input());
-      fireEvent.input(input(), {
-        target: { value: "あいうえ" },
-        isComposing: true,
-      });
-      const composing = (input() as HTMLInputElement).value;
-      fireEvent.compositionEnd(input());
-
-      // Then
-      expect(composing).toBe("あいうえ");
-      expect(input()).toHaveValue("あいう");
     });
 
     it("省くと、長い入力もできる", async () => {
