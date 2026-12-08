@@ -710,14 +710,14 @@ describe("rpc", () => {
     );
 
     // When
-    const response = await ok.rpc("can_read_round", {
-      target_round_id: "r-1",
+    const response = await ok.rpc("is_team_member", {
+      target_team_id: "t-1",
     });
 
     // Then
     expect(response).toEqual({ data: 1, error: null, status: 200 });
     await expect(
-      throwing.rpc("can_read_round", { target_round_id: "r-1" }),
+      throwing.rpc("is_team_member", { target_team_id: "t-1" }),
     ).rejects.toThrow("boom");
   });
 });

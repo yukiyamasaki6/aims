@@ -114,7 +114,7 @@ Vaultは空の確認と復元の対象外のため、復元の前に新しいプ
 
 | 項目 | 合格 | 不合格 | 判定できない |
 | --- | --- | --- | --- |
-| Data APIの表(`rounds`の読み取り)とRPC(`readable_round_ids`)(`stopped`) | Data APIの停止の応答(HTTP 503、`code`が`PGRST002`)で、同時にDBへの読み取り専用の接続(`select 1`)が成功した | 2xx(要求が通った)。`42501`かPostgRESTのエラー(要求がData APIかDBに届いた) | DBに接続できない(DBの障害でも同じ応答になるため)。公開キーの拒否の応答(Data APIは画面で確かめる)。接続の失敗、TLSの失敗、時間切れ(既定15秒)、そのほかの5xxと想定外の応答 |
+| Data APIの表(`rounds`の読み取り)とRPC(`owned_round_ids`)(`stopped`) | Data APIの停止の応答(HTTP 503、`code`が`PGRST002`)で、同時にDBへの読み取り専用の接続(`select 1`)が成功した | 2xx(要求が通った)。`42501`かPostgRESTのエラー(要求がData APIかDBに届いた) | DBに接続できない(DBの障害でも同じ応答になるため)。公開キーの拒否の応答(Data APIは画面で確かめる)。接続の失敗、TLSの失敗、時間切れ(既定15秒)、そのほかの5xxと想定外の応答 |
 | 認証の入口(`stopped --auth`。`/auth/v1/settings`) | 公開キーの拒否の応答(HTTP 401、`code`と`error_code`が無く`message`が`Unregistered API key`)で、同じキーで稼働を確かめたこと(環境変数`CHECK_AUTH_KEY_VERIFIED=1`)が渡された | 2xx | 稼働を確かめたことが渡されていない。そのほかはData APIと同じ |
 | 再開(`resumed`) | 表とRPCが`42501`、認証の入口が2xx、存在しないスキーマを指定した要求(`Accept-Profile: x_schema_check`)が`PGRST106`で、`hint`が`Only the following schemas are exposed: public` | 表かRPCが2xx。`hint`に`public`以外のスキーマがある | 停止の応答、公開キーの拒否(出力が示す)、そのほかの応答。1回だけ判定し、やり直しは呼び出し側が行う |
 | アカウント削除ログの利用者 | `auth.users`と`auth.identities`の件数がどちらも0 | どちらかが1以上 | 一覧の形の誤り(利用者IDの形でない行)、接続の失敗、SQLの失敗 |

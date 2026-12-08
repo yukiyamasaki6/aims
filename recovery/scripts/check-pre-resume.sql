@@ -34,7 +34,7 @@ begin
   order by r.created_at desc, r.id, ro.user_id
   limit 1;
   raise notice 'RESULT round_found=%', target_round is not null;
-  -- 読めないはずの利用者。読める範囲(public.can_read_round)は、持ち主と、持ち主の誰かと同じチームのメンバーである。
+  -- 読めないはずの利用者。読める範囲(表のSELECTのポリシー)は、持ち主と、持ち主の誰かと同じチームのメンバーである。
   select u.id into other_id
   from auth.users u
   where target_round is not null and u.id <> deleted_user

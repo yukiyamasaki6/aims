@@ -553,7 +553,7 @@ cross join (select role_name from rls_role where kind = 'target') as r
 where p.pronamespace = 'public'::regnamespace;
 
 -- 期待値の方針:
---   RPC、アカウント削除（delete_account）、履歴の取得（rounds_list、distances_list）と出力の読取（rounds_export）、一括の取得の関数（owned_rounds）、SELECTポリシーのヘルパー（can_read_round、readable_round_ids、owned_round_ids、is_team_member、is_team_admin）: authenticatedだけtrue。anonはfalse。
+--   RPC、アカウント削除（delete_account）、履歴の取得（rounds_list、distances_list）と出力の読取（rounds_export）、一括の取得の関数（owned_rounds）、SELECTポリシーのヘルパー（owned_round_ids、is_team_member、is_team_admin）: authenticatedだけtrue。anonはfalse。
 --   history_rounds: 履歴の取得と出力の関数（SECURITY DEFINER）の内部だけが呼ぶため、どちらもfalse。
 --   purge_account: 復元の手順（recovery/mechanism.md）だけが所有者のpostgresで呼ぶ内部関数のため、どちらもfalse。
 --   is_round_editor、shot_fits、own_round_owner_additions、distance_config_over_limit: RPC（SECURITY DEFINER）の内部だけが呼ぶため、どちらもfalse。
@@ -567,8 +567,6 @@ create temp table rls_fn_expected (
 insert into rls_fn_expected (signature, role_name, can_execute) values
   ('public.add_round_owner(uuid,uuid)', 'anon', false),
   ('public.add_round_owner(uuid,uuid)', 'authenticated', true),
-  ('public.can_read_round(uuid)', 'anon', false),
-  ('public.can_read_round(uuid)', 'authenticated', true),
   ('public.clear_shots(jsonb)', 'anon', false),
   ('public.clear_shots(jsonb)', 'authenticated', true),
   ('public.create_distance(uuid,uuid,uuid,text,bigint,bigint,bigint,uuid,boolean)', 'anon', false),
@@ -629,8 +627,6 @@ insert into rls_fn_expected (signature, role_name, can_execute) values
   ('public.owned_rounds(uuid[])', 'authenticated', true),
   ('public.purge_account(uuid)', 'anon', false),
   ('public.purge_account(uuid)', 'authenticated', false),
-  ('public.readable_round_ids()', 'anon', false),
-  ('public.readable_round_ids()', 'authenticated', true),
   ('public.record_shots(jsonb)', 'anon', false),
   ('public.record_shots(jsonb)', 'authenticated', true),
   ('public.remove_team_member(uuid,uuid)', 'anon', false),
@@ -676,7 +672,6 @@ select is_empty(
 create temp table rls_fn_attribute (signature text primary key, needs_definer boolean not null);
 insert into rls_fn_attribute (signature, needs_definer) values
   ('public.add_round_owner(uuid,uuid)', true),
-  ('public.can_read_round(uuid)', true),
   ('public.clear_shots(jsonb)', true),
   ('public.create_distance(uuid,uuid,uuid,text,bigint,bigint,bigint,uuid,boolean)', true),
   ('public.create_round(uuid,uuid,text,date,text,text,jsonb)', true),
@@ -701,7 +696,6 @@ insert into rls_fn_attribute (signature, needs_definer) values
   ('public.owned_round_ids()', true),
   ('public.rounds_export(uuid[],text,text,text,text,uuid[],integer,date,date,jsonb)', true),
   ('public.rounds_list(uuid[],text,text,text,text,jsonb,integer,date,date,jsonb)', true),
-  ('public.readable_round_ids()', true),
   ('public.record_shots(jsonb)', true),
   ('public.remove_team_member(uuid,uuid)', true),
   ('public.rename_team(uuid,text)', true),

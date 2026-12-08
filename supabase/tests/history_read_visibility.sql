@@ -58,14 +58,26 @@ as $$
   where split_part(split_part(part, ':', 2), '=', 1) = any (p_rounds)
 $$;
 
--- 履歴の関数history_rounds、rounds_listの返すラウンドと、読めるラウンド（can_read_round）のうち完了・無効でないものを、「history|rounds_list|読める」で返す。
+-- 履歴の関数history_rounds、rounds_listの返すラウンドと、読めるラウンド（自分か、同じチームのメンバーが所有者のラウンド。表の結合で直接書く）のうち完了・無効でないものを、「history|rounds_list|読める」で返す。
 -- 持ち主の権限で読む関数が、現在の所属で読める範囲だけを返すことを確かめる。
 create function pg_temp.readable_completed() returns text
 language sql security definer
 as $$
   select coalesce(string_agg(i.alias, ',' order by i.alias), '')
   from public.rounds r join hv_id i on i.id = r.id
-  where r.status = 'completed' and r.disabled_at is null and public.can_read_round(r.id)
+  where r.status = 'completed' and r.disabled_at is null
+    and exists (
+      select 1 from public.round_owners ro
+      where ro.round_id = r.id
+        and (
+          ro.user_id = auth.uid()
+          or exists (
+            select 1 from public.team_members mate
+            join public.team_members mine on mine.team_id = mate.team_id
+            where mate.user_id = ro.user_id and mine.user_id = auth.uid()
+          )
+        )
+    )
 $$;
 
 -- history_roundsはauthenticatedが直接呼べないため、持ち主の権限で呼ぶ（判定は呼び出し元の利用者IDによる）。

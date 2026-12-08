@@ -286,7 +286,7 @@ check_contains "停止(表とRPCが503・PGRST002で、DBを読める): 2項目�
 SUPABASE_URL=$(stub stop) TARGET_URL=$unreachable_db run_check "停止(停止の応答でも、DBへ接続できない)" 2 "$check_script" stopped
 check_no_pass "停止(停止の応答でも、DBへ接続できない)"
 check "停止(DBへ接続できない): 表とRPCの行が判定できないで、理由がDBの接続を示す" 2 \
-  "$(grep -cE $'^判定できない\tData API (表\\(rounds\\)の読み取り|RPC\\(readable_round_ids\\))\t.*DBに接続できない' <<<"$output" || true)"
+  "$(grep -cE $'^判定できない\tData API (表\\(rounds\\)の読み取り|RPC\\(owned_round_ids\\))\t.*DBに接続できない' <<<"$output" || true)"
 check "停止(DBへ接続できない): 項目の行は増えない" 2 "$(grep -c $'\t' <<<"$output" || true)"
 SUPABASE_URL=$(stub stop) run_check "停止(TARGET_URLが無い)" 2 env -u TARGET_URL "$check_script" stopped
 check_no_pass "停止(TARGET_URLが無い)"

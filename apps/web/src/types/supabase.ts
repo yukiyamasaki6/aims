@@ -770,7 +770,6 @@ export type Database = {
         Args: { p_round_id: string; p_user_id: string };
         Returns: Json;
       };
-      can_read_round: { Args: { target_round_id: string }; Returns: boolean };
       cancel_round_owner_addition: {
         Args: { p_round_id: string; p_user_id: string };
         Returns: Json;
@@ -914,10 +913,6 @@ export type Database = {
         };
       };
       purge_account: { Args: { target_user_id: string }; Returns: undefined };
-      readable_round_ids: {
-        Args: Record<PropertyKey, never>;
-        Returns: string[];
-      };
       record_shots: { Args: { p_shots: Json }; Returns: Json };
       remove_team_member: {
         Args: { p_team_id: string; p_user_id: string };

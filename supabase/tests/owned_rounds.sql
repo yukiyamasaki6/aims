@@ -1,6 +1,6 @@
 -- 一括の取得の関数（owned_round_ids、owned_rounds）の契約と、矢の読み取り範囲の元になる集合を確認する。
 --   - 呼び出し元が所有者のラウンドだけを返し、p_idsはその中を絞るだけで読める範囲を広げない
---   - owned_round_idsとprivate.team_roundsの和が、読めるラウンドの集合（readable_round_ids）と一致する
+--   - owned_round_idsとprivate.team_roundsの和が、読めるラウンドの集合（自分か、同じチームのメンバーが所有者のラウンド。表の結合で直接書く）と一致する
 --   - owned_roundsは呼び出しの問い合わせへ展開される
 -- 実行権限と属性はrls_matrix.sqlで固定している。関数は距離と矢を扱わないため、検証データは距離を持たないラウンドにする。
 
@@ -47,7 +47,15 @@ create function pg_temp.union_and_readable() returns text
 language sql stable
 as $$
   select pg_temp.names(array(select public.owned_round_ids() union select v.round_id from private.team_rounds v))
-    || '|' || pg_temp.names(array(select distinct x from public.readable_round_ids() x))
+    || '|' || pg_temp.names(array(
+      select distinct ro.round_id from public.round_owners ro
+      where ro.user_id = auth.uid()
+        or exists (
+          select 1 from public.team_members mate
+          join public.team_members mine on mine.team_id = mate.team_id
+          where mate.user_id = ro.user_id and mine.user_id = auth.uid()
+        )
+    ))
 $$;
 
 create function pg_temp.act_as(p_alias text) returns text

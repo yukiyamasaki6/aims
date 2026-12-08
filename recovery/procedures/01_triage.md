@@ -115,7 +115,7 @@ DBの異常と、正当な変更、権限、端末の未送信の操作を区別
      select set_config('request.jwt.claims', json_build_object('sub', :'uid', 'role', 'authenticated')::text, true);
      set local role authenticated;
      select count(*) from public.rounds where id = :'rid'::uuid;
-     select exists(select 1 from public.readable_round_ids() as r(id) where r.id = :'rid'::uuid) as listed;
+     select (:'rid'::uuid in (select o.id from public.owned_round_ids() o(id)) or exists(select 1 from private.team_rounds v where v.round_id = :'rid'::uuid)) as listed;
      rollback;
      ```
 

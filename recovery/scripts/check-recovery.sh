@@ -169,8 +169,8 @@ require_http_env() {
 check_data_api_stopped() { # check_data_api_stopped <項目の接頭辞>
   probe GET '/rest/v1/rounds?select=id&limit=1'
   classify_data_stopped "$1 表(rounds)の読み取り"
-  probe POST '/rest/v1/rpc/readable_round_ids'
-  classify_data_stopped "$1 RPC(readable_round_ids)"
+  probe POST '/rest/v1/rpc/owned_round_ids'
+  classify_data_stopped "$1 RPC(owned_round_ids)"
 }
 
 auth_item="認証の入口(/auth/v1/settings)"
@@ -296,8 +296,8 @@ case $subcommand in
     require_http_env
     probe GET '/rest/v1/rounds?select=id&limit=1'
     classify_data_resumed "Data API 表(rounds)の読み取り"
-    probe POST '/rest/v1/rpc/readable_round_ids'
-    classify_data_resumed "Data API RPC(readable_round_ids)"
+    probe POST '/rest/v1/rpc/owned_round_ids'
+    classify_data_resumed "Data API RPC(owned_round_ids)"
     check_auth_resumed
     check_exposed_schemas
     ;;

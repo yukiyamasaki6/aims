@@ -1,4 +1,4 @@
--- rounds / round_owners / distances / shots は、can_read_roundの
+-- rounds / round_owners / distances / shots は、読める範囲の
 -- SELECTポリシーという同じRLSの仕組みで繋がり、create_round RPCが3テーブルへ原子的に
 -- 書き込む、切り離せない1つのクラスタとして扱う。
 
