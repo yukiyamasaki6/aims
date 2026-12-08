@@ -1,14 +1,12 @@
 import { vi } from "vitest";
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
-import { createIndexedDbOpLogStore } from "@/lib/local-op-log/infrastructure/indexeddb-op-log-store";
-import { createMemoryOpLogStore } from "@/lib/local-op-log/memory-op-log-store-test-helpers";
-import type { RoundBaseRecord } from "../domain/round-base";
-import { roundStreamRules } from "../domain/round-retention";
 import type { SyncOperation } from "../domain/sync-events";
 import type { TargetFaceOption } from "../domain/target-face";
+import { createIndexedDbOpLogStore } from "../infrastructure/indexeddb-op-log-store";
 import { createFakeUniqueIds } from "./fake-unique-ids-test-helpers";
 import { createHistoryLoading } from "./history-loading";
+import { createMemoryOpLogStore } from "./memory-op-log-store-test-helpers";
 import type { RoundTransport, SendOutcome } from "./operation-sending";
 import { createRoundBaseRefreshing } from "./round-base-refreshing";
 import { createRoundEditing } from "./round-editing";
@@ -18,7 +16,7 @@ import { createRoundWindow } from "./round-window";
 
 // 端末の保存の、メモリの実装。2つのハブで共有できる。
 export function createMemoryRoundStore() {
-  return createMemoryOpLogStore<SyncOperation, RoundBaseRecord>();
+  return createMemoryOpLogStore();
 }
 
 // 保存先を共有できる、ラウンドの端末の記録。同じ保存先で2つ作ると、2つのタブを表す。
@@ -32,9 +30,7 @@ export function createTestRoundHub(
 
 // 端末の保存の保持の規則まで実物で通す、ラウンドの端末の記録。IndexedDBの代わり(fake-indexeddb)は、使うテストが用意する。
 export function createDeviceRoundHub() {
-  const store = createIndexedDbOpLogStore<SyncOperation, RoundBaseRecord>(
-    roundStreamRules,
-  );
+  const store = createIndexedDbOpLogStore();
   const hub = createRoundRecordHub({ store });
   return { hub, store };
 }

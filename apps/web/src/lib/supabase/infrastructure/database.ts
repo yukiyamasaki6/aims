@@ -47,14 +47,9 @@ type UntypedClient = {
 // 実装の中では、表と列を文字列として扱う(型の検査は、約束の側が行う)。
 type LooseFilter =
   | {
-      op: "eq";
+      op: "eq" | "neq" | "is";
       column: string;
       referencedTable?: string;
-      value: string | number | boolean | null;
-    }
-  | {
-      op: "neq" | "is";
-      column: string;
       value: string | number | boolean | null;
     }
   | { op: "in"; column: string; values: readonly string[] }
@@ -73,22 +68,24 @@ type LooseSelect = {
   retry?: boolean;
 };
 
+// 埋め込んだ表の列は、表の名前を前に付けて指定する。
+function columnOf(filter: { column: string; referencedTable?: string }) {
+  return filter.referencedTable
+    ? `${filter.referencedTable}.${filter.column}`
+    : filter.column;
+}
+
 function applyFilter<B extends FilterBuilder<B>>(
   builder: B,
   filter: LooseFilter,
 ): B {
   switch (filter.op) {
-    case "eq": {
-      // 埋め込んだ表の列は、表の名前を前に付けて指定する。
-      const column = filter.referencedTable
-        ? `${filter.referencedTable}.${filter.column}`
-        : filter.column;
-      return builder.eq(column, filter.value);
-    }
+    case "eq":
+      return builder.eq(columnOf(filter), filter.value);
     case "neq":
-      return builder.neq(filter.column, filter.value);
+      return builder.neq(columnOf(filter), filter.value);
     case "is":
-      return builder.is(filter.column, filter.value);
+      return builder.is(columnOf(filter), filter.value);
     case "in":
       return builder.in(filter.column, filter.values);
     case "or":

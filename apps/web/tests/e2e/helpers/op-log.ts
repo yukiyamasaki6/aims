@@ -6,7 +6,7 @@ async function roundOps(
   roundId: string,
 ): Promise<{ confirmedFields?: string[] | null }[]> {
   return page.evaluate(
-    (streamId) =>
+    (roundId) =>
       new Promise<{ confirmedFields?: string[] | null }[]>(
         (resolve, reject) => {
           const open = indexedDB.open("aims-sync");
@@ -16,8 +16,8 @@ async function roundOps(
             const request = db
               .transaction("ops", "readonly")
               .objectStore("ops")
-              .index("by-stream")
-              .getAll(streamId);
+              .index("by-round")
+              .getAll(roundId);
             request.onerror = () => {
               db.close();
               reject(request.error);
@@ -29,7 +29,7 @@ async function roundOps(
           };
         },
       ),
-    `round:${roundId}`,
+    roundId,
   );
 }
 
@@ -74,7 +74,7 @@ export async function expectStoredRoundName(
   await expect
     .poll(() =>
       page.evaluate(
-        (streamId) =>
+        (roundId) =>
           new Promise<string | null>((resolve, reject) => {
             const open = indexedDB.open("aims-sync");
             open.onerror = () => reject(open.error);
@@ -91,15 +91,15 @@ export async function expectStoredRoundName(
               request.onsuccess = () => {
                 db.close();
                 const rows: {
-                  streamId: string;
+                  roundId: string;
                   base?: { tables: { round: { config: { name: string } } } };
                 }[] = request.result;
-                const row = rows.find((item) => item.streamId === streamId);
+                const row = rows.find((item) => item.roundId === roundId);
                 resolve(row?.base?.tables.round.config.name ?? null);
               };
             };
           }),
-        `round:${roundId}`,
+        roundId,
       ),
     )
     .toBe(name);
@@ -108,7 +108,7 @@ export async function expectStoredRoundName(
 // 端末に保存されたラウンドのベースの、所有者の利用者IDごとの射手の番号を返す。
 export function storedBaseSummary(page: Page, roundId: string) {
   return page.evaluate(
-    (streamId) =>
+    (roundId) =>
       new Promise<{
         ownerNumbers: Record<string, number | null>;
       } | null>((resolve, reject) => {
@@ -127,7 +127,7 @@ export function storedBaseSummary(page: Page, roundId: string) {
           request.onsuccess = () => {
             db.close();
             const rows: {
-              streamId: string;
+              roundId: string;
               base?: {
                 tables: {
                   owners: {
@@ -137,7 +137,7 @@ export function storedBaseSummary(page: Page, roundId: string) {
                 };
               };
             }[] = request.result;
-            const base = rows.find((item) => item.streamId === streamId)?.base;
+            const base = rows.find((item) => item.roundId === roundId)?.base;
             resolve(
               base
                 ? {
@@ -153,6 +153,6 @@ export function storedBaseSummary(page: Page, roundId: string) {
           };
         };
       }),
-    `round:${roundId}`,
+    roundId,
   );
 }

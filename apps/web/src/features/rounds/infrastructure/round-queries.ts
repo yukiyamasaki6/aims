@@ -31,10 +31,10 @@ import {
 } from "./reference-query-constants";
 import type { RoundsDbSchema } from "./rounds-db-schema";
 
-// 無効化した距離と取り消した矢の行も取得し、表示にはdisabled_atが無い行だけを使う。
+// 無効化した距離と取り消した矢の行は取得しない(`liveRows`)。
 // 所有者は別名`owners`で、射手の番号と名前とともに全員を受ける。詳細は所有者で絞らない(自分がいなければ読むだけにして、名前を出す)。端末の保持の取得は、owned_roundsで呼び出し元が所有者のラウンドに絞る。
 const ROUND_SELECT =
-  "id, name, date, format, bow_type, status, owners:round_owners(user_id, shooter_number, created_at, users(name)), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, disabled_at))";
+  "id, name, date, format, bow_type, status, owners:round_owners(user_id, shooter_number, created_at, users(name)), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number))";
 const HISTORY_PEOPLE_SELECT = "id, name, team_members(user_id, users(name))";
 
 // 1回の取得に並べるラウンドIDの上限。GETのURLが長くなりすぎないよう50件ずつに分ける。
@@ -190,17 +190,28 @@ export function createRoundQueries(
     { column: "position_key", referencedTable: "distances" },
     { column: "id", referencedTable: "distances" },
   ];
+  // 削除されていないラウンド、距離、矢の行。
+  const liveRows = [
+    { op: "is", column: "disabled_at", value: null },
+    {
+      op: "is",
+      column: "disabled_at",
+      referencedTable: "distances",
+      value: null,
+    },
+    {
+      op: "is",
+      column: "disabled_at",
+      referencedTable: "distances.shots",
+      value: null,
+    },
+  ] as const;
 
   // 最初の取得は入力中のラウンドを含め、以降は入力中を除く(最初の取得で全件を得るため)。
   function selectRoundsChunk(
     chunk: readonly string[],
     index: number,
   ): Promise<DbResponse> {
-    const notDisabled = {
-      op: "is",
-      column: "disabled_at",
-      value: null,
-    } as const;
     if (index > 0) {
       return database.selectRpc(
         "owned_rounds",
@@ -208,7 +219,7 @@ export function createRoundQueries(
         {
           columns: ROUND_SELECT,
           filters: [
-            notDisabled,
+            ...liveRows,
             { op: "neq", column: "status", value: "in_progress" },
           ],
           orders: roundOrders,
@@ -224,7 +235,7 @@ export function createRoundQueries(
       {},
       {
         columns: ROUND_SELECT,
-        filters: [notDisabled, { op: "or", expression: filter.join(",") }],
+        filters: [...liveRows, { op: "or", expression: filter.join(",") }],
         orders: roundOrders,
         retry: true,
       },
@@ -236,10 +247,7 @@ export function createRoundQueries(
       const round = await database.select({
         table: "rounds",
         columns: ROUND_SELECT,
-        filters: [
-          { op: "eq", column: "id", value: roundId },
-          { op: "is", column: "disabled_at", value: null },
-        ],
+        filters: [{ op: "eq", column: "id", value: roundId }, ...liveRows],
         orders: roundOrders,
         single: "maybe",
         retry: true,

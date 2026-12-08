@@ -34,13 +34,13 @@ export function createOperationSending(deps: {
   return {
     // 成功したら記録へ確定を書き、効かなかった操作を外す。
     async send(
-      streamId: string,
+      roundId: string,
       entries: readonly OutboxItem[],
     ): Promise<SendReport> {
       const outcome = await transport.send(entries);
       if (!outcome.ok) return outcome;
       const diverged = hub.applySendResults(
-        streamId,
+        roundId,
         entries.map((entry) => entry.eventId),
         outcome.results,
       );

@@ -11,7 +11,6 @@ import {
   baseAfterWriteback,
   baseBeforeWriteback,
 } from "../domain/round-writeback-test-helpers";
-import { roundStreamId } from "../domain/sync-events";
 import { seedTargetFaces } from "../domain/target-face-test-helpers";
 import { createFakeRoundWindow } from "./round-stores-test-helpers";
 import { RoundWindowProvider } from "./rounds-context";
@@ -165,7 +164,7 @@ describe("所有者の番号を外した書き戻しの後の、表示中のラ�
     await waitFor(() => expect(screen.result.current.view.status).toBe("ok"));
     await act(async () => {
       await tab.hub.append(
-        roundStreamId(ID),
+        ID,
         roundUpdated({
           eventId: "unsent",
           roundId: ID,
@@ -214,8 +213,8 @@ describe("所有者の番号を外した書き戻しの後の、表示中のラ�
       ],
       shots: [1],
     });
-    expect(
-      tab.hub.record(roundStreamId(ID)).items.map((item) => item.eventId),
-    ).toEqual(["unsent"]);
+    expect(tab.hub.record(ID).items.map((item) => item.eventId)).toEqual([
+      "unsent",
+    ]);
   });
 });

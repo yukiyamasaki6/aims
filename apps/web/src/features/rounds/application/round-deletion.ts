@@ -1,5 +1,4 @@
 import { roundDisabledOperation } from "../domain/round-progress";
-import { roundStreamId } from "../domain/sync-events";
 import type { RoundRecordHub } from "./round-record-hub";
 import type { UniqueIds } from "./unique-ids";
 
@@ -16,9 +15,6 @@ export function createRoundDeletion(deps: {
   const { hub, ids } = deps;
   return {
     deleteRound: (roundId) =>
-      hub.append(
-        roundStreamId(roundId),
-        roundDisabledOperation(roundId, ids.next()),
-      ),
+      hub.append(roundId, roundDisabledOperation(roundId, ids.next())),
   };
 }

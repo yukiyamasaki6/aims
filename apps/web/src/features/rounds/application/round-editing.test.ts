@@ -7,7 +7,7 @@ import {
 import { statusOperation } from "../domain/round-progress";
 import type { RoundTables } from "../domain/round-tables";
 import type { ScoringTargetFace } from "../domain/scorecard-scoring";
-import { roundStreamId, type SyncOperation } from "../domain/sync-events";
+import type { SyncOperation } from "../domain/sync-events";
 import { createFakeUniqueIds } from "./fake-unique-ids-test-helpers";
 import { createRoundEditing } from "./round-editing";
 
@@ -62,9 +62,9 @@ function tables(status: "in_progress" | "completed"): RoundTables {
 const displayChanging = shotRecorded({ shotNumber: 2 });
 
 function setup(options: { state?: "completed" | "in_progress" } = {}) {
-  const appended: { streamId: string; operation: SyncOperation }[] = [];
-  const append = vi.fn(async (streamId: string, operation: SyncOperation) => {
-    appended.push({ streamId, operation });
+  const appended: { roundId: string; operation: SyncOperation }[] = [];
+  const append = vi.fn(async (roundId: string, operation: SyncOperation) => {
+    appended.push({ roundId, operation });
   });
   const { ids, issued } = createFakeUniqueIds();
   const current = {
@@ -88,9 +88,9 @@ describe("createRoundEditing", () => {
 
     // Then
     expect(appended).toEqual([
-      { streamId: roundStreamId("round-1"), operation: displayChanging },
+      { roundId: "round-1", operation: displayChanging },
       {
-        streamId: roundStreamId("round-1"),
+        roundId: "round-1",
         operation: statusOperation("round-1", "in_progress", issued()[0]),
       },
     ]);

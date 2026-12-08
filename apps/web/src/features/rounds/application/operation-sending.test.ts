@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { roundUpdated } from "../domain/round-op-test-helpers";
-import { roundStreamId } from "../domain/sync-events";
 import {
   createOperationSending,
   type OpResult,
@@ -9,7 +8,7 @@ import {
 } from "./operation-sending";
 import { createTestRoundHub } from "./round-record-test-helpers";
 
-const STREAM = roundStreamId("round-1");
+const STREAM = "round-1";
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 const result = (overrides: Partial<OpResult> = {}): OpResult => ({

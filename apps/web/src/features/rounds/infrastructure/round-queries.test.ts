@@ -149,8 +149,7 @@ const round = {
   distances: [
     {
       ...distanceA,
-      disabled_at: null,
-      shots: [{ ...shotA, disabled_at: null }],
+      shots: [shotA],
     },
   ],
 };
@@ -166,6 +165,26 @@ function face(id: string) {
   };
 }
 
+// ラウンドの取得の列。
+const roundColumns =
+  "id, name, date, format, bow_type, status, owners:round_owners(user_id, shooter_number, created_at, users(name)), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number))";
+// 削除されていないラウンド・距離・矢だけを取得する条件。
+const liveRows = [
+  { op: "is", column: "disabled_at", value: null },
+  {
+    op: "is",
+    column: "disabled_at",
+    referencedTable: "distances",
+    value: null,
+  },
+  {
+    op: "is",
+    column: "disabled_at",
+    referencedTable: "distances.shots",
+    value: null,
+  },
+];
+
 describe("roundDetail", () => {
   it("ラウンド(射手の番号と名前を持つ全ての所有者・距離・射手番号を持つ記録を含む)だけを所有者で絞らずに1回取得し、矢のIDは取得しない", async () => {
     // Given
@@ -175,16 +194,12 @@ describe("roundDetail", () => {
     await database.createQueries().roundDetail("round-1", "user-1");
 
     // Then
-    // 論理削除された距離・記録も取得する(取り消した矢の射手を保つため)。
+    // 論理削除されたラウンド・距離・矢は取得しない。
     expect(database.queries).toEqual([
       {
         table: "rounds",
-        columns:
-          "id, name, date, format, bow_type, status, owners:round_owners(user_id, shooter_number, created_at, users(name)), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, disabled_at))",
-        filters: [
-          { op: "eq", column: "id", value: "round-1" },
-          { op: "is", column: "disabled_at", value: null },
-        ],
+        columns: roundColumns,
+        filters: [{ op: "eq", column: "id", value: "round-1" }, ...liveRows],
         orders: [
           { column: "position_key", referencedTable: "distances" },
           { column: "id", referencedTable: "distances" },
@@ -197,16 +212,7 @@ describe("roundDetail", () => {
 
   it("ラウンドの行を写さずにそのまま返す", async () => {
     // Given
-    const disabledAt = "2026-09-16T00:00:00Z";
-    const row = {
-      ...round,
-      distances: [
-        {
-          ...round.distances[0],
-          shots: [{ ...shotA, disabled_at: disabledAt }],
-        },
-      ],
-    };
+    const row = round;
     const database = makeDatabase({
       rounds: ok(row),
       target_faces: ok([]),
@@ -312,9 +318,7 @@ describe("roundDetails", () => {
   const uuids = (count: number) =>
     Array.from({ length: count }, (_, i) => uuidAt(i + 1));
 
-  const notDisabled = { op: "is", column: "disabled_at", value: null };
-  const ownedColumns =
-    "id, name, date, format, bow_type, status, owners:round_owners(user_id, shooter_number, created_at, users(name)), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, disabled_at, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number, disabled_at))";
+  const ownedColumns = roundColumns;
   const distanceOrders = [
     { column: "position_key", referencedTable: "distances" },
     { column: "id", referencedTable: "distances" },
@@ -354,7 +358,7 @@ describe("roundDetails", () => {
         query: {
           columns: ownedColumns,
           filters: [
-            notDisabled,
+            ...liveRows,
             { op: "or", expression: `status.eq.in_progress,id.in.(${uuid2})` },
           ],
           orders: distanceOrders,
@@ -379,7 +383,7 @@ describe("roundDetails", () => {
     expect(database.functionReads).toHaveLength(1);
     expect(database.functionReads[0].args).not.toHaveProperty("p_ids");
     expect(database.functionReads[0].query.filters).toEqual([
-      notDisabled,
+      ...liveRows,
       { op: "or", expression: "status.eq.in_progress" },
     ]);
   });
@@ -400,7 +404,7 @@ describe("roundDetails", () => {
     expect(counts[50][0].args).not.toHaveProperty("p_ids");
     expect(counts[51][0].args).not.toHaveProperty("p_ids");
     expect(counts[51][0].query.filters).toEqual([
-      notDisabled,
+      ...liveRows,
       {
         op: "or",
         expression: `status.eq.in_progress,id.in.(${uuids(50).join(",")})`,
@@ -412,7 +416,7 @@ describe("roundDetails", () => {
       query: {
         columns: ownedColumns,
         filters: [
-          notDisabled,
+          ...liveRows,
           { op: "neq", column: "status", value: "in_progress" },
         ],
         orders: distanceOrders,
@@ -455,7 +459,7 @@ describe("roundDetails", () => {
     ]);
     for (const read of rest) {
       expect(read.query.filters).toEqual([
-        notDisabled,
+        ...liveRows,
         { op: "neq", column: "status", value: "in_progress" },
       ]);
     }

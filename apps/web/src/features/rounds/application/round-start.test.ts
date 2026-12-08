@@ -4,7 +4,6 @@ import { createFakePageNavigation } from "@/lib/page-navigation/fake-page-naviga
 import { roundPath } from "@/routes";
 import type { Preset } from "../domain/preset";
 import { roundCreatedDraftOf } from "../domain/round-start";
-import { roundStreamId } from "../domain/sync-events";
 import { createFakeUniqueIds } from "./fake-unique-ids-test-helpers";
 import { createRoundStart } from "./round-start";
 
@@ -90,12 +89,12 @@ describe("createRoundStart", () => {
 
       // Then
       expect(append).toHaveBeenCalledTimes(1);
-      const [streamId, operation] = append.mock.calls[0] as [
+      const [roundId, operation] = append.mock.calls[0] as [
         string,
         { type: string; roundId: string; eventId: string },
       ];
       expect(operation.type).toBe("round.created");
-      expect(streamId).toBe(roundStreamId(operation.roundId));
+      expect(roundId).toBe(operation.roundId);
     });
 
     it("操作・ラウンド・各距離のIDは、全て新しい互いに異なる値で振られ、IDの数が距離の数と対応する", async () => {

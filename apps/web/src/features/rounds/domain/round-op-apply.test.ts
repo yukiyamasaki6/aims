@@ -15,15 +15,12 @@ import {
   shotCleared,
   shotRecorded,
 } from "./round-op-test-helpers";
-import {
-  type RoundTables,
-  roundTablesFromCreated,
-  type ShotRow,
-} from "./round-tables";
+import { type RoundTables, roundTablesFromCreated } from "./round-tables";
 import {
   compareDistancePosition,
   type ScoringTargetFace,
 } from "./scorecard-scoring";
+import type { Shot } from "./scorecard-types";
 import type { SyncOperation } from "./sync-events";
 
 const ring = (scoreStr: string, scoreInt: number, zIndex: number) => ({
@@ -656,7 +653,7 @@ describe("disable_distance(distance.disabled)", () => {
 // 取得した行のように、射手を持つ矢の行を足した表。既定はマス(d-1、エンド1、マス1)。
 const withShotRow = (
   tables: RoundTables,
-  overrides: Partial<ShotRow> = {},
+  overrides: Partial<Shot> = {},
 ): RoundTables => ({
   ...tables,
   shots: [
@@ -668,7 +665,6 @@ const withShotRow = (
       score_str: "10",
       score_int: 10,
       shooter_number: 1,
-      disabled: false,
       ...overrides,
     },
   ],
@@ -727,24 +723,23 @@ describe("record_shots(shot.recorded)", () => {
     ]);
   });
 
-  it("取り消したマスへの記録は、行を復活させて指定の点数と射手にする", () => {
+  it("記録・取り消し・記録の順のマスは、最後の記録だけの表と同じになる", () => {
     // Given
-    const cleared = withShotRow(base, { shooter_number: 2, disabled: true });
-
-    // When
-    const revived = apply(
-      cleared,
-      shotRecorded({ scoreStr: "9", scoreInt: 9, shooterNumber: 3 }),
+    const record = shotRecorded({
+      scoreStr: "9",
+      scoreInt: 9,
+      shooterNumber: 3,
+    });
+    const cleared = apply(
+      withShotRow(base, { shooter_number: 2 }),
+      shotCleared(),
     );
 
+    // When
+    const revived = apply(cleared, record);
+
     // Then
-    expect(revived.shots).toEqual([
-      expect.objectContaining({
-        score_str: "9",
-        shooter_number: 3,
-        disabled: false,
-      }),
-    ]);
+    expect(revived).toEqual(apply(base, record));
   });
 
   it("別の距離・別のエンドの同じ番号のマスは、別のマスとして足す", () => {
@@ -841,11 +836,7 @@ describe("record_shots(shot.recorded)", () => {
       const revived = apply(cleared, shotRecorded({ shotNumber: 1 }));
 
       // Then
-      expect(revived.shots.map((s) => s.disabled)).toEqual([
-        false,
-        false,
-        false,
-      ]);
+      expect(revived.shots.map((s) => s.shot_number).sort()).toEqual([1, 2, 3]);
     });
   });
 
@@ -905,7 +896,7 @@ describe("record_shots(shot.recorded)", () => {
 });
 
 describe("clear_shots(shot.cleared)", () => {
-  it("同じマスの行を、射手を残したまま削除済みにする", () => {
+  it("同じマスの行を除く", () => {
     // Given
     const withShot = withShotRow(base, { shooter_number: 2 });
 
@@ -913,27 +904,17 @@ describe("clear_shots(shot.cleared)", () => {
     const next = apply(withShot, shotCleared());
 
     // Then
-    expect(next.shots).toEqual([
-      expect.objectContaining({
-        end_number: 1,
-        shot_number: 1,
-        disabled: true,
-        shooter_number: 2,
-      }),
-    ]);
+    expect(next.shots).toEqual([]);
   });
 
-  it("行が無いマスと、削除済みのマスの取り消しは、何もしない", () => {
+  it("行が無いマスの取り消しは、何もしない", () => {
     // Given
-    const cleared = withShotRow(base, { disabled: true });
 
     // When
     const empty = apply(base, shotCleared());
-    const again = apply(cleared, shotCleared());
 
     // Then
     expect(empty).toBe(base);
-    expect(again).toBe(cleared);
   });
 
   it("同じエンドの別のマスは消さない", () => {
@@ -947,10 +928,7 @@ describe("clear_shots(shot.cleared)", () => {
     const next = apply(two, shotCleared({ shotNumber: 2 }));
 
     // Then
-    expect(next.shots.map((s) => [s.shot_number, s.disabled])).toEqual([
-      [1, false],
-      [2, true],
-    ]);
+    expect(next.shots.map((s) => s.shot_number)).toEqual([1]);
   });
 
   it("存在しない距離、削除済みの距離、矢の無い別の距離のマスの取り消しは、効かない", () => {
@@ -1091,8 +1069,8 @@ describe("applyOperations", () => {
     // Then
     expect(nineThenTen.shots.map((s) => s.score_str)).toEqual(["10"]);
     expect(tenThenNine.shots.map((s) => s.score_str)).toEqual(["9"]);
-    expect(recordThenClear.shots.map((s) => s.disabled)).toEqual([true]);
-    expect(clearThenRecord.shots.map((s) => s.disabled)).toEqual([false]);
+    expect(recordThenClear.shots).toEqual([]);
+    expect(clearThenRecord.shots.map((s) => s.score_str)).toEqual(["9"]);
   });
 
   it("操作が無ければ基準をそのまま返す", () => {

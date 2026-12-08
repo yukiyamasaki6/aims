@@ -5,7 +5,6 @@ import {
   roundDisabledOperation,
   statusOperation,
 } from "../domain/round-progress";
-import { roundStreamId } from "../domain/sync-events";
 import { createFakeUniqueIds } from "./fake-unique-ids-test-helpers";
 import { createRoundDeletion } from "./round-deletion";
 import { createRoundLeaving } from "./round-leaving";
@@ -64,7 +63,7 @@ describe("createRoundLeaving", () => {
       expect(beforeFinish).toEqual([]);
       expect(append).toHaveBeenCalledTimes(1);
       expect(append).toHaveBeenCalledWith(
-        roundStreamId("round-1"),
+        "round-1",
         statusOperation("round-1", "completed", issued()[0]),
       );
       expect(calls).toEqual(["append:done", `go:${ROUNDS_PATH}`]);
@@ -119,7 +118,7 @@ describe("createRoundLeaving", () => {
       // Then
       expect(beforeFinish).toEqual([]);
       expect(append).toHaveBeenCalledWith(
-        roundStreamId("round-1"),
+        "round-1",
         roundDisabledOperation("round-1", issued()[0]),
       );
       expect(calls).toEqual(["append:done", `replace:${ROUNDS_PATH}`]);

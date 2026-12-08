@@ -52,15 +52,13 @@ import { createRoundSync } from "@/features/rounds/application/round-sync";
 import { createRoundWindow } from "@/features/rounds/application/round-window";
 import { whenOnline } from "@/features/rounds/application/when-online";
 import { SHORT_WAIT_MS } from "@/features/rounds/domain/fetch-wait";
-import type { RoundBaseRecord } from "@/features/rounds/domain/round-base";
-import { roundStreamRules } from "@/features/rounds/domain/round-retention";
-import type { SyncOperation } from "@/features/rounds/domain/sync-events";
 import {
   createBrowserHistoryViewMemory,
   eraseHistoryViewMemory,
 } from "@/features/rounds/infrastructure/browser-history-view-memory";
 import { createBrowserUniqueIds } from "@/features/rounds/infrastructure/browser-unique-ids";
 import { createBrowserVisibility } from "@/features/rounds/infrastructure/browser-visibility";
+import { createIndexedDbOpLogStore } from "@/features/rounds/infrastructure/indexeddb-op-log-store";
 import { createPresetCommands } from "@/features/rounds/infrastructure/preset-commands";
 import {
   createReferenceSnapshots,
@@ -84,7 +82,6 @@ import { useAppHeight } from "@/hooks/use-app-height";
 import { intlConfig } from "@/i18n/messages";
 import { createBrowserClock } from "@/lib/clock/infrastructure/browser-clock";
 import { createBrowserConnectivity } from "@/lib/connectivity/infrastructure/browser-connectivity";
-import { createIndexedDbOpLogStore } from "@/lib/local-op-log/infrastructure/indexeddb-op-log-store";
 import { createBrowserPageNavigation } from "@/lib/page-navigation/infrastructure/browser-page-navigation";
 import { createClient } from "@/lib/supabase/infrastructure/client";
 import { createSupabaseDatabase } from "@/lib/supabase/infrastructure/database";
@@ -118,9 +115,7 @@ type Inputs = ReturnType<typeof composeInputs>;
 function composeRecords(inputs: Inputs) {
   const { identityStore, sessionReader, connectivity, clock, database } =
     inputs;
-  const store = createIndexedDbOpLogStore<SyncOperation, RoundBaseRecord>(
-    roundStreamRules,
-  );
+  const store = createIndexedDbOpLogStore();
   const hub = createRoundRecordHub({ store });
   const ids = createBrowserUniqueIds();
   const editing = createRoundEditing({ hub, ids });

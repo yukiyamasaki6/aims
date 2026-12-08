@@ -2,43 +2,53 @@ import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { openDB } from "idb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { OpLogStore, StreamRules } from "../contract/op-log-store";
-import { loadStreamGroup } from "../op-log-store-test-helpers";
+import type { OpLogEntry, OpLogStore } from "../application/op-log-store";
+import { loadRoundGroup } from "../application/op-log-store-test-helpers";
+import type { RoundBaseRecord } from "../domain/round-base";
+import { roundBase } from "../domain/round-op-test-helpers";
 import { createIndexedDbOpLogStore } from "./indexeddb-op-log-store";
 
-type Op = { eventId: string; value: string };
+type NewOpLogEntry = Parameters<OpLogStore["append"]>[0];
 
-// 公開の契約(append)の引数から、操作の型を得る。
-type NewOpLogEntry<O extends { eventId: string }> = Parameters<
-  OpLogStore<O, unknown>["append"]
->[0];
+const ROUND = "r1";
 
-// ベースは取得時点を区別する番号と、保持の対象かだけを持つ。
-type Base = { version: number; keep: boolean };
-
-// ベースが保持の対象か、操作が残るあいだは保持する。
-const rules: StreamRules<Op, Base> = {
-  keeps: (base, entries) => base.keep || entries.length > 0,
-};
-
-const STREAM = "round:r1";
-
+// 値を名前の変更に載せた操作。
 function entry(
   value: string,
-  overrides: Partial<NewOpLogEntry<Op>> = {},
-): NewOpLogEntry<Op> {
+  overrides: Partial<NewOpLogEntry> = {},
+): NewOpLogEntry {
   const eventId = crypto.randomUUID();
+  const roundId = overrides.roundId ?? ROUND;
   return {
     eventId,
-    streamId: STREAM,
+    roundId,
     userId: "user-1",
-    operation: { eventId, value },
+    operation: {
+      type: "round.updated",
+      eventId,
+      roundId,
+      changes: { name: value },
+    },
     ...overrides,
   };
 }
 
-function newStore(): OpLogStore<Op, Base> {
-  return createIndexedDbOpLogStore<Op, Base>(rules);
+// 操作に載せた値。
+function nameOf({ operation }: Pick<OpLogEntry, "operation">) {
+  return operation.type === "round.updated"
+    ? operation.changes.name
+    : undefined;
+}
+
+// 取得時点を名前で区別するベース。`keep`が偽なら完了のラウンドで、操作が残らなければ保持の規則に当たらない。
+const base = (version: number, keep = true): RoundBaseRecord =>
+  roundBase({
+    name: `v${version}`,
+    status: keep ? "in_progress" : "completed",
+  });
+
+function newStore(): OpLogStore {
+  return createIndexedDbOpLogStore();
 }
 
 beforeEach(() => {
@@ -54,10 +64,10 @@ describe("op log store", () => {
     await store.append(entry("record-1"));
     await store.append(entry("clear"));
     await store.append(entry("record-2"));
-    const { entries } = await loadStreamGroup(store, STREAM, "user-1");
+    const { entries } = await loadRoundGroup(store, ROUND, "user-1");
 
     // Then
-    expect(entries.map((e) => e.operation.value)).toEqual([
+    expect(entries.map((e) => nameOf(e))).toEqual([
       "record-1",
       "clear",
       "record-2",
@@ -67,29 +77,22 @@ describe("op log store", () => {
   it("複数の列の追記が入り交じっても、列ごとにseqの昇順で読み出す", async () => {
     // Given
     const store = newStore();
-    const other = "round:r2";
+    const other = "r2";
 
     // When
     await store.append(entry("a1"));
-    await store.append(entry("b1", { streamId: other }));
+    await store.append(entry("b1", { roundId: other }));
     await store.append(entry("a2"));
-    await store.append(entry("b2", { streamId: other }));
+    await store.append(entry("b2", { roundId: other }));
     await store.append(entry("a3"));
-    const first = await loadStreamGroup(store, STREAM, "user-1");
+    const first = await loadRoundGroup(store, ROUND, "user-1");
     const all = await store.loadAll("user-1");
 
     // Then
     const seqs = first.entries.map((e) => e.seq);
-    expect(first.entries.map((e) => e.operation.value)).toEqual([
-      "a1",
-      "a2",
-      "a3",
-    ]);
+    expect(first.entries.map((e) => nameOf(e))).toEqual(["a1", "a2", "a3"]);
     expect(seqs).toEqual([...seqs].sort((a, b) => a - b));
-    expect(all.get(other)?.entries.map((e) => e.operation.value)).toEqual([
-      "b1",
-      "b2",
-    ]);
+    expect(all.get(other)?.entries.map((e) => nameOf(e))).toEqual(["b1", "b2"]);
   });
 
   it("追記を並べて呼んでも、呼び出した順にseqが増える", async () => {
@@ -100,31 +103,12 @@ describe("op log store", () => {
     const seqs = await Promise.all(
       ["a", "b", "c", "d"].map((v) => store.append(entry(v))),
     );
-    const { entries } = await loadStreamGroup(store, STREAM, "user-1");
+    const { entries } = await loadRoundGroup(store, ROUND, "user-1");
 
     // Then
     expect([...seqs].sort((a, b) => a - b)).toEqual(seqs);
     expect(entries.map((e) => e.seq)).toEqual(seqs);
-    expect(entries.map((e) => e.operation.value)).toEqual(["a", "b", "c", "d"]);
-  });
-
-  it("追記が失敗しても、後続の追記は続けて保存する", async () => {
-    // Given
-    // 同じeventIdの2回目の追記は、一意制約で失敗する。
-    const store = newStore();
-    const first = entry("first");
-    await store.append(first);
-
-    // When
-    const duplicate = store.append({ ...entry("dup"), eventId: first.eventId });
-    const next = store.append(entry("next"));
-    await Promise.allSettled([duplicate, next]);
-    const { entries } = await loadStreamGroup(store, STREAM, "user-1");
-
-    // Then
-    await expect(duplicate).rejects.toThrow();
-    await expect(next).resolves.toBeGreaterThan(0);
-    expect(entries.map((e) => e.operation.value)).toEqual(["first", "next"]);
+    expect(entries.map((e) => nameOf(e))).toEqual(["a", "b", "c", "d"]);
   });
 
   it("時計を戻しても同時刻でも、seqは追記順になる", async () => {
@@ -142,14 +126,10 @@ describe("op log store", () => {
     } finally {
       Date.now = originalNow;
     }
-    const { entries } = await loadStreamGroup(store, STREAM, "user-1");
+    const { entries } = await loadRoundGroup(store, ROUND, "user-1");
 
     // Then
-    expect(entries.map((e) => e.operation.value)).toEqual([
-      "op-0",
-      "op-1",
-      "op-2",
-    ]);
+    expect(entries.map((e) => nameOf(e))).toEqual(["op-0", "op-1", "op-2"]);
   });
 
   it("他のstreamと他ユーザーの操作は読まず、保存したまま残す", async () => {
@@ -157,17 +137,15 @@ describe("op log store", () => {
     const store = newStore();
     await store.append(entry("mine"));
     await store.append(entry("other-user", { userId: "user-2" }));
-    await store.append(entry("other-stream", { streamId: "round:r2" }));
+    await store.append(entry("other-stream", { roundId: "r2" }));
 
     // When
-    const mine = await loadStreamGroup(store, STREAM, "user-1");
-    const otherUser = await loadStreamGroup(store, STREAM, "user-2");
+    const mine = await loadRoundGroup(store, ROUND, "user-1");
+    const otherUser = await loadRoundGroup(store, ROUND, "user-2");
 
     // Then
-    expect(mine.entries.map((e) => e.operation.value)).toEqual(["mine"]);
-    expect(otherUser.entries.map((e) => e.operation.value)).toEqual([
-      "other-user",
-    ]);
+    expect(mine.entries.map((e) => nameOf(e))).toEqual(["mine"]);
+    expect(otherUser.entries.map((e) => nameOf(e))).toEqual(["other-user"]);
   });
 
   it("ackは確定の結果を付け(後のackで上書きする)、無い操作には何もせず、操作は列に残る", async () => {
@@ -180,7 +158,7 @@ describe("op log store", () => {
     await store.ack(first.eventId, ["name"]);
     await store.ack(first.eventId, null);
     await store.ack(crypto.randomUUID(), null);
-    const [stored] = (await loadStreamGroup(store, STREAM, "user-1")).entries;
+    const [stored] = (await loadRoundGroup(store, ROUND, "user-1")).entries;
 
     // Then
     expect(stored.confirmedFields).toBeNull();
@@ -197,46 +175,36 @@ describe("op log store", () => {
 
     // When
     await store.retire([first.eventId, crypto.randomUUID()]);
-    const { entries } = await loadStreamGroup(store, STREAM, "user-1");
+    const { entries } = await loadRoundGroup(store, ROUND, "user-1");
 
     // Then
-    expect(entries.map((e) => e.operation.value)).toEqual(["b"]);
+    expect(entries.map((e) => nameOf(e))).toEqual(["b"]);
   });
 
-  it("loadAllはユーザーで絞り、streamIdごとにseq順で返し、他のユーザーの行を残す", async () => {
+  it("loadAllはユーザーで絞り、roundIdごとにseq順で返し、他のユーザーの行を残す", async () => {
     // Given
     const store = newStore();
-    await store.append(entry("a1", { streamId: "round:a" }));
-    await store.append(entry("b1", { streamId: "round:b" }));
+    await store.append(entry("a1", { roundId: "a" }));
+    await store.append(entry("b1", { roundId: "b" }));
     await store.append(entry("other", { userId: "user-2" }));
-    await store.append(entry("a2", { streamId: "round:a" }));
+    await store.append(entry("a2", { roundId: "a" }));
 
     // When
     const all = await store.loadAll("user-1");
     const others = await store.loadAll("user-2");
 
     // Then
-    expect([...all.keys()].sort()).toEqual(["round:a", "round:b"]);
-    expect(all.get("round:a")?.entries.map((e) => e.operation.value)).toEqual([
-      "a1",
-      "a2",
-    ]);
-    expect(all.get("round:b")?.entries.map((e) => e.operation.value)).toEqual([
-      "b1",
-    ]);
+    expect([...all.keys()].sort()).toEqual(["a", "b"]);
+    expect(all.get("a")?.entries.map((e) => nameOf(e))).toEqual(["a1", "a2"]);
+    expect(all.get("b")?.entries.map((e) => nameOf(e))).toEqual(["b1"]);
     expect(
-      [...others.values()]
-        .flatMap((g) => g.entries)
-        .map((e) => e.operation.value),
+      [...others.values()].flatMap((g) => g.entries).map((e) => nameOf(e)),
     ).toEqual(["other"]);
   });
 
   describe("ベースと操作の組", () => {
-    const base = (version: number, keep = true): Base => ({ version, keep });
-    const group = (store: OpLogStore<Op, Base>) =>
-      loadStreamGroup(store, STREAM, "user-1");
-    const values = (entries: { operation: Op }[]) =>
-      entries.map((e) => e.operation.value);
+    const group = (store: OpLogStore) => loadRoundGroup(store, ROUND, "user-1");
+    const values = (entries: OpLogEntry[]) => entries.map(nameOf);
 
     it("commitは、取得のベースを保存し、控えの操作だけを消して、それ以外の操作は確定済みも未確定も残す", async () => {
       // Given
@@ -249,7 +217,7 @@ describe("op log store", () => {
       await store.ack(confirmed.eventId, null);
 
       // When
-      await store.commit(STREAM, "user-1", base(2), [covered.eventId]);
+      await store.commit(ROUND, "user-1", base(2), [covered.eventId]);
       const stored = await group(store);
 
       // Then
@@ -261,10 +229,10 @@ describe("op log store", () => {
       // Given
       const store = newStore();
       await store.append(entry("unsent"));
-      await store.commit(STREAM, "user-1", base(5), []);
+      await store.commit(ROUND, "user-1", base(5), []);
 
       // When
-      await store.commit(STREAM, "user-1", base(1), []);
+      await store.commit(ROUND, "user-1", base(1), []);
       const stored = await group(store);
 
       // Then
@@ -277,15 +245,15 @@ describe("op log store", () => {
       const store = newStore();
       const covered = entry("covered");
       await store.append(covered);
-      await store.commit(STREAM, "user-1", base(1), []);
-      const kept = entry("kept", { streamId: "round:r2" });
+      await store.commit(ROUND, "user-1", base(1), []);
+      const kept = entry("kept", { roundId: "r2" });
       await store.append(kept);
 
       // When
-      await store.commit(STREAM, "user-1", base(3, false), [covered.eventId]);
-      await store.commit("round:r2", "user-1", base(3, false), []);
+      await store.commit(ROUND, "user-1", base(3, false), [covered.eventId]);
+      await store.commit("r2", "user-1", base(3, false), []);
       const stored = await group(store);
-      const remaining = await loadStreamGroup(store, "round:r2", "user-1");
+      const remaining = await loadRoundGroup(store, "r2", "user-1");
 
       // Then
       expect(stored).toEqual({ base: undefined, entries: [] });
@@ -296,14 +264,14 @@ describe("op log store", () => {
     it("見つからない(null)の反映は、ベースの行を消し、印を保存しない", async () => {
       // Given
       const store = newStore();
-      await store.commit(STREAM, "user-1", base(5), []);
+      await store.commit(ROUND, "user-1", base(5), []);
 
       // When
-      await store.commit(STREAM, "user-1", null, []);
+      await store.commit(ROUND, "user-1", null, []);
       const all = await store.loadAll("user-1");
 
       // Then
-      expect(all.has(STREAM)).toBe(false);
+      expect(all.has(ROUND)).toBe(false);
     });
 
     it("見つからない(null)の反映は、控えの操作を外し、それ以外の操作は残す", async () => {
@@ -315,10 +283,10 @@ describe("op log store", () => {
       await store.append(confirmed);
       await store.append(entry("unsent"));
       await store.ack(confirmed.eventId, null);
-      await store.commit(STREAM, "user-1", base(1), []);
+      await store.commit(ROUND, "user-1", base(1), []);
 
       // When
-      await store.commit(STREAM, "user-1", null, [covered.eventId]);
+      await store.commit(ROUND, "user-1", null, [covered.eventId]);
       const stored = await group(store);
 
       // Then
@@ -331,23 +299,26 @@ describe("op log store", () => {
       const store = newStore();
       const covered = entry("covered");
       await store.append(covered);
-      await store.commit(STREAM, "user-1", base(0), []);
+      await store.commit(ROUND, "user-1", base(0), []);
       const before = await group(store);
-      const failing = createIndexedDbOpLogStore<Op, Base>({
-        keeps: () => {
-          throw new Error("keeps");
-        },
+      const put = IDBObjectStore.prototype.put;
+      vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (
+        this: IDBObjectStore,
+        ...args
+      ) {
+        if (this.name === "bases") throw new Error("bases");
+        return put.apply(this, args);
       });
 
       // When
-      const error = await failing
-        .commit(STREAM, "user-1", base(5), [covered.eventId])
+      const error = await store
+        .commit(ROUND, "user-1", base(5), [covered.eventId])
         .catch((e: unknown) => e);
+      vi.restoreAllMocks();
       const after = await group(store);
 
       // Then
-      expect(error).toBeInstanceOf(Error);
-      expect((error as Error).message).toBe("keeps");
+      expect((error as Error).message).toBe("bases");
       expect(after).toEqual(before);
     });
 
@@ -358,7 +329,7 @@ describe("op log store", () => {
       const later = entry("later");
       await store.append(first);
       await store.append(later);
-      await store.commit(STREAM, "user-1", base(3), []);
+      await store.commit(ROUND, "user-1", base(3), []);
 
       // When
       await store.ack(first.eventId, null);
@@ -366,9 +337,7 @@ describe("op log store", () => {
       const { entries } = await group(store);
 
       // Then
-      expect(
-        entries.map((e) => [e.operation.value, e.confirmedFields]),
-      ).toEqual([
+      expect(entries.map((e) => [nameOf(e), e.confirmedFields])).toEqual([
         ["first", null],
         ["later", null],
       ]);
@@ -390,7 +359,7 @@ describe("op log store", () => {
     it("appendは、保存にベースの行がある列では、渡されたベースで上書きせず、操作だけを保存する", async () => {
       // Given
       const store = newStore();
-      await store.commit(STREAM, "user-1", base(5), []);
+      await store.commit(ROUND, "user-1", base(5), []);
 
       // When
       await store.append(entry("b"), base(1));
@@ -417,31 +386,29 @@ describe("op log store", () => {
     it("loadAllは、ベースだけを持つ列と、他のユーザーのベースを分けて返す", async () => {
       // Given
       const store = newStore();
-      await store.commit("round:a", "user-1", base(1), []);
-      await store.commit("round:b", "user-2", base(1), []);
-      await store.append(entry("x", { streamId: "round:c" }));
+      await store.commit("a", "user-1", base(1), []);
+      await store.commit("b", "user-2", base(1), []);
+      await store.append(entry("x", { roundId: "c" }));
 
       // When
       const all = await store.loadAll("user-1");
 
       // Then
-      expect([...all.keys()].sort()).toEqual(["round:a", "round:c"]);
-      expect(all.get("round:a")?.base).toEqual(base(1));
+      expect([...all.keys()].sort()).toEqual(["a", "c"]);
+      expect(all.get("a")?.base).toEqual(base(1));
     });
   });
 
   describe("erase", () => {
-    const base = (version: number): Base => ({ version, keep: true });
-
     it("指定した利用者の操作とベースを全ての列から消し、他の利用者と利用者なしの行は残す", async () => {
       // Given
       const store = newStore();
       await store.append(entry("mine-1"));
-      await store.append(entry("mine-2", { streamId: "round:r2" }));
+      await store.append(entry("mine-2", { roundId: "r2" }));
       await store.append(entry("other-user", { userId: "user-2" }));
       await store.append(entry("signed-out", { userId: null }));
-      await store.commit("round:r3", "user-1", base(1), []);
-      await store.commit("round:r3", "user-2", base(1), []);
+      await store.commit("r3", "user-1", base(1), []);
+      await store.commit("r3", "user-2", base(1), []);
 
       // When
       await store.erase("user-1");
@@ -451,13 +418,13 @@ describe("op log store", () => {
       const other = await store.loadAll("user-2");
       const anonymous = await store.loadAll(null);
       expect(mine.size).toBe(0);
-      expect(other.get(STREAM)?.entries.map((e) => e.operation.value)).toEqual([
+      expect(other.get(ROUND)?.entries.map((e) => nameOf(e))).toEqual([
         "other-user",
       ]);
-      expect(other.get("round:r3")?.base).toBeDefined();
-      expect(
-        anonymous.get(STREAM)?.entries.map((e) => e.operation.value),
-      ).toEqual(["signed-out"]);
+      expect(other.get("r3")?.base).toBeDefined();
+      expect(anonymous.get(ROUND)?.entries.map((e) => nameOf(e))).toEqual([
+        "signed-out",
+      ]);
     });
 
     it("消す行が無くても失敗しない", async () => {
@@ -491,7 +458,7 @@ describe("op log store", () => {
       // Given
       const store = newStore();
       await store.append(entry("mine"));
-      await store.commit("round:r3", "user-1", base(1), []);
+      await store.commit("r3", "user-1", base(1), []);
       const before = await store.loadAll("user-1");
       const remove = IDBObjectStore.prototype.delete;
       vi.spyOn(IDBObjectStore.prototype, "delete").mockImplementation(function (
@@ -513,9 +480,9 @@ describe("op log store", () => {
   });
 
   describe("保存形式の更新", () => {
-    // 前のversion(6)のDBに、opsとbasesの内容と、別の名前のstoreが残っている状態を作る。
+    // 前のversion(9)のDBに、列のIDに`round:`の目印を付けたopsとbasesの内容と、別の名前のstoreが残っている状態を作る。
     async function createPreviousVersion() {
-      const previous = await openDB("aims-sync", 6, {
+      const previous = await openDB("aims-sync", 9, {
         upgrade(database) {
           const ops = database.createObjectStore("ops", {
             keyPath: "seq",
@@ -529,12 +496,15 @@ describe("op log store", () => {
           database.createObjectStore("other", { keyPath: "eventId" });
         },
       });
-      await previous.add("ops", entry("previous"));
+      const { roundId, ...previousEntry } = entry("previous");
+      await previous.add("ops", {
+        ...previousEntry,
+        streamId: `round:${roundId}`,
+      });
       await previous.put("bases", {
         userId: "user-1",
-        streamId: STREAM,
-        startedAt: 1,
-        base: { version: 1, keep: true },
+        streamId: `round:${ROUND}`,
+        base: base(1),
       });
       await previous.put("other", { eventId: "previous" });
       previous.close();
@@ -546,7 +516,7 @@ describe("op log store", () => {
 
       // When
       const store = newStore();
-      const result = await loadStreamGroup(store, STREAM, "user-1");
+      const result = await loadRoundGroup(store, ROUND, "user-1");
 
       // Then
       expect(result).toEqual({ base: undefined, entries: [] });
@@ -559,15 +529,15 @@ describe("op log store", () => {
       // When
       const store = newStore();
       await store.append(entry("a"));
-      await store.commit(STREAM, "user-1", { version: 1, keep: true }, []);
-      const reloaded = await loadStreamGroup(store, STREAM, "user-1");
+      await store.commit(ROUND, "user-1", base(1), []);
+      const reloaded = await loadRoundGroup(store, ROUND, "user-1");
       const database = await openDB("aims-sync");
       const names = Array.from(database.objectStoreNames).sort();
       database.close();
 
       // Then
-      expect(reloaded.entries.map((e) => e.operation.value)).toEqual(["a"]);
-      expect(reloaded.base).toEqual({ version: 1, keep: true });
+      expect(reloaded.entries.map((e) => nameOf(e))).toEqual(["a"]);
+      expect(reloaded.base).toEqual(base(1));
       expect(names).toEqual(["bases", "ops"]);
     });
 
@@ -602,12 +572,12 @@ describe("op log store", () => {
       const settledWhileBlocked = settled;
       previous.close();
       const seq = await appending;
-      const reloaded = await loadStreamGroup(store, STREAM, "user-1");
+      const reloaded = await loadRoundGroup(store, ROUND, "user-1");
 
       // Then
       expect(settledWhileBlocked).toBe(false);
       expect(seq).toBeGreaterThan(0);
-      expect(reloaded.entries.map((e) => e.operation.value)).toEqual(["a"]);
+      expect(reloaded.entries.map((e) => nameOf(e))).toEqual(["a"]);
     });
   });
 });

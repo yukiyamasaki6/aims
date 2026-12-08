@@ -3,15 +3,15 @@ import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, it, vi } from "vitest";
 import { roundBase, roundUpdated } from "../domain/round-op-test-helpers";
 import { operationsOf } from "../domain/round-record";
-import { roundStreamId, type SyncOperation } from "../domain/sync-events";
+import type { SyncOperation } from "../domain/sync-events";
 import {
   createDeviceRoundHub,
   createTestRoundHub,
 } from "./round-record-test-helpers";
 
-const STREAM = roundStreamId("round-1");
+const STREAM = "round-1";
 
-type RecordChange = { streamId: string };
+type RecordChange = { roundId: string };
 
 // 記録の規則(保存の完了、利用者の照合)が検証対象で、操作の中身は問わないため、名前だけの更新を使う。
 function op(id: string): SyncOperation {
@@ -96,13 +96,13 @@ describe("start", () => {
     const mine = op("mine");
     await store.append({
       eventId: "mine",
-      streamId: STREAM,
+      roundId: STREAM,
       userId: "user-1",
       operation: mine,
     });
     await store.append({
       eventId: "other",
-      streamId: roundStreamId("round-2"),
+      roundId: "round-2",
       userId: "user-2",
       operation: op("other"),
     });
@@ -112,7 +112,7 @@ describe("start", () => {
     await hub.ready();
 
     // Then
-    expect(hub.streams()).toEqual([STREAM]);
+    expect(hub.roundIds()).toEqual([STREAM]);
     expect(hub.record(STREAM).items.map((item) => item.eventId)).toEqual([
       "mine",
     ]);
@@ -196,7 +196,7 @@ describe("append", () => {
     expect(append).toHaveBeenCalledWith(
       expect.objectContaining({
         eventId: "a",
-        streamId: STREAM,
+        roundId: STREAM,
         userId: "user-1",
       }),
       roundBase(),
@@ -436,7 +436,7 @@ describe("commit", () => {
     const failing = hub.commit(STREAM, named("1回目"), "user-1", []);
     const failed = failing.catch((error: Error) => error.message);
     const next = hub.commit(STREAM, named("2回目"), "user-1", []);
-    const other = roundStreamId("round-2");
+    const other = "round-2";
     await hub.commit(other, named("別の列"), "user-1", []);
     const otherDone = hub.record(other).base;
     release.resolve();
@@ -528,7 +528,7 @@ describe("読み出し", () => {
     const { hub, store } = createTestRoundHub();
     await store.append({
       eventId: "a",
-      streamId: STREAM,
+      roundId: STREAM,
       userId: "user-1",
       operation: op("a"),
     });
@@ -537,7 +537,7 @@ describe("読み出し", () => {
     // 保存の完了前の操作は、メモリの記録にあって保存先に無い。
     const saving = deferred<number>();
     vi.spyOn(store, "append").mockReturnValueOnce(saving.promise);
-    const appending = hub.append(roundStreamId("round-2"), op("unsaved"));
+    const appending = hub.append("round-2", op("unsaved"));
 
     // When
     const stored = await hub.readStored();
@@ -560,9 +560,9 @@ function operationIds(
   list: Awaited<
     ReturnType<ReturnType<typeof createTestRoundHub>["hub"]["readList"]>
   >,
-  streamId: string,
+  roundId: string,
 ) {
-  return list.get(streamId)?.operations.map((entry) => entry.operation.eventId);
+  return list.get(roundId)?.operations.map((entry) => entry.operation.eventId);
 }
 
 describe("readList", () => {
@@ -581,7 +581,7 @@ describe("readList", () => {
 
     // Then
     expect(operationIds(list, STREAM)).toEqual(["a"]);
-    expect(changes).toContainEqual({ streamId: STREAM });
+    expect(changes).toContainEqual({ roundId: STREAM });
   });
 
   it("確定した操作には確定した項目を付け、控えの操作は外し、ベースを載せる", async () => {

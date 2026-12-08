@@ -70,7 +70,7 @@ function targetFacesSaved(page: Page): Promise<boolean> {
   );
 }
 
-// 渡したラウンドのうち、ベースが端末の保存(IndexedDBの`aims-sync`の`bases`)にないもののID。ベースの保存のキーは[利用者, 列のID]。
+// 渡したラウンドのうち、ベースが端末の保存(IndexedDBの`aims-sync`の`bases`)にないもののID。ベースの保存のキーは[利用者, ラウンドID]。
 // 読み取りは呼ぶたびにDBを開いてトランザクションを作り、アプリの保存の間に挟まって保存を遅らせるため、複数のラウンドは1回の読み取りで確かめる。
 function roundIdsWithoutBase(
   page: Page,
@@ -101,7 +101,7 @@ function roundIdsWithoutBase(
             const saved = new Set(
               request.result.map((key) => Array.isArray(key) && key[1]),
             );
-            resolve(ids.filter((id) => !saved.has(`round:${id}`)));
+            resolve(ids.filter((id) => !saved.has(id)));
           };
         };
       }),

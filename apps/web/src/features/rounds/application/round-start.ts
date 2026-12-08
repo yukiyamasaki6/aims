@@ -3,7 +3,6 @@ import type { PageNavigation } from "@/lib/page-navigation/contract/page-navigat
 import { roundPath } from "@/routes";
 import type { Preset } from "../domain/preset";
 import { type RoundCreated, roundCreatedDraftOf } from "../domain/round-start";
-import { roundStreamId } from "../domain/sync-events";
 import type { RoundRecordHub } from "./round-record-hub";
 import type { UniqueIds } from "./unique-ids";
 
@@ -41,7 +40,7 @@ export function createRoundStart(deps: {
           id: ids.next(),
         })),
       };
-      await hub.append(roundStreamId(operation.roundId), operation);
+      await hub.append(operation.roundId, operation);
       if (isCurrent()) pageNavigation.go(roundPath(operation.roundId));
     },
   };

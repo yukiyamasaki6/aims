@@ -1,7 +1,7 @@
 import { reopeningRequired, statusOperation } from "../domain/round-progress";
 import type { RoundTables } from "../domain/round-tables";
 import type { ScoringTargetFace } from "../domain/scorecard-scoring";
-import { roundStreamId, type SyncOperation } from "../domain/sync-events";
+import type { SyncOperation } from "../domain/sync-events";
 import type { RoundRecordHub } from "./round-record-hub";
 import type { UniqueIds } from "./unique-ids";
 
@@ -32,7 +32,6 @@ export function createRoundEditing(deps: {
 
   return {
     append(roundId, operation, current) {
-      const streamId = roundStreamId(roundId);
       const reopening = reopeningRequired(
         current.tables,
         operation,
@@ -40,8 +39,8 @@ export function createRoundEditing(deps: {
       )
         ? statusOperation(roundId, "in_progress", ids.next())
         : null;
-      void hub.append(streamId, operation);
-      if (reopening) void hub.append(streamId, reopening);
+      void hub.append(roundId, operation);
+      if (reopening) void hub.append(roundId, reopening);
     },
   };
 }

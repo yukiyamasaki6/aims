@@ -109,15 +109,3 @@ export function hasRoundDeletion(
 ): boolean {
   return operations.some((operation) => operation.type === "round.disabled");
 }
-
-const STREAM_PREFIX = "round:";
-
-// ラウンドごとに、順序を保つ単位(列)を分ける。
-export function roundStreamId(roundId: string): string {
-  return `${STREAM_PREFIX}${roundId}`;
-}
-
-// 列のIDからラウンドIDを得る。アプリが書く列は`round:`のものだけ。
-export function roundIdOfStream(streamId: string): string {
-  return streamId.slice(STREAM_PREFIX.length);
-}

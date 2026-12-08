@@ -8,7 +8,6 @@ import {
   baseAfterWriteback,
   baseBeforeWriteback,
 } from "../domain/round-writeback-test-helpers";
-import { roundStreamId } from "../domain/sync-events";
 import { createSenderRig, flush } from "./op-sender-test-helpers";
 import type { SendOutcome } from "./operation-sending";
 import {
@@ -16,7 +15,7 @@ import {
   createMemoryRoundStore,
 } from "./round-record-test-helpers";
 
-const STREAM = roundStreamId("round-1");
+const STREAM = "round-1";
 
 // 送信の規則(順序、まとめ、リトライ)が検証対象で、矢の点数は問わないため、矢は識別子とマスだけで表す。
 const shot = (id: string, cell = 1, distance = "d-1") =>
@@ -155,7 +154,7 @@ describe("送信の順序", () => {
 
     // When
     await rig.hub.append(STREAM, shot("a"));
-    await rig.hub.append(roundStreamId("round-2"), shot("b"));
+    await rig.hub.append("round-2", shot("b"));
     await flush();
 
     // Then

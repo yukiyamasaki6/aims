@@ -20,22 +20,18 @@ import {
   roundCreated,
   roundTablesFromServer,
 } from "@/features/rounds/domain/round-op-test-helpers";
-import { roundStreamRules } from "@/features/rounds/domain/round-retention";
 import type {
   Distance,
   RoundOwner,
   Shot,
 } from "@/features/rounds/domain/scorecard-types";
-import {
-  roundStreamId,
-  type SyncOperation,
-} from "@/features/rounds/domain/sync-events";
+import type { SyncOperation } from "@/features/rounds/domain/sync-events";
 import type { TargetFaceOption } from "@/features/rounds/domain/target-face";
 import { TARGET_FACE_SELECT } from "@/features/rounds/infrastructure/reference-query-constants";
 import { useRoundWindow } from "@/features/rounds/ui/rounds-context";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { createIndexedDbOpLogStore } from "@/lib/local-op-log/infrastructure/indexeddb-op-log-store";
-import { loadStreamGroup } from "@/lib/local-op-log/op-log-store-test-helpers";
+import { loadRoundGroup } from "../application/op-log-store-test-helpers";
+import { createIndexedDbOpLogStore } from "../infrastructure/indexeddb-op-log-store";
 import { ScorecardClient } from "./scorecard-client";
 import { useRoundScreen } from "./use-round-screen";
 
@@ -238,18 +234,30 @@ function RoundScreenHarness({ roundId }: { roundId: string }) {
   );
 }
 
-// 端末に保存済みの状態(ベースと的)を置く。保持の規則に当たらないベース(完了のラウンド)も置くため、保持の判定を常に真にした保存を使う。
+// 端末に保存済みの状態(ベースと的)を置く。保持の規則に当たらないベース(完了のラウンド)も置くため、ベースを操作に添えて保存し、操作だけを外す。
 async function seedDevice(base: RoundBaseRecord, faces: TargetFaceOption[]) {
   createBrowserIdentityStore().write("user-1");
   window.localStorage.setItem(
     "aims:reference:target-faces:user-1",
     JSON.stringify({ shape: TARGET_FACE_SELECT, data: faces }),
   );
-  const seeding = createIndexedDbOpLogStore<SyncOperation, RoundBaseRecord>({
-    ...roundStreamRules,
-    keeps: () => true,
-  });
-  await seeding.commit(roundStreamId("round-1"), "user-1", base, []);
+  const seeding = createIndexedDbOpLogStore();
+  const eventId = "seed";
+  await seeding.append(
+    {
+      eventId,
+      roundId: "round-1",
+      userId: "user-1",
+      operation: {
+        type: "round.updated",
+        eventId,
+        roundId: "round-1",
+        changes: {},
+      },
+    },
+    base,
+  );
+  await seeding.retire([eventId]);
 }
 
 async function setup(
@@ -257,8 +265,6 @@ async function setup(
     initialRoundConfig?: RoundConfig;
     distances?: Distance[];
     initialShots?: Shot[];
-    // 取得した取り消し済みの矢。
-    cancelledShots?: Shot[];
     owners?: RoundOwner[];
     targetFaces?: TargetFaceOption[];
     status?: "in_progress" | "completed";
@@ -272,7 +278,6 @@ async function setup(
     initialRoundConfig = roundConfig,
     distances = [distanceA],
     initialShots = [],
-    cancelledShots = [],
     owners,
     targetFaces: faces = targetFaces,
   } = overrides;
@@ -283,15 +288,8 @@ async function setup(
     shots: initialShots,
     owners,
   });
-  const cancelled = cancelledShots.map((s) => ({ ...s, disabled: true }));
   await seedDevice(
-    {
-      tables: {
-        ...tables,
-        round: { ...tables.round, readOnly },
-        shots: [...tables.shots, ...cancelled],
-      },
-    },
+    { tables: { ...tables, round: { ...tables.round, readOnly } } },
     faces,
   );
   const rendered = render(<RoundScreenHarness roundId="round-1" />, {
@@ -431,10 +429,10 @@ function appendFromOtherPath(operation: SyncOperation) {
 
 // 端末に保存されたround-1の操作の、確定の有無。送信の状態は画面に出ず、内部の状態は観測できないため、保存と確定の有無で確かめる。
 async function ackedStates(): Promise<("acked" | "unacked")[]> {
-  const store = createIndexedDbOpLogStore(roundStreamRules);
-  const group = await loadStreamGroup(
+  const store = createIndexedDbOpLogStore();
+  const group = await loadRoundGroup(
     store,
-    roundStreamId("round-1"),
+    "round-1",
     createBrowserIdentityStore().read(),
   );
   return group.entries.map((entry) =>
@@ -1079,31 +1077,6 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
     });
   });
 
-  it("取得した取り消し済みのマスは空に描き、書くと選択の射手の記録を送る", async () => {
-    // Given
-    const user = userEvent.setup();
-    await setup({
-      owners: sharedOwners,
-      cancelledShots: [shotRow(distanceA.id, 1, 1, "9", 9, 2)],
-    });
-    const before = cellsOf(1, 1);
-
-    // When
-    await user.click(screen.getByTestId("score-button-X"));
-
-    // Then
-    expect(before).toEqual(["", "", ""]);
-    await waitFor(() => {
-      expect(sentShots("record_shots")).toEqual([
-        expect.objectContaining({
-          end_number: 1,
-          shot_number: 1,
-          shooter_number: 3,
-        }),
-      ]);
-    });
-  });
-
   it("持ち主の無い番号のマスを直し、一つ戻って一つ進むと、どの記録もそのマスの番号で送る", async () => {
     // Given
     const user = userEvent.setup();
@@ -1161,10 +1134,10 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
         },
       ],
     });
-    await createIndexedDbOpLogStore(roundStreamRules).append(
+    await createIndexedDbOpLogStore().append(
       {
         eventId: created.eventId,
-        streamId: roundStreamId("round-1"),
+        roundId: "round-1",
         userId: "user-1",
         operation: created,
       },
@@ -1180,9 +1153,9 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
 
     // Then
     await waitFor(async () => {
-      const group = await loadStreamGroup(
-        createIndexedDbOpLogStore(roundStreamRules),
-        roundStreamId("round-1"),
+      const group = await loadRoundGroup(
+        createIndexedDbOpLogStore(),
+        "round-1",
         "user-1",
       );
       expect(group.entries.map((entry) => entry.operation)).toContainEqual(
@@ -1568,9 +1541,9 @@ describe("ScorecardClient 射手の選択と共有", () => {
 
     // Then
     await waitFor(async () => expect(await ackedStates()).toEqual(["unacked"]));
-    const group = await loadStreamGroup(
-      createIndexedDbOpLogStore(roundStreamRules),
-      roundStreamId("round-1"),
+    const group = await loadRoundGroup(
+      createIndexedDbOpLogStore(),
+      "round-1",
       "user-1",
     );
     expect(group.entries[0].operation).toMatchObject({

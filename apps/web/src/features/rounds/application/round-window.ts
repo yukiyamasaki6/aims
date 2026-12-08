@@ -1,9 +1,5 @@
 import type { DetailView } from "../domain/fetch-status";
-import {
-  type LocalRoundsList,
-  localRoundsList,
-  snapshotsByRoundId,
-} from "../domain/round-list";
+import { type LocalRoundsList, localRoundsList } from "../domain/round-list";
 import type { RoundState } from "../domain/round-tables";
 import type { SyncOperation } from "../domain/sync-events";
 import type { RoundRecordHub } from "./round-record-hub";
@@ -30,7 +26,7 @@ function createLocalListWatch(
   function load() {
     void hub.readList().then((all) => {
       if (!stopHub) return;
-      value = localRoundsList(snapshotsByRoundId(all));
+      value = localRoundsList(all);
       for (const listener of [...listeners]) listener();
     });
   }

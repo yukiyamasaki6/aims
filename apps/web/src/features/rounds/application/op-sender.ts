@@ -4,7 +4,6 @@ import type { Connectivity } from "@/lib/connectivity/contract/connectivity";
 import { matchRecordUser } from "../domain/record-user";
 import { outboxOf } from "../domain/round-record";
 import { nextBatch, type OutboxItem } from "../domain/send-queue";
-import { roundIdOfStream } from "../domain/sync-events";
 import { decideSyncResult } from "../domain/sync-failure";
 import type { OperationSending, SendReport } from "./operation-sending";
 import type { RoundBaseRefreshing } from "./round-base-refreshing";
@@ -48,7 +47,7 @@ function without(
 export function createOpSender(deps: {
   hub: Pick<
     RoundRecordHub,
-    "streams" | "record" | "userId" | "subscribe" | "discard"
+    "roundIds" | "record" | "userId" | "subscribe" | "discard"
   >;
   sending: Pick<OperationSending, "send">;
   refreshing: Pick<RoundBaseRefreshing, "refreshRound">;
@@ -59,10 +58,10 @@ export function createOpSender(deps: {
   const { hub, sending, refreshing, sessionReader, clock, connectivity } = deps;
   const states = new Map<string, StreamState>();
 
-  const stateOf = (streamId: string) => states.get(streamId) ?? IDLE;
+  const stateOf = (roundId: string) => states.get(roundId) ?? IDLE;
 
   async function attempt(
-    streamId: string,
+    roundId: string,
     entries: readonly OutboxItem[],
   ): Promise<SendReport> {
     const reading = await sessionReader.readSession();
@@ -70,21 +69,21 @@ export function createOpSender(deps: {
     // 列の利用者と違うときは送らない(別の利用者の認証で送らないため)。
     if (matchRecordUser(hub.userId(), reading.userId) === "other") return RETRY;
     try {
-      return await sending.send(streamId, entries);
+      return await sending.send(roundId, entries);
     } catch {
       return RETRY;
     }
   }
 
-  function settle(streamId: string, flight: Flight, report: SendReport) {
-    const { solo } = stateOf(streamId);
+  function settle(roundId: string, flight: Flight, report: SendReport) {
+    const { solo } = stateOf(roundId);
     const eventIds = flight.entries.map((entry) => entry.eventId);
     if (report.ok) {
-      states.set(streamId, { flight: null, solo: without(solo, eventIds) });
+      states.set(roundId, { flight: null, solo: without(solo, eventIds) });
       if (report.diverged) {
-        void refreshing.refreshRound(roundIdOfStream(streamId));
+        void refreshing.refreshRound(roundId);
       }
-      pump(streamId);
+      pump(roundId);
       return;
     }
     const decision = decideSyncResult(
@@ -94,7 +93,7 @@ export function createOpSender(deps: {
     );
     switch (decision.type) {
       case "retry":
-        states.set(streamId, {
+        states.set(roundId, {
           solo,
           flight: {
             ...flight,
@@ -102,55 +101,55 @@ export function createOpSender(deps: {
             notBefore: clock.now() + decision.delayMs,
           },
         });
-        clock.after(decision.delayMs, () => pump(streamId));
+        clock.after(decision.delayMs, () => pump(roundId));
         return;
       case "isolate":
-        states.set(streamId, {
+        states.set(roundId, {
           flight: null,
           solo: new Set([...solo, ...eventIds]),
         });
         break;
       case "discard":
-        states.set(streamId, { flight: null, solo: without(solo, eventIds) });
-        void hub.discard(streamId, eventIds);
+        states.set(roundId, { flight: null, solo: without(solo, eventIds) });
+        void hub.discard(roundId, eventIds);
         break;
     }
-    pump(streamId);
+    pump(roundId);
   }
 
-  function launch(streamId: string, flight: Flight) {
+  function launch(roundId: string, flight: Flight) {
     const sent = { ...flight, notBefore: null };
-    states.set(streamId, { ...stateOf(streamId), flight: sent });
-    void attempt(streamId, sent.entries).then((report) =>
-      settle(streamId, sent, report),
+    states.set(roundId, { ...stateOf(roundId), flight: sent });
+    void attempt(roundId, sent.entries).then((report) =>
+      settle(roundId, sent, report),
     );
   }
 
-  function pump(streamId: string) {
+  function pump(roundId: string) {
     if (connectivity.isOffline()) return;
-    const { flight, solo } = stateOf(streamId);
+    const { flight, solo } = stateOf(roundId);
     if (flight) {
       if (flight.notBefore !== null && flight.notBefore <= clock.now()) {
-        launch(streamId, flight);
+        launch(roundId, flight);
       }
       return;
     }
-    const entries = nextBatch(outboxOf(hub.record(streamId)), solo);
+    const entries = nextBatch(outboxOf(hub.record(roundId)), solo);
     if (entries.length > 0) {
-      launch(streamId, { entries, attempt: 0, notBefore: null });
+      launch(roundId, { entries, attempt: 0, notBefore: null });
     }
   }
 
   function pumpAll() {
-    for (const streamId of hub.streams()) pump(streamId);
+    for (const roundId of hub.roundIds()) pump(roundId);
   }
 
   // 通信の回復で、再送の待機中の要求をすぐに再送する(試行の番号は消費しない)。
   function recoverOnline() {
     const now = clock.now();
-    for (const [streamId, { flight, solo }] of [...states]) {
+    for (const [roundId, { flight, solo }] of [...states]) {
       if (flight && flight.notBefore !== null) {
-        states.set(streamId, { solo, flight: { ...flight, notBefore: now } });
+        states.set(roundId, { solo, flight: { ...flight, notBefore: now } });
       }
     }
     pumpAll();
@@ -158,7 +157,7 @@ export function createOpSender(deps: {
 
   return {
     start() {
-      hub.subscribe((change) => pump(change.streamId));
+      hub.subscribe((change) => pump(change.roundId));
       connectivity.onOnline(recoverOnline);
       pumpAll();
     },

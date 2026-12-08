@@ -1,11 +1,11 @@
 import type { RoundConfig } from "./round-config";
-import type { DistanceRow, RoundTables, ShotRow } from "./round-tables";
+import type { DistanceRow, RoundTables } from "./round-tables";
 import {
   type ScoringTargetFace,
   shotFitsDistance,
   shotsFitDistance,
 } from "./scorecard-scoring";
-import type { Distance } from "./scorecard-types";
+import type { Distance, Shot } from "./scorecard-types";
 import { shotAt } from "./shot-cell";
 import type { DistanceChanges, SyncOperation } from "./sync-events";
 
@@ -28,10 +28,6 @@ function appliedFields(
 ): Set<string> {
   if (confirmedFields === null) return new Set(keys);
   return new Set(keys.filter((key) => confirmedFields?.includes(key)));
-}
-
-function liveShots(tables: RoundTables): ShotRow[] {
-  return tables.shots.filter((s) => !s.disabled);
 }
 
 function replaceDistance(tables: RoundTables, next: DistanceRow): RoundTables {
@@ -125,7 +121,7 @@ function hasShotInvalidUnder(
     arrows_per_end: config.arrowsPerEnd,
     target_face_id: config.targetFaceId,
   };
-  return !shotsFitDistance(next, liveShots(tables), faces);
+  return !shotsFitDistance(next, tables.shots, faces);
 }
 
 // update_distanceの規則の判定。is_markedとdistanceは常に効き、configは表示中の矢が無効になるときだけ効かない。
@@ -207,7 +203,7 @@ function shotApplies(
   );
 }
 
-// record_shots。点数と指定の射手を書く。同じマスの行は上書きし、消した矢の行は記録で復活させる。
+// record_shots。点数と指定の射手を書く。同じマスの行は上書きし、無ければ足す。
 function recordShot(
   tables: RoundTables,
   operation: Op<"shot.recorded">,
@@ -218,14 +214,13 @@ function recordShot(
   if (!distance || distance.disabled) return tables;
   if (!shotApplies(distance, operation, confirmedFields, faces)) return tables;
   const existing = shotAt(tables.shots, operation);
-  const row: ShotRow = {
+  const row: Shot = {
     distance_id: operation.distanceId,
     end_number: operation.endNumber,
     shot_number: operation.shotNumber,
     score_str: operation.scoreStr,
     score_int: operation.scoreInt,
     shooter_number: operation.shooterNumber,
-    disabled: false,
   };
   return {
     ...tables,
@@ -235,7 +230,7 @@ function recordShot(
   };
 }
 
-// clear_shots。行は残して削除済みにする。行の無いマスと、消えているマスは何もしない。
+// clear_shots。マスの行を除く。行の無いマスは何もしない。
 function clearShot(
   tables: RoundTables,
   operation: Op<"shot.cleared">,
@@ -243,13 +238,8 @@ function clearShot(
   const distance = tables.distances.find((d) => d.id === operation.distanceId);
   if (!distance || distance.disabled) return tables;
   const existing = shotAt(tables.shots, operation);
-  if (!existing || existing.disabled) return tables;
-  return {
-    ...tables,
-    shots: tables.shots.map((s) =>
-      s === existing ? { ...s, disabled: true } : s,
-    ),
-  };
+  if (!existing) return tables;
+  return { ...tables, shots: tables.shots.filter((s) => s !== existing) };
 }
 
 // 1つの操作を、サーバーの対応するRPCと同じ判定の順序でテーブルへ反映する。

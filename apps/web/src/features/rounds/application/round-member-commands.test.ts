@@ -9,7 +9,6 @@ import { roundMemberFailureOf } from "../domain/round-members";
 import { shotRecorded } from "../domain/round-op-test-helpers";
 import { EMPTY_RECORD, type RoundRecord } from "../domain/round-record";
 import { originPathOf } from "../domain/round-routes";
-import { roundStreamId } from "../domain/sync-events";
 import { createContentFetcher } from "./content-fetcher";
 import {
   createRoundMemberCommands,
@@ -18,7 +17,7 @@ import {
 } from "./round-member-commands";
 
 const ROUND = "round-1";
-const STREAM = roundStreamId(ROUND);
+const STREAM = ROUND;
 
 const people: HistoryPeople = {
   selfId: "user-1",
@@ -304,8 +303,8 @@ describe("createRoundMemberCommands", () => {
       [
         "ほかのラウンドの未送信の操作だけがある",
         (rig: Rig) => {
-          rig.record.mockImplementation((streamId) =>
-            streamId === STREAM ? EMPTY_RECORD : recordWith(),
+          rig.record.mockImplementation((roundId) =>
+            roundId === STREAM ? EMPTY_RECORD : recordWith(),
           );
         },
       ],

@@ -6,7 +6,7 @@ import {
   compareDistancePosition,
   type ScoringTargetFace,
 } from "./scorecard-scoring";
-import { hasRoundDeletion, roundIdOfStream } from "./sync-events";
+import { hasRoundDeletion } from "./sync-events";
 
 // 距離ごとの小計の1件。距離は無印の距離で判明していないときnull。
 export type DistanceSubtotal = {
@@ -181,17 +181,6 @@ export function appendRoundsList(
     hasMore: next.hasMore,
     after: next.after,
   };
-}
-
-// 列のIDで引く材料を、ラウンドIDで引く材料に写す。
-export function snapshotsByRoundId(
-  all: ReadonlyMap<string, RecordSnapshot>,
-): Map<string, RecordSnapshot> {
-  const byRound = new Map<string, RecordSnapshot>();
-  for (const [streamId, snapshot] of all) {
-    byRound.set(roundIdOfStream(streamId), snapshot);
-  }
-  return byRound;
 }
 
 // 端末の列で削除済みのラウンドのID。

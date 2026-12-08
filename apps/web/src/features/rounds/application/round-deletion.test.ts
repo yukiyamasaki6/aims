@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { roundDisabledOperation } from "../domain/round-progress";
-import { roundStreamId } from "../domain/sync-events";
 import { createFakeUniqueIds } from "./fake-unique-ids-test-helpers";
 import { createRoundDeletion } from "./round-deletion";
 
@@ -42,7 +41,7 @@ describe("createRoundDeletion", () => {
       // Then
       expect(append).toHaveBeenCalledTimes(1);
       expect(append).toHaveBeenCalledWith(
-        roundStreamId("round-1"),
+        "round-1",
         roundDisabledOperation("round-1", issued()[0]),
       );
     });

@@ -7,7 +7,6 @@ import {
   deletedRoundIdsOf,
   type HistoryPageCursor,
   type LoadedRoundsList,
-  snapshotsByRoundId,
 } from "../domain/round-list";
 import type { RoundFetching } from "./round-fetching";
 import type { RoundRecordHub } from "./round-record-hub";
@@ -34,7 +33,7 @@ type Deps = {
 };
 
 async function deletedIds(deps: Deps): Promise<Set<string>> {
-  return deletedRoundIdsOf(snapshotsByRoundId(await deps.hub.readList()));
+  return deletedRoundIdsOf(await deps.hub.readList());
 }
 
 async function listDetail(

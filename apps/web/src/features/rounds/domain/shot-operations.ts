@@ -13,7 +13,7 @@ export function selectedShooterNumber(
   return chosen ?? own?.shooter_number ?? 1;
 }
 
-// 画面がマスへ書くときに指定する射手の番号。矢のあるマスはその矢の番号、空のマスと取り消し済みのマスは選択している番号である。
+// 画面がマスへ書くときに指定する射手の番号。矢のあるマスはその矢の番号、空のマス(取り消したマスを含む)は選択している番号である。
 export function shooterNumberFor(
   round: { owners: readonly RoundOwner[]; shots: Shot[] },
   cell: ShotCell,

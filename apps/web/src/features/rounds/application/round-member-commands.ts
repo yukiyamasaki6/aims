@@ -8,7 +8,6 @@ import type {
 } from "../domain/round-members";
 import { outboxOf } from "../domain/round-record";
 import { originPathOf, type RoundOrigin } from "../domain/round-routes";
-import { roundStreamId } from "../domain/sync-events";
 import type { ContentFetcher } from "./content-fetcher";
 import type { HistoryPagesMemory } from "./history-pages-memory";
 import type { RoundBaseRefreshing } from "./round-base-refreshing";
@@ -77,7 +76,7 @@ const REFUSED_UNSENT: RoundMemberOutcome = {
 
 // このタブの記録(保存の完了前を含む)に、このラウンドの送信待ち(サーバーで確定していない)の操作があるか。
 function hasUnsent(hub: Deps["hub"], roundId: string): boolean {
-  return outboxOf(hub.record(roundStreamId(roundId))).length > 0;
+  return outboxOf(hub.record(roundId)).length > 0;
 }
 
 function refresh(deps: Deps, roundId: string): Promise<DetailResult<null>> {

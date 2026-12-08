@@ -9,7 +9,6 @@ import {
   roundUpdated,
   shotRecorded,
 } from "../domain/round-op-test-helpers";
-import { roundStreamId } from "../domain/sync-events";
 import type { TargetFaceOption } from "../domain/target-face";
 import type { RoundFetching } from "./round-fetching";
 
@@ -18,7 +17,7 @@ type RoundDetailResult = Awaited<ReturnType<RoundFetching["fetchRoundDetail"]>>;
 
 import { createTestRounds } from "./round-record-test-helpers";
 
-const STREAM = roundStreamId("round-1");
+const STREAM = "round-1";
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 async function setup() {
@@ -32,7 +31,7 @@ describe("watchLocalList / localList", () => {
     // Given
     const { hub, roundWindow } = await setup();
     await hub.commit(STREAM, roundBase({ name: "端末" }), "user-1", []);
-    await hub.append(roundStreamId("deleted"), {
+    await hub.append("deleted", {
       type: "round.disabled",
       eventId: "e-deleted",
       roundId: "deleted",
@@ -76,12 +75,7 @@ describe("watchLocalList / localList", () => {
 
     // When
     await hub.commit(STREAM, roundBase({ name: "A" }), "user-1", []);
-    await hub.commit(
-      roundStreamId("round-2"),
-      roundBase({ name: "B" }),
-      "user-1",
-      [],
-    );
+    await hub.commit("round-2", roundBase({ name: "B" }), "user-1", []);
     await flush();
 
     // Then

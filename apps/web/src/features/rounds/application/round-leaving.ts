@@ -2,7 +2,6 @@ import type { PageNavigation } from "@/lib/page-navigation/contract/page-navigat
 import { ROUNDS_PATH } from "@/routes";
 import { statusOperation } from "../domain/round-progress";
 import { originPathOf, type RoundOrigin } from "../domain/round-routes";
-import { roundStreamId } from "../domain/sync-events";
 import type { RoundDeletion } from "./round-deletion";
 import type { RoundRecordHub } from "./round-record-hub";
 import type { UniqueIds } from "./unique-ids";
@@ -31,7 +30,7 @@ export function createRoundLeaving(deps: {
   return {
     async completeRound(roundId, isCurrent) {
       await hub.append(
-        roundStreamId(roundId),
+        roundId,
         statusOperation(roundId, "completed", ids.next()),
       );
       if (!isCurrent()) return;

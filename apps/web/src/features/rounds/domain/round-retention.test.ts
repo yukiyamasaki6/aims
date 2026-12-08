@@ -1,18 +1,17 @@
 import { describe, expect, it } from "vitest";
-import type { StreamRules } from "@/lib/local-op-log/contract/op-log-store";
 import type { RoundBaseRecord } from "./round-base";
 import { roundTablesFromServer } from "./round-op-test-helpers";
 import {
   isRetainedForRefresh,
   isRoundInProgress,
-  roundStreamRules,
+  keepsRoundBase,
 } from "./round-retention";
 import type { SyncOperation } from "./sync-events";
 
-// 公開の契約(規則の引数)から、列の操作の型を得る。
-type StreamEntry<Op extends { eventId: string }> = Parameters<
-  StreamRules<Op, unknown>["keeps"]
->[1][number];
+type RoundEntry = {
+  operation: SyncOperation;
+  confirmedFields?: string[] | null;
+};
 
 function record(
   overrides: { status?: "in_progress" | "completed" } = {},
@@ -47,7 +46,7 @@ const disabledOp: SyncOperation = {
 function entry(
   operation: SyncOperation,
   confirmedFields?: string[] | null,
-): StreamEntry<SyncOperation> {
+): RoundEntry {
   return { operation, confirmedFields };
 }
 
@@ -69,7 +68,7 @@ describe("isRoundInProgress", () => {
   });
 });
 
-describe("roundStreamRules.keeps", () => {
+describe("keepsRoundBase", () => {
   // 自分が所有者でない(読むだけの)ベース。
   function readOnlyRecord(
     status: "in_progress" | "completed",
@@ -88,7 +87,7 @@ describe("roundStreamRules.keeps", () => {
   it("入力中のベースは、操作が無くても保持する", () => {
     // Given
     // When
-    const result = roundStreamRules.keeps(record(), []);
+    const result = keepsRoundBase(record(), []);
 
     // Then
     expect(result).toBe(true);
@@ -100,7 +99,7 @@ describe("roundStreamRules.keeps", () => {
       // Given
 
       // When
-      const result = roundStreamRules.keeps(readOnlyRecord(status), []);
+      const result = keepsRoundBase(readOnlyRecord(status), []);
 
       // Then
       expect(result).toBe(false);
@@ -113,7 +112,7 @@ describe("roundStreamRules.keeps", () => {
       // Given
 
       // When
-      const result = roundStreamRules.keeps(readOnlyRecord(status), [
+      const result = keepsRoundBase(readOnlyRecord(status), [
         entry(roundUpdated),
       ]);
 
@@ -127,11 +126,9 @@ describe("roundStreamRules.keeps", () => {
     const completed = record({ status: "completed" });
 
     // When
-    const noOperations = roundStreamRules.keeps(completed, []);
-    const confirmed = roundStreamRules.keeps(completed, [
-      entry(roundUpdated, null),
-    ]);
-    const unsent = roundStreamRules.keeps(completed, [entry(roundUpdated)]);
+    const noOperations = keepsRoundBase(completed, []);
+    const confirmed = keepsRoundBase(completed, [entry(roundUpdated, null)]);
+    const unsent = keepsRoundBase(completed, [entry(roundUpdated)]);
 
     // Then
     expect(noOperations).toBe(false);
@@ -142,10 +139,8 @@ describe("roundStreamRules.keeps", () => {
   it("ラウンドの削除の操作が残るときも、確定済みか未確定かによらず保持する", () => {
     // Given
     // When
-    const unsent = roundStreamRules.keeps(record(), [entry(disabledOp)]);
-    const confirmed = roundStreamRules.keeps(record(), [
-      entry(disabledOp, null),
-    ]);
+    const unsent = keepsRoundBase(record(), [entry(disabledOp)]);
+    const confirmed = keepsRoundBase(record(), [entry(disabledOp, null)]);
 
     // Then
     expect(unsent).toBe(true);

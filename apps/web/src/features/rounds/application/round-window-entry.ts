@@ -16,11 +16,7 @@ import {
 import { operationsOf, sameRecordedOperations } from "../domain/round-record";
 import type { RoundState } from "../domain/round-tables";
 import { roundScreenState } from "../domain/round-view";
-import {
-  hasRoundDeletion,
-  roundStreamId,
-  type SyncOperation,
-} from "../domain/sync-events";
+import { hasRoundDeletion, type SyncOperation } from "../domain/sync-events";
 import {
   hasAllTargetFaces,
   type TargetFaceOption,
@@ -81,7 +77,6 @@ export function createRoundEntry(
   deps: RoundEntryDeps,
 ): RoundEntry {
   const { hub, fetching, refresh, editing, clock, connectivity } = deps;
-  const streamId = roundStreamId(roundId);
   let notify: () => void = () => {};
   let stopped = false;
   let view: DetailView<RoundScreen> = LOADING;
@@ -227,7 +222,7 @@ export function createRoundEntry(
       syncOnlineWatch();
       return;
     }
-    const record = hub.record(streamId);
+    const record = hub.record(roundId);
     // 一度ベースが得られた後にnullになれば、開いた後に削除を知ったことになる。
     if (record.base) missingAtStart = false;
     // 取得の規則は1つ。最初の判定で削除の操作がなく、取得を始めておらず、サーバーに無いのでなければ、取得を1回始める。
@@ -266,7 +261,7 @@ export function createRoundEntry(
     loaded = true;
     loadFailure = null;
     // 削除の操作と、ベースがnullかの判定は、この最初の1回だけに使う。
-    const first = hub.record(streamId);
+    const first = hub.record(roundId);
     deletedAtStart = hasRoundDeletion(
       operationsOf(first).map((entry) => entry.operation),
     );
@@ -306,7 +301,7 @@ export function createRoundEntry(
       notify = listener;
       stopHub = hub.subscribe((change) => {
         // 記録の読み込みが終わるまでは、通知で導き直さない(読み込みの途中の記録で判定しないため)。
-        if (change.streamId === streamId && loaded) evaluate();
+        if (change.roundId === roundId && loaded) evaluate();
       });
       waitLoaded();
     },

@@ -80,8 +80,7 @@ const serverRound: ServerRound = {
   distances: [
     {
       ...distanceA,
-      disabled_at: null,
-      shots: [{ ...shotA, disabled_at: null }],
+      shots: [shotA],
     },
   ],
 };
@@ -210,7 +209,7 @@ describe("fetchRoundDetail", () => {
               { user_id: "user-1", shooter_number: 1, name: "わたなべ" },
             ],
             distances: [{ ...distanceA, disabled: false }],
-            shots: [{ ...shotA, disabled: false }],
+            shots: [shotA],
           },
         },
         userId: "user-1",
@@ -348,8 +347,7 @@ describe("fetchRoundDetail", () => {
           distances: [
             {
               ...distanceA,
-              disabled_at: null,
-              shots: [{ ...shotA, disabled_at: "2026-09-16" }],
+              shots: [shotA],
             },
           ],
         },
@@ -385,7 +383,7 @@ describe("fetchRoundDetail", () => {
           tables: {
             owners: [{ user_id: "user-1", shooter_number: 1 }],
             distances: [{ ...distanceA, disabled: false }],
-            shots: [{ ...shotA, shooter_number: 2, disabled: true }],
+            shots: [{ ...shotA, shooter_number: 2 }],
           },
         },
       },

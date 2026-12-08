@@ -8,7 +8,6 @@ import {
 } from "../domain/history-view-state";
 import type { RoundsPage } from "../domain/round-list";
 import { roundCreated } from "../domain/round-op-test-helpers";
-import { roundStreamId } from "../domain/sync-events";
 import { createContentFetcher } from "./content-fetcher";
 import { createHistoryLoading } from "./history-loading";
 import { createRoundFetching, type RoundQueries } from "./round-fetching";
@@ -49,7 +48,7 @@ describe("loadList", () => {
     // Given
     const tab = createTestRounds();
     await tab.hub.ready();
-    await tab.hub.append(roundStreamId("deleted"), {
+    await tab.hub.append("deleted", {
       type: "round.disabled",
       eventId: "e-deleted",
       roundId: "deleted",
@@ -125,8 +124,8 @@ describe("loadList", () => {
     // Given
     const tab = createTestRounds();
     await tab.hub.ready();
-    const confirmedStream = roundStreamId("confirmed");
-    const unsentStream = roundStreamId("unsent");
+    const confirmedStream = "confirmed";
+    const unsentStream = "unsent";
     await tab.hub.append(confirmedStream, {
       type: "round.disabled",
       eventId: "e-confirmed",
@@ -167,12 +166,12 @@ describe("readDeleted", () => {
     // Given
     const tab = createTestRounds();
     await tab.hub.ready();
-    await tab.hub.append(roundStreamId("deleted"), {
+    await tab.hub.append("deleted", {
       type: "round.disabled",
       eventId: "e-deleted",
       roundId: "deleted",
     });
-    await tab.hub.append(roundStreamId("alive"), roundCreated());
+    await tab.hub.append("alive", roundCreated());
 
     // When
     const deleted = await tab.list.readDeleted();

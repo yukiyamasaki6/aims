@@ -1,9 +1,5 @@
-import type {
-  OpLogStore,
-  StreamGroup,
-} from "@/lib/local-op-log/contract/op-log-store";
 import { matchRecordUser } from "../domain/record-user";
-import type { RecordBase, RoundBaseRecord } from "../domain/round-base";
+import type { RecordBase } from "../domain/round-base";
 import {
   appendPending,
   applySendResults,
@@ -17,12 +13,11 @@ import {
   retireItems,
 } from "../domain/round-record";
 import type { SyncOperation } from "../domain/sync-events";
+import type { OpLogStore, RoundStoreGroup } from "./op-log-store";
 
 type RecordChange = {
-  streamId: string;
+  roundId: string;
 };
-
-type RoundStoreGroup = StreamGroup<SyncOperation, RoundBaseRecord>;
 
 export type RoundRecordHub = ReturnType<typeof createRoundRecordHub>;
 
@@ -30,9 +25,7 @@ export type RoundRecordHub = ReturnType<typeof createRoundRecordHub>;
 // メモリの記録を真とする。起動時に保存先(端末)を読んで取り込み、以後の変更は記録と保存先へ同じ順で書く。一覧の材料も記録から作る。
 // 保存先が使えない環境(書き込みの失敗を含む)は想定しない。保存先の失敗は呼び手へ伝わる。
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: 可変の状態を閉じ込めるファクトリで、内側の関数は個々に上限内である。外へ分けると状態を引数で渡すかクラスへ書き換えることになり、責務は分かれず追いにくくなる。
-export function createRoundRecordHub(deps: {
-  store: OpLogStore<SyncOperation, RoundBaseRecord>;
-}) {
+export function createRoundRecordHub(deps: { store: OpLogStore }) {
   const { store } = deps;
   let userId: string | null = null;
   // 起動時の読み込みが終わると解決する。
@@ -49,54 +42,54 @@ export function createRoundRecordHub(deps: {
   const chains = new Map<string, Promise<unknown>>();
 
   // 同じ列の保存(`append`の保存部分と`commit`)を、呼んだ順に1つずつ実行する。前が失敗しても次を止めない(失敗は呼び手へ返す)。
-  function inStream<T>(streamId: string, run: () => Promise<T>): Promise<T> {
-    const result = (chains.get(streamId) ?? Promise.resolve()).then(run);
+  function inStream<T>(roundId: string, run: () => Promise<T>): Promise<T> {
+    const result = (chains.get(roundId) ?? Promise.resolve()).then(run);
     const tail = result.then(
       () => undefined,
       () => undefined,
     );
-    chains.set(streamId, tail);
+    chains.set(roundId, tail);
     void tail.then(() => {
-      if (chains.get(streamId) === tail) chains.delete(streamId);
+      if (chains.get(roundId) === tail) chains.delete(roundId);
     });
     return result;
   }
 
-  function record(streamId: string): RoundRecord {
-    return records.get(streamId) ?? EMPTY_RECORD;
+  function record(roundId: string): RoundRecord {
+    return records.get(roundId) ?? EMPTY_RECORD;
   }
 
-  function emit(streamId: string) {
-    for (const listener of listeners) listener({ streamId });
+  function emit(roundId: string) {
+    for (const listener of listeners) listener({ roundId });
   }
 
-  function put(streamId: string, next: RoundRecord) {
-    records.set(streamId, next);
-    emit(streamId);
+  function put(roundId: string, next: RoundRecord) {
+    records.set(roundId, next);
+    emit(roundId);
   }
 
   // 現在の利用者の全ての列を読み、記録へ取り込む。
   async function reloadAll() {
-    const streams = await store.loadAll(userId);
-    for (const [streamId, group] of streams) {
-      put(streamId, recordOfStored(group));
+    const groups = await store.loadAll(userId);
+    for (const [roundId, group] of groups) {
+      put(roundId, recordOfStored(group));
     }
     markLoaded();
   }
 
-  function append(streamId: string, operation: SyncOperation): Promise<void> {
+  function append(roundId: string, operation: SyncOperation): Promise<void> {
     const entryUserId = userId;
-    put(streamId, appendPending(record(streamId), operation));
+    put(roundId, appendPending(record(roundId), operation));
     // 保存へ渡すベースは、実行する時点のメモリから読む(先の`commit`が削除済みにしていれば保存しない)。
-    const persisted = inStream(streamId, async () => {
+    const persisted = inStream(roundId, async () => {
       await store.append(
         {
           eventId: operation.eventId,
-          streamId,
+          roundId,
           userId: entryUserId,
           operation,
         },
-        record(streamId).base,
+        record(roundId).base,
       );
     });
     persisting.add(persisted);
@@ -108,16 +101,16 @@ export function createRoundRecordHub(deps: {
   // ベースの新旧は比べず、届いた順に置き換える。`covered`(取得を始める前に確定していた操作)を、保存と記録から外す。
   // 別の利用者の取得は、保存せず、このタブの記録も変えない(個別の問い合わせは本人のラウンドだけを返す)。
   async function commit(
-    streamId: string,
+    roundId: string,
     fetched: RecordBase,
     fetchedUserId: string,
     covered: readonly string[],
   ): Promise<void> {
     await ready();
     if (matchRecordUser(userId, fetchedUserId) !== "same") return;
-    await inStream(streamId, async () => {
-      await store.commit(streamId, fetchedUserId, fetched, covered);
-      put(streamId, commitFetched(record(streamId), fetched, covered));
+    await inStream(roundId, async () => {
+      await store.commit(roundId, fetchedUserId, fetched, covered);
+      put(roundId, commitFetched(record(roundId), fetched, covered));
     });
   }
 
@@ -147,14 +140,14 @@ export function createRoundRecordHub(deps: {
     async readList(): Promise<Map<string, RecordSnapshot>> {
       await ready();
       return new Map(
-        [...records].map(([streamId, current]) => [
-          streamId,
+        [...records].map(([roundId, current]) => [
+          roundId,
           memorySnapshot(current),
         ]),
       );
     },
     record,
-    streams: (): string[] => [...records.keys()],
+    roundIds: (): string[] => [...records.keys()],
     subscribe(listener: (change: RecordChange) => void) {
       listeners.add(listener);
       return () => {
@@ -170,12 +163,12 @@ export function createRoundRecordHub(deps: {
     commit,
     // 送信が成功した結果を記録へ書く。保存先への書き込みは待たない。効かなかった操作か項目があったか(diverged)を返す。
     applySendResults(
-      streamId: string,
+      roundId: string,
       eventIds: readonly string[],
       results: readonly RecordSendResult[],
     ): boolean {
-      const applied = applySendResults(record(streamId), eventIds, results);
-      put(streamId, applied.record);
+      const applied = applySendResults(record(roundId), eventIds, results);
+      put(roundId, applied.record);
       eventIds.forEach((eventId, index) => {
         const result = results[index];
         if (!result.applied) return;
@@ -187,8 +180,8 @@ export function createRoundRecordHub(deps: {
       return applied.diverged;
     },
     // 認可・契約で拒否された操作を、記録から外し、保存先からも退かせる。
-    async discard(streamId: string, eventIds: readonly string[]) {
-      put(streamId, retireItems(record(streamId), eventIds));
+    async discard(roundId: string, eventIds: readonly string[]) {
+      put(roundId, retireItems(record(roundId), eventIds));
       await store.retire([...eventIds]);
     },
   };
