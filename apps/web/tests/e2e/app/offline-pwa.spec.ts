@@ -169,7 +169,7 @@ test.describe("認証済みで開く", () => {
     await expect(page.getByText(sharedText("fetchOffline"))).toHaveCount(0);
   });
 
-  test("オフラインでチームの一覧を開くと、枠とレフトパネルと「ネットワークに接続されていません」と再試行が表示され、サインイン画面にならず、レフトパネルからラウンドの開始画面へ移れる", async ({
+  test("オフラインでチームの一覧を開くと、枠とレフトパネルと「ネットワークに接続されていません」と再試行が表示され、サインイン画面にならず、レフトパネルからラウンドの開始画面へ文書を読み込み直さずに移れる", async ({
     page,
     context,
   }) => {
@@ -192,11 +192,20 @@ test.describe("認証済みで開く", () => {
     ).toHaveCount(0);
     expect(errors, "ハイドレーションエラーがないこと").toEqual([]);
 
-    // レフトパネルから、ラウンドの開始画面へ移れる。
+    // レフトパネルから、文書を読み込み直さずにラウンドの開始画面へ移る。
+    // 文書に目印を置き、移った後も残ることで、読み込み直していないことを確かめる(Next.jsが自分以外の積んだ履歴の扱いを変えたときに検知するため)。
+    await page.evaluate(() => {
+      (window as unknown as { e2eMarker: string }).e2eMarker = "kept";
+    });
     await page
       .getByRole("link", { name: navigationText("leftPanelStartRound") })
       .click();
     await expect(page).toHaveURL(/\/rounds\/new$/);
     await expect(page.getByTestId("round-start-button")).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { e2eMarker?: string }).e2eMarker,
+      ),
+    ).toBe("kept");
   });
 });
