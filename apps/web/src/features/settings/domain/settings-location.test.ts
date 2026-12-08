@@ -110,8 +110,6 @@ describe("settingsDepthOf", () => {
     ["オブジェクトでない文字列", "state"],
     ["識別子が無い", { settingsDepth: 2 }],
     ["段数が0", { settingsDepth: 0, settingsDocumentId: documentId }],
-    ["段数が負", { settingsDepth: -1, settingsDocumentId: documentId }],
-    ["段数が小数", { settingsDepth: 1.5, settingsDocumentId: documentId }],
     ["段数が文字列", { settingsDepth: "2", settingsDocumentId: documentId }],
     ["段数が無い", { settingsDocumentId: documentId }],
   ])("%sの状態は、段数0として読む", (_name, state) => {

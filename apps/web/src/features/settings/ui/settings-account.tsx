@@ -59,20 +59,16 @@ function DeleteAccountRow({
 }
 
 // 分類「アカウント」の本文。上から「メールアドレス」「Google認証」、入口が渡すサインアウトの行、「アカウント削除」を、行間だけを線で区切って並べる。本文に分類の見出しは置かない。
-// email: 現在のメールアドレス(読めないときは空)。renderGoogle: 「Google認証」の値と操作(認証の部品)。onBusyChange: その処理中の知らせ。
+// email: 現在のメールアドレス(読めないときは空)。google: 「Google認証」の値と操作(認証の部品)。
 // onMove: 項目の画面へ移る操作。signOut: サインアウトの行(認証の部品)。
 export function SettingsAccount({
   email,
-  renderGoogle,
-  onBusyChange,
+  google,
   onMove,
   signOut,
 }: {
   email: string;
-  renderGoogle: (controls: {
-    onBusyChange: (busy: boolean) => void;
-  }) => ReactNode;
-  onBusyChange: (busy: boolean) => void;
+  google: ReactNode;
   onMove: (view: SettingsItemView) => void;
   signOut: ReactNode;
 }) {
@@ -89,7 +85,7 @@ export function SettingsAccount({
               {t("emailChange")}
             </RowLink>
           </Row>
-          <Row name={t("googleRow")}>{renderGoogle({ onBusyChange })}</Row>
+          <Row name={t("googleRow")}>{google}</Row>
           {signOut}
           <DeleteAccountRow onMove={onMove} />
         </RowList>

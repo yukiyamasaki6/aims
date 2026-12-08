@@ -322,7 +322,6 @@ function summaryOf(user: User): AccountSummary | null {
           typeof identity.identity_data?.email === "string"
             ? identity.identity_data.email
             : null,
-        createdAt: identity.created_at ?? null,
       })),
     ),
   };
@@ -367,15 +366,6 @@ function createChangeEmailAuthenticator(
   auth: () => Auth,
 ): ChangeEmailAuthenticator {
   return {
-    // 現在のメールアドレスは表示だけに使う。読めない(トークンが切れて更新できないなど)ときはnull。
-    readCurrentEmail: async () => {
-      try {
-        const { data } = await auth().getSession();
-        return data.session?.user.email ?? null;
-      } catch {
-        return null;
-      }
-    },
     requestEmailChange: ({ newEmail }) => requestEmailChange(auth, newEmail),
     confirmEmailChange: ({ email, code }) =>
       confirmEmailChange(auth, email, code),

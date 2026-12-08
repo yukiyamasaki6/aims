@@ -62,10 +62,10 @@ export async function openSettingsAt(page: Page, hash: string) {
 }
 
 // 項目の画面のヘッダーの戻る。
-export function panelBackLink(page: Page) {
+export function panelBackButton(page: Page) {
   return settingsPanel(page)
     .locator("header")
-    .getByRole("link", { name: translatorFor("auth")("back") });
+    .getByRole("button", { name: translatorFor("auth")("back") });
 }
 
 // 分類「アカウント」の表示であることを確かめる(URLのハッシュと、サインアウトの行)。

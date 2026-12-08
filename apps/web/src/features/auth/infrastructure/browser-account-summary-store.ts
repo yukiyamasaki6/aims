@@ -4,19 +4,17 @@ import type { AccountSummary } from "../domain/account-summary";
 
 const STORAGE_KEY = "aims:account-summary";
 
-// 記録の変更を受ける購読者。この文書の中の全ての実装(入口ごとに作る)で共有する。
-const listeners = new Set<() => void>();
-
-function notify() {
-  for (const listener of listeners) listener();
-}
-
 // 端末に、アカウントの概要を記録する(`localStorage`)。
 // アクセストークンが切れたオフラインでは、セッションから概要(メールアドレス、Googleの手段)を読めないため、サインインの通知で書いた記録から表示する。
 // 読み出しは、記録の利用者が端末の識別情報の利用者と違うとき、記録が無いとき、読めない形のときにnullを返す。
 export function createBrowserAccountSummaryStore(
   identity: IdentityReader,
 ): AccountSummaryStore {
+  // 記録の変更を受ける購読者。アプリの入口が1つだけ作る実装の、書き込みと消去で知らせる。
+  const listeners = new Set<() => void>();
+  const notify = () => {
+    for (const listener of listeners) listener();
+  };
   return {
     read: () => {
       const raw = window.localStorage.getItem(STORAGE_KEY);

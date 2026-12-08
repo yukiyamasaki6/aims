@@ -23,7 +23,7 @@ import {
   initialChangeEmailFlow,
 } from "../domain/change-email-flow";
 import { ResendSection } from "./otp-code-step";
-import { SettingsBackLink } from "./settings-back-link";
+import { SettingsBackButton } from "./settings-back-button";
 import { Turnstile, type TurnstileReset } from "./turnstile";
 import { useAuthTexts } from "./use-auth-texts";
 import { useCheckWait } from "./use-check-wait";
@@ -34,14 +34,17 @@ import { useScreenView } from "./use-screen-view";
 const ID_PREFIX = "change-email";
 
 // メールアドレス変更の画面。入力とコード確認の2段階で、完了では見出しと分類「アカウント」へ戻る操作と完了の文言だけを描き、画面に留まる。
+// currentEmail: 現在のメールアドレス(入力の段階に示す。読めないときは空で、示さない)。
 // onBack: 設定パネルの分類「アカウント」へ戻る。onBusyChange: 実行中の操作があるかを設定パネルへ知らせる。
 export function ChangeEmailForm({
   changeEmail,
+  currentEmail,
   siteKey,
   onBack,
   onBusyChange,
 }: {
   changeEmail: ChangeEmail;
+  currentEmail: string;
   siteKey: string;
   onBack: () => void;
   onBusyChange: (busy: boolean) => void;
@@ -52,11 +55,7 @@ export function ChangeEmailForm({
     checkRef,
   } = useScreenView(changeEmailReducer, initialChangeEmailFlow);
   const t = useTranslations("auth");
-  const { dispatch, isMounted } = view;
-  // 開いたときに現在のメールアドレスを読む(表示だけに使う)。
-  useEffect(() => {
-    void changeEmail.load({ dispatch, isMounted });
-  }, [changeEmail, dispatch, isMounted]);
+  const { dispatch } = view;
   useResendCooldownTick(
     flow.resendCooldown,
     changeEmail.tickCooldown,
@@ -75,13 +74,14 @@ export function ChangeEmailForm({
   return (
     <ScreenFrame
       title={t("changeEmailTitle")}
-      leading={<SettingsBackLink disabled={busy} onBack={onBack} />}
+      leading={<SettingsBackButton disabled={busy} onBack={onBack} />}
     >
       <div className="h-full overflow-y-auto">
         <main className="mx-auto flex min-h-full max-w-sm flex-col items-center justify-center gap-4 p-8">
           {flow.completed ? null : flow.step === "email" ? (
             <EmailStep
               changeEmail={changeEmail}
+              currentEmail={currentEmail}
               flow={flow}
               view={view}
               email={email}
@@ -275,12 +275,14 @@ function CodeField({
 
 function EmailStep({
   changeEmail,
+  currentEmail,
   flow,
   view,
   email,
   onEmailChange,
 }: {
   changeEmail: ChangeEmail;
+  currentEmail: string;
   flow: ChangeEmailFlow;
   view: ChangeEmailView;
   email: string;
@@ -297,9 +299,9 @@ function EmailStep({
 
   return (
     <>
-      {flow.currentEmail !== null && (
+      {currentEmail !== "" && (
         <p className="text-center text-muted-foreground text-sm">
-          {t("changeEmailCurrent", { email: flow.currentEmail })}
+          {t("changeEmailCurrent", { email: currentEmail })}
         </p>
       )}
       <form

@@ -10,82 +10,39 @@ import {
   createFakeLinkGoogleAuthenticator,
   readingOf,
 } from "@/features/auth/application/link-google-test-helpers";
-import { LinkGoogleProvider } from "@/features/auth/ui/link-google-context";
 import { LinkGoogleRow } from "@/features/auth/ui/link-google-row";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
 import type { SettingsView } from "../domain/settings-location";
-import { type SettingsItemControls, SettingsPanel } from "./settings-panel";
+import { SettingsPanel } from "./settings-panel";
 
 const settingsText = translatorFor("settings");
 
-type User = ReturnType<typeof userEvent.setup>;
-
-// 項目の画面の代役。入力欄と、パネルへ渡された操作を押す3つのボタンを持つ。
-function ItemProbe({
-  view,
-  controls,
-}: {
-  view: string;
-  controls: SettingsItemControls;
-}) {
+// 表示の中身の代役。入力欄を持つ。
+function ContentProbe({ view }: { view: string }) {
   return (
     <div>
-      <p>項目の画面:{view}</p>
+      <p>表示の中身:{view}</p>
       <input aria-label="入力" />
-      <button type="button" onClick={() => controls.onBusyChange(true)}>
-        処理を始める
-      </button>
-      <button type="button" onClick={() => controls.onBusyChange(false)}>
-        処理を終える
-      </button>
-      <button type="button" onClick={controls.onBack}>
-        項目の戻る
-      </button>
     </div>
   );
 }
 
-const renderItem: ComponentProps<typeof SettingsPanel>["renderItem"] = (
-  view,
-  controls,
-) => <ItemProbe view={view} controls={controls} />;
-
-const EMAIL = "user@example.com";
-
-// 「Google認証」の行の代役。パネルから渡された処理中の知らせを押す2つのボタンを持つ。
-const renderGoogle: ComponentProps<typeof SettingsPanel>["renderGoogle"] = ({
-  onBusyChange,
-}) => (
-  <div>
-    <button type="button" onClick={() => onBusyChange(true)}>
-      Googleの処理を始める
-    </button>
-    <button type="button" onClick={() => onBusyChange(false)}>
-      Googleの処理を終える
-    </button>
-  </div>
-);
-
-// 分類「お知らせ」の本文の代役。
-const renderNotices = () => <p>お知らせの一覧</p>;
-
 function setup(props: Partial<ComponentProps<typeof SettingsPanel>> = {}) {
   const onMove = vi.fn();
   const onClose = vi.fn();
+  const view = props.view === undefined ? "account" : props.view;
   const rendered = render(
     <SettingsPanel
-      view="account"
+      view={view}
+      busy={false}
       onMove={onMove}
       onClose={onClose}
-      email={EMAIL}
-      renderGoogle={renderGoogle}
-      signOut={<button type="button">サインアウトの行</button>}
-      renderItem={renderItem}
-      renderNotices={renderNotices}
       {...props}
-    />,
+    >
+      {props.children ?? <ContentProbe view={String(view)} />}
+    </SettingsPanel>,
     { wrapper: IntlTestProvider },
   );
   return { onMove, onClose, ...rendered };
@@ -185,36 +142,16 @@ describe("SettingsPanel", () => {
       },
     );
 
-    it("分類「お知らせ」の表示では、お知らせの一覧を描く", () => {
+    it("開いているとき、渡された表示の中身を描く", () => {
       // Given
       // When
       setup({ view: "notices" });
 
       // Then
-      expect(screen.getByText("お知らせの一覧")).toBeInTheDocument();
+      expect(screen.getByText("表示の中身:notices")).toBeInTheDocument();
     });
 
-    it("分類の表示では、項目の画面でなく分類の本文(サインアウトの行)を描く", () => {
-      // Given
-      // When
-      setup({ view: "account" });
-
-      // Then
-      expect(screen.getByText("サインアウトの行")).toBeInTheDocument();
-      expect(screen.queryByText(/項目の画面:/)).toBeNull();
-    });
-
-    it("項目の表示では、描画の関数に表示を渡して項目の画面を描き、分類の本文は描かない", () => {
-      // Given
-      // When
-      setup({ view: "delete-account" });
-
-      // Then
-      expect(screen.getByText("項目の画面:delete-account")).toBeInTheDocument();
-      expect(screen.queryByText("サインアウトの行")).toBeNull();
-    });
-
-    it("表示が変わると、項目の画面を作り直し、入力を持ち越さない", async () => {
+    it("表示が変わると、中身を作り直し、入力を持ち越さない", async () => {
       // Given
       const user = userEvent.setup();
       const { rerender, onMove, onClose } = setup({ view: "email" });
@@ -224,18 +161,16 @@ describe("SettingsPanel", () => {
       rerender(
         <SettingsPanel
           view="delete-account"
+          busy={false}
           onMove={onMove}
           onClose={onClose}
-          email={EMAIL}
-          renderGoogle={renderGoogle}
-          signOut={null}
-          renderItem={renderItem}
-          renderNotices={renderNotices}
-        />,
+        >
+          <ContentProbe view="delete-account" />
+        </SettingsPanel>,
       );
 
       // Then
-      expect(screen.getByText("項目の画面:delete-account")).toBeInTheDocument();
+      expect(screen.getByText("表示の中身:delete-account")).toBeInTheDocument();
       expect(screen.getByLabelText("入力")).toHaveValue("");
     });
   });
@@ -265,18 +200,6 @@ describe("SettingsPanel", () => {
 
       // Then
       expect(onMove).toHaveBeenCalledExactlyOnceWith("notices");
-    });
-
-    it("項目の画面から渡された戻る操作は、分類の表示で移る操作を呼ぶ", async () => {
-      // Given
-      const user = userEvent.setup();
-      const { onMove } = setup({ view: "email" });
-
-      // When
-      await user.click(screen.getByRole("button", { name: "項目の戻る" }));
-
-      // Then
-      expect(onMove).toHaveBeenCalledExactlyOnceWith("account");
     });
 
     it("閉じる操作で、閉じる操作を呼ぶ", async () => {
@@ -318,149 +241,15 @@ describe("SettingsPanel", () => {
   });
 
   describe("処理中", () => {
-    async function startBusy(view: SettingsView = "delete-account") {
-      const user = userEvent.setup();
-      const handlers = setup({ view });
-      await user.click(screen.getByRole("button", { name: "処理を始める" }));
-      return { user, ...handlers };
-    }
-
-    it.each([
-      ["閉じる操作", async (user: User) => user.click(closeButton())],
-      ["Esc", async (user: User) => user.keyboard("{Escape}")],
-      ["外側の押下", async (user: User) => user.click(backdrop())],
-      ["分類の選択", async (user: User) => user.click(categoryLink())],
-      [
-        "分類のEnter操作",
-        async (user: User) => {
-          categoryLink().focus();
-          await user.keyboard("{Enter}");
-        },
-      ],
-    ])(
-      "項目が処理中を知らせている間は、%sで呼び先を呼ばず、表示も変えない",
-      async (_name, operate) => {
-        // Given
-        const { user, onClose, onMove } = await startBusy();
-
-        // When
-        await operate(user);
-
-        // Then
-        expect(onClose).not.toHaveBeenCalled();
-        expect(onMove).not.toHaveBeenCalled();
-        expect(
-          screen.getByText("項目の画面:delete-account"),
-        ).toBeInTheDocument();
-        expect(categoryLink()).toHaveAttribute("aria-disabled", "true");
-        expect(categoryLink()).toHaveAttribute("aria-current", "page");
-        expect(categoryLink()).toHaveAccessibleName(
-          settingsText("accountTitle"),
-        );
-      },
-    );
-
-    it.each([
-      ["閉じる操作", async (user: User) => user.click(closeButton())],
-      ["Esc", async (user: User) => user.keyboard("{Escape}")],
-      ["外側の押下", async (user: User) => user.click(backdrop())],
-      ["分類の選択", async (user: User) => user.click(categoryLink())],
-    ])(
-      "Googleの行が処理中を知らせている間は、%sで呼び先を呼ばない",
-      async (_name, operate) => {
-        // Given
-        const user = userEvent.setup();
-        const { onClose, onMove } = setup({ view: "account" });
-        await user.click(
-          screen.getByRole("button", { name: "Googleの処理を始める" }),
-        );
-
-        // When
-        await operate(user);
-
-        // Then
-        expect(onClose).not.toHaveBeenCalled();
-        expect(onMove).not.toHaveBeenCalled();
-      },
-    );
-
-    it("Googleの行の処理中が解けると、閉じる操作と分類の選択を再び受け付ける", async () => {
+    it("閉じる操作を押せなくし、分類を押せない見た目にする", () => {
       // Given
-      const user = userEvent.setup();
-      const { onClose, onMove } = setup({ view: "account" });
-      await user.click(
-        screen.getByRole("button", { name: "Googleの処理を始める" }),
-      );
-      await user.click(
-        screen.getByRole("button", { name: "Googleの処理を終える" }),
-      );
-
       // When
-      await user.click(categoryLink());
-      await user.click(closeButton());
+      setup({ view: "delete-account", busy: true });
 
       // Then
-      expect(onMove).toHaveBeenCalledExactlyOnceWith("account");
-      expect(onClose).toHaveBeenCalledOnce();
-    });
-
-    it("項目が処理中を知らせている間は、項目から渡された戻る操作も、移る操作を呼ばない", async () => {
-      // Given
-      const { user, onMove } = await startBusy();
-
-      // When
-      await user.click(screen.getByRole("button", { name: "項目の戻る" }));
-
-      // Then
-      expect(onMove).not.toHaveBeenCalled();
-    });
-
-    it("処理中が解けると、分類の選択を再び受け付ける", async () => {
-      // Given
-      const { user, onMove } = await startBusy();
-      await user.click(screen.getByRole("button", { name: "処理を終える" }));
-
-      // When
-      await user.click(categoryLink());
-
-      // Then
-      expect(categoryLink()).not.toHaveAttribute("aria-disabled", "true");
-      expect(onMove).toHaveBeenCalledExactlyOnceWith("account");
-    });
-
-    it("処理中が解けると、閉じる操作を再び受け付ける", async () => {
-      // Given
-      const { user, onClose } = await startBusy();
-      await user.click(screen.getByRole("button", { name: "処理を終える" }));
-
-      // When
-      await user.click(closeButton());
-
-      // Then
-      expect(onClose).toHaveBeenCalledOnce();
-    });
-
-    it("処理中のまま表示が変わると、処理中が解け、次の表示で閉じる操作を受け付ける", async () => {
-      // Given
-      const { user, rerender, onMove, onClose } = await startBusy();
-      rerender(
-        <SettingsPanel
-          view="account"
-          onMove={onMove}
-          onClose={onClose}
-          email={EMAIL}
-          renderGoogle={renderGoogle}
-          signOut={null}
-          renderItem={renderItem}
-          renderNotices={renderNotices}
-        />,
-      );
-
-      // When
-      await user.click(closeButton());
-
-      // Then
-      expect(onClose).toHaveBeenCalledOnce();
+      expect(closeButton()).toBeDisabled();
+      expect(categoryLink()).toHaveAttribute("aria-disabled", "true");
+      expect(categoryLink()).toHaveAttribute("aria-current", "page");
     });
   });
 
@@ -483,7 +272,7 @@ describe("SettingsPanel", () => {
     it("確認のダイアログが開いているとき、Escで確認のダイアログだけが閉じ、パネルの閉じる操作は呼ばれない", async () => {
       // Given
       const user = userEvent.setup();
-      const { onClose } = setup({ signOut: <NestedRow /> });
+      const { onClose } = setup({ children: <NestedRow /> });
 
       // When
       await user.keyboard("{Escape}");
@@ -497,7 +286,7 @@ describe("SettingsPanel", () => {
     it("確認のダイアログが開いているとき、外側の押下で確認のダイアログだけが閉じ、パネルの閉じる操作は呼ばれない", async () => {
       // Given
       const user = userEvent.setup();
-      const { onClose } = setup({ signOut: <NestedRow /> });
+      const { onClose } = setup({ children: <NestedRow /> });
 
       // When
       await user.click(backdrop());
@@ -511,7 +300,7 @@ describe("SettingsPanel", () => {
   describe("Google認証の解除の確認", () => {
     const WithGoogle = {
       userId: "user-1",
-      email: EMAIL,
+      email: "user@example.com",
       google: { id: "identity-1", email: "archer@gmail.example" },
     };
 
@@ -528,20 +317,18 @@ describe("SettingsPanel", () => {
       });
       const onClose = vi.fn();
       render(
-        <LinkGoogleProvider linkGoogle={linkGoogle}>
-          <SettingsPanel
-            view="account"
-            onMove={vi.fn()}
-            onClose={onClose}
-            email={EMAIL}
-            renderGoogle={({ onBusyChange }) => (
-              <LinkGoogleRow onBusyChange={onBusyChange} />
-            )}
-            signOut={<button type="button">サインアウトの行</button>}
-            renderItem={renderItem}
-            renderNotices={renderNotices}
+        <SettingsPanel
+          view="account"
+          busy={false}
+          onMove={vi.fn()}
+          onClose={onClose}
+        >
+          <LinkGoogleRow
+            linkGoogle={linkGoogle}
+            takeReturn={() => null}
+            onBusyChange={vi.fn()}
           />
-        </LinkGoogleProvider>,
+        </SettingsPanel>,
         { wrapper: IntlTestProvider },
       );
       const user = userEvent.setup();

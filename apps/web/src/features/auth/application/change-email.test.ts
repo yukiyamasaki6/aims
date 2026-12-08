@@ -54,45 +54,6 @@ function resendable(flow: ChangeEmailFlow): ChangeEmailFlow {
 }
 
 describe("メールアドレス変更の手続き", () => {
-  describe("load", () => {
-    it("現在のメールアドレスを読み、状態へ渡す", async () => {
-      // Given
-      const { changeEmail, viewOf } = setup();
-      const view = viewOf(initialChangeEmailFlow);
-
-      // When
-      await changeEmail.load(view);
-
-      // Then
-      expect(view.observedState.currentEmail).toBe(FAKE_CURRENT_EMAIL);
-    });
-
-    it("読めないときは、現在のメールアドレスを空のまま、失敗を示さない", async () => {
-      // Given
-      const { changeEmail, events, viewOf } = setup({ currentEmail: null });
-      const view = viewOf(initialChangeEmailFlow);
-
-      // When
-      await changeEmail.load(view);
-
-      // Then
-      expect(events).toEqual([]);
-      expect(view.observedState).toBe(initialChangeEmailFlow);
-    });
-
-    it("応答の前に画面を離れたときは、状態を更新しない", async () => {
-      // Given
-      const { changeEmail, events, screen, viewOf } = setup();
-      screen.mounted = false;
-
-      // When
-      await changeEmail.load(viewOf(initialChangeEmailFlow));
-
-      // Then
-      expect(events).toEqual([]);
-    });
-  });
-
   describe("request", () => {
     it("新しいメールアドレスで要求を1回頼み、受け付けならコード確認の段階へ進み、再送の待ちが始まる", async () => {
       // Given
@@ -275,14 +236,12 @@ describe("メールアドレス変更の手続き", () => {
       });
     });
 
-    it("要求の応答の現在のメールアドレスを、読み取りの古い値でなく確認に使う", async () => {
+    it("要求の応答の現在のメールアドレスを確認に使う", async () => {
       // Given
       const { changeEmail, authenticator, viewOf } = setup({
-        currentEmail: "stale@example.com",
         request: { kind: "accepted", currentEmail: otherEmail },
       });
       const view = viewOf(initialChangeEmailFlow);
-      await changeEmail.load(view);
       await changeEmail.request({ email: newEmail }, view);
 
       // When
@@ -569,14 +528,12 @@ describe("メールアドレス変更の手続き", () => {
       });
     });
 
-    it("読み取りが古い値でも、再送の現在のメールアドレスは要求の応答の値になる", async () => {
+    it("再送の現在のメールアドレスは、要求の応答の値になる", async () => {
       // Given
       const { changeEmail, authenticator, viewOf } = setup({
-        currentEmail: "stale@example.com",
         request: { kind: "accepted", currentEmail: otherEmail },
       });
       const view = viewOf(initialChangeEmailFlow);
-      await changeEmail.load(view);
       await changeEmail.request({ email: newEmail }, view);
       const ready = viewOf(resendable(view.observedState));
 

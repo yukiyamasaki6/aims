@@ -99,12 +99,11 @@ describe("消去と購読", () => {
     expect(store.read()).toBeNull();
   });
 
-  it("書き込みと消去を、全ての実装の購読者へ知らせ、解除後は知らせない", () => {
+  it("書き込みと消去を購読者へ知らせ、解除後は知らせない", () => {
     // Given
     const writer = setup();
-    const other = setup();
     const listener = vi.fn();
-    const stop = other.subscribe(listener);
+    const stop = writer.subscribe(listener);
 
     // When
     writer.write(summary);

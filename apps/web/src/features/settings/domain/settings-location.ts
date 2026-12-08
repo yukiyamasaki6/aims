@@ -44,6 +44,13 @@ export function settingsLocationOf(hash: string): SettingsLocation {
     : { view, normalize: false };
 }
 
+// 項目の画面か(分類でないか)。
+export function isSettingsItemView(
+  view: SettingsView,
+): view is SettingsItemView {
+  return view !== "account" && view !== "notices";
+}
+
 // 表示のハッシュ。
 export function settingsHashOf(view: SettingsView): string {
   return HASH_OF_VIEW[view];
@@ -63,11 +70,7 @@ export function settingsDepthOf(state: unknown, documentId: string): number {
     Record<keyof SettingsHistoryState, unknown>
   >;
   if (settingsDocumentId !== documentId) return 0;
-  return typeof settingsDepth === "number" &&
-    Number.isInteger(settingsDepth) &&
-    settingsDepth > 0
-    ? settingsDepth
-    : 0;
+  return typeof settingsDepth === "number" ? settingsDepth : 0;
 }
 
 // 積む項目の状態。自分の値だけを持つ新しいオブジェクトを返す(Next.jsの内部の印を持つ今の状態を渡すと、Next.jsが取り込まないため)。

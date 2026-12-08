@@ -113,6 +113,45 @@ test("Googleを結び付けたアカウントは、確認して「解除」す�
   await expect(page).toHaveURL(/\/rounds/);
 });
 
+test("「解除」の応答だけが失われて失敗が示されても、もう一度「解除」すると行が「追加」に変わる", async ({
+  page,
+}) => {
+  // Googleだけのアカウントで設定を開き、解除の要求は届けて応答だけを失わせる。
+  const user = await createGoogleLinkedUser({
+    email: `google-unlink-lost-${randomUUID()}@aims.test`,
+    emailIdentity: false,
+  });
+  await signInByCodeAndOpenSettings(page, user.email);
+  let lost = 0;
+  await page.route("**/auth/v1/user/identities/**", async (route) => {
+    if (route.request().method() !== "DELETE" || lost > 0) {
+      await route.fallback();
+      return;
+    }
+    lost += 1;
+    await route.fetch();
+    await route.abort("failed");
+  });
+  const confirm = page
+    .getByRole("dialog")
+    .filter({ hasText: authText("linkGoogleConfirm") })
+    .getByRole("button", { name: authText("linkGoogleRemove") });
+  await googleRemoveButton(page).click();
+  await confirm.click();
+  await expect(
+    page.getByText(authText("failure.google_unlink_failed")),
+  ).toBeVisible();
+  expect(lost).toBe(1);
+
+  // もう一度「解除」すると、外れた後の要求として受け付けられ、行が「追加」に変わる。
+  if (!(await confirm.isVisible())) await googleRemoveButton(page).click();
+  await confirm.click();
+  await expect(googleAddButton(page)).toBeVisible();
+  await expect(
+    settingsPanel(page).getByText(authText("failure.google_unlink_failed")),
+  ).toHaveCount(0);
+});
+
 test("メールの手段を直接外そうとしても拒否され、Googleの手段は外せて、メールのコードでのサインインは変わらない", async () => {
   // メールとGoogleの手段を持つアカウントで、メールのコードでサインインする。
   const user = await createGoogleLinkedUser({

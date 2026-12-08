@@ -21,20 +21,12 @@ export type IdentityRecord = {
   readonly id: string;
   readonly provider: string;
   readonly email: string | null;
-  // 作成の時刻(ISO 8601)。読めないときはnull。
-  readonly createdAt: string | null;
 };
 
-// 行に示すGoogleの手段を選ぶ。直接の呼び出しで複数が結び付いていても、作成の最も古い1つを示す(作成の時刻が読めないものは後ろ)。
+// 行に示すGoogleの手段を選ぶ。画面からは1つしか結び付けられない。直接の呼び出しで複数が結び付いていても、最初の1つを示す。
 export function googleIdentityOf(
   identities: readonly IdentityRecord[],
 ): GoogleIdentity | null {
-  const time = (identity: IdentityRecord) =>
-    identity.createdAt === null
-      ? Number.POSITIVE_INFINITY
-      : Date.parse(identity.createdAt);
-  const oldest = identities
-    .filter((identity) => identity.provider === "google")
-    .sort((a, b) => time(a) - time(b))[0];
-  return oldest ? { id: oldest.id, email: oldest.email } : null;
+  const google = identities.find((identity) => identity.provider === "google");
+  return google ? { id: google.id, email: google.email } : null;
 }

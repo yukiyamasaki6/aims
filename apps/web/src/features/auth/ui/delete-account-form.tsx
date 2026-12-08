@@ -13,7 +13,7 @@ import {
 } from "../domain/delete-account-flow";
 import { FlowOtpCodeStep } from "./flow-otp-code-step";
 import { OtpSendForm } from "./otp-send-form";
-import { SettingsBackLink } from "./settings-back-link";
+import { SettingsBackButton } from "./settings-back-button";
 import { useAuthTexts } from "./use-auth-texts";
 import { useCheckWait } from "./use-check-wait";
 import { useResendCooldownTick } from "./use-code-entry";
@@ -48,7 +48,7 @@ export function DeleteAccountForm({
   return (
     <ScreenFrame
       title={t("deleteAccountTitle")}
-      leading={<SettingsBackLink disabled={busy} onBack={onBack} />}
+      leading={<SettingsBackButton disabled={busy} onBack={onBack} />}
     >
       <div className="h-full overflow-y-auto">
         <main className="mx-auto flex min-h-full max-w-sm flex-col items-center justify-center gap-4 p-8">

@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { forwardRef, useImperativeHandle } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -56,8 +56,15 @@ async function enterCode(user: ReturnType<typeof userEvent.setup>) {
   await user.click(submitButton());
   await screen.findByPlaceholderText(authText("otpCodePlaceholder"));
 }
+function headerBackButton() {
+  return within(screen.getByRole("banner")).getByRole("button", {
+    name: authText("back"),
+  });
+}
 function bodyBackButton() {
-  return screen.getByRole("button", { name: authText("back") });
+  return within(screen.getByRole("main")).getByRole("button", {
+    name: authText("back"),
+  });
 }
 function resendWaitButton(seconds: number) {
   return screen.getByRole("button", {
@@ -91,7 +98,9 @@ describe("削除画面の意思確認", () => {
     ).toBeVisible();
     expect(screen.getByText(authText("deleteAccountPrompt"))).toBeVisible();
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
-    expect(screen.getAllByRole("button")).toEqual([submitButton()]);
+    expect(within(screen.getByRole("main")).getAllByRole("button")).toEqual([
+      submitButton(),
+    ]);
     expect(h.account.delete).not.toHaveBeenCalled();
     expect(h.authenticator.sendCode).not.toHaveBeenCalled();
   });
@@ -124,7 +133,9 @@ describe("削除画面の意思確認", () => {
     // Then
     expect(submitButton()).toBeDisabled();
     expect(noticeIsShown()).toBe(true);
-    expect(screen.getAllByRole("button")).toEqual([submitButton()]);
+    expect(within(screen.getByRole("main")).getAllByRole("button")).toEqual([
+      submitButton(),
+    ]);
     expect(h.authenticator.sendCode).not.toHaveBeenCalled();
     expect(h.account.delete).not.toHaveBeenCalled();
     expect(h.onBusyChange).toHaveBeenLastCalledWith(true);
@@ -148,7 +159,7 @@ describe("削除画面の意思確認", () => {
     const h = setup();
     const user = userEvent.setup();
     // When
-    await user.click(screen.getByRole("link", { name: authText("back") }));
+    await user.click(headerBackButton());
     // Then
     expect(h.onBack).toHaveBeenCalledOnce();
     expect(h.account.delete).not.toHaveBeenCalled();
@@ -263,7 +274,7 @@ describe("削除画面のコード入力", () => {
     const user = userEvent.setup();
     await enterCode(user);
     // When
-    await user.click(screen.getByRole("link", { name: authText("back") }));
+    await user.click(headerBackButton());
     // Then
     expect(h.onBack).toHaveBeenCalledOnce();
     expect(h.account.delete).not.toHaveBeenCalled();
@@ -292,12 +303,11 @@ describe("削除画面のコード入力", () => {
     await enterCode(user);
     await confirmWithCode(user);
     // When
-    // 処理中のヘッダーの戻るはリンクでなくなるため、文言で探して両方を押す。
-    for (const back of screen.getAllByText(authText("back")))
+    for (const back of [headerBackButton(), bodyBackButton()])
       await user.click(back);
     // Then
-    expect(screen.getAllByText(authText("back"))).toHaveLength(2);
     expect(h.onBack).not.toHaveBeenCalled();
+    expect(headerBackButton()).toBeDisabled();
     expect(bodyBackButton()).toBeDisabled();
     expect(noticeIsShown()).toBe(false);
     expect(h.onBusyChange).toHaveBeenLastCalledWith(true);
@@ -471,7 +481,9 @@ describe("削除画面のコード入力の本文の「戻る」と再送待機�
     expect(waiting).toBe(false);
     expect(last).toBe(false);
     expect(submitButton()).toBeEnabled();
-    expect(screen.getAllByRole("button")).toEqual([submitButton()]);
+    expect(within(screen.getByRole("main")).getAllByRole("button")).toEqual([
+      submitButton(),
+    ]);
   });
   it("再送待機中に意思確認のボタンを押すと、送信せず、再送待機の失敗を表示する", async () => {
     // Given

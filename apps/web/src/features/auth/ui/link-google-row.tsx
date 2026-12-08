@@ -4,25 +4,28 @@ import { useTranslations } from "next-intl";
 import { useEffect } from "react";
 import { BusyButton } from "@/components/ui/busy-button";
 import { BlockingConfirmDialog } from "@/components/ui/confirm-dialog";
-import { usePageRestore } from "@/hooks/use-page-restore";
+import type { LinkGoogle } from "../application/link-google";
+import type { GoogleReturn } from "../domain/google-return";
 import {
   initialLinkGoogleFlow,
   type LinkGoogleFlow,
   linkGoogleReducer,
 } from "../domain/link-google-flow";
-import { useLinkGoogle } from "./link-google-context";
 import { useAuthTexts } from "./use-auth-texts";
 import { useScreenView } from "./use-screen-view";
 
 // 設定の「Google認証」の行の値と操作(Googleのメールアドレス、「追加」「解除」、解除の確認、失敗の理由)。行の名は設定の機能が持つ。
-// onBusyChange: 処理中かを設定パネルへ知らせる(処理中は閉じる・分類・戻るを受け付けない)。
-// マウント時に、預かった戻りの処理か、オンラインのときの読み直しを行う。
+// takeReturn: 入口が読み込み時に読んだ追加の戻りを取り出す(2回目からはnull)。onBusyChange: 処理中かを設定パネルへ知らせる(処理中は閉じる・分類・戻るを受け付けない)。
+// マウント時に、戻りの処理か、オンラインのときの読み直しを行う。
 export function LinkGoogleRow({
+  linkGoogle,
+  takeReturn,
   onBusyChange,
 }: {
+  linkGoogle: LinkGoogle;
+  takeReturn: () => GoogleReturn | null;
   onBusyChange: (busy: boolean) => void;
 }) {
-  const linkGoogle = useLinkGoogle();
   const { state, view } = useScreenView(
     linkGoogleReducer,
     initialLinkGoogleFlow(linkGoogle.stored()),
@@ -33,11 +36,10 @@ export function LinkGoogleRow({
   const { dispatch } = view;
   useEffect(() => onBusyChange(busy), [busy, onBusyChange]);
   // 行を開いたとき1回だけ、戻りの処理か読み直しを行う。
-  // biome-ignore lint/correctness/useExhaustiveDependencies: マウント時に1回だけ呼ぶ(預かった戻りは取り出して消す)。
+  // biome-ignore lint/correctness/useExhaustiveDependencies: マウント時に1回だけ呼ぶ(戻りは取り出すと消える)。
   useEffect(() => {
-    void linkGoogle.resume(view);
+    void linkGoogle.load(view, takeReturn());
   }, []);
-  usePageRestore(() => dispatch({ type: "restored" }));
   // 行の枠(設定の機能)が`flex-wrap`で、値と操作の横に並べ、失敗の段落を行全体の幅で下に折り返す。
   return (
     <>

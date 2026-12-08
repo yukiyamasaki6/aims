@@ -22,7 +22,7 @@ import {
 import {
   expectAccountCategory,
   openSettingsAt,
-  panelBackLink,
+  panelBackButton,
   settingsPanel,
 } from "../helpers/settings";
 import { waitForTurnstileToken } from "../helpers/turnstile";
@@ -141,7 +141,7 @@ test("新しいメールアドレスを送り、現在と新しいアドレス�
   await expect(page).toHaveURL(new RegExp(`${CHANGE_EMAIL_HASH}$`));
 
   // 戻るを押して、分類「アカウント」へ進む。
-  await panelBackLink(page).click();
+  await panelBackButton(page).click();
   await expectAccountCategory(page);
 
   // メールアドレス変更の項目を押し直すと、新しいアドレスが現在として表示される。
@@ -189,7 +189,7 @@ test("Googleで作ったアカウントでも、メールアドレスを変更�
   await confirmBoth(page, addresses);
 
   // 戻ると、新しいアドレスがメールアドレスの行に表示され、Googleの行は変わらない。
-  await panelBackLink(page).click();
+  await panelBackButton(page).click();
   await expectAccountCategory(page);
   await expect(settingsPanel(page).getByText(addresses.next)).toBeVisible();
   await expect(settingsPanel(page).getByText(user.googleEmail)).toBeVisible();

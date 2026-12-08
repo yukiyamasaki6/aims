@@ -26,13 +26,13 @@ export function initialLinkGoogleFlow(
   };
 }
 
-// 追加の開始の命令。判定の順序は、実行中・読み込み中 → オフライン。
-// 実行中、読み込み中なら開始しない。オフラインなら、通信せず、オフラインを示す。開始では以前のエラーを消す。
+// 追加の開始の命令。判定の順序は、実行中 → オフライン。
+// 実行中なら開始しない。オフラインなら、通信せず、オフラインを示す。開始では以前のエラーを消す。
 export function beginAddGoogle(
   flow: LinkGoogleFlow,
   input: { offline: boolean },
 ): Start<LinkGoogleFlow, true> {
-  if (flow.pending !== null || flow.confirming || flow.account === null) {
+  if (flow.pending !== null) {
     return { state: flow, request: null };
   }
   if (input.offline) {
@@ -47,23 +47,22 @@ export function beginAddGoogle(
   };
 }
 
-// 戻りの処理の開始。実行中なら開始しない。
+// 戻りの処理の開始(行を開いた直後で、実行中の操作は無い)。
 export function beginGoogleLinkReturn(
   flow: LinkGoogleFlow,
 ): Start<LinkGoogleFlow, true> {
-  if (flow.pending !== null) return { state: flow, request: null };
   return {
     state: { ...flow, pending: "adding", error: null },
     request: true,
   };
 }
 
-// 解除の開始の命令(確認の後)。判定の順序は、実行中・読み込み中 → オフライン。オフラインでは、確認を閉じてオフラインを示す。
+// 解除の開始の命令(確認の後)。判定の順序は、実行中 → オフライン。オフラインでは、確認を閉じてオフラインを示す。
 export function beginRemoveGoogle(
   flow: LinkGoogleFlow,
   input: { offline: boolean },
 ): Start<LinkGoogleFlow, true> {
-  if (flow.pending !== null || flow.account === null) {
+  if (flow.pending !== null) {
     return { state: flow, request: null };
   }
   if (input.offline) {
@@ -90,8 +89,7 @@ export type LinkGoogleEvent =
       type: "finished";
       account: AccountSummary | null;
       failure: AuthFailureKind | null;
-    }
-  | { type: "restored" };
+    };
 
 export function linkGoogleReducer(
   flow: LinkGoogleFlow,
@@ -116,7 +114,5 @@ export function linkGoogleReducer(
         confirming: false,
         error: event.failure,
       };
-    case "restored":
-      return flow.pending === "adding" ? { ...flow, pending: null } : flow;
   }
 }

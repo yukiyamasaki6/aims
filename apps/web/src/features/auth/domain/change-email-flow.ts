@@ -25,7 +25,7 @@ type Operation = "request" | "confirm" | "resend";
 
 export type ChangeEmailFlow = {
   readonly step: "email" | "code";
-  // 現在のメールアドレス。読み取れていないときはnull。コード確認の段階では、要求の応答の値で、以後の確認と再送に使う。
+  // 現在のメールアドレス。要求の応答の値で、以後の確認と再送に使う。要求の前はnull。
   readonly currentEmail: string | null;
   // 変更先のメールアドレス。コード確認の段階だけが持つ。
   readonly newEmail: string | null;
@@ -194,13 +194,11 @@ export function beginResendEmailChangeCode(
 
 // 画面で起きた事実。開始の命令は含まない(begin*)。
 // checkWaitReleased: チェックの部品の失敗、または待ちの上限(`captcha-token.ts`)。待ちの間だけ待ちを解いてチェックのエラーを示す。
-// currentEmailLoaded: 開いたときに現在のメールアドレスを読めた。
 // requested: 要求が受け付けられた(応答の現在のメールアドレスと、要求した新しいメールアドレス)。
 // confirmed: 確認の結果(確認できた欄とコード、誤りまたは期限切れだった欄、完了したか、コードに紐づかない最初の失敗)。
 // resent: 再送が受け付けられた。failed: 要求の失敗。refused: 再送の失敗(トークンを使った)。
 // backed: コード確認から入力へ戻る。
 export type ChangeEmailEvent =
-  | { type: "currentEmailLoaded"; email: string }
   | { type: "captchaChecked"; token: string | null }
   | CheckEvent
   | { type: "cooldownTicked" }
@@ -222,11 +220,6 @@ export function changeEmailReducer(
   event: ChangeEmailEvent,
 ): ChangeEmailFlow {
   switch (event.type) {
-    // 読み取りは表示だけに使う。要求の応答の値が既にあるときは、古い読み取りで上書きしない。
-    case "currentEmailLoaded":
-      return flow.currentEmail === null
-        ? { ...flow, currentEmail: event.email }
-        : flow;
     case "captchaChecked":
       return applyCheckedToken(flow, event.token);
     case "checkWaitReleased":

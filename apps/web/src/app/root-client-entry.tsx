@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
 import { AppLinkProvider } from "@/components/app-link";
 import { notices } from "@/content/notice/notices";
+import { createChangeEmail } from "@/features/auth/application/change-email";
 import { createDeleteAccount } from "@/features/auth/application/delete-account";
 import { createLinkGoogle } from "@/features/auth/application/link-google";
 import { createLocalIdentity } from "@/features/auth/application/local-identity";
@@ -21,8 +22,10 @@ import {
   createSupabaseEmailIdentity,
   type EmailIdentityDbSchema,
 } from "@/features/auth/infrastructure/supabase-email-identity";
-import { DeleteAccountProvider } from "@/features/auth/ui/delete-account-context";
-import { LinkGoogleProvider } from "@/features/auth/ui/link-google-context";
+import {
+  type AccountProcedures,
+  AccountProceduresProvider,
+} from "@/features/auth/ui/account-procedures-context";
 import { SessionProvider } from "@/features/auth/ui/session-context";
 import { createBrowserClosedNoticeStore } from "@/features/notice/infrastructure/browser-closed-notice-store";
 import { NoticeBanner } from "@/features/notice/ui/notice-banner";
@@ -293,8 +296,26 @@ function composeSession(inputs: Inputs, records: Records) {
   });
 }
 
-// アカウント削除(コードの送付と確認、削除、端末の記録の消去、セッションの終了)。
+// 設定の分類「アカウント」の手続き(メールアドレスの変更、アカウント削除、Googleアカウントの追加・解除)と、表示に使う概要の記録。
 function composeAccount(
+  inputs: Inputs,
+  records: Records,
+  session: ReturnType<typeof createSession>,
+): AccountProcedures {
+  return {
+    changeEmail: createChangeEmail({
+      authenticator: inputs.authenticator,
+      connectivity: inputs.connectivity,
+      clock: inputs.clock,
+    }),
+    deleteAccount: composeDeleteAccount(inputs, records, session),
+    linkGoogle: composeLinkGoogle(inputs),
+    summaries: inputs.accountSummaries,
+  };
+}
+
+// アカウント削除(コードの送付と確認、削除、端末の記録の消去、セッションの終了)。
+function composeDeleteAccount(
   inputs: Inputs,
   records: Records,
   session: ReturnType<typeof createSession>,
@@ -316,7 +337,7 @@ function composeAccount(
   });
 }
 
-// Googleアカウントの追加・削除(戻りの預かり、読み直し、メールの手段の確認、解除)。
+// Googleアカウントの追加・削除(戻りの処理、読み直し、メールの手段の確認、解除)。
 function composeLinkGoogle(inputs: Inputs) {
   return createLinkGoogle({
     authenticator: inputs.authenticator,
@@ -349,8 +370,7 @@ function composeApp() {
   return {
     localIdentity: inputs.localIdentity,
     session,
-    deleteAccount: composeAccount(inputs, records, session),
-    linkGoogle: composeLinkGoogle(inputs),
+    account: composeAccount(inputs, records, session),
     closedNoticeStore: createBrowserClosedNoticeStore(),
     teamCommands: composeTeams(inputs),
     roundWindow: records.roundWindow,
@@ -380,21 +400,19 @@ export function RootClientEntry({ children }: { children: ReactNode }) {
         <RoundsListStoreProvider store={app.listStore}>
           <RoundProceduresProvider procedures={app.procedures}>
             <SessionProvider session={app.session}>
-              <DeleteAccountProvider deleteAccount={app.deleteAccount}>
-                <LinkGoogleProvider linkGoogle={app.linkGoogle}>
-                  <SwUpdateActivator activation={app.swUpdate} />
-                  <NoticeBanner
-                    notices={notices}
-                    closedStore={app.closedNoticeStore}
-                  >
-                    <TeamCommandsProvider commands={app.teamCommands}>
-                      <AppLinkProvider follow={app.swUpdate.follow}>
-                        {children}
-                      </AppLinkProvider>
-                    </TeamCommandsProvider>
-                  </NoticeBanner>
-                </LinkGoogleProvider>
-              </DeleteAccountProvider>
+              <AccountProceduresProvider procedures={app.account}>
+                <SwUpdateActivator activation={app.swUpdate} />
+                <NoticeBanner
+                  notices={notices}
+                  closedStore={app.closedNoticeStore}
+                >
+                  <TeamCommandsProvider commands={app.teamCommands}>
+                    <AppLinkProvider follow={app.swUpdate.follow}>
+                      {children}
+                    </AppLinkProvider>
+                  </TeamCommandsProvider>
+                </NoticeBanner>
+              </AccountProceduresProvider>
             </SessionProvider>
           </RoundProceduresProvider>
         </RoundsListStoreProvider>

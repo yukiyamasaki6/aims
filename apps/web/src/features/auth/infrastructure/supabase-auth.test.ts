@@ -75,34 +75,10 @@ function unavailableService() {
   });
 }
 
-describe("メールアドレスの変更(readCurrentEmail、requestEmailChange、confirmEmailChange、resendEmailChangeCode)", () => {
+describe("メールアドレスの変更(requestEmailChange、confirmEmailChange、resendEmailChangeCode)", () => {
   const newEmail = "new@example.com";
   const currentEmail = "current@example.com";
   const unreachable = { kind: "failed", failure: { kind: "unreachable" } };
-
-  describe("現在のメールアドレスの読み取り", () => {
-    it("セッションがあればそのメールアドレスを返し、無いときと読み取りが投げたときは不明にする", async () => {
-      // Given
-      const withSession = setup();
-      withSession.auth.getSession.mockResolvedValue({
-        data: { session: { user: { email: currentEmail } } },
-      });
-      const without = setup();
-      without.auth.getSession.mockResolvedValue({ data: { session: null } });
-      const thrown = setup();
-      thrown.auth.getSession.mockRejectedValue(new Error("storage"));
-
-      // When
-      const found = await withSession.service.readCurrentEmail();
-      const none = await without.service.readCurrentEmail();
-      const failed = await thrown.service.readCurrentEmail();
-
-      // Then
-      expect(found).toBe(currentEmail);
-      expect(none).toBeNull();
-      expect(failed).toBeNull();
-    });
-  });
 
   describe("要求(requestEmailChange)", () => {
     it("新しいメールアドレスだけをupdateUserへ1回渡し、受け付けと応答の現在のメールアドレスを返す", async () => {
@@ -336,7 +312,7 @@ describe("メールアドレスの変更(readCurrentEmail、requestEmailChange�
   });
 
   describe("呼び出しが投げたとき、接続を得られないとき", () => {
-    it("要求・確認・再送は届かなかった失敗にし、読み取りは不明にする", async () => {
+    it("要求・確認・再送は届かなかった失敗にする", async () => {
       // Given
       const thrown = setup();
       thrown.auth.updateUser.mockRejectedValue(new Error("network down"));
@@ -359,11 +335,9 @@ describe("メールアドレスの変更(readCurrentEmail、requestEmailChange�
           captchaToken: "t",
         }),
       ];
-      const reading = await service.readCurrentEmail();
 
       // Then
       for (const result of results) expect(result).toEqual(unreachable);
-      expect(reading).toBeNull();
     });
   });
 });
@@ -1285,17 +1259,11 @@ it.each([401, 403])("現在利用者の%sは認証喪失として返す", async 
 });
 
 // 認証サービスの手段の形(`identities`の要素)。
-function identityOf(
-  provider: string,
-  id: string,
-  email: string,
-  createdAt = "2026-01-01T00:00:00Z",
-) {
+function identityOf(provider: string, id: string, email: string) {
   return {
     identity_id: id,
     provider,
     identity_data: { email },
-    created_at: createdAt,
   };
 }
 
@@ -1317,20 +1285,10 @@ describe("サインインの通知のアカウントの概要", () => {
     [
       "Googleが複数",
       [
-        identityOf(
-          "google",
-          "google-new",
-          "new@gmail.test",
-          "2026-03-01T00:00:00Z",
-        ),
-        identityOf(
-          "google",
-          "google-old",
-          "old@gmail.test",
-          "2026-02-01T00:00:00Z",
-        ),
+        identityOf("google", "google-first", "first@gmail.test"),
+        identityOf("google", "google-second", "second@gmail.test"),
       ],
-      { id: "google-old", email: "old@gmail.test" },
+      { id: "google-first", email: "first@gmail.test" },
     ],
     [
       "Google以外の外部提供者",
@@ -1514,20 +1472,10 @@ describe("アカウントの読み直し(readAccount)", () => {
     [
       "Googleが複数",
       [
-        identityOf(
-          "google",
-          "google-new",
-          "new@gmail.test",
-          "2026-03-01T00:00:00Z",
-        ),
-        identityOf(
-          "google",
-          "google-old",
-          "old@gmail.test",
-          "2026-02-01T00:00:00Z",
-        ),
+        identityOf("google", "google-first", "first@gmail.test"),
+        identityOf("google", "google-second", "second@gmail.test"),
       ],
-      { id: "google-old", email: "old@gmail.test" },
+      { id: "google-first", email: "first@gmail.test" },
     ],
   ])(
     "getUserの%sの利用者から、概要を作る",

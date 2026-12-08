@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { SETTINGS_ACCOUNT_HASH } from "@/routes";
 import {
+  isSettingsItemView,
   type SettingsView,
   settingsDepthOf,
   settingsHashOf,
@@ -11,14 +12,18 @@ import {
 } from "../domain/settings-location";
 
 // 設定パネルの経路の操作。
-// view: 開いている表示。閉じているときはnull。
-// open: 分類「アカウント」で開く。move: パネルの中で移る。どちらも今と同じ表示へは積まない。
-// close: 起点まで履歴を戻して閉じる。
+// view: 開いている表示。閉じているときはnull。busy: 項目の処理中。処理中は、移る、戻る、閉じる操作を受け付けない(ブラウザの戻る・進むは受け付ける)。
+// open: 分類「アカウント」で開く(履歴を1つ積む)。move: パネルの中で移る。項目の画面へは履歴を1つ積み、分類へは今の項目を置き換える。
+// back: 項目の画面から分類「アカウント」へ戻る(履歴を1つ戻る)。close: 起点まで履歴を戻して閉じる。どの操作も、今と同じ表示へは移らない。
+// onBusyChange: 項目が処理中かを知らせる。表示が変わると処理中を解く。
 export type SettingsRoute = {
   view: SettingsView | null;
+  busy: boolean;
   open(): void;
   move(view: SettingsView): void;
+  back(): void;
   close(): void;
+  onBusyChange(busy: boolean): void;
 };
 
 // 事前描画と水和では閉じている(枠は静的なため、開くのは水和の後)。
@@ -97,18 +102,34 @@ function createSettingsHistory() {
     store.notify();
   }
 
+  // 履歴を増やさずに、ハッシュを書き換える。今の項目の段数は保つ。
+  function replace(hash: string) {
+    const id = currentDocumentId();
+    const depth = settingsDepthOf(window.history.state, id);
+    const state = depth > 0 ? settingsHistoryStateOf(depth, id) : {};
+    window.history.replaceState(state, "", urlWithHash(hash));
+    store.notify();
+  }
+
   return {
     subscribe: store.subscribe,
     getSnapshot: store.getSnapshot,
+    normalize: replace,
     open: () => push(SETTINGS_ACCOUNT_HASH),
-    move: (view: SettingsView) => push(settingsHashOf(view)),
-    // 履歴を増やさずに、ハッシュを書き換える。今の項目の段数は保つ。
-    normalize(hash: string) {
-      const id = currentDocumentId();
-      const depth = settingsDepthOf(window.history.state, id);
-      const state = depth > 0 ? settingsHistoryStateOf(depth, id) : {};
-      window.history.replaceState(state, "", urlWithHash(hash));
-      store.notify();
+    // 項目の画面へ下りるときだけ積み、分類の切り替えは置き換える。
+    move(view: SettingsView) {
+      const hash = settingsHashOf(view);
+      if (isSettingsItemView(view)) return push(hash);
+      if (!closing && window.location.hash !== hash) replace(hash);
+    },
+    // 積んだ項目なら1つ戻って、下りる前の分類へ着く。この文書が積んでいない項目(読み込み時に開いた項目の画面)では、置き換えて分類「アカウント」へ移る。
+    back() {
+      if (closing) return;
+      if (settingsDepthOf(window.history.state, currentDocumentId()) > 0) {
+        window.history.back();
+        return;
+      }
+      replace(SETTINGS_ACCOUNT_HASH);
     },
     // 今の段数だけ戻って起点へ着き、起点のハッシュが設定のハッシュなら外す(着いたときのpopstateで行う)。段数が0なら戻らずに外す。
     close() {
@@ -119,6 +140,17 @@ function createSettingsHistory() {
       window.history.go(-depth);
     },
   };
+}
+
+// 処理中の値。表示が変わると解く。
+function useBusy(view: SettingsView | null) {
+  const [busy, setBusy] = useState(false);
+  const [busyView, setBusyView] = useState(view);
+  if (busyView !== view) {
+    setBusyView(view);
+    setBusy(false);
+  }
+  return { busy, setBusy };
 }
 
 // 設定パネルの開閉と表示を、URLのハッシュと履歴から決める。`(main)`のレイアウトが1つ呼ぶ。
@@ -136,10 +168,21 @@ export function useSettingsRoute(): SettingsRoute {
     if (location.normalize) history.normalize(SETTINGS_ACCOUNT_HASH);
   }, [history, location.normalize]);
 
+  const { busy, setBusy } = useBusy(location.view);
+  // 処理中は、パネルの操作による移動を受け付けない(ここが唯一の検査)。
+  const unlessBusy =
+    <A extends unknown[]>(action: (...args: A) => void) =>
+    (...args: A) => {
+      if (!busy) action(...args);
+    };
+
   return {
     view: location.view,
+    busy,
     open: history.open,
-    move: history.move,
-    close: history.close,
+    move: unlessBusy(history.move),
+    back: unlessBusy(history.back),
+    close: unlessBusy(history.close),
+    onBusyChange: setBusy,
   };
 }

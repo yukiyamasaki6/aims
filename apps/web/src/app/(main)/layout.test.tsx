@@ -1,5 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { createFakeAccountSummaryStore } from "@/features/auth/application/account-summary-store-test-helpers";
+import { createChangeEmail } from "@/features/auth/application/change-email";
+import type { DeleteAccount } from "@/features/auth/application/delete-account";
 import { createLinkGoogle } from "@/features/auth/application/link-google";
 import {
   createFakeEmailIdentityPreparation,
@@ -10,7 +12,10 @@ import { createSession } from "@/features/auth/application/session";
 import { createBrowserIdentityStore } from "@/features/auth/infrastructure/browser-identity-store";
 import { createBrowserPageLoad } from "@/features/auth/infrastructure/browser-page-load";
 import { createSupabaseAuth } from "@/features/auth/infrastructure/supabase-auth";
-import { LinkGoogleProvider } from "@/features/auth/ui/link-google-context";
+import {
+  type AccountProcedures,
+  AccountProceduresProvider,
+} from "@/features/auth/ui/account-procedures-context";
 import { SessionProvider } from "@/features/auth/ui/session-context";
 import { createBrowserClock } from "@/lib/clock/infrastructure/browser-clock";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
@@ -26,7 +31,6 @@ import {
   type FakeViewport,
   installFakeViewport,
 } from "@/lib/viewport/fake-viewport-test-helpers";
-import { SETTINGS_ACCOUNT_HASH } from "@/routes";
 import MainLayout from "./layout";
 
 const settingsText = translatorFor("settings");
@@ -93,19 +97,30 @@ vi.mock("@supabase/ssr", () => ({
   })),
 }));
 
-// Googleアカウントの追加の手続き。戻りの預かりは実物で、認証サービスと記録は偽物にする。
-function createLinkGoogleForTest() {
+// アプリの入口が渡す設定の手続き。設定パネルの中身はそれぞれのテストで確かめるため、認証サービスと記録は偽物にする。
+function createProcedures(): AccountProcedures {
   const summary = {
     userId: "user-1",
     email: "user@example.com",
     google: null,
   };
-  return createLinkGoogle({
-    authenticator: createFakeLinkGoogleAuthenticator(readingOf(summary)),
-    emailIdentity: createFakeEmailIdentityPreparation(),
-    summaries: createFakeAccountSummaryStore(summary),
-    connectivity: createFakeConnectivity(),
-  });
+  const summaries = createFakeAccountSummaryStore(summary);
+  const connectivity = createFakeConnectivity();
+  return {
+    changeEmail: createChangeEmail({
+      authenticator: createSupabaseAuth(createClient),
+      connectivity,
+      clock: createBrowserClock(),
+    }),
+    deleteAccount: {} as DeleteAccount,
+    linkGoogle: createLinkGoogle({
+      authenticator: createFakeLinkGoogleAuthenticator(readingOf(summary)),
+      emailIdentity: createFakeEmailIdentityPreparation(),
+      summaries,
+      connectivity,
+    }),
+    summaries,
+  };
 }
 
 // 入口が渡すセッションの手続きを、実物で組み立てて渡す(識別情報の記録は含まない)。
@@ -120,13 +135,13 @@ function SessionWrapper({ children }: { children: ReactNode }) {
       connectivity: createFakeConnectivity(),
     }),
   );
-  const [linkGoogle] = useState(createLinkGoogleForTest);
+  const [procedures] = useState(createProcedures);
   return (
     <IntlTestProvider>
       <SessionProvider session={session}>
-        <LinkGoogleProvider linkGoogle={linkGoogle}>
+        <AccountProceduresProvider procedures={procedures}>
           {children}
-        </LinkGoogleProvider>
+        </AccountProceduresProvider>
       </SessionProvider>
     </IntlTestProvider>
   );
@@ -276,56 +291,6 @@ describe("MainLayout", () => {
 
         // Then
         expect(panel() !== null).toBe(shown);
-      },
-    );
-  });
-
-  describe("Googleアカウントの追加の戻り", () => {
-    it.each([
-      ["codeの戻り", `?link-google=1&code=auth-code`],
-      [
-        "取り消しの戻り",
-        "?link-google=1&error=access_denied&error_description=cancelled",
-      ],
-    ])(
-      "印つきの%sで開くと、戻りを外したURLに書き換え、設定パネルを分類「アカウント」で1回開く",
-      async (_name, search) => {
-        // Given
-        setLocation("/rounds/new", search);
-        const pushState = vi.spyOn(window.history, "pushState");
-
-        // When
-        renderLayout();
-        await flush();
-
-        // Then
-        expect(window.location.search).toBe("");
-        expect(pushState).toHaveBeenCalledTimes(1);
-        expect(window.location.hash).toBe(SETTINGS_ACCOUNT_HASH);
-        expect(
-          screen.getByRole("dialog", { name: settingsText("title") }),
-        ).toBeInTheDocument();
-      },
-    );
-
-    it.each([
-      ["戻りが無い", ""],
-      ["印の無いcodeの", "?code=auth-code"],
-    ])(
-      "%sURLで開くと、URLを変えず、設定パネルを開かない",
-      async (_name, search) => {
-        // Given
-        setLocation("/rounds/new", search);
-        const pushState = vi.spyOn(window.history, "pushState");
-
-        // When
-        renderLayout();
-        await flush();
-
-        // Then
-        expect(window.location.search).toBe(search);
-        expect(pushState).not.toHaveBeenCalled();
-        expect(window.location.hash).toBe("");
       },
     );
   });

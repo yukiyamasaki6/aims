@@ -26,7 +26,6 @@ const confirming: LinkGoogleFlow = {
   ...initialLinkGoogleFlow(linked),
   confirming: true,
 };
-const loading = initialLinkGoogleFlow(null);
 
 describe("beginAddGoogle", () => {
   it("初期かつオンラインなら、追加中にして依頼を返し、以前の失敗を消す", () => {
@@ -41,9 +40,9 @@ describe("beginAddGoogle", () => {
     expect(result.state).toEqual({ ...idle, pending: "adding" });
   });
 
-  it("実行中と読み込み中は、オフラインかどうかによらず、状態を変えず依頼を返さない", () => {
+  it("実行中は、オフラインかどうかによらず、状態を変えず依頼を返さない", () => {
     // Given
-    const flows = [adding, removing, loading];
+    const flows = [adding, removing];
 
     // When
     const results = flows.flatMap((flow) =>
@@ -52,21 +51,11 @@ describe("beginAddGoogle", () => {
 
     // Then
     expect(results.map((result) => result.request)).toEqual(
-      Array(6).fill(null),
+      Array(4).fill(null),
     );
     expect(results.map((result) => result.state)).toEqual(
       flows.flatMap((flow) => [flow, flow]),
     );
-  });
-
-  it("解除の確認中は、追加を受け付けない", () => {
-    // Given
-    // When
-    const result = beginAddGoogle(confirming, { offline: false });
-
-    // Then
-    expect(result.request).toBeNull();
-    expect(result.state).toBe(confirming);
   });
 
   it("オフラインなら、依頼を返さず、オフラインの理由を載せる", () => {
@@ -89,16 +78,6 @@ describe("beginGoogleLinkReturn", () => {
     // Then
     expect(result.request).toBe(true);
     expect(result.state.pending).toBe("adding");
-  });
-
-  it("実行中は、開始せず、状態を変えない", () => {
-    // Given
-    // When
-    const result = beginGoogleLinkReturn(removing);
-
-    // Then
-    expect(result.request).toBeNull();
-    expect(result.state).toBe(removing);
   });
 });
 
@@ -129,18 +108,6 @@ describe("beginRemoveGoogle", () => {
     expect(results.map((result) => result.state)).toEqual(
       flows.flatMap((flow) => [flow, flow]),
     );
-  });
-
-  it("読み込み中は、オフラインかどうかによらず、状態を変えず依頼を返さない", () => {
-    // Given
-    // When
-    const results = [false, true].map((offline) =>
-      beginRemoveGoogle(loading, { offline }),
-    );
-
-    // Then
-    expect(results.map((result) => result.request)).toEqual([null, null]);
-    expect(results.map((result) => result.state)).toEqual([loading, loading]);
   });
 
   it("オフラインなら、確認を閉じて、依頼を返さずオフラインの理由を載せる", () => {
@@ -299,17 +266,6 @@ describe("linkGoogleReducer", () => {
         pending: null,
         error: "google_unlink_failed",
       });
-    });
-
-    it("restoredは、追加中だけを解く", () => {
-      // Given
-      // When
-      const results = [adding, removing, idle].map((flow) =>
-        linkGoogleReducer(flow, { type: "restored" }),
-      );
-
-      // Then
-      expect(results).toEqual([idle, removing, idle]);
     });
   });
 });

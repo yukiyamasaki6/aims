@@ -16,8 +16,6 @@ import type { ScreenView } from "./screen-view";
 // 認証サービスに、サインイン済みの利用者のメールアドレスを、現在と新しいメールアドレスの2つの認証コードで変更させる。
 // 例外は投げず、結果は値で返す。二重の確認は認証サービスが行う。
 export type ChangeEmailAuthenticator = {
-  // 現在のメールアドレスを、端末のセッションから読む。読めないときはnull。
-  readCurrentEmail(): Promise<string | null>;
   // 変更を要求する。受け付けられたときは、応答の現在のメールアドレスを持つ。
   requestEmailChange(request: {
     newEmail: string;
@@ -50,7 +48,6 @@ export type ChangeEmailView = ScreenView<ChangeEmailFlow, ChangeEmailEvent>;
 
 // 画面が呼ぶ操作。
 export type ChangeEmail = {
-  load(view: Pick<ChangeEmailView, "dispatch" | "isMounted">): Promise<void>;
   request(input: { email: string }, view: ChangeEmailView): Promise<void>;
   confirm(
     input: { codes: { readonly [F in CodeField]: string } },
@@ -75,22 +72,11 @@ export function createChangeEmail({
 }): ChangeEmail {
   const dependencies = { authenticator, connectivity };
   return {
-    load: (view) => load(dependencies, view),
     request: (input, view) => request(dependencies, input, view),
     confirm: (input, view) => confirm(dependencies, input, view),
     resend: (view) => resend(dependencies, view),
     tickCooldown: tickResendCooldown(clock),
   };
-}
-
-// 現在のメールアドレスは表示だけに使う。読めなければ何もしない。
-async function load(
-  { authenticator }: Dependencies,
-  view: Pick<ChangeEmailView, "dispatch" | "isMounted">,
-) {
-  const email = await authenticator.readCurrentEmail();
-  if (email === null || !view.isMounted()) return;
-  view.dispatch({ type: "currentEmailLoaded", email });
 }
 
 // 各操作は、送信の直前にオフラインを1回読み(購読しない)、判定は集約が行う。

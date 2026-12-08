@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { forwardRef, useImperativeHandle } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -45,7 +45,10 @@ vi.mock("./turnstile", () => ({
 
 function setup(
   results: Parameters<typeof createFakeChangeEmailAuthenticator>[0] = {},
-  { offline = false }: { offline?: boolean } = {},
+  {
+    offline = false,
+    currentEmail = FAKE_CURRENT_EMAIL,
+  }: { offline?: boolean; currentEmail?: string } = {},
 ) {
   const authenticator = createFakeChangeEmailAuthenticator(results);
   const connectivity = createFakeConnectivity(offline);
@@ -57,27 +60,42 @@ function setup(
   });
   const onBack = vi.fn();
   const onBusyChange = vi.fn();
-  const form = (
+  const formWith = (email: string) => (
     <ChangeEmailForm
       changeEmail={changeEmail}
+      currentEmail={email}
       siteKey="site-key"
       onBack={onBack}
       onBusyChange={onBusyChange}
     />
   );
-  const rendered = render(form, { wrapper: IntlTestProvider });
+  const rendered = render(formWith(currentEmail), {
+    wrapper: IntlTestProvider,
+  });
   return {
     onBack,
     onBusyChange,
     authenticator,
     connectivity,
     clock,
-    form,
+    formWith,
     ...rendered,
   };
 }
 
 type User = ReturnType<typeof userEvent.setup>;
+
+function bodyBackButton() {
+  return within(screen.getByRole("main")).getByRole("button", {
+    name: authText("back"),
+  });
+}
+
+function headerBackButton() {
+  return within(screen.getByRole("banner")).getByRole("button", {
+    name: authText("back"),
+  });
+}
 
 function emailInput() {
   return screen.getByPlaceholderText(authText("changeEmailNewPlaceholder"));
@@ -178,14 +196,10 @@ describe("メールアドレス変更画面の部品", () => {
       ).toHaveLength(1);
     });
 
-    it("現在のメールアドレスが読めないときは、その表示が無い", async () => {
+    it("現在のメールアドレスが読めないときは、その表示が無い", () => {
       // Given
-      const { authenticator } = setup({ currentEmail: null });
-
       // When
-      await vi.waitFor(() =>
-        expect(authenticator.readCurrentEmail).toHaveBeenCalledOnce(),
-      );
+      setup({}, { currentEmail: "" });
 
       // Then
       expect(
@@ -200,7 +214,7 @@ describe("メールアドレス変更画面の部品", () => {
 
     it("現在のメールアドレスが読めなくても、要求を頼める", async () => {
       // Given
-      const { authenticator } = setup({ currentEmail: null });
+      const { authenticator } = setup({}, { currentEmail: "" });
       const user = userEvent.setup();
 
       // When
@@ -289,9 +303,7 @@ describe("メールアドレス変更画面の部品", () => {
           name: authText("otpResendWait", { seconds: "60" }),
         }),
       ).toBeInTheDocument();
-      expect(
-        screen.getByRole("button", { name: authText("back") }),
-      ).toBeInTheDocument();
+      expect(bodyBackButton()).toBeInTheDocument();
       expect(screen.getByText(authText("otpSpamNote"))).toBeInTheDocument();
       expect(
         screen.queryByPlaceholderText(authText("changeEmailNewPlaceholder")),
@@ -458,7 +470,7 @@ describe("メールアドレス変更画面の部品", () => {
       await advanceToCodeStep(user);
 
       // When
-      await user.click(screen.getByRole("button", { name: authText("back") }));
+      await user.click(bodyBackButton());
 
       // Then
       expect(emailInput()).toBeInTheDocument();
@@ -470,7 +482,7 @@ describe("メールアドレス変更画面の部品", () => {
       const { authenticator } = setup();
       const user = userEvent.setup();
       await advanceToCodeStep(user);
-      await user.click(screen.getByRole("button", { name: authText("back") }));
+      await user.click(bodyBackButton());
 
       // When
       await requestTo(user, "another@example.com");
@@ -486,7 +498,7 @@ describe("メールアドレス変更画面の部品", () => {
       const { authenticator } = setup();
       const user = userEvent.setup();
       await confirmOnlyNew(authenticator, user);
-      await user.click(screen.getByRole("button", { name: authText("back") }));
+      await user.click(bodyBackButton());
 
       // When
       await requestTo(user, "another@example.com");
@@ -579,10 +591,7 @@ describe("メールアドレス変更画面の部品", () => {
         expect(
           screen.getByRole("heading", { name: authText("changeEmailTitle") }),
         ).toBeInTheDocument();
-        expect(screen.queryAllByRole("button")).toHaveLength(0);
-        expect(
-          screen.getByRole("link", { name: authText("back") }),
-        ).toBeInTheDocument();
+        expect(screen.getAllByRole("button")).toEqual([headerBackButton()]);
         expect(screen.queryByRole("textbox")).toBeNull();
         expect(
           screen.queryByText(
@@ -592,7 +601,7 @@ describe("メールアドレス変更画面の部品", () => {
         expect(clock.pendingCount()).toBe(0);
       });
 
-      it("戻るはヘッダーのリンクのままで、本文に戻るのボタンは無く、入力段階にもコード確認にも戻らない", async () => {
+      it("戻るはヘッダーのボタンだけで、本文に戻るのボタンは無く、入力段階にもコード確認にも戻らない", async () => {
         // Given
         const { authenticator } = setup();
         const user = userEvent.setup();
@@ -602,11 +611,8 @@ describe("メールアドレス変更画面の部品", () => {
 
         // Then
         expect(
-          screen.queryByRole("button", { name: authText("back") }),
-        ).toBeNull();
-        expect(
-          screen.getAllByRole("link", { name: authText("back") }),
-        ).toHaveLength(1);
+          screen.getAllByRole("button", { name: authText("back") }),
+        ).toEqual([headerBackButton()]);
         expect(screen.queryByRole("textbox")).toBeNull();
       });
 
@@ -617,7 +623,7 @@ describe("メールアドレス変更画面の部品", () => {
         await complete(user, authenticator);
 
         // When
-        await user.click(screen.getByRole("link", { name: authText("back") }));
+        await user.click(headerBackButton());
 
         // Then
         expect(onBack).toHaveBeenCalledOnce();
@@ -625,14 +631,13 @@ describe("メールアドレス変更画面の部品", () => {
 
       it("画面を作り直すと、完了の文言は出ず、入力の段階で新しい現在のメールアドレスが表示される", async () => {
         // Given
-        const { authenticator, form, unmount } = setup();
+        const { authenticator, formWith, unmount } = setup();
         const user = userEvent.setup();
         await complete(user, authenticator);
         unmount();
-        authenticator.readCurrentEmail.mockResolvedValue(newEmail);
 
         // When
-        render(form, { wrapper: IntlTestProvider });
+        render(formWith(newEmail), { wrapper: IntlTestProvider });
 
         // Then
         expect(
@@ -841,7 +846,7 @@ describe("メールアドレス変更画面の部品", () => {
       );
 
       // When
-      await user.click(screen.getByRole("button", { name: authText("back") }));
+      await user.click(bodyBackButton());
       await requestTo(user);
 
       // Then
@@ -946,27 +951,19 @@ describe("メールアドレス変更画面の部品", () => {
       },
     );
 
-    it("処理中はヘッダーの戻るがリンクでなく押せず、処理が終わるとリンクに戻る", async () => {
+    it("処理中はヘッダーの戻るが押せず、処理が終わると押せる", async () => {
       // Given
       const env = setup();
       const user = userEvent.setup();
       const release = await holdings.request(env, user);
 
       // When
-      // 名前「戻る」は読み上げ用の子要素が持つため、その子を含む操作の本体を調べる。
-      const during = screen
-        .getAllByText(authText("back"))
-        .filter((element) => element.closest("header"))
-        .map((element) => element.closest("[aria-disabled]"));
+      const during = headerBackButton().hasAttribute("disabled");
       await act(async () => release());
 
       // Then
-      expect(during).toHaveLength(1);
-      expect(during[0]).toHaveAttribute("aria-disabled", "true");
-      expect(during[0]?.closest("a")).toBeNull();
-      expect(
-        await screen.findByRole("link", { name: authText("back") }),
-      ).toBeInTheDocument();
+      expect(during).toBe(true);
+      await waitFor(() => expect(headerBackButton()).toBeEnabled());
     });
 
     it("処理中は、onBusyChangeで処理中を知らせ、処理が終わると解けたことを知らせる", async () => {
@@ -991,9 +988,7 @@ describe("メールアドレス変更画面の部品", () => {
       const env = setup();
       const user = userEvent.setup();
       const release = await holdings.request(env, user);
-      const back = screen
-        .getAllByText(authText("back"))
-        .filter((element) => element.closest("header"))[0];
+      const back = headerBackButton();
 
       // When
       await user.click(back);
