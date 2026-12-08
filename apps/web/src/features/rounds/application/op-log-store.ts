@@ -4,7 +4,7 @@ import type { SyncOperation } from "../domain/sync-events";
 // ラウンドの操作の列とベースの、端末への保存。
 // 保存先が使えない環境(書き込みの失敗を含む)は想定しない。失敗したときは投げ、手続きは備えを持たない。
 
-// 端末の操作の列の要素。保存後は`confirmedFields`の付与以外で変わらない。
+// 端末の操作の列の要素。保存後は`confirmedFields`の書き込み以外で変わらない。
 export type OpLogEntry = {
   // 列の順序。保存時にIndexedDBが採番する（時計に依存しない）。
   seq: number;
@@ -13,7 +13,7 @@ export type OpLogEntry = {
   // 順序を保つ単位(列)である、ラウンドのID。
   roundId: string;
   userId: string | null;
-  // 確定の印。送信の成功（重複の再送を含む）で1度だけ付く。
+  // 確定の印。送信の成功（重複の再送を含む）のたびに書き、後のackは前の値を上書きする。
   // 未定義は未確定、nullは全項目が効いた確定、項目の並びはその項目(RPCのキー名)だけが効いた確定。
   confirmedFields?: string[] | null;
   operation: SyncOperation;
