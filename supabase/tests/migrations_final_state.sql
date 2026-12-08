@@ -1,6 +1,6 @@
 begin;
 
-select plan(41);
+select plan(45);
 
 select ok(
   exists (select 1 from auth.users where id = '00000000-0000-4000-8000-000000000001'
@@ -272,6 +272,40 @@ select is(
       with ordinality as t(type, ord)),
   'ADDED=ok NUMBER_CHANGED=ok LEFT=ok ACCOUNT_DELETED=ok ADD_CANCELLED=ok CREATED=23514 UPDATED=23514',
   '所有者の変更履歴の種類は、追加、番号の変更、離脱、アカウント削除、追加の取り消しだけである'
+);
+
+select is(
+  (select concat_ws(' ', data_type, is_nullable, is_identity, identity_generation) from information_schema.columns
+    where table_schema = 'public' and table_name = 'round_owner_events' and column_name = 'seq'),
+  'bigint NO YES ALWAYS',
+  'round_owner_events.seqはNOT NULLのbigintで、常にDBが採番するidentityである'
+);
+
+with added as (
+  insert into public.round_owner_events (event_id, round_id, user_id, author_id, type)
+  values ('f0000000-0000-4000-8000-000000000002', 'f0000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', 'ADDED')
+  returning event_id, seq
+)
+select is(
+  (select string_agg(event_id || ':' || (seq is not null), ',') from added),
+  'f0000000-0000-4000-8000-000000000002:true',
+  'seqを省略した所有者の変更履歴の追記は、seqが振られる'
+);
+
+select throws_ok(
+  $$insert into public.round_owner_events (event_id, round_id, user_id, author_id, type, seq)
+    values ('f0000000-0000-4000-8000-000000000003', 'f0000000-0000-4000-8000-000000000001',
+      '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', 'ADDED', 1)$$,
+  '428C9',
+  null,
+  'seqの値を指定した所有者の変更履歴の追記は拒否される'
+);
+
+select is(
+  (select count(*) from public.round_owner_events where event_id = 'f0000000-0000-4000-8000-000000000003'),
+  0::bigint,
+  '拒否された所有者の変更履歴は残らない'
 );
 
 -- チームの表

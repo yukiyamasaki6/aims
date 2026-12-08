@@ -104,7 +104,7 @@ $$;
 create function pg_temp.history(p_round text) returns text
 language sql security definer
 as $$
-  select coalesce(string_agg(format('%s/%s/%s/%s', h.type, u.alias, coalesce(h.shooter_number::text, '-'), a.alias), ' ' order by h.created_at), '')
+  select coalesce(string_agg(format('%s/%s/%s/%s', h.type, u.alias, coalesce(h.shooter_number::text, '-'), a.alias), ' ' order by h.seq), '')
   from public.round_owner_events h
   left join sh_id u on u.id = h.user_id
   left join sh_id a on a.id = h.author_id

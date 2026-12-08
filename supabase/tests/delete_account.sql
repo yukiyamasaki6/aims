@@ -588,15 +588,15 @@ select results_eq(
 );
 
 select results_eq(
-  $$select event_id, round_id, user_id, author_id, type, shooter_number, created_at
+  $$select event_id, seq, round_id, user_id, author_id, type, shooter_number, created_at
     from public.round_owner_events where event_id in (select event_id from bef_round_owner_events)
       and round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4','R5']) a) order by event_id$$,
-  $$select event_id, round_id,
+  $$select event_id, seq, round_id,
       case when user_id = pg_temp.uid('A') then pg_temp.deleted_user() else user_id end,
       case when author_id = pg_temp.uid('A') then pg_temp.deleted_user() else author_id end,
       type, shooter_number, created_at
     from bef_round_owner_events where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4','R5']) a) order by event_id$$,
-  '前からある所有者の変更履歴は、利用者を指す操作者と利用者だけが削除済みの利用者になり、種類と番号と他の利用者を指す値は変わらない'
+  '前からある所有者の変更履歴は、利用者を指す操作者と利用者だけが削除済みの利用者になり、順、種類、番号、他の利用者を指す値は変わらない'
 );
 
 -- Aが所有者の残るラウンドは、R1(番号1)、R2(番号なし)、R4(番号3)、R5(番号1)である。
@@ -809,7 +809,7 @@ $$;
 create temp table da_pre_owner_events as select event_id from public.round_owner_events;
 
 -- snapshot()から、実行ごとに異なる値を除いた指紋。除くのは、更新日時(更新のたびに現在時刻になる)と、
--- 削除の処理が足す所有者の変更履歴の操作のIDと受領時刻(サーバーが実行のたびに作る)である。
+-- 削除の処理が足す所有者の変更履歴の操作のID、順の連番、受領時刻(サーバーが実行のたびに作る)である。
 create function pg_temp.snapshot_without_updated_at() returns jsonb
 language plpgsql stable
 as $$
@@ -827,7 +827,7 @@ begin
     execute format(
       'select md5(coalesce(jsonb_agg(v.row order by v.row::text), ''[]'')::text) from (select %s as row from %s t) v',
       case when v_table = 'public.round_owner_events'
-        then 'case when t.event_id in (select event_id from da_pre_owner_events) then to_jsonb(t) - ''updated_at'' else to_jsonb(t) - ''updated_at'' - ''event_id'' - ''created_at'' end'
+        then 'case when t.event_id in (select event_id from da_pre_owner_events) then to_jsonb(t) - ''updated_at'' else to_jsonb(t) - ''updated_at'' - ''event_id'' - ''seq'' - ''created_at'' end'
         else 'to_jsonb(t) - ''updated_at''' end,
       v_table
     ) into v_hash;

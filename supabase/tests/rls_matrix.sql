@@ -815,7 +815,9 @@ insert into rls_seq_priv_spec (seq, role_name, p_usage, p_select, p_update) valu
   ('distance_events_seq_seq', 'anon', false, false, false),
   ('distance_events_seq_seq', 'authenticated', false, false, false),
   ('shot_events_seq_seq', 'anon', false, false, false),
-  ('shot_events_seq_seq', 'authenticated', false, false, false);
+  ('shot_events_seq_seq', 'authenticated', false, false, false),
+  ('round_owner_events_seq_seq', 'anon', false, false, false),
+  ('round_owner_events_seq_seq', 'authenticated', false, false, false);
 
 create temp table rls_seq_priv_expected as
 select s.seq, s.role_name, p.priv, p.allowed

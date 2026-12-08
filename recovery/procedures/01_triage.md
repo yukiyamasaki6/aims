@@ -128,7 +128,7 @@ DBの異常と、正当な変更、権限、端末の未送信の操作を区別
 
 1. **端末: 変更履歴と整合性を確かめる**
    - 注意: 全体の確かめは、負荷が問題にならないと確かめるか、一時DB(`recovery sql local`)で行う。一時DBでは、[04_repair.md](04_repair.md)の3で版をそろえた後に行う。
-   - 内容: 変更履歴の`seq`は、同じ対象の中では確定の順を示し、異なる対象の間の確定の順や時刻を示すとは限らない。所有者の変更履歴(射手の番号を含む)は`seq`を持たず、`created_at`で並べる。`created_at`はサーバーが受けた時刻で、端末で操作した時刻とは限らない。
+   - 内容: ラウンド、距離、矢、所有者の4つの変更履歴は、`seq`で並べる。同じ表の同じ対象(ラウンド、距離、マス。所有者の履歴ではラウンド)の中では確定の順を示し、異なる対象や表の間の確定の順や時刻は示さない。欠番は許される。`created_at`はサーバーが受けた時刻で、端末で操作した時刻とは限らず、履歴の順や最新行の選択には使わない。
    - コマンド: `recovery sql prod`で開いたpsqlに、次の2つを貼る。1つ目は対象のラウンドの変更履歴、2つ目は、所有者のいないラウンドと管理者のいないチームを数える(今のmigrationに対応する)。
 
      ```sql
@@ -138,7 +138,7 @@ DBの異常と、正当な変更、権限、端末の未送信の操作を区別
      select * from public.round_events where round_id = :'rid'::uuid order by seq;
      select * from public.distance_events where round_id = :'rid'::uuid order by distance_id, seq;
      select * from public.shot_events where round_id = :'rid'::uuid order by distance_id, end_number, shot_number, seq;
-     select * from public.round_owner_events where round_id = :'rid'::uuid order by created_at;
+     select * from public.round_owner_events where round_id = :'rid'::uuid order by seq;
      rollback;
      ```
 
