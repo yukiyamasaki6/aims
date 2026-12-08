@@ -928,7 +928,7 @@ describe("fetchRoundsList", () => {
     owner_names: [`所有者${id}`],
   });
 
-  it("取得できたら、各行を一覧の1件にして問い合わせの返した順のまま返し、続きの有無と、問い合わせが返した続きの位置を返す", async () => {
+  it("取得できたら、各行を一覧の1件にして問い合わせの返した順のまま返し、問い合わせが返した続きの位置を返す", async () => {
     // Given
     const { fetching } = setup({
       queries: {
@@ -973,7 +973,6 @@ describe("fetchRoundsList", () => {
             ownerNames: ["所有者round-1"],
           },
         ],
-        hasMore: true,
         after: { id: "round-1" },
       },
     });
@@ -1012,7 +1011,7 @@ describe("fetchRoundsList", () => {
     // Then
     expect(result).toEqual({
       status: "ok",
-      data: { items: [], hasMore: false, after: null },
+      data: { items: [], after: null },
     });
   });
 

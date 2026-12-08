@@ -8,7 +8,7 @@ import { ScreenFrame } from "@/components/screen-frame";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { teamPath } from "@/routes";
-import { BackToTeams, TeamBody, TeamCenteredBody } from "./team-load-state";
+import { BackToTeams, TeamBody, TeamCenteredBody } from "./team-layout";
 import { TeamAddSkeleton } from "./team-skeletons";
 import { useTeamCommands } from "./teams-context";
 import {

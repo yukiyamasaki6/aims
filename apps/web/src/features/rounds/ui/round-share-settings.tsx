@@ -14,7 +14,6 @@ import {
   shareStateOf,
 } from "../domain/round-members";
 import type { RoundOwner } from "../domain/scorecard-types";
-
 import { NullableSelect } from "./nullable-select";
 import type { RoundMembersModel } from "./use-round-members";
 

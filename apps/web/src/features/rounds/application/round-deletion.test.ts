@@ -6,7 +6,7 @@ import { createRoundDeletion } from "./round-deletion";
 // 保存の完了を、1つの列に積んで観測する。
 function setup(options: { holdAppend?: boolean } = {}) {
   let finishAppend: () => void = () => {};
-  const append = vi.fn(async (_streamId: string, _operation: unknown) => {
+  const append = vi.fn(async (_roundId: string, _operation: unknown) => {
     if (options.holdAppend) {
       await new Promise<void>((resolve) => {
         finishAppend = resolve;

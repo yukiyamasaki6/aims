@@ -40,7 +40,12 @@ function distanceRow(distance: number) {
 
 function page(
   ids: string[],
-  overrides: Partial<LoadedRoundsList> = {},
+  {
+    hasMore = false,
+    ...overrides
+  }: Partial<LoadedRoundsList> & {
+    hasMore?: boolean;
+  } = {},
 ): LoadedRoundsList {
   return {
     items: ids.map((id) => ({
@@ -55,8 +60,7 @@ function page(
       deletable: true,
       ownerNames: [],
     })),
-    hasMore: false,
-    after: ids.at(-1) ?? null,
+    after: hasMore ? (ids.at(-1) ?? null) : null,
     deleted: new Set(),
     ...overrides,
   };
@@ -65,7 +69,12 @@ function page(
 // 距離単位の1ページ。距離のID(`d-…`)と属するラウンドのIDを区別できるようにする。
 function distancePage(
   ids: string[],
-  overrides: Partial<LoadedRoundsList> = {},
+  {
+    hasMore = false,
+    ...overrides
+  }: Partial<LoadedRoundsList> & {
+    hasMore?: boolean;
+  } = {},
 ): LoadedRoundsList {
   return {
     items: ids.map((id) => ({
@@ -80,8 +89,7 @@ function distancePage(
       total: 0,
       ownerNames: [],
     })),
-    hasMore: false,
-    after: ids.at(-1) ?? null,
+    after: hasMore ? (ids.at(-1) ?? null) : null,
     deleted: new Set(),
     ...overrides,
   };
@@ -820,7 +828,7 @@ describe("useHistoryPages", () => {
   });
 
   describe("離れるときの記憶", () => {
-    it("先頭のページが成功していれば、連結したページ、削除済みと画面で除いたIDの和、続きの有無と位置、選択肢、スクロールの位置を書く", async () => {
+    it("先頭のページが成功していれば、連結したページ、削除済みと画面で除いたIDの和、続きの位置、選択肢、スクロールの位置を書く", async () => {
       // Given
       const { result, unmount, procedures, elements } = setup(
         { input: DEFAULT_HISTORY_INPUT, removed: new Set(["removed"]) },

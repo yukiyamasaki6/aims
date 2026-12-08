@@ -8,7 +8,7 @@ import { ScreenFrame } from "@/components/screen-frame";
 import { SectionHeading } from "@/components/section-heading";
 import { NEW_TEAM_PATH, teamPath } from "@/routes";
 import type { TeamSummary } from "../domain/team";
-import { TeamBody } from "./team-load-state";
+import { TeamBody } from "./team-layout";
 import { TeamsScreenSkeleton } from "./team-skeletons";
 import { useTeamCommands, useTeamData } from "./teams-context";
 import { UserNameEditor, useUserName } from "./user-name";

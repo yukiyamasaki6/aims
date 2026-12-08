@@ -110,10 +110,9 @@ export type LocalRoundsList = {
   inProgress: RoundListItem[];
 };
 
-// 1ページの材料。items はサーバーが返した順(端末の列は重ねていない。入力中も含む)、hasMore は続きの有無、after は続きの位置(続きが無ければnull)。
+// 1ページの材料。items はサーバーが返した順(端末の列は重ねていない。入力中も含む)、after は続きの位置(続きが無ければnull)。
 export type RoundsPage = {
   items: HistoryListItem[];
-  hasMore: boolean;
   after: HistoryPageCursor | null;
 };
 
@@ -163,10 +162,10 @@ export function roundsPageOf(page: ServerHistoryPage): RoundsPage {
     "distances" in page
       ? page.distances.map(distanceListItemOf)
       : page.rounds.map(roundListItemOf);
-  return { items, hasMore: page.after !== null, after: page.after };
+  return { items, after: page.after };
 }
 
-// 取得済みの一覧に次のページを連結する。IDが重なる項目は先の方を残す(他の端末での変更で境界がずれても、同じラウンドを2回出さない)。削除済みIDは和をとり、続きの有無と起点は次のページのものにする。
+// 取得済みの一覧に次のページを連結する。IDが重なる項目は先の方を残す(他の端末での変更で境界がずれても、同じラウンドを2回出さない)。削除済みIDは和をとり、続きの位置は次のページのものにする。
 export function appendRoundsList(
   current: LoadedRoundsList,
   next: LoadedRoundsList,
@@ -178,7 +177,6 @@ export function appendRoundsList(
       ...next.items.filter((item) => !seen.has(item.id)),
     ],
     deleted: new Set([...current.deleted, ...next.deleted]),
-    hasMore: next.hasMore,
     after: next.after,
   };
 }

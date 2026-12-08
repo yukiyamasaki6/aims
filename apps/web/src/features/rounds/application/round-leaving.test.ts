@@ -13,7 +13,7 @@ import { createRoundLeaving } from "./round-leaving";
 function setup(options: { holdAppend?: boolean } = {}) {
   const calls: string[] = [];
   let finishAppend: () => void = () => {};
-  const append = vi.fn(async (_streamId: string, _operation: unknown) => {
+  const append = vi.fn(async (_roundId: string, _operation: unknown) => {
     if (options.holdAppend) {
       await new Promise<void>((resolve) => {
         finishAppend = resolve;

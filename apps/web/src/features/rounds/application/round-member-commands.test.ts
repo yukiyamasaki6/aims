@@ -65,7 +65,7 @@ function setup() {
       data: people,
     }),
   );
-  const record = vi.fn((_streamId: string): RoundRecord => EMPTY_RECORD);
+  const record = vi.fn((_roundId: string): RoundRecord => EMPTY_RECORD);
   const { pageNavigation, replace } = createFakePageNavigation();
   const clear = vi.fn();
   const commands = createRoundMemberCommands({

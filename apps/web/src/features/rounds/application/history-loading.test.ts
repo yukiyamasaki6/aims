@@ -37,14 +37,13 @@ const page: RoundsPage = {
       ownerNames: [],
     },
   ],
-  hasMore: true,
   after: { id: "round-1" },
 };
 
 describe("loadList", () => {
   const ok = async () => ({ status: "ok", data: page }) as const;
 
-  it("ページの取得が成功したら、ページ(項目、続きの有無、続きの位置)と、端末の列で削除済みのラウンドのIDを返す", async () => {
+  it("ページの取得が成功したら、ページ(項目、続きの位置)と、端末の列で削除済みのラウンドのIDを返す", async () => {
     // Given
     const tab = createTestRounds();
     await tab.hub.ready();

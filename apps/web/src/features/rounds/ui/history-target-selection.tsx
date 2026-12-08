@@ -134,8 +134,9 @@ export function TargetFaceSelection({
   );
 }
 
-// 保存済みの的の一覧。無ければ空の一覧とする。フィルターは条件を読み終えた後に描くため、描画のときに読む。
+// 保存済みの的の一覧。無ければ空の一覧とする。フィルターは条件を読み終えた後に描くため、最初の描画のときに1回だけ読む。
 export function useSavedTargetFaces(): TargetFaceOption[] {
   const { fetching } = useRoundProcedures();
-  return fetching.savedTargetFaces() ?? [];
+  const [faces] = useState(() => fetching.savedTargetFaces() ?? []);
+  return faces;
 }

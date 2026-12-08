@@ -22,7 +22,6 @@ const snapshot = (id: string): HistoryPagesSnapshot => ({
         ownerNames: ["佐藤"],
       },
     ],
-    hasMore: true,
     after: id,
     deleted: new Set(),
   },

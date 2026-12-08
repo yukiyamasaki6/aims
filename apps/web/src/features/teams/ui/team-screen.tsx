@@ -23,7 +23,7 @@ import {
   type TeamView,
 } from "../domain/team";
 import { teamIdOfPath } from "../domain/team-routes";
-import { BackToTeams, TeamBody } from "./team-load-state";
+import { BackToTeams, TeamBody } from "./team-layout";
 import { TeamMemberList } from "./team-member-list";
 import { TeamDetailSkeleton } from "./team-skeletons";
 import { useTeamCommands, useTeamData } from "./teams-context";

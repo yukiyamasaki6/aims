@@ -57,5 +57,5 @@ export function historyView(
       removed.has(roundId)
     );
   });
-  return { rounds, hasMore: view.data.hasMore, rest: null };
+  return { rounds, hasMore: view.data.after !== null, rest: null };
 }

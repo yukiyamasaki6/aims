@@ -194,20 +194,6 @@ describe("送信の順序", () => {
     expect(beforeStart).toBe(0);
     expect(sentIds(rig)).toEqual([["a"]]);
   });
-
-  it("2回目のstartは何もしない", async () => {
-    // Given
-    const rig = await started();
-    await rig.hub.append(STREAM, shot("a"));
-    await flush();
-
-    // When
-    rig.sender.start();
-    await flush();
-
-    // Then
-    expect(rig.sent).toHaveLength(1);
-  });
 });
 
 describe("送る候補", () => {

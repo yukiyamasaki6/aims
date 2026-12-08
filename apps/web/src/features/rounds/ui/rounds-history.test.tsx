@@ -71,7 +71,6 @@ function loaded(
 ): LoadedRoundsList {
   return {
     items,
-    hasMore: false,
     after: null,
     deleted: new Set(),
     ...overrides,
@@ -1301,7 +1300,7 @@ describe("RoundsHistory", () => {
 
     it("続きがあるときは、以上の文言も空の文言も出さない", async () => {
       // Given
-      fetchResolves(completed, { hasMore: true, after: { v1: 1 } });
+      fetchResolves(completed, { after: { v1: 1 } });
 
       // When
       renderHistory();
@@ -1315,7 +1314,7 @@ describe("RoundsHistory", () => {
     it("端末で除いて表示が0件になっても、続きがあれば空の文言を出さない", async () => {
       // Given
       fakeWindow.setLocal({ inProgress: [completed[0]] });
-      fetchResolves([completed[0]], { hasMore: true, after: { v1: 1 } });
+      fetchResolves([completed[0]], { after: { v1: 1 } });
 
       // When
       renderHistory();
@@ -1332,7 +1331,7 @@ describe("RoundsHistory", () => {
       loadList()
         .mockResolvedValueOnce({
           status: "ok",
-          data: loaded([completed[0]], { hasMore: true, after }),
+          data: loaded([completed[0]], { after }),
         })
         .mockResolvedValueOnce({ status: "ok", data: loaded([completed[1]]) });
       renderHistory();
@@ -1350,7 +1349,7 @@ describe("RoundsHistory", () => {
 
     it("続きの取得中は、取得済みを残して読み込み中の表示を出す", async () => {
       // Given
-      fetchResolves([completed[0]], { hasMore: true, after: { v1: 1 } });
+      fetchResolves([completed[0]], { after: { v1: 1 } });
       renderHistory();
       await screen.findByText("午前練習");
       loadList().mockReturnValueOnce(new Promise(() => {}));
@@ -1370,7 +1369,7 @@ describe("RoundsHistory", () => {
       loadList()
         .mockResolvedValueOnce({
           status: "ok",
-          data: loaded([completed[0]], { hasMore: true, after }),
+          data: loaded([completed[0]], { after }),
         })
         .mockResolvedValueOnce({ status: "offline" })
         .mockResolvedValueOnce({ status: "error" })
@@ -1407,7 +1406,7 @@ describe("RoundsHistory", () => {
       loadList()
         .mockResolvedValueOnce({
           status: "ok",
-          data: loaded([completed[0]], { hasMore: true, after: { v1: 1 } }),
+          data: loaded([completed[0]], { after: { v1: 1 } }),
         })
         .mockReturnValueOnce(more.promise)
         .mockResolvedValueOnce({ status: "ok", data: loaded([varied[0]]) });

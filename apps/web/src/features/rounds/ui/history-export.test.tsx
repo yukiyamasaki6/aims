@@ -109,7 +109,6 @@ function listPage(
     status: "ok",
     data: {
       items,
-      hasMore: false,
       after: null,
       deleted: new Set(),
       ...overrides,

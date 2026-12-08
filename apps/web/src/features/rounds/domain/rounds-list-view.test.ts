@@ -103,7 +103,6 @@ describe("historyView", () => {
     status: "ok",
     data: {
       items: [],
-      hasMore: false,
       after: null,
       deleted: new Set(),
       ...overrides,
@@ -169,8 +168,8 @@ describe("historyView", () => {
 
   it("続きの有無を返す", () => {
     // Given
-    const withMore = loaded({ items: [item("a")], hasMore: true });
-    const withoutMore = loaded({ items: [item("a")], hasMore: false });
+    const withMore = loaded({ items: [item("a")], after: "a" });
+    const withoutMore = loaded({ items: [item("a")], after: null });
 
     // When
     const more = historyView(withMore, empty, new Set(), DEFAULT_HISTORY_INPUT);
@@ -216,7 +215,7 @@ describe("historyView", () => {
 
     // When
     const view = historyView(
-      loaded({ items: [distanceItem("d-1", "p1")], hasMore: true }),
+      loaded({ items: [distanceItem("d-1", "p1")], after: "d-1" }),
       local,
       new Set(),
       DEFAULT_HISTORY_INPUT,
@@ -232,7 +231,7 @@ describe("historyView", () => {
 
     // When
     const view = historyView(
-      loaded({ items: [item("p1")], hasMore: true }),
+      loaded({ items: [item("p1")], after: "p1" }),
       local,
       new Set(),
       DEFAULT_HISTORY_INPUT,

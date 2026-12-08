@@ -441,7 +441,6 @@ describe("roundsPageOf", () => {
 
     // Then
     expect(result.items.map((item) => item.id)).toEqual(["b", "a"]);
-    expect(result.hasMore).toBe(true);
     expect(result.after).toBe(after);
   });
 
@@ -453,7 +452,7 @@ describe("roundsPageOf", () => {
     const result = roundsPageOf(page);
 
     // Then
-    expect(result).toEqual({ items: [], hasMore: false, after: null });
+    expect(result).toEqual({ items: [], after: null });
   });
 });
 
@@ -523,7 +522,6 @@ describe("roundsPageOf: 距離単位", () => {
 
     // Then
     expect(result.items.map((item) => item.id)).toEqual(["d-9", "d-3"]);
-    expect(result.hasMore).toBe(true);
     expect(result.after).toBe(after);
   });
 
@@ -535,7 +533,7 @@ describe("roundsPageOf: 距離単位", () => {
     const result = roundsPageOf(page);
 
     // Then
-    expect(result).toEqual({ items: [], hasMore: false, after: null });
+    expect(result).toEqual({ items: [], after: null });
   });
 });
 
@@ -601,7 +599,6 @@ describe("appendRoundsList", () => {
     overrides: Partial<LoadedRoundsList> = {},
   ): LoadedRoundsList => ({
     items: ids.map(entry),
-    hasMore: true,
     after: ids.at(-1) ?? null,
     deleted: new Set(),
     ...overrides,
@@ -632,11 +629,10 @@ describe("appendRoundsList", () => {
     expect(result.items).toEqual([entry("a"), entry("b"), entry("c")]);
   });
 
-  it("続きの有無と位置は新しいページのものにし、削除済みのIDは和にする", () => {
+  it("続きの位置は新しいページのものにし、削除済みのIDは和にする", () => {
     // Given
     const current = loaded(["a"], { deleted: new Set(["x"]) });
     const next = loaded(["b"], {
-      hasMore: false,
       after: "b",
       deleted: new Set(["y"]),
     });
@@ -645,7 +641,6 @@ describe("appendRoundsList", () => {
     const result = appendRoundsList(current, next);
 
     // Then
-    expect(result.hasMore).toBe(false);
     expect(result.after).toBe("b");
     expect([...result.deleted].sort()).toEqual(["x", "y"]);
   });
@@ -672,13 +667,13 @@ describe("appendRoundsList", () => {
   it("空のページを連結しても、取得済みの項目は変わらない", () => {
     // Given
     const current = loaded(["a", "b"]);
-    const next = loaded([], { hasMore: false, after: null });
+    const next = loaded([], { after: null });
 
     // When
     const result = appendRoundsList(current, next);
 
     // Then
     expect(result.items.map((item) => item.id)).toEqual(["a", "b"]);
-    expect(result.hasMore).toBe(false);
+    expect(result.after).toBeNull();
   });
 });

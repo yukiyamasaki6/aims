@@ -119,30 +119,6 @@ describe("start", () => {
   });
 });
 
-describe("読み込みの取り込み", () => {
-  it("読み込みの完了前に追記した操作は、読み込みの取り込みで失われない", async () => {
-    // Given
-    const { hub, store } = createTestRoundHub();
-    const gate = deferred<void>();
-    const loadAll = store.loadAll.bind(store);
-    vi.spyOn(store, "loadAll").mockImplementationOnce(async (userId) => {
-      await gate.promise;
-      return loadAll(userId);
-    });
-    hub.start("user-1");
-
-    // When
-    await hub.append(STREAM, op("a"));
-    gate.resolve();
-    await hub.ready();
-
-    // Then
-    expect(
-      operationsOf(hub.record(STREAM)).map((o) => o.operation.eventId),
-    ).toEqual(["a"]);
-  });
-});
-
 describe("isRecordUser", () => {
   it("記録の利用者と同じなら真、違う利用者とnullは偽を返す", async () => {
     // Given

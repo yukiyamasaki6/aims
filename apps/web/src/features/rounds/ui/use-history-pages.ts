@@ -185,7 +185,7 @@ export function useHistoryPages(options: Options) {
 
   const canLoadMore =
     pages.view.status === "ok" &&
-    pages.view.data.hasMore &&
+    pages.view.data.after !== null &&
     pages.more.status === "idle";
 
   const loadMore = useCallback(() => {
