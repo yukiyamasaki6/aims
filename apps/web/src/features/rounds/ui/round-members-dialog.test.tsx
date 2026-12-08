@@ -544,7 +544,7 @@ describe("RoundMembersDialog", () => {
       refresh: { status: "error" },
     };
 
-    it("番号の変更の後に取り直せなければ、射手の表を読み込みの失敗と再試行にし、再試行で取得し直して表に戻す", async () => {
+    it("番号の変更の後に取り直せなければ、射手の表を読み込みの失敗と再試行にし、再試行の取得も失敗すればそのまま、取得できれば表に戻す", async () => {
       // Given
       const user = userEvent.setup();
       const procedures = proceduresWith();
@@ -558,6 +558,15 @@ describe("RoundMembersDialog", () => {
       expect(
         screen.queryByText(t("membersFailure.setNumberFailed")),
       ).not.toBeInTheDocument();
+      procedures.members.load.mockResolvedValueOnce({ status: "error" });
+      await user.click(
+        screen.getByRole("button", { name: sharedText("fetchRetry") }),
+      );
+      expect(
+        await screen.findByText(sharedText("fetchFailed")),
+      ).toBeInTheDocument();
+      expect(procedures.members.load).toHaveBeenCalledTimes(2);
+      expect(screen.queryByTestId("shooter-slot-select-1")).toBeNull();
 
       // When
       await user.click(
@@ -565,10 +574,8 @@ describe("RoundMembersDialog", () => {
       );
 
       // Then
-      expect(slotSelect(1)).toBeInTheDocument();
-      await waitFor(() =>
-        expect(procedures.members.load).toHaveBeenCalledTimes(2),
-      );
+      expect(await screen.findByTestId("shooter-slot-select-1")).toBeVisible();
+      expect(procedures.members.load).toHaveBeenCalledTimes(3);
     });
 
     it("共有の後に取り直せなければ、ラウンド共有の一覧を読み込みの失敗と再試行にし、再試行で取得し直した一覧に戻す", async () => {

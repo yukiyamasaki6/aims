@@ -39,7 +39,7 @@ export type RoundMemberGateway = {
 
 // 所有者の追加と追加の取り消し、射手の番号の変更、ラウンドから抜けるは、通信できるときだけ、その場で行う。端末の操作の列には載せない。
 export type RoundMemberCommands = {
-  // 所有者のダイアログを開くときに、ラウンドを取り直し、チームのメンバーと追加を取り消せる所有者を取得する。
+  // 所有者のダイアログを開くときに、ラウンドを取り直し、チームのメンバーと追加を取り消せる所有者を取得する。ラウンドを取り直せなければ失敗を返す。
   load(roundId: string): Promise<FetchResult<RoundMembersSource>>;
   addOwner(roundId: string, userId: string): Promise<RoundMemberOutcome>;
   cancelAddition(roundId: string, userId: string): Promise<RoundMemberOutcome>;
@@ -124,18 +124,19 @@ async function changeOwners(
     : { ...outcome, refresh: ids };
 }
 
-// ラウンドの取り直しの結果は表示しないため、取得した内容の結果を返す。
+// ラウンドの取り直しが通信できない・失敗なら、取得の失敗にする。「見つからない」は、画面が切り替わるため失敗にしない。
 async function loadSource(
   deps: Deps,
   roundId: string,
 ): Promise<FetchResult<RoundMembersSource>> {
-  const [people, ids] = await Promise.all([
+  const [people, ids, round] = await Promise.all([
     deps.fetching.fetchHistoryPeople(),
     fetchCancellableIds(deps, roundId),
     refresh(deps, roundId),
   ]);
   if (people.status !== "ok") return people;
   if (ids.status !== "ok") return ids;
+  if (round.status === "offline" || round.status === "error") return round;
   return {
     status: "ok",
     data: { people: people.data, cancellableIds: ids.data },

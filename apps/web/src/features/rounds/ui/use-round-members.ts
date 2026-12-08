@@ -92,12 +92,17 @@ export function useRoundLeave(roundId: string, onLeft?: () => void) {
 
 // 所有者のダイアログの、チームのメンバーと追加を取り消せる所有者の取得と、通信を要する操作。
 // 失敗は、新しい操作を始めるときと、ダイアログを閉じるとき(この部品がアンマウントされるとき)に消す。
-// 操作の後のラウンドの取り直しに失敗したら(`stale`)、再試行するまで、射手の表とラウンド共有の一覧を取得の失敗の表示にする。再試行は開いたときと同じ取得である。
+// 操作の後のラウンドの取り直しに失敗したら(`stale`)、取得し直せるまで、射手の表とラウンド共有の一覧を取得の表示(失敗、再試行中)にする。再試行は開いたときと同じ取得である。
 export function useRoundMembers(roundId: string) {
   const { members, whenOnline } = useRoundProcedures();
-  const fetched = useFetchResult(() => members.load(roundId), whenOnline);
   const [stale, setStale] = useState(false);
-  const view = stale ? FETCH_ERROR : fetched.view;
+  const fetched = useFetchResult(async () => {
+    const result = await members.load(roundId);
+    if (result.status === "ok") setStale(false);
+    return result;
+  }, whenOnline);
+  const view =
+    stale && fetched.view.status === "ok" ? FETCH_ERROR : fetched.view;
   const cancellable = useCancellableIds(
     view.status === "ok" ? view.data.cancellableIds : [],
   );
@@ -110,7 +115,6 @@ export function useRoundMembers(roundId: string) {
     view,
     stale,
     retry: () => {
-      setStale(false);
       cancellable.reset();
       fetched.retry();
     },

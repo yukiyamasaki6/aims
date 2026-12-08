@@ -3,7 +3,7 @@ import { createFakeSessionReader } from "@/features/auth/application/session-rea
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
 import { createFakePageNavigation } from "@/lib/page-navigation/fake-page-navigation-test-helpers";
-import type { FetchResult } from "../domain/fetch-status";
+import type { DetailResult, FetchResult } from "../domain/fetch-status";
 import type { HistoryPeople } from "../domain/history-people";
 import { roundMemberFailureOf } from "../domain/round-members";
 import { shotRecorded } from "../domain/round-op-test-helpers";
@@ -56,7 +56,9 @@ function setup() {
     setNumber: vi.fn<RoundMemberGateway["setNumber"]>(async () => applied),
     leave: vi.fn<RoundMemberGateway["leave"]>(async () => applied),
   };
-  const refreshRound = vi.fn(async (_roundId: string) => ok);
+  const refreshRound = vi.fn(
+    async (_roundId: string): Promise<DetailResult<null>> => ok,
+  );
   const fetchHistoryPeople = vi.fn(
     async (): Promise<FetchResult<HistoryPeople>> => ({
       status: "ok",
@@ -124,16 +126,26 @@ describe("createRoundMemberCommands", () => {
       expect(rig.gateway.cancellableOwnerIds).toHaveBeenCalledWith(ROUND);
     });
 
-    it("ラウンドの取り直しだけが失敗しても、取得は成功にする", async () => {
+    it("ラウンドの取り直しが通信できない・失敗・例外なら、取得の失敗を返し、「見つからない」なら取得は成功にする", async () => {
       // Given
       const rig = setup();
-      rig.refreshRound.mockRejectedValue(new Error("refresh"));
+      rig.refreshRound
+        .mockResolvedValueOnce({ status: "offline" })
+        .mockResolvedValueOnce(failedFetch)
+        .mockRejectedValueOnce(new Error("refresh"))
+        .mockResolvedValueOnce({ status: "not-found" });
 
       // When
-      const result = await rig.commands.load(ROUND);
+      const results = [];
+      for (let i = 0; i < 4; i++) results.push(await rig.commands.load(ROUND));
 
       // Then
-      expect(result.status).toBe("ok");
+      expect(results.map((result) => result.status)).toEqual([
+        "offline",
+        "error",
+        "error",
+        "ok",
+      ]);
     });
 
     it.each([

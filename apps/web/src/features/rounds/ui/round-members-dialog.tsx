@@ -60,12 +60,8 @@ function RoundMembersBody({ roundId, owners }: RoundMembersProps) {
     <div className="flex flex-col gap-2">
       <div className={REGISTER_CLASS}>
         <DialogTitle className="sr-only">{t("membersTitle")}</DialogTitle>
-        {model.stale ? (
-          <FetchState
-            view={{ status: "error" }}
-            onRetry={model.retry}
-            loading={null}
-          />
+        {model.stale && model.view.status !== "ok" ? (
+          <FetchState view={model.view} onRetry={model.retry} loading={null} />
         ) : (
           <ShooterBoard
             model={model}
