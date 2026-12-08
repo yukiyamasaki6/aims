@@ -72,8 +72,14 @@ export type RoundMemberFailure =
   | "unsent"
   | "unsentRecords";
 
+// 操作の後のラウンドの取り直しに失敗したか。「見つからない」は失敗にしない。
+export function isRefreshFailed({ refresh }: RoundMemberOutcome): boolean {
+  return refresh?.status === "offline" || refresh?.status === "error";
+}
+
 // 操作の結果から、利用者へ示す内容を決める。呼び出し、取り直し、効かなかった理由の順に優先し、示すものが無ければnull。
-// 取り直しの「見つからない」は失敗にしない。効かなかった理由のうち、DISABLEDと、番号の変更と抜けるのFORBIDDEN(呼び出し元が所有者でない)は、取り直しで画面が切り替わるため示さない。
+// 取り直しの失敗を示すのは抜けるだけである。ほかの操作では、所有者のダイアログが一覧を取得の失敗の表示に切り替える。
+// 効かなかった理由のうち、DISABLEDと、番号の変更と抜けるのFORBIDDEN(呼び出し元が所有者でない)は、取り直しで画面が切り替わるため示さない。
 export function roundMemberFailureOf(
   operation: RoundMemberOperation,
   { write, refresh }: RoundMemberOutcome,
@@ -81,8 +87,8 @@ export function roundMemberFailureOf(
   const failed = `${operation}Failed` as const;
   if (write.status === "offline") return "offline";
   if (write.status !== "ok") return failed;
-  if (refresh?.status === "offline") return "offline";
-  if (refresh?.status === "error") return failed;
+  if (operation === "leave" && refresh?.status === "offline") return "offline";
+  if (operation === "leave" && refresh?.status === "error") return failed;
   if (write.data.applied) return null;
   const { reason } = write.data;
   if (reason === "MISSING") return "unsent";

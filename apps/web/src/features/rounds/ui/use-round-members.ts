@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useFetchResult } from "@/hooks/use-fetch-result";
 import { useMountedRef } from "@/hooks/use-mounted-ref";
 import {
+  isRefreshFailed,
   type RoundMemberFailure,
   type RoundMemberOutcome,
   roundMemberFailureOf,
@@ -16,7 +17,9 @@ type PendingMemberOperation =
   | { operation: "leave" }
   | { operation: "setNumber"; userId: string; shooterNumber: number | null };
 
-// 追加を取り消せる所有者。開いたときの取得の結果を、所有者を増減した後に取り直した結果で置き換える。
+const FETCH_ERROR = { status: "error" } as const;
+
+// 追加を取り消せる所有者。開いたときの取得の結果を、所有者を増減した後に取り直した結果で置き換える。取得し直すと、取得の結果に戻す。
 function useCancellableIds(loaded: string[]) {
   const [updated, setUpdated] = useState<string[] | null>(null);
   return {
@@ -24,6 +27,7 @@ function useCancellableIds(loaded: string[]) {
     update({ cancellableIds }: RoundMemberOutcome) {
       if (cancellableIds) setUpdated(cancellableIds);
     },
+    reset: () => setUpdated(null),
   };
 }
 
@@ -88,20 +92,28 @@ export function useRoundLeave(roundId: string, onLeft?: () => void) {
 
 // 所有者のダイアログの、チームのメンバーと追加を取り消せる所有者の取得と、通信を要する操作。
 // 失敗は、新しい操作を始めるときと、ダイアログを閉じるとき(この部品がアンマウントされるとき)に消す。
+// 操作の後のラウンドの取り直しに失敗したら(`stale`)、再試行するまで、射手の表とラウンド共有の一覧を取得の失敗の表示にする。再試行は開いたときと同じ取得である。
 export function useRoundMembers(roundId: string) {
   const { members, whenOnline } = useRoundProcedures();
-  const { view, retry } = useFetchResult(
-    () => members.load(roundId),
-    whenOnline,
-  );
+  const fetched = useFetchResult(() => members.load(roundId), whenOnline);
+  const [stale, setStale] = useState(false);
+  const view = stale ? FETCH_ERROR : fetched.view;
   const cancellable = useCancellableIds(
     view.status === "ok" ? view.data.cancellableIds : [],
   );
-  const { run, ...operation } = useMemberOperation(cancellable.update);
+  const { run, ...operation } = useMemberOperation((outcome) => {
+    cancellable.update(outcome);
+    if (isRefreshFailed(outcome)) setStale(true);
+  });
 
   return {
     view,
-    retry,
+    stale,
+    retry: () => {
+      setStale(false);
+      cancellable.reset();
+      fetched.retry();
+    },
     ...operation,
     cancellableIds: cancellable.ids,
     addOwner: (userId: string) =>

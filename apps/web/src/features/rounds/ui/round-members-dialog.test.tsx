@@ -538,6 +538,71 @@ describe("RoundMembersDialog", () => {
     });
   });
 
+  describe("操作の後の取り直しの失敗", () => {
+    const refreshFailed: RoundMemberOutcome = {
+      write: { status: "ok", data: { applied: true } },
+      refresh: { status: "error" },
+    };
+
+    it("番号の変更の後に取り直せなければ、射手の表を読み込みの失敗と再試行にし、再試行で取得し直して表に戻す", async () => {
+      // Given
+      const user = userEvent.setup();
+      const procedures = proceduresWith();
+      procedures.members.setNumber.mockResolvedValue(refreshFailed);
+      renderDialog(procedures);
+      await choose(user, 2, t("membersUnassigned"));
+      expect(
+        await screen.findByText(sharedText("fetchFailed")),
+      ).toBeInTheDocument();
+      expect(screen.queryByTestId("shooter-slot-select-1")).toBeNull();
+      expect(
+        screen.queryByText(t("membersFailure.setNumberFailed")),
+      ).not.toBeInTheDocument();
+
+      // When
+      await user.click(
+        screen.getByRole("button", { name: sharedText("fetchRetry") }),
+      );
+
+      // Then
+      expect(slotSelect(1)).toBeInTheDocument();
+      await waitFor(() =>
+        expect(procedures.members.load).toHaveBeenCalledTimes(2),
+      );
+    });
+
+    it("共有の後に取り直せなければ、ラウンド共有の一覧を読み込みの失敗と再試行にし、再試行で取得し直した一覧に戻す", async () => {
+      // Given
+      const user = userEvent.setup();
+      const procedures = proceduresWith();
+      procedures.members.addOwner.mockResolvedValue({
+        ...refreshFailed,
+        cancellableIds: ["user-4"],
+      });
+      renderDialog(procedures);
+      await openShare(user);
+      await user.click(shareButton("田中"));
+      const shareDialog = screen.getByTestId("round-share-dialog");
+      expect(
+        await within(shareDialog).findByText(sharedText("fetchFailed")),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(t("membersFailure.addOwnerFailed")),
+      ).not.toBeInTheDocument();
+
+      // When
+      await user.click(
+        within(shareDialog).getByRole("button", {
+          name: sharedText("fetchRetry"),
+        }),
+      );
+
+      // Then
+      expect(await screen.findByTestId("member-list")).toBeInTheDocument();
+      expect(procedures.members.load).toHaveBeenCalledTimes(2);
+    });
+  });
+
   describe("失敗", () => {
     const failedWrite: RoundMemberOutcome = {
       write: { status: "error" },

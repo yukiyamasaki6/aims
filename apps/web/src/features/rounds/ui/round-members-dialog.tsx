@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { type ReactNode, useState } from "react";
+import { FetchState } from "@/components/fetch-state";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { RoundOwner } from "../domain/scorecard-types";
@@ -59,11 +60,19 @@ function RoundMembersBody({ roundId, owners }: RoundMembersProps) {
     <div className="flex flex-col gap-2">
       <div className={REGISTER_CLASS}>
         <DialogTitle className="sr-only">{t("membersTitle")}</DialogTitle>
-        <ShooterBoard
-          model={model}
-          owners={owners}
-          onAdd={() => changeSharing(true)}
-        />
+        {model.stale ? (
+          <FetchState
+            view={{ status: "error" }}
+            onRetry={model.retry}
+            loading={null}
+          />
+        ) : (
+          <ShooterBoard
+            model={model}
+            owners={owners}
+            onAdd={() => changeSharing(true)}
+          />
+        )}
       </div>
       {/* 失敗は、一番上にあるダイアログに重ねて示す。 */}
       {!sharing && <MembersFailure model={model} />}

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { FetchResult } from "./fetch-status";
 import type { HistoryPeople } from "./history-people";
 import {
+  isRefreshFailed,
   type RoundMemberFailure,
   type RoundMemberOperation,
   type RoundMemberOutcome,
@@ -144,21 +145,6 @@ describe("roundMemberFailureOf", () => {
       expect(kinds).toEqual(Array(3).fill(`${operation}Failed`));
     });
 
-    it("応答の後の取り直しが通信できない・失敗なら、効かなかった理由より先に、通信できないこと・その操作の失敗を示す", () => {
-      // Given
-
-      // When
-      const kinds = [offline, failed].map((refresh) =>
-        roundMemberFailureOf(operation, {
-          write: rejected("MISSING"),
-          refresh,
-        }),
-      );
-
-      // Then
-      expect(kinds).toEqual(["offline", `${operation}Failed`]);
-    });
-
     it("MISSINGで画面が残れば、未送信のラウンドであることを示し、取り直しの「見つからない」は失敗にしない", () => {
       // Given
 
@@ -206,6 +192,52 @@ describe("roundMemberFailureOf", () => {
 
     // Then
     expect(kind).toBe(expected);
+  });
+
+  it("抜けるの後の取り直しが通信できない・失敗なら、効かなかった理由より先に、通信できないこと・抜けるの失敗を示す", () => {
+    // Given
+
+    // When
+    const kinds = [offline, failed].map((refresh) =>
+      roundMemberFailureOf("leave", { write: rejected("MISSING"), refresh }),
+    );
+
+    // Then
+    expect(kinds).toEqual(["offline", "leaveFailed"]);
+  });
+
+  it.each<RoundMemberOperation>(["addOwner", "cancelAddition", "setNumber"])(
+    "%sの後の取り直しが通信できない・失敗なら、操作の失敗は示さず、取り直しの失敗とする",
+    (operation) => {
+      // Given
+
+      // When
+      const results = [offline, failed].map((refresh) => {
+        const outcome = { write: applied, refresh };
+        return [
+          roundMemberFailureOf(operation, outcome),
+          isRefreshFailed(outcome),
+        ];
+      });
+
+      // Then
+      expect(results).toEqual([
+        [null, true],
+        [null, true],
+      ]);
+    },
+  );
+
+  it("取り直しの成功・「見つからない」・取り直していないことは、取り直しの失敗にしない", () => {
+    // Given
+
+    // When
+    const results = [refreshed, { status: "not-found" } as const, null].map(
+      (refresh) => isRefreshFailed({ write: applied, refresh }),
+    );
+
+    // Then
+    expect(results).toEqual([false, false, false]);
   });
 
   it.each<RoundMemberOperation>(["setNumber", "leave"])(
