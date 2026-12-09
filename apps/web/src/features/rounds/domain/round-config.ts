@@ -37,7 +37,7 @@ export function validateRoundConfig(
   return { type: "valid", config: draft };
 }
 
-// 保存した値と表示中の値の差分を、操作として返す。差分が無ければ操作を積まない。
+// 設定のダイアログで保存した値と表示中の値の差分を、操作として返す。差分が無ければ操作を積まない。名前はダイアログで変えないため比べない。
 export function buildRoundUpdatedOperation(
   roundId: string,
   saved: RoundConfig,
@@ -45,7 +45,6 @@ export function buildRoundUpdatedOperation(
   eventId: string,
 ): SyncOperation | null {
   const changes: RoundChanges = {};
-  if (config.name !== saved.name) changes.name = config.name;
   if (config.roundDate !== saved.roundDate) {
     changes.roundDate = config.roundDate;
   }

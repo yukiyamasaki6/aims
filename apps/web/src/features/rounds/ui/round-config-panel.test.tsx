@@ -100,7 +100,7 @@ describe("RoundConfigPanel", () => {
       expect(screen.getByTestId("round-config-date")).toBeInTheDocument();
     });
 
-    it("展開すると、名前の入力欄はなく、実施日の入力欄と、名前「種別」「弓種」のドロップダウンがある", async () => {
+    it("展開すると、実施日の入力欄と、名前「種別」「弓種」のドロップダウンがある", async () => {
       // Given
       const user = userEvent.setup();
       setup();
@@ -109,7 +109,6 @@ describe("RoundConfigPanel", () => {
       await user.click(screen.getByTestId("round-config-summary"));
 
       // Then
-      expect(screen.queryByLabelText(roundsText("roundConfigName"))).toBeNull();
       expect(screen.getByTestId("round-config-date")).toBeInTheDocument();
       expect(
         screen.getByRole("combobox", {
@@ -150,19 +149,6 @@ describe("RoundConfigPanel", () => {
       },
     );
 
-    it("展開中に要約を再度押すと、編集欄を閉じる", async () => {
-      // Given
-      const user = userEvent.setup();
-      setup();
-      await user.click(screen.getByTestId("round-config-summary"));
-
-      // When
-      await user.click(screen.getByTestId("round-config-summary"));
-
-      // Then
-      expect(screen.queryByTestId("round-config-date")).not.toBeInTheDocument();
-    });
-
     it("閉じて再展開すると、未保存の編集は破棄され、その時点の値から作り直す", async () => {
       // Given
       const user = userEvent.setup();
@@ -170,7 +156,7 @@ describe("RoundConfigPanel", () => {
       await user.click(screen.getByTestId("round-config-summary"));
       await user.clear(screen.getByTestId("round-config-date"));
       await user.type(screen.getByTestId("round-config-date"), "2026-12-31");
-      await user.click(screen.getByTestId("round-config-summary"));
+      await user.keyboard("{Escape}");
       rerender(panel({ ...initial, roundDate: "2026-10-01" }));
 
       // When

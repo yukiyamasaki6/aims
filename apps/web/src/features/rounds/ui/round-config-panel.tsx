@@ -31,16 +31,14 @@ function RequiredMark() {
   );
 }
 
-// 設定の要約行の文字列。実施日、種別、弓種のうち、空でないものを並べる(名前はヘッダーに出す)。
+// 設定の要約行の文字列。実施日、種別、弓種を並べる(名前はヘッダーに出す)。
 function useSummaryText(config: RoundConfig): string {
   const { formatLabel, bowTypeLabel } = useOptionLabels();
   return [
     config.roundDate,
     formatLabel(config.format),
     bowTypeLabel(config.bowType),
-  ]
-    .filter((part) => part !== "")
-    .join(" / ");
+  ].join(" / ");
 }
 
 // 要約を載せるカードの枠。
@@ -80,42 +78,8 @@ export function RoundConfigPanel({
   hasUnmarkedDistances: boolean;
   enqueue: (operation: SyncOperation) => void;
 }) {
-  const { ids } = useRoundProcedures();
   const summary = useSummaryText(initial);
   const [expanded, setExpanded] = useState(defaultExpanded);
-  // 下書きと起点(開いたときの値)は、開いたときに作り、閉じるまで`initial`の変化で書き換えない。
-  const [origin, setOrigin] = useState(initial);
-  const [draft, setDraft] = useState(initial);
-  const [fieldErrors, setFieldErrors] = useState<RoundConfigErrors>({});
-
-  function toggleExpanded() {
-    if (!expanded) {
-      setOrigin(initial);
-      setDraft(initial);
-      setFieldErrors({});
-    }
-    setExpanded((v) => !v);
-  }
-
-  function handleSave() {
-    const validation = validateRoundConfig(draft, hasUnmarkedDistances);
-    if (validation.type === "invalid") {
-      setFieldErrors(validation.errors);
-      return;
-    }
-    setFieldErrors({});
-
-    const { config } = validation;
-    const operation = buildRoundUpdatedOperation(
-      roundId,
-      origin,
-      config,
-      ids.next(),
-    );
-    setExpanded(false);
-    // 変えた項目が無ければ、操作を積まない。
-    if (operation) enqueue(operation);
-  }
 
   return (
     <>
@@ -123,7 +87,7 @@ export function RoundConfigPanel({
         <button
           type="button"
           data-testid="round-config-summary"
-          onClick={toggleExpanded}
+          onClick={() => setExpanded(true)}
           className="flex w-full items-center justify-between gap-2 rounded-t-xl p-3 text-left text-sm"
         >
           <span className="truncate">{summary}</span>
@@ -131,22 +95,64 @@ export function RoundConfigPanel({
         </button>
       </SummaryCard>
 
-      <Dialog
-        open={expanded}
-        onOpenChange={(open) => {
-          if (!open) setExpanded(false);
-        }}
-      >
+      <Dialog open={expanded} onOpenChange={setExpanded}>
         <DialogContent>
-          <RoundConfigFields
-            draft={draft}
-            setDraft={setDraft}
-            fieldErrors={fieldErrors}
-            onSave={handleSave}
+          <RoundConfigForm
+            roundId={roundId}
+            initial={initial}
+            hasUnmarkedDistances={hasUnmarkedDistances}
+            enqueue={enqueue}
+            onClose={() => setExpanded(false)}
           />
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+// 設定の編集欄。ダイアログを開くたびに作られ、下書きと起点(開いたときの値)を、閉じるまで`initial`の変化で書き換えない。
+function RoundConfigForm({
+  roundId,
+  initial,
+  hasUnmarkedDistances,
+  enqueue,
+  onClose,
+}: {
+  roundId: string;
+  initial: RoundConfig;
+  hasUnmarkedDistances: boolean;
+  enqueue: (operation: SyncOperation) => void;
+  onClose: () => void;
+}) {
+  const { ids } = useRoundProcedures();
+  const [origin] = useState(initial);
+  const [draft, setDraft] = useState(initial);
+  const [fieldErrors, setFieldErrors] = useState<RoundConfigErrors>({});
+
+  function handleSave() {
+    const validation = validateRoundConfig(draft, hasUnmarkedDistances);
+    if (validation.type === "invalid") {
+      setFieldErrors(validation.errors);
+      return;
+    }
+    const operation = buildRoundUpdatedOperation(
+      roundId,
+      origin,
+      validation.config,
+      ids.next(),
+    );
+    onClose();
+    // 変えた項目が無ければ、操作を積まない。
+    if (operation) enqueue(operation);
+  }
+
+  return (
+    <RoundConfigFields
+      draft={draft}
+      setDraft={setDraft}
+      fieldErrors={fieldErrors}
+      onSave={handleSave}
+    />
   );
 }
 

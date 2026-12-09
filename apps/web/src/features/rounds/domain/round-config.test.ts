@@ -152,7 +152,7 @@ describe("buildRoundUpdatedOperation", () => {
     // Given
     // When
     const saved = validDraft;
-    const config = { ...validDraft, name: "夜練", format: "indoor" };
+    const config = { ...validDraft, format: "indoor" };
     const operation = buildRoundUpdatedOperation(
       "round-1",
       saved,
@@ -165,7 +165,7 @@ describe("buildRoundUpdatedOperation", () => {
       type: "round.updated",
       eventId: "event-1",
       roundId: "round-1",
-      changes: { name: "夜練", format: "indoor" },
+      changes: { format: "indoor" },
     });
   });
 

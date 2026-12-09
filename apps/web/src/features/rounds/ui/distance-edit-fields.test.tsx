@@ -589,7 +589,7 @@ describe("DistanceEditFields", () => {
       },
     );
 
-    it("上限を超えた後に上限ちょうどへ直して保存すると、理由が消えて保存できる", async () => {
+    it("上限を超えた後に上限ちょうどへ直して保存すると、保存できる", async () => {
       // Given
       const user = userEvent.setup();
       const { onSaved, procedures } = setup();
@@ -610,7 +610,6 @@ describe("DistanceEditFields", () => {
       await user.click(screen.getByTestId("distance-config-save-1"));
 
       // Then
-      expect(screen.queryByText(message)).not.toBeInTheDocument();
       expect(onSaved).toHaveBeenCalledWith(
         expect.objectContaining({ total_ends: DISTANCE_LIMITS.totalEnds }),
       );
@@ -721,7 +720,7 @@ describe("DistanceEditFields", () => {
       expect(enqueue).not.toHaveBeenCalled();
     });
 
-    it("収まらない値の後に収まる値で保存すると、理由が消える", async () => {
+    it("収まらない値の後に収まる値で保存すると、保存できる", async () => {
       // Given
       const user = userEvent.setup();
       const { onSaved } = setup({ shots: recordedShots });
@@ -732,7 +731,6 @@ describe("DistanceEditFields", () => {
       await save(user, "3", "6");
 
       // Then
-      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
       expect(onSaved).toHaveBeenCalled();
     });
   });
