@@ -444,6 +444,26 @@ describe("DistanceEditFields", () => {
         expect(onSaved).not.toHaveBeenCalled();
         expect(enqueue).not.toHaveBeenCalled();
       });
+
+      it("同じ文言の誤りを2つの欄に出した後、片方を直して確定すると、残る欄の1行だけを出す", async () => {
+        // Given
+        const user = userEvent.setup();
+        const error = vi.spyOn(console, "error");
+        setup();
+        await user.clear(screen.getByTestId("distance-config-arrows-1"));
+        await user.clear(screen.getByTestId("distance-config-total-ends-1"));
+        await user.click(screen.getByTestId("distance-config-save-1"));
+        const text = roundsText("distanceConfigError.notPositiveInteger");
+        expect(screen.getAllByText(text)).toHaveLength(2);
+
+        // When
+        await user.type(screen.getByTestId("distance-config-arrows-1"), "3");
+        await user.click(screen.getByTestId("distance-config-save-1"));
+
+        // Then
+        expect(screen.getAllByText(text)).toHaveLength(1);
+        expect(error).not.toHaveBeenCalled();
+      });
     });
   });
 

@@ -55,14 +55,15 @@ function NumberField({
   );
 }
 
-// 横に並べる欄の行。誤りの文言は、行の下に幅いっぱいで出す。
+// 横に並べる欄の行。誤りの文言は、欄の順に、行の下に幅いっぱいで出す。2つの欄が同じ文言でも、欄ごとに1行ずつ出す。
 function FieldRow({
   columns,
   errors,
   children,
 }: {
   columns: 1 | 2;
-  errors: readonly (string | undefined)[];
+  // 欄の名前と、その欄の誤りの文言。
+  errors: readonly (readonly [string, string | undefined])[];
   children: ReactNode;
 }) {
   return (
@@ -71,9 +72,9 @@ function FieldRow({
         {children}
       </div>
       {errors.map(
-        (error) =>
+        ([field, error]) =>
           error && (
-            <p key={error} className="text-destructive text-sm">
+            <p key={field} className="text-destructive text-sm">
               {error}
             </p>
           ),
@@ -182,7 +183,9 @@ function DistanceRow({
   return (
     <FieldRow
       columns={isField ? 2 : 1}
-      errors={[errorText(fieldErrors.distance, DISTANCE_LIMITS.distance)]}
+      errors={[
+        ["distance", errorText(fieldErrors.distance, DISTANCE_LIMITS.distance)],
+      ]}
     >
       {isField && (
         <MarkedSelect
@@ -215,8 +218,14 @@ function CountsRow({ distanceNumber, draft, setDraft, fieldErrors }: RowProps) {
       <FieldRow
         columns={2}
         errors={[
-          errorText(fieldErrors.arrowsPerEnd, DISTANCE_LIMITS.arrowsPerEnd),
-          errorText(fieldErrors.totalEnds, DISTANCE_LIMITS.totalEnds),
+          [
+            "arrowsPerEnd",
+            errorText(fieldErrors.arrowsPerEnd, DISTANCE_LIMITS.arrowsPerEnd),
+          ],
+          [
+            "totalEnds",
+            errorText(fieldErrors.totalEnds, DISTANCE_LIMITS.totalEnds),
+          ],
         ]}
       >
         <NumberField
