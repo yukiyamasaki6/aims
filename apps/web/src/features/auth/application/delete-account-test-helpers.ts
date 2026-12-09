@@ -59,8 +59,11 @@ export function createDeleteAccountHarness({
       async (): Promise<AccountDeletionResult> => ({ kind: "deleted" }),
     ),
   };
-  // 端末の記録の消去。
-  const eraser = { erase: vi.fn(async (_userId: string): Promise<void> => {}) };
+  // 端末の記録の消去。本番と同じく、記録の種類ごとに2つ渡す。
+  const eraser = {
+    erase: vi.fn(async (_userId: string): Promise<void> => {}),
+    eraseSecond: vi.fn(async (_userId: string): Promise<void> => {}),
+  };
   const clock = createManualClock();
   const connectivity = createFakeConnectivity(offline);
   const page = createFakePageNavigation({ here });
@@ -75,7 +78,7 @@ export function createDeleteAccountHarness({
   const deleteAccount = createDeleteAccount({
     authenticator,
     account,
-    erase: [eraser.erase],
+    erase: [eraser.erase, eraser.eraseSecond],
     session,
     clock,
     connectivity,
