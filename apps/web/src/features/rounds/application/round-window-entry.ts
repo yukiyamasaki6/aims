@@ -84,7 +84,6 @@ export function createRoundEntry(
   let loadFailure: FetchResult<never> | null = null;
   let loadAttempt = 0;
   let deletedAtStart = false;
-  let missingAtStart = false;
   // ラウンドの取得。`fetched`は取得を始めたか(購読の開始、確定、retryで偽に戻す)。
   let fetched = false;
   let roundRun = 0;
@@ -222,8 +221,6 @@ export function createRoundEntry(
       return;
     }
     const record = hub.record(roundId);
-    // 一度ベースが得られた後にnullになれば、開いた後に削除を知ったことになる。
-    if (record.base) missingAtStart = false;
     // 取得の規則は1つ。最初の判定で削除の操作がなく、取得を始めておらず、サーバーに無いのでなければ、取得を1回始める。
     // ベースがnull(見つからないと分かった)でも取り直す(後から読めるようになるため)。
     if (!deletedAtStart && !fetched && !isUnknownToServer(record)) startRound();
@@ -231,7 +228,6 @@ export function createRoundEntry(
     const opening = roundOpening({
       record: { base: record.base, operations: operationsOf(record) },
       deletedAtStart,
-      missingAtStart,
       savedFaces: saved,
       roundFetch,
       facesFetch,
@@ -259,12 +255,10 @@ export function createRoundEntry(
     if (loaded || stopped) return;
     loaded = true;
     loadFailure = null;
-    // 削除の操作と、ベースがnullかの判定は、この最初の1回だけに使う。
-    const first = hub.record(roundId);
+    // 削除の操作の判定は、この最初の1回だけに使う。
     deletedAtStart = hasRoundDeletion(
-      operationsOf(first).map((entry) => entry.operation),
+      operationsOf(hub.record(roundId)).map((entry) => entry.operation),
     );
-    missingAtStart = first.base === null;
     evaluate();
   }
 

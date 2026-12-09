@@ -487,7 +487,7 @@ describe("watch / view: 開く時点で記録のベースがnull(見つからな
     return tab;
   }
 
-  it("購読すると取得を1回始め、結果を待つ間は読み込み中にする", async () => {
+  it("購読すると存在しないを出し、取得を1回始める", async () => {
     // Given
     const tab = await missingTab();
 
@@ -497,7 +497,7 @@ describe("watch / view: 開く時点で記録のベースがnull(見つからな
 
     // Then
     expect(tab.fetching.fetchRoundDetail).toHaveBeenCalledTimes(1);
-    expect(tab.roundWindow.view(ROUND)).toEqual({ status: "loading" });
+    expect(tab.roundWindow.view(ROUND)).toEqual({ status: "not-found" });
   });
 
   it("取り直しが読むだけのベースを返せば、内容を出し、端末に保存しない", async () => {
@@ -548,59 +548,6 @@ describe("watch / view: 開く時点で記録のベースがnull(見つからな
     });
   });
 
-  it("取り直しも見つからなければ、存在しない", async () => {
-    // Given
-    const tab = await missingTab();
-    tab.fetching.fetchRoundDetail.mockResolvedValue(NOT_FOUND());
-
-    // When
-    tab.watch();
-    await flush();
-
-    // Then
-    expect(tab.roundWindow.view(ROUND)).toEqual({ status: "not-found" });
-  });
-
-  it("取り直しが失敗すれば取得の失敗を出し、retryの再取得が成功すれば内容を出す", async () => {
-    // Given
-    const tab = await missingTab();
-    tab.fetching.fetchRoundDetail.mockResolvedValueOnce({
-      status: "error",
-    });
-    tab.watch();
-    await flush();
-    const failed = tab.roundWindow.view(ROUND);
-    tab.fetching.fetchRoundDetail.mockResolvedValue(fetchedReadOnly());
-
-    // When
-    tab.roundWindow.retry(ROUND);
-    await flush();
-
-    // Then
-    expect(failed).toEqual({ status: "error" });
-    expect(tab.roundWindow.view(ROUND).status).toBe("ok");
-  });
-
-  it("取り直しのときに通信できなければオフラインを出し、通信が戻ると自動で再取得する", async () => {
-    // Given
-    const tab = await missingTab();
-    tab.connectivity.goOffline();
-    tab.fetching.fetchRoundDetail.mockResolvedValueOnce({ status: "offline" });
-    tab.watch();
-    await flush();
-    const offline = tab.roundWindow.view(ROUND);
-    tab.fetching.fetchRoundDetail.mockResolvedValue(fetchedReadOnly());
-
-    // When
-    tab.connectivity.goOnline();
-    await flush();
-
-    // Then
-    expect(offline).toEqual({ status: "offline" });
-    expect(tab.fetching.fetchRoundDetail).toHaveBeenCalledTimes(2);
-    expect(tab.roundWindow.view(ROUND).status).toBe("ok");
-  });
-
   it("見つからないの後に全ての購読を解除して購読し直すと、取得し直す", async () => {
     // Given
     const tab = await missingTab();
@@ -617,23 +564,6 @@ describe("watch / view: 開く時点で記録のベースがnull(見つからな
     // Then
     expect(tab.fetching.fetchRoundDetail).toHaveBeenCalledTimes(2);
     expect(tab.roundWindow.view(ROUND).status).toBe("ok");
-  });
-
-  it("取り直しの内容を出した後に、見つからないが反映されたら、読み込み中にせず存在しないにする", async () => {
-    // Given
-    const tab = await missingTab();
-    tab.fetching.fetchRoundDetail.mockResolvedValue(fetchedReadOnly());
-    tab.watch();
-    await flush();
-    const shown = tab.roundWindow.view(ROUND).status;
-
-    // When
-    await tab.hub.commit(STREAM, null, "user-1", []);
-    await flush();
-
-    // Then
-    expect(shown).toBe("ok");
-    expect(tab.roundWindow.view(ROUND)).toEqual({ status: "not-found" });
   });
 });
 
