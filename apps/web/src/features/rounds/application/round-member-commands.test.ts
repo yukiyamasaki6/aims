@@ -128,23 +128,21 @@ describe("createRoundMemberCommands", () => {
       expect(rig.gateway.cancellableOwnerIds).toHaveBeenCalledWith(ROUND);
     });
 
-    it("ラウンドの取り直しが通信できない・失敗・例外なら、取得の失敗を返し、「見つからない」なら取得は成功にする", async () => {
+    it("ラウンドの取り直しが通信できない・失敗なら、取得の失敗を返し、「見つからない」なら取得は成功にする", async () => {
       // Given
       const rig = setup();
       rig.refreshRound
         .mockResolvedValueOnce({ status: "offline" })
         .mockResolvedValueOnce(failedFetch)
-        .mockRejectedValueOnce(new Error("refresh"))
         .mockResolvedValueOnce({ status: "not-found" });
 
       // When
       const results = [];
-      for (let i = 0; i < 4; i++) results.push(await rig.commands.load(ROUND));
+      for (let i = 0; i < 3; i++) results.push(await rig.commands.load(ROUND));
 
       // Then
       expect(results.map((result) => result.status)).toEqual([
         "offline",
-        "error",
         "error",
         "ok",
       ]);
@@ -234,7 +232,7 @@ describe("createRoundMemberCommands", () => {
     it("取り直しが失敗すれば、追加を取り消せる所有者を取得し直さない", async () => {
       // Given
       const rig = setup();
-      rig.refreshRound.mockRejectedValue(new Error("refresh"));
+      rig.refreshRound.mockResolvedValue(failedFetch);
 
       // When
       const outcome = await run(rig.commands);

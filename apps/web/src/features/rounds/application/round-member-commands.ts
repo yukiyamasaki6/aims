@@ -1,7 +1,6 @@
 import type { PageNavigation } from "@/lib/page-navigation/contract/page-navigation";
 import type { ContentFetcher } from "@/shared/fetching/content-fetcher";
 import type { FetchResult, QueryOutcome } from "@/shared/fetching/fetch-result";
-import type { DetailResult } from "../domain/fetch-status";
 import type {
   RoundMemberOutcome,
   RoundMembersSource,
@@ -79,12 +78,6 @@ function hasUnsent(hub: Deps["hub"], roundId: string): boolean {
   return outboxOf(hub.record(roundId)).length > 0;
 }
 
-function refresh(deps: Deps, roundId: string): Promise<DetailResult<null>> {
-  return deps.refreshing
-    .refreshRound(roundId)
-    .catch(() => ({ status: "error" }));
-}
-
 // 通信できない場合を除き、失敗でも端末のベースを取り直し(時間切れでも効いた可能性がある)、完了を待って返す。
 async function refreshAfter(
   deps: Deps,
@@ -93,7 +86,10 @@ async function refreshAfter(
 ): Promise<RoundMemberOutcome> {
   return {
     write,
-    refresh: write.status === "offline" ? null : await refresh(deps, roundId),
+    refresh:
+      write.status === "offline"
+        ? null
+        : await deps.refreshing.refreshRound(roundId),
   };
 }
 
@@ -132,7 +128,7 @@ async function loadSource(
   const [people, ids, round] = await Promise.all([
     deps.fetching.fetchHistoryPeople(),
     fetchCancellableIds(deps, roundId),
-    refresh(deps, roundId),
+    deps.refreshing.refreshRound(roundId),
   ]);
   if (people.status !== "ok") return people;
   if (ids.status !== "ok") return ids;
@@ -161,7 +157,7 @@ async function leaveRound(
   }
   deps.historyPagesMemory.clear();
   onLeft();
-  void refresh(deps, roundId);
+  void deps.refreshing.refreshRound(roundId);
   return { write, refresh: null };
 }
 
