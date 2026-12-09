@@ -687,7 +687,7 @@ test("操作の照合の後に同じ作成が確定しても、距離の作成�
     await beginAs(first, userId);
     await beginAs(second, userId);
     const firstResult = await createDistanceOn(first, ids);
-    // 関数を変えずに、後の要求を操作の照合と距離IDの確認の間で待たせる。関数がその間で的の表を読むことに依る。
+    // 関数を変えずに、後の要求を操作の照合と履歴の追加の間で待たせる。関数がその間で的の表を読むことに依る。
     await blocker.client.query("begin");
     const lock = blocker.client.query(
       "lock table public.target_faces in access exclusive mode",
@@ -711,7 +711,7 @@ test("操作の照合の後に同じ作成が確定しても、距離の作成�
   });
 });
 
-// 同じラウンドの作成を、指定した接続から呼ぶ。関数が的の表を読む位置で待たせるため、距離を1つ持たせる。
+// 同じラウンドの作成を、指定した接続から呼ぶ。関数が的の表を読む位置で待たせられるよう、距離を1つ持たせる。
 function createRoundOn(
   session: DbSession,
   ids: {
@@ -742,6 +742,47 @@ function createRoundOn(
   return result;
 }
 
+// 作成したラウンドと、その作成の履歴・距離の件数。
+function roundCounts(roundId: string) {
+  return withLocalDb(async (client) => {
+    const { rows } = await client.query(
+      `select (select count(*)::int from public.rounds where id = $1) as rounds,
+              (select count(*)::int from public.round_events where round_id = $1) as events,
+              (select count(*)::int from public.distances where round_id = $1) as distances`,
+      [roundId],
+    );
+    return rows[0];
+  });
+}
+
+test("未確定の同じ作成と並行するラウンドの作成は、先の確定を待って記録した結果を返し、ラウンドと距離は1つになる", async () => {
+  const { userId } = await openOtherDevice(getSharedEmail());
+  const ids = {
+    eventId: randomUUID(),
+    roundId: randomUUID(),
+    distanceEventId: randomUUID(),
+    distanceId: randomUUID(),
+  };
+  const results = await withDbSessions(2, async ([first, second]) => {
+    await beginAs(first, userId);
+    await beginAs(second, userId);
+    const firstResult = await createRoundOn(first, ids);
+    const waiting = createRoundOn(second, ids);
+    await expectWaitingForLock(second);
+    await first.client.query("commit");
+    const secondResult = await waiting;
+    await second.client.query("commit");
+    return [firstResult, secondResult].map((r) => r.rows[0].result);
+  });
+
+  expect(results).toEqual([createdDistance, createdDistance]);
+  expect(await roundCounts(ids.roundId)).toEqual({
+    rounds: 1,
+    events: 1,
+    distances: 1,
+  });
+});
+
 test("操作の照合の後に同じ作成が確定しても、ラウンドの作成は拒否せず記録した結果を返し、ラウンドと距離は1つになる", async () => {
   const { userId } = await openOtherDevice(getSharedEmail());
   const ids = {
@@ -754,7 +795,7 @@ test("操作の照合の後に同じ作成が確定しても、ラウンドの�
     await beginAs(first, userId);
     await beginAs(second, userId);
     const firstResult = await createRoundOn(first, ids);
-    // 関数を変えずに、後の要求を操作の照合と作成済みの行の確認の間で待たせる。関数がその間で的の表を読むことに依る。
+    // 関数を変えずに、後の要求を操作の照合と履歴の追加の間で待たせる。関数がその間で的の表を読むことに依る。
     await blocker.client.query("begin");
     const lock = blocker.client.query(
       "lock table public.target_faces in access exclusive mode",
@@ -772,16 +813,11 @@ test("操作の照合の後に同じ作成が確定しても、ラウンドの�
   });
 
   expect(results).toEqual([createdDistance, createdDistance]);
-  const counts = await withLocalDb(async (client) => {
-    const { rows } = await client.query(
-      `select (select count(*)::int from public.rounds where id = $1) as rounds,
-              (select count(*)::int from public.round_events where round_id = $1) as events,
-              (select count(*)::int from public.distances where round_id = $1) as distances`,
-      [ids.roundId],
-    );
-    return rows[0];
+  expect(await roundCounts(ids.roundId)).toEqual({
+    rounds: 1,
+    events: 1,
+    distances: 1,
   });
-  expect(counts).toEqual({ rounds: 1, events: 1, distances: 1 });
 });
 
 // ラウンドを、名前の変更と矢の記録の前の時点へ戻す。バックアップからの書き戻しで、サーバーが端末の写しより古くなった状態にする。

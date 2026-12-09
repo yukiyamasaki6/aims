@@ -336,14 +336,9 @@ CREATE FUNCTION public.create_round(p_round_event_id uuid, p_id uuid, p_name tex
     SET search_path TO 'public'
     AS $$
 declare
-  v_round_id uuid := p_id;
   v_distance jsonb;
   v_event_type text;
   v_event_author uuid;
-  v_ids uuid[] := '{}';
-  v_event_ids uuid[] := '{}';
-  v_id uuid;
-  v_event_id uuid;
   v_target_face_id uuid;
   v_is_marked boolean;
   v_distance_value numeric;
@@ -393,9 +388,9 @@ begin
       raise exception 'distance_argument_invalid' using errcode = 'PT422';
     end if;
 
+    -- IDの形を確かめる。
     begin
-      v_event_id := (v_distance ->> 'distance_event_id')::uuid;
-      v_id := (v_distance ->> 'id')::uuid;
+      perform (v_distance ->> 'distance_event_id')::uuid, (v_distance ->> 'id')::uuid;
       v_target_face_id := (v_distance ->> 'target_face_id')::uuid;
     exception when invalid_text_representation then
       raise exception 'distance_argument_invalid' using errcode = 'PT422';
@@ -426,48 +421,27 @@ begin
     if not exists (select 1 from target_faces where id = v_target_face_id) then
       raise exception 'target_face_missing' using errcode = 'PT422';
     end if;
-    if v_id = any (v_ids) or v_event_id = any (v_event_ids) then
-      raise exception 'distance_id_duplicated' using errcode = 'PT422';
-    end if;
-    v_ids := v_ids || v_id;
-    v_event_ids := v_event_ids || v_event_id;
   end loop;
 
-  -- 同じ作成の要求は並行しうる。冒頭の照合の後に同じ作成が確定していれば、作成済みの行を見つけたときに、拒否せず記録した結果を返す。
-  if exists (select 1 from distances where id = any (v_ids))
-    or exists (select 1 from distance_events where event_id = any (v_event_ids))
-    or exists (select 1 from rounds where id = p_id) then
-    perform 1 from round_events
-    where event_id = p_round_event_id and type = 'CREATED' and author_id = auth.uid();
-    if found then
-      return jsonb_build_object('applied', true, 'reason', null::text);
-    end if;
-    if exists (select 1 from distances where id = any (v_ids)) then
-      raise exception 'distance_id_taken' using errcode = 'PT422';
-    end if;
-    if exists (select 1 from distance_events where event_id = any (v_event_ids)) then
-      raise exception 'distance_event_id_taken' using errcode = 'PT422';
-    end if;
-    raise exception 'round_id_taken' using errcode = 'PT422';
-  end if;
-
   -- 記録。新しいラウンドと距離の行はロックしない。作成が確定するまで対象の行が無く、その対象へのほかの書き込みは走らない。
+  -- IDは端末が作成のたびに新しく作る。別の作成とIDが重なる要求は、一意の制約の違反で失敗する。
   insert into round_events (event_id, round_id, type, author_id, name, date, format, bow_type)
-  values (p_round_event_id, v_round_id, 'CREATED', auth.uid(), p_name, p_date, p_format, p_bow_type)
+  values (p_round_event_id, p_id, 'CREATED', auth.uid(), p_name, p_date, p_format, p_bow_type)
   on conflict (event_id) do nothing;
 
+  -- 同じ作成の要求は並行しうる。先の要求が未確定なら上の追加は確定を待ち、確定した場合は追加せず、記録した結果を返す。
   if not found then
     return jsonb_build_object('applied', true, 'reason', null::text);
   end if;
 
   insert into rounds (id, name, date, format, bow_type)
-  values (v_round_id, p_name, p_date, p_format, p_bow_type);
+  values (p_id, p_name, p_date, p_format, p_bow_type);
 
   insert into round_owners (round_id, user_id, shooter_number)
-  values (v_round_id, auth.uid(), 1);
+  values (p_id, auth.uid(), 1);
 
   insert into round_owner_events (round_id, user_id, author_id, type, shooter_number)
-  values (v_round_id, auth.uid(), auth.uid(), 'ADDED', 1);
+  values (p_id, auth.uid(), auth.uid(), 'ADDED', 1);
 
   for v_distance in select * from jsonb_array_elements(p_distances)
   loop
@@ -476,7 +450,7 @@ begin
       position_key, distance, is_marked, total_ends, arrows_per_end, target_face_id
     )
     values (
-      (v_distance ->> 'distance_event_id')::uuid, v_round_id, (v_distance ->> 'id')::uuid, 'CREATED', auth.uid(),
+      (v_distance ->> 'distance_event_id')::uuid, p_id, (v_distance ->> 'id')::uuid, 'CREATED', auth.uid(),
       v_distance ->> 'position_key', (v_distance ->> 'distance')::bigint, (v_distance ->> 'is_marked')::boolean,
       (v_distance ->> 'total_ends')::bigint, (v_distance ->> 'arrows_per_end')::bigint, (v_distance ->> 'target_face_id')::uuid
     );
@@ -485,7 +459,7 @@ begin
       id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked
     )
     values (
-      (v_distance ->> 'id')::uuid, v_round_id, v_distance ->> 'position_key', (v_distance ->> 'distance')::bigint,
+      (v_distance ->> 'id')::uuid, p_id, v_distance ->> 'position_key', (v_distance ->> 'distance')::bigint,
       (v_distance ->> 'total_ends')::bigint, (v_distance ->> 'arrows_per_end')::bigint,
       (v_distance ->> 'target_face_id')::uuid, (v_distance ->> 'is_marked')::boolean
     );
@@ -541,14 +515,6 @@ begin
   if not exists (select 1 from target_faces where id = p_target_face_id) then
     raise exception 'target_face_missing' using errcode = 'PT422';
   end if;
-  -- 親のロックはFOR SHAREで、同じ操作の要求は並行する。上の照合の後に同じ操作が確定していれば、拒否せず記録した結果を返す。
-  if exists (select 1 from distances where id = p_id) then
-    perform 1 from distance_events where event_id = p_distance_event_id;
-    if found then
-      return jsonb_build_object('applied', true, 'reason', null::text);
-    end if;
-    raise exception 'distance_id_taken' using errcode = 'PT422';
-  end if;
 
   -- 規則の判定
   if v_round_disabled_at is not null then
@@ -568,7 +534,8 @@ begin
   )
   on conflict (event_id) do nothing;
 
-  -- 同じ操作の要求が未確定なら上の追加は確定を待ち、確定した場合は追加せず、記録した結果を返す。
+  -- 親のロックはFOR SHAREで、同じ操作の要求は並行しうる。先の要求が未確定なら上の追加は確定を待ち、確定した場合は追加せず、記録した結果を返す。
+  -- 別の距離とIDが重なる要求は、一意の制約の違反で失敗する。
   if not found then
     return jsonb_build_object('applied', true, 'reason', null::text);
   end if;
