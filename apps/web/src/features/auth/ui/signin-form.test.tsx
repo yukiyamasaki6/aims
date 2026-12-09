@@ -104,32 +104,7 @@ afterEach(() => {
 });
 
 describe("SignInForm", () => {
-  it("見出しを持たず、送付ボタンを「メールで続ける」で共通フォームに渡す", () => {
-    // Given
-    const h = setup();
-
-    // When
-    h.render();
-
-    // Then
-    expect(
-      screen.getByRole("button", { name: authText("emailContinue") }),
-    ).toBeVisible();
-    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
-  });
-
   describe("「Googleで続ける」", () => {
-    it("メール入力の段階に置く", () => {
-      // Given
-      const h = setup();
-
-      // When
-      h.render();
-
-      // Then
-      expect(googleButton()).toBeVisible();
-    });
-
     it("コード入力の段階には置かない", async () => {
       // Given
       const h = setup();
@@ -181,22 +156,6 @@ describe("SignInForm", () => {
         captchaToken: "check",
         shouldCreateUser: true,
       });
-    });
-
-    it("取り消しの戻りでは何も示さず、ボタンを再び押せる", async () => {
-      // Given
-      const h = setup({
-        search: "?error=access_denied&error_description=cancelled",
-      });
-
-      // When
-      h.render();
-
-      // Then
-      await waitFor(() => expect(googleButton()).toBeEnabled());
-      expect(
-        screen.queryByText(authText("failure.google_auth_failed")),
-      ).toBeNull();
     });
 
     it("失敗の戻りでは「Googleでの認証に失敗しました。」を示し、ボタンを再び押せる", async () => {

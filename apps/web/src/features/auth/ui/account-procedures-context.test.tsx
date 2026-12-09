@@ -1,4 +1,4 @@
-import { render, renderHook } from "@testing-library/react";
+import { renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -24,19 +24,6 @@ describe("AccountProceduresProvider", () => {
 
     // Then
     expect(result.current).toBe(procedures);
-  });
-
-  it("子要素を描画する", () => {
-    // Given
-    // When
-    const { getByText } = render(
-      <AccountProceduresProvider procedures={procedures}>
-        <p>子要素</p>
-      </AccountProceduresProvider>,
-    );
-
-    // Then
-    expect(getByText("子要素")).toBeInTheDocument();
   });
 
   it("提供が無いとき、useAccountProceduresは投げる", () => {

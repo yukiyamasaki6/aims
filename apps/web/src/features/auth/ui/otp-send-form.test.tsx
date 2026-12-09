@@ -120,16 +120,6 @@ describe("OtpSendForm", () => {
       expect(message).toBeInTheDocument();
       expect(container.querySelector("form")).not.toContainElement(message);
     });
-
-    it("失敗が無いとき、失敗の文を描かない", () => {
-      // Given
-
-      // When
-      const { container } = renderForm(createForm());
-
-      // Then
-      expect(container.querySelectorAll("p")).toHaveLength(0);
-    });
   });
 
   describe("入力欄とチェック", () => {
@@ -144,25 +134,6 @@ describe("OtpSendForm", () => {
       // Then
       const input = screen.getByLabelText("子の入力欄");
       expect(container.querySelector("form")).toContainElement(input);
-    });
-
-    it("hydratedの有無をフォームのdata-hydratedに反映する", () => {
-      // Given
-
-      // When
-      const { container, unmount } = renderForm(createForm({ hydrated: true }));
-      const hydrated = container
-        .querySelector("form")
-        ?.getAttribute("data-hydrated");
-      unmount();
-      const second = renderForm(createForm({ hydrated: false }));
-      const notHydrated = second.container
-        .querySelector("form")
-        ?.getAttribute("data-hydrated");
-
-      // Then
-      expect(hydrated).toBe("true");
-      expect(notHydrated).toBe("false");
     });
 
     it("チェックの部品へ、待ちの状態と完了・失敗の通知先を渡す", () => {

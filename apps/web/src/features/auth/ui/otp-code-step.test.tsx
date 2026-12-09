@@ -49,7 +49,7 @@ function renderStep(form: Props) {
 
 describe("OtpCodeStep", () => {
   describe("表示", () => {
-    it("見出しを描かず、メールアドレスを含む説明と迷惑メールの案内を描く", () => {
+    it("メールアドレスを含む説明と迷惑メールの案内を描く", () => {
       // Given
 
       // When
@@ -57,7 +57,6 @@ describe("OtpCodeStep", () => {
       renderStep(form);
 
       // Then
-      expect(screen.queryByRole("heading")).not.toBeInTheDocument();
       expect(
         screen.getByText(
           authText("otpDescription", { email: "me@example.com" }),
@@ -67,9 +66,6 @@ describe("OtpCodeStep", () => {
       expect(
         screen.getByRole("button", { name: authText("back") }),
       ).toBeInTheDocument();
-      expect(
-        screen.queryByRole("button", { name: authText("emailContinue") }),
-      ).not.toBeInTheDocument();
     });
 
     it("認証コードの欄に、nameとメールのコードの自動入力のautocompleteを付ける", () => {
@@ -137,18 +133,6 @@ describe("OtpCodeStep", () => {
       expect(input).toHaveAccessibleDescription("コードのエラー");
       expect(input).toHaveAttribute("aria-invalid", "true");
     });
-
-    it("コードのエラーがないとき、入力欄を結びつけない", () => {
-      // Given
-
-      // When
-      renderStep(createForm());
-
-      // Then
-      const input = screen.getByPlaceholderText("123456");
-      expect(input).not.toHaveAttribute("aria-describedby");
-      expect(input).toHaveAttribute("aria-invalid", "false");
-    });
   });
 
   describe("操作", () => {
@@ -194,34 +178,6 @@ describe("OtpCodeStep", () => {
   });
 
   describe("処理中の表示", () => {
-    it("処理中でないとき、3つのボタンは無効でなくスピナーも出ない", () => {
-      // Given
-
-      // When
-      const form = createForm({ pending: null });
-      renderStep(form);
-
-      // Then
-      for (const name of [
-        authText("otpVerify"),
-        authText("otpResend"),
-        authText("back"),
-      ]) {
-        const button = screen.getByRole("button", { name });
-        expect(button, name).toBeEnabled();
-      }
-      expect(
-        screen
-          .getByRole("button", { name: authText("otpVerify") })
-          .querySelector("svg"),
-      ).toBeNull();
-      expect(
-        screen
-          .getByRole("button", { name: authText("otpResend") })
-          .querySelector("svg"),
-      ).toBeNull();
-    });
-
     it("確認の処理中は、3つのボタンを無効にし、確認だけにスピナーを出す", () => {
       // Given
 

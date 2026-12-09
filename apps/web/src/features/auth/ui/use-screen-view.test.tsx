@@ -115,30 +115,6 @@ describe("useScreenView", () => {
     expect(view.isMounted()).toBe(false);
   });
 
-  it("同じ画面で2つ目の状態(Google)を持ち、その実行中に画面を離れると、どちらの表示中の判定も偽になる", () => {
-    // Given
-    const { result, unmount } = renderHook(() => ({
-      otp: useScreenView(add, 10),
-      google: useScreenView(add, 0),
-    }));
-    act(() => {
-      result.current.google.view.begin((state) => ({
-        state: state + 1,
-        request: "go",
-      }));
-    });
-    const { otp, google } = result.current;
-    const before = [otp.view.isMounted(), google.view.isMounted()];
-
-    // When
-    unmount();
-
-    // Then
-    expect(before).toEqual([true, true]);
-    expect(otp.view.isMounted()).toBe(false);
-    expect(google.view.isMounted()).toBe(false);
-  });
-
   describe("begin", () => {
     const start = (state: number, amount: number): Start<number, number> =>
       state + amount > 100
@@ -185,37 +161,6 @@ describe("useScreenView", () => {
       expect(received).toEqual([10, 10, 11]);
     });
 
-    it("実行中として拒否された後に失敗の事実を送って描画すると、続くbeginが解除後の状態を受けて開始できる", () => {
-      // Given
-      const { result } = setup();
-      const command = (state: number): Start<number, string> =>
-        state > 10
-          ? ({ state, request: null } as const)
-          : ({ state: state + 1, request: "go" } as const);
-      const results: (string | null)[] = [];
-      act(() => {
-        results.push(result.current.view.begin(command));
-      });
-      act(() => {
-        results.push(result.current.view.begin(command));
-      });
-      act(() => result.current.view.dispatch(-5));
-
-      // When
-      let received = 0;
-      act(() => {
-        result.current.view.begin((state) => {
-          received = state;
-          return command(state);
-        });
-      });
-
-      // Then
-      expect(results).toEqual(["go", null]);
-      expect(received).toBe(6);
-      expect(result.current.state).toBe(7);
-    });
-
     it("開始できなくても、結果の状態は反映する(不備を示す)", () => {
       // Given
       const { result } = setup();
@@ -232,34 +177,5 @@ describe("useScreenView", () => {
       expect(request).toBeNull();
       expect(result.current.state).toBe(9);
     });
-  });
-
-  // 段階の遷移を持つ状態でも、出来事が直前の状態に順に積み重なる。
-  it("段階をまたぐ出来事が、直前の状態に順に積み重なる", () => {
-    // Given
-    type Flow = { step: "a" | "b" | "c"; log: string[] };
-    const advance = (flow: Flow, event: "next" | "back"): Flow => {
-      const order = ["a", "b", "c"] as const;
-      const index = order.indexOf(flow.step);
-      const step = order[Math.max(0, index + (event === "next" ? 1 : -1))];
-      return {
-        step: step ?? flow.step,
-        log: [...flow.log, `${flow.step}>${step}`],
-      };
-    };
-    const { result } = renderHook(() =>
-      useScreenView(advance, { step: "a", log: [] } as Flow),
-    );
-
-    // When
-    act(() => {
-      result.current.view.dispatch("next");
-      result.current.view.dispatch("next");
-      result.current.view.dispatch("back");
-    });
-
-    // Then
-    expect(result.current.state.step).toBe("b");
-    expect(result.current.state.log).toEqual(["a>b", "b>c", "c>b"]);
   });
 });

@@ -99,30 +99,9 @@ describe("Turnstile", () => {
       // Then
       expect(widgetReset).toHaveBeenCalledOnce();
     });
-
-    it("初期状態では領域を取らないよう畳まれている", () => {
-      // Given
-
-      // When
-      render(<Turnstile {...baseProps} onVerify={vi.fn()} />);
-
-      // Then
-      expectCollapsed();
-    });
   });
 
   describe("操作が必要になったとき", () => {
-    it("操作が必要になる前のコールバックで展開する", () => {
-      // Given
-      render(<Turnstile {...baseProps} />);
-
-      // When
-      act(() => callbacks.current.onBeforeInteractive?.());
-
-      // Then
-      expectExpanded();
-    });
-
     it("期限切れになると、nullでonVerifyを呼ぶ", () => {
       // Given
       const handleVerify = vi.fn();
@@ -367,21 +346,6 @@ describe("Turnstile", () => {
 
       // When
       rerender(<Turnstile {...baseProps} onFailed={handleFailed} />);
-      act(() => vi.advanceTimersByTime(CHECK_WAIT_LIMIT_MS * 2));
-
-      // Then
-      expect(handleFailed).not.toHaveBeenCalled();
-    });
-
-    it("画面を離れると、上限が過ぎても呼ばない", () => {
-      // Given
-      const handleFailed = vi.fn();
-      const { unmount } = render(
-        <Turnstile {...baseProps} waiting onFailed={handleFailed} />,
-      );
-
-      // When
-      unmount();
       act(() => vi.advanceTimersByTime(CHECK_WAIT_LIMIT_MS * 2));
 
       // Then

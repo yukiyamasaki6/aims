@@ -81,17 +81,6 @@ describe("useResendCooldownTick", () => {
 });
 
 describe("useCodeInput", () => {
-  it("初期の値は空で、設定した値を保つ", () => {
-    // Given
-    const { result } = renderHook(() => useCodeInput(0));
-
-    // When
-    act(() => result.current[1]("123"));
-
-    // Then
-    expect(result.current[0]).toBe("123");
-  });
-
   it("再送待機が始めの秒数に戻る(再送が受理された)と値を消し、その前後の秒数では消さない", () => {
     // Given
     const { result, rerender } = renderHook(

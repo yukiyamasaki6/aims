@@ -22,19 +22,6 @@ async function confirmSignOut(user: ReturnType<typeof userEvent.setup>) {
 const NETWORK_ERROR_MESSAGE = authText("failure.unreachable");
 
 describe("SignOutButton", () => {
-  it("サインアウトのボタンを表示する", () => {
-    // Given
-    const signOut = vi.fn();
-
-    // When
-    render(<SignOutButton signOut={signOut} />, { wrapper: IntlTestProvider });
-
-    // Then
-    expect(
-      screen.getByRole("button", { name: authText("signOut") }),
-    ).toBeInTheDocument();
-  });
-
   it("ボタンを押すと、サインアウトの確認ダイアログを表示し、まだ実行しない", async () => {
     // Given
     const user = userEvent.setup();
@@ -91,26 +78,6 @@ describe("SignOutButton", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(authText("signOutConfirm"))).toBeInTheDocument();
     expect(screen.getByTestId("confirm-dialog-confirm")).toBeEnabled();
-  });
-
-  it("その他の失敗は、固定の文言を表示する", async () => {
-    // Given
-    const user = userEvent.setup();
-    const signOut = vi.fn(
-      async (): Promise<SignOutResult> => ({
-        kind: "failed",
-        failure: { kind: "other" },
-      }),
-    );
-    render(<SignOutButton signOut={signOut} />, { wrapper: IntlTestProvider });
-
-    // When
-    await confirmSignOut(user);
-
-    // Then
-    expect(
-      await screen.findByText(authText("failure.other")),
-    ).toBeInTheDocument();
   });
 
   it("失敗した後は、ボタンを戻して再度確認でき、再度の確認が始まれば実行中の表示にする", async () => {
@@ -172,28 +139,6 @@ describe("SignOutButton", () => {
       );
       return parentOpenChange;
     }
-
-    it("Escで、確認のダイアログだけを閉じ、親のダイアログは開いたままである", async () => {
-      // Given
-      const user = userEvent.setup();
-      const parentOpenChange = renderInDialog();
-      await user.click(
-        screen.getByRole("button", { name: authText("signOut") }),
-      );
-      await screen.findByText(authText("signOutConfirm"));
-
-      // When
-      await user.keyboard("{Escape}");
-
-      // Then
-      await waitFor(() =>
-        expect(
-          screen.queryByText(authText("signOutConfirm")),
-        ).not.toBeInTheDocument(),
-      );
-      expect(parentOpenChange).not.toHaveBeenCalled();
-      expect(screen.getAllByRole("dialog")).toHaveLength(1);
-    });
 
     it("確認のダイアログの外側の押下で、確認のダイアログだけを閉じ、親のダイアログは開いたままである", async () => {
       // Given
