@@ -41,7 +41,7 @@
 | application | 同じ機能のdomainとapplication、`lib/*/contract`、ほかの機能の入口(型だけ)、経路表 |
 | ui | 同じ機能のdomain、application、ui、共有の画面部品、経路表、画面を作るためのパッケージ |
 | infrastructure | 同じ機能のdomain、application、infrastructure、`lib/*/contract`、ほかの機能の入口、生成型、基盤SDK |
-| `lib/*/contract` | 同じ種類の`lib/*/contract` |
+| `lib/*/contract` | 同じ`lib/<技術>/contract`の中だけ |
 | `lib/*/infrastructure` | `lib/*/contract`、同じ技術の`lib/*/infrastructure`、生成型、基盤SDK |
 | 共有の画面部品 | 共有の画面部品、経路表、画面を作るためのパッケージ |
 | コンテンツ | 同じコンテンツ、ほかの機能の入口(型だけ) |

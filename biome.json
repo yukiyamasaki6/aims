@@ -3,19 +3,12 @@
   "vcs": {
     "enabled": true,
     "clientKind": "git",
-    "useIgnoreFile": true,
-    "defaultBranch": "main"
-  },
-  "files": {
-    "ignoreUnknown": false
+    "useIgnoreFile": true
   },
   "formatter": {
-    "enabled": true,
-    "indentStyle": "space",
-    "indentWidth": 2
+    "indentStyle": "space"
   },
   "linter": {
-    "enabled": true,
     "rules": {
       "preset": "recommended",
       "complexity": {
@@ -60,13 +53,7 @@
   },
   "overrides": [
     {
-      "includes": [
-        "**/*.test.*",
-        "**/*.spec.*",
-        "apps/web/tests/**",
-        "**/*-test-helpers.ts",
-        "apps/web/vitest.setup.mts"
-      ],
+      "includes": ["**/*.test.*", "apps/web/tests/**", "**/*-test-helpers.*"],
       "linter": {
         "rules": {
           "complexity": { "noExcessiveLinesPerFunction": "off" }
@@ -85,7 +72,6 @@
       "includes": [
         "apps/web/src/features/*/domain/**",
         "!**/*.test.*",
-        "!**/*.spec.*",
         "!**/*-test-helpers.*"
       ],
       "linter": {
@@ -124,7 +110,6 @@
       "includes": [
         "apps/web/src/features/*/application/**",
         "!**/*.test.*",
-        "!**/*.spec.*",
         "!**/*-test-helpers.*"
       ],
       "linter": {
@@ -170,7 +155,6 @@
       "includes": [
         "apps/web/src/features/*/ui/**",
         "!**/*.test.*",
-        "!**/*.spec.*",
         "!**/*-test-helpers.*"
       ],
       "linter": {
@@ -208,7 +192,6 @@
       "includes": [
         "apps/web/src/features/*/infrastructure/**",
         "!**/*.test.*",
-        "!**/*.spec.*",
         "!**/*-test-helpers.*"
       ],
       "linter": {
@@ -244,7 +227,6 @@
         "apps/web/src/hooks/**",
         "apps/web/src/lib/utils.ts",
         "!**/*.test.*",
-        "!**/*.spec.*",
         "!**/*-test-helpers.*"
       ],
       "linter": {
@@ -281,7 +263,6 @@
       "includes": [
         "apps/web/src/lib/*/contract/**",
         "!**/*.test.*",
-        "!**/*.spec.*",
         "!**/*-test-helpers.*"
       ],
       "linter": {
@@ -290,9 +271,7 @@
             "noRestrictedImports": {
               "level": "error",
               "options": {
-                "patterns": [
-                  { "group": ["**", "!./**", "!../../*/contract/**"] }
-                ]
+                "patterns": [{ "group": ["**", "!./**"] }]
               }
             }
           }
@@ -303,7 +282,6 @@
       "includes": [
         "apps/web/src/lib/*/infrastructure/**",
         "!**/*.test.*",
-        "!**/*.spec.*",
         "!**/*-test-helpers.*"
       ],
       "linter": {
@@ -333,11 +311,6 @@
       }
     }
   ],
-  "javascript": {
-    "formatter": {
-      "quoteStyle": "double"
-    }
-  },
   "css": {
     "parser": {
       "tailwindDirectives": true
@@ -346,14 +319,6 @@
   "html": {
     "parser": {
       "interpolation": true
-    }
-  },
-  "assist": {
-    "enabled": true,
-    "actions": {
-      "source": {
-        "organizeImports": "on"
-      }
     }
   }
 }
