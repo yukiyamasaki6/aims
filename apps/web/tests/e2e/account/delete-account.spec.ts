@@ -84,9 +84,6 @@ test("OTPでログインした直後の利用者が設定から削除を選ぶ�
   await expect(
     settingsPanel(page).getByRole("heading", { name: t("deleteAccountTitle") }),
   ).toBeVisible();
-  await expect(
-    settingsPanel(page).locator('[data-hydrated="true"]'),
-  ).toBeAttached();
 
   // ログインの直後に削除を押すと、実Authの送信間隔でコードの送付が拒否され、削除されずに同じ画面へ理由が表示される。
   await page.getByRole("button", { name: t("deleteAccountSubmit") }).click();
@@ -131,9 +128,6 @@ test("Googleで作ったアカウントは、メールのコードの流れで�
   await expect(
     settingsPanel(page).getByRole("heading", { name: t("deleteAccountTitle") }),
   ).toBeVisible();
-  await expect(
-    settingsPanel(page).locator('[data-hydrated="true"]'),
-  ).toBeAttached();
 
   // 新しいコードを確認して削除し、サインインへ移る。
   await deleteWithNewCode(page, user.email);
@@ -273,9 +267,6 @@ test("別の端末でもサインインしている利用者がこの端末で�
         name: t("deleteAccountTitle"),
       }),
     ).toBeVisible();
-    await expect(
-      settingsPanel(page).locator('[data-hydrated="true"]'),
-    ).toBeAttached();
 
     await deleteWithNewCode(page, credentials.email);
 

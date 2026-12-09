@@ -8,7 +8,6 @@ import { FieldError } from "@/components/field-error";
 import { ScreenFrame } from "@/components/screen-frame";
 import { BusyButton } from "@/components/ui/busy-button";
 import { Input } from "@/components/ui/input";
-import { useHydrated } from "@/hooks/use-hydrated";
 import type { ChangeEmail, ChangeEmailView } from "../application/change-email";
 import { AUTH_CODE_LENGTH } from "../domain/auth-code";
 import {
@@ -293,8 +292,6 @@ function EmailStep({
 }) {
   const t = useTranslations("auth");
   const texts = useAuthTexts();
-  const hydrated = useHydrated();
-
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     void changeEmail.request({ email }, view);
@@ -307,12 +304,7 @@ function EmailStep({
           {t("changeEmailCurrent", { email: currentEmail })}
         </p>
       )}
-      <form
-        onSubmit={submit}
-        noValidate
-        data-hydrated={hydrated}
-        className="flex w-full flex-col gap-3"
-      >
+      <form onSubmit={submit} noValidate className="flex w-full flex-col gap-3">
         <FieldError
           errorId={`${ID_PREFIX}-email-error`}
           error={texts.fieldError("email", flow.fieldErrors.email)}

@@ -7,6 +7,7 @@ import { Turnstile, type TurnstileReset } from "./turnstile";
 
 // メール確認コードの送信の操作(セキュリティチェック、送信ボタン、画面の失敗)。入力欄があれば、子に置く。
 // 再送の待ちの間は、送信ボタンを押せなくし、残りの秒数を示す(スピナーは出さない)。
+// hydrated: 水和が済んだ目印(data-hydrated)。サーバーで描く画面(サインイン)だけが渡し、E2Eが操作の前に待つ。
 export function OtpSendForm({
   children,
   onSubmit,
@@ -24,7 +25,7 @@ export function OtpSendForm({
 }: {
   children?: ReactNode;
   onSubmit: (e: FormEvent<HTMLFormElement>) => void;
-  hydrated: boolean;
+  hydrated?: boolean;
   siteKey: string;
   checkRef: RefObject<TurnstileReset | undefined>;
   onCheck: (token: string | null) => void;

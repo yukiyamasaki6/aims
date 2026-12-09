@@ -2,7 +2,6 @@
 
 import { useTranslations } from "next-intl";
 import { ScreenFrame } from "@/components/screen-frame";
-import { useHydrated } from "@/hooks/use-hydrated";
 import type { DeleteAccount } from "../application/delete-account";
 import {
   type DeleteAccountEvent,
@@ -87,7 +86,6 @@ function DeleteAccountConfirmation({
 }) {
   const t = useTranslations("auth");
   const texts = useAuthTexts();
-  const hydrated = useHydrated();
   return (
     <>
       <DeleteAccountNotice />
@@ -96,7 +94,6 @@ function DeleteAccountConfirmation({
           event.preventDefault();
           run();
         }}
-        hydrated={hydrated}
         siteKey={siteKey}
         checkRef={checkRef}
         onCheck={(token) => view.dispatch({ type: "captchaChecked", token })}

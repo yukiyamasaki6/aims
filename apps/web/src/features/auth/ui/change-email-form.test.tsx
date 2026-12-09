@@ -218,19 +218,6 @@ describe("メールアドレス変更画面の部品", () => {
       expect(authenticator.requestEmailChange).toHaveBeenCalledOnce();
     });
 
-    it("水和が済んだ目印をフォームに付ける", () => {
-      // Given
-
-      // When
-      setup();
-
-      // Then
-      expect(sendButton().closest("form")).toHaveAttribute(
-        "data-hydrated",
-        "true",
-      );
-    });
-
     it("新しいメールアドレスの欄に、emailのautocompleteを付ける", () => {
       // Given
 

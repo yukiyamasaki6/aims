@@ -86,9 +86,6 @@ test.describe("認証済み", () => {
       await expect(page).toHaveURL(new RegExp(`${CHANGE_EMAIL_HASH}$`));
       await page.reload();
       await expect(settingsPanel(page)).toBeVisible();
-      await expect(
-        page.locator('[data-hydrated="true"]').first(),
-      ).toBeAttached();
 
       await closeButton(page).click();
       await expectClosedOnHome(page);
