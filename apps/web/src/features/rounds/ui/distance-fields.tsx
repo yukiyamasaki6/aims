@@ -121,7 +121,6 @@ function TargetFaceField({
         {locked && (
           <p
             id={messageId}
-            data-testid="distance-config-target-face-locked-message"
             className="pointer-events-none absolute inset-0 flex items-center justify-center"
           >
             <span className="rounded-md bg-card/90 px-2 py-1 text-center font-medium text-sm shadow-sm">
