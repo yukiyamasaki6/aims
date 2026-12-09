@@ -1,4 +1,5 @@
-import type { DetailResult, DetailView, FetchResult } from "./fetch-status";
+import type { FetchResult } from "@/shared/fetching/fetch-result";
+import type { DetailResult, DetailView } from "./fetch-status";
 import type { RecordBase } from "./round-base";
 import type { AppliedOperation } from "./round-op-apply";
 import type { RoundTables } from "./round-tables";

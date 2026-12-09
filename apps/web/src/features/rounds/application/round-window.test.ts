@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, it, vi } from "vitest";
-import { FETCH_TIMEOUT_MS } from "../domain/fetch-wait";
+import { FETCH_TIMEOUT_MS } from "@/shared/fetching/time-limit";
 import {
   roundBase,
   roundCreated,

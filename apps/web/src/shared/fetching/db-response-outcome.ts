@@ -1,5 +1,5 @@
 import type { DbResponse } from "@/lib/supabase/contract/database";
-import type { QueryFailure } from "../domain/query-outcome";
+import type { QueryFailure } from "./fetch-result";
 
 // 認証の拒否。セッションの問題かは応答だけでは決まらないため、取得の側で更新を強制して確かめる(content-fetcher.ts)。
 function isAuthRejected(response: DbResponse): boolean {

@@ -10,8 +10,9 @@ import {
   useState,
 } from "react";
 import { ROUNDS_HISTORY_RETURN_PATH } from "@/routes";
+import type { FetchResult } from "@/shared/fetching/fetch-result";
 import type { HistoryPagesMemory } from "../application/history-pages-memory";
-import type { FetchResult, FetchView } from "../domain/fetch-status";
+import type { FetchView } from "../domain/fetch-status";
 import type { HistoryPeople } from "../domain/history-people";
 import type { HistoryInput } from "../domain/history-view-state";
 import { appendRoundsList, type LoadedRoundsList } from "../domain/round-list";

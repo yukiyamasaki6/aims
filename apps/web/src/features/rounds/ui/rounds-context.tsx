@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, type ReactNode, useContext } from "react";
+import type { WhenOnline } from "@/shared/fetching/when-online";
 import type { HistoryLoading } from "../application/history-loading";
 import type { HistoryPagesMemory } from "../application/history-pages-memory";
 import type { HistoryViewMemory } from "../application/history-view-memory";
@@ -14,7 +15,6 @@ import type { RoundMemberCommands } from "../application/round-member-commands";
 import type { RoundStart } from "../application/round-start";
 import type { RoundWindow } from "../application/round-window";
 import type { UniqueIds } from "../application/unique-ids";
-import type { WhenOnline } from "../application/when-online";
 
 // 画面が窓口を通さずに使う手続き。離れる(完了、削除)、ラウンドの削除(一覧)、開始、CSV出力、所有者の追加と射手の番号の変更、プリセットの保存・削除・取得、IDの払い出し、記録の利用者、オンライン復帰の通知、点数一覧の取得、履歴の条件の記憶、戻ったときの履歴の表示の記憶。
 type RoundProcedures = {

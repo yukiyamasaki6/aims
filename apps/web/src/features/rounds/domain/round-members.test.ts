@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { FetchResult } from "./fetch-status";
+import type { FetchResult } from "@/shared/fetching/fetch-result";
 import type { HistoryPeople } from "./history-people";
 import {
   isRefreshFailed,

@@ -1,8 +1,8 @@
-import type { FetchResult } from "../domain/fetch-status";
+import type { ContentFetcher } from "@/shared/fetching/content-fetcher";
+import type { FetchResult, QueryOutcome } from "@/shared/fetching/fetch-result";
 import type { HistoryPeople } from "../domain/history-people";
 import type { HistoryInput } from "../domain/history-view-state";
 import { type PresetRecord, type Presets, presetsOf } from "../domain/preset";
-import type { QueryOutcome } from "../domain/query-outcome";
 import type { RoundBaseRecord } from "../domain/round-base";
 import type { RoundExportPage } from "../domain/round-export";
 import {
@@ -13,10 +13,9 @@ import {
 } from "../domain/round-list";
 import { baseOfServerRound, type ServerRound } from "../domain/round-tables";
 import { orderTargetFaces, type TargetFaceOption } from "../domain/target-face";
-import type { ContentFetcher } from "./content-fetcher";
 import type { ReferenceSnapshots } from "./reference-snapshots";
 
-export type RoundDetailsData = {
+type RoundDetailsData = {
   rounds: ServerRound[];
   targetFaces: TargetFaceOption[];
 };
@@ -38,15 +37,11 @@ type ExportPageRequest = {
 
 // 取得の問い合わせの約束。応答はドメインの形に写して返す。
 export type RoundQueries = {
-  // `userId`が読めるラウンドを、全ての所有者とともに得る。存在しない・読めない・論理削除済みのラウンドは、null。
-  roundDetail(
-    roundId: string,
-    userId: string,
-  ): Promise<QueryOutcome<ServerRound | null>>;
-  // `userId`が所有者の、入力中のラウンドと`roundIds`のラウンドをまとめて得る。1つでも失敗したら全体を失敗にする。
+  // 利用者が読めるラウンドを、全ての所有者とともに得る。存在しない・読めない・論理削除済みのラウンドは、null。
+  roundDetail(roundId: string): Promise<QueryOutcome<ServerRound | null>>;
+  // 利用者が所有者の、入力中のラウンドと`roundIds`のラウンドをまとめて得る。1つでも失敗したら全体を失敗にする。
   roundDetails(
     roundIds: readonly string[],
-    userId: string,
   ): Promise<QueryOutcome<RoundDetailsData>>;
   // 出力の1回分を得る。`ids`がnullは初回で、条件に一致する全項目のIDと先頭の`size`件を得る。`ids`があるときは、指定した項目だけを得る。
   exportPage(
@@ -98,40 +93,33 @@ export function createRoundFetching(deps: {
 
   // プリセット（個人と公式）を取得する。取得できたら取得に使った利用者のキーへ最新で保存して返す。取得できないときは取得の結果をそのまま返す(保存済みは画面が先に見せる)。
   async function fetchPresets(): Promise<FetchResult<Presets>> {
-    let queriedUserId = "";
-    const result = await content.fetchContent((session) => {
-      queriedUserId = session.userId;
-      return queries.presets(session.userId);
-    });
+    const result = await content.fetchContent((session) =>
+      queries.presets(session.userId),
+    );
     if (result.status !== "ok") return result;
     const data = presetsOf(result.data);
-    snapshots.save("presets", queriedUserId, data);
+    snapshots.save("presets", result.userId, data);
     return { status: "ok", data };
   }
 
   // 存在しない・読めない・論理削除済みのラウンドは、いずれもnot-foundで、区別しない。
   // not-foundにも利用者を付ける(端末の保存を消す反映に使う)。
   async function fetchRoundDetail(roundId: string): Promise<RoundDetailResult> {
-    let userId = "";
-    const result = await content.fetchContent((session) => {
-      userId = session.userId;
-      return queries.roundDetail(roundId, session.userId);
-    });
+    const result = await content.fetchContent(() =>
+      queries.roundDetail(roundId),
+    );
     if (result.status !== "ok") return result;
-    if (result.data === null) return { status: "not-found", userId };
-    return { status: "ok", data: toDetail(result.data, userId) };
+    const { data, userId } = result;
+    if (data === null) return { status: "not-found", userId };
+    return { status: "ok", data: toDetail(data, userId) };
   }
 
   // 的の一覧を取得して端末へ保存する。ラウンドの取得とは独立で、画面が的を待つときに使う。
   async function fetchTargetFaces(): Promise<FetchResult<TargetFaceOption[]>> {
-    let userId = "";
-    const result = await content.fetchContent((session) => {
-      userId = session.userId;
-      return queries.targetFaces();
-    });
+    const result = await content.fetchContent(() => queries.targetFaces());
     if (result.status !== "ok") return result;
     const faces = orderTargetFaces(result.data);
-    snapshots.save("target-faces", userId, faces);
+    snapshots.save("target-faces", result.userId, faces);
     return { status: "ok", data: faces };
   }
 
@@ -140,12 +128,11 @@ export function createRoundFetching(deps: {
   async function fetchRoundDetails(
     roundIds: readonly string[],
   ): Promise<FetchResult<FetchedRoundDetails>> {
-    let userId = "";
-    const result = await content.fetchContent<RoundDetailsData>((session) => {
-      userId = session.userId;
-      return queries.roundDetails(roundIds, session.userId);
-    });
+    const result = await content.fetchContent(() =>
+      queries.roundDetails(roundIds),
+    );
     if (result.status !== "ok") return result;
+    const { userId } = result;
     const faces = orderTargetFaces(result.data.targetFaces);
     snapshots.save("target-faces", userId, faces);
     const rounds = new Map<string, FetchedRoundDetail>();

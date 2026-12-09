@@ -1,6 +1,7 @@
 import type { Clock } from "@/lib/clock/contract/clock";
 import type { Connectivity } from "@/lib/connectivity/contract/connectivity";
-import type { FetchResult } from "../domain/fetch-status";
+import type { FetchResult } from "@/shared/fetching/fetch-result";
+import { withinFetchTimeout } from "@/shared/fetching/time-limit";
 import type { HistoryPeople } from "../domain/history-people";
 import type { HistoryInput } from "../domain/history-view-state";
 import {
@@ -10,7 +11,6 @@ import {
 } from "../domain/round-list";
 import type { RoundFetching } from "./round-fetching";
 import type { RoundRecordHub } from "./round-record-hub";
-import { withinFetchTimeout } from "./time-limit";
 
 // 点数一覧の取得。
 export type HistoryLoading = {

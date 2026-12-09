@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { FetchResult } from "../domain/fetch-status";
+import type { FetchResult } from "@/shared/fetching/fetch-result";
 import type { RoundBaseRecord } from "../domain/round-base";
 import {
   roundBase,

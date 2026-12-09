@@ -3,9 +3,9 @@ import type { SessionReader } from "@/features/auth";
 import { createFakeSessionReader } from "@/features/auth/application/session-reader-test-helpers";
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
-import { FETCH_TIMEOUT_MS } from "../domain/fetch-wait";
-import type { QueryOutcome } from "../domain/query-outcome";
 import { createContentFetcher } from "./content-fetcher";
+import type { QueryOutcome } from "./fetch-result";
+import { FETCH_TIMEOUT_MS } from "./time-limit";
 
 const okResponse: QueryOutcome<{ id: string }> = {
   status: "ok",
@@ -40,7 +40,7 @@ function setup(
 
 describe("fetchContent", () => {
   describe("正常系", () => {
-    it("認証済みのとき、確かめたセッションでクエリし、結果を判定して返す", async () => {
+    it("認証済みのとき、確かめたセッションでクエリし、結果を判定してその利用者を添えて返す", async () => {
       // Given
       const { fetcher } = setup();
       const run = vi.fn(async () => okResponse);
@@ -49,11 +49,11 @@ describe("fetchContent", () => {
       const result = await fetcher.fetchContent(run);
 
       // Then
-      expect(result).toEqual({ status: "ok", data: { id: "a" } });
+      expect(result).toEqual({ status: "ok", data: { id: "a" }, userId: "u1" });
       expect(run).toHaveBeenCalledExactlyOnceWith({ userId: "u1" });
     });
 
-    it("クエリが認証の拒否で返ると、更新を強制して確かめ、新しいセッションで取り直した結果を返す", async () => {
+    it("クエリが認証の拒否で返ると、更新を強制して確かめ、新しいセッションで取り直した結果をその利用者を添えて返す", async () => {
       // Given
       const { fetcher, read } = setup({
         readings: [
@@ -70,7 +70,11 @@ describe("fetchContent", () => {
       const result = await fetcher.fetchContent(run);
 
       // Then
-      expect(result).toEqual({ status: "ok", data: { id: "a" } });
+      expect(result).toEqual({
+        status: "ok",
+        data: { id: "a" },
+        userId: "u1-refreshed",
+      });
       expect(read).toHaveBeenLastCalledWith({ refresh: true });
       expect(run).toHaveBeenLastCalledWith({ userId: "u1-refreshed" });
     });
@@ -147,7 +151,7 @@ describe("fetchContent", () => {
       const second = await fetcher.fetchContent(run);
 
       // Then
-      expect(first).toEqual({ status: "ok", data: { id: "a" } });
+      expect(first).toEqual({ status: "ok", data: { id: "a" }, userId: "u1" });
       expect(second).toEqual({
         status: "error",
       });
@@ -364,7 +368,7 @@ describe("fetchContent", () => {
       const result = await fetcher.fetchContent(async () => okResponse);
 
       // Then
-      expect(result).toEqual({ status: "ok", data: { id: "a" } });
+      expect(result).toEqual({ status: "ok", data: { id: "a" }, userId: "u1" });
       expect(clock.pendingCount()).toBe(0);
     });
 

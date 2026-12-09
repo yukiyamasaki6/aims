@@ -19,6 +19,7 @@
 | infrastructure | `features/<機能>/infrastructure/` | applicationが定めたインターフェースの実装と、外部へのアクセス |
 | 機能の入口 | `features/<機能>/index.ts` | ほかの機能へ公開する型を、まとめて再公開するファイル。公開する名前がある機能だけが持つ |
 | 共有の技術 | `lib/<技術>/contract/`、`lib/<技術>/infrastructure/` | 複数の機能が使う、業務の言葉を含まない技術(時計、通信の状態など)のインターフェースと実装 |
+| 共有の手順 | `shared/<名前>/` | 複数の機能が使う、業務の言葉を含まない型と手順(取得の結果の種類、認証を確かめた取得など)。全ての機能の層より内側に置き、外部には`lib/*/contract`のインターフェースを通してだけ触れる |
 | 共有の画面部品 | `components/`、`hooks/`、`lib/utils.ts` | 業務の言葉を含まない画面の部品 |
 | コンテンツ | `content/<名前>/` | 運営が書くデータや文書(お知らせ、規約)。業務の判断を持たない |
 | 経路表 | `routes.ts` | 画面のURLの定数と、URLを作る関数。ほかのファイルを何も参照しない |
@@ -29,7 +30,7 @@
 
 ## 2. 規則
 
-1. R1 domainがimportしてよいのは、同じ機能のdomain、経路表、生成型(型としてだけ)である。domainは、`window`、`document`、`localStorage`、`fetch`、`process`、`crypto`など、実行環境が用意するグローバルな値を参照しない。
+1. R1 domainがimportしてよいのは、同じ機能のdomain、共有の手順、経路表、生成型(型としてだけ)である。domainと共有の手順は、`window`、`document`、`localStorage`、`fetch`、`process`、`crypto`など、実行環境が用意するグローバルな値を参照しない。
 2. R2 基盤SDK(`@supabase/*`、`idb`、`serwist`、`@serwist/*`、`next/server`、`next/headers`)をimportしてよいのは、`infrastructure/`とアプリの入口だけである。`react`、`next/link`、`next-intl`など画面を作るためのパッケージは、基盤SDKに含めない。
 3. R3 依存の向きは、次の表に書いたものだけを許し、表に無い向きは禁止する。`ui`と`infrastructure`は互いにimportしない。機能の外から機能をimportするときは、`@/features/<機能>`(機能の入口)だけをimportする。
 4. R4 importの循環を禁止する。機能の間の依存は一方向にする。
@@ -37,10 +38,11 @@
 
 | importする側 | importしてよい先 |
 | --- | --- |
-| domain | 同じ機能のdomain、経路表、生成型(`import type`だけ) |
-| application | 同じ機能のdomainとapplication、`lib/*/contract`、ほかの機能の入口(型だけ)、経路表 |
-| ui | 同じ機能のdomain、application、ui、共有の画面部品、経路表、画面を作るためのパッケージ |
-| infrastructure | 同じ機能のdomain、application、infrastructure、`lib/*/contract`、ほかの機能の入口、生成型、基盤SDK |
+| domain | 同じ機能のdomain、共有の手順、経路表、生成型(`import type`だけ) |
+| application | 同じ機能のdomainとapplication、`lib/*/contract`、共有の手順、ほかの機能の入口(型だけ)、経路表 |
+| ui | 同じ機能のdomain、application、ui、共有の画面部品、共有の手順、経路表、画面を作るためのパッケージ |
+| infrastructure | 同じ機能のdomain、application、infrastructure、`lib/*/contract`、共有の手順、ほかの機能の入口、生成型、基盤SDK |
+| 共有の手順 | 同じ`shared/<名前>`の中、`lib/*/contract` |
 | `lib/*/contract` | 同じ`lib/<技術>/contract`の中だけ |
 | `lib/*/infrastructure` | `lib/*/contract`、同じ技術の`lib/*/infrastructure`、生成型、基盤SDK |
 | 共有の画面部品 | 共有の画面部品、経路表、画面を作るためのパッケージ |
@@ -53,6 +55,6 @@
 ## 3. 検査
 
 - R1〜R4は、`biome.json`の`overrides`の設定が違反を止める。この検査は`pnpm lint`で実行される。規則の例外は、設定でパスを除外するか、コードの側に理由を書いたコメント1行を置いて示す。
-- レビューでは、R5と、ほかの機能の入口を型としてだけimportしていることの2点を確かめる。biomeは、型だけのimportと値のimportを区別できないためである。domainが生成型を値としてimportしていないことも、このレビューで確かめる。
+- レビューでは、R5と、ほかの機能の入口を型としてだけimportしていることの2点を確かめる。biomeは、型だけのimportと値のimportを区別できないためである。domainが生成型を値としてimportしていないことも、このレビューで確かめる。共有の手順が実行環境のグローバルな値を参照しないこと(R1)も、レビューで確かめる。
 - 規則を足すのは、次の3つの全てに当てはまるときだけにする。規則が崩れたときの害が、ほかの機能に広がるか、元に戻せない。規則が近いうちに崩れる見込みが高い。規則を守る費用が、設定の数行かレビューの1項目に収まる。
 - サーバー専用のコード(`service_role`、認証サービスの管理用API、`next/headers`)を初めて置くPRでは、それらをサーバーの外で読み込めないようにする`server-only`の規則を足す。

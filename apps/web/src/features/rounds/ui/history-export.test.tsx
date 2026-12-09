@@ -17,20 +17,19 @@ import { translatorFor } from "@/i18n/translator-test-helpers";
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
 import { installFakeViewport } from "@/lib/viewport/fake-viewport-test-helpers";
-import { createContentFetcher } from "../application/content-fetcher";
+import { createContentFetcher } from "@/shared/fetching/content-fetcher";
+import type { FetchResult, QueryOutcome } from "@/shared/fetching/fetch-result";
 import { createFakeHistoryViewMemory } from "../application/fake-history-view-memory-test-helpers";
 import { createRoundExport } from "../application/round-export";
 import {
   createRoundFetching,
   type RoundQueries,
 } from "../application/round-fetching";
-import type { FetchResult } from "../domain/fetch-status";
 import {
   DEFAULT_HISTORY_INPUT,
   type HistoryInput,
   type HistoryUnit,
 } from "../domain/history-view-state";
-import type { QueryOutcome } from "../domain/query-outcome";
 import type { RoundExportItem, RoundExportPage } from "../domain/round-export";
 import {
   bytesOf,

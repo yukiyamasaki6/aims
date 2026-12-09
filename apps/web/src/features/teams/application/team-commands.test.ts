@@ -3,9 +3,9 @@ import {
   createFakeSessionReader,
   type FakeSessionReading,
 } from "@/features/auth/application/session-reader-test-helpers";
-import { createContentFetcher } from "@/features/rounds/application/content-fetcher";
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
+import { createContentFetcher } from "@/shared/fetching/content-fetcher";
 import { createTeamCommands, type TeamCommands } from "./team-commands";
 import { createFakeTeamGateway } from "./team-gateway-test-helpers";
 
@@ -121,7 +121,11 @@ describe("今の利用者での実行", () => {
     expect(rig.gateway.userName).toHaveBeenCalledExactlyOnceWith(
       "user-session",
     );
-    expect(result).toEqual({ status: "ok", data: "佐藤" });
+    expect(result).toEqual({
+      status: "ok",
+      data: "佐藤",
+      userId: "user-session",
+    });
   });
 
   it("名前を決めていない利用者のユーザー名の読み込みは、nullの成功にする", async () => {
@@ -132,7 +136,11 @@ describe("今の利用者での実行", () => {
     const result = await rig.commands.loadUserName();
 
     // Then
-    expect(result).toEqual({ status: "ok", data: null });
+    expect(result).toEqual({
+      status: "ok",
+      data: null,
+      userId: "user-session",
+    });
   });
 
   it("一覧の読み込みは、チームだけを問い合わせ、名前の昇順の配列で返す", async () => {
@@ -156,6 +164,7 @@ describe("今の利用者での実行", () => {
         { id: "t-1", name: "あされん" },
         { id: "t-2", name: "ゆうれん" },
       ],
+      userId: "user-session",
     });
     expect(rig.gateway.userName).not.toHaveBeenCalled();
   });
@@ -185,7 +194,11 @@ describe("今の利用者での実行", () => {
     const result = await rig.commands.loadTeam(TEAM_ID);
 
     // Then
-    expect(result).toEqual({ status: "ok", data: null });
+    expect(result).toEqual({
+      status: "ok",
+      data: null,
+      userId: "user-session",
+    });
   });
 
   it("ユーザー名の変更は、確かめた利用者の名前を更新する", async () => {

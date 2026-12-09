@@ -6,15 +6,15 @@ import { LeftPanel } from "@/features/navigation/ui/left-panel";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { installFakeViewport } from "@/lib/viewport/fake-viewport-test-helpers";
-import { createContentFetcher } from "../application/content-fetcher";
+import { createContentFetcher } from "@/shared/fetching/content-fetcher";
+import type { QueryOutcome } from "@/shared/fetching/fetch-result";
+import { whenOnline } from "@/shared/fetching/when-online";
 import { createHistoryLoading } from "../application/history-loading";
 import {
   createRoundFetching,
   type RoundQueries,
 } from "../application/round-fetching";
 import { createTestRounds } from "../application/round-record-test-helpers";
-import { whenOnline } from "../application/when-online";
-import type { QueryOutcome } from "../domain/query-outcome";
 import type { ServerHistoryPage } from "../domain/round-list";
 import { installFakeIntersectionObserver } from "./intersection-observer-test-helpers";
 import {

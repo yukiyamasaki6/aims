@@ -81,7 +81,15 @@
               "level": "error",
               "options": {
                 "patterns": [
-                  { "group": ["**", "!./**", "!@/routes", "!@/types/supabase"] }
+                  {
+                    "group": [
+                      "**",
+                      "!./**",
+                      "!@/shared/**",
+                      "!@/routes",
+                      "!@/types/supabase"
+                    ]
+                  }
                 ]
               }
             },
@@ -125,6 +133,7 @@
                       "!./**",
                       "!../domain/**",
                       "!@/lib/*/contract/**",
+                      "!@/shared/**",
                       "!@/routes",
                       "!@/features/*"
                     ]
@@ -241,6 +250,7 @@
                       "@/features/**",
                       "@/content/**",
                       "@/lib/*/**",
+                      "@/shared/**",
                       "@/types/**",
                       "@/app/**",
                       "@/i18n/**",
@@ -252,6 +262,27 @@
                       "next/headers"
                     ]
                   }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/web/src/shared/**",
+        "!**/*.test.*",
+        "!**/*-test-helpers.*"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  { "group": ["**", "!./**", "!@/lib/*/contract/**"] }
                 ]
               }
             }
@@ -300,7 +331,8 @@
                       "@/hooks/**",
                       "@/app/**",
                       "@/i18n/**",
-                      "@/lib/*/infrastructure/**"
+                      "@/lib/*/infrastructure/**",
+                      "@/shared/**"
                     ]
                   }
                 ]

@@ -1,8 +1,8 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode, RefObject } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { FetchResult } from "@/shared/fetching/fetch-result";
 import type { createHistoryPagesMemory } from "../application/history-pages-memory";
-import type { FetchResult } from "../domain/fetch-status";
 import type { HistoryPeople } from "../domain/history-people";
 import {
   DEFAULT_HISTORY_INPUT,

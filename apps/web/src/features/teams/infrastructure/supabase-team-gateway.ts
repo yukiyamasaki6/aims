@@ -1,8 +1,8 @@
-import type { QueryOutcome } from "@/features/rounds";
 import type {
   DatabaseGateway,
   DbResponse,
 } from "@/lib/supabase/contract/database";
+import type { QueryOutcome } from "@/shared/fetching/fetch-result";
 import type { Database } from "@/types/supabase";
 import type { TeamGateway } from "../application/team-commands";
 import type { ServerTeam, TeamSummary, TeamWrite } from "../domain/team";

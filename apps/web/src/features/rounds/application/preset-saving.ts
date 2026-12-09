@@ -1,9 +1,12 @@
 import type { Clock } from "@/lib/clock/contract/clock";
-import { FETCH_TIMEOUT_MS } from "../domain/fetch-wait";
+import {
+  FETCH_TIMEOUT_MS,
+  TIMED_OUT,
+  withinTime,
+} from "@/shared/fetching/time-limit";
 import type { PresetToSave } from "../domain/preset-save";
 import type { PresetCommands } from "./preset-commands";
 import type { RoundFetching } from "./round-fetching";
-import { TIMED_OUT, withinTime } from "./time-limit";
 
 // saved: 保存した。failed: 保存できなかった(届かなかった、拒否された、時間切れ)。
 export type PresetSavingResult = "saved" | "failed";

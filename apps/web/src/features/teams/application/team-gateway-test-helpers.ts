@@ -1,7 +1,7 @@
 // チームの問い合わせと書き込みの偽物。内容をメモリに持ち、書き込みの成功を次の読み込みに反映する。
 // 拒否の規則(認可、管理者の検査)は持たない。失敗は、テストが各メソッドの戻り値で与える。
 import { vi } from "vitest";
-import type { QueryOutcome } from "@/features/rounds";
+import type { QueryOutcome } from "@/shared/fetching/fetch-result";
 import type { ServerTeam, TeamRole, TeamWrite } from "../domain/team";
 import type { TeamGateway } from "./team-commands";
 

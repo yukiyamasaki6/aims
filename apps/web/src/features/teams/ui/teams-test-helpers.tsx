@@ -6,14 +6,14 @@ import {
   createFakeSessionReader,
   type FakeSessionReading,
 } from "@/features/auth/application/session-reader-test-helpers";
-import { createContentFetcher } from "@/features/rounds/application/content-fetcher";
-import { whenOnline } from "@/features/rounds/application/when-online";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
 import {
   createFakeConnectivity,
   type FakeConnectivity,
 } from "@/lib/connectivity/fake-connectivity-test-helpers";
+import { createContentFetcher } from "@/shared/fetching/content-fetcher";
+import { whenOnline } from "@/shared/fetching/when-online";
 import { createTeamCommands } from "../application/team-commands";
 import {
   createFakeTeamGateway,

@@ -3,12 +3,12 @@ import type { SessionReading } from "@/features/auth/application/session";
 import { createFakeSessionReader } from "@/features/auth/application/session-reader-test-helpers";
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
-import type { FetchResult } from "../domain/fetch-status";
+import { createContentFetcher } from "@/shared/fetching/content-fetcher";
+import type { FetchResult, QueryOutcome } from "@/shared/fetching/fetch-result";
 import {
   DEFAULT_HISTORY_INPUT,
   type HistoryInput,
 } from "../domain/history-view-state";
-import type { QueryOutcome } from "../domain/query-outcome";
 import type { RoundExportItem, RoundExportPage } from "../domain/round-export";
 import {
   bytesOf,
@@ -22,7 +22,6 @@ import {
   exportItem,
 } from "../domain/round-export-test-helpers";
 import { seedTargetFace } from "../domain/target-face-test-helpers";
-import { createContentFetcher } from "./content-fetcher";
 import { createRoundExport } from "./round-export";
 import { createRoundFetching, type RoundQueries } from "./round-fetching";
 

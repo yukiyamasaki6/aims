@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import type { FetchResult } from "../domain/fetch-status";
+import type { FetchResult } from "@/shared/fetching/fetch-result";
 import type { HistoryInput } from "../domain/history-view-state";
 import { useRoundProcedures } from "./rounds-context";
 

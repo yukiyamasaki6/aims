@@ -1,8 +1,8 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { FetchResult } from "@/features/rounds/domain/fetch-status";
 import { createFakeRoundProcedures } from "@/features/rounds/ui/round-stores-test-helpers";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
+import type { FetchResult } from "@/shared/fetching/fetch-result";
 import { useFetchResult } from "./use-fetch-result";
 
 function deferred<T>() {

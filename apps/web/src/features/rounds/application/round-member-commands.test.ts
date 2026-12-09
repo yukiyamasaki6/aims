@@ -3,13 +3,14 @@ import { createFakeSessionReader } from "@/features/auth/application/session-rea
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
 import { createFakePageNavigation } from "@/lib/page-navigation/fake-page-navigation-test-helpers";
-import type { DetailResult, FetchResult } from "../domain/fetch-status";
+import { createContentFetcher } from "@/shared/fetching/content-fetcher";
+import type { FetchResult } from "@/shared/fetching/fetch-result";
+import type { DetailResult } from "../domain/fetch-status";
 import type { HistoryPeople } from "../domain/history-people";
 import { roundMemberFailureOf } from "../domain/round-members";
 import { shotRecorded } from "../domain/round-op-test-helpers";
 import { EMPTY_RECORD, type RoundRecord } from "../domain/round-record";
 import { originPathOf } from "../domain/round-routes";
-import { createContentFetcher } from "./content-fetcher";
 import {
   createRoundMemberCommands,
   type RoundMemberCommands,
@@ -24,6 +25,8 @@ const people: HistoryPeople = {
   teams: [],
 };
 const applied = { status: "ok", data: { applied: true } } as const;
+// 取得の手続きを通した書き込みの結果。成功には、取得に使ったセッションの利用者が添えられる。
+const appliedWrite = { ...applied, userId: "user-1" };
 const ok: FetchResult<null> = { status: "ok", data: null };
 const failedFetch = { status: "error" } as const;
 
@@ -192,7 +195,7 @@ describe("createRoundMemberCommands", () => {
       expect(rig.refreshRound).toHaveBeenCalledExactlyOnceWith(ROUND);
       expect(rig.clear).toHaveBeenCalledTimes(1);
       expect(outcome).toEqual({
-        write: applied,
+        write: appliedWrite,
         refresh: ok,
         cancellableIds: ["user-2"],
       });
@@ -238,7 +241,7 @@ describe("createRoundMemberCommands", () => {
       const outcome = await run(rig.commands);
 
       // Then
-      expect(outcome).toEqual({ write: applied, refresh: failedFetch });
+      expect(outcome).toEqual({ write: appliedWrite, refresh: failedFetch });
       expect(rig.gateway.cancellableOwnerIds).not.toHaveBeenCalled();
     });
 
@@ -251,7 +254,7 @@ describe("createRoundMemberCommands", () => {
       const outcome = await run(rig.commands);
 
       // Then
-      expect(outcome).toEqual({ write: applied, refresh: failedFetch });
+      expect(outcome).toEqual({ write: appliedWrite, refresh: failedFetch });
     });
   });
 
@@ -280,7 +283,7 @@ describe("createRoundMemberCommands", () => {
         null,
       );
       expect(settledBeforeRefresh).toBe(false);
-      expect(outcome).toEqual({ write: applied, refresh: ok });
+      expect(outcome).toEqual({ write: appliedWrite, refresh: ok });
       expect(rig.clear).not.toHaveBeenCalled();
     });
   });
@@ -343,7 +346,7 @@ describe("createRoundMemberCommands", () => {
       const outcome = await rig.commands.leave(ROUND, "history", () => true);
 
       // Then
-      expect(outcome).toEqual({ write: applied, refresh: null });
+      expect(outcome).toEqual({ write: appliedWrite, refresh: null });
       expect(rig.clear).toHaveBeenCalledTimes(1);
       expect(rig.replace).toHaveBeenCalledExactlyOnceWith(
         originPathOf("history"),

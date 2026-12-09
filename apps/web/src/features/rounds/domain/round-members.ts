@@ -1,4 +1,5 @@
-import type { DetailResult, FetchResult } from "./fetch-status";
+import type { FetchResult } from "@/shared/fetching/fetch-result";
+import type { DetailResult } from "./fetch-status";
 import {
   allMembersOf,
   type HistoryPeople,

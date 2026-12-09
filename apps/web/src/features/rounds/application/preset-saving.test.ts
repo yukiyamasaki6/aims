@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
-import { FETCH_TIMEOUT_MS } from "../domain/fetch-wait";
+import { FETCH_TIMEOUT_MS } from "@/shared/fetching/time-limit";
 import type { PresetToSave } from "../domain/preset-save";
 import type { WriteResult } from "../domain/write-result";
 import type { PresetCommands } from "./preset-commands";

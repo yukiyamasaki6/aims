@@ -1,4 +1,4 @@
-import type { FetchResult } from "../domain/fetch-status";
+import type { FetchResult } from "@/shared/fetching/fetch-result";
 import type { HistoryInput } from "../domain/history-view-state";
 import {
   type RoundExportItem,

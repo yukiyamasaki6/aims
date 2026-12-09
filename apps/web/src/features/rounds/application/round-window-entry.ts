@@ -1,12 +1,13 @@
 import type { Clock } from "@/lib/clock/contract/clock";
 import type { Connectivity } from "@/lib/connectivity/contract/connectivity";
+import { commFailure, type FetchResult } from "@/shared/fetching/fetch-result";
 import {
-  commFailure,
-  type DetailResult,
-  type DetailView,
-  type FetchResult,
-} from "../domain/fetch-status";
-import { FETCH_TIMEOUT_MS } from "../domain/fetch-wait";
+  FETCH_TIMEOUT_MS,
+  TIMED_OUT,
+  withinTime,
+} from "@/shared/fetching/time-limit";
+import { whenOnline } from "@/shared/fetching/when-online";
+import type { DetailResult, DetailView } from "../domain/fetch-status";
 import type { AppliedOperation } from "../domain/round-op-apply";
 import {
   isUnknownToServer,
@@ -25,8 +26,6 @@ import type { RoundBaseRefreshing } from "./round-base-refreshing";
 import type { RoundEditing } from "./round-editing";
 import type { RoundFetching } from "./round-fetching";
 import type { RoundRecordHub } from "./round-record-hub";
-import { TIMED_OUT, withinTime } from "./time-limit";
-import { whenOnline } from "./when-online";
 
 // 詳細の画面が描く、準備完了の値。
 export type RoundScreen = {

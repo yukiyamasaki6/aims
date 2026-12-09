@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { ROUNDS_PATH } from "@/routes";
-import type { FetchResult } from "../domain/fetch-status";
+import type { FetchResult } from "@/shared/fetching/fetch-result";
 import type { Preset, Presets } from "../domain/preset";
 import { RoundPresetSelect } from "./round-preset-select";
 import { createFakeRoundProcedures } from "./round-stores-test-helpers";

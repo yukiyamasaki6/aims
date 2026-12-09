@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { createFakeSessionReader } from "@/features/auth/application/session-reader-test-helpers";
-import type { FetchResult } from "../domain/fetch-status";
-import { FETCH_TIMEOUT_MS } from "../domain/fetch-wait";
+import { createContentFetcher } from "@/shared/fetching/content-fetcher";
+import type { FetchResult } from "@/shared/fetching/fetch-result";
+import { FETCH_TIMEOUT_MS } from "@/shared/fetching/time-limit";
 import {
   DEFAULT_HISTORY_INPUT,
   type HistoryInput,
 } from "../domain/history-view-state";
 import type { RoundsPage } from "../domain/round-list";
 import { roundCreated } from "../domain/round-op-test-helpers";
-import { createContentFetcher } from "./content-fetcher";
 import { createHistoryLoading } from "./history-loading";
 import { createRoundFetching, type RoundQueries } from "./round-fetching";
 import { createTestRounds } from "./round-record-test-helpers";

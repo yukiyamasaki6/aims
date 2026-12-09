@@ -7,14 +7,18 @@ import type {
   DatabaseGateway,
   DbResponse,
 } from "@/lib/supabase/contract/database";
-import type { FetchResult } from "../domain/fetch-status";
-import { FETCH_TIMEOUT_MS } from "../domain/fetch-wait";
+import { createContentFetcher } from "@/shared/fetching/content-fetcher";
+import type {
+  FetchResult,
+  QueryFailure,
+  QueryOutcome,
+} from "@/shared/fetching/fetch-result";
+import { FETCH_TIMEOUT_MS } from "@/shared/fetching/time-limit";
 import {
   DEFAULT_HISTORY_INPUT,
   type HistoryInput,
 } from "../domain/history-view-state";
 import type { PresetRecord, Presets } from "../domain/preset";
-import type { QueryFailure, QueryOutcome } from "../domain/query-outcome";
 import { exportItem } from "../domain/round-export-test-helpers";
 import type { ServerHistoryPage } from "../domain/round-list";
 import type { ServerRound } from "../domain/round-tables";
@@ -22,7 +26,6 @@ import type { TargetFaceOption } from "../domain/target-face";
 import { seedTargetFace } from "../domain/target-face-test-helpers";
 import { createRoundQueries } from "../infrastructure/round-queries";
 import type { RoundsDbSchema } from "../infrastructure/rounds-db-schema";
-import { createContentFetcher } from "./content-fetcher";
 import type { ReferenceKind, ReferenceSnapshots } from "./reference-snapshots";
 import { createRoundFetching, type RoundQueries } from "./round-fetching";
 
@@ -248,10 +251,7 @@ describe("fetchRoundDetail", () => {
     await fetching.fetchRoundDetail("round-1");
 
     // Then
-    expect(queries.roundDetail).toHaveBeenCalledExactlyOnceWith(
-      "round-1",
-      "user-1",
-    );
+    expect(queries.roundDetail).toHaveBeenCalledExactlyOnceWith("round-1");
     expect(save).not.toHaveBeenCalled();
   });
 
@@ -667,9 +667,9 @@ describe("fetchTargetFaces", () => {
 });
 
 describe("取得に使うセッションの利用者", () => {
-  it("詳細と保持の取得は、セッションの利用者を問い合わせに渡し、結果にその利用者を付ける", async () => {
+  it("詳細と保持の取得は、結果にセッションの利用者を付ける", async () => {
     // Given
-    const { fetching, queries } = setup({
+    const { fetching } = setup({
       signIn: { status: "authenticated", userId: "user-session" },
     });
 
@@ -678,14 +678,6 @@ describe("取得に使うセッションの利用者", () => {
     const retained = await fetching.fetchRoundDetails([]);
 
     // Then
-    expect(queries.roundDetail).toHaveBeenCalledExactlyOnceWith(
-      "round-1",
-      "user-session",
-    );
-    expect(queries.roundDetails).toHaveBeenCalledExactlyOnceWith(
-      [],
-      "user-session",
-    );
     expect(detail).toMatchObject({ data: { userId: "user-session" } });
     expect(retained).toMatchObject({
       data: {
@@ -759,10 +751,7 @@ describe("fetchRoundDetails", () => {
     const result = await fetching.fetchRoundDetails([uuid1]);
 
     // Then
-    expect(queries.roundDetails).toHaveBeenCalledExactlyOnceWith(
-      [uuid1],
-      "user-1",
-    );
+    expect(queries.roundDetails).toHaveBeenCalledExactlyOnceWith([uuid1]);
     if (result.status !== "ok") throw new Error("not ok");
     expect([...result.data.rounds.keys()]).toEqual([uuid1, "round-1"]);
     expect(result.data.rounds.get(uuid1)).toMatchObject({
@@ -825,7 +814,7 @@ describe("fetchExportPage", () => {
     );
 
     // Then
-    expect(result).toEqual({ status: "ok", data: page });
+    expect(result).toEqual({ status: "ok", data: page, userId: "user-1" });
     expect(queries.exportPage).toHaveBeenCalledExactlyOnceWith({
       userId: "user-1",
       input: DEFAULT_HISTORY_INPUT,
@@ -852,6 +841,7 @@ describe("fetchHistoryPeople", () => {
     expect(result).toEqual({
       status: "ok",
       data: { selfId: "user-session", teams: [] },
+      userId: "user-session",
     });
   });
 

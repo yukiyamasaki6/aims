@@ -1,9 +1,12 @@
 import type { Clock } from "@/lib/clock/contract/clock";
-import { FETCH_TIMEOUT_MS } from "../domain/fetch-wait";
+import {
+  FETCH_TIMEOUT_MS,
+  TIMED_OUT,
+  withinTime,
+} from "@/shared/fetching/time-limit";
 import { type Presets, withoutPreset } from "../domain/preset";
 import type { PresetCommands } from "./preset-commands";
 import type { ReferenceSnapshots } from "./reference-snapshots";
-import { TIMED_OUT, withinTime } from "./time-limit";
 
 // deleted: 削除した。failed: 削除できなかった(届かなかった、拒否された、時間切れ)。
 type PresetDeletionResult = "deleted" | "failed";

@@ -3,6 +3,7 @@ import type {
   DbOrder,
   DbResponse,
 } from "@/lib/supabase/contract/database";
+import { failureOfResponses } from "@/shared/fetching/db-response-outcome";
 import type { RoundQueries } from "../application/round-fetching";
 import {
   historyPeopleOf,
@@ -24,7 +25,6 @@ import {
 } from "../domain/round-list";
 import type { ServerRound } from "../domain/round-tables";
 import type { TargetFaceOption } from "../domain/target-face";
-import { failureOfResponses } from "./db-response-outcome";
 import {
   ROUND_PRESET_SELECT,
   TARGET_FACE_SELECT,

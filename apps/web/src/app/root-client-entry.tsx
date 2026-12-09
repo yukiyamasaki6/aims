@@ -31,7 +31,6 @@ import { NoticeBanner } from "@/features/notice/ui/notice-banner";
 import { createUpdateActivation } from "@/features/offline-pwa/application/update-activation";
 import { createBrowserServiceWorker } from "@/features/offline-pwa/infrastructure/browser-service-worker";
 import { SwUpdateActivator } from "@/features/offline-pwa/ui/sw-update-activator";
-import { createContentFetcher } from "@/features/rounds/application/content-fetcher";
 import { createHistoryLoading } from "@/features/rounds/application/history-loading";
 import { createHistoryPagesMemory } from "@/features/rounds/application/history-pages-memory";
 import { createOpSender } from "@/features/rounds/application/op-sender";
@@ -49,7 +48,6 @@ import { createRoundRecordHub } from "@/features/rounds/application/round-record
 import { createRoundStart } from "@/features/rounds/application/round-start";
 import { createRoundSync } from "@/features/rounds/application/round-sync";
 import { createRoundWindow } from "@/features/rounds/application/round-window";
-import { whenOnline } from "@/features/rounds/application/when-online";
 import { SHORT_WAIT_MS } from "@/features/rounds/domain/fetch-wait";
 import {
   createBrowserHistoryViewMemory,
@@ -85,6 +83,8 @@ import { createBrowserPageNavigation } from "@/lib/page-navigation/infrastructur
 import { createClient } from "@/lib/supabase/infrastructure/client";
 import { createSupabaseDatabase } from "@/lib/supabase/infrastructure/database";
 import { SW_PATH } from "@/routes";
+import { createContentFetcher } from "@/shared/fetching/content-fetcher";
+import { whenOnline } from "@/shared/fetching/when-online";
 
 // 入力(認証、識別情報の保存、接続、時計、データベース、遷移)。実行環境の大域の名前に触る実装は、開始の後に初めて触る(事前描画でも生成できる)。
 function composeInputs() {

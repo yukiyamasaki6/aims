@@ -1,6 +1,7 @@
 import type { PageNavigation } from "@/lib/page-navigation/contract/page-navigation";
-import type { DetailResult, FetchResult } from "../domain/fetch-status";
-import type { QueryOutcome } from "../domain/query-outcome";
+import type { ContentFetcher } from "@/shared/fetching/content-fetcher";
+import type { FetchResult, QueryOutcome } from "@/shared/fetching/fetch-result";
+import type { DetailResult } from "../domain/fetch-status";
 import type {
   RoundMemberOutcome,
   RoundMembersSource,
@@ -8,7 +9,6 @@ import type {
 } from "../domain/round-members";
 import { outboxOf } from "../domain/round-record";
 import { originPathOf, type RoundOrigin } from "../domain/round-routes";
-import type { ContentFetcher } from "./content-fetcher";
 import type { HistoryPagesMemory } from "./history-pages-memory";
 import type { RoundBaseRefreshing } from "./round-base-refreshing";
 import type { RoundFetching } from "./round-fetching";

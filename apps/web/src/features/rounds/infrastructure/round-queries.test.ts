@@ -3,11 +3,11 @@ import type {
   DatabaseGateway,
   DbResponse,
 } from "@/lib/supabase/contract/database";
+import type { QueryOutcome } from "@/shared/fetching/fetch-result";
 import {
   DEFAULT_HISTORY_INPUT,
   type HistoryInput,
 } from "../domain/history-view-state";
-import type { QueryOutcome } from "../domain/query-outcome";
 import { ROUND_PRESET_SELECT } from "./reference-query-constants";
 import { createRoundQueries } from "./round-queries";
 import type { RoundsDbSchema } from "./rounds-db-schema";
@@ -191,7 +191,7 @@ describe("roundDetail", () => {
     const database = makeDatabase({ rounds: ok(round), target_faces: ok([]) });
 
     // When
-    await database.createQueries().roundDetail("round-1", "user-1");
+    await database.createQueries().roundDetail("round-1");
 
     // Then
     // 論理削除されたラウンド・距離・矢は取得しない。
@@ -219,9 +219,7 @@ describe("roundDetail", () => {
     });
 
     // When
-    const response = await database
-      .createQueries()
-      .roundDetail("round-1", "user-1");
+    const response = await database.createQueries().roundDetail("round-1");
 
     // Then
     expect(response).toEqual({ status: "ok", data: row });
@@ -232,7 +230,7 @@ describe("roundDetail", () => {
     const missing = makeDatabase({ rounds: ok(null), target_faces: ok([]) });
 
     // When
-    const notFound = await missing.createQueries().roundDetail("r", "user-1");
+    const notFound = await missing.createQueries().roundDetail("r");
 
     // Then
     expect(notFound).toEqual({ status: "ok", data: null });
@@ -252,9 +250,9 @@ describe("roundDetail", () => {
     });
 
     // When
-    const first = await comm.createQueries().roundDetail("r", "user-1");
-    const second = await rejected.createQueries().roundDetail("r", "user-1");
-    const third = await errored.createQueries().roundDetail("r", "user-1");
+    const first = await comm.createQueries().roundDetail("r");
+    const second = await rejected.createQueries().roundDetail("r");
+    const third = await errored.createQueries().roundDetail("r");
 
     // Then
     expect(first).toEqual({ status: "comm-failure" });
@@ -277,8 +275,8 @@ describe("再試行の指定", () => {
     const ids = Array.from({ length: 120 }, (_, i) => `id-${i}`);
 
     // When
-    await detailDatabase.createQueries().roundDetail("round-1", "user-1");
-    await batchDatabase.createQueries().roundDetails(ids, "user-1");
+    await detailDatabase.createQueries().roundDetail("round-1");
+    await batchDatabase.createQueries().roundDetails(ids);
 
     // Then
     const retries = [
@@ -346,9 +344,7 @@ describe("roundDetails", () => {
     });
 
     // When
-    const response = await database
-      .createQueries()
-      .roundDetails([uuid2], "user-1");
+    const response = await database.createQueries().roundDetails([uuid2]);
 
     // Then
     expect(database.functionReads).toEqual([
@@ -377,7 +373,7 @@ describe("roundDetails", () => {
     const database = makeDatabase({ rounds: ok([]), target_faces: ok([]) });
 
     // When
-    await database.createQueries().roundDetails([], "user-1");
+    await database.createQueries().roundDetails([]);
 
     // Then
     expect(database.functionReads).toHaveLength(1);
@@ -395,7 +391,7 @@ describe("roundDetails", () => {
     // When
     for (const n of [0, 50, 51]) {
       const database = makeDatabase({ rounds: ok([]), target_faces: ok([]) });
-      await database.createQueries().roundDetails(uuids(n), "user-1");
+      await database.createQueries().roundDetails(uuids(n));
       counts[n] = database.functionReads;
     }
 
@@ -431,7 +427,7 @@ describe("roundDetails", () => {
     const queries = database.createQueries();
 
     // When
-    await queries.roundDetails(uuids(51), "user-1");
+    await queries.roundDetails(uuids(51));
 
     // Then
     expect(database.queries_of("rounds")).toEqual([]);
@@ -447,7 +443,7 @@ describe("roundDetails", () => {
     const all = uuids(300);
 
     // When
-    await database.createQueries().roundDetails(all, "user-1");
+    await database.createQueries().roundDetails(all);
 
     // Then
     const [first, ...rest] = database.functionReads;
@@ -482,9 +478,7 @@ describe("roundDetails", () => {
     });
 
     // When
-    const response = await database
-      .createQueries()
-      .roundDetails(uuids(51), "user-1");
+    const response = await database.createQueries().roundDetails(uuids(51));
 
     // Then
     expect(dataOf(response)?.rounds.map((r) => [r.id, r.name])).toEqual([
@@ -504,9 +498,7 @@ describe("roundDetails", () => {
     });
 
     // When
-    const response = await database
-      .createQueries()
-      .roundDetails([uuid1], "user-1");
+    const response = await database.createQueries().roundDetails([uuid1]);
 
     // Then
     expect(response).toEqual({ status: "failed" });
@@ -524,10 +516,8 @@ describe("roundDetails", () => {
     });
 
     // When
-    const first = await comm.createQueries().roundDetails(uuids(51), "user-1");
-    const second = await server
-      .createQueries()
-      .roundDetails(uuids(120), "user-1");
+    const first = await comm.createQueries().roundDetails(uuids(51));
+    const second = await server.createQueries().roundDetails(uuids(120));
 
     // Then
     expect(first).toEqual({ status: "comm-failure" });

@@ -1,4 +1,5 @@
-import type { ContentFetcher, QueryOutcome } from "@/features/rounds";
+import type { ContentFetcher } from "@/shared/fetching/content-fetcher";
+import type { QueryOutcome } from "@/shared/fetching/fetch-result";
 import {
   normalizeInviteCode,
   type ServerTeam,
