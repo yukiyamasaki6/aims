@@ -92,7 +92,7 @@ select set_config('request.jwt.claim.sub', pg_temp.id('N')::text, true);
 select throws_ok(
   format($$select public.update_round(%L, %L, '{"name":"Rev Outdoor 2"}'::jsonb)$$, pg_temp.ev(1), pg_temp.id('R1')),
   'PT403',
-  'round_update_forbidden',
+  'update_round_forbidden',
   '権限のない呼び出しは、確定済みのevent_idでも拒否される'
 );
 

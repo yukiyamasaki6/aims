@@ -143,7 +143,7 @@ CREATE FUNCTION public.rename_team(p_team_id uuid, p_name text) RETURNS void
 begin
   perform 1 from public.users where id = auth.uid() for key share;
   if not public.is_team_admin(p_team_id) then
-    raise exception 'team_admin_forbidden' using errcode = 'PT403';
+    raise exception 'rename_team_forbidden' using errcode = 'PT403';
   end if;
 
   update public.teams set name = p_name where id = p_team_id;
@@ -160,7 +160,7 @@ CREATE FUNCTION public.delete_team(p_team_id uuid) RETURNS void
 begin
   perform 1 from public.users where id = auth.uid() for key share;
   if not public.is_team_admin(p_team_id) then
-    raise exception 'team_admin_forbidden' using errcode = 'PT403';
+    raise exception 'delete_team_forbidden' using errcode = 'PT403';
   end if;
 
   -- 所属と招待コードは連鎖で消える。
@@ -180,7 +180,7 @@ declare
 begin
   perform 1 from public.users where id = auth.uid() for key share;
   if not public.is_team_admin(p_team_id) then
-    raise exception 'team_admin_forbidden' using errcode = 'PT403';
+    raise exception 'issue_team_invite_code_forbidden' using errcode = 'PT403';
   end if;
 
   -- 暗号学的乱数の1バイトの下位5ビットでCrockford Base32の1文字を選び、12文字(60ビット)にする。
@@ -206,7 +206,7 @@ CREATE FUNCTION public.delete_team_invite_code(p_team_id uuid) RETURNS void
 begin
   perform 1 from public.users where id = auth.uid() for key share;
   if not public.is_team_admin(p_team_id) then
-    raise exception 'team_admin_forbidden' using errcode = 'PT403';
+    raise exception 'delete_team_invite_code_forbidden' using errcode = 'PT403';
   end if;
 
   delete from public.team_invites where team_id = p_team_id;
@@ -255,7 +255,7 @@ begin
   -- 脱退はメンバーが、ほかの人を外すのはチームの管理者が行える。
   if (p_user_id = auth.uid() and not public.is_team_member(p_team_id))
     or (p_user_id is distinct from auth.uid() and not public.is_team_admin(p_team_id)) then
-    raise exception 'team_member_remove_forbidden' using errcode = 'PT403';
+    raise exception 'remove_team_member_forbidden' using errcode = 'PT403';
   end if;
 
   delete from public.team_members where team_id = p_team_id and user_id = p_user_id;
@@ -273,7 +273,7 @@ begin
   perform 1 from public.users where id = auth.uid() for key share;
   perform 1 from public.teams where id = p_team_id for update;
   if not public.is_team_admin(p_team_id) then
-    raise exception 'team_admin_forbidden' using errcode = 'PT403';
+    raise exception 'set_team_member_role_forbidden' using errcode = 'PT403';
   end if;
 
   update public.team_members

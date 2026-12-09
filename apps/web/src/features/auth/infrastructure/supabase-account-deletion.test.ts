@@ -64,9 +64,9 @@ describe("createSupabaseAccountDeletion", () => {
       403,
     ],
     [
-      "対象の不一致(PT403、account_deletion_forbidden)",
+      "対象の不一致(PT403、delete_account_forbidden)",
       "PT403",
-      "account_deletion_forbidden",
+      "delete_account_forbidden",
       403,
     ],
     ["他のコードの拒否(P0001)", "P0001", "拒否", 400],

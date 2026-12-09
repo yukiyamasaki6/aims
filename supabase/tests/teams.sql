@@ -216,8 +216,8 @@ select is(
 select pg_temp.act('B');
 select is(
   pg_temp.message(format('select public.rename_team(%L, %L)', pg_temp.id('T1'), 'X')),
-  'team_admin_forbidden',
-  'チームの管理者でない利用者のチーム名の変更の拒否(PT403)は、team_admin_forbiddenである'
+  'rename_team_forbidden',
+  'チームの管理者でない利用者のチーム名の変更の拒否(PT403)は、rename_team_forbiddenである'
 );
 
 select * from finish();

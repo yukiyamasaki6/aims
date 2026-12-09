@@ -110,7 +110,7 @@ begin
     and u.email_confirmed_at is not null
     and coalesce(u.email, '') <> '';
   if not found then
-    raise exception 'email_identity_forbidden' using errcode = 'PT403';
+    raise exception 'ensure_email_identity_forbidden' using errcode = 'PT403';
   end if;
 
   if exists (

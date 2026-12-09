@@ -944,8 +944,8 @@ select results_eq(
 );
 
 select ok(
-  (select r from da_log_refused) not in ('ok', 'account_deletion_forbidden', 'otp_confirmation_required')
-    and (select r from da_log_bad_reply) not in ('ok', 'account_deletion_forbidden', 'otp_confirmation_required'),
+  (select r from da_log_refused) not in ('ok', 'delete_account_forbidden', 'otp_confirmation_required')
+    and (select r from da_log_bad_reply) not in ('ok', 'delete_account_forbidden', 'otp_confirmation_required'),
   '記録先に接続できない、またはHTTPの応答が得られないとき、削除は記録の失敗として例外になる'
 );
 
@@ -971,7 +971,7 @@ create temp table da_no_email_before as select pg_temp.snapshot() as snap;
 create temp table da_no_email as select pg_temp.call_message(pg_temp.uid('E')) as r;
 
 select ok(
-  (select r from da_no_email) not in ('ok', 'account_deletion_forbidden', 'otp_confirmation_required', 'account_deletion_log_unconfigured'),
+  (select r from da_no_email) not in ('ok', 'delete_account_forbidden', 'otp_confirmation_required', 'account_deletion_log_unconfigured'),
   'メールアドレスの無い利用者の削除は、記録先がdisabledでも、認可や記録先の設定と異なる例外になる'
 );
 

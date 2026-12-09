@@ -28,7 +28,7 @@ declare
   v_status integer;
 begin
   if v_uid is null or expected_user_id is distinct from v_uid then
-    raise exception 'account_deletion_forbidden' using errcode = 'PT403';
+    raise exception 'delete_account_forbidden' using errcode = 'PT403';
   end if;
 
   if not exists (

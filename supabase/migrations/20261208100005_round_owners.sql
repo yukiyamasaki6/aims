@@ -71,7 +71,7 @@ begin
     return jsonb_build_object('applied', false, 'reason', 'MISSING');
   end if;
   if not is_round_editor(p_round_id) then
-    raise exception 'round_owner_add_forbidden' using errcode = 'PT403';
+    raise exception 'add_round_owner_forbidden' using errcode = 'PT403';
   end if;
   if v_round_disabled_at is not null then
     return jsonb_build_object('applied', false, 'reason', 'DISABLED');
@@ -119,7 +119,7 @@ begin
     return jsonb_build_object('applied', false, 'reason', 'MISSING');
   end if;
   if not is_round_editor(p_round_id) then
-    raise exception 'round_owner_addition_cancel_forbidden' using errcode = 'PT403';
+    raise exception 'cancel_round_owner_addition_forbidden' using errcode = 'PT403';
   end if;
   if v_round_disabled_at is not null then
     return jsonb_build_object('applied', false, 'reason', 'DISABLED');
@@ -177,7 +177,7 @@ begin
   end if;
 
   if not is_round_editor(p_round_id) then
-    raise exception 'round_leave_forbidden' using errcode = 'PT403';
+    raise exception 'leave_round_forbidden' using errcode = 'PT403';
   end if;
 
   insert into round_owner_events (round_id, user_id, author_id, type)
@@ -215,7 +215,7 @@ begin
     return jsonb_build_object('applied', false, 'reason', 'MISSING');
   end if;
   if not is_round_editor(p_round_id) then
-    raise exception 'shooter_number_change_forbidden' using errcode = 'PT403';
+    raise exception 'set_round_owner_number_forbidden' using errcode = 'PT403';
   end if;
   if v_round_disabled_at is not null then
     return jsonb_build_object('applied', false, 'reason', 'DISABLED');

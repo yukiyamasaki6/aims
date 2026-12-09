@@ -348,7 +348,7 @@ begin
   from round_events where event_id = p_round_event_id;
   if found then
     if v_event_author <> auth.uid() then
-      raise exception 'round_create_event_forbidden' using errcode = 'PT403';
+      raise exception 'create_round_forbidden' using errcode = 'PT403';
     end if;
     if v_event_type <> 'CREATED' then
       raise exception 'round_event_id_taken' using errcode = 'PT422';
@@ -488,7 +488,7 @@ begin
   for share;
 
   if v_format is null or not is_round_editor(p_round_id) then
-    raise exception 'distance_create_forbidden' using errcode = 'PT403';
+    raise exception 'create_distance_forbidden' using errcode = 'PT403';
   end if;
 
   perform 1 from distance_events where event_id = p_distance_event_id;
@@ -576,7 +576,7 @@ begin
   for update;
 
   if not found or not is_round_editor(p_round_id) then
-    raise exception 'round_update_forbidden' using errcode = 'PT403';
+    raise exception 'update_round_forbidden' using errcode = 'PT403';
   end if;
 
   select set_fields into v_set_fields
@@ -772,7 +772,7 @@ begin
   for update;
 
   if not is_round_editor(v_round_id) then
-    raise exception 'distance_update_forbidden' using errcode = 'PT403';
+    raise exception 'update_distance_forbidden' using errcode = 'PT403';
   end if;
 
   select set_fields into v_set_fields
@@ -960,7 +960,7 @@ begin
   if not found
     or not is_round_editor(p_round_id)
     or (select count(*) from round_owners where round_id = p_round_id) <> 1 then
-    raise exception 'round_disable_forbidden' using errcode = 'PT403';
+    raise exception 'disable_round_forbidden' using errcode = 'PT403';
   end if;
 
   perform 1 from round_events where event_id = p_round_event_id;
@@ -1013,7 +1013,7 @@ begin
   for update;
 
   if not is_round_editor(v_round_id) then
-    raise exception 'distance_disable_forbidden' using errcode = 'PT403';
+    raise exception 'disable_distance_forbidden' using errcode = 'PT403';
   end if;
 
   perform 1 from distance_events where event_id = p_distance_event_id;
@@ -1124,7 +1124,7 @@ begin
     for update;
 
     if v_round_id is not null and not is_round_editor(v_round_id) then
-      raise exception 'shot_record_forbidden' using errcode = 'PT403';
+      raise exception 'record_shots_forbidden' using errcode = 'PT403';
     end if;
   end loop;
 
@@ -1265,7 +1265,7 @@ begin
     for update;
 
     if v_round_id is not null and not is_round_editor(v_round_id) then
-      raise exception 'shot_clear_forbidden' using errcode = 'PT403';
+      raise exception 'clear_shots_forbidden' using errcode = 'PT403';
     end if;
   end loop;
 

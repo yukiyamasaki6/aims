@@ -173,7 +173,7 @@ test("実AuthのOTPで署名されたJWTは本人の削除を許し改ざんJWT�
     expect((await rpc(parts.join("."), userId)).status).toBe(401);
     const wrong = await rpc(token, randomUUID());
     expect(wrong.status).toBe(403);
-    expect((await wrong.json()).message).toBe("account_deletion_forbidden");
+    expect((await wrong.json()).message).toBe("delete_account_forbidden");
     expect((await client.auth.getUser()).data.user?.id).toBe(userId);
     expect((await rpc(token, userId)).status).toBe(204);
   } finally {
