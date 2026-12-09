@@ -90,6 +90,18 @@ describe("メールOTPの判断", () => {
     expect(next.request).toEqual({ email, captchaToken: "new-check" });
     expect(next.state.awaitingCheck).toBe(false);
   });
+  it("チェックを待つ間に待ちが解けると、送付の実行中をやめ、チェックの誤りを示す", () => {
+    // Given
+    const waiting = beginSendCode(initialEmailOtpFlow, {
+      email,
+      offline: false,
+    }).state;
+    // When
+    const next = emailOtpReducer(waiting, { type: "checkWaitReleased" });
+    // Then
+    expect(next).toMatchObject({ pending: null, awaitingCheck: false });
+    expect(next.fieldErrors.captcha).toBe("incomplete");
+  });
   it.each(["send", "verify"] as const)(
     "%s中は送付・確認・戻るを受け付けない",
     (pending) => {
