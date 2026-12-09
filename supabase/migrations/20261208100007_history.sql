@@ -5,7 +5,7 @@ begin;
 set lock_timeout = '1s';
 set statement_timeout = '5s';
 
--- 対象のラウンド。読めるラウンドのIDから引き、所有者の指定は配列の誰かが所有者のラウンドに絞る。ほかの関数だけが呼ぶ。
+-- 対象のラウンド。所有者の指定は配列の誰かが所有者のラウンドに絞り、読める範囲は表の読み取りの規則(owned_round_ids、private.team_rounds)と同じ判定で絞る。ほかの関数だけが呼ぶ。
 CREATE FUNCTION public.history_rounds(p_format text, p_bow_type text, p_date_from date, p_date_to date, p_distances jsonb, p_owner_ids uuid[]) RETURNS SETOF public.rounds
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
@@ -16,14 +16,9 @@ CREATE FUNCTION public.history_rounds(p_format text, p_bow_type text, p_date_fro
       select ro.round_id from public.round_owners ro
       where ro.user_id = any (p_owner_ids)
     )
-    and exists (
-      select 1 from public.round_owners o
-      where o.round_id = r.id
-        and (o.user_id = auth.uid() or exists (
-          select 1 from public.team_members mate
-          join public.team_members mine on mine.team_id = mate.team_id
-          where mate.user_id = o.user_id and mine.user_id = auth.uid()
-        ))
+    and (
+      r.id in (select o.id from public.owned_round_ids() o(id))
+      or exists (select 1 from private.team_rounds v where v.round_id = r.id)
     )
     and r.disabled_at is null
     and r.status = 'completed'

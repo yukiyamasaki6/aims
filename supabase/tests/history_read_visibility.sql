@@ -1,7 +1,7 @@
 -- 所有者でない利用者がラウンドを読める範囲を、利用者の視点ごとの行の数で確認する。
 --   - 所有者の1人と同じチームのメンバーは、そのラウンドの全ての表の全ての行を読める。番号を持たない所有者も含む
 --   - 読めるかは、今の所属と今の所有者で決まり、所有者の射手の番号では変わらない
---   - 持ち主の権限で読む履歴の関数も、同じ視点と所属の変化で、読める完了のラウンドだけを返す
+--   - 持ち主の権限で読む履歴の関数も、同じ視点と所属の変化で、表の読み取りの規則で読める完了のラウンドだけを返す
 -- 所有者、所有者でない利用者とだけ同じチームの利用者、利用者IDなし、anonの読み取りと、書き込みの拒否はrls_matrix.sqlで固定している。
 
 begin;
@@ -58,26 +58,14 @@ as $$
   where split_part(split_part(part, ':', 2), '=', 1) = any (p_rounds)
 $$;
 
--- 履歴の関数history_rounds、rounds_listの返すラウンドと、読めるラウンド（自分か、同じチームのメンバーが所有者のラウンド。表の結合で直接書く）のうち完了・無効でないものを、「history|rounds_list|読める」で返す。
--- 持ち主の権限で読む関数が、現在の所属で読める範囲だけを返すことを確かめる。
+-- 履歴の関数history_rounds、rounds_listの返すラウンドと、呼び出し元の権限で表の読み取りの規則(RLS)を通して読めるラウンドのうち完了・無効でないものを、「history|rounds_list|読める」で返す。
+-- 持ち主の権限で読む関数が、表の読み取りの規則と同じ範囲だけを返すことを確かめる。
 create function pg_temp.readable_completed() returns text
-language sql security definer
+language sql
 as $$
   select coalesce(string_agg(i.alias, ',' order by i.alias), '')
   from public.rounds r join hv_id i on i.id = r.id
   where r.status = 'completed' and r.disabled_at is null
-    and exists (
-      select 1 from public.round_owners ro
-      where ro.round_id = r.id
-        and (
-          ro.user_id = auth.uid()
-          or exists (
-            select 1 from public.team_members mate
-            join public.team_members mine on mine.team_id = mate.team_id
-            where mate.user_id = ro.user_id and mine.user_id = auth.uid()
-          )
-        )
-    )
 $$;
 
 -- history_roundsはauthenticatedが直接呼べないため、持ち主の権限で呼ぶ（判定は呼び出し元の利用者IDによる）。
