@@ -6,162 +6,70 @@ import {
   statusOperation,
 } from "../domain/round-progress";
 import { createFakeUniqueIds } from "./fake-unique-ids-test-helpers";
-import { createRoundDeletion } from "./round-deletion";
 import { createRoundLeaving } from "./round-leaving";
 
-// 保存の完了と遷移の順序を、1つの列に積んで観測する。
-function setup(options: { holdAppend?: boolean } = {}) {
+// 追記の呼び出しと遷移の順序を、1つの列に積んで観測する。追記の保存は終わらない(待たずに進むことを確かめるため)。
+function setup() {
   const calls: string[] = [];
-  let finishAppend: () => void = () => {};
-  const append = vi.fn(async (_roundId: string, _operation: unknown) => {
-    if (options.holdAppend) {
-      await new Promise<void>((resolve) => {
-        finishAppend = resolve;
-      });
-    }
-    calls.push("append:done");
+  const append = vi.fn((_roundId: string, _operation: unknown) => {
+    calls.push("append");
+    return new Promise<void>(() => {});
   });
-  const { pageNavigation, go, replace } = createFakePageNavigation({
-    log: calls,
-  });
+  const { pageNavigation } = createFakePageNavigation({ log: calls });
   const { ids, issued } = createFakeUniqueIds();
-  const deletion = createRoundDeletion({ hub: { append }, ids });
-  const leaving = createRoundLeaving({
-    hub: { append },
-    ids,
-    pageNavigation,
-    deletion,
-  });
-  return {
-    leaving,
-    append,
-    go,
-    replace,
-    calls,
-    issued,
-    finishAppend: () => finishAppend(),
-  };
+  const leaving = createRoundLeaving({ hub: { append }, ids, pageNavigation });
+  return { leaving, append, calls, issued };
 }
 
-const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
-
 describe("createRoundLeaving", () => {
-  describe("completeRound", () => {
-    it("そのラウンドの列へ状態を完了にする操作を追記し、追記の完了の後に一覧へ進む", async () => {
-      // Given
-      const { leaving, append, go, replace, calls, issued, finishAppend } =
-        setup({ holdAppend: true });
+  it("completeRoundは、状態を完了にする操作を追記し、端末への保存の完了を待たずにホームへ進む", () => {
+    // Given
+    const { leaving, append, calls, issued } = setup();
 
-      // When
-      const done = leaving.completeRound("round-1", () => true);
-      await flush();
-      const beforeFinish = [...calls];
-      finishAppend();
-      await done;
+    // When
+    leaving.completeRound("round-1");
 
-      // Then
-      expect(beforeFinish).toEqual([]);
-      expect(append).toHaveBeenCalledTimes(1);
-      expect(append).toHaveBeenCalledWith(
-        "round-1",
-        statusOperation("round-1", "completed", issued()[0]),
-      );
-      expect(calls).toEqual(["append:done", `go:${ROUNDS_PATH}`]);
-      expect(go).toHaveBeenCalledTimes(1);
-      expect(replace).not.toHaveBeenCalled();
-    });
-  });
-
-  describe("保存の完了を待つ間に画面を離れたとき", () => {
-    it.each([
-      ["completeRound", "go"],
-      ["deleteRoundAndLeave", "replace"],
-    ] as const)(
-      "%sは、追記は済ませ、遷移しない",
-      async (method, navigation) => {
-        // Given
-        let current = true;
-        const { leaving, append, go, replace, finishAppend } = setup({
-          holdAppend: true,
-        });
-
-        // When
-        const done =
-          method === "completeRound"
-            ? leaving.completeRound("round-1", () => current)
-            : leaving.deleteRoundAndLeave("round-1", "home", () => current);
-        await flush();
-        current = false;
-        finishAppend();
-        await done;
-
-        // Then
-        expect(append).toHaveBeenCalledTimes(1);
-        expect(navigation === "go" ? go : replace).not.toHaveBeenCalled();
-      },
+    // Then
+    expect(append).toHaveBeenCalledExactlyOnceWith(
+      "round-1",
+      statusOperation("round-1", "completed", issued()[0]),
     );
+    expect(calls).toEqual(["append", `go:${ROUNDS_PATH}`]);
   });
 
-  describe("deleteRoundAndLeave", () => {
-    it("そのラウンドの列へ削除の操作を追記し、追記の完了の後に遷移元のホームへ置き換えて移る", async () => {
+  it("deleteRoundは、削除の操作を追記し、画面を移らない", () => {
+    // Given
+    const { leaving, append, calls, issued } = setup();
+
+    // When
+    leaving.deleteRound("round-1");
+
+    // Then
+    expect(append).toHaveBeenCalledExactlyOnceWith(
+      "round-1",
+      roundDisabledOperation("round-1", issued()[0]),
+    );
+    expect(calls).toEqual(["append"]);
+  });
+
+  it.each([
+    ["ホーム", "home", ROUNDS_PATH],
+    ["履歴", "history", ROUNDS_HISTORY_RETURN_PATH],
+  ] as const)(
+    "deleteRoundAndLeaveは、削除の操作を追記し、端末への保存の完了を待たずに遷移元(%s)へ置き換えて移る",
+    (_label, origin, path) => {
       // Given
-      const { leaving, append, go, replace, calls, issued, finishAppend } =
-        setup({ holdAppend: true });
+      const { leaving, append, calls, issued } = setup();
 
       // When
-      const done = leaving.deleteRoundAndLeave("round-1", "home", () => true);
-      await flush();
-      const beforeFinish = [...calls];
-      finishAppend();
-      await done;
+      leaving.deleteRoundAndLeave("round-1", origin);
 
       // Then
-      expect(beforeFinish).toEqual([]);
-      expect(append).toHaveBeenCalledWith(
+      expect(append).toHaveBeenCalledExactlyOnceWith(
         "round-1",
         roundDisabledOperation("round-1", issued()[0]),
       );
-      expect(calls).toEqual(["append:done", `replace:${ROUNDS_PATH}`]);
-      expect(replace).toHaveBeenCalledTimes(1);
-      expect(go).not.toHaveBeenCalled();
-    });
-
-    it("遷移元が履歴なら、履歴へ置き換えて移る", async () => {
-      // Given
-      const { leaving, calls } = setup();
-
-      // When
-      await leaving.deleteRoundAndLeave("round-1", "history", () => true);
-
-      // Then
-      expect(calls).toEqual([
-        "append:done",
-        `replace:${ROUNDS_HISTORY_RETURN_PATH}`,
-      ]);
-    });
-  });
-
-  it.each(["completeRound", "deleteRoundAndLeave"] as const)(
-    "%sは、呼ぶたびに新しいイベントIDを使う",
-    async (method) => {
-      // Given
-      const { leaving, append, issued } = setup();
-
-      // When
-      for (let i = 0; i < 2; i++) {
-        if (method === "completeRound") {
-          await leaving.completeRound("round-1", () => true);
-        } else {
-          await leaving.deleteRoundAndLeave("round-1", "home", () => true);
-        }
-      }
-
-      // Then
-      const eventIds = append.mock.calls.map(
-        ([, operation]) => (operation as { eventId: string }).eventId,
-      );
-      expect(new Set(eventIds).size).toBe(2);
-      expect(eventIds).toEqual(issued());
+      expect(calls).toEqual(["append", `replace:${path}`]);
     },
   );
 });

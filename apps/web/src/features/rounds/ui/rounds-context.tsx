@@ -6,7 +6,6 @@ import type { HistoryLoading } from "../application/history-loading";
 import type { HistoryPagesMemory } from "../application/history-pages-memory";
 import type { HistoryViewMemory } from "../application/history-view-memory";
 import type { PresetWriting } from "../application/preset-writing";
-import type { RoundDeletion } from "../application/round-deletion";
 import type { RoundExport } from "../application/round-export";
 import type { RoundFetching } from "../application/round-fetching";
 import type { RoundLeaving } from "../application/round-leaving";
@@ -15,10 +14,9 @@ import type { RoundStart } from "../application/round-start";
 import type { RoundWindow } from "../application/round-window";
 import type { UniqueIds } from "../application/unique-ids";
 
-// 画面が窓口を通さずに使う手続き。離れる(完了、削除)、ラウンドの削除(一覧)、開始、CSV出力、所有者の追加と射手の番号の変更、プリセットの保存・削除・取得、IDの払い出し、記録の利用者、オンライン復帰の通知、点数一覧の取得、履歴の条件の記憶、戻ったときの履歴の表示の記憶、履歴の置き換え。
+// 画面が窓口を通さずに使う手続き。完了と削除(詳細、一覧)、開始、CSV出力、所有者の追加と射手の番号の変更、プリセットの保存・削除・取得、IDの払い出し、記録の利用者、オンライン復帰の通知、点数一覧の取得、履歴の条件の記憶、戻ったときの履歴の表示の記憶、履歴の置き換え。
 type RoundProcedures = {
   leaving: RoundLeaving;
-  deletion: RoundDeletion;
   roundStart: RoundStart;
   roundExport: RoundExport;
   members: RoundMemberCommands;

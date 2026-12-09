@@ -35,7 +35,6 @@ import { createOpSender } from "@/features/rounds/application/op-sender";
 import { createOperationSending } from "@/features/rounds/application/operation-sending";
 import { createPresetWriting } from "@/features/rounds/application/preset-writing";
 import { createRoundBaseRefreshing } from "@/features/rounds/application/round-base-refreshing";
-import { createRoundDeletion } from "@/features/rounds/application/round-deletion";
 import { createRoundEditing } from "@/features/rounds/application/round-editing";
 import { createRoundExport } from "@/features/rounds/application/round-export";
 import { createRoundFetching } from "@/features/rounds/application/round-fetching";
@@ -175,12 +174,9 @@ function composeStores(inputs: Inputs, records: Records) {
     inputs;
   const { hub, ids, fetching } = records;
   const historyPagesMemory = createHistoryPagesMemory();
-  const deletion = createRoundDeletion({ hub, ids });
-  const leaving = createRoundLeaving({ hub, ids, pageNavigation, deletion });
   return {
     procedures: {
-      leaving,
-      deletion,
+      leaving: createRoundLeaving({ hub, ids, pageNavigation }),
       roundStart: createRoundStart({
         hub,
         ids,

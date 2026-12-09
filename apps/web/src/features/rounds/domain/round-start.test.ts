@@ -123,17 +123,4 @@ describe("roundCreatedDraftOf", () => {
       expect(draft.roundDate).toBe(expected);
     },
   );
-
-  it("元のプリセットを変えない", () => {
-    // Given
-
-    // When
-    roundCreatedDraftOf(preset, now, 0);
-
-    // Then
-    expect(preset.preset_distances.map((d) => d.position_key)).toEqual([
-      "1-2",
-      "1-1",
-    ]);
-  });
 });

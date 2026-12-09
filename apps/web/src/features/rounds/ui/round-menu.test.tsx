@@ -16,7 +16,7 @@ import { RoundMenu } from "./round-menu";
 
 const roundsText = translatorFor("rounds");
 
-// 削除して離れる手続きは境界として偽の手続きの入れ物のdeleteRoundAndLeaveで受ける。遷移の順序は手続きのテストが確かめる。
+// 削除して離れる手続きは境界として偽の手続きの入れ物のdeleteRoundAndLeaveで受ける。遷移は手続きのテストが確かめる。
 let procedures: ReturnType<typeof createFakeRoundProcedures>;
 
 function render(ui: ReactElement) {
@@ -74,11 +74,7 @@ describe("RoundMenu", () => {
       // Then
       expect(
         procedures.leaving.deleteRoundAndLeave,
-      ).toHaveBeenCalledExactlyOnceWith(
-        "round-1",
-        "home",
-        expect.any(Function),
-      );
+      ).toHaveBeenCalledExactlyOnceWith("round-1", "home");
       await waitFor(() => {
         expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
       });
@@ -97,47 +93,7 @@ describe("RoundMenu", () => {
       // Then
       expect(
         procedures.leaving.deleteRoundAndLeave,
-      ).toHaveBeenCalledExactlyOnceWith(
-        "round-1",
-        "history",
-        expect.any(Function),
-      );
-    });
-
-    it("削除して離れる手続きへ渡す画面が残っているかの判定は、メニューが取り除かれると偽になる", async () => {
-      // Given
-      const user = userEvent.setup();
-      const { unmount } = render(
-        <RoundMenu roundId="round-1" shared={false} />,
-      );
-      await openDeleteConfirm(user);
-      await user.click(screen.getByTestId("confirm-dialog-confirm"));
-      const isCurrent = procedures.leaving.deleteRoundAndLeave.mock
-        .calls[0][2] as () => boolean;
-      const beforeUnmount = isCurrent();
-
-      // When
-      unmount();
-
-      // Then
-      expect(beforeUnmount).toBe(true);
-      expect(isCurrent()).toBe(false);
-    });
-
-    it("削除して離れる手続きが終わるまでの間も、ダイアログはすぐ閉じる", async () => {
-      // Given
-      const leaving = Promise.withResolvers<void>();
-      procedures.leaving.deleteRoundAndLeave.mockReturnValue(leaving.promise);
-      const user = userEvent.setup();
-      render(<RoundMenu roundId="round-1" shared={false} />);
-      await openDeleteConfirm(user);
-
-      // When
-      await user.click(screen.getByTestId("confirm-dialog-confirm"));
-
-      // Then
-      expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
-      leaving.resolve();
+      ).toHaveBeenCalledExactlyOnceWith("round-1", "history");
     });
   });
 

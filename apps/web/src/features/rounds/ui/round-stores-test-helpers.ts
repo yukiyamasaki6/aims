@@ -105,14 +105,12 @@ export function createFakeRoundProcedures() {
   const { whenOnline, ...waiting } = createFakeWaiting();
   return {
     leaving: {
-      completeRound: vi.fn().mockResolvedValue(undefined),
-      deleteRoundAndLeave: vi.fn().mockResolvedValue(undefined),
-    },
-    deletion: {
-      deleteRound: vi.fn().mockResolvedValue(undefined),
+      completeRound: vi.fn(),
+      deleteRound: vi.fn(),
+      deleteRoundAndLeave: vi.fn(),
     },
     roundStart: {
-      startRound: vi.fn().mockResolvedValue(undefined),
+      startRound: vi.fn(),
     },
     roundExport: {
       // 既定は永遠に未解決の1個のPromiseを返す(理由は`fetchPresets`と同じ)。

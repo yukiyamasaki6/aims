@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useHydrated } from "@/hooks/use-hydrated";
-import { useMountedRef } from "@/hooks/use-mounted-ref";
 import type { RoundScreen } from "../application/round-window";
 import { isRoundInProgress } from "../domain/round-retention";
 import type { RoundState } from "../domain/round-tables";
@@ -54,7 +53,6 @@ type ScorecardOptions = {
 export function useScorecard(options: ScorecardOptions) {
   const { roundId, screen, append } = options;
   const { leaving } = useRoundProcedures();
-  const mountedRef = useMountedRef();
   const sync = { state: screen.state, append };
   const { distances } = sync.state;
   // 読むだけのラウンドは、入力中でも矢を指さず、設定のダイアログを開かない。
@@ -83,10 +81,8 @@ export function useScorecard(options: ScorecardOptions) {
     history,
     input,
     editing,
-    // 完了へ変える操作を積み、保存を待ってから一覧へ移る(待つ間に画面を離れたときは移らない)。移った後も送信は常駐の送信器が続ける。
-    onComplete: () => {
-      void leaving.completeRound(roundId, () => mountedRef.current);
-    },
+    // 完了へ変える操作を積み、一覧へ移る。移った後も保存と送信は続く。
+    onComplete: () => leaving.completeRound(roundId),
   };
 }
 

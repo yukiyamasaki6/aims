@@ -1659,7 +1659,6 @@ describe("RoundsHistory", () => {
   describe("ラウンドの削除", () => {
     it("確認すると、そのラウンドを削除し、ダイアログがすぐ閉じ、履歴から取り除く", async () => {
       // Given
-      procedures.deletion.deleteRound.mockReturnValue(new Promise(() => {}));
       fetchResolves(completed);
       const user = userEvent.setup();
       renderHistory();
@@ -1671,7 +1670,7 @@ describe("RoundsHistory", () => {
       await user.click(screen.getByTestId("confirm-dialog-confirm"));
 
       // Then
-      expect(procedures.deletion.deleteRound).toHaveBeenCalledExactlyOnceWith(
+      expect(procedures.leaving.deleteRound).toHaveBeenCalledExactlyOnceWith(
         "round-1",
       );
       await waitFor(() => {
@@ -1697,7 +1696,7 @@ describe("RoundsHistory", () => {
       await waitFor(() =>
         expect(screen.queryByTestId("confirm-dialog-cancel")).toBeNull(),
       );
-      expect(procedures.deletion.deleteRound).not.toHaveBeenCalled();
+      expect(procedures.leaving.deleteRound).not.toHaveBeenCalled();
       expect(screen.getByText("午前練習")).toBeInTheDocument();
     });
 

@@ -7,12 +7,12 @@ import type { RoundRecordHub } from "./round-record-hub";
 import type { UniqueIds } from "./unique-ids";
 
 export type RoundStart = {
-  startRound(preset: Preset | null, isCurrent: () => boolean): Promise<void>;
+  startRound(preset: Preset | null): void;
 };
 
-// 選択したプリセット(無ければnull)でラウンドを開始する。端末への保存の完了だけを待ち、送信を待たずに詳細の画面へ進む。
+// 選択したプリセット(無ければnull)でラウンドを開始する。作成を記録へ追記し、端末への保存と送信を待たずに詳細の画面へ進む。
+// 画面の移動は文書を読み込み直さないため、保存は移った後も続き、詳細はメモリの記録から描く。
 // サインインは確かめない。書き込みを認めるかは送信のときにサーバーが決め、セッションを失ったときはセッションの見張りがサインインの画面へ移す。
-// 追記の保存の待ちの後に画面が無くなったときは、遷移しない(離れた後の強制遷移を防ぐ)。副作用が手続きの中の待ちの後にあるため、呼び出し側の`isCurrent`で守る。
 export function createRoundStart(deps: {
   hub: Pick<RoundRecordHub, "append" | "userId">;
   ids: Pick<UniqueIds, "next">;
@@ -22,7 +22,7 @@ export function createRoundStart(deps: {
   const { hub, ids, clock, pageNavigation } = deps;
 
   return {
-    async startRound(preset, isCurrent) {
+    startRound(preset) {
       // IDはどれも新しい値で、振る順は意味を持たない。
       const draft = roundCreatedDraftOf(
         preset,
@@ -40,8 +40,8 @@ export function createRoundStart(deps: {
           id: ids.next(),
         })),
       };
-      await hub.append(operation.roundId, operation);
-      if (isCurrent()) pageNavigation.go(roundPath(operation.roundId));
+      void hub.append(operation.roundId, operation);
+      pageNavigation.go(roundPath(operation.roundId));
     },
   };
 }

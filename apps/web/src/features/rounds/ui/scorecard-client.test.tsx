@@ -2798,7 +2798,7 @@ describe("ScorecardClient ラウンドの完了", () => {
     expect(sentStatuses()).toEqual([]);
   });
 
-  it("完了ボタンを押すと、完了の保存の後にホームへ移る", async () => {
+  it("完了ボタンを押すと、ホームへ移る", async () => {
     // Given
     const user = userEvent.setup();
     nav.push.mockClear();
@@ -2809,26 +2809,6 @@ describe("ScorecardClient ラウンドの完了", () => {
 
     // Then
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/rounds"));
-  });
-
-  it("完了ボタンを押した後、保存が終わる前に画面を離れると、ホームへ移らない", async () => {
-    // Given
-    nav.push.mockClear();
-    const { unmount } = await setup({
-      distances: [distanceB],
-      initialShots: allRecorded,
-    });
-
-    // When
-    // 同期に押して取り除く(userEventの待ちの間に保存が終わらないようにする)。
-    fireEvent.click(screen.getByTestId("complete-round-button"));
-    unmount();
-    // 完了の操作が端末に保存されるまで待つ(送信は保存の完了を待たないため、確定の有無は問わない)。
-    await waitFor(async () => expect(await ackedStates()).toHaveLength(1));
-    await new Promise<void>((resolve) => setTimeout(resolve, 50));
-
-    // Then
-    expect(nav.push).not.toHaveBeenCalled();
   });
 
   it("確認でキャンセルすると、ホームへ移らない", async () => {

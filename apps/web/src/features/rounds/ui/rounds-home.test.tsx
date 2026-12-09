@@ -113,8 +113,6 @@ describe("RoundsHome", () => {
   describe("ラウンドの削除", () => {
     it("確認すると、そのラウンドを削除し、ダイアログがすぐ閉じ、カードから取り除く", async () => {
       // Given
-      // 削除の保存は終わらない。
-      procedures.deletion.deleteRound.mockReturnValue(new Promise(() => {}));
       fakeWindow.setLocal({ inProgress });
       const user = userEvent.setup();
       renderHome();
@@ -129,7 +127,7 @@ describe("RoundsHome", () => {
       await user.click(screen.getByTestId("confirm-dialog-confirm"));
 
       // Then
-      expect(procedures.deletion.deleteRound).toHaveBeenCalledExactlyOnceWith(
+      expect(procedures.leaving.deleteRound).toHaveBeenCalledExactlyOnceWith(
         "round-1",
       );
       await waitFor(() => {
@@ -193,7 +191,7 @@ describe("RoundsHome", () => {
       await waitFor(() => {
         expect(screen.queryByTestId("confirm-dialog-cancel")).toBeNull();
       });
-      expect(procedures.deletion.deleteRound).not.toHaveBeenCalled();
+      expect(procedures.leaving.deleteRound).not.toHaveBeenCalled();
       expect(screen.getByText("午前練習")).toBeInTheDocument();
     });
   });

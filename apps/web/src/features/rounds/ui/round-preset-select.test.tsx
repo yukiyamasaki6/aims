@@ -171,7 +171,6 @@ beforeEach(() => {
   loadPresets = fake.fetching.fetchPresets;
   startRound = fake.roundStart.startRound;
   deletePreset = fake.presetWriting.deletePreset;
-  startRound.mockResolvedValue(undefined);
 });
 
 describe("RoundPresetSelect", () => {
@@ -233,7 +232,7 @@ describe("RoundPresetSelect", () => {
       await waitFor(() => {
         expect(startRound).toHaveBeenCalledTimes(1);
       });
-      expect(startRound).toHaveBeenCalledWith(null, expect.any(Function));
+      expect(startRound).toHaveBeenCalledWith(null);
     });
 
     it("通信できない場合も、プリセットの見出しは出さず、開始ボタンを押すとラウンドの開始を依頼する", async () => {
@@ -614,7 +613,7 @@ describe("RoundPresetSelect", () => {
         await waitFor(() => {
           expect(startRound).toHaveBeenCalledTimes(1);
         });
-        expect(startRound).toHaveBeenCalledWith(null, expect.any(Function));
+        expect(startRound).toHaveBeenCalledWith(null);
       });
     });
 
@@ -636,72 +635,25 @@ describe("RoundPresetSelect", () => {
         await waitFor(() => {
           expect(startRound).toHaveBeenCalledTimes(1);
         });
-        expect(startRound).toHaveBeenCalledWith(
-          personalPreset,
-          expect.any(Function),
-        );
+        expect(startRound).toHaveBeenCalledWith(personalPreset);
       });
     });
 
-    describe("送信中に再度押した場合", () => {
-      it("開始中に開始ボタンを再度押しても、開始を1回だけ行う", async () => {
+    describe("押した後", () => {
+      it("開始ボタンを押せない表示のままにし、再度押しても開始を1回だけ行う", async () => {
         // Given
-        const deferred = createDeferred<void>();
-        startRound.mockReturnValue(deferred.promise);
         const user = userEvent.setup();
         await renderSelect([], []);
         const button = screen.getByRole("button", {
           name: roundsText("startWithoutPreset"),
         });
         await user.click(button);
-        await waitFor(() => {
-          expect(startRound).toHaveBeenCalled();
-        });
 
         // When
         await user.click(button);
 
         // Then
         expect(startRound).toHaveBeenCalledTimes(1);
-      });
-
-      it("開始ボタンでEnterを続けて押しても、開始を1回だけ行う", async () => {
-        // Given
-        startRound.mockReturnValue(new Promise(() => {}));
-        const user = userEvent.setup();
-        await renderSelect([], []);
-        screen
-          .getByRole("button", { name: roundsText("startWithoutPreset") })
-          .focus();
-
-        // When
-        await user.keyboard("{Enter}{Enter}{Enter}");
-
-        // Then
-        expect(startRound).toHaveBeenCalledTimes(1);
-      });
-
-      it("開始が完了した後も、開始ボタンを押せない表示のままにする", async () => {
-        // Given
-        const deferred = createDeferred<void>();
-        startRound.mockReturnValue(deferred.promise);
-        const user = userEvent.setup();
-        await renderSelect([], []);
-        const button = screen.getByRole("button", {
-          name: roundsText("startWithoutPreset"),
-        });
-        await user.click(button);
-        await waitFor(() => {
-          expect(startRound).toHaveBeenCalled();
-        });
-        await user.click(button);
-
-        // When
-        deferred.resolve();
-
-        await flushMacrotask();
-
-        // Then
         expect(button).toBeDisabled();
       });
     });
