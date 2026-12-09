@@ -20,7 +20,6 @@ import {
   ROUNDS_PATH,
   SIGN_IN_PATH,
   SW_PATH,
-  shellUrlOf,
   TEAMS_PATH,
   teamPath,
 } from "@/routes";
@@ -70,24 +69,21 @@ afterEach(() => {
 
 describe("proxy", () => {
   describe("対象パス", () => {
-    it.each([
-      "/signin",
-      "/rounds/1/edit",
-      ROUNDS_PATH,
-      `${ROUNDS_PATH}/1`,
-      TEAMS_PATH,
-      NEW_TEAM_PATH,
-      teamPath("123e4567-e89b-12d3-a456-426614174000"),
-    ])("%sで実行する", (url) => {
+    it("/signinで実行する", () => {
       // Given
       // When
-      const matched = unstable_doesMiddlewareMatch({ config, url });
+      const matched = unstable_doesMiddlewareMatch({ config, url: "/signin" });
 
       // Then
       expect(matched).toBe(true);
     });
 
+    // サインイン後の画面は、未認証でも静的な枠を返す(画面の中のサインインの監視がサインイン画面へ移す)。
     it.each([
+      ...FRAME_PATHS,
+      "/rounds/1/edit",
+      `${ROUNDS_PATH}/1`,
+      teamPath("123e4567-e89b-12d3-a456-426614174000"),
       HOME_PATH,
       SW_PATH,
       "/manifest.webmanifest",
@@ -100,7 +96,6 @@ describe("proxy", () => {
       "/settings/1",
       "/settings/delete-account",
       "/settingsx",
-      ...FRAME_PATHS.map(shellUrlOf),
     ])("%sでは実行しない", (url) => {
       // Given
       // When
@@ -131,7 +126,6 @@ describe("proxy", () => {
       NEW_TEAM_PATH,
       teamPath("123e4567-e89b-12d3-a456-426614174000"),
       "/teamsx",
-      ...FRAME_PATHS.map(shellUrlOf),
     ];
 
     it.each(probes)(
@@ -157,43 +151,6 @@ describe("proxy", () => {
   });
 
   describe("リクエストを受け取る", () => {
-    it("未認証で一覧の経路を開くと、その経路を遷移元に付けてサインインへリダイレクトする", async () => {
-      // Given
-      db.getClaims.mockResolvedValue({ data: null, error: null });
-
-      // When
-      const request = new NextRequest(`https://app.example.com${ROUNDS_PATH}`);
-      const response = await proxy(request);
-
-      // Then
-      expect(response.status).toBe(307);
-      expect(response.headers.get("location")).toBe(
-        "https://app.example.com/signin?returnTo=%2Frounds",
-      );
-    });
-
-    it.each([
-      [TEAMS_PATH, "%2Fteams"],
-      [NEW_TEAM_PATH, "%2Fteams%2Fnew"],
-      [teamPath("abc"), "%2Fteams%2Fabc"],
-    ])(
-      "未認証で%sを開くと、その経路を遷移元に付けてサインインへリダイレクトする",
-      async (path, returnTo) => {
-        // Given
-        db.getClaims.mockResolvedValue({ data: null, error: null });
-
-        // When
-        const request = new NextRequest(`https://app.example.com${path}`);
-        const response = await proxy(request);
-
-        // Then
-        expect(response.status).toBe(307);
-        expect(response.headers.get("location")).toBe(
-          `https://app.example.com/signin?returnTo=${returnTo}`,
-        );
-      },
-    );
-
     it.each([true, false])(
       "認証済み=%sで遷移元付きの/signupを開いても、廃止された経路としてリダイレクトしない",
       async (signedIn) => {
@@ -270,15 +227,12 @@ describe("proxy", () => {
       },
     );
 
-    it("認証済みで一覧の経路を開くと、リダイレクトせず、要求を後続へ渡す応答を返す", async () => {
+    it("未認証でサインインを開くと、リダイレクトせず、要求を後続へ渡す応答を返す", async () => {
       // Given
-      db.getClaims.mockResolvedValue({
-        data: { claims: { sub: "user-1" } },
-        error: null,
-      });
+      db.getClaims.mockResolvedValue({ data: null, error: null });
 
       // When
-      const request = new NextRequest("https://app.example.com/rounds/1");
+      const request = new NextRequest(`https://app.example.com${SIGN_IN_PATH}`);
       const response = await proxy(request);
 
       // Then
@@ -317,69 +271,30 @@ describe("proxy", () => {
       },
     );
 
-    it("削除の後に未認証でクエリ付きの保護の範囲を開くと、cookieの削除とキャッシュ禁止を持つ307でサインインへリダイレクトする", async () => {
+    it("削除の後に未認証でサインインを開くと、リダイレクトせず、書き換えたcookieをブラウザと後続の要求へ渡す", async () => {
       // Given
       mockSessionWrite(REMOVED, noClaims);
 
       // When
-      const response = await proxy(requestWithSession("/rounds/1?a=1"));
+      const response = await proxy(requestWithSession(SIGN_IN_PATH));
 
       // Then
-      expect(response.status).toBe(307);
-      expect(response.headers.get("location")).toBe(
-        "https://app.example.com/signin?returnTo=%2Frounds%2F1%3Fa%3D1",
-      );
+      expect(response.headers.get("location")).toBeNull();
       expect(responseCookiesOf(response)).toMatchObject({
         [CHUNK_0]: { value: "", maxAge: 0 },
         [CHUNK_1]: { value: "", maxAge: 0 },
       });
       expect(cacheHeadersOf(response)).toEqual(LIBRARY_CACHE_HEADERS);
+      expect(requestCookiesOf(forwardedHeadersOf(response))).toEqual({
+        [CHUNK_0]: "",
+        [CHUNK_1]: "",
+      });
     });
-
-    it.each([
-      [
-        "更新の後に認証済みで一覧の経路",
-        `${ROUNDS_PATH}/1`,
-        REFRESHED,
-        signedInClaims,
-        ["base64-new-0", "base64-new-1"],
-      ],
-      [
-        "削除の後に未認証でサインイン",
-        SIGN_IN_PATH,
-        REMOVED,
-        noClaims,
-        ["", ""],
-      ],
-    ])(
-      "%sを開くと、リダイレクトせず、書き換えたcookieをブラウザと後続の要求へ渡す",
-      async (_name, path, written, result, [first, second]) => {
-        // Given
-        mockSessionWrite(written, result);
-
-        // When
-        const response = await proxy(requestWithSession(path));
-
-        // Then
-        expect(response.headers.get("location")).toBeNull();
-        expect(responseCookiesOf(response)).toMatchObject({
-          [CHUNK_0]: { value: first },
-          [CHUNK_1]: { value: second },
-        });
-        expect(cacheHeadersOf(response)).toEqual(LIBRARY_CACHE_HEADERS);
-        expect(requestCookiesOf(forwardedHeadersOf(response))).toEqual({
-          [CHUNK_0]: first,
-          [CHUNK_1]: second,
-        });
-      },
-    );
   });
 
   describe("セッションのcookieを書き換えない", () => {
     it.each([
       [true, SIGN_IN_PATH, `https://app.example.com${ROUNDS_PATH}`],
-      [false, ROUNDS_PATH, "https://app.example.com/signin?returnTo=%2Frounds"],
-      [true, ROUNDS_PATH, null],
       [false, SIGN_IN_PATH, null],
     ])(
       "認証済み=%sで%sを開くと、経路の規則に従い(行き先: %s)、cookieとキャッシュ指定を追加しない",

@@ -2,7 +2,6 @@
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
 import { Serwist } from "serwist";
 import { framePathOf } from "@/features/offline-pwa/domain/frame-routes";
-import { shellUrlOf } from "@/routes";
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -12,12 +11,6 @@ declare global {
 }
 
 declare const self: ServiceWorkerGlobalScope;
-
-// ナビゲーションのpathnameに対応する枠の配布URL。無ければnull。
-function frameUrlOf(pathname: string): string | null {
-  const framePath = framePathOf(pathname);
-  return framePath === null ? null : shellUrlOf(framePath);
-}
 
 // ページ内容・RSCなど認証状態に依存するレスポンスはキャッシュ対象にしない
 // (サインアウト後も前のユーザーのデータが残り続けたり、認証ガードの
@@ -38,11 +31,11 @@ const serwist: Serwist = new Serwist({
   runtimeCaching: [
     {
       matcher: ({ request, url }) =>
-        request.mode === "navigate" && frameUrlOf(url.pathname) !== null,
+        request.mode === "navigate" && framePathOf(url.pathname) !== null,
       // インストールはプリキャッシュの全項目の保存が成功したときだけ成立するため、有効なService Workerは枠を必ず持つ。
       handler: async ({ url }) =>
         (await serwist.matchPrecache(
-          frameUrlOf(url.pathname) as string,
+          framePathOf(url.pathname) as string,
         )) as Response,
     },
   ],

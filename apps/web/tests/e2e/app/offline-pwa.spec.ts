@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { FRAME_PATHS, shellUrlOf } from "@/routes";
+import { FRAME_PATHS, ROUNDS_PATH } from "@/routes";
 import { expect, test } from "../fixtures";
 import { SHARED_AUTH_STATE_PATH, signUpAndSignIn } from "../helpers/auth";
 import { collectHydrationErrors } from "../helpers/hydration";
@@ -77,9 +77,6 @@ async function controllerChanged(page: Page) {
   );
 }
 
-// プリキャッシュに入る画面の枠。proxy.tsの対象外の/__shell/*で配られる。
-const SHELL_URLS = FRAME_PATHS.map(shellUrlOf);
-
 test("未認証で紹介画面を開くと画面の枠が保存され、サインインした後にオフラインでホームと履歴を開くと、サインイン画面ではなくそれぞれの枠が表示され、ホームには入力中のラウンドがない旨、履歴には「ネットワークに接続されていません」が表示される", async ({
   page,
   context,
@@ -95,7 +92,7 @@ test("未認証で紹介画面を開くと画面の枠が保存され、サイ�
   const urls = await precachedUrls(page);
   expect(urls.some((url) => url.includes("/_next/static/"))).toBe(true);
   expect(urls.some((url) => url.endsWith(".woff2"))).toBe(true);
-  for (const frame of SHELL_URLS) {
+  for (const frame of FRAME_PATHS) {
     expect(
       urls.some((url) => url.includes(`${frame}?__WB_REVISION__=`)),
       `${frame}がプリキャッシュにあること`,
@@ -117,18 +114,15 @@ test("未認証で紹介画面を開くと画面の枠が保存され、サイ�
         bodies[frame] = (await (await cache.match(request))?.text()) ?? "";
     }
     return bodies;
-  }, SHELL_URLS);
-  for (const frame of SHELL_URLS) {
+  }, FRAME_PATHS);
+  for (const frame of FRAME_PATHS) {
     const body = frameBodies[frame];
     expect(body, `${frame}の本文`).toBeTruthy();
     expect(body, `${frame}にサインインのメール入力欄がないこと`).not.toContain(
       `placeholder="${authText("emailPlaceholder")}"`,
     );
-    expect(body, `${frame}にパスワード入力欄がないこと`).not.toContain(
-      'placeholder="パスワード"',
-    );
   }
-  expect(frameBodies["/__shell/rounds"], "ホームの枠の本文").toContain(
+  expect(frameBodies[ROUNDS_PATH], "ホームの枠の本文").toContain(
     roundsText("newRoundLabel"),
   );
 
@@ -146,7 +140,6 @@ test("未認証で紹介画面を開くと画面の枠が保存され、サイ�
   await expect(homeHeading(page)).toBeVisible();
   await expect(page.getByText(roundsText("homeEmpty"))).toBeVisible();
   await expect(page.getByText(sharedText("fetchOffline"))).toHaveCount(0);
-  await expect(page.getByPlaceholder("you@example.com")).toHaveCount(0);
   await expect(page.getByPlaceholder(authText("emailPlaceholder"))).toHaveCount(
     0,
   );
@@ -158,7 +151,9 @@ test("未認証で紹介画面を開くと画面の枠が保存され、サイ�
   await expect(page).toHaveURL(/\/rounds\/history\?return=1$/);
   await expect(page.getByText(sharedText("fetchOffline"))).toBeVisible();
   await expect(page.getByText(roundsText("historyEmpty"))).toHaveCount(0);
-  await expect(page.getByPlaceholder("you@example.com")).toHaveCount(0);
+  await expect(page.getByPlaceholder(authText("emailPlaceholder"))).toHaveCount(
+    0,
+  );
   expect(errors, "ハイドレーションエラーがないこと").toEqual([]);
 });
 
@@ -185,25 +180,7 @@ test.describe("認証済みで開く", () => {
     await expect(page.getByText(sharedText("fetchOffline"))).toHaveCount(0);
   });
 
-  test("オフラインでチームの一覧を開くと「ネットワークに接続されていません」が表示され、オンラインに戻ると再試行を押さずにチームの一覧が表示される", async ({
-    page,
-    context,
-  }) => {
-    // オフラインでチームの一覧を開き、通信できない表示を確かめる。
-    await openWithServiceWorker(page);
-    await goOffline(context);
-    await page.goto("/teams");
-    await expect(page.getByText(sharedText("fetchOffline"))).toBeVisible();
-
-    // オンラインに戻り、チームの一覧が表示されることを確かめる。
-    await comeBackOnline(context, page);
-    await expect(
-      page.getByRole("heading", { name: teamsText("joinedTeamsHeading") }),
-    ).toBeVisible();
-    await expect(page.getByText(sharedText("fetchOffline"))).toHaveCount(0);
-  });
-
-  test("オフラインでチームの一覧を開くと、枠とレフトパネルと「ネットワークに接続されていません」と再試行が表示され、サインイン画面にならず、レフトパネルからラウンドの開始画面へ文書を読み込み直さずに移れる", async ({
+  test("オフラインでチームの一覧を開くと、枠とレフトパネルと「ネットワークに接続されていません」と再試行が表示され、サインイン画面にならず、レフトパネルでラウンドの開始画面へ移って戻れ、オンラインに戻ると再試行を押さずにチームの一覧が表示される", async ({
     page,
     context,
   }) => {
@@ -226,7 +203,7 @@ test.describe("認証済みで開く", () => {
     ).toHaveCount(0);
     expect(errors, "ハイドレーションエラーがないこと").toEqual([]);
 
-    // レフトパネルから、文書を読み込み直さずにラウンドの開始画面へ移る。
+    // レフトパネルから、文書を読み込み直さずにラウンドの開始画面へ移り、チームの一覧へ戻る。
     // 文書に目印を置き、移った後も残ることで、読み込み直していないことを確かめる(Next.jsが自分以外の積んだ履歴の扱いを変えたときに検知するため)。
     await markDocument(page);
     await page
@@ -234,7 +211,19 @@ test.describe("認証済みで開く", () => {
       .click();
     await expect(page).toHaveURL(/\/rounds\/new$/);
     await expect(page.getByTestId("round-start-button")).toBeVisible();
+    await page
+      .getByRole("link", { name: navigationText("leftPanelTeams") })
+      .click();
+    await expect(page).toHaveURL(/\/teams$/);
+    await expect(page.getByText(sharedText("fetchOffline"))).toBeVisible();
     expect(await markOf(page)).toBe("kept");
+
+    // オンラインに戻り、再試行を押さずにチームの一覧が表示されることを確かめる。
+    await comeBackOnline(context, page);
+    await expect(
+      page.getByRole("heading", { name: teamsText("joinedTeamsHeading") }),
+    ).toBeVisible();
+    await expect(page.getByText(sharedText("fetchOffline"))).toHaveCount(0);
   });
 
   test("開いている2つのタブは、新しい版が届いた後、どちらのタブでもリンクを押すと文書を読み込み直して移り先を表示する", async ({

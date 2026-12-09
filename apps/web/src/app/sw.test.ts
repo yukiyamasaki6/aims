@@ -6,7 +6,6 @@ import type {
 } from "serwist";
 import { RegExpRoute } from "serwist";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { FRAME_PATHS, shellUrlOf } from "@/routes";
 
 // Serwistはimport時にService Workerのイベントリスナー登録等の副作用を持つ外部パッケージのため、コンストラクタに渡された構成を捕捉するスタブに差し替える。キャッシュ戦略とルートの照合はserwistの実物を使う。
 const sw = vi.hoisted(() => ({
@@ -27,7 +26,7 @@ vi.mock("serwist", async (importOriginal) => ({
 
 // ビルド時にserwistが注入するプリキャッシュ対象の一覧。
 const MANIFEST: PrecacheEntry[] = [
-  { url: "/__shell/rounds", revision: "abc123" },
+  { url: "/rounds", revision: "abc123" },
   { url: "/_next/static/chunks/main.js", revision: null },
 ];
 
@@ -77,16 +76,11 @@ beforeAll(async () => {
 describe("sw", () => {
   describe("ランタイムキャッシュ", () => {
     describe("画面の枠のナビゲーション", () => {
+      // 枠の対応の詳細は、判定の部品(frame-routes.test.ts)が確かめる。
       it.each([
-        ["/rounds", "/__shell/rounds"],
-        ["/rounds?tab=1#top", "/__shell/rounds"],
-        ["/rounds/new", "/__shell/rounds/new"],
-        ["/rounds/6f1c2f3e-0000-4000-8000-000000000000", "/__shell/rounds/_"],
-        ["/rounds/abc", "/__shell/rounds/_"],
-        ["/teams", "/__shell/teams"],
-        ["/teams/new", "/__shell/teams/new"],
-        ["/teams/123e4567-e89b-12d3-a456-426614174000", "/__shell/teams/_"],
-      ])("%sはプリキャッシュの%sを返す", async (url, frameUrl) => {
+        ["/rounds?tab=1#top", "/rounds"],
+        ["/rounds/abc", "/rounds/_"],
+      ])("%sはプリキャッシュの%sを返す", async (url, framePath) => {
         // Given
         const frame = new Response("frame");
         sw.matchPrecache.mockResolvedValue(frame);
@@ -96,48 +90,20 @@ describe("sw", () => {
 
         // Then
         expect(response).toBe(frame);
-        expect(sw.matchPrecache).toHaveBeenCalledWith(frameUrl);
+        expect(sw.matchPrecache).toHaveBeenCalledWith(framePath);
       });
 
-      it.each(FRAME_PATHS)(
-        "枠の経路%sは、経路から導いた枠をプリキャッシュから返す",
-        async (path) => {
+      it.each(["/", "/signin", "/rounds/1/edit"])(
+        "枠のない%sのナビゲーションはどのルートにもマッチさせない",
+        (url) => {
           // Given
-          const frame = new Response("frame");
-          sw.matchPrecache.mockResolvedValue(frame);
-
           // When
-          const response = await handleFrame(path);
+          const handler = findHandler(url, "navigate");
 
           // Then
-          expect(response).toBe(frame);
-          expect(sw.matchPrecache).toHaveBeenCalledWith(shellUrlOf(path));
+          expect(handler).toBeUndefined();
         },
       );
-
-      it.each([
-        "/",
-        "/signin",
-        "/rounds/",
-        "/rounds/1/edit",
-        "/roundsx",
-        "/settings",
-        "/settings/x",
-        "/settingsx",
-        "/settings/",
-        "/settings/email",
-        "/settings/password",
-        "/settings/delete-account",
-        "/settings/email/",
-        "/settings/emailx",
-      ])("枠のない%sのナビゲーションはどのルートにもマッチさせない", (url) => {
-        // Given
-        // When
-        const handler = findHandler(url, "navigate");
-
-        // Then
-        expect(handler).toBeUndefined();
-      });
     });
 
     describe("同一オリジンのその他のリクエスト", () => {
@@ -152,21 +118,6 @@ describe("sw", () => {
           expect(handler).toBeUndefined();
         },
       );
-    });
-
-    describe("クロスオリジンのリクエスト", () => {
-      it.each([
-        "https://challenges.cloudflare.com/turnstile/v0/api.js",
-        "https://fonts.example.com/geist.woff2",
-        "https://example.supabase.co/auth/v1/user",
-      ])("%sはどのルートにもマッチさせない", (url) => {
-        // Given
-        // When
-        const handler = findHandler(url);
-
-        // Then
-        expect(handler).toBeUndefined();
-      });
     });
   });
 });

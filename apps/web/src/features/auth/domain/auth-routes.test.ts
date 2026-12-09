@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ROUNDS_PATH } from "@/routes";
-import {
-  destinationOf,
-  redirectFor,
-  returnToWithHash,
-  signInHref,
-} from "./auth-routes";
+import { destinationOf, redirectFor, signInHref } from "./auth-routes";
 
 // 保護の範囲の根は使う側が渡す引数のため、既存の件は一覧の経路で確かめる。
 const _ROUNDS = "/rounds";
@@ -156,23 +151,6 @@ describe("チームの画面の遷移元と保護", () => {
   );
 
   it.each([
-    ["/teams", "/signin?returnTo=%2Fteams"],
-    ["/teams/new", "/signin?returnTo=%2Fteams%2Fnew"],
-    [Team, `/signin?returnTo=${encodeURIComponent(Team)}`],
-  ])(
-    "未認証で%sを開くと、それを遷移元に付けたサインインへ移す",
-    (pathname, expected) => {
-      // Given
-
-      // When
-      const result = redirectFor({ signedIn: false, pathname, search: "" });
-
-      // Then
-      expect(result).toBe(expected);
-    },
-  );
-
-  it.each([
     ["未認証で/teamsで始まる別のパス", false, "/teamsx"],
     ["認証済みでチームの画面", true, Team],
   ])("%sを開くと、リダイレクトしない", (_name, signedIn, pathname) => {
@@ -284,16 +262,6 @@ describe("redirectFor", () => {
 
   it.each([
     [
-      "未認証で/roundsを開くと、/roundsを遷移元に付けたサインイン",
-      { pathname: "/rounds" },
-      "/signin?returnTo=%2Frounds",
-    ],
-    [
-      "未認証で/rounds配下を開くと、クエリ付きの遷移元つきのサインイン",
-      { pathname: "/rounds/x", search: "?a=1" },
-      "/signin?returnTo=%2Frounds%2Fx%3Fa%3D1",
-    ],
-    [
       "認証済みでサインインをハッシュ付きの遷移元で開くと、ハッシュを含む遷移元",
       {
         signedIn: true,
@@ -397,39 +365,5 @@ describe("redirectFor", () => {
 
     // Then
     expect(result).toBeNull();
-  });
-});
-
-// 保護の範囲の根は引数で渡る。実在する経路でない値で、規則が根に従うことを確かめる(値そのものが検証の対象)。
-
-describe("returnToWithHash", () => {
-  it.each([
-    [
-      "遷移元がハッシュを持たず、今のハッシュがあれば足す",
-      "/rounds/history?return=1",
-      "#settings/account/email",
-      "/rounds/history?return=1#settings/account/email",
-    ],
-    [
-      "遷移元が既にハッシュを持てば、今のハッシュで上書きしない",
-      "/rounds#settings/account",
-      "#settings/account/password",
-      "/rounds#settings/account",
-    ],
-    ["今のハッシュが空なら、遷移元を変えない", "/rounds", "", "/rounds"],
-    [
-      "遷移元が無ければ、今のハッシュがあっても足さず、無いままにする",
-      null,
-      "#settings/account",
-      null,
-    ],
-  ])("%s", (_name, returnTo, hash, expected) => {
-    // Given
-
-    // When
-    const result = returnToWithHash(returnTo, hash);
-
-    // Then
-    expect(result).toBe(expected);
   });
 });

@@ -8,29 +8,25 @@ import {
   roundPath,
   SETTINGS_ACCOUNT_HASH,
   SETTINGS_HASH,
-  shellUrlOf,
   TEAM_FRAME_PATH,
   TEAMS_PATH,
   teamPath,
 } from "./routes";
 
 describe("routes", () => {
-  describe("shellUrlOf、frameHtmlOf", () => {
-    it("枠の経路から、配布用のURLとビルド成果物のHTMLの名前を導く", () => {
+  describe("frameHtmlOf", () => {
+    it("枠の経路から、ビルド成果物のHTMLの名前を導く", () => {
       // Given
       const framePaths = ["/rounds", "/rounds/new", "/rounds/_"];
 
       // When
-      const entries = framePaths.map((path) => ({
-        url: shellUrlOf(path),
-        html: frameHtmlOf(path),
-      }));
+      const names = framePaths.map(frameHtmlOf);
 
       // Then
-      expect(entries).toEqual([
-        { url: "/__shell/rounds", html: "rounds.html" },
-        { url: "/__shell/rounds/new", html: "rounds/new.html" },
-        { url: "/__shell/rounds/_", html: "rounds/_.html" },
+      expect(names).toEqual([
+        "rounds.html",
+        "rounds/new.html",
+        "rounds/_.html",
       ]);
     });
   });

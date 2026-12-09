@@ -4,14 +4,6 @@
 // `export const …`と、型注釈つきの`export function …`だけで書く(Nodeの型除去で読める形)。
 // 何も参照しないため、全ての層と設定とテストが参照してよい。
 
-// プリキャッシュの枠のURL。proxy.tsのmatcher外の/__shell/*で配り、未認証での登録でも/signinのHTMLを保存しない。
-const SHELL_PREFIX = "/__shell";
-
-// 枠の経路に対応する、配布用のURL。
-export function shellUrlOf(framePath: string): string {
-  return `${SHELL_PREFIX}${framePath}`;
-}
-
 // 枠の経路に対応する、ビルド成果物(.next/server/app配下)のHTMLの名前。
 export function frameHtmlOf(framePath: string): string {
   return `${framePath.slice(1)}.html`;

@@ -38,7 +38,6 @@ describe("framePathOf", () => {
     "/teams/",
     "/teams/a/b",
     "/teamsx",
-    "/__shell/rounds",
     "/settings",
   ])("%sは、枠を持たないためnullにする", (pathname) => {
     // Given
