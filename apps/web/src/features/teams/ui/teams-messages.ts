@@ -18,7 +18,8 @@ export const teamsMessages = {
     teamName: "チーム名",
     members: "メンバー",
     memberCount: "{count}人",
-    memberMenuLabel: "{name}のメニュー",
+    memberMenuLabel: "メンバーのメニュー",
+    memberRoleLabel: "権限",
     memberRole: { admin: "管理者", member: "メンバー" } satisfies Record<
       TeamRole,
       string

@@ -81,15 +81,6 @@ export function isTeamAdmin(team: Team, userId: string): boolean {
   );
 }
 
-// メンバーのメニュー(チームから除外)を出すか。管理者が見るときの、自分以外の行。
-export function canRemoveMember(
-  team: Team,
-  selfId: string,
-  memberId: string,
-): boolean {
-  return isTeamAdmin(team, selfId) && memberId !== selfId;
-}
-
 // 管理者が自分1人か。自分が管理者で、管理者がほかにいない。
 export function isSoleAdmin(team: Team, selfId: string): boolean {
   return (

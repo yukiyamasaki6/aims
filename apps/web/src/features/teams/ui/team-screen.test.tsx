@@ -89,14 +89,21 @@ function row(name: string) {
   return found;
 }
 
-// 行の権限のトリガー。名前は見える今の権限の文字である。
-const roleButton = (name: string, role: Role) =>
-  within(row(name)).getByRole("button", { name: t(`memberRole.${role}`) });
-const queryRoleButton = (name: string, role: Role) =>
-  within(row(name)).queryByRole("button", {
-    name: t(`memberRole.${role}`),
+// 行の権限の選択欄。今の権限を表示していることも確かめる。
+const roleButton = (name: string, role: Role) => {
+  const select = within(row(name)).getByRole("combobox", {
+    name: t("memberRoleLabel"),
   });
-const menuName = (name: string) => t("memberMenuLabel", { name });
+  expect(select).toHaveTextContent(t(`memberRole.${role}`));
+  return select;
+};
+const queryRoleButton = (name: string) =>
+  within(row(name)).queryByRole("combobox");
+// 行の「チームから除外」のメニューのトリガー。
+const menuButton = (name: string) =>
+  within(row(name)).getByRole("button", { name: t("memberMenuLabel") });
+const queryMenuButton = (name: string) =>
+  within(row(name)).queryByRole("button", { name: t("memberMenuLabel") });
 // 見出しの中の、チーム名の編集のボタン。その名前を表示しているときだけ返す。
 const nameEditor = (name = "朝練") =>
   within(screen.getByRole("heading", { level: 1 })).queryByRole("button", {
@@ -137,13 +144,13 @@ async function press(user: User, name: string) {
 async function chooseRole(user: User, name: string, from: Role, to: Role) {
   await user.click(roleButton(name, from));
   await user.click(
-    await screen.findByRole("menuitem", { name: t(`memberRole.${to}`) }),
+    await screen.findByRole("option", { name: t(`memberRole.${to}`) }),
   );
   await settle();
 }
 
 async function removeMember(user: User, name: string) {
-  await user.click(button(menuName(name)));
+  await user.click(menuButton(name));
   await user.click(
     await screen.findByRole("menuitem", { name: t("removeMember") }),
   );
@@ -166,7 +173,7 @@ async function deleteTeam(user: User) {
 async function chooseSelfMember(user: User) {
   await user.click(roleButton("佐藤", "admin"));
   await user.click(
-    await screen.findByRole("menuitem", { name: t("memberRole.member") }),
+    await screen.findByRole("option", { name: t("memberRole.member") }),
   );
 }
 
@@ -682,8 +689,8 @@ describe("TeamScreen", () => {
       expect(row("佐藤")).toHaveTextContent(t("memberRole.member"));
       expect(screen.queryByText(t("inviteCode"))).toBeNull();
       expect(queryButton(t("deleteTeam"))).toBeNull();
-      expect(queryRoleButton("佐藤", "member")).toBeNull();
-      expect(queryButton(menuName("鈴木"))).toBeNull();
+      expect(queryRoleButton("佐藤")).toBeNull();
+      expect(queryMenuButton("鈴木")).toBeNull();
       expect(nameEditor()).toBeNull();
     });
 
@@ -1095,7 +1102,7 @@ describe("TeamScreen", () => {
       expect(button(t("inviteCodeIssue"))).toBeDisabled();
       expect(roleButton("佐藤", "admin")).toBeDisabled();
       expect(roleButton("鈴木", "member")).toBeDisabled();
-      expect(button(menuName("鈴木"))).toBeDisabled();
+      expect(menuButton("鈴木")).toBeDisabled();
       expect(button(t("leaveTeam"))).toBeDisabled();
       expect(button(t("deleteTeam"))).toBeDisabled();
       expect(nameEditor()).toBeDisabled();

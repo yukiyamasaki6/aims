@@ -34,12 +34,17 @@ const teamNameButton = (page: Page, name: string) =>
     .getByRole("button", { name, exact: true });
 // 権限のボタンは、今の権限を見える文字に持つ。
 const roleButton = (page: Page, name: string, role: "admin" | "member") =>
+  memberRow(page, name)
+    .getByRole("combobox", { name: t("memberRoleLabel"), exact: true })
+    .filter({ hasText: t(`memberRole.${role}`) });
+// 行の「チームから除外」のメニューのトリガー。
+const menuButton = (page: Page, name: string) =>
   memberRow(page, name).getByRole("button", {
-    name: t(`memberRole.${role}`),
+    name: t("memberMenuLabel"),
     exact: true,
   });
 
-// 権限のプルダウンから、権限を選ぶ。
+// 権限の選択欄から、権限を選ぶ。
 async function chooseRole(
   page: Page,
   name: string,
@@ -48,13 +53,13 @@ async function chooseRole(
 ) {
   await roleButton(page, name, from).click();
   await page
-    .getByRole("menuitem", { name: t(`memberRole.${to}`), exact: true })
+    .getByRole("option", { name: t(`memberRole.${to}`), exact: true })
     .click();
 }
 
 // メンバーのメニューから、チームから除外する。
 async function removeMember(page: Page, name: string) {
-  await button(page, t("memberMenuLabel", { name })).click();
+  await menuButton(page, name).click();
   await page.getByRole("menuitem", { name: t("removeMember") }).click();
 }
 
@@ -221,7 +226,7 @@ test("名前を決めた利用者が追加の画面で招待コードで加入�
     t("deleteTeam"),
     teamNameButton(page, "朝練"),
     roleButton(page, "鈴木", "admin"),
-    t("memberMenuLabel", { name: "鈴木" }),
+    menuButton(page, "鈴木"),
   ]) {
     const target = typeof name === "string" ? button(page, name) : name;
     await expect(target).toHaveCount(0);
@@ -293,11 +298,11 @@ test("管理者がメンバーの権限の選択を開いたまま、その行�
   await page.goto(`/teams/${teamId}`);
   await roleButton(page, "鈴木", "member").click();
   await expect(
-    page.getByRole("menuitem", { name: t("memberRole.admin"), exact: true }),
+    page.getByRole("option", { name: t("memberRole.admin"), exact: true }),
   ).toBeVisible();
 
   // 選択を閉じる操作を挟まず、同じ行のメニューを押して「チームから除外」を選ぶと、行が消える。
-  await button(page, t("memberMenuLabel", { name: "鈴木" })).click();
+  await menuButton(page, "鈴木").click();
   await page.getByRole("menuitem", { name: t("removeMember") }).click();
   await expect(memberRow(page, "鈴木")).toHaveCount(0);
   await expect(page.getByText(t("memberCount", { count: "1" }))).toBeVisible();
@@ -314,7 +319,7 @@ test("管理者がメンバーの行のメニューを開いたまま、その�
 
   // 鈴木の行のメニューを開く。
   await page.goto(`/teams/${teamId}`);
-  await button(page, t("memberMenuLabel", { name: "鈴木" })).click();
+  await menuButton(page, "鈴木").click();
   await expect(
     page.getByRole("menuitem", { name: t("removeMember") }),
   ).toBeVisible();
@@ -322,7 +327,7 @@ test("管理者がメンバーの行のメニューを開いたまま、その�
   // メニューを閉じる操作を挟まず、同じ行の権限の選択を押して「管理者」を選ぶと、権限が管理者になる。
   await roleButton(page, "鈴木", "member").click();
   await page
-    .getByRole("menuitem", { name: t("memberRole.admin"), exact: true })
+    .getByRole("option", { name: t("memberRole.admin"), exact: true })
     .click();
   await expect(memberRow(page, "鈴木")).toContainText(t("memberRole.admin"));
 });

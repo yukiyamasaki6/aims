@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  canRemoveMember,
   formatInviteCode,
   isSoleAdmin,
   isTeamAdmin,
@@ -122,25 +121,6 @@ describe("チームの権限の判定", () => {
 
       // When
       const result = isTeamAdmin(team, userId);
-
-      // Then
-      expect(result).toBe(expected);
-    });
-  });
-
-  describe("canRemoveMember", () => {
-    it.each([
-      ["管理者が、メンバーの行を見る", "admin-1", "member-1", true],
-      ["管理者が、ほかの管理者の行を見る", "admin-1", "admin-2", true],
-      ["管理者が、自分の行を見る", "admin-1", "admin-1", false],
-      ["メンバーが、管理者の行を見る", "member-1", "admin-1", false],
-      ["メンバーが、ほかのメンバーの行を見る", "member-1", "member-2", false],
-      ["メンバーが、自分の行を見る", "member-1", "member-1", false],
-    ])("%sと、除外できるかは%s", (_name, selfId, memberId, expected) => {
-      // Given
-
-      // When
-      const result = canRemoveMember(team, selfId, memberId);
 
       // Then
       expect(result).toBe(expected);
