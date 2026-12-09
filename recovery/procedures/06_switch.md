@@ -92,19 +92,14 @@
    - 内容: [02_prepare.md](02_prepare.md)の4〜5を行う。
 
 4. **端末: 土台にするバックアップを選ぶ**
-   - コマンド: `recovery backups`で一覧(名前、取得時刻、種類、利用者数)を見て、`recovery base <名前>`
+   - コマンド: `recovery backups`で一覧(名前、取得時刻、種類)を見て、`recovery base <名前>`
    - 選ぶ基準: 復元できる最新のバックアップ。復元できなければ、次に新しい復元できるもの。[復旧の保証範囲](../spec.md#復旧の保証範囲)の対象外のものは選ばない。範囲がDB全体で、壊れた変更と正常な変更を分けられず全ての行を修復の元の値に戻す場合は、修復の元([04_repair.md](04_repair.md)の1の基準)を選び、この手順の4を行わない。
    - 合格: `OK`
    - うまくいかない時: 土台にできるバックアップが無ければ、[01_triage.md](01_triage.md)の「復旧できない場合」へ。
 
 5. **【戻せない】端末: アカウント削除ログの鍵を作り直す**
    - 注意: Workerの鍵(`authKey`)を新しい値に替える。
-   - 値:
-
-     | 値 | 得る場所 |
-     | --- | --- |
-     | WorkerのURL(尋ねられた時だけ) | 画面: Cloudflare > Workers & Pages > Overview で`aims-account-deletion-log`を選ぶ > Settings > Domains & Routes の`workers.dev`のURL。`https://`が無ければ先頭に付け、末尾にパスを付けない |
-
+   - 値: WorkerのURL(尋ねられた時だけ。得る場所は[05_resume.md](05_resume.md)の3-1の表)
    - 条件: wranglerにCloudflareのアカウントでログインしている(無ければ`npx wrangler@4 login`)。
    - コマンド: `recovery vault new-key`
    - 内容: WorkerのURLを入れていなければ尋ねる。鍵を作り、Workerの`authKey`と新しいプロジェクトのVaultへ入れる。値は表示しない。鍵は保存しないため、新しいプロジェクトを作り直した時はもう一度行う(旧本番が無いため、Workerの鍵を替えても困る先は無い)。
@@ -120,7 +115,7 @@
    - 条件: 旧本番が残る経路で、範囲がDB全体で、壊れた変更と正常な変更を分けられず全ての行を修復の元の値に戻す場合は、先に`recovery backups`と`recovery base <名前>`で修復の元([04_repair.md](04_repair.md)の1の基準)を土台に選び、この手順の4を行わない。失われる内容を障害対応記録に残し、再開の告知に含める。
    - 注意: 新しいプロジェクトへmigrationとデータを書き込む。
    - コマンド: `recovery restore new`
-   - 内容: 土台(旧本番が残るなら2-2の保全、選んだならそのバックアップ)を取得して展開し、取得の時点のmigrationを当て、データを復元し、アカウント削除ログの利用者が残っていないことを確かめる。書き込みの前に、接続先が新しいプロジェクトで空であることを確かめる。
+   - 内容: 土台(旧本番が残るなら2-2の保全、選んだならそのバックアップ)を取得して展開し、取得の時点のmigrationを当て、データを復元し、アカウント削除ログの利用者が残っていないことを確かめる。データの復元は、復元先が[条件](../spec.md#復元先の条件)を満たさなければ確定せずに止まる。
    - 合格: `OK`
    - うまくいかない時: [01_triage.md](01_triage.md)の「復元に失敗した場合」へ。
 
@@ -143,9 +138,9 @@
 
 2. **端末: 切り替えのCDを確かめる**
    - コマンド: `recovery cd running`
-   - 内容: mainの本番のIDが新しいプロジェクトであることを確かめ、CDの終わりを待って記録を判定する(接続先が新しいプロジェクト、migrationの適用を含む実行全体の成功、APIの設定の更新)。合格すると、シェルの「本番」は新しいプロジェクト、「旧本番」は切り替える前の本番になり、GoogleのクライアントのIDと、Googleの戻り先に足すURLを表示する。CDの所要時間は約2〜3分。
+   - 内容: mainの本番のIDが新しいプロジェクトであることを確かめ、CDの終わりを待って結果を判定する(最新の実行の成功)。合格すると、シェルの「本番」は新しいプロジェクト、「旧本番」は切り替える前の本番になり、GoogleのクライアントのIDと、Googleの戻り先に足すURLを表示する。CDの所要時間は約2〜3分。
    - 合格: `OK`と、クライアントのIDとURL。
-   - うまくいかない時: mainの本番のIDが状態のどのプロジェクトとも違うと出たら、5-1の値を直すPRで正しいIDにして、この5-2をやり直す。出力が`recovery cd running --dispatch`を示した時だけ、それを実行する。ほかの`NG`は理由に従って直し、5-2をやり直す。公開するスキーマをCDの記録で確かめられるまで、6へ進まない。
+   - うまくいかない時: mainの本番のIDが状態のどのプロジェクトとも違うと出たら、5-1の値を直すPRで正しいIDにして、この5-2をやり直す。出力が`recovery cd running --dispatch`を示した時だけ、それを実行する。ほかの`NG`は理由に従って直し、5-2をやり直す。
 
 3. **【戻せない】端末: 新しいプロジェクトのセッションを消す**
    - 注意: 新しいプロジェクトのセッションとリフレッシュトークンを消す(旧本番は変わらない)。
@@ -162,12 +157,7 @@
 ## 6. 公開の前に確かめる
 
 1. **端末: 公開の前の確認を行う**
-   - 値:
-
-     | 値 | 得る場所 |
-     | --- | --- |
-     | WorkerのURL(尋ねられた時だけ) | 画面: Cloudflare > Workers & Pages > Overview で`aims-account-deletion-log`を選ぶ > Settings > Domains & Routes の`workers.dev`のURL。`https://`が無ければ先頭に付け、末尾にパスを付けない |
-
+   - 値: WorkerのURL(尋ねられた時だけ。得る場所は[05_resume.md](05_resume.md)の3-1の表)
    - コマンド: `recovery pre-resume new`
    - 内容: アカウント削除ログを取り直して土台の復元に使った一覧と同じか(利用者のIDは出さない)、削除ログの利用者がいないこと、権限(記録と利用者を自動で選ぶ)、削除ログの送り先、匿名の読み取りの拒否、公開するスキーマが`public`だけ、セッションが0であることを確かめる。
    - 合格: `OK`
@@ -176,16 +166,7 @@
 2. **画面: 認証の設定を確かめる**
    - 注意: 値は変えない。
    - 場所: Supabase > 新しいプロジェクト(IDは`recovery refs`の本番) > Authentication の各ページ
-   - 合格: 次の全て。設定の値は`supabase/config.toml`で読む(GitHubのリポジトリの画面でも読める)。
-
-     | ページ | 合格 |
-     | --- | --- |
-     | Users | 利用者の一覧が表示される |
-     | URL Configuration | Site URLとRedirect URLsが、`[remotes.production.auth]`の`site_url`と`additional_redirect_urls`と同じ |
-     | Sign In / Providers > Google | 有効で、Client IDが5-2で表示したIDと同じ |
-     | Emails > SMTP Settings | 有効で、`[remotes.production.auth.email.smtp]`の`host`、`port`、`user`、`admin_email`、`sender_name`と同じ |
-     | Attack Protection | CAPTCHAが有効で、`[auth.captcha]`の`provider`(Turnstile) |
-     | Auth Hooks | Custom Access Token が有効で、`[auth.hook.custom_access_token]`の`uri`の関数(`public.email_otp_access_token_hook`) |
+   - 合格: [05_resume.md](05_resume.md)の3-2の表の全て。GoogleのClient IDは、5-2で表示したIDと同じ。
 
    - うまくいかない時: 公開しない。CDが当てる設定なら、原因を直すPRをmainへ入れ、5-2をやり直す。
 
@@ -246,7 +227,7 @@
 3. **端末: 戻しのCDと停止を確かめる**
    - 条件: 2を行った場合。
    - コマンド: `recovery cd stopped`
-   - 内容: mainの本番のIDが旧本番であることを確かめ、CDの終わりを待って記録を判定し、旧本番が止まったままかを確かめる。合格すると、シェルの「本番」は旧本番に戻り、Googleの戻り先に足したURLがあれば表示する。CDの所要時間は約2〜3分。
+   - 内容: mainの本番のIDが旧本番であることを確かめ、CDの終わりを待って結果を判定し、旧本番が止まったままかを確かめる。合格すると、シェルの「本番」は旧本番に戻り、Googleの戻り先から除くURLを表示する。CDの所要時間は約2〜3分。
    - 合格: `OK`
    - うまくいかない時: 出力が`recovery cd stopped --dispatch`を示した時だけ、それを実行する。
 
@@ -307,18 +288,9 @@
 旧本番へは戻さない。新しいプロジェクトを本番として直す。
 
 1. **画面: Vercelの変数2件を見直す**
-   - 場所: Vercel > `aims-archery.com`のプロジェクト > サイドバーの「Environment Variables」
-   - 値(Production):
-
-     | 変数 | 値と得る場所 |
-     | --- | --- |
-     | `NEXT_PUBLIC_SUPABASE_URL` | `https://<新しいプロジェクトのID>.supabase.co`。IDは`recovery refs`の本番 |
-     | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | 画面: Supabase > 新しいプロジェクト > Project Settings > API Keys の Publishable key |
-
-   - 内容: 表の値と違うものを直して保存する。
+   - 内容: 7-1の場所で、7-1の表の値と違うものを直して保存する。
 2. **画面: Vercelで再配信する**
-   - 場所: Vercel > `aims-archery.com`のプロジェクト > サイドバーの「Deployments」> 今のProductionの配信の行の「…」> Redeploy
-   - 内容: 確認の窓で「Use existing Build Cache」を外して Redeploy。
+   - 内容: 7-2の場所と内容で再配信する。
    - 合格: Readyになる。
 3. **【戻せない】画面: 7-3をやり直す**
    - 合格: 7-3の合格と同じ。次は7-4。
