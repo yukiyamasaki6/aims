@@ -38,7 +38,9 @@ function shown(notices: Notice[]) {
   );
 }
 
-const banner = () => screen.queryByRole("region", { name: t("bannerLabel") });
+// 重要度・日時・本文を囲む、読み上げの対象の要素(重要はalert、通常はstatus)。
+const banner = () =>
+  screen.queryByRole("status") ?? screen.queryByRole("alert");
 const bodyText = () => banner()?.textContent ?? "";
 const close = () => fireEvent.click(screen.getByRole("button"));
 

@@ -26,7 +26,6 @@ function NoticeSection({
   const important = notice.importance === "important";
   return (
     <section
-      aria-label={t("bannerLabel")}
       className={cn(
         "flex shrink-0 items-end gap-2 border-b px-4 py-2 text-sm",
         noticeToneOf(notice.importance),
