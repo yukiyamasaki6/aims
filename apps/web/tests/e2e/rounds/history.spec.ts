@@ -294,6 +294,34 @@ test.describe("履歴", () => {
     await expect(page).toHaveURL(new RegExp(`/rounds/${completedId}(?:\\?|$)`));
   });
 
+  it("点数一覧の表示中にレフトパネルの「点数一覧」を押すと、先頭から取得し直し、戻るとホームへ戻る(履歴を増やさない)", async ({
+    page,
+  }) => {
+    const credentials = await createPreparedUser(page, "e2e-history");
+    await addRound(credentials, "完了の記録", "2026-05-01", {
+      completed: true,
+    });
+    const historyLink = page.getByRole("link", {
+      name: navigationText("leftPanelHistory"),
+    });
+    await page.goto("/rounds");
+    await waitForHydration(page);
+    await historyLink.click();
+    await expect(page.getByText("完了の記録")).toBeVisible();
+    await expect(page).toHaveURL(/\/rounds\/history\?return=1$/);
+
+    // 表示中にもう一度押すと、先頭のページを取得し直し、戻りの印の付いたURLに戻る。
+    const requests = trackRoundsListRequests(page);
+    await historyLink.click();
+    await expect.poll(() => requests.firstPages()).toBe(1);
+    await expect(page).toHaveURL(/\/rounds\/history\?return=1$/);
+    await expect(page.getByText("完了の記録")).toBeVisible();
+
+    // 戻ると、点数一覧に留まらず、開く前のホームへ戻る。
+    await page.goBack();
+    await expect(page).toHaveURL(/\/rounds$/);
+  });
+
   it("カードのメニューを開いたまま別のカードを1回押すと、そのラウンドの詳細が表示される", async ({
     page,
   }) => {

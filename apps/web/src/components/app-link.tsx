@@ -7,8 +7,8 @@ import {
   useContext,
 } from "react";
 
-// アプリの中のリンクを押したときに、その経路へ移る処理。
-type Follow = (path: string) => void;
+// アプリの中のリンクを押したときに、その経路へ移る処理。replace: 履歴を積まず、今の履歴を置き換える。
+type Follow = (path: string, replace: boolean) => void;
 
 const FollowContext = createContext<Follow | null>(null);
 
@@ -27,6 +27,7 @@ export function AppLinkProvider({
 
 // アプリの中の画面へのリンク。押すと、ページを読み込み直さずに移る(移る方法は入口が決める)。
 // 修飾キーつきの押下(別のタブ・ウィンドウで開く操作など)は、ブラウザに任せる。表示中と同じURL(パスとクエリ)へは移らず、履歴も積まない。
+// 表示中と同じ画面(パス)でクエリだけが違うURLへは、履歴を置き換えて移る(同じ画面を開き直すたびに戻る先を増やさない)。
 export function AppLink({
   href,
   onClick,
@@ -42,8 +43,12 @@ export function AppLink({
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
           return;
         event.preventDefault();
-        if (href !== window.location.pathname + window.location.search)
-          follow?.(href);
+        const { pathname, search } = window.location;
+        if (href === pathname + search) return;
+        follow?.(
+          href,
+          new URL(href, window.location.href).pathname === pathname,
+        );
       }}
     />
   );

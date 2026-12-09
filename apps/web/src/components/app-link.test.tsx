@@ -39,7 +39,24 @@ describe("AppLink", () => {
     // Then
     expect(notPrevented).toBe(false);
     expect(onClick).toHaveBeenCalledTimes(1);
-    expect(follow).toHaveBeenCalledExactlyOnceWith("/teams");
+    expect(follow).toHaveBeenCalledExactlyOnceWith("/teams", false);
+  });
+
+  it("表示中と同じパスでクエリだけが違うURLへは、履歴を置き換える移動を呼ぶ", () => {
+    // Given
+    window.history.replaceState(null, "", "/rounds/history?return=1");
+    const follow = vi.fn();
+    render(
+      <AppLinkProvider follow={follow}>
+        <AppLink href="/rounds/history">行き先</AppLink>
+      </AppLinkProvider>,
+    );
+
+    // When
+    fireEvent.click(link());
+
+    // Then
+    expect(follow).toHaveBeenCalledExactlyOnceWith("/rounds/history", true);
   });
 
   it.each([

@@ -22,7 +22,8 @@ function setup(options: { controlled?: boolean } = {}) {
       controllerListeners.push(listener);
     },
   } satisfies SwHost;
-  const { pageNavigation, go, load, reload } = createFakePageNavigation();
+  const { pageNavigation, go, replace, load, loadReplacing, reload } =
+    createFakePageNavigation();
   const persisted = Promise.withResolvers<void>();
   const persistence = {
     whenPersisted: vi.fn<() => Promise<void>>(() => persisted.promise),
@@ -39,7 +40,9 @@ function setup(options: { controlled?: boolean } = {}) {
     persistence,
     persisted,
     go,
+    replace,
     load,
+    loadReplacing,
     reload,
     emitControllerChange: () => {
       for (const listener of controllerListeners) listener();
@@ -77,7 +80,7 @@ describe("createUpdateActivation", () => {
       const env = await started();
 
       // When
-      env.activation.follow(PATH);
+      env.activation.follow(PATH, false);
 
       // Then
       expect(env.registration.update).toHaveBeenCalledOnce();
@@ -92,7 +95,7 @@ describe("createUpdateActivation", () => {
       env.emitControllerChange();
 
       // When
-      env.activation.follow(PATH);
+      env.activation.follow(PATH, false);
       await Promise.resolve();
       const loadedBeforePersisted = env.load.mock.calls.length;
       env.persisted.resolve();
@@ -104,15 +107,43 @@ describe("createUpdateActivation", () => {
       expect(env.go).not.toHaveBeenCalled();
     });
 
+    it("履歴を置き換える移動は、替わっていなければ、ページを読み込み直さずに今の履歴を置き換えて移る", async () => {
+      // Given
+      const env = await started();
+
+      // When
+      env.activation.follow(PATH, true);
+
+      // Then
+      expect(env.registration.update).toHaveBeenCalledOnce();
+      expect(env.replace).toHaveBeenCalledExactlyOnceWith(PATH);
+      expect(env.go).not.toHaveBeenCalled();
+    });
+
+    it("履歴を置き換える移動は、替わっていれば、保存の完了を待ってから、今の履歴を置き換えて移り先のページ全体を読み込む", async () => {
+      // Given
+      const env = await started();
+      env.emitControllerChange();
+
+      // When
+      env.activation.follow(PATH, true);
+      env.persisted.resolve();
+      await vi.waitFor(() => expect(env.loadReplacing).toHaveBeenCalled());
+
+      // Then
+      expect(env.loadReplacing).toHaveBeenCalledExactlyOnceWith(PATH);
+      expect(env.load).not.toHaveBeenCalled();
+    });
+
     it("読み込みの時点で制御されていなかった文書は、最初の制御の開始では替わったとせず、次の替わりから読み込む", async () => {
       // Given
       const env = await started({ controlled: false });
       env.emitControllerChange();
 
       // When
-      env.activation.follow(PATH);
+      env.activation.follow(PATH, false);
       env.emitControllerChange();
-      env.activation.follow(PATH);
+      env.activation.follow(PATH, false);
       env.persisted.resolve();
       await vi.waitFor(() => expect(env.load).toHaveBeenCalled());
 
@@ -128,7 +159,7 @@ describe("createUpdateActivation", () => {
       env.activation.start();
 
       // When
-      env.activation.follow(PATH);
+      env.activation.follow(PATH, false);
 
       // Then
       expect(env.registration.update).not.toHaveBeenCalled();
@@ -142,7 +173,7 @@ describe("createUpdateActivation", () => {
 
       // When
       const reasons = await unhandledRejectionsDuring(async () => {
-        env.activation.follow(PATH);
+        env.activation.follow(PATH, false);
       });
 
       // Then
@@ -213,7 +244,7 @@ describe("createUpdateActivation", () => {
       const reasons = await unhandledRejectionsDuring(async () => {
         env.activation.start();
       });
-      env.activation.follow(PATH);
+      env.activation.follow(PATH, false);
 
       // Then
       expect(reasons).toEqual([]);

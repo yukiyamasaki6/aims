@@ -27,7 +27,8 @@ export type UpdateActivation = {
   // Service Workerを登録し、制御するService Workerが替わったことを見張る。
   start(): void;
   // アプリの中のリンクで、その経路へ移る。読み込みの後に新しい版へ替わっていれば、保存を待ってからページ全体を読み込む。替わっていなければ、更新を確かめ、ページを読み込み直さずに移る。
-  follow(path: string): void;
+  // replace: 履歴を積まず、今の履歴を置き換える(どちらの移り方でも)。
+  follow(path: string, replace: boolean): void;
   // 新しい版で今のページを読み込み直す(新しい版が端末の保存の形を上げようとしたとき)。
   // 制御するService Workerが替わっていれば、保存を待ってから直ちに読み込み直す。まだなら更新を確かめ、次に替わったときに読み込み直す。
   reloadToLatest(): void;
@@ -46,7 +47,10 @@ export function createUpdateActivation({
 }: {
   host: SwHost;
   persistence: PersistenceWait;
-  navigation: Pick<PageNavigation, "go" | "load" | "reload">;
+  navigation: Pick<
+    PageNavigation,
+    "go" | "replace" | "load" | "loadReplacing" | "reload"
+  >;
 }): UpdateActivation {
   let registration: SwRegistration | undefined;
   let replaced = false;
@@ -77,13 +81,18 @@ export function createUpdateActivation({
         })
         .catch(() => {});
     },
-    follow(path) {
+    follow(path, replace) {
       if (replaced) {
-        void persistence.whenPersisted().then(() => navigation.load(path));
+        void persistence
+          .whenPersisted()
+          .then(() =>
+            replace ? navigation.loadReplacing(path) : navigation.load(path),
+          );
         return;
       }
       checkUpdate();
-      navigation.go(path);
+      if (replace) navigation.replace(path);
+      else navigation.go(path);
     },
     reloadToLatest() {
       if (replaced) {
