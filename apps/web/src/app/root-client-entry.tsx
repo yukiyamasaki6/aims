@@ -286,10 +286,7 @@ function composeDeleteAccount(
       createSupabaseDatabase<AccountDeletionDbSchema>(createClient),
     ),
     // この端末にある、指定した利用者の記録の消去。参照データと操作の列。
-    erase: async (userId) => {
-      eraseReferenceSnapshots(userId);
-      await records.store.erase(userId);
-    },
+    erase: [eraseReferenceSnapshots, records.store.erase],
     session,
     clock: inputs.clock,
     connectivity: inputs.connectivity,

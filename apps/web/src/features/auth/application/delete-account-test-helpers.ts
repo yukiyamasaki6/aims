@@ -75,7 +75,7 @@ export function createDeleteAccountHarness({
   const deleteAccount = createDeleteAccount({
     authenticator,
     account,
-    erase: eraser.erase,
+    erase: [eraser.erase],
     session,
     clock,
     connectivity,

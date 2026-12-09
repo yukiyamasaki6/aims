@@ -34,10 +34,10 @@ function urlWithHash(hash: string): string {
 // 今のハッシュの購読。購読の間、popstateとhashchangeをonTraverseへ渡す。購読者は、このフックの1つだけである。
 // 1回の移動でpopstateとhashchangeの両方が届くが、ハッシュが同じ値なら描き直さない。
 function createHashStore(onTraverse: () => void) {
-  let listener = () => {};
+  let listener: (() => void) | undefined;
   return {
     // 自分の書き込みと、ブラウザの移動を購読者へ知らせる。
-    notify: () => listener(),
+    notify: () => listener?.(),
     subscribe(next: () => void) {
       listener = next;
       window.addEventListener("popstate", onTraverse);

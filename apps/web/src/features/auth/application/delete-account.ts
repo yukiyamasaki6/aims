@@ -29,8 +29,10 @@ export type AccountDeletionResult =
 export type AccountDeletion = {
   delete(expectedUserId: string): Promise<AccountDeletionResult>;
 };
-// 端末にある、指定した利用者の記録の消去。失敗しうる。
-type LocalRecordsErasure = (userId: string) => Promise<void>;
+// 端末にある、指定した利用者の記録の消去(記録の種類ごと)。どれも失敗しうる。
+type LocalRecordsErasure = readonly ((
+  userId: string,
+) => void | Promise<void>)[];
 type View = ScreenView<DeleteAccountFlow, DeleteAccountEvent>;
 export type DeleteAccount = {
   sendCode(view: View): Promise<void>;
@@ -93,7 +95,7 @@ async function confirmAndDelete(
     return;
   }
   // 削除済みの利用者の記録は表示も送信もされないため、消せなくても続ける。
-  await erase(request.userId).catch(() => {});
+  await Promise.allSettled(erase.map(async (each) => each(request.userId)));
   await session.endDeleted();
 }
 
