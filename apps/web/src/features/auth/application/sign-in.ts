@@ -1,5 +1,6 @@
 import type { Clock } from "@/lib/clock/contract/clock";
 import type { Connectivity } from "@/lib/connectivity/contract/connectivity";
+import type { PageNavigation } from "@/lib/page-navigation/contract/page-navigation";
 import { destinationOf } from "../domain/auth-routes";
 import {
   beginSendCode,
@@ -13,7 +14,6 @@ import {
   type EmailOtpAuthenticator,
   tickResendCooldown,
 } from "./email-otp";
-import type { PageReplace } from "./page-replace";
 import type { ScreenView } from "./screen-view";
 
 type SignInView = ScreenView<EmailOtpFlow, EmailOtpEvent>;
@@ -33,12 +33,12 @@ export function createSignIn({
   authenticator,
   clock,
   connectivity,
-  pageReplace,
+  pageNavigation,
 }: {
   authenticator: EmailOtpAuthenticator;
   clock: Clock;
   connectivity: Pick<Connectivity, "isOffline">;
-  pageReplace: Pick<PageReplace, "replace">;
+  pageNavigation: Pick<PageNavigation, "loadReplacing">;
 }): SignIn {
   return {
     async sendCode(input, view) {
@@ -63,7 +63,7 @@ export function createSignIn({
       if (!view.isMounted()) return;
       if (result.kind === "failed")
         view.dispatch({ type: "failed", failure: result.failure });
-      else pageReplace.replace(destinationOf(from));
+      else pageNavigation.loadReplacing(destinationOf(from));
     },
     tickCooldown: tickResendCooldown(clock),
   };

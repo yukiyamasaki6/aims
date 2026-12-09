@@ -1,14 +1,14 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { forwardRef, useImperativeHandle } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
+import { createFakePageNavigation } from "@/lib/page-navigation/fake-page-navigation-test-helpers";
 import type { CallResult } from "../application/call-result";
 import type { CodeVerification } from "../application/email-otp";
-import { createFakePageAddress } from "../application/fake-page-address-test-helpers";
 import { createGoogleSignIn } from "../application/google-sign-in";
 import { createFakeGoogleSignInAuthenticator } from "../application/google-sign-in-test-helpers";
 import { createSignIn } from "../application/sign-in";
@@ -44,20 +44,20 @@ function setup(options: { search?: string; offline?: boolean } = {}) {
     ),
   };
   const googleAuthenticator = createFakeGoogleSignInAuthenticator();
-  const pageReplace = { replace: vi.fn() };
+  const { pageNavigation, loadReplacing } = createFakePageNavigation();
   const clock = createManualClock();
-  const address = createFakePageAddress(options.search ?? "");
+  // 画面は、今のURLのクエリをGoogleの戻りとして読む。
+  window.history.replaceState(null, "", `/signin${options.search ?? ""}`);
   const connectivity = createFakeConnectivity(options.offline ?? false);
   const signIn = createSignIn({
     authenticator,
-    pageReplace,
+    pageNavigation,
     clock,
     connectivity,
   });
   const googleSignIn = createGoogleSignIn({
     authenticator: googleAuthenticator,
-    address,
-    pageReplace,
+    pageNavigation,
     connectivity,
   });
   const render_ = () =>
@@ -73,7 +73,7 @@ function setup(options: { search?: string; offline?: boolean } = {}) {
   return {
     authenticator,
     googleAuthenticator,
-    pageReplace,
+    loadReplacing,
     clock,
     render: render_,
   };
@@ -97,6 +97,10 @@ async function sendEmail(user: ReturnType<typeof userEvent.setup>) {
 beforeEach(() => {
   vi.clearAllMocks();
   widget.onVerify = undefined;
+});
+
+afterEach(() => {
+  window.history.replaceState(null, "", "/");
 });
 
 describe("SignInForm", () => {
@@ -224,9 +228,9 @@ describe("SignInForm", () => {
 
       // Then
       await waitFor(() => expect(googleButton()).toBeDisabled());
-      expect(h.pageReplace.replace).not.toHaveBeenCalled();
+      expect(h.loadReplacing).not.toHaveBeenCalled();
       await act(async () => finish(accepted));
-      expect(h.pageReplace.replace).toHaveBeenCalledExactlyOnceWith(FROM);
+      expect(h.loadReplacing).toHaveBeenCalledExactlyOnceWith(FROM);
     });
 
     it("移動中にbfcacheで復元されると、処理中を解く", async () => {
@@ -316,7 +320,7 @@ describe("SignInFormのメールのコード", () => {
     );
     // Then
     await waitFor(() =>
-      expect(h.pageReplace.replace).toHaveBeenCalledExactlyOnceWith(FROM),
+      expect(h.loadReplacing).toHaveBeenCalledExactlyOnceWith(FROM),
     );
     expect(h.authenticator.verifyCode).toHaveBeenCalledExactlyOnceWith({
       email: "archer@example.test",
@@ -393,7 +397,7 @@ describe("SignInFormのメールのコード", () => {
       ),
     );
     expect(input).toHaveValue("000000");
-    expect(h.pageReplace.replace).not.toHaveBeenCalled();
+    expect(h.loadReplacing).not.toHaveBeenCalled();
   });
 });
 

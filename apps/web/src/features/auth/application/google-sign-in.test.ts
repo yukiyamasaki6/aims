@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
+import { createFakePageNavigation } from "@/lib/page-navigation/fake-page-navigation-test-helpers";
 import { type AuthFailure, UNREACHABLE } from "../domain/auth-failure";
 import {
   type GoogleSignInEvent,
@@ -8,7 +9,6 @@ import {
   initialGoogleSignInFlow,
 } from "../domain/google-sign-in-flow";
 import type { CallResult } from "./call-result";
-import { createFakePageAddress } from "./fake-page-address-test-helpers";
 import { createGoogleSignIn } from "./google-sign-in";
 import { createFakeGoogleSignInAuthenticator } from "./google-sign-in-test-helpers";
 import { screenHarness } from "./screen-view-test-helpers";
@@ -24,20 +24,19 @@ const failed = (failure: AuthFailure): CallResult => ({
 
 function setup({ search = "", offline = false } = {}) {
   const authenticator = createFakeGoogleSignInAuthenticator();
-  const address = createFakePageAddress(search);
-  const pageReplace = { replace: vi.fn<(path: string) => void>() };
+  const { pageNavigation, replace, loadReplacing } = createFakePageNavigation();
   const connectivity = createFakeConnectivity(offline);
   const googleSignIn = createGoogleSignIn({
     authenticator,
-    address,
-    pageReplace,
+    pageNavigation,
     connectivity,
   });
   return {
     googleSignIn,
+    search,
     authenticator,
-    address,
-    pageReplace,
+    replace,
+    loadReplacing,
     ...screenHarness<GoogleSignInFlow, GoogleSignInEvent>(googleSignInReducer),
   };
 }
@@ -61,7 +60,9 @@ describe("Googleでのサインインの手続き", () => {
 
     it("オフラインなら、理由を示して始めない", async () => {
       // Given
-      const { googleSignIn, authenticator, viewOf } = setup({ offline: true });
+      const { googleSignIn, authenticator, viewOf } = setup({
+        offline: true,
+      });
       const view = viewOf(initialGoogleSignInFlow);
 
       // When
@@ -110,38 +111,39 @@ describe("Googleでのサインインの手続き", () => {
       // Given
       const {
         googleSignIn,
+        search,
         authenticator,
-        address,
-        pageReplace,
+        replace,
+        loadReplacing,
         events,
         viewOf,
       } = setup({ search: `?returnTo=${RETURN_TO}` });
       const view = viewOf(initialGoogleSignInFlow);
 
       // When
-      await googleSignIn.resume({ destination: null }, view);
+      await googleSignIn.resume({ destination: null, search }, view);
 
       // Then
-      expect(address.rewrite).not.toHaveBeenCalled();
+      expect(replace).not.toHaveBeenCalled();
       expect(authenticator.exchangeGoogleCode).not.toHaveBeenCalled();
-      expect(pageReplace.replace).not.toHaveBeenCalled();
+      expect(loadReplacing).not.toHaveBeenCalled();
       expect(events).toEqual([]);
       expect(view.observedState).toEqual(initialGoogleSignInFlow);
     });
 
     it("取り消しの戻りは、遷移元を残してURLから戻りを外すだけで、何も示さず再操作できる", async () => {
       // Given
-      const { googleSignIn, authenticator, address, viewOf } = setup({
+      const { googleSignIn, search, authenticator, replace, viewOf } = setup({
         search: `?returnTo=${RETURN_TO}&error=access_denied&error_description=denied`,
       });
       const view = viewOf(initialGoogleSignInFlow);
 
       // When
-      await googleSignIn.resume({ destination: null }, view);
+      await googleSignIn.resume({ destination: null, search }, view);
 
       // Then
-      expect(address.rewrite).toHaveBeenCalledExactlyOnceWith(
-        `?returnTo=${RETURN_TO}`,
+      expect(replace).toHaveBeenCalledExactlyOnceWith(
+        `/signin?returnTo=${RETURN_TO}`,
       );
       expect(authenticator.exchangeGoogleCode).not.toHaveBeenCalled();
       expect(view.observedState).toEqual(initialGoogleSignInFlow);
@@ -149,16 +151,16 @@ describe("Googleでのサインインの手続き", () => {
 
     it("その他の失敗の戻りは、URLから戻りを外し、Googleでの認証の失敗を示して、交換しない", async () => {
       // Given
-      const { googleSignIn, authenticator, address, viewOf } = setup({
+      const { googleSignIn, search, authenticator, replace, viewOf } = setup({
         search: "?error=server_error&error_description=x",
       });
       const view = viewOf(initialGoogleSignInFlow);
 
       // When
-      await googleSignIn.resume({ destination: null }, view);
+      await googleSignIn.resume({ destination: null, search }, view);
 
       // Then
-      expect(address.rewrite).toHaveBeenCalledExactlyOnceWith("");
+      expect(replace).toHaveBeenCalledExactlyOnceWith("/signin");
       expect(authenticator.exchangeGoogleCode).not.toHaveBeenCalled();
       expect(view.observedState).toEqual({
         running: false,
@@ -170,16 +172,16 @@ describe("Googleでのサインインの手続き", () => {
   describe("別のアカウントで使用中の戻り(追加の戻りの形)", () => {
     it("サインインでは、Googleでの認証の失敗を示し、URLから戻りを外して、交換しない", async () => {
       // Given
-      const { googleSignIn, authenticator, address, viewOf } = setup({
+      const { googleSignIn, search, authenticator, replace, viewOf } = setup({
         search: "?error=server_error&error_code=identity_already_exists",
       });
       const view = viewOf(initialGoogleSignInFlow);
 
       // When
-      await googleSignIn.resume({ destination: null }, view);
+      await googleSignIn.resume({ destination: null, search }, view);
 
       // Then
-      expect(address.rewrite).toHaveBeenCalledExactlyOnceWith("");
+      expect(replace).toHaveBeenCalledExactlyOnceWith("/signin");
       expect(authenticator.exchangeGoogleCode).not.toHaveBeenCalled();
       expect(view.observedState).toEqual({
         running: false,
@@ -191,10 +193,16 @@ describe("Googleでのサインインの手続き", () => {
   describe("codeの戻り", () => {
     it("先に戻りを外し、交換して成功なら遷移元(ハッシュ付き)へページ全体を置き換え、実行中を解かない", async () => {
       // Given
-      const { googleSignIn, authenticator, address, pageReplace, viewOf } =
-        setup({ search: "?code=x" });
+      const {
+        googleSignIn,
+        search,
+        authenticator,
+        replace,
+        loadReplacing,
+        viewOf,
+      } = setup({ search: "?code=x" });
       const order: string[] = [];
-      address.rewrite = vi.fn(() => {
+      replace.mockImplementation(() => {
         order.push("rewrite");
       });
       authenticator.exchangeGoogleCode.mockImplementation(async () => {
@@ -205,7 +213,7 @@ describe("Googleでのサインインの手続き", () => {
 
       // When
       await googleSignIn.resume(
-        { destination: "/rounds/history#settings/account" },
+        { destination: "/rounds/history#settings/account", search },
         view,
       );
 
@@ -214,7 +222,7 @@ describe("Googleでのサインインの手続き", () => {
       expect(authenticator.exchangeGoogleCode).toHaveBeenCalledExactlyOnceWith(
         "x",
       );
-      expect(pageReplace.replace).toHaveBeenCalledExactlyOnceWith(
+      expect(loadReplacing).toHaveBeenCalledExactlyOnceWith(
         "/rounds/history#settings/account",
       );
       expect(view.observedState.running).toBe(true);
@@ -227,18 +235,18 @@ describe("Googleでのサインインの手続き", () => {
       ["遷移元が経路の外である", "/signin"],
     ])("%sなら、ホームへ置き換える", async (_name, destination) => {
       // Given
-      const { googleSignIn, pageReplace, viewOf } = setup({
+      const { googleSignIn, search, loadReplacing, viewOf } = setup({
         search: "?code=x",
       });
 
       // When
       await googleSignIn.resume(
-        { destination },
+        { destination, search },
         viewOf(initialGoogleSignInFlow),
       );
 
       // Then
-      expect(pageReplace.replace).toHaveBeenCalledExactlyOnceWith("/rounds");
+      expect(loadReplacing).toHaveBeenCalledExactlyOnceWith("/rounds");
     });
 
     it.each<[string, AuthFailure]>([
@@ -249,17 +257,18 @@ describe("Googleでのサインインの手続き", () => {
       "交換が%sで失敗したら、種類によらずGoogleでの認証の失敗を示し、実行中を解いて、置き換えない",
       async (_name, failure) => {
         // Given
-        const { googleSignIn, authenticator, pageReplace, viewOf } = setup({
-          search: "?code=x",
-        });
+        const { googleSignIn, search, authenticator, loadReplacing, viewOf } =
+          setup({
+            search: "?code=x",
+          });
         authenticator.exchangeGoogleCode.mockResolvedValue(failed(failure));
         const view = viewOf(initialGoogleSignInFlow);
 
         // When
-        await googleSignIn.resume({ destination: null }, view);
+        await googleSignIn.resume({ destination: null, search }, view);
 
         // Then
-        expect(pageReplace.replace).not.toHaveBeenCalled();
+        expect(loadReplacing).not.toHaveBeenCalled();
         expect(view.observedState).toEqual({
           running: false,
           error: "google_auth_failed",
@@ -271,8 +280,9 @@ describe("Googleでのサインインの手続き", () => {
       // Given
       const {
         googleSignIn,
+        search,
         authenticator,
-        pageReplace,
+        loadReplacing,
         screen,
         events,
         viewOf,
@@ -280,7 +290,7 @@ describe("Googleでのサインインの手続き", () => {
       const response = Promise.withResolvers<CallResult>();
       authenticator.exchangeGoogleCode.mockReturnValue(response.promise);
       const running = googleSignIn.resume(
-        { destination: null },
+        { destination: null, search },
         viewOf(initialGoogleSignInFlow),
       );
       screen.mounted = false;
@@ -291,7 +301,7 @@ describe("Googleでのサインインの手続き", () => {
 
       // Then
       expect(events).toEqual([]);
-      expect(pageReplace.replace).not.toHaveBeenCalled();
+      expect(loadReplacing).not.toHaveBeenCalled();
     });
   });
 });

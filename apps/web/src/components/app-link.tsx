@@ -10,12 +10,9 @@ import {
 // アプリの中のリンクを押したときに、その経路へ移る処理。
 type Follow = (path: string) => void;
 
-// 既定は、履歴を積んで画面を切り替えるだけの移動。アプリの入口は、新しい版への切り替えを含む移動を渡す。
-const FollowContext = createContext<Follow>((path) =>
-  window.history.pushState(null, "", path),
-);
+const FollowContext = createContext<Follow | null>(null);
 
-// アプリの中のリンクを押したときの移動を、入口から渡す。
+// アプリの中のリンクを押したときの移動(新しい版への切り替えを含む)を、入口から渡す。
 export function AppLinkProvider({
   follow,
   children,
@@ -46,7 +43,7 @@ export function AppLink({
           return;
         event.preventDefault();
         if (href !== window.location.pathname + window.location.search)
-          follow(href);
+          follow?.(href);
       }}
     />
   );

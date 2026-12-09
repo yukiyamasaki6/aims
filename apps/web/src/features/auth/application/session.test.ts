@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Clock } from "@/lib/clock/contract/clock";
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
+import { createFakePageNavigation } from "@/lib/page-navigation/fake-page-navigation-test-helpers";
 import type { SessionStatus } from "../domain/auth-change";
 import type { AuthFailure } from "../domain/auth-failure";
 import { SIGN_OUT_TIMEOUT_MS } from "../domain/session-end-flow";
@@ -53,11 +54,9 @@ function setup(
       };
     }),
   };
-  const page = {
-    here: vi.fn(() => options.here ?? "/rounds/new"),
-    replace: vi.fn(),
-    reload: vi.fn(),
-  };
+  const page = createFakePageNavigation({
+    here: options.here ?? "/rounds/new",
+  });
   // 記録の利用者は"user-1"(文書の間、変わらない)。
   const recordUser = {
     isRecordUser: vi.fn((userId: string) => userId === "user-1"),
@@ -67,7 +66,7 @@ function setup(
   const session = createSession({
     clock: options.clock ?? manualClock,
     authenticator: authority,
-    pageReplace: page,
+    pageNavigation: page.pageNavigation,
     recordUser,
     identity,
     connectivity,
@@ -118,7 +117,7 @@ describe("サインアウト", () => {
       expect(authority.signOutHere.mock.invocationCallOrder[0]).toBeLessThan(
         authority.readSession.mock.invocationCallOrder[0] ?? 0,
       );
-      expect(page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
+      expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
     });
 
     it.each([
@@ -139,7 +138,7 @@ describe("サインアウト", () => {
 
         // Then
         expect(result).toEqual({ kind: "ignored" });
-        expect(page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
+        expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
       },
     );
   });
@@ -156,7 +155,7 @@ describe("サインアウト", () => {
       expect(result).toEqual({ kind: "failed", failure: { kind: "offline" } });
       expect(authority.signOutHere).not.toHaveBeenCalled();
       expect(authority.readSession).not.toHaveBeenCalled();
-      expect(page.replace).not.toHaveBeenCalled();
+      expect(page.loadReplacing).not.toHaveBeenCalled();
     });
 
     it("拒否した後、オンラインにして再度サインアウトすると、完了して遷移元の無いサインインへ移る", async () => {
@@ -177,7 +176,7 @@ describe("サインアウト", () => {
       // Then
       expect(result).toEqual({ kind: "ignored" });
       expect(authority.signOutHere).toHaveBeenCalledOnce();
-      expect(page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
+      expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
     });
 
     it("拒否は10秒の打ち切りの計時を始めず、時間が進んでも結果も遷移も変わらない", async () => {
@@ -192,7 +191,7 @@ describe("サインアウト", () => {
       expect(result).toEqual({ kind: "failed", failure: { kind: "offline" } });
       expect(clock.pendingCount()).toBe(0);
       expect(authority.signOutHere).not.toHaveBeenCalled();
-      expect(page.replace).not.toHaveBeenCalled();
+      expect(page.loadReplacing).not.toHaveBeenCalled();
     });
   });
 
@@ -213,7 +212,7 @@ describe("サインアウト", () => {
       // Then
       expect(await first).toEqual(unreachable);
       expect(authority.signOutHere).toHaveBeenCalledTimes(2);
-      expect(page.replace).not.toHaveBeenCalled();
+      expect(page.loadReplacing).not.toHaveBeenCalled();
     });
 
     it("状態の読み取りが終わらないときも、上限で通信エラーの失敗を返す", async () => {
@@ -228,7 +227,7 @@ describe("サインアウト", () => {
 
       // Then
       expect(await result).toEqual(unreachable);
-      expect(page.replace).not.toHaveBeenCalled();
+      expect(page.loadReplacing).not.toHaveBeenCalled();
     });
 
     it("上限の1ms前は打ち切らない", async () => {
@@ -246,7 +245,7 @@ describe("サインアウト", () => {
 
       // Then
       expect(await result).toEqual({ kind: "ignored" });
-      expect(page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
+      expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
     });
 
     it("上限を超えて遅れて終わった続きは、状態の読み取りも遷移もしない", async () => {
@@ -266,7 +265,7 @@ describe("サインアウト", () => {
       // Then
       expect(await result).toEqual(unreachable);
       expect(authority.readSession).not.toHaveBeenCalled();
-      expect(page.replace).not.toHaveBeenCalled();
+      expect(page.loadReplacing).not.toHaveBeenCalled();
     });
 
     it("打ち切った後に始めた実行の最中に古い続きが終わっても、新しい実行の状態も結果も変わらない", async () => {
@@ -295,7 +294,7 @@ describe("サインアウト", () => {
       expect(duringSecond).toEqual({ kind: "ignored" });
       expect(authority.signOutHere).toHaveBeenCalledTimes(2);
       expect(secondResult).toEqual({ kind: "ignored" });
-      expect(page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
+      expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
     });
 
     it("上限は10秒で、9,999msでは打ち切らず、10,000msで打ち切る", async () => {
@@ -337,7 +336,7 @@ describe("サインアウト", () => {
       stale.resolve("unauthenticated");
       await flush();
       const duringSecond = await session.signOut();
-      const replacedBeforeSecondEnds = page.replace.mock.calls.length;
+      const replacedBeforeSecondEnds = page.loadReplacing.mock.calls.length;
       current.resolve("unauthenticated");
       const secondResult = await second;
 
@@ -347,7 +346,7 @@ describe("サインアウト", () => {
       expect(duringSecond).toEqual({ kind: "ignored" });
       expect(authority.signOutHere).toHaveBeenCalledTimes(2);
       expect(secondResult).toEqual({ kind: "ignored" });
-      expect(page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
+      expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
     });
 
     it("完了の後に打ち切りの時刻が来ても、何も変えない", async () => {
@@ -373,7 +372,7 @@ describe("サインアウト", () => {
       // Then
       expect(result).toEqual({ kind: "ignored" });
       expect(authority.signOutHere).toHaveBeenCalledTimes(2);
-      expect(page.replace).toHaveBeenCalledTimes(2);
+      expect(page.loadReplacing).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -417,7 +416,7 @@ describe("サインアウト", () => {
 
         // Then
         expect(result).toEqual({ kind: "failed", failure: expected });
-        expect(page.replace).not.toHaveBeenCalled();
+        expect(page.loadReplacing).not.toHaveBeenCalled();
       },
     );
   });
@@ -447,7 +446,7 @@ describe("サインアウト", () => {
         kind: "failed",
         failure: { kind: "rate_limited" },
       });
-      expect(page.replace).not.toHaveBeenCalled();
+      expect(page.loadReplacing).not.toHaveBeenCalled();
       expect(getItem).not.toHaveBeenCalled();
     });
   });
@@ -534,7 +533,7 @@ describe("サインアウト", () => {
           kind: "failed",
           failure: { kind: "unreachable" },
         });
-        expect(page.replace).not.toHaveBeenCalled();
+        expect(page.loadReplacing).not.toHaveBeenCalled();
       },
     );
 
@@ -554,7 +553,7 @@ describe("サインアウト", () => {
       await session.signOut();
 
       // Then
-      expect(page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
+      expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
     });
 
     it("実行中に見張りの確認が未認証を返しても、遷移はサインアウトの判定に委ね、遷移元を付けずに1回だけ移る", async () => {
@@ -568,7 +567,7 @@ describe("サインアウト", () => {
       state.status = "unauthenticated";
       session.watch();
       await flush();
-      const beforeVerdict = page.replace.mock.calls.length;
+      const beforeVerdict = page.loadReplacing.mock.calls.length;
 
       // When
       response.resolve(accepted);
@@ -576,7 +575,7 @@ describe("サインアウト", () => {
 
       // Then
       expect(beforeVerdict).toBe(0);
-      expect(page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
+      expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
     });
 
     it("サインアウトの失敗の後に見張りが喪失を検知したときは、遷移元を付けて遷移する", async () => {
@@ -592,7 +591,7 @@ describe("サインアウト", () => {
       emit(signedOut);
 
       // Then
-      expect(page.replace).toHaveBeenCalledExactlyOnceWith(
+      expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith(
         "/signin?returnTo=%2Frounds%2Fnew",
       );
     });
@@ -617,7 +616,7 @@ describe("アカウント削除の完了", () => {
     // Then
     expect(authority.discardHere).toHaveBeenCalledOnce();
     expect(authority.signOutHere).not.toHaveBeenCalled();
-    expect(page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
+    expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
   });
 
   it("端末のセッションを削除できなくても、遷移元の無いサインインへ移る", async () => {
@@ -630,7 +629,7 @@ describe("アカウント削除の完了", () => {
     await session.endDeleted();
 
     // Then
-    expect(page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
+    expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
   });
 
   it("削除が終わらなければ、10秒の上限で打ち切って、遷移元の無いサインインへ移る", async () => {
@@ -642,13 +641,13 @@ describe("アカウント削除の完了", () => {
 
     // When
     await clock.advanceAsync(SIGN_OUT_TIMEOUT_MS - 1);
-    const before = page.replace.mock.calls.length;
+    const before = page.loadReplacing.mock.calls.length;
     await clock.advanceAsync(1);
     await ended;
 
     // Then
     expect(before).toBe(0);
-    expect(page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
+    expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
   });
 });
 
@@ -663,7 +662,7 @@ describe("セッション喪失の見張り", () => {
       emit(signedOut);
 
       // Then
-      expect(page.replace).toHaveBeenCalledExactlyOnceWith(
+      expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith(
         "/signin?returnTo=%2Frounds%2Fnew",
       );
     });
@@ -696,7 +695,7 @@ describe("セッション喪失の見張り", () => {
       // Then
       expect(identity.write).toHaveBeenCalledExactlyOnceWith("user-2");
       expect(page.reload).toHaveBeenCalledOnce();
-      expect(page.replace).not.toHaveBeenCalled();
+      expect(page.loadReplacing).not.toHaveBeenCalled();
       expect(identity.write.mock.invocationCallOrder[0]).toBeLessThan(
         page.reload.mock.invocationCallOrder[0] ?? 0,
       );
@@ -803,7 +802,7 @@ describe("セッション喪失の見張り", () => {
       await flush();
 
       // Then
-      expect(page.replace).toHaveBeenCalledTimes(1);
+      expect(page.loadReplacing).toHaveBeenCalledTimes(1);
     });
 
     it.each([
@@ -818,7 +817,7 @@ describe("セッション喪失の見張り", () => {
       await flush();
 
       // Then
-      expect(page.replace).not.toHaveBeenCalled();
+      expect(page.loadReplacing).not.toHaveBeenCalled();
     });
   });
 
@@ -846,7 +845,7 @@ describe("セッション喪失の見張り", () => {
       await flush();
 
       // Then
-      expect(page.replace).not.toHaveBeenCalled();
+      expect(page.loadReplacing).not.toHaveBeenCalled();
     });
 
     it("確認の結果が未認証で返っても、移らない", async () => {
@@ -863,7 +862,7 @@ describe("セッション喪失の見張り", () => {
       await flush();
 
       // Then
-      expect(page.replace).not.toHaveBeenCalled();
+      expect(page.loadReplacing).not.toHaveBeenCalled();
     });
   });
 });

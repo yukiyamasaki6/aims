@@ -1,4 +1,4 @@
-// チームの画面のテストの組み立て。手続きと取得の手続きは実物で、問い合わせと書き込み、サインインの状態、通信の可否、時計を偽物にする。
+// チームの画面のテストの組み立て。手続きと取得の手続きと画面の遷移は実物で、問い合わせと書き込み、サインインの状態、通信の可否、時計を偽物にする。
 import { act, render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { SessionReading } from "@/features/auth/application/session";
@@ -12,6 +12,7 @@ import {
   createFakeConnectivity,
   type FakeConnectivity,
 } from "@/lib/connectivity/fake-connectivity-test-helpers";
+import { createBrowserPageNavigation } from "@/lib/page-navigation/infrastructure/browser-page-navigation";
 import { createContentFetcher } from "@/shared/fetching/content-fetcher";
 import { whenOnline } from "@/shared/fetching/when-online";
 import { createTeamCommands } from "../application/team-commands";
@@ -76,6 +77,7 @@ export function renderWithTeams(
   const commands = createTeamCommands({
     gateway: fake.gateway,
     content: createContentFetcher({ sessionReader, connectivity, clock }),
+    pageNavigation: createBrowserPageNavigation(),
   });
   const online = (listener: () => void) => whenOnline(connectivity, listener);
   const rendered = render(

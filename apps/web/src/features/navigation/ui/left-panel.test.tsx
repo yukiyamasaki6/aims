@@ -2,9 +2,11 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AppLinkProvider } from "@/components/app-link";
 import { ScreenFrame } from "@/components/screen-frame";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
+import { createBrowserPageNavigation } from "@/lib/page-navigation/infrastructure/browser-page-navigation";
 import {
   type FakeViewport,
   installFakeViewport,
@@ -46,16 +48,18 @@ function PanelWithFrame({
   settings?: Partial<LeftPanelSettings>;
 }) {
   return (
-    <LeftPanel
-      settings={{
-        onOpen: () => {},
-        ...settings,
-      }}
-    >
-      <ScreenFrame title="ホーム">
-        <p>本文</p>
-      </ScreenFrame>
-    </LeftPanel>
+    <AppLinkProvider follow={createBrowserPageNavigation().go}>
+      <LeftPanel
+        settings={{
+          onOpen: () => {},
+          ...settings,
+        }}
+      >
+        <ScreenFrame title="ホーム">
+          <p>本文</p>
+        </ScreenFrame>
+      </LeftPanel>
+    </AppLinkProvider>
   );
 }
 

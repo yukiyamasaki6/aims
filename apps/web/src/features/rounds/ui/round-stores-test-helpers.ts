@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 import { vi } from "vitest";
+import { createBrowserPageNavigation } from "@/lib/page-navigation/infrastructure/browser-page-navigation";
 import { createFakeHistoryViewMemory } from "../application/fake-history-view-memory-test-helpers";
 import { createHistoryPagesMemory } from "../application/history-pages-memory";
 import type { RoundScreen, RoundWindow } from "../application/round-window";
@@ -168,6 +169,7 @@ export function createFakeRoundProcedures() {
     },
     historyViewMemory: createFakeHistoryViewMemory().memory,
     historyPagesMemory: createHistoryPagesMemory(),
+    replacePage: createBrowserPageNavigation().replace,
     ...waiting,
   } satisfies ComponentProps<typeof RoundProceduresProvider>["procedures"];
 }

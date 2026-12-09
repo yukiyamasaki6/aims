@@ -1,11 +1,11 @@
 import { type ReactNode, useState } from "react";
 import { createSession } from "@/features/auth/application/session";
 import { createBrowserIdentityStore } from "@/features/auth/infrastructure/browser-identity-store";
-import { createBrowserPageLoad } from "@/features/auth/infrastructure/browser-page-load";
 import { createSupabaseAuth } from "@/features/auth/infrastructure/supabase-auth";
 import { SessionProvider } from "@/features/auth/ui/session-context";
 import { createBrowserClock } from "@/lib/clock/infrastructure/browser-clock";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
+import { createBrowserPageNavigation } from "@/lib/page-navigation/infrastructure/browser-page-navigation";
 import { createClient } from "@/lib/supabase/infrastructure/client";
 
 import "fake-indexeddb/auto";
@@ -123,7 +123,7 @@ function SessionWrapper({ children }: { children: ReactNode }) {
   const [session] = useState(() =>
     createSession({
       authenticator: createSupabaseAuth(createClient),
-      pageReplace: createBrowserPageLoad(),
+      pageNavigation: createBrowserPageNavigation(),
       recordUser: { isRecordUser: () => true },
       identity: createBrowserIdentityStore(),
       clock: createBrowserClock(),

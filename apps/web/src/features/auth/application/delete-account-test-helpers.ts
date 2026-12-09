@@ -1,6 +1,7 @@
 import { vi } from "vitest";
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
+import { createFakePageNavigation } from "@/lib/page-navigation/fake-page-navigation-test-helpers";
 import type { SessionStatus } from "../domain/auth-change";
 import type { SignInChange } from "./auth-changes";
 import type { CallResult } from "./call-result";
@@ -63,15 +64,11 @@ export function createDeleteAccountHarness({
   const eraseOther = vi.fn((_userId: string) => {});
   const clock = createManualClock();
   const connectivity = createFakeConnectivity(offline);
-  const page = {
-    here: vi.fn(() => here),
-    replace: vi.fn<(to: string) => void>(),
-    reload: vi.fn<() => void>(),
-  };
+  const page = createFakePageNavigation({ here });
   const session = createSession({
     clock,
     authenticator,
-    pageReplace: page,
+    pageNavigation: page.pageNavigation,
     recordUser: { isRecordUser: (userId: string) => userId === "user-1" },
     identity: { write: () => {} },
     connectivity,

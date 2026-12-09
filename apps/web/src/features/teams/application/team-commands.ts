@@ -1,3 +1,5 @@
+import type { PageNavigation } from "@/lib/page-navigation/contract/page-navigation";
+import { TEAMS_PATH, teamPath } from "@/routes";
 import type { ContentFetcher } from "@/shared/fetching/content-fetcher";
 import type { QueryOutcome } from "@/shared/fetching/fetch-result";
 import {
@@ -67,13 +69,15 @@ async function readTeam(
 
 export type TeamCommands = ReturnType<typeof createTeamCommands>;
 
-// チームの画面の読み込みと操作の手続き。通信の可否、サインインの確認、時間の上限は取得の手続き(`content`)が持つ。
+// チームの画面の読み込みと操作の手続きと、操作の後の移動。通信の可否、サインインの確認、時間の上限は取得の手続き(`content`)が持つ。
 export function createTeamCommands({
   gateway,
   content,
+  pageNavigation,
 }: {
   gateway: TeamGateway;
   content: ContentFetcher;
+  pageNavigation: Pick<PageNavigation, "go" | "replace">;
 }) {
   // 届いた書き込みの結果(成功と拒否)を、届かなかった結果と同じ並びにする。
   const write = async <T>(
@@ -107,5 +111,9 @@ export function createTeamCommands({
       write(() => gateway.removeMember(teamId, userId)),
     setMemberRole: (teamId: string, userId: string, role: TeamRole) =>
       write(() => gateway.setMemberRole(teamId, userId, role)),
+    // 作成・加入の後に、ページを読み込み直さずにそのチームの画面へ進む。
+    enterTeam: (teamId: string) => pageNavigation.go(teamPath(teamId)),
+    // 脱退・削除の後に、戻る操作でその画面に戻らないように、一覧へ置き換えで移る(ページは読み込み直さない)。
+    leaveToList: () => pageNavigation.replace(TEAMS_PATH),
   };
 }

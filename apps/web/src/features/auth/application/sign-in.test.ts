@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
+import { createFakePageNavigation } from "@/lib/page-navigation/fake-page-navigation-test-helpers";
 import {
   type EmailOtpEvent,
   type EmailOtpFlow,
@@ -19,19 +20,19 @@ function setup(offline = false) {
       async (): Promise<CodeVerification> => ({ kind: "verified" }),
     ),
   };
-  const replace = vi.fn();
+  const { pageNavigation, loadReplacing } = createFakePageNavigation();
   const procedure = createSignIn({
     authenticator,
     clock: createManualClock(),
     connectivity: createFakeConnectivity(offline),
-    pageReplace: { replace },
+    pageNavigation,
   });
   const harness = screenHarness<EmailOtpFlow, EmailOtpEvent>(emailOtpReducer);
   const view = harness.viewOf({
     ...initialEmailOtpFlow,
     captchaToken: "check",
   });
-  return { ...harness, view, authenticator, replace, procedure };
+  return { ...harness, view, authenticator, loadReplacing, procedure };
 }
 const email = "archer@example.test";
 
@@ -50,7 +51,7 @@ describe("ログインの入口", () => {
       // When
       await h.procedure.verifyCode({ email, code: "123456", from }, h.view);
       // Then
-      expect(h.replace).toHaveBeenCalledExactlyOnceWith(destination);
+      expect(h.loadReplacing).toHaveBeenCalledExactlyOnceWith(destination);
     },
   );
 });
@@ -75,7 +76,7 @@ describe("サインインの手続き", () => {
       email,
       code: "123456",
     });
-    expect(h.replace).toHaveBeenCalledExactlyOnceWith("/rounds/history");
+    expect(h.loadReplacing).toHaveBeenCalledExactlyOnceWith("/rounds/history");
     expect(h.view.observedState.pending).toBe("verify");
   });
   it("送付時の二重押下でIOを重複させない", async () => {
@@ -110,7 +111,7 @@ describe("サインインの手続き", () => {
         pending: null,
         error: kind,
       });
-      expect(h.replace).not.toHaveBeenCalled();
+      expect(h.loadReplacing).not.toHaveBeenCalled();
     },
   );
   it("確認失敗後は同じ送付先で再試行できる", async () => {
@@ -125,7 +126,7 @@ describe("サインインの手続き", () => {
     // When
     await h.procedure.verifyCode({ email, code: "123456", from: null }, h.view);
     // Then
-    expect(h.replace).toHaveBeenCalledOnce();
+    expect(h.loadReplacing).toHaveBeenCalledOnce();
     expect(h.view.observedState.error).toBeNull();
   });
   it("離脱後の確認成功で遷移しない", async () => {
@@ -143,7 +144,7 @@ describe("サインインの手続き", () => {
     response.resolve({ kind: "verified" });
     await running;
     // Then
-    expect(h.replace).not.toHaveBeenCalled();
+    expect(h.loadReplacing).not.toHaveBeenCalled();
   });
   it("オフラインでは送付もチェック待機も開始しない", async () => {
     // Given
@@ -179,7 +180,7 @@ it("送付拒否はCAPTCHAを取り直し送信段階に留まる", async () => 
     resendCooldown: 0,
   });
   expect(h.resetCheck).toHaveBeenCalledOnce();
-  expect(h.replace).not.toHaveBeenCalled();
+  expect(h.loadReplacing).not.toHaveBeenCalled();
 });
 
 it("確認中の二重操作で確認も送付も重複させない", async () => {
@@ -200,5 +201,5 @@ it("確認中の二重操作で確認も送付も重複させない", async () =
   // Then
   expect(h.authenticator.verifyCode).toHaveBeenCalledOnce();
   expect(h.authenticator.sendCode).toHaveBeenCalledOnce();
-  expect(h.replace).toHaveBeenCalledOnce();
+  expect(h.loadReplacing).toHaveBeenCalledOnce();
 });

@@ -12,7 +12,6 @@ import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { BlockingConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { TEAMS_PATH } from "@/routes";
 import {
   formatInviteCode,
   isSoleAdmin,
@@ -247,11 +246,6 @@ function TeamActions({
   );
 }
 
-// 脱退とチームの削除が成功したら、戻る操作でこの画面に戻らないように、一覧へ置き換えで移る(ページは読み込み直さない)。
-function leaveToList() {
-  window.history.replaceState(null, "", TEAMS_PATH);
-}
-
 // 確認ダイアログ。確定で送り、失敗はダイアログの中に出す。やめると送らない。
 function TeamDialogs({
   view: { selfId, team },
@@ -283,7 +277,7 @@ function TeamDialogs({
           void run(
             "leaveTeam",
             () => commands.leaveTeam(team.id),
-            leaveToList,
+            commands.leaveToList,
             "dialog",
           )
         }
@@ -296,7 +290,7 @@ function TeamDialogs({
           void run(
             "deleteTeam",
             () => commands.deleteTeam(team.id),
-            leaveToList,
+            commands.leaveToList,
             "dialog",
           )
         }

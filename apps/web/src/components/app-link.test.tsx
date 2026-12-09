@@ -42,22 +42,6 @@ describe("AppLink", () => {
     expect(follow).toHaveBeenCalledExactlyOnceWith("/teams");
   });
 
-  it("入口の移動が無ければ、履歴を積んでURLをその経路にする", () => {
-    // Given
-    window.history.replaceState(null, "", "/rounds");
-    const before = window.history.length;
-    render(<AppLink href="/teams?x=1">行き先</AppLink>);
-
-    // When
-    fireEvent.click(link());
-
-    // Then
-    expect(window.location.pathname + window.location.search).toBe(
-      "/teams?x=1",
-    );
-    expect(window.history.length).toBe(before + 1);
-  });
-
   it.each([
     ["パスとクエリが同じ", "/teams?x=1", "/teams?x=1#settings"],
     ["パスが同じ", "/teams", "/teams"],

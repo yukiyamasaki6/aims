@@ -11,7 +11,6 @@ import { createLocalIdentity } from "@/features/auth/application/local-identity"
 import { createSession } from "@/features/auth/application/session";
 import { createBrowserAccountSummaryStore } from "@/features/auth/infrastructure/browser-account-summary-store";
 import { createBrowserIdentityStore } from "@/features/auth/infrastructure/browser-identity-store";
-import { createBrowserPageLoad } from "@/features/auth/infrastructure/browser-page-load";
 import {
   type AccountDeletionDbSchema,
   createSupabaseAccountDeletion,
@@ -222,6 +221,7 @@ function composeStores(inputs: Inputs, records: Records) {
       }),
       historyViewMemory: createBrowserHistoryViewMemory(identityStore),
       historyPagesMemory,
+      replacePage: pageNavigation.replace,
     },
   };
 }
@@ -255,7 +255,7 @@ function composeOffline(inputs: Inputs, records: Records) {
 function composeSession(inputs: Inputs, records: Records) {
   return createSession({
     authenticator: inputs.authenticator,
-    pageReplace: createBrowserPageLoad(),
+    pageNavigation: inputs.pageNavigation,
     recordUser: records.hub,
     identity: inputs.identityStore,
     clock: inputs.clock,
@@ -316,12 +316,13 @@ function composeLinkGoogle(inputs: Inputs) {
 }
 
 // チームの画面の読み込みと操作。取得の手続きはラウンドと同じものを使う。
-function composeTeams(records: Records) {
+function composeTeams(inputs: Inputs, records: Records) {
   return createTeamCommands({
     gateway: createSupabaseTeamGateway(
       createSupabaseDatabase<TeamsDbSchema>(createClient),
     ),
     content: records.content,
+    pageNavigation: inputs.pageNavigation,
   });
 }
 
@@ -335,7 +336,7 @@ function composeApp() {
     session,
     account: composeAccount(inputs, records, session),
     closedNoticeStore: createBrowserClosedNoticeStore(),
-    teamCommands: composeTeams(records),
+    teamCommands: composeTeams(inputs, records),
     roundWindow: records.roundWindow,
     ...composeStores(inputs, records),
     sync: composeSync(inputs, records),

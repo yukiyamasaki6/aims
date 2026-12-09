@@ -80,7 +80,7 @@ describe("アカウント削除", () => {
     expect(h.account.delete).toHaveBeenCalledExactlyOnceWith("user-1");
     expect(h.eraser.erase).toHaveBeenCalledExactlyOnceWith("user-1");
     expect(h.eraseOther).toHaveBeenCalledExactlyOnceWith("user-1");
-    expect(h.page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
+    expect(h.page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
     expect(h.view.observedState.pending).toBe("verify");
   });
   it("操作の列を消せなくても、ほかの記録を消し、遷移元なしのサインインへ進む", async () => {
@@ -92,7 +92,7 @@ describe("アカウント削除", () => {
     await h.deleteAccount.verifyCode({ code: "123456" }, h.view);
     // Then
     expect(h.eraseOther).toHaveBeenCalledExactlyOnceWith("user-1");
-    expect(h.page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
+    expect(h.page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
   });
   it("確認後の削除が失敗（拒否・確定失敗・結果不明の区別なし）で終わると、記録を消さず、意思確認へ戻ってその他の失敗を示し、対象と再送待機を保ってトークンを破棄する", async () => {
     // Given
@@ -113,7 +113,7 @@ describe("アカウント削除", () => {
       captchaToken: null,
     });
     expect(h.eraser.erase).not.toHaveBeenCalled();
-    expect(h.page.replace).not.toHaveBeenCalled();
+    expect(h.page.loadReplacing).not.toHaveBeenCalled();
   });
   it("管理者が自分1人のチームがあるために削除を断られると、記録を消さず、意思確認へ戻ってその種類の失敗を持ち、対象と再送待機を保ってトークンを破棄する", async () => {
     // Given
@@ -134,7 +134,7 @@ describe("アカウント削除", () => {
       captchaToken: null,
     });
     expect(h.eraser.erase).not.toHaveBeenCalled();
-    expect(h.page.replace).not.toHaveBeenCalled();
+    expect(h.page.loadReplacing).not.toHaveBeenCalled();
   });
   it.each([
     ["code_expired", { fieldErrors: { code: "expiredOrInvalid" } }],
@@ -204,7 +204,7 @@ describe("排他と完了", () => {
     await h.deleteAccount.verifyCode({ code: "123456" }, h.view);
     // Then
     expect(h.eraser.erase).toHaveBeenCalledExactlyOnceWith("user-1");
-    expect(h.page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
+    expect(h.page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
   });
   it("再送待機の計時は1秒後に残り秒数を進める出来事を送る", () => {
     // Given

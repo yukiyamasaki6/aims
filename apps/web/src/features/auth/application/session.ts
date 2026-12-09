@@ -1,5 +1,6 @@
 import type { Clock } from "@/lib/clock/contract/clock";
 import type { Connectivity } from "@/lib/connectivity/contract/connectivity";
+import type { PageNavigation } from "@/lib/page-navigation/contract/page-navigation";
 import { lostByStatus, type SessionStatus } from "../domain/auth-change";
 import type { AuthFailure } from "../domain/auth-failure";
 import { signInHref } from "../domain/auth-routes";
@@ -16,7 +17,6 @@ import {
 import type { SignInChanges } from "./auth-changes";
 import { type CallResult, failureOf } from "./call-result";
 import type { IdentityWriter } from "./local-identity";
-import type { PageReplace } from "./page-replace";
 
 // サインインの状態の読み取り結果。認証済みのときだけ、利用者のIDを持つ。
 // 分類(SessionStatus)の定義はドメインの1か所だけで、この型は分類にIDを足すだけである。
@@ -56,7 +56,7 @@ type SignOutResult =
 
 type Dependencies = {
   authenticator: SessionAuthenticator;
-  pageReplace: PageReplace;
+  pageNavigation: Pick<PageNavigation, "loadReplacing" | "reload" | "here">;
   recordUser: RecordUser;
   identity: IdentityWriter;
   clock: Clock;
@@ -87,7 +87,7 @@ function resultOf(verdict: SignOutVerdict): SignOutResult {
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: サインアウトと見張りが1つの可変の状態(flow)を共有するファクトリで、内側の関数は個々に上限内である。外へ分けると状態を引数で渡すことになり、責務は分かれず追いにくくなる。
 export function createSession({
   authenticator,
-  pageReplace,
+  pageNavigation,
   recordUser,
   identity,
   clock,
@@ -147,16 +147,16 @@ export function createSession({
     const cancel = clock.after(SIGN_OUT_TIMEOUT_MS, resolve);
     await Promise.race([authenticator.discardHere(), expired]);
     cancel();
-    pageReplace.replace(signInHref(null));
+    pageNavigation.loadReplacing(signInHref(null));
   }
 
   function go(destination: string) {
     const target = leave(flow, destination);
-    if (target !== null) pageReplace.replace(target);
+    if (target !== null) pageNavigation.loadReplacing(target);
   }
 
   function lose() {
-    go(signInHref(pageReplace.here()));
+    go(signInHref(pageNavigation.here()));
   }
 
   // 記録の利用者と違う利用者のサインインは、今の文書を読み込み直す。
@@ -165,13 +165,13 @@ export function createSession({
   function reloadFor(userId: string) {
     const target = leave(
       flow,
-      pageReplace.here(),
+      pageNavigation.here(),
       recordUser.isRecordUser(userId),
     );
     if (target === null || reloadRequested) return;
     identity.write(userId);
     reloadRequested = true;
-    pageReplace.reload();
+    pageNavigation.reload();
   }
 
   // 起動時に1回、サインインの状態を確かめる。保存先が空の起動ではサインアウトの通知が来ないため、これが要る。

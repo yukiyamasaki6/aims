@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { notices } from "@/content/notice/notices";
 import type { AccountSummaryStore } from "@/features/auth/application/account-summary-store";
 import {
@@ -8,7 +8,6 @@ import {
   linkGoogleReturnOf,
   withoutGoogleReturn,
 } from "@/features/auth/domain/google-return";
-import { createBrowserPageAddress } from "@/features/auth/infrastructure/browser-page-address";
 import { useAccountProcedures } from "@/features/auth/ui/account-procedures-context";
 import { ChangeEmailForm } from "@/features/auth/ui/change-email-form";
 import { DeleteAccountForm } from "@/features/auth/ui/delete-account-form";
@@ -20,6 +19,7 @@ import type { SettingsView } from "@/features/settings/domain/settings-location"
 import { SettingsAccount } from "@/features/settings/ui/settings-account";
 import { SettingsPanel } from "@/features/settings/ui/settings-panel";
 import type { SettingsRoute } from "@/features/settings/ui/use-settings-route";
+import { createBrowserPageNavigation } from "@/lib/page-navigation/infrastructure/browser-page-navigation";
 
 const siteKey = () => process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
 
@@ -48,13 +48,14 @@ export function SettingsPanelEntry({ route }: { route: SettingsRoute }) {
 // 読んだ戻りは、Googleの行が開いたときに1回だけ取り出す(返す関数)。
 function useGoogleReturn(open: () => void): () => GoogleReturn | null {
   const googleReturn = useRef<GoogleReturn | null>(null);
-  const [address] = useState(createBrowserPageAddress);
   // biome-ignore lint/correctness/useExhaustiveDependencies: 読み込み後に1回だけ読む(戻りは外すため、2回目は何もしない)。
   useEffect(() => {
-    const search = address.search();
+    const { pathname, search } = window.location;
     googleReturn.current = linkGoogleReturnOf(search);
     if (googleReturn.current === null) return;
-    address.rewrite(withoutGoogleReturn(search));
+    createBrowserPageNavigation().replace(
+      pathname + withoutGoogleReturn(search),
+    );
     open();
   }, []);
   return () => {

@@ -292,7 +292,7 @@ describe("削除画面のコード入力", () => {
     );
     expect(h.account.delete).toHaveBeenCalledExactlyOnceWith("user-1");
     expect(h.eraser.erase).toHaveBeenCalledExactlyOnceWith("user-1");
-    expect(h.page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
+    expect(h.page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
   });
   it("「確認して削除」の処理中はヘッダーの戻るも本文の「戻る」も止め、コード入力のまま処理中を通知する", async () => {
     // Given
@@ -351,7 +351,7 @@ describe("削除画面のコード入力", () => {
       screen.queryByPlaceholderText(authText("otpCodePlaceholder")),
     ).toBeNull();
     expect(h.eraser.erase).not.toHaveBeenCalled();
-    expect(h.page.replace).not.toHaveBeenCalled();
+    expect(h.page.loadReplacing).not.toHaveBeenCalled();
     expect(h.onBusyChange).toHaveBeenLastCalledWith(false);
   });
   it("管理者が自分1人のチームがあるために削除を断られると、意思確認へ戻って解消の方法を含む専用の文言を示し、その他の失敗の文言は出さない(文言)", async () => {
@@ -374,7 +374,7 @@ describe("削除画面のコード入力", () => {
       screen.queryByPlaceholderText(authText("otpCodePlaceholder")),
     ).toBeNull();
     expect(h.eraser.erase).not.toHaveBeenCalled();
-    expect(h.page.replace).not.toHaveBeenCalled();
+    expect(h.page.loadReplacing).not.toHaveBeenCalled();
   });
   it("確認後の削除の失敗で意思確認へ戻った後、再送待機の60秒とチェックの取り直しの後に押し直すと、同じ現在メールへ送り直し、空のコード欄のコード入力へ進む", async () => {
     // Given

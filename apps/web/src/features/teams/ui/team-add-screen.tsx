@@ -7,7 +7,6 @@ import { FieldError } from "@/components/field-error";
 import { ScreenFrame } from "@/components/screen-frame";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { teamPath } from "@/routes";
 import { BackToTeams, TeamBody, TeamCenteredBody } from "./team-layout";
 import { TeamAddSkeleton } from "./team-skeletons";
 import { useTeamCommands } from "./teams-context";
@@ -89,9 +88,6 @@ function TeamAddForm() {
   const { failure, busy, run } = useTeamOperations<never>();
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
-  // ページを読み込み直さずに、チームの画面へ進む。
-  const enter = (id: string) =>
-    window.history.pushState(null, "", teamPath(id));
   return (
     <ScreenFrame leading={<BackToTeams />} title={t("addTeam")}>
       <TeamCenteredBody>
@@ -103,7 +99,12 @@ function TeamAddForm() {
           busy={busy}
           failure={sectionFailure(failure, "join")}
           onSubmit={() =>
-            void run("joinTeam", () => commands.joinTeam(code), enter, "join")
+            void run(
+              "joinTeam",
+              () => commands.joinTeam(code),
+              commands.enterTeam,
+              "join",
+            )
           }
         />
         <div className="border-t pt-6">
@@ -118,7 +119,7 @@ function TeamAddForm() {
               void run(
                 "createTeam",
                 () => commands.createTeam(name),
-                enter,
+                commands.enterTeam,
                 "create",
               )
             }

@@ -5,6 +5,7 @@ import {
 } from "@/features/auth/application/session-reader-test-helpers";
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
+import { createFakePageNavigation } from "@/lib/page-navigation/fake-page-navigation-test-helpers";
 import { createContentFetcher } from "@/shared/fetching/content-fetcher";
 import { createTeamCommands, type TeamCommands } from "./team-commands";
 import { createFakeTeamGateway } from "./team-gateway-test-helpers";
@@ -32,11 +33,13 @@ function setup(
       },
     ],
   });
+  const navigation = createFakePageNavigation();
   const commands = createTeamCommands({
     gateway: fake.gateway,
     content: createContentFetcher({ sessionReader, connectivity, clock }),
+    pageNavigation: navigation.pageNavigation,
   });
-  return { commands, ...fake };
+  return { commands, navigation, ...fake };
 }
 
 type Run = (commands: TeamCommands) => Promise<{ status: string }>;
@@ -317,5 +320,29 @@ describe("メンバーの除外", () => {
       TEAM_ID,
       "user-2",
     );
+  });
+});
+
+describe("操作の後の移動", () => {
+  it("チームへ進むと、そのチームの画面の履歴を積む", () => {
+    // Given
+    const { commands, navigation } = setup();
+
+    // When
+    commands.enterTeam(TEAM_ID);
+
+    // Then
+    expect(navigation.go).toHaveBeenCalledExactlyOnceWith(`/teams/${TEAM_ID}`);
+  });
+
+  it("一覧へ移ると、今の履歴を一覧に置き換える", () => {
+    // Given
+    const { commands, navigation } = setup();
+
+    // When
+    commands.leaveToList();
+
+    // Then
+    expect(navigation.replace).toHaveBeenCalledExactlyOnceWith("/teams");
   });
 });

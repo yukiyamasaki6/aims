@@ -35,7 +35,13 @@ export function GoogleSignInSection({
   // 画面を開いている間に1回だけ、戻りを処理する。
   // biome-ignore lint/correctness/useExhaustiveDependencies: 読み込み後に1回だけ呼ぶ(戻りはURLから外すため、2回目は何もしない)。
   useEffect(() => {
-    void googleSignIn.resume({ destination: readReturn().destination }, view);
+    void googleSignIn.resume(
+      {
+        destination: readReturn().destination,
+        search: window.location.search,
+      },
+      view,
+    );
   }, []);
   usePageRestore(() => dispatch({ type: "restored" }));
 
