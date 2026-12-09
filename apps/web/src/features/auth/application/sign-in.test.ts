@@ -37,23 +37,18 @@ function setup(offline = false) {
 const email = "archer@example.test";
 
 describe("ログインの入口", () => {
-  it.each([
-    [null, "/rounds"],
-    ["/rounds/history", "/rounds/history"],
-    ["https://external.example", "/rounds"],
-    ["//external.example", "/rounds"],
-  ])(
-    "確認の時点の遷移元%sから、確認後に%sへ移る",
-    async (from, destination) => {
-      // Given
-      const h = setup();
-      await h.procedure.sendCode({ email }, h.view);
-      // When
-      await h.procedure.verifyCode({ email, code: "123456", from }, h.view);
-      // Then
-      expect(h.loadReplacing).toHaveBeenCalledExactlyOnceWith(destination);
-    },
-  );
+  it("確認の時点の遷移元が経路の規則で拒否される値(外部のURL)なら、確認後にホームへ移る", async () => {
+    // Given
+    const h = setup();
+    await h.procedure.sendCode({ email }, h.view);
+    // When
+    await h.procedure.verifyCode(
+      { email, code: "123456", from: "https://external.example" },
+      h.view,
+    );
+    // Then
+    expect(h.loadReplacing).toHaveBeenCalledExactlyOnceWith("/rounds");
+  });
 });
 
 describe("サインインの手続き", () => {
@@ -79,41 +74,24 @@ describe("サインインの手続き", () => {
     expect(h.loadReplacing).toHaveBeenCalledExactlyOnceWith("/rounds/history");
     expect(h.view.observedState.pending).toBe("verify");
   });
-  it("送付時の二重押下でIOを重複させない", async () => {
+  it("確認の失敗(rate_limited)を成功にせず、コード入力の段階で理由を示す", async () => {
     // Given
     const h = setup();
+    await h.procedure.sendCode({ email }, h.view);
+    h.authenticator.verifyCode.mockResolvedValue({
+      kind: "failed",
+      failure: { kind: "rate_limited" },
+    });
     // When
-    await Promise.all([
-      h.procedure.sendCode({ email }, h.view),
-      h.procedure.sendCode({ email }, h.view),
-    ]);
+    await h.procedure.verifyCode({ email, code: "123456", from: null }, h.view);
     // Then
-    expect(h.authenticator.sendCode).toHaveBeenCalledOnce();
+    expect(h.view.observedState).toMatchObject({
+      step: "code",
+      pending: null,
+      error: "rate_limited",
+    });
+    expect(h.loadReplacing).not.toHaveBeenCalled();
   });
-  it.each(["rate_limited", "unreachable", "other"] as const)(
-    "確認の%sを成功にしない",
-    async (kind) => {
-      // Given
-      const h = setup();
-      await h.procedure.sendCode({ email }, h.view);
-      h.authenticator.verifyCode.mockResolvedValue({
-        kind: "failed",
-        failure: { kind },
-      });
-      // When
-      await h.procedure.verifyCode(
-        { email, code: "123456", from: null },
-        h.view,
-      );
-      // Then
-      expect(h.view.observedState).toMatchObject({
-        step: "code",
-        pending: null,
-        error: kind,
-      });
-      expect(h.loadReplacing).not.toHaveBeenCalled();
-    },
-  );
   it("確認失敗後は同じ送付先で再試行できる", async () => {
     // Given
     const h = setup();

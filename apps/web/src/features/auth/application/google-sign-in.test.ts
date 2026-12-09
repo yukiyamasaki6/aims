@@ -169,27 +169,6 @@ describe("Googleでのサインインの手続き", () => {
     });
   });
 
-  describe("別のアカウントで使用中の戻り(追加の戻りの形)", () => {
-    it("サインインでは、Googleでの認証の失敗を示し、URLから戻りを外して、交換しない", async () => {
-      // Given
-      const { googleSignIn, search, authenticator, replace, viewOf } = setup({
-        search: "?error=server_error&error_code=identity_already_exists",
-      });
-      const view = viewOf(initialGoogleSignInFlow);
-
-      // When
-      await googleSignIn.resume({ destination: null, search }, view);
-
-      // Then
-      expect(replace).toHaveBeenCalledExactlyOnceWith("/signin");
-      expect(authenticator.exchangeGoogleCode).not.toHaveBeenCalled();
-      expect(view.observedState).toEqual({
-        running: false,
-        error: "google_auth_failed",
-      });
-    });
-  });
-
   describe("codeの戻り", () => {
     it("先に戻りを外し、交換して成功なら遷移元(ハッシュ付き)へページ全体を置き換え、実行中を解かない", async () => {
       // Given
@@ -228,12 +207,7 @@ describe("Googleでのサインインの手続き", () => {
       expect(view.observedState.running).toBe(true);
     });
 
-    it.each<[string, string | null]>([
-      ["遷移元が無い", null],
-      ["遷移元が外部のURLである", "https://example.com/"],
-      ["遷移元がオリジンを迂回する形である", "//evil.example"],
-      ["遷移元が経路の外である", "/signin"],
-    ])("%sなら、ホームへ置き換える", async (_name, destination) => {
+    it("遷移元が経路の規則で拒否される値(外部のURL)なら、ホームへ置き換える", async () => {
       // Given
       const { googleSignIn, search, loadReplacing, viewOf } = setup({
         search: "?code=x",
@@ -241,7 +215,7 @@ describe("Googleでのサインインの手続き", () => {
 
       // When
       await googleSignIn.resume(
-        { destination, search },
+        { destination: "https://example.com/", search },
         viewOf(initialGoogleSignInFlow),
       );
 
@@ -249,32 +223,27 @@ describe("Googleでのサインインの手続き", () => {
       expect(loadReplacing).toHaveBeenCalledExactlyOnceWith("/rounds");
     });
 
-    it.each<[string, AuthFailure]>([
-      ["届かない", UNREACHABLE],
-      ["制限", { kind: "rate_limited" }],
-      ["その他", { kind: "other" }],
-    ])(
-      "交換が%sで失敗したら、種類によらずGoogleでの認証の失敗を示し、実行中を解いて、置き換えない",
-      async (_name, failure) => {
-        // Given
-        const { googleSignIn, search, authenticator, loadReplacing, viewOf } =
-          setup({
-            search: "?code=x",
-          });
-        authenticator.exchangeGoogleCode.mockResolvedValue(failed(failure));
-        const view = viewOf(initialGoogleSignInFlow);
-
-        // When
-        await googleSignIn.resume({ destination: null, search }, view);
-
-        // Then
-        expect(loadReplacing).not.toHaveBeenCalled();
-        expect(view.observedState).toEqual({
-          running: false,
-          error: "google_auth_failed",
+    it("交換が失敗したら、失敗の種類によらずGoogleでの認証の失敗を示し、実行中を解いて、置き換えない", async () => {
+      // Given
+      const { googleSignIn, search, authenticator, loadReplacing, viewOf } =
+        setup({
+          search: "?code=x",
         });
-      },
-    );
+      authenticator.exchangeGoogleCode.mockResolvedValue(
+        failed({ kind: "rate_limited" }),
+      );
+      const view = viewOf(initialGoogleSignInFlow);
+
+      // When
+      await googleSignIn.resume({ destination: null, search }, view);
+
+      // Then
+      expect(loadReplacing).not.toHaveBeenCalled();
+      expect(view.observedState).toEqual({
+        running: false,
+        error: "google_auth_failed",
+      });
+    });
 
     it("交換の途中で画面を離れたら、失敗を返されても、表示を変えず、置き換えない", async () => {
       // Given

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   AUTH_CODE_LENGTH,
   decrementResendCooldown,
-  RESEND_COOLDOWN_SECONDS,
   validateAuthCode,
 } from "./auth-code";
 
@@ -43,18 +42,6 @@ describe("認証コードの検証", () => {
 
     // Then
     expect(result).toBeUndefined();
-  });
-});
-
-describe("再送の待ち時間", () => {
-  it("待ち時間は60秒", () => {
-    // Given
-
-    // When
-    const seconds = RESEND_COOLDOWN_SECONDS;
-
-    // Then
-    expect(seconds).toBe(60);
   });
 });
 

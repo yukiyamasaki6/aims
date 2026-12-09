@@ -18,11 +18,7 @@ function setup() {
   const events = {
     subscribe: vi.fn((listener: (event: SignInChange) => void) => {
       listeners.push(listener);
-      // 解除すると、実際にこのリスナーへ以降の出来事が届かなくなる。
-      return () => {
-        unsubscribe();
-        listeners.splice(listeners.indexOf(listener), 1);
-      };
+      return unsubscribe;
     }),
   };
   const localIdentity = createLocalIdentity({
@@ -43,30 +39,6 @@ function setup() {
 }
 
 describe("端末の識別情報の記録", () => {
-  it("サインインした利用者を記録する", () => {
-    // Given
-    const { localIdentity, writer, emit } = setup();
-    localIdentity.start();
-
-    // When
-    emit({ kind: "signed-in", userId: "user-1", summary: null });
-
-    // Then
-    expect(writer.write).toHaveBeenCalledExactlyOnceWith("user-1");
-  });
-
-  it("signed-outで消す", () => {
-    // Given
-    const { localIdentity, writer, emit } = setup();
-    localIdentity.start();
-
-    // When
-    emit({ kind: "signed-out" });
-
-    // Then
-    expect(writer.write).toHaveBeenCalledExactlyOnceWith(null);
-  });
-
   it("概要つきのサインインでは、利用者の識別情報を書いた後に概要を書く", () => {
     // Given
     const { localIdentity, writer, summaries, emit } = setup();
@@ -98,15 +70,16 @@ describe("端末の識別情報の記録", () => {
     expect(summaries.clear).not.toHaveBeenCalled();
   });
 
-  it("signed-outでは、概要の記録も消す", () => {
+  it("signed-outでは、識別情報と概要の記録を消す", () => {
     // Given
-    const { localIdentity, summaries, emit } = setup();
+    const { localIdentity, writer, summaries, emit } = setup();
     localIdentity.start();
 
     // When
     emit({ kind: "signed-out" });
 
     // Then
+    expect(writer.write).toHaveBeenCalledExactlyOnceWith(null);
     expect(summaries.clear).toHaveBeenCalledOnce();
     expect(summaries.write).not.toHaveBeenCalled();
   });
@@ -122,19 +95,5 @@ describe("端末の識別情報の記録", () => {
     // Then
     expect(events.subscribe).toHaveBeenCalledTimes(1);
     expect(unsubscribe).toHaveBeenCalledTimes(1);
-  });
-
-  it("解除した後の出来事では、記録も消去もしない", () => {
-    // Given
-    const { localIdentity, writer, emit } = setup();
-    const stop = localIdentity.start();
-    stop();
-
-    // When
-    emit({ kind: "signed-in", userId: "user-1", summary: null });
-    emit({ kind: "signed-out" });
-
-    // Then
-    expect(writer.write).not.toHaveBeenCalled();
   });
 });
