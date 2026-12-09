@@ -655,6 +655,31 @@ describe("useHistoryPages", () => {
       expect(itemIds()).toEqual(["fresh"]);
     });
 
+    it("削除済みのIDを読んでいる間に条件が変わると、記憶したスクロールの位置も捨てる", async () => {
+      // Given
+      fakeSearchParams.set("?return=1");
+      const deleted = Promise.withResolvers<Set<string>>();
+      const { result, rerender, readDeleted, itemIds, elements } = setup(
+        undefined,
+        {
+          stored: snapshot(page(["remembered"]), 300),
+          deleted: deleted.promise,
+          loads: [ok(page(["fresh"]))],
+        },
+      );
+      await waitFor(() => expect(readDeleted).toHaveBeenCalledTimes(1));
+      rerender({ input: scoreCondition });
+      await waitFor(() => expect(itemIds()).toEqual(["fresh"]));
+      await act(async () => deleted.resolve(new Set()));
+      elements.container.scrollTop = 50;
+
+      // When
+      act(() => result.current.restoreScroll());
+
+      // Then
+      expect(elements.container.scrollTop).toBe(50);
+    });
+
     it("記憶したスクロールの位置は、一覧が描かれたときに戻す", async () => {
       // Given
       fakeSearchParams.set("?return=1");

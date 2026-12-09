@@ -117,6 +117,7 @@ export function useHistoryPages(options: Options) {
       // 戻ったときは取得せず、記憶の表示に、端末の記録の削除済みを足して使う。
       setPeople(snapshot.people);
       void historyLoading.readDeleted().then((deleted) => {
+        if (generation.current !== gen) return;
         pendingScroll.current = snapshot.scrollTop;
         apply({
           status: "ok",
