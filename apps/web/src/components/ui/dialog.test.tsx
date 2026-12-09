@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { Dialog, DialogContent, } from "./dialog";
+import { Dialog, DialogContent } from "./dialog";
 
 // backdropはroleやテキストを持たないため、DialogContentが付与するクラスで特定する。
 function backdrops() {
