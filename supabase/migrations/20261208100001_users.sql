@@ -52,7 +52,8 @@ CREATE TRIGGER set_users_updated_at BEFORE UPDATE ON public.users FOR EACH ROW E
 
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 
-GRANT UPDATE ON TABLE public.users TO authenticated;
+-- 本人が変えられるのは名前だけである。
+GRANT UPDATE(name) ON TABLE public.users TO authenticated;
 
 -- 名前は誰のものも読める。読める列はidとnameだけである。
 GRANT SELECT(id) ON TABLE public.users TO authenticated;

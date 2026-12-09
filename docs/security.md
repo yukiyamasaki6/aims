@@ -72,7 +72,7 @@ RLSは、DBが表の行ごとに、その行を読み書きできる利用者か
 
 | 対象の表 | SELECT                          | INSERT                        | UPDATE                        | DELETE                        |
 | :------------ | :----------------------------- | :---------------------------- | :---------------------------- | :---------------------------- |
-| `users`       | RLS: 認証済みの全員(列は`id`・`name`だけ) | RLS: 不可 | RLS: `auth.uid() = id`(`name`は空にできず、決めた後はNULLに戻せない) | RLS: 不可 |
+| `users`       | RLS: 認証済みの全員(列は`id`・`name`だけ) | RLS: 不可 | RLS: `auth.uid() = id`(列は`name`だけ。`name`は空にできず、決めた後はNULLに戻せない) | RLS: 不可 |
 | `rounds`      | RLS: 読めるラウンド(`owned_round_ids()`にあるか、`private.team_rounds`にある) | RLS: 直接操作不可<br>RPC: 認証済みの全員（作成時に、射手の番号1を持つ所有者として登録） | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) | RLS: 直接操作不可<br>RPC: 所有者で、そのラウンドの所有者が1人の場合 |
 | `round_owners` | RLS: 読めるラウンド(`owned_round_ids()`にあるか、`private.team_rounds`にある) | RLS: 直接操作不可<br>RPC: `create_round`（作成者）、`add_round_owner`（所有者が、同じチームのメンバーを加える） | RLS: 直接操作不可<br>RPC: `set_round_owner_number`（所有者。対象も所有者） | RLS: 直接操作不可<br>RPC: `leave_round`（自分だけ。ほかに所有者がいる場合）、`cancel_round_owner_addition`（追加した所有者が、追加から15分以内）、`delete_account`（本人） |
 | `distances`   | RLS: 読めるラウンド(`owned_round_ids()`にあるか、`private.team_rounds`にある) | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) |

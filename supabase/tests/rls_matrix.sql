@@ -430,7 +430,7 @@ create temp table rls_priv_spec (
 );
 insert into rls_priv_spec (tbl, role_name, p_select, p_insert, p_update, p_delete, p_truncate, p_references, p_trigger) values
   ('users',             'anon',          false, false, false, false, false, false, false),
-  ('users',             'authenticated', false, false, true,  false, false, false, false),
+  ('users',             'authenticated', false, false, false, false, false, false, false),
   ('target_faces',      'anon',          false, false, false, false, false, false, false),
   ('target_faces',      'authenticated', true,  false, false, false, false, false, false),
   ('target_face_spots', 'anon',          false, false, false, false, false, false, false),
@@ -506,7 +506,7 @@ select is_empty(
 );
 
 -- has_table_privilegeはテーブル単位の権限だけを判定するため、列単位の権限は別に確認する。
--- 列単位の権限は、usersのidとnameの、authenticatedへのSELECTだけである。
+-- 列単位の権限は、usersのidとnameの、authenticatedへのSELECTと、nameのUPDATEだけである。
 select set_eq(
   $$select c.relname::text collate "default", a.attname::text collate "default",
       case when x.grantee = 0 then 'PUBLIC' else x.grantee::regrole::text end collate "default", x.privilege_type::text collate "default", x.is_grantable
@@ -517,8 +517,9 @@ select set_eq(
       and a.attnum > 0 and not a.attisdropped$$,
   $$values
     ('users', 'id', 'authenticated', 'SELECT', false),
-    ('users', 'name', 'authenticated', 'SELECT', false)$$,
-  'publicの列単位の権限は、usersのidとnameの、authenticatedへのSELECTだけである'
+    ('users', 'name', 'authenticated', 'SELECT', false),
+    ('users', 'name', 'authenticated', 'UPDATE', false)$$,
+  'publicの列単位の権限は、usersのidとnameの、authenticatedへのSELECTと、nameのUPDATEだけである'
 );
 
 -- usersの列ごとの実効権限は、テーブル単位の権限を含めて固定する。
@@ -529,7 +530,7 @@ select set_eq(
     cross join (values ('select'), ('insert'), ('update'), ('references')) as p(priv)
     where a.attrelid = 'public.users'::regclass and a.attnum > 0 and not a.attisdropped$$,
   $$select c.col, r.role_name, p.priv,
-      r.role_name = 'authenticated' and (p.priv = 'update' or (p.priv = 'select' and c.col in ('id', 'name')))
+      r.role_name = 'authenticated' and ((p.priv = 'update' and c.col = 'name') or (p.priv = 'select' and c.col in ('id', 'name')))
     from (values ('id'), ('name'), ('created_at'), ('updated_at')) as c(col)
     cross join (values ('anon'), ('authenticated')) as r(role_name)
     cross join (values ('select'), ('insert'), ('update'), ('references')) as p(priv)$$,
