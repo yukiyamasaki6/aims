@@ -23,7 +23,7 @@ export type RoundExportDistance = {
   shots: RoundExportShot[];
 };
 
-// 出力の1項目。`distances`は射つ順で、距離単位では該当の距離だけを持つ。
+// 出力の1項目。`distances`は射つ順である。
 export type RoundExportItem = {
   roundId: string;
   name: Tables<"rounds">["name"];

@@ -96,7 +96,7 @@ function TargetFaceChoice({
   );
 }
 
-// 的の指定。未指定なら「指定なし」、指定済みなら的の表示を、同じ大きさの領域に出す。押すと選び直し、または外す。ボタンの名前は呼び出し側の`label`が与える。
+// 的の指定。未指定なら「指定なし」、指定済みなら的の表示を、同じ大きさの領域に出す。押すと選び直し、または外す。
 export function TargetFaceSelection({
   testId,
   targetFaceId,

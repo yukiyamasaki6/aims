@@ -63,7 +63,6 @@ export const roundsMessages = {
     historyFilterDistance: "距離(m)",
     historyFilterTarget: "的",
     historyFilterDistanceSelect: "距離を選択",
-    historyDistanceAdd: "追加",
     historyDistanceDecide: "決定",
     historyDistanceError: "距離は1〜100の整数で入力してください",
     // 点数カードの中央で、表示しきれない距離の数。

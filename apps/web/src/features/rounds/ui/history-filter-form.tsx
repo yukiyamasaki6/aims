@@ -95,10 +95,7 @@ function UnitToggle({
       label={t("historyUnitLabel")}
       options={options}
       value={unit}
-      onChange={(next) => {
-        const found = options.find((option) => option.value === next);
-        if (found) onChange(found.value);
-      }}
+      onChange={onChange}
       testId="history-unit"
     />
   );

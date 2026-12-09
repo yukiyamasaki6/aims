@@ -960,7 +960,7 @@ describe("RoundsHistory", () => {
       return renderOpenedHistory();
     }
 
-    it("「距離を追加」は、欄が空で的が「指定なし」のダイアログを「追加」で開き、削除のボタンは無い", async () => {
+    it("「距離を追加」は、欄が空で的が「指定なし」のダイアログを「決定」で開き、削除のボタンは無い", async () => {
       // Given
       const user = await renderWithDistances();
 
@@ -974,7 +974,7 @@ describe("RoundsHistory", () => {
         screen.getByTestId("history-distance-dialog-target"),
       ).toHaveTextContent(roundsText("historyFilterNone"));
       expect(confirmButton()).toHaveTextContent(
-        roundsText("historyDistanceAdd"),
+        roundsText("historyDistanceDecide"),
       );
       expect(screen.queryByTestId("history-distance-dialog-delete")).toBeNull();
     });
@@ -1061,7 +1061,7 @@ describe("RoundsHistory", () => {
 
       // Then
       expect(opened).toBe("70");
-      expect(confirmLabel).toBe(roundsText("confirm"));
+      expect(confirmLabel).toBe(roundsText("historyDistanceDecide"));
       expectLastFetch({ distances: [distanceRow(60)] });
     });
 

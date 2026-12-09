@@ -81,7 +81,7 @@ function AddLabel({ children }: { children: string }) {
   );
 }
 
-// ラウンド構成の入力。追加済みの距離のタイルを射つ順に横へ並べ、末尾の追加のタイルで増やす。タイルを押すと編集(保存・削除)になる。値(確定済みの行)を受けて、変更を返すだけである。
+// ラウンド構成の入力。追加済みの距離のタイルを射つ順に横へ並べ、末尾の追加のタイルで増やす。タイルを押すと編集(決定・削除)になる。値(確定済みの行)を受けて、変更を返すだけである。
 export function HistoryDistanceList({
   rows,
   filter,
@@ -101,7 +101,6 @@ export function HistoryDistanceList({
           <HistoryDistanceDialog
             // biome-ignore lint/suspicious/noArrayIndexKey: 行は位置で識別する(同じ値の行がありうる)
             key={index}
-            mode="edit"
             row={row}
             filter={filter}
             trigger={
@@ -116,7 +115,6 @@ export function HistoryDistanceList({
           />
         ))}
         <HistoryDistanceDialog
-          mode="add"
           row={null}
           filter={filter}
           trigger={<AddLabel>{t("addDistance")}</AddLabel>}
@@ -129,7 +127,7 @@ export function HistoryDistanceList({
   );
 }
 
-// 距離単位の絞り込む距離の入力(1件)。未指定なら「距離を選択」(追加のタイルと同じ大きさの破線の枠)、指定済みなら距離のタイルを出す。タイルを押すと同じダイアログで選び直し(保存)、削除で指定を外す。
+// 距離単位の絞り込む距離の入力(1件)。未指定なら「距離を選択」(追加のタイルと同じ大きさの破線の枠)、指定済みなら距離のタイルを出す。タイルを押すと同じダイアログで選び直し、削除で指定を外す。
 export function HistoryDistanceSelect({
   row,
   filter,
@@ -146,7 +144,6 @@ export function HistoryDistanceSelect({
       <GroupLabel>{t("historyFilterDistanceGroup")}</GroupLabel>
       <TileRow>
         <HistoryDistanceDialog
-          mode={row === null ? "select" : "edit"}
           row={row}
           filter={filter}
           trigger={

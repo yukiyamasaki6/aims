@@ -16,27 +16,17 @@ import {
   useSavedTargetFaces,
 } from "./history-target-selection";
 
-// ダイアログの用途。追加(ラウンド構成)は「追加」、選択(距離単位)は「決定」、編集は「保存」と「削除」で確定する。
-export type HistoryDistanceDialogMode = "add" | "select" | "edit";
-
 const TEST_ID = "history-distance-dialog";
 
-// 確定のボタン。編集のときは、その左に「削除」を置く(確認はない。距離単位では指定を外す操作)。
+// 確定のボタン(「決定」。追加・選択・編集で同じ)。編集のときは、その左に「削除」を置く(確認はない。距離単位では指定を外す操作)。
 function DistanceActions({
-  mode,
   onConfirm,
   onDelete,
 }: {
-  mode: HistoryDistanceDialogMode;
   onConfirm: () => void;
   onDelete?: () => void;
 }) {
   const t = useTranslations("rounds");
-  const confirmLabel = {
-    add: t("historyDistanceAdd"),
-    select: t("historyDistanceDecide"),
-    edit: t("confirm"),
-  }[mode];
   return (
     <div className="flex gap-2">
       {onDelete && (
@@ -56,7 +46,7 @@ function DistanceActions({
         data-testid={`${TEST_ID}-confirm`}
         onClick={onConfirm}
       >
-        {confirmLabel}
+        {t("historyDistanceDecide")}
       </Button>
     </div>
   );
@@ -64,14 +54,12 @@ function DistanceActions({
 
 // 距離のダイアログの中身。開くたびに作り直し、入力の文字と的は自身が持つ。確定のボタンで検証し、正しければ確定して閉じ、不正なら閉じずに欄の下にエラーを出す(次に押すまで更新しない)。
 function DistanceForm({
-  mode,
   row,
   filter,
   onConfirm,
   onDelete,
   onClose,
 }: {
-  mode: HistoryDistanceDialogMode;
   row: HistoryDistanceRow | null;
   filter: TargetFilter;
   onConfirm: (row: HistoryDistanceRow) => void;
@@ -132,7 +120,6 @@ function DistanceForm({
         />
       </div>
       <DistanceActions
-        mode={mode}
         onConfirm={confirm}
         onDelete={
           onDelete &&
@@ -146,9 +133,8 @@ function DistanceForm({
   );
 }
 
-// 距離のダイアログ。トリガー(追加・選択のボタン、または距離の要約)を押すと、入れ子の`Dialog`で距離と的を入力する。Esc・外側のタップで閉じると入力は破棄され、呼び出し側の値は変わらない。
+// 距離のダイアログ。トリガー(追加・選択のボタン、または距離の要約)を押すと、`Dialog`で距離と的を入力する。Esc・外側のタップで閉じると入力は破棄され、呼び出し側の値は変わらない。
 export function HistoryDistanceDialog({
-  mode,
   row,
   filter,
   trigger,
@@ -157,7 +143,6 @@ export function HistoryDistanceDialog({
   onConfirm,
   onDelete,
 }: {
-  mode: HistoryDistanceDialogMode;
   row: HistoryDistanceRow | null;
   filter: TargetFilter;
   trigger: ReactNode;
@@ -173,9 +158,8 @@ export function HistoryDistanceDialog({
       <DialogTrigger data-testid={triggerTestId} className={triggerClassName}>
         {trigger}
       </DialogTrigger>
-      <DialogContent nested>
+      <DialogContent>
         <DistanceForm
-          mode={mode}
           row={row}
           filter={filter}
           onConfirm={onConfirm}
