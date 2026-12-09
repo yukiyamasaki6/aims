@@ -32,7 +32,11 @@ export function createRoundSync(deps: {
   async function runRefreshAll() {
     let again = true;
     while (again) {
-      await refreshing.refreshAll();
+      try {
+        await refreshing.refreshAll();
+      } catch {
+        // 失敗は次の契機で取り直す。投げたまま抜けると実行中のままになり、以後の契機で一括の取得を始めない。
+      }
       const end = endFlight(gate);
       gate = end.gate;
       again = end.again;

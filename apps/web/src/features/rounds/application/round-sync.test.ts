@@ -99,4 +99,19 @@ describe("一括の取得の契機", () => {
     expect(whileRunning).toBe(1);
     expect(t.refreshAll).toHaveBeenCalledTimes(2);
   });
+
+  it("一括の取得が投げても、次の契機で一括の取得を行う", async () => {
+    // Given
+    const t = setup();
+    t.refreshAll.mockRejectedValueOnce(new Error("idb"));
+    t.sync.start();
+    await flush();
+
+    // When
+    t.connectivity.goOnline();
+    await flush();
+
+    // Then
+    expect(t.refreshAll).toHaveBeenCalledTimes(2);
+  });
 });
