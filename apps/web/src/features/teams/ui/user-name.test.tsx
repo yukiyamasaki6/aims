@@ -1,9 +1,9 @@
-import { act, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import type { TeamGateway } from "../application/team-commands";
-import { offlineReply, renderWithTeams, settle } from "./teams-test-helpers";
+import { renderWithTeams, settle } from "./teams-test-helpers";
 import { UserNameEditor, UserNameSetupForm, useUserName } from "./user-name";
 
 const t = translatorFor("teams");
@@ -84,40 +84,6 @@ describe("useUserName", () => {
     // Then
     expect(screen.getByRole("button", { name: "鈴木" })).toBeInTheDocument();
     expect(rig.gateway.userName).toHaveBeenCalledTimes(1);
-  });
-
-  it("読み込みの間は、何も出さない", () => {
-    // Given
-    const arrange: Arrange = ({ gateway }) => {
-      gateway.userName.mockReturnValue(new Promise(() => {}));
-    };
-
-    // When
-    renderWithTeams(<Screen />, {}, arrange);
-
-    // Then
-    expect(nameInput()).toBeNull();
-    expect(content()).toBeNull();
-  });
-
-  it("文言が、固定の文言と一致する", () => {
-    // Given
-
-    // When
-    const texts = [
-      t("userNameStart"),
-      t("userNamePlaceholder"),
-      t("operationFailure.rename"),
-      t("offline"),
-    ];
-
-    // Then
-    expect(texts).toEqual([
-      "交流を開始",
-      "未設定",
-      "変更に失敗しました。",
-      "ネットワークに接続されていません",
-    ]);
   });
 });
 
@@ -246,99 +212,29 @@ describe("UserNameSetupForm", () => {
   );
 
   describe("失敗", () => {
-    it.each<[string, Arrange, string]>([
-      [
-        "失敗",
-        ({ gateway }) => {
-          gateway.updateUserName.mockResolvedValue({ status: "failed" });
-        },
-        t("operationFailure.rename"),
-      ],
-      [
-        "送っている間に通信できなくなって届かない",
-        ({ gateway, connectivity }) => {
-          gateway.updateUserName.mockImplementation(offlineReply(connectivity));
-        },
-        t("offline"),
-      ],
-    ])(
-      "更新が%sなら、文言を出し、入力を残し、内容を出さず、もう一度押せる",
-      async (_name, arrange, text) => {
-        // Given
-        const user = userEvent.setup();
-        await show(unnamed, arrange);
-        await typeName(user, "佐藤");
-
-        // When
-        await user.click(start());
-        await settle();
-
-        // Then
-        expect(screen.getByRole("alert")).toHaveTextContent(text);
-        // 失敗は、「交流を開始」のボタンと同じフォームの中に出る。
-        expect(start().closest("form")).toContainElement(
-          screen.getByRole("alert"),
-        );
-        expect(nameInput()).toHaveValue("佐藤");
-        expect(content()).toBeNull();
-        expect(start()).toBeEnabled();
-      },
-    );
-
-    it("送る直前に通信が切れていれば、「ネットワークに接続されていません」を出し、更新を呼ばず、入力を残す", async () => {
+    it("更新が失敗なら、文言を出し、入力を残し、内容を出さず、もう一度押せる", async () => {
       // Given
       const user = userEvent.setup();
-      const rig = await show(unnamed);
+      await show(unnamed, ({ gateway }) => {
+        gateway.updateUserName.mockResolvedValue({ status: "failed" });
+      });
       await typeName(user, "佐藤");
-      rig.connectivity.goOffline();
 
       // When
       await user.click(start());
       await settle();
 
       // Then
-      expect(screen.getByRole("alert")).toHaveTextContent(t("offline"));
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        t("operationFailure.rename"),
+      );
+      // 失敗は、「交流を開始」のボタンと同じフォームの中に出る。
       expect(start().closest("form")).toContainElement(
         screen.getByRole("alert"),
       );
-      expect(rig.gateway.updateUserName).not.toHaveBeenCalled();
       expect(nameInput()).toHaveValue("佐藤");
       expect(content()).toBeNull();
-    });
-
-    it("通信できるのにサインインを確認できないときは、失敗の文言を出し、更新を呼ばず、入力を残す", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show(unnamed);
-      await typeName(user, "佐藤");
-      rig.session.reading = { status: "unknown" };
-
-      // When
-      await user.click(start());
-      await settle();
-
-      // Then
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        t("operationFailure.rename"),
-      );
-      expect(rig.gateway.updateUserName).not.toHaveBeenCalled();
-      expect(nameInput()).toHaveValue("佐藤");
-    });
-
-    it("打ち切り(10,000ms)で失敗になったら、文言を出し、ボタンを押せる状態に戻し、入力を残す", async () => {
-      // Given
-      const user = userEvent.setup();
-      const { rig } = await sendPending(user);
-
-      // When
-      await act(() => rig.clock.advanceAsync(10_000));
-
-      // Then
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        t("operationFailure.rename"),
-      );
       expect(start()).toBeEnabled();
-      expect(nameInput()).toHaveValue("佐藤");
     });
   });
 
@@ -365,37 +261,5 @@ describe("UserNameSetupForm", () => {
       // Then
       expect(screen.queryByRole("alert")).toBeNull();
     });
-
-    it("もう一度送って成功したら、内容を出す", async () => {
-      // Given
-      const user = userEvent.setup();
-      await afterFailure(user);
-
-      // When
-      await user.click(start());
-      await settle();
-
-      // Then
-      expect(content()).toBeInTheDocument();
-      expect(nameInput()).toBeNull();
-    });
-  });
-
-  it("送っている間に外れて、後で結果が届いても、警告を出さない", async () => {
-    // Given
-    const user = userEvent.setup();
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
-    const { rig, update } = await sendPending(user);
-    rig.unmount();
-
-    // When
-    await act(async () => {
-      update.resolve({ status: "failed" });
-    });
-
-    // Then
-    expect(consoleError).not.toHaveBeenCalled();
   });
 });

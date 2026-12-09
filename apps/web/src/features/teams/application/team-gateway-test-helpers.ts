@@ -13,7 +13,6 @@ export type FakeTeam = {
 };
 
 type State = {
-  selfId?: string;
   userName?: string | null;
   teams?: FakeTeam[];
 };
@@ -29,7 +28,7 @@ export const refused = (
 ): QueryOutcome<TeamWrite<never>> => ok({ status });
 
 export function createFakeTeamGateway(initial: State = {}) {
-  const selfId = initial.selfId ?? "user-1";
+  const selfId = "user-1";
   let userName = initial.userName === undefined ? "佐藤" : initial.userName;
   let teams = structuredClone(initial.teams ?? []);
   let created = 0;
@@ -45,14 +44,14 @@ export function createFakeTeamGateway(initial: State = {}) {
   const rowOf = (teamId: string): ServerTeam | null => {
     const team = find(teamId);
     if (!team || !isMember(team, selfId)) return null;
-    const owns = team.members.some(
+    const isAdmin = team.members.some(
       (member) => member.userId === selfId && member.role === "admin",
     );
     return {
       id: team.id,
       name: team.name,
       team_invites:
-        owns && team.inviteCode !== null ? { code: team.inviteCode } : null,
+        isAdmin && team.inviteCode !== null ? { code: team.inviteCode } : null,
       team_members: team.members.map((member) => ({
         user_id: member.userId,
         role: member.role,

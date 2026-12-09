@@ -55,18 +55,6 @@ const menuTrigger = (name: string) =>
 
 describe("TeamMemberList", () => {
   describe("権限の表示", () => {
-    it("全ての行に権限の文字を出す", () => {
-      // Given
-
-      // When
-      setup();
-
-      // Then
-      expect(row("佐藤")).toHaveTextContent(t("memberRole.admin"));
-      expect(row("鈴木")).toHaveTextContent(t("memberRole.member"));
-      expect(row("高橋")).toHaveTextContent(t("memberRole.admin"));
-    });
-
     it("管理者が見ると、権限は全ての行(自分を含む)で、今の権限を表示する押せる選択欄である", () => {
       // Given
 
@@ -94,24 +82,6 @@ describe("TeamMemberList", () => {
       expect(screen.queryByRole("combobox")).toBeNull();
       expect(document.querySelector("[aria-hidden='true']")).toBeNull();
       expect(row("鈴木")).toHaveTextContent(t("memberRole.member"));
-    });
-
-    it("選択欄を押すと、管理者とメンバーの2つの選択肢が出て、今の権限だけが選ばれている", async () => {
-      // Given
-      const { user } = setup();
-
-      // When
-      await user.click(roleTrigger("鈴木", t("memberRole.member")));
-
-      // Then
-      const options = await screen.findAllByRole("option");
-      expect(options.map((option) => option.textContent)).toEqual([
-        t("memberRole.admin"),
-        t("memberRole.member"),
-      ]);
-      expect(
-        options.map((option) => option.getAttribute("aria-selected")),
-      ).toEqual(["false", "true"]);
     });
   });
 

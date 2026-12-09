@@ -51,8 +51,6 @@ export function renderWithTeams(
     teams?: FakeTeam[];
     userName?: string | null;
     offline?: boolean;
-    // 描画の時点のサインインの状態。省くと認証済み。
-    reading?: SessionReading;
   } = {},
   // 描画の前の、偽物の準備。
   arrange: (
@@ -65,7 +63,7 @@ export function renderWithTeams(
   const connectivity = createFakeConnectivity(options.offline);
   // テストが差し替える、今のサインインの状態。
   const session: { reading: SessionReading } = {
-    reading: options.reading ?? { status: "authenticated", userId: "user-1" },
+    reading: { status: "authenticated", userId: "user-1" },
   };
   const readings: FakeSessionReading[] = [async () => session.reading];
   const { sessionReader } = createFakeSessionReader(readings);

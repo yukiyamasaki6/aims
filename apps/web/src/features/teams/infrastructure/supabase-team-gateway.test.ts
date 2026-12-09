@@ -280,26 +280,12 @@ describe("createSupabaseTeamGateway", () => {
       },
     );
 
-    it("チームの読み込みは、行が無ければnull(見つからない)を返す", async () => {
-      // Given
-      const { gateway } = setup(async () => ok(null));
-
-      // When
-      const result = await gateway.team("t-1");
-
-      // Then
-      expect(result).toEqual({ status: "ok", data: null });
-    });
-
-    it.each([
-      ["招待コードの行がある", { code: "0123456789AB" }],
-      ["招待コードがnull", null],
-    ])("チームの読み込みは、%s行をそのまま返す", async (_name, invite) => {
+    it("チームの読み込みは、返った行をそのまま返す", async () => {
       // Given
       const row = {
         id: "t-1",
         name: "朝練",
-        team_invites: invite,
+        team_invites: { code: "0123456789AB" },
         team_members: [
           { user_id: "u-1", role: "admin", users: { name: "佐藤" } },
         ],

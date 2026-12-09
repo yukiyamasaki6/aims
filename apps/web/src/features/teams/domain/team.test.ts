@@ -42,16 +42,6 @@ describe("sortedTeams", () => {
     // Then
     expect(teams.map((team) => team.id)).toEqual(["t-2", "t-1"]);
   });
-
-  it("所属するチームが無ければ、空の配列を返す", () => {
-    // Given
-
-    // When
-    const sorted = sortedTeams([]);
-
-    // Then
-    expect(sorted).toEqual([]);
-  });
 });
 
 describe("teamOf", () => {

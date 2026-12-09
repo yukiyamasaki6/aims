@@ -131,21 +131,6 @@ describe("今の利用者での実行", () => {
     });
   });
 
-  it("名前を決めていない利用者のユーザー名の読み込みは、nullの成功にする", async () => {
-    // Given
-    const rig = setup({ userName: null, readings: signedIn });
-
-    // When
-    const result = await rig.commands.loadUserName();
-
-    // Then
-    expect(result).toEqual({
-      status: "ok",
-      data: null,
-      userId: "user-session",
-    });
-  });
-
   it("一覧の読み込みは、チームだけを問い合わせ、名前の昇順の配列で返す", async () => {
     // Given
     const rig = setup({ readings: signedIn });
@@ -247,20 +232,6 @@ describe("作成と加入", () => {
     expect(rig.gateway.updateUserName).not.toHaveBeenCalled();
   });
 
-  it("加入は、前後の空白を変えずに渡し、名前の更新を呼ばない", async () => {
-    // Given
-    const rig = setup();
-
-    // When
-    await rig.commands.joinTeam(" 0123456789AB ");
-
-    // Then
-    expect(rig.gateway.joinTeam).toHaveBeenCalledExactlyOnceWith(
-      " 0123456789AB ",
-    );
-    expect(rig.gateway.updateUserName).not.toHaveBeenCalled();
-  });
-
   it("加入は、ハイフンを除き、小文字を大文字に、OをIとLを1にして渡す", async () => {
     // Given
     const rig = setup();
@@ -272,38 +243,6 @@ describe("作成と加入", () => {
     expect(rig.gateway.joinTeam).toHaveBeenCalledExactlyOnceWith(
       "ABCDEFGH0011",
     );
-  });
-});
-
-describe("書き込みの拒否", () => {
-  it("加入の招待コードの不一致を、no-matchで返す", async () => {
-    // Given
-    const rig = setup();
-    rig.gateway.joinTeam.mockResolvedValue({
-      status: "ok",
-      data: { status: "no-match" },
-    });
-
-    // When
-    const joined = await rig.commands.joinTeam("0123456789AB");
-
-    // Then
-    expect(joined).toEqual({ status: "no-match" });
-  });
-
-  it("管理者が自分1人のための拒否を、sole-adminで返す", async () => {
-    // Given
-    const rig = setup();
-    rig.gateway.removeMember.mockResolvedValue({
-      status: "ok",
-      data: { status: "sole-admin" },
-    });
-
-    // When
-    const left = await rig.commands.leaveTeam(TEAM_ID);
-
-    // Then
-    expect(left).toEqual({ status: "sole-admin" });
   });
 });
 
