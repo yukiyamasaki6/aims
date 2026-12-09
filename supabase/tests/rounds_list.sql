@@ -132,7 +132,7 @@ as $$
   cross join lateral (
     select coalesce(sum(sh.score_int), 0) as total
     from public.distances ds join public.shots sh on sh.distance_id = ds.id
-    where ds.round_id = r.id and ds.disabled_at is null and sh.disabled_at is null
+    where ds.round_id = r.id and ds.disabled_at is null
   ) t
   where r.id = (select id from rl_id where alias = p_alias)
 $$;
@@ -247,7 +247,7 @@ select pg_temp.mk('P', 'E', '2026-09-15', 'outdoor', 'recurve', 'in_progress', '
 select pg_temp.mk('X', 'E', '2026-09-15', 'outdoor', 'recurve', 'completed', '2026-09-15 10:00+00', 300, true);
 -- Eが属さない、Nだけの完了のラウンド。
 select pg_temp.mk('Y', 'N', '2026-09-16', 'outdoor', 'recurve', 'completed', '2026-09-16 09:00+00', 500);
--- 合計点の検証用（Uだけが属する）。Q: 距離なし、R: 矢なし、S: 無効な距離・無効な矢を含む。
+-- 合計点の検証用（Uだけが属する）。Q: 距離なし、R: 矢なし、S: 無効な距離を含む。
 insert into public.rounds (id, name, date, format, bow_type, status) values
   (pg_temp.id('Q'), 'Q', '2026-09-01', 'outdoor', 'recurve', 'completed'),
   (pg_temp.id('R'), 'R', '2026-09-01', 'outdoor', 'recurve', 'completed');
@@ -257,7 +257,7 @@ insert into public.round_owners (round_id, user_id, shooter_number) values
 insert into public.distances (round_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
 values (pg_temp.id('R'), '1', 70, 12, 3, 'a1000000-0000-0000-0000-000000000001');
 select pg_temp.mk('S', 'U', '2026-09-02', 'outdoor', 'recurve', 'completed', '2026-09-02 09:00+00', 300);
--- Sに、無効な距離（矢は10点）と、生きている距離の無効な矢（10点）を足す。
+-- Sに、無効な距離（矢は10点）を足す。
 with disabled_distance as (
   insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id, disabled_at)
   values ('c0000000-0000-0000-0000-0000000001d1', pg_temp.id('S'), '3', 90, 12, 3, 'a1000000-0000-0000-0000-000000000001', now())
@@ -265,10 +265,6 @@ with disabled_distance as (
 )
 insert into public.shots (round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int)
 select pg_temp.id('S'), id, (i - 1) / 3 + 1, (i - 1) % 3 + 1, 1, 'X', 10 from disabled_distance, generate_series(1, 36) as i;
--- 全てのマスが埋まっているため、取り消し済みの10点の矢は、0点のマスを取り消し済みの10点に替えて作る。
-update public.shots set score_str = 'X', score_int = 10, disabled_at = now()
-where end_number = 12 and shot_number = 3
-  and distance_id = (select id from public.distances where round_id = pg_temp.id('S') and position_key = '1');
 
 -- Fixture（距離の構成）: 利用者Vが見える完了のラウンドと、Vに見えない（別の利用者W、入力中、削除済み）ラウンド。
 --   実施日は全ラウンドで違う値にして、既定の並び（実施日の新しい順）を一意にする。
@@ -359,7 +355,7 @@ set local role authenticated;
 select is(
   pg_temp.totals(pg_temp.list(null, null, null, null, null, 100)),
   'Q:0,R:0,S:300',
-  '距離が0件・矢が0件のラウンドの合計点は0で、無効な距離の矢と無効な矢を合計に含めない'
+  '距離が0件・矢が0件のラウンドの合計点は0で、無効な距離の矢を合計に含めない'
 );
 
 select is(
@@ -374,7 +370,7 @@ select is(
 select is(
   pg_temp.ds(pg_temp.list(null, null, null, null, null, 100), 'S'),
   '[{"distance": 30, "is_marked": true, "total": 300}, {"distance": 60, "is_marked": true, "total": 0}]'::jsonb,
-  '無効な距離を distances に含めず、無効な矢を小計に含めない'
+  '無効な距離を distances に含めない'
 );
 
 select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
@@ -898,7 +894,7 @@ as $$
   cross join lateral (
     select coalesce(sum(s.score_int), 0) as total
     from public.distances d join public.shots s on s.distance_id = d.id
-    where d.round_id = r.id and d.disabled_at is null and s.disabled_at is null
+    where d.round_id = r.id and d.disabled_at is null
   ) t
   where r.status = 'completed' and r.disabled_at is null
 $$;

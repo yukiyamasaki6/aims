@@ -169,19 +169,13 @@ function face(id: string) {
 // ラウンドの取得の列。
 const roundColumns =
   "id, name, date, format, bow_type, status, owners:round_owners(user_id, shooter_number, created_at, users(name)), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number))";
-// 削除されていないラウンド・距離・矢だけを取得する条件。
+// 削除されていないラウンド・距離だけを取得する条件。
 const liveRows = [
   { op: "is", column: "disabled_at", value: null },
   {
     op: "is",
     column: "disabled_at",
     referencedTable: "distances",
-    value: null,
-  },
-  {
-    op: "is",
-    column: "disabled_at",
-    referencedTable: "distances.shots",
     value: null,
   },
 ];
@@ -195,7 +189,7 @@ describe("roundDetail", () => {
     await database.createQueries().roundDetail("round-1");
 
     // Then
-    // 論理削除されたラウンド・距離・矢は取得しない。
+    // 論理削除されたラウンド・距離は取得しない。
     expect(database.queries).toEqual([
       {
         table: "rounds",

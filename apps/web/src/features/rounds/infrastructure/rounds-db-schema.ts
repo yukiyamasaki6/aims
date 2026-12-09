@@ -96,7 +96,6 @@ export type RoundsDbSchema = {
         "position_key" | "id" | "disabled_at"
       >;
     };
-    shots: { Row: Pick<Full["Tables"]["shots"]["Row"], "disabled_at"> };
     round_owners: {
       Row: Pick<
         Full["Tables"]["round_owners"]["Row"],

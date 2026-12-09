@@ -47,7 +47,7 @@ as $$ select id from dl_dist where alias = p_alias $$;
 -- ラウンドと距離を作る。実施日の9時（p_created_atで変えられる）に作る。
 -- p_rows は距離の行の配列で、項目は n=距離の別名、k=position_key、d=距離（nullは距離が判明しない）、e=総エンド数、a=射数/エンド、
 -- f=的のID（省略時は屋外122cmの公式の的）、m=距離が判明しているか（省略時は真）、x=無効にした距離か、
--- i=距離のIDの末尾（省略時は無作為）、t=置く10点の矢の本数（小計は t * 10）、dx=置く無効な10点の矢の本数。
+-- i=距離のIDの末尾（省略時は無作為）、t=置く10点の矢の本数（小計は t * 10）。
 -- 行は配列の順に挿入する（挿入順とIDの大小が違う入力を作るため）。
 create function pg_temp.mkd(
   p_alias text, p_owner text, p_date date, p_format text, p_bow_type text, p_status text, p_rows jsonb,
@@ -74,9 +74,6 @@ begin
     insert into public.shots (round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int)
     select v_round, v_id, (i - 1) / (v_row.v ->> 'a')::int + 1, (i - 1) % (v_row.v ->> 'a')::int + 1, 1, 'X', 10
     from generate_series(1, coalesce((v_row.v ->> 't')::int, 0)) as i;
-    insert into public.shots (round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int, disabled_at)
-    select v_round, v_id, (v_row.v ->> 'e')::int, i, 1, 'X', 10, now()
-    from generate_series(1, coalesce((v_row.v ->> 'dx')::int, 0)) as i;
   end loop;
 end;
 $$;
@@ -125,7 +122,7 @@ as $$
   cross join lateral (
     select coalesce(sum(sh.score_int), 0) as total
     from public.shots sh
-    where sh.distance_id = ds.id and sh.disabled_at is null
+    where sh.distance_id = ds.id
   ) t
   where ds.id = (select id from dl_dist where alias = p_alias)
 $$;
@@ -217,7 +214,7 @@ select pg_temp.mkd('D', 'E', '2026-09-12', 'outdoor', 'recurve', 'completed',
 select pg_temp.mkd('L', 'E', '2026-09-13', 'outdoor', 'recurve', 'completed',
   '[{"n":"L1","k":"1","d":50,"e":6,"a":6},{"n":"L2","k":"2","d":50,"e":6,"a":6,"m":false,"t":10},{"n":"L3","k":"3","d":null,"e":6,"a":6,"m":false,"t":5}]');
 select pg_temp.mkd('F', 'E', '2026-09-14', 'outdoor', 'recurve', 'completed',
-  '[{"n":"F1","k":"1","d":50,"e":6,"a":6,"t":12,"dx":1},{"n":"F2","k":"2","d":30,"e":6,"a":6,"x":true,"t":10},{"n":"F3","k":"3","d":20,"e":6,"a":6,"t":10}]');
+  '[{"n":"F1","k":"1","d":50,"e":6,"a":6,"t":12},{"n":"F2","k":"2","d":30,"e":6,"a":6,"x":true,"t":10},{"n":"F3","k":"3","d":20,"e":6,"a":6,"t":10}]');
 select pg_temp.mkd('G', 'E', '2026-09-15', 'outdoor', 'compound', 'completed', '[]');
 select pg_temp.mkd('H', 'E', '2026-09-16', 'indoor', 'barebow', 'completed',
   '[{"n":"H1","k":"1","d":18,"e":10,"a":3,"f":"a1000000-0000-0000-0000-000000000004","i":"b2","t":10},{"n":"H2","k":"1","d":18,"e":10,"a":3,"f":"a1000000-0000-0000-0000-000000000004","i":"b1","t":20}]');
@@ -266,7 +263,7 @@ select is(
 select is(
   pg_temp.totals(pg_temp.list(null, null, null, null, null, 100)),
   'A1:300,A2:320,B1:250,B2:250,C1:280,C2:300,D1:300,F1:120,F3:100,H1:100,H2:200,I1:200,I2:220,J1:180,L1:0,L2:100,L3:50,Z1:220',
-  '小計は、その距離の無効でない矢の点の和で、無効な矢を数えず、矢のない距離は0である（距離が判明しない距離も出し、小計を持つ）'
+  '小計は、その距離の矢の点の和で、矢のない距離は0である（距離が判明しない距離も出し、小計を持つ）'
 );
 
 select is(
@@ -566,7 +563,7 @@ as $$
   join dl_dist i on i.id = d.id
   cross join lateral (
     select coalesce(sum(s.score_int), 0) as total
-    from public.shots s where s.distance_id = d.id and s.disabled_at is null
+    from public.shots s where s.distance_id = d.id
   ) t
   where r.status = 'completed' and r.disabled_at is null
 $$;

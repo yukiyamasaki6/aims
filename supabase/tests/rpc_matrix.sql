@@ -331,7 +331,7 @@ as $$
     ), ''))
 $$;
 
--- 矢は エンド#マスの番号:点数/s射手番号[/cleared] で表す。
+-- 矢は エンド#マスの番号:点数/s射手番号 で表す。
 create function pg_temp.st_shots(p_alias text) returns text
 language sql stable
 as $$
@@ -339,8 +339,7 @@ as $$
     (select count(*) from shot_events where distance_id = pg_temp.id(p_alias)),
     coalesce((
       select string_agg(
-        format('%s#%s:%s/s%s%s', s.end_number, s.shot_number, s.score_str, s.shooter_number,
-          case when s.disabled_at is not null then '/cleared' else '' end),
+        format('%s#%s:%s/s%s', s.end_number, s.shot_number, s.score_str, s.shooter_number),
         ' ' order by s.end_number, s.shot_number)
       from shots s
       where s.distance_id = pg_temp.id(p_alias)
@@ -651,7 +650,6 @@ insert into rpc_call (rpc, aspect, variant, setup, call, repeat, probe) values
   -- clear_shots
   ('clear_shots', 'success', 'single', null, pg_temp.q('clear_shots'), 1, $$select pg_temp.st_shots('D2') || ' ' || pg_temp.res($1)$$),
   ('clear_shots', 'success', 'batch', null, pg_temp.q('clear_shots', '{"p_shots":[{},{"shot_event_id":"@EV2","shot_number":2}]}'), 1, $$select pg_temp.st_shots('D2') || ' ' || pg_temp.res($1)$$),
-  ('clear_shots', 'success', 'already_cleared', pg_temp.q('clear_shots', '{"p_shots":[{"shot_event_id":"@EV2"}]}'), pg_temp.q('clear_shots'), 1, $$select pg_temp.st_shots('D2') || ' ' || pg_temp.res($1)$$),
   ('clear_shots', 'unauthorized', 'default', null, pg_temp.q('clear_shots'), 1, $$select pg_temp.st_shots('D2') || ' ' || pg_temp.res($1)$$),
   ('clear_shots', 'invalid', 'unknown_distance', null, pg_temp.q('clear_shots', '{"p_shots":[{"distance_id":"@UNKNOWN"}]}'), 1, $$select pg_temp.st_shots('D2') || ' ' || pg_temp.res($1)$$),
   ('clear_shots', 'invalid', 'empty_cell', null, pg_temp.q('clear_shots', '{"p_shots":[{"shot_number":5}]}'), 1, $$select pg_temp.st_shots('D2') || ' ' || pg_temp.res($1)$$),
@@ -930,10 +928,9 @@ insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
   ('record_shots', 'invalid', 'negative_shot_number', 'number_owner', 'error:[PT422]shot_record_item_invalid', 'events=0 shots=[] ret=-'),
   ('record_shots', 'invalid', 'fractional_shot_number', 'number_owner', 'error:[PT422]shot_record_item_invalid', 'events=0 shots=[] ret=-'),
   ('record_shots', 'idempotent', 'replay', 'number_owner', 'ok', 'events=1 shots=[1#1:9/s1] ret=[applied{score,shooter_number}]'),
-  ('clear_shots', 'success', 'single', 'number_owner', 'ok', 'events=3 shots=[1#1:X/s1/cleared 1#2:9/s1] ret=[applied]'),
-  ('clear_shots', 'success', 'single', 'numberless_owner', 'ok', 'events=3 shots=[1#1:X/s1/cleared 1#2:9/s1] ret=[applied]'),
-  ('clear_shots', 'success', 'batch', 'number_owner', 'ok', 'events=4 shots=[1#1:X/s1/cleared 1#2:9/s1/cleared] ret=[applied,applied]'),
-  ('clear_shots', 'success', 'already_cleared', 'number_owner', 'ok', 'events=3 shots=[1#1:X/s1/cleared 1#2:9/s1] ret=[DISABLED]'),
+  ('clear_shots', 'success', 'single', 'number_owner', 'ok', 'events=3 shots=[1#2:9/s1] ret=[applied]'),
+  ('clear_shots', 'success', 'single', 'numberless_owner', 'ok', 'events=3 shots=[1#2:9/s1] ret=[applied]'),
+  ('clear_shots', 'success', 'batch', 'number_owner', 'ok', 'events=4 shots=[] ret=[applied,applied]'),
   ('clear_shots', 'unauthorized', 'default', 'reader', 'error:[PT403]shot_clear_forbidden', 'events=2 shots=[1#1:X/s1 1#2:9/s1] ret=-'),
   ('clear_shots', 'invalid', 'unknown_distance', 'number_owner', 'ok', 'events=2 shots=[1#1:X/s1 1#2:9/s1] ret=[MISSING]'),
   ('clear_shots', 'invalid', 'empty_cell', 'number_owner', 'ok', 'events=2 shots=[1#1:X/s1 1#2:9/s1] ret=[MISSING]'),
@@ -943,7 +940,7 @@ insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
   ('clear_shots', 'invalid', 'missing_end_number', 'number_owner', 'error:[PT422]shot_clear_item_invalid', 'events=2 shots=[1#1:X/s1 1#2:9/s1] ret=-'),
   ('clear_shots', 'invalid', 'shot_id_without_cell', 'number_owner', 'error:[PT422]shot_clear_item_invalid', 'events=2 shots=[1#1:X/s1 1#2:9/s1] ret=-'),
   ('clear_shots', 'invalid', 'missing_event_id', 'number_owner', 'error:[PT422]shot_clear_item_invalid', 'events=2 shots=[1#1:X/s1 1#2:9/s1] ret=-'),
-  ('clear_shots', 'idempotent', 'replay', 'number_owner', 'ok', 'events=3 shots=[1#1:X/s1/cleared 1#2:9/s1] ret=[applied]'),
+  ('clear_shots', 'idempotent', 'replay', 'number_owner', 'ok', 'events=3 shots=[1#2:9/s1] ret=[applied]'),
 
   ('add_round_owner', 'success', 'default', 'number_owner', 'ok', 'owners=[A:- E:1 M:-] events=1 changes=[ADDED/M/-/E] ret=applied'),
   ('add_round_owner', 'success', 'default', 'numberless_owner', 'ok', 'owners=[A:- E:1 M:-] events=1 changes=[ADDED/M/-/A] ret=applied'),

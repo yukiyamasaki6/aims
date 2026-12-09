@@ -7,7 +7,7 @@
 
 begin;
 
-select plan(41);
+select plan(38);
 
 create temp table rv_id (alias text primary key, id uuid not null);
 insert into rv_id (alias, id) values
@@ -177,10 +177,6 @@ select is(
   array[true, false],
   'clear_shotsは重複の要素に記録した結果を、行の無いマスに効かない結果を返す'
 );
-select ok(
-  (select disabled_at is not null from public.shots where distance_id = pg_temp.id('D2') and end_number = 1 and shot_number = 1),
-  '取り消したマスの行は、disabled_atを持つ'
-);
 select is(
   public.record_shots('[]'::jsonb),
   '[]'::jsonb,
@@ -272,16 +268,6 @@ select is(
   (select count(*) from public.round_events where round_id = pg_temp.id('RN')),
   2::bigint,
   '削除済みのラウンドへの別のevent_idの削除は、イベントを増やさない'
-);
-select is(
-  public.clear_shots(jsonb_build_array(pg_temp.shot(42, 'D2', 1, 1))),
-  '[{"applied":false,"reason":"DISABLED"}]'::jsonb,
-  '取り消し済みのマスを別のevent_idで取り消す要求は、効かない結果(DISABLED)で返す'
-);
-select is(
-  (select count(*) from public.shot_events where distance_id = pg_temp.id('D2') and end_number = 1 and shot_number = 1),
-  2::bigint,
-  '取り消し済みのマスへの別のevent_idの取り消しは、イベントを増やさない'
 );
 
 -- 権限のない呼び出しは、確定済みのevent_idでも拒否される。

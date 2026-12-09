@@ -228,12 +228,9 @@ select is(
   'どの所有者も持たない番号の矢をクリアできる'
 );
 select is(
-  array[
-    (select shooter_number || '/' || (disabled_at is not null)::text from public.shots where distance_id = pg_temp.id('D1') and end_number = 1 and shot_number = 1),
-    (select string_agg(type || '/' || shooter_number, ' ' order by seq) from public.shot_events where distance_id = pg_temp.id('D1'))
-  ],
-  array['4/true', 'RECORDED/4 CLEARED/4'],
-  '矢と矢の変更履歴は、その番号を持つ'
+  (select string_agg(type || '/' || shooter_number, ' ' order by seq) from public.shot_events where distance_id = pg_temp.id('D1')),
+  'RECORDED/4 CLEARED/4',
+  '矢の変更履歴は、記録とクリアのどちらもその矢の番号を持つ'
 );
 select is(pg_temp.owner_state(), (select v from sh_state where n = 'owners'), '矢の記録とクリアは、所有者の行と所有者の変更履歴を変えない');
 

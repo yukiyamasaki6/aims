@@ -81,7 +81,7 @@ describe("select", () => {
     // When
     await database.select({
       table: "rounds",
-      columns: "id, round_owners!inner(user_id), distances(shots(disabled_at))",
+      columns: "id, round_owners!inner(user_id), distances(disabled_at)",
       filters: [
         {
           op: "eq",
@@ -92,7 +92,7 @@ describe("select", () => {
         {
           op: "is",
           column: "disabled_at",
-          referencedTable: "distances.shots",
+          referencedTable: "distances",
           value: null,
         },
       ],
@@ -100,7 +100,7 @@ describe("select", () => {
 
     // Then
     expect(calls).toContainEqual(["eq", ["round_owners.user_id", "user-1"]]);
-    expect(calls).toContainEqual(["is", ["distances.shots.disabled_at", null]]);
+    expect(calls).toContainEqual(["is", ["distances.disabled_at", null]]);
   });
 
   it("retryにtrueを指定すると、パッケージの再試行を有効にする", async () => {

@@ -80,7 +80,6 @@ CREATE FUNCTION public.rounds_list(p_owner_ids uuid[], p_date_direction text, p_
         join shots s on s.distance_id = d.id
         where d.round_id = r.id
           and d.disabled_at is null
-          and s.disabled_at is null
       ) t
     ),
     origin as (
@@ -124,7 +123,7 @@ CREATE FUNCTION public.rounds_list(p_owner_ids uuid[], p_date_direction text, p_
   cross join lateral (
     select coalesce(jsonb_agg(
       jsonb_build_object('distance', d.distance, 'is_marked', d.is_marked, 'total', (
-        select coalesce(sum(s.score_int), 0) from shots s where s.distance_id = d.id and s.disabled_at is null))
+        select coalesce(sum(s.score_int), 0) from shots s where s.distance_id = d.id))
       order by d.position_key, d.id), '[]'::jsonb) as distances
     from distances d
     where d.round_id = page.id and d.disabled_at is null and page.rn <= p_limit
@@ -171,7 +170,6 @@ CREATE FUNCTION public.distances_list(p_owner_ids uuid[], p_date_direction text,
         select coalesce(sum(s.score_int), 0) as total
         from shots s
         where s.distance_id = d.id
-          and s.disabled_at is null
       ) t
       where p_distance is null or coalesce(
         d.is_marked
@@ -264,7 +262,6 @@ CREATE FUNCTION public.rounds_export(p_owner_ids uuid[], p_date_direction text, 
           where p.score_dir is not null
             and d.round_id = r.id
             and d.disabled_at is null
-            and s.disabled_at is null
         ) t
         where p_ids is null
       ) c
@@ -306,7 +303,6 @@ CREATE FUNCTION public.rounds_export(p_owner_ids uuid[], p_date_direction text, 
               where ro.round_id = r.id
             ) n on n.shooter_number = s.shooter_number
             where s.distance_id = d.id
-              and s.disabled_at is null
           ))
           order by d.n), '[]'::jsonb) as distances
         from (

@@ -487,7 +487,6 @@ export type Database = {
       shots: {
         Row: {
           created_at: string;
-          disabled_at: string | null;
           distance_id: string;
           end_number: number;
           round_id: string;
@@ -500,7 +499,6 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           created_at?: string;
-          disabled_at?: string | null;
           distance_id: string;
           end_number: number;
           round_id: string;
@@ -512,7 +510,6 @@ export type Database = {
         };
         Update: {
           created_at?: string;
-          disabled_at?: string | null;
           distance_id?: string;
           end_number?: number;
           round_id?: string;

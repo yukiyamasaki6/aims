@@ -131,13 +131,12 @@ test.describe("共有の利用者のラウンド", () => {
       { distanceId, endNumber: 1, shotNumber: 1 },
       { scoreStr: "8", scoreInt: 8, shooterNumber: 2 },
     );
-    // 保存された生きている矢を「マスの番号:点数:射手番号」で返す。
+    // 保存された矢を「マスの番号:点数:射手番号」で返す。
     const savedShots = async () => {
       const { data, error } = await device.supabase
         .from("shots")
         .select("shot_number, score_str, shooter_number")
         .eq("distance_id", distanceId)
-        .is("disabled_at", null)
         .order("shot_number");
       if (error) throw error;
       return data.map(

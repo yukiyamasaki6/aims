@@ -307,20 +307,17 @@ test.describe("使い捨てのユーザー", () => {
     }, TARGET_FACE_SELECT_WITH_NAME);
   }
 
-  // サーバーに保存された、ラウンドの唯一の距離の的と、生きている矢("エンド-マスの番号:点数"の文字列の順)。
+  // サーバーに保存された、ラウンドの唯一の距離の的と、矢("エンド-マスの番号:点数"の文字列の順)。
   async function savedDistance(supabase: SupabaseClient, roundId: string) {
     const { data, error } = await supabase
       .from("distances")
-      .select(
-        "target_face_id, shots(end_number, shot_number, score_str, disabled_at)",
-      )
+      .select("target_face_id, shots(end_number, shot_number, score_str)")
       .eq("round_id", roundId)
       .single();
     if (error) throw error;
     return {
       targetFaceId: data.target_face_id as string,
       shots: data.shots
-        .filter((shot) => shot.disabled_at === null)
         .map(
           (shot) => `${shot.end_number}-${shot.shot_number}:${shot.score_str}`,
         )

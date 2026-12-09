@@ -499,10 +499,10 @@ select results_eq(
 );
 
 select results_eq(
-  $$select (disabled_at is not null) from shots
+  $$select count(*) from shots
     where distance_id = '90000000-0000-0000-0000-000000000013' and end_number = 1 and shot_number = 1$$,
-  $$values (true)$$,
-  'clear_shots後の射影(shots)はdisabled_at設定済みになる（物理削除ではない）'
+  $$values (0::bigint)$$,
+  'clear_shots後の射影(shots)の行は消える'
 );
 
 select record_shots(jsonb_build_array(jsonb_build_object(
@@ -512,10 +512,10 @@ select record_shots(jsonb_build_array(jsonb_build_object(
 )));
 
 select results_eq(
-  $$select disabled_at, score_str from shots
+  $$select score_str from shots
     where distance_id = '90000000-0000-0000-0000-000000000013' and end_number = 1 and shot_number = 1$$,
-  $$values (null::timestamptz, '9'::text)$$,
-  '取消済みのマスへの再記録はdisabled_atを解除し点数を置き換える'
+  $$values ('9'::text)$$,
+  '取消済みのマスへの再記録は行を作り直す'
 );
 
 select disable_round('90000000-0000-0000-0000-000000000018', '90000000-0000-0000-0000-000000000011');

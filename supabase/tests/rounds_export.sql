@@ -308,16 +308,15 @@ insert into public.distances (id, round_id, position_key, distance, total_ends, 
   ('e1000000-0000-0000-0000-000000000003', pg_temp.id('Y'), '3', 30, 12, 3, pg_temp.face('80'), null),
   ('e1000000-0000-0000-0000-000000000001', pg_temp.id('Y'), '1', 90, 12, 3, pg_temp.face('122'), now()),
   ('e1000000-0000-0000-0000-000000000002', pg_temp.id('Y'), '2', 70, 12, 3, pg_temp.face('122'), null);
-insert into public.shots (round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int, disabled_at)
-select pg_temp.id('Y'), d::uuid, e, n, m, s, i, case when x then now() end
+insert into public.shots (round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int)
+select pg_temp.id('Y'), d::uuid, e, n, m, s, i
 from (values
-  ('e1000000-0000-0000-0000-000000000002', 10, 3, 1, 'M', 0, false),
-  ('e1000000-0000-0000-0000-000000000002', 10, 1, 3, '9', 9, false),
-  ('e1000000-0000-0000-0000-000000000002', 2, 3, 2, 'X', 10, false),
-  ('e1000000-0000-0000-0000-000000000002', 2, 1, 1, '10', 10, false),
-  ('e1000000-0000-0000-0000-000000000002', 2, 2, 1, '8', 8, true),
-  ('e1000000-0000-0000-0000-000000000001', 1, 1, 1, 'X', 10, false)
-) as v(d, e, n, m, s, i, x);
+  ('e1000000-0000-0000-0000-000000000002', 10, 3, 1, 'M', 0),
+  ('e1000000-0000-0000-0000-000000000002', 10, 1, 3, '9', 9),
+  ('e1000000-0000-0000-0000-000000000002', 2, 3, 2, 'X', 10),
+  ('e1000000-0000-0000-0000-000000000002', 2, 1, 1, '10', 10),
+  ('e1000000-0000-0000-0000-000000000001', 1, 1, 1, 'X', 10)
+) as v(d, e, n, m, s, i);
 -- Zは距離がない。Wは位置の順に3距離の屋外6エンド×6射で、2番目と3番目の距離に矢がある。Wの番号1はOで、Yの番号1と別の利用者である。
 select pg_temp.mk('Z', 'S', '2026-07-19', '2026-07-19 09:00+00', 'outdoor', 'recurve', '[]');
 select pg_temp.mk('W', 'S', '2026-07-01', '2026-07-01 09:00+00', 'outdoor', 'recurve',

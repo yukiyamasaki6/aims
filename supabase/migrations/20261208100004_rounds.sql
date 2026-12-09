@@ -99,6 +99,7 @@ ALTER TABLE public.distances ENABLE ROW LEVEL SECURITY;
 GRANT SELECT ON TABLE public.distances TO authenticated;
 
 -- 矢。射手の番号は、事前の登録なしに自由に持つ。矢の距離は、同じラウンドの距離に限る((round_id, distance_id)の外部キー)。
+-- 消した矢の行は消す。消したことは矢の履歴(shot_events)に残る。
 CREATE TABLE public.shots (
     distance_id uuid NOT NULL,
     end_number bigint NOT NULL,
@@ -106,7 +107,6 @@ CREATE TABLE public.shots (
     score_int bigint NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    disabled_at timestamp with time zone,
     shot_number bigint NOT NULL,
     round_id uuid NOT NULL,
     shooter_number bigint NOT NULL,
@@ -889,7 +889,6 @@ begin
     if exists (
       select 1 from shots s
       where s.distance_id = p_distance_id
-        and s.disabled_at is null
         and not shot_fits(v_new_target_face_id, v_new_total_ends, v_new_arrows_per_end, s.end_number, s.shot_number, s.score_str, s.score_int)
     ) then
       v_rejected := v_rejected || jsonb_build_object('field', 'config', 'reason', 'UNFIT');
@@ -1064,9 +1063,8 @@ declare
   v_shooter_value jsonb;
   v_shooter_numeric numeric;
   v_shooter_number bigint;
-  v_row_found boolean;
-  v_applied text[];
-  v_event_set_fields text[];
+  -- 記録の操作は、点数と射手の番号の両方を書く。
+  v_applied constant text[] := array['score', 'shooter_number'];
   v_results jsonb := '[]'::jsonb;
   v_uuid_re constant text := '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$';
 begin
@@ -1155,20 +1153,12 @@ begin
       continue;
     end if;
 
-    -- 効いた操作の再送は、記録した属性を効いた項目として返す。要素にあって記録に無い属性はREJECTEDとする。
-    select set_fields into v_event_set_fields
-    from shot_events where event_id = (v_shot ->> 'shot_event_id')::uuid;
+    -- 効いた操作の再送は、効いた結果を返し、書かない(後で消した矢を生き返らせない)。
+    perform 1 from shot_events where event_id = (v_shot ->> 'shot_event_id')::uuid;
     if found then
-      v_applied := v_event_set_fields;
       v_results := v_results || jsonb_build_object(
-        'applied', true,
-        'applied_fields', to_jsonb(v_applied),
-        'rejected_fields', (
-          select coalesce(jsonb_agg(jsonb_build_object('field', k, 'reason', 'REJECTED')), '[]'::jsonb)
-          from unnest(array['score', 'shooter_number']) k
-          where k <> all (v_applied)
-        ),
-        'reason', null::text
+        'applied', true, 'applied_fields', to_jsonb(v_applied),
+        'rejected_fields', '[]'::jsonb, 'reason', null::text
       );
       continue;
     end if;
@@ -1190,12 +1180,6 @@ begin
       continue;
     end if;
 
-    v_row_found := exists (
-      select 1 from shots
-      where distance_id = v_distance_id and end_number = v_end and shot_number = v_shot_number
-    );
-    v_applied := array['score', 'shooter_number'];
-
     insert into shot_events (
       event_id, round_id, distance_id, end_number, shot_number, type, author_id,
       shooter_number, score_str, score_int, set_fields
@@ -1205,18 +1189,10 @@ begin
       v_shooter_number, v_score_str, v_score_int, v_applied
     );
 
-    if v_row_found then
-      update shots
-      set
-        score_str = v_score_str,
-        score_int = v_score_int,
-        shooter_number = v_shooter_number,
-        disabled_at = null
-      where distance_id = v_distance_id and end_number = v_end and shot_number = v_shot_number;
-    else
-      insert into shots (round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int)
-      values (v_round_id, v_distance_id, v_end, v_shot_number, v_shooter_number, v_score_str, v_score_int);
-    end if;
+    insert into shots (round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int)
+    values (v_round_id, v_distance_id, v_end, v_shot_number, v_shooter_number, v_score_str, v_score_int)
+    on conflict (distance_id, end_number, shot_number) do update
+    set score_str = excluded.score_str, score_int = excluded.score_int, shooter_number = excluded.shooter_number;
 
     v_results := v_results || jsonb_build_object(
       'applied', true, 'applied_fields', to_jsonb(v_applied),
@@ -1243,7 +1219,6 @@ declare
   v_distance_disabled_at timestamptz;
   v_end bigint;
   v_shot_number bigint;
-  v_row_disabled_at timestamptz;
   v_shooter_number bigint;
   v_results jsonb := '[]'::jsonb;
   v_uuid_re constant text := '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$';
@@ -1324,16 +1299,11 @@ begin
       continue;
     end if;
 
-    select disabled_at, shooter_number into v_row_disabled_at, v_shooter_number from shots
+    -- 行の無いマス(消したマスを含む)の消去は、書かずに効かない結果で返す(履歴に同じ消去を並べない)。
+    select shooter_number into v_shooter_number from shots
     where distance_id = v_distance_id and end_number = v_end and shot_number = v_shot_number;
     if not found then
       v_results := v_results || jsonb_build_object('applied', false, 'reason', 'MISSING');
-      continue;
-    end if;
-
-    -- 消えているマスを別の操作IDで消す要求は、書かずに効かない結果で返す(履歴に同じ消去を並べない)。
-    if v_row_disabled_at is not null then
-      v_results := v_results || jsonb_build_object('applied', false, 'reason', 'DISABLED');
       continue;
     end if;
 
@@ -1345,8 +1315,7 @@ begin
       v_shooter_number
     );
 
-    update shots
-    set disabled_at = clock_timestamp()
+    delete from shots
     where distance_id = v_distance_id and end_number = v_end and shot_number = v_shot_number;
 
     v_results := v_results || jsonb_build_object('applied', true, 'reason', null::text);

@@ -234,7 +234,7 @@ select is(
   '追加した本人が取り消すと、対象は所有者でなくなり、番号を持たない取り消しを記録する'
 );
 select is(
-  (select string_agg(shooter_number || ':' || score_str, ',') from public.shots where distance_id = pg_temp.id('DC') and disabled_at is null),
+  (select string_agg(shooter_number || ':' || score_str, ',') from public.shots where distance_id = pg_temp.id('DC')),
   '2:9',
   '追加の取り消しの後も、矢はその番号のまま残る'
 );

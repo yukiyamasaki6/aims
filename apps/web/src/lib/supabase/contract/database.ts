@@ -31,12 +31,12 @@ type DbFilter<S extends DbSchema, T extends TableOf<S>> = DbColumnFilter<
   ColumnOf<S, T>
 >;
 
-// 埋め込んだ表の列の条件。問い合わせだけが使う。表は、埋め込んだ表か、その中に埋め込んだ表(`distances.shots`のように点でつなぐ)で、列はその表の列である。
+// 埋め込んだ表の列の条件。問い合わせだけが使う。列は、埋め込んだ表の列である。
 type DbReferencedFilter<S extends DbSchema> = {
   [R in TableOf<S>]: {
     op: "eq" | "is";
     column: ColumnOf<S, R>;
-    referencedTable: R | `${TableOf<S>}.${R}`;
+    referencedTable: R;
     value: string | number | boolean | null;
   };
 }[TableOf<S>];

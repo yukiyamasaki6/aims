@@ -1,9 +1,10 @@
 -- 矢のマス(distance_id, end_number, shot_number)による記録を確認する。
---   - record_shotsはマスの行を足す・置き換える・生き返らせ、点数と射手番号を効いた属性としてset_fieldsとapplied_fieldsに残す
+--   - record_shotsはマスの行を足すか置き換え、点数と射手番号を効いた属性としてset_fieldsとapplied_fieldsに残す
+--   - clear_shotsはマスの行を消す。消した後に前の記録を同じevent_idで再送しても、矢は戻らない
 --   - 同じマスへの記録は、別のevent_idでも1行に置き換わり、2本の矢にならない
 --   - 範囲外のマス・的に無い点数の記録は効かない（UNFIT）。射数/エンドの上限は、この範囲と主キーで守る
 --   - マスの無い要素と、shot_idで矢を指しshot_numberが無い要素は契約の不一致（PT422）で拒否する
---   - 構成の変更は、生きている矢が全て新しい範囲に収まるときだけ効く
+--   - 構成の変更は、矢が全て新しい範囲に収まるときだけ効く
 -- RPC × 観点（権限、入力検証、冪等性）はrpc_matrix.sql、射手の指定の検査はshooters.sqlで固定している。
 
 begin;
@@ -82,13 +83,12 @@ exception when others then
 end;
 $$;
 
--- マスの行を 点数/射手番号/生死 で表す。
+-- マスの行を 点数/射手番号 で表す。行が無ければabsentである。
 create function pg_temp.st(p_distance text, p_end int, p_number int) returns text
 language sql stable
 as $$
   select coalesce((
     select s.score_str || '/s' || s.shooter_number
-      || case when s.disabled_at is null then '/live' else '/cleared' end
     from public.shots s
     where s.distance_id = pg_temp.id(p_distance) and s.end_number = p_end and s.shot_number = p_number
   ), 'absent')
@@ -109,10 +109,6 @@ $$;
 create function pg_temp.rows(p_distance text, p_end int) returns bigint
 language sql stable
 as $$ select count(*) from public.shots where distance_id = pg_temp.id(p_distance) and end_number = p_end $$;
-
-create function pg_temp.live(p_distance text, p_end int) returns bigint
-language sql stable
-as $$ select count(*) from public.shots where distance_id = pg_temp.id(p_distance) and end_number = p_end and disabled_at is null $$;
 
 create function pg_temp.events(p_distance text) returns bigint
 language sql stable
@@ -144,7 +140,7 @@ select is(
   'applied{score,shooter_number}',
   '空のマスへの記録は、点数と射手番号を効いた属性にし、効かなかった属性を持たない'
 );
-select is(pg_temp.st('D', 1, 1) || ' ' || pg_temp.rows('D', 1), '9/s1/live 1', '空のマスへの記録は、そのマスに行を1つ作る');
+select is(pg_temp.st('D', 1, 1) || ' ' || pg_temp.rows('D', 1), '9/s1 1', '空のマスへの記録は、そのマスに行を1つ作る');
 select is(pg_temp.evst(1), 'RECORDED/score,shooter_number/s1/1#1', '履歴はマスと点数・射手番号を持つ');
 
 -- When: 別の射手を指定して、記録済みのマスへ重ねる
@@ -155,7 +151,7 @@ select is(
 );
 select is(
   pg_temp.st('D', 1, 1) || ' ' || pg_temp.rows('D', 1) || ' ' || pg_temp.evst(2),
-  '8/s2/live 1 RECORDED/score,shooter_number/s2/1#1',
+  '8/s2 1 RECORDED/score,shooter_number/s2/1#1',
   '記録済みのマスへの記録は、同じ行の点数と射手を置き換える'
 );
 
@@ -164,24 +160,26 @@ select public.record_shots(jsonb_build_array(pg_temp.rec(6, 'D', 2, 1, 9)));
 select public.record_shots(jsonb_build_array(pg_temp.rec(7, 'D', 2, 1, 5)));
 select is(
   pg_temp.st('D', 2, 1) || ' rows=' || pg_temp.rows('D', 2) || ' events=' || (select count(*) from public.shot_events where distance_id = pg_temp.id('D') and end_number = 2),
-  '5/s1/live rows=1 events=2',
+  '5/s1 rows=1 events=2',
   '同じマスへ別のevent_idで後から記録すると、後の点数だけが1行に残り、履歴は2件になる'
 );
 
 -- Given: 記録したマスを消す。When: 別の射手を指定して記録する
 select public.record_shots(jsonb_build_array(pg_temp.rec(8, 'D', 3, 1, 9)));
 select public.clear_shots(jsonb_build_array(pg_temp.clr(9, 'D', 3, 1)));
-select is(pg_temp.st('D', 3, 1), '9/s1/cleared', '消したマスは、行を残したまま取り消し済みにする');
+select is(pg_temp.st('D', 3, 1), 'absent', '消したマスは、行を消す');
+-- When: 消す前の記録を、同じevent_idで再送する
+select is(
+  pg_temp.res(public.record_shots(jsonb_build_array(pg_temp.rec(8, 'D', 3, 1, 9)))) || ' ' || pg_temp.st('D', 3, 1)
+    || ' events=' || (select count(*) from public.shot_events where distance_id = pg_temp.id('D') and end_number = 3),
+  'applied{score,shooter_number} absent events=2',
+  '消した後に前の記録を同じevent_idで再送すると、効いた結果を返し、矢を戻さず、履歴も増やさない'
+);
 insert into si_r (n, r) values (1, public.record_shots(jsonb_build_array(pg_temp.rec(10, 'D', 3, 1, 10, '{"shooter_number":2}'))));
 select is(
   pg_temp.res((select r from si_r where n = 1)) || ' ' || pg_temp.st('D', 3, 1),
-  'applied{score,shooter_number} 10/s2/live',
-  '取り消したマスへの記録は、行を指定の点数と射手で生き返らせる'
-);
-select is(
-  (select disabled_at is null from public.shots where distance_id = pg_temp.id('D') and end_number = 3 and shot_number = 1),
-  true,
-  '生き返ったマスの取り消しの印は外れる'
+  'applied{score,shooter_number} 10/s2',
+  '消したマスへの新しい記録は、指定の点数と射手で行を作る'
 );
 
 -- ============================================================
@@ -194,9 +192,9 @@ select public.record_shots(jsonb_build_array(
   pg_temp.rec(23, 'DC', 1, 1, 7), pg_temp.rec(24, 'DC', 1, 3, 7)
 ));
 select is(
-  pg_temp.live('DC', 1) || ' ' || pg_temp.st('DC', 1, 1) || ' ' || pg_temp.st('DC', 1, 3),
-  '3 7/s1/live 7/s1/live',
-  '同じエンドの全てのマスを埋めて重ねて記録しても、生きている矢は射数/エンドの個数を超えず、後の点数に置き換わる'
+  pg_temp.rows('DC', 1) || ' ' || pg_temp.st('DC', 1, 1) || ' ' || pg_temp.st('DC', 1, 3),
+  '3 7/s1 7/s1',
+  '同じエンドの全てのマスを埋めて重ねて記録しても、矢は射数/エンドの個数を超えず、後の点数に置き換わる'
 );
 
 -- When: マスの範囲の境界と的に無い点数を、1つの要求で記録する
@@ -272,7 +270,7 @@ select is(
 );
 select is(
   pg_temp.events('DS') || ' ' || pg_temp.st('DS', 1, 1),
-  '1 9/s1/live',
+  '1 9/s1',
   '同じevent_idの再送は、履歴を増やさない'
 );
 select is(
@@ -289,41 +287,41 @@ select public.record_shots(jsonb_build_array(pg_temp.rec(60, 'DS', 2, 1, 9), pg_
 select public.clear_shots(jsonb_build_array(pg_temp.clr(62, 'DS', 2, 1)));
 select is(
   pg_temp.st('DS', 2, 1) || ' ' || pg_temp.st('DS', 2, 2) || ' ' || pg_temp.evst(62),
-  '9/s1/cleared 8/s1/live CLEARED/-/s1/2#1',
-  'クリアは、記録済みのマスだけを取り消し済みにして履歴を足し、同じエンドの別のマスは変えない'
+  'absent 8/s1 CLEARED/-/s1/2#1',
+  'クリアは、記録済みのマスの行だけを消して履歴を足し、同じエンドの別のマスは変えない'
 );
 select is(
   pg_temp.reasons(public.clear_shots(jsonb_build_array(pg_temp.clr(63, 'DS', 3, 1), pg_temp.clr(64, 'DS', 2, 1))))
     || ' ' || pg_temp.events('DS'),
-  'MISSING,DISABLED 4',
-  '行の無いマスのクリアはMISSING、取り消し済みのマスのクリアはDISABLEDで、履歴を足さない'
+  'MISSING,MISSING 4',
+  '行の無いマスと消したマスのクリアはMISSINGで、履歴を足さない'
 );
 
 -- ============================================================
 -- 距離の構成の変更
 -- ============================================================
 
--- Given: DSのエンド2のマス2に生きている矢がある。他に、エンド6のマス6にも矢を置く
+-- Given: DSのエンド2のマス2に矢がある。他に、エンド6のマス6にも矢を置く
 select public.record_shots(jsonb_build_array(pg_temp.rec(70, 'DS', 6, 6, 9)));
 
 -- When: 全ての矢が収まる構成へ変える
 select is(
   public.update_distance(pg_temp.ev(71), pg_temp.id('DS'), jsonb_build_object('config', jsonb_build_object('total_ends', 6, 'arrows_per_end', 6, 'target_face_id', pg_temp.face()))) -> 'applied_fields',
   '["config"]'::jsonb,
-  '生きている矢が全て新しい範囲に収まる構成の変更は効く'
+  '矢が全て新しい範囲に収まる構成の変更は効く'
 );
 select is(
   pg_temp.st('DS', 6, 6) || ' ' || pg_temp.st('DS', 2, 2) || ' ' || pg_temp.st('DS', 1, 1),
-  '9/s1/live 8/s1/live 9/s1/live',
+  '9/s1 8/s1 9/s1',
   '効いた構成の変更の後も、矢はマスも値も変わらない'
 );
 
--- When: 範囲外のマスの生きている矢があるまま、距離(m)と構成を同時に変える
+-- When: 範囲外のマスの矢があるまま、距離(m)と構成を同時に変える
 select is(
   public.update_distance(pg_temp.ev(72), pg_temp.id('DS'), jsonb_build_object('distance', 25, 'config', jsonb_build_object('total_ends', 6, 'arrows_per_end', 4, 'target_face_id', pg_temp.face())))
     -> 'rejected_fields',
   '[{"field":"config","reason":"UNFIT"}]'::jsonb,
-  '範囲外のマスの生きている矢があれば、構成の変更は効かない'
+  '範囲外のマスの矢があれば、構成の変更は効かない'
 );
 select is(
   (select arrows_per_end || ' ' || distance from public.distances where id = pg_temp.id('DS')),
@@ -336,16 +334,16 @@ select is(
   public.update_distance(pg_temp.ev(73), pg_temp.id('DC'), jsonb_build_object('config', jsonb_build_object('total_ends', 6, 'arrows_per_end', 2, 'target_face_id', pg_temp.face())))
     -> 'rejected_fields',
   '[{"field":"config","reason":"UNFIT"}]'::jsonb,
-  '全てのマスが埋まった距離の射数/エンドを減らすと、範囲外のマスの生きている矢があるため効かない'
+  '全てのマスが埋まった距離の射数/エンドを減らすと、範囲外のマスの矢があるため効かない'
 );
 
--- Given: 範囲外のマスの矢が取り消し済み。When: 構成を狭める
+-- Given: 範囲外のマスの矢を消す。When: 構成を狭める
 select public.clear_shots(jsonb_build_array(pg_temp.clr(74, 'DS', 6, 6)));
 select is(
   public.update_distance(pg_temp.ev(75), pg_temp.id('DS'), jsonb_build_object('config', jsonb_build_object('total_ends', 5, 'arrows_per_end', 6, 'target_face_id', pg_temp.face())))
     -> 'applied_fields',
   '["config"]'::jsonb,
-  '範囲外のマスの矢が取り消し済みだけなら、構成の変更は効く'
+  '範囲外のマスの矢を消した後なら、構成の変更は効く'
 );
 
 reset role;
@@ -361,10 +359,10 @@ select throws_ok(
   'RPCを通らないマスの番号0の挿入はCHECK制約で止まる'
 );
 select throws_ok(
-  format($$insert into public.shots (round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int, disabled_at) values (%L, %L, 1, 1, 1, '9', 9, now())$$, pg_temp.id('R'), pg_temp.id('D')),
+  format($$insert into public.shots (round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int) values (%L, %L, 1, 1, 1, '9', 9)$$, pg_temp.id('R'), pg_temp.id('D')),
   '23505',
   null,
-  'RPCを通らない挿入でも、取り消し済みを含めて同じマスの2行目は主キーで止まる'
+  'RPCを通らない挿入でも、同じマスの2行目は主キーで止まる'
 );
 select * from finish();
 

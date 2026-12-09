@@ -529,7 +529,7 @@ begin
       from (
         select s.distance_id, s.shooter_number, count(*) as arrows, sum(s.score_int) as total
         from public.shots s
-        where s.round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4']) a) and s.disabled_at is null
+        where s.round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4']) a)
         group by s.distance_id, s.shooter_number
       ) as t
     )
@@ -546,9 +546,9 @@ create temp table da_a_call as select pg_temp.call_as(pg_temp.uid('A'), pg_temp.
 select is((select r from da_a_call), 'ok', '他の所有者が残るラウンドに番号・矢・履歴を持つ利用者が、削除できる');
 
 select results_eq(
-  $$select round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int, disabled_at, created_at
+  $$select round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int, created_at
     from public.shots where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4','R5']) a) order by distance_id, end_number, shot_number$$,
-  $$select round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int, disabled_at, created_at
+  $$select round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int, created_at
     from bef_shots where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4','R5']) a) order by distance_id, end_number, shot_number$$,
   '他の所有者が残るラウンドの矢は残り、射手の番号・点数・マスの番号は変わらない(番号を持たない所有者が記録した矢を含む)'
 );

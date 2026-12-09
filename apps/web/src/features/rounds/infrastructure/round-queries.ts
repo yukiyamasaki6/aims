@@ -30,7 +30,7 @@ import {
 } from "./reference-query-constants";
 import type { RoundsDbSchema } from "./rounds-db-schema";
 
-// 無効化した距離と取り消した矢の行は取得しない(`liveRows`)。
+// 削除したラウンドと距離の行は取得しない(`liveRows`)。消した矢は行が無い。
 // 所有者は別名`owners`で、射手の番号と名前とともに全員を受ける。詳細は所有者で絞らない(自分がいなければ読むだけにして、名前を出す)。端末の保持の取得は、owned_roundsで呼び出し元が所有者のラウンドに絞る。
 const ROUND_SELECT =
   "id, name, date, format, bow_type, status, owners:round_owners(user_id, shooter_number, created_at, users(name)), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number))";
@@ -189,19 +189,13 @@ export function createRoundQueries(
     { column: "position_key", referencedTable: "distances" },
     { column: "id", referencedTable: "distances" },
   ];
-  // 削除されていないラウンド、距離、矢の行。
+  // 削除されていないラウンドと距離の行。
   const liveRows = [
     { op: "is", column: "disabled_at", value: null },
     {
       op: "is",
       column: "disabled_at",
       referencedTable: "distances",
-      value: null,
-    },
-    {
-      op: "is",
-      column: "disabled_at",
-      referencedTable: "distances.shots",
       value: null,
     },
   ] as const;

@@ -101,13 +101,12 @@ async function reloadRound(page: Page) {
   await waitForHydration(page);
 }
 
-// 保存された生きている矢を「エンド-マスの番号:点数」の配列で、文字列の順に返す。
+// 保存された矢を「エンド-マスの番号:点数」の配列で、文字列の順に返す。
 async function savedShots(supabase: SupabaseClient, distanceId: string) {
   const { data, error } = await supabase
     .from("shots")
     .select("end_number, shot_number, score_str")
-    .eq("distance_id", distanceId)
-    .is("disabled_at", null);
+    .eq("distance_id", distanceId);
   if (error) throw error;
   return data
     .map((shot) => `${shot.end_number}-${shot.shot_number}:${shot.score_str}`)
@@ -881,7 +880,7 @@ test.describe("サーバーが端末の写しより古くなった後の取り�
     await expect(roundName(reopened)).toContainText("同期テスト");
     await expectCells(reopened, 1, 1, [null, "9", null]);
   });
-  test("書き戻しで所有者の射手の番号が外れ矢が論理削除されたサーバーは、書き戻し前の内容を持つ端末が開くと、番号と矢の削除を反映し、未送信の点数を保存する", async ({
+  test("書き戻しで所有者の射手の番号が外れ矢が消されたサーバーは、書き戻し前の内容を持つ端末が開くと、番号と矢の削除を反映し、未送信の点数を保存する", async ({
     page,
   }) => {
     // 別の利用者を射手の番号2の所有者にし、番号2の矢を記録して、端末に書き戻し前のベースを持たせる。
@@ -930,14 +929,14 @@ test.describe("サーバーが端末の写しより古くなった後の取り�
     await expectOpCounts(page, roundId, { acked: 0, unsent: 1 });
     await page.close();
 
-    // サーバーを書き戻しの後の状態にする。所有者は残って射手の番号が外れ、番号の変更の履歴が足される。矢は論理削除になり、矢の履歴はその1行だけになる。
+    // サーバーを書き戻しの後の状態にする。所有者は残って射手の番号が外れ、番号の変更の履歴が足される。矢の行は消え、矢の履歴はその消去の1行だけになる。
     await withLocalDb(async (client) => {
       await client.query("begin");
       await client.query("delete from public.shot_events where round_id = $1", [
         roundId,
       ]);
       await client.query(
-        `update public.shots set disabled_at = now()
+        `delete from public.shots
          where round_id = $1 and shooter_number = 2`,
         [roundId],
       );
@@ -960,7 +959,7 @@ test.describe("サーバーが端末の写しより古くなった後の取り�
       await client.query("commit");
     });
 
-    // 開き直すと、論理削除された矢が消え、未送信の点数だけが表示される。
+    // 開き直すと、消された矢が無くなり、未送信の点数だけが表示される。
     await context.setOffline(false);
     const reopened = await context.newPage();
     await openRound(reopened);
