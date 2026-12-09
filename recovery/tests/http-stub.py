@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
-"""verify-tools.shのHTTPのスタブ。127.0.0.1だけで待ち受け、外部へは接続しない。
+"""復旧の検証(verify-tools.sh、verify-checks.sh)のHTTPのスタブ。127.0.0.1だけで待ち受け、外部へは接続しない。
 
-偽のcurlが https://<ホスト>/<経路> を http://127.0.0.1:<port>/<ホスト>/<経路> へ書き換えて送る。
-応答は、場面のファイル(<場面>/http.json。{"<ホスト>": "<種類>"})を要求のたびに読んで決める。
-  stop         Data API(/rest/)は503・PGRST002、認証の入口は200(Data APIを無効にした状態)
-  keyrejected  全て401・Unregistered API key(公開キーを削除した状態)
-  running      表とRPCは42501、認証の入口は200、スキーマの要求はPGRST106でhintがpublicだけ(稼働)
-  file:<パス>  そのファイルの内容を返す
+要求は http://127.0.0.1:<port>/<ホスト>/<経路> の形で受ける(verify-tools.shでは、偽のcurlが https://<ホスト>/<経路> を書き換えて送る)。
+応答は、場面のファイル(<場面>/http.json。{"<ホスト>": "<種類>"})を要求のたびに読んで決める。応答の形は、観測したSupabaseの応答である。
+  stop          Data API(/rest/)は503・PGRST002、認証の入口は200(Data APIを無効にした状態)
+  keyrejected   全て401・Unregistered API key(公開キーを削除した状態)
+  authmessage   keyrejectedのうち、認証の入口だけを別のmessage(Invalid API key)にした応答
+  running       表とRPCは42501、認証の入口は200、スキーマの要求はPGRST106でhintがpublicだけ(稼働)
+  runningextra  runningのうち、公開するスキーマにpublicの他がある応答
+  ok            全て200(匿名の要求が通る)
+  file:<パス>   そのファイルの内容を返す
 場面に無いホストへの要求は、記録して応答せずに切る(接続の失敗と同じ扱い。接続先の取り違えを既定の応答で通さない)。
-受けた要求は、ホスト、メソッド、経路だけを1行のJSONで記録する(ヘッダーの値と本文は書かない)。
+受けた要求は、ホスト、メソッド、経路、公開キーの送り方(apikeyのヘッダーの値のSHA-256と、Authorizationの有無)だけを
+1行のJSONで記録する(ヘッダーの値と本文は書かない)。
 
 使い方: http-stub.py <port> <場面のディレクトリ> <記録のファイル>
 """
+import hashlib
 import json
 import pathlib
 import sys
@@ -34,8 +39,11 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, ValueError):
             kinds = {}
         kind = kinds.get(host)
+        apikeys = self.headers.get_all("apikey") or []
         with open(log_path, "a") as log:
-            log.write(json.dumps({"host": host, "method": self.command, "path": path.split("?")[0], "known": kind is not None}) + "\n")
+            log.write(json.dumps({"host": host, "method": self.command, "path": path.split("?")[0], "known": kind is not None,
+                                  "apikey_sha": [hashlib.sha256(key.encode()).hexdigest() for key in apikeys],
+                                  "authorization": "Authorization" in self.headers}) + "\n")
         if kind is None:
             self.close_connection = True
             return
@@ -44,16 +52,20 @@ class Handler(BaseHTTPRequestHandler):
         if kind == "stop":
             if not is_auth:
                 status, body = 503, json.dumps({"code": "PGRST002", "message": "x"}).encode()
-        elif kind == "keyrejected":
-            status, body = 401, json.dumps({"message": "Unregistered API key"}).encode()
-        elif kind == "running":
+        elif kind in ("keyrejected", "authmessage"):
+            message = "Invalid API key" if kind == "authmessage" and is_auth else "Unregistered API key"
+            status, body = 401, json.dumps({"message": message}).encode()
+        elif kind in ("running", "runningextra"):
+            exposed = "public, graphql_public" if kind == "runningextra" else "public"
             if is_auth:
                 pass
             elif "Accept-Profile" in self.headers:
                 status, body = 406, json.dumps({"code": "PGRST106", "message": "Invalid schema: x_schema_check",
-                                                "hint": "Only the following schemas are exposed: public"}).encode()
+                                                "hint": f"Only the following schemas are exposed: {exposed}"}).encode()
             else:
                 status, body = 401, json.dumps({"code": "42501", "message": "permission denied"}).encode()
+        elif kind == "ok":
+            body = b"[]"
         elif kind.startswith("file:"):
             body, content_type = pathlib.Path(kind[5:]).read_bytes(), "application/octet-stream"
         else:
