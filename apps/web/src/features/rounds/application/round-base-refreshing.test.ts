@@ -4,6 +4,7 @@ import type { RoundBaseRecord } from "../domain/round-base";
 import {
   roundBase,
   roundCreated,
+  roundDisabled,
   roundUpdated,
 } from "../domain/round-op-test-helpers";
 import { operationsOf } from "../domain/round-record";
@@ -151,6 +152,28 @@ describe("refreshAll", () => {
     const stored = await tab.hub.readStored();
     expect(stored.has("gone")).toBe(false);
     expect(stored.has("kept")).toBe(true);
+  });
+
+  it("二重の削除の後に、サーバーから返らないラウンドは、削除の操作が列から外れても記録は削除済みのままで保存に何も残らず、再表示されない", async () => {
+    // Given
+    const tab = await setup();
+    await storeBase(tab, ROUND_ID);
+    await tab.hub.append(ROUND_ID, roundDisabled());
+    tab.fetching.fetchRoundDetails.mockResolvedValue(fetchedOf([]));
+
+    // When
+    await tab.refresh.refreshAll();
+    tab.hub.applySendResults(
+      ROUND_ID,
+      [roundDisabled().eventId],
+      [{ applied: false, appliedFields: null, hasRejectedFields: false }],
+    );
+    await flush();
+
+    // Then
+    expect(tab.hub.record(ROUND_ID).base).toBeNull();
+    expect(tab.hub.record(ROUND_ID).items).toEqual([]);
+    expect((await tab.hub.readStored()).has(ROUND_ID)).toBe(false);
   });
 
   it("全ての反映を待ってから解決する", async () => {

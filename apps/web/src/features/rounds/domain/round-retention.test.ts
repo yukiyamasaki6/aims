@@ -135,6 +135,28 @@ describe("isRetainedForRefresh", () => {
     expect(results).toEqual([true, true, true]);
   });
 
+  it("ラウンドの削除を含む組も、削除が確定済みか未確定かによらず対象にする", () => {
+    // Given
+    const disabled: SyncOperation = {
+      type: "round.disabled",
+      eventId: "e4",
+      roundId: "r1",
+    };
+    const withUnsentDeletion = { base: baseOf(), entries: [entry(disabled)] };
+    const withAckedDeletion = {
+      base: baseOf(),
+      entries: [entry(disabled, null)],
+    };
+
+    // When
+    const results = [withUnsentDeletion, withAckedDeletion].map(
+      isRetainedForRefresh,
+    );
+
+    // Then
+    expect(results).toEqual([true, true]);
+  });
+
   it("確定していない作成を含む組は、サーバーにまだ無いため対象にしない。確定した作成は対象にする", () => {
     // Given
     const created: SyncOperation = {
