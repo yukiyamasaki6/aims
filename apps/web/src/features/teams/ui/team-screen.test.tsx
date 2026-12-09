@@ -97,11 +97,11 @@ const queryRoleButton = (name: string, role: Role) =>
     name: t(`memberRole.${role}`),
   });
 const menuName = (name: string) => t("memberMenuLabel", { name });
-// チーム名の編集のボタン。その名前を表示しているときだけ返す。
-const nameEditor = (name = "朝練") => {
-  const editor = screen.queryByRole("button", { name: t("teamNameEdit") });
-  return editor?.textContent === name ? editor : null;
-};
+// 見出しの中の、チーム名の編集のボタン。その名前を表示しているときだけ返す。
+const nameEditor = (name = "朝練") =>
+  within(screen.getByRole("heading", { level: 1 })).queryByRole("button", {
+    name,
+  });
 const confirmButton = () => screen.getByTestId("confirm-dialog-confirm");
 const cancelButton = () => screen.getByTestId("confirm-dialog-cancel");
 // 区画(見出しを持つ`section`)。
@@ -383,26 +383,6 @@ describe("TeamScreen", () => {
       expect(rig.gateway.team).toHaveBeenCalledTimes(2);
       expect(nameEditor("夜練")).toBeInTheDocument();
       expect(screen.queryByRole("dialog")).toBeNull();
-    });
-
-    it("名前を変えて入力欄の外へフォーカスを移しても、同じに確定する", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show("admin");
-      await user.click(nameEditor() as HTMLElement);
-      const input = screen.getByRole("textbox", { name: t("teamName") });
-      await user.clear(input);
-      await user.type(input, "夜練");
-
-      // When
-      await user.tab();
-      await settle();
-
-      // Then
-      expect(rig.gateway.renameTeam).toHaveBeenCalledExactlyOnceWith(
-        TEAM_ID,
-        "夜練",
-      );
     });
 
     it("確定した後、読み直しが終わるまで、古い名前へ戻らない", async () => {

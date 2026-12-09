@@ -1,4 +1,4 @@
-import { act, screen } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type ReactNode, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -42,8 +42,13 @@ const teamsPending: Arrange = ({ gateway }) => {
 const addLink = () => screen.getByRole("link", { name: t("addTeam") });
 const retry = () =>
   screen.getByRole("button", { name: sharedText("fetchRetry") });
+// ユーザー名の区画の、編集のボタン。
 const nameButton = () =>
-  screen.getByRole("button", { name: t("userNameEdit") });
+  within(
+    screen
+      .getByRole("heading", { name: t("userName") })
+      .closest("section") as HTMLElement,
+  ).getByRole("button");
 const nameInput = () => screen.getByRole("textbox", { name: t("userName") });
 
 // 画面の外から、画面を外して戻すボタンと一緒に描く。
@@ -204,9 +209,7 @@ describe("TeamsScreen", () => {
 
       // Then
       expect(screen.getByText(t("noTeams"))).toBeInTheDocument();
-      expect(
-        screen.getByRole("button", { name: t("userNameEdit") }),
-      ).toHaveTextContent(t("userNamePlaceholder"));
+      expect(nameButton()).toHaveTextContent(t("userNamePlaceholder"));
       expect(addLink()).toBeInTheDocument();
     });
 
@@ -348,25 +351,6 @@ describe("ユーザー名の編集", () => {
     );
     expect(nameButton()).toHaveTextContent("鈴木");
     expect(rig.gateway.userName).toHaveBeenCalledTimes(1);
-  });
-
-  it("名前を変えて入力欄の外へフォーカスを移すと、Enterと同じに確定し、フォーカスは移した先に残る", async () => {
-    // Given
-    const user = userEvent.setup();
-    const rig = await show();
-    await change(user, "鈴木");
-
-    // When
-    await user.tab();
-    await settle();
-
-    // Then
-    expect(rig.gateway.updateUserName).toHaveBeenCalledExactlyOnceWith(
-      "user-1",
-      "鈴木",
-    );
-    expect(nameButton()).toHaveTextContent("鈴木");
-    expect(addLink()).toHaveFocus();
   });
 
   it.each([

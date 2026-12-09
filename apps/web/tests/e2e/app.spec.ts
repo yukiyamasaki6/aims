@@ -39,8 +39,11 @@ test("ラウンドの開始画面でレフトパネルのチームの項目を�
   ).toBeVisible();
   // ケースの利用者はユーザー名を決めていないため、「未設定」の編集ボタンが表示され、設定の入力は表示されない。
   await expect(
-    page.getByRole("button", { name: teamsText("userNameEdit") }),
-  ).toHaveText(teamsText("userNamePlaceholder"));
+    page.getByRole("button", {
+      name: teamsText("userNamePlaceholder"),
+      exact: true,
+    }),
+  ).toBeVisible();
   await expect(
     page.getByRole("textbox", { name: teamsText("userName"), exact: true }),
   ).toHaveCount(0);

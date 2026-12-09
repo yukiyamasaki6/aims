@@ -735,9 +735,7 @@ describe("ScorecardClient 初期表示・集計", () => {
     await setup();
 
     // Then
-    const name = screen.getByRole("button", {
-      name: roundsText("roundNameEdit"),
-    });
+    const name = screen.getByRole("button", { name: "テストラウンド" });
     expect(name).toHaveTextContent("テストラウンド");
     expect(name.closest("h1")).not.toBeNull();
     expect(screen.getByTestId("round-config-summary")).not.toHaveTextContent(

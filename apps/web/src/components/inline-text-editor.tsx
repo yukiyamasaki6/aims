@@ -1,7 +1,7 @@
 "use client";
 
 import { Pencil } from "lucide-react";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 
 // 表示のボタンと入力欄が共有する箱(文字の大きさ14px、左右の余白5px、枠線1px)。表示側は編集可能なときだけペンの幅を右の余白に加える。
@@ -17,7 +17,6 @@ function TextInput({
   className,
   onChange,
   onFinish,
-  inputRef,
 }: {
   value: string;
   placeholder: string;
@@ -27,7 +26,6 @@ function TextInput({
   className?: string;
   onChange: (value: string) => void;
   onFinish: (commit: boolean) => void;
-  inputRef: RefObject<HTMLInputElement | null>;
 }) {
   return (
     // 見えない同じ文字(sizer)と入力欄を同じマスに重ね、入力欄の幅を文字に合わせて増減させる(上限は親の幅)。末尾にカーソルの幅(2px)だけを足し、文字の左右の余白を同じにする。入力欄の幅は0にして最小幅を親(マス)の幅にし、入力欄自身の固有の幅(約20文字分)が列の幅に効かないようにする。変換中の未確定文字も、入力欄の値に含まれるので測れる。空のときはプレースホルダーの幅。
@@ -42,7 +40,7 @@ function TextInput({
         <span className="inline-block w-0.5" />
       </span>
       <Input
-        ref={inputRef}
+        ref={selectOnMount}
         value={value}
         maxLength={maxLength}
         aria-label={label}
@@ -65,23 +63,16 @@ function TextInput({
   );
 }
 
-// 編集に入ったら、入力欄へ文字を全て選択してフォーカスを移す。
-function useFocusOnEdit(
-  editing: boolean,
-  inputRef: RefObject<HTMLInputElement | null>,
-) {
-  useEffect(() => {
-    if (!editing) return;
-    inputRef.current?.focus();
-    inputRef.current?.select();
-  }, [editing, inputRef]);
+// 入力欄は編集に入ったときに作られるため、作られたら文字を全て選択してフォーカスを移す。
+function selectOnMount(input: HTMLInputElement | null) {
+  input?.focus();
+  input?.select();
 }
 
 // その場で編集する文字の部品。表示のボタンを押すと入力欄に変わり、Enter(変換中を除く)と入力欄の外の操作で確定し、Escで取り消す。確定した値が編集を始めたときの値と異なるときだけ`onCommit`を呼ぶ。確定の後に表示する値は、呼び出し側が`value`で決める。
 export function InlineTextEditor({
   value,
   placeholder,
-  editLabel,
   inputLabel,
   maxLength,
   disabled = false,
@@ -92,7 +83,6 @@ export function InlineTextEditor({
 }: {
   value: string;
   placeholder: string;
-  editLabel: string;
   inputLabel: string;
   maxLength?: number;
   // 真の間は、表示のボタンを無効にし、編集を始めない。
@@ -108,9 +98,6 @@ export function InlineTextEditor({
   const origin = useRef("");
   // 確定か取り消しの後に届くblurで、二重に確定しない。
   const finished = useRef(true);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useFocusOnEdit(editing, inputRef);
 
   function start() {
     origin.current = value;
@@ -137,7 +124,6 @@ export function InlineTextEditor({
         className={className}
         onChange={setDraft}
         onFinish={finish}
-        inputRef={inputRef}
       />
     );
   }
@@ -145,7 +131,6 @@ export function InlineTextEditor({
     <button
       type="button"
       data-testid={displayTestId}
-      aria-label={editLabel}
       disabled={disabled}
       onClick={start}
       className={`relative block max-w-full rounded-lg text-left ${className ?? ""} ${BOX} ${value === "" ? "text-muted-foreground" : ""} ${disabled ? "" : "cursor-text hover:bg-muted pr-[27px]"}`}

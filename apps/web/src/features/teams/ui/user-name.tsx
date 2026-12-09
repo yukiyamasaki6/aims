@@ -111,7 +111,6 @@ export function UserNameEditor({
       <InlineTextEditor
         value={shown}
         placeholder={t("userNamePlaceholder")}
-        editLabel={t("userNameEdit")}
         inputLabel={t("userName")}
         className="ml-1.5"
         disabled={sending !== null}

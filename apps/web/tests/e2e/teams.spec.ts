@@ -21,17 +21,17 @@ test.use({ storageState: { cookies: [], origins: [] } });
 
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
-// 管理者の画面の見出しは、編集のボタンの名前「チーム名を編集」を読み上げ名に持つため、見える文字で探す。
 const teamHeading = (page: Page, name: string) =>
   page.getByRole("heading", { level: 1 }).filter({ hasText: name });
 const memberRow = (page: Page, name: string) =>
   page.getByRole("listitem").filter({ hasText: name });
-// 名前の編集のボタンは、名前を見える文字に持つ。
-const userNameButton = (page: Page, name: string) =>
-  button(page, t("userNameEdit")).filter({ hasText: name });
+// 名前の編集のボタンは、名前を見える文字と読み上げ名に持つ。
+const userNameButton = (page: Page, name: string) => button(page, name);
 
 const teamNameButton = (page: Page, name: string) =>
-  button(page, t("teamNameEdit")).filter({ hasText: name });
+  page
+    .getByRole("heading", { level: 1 })
+    .getByRole("button", { name, exact: true });
 // 権限のボタンは、今の権限を見える文字に持つ。
 const roleButton = (page: Page, name: string, role: "admin" | "member") =>
   memberRow(page, name).getByRole("button", {
@@ -100,9 +100,7 @@ test("ユーザー名を決めていない利用者は、一覧で「未設定�
   await page.goto("/teams");
   await expect(page).toHaveURL(/\/teams$/);
   await expect(page.getByText(t("noTeams"))).toBeVisible();
-  await expect(button(page, t("userNameEdit"))).toHaveText(
-    t("userNamePlaceholder"),
-  );
+  await expect(userNameButton(page, t("userNamePlaceholder"))).toBeVisible();
   await expectNoUserNameSetup(page);
 
   // 「チームに参加」で追加の画面へ入ると、設定の入力だけが表示される(加入と作成の区画は表示されない)。

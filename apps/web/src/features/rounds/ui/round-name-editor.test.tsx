@@ -66,15 +66,13 @@ function setup(config: RoundConfig = initial) {
 
 describe("RoundNameEditor", () => {
   describe("表示", () => {
-    it("名前のボタンは、名前が「ラウンド名を編集」で、見える文字が名前である", () => {
+    it("名前のボタンは、名前と見える文字がラウンド名である", () => {
       // Given
       // When
       setup();
 
       // Then
-      expect(
-        screen.getByRole("button", { name: roundsText("roundNameEdit") }),
-      ).toBe(display());
+      expect(screen.getByRole("button", { name: "午前練習" })).toBe(display());
       expect(display()).toHaveTextContent("午前練習");
     });
 

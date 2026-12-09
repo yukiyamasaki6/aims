@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -9,27 +9,32 @@ type Props = ComponentProps<typeof InlineTextEditor>;
 const baseProps: Props = {
   value: "佐藤",
   placeholder: "名前",
-  editLabel: "名前を編集",
   inputLabel: "名前の入力",
   onCommit: () => {},
 };
 
-const display = () => screen.getByRole("button", { name: /名前を編集/ });
-const input = () => screen.getByRole("textbox", { name: "名前の入力" });
+const display = () => screen.getByRole("button");
+const input = () =>
+  screen.getByRole("textbox", { name: "名前の入力" }) as HTMLInputElement;
 
 describe("InlineTextEditor", () => {
   describe("表示", () => {
-    it("表示のボタンは、渡した読み上げ名と値を持ち、押すと渡した名前の入力欄になる", async () => {
+    it("表示のボタンは値を名前に持ち、押すと渡した名前の入力欄になり、文字を全て選択してフォーカスを移す", async () => {
       // Given
       const user = userEvent.setup();
       render(<InlineTextEditor {...baseProps} />);
+      const name = display().textContent;
 
       // When
       await user.click(display());
 
       // Then
+      expect(name).toBe("佐藤");
       expect(input()).toHaveValue("佐藤");
-      expect(screen.queryByRole("button", { name: "名前を編集" })).toBeNull();
+      expect(input()).toHaveFocus();
+      expect(input().selectionStart).toBe(0);
+      expect(input().selectionEnd).toBe("佐藤".length);
+      expect(screen.queryByRole("button")).toBeNull();
     });
 
     it("値が空なら、見える文字と入力欄のプレースホルダーがプレースホルダーになる", async () => {
@@ -214,6 +219,38 @@ describe("InlineTextEditor", () => {
       expect(onCommit).not.toHaveBeenCalled();
     });
 
+    it("入力欄の外の操作でも、確定した値を1回渡し、表示に戻る", async () => {
+      // Given
+      const user = userEvent.setup();
+      const onCommit = vi.fn();
+      render(<InlineTextEditor {...baseProps} onCommit={onCommit} />);
+      await user.click(display());
+      await user.keyboard("田中");
+
+      // When
+      await user.tab();
+
+      // Then
+      expect(onCommit).toHaveBeenCalledExactlyOnceWith("田中");
+      expect(screen.queryByRole("textbox")).toBeNull();
+    });
+
+    it("変換中のEnterでは確定せず、入力を続ける", async () => {
+      // Given
+      const user = userEvent.setup();
+      const onCommit = vi.fn();
+      render(<InlineTextEditor {...baseProps} onCommit={onCommit} />);
+      await user.click(display());
+      await user.keyboard("田中");
+
+      // When
+      fireEvent.keyDown(input(), { key: "Enter", isComposing: true });
+
+      // Then
+      expect(onCommit).not.toHaveBeenCalled();
+      expect(input()).toHaveValue("田中");
+    });
+
     it("確定の後に呼び出し側が値を変えなければ、入力した文字を残さず、渡された値を表示する", async () => {
       // Given
       const user = userEvent.setup();
@@ -227,6 +264,25 @@ describe("InlineTextEditor", () => {
       // Then
       expect(display()).toHaveTextContent("佐藤");
       expect(screen.queryByText("田中")).toBeNull();
+    });
+  });
+
+  describe("取り消し", () => {
+    it("入力を変えてEscを押すと、確定を呼ばず、編集を始めたときの値の表示に戻る", async () => {
+      // Given
+      const user = userEvent.setup();
+      const onCommit = vi.fn();
+      render(<InlineTextEditor {...baseProps} onCommit={onCommit} />);
+      await user.click(display());
+      await user.keyboard("田中");
+
+      // When
+      await user.keyboard("{Escape}");
+
+      // Then
+      expect(onCommit).not.toHaveBeenCalled();
+      expect(display()).toHaveTextContent("佐藤");
+      expect(screen.queryByRole("textbox")).toBeNull();
     });
   });
 });

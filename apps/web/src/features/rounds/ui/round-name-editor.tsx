@@ -26,7 +26,6 @@ export function RoundNameEditor({
     <InlineTextEditor
       value={config.name}
       placeholder={t("roundName")}
-      editLabel={t("roundNameEdit")}
       inputLabel={t("roundName")}
       maxLength={NAME_MAX_LENGTH}
       displayTestId="round-name-display"

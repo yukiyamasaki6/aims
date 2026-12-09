@@ -115,7 +115,6 @@ function TeamTitle({
     <InlineTextEditor
       value={name}
       placeholder={t("teamName")}
-      editLabel={t("teamNameEdit")}
       inputLabel={t("teamName")}
       className="-ml-[3px]"
       disabled={busy}
