@@ -32,7 +32,6 @@ import { createBrowserServiceWorker } from "@/features/offline-pwa/infrastructur
 import { createHistoryLoading } from "@/features/rounds/application/history-loading";
 import { createHistoryPagesMemory } from "@/features/rounds/application/history-pages-memory";
 import { createOpSender } from "@/features/rounds/application/op-sender";
-import { createOperationSending } from "@/features/rounds/application/operation-sending";
 import { createPresetWriting } from "@/features/rounds/application/preset-writing";
 import { createRoundBaseRefreshing } from "@/features/rounds/application/round-base-refreshing";
 import { createRoundEditing } from "@/features/rounds/application/round-editing";
@@ -120,10 +119,7 @@ function composeRecords(inputs: Inputs) {
   const refreshing = createRoundBaseRefreshing({ hub, fetching });
   const sender = createOpSender({
     hub,
-    sending: createOperationSending({
-      hub,
-      transport: createRoundOpTransport(database),
-    }),
+    transport: createRoundOpTransport(database),
     refreshing,
     sessionReader,
     clock,

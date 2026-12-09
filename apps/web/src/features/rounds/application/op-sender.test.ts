@@ -8,8 +8,8 @@ import {
   baseAfterWriteback,
   baseBeforeWriteback,
 } from "../domain/round-writeback-test-helpers";
+import type { SendOutcome } from "./op-sender";
 import { createSenderRig, flush } from "./op-sender-test-helpers";
-import type { SendOutcome } from "./operation-sending";
 import {
   appliedOutcome,
   createMemoryRoundStore,
@@ -239,9 +239,8 @@ describe("送る候補", () => {
   });
 });
 
-describe("記録が返す平らな失敗", () => {
-  type Report = Awaited<ReturnType<Rig["sending"]["send"]>>;
-  type Row = [string, Report | Error, "破棄" | "再送"];
+describe("転送が返す平らな失敗", () => {
+  type Row = [string, SendOutcome | Error, "破棄" | "再送"];
   const rows: Row[] = [
     ["PT403", { ok: false, failure: { code: "PT403" } }, "破棄"],
     ["PT422", { ok: false, failure: { code: "PT422" } }, "破棄"],
@@ -252,12 +251,12 @@ describe("記録が返す平らな失敗", () => {
   ];
 
   it.each(rows)(
-    "記録の送信が%sを返すと、操作を%sする",
+    "転送が%sを返すと、操作を%sする",
     async (_name, returned, expected) => {
       // Given
       const rig = await started();
       const send = vi
-        .spyOn(rig.sending, "send")
+        .spyOn(rig.transport, "send")
         .mockImplementation(async () => {
           if (returned instanceof Error) throw returned;
           return returned;

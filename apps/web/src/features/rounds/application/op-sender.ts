@@ -1,14 +1,29 @@
 import type { SessionReader } from "@/features/auth";
 import type { Clock } from "@/lib/clock/contract/clock";
 import type { Connectivity } from "@/lib/connectivity/contract/connectivity";
+import type { RecordSendResult } from "../domain/round-record";
 import { outboxOf } from "../domain/round-record";
 import { nextBatch, type OutboxItem } from "../domain/send-queue";
-import { decideSyncResult } from "../domain/sync-failure";
-import type { OperationSending, SendReport } from "./operation-sending";
+import { decideSyncResult, type SyncFailure } from "../domain/sync-failure";
 import type { RoundBaseRefreshing } from "./round-base-refreshing";
 import type { RoundRecordHub } from "./round-record-hub";
 
 export type OpSender = ReturnType<typeof createOpSender>;
+
+// 送信が成功したときは、要求の操作と同じ順の判定結果を返す。
+export type SendOutcome =
+  | { ok: true; results: RecordSendResult[] }
+  | { ok: false; failure: SyncFailure };
+
+// 書き込みのRPC。例外: 投げることがある(送信器が再試行する失敗に変える)。
+export type RoundTransport = {
+  send(entries: readonly OutboxItem[]): Promise<SendOutcome>;
+};
+
+// 1回の送信の結果。成功したときは、効かなかった操作か項目があったか(diverged)を持つ。
+type SendReport =
+  | { ok: true; diverged: boolean }
+  | { ok: false; failure: SyncFailure };
 
 // 応答待ちか再送の待機中の要求。
 type Flight = {
@@ -46,15 +61,21 @@ function without(
 export function createOpSender(deps: {
   hub: Pick<
     RoundRecordHub,
-    "roundIds" | "record" | "userId" | "subscribe" | "discard"
+    | "roundIds"
+    | "record"
+    | "userId"
+    | "subscribe"
+    | "discard"
+    | "applySendResults"
   >;
-  sending: Pick<OperationSending, "send">;
+  transport: RoundTransport;
   refreshing: Pick<RoundBaseRefreshing, "refreshRound">;
   sessionReader: Pick<SessionReader, "readSession">;
   clock: Clock;
   connectivity: Connectivity;
 }) {
-  const { hub, sending, refreshing, sessionReader, clock, connectivity } = deps;
+  const { hub, transport, refreshing, sessionReader, clock, connectivity } =
+    deps;
   const states = new Map<string, StreamState>();
 
   const stateOf = (roundId: string) => states.get(roundId) ?? IDLE;
@@ -68,7 +89,15 @@ export function createOpSender(deps: {
     // 列の利用者と違うときは送らない(別の利用者の認証で送らないため)。
     if (reading.userId !== hub.userId()) return RETRY;
     try {
-      return await sending.send(roundId, entries);
+      const outcome = await transport.send(entries);
+      if (!outcome.ok) return outcome;
+      // 成功したら記録へ確定を書き、効かなかった操作を外す。
+      const diverged = hub.applySendResults(
+        roundId,
+        entries.map((entry) => entry.eventId),
+        outcome.results,
+      );
+      return { ok: true, diverged };
     } catch {
       return RETRY;
     }

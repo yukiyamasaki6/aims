@@ -4,7 +4,6 @@ import { createFakeSessionReader } from "@/features/auth/application/session-rea
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
 import { createOpSender } from "./op-sender";
-import { createOperationSending } from "./operation-sending";
 import {
   createManualTransport,
   createTestRoundHub,
@@ -28,7 +27,6 @@ export function createSenderRig(
   const { hub, store } = createTestRoundHub(options.shared);
   hub.start(options.userId === undefined ? "user-1" : options.userId);
   const { transport, sent } = createManualTransport();
-  const sending = createOperationSending({ hub, transport });
   const clock = createManualClock(1000);
   const connectivity = createFakeConnectivity(options.offline);
   const signIn: { reading: Reading } = {
@@ -44,7 +42,7 @@ export function createSenderRig(
   }));
   const sender = createOpSender({
     hub,
-    sending,
+    transport,
     refreshing: { refreshRound },
     sessionReader,
     clock,
@@ -55,7 +53,6 @@ export function createSenderRig(
     store,
     transport,
     sent,
-    sending,
     sender,
     clock,
     connectivity,

@@ -7,7 +7,7 @@ import { createIndexedDbOpLogStore } from "../infrastructure/indexeddb-op-log-st
 import { createFakeUniqueIds } from "./fake-unique-ids-test-helpers";
 import { createHistoryLoading } from "./history-loading";
 import { createMemoryOpLogStore } from "./memory-op-log-store-test-helpers";
-import type { RoundTransport, SendOutcome } from "./operation-sending";
+import type { RoundTransport, SendOutcome } from "./op-sender";
 import { createRoundBaseRefreshing } from "./round-base-refreshing";
 import { createRoundEditing } from "./round-editing";
 import type { RoundFetching } from "./round-fetching";

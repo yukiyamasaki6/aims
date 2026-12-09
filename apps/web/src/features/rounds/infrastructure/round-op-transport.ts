@@ -2,11 +2,8 @@ import type {
   DatabaseGateway,
   DbResponse,
 } from "@/lib/supabase/contract/database";
-import type {
-  OpResult,
-  RoundTransport,
-  SendOutcome,
-} from "../application/operation-sending";
+import type { RoundTransport, SendOutcome } from "../application/op-sender";
+import type { RecordSendResult } from "../domain/round-record";
 import {
   type DistanceChanges,
   isShotOperation,
@@ -23,7 +20,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 // RPCの結果(jsonb)を、操作ごとの判定結果へ写す。形が不正ならundefined。
-function parseResult(data: unknown): OpResult | undefined {
+function parseResult(data: unknown): RecordSendResult | undefined {
   if (!isRecord(data) || typeof data.applied !== "boolean") return undefined;
   const { applied_fields, rejected_fields } = data;
   const appliedFields =
@@ -46,7 +43,7 @@ function single(data: unknown): SendOutcome {
 
 function many(data: unknown, count: number): SendOutcome {
   if (!Array.isArray(data) || data.length !== count) return INVALID_RESPONSE;
-  const results: OpResult[] = [];
+  const results: RecordSendResult[] = [];
   for (const item of data) {
     const result = parseResult(item);
     if (!result) return INVALID_RESPONSE;
