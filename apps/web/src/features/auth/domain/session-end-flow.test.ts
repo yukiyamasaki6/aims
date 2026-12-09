@@ -190,34 +190,6 @@ describe("leave", () => {
     expect(result).toBeNull();
   });
 
-  it.each([
-    ["別の利用者または記録の利用者がいない", false, "/rounds/new"],
-    ["同じ利用者", true, null],
-  ] as const)(
-    "サインインの通知の利用者が%s(%s)のとき、行き先は%sになる",
-    (_name, sameUser, expected) => {
-      // Given
-      const state = initialSessionEndFlow;
-
-      // When
-      const result = leave(state, "/rounds/new", sameUser);
-
-      // Then
-      expect(result).toBe(expected);
-    },
-  );
-
-  it("サインアウトの実行中は、別の利用者でも返さない", () => {
-    // Given
-    const running = beginSignOut(initialSessionEndFlow).state;
-
-    // When
-    const result = leave(running, "/rounds/new", false);
-
-    // Then
-    expect(result).toBeNull();
-  });
-
   it("サインアウトの失敗で実行中が解かれた後は、行き先を返す", () => {
     // Given
     const settled = endSignOut(beginSignOut(initialSessionEndFlow).state, {
@@ -234,34 +206,17 @@ describe("leave", () => {
 });
 
 describe("expireSignOut", () => {
-  it("実行中で世代が一致するとき、実行中を解き、世代を進め、通信エラーの失敗を返す", () => {
+  it("実行中を解き、世代を進め、通信エラーの失敗を返す", () => {
     // Given
     const running = beginSignOut(initialSessionEndFlow).state;
 
     // When
-    const expired = expireSignOut(running, running.generation);
+    const expired = expireSignOut(running);
 
     // Then
     expect(expired).toEqual({
       state: { running: false, generation: running.generation + 1 },
       result: { kind: "failed", failure: UNREACHABLE },
     });
-  });
-
-  it("世代が違うとき、または実行中でないとき、何も変えない", () => {
-    // Given
-    const running = beginSignOut(initialSessionEndFlow).state;
-    const settled = endSignOut(running, {
-      status: "unauthenticated",
-      failure: null,
-    }).state;
-
-    // When
-    const otherGeneration = expireSignOut(running, running.generation + 1);
-    const notRunning = expireSignOut(settled, settled.generation);
-
-    // Then
-    expect(otherGeneration).toBeNull();
-    expect(notRunning).toBeNull();
   });
 });

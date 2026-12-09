@@ -348,32 +348,6 @@ describe("サインアウト", () => {
       expect(secondResult).toEqual({ kind: "ignored" });
       expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
     });
-
-    it("完了の後に打ち切りの時刻が来ても、何も変えない", async () => {
-      // Given
-      // 取り消しを無視する時計。共有の手動の時計は取り消した登録を呼ばないため、完了と打ち切りが重なる場合を作れない。
-      let fire: (() => void) | undefined;
-      const clock: Clock = {
-        now: () => 0,
-        utcOffsetMinutes: () => 0,
-        after(_ms, run) {
-          fire = run;
-          return () => {};
-        },
-      };
-      const { session, authority, state, page } = setup({ clock });
-      state.status = "unauthenticated";
-      const result = await session.signOut();
-
-      // When
-      fire?.();
-      await session.signOut();
-
-      // Then
-      expect(result).toEqual({ kind: "ignored" });
-      expect(authority.signOutHere).toHaveBeenCalledTimes(2);
-      expect(page.loadReplacing).toHaveBeenCalledTimes(2);
-    });
   });
 
   describe("表示中に終了の後の読み取りが未認証でない場合", () => {

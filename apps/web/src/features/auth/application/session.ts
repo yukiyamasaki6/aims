@@ -20,11 +20,9 @@ import type { IdentityWriter } from "./local-identity";
 
 // サインインの状態の読み取り結果。認証済みのときだけ、利用者のIDを持つ。
 // 分類(SessionStatus)の定義はドメインの1か所だけで、この型は分類にIDを足すだけである。
-export type SessionReading = ReadingOf<SessionStatus>;
-
-type ReadingOf<Status extends SessionStatus> = Status extends "authenticated"
-  ? { readonly status: Status; readonly userId: string }
-  : { readonly status: Status };
+export type SessionReading =
+  | { readonly status: "authenticated"; readonly userId: string }
+  | { readonly status: Exclude<SessionStatus, "authenticated"> };
 
 // サインインの状態を読む。保存先のセッションを確かめ、必要なら認証サービスで更新する。
 // 確かめられないとき(通信失敗、接続を得られない、呼び出しが投げた)はunknownを返す。例外は投げない。
@@ -114,8 +112,7 @@ export function createSession({
     const { promise: expired, resolve } =
       Promise.withResolvers<SignOutResult>();
     const cancel = clock.after(SIGN_OUT_TIMEOUT_MS, () => {
-      const expiry = expireSignOut(flow, mine);
-      if (expiry === null) return;
+      const expiry = expireSignOut(flow);
       flow = expiry.state;
       resolve(resultOf(expiry.result));
     });
@@ -159,16 +156,12 @@ export function createSession({
     go(signInHref(pageNavigation.here()));
   }
 
-  // 記録の利用者と違う利用者のサインインは、今の文書を読み込み直す。
+  // 記録の利用者と違う利用者のサインインは、今の文書を読み込み直す。サインアウトの実行中は読み込み直さない(サインアウトの判定に委ねる)。
   // 読み込み直しの前に、識別情報へ書く。
   // 読み込み直しの指示は、1つの文書で1回にする。認証サービスのクライアント(auth-js)は起動時に`SIGNED_IN`と`INITIAL_SESSION`の両方を通知し、どちらもサインインとして届くためである。
   function reloadFor(userId: string) {
-    const target = leave(
-      flow,
-      pageNavigation.here(),
-      recordUser.isRecordUser(userId),
-    );
-    if (target === null || reloadRequested) return;
+    if (flow.running || recordUser.isRecordUser(userId) || reloadRequested)
+      return;
     identity.write(userId);
     reloadRequested = true;
     pageNavigation.reload();

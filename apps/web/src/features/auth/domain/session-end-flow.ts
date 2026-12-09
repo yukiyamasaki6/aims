@@ -81,13 +81,11 @@ export function endSignOut(
   };
 }
 
-// 開始時の世代(mine)の実行が上限に達したときの打ち切り。実行中で世代が一致するときだけ、実行中を解いて世代を進め、通信エラーの失敗を返す。
-// 一致しない(既に完了した、または別の実行になっている)ときは、状態を変えずnullを返す。
+// 実行中のサインアウトが上限に達したときの打ち切り。実行中を解いて世代を進め(打ち切った実行の続きを無視させる)、通信エラーの失敗を返す。
+// 打ち切りは実行の完了を待つ間だけ呼ぶ(完了したら上限の登録を取り消す)ため、実行中かと世代は確かめない。
 export function expireSignOut(
   flow: SessionEndFlow,
-  mine: number,
-): Step<SessionEndFlow, SignOutVerdict> | null {
-  if (!flow.running || flow.generation !== mine) return null;
+): Step<SessionEndFlow, SignOutVerdict> {
   return {
     state: { running: false, generation: flow.generation + 1 },
     result: { kind: "failed", failure: UNREACHABLE },
@@ -97,11 +95,9 @@ export function expireSignOut(
 // ページ全体を置き換える先を返す(置き換えないときはnull)。状態は変えない。
 // 同じ喪失が重ねて届いても、同じ場所から同じ先を作るので、同じ置き換えになる。
 // サインアウトの実行中は置き換えない(サインアウトの判定に委ねる)。
-// sameUserが真(利用者が替わっていない)なら置き換えない。喪失(利用者の照合を伴わない)は常に置き換える。
 export function leave(
   flow: SessionEndFlow,
   destination: string,
-  sameUser = false,
 ): string | null {
-  return flow.running || sameUser ? null : destination;
+  return flow.running ? null : destination;
 }
