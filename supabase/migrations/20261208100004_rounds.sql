@@ -109,9 +109,7 @@ CREATE TABLE public.shots (
     disabled_at timestamp with time zone,
     shot_number bigint NOT NULL,
     round_id uuid NOT NULL,
-    -- 射手の番号は1〜4に制約され、integerで足りる。
-    -- squawk-ignore prefer-bigint-over-int
-    shooter_number integer NOT NULL,
+    shooter_number bigint NOT NULL,
     CONSTRAINT shots_shooter_number_range CHECK ((shooter_number >= 1) AND (shooter_number <= 4)),
     CONSTRAINT shots_shot_number_check CHECK (shot_number >= 1),
     CONSTRAINT shots_pkey PRIMARY KEY (distance_id, end_number, shot_number),
@@ -197,9 +195,7 @@ CREATE TABLE public.shot_events (
     shot_number bigint NOT NULL,
     set_fields text[],
     round_id uuid NOT NULL,
-    -- 射手の番号は1〜4に制約され、integerで足りる。
-    -- squawk-ignore prefer-bigint-over-int
-    shooter_number integer NOT NULL,
+    shooter_number bigint NOT NULL,
     seq bigint GENERATED ALWAYS AS IDENTITY,
     CONSTRAINT shot_events_shooter_number_range CHECK ((shooter_number >= 1) AND (shooter_number <= 4)),
     CONSTRAINT shot_events_shot_number_check CHECK (shot_number >= 1),
@@ -224,9 +220,7 @@ CREATE TABLE public.round_owners (
     user_id uuid NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    -- 射手の番号は1〜4に制約され、integerで足りる。
-    -- squawk-ignore prefer-bigint-over-int
-    shooter_number integer,
+    shooter_number bigint,
     CONSTRAINT round_owners_shooter_number_range CHECK ((shooter_number >= 1) AND (shooter_number <= 4)),
     CONSTRAINT round_owners_user_not_deleted_user CHECK (user_id IS DISTINCT FROM '00000000-0000-4000-8000-000000000001'::uuid),
     CONSTRAINT round_owners_pkey PRIMARY KEY (round_id, user_id),
@@ -1102,7 +1096,7 @@ declare
   v_score_int bigint;
   v_shooter_value jsonb;
   v_shooter_numeric numeric;
-  v_shooter_number integer;
+  v_shooter_number bigint;
   v_row_found boolean;
   v_applied text[];
   v_event_set_fields text[];
@@ -1130,7 +1124,7 @@ begin
       or (v_shot ->> 'score_str') = '' then
       raise exception 'shot_record_item_invalid' using errcode = 'PT422';
     end if;
-    -- 射手の番号は、型を確かめてから数値にし、範囲と整数性を確かめた値だけをintegerにする。
+    -- 射手の番号は、型を確かめてから数値にし、範囲と整数性を確かめた値だけをbigintにする。
     v_shooter_value := v_shot -> 'shooter_number';
     if v_shooter_value is null or jsonb_typeof(v_shooter_value) <> 'number' then
       raise exception 'shooter_number_invalid' using errcode = 'PT422';
@@ -1178,7 +1172,7 @@ begin
     v_shot_number := (v_shot ->> 'shot_number')::bigint;
     v_score_str := v_shot ->> 'score_str';
     v_score_int := (v_shot ->> 'score_int')::bigint;
-    v_shooter_number := (v_shot ->> 'shooter_number')::numeric::integer;
+    v_shooter_number := (v_shot ->> 'shooter_number')::numeric::bigint;
 
     select d.round_id, d.disabled_at, d.total_ends, d.arrows_per_end, d.target_face_id, r.disabled_at
       into v_round_id, v_distance_disabled_at, v_total_ends, v_arrows_per_end, v_target_face_id, v_round_disabled_at
@@ -1283,7 +1277,7 @@ declare
   v_end bigint;
   v_shot_number bigint;
   v_row_disabled_at timestamptz;
-  v_shooter_number integer;
+  v_shooter_number bigint;
   v_results jsonb := '[]'::jsonb;
   v_uuid_re constant text := '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$';
 begin

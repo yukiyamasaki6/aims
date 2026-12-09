@@ -634,7 +634,7 @@ select results_eq(
     where s.round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4','R5']) a)
       and not exists (select 1 from public.round_owners o where o.round_id = s.round_id and o.shooter_number = s.shooter_number)
     order by r.name, s.shooter_number$$,
-  $$values ('R1'::text, 1), ('R1', 4), ('R5', 1)$$,
+  $$values ('R1'::text, 1::bigint), ('R1', 4), ('R5', 1)$$,
   '利用者が持っていた番号はどの所有者も持たなくなり、その番号の矢は番号を保って残る'
 );
 

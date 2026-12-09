@@ -61,7 +61,7 @@ erDiagram
     round_owners {
         uuid round_id PK, FK "対象ラウンド [PK: (round_id, user_id)] [削除は連鎖]"
         uuid user_id PK, FK "所有者 [利用者の削除は連鎖しない] [CHECK: 削除済みの利用者でない]"
-        integer shooter_number UK "射手の番号 [NULLABLE: null=番号を持たない] [CHECK: 1〜4] [UK: (round_id, shooter_number)]"
+        bigint shooter_number UK "射手の番号 [NULLABLE: null=番号を持たない] [CHECK: 1〜4] [UK: (round_id, shooter_number)]"
         timestamp created_at "作成時刻"
         timestamp updated_at "最終更新時刻"
     }
@@ -102,7 +102,7 @@ erDiagram
         uuid distance_id PK, FK "所属する距離 [PK: (distance_id, end_number, shot_number)] [FK: (round_id, distance_id) → distances、削除は連鎖]"
         bigint end_number PK "距離内で何番目のエンドか [PK: (distance_id, end_number, shot_number)] [1以上、エンド数以下(RPCが判定する)]"
         bigint shot_number PK "エンド内のマスの番号で、その矢の射順 [PK: (distance_id, end_number, shot_number)] [NOT NULL] [CHECK: >= 1] [射数/エンド以下(RPCが判定する)]"
-        integer shooter_number "射手の番号 [NOT NULL] [CHECK: 1〜4]"
+        bigint shooter_number "射手の番号 [NOT NULL] [CHECK: 1〜4]"
         string score_str "点数の文字列表現（例：X, M, 10）"
         bigint score_int "点数の整数表現"
         timestamp disabled_at "論理削除時刻 [NULLABLE: null=有効、値あり=無効]"
@@ -151,7 +151,7 @@ erDiagram
         text_array set_fields "RECORDEDで効いた属性(score、shooter_number) [DB制約でなくRPCが保つ形。RECORDED: 必須、scoreを含む / CLEARED: NULL]"
         bigint end_number "対象のマスのエンド。shots.end_numberと同じ制約。全イベント種別で必須"
         bigint shot_number "対象のマスの番号。shots.shot_numberと同じ制約。全イベント種別で必須"
-        integer shooter_number "射手の番号。全イベント種別で必須。CLEAREDは取り消した矢の射手 [NOT NULL] [CHECK: 1〜4]"
+        bigint shooter_number "射手の番号。全イベント種別で必須。CLEAREDは取り消した矢の射手 [NOT NULL] [CHECK: 1〜4]"
         string score_str "shots.score_strと同じ制約 [DB制約でなくRPCが保つ形。RECORDED: 必須 / CLEARED: NULL]"
         bigint score_int "shots.score_intと同じ制約 [DB制約でなくRPCが保つ形。RECORDED: 必須 / CLEARED: NULL]"
         timestamp created_at "サーバー受領時刻 [DEFAULT: clock_timestamp()]"
@@ -164,7 +164,7 @@ erDiagram
         uuid author_id FK "操作実行ユーザ [NOT NULL] [FK: users、削除は連鎖しない]"
         bigint seq "変更の順 [自動の連番]"
         string type "操作種別 [CHECK: ADDED / NUMBER_CHANGED / LEFT / ACCOUNT_DELETED / ADD_CANCELLED]"
-        integer shooter_number "操作の後の射手の番号 [NULLABLE: null=番号なし] [CHECK: 1〜4]"
+        bigint shooter_number "操作の後の射手の番号 [NULLABLE: null=番号なし] [CHECK: 1〜4]"
         timestamp created_at "サーバー受領時刻 [DEFAULT: clock_timestamp()]"
         timestamp updated_at "最終更新時刻"
     }

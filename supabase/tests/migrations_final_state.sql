@@ -209,7 +209,7 @@ select is(
 
 select is(
   (select pronargdefaults::int from pg_proc
-    where oid = to_regprocedure('public.set_round_owner_number(uuid,uuid,integer)')),
+    where oid = to_regprocedure('public.set_round_owner_number(uuid,uuid,bigint)')),
   0,
   'set_round_owner_numberの引数は既定値を持たない(省略で番号が外れない)'
 );

@@ -12,9 +12,7 @@ CREATE TABLE public.round_owner_events (
     user_id uuid NOT NULL,
     author_id uuid NOT NULL,
     type text NOT NULL,
-    -- 射手の番号は1〜4に制約され、integerで足りる。
-    -- squawk-ignore prefer-bigint-over-int
-    shooter_number integer,
+    shooter_number bigint,
     created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
     updated_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
     seq bigint GENERATED ALWAYS AS IDENTITY,
@@ -197,12 +195,12 @@ GRANT EXECUTE ON FUNCTION public.leave_round(p_round_id uuid) TO authenticated;
 -- 射手の番号の変更。番号がnullなら外す。別の所有者が持つ番号を指定すると、その所有者の番号は外れる。
 -- 引数に既定値は持たせない(省略で番号が外れないようにする)。同じ番号の指定は何もしないため、操作のIDを持たない。
 -- 範囲外の番号は表の制約(round_owners_shooter_number_range)が拒否する。
-CREATE FUNCTION public.set_round_owner_number(p_round_id uuid, p_user_id uuid, p_shooter_number integer) RETURNS jsonb
+CREATE FUNCTION public.set_round_owner_number(p_round_id uuid, p_user_id uuid, p_shooter_number bigint) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
 declare
-  v_current_number integer;
+  v_current_number bigint;
   v_previous_user_id uuid;
   v_round_disabled_at timestamptz;
 begin
@@ -251,8 +249,8 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.set_round_owner_number(p_round_id uuid, p_user_id uuid, p_shooter_number integer) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.set_round_owner_number(p_round_id uuid, p_user_id uuid, p_shooter_number integer) TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.set_round_owner_number(p_round_id uuid, p_user_id uuid, p_shooter_number bigint) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.set_round_owner_number(p_round_id uuid, p_user_id uuid, p_shooter_number bigint) TO authenticated;
 
 CREATE POLICY select_if_readable ON public.round_owner_events FOR SELECT TO authenticated
     USING (
