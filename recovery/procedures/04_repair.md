@@ -134,7 +134,7 @@
 ## 例: 矢のマスの書き戻しSQL
 
 壊れた期間に誤って変わった矢のマスの点数を、壊れる前の値に戻す例を示す。
-修復する行のうち、修復の元にある矢は点数と射手の番号を戻し、修復の元にない矢は消す(5の規則4)。
+修復する行のうち、修復の元にある矢は点数を戻し、修復の元にない矢は消す(5の規則4)。
 事案に合わせて書き替えるのは、修復する行の条件、SQLの1(修復する行、戻す値、アカウント削除ログの適用で修復の元から消えたラウンド)と、3の書き込みである。
 2と4は、修復する行の表を1の`range_tables`に並べれば、そのまま使う。
 この例の壊れた変更(点数を直接変えた誤り)は変更履歴を書いていないため、変更履歴の行は修復する行に入れない。
@@ -249,12 +249,13 @@ $$;
 create temporary table outside_before on commit drop as select * from pg_temp.outside_range();
 
 -- 3. 書き込み(事案に合わせる)
--- 変更と追加: 戻す値にし、変更履歴を足す。操作者は匿名化先の利用者にする。追加の行は updated_at を書かない。
+-- 変更: 戻す値にし、変更履歴を足す。操作者は匿名化先の利用者にする。
+-- 戻す値は書き戻し先にある行だけから作るため、この例に追加の行はない。
 with changed as (
-  insert into public.shots as t (round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int, created_at)
-  select round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int, created_at from source_shots
-  on conflict (distance_id, end_number, shot_number) do update
-  set shooter_number = excluded.shooter_number, score_str = excluded.score_str, score_int = excluded.score_int
+  update public.shots t
+  set score_str = s.score_str, score_int = s.score_int
+  from source_shots s
+  where (t.distance_id, t.end_number, t.shot_number) = (s.distance_id, s.end_number, s.shot_number)
   returning t.*
 )
 insert into public.shot_events (
