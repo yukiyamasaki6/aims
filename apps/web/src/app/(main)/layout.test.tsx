@@ -40,16 +40,11 @@ const supabase = vi.hoisted(() => {
   const listeners: Array<
     (event: string, session: { user: { id: string } } | null) => void
   > = [];
-  const unsubscribe = vi.fn();
   return {
     listeners,
-    unsubscribe,
     signOut: vi.fn(),
     getSession: vi.fn(),
     createBrowserClient: vi.fn(),
-    emit(event: string, session: { user: { id: string } } | null) {
-      for (const listener of listeners) listener(event, session);
-    },
   };
 });
 // 画面のパッケージのパスの読み出しは、アプリの外では得られないため、jsdomの実の場所のパスを返す偽に差し替える。
@@ -76,8 +71,6 @@ vi.mock("./teams/[id]/page", () => ({
   default: () => <p>チームの画面のページ</p>,
 }));
 
-// 常駐の同期と取得の部品は、この入口の関心の外のため、何も描画しない代役に差し替える。
-vi.mock("../op-sync-provider", () => ({ OpSyncProvider: () => null }));
 vi.mock("@supabase/ssr", () => ({
   createBrowserClient: supabase.createBrowserClient.mockImplementation(() => ({
     auth: {
@@ -87,7 +80,6 @@ vi.mock("@supabase/ssr", () => ({
         supabase.listeners.push(listener);
         // 解除すると、実際にこのリスナーへ以降の出来事が届かなくなる(解除後の出来事を観測するため)。
         const unsubscribe = () => {
-          supabase.unsubscribe();
           supabase.listeners.splice(supabase.listeners.indexOf(listener), 1);
         };
         return { data: { subscription: { unsubscribe } } };
@@ -146,9 +138,6 @@ function SessionWrapper({ children }: { children: ReactNode }) {
   );
 }
 
-const replace = vi.fn();
-const assign = vi.fn();
-const reload = vi.fn();
 const IDENTITY_KEY = "aims:local-user-id";
 
 // location.replace・assignだけを差し替える。パス・クエリ・ハッシュは、jsdomの実の場所(履歴)を読む。設定パネルがhistory.pushStateでハッシュを書くため。
@@ -160,9 +149,9 @@ function setLocation(pathname: string, search = "", hash = "") {
       return real.href;
     },
     origin: "http://localhost",
-    replace,
-    assign,
-    reload,
+    replace: vi.fn(),
+    assign: vi.fn(),
+    reload: vi.fn(),
     get pathname() {
       return real.pathname;
     },

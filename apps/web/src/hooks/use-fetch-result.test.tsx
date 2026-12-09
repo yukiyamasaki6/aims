@@ -1,7 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { createFakeRoundProcedures } from "@/features/rounds/ui/round-stores-test-helpers";
-import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import type { FetchResult } from "@/shared/fetching/fetch-result";
 import { useFetchResult } from "./use-fetch-result";
 
@@ -27,9 +26,8 @@ describe("useFetchResult", () => {
       const d = deferred<FetchResult<number>>();
 
       // When
-      const { result } = renderHook(
-        () => useFetchResult(() => d.promise, fake.whenOnline),
-        { wrapper: IntlTestProvider },
+      const { result } = renderHook(() =>
+        useFetchResult(() => d.promise, fake.whenOnline),
       );
       const pending = result.current.view;
       await act(async () => d.resolve({ status: "ok", data: 1 }));
@@ -47,9 +45,8 @@ describe("useFetchResult", () => {
         .fn<() => Promise<FetchResult<number>>>()
         .mockResolvedValueOnce({ status: "offline" })
         .mockResolvedValueOnce({ status: "ok", data: 2 });
-      const { result } = renderHook(
-        () => useFetchResult(fetcher, fake.whenOnline),
-        { wrapper: IntlTestProvider },
+      const { result } = renderHook(() =>
+        useFetchResult(fetcher, fake.whenOnline),
       );
       await waitFor(() => expect(result.current.view.status).toBe("offline"));
 
@@ -72,9 +69,8 @@ describe("useFetchResult", () => {
         .fn<() => Promise<FetchResult<number>>>()
         .mockResolvedValueOnce({ status: "offline" })
         .mockResolvedValueOnce({ status: "ok", data: 2 });
-      const { result } = renderHook(
-        () => useFetchResult(fetcher, fake.whenOnline),
-        { wrapper: IntlTestProvider },
+      const { result } = renderHook(() =>
+        useFetchResult(fetcher, fake.whenOnline),
       );
       await waitFor(() => expect(result.current.view.status).toBe("offline"));
 
@@ -99,9 +95,8 @@ describe("useFetchResult", () => {
         .fn<() => Promise<FetchResult<number>>>()
         .mockResolvedValueOnce({ status: "ok", data: 1 })
         .mockReturnValueOnce(d.promise);
-      const { result } = renderHook(
-        () => useFetchResult(fetcher, fake.whenOnline),
-        { wrapper: IntlTestProvider },
+      const { result } = renderHook(() =>
+        useFetchResult(fetcher, fake.whenOnline),
       );
       await waitFor(() =>
         expect(result.current.view).toEqual({ status: "ok", data: 1 }),
@@ -129,9 +124,8 @@ describe("useFetchResult", () => {
           .fn<() => Promise<FetchResult<number>>>()
           .mockResolvedValueOnce({ status: "ok", data: 1 })
           .mockResolvedValueOnce(failure);
-        const { result } = renderHook(
-          () => useFetchResult(fetcher, fake.whenOnline),
-          { wrapper: IntlTestProvider },
+        const { result } = renderHook(() =>
+          useFetchResult(fetcher, fake.whenOnline),
         );
         await waitFor(() => expect(result.current.view.status).toBe("ok"));
 
@@ -154,9 +148,8 @@ describe("useFetchResult", () => {
         .mockResolvedValueOnce({ status: "ok", data: 1 })
         .mockReturnValueOnce(first.promise)
         .mockReturnValueOnce(second.promise);
-      const { result } = renderHook(
-        () => useFetchResult(fetcher, fake.whenOnline),
-        { wrapper: IntlTestProvider },
+      const { result } = renderHook(() =>
+        useFetchResult(fetcher, fake.whenOnline),
       );
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
       act(() => result.current.reload());
@@ -181,9 +174,8 @@ describe("useFetchResult", () => {
         .fn<() => Promise<FetchResult<number>>>()
         .mockResolvedValueOnce({ status: "offline" })
         .mockReturnValueOnce(d.promise);
-      const { result } = renderHook(
-        () => useFetchResult(fetcher, fake.whenOnline),
-        { wrapper: IntlTestProvider },
+      const { result } = renderHook(() =>
+        useFetchResult(fetcher, fake.whenOnline),
       );
       await waitFor(() => expect(result.current.view.status).toBe("offline"));
 
@@ -212,9 +204,8 @@ describe("useFetchResult", () => {
           return { status: "offline" };
         })
         .mockResolvedValueOnce({ status: "ok", data: 3 });
-      const { result } = renderHook(
-        () => useFetchResult(fetcher, fake.whenOnline),
-        { wrapper: IntlTestProvider },
+      const { result } = renderHook(() =>
+        useFetchResult(fetcher, fake.whenOnline),
       );
       await waitFor(() => expect(result.current.view.status).toBe("offline"));
       act(() => fake.returnOnline());
@@ -243,9 +234,8 @@ describe("useFetchResult", () => {
         .mockResolvedValueOnce({ status: "ok", data: 4 });
 
       // When
-      const { result } = renderHook(
-        () => useFetchResult(fetcher, fake.whenOnline),
-        { wrapper: IntlTestProvider },
+      const { result } = renderHook(() =>
+        useFetchResult(fetcher, fake.whenOnline),
       );
 
       // Then
@@ -264,9 +254,8 @@ describe("useFetchResult", () => {
         .fn<() => Promise<FetchResult<number>>>()
         .mockResolvedValueOnce({ status: "offline" })
         .mockReturnValueOnce(d.promise);
-      const { result } = renderHook(
-        () => useFetchResult(fetcher, fake.whenOnline),
-        { wrapper: IntlTestProvider },
+      const { result } = renderHook(() =>
+        useFetchResult(fetcher, fake.whenOnline),
       );
       await waitFor(() => expect(result.current.view.status).toBe("offline"));
       act(() => result.current.retry());
@@ -294,9 +283,8 @@ describe("useFetchResult", () => {
         const fetcher = vi.fn(
           async (): Promise<FetchResult<number>> => settled,
         );
-        const { result } = renderHook(
-          () => useFetchResult(fetcher, fake.whenOnline),
-          { wrapper: IntlTestProvider },
+        const { result } = renderHook(() =>
+          useFetchResult(fetcher, fake.whenOnline),
         );
         await waitFor(() => expect(result.current.view.status).toBe(status));
 
@@ -316,9 +304,7 @@ describe("useFetchResult", () => {
       fake.goOffline();
       const d = deferred<FetchResult<number>>();
       const fetcher = vi.fn(() => d.promise);
-      renderHook(() => useFetchResult(fetcher, fake.whenOnline), {
-        wrapper: IntlTestProvider,
-      });
+      renderHook(() => useFetchResult(fetcher, fake.whenOnline), {});
 
       // When
       act(() => fake.returnOnline());
@@ -338,9 +324,8 @@ describe("useFetchResult", () => {
       const fetcher = vi.fn(
         async (): Promise<FetchResult<number>> => ({ status: "offline" }),
       );
-      const { result, rerender } = renderHook(
-        () => useFetchResult(fetcher, fake.whenOnline),
-        { wrapper: IntlTestProvider },
+      const { result, rerender } = renderHook(() =>
+        useFetchResult(fetcher, fake.whenOnline),
       );
       await waitFor(() => expect(result.current.view.status).toBe("offline"));
       const subscribed = fake.whenOnline.mock.calls.length;
@@ -362,9 +347,8 @@ describe("useFetchResult", () => {
       const fetcher = vi
         .fn<() => Promise<FetchResult<number>>>()
         .mockResolvedValue({ status: "offline" });
-      const { result, unmount } = renderHook(
-        () => useFetchResult(fetcher, fake.whenOnline),
-        { wrapper: IntlTestProvider },
+      const { result, unmount } = renderHook(() =>
+        useFetchResult(fetcher, fake.whenOnline),
       );
       await waitFor(() => expect(result.current.view.status).toBe("offline"));
       unmount();
@@ -385,9 +369,8 @@ describe("useFetchResult", () => {
       });
 
       // When
-      const { result } = renderHook(
-        () => useFetchResult(fetcher, fake.whenOnline),
-        { wrapper: IntlTestProvider },
+      const { result } = renderHook(() =>
+        useFetchResult(fetcher, fake.whenOnline),
       );
 
       // Then

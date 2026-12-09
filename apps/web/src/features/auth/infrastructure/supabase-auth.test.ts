@@ -769,7 +769,7 @@ function readSessionOf(
 
 describe("サインインの状態の読み取り(readSession)", () => {
   describe("保存先を読む場合", () => {
-    it("セッションがあれば、エラーの有無にかかわらず認証済みとしてセッションを返す", async () => {
+    it("セッションがあれば、エラーの有無にかかわらず認証済みと利用者のIDを返す", async () => {
       // Given
       const plain = createSupabase({ getSession: [withSession()] });
       const errored = createSupabase({
@@ -808,7 +808,7 @@ describe("サインインの状態の読み取り(readSession)", () => {
       expect(auth.signOut).not.toHaveBeenCalled();
     });
 
-    it("通信失敗は、ステータスにかかわらず不明としてエラーを保持して返す", async () => {
+    it("通信失敗は、ステータスにかかわらず、保存先を消さずに不明を返す", async () => {
       // Given
       const networkError = new AuthRetryableFetchError("fetch failed", 0);
       const serverError = new AuthRetryableFetchError("unavailable", 503);

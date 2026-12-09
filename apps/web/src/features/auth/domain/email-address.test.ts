@@ -12,7 +12,7 @@ describe("validateEmail", () => {
     expect(result).toBeUndefined();
   });
 
-  it("空は入力を促す文言を返す", () => {
+  it("空は未入力(required)を返す", () => {
     // Given
 
     // When
@@ -28,7 +28,7 @@ describe("validateEmail", () => {
     ["ローカル部が空の", "@example.com"],
     ["空白を含む", "us er@example.com"],
     ["@が2つある", "a@b@example.com"],
-  ])("%s場合は形式の文言を返す", (_name, email) => {
+  ])("%s場合は形式の誤り(invalidFormat)を返す", (_name, email) => {
     // Given
 
     // When

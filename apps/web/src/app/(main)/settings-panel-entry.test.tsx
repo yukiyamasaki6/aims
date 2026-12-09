@@ -1,16 +1,10 @@
-import { type ReactNode, useState } from "react";
-import { createSession } from "@/features/auth/application/session";
-import { createBrowserIdentityStore } from "@/features/auth/infrastructure/browser-identity-store";
-import { createSupabaseAuth } from "@/features/auth/infrastructure/supabase-auth";
-import { SessionProvider } from "@/features/auth/ui/session-context";
-import { createBrowserClock } from "@/lib/clock/infrastructure/browser-clock";
-import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
-import { createBrowserPageNavigation } from "@/lib/page-navigation/infrastructure/browser-page-navigation";
-import { createClient } from "@/lib/supabase/infrastructure/client";
-
-import "fake-indexeddb/auto";
 import { act, render, screen } from "@testing-library/react";
-import { forwardRef, useImperativeHandle } from "react";
+import {
+  forwardRef,
+  type ReactNode,
+  useImperativeHandle,
+  useState,
+} from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeAccountSummaryStore } from "@/features/auth/application/account-summary-store-test-helpers";
@@ -21,15 +15,23 @@ import {
   createFakeEmailIdentityPreparation,
   createFakeLinkGoogleAuthenticator,
 } from "@/features/auth/application/link-google-test-helpers";
+import { createSession } from "@/features/auth/application/session";
 import { createBrowserAccountSummaryStore } from "@/features/auth/infrastructure/browser-account-summary-store";
+import { createBrowserIdentityStore } from "@/features/auth/infrastructure/browser-identity-store";
+import { createSupabaseAuth } from "@/features/auth/infrastructure/supabase-auth";
 import {
   type AccountProcedures,
   AccountProceduresProvider,
 } from "@/features/auth/ui/account-procedures-context";
+import { SessionProvider } from "@/features/auth/ui/session-context";
 import type { SettingsView } from "@/features/settings/domain/settings-location";
 import type { SettingsRoute } from "@/features/settings/ui/use-settings-route";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
+import { createBrowserClock } from "@/lib/clock/infrastructure/browser-clock";
+import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
+import { createBrowserPageNavigation } from "@/lib/page-navigation/infrastructure/browser-page-navigation";
+import { createClient } from "@/lib/supabase/infrastructure/client";
 import {
   type FakeViewport,
   installFakeViewport,
@@ -46,22 +48,15 @@ const supabase = vi.hoisted(() => {
   const listeners: Array<
     (event: string, session: { user: { id: string } } | null) => void
   > = [];
-  const unsubscribe = vi.fn();
   return {
     listeners,
-    unsubscribe,
     signOut: vi.fn(),
     getSession: vi.fn(),
     updateUser: vi.fn(),
     verifyOtp: vi.fn(),
     createBrowserClient: vi.fn(),
-    emit(event: string, session: { user: { id: string } } | null) {
-      for (const listener of listeners) listener(event, session);
-    },
   };
 });
-// 常駐の同期と取得の部品は、この入口の関心の外のため、何も描画しない代役に差し替える。
-vi.mock("../op-sync-provider", () => ({ OpSyncProvider: () => null }));
 vi.mock("@supabase/ssr", () => ({
   createBrowserClient: supabase.createBrowserClient.mockImplementation(() => ({
     auth: {
@@ -73,7 +68,6 @@ vi.mock("@supabase/ssr", () => ({
         supabase.listeners.push(listener);
         // 解除すると、実際にこのリスナーへ以降の出来事が届かなくなる(解除後の出来事を観測するため)。
         const unsubscribe = () => {
-          supabase.unsubscribe();
           supabase.listeners.splice(supabase.listeners.indexOf(listener), 1);
         };
         return { data: { subscription: { unsubscribe } } };
@@ -100,18 +94,9 @@ vi.mock("@/content/notice/notices", () => ({
   ],
 }));
 
-// セキュリティチェックは外部のウィジェットのため、トークンを発行できる代役に差し替える。
-const widget = vi.hoisted(() => ({
-  onVerify: undefined as ((token: string | null) => void) | undefined,
-  siteKey: undefined as string | undefined,
-}));
+// セキュリティチェックは外部のウィジェットのため、何も描画しない代役に差し替える。
 vi.mock("@/features/auth/ui/turnstile", () => ({
-  Turnstile: forwardRef<
-    unknown,
-    { siteKey: string; onVerify: (token: string | null) => void }
-  >(function TurnstileStub({ siteKey, onVerify }, ref) {
-    widget.onVerify = onVerify;
-    widget.siteKey = siteKey;
+  Turnstile: forwardRef(function TurnstileStub(_props, ref) {
     useImperativeHandle(ref, () => ({ reset: () => {} }));
     return null;
   }),
@@ -136,8 +121,6 @@ function SessionWrapper({ children }: { children: ReactNode }) {
   );
 }
 
-const replace = vi.fn();
-const assign = vi.fn();
 const IDENTITY_KEY = "aims:local-user-id";
 const SUMMARY_KEY = "aims:account-summary";
 
@@ -150,8 +133,8 @@ function setLocation(pathname: string, search = "", hash = "") {
       return real.href;
     },
     origin: "http://localhost",
-    replace,
-    assign,
+    replace: vi.fn(),
+    assign: vi.fn(),
     get pathname() {
       return real.pathname;
     },
@@ -231,8 +214,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   viewport = installFakeViewport();
   supabase.listeners.length = 0;
-  widget.onVerify = undefined;
-  widget.siteKey = undefined;
   localStorage.clear();
   localStorage.setItem(IDENTITY_KEY, "user-1");
   supabase.getSession.mockResolvedValue({

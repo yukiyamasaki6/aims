@@ -327,7 +327,7 @@ describe("SignInFormのメールのコード", () => {
       code: "123456",
     });
   });
-  it("チェック待ちの送付は押下時のメールを保持する", async () => {
+  it("チェックの完了を待った送付は、届いたトークンと入力したメールで送る", async () => {
     // Given
     const h = setup();
     h.render();

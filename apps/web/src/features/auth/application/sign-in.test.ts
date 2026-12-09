@@ -57,7 +57,7 @@ describe("ログインの入口", () => {
 });
 
 describe("サインインの手続き", () => {
-  it("送付先を確認しOTPのセッションで完了する", async () => {
+  it("コードを送付して確認すると、遷移元へ移り、確認の実行中のままにする", async () => {
     // Given
     const h = setup();
     await h.procedure.sendCode({ email }, h.view);
