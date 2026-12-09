@@ -23,22 +23,20 @@ function setup() {
   return { fake, wrapper };
 }
 
-const loaded: LocalRoundsList = {
-  inProgress: [
-    {
-      id: "r1",
-      name: roundsText("homeEmpty"),
-      roundDate: "2026-09-15",
-      format: "outdoor",
-      bowType: "recurve",
-      total: 3,
-      distances: [{ distance: 70, isMarked: true, total: 3 }],
-      owned: true,
-      deletable: true,
-      ownerNames: [],
-    },
-  ],
-};
+const loaded: LocalRoundsList = [
+  {
+    id: "r1",
+    name: roundsText("homeEmpty"),
+    roundDate: "2026-09-15",
+    format: "outdoor",
+    bowType: "recurve",
+    total: 3,
+    distances: [{ distance: 70, isMarked: true, total: 3 }],
+    owned: true,
+    deletable: true,
+    ownerNames: [],
+  },
+];
 
 describe("useLocalRoundsList", () => {
   it("読み込みの前はnullを返し、窓口が値を持つと再描画して返す", () => {

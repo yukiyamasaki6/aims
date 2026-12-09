@@ -190,7 +190,7 @@ beforeEach(() => {
   );
   installExport();
   fakeWindow = createFakeRoundWindow();
-  fakeWindow.setLocal({ inProgress: [] });
+  fakeWindow.setLocal([]);
   followReplaceState();
   installFakeIntersectionObserver();
   downloads = installDownloadCapture();
@@ -660,9 +660,7 @@ describe("点数一覧のCSV出力", () => {
   describe("対象", () => {
     it("端末の入力中や一覧の削除済みのラウンドも除かず、サーバーが返したラウンドを保存する", async () => {
       // Given
-      fakeWindow.setLocal({
-        inProgress: [roundListItem({ id: MORNING.roundId })],
-      });
+      fakeWindow.setLocal([roundListItem({ id: MORNING.roundId })]);
       fakeProcedures.historyLoading.loadList.mockResolvedValue(
         listPage("round", { deleted: new Set([EVENING.roundId]) }),
       );

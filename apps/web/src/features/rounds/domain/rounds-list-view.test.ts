@@ -46,13 +46,11 @@ const ids = (rounds: HistoryListItem[] | null | undefined) =>
 describe("homeView", () => {
   it("端末の入力中のラウンドを実施日の新しい順に返す", () => {
     // Given
-    const local: LocalRoundsList = {
-      inProgress: [
-        item("old", "2026-09-01"),
-        item("new", "2026-09-20"),
-        item("mid", "2026-09-10"),
-      ],
-    };
+    const local: LocalRoundsList = [
+      item("old", "2026-09-01"),
+      item("new", "2026-09-20"),
+      item("mid", "2026-09-10"),
+    ];
 
     // When
     const result = homeView(local, new Set());
@@ -63,9 +61,7 @@ describe("homeView", () => {
 
   it("この画面で削除したラウンドを除く", () => {
     // Given
-    const local: LocalRoundsList = {
-      inProgress: [item("a"), item("b")],
-    };
+    const local: LocalRoundsList = [item("a"), item("b")];
 
     // When
     const result = homeView(local, new Set(["a"]));
@@ -76,7 +72,7 @@ describe("homeView", () => {
 
   it("入力中が0件なら空の配列を返す", () => {
     // Given
-    const local: LocalRoundsList = { inProgress: [] };
+    const local: LocalRoundsList = [];
 
     // When
     const result = homeView(local, new Set());
@@ -108,7 +104,7 @@ describe("historyView", () => {
       ...overrides,
     },
   });
-  const empty: LocalRoundsList = { inProgress: [] };
+  const empty: LocalRoundsList = [];
 
   it("取得が成功したら、サーバーが返した並びのまま返し、取得の状態は返さない", () => {
     // Given
@@ -134,7 +130,7 @@ describe("historyView", () => {
 
   it("端末の入力中のIDと同じラウンドを除く", () => {
     // Given
-    const local: LocalRoundsList = { inProgress: [item("p1")] };
+    const local: LocalRoundsList = [item("p1")];
 
     // When
     const view = historyView(
@@ -195,7 +191,7 @@ describe("historyView", () => {
       distanceItem("d-5", "r-keep"),
       distanceItem("d-6", "p1"),
     ];
-    const local: LocalRoundsList = { inProgress: [item("p1")] };
+    const local: LocalRoundsList = [item("p1")];
 
     // When
     const view = historyView(
@@ -211,7 +207,7 @@ describe("historyView", () => {
 
   it("距離単位で、除いた結果が0件でも続きがあれば、0件の配列と続きの有無を返す", () => {
     // Given
-    const local: LocalRoundsList = { inProgress: [item("p1")] };
+    const local: LocalRoundsList = [item("p1")];
 
     // When
     const view = historyView(
@@ -227,7 +223,7 @@ describe("historyView", () => {
 
   it("除いた結果が0件でも、続きがあれば0件の配列と続きの有無を返す(空とは区別できる)", () => {
     // Given
-    const local: LocalRoundsList = { inProgress: [item("p1")] };
+    const local: LocalRoundsList = [item("p1")];
 
     // When
     const view = historyView(
@@ -297,7 +293,7 @@ describe("historyView", () => {
     "取得が%sなら、ラウンドを出さず取得の状態だけを返す",
     (_name, fetchView) => {
       // Given
-      const local: LocalRoundsList = { inProgress: [item("p1")] };
+      const local: LocalRoundsList = [item("p1")];
 
       // When
       const view = historyView(

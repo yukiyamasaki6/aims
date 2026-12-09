@@ -51,20 +51,13 @@ export function RoundsHome() {
         </main>
       </div>
 
-      <NewRoundLink hydrated={hydrated} />
+      <FloatingActionLink
+        href={NEW_ROUND_PATH}
+        data-hydrated={hydrated}
+        data-testid="new-round-fab"
+      >
+        {t("newRoundLabel")}
+      </FloatingActionLink>
     </ScreenFrame>
-  );
-}
-
-function NewRoundLink({ hydrated }: { hydrated: boolean }) {
-  const t = useTranslations("rounds");
-  return (
-    <FloatingActionLink
-      href={NEW_ROUND_PATH}
-      data-hydrated={hydrated}
-      data-testid="new-round-fab"
-    >
-      {t("newRoundLabel")}
-    </FloatingActionLink>
   );
 }

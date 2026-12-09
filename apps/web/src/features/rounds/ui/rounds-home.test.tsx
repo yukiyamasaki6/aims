@@ -55,14 +55,14 @@ afterEach(() => {
 beforeEach(() => {
   procedures = createFakeRoundProcedures();
   fakeWindow = createFakeRoundWindow();
-  fakeWindow.setLocal({ inProgress: [] });
+  fakeWindow.setLocal([]);
 });
 
 describe("RoundsHome", () => {
   describe("入力中のラウンドの表示", () => {
     it("端末の入力中のラウンドを実施日の新しい順にカードで表示し、ラウンドの開始ボタンも表示する", () => {
       // Given
-      fakeWindow.setLocal({ inProgress });
+      fakeWindow.setLocal(inProgress);
 
       // When
       renderHome();
@@ -79,7 +79,7 @@ describe("RoundsHome", () => {
 
     it("入力中が0件なら、入力中のラウンドがないことを示し、ラウンドの開始ボタンは表示する", () => {
       // Given
-      fakeWindow.setLocal({ inProgress: [] });
+      fakeWindow.setLocal([]);
 
       // When
       renderHome();
@@ -113,7 +113,7 @@ describe("RoundsHome", () => {
   describe("ラウンドの削除", () => {
     it("確認すると、そのラウンドを削除し、ダイアログがすぐ閉じ、カードから取り除く", async () => {
       // Given
-      fakeWindow.setLocal({ inProgress });
+      fakeWindow.setLocal(inProgress);
       const user = userEvent.setup();
       renderHome();
       await openDeleteDialog(user, "午前練習");
@@ -139,7 +139,7 @@ describe("RoundsHome", () => {
 
     it("最後の1件を削除すると、入力中のラウンドがないことを示す", async () => {
       // Given
-      fakeWindow.setLocal({ inProgress: [inProgress[0]] });
+      fakeWindow.setLocal([inProgress[0]]);
       const user = userEvent.setup();
       renderHome();
       await openDeleteDialog(user, "午前練習");
@@ -155,16 +155,14 @@ describe("RoundsHome", () => {
 
     it("名前の無いラウンドの削除確認は、名前を引用しない", async () => {
       // Given
-      fakeWindow.setLocal({
-        inProgress: [
-          roundListItem({
-            id: "round-9",
-            name: "",
-            roundDate: "2026-09-17",
-            total: 100,
-          }),
-        ],
-      });
+      fakeWindow.setLocal([
+        roundListItem({
+          id: "round-9",
+          name: "",
+          roundDate: "2026-09-17",
+          total: 100,
+        }),
+      ]);
       const user = userEvent.setup();
       renderHome();
 
@@ -179,7 +177,7 @@ describe("RoundsHome", () => {
 
     it("キャンセルすると削除確認を閉じ、削除せず、カードに残す", async () => {
       // Given
-      fakeWindow.setLocal({ inProgress });
+      fakeWindow.setLocal(inProgress);
       const user = userEvent.setup();
       renderHome();
       await openDeleteDialog(user, "午前練習");
@@ -214,7 +212,7 @@ describe("RoundsHome", () => {
 
     async function setup(roundName: string) {
       const user = userEvent.setup();
-      fakeWindow.setLocal({ inProgress: shared });
+      fakeWindow.setLocal(shared);
       renderHome();
       await openLeaveDialog(user, roundName);
       return user;

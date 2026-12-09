@@ -26,21 +26,19 @@ export function useDistanceParts() {
   };
 }
 
-// 距離のまとまり。上の段にMarked/Unmarked、下の段に距離。
+// 距離単位のカードの距離のまとまり。上の段にMarked/Unmarked、下の段に距離を、右に揃えて置く。
 export function DistanceLabel({
   mark,
   distance,
-  alignClassName,
-  markClassName = cardLayout.markText,
 }: {
   mark: string;
   distance: string;
-  alignClassName: string;
-  markClassName?: string;
 }) {
   return (
-    <span className={`flex flex-col gap-0.5 ${alignClassName}`}>
-      {mark !== "" && <span className={markClassName}>{mark}</span>}
+    <span className="flex flex-col items-end gap-0.5">
+      {mark !== "" && (
+        <span className={cardLayout.distanceMarkText}>{mark}</span>
+      )}
       <span>{distance}</span>
     </span>
   );

@@ -46,7 +46,7 @@ describe("watchLocalList / localList", () => {
     // Then
     expect(before).toBeNull();
     expect(loading).toBeNull();
-    expect(roundWindow.localList()?.inProgress).toEqual([
+    expect(roundWindow.localList()).toEqual([
       {
         id: "round-1",
         name: "端末",
@@ -78,11 +78,11 @@ describe("watchLocalList / localList", () => {
     await flush();
 
     // Then
-    expect(first).toEqual({ inProgress: [] });
+    expect(first).toEqual([]);
     expect(
       roundWindow
         .localList()
-        ?.inProgress.map((item) => item.name)
+        ?.map((item) => item.name)
         .sort(),
     ).toEqual(["A", "B"]);
     expect(listener).toHaveBeenCalledTimes(2);
@@ -129,7 +129,7 @@ describe("watchLocalList / localList", () => {
     expect(listener).not.toHaveBeenCalled();
     expect(afterStop).toBeNull();
     expect(resubscribed).toBeNull();
-    expect(roundWindow.localList()?.inProgress).toHaveLength(1);
+    expect(roundWindow.localList()).toHaveLength(1);
     again();
   });
 

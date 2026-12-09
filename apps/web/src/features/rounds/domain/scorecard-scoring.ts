@@ -16,7 +16,7 @@ export type ScoringTargetFace = {
 };
 
 // テンキーの1キー分の得点と配色。
-export type ScoreKey = {
+type ScoreKey = {
   scoreStr: string;
   scoreInt: number;
   color: string;
@@ -32,7 +32,7 @@ type TopScoreSummary = {
 };
 
 // 合計点、入力済みの矢1本あたりの平均点と、集計できる場合の最高点数などの本数。
-export type ScoreSummary = {
+type ScoreSummary = {
   total: number;
   average: number | null;
   topScores: TopScoreSummary | null;

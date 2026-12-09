@@ -86,7 +86,7 @@ describe("localRoundsList", () => {
     ]);
 
     // When
-    const { inProgress } = localRoundsList(snapshots);
+    const inProgress = localRoundsList(snapshots);
 
     // Then
     expect(inProgress).toEqual([
@@ -136,7 +136,7 @@ describe("localRoundsList", () => {
     ]);
 
     // When
-    const { inProgress } = localRoundsList(snapshots);
+    const inProgress = localRoundsList(snapshots);
 
     // Then
     expect(inProgress.map((item) => item.id)).toEqual(["r-owned"]);
@@ -164,7 +164,7 @@ describe("localRoundsList", () => {
       ]);
 
       // When
-      const { inProgress } = localRoundsList(snapshots);
+      const inProgress = localRoundsList(snapshots);
 
       // Then
       expect(inProgress.map((item) => item.deletable)).toEqual([deletable]);
@@ -195,7 +195,7 @@ describe("localRoundsList", () => {
     ]);
 
     // When
-    const { inProgress } = localRoundsList(snapshots);
+    const inProgress = localRoundsList(snapshots);
 
     // Then
     expect(inProgress).toEqual([
@@ -263,7 +263,7 @@ describe("localRoundsList: 距離ごとの小計", () => {
     ]);
 
     // When
-    const { inProgress } = localRoundsList(snapshots);
+    const inProgress = localRoundsList(snapshots);
 
     // Then
     expect(inProgress[0]?.distances).toEqual([
@@ -292,7 +292,7 @@ describe("localRoundsList: 距離ごとの小計", () => {
     ]);
 
     // When
-    const { inProgress } = localRoundsList(snapshots);
+    const inProgress = localRoundsList(snapshots);
 
     // Then
     expect(inProgress[0]?.distances).toEqual([
@@ -327,7 +327,7 @@ describe("localRoundsList: 的に無い点数", () => {
     ]);
 
     // When
-    const { inProgress } = localRoundsList(snapshots);
+    const inProgress = localRoundsList(snapshots);
 
     // Then
     expect(inProgress).toEqual([

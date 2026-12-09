@@ -303,7 +303,7 @@ beforeEach(() => {
   // offlineの結果が返る状況は通信が切れている(切れていないと、すぐ再取得する)。
   procedures.goOffline();
   fakeWindow = createFakeRoundWindow();
-  fakeWindow.setLocal({ inProgress: [] });
+  fakeWindow.setLocal([]);
   followReplaceState();
   // jsdomには交差の判定が無いため、偽物で末尾が近づいたことを起こす。
   intersection = installFakeIntersectionObserver();
@@ -407,7 +407,7 @@ describe("RoundsHistory", () => {
 
     it("端末の入力中のラウンドと同じIDのラウンドは表示しない", async () => {
       // Given
-      fakeWindow.setLocal({ inProgress: [completed[0]] });
+      fakeWindow.setLocal([completed[0]]);
       fetchResolves(completed);
 
       // When
@@ -1262,7 +1262,7 @@ describe("RoundsHistory", () => {
 
     it("端末の入力中と削除済みのラウンドに属する距離は表示しない", async () => {
       // Given
-      fakeWindow.setLocal({ inProgress: [completed[1]] });
+      fakeWindow.setLocal([completed[1]]);
       remember({ unit: "distance" });
       fetchResolves(distances, { deleted: new Set(["round-1"]) });
 
@@ -1313,7 +1313,7 @@ describe("RoundsHistory", () => {
 
     it("端末で除いて表示が0件になっても、続きがあれば空の文言を出さない", async () => {
       // Given
-      fakeWindow.setLocal({ inProgress: [completed[0]] });
+      fakeWindow.setLocal([completed[0]]);
       fetchResolves([completed[0]], { after: { v1: 1 } });
 
       // When

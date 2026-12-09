@@ -103,9 +103,7 @@ export function roundIdOfItem(item: HistoryListItem): string {
 }
 
 // 端末の記録だけから求めた、入力中のラウンド。削除済みのラウンドは入らない。
-export type LocalRoundsList = {
-  inProgress: RoundListItem[];
-};
+export type LocalRoundsList = RoundListItem[];
 
 // 1ページの材料。items はサーバーが返した順(端末の列は重ねていない。入力中も含む)、after は続きの位置(続きが無ければnull)。
 export type RoundsPage = {
@@ -221,5 +219,5 @@ export function localRoundsList(
       ownerNames: [],
     });
   }
-  return { inProgress };
+  return inProgress;
 }

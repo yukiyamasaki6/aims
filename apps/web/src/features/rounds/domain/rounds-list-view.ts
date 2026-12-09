@@ -20,9 +20,7 @@ export function homeView(
   removed: ReadonlySet<string>,
 ): RoundListItem[] | null {
   if (local === null) return null;
-  return byRoundDateDesc(
-    local.inProgress.filter((round) => !removed.has(round.id)),
-  );
+  return byRoundDateDesc(local.filter((round) => !removed.has(round.id)));
 }
 
 export type HistoryView =
@@ -47,7 +45,7 @@ export function historyView(
   if (local === null || input === null) {
     return { rounds: null, hasMore: false, rest: { status: "loading" } };
   }
-  const inProgress = new Set(local.inProgress.map((round) => round.id));
+  const inProgress = new Set(local.map((round) => round.id));
   const { deleted } = view.data;
   const rounds = view.data.items.filter((item) => {
     const roundId = roundIdOfItem(item);

@@ -349,11 +349,7 @@ function DistanceCardItem({
                   paddingInline: widthPx.cellPadding,
                 }}
               >
-                <DistanceLabel
-                  {...distanceParts(item, item.format)}
-                  alignClassName="items-end"
-                  markClassName={cardLayout.distanceMarkText}
-                />
+                <DistanceLabel {...distanceParts(item, item.format)} />
               </span>
               <Divider />
             </span>
