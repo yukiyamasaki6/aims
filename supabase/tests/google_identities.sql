@@ -84,7 +84,7 @@ begin
     perform public.ensure_email_identity();
     v_result := 'ok';
   exception when others then
-    v_result := 'error:' || sqlstate;
+    v_result := 'error:' || sqlstate || case when sqlerrm ~ '^[a-z0-9_]+$' then ' ' || sqlerrm else '' end;
   end;
   reset role;
   insert into ensure_actual values (p_label, v_result, pg_temp.snapshot() is distinct from v_before);
@@ -110,11 +110,11 @@ insert into ensure_expected values
   ('Googleだけの確認済みの利用者', 'ok', true),
   ('もう一度呼ぶ(冪等)', 'ok', false),
   ('すでにメールの手段がある', 'ok', false),
-  ('メールアドレスが空', 'error:PT403', false),
-  ('未確認', 'error:PT403', false),
-  ('削除済みの利用者のID', 'error:PT403', false),
+  ('メールアドレスが空', 'error:PT403 ensure_email_identity_forbidden', false),
+  ('未確認', 'error:PT403 ensure_email_identity_forbidden', false),
+  ('削除済みの利用者のID', 'error:PT403 ensure_email_identity_forbidden', false),
   ('anonロール', 'error:42501', false),
-  ('認証されていない', 'error:PT403', false);
+  ('認証されていない', 'error:PT403 ensure_email_identity_forbidden', false);
 
 select is_empty(
   $$select coalesce(a.label, e.label) as label, a.result, a.changed, e.result as expected_result, e.changed as expected_changed
@@ -178,7 +178,7 @@ begin
     execute p_sql;
     v_result := 'ok';
   exception when others then
-    v_result := 'error:' || sqlerrm;
+    v_result := 'error:' || sqlstate || ' ' || sqlerrm;
   end;
   insert into trigger_actual values (p_label, v_result, pg_temp.snapshot() is distinct from v_before);
 end;
@@ -201,8 +201,8 @@ select pg_temp.run_op('メール変更の完了の更新',
 
 create temp table trigger_expected(label text primary key, result text, changed boolean);
 insert into trigger_expected values
-  ('確認済みのアカウントを残したままメールの手段を削除する', 'error:email_identity_required', false),
-  ('メール+Googleの利用者のメールの手段を削除する', 'error:email_identity_required', false),
+  ('確認済みのアカウントを残したままメールの手段を削除する', 'error:23514 email_identity_required', false),
+  ('メール+Googleの利用者のメールの手段を削除する', 'error:23514 email_identity_required', false),
   ('未確認の利用者のメールの手段を削除する', 'ok', true),
   ('Googleの手段を削除する', 'ok', true),
   ('Googleだけの利用者のGoogleの手段を削除する', 'ok', true),

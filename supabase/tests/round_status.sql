@@ -1,12 +1,11 @@
 -- ラウンドの状態（rounds.status）を、update_roundの差分のキー`status`で変える振る舞いのうち、rpc_matrix.sqlの表に現れないものを確認する。
 --   - create_roundで作ったラウンドの初期状態と、CREATEDのイベントのstatus列
 --   - statusの変更のイベントの中身と、他の項目だけの変更が状態を変えないこと
---   - 不正な状態の値
--- RPC × 観点の網羅（権限、効く変更、削除済み、冪等性）はrpc_matrix.sqlで固定している。
+-- RPC × 観点の網羅（権限、効く変更、不正な状態の値、削除済み、冪等性）はrpc_matrix.sqlで固定している。
 
 begin;
 
-select plan(7);
+select plan(5);
 
 create temp table st_id (alias text primary key, id uuid not null);
 insert into st_id (alias, id) values
@@ -70,19 +69,6 @@ select is(
   (select name || '/' || status from public.rounds where id = pg_temp.id('R1')),
   'Renamed Only/completed',
   'update_round: 名前だけの変更は状態を変えない'
-);
-
--- ============================================================
--- 不正値
--- ============================================================
-
-select throws_ok(
-  format($$select public.update_round(%L, %L, '{"status":"done"}')$$, pg_temp.ev(20), pg_temp.id('R1')),
-  'PT422', 'round_status_invalid', 'update_round: 未知の状態はPT422'
-);
-select throws_ok(
-  format($$select public.update_round(%L, %L, '{"status":null}')$$, pg_temp.ev(22), pg_temp.id('R1')),
-  'PT422', 'round_status_invalid', 'update_round: 文字列でない状態(null)はPT422'
 );
 
 select * from finish();

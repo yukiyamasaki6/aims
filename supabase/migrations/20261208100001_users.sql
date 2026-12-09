@@ -145,7 +145,7 @@ begin
   if exists (
     select 1 from auth.users u where u.id = old.user_id and u.email_confirmed_at is not null
   ) then
-    raise exception 'email_identity_required';
+    raise exception 'email_identity_required' using errcode = 'check_violation';
   end if;
   return old;
 end;

@@ -40,7 +40,7 @@ create function pg_temp.ev(p_n int) returns uuid
 language sql immutable
 as $$ select ('a6000000-0000-0000-0000-0000000e' || lpad(p_n::text, 4, '0'))::uuid $$;
 
--- 文を順に実行してから、コミットの時点の検査を発火させる。拒否されたときはSQLSTATEを返して全て取り消し、通ったときはokを返す。
+-- 文を順に実行してから、コミットの時点の検査を発火させる。拒否されたときはSQLSTATEと関数・トリガーが定める文言(PostgreSQLが作る文言は除く)を返して全て取り消し、通ったときはokを返す。
 create function pg_temp.commit_check(variadic p_statements text[]) returns text
 language plpgsql
 as $$
@@ -54,7 +54,7 @@ begin
   set constraints all deferred;
   return 'ok';
 exception when others then
-  return sqlstate;
+  return sqlstate || case when sqlerrm ~ '^[a-z0-9_]+$' then ' ' || sqlerrm else '' end;
 end;
 $$;
 
@@ -292,7 +292,7 @@ select is(pg_temp.cancel('RC', 'V'), 'ok', '追加の日時が記録の順と逆
 select pg_temp.act('E');
 select throws_ok(
   format('select public.cancel_round_owner_addition(%L, %L)', pg_temp.id('RX'), pg_temp.id('B')),
-  'PT403', null,
+  'PT403', 'cancel_round_owner_addition_forbidden',
   '非所有者の削除済みのラウンドへの取り消しは、権限の拒否になる'
 );
 reset role;
@@ -334,7 +334,7 @@ select is(
     ),
     pg_temp.commit_check(pg_temp.insert_round('R1'))
   ],
-  array['ok', '23514'],
+  array['ok', '23514 round_owner_required'],
   '番号を持たない所有者も数え、所有者のいないラウンドは作れない'
 );
 
@@ -342,7 +342,7 @@ set local role authenticated;
 select pg_temp.act('A');
 select is(
   pg_temp.commit_check(format('select public.leave_round(%L)', pg_temp.id('RL'))),
-  '23514',
+  '23514 round_owner_required',
   '所有者が自分だけのときは、ラウンドから外れられない'
 );
 

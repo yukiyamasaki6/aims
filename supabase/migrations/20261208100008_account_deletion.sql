@@ -43,7 +43,7 @@ begin
   select u.email, u.created_at into v_email, v_created_at
   from auth.users u where u.id = v_uid;
   if v_email is null or v_email = '' then
-    raise exception 'account_deletion_email_missing';
+    raise exception 'account_deletion_email_missing' using errcode = 'PT500';
   end if;
 
   perform public.purge_account(v_uid);
@@ -52,7 +52,7 @@ begin
   select s.decrypted_secret into v_endpoint
   from vault.decrypted_secrets s where s.name = 'account_deletion_log_endpoint';
   if v_endpoint is null then
-    raise exception 'account_deletion_log_unconfigured';
+    raise exception 'account_deletion_log_unconfigured' using errcode = 'PT500';
   end if;
   if v_endpoint = 'disabled' then
     return;
@@ -61,21 +61,26 @@ begin
   select s.decrypted_secret into v_key
   from vault.decrypted_secrets s where s.name = 'account_deletion_log_key';
   if v_key is null then
-    raise exception 'account_deletion_log_unconfigured';
+    raise exception 'account_deletion_log_unconfigured' using errcode = 'PT500';
   end if;
 
   perform extensions.http_set_curlopt('CURLOPT_CONNECTTIMEOUT_MS', '3000');
   perform extensions.http_set_curlopt('CURLOPT_TIMEOUT_MS', '5000');
-  select r.status into v_status
-  from extensions.http((
-    'POST',
-    v_endpoint,
-    array[extensions.http_header('Authorization', 'Bearer ' || v_key)],
-    'application/json',
-    jsonb_build_object('user_id', v_uid, 'email', v_email, 'created_at', v_created_at)::text
-  )::extensions.http_request) as r;
+  -- 接続できない、応答が無いなどの通信の失敗(httpの拡張のXX000)も、記録の失敗とする。
+  begin
+    select r.status into v_status
+    from extensions.http((
+      'POST',
+      v_endpoint,
+      array[extensions.http_header('Authorization', 'Bearer ' || v_key)],
+      'application/json',
+      jsonb_build_object('user_id', v_uid, 'email', v_email, 'created_at', v_created_at)::text
+    )::extensions.http_request) as r;
+  exception when internal_error then
+    v_status := null;
+  end;
   if v_status is null or v_status not between 200 and 299 then
-    raise exception 'account_deletion_log_failed';
+    raise exception 'account_deletion_log_failed' using errcode = 'PT500';
   end if;
 end;
 $$;
@@ -94,7 +99,7 @@ declare
   v_deleted_round_ids uuid[];
 begin
   if target_user_id is null or target_user_id = v_deleted_user then
-    raise exception 'account_purge_forbidden';
+    raise exception 'account_purge_failed' using errcode = 'PT500';
   end if;
 
   if not exists (select 1 from auth.users where id = target_user_id) then

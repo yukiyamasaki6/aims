@@ -26,10 +26,11 @@ values ('22222222-2222-2222-2222-222222222222', '11111111-1111-1111-1111-1111111
 insert into public.preset_distances (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked)
 values ('22222222-2222-2222-2222-222222222222', '1', 70, 6, 6, 'a1000000-0000-0000-0000-000000000001', true);
 
-select throws_like(
+select throws_ok(
   $$insert into public.preset_rounds (owner_id, name, format, bow_type)
     values (null, 'Global attempt', 'outdoor', 'recurve')$$,
-  '%row-level security%',
+  '42501',
+  null,
   'クライアントはowner_idをnull（グローバル）にしてプリセットを作成できない'
 );
 

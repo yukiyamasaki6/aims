@@ -3,7 +3,7 @@
 --   - create_distanceの確定済みのevent_idの再送は、規則の判定より先に行う
 --   - 削除済みのラウンドを別のevent_idで削除する要求は、効かない結果(DISABLED)で返す
 --   - 権限のない呼び出しは、確定済みのevent_idでも拒否される
--- 応答、呼び出し後の状態、同じevent_idの再送はrpc_matrix.sqlで固定している。
+-- 応答、拒否の文言、呼び出し後の状態、同じevent_idの再送はrpc_matrix.sqlで固定している。
 
 begin;
 
@@ -92,7 +92,7 @@ select set_config('request.jwt.claim.sub', pg_temp.id('N')::text, true);
 select throws_ok(
   format($$select public.update_round(%L, %L, '{"name":"Rev Outdoor 2"}'::jsonb)$$, pg_temp.ev(1), pg_temp.id('R1')),
   'PT403',
-  'update_round_forbidden',
+  null,
   '権限のない呼び出しは、確定済みのevent_idでも拒否される'
 );
 

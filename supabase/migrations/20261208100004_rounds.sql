@@ -351,73 +351,95 @@ begin
       raise exception 'create_round_forbidden' using errcode = 'PT403';
     end if;
     if v_event_type <> 'CREATED' then
-      raise exception 'round_event_id_taken' using errcode = 'PT422';
+      raise exception 'round_event_id_invalid' using errcode = 'PT422';
     end if;
     return jsonb_build_object('applied', true, 'reason', null::text);
   end if;
 
-  -- 契約の検証
-  if p_id is null or p_name is null or p_date is null or p_format is null or p_bow_type is null
-    or char_length(p_name) > 50 then
-    raise exception 'round_argument_invalid' using errcode = 'PT422';
+  -- 契約の検証。拒否の文言は、項目ごとに作成と更新で共有する(docs/security.mdの「DBの拒否」)。
+  if p_id is null then
+    raise exception 'round_id_invalid' using errcode = 'PT422';
   end if;
-  if p_format not in ('outdoor', 'indoor', 'field') then
+  if p_name is null or char_length(p_name) > 50 then
+    raise exception 'round_name_invalid' using errcode = 'PT422';
+  end if;
+  if p_date is null then
+    raise exception 'round_date_invalid' using errcode = 'PT422';
+  end if;
+  if p_format is null or p_format not in ('outdoor', 'indoor', 'field') then
     raise exception 'round_format_invalid' using errcode = 'PT422';
   end if;
-  if p_bow_type not in ('recurve', 'compound', 'barebow') then
+  if p_bow_type is null or p_bow_type not in ('recurve', 'compound', 'barebow') then
     raise exception 'round_bow_type_invalid' using errcode = 'PT422';
   end if;
   if p_distances is null or jsonb_typeof(p_distances) <> 'array' then
-    raise exception 'distance_argument_invalid' using errcode = 'PT422';
+    raise exception 'round_distances_invalid' using errcode = 'PT422';
   end if;
 
   for v_distance in select * from jsonb_array_elements(p_distances)
   loop
-    if jsonb_typeof(v_distance) <> 'object'
-      or jsonb_typeof(v_distance -> 'distance_event_id') is distinct from 'string'
-      or jsonb_typeof(v_distance -> 'id') is distinct from 'string'
-      or jsonb_typeof(v_distance -> 'target_face_id') is distinct from 'string'
-      or jsonb_typeof(v_distance -> 'position_key') is distinct from 'string'
-      or coalesce(v_distance ->> 'position_key', '') = ''
-      or jsonb_typeof(v_distance -> 'is_marked') is distinct from 'boolean'
-      or jsonb_typeof(v_distance -> 'total_ends') is distinct from 'number'
-      or jsonb_typeof(v_distance -> 'arrows_per_end') is distinct from 'number'
-      or jsonb_typeof(v_distance -> 'distance') not in ('number', 'null') then
-      raise exception 'distance_argument_invalid' using errcode = 'PT422';
+    if jsonb_typeof(v_distance) <> 'object' then
+      raise exception 'round_distances_invalid' using errcode = 'PT422';
     end if;
-
-    -- IDの形を確かめる。
+    -- IDの形は、uuidに変換できるかで確かめる。
     begin
-      perform (v_distance ->> 'distance_event_id')::uuid, (v_distance ->> 'id')::uuid;
+      if jsonb_typeof(v_distance -> 'distance_event_id') is distinct from 'string' then
+        raise invalid_text_representation;
+      end if;
+      perform (v_distance ->> 'distance_event_id')::uuid;
+    exception when invalid_text_representation then
+      raise exception 'distance_event_id_invalid' using errcode = 'PT422';
+    end;
+    begin
+      if jsonb_typeof(v_distance -> 'id') is distinct from 'string' then
+        raise invalid_text_representation;
+      end if;
+      perform (v_distance ->> 'id')::uuid;
+    exception when invalid_text_representation then
+      raise exception 'distance_id_invalid' using errcode = 'PT422';
+    end;
+    if jsonb_typeof(v_distance -> 'position_key') is distinct from 'string'
+      or (v_distance ->> 'position_key') = '' then
+      raise exception 'distance_position_key_invalid' using errcode = 'PT422';
+    end if;
+    if jsonb_typeof(v_distance -> 'is_marked') is distinct from 'boolean' then
+      raise exception 'distance_is_marked_invalid' using errcode = 'PT422';
+    end if;
+    -- 距離の長さ(distance)と構成(total_ends、arrows_per_end、target_face_id)は、更新のdistance、configと同じ項目として扱う。
+    v_is_marked := (v_distance ->> 'is_marked')::boolean;
+    if jsonb_typeof(v_distance -> 'distance') not in ('number', 'null') then
+      raise exception 'distance_length_invalid' using errcode = 'PT422';
+    end if;
+    v_distance_value := (v_distance ->> 'distance')::numeric;
+    if (v_distance_value is not null and (
+        v_distance_value < 1 or v_distance_value <> trunc(v_distance_value)
+      ))
+      or distance_config_over_limit(v_distance_value, null, null)
+      or (v_is_marked and v_distance_value is null) then
+      raise exception 'distance_length_invalid' using errcode = 'PT422';
+    end if;
+    if p_format <> 'field' and not v_is_marked then
+      raise exception 'distance_is_marked_invalid' using errcode = 'PT422';
+    end if;
+    begin
+      if jsonb_typeof(v_distance -> 'total_ends') is distinct from 'number'
+        or jsonb_typeof(v_distance -> 'arrows_per_end') is distinct from 'number'
+        or jsonb_typeof(v_distance -> 'target_face_id') is distinct from 'string' then
+        raise invalid_text_representation;
+      end if;
       v_target_face_id := (v_distance ->> 'target_face_id')::uuid;
     exception when invalid_text_representation then
-      raise exception 'distance_argument_invalid' using errcode = 'PT422';
+      raise exception 'distance_config_invalid' using errcode = 'PT422';
     end;
-
-    v_is_marked := (v_distance ->> 'is_marked')::boolean;
-    v_distance_value := (v_distance ->> 'distance')::numeric;
     if (v_distance ->> 'total_ends')::numeric < 1
       or (v_distance ->> 'total_ends')::numeric <> trunc((v_distance ->> 'total_ends')::numeric)
       or (v_distance ->> 'arrows_per_end')::numeric < 1
       or (v_distance ->> 'arrows_per_end')::numeric <> trunc((v_distance ->> 'arrows_per_end')::numeric)
-      or (v_distance_value is not null and (
-        v_distance_value < 1 or v_distance_value <> trunc(v_distance_value)
-      )) then
-      raise exception 'distance_argument_invalid' using errcode = 'PT422';
-    end if;
-    if distance_config_over_limit(
-      v_distance_value, (v_distance ->> 'total_ends')::numeric, (v_distance ->> 'arrows_per_end')::numeric
-    ) then
-      raise exception 'distance_limit_exceeded' using errcode = 'PT422';
-    end if;
-    if v_is_marked and v_distance_value is null then
-      raise exception 'distance_marked_length_required' using errcode = 'PT422';
-    end if;
-    if p_format <> 'field' and not v_is_marked then
-      raise exception 'distance_unmarked_format_invalid' using errcode = 'PT422';
-    end if;
-    if not exists (select 1 from target_faces where id = v_target_face_id) then
-      raise exception 'target_face_missing' using errcode = 'PT422';
+      or distance_config_over_limit(
+        null, (v_distance ->> 'total_ends')::numeric, (v_distance ->> 'arrows_per_end')::numeric
+      )
+      or not exists (select 1 from target_faces where id = v_target_face_id) then
+      raise exception 'distance_config_invalid' using errcode = 'PT422';
     end if;
   end loop;
 
@@ -496,22 +518,26 @@ begin
     return jsonb_build_object('applied', true, 'reason', null::text);
   end if;
 
-  -- 契約の検証
-  if p_id is null or p_position_key is null or p_position_key = ''
-    or p_total_ends is null or p_total_ends < 1
+  -- 契約の検証。拒否の文言は、create_roundの距離と共有する。
+  if p_id is null then
+    raise exception 'distance_id_invalid' using errcode = 'PT422';
+  end if;
+  if p_position_key is null or p_position_key = '' then
+    raise exception 'distance_position_key_invalid' using errcode = 'PT422';
+  end if;
+  if p_is_marked is null then
+    raise exception 'distance_is_marked_invalid' using errcode = 'PT422';
+  end if;
+  if (p_distance is not null and p_distance < 1)
+    or distance_config_over_limit(p_distance, null, null)
+    or (p_is_marked and p_distance is null) then
+    raise exception 'distance_length_invalid' using errcode = 'PT422';
+  end if;
+  if p_total_ends is null or p_total_ends < 1
     or p_arrows_per_end is null or p_arrows_per_end < 1
-    or p_target_face_id is null or p_is_marked is null
-    or (p_distance is not null and p_distance < 1) then
-    raise exception 'distance_argument_invalid' using errcode = 'PT422';
-  end if;
-  if distance_config_over_limit(p_distance, p_total_ends, p_arrows_per_end) then
-    raise exception 'distance_limit_exceeded' using errcode = 'PT422';
-  end if;
-  if p_is_marked and p_distance is null then
-    raise exception 'distance_marked_length_required' using errcode = 'PT422';
-  end if;
-  if not exists (select 1 from target_faces where id = p_target_face_id) then
-    raise exception 'target_face_missing' using errcode = 'PT422';
+    or distance_config_over_limit(null, p_total_ends, p_arrows_per_end)
+    or not exists (select 1 from target_faces where id = p_target_face_id) then
+    raise exception 'distance_config_invalid' using errcode = 'PT422';
   end if;
 
   -- 規則の判定
@@ -608,7 +634,7 @@ begin
     select 1 from jsonb_object_keys(p_changes) k
     where k not in ('name', 'date', 'format', 'bow_type', 'status')
   ) then
-    raise exception 'round_changes_unknown_field' using errcode = 'PT422';
+    raise exception 'round_changes_invalid' using errcode = 'PT422';
   end if;
   if p_changes ? 'name' and (
     jsonb_typeof(p_changes -> 'name') <> 'string' or char_length(p_changes ->> 'name') > 50
@@ -808,7 +834,7 @@ begin
     select 1 from jsonb_object_keys(p_changes) k
     where k not in ('distance', 'is_marked', 'config')
   ) then
-    raise exception 'distance_changes_unknown_field' using errcode = 'PT422';
+    raise exception 'distance_changes_invalid' using errcode = 'PT422';
   end if;
   if p_changes ? 'distance' and jsonb_typeof(p_changes -> 'distance') <> 'null' and (
     jsonb_typeof(p_changes -> 'distance') <> 'number' or (p_changes #>> '{distance}') !~ '^[1-9][0-9]{0,15}$'
@@ -816,7 +842,7 @@ begin
     raise exception 'distance_length_invalid' using errcode = 'PT422';
   end if;
   if p_changes ? 'distance' and distance_config_over_limit((p_changes #>> '{distance}')::numeric, null, null) then
-    raise exception 'distance_limit_exceeded' using errcode = 'PT422';
+    raise exception 'distance_length_invalid' using errcode = 'PT422';
   end if;
   if p_changes ? 'is_marked' and jsonb_typeof(p_changes -> 'is_marked') <> 'boolean' then
     raise exception 'distance_is_marked_invalid' using errcode = 'PT422';
@@ -833,22 +859,22 @@ begin
       or (p_changes #>> '{config,arrows_per_end}') !~ '^[1-9][0-9]{0,15}$'
       or jsonb_typeof(p_changes -> 'config' -> 'target_face_id') <> 'string'
       or (p_changes #>> '{config,target_face_id}') !~ v_uuid_re then
-      raise exception 'distance_config_value_invalid' using errcode = 'PT422';
+      raise exception 'distance_config_invalid' using errcode = 'PT422';
     end if;
     if distance_config_over_limit(
       null, (p_changes #>> '{config,total_ends}')::numeric, (p_changes #>> '{config,arrows_per_end}')::numeric
     ) then
-      raise exception 'distance_limit_exceeded' using errcode = 'PT422';
+      raise exception 'distance_config_invalid' using errcode = 'PT422';
     end if;
     v_new_total_ends := (p_changes #>> '{config,total_ends}')::bigint;
     v_new_arrows_per_end := (p_changes #>> '{config,arrows_per_end}')::bigint;
     v_new_target_face_id := (p_changes #>> '{config,target_face_id}')::uuid;
     if not exists (select 1 from target_faces where id = v_new_target_face_id) then
-      raise exception 'target_face_missing' using errcode = 'PT422';
+      raise exception 'distance_config_invalid' using errcode = 'PT422';
     end if;
   end if;
   if (p_changes -> 'is_marked') = 'true'::jsonb and (p_changes -> 'distance') = 'null'::jsonb then
-    raise exception 'distance_marked_change_length_required' using errcode = 'PT422';
+    raise exception 'distance_length_invalid' using errcode = 'PT422';
   end if;
 
   -- 規則の判定: 削除済みのラウンド・距離は全項目が効かない。
@@ -1068,33 +1094,41 @@ declare
 begin
   -- 契約の検証。マス(end_number、shot_number)の無い要素は拒否する。
   if p_shots is null or jsonb_typeof(p_shots) <> 'array' or jsonb_array_length(p_shots) > 100 then
-    raise exception 'shot_record_list_invalid' using errcode = 'PT422';
+    raise exception 'shot_list_invalid' using errcode = 'PT422';
   end if;
   for v_shot in select * from jsonb_array_elements(p_shots)
   loop
-    if jsonb_typeof(v_shot) <> 'object'
-      or coalesce(jsonb_typeof(v_shot -> 'distance_id'), '') <> 'string'
-      or coalesce(jsonb_typeof(v_shot -> 'shot_event_id'), '') <> 'string'
-      or coalesce(jsonb_typeof(v_shot -> 'end_number'), '') <> 'number'
+    if jsonb_typeof(v_shot) <> 'object' then
+      raise exception 'shot_list_invalid' using errcode = 'PT422';
+    end if;
+    if coalesce(jsonb_typeof(v_shot -> 'distance_id'), '') <> 'string'
+      or coalesce((v_shot ->> 'distance_id') !~ v_uuid_re, true) then
+      raise exception 'shot_distance_id_invalid' using errcode = 'PT422';
+    end if;
+    if coalesce(jsonb_typeof(v_shot -> 'shot_event_id'), '') <> 'string'
+      or coalesce((v_shot ->> 'shot_event_id') !~ v_uuid_re, true) then
+      raise exception 'shot_event_id_invalid' using errcode = 'PT422';
+    end if;
+    if coalesce(jsonb_typeof(v_shot -> 'end_number'), '') <> 'number'
       or coalesce(jsonb_typeof(v_shot -> 'shot_number'), '') <> 'number'
-      or coalesce(jsonb_typeof(v_shot -> 'score_str'), '') <> 'string'
-      or coalesce(jsonb_typeof(v_shot -> 'score_int'), '') <> 'number'
-      or coalesce((v_shot ->> 'distance_id') !~ v_uuid_re, true)
-      or coalesce((v_shot ->> 'shot_event_id') !~ v_uuid_re, true)
       or coalesce((v_shot #>> '{end_number}') !~ '^[1-9][0-9]{0,15}$', true)
-      or coalesce((v_shot #>> '{shot_number}') !~ '^[1-9][0-9]{0,15}$', true)
+      or coalesce((v_shot #>> '{shot_number}') !~ '^[1-9][0-9]{0,15}$', true) then
+      raise exception 'shot_cell_invalid' using errcode = 'PT422';
+    end if;
+    if coalesce(jsonb_typeof(v_shot -> 'score_str'), '') <> 'string'
+      or coalesce(jsonb_typeof(v_shot -> 'score_int'), '') <> 'number'
       or coalesce((v_shot #>> '{score_int}') !~ '^-?[0-9]{1,15}$', true)
       or (v_shot ->> 'score_str') = '' then
-      raise exception 'shot_record_item_invalid' using errcode = 'PT422';
+      raise exception 'shot_score_invalid' using errcode = 'PT422';
     end if;
     -- 射手の番号は、型を確かめてから数値にし、範囲と整数性を確かめた値だけをbigintにする。
     v_shooter_value := v_shot -> 'shooter_number';
     if v_shooter_value is null or jsonb_typeof(v_shooter_value) <> 'number' then
-      raise exception 'shooter_number_invalid' using errcode = 'PT422';
+      raise exception 'shot_shooter_number_invalid' using errcode = 'PT422';
     end if;
     v_shooter_numeric := (v_shooter_value #>> '{}')::numeric;
     if v_shooter_numeric < 1 or v_shooter_numeric > 4 or v_shooter_numeric <> trunc(v_shooter_numeric) then
-      raise exception 'shooter_number_invalid' using errcode = 'PT422';
+      raise exception 'shot_shooter_number_invalid' using errcode = 'PT422';
     end if;
   end loop;
 
@@ -1223,20 +1257,26 @@ declare
 begin
   -- 契約の検証。マス(end_number、shot_number)の無い要素は拒否する。
   if p_shots is null or jsonb_typeof(p_shots) <> 'array' or jsonb_array_length(p_shots) > 100 then
-    raise exception 'shot_clear_list_invalid' using errcode = 'PT422';
+    raise exception 'shot_list_invalid' using errcode = 'PT422';
   end if;
   for v_shot in select * from jsonb_array_elements(p_shots)
   loop
-    if jsonb_typeof(v_shot) <> 'object'
-      or coalesce(jsonb_typeof(v_shot -> 'distance_id'), '') <> 'string'
-      or coalesce(jsonb_typeof(v_shot -> 'shot_event_id'), '') <> 'string'
-      or coalesce(jsonb_typeof(v_shot -> 'end_number'), '') <> 'number'
+    if jsonb_typeof(v_shot) <> 'object' then
+      raise exception 'shot_list_invalid' using errcode = 'PT422';
+    end if;
+    if coalesce(jsonb_typeof(v_shot -> 'distance_id'), '') <> 'string'
+      or coalesce((v_shot ->> 'distance_id') !~ v_uuid_re, true) then
+      raise exception 'shot_distance_id_invalid' using errcode = 'PT422';
+    end if;
+    if coalesce(jsonb_typeof(v_shot -> 'shot_event_id'), '') <> 'string'
+      or coalesce((v_shot ->> 'shot_event_id') !~ v_uuid_re, true) then
+      raise exception 'shot_event_id_invalid' using errcode = 'PT422';
+    end if;
+    if coalesce(jsonb_typeof(v_shot -> 'end_number'), '') <> 'number'
       or coalesce(jsonb_typeof(v_shot -> 'shot_number'), '') <> 'number'
-      or coalesce((v_shot ->> 'distance_id') !~ v_uuid_re, true)
-      or coalesce((v_shot ->> 'shot_event_id') !~ v_uuid_re, true)
       or coalesce((v_shot #>> '{end_number}') !~ '^[1-9][0-9]{0,15}$', true)
       or coalesce((v_shot #>> '{shot_number}') !~ '^[1-9][0-9]{0,15}$', true) then
-      raise exception 'shot_clear_item_invalid' using errcode = 'PT422';
+      raise exception 'shot_cell_invalid' using errcode = 'PT422';
     end if;
   end loop;
 

@@ -23,7 +23,7 @@ create function pg_temp.act(p_user text) returns void
 language sql
 as $$ select set_config('request.jwt.claim.sub', pg_temp.id(p_user)::text, true) $$;
 
--- 文を実行し、拒否されたときはSQLSTATE、受け付けたときはokを返す。受け付けた変更は残る。
+-- 文を実行し、拒否されたときはSQLSTATEと関数・トリガーが定める文言(PostgreSQLが作る文言は除く)、受け付けたときはokを返す。受け付けた変更は残る。
 create function pg_temp.code(p_sql text) returns text
 language plpgsql
 as $$
@@ -31,7 +31,7 @@ begin
   execute p_sql;
   return 'ok';
 exception when others then
-  return sqlstate;
+  return sqlstate || case when sqlerrm ~ '^[a-z0-9_]+$' then ' ' || sqlerrm else '' end;
 end;
 $$;
 
@@ -90,7 +90,7 @@ select is(
     pg_temp.code($$update public.users set name = null where id = pg_temp.id('N')$$),
     (select name from public.users where id = pg_temp.id('N'))
   ],
-  array['23514', '23514', 'second'],
+  array['23514', '23514 user_name_required', 'second'],
   '決めた名前は空にも未定にも戻せず、値が残る'
 );
 
