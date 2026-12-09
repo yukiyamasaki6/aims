@@ -214,7 +214,6 @@ describe("TeamAddScreen", () => {
 
     it.each([
       ["加入", "空", "", joinButton, codeInput, "inviteCodeRequired"],
-      ["加入", "空白だけ", "   ", joinButton, codeInput, "inviteCodeRequired"],
       ["作成", "空", "", createButton, nameInput, "teamNameRequired"],
       ["作成", "空白だけ", "   ", createButton, nameInput, "teamNameRequired"],
     ] as const)(
@@ -292,21 +291,29 @@ describe("TeamAddScreen", () => {
       expect(rig.gateway.updateUserName).not.toHaveBeenCalled();
     });
 
-    it("「-」だけの入力も、空ではないため送り、一致しないため入力欄を不正にする", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show({ teams: joinable }, ({ gateway }) => {
-        gateway.joinTeam.mockResolvedValue(refused("no-match"));
-      });
+    it.each([
+      ["「-」だけ", "-"],
+      ["空白だけ", "   "],
+    ])(
+      "%sの入力も、空ではないため送り、一致しないため入力欄を不正にして一致なしの文を出す",
+      async (_name, input) => {
+        // Given
+        const user = userEvent.setup();
+        const rig = await show({ teams: joinable }, ({ gateway }) => {
+          gateway.joinTeam.mockResolvedValue(refused("no-match"));
+        });
 
-      // When
-      await fillAndJoin(user, "-");
+        // When
+        await fillAndJoin(user, input);
 
-      // Then
-      expect(rig.gateway.joinTeam).toHaveBeenCalledTimes(1);
-      expect(codeInput()).toHaveAttribute("aria-invalid", "true");
-      expect(nav.push).not.toHaveBeenCalled();
-    });
+        // Then
+        expect(rig.gateway.joinTeam).toHaveBeenCalledTimes(1);
+        expect(codeInput()).toHaveAttribute("aria-invalid", "true");
+        expect(codeInput()).toHaveAccessibleDescription(t("noMatchFailure"));
+        expect(screen.queryByText(t("inviteCodeRequired"))).toBeNull();
+        expect(nav.push).not.toHaveBeenCalled();
+      },
+    );
 
     it("招待コードの入力欄でEnterを押すと、加入だけが送られる", async () => {
       // Given

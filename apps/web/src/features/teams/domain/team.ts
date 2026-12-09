@@ -89,7 +89,7 @@ export function isSoleAdmin(team: Team, selfId: string): boolean {
   );
 }
 
-// 名前と招待コードの入力が空か。空白だけの入力も空とし、送らない。
+// 名前の入力が空か。空白だけの入力も空とし、送らない。
 export function isBlank(input: string): boolean {
   return input.trim() === "";
 }

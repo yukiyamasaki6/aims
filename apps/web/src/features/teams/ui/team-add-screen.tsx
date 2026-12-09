@@ -25,11 +25,12 @@ function sectionFailure(failure: OperationFailure | null, place: FailurePlace) {
     : null;
 }
 
-// 1つの欄と1つの操作のボタンの区画。ボタンは処理中だけ無効にし、欄が空のときは送らず、欄の下に`requiredText`を出す。
+// 1つの欄と1つの操作のボタンの区画。ボタンは処理中だけ無効にし、欄が`isEmpty`のときは送らず、欄の下に`requiredText`を出す。
 function AddSection({
   label,
   submitLabel,
   requiredText,
+  isEmpty,
   value,
   onChange,
   busy,
@@ -39,6 +40,7 @@ function AddSection({
   label: string;
   submitLabel: string;
   requiredText: string;
+  isEmpty: (value: string) => boolean;
   value: string;
   onChange: (value: string) => void;
   busy: boolean;
@@ -51,8 +53,8 @@ function AddSection({
   const [empty, setEmpty] = useState(false);
   function submit(event: FormEvent) {
     event.preventDefault();
-    setEmpty(isBlank(value));
-    if (!isBlank(value)) onSubmit();
+    setEmpty(isEmpty(value));
+    if (!isEmpty(value)) onSubmit();
   }
   const fieldError = empty
     ? requiredText
@@ -88,6 +90,11 @@ function AddSection({
   );
 }
 
+// 招待コードは空文字だけを空とする。空白だけなどの不正なコードは送り、サーバーが一致なしを返す。
+function isEmptyCode(code: string): boolean {
+  return code === "";
+}
+
 // チームの追加の画面の本文。上に招待コードでの加入、下にチームの作成。成功したら、そのチームの画面へ進み、移るまで処理中のままにする。
 function TeamAddForm() {
   const t = useTranslations("teams");
@@ -102,6 +109,7 @@ function TeamAddForm() {
           label={t("inviteCode")}
           submitLabel={t("joinOtherTeam")}
           requiredText={t("inviteCodeRequired")}
+          isEmpty={isEmptyCode}
           value={code}
           onChange={setCode}
           busy={busy}
@@ -120,6 +128,7 @@ function TeamAddForm() {
             label={t("teamName")}
             submitLabel={t("createOwnTeam")}
             requiredText={t("teamNameRequired")}
+            isEmpty={isBlank}
             value={name}
             onChange={setName}
             busy={busy}
