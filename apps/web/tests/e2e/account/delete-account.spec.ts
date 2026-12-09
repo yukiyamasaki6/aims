@@ -518,7 +518,7 @@ function shooterRecords(roundId: string) {
       (await client.query(sql, [roundId])).rows;
     return {
       owners: await select(
-        "select user_id, shooter_number from public.round_owners where round_id = $1 order by user_id",
+        "select user_id, shooter_number::int as shooter_number from public.round_owners where round_id = $1 order by user_id",
       ),
       shots: await select(
         "select shot_number, shooter_number from public.shots where round_id = $1 order by shot_number",
