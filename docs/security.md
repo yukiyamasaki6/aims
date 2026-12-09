@@ -92,7 +92,7 @@ RLSは、DBが表の行ごとに、その行を読み書きできる利用者か
 - ラウンド、距離、矢、それらの変更の履歴への書き込みは、`create_round`、`update_round`、`disable_round`、`create_distance`、`update_distance`、`disable_distance`、`record_shots`、`clear_shots`のRPCが行う。
 - 書き込みのRPCの拒否は、認可の拒否(`PT403`)と、引数の形や範囲の不正(`PT422`)の2種類である。後勝ちなどの業務の規則で効かない操作は、拒否せずに受理し、効かなかったことを応答で返す(`rounds/sync/design.md`)。
 - チームのRPCと`set_round_owner_number`は、引数の不正を関数の中で検査しない。不正な値は認可(`PT403`)か表の制約(NOT NULL、CHECK)が拒否する。既にメンバーでない利用者の除外と権限の変更は、何も変えずに受理する。
-- 履歴の取得の関数(`rounds_list`、`distances_list`、`history_rounds`)と、CSV出力の関数(`rounds_export`)は、RLSを通らずに表を読み、読める範囲を関数の中で判定する。`history_rounds`は、ほかの関数だけが呼び、利用者は直接実行できない。返すのは、呼び出した利用者が読める、完了したラウンドだけである。
+- 履歴の取得の関数(`rounds_list`、`distances_list`、`history_rounds`)と、CSV出力の関数(`rounds_export`)は、RLSを通らずに表を読み、読める範囲を`history_rounds`が表の読み取りの規則と同じ部品(`owned_round_ids`、`private.team_rounds`)で判定する。`history_rounds`は、ほかの関数だけが呼び、利用者は直接実行できない。返すのは、呼び出した利用者が読める、完了したラウンドだけである。
 - `users`の行は、認証のアカウントができたときにDBが作り、アカウントの削除で消える。`users`の削除と、ほかの表の行の削除・「削除済みの利用者」への置き換えは、`delete_account`だけが行う(`docs/erd.md`の「アカウントの削除」)。
 
 ## 受け入れる残余リスク
