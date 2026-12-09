@@ -27,12 +27,7 @@ const siteKey = () => process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
 export function SettingsPanelEntry({ route }: { route: SettingsRoute }) {
   const takeReturn = useGoogleReturn(route.open);
   return (
-    <SettingsPanel
-      view={route.view}
-      busy={route.busy}
-      onMove={route.move}
-      onClose={route.close}
-    >
+    <SettingsPanel view={route.view} onMove={route.move} onClose={route.close}>
       {route.view && (
         <SettingsContent
           view={route.view}
@@ -78,7 +73,6 @@ function SettingsContent({
   const procedures = useAccountProcedures();
   const session = useSession();
   const email = useCurrentEmail(procedures.summaries);
-  const controls = { onBack: route.back, onBusyChange: route.onBusyChange };
   switch (view) {
     case "account":
       return (
@@ -88,7 +82,6 @@ function SettingsContent({
             <LinkGoogleRow
               linkGoogle={procedures.linkGoogle}
               takeReturn={takeReturn}
-              onBusyChange={route.onBusyChange}
             />
           }
           signOut={<SignOutButton signOut={session.signOut} />}
@@ -103,7 +96,7 @@ function SettingsContent({
           changeEmail={procedures.changeEmail}
           currentEmail={email}
           siteKey={siteKey()}
-          {...controls}
+          onBack={route.back}
         />
       );
     case "delete-account":
@@ -111,7 +104,7 @@ function SettingsContent({
         <DeleteAccountForm
           deleteAccount={procedures.deleteAccount}
           siteKey={siteKey()}
-          {...controls}
+          onBack={route.back}
         />
       );
   }

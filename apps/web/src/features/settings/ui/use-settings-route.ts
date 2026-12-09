@@ -12,18 +12,16 @@ import {
 } from "../domain/settings-location";
 
 // 設定パネルの経路の操作。
-// view: 開いている表示。閉じているときはnull。busy: 項目の処理中。処理中は、移る、戻る、閉じる操作を受け付けない(ブラウザの戻る・進むは受け付ける)。
+// view: 開いている表示。閉じているときはnull。
 // open: 分類「アカウント」で開く(履歴を1つ積む)。move: パネルの中で移る。項目の画面へは履歴を1つ積み、分類へは今の項目を置き換える。
 // back: 項目の画面から分類「アカウント」へ戻る(履歴を1つ戻る)。close: 起点まで履歴を戻して閉じる。どの操作も、今と同じ表示へは移らない。
-// onBusyChange: 項目が処理中かを知らせる。表示が変わると処理中を解く。
+// 項目の処理中も、どの操作も受け付ける。表示が変わると項目の画面は外れ、実行中の処理の結果は画面に示さない(処理は止めない)。
 export type SettingsRoute = {
   view: SettingsView | null;
-  busy: boolean;
   open(): void;
   move(view: SettingsView): void;
   back(): void;
   close(): void;
-  onBusyChange(busy: boolean): void;
 };
 
 // 事前描画と水和では閉じている(枠は静的なため、開くのは水和の後)。
@@ -33,24 +31,18 @@ function urlWithHash(hash: string): string {
   return window.location.pathname + window.location.search + hash;
 }
 
-// 今のハッシュの購読。購読の間、popstateとhashchangeをonTraverseへ渡す。
+// 今のハッシュの購読。購読の間、popstateとhashchangeをonTraverseへ渡す。購読者は、このフックの1つだけである。
 // 1回の移動でpopstateとhashchangeの両方が届くが、ハッシュが同じ値なら描き直さない。
 function createHashStore(onTraverse: () => void) {
-  const listeners = new Set<() => void>();
+  let listener = () => {};
   return {
     // 自分の書き込みと、ブラウザの移動を購読者へ知らせる。
-    notify() {
-      for (const listener of listeners) listener();
-    },
-    subscribe(listener: () => void) {
-      if (listeners.size === 0) {
-        window.addEventListener("popstate", onTraverse);
-        window.addEventListener("hashchange", onTraverse);
-      }
-      listeners.add(listener);
+    notify: () => listener(),
+    subscribe(next: () => void) {
+      listener = next;
+      window.addEventListener("popstate", onTraverse);
+      window.addEventListener("hashchange", onTraverse);
       return () => {
-        listeners.delete(listener);
-        if (listeners.size > 0) return;
         window.removeEventListener("popstate", onTraverse);
         window.removeEventListener("hashchange", onTraverse);
       };
@@ -132,17 +124,6 @@ function createSettingsHistory() {
   };
 }
 
-// 処理中の値。表示が変わると解く。
-function useBusy(view: SettingsView | null) {
-  const [busy, setBusy] = useState(false);
-  const [busyView, setBusyView] = useState(view);
-  if (busyView !== view) {
-    setBusyView(view);
-    setBusy(false);
-  }
-  return { busy, setBusy };
-}
-
 // 設定パネルの開閉と表示を、URLのハッシュと履歴から決める。`(main)`のレイアウトが1つ呼ぶ。
 export function useSettingsRoute(): SettingsRoute {
   const [history] = useState(createSettingsHistory);
@@ -158,21 +139,11 @@ export function useSettingsRoute(): SettingsRoute {
     if (location.normalize) history.normalize(SETTINGS_ACCOUNT_HASH);
   }, [history, location.normalize]);
 
-  const { busy, setBusy } = useBusy(location.view);
-  // 処理中は、パネルの操作による移動を受け付けない(ここが唯一の検査)。
-  const unlessBusy =
-    <A extends unknown[]>(action: (...args: A) => void) =>
-    (...args: A) => {
-      if (!busy) action(...args);
-    };
-
   return {
     view: location.view,
-    busy,
     open: history.open,
-    move: unlessBusy(history.move),
-    back: unlessBusy(history.back),
-    close: unlessBusy(history.close),
-    onBusyChange: setBusy,
+    move: history.move,
+    back: history.back,
+    close: history.close,
   };
 }

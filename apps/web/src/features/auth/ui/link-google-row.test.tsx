@@ -58,18 +58,12 @@ function setup(
     summaries,
     connectivity: createFakeConnectivity(options.offline ?? false),
   });
-  const onBusyChange = vi.fn();
   const takeReturn = vi.fn(() => options.googleReturn ?? null);
   const mount = () =>
-    render(
-      <LinkGoogleRow
-        linkGoogle={linkGoogle}
-        takeReturn={takeReturn}
-        onBusyChange={onBusyChange}
-      />,
-      { wrapper: IntlTestProvider },
-    );
-  return { authenticator, emailIdentity, onBusyChange, takeReturn, mount };
+    render(<LinkGoogleRow linkGoogle={linkGoogle} takeReturn={takeReturn} />, {
+      wrapper: IntlTestProvider,
+    });
+  return { authenticator, emailIdentity, takeReturn, mount };
 }
 
 function addButton() {
@@ -177,7 +171,6 @@ describe("LinkGoogleRow", () => {
       // Then
       expect(h.authenticator.startGoogleLink).toHaveBeenCalledOnce();
       expect(addButton()).toBeDisabled();
-      expect(h.onBusyChange).toHaveBeenLastCalledWith(true);
     });
 
     it("オフラインで「追加」を押すと、Googleへ移らず、オフラインを示す", async () => {
@@ -211,7 +204,6 @@ describe("LinkGoogleRow", () => {
 
       // Then
       expect(addButton()).toBeEnabled();
-      expect(h.onBusyChange).toHaveBeenLastCalledWith(false);
     });
   });
 
@@ -260,7 +252,6 @@ describe("LinkGoogleRow", () => {
       expect(
         screen.queryByRole("button", { name: authText("linkGoogleAdd") }),
       ).toBeNull();
-      expect(h.onBusyChange).toHaveBeenLastCalledWith(true);
     });
 
     it("解除が成功すると、メールの手段を確かめてからGoogleの手段を解除し、確認が閉じて行が「追加」になり、知らせを出さない", async () => {
@@ -284,7 +275,6 @@ describe("LinkGoogleRow", () => {
       expect(
         screen.queryByText(authText("failure.google_unlink_failed")),
       ).toBeNull();
-      expect(h.onBusyChange).toHaveBeenLastCalledWith(false);
     });
 
     it("解除が拒否されると、確認が閉じて「Google認証の解除に失敗しました。」を示し、処理中を解く", async () => {
@@ -308,7 +298,6 @@ describe("LinkGoogleRow", () => {
       );
       expect(message).toBeVisible();
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-      expect(h.onBusyChange).toHaveBeenLastCalledWith(false);
     });
   });
 
@@ -366,7 +355,7 @@ describe("LinkGoogleRow", () => {
       h.mount();
 
       // Then
-      await waitFor(() => expect(h.onBusyChange).toHaveBeenCalled());
+      expect(h.takeReturn).toHaveBeenCalledOnce();
       expect(addButton()).toBeVisible();
       for (const key of FAILURE_KEYS) {
         expect(screen.queryByText(authText(key))).toBeNull();

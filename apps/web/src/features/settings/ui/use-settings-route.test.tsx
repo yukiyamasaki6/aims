@@ -187,61 +187,6 @@ describe("useSettingsRoute", () => {
     });
   });
 
-  describe("処理中", () => {
-    it("処理中は、移る・戻る・閉じる操作を受け付けない", () => {
-      // Given
-      const { result } = setup();
-      act(() => result.current.open());
-      act(() => result.current.move("email"));
-      act(() => result.current.onBusyChange(true));
-      const go = vi.spyOn(window.history, "go");
-      const back = vi.spyOn(window.history, "back");
-
-      // When
-      act(() => {
-        result.current.move("notices");
-        result.current.back();
-        result.current.close();
-      });
-
-      // Then
-      expect(result.current.busy).toBe(true);
-      expect(result.current.view).toBe("email");
-      expect(window.history.state).toMatchObject({ settingsDepth: 2 });
-      expect(go).not.toHaveBeenCalled();
-      expect(back).not.toHaveBeenCalled();
-    });
-
-    it("処理中が解けると、閉じる操作を受け付ける", async () => {
-      // Given
-      const { result } = setup();
-      act(() => result.current.open());
-      act(() => result.current.onBusyChange(true));
-      act(() => result.current.onBusyChange(false));
-
-      // When
-      act(() => result.current.close());
-
-      // Then
-      await waitFor(() => expect(result.current.view).toBeNull());
-    });
-
-    it("処理中もブラウザの戻るで表示が変わり、表示が変わると処理中が解ける", async () => {
-      // Given
-      const { result } = setup();
-      act(() => result.current.open());
-      act(() => result.current.move("email"));
-      act(() => result.current.onBusyChange(true));
-
-      // When
-      act(() => window.history.back());
-
-      // Then
-      await waitFor(() => expect(result.current.view).toBe("account"));
-      expect(result.current.busy).toBe(false);
-    });
-  });
-
   describe("正規化", () => {
     it.each([SETTINGS_HASH, "#settings/unknown", "#settings/account/"])(
       "%sで開くと、履歴を増やさず、分類「アカウント」のハッシュへ置き換える",
@@ -423,23 +368,6 @@ describe("useSettingsRoute", () => {
   });
 
   describe("複数の利用と連続した操作", () => {
-    it("2つの利用が購読している間、片方を外しても、もう片方はハッシュの変化に追従する", async () => {
-      // Given
-      const first = setup();
-      const second = setup();
-      first.unmount();
-
-      // When
-      act(() => {
-        window.location.hash = DELETE_ACCOUNT_HASH;
-      });
-
-      // Then
-      await waitFor(() =>
-        expect(second.result.current.view).toBe("delete-account"),
-      );
-    });
-
     it("積んだ項目のハッシュが存在しない項目に書き換わると、段数を保ったまま分類「アカウント」へ置き換える", async () => {
       // Given
       const { result } = setup();

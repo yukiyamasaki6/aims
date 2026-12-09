@@ -1,13 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import {
-  type FormEvent,
-  type RefObject,
-  useEffect,
-  useId,
-  useState,
-} from "react";
+import { type FormEvent, type RefObject, useId, useState } from "react";
 import { BACK_CONTROL_CLASS, BackIcon } from "@/components/back-control";
 import { FieldError } from "@/components/field-error";
 import { ScreenFrame } from "@/components/screen-frame";
@@ -35,19 +29,17 @@ const ID_PREFIX = "change-email";
 
 // メールアドレス変更の画面。入力とコード確認の2段階で、完了では見出しと分類「アカウント」へ戻る操作と完了の文言だけを描き、画面に留まる。
 // currentEmail: 現在のメールアドレス(入力の段階に示す。読めないときは空で、示さない)。
-// onBack: 設定パネルの分類「アカウント」へ戻る。onBusyChange: 実行中の操作があるかを設定パネルへ知らせる。
+// onBack: 設定パネルの分類「アカウント」へ戻る。
 export function ChangeEmailForm({
   changeEmail,
   currentEmail,
   siteKey,
   onBack,
-  onBusyChange,
 }: {
   changeEmail: ChangeEmail;
   currentEmail: string;
   siteKey: string;
   onBack: () => void;
-  onBusyChange: (busy: boolean) => void;
 }) {
   const {
     state: flow,
@@ -61,8 +53,6 @@ export function ChangeEmailForm({
     changeEmail.tickCooldown,
     dispatch,
   );
-  const busy = flow.pending !== null;
-  useEffect(() => onBusyChange(busy), [busy, onBusyChange]);
   const [email, setEmail] = useState("");
   // チェックを要するのは再送だけで、再開に入力は要らない。
   const { run, checkProps } = useCheckWait<null>({
@@ -70,11 +60,11 @@ export function ChangeEmailForm({
     dispatch,
     resume: () => void changeEmail.resend(view),
   });
-  // 完了では、本文に完了の文言だけを描く。ヘッダーの戻るは処理中だけ押せない。
+  // 完了では、本文に完了の文言だけを描く。
   return (
     <ScreenFrame
       title={t("changeEmailTitle")}
-      leading={<SettingsBackButton disabled={busy} onBack={onBack} />}
+      leading={<SettingsBackButton onBack={onBack} />}
     >
       <div className="h-full overflow-y-auto">
         <main className="mx-auto flex min-h-full max-w-sm flex-col items-center justify-center gap-4 p-8">

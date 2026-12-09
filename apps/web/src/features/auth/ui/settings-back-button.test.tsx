@@ -12,7 +12,7 @@ describe("SettingsBackButton", () => {
     // Given
     const user = userEvent.setup();
     const onBack = vi.fn();
-    render(<SettingsBackButton disabled={false} onBack={onBack} />, {
+    render(<SettingsBackButton onBack={onBack} />, {
       wrapper: IntlTestProvider,
     });
 
@@ -21,22 +21,5 @@ describe("SettingsBackButton", () => {
 
     // Then
     expect(onBack).toHaveBeenCalledOnce();
-  });
-
-  it("disabledのときは押せず、onBackを呼ばない", async () => {
-    // Given
-    const user = userEvent.setup();
-    const onBack = vi.fn();
-    render(<SettingsBackButton disabled onBack={onBack} />, {
-      wrapper: IntlTestProvider,
-    });
-    const button = screen.getByRole("button", { name: authText("back") });
-
-    // When
-    await user.click(button);
-
-    // Then
-    expect(button).toBeDisabled();
-    expect(onBack).not.toHaveBeenCalled();
   });
 });

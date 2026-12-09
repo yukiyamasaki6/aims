@@ -31,17 +31,15 @@ vi.mock("./turnstile", () => ({
 function setup({ offline = false }: { offline?: boolean } = {}) {
   const harness = createDeleteAccountHarness({ offline });
   const onBack = vi.fn();
-  const onBusyChange = vi.fn();
   const rendered = render(
     <DeleteAccountForm
       deleteAccount={harness.deleteAccount}
       siteKey="site-key"
       onBack={onBack}
-      onBusyChange={onBusyChange}
     />,
     { wrapper: IntlTestProvider },
   );
-  return { ...harness, onBack, onBusyChange, ...rendered };
+  return { ...harness, onBack, ...rendered };
 }
 
 function submitButton() {
@@ -138,7 +136,6 @@ describe("削除画面の意思確認", () => {
     ]);
     expect(h.authenticator.sendCode).not.toHaveBeenCalled();
     expect(h.account.delete).not.toHaveBeenCalled();
-    expect(h.onBusyChange).toHaveBeenLastCalledWith(true);
   });
   it("チェックが未完了の押下の後にチェックが完了すると、押し直さずに自動でコードを送ってコード入力へ進む", async () => {
     // Given
@@ -185,7 +182,6 @@ describe("削除画面の意思確認", () => {
       screen.queryByPlaceholderText(authText("otpCodePlaceholder")),
     ).toBeNull();
     expect(h.account.delete).not.toHaveBeenCalled();
-    expect(h.onBusyChange).toHaveBeenLastCalledWith(false);
   });
   it("送付の拒否で意思確認に留まった後、チェックを取り直して押し直すと送付できてコード入力へ進む", async () => {
     // Given
@@ -294,7 +290,7 @@ describe("削除画面のコード入力", () => {
     expect(h.eraser.erase).toHaveBeenCalledExactlyOnceWith("user-1");
     expect(h.page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
   });
-  it("「確認して削除」の処理中はヘッダーの戻るも本文の「戻る」も止め、コード入力のまま処理中を通知する", async () => {
+  it("「確認して削除」の処理中は本文の「戻る」を止めてコード入力に留まり、ヘッダーの戻るは分類へ戻る", async () => {
     // Given
     const h = setup();
     const response = Promise.withResolvers<AccountDeletionResult>();
@@ -306,11 +302,9 @@ describe("削除画面のコード入力", () => {
     for (const back of [headerBackButton(), bodyBackButton()])
       await user.click(back);
     // Then
-    expect(h.onBack).not.toHaveBeenCalled();
-    expect(headerBackButton()).toBeDisabled();
+    expect(h.onBack).toHaveBeenCalledOnce();
     expect(bodyBackButton()).toBeDisabled();
     expect(noticeIsShown()).toBe(false);
-    expect(h.onBusyChange).toHaveBeenLastCalledWith(true);
   });
   it("誤ったコードを確認すると、削除せずコード入力に留まり、入力を保ってエラーで理由を示す", async () => {
     // Given
@@ -352,7 +346,6 @@ describe("削除画面のコード入力", () => {
     ).toBeNull();
     expect(h.eraser.erase).not.toHaveBeenCalled();
     expect(h.page.loadReplacing).not.toHaveBeenCalled();
-    expect(h.onBusyChange).toHaveBeenLastCalledWith(false);
   });
   it("管理者が自分1人のチームがあるために削除を断られると、意思確認へ戻って解消の方法を含む専用の文言を示し、その他の失敗の文言は出さない(文言)", async () => {
     // Given

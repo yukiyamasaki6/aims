@@ -16,26 +16,22 @@ import { useAuthTexts } from "./use-auth-texts";
 import { useScreenView } from "./use-screen-view";
 
 // 設定の「Google認証」の行の値と操作(Googleのメールアドレス、「追加」「解除」、解除の確認、失敗の理由)。行の名は設定の機能が持つ。
-// takeReturn: 入口が読み込み時に読んだ追加の戻りを取り出す(2回目からはnull)。onBusyChange: 処理中かを設定パネルへ知らせる(処理中は閉じる・分類・戻るを受け付けない)。
+// takeReturn: 入口が読み込み時に読んだ追加の戻りを取り出す(2回目からはnull)。
 // マウント時に、戻りの処理か、オンラインのときの読み直しを行う。
 export function LinkGoogleRow({
   linkGoogle,
   takeReturn,
-  onBusyChange,
 }: {
   linkGoogle: LinkGoogle;
   takeReturn: () => GoogleReturn | null;
-  onBusyChange: (busy: boolean) => void;
 }) {
   const { state, view } = useScreenView(
     linkGoogleReducer,
     initialLinkGoogleFlow(linkGoogle.stored()),
   );
   const t = useTranslations("auth");
-  const busy = state.pending !== null;
   const google = state.account?.google ?? null;
   const { dispatch } = view;
-  useEffect(() => onBusyChange(busy), [busy, onBusyChange]);
   // 行を開いたとき1回だけ、戻りの処理か読み直しを行う。
   // biome-ignore lint/correctness/useExhaustiveDependencies: マウント時に1回だけ呼ぶ(戻りは取り出すと消える)。
   useEffect(() => {

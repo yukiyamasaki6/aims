@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { forwardRef, useImperativeHandle } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -59,14 +59,12 @@ function setup(
     clock,
   });
   const onBack = vi.fn();
-  const onBusyChange = vi.fn();
   const formWith = (email: string) => (
     <ChangeEmailForm
       changeEmail={changeEmail}
       currentEmail={email}
       siteKey="site-key"
       onBack={onBack}
-      onBusyChange={onBusyChange}
     />
   );
   const rendered = render(formWith(currentEmail), {
@@ -74,7 +72,6 @@ function setup(
   });
   return {
     onBack,
-    onBusyChange,
     authenticator,
     connectivity,
     clock,
@@ -923,7 +920,7 @@ describe("メールアドレス変更画面の部品", () => {
       ["確認", "confirm"],
       ["再送", "resend"],
     ] as const)(
-      "%sの応答を待つ間は、全ての操作ボタンが無効になり、押しても追加の頼みごとは起きない",
+      "%sの応答を待つ間は、本文の全ての操作ボタンが無効になり、押しても追加の頼みごとは起きない",
       async (_name, pending) => {
         // Given
         const env = setup();
@@ -931,7 +928,7 @@ describe("メールアドレス変更画面の部品", () => {
         const release = await holdings[pending](env, user);
 
         // When
-        const buttons = screen.getAllByRole("button");
+        const buttons = within(screen.getByRole("main")).getAllByRole("button");
         for (const button of buttons) await user.click(button);
 
         // Then
@@ -949,51 +946,18 @@ describe("メールアドレス変更画面の部品", () => {
       },
     );
 
-    it("処理中はヘッダーの戻るが押せず、処理が終わると押せる", async () => {
+    it("処理中にヘッダーの戻るを押すと、onBackを呼ぶ", async () => {
       // Given
       const env = setup();
       const user = userEvent.setup();
       const release = await holdings.request(env, user);
 
       // When
-      const during = headerBackButton().hasAttribute("disabled");
-      await act(async () => release());
+      await user.click(headerBackButton());
 
       // Then
-      expect(during).toBe(true);
-      await waitFor(() => expect(headerBackButton()).toBeEnabled());
-    });
-
-    it("処理中は、onBusyChangeで処理中を知らせ、処理が終わると解けたことを知らせる", async () => {
-      // Given
-      const env = setup();
-      const user = userEvent.setup();
-      const release = await holdings.request(env, user);
-      const during = env.onBusyChange.mock.calls.at(-1);
-
-      // When
+      expect(env.onBack).toHaveBeenCalledOnce();
       await act(async () => release());
-
-      // Then
-      expect(during).toEqual([true]);
-      await waitFor(() =>
-        expect(env.onBusyChange.mock.calls.at(-1)).toEqual([false]),
-      );
-    });
-
-    it("処理中にヘッダーの戻るを押しても、onBackを呼ばない", async () => {
-      // Given
-      const env = setup();
-      const user = userEvent.setup();
-      const release = await holdings.request(env, user);
-      const back = headerBackButton();
-
-      // When
-      await user.click(back);
-      await act(async () => release());
-
-      // Then
-      expect(env.onBack).not.toHaveBeenCalled();
     });
   });
 

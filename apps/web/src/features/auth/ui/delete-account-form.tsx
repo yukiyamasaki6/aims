@@ -1,7 +1,6 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect } from "react";
 import { ScreenFrame } from "@/components/screen-frame";
 import { useHydrated } from "@/hooks/use-hydrated";
 import type { DeleteAccount } from "../application/delete-account";
@@ -23,12 +22,10 @@ export function DeleteAccountForm({
   deleteAccount,
   siteKey,
   onBack,
-  onBusyChange,
 }: {
   deleteAccount: DeleteAccount;
   siteKey: string;
   onBack: () => void;
-  onBusyChange: (busy: boolean) => void;
 }) {
   const screen = useScreenView(deleteAccountReducer, initialDeleteAccountFlow);
   const { state: flow, view } = screen;
@@ -37,8 +34,6 @@ export function DeleteAccountForm({
     dispatch: view.dispatch,
     resume: () => void deleteAccount.sendCode(view),
   });
-  const busy = flow.pending !== null;
-  useEffect(() => onBusyChange(busy), [busy, onBusyChange]);
   useResendCooldownTick(
     flow.resendCooldown,
     deleteAccount.tickCooldown,
@@ -48,7 +43,7 @@ export function DeleteAccountForm({
   return (
     <ScreenFrame
       title={t("deleteAccountTitle")}
-      leading={<SettingsBackButton disabled={busy} onBack={onBack} />}
+      leading={<SettingsBackButton onBack={onBack} />}
     >
       <div className="h-full overflow-y-auto">
         <main className="mx-auto flex min-h-full max-w-sm flex-col items-center justify-center gap-4 p-8">

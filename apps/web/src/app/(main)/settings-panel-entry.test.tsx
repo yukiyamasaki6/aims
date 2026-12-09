@@ -168,12 +168,10 @@ function setLocation(pathname: string, search = "", hash = "") {
 function routeOf(view: SettingsView | null): SettingsRoute {
   return {
     view,
-    busy: false,
     open: vi.fn(),
     move: vi.fn(),
     back: vi.fn(),
     close: vi.fn(),
-    onBusyChange: vi.fn(),
   };
 }
 

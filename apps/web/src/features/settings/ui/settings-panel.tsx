@@ -9,18 +9,16 @@ import { SETTINGS_ACCOUNT_HASH, SETTINGS_NOTICES_HASH } from "@/routes";
 import type { SettingsView } from "../domain/settings-location";
 
 // 設定パネル。今の画面の上に重ねるモーダルのダイアログで、見出し、閉じる、分類の一覧と、表示の領域を描く。
-// view: 開いている表示(閉じているときはnull)。busy: 項目の処理中(閉じる操作と分類を押せない見た目にする)。onMove: パネルの中で移る。onClose: 閉じる。
+// view: 開いている表示(閉じているときはnull)。onMove: パネルの中で移る。onClose: 閉じる。
 // children: 表示の中身(入口が組み立てる)。表示が変わると外す(入力と途中の経過は残らない)。
 // 閉じた後のフォーカスの戻し先は指定せず、ダイアログの部品の既定(開く前にフォーカスがあった要素)に任せる。
 export function SettingsPanel({
   view,
-  busy,
   onMove,
   onClose,
   children,
 }: {
   view: SettingsView | null;
-  busy: boolean;
   onMove: (view: SettingsView) => void;
   onClose: () => void;
   children: ReactNode;
@@ -41,9 +39,8 @@ export function SettingsPanel({
           <button
             type="button"
             onClick={onClose}
-            disabled={busy}
             aria-label={t("close")}
-            className="ml-auto flex shrink-0 items-center p-1.5 disabled:opacity-50"
+            className="ml-auto flex shrink-0 items-center p-1.5"
           >
             <X className="size-5" />
           </button>
@@ -55,7 +52,6 @@ export function SettingsPanel({
               href={SETTINGS_ACCOUNT_HASH}
               icon={UserRound}
               current={view !== null && view !== "notices"}
-              disabled={busy}
               onSelect={() => onMove("account")}
             >
               {t("accountTitle")}
@@ -64,7 +60,6 @@ export function SettingsPanel({
               href={SETTINGS_NOTICES_HASH}
               icon={Bell}
               current={view === "notices"}
-              disabled={busy}
               onSelect={() => onMove("notices")}
             >
               {t("noticesTitle")}
@@ -82,19 +77,17 @@ export function SettingsPanel({
   );
 }
 
-// 分類の一覧の項目。選んでいる分類にaria-current="page"と現在の見た目を付ける。処理中は押せない見た目にする(押下を受け付けないのは経路の操作)。
+// 分類の一覧の項目。選んでいる分類にaria-current="page"と現在の見た目を付ける。
 function CategoryLink({
   href,
   icon: Icon,
   current,
-  disabled,
   onSelect,
   children,
 }: {
   href: string;
   icon: LucideIcon;
   current: boolean;
-  disabled: boolean;
   onSelect: () => void;
   children: ReactNode;
 }) {
@@ -102,7 +95,6 @@ function CategoryLink({
     <a
       href={href}
       aria-current={current ? "page" : undefined}
-      aria-disabled={disabled || undefined}
       onClick={(event: MouseEvent) => {
         event.preventDefault();
         onSelect();
@@ -110,10 +102,7 @@ function CategoryLink({
       className={cn(
         // 横並びの各タブは分類の名称と内側の余白の幅で、伸ばさない(分類が1つでも横いっぱいに広がらない)。
         "flex h-11 shrink-0 items-center gap-0 whitespace-nowrap rounded-lg px-3 py-3 text-sm transition-colors md:gap-2",
-        current
-          ? "bg-foreground/10 font-medium"
-          : !disabled && "hover:bg-foreground/5",
-        disabled && "opacity-50",
+        current ? "bg-foreground/10 font-medium" : "hover:bg-foreground/5",
       )}
     >
       <Icon className="hidden size-5 shrink-0 md:block" aria-hidden="true" />
