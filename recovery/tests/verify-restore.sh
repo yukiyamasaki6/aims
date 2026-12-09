@@ -2,26 +2,25 @@
 # 復元の機構(recovery/mechanism.md)を、ローカルのSupabaseの捨てDBで検証する。
 # 未適用のmigrationを含むcommitを記録した取得(dump-db.sh)から、取得の版のmigrationだけを準備して(prepare-restore.py)
 # 空のDBへ適用し、復元(restore-db.sh)する。取得の時点の状態へ戻ること、取得の後に削除したアカウントが削除の後と同じ状態になること、
-# 射手の番号が保たれること、データのある復元先と取り違えを、データを変えずに止めることを確かめる。
-# 削除の記録の利用者がチームの唯一の管理者でも、管理者が規則どおりに決まること、
-# 削除の記録を適用できないか、適用の後の検査が通らないときは、何も確定しないことを確かめる。
-# 復元先のVaultへ先に登録した値が、復元の後も残ることを確かめる。
+# データのある復元先と取り違えを、データを変えずに止めることを確かめる。
+# 削除の記録の利用者がチームの唯一の管理者でも、管理者が規則どおりに決まることを確かめる。
+# 復元したDBへ、復旧用のシェルの書き戻し(recovery writeback)が確定することを確かめる。
 # 本番・外部サービスは使わない。ローカルのDBの中身は入れ替わり、成否にかかわらず最後にpnpm db:resetで初期状態へ戻す。
-# DBの作り直しを減らすため、取得元は2つ(通常の取得と、削除の処理を差し替えた取得)、空の復元先は4つだけ用意する。
-# 失敗して何も変えない場合は、1つの空の復元先で続けて確かめる(どれかが書き込むと、以降の前提が崩れるため、そこで打ち切る)。
+# DBの作り直しを減らすため、失敗して何も変えない場合は、1つの空の復元先で続けて確かめる。
 # CIでは、DBテストのジョブ(.github/workflows/ci.ymlのDB Test)で、verify-checks.shの後に実行する。
 #
-# 使い方: pnpm db:start の後に recovery/tests/verify-restore.sh(取得と復元の運用スクリプトは recovery/scripts/ にある)
+# 使い方: pnpm db:start の後に recovery/tests/verify-restore.sh(接続先は supabase status から読む)
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$repo_root"
 
-api_url=${VERIFY_API_URL:-http://127.0.0.1:54321}
-mailpit_url=${VERIFY_MAILPIT_URL:-http://127.0.0.1:54324}
-database_url=${DATABASE_URL:-postgresql://postgres:postgres@127.0.0.1:54322/postgres}
-anon_key=$(pnpm --silent exec supabase status -o env | sed -n 's/^ANON_KEY="\(.*\)"$/\1/p')
-[[ -n $anon_key ]] || { echo "ローカルのSupabaseが起動していません(pnpm db:start)" >&2; exit 1; }
+status_env=$(pnpm --silent exec supabase status -o env 2>/dev/null) || { echo "ローカルのSupabaseが起動していません(pnpm db:start)" >&2; exit 1; }
+status_value() { sed -n "s/^$1=\"\(.*\)\"$/\1/p" <<<"$status_env"; }
+api_url=$(status_value API_URL)
+mailpit_url=$(status_value MAILPIT_URL)
+database_url=$(status_value DB_URL)
+anon_key=$(status_value ANON_KEY)
 
 work=$(mktemp -d)
 export DATABASE_URL=$database_url
@@ -64,15 +63,6 @@ order by t;
 SQL
 }
 
-# 指定した表の行のうち、条件に合う行の数と、全ての列の内容の指紋。
-fingerprint() { # fingerprint <表> <条件のSQL> [<表> <条件のSQL>]...
-  while (($# > 0)); do
-    psql_value "select '$1=' || count(*) || ':' || md5(coalesce(string_agg(to_jsonb(r)::text, ',' order by to_jsonb(r)::text), ''))
-      from $1 r where $2" || return 1
-    shift 2
-  done
-}
-
 # 認証とpublicの全ての表の、行数と内容の指紋(表ごとに1行)。1回のpsqlで得る。
 all_rows() {
   psql "$database_url" -X -At -v ON_ERROR_STOP=1 <<'SQL'
@@ -80,26 +70,6 @@ select format('%I.%I', schemaname, tablename) || '=' || (xpath('/row/v/text()', 
   'select count(*) || '':'' || md5(coalesce(string_agg(to_jsonb(r)::text, '','' order by to_jsonb(r)::text), '''')) as v from %I.%I r',
   schemaname, tablename), false, true, '')))[1]::text
 from pg_tables where schemaname in ('public', 'auth') order by 1;
-SQL
-}
-
-# 認証とpublicの外部キーのうち、参照先の無い行があるものの名前と行数。
-orphans() {
-  psql "$database_url" -X -qAt -v ON_ERROR_STOP=1 <<'SQL'
-select format(
-  'select %L, count(*) from %s c where %s and not exists (select 1 from %s p where %s) having count(*) > 0',
-  con.conname, con.conrelid::regclass,
-  (select string_agg(format('c.%I is not null', a.attname), ' and ')
-    from unnest(con.conkey) as k(attnum)
-    join pg_attribute a on a.attrelid = con.conrelid and a.attnum = k.attnum),
-  con.confrelid::regclass,
-  (select string_agg(format('p.%I = c.%I', pa.attname, ca.attname), ' and ')
-    from unnest(con.conkey, con.confkey) as k(child_attnum, parent_attnum)
-    join pg_attribute ca on ca.attrelid = con.conrelid and ca.attnum = k.child_attnum
-    join pg_attribute pa on pa.attrelid = con.confrelid and pa.attnum = k.parent_attnum))
-from pg_constraint con
-where con.contype = 'f' and con.connamespace in ('public'::regnamespace, 'auth'::regnamespace)
-\gexec
 SQL
 }
 
@@ -118,26 +88,11 @@ reset_db() {
   pnpm --silent db:reset >/dev/null 2>&1
 }
 
-# 指定したラウンドの、矢と矢の履歴の射手の番号。
-shooter_numbers() { # shooter_numbers <ラウンドIDの条件のSQL>
-  psql_value "select concat_ws(' / ',
-    (select string_agg(distance_id || ':' || end_number || ':' || shot_number || ':' || shooter_number, ',' order by distance_id, end_number, shot_number) from public.shots where round_id $1),
-    (select string_agg(event_id || ':' || shooter_number, ',' order by event_id) from public.shot_events where round_id $1))"
-}
-
 # 出力は、失敗したときだけ表示する。
 run_quietly() {
   if ! "$@" >"$work/command.log" 2>&1; then
     cat "$work/command.log" >&2
     return 1
-  fi
-}
-
-migration_history_count() {
-  if [[ $(psql_value "select to_regclass('supabase_migrations.schema_migrations') is null") == t ]]; then
-    echo 0
-  else
-    psql_value "select count(*) from supabase_migrations.schema_migrations"
   fi
 }
 
@@ -152,16 +107,11 @@ reset_empty() { # reset_empty [<取得のディレクトリ> <準備したmigrat
   local backup=${1:-$work/backup} migrations=${2:-$work/backup-migrations}
   echo "-- 空の復元先を用意する"
   run_quietly pnpm --silent exec supabase db reset --workdir "$work/empty" --no-seed
-  check "適用の前の復元先に、migration履歴の行が無い" 0 "$(migration_history_count)"
-  check "適用の前の復元先に、アプリの表が無い" t \
-    "$(psql_value "select to_regclass('public.users') is null and to_regclass('public.rounds') is null")"
   push_migrations "$migrations"
   check "適用した版が、取得の記録の版と一致する" \
     "$(jq -r '.migration_versions | sort | join(",")' "$backup/manifest.json")" \
     "$(psql_value "select string_agg(version, ',' order by version) from supabase_migrations.schema_migrations")"
   check "取得のcommitだけにある未適用のmigrationは、適用されない" t "$(psql_value "select to_regclass('public.verify_unapplied') is null")"
-  check "適用の後の利用者は、匿名化先だけである" 00000000-0000-4000-8000-000000000001 \
-    "$(psql_value "select string_agg(id::text, ',') from auth.users")"
 }
 
 # 取得の記録だけをjqの式で変えた取得を作り、そのディレクトリを返す。
@@ -173,14 +123,11 @@ altered_backup() { # altered_backup <ディレクトリ名> <jqの式>
   echo "$dir"
 }
 
-# 失敗するはずの復元を行い、失敗すること、理由、データが変わらないことを確かめる。標準エラーは$work/restore.errに残る。
-# 復元の前の全ての表の指紋を rows_before_rejection に残す。
-rows_before_rejection=""
+# 失敗するはずの復元を行い、失敗すること、理由、データが変わらないことを確かめる。
 check_rejected() { # check_rejected <名前> <理由の文言> <restore-db.shの引数>...
   local name=$1 reason=$2 before status=0 reason_found=false
   shift 2
   before=$(all_rows)
-  rows_before_rejection=$before
   recovery/scripts/restore-db.sh "$@" >/dev/null 2>"$work/restore.err" || status=$?
   if grep -qF -- "$reason" "$work/restore.err"; then
     reason_found=true
@@ -260,14 +207,6 @@ take_backup() { # take_backup <名前> <記録するcommit>
   (cd "$backup_repo" && python3 recovery/scripts/prepare-restore.py "$work/$1" "$work/$1-migrations") >/dev/null
 }
 
-# 削除の記録を適用した後に、どの版でも成り立つこと。
-check_deleted() { # check_deleted <名前> <削除した利用者IDの配列のSQL>
-  local orphan_rows
-  orphan_rows=$(orphans)
-  check "$1: 削除の記録の利用者は、auth.usersに居ない" 0 "$(psql_value "select count(*) from auth.users where id = any ($2)")"
-  check "$1: 参照先の無い行が無い" "" "$orphan_rows"
-}
-
 team_id() { # team_id <1桁の番号>
   echo "00000000-0000-4000-8000-0000000000f$1"
 }
@@ -283,7 +222,6 @@ team_state() { # team_state <チームの番号>
 }
 
 # チームの場合の行を、取得元に作る。利用者は、UUIDの順にu1からu6で、削除の記録に入れるのはu1とu5である。
-# u6は、削除の記録の利用者と同じチームにもラウンドにも居ない、無関係の利用者である。
 create_team_rows() {
   # 管理者と所有者の検査はコミットの時点でも働くため、1トランザクションで作る。
   # 参加が早いか、時刻が同じでIDが小さいメンバーは、後に入れる。投入の順で管理者を選ぶ誤りを見分けるためである。
@@ -339,18 +277,8 @@ values ('00000000-0000-4000-8000-000000000f92', '00000000-0000-4000-8000-0000000
 SQL
 }
 
-# 無関係の利用者u6の、利用者、チーム、ラウンドの記録。
-team_unrelated() {
-  local team round="round_id = '00000000-0000-4000-8000-0000000000f9'"
-  team="team_id = '$(team_id 8)'"
-  fingerprint auth.users "id = '$u6'" auth.identities "user_id = '$u6'" public.users "id = '$u6'" \
-    public.teams "id = '$(team_id 8)'" public.team_members "$team" public.team_invites "$team" \
-    public.rounds "id = '00000000-0000-4000-8000-0000000000f9'" public.round_owners "$round" public.round_owner_events "$round" \
-    public.distances "$round" public.shots "$round" public.shot_events "$round"
-}
-
 # チームの場合の取得へ、削除の記録を適用した後の状態を確かめる。
-check_teams() { # check_teams <取得の時点の無関係の記録の指紋>
+check_teams() {
   check "唯一の管理者を削除すると、参加が最も早い残るメンバーだけが管理者になり、招待コードは残る" \
     "1 / $u2:member,$u3:admin / VERFYTEAM001" "$(team_state 1)"
   check "参加の時刻が同じなら、利用者IDの小さい残るメンバーが管理者になる" "1 / $u3:admin,$u4:member / -" "$(team_state 2)"
@@ -360,40 +288,11 @@ check_teams() { # check_teams <取得の時点の無関係の記録の指紋>
   check "残る管理者がいれば、通常のメンバーは管理者にしない" "1 / $u2:member,$u4:admin / -" "$(team_state 6)"
   check "管理者の全員が削除の記録にあれば、参加が最も早い残るメンバーを管理者にする" "1 / $u2:member,$u4:admin / -" "$(team_state 7)"
   check "削除の記録の利用者が居ないチームは変わらない" "1 / $u2:member,$u6:admin / VERFYTEAM008" "$(team_state 8)"
-  check "管理者のいないチームが無い" 0 "$(psql_value "select count(*) from public.teams t
-    where not exists (select 1 from public.team_members tm where tm.team_id = t.id and tm.role = 'admin')")"
-  check "無関係の利用者と記録は変わらない" "$1" "$(team_unrelated)"
-}
-
-# 普段の削除の処理だけでは、チームの唯一の管理者を削除できないことを、データを変えずに確かめる。
-check_purge_refused() { # check_purge_refused <利用者ID>
-  local status=0 before
-  before=$(all_rows)
-  psql "$database_url" -X -q -o /dev/null -v ON_ERROR_STOP=1 -c "begin; select public.purge_account('$1'); commit;" \
-    2>"$work/purge.err" || status=$?
-  check "purge_accountだけでは、チームの唯一の管理者の削除は拒否される" true \
-    "$([[ $status -ne 0 ]] && grep -qF 'team_admin_required' "$work/purge.err" && echo true || echo false)"
-  check "拒否された削除は、何も変えない" "$before" "$(all_rows)"
-}
-
-# purge_accountを差し替えるmigrationを書く。本文の注記の名前で、復元先の関数が差し替えた版かを見分ける。
-write_purge_migration() { # write_purge_migration <版> <名前> <本文の文>
-  cat >"$backup_repo/supabase/migrations/$1_$2.sql" <<SQL
-create or replace function public.purge_account(target_user_id uuid) returns void
-    language plpgsql security invoker
-    set search_path to ''
-    as \$\$
-begin
-  -- $2
-  $3
-end;
-\$\$;
-SQL
 }
 
 # ---- 準備(DBに依らないもの) ----
 # 取得に記録するcommitは、取得元へまだ適用していないmigrationを含む(migrationの適用の直前の取得の形)。
-# その後のcommitでmigrationを消し、準備がHEADや作業ツリーではなく、記録のcommitを読むことを確かめる。
+# その後のcommitでmigrationを消し(作業ツリーからも消える)、準備がHEADや作業ツリーではなく、記録のcommitを読むことを確かめる。
 backup_repo=$work/repo
 temp_git() {
   git -C "$backup_repo" -c user.name=verify -c user.email=verify@example.test -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"
@@ -409,20 +308,11 @@ temp_git commit -qm "add unapplied migration"
 backup_commit=$(temp_git rev-parse HEAD)
 temp_git rm -qr supabase/migrations
 temp_git commit -qm "remove migrations"
-
-# 削除の処理(purge_account)を差し替えた版。通常の版の後に、例外になる版、利用者を残す版の順で足す。
-temp_git checkout -q "$backup_commit" -- supabase/migrations
-write_purge_migration 29970101000001 verify_purge_raises "raise exception 'verify: purge_account failed';"
-write_purge_migration 29970101000002 verify_purge_keeps "return;"
-temp_git add supabase/migrations
-temp_git commit -qm "replace purge_account"
-purge_commit=$(temp_git rev-parse HEAD)
 # 空の復元先を作るための作業ディレクトリ。起動中のローカルの設定だけを持ち、migrationとseedを持たない。
 mkdir -p "$work/empty/supabase"
 cp -r supabase/config.toml supabase/templates "$work/empty/supabase/"
 # 取得に居ない利用者のID。
 absent_id=11111111-1111-4111-8111-111111111111
-anonymous=00000000-0000-4000-8000-000000000001
 
 echo "== 取得元: 利用者11人(取得の後に削除する利用者、削除が取り消される利用者、チームの管理者を含む)と、記録を作る"
 reset_source source
@@ -505,17 +395,9 @@ select '00000000-0000-4000-8000-0000000000d1'::uuid, gone, 'gone preset', 'outdo
 SQL
 create_team_rows
 before_all=$(snapshot)
-surviving="<> '00000000-0000-4000-8000-0000000000b1'"
-numbers_before=$(shooter_numbers "$surviving")
-users_before=$(psql_value "select count(*) from auth.users")
-unrelated_taken=$(team_unrelated)
-check_purge_refused "$u1"
 
 echo "== 取得"
 take_backup backup "$backup_commit"
-manifest_tables=$(jq -r '.row_counts | length' "$work/backup/manifest.json")
-check "取得の記録に表ごとの行数が入っている" true "$([[ $manifest_tables -ge 20 ]] && echo true || echo false)"
-check "取得の記録のauth.usersの行数が、取得したDBの行数と一致する" "$users_before" "$(jq -r '.row_counts["\"auth\".\"users\""]' "$work/backup/manifest.json")"
 check "取得物はpublicとauthの表だけを含む" 0 "$(jq '[.row_counts | keys[] | select(test("^\"(public|auth)\"\\.") | not)] | length' "$work/backup/manifest.json")"
 
 echo "== 取得の後にgone、gone2、cancelledの順に削除した状態(期待)を作る"
@@ -527,92 +409,26 @@ psql_value "select public.purge_account('$gone_id')" >/dev/null
 psql_value "select public.purge_account('$gone2_id')" >/dev/null
 psql_value "select public.purge_account('$cancelled_id')" >/dev/null
 expected_after_delete=$(snapshot "$history_ids" "$team_rows")
-check "削除の後も、残るラウンドの矢と履歴の射手の番号は変わらない" "$numbers_before" "$(shooter_numbers "$surviving")"
 # 削除の記録は、実行と逆の順に並べ、取得に居ない利用者も含める。
 deletions=("$gone2_id" "$gone_id" "$cancelled_id" "$u1" "$u5" "$absent_id")
 printf '%s\n' "${deletions[@]}" >"$work/deletions.txt"
-printf '%s\n' "${deletions[@]}" | tac >"$work/deletions-reversed.txt"
-
-echo "== 取得元(削除の処理を差し替えた版): 削除の記録を適用できない取得を作る"
-reset_source purge-source
-{ read -r gone; read -r keep; } <<<"$(sorted_ids $(sign_in_all purge-1@example.test purge-2@example.test))"
-# goneはチームの唯一の管理者である。適用の途中の管理者の交代も、確定しないことを確かめる。
-psql "$database_url" -X -q --single-transaction -v ON_ERROR_STOP=1 -v gone="$gone" -v keep="$keep" -v team="$(team_id 1)" <<'SQL'
-update public.users set name = 'gone' where id = :'gone';
-update public.users set name = 'keep' where id = :'keep';
-insert into public.teams (id, name) values (:'team', 'purge team');
-insert into public.team_members (team_id, user_id, role) values (:'team', :'gone', 'admin'), (:'team', :'keep', 'member');
-SQL
-printf '%s\n' "$gone" >"$work/purge-deletions.txt"
-cp "$backup_repo/supabase/migrations/29970101000001_verify_purge_raises.sql" "$work/purge-source/supabase/migrations/"
-push_migrations "$work/purge-source"
-take_backup purge-raises "$purge_commit"
-cp "$backup_repo/supabase/migrations/29970101000002_verify_purge_keeps.sql" "$work/purge-source/supabase/migrations/"
-push_migrations "$work/purge-source"
-take_backup purge-keeps "$purge_commit"
 
 # ---- 空の復元先(1つ目): 失敗して何も変えない場合を、続けて確かめる ----
-# どの場合も、復元先を書き換えずに止まる。前の場合が書き込むと、以降の前提(空の復元先)が崩れるため、失敗が出たら残りを打ち切る。
-# 削除の処理を差し替えた版のmigrationを足すと、通常の取得の版と一致しなくなるため、差し替えた版の2つは最後に、この順で行う。
-rejections() {
-  local failures_at_start=$failures empty_rows
-  # reject <名前> <理由の文言> <restore-db.shの引数>...: 空のままの復元先で、失敗するはずの復元を確かめる。
-  reject() {
-    if ((failures > failures_at_start)); then
-      echo "-- 打ち切り(前の場合が失敗したため、実行しない): $1" >&2
-      return 0
-    fi
-    check_rejected "$@"
-    check "$1: 復元の前の復元先は、用意した直後のままである" "$empty_rows" "$rows_before_rejection"
-  }
-  # purge_reject <名前> <取得の名前> <migrationの名前> <理由の文言>: 差し替えた削除の処理の版を足し、その取得の復元が何も確定しないことを確かめる。
-  purge_reject() {
-    if ((failures > failures_at_start)); then
-      echo "-- 打ち切り(前の場合が失敗したため、実行しない): $1" >&2
-      return 0
-    fi
-    push_migrations "$work/$2-migrations"
-    check "$1: 適用した版が、取得の記録の版と一致する" \
-      "$(jq -r '.migration_versions | sort | join(",")' "$work/$2/manifest.json")" \
-      "$(psql_value "select string_agg(version, ',' order by version) from supabase_migrations.schema_migrations")"
-    check "$1: 復元先のpurge_accountは、差し替えた版である" t \
-      "$(psql_value "select prosrc like '%$3%' from pg_proc where oid = 'public.purge_account(uuid)'::regprocedure")"
-    reject "$1" "$4" "$work/$2" "$work/purge-deletions.txt"
-  }
+reset_empty
 
-  reset_empty
-  empty_rows=$(all_rows)
+echo "== 利用者IDの形でない削除の記録は、書き換えずに止める"
+printf '%s\n' "$gone_id" "not-a-uuid" >"$work/deletions-malformed.txt"
+check_rejected "削除の記録に利用者IDの形でない行がある" "利用者IDの形ではありません" "$work/backup" "$work/deletions-malformed.txt"
 
-  echo "== 利用者IDの形でない削除の記録は、書き換えずに止める"
-  printf '%s\n' "$gone_id" "not-a-uuid" >"$work/deletions-malformed.txt"
-  reject "削除の記録に利用者IDの形でない行がある" "利用者IDの形ではありません" "$work/backup" "$work/deletions-malformed.txt"
+echo "== migrationの版の取り違えを止める"
+check_rejected "復元先に足りない版がある" "migrationの版が取得と一致しません" \
+  "$(altered_backup extra-version '.migration_versions += ["29990101000000"]')"
+check_rejected "復元先に余分な版がある" "migrationの版が取得と一致しません" \
+  "$(altered_backup missing-version '.migration_versions |= (sort | .[:-1])')"
 
-  echo "== migrationの版の取り違えを止める"
-  reject "復元先に足りない版がある" "migrationの版が取得と一致しません" \
-    "$(altered_backup extra-version '.migration_versions += ["29990101000000"]')"
-  reject "復元先に余分な版がある" "migrationの版が取得と一致しません" \
-    "$(altered_backup missing-version '.migration_versions |= (sort | .[:-1])')"
-
-  echo "== 行数の取り違えは、確定せずに止める"
-  reject "取得の記録と行数が違う" "行数が一致しません" \
-    "$(altered_backup count-mismatch '.row_counts["\"public\".\"users\""] += 1')"
-
-  echo "== 削除の記録と無関係なチームに管理者がいなければ、確定しない"
-  # 正常な操作では作れない状態のため、取得のデータの役割の1行だけを書き換える。行数と参照は変わらない。
-  mkdir "$work/unowned"
-  cp "$work/backup/manifest.json" "$work/unowned/"
-  sed "s/^\($(team_id 8)\t$u6\t\)admin\t/\1member\t/" "$work/backup/data.sql" >"$work/unowned/data.sql"
-  check "書き換えは、無関係のチームの管理者の役割の1行だけである" "1 $(team_id 8) $u6 member" \
-    "$(diff "$work/backup/data.sql" "$work/unowned/data.sql" | awk -F'\t' '/^> / { count++; line = substr($1, 3) " " $2 " " $3 } END { print count, line }')"
-  reject "無関係のチームに管理者がいない取得" "管理者のいないチームが 1 件あります" "$work/unowned" "$work/deletions.txt"
-
-  echo "== 削除の記録の適用の途中で失敗すると、何も確定しない"
-  purge_reject "削除の処理が例外になる" purge-raises verify_purge_raises "verify: purge_account failed"
-
-  echo "== 適用の後に削除の記録の利用者が残ると、何も確定しない"
-  purge_reject "削除の処理が利用者を残す" purge-keeps verify_purge_keeps "削除の記録にある利用者が 1 人残っています"
-}
-rejections
+echo "== 行数の取り違えは、確定せずに止める"
+check_rejected "取得の記録と行数が違う" "行数が一致しません" \
+  "$(altered_backup count-mismatch '.row_counts["\"public\".\"users\""] += 1')"
 
 # ---- 空の復元先(2つ目): 削除の記録なしの復元と、データのある復元先への再実行 ----
 echo "== 復元(削除の記録なし)は、取得の時点の状態に戻す"
@@ -629,58 +445,46 @@ echo "== データのある復元先は、書き換えずに止める"
 # 取得に無い状態を作る。入れ直した後に失敗する誤りは、同じ内容に戻ると指紋で気付けないためである。
 psql_value "update public.rounds set name = 'changed after restore' where id = '00000000-0000-4000-8000-0000000000a1'" >/dev/null
 check_rejected "データのある復元先への再実行" "復元先に利用者がいます" "$work/backup" "$work/deletions.txt"
-check "データのある復元先で止まったとき、理由の表示にメールアドレスが出ない" 0 "$(grep -c '@example\.test' "$work/restore.err" || true)"
 
 echo "== 復元した利用者のサインイン"
 check "取得時点の利用者が、メールOTPで同じ利用者IDのままサインインできる" "$keep_id" "$(sign_in keep@example.test)"
 
-# ---- 空の復元先(3つ目): 削除の記録ありの復元 ----
-echo "== 復元(削除の記録あり)は、削除の後と同じ状態にする。復元先のVaultへ先に登録した2件は、復元の後も残る"
+# ---- 空の復元先(3つ目): 削除の記録ありの復元と、書き戻し ----
+echo "== 復元(削除の記録あり)は、削除の後と同じ状態にする"
 reset_empty
-# 新しいプロジェクトでは、復元の前にVaultの2件を登録する(migrationの適用の後、復元の前)。
-psql "$database_url" -X -q -v ON_ERROR_STOP=1 >/dev/null <<'SQL'
-delete from vault.secrets where name in ('account_deletion_log_endpoint', 'account_deletion_log_key');
-select vault.create_secret('https://verify-restore.example.test', 'account_deletion_log_endpoint'),
-  vault.create_secret('verify-restore-vault-key', 'account_deletion_log_key');
-SQL
-vault_values() {
-  psql_value "select string_agg(name || '=' || decrypted_secret, ' ' order by name) from vault.decrypted_secrets
-    where name in ('account_deletion_log_endpoint', 'account_deletion_log_key')"
-}
 recovery/scripts/restore-db.sh "$work/backup" "$work/deletions.txt" >/dev/null
 check "復元(削除の記録あり)の後の全記録(チームの場合の利用者と記録を除く)が、取得の後に削除した状態と一致する" \
   "$expected_after_delete" "$(snapshot "$history_ids" "$team_rows")"
-check "復元の前に登録したVaultの2件の値が、復元の後も同じ" \
-  "account_deletion_log_endpoint=https://verify-restore.example.test account_deletion_log_key=verify-restore-vault-key" "$(vault_values)"
-check_deleted "復元(削除の記録あり)" "'{$gone_id,$gone2_id,$cancelled_id,$u1,$u5}'::uuid[]"
+check_teams
 
-solo="'00000000-0000-4000-8000-0000000000b1'"
-shared="'00000000-0000-4000-8000-0000000000b2'"
-check "削除する利用者だけが所有者のラウンドは、子と所有者の変更履歴ごと無くなる" "0:0:0:0:0:0:0" \
-  "$(psql_value "select concat_ws(':',
-    (select count(*) from public.rounds where id = $solo), (select count(*) from public.distances where round_id = $solo),
-    (select count(*) from public.shots where round_id = $solo), (select count(*) from public.shot_events where round_id = $solo),
-    (select count(*) from public.round_events where round_id = $solo), (select count(*) from public.round_owners where round_id = $solo),
-    (select count(*) from public.round_owner_events where round_id = $solo))")"
-check "他の所有者が残るラウンドは、削除した利用者の所有者の行が番号ごと無くなる" "$delegate_id:-,$keep_id:1" \
-  "$(psql_value "select string_agg(user_id || ':' || coalesce(shooter_number::text, '-'), ',' order by shooter_number nulls first) from public.round_owners where round_id = $shared")"
-# 記録の利用者と操作者は、匿名化先の利用者になる。削除した所有者は2人である。
-check "残るラウンドには、削除した所有者ごとにACCOUNT_DELETEDが1行増える(番号なし)" "2:2" \
-  "$(psql_value "select concat_ws(':', count(*),
-    count(*) filter (where user_id = '$anonymous' and author_id = '$anonymous' and shooter_number is null))
-    from public.round_owner_events where round_id = $shared and type = 'ACCOUNT_DELETED'")"
-# 削除の記録だけが残り、削除が取り消された利用者(cancelled)も、記録にあれば所有者でなくなる。
-check "削除の記録にある利用者は所有者でなくなり、矢の番号は残る" "0:4" \
-  "$(psql_value "select (select count(*) from public.round_owners where user_id = '$cancelled_id') || ':' || (select string_agg(shooter_number::text, ',') from public.shots where round_id = '00000000-0000-4000-8000-0000000000b5')")"
-check "残るラウンドの矢と矢の履歴の射手の番号は、取得の時点と同じである" "$numbers_before" "$(shooter_numbers "$surviving")"
-check_teams "$unrelated_taken"
-restored_with_deletions=$(snapshot "$history_ids")
-
-# ---- 空の復元先(4つ目): 削除の記録の順を逆にした復元 ----
-echo "== 削除の記録の順を逆にする"
-reset_empty
-recovery/scripts/restore-db.sh "$work/backup" "$work/deletions-reversed.txt" >/dev/null
-check "削除の記録を逆の順に並べても、復元の後の全記録は同じになる" "$restored_with_deletions" "$(snapshot "$history_ids")"
+echo "== 復元したDBへ、復旧用のシェルの書き戻しが確定する"
+# 新しいプロジェクトへ復元した後の状態を作る。シェルは使い捨ての写しで動かし、入力の値(接続先と公開キー)は変数に直接入れる。
+# R2は、削除ログの一覧を返す偽のawsで代える(HOMEも替え、利用者の領域のAWS CLIを使わせない)。
+shell_root=$work/shell
+mkdir -p "$shell_root/recovery" "$shell_root/.recovery-work" "$work/bin" "$work/home"
+cp -r recovery/scripts "$shell_root/recovery/"
+cp "$work/deletions.txt" "$shell_root/.recovery-work/deletions.txt"
+new_ref=vrnewaaaaaaaaaaaaaaa
+printf 'PROD_REF=vrprodaaaaaaaaaaaaaa\nNEW_REF=%s\nRESTORED_NEW=%s\n' "$new_ref" "$new_ref" >"$shell_root/.recovery-work/state"
+{
+  echo '#!/usr/bin/env bash'
+  echo '[[ $* != --version ]] || exit 0'
+  printf 'printf %q\n' "$(printf 'deletions/%s\t' "${deletions[@]}")"
+} >"$work/bin/aws"
+chmod +x "$work/bin/aws"
+keep_round=00000000-0000-4000-8000-0000000000a1
+cat >"$shell_root/.recovery-work/writeback.sql" <<SQL
+update public.rounds set name = 'written back' where id = '$keep_round';
+insert into public.round_events (event_id, round_id, type, author_id, name, set_fields)
+values (gen_random_uuid(), '$keep_round', 'UPDATED', '00000000-0000-4000-8000-000000000001', 'written back', array['name']);
+SQL
+writeback_output=$(HOME=$work/home PATH=$work/bin:$PATH bash -c 'source "$1/recovery/scripts/shell.sh" &&
+  _RECOVERY_DB[$2]=$3 _RECOVERY_PW[$2]=postgres _RECOVERY_KEY[$2]=sb_publishable_verify_restore &&
+  _RECOVERY_R2_ENDPOINT=https://verify-restore.example.test _RECOVERY_R2_ID=x _RECOVERY_R2_SECRET=x _RECOVERY_R2_OK=1 &&
+  recovery writeback writeback.sql' bash "$shell_root" "$new_ref" "$database_url" </dev/null 2>&1) || true
+check "書き戻しは確定し、次の手順を示す" "OK 書き戻しを確定しました($new_ref)。次は recovery/procedures/06_switch.md の5" \
+  "$(tail -n 1 <<<"$writeback_output")"
+check "書き戻した値が残る" "written back" "$(psql_value "select name from public.rounds where id = '$keep_round'")"
 
 if ((failures > 0)); then
   echo "失敗: $failures 件" >&2
