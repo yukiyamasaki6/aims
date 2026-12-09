@@ -84,7 +84,7 @@ describe("RoundNameEditor", () => {
 
       // When
       const button = display();
-      expect(button).toHaveTextContent(roundsText("roundNamePlaceholder"));
+      expect(button).toHaveTextContent(roundsText("roundName"));
       await user.click(button);
 
       // Then
@@ -92,7 +92,7 @@ describe("RoundNameEditor", () => {
       expect(input()).toHaveValue("");
       expect(input()).toHaveAttribute(
         "placeholder",
-        roundsText("roundNamePlaceholder"),
+        roundsText("roundName"),
       );
     });
 
@@ -105,7 +105,7 @@ describe("RoundNameEditor", () => {
 
       // Then
       expect(
-        screen.getByRole("textbox", { name: roundsText("roundConfigName") }),
+        screen.getByRole("textbox", { name: roundsText("roundName") }),
       ).toBe(input());
       expect(input()).toHaveValue("午前練習");
       expect(input()).toHaveFocus();

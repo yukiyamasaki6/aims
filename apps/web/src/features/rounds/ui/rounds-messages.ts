@@ -146,8 +146,7 @@ export const roundsMessages = {
     } satisfies Record<BowTypeOption, string>,
     formatBowType: "{format} / {bowType}",
     // ラウンドの設定
-    roundConfigName: "ラウンド名",
-    roundNamePlaceholder: "ラウンド名",
+    roundName: "ラウンド名",
     roundNameEdit: "ラウンド名を編集",
     roundConfigDate: "実施日",
     roundConfigFormat: "種別",
