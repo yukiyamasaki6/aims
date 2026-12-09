@@ -1,6 +1,5 @@
 import path from "node:path";
 import type { NextConfig } from "next";
-import createNextIntlPlugin from "next-intl/plugin";
 import {
   ROUND_FRAME_PATH,
   ROUNDS_PATH,
@@ -48,7 +47,4 @@ const nextConfig: NextConfig = {
   },
 };
 
-// 要求の設定は、ロケール固定でheaders()・cookies()を読まないため、ページは静的なままである。
-const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
-
-export default withNextIntl(nextConfig);
+export default nextConfig;

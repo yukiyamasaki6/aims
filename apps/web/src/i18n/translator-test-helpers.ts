@@ -2,7 +2,7 @@ import {
   createTranslator,
   type NamespaceKeys,
   type NestedKeyOf,
-} from "use-intl/core";
+} from "next-intl";
 import { intlConfig } from "./messages";
 
 type Namespace = NamespaceKeys<
