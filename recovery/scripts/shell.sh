@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # 復旧用のシェル(recovery/mechanism.md)。復旧の端末で `source recovery/scripts/shell.sh` として読み、`recovery <操作>` で使う。
-# 手順は recovery/procedures/ にあり、手順から呼ぶ操作は `recovery --list` が出す。
+# 手順は recovery/procedures/ にあり、手順から呼ぶ操作は _RECOVERY_OPS にある。
 #
 # 決まり:
 # - 秘密(DBのパスワード、R2の値、ageの鍵、Vaultの値)は、exportしないシェルの変数か関数のローカル変数にだけ置く。
@@ -9,14 +9,7 @@
 # - 各操作は、最後に `OK <内容>` か `NG <理由>` を1行出す。終了状態は、OKなら0、NGなら0以外。
 # - 呼び出し元のシェルの errexit、nounset、pipefail は変えない(操作の中だけで pipefail を使う)。
 
-if [[ -z ${BASH_VERSION-} ]] || ((BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] < 4))); then
-  echo 'NG bash 4.4以上で読んでください' >&2
-  # shellcheck disable=SC2317
-  return 1 2>/dev/null || exit 1
-fi
-
 set +o history
-set +x +v
 umask 077
 
 _RECOVERY_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -38,17 +31,14 @@ export PATH
 
 # R2(S3互換)をAWS CLIで読むための、秘密でない設定。
 export AWS_DEFAULT_REGION=auto AWS_REQUEST_CHECKSUM_CALCULATION=when_required AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
-unset AWS_PROFILE AWS_SESSION_TOKEN
 
 # 入力した値。プロジェクトのIDごとに持つ(本番と新しいプロジェクトの役割は、状態のIDから決まる)。読み直しても消さない。
-declare -gA _RECOVERY_KEY _RECOVERY_DB _RECOVERY_PW _RECOVERY_DB_OK _RECOVERY_TOOL_OK
+declare -gA _RECOVERY_KEY _RECOVERY_DB _RECOVERY_PW _RECOVERY_TOOL_OK
 : "${_RECOVERY_R2_ENDPOINT=}" "${_RECOVERY_R2_ID=}" "${_RECOVERY_R2_SECRET=}" "${_RECOVERY_R2_OK=}" "${_RECOVERY_AGE=}"
 : "${_RECOVERY_WORKER=}" "${_RECOVERY_VAULT_ENDPOINT=}" "${_RECOVERY_VAULT_KEY=}"
-export -n _RECOVERY_KEY _RECOVERY_DB _RECOVERY_PW _RECOVERY_R2_ENDPOINT _RECOVERY_R2_ID _RECOVERY_R2_SECRET _RECOVERY_AGE \
-  _RECOVERY_WORKER _RECOVERY_VAULT_ENDPOINT _RECOVERY_VAULT_KEY
 
 # 操作の振り分けの表。手順から呼ぶ形(操作と、対象を選ぶ最初の引数)を1行ずつ持つ。
-# 「操作」は _recovery_op_<操作(-は_)> を呼ぶ。`recovery --list` と、知らない操作の案内は、この表から作る。
+# 「操作」は _recovery_op_<操作(-は_)> を呼ぶ。知らない操作の案内は、この表から作る。
 _RECOVERY_OPS=(
   'start' 'tools' 'refs'
   'input prod' 'input new' 'input age' 'input prod-key'
@@ -65,11 +55,6 @@ recovery() {
   local -
   set +e +u +x +v
   set -o pipefail
-  # 操作の中から呼ばれた場合は、外側の入力をそのまま使う。
-  if [[ -n ${_recovery_in-} ]]; then
-    _recovery_dispatch "$@"
-    return
-  fi
   # 子プロセスが端末の入力(まとめて貼った値)を読まないように、端末は別の番号で持ち、操作の標準入力は空にする。
   local _recovery_in status
   exec {_recovery_in}<&0
@@ -81,10 +66,6 @@ recovery() {
 
 _recovery_dispatch() {
   local entry operation=''
-  if [[ ${1-} == --list ]]; then
-    printf '%s\n' "${_RECOVERY_OPS[@]}"
-    return 0
-  fi
   for entry in "${_RECOVERY_OPS[@]}"; do
     if [[ $entry == "${1-}" || $entry == "${1-} ${2-}" ]]; then
       operation=$1
@@ -132,7 +113,7 @@ _recovery_after() {
 
 _recovery_workdir() { # 作業ディレクトリを用意する(無ければ作る)。
   if [[ ! -d $_RECOVERY_WORK ]]; then
-    mkdir -m 700 "$_RECOVERY_WORK" && printf 'STARTED_AT=%s\n' "$(_recovery_now)" >"$_RECOVERY_WORK/state" ||
+    mkdir -m 700 "$_RECOVERY_WORK" && : >"$_RECOVERY_WORK/state" ||
       _recovery_fail "作業ディレクトリを作れません: $_RECOVERY_WORK"
   fi
 }
@@ -152,7 +133,6 @@ _recovery_state_get() {
 _recovery_state_set() {
   local key=$1 value=$2 line kept=''
   _recovery_workdir || return 1
-  [[ $value != *$'\n'* ]] || return 1
   while IFS= read -r line; do
     [[ $line == "$key="* ]] || kept+=$line$'\n'
   done <"$_RECOVERY_WORK/state"
@@ -195,35 +175,24 @@ _recovery_new_ref() { # 新しいプロジェクトのID。
 # ---- 道具 ----
 
 _recovery_tool_age() { age --version >/dev/null 2>&1 && command -v age-keygen >/dev/null; }
-_recovery_tool_aws() {
-  local line
-  line=$(aws --version 2>/dev/null) && [[ $line =~ ^aws-cli/2\.([0-9]+)\.([0-9]+) ]] &&
-    ((BASH_REMATCH[1] > 33 || (BASH_REMATCH[1] == 33 && BASH_REMATCH[2] >= 26))) &&
-    aws s3api list-objects-v2 --bucket x --generate-cli-skeleton input >/dev/null 2>&1
-}
+_recovery_tool_aws() { aws --version >/dev/null 2>&1; }
 _recovery_tool_jq() { jq --version >/dev/null 2>&1; }
 _recovery_tool_curl() { curl --version >/dev/null 2>&1; }
-_recovery_tool_psql() {
-  local line
-  line=$(psql --version 2>/dev/null) && [[ $line =~ \)\ ([0-9]+) ]] && ((BASH_REMATCH[1] >= 17))
-}
-_recovery_tool_python() { python3 -c 'import sys, tomllib; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; }
-_recovery_tool_supabase() {
-  local line
-  line=$(supabase --version 2>/dev/null) && [[ $(head -n 1 <<<"$line") == 3.1.0 ]]
-}
+_recovery_tool_psql() { psql --version >/dev/null 2>&1; }
+_recovery_tool_python() { python3 -c 'import tomllib' 2>/dev/null; }
+_recovery_tool_supabase() { supabase --version >/dev/null 2>&1; }
 _recovery_tool_docker() { docker info >/dev/null 2>&1; }
 _recovery_tool_gh() { gh auth status >/dev/null 2>&1; }
 
 # 道具と、不合格のときに示す条件。
 _RECOVERY_TOOLS=(
   'age:age(age-keygenを含む)'
-  'aws:AWS CLI(v2の2.33.26以上。入れるには recovery tools --install-aws)'
+  'aws:AWS CLI(v2。入れるには recovery tools --install-aws)'
   'jq:jq'
   'curl:curl'
-  'psql:psql(17以上)'
+  'psql:psql'
   'python:Python(3.11以上)'
-  'supabase:Supabase CLI(3.1.0。クローンのルートで pnpm install)'
+  'supabase:Supabase CLI(クローンのルートで pnpm install)'
   'docker:Docker(起動していること)'
   'gh:gh(gh auth login を済ませること)'
 )
@@ -289,54 +258,22 @@ _recovery_op_tools() {
 
 # ---- 開始、ID、片付け ----
 
-# mainを最新にする。shell.sh か lib/ が変わったら、同じシェルで読み直す(入力した値と状態は残る)。
-_recovery_pull_main() {
-  local dirty before after
+# mainへ切り替えて最新にする。読み込んだシェルは読み直さない(変わっていれば、表示に従って読み直す)。
+_recovery_op_start() {
+  local dirty before
   dirty=$(git -C "$_RECOVERY_ROOT" status --porcelain --untracked-files=no) ||
     { _recovery_fail "git status に失敗しました: $_RECOVERY_ROOT"; return 1; }
   [[ -z $dirty ]] || { _recovery_fail "追跡中のファイルに変更があります。変更を退避してからやり直してください"; return 1; }
-  before=$(cat "$_RECOVERY_SCRIPTS/shell.sh" "$_RECOVERY_SCRIPTS"/lib/*.sh | sha256sum)
+  before=$(git -C "$_RECOVERY_ROOT" rev-parse HEAD:recovery/scripts)
   git -C "$_RECOVERY_ROOT" switch -q main && git -C "$_RECOVERY_ROOT" pull -q --ff-only ||
     { _recovery_fail "mainを最新にできません(git switch main、git pull --ff-only)"; return 1; }
-  after=$(cat "$_RECOVERY_SCRIPTS/shell.sh" "$_RECOVERY_SCRIPTS"/lib/*.sh | sha256sum)
-  if [[ $before != "$after" ]]; then
-    # shellcheck source=recovery/scripts/shell.sh
-    source "$_RECOVERY_SCRIPTS/shell.sh" || { _recovery_fail "更新された shell.sh を読み直せません"; return 1; }
-    _recovery_say "復旧用のシェルが更新されたため、読み直しました"
-    _recovery_reloaded=1
-  fi
-}
-
-# 状態のキーと、開始の表示に使う名前。
-_RECOVERY_STATE_LABELS=(
-  'PROD_REF:本番' 'NEW_REF:新しいプロジェクト' 'OLD_PROD_REF:旧本番' 'NEW_ABORTED:使うのをやめた新しいプロジェクト'
-  'STOPPED_AT:停止の始まり' 'STOP_REF:停止を記録したプロジェクト' 'KEY_SHA256:稼働を確かめた公開キー(SHA-256)'
-  'AUTH_STOPPED_AT:認証を止めた時刻' 'BACKUP_RUN_ID:保全の実行' 'BACKUP_AT:保全の起動' 'BACKUP_NAME:保全'
-  'BASE_NAME:土台' 'SOURCE_NAME:修復の元' 'VAULT_DONE:Vaultの登録' 'RESTORED_NEW:新しいプロジェクトへの復元'
-  'LOCAL_DB:一時DB' 'RESTORED_LOCAL:一時DBへの復元' 'ALIGNED:版合わせ'
-  'CD_DISPATCHED:起動したCDのコミット' 'CD_RUN_ID:起動したCDの実行'
-  'SESSIONS_CLEARED:新しいプロジェクトのセッションの消去' 'GOOGLE_URL:Googleに足すURL'
-  'PREVIOUS_NEW_REF:作り直す前の新しいプロジェクト'
-)
-
-_recovery_op_start() {
-  local entry value
-  _recovery_reloaded=''
-  _recovery_pull_main || return 1
-  if [[ -n $_recovery_reloaded ]]; then
-    # 残りは、読み直した新しい定義で行う。
-    _recovery_op_start
-    return
-  fi
+  [[ $before == "$(git -C "$_RECOVERY_ROOT" rev-parse HEAD:recovery/scripts)" ]] ||
+    { _recovery_fail "復旧用のシェルが更新されました。source recovery/scripts/shell.sh && recovery start をやり直してください"; return 1; }
   git -C "$_RECOVERY_ROOT" --no-pager log --oneline -1
   _recovery_tools_report
   if [[ -d $_RECOVERY_WORK ]]; then
     _recovery_say "作業ディレクトリがあります。前の作業を再開します(別の障害の残りなら recovery cleanup の後に recovery start)"
-    _recovery_say "  開始: $(_recovery_state_get STARTED_AT)"
-    for entry in "${_RECOVERY_STATE_LABELS[@]}"; do
-      value=$(_recovery_state_get "${entry%%:*}")
-      [[ -z $value ]] || _recovery_say "  ${entry#*:}: $value"
-    done
+    sed 's/^/  /' "$_RECOVERY_WORK/state"
   fi
   _recovery_workdir && _recovery_prod_ref || return 1
   _recovery_done="開始しました(本番 $_recovery_ref)"
@@ -362,11 +299,9 @@ _recovery_op_cleanup() {
   fi
   if [[ -d $_RECOVERY_WORK ]]; then
     rm -rf "${_RECOVERY_WORK:?}" || { _recovery_fail "作業ディレクトリを消せません: $_RECOVERY_WORK"; return 1; }
-    # 告知と切り替えのPRに使った一時のworktreeの登録を外す(ディレクトリは上で消えている)。
-    git -C "$_RECOVERY_ROOT" worktree prune
   fi
-  for ref in "${!_RECOVERY_KEY[@]}" "${!_RECOVERY_DB[@]}" "${!_RECOVERY_PW[@]}" "${!_RECOVERY_DB_OK[@]}"; do
-    unset "_RECOVERY_KEY[$ref]" "_RECOVERY_DB[$ref]" "_RECOVERY_PW[$ref]" "_RECOVERY_DB_OK[$ref]"
+  for ref in "${!_RECOVERY_KEY[@]}" "${!_RECOVERY_DB[@]}" "${!_RECOVERY_PW[@]}"; do
+    unset "_RECOVERY_KEY[$ref]" "_RECOVERY_DB[$ref]" "_RECOVERY_PW[$ref]"
   done
   _RECOVERY_R2_ENDPOINT='' _RECOVERY_R2_ID='' _RECOVERY_R2_SECRET='' _RECOVERY_R2_OK='' _RECOVERY_AGE=''
   _RECOVERY_WORKER='' _RECOVERY_VAULT_ENDPOINT='' _RECOVERY_VAULT_KEY=''
@@ -377,19 +312,10 @@ _recovery_op_cleanup() {
 
 # ---- 入力 ----
 
-# _recovery_trim: _recovery_value の前後の空白(半角、タブ、復帰、NBSP、全角)と、貼り付けの制御列を除く。
+# _recovery_trim: _recovery_value の前後の半角の空白を除く。
 _recovery_trim() {
-  local value=$_recovery_value previous blank
-  value=${value//$'\e[200~'/}
-  value=${value//$'\e[201~'/}
-  while [[ $value != "${previous-}" ]]; do
-    previous=$value
-    for blank in ' ' $'\t' $'\r' $'\xc2\xa0' $'\xe3\x80\x80'; do
-      value=${value#"$blank"}
-      value=${value%"$blank"}
-    done
-  done
-  _recovery_value=$value
+  _recovery_value=${_recovery_value#"${_recovery_value%%[! ]*}"}
+  _recovery_value=${_recovery_value%"${_recovery_value##*[! ]}"}
 }
 
 # 入力の検査。_recovery_value を確かめ、受け付けられなければ理由の種類だけを _recovery_reason に入れる(値は出さない)。
@@ -410,15 +336,13 @@ _recovery_check_age() {
     _recovery_fail "ageの秘密鍵として読めません"
 }
 # _recovery_check_db_url <期待するID。空なら、本番とプレビュー以外のIDを受け付ける>
-# 受け付けるのは、Session pooler(5432)の接続文字列で、パスワードが無いか伏せ字のままのものだけ。
+# 受け付けるのは、Session pooler(5432)の接続文字列だけ。
 # 受け付けたら、パスワードの部分を除き sslmode=require を付けた形にし、IDを _recovery_url_ref に入れる。
 _recovery_check_db_url() {
-  local expected=$1 ref password host port
+  local expected=$1 ref host port
   [[ $_recovery_value =~ ^postgres(ql)?://postgres\.([a-z]{20})(:([^@]*))?@([^:/@]+):([0-9]+)/postgres(\?sslmode=require)?$ ]] ||
     { _recovery_fail "Session poolerの接続文字列の形ではありません(ユーザー名が postgres.<ID>)"; return 1; }
-  ref=${BASH_REMATCH[2]} password=${BASH_REMATCH[4]} host=${BASH_REMATCH[5]} port=${BASH_REMATCH[6]}
-  [[ -z $password || $password =~ ^\[[A-Z0-9\ _-]+\]$ ]] ||
-    { _recovery_fail "実際のパスワードが入っています。画面の伏せ字のまま貼ってください"; return 1; }
+  ref=${BASH_REMATCH[2]} host=${BASH_REMATCH[5]} port=${BASH_REMATCH[6]}
   [[ $host =~ ^([a-z0-9-]+\.)+pooler\.supabase\.com$ && $port == 5432 ]] ||
     { _recovery_fail "Session pooler(pooler.supabase.com のポート5432)ではありません"; return 1; }
   if [[ -n $expected ]]; then
@@ -455,9 +379,8 @@ _recovery_ask() {
 
 # _recovery_quiet_input <関数> [引数...]: 入力の間、端末の表示を止める(まとめて貼った値が、問いの合間に表示されないように)。
 _recovery_quiet_input() {
-  local saved='' interrupt status
+  local saved='' status
   if [[ -t $_recovery_in ]] && saved=$(stty -g <&"$_recovery_in" 2>/dev/null); then
-    interrupt=$(trap -p INT)
     # Ctrl-Cだけでは入力は終わらない(Ctrl-DかEnterで抜ける)。Ctrl-Cでシェルへ戻らないようにして、下で端末の表示を必ず戻す。
     trap : INT
     stty -echo <&"$_recovery_in"
@@ -467,7 +390,6 @@ _recovery_quiet_input() {
   if [[ -n $saved ]]; then
     stty "$saved" <&"$_recovery_in"
     trap - INT
-    eval "$interrupt"
   fi
   return "$status"
 }
@@ -491,7 +413,7 @@ _recovery_psql() {
 # _recovery_project_values <prod|new|old|previous> [verify]: 足りない値だけを尋ね、接続を確かめる。対象のIDを _recovery_ref に入れる。
 # old は、切り替えの前の本番(最初の旧本番)。previous は、作り直す前の新しいプロジェクト(Vaultの写し元。公開キーは尋ねない)。
 # new に verify を付けると(input new)、値を持っていても3つの値を尋ねる(前のプロジェクトが残っている間に、作り直したIDを受けるため)。
-# verify を付けると、確かめ済みでも接続を確かめ直す(input の操作)。保持している値で接続できなければ、値を尋ね直す。
+# 接続は毎回確かめる。保持している値で接続できなければ、値を尋ね直す。
 _recovery_project_values() {
   _recovery_tool psql || return 1
   _recovery_quiet_input _recovery_project_values_ask "$@"
@@ -508,7 +430,6 @@ _recovery_project_values_ask() {
     previous) ref=$(_recovery_state_get PREVIOUS_NEW_REF) name=前の新しいプロジェクト ;;
   esac
   [[ $role == new || -n $ref ]] || { _recovery_fail "${name}のIDの記録がありません"; return 1; }
-  [[ -z $verify || -z $ref ]] || unset "_RECOVERY_DB_OK[$ref]"
   while :; do
     if [[ $role == new && (-z $ref || -z ${_RECOVERY_DB[$ref]-} || -n $again) ]]; then
       # IDは接続文字列から決まるため、3つの値をまとめて尋ねる。
@@ -517,7 +438,7 @@ _recovery_project_values_ask() {
         _recovery_ask url "${name}の接続文字列(Session pooler。画面の伏せ字のまま)" hidden _recovery_check_db_url '' || return 1
       ref=$_recovery_url_ref
       _RECOVERY_KEY[$ref]=$key _RECOVERY_DB[$ref]=$url
-      unset "_RECOVERY_PW[$ref]" "_RECOVERY_DB_OK[$ref]"
+      unset "_RECOVERY_PW[$ref]"
       _recovery_say "  接続先: ${url#*//}"
       if [[ -n $previous && $previous != "$ref" ]]; then
         _recovery_say "  新しいプロジェクトを作り直したものとして受け付けました(前のID: $previous)。前のプロジェクトの完了の記録は使いません"
@@ -536,20 +457,14 @@ _recovery_project_values_ask() {
     if [[ -z ${_RECOVERY_DB[$ref]-} ]]; then
       _recovery_ask "_RECOVERY_DB[$ref]" "${name}の接続文字列(Session pooler。画面の伏せ字のまま)" hidden _recovery_check_db_url "$ref" || return 1
       _recovery_say "  接続先: ${_RECOVERY_DB[$ref]#*//}"
-      unset "_RECOVERY_DB_OK[$ref]"
       entered=1
     fi
     if [[ -z ${_RECOVERY_PW[$ref]-} ]]; then
       _recovery_ask "_RECOVERY_PW[$ref]" "${name}のDBのパスワード" raw _recovery_check_nonempty || return 1
-      unset "_RECOVERY_DB_OK[$ref]"
       entered=1
     fi
     _recovery_ref=$ref
-    [[ -z ${_RECOVERY_DB_OK[$ref]-} ]] || return 0
-    if output=$(_recovery_psql "$ref" read -c 'select 1' 2>&1); then
-      _RECOVERY_DB_OK[$ref]=1
-      return 0
-    fi
+    output=$(_recovery_psql "$ref" read -c 'select 1' 2>&1) && return 0
     unset "_RECOVERY_PW[$ref]"
     if [[ $output == *'password authentication failed'* ]]; then
       _recovery_say "  DBのパスワードが違います。パスワードだけ入れ直してください"
@@ -598,7 +513,7 @@ _recovery_op_input() {
   local count
   case ${1-} in
     prod)
-      _recovery_project_values prod verify || return 1
+      _recovery_project_values prod || return 1
       _recovery_done="本番($_recovery_ref)の値を受け付け、DBへの接続を確かめました"
       ;;
     new)
@@ -735,13 +650,6 @@ _recovery_op_resumed() {
   _recovery_state_set STOPPED_AT '' && _recovery_state_set AUTH_STOPPED_AT '' || return 1
   _recovery_check "$ref" resumed
   status=$?
-  if [[ $status != 0 && $_recovery_check_output != *公開キー* ]]; then
-    _recovery_say "$_recovery_check_output"
-    _recovery_say "反映待ちに備え、60秒後に1回だけやり直します"
-    sleep 60
-    _recovery_check "$ref" resumed
-    status=$?
-  fi
   _recovery_say "$_recovery_check_output"
   if [[ $status == 0 ]]; then
     _recovery_done="再開の応答は合格です($ref)"

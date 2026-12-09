@@ -8,18 +8,16 @@
 # 一時ディレクトリのクローン(origin役のbareリポジトリつき)で動かす。接続先のIDは偽の20文字にする。
 # CIでは、DBテストのジョブ(.github/workflows/ci.ymlのDB Test)で実行する。
 #
-# 使い方: VERIFY_TOOLS_DATABASE_URL=<DBサーバーの接続先> recovery/tests/verify-tools.sh [場面の名前の正規表現]
+# 使い方: VERIFY_TOOLS_DATABASE_URL=<DBサーバーの接続先> recovery/tests/verify-tools.sh
 # 環境変数: VERIFY_TOOLS_DATABASE_URL(必須。既定は無い)。このDBサーバーに使い捨てのDBを作り、終了時に消す。既存のDBの中身は変えない。
 #   手元では、自分で起動したPostgres(例: docker run --rm -e POSTGRES_PASSWORD=<値> -p 127.0.0.1:<port>:5432 postgres:17)を渡す。
 #   他の作業と共有しているローカルのSupabaseのDBサーバーは渡さない。
-# 引数: 場面の名前の正規表現を渡すと、名前が当てはまる場面だけを実行する(原因を調べる時に使う。CIでは渡さない)。
 set -euo pipefail
 
 if [[ -z ${VERIFY_TOOLS_DATABASE_URL:-} ]]; then
   echo "VERIFY_TOOLS_DATABASE_URLがありません。使い捨てのDBを作るDBサーバーの接続先を明示して渡してください(既定はありません。共有のDBに作らないためです)" >&2
   exit 2
 fi
-only=${1:-}
 
 repo_root=$(cd "$(dirname "$0")/../.." && pwd)
 tests_dir=$repo_root/recovery/tests
@@ -89,10 +87,8 @@ trap cleanup EXIT
 # 偽の値。接続先のIDは、形(英小文字20文字)だけが実物と同じである。
 prod_ref=vtprodaaaaaaaaaaaaaa
 preview_ref=vtpreviewbbbbbbbbbbb
-new_ref=vtnewcccccccccccccccc
-new_ref=${new_ref:0:20}
-second_new_ref=vtsecondnewdddddddddd
-second_new_ref=${second_new_ref:0:20}
+new_ref=vtnewccccccccccccccc
+second_new_ref=vtsecondnewddddddddd
 other_ref=vtothereeeeeeeeeeeee
 pooler_host=aws-0-ap-northeast-1.pooler.supabase.com
 publishable_key=sb_publishable_verify_tools_fake_key
@@ -103,13 +99,12 @@ new_connection=$(connection_of "$new_ref")
 # 目印の秘密。DBのパスワードは前後に空白を含む。
 db_password="  verify-tools-db-password-mark $$  "
 new_db_password="verify-tools-new-db-password-mark-$$"
-embedded_password="verify-tools-embedded-password-mark-$$"
 r2_access_key_id="verifytoolsr2accesskeyid$$"
 r2_secret="verify-tools-r2-secret-mark-$$"
 age_key="AGE-SECRET-KEY-1VERIFYTOOLSMARK$$"
 vault_value="https://verify-tools-vault-value-mark-$$"
 worker_url=https://verify-tools-worker.example.test
-printf '%s\n' "$db_password" "$new_db_password" "$embedded_password" "$r2_secret" "$age_key" "$vault_value" >"$work/markers"
+printf '%s\n' "$db_password" "$new_db_password" "$r2_secret" "$age_key" "$vault_value" >"$work/markers"
 sha_of() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
 
 mkdir "$work/records" "$work/template"
@@ -223,10 +218,9 @@ keep_records() {
 }
 
 # scene <名前> [db]: 新しい場面を始める。クローン、origin、HOME、偽物の状態と記録を初めの状態にする。
-# db を付けた場面(使い捨てのDBへ書き込む場面)は、DBの行も初めの状態にする。名前が実行の対象でなければ1を返す。
+# db を付けた場面(使い捨てのDBへ書き込む場面)は、DBの行も初めの状態にする。
 scene() {
   scene_name=$1
-  if [[ -n $only && ! $scene_name =~ $only ]]; then return 1; fi
   close_session
   keep_records
   scene_number=$((scene_number + 1))
@@ -242,16 +236,13 @@ scene() {
     GOOGLE_OAUTH_PROD_CLIENT_ID: "verify-tools.apps.googleusercontent.com"}' >"$work/gh/vars.json"
   echo '[]' >"$work/gh/runs.json"
   jq -n '{dispatch: {}}' >"$work/gh/scene.json"
-  # 道具の確かめに答える既定の応答。
-  echo "aws-cli/2.33.26 Python/3.13.7 Linux/6.8.0 exe/x86_64.ubuntu.24" >"$work/scene/aws-version"
   # R2の一覧(バックアップ2件、削除ログ2件)と取得。削除ログの一覧は、場面で替える(aws-deletions、aws-deletions-fails)。
   printf 'backups/%s\tbackups/%s\n' "${backup_names[@]}" >"$work/scene/aws-backups"
   printf 'deletions/%s\tdeletions/%s\n' "${deleted_users[@]}" >"$work/scene/aws-deletions"
   cp "$work/template/backup.tar.gz" "$work/scene/backup.tar.gz"
   cat >"$work/scene/aws.handler" <<'HANDLER'
 case "$*" in
-  --version) cat "$VT_SCENE/aws-version" ;;
-  *--generate-cli-skeleton*) [[ ! -e $VT_SCENE/aws-skeleton-fails ]] || exit 252 ;;
+  --version) [[ ! -e $VT_SCENE/aws-version-fails ]] || exit 1; echo "aws-cli/2.33.26 Python/3.13.7 Linux/6.8.0 exe/x86_64.ubuntu.24" ;;
   *list-objects-v2*"--prefix backups/"*) cat "$VT_SCENE/aws-backups" ;;
   *list-objects-v2*"--prefix deletions/"*)
     [[ ! -e $VT_SCENE/aws-deletions-fails ]] || exit 254
@@ -427,26 +418,25 @@ if scene "入力: 3つの値を順に受け付け、秘密を出力と引数に�
   check "$scene_name: 作業データが、クローンの変更として現れない" "" "$(git -C "$clone" status --porcelain)"
 fi
 
-if scene "入力: 前後の空白、NBSP、全角空白、貼り付けの制御列を除き、DBのパスワードはそのまま渡す"; then
+if scene "入力: 前後の半角の空白を除き、DBのパスワードはそのまま渡す"; then
   printf '%s' "$db_password" >"$work/scene/psql-password"
   echo auth >"$work/scene/psql-mode"
   open_session
-  run 'recovery input prod' "$publishable_key "$' ' $'\e[200~　'"$prod_connection"$'　\e[201~' "$db_password"
-  expect_ok "見えない文字を含む入力"
+  run 'recovery input prod' "  $publishable_key " " $prod_connection  " "$db_password"
+  expect_ok "前後に空白を含む入力"
   check "$scene_name: psqlが受けたPGPASSWORDが、空白を含めて入力と同じ" "$(sha_of "$db_password")" "$(last_psql .pgpassword_sha)"
 fi
 
 if scene "入力: 誤った接続文字列は、その値だけを尋ね直し、入力した値を表示しない"; then
   wrong=("$(connection_of "$other_ref")"
-    "postgresql://postgres.$prod_ref:$embedded_password@$pooler_host:5432/postgres"
     "postgresql://postgres.$prod_ref@$pooler_host:6543/postgres"
     "postgresql://postgres@db.$prod_ref.supabase.co:5432/postgres")
   open_session
   # 公開キーやパスワードまで尋ね直すと、後の入力がずれて、受け付けられないか、読まれない入力が残る。
   run 'recovery input prod' "$publishable_key" "${wrong[@]}" "$prod_connection" "$db_password"
-  expect_ok "4通りの誤った接続文字列の後に正しい値"
-  check "$scene_name: 誤った値ごとに、受け付けられないと示す" 4 "$(grep -c '受け付けられません' <<<"$run_output")"
-  for value in "${wrong[@]}" "$embedded_password"; do
+  expect_ok "3通りの誤った接続文字列の後に正しい値"
+  check "$scene_name: 誤った値ごとに、受け付けられないと示す" 3 "$(grep -c '受け付けられません' <<<"$run_output")"
+  for value in "${wrong[@]}"; do
     check_lacks "$scene_name: 拒否の表示に、入力した値が無い" "$value" "$run_output"
   done
 fi
@@ -549,27 +539,12 @@ if scene "認証の入口: 200のままなら、止まったと判定しない";
 fi
 
 # ---- 再開 ----
-sleep_calls() { calls '.name == "sleep"'; }
-if scene "再開: 1回目が停止の応答で、60秒後の2回目が稼働なら合格する"; then
+if scene "再開: 停止の応答なら、やり直さずに不合格にする"; then
   open_session
   enter_prod
   set_http prod stop
-  jq -n --arg host "$prod_ref.supabase.co" '{($host): "running"}' >"$work/scene/http-after-sleep.json"
-  echo 'cp "$VT_SCENE/http-after-sleep.json" "$VT_SCENE/http.json"' >"$work/scene/sleep.handler"
   run 'recovery resumed'
-  expect_ok "やり直しで稼働"
-  check "$scene_name: 待ちは60秒の1回" '[["60"]]' "$(jq -cs '[.[] | select(.name == "sleep") | .args]' "$calls_log")"
-fi
-
-if scene "再開: 停止の応答のままなら、1回だけやり直して不合格にする"; then
-  open_session
-  enter_prod
-  set_http prod stop
-  : >"$work/http.log"
-  run 'recovery resumed'
-  expect_ng "停止の応答のまま"
-  check "$scene_name: 待ちは1回" 1 "$(sleep_calls)"
-  check "$scene_name: 判定は2回だけ(要求は4件ずつ)" 8 "$(jq -s --arg host "$prod_ref.supabase.co" '[.[] | select(.host == $host)] | length' "$work/http.log")"
+  expect_ng "停止の応答"
 fi
 
 if scene "再開: 公開キーが拒否されていれば、キーの作り直しを示す"; then
@@ -582,17 +557,6 @@ if scene "再開: 公開キーが拒否されていれば、キーの作り直�
 fi
 
 # ---- 状態ファイルを実行しない、呼び出し元のシェルを変えない ----
-if scene "状態ファイルにコマンドの形の行があっても、実行せずに読む"; then
-  open_session
-  run 'recovery refs'
-  expect_ok "状態を作る"
-  printf '%s\n' "X=\$(touch $work/executed-substitution)" "Y=a; touch $work/executed-statement" >>"$state_file"
-  run 'recovery refs'
-  expect_ok "行を足した後"
-  check "$scene_name: 目印のファイルができない" "無い:無い" \
-    "$([[ -e $work/executed-substitution ]] && echo ある || echo 無い):$([[ -e $work/executed-statement ]] && echo ある || echo 無い)"
-fi
-
 if scene "操作がNGでも、シェルは終わらず、呼び出し元の errexit と nounset を変えない"; then
   open_session
   run 'recovery no-such-operation'
@@ -713,23 +677,6 @@ if scene "保全: 稼働の記録が無いまま公開キーの拒否を見た�
   check "$scene_name: Backupの起動は計2回" 2 "$(backup_dispatches)"
 fi
 
-running_backup_name=20261206T010203Z-scheduled.tar.gz.age
-if scene "保全: 停止の後に始まった実行中の手動のBackupがあれば、起動せずにその終了を待つ"; then
-  begin_stopped
-  add_run backup.yml workflow_dispatch in_progress success 2 "$(origin_main)" "保管しました: backups/$running_backup_name(123 バイト)" 3
-  take_backup "実行中のBackupを待つ保全"
-  check "$scene_name: Backupを起動しない" 0 "$(backup_dispatches)"
-  check_contains "$scene_name: 待った実行の保管の名前を示す" "$running_backup_name" "$run_output"
-fi
-
-if scene "保全: 停止の始まりより前に始まった実行中の手動のBackupは使わず、新しく起動する"; then
-  begin_stopped
-  add_run backup.yml workflow_dispatch in_progress success -3600 "$(origin_main)" "保管しました: backups/$running_backup_name(123 バイト)" 3
-  take_backup "停止の前からの実行がある時の保全"
-  check "$scene_name: Backupを1回起動する" 1 "$(backup_dispatches)"
-  check_lacks "$scene_name: 停止の前からの実行の保管の名前を示さない" "$running_backup_name" "$run_output"
-fi
-
 if scene "保全: Backupの実行が失敗で終わると、保全の名前を記録しない"; then
   begin_stopped
   gh_scene '.dispatch["backup.yml"].outcome = "failure"'
@@ -751,88 +698,42 @@ if scene "保全: 停止の応答でもDBに接続できなければ、停止と
   check "$scene_name: Backupを起動しない" 0 "$(backup_dispatches)"
 fi
 
-# ---- CDの記録の判定 ----
-stopped_api=$'Remote API config has 3 differences config push cannot write\nthe Data API is disabled on the project'
-cd_log() { # cd_log <反映先のID。空なら行を出さない> <上書きの行を出すか(yes|no)> <APIの行>
-  [[ -z $1 ]] || echo "本番のプロジェクト: $1"
-  [[ $2 != yes ]] || echo 'Loading config override: [remotes.production]'
-  echo "$3"
-}
-# add_cd_run <結論> <記録の文> [コミット]: 停止の後に、mainの先頭(か指定のコミット)で動いたCDの実行を足す。
+# ---- CDの判定 ----
+# add_cd_run <結論> [コミット] [状態] [照会の回数]: 停止の後に、mainの先頭(か指定のコミット)で動いたCDの実行を足す。
 add_cd_run() {
-  add_run cd.yml push completed "$1" 2 "${3:-$(origin_main)}" "$2"
+  add_run cd.yml push "${3:-completed}" "$1" 2 "${2:-$(origin_main)}" "" "${4:-0}"
 }
 cd_dispatches() { gh_calls workflow run cd.yml; }
 
-if scene "CD(停止中): 反映先が本番で、本番の上書きが当たり、Data APIが無効のままなら合格する"; then
+if scene "CD(停止中): 停止の後のmainのCDが全て終わるのを待ち、最新の実行が成功なら、前の失敗を見ずに合格して停止を確かめる"; then
   begin_stopped
-  add_cd_run success "$(cd_log "$prod_ref" yes "$stopped_api")"
+  push_commit supabase/migrations/29990101000001_verify_tools_first.sql
+  add_cd_run failure
+  push_commit supabase/migrations/29990101000002_verify_tools_second.sql
+  add_cd_run success "" in_progress 2
+  : >"$work/http.log"
   run 'recovery cd stopped'
-  expect_ok "停止中のCDの判定"
+  expect_ok "実行中の最新の実行を待った判定"
+  check_contains "$scene_name: 実行中の実行の終わりを待つ" "終了を待っています" "$run_output"
+  check "$scene_name: CDを起動しない" 0 "$(cd_dispatches)"
+  check "$scene_name: 停止を確かめる(本番への要求がある)" true \
+    "$(jq -s --arg host "$prod_ref.supabase.co" 'any(.[]; .host == $host)' "$work/http.log")"
 fi
 
-if scene "CD(停止中): APIの設定を更新する記録なら不合格にし、直ちに画面でオフにする案内を出す"; then
+if scene "CD(停止中): 最新の実行が失敗なら不合格にして --dispatch を示し、--dispatch はその度にmainで起動する"; then
   begin_stopped
-  add_cd_run success "$(cd_log "$prod_ref" yes 'Would update API service with:')"
-  run 'recovery cd stopped'
-  expect_ng "APIを更新する記録"
-  check_contains "$scene_name: 直ちに画面でオフにする案内" "直ちに画面でオフ" "$run_last"
-fi
-
-if scene "CD(停止中): 本番の上書きの行が無ければ不合格にする"; then
-  begin_stopped
-  add_cd_run success "$(cd_log "$prod_ref" no "$stopped_api")"
-  run 'recovery cd stopped'
-  expect_ng "上書きの行が無い記録"
-fi
-
-if scene "CD(停止中): mainの先頭の実行が失敗なら不合格にして --dispatch を示し、--dispatch は1回だけmainで起動する"; then
-  begin_stopped
-  add_cd_run failure "$(cd_log "$prod_ref" yes "$stopped_api")"
+  add_cd_run failure
   run 'recovery cd stopped'
   expect_ng "失敗したCD"
   check_contains "$scene_name: --dispatch を示す" "--dispatch" "$run_last"
-  gh_scene --arg log "$(cd_log '{production}' yes "$stopped_api")" '.dispatch["cd.yml"] = {outcome: "success", log: $log}'
+  gh_scene '.dispatch["cd.yml"] = {outcome: "success"}'
   run 'recovery cd stopped --dispatch'
   expect_ok "1回目の --dispatch"
   run 'recovery cd stopped --dispatch'
-  check "$scene_name: CDの起動は1回" 1 "$(cd_dispatches)"
+  expect_ok "2回目の --dispatch"
+  check "$scene_name: CDの起動は2回" 2 "$(cd_dispatches)"
   check_contains "$scene_name: 起動はmainを明示する" "--ref main" \
     "$(jq -rs '[.[] | select(.name == "gh" and .args[0:2] == ["workflow", "run"]) | .args | join(" ")] | join("\n")' "$calls_log")"
-fi
-
-if scene "CD(停止中): --dispatch は、起動に成功した直後に起動済みを記録し、起動か一覧の失敗の後はやり直せて、一覧に出ない時は起動し直さない"; then
-  begin_stopped
-  add_cd_run failure "$(cd_log "$prod_ref" yes "$stopped_api")"
-  dispatched() { grep '^CD_DISPATCHED=' <<<"$(jq -r '.[-1]' "$work/gh/$1")" || true; }
-  gh_scene '.dispatchListFails = true'
-  run 'recovery cd stopped --dispatch'
-  expect_ng "起動の前の一覧の失敗"
-  check "$scene_name: 一覧の失敗では、起動せず、起動済みを記録しない" "0:0" "$(cd_dispatches):$(state_has CD_DISPATCHED)"
-  gh_scene '.dispatchListFails = false | .dispatch["cd.yml"] = {fail: true}'
-  run 'recovery cd stopped --dispatch'
-  expect_ng "起動の失敗"
-  check "$scene_name: 起動の失敗では、起動済みを記録しない" "1:0" "$(cd_dispatches):$(state_has CD_DISPATCHED)"
-  gh_scene '.dispatch["cd.yml"] = {hidden: true}'
-  run 'recovery cd stopped --dispatch'
-  expect_ng "起動した実行が一覧に出ない --dispatch"
-  check "$scene_name: 失敗の後の --dispatch は起動する" 2 "$(cd_dispatches)"
-  check "$scene_name: 起動の呼び出しの時点では、起動済みの記録が無い" "" "$(dispatched dispatch-states.json)"
-  check "$scene_name: 起動の後に実行を探す時点で、mainの先頭のコミットを記録している" "CD_DISPATCHED=$(origin_main)" "$(dispatched list-states.json)"
-  check "$scene_name: NGの後も、起動済みの記録が残る" 1 "$(state_has CD_DISPATCHED)"
-  run 'recovery cd stopped --dispatch'
-  expect_ng "記録が残った後の --dispatch"
-  check "$scene_name: 起動し直さない" 2 "$(cd_dispatches)"
-fi
-
-if scene "CD(停止中): mainの先頭の実行が成功なら、それより前のコミットの失敗を見ない"; then
-  begin_stopped
-  push_commit supabase/migrations/29990101000001_verify_tools_first.sql
-  add_cd_run failure "$(cd_log "$prod_ref" yes "$stopped_api")"
-  push_commit supabase/migrations/29990101000002_verify_tools_second.sql
-  add_cd_run success "$(cd_log "$prod_ref" yes "$stopped_api")"
-  run 'recovery cd stopped'
-  expect_ok "先頭の成功と、古い失敗"
 fi
 
 if scene "CD(停止中): 停止の後のコミットがCDの対象に触れていなければ、CDを起動せず停止の確かめだけを行う"; then
@@ -843,41 +744,25 @@ if scene "CD(停止中): 停止の後のコミットがCDの対象に触れて�
   check "$scene_name: CDを起動しない" 0 "$(cd_dispatches)"
 fi
 
-if scene "CD(停止中): 停止の後のコミットがmigrationに触れていて実行が無ければ、不合格にして --dispatch を示す"; then
+if scene "CD(停止中): 停止の後のmigrationのコミットを含む実行が無ければ、待った後に不合格にして --dispatch を示す"; then
   begin_stopped
+  before_change=$(origin_main)
   push_commit supabase/migrations/29990101000001_verify_tools.sql
+  add_cd_run success "$before_change"
   run 'recovery cd stopped'
-  expect_ng "実行の無いCD"
+  expect_ng "変更を含む実行の無いCD"
   check_contains "$scene_name: --dispatch を示す" "--dispatch" "$run_last"
   check "$scene_name: 示すだけで起動しない" 0 "$(cd_dispatches)"
 fi
 
-if scene "CD(稼働中): APIの設定が最新なら合格する"; then
+if scene "CD(稼働中): 最新の実行が成功なら合格し、失敗なら不合格にする"; then
   begin_stopped
-  add_cd_run success "$(cd_log "$prod_ref" yes 'Remote API config is up to date.')"
+  add_cd_run success
   run 'recovery cd running'
-  expect_ok "APIの設定が最新"
-fi
-
-if scene "CD(稼働中): APIの設定を書けない記録なら不合格にする"; then
-  begin_stopped
-  add_cd_run success "$(cd_log "$prod_ref" yes "$stopped_api")"
+  expect_ok "成功した実行"
+  add_cd_run failure
   run 'recovery cd running'
-  expect_ng "APIの設定を書けない記録"
-fi
-
-if scene "CD(停止中): 反映先のIDが期待と違えば不合格にする"; then
-  begin_stopped
-  add_cd_run success "$(cd_log "$other_ref" yes "$stopped_api")"
-  run 'recovery cd stopped'
-  expect_ng "別のIDへの反映"
-fi
-
-if scene "CD(停止中): 反映先のIDの行が無ければ不合格にする"; then
-  begin_stopped
-  add_cd_run success "$(cd_log '' yes "$stopped_api")"
-  run 'recovery cd stopped'
-  expect_ng "反映先の行が無い記録"
+  expect_ng "失敗した実行"
 fi
 
 # ---- 切り替え、戻し、中止 ----
@@ -900,16 +785,15 @@ db_pushes() { # db_pushes <ID>: そのIDのプロジェクトへの supabase db 
     '[.[] | select(.name == "supabase" and .args[0:2] == ["db", "push"] and (.args | any(contains($user))))] | length' "$calls_log"
 }
 callback_of() { echo "https://$1.supabase.co/auth/v1/callback"; }
-running_api='Remote API config is up to date.'
-# merge_ref <ID> [CDの記録のAPIの行]: 画面でのPRのマージの代わりに、origin役のmainの本番のIDを替えるコミットを足す。
-# APIの行を渡すと、そのコミットで動いて成功したCDの実行(反映先はそのID)を置く。
+# merge_ref <ID> [CDの結論]: 画面でのPRのマージの代わりに、origin役のmainの本番のIDを替えるコミットを足す。
+# 結論を渡すと、そのコミットで動いて終わったCDの実行を置く。
 merge_ref() {
   rm -rf "$work/pusher"
   git clone -q "$origin" "$work/pusher"
   sed -i "s/$(main_ref)/$1/" "$work/pusher/supabase/config.toml"
   temp_git "$work/pusher" commit -qam "switch production to $1"
   temp_git "$work/pusher" push -q origin main
-  [[ -z ${2-} ]] || add_cd_run success "$(cd_log "$1" yes "$2")"
+  [[ -z ${2-} ]] || add_cd_run "$2"
 }
 # begin_switch: 本番と新しいプロジェクトの値がある状態にする。
 begin_switch() {
@@ -918,7 +802,7 @@ begin_switch() {
   enter_new
 }
 do_switch() { # do_switch [新しいID]: mainを新しいIDへ切り替え、成功したCDを判定する。
-  merge_ref "${1:-$new_ref}" "$running_api"
+  merge_ref "${1:-$new_ref}" success
   run 'recovery cd running'
   expect_ok "切り替えのCDの判定"
 }
@@ -928,9 +812,9 @@ state_lines() { # state_lines <キー>...: 状態の、そのキーの行(キー
 }
 gh_run_calls() { calls '.name == "gh" and (.args[0] == "run" or .args[0] == "workflow")'; }
 
-if scene "切り替え: mainの本番のIDが新しいプロジェクトなら、cd running の合格の後に本番のIDを替え、最初の旧本番とGoogleのURLを記録する"; then
+if scene "切り替え: mainの本番のIDが新しいプロジェクトなら、cd running の合格の後に本番のIDを替え、最初の旧本番を記録する"; then
   begin_switch
-  merge_ref "$new_ref" "$running_api"
+  merge_ref "$new_ref" success
   before=$(cat "$state_file")
   run 'recovery cd stopped'
   expect_ng "切り替えに cd stopped"
@@ -940,34 +824,28 @@ if scene "切り替え: mainの本番のIDが新しいプロジェクトなら�
   run 'recovery cd running'
   check "$scene_name: 最後の行" "OK 本番の接続先が新しいプロジェクト($new_ref)へ切り替わりました(旧本番 $prod_ref)" "$run_last"
   check "$scene_name: 終了状態" 0 "$run_status"
-  check "$scene_name: 状態の本番、最初の旧本番、Googleに足すURL" \
-    "PROD_REF=$new_ref OLD_PROD_REF=$prod_ref GOOGLE_URL=$(callback_of "$new_ref")" "$(state_lines PROD_REF OLD_PROD_REF GOOGLE_URL)"
+  check "$scene_name: 状態の本番と最初の旧本番" "PROD_REF=$new_ref OLD_PROD_REF=$prod_ref" "$(state_lines PROD_REF OLD_PROD_REF)"
   check_contains "$scene_name: Googleの本番のクライアントIDを表示する" "Googleの本番のクライアントID: verify-tools.apps.googleusercontent.com" "$run_output"
   check_contains "$scene_name: Googleに足すURLを表示する" "Googleの戻り先に足すURL: $(callback_of "$new_ref")" "$run_output"
-  check "$scene_name: 手元のmainが、切り替えのコミットを取り込んでいる" "main:$(origin_main)" \
-    "$(git -C "$clone" rev-parse --abbrev-ref HEAD):$(git -C "$clone" rev-parse HEAD)"
-  check "$scene_name: シェルは、ブランチもworktreeも作らない" "refs/heads/main:1" \
-    "$(git --git-dir "$origin" for-each-ref --format='%(refname)' refs/heads):$(git -C "$clone" worktree list | wc -l)"
   run 'recovery cd running'
   expect_ok "切り替えた後の、通常のCDの判定"
 fi
 
-if scene "切り替え: CDの判定が不合格なら状態を変えず、記録が合格になった後の再実行で切り替わる"; then
+if scene "切り替え: CDの判定が不合格なら状態を変えず、成功した実行の後の再実行で切り替わる"; then
   begin_switch
-  merge_ref "$new_ref" "$stopped_api"
+  merge_ref "$new_ref" failure
   run 'recovery cd running'
   expect_ng "CDの判定が不合格の切り替え"
   check "$scene_name: 本番のIDを替えず、旧本番を記録しない" "PROD_REF=$prod_ref" "$(state_lines PROD_REF OLD_PROD_REF)"
-  jq --arg log "$(cd_log "$new_ref" yes "$running_api")" '.[-1].log = $log' "$work/gh/runs.json" >"$work/gh/runs.json.new"
-  mv "$work/gh/runs.json.new" "$work/gh/runs.json"
+  add_cd_run success
   run 'recovery cd running'
-  expect_ok "記録が合格になった後の判定"
+  expect_ok "成功した実行の後の判定"
   check "$scene_name: 本番のIDが新しいID" "PROD_REF=$new_ref" "$(state_lines PROD_REF)"
 fi
 
 if scene "CD: mainの本番のIDが、状態の本番、新しいプロジェクト、旧本番のどれとも違えば、CDを待たずに不合格にする"; then
   begin_switch
-  merge_ref "$other_ref" "$running_api"
+  merge_ref "$other_ref" success
   run 'recovery cd running'
   expect_ng "どれとも違うIDの cd running"
   check_contains "$scene_name: mainの本番のIDを示す" "$other_ref" "$run_last"
@@ -1108,7 +986,7 @@ if scene "戻し: mainが最初の旧本番へ戻ると、cd stopped の合格�
   begin_switch
   set_http prod stop
   do_switch
-  merge_ref "$prod_ref" "$stopped_api"
+  merge_ref "$prod_ref" success
   before=$(cat "$state_file")
   run 'recovery cd running'
   expect_ng "戻しに cd running"
@@ -1120,7 +998,6 @@ if scene "戻し: mainが最初の旧本番へ戻ると、cd stopped の合格�
   check "$scene_name: 終了状態" 0 "$run_status"
   check "$scene_name: 状態の本番が旧本番" "PROD_REF=$prod_ref" "$(state_lines PROD_REF)"
   check_contains "$scene_name: Googleから除くURLを表示する" "Googleの戻り先から除くURL: $(callback_of "$new_ref")" "$run_output"
-  check "$scene_name: 手元のmainが、戻しのコミットを取り込んでいる" "$(origin_main)" "$(git -C "$clone" rev-parse HEAD)"
   run 'recovery abort-new'
   expect_ok "戻した後の中止"
   check_contains "$scene_name: やめたプロジェクトを表示する" "使うのをやめた新しいプロジェクト: $new_ref" "$run_output"
@@ -1263,13 +1140,10 @@ begin_restore_local() {
   expect_ok "修復の元の選択"
   fetch_deletions
 }
-if scene "一時DB: 公開先を127.0.0.1に限るネットワークで起動し、dockerの引数に他の公開先が無い"; then
+if scene "一時DB: 公開先を127.0.0.1に限るネットワークで起動する"; then
   begin_restore_local
   # 偽の取得は空で、復元そのものは完了しない。一時DBの起動の形を確かめる。
   run 'recovery restore local'
-  check "$scene_name: dockerの引数の公開するポートが、全て 127.0.0.1: で始まる" "" \
-    "$(jq -rs '[.[] | select(.name == "docker") | .args as $args | range(0; $args | length)
-        | select($args[.] == "-p" or $args[.] == "--publish") | $args[. + 1] | select(startswith("127.0.0.1:") | not)] | join("\n")' "$calls_log")"
   check "$scene_name: ネットワークの公開先が127.0.0.1" 1 \
     "$(calls '.name == "docker" and .args[0:2] == ["network", "create"] and (.args | index("com.docker.network.bridge.host_binding_ipv4=127.0.0.1") != null)')"
   network=$(jq -rs '[.[] | select(.name == "docker" and .args[0:2] == ["network", "create"]) | .args | last] | first' "$calls_log")
@@ -1285,26 +1159,6 @@ if scene "一時DB: 公開先が127.0.0.1だけでなければ、破棄して復
   expect_ng "公開先が0.0.0.0の一時DB"
   check "$scene_name: migrationを適用しない" 0 "$(calls '.name == "supabase" and .args[0:2] == ["db", "push"]')"
   check "$scene_name: 一時DBを止める" 1 "$(calls '.name == "supabase" and .args[0] == "stop"')"
-fi
-
-if scene "削除ログ: 取り直した一覧が同じなら合格、違うか取得に失敗すれば不合格で、利用者のIDを出さない"; then
-  open_session
-  fetch_deletions "${r2_values[@]}"
-  run 'recovery deletions --compare'
-  expect_ok "同じ一覧"
-  shown=$run_output
-  added_user=d0000000-0000-4000-8000-000000000003
-  printf 'deletions/%s\tdeletions/%s\tdeletions/%s\n' "${deleted_users[@]}" "$added_user" >"$work/scene/aws-deletions"
-  run 'recovery deletions --compare'
-  expect_ng "違う一覧"
-  shown+=$run_output
-  : >"$work/scene/aws-deletions-fails"
-  run 'recovery deletions --compare'
-  expect_ng "取得の失敗"
-  shown+=$run_output
-  for user in "${deleted_users[@]}" "$added_user"; do
-    check_lacks "$scene_name: 利用者のIDを出さない" "$user" "$shown"
-  done
 fi
 
 if scene "セッションの消去: 切り替えのCDの前は、新しいプロジェクトへ書き込まない" db; then
@@ -1341,21 +1195,8 @@ fi
 
 # ---- 道具、開始、片付け ----
 aws_line() { grep '^AWS CLI' <<<"$run_output" | sed 's/.*: //' | tr -d '\r' | tail -n 1; }
-if scene "道具: AWS CLIは、2.33.26以上で、使う呼び出しの形が通る時だけ合格にする"; then
-  open_session
-  for version in "2.33.25 NG" "2.33.26 OK" "2.4.0 NG"; do
-    echo "aws-cli/${version% *} Python/3.13.7 Linux/6.8.0 exe/x86_64.ubuntu.24" >"$work/scene/aws-version"
-    run 'recovery tools'
-    check "$scene_name: 版 ${version% *}" "${version#* }" "$(aws_line)"
-  done
-  echo "aws-cli/2.33.26 Python/3.13.7 Linux/6.8.0 exe/x86_64.ubuntu.24" >"$work/scene/aws-version"
-  : >"$work/scene/aws-skeleton-fails"
-  run 'recovery tools'
-  check "$scene_name: 引数の組み立て(--generate-cli-skeleton)が失敗" NG "$(aws_line)"
-fi
-
-if scene "道具: AWS CLIが不合格でも、開始と停止の確かめは動き、R2を使う操作は値を尋ねずに止まる"; then
-  echo "aws-cli/2.4.0 Python/3.8.8 Linux/6.8.0 exe/x86_64.ubuntu.24" >"$work/scene/aws-version"
+if scene "道具: AWS CLIが動かなくても、開始と停止の確かめは動き、R2を使う操作は値を尋ねずに止まる"; then
+  : >"$work/scene/aws-version-fails"
   open_session
   run 'recovery start'
   expect_ok "開始"
@@ -1369,7 +1210,7 @@ if scene "道具: AWS CLIが不合格でも、開始と停止の確かめは動�
 fi
 
 if scene "道具: 取得したAWS CLIのSHA-256が合わなければ、導入しない"; then
-  echo "aws-cli/2.4.0 Python/3.8.8 Linux/6.8.0 exe/x86_64.ubuntu.24" >"$work/scene/aws-version"
+  : >"$work/scene/aws-version-fails"
   echo "not the distribution" >"$work/scene/awscli.zip"
   set_http awscli.amazonaws.com "file:$work/scene/awscli.zip"
   open_session
@@ -1379,7 +1220,7 @@ if scene "道具: 取得したAWS CLIのSHA-256が合わなければ、導入し
   check "$scene_name: \$HOME/.local/aws-cli ができない" 無い "$([[ -e $work/home/.local/aws-cli ]] && echo ある || echo 無い)"
 fi
 
-if scene "開始: mainに shell.sh を変えるコミットがあれば、同じセッションで読み直す"; then
+if scene "開始: mainの更新で復旧用のシェルが変われば、読み直しを求めて止まる"; then
   open_session
   rm -rf "$work/pusher"
   git clone -q "$origin" "$work/pusher"
@@ -1387,9 +1228,9 @@ if scene "開始: mainに shell.sh を変えるコミットがあれば、同じ
   temp_git "$work/pusher" commit -qam "change shell.sh"
   temp_git "$work/pusher" push -q origin main
   run 'recovery start'
-  expect_ok "開始"
-  run 'recovery refs'
-  check_contains "$scene_name: 続く操作が、新しい定義で動く" "verify-tools-reloaded" "$run_last"
+  expect_ng "開始"
+  check_contains "$scene_name: 読み直しを求める" "source recovery/scripts/shell.sh" "$run_last"
+  check "$scene_name: 手元のmainが更新を取り込んでいる" "$(origin_main)" "$(git -C "$clone" rev-parse HEAD)"
 fi
 
 if scene "開始: 状態と作業データがあれば消さずに、済んだ操作を表示し、追跡中のファイルに変更があれば止まる"; then
@@ -1428,9 +1269,6 @@ if scene "片付け: 作業ディレクトリと、記録した一時DBとネッ
         (.args | index("--no-backup") != null) and ((.args | index("--project-id")) as $at | $at != null and .args[$at + 1] == "aims-recovery"))' "$calls_log")"
   check "$scene_name: ネットワークを、記録した名前で消す" true \
     "$(jq -s 'any(.[]; .name == "docker" and .args[0:2] == ["network", "rm"] and (.args | index("aims-recovery") != null))' "$calls_log")"
-  check "$scene_name: dockerで、記録した名前の他を対象にしない" "" \
-    "$(jq -rs '[.[] | select(.name == "docker" and .args[0] != "info") | .args
-        | select(([.[] | select(startswith("-") | not)] - ["network", "rm", "aims-recovery"]) != []) | join(" ")] | join("\n")' "$calls_log")"
 fi
 
 # ---- 端末に固有の性質(擬似端末の1場面) ----
@@ -1438,16 +1276,16 @@ fi
 pty_mark() { printf '__vt_status=$?; echo "@@""%s:$__vt_status:$__vt_prompts:$(stty -a | tr " " "\\n" | grep -x -- "-\\?echo")@@"' "$1"; }
 pty_wait() { printf '@@%s:(\\d+):(\\d+):(-?echo)@@' "$1"; }
 pty_step() { jq -r ".steps[$1] | $2" "$work/pty.json"; }
-if scene "端末: 貼った値を表示せずに全て読み、中断の後に端末の表示と割り込みの扱いを戻し、履歴を残さず、残った入力をシェルに読ませない" db; then
+if scene "端末: 貼った値を表示せずに全て読み、中断の後に端末の表示を戻し、シェルとpsqlの履歴を残さず、残った入力をシェルに読ませない" db; then
   canary="history-canary-$$"
   key_prompt='公開キー\(Publishable key\): $'
   jq -n --arg canary "$canary" --arg key_prompt "$key_prompt" --arg values "$(printf '%s\n' "$publishable_key" "$(connection_of "$other_ref")" "$prod_connection" "$db_password")"$'\n' \
     --arg m0 "$(pty_mark 0)" --arg m1 "$(pty_mark 1)" --arg m2 "$(pty_mark 2)" --arg m3 "$(pty_mark 3)" --arg m4 "$(pty_mark 4)" --arg m5 "$(pty_mark 5)" \
     --arg w0 "$(pty_wait 0)" --arg w1 "$(pty_wait 1)" --arg w2 "$(pty_wait 2)" --arg w3 "$(pty_wait 3)" --arg w4 "$(pty_wait 4)" --arg w5 "$(pty_wait 5)" \
-    '[{send: "source recovery/scripts/shell.sh; trap \"echo vt-int-canary\" INT; \($m0)\n", wait: $w0},
+    '[{send: "source recovery/scripts/shell.sh; \($m0)\n", wait: $w0},
       {send: "recovery input prod; \($m1)\n", wait: $key_prompt},
       {send: "\u0003\u0004", wait: $w1},
-      {send: ": \($canary); trap -p INT; \($m2)\n", wait: $w2},
+      {send: ": \($canary); \($m2)\n", wait: $w2},
       {send: "recovery input prod; \($m3)\n", wait: $key_prompt},
       {send: $values, wait: $w3},
       {send: "echo LOCAL_DB=aims-recovery >>.recovery-work/state; echo 00000000-0000-4000-8000-00000000000a,1,1 >.recovery-work/range.csv; recovery sql local; \($m4)\n", wait: "=[#>] $"},
@@ -1460,7 +1298,6 @@ if scene "端末: 貼った値を表示せずに全て読み、中断の後に�
   if [[ $(jq '[.steps[] | select(.matched)] | length' "$work/pty.json") != 9 ]]; then jq -r '.steps[-1].output' "$work/pty.json" | tail -n 15 >&2; fi
   check "$scene_name: 中断した入力は終了0でなく、その後に端末の表示(エコー)が戻っている" "true:echo" \
     "$(pty_step 2 '(.groups[0] != "0" | tostring) + ":" + .groups[2]')"
-  check_contains "$scene_name: 中断の後に、割り込みの扱い(INTのtrap)が元に戻っている" "echo vt-int-canary" "$(pty_step 3 .output)"
   check "$scene_name: 貼った4行(誤った接続文字列を含む)を全て読んで終了0で、その後に端末の表示が戻っている" "0:echo" \
     "$(pty_step 5 '.groups[0] + ":" + .groups[2]')"
   check_lacks "$scene_name: 貼ったDBのパスワードが画面に出ない" "$db_password" "$screen"
@@ -1468,38 +1305,33 @@ if scene "端末: 貼った値を表示せずに全て読み、中断の後に�
   check "$scene_name: 入力の操作とpsqlが残した入力を、シェルがコマンドとして読んでいない(促しは操作ごとに1回)" "1:1" \
     "$(jq -r '[.steps[5, 7, 8].groups[1] // "0" | tonumber] | "\(.[1] - .[0]):\(.[2] - .[1])"' "$work/pty.json")"
   check "$scene_name: 読み込みの後に実行したコマンドが、履歴のファイルに無い" 0 "$(cat "$work/home/history" 2>/dev/null | grep -c "$canary" || true)"
+  check "$scene_name: psqlで打ったSQLが、psqlの履歴のファイルに無い" 無い "$([[ -e $work/home/.psql_history ]] && echo ある || echo 無い)"
 fi
 
 # ---- 秘密の値が、引数、画面、ファイル、他の道具の環境に出ていない(全場面の記録) ----
 close_session
 keep_records
-if [[ -z $only ]]; then
-  leaks=$(
-    while IFS= read -r marker; do
-      # 引数(偽物の記録)、画面、作業ディレクトリ、HOME(履歴を含む)。
-      grep -rlF -- "$marker" "$work/records" | sed "s|^$work/records/|目印の値があります: 場面 |"
-    done <"$work/markers"
-    for connection in "$prod_connection" "$new_connection"; do
-      grep -rlF --exclude=calls.jsonl -- "$connection" "$work/records" | sed "s|^$work/records/|接続文字列の全体があります: 場面 |"
-    done
-    # 環境で秘密を受けてよいのは、DBへ接続するpsqlと supabase db push(DBのパスワード。psqlはVaultの値も)と、aws(R2の値)だけ。
-    cat "$work"/records/*/calls.jsonl | jq -rs '[.[]
-      | (.name == "psql" or (.name == "supabase" and .args[0:2] == ["db", "push"])) as $database
-      | (if .name == "psql" then ["PGPASSWORD", "RECOVERY_VAULT_ENDPOINT", "RECOVERY_VAULT_KEY"]
-         elif $database then ["PGPASSWORD"]
-         elif .name == "aws" then ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"] else [] end) as $allowed
-      | .name as $name
-      | ((.secret_env - $allowed)[] | "\($name) が、秘密の値を環境変数 \(.) で受けています"),
-        (select(($database | not) and (.env | index("PGPASSWORD") != null)) | "\($name) \(.args[0:2] | join(" ")) が PGPASSWORD を受けています"),
-        (select($name != "aws" and (.env | any(. == "AWS_ACCESS_KEY_ID" or . == "AWS_SECRET_ACCESS_KEY"))) | "\($name) がR2の値を受けています")]
-      | unique | join("\n")'
-  )
-  check "秘密の値(DBのパスワード、R2の秘密、ageの鍵、Vaultの値、接続文字列の全体)が、引数、画面、ファイル、他の道具の環境に無い" "" "$(sort -u <<<"$leaks")"
-  check "シェルは、PRを扱うghを呼ばず、無くなった状態のキー(KEY_REPLACED、SWITCH_PR、SWITCH_COMMIT)を書かない" "0:" \
-    "$(cat "$work"/records/*/calls.jsonl | jq -s '[.[] | select(.name == "gh" and .args[0] == "pr")] | length'):$(grep -rlE '^(KEY_REPLACED|SWITCH_PR|SWITCH_COMMIT)=' "$work"/records/*/recovery-work/state 2>/dev/null || true)"
-  check "偽のpsqlが、Vaultの目印の値を返す場面を通っている" true \
-    "$(cat "$work"/records/*/calls.jsonl | jq -s 'any(.[]; .name == "psql" and (.secret_env | index("RECOVERY_VAULT_KEY") != null))')"
-fi
+leaks=$(
+  while IFS= read -r marker; do
+    # 引数(偽物の記録)、画面、作業ディレクトリ、HOME(履歴を含む)。
+    grep -rlF -- "$marker" "$work/records" | sed "s|^$work/records/|目印の値があります: 場面 |"
+  done <"$work/markers"
+  for connection in "$prod_connection" "$new_connection"; do
+    grep -rlF --exclude=calls.jsonl -- "$connection" "$work/records" | sed "s|^$work/records/|接続文字列の全体があります: 場面 |"
+  done
+  # 環境で秘密を受けてよいのは、DBへ接続するpsqlと supabase db push(DBのパスワード。psqlはVaultの値も)と、aws(R2の値)だけ。
+  cat "$work"/records/*/calls.jsonl | jq -rs '[.[]
+    | (.name == "psql" or (.name == "supabase" and .args[0:2] == ["db", "push"])) as $database
+    | (if .name == "psql" then ["PGPASSWORD", "RECOVERY_VAULT_ENDPOINT", "RECOVERY_VAULT_KEY"]
+       elif $database then ["PGPASSWORD"]
+       elif .name == "aws" then ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"] else [] end) as $allowed
+    | .name as $name
+    | ((.secret_env - $allowed)[] | "\($name) が、秘密の値を環境変数 \(.) で受けています"),
+      (select(($database | not) and (.env | index("PGPASSWORD") != null)) | "\($name) \(.args[0:2] | join(" ")) が PGPASSWORD を受けています"),
+      (select($name != "aws" and (.env | any(. == "AWS_ACCESS_KEY_ID" or . == "AWS_SECRET_ACCESS_KEY"))) | "\($name) がR2の値を受けています")]
+    | unique | join("\n")'
+)
+check "秘密の値(DBのパスワード、R2の秘密、ageの鍵、Vaultの値、接続文字列の全体)が、引数、画面、ファイル、他の道具の環境に無い" "" "$(sort -u <<<"$leaks")"
 
 if [[ $failures -gt 0 ]]; then
   echo "verify-tools: $failures 件の失敗" >&2

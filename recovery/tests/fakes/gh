@@ -3,7 +3,7 @@
 
 一時ディレクトリの状態(実行の一覧、変数、場面の指定)を読み書きし、復旧用のシェルが使う範囲だけをまねる。
   auth status / variable get / workflow run / run list・view・watch
-`--json`と`--jq`はjqで処理する。知らない呼び方(pr など)は、失敗して理由を出す。
+`--json`は指定の項目だけを出す。知らない呼び方(pr など)は、失敗して理由を出す。
 呼び出しは、他の偽物と同じ形(引数、環境変数の名前、目印の秘密を持つ環境変数の名前)で記録する。
 
 環境変数: VT_LOG、VT_MARKERS(record.shと同じ)、VT_GH(状態のディレクトリ)、VT_ORIGIN(origin役のbareリポジトリ)
@@ -11,10 +11,8 @@
   runs.json   実行の配列。polls が正の間は照会のたびに1減り、0になると status が completed、conclusion が outcome になる
   vars.json   変数
   scene.json  場面の指定:
-    dispatch      {"<ワークフローのファイル>": {"outcome": 結論, "log": 記録の文, "polls": 照会の回数,
-                   "hidden": 真なら実行を足さない, "fail": 真なら起動に失敗する}}
-                  (workflow run が足す実行。hidden は、起動した実行が一覧に出ない場合)
-    dispatchListFails  真なら、手動で起動した実行の一覧(run list --event workflow_dispatch)が失敗する
+    dispatch      {"<ワークフローのファイル>": {"outcome": 結論, "log": 記録の文, "polls": 照会の回数}}
+                  (workflow run が足す実行)
   記録の文の {production} は、その時点のmainの config.toml の本番のIDに、{name} は実行ごとに違う保管の名前に置き換える。
 """
 import datetime
@@ -64,12 +62,6 @@ def git(*arguments, cwd=None):
     return result.stdout.strip()
 
 
-def snapshot(name):
-    """状態ファイル(.recovery-work/state)の今の内容を、配列に足す。ghは、クローンのルートで呼ばれる。"""
-    state = pathlib.Path(".recovery-work/state")
-    save(name, load(name, []) + [state.read_text() if state.exists() else ""])
-
-
 def timestamp(offset_seconds=0):
     moment = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=offset_seconds)
     return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -114,24 +106,14 @@ def last(options, key, default=None):
     return options[key][-1] if key in options else default
 
 
-def output(value, options, fields_of=None):
-    """--json と --jq の出力。"""
-    fields = last(options, "json")
-    if fields is not None:
-        names = fields.split(",")
-        if isinstance(value, list):
-            value = [{name: item.get(name) for name in names} for item in value]
-        else:
-            value = {name: value.get(name) for name in names}
-    text = json.dumps(value, ensure_ascii=False)
-    expression = last(options, "jq")
-    if expression is None:
-        print(text)
-        return
-    result = subprocess.run(["jq", "-r", expression], input=text, capture_output=True, text=True)
-    sys.stdout.write(result.stdout)
-    if result.returncode != 0:
-        fail(result.stderr.strip())
+def output(value, options):
+    """--json の出力。"""
+    names = last(options, "json").split(",")
+    if isinstance(value, list):
+        value = [{name: item.get(name) for name in names} for item in value]
+    else:
+        value = {name: value.get(name) for name in names}
+    print(json.dumps(value, ensure_ascii=False))
 
 
 def advance(runs, selected):
@@ -179,42 +161,19 @@ def command_run(arguments):
     runs = load("runs.json", [])
     if action == "list":
         _, options = parse(rest, {"--workflow": "workflow", "-w": "workflow", "--branch": "branch", "-b": "branch",
-                                  "--event": "event", "-e": "event", "--status": "status", "-s": "status",
-                                  "--commit": "commit", "-c": "commit", "--limit": "limit", "-L": "limit",
-                                  "--json": "json", "--jq": "jq", "-q": "jq", "--created": "created"})
-        if last(options, "event") == "workflow_dispatch":
-            # 起動の前後に、起動した実行を探す一覧。
-            snapshot("list-states.json")
-            if load("scene.json", {}).get("dispatchListFails"):
-                fail("HTTP 502: Bad Gateway")
+                                  "--event": "event", "-e": "event", "--limit": "limit", "-L": "limit",
+                                  "--json": "json"})
         selected = [run for run in runs if matches_workflow(run, last(options, "workflow"))
                     and last(options, "branch", run["headBranch"]) == run["headBranch"]
-                    and last(options, "event", run["event"]) == run["event"]
-                    and last(options, "commit", run["headSha"]) == run["headSha"]]
+                    and last(options, "event", run["event"]) == run["event"]]
         advance(runs, {run["databaseId"] for run in selected})
         save("runs.json", runs)
-        status = last(options, "status")
-        if status is not None:
-            selected = [run for run in selected if status in (run["status"], run["conclusion"])]
-        created = last(options, "created")
-        if created is not None:
-            if not created.startswith(">"):
-                fail(f"--created {created}: 偽のghは '>' と '>=' の形だけを知っています")
-            bound = created.lstrip(">=")
-            inclusive = created.startswith(">=")
-            selected = [run for run in selected if run["createdAt"] > bound or (inclusive and run["createdAt"] == bound)]
         selected.sort(key=lambda run: (run["createdAt"], run["databaseId"]), reverse=True)
         selected = selected[: int(last(options, "limit", "20"))]
-        if "json" in options:
-            output(selected, options)
-        else:
-            for run in selected:
-                print("\t".join([run["status"], run["conclusion"], run["displayTitle"], run["workflowName"],
-                                 run["headBranch"], run["event"], str(run["databaseId"]), "1m", run["createdAt"]]))
+        output(selected, options)
         return
     if action in ("view", "watch"):
-        positional, options = parse(rest, {"--json": "json", "--jq": "jq", "-q": "jq", "--interval": "interval", "-i": "interval"},
-                                    {"--log": "log", "--log-failed": "log_failed", "--exit-status": "exit_status"})
+        positional, options = parse(rest, {"--json": "json", "--interval": "interval"}, {"--log": "log"})
         if len(positional) != 1:
             fail(f"gh run {action}: 実行のIDを1つ指定してください")
         found = [run for run in runs if str(run["databaseId"]) == positional[0]]
@@ -226,7 +185,7 @@ def command_run(arguments):
         else:
             advance(runs, {run["databaseId"]})
         save("runs.json", runs)
-        if options.get("log") or options.get("log_failed"):
+        if options.get("log"):
             if run["status"] != "completed":
                 fail(f"run {run['databaseId']} is still in progress; logs will be available when it is complete")
             for line in run["log"].split("\n"):
@@ -234,10 +193,6 @@ def command_run(arguments):
                 print(f"{run['workflowName']}\tUNKNOWN STEP\t{run['createdAt']} {line}")
         elif "json" in options:
             output(run, options)
-        else:
-            print(f"{run['status']} {run['conclusion']} {run['workflowName']} {run['databaseId']}")
-        if options.get("exit_status") and run["status"] == "completed" and run["conclusion"] != "success":
-            sys.exit(1)
         return
     fail(f"gh run {action}: 偽のghが知らないサブコマンドです")
 
@@ -251,12 +206,6 @@ def command_workflow(arguments):
     ref = last(options, "ref", "main")
     scene = load("scene.json", {})
     spec = scene.get("dispatch", {}).get(positional[0], {})
-    # 起動の時点の状態ファイル(起動済みの記録の時点の確かめに使う)。
-    snapshot("dispatch-states.json")
-    if spec.get("fail"):
-        fail("could not create workflow dispatch event: HTTP 500")
-    if spec.get("hidden"):
-        return
     runs = load("runs.json", [])
     new_run(runs, positional[0], "workflow_dispatch", git("rev-parse", f"refs/heads/{ref}"), spec)
     save("runs.json", runs)

@@ -5,7 +5,7 @@
 #   unreachable: 接続できない
 #   auth: PGPASSWORDが <場面>/psql-password と同じでなければ認証の失敗。同じなら使い捨てのDBで実行する
 #   canned: <場面>/psql-stdout を出して終了0(SQLは実行しない)
-# 接続先の無い呼び出しは、そのまま本物へ渡す。--version は、場面の版(<場面>/psql-version。既定は17.6)を返す。
+# 接続先の無い呼び出しは、そのまま本物へ渡す。
 # 環境変数: VT_REAL_PSQL(本物のpsql)、VT_DATABASE_URL(使い捨てのDB)
 source "$(dirname "$0")/record.sh"
 url_pattern='postgres(ql)?://[^[:space:]]*'
@@ -24,11 +24,6 @@ if [[ -n ${PGPASSWORD+set} ]]; then
   VT_PASSWORD_SHA=$(printf '%s' "$PGPASSWORD" | sha256sum | cut -d' ' -f1)
 fi
 vt_record psql "$@"
-if [[ $* == --version ]]; then
-  # 版は場面で決める(ランナーのpsqlの版に依らない)。
-  cat "$VT_SCENE/psql-version" 2>/dev/null || echo 'psql (PostgreSQL) 17.6'
-  exit 0
-fi
 [[ -n $target ]] || mode=real
 case $mode in
   unreachable)
