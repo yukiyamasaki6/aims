@@ -7,7 +7,6 @@ import { createContentFetcher } from "@/shared/fetching/content-fetcher";
 import type { FetchResult } from "@/shared/fetching/fetch-result";
 import type { DetailResult } from "../domain/fetch-status";
 import type { HistoryPeople } from "../domain/history-people";
-import { roundMemberFailureOf } from "../domain/round-members";
 import { shotRecorded } from "../domain/round-op-test-helpers";
 import { EMPTY_RECORD, type RoundRecord } from "../domain/round-record";
 import { originPathOf } from "../domain/round-routes";
@@ -402,28 +401,19 @@ describe("createRoundMemberCommands", () => {
   });
 
   describe("一覧から抜ける", () => {
-    it("成功したら、移らず、取り直しを待ってから、取り直しの失敗も示さない結果で終わる", async () => {
+    it("成功したら、移らず、記憶した点数一覧を捨て、取り直しを始め、取り直しを待たずに終わる", async () => {
       // Given
       const rig = setup();
-      const refreshing = Promise.withResolvers<FetchResult<null>>();
-      rig.refreshRound.mockReturnValue(refreshing.promise);
-      let settled = false;
+      rig.refreshRound.mockReturnValue(new Promise<never>(() => {}));
 
       // When
-      const pending = rig.commands.leaveInPlace(ROUND);
-      void pending.then(() => {
-        settled = true;
-      });
-      await vi.waitFor(() => expect(rig.refreshRound).toHaveBeenCalled());
-      const settledBeforeRefresh = settled;
-      refreshing.reject(new Error("refresh"));
-      const outcome = await pending;
+      const outcome = await rig.commands.leaveInPlace(ROUND);
 
       // Then
-      expect(settledBeforeRefresh).toBe(false);
-      expect(roundMemberFailureOf("leave", outcome)).toBeNull();
+      expect(outcome).toEqual({ write: appliedWrite, refresh: null });
       expect(rig.replace).not.toHaveBeenCalled();
       expect(rig.clear).toHaveBeenCalledTimes(1);
+      expect(rig.refreshRound).toHaveBeenCalledExactlyOnceWith(ROUND);
     });
   });
 });

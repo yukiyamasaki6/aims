@@ -48,13 +48,13 @@ export type RoundMemberCommands = {
     userId: string,
     shooterNumber: number | null,
   ): Promise<RoundMemberOutcome>;
-  // 抜ける。このタブにこのラウンドの送信待ちの記録がある間は、呼び出さずに`UNSENT_RECORDS`を返す。成功したら、画面が残っている(`isCurrent`)ときは遷移元(`origin`)へ置き換えて移り、端末のベースの取り直しは待たない。
+  // 抜ける。このタブにこのラウンドの送信待ちの記録がある間は、呼び出さずに`UNSENT_RECORDS`を返す。成功したら、画面が残っている(`isCurrent`)ときは遷移元(`origin`)へ置き換えて移る。端末のベースの取り直しは待たない。
   leave(
     roundId: string,
     origin: RoundOrigin,
     isCurrent: () => boolean,
   ): Promise<RoundMemberOutcome>;
-  // 一覧のカードから抜ける。拒否の条件は`leave`と同じで、成功しても移らず、端末のベースの取り直しを待って返す(取り直しの失敗は示さない)。
+  // 一覧のカードから抜ける。`leave`と同じで、成功しても移らないことだけが違う。
   leaveInPlace(roundId: string): Promise<RoundMemberOutcome>;
 };
 
@@ -143,11 +143,13 @@ async function loadSource(
   };
 }
 
-// 抜ける。抜けられたら`afterLeft`を待つ。記憶した点数一覧の表示は、抜ける前のものなので捨てる。
+// 抜ける。抜けられたら`onLeft`を呼び、端末のベースを取り直す(完了は待たない)。記憶した点数一覧の表示は、抜ける前のものなので捨てる。
+// 取り直すと詳細の画面が読むだけに切り替わり、遷移の要否を問えなくなるため、`onLeft`(遷移)を先に呼ぶ。
+// 取り直しで、端末のベースは読むだけになるか消え、ホームの一覧から除かれる。
 async function leaveRound(
   deps: Deps,
   roundId: string,
-  afterLeft: () => Promise<void>,
+  onLeft: () => void,
 ): Promise<RoundMemberOutcome> {
   // 抜けた後に送る操作は権限が無く捨てられるため、送信が終わるまで抜けない。
   if (hasUnsent(deps.hub, roundId)) return REFUSED_UNSENT;
@@ -158,22 +160,9 @@ async function leaveRound(
     return refreshAfter(deps, roundId, write);
   }
   deps.historyPagesMemory.clear();
-  await afterLeft();
+  onLeft();
+  void refresh(deps, roundId);
   return { write, refresh: null };
-}
-
-// 詳細から抜けた後。取り直すと画面が読むだけに切り替わり、遷移の要否を問えなくなるため、先に遷移してから取り直す(完了は待たない)。
-// 取り直しで、端末のベースは読むだけになるか消え、ホームの一覧から除かれる。
-function leaveToOrigin(
-  deps: Deps,
-  roundId: string,
-  origin: RoundOrigin,
-  isCurrent: () => boolean,
-) {
-  return leaveRound(deps, roundId, async () => {
-    if (isCurrent()) deps.pageNavigation.replace(originPathOf(origin));
-    void refresh(deps, roundId);
-  });
 }
 
 export function createRoundMemberCommands(deps: Deps): RoundMemberCommands {
@@ -191,10 +180,9 @@ export function createRoundMemberCommands(deps: Deps): RoundMemberCommands {
         gateway.setNumber(roundId, userId, shooterNumber),
       ),
     leave: (roundId, origin, isCurrent) =>
-      leaveToOrigin(deps, roundId, origin, isCurrent),
-    leaveInPlace: (roundId) =>
-      leaveRound(deps, roundId, async () => {
-        await refresh(deps, roundId);
+      leaveRound(deps, roundId, () => {
+        if (isCurrent()) deps.pageNavigation.replace(originPathOf(origin));
       }),
+    leaveInPlace: (roundId) => leaveRound(deps, roundId, () => {}),
   };
 }
