@@ -8,7 +8,6 @@ checkout、index、参照を変えない。DB、Supabase、R2へは接続しな�
 """
 
 import json
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -17,12 +16,6 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 MIGRATIONS = "supabase/migrations"
 # db pushに要る設定だけを持つ。認証、Vault、seed、linkの情報は持ち込まない。
 CONFIG = """project_id = "aims-restore"
-
-[db]
-major_version = 17
-
-[db.migrations]
-enabled = true
 
 [db.seed]
 enabled = false
@@ -76,20 +69,16 @@ def select_migrations(commit: str, versions: list[str]) -> list[tuple[str, str]]
 
 
 def write_workdir(out: Path, migrations: list[tuple[str, str]]) -> None:
-    """新しいディレクトリへ作業ディレクトリを書く。失敗したら、作ったディレクトリを消す。"""
+    """新しいディレクトリへ作業ディレクトリを書く。"""
     try:
         out.mkdir()
     except OSError as error:
         raise PrepareError(f"出力先は、まだ無いディレクトリを指定してください: {out}: {error.strerror}") from error
-    try:
-        directory = out / MIGRATIONS
-        directory.mkdir(parents=True)
-        (out / "supabase" / "config.toml").write_text(CONFIG, encoding="utf-8")
-        for name, object_id in migrations:
-            (directory / name).write_bytes(git_output("cat-file", "blob", object_id))
-    except BaseException:
-        shutil.rmtree(out)
-        raise
+    directory = out / MIGRATIONS
+    directory.mkdir(parents=True)
+    (out / "supabase" / "config.toml").write_text(CONFIG, encoding="utf-8")
+    for name, object_id in migrations:
+        (directory / name).write_bytes(git_output("cat-file", "blob", object_id))
 
 
 def main(arguments: list[str]) -> int:

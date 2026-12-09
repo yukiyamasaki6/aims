@@ -108,9 +108,7 @@ begin
 end;
 $$;
 \i :data_file
--- data.sqlの設定(session_replication_role = replicaなど)を、確認と削除の前に通常へ戻す。
-reset all;
-set local session_replication_role = origin;
+-- data.sqlは最後の RESET ALL で、自身の設定(session_replication_role = replicaなど)を通常へ戻す。
 set local row_security = off;
 
 \echo 4. 行数を確かめます

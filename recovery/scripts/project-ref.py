@@ -27,8 +27,7 @@ def read_refs(path: Path) -> dict[str, str]:
         raise ValueError(f"設定を読めません: {path}: {error}") from error
     refs = {}
     for remote in REMOTES:
-        section = config.get("remotes", {}).get(remote, {}) if isinstance(config.get("remotes"), dict) else {}
-        ref = section.get("project_id") if isinstance(section, dict) else None
+        ref = config.get("remotes", {}).get(remote, {}).get("project_id")
         if not isinstance(ref, str) or not re.fullmatch(r"[a-z]{20}", ref):
             raise ValueError(f"[remotes.{remote}] の project_id が20文字の英小文字ではありません: {path}")
         refs[remote] = ref

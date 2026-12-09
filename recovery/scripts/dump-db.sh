@@ -7,7 +7,7 @@
 # 環境変数:
 #   BACKUP_KIND    取得の種類。scheduled、pre-migration、local(既定)
 #   BACKUP_COMMIT  取得したときのcommit。既定はgitのHEAD
-#   SUPABASE_CLI   Supabase CLIのコマンド。既定はPATHのsupabase、無ければリポジトリのnode_modules/.bin/supabase
+# Supabase CLIは、PATHのsupabase、無ければリポジトリのnode_modules/.bin/supabaseを使う。
 #
 # 出力:
 #   data.sql        データ(--data-only --use-copy)。アプリのpublicと、サインインに要るauthだけ。
@@ -23,14 +23,8 @@ if [[ ${2:-} == --remote ]]; then
   target=(--remote)
 fi
 
-supabase_cli=${SUPABASE_CLI:-}
-if [[ -z $supabase_cli ]]; then
-  if command -v supabase >/dev/null; then
-    supabase_cli=supabase
-  else
-    supabase_cli=$repo_root/node_modules/.bin/supabase
-  fi
-fi
+supabase_cli=supabase
+command -v supabase >/dev/null || supabase_cli=$repo_root/node_modules/.bin/supabase
 
 umask 077
 mkdir -p "$out"
@@ -81,7 +75,6 @@ jq -n \
   --arg versions "$versions" \
   --arg counts "$counts" \
   '{
-    format: 1,
     taken_at: $taken_at,
     kind: $kind,
     commit: $commit,
