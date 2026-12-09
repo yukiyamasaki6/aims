@@ -19,7 +19,6 @@ import { createLinkGoogle } from "./link-google";
 import {
   createFakeEmailIdentityPreparation,
   createFakeLinkGoogleAuthenticator,
-  readingOf,
 } from "./link-google-test-helpers";
 import { screenHarness } from "./screen-view-test-helpers";
 
@@ -44,7 +43,7 @@ const failed = (failure: AuthFailure): CallResult => ({
 function setup({
   offline = false,
   stored = unlinked,
-  reading = readingOf(unlinked),
+  reading = unlinked,
 }: {
   offline?: boolean;
   stored?: AccountSummary | null;
@@ -156,7 +155,7 @@ describe("Googleアカウントの追加・解除の手続き", () => {
     it("交換せず、読み直して、知らせも失敗も出さず、記録と行を読み直した内容にする", async () => {
       // Given
       const { linkGoogle, summaries, viewOf } = setup({
-        reading: readingOf(linked),
+        reading: linked,
       });
       const view = viewOf();
 
@@ -177,7 +176,7 @@ describe("Googleアカウントの追加・解除の手続き", () => {
       // Given
       const { linkGoogle, viewOf } = setup({
         stored: linked,
-        reading: readingOf(unlinked),
+        reading: unlinked,
       });
       const view = viewOf();
 
@@ -194,7 +193,7 @@ describe("Googleアカウントの追加・解除の手続き", () => {
     it("読み直せないときは、何も示さず、記録の行のままにする", async () => {
       // Given
       const { linkGoogle, summaries, viewOf } = setup({
-        reading: { kind: "failed", failure: UNREACHABLE },
+        reading: null,
       });
       const view = viewOf();
 
@@ -244,7 +243,7 @@ describe("Googleアカウントの追加・解除の手続き", () => {
     it("オンラインなら、読み直して記録を更新し、行を読み直した内容にする", async () => {
       // Given
       const { linkGoogle, summaries, viewOf } = setup({
-        reading: readingOf(linked),
+        reading: linked,
       });
       const view = viewOf();
 
@@ -270,7 +269,7 @@ describe("Googleアカウントの追加・解除の手続き", () => {
     it("読み直せなくても、行も失敗も変えない", async () => {
       // Given
       const { linkGoogle, events, viewOf } = setup({
-        reading: { kind: "failed", failure: UNREACHABLE },
+        reading: null,
       });
       const view = viewOf();
 
@@ -291,11 +290,11 @@ describe("Googleアカウントの追加・解除の手続き", () => {
       const order: string[] = [];
       emailIdentity.ensure.mockImplementation(async () => {
         order.push("ensure");
-        return { kind: "accepted" };
+        return true;
       });
       authenticator.unlinkGoogle.mockImplementation(async () => {
         order.push("unlink");
-        return { kind: "accepted" };
+        return true;
       });
       const view = viewOf();
 
@@ -322,7 +321,7 @@ describe("Googleアカウントの追加・解除の手続き", () => {
       const { linkGoogle, authenticator, emailIdentity, viewOf } = setup({
         stored: linked,
       });
-      emailIdentity.ensure.mockResolvedValue(failed({ kind: "other" }));
+      emailIdentity.ensure.mockResolvedValue(false);
       const view = viewOf();
 
       // When
@@ -337,31 +336,25 @@ describe("Googleアカウントの追加・解除の手続き", () => {
       });
     });
 
-    it.each([
-      ["拒否された", failed({ kind: "other" })],
-      ["届かなかった", failed(UNREACHABLE)],
-    ])(
-      "解除が%sら、読み直さず、結び付いたまま、解除の失敗を示す",
-      async (_name, result) => {
-        // Given
-        const { linkGoogle, authenticator, summaries, viewOf } = setup({
-          stored: linked,
-        });
-        authenticator.unlinkGoogle.mockResolvedValue(result);
-        const view = viewOf();
+    it("解除できなかったら、読み直さず、結び付いたまま、解除の失敗を示す", async () => {
+      // Given
+      const { linkGoogle, authenticator, summaries, viewOf } = setup({
+        stored: linked,
+      });
+      authenticator.unlinkGoogle.mockResolvedValue(false);
+      const view = viewOf();
 
-        // When
-        await linkGoogle.remove({ identityId: "identity-google" }, view);
+      // When
+      await linkGoogle.remove({ identityId: "identity-google" }, view);
 
-        // Then
-        expect(authenticator.readAccount).not.toHaveBeenCalled();
-        expect(summaries.write).not.toHaveBeenCalled();
-        expect(view.observedState).toMatchObject({
-          account: linked,
-          error: "google_unlink_failed",
-        });
-      },
-    );
+      // Then
+      expect(authenticator.readAccount).not.toHaveBeenCalled();
+      expect(summaries.write).not.toHaveBeenCalled();
+      expect(view.observedState).toMatchObject({
+        account: linked,
+        error: "google_unlink_failed",
+      });
+    });
 
     it("オフラインなら、何も送らず、オフラインの案内を示す", async () => {
       // Given

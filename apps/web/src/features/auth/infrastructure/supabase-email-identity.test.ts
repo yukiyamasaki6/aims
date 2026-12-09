@@ -12,7 +12,7 @@ function setup() {
 }
 
 describe("メールの手段の準備(ensure)", () => {
-  it("DB関数ensure_email_identityを呼び、成功を受け付けにする", async () => {
+  it("DB関数ensure_email_identityを呼び、成功の応答なら真を返す", async () => {
     // Given
     const { rpc, emailIdentity } = setup();
     rpc.mockResolvedValue({ data: null, error: null, status: 204 });
@@ -21,11 +21,11 @@ describe("メールの手段の準備(ensure)", () => {
     const result = await emailIdentity.ensure();
 
     // Then
-    expect(result).toEqual({ kind: "accepted" });
+    expect(result).toBe(true);
     expect(rpc).toHaveBeenCalledExactlyOnceWith("ensure_email_identity", {});
   });
 
-  it("理由コード(PT403)つきの拒否は、行われなかったその他の失敗にする", async () => {
+  it("エラーの応答なら、偽を返す", async () => {
     // Given
     const { rpc, emailIdentity } = setup();
     rpc.mockResolvedValue({
@@ -38,29 +38,10 @@ describe("メールの手段の準備(ensure)", () => {
     const result = await emailIdentity.ensure();
 
     // Then
-    expect(result).toEqual({ kind: "failed", failure: { kind: "other" } });
+    expect(result).toBe(false);
   });
 
-  it("コードの無い応答は、届かなかった失敗にする", async () => {
-    // Given
-    const { rpc, emailIdentity } = setup();
-    rpc.mockResolvedValue({
-      data: null,
-      error: { message: "Failed to fetch" },
-      status: 0,
-    });
-
-    // When
-    const result = await emailIdentity.ensure();
-
-    // Then
-    expect(result).toEqual({
-      kind: "failed",
-      failure: { kind: "unreachable" },
-    });
-  });
-
-  it("呼び出しが投げたときは、届かなかった失敗にする", async () => {
+  it("呼び出しが投げたときは、偽を返す", async () => {
     // Given
     const { rpc, emailIdentity } = setup();
     rpc.mockRejectedValue(new Error("network"));
@@ -69,9 +50,6 @@ describe("メールの手段の準備(ensure)", () => {
     const result = await emailIdentity.ensure();
 
     // Then
-    expect(result).toEqual({
-      kind: "failed",
-      failure: { kind: "unreachable" },
-    });
+    expect(result).toBe(false);
   });
 });

@@ -1480,49 +1480,29 @@ describe("アカウントの読み直し(readAccount)", () => {
 
       // Then
       expect(result).toEqual({
-        kind: "read",
-        account: { userId: "user-1", email: "archer@example.test", google },
+        userId: "user-1",
+        email: "archer@example.test",
+        google,
       });
     },
   );
 
-  it.each([401, 403])(
-    "%sの拒否は、ほかの拒否と同じく失敗にする",
-    async (status) => {
-      // Given
-      const { service, auth } = setup();
-      auth.getUser.mockResolvedValue({
-        data: { user: null },
-        error: new AuthApiError("rejected", status, "bad_jwt"),
-      });
-
-      // When
-      const result = await service.readAccount();
-
-      // Then
-      expect(result).toEqual({ kind: "failed", failure: { kind: "other" } });
-    },
-  );
-
-  it("通信エラーは、届かなかった失敗にする", async () => {
+  it.each([
+    ["拒否(401)", new AuthApiError("rejected", 401, "bad_jwt")],
+    ["通信エラー", connectionLost],
+  ])("%sは、読めないとしてnullを返す", async (_name, error) => {
     // Given
     const { service, auth } = setup();
-    auth.getUser.mockResolvedValue({
-      data: { user: null },
-      error: connectionLost,
-    });
+    auth.getUser.mockResolvedValue({ data: { user: null }, error });
 
     // When
     const result = await service.readAccount();
 
     // Then
-    expect(result).toEqual({
-      kind: "failed",
-      failure: { kind: "unreachable" },
-    });
+    expect(result).toBeNull();
   });
 
-  it("identitiesを読めない利用者は、その他の失敗にする", async () => {
+  it("identitiesを読めない利用者は、nullを返す", async () => {
     // Given
     const { service, auth } = setup();
     auth.getUser.mockResolvedValue({
@@ -1534,7 +1514,7 @@ describe("アカウントの読み直し(readAccount)", () => {
     const result = await service.readAccount();
 
     // Then
-    expect(result).toEqual({ kind: "failed", failure: { kind: "other" } });
+    expect(result).toBeNull();
   });
 });
 
@@ -1552,11 +1532,11 @@ describe("Googleアカウントの結び付きの解除(unlinkGoogle)", () => {
     const result = await service.unlinkGoogle("google-1");
 
     // Then
-    expect(result).toEqual({ kind: "accepted" });
+    expect(result).toBe(true);
     expect(auth.unlinkIdentity).toHaveBeenCalledExactlyOnceWith(googleIdentity);
   });
 
-  it("手段が既に無いときは、解除を呼ばず受け付けにする", async () => {
+  it("手段が既に無いときは、解除を呼ばず真を返す", async () => {
     // Given
     const { service, auth } = setup();
     auth.getUserIdentities.mockResolvedValue({
@@ -1568,7 +1548,7 @@ describe("Googleアカウントの結び付きの解除(unlinkGoogle)", () => {
     const result = await service.unlinkGoogle("google-1");
 
     // Then
-    expect(result).toEqual({ kind: "accepted" });
+    expect(result).toBe(true);
     expect(auth.unlinkIdentity).not.toHaveBeenCalled();
   });
 
@@ -1576,10 +1556,9 @@ describe("Googleアカウントの結び付きの解除(unlinkGoogle)", () => {
     [
       "拒否(500、本文に例外)",
       new AuthApiError("trigger rejected", 500, "unexpected_failure"),
-      "other",
     ],
-    ["通信エラー", connectionLost, "unreachable"],
-  ] as const)("解除の%sは、失敗の結果にする", async (_name, error, kind) => {
+    ["通信エラー", connectionLost],
+  ] as const)("解除の%sは、偽を返す", async (_name, error) => {
     // Given
     const { service, auth } = setup();
     auth.getUserIdentities.mockResolvedValue({
@@ -1592,10 +1571,10 @@ describe("Googleアカウントの結び付きの解除(unlinkGoogle)", () => {
     const result = await service.unlinkGoogle("google-1");
 
     // Then
-    expect(result).toEqual({ kind: "failed", failure: { kind } });
+    expect(result).toBe(false);
   });
 
-  it("手段の一覧を読めないときは、解除を呼ばず失敗にする", async () => {
+  it("手段の一覧を読めないときは、解除を呼ばず偽を返す", async () => {
     // Given
     const { service, auth } = setup();
     auth.getUserIdentities.mockResolvedValue({
@@ -1607,10 +1586,7 @@ describe("Googleアカウントの結び付きの解除(unlinkGoogle)", () => {
     const result = await service.unlinkGoogle("google-1");
 
     // Then
-    expect(result).toEqual({
-      kind: "failed",
-      failure: { kind: "unreachable" },
-    });
+    expect(result).toBe(false);
     expect(auth.unlinkIdentity).not.toHaveBeenCalled();
   });
 });

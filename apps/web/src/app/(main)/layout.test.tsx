@@ -6,7 +6,6 @@ import { createLinkGoogle } from "@/features/auth/application/link-google";
 import {
   createFakeEmailIdentityPreparation,
   createFakeLinkGoogleAuthenticator,
-  readingOf,
 } from "@/features/auth/application/link-google-test-helpers";
 import { createSession } from "@/features/auth/application/session";
 import { createBrowserIdentityStore } from "@/features/auth/infrastructure/browser-identity-store";
@@ -114,7 +113,7 @@ function createProcedures(): AccountProcedures {
     }),
     deleteAccount: {} as DeleteAccount,
     linkGoogle: createLinkGoogle({
-      authenticator: createFakeLinkGoogleAuthenticator(readingOf(summary)),
+      authenticator: createFakeLinkGoogleAuthenticator(summary),
       emailIdentity: createFakeEmailIdentityPreparation(),
       summaries,
       connectivity,

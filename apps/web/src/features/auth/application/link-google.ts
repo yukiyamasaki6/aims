@@ -19,23 +19,19 @@ import type { AccountSummaryStore } from "./account-summary-store";
 import { type CallResult, failureOf } from "./call-result";
 import type { ScreenView } from "./screen-view";
 
-// アカウントの概要の読み直しの結果。
-export type AccountReading =
-  | { readonly kind: "read"; readonly account: AccountSummary }
-  | { readonly kind: "failed"; readonly failure: AuthFailure };
-
 // 認証サービスにGoogleアカウントの追加・解除を頼む。例外は投げず、結果は値で返す。
 // startGoogleLink: Googleの画面へ移す(移った後は結果を受け取らない)。returnPathは今のオリジンからの戻り先。
-// readAccount: 現在の利用者を認証サービスから読み直す。unlinkGoogle: Googleの手段(identityId)を解除する。
+// readAccount: 現在の利用者を認証サービスから読み直す(読めないときはnull)。unlinkGoogle: Googleの手段(identityId)を解除し、解除できたか(既に無いときを含む)を返す。
+// 失敗の理由は、画面が区別しないため返さない。
 export type LinkGoogleAuthenticator = {
   startGoogleLink(request: { returnPath: string }): Promise<CallResult>;
-  readAccount(): Promise<AccountReading>;
-  unlinkGoogle(identityId: string): Promise<CallResult>;
+  readAccount(): Promise<AccountSummary | null>;
+  unlinkGoogle(identityId: string): Promise<boolean>;
 };
 
-// Googleの解除の前に、メールの手段が無ければ作る。例外は投げず、結果は値で返す。
+// Googleの解除の前に、メールの手段が無ければ作り、手段があるかを返す。例外は投げない。
 export type EmailIdentityPreparation = {
-  ensure(): Promise<CallResult>;
+  ensure(): Promise<boolean>;
 };
 
 type LinkGoogleView = ScreenView<LinkGoogleFlow, LinkGoogleEvent>;
@@ -101,14 +97,14 @@ function finish(
   });
 }
 
-// 読み直して記録を更新する。読めたときは概要を返し、読めなかったときは理由を返す。
+// 読み直して記録を更新する。読めたときは概要を返し、読めなかったときはnullを返す。
 async function reread({
   authenticator,
   summaries,
-}: Dependencies): Promise<AccountReading> {
-  const reading = await authenticator.readAccount();
-  if (reading.kind === "read") summaries.write(reading.account);
-  return reading;
+}: Dependencies): Promise<AccountSummary | null> {
+  const account = await authenticator.readAccount();
+  if (account) summaries.write(account);
+  return account;
 }
 
 async function handleReturn(
@@ -122,19 +118,13 @@ async function handleReturn(
   }
   view.begin(beginGoogleLinkReturn);
   // `code`は交換しない。結び付けは認証サービスが戻り(`/callback`)の時点で済ませている。読み直して行を更新する(知らせは出さない)。読み直せなかったときも何も示さず、行は記録のままにする(次に開いたときの読み直しで追いつく)。
-  const reading = await reread(dependencies);
-  finish(view, {
-    account: reading.kind === "read" ? reading.account : null,
-    failure: null,
-  });
+  finish(view, { account: await reread(dependencies), failure: null });
 }
 
 async function refresh(dependencies: Dependencies, view: LinkGoogleView) {
   if (dependencies.connectivity.isOffline()) return;
-  const reading = await reread(dependencies);
-  if (reading.kind === "read") {
-    view.dispatch({ type: "read", account: reading.account });
-  }
+  const account = await reread(dependencies);
+  if (account) view.dispatch({ type: "read", account });
 }
 
 export function createLinkGoogle(dependencies: Dependencies): LinkGoogle {
@@ -160,16 +150,12 @@ export function createLinkGoogle(dependencies: Dependencies): LinkGoogle {
       const offline = connectivity.isOffline();
       if (!view.begin((flow) => beginRemoveGoogle(flow, { offline }))) return;
       // 先にメールの手段を確かめる。失敗ならGoogleは変わらない。
-      const prepared = failureOf(await emailIdentity.ensure());
-      if (prepared) {
+      if (!(await emailIdentity.ensure())) {
         finish(view, { account: null, failure: UNLINK_FAILED });
         return;
       }
-      const unlinked = failureOf(
-        await authenticator.unlinkGoogle(input.identityId),
-      );
       // 届かなかったときも失敗を示す(もう一度押せば、結び付きが無いことを確かめて受け付ける)。
-      if (unlinked) {
+      if (!(await authenticator.unlinkGoogle(input.identityId))) {
         finish(view, { account: null, failure: UNLINK_FAILED });
         return;
       }

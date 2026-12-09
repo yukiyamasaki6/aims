@@ -1,7 +1,5 @@
 import type { DatabaseGateway } from "@/lib/supabase/contract/database";
-import type { CallResult } from "../application/call-result";
 import type { EmailIdentityPreparation } from "../application/link-google";
-import { UNREACHABLE } from "../domain/auth-failure";
 
 // DB関数の部分。引数の無い関数で、生成した型は`Args: Record<PropertyKey, never>`のため、呼び出しの型は空の引数の形で書く。
 export type EmailIdentityDbSchema = {
@@ -9,21 +7,17 @@ export type EmailIdentityDbSchema = {
   Tables: Record<never, never>;
 };
 
-// DBの関数`ensure_email_identity()`を呼ぶ。メールの手段が無ければ作る(冪等)。
-// DBが理由コードを付けて拒否した応答は`other`(行われなかったことが確実)、応答が無い、コードの無い応答、呼び出しが投げたときは届かなかった失敗にする。
+// DBの関数`ensure_email_identity()`を呼ぶ。メールの手段が無ければ作る(冪等)。成功の応答のときだけ真を返す。
 export function createSupabaseEmailIdentity(
   database: DatabaseGateway<EmailIdentityDbSchema>,
 ): EmailIdentityPreparation {
   return {
-    ensure: async (): Promise<CallResult> => {
+    ensure: async () => {
       try {
         const { error } = await database.rpc("ensure_email_identity", {});
-        if (!error) return { kind: "accepted" };
-        return error.code
-          ? { kind: "failed", failure: { kind: "other" } }
-          : { kind: "failed", failure: UNREACHABLE };
+        return !error;
       } catch {
-        return { kind: "failed", failure: UNREACHABLE };
+        return false;
       }
     },
   };

@@ -23,10 +23,7 @@ import type {
   EmailOtpAuthenticator,
 } from "../application/email-otp";
 import type { GoogleSignInAuthenticator } from "../application/google-sign-in";
-import type {
-  AccountReading,
-  LinkGoogleAuthenticator,
-} from "../application/link-google";
+import type { LinkGoogleAuthenticator } from "../application/link-google";
 import type {
   SessionAuthenticator,
   SessionReading,
@@ -324,36 +321,30 @@ function summaryOf(user: User): AccountSummary | null {
   };
 }
 
-// 現在の利用者を認証サービスで読み直す。
-async function readAccount(auth: () => Auth): Promise<AccountReading> {
+// 現在の利用者を認証サービスで読み直す。読めないときはnull。
+async function readAccount(auth: () => Auth): Promise<AccountSummary | null> {
   try {
     const { data, error } = await auth().getUser();
-    if (error) {
-      return { kind: "failed", failure: toAuthFailure(error, REJECTION_KINDS) };
-    }
-    const account = summaryOf(data.user);
-    return account
-      ? { kind: "read", account }
-      : { kind: "failed", failure: { kind: "other" } };
+    return error ? null : summaryOf(data.user);
   } catch {
-    return { kind: "failed", failure: UNREACHABLE };
+    return null;
   }
 }
 
-// Googleの手段を、手段の一覧から探して解除する。見つからないときは、既に解除されているものとして受け付ける。
+// Googleの手段を、手段の一覧から探して解除する。見つからないときは、既に解除されているものとして真を返す。
 async function unlinkGoogle(
   auth: () => Auth,
   identityId: string,
-): Promise<CallResult> {
+): Promise<boolean> {
   try {
     const { data, error } = await auth().getUserIdentities();
-    if (error) return failedResult(error);
+    if (error) return false;
     const identity = data.identities.find((i) => i.identity_id === identityId);
-    if (!identity) return { kind: "accepted" };
+    if (!identity) return true;
     const unlinked = await auth().unlinkIdentity(identity);
-    return unlinked.error ? failedResult(unlinked.error) : { kind: "accepted" };
+    return !unlinked.error;
   } catch {
-    return { kind: "failed", failure: UNREACHABLE };
+    return false;
   }
 }
 

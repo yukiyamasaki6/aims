@@ -5,12 +5,10 @@ import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
 import { createFakeAccountSummaryStore } from "../application/account-summary-store-test-helpers";
-import type { CallResult } from "../application/call-result";
 import { createLinkGoogle } from "../application/link-google";
 import {
   createFakeEmailIdentityPreparation,
   createFakeLinkGoogleAuthenticator,
-  readingOf,
 } from "../application/link-google-test-helpers";
 import type { AccountSummary } from "../domain/account-summary";
 import type { GoogleReturn } from "../domain/google-return";
@@ -48,7 +46,7 @@ function setup(
 ) {
   const stored = options.stored === undefined ? WITHOUT_GOOGLE : options.stored;
   const authenticator = createFakeLinkGoogleAuthenticator(
-    readingOf(options.read ?? stored ?? WITHOUT_GOOGLE),
+    options.read ?? stored ?? WITHOUT_GOOGLE,
   );
   const emailIdentity = createFakeEmailIdentityPreparation();
   const summaries = createFakeAccountSummaryStore(stored);
@@ -127,10 +125,7 @@ describe("LinkGoogleRow", () => {
     it("記録が無く読み直せないときも、読み込み中のまま「追加」も「解除」も押せない", async () => {
       // Given
       const h = setup({ stored: null });
-      h.authenticator.readAccount.mockResolvedValue({
-        kind: "failed",
-        failure: { kind: "unreachable" },
-      });
+      h.authenticator.readAccount.mockResolvedValue(null);
 
       // When
       h.mount();
@@ -280,10 +275,7 @@ describe("LinkGoogleRow", () => {
     it("解除が拒否されると、確認が閉じて「Google認証の解除に失敗しました。」を示し、処理中を解く", async () => {
       // Given
       const h = setup({ stored: WITH_GOOGLE });
-      h.authenticator.unlinkGoogle.mockResolvedValue({
-        kind: "failed",
-        failure: { kind: "rate_limited" },
-      } satisfies CallResult);
+      h.authenticator.unlinkGoogle.mockResolvedValue(false);
       h.mount();
       const user = userEvent.setup();
       await user.click(removeButton());
