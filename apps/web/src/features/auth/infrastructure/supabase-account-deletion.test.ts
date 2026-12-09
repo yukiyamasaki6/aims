@@ -41,11 +41,11 @@ describe("createSupabaseAccountDeletion", () => {
     });
   });
 
-  it("管理者が自分1人のチームによる拒否(23514)は、専用の種類に写す", async () => {
+  it("管理者が自分1人のチームによる拒否(team_admin_required)は、専用の種類に写す", async () => {
     // Given
     const { account } = setup(async () => ({
       data: null,
-      error: { code: "23514", message: "check_violation" },
+      error: { code: "23514", message: "team_admin_required" },
       status: 400,
     }));
 
@@ -70,6 +70,12 @@ describe("createSupabaseAccountDeletion", () => {
       403,
     ],
     ["他のコードの拒否(P0001)", "P0001", "拒否", 400],
+    [
+      "同じコードの所有者の検査(23514、round_owner_required)",
+      "23514",
+      "round_owner_required",
+      400,
+    ],
     [
       "制限時間(57014)",
       "57014",

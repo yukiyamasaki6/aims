@@ -11,8 +11,8 @@ export type AccountDeletionDbSchema = {
   Tables: Record<never, never>;
 };
 
-// チームの管理者の検査の拒否(check_violation)。アカウント削除で起きうるcheck_violationはこれだけである。
-const SOLE_TEAM_ADMIN_CODE = "23514";
+// 管理者が自分1人のチームによる拒否の文言(`raise exception`の本文)。同じcheck_violationのコードを、ラウンドの所有者の検査も使うため、文言で見分ける。
+const SOLE_TEAM_ADMIN_MESSAGE = "team_admin_required";
 
 // アカウント削除のDB関数(delete_account)を呼ぶ。関数は1トランザクションで、完了するか全く行われないかのどちらかである。
 // 管理者が自分1人のチームによる拒否のほかは、拒否の理由・通信の失敗・結果不明を区別せず、一律に失敗とする。
@@ -26,7 +26,7 @@ export function createSupabaseAccountDeletion(
           expected_user_id: expectedUserId,
         });
         if (!error) return { kind: "deleted" };
-        return error.code === SOLE_TEAM_ADMIN_CODE
+        return error.message === SOLE_TEAM_ADMIN_MESSAGE
           ? { kind: "sole-team-admin" }
           : { kind: "failed" };
       } catch {
