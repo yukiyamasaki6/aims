@@ -7,7 +7,7 @@ import {
   type SupabaseClient,
   type User,
 } from "@supabase/supabase-js";
-import type { SignInChange, SignInChanges } from "../application/auth-changes";
+import type { SignInChange } from "../application/auth-changes";
 import type { CallResult } from "../application/call-result";
 import type {
   ChangeEmailAuthenticator,
@@ -39,13 +39,12 @@ import { type AuthFailure, UNREACHABLE } from "../domain/auth-failure";
 
 // 利用者のセッションで認証サービスに触る、唯一の実装。入口がブラウザの接続を渡す。各手続きは、使う頼みごとだけの約束の型で受け取る。
 // 接続は、作る関数を受け取り、頼みごとのたびに取得する(環境変数の欠落は届かない失敗になる)。ブラウザでは同じ接続が返る。
-export type SupabaseAuth = EmailOtpAuthenticator &
+type SupabaseAuth = EmailOtpAuthenticator &
   ChangeEmailAuthenticator &
   DeleteAccountAuthenticator &
   SessionAuthenticator &
   GoogleSignInAuthenticator &
-  LinkGoogleAuthenticator &
-  SignInChanges;
+  LinkGoogleAuthenticator;
 
 type Auth = SupabaseClient["auth"];
 
@@ -63,7 +62,7 @@ export function createSupabaseAuth(
     ...createChangeEmailAuthenticator(auth),
     // この端末のサインインだけを終える。終えられたかは、呼び出し側が、この後のサインインの状態の読み取りで決める。
     signOutHere: () => revokeAndClear(auth),
-    discardHere: () => toCallResult(() => signOut(auth(), "local")),
+    discardHere: () => toCallResult(() => signOut(auth())),
     subscribe: (listener) => {
       const {
         data: { subscription },
@@ -84,8 +83,8 @@ export function createSupabaseAuth(
 }
 
 // この端末のセッションだけを終了する。
-function signOut(auth: Auth, scope: "local") {
-  return auth.signOut({ scope });
+function signOut(auth: Auth) {
+  return auth.signOut({ scope: "local" });
 }
 
 // セッションが既に無いことを表す、失効の呼び出しの拒否の状態コード。
@@ -113,13 +112,16 @@ async function revokeAndClear(auth: () => Auth): Promise<CallResult> {
   }
 }
 
-function failedResult(error: AuthError): CallResult {
+function failedResult(error: AuthError): {
+  kind: "failed";
+  failure: AuthFailure;
+} {
   return { kind: "failed", failure: toAuthFailure(error, REJECTION_KINDS) };
 }
 
 // 失効の済んだ(またはセッションの無い)保存先を削除して通知を出す。ここでのエラーは無視する(失効済みのため。終えられたかは後続の読み取りが判定する)。
 async function clearLocal(auth: () => Auth): Promise<CallResult> {
-  await signOut(auth(), "local");
+  await signOut(auth());
   return { kind: "accepted" };
 }
 
@@ -146,7 +148,7 @@ async function read(
       case "authenticated":
         return { status: "authenticated", userId: verdict.session.user.id };
       case "clear":
-        await signOut(auth, "local");
+        await signOut(auth);
         return { status: "unauthenticated" };
       case "unauthenticated":
         return { status: "unauthenticated" };
@@ -227,7 +229,7 @@ async function sendEmailCode(
     if (options.shouldCreateUser && error.code === "user_already_exists") {
       return { kind: "failed", failure: { kind: "google_only_address" } };
     }
-    return { kind: "failed", failure: toAuthFailure(error, REJECTION_KINDS) };
+    return failedResult(error);
   } catch {
     return { kind: "failed", failure: UNREACHABLE };
   }
@@ -244,8 +246,7 @@ async function verifyEmailCode(
       token: code,
       type: "email",
     });
-    if (error)
-      return { kind: "failed", failure: toAuthFailure(error, REJECTION_KINDS) };
+    if (error) return failedResult(error);
     return data.session && data.user
       ? { kind: "verified" }
       : { kind: "failed", failure: { kind: "other" } };
@@ -259,8 +260,7 @@ async function readCurrentAccount(
 ): Promise<CurrentAccountResult> {
   try {
     const { data, error } = await auth().getUser();
-    if (error)
-      return { kind: "failed", failure: toAuthFailure(error, REJECTION_KINDS) };
+    if (error) return failedResult(error);
     return data.user?.email
       ? { kind: "current", userId: data.user.id, email: data.user.email }
       : { kind: "failed", failure: { kind: "other" } };
