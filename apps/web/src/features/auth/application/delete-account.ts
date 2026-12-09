@@ -46,15 +46,6 @@ type Dependencies = {
   connectivity: Pick<Connectivity, "isOffline">;
 };
 
-function settle(view: View, event: DeleteAccountEvent) {
-  view.dispatch(event);
-  view.resetCheck();
-}
-
-function showFailure(view: View, failure: AuthFailure) {
-  settle(view, { type: "failed", failure });
-}
-
 // 送付先は、送るたびに認証サービスから読む(再送では、最初の送付先と違っても今の利用者へ送る)。
 async function sendCode(
   { authenticator, connectivity }: Dependencies,
@@ -66,7 +57,7 @@ async function sendCode(
   if (!request) return;
   const current = await authenticator.readCurrentAccount();
   if (current.kind === "failed") {
-    showFailure(view, current.failure);
+    view.dispatch({ type: "failed", failure: current.failure });
     return;
   }
   await deliverCode(
@@ -90,12 +81,12 @@ async function confirmAndDelete(
 ) {
   const verified = await authenticator.verifyCode(request);
   if (verified.kind === "failed") {
-    showFailure(view, verified.failure);
+    view.dispatch({ type: "failed", failure: verified.failure });
     return;
   }
   const result = await account.delete(request.userId);
   if (result.kind !== "deleted") {
-    settle(view, {
+    view.dispatch({
       type: "returnedWithFailure",
       failure: result.kind === "sole-team-admin" ? "soleTeamAdmin" : "other",
     });
