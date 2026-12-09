@@ -1,7 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
-import { distanceNumber, summarizeDistance } from "../domain/scorecard-scoring";
+import { summarizeDistance } from "../domain/scorecard-scoring";
 import type { Distance, Shot } from "../domain/scorecard-types";
 import type { ShotCell } from "../domain/shot-cell";
 import type { Pointer } from "../domain/shot-pointer";
@@ -17,7 +17,7 @@ type DistanceSummary = ReturnType<typeof summarizeDistance>;
 // 距離1件分のカード。ヘッダー（トグル）、編集フォーム、小計、エンドの行。
 export function DistanceSection({
   distance: d,
-  distances,
+  displayNumber,
   shots,
   targetFaces,
   roundFormat,
@@ -32,7 +32,8 @@ export function DistanceSection({
   onSelectCell,
 }: {
   distance: Distance;
-  distances: Distance[];
+  // 画面に並ぶ順での距離の番号(1始まり)。テストの目印と要素のidに使う。
+  displayNumber: number;
   shots: Shot[];
   targetFaces: TargetFaceOption[];
   roundFormat: string;
@@ -47,7 +48,6 @@ export function DistanceSection({
   enqueue: (operation: SyncOperation) => void;
   onSelectCell: (cell: ShotCell) => void;
 }) {
-  const displayNumber = distanceNumber(distances, d.id);
   const face = targetFaces.find((f) => f.id === d.target_face_id);
 
   // end行1件分の描画。最終行だけ小計のsticky境界（下記の内側

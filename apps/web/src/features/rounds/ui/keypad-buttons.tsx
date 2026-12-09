@@ -14,14 +14,11 @@ import type { ShotInput } from "./use-shot-input";
 export function KeypadButtons({
   keypadDistance,
   targetFaces,
-  clearable,
   history,
   input,
 }: {
   keypadDistance: Distance;
   targetFaces: ScoringTargetFace[];
-  // 指しているマスに矢があるか。クリアはあるときだけ使える。
-  clearable: boolean;
   history: ScoreHistory;
   input: ShotInput;
 }) {
@@ -61,7 +58,7 @@ export function KeypadButtons({
           variant="outline"
           size="lg"
           className="h-12 text-lg"
-          disabled={!clearable}
+          disabled={!input.clearable}
           data-testid="score-button-clear"
           aria-label={t("keypadClear")}
           onClick={input.handleClear}

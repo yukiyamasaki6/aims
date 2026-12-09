@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useHydrated } from "@/hooks/use-hydrated";
 import type { RoundScreen } from "../application/round-window";
 import { isRoundInProgress } from "../domain/round-retention";
 import type { RoundState } from "../domain/round-tables";
@@ -11,15 +10,13 @@ import { useReconciledPointer } from "./use-reconciled-pointer";
 import { useScoreHistory } from "./use-score-history";
 import { useShotInput } from "./use-shot-input";
 
-// 画面の状態と、操作の追記。状態は窓口が記録(ベースに操作の列を重ねたもの)から導く。
-type ScorecardSync = {
-  state: RoundState;
-  append: (operation: SyncOperation) => RoundState;
-};
-
 // 矢の入力に関わる状態(ポインタ、テンキー、履歴、入力)。
-function useScorecardInput(sync: ScorecardSync, inProgress: boolean) {
-  const { distances, shots, owners } = sync.state;
+function useScorecardInput(
+  state: RoundState,
+  append: (operation: SyncOperation) => RoundState,
+  inProgress: boolean,
+) {
+  const { distances, shots, owners } = state;
   const [pointer, setPointer] = useReconciledPointer(
     inProgress,
     distances,
@@ -37,43 +34,44 @@ function useScorecardInput(sync: ScorecardSync, inProgress: boolean) {
     setChosen,
     pointer,
     setPointer: keypad.followPointer,
-    append: sync.append,
+    append,
     history,
   });
   return { pointer, keypad, history, input };
 }
 
-type ScorecardOptions = {
+// スコアカード画面の状態と操作。状態は窓口が記録(ベースに操作の列を重ねたもの)から導き、`append`は操作を追記して追記の直後の状態を返す。
+export function useScorecard({
+  roundId,
+  screen,
+  append,
+}: {
   roundId: string;
   screen: RoundScreen;
   append: (operation: SyncOperation) => RoundState;
-};
-
-// スコアカード画面の状態と操作。
-export function useScorecard(options: ScorecardOptions) {
-  const { roundId, screen, append } = options;
+}) {
   const { leaving } = useRoundProcedures();
-  const sync = { state: screen.state, append };
-  const { distances } = sync.state;
+  const { state } = screen;
   // 読むだけのラウンドは、入力中でも矢を指さず、設定のダイアログを開かない。
-  const inProgress = isRoundInProgress(sync.state) && !sync.state.readOnly;
+  const inProgress = isRoundInProgress(state) && !state.readOnly;
 
   const { pointer, keypad, history, input } = useScorecardInput(
-    sync,
+    state,
+    append,
     inProgress,
   );
   const editing = useDistanceEditing({
     roundId,
-    distances,
-    append: sync.append,
+    distances: state.distances,
+    append,
     discardHistory: history.discardDistance,
   });
 
   return {
     roundId,
     targetFaces: screen.targetFaces,
-    hydrated: useHydrated(),
-    sync,
+    state,
+    append,
     initiallyEmpty: screen.initiallyEmpty,
     inProgress,
     pointer,

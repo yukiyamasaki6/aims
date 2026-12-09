@@ -56,18 +56,6 @@ export function compareDistancePosition(
   return comparePositionKey(a.position_key, a.id, b.position_key, b.id);
 }
 
-// 並び順（position_key）での距離の番号を1始まりで返す。
-export function distanceNumber(
-  distances: Pick<Distance, "id" | "position_key">[],
-  distanceId: string,
-): number {
-  return (
-    [...distances]
-      .sort(compareDistancePosition)
-      .findIndex((d) => d.id === distanceId) + 1
-  );
-}
-
 // 矢が、距離の構成(エンド数・射数/エンド・的)で有効か。サーバーの`shot_fits`と同じ判定にする。
 // マスの番号は1〜射数/エンド。Mは的によらず有効。的のリングが手元に無い場合は、点数を判定せず有効とする(サーバーに委ねる)。
 export function shotFitsDistance(

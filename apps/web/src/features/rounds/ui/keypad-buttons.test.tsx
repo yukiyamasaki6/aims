@@ -10,12 +10,15 @@ const history = {
   canUndo: false,
   canRedo: false,
 } as unknown as ScoreHistory;
-const input = {
-  handleUndo: vi.fn(),
-  handleRedo: vi.fn(),
-  handleClear: vi.fn(),
-  handleScore: vi.fn(),
-} as unknown as ShotInput;
+function inputOf(clearable: boolean) {
+  return {
+    clearable,
+    handleUndo: vi.fn(),
+    handleRedo: vi.fn(),
+    handleClear: vi.fn(),
+    handleScore: vi.fn(),
+  } as unknown as ShotInput;
+}
 
 describe("KeypadButtons", () => {
   it("距離を指しているとき、戻す・進む・クリアのボタンを表示する", () => {
@@ -27,9 +30,8 @@ describe("KeypadButtons", () => {
       <KeypadButtons
         keypadDistance={distance}
         targetFaces={[]}
-        clearable={false}
         history={history}
-        input={input}
+        input={inputOf(false)}
       />,
       { wrapper: IntlTestProvider },
     );
@@ -49,9 +51,8 @@ describe("KeypadButtons", () => {
       <KeypadButtons
         keypadDistance={distance}
         targetFaces={[]}
-        clearable
         history={history}
-        input={input}
+        input={inputOf(true)}
       />,
       { wrapper: IntlTestProvider },
     );

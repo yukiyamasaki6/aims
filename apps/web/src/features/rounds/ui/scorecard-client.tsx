@@ -8,7 +8,6 @@ import type { RoundScreen } from "../application/round-window";
 import { completionConfirmation } from "../domain/round-progress";
 import type { RoundState } from "../domain/round-tables";
 import { summarizeRound } from "../domain/scorecard-scoring";
-import { shotAt } from "../domain/shot-cell";
 import type { SyncOperation } from "../domain/sync-events";
 import { BottomFrame } from "./bottom-frame";
 import { CompleteRoundBar } from "./complete-round-bar";
@@ -39,17 +38,14 @@ export function ScorecardClient({
   const model = useScorecard({ roundId, screen, append });
   // 所有者のダイアログは、ヘッダーの共有のボタンと、射手の選択欄の「射手を登録」から開く。
   const members = useMembersDialog();
-  const { sync, keypad, targetFaces } = model;
+  const { keypad, targetFaces } = model;
   // 読むだけのときは、ラウンドを変える操作と、テンキー、完了の帯を出さない。
-  const { shots, readOnly } = sync.state;
+  const { readOnly } = model.state;
   // テンキーは指すマスがあるか、格納の待ち(直近の距離を保持)のときだけ付く。一度も指していないときは距離が無く、付かない。
   const keypadButtons = keypad.keypadDistance && (
     <KeypadButtons
       keypadDistance={keypad.keypadDistance}
       targetFaces={targetFaces}
-      clearable={
-        model.pointer !== null && shotAt(shots, model.pointer) !== undefined
-      }
       history={model.history}
       input={model.input}
     />
@@ -71,7 +67,8 @@ export function ScorecardClient({
       title={<ScorecardTitle model={model} />}
       actions={<ScorecardActions model={model} onShare={members.openDialog} />}
     >
-      <div data-hydrated={model.hydrated} className="@container flex h-full">
+      {/* スコアカードはサーバーで描かず、端末の記録を読んだ後に描くため、描いた時点で水和が済んでいる。E2Eは操作の前にこの印を待つ。 */}
+      <div data-hydrated="true" className="@container flex h-full">
         <div className="flex min-w-0 flex-1 flex-col">
           <main
             ref={keypad.observeContainer}
@@ -84,7 +81,7 @@ export function ScorecardClient({
           </main>
 
           {readOnly ? (
-            <ReadOnlyOwners names={sync.state.ownerNames} />
+            <ReadOnlyOwners names={model.state.ownerNames} />
           ) : (
             <ScorecardBottom model={model} shooterSelect={shooterSelect}>
               {keypadButtons}
@@ -108,14 +105,13 @@ export function ScorecardClient({
 
 // ヘッダーのラウンド名。読むだけでなければ編集できる。
 function ScorecardTitle({ model }: { model: ScorecardModel }) {
-  const { sync } = model;
-  const { roundConfig, readOnly } = sync.state;
+  const { roundConfig, readOnly } = model.state;
   if (readOnly) return roundConfig.name;
   return (
     <RoundNameEditor
       roundId={model.roundId}
       config={roundConfig}
-      enqueue={sync.append}
+      enqueue={model.append}
     />
   );
 }
@@ -127,7 +123,7 @@ function ScorecardMembers({
   model: ScorecardModel;
   dialog: ReturnType<typeof useMembersDialog>;
 }) {
-  const { owners } = model.sync.state;
+  const { owners } = model.state;
   return (
     <RoundMembersDialog
       open={dialog.open}
@@ -146,8 +142,8 @@ function ScorecardActions({
   model: ScorecardModel;
   onShare: () => void;
 }) {
-  const { sync, targetFaces } = model;
-  const { roundConfig, distances, owners, readOnly } = sync.state;
+  const { targetFaces } = model;
+  const { roundConfig, distances, owners, readOnly } = model.state;
   return (
     <>
       <SavePresetDialog
@@ -190,7 +186,7 @@ function ScorecardBottom({
   shooterSelect: ReactNode;
   children: ReactNode;
 }) {
-  const { status, distances, shots } = model.sync.state;
+  const { status, distances, shots } = model.state;
   return (
     <BottomFrame
       keypad={model.keypad}
@@ -211,8 +207,8 @@ function ScorecardBottom({
 // ラウンドの設定、合計、距離ごとのカード。
 function ScorecardBody({ model }: { model: ScorecardModel }) {
   const t = useTranslations("rounds");
-  const { sync, editing, input, targetFaces } = model;
-  const { roundConfig, distances, shots, readOnly } = sync.state;
+  const { editing, input, targetFaces } = model;
+  const { roundConfig, distances, shots, readOnly } = model.state;
 
   return (
     <div className="flex flex-1 flex-col gap-6 px-8 pt-4 pb-8">
@@ -224,7 +220,7 @@ function ScorecardBody({ model }: { model: ScorecardModel }) {
           initial={roundConfig}
           defaultExpanded={model.initiallyEmpty && model.inProgress}
           hasUnmarkedDistances={distances.some((d) => !d.is_marked)}
-          enqueue={sync.append}
+          enqueue={model.append}
         />
       )}
       <RoundSummaryBar
@@ -232,11 +228,11 @@ function ScorecardBody({ model }: { model: ScorecardModel }) {
       />
 
       <div className="flex flex-col gap-4">
-        {distances.map((d) => (
+        {distances.map((d, index) => (
           <DistanceSection
             key={d.id}
             distance={d}
-            distances={distances}
+            displayNumber={index + 1}
             shots={shots}
             targetFaces={targetFaces}
             roundFormat={roundConfig.format}
@@ -248,7 +244,7 @@ function ScorecardBody({ model }: { model: ScorecardModel }) {
             onSaved={editing.handleDistanceSaved}
             // 削除は追記の直後に画面へ反映され、距離のカードが消えて編集のダイアログも閉じる。削除した距離を指していたマスは、reconcilePointerが外す。
             onDeleted={() => model.history.discardDistance(d.id)}
-            enqueue={sync.append}
+            enqueue={model.append}
             onSelectCell={input.selectCell}
           />
         ))}
