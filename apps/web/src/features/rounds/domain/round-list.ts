@@ -2,10 +2,7 @@ import type { Json, Tables } from "@/types/supabase";
 import type { RecordSnapshot } from "./round-record";
 import { isRoundInProgress } from "./round-retention";
 import { deriveRoundState } from "./round-view";
-import {
-  compareDistancePosition,
-  type ScoringTargetFace,
-} from "./scorecard-scoring";
+import { compareDistancePosition } from "./scorecard-scoring";
 import { hasRoundDeletion } from "./sync-events";
 
 // 距離ごとの小計の1件。距離は無印の距離で判明していないときnull。
@@ -194,16 +191,13 @@ export function deletedRoundIdsOf(
   return deleted;
 }
 
-// 一覧は的を読まない。未送信の矢の点数が的に無い異常系だけ、合計が詳細と異なり得る。
-const NO_TARGET_FACES: ScoringTargetFace[] = [];
-
 // 端末の各組から、詳細と同じ導出と表示の規則で入力中のラウンドを求める。距離は射つ順に並べ、合計点は小計の和(矢の点の和と同じ値)。削除済みの組は、導出が削除済みの状態を返し、入力中の判定(`isRoundInProgress`)が除く。読むだけのラウンドは出さない。端末の一覧は自分が所有者のラウンドだけで、所有者の名前は出さない。
 export function localRoundsList(
   snapshots: ReadonlyMap<string, RecordSnapshot>,
 ): LocalRoundsList {
   const inProgress: RoundListItem[] = [];
   for (const [roundId, { base, operations }] of snapshots) {
-    const state = deriveRoundState(base, operations, NO_TARGET_FACES);
+    const state = deriveRoundState(base, operations);
     if (!state || state.readOnly || !isRoundInProgress(state)) continue;
     const distances = [...state.distances]
       .sort(compareDistancePosition)

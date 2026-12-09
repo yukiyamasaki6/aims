@@ -32,7 +32,7 @@ export type RoundState = {
   distances: Distance[];
   shots: Shot[];
   owners: RoundOwner[];
-  // ラウンドの削除が列にあるか。画面は枠の中の見つからない表示にする。
+  // ラウンドが削除済みか。入力中の一覧から除く。
   roundDisabled: boolean;
   // 自分が所有者でない。画面はラウンドを変える操作を出さない。
   readOnly: boolean;

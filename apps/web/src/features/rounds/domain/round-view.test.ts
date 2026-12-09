@@ -26,20 +26,6 @@ const completedOp: SyncOperation = {
 };
 
 describe("deriveRoundState", () => {
-  const ring = (scoreStr: string, scoreInt: number, zIndex: number) => ({
-    score_str: scoreStr,
-    score_int: scoreInt,
-    z_index: zIndex,
-    color: "#000000",
-  });
-  const faces: ScoringTargetFace[] = [
-    {
-      id: "face-1",
-      target_face_spots: [
-        { target_face_rings: [ring("10", 10, 2), ring("9", 9, 1)] },
-      ],
-    },
-  ];
   const created: SyncOperation = {
     type: "round.created",
     eventId: "c1",
@@ -83,11 +69,11 @@ describe("deriveRoundState", () => {
     // When
     const base = roundBase();
     const operations = [pending(roundUpdated), pending(completedOp)];
-    const state = deriveRoundState(base, operations, faces);
+    const state = deriveRoundState(base, operations);
 
     // Then
     expect(state).toEqual(
-      selectRoundState(applyOperations(base.tables, operations, faces)),
+      selectRoundState(applyOperations(base.tables, operations, [])),
     );
   });
 
@@ -95,11 +81,10 @@ describe("deriveRoundState", () => {
     // Given
 
     // When
-    const state = deriveRoundState(
-      undefined,
-      [pending(created), pending(shot)],
-      faces,
-    );
+    const state = deriveRoundState(undefined, [
+      pending(created),
+      pending(shot),
+    ]);
 
     // Then
     expect(state?.roundConfig.name).toBe("作成直後");
@@ -111,7 +96,7 @@ describe("deriveRoundState", () => {
     // Given
 
     // When
-    const state = deriveRoundState(undefined, [pending(created)], faces);
+    const state = deriveRoundState(undefined, [pending(created)]);
     if (!state) throw new Error("state");
     const number = shooterNumberFor(
       state,
@@ -127,7 +112,7 @@ describe("deriveRoundState", () => {
     expect(number).toBe(1);
   });
 
-  it("矢は渡した的で判定し、的に無い点数は反映しない", () => {
+  it("矢は的で判定せず、未送信の点数をそのまま反映する", () => {
     // Given
 
     // When
@@ -136,27 +121,20 @@ describe("deriveRoundState", () => {
       scoreStr: "7",
       scoreInt: 7,
     };
-    const withFaces = deriveRoundState(
-      undefined,
-      [pending(created), pending(offRing)],
-      faces,
-    );
-    const withoutFaces = deriveRoundState(
-      undefined,
-      [pending(created), pending(offRing)],
-      [],
-    );
+    const state = deriveRoundState(undefined, [
+      pending(created),
+      pending(offRing),
+    ]);
 
     // Then
-    expect(withFaces?.shots).toEqual([]);
-    expect(withoutFaces?.shots.map((s) => s.score_int)).toEqual([7]);
+    expect(state?.shots.map((s) => s.score_int)).toEqual([7]);
   });
 
   it("ベースが削除の印(null)のときは、nullを返す", () => {
     // Given
 
     // When
-    const state = deriveRoundState(null, [pending(created)], faces);
+    const state = deriveRoundState(null, [pending(created)]);
 
     // Then
     expect(state).toBeNull();
@@ -167,8 +145,8 @@ describe("deriveRoundState", () => {
 
     // When
     const results = [
-      deriveRoundState(undefined, [pending(roundUpdated)], faces),
-      deriveRoundState(undefined, [], faces),
+      deriveRoundState(undefined, [pending(roundUpdated)]),
+      deriveRoundState(undefined, []),
     ];
 
     // Then

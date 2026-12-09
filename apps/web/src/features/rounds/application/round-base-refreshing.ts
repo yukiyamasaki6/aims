@@ -80,13 +80,12 @@ export function createRoundBaseRefreshing(deps: {
   // 1つのラウンドを取得して端末の記録へ反映し、取得の結果を返す(ok の data は null。ベースは記録に入る)。
   // 取得(`fetchRoundDetail`)の失敗は値で返るため、取得の失敗では投げない。
   // 見つからないときは、サーバーに無いのでなければ(未確定の作成だけが起点でなければ)、保存を消して記録を削除済みにする。
-  async function refreshRound(id: string): Promise<DetailResult<null>> {
-    const roundId = id;
+  async function refreshRound(roundId: string): Promise<DetailResult<null>> {
     // 取得の開始時点の記録で求める(取得中に作成が確定しても、削除と扱わない。取得中に確定した操作は外さない)。
     const current = hub.record(roundId);
     const unknown = isUnknownToServer(current);
     const covered = confirmedEventIds(current.items);
-    const fetched = await fetching.fetchRoundDetail(id);
+    const fetched = await fetching.fetchRoundDetail(roundId);
     if (fetched.status === "not-found") {
       if (!unknown) await hub.commit(roundId, null, fetched.userId, covered);
       return { status: "not-found" };

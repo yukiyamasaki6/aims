@@ -458,7 +458,7 @@ describe("サーバーの内容による置き換え", () => {
   // 画面と同じ導出で、記録の状態を求める。
   function shown(hub: ReturnType<typeof openTab>["hub"]) {
     const record = hub.record(Stream);
-    const state = deriveRoundState(record.base, operationsOf(record), []);
+    const state = deriveRoundState(record.base, operationsOf(record));
     return (
       state && {
         name: state.roundConfig.name,

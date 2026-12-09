@@ -1,4 +1,4 @@
-import type { RecordBase, RoundBaseRecord } from "./round-base";
+import type { RoundBaseRecord } from "./round-base";
 import { type RoundState, selectRoundState } from "./round-tables";
 import type { SyncOperation } from "./sync-events";
 
@@ -21,21 +21,18 @@ export function keepsRoundBase(
   return !state.readOnly && isRoundInProgress(state);
 }
 
-// 取得して端末の記録へ反映する対象にするか。端末が持つ(ベースか操作がある)ラウンドのうち、作成が確定しているもの。
+// 取得して端末の記録へ反映する対象にするか。端末に保存された組(ベースか操作を必ず持つ)のうち、作成が確定しているもの。
 // 取得で返らなかった対象は、保存を消す。削除の操作が残っていても同じ規則で対象にする(削除済みのラウンドが、二重の削除の後にベースだけ残って再表示されないため)。
 // 確定していない作成は、サーバーにまだ無い。取得で返らなくても削除と扱わない。
 export function isRetainedForRefresh(group: {
-  base: RecordBase | undefined;
   entries: readonly {
     operation: SyncOperation;
     confirmedFields?: string[] | null;
   }[];
 }): boolean {
-  const unconfirmedCreation = group.entries.some(
+  return !group.entries.some(
     (entry) =>
       entry.operation.type === "round.created" &&
       entry.confirmedFields === undefined,
   );
-  if (unconfirmedCreation) return false;
-  return Boolean(group.base) || group.entries.length > 0;
 }

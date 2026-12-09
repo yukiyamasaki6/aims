@@ -68,7 +68,7 @@ export function clearHistoryEntry(shot: Shot): HistoryEntry {
 }
 
 // マスを状態`state`にする操作。生きている状態は射手を指定した記録、消えた状態はクリアである。
-// 距離の作成との順序は、操作の列の衝突の規則（同じ距離の操作は順に送る）が保つ。
+// 距離の作成との順序は、送信器がラウンドの操作を列の順に1要求ずつ送ることで保つ。
 export function buildShotOperation(
   entry: Pick<HistoryEntry, "distanceId" | "endNumber" | "shotNumber">,
   state: ShotState,

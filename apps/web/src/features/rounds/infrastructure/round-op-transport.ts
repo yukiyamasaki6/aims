@@ -212,7 +212,7 @@ function recordedShotToJson(
   };
 }
 
-// 矢の記録と取り消しの束は、列の順で1本のRPCへ詰める。planFlightsは、記録と取り消しを同じ要求に混ぜない。
+// 矢の記録と取り消しの束は、列の順で1本のRPCへ詰める。束は同じ距離・同じ種類の操作だけをまとめる(`nextBatch`)。
 async function sendShots(
   database: DatabaseGateway<RoundsDbSchema>,
   operations: ShotOperation[],
@@ -255,7 +255,7 @@ export function createRoundOpTransport(
           ),
         );
       }
-      // 矢の束以外は、計画が1件ずつの要求にする。
+      // 矢の束以外は、`nextBatch`が1件ずつの要求にする。
       return sendSingle(database, first.operation);
     },
   };

@@ -166,18 +166,6 @@ describe("isRetainedForRefresh", () => {
     expect(results).toEqual([true, true, true]);
   });
 
-  it("ベースも操作も無い組と、ベースが削除の印(null)で操作が無い組は、対象にしない", () => {
-    // Given
-    const empty = { base: undefined, entries: [] };
-    const marker = { base: null, entries: [] };
-
-    // When
-    const results = [empty, marker].map(isRetainedForRefresh);
-
-    // Then
-    expect(results).toEqual([false, false]);
-  });
-
   it("確定していない作成を含む組は、サーバーにまだ無いため対象にしない。確定した作成は対象にする", () => {
     // Given
     const created: SyncOperation = {
@@ -193,14 +181,8 @@ describe("isRetainedForRefresh", () => {
     };
 
     // When
-    const unconfirmed = isRetainedForRefresh({
-      base: undefined,
-      entries: [entry(created)],
-    });
-    const confirmed = isRetainedForRefresh({
-      base: undefined,
-      entries: [entry(created, null)],
-    });
+    const unconfirmed = isRetainedForRefresh({ entries: [entry(created)] });
+    const confirmed = isRetainedForRefresh({ entries: [entry(created, null)] });
 
     // Then
     expect(unconfirmed).toBe(false);
