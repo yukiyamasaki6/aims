@@ -26,9 +26,10 @@ function frameUrlOf(pathname: string): string | null {
 // どちらもプリキャッシュ(serwist.config.mjs)に入れる。
 const serwist: Serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
-  // 新しいビルドは待機させ、アプリの中のリンクの移動(update-activation.ts)が送る
-  // SKIP_WAITINGで有効にする（Serwistが既定で待ち受ける）。clientsClaimは、
-  // 初回の登録で最初の画面を制御するために残す。
+  // 新しいビルドは、届いたらすぐに有効にする。開いたままの画面は読み込み直さず、
+  // 次のアプリの中のリンクの移動で、移り先のページ全体を読み込む(update-activation.ts)。
+  // clientsClaimは、初回の登録で最初の画面を制御するためと、開いたままの画面を新しいビルドの制御へ移すために使う。
+  skipWaiting: true,
   clientsClaim: true,
   // 実行時の規則は、枠のある画面のナビゲーションだけで、プリキャッシュの枠を返す。
   // それ以外のリクエスト(枠のないナビゲーション、ナビゲーション以外の同一オリジンのリクエスト、

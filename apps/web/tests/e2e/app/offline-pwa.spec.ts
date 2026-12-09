@@ -43,6 +43,40 @@ async function precachedUrls(page: Page): Promise<string[]> {
   });
 }
 
+// 今の文書に目印を置く。読み込み直すと消える。
+async function markDocument(page: Page) {
+  await page.evaluate(() => {
+    (window as unknown as { e2eMarker: string }).e2eMarker = "kept";
+  });
+}
+
+async function markOf(page: Page) {
+  return await page.evaluate(
+    () => (window as unknown as { e2eMarker?: string }).e2eMarker,
+  );
+}
+
+// 制御するService Workerが替わるのを、今の文書で待ち始める。
+async function watchControllerChange(page: Page) {
+  await page.evaluate(() => {
+    (window as unknown as { e2eReplaced: Promise<void> }).e2eReplaced =
+      new Promise((resolve) =>
+        navigator.serviceWorker.addEventListener(
+          "controllerchange",
+          () => resolve(),
+          { once: true },
+        ),
+      );
+  });
+}
+
+// watchControllerChangeの後に、制御するService Workerが替わるまで待つ。
+async function controllerChanged(page: Page) {
+  await page.evaluate(
+    () => (window as unknown as { e2eReplaced: Promise<void> }).e2eReplaced,
+  );
+}
+
 // プリキャッシュに入る画面の枠。proxy.tsの対象外の/__shell/*で配られる。
 const SHELL_URLS = FRAME_PATHS.map(shellUrlOf);
 
@@ -194,18 +228,53 @@ test.describe("認証済みで開く", () => {
 
     // レフトパネルから、文書を読み込み直さずにラウンドの開始画面へ移る。
     // 文書に目印を置き、移った後も残ることで、読み込み直していないことを確かめる(Next.jsが自分以外の積んだ履歴の扱いを変えたときに検知するため)。
-    await page.evaluate(() => {
-      (window as unknown as { e2eMarker: string }).e2eMarker = "kept";
-    });
+    await markDocument(page);
     await page
       .getByRole("link", { name: navigationText("leftPanelStartRound") })
       .click();
     await expect(page).toHaveURL(/\/rounds\/new$/);
     await expect(page.getByTestId("round-start-button")).toBeVisible();
-    expect(
-      await page.evaluate(
-        () => (window as unknown as { e2eMarker?: string }).e2eMarker,
-      ),
-    ).toBe("kept");
+    expect(await markOf(page)).toBe("kept");
+  });
+
+  test("開いている2つのタブは、新しい版が届いた後、どちらのタブでもリンクを押すと文書を読み込み直して移り先を表示する", async ({
+    page,
+    context,
+  }) => {
+    // 2つのタブでホームを開き、Service Workerが制御するまで待つ。
+    // 文書に目印を置き、目印が消えることで文書を読み込み直したことを確かめる(読み込み直さない移動は、上のテストが確かめる)。
+    await openWithServiceWorker(page);
+    const other = await context.newPage();
+    for (const tab of [page, other]) {
+      await tab.goto("/rounds");
+      await expect(homeHeading(tab)).toBeVisible();
+      await markDocument(tab);
+    }
+
+    // 1つ目のタブから別のURLのService Workerを登録して、新しい版が届いた状態にし、両方のタブが新しい版の制御に移るのを待つ。
+    // 配信元のsw.jsはビルドごとに1つのため、スクリプトのURLを変えて更新を起こす(Playwrightの通信の差し替えはService Workerのスクリプトの取得に効かない)。
+    for (const tab of [page, other]) await watchControllerChange(tab);
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.register("/sw.js?e2e=next");
+    });
+    for (const tab of [page, other]) await controllerChanged(tab);
+
+    // それぞれのタブでリンクを押し、文書を読み込み直して移り先が表示されることを確かめる。
+    await page
+      .getByRole("link", { name: navigationText("leftPanelTeams") })
+      .click();
+    await expect(page).toHaveURL(/\/teams$/);
+    await expect(
+      page.getByRole("heading", { name: teamsText("joinedTeamsHeading") }),
+    ).toBeVisible();
+    expect(await markOf(page)).toBeUndefined();
+    await other
+      .getByRole("link", { name: navigationText("leftPanelTeams") })
+      .click();
+    await expect(other).toHaveURL(/\/teams$/);
+    await expect(
+      other.getByRole("heading", { name: teamsText("joinedTeamsHeading") }),
+    ).toBeVisible();
+    expect(await markOf(other)).toBeUndefined();
   });
 });

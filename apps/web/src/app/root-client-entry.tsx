@@ -29,7 +29,6 @@ import { createBrowserClosedNoticeStore } from "@/features/notice/infrastructure
 import { NoticeBanner } from "@/features/notice/ui/notice-banner";
 import { createUpdateActivation } from "@/features/offline-pwa/application/update-activation";
 import { createBrowserServiceWorker } from "@/features/offline-pwa/infrastructure/browser-service-worker";
-import { SwUpdateActivator } from "@/features/offline-pwa/ui/sw-update-activator";
 import { createHistoryLoading } from "@/features/rounds/application/history-loading";
 import { createHistoryPagesMemory } from "@/features/rounds/application/history-pages-memory";
 import { createOpSender } from "@/features/rounds/application/op-sender";
@@ -47,7 +46,6 @@ import { createRoundRecordHub } from "@/features/rounds/application/round-record
 import { createRoundStart } from "@/features/rounds/application/round-start";
 import { createRoundSync } from "@/features/rounds/application/round-sync";
 import { createRoundWindow } from "@/features/rounds/application/round-window";
-import { SHORT_WAIT_MS } from "@/features/rounds/domain/fetch-wait";
 import {
   createBrowserHistoryViewMemory,
   eraseHistoryViewMemory,
@@ -238,14 +236,12 @@ function composeSync(inputs: Inputs, records: Records) {
   });
 }
 
-// オフラインとアプリの更新(Service Workerの登録と、アプリの中のリンクの移動での更新の切り替え)。
+// オフラインとアプリの更新(Service Workerの登録と、アプリの中のリンクの移動での更新の確認と切り替え)。
 function composeOffline(inputs: Inputs, records: Records) {
   const swUpdate = createUpdateActivation({
     host: createBrowserServiceWorker(SW_PATH),
     persistence: records.hub,
-    clock: inputs.clock,
     navigation: inputs.pageNavigation,
-    deadlineMs: SHORT_WAIT_MS,
   });
   return { swUpdate };
 }
@@ -364,7 +360,6 @@ export function RootClientEntry({ children }: { children: ReactNode }) {
         <RoundProceduresProvider procedures={app.procedures}>
           <SessionProvider session={app.session}>
             <AccountProceduresProvider procedures={app.account}>
-              <SwUpdateActivator activation={app.swUpdate} />
               <NoticeBanner
                 notices={notices}
                 closedStore={app.closedNoticeStore}

@@ -6,67 +6,59 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function fakeContainer(registration: unknown) {
-  const listeners: Array<() => void> = [];
-  return {
-    listeners,
-    container: {
-      register: vi.fn(() => Promise.resolve(registration)),
-      addEventListener: (_: string, listener: () => void) =>
-        listeners.push(listener),
-      removeEventListener: (_: string, listener: () => void) => {
-        listeners.splice(listeners.indexOf(listener), 1);
-      },
-    },
-  };
-}
-
 describe("createBrowserServiceWorker", () => {
-  it("Service Workerのスクリプトを登録し、登録のwaitingを同期で読み、待機中の版へSKIP_WAITINGを送り、更新を確認する", async () => {
+  it("Service Workerのスクリプトを登録し、その登録を返す", async () => {
     // Given
-    const postMessage = vi.fn();
-    const raw = {
-      waiting: null as { postMessage: typeof postMessage } | null,
-      update: vi.fn(() => Promise.resolve()),
-    };
-    const fake = fakeContainer(raw);
-    vi.stubGlobal("navigator", { serviceWorker: fake.container });
-    const registration = await createBrowserServiceWorker(SW_PATH).register();
+    const registration = { update: vi.fn() };
+    const register = vi.fn(async () => registration);
+    vi.stubGlobal("navigator", { serviceWorker: { register } });
 
     // When
-    const withoutWaiting = registration.waiting;
-    registration.skipWaiting();
-    raw.waiting = { postMessage };
-    const withWaiting = registration.waiting;
-    registration.skipWaiting();
-    await registration.update();
+    const registered = await createBrowserServiceWorker(SW_PATH).register();
 
     // Then
-    expect(fake.container.register).toHaveBeenCalledExactlyOnceWith(SW_PATH);
-    expect(withoutWaiting).toBe(false);
-    expect(withWaiting).toBe(true);
-    expect(postMessage).toHaveBeenCalledExactlyOnceWith({
-      type: "SKIP_WAITING",
-    });
-    expect(raw.update).toHaveBeenCalledTimes(1);
+    expect(register).toHaveBeenCalledExactlyOnceWith(SW_PATH);
+    expect(registered).toBe(registration);
   });
 
-  it("controllerchangeを購読し、返した関数で解除する", () => {
+  it("Service Workerを使えない環境では、登録が拒否する", async () => {
     // Given
-    const fake = fakeContainer(undefined);
-    vi.stubGlobal("navigator", { serviceWorker: fake.container });
+    vi.stubGlobal("navigator", {});
+
+    // When
+    const registering = createBrowserServiceWorker(SW_PATH).register();
+
+    // Then
+    await expect(registering).rejects.toThrow(TypeError);
+  });
+
+  it("制御しているService Workerの有無を返す", () => {
+    // Given
+    const serviceWorker = { controller: null as object | null };
+    vi.stubGlobal("navigator", { serviceWorker });
+    const host = createBrowserServiceWorker(SW_PATH);
+
+    // When
+    const before = host.controlled();
+    serviceWorker.controller = {};
+    const after = host.controlled();
+
+    // Then
+    expect(before).toBe(false);
+    expect(after).toBe(true);
+  });
+
+  it("controllerchangeを購読する", () => {
+    // Given
+    const target = new EventTarget();
+    vi.stubGlobal("navigator", { serviceWorker: target });
     const listener = vi.fn();
 
     // When
-    const stop =
-      createBrowserServiceWorker(SW_PATH).onControllerChange(listener);
-    const subscribed = fake.listeners.length;
-    for (const registered of fake.listeners) registered();
-    stop();
+    createBrowserServiceWorker(SW_PATH).onControllerChange(listener);
+    target.dispatchEvent(new Event("controllerchange"));
 
     // Then
-    expect(subscribed).toBe(1);
-    expect(listener).toHaveBeenCalledTimes(1);
-    expect(fake.listeners).toHaveLength(0);
+    expect(listener).toHaveBeenCalledOnce();
   });
 });

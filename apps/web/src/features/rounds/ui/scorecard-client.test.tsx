@@ -55,11 +55,6 @@ const SINGLE_RING_SPOTS = [
 
 const roundsText = translatorFor("rounds");
 
-// 更新の案内は別のテストで確かめるため、何も描かない代役に差し替える(起動地点のRootClientEntryが描く)。
-vi.mock("@/features/offline-pwa/ui/sw-update-activator", () => ({
-  SwUpdateActivator: () => null,
-}));
-
 // 画面の移動は、History APIの履歴を積む・置き換える呼び出しを、移り先の経路で観測する(URLは変えない)。
 const nav = { push: vi.fn(), replace: vi.fn() };
 

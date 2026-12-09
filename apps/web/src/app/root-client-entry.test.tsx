@@ -6,11 +6,6 @@ import { createBrowserIdentityStore } from "@/features/auth/infrastructure/brows
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { RootClientEntry } from "./root-client-entry";
 
-// 再読み込みを担う別の入口は別のテストで確かめるため、何も描かない代役に差し替える。
-vi.mock("@/features/offline-pwa/ui/sw-update-activator", () => ({
-  SwUpdateActivator: () => null,
-}));
-
 // 同梱のお知らせは、入口が読む実データのため、テストでは1件に差し替える。
 vi.mock("@/content/notice/notices", () => ({
   notices: [
