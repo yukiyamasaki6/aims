@@ -47,7 +47,8 @@ function DateInput({
   );
 }
 
-// 期間の入力と日付順(必ず指定)、得点順(指定なしがある)。値を持たず、下書きとエラーを受けて、変更を返すだけである。
+// 期間の入力(1行)と、日付順(必ず指定)・得点順(指定なしがある)の2つの順序(1行に2つ並べる)。値を持たず、下書きとエラーを受けて、変更を返すだけである。
+// 2つの行をフォームの行として返し、行の間隔はフォームの他の行と同じにする(期間の誤りの文言は期間の行に付ける)。
 export function HistoryRangeFields({
   draft,
   dateOrderError,
@@ -63,9 +64,9 @@ export function HistoryRangeFields({
     label: t(`historyDateDirection.${value}`),
   }));
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="flex min-w-48 flex-1 items-end gap-2">
+    <>
+      <div className="flex flex-col gap-2">
+        <div className="flex items-end gap-2">
           <DateInput
             field="dateFrom"
             label={t("historyFilterDateFrom")}
@@ -84,6 +85,17 @@ export function HistoryRangeFields({
             onChange={onChange}
           />
         </div>
+        {dateOrderError && (
+          <p
+            role="alert"
+            className="text-destructive text-sm"
+            data-testid="history-filter-error-dateOrder"
+          >
+            {t("historyFilterDateOrderError")}
+          </p>
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
         <Select
           label={t("historyFilterDateDirection")}
           options={directions}
@@ -95,19 +107,7 @@ export function HistoryRangeFields({
             if (dateDirection) onChange({ dateDirection });
           }}
           testId="history-sort-date-direction"
-          className="w-28"
         />
-      </div>
-      {dateOrderError && (
-        <p
-          role="alert"
-          className="text-destructive text-sm"
-          data-testid="history-filter-error-dateOrder"
-        >
-          {t("historyFilterDateOrderError")}
-        </p>
-      )}
-      <div className="flex justify-end">
         <NullableSelect
           label={t("historyFilterScoreDirection")}
           options={HISTORY_SORT_DIRECTIONS.map((value) => ({
@@ -117,9 +117,8 @@ export function HistoryRangeFields({
           value={draft.scoreDirection}
           onChange={(scoreDirection) => onChange({ scoreDirection })}
           testId="history-sort-score-direction"
-          className="w-28"
         />
       </div>
-    </div>
+    </>
   );
 }
