@@ -47,10 +47,6 @@ export function createGoogleSignIn({
   pageNavigation: Pick<PageNavigation, "replace" | "loadReplacing">;
   connectivity: Pick<Connectivity, "isOffline">;
 }): GoogleSignIn {
-  function show(view: GoogleSignInView, failure: AuthFailure) {
-    view.dispatch({ type: "failed", failure });
-  }
-
   return {
     async start(input, view) {
       // 送信の直前に1回だけ読む(購読しない)。判定は集約が行う。
@@ -60,7 +56,8 @@ export function createGoogleSignIn({
       const failure = failureOf(
         await authenticator.startGoogleSignIn({ returnPath: input.returnPath }),
       );
-      if (failure) show(view, GOOGLE_AUTH_FAILED);
+      if (failure)
+        view.dispatch({ type: "failed", failure: GOOGLE_AUTH_FAILED });
     },
     async resume(input, view) {
       const googleReturn = googleReturnOf(input.search);
@@ -69,9 +66,9 @@ export function createGoogleSignIn({
       pageNavigation.replace(SIGN_IN_PATH + withoutGoogleReturn(input.search));
       // 取り消し・拒否は、何も示さない(失敗の種類も作らない)。
       if (googleReturn.kind === "cancelled") return;
-      // 追加専用の戻り(taken)はサインインでは起こらないため、その他の失敗と同じに扱う。
-      if (googleReturn.kind === "failed" || googleReturn.kind === "taken") {
-        show(view, GOOGLE_AUTH_FAILED);
+      // 追加専用の戻り(taken)はサインインでは起こらず、手書きのURLでだけ届く。その他の失敗と同じに扱う。
+      if (googleReturn.kind !== "code") {
+        view.dispatch({ type: "failed", failure: GOOGLE_AUTH_FAILED });
         return;
       }
       view.begin(beginGoogleReturn);
