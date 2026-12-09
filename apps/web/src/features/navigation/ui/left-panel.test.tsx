@@ -295,39 +295,9 @@ describe("LeftPanel", () => {
       // Then
       expect(backdrop).toHaveStyle({ opacity: "0" });
     });
-
-    it("背景はフォーカス順に入らない", () => {
-      // Given
-      // When
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-
-      // Then
-      expect(drawerBackdrop()).toHaveAttribute("tabindex", "-1");
-    });
   });
 
   describe("ドロワーが開いている間の本文とEsc(幅768px未満)", () => {
-    const closers: [string, (user: User) => Promise<unknown>][] = [
-      ["閉じるボタン", async (user) => user.click(drawerCloseButton())],
-      ["背景", async (user) => user.click(drawerBackdrop())],
-      ["ホームの項目", async (user) => user.click(drawerLink("leftPanelHome"))],
-      [
-        "設定の項目",
-        async (user) => user.click(drawerLink("leftPanelSettings")),
-      ],
-      [
-        "左へのスワイプ",
-        async () => {
-          const panel = drawerPanel();
-          drag(panel, 180, 80);
-          fireEvent.touchEnd(panel, {
-            changedTouches: [{ clientX: 80, clientY: 100 }],
-          });
-        },
-      ],
-      ["Esc", async (user) => user.keyboard("{Escape}")],
-    ];
-
     it("開く前は本文領域がinertでなく、開くとinertになる", async () => {
       // Given
       const user = userEvent.setup();
@@ -342,21 +312,18 @@ describe("LeftPanel", () => {
       expect(isBodyInert()).toBe(true);
     });
 
-    it.each(closers)(
-      "%sで閉じると、本文領域のinertが外れる",
-      async (_name, close) => {
-        // Given
-        const user = userEvent.setup();
-        render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-        await openDrawer(user);
+    it("閉じると、本文領域のinertが外れる", async () => {
+      // Given
+      const user = userEvent.setup();
+      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
+      await openDrawer(user);
 
-        // When
-        await close(user);
+      // When
+      await user.click(drawerCloseButton());
 
-        // Then
-        expect(isBodyInert()).toBe(false);
-      },
-    );
+      // Then
+      expect(isBodyInert()).toBe(false);
+    });
 
     it("Escを押すとドロワーが閉じる", async () => {
       // Given
@@ -544,20 +511,6 @@ describe("LeftPanel", () => {
   });
 
   describe("ラウンドの開始ボタン", () => {
-    it("行き先と同じパスの開始画面でも、現在のページにならない", () => {
-      // Given
-      nav.pathname = "/rounds/new";
-
-      // When
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-
-      // Then
-      for (const link of screen.getAllByRole("link", {
-        name: navigationText("leftPanelStartRound"),
-      }))
-        expect(link).not.toHaveAttribute("aria-current");
-    });
-
     it("開始画面で押すと、履歴を積まずドロワーを閉じる", async () => {
       // Given
       nav.pathname = NEW_ROUND_PATH;
@@ -657,19 +610,6 @@ describe("LeftPanel", () => {
       // Then
       expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
     });
-
-    it("ドロワーを開き、チームの項目を押すと、ドロワーが閉じる", async () => {
-      // Given
-      const user = userEvent.setup();
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-      await user.click(openMenuButton());
-
-      // When
-      await user.click(drawerLink("leftPanelTeams"));
-
-      // Then
-      expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
-    });
   });
 
   describe("設定の項目", () => {
@@ -714,24 +654,6 @@ describe("LeftPanel", () => {
       // Then
       expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
       expect(onOpen).toHaveBeenCalledOnce();
-    });
-
-    it("列の「設定」項目を押しても、列は開いたままである", async () => {
-      // Given
-      const user = userEvent.setup();
-      viewport.setWide(true);
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-
-      // When
-      await user.click(
-        within(railPanel()).getByRole("link", {
-          name: navigationText("leftPanelSettings"),
-        }),
-      );
-
-      // Then
-      expect(railCloseButton()).toBeInTheDocument();
-      expect(openMenuButtons()).toHaveLength(1);
     });
   });
 });

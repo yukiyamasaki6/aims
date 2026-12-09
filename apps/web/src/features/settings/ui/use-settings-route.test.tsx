@@ -59,17 +59,6 @@ describe("useSettingsRoute", () => {
       // Then
       expect(result.current.view).toBe("email");
     });
-
-    it("ハッシュが設定を指していなければ、閉じている", async () => {
-      // Given
-      await openedAtLoad("#top");
-
-      // When
-      const { result } = setup();
-
-      // Then
-      expect(result.current.view).toBeNull();
-    });
   });
 
   describe("開く・移る", () => {

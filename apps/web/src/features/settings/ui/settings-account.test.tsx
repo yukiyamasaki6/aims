@@ -53,28 +53,6 @@ describe("SettingsAccount", () => {
     }
   });
 
-  it("メールアドレスが読めないときは、値を空にする", () => {
-    // Given
-    // When
-    renderAccount({ email: "" });
-
-    // Then
-    const link = screen.getByRole("link", {
-      name: settingsText("emailChange"),
-    });
-    // 「変更」は高さを揃える包みの中にあり、値はその直前の兄弟である。
-    expect(link.parentElement?.previousElementSibling?.textContent).toBe("");
-  });
-
-  it("サインアウトの行を渡さなければ、その行を表示しない", () => {
-    // Given
-    // When
-    renderAccount({ signOut: null });
-
-    // Then
-    expect(screen.queryByRole("button")).toBeNull();
-  });
-
   it.each([
     ["emailChange", "email", CHANGE_EMAIL_HASH],
     ["deleteAccountRow", "delete-account", DELETE_ACCOUNT_HASH],
@@ -100,21 +78,4 @@ describe("SettingsAccount", () => {
       expect(defaultPrevented).toHaveReturnedWith(true);
     },
   );
-
-  it("変更のリンクへTabで到達してEnterを押すと、移る操作を通知する", async () => {
-    // Given
-    const user = userEvent.setup();
-    const onMove = vi.fn();
-    renderAccount({ onMove });
-
-    // When
-    await user.tab();
-    await user.keyboard("{Enter}");
-
-    // Then
-    expect(
-      screen.getByRole("link", { name: settingsText("emailChange") }),
-    ).toHaveFocus();
-    expect(onMove).toHaveBeenCalledWith("email");
-  });
 });

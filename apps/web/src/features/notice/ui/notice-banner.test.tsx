@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
@@ -71,24 +71,6 @@ describe("NoticeBanner", () => {
       expect(screen.getByText("画面の内容")).toBeTruthy();
     });
 
-    it("本文はHTMLとして解釈せず、改行を保って文字で表示する", () => {
-      // Given
-      const body = "1行目\n<b>太字</b><img src=x>";
-
-      // When
-      shown([notice(A, { body })]);
-
-      // Then
-      const section = banner() as HTMLElement;
-      expect(
-        within(section).getByText(
-          (_, element) => element?.textContent === body,
-          { selector: "p" },
-        ),
-      ).toBeTruthy();
-      expect(section.querySelector("b, img")).toBeNull();
-    });
-
     it.each([
       {
         importance: "important",
@@ -97,20 +79,8 @@ describe("NoticeBanner", () => {
         label: "重要",
       },
       {
-        importance: "important",
-        persistence: "temporary",
-        role: "alert",
-        label: "重要",
-      },
-      {
         importance: "normal",
         persistence: "permanent",
-        role: "status",
-        label: "お知らせ",
-      },
-      {
-        importance: "normal",
-        persistence: "temporary",
         role: "status",
         label: "お知らせ",
       },

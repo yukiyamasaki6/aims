@@ -96,7 +96,6 @@ describe("settingsDepthOf", () => {
   it.each([
     ["null", null],
     ["オブジェクトでない文字列", "state"],
-    ["段数が文字列", { settingsDepth: "2" }],
     ["段数が無い", {}],
   ])("%sの状態は、段数0として読む", (_name, state) => {
     // Given

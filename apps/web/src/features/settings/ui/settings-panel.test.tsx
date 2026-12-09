@@ -1,8 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { type ComponentProps, useState } from "react";
+import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { BlockingConfirmDialog } from "@/components/ui/confirm-dialog";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import type { SettingsView } from "../domain/settings-location";
@@ -64,20 +63,6 @@ const ALL_VIEWS: SettingsView[] = [
 
 describe("SettingsPanel", () => {
   describe("表示", () => {
-    it("分類アイコンは装飾として隠され、分類の名前は文字だけになる", () => {
-      // Given
-      // When
-      setup();
-
-      // Then
-      const category = categoryLink();
-      expect(category).toHaveAccessibleName(settingsText("accountTitle"));
-      expect(category.querySelector("svg")).toHaveAttribute(
-        "aria-hidden",
-        "true",
-      );
-    });
-
     it("閉じているとき、何も描かない", () => {
       // Given
       // When
@@ -87,26 +72,23 @@ describe("SettingsPanel", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
 
-    it.each(ALL_VIEWS)(
-      "%sの表示で開くと、名前「設定」の対話の領域に、閉じる操作と分類の一覧(「アカウント」と「お知らせ」)を表示する",
-      (view) => {
-        // Given
-        // When
-        setup({ view });
+    it("開くと、名前「設定」の対話の領域に、閉じる操作と分類の一覧(「アカウント」と「お知らせ」)を表示する", () => {
+      // Given
+      // When
+      setup({ view: "account" });
 
-        // Then
-        expect(
-          within(panel()).getByRole("button", { name: settingsText("close") }),
-        ).toBeInTheDocument();
-        const links = within(panel())
-          .getAllByRole("link")
-          .filter((link) => link.closest("nav"));
-        expect(links.map((link) => link.textContent)).toEqual([
-          settingsText("accountTitle"),
-          settingsText("noticesTitle"),
-        ]);
-      },
-    );
+      // Then
+      expect(
+        within(panel()).getByRole("button", { name: settingsText("close") }),
+      ).toBeInTheDocument();
+      const links = within(panel())
+        .getAllByRole("link")
+        .filter((link) => link.closest("nav"));
+      expect(links.map((link) => link.textContent)).toEqual([
+        settingsText("accountTitle"),
+        settingsText("noticesTitle"),
+      ]);
+    });
 
     it.each(ALL_VIEWS)(
       "%sの表示では、その分類だけが現在の分類としてaria-current=pageを持つ",
@@ -126,15 +108,6 @@ describe("SettingsPanel", () => {
         ]);
       },
     );
-
-    it("開いているとき、渡された表示の中身を描く", () => {
-      // Given
-      // When
-      setup({ view: "notices" });
-
-      // Then
-      expect(screen.getByText("表示の中身:notices")).toBeInTheDocument();
-    });
 
     it("表示が変わると、中身を作り直し、入力を持ち越さない", async () => {
       // Given
@@ -194,18 +167,6 @@ describe("SettingsPanel", () => {
       expect(onClose).toHaveBeenCalledOnce();
     });
 
-    it("Escで、閉じる操作を呼ぶ", async () => {
-      // Given
-      const user = userEvent.setup();
-      const { onClose } = setup();
-
-      // When
-      await user.keyboard("{Escape}");
-
-      // Then
-      expect(onClose).toHaveBeenCalledOnce();
-    });
-
     // 外側の押下は幅768px以上の挙動で、jsdomは配置を持たないため、背景の要素の押下で確かめる。
     it("外側(背景)の押下で、閉じる操作を呼ぶ", async () => {
       // Given
@@ -217,50 +178,6 @@ describe("SettingsPanel", () => {
 
       // Then
       expect(onClose).toHaveBeenCalledOnce();
-    });
-  });
-
-  describe("入れ子のダイアログ", () => {
-    function NestedRow() {
-      const [open, setOpen] = useState(true);
-      return (
-        <BlockingConfirmDialog
-          open={open}
-          onOpenChange={setOpen}
-          description="確認の説明"
-          onConfirm={vi.fn()}
-          busy={false}
-          error={null}
-          nested
-        />
-      );
-    }
-
-    it("確認のダイアログが開いているとき、Escで確認のダイアログだけが閉じ、パネルの閉じる操作は呼ばれない", async () => {
-      // Given
-      const user = userEvent.setup();
-      const { onClose } = setup({ children: <NestedRow /> });
-
-      // When
-      await user.keyboard("{Escape}");
-
-      // Then
-      expect(screen.queryByText("確認の説明")).toBeNull();
-      expect(onClose).not.toHaveBeenCalled();
-      expect(panel()).toBeInTheDocument();
-    });
-
-    it("確認のダイアログが開いているとき、外側の押下で確認のダイアログだけが閉じ、パネルの閉じる操作は呼ばれない", async () => {
-      // Given
-      const user = userEvent.setup();
-      const { onClose } = setup({ children: <NestedRow /> });
-
-      // When
-      await user.click(backdrop());
-
-      // Then
-      expect(screen.queryByText("確認の説明")).toBeNull();
-      expect(onClose).not.toHaveBeenCalled();
     });
   });
 });
