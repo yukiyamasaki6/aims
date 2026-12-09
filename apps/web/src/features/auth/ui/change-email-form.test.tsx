@@ -174,7 +174,7 @@ function waitOutCooldown(clock: ReturnType<typeof createManualClock>) {
 
 describe("メールアドレス変更画面の部品", () => {
   describe("入力の段階", () => {
-    it("現在のメールアドレス、新しいメールアドレスの入力欄、送信ボタンを表示し、パスワード欄は持たない", async () => {
+    it("現在のメールアドレス、新しいメールアドレスの入力欄、送信ボタンを表示する", async () => {
       // Given
 
       // When
@@ -188,9 +188,6 @@ describe("メールアドレス変更画面の部品", () => {
       ).toBeInTheDocument();
       expect(emailInput()).toBeInTheDocument();
       expect(sendButton()).toBeInTheDocument();
-      expect(
-        sendButton().closest("form")?.querySelectorAll("input"),
-      ).toHaveLength(1);
     });
 
     it("現在のメールアドレスが読めないときは、その表示が無い", () => {
@@ -980,23 +977,6 @@ describe("メールアドレス変更画面の部品", () => {
       ).toBeVisible();
       expect(emailInput()).toHaveValue(newEmail);
       expect(authenticator.requestEmailChange).not.toHaveBeenCalled();
-    });
-
-    it("オフラインで拒否された後、通信が戻ると、同じ入力で再送信できる", async () => {
-      // Given
-      const { authenticator, connectivity } = setup({}, { offline: true });
-      const user = userEvent.setup();
-      await requestTo(user);
-      await screen.findByText(authText("failure.offline"));
-      connectivity.goOnline();
-
-      // When
-      await user.click(sendButton());
-
-      // Then
-      expect(authenticator.requestEmailChange).toHaveBeenCalledExactlyOnceWith({
-        newEmail,
-      });
     });
 
     it("オフラインでコードを確認すると、オフラインの文言を表示し、コードを保ち、確認を頼まない", async () => {

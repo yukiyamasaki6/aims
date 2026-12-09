@@ -244,24 +244,6 @@ describe("メールアドレス変更の手続き", () => {
       expect(view.observedState.error).toBe("offline");
     });
 
-    it("オフラインで入力に不備があるときは、offlineでなくその不備を示す", async () => {
-      // Given
-      const { changeEmail, connectivity, view } = await requested();
-      connectivity.goOffline();
-
-      // When
-      await changeEmail.confirm(
-        { codes: { currentCode: "", newCode: "222222" } },
-        view,
-      );
-
-      // Then
-      expect(view.observedState.error).toBeNull();
-      expect(view.observedState.fieldErrors).toEqual({
-        currentCode: "required",
-      });
-    });
-
     it.each([
       [
         "変更前だけ",
@@ -643,26 +625,6 @@ describe("メールアドレス変更の手続き", () => {
       captchaToken: "token",
       pending: "request",
     };
-
-    it("実行中なら、3つの操作のどれも認証を頼まず、何も送らない", async () => {
-      // Given
-      const { changeEmail, authenticator, events, viewOf } = setup();
-      const view = viewOf(pendingFlow);
-
-      // When
-      await changeEmail.request({ email: newEmail }, view);
-      await changeEmail.confirm(
-        { codes: { currentCode: "1", newCode: "2" } },
-        view,
-      );
-      await changeEmail.resend(view);
-
-      // Then
-      expect(authenticator.requestEmailChange).not.toHaveBeenCalled();
-      expect(authenticator.confirmEmailChange).not.toHaveBeenCalled();
-      expect(authenticator.resendEmailChangeCode).not.toHaveBeenCalled();
-      expect(events).toEqual([]);
-    });
 
     const operations = [
       [

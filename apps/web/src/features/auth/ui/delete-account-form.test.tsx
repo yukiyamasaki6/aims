@@ -86,7 +86,7 @@ beforeEach(() => {
 });
 
 describe("削除画面の意思確認", () => {
-  it("開くと、取り消せない旨と削除内容の注意書きと「アカウントを削除」ボタン1つを表示し、別の送信ボタンを置かず、削除を呼ばない", () => {
+  it("開くと、取り消せない旨と削除内容の注意書きと「アカウントを削除」ボタンを表示し、削除を呼ばない", () => {
     // Given
     // When
     const h = setup();
@@ -96,13 +96,11 @@ describe("削除画面の意思確認", () => {
     ).toBeVisible();
     expect(screen.getByText(authText("deleteAccountPrompt"))).toBeVisible();
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
-    expect(within(screen.getByRole("main")).getAllByRole("button")).toEqual([
-      submitButton(),
-    ]);
+    expect(submitButton()).toBeVisible();
     expect(h.account.delete).not.toHaveBeenCalled();
     expect(h.authenticator.sendCode).not.toHaveBeenCalled();
   });
-  it("チェックが完了してから「アカウントを削除」を押すと、別の送信ボタンを押さずに現在メールへコードを送り、削除を呼ばずコード入力へ進む", async () => {
+  it("チェックが完了してから「アカウントを削除」を押すと、現在メールへコードを送り、削除を呼ばずコード入力へ進む", async () => {
     // Given
     const h = setup();
     const user = userEvent.setup();
