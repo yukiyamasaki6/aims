@@ -84,7 +84,7 @@ as $$
     pg_temp.history_rounds_aliases()
     || '|' ||
     (select coalesce(string_agg(i.alias, ',' order by i.alias), '')
-     from jsonb_array_elements(public.rounds_list((select array_agg(id) from hv_id), 'desc', null, null, null, null, 100) -> 'rounds') as e(v) join hv_id i on i.id = (e.v ->> 'id')::uuid)
+     from jsonb_array_elements(public.rounds_list((select array_agg(id) from hv_id), 'desc', null, null, null, null, 100, null, null, null) -> 'rounds') as e(v) join hv_id i on i.id = (e.v ->> 'id')::uuid)
     || '|' || pg_temp.readable_completed()
 $$;
 

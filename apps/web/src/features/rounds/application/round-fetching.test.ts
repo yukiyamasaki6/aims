@@ -152,7 +152,7 @@ function setup(
       okResponse({ rounds: [serverRound], targetFaces: [] }),
     ),
     exportPage: vi.fn(async () =>
-      okResponse({ ids: ["round-1"], items: [exportItem("round-1")] }),
+      okResponse({ ids: ["round-1"], items: [exportItem()] }),
     ),
     targetFaces: vi.fn(async () => okResponse<TargetFaceOption[]>([])),
     presets: vi.fn(async () => okResponse<PresetRecord[]>([])),
@@ -791,7 +791,7 @@ describe("fetchExportPage", () => {
     // Given
     const page = {
       ids: ["round-1", "round-2"],
-      items: [exportItem("round-1")],
+      items: [exportItem()],
     };
     const { fetching, queries } = setup({
       queries: { exportPage: vi.fn(async () => okResponse(page)) },

@@ -1,7 +1,7 @@
 -- 点数一覧のCSV出力の読取の関数rounds_exportの振る舞いを確認する。
 --   - 定義（持ち主の権限、読取専用）と、距離単位の出力の関数が無いこと
 --   - 初回の全IDと項目。一覧の関数（rounds_list）との対象と順の一致、得点順は合計点の順
---   - 続きの項目、対象（読める完了した有効な記録だけ。自分と仲間が所有者の記録）、返す内容
+--   - 続きの項目(今も条件に一致するものだけ)、対象（読める完了した有効な記録だけ。自分と仲間が所有者の記録）、返す内容
 -- 関数の実行権限（anon、authenticated、PUBLIC）はrls_matrix.sqlで固定している。
 
 begin;
@@ -80,28 +80,28 @@ create function pg_temp.rx(
   p_format text default null, p_bow text default null, p_owner_ids uuid[] default null
 ) returns jsonb
 language sql stable
-as $$ select public.rounds_export(coalesce(p_owner_ids, pg_temp.everyone()), p_date, p_score, p_format, p_bow, p_ids, p_limit) $$;
+as $$ select public.rounds_export(coalesce(p_owner_ids, pg_temp.everyone()), p_date, p_score, p_format, p_bow, p_ids, p_limit, null, null, null) $$;
 
 -- 応答のIDの並び。
 create function pg_temp.ids(p_result jsonb) returns uuid[]
 language sql immutable
 as $$ select coalesce(array_agg(e.v::uuid order by e.n), '{}') from jsonb_array_elements_text(p_result -> 'ids') with ordinality as e(v, n) $$;
 
--- ラウンド単位の項目の、ラウンドのIDの並び。
+-- 項目の、ラウンドのIDの並び。項目はIDを持たないため、名前(pg_temp.mkは別名を名前にする)から引く。
 create function pg_temp.item_rounds(p_result jsonb) returns uuid[]
-language sql immutable
-as $$ select coalesce(array_agg((e.v ->> 0)::uuid order by e.n), '{}') from jsonb_array_elements(p_result -> 'items') with ordinality as e(v, n) $$;
+language sql stable
+as $$ select coalesce(array_agg(pg_temp.id(e.v ->> 'name') order by e.n), '{}') from jsonb_array_elements(p_result -> 'items') with ordinality as e(v, n) $$;
 
 -- 項目の矢を、返した順に「ラウンドの名前#距離の番号 エンド-マス 射手の番号 射手の名前」で表す。名前がnullのときは(null)にする。
 create function pg_temp.arrow_shooters(p_result jsonb) returns text[]
 language sql immutable
 as $$
   select coalesce(array_agg(
-    format('%s#%s %s-%s %s %s', i.v ->> 1, d.v ->> 0, a.v ->> 0, a.v ->> 1, a.v ->> 4, coalesce(a.v ->> 5, '(null)'))
+    format('%s#%s %s-%s %s %s', i.v ->> 'name', d.v ->> 'number', a.v ->> 'endNumber', a.v ->> 'shotNumber', a.v ->> 'shooterNumber', coalesce(a.v ->> 'shooterName', '(null)'))
     order by i.n, d.n, a.n), '{}')
   from jsonb_array_elements(p_result -> 'items') with ordinality as i(v, n)
-  cross join lateral jsonb_array_elements(i.v -> 5) with ordinality as d(v, n)
-  cross join lateral jsonb_array_elements(d.v -> 6) with ordinality as a(v, n)
+  cross join lateral jsonb_array_elements(i.v -> 'distances') with ordinality as d(v, n)
+  cross join lateral jsonb_array_elements(d.v -> 'shots') with ordinality as a(v, n)
 $$;
 
 -- 利用者はS（呼び出し元）、O（Sと同じチーム）、U（別の利用者）、N（名前を決めていない利用者）。
@@ -270,9 +270,9 @@ select is(
 
 select results_eq(
   $$select pg_temp.item_rounds(r.result), r.result -> 'ids'
-    from (select pg_temp.rx(array[pg_temp.id('A'), pg_temp.id('J'), pg_temp.id('B')], 500, 'asc', 'desc', 'field', null, array[pg_temp.id('U')]) as result) as r$$,
-  $$values (array[pg_temp.id('A'), pg_temp.id('J'), pg_temp.id('B')], '[]'::jsonb)$$,
-  '続きは、所有者の指定を含む条件に一致しないIDでも、条件を適用し直さず、指定した順の全項目と空のIDを返す'
+    from (select pg_temp.rx(array[pg_temp.id('G'), pg_temp.id('B'), pg_temp.id('F'), pg_temp.id('A')], 500, 'asc', 'desc', 'outdoor') as result) as r$$,
+  $$values (array[pg_temp.id('B'), pg_temp.id('A')], '[]'::jsonb)$$,
+  '続きは、指定したIDのうち今も条件に一致するものの項目を指定した順に返し、空のIDを返す'
 );
 
 
@@ -330,19 +330,24 @@ select set_config('request.jwt.claim.sub', pg_temp.id('S')::text, true);
 select is(
   pg_temp.rx(array[pg_temp.id('Y'), pg_temp.id('G')]) -> 'items',
   jsonb_build_array(
-    jsonb_build_array(
-      pg_temp.id('Y'), '大会,"午後"', '2026-07-20', 'outdoor', 'compound',
-      jsonb_build_array(
-        jsonb_build_array(1, true, 70, 3, 12, pg_temp.face('122'),
-          '[[2, 1, "10", 10, 1, "Saki"], [2, 3, "X", 10, 2, null], [10, 1, "9", 9, 3, null], [10, 3, "M", 0, 1, "Saki"]]'::jsonb),
-        jsonb_build_array(2, true, 30, 3, 12, pg_temp.face('80'), '[]'::jsonb)
+    jsonb_build_object(
+      'name', '大会,"午後"', 'roundDate', '2026-07-20', 'format', 'outdoor', 'bowType', 'compound',
+      'distances', jsonb_build_array(
+        jsonb_build_object('number', 1, 'isMarked', true, 'distance', 70, 'arrowsPerEnd', 3, 'totalEnds', 12, 'targetFaceId', pg_temp.face('122'),
+          'shots', '[
+            {"endNumber": 2, "shotNumber": 1, "scoreStr": "10", "scoreInt": 10, "shooterNumber": 1, "shooterName": "Saki"},
+            {"endNumber": 2, "shotNumber": 3, "scoreStr": "X", "scoreInt": 10, "shooterNumber": 2, "shooterName": null},
+            {"endNumber": 10, "shotNumber": 1, "scoreStr": "9", "scoreInt": 9, "shooterNumber": 3, "shooterName": null},
+            {"endNumber": 10, "shotNumber": 3, "scoreStr": "M", "scoreInt": 0, "shooterNumber": 1, "shooterName": "Saki"}
+          ]'::jsonb),
+        jsonb_build_object('number', 2, 'isMarked', true, 'distance', 30, 'arrowsPerEnd', 3, 'totalEnds', 12, 'targetFaceId', pg_temp.face('80'), 'shots', '[]'::jsonb)
       )
     ),
-    jsonb_build_array(
-      pg_temp.id('G'), 'G', '2026-09-09', 'field', 'barebow',
-      jsonb_build_array(
-        jsonb_build_array(1, true, 50, 3, 12, pg_temp.face('field'), '[]'::jsonb),
-        jsonb_build_array(2, false, null, 3, 12, pg_temp.face('field'), '[]'::jsonb)
+    jsonb_build_object(
+      'name', 'G', 'roundDate', '2026-09-09', 'format', 'field', 'bowType', 'barebow',
+      'distances', jsonb_build_array(
+        jsonb_build_object('number', 1, 'isMarked', true, 'distance', 50, 'arrowsPerEnd', 3, 'totalEnds', 12, 'targetFaceId', pg_temp.face('field'), 'shots', '[]'::jsonb),
+        jsonb_build_object('number', 2, 'isMarked', false, 'distance', null, 'arrowsPerEnd', 3, 'totalEnds', 12, 'targetFaceId', pg_temp.face('field'), 'shots', '[]'::jsonb)
       )
     )
   ),
@@ -351,7 +356,7 @@ select is(
 
 select is(
   pg_temp.rx(array[pg_temp.id('Z')]) -> 'items',
-  jsonb_build_array(jsonb_build_array(pg_temp.id('Z'), 'Z', '2026-07-19', 'outdoor', 'recurve', '[]'::jsonb)),
+  jsonb_build_array(jsonb_build_object('name', 'Z', 'roundDate', '2026-07-19', 'format', 'outdoor', 'bowType', 'recurve', 'distances', '[]'::jsonb)),
   '距離のないラウンドは、空の距離の項目になる'
 );
 

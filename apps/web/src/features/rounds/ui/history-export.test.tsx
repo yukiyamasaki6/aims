@@ -79,30 +79,32 @@ vi.mock("next/navigation", async () => {
 
 const roundsText = translatorFor("rounds");
 
+// 出力の項目と、そのラウンドのID。
+type Entry = { id: string; item: RoundExportItem };
+
 // 屋外の完了ラウンドの出力の項目。70mの1距離に、10点と9点の矢がある。
-function outdoorItem(roundId: string, name: string): RoundExportItem {
-  return exportItem(roundId, {
-    name,
-    distances: [exportDistance(1, { shots: exportEnd(1, ["10", "9"]) })],
-  });
+function outdoorEntry(id: string, name: string): Entry {
+  return {
+    id,
+    item: exportItem({
+      name,
+      distances: [exportDistance(1, { shots: exportEnd(1, ["10", "9"]) })],
+    }),
+  };
 }
 
-const MORNING = outdoorItem("round-1", "午前練習");
-const EVENING = outdoorItem("round-2", "午後練習");
+const MORNING = outdoorEntry("round-1", "午前練習");
+const EVENING = outdoorEntry("round-2", "午後練習");
 
 // 画面の一覧。単位に応じて、2件を返す。
 function listPage(
   unit: HistoryUnit,
   overrides: Partial<LoadedRoundsList> = {},
 ): FetchResult<LoadedRoundsList> {
-  const items = [MORNING, EVENING].map((item) =>
+  const items = [MORNING, EVENING].map(({ id, item }) =>
     unit === "distance"
-      ? distanceListItem({
-          id: `d-${item.roundId}`,
-          roundId: item.roundId,
-          name: item.name,
-        })
-      : roundListItem({ id: item.roundId, name: item.name }),
+      ? distanceListItem({ id: `d-${id}`, roundId: id, name: item.name })
+      : roundListItem({ id, name: item.name }),
   );
   return {
     status: "ok",
@@ -124,7 +126,7 @@ let fakeProcedures: ReturnType<typeof createFakeRoundProcedures>;
 let procedures: ComponentProps<typeof RoundProceduresProvider>["procedures"];
 let exportPage: ReturnType<typeof vi.fn<RoundQueries["exportPage"]>>;
 let targetFaces: ReturnType<typeof vi.fn<RoundQueries["targetFaces"]>>;
-let exportItems: RoundExportItem[];
+let exportEntries: Entry[];
 let auth: { read: () => Promise<SessionReading> };
 let clock: ReturnType<typeof createManualClock>;
 let connectivity: ReturnType<typeof createFakeConnectivity>;
@@ -133,17 +135,17 @@ let viewport: ReturnType<typeof installFakeViewport>;
 
 // 出力の対象の全件を、指定された件数とIDに応じて返す。項目のIDはラウンドのID(距離単位でも同じ印を使う)。
 function respond({ ids, size }: ExportRequest): QueryOutcome<RoundExportPage> {
-  const all = exportItems.map((item) => item.roundId);
+  const all = exportEntries.map((entry) => entry.id);
   const items = (ids ?? all.slice(0, size)).flatMap(
-    (id) => exportItems.find((item) => item.roundId === id) ?? [],
+    (id) => exportEntries.find((entry) => entry.id === id)?.item ?? [],
   );
   return { status: "ok", data: { ids: ids === null ? all : [], items } };
 }
 
 // 件数の境界を超える対象。区切りが検証の対象である。
-function manyItems(count: number): RoundExportItem[] {
+function manyEntries(count: number): Entry[] {
   return Array.from({ length: count }, (_, index) =>
-    outdoorItem(`many-${index}`, `記録${index}`),
+    outdoorEntry(`many-${index}`, `記録${index}`),
   );
 }
 
@@ -174,7 +176,7 @@ function installExport() {
 
 beforeEach(() => {
   viewport = installFakeViewport();
-  exportItems = [MORNING, EVENING];
+  exportEntries = [MORNING, EVENING];
   exportPage = vi.fn<RoundQueries["exportPage"]>(async (request) =>
     respond(request),
   );
@@ -442,7 +444,7 @@ describe("点数一覧のCSV出力", () => {
     it("閉じたまま完了すると、パネルを開かず、保存を渡した時点の端末の日時の名前で22列のCSVを1回保存する", async () => {
       // Given
       const vertical = seedTargetFace("A13");
-      const field = exportItem("round-field", {
+      const field = exportItem({
         name: "フィールド練習",
         format: "field",
         bowType: "barebow",
@@ -456,7 +458,7 @@ describe("点数一覧のCSV出力", () => {
           }),
         ],
       });
-      exportItems = [MORNING, field];
+      exportEntries = [MORNING, { id: "round-field", item: field }];
       // UTCでも日本時間でもない時間帯にして、端末のローカル時刻を固定する。時計だけを偽物にする。
       vi.stubEnv("TZ", "Asia/Kolkata");
       vi.useFakeTimers({ toFake: ["Date"] });
@@ -528,7 +530,7 @@ describe("点数一覧のCSV出力", () => {
           unit,
         }).memory;
         installExport();
-        exportItems = [];
+        exportEntries = [];
         const { user } = await openExport();
 
         // When
@@ -543,7 +545,7 @@ describe("点数一覧のCSV出力", () => {
 
     it("0件を示したパネルを閉じると結果を破棄し、次に開くと状態の領域は空で、ボタンは押せる「CSVで出力」である", async () => {
       // Given
-      exportItems = [];
+      exportEntries = [];
       const { user } = await openExport();
       await pressRun(user);
       await waitForStatus(roundsText("exportEmpty"));
@@ -583,7 +585,7 @@ describe("点数一覧のCSV出力", () => {
     it("屋外に絞って出力を始めた後に条件のタグで絞り込みを外しても、続きは開始時の条件で取得し、1回保存する", async () => {
       // Given
       rememberOutdoorCondition();
-      exportItems = manyItems(501);
+      exportEntries = manyEntries(501);
       exportPage.mockImplementationOnce(answer);
       const pending = holdExport();
       const { user } = await openExport();
@@ -625,7 +627,7 @@ describe("点数一覧のCSV出力", () => {
       "続きの取得が%sなら、保存せず、パネルを自動で開いて理由を示す(文言)",
       async (_, fail, message) => {
         // Given
-        exportItems = manyItems(501);
+        exportEntries = manyEntries(501);
         exportPage.mockImplementationOnce(answer).mockImplementationOnce(fail);
         const { user } = await openExport();
 
@@ -660,9 +662,9 @@ describe("点数一覧のCSV出力", () => {
   describe("対象", () => {
     it("端末の入力中や一覧の削除済みのラウンドも除かず、サーバーが返したラウンドを保存する", async () => {
       // Given
-      fakeWindow.setLocal([roundListItem({ id: MORNING.roundId })]);
+      fakeWindow.setLocal([roundListItem({ id: MORNING.id })]);
       fakeProcedures.historyLoading.loadList.mockResolvedValue(
-        listPage("round", { deleted: new Set([EVENING.roundId]) }),
+        listPage("round", { deleted: new Set([EVENING.id]) }),
       );
       const user = userEvent.setup();
       renderHistory();
@@ -685,7 +687,7 @@ describe("点数一覧のCSV出力", () => {
   describe("画面を離れる", () => {
     it("出力中に画面を離れると、保存せず次の取得をしない", async () => {
       // Given
-      exportItems = manyItems(501);
+      exportEntries = manyEntries(501);
       const pending = holdExport();
       const { user, unmount } = await openExport();
       await pressRun(user);

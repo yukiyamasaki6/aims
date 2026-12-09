@@ -32,7 +32,7 @@ type Entry = { id: string; item: RoundExportItem };
 
 // 1項目。名前は`名前-<ラウンドID>`で、70mの1距離に10点の矢が1本ある。
 function itemOf(roundId: string): RoundExportItem {
-  return exportItem(roundId, {
+  return exportItem({
     name: `名前-${roundId}`,
     distances: [
       exportDistance(1, {

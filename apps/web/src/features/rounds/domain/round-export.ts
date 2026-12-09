@@ -25,7 +25,6 @@ export type RoundExportDistance = {
 
 // 出力の1項目。`distances`は射つ順である。
 export type RoundExportItem = {
-  roundId: string;
   name: Tables<"rounds">["name"];
   roundDate: Tables<"rounds">["date"];
   format: Tables<"rounds">["format"];

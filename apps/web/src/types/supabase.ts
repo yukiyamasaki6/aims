@@ -833,9 +833,9 @@ export type Database = {
           p_after: Json;
           p_bow_type: string;
           p_date_direction: string;
-          p_date_from?: string;
-          p_date_to?: string;
-          p_distance?: Json;
+          p_date_from: string;
+          p_date_to: string;
+          p_distance: Json;
           p_format: string;
           p_limit: number;
           p_owner_ids: string[];
@@ -923,9 +923,9 @@ export type Database = {
         Args: {
           p_bow_type: string;
           p_date_direction: string;
-          p_date_from?: string;
-          p_date_to?: string;
-          p_distances?: Json;
+          p_date_from: string;
+          p_date_to: string;
+          p_distances: Json;
           p_format: string;
           p_ids: string[];
           p_limit: number;
@@ -939,9 +939,9 @@ export type Database = {
           p_after: Json;
           p_bow_type: string;
           p_date_direction: string;
-          p_date_from?: string;
-          p_date_to?: string;
-          p_distances?: Json;
+          p_date_from: string;
+          p_date_to: string;
+          p_distances: Json;
           p_format: string;
           p_limit: number;
           p_owner_ids: string[];

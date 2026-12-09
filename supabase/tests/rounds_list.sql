@@ -583,7 +583,7 @@ select is(
 );
 
 select is(
-  public.rounds_list(pg_temp.everyone(), null, null, 'outdoor', 'recurve', null, 100),
+  public.rounds_list(pg_temp.everyone(), null, null, 'outdoor', 'recurve', null, 100, null, null, null),
   public.rounds_list(pg_temp.everyone(), null, null, 'outdoor', 'recurve', null, 100, null, null, null),
   '7引数の呼び出しは、期間と距離の構成をnullにした10引数の呼び出しと同じ結果を返す'
 );
@@ -901,7 +901,7 @@ $$;
 
 create function pg_temp.list2(p_date_direction text, p_score_direction text, p_limit int, p_after jsonb default null) returns jsonb
 language sql stable
-as $$ select public.rounds_list(pg_temp.everyone(), p_date_direction, p_score_direction, null, null, p_after, p_limit) $$;
+as $$ select public.rounds_list(pg_temp.everyone(), p_date_direction, p_score_direction, null, null, p_after, p_limit, null, null, null) $$;
 
 create function pg_temp.walk2(p_date_direction text, p_score_direction text, p_limit int) returns text
 language plpgsql stable
@@ -979,7 +979,7 @@ set local role authenticated;
 
 create function pg_temp.owned_list(p_owner_ids uuid[], p_limit int default 100, p_after jsonb default null) returns jsonb
 language sql stable
-as $$ select public.rounds_list(p_owner_ids, 'desc', null, null, null, p_after, p_limit) $$;
+as $$ select public.rounds_list(p_owner_ids, 'desc', null, null, null, p_after, p_limit, null, null, null) $$;
 
 -- 返した行の、指定した項目を「別名=値」で返した順に並べる。
 create function pg_temp.field(p_page jsonb, p_key text) returns text[]
@@ -1065,7 +1065,7 @@ set local role authenticated;
 
 create function pg_temp.scoped(p_date text, p_score text, p_after jsonb default null, p_owner_ids uuid[] default null) returns jsonb
 language sql stable
-as $$ select public.rounds_list(coalesce(p_owner_ids, pg_temp.everyone()), p_date, p_score, null, null, p_after, 10) $$;
+as $$ select public.rounds_list(coalesce(p_owner_ids, pg_temp.everyone()), p_date, p_score, null, null, p_after, 10, null, null, null) $$;
 
 select is(
   pg_temp.scoped('desc', null, p_owner_ids => array[pg_temp.id('SX')]),

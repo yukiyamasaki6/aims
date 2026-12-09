@@ -70,7 +70,7 @@ describe("roundExportItemCsvOf", () => {
   describe("列と値", () => {
     it("矢1本を1行にし、22列に保存値を決まった順に並べて、属性を反復し、射手の番号と名前は矢ごとの値を出し、番号を詰めず、内部IDを出さない", () => {
       // Given
-      const item = exportItem("round-id-1", {
+      const item = exportItem({
         name: "練習",
         distances: [
           exportDistance(1, {
@@ -115,7 +115,7 @@ describe("roundExportItemCsvOf", () => {
 
     it("round_total、distance_total、end_totalは、同じ項目の矢の点数の和を反復し、end_totalは距離とエンドごとの和にする", () => {
       // Given
-      const item = exportItem("round-1", {
+      const item = exportItem({
         distances: [
           exportDistance(1, {
             shots: [
@@ -158,7 +158,7 @@ describe("roundExportItemCsvOf", () => {
 
     it("X・10・Mを区別し、Mだけのエンドのend_totalは0にして、記録のないエンドの行を作らない", () => {
       // Given
-      const item = exportItem("round-1", {
+      const item = exportItem({
         distances: [
           exportDistance(1, {
             shots: [
@@ -214,7 +214,7 @@ describe("roundExportItemCsvOf", () => {
       ],
     ])("%s1行を残す", (_, distances, expected) => {
       // Given
-      const item = exportItem("round-1", { distances });
+      const item = exportItem({ distances });
 
       // When
       const rows = rowsOf(item);
@@ -228,15 +228,15 @@ describe("roundExportItemCsvOf", () => {
     it("is_markedは全ての種別で保存値を出し、未定の距離は空欄にする", () => {
       // Given
       const items = [
-        exportItem("round-field", {
+        exportItem({
           format: "field",
           distances: [
             fieldExportDistance(1),
             fieldExportDistance(2, { distance: null, isMarked: false }),
           ],
         }),
-        exportItem("round-outdoor", { distances: [exportDistance(1)] }),
-        exportItem("round-indoor", {
+        exportItem({ distances: [exportDistance(1)] }),
+        exportItem({
           format: "indoor",
           distances: [indoorExportDistance(1)],
         }),
@@ -269,7 +269,7 @@ describe("roundExportItemCsvOf", () => {
         const face = seedTargetFace(key);
         const distance =
           face.format === "indoor" ? indoorExportDistance : exportDistance;
-        const item = exportItem("round-1", {
+        const item = exportItem({
           format: face.format,
           distances: [distance(1, { targetFaceId: face.id })],
         });
@@ -290,7 +290,7 @@ describe("roundExportItemCsvOf", () => {
       "区切り、引用符、改行を含む名前「%s」は、原文のまま読み戻せる",
       (shooterName) => {
         // Given
-        const item = exportItem("round-1", {
+        const item = exportItem({
           distances: [
             exportDistance(1, {
               shots: [exportShot(1, 1, "X", { shooterNumber: 1, shooterName })],
@@ -326,7 +326,7 @@ describe("roundExportItemCsvOf", () => {
       ["", ""],
     ])("名前「%s」は、原文のまま読み戻せる形で出す", (name, written) => {
       // Given
-      const item = exportItem("round-1", { name });
+      const item = exportItem({ name });
 
       // When
       const text = rowsTextOf(item);

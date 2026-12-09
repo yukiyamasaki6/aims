@@ -570,7 +570,7 @@ $$;
 
 create function pg_temp.list2(p_date_direction text, p_score_direction text, p_limit int, p_after jsonb default null) returns jsonb
 language sql stable
-as $$ select public.distances_list(pg_temp.everyone(), p_date_direction, p_score_direction, null, null, p_after, p_limit) $$;
+as $$ select public.distances_list(pg_temp.everyone(), p_date_direction, p_score_direction, null, null, p_after, p_limit, null, null, null) $$;
 
 create function pg_temp.walk2(p_date_direction text, p_score_direction text, p_limit int) returns text
 language plpgsql stable
@@ -644,7 +644,7 @@ set local role authenticated;
 
 create function pg_temp.owned_list(p_owner_ids uuid[], p_limit int default 100, p_after jsonb default null) returns jsonb
 language sql stable
-as $$ select public.distances_list(p_owner_ids, 'desc', null, null, null, p_after, p_limit) $$;
+as $$ select public.distances_list(p_owner_ids, 'desc', null, null, null, p_after, p_limit, null, null, null) $$;
 
 create function pg_temp.owned_walk(p_owner_ids uuid[], p_limit int) returns text
 language plpgsql stable
@@ -716,7 +716,7 @@ set local role authenticated;
 
 create function pg_temp.scoped(p_date text, p_score text, p_after jsonb default null, p_owner_ids uuid[] default null) returns jsonb
 language sql stable
-as $$ select public.distances_list(coalesce(p_owner_ids, pg_temp.everyone()), p_date, p_score, null, null, p_after, 10) $$;
+as $$ select public.distances_list(coalesce(p_owner_ids, pg_temp.everyone()), p_date, p_score, null, null, p_after, 10, null, null, null) $$;
 
 select is(
   pg_temp.scoped('desc', null, p_owner_ids => array[pg_temp.id('DX')]),

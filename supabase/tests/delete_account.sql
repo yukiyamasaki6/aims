@@ -522,8 +522,8 @@ begin
   perform set_config('request.jwt.claims', jsonb_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
   set local role authenticated;
   select jsonb_build_object(
-    'rounds', pg_temp.without_owner_names(public.rounds_list(v_owners, 'desc', null, null, null, null, 100), 'rounds'),
-    'distances', pg_temp.without_owner_names(public.distances_list(v_owners, 'desc', null, null, null, null, 100), 'distances'),
+    'rounds', pg_temp.without_owner_names(public.rounds_list(v_owners, 'desc', null, null, null, null, 100, null, null, null), 'rounds'),
+    'distances', pg_temp.without_owner_names(public.distances_list(v_owners, 'desc', null, null, null, null, 100, null, null, null), 'distances'),
     'details', (
       select jsonb_agg(to_jsonb(t) order by t.distance_id, t.shooter_number)
       from (
@@ -674,7 +674,7 @@ select set_config('request.jwt.claims', jsonb_build_object('sub', pg_temp.uid('B
 
 select ok(
   (select count(*) = 3
-   from jsonb_array_elements(public.rounds_list(array[pg_temp.uid('B'), pg_temp.deleted_user()], 'desc', null, null, null, null, 100) -> 'rounds') as e(v)
+   from jsonb_array_elements(public.rounds_list(array[pg_temp.uid('B'), pg_temp.deleted_user()], 'desc', null, null, null, null, 100, null, null, null) -> 'rounds') as e(v)
     where (e.v ->> 'id')::uuid in (pg_temp.uid('R1'), pg_temp.uid('R2'), pg_temp.uid('R3'))),
   '残る所有者は、匿名化されたラウンドを履歴の一覧で読める'
 );

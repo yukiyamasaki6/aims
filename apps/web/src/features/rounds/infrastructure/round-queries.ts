@@ -14,10 +14,7 @@ import type {
   HistoryInput,
 } from "../domain/history-view-state";
 import type { PresetRecord } from "../domain/preset";
-import type {
-  RoundExportDistance,
-  RoundExportPage,
-} from "../domain/round-export";
+import type { RoundExportPage } from "../domain/round-export";
 import {
   HISTORY_PAGE_SIZE,
   type ServerHistoryPage,
@@ -58,7 +55,7 @@ function distanceRowArgOf(row: HistoryDistanceRow) {
   return { distance: row.distance, target_face_id: row.targetFaceId };
 }
 
-// 単位によらない条件の引数。一覧の取得と出力で共有する。期間は通信量を抑えるため、指定があるものだけ送る。
+// 単位によらない条件の引数。一覧の取得と出力で共有する。指定の無い条件はnullで送る。
 // 利用者は、チームを選んでいないときは自分だけ、選んでいるときは選んだ利用者を送る。
 function commonArgsOf(input: HistoryInput, userId: string) {
   return {
@@ -67,97 +64,21 @@ function commonArgsOf(input: HistoryInput, userId: string) {
     p_score_direction: input.scoreDirection,
     p_format: input.format,
     p_bow_type: input.bowType,
-    ...(input.dateFrom !== null && { p_date_from: input.dateFrom }),
-    ...(input.dateTo !== null && { p_date_to: input.dateTo }),
+    p_date_from: input.dateFrom,
+    p_date_to: input.dateTo,
   };
 }
 
-// ラウンド構成の引数。行が1つ以上のときだけ送る。
+// ラウンド構成の引数。行が無ければnull(構成で絞らない)。
 function distancesArgOf(input: HistoryInput) {
-  if (input.distances.length === 0) return {};
-  return { p_distances: input.distances.map(distanceRowArgOf) };
+  return input.distances.length === 0
+    ? null
+    : input.distances.map(distanceRowArgOf);
 }
 
-// 出力の関数の戻り値の形。キーの繰り返しを避けて、項目、距離、矢を配列で受け取る。
-type ExportShotTuple = [
-  endNumber: number,
-  shotNumber: number,
-  scoreStr: string,
-  scoreInt: number,
-  shooterNumber: number,
-  shooterName: string | null,
-];
-type ExportDistanceTuple = [
-  number: number,
-  isMarked: boolean,
-  distance: number | null,
-  arrowsPerEnd: number,
-  totalEnds: number,
-  targetFaceId: string,
-  shots: ExportShotTuple[],
-];
-type ExportItemTuple = [
-  roundId: string,
-  name: string,
-  roundDate: string,
-  format: string,
-  bowType: string,
-  distances: ExportDistanceTuple[],
-];
-
-function exportShotOf([
-  endNumber,
-  shotNumber,
-  scoreStr,
-  scoreInt,
-  shooterNumber,
-  shooterName,
-]: ExportShotTuple): RoundExportDistance["shots"][number] {
-  return {
-    endNumber,
-    shotNumber,
-    scoreStr,
-    scoreInt,
-    shooterNumber,
-    shooterName,
-  };
-}
-
-function exportDistanceOf([
-  number,
-  isMarked,
-  distance,
-  arrowsPerEnd,
-  totalEnds,
-  targetFaceId,
-  shots,
-]: ExportDistanceTuple): RoundExportDistance {
-  return {
-    number,
-    isMarked,
-    distance,
-    arrowsPerEnd,
-    totalEnds,
-    targetFaceId,
-    shots: shots.map(exportShotOf),
-  };
-}
-
+// 出力の関数の戻り値は、出力の1回分の形(項目名も同じ)で返る。
 function exportPageOf(data: unknown): RoundExportPage {
-  const body = data as { ids: string[]; items: ExportItemTuple[] };
-  return {
-    ids: body.ids,
-    items: body.items.map(
-      ([roundId, name, roundDate, format, bowType, distances]) => ({
-        roundId,
-        name,
-        roundDate,
-        format,
-        bowType,
-        distances: distances.map(exportDistanceOf),
-      }),
-    ),
-  };
+  return data as RoundExportPage;
 }
 
 function toHistoryTeams(rows: unknown): ServerHistoryTeam[] {
@@ -274,7 +195,7 @@ export function createRoundQueries(
     },
     // 履歴の1ページ。条件の適用(絞り込み、並び、合計点・小計)とページの切り出しは、履歴の関数がサーバーで行う。ラウンド単位はrounds_list、距離単位はdistances_list。
     // 履歴の関数が呼び出し元の読める完了したラウンドを返すため、利用者で絞らない。
-    // ラウンド構成はラウンド単位のときだけ、距離の指定は距離単位のときだけ送る。
+    // ラウンド構成はラウンド単位のときだけ、距離の指定は距離単位のときだけ渡す。
     async roundsList({ input, userId, after }) {
       const args = {
         ...commonArgsOf(input, userId),
@@ -285,13 +206,14 @@ export function createRoundQueries(
         input.unit === "distance"
           ? await database.rpc("distances_list", {
               ...args,
-              ...(input.distanceRow !== null && {
-                p_distance: distanceRowArgOf(input.distanceRow),
-              }),
+              p_distance:
+                input.distanceRow === null
+                  ? null
+                  : distanceRowArgOf(input.distanceRow),
             })
           : await database.rpc("rounds_list", {
               ...args,
-              ...distancesArgOf(input),
+              p_distances: distancesArgOf(input),
             });
       const failure = failureOfResponses([response]);
       if (failure) return failure;
@@ -302,7 +224,7 @@ export function createRoundQueries(
     async exportPage({ input, userId, ids, size }) {
       const response = await database.rpc("rounds_export", {
         ...commonArgsOf(input, userId),
-        ...(input.unit === "round" && distancesArgOf(input)),
+        p_distances: input.unit === "round" ? distancesArgOf(input) : null,
         p_ids: ids === null ? null : [...ids],
         p_limit: size,
       });
