@@ -3,7 +3,8 @@
 # 未適用のmigrationを含むcommitを記録した取得(dump-db.sh)から、取得の版のmigrationだけを準備して(prepare-restore.py)
 # 空のDBへ適用し、復元(restore-db.sh)する。取得の時点の状態へ戻ること、取得の後に削除したアカウントが削除の後と同じ状態になること、
 # データのある復元先と取り違えを、データを変えずに止めることを確かめる。
-# 削除の記録の利用者がチームの唯一の管理者でも、管理者が規則どおりに決まることを確かめる。
+# 削除の記録の利用者がチームの唯一の管理者でも、管理者が規則どおりに決まること、
+# 適用の後の検査(削除の記録の利用者が残る、管理者のいないチームがある)が通らないときは、何も確定しないことを確かめる。
 # 復元したDBへ、復旧用のシェルの書き戻し(recovery writeback)が確定することを確かめる。
 # 本番・外部サービスは使わない。ローカルのDBの中身は入れ替わり、成否にかかわらず最後にpnpm db:resetで初期状態へ戻す。
 # DBの作り直しを減らすため、失敗して何も変えない場合は、1つの空の復元先で続けて確かめる。
@@ -308,6 +309,22 @@ temp_git commit -qm "add unapplied migration"
 backup_commit=$(temp_git rev-parse HEAD)
 temp_git rm -qr supabase/migrations
 temp_git commit -qm "remove migrations"
+# 削除の処理(purge_account)を、何もせず利用者を残す版に差し替えたcommit。本文の注記の名前で、復元先の関数が差し替えた版かを見分ける。
+temp_git checkout -q "$backup_commit" -- supabase/migrations
+cat >"$backup_repo/supabase/migrations/29970101000001_verify_purge_keeps.sql" <<'SQL'
+create or replace function public.purge_account(target_user_id uuid) returns void
+    language plpgsql security invoker
+    set search_path to ''
+    as $$
+begin
+  -- verify_purge_keeps
+  return;
+end;
+$$;
+SQL
+temp_git add supabase/migrations
+temp_git commit -qm "replace purge_account"
+purge_commit=$(temp_git rev-parse HEAD)
 # 空の復元先を作るための作業ディレクトリ。起動中のローカルの設定だけを持ち、migrationとseedを持たない。
 mkdir -p "$work/empty/supabase"
 cp -r supabase/config.toml supabase/templates "$work/empty/supabase/"
@@ -413,6 +430,14 @@ expected_after_delete=$(snapshot "$history_ids" "$team_rows")
 deletions=("$gone2_id" "$gone_id" "$cancelled_id" "$u1" "$u5" "$absent_id")
 printf '%s\n' "${deletions[@]}" >"$work/deletions.txt"
 
+echo "== 取得元(削除の処理を差し替えた版): 削除の記録の利用者が残る取得を作る"
+reset_source purge-source
+purge_gone=$(sign_in purge-1@example.test)
+printf '%s\n' "$purge_gone" >"$work/purge-deletions.txt"
+cp "$backup_repo/supabase/migrations/29970101000001_verify_purge_keeps.sql" "$work/purge-source/supabase/migrations/"
+push_migrations "$work/purge-source"
+take_backup purge-keeps "$purge_commit"
+
 # ---- 空の復元先(1つ目): 失敗して何も変えない場合を、続けて確かめる ----
 reset_empty
 
@@ -429,6 +454,25 @@ check_rejected "復元先に余分な版がある" "migrationの版が取得と�
 echo "== 行数の取り違えは、確定せずに止める"
 check_rejected "取得の記録と行数が違う" "行数が一致しません" \
   "$(altered_backup count-mismatch '.row_counts["\"public\".\"users\""] += 1')"
+
+echo "== 削除の記録と無関係なチームに管理者がいなければ、確定しない"
+# 正常な操作では作れない状態のため、取得のデータの役割の1行だけを書き換える。行数と参照は変わらない。
+mkdir "$work/unowned"
+cp "$work/backup/manifest.json" "$work/unowned/"
+sed "s/^\($(team_id 8)\t$u6\t\)admin\t/\1member\t/" "$work/backup/data.sql" >"$work/unowned/data.sql"
+check "書き換えは、無関係のチームの管理者の役割の1行だけである" "1 $(team_id 8) $u6 member" \
+  "$(diff "$work/backup/data.sql" "$work/unowned/data.sql" | awk -F'\t' '/^> / { count++; line = substr($1, 3) " " $2 " " $3 } END { print count, line }')"
+check_rejected "無関係のチームに管理者がいない取得" "管理者のいないチームが 1 件あります" "$work/unowned" "$work/deletions.txt"
+
+echo "== 適用の後に削除の記録の利用者が残ると、何も確定しない"
+# 差し替えた版のmigrationを足すと、通常の取得の版と一致しなくなるため、この空の復元先の最後に行う。
+push_migrations "$work/purge-keeps-migrations"
+check "適用した版が、差し替えた版の取得の記録の版と一致する" \
+  "$(jq -r '.migration_versions | sort | join(",")' "$work/purge-keeps/manifest.json")" \
+  "$(psql_value "select string_agg(version, ',' order by version) from supabase_migrations.schema_migrations")"
+check "復元先のpurge_accountは、差し替えた版である" t \
+  "$(psql_value "select prosrc like '%verify_purge_keeps%' from pg_proc where oid = 'public.purge_account(uuid)'::regprocedure")"
+check_rejected "削除の処理が利用者を残す" "削除の記録にある利用者が 1 人残っています" "$work/purge-keeps" "$work/purge-deletions.txt"
 
 # ---- 空の復元先(2つ目): 削除の記録なしの復元と、データのある復元先への再実行 ----
 echo "== 復元(削除の記録なし)は、取得の時点の状態に戻す"
