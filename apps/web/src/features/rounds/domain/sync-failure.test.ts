@@ -5,15 +5,19 @@ const NETWORK_FAILURE = {} as const;
 
 describe("失敗の種類による判定", () => {
   describe("RPCの失敗の場合", () => {
-    it("認可の拒否(PT403)と契約の不一致(PT422)だけを破棄する", () => {
+    it("認可の拒否(PT403)、今の状態では行えない拒否(PT409)、契約の不一致(PT422)だけを破棄する", () => {
       // Given
       // When
-      const decisions = ["PT403", "PT422"].map((code) =>
+      const decisions = ["PT403", "PT409", "PT422"].map((code) =>
         decideSyncResult({ code }, 0, 1),
       );
 
       // Then
-      expect(decisions).toEqual([{ type: "discard" }, { type: "discard" }]);
+      expect(decisions).toEqual([
+        { type: "discard" },
+        { type: "discard" },
+        { type: "discard" },
+      ]);
     });
 
     it("それ以外は、SQLSTATEが無いとき(通信の失敗、送れなかったとき)もあるときも再試行する", () => {

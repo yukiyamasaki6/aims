@@ -122,7 +122,7 @@ declare
 begin
   perform 1 from public.users where id = auth.uid() for key share;
   if not exists (select 1 from public.users u where u.id = auth.uid() and u.name is not null) then
-    raise exception 'team_creator_unnamed' using errcode = 'PT403';
+    raise exception 'team_creator_unnamed' using errcode = 'PT409';
   end if;
 
   insert into public.teams (name) values (p_name) returning id into v_team_id;
@@ -225,12 +225,12 @@ declare
 begin
   perform 1 from public.users where id = auth.uid() for key share;
   if not exists (select 1 from public.users u where u.id = auth.uid() and u.name is not null) then
-    raise exception 'team_joiner_unnamed' using errcode = 'PT403';
+    raise exception 'team_joiner_unnamed' using errcode = 'PT409';
   end if;
 
   select c.team_id into v_team_id from public.team_invites c where c.code = p_invite_code;
   if not found then
-    raise exception 'team_invite_code_unmatched' using errcode = 'PT403';
+    raise exception 'team_invite_code_unmatched' using errcode = 'PT409';
   end if;
 
   insert into public.team_members (team_id, user_id)

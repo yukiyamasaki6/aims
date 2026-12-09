@@ -36,7 +36,7 @@ begin
     where e ->> 'method' = 'otp'
       and (e ->> 'timestamp')::numeric >= v_checked_at - 60
   ) then
-    raise exception 'otp_confirmation_required' using errcode = 'PT403';
+    raise exception 'recent_otp_missing' using errcode = 'PT409';
   end if;
 
   -- 法定記録の内容は、削除で消える前に読む。アドレスが無ければ(利用者が既に無い場合を含む)記録を残せないので、削除しない。

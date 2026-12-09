@@ -58,10 +58,10 @@ describe("createSupabaseAccountDeletion", () => {
 
   it.each([
     [
-      "認可条件の不足(PT403、otp_confirmation_required)",
-      "PT403",
-      "otp_confirmation_required",
-      403,
+      "直近のOTPが無い(PT409、recent_otp_missing)",
+      "PT409",
+      "recent_otp_missing",
+      409,
     ],
     [
       "対象の不一致(PT403、delete_account_forbidden)",

@@ -204,7 +204,7 @@ test("古いOTPのJWTは更新しても新しいコードの送付だけでも�
       message: response.ok ? null : (await response.json()).message,
     };
   };
-  const otpRequired = { status: 403, message: "otp_confirmation_required" };
+  const otpRequired = { status: 409, message: "recent_otp_missing" };
   try {
     const first = await signInWithEmailOtp(stale, email);
     const userId = first.data.user?.id ?? "";

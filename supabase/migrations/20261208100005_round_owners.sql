@@ -85,7 +85,7 @@ begin
     join team_members theirs on theirs.team_id = mine.team_id
     where mine.user_id = auth.uid() and theirs.user_id = p_user_id
   ) then
-    raise exception 'round_owner_not_teammate' using errcode = 'PT403';
+    raise exception 'round_owner_not_teammate' using errcode = 'PT409';
   end if;
 
   insert into round_owners (round_id, user_id) values (p_round_id, p_user_id);

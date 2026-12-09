@@ -29,11 +29,25 @@ export type TeamsDbSchema = {
   };
 };
 
-// チームの管理者の検査の拒否(check_violation)。
-const SOLE_ADMIN_CODE = "23514";
+// 拒否の種類は、コードと文言の組で見分ける(docs/security.mdの「DBの拒否」)。
+type Refusal = { code: string; message: string };
 
-// 加入で、招待コードに一致するチームが無い拒否(PT403)。名前を決めていない利用者は加入の画面に着かないため、PT403は一致なしとして扱う。
-const NO_MATCH_CODE = "PT403";
+// 管理者が1人以上いることの検査の拒否。
+const SOLE_ADMIN: Refusal = { code: "23514", message: "team_admin_required" };
+
+// 加入で、招待コードに一致するチームが無い拒否。
+const NO_MATCH: Refusal = {
+  code: "PT409",
+  message: "team_invite_code_unmatched",
+};
+
+function isRefusal(response: DbResponse, refusal: Refusal | undefined) {
+  return (
+    refusal !== undefined &&
+    response.error?.code === refusal.code &&
+    response.error.message === refusal.message
+  );
+}
 
 // 問い合わせの応答を結果に写す。`read`は成功の応答の内容を読む。
 async function readOf<T>(
@@ -49,18 +63,17 @@ async function readOf<T>(
   );
 }
 
-// 書き込みの応答を結果に写す。管理者が自分1人の拒否と、`noMatchCode`の拒否は、届いた結果として返す。
+// 書き込みの応答を結果に写す。管理者が自分1人の拒否と、`noMatch`の拒否は、届いた結果として返す。
 async function writeOf<T>(
   request: Promise<DbResponse>,
   read: (data: unknown) => T,
-  noMatchCode?: string,
+  noMatch?: Refusal,
 ): Promise<QueryOutcome<TeamWrite<T>>> {
   const response = await request;
-  const code = response.error?.code;
-  if (code === SOLE_ADMIN_CODE) {
+  if (isRefusal(response, SOLE_ADMIN)) {
     return { status: "ok", data: { status: "sole-admin" } };
   }
-  if (noMatchCode !== undefined && code === noMatchCode) {
+  if (isRefusal(response, noMatch)) {
     return { status: "ok", data: { status: "no-match" } };
   }
   return (
@@ -122,7 +135,7 @@ export function createSupabaseTeamGateway(
       writeOf(
         database.rpc("join_team", { p_invite_code: inviteCode }),
         idOf,
-        NO_MATCH_CODE,
+        NO_MATCH,
       ),
     renameTeam: (teamId, name) =>
       doneOf(database.rpc("rename_team", { p_team_id: teamId, p_name: name })),

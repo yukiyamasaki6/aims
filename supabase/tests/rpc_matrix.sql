@@ -4,7 +4,8 @@
 --
 -- 観点
 --   success: 正常系。権限のある実行者が有効な入力で呼ぶ
---   unauthorized: 権限なし。操作が許されない利用者か、許されない状態の対象に呼ぶ
+--   unauthorized: 権限なし。操作が許されない利用者か、許されない状態の対象に呼ぶ(PT403)
+--   conflict: 今の状態では行えない。名前を決めていない、相手が同じチームでない、招待コードに一致しないなど(PT409)
 --   invalid: 不正・無効な入力。権限のある実行者が、拒否される入力（契約の不一致はPT422）、または効かない入力（応答のreasonで返し、何も記録しない）で呼ぶ
 --   idempotent: 冪等性。同じevent_idで2回呼び、2回目も成功してイベントが増えない
 --     save_round_as_presetはevent_idを持たないため、同じ入力の重複保存の扱いを固定する
@@ -480,7 +481,7 @@ $$;
 -- 変種は、同じ観点の中で入力や対象の状態が異なるケース。同じ呼び出しを、期待値表のアクターごとに実行する。
 
 create temp table rpc_call (
-  rpc text, aspect text check (aspect in ('success', 'unauthorized', 'invalid', 'idempotent')), variant text,
+  rpc text, aspect text check (aspect in ('success', 'unauthorized', 'conflict', 'invalid', 'idempotent')), variant text,
   setup text, call text not null, repeat int not null default 1, probe text not null,
   primary key (rpc, aspect, variant)
 );
@@ -664,7 +665,7 @@ insert into rpc_call (rpc, aspect, variant, setup, call, repeat, probe) values
   ('add_round_owner', 'unauthorized', 'default', null, pg_temp.q('add_round_owner'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
   ('add_round_owner', 'invalid', 'unknown_round', null, pg_temp.q('add_round_owner', '{"p_round_id":"@UNKNOWN"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
   ('add_round_owner', 'invalid', 'round_disabled', $$select pg_temp.sole_owner('R1'); $$ || pg_temp.q('disable_round', '{"p_round_event_id":"@EV2"}'), pg_temp.q('add_round_owner'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('add_round_owner', 'invalid', 'former_teammate', null, pg_temp.q('add_round_owner', '{"p_user_id":"@F"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
+  ('add_round_owner', 'conflict', 'former_teammate', null, pg_temp.q('add_round_owner', '{"p_user_id":"@F"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
   ('add_round_owner', 'idempotent', 'existing_owner', null, pg_temp.q('add_round_owner', '{"p_user_id":"@A"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
   ('leave_round', 'success', 'default', null, pg_temp.q('leave_round'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
   ('leave_round', 'unauthorized', 'default', null, pg_temp.q('leave_round'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
@@ -688,11 +689,11 @@ insert into rpc_call (rpc, aspect, variant, setup, call, repeat, probe) values
   ('cancellable_round_owner_ids', 'success', 'added_by_other_owner', $$select pg_temp.added_by('M', 'A')$$, pg_temp.q('cancellable_round_owner_ids'), 1, 'select pg_temp.ids($1)'),
   ('cancellable_round_owner_ids', 'success', 'adder_not_owner', $$select pg_temp.added_by('M', 'N')$$, pg_temp.q('cancellable_round_owner_ids'), 1, 'select pg_temp.ids($1)'),
   ('create_team', 'success', 'default', null, pg_temp.q('create_team'), 1, $$select pg_temp.st_new_team()$$),
-  ('create_team', 'unauthorized', 'default', null, pg_temp.q('create_team'), 1, $$select pg_temp.st_new_team()$$),
+  ('create_team', 'conflict', 'unnamed', null, pg_temp.q('create_team'), 1, $$select pg_temp.st_new_team()$$),
   ('join_team', 'success', 'default', null, pg_temp.q('join_team'), 1, $$select pg_temp.st_team('TG') || ' ret=' || pg_temp.alias_of($1::uuid)$$),
-  ('join_team', 'unauthorized', 'default', null, pg_temp.q('join_team'), 1, $$select pg_temp.st_team('TG')$$),
+  ('join_team', 'conflict', 'unnamed', null, pg_temp.q('join_team'), 1, $$select pg_temp.st_team('TG')$$),
   ('join_team', 'idempotent', 'member', null, pg_temp.q('join_team'), 1, $$select pg_temp.st_team('TG') || ' ret=' || pg_temp.alias_of($1::uuid)$$),
-  ('join_team', 'invalid', 'unknown_code', null, pg_temp.q('join_team', '{"p_invite_code":"NoSuchInviteCode"}'), 1, $$select pg_temp.st_team('TG')$$),
+  ('join_team', 'conflict', 'unknown_code', null, pg_temp.q('join_team', '{"p_invite_code":"NoSuchInviteCode"}'), 1, $$select pg_temp.st_team('TG')$$),
   ('rename_team', 'success', 'default', null, pg_temp.q('rename_team'), 1, $$select pg_temp.st_team('TG')$$),
   ('rename_team', 'unauthorized', 'default', null, pg_temp.q('rename_team'), 1, $$select pg_temp.st_team('TG')$$),
   ('delete_team', 'success', 'default', null, pg_temp.q('delete_team'), 1, $$select pg_temp.st_team('TG')$$),
@@ -743,7 +744,7 @@ insert into rpc_call (rpc, aspect, variant, setup, call, repeat, probe) values
 -- 拒否された行の状態が変化していないことも、状態の列で固定する。
 
 create temp table rpc_expected (
-  rpc text, aspect text check (aspect in ('success', 'unauthorized', 'invalid', 'idempotent')), variant text,
+  rpc text, aspect text check (aspect in ('success', 'unauthorized', 'conflict', 'invalid', 'idempotent')), variant text,
   actor text references rpc_actor, result text not null, state text not null,
   primary key (rpc, aspect, variant, actor)
 );
@@ -929,7 +930,7 @@ insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
   ('add_round_owner', 'unauthorized', 'default', 'numberless_teammate', 'error:[PT403]', 'owners=[A:- E:1] events=1 changes=[] ret=-'),
   ('add_round_owner', 'invalid', 'unknown_round', 'number_owner', 'ok', 'owners=[A:- E:1] events=1 changes=[] ret=MISSING'),
   ('add_round_owner', 'invalid', 'round_disabled', 'number_owner', 'ok', 'owners=[E:1] events=2 changes=[] ret=DISABLED'),
-  ('add_round_owner', 'invalid', 'former_teammate', 'number_owner', 'error:[PT403]', 'owners=[A:- E:1] events=1 changes=[] ret=-'),
+  ('add_round_owner', 'conflict', 'former_teammate', 'number_owner', 'error:[PT409]', 'owners=[A:- E:1] events=1 changes=[] ret=-'),
   ('add_round_owner', 'idempotent', 'existing_owner', 'number_owner', 'ok', 'owners=[A:- E:1] events=1 changes=[] ret=applied'),
   ('leave_round', 'success', 'default', 'number_owner', 'ok', 'owners=[A:-] events=1 changes=[LEFT/E/-/E] ret=applied'),
   ('leave_round', 'success', 'default', 'numberless_owner', 'ok', 'owners=[E:1] events=1 changes=[LEFT/A/-/A] ret=applied'),
@@ -958,11 +959,11 @@ insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
   ('create_team', 'success', 'default', 'team_admin', 'ok', 'new_teams=1 members=[TR:admin]'),
   ('create_team', 'success', 'default', 'team_member', 'ok', 'new_teams=1 members=[TMB:admin]'),
   ('create_team', 'success', 'default', 'outsider', 'ok', 'new_teams=1 members=[TOUT:admin]'),
-  ('create_team', 'unauthorized', 'default', 'nameless', 'error:[PT403]', 'new_teams=0 members=[]'),
+  ('create_team', 'conflict', 'unnamed', 'nameless', 'error:[PT409]', 'new_teams=0 members=[]'),
   ('join_team', 'success', 'default', 'outsider', 'ok', 'name=Target members=[TMB:member@old TMB2:member@old TOUT:member@new TR:admin@old TR2:admin@old] code=original ret=TG'),
-  ('join_team', 'unauthorized', 'default', 'nameless', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('join_team', 'conflict', 'unnamed', 'nameless', 'error:[PT409]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
   ('join_team', 'idempotent', 'member', 'team_member', 'ok', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original ret=TG'),
-  ('join_team', 'invalid', 'unknown_code', 'outsider', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
+  ('join_team', 'conflict', 'unknown_code', 'outsider', 'error:[PT409]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
   ('rename_team', 'success', 'default', 'team_admin', 'ok', 'name=Renamed Team members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
   ('rename_team', 'unauthorized', 'default', 'team_member', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),
   ('rename_team', 'unauthorized', 'default', 'outsider', 'error:[PT403]', 'name=Target members=[TMB:member@old TMB2:member@old TR:admin@old TR2:admin@old] code=original'),

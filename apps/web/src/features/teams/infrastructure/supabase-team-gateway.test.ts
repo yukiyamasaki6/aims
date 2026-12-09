@@ -14,9 +14,13 @@ const ok = (data: unknown = null): DbResponse => ({
   error: null,
   status: 200,
 });
-const refused = (code: string | undefined, status = 400): DbResponse => ({
+const refused = (
+  code: string | undefined,
+  status = 400,
+  message = "refused",
+): DbResponse => ({
   data: null,
-  error: { code, message: "refused" },
+  error: { code, message },
   status,
 });
 
@@ -186,10 +190,12 @@ describe("createSupabaseTeamGateway", () => {
     const writes = calls.slice(3);
 
     it.each(writes)(
-      "%sは、管理者の検査の拒否(23514)を、届いたsole-adminの結果にする",
+      "%sは、管理者の検査の拒否(23514、team_admin_required)を、届いたsole-adminの結果にする",
       async (_name, run) => {
         // Given
-        const { gateway } = setup(async () => refused("23514"));
+        const { gateway } = setup(async () =>
+          refused("23514", 400, "team_admin_required"),
+        );
 
         // When
         const result = await run(gateway);
@@ -202,9 +208,24 @@ describe("createSupabaseTeamGateway", () => {
       },
     );
 
-    it("加入は、PT403の拒否を、届いたno-matchの結果にする", async () => {
+    it("文言の違う23514の拒否(表の検査の違反)は、失敗にする", async () => {
       // Given
-      const { gateway } = setup(async () => refused("PT403", 403));
+      const { gateway } = setup(async () =>
+        refused("23514", 400, "new row violates check constraint"),
+      );
+
+      // When
+      const result = await gateway.renameTeam("t-1", "");
+
+      // Then
+      expect(result).toEqual({ status: "failed" });
+    });
+
+    it("加入は、一致なしの拒否(PT409、team_invite_code_unmatched)を、届いたno-matchの結果にする", async () => {
+      // Given
+      const { gateway } = setup(async () =>
+        refused("PT409", 409, "team_invite_code_unmatched"),
+      );
 
       // When
       const result = await gateway.joinTeam("CODE");
@@ -213,9 +234,24 @@ describe("createSupabaseTeamGateway", () => {
       expect(result).toEqual({ status: "ok", data: { status: "no-match" } });
     });
 
+    it("加入の、名前を決めていない拒否(PT409、team_joiner_unnamed)は、失敗にする", async () => {
+      // Given
+      const { gateway } = setup(async () =>
+        refused("PT409", 409, "team_joiner_unnamed"),
+      );
+
+      // When
+      const result = await gateway.joinTeam("CODE");
+
+      // Then
+      expect(result).toEqual({ status: "failed" });
+    });
+
     it("加入以外は、PT403の拒否を失敗にする", async () => {
       // Given
-      const { gateway } = setup(async () => refused("PT403", 403));
+      const { gateway } = setup(async () =>
+        refused("PT403", 403, "rename_team_forbidden"),
+      );
 
       // When
       const result = await gateway.renameTeam("t-1", "夜練");

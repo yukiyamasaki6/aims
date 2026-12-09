@@ -8,9 +8,13 @@ import { createRoundMemberGateway } from "./round-member-gateway";
 import type { RoundsDbSchema } from "./rounds-db-schema";
 
 const ok = (data: unknown): DbResponse => ({ data, error: null, status: 200 });
-const errored = (status: number, code?: string): DbResponse => ({
+const errored = (
+  status: number,
+  code?: string,
+  message?: string,
+): DbResponse => ({
   data: null,
-  error: { code },
+  error: { code, message },
   status,
 });
 
@@ -129,6 +133,33 @@ describe("createRoundMemberGateway", () => {
       });
     },
   );
+
+  it("追加の、相手が同じチームでない拒否(PT409、round_owner_not_teammate)は、権限が無いため効かなかった結果にする", async () => {
+    // Given
+    const { gateway } = setup(
+      errored(409, "PT409", "round_owner_not_teammate"),
+    );
+
+    // When
+    const outcome = await addOwner(gateway);
+
+    // Then
+    expect(outcome).toEqual({
+      status: "ok",
+      data: { applied: false, reason: "FORBIDDEN" },
+    });
+  });
+
+  it("追加の、文言の違うPT409は、失敗にする", async () => {
+    // Given
+    const { gateway } = setup(errored(409, "PT409", "other"));
+
+    // When
+    const outcome = await addOwner(gateway);
+
+    // Then
+    expect(outcome).toEqual({ status: "failed" });
+  });
 
   it.each<[string, Call]>([
     ["抜ける", leave],

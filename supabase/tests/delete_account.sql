@@ -1,5 +1,5 @@
 -- アカウント削除(delete_account)の振る舞いを確認する。
---   - 認可: 認証済みで、JWTのamrにotpの認証が直近60秒以内にあること。満たさない呼び出しは何も変えずにPT403で拒否する。利用者が無ければ、メールアドレスの欠落として拒否する
+--   - 認可: 認証済みで、JWTのamrにotpの認証が直近60秒以内にあること。別の利用者の指定は何も変えずにPT403で、直近のOTPが無い呼び出しはPT409で拒否する。利用者が無ければ、メールアドレスの欠落として拒否する
 --   - 削除: 他に所有者がいないラウンドは全ての状態で消え、利用者のプロフィール・所有者の行・チームの所属・個人のプリセット・認証の行も消える
 --   - 匿名化: 他の所有者が残るラウンドの矢・履歴は番号を保って残り、利用者の所有者の行は番号とともに消え、
 --     所有者の変更履歴に記録され、変更履歴の操作者と利用者だけが「削除済みの利用者」に置き換わる
@@ -323,20 +323,20 @@ create temp table da_reject (label text primary key, uid uuid, role text not nul
 insert into da_reject (label, uid, role, claims, expected) values
   ('認証されていない(auth.uid()が無い)', null, 'authenticated', pg_temp.fresh(), 'error:PT403'),
   ('anonロールにはEXECUTE権限が無い', null, 'anon', pg_temp.fresh(), 'error:42501'),
-  ('amrが無い', pg_temp.uid('Q'), 'authenticated', '{}', 'error:PT403'),
-  ('amrが空の配列', pg_temp.uid('Q'), 'authenticated', '{"amr":[]}', 'error:PT403'),
+  ('amrが無い', pg_temp.uid('Q'), 'authenticated', '{}', 'error:PT409'),
+  ('amrが空の配列', pg_temp.uid('Q'), 'authenticated', '{"amr":[]}', 'error:PT409'),
   ('passwordだけでは認可しない', pg_temp.uid('Q'), 'authenticated',
-    jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('password', 1))), 'error:PT403'),
+    jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('password', 1))), 'error:PT409'),
   ('古いOTPは認可しない', pg_temp.uid('Q'), 'authenticated',
-    jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('otp', 61))), 'error:PT403'),
+    jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('otp', 61))), 'error:PT409'),
   ('refreshだけでは認可しない', pg_temp.uid('Q'), 'authenticated',
-    jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('token_refresh', 1))), 'error:PT403'),
+    jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('token_refresh', 1))), 'error:PT409'),
   ('文字列のtimestampは認可しない', pg_temp.uid('Q'), 'authenticated',
-    '{"amr":[{"method":"otp","timestamp":"123456"}]}', 'error:PT403'),
+    '{"amr":[{"method":"otp","timestamp":"123456"}]}', 'error:PT409'),
   ('nullのtimestampは認可しない', pg_temp.uid('Q'), 'authenticated',
-    '{"amr":[{"method":"otp","timestamp":null}]}', 'error:PT403'),
+    '{"amr":[{"method":"otp","timestamp":null}]}', 'error:PT409'),
   ('欠落のtimestampは認可しない', pg_temp.uid('Q'), 'authenticated',
-    '{"amr":[{"method":"otp"}]}', 'error:PT403'),
+    '{"amr":[{"method":"otp"}]}', 'error:PT409'),
   -- 利用者が無ければ、法定記録のメールアドレスが無いため拒否する(P0001)。
   ('存在しない利用者のID(鮮度は満たす)', pg_temp.uid('nobody'), 'authenticated', pg_temp.fresh(), 'error:P0001');
 
@@ -344,11 +344,11 @@ insert into da_reject(label, uid, role, claims, expected, expected_id) values
  ('対象IDが別人', pg_temp.uid('Q'), 'authenticated', pg_temp.fresh(), 'error:PT403', pg_temp.uid('S')::text),
  ('対象IDがnull', pg_temp.uid('Q'), 'authenticated', pg_temp.fresh(), 'error:PT403', null);
 insert into da_reject(label, uid, role, claims, expected) values
- ('要素が数値', pg_temp.uid('Q'), 'authenticated', '{"amr":[1]}', 'error:PT403'),
- ('古いOTPと新しいpassword', pg_temp.uid('Q'), 'authenticated', jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('otp',61),pg_temp.amr('password',1))), 'error:PT403'),
- ('methodが異なる', pg_temp.uid('Q'), 'authenticated', '{"amr":[{"method":"email_change","timestamp":1}]}', 'error:PT403'),
- ('amrの要素がnull', pg_temp.uid('Q'), 'authenticated', '{"amr":[null]}', 'error:PT403'),
- ('iatだけが新しい', pg_temp.uid('Q'), 'authenticated', jsonb_build_object('iat',extract(epoch from clock_timestamp())), 'error:PT403');
+ ('要素が数値', pg_temp.uid('Q'), 'authenticated', '{"amr":[1]}', 'error:PT409'),
+ ('古いOTPと新しいpassword', pg_temp.uid('Q'), 'authenticated', jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('otp',61),pg_temp.amr('password',1))), 'error:PT409'),
+ ('methodが異なる', pg_temp.uid('Q'), 'authenticated', '{"amr":[{"method":"email_change","timestamp":1}]}', 'error:PT409'),
+ ('amrの要素がnull', pg_temp.uid('Q'), 'authenticated', '{"amr":[null]}', 'error:PT409'),
+ ('iatだけが新しい', pg_temp.uid('Q'), 'authenticated', jsonb_build_object('iat',extract(epoch from clock_timestamp())), 'error:PT409');
 
 create temp table da_before as select pg_temp.snapshot() as snap;
 create temp table da_reject_result as
@@ -356,7 +356,7 @@ select label, pg_temp.call_as(uid, claims, role, expected_id) as actual, expecte
 
 select is_empty(
   $$select label, actual, expected from da_reject_result where actual is distinct from expected$$,
-  '認可を満たさない呼び出しと利用者の無い呼び出しは、権限の拒否(42501)、PT403、メールアドレスの欠落(P0001)を区別して、全て拒否される'
+  '認可を満たさない呼び出しと利用者の無い呼び出しは、権限の拒否(42501)、PT403、PT409、メールアドレスの欠落(P0001)を区別して、全て拒否される'
 );
 
 select is(
@@ -375,7 +375,7 @@ select pg_temp.call_as(pg_temp.uid('T'), jsonb_build_object('amr', jsonb_build_a
 select is(
   (select r from da_boundary_61) || ' ' || (select e::text from da_boundary_exists) || ' ' || (select r from da_boundary_59)
     || ' ' || exists (select 1 from auth.users where id = pg_temp.uid('T'))::text,
-  'error:PT403 true ok false',
+  'error:PT409 true ok false',
   'OTPの認証が61秒前の呼び出しは拒否され、59秒前の呼び出しは成功して利用者が消える'
 );
 
@@ -944,8 +944,8 @@ select results_eq(
 );
 
 select ok(
-  (select r from da_log_refused) not in ('ok', 'delete_account_forbidden', 'otp_confirmation_required')
-    and (select r from da_log_bad_reply) not in ('ok', 'delete_account_forbidden', 'otp_confirmation_required'),
+  (select r from da_log_refused) not in ('ok', 'delete_account_forbidden', 'recent_otp_missing')
+    and (select r from da_log_bad_reply) not in ('ok', 'delete_account_forbidden', 'recent_otp_missing'),
   '記録先に接続できない、またはHTTPの応答が得られないとき、削除は記録の失敗として例外になる'
 );
 
@@ -971,7 +971,7 @@ create temp table da_no_email_before as select pg_temp.snapshot() as snap;
 create temp table da_no_email as select pg_temp.call_message(pg_temp.uid('E')) as r;
 
 select ok(
-  (select r from da_no_email) not in ('ok', 'delete_account_forbidden', 'otp_confirmation_required', 'account_deletion_log_unconfigured'),
+  (select r from da_no_email) not in ('ok', 'delete_account_forbidden', 'recent_otp_missing', 'account_deletion_log_unconfigured'),
   'メールアドレスの無い利用者の削除は、記録先がdisabledでも、認可や記録先の設定と異なる例外になる'
 );
 

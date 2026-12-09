@@ -8,11 +8,16 @@ import type { RoundMemberGateway } from "../application/round-member-commands";
 import type { RoundMemberWrite } from "../domain/round-members";
 import type { RoundsDbSchema } from "./rounds-db-schema";
 
-// 認可の拒否(権限が無い、同じチームでない相手)。失敗にせず、効かなかった結果の1つとして返す。
-const FORBIDDEN_CODE = "PT403";
+// 認可の拒否(PT403)と、相手が同じチームでない拒否(PT409、round_owner_not_teammate)。失敗にせず、効かなかった結果の1つとして返す。
+function isForbidden({ error }: DbResponse) {
+  return (
+    error?.code === "PT403" ||
+    (error?.code === "PT409" && error.message === "round_owner_not_teammate")
+  );
+}
 
 function writeOutcomeOf(response: DbResponse): QueryOutcome<RoundMemberWrite> {
-  if (response.error?.code === FORBIDDEN_CODE) {
+  if (isForbidden(response)) {
     return { status: "ok", data: { applied: false, reason: "FORBIDDEN" } };
   }
   return (
