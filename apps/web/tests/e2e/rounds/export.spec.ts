@@ -9,6 +9,7 @@ import {
 } from "@/features/rounds/domain/round-export-csv-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, test } from "../fixtures";
+import { applyFilter, openFilter } from "../helpers/history-filter";
 import { withLocalDb } from "../helpers/local-db";
 import { addRound, createPreparedUser } from "../helpers/round-fixtures";
 import { nameUser } from "../helpers/teams";
@@ -106,27 +107,6 @@ async function insertRounds(email: string, rounds: SeedRound[]) {
     );
     await client.query("commit");
   });
-}
-
-// 右上のフィルターのアイコンを押して、パネルを開く。
-async function openFilter(page: Page) {
-  await page.getByTestId("history-controls-toggle").click();
-  await expect(page.getByTestId("history-controls")).toBeVisible();
-}
-
-// 検索を押して、パネルを閉じる。横長では検索で閉じないため、ヘッダーのフィルターで閉じる。
-async function applyFilter(page: Page) {
-  await page
-    .getByTestId("history-controls-apply")
-    .filter({ visible: true })
-    .click();
-  const size = page.viewportSize();
-  if (size !== null && size.width > size.height) {
-    await page.getByTestId("history-controls-toggle").click();
-  }
-  await expect(
-    page.getByRole("region", { name: roundsText("historyFilterTitle") }),
-  ).toBeHidden();
 }
 
 function exportDialog(page: Page) {

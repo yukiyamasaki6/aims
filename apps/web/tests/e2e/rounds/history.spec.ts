@@ -888,7 +888,7 @@ test.describe("履歴", () => {
     await expect(page.getByText(completingName)).toHaveCount(1);
     await expect(page.getByText(remainingName)).toHaveCount(0);
   });
-  // 1ページの件数は画面の高さで決まる。高さを低く固定し、最小の件数(10件)を1ページとして、25件が複数ページになるようにする。
+  // 1ページは固定の件数(HISTORY_PAGE_SIZE、50件)。続きの自動の取得は、末尾がスクロールの入れ物の下端から入れ物の高さ分の距離に入ると始まる。高さを低く固定し、最初の表示の末尾がその距離から十分に離れるようにする。
   test.describe("ページ送り", () => {
     test.use({ viewport: { width: 1280, height: 360 } });
     test.setTimeout(120_000);
