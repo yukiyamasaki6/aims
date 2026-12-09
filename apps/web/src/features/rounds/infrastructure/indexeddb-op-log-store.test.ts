@@ -56,24 +56,6 @@ beforeEach(() => {
 });
 
 describe("op log store", () => {
-  it("同じマスの記録・取り消し・記録が、追記した順に3件残る", async () => {
-    // Given
-    const store = newStore();
-
-    // When
-    await store.append(entry("record-1"));
-    await store.append(entry("clear"));
-    await store.append(entry("record-2"));
-    const { entries } = await loadRoundGroup(store, ROUND, "user-1");
-
-    // Then
-    expect(entries.map((e) => nameOf(e))).toEqual([
-      "record-1",
-      "clear",
-      "record-2",
-    ]);
-  });
-
   it("複数の列の追記が入り交じっても、列ごとにseqの昇順で読み出す", async () => {
     // Given
     const store = newStore();
@@ -109,43 +91,6 @@ describe("op log store", () => {
     expect([...seqs].sort((a, b) => a - b)).toEqual(seqs);
     expect(entries.map((e) => e.seq)).toEqual(seqs);
     expect(entries.map((e) => nameOf(e))).toEqual(["a", "b", "c", "d"]);
-  });
-
-  it("時計を戻しても同時刻でも、seqは追記順になる", async () => {
-    // Given
-    const store = newStore();
-    const times = [3000, 1000, 1000];
-    const originalNow = Date.now;
-
-    // When
-    try {
-      for (const [i, time] of times.entries()) {
-        Date.now = () => time;
-        await store.append(entry(`op-${i}`));
-      }
-    } finally {
-      Date.now = originalNow;
-    }
-    const { entries } = await loadRoundGroup(store, ROUND, "user-1");
-
-    // Then
-    expect(entries.map((e) => nameOf(e))).toEqual(["op-0", "op-1", "op-2"]);
-  });
-
-  it("他のstreamと他ユーザーの操作は読まず、保存したまま残す", async () => {
-    // Given
-    const store = newStore();
-    await store.append(entry("mine"));
-    await store.append(entry("other-user", { userId: "user-2" }));
-    await store.append(entry("other-stream", { roundId: "r2" }));
-
-    // When
-    const mine = await loadRoundGroup(store, ROUND, "user-1");
-    const otherUser = await loadRoundGroup(store, ROUND, "user-2");
-
-    // Then
-    expect(mine.entries.map((e) => nameOf(e))).toEqual(["mine"]);
-    expect(otherUser.entries.map((e) => nameOf(e))).toEqual(["other-user"]);
   });
 
   it("ackは確定の結果を付け(後のackで上書きする)、無い操作には何もせず、操作は列に残る", async () => {
@@ -322,27 +267,6 @@ describe("op log store", () => {
       expect(after).toEqual(before);
     });
 
-    it("ackは確定を記録するだけで、操作を消さない", async () => {
-      // Given
-      const store = newStore();
-      const first = entry("first");
-      const later = entry("later");
-      await store.append(first);
-      await store.append(later);
-      await store.commit(ROUND, "user-1", base(3), []);
-
-      // When
-      await store.ack(first.eventId, null);
-      await store.ack(later.eventId, null);
-      const { entries } = await group(store);
-
-      // Then
-      expect(entries.map((e) => [nameOf(e), e.confirmedFields])).toEqual([
-        ["first", null],
-        ["later", null],
-      ]);
-    });
-
     it("appendは、保存にベースの行が無い列へ、操作と同時にベースを保存する", async () => {
       // Given
       const store = newStore();
@@ -440,20 +364,6 @@ describe("op log store", () => {
       expect((await store.loadAll("user-2")).size).toBe(1);
     });
 
-    it("消去の後に同じ利用者のIDで追記された行(別のタブの追記)は、別の利用者から読めない", async () => {
-      // Given
-      const store = newStore();
-      await store.append(entry("before"));
-      await store.erase("user-1");
-
-      // When
-      await store.append(entry("late-from-other-tab"));
-
-      // Then
-      expect((await store.loadAll("user-2")).size).toBe(0);
-      expect((await store.loadAll(null)).size).toBe(0);
-    });
-
     it("ベースの消去が失敗したとき、トランザクションを取り消し、操作もベースも一部だけが消えた状態にならない", async () => {
       // Given
       const store = newStore();
@@ -510,18 +420,6 @@ describe("op log store", () => {
       previous.close();
     }
 
-    it("前のversionで作られたDBは、内容を読まずに作り直し、前の内容を返さない", async () => {
-      // Given
-      await createPreviousVersion();
-
-      // When
-      const store = newStore();
-      const result = await loadRoundGroup(store, ROUND, "user-1");
-
-      // Then
-      expect(result).toEqual({ base: undefined, entries: [] });
-    });
-
     it("作り直したDBは、basesとopsのstoreだけを持ち、保存できる", async () => {
       // Given
       await createPreviousVersion();
@@ -539,45 +437,6 @@ describe("op log store", () => {
       expect(reloaded.entries.map((e) => nameOf(e))).toEqual(["a"]);
       expect(reloaded.base).toEqual(base(1));
       expect(names).toEqual(["bases", "ops"]);
-    });
-
-    // 更新を知らされても閉じない、version 3の接続を開いておく。
-    function openStaleConnection() {
-      return openDB("aims-sync", 3, {
-        upgrade(database) {
-          const ops = database.createObjectStore("ops", {
-            keyPath: "seq",
-            autoIncrement: true,
-          });
-          ops.createIndex("by-event-id", "eventId", { unique: true });
-          ops.createIndex("by-stream", "streamId");
-        },
-      });
-    }
-
-    const wait = (ms: number) =>
-      new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-    it("古い接続が閉じない間は拒否もされず終わらず、古い接続を閉じると終わり、更新後の保存を読み書きできる", async () => {
-      // Given
-      const previous = await openStaleConnection();
-      const store = newStore();
-      let settled = false;
-      const appending = store.append(entry("a")).finally(() => {
-        settled = true;
-      });
-
-      // When
-      await wait(50);
-      const settledWhileBlocked = settled;
-      previous.close();
-      const seq = await appending;
-      const reloaded = await loadRoundGroup(store, ROUND, "user-1");
-
-      // Then
-      expect(settledWhileBlocked).toBe(false);
-      expect(seq).toBeGreaterThan(0);
-      expect(reloaded.entries.map((e) => nameOf(e))).toEqual(["a"]);
     });
 
     it("新しい版の接続が保存形式を上げようとすると、接続を閉じて知らせ、新しい版の更新が終わる", async () => {

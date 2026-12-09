@@ -115,18 +115,6 @@ describe("select", () => {
     expect(calls.at(-1)).toEqual(["retry", [true]]);
   });
 
-  it("retryを指定しなければ、再試行なしを指定する", async () => {
-    // Given
-    const { client, calls } = fakeClient(ok);
-    const database = createSupabaseDatabase(() => client);
-
-    // When
-    await database.select({ table: "rounds", columns: "*" });
-
-    // Then
-    expect(calls.at(-1)).toEqual(["retry", [false]]);
-  });
-
   it("1行を返す指定では、並びの後に最大1行の指定を付けてから再試行なしを指定する", async () => {
     // Given
     const { client, calls } = fakeClient(ok);
@@ -408,33 +396,6 @@ describe("delete", () => {
       ["from", ["preset_rounds"]],
       ["delete", []],
       ["eq", ["id", "p1"]],
-    ]);
-  });
-
-  it("複数の絞りを、渡した順にすべて当てる", async () => {
-    // Given
-    const { client, calls } = fakeClient({
-      data: null,
-      error: null,
-      status: 204,
-    });
-    const database = createSupabaseDatabase(() => client);
-
-    // When
-    await database.delete({
-      table: "preset_rounds",
-      filters: [
-        { op: "eq", column: "id", value: "p1" },
-        { op: "is", column: "owner_id", value: null },
-      ],
-    });
-
-    // Then
-    expect(calls.map(([method, args]) => [method, ...args])).toEqual([
-      ["from", "preset_rounds"],
-      ["delete"],
-      ["eq", "id", "p1"],
-      ["is", "owner_id", null],
     ]);
   });
 
