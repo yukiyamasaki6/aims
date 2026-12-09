@@ -6,9 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 
 // window.confirmではブラウザ標準の素っ気ないOK/キャンセルしか出せず、何が
-// 失われるかを十分に説明できない。距離削除・ラウンド削除に加え、今後追加
-// される影響の大きい削除（チーム等）でも同じ見た目で確認できるよう、
-// アプリのデザインに沿った共通コンポーネントとして用意する。
+// 失われるかを十分に説明できないため、アプリのデザインに沿った共通コンポーネントとして用意する。
 // 確認後はすぐ閉じる。操作の列に積んで完了を待たない操作に使う。
 export function ConfirmDialog({
   open,

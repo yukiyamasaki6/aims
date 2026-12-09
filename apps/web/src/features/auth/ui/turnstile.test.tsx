@@ -3,7 +3,7 @@ import { act, render, screen } from "@testing-library/react";
 import { createRef, useImperativeHandle } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CHECK_WAIT_LIMIT_MS } from "../domain/captcha-token";
-import { Turnstile } from "./turnstile";
+import { Turnstile, type TurnstileReset } from "./turnstile";
 
 type Callbacks = {
   onSuccess?: (token: string) => void;
@@ -60,7 +60,9 @@ function expectExpanded() {
 const baseProps = {
   siteKey: "test-site-key",
   onVerify: () => {},
+  onFailed: () => {},
   waiting: false,
+  ref: createRef<TurnstileReset | undefined>(),
 };
 
 // 画面から渡す参照付きの描画。取り直しの指示は、この参照のresetで行う。
