@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import type { DistanceSubtotal } from "../domain/round-list";
 import { cardLayout, type cardStages } from "./card-layout";
 
-type StripStages = (typeof cardStages)["history" | "home"];
+type StripStages = (typeof cardStages)["round" | "roundWithOwners"];
 const CELL_COUNTS = [2, 3, 4] as const;
 type CellCount = (typeof CELL_COUNTS)[number];
 

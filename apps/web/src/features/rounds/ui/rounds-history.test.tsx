@@ -429,6 +429,31 @@ describe("RoundsHistory", () => {
       expect(await screen.findByText("午後練習")).toBeInTheDocument();
       expect(screen.queryByText("午前練習")).not.toBeInTheDocument();
     });
+
+    it.each([
+      ["round", null, false],
+      ["round", "team-1", true],
+      ["distance", null, false],
+      ["distance", "team-1", true],
+    ] as const)(
+      "%s単位で、選んだチームが%sなら、所有者の名前の列を出す(%s)",
+      async (unit, teamId, shown) => {
+        // Given
+        remember({ unit, teamId, ownerIds: teamId ? ["user-1"] : [] });
+        fetchResolves([
+          unit === "round"
+            ? roundItem("round-1", "午前練習", { ownerNames: ["上田"] })
+            : distanceListItem({ name: "午前練習", ownerNames: ["上田"] }),
+        ]);
+
+        // When
+        renderHistory();
+        await screen.findByText("午前練習");
+
+        // Then
+        expect(screen.queryByText("上田") !== null).toBe(shown);
+      },
+    );
   });
 
   describe("一覧と選択肢の取得", () => {

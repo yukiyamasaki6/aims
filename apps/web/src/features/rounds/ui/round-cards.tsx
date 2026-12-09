@@ -85,7 +85,7 @@ function ownerLinesOf(names: string[]): string[] {
   return [...names.slice(0, 2), `+${names.length - 2}`];
 }
 
-// 左端の列。所有者の名前を縦に並べ、右に縦線を挟んで左の塊が続く。幅は固定で、あふれる名前は「…」で切る。一覧の幅が入る段階だけ出す。
+// 左端の列(チームを選んだ点数一覧だけ)。所有者の名前を縦に並べ、右に縦線を挟んで左の塊が続く。幅は固定で、あふれる名前は「…」で切る。一覧の幅が入る段階だけ出す。
 function OwnersColumn({ names }: { names: string[] }) {
   return (
     <span
@@ -163,15 +163,16 @@ function NameBlock({ item }: { item: CardItem }) {
   );
 }
 
-// 行。所有者の名前の列(点数一覧だけ)、左の塊、種類ごとの右側(trailing)を並べる。
+// 行。所有者の名前の列(`withOwners`のときだけ)、左の塊、種類ごとの右側(trailing)を並べる。
 function CardRow({
   origin,
+  withOwners,
   roundId,
   item,
   trailing,
 }: {
-  // 点数一覧の行だけが、所有者の名前の列を持つ。
   origin: RoundOrigin;
+  withOwners: boolean;
   roundId: string;
   item: CardItem;
   trailing: ReactNode;
@@ -182,7 +183,7 @@ function CardRow({
       className={rowClassName}
       style={{ gap: widthPx.gap, height: cardLayout.heightPx }}
     >
-      {origin === "history" && <OwnersColumn names={item.ownerNames} />}
+      {withOwners && <OwnersColumn names={item.ownerNames} />}
       <NameBlock item={item} />
       {trailing}
     </AppLink>
@@ -214,11 +215,13 @@ function Total({ children }: { children: number }) {
 function RoundCardItem({
   round,
   origin,
+  withOwners,
   onDelete,
   onLeave,
 }: {
   round: RoundListItem;
   origin: RoundOrigin;
+  withOwners: boolean;
   onDelete: (round: RoundListItem) => void;
   onLeave: (round: RoundListItem) => void;
 }) {
@@ -226,6 +229,7 @@ function RoundCardItem({
     <li className="relative border-b">
       <CardRow
         origin={origin}
+        withOwners={withOwners}
         roundId={round.id}
         item={round}
         trailing={
@@ -235,7 +239,7 @@ function RoundCardItem({
                 distances={round.distances}
                 format={round.format}
                 stages={
-                  origin === "history" ? cardStages.history : cardStages.home
+                  withOwners ? cardStages.roundWithOwners : cardStages.round
                 }
               />
             )}
@@ -299,14 +303,17 @@ function RoundCardMenu({
 }
 
 // origin: 行から開く詳細の遷移元。履歴だけが"history"を渡す(ホームは"home"でクエリなし)。
+// withOwners: 所有者の名前の列を出す(チームを選んだ点数一覧だけ)。
 export function RoundCards({
   rounds,
   origin,
+  withOwners = false,
   onDelete,
   onLeave,
 }: {
   rounds: RoundListItem[];
   origin: RoundOrigin;
+  withOwners?: boolean;
   onDelete: (round: RoundListItem) => void;
   onLeave: (round: RoundListItem) => void;
 }) {
@@ -317,6 +324,7 @@ export function RoundCards({
           key={round.id}
           round={round}
           origin={origin}
+          withOwners={withOwners}
           onDelete={onDelete}
           onLeave={onLeave}
         />
@@ -327,21 +335,29 @@ export function RoundCards({
 
 function DistanceCardItem({
   item,
-  origin,
+  withOwners,
 }: {
   item: DistanceListItem;
-  origin: RoundOrigin;
+  withOwners: boolean;
 }) {
   const distanceParts = useDistanceParts();
   return (
     <li className="border-b">
       <CardRow
-        origin={origin}
+        origin="history"
+        withOwners={withOwners}
         roundId={item.roundId}
         item={item}
         trailing={
           <>
-            <span className={cn("shrink-0 self-stretch", cardStages.distance)}>
+            <span
+              className={cn(
+                "shrink-0 self-stretch",
+                withOwners
+                  ? cardStages.distanceWithOwners
+                  : cardStages.distance,
+              )}
+            >
               <span
                 className="flex items-center justify-end whitespace-nowrap text-base leading-5"
                 style={{
@@ -361,18 +377,18 @@ function DistanceCardItem({
   );
 }
 
-// 距離単位の行。行からそのラウンドの詳細へ移る。削除のメニューは置かない。
+// 距離単位の行(点数一覧だけ)。行からそのラウンドの詳細へ移る。削除のメニューは置かない。withOwnersはRoundCardsと同じ。
 export function DistanceCards({
   distances,
-  origin,
+  withOwners,
 }: {
   distances: DistanceListItem[];
-  origin: RoundOrigin;
+  withOwners: boolean;
 }) {
   return (
     <ul className={cardListClassName}>
       {distances.map((item) => (
-        <DistanceCardItem key={item.id} item={item} origin={origin} />
+        <DistanceCardItem key={item.id} item={item} withOwners={withOwners} />
       ))}
     </ul>
   );

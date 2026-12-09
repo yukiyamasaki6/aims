@@ -33,33 +33,18 @@ export const cardLayout = {
   distanceMarkText: "text-[9px] leading-3 text-muted-foreground",
 } as const;
 
-// 列の出し分けの幅の段階。一覧(`ul`、`@container`)の幅で、入る列だけを出す。優先順位(高→低)は、合計点(ラウンド単位はメニューの場所とセット)と日付、所有者の名前の列(点数一覧だけ)、距離一覧(ラウンド単位は4・3・2のうち入る最大のセル数、距離単位は1つ)、種別と弓種のタグ。ラウンド名は残りの幅で「…」で切る。
+// 列の出し分けの幅の段階。一覧(`ul`、`@container`)の幅で、入る列だけを出す。優先順位(高→低)は、合計点(ラウンド単位はメニューの場所とセット)と日付、所有者の名前の列(チームを選んだ点数一覧だけ)、距離一覧(ラウンド単位は4・3・2のうち入る最大のセル数、距離単位は1つ)、種別と弓種のタグ。ラウンド名は残りの幅で「…」で切る。
 // 各段階の幅は、一覧の左右の余白(24px)、日付の文字の幅(DATE 87px。text-smの「0000/00/00」の86pxに1pxの余裕)、上の固定の幅、列の間隔(gap)の和である。
 //   基本(合計点、メニュー、日付): 24 + DATE + 40 + 20 + 8×2 = 187(距離単位はメニューが無く 159)。
 //   所有者の名前の列: +48 +1(縦線) +8×2 = +65。
 //   距離一覧のセル数c: +(40c + 6(c-1)) +1(縦線) +8 = +(46c+3)。セル(distance-strip.tsx)は40px(「100m」14pxの36px、8pxの「Unmarked」39px、4桁の小計約27pxが収まる値)で、セルの間は6px。距離単位の1列: +48 +1 +8 = +57。
 // Tailwindが読むため、段階のクラスは文字のまま書く。
 export const cardStages = {
-  // 所有者の名前の列(点数一覧): 187+65。距離単位も同じ段階で出す。
+  // 所有者の名前の列: 187+65。距離単位も同じ段階で出す。
   owners: "hidden @min-[252px]:flex",
-  // 点数一覧のラウンド単位(所有者の名前の列あり): 252+95、+46ずつ。ホーム(所有者の名前の列なし): 187+95、+46ずつ。
+  // ラウンド単位の距離一覧(所有者の名前の列なし。ホームと、チームを選んでいない点数一覧): 187+95、+46ずつ。
   // `only`はセル数がcのときだけ出す要素(「+N」)、`from`はセル数がc以上のときに出す要素。
-  history: {
-    strip: "hidden @min-[347px]:flex",
-    width:
-      "@min-[347px]:w-[86px] @min-[393px]:w-[132px] @min-[439px]:w-[178px]",
-    only: {
-      2: "hidden @min-[347px]:flex @min-[393px]:hidden",
-      3: "hidden @min-[393px]:flex @min-[439px]:hidden",
-      4: "hidden @min-[439px]:flex",
-    },
-    from: {
-      2: "hidden @min-[347px]:flex",
-      3: "hidden @min-[393px]:flex",
-      4: "hidden @min-[439px]:flex",
-    },
-  },
-  home: {
+  round: {
     strip: "hidden @min-[282px]:flex",
     width:
       "@min-[282px]:w-[86px] @min-[328px]:w-[132px] @min-[374px]:w-[178px]",
@@ -74,6 +59,24 @@ export const cardStages = {
       4: "hidden @min-[374px]:flex",
     },
   },
+  // ラウンド単位の距離一覧(所有者の名前の列あり): 252+95、+46ずつ。
+  roundWithOwners: {
+    strip: "hidden @min-[347px]:flex",
+    width:
+      "@min-[347px]:w-[86px] @min-[393px]:w-[132px] @min-[439px]:w-[178px]",
+    only: {
+      2: "hidden @min-[347px]:flex @min-[393px]:hidden",
+      3: "hidden @min-[393px]:flex @min-[439px]:hidden",
+      4: "hidden @min-[439px]:flex",
+    },
+    from: {
+      2: "hidden @min-[347px]:flex",
+      3: "hidden @min-[393px]:flex",
+      4: "hidden @min-[439px]:flex",
+    },
+  },
+  // 距離単位の距離の列(所有者の名前の列なし): 159+57。
+  distance: "hidden @min-[216px]:flex",
   // 距離単位の距離の列(所有者の名前の列あり): 159+65+57。
-  distance: "hidden @min-[281px]:flex",
+  distanceWithOwners: "hidden @min-[281px]:flex",
 } as const;

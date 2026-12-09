@@ -14,7 +14,7 @@ import {
 import { FetchState } from "@/components/fetch-state";
 import { ScreenFrame } from "@/components/screen-frame";
 import type { HistoryPeople } from "../domain/history-people";
-import type { HistoryInput, HistoryUnit } from "../domain/history-view-state";
+import type { HistoryInput } from "../domain/history-view-state";
 import {
   type HistoryListItem,
   isDistanceListItem,
@@ -166,22 +166,24 @@ function HistoryTail({
 }
 
 // 履歴のカード。単位がラウンドならラウンドのカード(自分が所有者のラウンドはメニュー付き)、距離なら距離のカード(メニューなし)。
+// 所有者の名前の列は、チームを選んでいるときだけ出す(選んでいなければ自分のラウンドだけで、列の伝えることがほとんど無い)。
 function HistoryCards({
-  unit,
+  input,
   items,
   onDelete,
   onLeave,
 }: {
-  unit: HistoryUnit;
+  input: HistoryInput;
   items: HistoryListItem[];
   onDelete: (round: RoundListItem) => void;
   onLeave: (round: RoundListItem) => void;
 }) {
-  if (unit === "distance") {
+  const withOwners = input.teamId !== null;
+  if (input.unit === "distance") {
     return (
       <DistanceCards
         distances={items.filter(isDistanceListItem)}
-        origin="history"
+        withOwners={withOwners}
       />
     );
   }
@@ -189,6 +191,7 @@ function HistoryCards({
     <RoundCards
       rounds={items.filter(isRoundListItem)}
       origin="history"
+      withOwners={withOwners}
       onDelete={onDelete}
       onLeave={onLeave}
     />
@@ -198,7 +201,7 @@ function HistoryCards({
 // 一覧の本体。取得の状態、0件、カードと末尾。
 function HistoryBody({
   content,
-  unit,
+  input,
   more,
   tailRef,
   onRetry,
@@ -207,7 +210,7 @@ function HistoryBody({
   onLeave,
 }: {
   content: ReturnType<typeof historyView>;
-  unit: HistoryUnit;
+  input: HistoryInput;
   more: MoreStatus;
   tailRef: (element: HTMLDivElement | null) => void;
   onRetry: () => void;
@@ -232,7 +235,7 @@ function HistoryBody({
   return (
     <>
       <HistoryCards
-        unit={unit}
+        input={input}
         items={rounds}
         onDelete={onDelete}
         onLeave={onLeave}
@@ -277,7 +280,7 @@ function RoundsHistoryScreen() {
       <div>
         <HistoryBody
           content={content}
-          unit={input.unit}
+          input={input}
           more={more}
           tailRef={tailRef}
           onRetry={retry}

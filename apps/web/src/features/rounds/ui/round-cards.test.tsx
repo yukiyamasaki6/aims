@@ -22,12 +22,13 @@ function renderWith(children: ReactNode) {
 
 function renderRound(
   overrides: Parameters<typeof roundListItem>[0] = {},
-  origin: "home" | "history" = "home",
+  withOwners = false,
 ) {
   return renderWith(
     <RoundCards
       rounds={[roundListItem(overrides)]}
-      origin={origin}
+      origin="history"
+      withOwners={withOwners}
       onDelete={vi.fn()}
       onLeave={vi.fn()}
     />,
@@ -36,13 +37,17 @@ function renderRound(
 
 function renderDistance(
   overrides: Parameters<typeof distanceListItem>[0] = {},
+  withOwners = false,
 ) {
   return renderWith(
-    <DistanceCards distances={[distanceListItem(overrides)]} origin="home" />,
+    <DistanceCards
+      distances={[distanceListItem(overrides)]}
+      withOwners={withOwners}
+    />,
   );
 }
 
-type StripStages = (typeof cardStages)["home" | "history"];
+type StripStages = (typeof cardStages)["round" | "roundWithOwners"];
 const CELL_COUNTS = [2, 3, 4] as const;
 
 // jsdomはスタイルシートを読まないため、各セルの段階のクラスから、セル数cの段階で出るセルの文字を求める。
@@ -82,13 +87,13 @@ describe("RoundCards", () => {
     const card = renderRound({ distances: many(4) });
 
     // Then
-    expect(cellsAt(card, cardStages.home, 4).map(metersOfText)).toEqual([
+    expect(cellsAt(card, cardStages.round, 4).map(metersOfText)).toEqual([
       "100m",
       "90m",
       "80m",
       "70m",
     ]);
-    expect(cellsAt(card, cardStages.home, 4).join("")).not.toContain("+");
+    expect(cellsAt(card, cardStages.round, 4).join("")).not.toContain("+");
   });
 
   it.each([
@@ -104,7 +109,7 @@ describe("RoundCards", () => {
       const card = renderRound({ distances: many(count) });
 
       // Then
-      const texts = cellsAt(card, cardStages.home, cells);
+      const texts = cellsAt(card, cardStages.round, cells);
       expect(texts.slice(0, -1).map(metersOfText)).toEqual(shown);
       expect(texts.at(-1)).toBe(
         roundsText("historyDistancesRest", { count: String(rest) }),
@@ -112,25 +117,28 @@ describe("RoundCards", () => {
     },
   );
 
-  it("点数一覧のカードは、所有者の名前の列を含む段階で距離一覧と所有者の列を出し、ホームは所有者の列の分だけ狭い段階で出す", () => {
+  it("所有者の名前の列を出すカードは、列を含む段階で距離一覧と所有者の列を出し、出さないカードは列の分だけ狭い段階で出す", () => {
     // Given
     const distances = many(2);
 
     // When
-    const history = renderRound({ distances, ownerNames: ["佐藤"] }, "history");
-    const historyOwners =
-      within(history).getByText("佐藤").parentElement?.parentElement?.className;
-    const historyStrip = history.querySelector(
-      `[class*="${cardStages.history.strip}"]`,
+    const withOwners = renderRound({ distances, ownerNames: ["佐藤"] }, true);
+    const owners =
+      within(withOwners).getByText("佐藤").parentElement?.parentElement
+        ?.className;
+    const withOwnersStrip = withOwners.querySelector(
+      `[class*="${cardStages.roundWithOwners.strip}"]`,
     );
     cleanup();
-    const home = renderRound({ distances });
-    const homeStrip = home.querySelector(`[class*="${cardStages.home.strip}"]`);
+    const plain = renderRound({ distances });
+    const plainStrip = plain.querySelector(
+      `[class*="${cardStages.round.strip}"]`,
+    );
 
     // Then
-    expect(historyOwners).toContain(cardStages.owners);
-    expect(historyStrip).not.toBeNull();
-    expect(homeStrip).not.toBeNull();
+    expect(owners).toContain(cardStages.owners);
+    expect(withOwnersStrip).not.toBeNull();
+    expect(plainStrip).not.toBeNull();
   });
 
   it("距離のないラウンドは、距離一覧を置かない", () => {
@@ -140,7 +148,7 @@ describe("RoundCards", () => {
 
     // Then
     expect(
-      card.querySelector(`[class*="${cardStages.home.strip}"]`),
+      card.querySelector(`[class*="${cardStages.round.strip}"]`),
     ).toBeNull();
   });
 
@@ -278,24 +286,21 @@ describe("RoundCards のメニュー", () => {
 describe("所有者の名前", () => {
   type Unit = "round" | "distance";
 
-  // 指定した単位と遷移元の一覧を、1件で描画する。
-  function renderUnit(
-    unit: Unit,
-    origin: "history" | "home",
-    ownerNames: string[],
-  ) {
+  // 指定した単位と所有者の名前の列の有無の一覧を、1件で描画する。
+  function renderUnit(unit: Unit, withOwners: boolean, ownerNames: string[]) {
     render(
       unit === "round" ? (
         <RoundCards
           rounds={[roundListItem({ name: "午前練習", ownerNames })]}
-          origin={origin}
+          origin="history"
+          withOwners={withOwners}
           onDelete={vi.fn()}
           onLeave={vi.fn()}
         />
       ) : (
         <DistanceCards
           distances={[distanceListItem({ name: "午前練習", ownerNames })]}
-          origin={origin}
+          withOwners={withOwners}
         />
       ),
       { wrapper: IntlTestProvider },
@@ -330,34 +335,34 @@ describe("所有者の名前", () => {
         ["佐藤", "鈴木", "+3"],
       ],
     ])(
-      "点数一覧は、所有者の名前%jを縦に並べ、4人以上は2人の名前と「+N」にする",
+      "所有者の名前の列は、所有者の名前%jを縦に並べ、4人以上は2人の名前と「+N」にする",
       (ownerNames, lines) => {
         // Given
 
         // When
-        const card = renderUnit(unit, "history", ownerNames);
+        const card = renderUnit(unit, true, ownerNames);
 
         // Then
         expect(ownerLines(card, "佐藤")).toEqual(lines);
       },
     );
 
-    it("点数一覧は、所有者の名前がなければ名前を表示しない", () => {
+    it("所有者の名前の列は、所有者の名前がなければ名前を表示しない", () => {
       // Given
 
       // When
-      const card = renderUnit(unit, "history", []);
+      const card = renderUnit(unit, true, []);
 
       // Then
       expect(card).toHaveTextContent("午前練習");
       expect(card).not.toHaveTextContent("佐藤");
     });
 
-    it("ホームは、所有者の名前を持つ項目でも表示しない", () => {
+    it("所有者の名前の列を出さない一覧は、所有者の名前を持つ項目でも表示しない", () => {
       // Given
 
       // When
-      const card = renderUnit(unit, "home", ["佐藤"]);
+      const card = renderUnit(unit, false, ["佐藤"]);
 
       // Then
       expect(card).toHaveTextContent("午前練習");
@@ -409,18 +414,22 @@ describe("DistanceCards", () => {
     expect(outdoorCard).toHaveTextContent(meters(50));
   });
 
-  it("距離の列は、距離単位の段階のクラスで出す", () => {
-    // Given
-    // When
-    const card = renderDistance({ distance: 30 });
+  it.each([
+    [false, cardStages.distance],
+    [true, cardStages.distanceWithOwners],
+  ])(
+    "距離の列は、所有者の名前の列の有無(%s)に応じた段階のクラスで出す",
+    (withOwners, stage) => {
+      // Given
+      // When
+      const card = renderDistance({ distance: 30 }, withOwners);
 
-    // Then
-    expect(
-      within(card)
-        .getByText(meters(30))
-        .closest(`[class*="${cardStages.distance}"]`),
-    ).not.toBeNull();
-  });
+      // Then
+      expect(
+        within(card).getByText(meters(30)).closest(`[class*="${stage}"]`),
+      ).not.toBeNull();
+    },
+  );
 
   it("メニューを持たない", () => {
     // Given
