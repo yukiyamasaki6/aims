@@ -2,8 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AccountSummary } from "../domain/account-summary";
 import { createBrowserAccountSummaryStore } from "./browser-account-summary-store";
 
-const STORAGE_KEY = "aims:account-summary";
-
 const summary: AccountSummary = {
   userId: "user-1",
   email: "archer@example.test",
@@ -51,38 +49,6 @@ describe("概要の書き込みと読み出し", () => {
 
     // Then
     expect(read).toBeNull();
-  });
-
-  it.each([
-    ["JSONでない値", "{not json"],
-    ["オブジェクトでない値", "42"],
-    ["nullのJSON", "null"],
-    ["利用者IDが文字列でない形", JSON.stringify({ userId: 1, email: "a" })],
-  ])("%sは、例外にせずnullを返す", (_name, raw) => {
-    // Given
-    window.localStorage.setItem(STORAGE_KEY, raw);
-    const store = setup();
-
-    // When
-    const read = store.read();
-
-    // Then
-    expect(read).toBeNull();
-  });
-
-  it("メールアドレスとGoogleの手段が読めない形のときは、それぞれnullにして読む", () => {
-    // Given
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ userId: "user-1", email: 1, google: { id: 2 } }),
-    );
-    const store = setup();
-
-    // When
-    const read = store.read();
-
-    // Then
-    expect(read).toEqual({ userId: "user-1", email: null, google: null });
   });
 });
 

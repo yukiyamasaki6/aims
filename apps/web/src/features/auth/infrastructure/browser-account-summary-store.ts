@@ -6,7 +6,7 @@ const STORAGE_KEY = "aims:account-summary";
 
 // 端末に、アカウントの概要を記録する(`localStorage`)。
 // アクセストークンが切れたオフラインでは、セッションから概要(メールアドレス、Googleの手段)を読めないため、サインインの通知で書いた記録から表示する。
-// 読み出しは、記録の利用者が端末の識別情報の利用者と違うとき、記録が無いとき、読めない形のときにnullを返す。
+// 読み出しは、記録の利用者が端末の識別情報の利用者と違うときと、記録が無いときにnullを返す。記録を書くのはこの実装の書き込みだけで、形は検査しない。
 export function createBrowserAccountSummaryStore(
   identity: IdentityReader,
 ): AccountSummaryStore {
@@ -19,10 +19,8 @@ export function createBrowserAccountSummaryStore(
     read: () => {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw === null) return null;
-      const summary = parse(raw);
-      return summary !== null && summary.userId === identity.read()
-        ? summary
-        : null;
+      const summary = JSON.parse(raw) as AccountSummary;
+      return summary.userId === identity.read() ? summary : null;
     },
     write: (summary) => {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(summary));
@@ -39,28 +37,4 @@ export function createBrowserAccountSummaryStore(
       };
     },
   };
-}
-
-function parse(raw: string): AccountSummary | null {
-  try {
-    const value: unknown = JSON.parse(raw);
-    if (typeof value !== "object" || value === null) return null;
-    const { userId, email, google } = value as Record<string, unknown>;
-    if (typeof userId !== "string") return null;
-    return {
-      userId,
-      email: typeof email === "string" ? email : null,
-      google: parseGoogle(google),
-    };
-  } catch {
-    return null;
-  }
-}
-
-function parseGoogle(value: unknown): AccountSummary["google"] {
-  if (typeof value !== "object" || value === null) return null;
-  const { id, email } = value as Record<string, unknown>;
-  return typeof id === "string"
-    ? { id, email: typeof email === "string" ? email : null }
-    : null;
 }
