@@ -14,6 +14,7 @@ import { BlockingConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   formatInviteCode,
+  isBlank,
   isSoleAdmin,
   isTeamAdmin,
   type Team,
@@ -97,7 +98,7 @@ function TeamTitle({
   const name = sent?.from === team.name ? sent.name : team.name;
 
   function commit(next: string) {
-    if (next === "") return;
+    if (isBlank(next)) return;
     setSent({ name: next, from: team.name });
     void run("rename", async () => {
       const result = await commands.renameTeam(team.id, next);

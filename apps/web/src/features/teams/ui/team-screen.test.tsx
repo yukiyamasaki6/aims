@@ -393,19 +393,25 @@ describe("TeamScreen", () => {
       expect(nameEditor("朝練")).toBeNull();
     });
 
-    it("空にして確定すると、送らず、元の名前の表示に戻り、失敗の文言を出さない", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show("admin");
+    it.each([
+      ["空", ""],
+      ["空白だけ", "   "],
+    ])(
+      "%sにして確定すると、送らず、元の名前の表示に戻り、失敗の文言を出さない",
+      async (_state, value) => {
+        // Given
+        const user = userEvent.setup();
+        const rig = await show("admin");
 
-      // When
-      await renameTeam(user, "");
+        // When
+        await renameTeam(user, value);
 
-      // Then
-      expect(rig.gateway.renameTeam).not.toHaveBeenCalled();
-      expect(nameEditor("朝練")).toBeInTheDocument();
-      expect(screen.queryByRole("alert")).toBeNull();
-    });
+        // Then
+        expect(rig.gateway.renameTeam).not.toHaveBeenCalled();
+        expect(nameEditor("朝練")).toBeInTheDocument();
+        expect(screen.queryByRole("alert")).toBeNull();
+      },
+    );
 
     it("送っている間は、入力した新しい名前を表示し、押しても編集にならない", async () => {
       // Given

@@ -7,6 +7,7 @@ import { FieldError } from "@/components/field-error";
 import { ScreenFrame } from "@/components/screen-frame";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { isBlank } from "../domain/team";
 import { BackToTeams, TeamBody, TeamCenteredBody } from "./team-layout";
 import { TeamAddSkeleton } from "./team-skeletons";
 import { useTeamCommands } from "./teams-context";
@@ -24,10 +25,11 @@ function sectionFailure(failure: OperationFailure | null, place: FailurePlace) {
     : null;
 }
 
-// 1つの欄と1つの操作のボタンの区画。ボタンは処理中だけ無効にし、欄が空のときは押しても送らない。
+// 1つの欄と1つの操作のボタンの区画。ボタンは処理中だけ無効にし、欄が空のときは送らず、欄の下に`requiredText`を出す。
 function AddSection({
   label,
   submitLabel,
+  requiredText,
   value,
   onChange,
   busy,
@@ -36,6 +38,7 @@ function AddSection({
 }: {
   label: string;
   submitLabel: string;
+  requiredText: string;
   value: string;
   onChange: (value: string) => void;
   busy: boolean;
@@ -45,16 +48,20 @@ function AddSection({
 }) {
   const inputId = useId();
   const errorId = useId();
+  const [empty, setEmpty] = useState(false);
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (value !== "") onSubmit();
+    setEmpty(isBlank(value));
+    if (!isBlank(value)) onSubmit();
   }
+  const fieldError = empty
+    ? requiredText
+    : failure?.field
+      ? failure.text
+      : undefined;
   return (
     <form className="flex flex-col gap-3" onSubmit={submit}>
-      <FieldError
-        errorId={errorId}
-        error={failure?.field ? failure.text : undefined}
-      >
+      <FieldError errorId={errorId} error={fieldError}>
         {(aria) => (
           <>
             <label htmlFor={inputId} className="text-muted-foreground text-xs">
@@ -94,6 +101,7 @@ function TeamAddForm() {
         <AddSection
           label={t("inviteCode")}
           submitLabel={t("joinOtherTeam")}
+          requiredText={t("inviteCodeRequired")}
           value={code}
           onChange={setCode}
           busy={busy}
@@ -111,6 +119,7 @@ function TeamAddForm() {
           <AddSection
             label={t("teamName")}
             submitLabel={t("createOwnTeam")}
+            requiredText={t("teamNameRequired")}
             value={name}
             onChange={setName}
             busy={busy}

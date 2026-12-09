@@ -89,6 +89,11 @@ export function isSoleAdmin(team: Team, selfId: string): boolean {
   );
 }
 
+// 名前と招待コードの入力が空か。空白だけの入力も空とし、送らない。
+export function isBlank(input: string): boolean {
+  return input.trim() === "";
+}
+
 // 表示とコピーに使う招待コード。4文字ごとに「-」で区切る。
 export function formatInviteCode(code: string): string {
   return code.match(/.{1,4}/g)?.join("-") ?? code;

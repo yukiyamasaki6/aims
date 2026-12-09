@@ -220,22 +220,30 @@ describe("UserNameSetupForm", () => {
     expect(rig.gateway.updateUserName).toHaveBeenCalledTimes(1);
   });
 
-  it("空のまま押しても、送らず、表示も変えず、失敗の文言を出さず、ボタンを押せなくしない", async () => {
-    // Given
-    const user = userEvent.setup();
-    const rig = await show(unnamed);
+  it.each([
+    ["空", ""],
+    ["空白だけ", "   "],
+  ])(
+    "%sのまま押すと、送らず、欄を不正にして欄の下に入力を求める文言を出し、ボタンを押せなくしない",
+    async (_state, value) => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show(unnamed);
+      if (value !== "") await user.type(nameInput() as HTMLElement, value);
 
-    // When
-    await user.click(start());
-    await settle();
+      // When
+      await user.click(start());
+      await settle();
 
-    // Then
-    expect(rig.gateway.updateUserName).not.toHaveBeenCalled();
-    expect(nameInput()).toHaveValue("");
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(start()).toBeEnabled();
-    expect(content()).toBeNull();
-  });
+      // Then
+      expect(rig.gateway.updateUserName).not.toHaveBeenCalled();
+      expect(nameInput()).toHaveAttribute("aria-invalid", "true");
+      expect(nameInput()).toHaveAccessibleDescription(t("userNameRequired"));
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(start()).toBeEnabled();
+      expect(content()).toBeNull();
+    },
+  );
 
   describe("失敗", () => {
     it.each<[string, Arrange, string]>([

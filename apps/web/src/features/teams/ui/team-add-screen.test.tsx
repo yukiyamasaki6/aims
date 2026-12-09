@@ -213,28 +213,49 @@ describe("TeamAddScreen", () => {
     });
 
     it.each([
-      ["加入", joinButton, codeInput],
-      ["作成", createButton, nameInput],
+      ["加入", "空", "", joinButton, codeInput, "inviteCodeRequired"],
+      ["加入", "空白だけ", "   ", joinButton, codeInput, "inviteCodeRequired"],
+      ["作成", "空", "", createButton, nameInput, "teamNameRequired"],
+      ["作成", "空白だけ", "   ", createButton, nameInput, "teamNameRequired"],
     ] as const)(
-      "空のまま%sのボタンを押すと、何も送らず、移らず、失敗の文言も出さず、表示を変えない",
-      async (_name, submit, field) => {
+      "%sの欄が%sのままボタンを押すと、何も送らず、移らず、欄を不正にして欄の下に入力を求める文言を出す",
+      async (_name, _state, value, submit, field, required) => {
         // Given
         const user = userEvent.setup();
         const rig = await show();
+        if (value !== "") await user.type(field(), value);
 
         // When
         await user.click(submit());
-        await user.type(field(), "{Enter}");
         await settle();
 
         // Then
         expect(rig.writes()).toBe(0);
         expect(nav.push).not.toHaveBeenCalled();
-        expect(screen.queryByRole("alert")).toBeNull();
-        expect(field()).toHaveValue("");
+        expect(field()).toHaveAttribute("aria-invalid", "true");
+        expect(field()).toHaveAccessibleDescription(t(required));
+        expect(screen.getAllByText(t(required))).toHaveLength(1);
+        expect(alertOf(submit())).toBeNull();
         expect(submit()).toBeEnabled();
       },
     );
+
+    it("入力を求める文言が出た後に、入力して押し直すと、文言を消して送る", async () => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show();
+      await user.click(createButton());
+      await user.type(nameInput(), "夜練");
+
+      // When
+      await user.click(createButton());
+      await settle();
+
+      // Then
+      expect(rig.gateway.createTeam).toHaveBeenCalledExactlyOnceWith("夜練");
+      expect(screen.queryByText(t("teamNameRequired"))).toBeNull();
+      expect(nameInput()).toHaveAttribute("aria-invalid", "false");
+    });
 
     it("片方の区画の入力は、もう片方の区画の送信に影響しない", async () => {
       // Given

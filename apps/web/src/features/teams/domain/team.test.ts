@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   formatInviteCode,
+  isBlank,
   isSoleAdmin,
   isTeamAdmin,
   normalizeInviteCode,
@@ -182,5 +183,22 @@ describe("normalizeInviteCode", () => {
 
     // Then
     expect(normalized).toBe(expected);
+  });
+});
+
+describe("isBlank", () => {
+  it.each([
+    ["空", "", true],
+    ["半角の空白だけ", "  ", true],
+    ["全角の空白だけ", "\u3000", true],
+    ["前後に空白のある名前", " 朝練 ", false],
+  ])("%sは、空かが%s", (_name, input, expected) => {
+    // Given
+
+    // When
+    const result = isBlank(input);
+
+    // Then
+    expect(result).toBe(expected);
   });
 });

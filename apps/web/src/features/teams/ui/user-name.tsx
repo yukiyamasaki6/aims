@@ -2,11 +2,12 @@
 
 import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
+import { FieldError } from "@/components/field-error";
 import { InlineTextEditor } from "@/components/inline-text-editor";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { TeamResult } from "../domain/team";
+import { isBlank, type TeamResult } from "../domain/team";
 import { useTeamCommands, useTeamData } from "./teams-context";
 import { useFailureText } from "./use-team-screen";
 
@@ -28,7 +29,7 @@ export function useUserName() {
 
 export type ChangeUserName = ReturnType<typeof useUserName>["changeUserName"];
 
-// 決めていないユーザー名の設定。入力欄と「交流を開始」を出し、送る間はボタンだけを押せなくする。空のときは送らない。
+// 決めていないユーザー名の設定。入力欄と「交流を開始」を出し、送る間はボタンだけを押せなくする。空のときは送らず、欄の下に誤りを出す。
 export function UserNameSetupForm({
   changeUserName,
 }: {
@@ -37,12 +38,16 @@ export function UserNameSetupForm({
   const t = useTranslations("teams");
   const failureText = useFailureText();
   const inputId = useId();
+  const errorId = useId();
   const [name, setName] = useState("");
+  const [empty, setEmpty] = useState(false);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
   async function submit() {
-    if (name === "" || sending) return;
+    if (sending) return;
+    setEmpty(isBlank(name));
+    if (isBlank(name)) return;
     setFailure(null);
     setSending(true);
     const result = await changeUserName(name);
@@ -59,16 +64,24 @@ export function UserNameSetupForm({
         void submit();
       }}
     >
-      <div className="flex flex-col gap-1">
-        <label htmlFor={inputId} className="text-muted-foreground text-xs">
-          {t("userName")}
-        </label>
-        <Input
-          id={inputId}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-      </div>
+      <FieldError
+        errorId={errorId}
+        error={empty ? t("userNameRequired") : undefined}
+      >
+        {(aria) => (
+          <>
+            <label htmlFor={inputId} className="text-muted-foreground text-xs">
+              {t("userName")}
+            </label>
+            <Input
+              id={inputId}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              {...aria}
+            />
+          </>
+        )}
+      </FieldError>
       <Button type="submit" disabled={sending}>
         {t("userNameStart")}
       </Button>
@@ -95,7 +108,7 @@ export function UserNameEditor({
   const [failure, setFailure] = useState<string | null>(null);
 
   async function commit(next: string) {
-    if (next === "") return;
+    if (isBlank(next)) return;
     setFailure(null);
     setSending(next);
     const result = await changeUserName(next);

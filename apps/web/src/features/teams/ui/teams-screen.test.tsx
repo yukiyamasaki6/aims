@@ -354,15 +354,16 @@ describe("ユーザー名の編集", () => {
   });
 
   it.each([
-    ["Enter", "{Enter}"],
-    ["外の操作", "{Tab}"],
+    ["空", "Enter", "", "{Enter}"],
+    ["空", "外の操作", "", "{Tab}"],
+    ["空白だけ", "Enter", "   ", "{Enter}"],
   ])(
-    "空にして%sで確定すると、送らず、変更前の名前の表示に戻り、失敗の文言を出さない",
-    async (_name, key) => {
+    "%sにして%sで確定すると、送らず、変更前の名前の表示に戻り、失敗の文言を出さない",
+    async (_state, _name, value, key) => {
       // Given
       const user = userEvent.setup();
       const rig = await show();
-      await change(user, "");
+      await change(user, value);
 
       // When
       await user.keyboard(key);
