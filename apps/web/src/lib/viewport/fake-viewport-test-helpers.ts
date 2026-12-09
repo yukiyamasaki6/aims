@@ -1,5 +1,5 @@
-// ブラウザの表示領域に関する状態(matchMedia、visualViewport、navigator.virtualKeyboard、innerHeight)と、購読の数を、テストが動かせる偽物。
-// jsdomにはmatchMediaとvisualViewportが無い。
+// ブラウザの表示領域に関する状態(matchMedia、navigator.virtualKeyboard、innerHeight)と、購読の数を、テストが動かせる偽物。
+// jsdomにはmatchMediaが無い。
 
 const WATCHED_EVENTS = ["resize"];
 const WIDE_QUERY = "(min-width: 768px)";
@@ -10,23 +10,16 @@ export type FakeViewportOptions = {
   // 幅768px以上(min-width: 768px)に一致するか。
   wide: boolean;
   landscape: boolean;
-  reducedMotion: boolean;
   // navigator.virtualKeyboardを持つか。
   virtualKeyboard: boolean;
-  // nullならvisualViewportを持たない。
-  visualViewport: { height: number; scale: number } | null;
   innerHeight: number;
 };
 
 export type FakeViewport = {
-  // visualViewportの高さを、通知なしに替える。
-  setVisualViewportHeight(height: number): void;
   setInnerHeight(height: number): void;
   // 幅768px以上かを替え、matchMediaのchangeの購読者へ通知する(actで包むのは呼ぶ側)。
   setWide(wide: boolean): void;
   setLandscape(landscape: boolean): void;
-  // visualViewportのresizeを発火する。
-  fireVisualViewportResize(): void;
   // 解除されていない購読(resize)の数。
   subscriptions(): number;
   restore(): void;
@@ -36,9 +29,7 @@ const DEFAULTS: FakeViewportOptions = {
   standalone: false,
   wide: false,
   landscape: false,
-  reducedMotion: false,
   virtualKeyboard: false,
-  visualViewport: null,
   innerHeight: 800,
 };
 
@@ -70,7 +61,6 @@ export function installFakeViewport(
   const options = { ...DEFAULTS, ...overrides };
   const restores = [
     saveProperty(window, "matchMedia"),
-    saveProperty(window, "visualViewport"),
     saveProperty(window, "innerHeight"),
     saveProperty(navigator, "virtualKeyboard"),
   ];
@@ -112,8 +102,6 @@ export function installFakeViewport(
     return {
       get matches() {
         if (isOrientation) return landscape;
-        if (query === "(prefers-reduced-motion: reduce)")
-          return options.reducedMotion;
         return isWide
           ? wide
           : options.standalone && query === "(display-mode: standalone)";
@@ -133,17 +121,7 @@ export function installFakeViewport(
   if (options.virtualKeyboard) defineValue(navigator, "virtualKeyboard", {});
   else Reflect.deleteProperty(navigator, "virtualKeyboard");
 
-  const viewport = options.visualViewport
-    ? Object.assign(new EventTarget(), options.visualViewport)
-    : null;
-  if (viewport) unwatch.push(watch(viewport));
-  defineValue(window, "visualViewport", viewport ?? undefined);
-  if (!viewport) Reflect.deleteProperty(window, "visualViewport");
-
   return {
-    setVisualViewportHeight(height) {
-      if (viewport) viewport.height = height;
-    },
     setInnerHeight(height) {
       defineValue(window, "innerHeight", height);
     },
@@ -154,9 +132,6 @@ export function installFakeViewport(
     setLandscape(next) {
       landscape = next;
       for (const listener of [...orientationListeners]) listener();
-    },
-    fireVisualViewportResize() {
-      viewport?.dispatchEvent(new Event("resize"));
     },
     subscriptions: () => registrations.length,
     restore() {

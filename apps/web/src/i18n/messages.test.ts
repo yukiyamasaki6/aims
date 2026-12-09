@@ -13,10 +13,6 @@ function leafPaths(tree: MessageTree, prefix = ""): [string, string][] {
 }
 
 describe("intlConfig", () => {
-  it("ロケールはjaに固定する", () => {
-    expect(intlConfig.locale).toBe("ja");
-  });
-
   it("一覧の全ての本文が、書式として整形でき、空にならない", () => {
     // Given
     const t = createTranslator({

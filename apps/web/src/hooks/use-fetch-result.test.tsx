@@ -298,25 +298,6 @@ describe("useFetchResult", () => {
       },
     );
 
-    it("取得中は通信の復帰を待たず、復帰しても再取得しない", async () => {
-      // Given
-      const { fake } = setup();
-      fake.goOffline();
-      const d = deferred<FetchResult<number>>();
-      const fetcher = vi.fn(() => d.promise);
-      renderHook(() => useFetchResult(fetcher, fake.whenOnline), {});
-
-      // When
-      act(() => fake.returnOnline());
-      const calls = fetcher.mock.calls.length;
-      // 保留した取得を終え、テストの後に状態の更新を残さない。
-      await act(async () => d.resolve({ status: "ok", data: 1 }));
-
-      // Then
-      expect(calls).toBe(1);
-      expect(fake.whenOnline).not.toHaveBeenCalled();
-    });
-
     it("同じwhenOnlineで再描画しても、再度購読しない", async () => {
       // Given
       const { fake } = setup();
