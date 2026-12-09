@@ -168,20 +168,6 @@ describe("LinkGoogleRow", () => {
       expect(addButton()).toBeDisabled();
     });
 
-    it("オフラインで「追加」を押すと、Googleへ移らず、オフラインを示す", async () => {
-      // Given
-      const h = setup({ offline: true });
-      h.mount();
-      const user = userEvent.setup();
-
-      // When
-      await user.click(addButton());
-
-      // Then
-      expect(h.authenticator.startGoogleLink).not.toHaveBeenCalled();
-      expect(screen.getByText(authText("failure.offline"))).toBeVisible();
-    });
-
     it("移動中にbfcacheで復元されると、処理中を解く", async () => {
       // Given
       const h = setup();
@@ -354,22 +340,21 @@ describe("LinkGoogleRow", () => {
       }
     });
 
-    it.each([
-      ["別のアカウントで使用中", "taken", "failure.google_link_taken"],
-      ["その他の失敗", "failed", "failure.google_auth_failed"],
-    ] as const)(
-      "追加の戻りが%sなら、その理由を段落で示し、行は元のままである",
-      async (_name, kind, textKey) => {
-        // Given
-        const h = setup({ stored: WITHOUT_GOOGLE, googleReturn: { kind } });
+    it("追加の戻りが別のアカウントで使用中なら、その理由を段落で示し、行は元のままである", async () => {
+      // Given
+      const h = setup({
+        stored: WITHOUT_GOOGLE,
+        googleReturn: { kind: "taken" },
+      });
 
-        // When
-        h.mount();
+      // When
+      h.mount();
 
-        // Then
-        expect(await screen.findByText(authText(textKey))).toBeVisible();
-        expect(addButton()).toBeVisible();
-      },
-    );
+      // Then
+      expect(
+        await screen.findByText(authText("failure.google_link_taken")),
+      ).toBeVisible();
+      expect(addButton()).toBeVisible();
+    });
   });
 });

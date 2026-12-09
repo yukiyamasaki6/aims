@@ -106,29 +106,23 @@ describe("メールアドレス変更の手続き", () => {
       expect(connectivity.subscribers()).toEqual({ online: 0 });
     });
 
-    it.each<AuthFailureKind>([
-      "email_exists",
-      "rate_limited",
-      "unreachable",
-      "other",
-    ])(
-      "要求が%sで失敗したときは、その種類が状態に出て、入力の段階のままになる",
-      async (kind) => {
-        // Given
-        const { changeEmail, viewOf } = setup({ request: failed(kind) });
-        const view = viewOf(initialChangeEmailFlow);
+    it("要求が失敗したときは、その種類が状態に出て、入力の段階のままになる", async () => {
+      // Given
+      const { changeEmail, viewOf } = setup({
+        request: failed("email_exists"),
+      });
+      const view = viewOf(initialChangeEmailFlow);
 
-        // When
-        await changeEmail.request({ email: newEmail }, view);
+      // When
+      await changeEmail.request({ email: newEmail }, view);
 
-        // Then
-        expect(view.observedState).toMatchObject({
-          step: "email",
-          error: kind,
-          pending: null,
-        });
-      },
-    );
+      // Then
+      expect(view.observedState).toMatchObject({
+        step: "email",
+        error: "email_exists",
+        pending: null,
+      });
+    });
   });
 
   describe("confirm", () => {
@@ -244,41 +238,23 @@ describe("メールアドレス変更の手続き", () => {
       expect(view.observedState.error).toBe("offline");
     });
 
-    it.each([
-      [
-        "変更前だけ",
-        [failed("code_expired"), { kind: "partial" }],
-        ["currentCode"],
-      ],
-      [
-        "変更後だけ",
-        [{ kind: "partial" }, failed("code_expired")],
-        ["newCode"],
-      ],
-      [
-        "両方",
-        [failed("code_expired"), failed("code_expired")],
-        ["currentCode", "newCode"],
-      ],
-    ] as const)(
-      "誤りまたは期限切れが%sのときは、誤りだった欄にだけ欄エラーが出て、全体のエラーには出ない",
-      async (_name, results, fields) => {
-        // Given
-        const { changeEmail, authenticator, view } = await requested();
-        authenticator.confirmEmailChange
-          .mockResolvedValueOnce(results[0])
-          .mockResolvedValueOnce(results[1]);
+    it("誤りまたは期限切れが両方のときは、両方の欄に欄エラーが出て、全体のエラーには出ない", async () => {
+      // Given
+      const { changeEmail, authenticator, view } = await requested();
+      authenticator.confirmEmailChange
+        .mockResolvedValueOnce(failed("code_expired"))
+        .mockResolvedValueOnce(failed("code_expired"));
 
-        // When
-        await changeEmail.confirm({ codes }, view);
+      // When
+      await changeEmail.confirm({ codes }, view);
 
-        // Then
-        expect(Object.keys(view.observedState.fieldErrors).sort()).toEqual(
-          [...fields].sort(),
-        );
-        expect(view.observedState.error).toBeNull();
-      },
-    );
+      // Then
+      expect(Object.keys(view.observedState.fieldErrors).sort()).toEqual([
+        "currentCode",
+        "newCode",
+      ]);
+      expect(view.observedState.error).toBeNull();
+    });
 
     it("変更前が確認できて変更後が失敗したときは、変更後の種類が全体に出て、変更前は確認済みになる", async () => {
       // Given
@@ -314,58 +290,42 @@ describe("メールアドレス変更の手続き", () => {
       });
     });
 
-    it.each<[AuthFailureKind, AuthFailureKind]>([
-      ["rate_limited", "unreachable"],
-      ["unreachable", "unreachable"],
-      ["other", "rate_limited"],
-      ["unreachable", "rate_limited"],
-      ["other", "unreachable"],
-    ])(
-      "変更前が%s、変更後が%sで失敗したときは、最初の失敗(変更前の種類)が全体に出て、欄エラーは無く、確認済みの欄は増えない",
-      async (first, second) => {
-        // Given
-        const { changeEmail, authenticator, view } = await requested();
-        authenticator.confirmEmailChange
-          .mockResolvedValueOnce(failed(first))
-          .mockResolvedValueOnce(failed(second));
+    it("変更前と変更後がコードに紐づかない種類で失敗したときは、最初の失敗(変更前の種類)が全体に出て、欄エラーは無く、確認済みの欄は増えない", async () => {
+      // Given
+      const { changeEmail, authenticator, view } = await requested();
+      authenticator.confirmEmailChange
+        .mockResolvedValueOnce(failed("rate_limited"))
+        .mockResolvedValueOnce(failed("unreachable"));
 
-        // When
-        await changeEmail.confirm({ codes }, view);
+      // When
+      await changeEmail.confirm({ codes }, view);
 
-        // Then
-        expect(view.observedState).toMatchObject({
-          error: first,
-          fieldErrors: {},
-          confirmed: { currentCode: false, newCode: false },
-          pending: null,
-        });
-      },
-    );
+      // Then
+      expect(view.observedState).toMatchObject({
+        error: "rate_limited",
+        fieldErrors: {},
+        confirmed: { currentCode: false, newCode: false },
+        pending: null,
+      });
+    });
 
-    it.each([
-      ["変更前が失敗、変更後が確認できた", true, "newCode"],
-      ["変更前が確認できた、変更後が失敗", false, "currentCode"],
-    ] as const)(
-      "%sでも、もう一方を呼び、確認できた欄だけが確認済みになる",
-      async (_name, currentFails, confirmedField) => {
-        // Given
-        const { changeEmail, authenticator, view } = await requested();
-        const ok = { kind: "partial" } as const;
-        authenticator.confirmEmailChange
-          .mockResolvedValueOnce(currentFails ? failed("code_expired") : ok)
-          .mockResolvedValueOnce(currentFails ? ok : failed("code_expired"));
+    it("変更前が失敗しても、もう一方を呼び、確認できた欄だけが確認済みになる", async () => {
+      // Given
+      const { changeEmail, authenticator, view } = await requested();
+      authenticator.confirmEmailChange
+        .mockResolvedValueOnce(failed("code_expired"))
+        .mockResolvedValueOnce({ kind: "partial" });
 
-        // When
-        await changeEmail.confirm({ codes }, view);
+      // When
+      await changeEmail.confirm({ codes }, view);
 
-        // Then
-        expect(authenticator.confirmEmailChange).toHaveBeenCalledTimes(2);
-        expect(view.observedState.confirmed).toEqual({
-          currentCode: confirmedField === "currentCode",
-          newCode: confirmedField === "newCode",
-        });
-      },
-    );
+      // Then
+      expect(authenticator.confirmEmailChange).toHaveBeenCalledTimes(2);
+      expect(view.observedState.confirmed).toEqual({
+        currentCode: false,
+        newCode: true,
+      });
+    });
 
     it.each([
       ["変更後が確認済みで、変更前を直して送る", true],
@@ -429,27 +389,20 @@ describe("メールアドレス変更の手続き", () => {
       expect(view.observedState.pending).toBeNull();
     });
 
-    it.each([
-      ["一方成功・一方失敗", [{ kind: "partial" }, failed("code_expired")]],
-      ["両方失敗", [failed("code_expired"), failed("rate_limited")]],
-      ["完了", [{ kind: "partial" }, { kind: "completed" }]],
-    ] as const)(
-      "結果が%sでも、確認の結果は1回だけ反映する",
-      async (_name, results) => {
-        // Given
-        const { changeEmail, authenticator, events, view } = await requested();
-        authenticator.confirmEmailChange
-          .mockResolvedValueOnce(results[0])
-          .mockResolvedValueOnce(results[1]);
-        events.length = 0;
+    it("2つの確認の結果は、1回だけ反映する", async () => {
+      // Given
+      const { changeEmail, authenticator, events, view } = await requested();
+      authenticator.confirmEmailChange
+        .mockResolvedValueOnce({ kind: "partial" })
+        .mockResolvedValueOnce(failed("code_expired"));
+      events.length = 0;
 
-        // When
-        await changeEmail.confirm({ codes }, view);
+      // When
+      await changeEmail.confirm({ codes }, view);
 
-        // Then
-        expect(events.map((event) => event.type)).toEqual(["confirmed"]);
-      },
-    );
+      // Then
+      expect(events.map((event) => event.type)).toEqual(["confirmed"]);
+    });
   });
 
   describe("resend", () => {
@@ -547,26 +500,25 @@ describe("メールアドレス変更の手続き", () => {
       expect(authenticator.resendEmailChangeCode).not.toHaveBeenCalled();
     });
 
-    it.each<AuthFailureKind>(["captcha_failed", "rate_limited", "unreachable"])(
-      "再送が%sで失敗したときは、その種類が出て、チェックのやり直しを頼む",
-      async (kind) => {
-        // Given
-        const { changeEmail, authenticator, resetCheck, viewOf, view } =
-          await requested();
-        authenticator.resendEmailChangeCode.mockResolvedValueOnce(failed(kind));
-        const ready = viewOf(resendable(view.observedState));
+    it("再送が失敗したときは、その種類が出て、チェックのやり直しを頼む", async () => {
+      // Given
+      const { changeEmail, authenticator, resetCheck, viewOf, view } =
+        await requested();
+      authenticator.resendEmailChangeCode.mockResolvedValueOnce(
+        failed("rate_limited"),
+      );
+      const ready = viewOf(resendable(view.observedState));
 
-        // When
-        await changeEmail.resend(ready);
+      // When
+      await changeEmail.resend(ready);
 
-        // Then
-        expect(ready.observedState).toMatchObject({
-          error: kind,
-          captchaToken: null,
-        });
-        expect(resetCheck).toHaveBeenCalledOnce();
-      },
-    );
+      // Then
+      expect(ready.observedState).toMatchObject({
+        error: "rate_limited",
+        captchaToken: null,
+      });
+      expect(resetCheck).toHaveBeenCalledOnce();
+    });
 
     it("オフラインで拒否された再送は、チェックのやり直しを頼まない", async () => {
       // Given

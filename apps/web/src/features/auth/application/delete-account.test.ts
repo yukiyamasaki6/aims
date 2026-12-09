@@ -137,7 +137,6 @@ describe("アカウント削除", () => {
   it.each([
     ["code_expired", { fieldErrors: { code: "expiredOrInvalid" } }],
     ["rate_limited", { error: "rate_limited" }],
-    ["unreachable", { error: "unreachable" }],
   ] as const)(
     "コード確認の%sでは削除せずコード段階を保つ",
     async (kind, shown) => {

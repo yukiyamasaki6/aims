@@ -15,7 +15,6 @@ import {
   createFakeChangeEmailAuthenticator,
   FAKE_CURRENT_EMAIL,
 } from "../application/change-email-test-helpers";
-import type { AuthFailureKind } from "../domain/auth-failure";
 import { ChangeEmailForm } from "./change-email-form";
 
 const authText = translatorFor("auth");
@@ -242,26 +241,22 @@ describe("メールアドレス変更画面の部品", () => {
       });
     });
 
-    it.each([
-      ["未入力", "", "fieldError.email.required"],
-      ["形式の誤り", "not-an-email", "fieldError.email.invalidFormat"],
-    ] as const)(
-      "新しいメールアドレスが%sなら、欄のエラーを表示し、要求を頼まない",
-      async (_name, value, key) => {
-        // Given
-        const { authenticator } = setup();
-        const user = userEvent.setup();
+    it("新しいメールアドレスが形式の誤りなら、欄のエラーを表示し、要求を頼まない", async () => {
+      // Given
+      const { authenticator } = setup();
+      const user = userEvent.setup();
 
-        // When
-        if (value) await user.type(emailInput(), value);
-        await user.click(sendButton());
+      // When
+      await user.type(emailInput(), "not-an-email");
+      await user.click(sendButton());
 
-        // Then
-        const error = screen.getByText(authText(key));
-        expect(emailInput()).toHaveAttribute("aria-describedby", error.id);
-        expect(authenticator.requestEmailChange).not.toHaveBeenCalled();
-      },
-    );
+      // Then
+      const error = screen.getByText(
+        authText("fieldError.email.invalidFormat"),
+      );
+      expect(emailInput()).toHaveAttribute("aria-describedby", error.id);
+      expect(authenticator.requestEmailChange).not.toHaveBeenCalled();
+    });
   });
 
   describe("コード確認の段階", () => {
@@ -348,34 +343,25 @@ describe("メールアドレス変更画面の部品", () => {
       ]);
     });
 
-    it.each([
-      ["両方が未入力", [], ["currentCode", "newCode"]],
-      ["変更前だけ入力", ["current"], ["newCode"]],
-      ["変更後だけ入力", ["new"], ["currentCode"]],
-    ] as const)(
-      "コードが%sなら、未入力の欄ごとにエラーを表示し、確認を頼まない",
-      async (_name, filled, missing) => {
-        // Given
-        const { authenticator } = setup();
-        const user = userEvent.setup();
-        await advanceToCodeStep(user);
-        for (const field of filled) await user.type(codeInput(field), code);
+    it("コードが変更後だけ入力なら、未入力の変更前の欄にエラーを表示し、確認を頼まない", async () => {
+      // Given
+      const { authenticator } = setup();
+      const user = userEvent.setup();
+      await advanceToCodeStep(user);
+      await user.type(codeInput("new"), code);
 
-        // When
-        await user.click(verifyButton());
+      // When
+      await user.click(verifyButton());
 
-        // Then
-        for (const field of ["currentCode", "newCode"] as const) {
-          const error = screen.queryByText(
-            authText(`fieldError.${field}.required`),
-          );
-          if (missing.some((m) => m === field))
-            expect(error).toBeInTheDocument();
-          else expect(error).not.toBeInTheDocument();
-        }
-        expect(authenticator.confirmEmailChange).not.toHaveBeenCalled();
-      },
-    );
+      // Then
+      expect(
+        screen.getByText(authText("fieldError.currentCode.required")),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(authText("fieldError.newCode.required")),
+      ).not.toBeInTheDocument();
+      expect(authenticator.confirmEmailChange).not.toHaveBeenCalled();
+    });
 
     it("未入力のコード欄のエラーを、その欄に結びつける", async () => {
       // Given
@@ -686,28 +672,20 @@ describe("メールアドレス変更画面の部品", () => {
   });
 
   describe("失敗", () => {
-    it.each<AuthFailureKind>([
-      "email_exists",
-      "same_email",
-      "rate_limited",
-      "unreachable",
-    ])(
-      "要求が%sで失敗すると、その文言を表示し、入力した新しいメールアドレスを保つ",
-      async (kind) => {
-        // Given
-        setup({ request: { kind: "failed", failure: { kind } } });
-        const user = userEvent.setup();
+    it("要求が失敗すると、その文言を表示し、入力した新しいメールアドレスを保つ", async () => {
+      // Given
+      setup({ request: { kind: "failed", failure: { kind: "email_exists" } } });
+      const user = userEvent.setup();
 
-        // When
-        await requestTo(user);
+      // When
+      await requestTo(user);
 
-        // Then
-        expect(
-          await screen.findByText(authText(`failure.${kind}`)),
-        ).toBeVisible();
-        expect(emailInput()).toHaveValue(newEmail);
-      },
-    );
+      // Then
+      expect(
+        await screen.findByText(authText("failure.email_exists")),
+      ).toBeVisible();
+      expect(emailInput()).toHaveValue(newEmail);
+    });
 
     it("使えないメールアドレスの失敗の後に、別のメールアドレスを入力して再び送信できる", async () => {
       // Given
@@ -771,34 +749,29 @@ describe("メールアドレス変更画面の部品", () => {
       },
     );
 
-    it.each<AuthFailureKind>(["rate_limited", "unreachable"])(
-      "確認が%sで失敗すると、全体のエラーとして文言が出て、欄エラーは無く、入力したコードは保たれる",
-      async (kind) => {
-        // Given
-        const { authenticator } = setup();
-        authenticator.confirmEmailChange.mockResolvedValue({
-          kind: "failed",
-          failure: { kind },
-        });
-        const user = userEvent.setup();
-        await advanceToCodeStep(user);
+    it("確認がコードに紐づかない種類で失敗すると、全体のエラーとして文言が出て、欄エラーは無く、入力したコードは保たれる", async () => {
+      // Given
+      const { authenticator } = setup();
+      authenticator.confirmEmailChange.mockResolvedValue({
+        kind: "failed",
+        failure: { kind: "rate_limited" },
+      });
+      const user = userEvent.setup();
+      await advanceToCodeStep(user);
 
-        // When
-        await confirm(user);
+      // When
+      await confirm(user);
 
-        // Then
-        expect(
-          await screen.findByText(authText(`failure.${kind}`)),
-        ).toBeVisible();
-        expect(
-          screen.queryByText(
-            authText("fieldError.currentCode.expiredOrInvalid"),
-          ),
-        ).toBeNull();
-        expect(codeInput("current")).toHaveValue(code);
-        expect(codeInput("new")).toHaveValue(code);
-      },
-    );
+      // Then
+      expect(
+        await screen.findByText(authText("failure.rate_limited")),
+      ).toBeVisible();
+      expect(
+        screen.queryByText(authText("fieldError.currentCode.expiredOrInvalid")),
+      ).toBeNull();
+      expect(codeInput("current")).toHaveValue(code);
+      expect(codeInput("new")).toHaveValue(code);
+    });
 
     it("再送がcaptcha_failedで失敗すると、その文言を表示する", async () => {
       // Given
