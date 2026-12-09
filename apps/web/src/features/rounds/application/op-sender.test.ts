@@ -442,6 +442,29 @@ describe("サインインの状態", () => {
     // Then
     expect(rig.sent).toHaveLength(0);
   });
+
+  it.each([
+    ["未認証", { status: "unauthenticated" }],
+    ["別の利用者", { status: "authenticated", userId: "user-2" }],
+  ] as const)(
+    "認証済みで送った後に%sへ替わると、その後の操作は送らない(送るたびに読み直す)",
+    async (_label, reading: Reading) => {
+      // Given
+      const rig = await started();
+      await rig.hub.append(ROUND_ID, shot("a", 1));
+      await flush();
+      await respond(rig, 0, appliedOutcome(rig.sent[0].operations));
+      rig.signIn.reading = reading;
+
+      // When
+      await rig.hub.append(ROUND_ID, shot("b", 2));
+      await flush();
+      await rig.clock.advanceAsync(3000);
+
+      // Then
+      expect(sentIds(rig)).toEqual([["a"]]);
+    },
+  );
 });
 
 describe("保存の読み込み", () => {
