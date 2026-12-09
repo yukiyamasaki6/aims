@@ -166,6 +166,26 @@ describe("createUpdateActivation", () => {
       expect(env.go).toHaveBeenCalledExactlyOnceWith(PATH);
     });
 
+    it("登録の結果を受け取る前に制御するService Workerが替わっても、次のリンクの移動で移り先のページ全体を読み込む", async () => {
+      // Given
+      const env = setup();
+      const registering = Promise.withResolvers<SwRegistration>();
+      env.host.register.mockReturnValue(registering.promise);
+      env.activation.start();
+      env.emitControllerChange();
+      registering.resolve(env.registration);
+      await Promise.resolve();
+      env.persisted.resolve();
+
+      // When
+      env.activation.follow(PATH, false);
+      await vi.waitFor(() => expect(env.load).toHaveBeenCalled());
+
+      // Then
+      expect(env.load).toHaveBeenCalledExactlyOnceWith(PATH);
+      expect(env.go).not.toHaveBeenCalled();
+    });
+
     it("更新の確認が拒否されても、未処理の拒否を出さずに移る", async () => {
       // Given
       const env = await started();

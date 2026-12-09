@@ -61,4 +61,18 @@ describe("createBrowserServiceWorker", () => {
     // Then
     expect(listener).toHaveBeenCalledOnce();
   });
+
+  it("Service Workerを使えない環境では、制御されていないとし、購読しても投げない", () => {
+    // Given
+    vi.stubGlobal("navigator", {});
+    const host = createBrowserServiceWorker(SW_PATH);
+
+    // When
+    const controlled = host.controlled();
+    const subscribe = () => host.onControllerChange(vi.fn());
+
+    // Then
+    expect(controlled).toBe(false);
+    expect(subscribe).not.toThrow();
+  });
 });

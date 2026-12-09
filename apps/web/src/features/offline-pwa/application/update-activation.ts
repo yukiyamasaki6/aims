@@ -8,7 +8,7 @@ export type SwRegistration = {
 };
 
 // Service Workerの提供元。
-// 例外: registerは拒否することがある(Service Workerを使えない環境、スクリプトの取得の失敗など)。手続きが受け止める。controlledとonControllerChangeは、登録できた後だけ呼ばれ、投げない。
+// 例外: registerは拒否することがある(Service Workerを使えない環境、スクリプトの取得の失敗など)。手続きが受け止める。controlledとonControllerChangeは、登録の前に呼ばれ、Service Workerを使えない環境でも投げない(制御されていないとし、通知しない)。
 export type SwHost = {
   // Service Workerを登録し、その登録を返す。登録済みなら同じ登録を返す。
   register(): Promise<SwRegistration>;
@@ -67,17 +67,18 @@ export function createUpdateActivation({
 
   return {
     start() {
+      // 登録の前から見張る。登録が解決する前に、新しい版が制御を始めることがあるため。
+      let controlled = host.controlled();
+      host.onControllerChange(() => {
+        if (controlled) replaced = true;
+        controlled = true;
+        // 読み込み直しを頼まれた後の制御の開始は、最初の1回でも新しい版である(登録が最新のスクリプトを取得する)。
+        if (reloadRequested) reload();
+      });
       void host
         .register()
         .then((registered) => {
           registration = registered;
-          let controlled = host.controlled();
-          host.onControllerChange(() => {
-            if (controlled) replaced = true;
-            controlled = true;
-            // 読み込み直しを頼まれた後の制御の開始は、最初の1回でも新しい版である(登録が最新のスクリプトを取得する)。
-            if (reloadRequested) reload();
-          });
         })
         .catch(() => {});
     },
