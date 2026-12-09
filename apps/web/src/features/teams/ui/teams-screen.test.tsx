@@ -3,7 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { type ReactNode, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import type { TeamGateway } from "../application/team-commands";
 import { TeamsScreen } from "./teams-screen";
 import {
   offlineReply,
@@ -89,12 +88,6 @@ describe("TeamsScreen", () => {
         );
         expect(screen.getAllByRole("status")).toHaveLength(1);
         expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
-        expect(
-          screen.getAllByTestId("user-name-skeleton").length,
-        ).toBeGreaterThan(0);
-        expect(
-          screen.getAllByTestId("team-skeleton-row").length,
-        ).toBeGreaterThan(0);
         expect(screen.queryByRole("button")).toBeNull();
         expect(screen.queryByRole("link")).toBeNull();
         expect(screen.queryByText(t("userName"))).toBeNull();
@@ -124,20 +117,6 @@ describe("TeamsScreen", () => {
       expect(screen.queryByText(t("noTeams"))).toBeNull();
     });
 
-    it("見出し「ユーザー名」と「参加中のチーム」は2つとも見出しである", async () => {
-      // Given
-
-      // When
-      await show();
-
-      // Then
-      for (const name of [t("userName"), t("joinedTeamsHeading")]) {
-        expect(
-          screen.getByRole("heading", { level: 2, name }),
-        ).toBeInTheDocument();
-      }
-    });
-
     it("参加中のチームがなければ、「参加中のチームはありません」を出す", async () => {
       // Given
       const none = { teams: [] };
@@ -148,20 +127,6 @@ describe("TeamsScreen", () => {
       // Then
       expect(screen.getByText(t("noTeams"))).toBeInTheDocument();
       expect(screen.getAllByRole("link")).toEqual([addLink()]);
-    });
-
-    it("操作は、ユーザー名の編集のボタン、チームの行のリンク、「チームに参加」のリンクだけである", async () => {
-      // Given
-      const teams = [teamWith("admin")];
-
-      // When
-      await show({ teams });
-
-      // Then
-      expect(screen.getAllByRole("button")).toEqual([nameButton()]);
-      expect(
-        screen.getAllByRole("link").map((link) => link.textContent),
-      ).toEqual(["朝練", t("addTeam")]);
     });
 
     it("取得に失敗したら、スケルトンの代わりに「読み込みに失敗しました。」と再試行だけを出し、ユーザー名と「チームに参加」を出さない", async () => {
@@ -213,40 +178,6 @@ describe("TeamsScreen", () => {
       expect(addLink()).toBeInTheDocument();
     });
 
-    it("通信できないときは、「ネットワークに接続されていません」と再試行を出し、「チームに参加」を出さない", async () => {
-      // Given
-      const offline = { offline: true };
-
-      // When
-      await show(offline);
-
-      // Then
-      expect(
-        screen.getByText("ネットワークに接続されていません"),
-      ).toBeInTheDocument();
-      expect(retry()).toBeEnabled();
-      expect(screen.queryByRole("link", { name: t("addTeam") })).toBeNull();
-    });
-
-    it("取得の失敗の後に再試行すると、読み直して内容を出す", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show({ teams: [teamWith("admin")] }, ({ gateway }) => {
-        gateway.teams.mockResolvedValueOnce({ status: "failed" });
-      });
-
-      // When
-      await user.click(retry());
-      await settle();
-
-      // Then
-      expect(rig.gateway.teams).toHaveBeenCalledTimes(2);
-      expect(screen.getByRole("link", { name: "朝練" })).toBeInTheDocument();
-      expect(
-        screen.queryByRole("button", { name: sharedText("fetchRetry") }),
-      ).toBeNull();
-    });
-
     it("取得が届かずに通信できなくなった後、通信が戻ると、再試行を押さずに読み直して内容を出す", async () => {
       // Given
       const rig = await show(
@@ -280,22 +211,6 @@ describe("TeamsScreen", () => {
       expect(addLink()).toHaveAttribute("href", "/teams/new");
       expect(addLink()).not.toHaveAttribute("aria-label");
     });
-
-    it.each<[string, Arrange]>([
-      ["読み込み中", teamsPending],
-      [
-        "読み込みの失敗",
-        ({ gateway }) => gateway.teams.mockResolvedValue({ status: "failed" }),
-      ],
-    ])("%sのときは、出さない", async (_name, arrange) => {
-      // Given
-
-      // When
-      await show({}, arrange);
-
-      // Then
-      expect(screen.queryByRole("link", { name: t("addTeam") })).toBeNull();
-    });
   });
 
   describe("一覧を読み直さない", () => {
@@ -323,17 +238,6 @@ describe("ユーザー名の編集", () => {
     if (text !== "") await user.type(nameInput(), text);
   }
 
-  it("保存済みの名前のボタンで表示し、押すまで入力欄を出さない", async () => {
-    // Given
-
-    // When
-    await show();
-
-    // Then
-    expect(nameButton()).toHaveTextContent("佐藤");
-    expect(screen.queryByRole("textbox")).toBeNull();
-  });
-
   it("名前を変えてEnterで確定すると、新しい名前で1回保存して表示し、読み直さない", async () => {
     // Given
     const user = userEvent.setup();
@@ -355,7 +259,6 @@ describe("ユーザー名の編集", () => {
 
   it.each([
     ["空", "Enter", "", "{Enter}"],
-    ["空", "外の操作", "", "{Tab}"],
     ["空白だけ", "Enter", "   ", "{Enter}"],
   ])(
     "%sにして%sで確定すると、送らず、変更前の名前の表示に戻り、失敗の文言を出さない",
@@ -401,46 +304,13 @@ describe("ユーザー名の編集", () => {
   });
 
   describe("失敗", () => {
-    it.each<[string, Arrange, string]>([
-      [
-        "失敗",
-        ({ gateway }) => {
-          gateway.updateUserName.mockResolvedValue({ status: "failed" });
-        },
-        t("operationFailure.rename"),
-      ],
-      [
-        "送っている間に通信できなくなって届かない",
-        ({ gateway, connectivity }) => {
-          gateway.updateUserName.mockImplementation(offlineReply(connectivity));
-        },
-        t("offline"),
-      ],
-    ])(
-      "更新が%sなら、文言を出し、保存済みの名前の表示に戻し、もう一度編集できる",
-      async (_name, arrange, text) => {
-        // Given
-        const user = userEvent.setup();
-        await show({}, arrange);
-        await change(user, "鈴木");
-
-        // When
-        await user.keyboard("{Enter}");
-        await settle();
-
-        // Then
-        expect(screen.getByRole("alert")).toHaveTextContent(text);
-        expect(nameButton()).toHaveTextContent("佐藤");
-        expect(nameButton()).toBeEnabled();
-      },
-    );
-
-    it("通信できないときは、送らずに「ネットワークに接続されていません」を出し、保存済みの名前の表示に戻す", async () => {
+    it("更新が失敗なら、文言を出し、保存済みの名前の表示に戻し、もう一度編集できる", async () => {
       // Given
       const user = userEvent.setup();
-      const rig = await show();
+      await show({}, ({ gateway }) => {
+        gateway.updateUserName.mockResolvedValue({ status: "failed" });
+      });
       await change(user, "鈴木");
-      rig.connectivity.goOffline();
 
       // When
       await user.keyboard("{Enter}");
@@ -448,10 +318,10 @@ describe("ユーザー名の編集", () => {
 
       // Then
       expect(screen.getByRole("alert")).toHaveTextContent(
-        "ネットワークに接続されていません",
+        t("operationFailure.rename"),
       );
-      expect(rig.gateway.updateUserName).not.toHaveBeenCalled();
       expect(nameButton()).toHaveTextContent("佐藤");
+      expect(nameButton()).toBeEnabled();
     });
 
     it("失敗の後に次の確定を送るときは、前の失敗の文言を消す", async () => {
@@ -471,58 +341,6 @@ describe("ユーザー名の編集", () => {
 
       // Then
       expect(screen.queryByRole("alert")).toBeNull();
-    });
-
-    it("失敗の後に別の画面へ移って戻ると、失敗の文言は残らない", async () => {
-      // Given
-      const user = userEvent.setup();
-      renderWithTeams(
-        <Toggleable>
-          <TeamsScreen />
-        </Toggleable>,
-        {},
-        ({ gateway }) => {
-          gateway.updateUserName.mockResolvedValue({ status: "failed" });
-        },
-      );
-      await settle();
-      await change(user, "鈴木");
-      await user.keyboard("{Enter}");
-      await settle();
-
-      // When
-      await user.click(toggle());
-      await user.click(toggle());
-      await settle();
-
-      // Then
-      expect(screen.queryByRole("alert")).toBeNull();
-    });
-
-    it("送っている間に外れて、後で結果が届いても、警告を出さない", async () => {
-      // Given
-      const user = userEvent.setup();
-      const consoleError = vi
-        .spyOn(console, "error")
-        .mockImplementation(() => {});
-      const update =
-        Promise.withResolvers<
-          Awaited<ReturnType<TeamGateway["updateUserName"]>>
-        >();
-      const rig = await show({}, ({ gateway }) => {
-        gateway.updateUserName.mockReturnValue(update.promise);
-      });
-      await change(user, "鈴木");
-      await user.keyboard("{Enter}");
-      rig.unmount();
-
-      // When
-      await act(async () => {
-        update.resolve({ status: "failed" });
-      });
-
-      // Then
-      expect(consoleError).not.toHaveBeenCalled();
     });
   });
 

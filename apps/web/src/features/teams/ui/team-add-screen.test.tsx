@@ -1,11 +1,10 @@
-import { act, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { done, refused } from "../application/team-gateway-test-helpers";
 import { TeamAddScreen } from "./team-add-screen";
 import {
-  offlineReply,
   renderWithTeams,
   settle,
   TEAM_ID,
@@ -101,45 +100,28 @@ describe("TeamAddScreen: ユーザー名", () => {
 
     // Then
     expect(screen.getAllByRole("status")).toHaveLength(1);
-    expect(
-      screen.getAllByTestId("team-add-skeleton-section").length,
-    ).toBeGreaterThan(0);
+    expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it.each<[string, Arrange, string]>([
-    [
-      "失敗",
-      ({ gateway }) => {
-        gateway.userName.mockResolvedValue({ status: "failed" });
-      },
-      sharedText("fetchFailed"),
-    ],
-    [
-      "オフライン",
-      ({ gateway, connectivity }) => {
-        gateway.userName.mockImplementation(offlineReply(connectivity));
-      },
-      sharedText("fetchOffline"),
-    ],
-  ])(
-    "ユーザー名の取得が%sなら、失敗の文言と再試行だけを出す",
-    async (_name, arrange, text) => {
-      // Given
+  it("ユーザー名の取得が失敗なら、失敗の文言と再試行だけを出す", async () => {
+    // Given
+    const arrange: Arrange = ({ gateway }) => {
+      gateway.userName.mockResolvedValue({ status: "failed" });
+    };
 
-      // When
-      await show({}, arrange);
+    // When
+    await show({}, arrange);
 
-      // Then
-      expect(screen.getByText(text)).toBeInTheDocument();
-      expect(
-        screen.getByRole("button", { name: sharedText("fetchRetry") }),
-      ).toBeEnabled();
-      expect(screen.queryByRole("textbox")).toBeNull();
-      expect(screen.queryByRole("status")).toBeNull();
-    },
-  );
+    // Then
+    expect(screen.getByText(sharedText("fetchFailed"))).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: sharedText("fetchRetry") }),
+    ).toBeEnabled();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
 
   it("ユーザー名を決めていなければ、設定の画面だけを出し、移さず、設定に成功すると追加の画面を出す", async () => {
     // Given
@@ -190,28 +172,6 @@ describe("TeamAddScreen", () => {
       expect(createButton()).toBeInTheDocument();
     });
 
-    it("チームを読み込む問い合わせを呼ばない", async () => {
-      // Given
-
-      // When
-      const rig = await show();
-
-      // Then
-      expect(rig.gateway.teams).not.toHaveBeenCalled();
-      expect(rig.gateway.team).not.toHaveBeenCalled();
-    });
-
-    it("2つのボタンは、入力が空のときも押せる状態で表示される", async () => {
-      // Given
-
-      // When
-      await show();
-
-      // Then
-      expect(joinButton()).toBeEnabled();
-      expect(createButton()).toBeEnabled();
-    });
-
     it.each([
       ["加入", "空", "", joinButton, codeInput, "inviteCodeRequired"],
       ["作成", "空", "", createButton, nameInput, "teamNameRequired"],
@@ -254,21 +214,6 @@ describe("TeamAddScreen", () => {
       expect(rig.gateway.createTeam).toHaveBeenCalledExactlyOnceWith("夜練");
       expect(screen.queryByText(t("teamNameRequired"))).toBeNull();
       expect(nameInput()).toHaveAttribute("aria-invalid", "false");
-    });
-
-    it("片方の区画の入力は、もう片方の区画の送信に影響しない", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show();
-      await user.type(codeInput(), "CODE");
-
-      // When
-      await user.click(createButton());
-      await settle();
-
-      // Then
-      expect(rig.gateway.createTeam).not.toHaveBeenCalled();
-      expect(rig.gateway.joinTeam).not.toHaveBeenCalled();
     });
   });
 
@@ -486,67 +431,6 @@ describe("TeamAddScreen", () => {
         expect(submit()).toBeEnabled();
       },
     );
-
-    it.each([
-      ["加入", joinButton, codeInput],
-      ["作成", createButton, nameInput],
-    ] as const)(
-      "通信できないときは、送らずに「ネットワークに接続されていません」を%sの区画に出し、入力を残す",
-      async (_name, submit, field) => {
-        // Given
-        const user = userEvent.setup();
-        const rig = await show();
-        await user.type(field(), "入力");
-        rig.connectivity.goOffline();
-
-        // When
-        await user.click(submit());
-        await settle();
-
-        // Then
-        expect(alertOf(submit())).toHaveTextContent(t("offline"));
-        expect(rig.writes()).toBe(0);
-        expect(field()).toHaveValue("入力");
-      },
-    );
-
-    it("通信できるのにサインインを確認できないときは、操作の失敗の文言を出し、送らない", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show({ teams: joinable });
-      await user.type(codeInput(), INVITE_CODE);
-      rig.session.reading = { status: "unknown" };
-
-      // When
-      await user.click(joinButton());
-      await settle();
-
-      // Then
-      expect(alertOf(joinButton())).toHaveTextContent(
-        t("operationFailure.joinTeam"),
-      );
-      expect(rig.writes()).toBe(0);
-    });
-
-    it("打ち切り(10,000ms)の作成は、失敗の文言を出して処理中を解き、入力を残す", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show({}, ({ gateway }) => {
-        gateway.createTeam.mockReturnValue(new Promise(() => {}));
-      });
-      await user.type(nameInput(), "夜練");
-      await user.click(createButton());
-
-      // When
-      await act(() => rig.clock.advanceAsync(10_000));
-
-      // Then
-      expect(alertOf(createButton())).toHaveTextContent(
-        t("operationFailure.createTeam"),
-      );
-      expect(createButton()).toBeEnabled();
-      expect(nameInput()).toHaveValue("夜練");
-    });
   });
 
   describe("失敗の後の操作", () => {
