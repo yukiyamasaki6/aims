@@ -35,7 +35,7 @@ CREATE TABLE public.preset_distances (
     target_face_id uuid NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    is_marked boolean DEFAULT true NOT NULL,
+    is_marked boolean NOT NULL,
     position_key text NOT NULL COLLATE pg_catalog."C",
     CONSTRAINT preset_distances_arrows_per_end_max CHECK (arrows_per_end <= 12),
     CONSTRAINT preset_distances_arrows_per_end_positive CHECK (arrows_per_end >= 1),

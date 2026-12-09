@@ -301,9 +301,7 @@ CREATE FUNCTION public.distance_config_over_limit(p_distance numeric, p_total_en
     LANGUAGE sql IMMUTABLE
     SET search_path TO 'public'
     AS $$
-  select coalesce(p_distance > 100, false)
-    or coalesce(p_total_ends > 60, false)
-    or coalesce(p_arrows_per_end > 12, false);
+  select p_distance > 100 or p_total_ends > 60 or p_arrows_per_end > 12;
 $$;
 
 REVOKE EXECUTE ON FUNCTION public.distance_config_over_limit(p_distance numeric, p_total_ends numeric, p_arrows_per_end numeric) FROM PUBLIC, anon, authenticated;
@@ -1068,7 +1066,7 @@ declare
   v_results jsonb := '[]'::jsonb;
   v_uuid_re constant text := '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$';
 begin
-  -- 契約の検証。マス(end_number、shot_number)の無い要素と旧い形(shot_id)の要素は拒否する。
+  -- 契約の検証。マス(end_number、shot_number)の無い要素は拒否する。
   if p_shots is null or jsonb_typeof(p_shots) <> 'array' or jsonb_array_length(p_shots) > 100 then
     raise exception 'shot_record_list_invalid' using errcode = 'PT422';
   end if;
@@ -1223,7 +1221,7 @@ declare
   v_results jsonb := '[]'::jsonb;
   v_uuid_re constant text := '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$';
 begin
-  -- 契約の検証。マス(end_number、shot_number)の無い要素と旧い形(shot_id)の要素は拒否する。
+  -- 契約の検証。マス(end_number、shot_number)の無い要素は拒否する。
   if p_shots is null or jsonb_typeof(p_shots) <> 'array' or jsonb_array_length(p_shots) > 100 then
     raise exception 'shot_clear_list_invalid' using errcode = 'PT422';
   end if;

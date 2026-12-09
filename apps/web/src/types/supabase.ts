@@ -149,7 +149,7 @@ export type Database = {
           created_at?: string;
           distance?: number | null;
           id?: string;
-          is_marked?: boolean;
+          is_marked: boolean;
           position_key: string;
           preset_id: string;
           target_face_id: string;

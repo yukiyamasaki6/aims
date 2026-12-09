@@ -1,6 +1,6 @@
 begin;
 
-select plan(34);
+select plan(33);
 
 select results_eq(
   $$select count(*) from public.preset_rounds where owner_id is null$$,
@@ -98,8 +98,8 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub', '99999999-9999-9999-9999-999999999999', true);
 
 select throws_like(
-  $$insert into public.preset_distances (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
-    values ('22222222-2222-2222-2222-222222222222', '1', 70, 6, 6, 'a1000000-0000-0000-0000-000000000001')$$,
+  $$insert into public.preset_distances (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked)
+    values ('22222222-2222-2222-2222-222222222222', '1', 70, 6, 6, 'a1000000-0000-0000-0000-000000000001', true)$$,
   '%row-level security%',
   '他ユーザーは自分が所有しないプリセットに距離を追加できない'
 );
@@ -122,18 +122,12 @@ select is_empty(
 -- User A: 自分のプリセットに距離を追加でき、削除もできる（子テーブルは親のowner_idに従う）。
 select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', true);
 select lives_ok(
-  $$insert into public.preset_distances (id, preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
-    values ('33333333-3333-3333-3333-333333333333', '22222222-2222-2222-2222-222222222222', '1', 70, 6, 6, 'a1000000-0000-0000-0000-000000000001')$$,
+  $$insert into public.preset_distances (id, preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked)
+    values ('33333333-3333-3333-3333-333333333333', '22222222-2222-2222-2222-222222222222', '1', 70, 6, 6, 'a1000000-0000-0000-0000-000000000001', true)$$,
   '所有者は自分のプリセットに距離構成を追加できる'
 );
 
--- preset_distances.is_markedの既定値・制約を検証する。
-select results_eq(
-  $$select is_marked from public.preset_distances where id = '33333333-3333-3333-3333-333333333333'$$,
-  $$values (true)$$,
-  'preset_distances.is_markedを省略すると既定値はtrue'
-);
-
+-- preset_distances.is_markedの制約を検証する。
 select lives_ok(
   $$insert into public.preset_distances
       (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked)
@@ -157,9 +151,9 @@ select throws_ok(
 
 select throws_ok(
   $$insert into public.preset_distances
-      (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
+      (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked)
     values
-      ('22222222-2222-2222-2222-222222222222', '10', 0, 6, 6, 'a1000000-0000-0000-0000-000000000001')$$,
+      ('22222222-2222-2222-2222-222222222222', '10', 0, 6, 6, 'a1000000-0000-0000-0000-000000000001', true)$$,
   '23514',
   null,
   'preset_distances.distance=0はCHECK制約で拒否される'
@@ -167,9 +161,9 @@ select throws_ok(
 
 select throws_ok(
   $$insert into public.preset_distances
-      (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
+      (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked)
     values
-      ('22222222-2222-2222-2222-222222222222', '10', 70, 0, 6, 'a1000000-0000-0000-0000-000000000001')$$,
+      ('22222222-2222-2222-2222-222222222222', '10', 70, 0, 6, 'a1000000-0000-0000-0000-000000000001', true)$$,
   '23514',
   null,
   'preset_distances.total_ends=0はCHECK制約で拒否される'
@@ -177,9 +171,9 @@ select throws_ok(
 
 select throws_ok(
   $$insert into public.preset_distances
-      (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
+      (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked)
     values
-      ('22222222-2222-2222-2222-222222222222', '10', 70, 6, 0, 'a1000000-0000-0000-0000-000000000001')$$,
+      ('22222222-2222-2222-2222-222222222222', '10', 70, 6, 0, 'a1000000-0000-0000-0000-000000000001', true)$$,
   '23514',
   null,
   'preset_distances.arrows_per_end=0はCHECK制約で拒否される'
@@ -187,17 +181,17 @@ select throws_ok(
 
 select lives_ok(
   $$insert into public.preset_distances
-      (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
+      (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked)
     values
-      ('22222222-2222-2222-2222-222222222222', '10', 1, 1, 1, 'a1000000-0000-0000-0000-000000000001')$$,
+      ('22222222-2222-2222-2222-222222222222', '10', 1, 1, 1, 'a1000000-0000-0000-0000-000000000001', true)$$,
   'preset_distancesもdistance/total_ends/arrows_per_endが1（境界値）なら挿入できる'
 );
 
 select lives_ok(
   $$insert into public.preset_distances
-      (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
+      (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked)
     values
-      ('22222222-2222-2222-2222-222222222222', '10', 70, 6, 6, 'a1000000-0000-0000-0000-000000000001')$$,
+      ('22222222-2222-2222-2222-222222222222', '10', 70, 6, 6, 'a1000000-0000-0000-0000-000000000001', true)$$,
   '同一preset_id内でposition_keyが重複しても挿入できる'
 );
 
@@ -208,33 +202,33 @@ select lives_ok(
 
 select lives_ok(
   $$insert into public.preset_distances
-      (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
+      (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked)
     values
-      ('22222222-2222-2222-2222-222222222222', '20', 100, 6, 6, 'a1000000-0000-0000-0000-000000000001')$$,
+      ('22222222-2222-2222-2222-222222222222', '20', 100, 6, 6, 'a1000000-0000-0000-0000-000000000001', true)$$,
   'preset_distances.distance=100（上限ちょうど）なら挿入できる'
 );
 
 select lives_ok(
   $$insert into public.preset_distances
-      (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
+      (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked)
     values
-      ('22222222-2222-2222-2222-222222222222', '21', 70, 60, 6, 'a1000000-0000-0000-0000-000000000001')$$,
+      ('22222222-2222-2222-2222-222222222222', '21', 70, 60, 6, 'a1000000-0000-0000-0000-000000000001', true)$$,
   'preset_distances.total_ends=60（上限ちょうど）なら挿入できる'
 );
 
 select lives_ok(
   $$insert into public.preset_distances
-      (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
+      (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked)
     values
-      ('22222222-2222-2222-2222-222222222222', '22', 70, 6, 12, 'a1000000-0000-0000-0000-000000000001')$$,
+      ('22222222-2222-2222-2222-222222222222', '22', 70, 6, 12, 'a1000000-0000-0000-0000-000000000001', true)$$,
   'preset_distances.arrows_per_end=12（上限ちょうど）なら挿入できる'
 );
 
 select throws_ok(
   $$insert into public.preset_distances
-      (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
+      (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked)
     values
-      ('22222222-2222-2222-2222-222222222222', '30', 101, 6, 6, 'a1000000-0000-0000-0000-000000000001')$$,
+      ('22222222-2222-2222-2222-222222222222', '30', 101, 6, 6, 'a1000000-0000-0000-0000-000000000001', true)$$,
   '23514',
   null,
   'preset_distances.distance=101（上限超過）はCHECK制約で拒否される'
@@ -242,9 +236,9 @@ select throws_ok(
 
 select throws_ok(
   $$insert into public.preset_distances
-      (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
+      (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked)
     values
-      ('22222222-2222-2222-2222-222222222222', '30', 70, 61, 6, 'a1000000-0000-0000-0000-000000000001')$$,
+      ('22222222-2222-2222-2222-222222222222', '30', 70, 61, 6, 'a1000000-0000-0000-0000-000000000001', true)$$,
   '23514',
   null,
   'preset_distances.total_ends=61（上限超過）はCHECK制約で拒否される'
@@ -252,9 +246,9 @@ select throws_ok(
 
 select throws_ok(
   $$insert into public.preset_distances
-      (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
+      (preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked)
     values
-      ('22222222-2222-2222-2222-222222222222', '30', 70, 6, 13, 'a1000000-0000-0000-0000-000000000001')$$,
+      ('22222222-2222-2222-2222-222222222222', '30', 70, 6, 13, 'a1000000-0000-0000-0000-000000000001', true)$$,
   '23514',
   null,
   'preset_distances.arrows_per_end=13（上限超過）はCHECK制約で拒否される'

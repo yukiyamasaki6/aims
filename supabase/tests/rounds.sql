@@ -4,7 +4,7 @@
 
 begin;
 
-select plan(52);
+select plan(50);
 
 -- 既存の制約・権限テスト向けのfixture生成ヘルパー。プロダクションの
 -- create_roundはid/position_keyを必須とするため、簡潔なfixtureの入力を、
@@ -398,22 +398,6 @@ select is(
   public.distance_config_over_limit(100.5, 6, 6),
   true,
   '整数でない値も、上限を超えれば超過になる'
-);
-
-select is(
-  array[
-    public.distance_config_over_limit(null, 60, 12),
-    public.distance_config_over_limit(100, null, 12),
-    public.distance_config_over_limit(100, 60, null)
-  ],
-  array[false, false, false],
-  'NULLの項目は超過とせず、NULLでなく偽を返す'
-);
-
-select is(
-  public.distance_config_over_limit(null, null, null),
-  false,
-  '全ての項目がNULLなら超過ではない'
 );
 
 select is(
