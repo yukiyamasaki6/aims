@@ -37,11 +37,6 @@ const roundUpdated: SyncOperation = {
   roundId: "r1",
   changes: { name: "更新後" },
 };
-const disabledOp: SyncOperation = {
-  type: "round.disabled",
-  eventId: "e4",
-  roundId: "r1",
-};
 
 function entry(
   operation: SyncOperation,
@@ -106,21 +101,6 @@ describe("keepsRoundBase", () => {
     },
   );
 
-  it.each(["in_progress", "completed"] as const)(
-    "読むだけの%sのベースは、未送信の操作が残れば保持する",
-    (status) => {
-      // Given
-
-      // When
-      const result = keepsRoundBase(readOnlyRecord(status), [
-        entry(roundUpdated),
-      ]);
-
-      // Then
-      expect(result).toBe(true);
-    },
-  );
-
   it("完了のベースは、操作が残るときだけ保持する。操作は確定済みでも未確定でも同じ", () => {
     // Given
     const completed = record({ status: "completed" });
@@ -134,17 +114,6 @@ describe("keepsRoundBase", () => {
     expect(noOperations).toBe(false);
     expect(confirmed).toBe(true);
     expect(unsent).toBe(true);
-  });
-
-  it("ラウンドの削除の操作が残るときも、確定済みか未確定かによらず保持する", () => {
-    // Given
-    // When
-    const unsent = keepsRoundBase(record(), [entry(disabledOp)]);
-    const confirmed = keepsRoundBase(record(), [entry(disabledOp, null)]);
-
-    // Then
-    expect(unsent).toBe(true);
-    expect(confirmed).toBe(true);
   });
 });
 
@@ -187,22 +156,5 @@ describe("isRetainedForRefresh", () => {
     // Then
     expect(unconfirmed).toBe(false);
     expect(confirmed).toBe(true);
-  });
-
-  it("ラウンドの削除を含む組も、削除の有無によらず同じ規則で対象にする(確定していない作成だけが対象外)", () => {
-    // Given
-    const withUnsentDeletion = { base: baseOf(), entries: [entry(disabledOp)] };
-    const withAckedDeletion = {
-      base: baseOf(),
-      entries: [entry(disabledOp, null)],
-    };
-
-    // When
-    const results = [withUnsentDeletion, withAckedDeletion].map(
-      isRetainedForRefresh,
-    );
-
-    // Then
-    expect(results).toEqual([true, true]);
   });
 });

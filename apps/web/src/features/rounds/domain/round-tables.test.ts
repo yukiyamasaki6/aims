@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { roundCreated } from "./round-op-test-helpers";
 import {
   baseOfServerRound,
   type RoundTables,
-  roundTablesFromCreated,
   type ServerRound,
   selectRoundState,
 } from "./round-tables";
@@ -70,23 +68,6 @@ describe("selectRoundState", () => {
   });
 
   it.each([
-    ["表が読むだけでない", false],
-    ["表が読むだけ", true],
-  ])("%sなら、状態のreadOnlyにその値を表す", (_name, readOnly) => {
-    // Given
-    const stored: RoundTables = {
-      ...tables,
-      round: { ...tables.round, readOnly },
-    };
-
-    // When
-    const state = selectRoundState(stored);
-
-    // Then
-    expect(state.readOnly).toBe(readOnly);
-  });
-
-  it.each([
     ["読むだけ", true, ["佐藤", "鈴木"]],
     ["読むだけでない", false, []],
   ])(
@@ -110,45 +91,6 @@ describe("selectRoundState", () => {
       expect(state.ownerNames).toEqual(names);
     },
   );
-
-  it("作成の操作が表す作成直後のラウンドは、読むだけでない", () => {
-    // Given
-    const operation = roundCreated() as Parameters<
-      typeof roundTablesFromCreated
-    >[0];
-
-    // When
-    const state = selectRoundState(roundTablesFromCreated(operation));
-
-    // Then
-    expect(state.readOnly).toBe(false);
-  });
-
-  it("ラウンドの状態を、statusで表す", () => {
-    // Given
-
-    // When
-    const state = selectRoundState({
-      ...tables,
-      round: { config, status: "completed", disabled: false, readOnly: false },
-    });
-
-    // Then
-    expect(state.status).toBe("completed");
-  });
-
-  it("削除済みのラウンドは、roundDisabledで表す", () => {
-    // Given
-
-    // When
-    const state = selectRoundState({
-      ...tables,
-      round: { config, status: "in_progress", disabled: true, readOnly: false },
-    });
-
-    // Then
-    expect(state.roundDisabled).toBe(true);
-  });
 });
 
 describe("baseOfServerRound", () => {

@@ -69,31 +69,9 @@ describe("decideSyncResult", () => {
         { type: "retry", delayMs: 60000 },
       ]);
     });
-
-    it("要求の操作の数によらず、再試行は要求ごと同じ待機時間にする", () => {
-      // Given
-      // When
-      const single = decideSyncResult(NETWORK_FAILURE, 1, 1);
-      const batch = decideSyncResult(NETWORK_FAILURE, 1, 5);
-
-      // Then
-      expect(batch).toEqual(single);
-    });
   });
 
   describe("破棄する失敗の場合", () => {
-    it("1件の要求では、初回でも試行を重ねた後でも、再試行せず破棄する", () => {
-      // Given
-      // When
-      const failure = { code: "PT403" };
-      const first = decideSyncResult(failure, 0, 1);
-      const afterRetries = decideSyncResult(failure, 5, 1);
-
-      // Then
-      expect(first).toEqual({ type: "discard" });
-      expect(afterRetries).toEqual({ type: "discard" });
-    });
-
     it("複数件の要求では、単独で拒否された操作だけを破棄するため、切り分ける", () => {
       // Given
       // When

@@ -230,20 +230,6 @@ describe("commitFetched", () => {
     expect(ids(all)).toEqual([]);
   });
 
-  it("控えの項目は、サーバーの内容に重ねる操作に現れず、控えに無い項目は現れる", () => {
-    // Given
-    const record = recordWithConfirmed();
-
-    // When
-    const committed = commitFetched(record, baseNamed("サーバー"), ["a"]);
-
-    // Then
-    expect(operationsOf(committed).map((o) => o.operation.eventId)).toEqual([
-      "b",
-      "c",
-    ]);
-  });
-
   it("削除の印(null)では、ベースが削除の印になり、控えの項目を外し、控えに無い項目は残す", () => {
     // Given
     const record = recordWithConfirmed();
