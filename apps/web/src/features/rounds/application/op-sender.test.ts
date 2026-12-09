@@ -12,6 +12,7 @@ import type { SendOutcome } from "./op-sender";
 import { createSenderRig, flush } from "./op-sender-test-helpers";
 import {
   appliedOutcome,
+  appliedResult,
   createMemoryRoundStore,
 } from "./round-record-test-helpers";
 
@@ -86,7 +87,7 @@ describe("送信の順序", () => {
     await flush();
 
     // When
-    await respond(rig, 0, appliedOutcome(1));
+    await respond(rig, 0, appliedOutcome(rig.sent[0].operations));
 
     // Then
     expect(rig.hub.record(STREAM).items[0]).toMatchObject({
@@ -109,7 +110,7 @@ describe("送信の順序", () => {
     await rig.hub.append(STREAM, shot("d", 4));
     await flush();
     const whileWaiting = sentIds(rig);
-    await respond(rig, 0, appliedOutcome(1));
+    await respond(rig, 0, appliedOutcome(rig.sent[0].operations));
 
     // Then
     expect(whileWaiting).toEqual([["a"]]);
@@ -125,7 +126,7 @@ describe("送信の順序", () => {
     const beforeAck = sentIds(rig);
 
     // When
-    await respond(rig, 0, appliedOutcome(1));
+    await respond(rig, 0, appliedOutcome(rig.sent[0].operations));
 
     // Then
     expect(beforeAck).toEqual([["rec"]]);
@@ -141,7 +142,7 @@ describe("送信の順序", () => {
     const beforeResponse = sentIds(rig);
 
     // When
-    await respond(rig, 0, appliedOutcome(1));
+    await respond(rig, 0, appliedOutcome(rig.sent[0].operations));
 
     // Then
     expect(beforeResponse).toEqual([["a"]]);
@@ -166,7 +167,7 @@ describe("送信の順序", () => {
     const rig = await started();
     await rig.hub.append(STREAM, shot("a", 1));
     await flush();
-    await respond(rig, 0, appliedOutcome(1));
+    await respond(rig, 0, appliedOutcome(rig.sent[0].operations));
     rig.signIn.reading = { status: "unauthenticated" };
 
     // When
@@ -201,18 +202,9 @@ describe("送る候補", () => {
     // Given
     const rig = createSenderRig();
     await rig.hub.ready();
-    await rig.hub.append(STREAM, roundUpdated({ eventId: "confirmed" }));
-    rig.hub.applySendResults(
-      STREAM,
-      ["confirmed"],
-      [
-        {
-          applied: true,
-          appliedFields: null,
-          hasRejectedFields: false,
-        },
-      ],
-    );
+    const confirmed = roundUpdated({ eventId: "confirmed" });
+    await rig.hub.append(STREAM, confirmed);
+    rig.hub.applySendResults(STREAM, ["confirmed"], [appliedResult(confirmed)]);
     await rig.hub.append(STREAM, shotRecorded({ eventId: "shot" }));
 
     // When
@@ -313,7 +305,7 @@ describe("失敗の扱い", () => {
     // When
     await rig.clock.advanceAsync(1);
     const resent = sentIds(rig);
-    await respond(rig, 1, appliedOutcome(1));
+    await respond(rig, 1, appliedOutcome(rig.sent[1].operations));
 
     // Then
     expect(beforeDelay).toBe(1);
@@ -396,13 +388,13 @@ describe("失敗の扱い", () => {
     await rig.hub.append(STREAM, shot("b", 2));
     await rig.hub.append(STREAM, shot("c", 3));
     await rig.hub.append(STREAM, shot("d", 4));
-    await respond(rig, 0, appliedOutcome(1));
+    await respond(rig, 0, appliedOutcome(rig.sent[0].operations));
 
     // When
     await respond(rig, 1, rpcFailure("PT422"));
     await respond(rig, 2, rpcFailure("PT422"));
-    await respond(rig, 3, appliedOutcome(1));
-    await respond(rig, 4, appliedOutcome(1));
+    await respond(rig, 3, appliedOutcome(rig.sent[3].operations));
+    await respond(rig, 4, appliedOutcome(rig.sent[4].operations));
 
     // Then
     expect(sentIds(rig)).toEqual([
@@ -424,7 +416,7 @@ describe("失敗の扱い", () => {
 
     // When
     await respond(rig, 0, rpcFailure("PT403"));
-    await respond(rig, 1, appliedOutcome(1));
+    await respond(rig, 1, appliedOutcome(rig.sent[1].operations));
 
     // Then
     expect(itemIds(rig)).toEqual(["b"]);
@@ -583,7 +575,7 @@ describe("名前だけの更新の操作", () => {
     await flush();
 
     // When
-    await respond(rig, 0, appliedOutcome(1));
+    await respond(rig, 0, appliedOutcome(rig.sent[0].operations));
 
     // Then
     expect(sentIds(rig)).toEqual([["u1"], ["u2"]]);
@@ -602,7 +594,7 @@ describe("所有者の番号を外した書き戻しの後の送信", () => {
     // When
     rig.sender.start();
     await flush();
-    await respond(rig, 0, appliedOutcome(1));
+    await respond(rig, 0, appliedOutcome(rig.sent[0].operations));
 
     // Then
     expect(rig.hub.record(STREAM).base).toEqual(baseAfterWriteback());

@@ -15,11 +15,13 @@ import {
   baseAfterWriteback,
   baseBeforeWriteback,
 } from "../domain/round-writeback-test-helpers";
+import type { SyncOperation } from "../domain/sync-events";
 import { createIndexedDbOpLogStore } from "../infrastructure/indexeddb-op-log-store";
 import { createRoundBaseRefreshing } from "./round-base-refreshing";
 import type { FetchedRoundDetails, RoundFetching } from "./round-fetching";
 import { createRoundRecordHub } from "./round-record-hub";
 import {
+  appliedResult,
   createDeviceRoundHub,
   createTestRoundHub,
 } from "./round-record-test-helpers";
@@ -460,17 +462,14 @@ describe("サーバーの内容による置き換え", () => {
     base,
     userId: "user-1",
   });
-  const confirm = (hub: ReturnType<typeof openTab>["hub"], eventId: string) =>
+  const confirm = (
+    hub: ReturnType<typeof openTab>["hub"],
+    operation: SyncOperation,
+  ) =>
     hub.applySendResults(
       Stream,
-      [eventId],
-      [
-        {
-          applied: true,
-          appliedFields: null,
-          hasRejectedFields: false,
-        },
-      ],
+      [operation.eventId],
+      [appliedResult(operation)],
     );
 
   // 端末の写しと、確定済みの名前の変更と、未送信の日付の変更を持つ端末。
@@ -485,7 +484,7 @@ describe("サーバーの内容による置き換え", () => {
     );
     await tab.hub.append(Stream, confirmedName);
     await tab.hub.append(Stream, unsentDate);
-    confirm(tab.hub, "confirmed");
+    confirm(tab.hub, confirmedName);
     return tab;
   }
 
@@ -535,7 +534,7 @@ describe("サーバーの内容による置き換え", () => {
     await vi.waitFor(() =>
       expect(tab.fetching.fetchRoundDetails).toHaveBeenCalled(),
     );
-    confirm(tab.hub, "confirmed");
+    confirm(tab.hub, confirmedName);
     response.resolve({
       status: "ok",
       data: {
@@ -564,11 +563,11 @@ describe("サーバーの内容による置き換え", () => {
     const second = openTab(store);
     await second.hub.ready();
     await second.hub.append(Stream, confirmedName);
-    confirm(second.hub, "confirmed");
+    confirm(second.hub, confirmedName);
     // 別のタブの確定の印が、保存に書かれるまで待つ。
     await vi.waitFor(async () => {
       const entries = (await store.loadAll("user-1")).get(Stream)?.entries;
-      expect(entries?.[0].confirmedFields).toBeNull();
+      expect(entries?.[0].confirmedFields).toEqual(["name"]);
     });
     first.fetching.fetchRoundDetails.mockResolvedValue({
       status: "ok",

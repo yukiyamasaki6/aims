@@ -8,7 +8,7 @@ import type { SyncOperation } from "./sync-events";
 type RecordItem = {
   readonly eventId: string;
   readonly operation: SyncOperation;
-  // 確定の印。未確定ならundefined、全項目が効いたならnull、項目に分ける操作で一部だけ効いたなら効いた項目。
+  // 確定の印。未確定ならundefined。確定済みなら、項目に分ける更新は効いた項目、それ以外の操作はnull。
   readonly confirmedFields?: string[] | null;
 };
 

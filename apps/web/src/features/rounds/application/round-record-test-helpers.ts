@@ -121,14 +121,46 @@ export function createManualTransport() {
   return { transport, sent };
 }
 
-// 全ての操作が効いた応答。
-export function appliedOutcome(count: number): SendOutcome {
+// 操作が全項目で効いたときにサーバーが返す、効いた項目。
+// 項目に分ける更新(update_round・update_distance)は送った差分のRPCのキー名を返し、それ以外の操作はnullを返す。
+function appliedFieldsOf(operation: SyncOperation): string[] | null {
+  if (operation.type === "round.updated") {
+    const { changes } = operation;
+    return Object.entries({
+      name: changes.name,
+      date: changes.roundDate,
+      format: changes.format,
+      bow_type: changes.bowType,
+      status: changes.status,
+    })
+      .filter(([, value]) => value !== undefined)
+      .map(([key]) => key);
+  }
+  if (operation.type === "distance.updated") {
+    const { changes } = operation;
+    return Object.entries({
+      distance: changes.distance,
+      is_marked: changes.isMarked,
+      config: changes.config,
+    })
+      .filter(([, value]) => value !== undefined)
+      .map(([key]) => key);
+  }
+  return null;
+}
+
+// 操作が全項目で効いた判定結果。
+export function appliedResult(operation: SyncOperation) {
   return {
-    ok: true,
-    results: Array.from({ length: count }, () => ({
-      applied: true,
-      appliedFields: null,
-      hasRejectedFields: false,
-    })),
+    applied: true,
+    appliedFields: appliedFieldsOf(operation),
+    hasRejectedFields: false,
   };
+}
+
+// 送った全ての操作が効いた応答。
+export function appliedOutcome(
+  operations: readonly SyncOperation[],
+): SendOutcome {
+  return { ok: true, results: operations.map(appliedResult) };
 }

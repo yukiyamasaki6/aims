@@ -390,10 +390,15 @@ const APPLIED = {
   reason: null,
 };
 
-// RPCの成功は、判定結果を返す。マスの操作は、渡した件数分の配列を返す。
-function rpcSucceeds(_name: string, args?: { p_shots?: unknown[] }) {
+// RPCの成功は、判定結果を返す。マスの操作は、渡した件数分の配列を返す。項目に分ける更新は、送った差分の項目を効いた項目として返す。
+function rpcSucceeds(
+  _name: string,
+  args?: { p_shots?: unknown[]; p_changes?: Record<string, unknown> },
+) {
   let data: unknown = APPLIED;
   if (args?.p_shots) data = args.p_shots.map(() => APPLIED);
+  if (args?.p_changes)
+    data = { ...APPLIED, applied_fields: Object.keys(args.p_changes) };
   return Promise.resolve({ data, error: null });
 }
 

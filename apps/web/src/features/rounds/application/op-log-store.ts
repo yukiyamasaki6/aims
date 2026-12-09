@@ -14,7 +14,7 @@ export type OpLogEntry = {
   roundId: string;
   userId: string | null;
   // 確定の印。送信の成功（重複の再送を含む）のたびに書き、後のackは前の値を上書きする。
-  // 未定義は未確定、nullは全項目が効いた確定、項目の並びはその項目(RPCのキー名)だけが効いた確定。
+  // 未定義は未確定。確定済みなら、項目に分ける更新は効いた項目(RPCのキー名)、それ以外の操作はnull。
   confirmedFields?: string[] | null;
   operation: SyncOperation;
 };

@@ -12,7 +12,7 @@ import type { DistanceChanges, SyncOperation } from "./sync-events";
 type Op<T extends SyncOperation["type"]> = Extract<SyncOperation, { type: T }>;
 
 // 操作と、サーバーが確定した効いた項目。
-// confirmedFieldsは、未確定ならundefined、確定済みで全項目が効いたならnull、一部だけ効いたなら効いた項目(RPCのキー名)。
+// confirmedFieldsは、未確定ならundefined。確定済みなら、項目に分ける更新(update_round・update_distance)はサーバーが効かせた項目(RPCのキー名)、それ以外の操作はnull。
 export type AppliedOperation = {
   operation: SyncOperation;
   confirmedFields: string[] | null | undefined;
@@ -26,7 +26,6 @@ function appliedFields(
   confirmedFields: Confirmed,
   keys: string[],
 ): Set<string> {
-  if (confirmedFields === null) return new Set(keys);
   return new Set(keys.filter((key) => confirmedFields?.includes(key)));
 }
 

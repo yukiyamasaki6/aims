@@ -157,20 +157,6 @@ describe("update_round(round.updated)", () => {
       });
     });
 
-    it("nullは、差分の全項目が効いたことを表す", () => {
-      // Given
-      // When
-      const next = applyConfirmed(base, op, null);
-
-      // Then
-      expect(next.round.config).toEqual({
-        name: "N",
-        roundDate: "2026-10-01",
-        format: "outdoor",
-        bowType: "compound",
-      });
-    });
-
     it("空は、何も効いていない。差分に無い項目が効いたと返っても反映しない", () => {
       // Given
       // When
@@ -242,13 +228,11 @@ describe("round.updatedのstatus", () => {
     // When
     const op = round({ name: "N", status: "completed" });
     const withStatus = applyConfirmed(base, op, ["status"]);
-    const allFields = applyConfirmed(base, op, null);
     const withoutStatus = applyConfirmed(base, op, ["name"]);
     const noFields = applyConfirmed(base, op, []);
 
     // Then
     expect(withStatus.round.status).toBe("completed");
-    expect(allFields.round.status).toBe("completed");
     expect(withoutStatus.round.status).toBe("in_progress");
     expect(noFields.round.status).toBe("in_progress");
   });
@@ -592,19 +576,14 @@ describe("update_distance(distance.updated)", () => {
       });
     });
 
-    it("nullは差分の全項目が効いたことを表し、空は何も効いていない", () => {
+    it("空は、何も効いていない", () => {
       // Given
       const op = update({ distance: 50, config: cfg });
 
       // When
-      const all = applyConfirmed(base, op, null);
       const none = applyConfirmed(base, op, []);
 
       // Then
-      expect(all.distances[0]).toMatchObject({
-        distance: 50,
-        total_ends: 12,
-      });
       expect(none.distances[0]).toEqual(base.distances[0]);
     });
 
