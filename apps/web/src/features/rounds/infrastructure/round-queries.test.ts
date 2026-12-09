@@ -464,17 +464,13 @@ describe("roundDetails", () => {
     expect(sent.flat()).toEqual(all);
   });
 
-  it("複数の取得の行を1つにまとめ、同じIDは先の行を使う", async () => {
+  it("複数の取得の行を1つにまとめる", async () => {
     // Given
-    const dup = uuidAt(51);
     const database = makeDatabase({
       rounds: (index) =>
         index === 0
-          ? ok([
-              { ...round, id: uuidAt(1), status: "in_progress" },
-              { ...round, id: dup, name: "先の行" },
-            ])
-          : ok([{ ...round, id: dup, name: "後の行" }]),
+          ? ok([{ ...round, id: uuidAt(1), status: "in_progress" }])
+          : ok([{ ...round, id: uuidAt(51) }]),
       target_faces: ok([]),
     });
 
@@ -482,9 +478,9 @@ describe("roundDetails", () => {
     const response = await database.createQueries().roundDetails(uuids(51));
 
     // Then
-    expect(dataOf(response)?.rounds.map((r) => [r.id, r.name])).toEqual([
-      [uuidAt(1), round.name],
-      [dup, "先の行"],
+    expect(dataOf(response)?.rounds.map((r) => r.id)).toEqual([
+      uuidAt(1),
+      uuidAt(51),
     ]);
   });
 

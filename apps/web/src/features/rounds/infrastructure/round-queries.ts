@@ -14,7 +14,6 @@ import type {
   HistoryInput,
 } from "../domain/history-view-state";
 import type { PresetRecord } from "../domain/preset";
-import { firstById } from "../domain/round-base";
 import type {
   RoundExportDistance,
   RoundExportPage,
@@ -274,7 +273,7 @@ export function createRoundQueries(
       return {
         status: "ok",
         data: {
-          rounds: firstById(rows),
+          rounds: rows,
           targetFaces: toTargetFaces(faces.data),
         },
       };

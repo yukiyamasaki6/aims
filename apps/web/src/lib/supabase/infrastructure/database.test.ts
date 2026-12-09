@@ -50,7 +50,6 @@ describe("select", () => {
         { op: "eq", column: "id", value: "r-1" },
         { op: "neq", column: "status", value: "in_progress" },
         { op: "is", column: "disabled_at", value: null },
-        { op: "in", column: "id", values: ["a", "b"] },
         { op: "or", expression: "a.eq.1,b.eq.2" },
       ],
       orders: [
@@ -66,7 +65,6 @@ describe("select", () => {
       ["eq", ["id", "r-1"]],
       ["neq", ["status", "in_progress"]],
       ["is", ["disabled_at", null]],
-      ["in", ["id", ["a", "b"]]],
       ["or", ["a.eq.1,b.eq.2"]],
       ["order", ["position_key", { referencedTable: "distances" }]],
       ["order", ["id"]],
@@ -127,77 +125,6 @@ describe("select", () => {
 
     // Then
     expect(calls.at(-1)).toEqual(["retry", [false]]);
-  });
-
-  it("並びの向きを渡すと、パッケージのorderにascendingが渡る", async () => {
-    // Given
-    const { client, calls } = fakeClient(ok);
-    const database = createSupabaseDatabase(() => client);
-
-    // When
-    await database.select({
-      table: "rounds",
-      columns: "id",
-      orders: [
-        { column: "date", ascending: false },
-        { column: "id", ascending: true },
-      ],
-    });
-
-    // Then
-    const orders = calls.filter(([method]) => method === "order");
-    expect(orders).toEqual([
-      ["order", ["date", { ascending: false }]],
-      ["order", ["id", { ascending: true }]],
-    ]);
-  });
-
-  it("参照する表の並びでは、referencedTableとascendingが一緒に渡る", async () => {
-    // Given
-    const { client, calls } = fakeClient(ok);
-    const database = createSupabaseDatabase(() => client);
-
-    // When
-    await database.select({
-      table: "rounds",
-      columns: "id",
-      orders: [
-        {
-          column: "position_key",
-          referencedTable: "distances",
-          ascending: false,
-        },
-      ],
-    });
-
-    // Then
-    expect(calls).toContainEqual([
-      "order",
-      ["position_key", { referencedTable: "distances", ascending: false }],
-    ]);
-  });
-
-  it("向きを省略すると、ascendingを渡さない呼び方のままである", async () => {
-    // Given
-    const { client, calls } = fakeClient(ok);
-    const database = createSupabaseDatabase(() => client);
-
-    // When
-    await database.select({
-      table: "rounds",
-      columns: "id",
-      orders: [
-        { column: "id" },
-        { column: "position_key", referencedTable: "distances" },
-      ],
-    });
-
-    // Then
-    const orders = calls.filter(([method]) => method === "order");
-    expect(orders).toEqual([
-      ["order", ["id"]],
-      ["order", ["position_key", { referencedTable: "distances" }]],
-    ]);
   });
 
   it("1行を返す指定では、並びの後に最大1行の指定を付けてから再試行なしを指定する", async () => {
@@ -313,7 +240,6 @@ describe("selectRpc", () => {
         filters: [
           { op: "is", column: "disabled_at", value: null },
           { op: "neq", column: "status", value: "in_progress" },
-          { op: "in", column: "id", values: ["a", "b"] },
           { op: "or", expression: "a.eq.1,b.eq.2" },
           {
             op: "eq",
@@ -324,7 +250,7 @@ describe("selectRpc", () => {
         ],
         orders: [
           { column: "position_key", referencedTable: "distances" },
-          { column: "id", ascending: false },
+          { column: "id" },
         ],
       },
     );
@@ -335,11 +261,10 @@ describe("selectRpc", () => {
       ["select", ["id, name"]],
       ["is", ["disabled_at", null]],
       ["neq", ["status", "in_progress"]],
-      ["in", ["id", ["a", "b"]]],
       ["or", ["a.eq.1,b.eq.2"]],
       ["eq", ["round_owners.user_id", "user-1"]],
       ["order", ["position_key", { referencedTable: "distances" }]],
-      ["order", ["id", { ascending: false }]],
+      ["order", ["id"]],
       ["retry", [false]],
     ]);
     expect(response).toEqual(ok);

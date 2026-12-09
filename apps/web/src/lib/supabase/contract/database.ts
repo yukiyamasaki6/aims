@@ -25,7 +25,6 @@ type DbColumnFilter<C extends string> =
       column: C;
       value: string | number | boolean | null;
     }
-  | { op: "in"; column: C; values: readonly string[] }
   | { op: "or"; expression: string };
 
 type DbFilter<S extends DbSchema, T extends TableOf<S>> = DbColumnFilter<
@@ -42,14 +41,13 @@ type DbReferencedFilter<S extends DbSchema> = {
   };
 }[TableOf<S>];
 
-// ascendingの既定は昇順。
+// 並びは昇順。
 type DbColumnOrder<S extends DbSchema, C extends string> =
-  | { column: C; ascending?: boolean }
+  | { column: C }
   | {
       [R in TableOf<S>]: {
         column: ColumnOf<S, R>;
         referencedTable: R;
-        ascending?: boolean;
       };
     }[TableOf<S>];
 

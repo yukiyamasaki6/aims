@@ -11,15 +11,11 @@ type FilterBuilder<B> = {
   eq(column: string, value: unknown): B;
   neq(column: string, value: unknown): B;
   is(column: string, value: unknown): B;
-  in(column: string, values: readonly string[]): B;
   or(expression: string): B;
 };
 
 interface QueryBuilder extends FilterBuilder<QueryBuilder> {
-  order(
-    column: string,
-    options?: { referencedTable?: string; ascending?: boolean },
-  ): QueryBuilder;
+  order(column: string, options?: { referencedTable: string }): QueryBuilder;
   maybeSingle(): QueryBuilder;
   retry(enabled: boolean): PromiseLike<DbResponse>;
 }
@@ -51,7 +47,6 @@ type LooseFilter =
       referencedTable?: string;
       value: string | number | boolean | null;
     }
-  | { op: "in"; column: string; values: readonly string[] }
   | { op: "or"; expression: string };
 
 type LooseSelect = {
@@ -61,7 +56,6 @@ type LooseSelect = {
   orders?: readonly {
     column: string;
     referencedTable?: string;
-    ascending?: boolean;
   }[];
   single?: "maybe";
   retry?: boolean;
@@ -85,8 +79,6 @@ function applyFilter<B extends FilterBuilder<B>>(
       return builder.neq(columnOf(filter), filter.value);
     case "is":
       return builder.is(columnOf(filter), filter.value);
-    case "in":
-      return builder.in(filter.column, filter.values);
     case "or":
       return builder.or(filter.expression);
   }
@@ -94,16 +86,10 @@ function applyFilter<B extends FilterBuilder<B>>(
 
 type LooseOrder = NonNullable<LooseSelect["orders"]>[number];
 
-// 値のある選択肢だけを渡す(無ければ列だけで呼ぶ)。
+// 埋め込んだ表の並びだけ、表の名前を渡す。
 function applyOrder(builder: QueryBuilder, order: LooseOrder): QueryBuilder {
-  const options = {
-    ...(order.referencedTable
-      ? { referencedTable: order.referencedTable }
-      : {}),
-    ...(order.ascending === undefined ? {} : { ascending: order.ascending }),
-  };
-  return Object.keys(options).length > 0
-    ? builder.order(order.column, options)
+  return order.referencedTable
+    ? builder.order(order.column, { referencedTable: order.referencedTable })
     : builder.order(order.column);
 }
 
