@@ -39,30 +39,21 @@ export function RoundLeaveDialog({
 
 // ホームと点数一覧が共有する、カードからラウンドを抜ける確認。抜けたら確認を閉じ、`onLeft`を呼ぶ。
 export function useRoundCardLeave(onLeft: (roundId: string) => void) {
-  // 確認の対象。開くたびに`opened`を進め、確認の中身を作り直す。閉じた後も、閉じる表示のために残す。
-  const [target, setTarget] = useState<{
-    roundId: string;
-    open: boolean;
-    opened: number;
-  } | null>(null);
-  const setOpen = (open: boolean) =>
-    setTarget((prev) => prev && { ...prev, open });
+  // 確認の対象。閉じると無くし、開くたびに確認の中身を作り直す。
+  const [roundId, setRoundId] = useState<string | null>(null);
   return {
-    requestLeave: ({ id }: { id: string }) =>
-      setTarget((prev) => ({
-        roundId: id,
-        open: true,
-        opened: (prev?.opened ?? 0) + 1,
-      })),
-    dialog: target && (
+    requestLeave: ({ id }: { id: string }) => setRoundId(id),
+    dialog: roundId && (
       <RoundLeaveDialog
-        key={target.opened}
-        roundId={target.roundId}
-        open={target.open}
-        onOpenChange={setOpen}
+        key={roundId}
+        roundId={roundId}
+        open
+        onOpenChange={(open) => {
+          if (!open) setRoundId(null);
+        }}
         onLeft={() => {
-          setOpen(false);
-          onLeft(target.roundId);
+          setRoundId(null);
+          onLeft(roundId);
         }}
       />
     ),
