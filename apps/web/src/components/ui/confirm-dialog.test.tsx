@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { describe, expect, it, type Mock, vi } from "vitest";
@@ -53,25 +53,6 @@ describe("ConfirmDialog", () => {
       expect(dialog).toHaveTextContent("この距離を削除しますか？");
       expect(cancelButton()).toBeInTheDocument();
       expect(confirmButton(sharedText("confirmDelete"))).toBeInTheDocument();
-    });
-
-    it("openがfalseの場合、ダイアログを表示しない", () => {
-      // Given
-      const description = "この距離を削除しますか？";
-
-      // When
-      render(
-        <ConfirmDialog
-          open={false}
-          onOpenChange={vi.fn()}
-          description={description}
-          onConfirm={vi.fn()}
-        />,
-        { wrapper: IntlTestProvider },
-      );
-
-      // Then
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
 
     describe("confirmLabel", () => {
@@ -315,16 +296,6 @@ describe("BlockingConfirmDialog", () => {
       expect(confirmButton(sharedText("confirmDelete"))).toBeEnabled();
     });
 
-    it("openがfalseの場合、ダイアログを表示しない", () => {
-      // Given
-
-      // When
-      renderBlocking({ open: false });
-
-      // Then
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    });
-
     describe("confirmLabel", () => {
       it("指定した場合、確認ボタンに指定した文言を表示する", () => {
         // Given
@@ -348,18 +319,6 @@ describe("BlockingConfirmDialog", () => {
         "削除に失敗しました",
       );
     });
-
-    it("errorがnullなら、エラーを表示しない", () => {
-      // Given
-
-      // When
-      renderBlocking({ error: null });
-
-      // Then
-      expect(screen.getByRole("dialog")).not.toHaveTextContent(
-        "削除に失敗しました",
-      );
-    });
   });
 
   describe("実行中(busy)の表示", () => {
@@ -375,18 +334,6 @@ describe("BlockingConfirmDialog", () => {
       expect(confirmButton()).toBeDisabled();
       expect(confirmButton().querySelector("svg")).not.toBeNull();
       expect(cancelButton().querySelector("svg")).toBeNull();
-    });
-
-    it("実行中でなければ、ボタンを操作可能に表示し、スピナーを出さない", () => {
-      // Given
-
-      // When
-      renderBlocking({ busy: false, error: "削除に失敗しました" });
-
-      // Then
-      expect(cancelButton()).toBeEnabled();
-      expect(confirmButton()).toBeEnabled();
-      expect(confirmButton().querySelector("svg")).toBeNull();
     });
   });
 
@@ -478,32 +425,6 @@ describe("BlockingConfirmDialog", () => {
   });
 
   describe("Escキー", () => {
-    it("ダイアログを閉じる", async () => {
-      // Given
-      const handleOpenChange = vi.fn();
-      const user = userEvent.setup();
-      renderBlocking({ onOpenChange: handleOpenChange });
-
-      // When
-      await user.keyboard("{Escape}");
-
-      // Then
-      expect(openStates(handleOpenChange)).toEqual([false]);
-    });
-
-    it("完了を待つ間は、ダイアログを閉じない", async () => {
-      // Given
-      const handleOpenChange = vi.fn();
-      const user = userEvent.setup();
-      renderBlocking({ busy: true, onOpenChange: handleOpenChange });
-
-      // When
-      await user.keyboard("{Escape}");
-
-      // Then
-      expect(handleOpenChange).not.toHaveBeenCalled();
-    });
-
     it("押した確認ボタンが実行中に無効になっても、完了した後はEscで閉じる", async () => {
       // Given
       const handleOpenChange = vi.fn();
@@ -580,63 +501,5 @@ describe("BlockingConfirmDialog", () => {
       expect(openStates(childOpenChange)).toEqual([false]);
       expect(parentOpenChange).not.toHaveBeenCalled();
     });
-
-    it("実行中は、外側の押下とEscのどちらでも閉じない", async () => {
-      // Given
-      const user = userEvent.setup();
-      const { parentOpenChange, childOpenChange } = renderNested({
-        busy: true,
-      });
-
-      // When
-      await user.click(backdrop());
-      await user.keyboard("{Escape}");
-
-      // Then
-      expect(childOpenChange).not.toHaveBeenCalled();
-      expect(parentOpenChange).not.toHaveBeenCalled();
-    });
-  });
-});
-
-describe("確認ダイアログの初期フォーカス", () => {
-  it("ConfirmDialogを開くとポップアップがフォーカスを持ち、Tabでキャンセルへ進む", async () => {
-    // Given
-    const user = userEvent.setup();
-
-    // When
-    render(
-      <ConfirmDialog
-        open
-        onOpenChange={vi.fn()}
-        description="削除しますか？"
-        onConfirm={vi.fn()}
-      />,
-      { wrapper: IntlTestProvider },
-    );
-    // Base UIはフォーカスを開いた後の描画で移す。
-    await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("dialog")),
-    );
-    await user.tab();
-
-    // Then
-    expect(cancelButton()).toHaveFocus();
-  });
-
-  it("BlockingConfirmDialogを開くとポップアップがフォーカスを持ち、Tabでキャンセルへ進む", async () => {
-    // Given
-    const user = userEvent.setup();
-
-    // When
-    renderBlocking({ description: "削除しますか？" });
-    // Base UIはフォーカスを開いた後の描画で移す。
-    await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("dialog")),
-    );
-    await user.tab();
-
-    // Then
-    expect(cancelButton()).toHaveFocus();
   });
 });

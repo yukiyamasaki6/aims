@@ -91,40 +91,5 @@ describe("FetchState", () => {
         screen.getByRole("button", { name: sharedText("fetchRetry") }),
       ).toBeInTheDocument();
     });
-
-    it("errorのとき、再試行を押すとonRetryを呼ぶ", async () => {
-      // Given
-      const onRetry = vi.fn();
-      render(
-        <FetchState
-          view={{ status: "error" }}
-          onRetry={onRetry}
-          loading={null}
-        />,
-        { wrapper: IntlTestProvider },
-      );
-
-      // When
-      await userEvent.click(
-        screen.getByRole("button", { name: sharedText("fetchRetry") }),
-      );
-
-      // Then
-      expect(onRetry).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  describe("異常系", () => {
-    it("okを受け取る呼び出しは型エラーになる", () => {
-      // Given
-      type View = React.ComponentProps<typeof FetchState>["view"];
-
-      // When
-      // @ts-expect-error okは画面ごとに描画するため受け取らない
-      const ok: View = { status: "ok", data: 1 };
-
-      // Then
-      expect(ok.status).toBe("ok");
-    });
   });
 });

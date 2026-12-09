@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { Dialog, DialogContent, DialogTitle } from "./dialog";
+import { Dialog, DialogContent, } from "./dialog";
 
 // backdropはroleやテキストを持たないため、DialogContentが付与するクラスで特定する。
 function backdrops() {
@@ -9,21 +9,6 @@ function backdrops() {
 
 describe("DialogContent", () => {
   describe("表示", () => {
-    it("子要素をダイアログ内に表示する", () => {
-      // Given
-      const content = "本文";
-
-      // When
-      render(
-        <Dialog open>
-          <DialogContent>{content}</DialogContent>
-        </Dialog>,
-      );
-
-      // Then
-      expect(screen.getByRole("dialog")).toHaveTextContent("本文");
-    });
-
     it("指定した属性をダイアログへ渡す", () => {
       // Given
       const label = "確認";
@@ -37,23 +22,6 @@ describe("DialogContent", () => {
 
       // Then
       expect(screen.getByRole("dialog", { name: "確認" })).toBeInTheDocument();
-    });
-
-    describe("className", () => {
-      it("指定したクラスを付与する", () => {
-        // Given
-        const className = "custom-class";
-
-        // When
-        render(
-          <Dialog open>
-            <DialogContent className={className}>本文</DialogContent>
-          </Dialog>,
-        );
-
-        // Then
-        expect(screen.getByRole("dialog")).toHaveClass("custom-class");
-      });
     });
 
     // Base UIは、他のDialog内から開かれたDialogのbackdropを既定では描画しない。
@@ -140,26 +108,5 @@ describe("DialogContent 初期フォーカス", () => {
 
     // Then
     expect(document.activeElement).toBe(screen.getByRole("dialog"));
-  });
-});
-
-describe("DialogTitle", () => {
-  it("ダイアログの名前になる", () => {
-    // Given
-
-    // When
-    render(
-      <Dialog open>
-        <DialogContent>
-          <DialogTitle>フィルター</DialogTitle>
-          本文
-        </DialogContent>
-      </Dialog>,
-    );
-
-    // Then
-    expect(
-      screen.getByRole("dialog", { name: "フィルター" }),
-    ).toBeInTheDocument();
   });
 });

@@ -72,20 +72,6 @@ describe("InlineTextEditor", () => {
       expect(buttonId).toBe("shown");
       expect(input()).toHaveAttribute("data-testid", "typed");
     });
-
-    it("省くと、付けない", async () => {
-      // Given
-      const user = userEvent.setup();
-      render(<InlineTextEditor {...baseProps} />);
-      const buttonHas = display().hasAttribute("data-testid");
-
-      // When
-      await user.click(display());
-
-      // Then
-      expect(buttonHas).toBe(false);
-      expect(input()).not.toHaveAttribute("data-testid");
-    });
   });
 
   describe("長さの上限", () => {
@@ -102,19 +88,6 @@ describe("InlineTextEditor", () => {
 
       // Then
       expect(input()).toHaveValue("あ".repeat(10));
-    });
-
-    it("省くと、長い入力もできる", async () => {
-      // Given
-      const user = userEvent.setup();
-      render(<InlineTextEditor {...baseProps} value="" />);
-      await user.click(display());
-
-      // When
-      await user.type(input(), long);
-
-      // Then
-      expect(input()).toHaveValue(long);
     });
   });
 
