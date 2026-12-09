@@ -9,9 +9,9 @@ import { signInAsTestUser } from "./rounds";
 // ページが同じ宛先へ送ったコードの送信間隔を待たないよう、メールを送らず、
 // そのテストの記憶済みのセッションのアクセストークンだけを使う。
 // 更新しないクライアントにし、ブラウザと同じリフレッシュトークンを回さない。
-export async function openOtherDevice(email: string, password: string) {
+export async function openOtherDevice(email: string) {
   const stored = testUserSession(email);
-  if (!stored) return signInAsTestUser(email, password);
+  if (!stored) return signInAsTestUser(email);
   const supabase = createClient(url(), anonKey(), {
     auth: { autoRefreshToken: false, persistSession: false },
   });

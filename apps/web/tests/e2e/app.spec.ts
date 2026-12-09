@@ -37,7 +37,7 @@ test("ラウンドの開始画面でレフトパネルのチームの項目を�
   await expect(
     page.getByRole("heading", { level: 1, name: teamsText("title") }),
   ).toBeVisible();
-  // 共有の利用者はユーザー名を決めていないため、「未設定」の編集ボタンが表示され、設定の入力は表示されない。
+  // ケースの利用者はユーザー名を決めていないため、「未設定」の編集ボタンが表示され、設定の入力は表示されない。
   await expect(
     page.getByRole("button", { name: teamsText("userNameEdit") }),
   ).toHaveText(teamsText("userNamePlaceholder"));

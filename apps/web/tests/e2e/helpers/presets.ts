@@ -7,7 +7,6 @@ const DEFAULT_TARGET_FACE_ID = "a1000000-0000-0000-0000-000000000001"; // アウ
 // サインインしてsave_round_as_preset RPCを直接呼ぶ。
 export async function createPreset(input: {
   email: string;
-  password: string;
   name: string;
   format?: string;
   bowType?: string;
@@ -19,7 +18,7 @@ export async function createPreset(input: {
     isMarked?: boolean;
   }[];
 }): Promise<string> {
-  const { supabase } = await signInAsTestUser(input.email, input.password);
+  const { supabase } = await signInAsTestUser(input.email);
 
   const { data: presetId, error } = await supabase.rpc("save_round_as_preset", {
     p_name: input.name,

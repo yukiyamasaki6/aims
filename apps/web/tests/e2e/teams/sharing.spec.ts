@@ -98,7 +98,7 @@ test("仲間のラウンドがあっても、非公開スキーマの仲間の�
 }) => {
   const { viewer, mate } = await prepareTeammates(page);
   await addScoredRound(mate, "相手の完了", true);
-  const { supabase } = await signInAsTestUser(viewer.email, viewer.password);
+  const { supabase } = await signInAsTestUser(viewer.email);
   const { data } = await supabase.auth.getSession();
 
   const response = await fetch(

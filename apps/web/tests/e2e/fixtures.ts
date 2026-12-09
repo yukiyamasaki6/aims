@@ -68,7 +68,7 @@ export const test = base.extend<{
       await prepareConfirmedUserSession(
         context,
         baseURL,
-        { email, password: "unused" },
+        { email },
         { clearStorage: true },
       );
       await use(undefined);

@@ -4,7 +4,6 @@ import { expect, test } from "../fixtures";
 import {
   getSharedEmail,
   SHARED_AUTH_STATE_PATH,
-  SHARED_PASSWORD,
   waitForHydration,
 } from "../helpers/auth";
 import { createPreset } from "../helpers/presets";
@@ -40,7 +39,6 @@ async function openRound(
 ) {
   const roundId = await createRound({
     email: getSharedEmail(),
-    password: SHARED_PASSWORD,
     name: input.name ?? "",
     roundDate: "2026-08-24",
     format: input.format ?? "outdoor",
@@ -61,7 +59,6 @@ async function openNewRound(page: Page) {
 async function openNewRoundWithPreset(page: Page, name: string) {
   await createPreset({
     email: getSharedEmail(),
-    password: SHARED_PASSWORD,
     name,
     distances: [{ distance: 30, totalEnds: 6, arrowsPerEnd: 6 }],
   });
@@ -258,7 +255,6 @@ test("個人プリセットのメニューを開いたまま別の個人プリ�
   const second = uniqueName("メニュー外B");
   await createPreset({
     email: getSharedEmail(),
-    password: SHARED_PASSWORD,
     name: first,
     distances: [{ distance: 50, totalEnds: 6, arrowsPerEnd: 6 }],
   });

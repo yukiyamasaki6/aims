@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { FRAME_PATHS, ROUNDS_PATH } from "@/routes";
 import { expect, test } from "../fixtures";
-import { SHARED_AUTH_STATE_PATH, signUpAndSignIn } from "../helpers/auth";
+import { createUserAndSignIn, SHARED_AUTH_STATE_PATH } from "../helpers/auth";
 import { collectHydrationErrors } from "../helpers/hydration";
 import {
   comeBackOnline,
@@ -127,9 +127,8 @@ test("未認証で紹介画面を開くと画面の枠が保存され、サイ�
   );
 
   // 入力中のラウンドが端末に無い使い捨てのユーザーでサインインし、ホームへ進む。
-  await signUpAndSignIn(page, {
+  await createUserAndSignIn(page, {
     email: `e2e-offline-list-${Date.now()}-${randomUUID().slice(0, 8)}@example.com`,
-    password: "password-e2e-offline-list",
   });
 
   // オフラインでホームを開き、Service Workerが返したホームの枠と入力中のラウンドがない旨が表示され、サインイン画面と取得の失敗の表示が出ないことを確かめる。

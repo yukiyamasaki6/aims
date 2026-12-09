@@ -5,7 +5,6 @@ import { expect, test } from "../fixtures";
 import {
   getSharedEmail,
   SHARED_AUTH_STATE_PATH,
-  SHARED_PASSWORD,
   waitForHydration,
 } from "../helpers/auth";
 import {
@@ -84,7 +83,7 @@ test("所有者がチームの仲間と共有し、射手2の行の選択欄で�
   expect((await recorded).ok()).toBe(true);
 
   // 公開APIで、矢が番号2で保存されたことを確かめる。
-  const { supabase } = await openOtherDevice(owner.email, owner.password);
+  const { supabase } = await openOtherDevice(owner.email);
   const [distanceId] = await getDistanceIds(supabase, roundId);
   const { data, error } = await supabase
     .from("shots")
@@ -119,10 +118,9 @@ test.describe("共有の利用者のラウンド", () => {
     page,
   }) => {
     // どの所有者も持たない番号2の矢があるラウンドを開く。矢は公開APIで用意する。
-    const device = await openOtherDevice(getSharedEmail(), SHARED_PASSWORD);
+    const device = await openOtherDevice(getSharedEmail());
     const roundId = await createRound({
       email: getSharedEmail(),
-      password: SHARED_PASSWORD,
       name: "射手の番号の保持テスト",
       roundDate: "2026-08-24",
       distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
@@ -192,7 +190,6 @@ test.describe("共有の利用者のラウンド", () => {
     test.beforeEach(async () => {
       roundId = await createRound({
         email: getSharedEmail(),
-        password: SHARED_PASSWORD,
         name: "同期テスト",
         roundDate: "2026-08-24",
         format: "outdoor",
@@ -222,10 +219,7 @@ test.describe("共有の利用者のラウンド", () => {
     }
 
     test("矢の記録の公開APIは、どの所有者も持たない番号4を受理して保存し、番号の省略と5をHTTP 422のPT422で拒否する", async () => {
-      const { supabase } = await openOtherDevice(
-        getSharedEmail(),
-        SHARED_PASSWORD,
-      );
+      const { supabase } = await openOtherDevice(getSharedEmail());
       const [distanceId] = await getDistanceIds(supabase, roundId);
       // 値ごとに別のマスへ記録する。
       const record = (number: string | null, shotNumber: number) => {

@@ -8,7 +8,7 @@ const DEFAULT_TARGET_FACE_ID = "a1000000-0000-0000-0000-000000000001"; // アウ
 // ローカル・CIのTURNSTILE_SECRET_KEYはCloudflareのテスト専用
 // シークレット（常に検証を通過する）のため、captchaTokenの値自体は
 // 任意の非空文字列でよい。
-export async function signInAsTestUser(email: string, _password: string) {
+export async function signInAsTestUser(email: string) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!supabaseUrl || !supabaseAnonKey) {
@@ -37,7 +37,6 @@ export async function signInAsTestUser(email: string, _password: string) {
 // supabase-jsから対象ユーザーでサインインしてcreate_round RPCを直接呼ぶ。
 export async function createRound(input: {
   email: string;
-  password: string;
   name: string;
   roundDate: string;
   format?: string;
@@ -60,7 +59,7 @@ export async function createRound(input: {
     shooterNumber?: number;
   }[];
 }): Promise<string> {
-  const { supabase } = await signInAsTestUser(input.email, input.password);
+  const { supabase } = await signInAsTestUser(input.email);
   try {
     return await createRoundWithClient(supabase, input);
   } finally {
@@ -70,7 +69,7 @@ export async function createRound(input: {
 
 export async function createRoundWithClient(
   supabase: SupabaseClient,
-  input: Omit<Parameters<typeof createRound>[0], "email" | "password">,
+  input: Omit<Parameters<typeof createRound>[0], "email">,
 ): Promise<string> {
   const roundId = randomUUID();
   const distanceIds = input.distances.map(() => randomUUID());

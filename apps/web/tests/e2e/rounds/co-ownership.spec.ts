@@ -3,7 +3,6 @@ import { expect, test } from "../fixtures";
 import {
   getSharedEmail,
   SHARED_AUTH_STATE_PATH,
-  SHARED_PASSWORD,
   waitForHydration,
 } from "../helpers/auth";
 import { addOwner } from "../helpers/local-db";
@@ -50,10 +49,7 @@ test("共有中の入力中のラウンドをホームのカードから抜け�
   const { viewer, mate } = await prepareTeammates(page);
   const shared = await addScoredRound(mate, "共有の入力中", false);
   const mine = await addScoredRound(viewer, "自分の入力中", false);
-  const { supabase, userId } = await signInAsTestUser(
-    viewer.email,
-    viewer.password,
-  );
+  const { supabase, userId } = await signInAsTestUser(viewer.email);
   await supabase.auth.stopAutoRefresh();
   await addOwner({ roundId: shared.id, userId });
 
@@ -131,7 +127,6 @@ test.describe("共有の利用者のラウンド", () => {
   test.beforeEach(async () => {
     roundId = await createRound({
       email: getSharedEmail(),
-      password: SHARED_PASSWORD,
       name: "同期テスト",
       roundDate: "2026-08-24",
       format: "outdoor",
@@ -141,10 +136,7 @@ test.describe("共有の利用者のラウンド", () => {
   });
 
   test("唯一の所有者がラウンドから抜ける公開APIは、コード23514で拒否し、所有者は残る", async () => {
-    const { supabase, userId } = await openOtherDevice(
-      getSharedEmail(),
-      SHARED_PASSWORD,
-    );
+    const { supabase, userId } = await openOtherDevice(getSharedEmail());
 
     const left = await supabase.rpc("leave_round", { p_round_id: roundId });
 

@@ -847,10 +847,7 @@ test.describe("履歴", () => {
 
     // オンラインに戻り、完了がサーバーへ届くのを待ってから、履歴に1件だけ出るのを確かめる。
     await comeBackOnline(context, page);
-    const { supabase } = await openOtherDevice(
-      credentials.email,
-      credentials.password,
-    );
+    const { supabase } = await openOtherDevice(credentials.email);
     await expect
       .poll(async () => (await getRoundRow(supabase, completingId)).status, {
         timeout: 15_000,

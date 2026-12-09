@@ -4,12 +4,11 @@ import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, test } from "./fixtures";
 import {
   createConfirmedUser,
+  createUserAndSignIn,
   getSharedEmail,
   injectStoredSession,
   SHARED_AUTH_STATE_PATH,
-  SHARED_PASSWORD,
   signOutFromSettings,
-  signUpAndSignIn,
   waitForHydration,
 } from "./helpers/auth";
 import { expectKeypadSettled } from "./helpers/keypad";
@@ -44,7 +43,7 @@ const sharedText = translatorFor("shared");
 
 test.use({ storageState: SHARED_AUTH_STATE_PATH });
 
-type RoundInput = Omit<Parameters<typeof createRound>[0], "email" | "password">;
+type RoundInput = Omit<Parameters<typeof createRound>[0], "email">;
 
 async function reloadAfter(page: Page, response: Promise<unknown>) {
   await response;
@@ -122,10 +121,7 @@ test.describe("ラウンドを始める", () => {
     );
     await expect(page.getByTestId("distance-summary-1")).toHaveCount(0);
     const id = page.url().split("/").pop() as string;
-    const { supabase } = await signInAsTestUser(
-      getSharedEmail(),
-      SHARED_PASSWORD,
-    );
+    const { supabase } = await signInAsTestUser(getSharedEmail());
     await expect
       .poll(() => savedRoundCount(supabase, id), { timeout: 15_000 })
       .toBe(1);
@@ -166,11 +162,9 @@ test.describe("ラウンドを始める", () => {
     // ユーザーAで開いて個人プリセットを端末に保存させ、サインアウトしてサインイン画面へ進む。
     const userA = {
       email: `e2e-start-user-a-${randomUUID()}@example.com`,
-      password: "password-e2e-a",
     };
     const userB = {
       email: `e2e-start-user-b-${randomUUID()}@example.com`,
-      password: "password-e2e-b",
     };
     const name = uniqueName("ユーザーA");
     await createConfirmedUser(userA);
@@ -192,7 +186,7 @@ test.describe("ラウンドを始める", () => {
     await signOutFromSettings(page);
 
     // ユーザーBでサインインし、ラウンド一覧へ進む。
-    await signUpAndSignIn(page, userB);
+    await createUserAndSignIn(page, userB);
     await expect(page).toHaveURL(/\/rounds/);
 
     // ユーザーBで一度開いてから、オフラインで開き直す。
@@ -248,7 +242,6 @@ test.describe("入力中のラウンドを続ける(ホーム)", () => {
     const name = `ラウンドカードテスト-${Date.now()}`;
     const roundId = await createRound({
       email: getSharedEmail(),
-      password: SHARED_PASSWORD,
       name,
       roundDate: "2026-08-24",
       distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
@@ -340,7 +333,6 @@ test.describe("形を決める・直す", () => {
   async function openRound(page: Page, overrides: Partial<RoundInput> = {}) {
     const roundId = await createRound({
       email: getSharedEmail(),
-      password: SHARED_PASSWORD,
       name: "設定テスト",
       roundDate: "2026-08-24",
       format: "outdoor",
@@ -588,7 +580,6 @@ test.describe("点数を付ける・直す", () => {
   ) {
     const roundId = await createRound({
       email: getSharedEmail(),
-      password: SHARED_PASSWORD,
       name: "スコア入力テスト",
       roundDate: "2026-08-24",
       distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
@@ -784,15 +775,11 @@ test.describe("点数を付ける・直す", () => {
   }) => {
     const roundId = await createRound({
       email: getSharedEmail(),
-      password: SHARED_PASSWORD,
       name: "完了のラウンド",
       roundDate: "2026-08-24",
       distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
     });
-    const { supabase } = await signInAsTestUser(
-      getSharedEmail(),
-      SHARED_PASSWORD,
-    );
+    const { supabase } = await signInAsTestUser(getSharedEmail());
     try {
       await updateRound(supabase, roundId, { status: "completed" });
     } finally {
@@ -838,17 +825,13 @@ test.describe("完了にする", () => {
   ) {
     const roundId = await createRound({
       email: getSharedEmail(),
-      password: SHARED_PASSWORD,
       name: "完了テスト",
       roundDate: "2026-08-24",
       distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
       ...overrides,
     });
     if (options.completed) {
-      const { supabase } = await signInAsTestUser(
-        getSharedEmail(),
-        SHARED_PASSWORD,
-      );
+      const { supabase } = await signInAsTestUser(getSharedEmail());
       await updateRound(supabase, roundId, { status: "completed" });
     }
     await page.goto(`/rounds/${roundId}`);
@@ -875,7 +858,7 @@ test.describe("完了にする", () => {
   });
 
   async function roundRow(roundId: string) {
-    recordClient ??= signInAsTestUser(getSharedEmail(), SHARED_PASSWORD);
+    recordClient ??= signInAsTestUser(getSharedEmail());
     return getRoundRow((await recordClient).supabase, roundId);
   }
 
@@ -958,7 +941,6 @@ test.describe("削除する", () => {
     const name = `${prefix}-${Date.now()}`;
     const roundId = await createRound({
       email: getSharedEmail(),
-      password: SHARED_PASSWORD,
       name,
       roundDate: "2026-08-24",
       distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
@@ -985,10 +967,7 @@ test.describe("削除する", () => {
 
   // 復帰後に、削除がサーバーへ届いたことを確かめる。
   async function expectDeletedOnServer(roundId: string) {
-    const { supabase } = await signInAsTestUser(
-      getSharedEmail(),
-      SHARED_PASSWORD,
-    );
+    const { supabase } = await signInAsTestUser(getSharedEmail());
     try {
       await expect
         .poll(
@@ -1130,13 +1109,9 @@ test.describe("削除する", () => {
     const { name, roundId } = await createNamedRound("認可で拒否");
     const outsider = {
       email: `outsider-${randomUUID()}@example.com`,
-      password: "password-e2e-outsider",
     };
     await createConfirmedUser(outsider);
-    const outsiderDevice = await openOtherDevice(
-      outsider.email,
-      outsider.password,
-    );
+    const outsiderDevice = await openOtherDevice(outsider.email);
     let rejectedStatus = 0;
     // 認可で拒否させるため、削除の要求を別のユーザーの権限で送る。
     await page.route(DISABLE_ROUND_RPC, async (route) => {

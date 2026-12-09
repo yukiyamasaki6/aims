@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { TARGET_FACE_SELECT } from "@/features/rounds/infrastructure/reference-query-constants";
-import { getSharedEmail, SHARED_PASSWORD, waitForHydration } from "./auth";
+import { getSharedEmail, waitForHydration } from "./auth";
 import { createRound } from "./rounds";
 import { goOffline, waitForServiceWorkerControl } from "./service-worker";
 
@@ -36,7 +36,6 @@ export async function blockTargetFacesOnDevice(page: Page) {
 export async function saveTargetFacesOnDevice(page: Page) {
   const roundId = await createRound({
     email: getSharedEmail(),
-    password: SHARED_PASSWORD,
     name: "的の保存",
     roundDate: "2026-08-24",
     distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],

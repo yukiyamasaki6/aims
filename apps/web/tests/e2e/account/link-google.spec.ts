@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, test } from "../fixtures";
-import { signInWithEmailOtp, signUpAndSignIn } from "../helpers/auth";
+import { createUserAndSignIn, signInWithEmailOtp } from "../helpers/auth";
 import { createGoogleLinkedUser } from "../helpers/auth-db";
 import { blockGoogle, returnCancelledFromGoogle } from "../helpers/google-auth";
 import {
@@ -35,7 +35,7 @@ function googleAddButton(page: Page) {
 
 // メールのコードでサインインして、ホームから設定の分類「アカウント」を開いたことの確認で終わる。
 async function signInByCodeAndOpenSettings(page: Page, email: string) {
-  await signUpAndSignIn(page, { email, password: "unused-password1" });
+  await createUserAndSignIn(page, { email });
   await openHomeThenSettings(page);
 }
 
@@ -106,9 +106,8 @@ test("Googleを結び付けたアカウントは、確認して「解除」す�
     .getByRole("button", { name: authText("signOutConfirmLabel") })
     .click();
   await expect(page).toHaveURL(/\/signin/);
-  await signUpAndSignIn(page, {
+  await createUserAndSignIn(page, {
     email: user.email,
-    password: "unused-password1",
   });
   await expect(page).toHaveURL(/\/rounds/);
 });

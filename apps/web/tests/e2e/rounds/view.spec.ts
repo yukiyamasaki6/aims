@@ -7,7 +7,6 @@ import {
   getSharedEmail,
   injectStoredSession,
   SHARED_AUTH_STATE_PATH,
-  SHARED_PASSWORD,
   waitForHydration,
 } from "../helpers/auth";
 import { expectNoPendingOps, expectNoUnackedOps } from "../helpers/op-log";
@@ -33,13 +32,12 @@ const sharedText = translatorFor("shared");
 
 test.use({ storageState: SHARED_AUTH_STATE_PATH });
 
-type RoundInput = Omit<Parameters<typeof createRound>[0], "email" | "password">;
+type RoundInput = Omit<Parameters<typeof createRound>[0], "email">;
 
 // 既定は、1距離・12エンド・3射のラウンド。
 async function openRound(page: Page, overrides: Partial<RoundInput> = {}) {
   const roundId = await createRound({
     email: getSharedEmail(),
-    password: SHARED_PASSWORD,
     name: "詳細テスト",
     roundDate: "2026-08-24",
     distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
@@ -112,7 +110,6 @@ test("履歴を2つ戻って詳細から別の詳細へ移ると、前のラウ�
   // 詳細Bは、端末が同期で取り込めるよう、詳細Aを開く前に作る。
   await createRound({
     email: getSharedEmail(),
-    password: SHARED_PASSWORD,
     name: nameB,
     roundDate: "2026-08-24",
     distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
@@ -198,7 +195,6 @@ test("他の端末で記録した入力中のラウンドは、オンライン�
   // 他の端末で記録した入力中のラウンドを用意し、この端末でサインインして端末への取得を済ませる。
   const roundId = await createRound({
     email: getSharedEmail(),
-    password: SHARED_PASSWORD,
     name: "他端末で記録",
     roundDate: "2026-08-24",
     distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
@@ -237,7 +233,6 @@ test("端末の内容で表示しているラウンドが、他の端末で削�
   // ホームを開き、入力中のラウンドと的の一覧を端末に保持させる。
   const roundId = await createRound({
     email: getSharedEmail(),
-    password: SHARED_PASSWORD,
     name: "他の端末で削除",
     roundDate: "2026-08-24",
     distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
@@ -246,7 +241,7 @@ test("端末の内容で表示しているラウンドが、他の端末で削�
   await expectRoundBasesFetched(page, { roundIds: [roundId] });
 
   // 他の端末がラウンドを削除した後に、取得が保留された状態で詳細を開き、端末の内容でラウンドが表示されることを確かめる。
-  const { supabase } = await openOtherDevice(getSharedEmail(), SHARED_PASSWORD);
+  const { supabase } = await openOtherDevice(getSharedEmail());
   await disableRound(supabase, roundId);
   let release: () => void = () => {};
   const gate = new Promise<void>((resolve) => {
@@ -365,10 +360,7 @@ test.describe("使い捨てのユーザー", () => {
 
     // オンラインに戻り、選び直した的と矢が保存されることを確かめる。
     await comeBackOnline(context, page);
-    const { supabase } = await openOtherDevice(
-      credentials.email,
-      credentials.password,
-    );
+    const { supabase } = await openOtherDevice(credentials.email);
     await expect
       .poll(() => savedDistance(supabase, roundId), { timeout: 30_000 })
       .toEqual({
@@ -382,10 +374,7 @@ test.describe("使い捨てのユーザー", () => {
     context,
   }) => {
     const { credentials, roundId } = await openRoundSavedOnDevice(page);
-    const { supabase } = await openOtherDevice(
-      credentials.email,
-      credentials.password,
-    );
+    const { supabase } = await openOtherDevice(credentials.email);
 
     // オンラインで1本記録し、サーバーに保存されて、端末が送信の確定を保存するまで進む。
     await page.getByTestId("score-button-9").click();

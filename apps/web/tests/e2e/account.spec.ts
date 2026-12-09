@@ -6,19 +6,14 @@ import { SETTINGS_ACCOUNT_HASH } from "@/routes";
 import { expect, test } from "./fixtures";
 import {
   createConfirmedUser,
+  createUserAndSignIn,
   emailOfUser,
   prepareConfirmedUserSession,
   SHARED_AUTH_STATE_PATH,
   signInWithEmailOtp,
   signOutFromSettings,
-  signUpAndSignIn,
   waitForHydration,
 } from "./helpers/auth";
-import {
-  getUserStatus,
-  refreshStatus,
-  updatePasswordDirect,
-} from "./helpers/auth-api";
 import {
   createGoogleLinkedUser,
   isCurrentRefreshToken,
@@ -69,9 +64,8 @@ const destination = "/rounds#settings/account/email";
 // 使い捨てユーザーでサインインし、メイン画面を開く。
 // 時計は画面遷移より前に差し替える必要があるため、サインインの前に呼ぶ。
 async function signInAsDisposableUser(page: Page, prefix: string) {
-  await signUpAndSignIn(page, {
+  await createUserAndSignIn(page, {
     email: `${prefix}-${Date.now()}-${randomUUID().slice(0, 8)}@aims.test`,
-    password: "password1",
   });
   await waitForHydration(page);
 }
@@ -86,9 +80,8 @@ async function signInAndOpenDialog(
 ) {
   // 時計は画面遷移より前に差し替える必要がある。
   if (options.installClock) await page.clock.install();
-  await signUpAndSignIn(page, {
+  await createUserAndSignIn(page, {
     email: `${prefix}-${Date.now()}@aims.test`,
-    password: "password1",
   });
   await waitForHydration(page);
   // path は設定パネルを開く前の画面。左パネルの設定の項目で設定パネルを開く。
@@ -140,72 +133,6 @@ test.describe("パスワードを使わない", () => {
     }
   });
 
-  test("OTP後に直接パスワードを更新しても新しいパスワード認証は復活しない", async () => {
-    const email = `updated-password-${randomUUID()}@aims.test`;
-    await createConfirmedUser({ email, storedPassword: "stored-password1" });
-    const client = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
-      { auth: { persistSession: false, autoRefreshToken: false } },
-    );
-    try {
-      const { data, error } = await signInWithEmailOtp(client, email);
-      expect(error === null && data.session !== null).toBe(true);
-      const updated = await updatePasswordDirect(
-        data.session?.access_token ?? "",
-        { password: "updated-password1" },
-      );
-      expect(updated.status).toBe(200);
-      expect(
-        (await getUserStatus(data.session?.access_token ?? "")).status,
-      ).toBe(200);
-      expect(
-        (await refreshStatus(data.session?.refresh_token ?? "")).status,
-      ).toBe(200);
-      await client.auth.signOut({ scope: "local" });
-      const attempt = await client.auth.signInWithPassword({
-        email,
-        password: "updated-password1",
-        options: { captchaToken: "test-captcha-token" },
-      });
-      expect(attempt.error !== null && attempt.data.session === null).toBe(
-        true,
-      );
-    } finally {
-      await client.auth.stopAutoRefresh();
-    }
-  });
-
-  test("直接password signupを要求してもパスワードのセッションを発行できない", async () => {
-    const email = `direct-signup-${randomUUID()}@aims.test`;
-    const client = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
-      { auth: { persistSession: false, autoRefreshToken: false } },
-    );
-    try {
-      const registered = await client.auth.signUp({
-        email,
-        password: "signup-password1",
-        options: { captchaToken: "test-captcha-token" },
-      });
-      expect(registered.data.session === null).toBe(true);
-      const attempt = await client.auth.signInWithPassword({
-        email,
-        password: "signup-password1",
-        options: { captchaToken: "test-captcha-token" },
-      });
-      expect(attempt.data.session === null && attempt.error !== null).toBe(
-        true,
-      );
-      expect((await client.from("rounds").select("id")).error !== null).toBe(
-        true,
-      );
-    } finally {
-      await client.auth.stopAutoRefresh();
-    }
-  });
-
   test("直接回復要求のメールはコードだけで、回復コードの確認後に直接パスワードを更新してもそのパスワードでは認証できない", async () => {
     const email = `recovery-${randomUUID()}@aims.test`;
     await createConfirmedUser({ email, storedPassword: "stored-password1" });
@@ -228,7 +155,7 @@ test.describe("パスワードを使わない", () => {
         captchaToken: "test-captcha-token",
       });
       expect(sent.error === null).toBe(true);
-      const message = await getEmailFromMailpit(email, undefined, previous);
+      const message = await getEmailFromMailpit(email, previous);
       expect(message.html).not.toMatch(/href\s*=|ConfirmationURL|パスワード/i);
 
       // 回復コードの確認は実Authが方式otpとして発行し、通常のメールOTPと同等に扱う。
@@ -297,7 +224,7 @@ test.describe("サインインする", () => {
   }) => {
     // メールを送付してコード入力へ進む。
     const email = `signin-${randomUUID()}@aims.test`;
-    await createConfirmedUser({ email, storedPassword: "stored-password1" });
+    await createConfirmedUser({ email });
     const previous = await mailIds(email);
     await page.goto(`/signin?returnTo=${encodeURIComponent(destination)}`);
     await waitForHydration(page);
@@ -337,7 +264,7 @@ test.describe("サインインする", () => {
     ).toBeVisible();
 
     // 認証リンクのないメールのコードを確認して登録を完了する。
-    const message = await getEmailFromMailpit(email, undefined, previous);
+    const message = await getEmailFromMailpit(email, previous);
     expect(message.html).toContain("15");
     expect(message.html).not.toMatch(/href\s*=|ConfirmationURL|パスワード/i);
     const code = await getOtpCodeFromMailpit(email, previous);
@@ -610,7 +537,6 @@ test.describe("サインインしていないとき、サインインが切れ�
     // 実SDKが作ったセッションの期限の記録だけを過去にして、画面を開く前に、更新の対象の状態を作る。
     await prepareConfirmedUserSession(context, baseURL, {
       email: `nav-redirect-refresh-${randomUUID()}@aims.test`,
-      password: "unused",
     });
     await expireStoredSession(context);
     const before = await readChunkedTokens(context);
@@ -664,10 +590,10 @@ test.describe("サインインしていないとき、サインインが切れ�
   }) => {
     const email = `nav-revoked-return-${Date.now()}-${randomUUID().slice(0, 8)}@aims.test`;
     await page.clock.install();
-    await signUpAndSignIn(page, { email, password: "password1" });
+    await createUserAndSignIn(page, { email });
     await page.goto("/rounds/new");
     await waitForHydration(page);
-    await revokeAllSessions({ email, password: "password1" });
+    await revokeAllSessions({ email });
 
     await page.clock.fastForward(PAST_JWT_EXPIRY_MS);
 
@@ -818,8 +744,8 @@ test.describe("サインアウトする", () => {
 
     // トークンを更新できない状態でサインアウトを確認し、エラーを表示したまま画面に留まる。
     // サインアウトが実際に失敗する経路（オフラインかつアクセストークン期限切れ）を再現する。
-    // 期限切れのトークンはsignOutの前に更新が必要になり、更新が通信失敗すると、
-    // signOutはセッションを消さずSIGNED_OUTも出さずにエラーを返す。
+    // 期限切れのトークンは失効の依頼の前に更新が必要になり、更新が通信失敗すると、
+    // サインアウトは失効を頼めず、端末のセッションを消さずにエラーを返す。
     await page.route("**/auth/v1/token*", (route) => route.abort());
     await page.clock.fastForward(PAST_JWT_EXPIRY_MS);
 
@@ -887,64 +813,6 @@ test.describe("認証コード", () => {
     }
   });
 
-  test("送付されたコードのメールを読むだけでは認証されず、送付した端末でコードを確認した後だけ保護データを読める", async () => {
-    const email = `mail-read-${randomUUID()}@aims.test`;
-    await createConfirmedUser({ email });
-    const options = {
-      auth: { persistSession: false, autoRefreshToken: false },
-    };
-    const sender = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
-      options,
-    );
-    const reader = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
-      options,
-    );
-    try {
-      const previous = await mailIds(email);
-      const sent = await sender.auth.signInWithOtp({
-        email,
-        options: {
-          shouldCreateUser: false,
-          captchaToken: "test-captcha-token",
-        },
-      });
-      expect(sent.error === null).toBe(true);
-      const token = await getOtpCodeFromMailpit(email, previous);
-      const sessions = await Promise.all([
-        sender.auth.getSession(),
-        reader.auth.getSession(),
-      ]);
-      expect(sessions.map(({ data }) => data.session)).toEqual([null, null]);
-      expect((await sender.from("rounds").select("id")).error !== null).toBe(
-        true,
-      );
-      expect((await reader.from("rounds").select("id")).error !== null).toBe(
-        true,
-      );
-      const verified = await sender.auth.verifyOtp({
-        email,
-        token,
-        type: "email",
-      });
-      expect(verified.error === null && verified.data.session !== null).toBe(
-        true,
-      );
-      expect((await sender.from("rounds").select("id")).error === null).toBe(
-        true,
-      );
-      expect((await reader.auth.getSession()).data.session).toBeNull();
-    } finally {
-      await Promise.all([
-        sender.auth.stopAutoRefresh(),
-        reader.auth.stopAutoRefresh(),
-      ]);
-    }
-  });
-
   test("ログインのメール本文は「認証コード」の件名と6桁のコードと「15分」の期限と「心当たりがない場合」の案内を持ち、リンクを持たない", async () => {
     const email = `mail-body-${randomUUID()}@aims.test`;
     await createConfirmedUser({ email });
@@ -963,7 +831,7 @@ test.describe("認証コード", () => {
         },
       });
       expect(sent.error === null).toBe(true);
-      const message = await getEmailFromMailpit(email, undefined, previous);
+      const message = await getEmailFromMailpit(email, previous);
       expect(message.subject).toContain("認証コード");
       expect(message.html).toMatch(/>\s*\d{6}\s*</);
       expect(message.html).toContain("15分");

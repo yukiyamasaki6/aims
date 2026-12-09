@@ -21,7 +21,6 @@ const settingsText = translatorFor("settings");
 
 export const SHARED_AUTH_STATE_PATH = "playwright/.auth/e2e-shared-user.json";
 const SHARED_EMAIL_PATH = "playwright/.auth/e2e-shared-email.txt";
-export const SHARED_PASSWORD = "password-e2e-shared";
 
 // ハイドレーション完了前にクリック・入力すると、ハンドラ未接続で空振り
 // したり、直後の再描画で入力値が消えたりすることがある（e2eで確認済み）。
@@ -65,7 +64,6 @@ export function getSharedEmail(): string {
 // OTPポーリングを経由しない。
 export async function createConfirmedUser(input: {
   email: string;
-  password?: string;
   storedPassword?: string;
 }): Promise<void> {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -193,7 +191,7 @@ async function rememberLocalUser(
 export async function prepareConfirmedUserSession(
   context: BrowserContext,
   appUrl: string,
-  input: { email: string; password: string },
+  input: { email: string },
   options?: { clearStorage?: boolean },
 ): Promise<string> {
   await createConfirmedUser(input);
@@ -252,9 +250,10 @@ export async function clickSignInAndAwaitRounds(
   await waitForHydration(page);
 }
 
-export async function signUpAndSignIn(
+// 確認済みの利用者を管理APIで作り(既にあればそのまま)、サインイン画面でコードを確認してサインインする。
+export async function createUserAndSignIn(
   page: Page,
-  input: { email: string; password: string },
+  input: { email: string },
 ): Promise<void> {
   await createConfirmedUser(input);
 

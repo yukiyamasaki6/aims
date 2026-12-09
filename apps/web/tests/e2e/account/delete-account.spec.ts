@@ -5,8 +5,8 @@ import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, test } from "../fixtures";
 import {
   createConfirmedUser,
+  createUserAndSignIn,
   signInWithEmailOtp,
-  signUpAndSignIn,
   waitForHydration,
 } from "../helpers/auth";
 import {
@@ -95,7 +95,7 @@ test("OTPでログインした直後の利用者が設定から削除を選ぶ�
   await deleteWithNewCode(page, credentials.email);
 
   // 同じメールで再登録し履歴に旧記録がないことを確認する。
-  await signUpAndSignIn(page, credentials);
+  await createUserAndSignIn(page, credentials);
   await page.goto("/rounds/history");
   await expect(page.getByText(rounds("historyEmpty"))).toBeVisible();
   await expect(page.getByText(name)).toHaveCount(0);
@@ -113,8 +113,8 @@ test("Googleで作ったアカウントは、メールのコードの流れで�
     email: `delete-google-${randomUUID()}@aims.test`,
     emailIdentity: false,
   });
-  const credentials = { email: user.email, password: "unused-password1" };
-  await signUpAndSignIn(page, credentials);
+  const credentials = { email: user.email };
+  await createUserAndSignIn(page, credentials);
   const name = `削除前-${randomUUID()}`;
   await addRound(credentials, name, "2026-08-24", { completed: true });
   await page.goto("/rounds/history");
@@ -133,7 +133,7 @@ test("Googleで作ったアカウントは、メールのコードの流れで�
   await deleteWithNewCode(page, user.email);
 
   // 同じアドレスで再びサインインすると、旧記録の無い新しいアカウントになる。
-  await signUpAndSignIn(page, credentials);
+  await createUserAndSignIn(page, credentials);
   await page.goto("/rounds/history");
   await expect(page.getByText(rounds("historyEmpty"))).toBeVisible();
   await expect(page.getByText(name)).toHaveCount(0);
@@ -255,12 +255,11 @@ test("別の端末でもサインインしている利用者がこの端末で�
   // 別の端末でサインインして一覧を開く。
   const credentials = {
     email: `delete-other-device-${randomUUID()}@aims.test`,
-    password: "unused",
   };
   const other = await signInOnOtherDevice(browser, credentials);
   try {
     // この端末でサインインし、削除画面へ進む。
-    await signUpAndSignIn(page, credentials);
+    await createUserAndSignIn(page, credentials);
     await page.goto("/rounds#settings/account/delete-account");
     await expect(
       settingsPanel(page).getByRole("heading", {
@@ -309,7 +308,6 @@ test("2人の所有者のラウンドの片方がアカウントを削除した�
   const remaining = await createPreparedUser(page, "delete-remaining");
   const deleted = {
     email: `delete-shooter-${randomUUID()}@aims.test`,
-    password: "unused-password1",
   };
   await createConfirmedUser(deleted);
   const roundId = await createRound({
@@ -334,10 +332,7 @@ test("2人の所有者のラウンドの片方がアカウントを削除した�
       },
     ],
   });
-  const { supabase, userId } = await signInAsTestUser(
-    remaining.email,
-    remaining.password,
-  );
+  const { supabase, userId } = await signInAsTestUser(remaining.email);
   await addOwner({ roundId, userId, shooterNumber: 2 });
   await deleteAccountOf(deleted.email);
 

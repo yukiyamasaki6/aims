@@ -9,10 +9,7 @@ async function asUser<T>(
   credentials: Credentials,
   run: (supabase: SupabaseClient, userId: string) => Promise<T>,
 ): Promise<T> {
-  const { supabase, userId } = await signInAsTestUser(
-    credentials.email,
-    credentials.password,
-  );
+  const { supabase, userId } = await signInAsTestUser(credentials.email);
   try {
     return await run(supabase, userId);
   } finally {
@@ -24,7 +21,6 @@ async function asUser<T>(
 export async function createOtherUser(prefix: string): Promise<Credentials> {
   const credentials = {
     email: `${prefix}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}@aims.test`,
-    password: `password-${prefix}`,
   };
   await createConfirmedUser(credentials);
   return credentials;

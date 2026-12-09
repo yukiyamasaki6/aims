@@ -1,5 +1,5 @@
 import { type Browser, expect, type Page } from "@playwright/test";
-import { signUpAndSignIn, waitForHydration } from "./auth";
+import { createUserAndSignIn, waitForHydration } from "./auth";
 import { mockTurnstile } from "./turnstile";
 
 // アクセストークンの期限(jwt_expiry、3600秒)を過ぎるまで時計を進める量。
@@ -10,13 +10,13 @@ const PAST_JWT_EXPIRY_MS = 3_600_000 + 60_000;
 // 時計を先に差し替え、期限を過ぎるまで進められるようにする。
 export async function signInOnOtherDevice(
   browser: Browser,
-  input: { email: string; password: string },
+  input: { email: string },
 ) {
   const context = await browser.newContext({ serviceWorkers: "block" });
   const page = await context.newPage();
   await mockTurnstile(page);
   await page.clock.install();
-  await signUpAndSignIn(page, input);
+  await createUserAndSignIn(page, input);
   await page.goto("/rounds");
   await waitForHydration(page);
   return { context, page };

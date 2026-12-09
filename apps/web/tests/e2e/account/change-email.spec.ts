@@ -6,8 +6,8 @@ import { CHANGE_EMAIL_HASH } from "@/routes";
 import { expect, test } from "../fixtures";
 import {
   createConfirmedUser,
+  createUserAndSignIn,
   signInWithEmailOtp,
-  signUpAndSignIn,
 } from "../helpers/auth";
 import {
   createGoogleLinkedUser,
@@ -29,8 +29,6 @@ import { waitForTurnstileToken } from "../helpers/turnstile";
 
 const authText = translatorFor("auth");
 const settingsText = translatorFor("settings");
-
-const PASSWORD = "password-original1";
 
 // メールアドレスを変えるため、共有の認証状態は使わず、使い捨てのユーザーでサインインして始める。
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -128,7 +126,7 @@ test("新しいメールアドレスを送り、現在と新しいアドレス�
     current: uniqueEmail("change-email"),
     next: uniqueEmail("change-email-next"),
   };
-  await signUpAndSignIn(page, { email: addresses.current, password: PASSWORD });
+  await createUserAndSignIn(page, { email: addresses.current });
   await openChangeEmail(page);
   await requestChange(page, addresses);
 
@@ -181,7 +179,7 @@ test("Googleで作ったアカウントでも、メールアドレスを変更�
     current: user.email,
     next: uniqueEmail("change-email-google-next"),
   };
-  await signUpAndSignIn(page, { email: addresses.current, password: PASSWORD });
+  await createUserAndSignIn(page, { email: addresses.current });
   await openChangeEmail(page);
   await requestChange(page, addresses);
 
@@ -215,7 +213,7 @@ test("一方のコードを誤って確認すると、誤りの欄にだけエ�
     current: uniqueEmail("change-email-partial"),
     next: uniqueEmail("change-email-partial-next"),
   };
-  await signUpAndSignIn(page, { email: addresses.current, password: PASSWORD });
+  await createUserAndSignIn(page, { email: addresses.current });
   await openChangeEmail(page);
   await requestChange(page, addresses);
 
@@ -250,7 +248,7 @@ test("コード確認で再送の待機を過ぎて再送すると、新しい�
     current: uniqueEmail("change-email-resend"),
     next: uniqueEmail("change-email-resend-next"),
   };
-  await signUpAndSignIn(page, { email: addresses.current, password: PASSWORD });
+  await createUserAndSignIn(page, { email: addresses.current });
   await page.clock.install();
   await openChangeEmail(page);
   await requestChange(page, addresses);
@@ -303,7 +301,7 @@ test("すでに別の利用者が使っているアドレスを入力すると�
   const email = uniqueEmail("change-email-taken");
   const taken = uniqueEmail("change-email-taken-owner");
   await createConfirmedUser({ email: taken });
-  await signUpAndSignIn(page, { email, password: PASSWORD });
+  await createUserAndSignIn(page, { email });
   await openChangeEmail(page);
   await sendNewEmail(page, taken);
   await expect(page.getByText(authText("failure.email_exists"))).toBeVisible();
@@ -319,7 +317,7 @@ test("現在と同じアドレスを入力すると、同じアドレスには�
   page,
 }) => {
   const email = uniqueEmail("change-email-same");
-  await signUpAndSignIn(page, { email, password: PASSWORD });
+  await createUserAndSignIn(page, { email });
   await openChangeEmail(page);
   await sendNewEmail(page, email);
   await expect(page.getByText(authText("failure.same_email"))).toBeVisible();
@@ -337,11 +335,10 @@ test("別の端末でサインインしているとき、この端末が変更�
   };
   const otherDevice = await signInOnOtherDevice(browser, {
     email: addresses.current,
-    password: PASSWORD,
   });
 
   // この端末で新しいメールアドレスを送って、コード確認の画面へ進む。
-  await signUpAndSignIn(page, { email: addresses.current, password: PASSWORD });
+  await createUserAndSignIn(page, { email: addresses.current });
   await openChangeEmail(page);
   await requestChange(page, addresses);
 
