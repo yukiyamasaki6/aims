@@ -235,12 +235,12 @@ function CodeField({
   const t = useTranslations("auth");
   const texts = useAuthTexts();
   const inputId = useId();
-  // 確認済みの欄は、入力欄を同じ高さ・枠の「確認済み」の表示に置き換え、後ろの欄の位置を変えない。コードは出さない。
+  // 確認済みの欄は、入力欄を同じ高さの緑の「確認済み」の表示(枠なし)に置き換え、後ろの欄の位置を変えない。コードは出さない。
   if (flow.confirmed[field])
     return (
       <div className="flex flex-col gap-1">
         <p className="break-all text-sm font-medium">{label}</p>
-        <p className="flex h-8 items-center justify-center gap-1 rounded-lg border border-input text-muted-foreground text-sm">
+        <p className="flex h-8 items-center justify-center gap-1 text-green-600 text-sm">
           <Check className="size-4" aria-hidden="true" />
           {t("changeEmailCodeConfirmed")}
         </p>
