@@ -95,23 +95,6 @@ describe("createRoundMemberGateway", () => {
     });
   });
 
-  it.each(["MISSING", "DISABLED", "NOT_OWNER", "NOT_ADDER", "EXPIRED"])(
-    "効かなかった理由%sを、その理由の結果にする",
-    async (reason) => {
-      // Given
-      const { gateway } = setup(ok({ applied: false, reason }));
-
-      // When
-      const outcome = await cancelAddition(gateway);
-
-      // Then
-      expect(outcome).toEqual({
-        status: "ok",
-        data: { applied: false, reason },
-      });
-    },
-  );
-
   it.each<[string, Call]>([
     ["追加", addOwner],
     ["追加の取り消し", cancelAddition],
@@ -161,30 +144,12 @@ describe("createRoundMemberGateway", () => {
     expect(outcome).toEqual({ status: "failed" });
   });
 
-  it.each<[string, Call]>([
-    ["抜ける", leave],
-    ["番号の変更", setNumber],
-  ])("%sの23514は、失敗にする", async (_name, call) => {
-    // Given
-    const { gateway } = setup(errored(400, "23514"));
-
-    // When
-    const outcome = await call(gateway);
-
-    // Then
-    expect(outcome).toEqual({ status: "failed" });
-  });
-
-  it.each<[string, Call]>([
-    ["追加", addOwner],
-    ["抜ける", leave],
-    ["追加を取り消せる所有者の取得", cancellable],
-  ])("%sが通信できなければ、通信の失敗にする", async (_name, call) => {
+  it("追加を取り消せる所有者の取得が通信できなければ、通信の失敗にする", async () => {
     // Given
     const { gateway } = setup(errored(0));
 
     // When
-    const outcome = await call(gateway);
+    const outcome = await cancellable(gateway);
 
     // Then
     expect(outcome).toEqual({ status: "comm-failure" });

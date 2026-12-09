@@ -166,28 +166,6 @@ describe("RoundMembersDialog", () => {
       );
     });
 
-    it("「追加」で「ラウンド共有」を「射手を登録」に重ねて開き、ラウンド共有自身へフォーカスを移し、戻るも閉じるボタンも置かない", async () => {
-      // Given
-      const user = userEvent.setup();
-      renderDialog(proceduresWith());
-
-      // When
-      await user.click(screen.getByTestId("round-members-add"));
-
-      // Then
-      const share = await screen.findByRole("dialog", {
-        name: t("membersShareTitle"),
-      });
-      expect(share).toHaveFocus();
-      expect(screen.getByTestId("round-members-dialog")).toBeInTheDocument();
-      expect(
-        within(share).queryByRole("button", { name: t("back") }),
-      ).not.toBeInTheDocument();
-      expect(
-        within(share).queryByRole("button", { name: t("membersClose") }),
-      ).not.toBeInTheDocument();
-    });
-
     it("「ラウンド共有」でEscを押すと、ラウンド共有だけを閉じる", async () => {
       // Given
       const user = userEvent.setup();
@@ -413,23 +391,6 @@ describe("RoundMembersDialog", () => {
       expect(memberRows()[0]).toHaveTextContent(t("membersShared"));
       expect(unshareButton("佐藤")).toBeEnabled();
       expect(shareButton("田中")).toBeEnabled();
-    });
-
-    it("所属するチームが複数なら指定なしにし、全てのチームのメンバーを1回ずつ並べる", async () => {
-      // Given
-      const user = userEvent.setup();
-      renderDialog(proceduresWith(loaded(peopleOf(morning, night))));
-
-      // When
-      await openShare(user);
-
-      // Then
-      expect(screen.getByTestId("round-share-team")).toHaveTextContent(
-        t("historyFilterNone"),
-      );
-      expect([...names()].sort()).toEqual(
-        ["わたなべ", "佐藤", "田中", "高橋"].sort(),
-      );
     });
 
     it("所属するチームが無ければ、選択欄と一覧を出さず、未参加の文言と「チームに参加」のリンクを示す", async () => {

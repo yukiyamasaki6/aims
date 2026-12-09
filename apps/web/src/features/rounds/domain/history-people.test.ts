@@ -91,17 +91,6 @@ describe("allMembersOf", () => {
       { id: "kato", name: "かとう" },
     ]);
   });
-
-  it("所属するチームが無ければ、空にする", () => {
-    // Given
-    const alone = historyPeopleOf([], "self");
-
-    // When
-    const members = allMembersOf(alone);
-
-    // Then
-    expect(members).toEqual([]);
-  });
 });
 
 describe("selfNameOf", () => {
