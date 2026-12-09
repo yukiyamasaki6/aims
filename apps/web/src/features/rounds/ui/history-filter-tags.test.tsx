@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
@@ -128,6 +128,38 @@ describe("HistoryFilterTags", () => {
 
     // Then
     expectTags([roundsText("historyFilterTeam")]);
+  });
+
+  it("タグの「×」を押すと、そのタグの条件だけを外した入力値を1回渡す", () => {
+    // Given
+    const input: HistoryInput = {
+      ...DEFAULT_HISTORY_INPUT,
+      teamId: TEAM_ID,
+      ownerIds: [SELF_ID],
+      format: "outdoor",
+    };
+    const applyInput = vi.fn();
+    render(
+      <HistoryFilterTags
+        input={input}
+        people={people}
+        applyInput={applyInput}
+      />,
+      { wrapper: IntlTestProvider },
+    );
+    const ownersRemove = screen
+      .getAllByRole("button")
+      .find((button) => button.parentElement?.textContent === "朝練");
+
+    // When
+    fireEvent.click(ownersRemove as HTMLElement);
+
+    // Then
+    expect(applyInput).toHaveBeenCalledExactlyOnceWith({
+      ...input,
+      teamId: null,
+      ownerIds: [],
+    });
   });
 
   it("既定の条件では、タグも表示領域も出さない", () => {
