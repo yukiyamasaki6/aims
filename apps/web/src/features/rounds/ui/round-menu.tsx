@@ -61,7 +61,7 @@ export function RoundMenu({
       </DropdownMenu>
       <RoundLeaveDialog
         open={leaveOpen}
-        onOpenChange={setLeaveOpen}
+        onClose={() => setLeaveOpen(false)}
         roundId={roundId}
       />
       <ConfirmDialog

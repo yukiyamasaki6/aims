@@ -279,5 +279,34 @@ describe("RoundsHome", () => {
       ).toBeInTheDocument();
       expect(screen.getByText("午前練習")).toBeInTheDocument();
     });
+
+    it("抜けられなかった確認をやめると、閉じてカードを残し、同じカードで開き直すと前の理由を載せない", async () => {
+      // Given
+      procedures.members.leaveInPlace.mockResolvedValue({
+        write: {
+          status: "ok",
+          data: { applied: false, reason: "UNSENT_RECORDS" },
+        },
+        refresh: null,
+      });
+      const user = await setup("午前練習");
+      await user.click(screen.getByTestId("confirm-dialog-confirm"));
+      await screen.findByText(roundsText("membersFailure.unsentRecords"));
+
+      // When
+      await user.click(screen.getByTestId("confirm-dialog-cancel"));
+      await waitFor(() => {
+        expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
+      });
+      await openLeaveDialog(user, "午前練習");
+
+      // Then
+      expect(screen.getByText("午前練習")).toBeInTheDocument();
+      expect(screen.getByTestId("confirm-dialog-confirm")).toBeEnabled();
+      expect(
+        screen.queryByText(roundsText("membersFailure.unsentRecords")),
+      ).toBeNull();
+      expect(procedures.members.leaveInPlace).toHaveBeenCalledTimes(1);
+    });
   });
 });
