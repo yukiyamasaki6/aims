@@ -1,7 +1,4 @@
-import type { Clock } from "@/lib/clock/contract/clock";
-import type { Connectivity } from "@/lib/connectivity/contract/connectivity";
 import type { FetchResult } from "@/shared/fetching/fetch-result";
-import { withinFetchTimeout } from "@/shared/fetching/time-limit";
 import type { HistoryPeople } from "../domain/history-people";
 import type { HistoryInput } from "../domain/history-view-state";
 import {
@@ -14,7 +11,7 @@ import type { RoundRecordHub } from "./round-record-hub";
 
 // 点数一覧の取得。
 export type HistoryLoading = {
-  // 履歴の1ページ。条件と続きの位置(先頭のページはnull)で取得した結果に、端末の列で削除済みのラウンドのIDを添えて返す。1ページごとにFETCH_TIMEOUT_MSで打ち切る(端末の記録の読み出しが止まる場合を含む)。
+  // 履歴の1ページ。条件と続きの位置(先頭のページはnull)で取得した結果に、端末の列で削除済みのラウンドのIDを添えて返す。取得の手続きがFETCH_TIMEOUT_MSで打ち切る。
   loadList(
     input: HistoryInput,
     after: HistoryPageCursor | null,
@@ -28,8 +25,6 @@ export type HistoryLoading = {
 type Deps = {
   hub: Pick<RoundRecordHub, "readList">;
   fetching: Pick<RoundFetching, "fetchRoundsList" | "fetchHistoryPeople">;
-  clock: Clock;
-  connectivity: Connectivity;
 };
 
 async function deletedIds(deps: Deps): Promise<Set<string>> {
@@ -48,10 +43,8 @@ async function listDetail(
 }
 
 export function createHistoryLoading(deps: Deps): HistoryLoading {
-  const { clock, connectivity } = deps;
   return {
-    loadList: (input, after) =>
-      withinFetchTimeout(clock, connectivity, listDetail(deps, input, after)),
+    loadList: (input, after) => listDetail(deps, input, after),
     loadPeople: () => deps.fetching.fetchHistoryPeople(),
     readDeleted: () => deletedIds(deps),
   };

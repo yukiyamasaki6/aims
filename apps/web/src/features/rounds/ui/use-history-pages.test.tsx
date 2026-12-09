@@ -9,6 +9,7 @@ import {
   type HistoryInput,
 } from "../domain/history-view-state";
 import type { LoadedRoundsList } from "../domain/round-list";
+import { isHistoryReturn } from "../domain/round-routes";
 import { installFakeIntersectionObserver } from "./intersection-observer-test-helpers";
 import {
   fakeSearchParams,
@@ -22,11 +23,6 @@ import { useHistoryPages } from "./use-history-pages";
 type HistoryPagesSnapshot = Parameters<
   ReturnType<typeof createHistoryPagesMemory>["write"]
 >[0];
-
-vi.mock("next/navigation", async () => {
-  const { fakeSearchParams: fake } = await import("./navigation-test-helpers");
-  return { useSearchParams: fake.useSearchParams };
-});
 
 const RETURN_URL = "/rounds/history?return=1";
 const scoreCondition: HistoryInput = {
@@ -106,7 +102,7 @@ const ok = (data: LoadedRoundsList): FetchResult<LoadedRoundsList> => ({
 });
 
 type Props = {
-  input: HistoryInput | null;
+  input: HistoryInput;
   removed?: ReadonlySet<string>;
 };
 
@@ -164,9 +160,15 @@ function setup(
   const scrollRef: RefObject<HTMLElement | null> = {
     current: elements.container,
   };
+  // 画面と同じく、戻りの印はURLの検索部から読んで渡す。
   const hook = renderHook(
     ({ input, removed = new Set<string>() }: Props) =>
-      useHistoryPages({ input, removed, scrollRef }),
+      useHistoryPages({
+        input,
+        marked: isHistoryReturn(fakeSearchParams.useSearchParams().toString()),
+        removed,
+        scrollRef,
+      }),
     {
       initialProps: initial,
       wrapper: ({ children }: { children: ReactNode }) => (
@@ -214,22 +216,18 @@ afterEach(() => {
 
 describe("useHistoryPages", () => {
   describe("先頭のページの取得", () => {
-    it("条件を読んだ後に、起点なしで1回取得し、取得できたページを返す", async () => {
+    it("起点なしで1回取得し、取得できたページを返す", async () => {
       // Given
       const first = page(["a", "b"]);
-      const { result, rerender, loadList } = setup(
-        { input: null },
-        { loads: [ok(first)] },
-      );
-      const callsBeforeInput = loadList.mock.calls.length;
-      const viewBeforeInput = result.current.view;
 
       // When
-      rerender({ input: DEFAULT_HISTORY_INPUT });
+      const { result, loadList } = setup(
+        { input: DEFAULT_HISTORY_INPUT },
+        { loads: [ok(first)] },
+      );
 
       // Then
-      expect(callsBeforeInput).toBe(0);
-      expect(viewBeforeInput).toEqual({ status: "loading" });
+      expect(result.current.view).toEqual({ status: "loading" });
       await waitFor(() =>
         expect(result.current.view).toEqual({ status: "ok", data: first }),
       );

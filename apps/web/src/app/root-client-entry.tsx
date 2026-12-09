@@ -190,12 +190,7 @@ function composeStores(inputs: Inputs, records: Records) {
       recordUserId: hub.userId,
       // 参照を安定させるため、1度だけ作る。
       whenOnline: whenOnline.bind(null, connectivity),
-      historyLoading: createHistoryLoading({
-        hub,
-        fetching,
-        clock,
-        connectivity,
-      }),
+      historyLoading: createHistoryLoading({ hub, fetching }),
       historyViewMemory: createBrowserHistoryViewMemory(identityStore),
       historyPagesMemory,
       replacePage: pageNavigation.replace,

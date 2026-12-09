@@ -1,6 +1,5 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
 import {
   type RefObject,
   useCallback,
@@ -16,7 +15,6 @@ import type { FetchView } from "../domain/fetch-status";
 import type { HistoryPeople } from "../domain/history-people";
 import type { HistoryInput } from "../domain/history-view-state";
 import { appendRoundsList, type LoadedRoundsList } from "../domain/round-list";
-import { isHistoryReturn } from "../domain/round-routes";
 import { useRoundProcedures } from "./rounds-context";
 
 // 続きの取得の状態。idle: 取得していない(続きの取得を始められる)。offline・error: 失敗。再試行ボタンだけが取り直す。
@@ -34,8 +32,10 @@ type Pages = {
 };
 
 type Options = {
-  // 保存した条件。読み終えるまでnullで、nullの間は取得しない。
-  input: HistoryInput | null;
+  // 適用した条件。
+  input: HistoryInput;
+  // URLに戻りの印があるか(画面がURLの検索部から読む)。印があれば「戻った」、無ければ「開いた」。
+  marked: boolean;
   // この画面で削除したラウンドのID。離れるときの記憶の除外するIDに含める。
   removed: ReadonlySet<string>;
   // 一覧のスクロールの入れ物。
@@ -68,16 +68,15 @@ type Latest = Pick<Options, "input" | "removed"> & {
 // 先頭のページと「チーム」「ユーザー」の選択肢は、条件の変更、再試行、履歴の項目で開いたとき(URLに戻りの印が無いとき)に並行して取得し、一覧は選択肢を待たない。
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: 状態と、取得・記憶・監視の各効果を1つの組にする hook で、内側の関数は個々に上限内である。
 export function useHistoryPages(options: Options) {
-  const { input, removed, scrollRef } = options;
+  const { input, marked, removed, scrollRef } = options;
   const { whenOnline, historyPagesMemory, historyLoading, replacePage } =
     useRoundProcedures();
-  const marked = isHistoryReturn(useSearchParams().toString());
   const [run, setRun] = useState(0);
   const [state, setState] = useState<Pages>({ key: "", ...LOADING });
   const [people, setPeople] = useState<HistoryPeople | null>(null);
   const [tail, setTail] = useState<HTMLElement | null>(null);
 
-  const key = `${run}|${input ? JSON.stringify(input) : ""}`;
+  const key = `${run}|${JSON.stringify(input)}`;
   // 取得の組が替わった直後の描画は、前の内容を見せず取得中にする。
   const pages: Pages = state.key === key ? state : { key, ...LOADING };
   const values: Latest = { input, pages, removed, people };
@@ -107,7 +106,6 @@ export function useHistoryPages(options: Options) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: 取得するのは取得の組が替わったときだけで、最新の値はrefから読む
   useEffect(() => {
     generation.current += 1;
-    if (input === null) return;
     const gen = generation.current;
     const apply = (result: FetchResult<LoadedRoundsList>) => {
       if (generation.current !== gen) return;
@@ -157,26 +155,24 @@ export function useHistoryPages(options: Options) {
     setState((prev) =>
       prev.key === at.key ? { ...prev, more: { status: "loading" } } : prev,
     );
-    void historyLoading
-      .loadList(current as HistoryInput, base.after)
-      .then((result) => {
-        if (generation.current !== gen) return;
-        setState((prev) =>
-          prev.key === at.key && prev.view.status === "ok"
-            ? {
-                ...prev,
-                view:
-                  result.status === "ok"
-                    ? {
-                        status: "ok",
-                        data: appendRoundsList(prev.view.data, result.data),
-                      }
-                    : prev.view,
-                more: moreStatusOf(result),
-              }
-            : prev,
-        );
-      });
+    void historyLoading.loadList(current, base.after).then((result) => {
+      if (generation.current !== gen) return;
+      setState((prev) =>
+        prev.key === at.key && prev.view.status === "ok"
+          ? {
+              ...prev,
+              view:
+                result.status === "ok"
+                  ? {
+                      status: "ok",
+                      data: appendRoundsList(prev.view.data, result.data),
+                    }
+                  : prev.view,
+              more: moreStatusOf(result),
+            }
+          : prev,
+      );
+    });
   }, [historyLoading]);
 
   const canLoadMore =

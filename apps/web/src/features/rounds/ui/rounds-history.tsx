@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
   type ReactNode,
@@ -20,6 +21,7 @@ import {
   isRoundListItem,
   type RoundListItem,
 } from "../domain/round-list";
+import { isHistoryReturn } from "../domain/round-routes";
 import { historyView } from "../domain/rounds-list-view";
 
 import { HistoryControls } from "./history-controls";
@@ -67,19 +69,18 @@ function useHistoryFilter() {
   return { open, formKey, close: () => setOpen(false), toggle, restart };
 }
 
-// 本文だけを分割し、一覧のスクロール要素は開閉・向き変更でも保つ。フィルターのフォームは、条件を読み終えた後は常に置き、閉じている間は操作できない。
+// 本文だけを分割し、一覧のスクロール要素は開閉・向き変更でも保つ。フィルターのフォームは常に置き、閉じている間は操作できない。
+// 条件(`input`)を持たないのは、静的な枠の代替表示だけで、出力・フィルターの操作と条件のタグを出さない。
 function HistoryFrame({
-  input = null,
+  input,
   people = null,
   onApply,
-  exportControl,
   scrollRef,
   children,
 }: {
-  input?: HistoryInput | null;
+  input?: HistoryInput;
   people?: HistoryPeople | null;
   onApply?: (input: HistoryInput) => void;
-  exportControl?: ReactNode;
   scrollRef?: RefObject<HTMLDivElement | null>;
   children: ReactNode;
 }) {
@@ -93,7 +94,7 @@ function HistoryFrame({
       trailing={
         input && (
           <>
-            {exportControl}
+            <HistoryExportDialog input={input} />
             <HistoryControls open={open} panelId={panelId} onToggle={toggle} />
           </>
         )
@@ -171,7 +172,7 @@ function HistoryCards({
   onDelete,
   onLeave,
 }: {
-  unit: HistoryUnit | undefined;
+  unit: HistoryUnit;
   items: HistoryListItem[];
   onDelete: (round: RoundListItem) => void;
   onLeave: (round: RoundListItem) => void;
@@ -206,7 +207,7 @@ function HistoryBody({
   onLeave,
 }: {
   content: ReturnType<typeof historyView>;
-  unit: HistoryUnit | undefined;
+  unit: HistoryUnit;
   more: MoreStatus;
   tailRef: (element: HTMLDivElement | null) => void;
   onRetry: () => void;
@@ -247,6 +248,8 @@ function HistoryBody({
 }
 
 function RoundsHistoryScreen() {
+  // URLの検索部はブラウザでだけ読める。静的な枠の生成はここで止まり、代替表示を残す(この後の条件の記憶もブラウザでだけ読む)。
+  const marked = isHistoryReturn(useSearchParams().toString());
   const { historyViewMemory } = useRoundProcedures();
   const scrollRef = useRef<HTMLDivElement>(null);
   const local = useLocalRoundsList();
@@ -254,10 +257,10 @@ function RoundsHistoryScreen() {
     useRoundDelete();
   const { input, applyInput } = useHistoryView(historyViewMemory);
   const { view, more, people, retry, retryMore, restoreScroll, tailRef } =
-    useHistoryPages({ input, removed, scrollRef });
+    useHistoryPages({ input, marked, removed, scrollRef });
   // 抜けたラウンドは仲間のラウンドとして残る場合があるため、除かずに先頭のページから取り直す。
   const { requestLeave, dialog: leaveDialog } = useRoundCardLeave(retry);
-  const content = historyView(view, local, removed, input);
+  const content = historyView(view, local, removed);
   const shown = content.rest === null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: 一覧が描かれたときに、戻ったときのスクロールの位置を戻す
   useLayoutEffect(() => {
@@ -270,12 +273,11 @@ function RoundsHistoryScreen() {
       people={people}
       onApply={applyInput}
       scrollRef={scrollRef}
-      exportControl={input && <HistoryExportDialog input={input} />}
     >
       <div>
         <HistoryBody
           content={content}
-          unit={input?.unit}
+          unit={input.unit}
           more={more}
           tailRef={tailRef}
           onRetry={retry}

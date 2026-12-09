@@ -5,9 +5,9 @@ import type { FetchResult } from "@/shared/fetching/fetch-result";
 import type { HistoryInput } from "../domain/history-view-state";
 import { useRoundProcedures } from "./rounds-context";
 
-export type RoundExportState =
-  | { status: "idle" | "loading" | "empty" | "offline" }
-  | { status: "error" };
+export type RoundExportState = {
+  status: "idle" | "loading" | "empty" | "offline" | "error";
+};
 
 // 端末のローカル時刻で、`aims_scores_YYYYMMDD_HHmmss.csv`の形の名前にする。
 function csvFileNameOf(now: Date): string {

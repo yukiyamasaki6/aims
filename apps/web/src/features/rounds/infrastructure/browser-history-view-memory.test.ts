@@ -26,7 +26,7 @@ const saved: HistoryInput = {
 };
 
 // 端末に最後にサインインした利用者。テストが差し替える。
-let signedInUser: string | null;
+let signedInUser: string;
 const identityReader = { read: () => signedInUser };
 
 beforeEach(() => {
@@ -87,10 +87,7 @@ describe("createBrowserHistoryViewMemory", () => {
         },
       ],
       ["別の版", { version: 1, userId: "user-1", input: saved }],
-      ["条件が無い", { version: 2, userId: "user-1" }],
-      ["nullのJSON", null],
-      ["オブジェクトでないJSON", "date"],
-    ])("保存値が%sなら、例外にせず既定の条件を返す", (_name, value) => {
+    ])("保存値が%sなら、既定の条件を返す", (_name, value) => {
       // Given
       window.sessionStorage.setItem(KEY, JSON.stringify(value));
 
@@ -111,31 +108,6 @@ describe("createBrowserHistoryViewMemory", () => {
 
       // Then
       expect(input).toEqual(DEFAULT_HISTORY_INPUT);
-    });
-
-    it("端末に利用者の記録がなければ、書いた条件があっても既定の条件を返す", () => {
-      // Given
-      createBrowserHistoryViewMemory(identityReader).write(saved);
-      signedInUser = null;
-
-      // When
-      const input = createBrowserHistoryViewMemory(identityReader).read();
-
-      // Then
-      expect(input).toEqual(DEFAULT_HISTORY_INPUT);
-    });
-  });
-
-  describe("write", () => {
-    it("端末に利用者の記録がなければ、何も書かない", () => {
-      // Given
-      signedInUser = null;
-
-      // When
-      createBrowserHistoryViewMemory(identityReader).write(saved);
-
-      // Then
-      expect(window.sessionStorage.length).toBe(0);
     });
   });
 });

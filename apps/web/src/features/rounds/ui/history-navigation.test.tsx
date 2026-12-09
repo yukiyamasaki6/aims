@@ -112,8 +112,6 @@ async function prepare(state = "成功", home = false) {
   procedures.historyLoading = createHistoryLoading({
     hub: tab.hub,
     fetching,
-    clock: tab.clock,
-    connectivity: tab.connectivity,
   }) as typeof procedures.historyLoading;
   procedures.whenOnline = vi.fn((listener) =>
     whenOnline(tab.connectivity, listener),

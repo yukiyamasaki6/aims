@@ -1,14 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { HistoryViewMemory } from "../application/history-view-memory";
 import type { HistoryInput } from "../domain/history-view-state";
 
-// 履歴の条件を、表示の開始後に記憶から読み、検索のたびに記憶へ書く。`input`は記憶を読み終えるまでnull。
+// 履歴の条件を、最初の描画で記憶から読み、検索のたびに記憶へ書く。
+// 記憶はブラウザでだけ読める。呼ぶ画面は静的な枠に描かれない(Suspenseの内側で、先にURLの検索部を読む)。
 export function useHistoryView(memory: HistoryViewMemory) {
-  const [input, setInput] = useState<HistoryInput | null>(null);
-
-  useEffect(() => setInput(memory.read()), [memory]);
+  const [input, setInput] = useState(() => memory.read());
 
   const applyInput = (next: HistoryInput) => {
     setInput(next);

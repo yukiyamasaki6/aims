@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { FetchView } from "./fetch-status";
-import { DEFAULT_HISTORY_INPUT } from "./history-view-state";
 import type {
   DistanceListItem,
   HistoryListItem,
@@ -116,12 +115,7 @@ describe("historyView", () => {
     ];
 
     // When
-    const view = historyView(
-      loaded({ items }),
-      empty,
-      new Set(),
-      DEFAULT_HISTORY_INPUT,
-    );
+    const view = historyView(loaded({ items }), empty, new Set());
 
     // Then
     expect(ids(view.rounds)).toEqual(["c", "a", "b"]);
@@ -137,7 +131,6 @@ describe("historyView", () => {
       loaded({ items: [item("a"), item("p1")] }),
       local,
       new Set(),
-      DEFAULT_HISTORY_INPUT,
     );
 
     // Then
@@ -155,7 +148,6 @@ describe("historyView", () => {
       }),
       empty,
       new Set(["c"]),
-      DEFAULT_HISTORY_INPUT,
     );
 
     // Then
@@ -168,13 +160,8 @@ describe("historyView", () => {
     const withoutMore = loaded({ items: [item("a")], after: null });
 
     // When
-    const more = historyView(withMore, empty, new Set(), DEFAULT_HISTORY_INPUT);
-    const last = historyView(
-      withoutMore,
-      empty,
-      new Set(),
-      DEFAULT_HISTORY_INPUT,
-    );
+    const more = historyView(withMore, empty, new Set());
+    const last = historyView(withoutMore, empty, new Set());
 
     // Then
     expect(more.hasMore).toBe(true);
@@ -198,7 +185,6 @@ describe("historyView", () => {
       loaded({ items, deleted: new Set(["r-deleted"]) }),
       local,
       new Set(["r-removed"]),
-      DEFAULT_HISTORY_INPUT,
     );
 
     // Then
@@ -214,7 +200,6 @@ describe("historyView", () => {
       loaded({ items: [distanceItem("d-1", "p1")], after: "d-1" }),
       local,
       new Set(),
-      DEFAULT_HISTORY_INPUT,
     );
 
     // Then
@@ -230,7 +215,6 @@ describe("historyView", () => {
       loaded({ items: [item("p1")], after: "p1" }),
       local,
       new Set(),
-      DEFAULT_HISTORY_INPUT,
     );
 
     // Then
@@ -241,7 +225,7 @@ describe("historyView", () => {
     // Given
 
     // When
-    const view = historyView(loaded(), empty, new Set(), DEFAULT_HISTORY_INPUT);
+    const view = historyView(loaded(), empty, new Set());
 
     // Then
     expect(view).toEqual({ rounds: [], hasMore: false, rest: null });
@@ -251,31 +235,7 @@ describe("historyView", () => {
     // Given
 
     // When
-    const view = historyView(
-      loaded({ items: [item("a")] }),
-      null,
-      new Set(),
-      DEFAULT_HISTORY_INPUT,
-    );
-
-    // Then
-    expect(view).toEqual({
-      rounds: null,
-      hasMore: false,
-      rest: { status: "loading" },
-    });
-  });
-
-  it("取得が成功しても、保存した条件をまだ読んでいなければ、ラウンドを出さず取得中として返す", () => {
-    // Given
-
-    // When
-    const view = historyView(
-      loaded({ items: [item("a")] }),
-      empty,
-      new Set(),
-      null,
-    );
+    const view = historyView(loaded({ items: [item("a")] }), null, new Set());
 
     // Then
     expect(view).toEqual({
@@ -296,12 +256,7 @@ describe("historyView", () => {
       const local: LocalRoundsList = [item("p1")];
 
       // When
-      const view = historyView(
-        fetchView,
-        local,
-        new Set(),
-        DEFAULT_HISTORY_INPUT,
-      );
+      const view = historyView(fetchView, local, new Set());
 
       // Then
       expect(view.rounds).toBeNull();

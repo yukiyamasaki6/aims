@@ -1,5 +1,4 @@
 import type { FetchView } from "./fetch-status";
-import type { HistoryInput } from "./history-view-state";
 import {
   type HistoryListItem,
   type LoadedRoundsList,
@@ -34,15 +33,14 @@ export type HistoryView =
     };
 
 // 履歴に出す内容を決める。連結したページから、端末の入力中のIDと削除済み(各ページの取得時に求めた削除済みIDの和と、この画面で削除した`removed`)を、項目が属するラウンドのIDで除く。条件は取得でサーバーが適用済みで、ここでは並べ直さない。
-// 先頭のページの取得が成功していても、端末の入力中と保存した条件(`input`がnull)を読み終えるまでは取得中として返す。
+// 先頭のページの取得が成功していても、端末の入力中を読み終えるまでは取得中として返す。
 export function historyView(
   view: FetchView<LoadedRoundsList>,
   local: LocalRoundsList | null,
   removed: ReadonlySet<string>,
-  input: HistoryInput | null,
 ): HistoryView {
   if (view.status !== "ok") return { rounds: null, hasMore: false, rest: view };
-  if (local === null || input === null) {
+  if (local === null) {
     return { rounds: null, hasMore: false, rest: { status: "loading" } };
   }
   const inProgress = new Set(local.map((round) => round.id));

@@ -1,8 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createFakeSessionReader } from "@/features/auth/application/session-reader-test-helpers";
 import { createContentFetcher } from "@/shared/fetching/content-fetcher";
 import type { FetchResult } from "@/shared/fetching/fetch-result";
-import { FETCH_TIMEOUT_MS } from "@/shared/fetching/time-limit";
 import {
   DEFAULT_HISTORY_INPUT,
   type HistoryInput,
@@ -200,12 +199,7 @@ describe("loadPeople", () => {
       // 選択肢の取得は、参照データの保存を使わない。
       snapshots: {} as Parameters<typeof createRoundFetching>[0]["snapshots"],
     });
-    const list = createHistoryLoading({
-      hub: tab.hub,
-      fetching,
-      clock: tab.clock,
-      connectivity: tab.connectivity,
-    });
+    const list = createHistoryLoading({ hub: tab.hub, fetching });
     return { tab, list };
   }
 
@@ -223,21 +217,5 @@ describe("loadPeople", () => {
     // Then
     expect(before).toEqual([]);
     expect(results).toEqual([{ status: "error" }]);
-  });
-});
-
-describe("打ち切り", () => {
-  it("端末の記録の読み込みが終わらない間に打ち切られても、切断ならofflineにする(一覧)", async () => {
-    // Given
-    const tab = createTestRounds();
-    vi.spyOn(tab.hub, "readList").mockReturnValue(new Promise(() => {}));
-    const list = loadListWith(tab, async () => ({ status: "ok", data: page }));
-    tab.connectivity.goOffline();
-
-    // When
-    await tab.clock.advanceAsync(FETCH_TIMEOUT_MS);
-
-    // Then
-    expect(await list).toEqual({ status: "offline" });
   });
 });

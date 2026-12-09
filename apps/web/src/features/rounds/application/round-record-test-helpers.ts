@@ -80,8 +80,6 @@ export function createTestRounds(
   const list = createHistoryLoading({
     hub,
     fetching: fetching as unknown as RoundFetching,
-    clock,
-    connectivity,
   });
   if (options.start !== false) {
     hub.start(options.userId === undefined ? "user-1" : options.userId);
