@@ -127,9 +127,7 @@ test.describe("ラウンドを始める", () => {
       .toBe(1);
   });
 
-  test("「一覧へ戻る」リンクを押すと、ラウンド一覧へ移動する", async ({
-    page,
-  }) => {
+  test("「戻る」リンクを押すと、ホームへ移動する", async ({ page }) => {
     await openNewRound(page);
 
     await page.getByRole("link", { name: roundsText("back") }).click();
