@@ -3,7 +3,7 @@
 import { Check, Copy, Plus } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { FetchState } from "@/components/fetch-state";
 import { InlineTextEditor } from "@/components/inline-text-editor";
 import { RowList } from "@/components/row-list";
@@ -33,25 +33,20 @@ type TeamDialog = "leave" | "delete" | "demoteSelf" | "refused";
 
 type Operations = ReturnType<typeof useTeamOperations<TeamDialog>>;
 
-// IDが読めないパスは、問い合わせずに見つからないとする。
-const NOT_FOUND = { status: "ok", data: null } as const;
-
 // チームの画面。初回の描画は、どのIDでも読み込み中の枠になる(静的な枠のHTMLと水和が一致する)。IDごとに部品を作り直す。
 export function TeamScreen() {
   const teamId = teamIdOfPath(usePathname());
   return <TeamLoader key={teamId} teamId={teamId} />;
 }
 
-function TeamLoader({ teamId }: { teamId: string | null }) {
+function TeamLoader({ teamId }: { teamId: string }) {
   const t = useTranslations("teams");
   const commands = useTeamCommands();
   const {
     view: result,
     retry,
     reload,
-  } = useTeamData(async () =>
-    teamId === null ? NOT_FOUND : commands.loadTeam(teamId),
-  );
+  } = useTeamData(() => commands.loadTeam(teamId));
   const operations = useTeamOperations<TeamDialog>(reload);
   const view = result.status === "ok" ? result.data : null;
   const { failure } = operations;
@@ -129,7 +124,6 @@ const COPIED_MS = 1500;
 // 招待コードの領域。どこを押しても、表示と同じ区切りのあるコードをコピーする。コピーできたら、短い間だけアイコンをチェックの緑にする。失敗は表示しない。
 function InviteCodeCopy({ shown }: { shown: string }) {
   const [copied, setCopied] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   async function copy() {
     try {
       await navigator.clipboard.writeText(shown);
@@ -137,8 +131,7 @@ function InviteCodeCopy({ shown }: { shown: string }) {
       return;
     }
     setCopied(true);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setCopied(false), COPIED_MS);
+    setTimeout(() => setCopied(false), COPIED_MS);
   }
   const Icon = copied ? Check : Copy;
   return (

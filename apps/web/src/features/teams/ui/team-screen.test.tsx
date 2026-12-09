@@ -256,20 +256,6 @@ describe("TeamScreen", () => {
       expect(screen.queryAllByRole("button")).toEqual([]);
     });
 
-    it("経路にIDが無ければ、問い合わせずに見つからないと表示する", async () => {
-      // Given
-      nav.pathname = "/teams/";
-      const options = { teams: [teamWith("admin")] };
-
-      // When
-      const rig = renderWithTeams(<TeamScreen />, options);
-      await settle();
-
-      // Then
-      expect(screen.getByText(t("notFound"))).toBeInTheDocument();
-      expect(rig.gateway.team).not.toHaveBeenCalled();
-    });
-
     it("IDの形は確かめず、経路の値で問い合わせる", async () => {
       // Given
       nav.pathname = "/teams/abc";

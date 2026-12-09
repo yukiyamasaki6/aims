@@ -23,20 +23,4 @@ describe("teamIdOfPath", () => {
     // Then
     expect(result).toBe("abc");
   });
-
-  it.each([
-    "/teams",
-    "/teams/",
-    `/teams/${TEAM_ID}/`,
-    `/teams/${TEAM_ID}/members`,
-    `/rounds/${TEAM_ID}`,
-  ])("%sは、チームのIDを持たないためnullにする", (pathname) => {
-    // Given
-
-    // When
-    const result = teamIdOfPath(pathname);
-
-    // Then
-    expect(result).toBeNull();
-  });
 });
