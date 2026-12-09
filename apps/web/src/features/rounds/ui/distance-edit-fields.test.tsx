@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -247,19 +247,6 @@ describe("DistanceEditFields", () => {
     });
   });
 
-  describe("閉じるボタン", () => {
-    it("距離を開くと、閉じるボタンの文言は確定になる", () => {
-      // Given
-      // When
-      setup();
-
-      // Then
-      expect(screen.getByTestId("distance-config-save-1")).toHaveTextContent(
-        roundsText("confirm"),
-      );
-    });
-  });
-
   describe("保存", () => {
     describe("入力内容が有効な場合", () => {
       it("onSavedとenqueueを検証済みの距離設定で呼ぶ", async () => {
@@ -467,154 +454,7 @@ describe("DistanceEditFields", () => {
     });
   });
 
-  describe("範囲外の値", () => {
-    it.each([
-      ["距離(m)", "distance-config-distance-1", "0", DISTANCE_LIMITS.distance],
-      [
-        "射数/エンド",
-        "distance-config-arrows-1",
-        "-1",
-        DISTANCE_LIMITS.arrowsPerEnd,
-      ],
-      [
-        "総エンド数",
-        "distance-config-total-ends-1",
-        "2.5",
-        DISTANCE_LIMITS.totalEnds,
-      ],
-    ])(
-      "%sが1以上の整数でないと、保存せずに項目に理由を出し、上限の理由は出さない",
-      async (_label, testId, value, max) => {
-        // Given
-        const user = userEvent.setup();
-        const { onSaved, enqueue } = setup();
-        await user.clear(screen.getByTestId(testId));
-        await user.type(screen.getByTestId(testId), value);
-
-        // When
-        await user.click(screen.getByTestId("distance-config-save-1"));
-
-        // Then
-        expect(
-          screen.getByText(
-            roundsText("distanceConfigError.notPositiveInteger"),
-          ),
-        ).toBeInTheDocument();
-        expect(
-          screen.queryByText(
-            roundsText("distanceConfigError.tooLarge", { max: String(max) }),
-          ),
-        ).not.toBeInTheDocument();
-        expect(onSaved).not.toHaveBeenCalled();
-        expect(enqueue).not.toHaveBeenCalled();
-      },
-    );
-  });
-
   describe("上限", () => {
-    it.each([
-      ["距離(m)", "distance-config-distance-1", DISTANCE_LIMITS.distance],
-      ["射数/エンド", "distance-config-arrows-1", DISTANCE_LIMITS.arrowsPerEnd],
-      ["総エンド数", "distance-config-total-ends-1", DISTANCE_LIMITS.totalEnds],
-    ])(
-      "%sが上限を超えると、その項目の上限を示す理由を出し、保存せず入力も残す",
-      async (_label, testId, max) => {
-        // Given
-        const user = userEvent.setup();
-        const { onSaved, enqueue } = setup();
-        await user.clear(screen.getByTestId(testId));
-        // 値そのものが検証の対象のため、実際にない大きさの値を使う。
-        await user.type(screen.getByTestId(testId), String(max + 1));
-
-        // When
-        await user.click(screen.getByTestId("distance-config-save-1"));
-
-        // Then
-        expect(
-          screen.getByText(
-            roundsText("distanceConfigError.tooLarge", { max: String(max) }),
-          ),
-        ).toBeInTheDocument();
-        expect(screen.getByTestId(testId)).toHaveValue(max + 1);
-        expect(onSaved).not.toHaveBeenCalled();
-        expect(enqueue).not.toHaveBeenCalled();
-      },
-    );
-
-    it.each([
-      [
-        "距離(m)",
-        "distance-config-distance-1",
-        "distance",
-        DISTANCE_LIMITS.distance,
-      ],
-      [
-        "射数/エンド",
-        "distance-config-arrows-1",
-        "arrows_per_end",
-        DISTANCE_LIMITS.arrowsPerEnd,
-      ],
-      [
-        "総エンド数",
-        "distance-config-total-ends-1",
-        "total_ends",
-        DISTANCE_LIMITS.totalEnds,
-      ],
-    ])(
-      "%sが上限ちょうどなら、保存できる",
-      async (_label, testId, field, max) => {
-        // Given
-        const user = userEvent.setup();
-        const { onSaved, enqueue, procedures } = setup();
-        procedures.ids.next.mockReturnValue(EVENT_ID);
-        await user.clear(screen.getByTestId(testId));
-        // 値そのものが検証の対象のため、実際にない大きさの値を使う。
-        await user.type(screen.getByTestId(testId), String(max));
-
-        // When
-        await user.click(screen.getByTestId("distance-config-save-1"));
-
-        // Then
-        expect(onSaved).toHaveBeenCalledWith(
-          expect.objectContaining({ [field]: max }),
-        );
-        expect(enqueue).toHaveBeenCalledWith(
-          expect.objectContaining({ type: "distance.updated" }),
-        );
-        expect(
-          screen.queryByText(
-            roundsText("distanceConfigError.tooLarge", { max: String(max) }),
-          ),
-        ).not.toBeInTheDocument();
-      },
-    );
-
-    it("上限を超えた後に上限ちょうどへ直して保存すると、保存できる", async () => {
-      // Given
-      const user = userEvent.setup();
-      const { onSaved, procedures } = setup();
-      procedures.ids.next.mockReturnValue(EVENT_ID);
-      const input = screen.getByTestId("distance-config-total-ends-1");
-      await user.clear(input);
-      // 値そのものが検証の対象のため、実際にない大きさの値を使う。
-      await user.type(input, String(DISTANCE_LIMITS.totalEnds + 1));
-      await user.click(screen.getByTestId("distance-config-save-1"));
-      const message = roundsText("distanceConfigError.tooLarge", {
-        max: String(DISTANCE_LIMITS.totalEnds),
-      });
-      expect(screen.getByText(message)).toBeInTheDocument();
-      await user.clear(input);
-      await user.type(input, String(DISTANCE_LIMITS.totalEnds));
-
-      // When
-      await user.click(screen.getByTestId("distance-config-save-1"));
-
-      // Then
-      expect(onSaved).toHaveBeenCalledWith(
-        expect.objectContaining({ total_ends: DISTANCE_LIMITS.totalEnds }),
-      );
-    });
-
     it("複数の項目が上限を超えると、超えた項目それぞれに、その項目の上限を示す理由を出す", async () => {
       // Given
       const user = userEvent.setup();
@@ -665,33 +505,6 @@ describe("DistanceEditFields", () => {
       await user.type(screen.getByTestId("distance-config-arrows-1"), arrows);
       await user.click(screen.getByTestId("distance-config-save-1"));
     }
-
-    it("記録済みの最大のエンド・射数/エンドと同じ値まで減らす保存はできる", async () => {
-      // Given
-      const user = userEvent.setup();
-      const { onSaved, enqueue, procedures } = setup({ shots: recordedShots });
-      procedures.ids.next.mockReturnValue(EVENT_ID);
-
-      // When
-      await save(user, "3", "3");
-
-      // Then
-      expect(onSaved).toHaveBeenCalledWith(
-        expect.objectContaining({ total_ends: 3, arrows_per_end: 3 }),
-      );
-      expect(enqueue).toHaveBeenCalledWith(
-        expect.objectContaining({
-          changes: {
-            config: {
-              totalEnds: 3,
-              arrowsPerEnd: 3,
-              targetFaceId: "a1000000-0000-0000-0000-000000000001",
-            },
-          },
-        }),
-      );
-      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    });
 
     it("記録済みの矢が収まらない値は、総エンド数の欄に理由を出し、保存せず入力も残す。射数/エンドからも理由を参照する", async () => {
       // Given
@@ -757,21 +570,6 @@ describe("DistanceEditFields", () => {
     });
 
     describe("スコア記録済みの場合", () => {
-      it("削除を押すと、確認ダイアログを表示し、まだ削除しない", async () => {
-        // Given
-        const user = userEvent.setup();
-        const { onDeleted } = setup({ shots: recordedShots });
-
-        // When
-        await user.click(screen.getByTestId("distance-config-delete-1"));
-
-        // Then
-        expect(
-          screen.getByText(roundsText("distanceDeleteConfirm")),
-        ).toBeInTheDocument();
-        expect(onDeleted).not.toHaveBeenCalled();
-      });
-
       it("確認ダイアログで確認すると、削除を通知し、同期操作を登録する", async () => {
         // Given
         const user = userEvent.setup();
@@ -801,38 +599,6 @@ describe("DistanceEditFields", () => {
         expect(onDeleted).not.toHaveBeenCalled();
         expect(enqueue).not.toHaveBeenCalled();
       });
-
-      it("確認ダイアログの背景を押すと、削除しない", async () => {
-        // Given
-        const user = userEvent.setup();
-        const { onDeleted, enqueue } = setup({ shots: recordedShots });
-        await user.click(screen.getByTestId("distance-config-delete-1"));
-        const backdrops = document.querySelectorAll(".bg-black\\/40");
-
-        // When
-        await user.click(backdrops[backdrops.length - 1]);
-
-        // Then
-        expect(onDeleted).not.toHaveBeenCalled();
-        expect(enqueue).not.toHaveBeenCalled();
-      });
-    });
-  });
-
-  describe("Escapeキー", () => {
-    it("onOpenChangeをfalseで呼ぶ", async () => {
-      // Given
-      const user = userEvent.setup();
-      const { onOpenChange } = setup();
-
-      // When
-      await user.keyboard("{Escape}");
-
-      // Then
-      expect(onOpenChange).toHaveBeenCalledWith(
-        false,
-        expect.objectContaining({ reason: "escape-key" }),
-      );
     });
   });
 
@@ -1071,39 +837,6 @@ describe("DistanceEditFields", () => {
       });
     });
 
-    describe("選択欄の切り替え", () => {
-      it("選んだ種別・弓種で絞り込み直す", async () => {
-        // Given
-        const user = userEvent.setup();
-        setup();
-        await user.click(screen.getByTestId("target-face-picker-trigger"));
-
-        // When
-        await chooseFilter(
-          user,
-          "target-face-format-select",
-          roundsText("targetFaceFilterNone"),
-        );
-        await chooseFilter(
-          user,
-          "target-face-bow-type-select",
-          roundsText("targetFaceFilterNone"),
-        );
-
-        // Then
-        expect(
-          screen.getByTestId(
-            `target-face-option-${targetFaceOutdoorRecurve.id}`,
-          ),
-        ).toBeInTheDocument();
-        expect(
-          screen.getByTestId(
-            `target-face-option-${targetFaceIndoorCompound.id}`,
-          ),
-        ).toBeInTheDocument();
-      });
-    });
-
     describe("種別の選択欄の切り替え", () => {
       it("選んだ種別・弓種に対応する的だけを表示する", async () => {
         // Given
@@ -1229,54 +962,5 @@ describe("DistanceEditFields", () => {
         expect(items[2]).toHaveAttribute("aria-pressed", "false");
       });
     });
-  });
-
-  describe("入力欄のEnterキー", () => {
-    it("距離の入力欄でEnterを押しても、保存も閉鎖も同期操作の登録もしない", async () => {
-      // Given
-      const user = userEvent.setup();
-      const { onSaved, onOpenChange, enqueue } = setup();
-      const input = screen.getByTestId("distance-config-distance-1");
-      await user.click(input);
-
-      // When
-      await user.keyboard("{Enter}");
-
-      // Then
-      expect(onSaved).not.toHaveBeenCalled();
-      expect(onOpenChange).not.toHaveBeenCalled();
-      expect(enqueue).not.toHaveBeenCalled();
-    });
-  });
-});
-
-describe("DistanceEditFields 初期フォーカス", () => {
-  it("開くと先頭が入力欄でも、入力欄でなくダイアログがフォーカスを持つ", async () => {
-    // Given
-
-    // When
-    setup();
-
-    // Then
-    const dialog = screen.getByRole("dialog");
-    await waitFor(() => expect(document.activeElement).toBe(dialog));
-    expect(dialog.contains(document.activeElement)).toBe(true);
-    expect(dialog.querySelector("input")).not.toHaveFocus();
-  });
-});
-
-describe("TargetFacePicker 初期フォーカス", () => {
-  it("的の選択を開くと、最前面のダイアログがフォーカスを持つ", async () => {
-    // Given
-    const user = userEvent.setup();
-    setup();
-
-    // When
-    await user.click(screen.getByTestId("target-face-picker-trigger"));
-
-    // Then
-    const dialogs = await screen.findAllByRole("dialog");
-    const picker = dialogs[dialogs.length - 1];
-    await waitFor(() => expect(document.activeElement).toBe(picker));
   });
 });

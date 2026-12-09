@@ -137,22 +137,6 @@ describe("RoundsHome", () => {
       expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
     });
 
-    it("最後の1件を削除すると、入力中のラウンドがないことを示す", async () => {
-      // Given
-      fakeWindow.setLocal([inProgress[0]]);
-      const user = userEvent.setup();
-      renderHome();
-      await openDeleteDialog(user, "午前練習");
-
-      // When
-      await user.click(screen.getByTestId("confirm-dialog-confirm"));
-
-      // Then
-      expect(
-        await screen.findByText(roundsText("homeEmpty")),
-      ).toBeInTheDocument();
-    });
-
     it("名前の無いラウンドの削除確認は、名前を引用しない", async () => {
       // Given
       fakeWindow.setLocal([

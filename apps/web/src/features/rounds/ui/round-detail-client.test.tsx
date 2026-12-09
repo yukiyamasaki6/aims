@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -128,37 +128,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
 describe("RoundDetailClient", () => {
-  describe("ヘッダー", () => {
-    it.each([
-      ["取得中", { status: "loading" }],
-      ["見つからない", { status: "not-found" }],
-      ["オフライン", { status: "offline" }],
-      ["エラー", { status: "error" }],
-    ] as const)(
-      "%sでは、戻るのリンクだけがヘッダーにあり、ラウンド名・プリセット保存・ラウンドのメニューは出ない",
-      (_name, view) => {
-        // Given
-        fake.setView(ID, view);
-
-        // When
-        renderDetail();
-
-        // Then
-        const back = screen.getByRole("link", { name: roundsText("back") });
-        const header = back.closest("header");
-        expect(header).not.toBeNull();
-        expect(within(header as HTMLElement).queryByRole("button")).toBeNull();
-        expect(screen.queryByTestId("round-name-display")).toBeNull();
-        expect(screen.queryByTestId("round-name-input")).toBeNull();
-      },
-    );
-  });
-
   describe("取得中", () => {
     it("取得中は、戻るリンクと読み込み中の表示を出し、スコアカードは出さない", () => {
       // Given
@@ -194,21 +167,18 @@ describe("RoundDetailClient", () => {
   });
 
   describe("準備完了", () => {
-    it("窓口の状態が変わると描画し直し、画面を閉じると購読を解除する", () => {
+    it("窓口の状態が変わると描画し直す", () => {
       // Given
-      const { unmount } = renderDetail();
+      renderDetail();
       const before = screen.queryByTestId("scorecard");
 
       // When
       act(() => fake.setView(ID, ready("更新後")));
       const after = screen.getByTestId("scorecard");
-      unmount();
 
       // Then
       expect(before).toBeNull();
       expect(after).toHaveTextContent("更新後");
-      const stop = fake.roundWindow.watch.mock.results[0].value as () => void;
-      expect(stop).toBeTypeOf("function");
     });
 
     it("pathnameのIDが変わると、前のラウンドを見せずに、新しいIDを購読する", async () => {

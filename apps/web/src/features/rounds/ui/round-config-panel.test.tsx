@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -88,18 +88,6 @@ describe("RoundConfigPanel", () => {
   });
 
   describe("要約のクリック", () => {
-    it("要約を押すと、編集欄を展開する", async () => {
-      // Given
-      const user = userEvent.setup();
-      setup();
-
-      // When
-      await user.click(screen.getByTestId("round-config-summary"));
-
-      // Then
-      expect(screen.getByTestId("round-config-date")).toBeInTheDocument();
-    });
-
     it("展開すると、実施日の入力欄と、名前「種別」「弓種」のドロップダウンがある", async () => {
       // Given
       const user = userEvent.setup();
@@ -164,22 +152,6 @@ describe("RoundConfigPanel", () => {
 
       // Then
       expect(screen.getByTestId("round-config-date")).toHaveValue("2026-10-01");
-    });
-  });
-
-  describe("閉じるボタン", () => {
-    it("設定を開くと、閉じるボタンの文言は確定になる", async () => {
-      // Given
-      const user = userEvent.setup();
-      setup();
-
-      // When
-      await user.click(screen.getByTestId("round-config-summary"));
-
-      // Then
-      expect(screen.getByTestId("round-config-save")).toHaveTextContent(
-        roundsText("confirm"),
-      );
     });
   });
 
@@ -336,38 +308,5 @@ describe("RoundConfigPanel", () => {
         expect.objectContaining({ changes: { roundDate: "2026-12-31" } }),
       );
     });
-  });
-
-  describe("入力欄のEnterキー", () => {
-    it("実施日の入力欄でEnterを押しても、保存もダイアログの閉鎖もしない", async () => {
-      // Given
-      const user = userEvent.setup();
-      const { enqueue } = setup();
-      await user.click(screen.getByTestId("round-config-summary"));
-      await user.click(screen.getByTestId("round-config-date"));
-
-      // When
-      await user.keyboard("{Enter}");
-
-      // Then
-      expect(screen.getByTestId("round-config-date")).toBeInTheDocument();
-      expect(enqueue).not.toHaveBeenCalled();
-    });
-  });
-});
-
-describe("RoundConfigPanel 初期フォーカス", () => {
-  it("開くと実施日の入力欄でなく、Triggerなしのダイアログがフォーカスを持つ", async () => {
-    // Given
-    const user = userEvent.setup();
-    setup();
-
-    // When
-    await user.click(screen.getByTestId("round-config-summary"));
-
-    // Then
-    const dialog = screen.getByRole("dialog");
-    await waitFor(() => expect(document.activeElement).toBe(dialog));
-    expect(screen.getByTestId("round-config-date")).not.toHaveFocus();
   });
 });

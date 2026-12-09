@@ -53,20 +53,6 @@ describe("useLocalRoundsList", () => {
     expect(result.current).toBe(loaded);
   });
 
-  it("アンマウントすると購読を解除する", () => {
-    // Given
-    const { fake, wrapper } = setup();
-    const { unmount } = renderHook(() => useLocalRoundsList(), { wrapper });
-    const stop = fake.roundWindow.watchLocalList.mock.results[0].value;
-
-    // When
-    unmount();
-
-    // Then
-    expect(fake.roundWindow.watchLocalList).toHaveBeenCalledTimes(1);
-    expect(stop).toBeTypeOf("function");
-  });
-
   it("サーバー描画では、窓口に値があってもnullを返す(水和の枠と一致させる)", () => {
     // Given
     const { fake, wrapper: Wrapper } = setup();

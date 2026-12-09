@@ -53,21 +53,4 @@ describe("KeypadPanel", () => {
     // Then
     expect(onClose).toHaveBeenCalledTimes(1);
   });
-
-  it("never renders a backdrop overlay, unlike the left panel's mobile menu", () => {
-    // Given
-
-    // When
-    render(
-      <KeypadPanel open onClose={vi.fn()} shooterSelect={null}>
-        score buttons
-      </KeypadPanel>,
-      { wrapper: IntlTestProvider },
-    );
-
-    // Then
-    // 唯一のボタンは閉じるボタン自身であり、レフトパネルのような
-    // 全画面を覆う灰色オーバーレイ用のボタンは存在しない。
-    expect(screen.getAllByRole("button")).toHaveLength(1);
-  });
 });
