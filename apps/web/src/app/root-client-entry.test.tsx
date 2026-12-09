@@ -26,6 +26,7 @@ vi.mock("@/content/notice/notices", () => ({
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   window.localStorage.clear();
 });
 
@@ -63,6 +64,9 @@ describe("RootClientEntry", () => {
       async ({ userId }) => {
         // Given
         if (userId) createBrowserIdentityStore().write(userId);
+        // 認証の購読はSupabaseのクライアントを実物で作るため、接続先のダミー値を置く。
+        vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+        vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-key");
         // お知らせはビルドに同梱されているため、全ての通信が失敗しても出る。
         vi.stubGlobal(
           "fetch",
