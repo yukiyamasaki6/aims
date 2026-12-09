@@ -1,4 +1,3 @@
-// biome-ignore-all lint/style/useNamingConvention: 生成した型(types/supabase.ts)のスキーマの形(Functions、Tables、Args、Returns、Row)と同じ名前で宣言するため。
 // データベースのスキーマの形。技術の型を含まない。関数ごとの引数と戻り値、表ごとの行。
 export type DbSchema = {
   Functions: Record<string, { Args: object; Returns: unknown }>;

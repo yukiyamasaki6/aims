@@ -103,7 +103,6 @@ export const test = base.extend<{
         async open() {
           current = await chromium.launchPersistentContext(directory, {
             ...devices["Desktop Chrome"],
-            // biome-ignore lint/style/useNamingConvention: Playwrightの設定の項目名
             baseURL,
           });
           trackInflight(current);

@@ -1,4 +1,3 @@
-// biome-ignore-all lint/style/useNamingConvention: 認証サービスのSDKのメソッド名(signInWithOAuth)に合わせるため。
 import {
   AuthApiError,
   type AuthError,

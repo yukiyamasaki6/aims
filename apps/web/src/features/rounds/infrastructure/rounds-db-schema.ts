@@ -1,4 +1,3 @@
-// biome-ignore-all lint/style/useNamingConvention: 生成した型(types/supabase.ts)のスキーマの形(Functions、Tables、Row)と同じ名前で宣言するため。
 import type { Database, Json } from "@/types/supabase";
 
 export type { Json } from "@/types/supabase";

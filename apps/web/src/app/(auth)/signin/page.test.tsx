@@ -24,7 +24,6 @@ function setLocation(search = "", hash = "") {
 const auth = vi.hoisted(() => ({
   signInWithOtp: vi.fn(),
   verifyOtp: vi.fn(),
-  // biome-ignore lint/style/useNamingConvention: SDKのメソッド名。
   signInWithOAuth: vi.fn(),
 }));
 const connection = vi.hoisted(() => ({

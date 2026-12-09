@@ -1,4 +1,3 @@
-// biome-ignore-all lint/style/useNamingConvention: 生成した型(types/supabase.ts)のスキーマの形(Functions、Tables)と、DBの応答の項目名に合わせるため。
 import { describe, expect, it, vi } from "vitest";
 import type {
   DatabaseGateway,

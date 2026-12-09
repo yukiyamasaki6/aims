@@ -1,4 +1,3 @@
-// biome-ignore-all lint/style/useNamingConvention: 生成した型(types/supabase.ts)のスキーマの形(Functions、Tables)と同じ名前で宣言するため。
 import type { DatabaseGateway } from "@/lib/supabase/contract/database";
 import type { Database } from "@/types/supabase";
 import type {

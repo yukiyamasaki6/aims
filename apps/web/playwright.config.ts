@@ -9,7 +9,6 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   reporter: "html",
   use: {
-    // biome-ignore lint/style/useNamingConvention: Playwrightの設定の項目名
     baseURL: "http://localhost:3100",
     // 再試行で通る不安定な失敗も原因を追えるよう、失敗した最初の実行と再試行のトレースを残す。
     trace: "retain-on-failure-and-retries",

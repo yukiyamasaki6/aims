@@ -1,4 +1,3 @@
-// biome-ignore-all lint/style/useNamingConvention: DBの表の列とRPCの引数の名前に合わせるため。
 import { describe, expect, it, vi } from "vitest";
 import type {
   DatabaseGateway,

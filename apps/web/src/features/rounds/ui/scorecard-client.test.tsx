@@ -1730,7 +1730,6 @@ describe("ScorecardClient 指しているマスへのスクロール", () => {
           right: 0,
           width: 0,
           height: rect.bottom - rect.top,
-          // biome-ignore lint/style/useNamingConvention: DOMRectの標準のメソッド名
           toJSON: () => ({}),
         };
       },

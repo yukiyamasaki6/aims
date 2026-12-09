@@ -32,6 +32,7 @@
         "useNamingConvention": {
           "level": "error",
           "options": {
+            "strictCase": false,
             "conventions": [
               {
                 "selector": { "kind": "objectLiteralProperty" },
@@ -44,7 +45,7 @@
               },
               {
                 "selector": { "kind": "typeProperty" },
-                "formats": ["camelCase", "snake_case"]
+                "formats": ["camelCase", "snake_case", "PascalCase"]
               },
               {
                 "selector": { "kind": "functionParameter" },

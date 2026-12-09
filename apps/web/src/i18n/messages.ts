@@ -24,9 +24,7 @@ const messages = {
 
 declare module "next-intl" {
   interface AppConfig {
-    // biome-ignore lint/style/useNamingConvention: next-intlが定める型の登録の名前
     Locale: typeof locale;
-    // biome-ignore lint/style/useNamingConvention: next-intlが定める型の登録の名前
     Messages: typeof messages;
   }
 }
