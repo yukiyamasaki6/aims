@@ -123,7 +123,7 @@ async function prepare(state = "成功", home = false) {
     render(
       <RoundWindowProvider roundWindow={tab.roundWindow}>
         <RoundProceduresProvider procedures={procedures}>
-          <LeftPanel settings={{ onOpen: () => {} }}>
+          <LeftPanel onOpenSettings={() => {}}>
             {home ? <RoundsHome /> : <RoundsHistory />}
           </LeftPanel>
         </RoundProceduresProvider>

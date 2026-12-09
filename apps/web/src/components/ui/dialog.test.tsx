@@ -1,6 +1,5 @@
 import { render, screen, waitFor } from "@testing-library/react";
-import { createRef } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { Dialog, DialogContent, DialogTitle } from "./dialog";
 
 // backdropはroleやテキストを持たないため、DialogContentが付与するクラスで特定する。
@@ -141,43 +140,6 @@ describe("DialogContent 初期フォーカス", () => {
 
     // Then
     expect(document.activeElement).toBe(screen.getByRole("dialog"));
-  });
-
-  it("呼び出し側がrefを渡しても、ポップアップへのフォーカスが外れない", async () => {
-    // Given
-    const ref = createRef<HTMLDivElement>();
-
-    // When
-    render(
-      <Dialog open>
-        <DialogContent ref={ref}>
-          <input aria-label="名前" />
-        </DialogContent>
-      </Dialog>,
-    );
-
-    // Then
-    expect(ref.current).toBe(screen.getByRole("dialog"));
-    await waitFor(() => expect(document.activeElement).toBe(ref.current));
-  });
-
-  it("呼び出し側が関数のrefを渡すと、ポップアップの要素で呼び、ポップアップへのフォーカスが外れない", async () => {
-    // Given
-    const ref = vi.fn();
-
-    // When
-    render(
-      <Dialog open>
-        <DialogContent ref={ref}>
-          <input aria-label="名前" />
-        </DialogContent>
-      </Dialog>,
-    );
-
-    // Then
-    const dialog = screen.getByRole("dialog");
-    expect(ref).toHaveBeenCalledWith(dialog);
-    await waitFor(() => expect(document.activeElement).toBe(dialog));
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closedKeysOf, type Notice, pickVisible } from "./notice";
+import { type Notice, pickVisible } from "./notice";
 
 // 本文に名前を入れ、順序の確認で読み取る。
 const notice = (
@@ -33,10 +33,10 @@ describe("pickVisible", () => {
     // When
     const firsts = [0, 1, 2, 3, 4, 5].map(
       (count) =>
-        pickVisible(
-          notices,
-          new Set(closing.slice(0, count).map(keyOf(notices))),
-        )?.body ?? null,
+        pickVisible(notices, {
+          temporary: new Set(),
+          permanent: new Set(closing.slice(0, count).map(keyOf(notices))),
+        })?.body ?? null,
     );
 
     // Then
@@ -44,28 +44,28 @@ describe("pickVisible", () => {
   });
 });
 
-describe("closedKeysOf", () => {
+describe("pickVisible の閉じた状態", () => {
   it("保存した集合は、そのお知らせの恒久性に合う方の保存にあるものだけを閉じたものにする", () => {
     // Given
     const notices = [
-      notice("A", "tA", { persistence: "temporary" }),
-      notice("B", "tB", { persistence: "permanent" }),
+      notice("A", "2026-12-02T00:00:00Z", { persistence: "temporary" }),
+      notice("B", "2026-12-01T00:00:00Z", { persistence: "permanent" }),
     ];
-    const both = new Set(["tA", "tB"]);
+    const both = new Set(notices.map((n) => n.publishedAt));
     const none = new Set<string>();
 
     // When
-    const inTemporary = closedKeysOf(notices, {
+    const inTemporary = pickVisible(notices, {
       temporary: both,
       permanent: none,
     });
-    const inPermanent = closedKeysOf(notices, {
+    const inPermanent = pickVisible(notices, {
       temporary: none,
       permanent: both,
     });
 
     // Then
-    expect([...inTemporary]).toEqual(["tA"]);
-    expect([...inPermanent]).toEqual(["tB"]);
+    expect(inTemporary?.body).toBe("B");
+    expect(inPermanent?.body).toBe("A");
   });
 });

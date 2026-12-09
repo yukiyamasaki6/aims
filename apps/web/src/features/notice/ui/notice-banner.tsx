@@ -5,12 +5,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ClosedNoticeStore } from "../application/closed-notice-store";
-import {
-  closedKeysOf,
-  type Notice,
-  pickVisible,
-  type StoredClosed,
-} from "../domain/notice";
+import { type Notice, pickVisible, type StoredClosed } from "../domain/notice";
 import { NoticeText, noticeToneOf } from "./notice-text";
 
 // 左の列に見出しと本文、右の列の下端に閉じる(高さ44px)を置く。本文だけが最大4.5行の高さでスクロールし(5行目が半分見える)、スクロールバーは出さない。
@@ -66,10 +61,7 @@ export function NoticeBanner({
 }) {
   const [stored, setStored] = useState<StoredClosed | null>(null);
   useEffect(() => setStored(closedStore.read()), [closedStore]);
-  const shown =
-    stored === null
-      ? undefined
-      : pickVisible(notices, closedKeysOf(notices, stored));
+  const shown = stored === null ? undefined : pickVisible(notices, stored);
   const close = (notice: Notice) => {
     closedStore.add(notice.persistence, notice.publishedAt);
     setStored(closedStore.read());

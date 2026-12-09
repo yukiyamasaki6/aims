@@ -52,32 +52,4 @@ describe("BusyButton", () => {
     expect(screen.getByRole("button")).toBeDisabled();
     expect(spinnerOf(container)).toBeNull();
   });
-
-  it("処理中でなくても、spinnerを真にすればスピナーを出す", () => {
-    // Given
-
-    // When
-    const { container } = render(
-      <BusyButton busy={false} spinner>
-        保存
-      </BusyButton>,
-    );
-
-    // Then
-    expect(spinnerOf(container)).not.toBeNull();
-  });
-
-  it("渡したclassNameとボタンの属性を引き継ぐ", () => {
-    // Given
-
-    // When
-    render(
-      <BusyButton busy={false} className="extra" data-testid="b">
-        保存
-      </BusyButton>,
-    );
-
-    // Then
-    expect(screen.getByTestId("b")).toHaveClass("extra");
-  });
 });

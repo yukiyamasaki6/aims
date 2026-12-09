@@ -35,14 +35,14 @@ describe("Button", () => {
 
         // When
         render(
-          <Button variant="destructive" size="icon-sm">
+          <Button variant="destructive" size="sm">
             {label}
           </Button>,
         );
 
         // Then
         const button = screen.getByRole("button", { name: label });
-        expect(button).toHaveClass("bg-destructive/10", "size-7");
+        expect(button).toHaveClass("bg-destructive/10", "h-7");
         expect(button).not.toHaveClass("bg-primary", "h-8");
       });
     });

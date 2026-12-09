@@ -20,7 +20,6 @@ const buttonVariants = cva(
         sm: "h-7 gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] [&_svg:not([class*='size-'])]:size-3.5",
         lg: "h-9 gap-1.5 px-2.5",
         row: "relative h-11 w-full justify-start rounded-none border-0 px-3 font-normal focus-visible:z-10",
-        "icon-sm": "size-7 rounded-[min(var(--radius-md),12px)]",
       },
     },
     defaultVariants: {

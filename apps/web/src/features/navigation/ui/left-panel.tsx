@@ -33,13 +33,6 @@ import {
   TEAMS_PATH,
 } from "@/routes";
 
-// 画面の幅768px未満のドロワーと、768px以上の縦の列は別の枠で、それぞれの開閉を持つ。初期値は固定で、幅で分岐しない。
-function useOpenState() {
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [railOpen, setRailOpen] = useState(true);
-  return { drawerOpen, setDrawerOpen, railOpen, setRailOpen };
-}
-
 type SwipeStart = {
   x: number;
   y: number;
@@ -133,21 +126,17 @@ function useDrawerEscape(active: boolean, onClose: () => void) {
   }, [active, onClose]);
 }
 
-// 設定パネルとの接点。入口が設定の経路の操作から渡す。
-// onOpen: 設定パネルを開く操作。
-type LeftPanelSettings = {
-  onOpen: () => void;
-};
-
-// children: 本文領域。settings: 設定パネルとの接点。
+// children: 本文領域。onOpenSettings: 設定パネルを開く操作(入口が設定の経路の操作から渡す)。
 export function LeftPanel({
   children,
-  settings,
+  onOpenSettings,
 }: {
   children: ReactNode;
-  settings: LeftPanelSettings;
+  onOpenSettings: () => void;
 }) {
-  const { drawerOpen, setDrawerOpen, railOpen, setRailOpen } = useOpenState();
+  // 画面の幅768px未満のドロワーと、768px以上の縦の列は別の枠で、それぞれの開閉を持つ。初期値は固定で、幅で分岐しない。
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [railOpen, setRailOpen] = useState(true);
   // ホーム・点数一覧・チーム・設定の項目の押下は、ドロワーの値だけを閉にする。列の値は変えない。
   const closeDrawer = () => setDrawerOpen(false);
   const closeRail = () => setRailOpen(false);
@@ -161,7 +150,7 @@ export function LeftPanel({
     onNavigate: closeDrawer,
     onOpenSettings: () => {
       closeDrawer();
-      settings.onOpen();
+      onOpenSettings();
     },
   };
 
@@ -315,9 +304,9 @@ function PanelTopRow({ onClose }: { onClose: () => void }) {
   );
 }
 
-function LogoLink({ className }: { className?: string }) {
+function LogoLink() {
   return (
-    <Link href={HOME_PATH} className={cn("shrink-0", className)}>
+    <Link href={HOME_PATH} className="shrink-0">
       <LogoImage />
     </Link>
   );

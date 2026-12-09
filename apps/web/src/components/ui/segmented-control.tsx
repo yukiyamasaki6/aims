@@ -33,14 +33,11 @@ function SegmentedControl({
       data-testid={testId}
       className="inline-grid auto-cols-fr grid-flow-col relative rounded-full bg-muted p-0.5"
     >
-      {selected >= 0 && (
-        <span
-          aria-hidden="true"
-          data-testid={testId ? `${testId}-indicator` : undefined}
-          style={indicatorStyle}
-          className="pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc((100%-0.25rem)/var(--segment-count))] translate-x-[calc(var(--segment-index)*100%)] rounded-full bg-background shadow-sm transition-transform duration-200 motion-reduce:transition-none"
-        />
-      )}
+      <span
+        aria-hidden="true"
+        style={indicatorStyle}
+        className="pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc((100%-0.25rem)/var(--segment-count))] translate-x-[calc(var(--segment-index)*100%)] rounded-full bg-background shadow-sm transition-transform duration-200 motion-reduce:transition-none"
+      />
       {options.map((option) => (
         <Radio.Root
           key={option.value}

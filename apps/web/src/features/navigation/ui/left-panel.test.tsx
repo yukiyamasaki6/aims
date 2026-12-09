@@ -1,6 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppLinkProvider } from "@/components/app-link";
 import { ScreenFrame } from "@/components/screen-frame";
@@ -20,7 +19,6 @@ import {
 import { LeftPanel } from "./left-panel";
 
 // 公開の契約(部品のprops)から、設定パネルの接続の型を得る。
-type LeftPanelSettings = ComponentProps<typeof LeftPanel>["settings"];
 
 const navigationText = translatorFor("navigation");
 
@@ -43,18 +41,13 @@ afterEach(() => {
 
 // ドロワーの開き口はScreenFrameが置くため、ヘッダー枠を描く子を持たせる。
 function PanelWithFrame({
-  settings,
+  onOpenSettings = () => {},
 }: {
-  settings?: Partial<LeftPanelSettings>;
+  onOpenSettings?: () => void;
 }) {
   return (
     <AppLinkProvider follow={createBrowserPageNavigation().go}>
-      <LeftPanel
-        settings={{
-          onOpen: () => {},
-          ...settings,
-        }}
-      >
+      <LeftPanel onOpenSettings={onOpenSettings}>
         <ScreenFrame title="ホーム">
           <p>本文</p>
         </ScreenFrame>
@@ -174,7 +167,7 @@ describe("LeftPanel", () => {
       // Given
       // When
       render(
-        <LeftPanel settings={{ onOpen: () => {} }}>
+        <LeftPanel onOpenSettings={() => {}}>
           <p>本文</p>
         </LeftPanel>,
         { wrapper: IntlTestProvider },
@@ -691,7 +684,7 @@ describe("LeftPanel", () => {
       const user = userEvent.setup();
       const onOpen = vi.fn();
       const defaultPrevented = vi.fn((event: Event) => event.defaultPrevented);
-      render(<PanelWithFrame settings={{ onOpen }} />, {
+      render(<PanelWithFrame onOpenSettings={onOpen} />, {
         wrapper: IntlTestProvider,
       });
       // イベントが伝わりきった後の既定の動作の停止を、ドキュメントで受けて確かめる。
@@ -710,7 +703,7 @@ describe("LeftPanel", () => {
       // Given
       const user = userEvent.setup();
       const onOpen = vi.fn();
-      render(<PanelWithFrame settings={{ onOpen }} />, {
+      render(<PanelWithFrame onOpenSettings={onOpen} />, {
         wrapper: IntlTestProvider,
       });
       await user.click(openMenuButton());

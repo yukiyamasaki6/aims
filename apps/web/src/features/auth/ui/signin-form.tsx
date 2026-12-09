@@ -7,7 +7,6 @@ import { Input } from "@/components/ui/input";
 import { useHydrated } from "@/hooks/use-hydrated";
 import type { GoogleSignIn } from "../application/google-sign-in";
 import type { SignIn } from "../application/sign-in";
-import { signInHref } from "../domain/auth-routes";
 import { emailOtpReducer, initialEmailOtpFlow } from "../domain/email-otp-flow";
 import { FlowOtpCodeStep } from "./flow-otp-code-step";
 import { GoogleSignInSection } from "./google-sign-in-section";
@@ -64,11 +63,7 @@ export function SignInForm({
     <>
       <GoogleSignInSection
         googleSignIn={googleSignIn}
-        // 戻り先は、押した時点の遷移元を載せた/signin。戻った画面が、同じ遷移元へ進む。
-        readReturn={() => {
-          const from = readReturnTo();
-          return { returnPath: signInHref(from), destination: from };
-        }}
+        readReturnTo={readReturnTo}
       />
       <EmailStep
         screen={screen}
