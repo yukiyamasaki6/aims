@@ -70,6 +70,7 @@ export const authMessages = {
       "それぞれのメールアドレスに送信されたコードを入力してください。",
     changeEmailCurrentCodeLabel: "変更前（{email}）",
     changeEmailNewCodeLabel: "変更後（{email}）",
+    changeEmailCodeConfirmed: "確認済み",
     changeEmailDone: "メールアドレスを変更しました",
     // アカウントの削除
     deleteAccountTitle: "アカウント削除",

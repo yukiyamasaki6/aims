@@ -513,7 +513,7 @@ describe("メールアドレス変更画面の部品", () => {
   });
 
   describe("一方だけの確認と完了", () => {
-    it("一方だけ確認できても、表示も案内も変わらず、両方の欄が入力欄のままで、誤りだった欄にだけ欄エラーが出て、全体のエラーは無い", async () => {
+    it("一方だけ確認できると、その欄は入力を保って編集できなくなり「確認済み」を添え、誤りだった欄にだけ欄エラーが出て、全体のエラーは無い", async () => {
       // Given
       const { authenticator } = setup();
       const user = userEvent.setup();
@@ -522,8 +522,12 @@ describe("メールアドレス変更画面の部品", () => {
       await confirmOnlyNew(authenticator, user);
 
       // Then
-      expect(queryCodeInput("current")).toBeInstanceOf(HTMLInputElement);
-      expect(queryCodeInput("new")).toBeInstanceOf(HTMLInputElement);
+      expect(codeInput("new")).toBeDisabled();
+      expect(codeInput("new")).toHaveValue(code);
+      expect(codeInput("current")).toBeEnabled();
+      expect(
+        screen.getAllByText(authText("changeEmailCodeConfirmed")),
+      ).toHaveLength(1);
       expect(screen.queryByRole("status")).toBeNull();
       expect(codeInput("current")).toHaveAttribute("aria-invalid", "true");
       expect(codeInput("new")).toHaveAttribute("aria-invalid", "false");

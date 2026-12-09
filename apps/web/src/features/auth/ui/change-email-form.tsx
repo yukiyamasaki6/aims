@@ -1,5 +1,6 @@
 "use client";
 
+import { Check } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type FormEvent, type RefObject, useId, useState } from "react";
 import { BACK_CONTROL_CLASS, BackIcon } from "@/components/back-control";
@@ -107,7 +108,7 @@ function ErrorText({ flow }: { flow: ChangeEmailFlow }) {
   return text && <p className="text-center text-destructive text-sm">{text}</p>;
 }
 
-// コード確認の段階。2つの欄を1つのフォームで出し、値を変えた欄をまとめて確認する。
+// コード確認の段階。2つの欄を1つのフォームで出し、確認できていない欄をまとめて確認する。
 function CodeStep({
   changeEmail,
   flow,
@@ -168,6 +169,7 @@ function CodeStep({
 
 // 2つのコード欄と確認ボタン1つのフォーム。
 // 値は制御せず、送信時に読む。欄は、要求と再送の受け付けごと(世代が進むごと)に作り直し、空にする。失敗では作り直さず、入力が保たれる。
+// 確認できた欄は、入力を保ったまま編集できなくし、「確認済み」を添える(送信時に読まれない)。
 function CodeForm({
   changeEmail,
   flow,
@@ -184,8 +186,8 @@ function CodeForm({
     void changeEmail.confirm(
       {
         codes: {
-          currentCode: String(data.get("currentCode")),
-          newCode: String(data.get("newCode")),
+          currentCode: String(data.get("currentCode") ?? ""),
+          newCode: String(data.get("newCode") ?? ""),
         },
       },
       view,
@@ -234,11 +236,23 @@ function CodeField({
   const t = useTranslations("auth");
   const texts = useAuthTexts();
   const inputId = useId();
+  const confirmed = flow.confirmed[field];
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={inputId} className="break-all text-sm font-medium">
-        {label}
-      </label>
+      <div className="flex items-start gap-2">
+        <label
+          htmlFor={inputId}
+          className="min-w-0 flex-1 break-all text-sm font-medium"
+        >
+          {label}
+        </label>
+        {confirmed && (
+          <span className="flex shrink-0 items-center gap-1 text-muted-foreground text-sm">
+            <Check className="size-4" aria-hidden="true" />
+            {t("changeEmailCodeConfirmed")}
+          </span>
+        )}
+      </div>
       <FieldError
         errorId={`${ID_PREFIX}-${field}-error`}
         error={texts.fieldError(field, flow.fieldErrors[field])}
@@ -253,6 +267,7 @@ function CodeField({
             placeholder={t("otpCodePlaceholder")}
             className="text-center tracking-widest"
             maxLength={AUTH_CODE_LENGTH}
+            disabled={confirmed}
             {...aria}
           />
         )}

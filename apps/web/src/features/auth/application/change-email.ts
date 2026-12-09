@@ -103,7 +103,7 @@ async function request(
   );
 }
 
-// 値を変えた欄を、変更前、変更後の順に1回ずつ確認する。
+// 確認できていない欄を、変更前、変更後の順に1回ずつ確認する。
 // 片方が失敗しても、もう一方も確認する。完了したら、以降は確認しない。
 // 誤りまたは期限切れは、その欄の誤りとして、それ以外の失敗は最初の1つだけを、1つの事実にまとめる。
 // 離れた後も、残りの確認は進める。
@@ -117,13 +117,13 @@ async function confirm(
     beginConfirmEmailChange(flow, { ...input, offline }),
   );
   if (!started) return;
-  const confirmed: { field: CodeField; code: string }[] = [];
+  const confirmed: CodeField[] = [];
   const expired: CodeField[] = [];
   let completed = false;
   let failure: AuthFailure | null = null;
   for (const { field, email, code } of started) {
     const result = await authenticator.confirmEmailChange({ email, code });
-    if (result.kind !== "failed") confirmed.push({ field, code });
+    if (result.kind !== "failed") confirmed.push(field);
     else if (result.failure.kind === "code_expired") expired.push(field);
     else failure ??= result.failure;
     if (result.kind === "completed") {

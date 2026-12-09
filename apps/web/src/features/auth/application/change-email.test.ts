@@ -167,7 +167,7 @@ describe("メールアドレス変更の手続き", () => {
       });
     });
 
-    it("確認できたコードと同じ値の欄は呼ばず、もう一方だけを1回頼む", async () => {
+    it("確認済みの欄は呼ばず、もう一方だけを1回頼む", async () => {
       // Given
       const { changeEmail, authenticator, view } = await requested();
       authenticator.confirmEmailChange
@@ -193,31 +193,7 @@ describe("メールアドレス変更の手続き", () => {
       expect(view.observedState.completed).toBe(true);
     });
 
-    it("確認できたコードを持つ欄の値を変えたときは、その欄を新しい入力として呼ぶ", async () => {
-      // Given
-      const { changeEmail, authenticator, view } = await requested();
-      authenticator.confirmEmailChange
-        .mockResolvedValueOnce(failed("code_expired"))
-        .mockResolvedValueOnce({ kind: "partial" });
-      await changeEmail.confirm({ codes }, view);
-      authenticator.confirmEmailChange.mockClear();
-      authenticator.confirmEmailChange.mockResolvedValueOnce({
-        kind: "completed",
-      });
-
-      // When
-      await changeEmail.confirm(
-        { codes: { currentCode: "111111", newCode: "444444" } },
-        view,
-      );
-
-      // Then
-      expect(authenticator.confirmEmailChange.mock.calls[0]).toEqual([
-        { email: otherEmail, code: "111111" },
-      ]);
-    });
-
-    it("両方が一方だけの確認なら、2欄とも確認できたコードになり、完了にしない", async () => {
+    it("両方が一方だけの確認なら、2欄とも確認済みになり、完了にしない", async () => {
       // Given
       const { changeEmail, view } = await requested({
         confirm: { kind: "partial" },
@@ -228,7 +204,7 @@ describe("メールアドレス変更の手続き", () => {
 
       // Then
       expect(view.observedState).toMatchObject({
-        confirmedCodes: codes,
+        confirmed: { currentCode: true, newCode: true },
         completed: false,
         step: "code",
         error: null,
@@ -322,7 +298,7 @@ describe("メールアドレス変更の手続き", () => {
       },
     );
 
-    it("変更前が確認できて変更後が失敗したときは、変更後の種類が全体に出て、変更前のコードは確認できたコードになる", async () => {
+    it("変更前が確認できて変更後が失敗したときは、変更後の種類が全体に出て、変更前は確認済みになる", async () => {
       // Given
       const { changeEmail, authenticator, view } = await requested();
       authenticator.confirmEmailChange
@@ -335,7 +311,7 @@ describe("メールアドレス変更の手続き", () => {
       // Then
       expect(view.observedState).toMatchObject({
         error: "rate_limited",
-        confirmedCodes: { currentCode: "111111", newCode: null },
+        confirmed: { currentCode: true, newCode: false },
       });
     });
 
@@ -363,7 +339,7 @@ describe("メールアドレス変更の手続き", () => {
       ["unreachable", "rate_limited"],
       ["other", "unreachable"],
     ])(
-      "変更前が%s、変更後が%sで失敗したときは、最初の失敗(変更前の種類)が全体に出て、欄エラーは無く、確認できたコードは増えない",
+      "変更前が%s、変更後が%sで失敗したときは、最初の失敗(変更前の種類)が全体に出て、欄エラーは無く、確認済みの欄は増えない",
       async (first, second) => {
         // Given
         const { changeEmail, authenticator, view } = await requested();
@@ -378,7 +354,7 @@ describe("メールアドレス変更の手続き", () => {
         expect(view.observedState).toMatchObject({
           error: first,
           fieldErrors: {},
-          confirmedCodes: { currentCode: null, newCode: null },
+          confirmed: { currentCode: false, newCode: false },
           pending: null,
         });
       },
@@ -388,7 +364,7 @@ describe("メールアドレス変更の手続き", () => {
       ["変更前が失敗、変更後が確認できた", true, "newCode"],
       ["変更前が確認できた、変更後が失敗", false, "currentCode"],
     ] as const)(
-      "%sでも、もう一方を呼び、確認できた欄のコードだけが確認できたコードになる",
+      "%sでも、もう一方を呼び、確認できた欄だけが確認済みになる",
       async (_name, currentFails, confirmedField) => {
         // Given
         const { changeEmail, authenticator, view } = await requested();
@@ -402,15 +378,15 @@ describe("メールアドレス変更の手続き", () => {
 
         // Then
         expect(authenticator.confirmEmailChange).toHaveBeenCalledTimes(2);
-        expect(view.observedState.confirmedCodes).toEqual({
-          currentCode: confirmedField === "currentCode" ? "111111" : null,
-          newCode: confirmedField === "newCode" ? "222222" : null,
+        expect(view.observedState.confirmed).toEqual({
+          currentCode: confirmedField === "currentCode",
+          newCode: confirmedField === "newCode",
         });
       },
     );
 
     it.each([
-      ["確認できたコードを持つ欄の値を変え、変更前を直して送る", true],
+      ["変更後が確認済みで、変更前を直して送る", true],
       [
         "前の確認の応答が失われ、サーバーで既にもう一方が確認済みのときに再確認する",
         false,
@@ -546,7 +522,7 @@ describe("メールアドレス変更の手続き", () => {
       );
     });
 
-    it("再送が受け付けられたときは、確認できたコードが消え、世代が進み、待ちが60秒で再び始まり、チェックのやり直しを頼む", async () => {
+    it("再送が受け付けられたときは、確認済みの欄が解け、世代が進み、待ちが60秒で再び始まり、チェックのやり直しを頼む", async () => {
       // Given
       const { changeEmail, resetCheck, viewOf, view } = await requested();
       await changeEmail.confirm(
@@ -561,7 +537,7 @@ describe("メールアドレス変更の手続き", () => {
 
       // Then
       expect(ready.observedState).toMatchObject({
-        confirmedCodes: { currentCode: null, newCode: null },
+        confirmed: { currentCode: false, newCode: false },
         generation: generation + 1,
         resendCooldown: 60,
         captchaToken: null,
