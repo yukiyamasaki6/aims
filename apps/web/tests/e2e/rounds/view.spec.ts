@@ -264,7 +264,7 @@ const OUTDOOR_80CM_FIVE_ZONE_FACE_ID = "a1000000-0000-0000-0000-000000000003";
 const TARGET_FACE_SELECT_WITH_NAME =
   "id, name, size, format, bow_type, target_face_spots(center_x, center_y, target_face_rings(radius, color, line_color, z_index, score_str, score_int))";
 
-// ケースだけの利用者で前提を作るため、共有の認証状態を使わない。
+// ケースの中で作る利用者で前提を作るため、ケースの利用者の認証状態を使わない。
 test.describe("使い捨てのユーザー", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 

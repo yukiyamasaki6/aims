@@ -68,7 +68,7 @@ test.describe("ラウンドを始める", () => {
     return presetButton(page, name).locator("../..");
   }
 
-  // 共有ユーザーの個人プリセットは全テストで共有されるため、名前はテストごとに一意にする。
+  // 名前はテストごとに一意にする。
   let sequence = 0;
   function uniqueName(label: string): string {
     sequence++;
@@ -934,7 +934,7 @@ test.describe("完了にする", () => {
 const DISABLE_ROUND_RPC = "**/rest/v1/rpc/disable_round";
 
 test.describe("削除する", () => {
-  // 共有ユーザーのホームは他のテストのラウンドも含むため、名前を一意にして行を特定する。
+  // 名前を一意にして行を特定する。
   async function createNamedRound(prefix: string) {
     const name = `${prefix}-${Date.now()}`;
     const roundId = await createRound({

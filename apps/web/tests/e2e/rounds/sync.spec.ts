@@ -66,7 +66,7 @@ const RECORD_SHOTS_RPC = "**/rest/v1/rpc/record_shots";
 let roundId: string;
 
 test.beforeEach(async ({ storageState }) => {
-  // サインアウトで始めるケースは自分の利用者とラウンドを作る。ここで作ると、並列のケースが共有の利用者のOTPを取り合う。
+  // サインアウトで始めるケースにはケースの利用者が無いため、ケースの中で自分の利用者とラウンドを作る。
   if (storageState !== CASE_USER_STATE_PATH) return;
   roundId = await createRound({
     email: getCaseUserEmail(),
@@ -432,7 +432,7 @@ test("オフラインで開始したラウンドに点数を記録してラウ�
   await expect(cell(page, 1, 1, 1)).toHaveText("10");
 });
 
-// サーバー側でセッションを失効させるため、共有のユーザーではなく使い捨てのユーザーで行う。
+// サーバー側でセッションを失効させてサインインし直すため、ケースの中で作る利用者で行う。
 test.describe("サインインが切れた後の再送", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 

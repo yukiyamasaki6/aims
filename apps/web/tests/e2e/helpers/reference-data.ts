@@ -11,7 +11,6 @@ export const TARGET_FACES_REST = /\/rest\/v1\/target_faces\?/;
 const OFFICIAL_FACE_ID = "a1000000-0000-0000-0000-000000000001";
 
 // 文書を読み込むたびに、端末に保存された的の一覧を消す。
-// 共有ユーザーの認証状態には、準備のときに保存された的が含まれる。
 async function forgetTargetFacesOnDevice(page: Page) {
   await page.addInitScript(() => {
     for (const key of Object.keys(localStorage)) {

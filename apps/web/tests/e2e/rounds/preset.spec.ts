@@ -21,8 +21,7 @@ test.use({ storageState: CASE_USER_STATE_PATH });
 
 const PRESETS_TABLE = "**/rest/v1/preset_rounds*";
 
-// 共有ユーザーの個人プリセットは全テストで共有されるため、プリセット名は
-// テストごとに一意にする。
+// プリセット名はテストごとに一意にする。
 let sequence = 0;
 function uniqueName(label: string): string {
   sequence++;
