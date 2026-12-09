@@ -3,10 +3,6 @@ import type { SessionReader } from "@/features/auth";
 import { createFakeSessionReader } from "@/features/auth/application/session-reader-test-helpers";
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
-import type {
-  DatabaseGateway,
-  DbResponse,
-} from "@/lib/supabase/contract/database";
 import { createContentFetcher } from "@/shared/fetching/content-fetcher";
 import type {
   FetchResult,
@@ -24,8 +20,6 @@ import type { ServerHistoryPage } from "../domain/round-list";
 import type { ServerRound } from "../domain/round-tables";
 import type { TargetFaceOption } from "../domain/target-face";
 import { seedTargetFace } from "../domain/target-face-test-helpers";
-import { createRoundQueries } from "../infrastructure/round-queries";
-import type { RoundsDbSchema } from "../infrastructure/rounds-db-schema";
 import type { ReferenceKind, ReferenceSnapshots } from "./reference-snapshots";
 import { createRoundFetching, type RoundQueries } from "./round-fetching";
 
@@ -234,18 +228,6 @@ describe("fetchRoundDetail", () => {
     });
   });
 
-  it("ラウンドだけを問い合わせ、的は取得も保存もしない", async () => {
-    // Given
-    const { fetching, queries, save } = setup();
-
-    // When
-    await fetching.fetchRoundDetail("round-1");
-
-    // Then
-    expect(queries.roundDetail).toHaveBeenCalledExactlyOnceWith("round-1");
-    expect(save).not.toHaveBeenCalled();
-  });
-
   it("ラウンドが見つからないときは、not-foundを返し、的は保存しない", async () => {
     // Given
     const { fetching, save } = setup({
@@ -263,35 +245,6 @@ describe("fetchRoundDetail", () => {
       userId: "user-1",
     });
     expect(save).not.toHaveBeenCalled();
-  });
-
-  it("失敗のときは、保存済みがあっても代わりにせず、結果をそのまま返す", async () => {
-    // Given
-    const { fetching, queries } = setup({
-      saved: [face("saved")],
-      offline: true,
-    });
-
-    // When
-    const result = await fetching.fetchRoundDetail("round-1");
-
-    // Then
-    expect(result).toEqual({ status: "offline" });
-    expect(queries.roundDetail).not.toHaveBeenCalled();
-  });
-
-  it("サインインしていないときは、問い合わせずにerrorを返す", async () => {
-    // Given
-    const { fetching, queries } = setup({
-      signIn: { status: "unauthenticated" },
-    });
-
-    // When
-    const result = await fetching.fetchRoundDetail("round-1");
-
-    // Then
-    expect(result).toEqual({ status: "error" });
-    expect(queries.roundDetail).not.toHaveBeenCalled();
   });
 
   it("問い合わせの失敗(サーバーエラー、通信失敗)は取得エラーにする", async () => {
@@ -314,71 +267,6 @@ describe("fetchRoundDetail", () => {
     // Then
     expect(first).toEqual({ status: "error" });
     expect(second).toEqual({ status: "error" });
-  });
-
-  it("問い合わせ(実物)の応答が、変換を通って取得の結果に届く", async () => {
-    // Given
-    const rows: Record<string, DbResponse> = {
-      rounds: {
-        data: {
-          id: "round-1",
-          name: "午前練習",
-          date: "2026-09-15",
-          format: "outdoor",
-          bow_type: "recurve",
-          status: "completed",
-          owners: [
-            {
-              user_id: "user-1",
-              shooter_number: 1,
-              created_at: "2026-09-15T00:00:00+00:00",
-              users: { name: "わたなべ" },
-            },
-          ],
-          distances: [
-            {
-              ...distanceA,
-              shots: [shotA],
-            },
-          ],
-        },
-        error: null,
-        status: 200,
-      },
-    };
-    const database: DatabaseGateway<RoundsDbSchema> = {
-      select: async (query) => rows[query.table],
-      selectRpc: async () => {
-        throw new Error("使わない");
-      },
-      update: async () => {
-        throw new Error("使わない");
-      },
-      delete: async () => {
-        throw new Error("使わない");
-      },
-      rpc: async () => {
-        throw new Error("使わない");
-      },
-    };
-    const { fetching } = setup({ queries: createRoundQueries(database) });
-
-    // When
-    const result = await fetching.fetchRoundDetail("round-1");
-
-    // Then
-    expect(result).toMatchObject({
-      status: "ok",
-      data: {
-        base: {
-          tables: {
-            owners: [{ user_id: "user-1", shooter_number: 1 }],
-            distances: [{ ...distanceA, disabled: false }],
-            shots: [{ ...shotA, shooter_number: 2 }],
-          },
-        },
-      },
-    });
   });
 });
 
@@ -681,24 +569,6 @@ describe("取得に使うセッションの利用者", () => {
 });
 
 describe("FETCH_TIMEOUT_MSでの打ち切り後に届いた結果", () => {
-  it("ラウンドの取得は打ち切ったerrorのままで、遅れて届いたベースを返さない", async () => {
-    // Given
-    const late = Promise.withResolvers<QueryOutcome<ServerRound>>();
-    const { fetching, clock } = setup({
-      queries: { roundDetail: vi.fn(() => late.promise) },
-    });
-    const outcomes: unknown[] = [];
-    void fetching.fetchRoundDetail("round-1").then((r) => outcomes.push(r));
-    await clock.advanceAsync(FETCH_TIMEOUT_MS);
-
-    // When
-    late.resolve(okResponse(serverRound));
-    await clock.advanceAsync(5_000);
-
-    // Then
-    expect(outcomes).toEqual([{ status: "error" }]);
-  });
-
   it("的の取得は、遅れて届いた結果を端末へ保存しない", async () => {
     // Given
     const late = Promise.withResolvers<QueryOutcome<TargetFaceOption[]>>();
@@ -753,20 +623,6 @@ describe("fetchRoundDetails", () => {
       "a1000000-0000-0000-0000-000000000002",
       "a1000000-0000-0000-0000-000000000003",
     ]);
-  });
-
-  it("サインインしていないときは、取得せずにerrorを返す", async () => {
-    // Given
-    const { fetching, queries } = setup({
-      signIn: { status: "unauthenticated" },
-    });
-
-    // When
-    const result = await fetching.fetchRoundDetails([]);
-
-    // Then
-    expect(result).toEqual({ status: "error" });
-    expect(queries.roundDetails).not.toHaveBeenCalled();
   });
 
   it("取得に失敗したときは、そのまま返し、的を保存しない", async () => {

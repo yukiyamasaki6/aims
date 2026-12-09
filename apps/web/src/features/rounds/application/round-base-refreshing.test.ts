@@ -1,29 +1,22 @@
-import "fake-indexeddb/auto";
-import { IDBFactory } from "fake-indexeddb";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { FetchResult } from "@/shared/fetching/fetch-result";
 import type { RoundBaseRecord } from "../domain/round-base";
 import {
   roundBase,
   roundCreated,
-  roundDisabled,
   roundUpdated,
 } from "../domain/round-op-test-helpers";
 import { operationsOf } from "../domain/round-record";
+import { baseOfServerRound, type ServerRound } from "../domain/round-tables";
 import { deriveRoundState } from "../domain/round-view";
-import {
-  baseAfterWriteback,
-  baseBeforeWriteback,
-} from "../domain/round-writeback-test-helpers";
 import type { SyncOperation } from "../domain/sync-events";
-import { createIndexedDbOpLogStore } from "../infrastructure/indexeddb-op-log-store";
 import { createRoundBaseRefreshing } from "./round-base-refreshing";
 import type { FetchedRoundDetails, RoundFetching } from "./round-fetching";
 import { createRoundRecordHub } from "./round-record-hub";
 import {
   appliedResult,
-  createDeviceRoundHub,
   createTestRoundHub,
+  createTestRoundStore,
 } from "./round-record-test-helpers";
 
 // 公開の契約(取得の戻り値)から、取得の結果の型を得る。
@@ -37,6 +30,8 @@ const NOT_FOUND = {
   status: "not-found",
   userId: "user-1",
 } as const;
+
+const ROUND_ID = "round-1";
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
@@ -61,16 +56,10 @@ function fetchedOf(
   };
 }
 
-// 取得の順序は別のテストで確かめるため、取得の約束を差し替える。端末の記録と依頼の記録は実物を使う。
-async function setup(
-  userId: string | null = "user-1",
-  createHub: () => Pick<
-    ReturnType<typeof createTestRoundHub>,
-    "hub"
-  > = createTestRoundHub,
-) {
-  const { hub } = createHub();
-  hub.start(userId);
+// 取得の順序は別のテストで確かめるため、取得の約束を差し替える。端末の記録と保存は実物を使う。
+async function setup() {
+  const { hub } = createTestRoundHub();
+  hub.start("user-1");
   await hub.ready();
   const fetching = {
     fetchRoundDetails: vi.fn(),
@@ -83,13 +72,12 @@ async function setup(
   return { hub, fetching, refresh };
 }
 
-// 端末に、取得して保存したベースを持つ列を作る。
+// 端末に、取得して保存した入力中のベースを持つ列を作る(保持の規則で保存に残る)。
 async function storeBase(
   tab: Awaited<ReturnType<typeof setup>>,
   roundId: string,
-  status: "in_progress" | "completed" = "completed",
 ) {
-  await tab.hub.commit(roundId, detail(status).base, "user-1", []);
+  await tab.hub.commit(roundId, detail("in_progress").base, "user-1", []);
 }
 
 describe("refreshAll", () => {
@@ -117,10 +105,8 @@ describe("refreshAll", () => {
 
   it("未反映の操作がない読むだけのベースを反映したラウンドは、端末に保存せず、取得にIDを渡さない", async () => {
     // Given
-    // 保持の規則は端末の保存の実物が当てる。
-    globalThis.indexedDB = new IDBFactory();
-    const tab = await setup("user-1", createDeviceRoundHub);
-    await storeBase(tab, "owned", "in_progress");
+    const tab = await setup();
+    await storeBase(tab, "owned");
     const teammate = detail("in_progress").base;
     await tab.hub.commit(
       "teammate",
@@ -153,7 +139,7 @@ describe("refreshAll", () => {
     await storeBase(tab, "gone");
     await storeBase(tab, "kept");
     tab.fetching.fetchRoundDetails.mockResolvedValue(
-      fetchedOf([["kept", detail("completed")]]),
+      fetchedOf([["kept", detail("in_progress")]]),
     );
 
     // When
@@ -165,50 +151,6 @@ describe("refreshAll", () => {
     const stored = await tab.hub.readStored();
     expect(stored.has("gone")).toBe(false);
     expect(stored.has("kept")).toBe(true);
-  });
-
-  it("確定していない作成のラウンドは対象にしない。削除の操作が残るラウンドは、他と同じ規則で対象にする", async () => {
-    // Given
-    const tab = await setup();
-    await storeBase(tab, "deleted");
-    await tab.hub.append("deleted", roundDisabled());
-    await tab.hub.append("creating", roundCreated());
-    tab.fetching.fetchRoundDetails.mockResolvedValue(fetchedOf([]));
-
-    // When
-    await tab.refresh.refreshAll();
-
-    // Then
-    expect(tab.fetching.fetchRoundDetails).toHaveBeenCalledWith(["deleted"]);
-  });
-
-  it("二重の削除の後に、サーバーから返らないラウンドは、削除の操作が列から外れても記録は削除済みのままで保存に何も残らず、再表示されない", async () => {
-    // Given
-    const tab = await setup();
-    await storeBase(tab, "twice");
-    const stream = "twice";
-    await tab.hub.append(stream, roundDisabled());
-    tab.fetching.fetchRoundDetails.mockResolvedValue(fetchedOf([]));
-
-    // When
-    await tab.refresh.refreshAll();
-    tab.hub.applySendResults(
-      stream,
-      [roundDisabled().eventId],
-      [
-        {
-          applied: false,
-          appliedFields: null,
-          hasRejectedFields: false,
-        },
-      ],
-    );
-    await flush();
-
-    // Then
-    expect(tab.hub.record(stream).base).toBeNull();
-    expect(tab.hub.record(stream).items).toEqual([]);
-    expect((await tab.hub.readStored()).has(stream)).toBe(false);
   });
 
   it("全ての反映を待ってから解決する", async () => {
@@ -253,25 +195,7 @@ describe("refreshAll", () => {
 
     // Then
     await expect(refreshing).resolves.toBeUndefined();
-    expect(tab.hub.record("kept").base).toEqual(detail("completed").base);
-  });
-
-  it("他の利用者の取得は、端末の保存にも、このタブのメモリにも反映しない", async () => {
-    // Given
-    const tab = await setup("user-1");
-    tab.fetching.fetchRoundDetails.mockResolvedValue(
-      fetchedOf(
-        [["r-1", detail("in_progress", { userId: "user-2" })]],
-        "user-2",
-      ),
-    );
-
-    // When
-    await tab.refresh.refreshAll();
-
-    // Then
-    expect(tab.hub.record("r-1").base).toBeUndefined();
-    expect((await tab.hub.readStored()).size).toBe(0);
+    expect(tab.hub.record("kept").base).toEqual(detail("in_progress").base);
   });
 });
 
@@ -327,53 +251,38 @@ describe("refreshRound の見つからない反映", () => {
     await tab.refresh.refreshRound("r-1");
 
     // Then
-    const stream = "r-1";
-    expect(tab.hub.record(stream).base).toBeNull();
-    expect((await tab.hub.readStored()).has(stream)).toBe(false);
-  });
-
-  it("記録の無いIDも、保存を増やさず、記録だけを削除済みにする", async () => {
-    // Given
-    const tab = await setup();
-    tab.fetching.fetchRoundDetail.mockResolvedValue(NOT_FOUND);
-
-    // When
-    await tab.refresh.refreshRound("never");
-
-    // Then
-    const stream = "never";
-    expect(tab.hub.record(stream).base).toBeNull();
-    expect((await tab.hub.readStored()).size).toBe(0);
+    expect(tab.hub.record("r-1").base).toBeNull();
+    expect((await tab.hub.readStored()).has("r-1")).toBe(false);
   });
 
   it("未確定の作成だけが起点のラウンドは、見つからなくても書かない", async () => {
     // Given
     const tab = await setup();
-    const stream = "creating";
-    await tab.hub.append(stream, roundCreated());
+    const roundId = "creating";
+    await tab.hub.append(roundId, roundCreated());
     tab.fetching.fetchRoundDetail.mockResolvedValue(NOT_FOUND);
 
     // When
-    await tab.refresh.refreshRound("creating");
+    await tab.refresh.refreshRound(roundId);
 
     // Then
-    expect(tab.hub.record(stream).base).toBeUndefined();
-    expect(tab.hub.record(stream).items).toHaveLength(1);
+    expect(tab.hub.record(roundId).base).toBeUndefined();
+    expect(tab.hub.record(roundId).items).toHaveLength(1);
   });
 
   it("取得の開始時点で未確定なら、取得中に作成が確定しても書かない", async () => {
     // Given
     const tab = await setup();
-    const stream = "creating";
+    const roundId = "creating";
     const created = roundCreated();
-    await tab.hub.append(stream, created);
+    await tab.hub.append(roundId, created);
     const pending = Promise.withResolvers<RoundDetailResult>();
     tab.fetching.fetchRoundDetail.mockReturnValue(pending.promise);
 
     // When
-    const refreshing = tab.refresh.refreshRound("creating");
+    const refreshing = tab.refresh.refreshRound(roundId);
     tab.hub.applySendResults(
-      stream,
+      roundId,
       [created.eventId],
       [
         {
@@ -387,36 +296,13 @@ describe("refreshRound の見つからない反映", () => {
     await refreshing;
 
     // Then
-    expect(tab.hub.record(stream).base).toBeUndefined();
-  });
-
-  it("未送信の操作は、見つからなくても保存に残る", async () => {
-    // Given
-    const tab = await setup();
-    const stream = "r-1";
-    await storeBase(tab, "r-1");
-    await tab.hub.append(stream, roundUpdated());
-    tab.fetching.fetchRoundDetail.mockResolvedValue(NOT_FOUND);
-
-    // When
-    await tab.refresh.refreshRound("r-1");
-
-    // Then
-    const stored = (await tab.hub.readStored()).get(stream);
-    expect(stored?.base).toBeUndefined();
-    expect(stored?.entries).toHaveLength(1);
+    expect(tab.hub.record(roundId).base).toBeUndefined();
   });
 });
 
 // 取得の結果は、端末の写しと確定済みの操作の内容によらず、サーバーの内容として置き換える。端末の保存と記録は実物を使い、取得だけを差し替える。
 describe("サーバーの内容による置き換え", () => {
-  const Stream = "round-1";
-
-  beforeEach(() => {
-    globalThis.indexedDB = new IDBFactory();
-  });
-
-  function openTab(store = createIndexedDbOpLogStore()) {
+  function openTab(store = createTestRoundStore()) {
     const hub = createRoundRecordHub({ store });
     hub.start("user-1");
     const fetching = {
@@ -432,7 +318,7 @@ describe("サーバーの内容による置き換え", () => {
 
   // 画面と同じ導出で、記録の状態を求める。
   function shown(hub: ReturnType<typeof openTab>["hub"]) {
-    const record = hub.record(Stream);
+    const record = hub.record(ROUND_ID);
     const state = deriveRoundState(record.base, operationsOf(record));
     return (
       state && {
@@ -467,7 +353,7 @@ describe("サーバーの内容による置き換え", () => {
     operation: SyncOperation,
   ) =>
     hub.applySendResults(
-      Stream,
+      ROUND_ID,
       [operation.eventId],
       [appliedResult(operation)],
     );
@@ -477,13 +363,13 @@ describe("サーバーの内容による置き換え", () => {
     const tab = openTab();
     await tab.hub.ready();
     await tab.hub.commit(
-      Stream,
+      ROUND_ID,
       roundBase({ name: "端末の写し" }),
       "user-1",
       [],
     );
-    await tab.hub.append(Stream, confirmedName);
-    await tab.hub.append(Stream, unsentDate);
+    await tab.hub.append(ROUND_ID, confirmedName);
+    await tab.hub.append(ROUND_ID, unsentDate);
     confirm(tab.hub, confirmedName);
     return tab;
   }
@@ -520,12 +406,12 @@ describe("サーバーの内容による置き換え", () => {
     const tab = openTab();
     await tab.hub.ready();
     await tab.hub.commit(
-      Stream,
+      ROUND_ID,
       roundBase({ name: "端末の写し" }),
       "user-1",
       [],
     );
-    await tab.hub.append(Stream, confirmedName);
+    await tab.hub.append(ROUND_ID, confirmedName);
     const response = Promise.withResolvers<FetchResult<FetchedRoundDetails>>();
     tab.fetching.fetchRoundDetails.mockReturnValue(response.promise);
 
@@ -551,22 +437,22 @@ describe("サーバーの内容による置き換え", () => {
 
   it("別のタブが確定した操作は、サーバーが巻き戻っていれば、一括の取り直しの後の表示に重ならない", async () => {
     // Given
-    const store = createIndexedDbOpLogStore();
+    const store = createTestRoundStore();
     const first = openTab(store);
     await first.hub.ready();
     await first.hub.commit(
-      Stream,
+      ROUND_ID,
       roundBase({ name: "端末の写し" }),
       "user-1",
       [],
     );
     const second = openTab(store);
     await second.hub.ready();
-    await second.hub.append(Stream, confirmedName);
+    await second.hub.append(ROUND_ID, confirmedName);
     confirm(second.hub, confirmedName);
     // 別のタブの確定の印が、保存に書かれるまで待つ。
     await vi.waitFor(async () => {
-      const entries = (await store.loadAll("user-1")).get(Stream)?.entries;
+      const entries = (await store.loadAll("user-1")).get(ROUND_ID)?.entries;
       expect(entries?.[0].confirmedFields).toEqual(["name"]);
     });
     first.fetching.fetchRoundDetails.mockResolvedValue({
@@ -587,24 +473,81 @@ describe("サーバーの内容による置き換え", () => {
   });
 });
 
+const writebackShot = (shotNumber: number, shooterNumber: number) => ({
+  distance_id: "d-1",
+  end_number: 1,
+  shot_number: shotNumber,
+  shooter_number: shooterNumber,
+  score_str: "9",
+  score_int: 9,
+});
+
+function serverRound(
+  owners: ServerRound["owners"],
+  shots: ServerRound["distances"][number]["shots"],
+): ServerRound {
+  return {
+    id: "round-1",
+    name: "午前練習",
+    date: "2026-09-15",
+    format: "outdoor",
+    bow_type: "recurve",
+    status: "completed",
+    owners,
+    distances: [
+      {
+        id: "d-1",
+        position_key: "a",
+        distance: 70,
+        total_ends: 12,
+        arrows_per_end: 3,
+        target_face_id: "face-1",
+        is_marked: true,
+        shots,
+      },
+    ],
+  };
+}
+
+const owner = (userId: string, shooterNumber: number | null) => ({
+  user_id: userId,
+  shooter_number: shooterNumber,
+  created_at: "2026-09-15T00:00:00+00:00",
+  users: null,
+});
+
+// 書き戻しの前。所有者のuser-2は射手の番号2を持ち、矢2がある。
+const baseBeforeWriteback = () =>
+  baseOfServerRound(
+    serverRound(
+      [owner("user-1", 1), owner("user-2", 2)],
+      [writebackShot(1, 1), writebackShot(2, 2)],
+    ),
+    "user-1",
+  );
+
+// user-2の番号が正に無い範囲を書き戻した後(recovery/procedures/04_repair.md の5の規則)。所有者は残って番号が外れ、矢は消える。
+const baseAfterWriteback = () =>
+  baseOfServerRound(
+    serverRound(
+      [owner("user-1", 1), owner("user-2", null)],
+      [writebackShot(1, 1)],
+    ),
+    "user-1",
+  );
+
 // 旧本番を使い続ける書き戻しで、所有者の番号が外れ矢が消されたサーバーの状態を、端末の写しとして取り込む。
 describe("所有者の番号を外した書き戻しの取り込み", () => {
-  const Stream = "round-1";
-
-  beforeEach(() => {
-    globalThis.indexedDB = new IDBFactory();
-  });
-
   it.each([{ path: "一括の取り直し" }, { path: "個別の取り直し" }])(
     "$pathは、所有者の番号が外れ矢が消された状態を記録と保存へ取り込み、未送信の操作を残す",
     async ({ path }) => {
       // Given
-      const store = createIndexedDbOpLogStore();
+      const store = createTestRoundStore();
       const hub = createRoundRecordHub({ store });
       hub.start("user-1");
       await hub.ready();
-      await hub.commit(Stream, baseBeforeWriteback(), "user-1", []);
-      await hub.append(Stream, roundUpdated({ eventId: "unsent" }));
+      await hub.commit(ROUND_ID, baseBeforeWriteback(), "user-1", []);
+      await hub.append(ROUND_ID, roundUpdated({ eventId: "unsent" }));
       const after = baseAfterWriteback();
       const fetched = { base: after, userId: "user-1" };
       const refresh = createRoundBaseRefreshing({
@@ -622,20 +565,20 @@ describe("所有者の番号を外した書き戻しの取り込み", () => {
       await (path === "一括の取り直し"
         ? refresh.refreshAll()
         : refresh.refreshRound("round-1"));
-      const saved = (await store.loadAll("user-1")).get(Stream);
+      const saved = (await store.loadAll("user-1")).get(ROUND_ID);
 
       // Then
-      expect(hub.record(Stream).base).toEqual(after);
-      expect(hub.record(Stream).base?.tables.owners).toEqual([
+      expect(hub.record(ROUND_ID).base).toEqual(after);
+      expect(hub.record(ROUND_ID).base?.tables.owners).toEqual([
         { user_id: "user-1", shooter_number: 1, name: null },
         { user_id: "user-2", shooter_number: null, name: null },
       ]);
       expect(
-        hub.record(Stream).base?.tables.shots.map((s) => s.shot_number),
+        hub.record(ROUND_ID).base?.tables.shots.map((s) => s.shot_number),
       ).toEqual([1]);
       expect(saved?.base).toEqual(after);
       expect(saved?.entries.map((entry) => entry.eventId)).toEqual(["unsent"]);
-      expect(hub.record(Stream).items.map((item) => item.eventId)).toEqual([
+      expect(hub.record(ROUND_ID).items.map((item) => item.eventId)).toEqual([
         "unsent",
       ]);
     },

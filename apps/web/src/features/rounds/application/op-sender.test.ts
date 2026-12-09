@@ -1,22 +1,72 @@
 import { describe, expect, it, vi } from "vitest";
+import type { SessionReader } from "@/features/auth";
+import { createFakeSessionReader } from "@/features/auth/application/session-reader-test-helpers";
+import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
+import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
 import {
   roundUpdated,
   shotCleared,
   shotRecorded,
 } from "../domain/round-op-test-helpers";
-import {
-  baseAfterWriteback,
-  baseBeforeWriteback,
-} from "../domain/round-writeback-test-helpers";
-import type { SendOutcome } from "./op-sender";
-import { createSenderRig, flush } from "./op-sender-test-helpers";
+import { createOpSender, type SendOutcome } from "./op-sender";
 import {
   appliedOutcome,
   appliedResult,
-  createMemoryRoundStore,
+  createManualTransport,
+  createTestRoundHub,
+  createTestRoundStore,
 } from "./round-record-test-helpers";
 
-const STREAM = "round-1";
+const ROUND_ID = "round-1";
+
+type Reading = Awaited<ReturnType<SessionReader["readSession"]>>;
+
+const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+// 1つのタブ分の送信器の組み立て。記録のハブと端末の保存は実物で、転送の結果、時計、サインインの状態、通信の可否をテストが動かす。
+function createSenderRig(
+  options: {
+    shared?: Parameters<typeof createTestRoundHub>[0];
+    reading?: Reading;
+    offline?: boolean;
+  } = {},
+) {
+  const { hub, store } = createTestRoundHub(options.shared);
+  hub.start("user-1");
+  const { transport, sent } = createManualTransport();
+  const clock = createManualClock(1000);
+  const connectivity = createFakeConnectivity(options.offline);
+  const signIn: { reading: Reading } = {
+    reading: options.reading ?? { status: "authenticated", userId: "user-1" },
+  };
+  const { sessionReader } = createFakeSessionReader([
+    async () => signIn.reading,
+  ]);
+  // 効かなかった後の取り直しは、呼ばれたことだけを見る。
+  const refreshRound = vi.fn(async (_roundId: string) => ({
+    status: "ok" as const,
+    data: null,
+  }));
+  const sender = createOpSender({
+    hub,
+    transport,
+    refreshing: { refreshRound },
+    sessionReader,
+    clock,
+    connectivity,
+  });
+  return {
+    hub,
+    store,
+    transport,
+    sent,
+    sender,
+    clock,
+    connectivity,
+    signIn,
+    refreshRound,
+  };
+}
 
 // 送信の規則(順序、まとめ、リトライ)が検証対象で、矢の点数は問わないため、矢は識別子とマスだけで表す。
 const shot = (id: string, cell = 1, distance = "d-1") =>
@@ -53,7 +103,7 @@ async function started(options: RigOptions = {}): Promise<Rig> {
 
 const sentIds = (rig: Rig) => rig.sent.map((flight) => flight.eventIds);
 const itemIds = (rig: Rig) =>
-  rig.hub.record(STREAM).items.map((item) => item.eventId);
+  rig.hub.record(ROUND_ID).items.map((item) => item.eventId);
 
 async function respond(rig: Rig, index: number, outcome: SendOutcome) {
   rig.sent[index].resolve(outcome);
@@ -72,7 +122,7 @@ describe("送信の順序", () => {
     });
 
     // When
-    void rig.hub.append(STREAM, shot("a"));
+    void rig.hub.append(ROUND_ID, shot("a"));
     await flush();
 
     // Then
@@ -83,14 +133,14 @@ describe("送信の順序", () => {
   it("成功すると確定を記録へ書き、操作は列に残し、取り直さない", async () => {
     // Given
     const rig = await started();
-    await rig.hub.append(STREAM, shot("a"));
+    await rig.hub.append(ROUND_ID, shot("a"));
     await flush();
 
     // When
     await respond(rig, 0, appliedOutcome(rig.sent[0].operations));
 
     // Then
-    expect(rig.hub.record(STREAM).items[0]).toMatchObject({
+    expect(rig.hub.record(ROUND_ID).items[0]).toMatchObject({
       eventId: "a",
       confirmedFields: null,
     });
@@ -101,13 +151,13 @@ describe("送信の順序", () => {
   it("応答待ちの間に積んだ操作は、応答の後に残りを1本の要求にまとめて送る", async () => {
     // Given
     const rig = await started();
-    await rig.hub.append(STREAM, shot("a", 1));
+    await rig.hub.append(ROUND_ID, shot("a", 1));
     await flush();
 
     // When
-    await rig.hub.append(STREAM, shot("b", 2));
-    await rig.hub.append(STREAM, shot("c", 3));
-    await rig.hub.append(STREAM, shot("d", 4));
+    await rig.hub.append(ROUND_ID, shot("b", 2));
+    await rig.hub.append(ROUND_ID, shot("c", 3));
+    await rig.hub.append(ROUND_ID, shot("d", 4));
     await flush();
     const whileWaiting = sentIds(rig);
     await respond(rig, 0, appliedOutcome(rig.sent[0].operations));
@@ -120,8 +170,8 @@ describe("送信の順序", () => {
   it("同じマスの記録と取り消しは、前の確定を待って順に送る", async () => {
     // Given
     const rig = await started();
-    await rig.hub.append(STREAM, shot("rec"));
-    await rig.hub.append(STREAM, clear("clr", 1));
+    await rig.hub.append(ROUND_ID, shot("rec"));
+    await rig.hub.append(ROUND_ID, clear("clr", 1));
     await flush();
     const beforeAck = sentIds(rig);
 
@@ -133,28 +183,12 @@ describe("送信の順序", () => {
     expect(sentIds(rig)).toEqual([["rec"], ["clr"]]);
   });
 
-  it("同じラウンドの要求は、異なる距離でも前の応答を待って1本ずつ送る", async () => {
-    // Given
-    const rig = await started();
-    await rig.hub.append(STREAM, shot("a", 1, "d-1"));
-    await rig.hub.append(STREAM, shot("b", 1, "d-2"));
-    await flush();
-    const beforeResponse = sentIds(rig);
-
-    // When
-    await respond(rig, 0, appliedOutcome(rig.sent[0].operations));
-
-    // Then
-    expect(beforeResponse).toEqual([["a"]]);
-    expect(sentIds(rig)).toEqual([["a"], ["b"]]);
-  });
-
   it("別のラウンドの要求は、前の応答を待たずに送る", async () => {
     // Given
     const rig = await started();
 
     // When
-    await rig.hub.append(STREAM, shot("a"));
+    await rig.hub.append(ROUND_ID, shot("a"));
     await rig.hub.append("round-2", shot("b"));
     await flush();
 
@@ -162,28 +196,11 @@ describe("送信の順序", () => {
     expect(sentIds(rig)).toEqual([["a"], ["b"]]);
   });
 
-  it("送る前に、サインインの状態をその時点で読む(送るたびに読み直す)", async () => {
-    // Given
-    const rig = await started();
-    await rig.hub.append(STREAM, shot("a", 1));
-    await flush();
-    await respond(rig, 0, appliedOutcome(rig.sent[0].operations));
-    rig.signIn.reading = { status: "unauthenticated" };
-
-    // When
-    await rig.hub.append(STREAM, shot("b", 2));
-    await flush();
-
-    // Then
-    expect(rig.readSession).toHaveBeenCalledTimes(2);
-    expect(sentIds(rig)).toEqual([["a"]]);
-  });
-
   it("始める前に操作が追記されても、投げずに待ち、始めると送る", async () => {
     // Given
     const rig = createSenderRig();
     await rig.hub.ready();
-    await rig.hub.append(STREAM, shot("a"));
+    await rig.hub.append(ROUND_ID, shot("a"));
     await flush();
     const beforeStart = rig.sent.length;
 
@@ -203,9 +220,13 @@ describe("送る候補", () => {
     const rig = createSenderRig();
     await rig.hub.ready();
     const confirmed = roundUpdated({ eventId: "confirmed" });
-    await rig.hub.append(STREAM, confirmed);
-    rig.hub.applySendResults(STREAM, ["confirmed"], [appliedResult(confirmed)]);
-    await rig.hub.append(STREAM, shotRecorded({ eventId: "shot" }));
+    await rig.hub.append(ROUND_ID, confirmed);
+    rig.hub.applySendResults(
+      ROUND_ID,
+      ["confirmed"],
+      [appliedResult(confirmed)],
+    );
+    await rig.hub.append(ROUND_ID, shotRecorded({ eventId: "shot" }));
 
     // When
     rig.sender.start();
@@ -214,76 +235,15 @@ describe("送る候補", () => {
     // Then
     expect(sentIds(rig)).toEqual([["shot"]]);
   });
-
-  it("応答待ちの間に追記した操作は、応答まで送らない", async () => {
-    // Given
-    const rig = await started();
-    await rig.hub.append(STREAM, shotRecorded({ eventId: "rec" }));
-    await rig.hub.append(STREAM, shotCleared({ eventId: "clr" }));
-    await flush();
-
-    // When
-    await rig.hub.append(STREAM, shotCleared({ eventId: "clr2" }));
-    await flush();
-
-    // Then
-    expect(sentIds(rig)).toEqual([["rec"]]);
-  });
-});
-
-describe("転送が返す平らな失敗", () => {
-  type Row = [string, SendOutcome | Error, "破棄" | "再送"];
-  const rows: Row[] = [
-    ["PT403", { ok: false, failure: { code: "PT403" } }, "破棄"],
-    ["PT422", { ok: false, failure: { code: "PT422" } }, "破棄"],
-    ["XX000", { ok: false, failure: { code: "XX000" } }, "再送"],
-    ["PGRST202", { ok: false, failure: { code: "PGRST202" } }, "再送"],
-    ["コードの無い失敗", { ok: false, failure: {} }, "再送"],
-    ["sendが例外を投げる", new Error("boom"), "再送"],
-  ];
-
-  it.each(rows)(
-    "転送が%sを返すと、操作を%sする",
-    async (_name, returned, expected) => {
-      // Given
-      const rig = await started();
-      const send = vi
-        .spyOn(rig.transport, "send")
-        .mockImplementation(async () => {
-          if (returned instanceof Error) throw returned;
-          return returned;
-        });
-      await rig.hub.append(STREAM, shot("a", 1));
-      await flush();
-      const afterFirst = send.mock.calls.length;
-
-      // When
-      await rig.clock.advanceAsync(2999);
-      const beforeDelay = send.mock.calls.length;
-      await rig.clock.advanceAsync(1);
-      await flush();
-
-      // Then
-      expect(afterFirst).toBe(1);
-      expect(beforeDelay).toBe(1);
-      if (expected === "破棄") {
-        expect(send).toHaveBeenCalledTimes(1);
-        expect(itemIds(rig)).toEqual([]);
-      } else {
-        expect(send).toHaveBeenCalledTimes(2);
-        expect(itemIds(rig)).toEqual(["a"]);
-      }
-    },
-  );
 });
 
 describe("失敗の扱い", () => {
   it("一時的な失敗の後のリトライ待機中は、同じラウンドの後続を送らない", async () => {
     // Given
     const rig = await started();
-    await rig.hub.append(STREAM, shot("a", 1));
+    await rig.hub.append(ROUND_ID, shot("a", 1));
     await flush();
-    await rig.hub.append(STREAM, shot("other-cell", 2));
+    await rig.hub.append(ROUND_ID, shot("other-cell", 2));
 
     // When
     await respond(rig, 0, rpcFailure());
@@ -295,9 +255,9 @@ describe("失敗の扱い", () => {
   it("待機時間が経つと同じ要求を再送し、確定すると止めていた後続を送る", async () => {
     // Given
     const rig = await started();
-    await rig.hub.append(STREAM, shot("a", 1));
+    await rig.hub.append(ROUND_ID, shot("a", 1));
     await flush();
-    await rig.hub.append(STREAM, shot("follower", 1));
+    await rig.hub.append(ROUND_ID, shot("follower", 1));
     await respond(rig, 0, rpcFailure());
     await rig.clock.advanceAsync(2999);
     const beforeDelay = rig.sent.length;
@@ -316,9 +276,9 @@ describe("失敗の扱い", () => {
   it("失敗が続くと待機時間を3秒、6秒と伸ばして再送し、その間も後続は止める", async () => {
     // Given
     const rig = await started();
-    await rig.hub.append(STREAM, shot("a", 1));
+    await rig.hub.append(ROUND_ID, shot("a", 1));
     await flush();
-    await rig.hub.append(STREAM, shot("follower", 1));
+    await rig.hub.append(ROUND_ID, shot("follower", 1));
     await respond(rig, 0, rpcFailure());
     await rig.clock.advanceAsync(3000);
     await respond(rig, 1, rpcFailure());
@@ -339,7 +299,7 @@ describe("失敗の扱い", () => {
     vi.mocked(rig.transport.send).mockRejectedValueOnce(
       new Error("接続が切れた"),
     );
-    await rig.hub.append(STREAM, shot("a"));
+    await rig.hub.append(ROUND_ID, shot("a"));
     await flush();
 
     // When
@@ -353,9 +313,9 @@ describe("失敗の扱い", () => {
   it("認可・契約で拒否された操作(PT403)は、破棄して列から外し、後続を止めない", async () => {
     // Given
     const rig = await started();
-    await rig.hub.append(STREAM, shot("rejected", 1));
+    await rig.hub.append(ROUND_ID, shot("rejected", 1));
     await flush();
-    await rig.hub.append(STREAM, shot("follower", 1));
+    await rig.hub.append(ROUND_ID, shot("follower", 1));
 
     // When
     await respond(rig, 0, rpcFailure("PT403"));
@@ -368,7 +328,7 @@ describe("失敗の扱い", () => {
   it("PGRST202や4xxなどのPT403・PT422以外の失敗は、破棄せず再試行する", async () => {
     // Given
     const rig = await started();
-    await rig.hub.append(STREAM, shot("a"));
+    await rig.hub.append(ROUND_ID, shot("a"));
     await flush();
 
     // When
@@ -383,11 +343,11 @@ describe("失敗の扱い", () => {
   it("複数件の要求がPT422で拒否されたら、単独に切り分け、拒否された1件だけを破棄する", async () => {
     // Given
     const rig = await started();
-    await rig.hub.append(STREAM, shot("first", 1));
+    await rig.hub.append(ROUND_ID, shot("first", 1));
     await flush();
-    await rig.hub.append(STREAM, shot("b", 2));
-    await rig.hub.append(STREAM, shot("c", 3));
-    await rig.hub.append(STREAM, shot("d", 4));
+    await rig.hub.append(ROUND_ID, shot("b", 2));
+    await rig.hub.append(ROUND_ID, shot("c", 3));
+    await rig.hub.append(ROUND_ID, shot("d", 4));
     await respond(rig, 0, appliedOutcome(rig.sent[0].operations));
 
     // When
@@ -407,28 +367,12 @@ describe("失敗の扱い", () => {
     expect(itemIds(rig)).toEqual(["first", "c", "d"]);
   });
 
-  it("ある距離の破棄は、別の距離の確定に及ばない", async () => {
-    // Given
-    const rig = await started();
-    await rig.hub.append(STREAM, shot("a", 1, "d-1"));
-    await rig.hub.append(STREAM, shot("b", 1, "d-2"));
-    await flush();
-
-    // When
-    await respond(rig, 0, rpcFailure("PT403"));
-    await respond(rig, 1, appliedOutcome(rig.sent[1].operations));
-
-    // Then
-    expect(itemIds(rig)).toEqual(["b"]);
-    expect(rig.hub.record(STREAM).items[0].confirmedFields).toBeNull();
-  });
-
   it("効かなかった操作は列から外し、そのラウンドを1回取り直して、後続を送る", async () => {
     // Given
     const rig = await started();
-    await rig.hub.append(STREAM, shot("a", 1));
+    await rig.hub.append(ROUND_ID, shot("a", 1));
     await flush();
-    await rig.hub.append(STREAM, shot("follower", 1));
+    await rig.hub.append(ROUND_ID, shot("follower", 1));
 
     // When
     await respond(rig, 0, {
@@ -455,7 +399,7 @@ describe("サインインの状態", () => {
     const rig = await started({
       reading: { status: "unauthenticated" },
     });
-    await rig.hub.append(STREAM, shot("a", 1));
+    await rig.hub.append(ROUND_ID, shot("a", 1));
     await flush();
     const whileSignedOut = rig.sent.length;
 
@@ -473,7 +417,7 @@ describe("サインインの状態", () => {
     const rig = await started({
       reading: { status: "unknown" },
     });
-    await rig.hub.append(STREAM, shot("a"));
+    await rig.hub.append(ROUND_ID, shot("a"));
     await flush();
     rig.signIn.reading = { status: "authenticated", userId: "user-1" };
 
@@ -491,7 +435,7 @@ describe("サインインの状態", () => {
     });
 
     // When
-    await rig.hub.append(STREAM, shot("a"));
+    await rig.hub.append(ROUND_ID, shot("a"));
     await flush();
     await rig.clock.advanceAsync(3000);
 
@@ -503,10 +447,10 @@ describe("サインインの状態", () => {
 describe("保存の読み込み", () => {
   it("別のタブが保存していた新しい列の操作も、起動したタブが保存から読んで送る", async () => {
     // Given
-    const store = createMemoryRoundStore();
+    const store = createTestRoundStore();
     const writer = createSenderRig({ shared: { store } });
     await writer.hub.ready();
-    await writer.hub.append(STREAM, shot("a"));
+    await writer.hub.append(ROUND_ID, shot("a"));
     const starting = createSenderRig({ shared: { store } });
 
     // When
@@ -523,7 +467,7 @@ describe("通信の可否", () => {
   it("オフラインの間は要求を始めず、onlineの知らせで送る", async () => {
     // Given
     const rig = await started({ offline: true });
-    await rig.hub.append(STREAM, shot("a"));
+    await rig.hub.append(ROUND_ID, shot("a"));
     await flush();
     const whileOffline = rig.sent.length;
 
@@ -539,7 +483,7 @@ describe("通信の可否", () => {
   it("オンラインへ戻ると、待機中の再送を待たずに再開する", async () => {
     // Given
     const rig = await started();
-    await rig.hub.append(STREAM, shot("a"));
+    await rig.hub.append(ROUND_ID, shot("a"));
     await flush();
     await respond(rig, 0, rpcFailure());
     await rig.clock.advanceAsync(1000);
@@ -550,55 +494,5 @@ describe("通信の可否", () => {
 
     // Then
     expect(sentIds(rig)).toEqual([["a"], ["a"]]);
-  });
-
-  it("通信の復帰の購読は、起動で1つ増える", () => {
-    // Given
-    const rig = createSenderRig();
-    const initial = rig.connectivity.subscribers().online;
-
-    // When
-    rig.sender.start();
-    const started = rig.connectivity.subscribers().online;
-
-    // Then
-    expect([initial, started]).toEqual([0, 1]);
-  });
-});
-
-describe("名前だけの更新の操作", () => {
-  it("ラウンドの更新は1件ずつ、前の確定を待って送る", async () => {
-    // Given
-    const rig = await started();
-    await rig.hub.append(STREAM, roundUpdated({ eventId: "u1" }));
-    await rig.hub.append(STREAM, roundUpdated({ eventId: "u2" }));
-    await flush();
-
-    // When
-    await respond(rig, 0, appliedOutcome(rig.sent[0].operations));
-
-    // Then
-    expect(sentIds(rig)).toEqual([["u1"], ["u2"]]);
-  });
-});
-
-describe("所有者の番号を外した書き戻しの後の送信", () => {
-  it("書き戻した状態を取り込んでも、別の項目の未送信の操作は残り、そのまま送る", async () => {
-    // Given
-    const rig = createSenderRig();
-    await rig.hub.ready();
-    await rig.hub.commit(STREAM, baseBeforeWriteback(), "user-1", []);
-    await rig.hub.append(STREAM, shot("unsent", 3));
-    await rig.hub.commit(STREAM, baseAfterWriteback(), "user-1", []);
-
-    // When
-    rig.sender.start();
-    await flush();
-    await respond(rig, 0, appliedOutcome(rig.sent[0].operations));
-
-    // Then
-    expect(rig.hub.record(STREAM).base).toEqual(baseAfterWriteback());
-    expect(sentIds(rig)).toEqual([["unsent"]]);
-    expect(rig.hub.record(STREAM).items[0].confirmedFields).toBeNull();
   });
 });

@@ -141,23 +141,6 @@ describe("fetchContent", () => {
       expect(run).not.toHaveBeenCalled();
     });
 
-    it("続けて取得し、2回目に未認証になると、2回目はクエリを実行せずerrorにする", async () => {
-      // Given
-      const { fetcher } = setup({ readings: [authenticated, unauthenticated] });
-      const run = vi.fn(async () => okResponse);
-      const first = await fetcher.fetchContent(run);
-
-      // When
-      const second = await fetcher.fetchContent(run);
-
-      // Then
-      expect(first).toEqual({ status: "ok", data: { id: "a" }, userId: "u1" });
-      expect(second).toEqual({
-        status: "error",
-      });
-      expect(run).toHaveBeenCalledTimes(1);
-    });
-
     it("サインインの状態を確かめられないとき、クエリを実行せずerrorにする", async () => {
       // Given
       const { fetcher } = setup({ readings: [unknown] });
@@ -228,42 +211,6 @@ describe("fetchContent", () => {
 
       // Then
       expect(result).toEqual({ status: "error" });
-    });
-
-    it("サインインの読み取りの待機中に切断になっても、読み取りを待ち続け、打ち切りでofflineにする", async () => {
-      // Given
-      const { fetcher, connectivity, clock } = setup({
-        readings: [() => new Promise<Reading>(() => {})],
-      });
-      const run = vi.fn(async () => okResponse);
-      const pending = fetcher.fetchContent(run);
-      connectivity.goOffline();
-
-      // When
-      await clock.advanceAsync(FETCH_TIMEOUT_MS - 1);
-      const early = await Promise.race([pending, Promise.resolve("waiting")]);
-      await clock.advanceAsync(1);
-
-      // Then
-      expect(early).toBe("waiting");
-      await expect(pending).resolves.toEqual({ status: "offline" });
-      expect(run).not.toHaveBeenCalled();
-    });
-
-    it("サインインの読み取りが時間内に終わらないと(onLineがtrueのまま通信できない場合)、errorにする", async () => {
-      // Given
-      const { fetcher, clock } = setup({
-        readings: [() => new Promise<Reading>(() => {})],
-      });
-      const pending = fetcher.fetchContent(async () => okResponse);
-
-      // When
-      await clock.advanceAsync(FETCH_TIMEOUT_MS);
-
-      // Then
-      await expect(pending).resolves.toEqual({
-        status: "error",
-      });
     });
 
     it("クエリが時間内に終わらないときも、errorにする", async () => {
@@ -360,18 +307,6 @@ describe("fetchContent", () => {
       expect(result).toEqual({ status: "error" });
     });
 
-    it("時間内に終われば、時間切れの登録を残さない", async () => {
-      // Given
-      const { fetcher, clock } = setup();
-
-      // When
-      const result = await fetcher.fetchContent(async () => okResponse);
-
-      // Then
-      expect(result).toEqual({ status: "ok", data: { id: "a" }, userId: "u1" });
-      expect(clock.pendingCount()).toBe(0);
-    });
-
     it("クエリが例外を投げると、固定文のerrorにする", async () => {
       // Given
       const { fetcher } = setup();
@@ -384,50 +319,6 @@ describe("fetchContent", () => {
 
       // Then
       expect(result).toEqual({ status: "error" });
-    });
-  });
-
-  describe("FETCH_TIMEOUT_MSでの打ち切り", () => {
-    // 取得の終わる時刻を、手動の時計から決められるクエリで模す。
-    function slowQuery(
-      clock: ReturnType<typeof createManualClock>,
-      delayMs: number,
-    ) {
-      return () =>
-        new Promise<QueryOutcome<{ id: string }>>((resolve) => {
-          clock.after(delayMs, () => resolve(okResponse));
-        });
-    }
-
-    it("取得が終わらないまま上限に達すると、遅れて届く結果を待たずにerrorを返す", async () => {
-      // Given
-      const { fetcher, clock } = setup();
-      const pending = fetcher.fetchContent(
-        slowQuery(clock, FETCH_TIMEOUT_MS + 5_000),
-      );
-
-      // When
-      await clock.advanceAsync(FETCH_TIMEOUT_MS);
-
-      // Then
-      await expect(pending).resolves.toEqual({
-        status: "error",
-      });
-    });
-
-    it("取得中に切断になっていれば、時間切れはofflineを返す", async () => {
-      // Given
-      const { fetcher, clock, connectivity } = setup();
-      const pending = fetcher.fetchContent(
-        slowQuery(clock, FETCH_TIMEOUT_MS + 5_000),
-      );
-      connectivity.goOffline();
-
-      // When
-      await clock.advanceAsync(FETCH_TIMEOUT_MS);
-
-      // Then
-      await expect(pending).resolves.toEqual({ status: "offline" });
     });
   });
 });

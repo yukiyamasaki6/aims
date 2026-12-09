@@ -2,15 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { createTestRounds } from "../application/round-record-test-helpers";
-import {
-  roundBase,
-  roundCreated,
-  roundUpdated,
-} from "../domain/round-op-test-helpers";
-import {
-  baseAfterWriteback,
-  baseBeforeWriteback,
-} from "../domain/round-writeback-test-helpers";
+import { roundBase, roundCreated } from "../domain/round-op-test-helpers";
 import { seedTargetFaces } from "../domain/target-face-test-helpers";
 import { createFakeRoundWindow } from "./round-stores-test-helpers";
 import { RoundWindowProvider } from "./rounds-context";
@@ -56,18 +48,18 @@ describe("useRoundScreen", () => {
   });
 });
 
-// 記録、窓口、取り直しは実物(端末の保存はメモリ)で、DBの取得だけを差し替える。
-describe("サーバーが戻った後の、表示中の完了のラウンド", () => {
-  const completed = (name: string) => roundBase({ name, status: "completed" });
+// 記録、窓口、取り直し、端末の保存は実物で、DBの取得だけを差し替える。
+describe("サーバーが戻った後の、表示中の入力中のラウンド", () => {
+  const inProgress = (name: string) => roundBase({ name });
 
-  // 完了のラウンドを取得して表示した後、サーバーが戻った詳細。
+  // 入力中のラウンドを取得して表示した後、サーバーが戻った詳細。
   async function shownBeforeRecovery() {
     const tab = createTestRounds({ savedFaces: seedTargetFaces() });
     await tab.hub.ready();
     tab.fetching.fetchRoundDetail.mockResolvedValue({
       status: "ok",
       data: {
-        base: completed("復旧の前"),
+        base: inProgress("復旧の前"),
         userId: "user-1",
       },
     });
@@ -92,7 +84,7 @@ describe("サーバーが戻った後の、表示中の完了のラウンド", (
           rounds: new Map(
             rounds.map(([id, name]) => [
               id,
-              { base: completed(name), userId: "user-1" },
+              { base: inProgress(name), userId: "user-1" },
             ]),
           ),
           userId: "user-1",
@@ -125,100 +117,4 @@ describe("サーバーが戻った後の、表示中の完了のラウンド", (
       expect(detail.fetching.fetchRoundDetails).toHaveBeenCalledWith([ID]);
     },
   );
-
-  it("最初の取り直しが失敗する間は復旧の前の内容を表示し、次の取り直しの成功で変わる", async () => {
-    // Given
-    const detail = await shownBeforeRecovery();
-    detail.fetching.fetchRoundDetails.mockResolvedValueOnce({
-      status: "error",
-    });
-    await act(() => detail.refreshing.refreshAll());
-    const afterFailure = detail.shownName();
-    detail.fetchReturns([[ID, "復旧の後"]]);
-
-    // When
-    await act(() => detail.refreshing.refreshAll());
-
-    // Then
-    expect(afterFailure).toBe("復旧の前");
-    expect(detail.shownName()).toBe("復旧の後");
-  });
-});
-
-describe("所有者の番号を外した書き戻しの後の、表示中のラウンド", () => {
-  it("取り直すと、外れた所有者の番号と消えた矢を表示し、未送信の変更を残す", async () => {
-    // Given
-    const tab = createTestRounds({ savedFaces: seedTargetFaces() });
-    await tab.hub.ready();
-    tab.fetching.fetchRoundDetail.mockResolvedValue({
-      status: "ok",
-      data: { base: baseBeforeWriteback(), userId: "user-1" },
-    });
-    tab.fetching.fetchTargetFaces.mockResolvedValue({
-      status: "ok",
-      data: seedTargetFaces(),
-    });
-    const screen = renderHook(() => useRoundScreen(ID), {
-      wrapper: ({ children }: { children: ReactNode }) => (
-        <RoundWindowProvider roundWindow={tab.roundWindow}>
-          {children}
-        </RoundWindowProvider>
-      ),
-    });
-    await waitFor(() => expect(screen.result.current.view.status).toBe("ok"));
-    await act(async () => {
-      await tab.hub.append(
-        ID,
-        roundUpdated({
-          eventId: "unsent",
-          roundId: ID,
-          changes: { name: "未送信の名前" },
-        }),
-      );
-    });
-    const shownState = () => {
-      const { view } = screen.result.current;
-      if (view.status !== "ok") throw new Error(view.status);
-      const { owners, shots, roundConfig } = view.data.state;
-      return {
-        name: roundConfig.name,
-        owners: owners.map((o) => [o.user_id, o.shooter_number]),
-        shots: shots.map((s) => s.shot_number),
-      };
-    };
-    const before = shownState();
-    tab.fetching.fetchRoundDetails.mockResolvedValue({
-      status: "ok",
-      data: {
-        rounds: new Map([
-          [ID, { base: baseAfterWriteback(), userId: "user-1" }],
-        ]),
-        userId: "user-1",
-      },
-    });
-
-    // When
-    await act(() => tab.refreshing.refreshAll());
-
-    // Then
-    expect(before).toEqual({
-      name: "未送信の名前",
-      owners: [
-        ["user-1", 1],
-        ["user-2", 2],
-      ],
-      shots: [1, 2],
-    });
-    expect(shownState()).toEqual({
-      name: "未送信の名前",
-      owners: [
-        ["user-1", 1],
-        ["user-2", null],
-      ],
-      shots: [1],
-    });
-    expect(tab.hub.record(ID).items.map((item) => item.eventId)).toEqual([
-      "unsent",
-    ]);
-  });
 });

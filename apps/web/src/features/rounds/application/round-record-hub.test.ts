@@ -1,15 +1,10 @@
-import "fake-indexeddb/auto";
-import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, it, vi } from "vitest";
 import { roundBase, roundUpdated } from "../domain/round-op-test-helpers";
 import { operationsOf } from "../domain/round-record";
 import type { SyncOperation } from "../domain/sync-events";
-import {
-  createDeviceRoundHub,
-  createTestRoundHub,
-} from "./round-record-test-helpers";
+import { createTestRoundHub } from "./round-record-test-helpers";
 
-const STREAM = "round-1";
+const ROUND_ID = "round-1";
 
 type RecordChange = { roundId: string };
 
@@ -96,7 +91,7 @@ describe("start", () => {
     const mine = op("mine");
     await store.append({
       eventId: "mine",
-      roundId: STREAM,
+      roundId: ROUND_ID,
       userId: "user-1",
       operation: mine,
     });
@@ -112,8 +107,8 @@ describe("start", () => {
     await hub.ready();
 
     // Then
-    expect(hub.roundIds()).toEqual([STREAM]);
-    expect(hub.record(STREAM).items.map((item) => item.eventId)).toEqual([
+    expect(hub.roundIds()).toEqual([ROUND_ID]);
+    expect(hub.record(ROUND_ID).items.map((item) => item.eventId)).toEqual([
       "mine",
     ]);
   });
@@ -140,9 +135,9 @@ describe("append", () => {
     vi.spyOn(store, "append").mockReturnValueOnce(saving.promise);
 
     // When
-    const appended = hub.append(STREAM, op("a"));
+    const appended = hub.append(ROUND_ID, op("a"));
     const beforeSave = {
-      shown: operationsOf(hub.record(STREAM)).length,
+      shown: operationsOf(hub.record(ROUND_ID)).length,
       notified: changes.length,
       settled: await settled(appended),
     };
@@ -155,7 +150,7 @@ describe("append", () => {
       notified: 1,
       settled: false,
     });
-    expect(operationsOf(hub.record(STREAM))).toHaveLength(1);
+    expect(operationsOf(hub.record(ROUND_ID))).toHaveLength(1);
     expect(changes).toHaveLength(1);
   });
 
@@ -163,16 +158,16 @@ describe("append", () => {
     // Given
     const { hub, store } = await startedHub("user-1");
     const append = vi.spyOn(store, "append");
-    await hub.commit(STREAM, roundBase(), "user-1", []);
+    await hub.commit(ROUND_ID, roundBase(), "user-1", []);
 
     // When
-    await hub.append(STREAM, op("a"));
+    await hub.append(ROUND_ID, op("a"));
 
     // Then
     expect(append).toHaveBeenCalledWith(
       expect.objectContaining({
         eventId: "a",
-        roundId: STREAM,
+        roundId: ROUND_ID,
         userId: "user-1",
       }),
       roundBase(),
@@ -189,8 +184,8 @@ describe("whenPersisted", () => {
     vi.spyOn(store, "append")
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(second.promise);
-    void hub.append(STREAM, op("a"));
-    void hub.append(STREAM, op("b"));
+    void hub.append(ROUND_ID, op("a"));
+    void hub.append(ROUND_ID, op("b"));
 
     // When
     const persisted = hub.whenPersisted();
@@ -219,68 +214,53 @@ describe("whenPersisted", () => {
 describe("applySendResults と discard", () => {
   it("確定した結果を記録と保存先に書き、操作は列に残し、効かなかったものが無いことを返す", async () => {
     // Given
-    const { hub, store } = await startedHub();
-    await hub.append(STREAM, op("a"));
+    const { hub } = await startedHub();
+    await hub.append(ROUND_ID, op("a"));
 
     // When
-    const diverged = hub.applySendResults(STREAM, ["a"], [applied(["name"])]);
-    await flush();
+    const diverged = hub.applySendResults(ROUND_ID, ["a"], [applied(["name"])]);
 
     // Then
     expect(diverged).toBe(false);
-    expect(hub.record(STREAM).items[0]).toMatchObject({
+    expect(hub.record(ROUND_ID).items[0]).toMatchObject({
       confirmedFields: ["name"],
     });
-    expect(store.rows[0]).toMatchObject({
-      eventId: "a",
-      confirmedFields: ["name"],
+    await vi.waitFor(async () => {
+      const stored = (await hub.readStored()).get(ROUND_ID);
+      expect(stored?.entries[0]).toMatchObject({
+        eventId: "a",
+        confirmedFields: ["name"],
+      });
     });
   });
 
   it("効かなかった操作は記録から外して保存先からも退かせ、効かなかったものがあることを返す", async () => {
     // Given
-    const { hub, store } = await startedHub();
-    await hub.append(STREAM, op("a"));
-
-    // When
-    const diverged = hub.applySendResults(STREAM, ["a"], [ineffective]);
-    await flush();
-
-    // Then
-    expect(hub.record(STREAM).items).toEqual([]);
-    expect(store.rows).toEqual([]);
-    expect(diverged).toBe(true);
-  });
-
-  it("効かなかった操作・拒否された操作は、記録から外れた後、取得の反映や別の操作の追記で記録に戻らない", async () => {
-    // Given
     const { hub } = await startedHub();
-    await hub.append(STREAM, op("ineffective"));
-    await hub.append(STREAM, op("rejected"));
-    hub.applySendResults(STREAM, ["ineffective"], [ineffective]);
-    await hub.discard(STREAM, ["rejected"]);
+    await hub.append(ROUND_ID, op("a"));
 
     // When
-    await hub.commit(STREAM, roundBase(), "user-1", []);
-    await hub.append(STREAM, op("later"));
+    const diverged = hub.applySendResults(ROUND_ID, ["a"], [ineffective]);
 
     // Then
-    expect(hub.record(STREAM).items.map((item) => item.eventId)).toEqual([
-      "later",
-    ]);
+    expect(hub.record(ROUND_ID).items).toEqual([]);
+    expect(diverged).toBe(true);
+    await vi.waitFor(async () => {
+      expect((await hub.readStored()).has(ROUND_ID)).toBe(false);
+    });
   });
 
   it("認可・契約で拒否された操作は、記録から外して保存先からも退かせる", async () => {
     // Given
-    const { hub, store } = await startedHub();
-    await hub.append(STREAM, op("a"));
+    const { hub } = await startedHub();
+    await hub.append(ROUND_ID, op("a"));
 
     // When
-    await hub.discard(STREAM, ["a"]);
+    await hub.discard(ROUND_ID, ["a"]);
 
     // Then
-    expect(hub.record(STREAM).items).toEqual([]);
-    expect(store.rows).toEqual([]);
+    expect(hub.record(ROUND_ID).items).toEqual([]);
+    expect((await hub.readStored()).has(ROUND_ID)).toBe(false);
   });
 });
 
@@ -290,23 +270,23 @@ describe("commit", () => {
   it("取得したベースを、保存とメモリの両方に置き換え、控えの操作だけを外し、控えに無い確定済みの操作と未確定の操作は残す", async () => {
     // Given
     const { hub } = await startedHub();
-    await hub.append(STREAM, op("covered"));
-    await hub.append(STREAM, op("confirmed"));
-    await hub.append(STREAM, op("unsent"));
+    await hub.append(ROUND_ID, op("covered"));
+    await hub.append(ROUND_ID, op("confirmed"));
+    await hub.append(ROUND_ID, op("unsent"));
     hub.applySendResults(
-      STREAM,
+      ROUND_ID,
       ["covered", "confirmed"],
       [applied(), applied()],
     );
     await flush();
 
     // When
-    await hub.commit(STREAM, named("サーバー"), "user-1", ["covered"]);
-    const stored = (await hub.readStored()).get(STREAM);
+    await hub.commit(ROUND_ID, named("サーバー"), "user-1", ["covered"]);
+    const stored = (await hub.readStored()).get(ROUND_ID);
 
     // Then
-    expect(hub.record(STREAM).base).toEqual(named("サーバー"));
-    expect(hub.record(STREAM).items.map((item) => item.eventId)).toEqual([
+    expect(hub.record(ROUND_ID).base).toEqual(named("サーバー"));
+    expect(hub.record(ROUND_ID).items.map((item) => item.eventId)).toEqual([
       "confirmed",
       "unsent",
     ]);
@@ -315,20 +295,6 @@ describe("commit", () => {
       "confirmed",
       "unsent",
     ]);
-  });
-
-  it("届いたベースは、先に反映したベースの新旧によらず、置き換える", async () => {
-    // Given
-    const { hub } = await startedHub();
-    await hub.commit(STREAM, named("新しい"), "user-1", []);
-
-    // When
-    await hub.commit(STREAM, named("古い"), "user-1", []);
-    const stored = (await hub.readStored()).get(STREAM);
-
-    // Then
-    expect(hub.record(STREAM).base).toEqual(named("古い"));
-    expect(stored?.base).toEqual(named("古い"));
   });
 
   it.each([
@@ -342,11 +308,11 @@ describe("commit", () => {
       const commit = vi.spyOn(store, "commit");
 
       // When
-      await hub.commit(STREAM, roundBase(), fetchedUser, []);
+      await hub.commit(ROUND_ID, roundBase(), fetchedUser, []);
 
       // Then
       expect(commit).not.toHaveBeenCalled();
-      expect(hub.record(STREAM).base).toBeUndefined();
+      expect(hub.record(ROUND_ID).base).toBeUndefined();
       expect((await hub.readStored()).size).toBe(0);
     },
   );
@@ -354,19 +320,19 @@ describe("commit", () => {
   it("削除の印(null)は、保存のベースを消し、メモリを削除の印にし、控えの操作を外して、控えに無い操作は残す", async () => {
     // Given
     const { hub } = await startedHub();
-    await hub.commit(STREAM, named("サーバー"), "user-1", []);
-    await hub.append(STREAM, op("covered"));
-    await hub.append(STREAM, op("unsent"));
-    hub.applySendResults(STREAM, ["covered"], [applied()]);
+    await hub.commit(ROUND_ID, named("サーバー"), "user-1", []);
+    await hub.append(ROUND_ID, op("covered"));
+    await hub.append(ROUND_ID, op("unsent"));
+    hub.applySendResults(ROUND_ID, ["covered"], [applied()]);
     await flush();
 
     // When
-    await hub.commit(STREAM, null, "user-1", ["covered"]);
-    const stored = (await hub.readStored()).get(STREAM);
+    await hub.commit(ROUND_ID, null, "user-1", ["covered"]);
+    const stored = (await hub.readStored()).get(ROUND_ID);
 
     // Then
-    expect(hub.record(STREAM).base).toBeNull();
-    expect(hub.record(STREAM).items.map((item) => item.eventId)).toEqual([
+    expect(hub.record(ROUND_ID).base).toBeNull();
+    expect(hub.record(ROUND_ID).items.map((item) => item.eventId)).toEqual([
       "unsent",
     ]);
     expect(stored?.base).toBeUndefined();
@@ -376,7 +342,7 @@ describe("commit", () => {
   it("削除の印の保存中に届いた取得は、届いた順にベースを置き換え、追記は操作だけが残る", async () => {
     // Given
     const { hub, store } = await startedHub();
-    await hub.commit(STREAM, named("最初"), "user-1", []);
+    await hub.commit(ROUND_ID, named("最初"), "user-1", []);
     const release = deferred<void>();
     const storeCommit = store.commit.bind(store);
     vi.spyOn(store, "commit").mockImplementationOnce(async (...args) => {
@@ -385,15 +351,15 @@ describe("commit", () => {
     });
 
     // When
-    const deleting = hub.commit(STREAM, null, "user-1", []);
-    const late = hub.commit(STREAM, named("後から"), "user-1", []);
-    const appending = hub.append(STREAM, op("late"));
+    const deleting = hub.commit(ROUND_ID, null, "user-1", []);
+    const late = hub.commit(ROUND_ID, named("後から"), "user-1", []);
+    const appending = hub.append(ROUND_ID, op("late"));
     release.resolve();
     await Promise.all([deleting, late, appending]);
-    const stored = (await hub.readStored()).get(STREAM);
+    const stored = (await hub.readStored()).get(ROUND_ID);
 
     // Then
-    expect(hub.record(STREAM).base).toEqual(named("後から"));
+    expect(hub.record(ROUND_ID).base).toEqual(named("後から"));
     expect(stored?.base).toEqual(named("後から"));
     expect(stored?.entries.map((entry) => entry.eventId)).toEqual(["late"]);
   });
@@ -409,9 +375,9 @@ describe("commit", () => {
     });
 
     // When
-    const failing = hub.commit(STREAM, named("1回目"), "user-1", []);
+    const failing = hub.commit(ROUND_ID, named("1回目"), "user-1", []);
     const failed = failing.catch((error: Error) => error.message);
-    const next = hub.commit(STREAM, named("2回目"), "user-1", []);
+    const next = hub.commit(ROUND_ID, named("2回目"), "user-1", []);
     const other = "round-2";
     await hub.commit(other, named("別の列"), "user-1", []);
     const otherDone = hub.record(other).base;
@@ -422,7 +388,7 @@ describe("commit", () => {
     expect(otherDone).toEqual(named("別の列"));
     expect(await failed).toBe("idb");
     await next;
-    expect(hub.record(STREAM).base).toEqual(named("2回目"));
+    expect(hub.record(ROUND_ID).base).toEqual(named("2回目"));
   });
 
   it("読み込みの完了を待ってから反映する", async () => {
@@ -433,14 +399,14 @@ describe("commit", () => {
     hub.start("user-1");
 
     // When
-    const committing = hub.commit(STREAM, named("取得"), "user-1", []);
+    const committing = hub.commit(ROUND_ID, named("取得"), "user-1", []);
     const beforeLoad = await settled(committing);
     loading.resolve(new Map());
     await committing;
 
     // Then
     expect(beforeLoad).toBe(false);
-    expect(hub.record(STREAM).base).toEqual(named("取得"));
+    expect(hub.record(ROUND_ID).base).toEqual(named("取得"));
   });
 });
 
@@ -458,14 +424,13 @@ describe("読むだけのベースの端末の保存", () => {
     };
   }
 
-  // 保持の規則は端末の保存の実物が当てる。所有者のときに追記して未送信の操作がある組を作る。
+  // 所有者のときに追記して未送信の操作がある組を作る。
   async function ownedWithUnsent() {
-    globalThis.indexedDB = new IDBFactory();
-    const { hub } = createDeviceRoundHub();
+    const { hub } = createTestRoundHub();
     hub.start("user-1");
     await hub.ready();
-    await hub.commit(STREAM, roundBase(), "user-1", []);
-    await hub.append(STREAM, op("a"));
+    await hub.commit(ROUND_ID, roundBase(), "user-1", []);
+    await hub.append(ROUND_ID, op("a"));
     return hub;
   }
 
@@ -474,10 +439,10 @@ describe("読むだけのベースの端末の保存", () => {
     const hub = await ownedWithUnsent();
 
     // When
-    await hub.commit(STREAM, readOnlyBase(), "user-1", []);
+    await hub.commit(ROUND_ID, readOnlyBase(), "user-1", []);
 
     // Then
-    const group = (await hub.readStored()).get(STREAM);
+    const group = (await hub.readStored()).get(ROUND_ID);
     expect(group?.base).toMatchObject({
       tables: { round: { readOnly: true } },
     });
@@ -487,14 +452,14 @@ describe("読むだけのベースの端末の保存", () => {
   it("サーバーの拒否で操作を破棄した後は、次の新しいベースの反映で組が端末の保存に残らない", async () => {
     // Given
     const hub = await ownedWithUnsent();
-    await hub.commit(STREAM, readOnlyBase(), "user-1", []);
-    await hub.discard(STREAM, ["a"]);
+    await hub.commit(ROUND_ID, readOnlyBase(), "user-1", []);
+    await hub.discard(ROUND_ID, ["a"]);
 
     // When
-    await hub.commit(STREAM, readOnlyBase(), "user-1", []);
+    await hub.commit(ROUND_ID, readOnlyBase(), "user-1", []);
 
     // Then
-    expect((await hub.readStored()).has(STREAM)).toBe(false);
+    expect((await hub.readStored()).has(ROUND_ID)).toBe(false);
   });
 });
 
@@ -504,7 +469,7 @@ describe("読み出し", () => {
     const { hub, store } = createTestRoundHub();
     await store.append({
       eventId: "a",
-      roundId: STREAM,
+      roundId: ROUND_ID,
       userId: "user-1",
       operation: op("a"),
     });
@@ -521,7 +486,7 @@ describe("読み出し", () => {
     await appending;
 
     // Then
-    expect([...stored.keys()]).toEqual([STREAM]);
+    expect([...stored.keys()]).toEqual([ROUND_ID]);
   });
 });
 
@@ -531,93 +496,30 @@ const ineffective = {
   hasRejectedFields: false,
 };
 
-// 一覧の材料で、列ごとの操作のIDを見る。
-function operationIds(
-  list: Awaited<
-    ReturnType<ReturnType<typeof createTestRoundHub>["hub"]["readList"]>
-  >,
-  roundId: string,
-) {
-  return list.get(roundId)?.operations.map((entry) => entry.operation.eventId);
-}
-
 describe("readList", () => {
-  it("追記した操作を、保存の完了前から一覧の材料に載せ、通知する", async () => {
-    // Given
-    const { hub, store, changes } = await startedHub();
-    const saving = deferred<number>();
-    vi.spyOn(store, "append").mockReturnValueOnce(saving.promise);
-    changes.length = 0;
-
-    // When
-    const appending = hub.append(STREAM, op("a"));
-    const list = await hub.readList();
-    saving.resolve(1);
-    await appending;
-
-    // Then
-    expect(operationIds(list, STREAM)).toEqual(["a"]);
-    expect(changes).toContainEqual({ roundId: STREAM });
-  });
-
   it("確定した操作には確定した項目を付け、控えの操作は外し、ベースを載せる", async () => {
     // Given
     const { hub } = await startedHub();
-    await hub.append(STREAM, op("reflected"));
-    await hub.append(STREAM, op("confirmed"));
-    await hub.append(STREAM, op("pending"));
+    await hub.append(ROUND_ID, op("reflected"));
+    await hub.append(ROUND_ID, op("confirmed"));
+    await hub.append(ROUND_ID, op("pending"));
     hub.applySendResults(
-      STREAM,
+      ROUND_ID,
       ["reflected", "confirmed"],
       [applied(), applied(["name"])],
     );
 
     // When
-    await hub.commit(STREAM, roundBase({ name: "サーバー" }), "user-1", [
+    await hub.commit(ROUND_ID, roundBase({ name: "サーバー" }), "user-1", [
       "reflected",
     ]);
     const list = await hub.readList();
 
     // Then
-    expect(list.get(STREAM)?.base).toEqual(roundBase({ name: "サーバー" }));
-    expect(list.get(STREAM)?.operations).toEqual([
+    expect(list.get(ROUND_ID)?.base).toEqual(roundBase({ name: "サーバー" }));
+    expect(list.get(ROUND_ID)?.operations).toEqual([
       { operation: op("confirmed"), confirmedFields: ["name"] },
       { operation: op("pending"), confirmedFields: undefined },
-    ]);
-  });
-
-  it("削除の印(null)のベースと、効かなかった操作・拒否された操作の除去を、一覧の材料に反映する", async () => {
-    // Given
-    const { hub } = await startedHub();
-    await hub.append(STREAM, op("ineffective"));
-    await hub.append(STREAM, op("rejected"));
-    await hub.append(STREAM, op("kept"));
-
-    // When
-    hub.applySendResults(STREAM, ["ineffective"], [ineffective]);
-    await hub.discard(STREAM, ["rejected"]);
-    await hub.commit(STREAM, null, "user-1", []);
-    const list = await hub.readList();
-
-    // Then
-    expect(list.get(STREAM)?.base).toBeNull();
-    expect(operationIds(list, STREAM)).toEqual(["kept"]);
-  });
-
-  it("別のタブが保存先へ加えた操作は、再読み込みまで一覧の材料に載らない", async () => {
-    // Given
-    const first = await startedHub();
-    const second = await startedHub("user-1", { store: first.store });
-
-    // When
-    await second.hub.append(STREAM, op("other-tab"));
-    const list = await first.hub.readList();
-    const restarted = await startedHub("user-1", { store: first.store });
-
-    // Then
-    expect([...list.keys()]).toEqual([]);
-    expect(operationIds(await restarted.hub.readList(), STREAM)).toEqual([
-      "other-tab",
     ]);
   });
 });

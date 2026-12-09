@@ -1,3 +1,5 @@
+import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
 import { vi } from "vitest";
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
@@ -6,7 +8,6 @@ import type { TargetFaceOption } from "../domain/target-face";
 import { createIndexedDbOpLogStore } from "../infrastructure/indexeddb-op-log-store";
 import { createFakeUniqueIds } from "./fake-unique-ids-test-helpers";
 import { createHistoryLoading } from "./history-loading";
-import { createMemoryOpLogStore } from "./memory-op-log-store-test-helpers";
 import type { RoundTransport, SendOutcome } from "./op-sender";
 import { createRoundBaseRefreshing } from "./round-base-refreshing";
 import { createRoundEditing } from "./round-editing";
@@ -14,46 +15,33 @@ import type { RoundFetching } from "./round-fetching";
 import { createRoundRecordHub } from "./round-record-hub";
 import { createRoundWindow } from "./round-window";
 
-// 端末の保存の、メモリの実装。2つのハブで共有できる。
-export function createMemoryRoundStore() {
-  return createMemoryOpLogStore();
+// 空の端末の保存(実物)。IndexedDBはfake-indexeddbで代替し、作るたびに空のDBにする。2つのハブで共有すると、2つのタブを表す。
+export function createTestRoundStore() {
+  globalThis.indexedDB = new IDBFactory();
+  return createIndexedDbOpLogStore();
 }
 
 // 保存先を共有できる、ラウンドの端末の記録。同じ保存先で2つ作ると、2つのタブを表す。
 export function createTestRoundHub(
-  shared: { store?: ReturnType<typeof createMemoryRoundStore> } = {},
+  shared: { store?: ReturnType<typeof createTestRoundStore> } = {},
 ) {
-  const store = shared.store ?? createMemoryRoundStore();
+  const store = shared.store ?? createTestRoundStore();
   const hub = createRoundRecordHub({ store });
   return { hub, store };
 }
 
-// 端末の保存の保持の規則まで実物で通す、ラウンドの端末の記録。IndexedDBの代わり(fake-indexeddb)は、使うテストが用意する。
-export function createDeviceRoundHub() {
-  const store = createIndexedDbOpLogStore();
-  const hub = createRoundRecordHub({ store });
-  return { hub, store };
-}
-
-// ラウンドの状態と変更の方法。記録のハブと依頼の記録は実物(メモリの保存先)で、取得の順序は差し替える。
+// ラウンドの状態と変更の方法。記録のハブと端末の保存は実物で、取得の順序は差し替える。
 // 画面のテストと、ラウンドの状態のテストが使う。
 export function createTestRounds(
   options: {
-    shared?: Parameters<typeof createTestRoundHub>[0];
-    userId?: string | null;
     offline?: boolean;
     savedFaces?: TargetFaceOption[] | null;
-    clockStart?: number;
     // falseのとき、記録のハブを起動しない(テストが起動する)。
     start?: boolean;
-    // trueのとき、保存先を端末の保存の実物にする。
-    device?: boolean;
   } = {},
 ) {
-  const { hub, store: opLog } = options.device
-    ? createDeviceRoundHub()
-    : createTestRoundHub(options.shared);
-  const clock = createManualClock(options.clockStart);
+  const { hub, store: opLog } = createTestRoundHub();
+  const clock = createManualClock();
   const connectivity = createFakeConnectivity(options.offline);
   const fetching = {
     fetchRoundDetail: vi.fn(),
@@ -82,7 +70,7 @@ export function createTestRounds(
     fetching: fetching as unknown as RoundFetching,
   });
   if (options.start !== false) {
-    hub.start(options.userId === undefined ? "user-1" : options.userId);
+    hub.start("user-1");
   }
   return {
     roundWindow,
