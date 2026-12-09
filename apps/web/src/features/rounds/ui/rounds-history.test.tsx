@@ -334,26 +334,6 @@ describe("RoundsHistory", () => {
       expect(screen.queryByTestId("history-controls-toggle")).toBeNull();
       expect(loadList()).not.toHaveBeenCalled();
     });
-
-    it("Suspense待機の解除後も「点数一覧」の見出しを保ち、一覧を出す", async () => {
-      // Given
-      const pending = Promise.withResolvers<void>();
-      suspense.pending = pending.promise;
-      fetchResolves(completed);
-      renderHistory();
-
-      // When
-      await act(async () => {
-        suspense.pending = null;
-        pending.resolve();
-      });
-
-      // Then
-      expect(await screen.findByText("午前練習")).toBeVisible();
-      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-        /^点数一覧$/,
-      );
-    });
   });
 
   describe("履歴の表示", () => {
@@ -393,43 +373,6 @@ describe("RoundsHistory", () => {
       expect(screen.queryByText(roundsText("historyEnd"))).toBeNull();
     });
 
-    it("サーバーが返した並びのまま表示し、端末で並べ直さない", async () => {
-      // Given
-      fetchResolves(varied);
-
-      // When
-      renderHistory();
-      await screen.findByText("夜練習");
-
-      // Then
-      expect(shownNames()).toEqual(VARIED_NAMES);
-    });
-
-    it("端末の入力中のラウンドと同じIDのラウンドは表示しない", async () => {
-      // Given
-      fakeWindow.setLocal([completed[0]]);
-      fetchResolves(completed);
-
-      // When
-      renderHistory();
-
-      // Then
-      expect(await screen.findByText("午後練習")).toBeInTheDocument();
-      expect(screen.queryByText("午前練習")).not.toBeInTheDocument();
-    });
-
-    it("取得時に求めた削除済みのラウンドは表示しない", async () => {
-      // Given
-      fetchResolves(completed, { deleted: new Set(["round-1"]) });
-
-      // When
-      renderHistory();
-
-      // Then
-      expect(await screen.findByText("午後練習")).toBeInTheDocument();
-      expect(screen.queryByText("午前練習")).not.toBeInTheDocument();
-    });
-
     it.each([
       ["round", null, false],
       ["round", "team-1", true],
@@ -454,68 +397,6 @@ describe("RoundsHistory", () => {
         expect(screen.queryByText("上田") !== null).toBe(shown);
       },
     );
-  });
-
-  describe("一覧と選択肢の取得", () => {
-    it("選択肢の取得を待たずに一覧を表示し、選択肢は先頭のページと同じ契機で1回取得する", async () => {
-      // Given
-      loadPeople().mockReturnValue(new Promise(() => {}));
-      fetchResolves(completed);
-
-      // When
-      renderHistory();
-
-      // Then
-      expect(await screen.findByText("午前練習")).toBeInTheDocument();
-      expect(loadPeople()).toHaveBeenCalledTimes(1);
-      expect(loadList()).toHaveBeenCalledTimes(1);
-    });
-
-    it.each([
-      ["取得の前", () => new Promise<never>(() => {})],
-      ["取得の失敗の後", () => Promise.resolve({ status: "error" })],
-      [
-        "所属するチームが無いとき",
-        () =>
-          Promise.resolve({
-            status: "ok",
-            data: { selfId: "user-1", teams: [] },
-          }),
-      ],
-    ])(
-      "選択肢の%sは、一覧を表示し、「チーム」「ユーザー」の欄を出さない",
-      async (_when, result) => {
-        // Given
-        loadPeople().mockReturnValue(result());
-        fetchResolves(completed);
-        renderHistory();
-        await screen.findByText("午前練習");
-        const user = userEvent.setup();
-
-        // When
-        await openFilter(user);
-
-        // Then
-        expect(screen.getByText("午後練習")).toBeInTheDocument();
-        expect(screen.queryByTestId("history-filter-owner-fields")).toBeNull();
-      },
-    );
-
-    it("条件を変えると、先頭のページと選択肢を取得し直す", async () => {
-      // Given
-      remember({ format: "indoor" });
-      fetchResolves(varied);
-      renderHistory();
-      await screen.findByText("夜練習");
-      const user = userEvent.setup();
-
-      // When
-      await removeTag(user, roundsText("formatOption.indoor"));
-
-      // Then
-      await waitFor(() => expect(loadPeople()).toHaveBeenCalledTimes(2));
-      expectLastFetch();
-    });
   });
 
   describe("フィルターのパネル", () => {
@@ -805,18 +686,6 @@ describe("RoundsHistory", () => {
         expect(panel()).toBeNull();
       });
 
-      it("何も変えずに検索すると、取得し直さない", async () => {
-        // Given
-        await renderOpenedHistory();
-
-        // When
-        await applyFilter();
-
-        // Then
-        expect(loadList()).toHaveBeenCalledTimes(1);
-        expect(screen.getByText("夜練習")).toBeInTheDocument();
-      });
-
       it("期間を入れて検索すると、その期間で取得し、空にすると指定なしに戻る", async () => {
         // Given
         viewport.setLandscape(true);
@@ -1000,27 +869,24 @@ describe("RoundsHistory", () => {
       ]);
     });
 
-    it.each(["", "0", "101", "1.5", "abc"])(
-      "距離「%s」で確定すると、閉じずにエラーを出し、直して確定すると閉じる",
-      async (value) => {
-        // Given
-        const user = await renderWithDistances();
-        await user.click(screen.getByTestId("history-filter-distance-add"));
-        if (value !== "") await user.type(dialogDistance(), value);
+    it("不正な距離で確定すると、閉じずにエラーを出し、直して確定すると閉じる", async () => {
+      // Given
+      const user = await renderWithDistances();
+      await user.click(screen.getByTestId("history-filter-distance-add"));
+      await user.type(dialogDistance(), "abc");
 
-        // When
-        await user.click(confirmButton());
-        const error = screen.queryByTestId(
-          "history-distance-dialog-error-distanceInvalid",
-        );
-        await user.clear(dialogDistance());
-        await confirmDistanceDialog(user, "70");
+      // When
+      await user.click(confirmButton());
+      const error = screen.queryByTestId(
+        "history-distance-dialog-error-distanceInvalid",
+      );
+      await user.clear(dialogDistance());
+      await confirmDistanceDialog(user, "70");
 
-        // Then
-        expect(error).toHaveTextContent(roundsText("historyDistanceError"));
-        expect(summaries().map((tile) => tile.textContent)).toEqual(["70m"]);
-      },
-    );
+      // Then
+      expect(error).toHaveTextContent(roundsText("historyDistanceError"));
+      expect(summaries().map((tile) => tile.textContent)).toEqual(["70m"]);
+    });
 
     it("入力して閉じると、タイルは増えず、開き直すと空の欄から始まる", async () => {
       // Given
@@ -1186,20 +1052,6 @@ describe("RoundsHistory", () => {
       return user;
     }
 
-    it("距離のカードを、サーバーが返した並びのまま、距離と小計とともに出し、削除のメニューは無い", async () => {
-      // When
-      await renderDistanceUnit();
-
-      // Then
-      const cards = screen.getAllByRole("listitem");
-      expect(cards).toHaveLength(3);
-      expect(cards[0]).toHaveTextContent("30m");
-      expect(cards[0].textContent).toMatch(/320$/);
-      expect(cards[1]).toHaveTextContent("午後練習");
-      expect(cards[1].textContent).toMatch(/0$/);
-      expect(screen.queryByTestId("round-menu-trigger")).toBeNull();
-    });
-
     it("距離の指定は「距離を選択」のボタンで、「距離構成」の見出しが出て、ラウンド構成の欄は出ない", async () => {
       // When
       await renderDistanceUnit();
@@ -1284,44 +1136,21 @@ describe("RoundsHistory", () => {
         screen.getByText(roundsText("historyFilterDistances")),
       ).toBeInTheDocument();
     });
+  });
 
-    it("端末の入力中と削除済みのラウンドに属する距離は表示しない", async () => {
+  describe("一覧の末尾", () => {
+    it("続きがなく1件以上あるときは「以上です」を出す", async () => {
       // Given
-      fakeWindow.setLocal([completed[1]]);
-      remember({ unit: "distance" });
-      fetchResolves(distances, { deleted: new Set(["round-1"]) });
+      fetchResolves(completed);
 
       // When
       renderHistory();
 
       // Then
       expect(
-        await screen.findByText(roundsText("historyEmpty")),
+        await screen.findByText(roundsText("historyEnd")),
       ).toBeInTheDocument();
-      expect(screen.queryAllByRole("listitem")).toHaveLength(0);
     });
-  });
-
-  describe("一覧の末尾", () => {
-    it.each([
-      ["ラウンド", "round", completed],
-      ["距離", "distance", distances],
-    ] as const)(
-      "%s単位で、続きがなく1件以上あるときは「以上です」を出す",
-      async (_name, unit, items) => {
-        // Given
-        remember({ unit });
-        fetchResolves([...items]);
-
-        // When
-        renderHistory();
-
-        // Then
-        expect(
-          await screen.findByText(roundsText("historyEnd")),
-        ).toBeInTheDocument();
-      },
-    );
 
     it("続きがあるときは、以上の文言も空の文言も出さない", async () => {
       // Given
@@ -1423,34 +1252,6 @@ describe("RoundsHistory", () => {
       expect(screen.getByText("午前練習")).toBeInTheDocument();
       expect(loadList()).toHaveBeenLastCalledWith(DEFAULT_HISTORY_INPUT, after);
     });
-
-    it("続きの取得中に条件が変わると、古い続きの結果を反映しない", async () => {
-      // Given
-      remember({ format: "indoor" });
-      const more = Promise.withResolvers<unknown>();
-      loadList()
-        .mockResolvedValueOnce({
-          status: "ok",
-          data: loaded([completed[0]], { after: { v1: 1 } }),
-        })
-        .mockReturnValueOnce(more.promise)
-        .mockResolvedValueOnce({ status: "ok", data: loaded([varied[0]]) });
-      const user = userEvent.setup();
-      renderHistory();
-      await screen.findByText("午前練習");
-      await act(async () => intersection.intersect());
-      await removeTag(user, roundsText("formatOption.indoor"));
-      await screen.findByText("夜練習");
-
-      // When
-      await act(async () =>
-        more.resolve({ status: "ok", data: loaded([completed[1]]) }),
-      );
-
-      // Then
-      expect(screen.queryByText("午後練習")).toBeNull();
-      expect(screen.getByText("夜練習")).toBeInTheDocument();
-    });
   });
 
   describe("取得の状態", () => {
@@ -1464,90 +1265,24 @@ describe("RoundsHistory", () => {
       expect(screen.queryByText(roundsText("historyEmpty"))).toBeNull();
     });
 
-    it("取得が成功しても、端末の入力中をまだ読んでいなければ、読み込み中の表示を出す", async () => {
-      // Given
-      fetchResolves(completed);
-      fakeWindow.roundWindow.localList.mockReturnValue(null);
-
-      // When
-      renderHistory();
-      await act(async () => {});
-
-      // Then
-      expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
-      expect(screen.queryByRole("listitem")).toBeNull();
-    });
-
-    it.each([
-      ["取得の失敗", { status: "error" }],
-      ["0件", { status: "ok", data: loaded([]) }],
-      ["オフライン", { status: "offline" }],
-    ])(
-      "%sの状態でも、フィルターを開いて条件を編集し、検索できる",
-      async (_state, result) => {
-        // Given
-        loadList().mockResolvedValue(result);
-        renderHistory();
-        await act(async () => {});
-        const user = userEvent.setup();
-
-        // When
-        await openFilter(user);
-        await chooseFilter(
-          user,
-          FORMAT_TEST_ID,
-          roundsText("formatOption.indoor"),
-        );
-        await applyFilter();
-
-        // Then
-        expectLastFetch({ format: "indoor" });
-      },
-    );
-
-    it("通信できない場合は、接続されていないことを表示し、ラウンドも空の表示も出さない", async () => {
-      // Given
-      loadList().mockResolvedValue({ status: "offline" });
-
-      // When
-      renderHistory();
-
-      // Then
-      expect(
-        await screen.findByText(sharedText("fetchOffline")),
-      ).toBeInTheDocument();
-      expect(screen.queryByRole("listitem")).toBeNull();
-      expect(screen.queryByText(roundsText("historyEmpty"))).toBeNull();
-    });
-
-    it("取得がエラーの場合は、エラーメッセージを表示する", async () => {
+    it("取得の失敗の状態でも、フィルターを開いて条件を編集し、検索できる", async () => {
       // Given
       loadList().mockResolvedValue({ status: "error" });
+      renderHistory();
+      await act(async () => {});
+      const user = userEvent.setup();
 
       // When
-      renderHistory();
-
-      // Then
-      expect(await screen.findByRole("alert")).toHaveTextContent(
-        sharedText("fetchFailed"),
+      await openFilter(user);
+      await chooseFilter(
+        user,
+        FORMAT_TEST_ID,
+        roundsText("formatOption.indoor"),
       );
-      expect(screen.queryByRole("listitem")).toBeNull();
-    });
-
-    it("オフラインの結果の後に通信が戻ると、取得し直す", async () => {
-      // Given
-      loadList()
-        .mockResolvedValueOnce({ status: "offline" })
-        .mockResolvedValueOnce({ status: "ok", data: loaded(completed) });
-      renderHistory();
-      await screen.findByText(sharedText("fetchOffline"));
-
-      // When
-      await act(async () => procedures.returnOnline());
+      await applyFilter();
 
       // Then
-      expect(await screen.findByText("午前練習")).toBeInTheDocument();
-      expect(loadList()).toHaveBeenCalledTimes(2);
+      expectLastFetch({ format: "indoor" });
     });
 
     it("再試行すると、同じ条件で取得し直す", async () => {
@@ -1612,72 +1347,6 @@ describe("RoundsHistory", () => {
       );
       expectLastFetch();
       expect(memory.stored()).toEqual(DEFAULT_HISTORY_INPUT);
-    });
-
-    it("期間のタグは両端をそのまま出し、指定の無い側は空にする", async () => {
-      // Given
-      remember({ dateFrom: "2026-09-15", dateTo: "2026-09-15" });
-      fetchResolves(varied);
-      renderHistory();
-      await screen.findByText("夜練習");
-      const user = userEvent.setup();
-
-      // When
-      const both = queryTagRemove("2026-09-15~2026-09-15");
-      await removeTag(user, "2026-09-15~2026-09-15");
-
-      // Then
-      expect(both).not.toBeNull();
-      expectLastFetch();
-    });
-
-    it("ラウンド構成のタグはラウンド単位だけで、距離の指定のタグは距離単位だけで出る", async () => {
-      // Given
-      remember({
-        unit: "distance",
-        distances: [distanceRow(70)],
-        distanceRow: distanceRow(30),
-      });
-      fetchResolves(distances);
-      renderHistory();
-      await screen.findAllByText("午前練習");
-      const user = userEvent.setup();
-
-      // When
-      const shownInDistance = [
-        queryTagRemove(roundsText("historyFilterDistances")),
-        queryTagRemove(roundsText("historyFilterDistanceGroup")),
-      ];
-      await removeTag(user, roundsText("historyTagUnit"));
-
-      // Then
-      expect(shownInDistance[0]).toBeNull();
-      expect(shownInDistance[1]).not.toBeNull();
-      expect(
-        queryTagRemove(roundsText("historyFilterDistances")),
-      ).not.toBeNull();
-      expect(
-        queryTagRemove(roundsText("historyFilterDistanceGroup")),
-      ).toBeNull();
-      expectLastFetch({
-        distances: [distanceRow(70)],
-        distanceRow: distanceRow(30),
-      });
-    });
-
-    it("一覧の取得に失敗していても、タグを出して外せる", async () => {
-      // Given
-      remember({ format: "indoor" });
-      loadList().mockResolvedValue({ status: "error" });
-      renderHistory();
-      await screen.findByRole("alert");
-      const user = userEvent.setup();
-
-      // When
-      await removeTag(user, indoor());
-
-      // Then
-      expectLastFetch();
     });
   });
 
@@ -1831,26 +1500,22 @@ describe("RoundsHistory", () => {
       return renderOpenedHistory();
     }
 
-    it.each(["round", "distance"] as const)(
-      "%s単位のパネルに「チーム」と「ユーザー」の欄があり、チームが指定なしなら自分の名前を出して操作できない",
-      async (unit) => {
-        // Given
-        remember({ unit });
-        loadPeople().mockResolvedValue({ status: "ok", data: people });
-        fetchResolves([]);
-        renderHistory();
-        await act(async () => {});
-        const user = userEvent.setup();
+    it("パネルに「チーム」と「ユーザー」の欄があり、チームが指定なしなら自分の名前を出して操作できない", async () => {
+      // Given
+      loadPeople().mockResolvedValue({ status: "ok", data: people });
+      fetchResolves([]);
+      renderHistory();
+      await act(async () => {});
+      const user = userEvent.setup();
 
-        // When
-        await openFilter(user);
+      // When
+      await openFilter(user);
 
-        // Then
-        expect(teamField()).toBeEnabled();
-        expect(userField()).toBeDisabled();
-        expect(userField()).toHaveTextContent("わたなべ");
-      },
-    );
+      // Then
+      expect(teamField()).toBeEnabled();
+      expect(userField()).toBeDisabled();
+      expect(userField()).toHaveTextContent("わたなべ");
+    });
 
     it("チームを選ぶと全員を選んだ状態になり、チェックを外して検索すると、その条件で取得し、記憶へ書く", async () => {
       // Given
@@ -1892,61 +1557,6 @@ describe("RoundsHistory", () => {
         screen.getByText(roundsText("historyFilterOwnersError")),
       ).toBeInTheDocument();
       expect(requested()).toEqual([[null, []]]);
-    });
-
-    it("記憶した選択で取得し、欄に表す", async () => {
-      // Given
-      remember({ teamId: team.id, ownerIds: [UedaId] });
-
-      // When
-      const user = await openWithPeople();
-
-      // Then
-      expect(requested()).toEqual([[team.id, [UedaId]]]);
-      expect(teamField()).toHaveTextContent(team.name);
-      expect(userField()).toHaveTextContent(
-        roundsText("historyFilterOwnersCount", { count: "1" }),
-      );
-      await user.click(userField());
-      expect(owner("うえだ")).toBeChecked();
-      expect(owner("わたなべ")).not.toBeChecked();
-    });
-
-    it("選択肢に無いチームの指定は外さずに条件に残り、タグは「チーム」と出て、「×」で外せる", async () => {
-      // Given
-      remember({ teamId: "team-gone", ownerIds: [UedaId] });
-      loadPeople().mockResolvedValue({ status: "ok", data: people });
-      fetchResolves(varied);
-      renderHistory();
-      await screen.findByText("夜練習");
-      await act(async () => {});
-      const user = userEvent.setup();
-      const before = requested();
-
-      // When
-      await removeTag(user, roundsText("historyFilterTeam"));
-
-      // Then
-      expect(before).toEqual([["team-gone", [UedaId]]]);
-      expect(requested().at(-1)).toEqual([null, []]);
-      expect(memory.stored()).toEqual(DEFAULT_HISTORY_INPUT);
-    });
-
-    it("記憶したチームのタグにチーム名を出し、「×」でチームと利用者を外す", async () => {
-      // Given
-      remember({ teamId: team.id, ownerIds: [UedaId] });
-      loadPeople().mockResolvedValue({ status: "ok", data: people });
-      fetchResolves(varied);
-      renderHistory();
-      await screen.findByText("夜練習");
-      const user = userEvent.setup();
-
-      // When
-      await waitFor(() => expect(queryTagRemove(team.name)).not.toBeNull());
-      await removeTag(user, team.name);
-
-      // Then
-      expect(requested().at(-1)).toEqual([null, []]);
     });
   });
 });

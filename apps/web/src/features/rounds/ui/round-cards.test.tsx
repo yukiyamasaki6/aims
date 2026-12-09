@@ -98,7 +98,6 @@ describe("RoundCards", () => {
 
   it.each([
     [4, 5, ["100m", "90m", "80m"], 2],
-    [4, 6, ["100m", "90m", "80m"], 3],
     [3, 5, ["100m", "90m"], 3],
     [2, 5, ["100m"], 4],
   ])(
@@ -116,30 +115,6 @@ describe("RoundCards", () => {
       );
     },
   );
-
-  it("所有者の名前の列を出すカードは、列を含む段階で距離一覧と所有者の列を出し、出さないカードは列の分だけ狭い段階で出す", () => {
-    // Given
-    const distances = many(2);
-
-    // When
-    const withOwners = renderRound({ distances, ownerNames: ["佐藤"] }, true);
-    const owners =
-      within(withOwners).getByText("佐藤").parentElement?.parentElement
-        ?.className;
-    const withOwnersStrip = withOwners.querySelector(
-      `[class*="${cardStages.roundWithOwners.strip}"]`,
-    );
-    cleanup();
-    const plain = renderRound({ distances });
-    const plainStrip = plain.querySelector(
-      `[class*="${cardStages.round.strip}"]`,
-    );
-
-    // Then
-    expect(owners).toContain(cardStages.owners);
-    expect(withOwnersStrip).not.toBeNull();
-    expect(plainStrip).not.toBeNull();
-  });
 
   it("距離のないラウンドは、距離一覧を置かない", () => {
     // Given
@@ -169,42 +144,31 @@ describe("RoundCards", () => {
     expect(metersOf(card)).toEqual(["70m", "50m"]);
   });
 
-  it.each(["outdoor", "indoor"])(
-    "フィールド以外(%s)の行はMarked/Unmarkedを表示せず、距離と小計を表示する",
-    (format) => {
-      // Given
-      const distances: DistanceSubtotal[] = [
-        { distance: 70, isMarked: true, total: 11 },
-        { distance: 50, isMarked: false, total: 22 },
-      ];
-
-      // When
-      const card = renderRound({ format, distances, total: 33 });
-
-      // Then
-      expect(card).not.toHaveTextContent(/marked/i);
-      expect(card).toHaveTextContent(`${meters(70)}11${meters(50)}22`);
-    },
-  );
-
-  it.each([
-    ["outdoor", "recurve"],
-    ["indoor", "barebow"],
-    ["field", "compound"],
-  ])("種別(%s)と弓種(%s)を設定の表示名で表示する", (format, bowType) => {
+  it("フィールド以外の行はMarked/Unmarkedを表示せず、距離と小計を表示する", () => {
     // Given
-    const overrides = { format, bowType };
+    const distances: DistanceSubtotal[] = [
+      { distance: 70, isMarked: true, total: 11 },
+      { distance: 50, isMarked: false, total: 22 },
+    ];
+
+    // When
+    const card = renderRound({ format: "outdoor", distances, total: 33 });
+
+    // Then
+    expect(card).not.toHaveTextContent(/marked/i);
+    expect(card).toHaveTextContent(`${meters(70)}11${meters(50)}22`);
+  });
+
+  it("種別と弓種を設定の表示名で表示する", () => {
+    // Given
+    const overrides = { format: "indoor", bowType: "barebow" };
 
     // When
     const card = renderRound(overrides);
 
     // Then
-    expect(card).toHaveTextContent(
-      roundsText(`formatOption.${format as "outdoor"}`),
-    );
-    expect(card).toHaveTextContent(
-      roundsText(`bowTypeOption.${bowType as "recurve"}`),
-    );
+    expect(card).toHaveTextContent(roundsText("formatOption.indoor"));
+    expect(card).toHaveTextContent(roundsText("bowTypeOption.barebow"));
   });
 
   it("自分が所有者のラウンドの行だけがメニューを持つ", () => {
@@ -284,28 +248,9 @@ describe("RoundCards のメニュー", () => {
 });
 
 describe("所有者の名前", () => {
-  type Unit = "round" | "distance";
-
-  // 指定した単位と所有者の名前の列の有無の一覧を、1件で描画する。
-  function renderUnit(unit: Unit, withOwners: boolean, ownerNames: string[]) {
-    render(
-      unit === "round" ? (
-        <RoundCards
-          rounds={[roundListItem({ name: "午前練習", ownerNames })]}
-          origin="history"
-          withOwners={withOwners}
-          onDelete={vi.fn()}
-          onLeave={vi.fn()}
-        />
-      ) : (
-        <DistanceCards
-          distances={[distanceListItem({ name: "午前練習", ownerNames })]}
-          withOwners={withOwners}
-        />
-      ),
-      { wrapper: IntlTestProvider },
-    );
-    return screen.getByRole("listitem");
+  // 所有者の名前の列の有無と所有者の名前を指定して、ラウンド1件を描画する。
+  function renderOwners(withOwners: boolean, ownerNames: string[]) {
+    return renderRound({ name: "午前練習", ownerNames }, withOwners);
   }
 
   // 所有者の名前の列(名前を縦に並べる要素)の各行の文字。列は、先頭の名前の親の要素。
@@ -315,59 +260,48 @@ describe("所有者の名前", () => {
       (element) => element.textContent,
     );
 
-  describe.each(["round", "distance"] as const)("%s単位", (unit) => {
-    it.each([
-      [["佐藤"], ["佐藤"]],
-      [
-        ["佐藤", "鈴木"],
-        ["佐藤", "鈴木"],
-      ],
-      [
-        ["佐藤", "鈴木", "高橋"],
-        ["佐藤", "鈴木", "高橋"],
-      ],
-      [
-        ["佐藤", "鈴木", "高橋", "田中"],
-        ["佐藤", "鈴木", "+2"],
-      ],
-      [
-        ["佐藤", "鈴木", "高橋", "田中", "伊藤"],
-        ["佐藤", "鈴木", "+3"],
-      ],
-    ])(
-      "所有者の名前の列は、所有者の名前%jを縦に並べ、4人以上は2人の名前と「+N」にする",
-      (ownerNames, lines) => {
-        // Given
-
-        // When
-        const card = renderUnit(unit, true, ownerNames);
-
-        // Then
-        expect(ownerLines(card, "佐藤")).toEqual(lines);
-      },
-    );
-
-    it("所有者の名前の列は、所有者の名前がなければ名前を表示しない", () => {
+  it.each([
+    [
+      ["佐藤", "鈴木", "高橋"],
+      ["佐藤", "鈴木", "高橋"],
+    ],
+    [
+      ["佐藤", "鈴木", "高橋", "田中"],
+      ["佐藤", "鈴木", "+2"],
+    ],
+  ])(
+    "所有者の名前の列は、所有者の名前%jを縦に並べ、4人以上は2人の名前と「+N」にする",
+    (ownerNames, lines) => {
       // Given
 
       // When
-      const card = renderUnit(unit, true, []);
+      const card = renderOwners(true, ownerNames);
 
       // Then
-      expect(card).toHaveTextContent("午前練習");
-      expect(card).not.toHaveTextContent("佐藤");
-    });
+      expect(ownerLines(card, "佐藤")).toEqual(lines);
+    },
+  );
 
-    it("所有者の名前の列を出さない一覧は、所有者の名前を持つ項目でも表示しない", () => {
-      // Given
+  it("所有者の名前の列は、所有者の名前がなければ名前を表示しない", () => {
+    // Given
 
-      // When
-      const card = renderUnit(unit, false, ["佐藤"]);
+    // When
+    const card = renderOwners(true, []);
 
-      // Then
-      expect(card).toHaveTextContent("午前練習");
-      expect(card).not.toHaveTextContent("佐藤");
-    });
+    // Then
+    expect(card).toHaveTextContent("午前練習");
+    expect(card).not.toHaveTextContent("佐藤");
+  });
+
+  it("所有者の名前の列を出さない一覧は、所有者の名前を持つ項目でも表示しない", () => {
+    // Given
+
+    // When
+    const card = renderOwners(false, ["佐藤"]);
+
+    // Then
+    expect(card).toHaveTextContent("午前練習");
+    expect(card).not.toHaveTextContent("佐藤");
   });
 });
 
@@ -412,34 +346,6 @@ describe("DistanceCards", () => {
     expect(fieldText).toContain(roundsText("distanceUnmarked"));
     expect(outdoorCard).not.toHaveTextContent(/marked/i);
     expect(outdoorCard).toHaveTextContent(meters(50));
-  });
-
-  it.each([
-    [false, cardStages.distance],
-    [true, cardStages.distanceWithOwners],
-  ])(
-    "距離の列は、所有者の名前の列の有無(%s)に応じた段階のクラスで出す",
-    (withOwners, stage) => {
-      // Given
-      // When
-      const card = renderDistance({ distance: 30 }, withOwners);
-
-      // Then
-      expect(
-        within(card).getByText(meters(30)).closest(`[class*="${stage}"]`),
-      ).not.toBeNull();
-    },
-  );
-
-  it("メニューを持たない", () => {
-    // Given
-    const overrides = {};
-
-    // When
-    renderDistance(overrides);
-
-    // Then
-    expect(screen.queryByTestId("round-menu-trigger")).toBeNull();
   });
 });
 

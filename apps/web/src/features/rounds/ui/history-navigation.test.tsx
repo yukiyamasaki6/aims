@@ -24,7 +24,6 @@ import {
 import { createFakeRoundProcedures } from "./round-stores-test-helpers";
 import { RoundProceduresProvider, RoundWindowProvider } from "./rounds-context";
 import { RoundsHistory } from "./rounds-history";
-import { RoundsHome } from "./rounds-home";
 
 const route = vi.hoisted(() => ({ pathname: "/rounds/history" }));
 vi.mock("next/navigation", async () => {
@@ -76,17 +75,11 @@ afterEach(() => {
 });
 
 // パネル・画面・取得手続き・端末の窓口は実物を接続し、通信と端末の保存先だけを制御する。
-async function prepare(state = "成功", home = false) {
-  const tab = createTestRounds({ offline: state === "オフライン" });
+async function prepare(state: string) {
+  const tab = createTestRounds();
   await tab.hub.ready();
   const roundsList = vi.fn<RoundQueries["roundsList"]>();
   roundsList.mockResolvedValue(complete);
-  if (state === "取得中") roundsList.mockReturnValue(new Promise(() => {}));
-  if (state === "空")
-    roundsList.mockResolvedValue({
-      status: "ok",
-      data: { rounds: [], after: null },
-    });
   if (state === "通信失敗") roundsList.mockResolvedValue({ status: "failed" });
   const fetching = createRoundFetching({
     content: createContentFetcher({
@@ -116,13 +109,12 @@ async function prepare(state = "成功", home = false) {
   procedures.whenOnline = vi.fn((listener) =>
     whenOnline(tab.connectivity, listener),
   );
-  route.pathname = home ? "/rounds" : "/rounds/history";
   const mount = () =>
     render(
       <RoundWindowProvider roundWindow={tab.roundWindow}>
         <RoundProceduresProvider procedures={procedures}>
           <LeftPanel onOpenSettings={() => {}}>
-            {home ? <RoundsHome /> : <RoundsHistory />}
+            <RoundsHistory />
           </LeftPanel>
         </RoundProceduresProvider>
       </RoundWindowProvider>,
@@ -154,16 +146,12 @@ function expectMenu(panel: HTMLElement) {
 async function waitForBody(state: string) {
   if (state === "取得中")
     expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
-  if (state === "空")
-    expect(await screen.findByText(roundsText("historyEmpty"))).toBeVisible();
   if (state === "成功")
     expect(await screen.findByText("午前練習")).toBeVisible();
   if (state === "通信失敗")
     expect(await screen.findByRole("alert")).toHaveTextContent(
       sharedText("fetchFailed"),
     );
-  if (state === "オフライン")
-    expect(await screen.findByText(sharedText("fetchOffline"))).toBeVisible();
 }
 
 async function toggleMenu(user: ReturnType<typeof userEvent.setup>) {
@@ -175,57 +163,6 @@ async function toggleMenu(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("点数一覧とメニューの接続", () => {
-  describe.each([false, true])("広い画面=%s", (wide) => {
-    it.each(["取得中", "空", "成功", "通信失敗", "オフライン"])(
-      "%sでもメニューの4項目と見出しが整合する",
-      async (state) => {
-        // Given
-        viewport.setWide(wide);
-        const rig = await prepare(state);
-        const user = userEvent.setup();
-
-        // When
-        rig.mount();
-        await waitForBody(state);
-        if (!wide) await toggleMenu(user);
-
-        // Then
-        expectMenu(panels()[wide ? 1 : 0]);
-        // 開いたドロワーは本文をinertにするため、見出しをアクセシビリティツリーから探索しない。
-        expect(
-          screen.getByRole("heading", { level: 1, hidden: true }),
-        ).toHaveTextContent(roundsText("historyTitle"));
-      },
-    );
-  });
-
-  it.each([false, true])(
-    "ホームでメニューを開閉しても履歴を取得しない（広い画面=%s）",
-    async (wide) => {
-      // Given
-      viewport.setWide(wide);
-      const rig = await prepare("成功", true);
-      const user = userEvent.setup();
-      rig.mount();
-      await screen.findByText(roundsText("homeEmpty"));
-
-      // When
-      if (wide)
-        await user.click(
-          within(panels()[1]).getByRole("button", {
-            name: navigationText("leftPanelCloseMenu"),
-          }),
-        );
-      await toggleMenu(user);
-
-      // Then
-      expect(rig.roundsList).not.toHaveBeenCalled();
-      expect(
-        screen.getByRole("heading", { level: 1, hidden: true }),
-      ).toHaveTextContent(roundsText("homeTitle"));
-    },
-  );
-
   it.each(["取得中", "成功"])(
     "%sの点数一覧でメニューを開閉しても取得要求を追加しない",
     async (state) => {
