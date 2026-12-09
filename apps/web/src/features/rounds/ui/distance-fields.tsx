@@ -107,7 +107,7 @@ function TargetFaceField({
       <span className="text-muted-foreground text-xs">
         {t("distanceTargetFace")}
       </span>
-      {/* 変えられない理由は、薄くした的の上に重ねて常に出す。押しても何も起きないため、重ねた文言は押下を的へ通す。 */}
+      {/* 変えられない理由は、薄くした的の上に文字だけで重ねて常に出す。的の線や色が字を横切っても読めるよう、背景の色で字を縁取る。押しても何も起きないため、重ねた文言は押下を的へ通す。 */}
       <div className="relative">
         <TargetFacePicker
           targetFaces={targetFaces}
@@ -121,11 +121,9 @@ function TargetFaceField({
         {locked && (
           <p
             id={messageId}
-            className="pointer-events-none absolute inset-0 flex items-center justify-center"
+            className="pointer-events-none absolute inset-0 flex items-center justify-center text-center font-semibold text-sm [text-shadow:0_0_2px_var(--card),0_0_2px_var(--card),0_0_4px_var(--card)]"
           >
-            <span className="rounded-md bg-card/90 px-2 py-1 text-center font-medium text-sm shadow-sm">
-              {t("distanceLocked")}
-            </span>
+            {t("distanceLocked")}
           </p>
         )}
       </div>
