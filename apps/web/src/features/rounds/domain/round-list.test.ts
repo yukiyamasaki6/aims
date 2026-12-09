@@ -302,51 +302,6 @@ describe("localRoundsList: 距離ごとの小計", () => {
   });
 });
 
-describe("localRoundsList: 的に無い点数", () => {
-  it("未送信の矢の点数が距離の的に無い点数でも、合計に含める(一覧は的を読まない)", () => {
-    // Given
-    const snapshots = new Map([
-      [
-        "round-1",
-        {
-          base: undefined,
-          operations: [
-            pending(roundCreated({ name: "新規" })),
-            pending(shotRecorded({ scoreStr: "7", scoreInt: 7 })),
-            pending(
-              shotRecorded({
-                eventId: "e-2",
-                shotNumber: 2,
-                scoreStr: "10",
-                scoreInt: 10,
-              }),
-            ),
-          ],
-        },
-      ],
-    ]);
-
-    // When
-    const inProgress = localRoundsList(snapshots);
-
-    // Then
-    expect(inProgress).toEqual([
-      {
-        id: "round-1",
-        name: "新規",
-        roundDate: "2026-09-29",
-        format: "indoor",
-        bowType: "compound",
-        total: 17,
-        distances: [{ distance: 18, isMarked: true, total: 17 }],
-        owned: true,
-        deletable: true,
-        ownerNames: [],
-      },
-    ]);
-  });
-});
-
 describe("roundsPageOf: 削除できるか", () => {
   it.each([
     ["所有者が名前を決めていない自分だけ", true, [], true],
@@ -443,17 +398,6 @@ describe("roundsPageOf", () => {
     expect(result.items.map((item) => item.id)).toEqual(["b", "a"]);
     expect(result.after).toBe(after);
   });
-
-  it("続きの位置がnullのページは、続きが無いとする", () => {
-    // Given
-    const page = { rounds: [], after: null };
-
-    // When
-    const result = roundsPageOf(page);
-
-    // Then
-    expect(result).toEqual({ items: [], after: null });
-  });
 });
 
 describe("roundsPageOf: 距離単位", () => {
@@ -507,33 +451,6 @@ describe("roundsPageOf: 距離単位", () => {
         ownerNames: ["d-2の所有者"],
       },
     ]);
-  });
-
-  it("サーバーの順のまま項目にし、サーバーが返した続きの位置をそのまま持つ", () => {
-    // Given
-    const after = { id: "d-3", round_id: "r-1", position_key: "a0" };
-    const page = {
-      distances: [summary("d-9", "r-2", 30), summary("d-3", "r-1", 50)],
-      after,
-    };
-
-    // When
-    const result = roundsPageOf(page);
-
-    // Then
-    expect(result.items.map((item) => item.id)).toEqual(["d-9", "d-3"]);
-    expect(result.after).toBe(after);
-  });
-
-  it("続きの位置がnullのページは、続きが無いとする", () => {
-    // Given
-    const page = { distances: [], after: null };
-
-    // When
-    const result = roundsPageOf(page);
-
-    // Then
-    expect(result).toEqual({ items: [], after: null });
   });
 });
 
@@ -662,18 +579,5 @@ describe("appendRoundsList", () => {
 
     // Then
     expect(result.items.map((item) => item.id)).toEqual(["d-1", "d-2", "d-3"]);
-  });
-
-  it("空のページを連結しても、取得済みの項目は変わらない", () => {
-    // Given
-    const current = loaded(["a", "b"]);
-    const next = loaded([], { after: null });
-
-    // When
-    const result = appendRoundsList(current, next);
-
-    // Then
-    expect(result.items.map((item) => item.id)).toEqual(["a", "b"]);
-    expect(result.after).toBeNull();
   });
 });

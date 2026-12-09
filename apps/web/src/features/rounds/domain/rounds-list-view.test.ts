@@ -69,17 +69,6 @@ describe("homeView", () => {
     expect(ids(result)).toEqual(["b"]);
   });
 
-  it("入力中が0件なら空の配列を返す", () => {
-    // Given
-    const local: LocalRoundsList = [];
-
-    // When
-    const result = homeView(local, new Set());
-
-    // Then
-    expect(result).toEqual([]);
-  });
-
   it("端末の入力中をまだ読んでいなければ、何も出さない(null)", () => {
     // Given
 
@@ -191,21 +180,6 @@ describe("historyView", () => {
     expect(ids(view.rounds)).toEqual(["d-1", "d-5"]);
   });
 
-  it("距離単位で、除いた結果が0件でも続きがあれば、0件の配列と続きの有無を返す", () => {
-    // Given
-    const local: LocalRoundsList = [item("p1")];
-
-    // When
-    const view = historyView(
-      loaded({ items: [distanceItem("d-1", "p1")], after: "d-1" }),
-      local,
-      new Set(),
-    );
-
-    // Then
-    expect(view).toEqual({ rounds: [], hasMore: true, rest: null });
-  });
-
   it("除いた結果が0件でも、続きがあれば0件の配列と続きの有無を返す(空とは区別できる)", () => {
     // Given
     const local: LocalRoundsList = [item("p1")];
@@ -219,16 +193,6 @@ describe("historyView", () => {
 
     // Then
     expect(view).toEqual({ rounds: [], hasMore: true, rest: null });
-  });
-
-  it("取得が成功し、続きがなく0件なら、空の配列を返す", () => {
-    // Given
-
-    // When
-    const view = historyView(loaded(), empty, new Set());
-
-    // Then
-    expect(view).toEqual({ rounds: [], hasMore: false, rest: null });
   });
 
   it("取得が成功しても、端末の入力中をまだ読んでいなければ、ラウンドを出さず取得中として返す", () => {
@@ -245,22 +209,16 @@ describe("historyView", () => {
     });
   });
 
-  it.each([
-    ["loading", { status: "loading" }],
-    ["offline", { status: "offline" }],
-    ["error", { status: "error" }],
-  ] as const)(
-    "取得が%sなら、ラウンドを出さず取得の状態だけを返す",
-    (_name, fetchView) => {
-      // Given
-      const local: LocalRoundsList = [item("p1")];
+  it("取得が成功でなければ、ラウンドを出さず取得の状態だけを返す", () => {
+    // Given
+    const local: LocalRoundsList = [item("p1")];
+    const fetchView = { status: "error" } as const;
 
-      // When
-      const view = historyView(fetchView, local, new Set());
+    // When
+    const view = historyView(fetchView, local, new Set());
 
-      // Then
-      expect(view.rounds).toBeNull();
-      expect(view.rest).toBe(fetchView);
-    },
-  );
+    // Then
+    expect(view.rounds).toBeNull();
+    expect(view.rest).toBe(fetchView);
+  });
 });

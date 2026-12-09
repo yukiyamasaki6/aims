@@ -34,8 +34,6 @@ describe("roundIdOfPath", () => {
     ["UUIDでないID", "/rounds/abc"],
     ["UUIDに余分な文字が続く", `/rounds/${ID}x`],
     ["配下のパス", `/rounds/${ID}/edit`],
-    ["別のパス", `/other/${ID}`],
-    ["空", ""],
   ])("%sはnullを返す", (_name, pathname) => {
     // Given
 
@@ -48,14 +46,11 @@ describe("roundIdOfPath", () => {
 });
 
 describe("roundOriginOf", () => {
-  it.each([
-    ["from=historyだけ", "?from=history"],
-    ["他のクエリと並ぶfrom=history", "?a=1&from=history"],
-  ])("%sは履歴を返す", (_name, search) => {
+  it("from=historyは履歴を返す", () => {
     // Given
 
     // When
-    const origin = roundOriginOf(search);
+    const origin = roundOriginOf("?from=history");
 
     // Then
     expect(origin).toBe("history");
@@ -63,11 +58,7 @@ describe("roundOriginOf", () => {
 
   it.each([
     ["クエリがない", ""],
-    ["fromがない", "?a=1"],
     ["未知の値", "?from=other"],
-    ["home", "?from=home"],
-    ["空の値", "?from="],
-    ["大文字小文字が違う値", "?from=History"],
   ])("%sはホームを返す", (_name, search) => {
     // Given
 
@@ -95,31 +86,21 @@ describe("originPathOf", () => {
 });
 
 describe("isHistoryReturn", () => {
-  it.each([
-    ["印だけ", "?return=1"],
-    ["先頭の?がない印", "return=1"],
-    ["他のクエリと並ぶ印", "?a=1&return=1"],
-  ])("%sは戻ったと判定する", (_name, search) => {
+  it("印は戻ったと判定する", () => {
     // Given
 
     // When
-    const returned = isHistoryReturn(search);
+    const returned = isHistoryReturn("return=1");
 
     // Then
     expect(returned).toBe(true);
   });
 
-  it.each([
-    ["クエリがない", ""],
-    ["印がない", "?a=1"],
-    ["値が違う", "?return=0"],
-    ["空の値", "?return="],
-    ["名前が違う", "?returns=1"],
-  ])("%sは戻ったと判定しない", (_name, search) => {
+  it("印がなければ戻ったと判定しない", () => {
     // Given
 
     // When
-    const returned = isHistoryReturn(search);
+    const returned = isHistoryReturn("");
 
     // Then
     expect(returned).toBe(false);

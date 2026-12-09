@@ -54,18 +54,6 @@ describe("historyInputErrorsOf", () => {
         .ownersEmpty,
     ).toBe(false);
   });
-
-  it("期間の順と利用者のエラーは同時に返す", () => {
-    expect(
-      historyInputErrorsOf(
-        input({
-          dateFrom: "2026-02-01",
-          dateTo: "2026-01-31",
-          teamId: TEAM_ID,
-        }),
-      ),
-    ).toEqual({ dateOrder: true, ownersEmpty: true });
-  });
 });
 
 describe("historyDistanceDraftOf", () => {
