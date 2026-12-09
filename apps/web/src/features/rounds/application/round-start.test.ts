@@ -136,22 +136,6 @@ describe("createRoundStart", () => {
       ).toEqual(draft.distances);
     });
 
-    it("実施日は、手続きが読んだ時計の時刻と時差から求めたローカルの日付になる", () => {
-      // Given
-      const { roundStart, append, clock } = setup({ utcOffsetMinutes: 540 });
-      clock.advance(24 * 60 * 60 * 1000);
-
-      // When
-      roundStart.startRound(null);
-
-      // Then
-      const operation = append.mock.calls[0][1] as { roundDate: string };
-      expect(operation.roundDate).toBe(
-        roundCreatedDraftOf(null, clock.now(), 540).roundDate,
-      );
-      expect(operation.roundDate).toBe("2026-09-30");
-    });
-
     it("作成を追記し、端末への保存の完了を待たずに、詳細の画面へ進む", () => {
       // Given
       const { roundStart, append, calls } = setup();

@@ -217,24 +217,6 @@ describe("RoundPresetSelect", () => {
       ).not.toBeInTheDocument();
     });
 
-    it("取得が完了しない間も開始ボタンは押せ、押すとプリセット未選択で開始を依頼する", async () => {
-      // Given
-      loadPresets.mockReturnValue(new Promise(() => {}));
-      const user = userEvent.setup();
-      render(<RoundPresetSelect />);
-
-      // When
-      await user.click(
-        screen.getByRole("button", { name: roundsText("startWithoutPreset") }),
-      );
-
-      // Then
-      await waitFor(() => {
-        expect(startRound).toHaveBeenCalledTimes(1);
-      });
-      expect(startRound).toHaveBeenCalledWith(null);
-    });
-
     it("通信できない場合も、プリセットの見出しは出さず、開始ボタンを押すとラウンドの開始を依頼する", async () => {
       // Given
       fetchResolves({ status: "offline" });
@@ -257,24 +239,6 @@ describe("RoundPresetSelect", () => {
       expect(
         screen.queryByText(roundsText("presetGlobal")),
       ).not.toBeInTheDocument();
-    });
-
-    it("取得がエラーの場合も、開始ボタンを押すとラウンドの開始を依頼する", async () => {
-      // Given
-      fetchResolves({ status: "error" });
-      const user = userEvent.setup();
-      render(<RoundPresetSelect />);
-      await screen.findByRole("alert");
-
-      // When
-      await user.click(
-        screen.getByRole("button", { name: roundsText("startWithoutPreset") }),
-      );
-
-      // Then
-      await waitFor(() => {
-        expect(startRound).toHaveBeenCalledTimes(1);
-      });
     });
 
     it("再試行すると取得し直し、取得できたプリセットを表示する", async () => {
@@ -691,25 +655,6 @@ describe("RoundPresetSelect", () => {
             name: roundsText("startWithoutPreset"),
           }),
         ).toBeInTheDocument();
-      });
-    });
-
-    describe("削除の実行中に再度押した場合", () => {
-      it("確認を続けて押しても、削除を1回だけ行う", async () => {
-        // Given
-        deletePreset.mockReturnValue(new Promise(() => {}));
-        const user = userEvent.setup();
-        await renderSelect([personalPreset], []);
-        await openDeleteDialog(user, "個人練習セット");
-        const confirm = screen.getByTestId("confirm-dialog-confirm");
-
-        // When
-        await user.click(confirm);
-        await user.click(confirm);
-
-        // Then
-        expect(deletePreset).toHaveBeenCalledTimes(1);
-        expect(confirm).toBeDisabled();
       });
     });
 

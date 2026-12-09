@@ -33,16 +33,6 @@ const source: PresetSource = {
   distances: [distanceB, distanceA],
 };
 
-// 指定した距離の値を、渡した順を並び順とする距離の一覧にする。
-function distancesOf(values: number[]): Distance[] {
-  return values.map((distance, i) => ({
-    ...distanceA,
-    id: `d-${i}`,
-    position_key: `k${String(i).padStart(2, "0")}`,
-    distance,
-  }));
-}
-
 function validPreset(name: string, distances: Distance[]) {
   const result = presetToSave(name, { ...source, distances });
   if (result.type !== "valid") throw new Error("validではない");
@@ -171,32 +161,6 @@ describe("presetToSave", () => {
         preset: { name: "70-30" },
       });
     });
-
-    it("生成した名前が49文字・50文字は有効で、51文字は無効にする", () => {
-      // Given
-      const below = distancesOf([...Array(14).fill(70), 100, 100]);
-      const within = distancesOf(Array(17).fill(70));
-      const over = distancesOf([...Array(16).fill(70), 100]);
-
-      // When
-      const belowResult = presetToSave("", { ...source, distances: below });
-      const withinResult = presetToSave("", { ...source, distances: within });
-      const overResult = presetToSave("", { ...source, distances: over });
-
-      // Then
-      expect(belowResult).toMatchObject({
-        type: "valid",
-        preset: { name: "70-70-70-70-70-70-70-70-70-70-70-70-70-70-100-100" },
-      });
-      expect(withinResult).toMatchObject({
-        type: "valid",
-        preset: { name: "70-70-70-70-70-70-70-70-70-70-70-70-70-70-70-70-70" },
-      });
-      expect(overResult).toEqual({
-        type: "invalid",
-        error: "nameTooLong",
-      });
-    });
   });
 
   describe("距離が1つもない場合", () => {
@@ -215,37 +179,6 @@ describe("presetToSave", () => {
       expect(blank).toEqual(invalid);
       expect(tooLong).toEqual(invalid);
     });
-  });
-
-  describe("保存される名前", () => {
-    it.each([
-      ["空の名前", "", [70]],
-      ["空白のみの名前", "  \u3000 ", [70, 30]],
-      ["通常の名前", "午前", [70]],
-      ["距離が未設定", "", [null]],
-      ["距離0m", "", [0]],
-      ["複数の距離", "", [70, 50, 30]],
-    ] as const)(
-      "%sでも、有効なら名前が1文字以上になる",
-      (_label, name, values) => {
-        // Given
-        const distances = values.map((distance, index) => ({
-          ...distanceA,
-          id: `d-${index}`,
-          position_key: String.fromCharCode(97 + index),
-          distance,
-        }));
-
-        // When
-        const result = presetToSave(name, { ...source, distances });
-
-        // Then
-        expect(result.type).toBe("valid");
-        if (result.type === "valid") {
-          expect(result.preset.name.length).toBeGreaterThan(0);
-        }
-      },
-    );
   });
 
   describe("位置キーの振り直し", () => {

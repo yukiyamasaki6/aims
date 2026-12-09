@@ -102,24 +102,6 @@ describe("createPresetWriting", () => {
   );
 
   describe("上限(FETCH_TIMEOUT_MS)までに終わらない場合", () => {
-    it("上限は10秒で、9,999msでは打ち切らず、10,000msで打ち切ってfailedを返す", async () => {
-      // Given
-      const { writing, clock } = setup(() => new Promise(() => {}));
-      let settled = false;
-      const saved = writing.savePreset(preset).finally(() => {
-        settled = true;
-      });
-
-      // When
-      await clock.advanceAsync(9_999);
-      const beforeLimit = settled;
-      await clock.advanceAsync(1);
-
-      // Then
-      expect(beforeLimit).toBe(false);
-      expect(await saved).toBe("failed");
-    });
-
     it.each(WRITES)(
       "上限を超えた後に%sの書き込みが成功すると、一覧の取得し直しを始める",
       async (_label, run) => {

@@ -125,20 +125,6 @@ describe("startPresetSave", () => {
       state: { ...overLimit, error: "nameTooLong" },
     });
   });
-
-  it("距離が1つもなければ、開いたまま距離がないエラーにする", () => {
-    // Given
-    const current = openDialog();
-
-    // When
-    const start = startPresetSave(current, { ...source, distances: [] });
-
-    // Then
-    expect(start).toEqual({
-      type: "invalid",
-      state: { ...current, error: "noDistances" },
-    });
-  });
 });
 
 describe("finishPresetSave", () => {

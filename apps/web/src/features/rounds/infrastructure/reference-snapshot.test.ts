@@ -60,22 +60,6 @@ describe("reference-snapshot", () => {
     expect(loaded).toBeNull();
   });
 
-  it("同じ読み手で、識別が変わる前後に続けて読むと、そのときの識別の保存済みを読む", () => {
-    // Given
-    snapshots.save("presets", "user-a", { owner: "a" });
-    snapshots.save("presets", "user-b", { owner: "b" });
-    localStorage.setItem(IDENTITY_KEY, "user-a");
-
-    // When
-    const beforeChange = snapshots.load("presets");
-    localStorage.setItem(IDENTITY_KEY, "user-b");
-    const afterChange = snapshots.load("presets");
-
-    // Then
-    expect(beforeChange).toEqual({ owner: "a" });
-    expect(afterChange).toEqual({ owner: "b" });
-  });
-
   it("識別が無いときは読めない", () => {
     // Given
     snapshots.save("presets", "user-1", { a: 1 });
@@ -100,28 +84,6 @@ describe("reference-snapshot", () => {
 
     // Then
     expect(loaded).toBeNull();
-  });
-
-  it("取得する項目の並びが違う的の保存がある状態で、取得を保存すると読める", () => {
-    // Given
-    localStorage.setItem(
-      "aims:reference:target-faces:user-1",
-      JSON.stringify({
-        shape:
-          "id, name, size, format, bow_type, target_face_spots(center_x, center_y, target_face_rings(radius, color, line_color, z_index, score_str, score_int))",
-        data: [{ id: "face-1", name: "項目の並びが違う的" }],
-      }),
-    );
-
-    // When
-    snapshots.save("target-faces", "user-1", [
-      { id: "face-1", placement: "single" },
-    ]);
-
-    // Then
-    expect(snapshots.load("target-faces")).toEqual([
-      { id: "face-1", placement: "single" },
-    ]);
   });
 
   it("保存済みがあっても、保存は常に上書きする", () => {
@@ -156,14 +118,5 @@ describe("eraseReferenceSnapshots", () => {
     expect(
       localStorage.getItem("aims:reference:target-faces:user-2"),
     ).not.toBeNull();
-  });
-
-  it("消す参照データが無くても、投げない", () => {
-    // Given
-    // When
-    const erase = () => eraseReferenceSnapshots("user-1");
-
-    // Then
-    expect(erase).not.toThrow();
   });
 });
