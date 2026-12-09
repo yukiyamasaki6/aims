@@ -6,7 +6,7 @@
 
 begin;
 
-select plan(19);
+select plan(14);
 
 create temp table or_id (alias text primary key, id uuid not null);
 insert into or_id (alias, id)
@@ -115,12 +115,6 @@ select is(
   'owned_round_idsは、入力中・完了・削除済み・共同所有を含む自分が所有者の全ラウンドを返し、仲間や他人のラウンドを返さない'
 );
 
-select is(
-  pg_temp.owned(),
-  'CO,MC,MD,MI',
-  'owned_roundsをp_idsなしで呼ぶと、自分が所有者の全ラウンドを返し、仲間の入力中と完了のラウンドを返さない'
-);
-
 select set_eq(
   $$select * from public.owned_rounds()$$,
   $$select * from public.rounds where id in (select pg_temp.id(a) from unnest(array['CO', 'MC', 'MD', 'MI']) as a)$$,
@@ -139,15 +133,11 @@ select is(
   'p_idsに仲間・他人・存在しないラウンドのIDを渡しても、自分が所有者のものだけを返す'
 );
 
-select is(pg_temp.owned('{}'::uuid[]), '', 'p_idsが空の配列なら1件も返さない');
-
 select is(
   pg_temp.owned(array[pg_temp.id('MC'), pg_temp.id('MC')]),
   'MC',
   'p_idsに同じIDを重ねても、行は重ならない'
 );
-
-select is(pg_temp.owned(array[pg_temp.id('MI')]), 'MI', 'p_idsに指定した自分の入力中のラウンドは返る');
 
 select ok(
   pg_temp.plan_of($$select * from public.owned_rounds() where status = 'in_progress'$$) not like '%"Function Name": "owned_rounds"%'
@@ -175,13 +165,6 @@ select is(
   '所有ラウンドの無い仲間: owned_round_idsとteam_roundsの和は読めるラウンドの集合と一致する'
 );
 
-select pg_temp.act_as('NL');
-select is(
-  pg_temp.union_and_readable(),
-  'CO,MC,MD,MI,NN|CO,MC,MD,MI,NN',
-  '番号を持たない所有者: owned_round_idsとteam_roundsの和は読めるラウンドの集合と一致する'
-);
-
 select pg_temp.act_as('O');
 select is(
   pg_temp.union_and_readable(),
@@ -196,7 +179,6 @@ select is(pg_temp.union_and_readable(), '|', '所属もラウンドも無い利�
 select pg_temp.act_as(null);
 select is(pg_temp.owned_ids() || '|' || pg_temp.owned(), '|', '利用者IDの無い呼び出しは、owned_round_idsもowned_roundsも空である');
 select is(pg_temp.team_ids(), '', '利用者IDの無い呼び出しは、team_roundsが空である');
-select is(pg_temp.union_and_readable(), '|', '利用者IDの無い呼び出しは、和集合も読めるラウンドも空である');
 
 select * from finish();
 

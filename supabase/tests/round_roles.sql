@@ -1,12 +1,12 @@
 -- 所有者の不変条件と、所有者を加える・追加を取り消す振る舞いを確認する。
 --   - 残るラウンドには所有者が1人以上いる。検査はコミットの時点で働くため、SET CONSTRAINTS ALL IMMEDIATEで発火させる
---   - 作成者は番号1の所有者になる。加えられた利用者は番号を持たない所有者で、チームを脱退しても所有者のままである
+--   - 加えられた利用者は、チームを脱退しても所有者のままである
 --   - 追加の取り消しは、最後の追加をした本人が、追加から15分以内に限る。最後の追加は、追加の日時ではなく記録の順で決まる
--- 利用者ごとの可否と、加える・外れる・削除の拒否はrpc_matrix.sql、削除の再送と削除済みの結果はrounds.sqlで固定している。
+-- 作成と加える・取り消す・外れるの結果、利用者ごとの可否と拒否はrpc_matrix.sql、削除の再送と削除済みの結果はrounds.sqlで固定している。
 
 begin;
 
-select plan(31);
+select plan(21);
 
 create temp table rr_id (alias text primary key, id uuid not null);
 insert into rr_id (alias, id) values
@@ -26,7 +26,6 @@ insert into rr_id (alias, id) values
   ('RL', 'a6000000-0000-0000-0000-000000000107'),
   ('RC', 'a6000000-0000-0000-0000-000000000108'),
   ('RX', 'a6000000-0000-0000-0000-000000000109'),
-  ('RZ', 'a6000000-0000-0000-0000-0000000001ff'),
   ('D',  'a6000000-0000-0000-0000-000000000201'),
   ('DC', 'a6000000-0000-0000-0000-000000000202'),
   ('T1', 'a6000000-0000-0000-0000-000000000301');
@@ -180,28 +179,9 @@ select is(
   'ok',
   'create_roundで作ったラウンドは、所有者の検査を通る'
 );
-select is(
-  array[pg_temp.owners('RN'), pg_temp.history('RN')],
-  array['A:1', 'ADDED/A/1/A'],
-  'create_roundは、作成者を番号1の所有者にし、所有者の変更履歴に記録する'
-);
-select is(
-  pg_temp.commit_check(format('select public.create_round(%L, %L, ''New'', ''2026-10-01'', ''outdoor'', ''recurve'', ''[]'')', pg_temp.ev(1), pg_temp.id('RN'))),
-  'ok',
-  '同じ引数の作成の再送は成功する'
-);
-select is(
-  array[pg_temp.owners('RN'), pg_temp.history('RN')],
-  array['A:1', 'ADDED/A/1/A'],
-  '作成の再送は、所有者と所有者の変更履歴の行を増やさない'
-);
 
-select is(
-  array[public.add_round_owner(pg_temp.id('RA'), pg_temp.id('T'))::text, pg_temp.owners('RA'), pg_temp.history('RA')],
-  array['{"reason": null, "applied": true}', 'A:1,T:-', 'ADDED/T/-/A'],
-  '同じチームのメンバーを加えると、番号を持たない所有者になり、追加を記録する'
-);
-
+-- AがRAへ同じチームのメンバーTを加え、Tがチームを脱退する。
+select pg_temp.add('RA', 'T');
 select pg_temp.act('T');
 select public.remove_team_member(pg_temp.id('T1'), pg_temp.id('T'));
 select is(
@@ -266,12 +246,11 @@ select is(
   '14分50秒前の追加は取り消せる'
 );
 
--- 追加した本人
-select is(pg_temp.cancel('RC', 'A'), 'NOT_ADDER', '呼び出し元自身の追加は取り消せない');
+-- 追加した本人。Aが追加し直して取り消し、Bが追加し直す。追加の日時は同じにする。
 select pg_temp.keep_addition('earlier');
 select pg_temp.add('RC', 'V');
 select pg_temp.keep_addition('A');
-select is(pg_temp.cancel('RC', 'V'), 'ok', '追加し直した対象は、その追加から15分以内なら取り消せる');
+select public.cancel_round_owner_addition(pg_temp.id('RC'), pg_temp.id('V'));
 select pg_temp.act('B');
 select pg_temp.add('RC', 'V');
 select pg_temp.keep_addition('B');
@@ -311,21 +290,16 @@ select is(pg_temp.cancel('RC', 'V'), 'ok', '追加の日時が記録の順と逆
 
 -- 判定の順
 select pg_temp.act('E');
-select is(pg_temp.cancel('RZ', 'U'), 'MISSING', '非所有者でも、無いラウンドはMISSINGになる');
 select throws_ok(
   format('select public.cancel_round_owner_addition(%L, %L)', pg_temp.id('RX'), pg_temp.id('B')),
   'PT403', null,
   '非所有者の削除済みのラウンドへの取り消しは、権限の拒否になる'
 );
-select pg_temp.act('A');
-select is(pg_temp.cancel('RX', 'E'), 'DISABLED', '所有者の削除済みのラウンドへの取り消しは、対象が所有者でなくてもDISABLEDになる');
 reset role;
 select pg_temp.age_addition('RC', 'U', interval '15 minutes 10 seconds');
 set local role authenticated;
 select pg_temp.act('A');
 select is(pg_temp.cancel('RC', 'U'), 'NOT_ADDER', '他人が追加して15分を過ぎた対象は、NOT_ADDERになる');
-select pg_temp.act('B');
-select is(pg_temp.cancel('RC', 'U'), 'EXPIRED', '追加した本人が15分を過ぎて取り消すと、EXPIREDになる');
 
 reset role;
 
@@ -370,11 +344,6 @@ select is(
   pg_temp.commit_check(format('select public.leave_round(%L)', pg_temp.id('RL'))),
   '23514',
   '所有者が自分だけのときは、ラウンドから外れられない'
-);
-select is(
-  array[pg_temp.owners('RL'), pg_temp.history('RL')],
-  array['A:1', ''],
-  '拒否された脱退は、所有者と所有者の変更履歴を変えない'
 );
 
 select * from finish();

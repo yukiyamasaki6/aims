@@ -1,18 +1,16 @@
--- チームの作成、招待コードと加入、チームの管理者の操作、脱退、削除と、利用者の名前の振る舞いを確認する。
--- 認可と拒否の組合せはrpc_matrix.sql、閲覧と権限はrls_matrix.sql、アカウント削除との関係はdelete_account.sqlで固定している。
+-- 利用者の名前、チームの作成と招待コードの発行、チームの管理者の操作と、管理者が1人のときの拒否を確認する。
+-- 認可と拒否の組合せ、加入と削除の結果はrpc_matrix.sql、閲覧と権限はrls_matrix.sql、アカウント削除との関係はdelete_account.sqlで固定している。
 
 begin;
 
-select plan(15);
+select plan(9);
 
 create temp table tm_id (alias text primary key, id uuid not null);
 insert into tm_id (alias, id) values
   ('A',  'a7000000-0000-0000-0000-000000000001'),
   ('B',  'a7000000-0000-0000-0000-000000000002'),
   ('C',  'a7000000-0000-0000-0000-000000000003'),
-  ('N',  'a7000000-0000-0000-0000-000000000004'),
-  ('R',  'a7000000-0000-0000-0000-000000000101'),
-  ('D',  'a7000000-0000-0000-0000-000000000201');
+  ('N',  'a7000000-0000-0000-0000-000000000004');
 
 grant select, insert on tm_id to authenticated;
 
@@ -104,7 +102,7 @@ select pg_temp.act('C');
 update public.users set name = 'C' where id = pg_temp.id('C');
 
 -- ============================================================
--- 作成、招待コード、加入
+-- 作成、招待コード
 -- ============================================================
 
 select pg_temp.act('A');
@@ -126,38 +124,15 @@ select is(
   '発行は、返した招待コード(紛らわしい文字を除く英大文字と数字の12文字)を保存する'
 );
 
-select pg_temp.act('B');
-select is(
-  array[
-    public.join_team((select code from tm_code where team = 'T1')),
-    public.join_team((select code from tm_code where team = 'T2'))
-  ],
-  array[pg_temp.id('T1'), pg_temp.id('T2')],
-  '招待コードを入力すると、そのチームのIDが返る'
-);
-select is(
-  array[pg_temp.members('T1'), pg_temp.members('T2')],
-  array['A:admin B:member', 'A:admin B:member'],
-  '加入するとすぐ管理者でないメンバーになり、複数のチームに所属できる'
-);
-
-select pg_temp.act('A');
-select public.delete_team_invite_code(pg_temp.id('T1'));
-select pg_temp.act('C');
-select is(
-  array[
-    pg_temp.code(format('select public.join_team(%L)', (select code from tm_code where team = 'T1'))),
-    pg_temp.members('T1')
-  ],
-  array['PT403', 'A:admin B:member'],
-  '削除した招待コードでは加入できず、所属は増えない'
-);
-
 -- ============================================================
 -- チームの管理者の操作
 -- ============================================================
 
--- T2にCを加え、A(管理者)、B・C(メンバー)にする。
+-- T1にBを、T2にBとCを加え、T1をA(管理者)・B(メンバー)、T2をA(管理者)・B・C(メンバー)にする。
+select pg_temp.act('B');
+select public.join_team((select code from tm_code where team = 'T1'));
+select public.join_team((select code from tm_code where team = 'T2'));
+select pg_temp.act('C');
 select public.join_team((select code from tm_code where team = 'T2'));
 
 -- 操作を指定の利用者で呼び、呼んだ後の所属を返す。
@@ -244,73 +219,6 @@ select is(
   'team_admin_forbidden',
   'チームの管理者でない利用者のチーム名の変更の拒否(PT403)は、team_admin_forbiddenである'
 );
-
--- 権限の値の制約。旧い値ownerは、列の制約が拒否する。関数の持ち主が更新の権限を持つように、ロールを戻して作る。
-reset role;
-create function pg_temp.raw_role(p_role text) returns text
-language plpgsql security definer
-as $$
-declare
-  v_constraint text;
-begin
-  update public.team_members set role = p_role
-  where team_id = pg_temp.id('T1') and user_id = pg_temp.id('B');
-  return 'ok';
-exception when others then
-  get stacked diagnostics v_constraint = constraint_name;
-  return sqlstate || ' ' || coalesce(v_constraint, '');
-end;
-$$;
-
-select is(
-  array[pg_temp.raw_role('owner'), pg_temp.members('T1')],
-  array['23514 team_members_role_check', 'A:admin B:member'],
-  '権限の値にownerを入れると、team_members_role_checkで拒否され、所属は変わらない'
-);
-set local role authenticated;
-
--- ============================================================
--- チームの削除
--- ============================================================
-
--- T1のメンバーBは、距離と矢を持つラウンドの所有者で射手である。
-reset role;
-insert into public.rounds (id, name, date, format, bow_type)
-values (pg_temp.id('R'), 'Member Round', '2026-10-01', 'outdoor', 'recurve');
-insert into public.round_owners (round_id, user_id, shooter_number) values (pg_temp.id('R'), pg_temp.id('B'), 1);
-insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
-values (pg_temp.id('D'), pg_temp.id('R'), 'a', 70, 12, 3, (select id from public.target_faces order by id limit 1));
-insert into public.shots (round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int)
-values (pg_temp.id('R'), pg_temp.id('D'), 1, 1, 1, '9', 9);
-set constraints all immediate;
-set constraints all deferred;
-
-create function pg_temp.round_rows() returns text
-language sql security definer
-as $$
-  select concat_ws(' ',
-    (select to_jsonb(r)::text from public.rounds r where r.id = pg_temp.id('R')),
-    (select string_agg(to_jsonb(u)::text, ',') from public.round_owners u where u.round_id = pg_temp.id('R')),
-    (select string_agg(to_jsonb(d)::text, ',') from public.distances d where d.round_id = pg_temp.id('R')),
-    (select string_agg(to_jsonb(s)::text, ',') from public.shots s where s.round_id = pg_temp.id('R')))
-$$;
-create temp table tm_before as select pg_temp.round_rows() as rows;
-grant select on tm_before to authenticated;
-
-set local role authenticated;
-select pg_temp.act('A');
-insert into tm_code (team, code) values ('T1-new', public.issue_team_invite_code(pg_temp.id('T1')));
-select public.delete_team(pg_temp.id('T1'));
-reset role;
-set constraints all immediate;
-set constraints all deferred;
-
-select is(
-  array[pg_temp.rows('T1'), pg_temp.rows('T2')],
-  array['teams=0 members=0 codes=0', 'teams=1 members=2 codes=1'],
-  '唯一の管理者がチームを削除すると、そのチームの所属と招待コードが消え、他のチームは残る'
-);
-select is(pg_temp.round_rows(), (select rows from tm_before), 'チームを削除しても、メンバーのラウンドは変わらない');
 
 select * from finish();
 

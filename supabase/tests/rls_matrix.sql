@@ -10,8 +10,8 @@
 -- 書き込みポリシーのない操作はGRANTも付けず、行を見る前にpermission deniedで拒否する。
 --
 -- アクター
---   numberless_owner / numbered_owner_teammate / owner_teammate / non_owner_teammate / no_uid / anon: ラウンド系。numberless_ownerは対象ラウンドの番号を持たない所有者、
---     numbered_owner_teammateは番号を持つ所有者と同じチームのメンバー、owner_teammateは番号を持たない所有者とだけ同じチームのメンバー、
+--   numberless_owner / owner_teammate / non_owner_teammate / no_uid / anon: ラウンド系。numberless_ownerは対象ラウンドの番号を持たない所有者、
+--     owner_teammateは番号を持たない所有者とだけ同じチームのメンバー(チームを通した閲覧は番号に依らないため、番号を持つ所有者の仲間は別に置かない)、
 --     non_owner_teammateは対象ラウンドの所有者でない利用者とだけ同じチームのメンバー(同じチームに所有者はいない)、
 --     no_uidは利用者IDの無いauthenticated。対象ラウンドには番号を持つ所有者と、番号を持たない所有者と、どの所有者も持たない番号の矢を置く。
 --   team_admin / team_member / other_team_admin / no_uid / anon: チーム系。順に、対象のチームの管理者、
@@ -116,7 +116,6 @@ insert into rls_role (role_name, kind) values
 create temp table rls_actor (actor text primary key, db_role text not null references rls_role, uid uuid);
 insert into rls_actor (actor, db_role, uid) values
   ('numberless_owner', 'authenticated', 'b0000000-0000-0000-0000-000000000002'),
-  ('numbered_owner_teammate', 'authenticated', 'b0000000-0000-0000-0000-000000000003'),
   ('owner_teammate', 'authenticated', 'b0000000-0000-0000-0000-000000000007'),
   ('non_owner_teammate', 'authenticated', 'b0000000-0000-0000-0000-00000000000b'),
   ('team_admin', 'authenticated', 'b0000000-0000-0000-0000-000000000008'),
@@ -142,7 +141,7 @@ from (values
   ('users', 'self')
 ) as t(tbl, kind)
 join (values
-  ('round', 'numberless_owner'), ('round', 'numbered_owner_teammate'), ('round', 'owner_teammate'), ('round', 'non_owner_teammate'), ('round', 'no_uid'), ('round', 'anon'),
+  ('round', 'numberless_owner'), ('round', 'owner_teammate'), ('round', 'non_owner_teammate'), ('round', 'no_uid'), ('round', 'anon'),
   ('team', 'team_admin'), ('team', 'team_member'), ('team', 'other_team_admin'), ('team', 'no_uid'), ('team', 'anon'),
   ('owner', 'owner'), ('owner', 'other'), ('owner', 'anon'),
   ('self', 'self'), ('self', 'other'), ('self', 'no_uid'), ('self', 'anon')
@@ -370,14 +369,14 @@ select a.tbl, o.op, a.actor,
 from rls_table_actor a
 cross join (values ('select'), ('insert'), ('update'), ('delete'), ('truncate')) as o(op)
 left join (values
-  ('rounds', 'numberless_owner', 1), ('rounds', 'numbered_owner_teammate', 1), ('rounds', 'owner_teammate', 1),
-  ('round_owners', 'numberless_owner', 2), ('round_owners', 'numbered_owner_teammate', 2), ('round_owners', 'owner_teammate', 2),
-  ('distances', 'numberless_owner', 1), ('distances', 'numbered_owner_teammate', 1), ('distances', 'owner_teammate', 1),
-  ('shots', 'numberless_owner', 1), ('shots', 'numbered_owner_teammate', 1), ('shots', 'owner_teammate', 1),
-  ('round_events', 'numberless_owner', 1), ('round_events', 'numbered_owner_teammate', 1), ('round_events', 'owner_teammate', 1),
-  ('distance_events', 'numberless_owner', 1), ('distance_events', 'numbered_owner_teammate', 1), ('distance_events', 'owner_teammate', 1),
-  ('shot_events', 'numberless_owner', 1), ('shot_events', 'numbered_owner_teammate', 1), ('shot_events', 'owner_teammate', 1),
-  ('round_owner_events', 'numberless_owner', 1), ('round_owner_events', 'numbered_owner_teammate', 1), ('round_owner_events', 'owner_teammate', 1),
+  ('rounds', 'numberless_owner', 1), ('rounds', 'owner_teammate', 1),
+  ('round_owners', 'numberless_owner', 2), ('round_owners', 'owner_teammate', 2),
+  ('distances', 'numberless_owner', 1), ('distances', 'owner_teammate', 1),
+  ('shots', 'numberless_owner', 1), ('shots', 'owner_teammate', 1),
+  ('round_events', 'numberless_owner', 1), ('round_events', 'owner_teammate', 1),
+  ('distance_events', 'numberless_owner', 1), ('distance_events', 'owner_teammate', 1),
+  ('shot_events', 'numberless_owner', 1), ('shot_events', 'owner_teammate', 1),
+  ('round_owner_events', 'numberless_owner', 1), ('round_owner_events', 'owner_teammate', 1),
   ('teams', 'team_admin', 1), ('teams', 'team_member', 1),
   ('team_members', 'team_admin', 4), ('team_members', 'team_member', 4),
   ('team_invites', 'team_admin', 1)

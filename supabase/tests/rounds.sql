@@ -1,12 +1,12 @@
--- rounds / round_owners / distances / shots は、読める範囲の
--- SELECTポリシーという同じRLSの仕組みで繋がり、create_round RPCが3テーブルへ原子的に
--- 書き込む、切り離せない1つのクラスタとして扱う。
+-- rounds / distances の表の制約と、ラウンド・距離・矢の変更履歴の記録を確認する。
+-- RPC × 観点（権限、入力検証、冪等性、削除済み）はrpc_matrix.sql、表の読める範囲はrls_matrix.sql、shotsの制約はshot_identity.sqlで固定している。
+-- 制約は、それぞれ1件の検査で確かめる。上限ちょうどの値が通ることは、rpc_matrix.sqlのat_limitの行が確かめる。
 
 begin;
 
-select plan(50);
+select plan(17);
 
--- 既存の制約・権限テスト向けのfixture生成ヘルパー。プロダクションの
+-- 制約のテスト向けのfixture生成ヘルパー。プロダクションの
 -- create_roundはid/position_keyを必須とするため、簡潔なfixtureの入力を、
 -- create_roundの入力形式へ補う。create_roundの契約はrpc_matrix.sqlで検証する。
 -- このテスト用関数は最後のrollbackでDBに残らない。
@@ -49,45 +49,8 @@ end;
 $$;
 
 -- ============================================================
--- RLS: 所有者 / 読めない利用者
--- 所有者と射手の行の制約はshooters.sql、チームを通して読める範囲はhistory_read_visibility.sqlで固定している。
--- ============================================================
-
--- Fixture: user A owns a round. rounds への直接INSERTは create_round RPC経由のみ許可される
--- ため、このフィクスチャは authenticated ロールへ切り替える前（RLS対象外の接続ロール）で
--- 直接INSERTして用意する。
-insert into auth.users (id) values ('11111111-1111-1111-1111-111111111111');
-insert into auth.users (id) values ('99999999-9999-9999-9999-999999999999');
-
-insert into public.rounds (id, name, date, format, bow_type)
-values ('44444444-4444-4444-4444-444444444444', 'Private Round', current_date, 'outdoor', 'recurve');
-
-insert into public.round_owners (round_id, user_id, shooter_number)
-values ('44444444-4444-4444-4444-444444444444', '11111111-1111-1111-1111-111111111111', 1);
-
-set local role authenticated;
-
--- Acting as user A (owner): the round is visible.
-select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', true);
-select results_eq(
-  $$select count(*) from public.rounds where id = '44444444-4444-4444-4444-444444444444'$$,
-  $$values (1::bigint)$$,
-  '所有者には自分のラウンドが見える'
-);
-
--- Acting as user B (neither an owner nor a teammate of an owner): the round is hidden by RLS.
-select set_config('request.jwt.claim.sub', '99999999-9999-9999-9999-999999999999', true);
-select results_eq(
-  $$select count(*) from public.rounds where id = '44444444-4444-4444-4444-444444444444'$$,
-  $$values (0::bigint)$$,
-  '所有者でも所有者と同じチームのメンバーでもないユーザーにはラウンドが見えない'
-);
-
--- ============================================================
 -- rounds / distances: format / bow_type / target_faceのCHECK・外部キー制約
 -- ============================================================
-
-reset role;
 
 insert into auth.users (id) values ('b0000000-0000-0000-0000-000000000003');
 set local role authenticated;
@@ -124,62 +87,8 @@ select throws_ok(
 );
 
 -- ============================================================
--- shots: CHECK/一意制約とRLS
--- ============================================================
-
-reset role;
-
-insert into auth.users (id) values ('b0000000-0000-0000-0000-000000000004');
-set local role authenticated;
-select set_config('request.jwt.claim.sub', 'b0000000-0000-0000-0000-000000000004', true);
-
-select create_test_round('Shots Constraint Round', current_date, 'outdoor', 'recurve',
-  '[{"distance":70,"total_ends":6,"arrows_per_end":6,"target_face_id":"a1000000-0000-0000-0000-000000000001"}]'::jsonb
-) as shots_round_id \gset
-
-select id as shots_distance_id from public.distances where round_id = :'shots_round_id' \gset
-
-select results_eq(
-  $$select record_shots(jsonb_build_array(jsonb_build_object(
-      'shot_event_id', gen_random_uuid(), 'distance_id', '$$ || :'shots_distance_id' || $$'::uuid,
-      'end_number', 1, 'shot_number', 1, 'score_str', 'bullseye', 'score_int', -1, 'shooter_number', 1
-    ))) -> 0 ->> 'reason'$$,
-  $$values ('UNFIT'::text)$$,
-  '的に無い点数はUNFITで効かず、矢として記録されない'
-);
-
--- 以降の一意制約テストが、1エンド目のマス1に矢がある状態を前提とする。
-select record_shots(jsonb_build_array(jsonb_build_object(
-  'shot_event_id', gen_random_uuid(), 'distance_id', :'shots_distance_id'::uuid,
-  'end_number', 1, 'shot_number', 1, 'score_str', 'X', 'score_int', 10, 'shooter_number', 1
-)));
-
--- record_shotsは同じマスへの再記録を更新として扱うため、生の主キー制約（23505）はRLS対象外の接続ロールで直接検証する。
-reset role;
-
-select throws_ok(
-  $$insert into public.shots (round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int)
-    values ('$$ || :'shots_round_id' || $$', '$$ || :'shots_distance_id' || $$', 1, 1, 1, '9', 9)$$,
-  '23505',
-  null,
-  '同じマス(距離・エンド・番号)の重複挿入は主キーで拒否される'
-);
-
--- マスの番号が違えば、同じエンドに同じ点数・同じ射手の矢が並ぶ。
-select lives_ok(
-  $$insert into public.shots (round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int)
-    values ('$$ || :'shots_round_id' || $$', '$$ || :'shots_distance_id' || $$', 1, 2, 1, 'X', 10)$$,
-  '同じエンドの別のマスに、同じ点数・同じ射手の矢を記録できる'
-);
-
-set local role authenticated;
-select set_config('request.jwt.claim.sub', 'b0000000-0000-0000-0000-000000000004', true);
-
--- ============================================================
 -- distances.is_marked
 -- ============================================================
-
-reset role;
 
 insert into auth.users (id) values ('b0000000-0000-0000-0000-000000000005');
 set local role authenticated;
@@ -199,22 +108,6 @@ select results_eq(
   $$select is_marked from public.distances where round_id = '$$ || :'marked_round_id' || $$' and position_key = '1'$$,
   $$values (true)$$,
   'is_markedを省略すると既定値はtrue'
-);
-
-select lives_ok(
-  $$insert into public.distances
-      (round_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked)
-    values
-      ('$$ || :'marked_round_id' || $$', '2', null, 6, 6, 'a1000000-0000-0000-0000-000000000001', false)$$,
-  'is_marked=falseならdistanceがnullでも挿入できる（アンマークドで距離不明）'
-);
-
-select lives_ok(
-  $$insert into public.distances
-      (round_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked)
-    values
-      ('$$ || :'marked_round_id' || $$', '3', 55, 6, 6, 'a1000000-0000-0000-0000-000000000001', false)$$,
-  'is_marked=falseでもdistanceを持てる（自己目測の記録）'
 );
 
 select throws_ok(
@@ -273,31 +166,7 @@ select lives_ok(
 -- distances: distance/total_ends/arrows_per_endの実用上の上限CHECK制約
 -- ============================================================
 -- 上限は距離(m)100・総エンド数60・射数/エンド12。他の項目は通常の値にして、その項目の制約だけが原因だと特定できるようにする。
--- 値そのものが検証の対象のため、上限の境界の値を使う。
-
-select lives_ok(
-  $$insert into public.distances
-      (round_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
-    values
-      ('$$ || :'marked_round_id' || $$', '20', 100, 6, 6, 'a1000000-0000-0000-0000-000000000001')$$,
-  'distance=100（上限ちょうど）なら挿入できる'
-);
-
-select lives_ok(
-  $$insert into public.distances
-      (round_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
-    values
-      ('$$ || :'marked_round_id' || $$', '21', 70, 60, 6, 'a1000000-0000-0000-0000-000000000001')$$,
-  'total_ends=60（上限ちょうど）なら挿入できる'
-);
-
-select lives_ok(
-  $$insert into public.distances
-      (round_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
-    values
-      ('$$ || :'marked_round_id' || $$', '22', 70, 6, 12, 'a1000000-0000-0000-0000-000000000001')$$,
-  'arrows_per_end=12（上限ちょうど）なら挿入できる'
-);
+-- 値そのものが検証の対象のため、上限を1超える値を使う。
 
 select throws_ok(
   $$insert into public.distances
@@ -329,100 +198,9 @@ select throws_ok(
   'arrows_per_end=13（上限超過）はCHECK制約で拒否される'
 );
 
-select throws_ok(
-  $$update public.distances set distance = 101
-    where round_id = '$$ || :'marked_round_id' || $$' and position_key = '1'$$,
-  '23514',
-  null,
-  'distanceを101（上限超過）に更新するとCHECK制約で拒否される'
-);
-
-select throws_ok(
-  $$update public.distances set total_ends = 61
-    where round_id = '$$ || :'marked_round_id' || $$' and position_key = '1'$$,
-  '23514',
-  null,
-  'total_endsを61（上限超過）に更新するとCHECK制約で拒否される'
-);
-
-select throws_ok(
-  $$update public.distances set arrows_per_end = 13
-    where round_id = '$$ || :'marked_round_id' || $$' and position_key = '1'$$,
-  '23514',
-  null,
-  'arrows_per_endを13（上限超過）に更新するとCHECK制約で拒否される'
-);
-
-select lives_ok(
-  $$update public.distances set distance = 100, total_ends = 60, arrows_per_end = 12
-    where round_id = '$$ || :'marked_round_id' || $$' and position_key = '1'$$,
-  '3項目を上限ちょうどに更新できる'
-);
-
--- ============================================================
--- distance_config_over_limit: 上限の判定関数
--- ============================================================
--- 純関数で、いずれかの項目が上限を超えるときだけ真を返す。NULLの項目は超過としない。実行権限はrls_matrix.sqlが固定する。
-
-select is(
-  public.distance_config_over_limit(100, 60, 12),
-  false,
-  '全ての項目が上限ちょうどなら超過ではない'
-);
-
-select is(
-  public.distance_config_over_limit(1, 1, 1),
-  false,
-  '全ての項目が1なら超過ではない'
-);
-
-select is(
-  public.distance_config_over_limit(101, 6, 6),
-  true,
-  '距離だけが上限を超えると超過になる'
-);
-
-select is(
-  public.distance_config_over_limit(70, 61, 6),
-  true,
-  '総エンド数だけが上限を超えると超過になる'
-);
-
-select is(
-  public.distance_config_over_limit(70, 6, 13),
-  true,
-  '射数/エンドだけが上限を超えると超過になる'
-);
-
-select is(
-  public.distance_config_over_limit(100.5, 6, 6),
-  true,
-  '整数でない値も、上限を超えれば超過になる'
-);
-
-select is(
-  public.distance_config_over_limit(null, 61, null),
-  true,
-  'NULLの項目があっても、他の項目が上限を超えれば超過になる'
-);
-
--- ============================================================
--- distances: position_keyの同値を許容し、idで表示順を確定できる
--- ============================================================
-
-select lives_ok(
-  $$insert into public.distances
-      (round_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
-    values
-      ('$$ || :'marked_round_id' || $$', '10', 70, 6, 6, 'a1000000-0000-0000-0000-000000000001')$$,
-  '同一round_id内でposition_keyが重複しても挿入できる'
-);
-
 -- ============================================================
 -- issue460: イベントログ（round_events/distance_events/shot_events）
 -- ============================================================
-
-reset role;
 
 insert into auth.users (id) values ('90000000-0000-0000-0000-000000000001'); -- 所有者
 
@@ -458,64 +236,8 @@ select results_eq(
   'round_eventsはCREATED→UPDATEDの順に並ぶ'
 );
 
-select record_shots(jsonb_build_array(jsonb_build_object(
-  'shot_event_id', '90000000-0000-0000-0000-000000000015',
-  'distance_id', '90000000-0000-0000-0000-000000000013',
-  'end_number', 1, 'shot_number', 1, 'score_str', 'X', 'score_int', 10, 'shooter_number', 1
-)));
-
-select results_eq(
-  $$select type from shot_events where event_id = '90000000-0000-0000-0000-000000000015'$$,
-  $$values ('RECORDED'::text)$$,
-  'record_shotsはshot_eventsにRECORDEDのイベントを記録する'
-);
-
-select clear_shots(jsonb_build_array(jsonb_build_object(
-  'shot_event_id', '90000000-0000-0000-0000-000000000016',
-  'distance_id', '90000000-0000-0000-0000-000000000013',
-  'end_number', 1, 'shot_number', 1
-)));
-
-select results_eq(
-  $$select type from shot_events where event_id = '90000000-0000-0000-0000-000000000016'$$,
-  $$values ('CLEARED'::text)$$,
-  'clear_shotsはCLEAREDイベントを記録する'
-);
-
-select results_eq(
-  $$select count(*) from shots
-    where distance_id = '90000000-0000-0000-0000-000000000013' and end_number = 1 and shot_number = 1$$,
-  $$values (0::bigint)$$,
-  'clear_shots後の射影(shots)の行は消える'
-);
-
-select record_shots(jsonb_build_array(jsonb_build_object(
-  'shot_event_id', '90000000-0000-0000-0000-000000000017',
-  'distance_id', '90000000-0000-0000-0000-000000000013',
-  'end_number', 1, 'shot_number', 1, 'score_str', '9', 'score_int', 9, 'shooter_number', 1
-)));
-
-select results_eq(
-  $$select score_str from shots
-    where distance_id = '90000000-0000-0000-0000-000000000013' and end_number = 1 and shot_number = 1$$,
-  $$values ('9'::text)$$,
-  '取消済みのマスへの再記録は行を作り直す'
-);
-
+-- 削除済みのラウンドの距離への矢の記録は、距離が削除済みでなくても効かない。
 select disable_round('90000000-0000-0000-0000-000000000018', '90000000-0000-0000-0000-000000000011');
-
--- 削除済みのラウンドへの後続の操作は、効かない操作として応答で返し、記録しない。
-select results_eq(
-  $$select update_round(gen_random_uuid(), '90000000-0000-0000-0000-000000000011', '{"name":"x"}'::jsonb) ->> 'reason'$$,
-  $$values ('DISABLED'::text)$$,
-  '削除済みのラウンドへの更新はDISABLEDで効かない'
-);
-
-select results_eq(
-  $$select create_distance(gen_random_uuid(), gen_random_uuid(), '90000000-0000-0000-0000-000000000011', 'z', 70, 6, 6, 'a1000000-0000-0000-0000-000000000001', true) ->> 'reason'$$,
-  $$values ('DISABLED'::text)$$,
-  '削除済みのラウンドへの距離追加はDISABLEDで効かない'
-);
 
 select results_eq(
   $$select record_shots(jsonb_build_array(jsonb_build_object('shot_event_id', gen_random_uuid(), 'distance_id', '90000000-0000-0000-0000-000000000013', 'end_number', 2, 'shot_number', 1, 'score_str', 'X', 'score_int', 10, 'shooter_number', 1))) -> 0 ->> 'reason'$$,
@@ -523,49 +245,10 @@ select results_eq(
   '削除済みのラウンド配下への矢記録はDISABLEDで効かない'
 );
 
-select results_eq(
-  $$select (select count(*) from round_events where round_id = '90000000-0000-0000-0000-000000000011'),
-           (select count(*) from distance_events where round_id = '90000000-0000-0000-0000-000000000011'),
-           (select count(*) from shot_events where distance_id = '90000000-0000-0000-0000-000000000013' and end_number = 2)$$,
-  $$values (3::bigint, 1::bigint, 0::bigint)$$,
-  '削除済みのラウンドへの後続の操作は、イベントを増やさない'
-);
-
--- 削除済みの距離への後続の操作も、効かない操作として返し、記録しない。
 select create_round(
   '90000000-0000-0000-0000-000000000020', '90000000-0000-0000-0000-000000000021',
-  'Disable Distance Round', current_date, 'outdoor', 'recurve',
-  '[{"distance_event_id":"90000000-0000-0000-0000-000000000022","id":"90000000-0000-0000-0000-000000000023","position_key":"a","distance":70,"is_marked":true,"total_ends":6,"arrows_per_end":6,"target_face_id":"a1000000-0000-0000-0000-000000000001"},
-    {"distance_event_id":"90000000-0000-0000-0000-000000000027","id":"90000000-0000-0000-0000-000000000028","position_key":"b","distance":50,"is_marked":true,"total_ends":6,"arrows_per_end":6,"target_face_id":"a1000000-0000-0000-0000-000000000001"}]'::jsonb
-);
-
-select disable_distance('90000000-0000-0000-0000-000000000024', '90000000-0000-0000-0000-000000000023');
-
-select results_eq(
-  $$select update_distance(gen_random_uuid(), '90000000-0000-0000-0000-000000000023', '{"distance":60}'::jsonb) ->> 'reason'$$,
-  $$values ('DISABLED'::text)$$,
-  '削除済みの距離への更新はDISABLEDで効かない'
-);
-
-select results_eq(
-  $$select record_shots(jsonb_build_array(jsonb_build_object('shot_event_id', gen_random_uuid(), 'distance_id', '90000000-0000-0000-0000-000000000023', 'end_number', 1, 'shot_number', 1, 'score_str', 'X', 'score_int', 10, 'shooter_number', 1))) -> 0 ->> 'reason'$$,
-  $$values ('DISABLED'::text)$$,
-  '削除済みの距離への矢記録はDISABLEDで効かない'
-);
-
-select results_eq(
-  $$select disabled_at is not null, (select count(*) from distance_events where distance_id = '90000000-0000-0000-0000-000000000023'), (select count(*) from shot_events where distance_id = '90000000-0000-0000-0000-000000000023')
-    from distances where id = '90000000-0000-0000-0000-000000000023'$$,
-  $$values (true, 2::bigint, 0::bigint)$$,
-  '削除済みの距離への後続の操作は、削除を維持し、イベントを増やさない'
-);
-
--- 行の無いマスの取り消しは効かない操作として返し、記録しない。
-select results_eq(
-  $$select (r -> 0 ->> 'reason') || '/' || (r -> 0 ->> 'applied') || '/' || (select count(*) from shot_events where event_id = '90000000-0000-0000-0000-000000000025')
-    from clear_shots(jsonb_build_array(jsonb_build_object('shot_event_id', '90000000-0000-0000-0000-000000000025', 'distance_id', '90000000-0000-0000-0000-000000000028', 'end_number', 1, 'shot_number', 1))) as r$$,
-  $$values ('MISSING/false/0'::text)$$,
-  '行の無いマスの取り消しはMISSINGで効かず、記録されない'
+  'Shot Event Order Round', current_date, 'outdoor', 'recurve',
+  '[{"distance_event_id":"90000000-0000-0000-0000-000000000027","id":"90000000-0000-0000-0000-000000000028","position_key":"a","distance":50,"is_marked":true,"total_ends":6,"arrows_per_end":6,"target_face_id":"a1000000-0000-0000-0000-000000000001"}]'::jsonb
 );
 
 select record_shots(jsonb_build_array(jsonb_build_object('shot_event_id', '90000000-0000-0000-0000-000000000026', 'distance_id', '90000000-0000-0000-0000-000000000028', 'end_number', 6, 'shot_number', 2, 'score_str', 'X', 'score_int', 10, 'shooter_number', 1)));

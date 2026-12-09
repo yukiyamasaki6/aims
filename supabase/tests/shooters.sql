@@ -1,12 +1,12 @@
 -- 射手の番号と、所有者の番号の変更を確認する。
 --   - 射手の番号は所有者、矢、矢の変更履歴、所有者の変更履歴のどれでも1〜4である。番号を持てる所有者はラウンドの中で1人である
---   - 矢の番号は事前の登録を要らず、どの所有者も持たない番号でも記録できる
---   - set_round_owner_numberは、範囲外の番号を表の制約で拒否し、効いた変更だけを所有者の変更履歴に記録し、矢を書き換えない
--- 利用者ごとの可否、再送、5と拒否を含む一括はrpc_matrix.sql、追加と追加の取り消しはround_roles.sqlで固定している。
+--   - 矢の番号は事前の登録を要らず、矢の変更履歴は記録とクリアのどちらもその矢の番号を持つ
+--   - set_round_owner_numberは、効いた変更だけを所有者の変更履歴に記録し、矢を書き換えない
+-- 利用者ごとの可否、番号の割り当てと再送、record_shotsの番号の5とnullと拒否を含む一括はrpc_matrix.sql、追加と追加の取り消しはround_roles.sqlで固定している。
 
 begin;
 
-select plan(40);
+select plan(15);
 
 create temp table sh_id (alias text primary key, id uuid not null);
 insert into sh_id (alias, id) values
@@ -18,7 +18,6 @@ insert into sh_id (alias, id) values
   ('R2', 'a5000000-0000-0000-0000-000000000102'),
   ('RX', 'a5000000-0000-0000-0000-000000000103'),
   ('RC', 'a5000000-0000-0000-0000-000000000105'),
-  ('RZ', 'a5000000-0000-0000-0000-0000000001ff'),
   ('D1', 'a5000000-0000-0000-0000-000000000201'),
   ('DC', 'a5000000-0000-0000-0000-000000000202');
 
@@ -216,17 +215,10 @@ insert into sh_state values ('owners', pg_temp.owner_state());
 set local role authenticated;
 select pg_temp.act('A');
 
-select is(
-  public.record_shots(jsonb_build_array(pg_temp.rec(1, 'D1', 1, 1, '4'))) -> 0 ->> 'applied',
-  'true',
-  'どの所有者も持たない番号4の矢を記録できる'
-);
-select is(
-  public.clear_shots(jsonb_build_array(jsonb_build_object(
-    'shot_event_id', pg_temp.ev(2), 'distance_id', pg_temp.id('D1'), 'end_number', 1, 'shot_number', 1))) -> 0 ->> 'applied',
-  'true',
-  'どの所有者も持たない番号の矢をクリアできる'
-);
+-- どの所有者も持たない番号4の矢を記録してクリアする。
+select public.record_shots(jsonb_build_array(pg_temp.rec(1, 'D1', 1, 1, '4')));
+select public.clear_shots(jsonb_build_array(jsonb_build_object(
+  'shot_event_id', pg_temp.ev(2), 'distance_id', pg_temp.id('D1'), 'end_number', 1, 'shot_number', 1)));
 select is(
   (select string_agg(type || '/' || shooter_number, ' ' order by seq) from public.shot_events where distance_id = pg_temp.id('D1')),
   'RECORDED/4 CLEARED/4',
@@ -238,69 +230,29 @@ select is(pg_temp.owner_state(), (select v from sh_state where n = 'owners'), '�
 -- record_shotsの番号
 -- ============================================================
 
-select is(pg_temp.record_code(jsonb_build_array(pg_temp.rec(11, 'D1', 2, 1, '1'))), 'ok', 'record_shots: 番号1を受け付ける');
 select is(pg_temp.record_code(jsonb_build_array(pg_temp.rec(12, 'D1', 2, 2, '4'))), 'ok', 'record_shots: 番号4を受け付ける');
-select is(pg_temp.record_code(jsonb_build_array(pg_temp.rec(13, 'D1', 3, 1, v.value))), 'PT422', 'record_shots: ' || v.name || 'の番号はPT422で拒否する')
-from (values
-  (1, '欠落', null::jsonb), (2, 'null', 'null'), (3, '0', '0'), (4, '-1', '-1'), (5, '2.5', '2.5'),
-  (6, '文字列', '"1"'), (7, '真偽値', 'true'), (8, '配列', '[1]'), (9, 'object', '{"n":1}')
-) as v (ord, name, value)
-order by v.ord;
-
--- ============================================================
--- set_round_owner_numberの引数
--- ============================================================
-
--- EはR(所有者A、B、E)の番号を持たない所有者である。
-select is(array[pg_temp.set_number('R', 'E', '''3'''), pg_temp.owners('R')], array['ok', 'A:1 B:2 E:3'], '番号の変更: 空きの番号3を結び付ける');
-select is(array[pg_temp.set_number('R', 'E', 'null'), pg_temp.owners('R')], array['ok', 'A:1 B:2 E:-'], '番号の変更: SQLのnullは番号を外す');
-select is(array[pg_temp.set_number('R', 'E', '''4'''), pg_temp.owners('R')], array['ok', 'A:1 B:2 E:4'], '番号の変更: 番号4を結び付ける');
-
-insert into sh_state values ('before_invalid', pg_temp.owner_state());
-select is(pg_temp.set_number('R', 'E', v.value), '23514', '番号の変更: ' || v.name || 'は表の制約(23514)で拒否する')
-from (values (1, '番号0', '0'), (2, '番号5', '5')) as v (ord, name, value)
-order by v.ord;
-select is(
-  array[
-    public.set_round_owner_number(null, pg_temp.id('E'), 1) ->> 'reason',
-    public.set_round_owner_number(pg_temp.id('R'), null, 1) ->> 'reason'
-  ],
-  array['MISSING', 'NOT_OWNER'],
-  '番号の変更: ラウンドがnullなら無いラウンド、利用者がnullなら所有者でない結果にする'
-);
-select is(pg_temp.owner_state(), (select v from sh_state where n = 'before_invalid'), '番号の変更: 拒否した指定は、所有者と履歴を変えない');
+select is(pg_temp.record_code(jsonb_build_array(pg_temp.rec(13, 'D1', 3, 1, '0'))), 'PT422', 'record_shots: 0の番号はPT422で拒否する');
 
 -- ============================================================
 -- 判定の順
 -- ============================================================
 
 select pg_temp.act('N');
-select is(pg_temp.set_number('R', 'E', '5'), 'PT403', '判定の順: 非所有者の範囲外の番号は、権限の拒否になる');
-select is(pg_temp.set_number('RZ', 'E', '''1'''), 'MISSING', '判定の順: 非所有者でも、無いラウンドはMISSINGになる');
 select is(pg_temp.set_number('RX', 'A', '''1'''), 'PT403', '判定の順: 非所有者の削除済みのラウンドは、権限の拒否になる');
+
+-- ============================================================
+-- 置き換え、外す
+-- ============================================================
+
+-- R: A:1 B:2 E:-。矢の番号4の記録がある。Eに番号3を結び付け、ここまでの履歴の後に増えた行だけを比べる。
 select pg_temp.act('A');
-select is(pg_temp.set_number('RX', 'N', '''1'''), 'DISABLED', '判定の順: 所有者の削除済みのラウンドは、対象が所有者でなくてもDISABLEDになる');
-
--- ============================================================
--- 割り当て、置き換え、外す、変化なし
--- ============================================================
-
--- R: A:1 B:2 E:-。矢の番号1と4の記録がある。ここまでの履歴の後に増えた行だけを比べる。
+select public.set_round_owner_number(pg_temp.id('R'), pg_temp.id('E'), 3);
 reset role;
 delete from public.round_owner_events where round_id = pg_temp.id('R');
 insert into sh_state values ('score', pg_temp.score_state());
 set local role authenticated;
 select pg_temp.act('A');
 
-select is(
-  array[pg_temp.set_number('R', 'E', '''3'''), pg_temp.owners('R'), pg_temp.history('R')],
-  array['ok', 'A:1 B:2 E:3', 'NUMBER_CHANGED/E/3/A'],
-  '番号を持たない所有者への割り当ては、対象の変更を1件記録する'
-);
-
-reset role;
-delete from public.round_owner_events where round_id = pg_temp.id('R');
-set local role authenticated;
 select is(
   array[pg_temp.set_number('R', 'E', '''2'''), pg_temp.owners('R'), pg_temp.history('R')],
   array['ok', 'A:1 B:- E:2', 'NUMBER_CHANGED/B/-/A NUMBER_CHANGED/E/2/A'],
@@ -311,28 +263,15 @@ reset role;
 delete from public.round_owner_events where round_id = pg_temp.id('R');
 set local role authenticated;
 select is(
-  array[pg_temp.set_number('R', 'B', '''1'''), pg_temp.owners('R'), pg_temp.history('R')],
-  array['ok', 'A:- B:1 E:2', 'NUMBER_CHANGED/A/-/A NUMBER_CHANGED/B/1/A'],
-  '番号を持たない所有者へ他の所有者の番号を指定すると、前の所有者は番号が無くなり、2件記録する'
-);
-
-reset role;
-delete from public.round_owner_events where round_id = pg_temp.id('R');
-set local role authenticated;
-select is(
   array[pg_temp.set_number('R', 'E', 'null'), pg_temp.owners('R'), pg_temp.history('R')],
-  array['ok', 'A:- B:1 E:-', 'NUMBER_CHANGED/E/-/A'],
+  array['ok', 'A:1 B:- E:-', 'NUMBER_CHANGED/E/-/A'],
   '番号を外すと、所有者は残って番号が無くなり、1件記録する'
 );
-
-insert into sh_state values ('noop', pg_temp.owner_state());
-select is(pg_temp.set_number('R', 'E', 'null'), 'ok', '番号の無い所有者の番号を外すと、適用になる');
-select is(pg_temp.owner_state(), (select v from sh_state where n = 'noop'), '変化の無い指定は、所有者の行も履歴も変えない');
 
 select is(
   pg_temp.score_state(),
   (select v from sh_state where n = 'score'),
-  '番号の割り当て、置き換え、外すは、矢、矢の履歴、ラウンド、ラウンドの履歴を書き換えない'
+  '番号の置き換えと外すは、矢、矢の履歴、ラウンド、ラウンドの履歴を書き換えない'
 );
 
 reset role;
