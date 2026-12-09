@@ -1,36 +1,60 @@
 import { expect, type Page } from "@playwright/test";
 
-// 端末の操作の列(IndexedDBの`aims-sync`の`ops`)に残る、ラウンドの操作。
-async function roundOps(
+type StoredOp = { confirmedFields?: string[] | null };
+
+type StoredBase = {
+  roundId: string;
+  base?: {
+    tables: {
+      round: { config: { name: string } };
+      owners: { user_id: string; shooter_number: number | null }[];
+    };
+  };
+};
+
+// 端末の保存(IndexedDBの`aims-sync`)の1つのストアの行を読む。byを渡すと、その索引で値の合う行だけを読む。
+function readStore<T>(
   page: Page,
-  roundId: string,
-): Promise<{ confirmedFields?: string[] | null }[]> {
+  store: "ops" | "bases",
+  by?: { index: string; value: string },
+): Promise<T[]> {
   return page.evaluate(
-    (roundId) =>
-      new Promise<{ confirmedFields?: string[] | null }[]>(
-        (resolve, reject) => {
-          const open = indexedDB.open("aims-sync");
-          open.onerror = () => reject(open.error);
-          open.onsuccess = () => {
-            const db = open.result;
-            const request = db
-              .transaction("ops", "readonly")
-              .objectStore("ops")
-              .index("by-round")
-              .getAll(roundId);
-            request.onerror = () => {
-              db.close();
-              reject(request.error);
-            };
-            request.onsuccess = () => {
-              db.close();
-              resolve(request.result);
-            };
+    ({ store, by }) =>
+      new Promise<T[]>((resolve, reject) => {
+        const open = indexedDB.open("aims-sync");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const source = db.transaction(store, "readonly").objectStore(store);
+          const request = by
+            ? source.index(by.index).getAll(by.value)
+            : source.getAll();
+          request.onerror = () => {
+            db.close();
+            reject(request.error);
           };
-        },
-      ),
-    roundId,
+          request.onsuccess = () => {
+            db.close();
+            resolve(request.result);
+          };
+        };
+      }),
+    { store, by },
   );
+}
+
+// 端末の操作の列に残る、ラウンドの操作。
+function roundOps(page: Page, roundId: string) {
+  return readStore<StoredOp>(page, "ops", {
+    index: "by-round",
+    value: roundId,
+  });
+}
+
+// 端末に保存されたラウンドのベース。
+async function storedBase(page: Page, roundId: string) {
+  const rows = await readStore<StoredBase>(page, "bases");
+  return rows.find((row) => row.roundId === roundId)?.base;
 }
 
 // ラウンドの全ての操作に、端末の列で送信の確定が保存されるまで待つ。画面を読み込み直す前に、再送が残らないことを確かめる。
@@ -72,87 +96,20 @@ export async function expectStoredRoundName(
   name: string,
 ) {
   await expect
-    .poll(() =>
-      page.evaluate(
-        (roundId) =>
-          new Promise<string | null>((resolve, reject) => {
-            const open = indexedDB.open("aims-sync");
-            open.onerror = () => reject(open.error);
-            open.onsuccess = () => {
-              const db = open.result;
-              const request = db
-                .transaction("bases", "readonly")
-                .objectStore("bases")
-                .getAll();
-              request.onerror = () => {
-                db.close();
-                reject(request.error);
-              };
-              request.onsuccess = () => {
-                db.close();
-                const rows: {
-                  roundId: string;
-                  base?: { tables: { round: { config: { name: string } } } };
-                }[] = request.result;
-                const row = rows.find((item) => item.roundId === roundId);
-                resolve(row?.base?.tables.round.config.name ?? null);
-              };
-            };
-          }),
-        roundId,
-      ),
+    .poll(
+      async () =>
+        (await storedBase(page, roundId))?.tables.round.config.name ?? null,
     )
     .toBe(name);
 }
 
 // 端末に保存されたラウンドのベースの、所有者の利用者IDごとの射手の番号を返す。
-export function storedBaseSummary(page: Page, roundId: string) {
-  return page.evaluate(
-    (roundId) =>
-      new Promise<{
-        ownerNumbers: Record<string, number | null>;
-      } | null>((resolve, reject) => {
-        const open = indexedDB.open("aims-sync");
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const db = open.result;
-          const request = db
-            .transaction("bases", "readonly")
-            .objectStore("bases")
-            .getAll();
-          request.onerror = () => {
-            db.close();
-            reject(request.error);
-          };
-          request.onsuccess = () => {
-            db.close();
-            const rows: {
-              roundId: string;
-              base?: {
-                tables: {
-                  owners: {
-                    user_id: string;
-                    shooter_number: number | null;
-                  }[];
-                };
-              };
-            }[] = request.result;
-            const base = rows.find((item) => item.roundId === roundId)?.base;
-            resolve(
-              base
-                ? {
-                    ownerNumbers: Object.fromEntries(
-                      base.tables.owners.map((o) => [
-                        o.user_id,
-                        o.shooter_number,
-                      ]),
-                    ),
-                  }
-                : null,
-            );
-          };
-        };
-      }),
-    roundId,
-  );
+export async function storedBaseSummary(page: Page, roundId: string) {
+  const base = await storedBase(page, roundId);
+  if (!base) return null;
+  return {
+    ownerNumbers: Object.fromEntries(
+      base.tables.owners.map((o) => [o.user_id, o.shooter_number]),
+    ),
+  };
 }
