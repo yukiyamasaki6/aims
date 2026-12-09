@@ -164,15 +164,17 @@ describe("DistanceEditFields", () => {
     });
 
     describe("スコアが記録済みの場合", () => {
-      it("的が編集不可になり、射数/エンド・エンド数・距離は編集できる", () => {
+      it("的が編集不可になり、変えられない理由を的に結んで常に出し、射数/エンド・エンド数・距離は編集できる", () => {
         // Given
         // When
         setup({ shots: recordedShots });
 
         // Then
-        expect(
-          screen.getByTestId("target-face-picker-trigger"),
-        ).toHaveAttribute("aria-disabled", "true");
+        const trigger = screen.getByTestId("target-face-picker-trigger");
+        expect(trigger).toHaveAttribute("aria-disabled", "true");
+        expect(trigger).toHaveAccessibleDescription(
+          roundsText("distanceLocked"),
+        );
         for (const testId of [
           "distance-config-arrows-1",
           "distance-config-total-ends-1",
@@ -180,10 +182,9 @@ describe("DistanceEditFields", () => {
         ]) {
           expect(screen.getByTestId(testId)).not.toHaveAttribute("readonly");
         }
-        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
       });
 
-      it("的を押すとメッセージが表示され、的選択ダイアログは開かない", async () => {
+      it("的を押しても的選択ダイアログは開かない", async () => {
         // Given
         const user = userEvent.setup();
         const { onSaved } = setup({ shots: recordedShots });
@@ -193,29 +194,11 @@ describe("DistanceEditFields", () => {
 
         // Then
         expect(
-          screen.getByTestId("distance-config-target-face-locked-message"),
-        ).toHaveTextContent(roundsText("distanceLocked"));
-        expect(
           screen.queryByTestId(
             `target-face-option-${targetFaceOutdoorRecurve.id}`,
           ),
         ).not.toBeInTheDocument();
         expect(onSaved).not.toHaveBeenCalled();
-      });
-
-      it("距離・射数/エンド・エンド数・Marked/Unmarkedを押してもメッセージは表示されない", async () => {
-        // Given
-        const user = userEvent.setup();
-        setup({ shots: recordedShots, roundFormat: "field" });
-
-        // When
-        await user.click(screen.getByTestId("distance-config-distance-1"));
-        await user.click(screen.getByTestId("distance-config-arrows-1"));
-        await user.click(screen.getByTestId("distance-config-total-ends-1"));
-        await user.click(screen.getByTestId("distance-config-marked-1"));
-
-        // Then
-        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
       });
     });
 

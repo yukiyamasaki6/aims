@@ -1,12 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import {
-  type Dispatch,
-  type ReactNode,
-  type SetStateAction,
-  useState,
-} from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import type {
@@ -16,21 +11,6 @@ import type {
 import { DISTANCE_LIMITS } from "../domain/round-constants";
 import type { TargetFaceOption } from "../domain/target-face";
 import { TargetFacePicker } from "./target-face-picker";
-
-// 編集不可の的を押したときに、的の直下へ出す理由。
-function LockedMessage({ id, testId }: { id: string; testId: string }) {
-  const t = useTranslations("rounds");
-  return (
-    <p
-      id={id}
-      role="alert"
-      data-testid={testId}
-      className="text-muted-foreground text-sm"
-    >
-      {t("distanceLocked")}
-    </p>
-  );
-}
 
 // 距離1件分の編集フォームの数値入力欄。空欄はnullとして扱う。誤りの文言は、欄を含む行の下に、行が出す。
 function NumberField({
@@ -110,8 +90,6 @@ function TargetFaceField({
   roundBowType,
   onSelect,
   locked,
-  showLockedMessage,
-  onLockedPress,
 }: {
   distanceNumber: number;
   targetFaces: TargetFaceOption[];
@@ -120,8 +98,6 @@ function TargetFaceField({
   roundBowType: string;
   onSelect: (id: string) => void;
   locked: boolean;
-  showLockedMessage: boolean;
-  onLockedPress: () => void;
 }) {
   const t = useTranslations("rounds");
   const messageId = `distance-config-target-face-locked-${distanceNumber}`;
@@ -130,22 +106,29 @@ function TargetFaceField({
       <span className="text-muted-foreground text-xs">
         {t("distanceTargetFace")}
       </span>
-      <TargetFacePicker
-        targetFaces={targetFaces}
-        selectedId={selectedId}
-        roundFormat={roundFormat}
-        roundBowType={roundBowType}
-        onSelect={onSelect}
-        locked={locked}
-        onLockedPress={onLockedPress}
-        describedBy={showLockedMessage ? messageId : undefined}
-      />
-      {showLockedMessage && (
-        <LockedMessage
-          id={messageId}
-          testId="distance-config-target-face-locked-message"
+      {/* 変えられない理由は、薄くした的の上に重ねて常に出す。押しても何も起きないため、重ねた文言は押下を的へ通す。 */}
+      <div className="relative">
+        <TargetFacePicker
+          targetFaces={targetFaces}
+          selectedId={selectedId}
+          roundFormat={roundFormat}
+          roundBowType={roundBowType}
+          onSelect={onSelect}
+          locked={locked}
+          describedBy={locked ? messageId : undefined}
         />
-      )}
+        {locked && (
+          <p
+            id={messageId}
+            data-testid="distance-config-target-face-locked-message"
+            className="pointer-events-none absolute inset-0 flex items-center justify-center"
+          >
+            <span className="rounded-md bg-card/90 px-2 py-1 text-center font-medium text-sm shadow-sm">
+              {t("distanceLocked")}
+            </span>
+          </p>
+        )}
+      </div>
     </div>
   );
 }
@@ -274,8 +257,6 @@ export function DistanceFields({
   roundBowType: string;
   hasShots: boolean;
 }) {
-  // 編集不可の的を押したときだけ、的の直下に理由を出す。
-  const [targetFaceLockedPressed, setTargetFaceLockedPressed] = useState(false);
   return (
     <>
       <DistanceRow {...row} isField={roundFormat === "field"} />
@@ -288,8 +269,6 @@ export function DistanceFields({
         roundBowType={roundBowType}
         onSelect={(id) => row.setDraft((d) => ({ ...d, target_face_id: id }))}
         locked={hasShots}
-        showLockedMessage={targetFaceLockedPressed}
-        onLockedPress={() => setTargetFaceLockedPressed(true)}
       />
     </>
   );

@@ -22,7 +22,6 @@ export function TargetFacePicker({
   roundBowType,
   onSelect,
   locked,
-  onLockedPress,
   describedBy,
 }: {
   targetFaces: TargetFaceOption[];
@@ -30,9 +29,10 @@ export function TargetFacePicker({
   roundFormat: string;
   roundBowType: string;
   onSelect: (id: string) => void;
-  locked?: boolean;
-  onLockedPress?: () => void;
-  describedBy?: string;
+  // 変えられないとき、押しても一覧を開かない。
+  locked: boolean;
+  // 変えられない理由の要素のid。
+  describedBy: string | undefined;
 }) {
   const t = useTranslations("rounds");
   const [open, setOpen] = useState(false);
@@ -51,7 +51,9 @@ export function TargetFacePicker({
   return (
     <Dialog
       open={open}
-      onOpenChange={(next) => (locked ? onLockedPress?.() : setOpen(next))}
+      onOpenChange={(next) => {
+        if (!locked) setOpen(next);
+      }}
     >
       <DialogTrigger
         data-testid="target-face-picker-trigger"
