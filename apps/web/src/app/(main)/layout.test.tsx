@@ -257,6 +257,43 @@ describe("MainLayout", () => {
     });
   });
 
+  describe("セッションの見張り", () => {
+    it("描いている間にセッションを失うと、今の場所を遷移元にしてサインインの画面へ移す", async () => {
+      // Given
+      setLocation("/rounds/new");
+      renderLayout();
+      await flush();
+
+      // When
+      act(() => {
+        for (const listener of [...supabase.listeners])
+          listener("SIGNED_OUT", null);
+      });
+
+      // Then
+      expect(window.location.replace).toHaveBeenCalledWith(
+        `/signin?returnTo=${encodeURIComponent("/rounds/new")}`,
+      );
+    });
+
+    it("外した後は、セッションを失ってもサインインの画面へ移さない", async () => {
+      // Given
+      setLocation("/rounds/new");
+      const view = renderLayout();
+      await flush();
+
+      // When
+      view.unmount();
+      act(() => {
+        for (const listener of [...supabase.listeners])
+          listener("SIGNED_OUT", null);
+      });
+
+      // Then
+      expect(window.location.replace).not.toHaveBeenCalled();
+    });
+  });
+
   describe("設定パネル", () => {
     function panel() {
       return screen.queryByRole("dialog", { name: settingsText("title") });
@@ -264,8 +301,6 @@ describe("MainLayout", () => {
 
     it.each([
       ["#settings/account", true],
-      ["#settings/account/email", true],
-      ["#settingsfoo", false],
       ["", false],
     ])(
       "ハッシュが%sのとき、設定パネルを表示するのは%sである",

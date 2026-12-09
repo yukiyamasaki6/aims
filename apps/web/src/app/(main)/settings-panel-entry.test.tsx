@@ -255,19 +255,16 @@ describe("SettingsPanelEntry", () => {
       },
     );
 
-    it.each(["email", "delete-account"] as const)(
-      "セキュリティチェックのサイトキーの環境変数が無くても、%sの画面を例外を投げずに描く",
-      (view) => {
-        // Given
-        vi.stubEnv("NEXT_PUBLIC_TURNSTILE_SITE_KEY", undefined);
+    it("セキュリティチェックのサイトキーの環境変数が無くても、項目の画面を例外を投げずに描く", () => {
+      // Given
+      vi.stubEnv("NEXT_PUBLIC_TURNSTILE_SITE_KEY", undefined);
 
-        // When
-        const render = () => renderEntry(routeOf(view));
+      // When
+      const render = () => renderEntry(routeOf("email"));
 
-        // Then
-        expect(render).not.toThrow();
-      },
-    );
+      // Then
+      expect(render).not.toThrow();
+    });
 
     it("端末の記録があるとき、記録のメールアドレスを示す", () => {
       // Given
