@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, test } from "../fixtures";
 import {
@@ -105,16 +103,6 @@ test("所有者がチームの仲間と共有し、射手2の行の選択欄で�
   );
 });
 
-// 射手の番号の受理と拒否の代表。番号の値の網羅はpgTAPで確かめる。nullは、番号のキーの省略を表す。
-const ACCEPTED_NUMBER = "4";
-const REJECTED_NUMBERS = [null, "5"];
-const accepted = { status: 200, code: null, message: null };
-const rejected = {
-  status: 422,
-  code: "PT422",
-  message: "shot_shooter_number_invalid",
-};
-
 test.describe("共有の利用者のラウンド", () => {
   test.use({ storageState: SHARED_AUTH_STATE_PATH });
 
@@ -185,74 +173,5 @@ test.describe("共有の利用者のラウンド", () => {
       null,
     ]);
     expect(await savedShots()).toEqual(["1:7:1", "2:X:2"]);
-  });
-
-  test.describe("用意したラウンド", () => {
-    let roundId: string;
-
-    test.beforeEach(async () => {
-      roundId = await createRound({
-        email: getSharedEmail(),
-        name: "同期テスト",
-        roundDate: "2026-08-24",
-        format: "outdoor",
-        bowType: "recurve",
-        distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
-      });
-    });
-
-    // 公開APIを、利用者のアクセストークンで呼ぶ。数値の書き方をそのまま届けるため、本文は文字列で渡す。
-    async function postRpc(supabase: SupabaseClient, fn: string, body: string) {
-      const { data } = await supabase.auth.getSession();
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/rpc/${fn}`,
-        {
-          method: "POST",
-          headers: {
-            apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
-            authorization: `Bearer ${data.session?.access_token}`,
-            "content-type": "application/json",
-          },
-          body,
-        },
-      );
-      if (response.ok) {
-        return { status: response.status, code: null, message: null };
-      }
-      const { code, message } = (await response.json()) as {
-        code: string;
-        message: string;
-      };
-      return { status: response.status, code, message };
-    }
-
-    test("矢の記録の公開APIは、どの所有者も持たない番号4を受理して保存し、番号の省略と5をHTTP 422のPT422(shot_shooter_number_invalid)で拒否する", async () => {
-      const { supabase } = await openOtherDevice(getSharedEmail());
-      const [distanceId] = await getDistanceIds(supabase, roundId);
-      // 値ごとに別のマスへ記録する。
-      const record = (number: string | null, shotNumber: number) => {
-        const shooter = number === null ? "" : `,"shooter_number":${number}`;
-        return postRpc(
-          supabase,
-          "record_shots",
-          `{"p_shots":[{"shot_event_id":"${randomUUID()}","distance_id":"${distanceId}","end_number":1,"shot_number":${shotNumber},"score_str":"10","score_int":10${shooter}}]}`,
-        );
-      };
-
-      expect(await record(ACCEPTED_NUMBER, 1)).toEqual(accepted);
-      for (const [index, number] of REJECTED_NUMBERS.entries()) {
-        expect(await record(number, index + 2), `番号 ${number}`).toEqual(
-          rejected,
-        );
-      }
-
-      const { data, error } = await supabase
-        .from("shots")
-        .select("shot_number, shooter_number")
-        .eq("distance_id", distanceId)
-        .order("shot_number");
-      expect(error).toBeNull();
-      expect(data).toEqual([{ shot_number: 1, shooter_number: 4 }]);
-    });
   });
 });

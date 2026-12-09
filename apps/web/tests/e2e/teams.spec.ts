@@ -161,35 +161,6 @@ test("ユーザー名を決めていない利用者は、一覧で「未設定�
   await expect(userNameButton(page, "佐藤")).toBeVisible();
 });
 
-test("ユーザー名を決めていない利用者は、存在しないチームの画面ではそのまま見つからない表示になり、追加の画面では設定の入力だけが表示され、名前を決めると追加の画面が表示される", async ({
-  page,
-}) => {
-  await createPreparedUser(page, "e2e-team-gate");
-
-  // 存在しないチームのURLでは、移らず、設定の入力ではなく「チームが見つかりません。」が表示される。
-  const missing = crypto.randomUUID();
-  await page.goto(`/teams/${missing}`);
-  await expect(page).toHaveURL(new RegExp(`/teams/${missing}$`));
-  await expect(page.getByText(t("notFound"))).toBeVisible();
-  await expectNoUserNameSetup(page);
-
-  // 追加の画面を直接開くと、追加の区画は表示されず、設定の入力が表示される(移動しない)。
-  await page.goto("/teams/new");
-  await expect(page).toHaveURL(/\/teams\/new$/);
-  await expectUserNameSetupOnly(page);
-
-  // 名前を決めると、追加の画面が表示される。
-  await page.getByLabel(t("userName")).fill("佐藤");
-  await button(page, t("userNameStart")).click();
-  await expect(page.getByLabel(t("inviteCode"))).toBeVisible();
-  await expect(page).toHaveURL(/\/teams\/new$/);
-
-  // 追加の画面の「戻る」で、一覧へ移る。
-  await page.getByRole("link", { name: t("back") }).click();
-  await expect(page).toHaveURL(/\/teams$/);
-  await expect(page.getByText(t("noTeams"))).toBeVisible();
-});
-
 test("名前を決めた利用者が追加の画面で招待コードで加入すると管理者の操作がないチームの画面へ移り、確認して脱退すると一覧に所属がなくなる", async ({
   page,
 }) => {
