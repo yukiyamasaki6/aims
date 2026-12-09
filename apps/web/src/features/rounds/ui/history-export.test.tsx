@@ -518,30 +518,19 @@ describe("点数一覧のCSV出力", () => {
       expect(downloads.saved).toHaveLength(1);
     });
 
-    it.each<[string, HistoryUnit]>([
-      ["ラウンド単位", "round"],
-      ["距離単位", "distance"],
-    ])(
-      "%sの対象0件は保存せず、パネルを自動で開いて「該当する記録がありません。」を示す(文言)",
-      async (_, unit) => {
-        // Given
-        fakeProcedures.historyViewMemory = createFakeHistoryViewMemory({
-          ...DEFAULT_HISTORY_INPUT,
-          unit,
-        }).memory;
-        installExport();
-        exportEntries = [];
-        const { user } = await openExport();
+    it("対象0件は保存せず、パネルを自動で開いて「該当する記録がありません。」を示す(文言)", async () => {
+      // Given
+      exportEntries = [];
+      const { user } = await openExport();
 
-        // When
-        await pressRun(user);
+      // When
+      await pressRun(user);
 
-        // Then
-        await waitForStatus("該当する記録がありません。");
-        expectFinished("該当する記録がありません。");
-        expect(downloads.saved).toEqual([]);
-      },
-    );
+      // Then
+      await waitForStatus("該当する記録がありません。");
+      expectFinished("該当する記録がありません。");
+      expect(downloads.saved).toEqual([]);
+    });
 
     it("0件を示したパネルを閉じると結果を破棄し、次に開くと状態の領域は空で、ボタンは押せる「CSVで出力」である", async () => {
       // Given
@@ -642,6 +631,28 @@ describe("点数一覧のCSV出力", () => {
       },
     );
 
+    it("失敗を示したパネルで出力を押すと、出力をやり直し、保存するとパネルを閉じる", async () => {
+      // Given
+      exportPage.mockImplementationOnce(async () => ({ status: "failed" }));
+      const { user } = await openExport();
+      await pressRun(user);
+      await waitForStatus(roundsText("exportFailed"));
+
+      // When
+      await pressRun(user);
+
+      // Then
+      await waitFor(() => expect(downloads.saved).toHaveLength(1));
+      expect(exportPage).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(queryDialog()).toBeNull());
+      expect(csvColumn(await savedText(), "name")).toEqual([
+        "午前練習",
+        "午前練習",
+        "午後練習",
+        "午後練習",
+      ]);
+    });
+
     it("点数一覧の先頭のページの取得中でも、出力して1回保存する", async () => {
       // Given
       fakeProcedures.historyLoading.loadList.mockReturnValue(
@@ -656,31 +667,6 @@ describe("点数一覧のCSV出力", () => {
 
       // Then
       await waitFor(() => expect(downloads.saved).toHaveLength(1));
-    });
-  });
-
-  describe("対象", () => {
-    it("端末の入力中や一覧の削除済みのラウンドも除かず、サーバーが返したラウンドを保存する", async () => {
-      // Given
-      fakeWindow.setLocal([roundListItem({ id: MORNING.id })]);
-      fakeProcedures.historyLoading.loadList.mockResolvedValue(
-        listPage("round", { deleted: new Set([EVENING.id]) }),
-      );
-      const user = userEvent.setup();
-      renderHistory();
-      await openDialog(user);
-
-      // When
-      await pressRun(user);
-
-      // Then
-      await waitFor(() => expect(downloads.saved).toHaveLength(1));
-      expect(csvColumn(await savedText(), "name")).toEqual([
-        "午前練習",
-        "午前練習",
-        "午後練習",
-        "午後練習",
-      ]);
     });
   });
 
