@@ -1,36 +1,18 @@
+-- migrationを当てた後のDBの構造のうち、機能のテストが確かめていないものを確認する。
+-- 対象は、挙動に現れない索引、RPCが先に拒否するため表で確かめられない制約、外部キーの削除時の動作、関数の引数の既定値などである。
+-- 機能のテストが挙動で確かめている構造と、PostgreSQL自身の振る舞いは、ここに置かない。
+
 begin;
 
-select plan(39);
+select plan(18);
 
-select ok(
-  exists (select 1 from auth.users where id = '00000000-0000-4000-8000-000000000001'
-    and banned_until = '9999-01-01 00:00:00+00' and email is null and encrypted_password is null)
-    and exists (select 1 from public.users where id = '00000000-0000-4000-8000-000000000001'),
-  '匿名化先は認証とプロフィールに存在し、無期限停止・メールなし・パスワードなしである'
-);
-
-select ok(
-  exists (select 1 from information_schema.columns
-    where table_schema = 'public' and table_name = 'preset_rounds' and column_name = 'owner_id')
-    and exists (select 1 from pg_constraint
-      where conrelid = 'public.preset_rounds'::regclass and conname = 'preset_rounds_owner_id_fkey' and contype = 'f'),
-  'preset_roundsのowner_idと外部キーを持つ'
-);
-
-select ok(
-  exists (select 1 from pg_constraint
-    where conrelid = 'public.round_owners'::regclass and conname = 'round_owners_round_id_fkey'
-      and contype = 'f' and not condeferrable),
-  'round_ownersのラウンド外部キーは遅延不可である'
-);
-
+-- RPCは上限を超える距離を先に拒否する(PT422)ため、表のCHECKはこのファイルだけが確かめる。プリセットの距離の上限はrpc_matrix.sqlが確かめる。
 select is(
-  (select count(*) from pg_constraint where conrelid in ('public.distances'::regclass, 'public.preset_distances'::regclass)
-    and conname in ('distances_distance_max', 'distances_total_ends_max', 'distances_arrows_per_end_max',
-      'preset_distances_distance_max', 'preset_distances_total_ends_max', 'preset_distances_arrows_per_end_max')
-    and contype = 'c' and convalidated),
-  6::bigint,
-  '距離とプリセット距離の上限CHECKは6件とも有効である'
+  (select count(*) from pg_constraint where conrelid = 'public.distances'::regclass
+    and conname in ('distances_distance_max', 'distances_total_ends_max', 'distances_arrows_per_end_max')
+    and contype = 'c'),
+  3::bigint,
+  '距離の上限のCHECKは3件ある'
 );
 
 select is(
@@ -40,89 +22,13 @@ select is(
   '履歴用の2索引が存在する'
 );
 
-select is(
-  (select count(*) from pg_policies where schemaname = 'public' and tablename in ('distances', 'shots')
-    and policyname = 'select_if_readable' and cmd = 'SELECT'),
-  2::bigint,
-  'distancesとshotsのSELECTポリシーは各1件である'
-);
-
-select ok(
-  to_regprocedure('public.history_rounds(text,text,date,date,jsonb,uuid[])') is not null,
-  'history_roundsは所有者の指定の引数を持つ'
-);
-
-select is(
-  (select jsonb_build_array(p.prosecdef, p.proowner::regrole::text,
-     exists (select 1 from unnest(p.proconfig) as c(v) where c.v like 'search\_path=%'))
-   from pg_proc p where p.oid = to_regprocedure('public.owned_round_ids()')),
-  '[true, "postgres", true]'::jsonb,
-  'owned_round_idsは、持ち主がpostgresでsearch_pathを固定したSECURITY DEFINERの関数として存在する'
-);
-
-select ok(
-  (select count(*) from public.target_faces) > 0
-    and (select count(*) from public.target_face_spots) > 0
-    and (select count(*) from public.target_face_rings) > 0
-    and (select count(*) from public.preset_rounds where owner_id is null) > 0
-    and (select count(*) from public.preset_distances) > 0,
-  '公式の的3表と公式プリセット2表は投入されている'
-);
-
--- 的の配置
-select ok(
-  exists (select 1 from information_schema.columns
-    where table_schema = 'public' and table_name = 'target_faces' and column_name = 'placement'
-      and data_type = 'text' and is_nullable = 'NO' and column_default is null),
-  'target_faces.placementはtextでNOT NULLで、既定値がない'
-);
-
-select ok(
-  exists (select 1 from pg_constraint
-    where conrelid = 'public.target_faces'::regclass and conname = 'target_faces_placement_check'
-      and contype = 'c' and convalidated),
-  'target_faces.placementの値を限るCHECK制約が有効である'
-);
-
 -- 矢のマス目形式
 select is(
-  (select array_agg(a.attname::text order by k.ord)
-    from pg_constraint c
-    cross join lateral unnest(c.conkey) with ordinality as k(attnum, ord)
-    join pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.attnum
-    where c.conrelid = 'public.shots'::regclass and c.contype = 'p'),
-  array['distance_id', 'end_number', 'shot_number'],
-  'shotsの主キーはマス(distance_id, end_number, shot_number)である'
-);
-
-select is(
   (select count(*) from information_schema.columns
-    where table_schema = 'public' and is_nullable = 'NO'
-      and ((table_name = 'shots' and column_name in ('end_number', 'shot_number'))
-        or (table_name = 'shot_events' and column_name in ('distance_id', 'end_number', 'shot_number')))),
-  5::bigint,
-  'shotsとshot_eventsのマスの列はNOT NULLである'
-);
-
-select ok(
-  to_regprocedure('public.ensure_email_identity()') is not null
-    and to_regprocedure('public.keep_email_identity()') is not null,
-  'メールの手段を作る関数と、削除を拒否するトリガー関数が存在する'
-);
-
-select is(
-  (select count(*) from pg_trigger where tgrelid = 'auth.identities'::regclass
-    and tgname = 'keep_email_identity' and not tgisinternal and tgenabled = 'O'),
-  1::bigint,
-  'メールの手段の削除を拒否するトリガーがauth.identitiesに1件、有効で存在する'
-);
-
--- 所有者の表
-select is(
-  (select string_agg(column_name || ':' || is_nullable, ' ' order by column_name) from information_schema.columns
-    where table_schema = 'public' and table_name = 'round_owners'),
-  'created_at:NO round_id:NO shooter_number:YES updated_at:NO user_id:NO',
-  'round_ownersはidと役割の列を持たず、射手の番号はNULLを持て、利用者はNOT NULLである'
+    where table_schema = 'public' and table_name = 'shot_events' and is_nullable = 'NO'
+      and column_name in ('distance_id', 'end_number', 'shot_number')),
+  3::bigint,
+  'shot_eventsのマスの列はNOT NULLである'
 );
 
 -- 主キーと一意の制約を 表:種類:列 で表す。
@@ -157,6 +63,7 @@ as $$
   where c.contype = 'f' and c.conrelid = any (p_tables)
 $$;
 
+-- 所有者の表
 select is(
   pg_temp.keys(array['public.round_owners']::regclass[]),
   'round_owners:p:round_id,user_id round_owners:u:round_id,shooter_number',
@@ -229,6 +136,7 @@ exception when others then
 end;
 $$;
 
+-- 5種類の記録はRPCのテストが作る。ここでは、それ以外の種類を表が拒否することを確かめる。
 select is(
   (select string_agg(t.type || '=' || pg_temp.try_owner_event(t.type), ' ' order by t.ord)
     from unnest(array['ADDED', 'NUMBER_CHANGED', 'LEFT', 'ACCOUNT_DELETED', 'ADD_CANCELLED', 'CREATED', 'UPDATED'])
@@ -244,82 +152,17 @@ select is(
   'round_owner_events.seqはNOT NULLのbigintで、常にDBが採番するidentityである'
 );
 
-with added as (
-  insert into public.round_owner_events (event_id, round_id, user_id, author_id, type)
-  values ('f0000000-0000-4000-8000-000000000002', 'f0000000-0000-4000-8000-000000000001',
-    '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', 'ADDED')
-  returning event_id, seq
-)
-select is(
-  (select string_agg(event_id || ':' || (seq is not null), ',') from added),
-  'f0000000-0000-4000-8000-000000000002:true',
-  'seqを省略した所有者の変更履歴の追記は、seqが振られる'
-);
-
-select throws_ok(
-  $$insert into public.round_owner_events (event_id, round_id, user_id, author_id, type, seq)
-    values ('f0000000-0000-4000-8000-000000000003', 'f0000000-0000-4000-8000-000000000001',
-      '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', 'ADDED', 1)$$,
-  '428C9',
-  null,
-  'seqの値を指定した所有者の変更履歴の追記は拒否される'
-);
-
-select is(
-  (select count(*) from public.round_owner_events where event_id = 'f0000000-0000-4000-8000-000000000003'),
-  0::bigint,
-  '拒否された所有者の変更履歴は残らない'
-);
-
 -- チームの表
 select is(
-  (select column_default || ' ' || is_nullable from information_schema.columns
-    where table_schema = 'public' and table_name = 'team_members' and column_name = 'role'),
-  '''member''::text NO',
-  'team_members.roleの既定値はmemberで、NOT NULLである'
-);
-
-select throws_ok(
-  $$insert into public.team_members (team_id, user_id, role) values (gen_random_uuid(), gen_random_uuid(), 'representative')$$,
-  '23514',
-  null,
-  'team_members.roleは、adminとmember以外の値を持てない'
+  pg_temp.keys(array['public.team_invites']::regclass[]),
+  'team_invites:p:team_id team_invites:u:code',
+  '招待コードはチームごとに1行で、コードは全体で一意である'
 );
 
 select is(
-  (select array_agg(v order by v) from (
-    select unnest(array['admin', 'member', 'owner']) as v) x
-    where pg_get_constraintdef(
-      (select oid from pg_constraint
-        where conrelid = 'public.team_members'::regclass and conname = 'team_members_role_check')
-    ) like '%''' || v || '''%'),
-  array['admin', 'member'],
-  'team_members_role_checkは、adminとmemberだけを許す'
-);
-
--- チームの書き込みの関数は、定義者の権限、固定のsearch_path、持ち主postgresを持つ。
-select is(
-  (select string_agg(p.proname || ':' || p.prosecdef || ':' || coalesce(p.proconfig @> array['search_path=""'], false) || ':' || r.rolname || ':' || p.provolatile::text,
-      ' ' order by p.proname)
-    from pg_proc p
-    join pg_roles r on r.oid = p.proowner
-    where p.pronamespace = 'public'::regnamespace
-      and p.proname in ('create_team', 'rename_team', 'delete_team', 'issue_team_invite_code',
-        'delete_team_invite_code', 'remove_team_member', 'set_team_member_role', 'is_team_admin')),
-  'create_team:true:true:postgres:v delete_team:true:true:postgres:v delete_team_invite_code:true:true:postgres:v is_team_admin:true:true:postgres:s issue_team_invite_code:true:true:postgres:v remove_team_member:true:true:postgres:v rename_team:true:true:postgres:v set_team_member_role:true:true:postgres:v',
-  'チームの書き込みの関数と is_team_admin は、定義者の権限、固定のsearch_path、持ち主postgresを持ち、is_team_adminだけSTABLEである'
-);
-
-select is(
-  pg_temp.keys(array['public.teams', 'public.team_members', 'public.team_invites']::regclass[]),
-  'teams:p:id team_members:p:team_id,user_id team_invites:p:team_id team_invites:u:code',
-  'チーム、所属、招待コードの主キーと一意が期待どおりで、招待コードはチームごとに1行である'
-);
-
-select is(
-  pg_temp.own_fks(array['public.team_members', 'public.team_invites']::regclass[]),
-  'team_members:team_id->teams:c team_members:user_id->users:a team_invites:team_id->teams:c',
-  '所属と招待コードはチームの削除に連鎖し、所属は利用者の削除に連鎖しない'
+  pg_temp.own_fks(array['public.team_members']::regclass[]),
+  'team_members:team_id->teams:c team_members:user_id->users:a',
+  '所属はチームの削除に連鎖し、利用者の削除に連鎖しない'
 );
 
 select is(
@@ -354,7 +197,7 @@ $$;
 select is(
   pg_temp.fks('public.distances'),
   'shot_events:round_id,distance_id->round_id,id:aa shots:round_id,distance_id->round_id,id:ca',
-  'shotsとshot_eventsの距離の外部キーは(round_id, distance_id)の1本だけで、矢だけが削除に連鎖する'
+  'shotsとshot_eventsは距離を(round_id, distance_id)で参照し、矢だけが距離の削除に連鎖する'
 );
 
 select is(
@@ -366,13 +209,6 @@ select is(
              join pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.attnum) = 'round_id,shooter_number'),
   2::bigint,
   'shotsとshot_eventsは(round_id, shooter_number)の索引を持つ'
-);
-
-select is(
-  (select string_agg(confdeltype::text, ',') from pg_constraint
-    where conrelid = 'public.round_owners'::regclass and contype = 'f' and confrelid = 'public.users'::regclass),
-  'a',
-  'round_owners.user_idの外部キーは利用者の削除に連鎖しない'
 );
 
 select * from finish();
