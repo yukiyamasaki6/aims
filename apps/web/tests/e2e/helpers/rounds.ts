@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { expect, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { signInWithEmailOtp, testUserSession } from "./auth";
 
@@ -113,10 +112,4 @@ export async function createRoundWithClient(
   }
 
   return roundId;
-}
-
-// 同期の状態(文言、アイコンを含む枠)を表示しないこと。画面の内容が表示された後に呼ぶ。
-export async function expectNoSyncStatus(page: Page) {
-  await expect(page.getByTestId("sync-status")).toHaveCount(0);
-  await expect(page.getByText(/同期済み|同期中…|同期保留中/)).toHaveCount(0);
 }

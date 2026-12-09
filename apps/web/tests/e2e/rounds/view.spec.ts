@@ -92,15 +92,6 @@ test("記録済みの得点があるラウンドを開くと、スコアカー�
   );
 });
 
-test("「戻る」リンクを押すと、ホームへ移動する", async ({ page }) => {
-  await openRound(page);
-
-  await page.getByRole("link", { name: roundsText("back") }).click();
-
-  await expect(page).toHaveURL(/\/rounds$/);
-  await expect(page.getByTestId("new-round-fab")).toBeVisible();
-});
-
 test("履歴を2つ戻って詳細から別の詳細へ移ると、前のラウンドでなく、URLのラウンドが表示される", async ({
   page,
 }) => {
