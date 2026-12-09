@@ -185,7 +185,6 @@ export const roundsMessages = {
     targetFaceFilterNone: "指定なし",
     // スコア入力
     keypadClose: "テンキーを閉じる",
-    keypadPanelClose: "テンキーパネルを閉じる",
     keypadUndo: "一つ戻る",
     keypadRedo: "一つ進む",
     keypadClear: "クリア",

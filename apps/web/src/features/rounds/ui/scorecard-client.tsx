@@ -94,7 +94,6 @@ export function ScorecardClient({
         {!readOnly && keypad.isLandscape && (
           <KeypadPanel
             open={keypad.keypadOpen}
-            onNodeChange={keypad.setKeypadNode}
             onClose={keypad.closeKeypad}
             shooterSelect={shooterSelect}
           >

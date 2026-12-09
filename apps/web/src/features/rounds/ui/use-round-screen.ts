@@ -16,18 +16,15 @@ export function useRoundScreen(roundId: string) {
     (listener: () => void) => roundWindow.watch(roundId, listener),
     [roundWindow, roundId],
   );
-  const read = useCallback(
+  const view = useSyncExternalStore(
+    subscribe,
     () => roundWindow.view(roundId),
-    [roundWindow, roundId],
+    () => LOADING,
   );
-  const view = useSyncExternalStore(subscribe, read, () => LOADING);
-  const retry = useCallback(
-    () => roundWindow.retry(roundId),
-    [roundWindow, roundId],
-  );
-  const append = useCallback(
-    (operation: SyncOperation) => roundWindow.append(roundId, operation),
-    [roundWindow, roundId],
-  );
-  return { view, retry, append };
+  return {
+    view,
+    retry: () => roundWindow.retry(roundId),
+    append: (operation: SyncOperation) =>
+      roundWindow.append(roundId, operation),
+  };
 }

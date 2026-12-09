@@ -1,7 +1,6 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { KeypadTopRow } from "./keypad-top-row";
@@ -17,22 +16,18 @@ import { KeypadTopRow } from "./keypad-top-row";
 // マスを押す側の責務）。
 export function KeypadPanel({
   open,
-  onNodeChange,
   onClose,
   shooterSelect,
   children,
 }: {
   open: boolean;
-  onNodeChange: (el: HTMLDivElement | null) => void;
   onClose: () => void;
   // 閉じるボタンの左に置く射手の選択欄。
-  shooterSelect?: ReactNode;
-  children?: ReactNode;
+  shooterSelect: ReactNode;
+  children: ReactNode;
 }) {
-  const t = useTranslations("rounds");
   return (
     <div
-      ref={onNodeChange}
       data-testid="keypad-panel"
       className={cn(
         // スコア領域（flex-1）とのおおよそ3:2の比率になるよう、固定pxでは
@@ -55,7 +50,6 @@ export function KeypadPanel({
             <KeypadTopRow
               shooterSelect={shooterSelect}
               closeTestId="keypad-panel-close"
-              closeLabel={t("keypadPanelClose")}
               onClose={onClose}
               closeIcon={<X className="size-5" />}
             />

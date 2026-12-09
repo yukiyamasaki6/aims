@@ -10,7 +10,7 @@ describe("KeypadPanel", () => {
 
     // When
     render(
-      <KeypadPanel open onNodeChange={vi.fn()} onClose={vi.fn()}>
+      <KeypadPanel open onClose={vi.fn()} shooterSelect={null}>
         score buttons
       </KeypadPanel>,
       { wrapper: IntlTestProvider },
@@ -26,7 +26,7 @@ describe("KeypadPanel", () => {
 
     // When
     render(
-      <KeypadPanel open={false} onNodeChange={vi.fn()} onClose={vi.fn()}>
+      <KeypadPanel open={false} onClose={vi.fn()} shooterSelect={null}>
         score buttons
       </KeypadPanel>,
       { wrapper: IntlTestProvider },
@@ -41,7 +41,7 @@ describe("KeypadPanel", () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
     render(
-      <KeypadPanel open onNodeChange={vi.fn()} onClose={onClose}>
+      <KeypadPanel open onClose={onClose} shooterSelect={null}>
         score buttons
       </KeypadPanel>,
       { wrapper: IntlTestProvider },
@@ -59,7 +59,7 @@ describe("KeypadPanel", () => {
 
     // When
     render(
-      <KeypadPanel open onNodeChange={vi.fn()} onClose={vi.fn()}>
+      <KeypadPanel open onClose={vi.fn()} shooterSelect={null}>
         score buttons
       </KeypadPanel>,
       { wrapper: IntlTestProvider },

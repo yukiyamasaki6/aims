@@ -1,5 +1,4 @@
 import { ChevronDown } from "lucide-react";
-import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { KeypadTopRow } from "./keypad-top-row";
@@ -29,7 +28,7 @@ export function BottomFrame({
   keypad: KeypadState;
   completeBar: ReactNode;
   // 格納ボタンの左に置く射手の選択欄。
-  shooterSelect?: ReactNode;
+  shooterSelect: ReactNode;
   // テンキーの中身。
   children: ReactNode;
 }) {
@@ -69,7 +68,6 @@ function KeypadSheet({
   shooterSelect: ReactNode;
   children: ReactNode;
 }) {
-  const t = useTranslations("rounds");
   return (
     <div
       ref={keypad.setKeypadNode}
@@ -83,7 +81,6 @@ function KeypadSheet({
         <KeypadTopRow
           shooterSelect={shooterSelect}
           closeTestId="keypad-toggle"
-          closeLabel={t("keypadClose")}
           onClose={keypad.closeKeypad}
           closeIcon={<ChevronDown className="size-6" />}
         />
