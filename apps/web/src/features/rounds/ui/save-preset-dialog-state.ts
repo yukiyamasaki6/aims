@@ -1,9 +1,9 @@
-import type { PresetSavingResult } from "../application/preset-saving";
 import {
   type PresetSource,
   type PresetToSave,
   presetToSave,
 } from "../domain/preset-save";
+import type { WriteResult } from "../domain/write-result";
 
 // 保存のパネルに出す誤りの種類。saveFailed: 保存できなかった。nameTooLong: 名前が上限を超える。noDistances: 保存する距離が1つもない。
 export type PresetDialogError = "saveFailed" | "nameTooLong" | "noDistances";
@@ -58,8 +58,8 @@ export function startPresetSave(
 export function finishPresetSave(
   state: PresetDialogState,
   name: string,
-  result: PresetSavingResult,
+  result: WriteResult,
 ): PresetDialogState {
-  if (result === "saved") return { ...state, saving: false };
+  if (result === "written") return { ...state, saving: false };
   return { open: true, name, error: "saveFailed", saving: false };
 }

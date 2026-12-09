@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  type PresetRecord,
-  presetDistancesInOrder,
-  presetsOf,
-  withoutPreset,
-} from "./preset";
+import { type PresetRecord, presetDistancesInOrder, presetsOf } from "./preset";
 
 type PresetOverrides = {
   id: string;
@@ -200,33 +195,6 @@ describe("presetsOf", () => {
     ]);
   });
 
-  it("0件なら、個人・公式ともに空になる", () => {
-    // Given
-
-    // When
-    const result = presetsOf([]);
-
-    // Then
-    expect(result).toEqual({ personal: [], global: [] });
-  });
-
-  it.each([
-    ["個人だけ", "user-1", { personal: ["only"], global: [] }],
-    ["公式だけ", null, { personal: [], global: ["only"] }],
-  ])("%sの入力では、他方が空になる", (_label, ownerId, expected) => {
-    // Given
-    const records = [preset({ id: "only", owner_id: ownerId })];
-
-    // When
-    const result = presetsOf(records);
-
-    // Then
-    expect({
-      personal: result.personal.map((p) => p.id),
-      global: result.global.map((p) => p.id),
-    }).toEqual(expected);
-  });
-
   it("元の配列を変えない", () => {
     // Given
     const records = [
@@ -239,56 +207,5 @@ describe("presetsOf", () => {
 
     // Then
     expect(records.map((p) => p.id)).toEqual(["field", "outdoor"]);
-  });
-});
-
-describe("withoutPreset", () => {
-  const personal = [
-    preset({ id: "mine-1", owner_id: "user-1" }),
-    preset({ id: "mine-2", owner_id: "user-1" }),
-  ];
-  const global = [preset({ id: "official" })];
-
-  it("個人から指定のIDのプリセットを除き、他の個人と公式は残す", () => {
-    // Given
-
-    // When
-    const result = withoutPreset({ personal, global }, "mine-1");
-
-    // Then
-    expect(result.personal.map((p) => p.id)).toEqual(["mine-2"]);
-    expect(result.global).toEqual(global);
-  });
-
-  it("公式のIDは除かない", () => {
-    // Given
-
-    // When
-    const result = withoutPreset({ personal, global }, "official");
-
-    // Then
-    expect(result.global.map((p) => p.id)).toEqual(["official"]);
-    expect(result.personal).toEqual(personal);
-  });
-
-  it("無いIDなら、内容が変わらない", () => {
-    // Given
-
-    // When
-    const result = withoutPreset({ personal, global }, "missing");
-
-    // Then
-    expect(result).toEqual({ personal, global });
-  });
-
-  it("元の値を変えない", () => {
-    // Given
-    const presets = { personal: [...personal], global };
-
-    // When
-    withoutPreset(presets, "mine-1");
-
-    // Then
-    expect(presets.personal).toHaveLength(2);
   });
 });

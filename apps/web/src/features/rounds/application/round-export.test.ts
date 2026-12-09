@@ -94,7 +94,7 @@ function setup(options: Options = {}) {
   const fetching = createRoundFetching({
     content: createContentFetcher({ sessionReader, connectivity, clock }),
     queries,
-    snapshots: { load: () => null, save: vi.fn(), update: vi.fn() },
+    snapshots: { load: () => null, save: vi.fn() },
   });
   const roundExport = createRoundExport({ fetching });
   const input: HistoryInput = DEFAULT_HISTORY_INPUT;

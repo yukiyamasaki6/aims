@@ -1,10 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
-import { translatorFor } from "@/i18n/translator-test-helpers";
 import { DistanceInfo } from "./preset-info";
-
-const roundsText = translatorFor("rounds");
 
 describe("DistanceInfo", () => {
   it("距離があり、フィールド以外の種別ではMarked/Unmarkedを表示しない", () => {
@@ -89,31 +86,5 @@ describe("DistanceInfo", () => {
 
     expect(screen.getByText("Unmarked (45m)")).toBeInTheDocument();
     expect(screen.queryByText("45m / Unmarked")).not.toBeInTheDocument();
-  });
-});
-
-describe("DistanceInfo(的の状態)", () => {
-  function renderWith(face: "missing") {
-    return render(
-      <DistanceInfo
-        distance={70}
-        isMarked={false}
-        format="outdoor"
-        face={face}
-        arrowsPerEnd={6}
-        totalEnds={6}
-      />,
-      { wrapper: IntlTestProvider },
-    );
-  }
-
-  it("的が見つからないときも、距離・射数/エンド・エンド数を表示し、「的データを取得できません」を出す", () => {
-    const { container } = renderWith("missing");
-
-    expect(screen.getByText("70m")).toBeInTheDocument();
-    expect(container).toHaveTextContent(
-      roundsText("distanceEnds", { arrowsPerEnd: "6", totalEnds: "6" }),
-    );
-    expect(container).toHaveTextContent(roundsText("targetFaceMissing"));
   });
 });

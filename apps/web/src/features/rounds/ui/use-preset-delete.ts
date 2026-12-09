@@ -6,7 +6,7 @@ import { useRoundProcedures } from "./rounds-context";
 
 // 個人プリセットの削除。確認中のプリセットと、削除済みのIDと、削除の実行中と失敗の状態を持つ。
 export function usePresetDelete() {
-  const { presetDeletion } = useRoundProcedures();
+  const { presetWriting } = useRoundProcedures();
   // 削除済みの個人プリセットは取得結果から除いて表示する。
   const [removedIds, setRemovedIds] = useState<string[]>([]);
   const [presetToDelete, setPresetToDeleteState] = useState<Preset | null>(
@@ -25,7 +25,7 @@ export function usePresetDelete() {
     if (!presetToDelete) return;
     setDeleting(true);
     setFailed(false);
-    const result = await presetDeletion.deletePreset(presetToDelete.id);
+    const result = await presetWriting.deletePreset(presetToDelete.id);
     setDeleting(false);
     if (result === "failed") {
       setFailed(true);

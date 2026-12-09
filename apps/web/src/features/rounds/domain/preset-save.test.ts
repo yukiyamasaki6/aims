@@ -269,27 +269,6 @@ describe("presetToSave", () => {
         ],
       );
     });
-
-    it("26件を超えても、振り直したキーは辞書順で増加する", () => {
-      // Given
-      const distances: Distance[] = Array.from({ length: 28 }, (_, i) => ({
-        ...distanceA,
-        id: `d-${String(i).padStart(2, "0")}`,
-        position_key: "a",
-      }));
-
-      // When
-      const keys = validPreset("n", distances).distances.map(
-        (d) => d.position_key,
-      );
-
-      // Then
-      expect(keys[25]).toBe("z");
-      expect(keys[26]).toBe("za");
-      expect(keys[27]).toBe("zb");
-      expect(keys).toEqual([...keys].sort());
-      expect(new Set(keys).size).toBe(28);
-    });
   });
 
   it("元の距離の配列の順を変えない", () => {

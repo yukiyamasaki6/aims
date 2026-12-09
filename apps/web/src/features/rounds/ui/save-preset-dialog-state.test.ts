@@ -149,7 +149,7 @@ describe("finishPresetSave", () => {
     // Given
 
     // When
-    const state = finishPresetSave(current, "保存した名前", "saved");
+    const state = finishPresetSave(current, "保存した名前", "written");
 
     // Then
     expect(state).toEqual({ ...current, saving: false });

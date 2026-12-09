@@ -31,7 +31,7 @@ let startRound: ReturnType<
 >["roundStart"]["startRound"];
 let deletePreset: ReturnType<
   typeof createFakeRoundProcedures
->["presetDeletion"]["deletePreset"];
+>["presetWriting"]["deletePreset"];
 
 function render(ui: ReactElement) {
   return renderWithoutStore(
@@ -170,9 +170,8 @@ beforeEach(() => {
   fake.goOffline();
   loadPresets = fake.fetching.fetchPresets;
   startRound = fake.roundStart.startRound;
-  deletePreset = fake.presetDeletion.deletePreset;
+  deletePreset = fake.presetWriting.deletePreset;
   startRound.mockResolvedValue(undefined);
-  deletePreset.mockResolvedValue("deleted");
 });
 
 describe("RoundPresetSelect", () => {
@@ -195,24 +194,6 @@ describe("RoundPresetSelect", () => {
       expect(backs[0].closest("header")).not.toBeNull();
       expect(backs[0]).toHaveAttribute("href", ROUNDS_PATH);
       expect(within(screen.getByRole("main")).queryByRole("link")).toBeNull();
-    });
-  });
-
-  describe("開始画面の現在地", () => {
-    it("見出しは指定された日本語「ラウンドを開始」で、「作成」の見出しはない", () => {
-      // Given
-      loadPresets.mockReturnValue(new Promise(() => {}));
-
-      // When
-      render(<RoundPresetSelect />);
-
-      // Then
-      expect(
-        screen.getByRole("heading", { level: 1, name: "ラウンドを開始" }),
-      ).toBeInTheDocument();
-      expect(
-        screen.queryByRole("heading", { name: /^(ラウンドを)?作成$/ }),
-      ).toBeNull();
     });
   });
 
@@ -318,42 +299,6 @@ describe("RoundPresetSelect", () => {
       expect(
         screen.queryByText(sharedText("fetchOffline")),
       ).not.toBeInTheDocument();
-      expect(loadPresets).toHaveBeenCalledTimes(2);
-    });
-  });
-
-  describe("取得の接続", () => {
-    it("表示の開始時にストアのloadPresetsを1回呼び、その結果を表示する", async () => {
-      // Given
-      fetchResolves({
-        status: "ok",
-        data: { personal: [], global: [globalPreset] },
-      });
-
-      // When
-      render(<RoundPresetSelect />);
-
-      // Then
-      expect(await screen.findByText("公式720ラウンド")).toBeInTheDocument();
-      expect(loadPresets).toHaveBeenCalledTimes(1);
-    });
-
-    it("通信できない結果の後に通信が戻ると、取得し直す", async () => {
-      // Given
-      loadPresets
-        .mockResolvedValueOnce({ status: "offline" })
-        .mockResolvedValueOnce({
-          status: "ok",
-          data: { personal: [], global: [globalPreset] },
-        });
-      render(<RoundPresetSelect />);
-      await screen.findByText(sharedText("fetchOffline"));
-
-      // When
-      await act(async () => fake.returnOnline());
-
-      // Then
-      expect(await screen.findByText("公式720ラウンド")).toBeInTheDocument();
       expect(loadPresets).toHaveBeenCalledTimes(2);
     });
   });

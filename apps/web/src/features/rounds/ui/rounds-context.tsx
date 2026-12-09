@@ -5,8 +5,7 @@ import type { WhenOnline } from "@/shared/fetching/when-online";
 import type { HistoryLoading } from "../application/history-loading";
 import type { HistoryPagesMemory } from "../application/history-pages-memory";
 import type { HistoryViewMemory } from "../application/history-view-memory";
-import type { PresetDeletion } from "../application/preset-deletion";
-import type { PresetSaving } from "../application/preset-saving";
+import type { PresetWriting } from "../application/preset-writing";
 import type { RoundDeletion } from "../application/round-deletion";
 import type { RoundExport } from "../application/round-export";
 import type { RoundFetching } from "../application/round-fetching";
@@ -23,8 +22,7 @@ type RoundProcedures = {
   roundStart: RoundStart;
   roundExport: RoundExport;
   members: RoundMemberCommands;
-  presetSaving: PresetSaving;
-  presetDeletion: PresetDeletion;
+  presetWriting: PresetWriting;
   fetching: Pick<
     RoundFetching,
     "fetchPresets" | "savedPresets" | "savedTargetFaces"

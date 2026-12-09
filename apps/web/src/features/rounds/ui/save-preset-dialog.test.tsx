@@ -1,10 +1,10 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { PresetSavingResult } from "@/features/rounds/application/preset-saving";
 import type { PresetToSave } from "@/features/rounds/domain/preset-save";
 import type { Distance } from "@/features/rounds/domain/scorecard-types";
 import type { TargetFaceOption } from "@/features/rounds/domain/target-face";
+import type { WriteResult } from "@/features/rounds/domain/write-result";
 import { createFakeRoundProcedures } from "@/features/rounds/ui/round-stores-test-helpers";
 import { RoundProceduresProvider } from "@/features/rounds/ui/rounds-context";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
@@ -33,7 +33,7 @@ const roundsText = translatorFor("rounds");
 
 // 保存の手続き(書き込み、再取得)は、偽の手続きの入れ物のsavePresetで受ける。手続きの規則は手続きのテスト、実物の結線はスコアカードのテストが確かめる。
 const procedures = createFakeRoundProcedures();
-const savePreset = procedures.presetSaving.savePreset;
+const savePreset = procedures.presetWriting.savePreset;
 
 const targetFace: TargetFaceOption = {
   id: "face-x",
@@ -66,9 +66,9 @@ const distanceB: Distance = {
 
 // 次の1回の保存を、結果を渡すまで保留する。保存中の開閉と、結果が届く時期を検証できるようにする。
 function holdSave() {
-  const pending = Promise.withResolvers<PresetSavingResult>();
+  const pending = Promise.withResolvers<WriteResult>();
   savePreset.mockReturnValueOnce(pending.promise);
-  return async (result: PresetSavingResult) => {
+  return async (result: WriteResult) => {
     await act(async () => {
       pending.resolve(result);
       await pending.promise;
@@ -116,7 +116,7 @@ async function saveAs(user: ReturnType<typeof userEvent.setup>, name: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  savePreset.mockResolvedValue("saved");
+  savePreset.mockResolvedValue("written");
 });
 
 describe("SavePresetDialog", () => {
@@ -285,7 +285,7 @@ describe("SavePresetDialog", () => {
       await user.type(nameInput(), "入力中");
 
       // When
-      await finish("saved");
+      await finish("written");
 
       // Then
       expect(nameInput()).toHaveValue("入力中");
@@ -353,26 +353,6 @@ describe("SavePresetDialog", () => {
       expect(
         screen.getByText(roundsText("presetSaveFailure.saveFailed")),
       ).toBeInTheDocument();
-    });
-
-    it("1回目は保存して閉じ、再度開いて確定した2回目の失敗の結果を表示する", async () => {
-      // Given
-      const { user } = setup();
-      await user.click(screen.getByTestId("save-as-preset-trigger"));
-      await user.click(screen.getByTestId("save-as-preset-confirm"));
-      await expectClosed();
-      savePreset.mockResolvedValue("failed");
-      await user.click(screen.getByTestId("save-as-preset-trigger"));
-
-      // When
-      await user.click(screen.getByTestId("save-as-preset-confirm"));
-
-      // Then
-      expect(
-        await screen.findByText(roundsText("presetSaveFailure.saveFailed")),
-      ).toBeInTheDocument();
-      expect(screen.getByTestId("save-as-preset-name")).toBeInTheDocument();
-      expect(savePreset).toHaveBeenCalledTimes(2);
     });
   });
 

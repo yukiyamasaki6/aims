@@ -106,7 +106,7 @@ async function prepare(state = "成功", home = false) {
         data: { selfId: userId, teams: [] },
       }),
     },
-    snapshots: { load: () => null, save: vi.fn(), update: vi.fn() },
+    snapshots: { load: () => null, save: vi.fn() },
   });
   const procedures = createFakeRoundProcedures();
   procedures.historyLoading = createHistoryLoading({

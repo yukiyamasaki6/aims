@@ -121,15 +121,6 @@ function memorySnapshots(
     load: <T>(kind: ReferenceKind) =>
       (stores[kind].get(identity.userId)?.data ?? null) as T | null,
     save,
-    update: <T>(kind: ReferenceKind, change: (data: T) => T) => {
-      const current = stores[kind].get(identity.userId);
-      if (current) {
-        stores[kind].set(identity.userId, {
-          ...current,
-          data: change(current.data as T),
-        });
-      }
-    },
   };
   return { snapshots, saved, savedPresets, identity, save };
 }

@@ -41,8 +41,7 @@ flowchart LR
     deletion["削除(round-deletion)"]
     list["点数一覧の取得(history-loading)"]
     export["CSV出力(round-export)"]
-    presetSaving["プリセットの保存(preset-saving)"]
-    presetDeletion["プリセットの削除(preset-deletion)"]
+    presetWriting["プリセットの保存・削除(preset-writing)"]
   end
   hub["端末の記録(RoundRecordHub)"]
   fetching["サーバーからの取得(round-fetching)"]
@@ -64,7 +63,7 @@ flowchart LR
   leaving --> hub
   deletion --> hub
   export --> fetching
-  presetSaving --> fetching
+  presetWriting --> fetching
   sender --> hub
   sender --> refreshing
   refreshing --> hub

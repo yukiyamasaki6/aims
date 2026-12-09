@@ -141,11 +141,9 @@ export function createFakeRoundProcedures() {
         refresh: null,
       }),
     },
-    presetSaving: {
-      savePreset: vi.fn().mockResolvedValue("saved"),
-    },
-    presetDeletion: {
-      deletePreset: vi.fn().mockResolvedValue("deleted"),
+    presetWriting: {
+      savePreset: vi.fn().mockResolvedValue("written"),
+      deletePreset: vi.fn().mockResolvedValue("written"),
     },
     fetching: {
       // 既定は永遠に未解決の1個のPromiseを返す。呼び手の無い既定の関数がファイルごとの関数カバレッジ閾値(95%)を割るため、関数ではなく戻り値で指定する。

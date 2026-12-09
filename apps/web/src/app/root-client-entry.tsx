@@ -33,8 +33,7 @@ import { createHistoryLoading } from "@/features/rounds/application/history-load
 import { createHistoryPagesMemory } from "@/features/rounds/application/history-pages-memory";
 import { createOpSender } from "@/features/rounds/application/op-sender";
 import { createOperationSending } from "@/features/rounds/application/operation-sending";
-import { createPresetDeletion } from "@/features/rounds/application/preset-deletion";
-import { createPresetSaving } from "@/features/rounds/application/preset-saving";
+import { createPresetWriting } from "@/features/rounds/application/preset-writing";
 import { createRoundBaseRefreshing } from "@/features/rounds/application/round-base-refreshing";
 import { createRoundDeletion } from "@/features/rounds/application/round-deletion";
 import { createRoundEditing } from "@/features/rounds/application/round-editing";
@@ -144,7 +143,6 @@ function composeRecords(inputs: Inputs) {
     hub,
     ids,
     roundWindow,
-    snapshots,
     content,
     fetching,
     refreshing,
@@ -175,16 +173,10 @@ function composeMembers(
 function composeStores(inputs: Inputs, records: Records) {
   const { identityStore, connectivity, clock, database, pageNavigation } =
     inputs;
-  const { hub, ids, snapshots, fetching } = records;
-  const commands = createPresetCommands(database);
+  const { hub, ids, fetching } = records;
   const historyPagesMemory = createHistoryPagesMemory();
   const deletion = createRoundDeletion({ hub, ids });
   const leaving = createRoundLeaving({ hub, ids, pageNavigation, deletion });
-  const presetSaving = createPresetSaving({
-    commands,
-    fetching,
-    clock,
-  });
   return {
     procedures: {
       leaving,
@@ -197,10 +189,9 @@ function composeStores(inputs: Inputs, records: Records) {
       }),
       roundExport: createRoundExport({ fetching }),
       members: composeMembers(inputs, records, historyPagesMemory),
-      presetSaving,
-      presetDeletion: createPresetDeletion({
-        commands,
-        snapshots,
+      presetWriting: createPresetWriting({
+        commands: createPresetCommands(database),
+        fetching,
         clock,
       }),
       fetching,

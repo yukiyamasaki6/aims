@@ -164,7 +164,7 @@ function installExport() {
   const fetching = createRoundFetching({
     content: createContentFetcher({ sessionReader, connectivity, clock }),
     queries,
-    snapshots: { load: () => null, save: vi.fn(), update: vi.fn() },
+    snapshots: { load: () => null, save: vi.fn() },
   });
   procedures = {
     ...fakeProcedures,

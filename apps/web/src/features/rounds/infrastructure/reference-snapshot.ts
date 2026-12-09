@@ -10,8 +10,7 @@ import {
 
 // オフラインでも使えるよう、最後にオンラインで得た参照データ（的・プリセット）を
 // ユーザーごとに端末へ保存する。サインアウトでは消さず、別のユーザーはキーが違い読めない。
-// 取得の失敗・時間切れのときだけ使うスナップショットで、保存先が使えない・満杯の環境と、この実装以外が書いた壊れた値は想定外とする(そのとき投げる)。
-// `update`は渡された関数が投げたとき投げる。呼び手は純粋な`withoutPreset`だけで、投げない。
+// 取得が終わる前と、取得の失敗・時間切れのときに使うスナップショットで、保存先が使えない・満杯の環境と、この実装以外が書いた壊れた値は想定外とする(そのとき投げる)。
 const SHAPES = {
   presets: ROUND_PRESET_SELECT,
   "target-faces": TARGET_FACE_SELECT,
@@ -49,19 +48,6 @@ function loadReferenceSnapshot<T>(
   return read<T>(kind, userId)?.data ?? null;
 }
 
-// 保存済みがあるときだけ書き換える。
-function updateReferenceSnapshot<T>(
-  identityReader: IdentityReader,
-  kind: ReferenceKind,
-  update: (data: T) => T,
-): void {
-  const userId = identityReader.read();
-  if (!userId) return;
-  const current = read<T>(kind, userId);
-  if (!current) return;
-  write(kind, userId, update(current.data));
-}
-
 // 取得の手続きが使う、参照データの保存。読み込みは端末の識別情報の利用者で行う。
 export function createReferenceSnapshots(
   identityReader: IdentityReader,
@@ -71,8 +57,6 @@ export function createReferenceSnapshots(
       loadReferenceSnapshot<T>(identityReader, kind),
     save: <T>(kind: ReferenceKind, userId: string, data: T): void =>
       write(kind, userId, data),
-    update: <T>(kind: ReferenceKind, update: (data: T) => T): void =>
-      updateReferenceSnapshot(identityReader, kind, update),
   };
 }
 

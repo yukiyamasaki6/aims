@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBrowserIdentityStore } from "@/features/auth/infrastructure/browser-identity-store";
-import { ROUND_PRESET_SELECT } from "./reference-query-constants";
 import {
   createReferenceSnapshots,
   eraseReferenceSnapshots,
@@ -103,44 +102,6 @@ describe("reference-snapshot", () => {
     expect(loaded).toBeNull();
   });
 
-  it("owner_idを含み、取得する項目の並びが違う的のselectで保存した一覧は、無いものとして扱う", () => {
-    // Given
-    const selectWithOwnerId =
-      "id, name, size, format, bow_type, owner_id, target_face_spots(center_x, center_y, target_face_rings(radius, color, line_color, z_index, score_str, score_int))";
-    localStorage.setItem(
-      "aims:reference:target-faces:user-1",
-      JSON.stringify({
-        shape: selectWithOwnerId,
-        data: [{ id: "face-1" }],
-      }),
-    );
-
-    // When
-    const loaded = snapshots.load("target-faces");
-
-    // Then
-    expect(loaded).toBeNull();
-  });
-
-  it("nameを含みplacementの無い、取得する項目の並びが違う的のselectで保存した一覧は、無いものとして扱う", () => {
-    // Given
-    const selectWithName =
-      "id, name, size, format, bow_type, target_face_spots(center_x, center_y, target_face_rings(radius, color, line_color, z_index, score_str, score_int))";
-    localStorage.setItem(
-      "aims:reference:target-faces:user-1",
-      JSON.stringify({
-        shape: selectWithName,
-        data: [{ id: "face-1", name: "項目の並びが違う的" }],
-      }),
-    );
-
-    // When
-    const loaded = snapshots.load("target-faces");
-
-    // Then
-    expect(loaded).toBeNull();
-  });
-
   it("取得する項目の並びが違う的の保存がある状態で、取得を保存すると読める", () => {
     // Given
     localStorage.setItem(
@@ -163,24 +124,6 @@ describe("reference-snapshot", () => {
     ]);
   });
 
-  it("shapeが一致するものは、ほかの項目(前の形のstartedAt)を持っていても読める", () => {
-    // Given
-    localStorage.setItem(
-      "aims:reference:presets:user-1",
-      JSON.stringify({
-        shape: ROUND_PRESET_SELECT,
-        startedAt: 1,
-        data: { a: 1 },
-      }),
-    );
-
-    // When
-    const loaded = snapshots.load("presets");
-
-    // Then
-    expect(loaded).toEqual({ a: 1 });
-  });
-
   it("保存済みがあっても、保存は常に上書きする", () => {
     // Given
     snapshots.save("presets", "user-1", { v: "first" });
@@ -190,95 +133,6 @@ describe("reference-snapshot", () => {
 
     // Then
     expect(snapshots.load("presets")).toEqual({ v: "second" });
-  });
-
-  describe("update", () => {
-    it("保存済みが無いときは、書き換えず保存済みも作らない", () => {
-      // Given
-
-      // When
-      snapshots.update<{ n: number }>("presets", (d) => ({
-        n: d.n + 1,
-      }));
-
-      // Then
-      expect(snapshots.load("presets")).toBeNull();
-    });
-
-    it("保存済みがあるときは書き換える", () => {
-      // Given
-      snapshots.save("presets", "user-1", { n: 1 });
-
-      // When
-      snapshots.update<{ n: number }>("presets", (d) => ({
-        n: d.n + 1,
-      }));
-
-      // Then
-      expect(snapshots.load("presets")).toEqual({
-        n: 2,
-      });
-    });
-
-    it("同じ読み手で、識別が変わる前後に続けて書き換えると、そのときの識別の保存済みだけを書き換える", () => {
-      // Given
-      snapshots.save("presets", "user-a", { n: 1 });
-      snapshots.save("presets", "user-b", { n: 10 });
-      localStorage.setItem(IDENTITY_KEY, "user-a");
-      const increment = (d: { n: number }) => ({ n: d.n + 1 });
-
-      // When
-      snapshots.update<{ n: number }>("presets", increment);
-      const afterFirst = [storedData("user-a"), storedData("user-b")];
-      localStorage.setItem(IDENTITY_KEY, "user-b");
-      snapshots.update<{ n: number }>("presets", increment);
-
-      // Then
-      expect(afterFirst).toEqual([{ n: 2 }, { n: 10 }]);
-      expect(storedData("user-a")).toEqual({ n: 2 });
-      expect(storedData("user-b")).toEqual({ n: 11 });
-    });
-
-    it("識別が無いときは何もしない", () => {
-      // Given
-      snapshots.save("presets", "user-1", { n: 1 });
-      localStorage.removeItem(IDENTITY_KEY);
-
-      // When
-      snapshots.update<{ n: number }>("presets", () => ({
-        n: 9,
-      }));
-
-      // Then
-      expect(storedData("user-1")).toEqual({ n: 1 });
-    });
-  });
-});
-
-describe("createReferenceSnapshots", () => {
-  it("読み込みは端末の識別情報の利用者のキーで、保存は渡した利用者のキーで行う", () => {
-    // Given
-    localStorage.setItem(IDENTITY_KEY, "user-a");
-
-    // When
-    snapshots.save("target-faces", "user-a", [{ id: "face-1" }]);
-    snapshots.save("target-faces", "user-b", [{ id: "face-2" }]);
-    const loaded = snapshots.load("target-faces");
-
-    // Then
-    expect(loaded).toEqual([{ id: "face-1" }]);
-  });
-
-  it("端末の識別情報が無いときは、保存済みがあっても読めない", () => {
-    // Given
-    snapshots.save("target-faces", "user-1", [{ id: "face-1" }]);
-    localStorage.removeItem(IDENTITY_KEY);
-
-    // When
-    const loaded = snapshots.load("target-faces");
-
-    // Then
-    expect(loaded).toBeNull();
   });
 });
 

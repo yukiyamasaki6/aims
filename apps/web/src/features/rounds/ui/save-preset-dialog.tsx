@@ -34,17 +34,15 @@ export function SavePresetDialog({
   targetFaces: TargetFaceOption[];
 }) {
   const t = useTranslations("rounds");
-  const { presetSaving } = useRoundProcedures();
+  const { presetWriting } = useRoundProcedures();
   const [state, setState] = useState(CLOSED_PRESET_DIALOG);
 
   async function handleSave() {
-    const source = { format, bowType, distances };
-    const start = startPresetSave(state, source);
-    // 描画の後に届いた結果を失わないよう、状態は最新の値から作る。
-    setState((prev) => startPresetSave(prev, source).state);
+    const start = startPresetSave(state, { format, bowType, distances });
+    setState(start.state);
     if (start.type === "invalid") return;
 
-    const result = await presetSaving.savePreset(start.preset);
+    const result = await presetWriting.savePreset(start.preset);
     setState((prev) => finishPresetSave(prev, state.name, result));
   }
 
