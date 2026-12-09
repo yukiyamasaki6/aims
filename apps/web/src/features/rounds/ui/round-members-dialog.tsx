@@ -16,8 +16,7 @@ type RoundMembersProps = {
 };
 
 // 射手を登録の中身の高さは、見出し32pxと射手の4行(各40px)の合計にする。
-// 画面が低くダイアログの上限(85vh)に収まらないときは、上下の余白と枠線の34pxを引いた高さに縮め、ダイアログ全体でなく列の中でスクロールする。
-const REGISTER_CLASS = "flex h-48 max-h-[calc(85vh-34px)] flex-col gap-2";
+const REGISTER_CLASS = "flex h-48 flex-col gap-2";
 // ラウンド共有の中身の高さは、画面の高さの段階ごとの整数pxである。入らない分は、中でスクロールする。
 const SHARE_CLASS =
   "flex h-[202px] flex-col gap-2 [@media(min-height:400px)]:h-[300px] [@media(min-height:512px)]:h-[398px] [@media(min-height:640px)]:h-[496px]";

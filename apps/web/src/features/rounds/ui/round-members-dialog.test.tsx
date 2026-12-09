@@ -98,8 +98,13 @@ function renderDialog(procedures: Procedures, initial = owners) {
   };
 }
 
+// 「共有中」の列の行。
 const columnTags = () =>
-  within(screen.getByTestId("owner-column")).getAllByTestId("owner-tag");
+  within(
+    screen
+      .getByRole("heading", { name: t("membersColumn") })
+      .closest("section") as HTMLElement,
+  ).getAllByRole("listitem");
 const slotSelect = (n: number) =>
   screen.getByTestId(`shooter-slot-select-${n}`);
 const memberRows = () =>

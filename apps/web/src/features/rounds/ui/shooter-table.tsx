@@ -3,12 +3,7 @@ import { cn } from "@/lib/utils";
 import type { RoundOwner } from "../domain/scorecard-types";
 import { SHOOTER_NUMBERS } from "../domain/shooter-numbers";
 import { NullableSelect } from "./nullable-select";
-import {
-  CELL_BODY_CLASS,
-  CELL_CLASS,
-  COLUMN_CLASS,
-  HEADING_CLASS,
-} from "./tag-board-styles";
+import { COLUMN_CLASS, HEADING_CLASS, ROW_CLASS } from "./shooter-board-styles";
 import { useOwnerName } from "./use-owner-name";
 
 // 射手の表。行ごとの選択欄で、その番号の所有者を選ぶ。選んだ所有者の前の番号と、その番号の前の持ち主はサーバーが外す。「未登録」を選ぶと、その番号の持ち主から番号を外す。
@@ -50,15 +45,12 @@ export function ShooterTable({
               <tr key={number} data-testid={`shooter-slot-${number}`}>
                 <th
                   scope="row"
-                  className={cn(
-                    CELL_CLASS,
-                    "text-center text-muted-foreground text-sm tabular-nums",
-                  )}
+                  className="p-0 text-center font-normal text-muted-foreground text-sm tabular-nums"
                 >
                   {number}
                 </th>
-                <td className={CELL_CLASS}>
-                  <div className={CELL_BODY_CLASS}>
+                <td className="p-0">
+                  <div className={ROW_CLASS}>
                     <NullableSelect
                       label={t("shooterLabel", { number: String(number) })}
                       labelHidden
