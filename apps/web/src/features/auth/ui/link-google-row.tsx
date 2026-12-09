@@ -25,8 +25,7 @@ export function LinkGoogleRow({
   linkGoogle: LinkGoogle;
   takeReturn: () => GoogleReturn | null;
 }) {
-  const { state, view } = useScreenView(
-    linkGoogleReducer,
+  const { state, view } = useScreenView(linkGoogleReducer, () =>
     initialLinkGoogleFlow(linkGoogle.stored()),
   );
   const t = useTranslations("auth");
