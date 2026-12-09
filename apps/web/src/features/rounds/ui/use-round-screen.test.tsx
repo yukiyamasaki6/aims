@@ -154,6 +154,10 @@ describe("所有者の番号を外した書き戻しの後の、表示中のラ�
       status: "ok",
       data: { base: baseBeforeWriteback(), userId: "user-1" },
     });
+    tab.fetching.fetchTargetFaces.mockResolvedValue({
+      status: "ok",
+      data: seedTargetFaces(),
+    });
     const screen = renderHook(() => useRoundScreen(ID), {
       wrapper: ({ children }: { children: ReactNode }) => (
         <RoundWindowProvider roundWindow={tab.roundWindow}>

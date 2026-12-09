@@ -1,7 +1,6 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, it, vi } from "vitest";
-import { FETCH_TIMEOUT_MS } from "@/shared/fetching/time-limit";
 import {
   roundBase,
   roundCreated,
@@ -568,36 +567,6 @@ describe("watch / view: 開く時点で記録のベースがnull(見つからな
 });
 
 describe("watch / view: 記録の読み込みの待ち", () => {
-  it("読み込みが10秒終わらなければ、切断ならoffline、そうでなければerrorを出し、その後に読み込みが完了すれば準備完了へ進む", async () => {
-    // Given
-    const tab = createTestRounds({ savedFaces: FACES, start: false });
-    const online = createTestRounds({ savedFaces: FACES, start: false });
-    const loading =
-      Promise.withResolvers<Awaited<ReturnType<typeof tab.opLog.loadAll>>>();
-    vi.spyOn(tab.opLog, "loadAll").mockReturnValue(loading.promise);
-    vi.spyOn(online.opLog, "loadAll").mockReturnValue(new Promise(() => {}));
-    tab.hub.start("user-1");
-    online.hub.start("user-1");
-    tab.fetching.fetchRoundDetail.mockReturnValue(new Promise(() => {}));
-    tab.connectivity.goOffline();
-    tab.roundWindow.watch(ROUND, () => {});
-    online.roundWindow.watch(ROUND, () => {});
-
-    // When
-    await tab.clock.advanceAsync(FETCH_TIMEOUT_MS);
-    await online.clock.advanceAsync(FETCH_TIMEOUT_MS);
-    const offline = tab.roundWindow.view(ROUND);
-    const error = online.roundWindow.view(ROUND);
-    tab.fetching.fetchRoundDetail.mockResolvedValue(fetchedBase());
-    loading.resolve(new Map());
-    await flush();
-
-    // Then
-    expect(offline).toEqual({ status: "offline" });
-    expect(error).toEqual({ status: "error" });
-    expect(tab.roundWindow.view(ROUND).status).toBe("ok");
-  });
-
   it("読み込みの完了までの記録の通知では、導き直さない(読み込み中のまま取得を始めない)", async () => {
     // Given
     const tab = createTestRounds({ savedFaces: FACES, start: false });
@@ -731,39 +700,6 @@ describe("watch / view: 的", () => {
     expect(tab.roundWindow.view(ROUND)).toMatchObject({
       status: "ok",
       data: { targetFaces: bigger },
-    });
-  });
-});
-
-describe("watch / view: 取得が拒否されたとき", () => {
-  it("ラウンドの取得の反映が拒否されたら、起点が無ければerrorを出す", async () => {
-    // Given
-    const tab = await detailTab();
-    tab.fetching.fetchRoundDetail.mockRejectedValue(new Error("idb"));
-
-    // When
-    tab.watch();
-    await flush();
-
-    // Then
-    expect(tab.roundWindow.view(ROUND)).toEqual({
-      status: "error",
-    });
-  });
-
-  it("的の取得が拒否されたら、的が無ければerrorを出す", async () => {
-    // Given
-    const tab = await detailTab({ savedFaces: null });
-    await storeBase(tab);
-    tab.fetching.fetchTargetFaces.mockRejectedValue(new Error("boom"));
-
-    // When
-    tab.watch();
-    await flush();
-
-    // Then
-    expect(tab.roundWindow.view(ROUND)).toEqual({
-      status: "error",
     });
   });
 });

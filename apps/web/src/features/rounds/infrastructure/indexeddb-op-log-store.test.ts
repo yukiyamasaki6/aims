@@ -579,5 +579,24 @@ describe("op log store", () => {
       expect(seq).toBeGreaterThan(0);
       expect(reloaded.entries.map((e) => nameOf(e))).toEqual(["a"]);
     });
+
+    it("新しい版の接続が保存形式を上げようとすると、接続を閉じて知らせ、新しい版の更新が終わる", async () => {
+      // Given
+      const store = createIndexedDbOpLogStore();
+      const closed = vi.fn();
+      store.onVersionChange(closed);
+      await store.append(entry("a"));
+
+      // When
+      // 今の版より十分大きい版で開く。
+      const next = await openDB("aims-sync", 1000);
+      const version = next.version;
+      next.close();
+
+      // Then
+      expect(closed).toHaveBeenCalledOnce();
+      expect(version).toBe(1000);
+      await expect(store.loadAll("user-1")).rejects.toThrow();
+    });
   });
 });

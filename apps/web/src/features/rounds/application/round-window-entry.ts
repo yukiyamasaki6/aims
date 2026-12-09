@@ -1,11 +1,5 @@
-import type { Clock } from "@/lib/clock/contract/clock";
 import type { Connectivity } from "@/lib/connectivity/contract/connectivity";
-import { commFailure, type FetchResult } from "@/shared/fetching/fetch-result";
-import {
-  FETCH_TIMEOUT_MS,
-  TIMED_OUT,
-  withinTime,
-} from "@/shared/fetching/time-limit";
+import type { FetchResult } from "@/shared/fetching/fetch-result";
 import { whenOnline } from "@/shared/fetching/when-online";
 import type { DetailResult, DetailView } from "../domain/fetch-status";
 import type { AppliedOperation } from "../domain/round-op-apply";
@@ -42,7 +36,6 @@ export type RoundEntryDeps = {
   fetching: Pick<RoundFetching, "savedTargetFaces" | "fetchTargetFaces">;
   refresh: Pick<RoundBaseRefreshing, "refreshRound">;
   editing: RoundEditing;
-  clock: Clock;
   connectivity: Connectivity;
 };
 
@@ -56,10 +49,6 @@ export type RoundEntry = {
 };
 
 export const LOADING: DetailView<RoundScreen> = { status: "loading" };
-
-function failed(): FetchResult<never> {
-  return { status: "error" };
-}
 
 type Derivation = {
   base: unknown;
@@ -75,14 +64,12 @@ export function createRoundEntry(
   roundId: string,
   deps: RoundEntryDeps,
 ): RoundEntry {
-  const { hub, fetching, refresh, editing, clock, connectivity } = deps;
+  const { hub, fetching, refresh, editing, connectivity } = deps;
   let notify: () => void = () => {};
   let stopped = false;
   let view: DetailView<RoundScreen> = LOADING;
   // 記録の読み込み。
   let loaded = false;
-  let loadFailure: FetchResult<never> | null = null;
-  let loadAttempt = 0;
   let deletedAtStart = false;
   // ラウンドの取得。`fetched`は取得を始めたか(購読の開始、確定、retryで偽に戻す)。
   let fetched = false;
@@ -125,7 +112,7 @@ export function createRoundEntry(
       roundFetch = result;
       evaluate();
     };
-    refresh.refreshRound(roundId).then(settle, () => settle(failed()));
+    void refresh.refreshRound(roundId).then(settle);
   }
 
   function startFaces() {
@@ -138,7 +125,7 @@ export function createRoundEntry(
       facesFetch = result;
       evaluate();
     };
-    fetching.fetchTargetFaces().then(settle, () => settle(failed()));
+    void fetching.fetchTargetFaces().then(settle);
   }
 
   // 画面用の操作が変わったときだけ、重ね合わせを作り直す。
@@ -215,11 +202,7 @@ export function createRoundEntry(
 
   function evaluate() {
     if (stopped) return;
-    if (!loaded) {
-      setView(loadFailure ?? LOADING);
-      syncOnlineWatch();
-      return;
-    }
+    if (!loaded) return;
     const record = hub.record(roundId);
     // 取得の規則は1つ。最初の判定で削除の操作がなく、取得を始めておらず、サーバーに無いのでなければ、取得を1回始める。
     // ベースがnull(見つからないと分かった)でも取り直す(後から読めるようになるため)。
@@ -237,24 +220,9 @@ export function createRoundEntry(
     syncOnlineWatch();
   }
 
-  function waitLoaded() {
-    loadAttempt += 1;
-    const attempt = loadAttempt;
-    const ready = hub.ready();
-    void ready.then(() => onLoaded());
-    void withinTime(clock, ready, FETCH_TIMEOUT_MS).then((raced) => {
-      if (raced !== TIMED_OUT || loaded || stopped || attempt !== loadAttempt) {
-        return;
-      }
-      loadFailure = commFailure(connectivity.isOffline());
-      evaluate();
-    });
-  }
-
   function onLoaded() {
-    if (loaded || stopped) return;
+    if (stopped) return;
     loaded = true;
-    loadFailure = null;
     // 削除の操作の判定は、この最初の1回だけに使う。
     deletedAtStart = hasRoundDeletion(
       operationsOf(hub.record(roundId)).map((entry) => entry.operation),
@@ -268,10 +236,6 @@ export function createRoundEntry(
     facesRequested = false;
     roundFetch = null;
     facesFetch = null;
-    if (!loaded) {
-      loadFailure = null;
-      waitLoaded();
-    }
     evaluate();
   }
 
@@ -296,7 +260,8 @@ export function createRoundEntry(
         // 記録の読み込みが終わるまでは、通知で導き直さない(読み込みの途中の記録で判定しないため)。
         if (change.roundId === roundId && loaded) evaluate();
       });
-      waitLoaded();
+      // 記録の読み込みは待ち続ける(古い版のタブが保存の形の更新を塞いでも、そのタブが接続を閉じて読み込み直す)。
+      void hub.ready().then(onLoaded);
     },
     stop() {
       stopped = true;

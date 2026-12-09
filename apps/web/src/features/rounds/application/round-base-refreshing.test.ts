@@ -145,19 +145,6 @@ describe("refreshAll", () => {
     expect([...(await tab.hub.readStored()).keys()]).toEqual(["owned"]);
   });
 
-  it("端末の保存を読めないときは、取得全体が失敗扱いで何も取得せず、拒否しない", async () => {
-    // Given
-    const tab = await setup();
-    vi.spyOn(tab.hub, "readStored").mockRejectedValue(new Error("idb"));
-
-    // When
-    const refreshing = tab.refresh.refreshAll();
-
-    // Then
-    await expect(refreshing).resolves.toBeUndefined();
-    expect(tab.fetching.fetchRoundDetails).not.toHaveBeenCalled();
-  });
-
   it("取得が返さなかった保持のラウンドは、保存を消し、記録を削除済みにする", async () => {
     // Given
     const tab = await setup();
@@ -258,20 +245,6 @@ describe("refreshAll", () => {
     tab.fetching.fetchRoundDetails.mockResolvedValue({
       status: "error",
     } satisfies FetchResult<FetchedRoundDetails>);
-
-    // When
-    const refreshing = tab.refresh.refreshAll();
-
-    // Then
-    await expect(refreshing).resolves.toBeUndefined();
-    expect(tab.hub.record("kept").base).toEqual(detail("completed").base);
-  });
-
-  it("取得が例外を投げても、拒否せず、何も変えない", async () => {
-    // Given
-    const tab = await setup();
-    await storeBase(tab, "kept");
-    tab.fetching.fetchRoundDetails.mockRejectedValue(new Error("boom"));
 
     // When
     const refreshing = tab.refresh.refreshAll();

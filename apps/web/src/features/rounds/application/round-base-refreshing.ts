@@ -62,18 +62,14 @@ export function createRoundBaseRefreshing(deps: {
   const { hub, fetching } = deps;
 
   // 入力中のラウンドと、端末が保持するラウンドを、まとめて取得して端末の記録へ反映する。
-  // 取得や反映に失敗しても何もしない(次の契機で取り直す)。
+  // 取得の失敗(値で返る)では何もしない(次の契機で取り直す)。端末の保存の失敗は想定しない。
   async function refreshAll(): Promise<void> {
-    try {
-      const stored = await hub.readStored();
-      const retained = retainedRoundIds(stored);
-      const covered = confirmedBeforeFetch(hub, stored);
-      const fetched = await fetching.fetchRoundDetails(retained);
-      if (fetched.status === "ok") {
-        await commitRoundDetails(hub, fetched.data, retained, covered);
-      }
-    } catch {
-      // 失敗は何もしない。
+    const stored = await hub.readStored();
+    const retained = retainedRoundIds(stored);
+    const covered = confirmedBeforeFetch(hub, stored);
+    const fetched = await fetching.fetchRoundDetails(retained);
+    if (fetched.status === "ok") {
+      await commitRoundDetails(hub, fetched.data, retained, covered);
     }
   }
 

@@ -75,7 +75,6 @@ export function createTestRounds(
     fetching: fetching as unknown as RoundFetching,
     refresh: refreshing,
     editing,
-    clock,
     connectivity,
   });
   const list = createHistoryLoading({

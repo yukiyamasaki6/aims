@@ -130,7 +130,6 @@ function composeRecords(inputs: Inputs) {
     fetching,
     refresh: refreshing,
     editing,
-    clock,
     connectivity,
   });
   return {
@@ -217,12 +216,14 @@ function composeSync(inputs: Inputs, records: Records) {
 }
 
 // オフラインとアプリの更新(Service Workerの登録と、アプリの中のリンクの移動での更新の確認と切り替え)。
+// 新しい版が端末の保存の形を上げようとして、このタブが保存の接続を閉じたら、新しい版で読み込み直す。
 function composeOffline(inputs: Inputs, records: Records) {
   const swUpdate = createUpdateActivation({
     host: createBrowserServiceWorker(SW_PATH),
     persistence: records.hub,
     navigation: inputs.pageNavigation,
   });
+  records.store.onVersionChange(swUpdate.reloadToLatest);
   return { swUpdate };
 }
 

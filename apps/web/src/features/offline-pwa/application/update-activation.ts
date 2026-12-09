@@ -28,6 +28,9 @@ export type UpdateActivation = {
   start(): void;
   // アプリの中のリンクで、その経路へ移る。読み込みの後に新しい版へ替わっていれば、保存を待ってからページ全体を読み込む。替わっていなければ、更新を確かめ、ページを読み込み直さずに移る。
   follow(path: string): void;
+  // 新しい版で今のページを読み込み直す(新しい版が端末の保存の形を上げようとしたとき)。
+  // 制御するService Workerが替わっていれば、保存を待ってから直ちに読み込み直す。まだなら更新を確かめ、次に替わったときに読み込み直す。
+  reloadToLatest(): void;
 };
 
 // アプリの中のリンクの移動を受け持ち、開いたままの画面を新しい版へ移す。
@@ -43,10 +46,20 @@ export function createUpdateActivation({
 }: {
   host: SwHost;
   persistence: PersistenceWait;
-  navigation: Pick<PageNavigation, "go" | "load">;
+  navigation: Pick<PageNavigation, "go" | "load" | "reload">;
 }): UpdateActivation {
   let registration: SwRegistration | undefined;
   let replaced = false;
+  let reloadRequested = false;
+
+  function reload() {
+    void persistence.whenPersisted().then(() => navigation.reload());
+  }
+
+  // 新しい版があるかを確かめる。確認の失敗(オフラインなど)は無視する。
+  function checkUpdate() {
+    registration?.update().catch(() => {});
+  }
 
   return {
     start() {
@@ -58,6 +71,8 @@ export function createUpdateActivation({
           host.onControllerChange(() => {
             if (controlled) replaced = true;
             controlled = true;
+            // 読み込み直しを頼まれた後の制御の開始は、最初の1回でも新しい版である(登録が最新のスクリプトを取得する)。
+            if (reloadRequested) reload();
           });
         })
         .catch(() => {});
@@ -67,9 +82,16 @@ export function createUpdateActivation({
         void persistence.whenPersisted().then(() => navigation.load(path));
         return;
       }
-      // 確認の失敗(オフラインなど)は無視する。
-      registration?.update().catch(() => {});
+      checkUpdate();
       navigation.go(path);
+    },
+    reloadToLatest() {
+      if (replaced) {
+        reload();
+        return;
+      }
+      reloadRequested = true;
+      checkUpdate();
     },
   };
 }

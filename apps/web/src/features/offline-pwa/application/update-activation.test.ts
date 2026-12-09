@@ -22,7 +22,7 @@ function setup(options: { controlled?: boolean } = {}) {
       controllerListeners.push(listener);
     },
   } satisfies SwHost;
-  const { pageNavigation, go, load } = createFakePageNavigation();
+  const { pageNavigation, go, load, reload } = createFakePageNavigation();
   const persisted = Promise.withResolvers<void>();
   const persistence = {
     whenPersisted: vi.fn<() => Promise<void>>(() => persisted.promise),
@@ -40,6 +40,7 @@ function setup(options: { controlled?: boolean } = {}) {
     persisted,
     go,
     load,
+    reload,
     emitControllerChange: () => {
       for (const listener of controllerListeners) listener();
     },
@@ -147,6 +148,58 @@ describe("createUpdateActivation", () => {
       // Then
       expect(reasons).toEqual([]);
       expect(env.go).toHaveBeenCalledExactlyOnceWith(PATH);
+    });
+  });
+
+  describe("reloadToLatest", () => {
+    it("制御するService Workerが替わっていれば、保存の完了を待ってから、今のページを読み込み直す", async () => {
+      // Given
+      const env = await started();
+      env.emitControllerChange();
+
+      // When
+      env.activation.reloadToLatest();
+      await Promise.resolve();
+      const reloadedBeforePersisted = env.reload.mock.calls.length;
+      env.persisted.resolve();
+      await vi.waitFor(() => expect(env.reload).toHaveBeenCalled());
+
+      // Then
+      expect(reloadedBeforePersisted).toBe(0);
+      expect(env.reload).toHaveBeenCalledOnce();
+      expect(env.registration.update).not.toHaveBeenCalled();
+    });
+
+    it("替わっていなければ、更新を確かめ、次に替わったときに、保存の完了を待ってから読み込み直す", async () => {
+      // Given
+      const env = await started();
+      env.persisted.resolve();
+
+      // When
+      env.activation.reloadToLatest();
+      await Promise.resolve();
+      const reloadedBeforeChange = env.reload.mock.calls.length;
+      env.emitControllerChange();
+      await vi.waitFor(() => expect(env.reload).toHaveBeenCalled());
+
+      // Then
+      expect(env.registration.update).toHaveBeenCalledOnce();
+      expect(reloadedBeforeChange).toBe(0);
+      expect(env.reload).toHaveBeenCalledOnce();
+    });
+
+    it("読み込みの時点で制御されていなかった文書は、頼まれた後の最初の制御の開始で読み込み直す", async () => {
+      // Given
+      const env = await started({ controlled: false });
+      env.persisted.resolve();
+
+      // When
+      env.activation.reloadToLatest();
+      env.emitControllerChange();
+      await vi.waitFor(() => expect(env.reload).toHaveBeenCalled());
+
+      // Then
+      expect(env.reload).toHaveBeenCalledOnce();
     });
   });
 

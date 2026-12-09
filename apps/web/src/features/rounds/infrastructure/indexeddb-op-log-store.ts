@@ -43,9 +43,17 @@ type OpLogTx<Mode extends IDBTransactionMode> = IDBPTransaction<
   Mode
 >;
 
-// versionの更新が古い版の接続で塞がれているとき、開く処理は塞ぎが解けるまで終わらない。
-function openOpLogDb(): Promise<IDBPDatabase<OpLogDb>> {
-  return openDB<OpLogDb>(DB_NAME, DB_VERSION, {
+// 端末の操作の列の保存。別のタブ(新しい版)が保存の形を上げようとすると、接続を閉じて`onVersionChange`の購読者へ知らせる。
+export type IndexedDbOpLogStore = OpLogStore & {
+  // 接続を閉じたことの通知。以後の読み書きは失敗する。購読者は1つで、文書の間、解除しない。
+  onVersionChange(listener: () => void): void;
+};
+
+// versionの更新が古い版の接続で塞がれているとき、開く処理は塞ぎが解けるまで終わらない。古い版は、塞いだと知るとすぐ接続を閉じる。
+async function openOpLogDb(
+  onClosed: () => void,
+): Promise<IDBPDatabase<OpLogDb>> {
+  const db = await openDB<OpLogDb>(DB_NAME, DB_VERSION, {
     upgrade(database) {
       for (const name of Array.from(database.objectStoreNames)) {
         database.deleteObjectStore(name);
@@ -60,7 +68,12 @@ function openOpLogDb(): Promise<IDBPDatabase<OpLogDb>> {
         keyPath: ["userId", "roundId"],
       });
     },
+    blocking() {
+      db.close();
+      onClosed();
+    },
   });
+  return db;
 }
 
 // 1つのトランザクションで、書き込みの途中で失敗したときは全て取り消す。
@@ -86,16 +99,20 @@ async function inTransaction<T>(
 }
 
 // IndexedDBは、範囲の重なる読み書きのトランザクションを作った順に実行する。作る順は呼んだ順(同じ接続を待つ順)のため、追記は呼んだ順に採番される。
-export function createIndexedDbOpLogStore(): OpLogStore {
+export function createIndexedDbOpLogStore(): IndexedDbOpLogStore {
   let opened: Promise<IDBPDatabase<OpLogDb>> | undefined;
+  let onVersionChange = () => {};
   const database = () => {
-    opened ??= openOpLogDb();
+    opened ??= openOpLogDb(() => onVersionChange());
     return opened;
   };
   const write = <T>(run: (tx: OpLogTx<"readwrite">) => Promise<T>) =>
     inTransaction(database(), run);
 
   return {
+    onVersionChange(listener) {
+      onVersionChange = listener;
+    },
     append(entry, base) {
       return write(async (tx) => {
         // `seq`はautoIncrementが保存時に付けるため、保存する値の型に合わせて断言する。
