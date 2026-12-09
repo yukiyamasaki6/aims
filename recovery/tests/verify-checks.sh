@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 確認のスクリプト(recovery/scripts/check-recovery.sh、check-writeback.sql)を、ローカルのSupabaseで検証する。
 # 各項目の合格、不合格、判定できないの場合と終了コード、データを変えないこと、公開キーをapikeyだけで送ること、
-# 書き戻しの確かめが成り立たないときに確定しないことを確かめる。
+# 秘密の値と利用者・記録のIDを出さないこと、秘密の鍵を使わないこと、SQLが読み取り専用であること、TLSの検証を外さないこと、
+# 時間切れで打ち切ること、書き戻しの確かめが成り立たないときに確定しないことを確かめる。
 # HTTPの応答は、復旧の検証のスタブ(recovery/tests/http-stub.py)で作る。ローカルのSupabaseのData APIは、稼働している入口として使う。
 # 本番・外部サービスは使わない。始めと終わりにローカルのDBを作り直す(supabase db reset)ため、他の作業と共有している環境では実行しない
 # (CIのDB Testで確かめる)。CIでは、DBテストのジョブ(.github/workflows/ci.ymlのDB Test)で、verify-restore.shの前に実行する。
@@ -30,6 +31,7 @@ absent_id=c0000000-0000-4000-8000-0000000000ff
 identity_id=c0000000-0000-4000-8000-0000000000fe
 team_id=c0000000-0000-4000-8000-0000000000f1
 fake_publishable_key=sb_publishable_verify_checks_fake_key
+dummy_password="verify-dummy-password-$$"
 
 check() { # check <名前> <期待> <実際>
   if [[ $2 == "$3" ]]; then
@@ -81,7 +83,8 @@ SQL
 # HTTPのスタブ。応答の種類を、そのまま経路の先頭(ホストの代わり)にする(例: http://127.0.0.1:<port>/stop/rest/v1/rounds)。
 stub_port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')
 mkdir "$work/scene"
-jq -n '[$ARGS.positional[] | {key: ., value: .}] | from_entries' --args stop keyrejected authmessage running runningextra ok \
+jq -n '[$ARGS.positional[] | {key: ., value: .}] | from_entries' \
+  --args stop stopcode stop404 slow echo keyrejected authmessage running runningextra ok \
   >"$work/scene/http.json"
 : >"$work/http.log"
 python3 recovery/tests/http-stub.py "$stub_port" "$work/scene" "$work/http.log" &
@@ -94,12 +97,14 @@ stub() { echo "http://127.0.0.1:$stub_port/$1"; }
 unused_port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')
 unreachable_db=postgresql://postgres:postgres@127.0.0.1:$unused_port/postgres
 
-# run_check <名前> <期待する終了コード> <コマンド...>: 出力は $output。
+# run_check <名前> <期待する終了コード> <コマンド...>: 出力は $output。全ての出力を、後で秘密の値の検査に使う。
 output=""
+: >"$work/all-output.txt"
 run_check() {
   local name=$1 expected=$2 status=0
   shift 2
   output=$("$@" 2>&1) || status=$?
+  printf '%s\n' "$output" >>"$work/all-output.txt"
   check "$name: 終了コード" "$expected" "$status"
 }
 
@@ -118,6 +123,11 @@ SUPABASE_URL=$(stub stop) TARGET_URL=$unreachable_db run_check "停止(停止の
 check_no_pass "停止(停止の応答でも、DBへ接続できない)"
 check "停止(DBへ接続できない): 表とRPCの行が判定できないで、理由がDBの接続を示す" 2 \
   "$(grep -cE $'^判定できない\tData API (表\\(rounds\\)の読み取り|RPC\\(owned_round_ids\\))\t.*DBに接続できない' <<<"$output" || true)"
+# 停止の応答は、HTTPの状態とcodeの両方で見分ける。
+SUPABASE_URL=$(stub stopcode) run_check "停止(503で、codeが別)" 1 "$check_script" stopped
+check_no_pass "停止(503で、codeが別)"
+SUPABASE_URL=$(stub stop404) run_check "停止(codeがPGRST002で、HTTPの状態が404)" 1 "$check_script" stopped
+check_no_pass "停止(codeがPGRST002で、HTTPの状態が404)"
 SUPABASE_URL=$(stub ok) run_check "停止(稼働の2xx)" 1 "$check_script" stopped
 check_contains "停止(稼働の2xx): 不合格" "不合格 2、" "$output"
 SUPABASE_URL=$api_url run_check "停止(ローカルのData API。有効)" 1 "$check_script" stopped
@@ -127,6 +137,12 @@ check_no_pass "停止(公開キーの拒否)"
 check_contains "停止(公開キーの拒否): 画面の確かめを示す" "公開キーが拒否されています" "$output"
 SUPABASE_URL=http://127.0.0.1:$unused_port run_check "停止(接続の失敗)" 1 "$check_script" stopped
 check_contains "停止(接続の失敗): 全て判定できない" "合格 0、不合格 0、判定できない 2" "$output"
+SUPABASE_URL=https://127.0.0.1:$stub_port/stop run_check "停止(TLSの失敗)" 1 "$check_script" stopped
+check_contains "停止(TLSの失敗): 全て判定できない" "合格 0、不合格 0、判定できない 2" "$output"
+# 表の読み取りの応答は16秒後で、15秒の待ち時間を超える。
+SUPABASE_URL=$(stub slow) run_check "停止(表の読み取りが時間切れ)" 1 timeout 60 "$check_script" stopped
+check_contains "停止(表の読み取りが時間切れ): 表の読み取りは判定できない" $'判定できない\tData API 表(rounds)の読み取り\t要求が届きませんでした' "$output"
+SUPABASE_URL=$(stub echo) run_check "停止(本文に公開キーを埋め込むエラー)" 1 "$check_script" stopped
 
 # ---- 認証の入口 ----
 auth_row() { grep $'\t認証の入口' <<<"$output" | cut -f1; }
@@ -219,6 +235,8 @@ psql_run -q -c "delete from auth.identities where id = '$identity_id'" >/dev/nul
 SUPABASE_URL=$api_url run_check "再開の前(削除の記録が空)" 0 "${pre_resume[@]}" --new "$work/deletions-none.txt" --endpoint "$endpoint"
 SUPABASE_URL=$api_url TARGET_URL=$unreachable_db run_check "再開の前(DBへ接続できない)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --endpoint "$endpoint"
 check_contains "再開の前(DBへ接続できない): 削除の記録の利用者は判定できない" "判定できない" "$(deletions_row)"
+SUPABASE_URL=$api_url TARGET_URL=postgresql://postgres:$dummy_password@127.0.0.1:$unused_port/postgres \
+  run_check "再開の前(接続文字列にパスワードがあり、DBへ接続できない)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --endpoint "$endpoint"
 # 送り先と鍵。
 SUPABASE_URL=$api_url run_check "再開の前(送り先が違う)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --endpoint https://other.verify-checks.example.test
 check_contains "再開の前(送り先が違う): 不合格" "不合格	削除の記録の送り先" "$output"
@@ -249,6 +267,24 @@ psql_run -q -c "select vault.update_secret(id, '$vault_key_value') from vault.se
 
 # ---- データを変えないこと ----
 check "データを変えない(全ての表の指紋)" "$before" "$(all_rows)"
+
+# ---- 秘密の値を出さないこと、秘密の鍵を使わないこと ----
+secret_leaks=""
+for secret in "$anon_key" "$fake_publishable_key" "$database_url" "$vault_key_value" "$dummy_password" "$owner_id" "$other_id" "$round_id"; do
+  if grep -qF -- "$secret" "$work/all-output.txt"; then secret_leaks+=" [${secret:0:12}...]"; fi
+done
+check "出力に秘密の値と、利用者と記録のIDが無い" "" "$secret_leaks"
+check "service_roleの鍵を使わない(注釈の外に名前が無い)" 0 \
+  "$(cat recovery/scripts/check-recovery.sh recovery/scripts/check-*.sql | grep -vE '^\s*(#|--)' | grep -cE 'SERVICE_ROLE|service_role|sb_secret' || true)"
+
+# ---- 確認のスクリプトは、読み取り専用で、書き込まず、TLSの検証を外さない ----
+# 取り消される書き込みと、TLSの検証を外すことは、挙動(全ての表の指紋、TLSの失敗)に現れないため、ソースで確かめる。
+for sql_file in recovery/scripts/check-deletions.sql recovery/scripts/check-pre-resume.sql; do
+  check "$sql_file: 最初の文が、読み取り専用のトランザクションの開始である" 'begin transaction read only;' \
+    "$(grep -v '^\s*--' "$sql_file" | grep -v '^\s*$' | grep -v '^\\' | head -n 1)"
+  check "$sql_file: ROLLBACKで終わる" rollback "$(grep -v '^\s*--' "$sql_file" | grep -v '^\s*$' | tail -n 1 | tr -d ';' | tr 'A-Z' 'a-z')"
+done
+check "check-recovery.shは、TLSの検証を外さない(curlに-k、--insecureが無い)" 0 "$(grep -cE '(^|[ "(])-[A-Za-z]*k[A-Za-z]*([ "]|$)|--insecure' recovery/scripts/check-recovery.sh || true)"
 
 # ---- 再開の前の確認: 読めない利用者が居ない場合と、記録が無い場合 ----
 psql_run -q -c "insert into public.team_members (team_id, user_id, role) values ('$team_id', '$other_id', 'member')" >/dev/null
