@@ -69,7 +69,12 @@ describe("createSupabaseAccountDeletion", () => {
       "delete_account_forbidden",
       403,
     ],
-    ["他のコードの拒否(P0001)", "P0001", "拒否", 400],
+    [
+      "内部の失敗(PT500、account_deletion_log_failed)",
+      "PT500",
+      "account_deletion_log_failed",
+      500,
+    ],
     [
       "同じコードの所有者の検査(23514、round_owner_required)",
       "23514",

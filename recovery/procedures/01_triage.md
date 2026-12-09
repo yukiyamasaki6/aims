@@ -95,7 +95,7 @@ DBの異常と、正当な変更、権限、端末の未送信の操作を区別
 
 2. **画面: 報告者の端末の未送信の操作を確かめる**
    - 注意: 端末のサイトのデータを消させない。調べるために操作を送り直させない。
-   - 内容: AIMSは楽観的UIとIndexedDBの操作の列を使い、端末に出た値がDBに確定していないことがある。報告者の端末で、開発者ツールのNetworkとConsole、ApplicationのIndexedDB(`aims-sync`の`ops`と`bases`)を必要な範囲だけ見る。未送信、再試行中、確定済みでベースに未反映の操作を区別し、応答の`applied`、`reason`、`rejected_fields`(ある場合)を見る。`PT403`と`PT422`は拒否、`DISABLED`や`UNFIT`などは仕様で効かない場合がある。同期の仕様は[`docs/features/rounds/sync/design.md`](../../docs/features/rounds/sync/design.md)。
+   - 内容: AIMSは楽観的UIとIndexedDBの操作の列を使い、端末に出た値がDBに確定していないことがある。報告者の端末で、開発者ツールのNetworkとConsole、ApplicationのIndexedDB(`aims-sync`の`ops`と`bases`)を必要な範囲だけ見る。未送信、再試行中、確定済みでベースに未反映の操作を区別し、応答の`applied`、`reason`、`rejected_fields`(ある場合)を見る。`PT403`、`PT409`、`PT422`は拒否、`PT500`はDBの内部の失敗([`docs/security.md`](../../docs/security.md)の「DBの拒否」)、`DISABLED`や`UNFIT`などは仕様で効かない場合がある。同期の仕様は[`docs/features/rounds/sync/design.md`](../../docs/features/rounds/sync/design.md)。
 
 3. **端末: 閲覧権限を確かめる**
    - 条件: 他人の記録が見える、または見えるはずの記録が見えない場合。

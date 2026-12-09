@@ -29,23 +29,23 @@ export type TeamsDbSchema = {
   };
 };
 
-// 拒否の種類は、コードと文言の組で見分ける(docs/security.mdの「DBの拒否」)。
-type Refusal = { code: string; message: string };
+// 拒否の種類は、コードと文言(`raise exception`の本文)の組で見分ける(docs/security.mdの「DBの拒否」)。
+type Refusal = { code: string; raised: string };
 
 // 管理者が1人以上いることの検査の拒否。
-const SOLE_ADMIN: Refusal = { code: "23514", message: "team_admin_required" };
+const SOLE_ADMIN: Refusal = { code: "23514", raised: "team_admin_required" };
 
 // 加入で、招待コードに一致するチームが無い拒否。
 const NO_MATCH: Refusal = {
   code: "PT409",
-  message: "team_invite_code_unmatched",
+  raised: "team_invite_code_unmatched",
 };
 
 function isRefusal(response: DbResponse, refusal: Refusal | undefined) {
   return (
     refusal !== undefined &&
     response.error?.code === refusal.code &&
-    response.error.message === refusal.message
+    response.error.message === refusal.raised
   );
 }
 

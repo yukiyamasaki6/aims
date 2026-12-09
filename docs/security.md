@@ -90,10 +90,40 @@ RLSは、DBが表の行ごとに、その行を読み書きできる利用者か
 
 - 読めるラウンドは、自分が所有者であるラウンドと、所有者のうち誰かと自分が同じチームのメンバーであるラウンドである(`teams/sharing`)。
 - ラウンド、距離、矢、それらの変更の履歴への書き込みは、`create_round`、`update_round`、`disable_round`、`create_distance`、`update_distance`、`disable_distance`、`record_shots`、`clear_shots`のRPCが行う。
-- 書き込みのRPCの拒否は、認可の拒否(`PT403`)と、引数の形や範囲の不正(`PT422`)の2種類である。後勝ちなどの業務の規則で効かない操作は、拒否せずに受理し、効かなかったことを応答で返す(`rounds/sync/design.md`)。
-- チームのRPCと`set_round_owner_number`は、引数の不正を関数の中で検査しない。不正な値は認可(`PT403`)か表の制約(NOT NULL、CHECK)が拒否する。既にメンバーでない利用者の除外と権限の変更は、何も変えずに受理する。
+- 同期の書き込みのRPCの拒否は、認可の拒否(`PT403`)と契約の不一致(`PT422`)の2種類である(「DBの拒否」)。後勝ちなどの業務の規則で効かない操作は、拒否せずに受理し、効かなかったことを応答で返す(`rounds/sync/design.md`)。
+- チームのRPCと`set_round_owner_number`は、引数の不正を関数の中で検査しない。不正な値は認可(`PT403`)、今の状態では行えない拒否(`PT409`)か表の制約(NOT NULL、CHECK)が拒否する。既にメンバーでない利用者の除外と権限の変更は、何も変えずに受理する。
 - 履歴の取得の関数(`rounds_list`、`distances_list`、`history_rounds`)と、CSV出力の関数(`rounds_export`)は、RLSを通らずに表を読み、読める範囲を`history_rounds`が表の読み取りの規則と同じ部品(`owned_round_ids`、`private.team_rounds`)で判定する。`history_rounds`は、ほかの関数だけが呼び、利用者は直接実行できない。返すのは、呼び出した利用者が読める、完了したラウンドだけである。
 - `users`の行は、認証のアカウントができたときにDBが作り、アカウントの削除で消える。`users`の削除と、ほかの表の行の削除・「削除済みの利用者」への置き換えは、`delete_account`だけが行う(`docs/erd.md`の「アカウントの削除」)。
+
+## DBの拒否
+
+DBの関数とトリガーが出す例外は、次の種別ごとにコード(SQLSTATE)と文言(例外の本文)を決める。
+PostgRESTは、`PT`で始まるコードの下3桁をHTTPの状態にする。
+
+| 種別 | コード | HTTP | 文言 | 例 |
+| :--- | :--- | :--- | :--- | :--- |
+| 認可の拒否 | `PT403` | 403 | `<関数名>_forbidden`。関数ごとに1つ | `rename_team_forbidden` |
+| 今の状態では行えない | `PT409` | 409 | `<対象>_<状態>`。状態の語は下の表から選ぶ | `team_invite_code_unmatched` |
+| 契約の不一致 | `PT422` | 422 | `<対象>_<項目>_invalid`。同じ項目は、作成と更新で同じ文言にする | `distance_config_invalid` |
+| 不変条件の違反(トリガー) | `23514` | 400 | `<対象>_required` | `team_admin_required` |
+| 内部の失敗 | `PT500` | 500 | `<処理>_<結果>`。結果の語は`failed`(処理の失敗)、`unconfigured`(設定が無い)、`missing`(必要な値が無い) | `account_deletion_log_failed` |
+
+| 状態の語 | 意味 | 文言 |
+| :--- | :--- | :--- |
+| `unnamed` | 利用者が名前を決めていない | `team_creator_unnamed`、`team_joiner_unnamed` |
+| `unmatched` | 入力に一致するものが無い | `team_invite_code_unmatched` |
+| `not_teammate` | 相手が同じチームのメンバーでない | `round_owner_not_teammate` |
+| `missing` | 操作に要る事実が無い | `recent_otp_missing`(直近60秒以内のOTPの認証が無い) |
+
+- 表の制約(NOT NULL、CHECK、外部キー、一意)と権限(`42501`)の拒否は、PostgreSQLが作るため、文言を決めない。検査の制約の違反は、トリガーと同じ`23514`になるため、`23514`はコードと文言の組で見分ける。
+- 端末は、拒否をコードと文言の組で見分ける。結果を分けるのは、次の拒否だけである。ほかは全て失敗とする。
+
+  | 拒否 | 端末の結果 |
+  | :--- | :--- |
+  | `23514`の`team_admin_required` | チームの操作とアカウントの削除で、管理者が自分1人だけであることによる拒否(`teams/design.md`、`account/delete-account/design.md`) |
+  | `PT409`の`team_invite_code_unmatched` | 加入の、招待コードの不一致(`teams/design.md`) |
+  | `PT403`と、`PT409`の`round_owner_not_teammate` | 所有者の操作が効かなかった結果(`FORBIDDEN`、`rounds/co-ownership/design.md`) |
+  | `PT403`、`PT409`、`PT422` | 同期の操作の列から外す(`rounds/sync/design.md`)。ほかは送り直す |
 
 ## 受け入れる残余リスク
 
