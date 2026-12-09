@@ -150,14 +150,14 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.cancel_round_owner_addition(p_round_id uuid, p_user_id uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.cancel_round_owner_addition(p_round_id uuid, p_user_id uuid) TO authenticated;
 
--- 呼び出し元が追加した所有者のうち、追加から15分以内の者。取り消しの実行(cancel_round_owner_addition)が、呼び出し元が所有者であるかを別に確かめる。
+-- 呼び出し元が今、追加を取り消せる所有者。追加から15分以内に限る。呼び出し元がラウンドの所有者でなければ空。
 CREATE FUNCTION public.cancellable_round_owner_ids(p_round_id uuid) RETURNS uuid[]
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
   select coalesce(array_agg(a.user_id), '{}')
   from own_round_owner_additions(p_round_id) a
-  where a.added_at >= clock_timestamp() - interval '15 minutes';
+  where is_round_editor(p_round_id) and a.added_at >= clock_timestamp() - interval '15 minutes';
 $$;
 
 REVOKE EXECUTE ON FUNCTION public.cancellable_round_owner_ids(p_round_id uuid) FROM PUBLIC, anon;
