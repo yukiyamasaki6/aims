@@ -170,23 +170,16 @@ describe("createSupabaseTeamGateway", () => {
     },
   );
 
-  // 失敗の応答の分け方は、読み込みと書き込みで同じである。
-  describe.each(calls)("%sの失敗の応答", (_name, run) => {
-    it.each<[string, DbResponse, string]>([
-      ["通信の失敗(status 0)", refused(undefined, 0), "comm-failure"],
-      ["認証の拒否(401)", refused(undefined, 401), "auth-rejected"],
-      ["認証の拒否(PGRST301)", refused("PGRST301"), "auth-rejected"],
-      ["ほかのコードの拒否", refused("42501", 403), "failed"],
-    ])("%sは、%sの結果にする", async (_case, response, status) => {
-      // Given
-      const { gateway } = setup(async () => response);
+  // 失敗の種類の分け方は、共有の手順(db-response-outcome.test.ts)で確かめる。ここでは、失敗の応答を失敗の結果にすることを確かめる。
+  it.each(calls)("%sは、失敗の応答を失敗の結果にする", async (_name, run) => {
+    // Given
+    const { gateway } = setup(async () => refused("42501", 403));
 
-      // When
-      const result = await run(gateway);
+    // When
+    const result = await run(gateway);
 
-      // Then
-      expect(result).toEqual({ status });
-    });
+    // Then
+    expect(result).toEqual({ status: "failed" });
   });
 
   describe("書き込みの拒否", () => {

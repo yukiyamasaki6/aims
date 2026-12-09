@@ -2,6 +2,7 @@ import type {
   DatabaseGateway,
   DbResponse,
 } from "@/lib/supabase/contract/database";
+import { failureOfResponses } from "@/shared/fetching/db-response-outcome";
 import type { QueryOutcome } from "@/shared/fetching/fetch-result";
 import type { Database } from "@/types/supabase";
 import type { TeamGateway } from "../application/team-commands";
@@ -34,22 +35,18 @@ const SOLE_ADMIN_CODE = "23514";
 // 加入で、招待コードに一致するチームが無い拒否(PT403)。名前を決めていない利用者は加入の画面に着かないため、PT403は一致なしとして扱う。
 const NO_MATCH_CODE = "PT403";
 
-// 応答の失敗を結果の種類に写す。通信失敗はpostgrest-jsが例外にせずstatus 0で返す。認証の拒否は取得の手続きが確かめ直す。分け方はラウンドの`db-response-outcome.ts`と同じ。
-function failureOf(response: DbResponse): QueryOutcome<never> | null {
-  if (response.status === 0) return { status: "comm-failure" };
-  if (response.status === 401 || response.error?.code === "PGRST301") {
-    return { status: "auth-rejected" };
-  }
-  return response.error ? { status: "failed" } : null;
-}
-
 // 問い合わせの応答を結果に写す。`read`は成功の応答の内容を読む。
 async function readOf<T>(
   request: Promise<DbResponse>,
   read: (data: unknown) => T,
 ): Promise<QueryOutcome<T>> {
   const response = await request;
-  return failureOf(response) ?? { status: "ok", data: read(response.data) };
+  return (
+    failureOfResponses([response]) ?? {
+      status: "ok",
+      data: read(response.data),
+    }
+  );
 }
 
 // 書き込みの応答を結果に写す。管理者が自分1人の拒否と、`noMatchCode`の拒否は、届いた結果として返す。
@@ -67,7 +64,7 @@ async function writeOf<T>(
     return { status: "ok", data: { status: "no-match" } };
   }
   return (
-    failureOf(response) ?? {
+    failureOfResponses([response]) ?? {
       status: "ok",
       data: { status: "ok", data: read(response.data) },
     }

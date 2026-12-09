@@ -29,9 +29,10 @@ const listRequest = {
 };
 
 const ok = (data: unknown): DbResponse => ({ data, error: null, status: 200 });
+// 通信失敗(status 0)も、postgrest-jsと同じくerrorを付ける。
 const failed = (
   status: number,
-  error: DbResponse["error"] = null,
+  error: DbResponse["error"] = { message: "TypeError: Failed to fetch" },
 ): DbResponse => ({
   data: null,
   error,
