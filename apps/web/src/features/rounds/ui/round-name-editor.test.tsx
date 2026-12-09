@@ -90,10 +90,7 @@ describe("RoundNameEditor", () => {
       // Then
       expect(button).not.toBeInTheDocument();
       expect(input()).toHaveValue("");
-      expect(input()).toHaveAttribute(
-        "placeholder",
-        roundsText("roundName"),
-      );
+      expect(input()).toHaveAttribute("placeholder", roundsText("roundName"));
     });
 
     it("名前を押すと、現在の名前を値に持つ入力欄(名前「ラウンド名」)にフォーカスが入り、表示のボタンはなくなる", async () => {
