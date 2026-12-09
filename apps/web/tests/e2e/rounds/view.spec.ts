@@ -4,9 +4,9 @@ import { translatorFor } from "@/i18n/translator-test-helpers";
 import { roundPath } from "@/routes";
 import { expect, test, testWithoutTurnstile } from "../fixtures";
 import {
-  getSharedEmail,
+  CASE_USER_STATE_PATH,
+  getCaseUserEmail,
   injectStoredSession,
-  SHARED_AUTH_STATE_PATH,
   waitForHydration,
 } from "../helpers/auth";
 import { expectNoPendingOps, expectNoUnackedOps } from "../helpers/op-log";
@@ -30,14 +30,14 @@ import {
 const roundsText = translatorFor("rounds");
 const sharedText = translatorFor("shared");
 
-test.use({ storageState: SHARED_AUTH_STATE_PATH });
+test.use({ storageState: CASE_USER_STATE_PATH });
 
 type RoundInput = Omit<Parameters<typeof createRound>[0], "email">;
 
 // 既定は、1距離・12エンド・3射のラウンド。
 async function openRound(page: Page, overrides: Partial<RoundInput> = {}) {
   const roundId = await createRound({
-    email: getSharedEmail(),
+    email: getCaseUserEmail(),
     name: "詳細テスト",
     roundDate: "2026-08-24",
     distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
@@ -100,7 +100,7 @@ test("履歴を2つ戻って詳細から別の詳細へ移ると、前のラウ�
   const nameB = `履歴の詳細B-${suffix}`;
   // 詳細Bは、端末が同期で取り込めるよう、詳細Aを開く前に作る。
   await createRound({
-    email: getSharedEmail(),
+    email: getCaseUserEmail(),
     name: nameB,
     roundDate: "2026-08-24",
     distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
@@ -185,7 +185,7 @@ test("他の端末で記録した入力中のラウンドは、オンライン�
   if (!baseURL) throw new Error("Missing application URL in e2e test.");
   // 他の端末で記録した入力中のラウンドを用意し、この端末でサインインして端末への取得を済ませる。
   const roundId = await createRound({
-    email: getSharedEmail(),
+    email: getCaseUserEmail(),
     name: "他端末で記録",
     roundDate: "2026-08-24",
     distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
@@ -193,7 +193,7 @@ test("他の端末で記録した入力中のラウンドは、オンライン�
   });
   const first = await profile.open();
   // 他の端末の記録の準備で確認済みのセッションを渡す(画面のサインインは同じ宛先の送信間隔を待つため)。
-  await injectStoredSession(first.context, baseURL, getSharedEmail());
+  await injectStoredSession(first.context, baseURL, getCaseUserEmail());
   await first.page.goto("/rounds");
   await waitForHydration(first.page);
   await waitForServiceWorkerControl(first.page);
@@ -223,7 +223,7 @@ test("端末の内容で表示しているラウンドが、他の端末で削�
 }) => {
   // ホームを開き、入力中のラウンドと的の一覧を端末に保持させる。
   const roundId = await createRound({
-    email: getSharedEmail(),
+    email: getCaseUserEmail(),
     name: "他の端末で削除",
     roundDate: "2026-08-24",
     distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
@@ -232,7 +232,7 @@ test("端末の内容で表示しているラウンドが、他の端末で削�
   await expectRoundBasesFetched(page, { roundIds: [roundId] });
 
   // 他の端末がラウンドを削除した後に、取得が保留された状態で詳細を開き、端末の内容でラウンドが表示されることを確かめる。
-  const { supabase } = await openOtherDevice(getSharedEmail());
+  const { supabase } = await openOtherDevice(getCaseUserEmail());
   await disableRound(supabase, roundId);
   let release: () => void = () => {};
   const gate = new Promise<void>((resolve) => {

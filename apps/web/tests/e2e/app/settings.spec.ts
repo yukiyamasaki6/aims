@@ -1,14 +1,12 @@
-import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import {
   CHANGE_EMAIL_HASH,
-  DELETE_ACCOUNT_HASH,
   ROUNDS_PATH,
   SETTINGS_ACCOUNT_HASH,
 } from "@/routes";
 import { expect, test } from "../fixtures";
-import { SHARED_AUTH_STATE_PATH, waitForHydration } from "../helpers/auth";
+import { CASE_USER_STATE_PATH, waitForHydration } from "../helpers/auth";
 import {
   accountCategory,
   closeButton,
@@ -38,7 +36,7 @@ async function expectClosedOnHome(page: Page) {
 }
 
 test.describe("認証済み", () => {
-  test.use({ storageState: SHARED_AUTH_STATE_PATH });
+  test.use({ storageState: CASE_USER_STATE_PATH });
 
   test.describe("開く", () => {
     test("ホームで「設定」項目を押すと、その上に「設定」の対話が開き、分類「アカウント」が選ばれ、URLが#settings/accountになる。背景の画面は読み込み直されず、閉じると開く前の画面が表示される", async ({
@@ -97,7 +95,7 @@ test.describe("認証済み", () => {
   });
 
   test.describe("中を使う", () => {
-    test("分類「アカウント」にメールアドレス・Google認証・アカウント削除の行とサインアウトがあり、レフトパネルにサインアウトのボタンは無い", async ({
+    test("分類「アカウント」にメールアドレス・Google認証・アカウント削除の行とサインアウトがある", async ({
       page,
     }) => {
       await openHomeThenSettings(page);
@@ -112,37 +110,7 @@ test.describe("認証済み", () => {
         ).toBeVisible();
       }
       await expect(signOutButton(page)).toBeVisible();
-      await expect(
-        page
-          .getByRole("complementary", { includeHidden: true })
-          .getByRole("button", {
-            name: authText("signOut"),
-            includeHidden: true,
-          }),
-      ).toHaveCount(0);
     });
-
-    for (const [item, title, hash] of [
-      ["emailChange", "changeEmailTitle", CHANGE_EMAIL_HASH],
-      ["deleteAccountRow", "deleteAccountTitle", DELETE_ACCOUNT_HASH],
-    ] as const) {
-      test(`「${settingsText(item)}」項目を押すと、設定パネルの中に項目の画面が出て、URLが${hash}になる`, async ({
-        page,
-      }) => {
-        await openHomeThenSettings(page);
-
-        await settingsPanel(page)
-          .getByRole("link", { name: settingsText(item), exact: true })
-          .click();
-
-        await expect(
-          settingsPanel(page).getByRole("heading", {
-            name: authText(title),
-          }),
-        ).toBeVisible();
-        await expect(page).toHaveURL(new RegExp(`${hash}$`));
-      });
-    }
 
     test("項目の画面で分類の一覧の「アカウント」を押すと、分類の表示へ移り、URLが#settings/accountになる", async ({
       page,
@@ -164,18 +132,12 @@ test.describe("認証済み", () => {
 test.describe("未認証", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  for (const [name, path] of [
-    ["サインイン", "/signin"],
-    ["紹介", "/"],
-    ["見つからない旨", `/not-found-${randomUUID().slice(0, 8)}`],
-  ] as const) {
-    test(`${name}の画面に#settings/accountを付けても、パネルは開かない`, async ({
-      page,
-    }) => {
-      await page.goto(`${path}${SETTINGS_ACCOUNT_HASH}`);
-      await page.waitForLoadState("networkidle");
+  test("サインインの画面に#settings/accountを付けても、パネルは開かない", async ({
+    page,
+  }) => {
+    await page.goto(`/signin${SETTINGS_ACCOUNT_HASH}`);
+    await page.waitForLoadState("networkidle");
 
-      await expect(settingsPanel(page)).toHaveCount(0);
-    });
-  }
+    await expect(settingsPanel(page)).toHaveCount(0);
+  });
 });

@@ -4,12 +4,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, test } from "../fixtures";
 import {
+  CASE_USER_STATE_PATH,
   clickSignInAndAwaitRounds,
   createConfirmedUser,
   createUserAndSignIn,
-  getSharedEmail,
+  getCaseUserEmail,
   injectStoredSession,
-  SHARED_AUTH_STATE_PATH,
   signOutFromSettings,
   waitForHydration,
 } from "../helpers/auth";
@@ -57,7 +57,7 @@ import { mockTurnstile, waitForTurnstileToken } from "../helpers/turnstile";
 const authText = translatorFor("auth");
 const roundsText = translatorFor("rounds");
 
-test.use({ storageState: SHARED_AUTH_STATE_PATH });
+test.use({ storageState: CASE_USER_STATE_PATH });
 
 // supabase/config.tomlのjwt_expiry（3600秒）を越える時間。
 const PAST_JWT_EXPIRY_MS = 3_600_000 + 60_000;
@@ -67,9 +67,9 @@ let roundId: string;
 
 test.beforeEach(async ({ storageState }) => {
   // サインアウトで始めるケースは自分の利用者とラウンドを作る。ここで作ると、並列のケースが共有の利用者のOTPを取り合う。
-  if (storageState !== SHARED_AUTH_STATE_PATH) return;
+  if (storageState !== CASE_USER_STATE_PATH) return;
   roundId = await createRound({
-    email: getSharedEmail(),
+    email: getCaseUserEmail(),
     name: "同期テスト",
     roundDate: "2026-08-24",
     format: "outdoor",
@@ -178,14 +178,14 @@ async function createSyncRound(input: {
   distances: { distance: number; totalEnds: number; arrowsPerEnd: number }[];
 }) {
   roundId = await createRound({
-    email: getSharedEmail(),
+    email: getCaseUserEmail(),
     name: "自動解決テスト",
     roundDate: "2026-08-24",
     format: "outdoor",
     bowType: "recurve",
     distances: input.distances,
   });
-  const device = await openOtherDevice(getSharedEmail());
+  const device = await openOtherDevice(getCaseUserEmail());
   const distanceIds = await getDistanceIds(device.supabase, roundId);
   return { ...device, distanceIds };
 }
@@ -194,7 +194,7 @@ test("オフラインで点数を記録してその矢を消し、別の点数�
   page,
 }) => {
   // オフラインで10を記録してその矢を消し、9を記録してから、ラウンドの名前を保存する。
-  const device = await openOtherDevice(getSharedEmail());
+  const device = await openOtherDevice(getCaseUserEmail());
   const [distanceId] = await getDistanceIds(device.supabase, roundId);
   await openRound(page);
   await page.context().setOffline(true);
@@ -227,7 +227,7 @@ test("他の端末が同じマスへ先に記録した後でオンラインに�
   page,
 }) => {
   // オフラインで先頭のマスに10を記録し、他の端末が同じマスへ先に9を記録する。
-  const device = await openOtherDevice(getSharedEmail());
+  const device = await openOtherDevice(getCaseUserEmail());
   const [distanceId] = await getDistanceIds(device.supabase, roundId);
   await openRound(page);
   await page.context().setOffline(true);
@@ -252,7 +252,7 @@ test("一つ戻るは、他の端末が同じエンドの別のマスへ記録�
   page,
 }) => {
   // オフラインで先頭のマスに10を記録し、他の端末が2番目のマスへ8を記録した後、オンラインに戻る。
-  const device = await openOtherDevice(getSharedEmail());
+  const device = await openOtherDevice(getCaseUserEmail());
   const [distanceId] = await getDistanceIds(device.supabase, roundId);
   await openRound(page);
   await page.context().setOffline(true);
@@ -277,9 +277,9 @@ test("他の端末が消したマスを知らずに直すと、直した点数�
   page,
 }) => {
   // 先頭のマスに10を記録済みのラウンドを開き、オフラインにして、他の端末にそのマスを消させる。
-  const device = await openOtherDevice(getSharedEmail());
+  const device = await openOtherDevice(getCaseUserEmail());
   roundId = await createRound({
-    email: getSharedEmail(),
+    email: getCaseUserEmail(),
     name: "他端末の消去テスト",
     roundDate: "2026-08-24",
     distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
@@ -319,7 +319,7 @@ test("オフラインで入力を完了にした後に、他の端末がラウ�
   page,
 }) => {
   // オフラインで入力を完了にし、ラウンド一覧へ移る。
-  const { supabase } = await openOtherDevice(getSharedEmail());
+  const { supabase } = await openOtherDevice(getCaseUserEmail());
   await openRound(page);
   await waitForServiceWorkerControl(page);
   await page.context().setOffline(true);
@@ -398,7 +398,7 @@ test("オフラインで開始したラウンドに点数を記録してラウ�
 
   // オンラインに戻り、そのラウンドが保存されたことを確かめる。
   await comeBackOnline(page.context(), page);
-  const { supabase } = await signInAsTestUser(getSharedEmail());
+  const { supabase } = await signInAsTestUser(getCaseUserEmail());
   await expect
     .poll(() => savedRoundCount(supabase, id), { timeout: 30_000 })
     .toBe(1);
@@ -574,7 +574,7 @@ function distanceCounts(distanceId: string) {
 const createdDistance = { applied: true, reason: null };
 
 test("未確定の同じ作成と並行する距離の作成は、先の確定を待って記録した結果を返し、距離は1つになる", async () => {
-  const { userId } = await openOtherDevice(getSharedEmail());
+  const { userId } = await openOtherDevice(getCaseUserEmail());
   const ids = { eventId: randomUUID(), distanceId: randomUUID() };
   const results = await withDbSessions(2, async ([first, second]) => {
     await beginAs(first, userId);
@@ -596,7 +596,7 @@ test("未確定の同じ作成と並行する距離の作成は、先の確定�
 });
 
 test("操作の照合の後に同じ作成が確定しても、距離の作成は拒否せず記録した結果を返し、距離は1つになる", async () => {
-  const { userId } = await openOtherDevice(getSharedEmail());
+  const { userId } = await openOtherDevice(getCaseUserEmail());
   const ids = { eventId: randomUUID(), distanceId: randomUUID() };
   const results = await withDbSessions(3, async ([first, second, blocker]) => {
     await beginAs(first, userId);
@@ -671,7 +671,7 @@ function roundCounts(roundId: string) {
 }
 
 test("未確定の同じ作成と並行するラウンドの作成は、先の確定を待って記録した結果を返し、ラウンドと距離は1つになる", async () => {
-  const { userId } = await openOtherDevice(getSharedEmail());
+  const { userId } = await openOtherDevice(getCaseUserEmail());
   const ids = {
     eventId: randomUUID(),
     roundId: randomUUID(),
@@ -699,7 +699,7 @@ test("未確定の同じ作成と並行するラウンドの作成は、先の�
 });
 
 test("操作の照合の後に同じ作成が確定しても、ラウンドの作成は拒否せず記録した結果を返し、ラウンドと距離は1つになる", async () => {
-  const { userId } = await openOtherDevice(getSharedEmail());
+  const { userId } = await openOtherDevice(getCaseUserEmail());
   const ids = {
     eventId: randomUUID(),
     roundId: randomUUID(),
@@ -760,7 +760,7 @@ test.describe("サーバーが端末の写しより古くなった後の取り�
     page,
   }) => {
     // 名前を変えたラウンドを開き、点数を1本記録して、端末に新しい内容と確定済みの記録を持たせる。
-    const device = await openOtherDevice(getSharedEmail());
+    const device = await openOtherDevice(getCaseUserEmail());
     const [distanceId] = await getDistanceIds(device.supabase, roundId);
     await updateRound(device.supabase, roundId, { name: "戻す前の名前" });
     await openRound(page);
@@ -802,19 +802,19 @@ test.describe("サーバーが端末の写しより古くなった後の取り�
     // 別の利用者を射手の番号2の所有者にし、番号2の矢を記録して、端末に書き戻し前のベースを持たせる。
     const other = `${uniqueName("writeback")}@example.com`;
     await createConfirmedUser({ email: other });
-    const device = await openOtherDevice(getSharedEmail());
+    const device = await openOtherDevice(getCaseUserEmail());
     const [distanceId] = await getDistanceIds(device.supabase, roundId);
     const { otherId, authorId } = await withLocalDb(async (client) => {
       const { rows } = await client.query<{ email: string; id: string }>(
         "select email, id from auth.users where email = any($1)",
-        [[other, getSharedEmail()]],
+        [[other, getCaseUserEmail()]],
       );
       const id = (email: string) => {
         const row = rows.find((r) => r.email === email);
         if (!row) throw new Error(`利用者がいません: ${email}`);
         return row.id;
       };
-      return { otherId: id(other), authorId: id(getSharedEmail()) };
+      return { otherId: id(other), authorId: id(getCaseUserEmail()) };
     });
     await addOwner({ roundId, userId: otherId, shooterNumber: 2 });
     await recordShotAs(

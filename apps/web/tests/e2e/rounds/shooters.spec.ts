@@ -1,8 +1,8 @@
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, test } from "../fixtures";
 import {
-  getSharedEmail,
-  SHARED_AUTH_STATE_PATH,
+  CASE_USER_STATE_PATH,
+  getCaseUserEmail,
   waitForHydration,
 } from "../helpers/auth";
 import {
@@ -104,15 +104,15 @@ test("所有者がチームの仲間と共有し、射手2の行の選択欄で�
 });
 
 test.describe("共有の利用者のラウンド", () => {
-  test.use({ storageState: SHARED_AUTH_STATE_PATH });
+  test.use({ storageState: CASE_USER_STATE_PATH });
 
   test("持ち主の無い番号の矢を直し、戻して進め、消すと、続けて書いた空のマスは同じ番号の矢になり、再読み込み後に書き直した消したマスは自分の番号の矢として保存される", async ({
     page,
   }) => {
     // どの所有者も持たない番号2の矢があるラウンドを開く。矢は公開APIで用意する。
-    const device = await openOtherDevice(getSharedEmail());
+    const device = await openOtherDevice(getCaseUserEmail());
     const roundId = await createRound({
-      email: getSharedEmail(),
+      email: getCaseUserEmail(),
       name: "射手の番号の保持テスト",
       roundDate: "2026-08-24",
       distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],

@@ -30,7 +30,7 @@ import { waitForTurnstileToken } from "../helpers/turnstile";
 const authText = translatorFor("auth");
 const settingsText = translatorFor("settings");
 
-// メールアドレスを変えるため、共有の認証状態は使わず、使い捨てのユーザーでサインインして始める。
+// ケースの利用者の認証状態は使わず、ケースの中で使い捨てのユーザーを作ってサインインして始める。
 test.use({ storageState: { cookies: [], origins: [] } });
 
 // メールの本文に宛先のアドレスが入り、コードの取り出しが最初の6桁の数字を取るため、アドレスに6桁以上の数字の並びを含めない。

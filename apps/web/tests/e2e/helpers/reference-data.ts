@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { TARGET_FACE_SELECT } from "@/features/rounds/infrastructure/reference-query-constants";
-import { getSharedEmail, waitForHydration } from "./auth";
+import { getCaseUserEmail, waitForHydration } from "./auth";
 import { createRound } from "./rounds";
 import { goOffline, waitForServiceWorkerControl } from "./service-worker";
 
@@ -35,7 +35,7 @@ export async function blockTargetFacesOnDevice(page: Page) {
 // オンラインでラウンド詳細を開き、的の一覧を端末に保存させる(的は一括の取得で保存される)。
 export async function saveTargetFacesOnDevice(page: Page) {
   const roundId = await createRound({
-    email: getSharedEmail(),
+    email: getCaseUserEmail(),
     name: "的の保存",
     roundDate: "2026-08-24",
     distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],

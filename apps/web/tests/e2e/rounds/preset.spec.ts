@@ -2,8 +2,8 @@ import type { Page } from "@playwright/test";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, test } from "../fixtures";
 import {
-  getSharedEmail,
-  SHARED_AUTH_STATE_PATH,
+  CASE_USER_STATE_PATH,
+  getCaseUserEmail,
   waitForHydration,
 } from "../helpers/auth";
 import { createPreset } from "../helpers/presets";
@@ -17,7 +17,7 @@ import {
 
 const roundsText = translatorFor("rounds");
 
-test.use({ storageState: SHARED_AUTH_STATE_PATH });
+test.use({ storageState: CASE_USER_STATE_PATH });
 
 const PRESETS_TABLE = "**/rest/v1/preset_rounds*";
 
@@ -38,7 +38,7 @@ async function openRound(
   } = {},
 ) {
   const roundId = await createRound({
-    email: getSharedEmail(),
+    email: getCaseUserEmail(),
     name: input.name ?? "",
     roundDate: "2026-08-24",
     format: input.format ?? "outdoor",
@@ -58,7 +58,7 @@ async function openNewRound(page: Page) {
 
 async function openNewRoundWithPreset(page: Page, name: string) {
   await createPreset({
-    email: getSharedEmail(),
+    email: getCaseUserEmail(),
     name,
     distances: [{ distance: 30, totalEnds: 6, arrowsPerEnd: 6 }],
   });
@@ -201,7 +201,7 @@ test("個人プリセットのメニューを開いたまま別の個人プリ�
   const first = uniqueName("メニュー外A");
   const second = uniqueName("メニュー外B");
   await createPreset({
-    email: getSharedEmail(),
+    email: getCaseUserEmail(),
     name: first,
     distances: [{ distance: 50, totalEnds: 6, arrowsPerEnd: 6 }],
   });

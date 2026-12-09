@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { FRAME_PATHS, ROUNDS_PATH } from "@/routes";
 import { expect, test } from "../fixtures";
-import { createUserAndSignIn, SHARED_AUTH_STATE_PATH } from "../helpers/auth";
+import { CASE_USER_STATE_PATH, createUserAndSignIn } from "../helpers/auth";
 import { collectHydrationErrors } from "../helpers/hydration";
 import {
   comeBackOnline,
@@ -157,7 +157,7 @@ test("未認証で紹介画面を開くと画面の枠が保存され、サイ�
 });
 
 test.describe("認証済みで開く", () => {
-  test.use({ storageState: SHARED_AUTH_STATE_PATH });
+  test.use({ storageState: CASE_USER_STATE_PATH });
 
   test("プリセットを端末に保存していないとき、オフラインでラウンドの作成を開くと、枠と「ネットワークに接続されていません」が表示され、オンラインに戻るとプリセット一覧が表示される", async ({
     page,

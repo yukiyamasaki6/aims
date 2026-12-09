@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, testWithoutTurnstile as it, test } from "../fixtures";
 import {
-  SHARED_AUTH_STATE_PATH,
+  CASE_USER_STATE_PATH,
   signOutFromSettings,
   waitForHydration,
 } from "../helpers/auth";
@@ -30,7 +30,7 @@ const roundsText = translatorFor("rounds");
 const LARGE_FACE_ID = "a1000000-0000-0000-0000-000000000001";
 const SMALL_FACE_ID = "a1000000-0000-0000-0000-000000000002";
 
-test.use({ storageState: SHARED_AUTH_STATE_PATH });
+test.use({ storageState: CASE_USER_STATE_PATH });
 
 // 選択欄を開いて、名前の項目を選ぶ。
 async function chooseOption(page: Page, testId: string, optionName: string) {

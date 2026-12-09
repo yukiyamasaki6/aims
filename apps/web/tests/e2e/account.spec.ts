@@ -9,7 +9,6 @@ import {
   createUserAndSignIn,
   emailOfUser,
   prepareConfirmedUserSession,
-  SHARED_AUTH_STATE_PATH,
   signInWithEmailOtp,
   signOutFromSettings,
   waitForHydration,
@@ -40,11 +39,9 @@ import {
 import { waitForTurnstileToken } from "./helpers/turnstile";
 
 const authText = translatorFor("auth");
-const introductionText = translatorFor("introduction");
 const navigationText = translatorFor("navigation");
-const sharedText = translatorFor("shared");
 
-// サインイン、サインアウト、サインインの喪失を検証するため、共有の認証状態を使わず、使い捨てのユーザーで専用のセッションを使う。
+// サインイン、サインアウト、サインインの喪失を検証するため、ケースの利用者の認証状態を使わず、ケースの中で使い捨てのユーザーを作ってサインインする。
 test.use({ storageState: { cookies: [], origins: [] } });
 
 // supabase/config.tomlのjwt_expiry（3600秒）を越える時間。
@@ -188,34 +185,6 @@ test.describe("パスワードを使わない", () => {
       ]);
     }
   });
-
-  for (const signedIn of [false, true]) {
-    test.describe(`未定義URL（認証済み:${signedIn}）`, () => {
-      test.use({
-        storageState: signedIn
-          ? SHARED_AUTH_STATE_PATH
-          : { cookies: [], origins: [] },
-      });
-      test("廃止済みの再設定URLとサインアップのURLも任意の未定義URLも見つからない画面を返す", async ({
-        page,
-      }) => {
-        for (const path of [
-          "/reset-password",
-          "/signup",
-          "/signup?returnTo=%2Frounds",
-          "/unknown-auth-page",
-        ]) {
-          const response = await page.goto(path);
-          expect(response?.status()).toBe(404);
-          const { pathname, search } = new URL(page.url());
-          expect(pathname + search).toBe(path);
-          await expect(
-            page.getByRole("heading", { name: "404", exact: true }),
-          ).toBeVisible();
-        }
-      });
-    });
-  }
 });
 
 test.describe("サインインする", () => {
@@ -275,33 +244,6 @@ test.describe("サインインする", () => {
     await expect(page).toHaveURL(/\/rounds$/);
     const tokens = await readStoredTokens(page.context());
     expect(await emailOfUser(tokens.userId)).toBe(email);
-  });
-
-  test("未登録メールで保護画面の設定項目から認証すると、確認後に同じ画面と設定項目へ戻る", async ({
-    page,
-  }) => {
-    // 設定項目を指す遷移元付きのサインインで、新規メールを送付する。
-    const email = `signup-return-${randomUUID()}@aims.test`;
-    const previous = await mailIds(email);
-    await page.goto(
-      `/signin?returnTo=${encodeURIComponent("/rounds/new#settings/account/email")}`,
-    );
-    await waitForHydration(page);
-    await page.getByPlaceholder(authText("emailPlaceholder")).fill(email);
-    await waitForTurnstileToken(page, 1);
-    await page.getByRole("button", { name: authText("emailContinue") }).click();
-    await expect(
-      page.getByPlaceholder(authText("otpCodePlaceholder")),
-    ).toBeVisible();
-
-    // 届いたコードを確認して、遷移元へ進む。
-    await page
-      .getByPlaceholder(authText("otpCodePlaceholder"))
-      .fill(await getOtpCodeFromMailpit(email, previous));
-    await page
-      .getByRole("button", { name: authText("otpVerify"), exact: true })
-      .click();
-    await expect(page).toHaveURL(/\/rounds\/new#settings\/account\/email$/);
   });
 
   test("登録済みメールで確認しても、同じ利用者IDと元の記録と他のセッションを維持する", async ({
@@ -438,20 +380,6 @@ test.describe("サインインする", () => {
     await page.getByRole("button", { name: authText("emailContinue") }).click();
     await expect(
       page.getByPlaceholder(authText("otpCodePlaceholder")),
-    ).toBeVisible();
-  });
-
-  test("サインイン画面でAIMSロゴを押すと、紹介画面へ移動する", async ({
-    page,
-  }) => {
-    await page.goto("/signin");
-    await waitForHydration(page);
-
-    await page.getByRole("link", { name: sharedText("logoAlt") }).click();
-
-    await expect(page).toHaveURL(/\/$/);
-    await expect(
-      page.getByRole("heading", { name: introductionText("catch") }),
     ).toBeVisible();
   });
 

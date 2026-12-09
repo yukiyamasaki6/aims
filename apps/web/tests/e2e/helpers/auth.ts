@@ -17,7 +17,8 @@ const authText = translatorFor("auth");
 const navigationText = translatorFor("navigation");
 const settingsText = translatorFor("settings");
 
-export const SHARED_AUTH_STATE_PATH = "playwright/.auth/e2e-shared-user.json";
+// ケースの利用者の印となる認証状態のファイル。これを指定したケースには、自動のfixture(caseUser)がケースごとに使い捨ての利用者を作ってサインインさせる。ファイルの中身は使わない。
+export const CASE_USER_STATE_PATH = "playwright/.auth/case-user.json";
 
 // ハイドレーション完了前にクリック・入力すると、ハンドラ未接続で空振り
 // したり、直後の再描画で入力値が消えたりすることがある（e2eで確認済み）。
@@ -27,18 +28,18 @@ export async function waitForHydration(page: Page): Promise<void> {
   await expect(page.locator('[data-hydrated="true"]')).toBeAttached();
 }
 
-// 共有の認証状態(SHARED_AUTH_STATE_PATH)を指定したケースの利用者のメールアドレス。自動のfixture(caseUser)がケースごとに使い捨ての利用者を作って記録する。
-let isolatedEmail: { testId: string; email: string } | undefined;
-export function setIsolatedEmail(email: string) {
-  isolatedEmail = { testId: test.info().testId, email };
+// CASE_USER_STATE_PATHを指定したケースの利用者のメールアドレス。自動のfixture(caseUser)が記録する。
+let caseUserEmail: { testId: string; email: string } | undefined;
+export function setCaseUserEmail(email: string) {
+  caseUserEmail = { testId: test.info().testId, email };
 }
-export function getSharedEmail(): string {
-  if (isolatedEmail?.testId !== test.info().testId) {
+export function getCaseUserEmail(): string {
+  if (caseUserEmail?.testId !== test.info().testId) {
     throw new Error(
-      "No case user. Use the shared auth state (SHARED_AUTH_STATE_PATH) so that the caseUser fixture prepares one.",
+      "No case user. Use the case user state (CASE_USER_STATE_PATH) so that the caseUser fixture prepares one.",
     );
   }
-  return isolatedEmail.email;
+  return caseUserEmail.email;
 }
 
 // 登録とサインインの画面操作（OTPメール確認）の検証はaccount.spec.tsが
