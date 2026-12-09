@@ -444,7 +444,6 @@ reset role;
 -- 先頭のページにいたFが削除され、起点（I）より前に新しいラウンドJが完了した。
 update public.rounds set disabled_at = now() where id = pg_temp.id('F');
 select pg_temp.mk('J', 'E', '2026-09-20', 'outdoor', 'recurve', '2026-09-20 09:00+00', 500);
-select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
 set local role authenticated;
 
 select is(
@@ -455,7 +454,6 @@ select is(
 
 reset role;
 update public.rounds set disabled_at = now() where id = pg_temp.id('I');
-select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
 set local role authenticated;
 
 select is(
@@ -466,7 +464,6 @@ select is(
 
 reset role;
 update public.rounds set date = '2026-09-01' where id = pg_temp.id('C');
-select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
 set local role authenticated;
 
 select is(
@@ -652,7 +649,6 @@ reset role;
 insert into public.teams (id, name) values (pg_temp.id('ST'), 'Scope Team');
 insert into public.team_members (team_id, user_id, role)
 values (pg_temp.id('ST'), pg_temp.id('SV'), 'admin'), (pg_temp.id('ST'), pg_temp.id('SX'), 'member');
-select set_config('request.jwt.claim.sub', pg_temp.id('SV')::text, true);
 set local role authenticated;
 
 select is(

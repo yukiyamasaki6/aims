@@ -379,7 +379,6 @@ grant select on dl_after to authenticated;
 reset role;
 -- 続きの位置の距離（I2）が無効にされた。
 update public.distances set disabled_at = now() where id = pg_temp.did('I2');
-select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
 set local role authenticated;
 
 select is(
@@ -391,7 +390,6 @@ select is(
 reset role;
 -- 続きの位置のラウンド（I）が削除された。
 update public.rounds set disabled_at = now() where id = pg_temp.id('I');
-select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
 set local role authenticated;
 
 select is(
@@ -403,7 +401,6 @@ select is(
 reset role;
 -- ラウンド（H）が完了でなくなった。
 update public.rounds set status = 'in_progress' where id = pg_temp.id('H');
-select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
 set local role authenticated;
 
 select is(
@@ -415,7 +412,6 @@ select is(
 reset role;
 -- 続きの位置より前に、新しいラウンド（K）が完了した。
 select pg_temp.mkd('K', 'E', '2026-09-30', 'outdoor', 'recurve', '[{"n":"K1","k":"1","d":50,"e":6,"a":6,"t":10}]');
-select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
 set local role authenticated;
 
 select is(

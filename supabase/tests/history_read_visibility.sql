@@ -6,14 +6,13 @@
 
 begin;
 
-select plan(13);
+select plan(11);
 
 create temp table hv_id (alias text primary key, id uuid not null);
 insert into hv_id (alias, id) values
   ('S1', 'd0000000-0000-0000-0000-000000000001'),
   ('S2', 'd0000000-0000-0000-0000-000000000002'),
   ('E',  'd0000000-0000-0000-0000-000000000003'),
-  ('MX', 'd0000000-0000-0000-0000-000000000004'),
   ('U',  'd0000000-0000-0000-0000-000000000006'),
   ('ME', 'd0000000-0000-0000-0000-000000000007'),
   ('RI', 'd0000000-0000-0000-0000-000000000101'),
@@ -86,15 +85,15 @@ as $$
     || '|' || pg_temp.readable_completed()
 $$;
 
-insert into auth.users (id) select id from hv_id where alias in ('S1', 'S2', 'E', 'MX', 'U', 'ME');
+insert into auth.users (id) select id from hv_id where alias in ('S1', 'S2', 'E', 'U', 'ME');
 update public.users set name = i.alias from hv_id i where users.id = i.id;
 
--- チームTXはS1とMX、チームTEは番号を持たない所有者EとME。S2とUはどのチームにも所属しない。
+-- チームTXはS1、チームTEは番号を持たない所有者EとME。S2とUはどのチームにも所属しない。
 insert into public.teams (id, name) values (pg_temp.id('TX'), 'X'), (pg_temp.id('TE'), 'E');
 insert into public.team_members (team_id, user_id, role)
 select pg_temp.id(v.team), pg_temp.id(v.usr), v.role
 from (values
-  ('TX', 'S1', 'admin'), ('TX', 'MX', 'member'), ('TE', 'E', 'admin'), ('TE', 'ME', 'member')
+  ('TX', 'S1', 'admin'), ('TE', 'E', 'admin'), ('TE', 'ME', 'member')
 ) as v (team, usr, role);
 insert into public.team_invites (team_id, code) values (pg_temp.id('TX'), 'VisibilityTeamX1');
 
@@ -140,20 +139,9 @@ select is(
 );
 
 -- ============================================================
--- 所有者の1人と同じチームのメンバー
+-- 所有者の1人と同じチームのメンバー(番号を持つ所有者の仲間は、下の加入した利用者Uで確かめる)
 -- ============================================================
 
-set local role authenticated;
-select set_config('request.jwt.claim.sub', pg_temp.id('MX')::text, true);
-select is(
-  pg_temp.seen(),
-  pg_temp.full_rows(array['RI', 'RC', 'O1']),
-  '所有者S1と同じチームのメンバーは、入力中と完了の対象のラウンドの全体を読め、他方の所有者だけのラウンドは読めない'
-);
-
-select is(pg_temp.history(), 'O1,RC|O1,RC|O1,RC', '所有者S1の仲間: 履歴の関数は読める完了のラウンドだけを返す');
-
-reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', pg_temp.id('ME')::text, true);
 select is(

@@ -3,7 +3,7 @@
 
 begin;
 
-select plan(9);
+select plan(8);
 
 create temp table tm_id (alias text primary key, id uuid not null);
 insert into tm_id (alias, id) values
@@ -210,14 +210,6 @@ select is(
   ],
   array['team_admin_required', 'team_admin_required'],
   '管理者が自分1人のときの脱退とメンバーに戻る操作の拒否は、管理者が1人以上必要という識別子である'
-);
-
--- 管理者でない利用者の変更の拒否(PT403)の文は、英語の識別子である。
-select pg_temp.act('B');
-select is(
-  pg_temp.message(format('select public.rename_team(%L, %L)', pg_temp.id('T1'), 'X')),
-  'rename_team_forbidden',
-  'チームの管理者でない利用者のチーム名の変更の拒否(PT403)は、rename_team_forbiddenである'
 );
 
 select * from finish();

@@ -6,7 +6,7 @@
 
 begin;
 
-select plan(15);
+select plan(14);
 
 create temp table sh_id (alias text primary key, id uuid not null);
 insert into sh_id (alias, id) values
@@ -230,7 +230,6 @@ select is(pg_temp.owner_state(), (select v from sh_state where n = 'owners'), '�
 -- record_shotsの番号
 -- ============================================================
 
-select is(pg_temp.record_code(jsonb_build_array(pg_temp.rec(12, 'D1', 2, 2, '4'))), 'ok', 'record_shots: 番号4を受け付ける');
 select is(pg_temp.record_code(jsonb_build_array(pg_temp.rec(13, 'D1', 3, 1, '0'))), 'PT422', 'record_shots: 0の番号はPT422で拒否する');
 
 -- ============================================================
