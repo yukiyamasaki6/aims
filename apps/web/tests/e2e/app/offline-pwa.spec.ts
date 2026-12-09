@@ -247,22 +247,22 @@ test.describe("認証済みで開く", () => {
     });
     for (const tab of [page, other]) await controllerChanged(tab);
 
-    // それぞれのタブでリンクを押し、文書を読み込み直して移り先が表示されることを確かめる。
-    await page
-      .getByRole("link", { name: navigationText("leftPanelTeams") })
-      .click();
-    await expect(page).toHaveURL(/\/teams$/);
-    await expect(
-      page.getByRole("heading", { name: teamsText("joinedTeamsHeading") }),
-    ).toBeVisible();
-    expect(await markOf(page)).toBeUndefined();
-    await other
-      .getByRole("link", { name: navigationText("leftPanelTeams") })
-      .click();
-    await expect(other).toHaveURL(/\/teams$/);
-    await expect(
-      other.getByRole("heading", { name: teamsText("joinedTeamsHeading") }),
-    ).toBeVisible();
-    expect(await markOf(other)).toBeUndefined();
+    // 両方のタブでリンクを押し、どちらも文書を読み込み直して移り先が表示されることを確かめる。
+    // 読み込み直したタブは、アプリの登録で元のURLのService Workerを登録し直し、もう1度制御が替わる(テストだけが別のURLを登録したために起きる)。
+    // その切り替えの途中に始めた移動は終わらないことがあるため、両方のタブで先にリンクを押してから確かめる。
+    await Promise.all(
+      [page, other].map((tab) =>
+        tab
+          .getByRole("link", { name: navigationText("leftPanelTeams") })
+          .click(),
+      ),
+    );
+    for (const tab of [page, other]) {
+      await expect(tab).toHaveURL(/\/teams$/);
+      await expect(
+        tab.getByRole("heading", { name: teamsText("joinedTeamsHeading") }),
+      ).toBeVisible();
+      expect(await markOf(tab)).toBeUndefined();
+    }
   });
 });
