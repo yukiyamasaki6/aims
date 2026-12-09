@@ -108,8 +108,12 @@ test("所有者がチームの仲間と共有し、射手2の行の選択欄で�
 // 射手の番号の受理と拒否の代表。番号の値の網羅はpgTAPで確かめる。nullは、番号のキーの省略を表す。
 const ACCEPTED_NUMBER = "4";
 const REJECTED_NUMBERS = [null, "5"];
-const accepted = { status: 200, code: null };
-const rejected = { status: 422, code: "PT422" };
+const accepted = { status: 200, code: null, message: null };
+const rejected = {
+  status: 422,
+  code: "PT422",
+  message: "shot_shooter_number_invalid",
+};
 
 test.describe("共有の利用者のラウンド", () => {
   test.use({ storageState: SHARED_AUTH_STATE_PATH });
@@ -212,12 +216,17 @@ test.describe("共有の利用者のラウンド", () => {
           body,
         },
       );
-      if (response.ok) return { status: response.status, code: null };
-      const { code } = (await response.json()) as { code: string };
-      return { status: response.status, code };
+      if (response.ok) {
+        return { status: response.status, code: null, message: null };
+      }
+      const { code, message } = (await response.json()) as {
+        code: string;
+        message: string;
+      };
+      return { status: response.status, code, message };
     }
 
-    test("矢の記録の公開APIは、どの所有者も持たない番号4を受理して保存し、番号の省略と5をHTTP 422のPT422で拒否する", async () => {
+    test("矢の記録の公開APIは、どの所有者も持たない番号4を受理して保存し、番号の省略と5をHTTP 422のPT422(shot_shooter_number_invalid)で拒否する", async () => {
       const { supabase } = await openOtherDevice(getSharedEmail());
       const [distanceId] = await getDistanceIds(supabase, roundId);
       // 値ごとに別のマスへ記録する。

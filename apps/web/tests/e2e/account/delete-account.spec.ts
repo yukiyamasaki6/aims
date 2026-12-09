@@ -648,14 +648,15 @@ test("チームの管理者の脱退ともう1人の管理者のアカウント�
       .query("select public.purge_account($1)", [a])
       .then(
         () => null,
-        (error: { code: string }) => error.code,
+        (error: { code: string; message: string }) =>
+          `${error.code} ${error.message}`,
       );
     await expectWaitingForLock(second);
     await first.client.query("commit");
     return purged;
   });
 
-  expect(rejection).toBe("23514");
+  expect(rejection).toBe("23514 team_admin_required");
   const { rows } = await withLocalDb((client) =>
     client.query(
       "select user_id, role from public.team_members where team_id = $1",

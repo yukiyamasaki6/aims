@@ -135,12 +135,15 @@ test.describe("共有の利用者のラウンド", () => {
     });
   });
 
-  test("唯一の所有者がラウンドから抜ける公開APIは、コード23514で拒否し、所有者は残る", async () => {
+  test("唯一の所有者がラウンドから抜ける公開APIは、23514(round_owner_required)で拒否し、所有者は残る", async () => {
     const { supabase, userId } = await openOtherDevice(getSharedEmail());
 
     const left = await supabase.rpc("leave_round", { p_round_id: roundId });
 
-    expect(left.error?.code).toBe("23514");
+    expect(left.error).toMatchObject({
+      code: "23514",
+      message: "round_owner_required",
+    });
     const { data, error } = await supabase
       .from("round_owners")
       .select("user_id")
