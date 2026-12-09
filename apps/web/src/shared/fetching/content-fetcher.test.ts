@@ -230,6 +230,22 @@ describe("fetchContent", () => {
       });
     });
 
+    it("サインインの読み取りが時間内に終わらないと(onLineがtrueのまま通信できない場合)、クエリを実行せずerrorにする", async () => {
+      // Given
+      const { fetcher, clock } = setup({
+        readings: [() => new Promise<Reading>(() => {})],
+      });
+      const run = vi.fn(async () => okResponse);
+      const pending = fetcher.fetchContent(run);
+
+      // When
+      await clock.advanceAsync(FETCH_TIMEOUT_MS);
+
+      // Then
+      await expect(pending).resolves.toEqual({ status: "error" });
+      expect(run).not.toHaveBeenCalled();
+    });
+
     it.each([
       ["クエリがcomm-failureを返す", async () => commFailure],
       [
