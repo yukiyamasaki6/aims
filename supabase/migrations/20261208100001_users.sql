@@ -103,17 +103,12 @@ declare
   v_uid uuid := auth.uid();
   v_email text;
 begin
-  if v_uid is null then
-    raise exception 'email_identity_forbidden' using errcode = 'PT403';
-  end if;
-
-  -- 同じ利用者の同時の呼び出しで2行作らないよう、利用者の行をロックする。確認済みのアドレスを持つ利用者だけが対象。
+  -- 確認済みのアドレスを持つ利用者だけが対象。サインインしていなければ行が無い。
   select u.email into v_email
   from auth.users u
   where u.id = v_uid
     and u.email_confirmed_at is not null
-    and coalesce(u.email, '') <> ''
-  for update;
+    and coalesce(u.email, '') <> '';
   if not found then
     raise exception 'email_identity_forbidden' using errcode = 'PT403';
   end if;

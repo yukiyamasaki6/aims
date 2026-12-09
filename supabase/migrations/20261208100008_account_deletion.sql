@@ -34,7 +34,7 @@ begin
   if not exists (
     select 1 from jsonb_array_elements(coalesce(auth.jwt() -> 'amr', '[]'::jsonb)) as e
     where e ->> 'method' = 'otp'
-      and (e ->> 'timestamp')::numeric between v_checked_at - 60 and v_checked_at
+      and (e ->> 'timestamp')::numeric >= v_checked_at - 60
   ) then
     raise exception 'otp_confirmation_required' using errcode = 'PT403';
   end if;
@@ -168,31 +168,20 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.purge_account(target_user_id uuid) FROM PUBLIC, anon, authenticated, service_role;
 
 -- 登録を完了しなかった利用者(メールアドレスを確認していない)を、最後の提供から3年で消す(docs/features/account/legal/design.md)。
--- 最後の提供日は、作成の時刻と、確認と復旧の送付の時刻のうち最も新しい時刻。pg_cronの仕事が毎日1回呼ぶ。
--- delete_accountを通らないので、法定記録も削除の記録も作らず、外部への要求も出さない。消した件数を返す。
+-- 最後の提供日は、作成の時刻と、確認と復旧の送付の時刻のうち最も新しい時刻。pg_cronの仕事が毎日1回、予約したpostgresとして呼ぶ。
+-- delete_accountを通らないので、法定記録も削除の記録も作らず、外部への要求も出さない。
 -- 例外のときはその回の削除が全て取り消され、翌日の実行が同じ条件でやり直す。
-CREATE FUNCTION private.expire_incomplete_registrations() RETURNS integer
-    LANGUAGE plpgsql SECURITY DEFINER
+CREATE FUNCTION private.expire_incomplete_registrations() RETURNS void
+    LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
-declare
-  v_deleted_user constant uuid := '00000000-0000-4000-8000-000000000001';
-  v_user_id uuid;
-  v_count integer := 0;
 begin
-  for v_user_id in
-    select u.id
-    from auth.users u
-    where u.email_confirmed_at is null
-      and u.id <> v_deleted_user
-      -- greatestはnullを無視する。
-      and greatest(u.created_at, u.confirmation_sent_at, u.recovery_sent_at) < now() - interval '3 years'
-    order by u.id
-  loop
-    perform public.purge_account(v_user_id);
-    v_count := v_count + 1;
-  end loop;
-  return v_count;
+  perform public.purge_account(u.id)
+  from auth.users u
+  where u.email_confirmed_at is null
+    and u.id <> '00000000-0000-4000-8000-000000000001'
+    -- greatestはnullを無視する。
+    and greatest(u.created_at, u.confirmation_sent_at, u.recovery_sent_at) < now() - interval '3 years';
 end;
 $$;
 

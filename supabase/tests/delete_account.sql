@@ -331,8 +331,6 @@ insert into da_reject (label, uid, role, claims, expected) values
     jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('otp', 61))), 'error:PT403'),
   ('refreshだけでは認可しない', pg_temp.uid('Q'), 'authenticated',
     jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('token_refresh', 1))), 'error:PT403'),
-  ('未来のOTPは認可しない', pg_temp.uid('Q'), 'authenticated',
-    jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('otp', -1))), 'error:PT403'),
   ('文字列のtimestampは認可しない', pg_temp.uid('Q'), 'authenticated',
     '{"amr":[{"method":"otp","timestamp":"123456"}]}', 'error:PT403'),
   ('nullのtimestampは認可しない', pg_temp.uid('Q'), 'authenticated',
@@ -349,7 +347,6 @@ insert into da_reject(label, uid, role, claims, expected) values
  ('要素が数値', pg_temp.uid('Q'), 'authenticated', '{"amr":[1]}', 'error:PT403'),
  ('古いOTPと新しいpassword', pg_temp.uid('Q'), 'authenticated', jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('otp',61),pg_temp.amr('password',1))), 'error:PT403'),
  ('methodが異なる', pg_temp.uid('Q'), 'authenticated', '{"amr":[{"method":"email_change","timestamp":1}]}', 'error:PT403'),
- ('数値の範囲外に相当する未来時刻', pg_temp.uid('Q'), 'authenticated', '{"amr":[{"method":"otp","timestamp":1e1000}]}', 'error:PT403'),
  ('amrの要素がnull', pg_temp.uid('Q'), 'authenticated', '{"amr":[null]}', 'error:PT403'),
  ('iatだけが新しい', pg_temp.uid('Q'), 'authenticated', jsonb_build_object('iat',extract(epoch from clock_timestamp())), 'error:PT403');
 

@@ -2,7 +2,7 @@
 --   - ensure_email_identity: Googleだけの確認済みの利用者にだけ、認証サービスが作る形と同じメールの手段を作る。冪等で、他人の行は変えない
 --   - keep_email_identity: 確認済みの利用者が残ったまま、メールの手段だけを削除することを拒否する。Googleの削除、アカウント削除の連鎖、メールアドレス変更による更新は通す
 -- 結果と、呼び出し前後のauth.usersとauth.identitiesの全体の同一性を、期待値表と全件比較する。
--- 権限(EXECUTE)は rls_matrix.sql の関数EXECUTE表が固定する。同時の呼び出しで2行作らないこと(利用者の行のロック)は、pgTAPで再現できないため確かめない。
+-- 権限(EXECUTE)は rls_matrix.sql の関数EXECUTE表が固定する。
 
 begin;
 
