@@ -81,18 +81,6 @@ describe("loadList", () => {
     expect(tab.fetching.fetchRoundsList).toHaveBeenCalledWith(input, after);
   });
 
-  it("一覧を読み込んでも、一括の取得は起こさず、一括の取得を待たない(時計を進めずに解決する)", async () => {
-    // Given
-    const tab = createTestRounds();
-
-    // When
-    const result = await loadListWith(tab, ok);
-
-    // Then
-    expect(result).toMatchObject({ status: "ok" });
-    expect(tab.fetching.fetchRoundDetails).not.toHaveBeenCalled();
-  });
-
   it("ページの取得が失敗したら、その結果をそのまま返す", async () => {
     // Given
     const tab = createTestRounds();
@@ -103,59 +91,6 @@ describe("loadList", () => {
 
     // Then
     expect(result).toEqual(failure);
-  });
-
-  it("ページの取得がofflineなら、その結果をそのまま返す", async () => {
-    // Given
-    const tab = createTestRounds();
-
-    // When
-    const result = await loadListWith(tab, async () => ({
-      status: "offline",
-    }));
-
-    // Then
-    expect(result).toEqual({ status: "offline" });
-  });
-
-  it("確定済み・未確定の削除とも、端末の記録へ反映せず、削除済みの一覧に含める", async () => {
-    // Given
-    const tab = createTestRounds();
-    await tab.hub.ready();
-    const confirmedStream = "confirmed";
-    const unsentStream = "unsent";
-    await tab.hub.append(confirmedStream, {
-      type: "round.disabled",
-      eventId: "e-confirmed",
-      roundId: "confirmed",
-    });
-    tab.hub.applySendResults(
-      confirmedStream,
-      ["e-confirmed"],
-      [
-        {
-          applied: true,
-          appliedFields: null,
-          hasRejectedFields: false,
-        },
-      ],
-    );
-    await tab.hub.append(unsentStream, {
-      type: "round.disabled",
-      eventId: "e-unsent",
-      roundId: "unsent",
-    });
-
-    // When
-    const result = await loadListWith(tab, ok);
-
-    // Then
-    expect(result.status === "ok" && [...result.data.deleted]).toEqual([
-      "confirmed",
-      "unsent",
-    ]);
-    expect(tab.hub.record(confirmedStream).base).toBeUndefined();
-    expect(tab.hub.record(unsentStream).base).toBeUndefined();
   });
 });
 

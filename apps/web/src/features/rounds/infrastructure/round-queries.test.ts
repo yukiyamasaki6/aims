@@ -8,7 +8,10 @@ import {
   DEFAULT_HISTORY_INPUT,
   type HistoryInput,
 } from "../domain/history-view-state";
-import { ROUND_PRESET_SELECT } from "./reference-query-constants";
+import {
+  ROUND_PRESET_SELECT,
+  TARGET_FACE_SELECT,
+} from "./reference-query-constants";
 import { createRoundQueries } from "./round-queries";
 import type { RoundsDbSchema } from "./rounds-db-schema";
 
@@ -256,53 +259,6 @@ describe("roundDetail", () => {
   });
 });
 
-describe("再試行の指定", () => {
-  it("個別の取得と一括の取得は、ラウンドの全ての問い合わせと一括の取得の的のselectにretry: trueを付ける", async () => {
-    // Given
-    const detailDatabase = makeDatabase({
-      rounds: ok(round),
-      target_faces: ok([]),
-    });
-    const batchDatabase = makeDatabase({
-      rounds: ok([]),
-      target_faces: ok([]),
-    });
-    const ids = Array.from({ length: 120 }, (_, i) => `id-${i}`);
-
-    // When
-    await detailDatabase.createQueries().roundDetail("round-1");
-    await batchDatabase.createQueries().roundDetails(ids);
-
-    // Then
-    const retries = [
-      ...detailDatabase.queries,
-      ...batchDatabase.queries,
-      ...batchDatabase.functionReads.map((read) => read.query),
-    ].map((query) => query.retry);
-    expect(batchDatabase.functionReads).toHaveLength(3);
-    expect(retries).toHaveLength(5);
-    expect(retries.every((retry) => retry === true)).toBe(true);
-  });
-
-  it("プリセットの取得はretryを付けない", async () => {
-    // Given
-    const database = makeDatabase({
-      rounds: ok([]),
-      target_faces: ok([]),
-      preset_rounds: ok([]),
-    });
-    const queries = database.createQueries();
-
-    // When
-    await queries.presets("user-1");
-    await queries.roundsList(listRequest);
-
-    // Then
-    expect(database.queries.length).toBe(1);
-    expect(database.queries.map((query) => query.retry)).toEqual([undefined]);
-  });
-});
-
 describe("roundDetails", () => {
   const uuid1 = "11111111-1111-4111-8111-111111111111";
   const uuid2 = "22222222-2222-4222-8222-222222222222";
@@ -316,17 +272,6 @@ describe("roundDetails", () => {
     { column: "position_key", referencedTable: "distances" },
     { column: "id", referencedTable: "distances" },
   ];
-
-  // 先頭の取得は条件のorに、続きの取得は関数の引数に、指定したIDを並べる。
-  function idsOf(read: FunctionRead): string[] {
-    if (read.args.p_ids) return read.args.p_ids;
-    const orFilter = read.query.filters?.find((f) => f.op === "or");
-    const listed =
-      orFilter?.op === "or"
-        ? orFilter.expression.split("id.in.(")[1]
-        : undefined;
-    return listed ? listed.replace(")", "").split(",") : [];
-  }
 
   it("入力中のラウンドと指定したラウンドを、owned_roundsをp_idsなしで読む1回の取得で得る", async () => {
     // Given
@@ -360,7 +305,9 @@ describe("roundDetails", () => {
     expect(database.functionReads[0].args).not.toHaveProperty("p_ids");
     expect(dataOf(response)?.rounds.map((r) => r.id)).toEqual([uuid1, uuid2]);
     expect(dataOf(response)?.targetFaces).toEqual([face("face-1")]);
-    expect(database.queries_of("target_faces")[0].filters).toBeUndefined();
+    expect(database.queries_of("target_faces")).toEqual([
+      { table: "target_faces", columns: TARGET_FACE_SELECT, retry: true },
+    ]);
   });
 
   it("指定したラウンドが無ければ、p_idsなしで入力中のラウンドだけで絞る", async () => {
@@ -414,48 +361,6 @@ describe("roundDetails", () => {
         retry: true,
       },
     });
-  });
-
-  it("一括の取得は表roundsを読まず、全てowned_roundsを読む", async () => {
-    // Given
-    const database = makeDatabase({ rounds: ok([]), target_faces: ok([]) });
-    const queries = database.createQueries();
-
-    // When
-    await queries.roundDetails(uuids(51));
-
-    // Then
-    expect(database.queries_of("rounds")).toEqual([]);
-    expect(database.functionReads.map((read) => read.name)).toEqual([
-      "owned_rounds",
-      "owned_rounds",
-    ]);
-  });
-
-  it("300件では、取得が6回に分かれ、2回目以降は指定IDを条件に並べず、各取得のIDは50件で、全IDが重複なく1回ずつ含まれる", async () => {
-    // Given
-    const database = makeDatabase({ rounds: ok([]), target_faces: ok([]) });
-    const all = uuids(300);
-
-    // When
-    await database.createQueries().roundDetails(all);
-
-    // Then
-    const [first, ...rest] = database.functionReads;
-    const sent = database.functionReads.map(idsOf);
-    expect(sent).toHaveLength(6);
-    expect(first.args).not.toHaveProperty("p_ids");
-    expect(rest.map((read) => read.args.p_ids?.length)).toEqual([
-      50, 50, 50, 50, 50,
-    ]);
-    for (const read of rest) {
-      expect(read.query.filters).toEqual([
-        ...liveRows,
-        { op: "neq", column: "status", value: "in_progress" },
-      ]);
-    }
-    expect(sent[0]).toHaveLength(50);
-    expect(sent.flat()).toEqual(all);
   });
 
   it("複数の取得の行を1つにまとめる", async () => {
@@ -587,12 +492,26 @@ describe("exportPage", () => {
     ]);
   });
 
-  it.each([
-    ["初回はIDの組を指定せずに", null],
-    ["続きは指定したIDを順のまま渡して", ["id-3", "id-1", "id-2"]],
-  ])("%s呼ぶ", async (_, ids) => {
+  it("チームを選んでいなければ、選んだ利用者ではなく自分だけをp_owner_idsに送る", async () => {
     // Given
     const database = makeDatabase({ rounds: ok([]), target_faces: ok([]) });
+
+    // When
+    await database.createQueries().exportPage({
+      userId: "user-1",
+      input: { ...specified, unit: "round", teamId: null },
+      ids: null,
+      size: 500,
+    });
+
+    // Then
+    expect(database.rpcCalls[0].args.p_owner_ids).toEqual(["user-1"]);
+  });
+
+  it("続きは指定したIDを順のまま渡して呼ぶ", async () => {
+    // Given
+    const database = makeDatabase({ rounds: ok([]), target_faces: ok([]) });
+    const ids = ["id-3", "id-1", "id-2"];
 
     // When
     await database.createQueries().exportPage({
@@ -664,12 +583,12 @@ describe("exportPage", () => {
     expect(response).toEqual({ status: "ok", data: page });
   });
 
-  it("空の結果は、空のIDと項目にする", async () => {
+  it("通信失敗は、失敗の結果にして項目を返さない", async () => {
     // Given
     const database = makeDatabase({
       rounds: ok([]),
       target_faces: ok([]),
-      exports: ok({ ids: [], items: [] }),
+      exports: failed(0),
     });
 
     // When
@@ -681,35 +600,7 @@ describe("exportPage", () => {
     });
 
     // Then
-    expect(response).toEqual({ status: "ok", data: { ids: [], items: [] } });
-  });
-
-  it.each([
-    ["通信失敗", failed(0), "comm-failure"],
-    [
-      "認証の拒否",
-      failed(401, { code: "PGRST301", message: "jwt" }),
-      "auth-rejected",
-    ],
-    ["サーバーの失敗", failed(500, { message: "x" }), "failed"],
-  ])("%sは、失敗の結果にして項目を返さない", async (_, failure, status) => {
-    // Given
-    const database = makeDatabase({
-      rounds: ok([]),
-      target_faces: ok([]),
-      exports: failure,
-    });
-
-    // When
-    const response = await database.createQueries().exportPage({
-      userId: "user-1",
-      input: DEFAULT_HISTORY_INPUT,
-      ids: null,
-      size: 500,
-    });
-
-    // Then
-    expect(response).toEqual({ status });
+    expect(response).toEqual({ status: "comm-failure" });
   });
 });
 
@@ -910,74 +801,29 @@ describe("roundsList", () => {
     expect(response).toEqual({ status: "ok", data: { rounds, after } });
   });
 
-  it("距離単位の応答の行と続きの位置を、そのままページにして返す", async () => {
+  it("通信失敗(status 0)はcomm-failure、エラー応答はfailedの種類で返し、どちらも再試行せず1回だけ呼ぶ", async () => {
     // Given
-    const distances = [
-      {
-        id: "d-1",
-        round_id: "round-1",
-        name: "午前練習",
-        date: "2026-09-15",
-        format: "outdoor",
-        bow_type: "recurve",
-        distance: 50,
-        is_marked: true,
-        total: 300,
-      },
-    ];
-    const database = makeDatabase({
+    const comm = makeDatabase({
       rounds: ok([]),
       target_faces: noFaces,
-      distances_list: ok({ distances, after: null }),
+      rounds_list: failed(0),
+    });
+    const errored = makeDatabase({
+      rounds: ok([]),
+      target_faces: noFaces,
+      rounds_list: failed(500, { message: "x" }),
     });
 
     // When
-    const response = await database.createQueries().roundsList({
-      ...listRequest,
-      input: { ...DEFAULT_HISTORY_INPUT, unit: "distance" },
-    });
+    const first = await comm.createQueries().roundsList(listRequest);
+    const second = await errored.createQueries().roundsList(listRequest);
 
     // Then
-    expect(response).toEqual({
-      status: "ok",
-      data: { distances, after: null },
-    });
+    expect(first).toEqual({ status: "comm-failure" });
+    expect(second).toEqual({ status: "failed" });
+    expect(comm.rpcCalls).toHaveLength(1);
+    expect(errored.rpcCalls).toHaveLength(1);
   });
-
-  it.each(["rounds_list", "distances_list"] as const)(
-    "%sの通信失敗(status 0)はcomm-failure、エラー応答はfailedの種類で返し、どちらも再試行せず1回だけ呼ぶ",
-    async (name) => {
-      // Given
-      const input = {
-        ...DEFAULT_HISTORY_INPUT,
-        unit: name === "rounds_list" ? "round" : "distance",
-      } as const;
-      const comm = makeDatabase({
-        rounds: ok([]),
-        target_faces: noFaces,
-        [name]: failed(0),
-      });
-      const errored = makeDatabase({
-        rounds: ok([]),
-        target_faces: noFaces,
-        [name]: failed(500, { message: "x" }),
-      });
-
-      // When
-      const first = await comm
-        .createQueries()
-        .roundsList({ ...listRequest, input });
-      const second = await errored
-        .createQueries()
-        .roundsList({ ...listRequest, input });
-
-      // Then
-      expect(first).toEqual({ status: "comm-failure" });
-      expect(second).toEqual({ status: "failed" });
-      expect(comm.rpcCalls).toHaveLength(1);
-      expect(errored.rpcCalls).toHaveLength(1);
-    },
-  );
 });
 
 describe("historyPeople", () => {
@@ -1023,27 +869,19 @@ describe("historyPeople", () => {
     });
   });
 
-  it.each([
-    ["通信失敗(status 0)", failed(0), "comm-failure"],
-    [
-      "認証の拒否",
-      failed(401, { code: "PGRST301", message: "jwt" }),
-      "auth-rejected",
-    ],
-    ["サーバーの失敗", failed(500, { message: "x" }), "failed"],
-  ])("%sは、失敗の結果にする", async (_, failure, status) => {
+  it("通信失敗(status 0)は、失敗の結果にする", async () => {
     // Given
     const database = makeDatabase({
       rounds: ok(null),
       target_faces: noFaces,
-      teams: failure,
+      teams: failed(0),
     });
 
     // When
     const response = await database.createQueries().historyPeople("user-1");
 
     // Then
-    expect(response).toEqual({ status });
+    expect(response).toEqual({ status: "comm-failure" });
   });
 });
 

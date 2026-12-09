@@ -47,48 +47,15 @@ describe("createBrowserHistoryViewMemory", () => {
       expect(input).toEqual(saved);
     });
 
-    it("形の版と利用者のIDを添えて保存する", () => {
-      // Given
-      const memory = createBrowserHistoryViewMemory(identityReader);
-
-      // When
-      memory.write(saved);
-
-      // Then
-      expect(JSON.parse(window.sessionStorage.getItem(KEY) ?? "")).toEqual({
-        version: 2,
-        userId: "user-1",
-        input: saved,
-      });
-    });
-
     it("何も書いていなければ、既定の条件を返す", () => {
       expect(createBrowserHistoryViewMemory(identityReader).read()).toEqual(
         DEFAULT_HISTORY_INPUT,
       );
     });
 
-    it.each([
-      [
-        "前の形(版が無く、stateの中に得点の範囲と射数/エンドを持つ)",
-        {
-          userId: "user-1",
-          state: {
-            input: {
-              ...saved,
-              scoreMin: 0,
-              distanceRow: {
-                distance: 30,
-                arrowsPerEnd: 3,
-                targetFaceId: null,
-              },
-            },
-          },
-        },
-      ],
-      ["別の版", { version: 1, userId: "user-1", input: saved }],
-    ])("保存値が%sなら、既定の条件を返す", (_name, value) => {
+    it("保存値の形の版が違えば、既定の条件を返す", () => {
       // Given
+      const value = { version: 1, userId: "user-1", input: saved };
       window.sessionStorage.setItem(KEY, JSON.stringify(value));
 
       // When

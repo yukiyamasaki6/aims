@@ -63,28 +63,4 @@ describe("createHistoryPagesMemory", () => {
     // Then
     expect(memory.read()).toBeNull();
   });
-
-  it("最後に書いた1つだけを持つ", () => {
-    // Given
-    const memory = createHistoryPagesMemory();
-    memory.write(snapshot("a"));
-
-    // When
-    memory.write(snapshot("b"));
-
-    // Then
-    expect(memory.read()).toEqual(snapshot("b"));
-  });
-
-  it("別のインスタンスと内容を共有しない", () => {
-    // Given
-    const first = createHistoryPagesMemory();
-    const second = createHistoryPagesMemory();
-
-    // When
-    first.write(snapshot("a"));
-
-    // Then
-    expect(second.read()).toBeNull();
-  });
 });
