@@ -146,7 +146,7 @@ function CellButton({
   );
 }
 
-// Geistの12px・等幅数字を4倍解像度で測り、上・右・円弧の字面余白を揃える。
+// Geistの12px・等幅数字を4倍解像度で測り、上・右・円弧の字面余白を揃える。印の大きさは整数の16pxにする(16.5pxと比べ、数字の位置は変わらず、円弧の余白の揃いも同等以上であることを実測した)。
 function ShooterNumberBadge({
   number,
   disabled,
@@ -160,7 +160,7 @@ function ShooterNumberBadge({
   const translateY = number === 3 ? 0.5 : number === 2 ? 0 : 0.25;
   return (
     <span className="pointer-events-none absolute inset-y-0 right-0 left-0 overflow-hidden">
-      <span className="absolute top-0 right-0 size-[1.03125rem] rounded-bl-full bg-card text-muted-foreground text-xs font-normal tabular-nums">
+      <span className="absolute top-0 right-0 size-4 rounded-bl-full bg-card text-muted-foreground text-xs font-normal tabular-nums">
         <span
           className="absolute"
           style={{
