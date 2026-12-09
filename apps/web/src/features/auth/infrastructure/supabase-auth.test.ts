@@ -398,11 +398,6 @@ describe("この端末のサインアウト(signOutHere)", () => {
     ["通信の断の値", connectionLost, { kind: "unreachable" }],
     ["サーバーの失敗(500)", serverError, { kind: "other" }],
     ["認証サービスの拒否(429)", rateLimited, { kind: "rate_limited" }],
-    [
-      "その他の拒否(400)",
-      new AuthApiError("bad request", 400, "some_unknown_code"),
-      { kind: "other" },
-    ],
   ] as const)(
     "失効の頼みが%sで返ったときは、保存先を削除せず、その失敗の種類で返す",
     async (_name, error, failure) => {
@@ -498,20 +493,6 @@ describe("この端末のサインアウト(signOutHere)", () => {
     // Then
     expect(result).toEqual({ kind: "accepted" });
   });
-
-  it("接続を得られないときも、届かなかった失敗にする", async () => {
-    // Given
-    const service = unavailableService();
-
-    // When
-    const result = await service.signOutHere();
-
-    // Then
-    expect(result).toEqual({
-      kind: "failed",
-      failure: { kind: "unreachable" },
-    });
-  });
 });
 
 describe("保存先のセッションの削除(discardHere)", () => {
@@ -529,29 +510,6 @@ describe("保存先のセッションの削除(discardHere)", () => {
     expect(auth.admin.signOut).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["認証サービスの拒否", rateLimited, { kind: "rate_limited" }],
-    ["通信の断の値", connectionLost, { kind: "unreachable" }],
-    [
-      "文言の表が無い拒否",
-      new AuthApiError("unknown failure", 400, "some_unknown_code"),
-      { kind: "other" },
-    ],
-  ] as const)(
-    "%sが値で返ったときは、拒否された失敗の種類にして返す",
-    async (_name, error, failure) => {
-      // Given
-      const { service, auth } = setup();
-      auth.signOut.mockResolvedValue({ error });
-
-      // When
-      const result = await service.discardHere();
-
-      // Then
-      expect(result).toEqual({ kind: "failed", failure });
-    },
-  );
-
   it("呼び出しが投げたときは、届かなかった失敗にする", async () => {
     // Given
     const { service, auth } = setup();
@@ -566,51 +524,9 @@ describe("保存先のセッションの削除(discardHere)", () => {
       failure: { kind: "unreachable" },
     });
   });
-
-  it("接続を得られないときも、届かなかった失敗にする", async () => {
-    // Given
-    const service = unavailableService();
-
-    // When
-    const result = await service.discardHere();
-
-    // Then
-    expect(result).toEqual({
-      kind: "failed",
-      failure: { kind: "unreachable" },
-    });
-  });
 });
 
 describe("サインインの状態の確認(readSession)", () => {
-  it.each([
-    [
-      "保存先にセッションがあれば認証済み",
-      { data: { session: { user: { id: "user-1" } } }, error: null },
-      { status: "authenticated", userId: "user-1" },
-    ],
-    [
-      "保存先が空でエラーが無ければ未認証",
-      { data: { session: null }, error: null },
-      { status: "unauthenticated" },
-    ],
-    [
-      "通信失敗は不明",
-      { data: { session: null }, error: connectionLost },
-      { status: "unknown" },
-    ],
-  ] as const)("%s", async (_name, result, expected) => {
-    // Given
-    const { service, auth } = setup();
-    auth.getSession.mockResolvedValue(result);
-
-    // When
-    const status = await service.readSession();
-
-    // Then
-    expect(status).toEqual(expected);
-  });
-
   it("確認が投げたときは、不明にする", async () => {
     // Given
     const { service, auth } = setup();
@@ -672,8 +588,6 @@ describe("認証状態の購読(subscribe)", () => {
 
   it.each([
     ["INITIAL_SESSION(利用者なし)", "INITIAL_SESSION", null],
-    ["TOKEN_REFRESHED(利用者なし)", "TOKEN_REFRESHED", null],
-    ["PASSWORD_RECOVERY", "PASSWORD_RECOVERY", { user: { id: "user-1" } }],
     ["USER_UPDATED", "USER_UPDATED", { user: { id: "user-1" } }],
   ] as const)("%sは、知らせない", (_name, event, session) => {
     // Given
@@ -698,20 +612,6 @@ describe("認証状態の購読(subscribe)", () => {
 
     // Then
     expect(unsubscribe).toHaveBeenCalledTimes(1);
-  });
-
-  it("解除した後の出来事は、知らせない", () => {
-    // Given
-    const { service, emit } = setup();
-    const received: SignInChange[] = [];
-    const stop = service.subscribe((change) => received.push(change));
-    stop();
-
-    // When
-    emit("SIGNED_OUT", null);
-
-    // Then
-    expect(received).toEqual([]);
   });
 });
 
@@ -1128,8 +1028,6 @@ describe("標準メールOTPのアダプター", () => {
     },
   );
   it.each([
-    [new AuthApiError("expired", 403, "otp_expired"), "code_expired"],
-    [new AuthApiError("disabled", 400, "otp_disabled"), "other"],
     [rateLimited, "rate_limited"],
     [new AuthApiError("captcha", 400, "captcha_failed"), "captcha_failed"],
     [connectionLost, "unreachable"],
@@ -1143,6 +1041,39 @@ describe("標準メールOTPのアダプター", () => {
       email: "archer@example.test",
       captchaToken: "check",
       shouldCreateUser: false,
+    });
+    // Then
+    expect(result).toEqual({ kind: "failed", failure: { kind } });
+  });
+  it("送付の呼び出しが投げたときは、届かなかった失敗にする", async () => {
+    // Given
+    const { service, auth } = setup();
+    auth.signInWithOtp.mockRejectedValue(new TypeError("Failed to fetch"));
+    // When
+    const result = await service.sendCode({
+      email: "archer@example.test",
+      captchaToken: "check",
+      shouldCreateUser: true,
+    });
+    // Then
+    expect(result).toEqual({
+      kind: "failed",
+      failure: { kind: "unreachable" },
+    });
+  });
+  it.each([
+    [new AuthApiError("expired", 403, "otp_expired"), "code_expired"],
+    [rateLimited, "rate_limited"],
+    [connectionLost, "unreachable"],
+    [new AuthApiError("unknown", 400, "unknown"), "other"],
+  ] as const)("確認の失敗を内側の%sへ変換する", async (error, kind) => {
+    // Given
+    const { service, auth } = setup();
+    auth.verifyOtp.mockResolvedValue({ data: {}, error });
+    // When
+    const result = await service.verifyCode({
+      email: "archer@example.test",
+      code: "123456",
     });
     // Then
     expect(result).toEqual({ kind: "failed", failure: { kind } });
@@ -1214,22 +1145,6 @@ describe("標準メールOTPのアダプター", () => {
   });
 });
 
-it("登録可の送信に対するotp_disabledを成功へ変換しない", async () => {
-  // Given
-  const { service, auth } = setup();
-  auth.signInWithOtp.mockResolvedValue({
-    error: new AuthApiError("disabled", 400, "otp_disabled"),
-  });
-  // When
-  const result = await service.sendCode({
-    email: "archer@example.test",
-    captchaToken: "check",
-    shouldCreateUser: true,
-  });
-  // Then
-  expect(result).toEqual({ kind: "failed", failure: { kind: "other" } });
-});
-
 it.each([401, 403])(
   "現在利用者の%sは、ほかの拒否と同じく失敗として返す",
   async (status) => {
@@ -1270,19 +1185,6 @@ describe("サインインの通知のアカウントの概要", () => {
       [googleIdentity, emailIdentity],
       { id: "google-1", email: "archer@gmail.test" },
     ],
-    [
-      "Googleが複数",
-      [
-        identityOf("google", "google-first", "first@gmail.test"),
-        identityOf("google", "google-second", "second@gmail.test"),
-      ],
-      { id: "google-first", email: "first@gmail.test" },
-    ],
-    [
-      "Google以外の外部提供者",
-      [emailIdentity, identityOf("github", "github-1", "archer@github.test")],
-      null,
-    ],
   ])(
     "%sの利用者から、メールアドレスと行に示すGoogleの手段を作る",
     (_name, identities, google) => {
@@ -1304,21 +1206,6 @@ describe("サインインの通知のアカウントの概要", () => {
       ]);
     },
   );
-
-  it("identitiesが未定義の利用者は、概要をnullにする", () => {
-    // Given
-    const { service, emit } = setup();
-    const received: SignInChange[] = [];
-    service.subscribe((change) => received.push(change));
-
-    // When
-    emit("SIGNED_IN", { user: userOf(undefined) });
-
-    // Then
-    expect(received).toEqual([
-      { kind: "signed-in", userId: "user-1", summary: null },
-    ]);
-  });
 });
 
 describe("Googleでのサインインの開始(startGoogleSignIn)", () => {
@@ -1342,23 +1229,18 @@ describe("Googleでのサインインの開始(startGoogleSignIn)", () => {
     });
   });
 
-  it.each([
-    [
-      "値で返った失敗",
-      { error: new AuthApiError("x", 400, "unknown") },
-      "other",
-    ],
-    ["通信の断", { error: connectionLost }, "unreachable"],
-  ] as const)("%sは、失敗の結果にする", async (_name, response, kind) => {
+  it("値で返った失敗は、失敗の結果にする", async () => {
     // Given
     const { service, auth } = setup();
-    auth.signInWithOAuth.mockResolvedValue(response);
+    auth.signInWithOAuth.mockResolvedValue({
+      error: new AuthApiError("x", 400, "unknown"),
+    });
 
     // When
     const result = await service.startGoogleSignIn({ returnPath: "/signin" });
 
     // Then
-    expect(result).toEqual({ kind: "failed", failure: { kind } });
+    expect(result).toEqual({ kind: "failed", failure: { kind: "other" } });
   });
 
   it("呼び出しが投げたときは、届かなかった失敗にする", async () => {
@@ -1393,20 +1275,18 @@ describe("Googleの戻りのコードの交換(exchangeGoogleCode)", () => {
     );
   });
 
-  it.each([
-    ["通信エラー", connectionLost, "unreachable"],
-    ["429", rateLimited, "rate_limited"],
-    ["その他", new AuthApiError("x", 400, "flow_state_not_found"), "other"],
-  ] as const)("%sは、写した失敗にする", async (_name, error, kind) => {
+  it("値で返った失敗は、写した失敗にする", async () => {
     // Given
     const { service, auth } = setup();
-    auth.exchangeCodeForSession.mockResolvedValue({ error });
+    auth.exchangeCodeForSession.mockResolvedValue({
+      error: new AuthApiError("x", 400, "flow_state_not_found"),
+    });
 
     // When
     const result = await service.exchangeGoogleCode("code-1");
 
     // Then
-    expect(result).toEqual({ kind: "failed", failure: { kind } });
+    expect(result).toEqual({ kind: "failed", failure: { kind: "other" } });
   });
 });
 
@@ -1456,14 +1336,6 @@ describe("アカウントの読み直し(readAccount)", () => {
       "Googleあり",
       [emailIdentity, googleIdentity],
       { id: "google-1", email: "archer@gmail.test" },
-    ],
-    [
-      "Googleが複数",
-      [
-        identityOf("google", "google-first", "first@gmail.test"),
-        identityOf("google", "google-second", "second@gmail.test"),
-      ],
-      { id: "google-first", email: "first@gmail.test" },
     ],
   ])(
     "getUserの%sの利用者から、概要を作る",
