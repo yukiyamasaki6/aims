@@ -62,7 +62,7 @@ runs:
 
         key="backups/$name"
         aws s3api put-object --endpoint-url "$R2_ENDPOINT" --bucket "$R2_BUCKET" \
-          --key "$key" --body "$work/$name" --output text --query ETag >/dev/null
+          --key "$key" --body "$work/$name" >/dev/null
 
         expected=$(stat -c %s "$work/$name")
         actual=$(aws s3api head-object --endpoint-url "$R2_ENDPOINT" --bucket "$R2_BUCKET" \

@@ -32,7 +32,6 @@ jobs:
           version: 3.1.0
 
       # 本番の接続先は supabase/config.toml の [remotes.production] の project_id だけで決まる。読めなければ、linkの前に止まる。
-      # 復旧用のシェル(recovery cd)が、この行の表示で反映先を確かめる。
       - name: Link to Production Project
         run: |
           # 接続先はチェックアウトした config.toml で決まるため、main以外のブランチの接続先を取得しない。

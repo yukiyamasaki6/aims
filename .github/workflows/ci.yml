@@ -16,9 +16,6 @@ jobs:
     outputs:
       code: ${{ steps.filter.outputs.code }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
       - name: Filter changed paths
         id: filter
         uses: dorny/paths-filter@v3
@@ -295,18 +292,12 @@ jobs:
         run: supabase db reset
 
       - name: Run E2E Tests
-        env:
-          PLAYWRIGHT_JSON_OUTPUT_FILE: e2e-results.json
-        run: pnpm --filter web exec playwright test --workers=4 --reporter=list,json
+        run: pnpm --filter web exec playwright test --workers=4 --reporter=list
 
-      # テストごとの所要時間の上位は、artifactのe2e-results.jsonから次で並べる。
-      # jq -r '[.. | objects | select(has("specs")) | .specs[] | {file, title, d: .tests[0].results[0].duration}] | sort_by(-.d) | .[] | "\(.d / 1000)\t\(.file)\t\(.title)"' e2e-results.json
       - name: Upload E2E results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: e2e-results-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            apps/web/e2e-results.json
-            apps/web/test-results
+          path: apps/web/test-results
           retention-days: 14

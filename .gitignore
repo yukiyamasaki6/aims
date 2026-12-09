@@ -1,12 +1,10 @@
 # Dependencies
 node_modules/
-.pnpm-store/
 
 # Testing
 coverage/
 playwright-report/
 test-results/
-e2e-results.json
 playwright/
 
 # Next.js build output
@@ -38,11 +36,7 @@ supabase/.branches/
 .recovery-work/
 
 # Logs
-logs
 *.log
-npm-debug.log*
-pnpm-debug.log*
 
 # Operating System files
 .DS_Store
-Thumbs.db
