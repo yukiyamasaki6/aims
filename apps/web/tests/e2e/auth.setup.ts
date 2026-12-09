@@ -1,18 +1,14 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { test as setup } from "./fixtures";
-import {
-  createUserAndSignIn,
-  SHARED_AUTH_STATE_PATH,
-  saveSharedEmail,
-} from "./helpers/auth";
+import { SHARED_AUTH_STATE_PATH } from "./helpers/auth";
 
-// OTP認証の疎通を確認し、既存specが指定する認証状態ファイルを用意する。
-// 各ケースのセッションは自動fixtureが固有利用者で作り直す。
-setup("共有E2Eユーザーの認証状態を準備する", async ({ page }) => {
-  const email = `e2e-shared-${Date.now()}@aims.test`;
-
-  await createUserAndSignIn(page, {
-    email,
-  });
-  await page.context().storageState({ path: SHARED_AUTH_STATE_PATH });
-  saveSharedEmail(email);
+// 既存のspecが指定する共有の認証状態のファイルを用意する。中身は使わない(各ケースのセッションは、自動のfixtureが固有の利用者で作る)。
+// コードでのサインインの疎通は、account.spec.tsのサインインのケースが確かめる。
+setup("共有の認証状態のファイルを用意する", () => {
+  mkdirSync(dirname(SHARED_AUTH_STATE_PATH), { recursive: true });
+  writeFileSync(
+    SHARED_AUTH_STATE_PATH,
+    JSON.stringify({ cookies: [], origins: [] }),
+  );
 });

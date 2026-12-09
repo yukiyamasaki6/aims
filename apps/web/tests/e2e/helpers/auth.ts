@@ -1,5 +1,3 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
 import {
   type BrowserContext,
   expect,
@@ -20,7 +18,6 @@ const navigationText = translatorFor("navigation");
 const settingsText = translatorFor("settings");
 
 export const SHARED_AUTH_STATE_PATH = "playwright/.auth/e2e-shared-user.json";
-const SHARED_EMAIL_PATH = "playwright/.auth/e2e-shared-email.txt";
 
 // ハイドレーション完了前にクリック・入力すると、ハンドラ未接続で空振り
 // したり、直後の再描画で入力値が消えたりすることがある（e2eで確認済み）。
@@ -30,33 +27,18 @@ export async function waitForHydration(page: Page): Promise<void> {
   await expect(page.locator('[data-hydrated="true"]')).toBeAttached();
 }
 
-// テストは毎回同じ初期状態から始まるべきという原則を、DBリセットに頼らず
-// 保証する。rounds/preset_roundsはユーザー単位でRLS・owner_idにより
-// 可視性が絞られるため、実行のたびに使い捨ての新しいメールアドレスに
-// することで、過去の実行で作成したラウンドやプリセットがこのユーザーには
-// 一切見えない＝一覧が必ず空から始まる状態を実現できる（データを消す
-// 必要がない）。workerは複数プロセスに分かれるため、モジュール内で直接
-// Date.now()するとプロセスごとに値がずれてしまう。auth.setup.ts（setup
-// プロジェクト）だけが値を生成してファイルに書き出し、他のテストは
-// （setupプロジェクトへの依存により必ず書き込み後に実行される）テスト
-// 本体の中でこのファイルを読む。
-export function saveSharedEmail(email: string): void {
-  mkdirSync(dirname(SHARED_EMAIL_PATH), { recursive: true });
-  writeFileSync(SHARED_EMAIL_PATH, email, "utf-8");
-}
-
+// 共有の認証状態(SHARED_AUTH_STATE_PATH)を指定したケースの利用者のメールアドレス。自動のfixture(caseUser)がケースごとに使い捨ての利用者を作って記録する。
 let isolatedEmail: { testId: string; email: string } | undefined;
 export function setIsolatedEmail(email: string) {
   isolatedEmail = { testId: test.info().testId, email };
 }
 export function getSharedEmail(): string {
-  if (isolatedEmail?.testId === test.info().testId) return isolatedEmail.email;
-  if (!existsSync(SHARED_EMAIL_PATH)) {
+  if (isolatedEmail?.testId !== test.info().testId) {
     throw new Error(
-      `${SHARED_EMAIL_PATH} not found. The "setup" project (auth.setup.ts) must run first.`,
+      "No case user. Use the shared auth state (SHARED_AUTH_STATE_PATH) so that the caseUser fixture prepares one.",
     );
   }
-  return readFileSync(SHARED_EMAIL_PATH, "utf-8");
+  return isolatedEmail.email;
 }
 
 // 登録とサインインの画面操作（OTPメール確認）の検証はaccount.spec.tsが
