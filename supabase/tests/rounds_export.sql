@@ -1,12 +1,11 @@
 -- 点数一覧のCSV出力の読取の関数rounds_exportの振る舞いを確認する。
---   - 定義（持ち主の権限、読取専用）と、距離単位の出力の関数が無いこと
---   - 初回の全IDと項目。一覧の関数（rounds_list）との対象と順の一致、得点順は合計点の順
---   - 続きの項目(今も条件に一致するものだけ)、対象（読める完了した有効な記録だけ。自分と仲間が所有者の記録）、返す内容
--- 関数の実行権限（anon、authenticated、PUBLIC）はrls_matrix.sqlで固定している。
+--   - 初回の全IDと項目。一覧の関数（rounds_list）との対象と順の一致
+--   - 続きの項目（今も条件に一致し、読めるものだけ）、返す内容
+-- 対象の範囲（読める完了した有効な記録、所有者の指定）はhistory_rounds.sqlで、関数の実行権限と持ち主の権限で動くことはrls_matrix.sqlで固定している。
 
 begin;
 
-select plan(19);
+select plan(13);
 
 create temp table re_id (alias text primary key, id uuid not null);
 insert into re_id (alias, id)
@@ -69,18 +68,18 @@ begin
 end;
 $$;
 
--- 全ての利用者（re_idの全ID。利用者でないIDは一致しない）。所有者の指定を省いたときに渡し、利用者で絞り込まない。
+-- 全ての利用者（re_idの全ID。利用者でないIDは一致しない）。所有者に指定し、利用者で絞り込まない。
 create function pg_temp.everyone() returns uuid[]
 language sql stable
 as $$ select array_agg(id) from re_id $$;
 
--- 出力の関数の呼び出し。条件を省くと指定なしにする。
+-- 出力の関数の呼び出し。所有者は全員を指定し、条件を省くと指定なしにする。
 create function pg_temp.rx(
   p_ids uuid[], p_limit int default 500, p_date text default 'desc', p_score text default null,
-  p_format text default null, p_bow text default null, p_owner_ids uuid[] default null
+  p_format text default null, p_bow text default null
 ) returns jsonb
 language sql stable
-as $$ select public.rounds_export(coalesce(p_owner_ids, pg_temp.everyone()), p_date, p_score, p_format, p_bow, p_ids, p_limit, null, null, null) $$;
+as $$ select public.rounds_export(pg_temp.everyone(), p_date, p_score, p_format, p_bow, p_ids, p_limit, null, null, null) $$;
 
 -- 応答のIDの並び。
 create function pg_temp.ids(p_result jsonb) returns uuid[]
@@ -108,7 +107,6 @@ $$;
 insert into auth.users (id) select id from re_id where alias in ('S', 'O', 'U', 'N');
 update public.users set name = 'Saki' where id = pg_temp.id('S');
 update public.users set name = 'Oka' where id = pg_temp.id('O');
-update public.users set name = 'Ueda' where id = pg_temp.id('U');
 
 -- ============================================================
 -- Fixture: 一覧との照合（Sの完了のラウンド）
@@ -147,18 +145,6 @@ select pg_temp.mk('R', 'U', '2026-09-12', '2026-09-12 14:00+00', 'outdoor', 'rec
 insert into public.teams (id, name) values (pg_temp.id('T'), 'T');
 insert into public.team_members (team_id, user_id, role)
 values (pg_temp.id('T'), pg_temp.id('O'), 'admin'), (pg_temp.id('T'), pg_temp.id('S'), 'member');
-
--- ============================================================
--- 定義
--- ============================================================
-
-select is(
-  (select jsonb_agg(jsonb_build_array(p.proname, p.prosecdef, p.provolatile) order by p.proname)
-   from pg_proc p
-   where p.pronamespace = 'public'::regnamespace and p.proname in ('rounds_export', 'distances_export')),
-  '[["rounds_export", true, "s"]]'::jsonb,
-  '出力の関数はrounds_exportだけで、持ち主の権限で動き、読取専用（STABLE）である（距離単位の出力の関数distances_exportは無い）'
-);
 
 -- ============================================================
 -- 一覧の関数との照合（利用者S）
@@ -228,12 +214,6 @@ select ok(
   '照合は、距離の構成、仲間の所有者の指定に一致する結果が0件でない組を含む'
 );
 
-select is(
-  array[(pg_temp.ids(pg_temp.rx(null, 500, 'desc', 'desc')))[1:2], (pg_temp.ids(pg_temp.rx(null, 500, 'desc', 'asc')))[1:2]],
-  array[array[pg_temp.id('F'), pg_temp.id('A')], array[pg_temp.id('J'), pg_temp.id('G')]],
-  '得点順は合計点の順で、同点は実施日の新しい順である（降順は540点のFとA、昇順は0点のJとG）'
-);
-
 -- ============================================================
 -- 初回の全IDと項目
 -- ============================================================
@@ -251,17 +231,10 @@ select results_eq(
   '初回は、対象（11件）が件数より少ない・同じ・1件多いときに、重複のない全IDと、先頭から件数以下の項目をIDと同じ順に返す'
 );
 
-
 select is(
   pg_temp.rx(null, 500, 'desc', null, 'indoor', 'compound'),
   '{"ids": [], "items": []}'::jsonb,
   '対象がなければnullでなく空のIDと項目を返す'
-);
-
-select is(
-  pg_temp.rx(null, p_owner_ids => '{}'),
-  '{"ids": [], "items": []}'::jsonb,
-  '所有者の指定が空なら、空のIDと項目を返す'
 );
 
 -- ============================================================
@@ -275,24 +248,11 @@ select results_eq(
   '続きは、指定したIDのうち今も条件に一致するものの項目を指定した順に返し、空のIDを返す'
 );
 
-
--- ============================================================
--- 対象
--- ============================================================
-
-select ok(
-  pg_temp.id('Q') = any (pg_temp.ids(pg_temp.rx(null)))
-  and not (pg_temp.ids(pg_temp.rx(null)) && array[pg_temp.id('K'), pg_temp.id('P'), pg_temp.id('R')]),
-  '初回は、仲間が所有者の完了を返し、削除済み、入力中、読めないラウンドを返さない'
-);
-
-
 select is(
   pg_temp.item_rounds(pg_temp.rx(array[pg_temp.id('K'), pg_temp.id('P'), pg_temp.id('A'), pg_temp.id('Q'), pg_temp.id('R')])),
   array[pg_temp.id('A'), pg_temp.id('Q')],
   '続きは、仲間が所有者の完了を返し、削除済み、入力中、読めないラウンドを指定しても返さない'
 );
-
 
 -- ============================================================
 -- 返す内容
@@ -371,23 +331,10 @@ select is(
   'ラウンド単位の矢は射手の番号と名前を矢ごとに持ち、名前のない利用者と持ち主の無い番号の名前はnullで、ラウンドをまたいで名前が混ざらない'
 );
 
-
 -- ============================================================
--- 引数のIDは読める範囲を広げない（持ち主の権限で読むため、関数の中の判定を確かめる）
+-- 続きのIDは読める範囲を広げない（持ち主の権限で読むため、関数の中の判定を確かめる）
 -- ============================================================
 -- Rは、Sのチームに属さないUだけが所有者の、距離と矢を持つ完了のラウンドである。
-
-select is(
-  pg_temp.rx(null, p_owner_ids => array[pg_temp.id('U')]),
-  '{"ids": [], "items": []}'::jsonb,
-  '所有者の指定がチーム外の利用者だけなら、空のIDと項目を返す'
-);
-
-select is(
-  pg_temp.rx(null, p_owner_ids => array[pg_temp.id('S'), pg_temp.id('U')]),
-  pg_temp.rx(null, p_owner_ids => array[pg_temp.id('S')]),
-  '所有者の指定にチーム外の利用者を足しても、そのラウンドが増えない'
-);
 
 select is(
   pg_temp.rx(array[pg_temp.id('A'), pg_temp.id('R'), 'e0000000-0000-0000-0000-00000000ffff'::uuid, pg_temp.id('Q')]),

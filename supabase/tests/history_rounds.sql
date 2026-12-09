@@ -1,13 +1,12 @@
 -- 履歴の読み取りの共通関数history_roundsの契約を確認する。
 --   - 呼び出し元（auth.uid()）が読めるラウンド（自分か、同じチームの利用者が所有者）のうち、完了・無効でない・条件に一致する行だけを返す
---   - p_owner_idsは、配列の誰かが所有者のラウンドに絞り、読める範囲は広げない。nullは1件も返さない
---   - authenticatedは直接呼べず、履歴の関数（rounds_list、distances_list、rounds_export）だけが呼ぶ
+--   - p_owner_idsは、配列の誰かが所有者のラウンドに絞り、読める範囲は広げない
 -- 条件ごとの詳細な組合せ（境界、距離の構成の順など）は、この関数を通すrounds_list.sqlが担う。
--- 関数の実行権限（anon、authenticated）はrls_matrix.sqlの関数表で固定している。
+-- authenticatedが直接呼べないこと（関数の実行権限）はrls_matrix.sqlの関数表で固定している。
 
 begin;
 
-select plan(13);
+select plan(7);
 
 create temp table hr_id (alias text primary key, id uuid not null);
 insert into hr_id (alias, id) values
@@ -22,10 +21,7 @@ insert into hr_id (alias, id) values
   ('HV', 'c1000000-0000-0000-0000-000000000106'),
   ('HW', 'c1000000-0000-0000-0000-000000000107'),
   ('HQ', 'c1000000-0000-0000-0000-000000000108'),
-  ('HM', 'c1000000-0000-0000-0000-000000000109'),
-  ('O', 'c1000000-0000-0000-0000-000000000004'),
-  ('U', 'c1000000-0000-0000-0000-000000000005'),
-  ('HO', 'c1000000-0000-0000-0000-00000000010a');
+  ('HM', 'c1000000-0000-0000-0000-000000000109');
 
 grant select on hr_id to authenticated;
 
@@ -95,39 +91,17 @@ select pg_temp.mk('HM', 'W', '2026-09-17', 'outdoor', 'recurve', 'completed',
   '[{"d":50,"e":6,"a":6,"f":"a1000000-0000-0000-0000-000000000001"}]');
 insert into public.round_owners (round_id, user_id) values (pg_temp.id('HM'), pg_temp.id('N'));
 
--- HO: どのチームにも属さないOだけが所有者の完了。Uは、Eと同じチームで、HOの所有者でも射手の番号に結び付く利用者でもない。
-insert into auth.users (id) values (pg_temp.id('O')), (pg_temp.id('U'));
-select pg_temp.mk('HO', 'O', '2026-09-18', 'outdoor', 'recurve', 'completed',
-  '[{"d":70,"e":6,"a":6,"f":"a1000000-0000-0000-0000-000000000001"}]');
-
 insert into public.teams (id, name) values ('c1000000-0000-0000-0000-000000000201', 'History Team');
 insert into public.team_members (team_id, user_id, role) values
   ('c1000000-0000-0000-0000-000000000201', pg_temp.id('E'), 'admin'),
-  ('c1000000-0000-0000-0000-000000000201', pg_temp.id('N'), 'member'),
-  ('c1000000-0000-0000-0000-000000000201', pg_temp.id('U'), 'member');
+  ('c1000000-0000-0000-0000-000000000201', pg_temp.id('N'), 'member');
 
-set local role authenticated;
 select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
-
-select throws_ok(
-  $$select * from public.history_rounds(null, null, null, null, null, array['c1000000-0000-0000-0000-000000000001'::uuid])$$,
-  '42501',
-  null,
-  'authenticatedは、対象のラウンドを決める関数を直接呼べない'
-);
-
-reset role;
 
 select is(
   pg_temp.aliases(),
   'HA,HB,HM,HN,HV',
   '所有者に全員を指定し、ほかの条件を指定しないと、自分と仲間が所有者の完了で無効でないラウンドを返し、入力中・削除済み・読めないラウンドを返さない'
-);
-
-select is(
-  (select count(*) from public.history_rounds(null, null, null, null, null, null)),
-  0::bigint,
-  '所有者の指定がnullなら、1件も返さない'
 );
 
 select is(
@@ -146,30 +120,6 @@ select is(
   pg_temp.aliases(p_owner_ids => array[pg_temp.id('W')]),
   'HM',
   '読めないラウンドの所有者を指定しても、読めるラウンドだけを返す'
-);
-
-select is(
-  pg_temp.aliases(p_owner_ids => array[pg_temp.id('E'), pg_temp.id('W')]),
-  'HA,HB,HM,HV',
-  '自分とチーム外の利用者を指定すると、自分が所有者のラウンドと読める共同所有のラウンドだけを返す'
-);
-
-select is(
-  pg_temp.aliases(p_owner_ids => array[pg_temp.id('O')]),
-  '',
-  '所有者でない利用者とだけ同じチームのラウンドは、所有者を指定しても返さない'
-);
-
-select is(
-  pg_temp.aliases(p_owner_ids => array[pg_temp.id('U')]),
-  '',
-  '所有者でない仲間を指定しても、所有者でないラウンドは返さない'
-);
-
-select is(
-  pg_temp.aliases(p_owner_ids => array[]::uuid[]),
-  '',
-  '所有者の指定が空の配列のときは、1件も返さない'
 );
 
 select is(

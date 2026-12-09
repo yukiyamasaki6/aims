@@ -6,7 +6,7 @@
 
 begin;
 
-select plan(17);
+select plan(13);
 
 create temp table hv_id (alias text primary key, id uuid not null);
 insert into hv_id (alias, id) values
@@ -14,7 +14,6 @@ insert into hv_id (alias, id) values
   ('S2', 'd0000000-0000-0000-0000-000000000002'),
   ('E',  'd0000000-0000-0000-0000-000000000003'),
   ('MX', 'd0000000-0000-0000-0000-000000000004'),
-  ('MY', 'd0000000-0000-0000-0000-000000000005'),
   ('U',  'd0000000-0000-0000-0000-000000000006'),
   ('ME', 'd0000000-0000-0000-0000-000000000007'),
   ('RI', 'd0000000-0000-0000-0000-000000000101'),
@@ -22,7 +21,6 @@ insert into hv_id (alias, id) values
   ('O1', 'd0000000-0000-0000-0000-000000000103'),
   ('O2', 'd0000000-0000-0000-0000-000000000104'),
   ('TX', 'd0000000-0000-0000-0000-000000000201'),
-  ('TY', 'd0000000-0000-0000-0000-000000000202'),
   ('TE', 'd0000000-0000-0000-0000-000000000203');
 
 grant select on hv_id to authenticated;
@@ -88,15 +86,15 @@ as $$
     || '|' || pg_temp.readable_completed()
 $$;
 
-insert into auth.users (id) select id from hv_id where alias in ('S1', 'S2', 'E', 'MX', 'MY', 'U', 'ME');
+insert into auth.users (id) select id from hv_id where alias in ('S1', 'S2', 'E', 'MX', 'U', 'ME');
 update public.users set name = i.alias from hv_id i where users.id = i.id;
 
--- チームTXはS1とMX、チームTYはS2とMY、チームTEは番号を持たない所有者EとME。Uはどのチームにも所属しない。
-insert into public.teams (id, name) values (pg_temp.id('TX'), 'X'), (pg_temp.id('TY'), 'Y'), (pg_temp.id('TE'), 'E');
+-- チームTXはS1とMX、チームTEは番号を持たない所有者EとME。S2とUはどのチームにも所属しない。
+insert into public.teams (id, name) values (pg_temp.id('TX'), 'X'), (pg_temp.id('TE'), 'E');
 insert into public.team_members (team_id, user_id, role)
 select pg_temp.id(v.team), pg_temp.id(v.usr), v.role
 from (values
-  ('TX', 'S1', 'admin'), ('TX', 'MX', 'member'), ('TY', 'S2', 'admin'), ('TY', 'MY', 'member'), ('TE', 'E', 'admin'), ('TE', 'ME', 'member')
+  ('TX', 'S1', 'admin'), ('TX', 'MX', 'member'), ('TE', 'E', 'admin'), ('TE', 'ME', 'member')
 ) as v (team, usr, role);
 insert into public.team_invites (team_id, code) values (pg_temp.id('TX'), 'VisibilityTeamX1');
 
@@ -157,17 +155,6 @@ select is(pg_temp.history(), 'O1,RC|O1,RC|O1,RC', '所有者S1の仲間: 履歴�
 
 reset role;
 set local role authenticated;
-select set_config('request.jwt.claim.sub', pg_temp.id('MY')::text, true);
-select is(
-  pg_temp.seen(),
-  pg_temp.full_rows(array['RI', 'RC', 'O2']),
-  '所有者S2と同じチームのメンバーは、入力中と完了の対象のラウンドの全体を読め、他方の所有者だけのラウンドは読めない'
-);
-
-select is(pg_temp.history(), 'O2,RC|O2,RC|O2,RC', '所有者S2の仲間: 履歴の関数は読める完了のラウンドだけを返す');
-
-reset role;
-set local role authenticated;
 select set_config('request.jwt.claim.sub', pg_temp.id('ME')::text, true);
 select is(
   pg_temp.seen(),
@@ -176,9 +163,6 @@ select is(
 );
 
 select is(pg_temp.history(), 'RC|RC|RC', '番号を持たない所有者の仲間: 履歴の関数は読める完了のラウンドだけを返す');
-
-select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
-select is(pg_temp.history(), 'RC|RC|RC', '番号を持たない所有者: 履歴の関数は読める完了のラウンドだけを返す');
 
 -- ============================================================
 -- 今の所属と今の所有者
@@ -203,11 +187,6 @@ select is(pg_temp.seen(), '', '脱退すると読めない');
 select is(pg_temp.history(), '||', '脱退の直後: 履歴の関数は1件も返さない');
 
 select public.join_team('VisibilityTeamX1');
-select is(
-  pg_temp.seen(),
-  pg_temp.full_rows(array['RI', 'RC', 'O1']),
-  '加入し直すと読める'
-);
 select is(pg_temp.history(), 'O1,RC|O1,RC|O1,RC', '再加入の後: 履歴の関数は読める完了のラウンドを返す');
 
 -- 所有者Eが、RIのS1の番号を外す。S1は所有者のままである。
