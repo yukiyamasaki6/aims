@@ -29,11 +29,8 @@ export type AccountDeletionResult =
 export type AccountDeletion = {
   delete(expectedUserId: string): Promise<AccountDeletionResult>;
 };
-// 端末にある、指定した利用者の記録の消去。操作の列(records)は失敗しうる。ほかは同期で、保存領域が使える限り投げない。
-type LocalRecordsErasure = {
-  records(userId: string): Promise<void>;
-  others: readonly ((userId: string) => void)[];
-};
+// 端末にある、指定した利用者の記録の消去。失敗しうる。
+type LocalRecordsErasure = (userId: string) => Promise<void>;
 type View = ScreenView<DeleteAccountFlow, DeleteAccountEvent>;
 export type DeleteAccount = {
   sendCode(view: View): Promise<void>;
@@ -43,7 +40,7 @@ export type DeleteAccount = {
 type Dependencies = {
   authenticator: DeleteAccountAuthenticator;
   account: AccountDeletion;
-  erasure: LocalRecordsErasure;
+  erase: LocalRecordsErasure;
   session: Pick<Session, "endDeleted">;
   clock: Clock;
   connectivity: Pick<Connectivity, "isOffline">;
@@ -87,7 +84,7 @@ async function sendCode(
 // コードを確かめてから削除する。送付の後に利用者が替わっていれば、削除の呼び出しの照合(`expectedUserId`)が拒否する。
 // 削除できたら、端末の記録を消し、セッションを終えてサインインへ移す。コード確認に成功した後の失敗は、意思確認へ戻す。
 async function confirmAndDelete(
-  { authenticator, account, erasure, session }: Dependencies,
+  { authenticator, account, erase, session }: Dependencies,
   request: { userId: string; email: string; code: string },
   view: View,
 ) {
@@ -104,9 +101,8 @@ async function confirmAndDelete(
     });
     return;
   }
-  for (const erase of erasure.others) erase(request.userId);
-  // 削除済みの利用者の記録は表示も送信もされないため、操作の列を消せなくても続ける。
-  await erasure.records(request.userId).catch(() => {});
+  // 削除済みの利用者の記録は表示も送信もされないため、消せなくても続ける。
+  await erase(request.userId).catch(() => {});
   await session.endDeleted();
 }
 

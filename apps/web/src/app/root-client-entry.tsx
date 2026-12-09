@@ -46,10 +46,7 @@ import { createRoundRecordHub } from "@/features/rounds/application/round-record
 import { createRoundStart } from "@/features/rounds/application/round-start";
 import { createRoundSync } from "@/features/rounds/application/round-sync";
 import { createRoundWindow } from "@/features/rounds/application/round-window";
-import {
-  createBrowserHistoryViewMemory,
-  eraseHistoryViewMemory,
-} from "@/features/rounds/infrastructure/browser-history-view-memory";
+import { createBrowserHistoryViewMemory } from "@/features/rounds/infrastructure/browser-history-view-memory";
 import { createBrowserUniqueIds } from "@/features/rounds/infrastructure/browser-unique-ids";
 import { createBrowserVisibility } from "@/features/rounds/infrastructure/browser-visibility";
 import { createIndexedDbOpLogStore } from "@/features/rounds/infrastructure/indexeddb-op-log-store";
@@ -288,10 +285,10 @@ function composeDeleteAccount(
     account: createSupabaseAccountDeletion(
       createSupabaseDatabase<AccountDeletionDbSchema>(createClient),
     ),
-    // この端末にある、指定した利用者の記録の消去。操作の列と、参照データ、このタブの履歴の表示条件。
-    erasure: {
-      records: records.store.erase,
-      others: [eraseReferenceSnapshots, eraseHistoryViewMemory],
+    // この端末にある、指定した利用者の記録の消去。参照データと操作の列。
+    erase: async (userId) => {
+      eraseReferenceSnapshots(userId);
+      await records.store.erase(userId);
     },
     session,
     clock: inputs.clock,

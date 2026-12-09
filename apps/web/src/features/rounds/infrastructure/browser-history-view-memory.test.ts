@@ -3,10 +3,7 @@ import {
   DEFAULT_HISTORY_INPUT,
   type HistoryInput,
 } from "../domain/history-view-state";
-import {
-  createBrowserHistoryViewMemory,
-  eraseHistoryViewMemory,
-} from "./browser-history-view-memory";
+import { createBrowserHistoryViewMemory } from "./browser-history-view-memory";
 
 const KEY = "aims:history-view";
 
@@ -140,50 +137,5 @@ describe("createBrowserHistoryViewMemory", () => {
       // Then
       expect(window.sessionStorage.length).toBe(0);
     });
-  });
-});
-
-describe("eraseHistoryViewMemory", () => {
-  it("このタブの記憶が指定した利用者のものなら消し、既定の条件に戻る", () => {
-    // Given
-    const memory = createBrowserHistoryViewMemory(identityReader);
-    memory.write(saved);
-
-    // When
-    eraseHistoryViewMemory("user-1");
-
-    // Then
-    expect(window.sessionStorage.getItem(KEY)).toBeNull();
-    expect(memory.read()).toEqual(DEFAULT_HISTORY_INPUT);
-  });
-
-  it("前の形の記憶も、利用者が同じなら消す", () => {
-    // Given
-    window.sessionStorage.setItem(
-      KEY,
-      JSON.stringify({ userId: "user-1", state: { input: saved } }),
-    );
-
-    // When
-    eraseHistoryViewMemory("user-1");
-
-    // Then
-    expect(window.sessionStorage.getItem(KEY)).toBeNull();
-  });
-
-  it("別の利用者の記憶は消さない", () => {
-    // Given
-    const memory = createBrowserHistoryViewMemory(identityReader);
-    memory.write(saved);
-
-    // When
-    eraseHistoryViewMemory("user-2");
-
-    // Then
-    expect(memory.read()).toEqual(saved);
-  });
-
-  it("記憶が無いとき、投げない", () => {
-    expect(() => eraseHistoryViewMemory("user-1")).not.toThrow();
   });
 });

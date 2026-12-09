@@ -79,11 +79,10 @@ describe("アカウント削除", () => {
     );
     expect(h.account.delete).toHaveBeenCalledExactlyOnceWith("user-1");
     expect(h.eraser.erase).toHaveBeenCalledExactlyOnceWith("user-1");
-    expect(h.eraseOther).toHaveBeenCalledExactlyOnceWith("user-1");
     expect(h.page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
     expect(h.view.observedState.pending).toBe("verify");
   });
-  it("操作の列を消せなくても、ほかの記録を消し、遷移元なしのサインインへ進む", async () => {
+  it("端末の記録を消せなくても、遷移元なしのサインインへ進む", async () => {
     // Given
     const h = setup();
     await sendOtp(h);
@@ -91,7 +90,6 @@ describe("アカウント削除", () => {
     // When
     await h.deleteAccount.verifyCode({ code: "123456" }, h.view);
     // Then
-    expect(h.eraseOther).toHaveBeenCalledExactlyOnceWith("user-1");
     expect(h.page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
   });
   it("確認後の削除が失敗（拒否・確定失敗・結果不明の区別なし）で終わると、記録を消さず、意思確認へ戻ってその他の失敗を示し、対象と再送待機を保ってトークンを破棄する", async () => {
