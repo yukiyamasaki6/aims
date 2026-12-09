@@ -30,6 +30,14 @@ const scoreCondition: HistoryInput = {
   scoreDirection: "desc",
 };
 
+// 距離の構成と利用者を持つ条件。呼ぶたびに、内側の配列と行を作り直す。
+const distancesCondition = (...distances: number[]): HistoryInput => ({
+  ...DEFAULT_HISTORY_INPUT,
+  distances: distances.map((distance) => ({ distance, targetFaceId: null })),
+  teamId: "team-1",
+  ownerIds: ["user-1", "user-2"],
+});
+
 function page(
   ids: string[],
   {
@@ -232,20 +240,39 @@ describe("useHistoryPages", () => {
       expect(result.current.view).toEqual({ status: "ok", data: second });
     });
 
-    it("値が同じで参照だけが違う条件を渡し直しても、取得し直さず表示を保つ", async () => {
+    it("値が同じで、内側の配列と行まで作り直した条件を渡し直しても、取得し直さず表示を保つ", async () => {
       // Given
       const first = page(["a"]);
-      const { result, rerender, loadList } = setup(undefined, {
-        loads: [ok(first)],
-      });
+      const { result, rerender, loadList } = setup(
+        { input: distancesCondition(50, 30) },
+        { loads: [ok(first)] },
+      );
       await waitFor(() => expect(result.current.view.status).toBe("ok"));
 
       // When
-      await act(async () => rerender({ input: { ...DEFAULT_HISTORY_INPUT } }));
+      await act(async () => rerender({ input: distancesCondition(50, 30) }));
 
       // Then
       expect(loadList).toHaveBeenCalledTimes(1);
       expect(result.current.view).toEqual({ status: "ok", data: first });
+    });
+
+    it("距離の構成の行の順序だけが違う条件は、別の条件として表示済みを捨てて取得し直す", async () => {
+      // Given
+      const { result, rerender, loadList } = setup(
+        { input: distancesCondition(50, 30) },
+        { loads: [ok(page(["a"])), ok(page(["b"]))] },
+      );
+      await waitFor(() => expect(result.current.view.status).toBe("ok"));
+      const reversed = distancesCondition(30, 50);
+
+      // When
+      rerender({ input: reversed });
+
+      // Then
+      expect(result.current.view).toEqual({ status: "loading" });
+      await waitFor(() => expect(result.current.view.status).toBe("ok"));
+      expect(loadList).toHaveBeenLastCalledWith(reversed, null);
     });
 
     it("遅れて返った前の条件の結果は捨て、新しい条件の表示に連結しない", async () => {
