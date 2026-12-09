@@ -79,8 +79,8 @@ DBの異常と、正当な変更、権限、端末の未送信の操作を区別
      set local statement_timeout = '10s';
      select id, disabled_at from public.rounds where id = :'rid'::uuid;
      select id, disabled_at from public.distances where round_id = :'rid'::uuid;
-     select distance_id, end_number, shot_number, shooter_number, score_str, score_int,
-            disabled_at from public.shots where round_id = :'rid'::uuid;
+     select distance_id, end_number, shot_number, shooter_number, score_str, score_int
+       from public.shots where round_id = :'rid'::uuid;
      select user_id, shooter_number from public.round_owners where round_id = :'rid'::uuid;
      rollback;
      ```

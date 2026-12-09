@@ -48,7 +48,7 @@
      | 違う | `updated_at`が壊れた期間の中 | 壊れた変更。誤った処理の条件と時刻、変更履歴が合うかで確かめる | 修復の元の値 |
      | 違う | `updated_at`が壊れた期間より後 | 以降の正常な変更。書かない(壊れた期間にも変わっていたかは分けにくい行) | - |
      | 土台にだけある | `created_at`が壊れた期間の中 | 壊れた変更が作った行か、正常に作られた行かを、誤った処理の条件と変更履歴で分ける | 壊れた変更が作った行は消す(5の規則4の削除) |
-     | 修復の元にだけある | (物理削除の時刻は残らない) | ラウンド、距離、矢は論理削除の時刻と変更履歴で分ける。ほかの表は誤った処理の条件で判断し、分けられなければ分けにくい行 | 壊れた変更が消した行は、修復の元の値で入れる |
+     | 修復の元にだけある | (矢は`CLEARED`の変更履歴の時刻。ほかの表は削除の時刻が残らない) | ラウンドと距離は論理削除の時刻と変更履歴で、矢は変更履歴(`CLEARED`)で分ける。ほかの表は誤った処理の条件で判断し、分けられなければ分けにくい行 | 壊れた変更が消した行は、修復の元の値で入れる |
 
      - 判断には、誤った処理の条件と実行の時刻(CDと配信の記録、運営者のSQL)、ラウンド、距離、矢の変更履歴(種類、`author_id`、`created_at`、変えた項目と値)、所有者の変更履歴(射手の番号を含む)も使う。
      - 範囲が列で定まる場合は、壊れた変更が変えた列だけを戻す値にし、ほかの列は土台の値のままにする。
@@ -106,7 +106,8 @@
         - 変更: 行を戻す値にし、変更履歴に1行足す。
         - 追加: 行を戻す値で入れ、追加を表す変更履歴を1行足す。ラウンド、距離、矢の行は`updated_at`を書かない(既定でこのトランザクションの時刻になり、確かめが書き戻した行として見分ける)。
         - 削除: アカウント削除ログの適用で修復の元から消えたラウンドは、距離、矢、所有者の行、すべての変更履歴とともに消す。その他の戻す値のない行は、次のとおりにする。
-          - ラウンド、距離、矢: 論理削除にし、変更履歴を足す。
+          - ラウンド、距離: 論理削除にし、変更履歴を足す。
+          - 矢: 行を消し、`CLEARED`の変更履歴を足す。
           - 論理削除して残すラウンドの所有者の行: 書き換えない(所有者のいないラウンドは残せない)。
           - その他の行(上を除く所有者の行を含む): 消す。
         - 所有者の行: 追加、変更、削除のたびに、所有者の変更履歴(`round_owner_events`)に1行足す。`user_id`は対象の利用者にする。`type`と`shooter_number`は、追加が`ADDED`と追加した番号、番号の変更が`NUMBER_CHANGED`と変えた後の番号、削除が`LEFT`と空である。操作者が匿名化先の利用者であることで、利用者の操作と見分けられ、書き戻しで足した所有者の追加は利用者が取り消せない。
@@ -114,7 +115,7 @@
      6. コミットの前に、次をすべて確かめる。修復する行は、修復の元そのものではなく、4が作る状態と比べる。書き戻しが作る行と値(4で足す変更履歴の行と、`updated_at`)は、書き込みの時に決まるため戻す値と比べず、足す行は修復する行の外の照合からも外す。代わりに、作成か変更した行ごとに変更履歴を足してあることで確かめる。書き戻した行は、`updated_at`がこのトランザクションの開始以後であることで見分ける(変更は更新のトリガーが、追加は4のとおり書かないことで、そうなる)。
         - 修復する行の外(範囲の中の書かない行と、4で書き換えない行を含む)のすべての表の行数と内容が、書き戻しの前と同じ。
         - 修復する行のうち戻す値のある行は、値が戻す値と同じ(書き戻しが作る値である`updated_at`を除く)。
-        - 修復する行のうち戻す値のない行は、次の状態である。ラウンド、距離、矢は、論理削除の印がある。その他の表は、行がない(論理削除して残すラウンドの所有者の行は、上の書き換えない行として照合する)。
+        - 修復する行のうち戻す値のない行は、次の状態である。ラウンドと距離は、論理削除の印がある。その他の表(矢を含む)は、行がない(論理削除して残すラウンドの所有者の行は、上の書き換えない行として照合する)。
         - 作成か変更したラウンド、距離、矢の行ごとに、同じ対象の変更履歴を足してある(`check-writeback.sql`)。
         - 所有者のいないラウンドと管理者のいないチームがない(`check-writeback.sql`)。
 
@@ -133,9 +134,7 @@
 ## 例: 矢のマスの書き戻しSQL
 
 壊れた期間に誤って変わった矢のマスの点数を、壊れる前の値に戻す例を示す。
-修復する行が修復の元と書き戻し先の両方にある場合の例である。
-修復の元にない行は例では書き込まないため、事案のSQLで5の規則4の削除(矢のマスは論理削除)を行う。
-論理削除の印がないまま残ると、コミットしない。
+修復する行のうち、修復の元にある矢は点数と射手の番号を戻し、修復の元にない矢は消す(5の規則4)。
 事案に合わせて書き替えるのは、修復する行の条件、SQLの1(修復する行、戻す値、アカウント削除ログの適用で修復の元から消えたラウンド)と、3の書き込みである。
 2と4は、修復する行の表を1の`range_tables`に並べれば、そのまま使う。
 この例の壊れた変更(点数を直接変えた誤り)は変更履歴を書いていないため、変更履歴の行は修復する行に入れない。
@@ -198,7 +197,7 @@ language sql as $$
   join pg_catalog.pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.number
   where i.indrelid = target::regclass and i.indisprimary
 $$;
--- 修復する行のうち戻す値がなく、書き戻しの後も行が残るもの(ラウンド、距離、矢)。
+-- 修復する行のうち戻す値がなく、書き戻しの後も行が残るもの(ラウンド、距離)。
 create temporary table rows_to_keep (table_name text, row_key jsonb) on commit drop;
 do $$
 declare
@@ -206,7 +205,7 @@ declare
 begin
   for kept in
     select * from pg_temp.range_tables
-    where table_name in ('public.rounds', 'public.distances', 'public.shots')
+    where table_name in ('public.rounds', 'public.distances')
   loop
     execute format(
       'insert into pg_temp.rows_to_keep select %1$L, jsonb_build_array(%2$s) from %1$s r where (%3$s) and (%2$s) not in (select %4$s from pg_temp.%5$I) and r.%6$I not in (select id from pg_temp.removed_rounds)',
@@ -250,26 +249,32 @@ $$;
 create temporary table outside_before on commit drop as select * from pg_temp.outside_range();
 
 -- 3. 書き込み(事案に合わせる)
--- 変更: 戻す値にし、変更履歴を足す。操作者は匿名化先の利用者にする。
+-- 変更と追加: 戻す値にし、変更履歴を足す。操作者は匿名化先の利用者にする。追加の行は updated_at を書かない。
 with changed as (
-  update public.shots t
-  set score_str = s.score_str, score_int = s.score_int, shooter_number = s.shooter_number,
-    disabled_at = s.disabled_at
-  from source_shots s
-  where (t.distance_id, t.end_number, t.shot_number) = (s.distance_id, s.end_number, s.shot_number)
+  insert into public.shots as t (round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int, created_at)
+  select round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int, created_at from source_shots
+  on conflict (distance_id, end_number, shot_number) do update
+  set shooter_number = excluded.shooter_number, score_str = excluded.score_str, score_int = excluded.score_int
   returning t.*
 )
 insert into public.shot_events (
   event_id, round_id, distance_id, end_number, shot_number, type, author_id,
   shooter_number, score_str, score_int, set_fields
 )
-select gen_random_uuid(), c.round_id, c.distance_id, c.end_number, c.shot_number,
-  case when c.disabled_at is null then 'RECORDED' else 'CLEARED' end,
-  '00000000-0000-4000-8000-000000000001', c.shooter_number,
-  case when c.disabled_at is null then c.score_str end,
-  case when c.disabled_at is null then c.score_int end,
-  case when c.disabled_at is null then array['score', 'shooter_number'] end
+select gen_random_uuid(), c.round_id, c.distance_id, c.end_number, c.shot_number, 'RECORDED',
+  '00000000-0000-4000-8000-000000000001', c.shooter_number, c.score_str, c.score_int, array['score', 'shooter_number']
 from changed c;
+-- 削除: 戻す値のない矢を消し、CLEAREDの変更履歴を足す。
+with removed as (
+  delete from public.shots t
+  where (t.distance_id, t.end_number, t.shot_number) in (select * from range_shots)
+    and (t.distance_id, t.end_number, t.shot_number) not in (select distance_id, end_number, shot_number from source_shots)
+  returning t.*
+)
+insert into public.shot_events (event_id, round_id, distance_id, end_number, shot_number, type, author_id, shooter_number)
+select gen_random_uuid(), r.round_id, r.distance_id, r.end_number, r.shot_number, 'CLEARED',
+  '00000000-0000-4000-8000-000000000001', r.shooter_number
+from removed r;
 
 -- 4. 確定の前の確かめ(このまま使う)
 -- 1つでも成り立たなければ、確定しない。変えた行の変更履歴と所有者の2項目は、このファイルの後に`recovery writeback`が読むcheck-writeback.sqlが確かめる。
@@ -306,7 +311,7 @@ begin
     end if;
     -- 戻す値のない行が残ってよい状態。
     allowed := case
-      when checked.table_name in ('public.rounds', 'public.distances', 'public.shots') then 'r.disabled_at is not null'
+      when checked.table_name in ('public.rounds', 'public.distances') then 'r.disabled_at is not null'
       when checked.table_name = 'public.round_owners' then 'r.round_id in (select (k.row_key ->> 0)::uuid from pg_temp.rows_to_keep k where k.table_name = ''public.rounds'')'
       else pg_temp.added_by_writeback(checked.table_name)
     end;
