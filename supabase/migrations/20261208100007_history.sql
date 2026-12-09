@@ -235,7 +235,7 @@ CREATE FUNCTION public.rounds_export(p_owner_ids uuid[], p_date_direction text, 
         case p_score_direction when 'asc' then 1 when 'desc' then -1 end as score_dir
     ),
     scope as (
-      select r.id, r.name, r.date, r.format, r.bow_type, r.created_at
+      select r.id, r.date, r.created_at
       from history_rounds(p_format, p_bow_type, p_date_from, p_date_to, p_distances, p_owner_ids) r
     ),
     ordered as (
@@ -260,17 +260,19 @@ CREATE FUNCTION public.rounds_export(p_owner_ids uuid[], p_date_direction text, 
         where p_ids is null
       ) c
     ),
-    targets as (
+    -- 内容を作る対象。対象のラウンドに含まれるものに絞ってから、内容を作る。
+    targets as materialized (
       select o.id, o.n from ordered o where o.n <= p_limit
       union all
       select u.id, u.n from unnest(p_ids) with ordinality as u(id, n)
+      where u.id in (select s.id from scope s)
     ),
     items as (
       select
         t.n,
         jsonb_build_object('name', r.name, 'roundDate', r.date, 'format', r.format, 'bowType', r.bow_type, 'distances', ds.distances) as item
       from targets t
-      join scope r on r.id = t.id
+      join rounds r on r.id = t.id
       cross join lateral (
         select coalesce(jsonb_agg(
           jsonb_build_object(
