@@ -227,10 +227,11 @@ test("一方のコードを誤って確認すると、誤りの欄にだけエ�
     "aria-invalid",
     "true",
   );
-  await expect(codeInput(page, "new", addresses)).toHaveAttribute(
-    "aria-invalid",
-    "false",
-  );
+  // 確認できた変更後の欄は、入力欄が「確認済み」の表示に置き換わる。
+  await expect(codeInput(page, "new", addresses)).toHaveCount(0);
+  await expect(
+    page.getByText(authText("changeEmailCodeConfirmed")),
+  ).toBeVisible();
 
   // 変更前の欄だけ正しいコードに直して確認し、完了の表示へ進み、変更を完了する。
   await codeInput(page, "current", addresses).fill(codes.current);

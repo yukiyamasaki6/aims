@@ -235,23 +235,22 @@ function CodeField({
   const t = useTranslations("auth");
   const texts = useAuthTexts();
   const inputId = useId();
-  const confirmed = flow.confirmed[field];
+  // 確認済みの欄は、入力欄を同じ高さ・枠の「確認済み」の表示に置き換え、後ろの欄の位置を変えない。コードは出さない。
+  if (flow.confirmed[field])
+    return (
+      <div className="flex flex-col gap-1">
+        <p className="break-all text-sm font-medium">{label}</p>
+        <p className="flex h-8 items-center justify-center gap-1 rounded-lg border border-input text-muted-foreground text-sm">
+          <Check className="size-4" aria-hidden="true" />
+          {t("changeEmailCodeConfirmed")}
+        </p>
+      </div>
+    );
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-start gap-2">
-        <label
-          htmlFor={inputId}
-          className="min-w-0 flex-1 break-all text-sm font-medium"
-        >
-          {label}
-        </label>
-        {confirmed && (
-          <span className="flex shrink-0 items-center gap-1 text-muted-foreground text-sm">
-            <Check className="size-4" aria-hidden="true" />
-            {t("changeEmailCodeConfirmed")}
-          </span>
-        )}
-      </div>
+      <label htmlFor={inputId} className="break-all text-sm font-medium">
+        {label}
+      </label>
       <FieldError
         errorId={`${ID_PREFIX}-${field}-error`}
         error={texts.fieldError(field, flow.fieldErrors[field])}
@@ -266,7 +265,6 @@ function CodeField({
             placeholder={t("otpCodePlaceholder")}
             className="text-center tracking-widest"
             maxLength={AUTH_CODE_LENGTH}
-            disabled={confirmed}
             {...aria}
           />
         )}

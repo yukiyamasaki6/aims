@@ -497,7 +497,7 @@ describe("メールアドレス変更画面の部品", () => {
   });
 
   describe("一方だけの確認と完了", () => {
-    it("一方だけ確認できると、その欄は入力を保って編集できなくなり「確認済み」を添え、誤りだった欄にだけ欄エラーが出て、全体のエラーは無い", async () => {
+    it("一方だけ確認できると、その欄の入力欄は「確認済み」の表示に置き換わってコードを出さず、誤りだった欄にだけ欄エラーが出て、全体のエラーは無い", async () => {
       // Given
       const { authenticator } = setup();
       const user = userEvent.setup();
@@ -506,15 +506,18 @@ describe("メールアドレス変更画面の部品", () => {
       await confirmOnlyNew(authenticator, user);
 
       // Then
-      expect(codeInput("new")).toBeDisabled();
-      expect(codeInput("new")).toHaveValue(code);
-      expect(codeInput("current")).toBeEnabled();
       expect(
-        screen.getAllByText(authText("changeEmailCodeConfirmed")),
-      ).toHaveLength(1);
+        screen.queryByLabelText(
+          authText("changeEmailNewCodeLabel", { email: newEmail }),
+        ),
+      ).toBeNull();
+      expect(
+        screen.getByText(authText("changeEmailCodeConfirmed")),
+      ).toBeVisible();
+      expect(screen.getAllByRole("textbox")).toEqual([codeInput("current")]);
+      expect(codeInput("current")).toBeEnabled();
       expect(screen.queryByRole("status")).toBeNull();
       expect(codeInput("current")).toHaveAttribute("aria-invalid", "true");
-      expect(codeInput("new")).toHaveAttribute("aria-invalid", "false");
       expect(
         screen.getAllByText(
           authText("fieldError.currentCode.expiredOrInvalid"),
@@ -758,10 +761,12 @@ describe("メールアドレス変更画面の部品", () => {
           "aria-describedby",
           messages[0].id,
         );
-        expect(codeInput("new")).toHaveAttribute(
-          "aria-invalid",
-          both ? "true" : "false",
-        );
+        // 確認できた欄は入力欄でなくなり、誤りだった欄だけが入力欄として残る。
+        expect(
+          screen
+            .getAllByRole("textbox")
+            .map((input) => input.getAttribute("aria-invalid")),
+        ).toEqual(both ? ["true", "true"] : ["true"]);
         expect(codeInput("current")).toHaveValue(code);
       },
     );
