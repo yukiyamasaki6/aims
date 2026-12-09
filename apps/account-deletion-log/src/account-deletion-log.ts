@@ -30,6 +30,7 @@ const DELETIONS_PREFIX = "deletions/";
 const PROVISION_RECORDS_PREFIX = "provision-records/";
 
 // 成功は2xx、それ以外は失敗で、delete_accountは2xx以外で削除を取り消す。
+// R2の失敗は投げたままにし、実行基盤が5xxを返す。
 export async function recordAccountDeletion(
   request: Request,
   dependencies: AccountDeletionRecordDependencies,
@@ -49,10 +50,9 @@ export async function recordAccountDeletion(
 
   const deletedAt = now().toISOString();
   // 法定記録を先に置き、削除の記録だけがあって法定記録が無い状態を作らない。
-  if (!(await putProvisionRecord(bucket, ageRecipient, deletion, deletedAt))) {
-    return new Response(null, { status: 502 });
-  }
-  return putDeletionRecord(bucket, deletion.userId, deletedAt);
+  await putProvisionRecord(bucket, ageRecipient, deletion, deletedAt);
+  await putDeletionRecord(bucket, deletion.userId, deletedAt);
+  return new Response(null, { status: 201 });
 }
 
 // キーに削除日時を含め、取り消された試行の記録がロックで消せず残っても、成功した試行の記録を別に置けるようにする。
@@ -61,43 +61,31 @@ async function putProvisionRecord(
   ageRecipient: string,
   deletion: DeletionRequest,
   deletedAt: string,
-): Promise<boolean> {
+): Promise<void> {
   const plaintext = JSON.stringify({
     email: deletion.email,
     created_at: deletion.createdAt,
     deleted_at: deletedAt,
   });
-  try {
-    const encrypter = new Encrypter();
-    encrypter.addRecipient(ageRecipient);
-    const ciphertext = await encrypter.encrypt(plaintext);
-    await bucket.put(
-      `${PROVISION_RECORDS_PREFIX}${deletion.userId}/${deletedAt}.age`,
-      ciphertext,
-    );
-    return true;
-  } catch {
-    return false;
-  }
+  const encrypter = new Encrypter();
+  encrypter.addRecipient(ageRecipient);
+  const ciphertext = await encrypter.encrypt(plaintext);
+  await bucket.put(
+    `${PROVISION_RECORDS_PREFIX}${deletion.userId}/${deletedAt}.age`,
+    ciphertext,
+  );
 }
 
 async function putDeletionRecord(
   bucket: DeletionLogBucket,
   userId: string,
   recordedAt: string,
-): Promise<Response> {
+): Promise<void> {
   const objectKey = `${DELETIONS_PREFIX}${userId}`;
-  try {
-    // 既にあれば成功にする。バケットロックで上書きできないため。
-    if (await bucket.head(objectKey)) {
-      return new Response(null, { status: 200 });
-    }
-    const record = { user_id: userId, recorded_at: recordedAt };
-    await bucket.put(objectKey, JSON.stringify(record));
-    return new Response(null, { status: 201 });
-  } catch {
-    return new Response(null, { status: 502 });
-  }
+  // 既にあれば置かずに成功にする。バケットロックで上書きできないため。
+  if (await bucket.head(objectKey)) return;
+  const record = { user_id: userId, recorded_at: recordedAt };
+  await bucket.put(objectKey, JSON.stringify(record));
 }
 
 function isAuthorized(header: string | null, authKey: string): boolean {

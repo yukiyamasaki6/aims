@@ -212,51 +212,51 @@ describe("削除の記録を拒否する", () => {
 });
 
 describe("R2が失敗するとき", () => {
-  it("法定記録の書込みが失敗したときは、削除を取り消せるように失敗を返し、削除の記録を置かない", async () => {
+  it("法定記録の書込みが失敗したときは、削除を取り消せるように投げ(実行基盤が5xxを返す)、削除の記録を置かない", async () => {
     // Given
     const bucket = createMemoryBucket();
     bucket.failPutPrefix = "provision-records/";
 
     // When
-    const response = await recordAccountDeletion(
+    const recorded = recordAccountDeletion(
       postDeletion(),
       dependencies(bucket),
     );
 
     // Then
-    expect(response.ok, `status ${response.status}`).toBe(false);
+    await expect(recorded).rejects.toThrow();
     expect(bucket.objects.has(DELETION_KEY)).toBe(false);
   });
 
-  it("削除の記録の書込みが失敗したときは、削除を取り消せるように成功でなく失敗を返す", async () => {
+  it("削除の記録の書込みが失敗したときは、削除を取り消せるように成功を返さず投げる", async () => {
     // Given
     const bucket = createMemoryBucket();
     bucket.failPutPrefix = "deletions/";
 
     // When
-    const response = await recordAccountDeletion(
+    const recorded = recordAccountDeletion(
       postDeletion(),
       dependencies(bucket),
     );
 
     // Then
-    expect(response.status).toBe(502);
+    await expect(recorded).rejects.toThrow();
     expect(bucket.objects.has(DELETION_KEY)).toBe(false);
   });
 
-  it("存在の確認が失敗したときは、失敗を返し、削除の記録を置かない", async () => {
+  it("存在の確認が失敗したときは、投げ、削除の記録を置かない", async () => {
     // Given
     const bucket = createMemoryBucket();
     bucket.failHead = true;
 
     // When
-    const response = await recordAccountDeletion(
+    const recorded = recordAccountDeletion(
       postDeletion(),
       dependencies(bucket),
     );
 
     // Then
-    expect(response.ok, `status ${response.status}`).toBe(false);
+    await expect(recorded).rejects.toThrow();
     expect(bucket.objects.has(DELETION_KEY)).toBe(false);
   });
 });
