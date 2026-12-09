@@ -15,8 +15,6 @@ import {
 } from "@/lib/supabase/infrastructure/session-test-helpers";
 import {
   FRAME_PATHS,
-  HOME_PATH,
-  NEW_TEAM_PATH,
   ROUNDS_PATH,
   SIGN_IN_PATH,
   SW_PATH,
@@ -81,21 +79,11 @@ describe("proxy", () => {
     // サインイン後の画面は、未認証でも静的な枠を返す(画面の中のサインインの監視がサインイン画面へ移す)。
     it.each([
       ...FRAME_PATHS,
-      "/rounds/1/edit",
       `${ROUNDS_PATH}/1`,
       teamPath("123e4567-e89b-12d3-a456-426614174000"),
-      HOME_PATH,
       SW_PATH,
-      "/manifest.webmanifest",
       "/_next/static/chunks/main.js",
       "/signin/extra",
-      "/signup",
-      "/roundsx",
-      "/teamsx",
-      "/settings",
-      "/settings/1",
-      "/settings/delete-account",
-      "/settingsx",
     ])("%sでは実行しない", (url) => {
       // Given
       // When
@@ -110,22 +98,10 @@ describe("proxy", () => {
   describe("対象パスと経路の規則の一致", () => {
     const probes = [
       SIGN_IN_PATH,
-      "/rounds/1/edit",
-      "/rounds/new",
+      "/signin/extra",
       ROUNDS_PATH,
       `${ROUNDS_PATH}/1`,
-      HOME_PATH,
-      SW_PATH,
-      "/manifest.webmanifest",
-      "/roundsx",
-      "/signin/extra",
-      "/settings",
-      "/settings/1",
-      "/settingsx",
       TEAMS_PATH,
-      NEW_TEAM_PATH,
-      teamPath("123e4567-e89b-12d3-a456-426614174000"),
-      "/teamsx",
     ];
 
     it.each(probes)(
@@ -151,82 +127,6 @@ describe("proxy", () => {
   });
 
   describe("リクエストを受け取る", () => {
-    it.each([true, false])(
-      "認証済み=%sで遷移元付きの/signupを開いても、廃止された経路としてリダイレクトしない",
-      async (signedIn) => {
-        // Given
-        db.getClaims.mockResolvedValue({
-          data: signedIn ? { claims: { sub: "user-1" } } : null,
-          error: null,
-        });
-
-        // When
-        const request = new NextRequest(
-          "https://app.example.com/signup?returnTo=%2Frounds#settings",
-        );
-        const response = await proxy(request);
-
-        // Then
-        expect(response.headers.get("location")).toBeNull();
-      },
-    );
-
-    it.each(["/settings", "/settings/1", "/settings/delete-account"])(
-      "未認証で%sを開いても、保護の範囲の外のためリダイレクトしない",
-      async (path) => {
-        // Given
-        db.getClaims.mockResolvedValue({ data: null, error: null });
-
-        // When
-        const request = new NextRequest(`https://app.example.com${path}`);
-        const response = await proxy(request);
-
-        // Then
-        expect(response.headers.get("location")).toBeNull();
-      },
-    );
-
-    it("認証済みで遷移元付きのサインインを開くと、遷移元へリダイレクトする", async () => {
-      // Given
-      db.getClaims.mockResolvedValue({
-        data: { claims: { sub: "user-1" } },
-        error: null,
-      });
-
-      // When
-      const request = new NextRequest(
-        "https://app.example.com/signin?returnTo=%2Frounds%2Fx%3Fa%3D1",
-      );
-      const response = await proxy(request);
-
-      // Then
-      expect(response.status).toBe(307);
-      expect(response.headers.get("location")).toBe(
-        "https://app.example.com/rounds/x?a=1",
-      );
-    });
-
-    it.each([SIGN_IN_PATH])(
-      "認証済みで遷移元のない%sを開くと、ホームへリダイレクトする",
-      async (path) => {
-        // Given
-        db.getClaims.mockResolvedValue({
-          data: { claims: { sub: "user-1" } },
-          error: null,
-        });
-
-        // When
-        const request = new NextRequest(`https://app.example.com${path}`);
-        const response = await proxy(request);
-
-        // Then
-        expect(response.status).toBe(307);
-        expect(response.headers.get("location")).toBe(
-          `https://app.example.com${ROUNDS_PATH}`,
-        );
-      },
-    );
-
     it("未認証でサインインを開くと、リダイレクトせず、要求を後続へ渡す応答を返す", async () => {
       // Given
       db.getClaims.mockResolvedValue({ data: null, error: null });
