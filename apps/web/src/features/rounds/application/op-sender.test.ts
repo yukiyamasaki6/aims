@@ -507,18 +507,6 @@ describe("サインインの状態", () => {
     // Then
     expect(rig.sent).toHaveLength(0);
   });
-
-  it("列の利用者がnull(unowned)なら、サインインしている利用者で送る", async () => {
-    // Given
-    const rig = await started({ userId: null });
-
-    // When
-    await rig.hub.append(STREAM, shot("a"));
-    await flush();
-
-    // Then
-    expect(sentIds(rig)).toEqual([["a"]]);
-  });
 });
 
 describe("保存の読み込み", () => {

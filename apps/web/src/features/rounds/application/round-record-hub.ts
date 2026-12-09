@@ -1,4 +1,3 @@
-import { matchRecordUser } from "../domain/record-user";
 import type { RecordBase } from "../domain/round-base";
 import {
   appendPending,
@@ -107,7 +106,7 @@ export function createRoundRecordHub(deps: { store: OpLogStore }) {
     covered: readonly string[],
   ): Promise<void> {
     await ready();
-    if (matchRecordUser(userId, fetchedUserId) !== "same") return;
+    if (fetchedUserId !== userId) return;
     await inStream(roundId, async () => {
       await store.commit(roundId, fetchedUserId, fetched, covered);
       put(roundId, commitFetched(record(roundId), fetched, covered));
@@ -124,8 +123,7 @@ export function createRoundRecordHub(deps: { store: OpLogStore }) {
       void reloadAll();
     },
     userId: () => userId,
-    isRecordUser: (candidate: string | null): boolean =>
-      matchRecordUser(userId, candidate) === "same",
+    isRecordUser: (candidate: string): boolean => candidate === userId,
     // 起動時の読み込みが終わるまで解決しない。読み込みが失敗すると解決しない。`start`の前も解決しない。
     ready,
     // 端末に保存されている現在の利用者の全ての組を、返す。メモリの記録は使わない。読み込みの完了後に読み、失敗は投げる。

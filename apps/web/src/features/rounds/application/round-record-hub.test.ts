@@ -120,15 +120,15 @@ describe("start", () => {
 });
 
 describe("isRecordUser", () => {
-  it("記録の利用者と同じなら真、違う利用者とnullは偽を返す", async () => {
+  it("記録の利用者と同じなら真、違う利用者は偽を返す", async () => {
     // Given
     const { hub } = await startedHub("user-1");
 
     // When
-    const matches = ["user-1", "user-2", null].map(hub.isRecordUser);
+    const matches = ["user-1", "user-2"].map(hub.isRecordUser);
 
     // Then
-    expect(matches).toEqual([true, false, false]);
+    expect(matches).toEqual([true, false]);
   });
 });
 

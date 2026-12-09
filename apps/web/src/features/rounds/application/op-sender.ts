@@ -1,7 +1,6 @@
 import type { SessionReader } from "@/features/auth";
 import type { Clock } from "@/lib/clock/contract/clock";
 import type { Connectivity } from "@/lib/connectivity/contract/connectivity";
-import { matchRecordUser } from "../domain/record-user";
 import { outboxOf } from "../domain/round-record";
 import { nextBatch, type OutboxItem } from "../domain/send-queue";
 import { decideSyncResult } from "../domain/sync-failure";
@@ -67,7 +66,7 @@ export function createOpSender(deps: {
     const reading = await sessionReader.readSession();
     if (reading.status !== "authenticated") return RETRY;
     // 列の利用者と違うときは送らない(別の利用者の認証で送らないため)。
-    if (matchRecordUser(hub.userId(), reading.userId) === "other") return RETRY;
+    if (reading.userId !== hub.userId()) return RETRY;
     try {
       return await sending.send(roundId, entries);
     } catch {
