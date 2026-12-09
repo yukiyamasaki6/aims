@@ -850,7 +850,7 @@ select is_empty(
 -- ============================================================
 -- 新規テーブル・シーケンスへの自動付与: postgresロールの既定権限
 -- ============================================================
--- postgresロールがpublicに作るテーブル・シーケンスにanon・authenticatedへの権限が自動で付かないことを確認する。
+-- postgresロールがpublicに作るテーブル・シーケンスに、Data APIの役割(anon、authenticated、service_role)への権限が自動で付かないことを確認する。
 -- 他のテーブル・シーケンス単位の検証が終わった後で作成し、最後のrollbackで消える。
 
 create table public.rls_matrix_probe (id int primary key);
@@ -877,8 +877,8 @@ select is_empty(
       select case when a.grantee = 0 then 'PUBLIC' else a.grantee::regrole::text end as role_name
     ) g
     where c.oid = 'public.rls_matrix_probe'::regclass
-      and g.role_name in ('anon', 'authenticated', 'PUBLIC')$$,
-  '新規テーブルのACLにanon・authenticated・PUBLICが含まれない（MAINTAINなどの権限も付かない）'
+      and g.role_name in ('anon', 'authenticated', 'service_role', 'PUBLIC')$$,
+  '新規テーブルのACLにanon・authenticated・service_role・PUBLICが含まれない（MAINTAINなどの権限も付かない）'
 );
 
 -- シーケンスの既定権限は、実際に作ったシーケンスの結果に加えて、pg_default_aclの設定そのものでも固定する。
@@ -906,8 +906,8 @@ select is_empty(
       select case when a.grantee = 0 then 'PUBLIC' else a.grantee::regrole::text end as role_name
     ) g
     where c.oid = 'public.rls_matrix_seq_probe'::regclass
-      and g.role_name in ('anon', 'authenticated', 'PUBLIC')$$,
-  '新規シーケンスのACLにanon・authenticated・PUBLICが含まれない'
+      and g.role_name in ('anon', 'authenticated', 'service_role', 'PUBLIC')$$,
+  '新規シーケンスのACLにanon・authenticated・service_role・PUBLICが含まれない'
 );
 
 select is_empty(
@@ -918,8 +918,8 @@ select is_empty(
       select case when a.grantee = 0 then 'PUBLIC' else a.grantee::regrole::text end as role_name
     ) g
     where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'S'
-      and g.role_name in ('anon', 'authenticated', 'PUBLIC')$$,
-  'postgresがpublicに作るシーケンスの既定権限（pg_default_acl）にanon・authenticated・PUBLICが含まれない'
+      and g.role_name in ('anon', 'authenticated', 'service_role', 'PUBLIC')$$,
+  'postgresがpublicに作るシーケンスの既定権限（pg_default_acl）にanon・authenticated・service_role・PUBLICが含まれない'
 );
 
 select * from finish();

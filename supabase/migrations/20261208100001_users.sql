@@ -4,11 +4,10 @@ begin;
 set lock_timeout = '1s';
 set statement_timeout = '5s';
 
--- postgresが今後publicに作る表とシーケンスに、anon・authenticatedへの権限と、service_roleへの使わない権限が自動で付かないようにする。
+-- postgresが今後publicに作る表とシーケンスに、Data APIの役割(anon、authenticated、service_role)への権限が自動で付かないようにする。
 -- 必要な権限は、表ごとに明示的に付ける。
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE REFERENCES, TRIGGER, TRUNCATE, MAINTAIN ON TABLES FROM service_role;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated, service_role;
 
 -- 更新の時刻。全ての表の更新トリガーが使う。
 CREATE FUNCTION public.set_updated_at() RETURNS trigger
