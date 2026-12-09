@@ -3,7 +3,6 @@ import type { SyncOperation } from "../domain/sync-events";
 
 // ラウンドの操作の列とベースの、端末への保存。
 // 保存先が使えない環境(書き込みの失敗を含む)は想定しない。失敗したときは投げ、手続きは備えを持たない。
-// 書き込み(append、commit、ack、retire、erase)は、呼び出された順に行う。記録のハブは、同じラウンドの保存の順をこれに任せる。
 
 // 端末の操作の列の要素。保存後は`confirmedFields`の書き込み以外で変わらない。
 export type OpLogEntry = {
@@ -30,7 +29,7 @@ export type RoundStoreGroup = {
 };
 
 export type OpLogStore = {
-  // 保存し、採番された`seq`を返す。`seq`は呼び出された順に増える。
+  // 呼び出された順に保存し、採番された`seq`を返す。
   // `base`(記録のベース)がnullでなく、そのラウンドのベースの行が保存に無いときだけ、同じトランザクションでベースを保存する。保存済みのベースは、別のタブが保存したより新しいものかもしれないため、上書きしない。
   append: (
     entry: NewOpLogEntry,

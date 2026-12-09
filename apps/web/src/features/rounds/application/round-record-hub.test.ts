@@ -373,19 +373,22 @@ describe("commit", () => {
     expect(stored?.entries.map((entry) => entry.eventId)).toEqual(["unsent"]);
   });
 
-  it("削除の印、取得、追記を続けて呼ぶと、端末の保存も呼んだ順に書かれ、後の取得のベースと追記の操作が残る", async () => {
+  it("削除の印の保存中に届いた取得は、届いた順にベースを置き換え、追記は操作だけが残る", async () => {
     // Given
-    // 同じ列の書き込みの順は、保存の実物(IndexedDBのトランザクションの順)が保つ。
-    globalThis.indexedDB = new IDBFactory();
-    const { hub } = createDeviceRoundHub();
-    hub.start("user-1");
-    await hub.ready();
+    const { hub, store } = await startedHub();
     await hub.commit(STREAM, named("最初"), "user-1", []);
+    const release = deferred<void>();
+    const storeCommit = store.commit.bind(store);
+    vi.spyOn(store, "commit").mockImplementationOnce(async (...args) => {
+      await release.promise;
+      return storeCommit(...args);
+    });
 
     // When
     const deleting = hub.commit(STREAM, null, "user-1", []);
     const late = hub.commit(STREAM, named("後から"), "user-1", []);
     const appending = hub.append(STREAM, op("late"));
+    release.resolve();
     await Promise.all([deleting, late, appending]);
     const stored = (await hub.readStored()).get(STREAM);
 
@@ -393,6 +396,33 @@ describe("commit", () => {
     expect(hub.record(STREAM).base).toEqual(named("後から"));
     expect(stored?.base).toEqual(named("後から"));
     expect(stored?.entries.map((entry) => entry.eventId)).toEqual(["late"]);
+  });
+
+  it("別の列の保存は、ある列の保存を待たない。前の保存が失敗しても次を止めない", async () => {
+    // Given
+    const { hub, store } = await startedHub();
+    const release = deferred<void>();
+    const storeCommit = store.commit.bind(store);
+    vi.spyOn(store, "commit").mockImplementationOnce(async () => {
+      await release.promise;
+      throw new Error("idb");
+    });
+
+    // When
+    const failing = hub.commit(STREAM, named("1回目"), "user-1", []);
+    const failed = failing.catch((error: Error) => error.message);
+    const next = hub.commit(STREAM, named("2回目"), "user-1", []);
+    const other = "round-2";
+    await hub.commit(other, named("別の列"), "user-1", []);
+    const otherDone = hub.record(other).base;
+    release.resolve();
+    vi.spyOn(store, "commit").mockImplementation(storeCommit);
+
+    // Then
+    expect(otherDone).toEqual(named("別の列"));
+    expect(await failed).toBe("idb");
+    await next;
+    expect(hub.record(STREAM).base).toEqual(named("2回目"));
   });
 
   it("読み込みの完了を待ってから反映する", async () => {

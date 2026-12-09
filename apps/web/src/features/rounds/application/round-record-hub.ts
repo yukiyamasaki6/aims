@@ -37,6 +37,22 @@ export function createRoundRecordHub(deps: { store: OpLogStore }) {
   // 保存の途中の`append`。`whenPersisted`が終わりを待つ。
   const persisting = new Set<Promise<void>>();
   const ready = (): Promise<void> => loaded;
+  // 列ごとの保存の連鎖。前の保存と記録の更新が終わってから、次を始める。別の列は待たない。
+  const chains = new Map<string, Promise<unknown>>();
+
+  // 同じ列の保存(`append`の保存部分と`commit`)を、呼んだ順に1つずつ実行する。前が失敗しても次を止めない(失敗は呼び手へ返す)。
+  function inStream<T>(roundId: string, run: () => Promise<T>): Promise<T> {
+    const result = (chains.get(roundId) ?? Promise.resolve()).then(run);
+    const tail = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    chains.set(roundId, tail);
+    void tail.then(() => {
+      if (chains.get(roundId) === tail) chains.delete(roundId);
+    });
+    return result;
+  }
 
   function record(roundId: string): RoundRecord {
     return records.get(roundId) ?? EMPTY_RECORD;
@@ -63,13 +79,18 @@ export function createRoundRecordHub(deps: { store: OpLogStore }) {
   function append(roundId: string, operation: SyncOperation): Promise<void> {
     const entryUserId = userId;
     put(roundId, appendPending(record(roundId), operation));
-    // 保存の順は、保存先が書き込みを呼んだ順に行うことで保つ(`commit`との間も同じ)。
-    const persisted = store
-      .append(
-        { eventId: operation.eventId, roundId, userId: entryUserId, operation },
+    // 保存へ渡すベースは、実行する時点のメモリから読む(先の`commit`が削除済みにしていれば保存しない)。
+    const persisted = inStream(roundId, async () => {
+      await store.append(
+        {
+          eventId: operation.eventId,
+          roundId,
+          userId: entryUserId,
+          operation,
+        },
         record(roundId).base,
-      )
-      .then(() => {});
+      );
+    });
     persisting.add(persisted);
     void persisted.finally(() => persisting.delete(persisted));
     return persisted;
@@ -86,8 +107,10 @@ export function createRoundRecordHub(deps: { store: OpLogStore }) {
   ): Promise<void> {
     await ready();
     if (fetchedUserId !== userId) return;
-    await store.commit(roundId, fetchedUserId, fetched, covered);
-    put(roundId, commitFetched(record(roundId), fetched, covered));
+    await inStream(roundId, async () => {
+      await store.commit(roundId, fetchedUserId, fetched, covered);
+      put(roundId, commitFetched(record(roundId), fetched, covered));
+    });
   }
 
   function memorySnapshot(current: RoundRecord): RecordSnapshot {
