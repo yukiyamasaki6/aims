@@ -398,6 +398,7 @@
         "!apps/web-next/src/**/index.ts",
         "!apps/web-next/src/app/**",
         "!apps/web-next/src/proxy.ts",
+        "!apps/web-next/src/server/session-update.ts",
         "!apps/web-next/src/**/browser-*.ts"
       ],
       "linter": {

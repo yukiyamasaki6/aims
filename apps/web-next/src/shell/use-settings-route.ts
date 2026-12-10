@@ -1,0 +1,149 @@
+"use client";
+
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { SETTINGS_ACCOUNT_HASH } from "@/routes";
+import {
+  isSettingsItemView,
+  type SettingsView,
+  settingsDepthOf,
+  settingsHashOf,
+  settingsHistoryStateOf,
+  settingsLocationOf,
+} from "./settings-location";
+
+// 設定パネルの経路の操作。
+// view: 開いている表示。閉じているときはnull。
+// open: 分類「アカウント」で開く(履歴を1つ積む)。move: パネルの中で移る。項目の画面へは履歴を1つ積み、分類へは今の項目を置き換える。
+// back: 項目の画面から分類「アカウント」へ戻る(履歴を1つ戻る)。close: 起点まで履歴を戻して閉じる。どの操作も、今と同じ表示へは移らない。
+// 項目の処理中も、どの操作も受け付ける。表示が変わると項目の画面は外れ、実行中の処理の結果は画面に示さない(処理は止めない)。
+export type SettingsRoute = {
+  view: SettingsView | null;
+  open(): void;
+  move(view: SettingsView): void;
+  back(): void;
+  close(): void;
+};
+
+// 事前描画と水和では閉じている(枠は静的なため、開くのは水和の後)。
+const SERVER_HASH = "";
+
+function urlWithHash(hash: string): string {
+  return window.location.pathname + window.location.search + hash;
+}
+
+// 今のハッシュの購読。購読の間、popstateとhashchangeをonTraverseへ渡す。購読者は、このフックの1つだけである。
+// 1回の移動でpopstateとhashchangeの両方が届くが、ハッシュが同じ値なら描き直さない。
+function createHashStore(onTraverse: () => void) {
+  let listener: (() => void) | undefined;
+  return {
+    // 自分の書き込みと、ブラウザの移動を購読者へ知らせる。
+    notify: () => listener?.(),
+    subscribe(next: () => void) {
+      listener = next;
+      window.addEventListener("popstate", onTraverse);
+      window.addEventListener("hashchange", onTraverse);
+      return () => {
+        window.removeEventListener("popstate", onTraverse);
+        window.removeEventListener("hashchange", onTraverse);
+      };
+    },
+    getSnapshot: () => window.location.hash,
+  };
+}
+
+// ハッシュと履歴の読み書き。
+// pushState・replaceStateには自分の値だけを持つ新しいオブジェクトを渡す(Next.jsは今の状態の内部の印を写して取り込む)。
+function createSettingsHistory() {
+  const store = createHashStore(onTraverse);
+  // 閉じるための戻り(history.go)が、起点に着くのを待っている間は真。
+  let closing = false;
+
+  // 起点でハッシュを外して閉じる。
+  function removeHash() {
+    window.history.replaceState({}, "", urlWithHash(""));
+    store.notify();
+  }
+
+  // ブラウザの戻る・進む、アドレス欄でのハッシュの書き換え、閉じるための戻りの到着。
+  function onTraverse() {
+    if (closing) {
+      closing = false;
+      if (settingsLocationOf(window.location.hash).view !== null) {
+        removeHash();
+        return;
+      }
+    }
+    store.notify();
+  }
+
+  // 今の段数に1を足した項目を積む。今と同じハッシュへは積まない。
+  function push(hash: string) {
+    if (closing || window.location.hash === hash) return;
+    const depth = settingsDepthOf(window.history.state) + 1;
+    const state = settingsHistoryStateOf(depth);
+    window.history.pushState(state, "", urlWithHash(hash));
+    store.notify();
+  }
+
+  // 履歴を増やさずに、ハッシュを書き換える。今の項目の段数は保つ。
+  function replace(hash: string) {
+    const depth = settingsDepthOf(window.history.state);
+    const state = depth > 0 ? settingsHistoryStateOf(depth) : {};
+    window.history.replaceState(state, "", urlWithHash(hash));
+    store.notify();
+  }
+
+  return {
+    subscribe: store.subscribe,
+    getSnapshot: store.getSnapshot,
+    normalize: replace,
+    open: () => push(SETTINGS_ACCOUNT_HASH),
+    // 項目の画面へ下りるときだけ積み、分類の切り替えは置き換える。
+    move(view: SettingsView) {
+      const hash = settingsHashOf(view);
+      if (isSettingsItemView(view)) return push(hash);
+      if (!closing && window.location.hash !== hash) replace(hash);
+    },
+    // 積んだ項目なら1つ戻って、下りる前の分類へ着く。パネルが積んでいない項目(アドレス欄や読み込みで開いた項目の画面)では、置き換えて分類「アカウント」へ移る。
+    back() {
+      if (closing) return;
+      if (settingsDepthOf(window.history.state) > 0) {
+        window.history.back();
+        return;
+      }
+      replace(SETTINGS_ACCOUNT_HASH);
+    },
+    // 今の段数だけ戻って起点へ着き、起点のハッシュが設定のハッシュなら外す(着いたときのpopstateで行う)。段数が0なら戻らずに外す。
+    close() {
+      if (closing) return;
+      const depth = settingsDepthOf(window.history.state);
+      if (depth === 0) return removeHash();
+      closing = true;
+      window.history.go(-depth);
+    },
+  };
+}
+
+// 設定パネルの開閉と表示を、URLのハッシュと履歴から決める。サインイン後の画面の枠(入口)が1つ呼ぶ。
+export function useSettingsRoute(): SettingsRoute {
+  const [history] = useState(createSettingsHistory);
+  const hash = useSyncExternalStore(
+    history.subscribe,
+    history.getSnapshot,
+    () => SERVER_HASH,
+  );
+  const location = settingsLocationOf(hash);
+
+  // `#settings`と存在しない分類・項目は、分類「アカウント」のハッシュへ書き換える。
+  useEffect(() => {
+    if (location.normalize) history.normalize(SETTINGS_ACCOUNT_HASH);
+  }, [history, location.normalize]);
+
+  return {
+    view: location.view,
+    open: history.open,
+    move: history.move,
+    back: history.back,
+    close: history.close,
+  };
+}

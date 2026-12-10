@@ -5,7 +5,18 @@
     "scripts/*.mjs",
     "src/routes.ts",
     "src/auth-routes.ts",
-    "src/database-types.ts"
+    "src/database-types.ts",
+    "src/signals/index.ts",
+    "src/storage/index.ts",
+    "src/server/index.ts",
+    "src/action/index.ts",
+    "src/signals/signals-test-helpers.ts",
+    "src/ui/index.ts",
+    "src/shell/index.ts",
+    "src/shell/fake-page-navigation-test-helpers.ts",
+    "src/shell/fake-viewport-test-helpers.ts",
+    "src/session/index.ts",
+    "src/session/fake-authenticator-test-helpers.ts"
   ],
   "ignoreIssues": {
     "src/database-types.ts": ["exports", "types"]

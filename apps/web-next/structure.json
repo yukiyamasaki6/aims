@@ -66,5 +66,11 @@
     "indexedDB": []
   },
   "pure": ["rounds/rules", "rounds/ledger/core"],
-  "nonPlainTs": ["**/use-*.ts", "**/index.ts", "app/**", "proxy.ts"]
+  "nonPlainTs": [
+    "**/use-*.ts",
+    "**/index.ts",
+    "app/**",
+    "proxy.ts",
+    "server/session-update.ts"
+  ]
 }

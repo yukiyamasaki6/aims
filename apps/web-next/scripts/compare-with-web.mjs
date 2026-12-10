@@ -3,11 +3,13 @@
 // 2. 文言の一覧：新しい側の全てのキーが旧い側にあり、文が同じである(例外のキーを除く)。旧い側にだけあるキーの数を示す
 // 3. 枠の一覧：両方のビルドのService Workerのプリキャッシュの、ハッシュを含まない項目(画面の枠と静的なファイル)が同じである
 // 4. 書き換え：両方のビルドのroutes-manifest.jsonの書き換えが同じである
-// 3と4は、両方をビルドした後に走らせる(`pnpm --filter web build`、`pnpm --filter web-next build`)。
+// 5. 経路ごとの束の大きさ：各経路のプリレンダーしたHTMLが読む/_next/static/のスクリプトの合計(生とgzip)を、両方について示す(記録で、合否を決めない)
+// 3〜5は、両方をビルドした後に走らせる(`pnpm --filter web build`、`pnpm --filter web-next build`)。
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { gzipSync } from "node:zlib";
 import { build } from "esbuild";
 
 const nextDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -110,6 +112,46 @@ function compareBuilds() {
   return oldPages;
 }
 
+// 経路の表の行のHTML(.next/server/app/<経路>.html。根はindex.html)。
+const ROUTE_HTML = [
+  ["/", "index.html"],
+  ["/signin", "signin.html"],
+  ["/rounds", "rounds.html"],
+  ["/rounds/history", "rounds/history.html"],
+  ["/rounds/new", "rounds/new.html"],
+  ["/rounds/_", "rounds/_.html"],
+  ["/teams", "teams.html"],
+  ["/teams/new", "teams/new.html"],
+  ["/teams/_", "teams/_.html"],
+];
+
+function bundleOf(appDir, htmlName) {
+  const html = fs.readFileSync(
+    path.join(appDir, ".next/server/app", htmlName),
+    "utf8",
+  );
+  const scripts = new Set(html.match(/\/_next\/static\/[^"']+\.js/g) ?? []);
+  let raw = 0;
+  let gzip = 0;
+  for (const script of scripts) {
+    const body = fs.readFileSync(
+      path.join(appDir, ".next", script.slice("/_next".length)),
+    );
+    raw += body.length;
+    gzip += gzipSync(body).length;
+  }
+  return `${(raw / 1024).toFixed(1)}KB(gzip ${(gzip / 1024).toFixed(1)}KB)`;
+}
+
+function printBundles() {
+  console.log("経路ごとの束の大きさ(旧 / 新):");
+  for (const [route, htmlName] of ROUTE_HTML) {
+    console.log(
+      `  ${route}: ${bundleOf(webDir, htmlName)} / ${bundleOf(nextDir, htmlName)}`,
+    );
+  }
+}
+
 async function main() {
   compareTypes();
   const counts = await compareMessages();
@@ -118,6 +160,7 @@ async function main() {
     `文言のキー: 新しい側 ${counts.added}、旧い側にだけある ${counts.remaining}`,
   );
   console.log(`プリキャッシュの枠と静的なファイル: ${pages.join(", ")}`);
+  printBundles();
   for (const problem of problems) console.error(problem);
   if (problems.length > 0) {
     console.error(`旧い側との比較に失敗しました(${problems.length}件)。`);

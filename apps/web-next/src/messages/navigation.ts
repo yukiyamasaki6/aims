@@ -1,2 +1,10 @@
-// 文言の一覧(名前空間: navigation)。キーは、それを読む画面を積む段で足す。
-export const navigation = {} as const;
+// 文言の一覧(名前空間: navigation)。左のパネルの文言。
+export const navigation = {
+  leftPanelStartRound: "ラウンドを開始",
+  leftPanelHome: "ホーム",
+  leftPanelHistory: "点数一覧",
+  leftPanelTeams: "チーム",
+  leftPanelSettings: "設定",
+  leftPanelOpenMenu: "メニューを開く",
+  leftPanelCloseMenu: "メニューを閉じる",
+} as const;

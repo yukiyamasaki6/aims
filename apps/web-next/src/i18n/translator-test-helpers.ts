@@ -11,7 +11,7 @@ type Namespace = NamespaceKeys<
 >;
 
 // テストでは、見つからないキーと書式の誤りを、onErrorで例外にする(見つからない文言の代わりは使われない)。
-const strictIntlConfig = {
+export const strictIntlConfig = {
   ...intlConfig,
   onError: (error: Error): void => {
     throw error;

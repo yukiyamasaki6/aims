@@ -1,0 +1,106 @@
+// 端末の識別情報(この端末に最後にサインインした利用者)と、アカウントの概要の記録。どちらも端末の小さな保存に置き、持ち主はこの単位である。
+// 保存先が使えない環境は想定しない(取っ手の読み書きは、そのとき投げる)。
+import type { DeviceStorage } from "@/storage";
+import type { AccountSummary } from "./account-summary";
+import type { SignInChanges } from "./auth-operations";
+
+// 端末の識別情報の読み出し。この端末に最後にサインインした利用者(いなければnull)を返す。
+// オフライン中はサーバーに問い合わせられないため、認証サービスのセッション(JWT)の有効期限とは無関係に保持する。
+// オフライン中にアクセストークンが失効しても、それだけで自分の端末の記録(未送信の入力など)にアクセスできなくなってはならない。
+// 認証の手続きは使わず、ほかの単位(ラウンドの参照、記録の開始、履歴の条件)が入口から受け取って使う。
+export type IdentityReader = {
+  read(): string | null;
+};
+
+// 端末の識別情報の書き込み。nullは消す。
+export type IdentityWriter = {
+  write(userId: string | null): void;
+};
+
+// 端末のアカウントの概要の記録。サインインの通知で書き(`start`)、行の部品が読み直して更新する。
+// アクセストークンが切れたオフラインでは、セッションから概要(メールアドレス、Googleの手段)を読めないため、記録から表示する。
+// read: 記録の利用者が端末の識別情報の利用者と違うとき、または記録が無いときはnull。記録を書くのはこの記録の書き込みだけで、形は検査しない。
+// subscribe: 記録の変更を受ける(この文書の中の書き込みと消去)。解除する関数を返す。
+export type AccountSummaryStore = {
+  read(): AccountSummary | null;
+  write(summary: AccountSummary): void;
+  clear(): void;
+  subscribe(listener: () => void): () => void;
+};
+
+export type LocalIdentity = IdentityReader &
+  IdentityWriter & {
+    // 認証状態の変化に追従して、端末の識別情報とアカウントの概要を記録する。解除する関数を返す。
+    start(): () => void;
+    summaries: AccountSummaryStore;
+  };
+
+function createSummaryStore(
+  storage: Pick<DeviceStorage, "local">,
+  identity: IdentityReader,
+): AccountSummaryStore {
+  const handle = storage.local("aims:account-summary");
+  // 記録の変更を受ける購読者。入口が1つだけ作る記録の、書き込みと消去で知らせる。
+  const listeners = new Set<() => void>();
+  const notify = () => {
+    for (const listener of listeners) listener();
+  };
+  return {
+    read: () => {
+      const raw = handle.read();
+      if (raw === null) return null;
+      const summary = JSON.parse(raw) as AccountSummary;
+      return summary.userId === identity.read() ? summary : null;
+    },
+    write: (summary) => {
+      handle.write(JSON.stringify(summary));
+      notify();
+    },
+    clear: () => {
+      handle.remove();
+      notify();
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+export function createLocalIdentity({
+  storage,
+  changes,
+}: {
+  storage: Pick<DeviceStorage, "local">;
+  changes: SignInChanges;
+}): LocalIdentity {
+  const handle = storage.local("aims:local-user-id");
+  const identity = {
+    read: () => handle.read(),
+    write: (userId: string | null) => {
+      if (userId) handle.write(userId);
+      else handle.remove();
+    },
+  };
+  const summaries = createSummaryStore(storage, identity);
+  return {
+    ...identity,
+    summaries,
+    start: () =>
+      changes.subscribe((change) => {
+        // サインインした利用者を記録し、サインアウトで消す。
+        // 記録しない出来事(利用者のいない起動時、トークンの更新など)は通知されない。
+        // 概要は、読めた通知(summaryがnullでない)だけで書き換え、サインアウトで消す。
+        if (change.kind === "signed-out") {
+          identity.write(null);
+          summaries.clear();
+          return;
+        }
+        // 識別情報を先に書く(概要の読み出しは、識別情報の利用者との一致を確かめるため)。
+        identity.write(change.userId);
+        if (change.summary !== null) summaries.write(change.summary);
+      }),
+  };
+}
