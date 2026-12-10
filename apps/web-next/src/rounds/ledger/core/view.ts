@@ -20,6 +20,12 @@ export type RoundView =
   // 無いと分かっている(サーバーに無いと受け入れた、または端末に削除の変更がある)。
   | { kind: "gone" };
 
+// 無いと分かっているか。サーバーに無いと受け入れた(写しがnull)か、端末に削除の変更がある。
+// 削除が確定した後の一括の取得は、変更を記録から外して写しをnullにするので、両方を見ることで、削除の後も無いままにする(R-A8)。
+function isGone(record: RoundRecord): boolean {
+  return record.base === null || hasDeletion(record);
+}
+
 // 表示の値のうち、内容を持たないもの。同じ参照を返し、購読する画面が変化の無い通知で描き直さないようにする。
 const GONE: RoundView = { kind: "gone" };
 const UNREADY_ROUND: RoundView = { kind: "unready", missing: "round" };
@@ -45,7 +51,7 @@ export function deriveRound(
 ): { view: RoundView; tables: RoundTables | null } {
   const noRound = { view: UNREADY_ROUND, tables: null };
   if (!record) return noRound;
-  if (record.base === null || hasDeletion(record)) {
+  if (isGone(record)) {
     return { view: GONE, tables: null };
   }
   const origin = originOf(record);
@@ -88,7 +94,7 @@ export type LocalRound = {
   ownerNames: string[];
 };
 
-// 端末の一覧。入力中のラウンドと、端末に削除の変更があるラウンドのID(履歴が、取得した結果から除く)。
+// 端末の一覧。入力中のラウンドと、無いと分かっているラウンドのID(削除の変更があるか、サーバーに無いと受け入れたもの。詳細の`gone`と同じ条件。履歴が、取得した結果から除く)。
 export type LocalList = {
   inProgress: LocalRound[];
   deleted: ReadonlySet<string>;
@@ -126,7 +132,7 @@ export function localListOf(
   const inProgress: LocalRound[] = [];
   const deleted = new Set<string>();
   for (const [roundId, record] of records) {
-    if (hasDeletion(record)) deleted.add(roundId);
+    if (isGone(record)) deleted.add(roundId);
     const origin = record.base !== null ? originOf(record) : undefined;
     if (!origin) continue;
     const state = selectRoundState(

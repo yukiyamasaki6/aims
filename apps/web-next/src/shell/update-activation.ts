@@ -1,4 +1,4 @@
-import type { PageNavigation } from "./page-navigation";
+import type { PageNavigation } from "./browser-page-navigation";
 
 // Service Workerの登録。
 // 例外: updateは失敗で拒否することがあり、手続きが無視する。

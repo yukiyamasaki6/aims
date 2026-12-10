@@ -184,6 +184,13 @@ function checkLocalImport(context, relative, unit, specifier) {
   if (context.isPlain(relative) && resolved.endsWith(".tsx")) {
     context.report(relative, `既定の.tsが.tsxを読む: ${specifier}`);
   }
+  // テストの補助は全ての検査の対象外なので、通常のファイルが読むと、検査をすり抜けた実装が混ざる。
+  if (TEST_FILE.test(target)) {
+    context.report(
+      relative,
+      `通常のファイルがテストの補助を読む: ${specifier}`,
+    );
+  }
   const targetUnit = unitOf(context.structure, target);
   if (targetUnit === unit) return;
   if (!mayRead(context.structure, unit, targetUnit)) {

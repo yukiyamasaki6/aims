@@ -366,6 +366,21 @@ describe("TeamAddScreen", () => {
       expect(rig.writes.join_team).not.toHaveBeenCalled();
     });
 
+    it("成功した後も、画面を移るまで、名前の欄でEnterを押しても送らない", async () => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show();
+      await fillAndCreate(user);
+
+      // When
+      await user.type(nameInput(), "{Enter}");
+      await settle();
+
+      // Then
+      expect(rig.writes.create_team).toHaveBeenCalledTimes(1);
+      expect(rig.navigation.go).toHaveBeenCalledTimes(1);
+    });
+
     it("成功した後も、画面を移るまで、押しても何もしない", async () => {
       // Given
       const user = userEvent.setup();

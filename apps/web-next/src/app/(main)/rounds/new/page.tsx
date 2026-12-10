@@ -1,1 +1,1 @@
-export { RoundStartScreen as default } from "../../../rounds-screens";
+export { default } from "../../frame-page";

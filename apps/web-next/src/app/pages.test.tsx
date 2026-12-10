@@ -76,8 +76,9 @@ describe("経路の表とapp/のページのファイルの照合", () => {
     "%sのページが描ける",
     (pattern) => {
       const Page = (pages.get(pattern) as PageModule).default;
-      const { container } = render(<Page />, { wrapper: IntlTestProvider });
-      expect(container.querySelector("main")).not.toBeNull();
+      expect(() =>
+        render(<Page />, { wrapper: IntlTestProvider }),
+      ).not.toThrow();
     },
   );
 });
@@ -86,13 +87,6 @@ describe("ページのファイルが返す画面", () => {
   it.each([
     ["/", "IntroScreen"],
     ["/signin", "SignInScreen"],
-    ["/teams", "TeamsScreen"],
-    ["/teams/new", "TeamAddScreen"],
-    ["/teams/:id", "TeamScreen"],
-    ["/rounds", "RoundsHomeScreen"],
-    ["/rounds/new", "RoundStartScreen"],
-    ["/rounds/:id", "RoundDetailScreen"],
-    ["/rounds/history", "HistoryScreen"],
   ])("%sのページは、%sを返す", (pattern, name) => {
     // Given
     const Page = (pages.get(pattern) as PageModule).default;
@@ -104,6 +98,32 @@ describe("ページのファイルが返す画面", () => {
     expect(
       container.querySelector(`main[data-screen="${name}"]`),
     ).not.toBeNull();
+  });
+});
+
+describe("サインインの後の画面のページ", () => {
+  // サインインの後の画面は、(main)のレイアウトが経路から選ぶ(layout.tsxのSCREENSが正本。layout.test.tsxが確かめる)。ページは何も描かない。
+  const framed = Object.entries(pageModules)
+    .filter(([file]) => file.startsWith("./(main)/"))
+    .map(([file]) => [patternOf(file)]);
+
+  it.each(framed)("%sのページは何も描かない", (pattern) => {
+    // Given
+    const Page = (pages.get(pattern) as PageModule).default;
+
+    // When
+    const { container } = render(<Page />, { wrapper: IntlTestProvider });
+
+    // Then
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("サインインの後の画面の経路は、全て(main)の下にある", () => {
+    expect(framed.map(([pattern]) => pattern).sort()).toEqual(
+      SCREEN_ROUTES.map((route) => route.pattern)
+        .filter((pattern) => pattern !== "/" && pattern !== "/signin")
+        .sort(),
+    );
   });
 });
 

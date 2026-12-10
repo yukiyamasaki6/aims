@@ -161,6 +161,61 @@ describe("アカウント削除", () => {
     expect(h.eraseUser).not.toHaveBeenCalled();
     expect(h.page.loadReplacing).not.toHaveBeenCalled();
   });
+  it.each([
+    [
+      "管理者が自分1人のチーム(23514、team_admin_required)",
+      "23514",
+      "team_admin_required",
+      "soleTeamAdmin",
+    ],
+    [
+      "直近のOTPが無い(PT409、recent_otp_missing)",
+      "PT409",
+      "recent_otp_missing",
+      "other",
+    ],
+    [
+      "対象の不一致(PT403、delete_account_forbidden)",
+      "PT403",
+      "delete_account_forbidden",
+      "other",
+    ],
+    [
+      "内部の失敗(PT500、account_deletion_log_failed)",
+      "PT500",
+      "account_deletion_log_failed",
+      "other",
+    ],
+    [
+      "同じコードの所有者の検査(23514、round_owner_required)",
+      "23514",
+      "round_owner_required",
+      "other",
+    ],
+    [
+      "制限時間(57014)",
+      "57014",
+      "canceling statement due to statement timeout",
+      "other",
+    ],
+  ])(
+    "DBの拒否の%sは、文言で写し分ける(専用の種類は管理者が自分1人のチームだけ)",
+    async (_name, code, message, error) => {
+      // Given
+      const h = setup();
+      await sendOtp(h);
+      h.rpc.mockResolvedValue({
+        data: null,
+        error: { code, message },
+        status: 400,
+      });
+      // When
+      await h.deleteAccount.verifyCode({ code: "123456" }, h.view);
+      // Then
+      expect(h.view.observedState).toMatchObject({ step: "email", error });
+      expect(h.eraseUser).not.toHaveBeenCalled();
+    },
+  );
   it("確認後の削除の呼び出しが投げる(通信の失敗・結果不明)と、成功と出さず、記録を消さず、意思確認へ戻ってその他の失敗を示す", async () => {
     // Given
     const h = setup();

@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { PageNavigation } from "./page-navigation";
+import type { PageNavigation } from "./browser-page-navigation";
 
 // 遷移の呼び出しを観測できる画面の遷移。
 // here: 今の場所(既定は`/`)。

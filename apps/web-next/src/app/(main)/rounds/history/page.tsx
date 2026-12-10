@@ -1,1 +1,1 @@
-export { HistoryScreen as default } from "../../../history-screens";
+export { default } from "../../frame-page";

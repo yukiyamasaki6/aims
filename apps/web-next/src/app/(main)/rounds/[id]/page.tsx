@@ -1,5 +1,4 @@
 import { ROUND_FRAME_ID } from "@/routes";
-import { RoundDetailScreen } from "../../../rounds-screens";
 
 // /rounds/[id]を静的な枠にするため、1つのIDの枠だけをプリレンダーする。実際のIDはクライアントがpathnameから得る。
 // /rounds/<ID>はnext.configの書き換え(経路の表から導く)で/rounds/_の枠へ向けるため、未知のIDは動的ルートに届かない。
@@ -10,6 +9,4 @@ export function generateStaticParams() {
   return [{ id: ROUND_FRAME_ID }];
 }
 
-export default function RoundPage() {
-  return <RoundDetailScreen />;
-}
+export { default } from "../../frame-page";

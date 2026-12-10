@@ -320,7 +320,7 @@ export function createRoundRecords(deps: RoundRecordsDeps): RoundRecords {
     const { next } = settled;
     switch (next.type) {
       case "retry":
-        clock.after(next.delayMs, () => pump(roundId));
+        retryAfter(roundId, next.delayMs);
         return;
       case "discard":
         records.set(roundId, retireItems(recordOf(roundId), next.eventIds));
@@ -342,6 +342,20 @@ export function createRoundRecords(deps: RoundRecordsDeps): RoundRecords {
   }
 
   // ラウンドの次の要求を始める。要求は同時に1本までで、応答か待機が終わるまで後続を送らない。オフラインでは始めない。
+  // 待機の後に送り直す。タイマーと時刻(`now`)は別の時計なので、発火が待機の時刻に届かないことがある(早い発火、時刻の巻戻し)。
+  // そのときは、残りの時間(最初の待機時間を上限とする)でタイマーを置き直し、送信が次のきっかけまで止まらないようにする。
+  function retryAfter(roundId: string, delayMs: number) {
+    clock.after(delayMs, () => {
+      const notBefore = streams.get(roundId)?.flight?.notBefore ?? null;
+      const remaining = notBefore === null ? 0 : notBefore - clock.now();
+      if (remaining > 0) {
+        retryAfter(roundId, Math.min(remaining, delayMs));
+        return;
+      }
+      pump(roundId);
+    });
+  }
+
   function pump(roundId: string) {
     if (connectivity.isOffline()) return;
     const record = records.get(roundId);
@@ -405,9 +419,10 @@ export function createRoundRecords(deps: RoundRecordsDeps): RoundRecords {
     await ready;
     const stored = await storage.load(user);
     const ticket = issueBulkTicket(user, stored, records);
+    // 的の取得が拒否(写しの書込みが投げた)しても、ラウンドの結果は受け入れる。
     const [result] = await Promise.all([
       fetcher.rounds(ticket.targets),
-      targetFaces.fetch(),
+      targetFaces.fetch().catch(() => undefined),
     ]);
     if (result.status !== "ok") return;
     const accepted = acceptBulk(ticket, {
@@ -468,16 +483,17 @@ export function createRoundRecords(deps: RoundRecordsDeps): RoundRecords {
       if (started) throw new Error("記録の所有者は、1度だけ始めます。");
       started = true;
       user = userId;
-      faces = targetFaces.saved();
+      // 記録の読み込みと送信・取得のきっかけを、的の写しの読取りより先に始める。写しが壊れていて読取りが投げても、記録と送信は動く(詳細の表示だけが的を待つ)。
+      void load();
+      requestBulk();
+      connectivity.onOnline(resume);
+      visibility.onVisible(requestBulk);
       // 的の写しが書かれたら、表示の値を評価し直す(的が無い表示が、的のある表示に替わる)。
       targetFaces.watch(() => {
         faces = targetFaces.saved();
         notifyAll();
       });
-      void load();
-      requestBulk();
-      connectivity.onOnline(resume);
-      visibility.onVisible(requestBulk);
+      faces = targetFaces.saved();
     },
     user: () => user,
     async eraseUser(userId) {
