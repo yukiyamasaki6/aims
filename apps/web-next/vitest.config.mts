@@ -6,8 +6,8 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./vitest.setup.mts"],
-    // E2Eの仕様(Playwright)は、Vitestで走らせない(旧い側と同じ)。
-    exclude: ["node_modules/**", "tests/e2e/**"],
+    // E2Eの仕様(Playwright)は、Vitestで走らせない(旧い側と同じ)。DBに当てる検査は、vitest.db.config.mtsで走らせる。
+    exclude: ["node_modules/**", "tests/e2e/**", "src/**/*.db.test.ts"],
     coverage: {
       enabled: true,
       provider: "v8",

@@ -17,7 +17,8 @@
     "lint:messages": "node scripts/check-unused-message-keys.mjs",
     "compare:web": "node scripts/compare-with-web.mjs",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:db": "vitest run --config vitest.db.config.mts && node scripts/check-database-types.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
