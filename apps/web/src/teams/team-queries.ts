@@ -77,7 +77,6 @@ const doneOf = (request: Promise<DbResponse>) => writeOf(request, () => null);
 
 const idOf = (data: unknown) => data as string;
 
-// biome-ignore lint/complexity/noExcessiveLinesPerFunction: 問い合わせと書き込みの組み立てを閉じ込めるファクトリで、内側の関数は個々に上限内である。
 export function createTeamQueries(database: TeamsDatabase) {
   return {
     // 利用者の名前。決めていなければnull。

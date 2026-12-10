@@ -214,7 +214,6 @@ async function commitFetched(
 }
 
 // IndexedDBは、範囲の重なる読み書きのトランザクションを、作った順に実行する。作る順は呼んだ順(同じ接続を待つ順)なので、追記は呼んだ順に採番される。
-// biome-ignore lint/complexity/noExcessiveLinesPerFunction: 接続を1つ持ち、保存の操作を並べるファクトリで、各操作は1つのトランザクションの短い手順である。外へ分けると、操作ごとの手順が名前だけの関数に散る。
 export function createRecordStorage(): RecordStorage {
   let opened: Promise<IDBPDatabase<RecordDb>> | undefined;
   let notifyOutdated = () => {};

@@ -56,7 +56,6 @@ function resultOf(verdict: SignOutVerdict): SignOutResult {
 // セッションの喪失(サインアウトの通知、更新の拒否、確認の結果の未認証)は見張りが検知して移す。サインアウトの実行中の喪失は、サインアウトの判定に委ねる。
 // サインインの通知の利用者が記録の利用者と違うとき(起動時の復元の不一致、別の利用者のサインイン)は、新しい利用者を端末の識別情報へ書き、今の場所を読み込み直す。新しい文書は、その利用者の記録で起動する。
 // 実行中の状態(SessionEndFlow)は、この手続きが1つ持ち、サインアウトと見張りと、アカウント削除の完了(endDeleted)が使う。
-// biome-ignore lint/complexity/noExcessiveLinesPerFunction: サインアウトと見張りが1つの可変の状態(flow)を共有する生成関数で、内側の関数は個々に上限内である。外へ分けると状態を引数で渡すことになり、責務は分かれず追いにくくなる。
 export function createSession({
   authenticator,
   pageNavigation,

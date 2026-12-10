@@ -61,7 +61,6 @@ type Latest = Pick<Options, "input" | "deleted"> & {
 
 // 履歴のページの取得、連結、再試行、続きの自動の取得、戻ったときの表示の記憶を扱う。
 // 先頭のページと「チーム」「ユーザー」の選択肢は、条件の変更、再試行、履歴の項目で開いたとき(URLに戻りの印が無いとき)に並行して取得し、一覧は選択肢を待たない。
-// biome-ignore lint/complexity/noExcessiveLinesPerFunction: 状態と、取得・記憶・監視の各効果を1つの組にするフックで、内側の関数は個々に上限内である。
 export function useHistoryPages(options: Options) {
   const { input, marked, deleted, scrollRef } = options;
   const history = useHistory();

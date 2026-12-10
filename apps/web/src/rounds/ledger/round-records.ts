@@ -151,7 +151,6 @@ type Derived = {
 
 const ignore = () => {};
 
-// biome-ignore lint/complexity/noExcessiveLinesPerFunction: 状態を1つのクロージャに閉じ込める所有者で、内側の関数は個々に上限内である。手順を外へ分けると、状態を持つ所が増えるか、状態を引数で渡すことになる。
 export function createRoundRecords(deps: RoundRecordsDeps): RoundRecords {
   const {
     storage,

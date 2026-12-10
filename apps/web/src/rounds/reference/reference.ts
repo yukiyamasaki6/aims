@@ -125,7 +125,6 @@ function createSnapshot<T>(
   };
 }
 
-// biome-ignore lint/complexity/noExcessiveLinesPerFunction: 写し・取得・書き込みを依存(保存、識別、取得、接続、時計)とともに閉じ込めるファクトリで、内側の関数は個々に上限内である。
 export function createReference(deps: {
   storage: Pick<DeviceStorage, "local">;
   identity: IdentityReader;

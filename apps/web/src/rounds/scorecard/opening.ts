@@ -68,7 +68,6 @@ function lacksTargetFaces(round: RoundView): boolean {
   return round.state.distances.some((d) => !ids.has(d.target_face_id));
 }
 
-// biome-ignore lint/complexity/noExcessiveLinesPerFunction: 手順の可変の状態(実行中の取得、結果、通知、復帰の待ち)を閉じ込めるファクトリで、内側の関数は個々に上限内である。
 export function createRoundOpening(
   roundId: string,
   deps: OpeningDeps,

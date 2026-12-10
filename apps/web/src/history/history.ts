@@ -82,7 +82,6 @@ function csvFileNameOf(clock: Clock): string {
   return `aims_scores_${local.getUTCFullYear()}${month}${day}_${hours}${minutes}${seconds}.csv`;
 }
 
-// biome-ignore lint/complexity/noExcessiveLinesPerFunction: 手続きを依存(接続、取得の手続き、保存、移動)とともに閉じ込めるファクトリで、内側の関数は個々に上限内である。
 export function createHistory(deps: HistoryDeps) {
   const { content, identity, clock, rounds } = deps;
   const queries = createHistoryQueries(deps.database);

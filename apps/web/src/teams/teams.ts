@@ -34,7 +34,6 @@ function resultOf<T>(
 
 export type Teams = ReturnType<typeof createTeams>;
 
-// biome-ignore lint/complexity/noExcessiveLinesPerFunction: 手続きを依存(接続、取得の手続き、移動、通信の状態)とともに閉じ込めるファクトリで、内側の関数は個々に上限内である。
 export function createTeams(deps: {
   database: TeamsDatabase;
   content: ContentFetcher;

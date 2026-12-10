@@ -54,7 +54,6 @@ function resultOf<T>(
   return result.status === "ok" ? { status: "ok", data: result.data } : result;
 }
 
-// biome-ignore lint/complexity/noExcessiveLinesPerFunction: 手続きを依存(記録の持ち主、取得の手続き、接続、メンバーの照会)とともに閉じ込めるファクトリで、内側の関数は個々に上限内である。
 export function createMembership(deps: {
   records: Pick<RoundRecords, "hasUnsent" | "forget" | "refresh">;
   content: ContentFetcher;
