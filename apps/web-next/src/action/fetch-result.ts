@@ -9,12 +9,8 @@ export type FetchResult<T> =
 // 利用者向けの結果のうち、okでないもの。
 export type FetchFailure = Exclude<FetchResult<never>, { status: "ok" }>;
 
-// 1つの対象の取得の結果。見つからない(存在しない・読めない・削除済み)を返すのは、1つの対象の取得だけである。
-export type DetailResult<T> = FetchResult<T> | { status: "not-found" };
-
 // 表示の状態。loadingは画面の状態で、取得の関数は返さない。
 export type FetchView<T> = { status: "loading" } | FetchResult<T>;
-export type DetailView<T> = { status: "loading" } | DetailResult<T>;
 
 // 通信失敗由来の結果。取得中に回線が落ちてオフラインになっていればofflineにし、
 // 復帰のonlineイベントで再取得できるようにする。それ以外は原因を断定せずerrorにする。

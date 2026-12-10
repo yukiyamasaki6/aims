@@ -1,32 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": [
-    "serwist.config.mjs",
-    "scripts/*.mjs",
-    "src/routes.ts",
-    "src/auth-routes.ts",
-    "src/database-types.ts",
-    "src/signals/index.ts",
-    "src/storage/index.ts",
-    "src/server/index.ts",
-    "src/action/index.ts",
-    "src/signals/signals-test-helpers.ts",
-    "src/rounds/rules/index.ts",
-    "src/rounds/reference/index.ts",
-    "src/rounds/ledger/index.ts",
-    "src/rounds/parts/index.ts",
-    "src/rounds/membership/index.ts",
-    "src/rounds/index.ts",
-    "src/rounds/rules/round-op-test-helpers.ts",
-    "src/rounds/rules/target-face-test-helpers.ts",
-    "src/ui/index.ts",
-    "src/shell/index.ts",
-    "src/shell/fake-page-navigation-test-helpers.ts",
-    "src/shell/fake-viewport-test-helpers.ts",
-    "src/session/index.ts",
-    "src/session/fake-authenticator-test-helpers.ts",
-    "src/teams/index.ts"
-  ],
+  "entry": ["serwist.config.mjs", "scripts/*.mjs", "src/database-types.ts"],
   "ignoreIssues": {
     "src/database-types.ts": ["exports", "types"]
   },

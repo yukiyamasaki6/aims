@@ -5,7 +5,7 @@ import { type ScoringTargetFace, shotsFitDistance } from "./scoring";
 // 構成の検証。どれもサーバーも拒否する条件で、端末が持っている値だけで判定できるため、送る前に同期的に検証する(送信後の非同期の誤りにしない)。
 
 // ラウンドの設定の誤りの種類。required: 未入力。unmarkedDistances: Unmarkedの距離が残っている。
-export type RoundConfigError = "required" | "unmarkedDistances";
+type RoundConfigError = "required" | "unmarkedDistances";
 export type RoundConfigErrors = {
   roundDate?: Extract<RoundConfigError, "required">;
   format?: Extract<RoundConfigError, "unmarkedDistances">;
@@ -41,7 +41,7 @@ export type DistanceDraft = Omit<Distance, "total_ends" | "arrows_per_end"> & {
 };
 
 // 距離の誤りの種類。required: 未入力。notPositiveInteger: 1以上の整数でない。tooLarge: 上限を超える。shotsUnfit: 記録済みの矢が新しい構成に収まらない。
-export type DistanceConfigError =
+type DistanceConfigError =
   | "required"
   | "notPositiveInteger"
   | "tooLarge"

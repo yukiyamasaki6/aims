@@ -226,6 +226,26 @@ describe("MainLayout", () => {
   });
 
   describe("セッションの見張り", () => {
+    it("サインインしていない端末でラウンドのホームから起動すると、ホームを遷移元にしてサインインの画面へ移す", async () => {
+      // Given
+      supabase.getSession.mockResolvedValue({
+        data: { session: null },
+        error: null,
+      });
+      localStorage.removeItem(IDENTITY_KEY);
+      setLocation("/rounds");
+
+      // When
+      renderLayout();
+      await flush();
+      emit("INITIAL_SESSION", null);
+
+      // Then
+      expect(window.location.replace).toHaveBeenCalledWith(
+        `/signin?returnTo=${encodeURIComponent("/rounds")}`,
+      );
+    });
+
     it("描いている間にセッションを失うと、今の場所を遷移元にしてサインインの画面へ移す", async () => {
       // Given
       setLocation("/rounds/new", "#settings/account");

@@ -30,7 +30,7 @@ const SHAPES = {
 } as const satisfies Record<ReferenceKind, string>;
 
 // 一覧1つ(的か、プリセット)の、写しの読取りと取得。
-export type ReferenceList<T> = {
+type ReferenceList<T> = {
   // 端末の識別の利用者の写し。無いか、取得の列が今と違えばnull。
   // オフラインではセッションを確かめられないため、記録と同じ基準(端末の識別)で読む。
   saved(): T | null;

@@ -2,17 +2,9 @@
 // 関数・型・部品だけの単位で、生成関数と文脈を持たない。
 
 export { BackLink } from "./back-link";
-export type {
-  DistanceListItem,
-  DistanceSubtotal,
-  RoundListItem,
-} from "./card-items";
-export { originPathOf, type RoundOrigin, roundOriginOf } from "./origin";
-export {
-  DistanceInfo,
-  type DistanceInfoItem,
-  PresetInfo,
-} from "./preset-info";
+export type { DistanceListItem, RoundListItem } from "./card-items";
+export { originPathOf } from "./origin";
+export { DistanceInfo, PresetInfo } from "./preset-info";
 export { useRoundCardDelete } from "./round-card-delete";
 export {
   DistanceCards,

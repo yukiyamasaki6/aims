@@ -13,7 +13,6 @@ export { useRoundCardLeave } from "./membership";
 export {
   DistanceCards,
   type DistanceListItem,
-  type DistanceSubtotal,
   RoundCards,
   RoundCardsSkeleton,
   type RoundListItem,

@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { IDBFactory } from "fake-indexeddb";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
@@ -236,6 +237,56 @@ describe("RootClientEntry", () => {
       // Then: 記録の保存を待ってから、ページ全体を読み込む。
       await vi.waitFor(() => expect(assign).toHaveBeenCalledWith("/teams"));
       expect(pushState).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("保存の形式が新しい版に替わったとき", () => {
+    it("別のタブで保存の形を上げる版が開くと、更新を確かめ、制御するService Workerが替わったときに読み込み直す", async () => {
+      // Given: 記録を始めた文書(制御されていない)と、Service Workerの登録。
+      globalThis.indexedDB = new IDBFactory();
+      window.localStorage.setItem("aims:local-user-id", "user-1");
+      const listeners: Array<() => void> = [];
+      const update = vi.fn(async () => {});
+      vi.stubGlobal("navigator", {
+        ...navigator,
+        serviceWorker: {
+          controller: null,
+          register: vi.fn(async () => ({ update })),
+          addEventListener: (_type: string, listener: () => void) => {
+            listeners.push(listener);
+          },
+        },
+      });
+      const reload = vi.fn();
+      vi.stubGlobal("location", { ...window.location, reload });
+      render(
+        <RootClientEntry>
+          <p>子要素</p>
+        </RootClientEntry>,
+      );
+      await vi.waitFor(async () => {
+        const names = (await indexedDB.databases()).map((db) => db.name);
+        expect(names).toContain("aims-sync");
+      });
+
+      // When: 別のタブが、保存の形を上げる版で開く。
+      await new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open("aims-sync", 11);
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          open.result.close();
+          resolve();
+        };
+      });
+
+      // Then: 新しい版を確かめ、制御が替わると読み込み直す。
+      await vi.waitFor(() => expect(update).toHaveBeenCalled());
+      expect(reload).not.toHaveBeenCalled();
+      act(() => {
+        for (const listener of listeners) listener();
+      });
+      await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+      globalThis.indexedDB = new IDBFactory();
     });
   });
 });

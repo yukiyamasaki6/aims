@@ -24,7 +24,6 @@ export {
   distanceUpdatedOperation,
   type NewRoundInput,
   type RoundChanges,
-  type RoundCreated,
   roundChangesOf,
   roundCreatedOperation,
   roundDisabledOperation,
@@ -37,7 +36,6 @@ export {
 } from "./operations";
 export {
   type Preset,
-  type PresetDistance,
   type PresetRecord,
   type Presets,
   presetDistancesInOrder,
@@ -54,7 +52,6 @@ export {
 } from "./round";
 export {
   endSubtotal,
-  type ScoreKey,
   type ScoreSummary,
   type ScoringTargetFace,
   scoreKeysFor,
@@ -87,20 +84,15 @@ export {
   FILTER_ALL,
   filterTargetFaces,
   lookupTargetFace,
-  type TargetFaceLayout,
   type TargetFaceOption,
   type TargetFaceRing,
   type TargetFaceSpotLayout,
   type TargetFaceView,
 } from "./target-face";
 export {
-  type DistanceConfigError,
   type DistanceConfigErrors,
-  type DistanceConfigValidation,
   type DistanceDraft,
-  type RoundConfigError,
   type RoundConfigErrors,
-  type RoundConfigValidation,
   validateDistanceDraft,
   validateRoundConfig,
 } from "./validation";

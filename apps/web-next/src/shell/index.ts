@@ -8,11 +8,7 @@ export type { PageNavigation } from "./page-navigation";
 export { ScreenFrame } from "./screen-frame";
 export type { SettingsView } from "./settings-location";
 export { SettingsPanel } from "./settings-panel";
-export type {
-  SwHost,
-  SwRegistration,
-  UpdateActivation,
-} from "./update-activation";
+export type { SwHost, SwRegistration } from "./update-activation";
 export { createUpdateActivation } from "./update-activation";
 export { useAppHeight } from "./use-app-height";
 export { usePageRestore } from "./use-page-restore";

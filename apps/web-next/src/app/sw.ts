@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
 import { Serwist } from "serwist";
+import { framePathOf } from "@/routes";
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -11,10 +12,33 @@ declare global {
 
 declare const self: ServiceWorkerGlobalScope;
 
-// 積み途中の最小の形：ビルドが渡すプリキャッシュの一覧(静的な資産と、経路の表から導いた画面の枠)を受け取って保存するだけ。
-// 枠を返す仕組み(ナビゲーションへの応答)と、新しい版の有効化(版の切替)は、段7でこのファイルに足す。
+// ページ内容・RSCなど認証状態に依存するレスポンスはキャッシュ対象にしない
+// (サインアウト後も前のユーザーのデータが残り続けたり、認証ガードの
+// リダイレクトがキャッシュ済みレスポンスにより迂回されたりする)。
+// キャッシュするのはビルド成果物の静的アセットとデータを含まない画面の枠で、
+// どちらもプリキャッシュ(serwist.config.mjs)に入れる。
 const serwist: Serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
+  // 新しいビルドは、届いたらすぐに有効にする。開いたままの画面は読み込み直さず、
+  // 次のアプリの中のリンクの移動で、移り先のページ全体を読み込む(update-activation.ts)。
+  // clientsClaimは、初回の登録で最初の画面を制御するためと、開いたままの画面を新しいビルドの制御へ移すために使う。
+  skipWaiting: true,
+  clientsClaim: true,
+  // 実行時の規則は、枠のある画面のナビゲーションだけで、プリキャッシュの枠を返す。
+  // それ以外のリクエスト(枠のないナビゲーション、ナビゲーション以外の同一オリジンのリクエスト、
+  // クロスオリジンのリクエスト)はどの規則にも当てず、Service Workerが応答せずブラウザが取得する
+  // (全てを経由させるとTurnstileの検証が完了しなくなる不具合を確認したため)。
+  runtimeCaching: [
+    {
+      matcher: ({ request, url }) =>
+        request.mode === "navigate" && framePathOf(url.pathname) !== null,
+      // インストールはプリキャッシュの全項目の保存が成功したときだけ成立するため、有効なService Workerは枠を必ず持つ。
+      handler: async ({ url }) =>
+        (await serwist.matchPrecache(
+          framePathOf(url.pathname) as string,
+        )) as Response,
+    },
+  ],
 });
 
 serwist.addEventListeners();

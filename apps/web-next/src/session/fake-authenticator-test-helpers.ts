@@ -15,7 +15,7 @@ import type {
 const accepted: CallResult = { kind: "accepted" };
 
 export const FAKE_USER_ID = "user-1";
-export const FAKE_EMAIL = "archer@example.test";
+const FAKE_EMAIL = "archer@example.test";
 export const FAKE_CURRENT_EMAIL = "current@example.com";
 
 // 偽物の利用者の状態。サインインの状態の読み取りは、この値から作る。

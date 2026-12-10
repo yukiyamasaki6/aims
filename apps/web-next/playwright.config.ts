@@ -24,6 +24,12 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
       dependencies: ["setup"],
     },
+    {
+      // 新しい側だけの仕様(旧い仕様に無い確認)。切り替えで、旧い仕様と同じ場所へ移す。
+      name: "next-only",
+      testDir: "./tests/e2e",
+      use: { ...devices["Desktop Chrome"] },
+    },
   ],
   webServer: {
     // 旧い側と同じく、本番ビルドを毎回新しく起動する(reuseExistingServerは使わない)。ポートは旧い側と同じ3100で、旧と新を同時に起動しない。

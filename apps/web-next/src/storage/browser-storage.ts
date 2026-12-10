@@ -18,7 +18,7 @@ export type StorageHandle = {
 };
 
 // 行ごとの消去の結果。退会で消す行の全てについて返す。
-export type EraseResult = { key: string; erased: boolean };
+type EraseResult = { key: string; erased: boolean };
 
 export type DeviceStorage = {
   local(name: LocalName): StorageHandle;
