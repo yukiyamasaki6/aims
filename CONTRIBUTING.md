@@ -14,12 +14,15 @@ aims/
 ├── apps/
 │   ├── web/           # Next.js frontend
 │   │   ├── src/
-│   │   │   ├── app/           # Entry points (App Router pages, Service Worker)
-│   │   │   ├── features/      # Features, each split into domain / application / infrastructure / ui
-│   │   │   ├── components/    # Shared UI components (shadcn/ui)
-│   │   │   ├── hooks/         # Shared UI hooks
-│   │   │   ├── lib/           # Shared technical capabilities and utilities
-│   │   │   └── types/         # Type definitions
+│   │   │   ├── app/           # Entry points (App Router pages, wiring, Service Worker)
+│   │   │   ├── signals/ storage/ server/ action/ ui/ shell/ session/
+│   │   │   │                  # Foundations that know no business concepts
+│   │   │   ├── teams/ account/ content/ rounds/ history/
+│   │   │   │                  # Capabilities, each exposing one public face (index.ts)
+│   │   │   ├── messages/      # UI text catalog
+│   │   │   ├── routes.ts      # Route table
+│   │   │   └── database-types.ts  # Types generated from the database
+│   │   ├── structure.json     # Allowed dependencies between units (see docs/architecture.md)
 │   │   └── tests/
 │   │       └── e2e/           # E2E tests
 │   └── account-deletion-log/  # Cloudflare Worker that records account deletions outside Supabase
