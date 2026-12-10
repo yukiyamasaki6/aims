@@ -1,0 +1,588 @@
+// 表示できるラウンドの画面(点数の入力、距離と設定の編集、完了・削除・外れる、読むだけ)を、記録の持ち主の実物の上で確かめる。
+import { act, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { translatorFor } from "@/i18n/translator-test-helpers";
+import { ROUNDS_HISTORY_RETURN_PATH, ROUNDS_PATH } from "@/routes";
+import {
+  type FakeViewport,
+  installFakeViewport,
+} from "@/shell/fake-viewport-test-helpers";
+import type { ServerRound } from "../ledger/core";
+import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
+import {
+  fetched,
+  flush,
+  OTHER_USER,
+  serverRound,
+  USER,
+} from "../ledger/round-records-test-helpers";
+import {
+  CREATED_ROUND_ID,
+  createRound,
+  renderScorecard,
+  roundPathOf,
+  SERVER_ROUND_ID,
+} from "./scorecard-render-test-helpers";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => window.location.pathname,
+}));
+vi.mock("./round-path", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./round-path")>();
+  // 作成したラウンドのID(`id-<数>`)も読み、それ以外は本物に任せる。
+  return {
+    roundIdOfPath: (pathname: string) =>
+      /^\/rounds\/(id-\d+)$/.exec(pathname)?.[1] ??
+      actual.roundIdOfPath(pathname),
+  };
+});
+
+const t = translatorFor("rounds");
+const shared = translatorFor("shared");
+
+let viewport: FakeViewport;
+
+beforeEach(() => {
+  resetIndexedDb();
+  viewport = installFakeViewport();
+  Element.prototype.scrollBy = vi.fn();
+});
+
+afterEach(() => {
+  viewport.restore();
+  window.history.replaceState(null, "", "/");
+});
+
+// 作成したラウンド(70m、6射×6エンド)を開く。
+async function openCreated(options: { search?: string } = {}) {
+  const view = await renderScorecard({
+    path: roundPathOf(CREATED_ROUND_ID, options.search),
+    prepare: createRound,
+  });
+  await screen.findByTestId("shot-cell-1-1-1");
+  return view;
+}
+
+// サーバーのラウンドを、取得して開く。
+async function openServer(round: ServerRound) {
+  const view = await renderScorecard({ path: roundPathOf(round.id) });
+  await flush();
+  await act(async () => {
+    view.ledger.fetch.single.respond(fetched(round));
+    await flush();
+  });
+  await screen.findByTestId("shot-cell-1-1-1");
+  return view;
+}
+
+function pointed() {
+  return document
+    .querySelector('[data-ring="cell"]')
+    ?.getAttribute("data-testid");
+}
+
+describe("Y-21・Y-22・R-D2 点数の入力", () => {
+  it("入力中のラウンドは最初の空のマスを指し、点数を書くと次のマスへ進み、合計・小計・エンドの小計がすぐ変わる", async () => {
+    // Given
+    const { user } = await openCreated();
+    const first = screen.getByTestId("shot-cell-1-1-1");
+    expect(first).toHaveAttribute("data-empty", "true");
+    expect(pointed()).toBe("shot-cell-1-1-1");
+
+    // When
+    await user.click(screen.getByTestId("score-button-9"));
+
+    // Then
+    expect(first).toHaveTextContent("9");
+    expect(first).not.toHaveAttribute("data-empty");
+    expect(pointed()).toBe("shot-cell-1-1-2");
+    expect(screen.getByTestId("round-summary")).toHaveTextContent(
+      t("roundTotal", { total: "9" }),
+    );
+    expect(screen.getByTestId("distance-summary-1")).toHaveTextContent(
+      t("distanceSubtotal", { total: "9" }),
+    );
+    expect(screen.getByTestId("end-subtotal-1-1")).toHaveTextContent("9");
+  });
+
+  it("戻すと前の値に戻ってそのマスを指し、進むと書き直し、クリアは矢のあるマスでだけ消す", async () => {
+    // Given
+    const { user } = await openCreated();
+    await user.click(screen.getByTestId("score-button-9"));
+    const cell = screen.getByTestId("shot-cell-1-1-1");
+
+    // When / Then
+    await user.click(screen.getByTestId("score-button-undo"));
+    expect(cell).toHaveAttribute("data-empty", "true");
+    expect(pointed()).toBe("shot-cell-1-1-1");
+    expect(screen.getByTestId("score-button-clear")).toBeDisabled();
+
+    await user.click(screen.getByTestId("score-button-redo"));
+    expect(cell).toHaveTextContent("9");
+    expect(screen.getByTestId("score-button-redo")).toBeDisabled();
+
+    await user.click(screen.getByTestId("score-button-clear"));
+    expect(cell).toHaveAttribute("data-empty", "true");
+    expect(pointed()).toBe("shot-cell-1-1-1");
+  });
+
+  it("テンキーを格納すると何も指さず、マスを押すとそのマスを指す", async () => {
+    // Given
+    const { user } = await openCreated();
+
+    // When
+    await user.click(screen.getByTestId("keypad-toggle"));
+    const closed = pointed();
+    await user.click(screen.getByTestId("shot-cell-1-2-3"));
+
+    // Then
+    expect(closed).toBeUndefined();
+    expect(pointed()).toBe("shot-cell-1-2-3");
+  });
+
+  it("横向きでは側パネルにテンキーを出し、閉じると何も指さない", async () => {
+    // Given
+    viewport.setLandscape(true);
+    const { user } = await openCreated();
+
+    // When
+    await user.click(screen.getByTestId("keypad-panel-close"));
+
+    // Then
+    expect(screen.getByTestId("keypad-panel")).toBeInTheDocument();
+    expect(screen.queryByTestId("keypad-toggle")).not.toBeInTheDocument();
+    expect(pointed()).toBeUndefined();
+  });
+});
+
+describe("他の端末の変化と、指すマスへの追従", () => {
+  it("利用者の操作では指す行へ追従し、他の端末の矢が届いても指すマスを動かさず、追従しない", async () => {
+    // Given
+    const round = serverRound({ id: SERVER_ROUND_ID });
+    const { user, ledger } = await openServer(round);
+    const scrollBy = vi.mocked(Element.prototype.scrollBy);
+    scrollBy.mockClear();
+    await user.click(screen.getByTestId("shot-cell-1-2-2"));
+    const followed = scrollBy.mock.calls.length;
+    scrollBy.mockClear();
+
+    // When
+    const refreshing = ledger.records.refresh(SERVER_ROUND_ID);
+    await flush();
+    await act(async () => {
+      ledger.fetch.single.respond(
+        fetched(
+          serverRound({
+            id: SERVER_ROUND_ID,
+            shots: [
+              {
+                end_number: 2,
+                shot_number: 2,
+                score_str: "X",
+                score_int: 10,
+                shooter_number: 1,
+              },
+            ],
+          }),
+        ),
+      );
+      await refreshing;
+      await flush();
+    });
+
+    // Then
+    expect(followed).toBeGreaterThan(0);
+    expect(screen.getByTestId("shot-cell-1-2-2")).toHaveTextContent("X");
+    expect(pointed()).toBe("shot-cell-1-2-2");
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+});
+
+describe("L-05 射手の選択欄", () => {
+  it("選んだ射手で記録し、射手が2種類以上になると記録済みのマスに射手の番号を添える", async () => {
+    // Given
+    const { user } = await openCreated();
+    await user.click(screen.getByTestId("score-button-9"));
+    const onlyOne = screen.getByTestId("shot-cell-1-1-1").textContent;
+
+    // When
+    await user.click(
+      screen.getByRole("combobox", { name: t("shooterSelectLabel") }),
+    );
+    await user.click(
+      await screen.findByRole("option", {
+        name: t("shooterLabel", { number: "2" }),
+      }),
+    );
+    await user.click(screen.getByTestId("score-button-8"));
+
+    // Then
+    expect(onlyOne).toBe("9");
+    expect(screen.getByTestId("shot-cell-1-1-1")).toHaveTextContent("91");
+    expect(screen.getByTestId("shot-cell-1-1-2")).toHaveTextContent("82");
+  });
+
+  it("「射手を登録」は、所有者のダイアログを開く", async () => {
+    // Given
+    const { user } = await openCreated();
+
+    // When
+    await user.click(
+      screen.getByRole("combobox", { name: t("shooterSelectLabel") }),
+    );
+    await user.click(
+      await screen.findByRole("option", { name: t("shooterManage") }),
+    );
+
+    // Then
+    expect(
+      await screen.findByTestId("round-members-dialog"),
+    ).toBeInTheDocument();
+  });
+
+  it("共有のボタンから所有者のダイアログを開く", async () => {
+    const { user } = await openCreated();
+
+    await user.click(screen.getByTestId("round-share-trigger"));
+
+    expect(
+      await screen.findByTestId("round-members-dialog"),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("L-02 距離の編集", () => {
+  it("構成を変えて保存すると表示を変え、その距離の書き込みを戻す・進むの列から捨てる", async () => {
+    // Given
+    const { user } = await openCreated();
+    await user.click(screen.getByTestId("score-button-9"));
+
+    // When
+    await user.click(screen.getByTestId("distance-config-toggle-1"));
+    const ends = await screen.findByTestId("distance-config-total-ends-1");
+    await user.clear(ends);
+    await user.type(ends, "3");
+    await user.click(screen.getByTestId("distance-config-save-1"));
+
+    // Then
+    expect(screen.getByTestId("end-row-1-3")).toBeInTheDocument();
+    expect(screen.queryByTestId("end-row-1-4")).not.toBeInTheDocument();
+    expect(screen.getByTestId("score-button-undo")).toBeDisabled();
+  });
+
+  it("未入力の項目は誤りを示して保存しない", async () => {
+    // Given
+    const { user } = await openCreated();
+    await user.click(screen.getByTestId("distance-config-toggle-1"));
+
+    // When
+    await user.clear(await screen.findByTestId("distance-config-distance-1"));
+    await user.click(screen.getByTestId("distance-config-save-1"));
+
+    // Then
+    expect(
+      screen.getByText(t("distanceConfigError.required")),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("distance-config-save-1")).toBeInTheDocument();
+  });
+
+  it("記録済みの矢に収まらない構成は、理由を示して保存せず、的は変えられない", async () => {
+    // Given
+    const { user } = await openCreated();
+    await user.click(screen.getByTestId("shot-cell-1-6-6"));
+    await user.click(screen.getByTestId("score-button-9"));
+    await user.click(screen.getByTestId("distance-config-toggle-1"));
+
+    // When
+    const ends = await screen.findByTestId("distance-config-total-ends-1");
+    await user.clear(ends);
+    await user.type(ends, "3");
+    await user.click(screen.getByTestId("distance-config-save-1"));
+
+    // Then
+    expect(
+      screen.getByTestId("distance-config-shots-unfit-1"),
+    ).toHaveTextContent(t("distanceConfigError.shotsUnfit"));
+    expect(screen.getByText(t("distanceLocked"))).toBeInTheDocument();
+  });
+
+  it("距離を足すと、足した距離の編集を開く", async () => {
+    const { user } = await openCreated();
+
+    await user.click(screen.getByTestId("add-distance-button"));
+
+    expect(
+      await screen.findByTestId("distance-config-save-2"),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("distance-summary-2")).toBeInTheDocument();
+  });
+
+  it("矢のある距離は確認してから削除し、指していたマスを外す", async () => {
+    // Given
+    const { user } = await openCreated();
+    await user.click(screen.getByTestId("score-button-9"));
+    await user.click(screen.getByTestId("distance-config-toggle-1"));
+
+    // When
+    await user.click(await screen.findByTestId("distance-config-delete-1"));
+    await user.click(
+      await screen.findByRole("button", { name: shared("confirmDelete") }),
+    );
+
+    // Then
+    expect(screen.queryByTestId("distance-summary-1")).not.toBeInTheDocument();
+    expect(pointed()).toBeUndefined();
+  });
+
+  it("矢の無い距離は確認せずに削除する", async () => {
+    const { user } = await openCreated();
+    await user.click(screen.getByTestId("distance-config-toggle-1"));
+
+    await user.click(await screen.findByTestId("distance-config-delete-1"));
+
+    expect(screen.queryByTestId("distance-summary-1")).not.toBeInTheDocument();
+  });
+});
+
+describe("R-A6 編集中に他の端末の変更が届く", () => {
+  it("編集中の内容と指すマスは変わらず、保存すると変えていない項目は他の端末の値を保つ", async () => {
+    // Given: 距離の編集を開き、エンド数を変えている。
+    const round = serverRound({ id: SERVER_ROUND_ID });
+    const { user, ledger } = await openServer(round);
+    await user.click(screen.getByTestId("shot-cell-1-2-2"));
+    await user.click(screen.getByTestId("distance-config-toggle-1"));
+    const ends = await screen.findByTestId("distance-config-total-ends-1");
+    await user.clear(ends);
+    await user.type(ends, "5");
+
+    // When: 他の端末で距離が60mに変わり、取り直す。
+    const refreshing = ledger.records.refresh(SERVER_ROUND_ID);
+    await flush();
+    await act(async () => {
+      ledger.fetch.single.respond(
+        fetched({
+          ...round,
+          distances: [{ ...round.distances[0], distance: 60 }],
+        }),
+      );
+      await refreshing;
+      await flush();
+    });
+    const duringEdit = {
+      distance: screen.getByTestId("distance-config-distance-1"),
+      ends: screen.getByTestId("distance-config-total-ends-1"),
+      pointer: pointed(),
+    };
+    await user.click(screen.getByTestId("distance-config-save-1"));
+
+    // Then
+    expect(duringEdit.distance).toHaveValue(70);
+    expect(duringEdit.ends).toHaveValue(5);
+    expect(duringEdit.pointer).toBe("shot-cell-1-2-2");
+    const view = ledger.records.round(SERVER_ROUND_ID);
+    expect(view.kind === "shown" && view.state.distances[0]).toMatchObject({
+      distance: 60,
+      total_ends: 5,
+    });
+    expect(pointed()).toBe("shot-cell-1-2-2");
+  });
+});
+
+describe("Y-23 ラウンドの設定と名前", () => {
+  it("距離の無い入力中のラウンドは設定の編集を最初から開き、保存すると要約を変える", async () => {
+    // Given
+    const { user } = await renderScorecard({
+      prepare: (ledger) =>
+        ledger.records.create({ preset: null, roundDate: "2026-12-10" }),
+    });
+
+    // When
+    const date = await screen.findByTestId("round-config-date");
+    await user.clear(date);
+    await user.type(date, "2026-12-01");
+    await user.click(screen.getByTestId("round-config-save"));
+
+    // Then
+    expect(screen.getByTestId("round-config-summary")).toHaveTextContent(
+      "2026-12-01",
+    );
+    expect(screen.queryByTestId("round-config-date")).not.toBeInTheDocument();
+  });
+
+  it("実施日が空なら誤りを示して保存しない", async () => {
+    const { user } = await openCreated();
+    await user.click(screen.getByTestId("round-config-summary"));
+
+    await user.clear(await screen.findByTestId("round-config-date"));
+    await user.click(screen.getByTestId("round-config-save"));
+
+    expect(
+      screen.getByText(t("roundConfigError.required")),
+    ).toBeInTheDocument();
+  });
+
+  it("ヘッダーの名前を押して入力し、Enterで確定する", async () => {
+    // Given
+    const { user, records } = await openCreated();
+
+    // When
+    await user.click(screen.getByTestId("round-name-display"));
+    const input = screen.getByTestId("round-name-input");
+    await user.clear(input);
+    await user.type(input, "新しい名前{Enter}");
+
+    // Then
+    expect(screen.getByTestId("round-name-display")).toHaveTextContent(
+      "新しい名前",
+    );
+    const view = records.round(CREATED_ROUND_ID);
+    expect(view.kind === "shown" && view.state.roundConfig.name).toBe(
+      "新しい名前",
+    );
+  });
+});
+
+describe("完了・削除・外れる", () => {
+  it("未入力のマスがあれば確認してから完了にし、一覧へ移る", async () => {
+    // Given
+    const { user, navigation, records } = await openCreated();
+
+    // When
+    await user.click(screen.getByTestId("complete-round-button"));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: t("completeRoundConfirm") }),
+    );
+
+    // Then
+    expect(dialog).toHaveTextContent(t("completionConfirmation.unfilledCells"));
+    expect(navigation.go).toHaveBeenCalledWith(ROUNDS_PATH);
+    const view = records.round(CREATED_ROUND_ID);
+    expect(view.kind === "shown" && view.state.status).toBe("completed");
+  });
+
+  it("全てのマスが埋まっていれば確認せずに完了にし、完了のラウンドは完了の帯を出さず何も指さない", async () => {
+    // Given
+    const shots = Array.from({ length: 36 }, (_, i) => ({
+      end_number: Math.floor(i / 6) + 1,
+      shot_number: (i % 6) + 1,
+      score_str: "9",
+      score_int: 9,
+      shooter_number: 1,
+    }));
+    const { user, navigation } = await openServer(
+      serverRound({ id: SERVER_ROUND_ID, shots }),
+    );
+
+    // When
+    await user.click(screen.getByTestId("complete-round-button"));
+
+    // Then
+    expect(navigation.go).toHaveBeenCalledWith(ROUNDS_PATH);
+    expect(
+      screen.queryByTestId("complete-round-button"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("完了のラウンドを開くと、完了の帯を出さず、何も指さない", async () => {
+    await openServer(serverRound({ id: SERVER_ROUND_ID, status: "completed" }));
+
+    expect(
+      screen.queryByTestId("complete-round-button"),
+    ).not.toBeInTheDocument();
+    expect(pointed()).toBeUndefined();
+  });
+
+  it.each([
+    ["ホーム", "", ROUNDS_PATH],
+    ["履歴", "?from=history", ROUNDS_HISTORY_RETURN_PATH],
+  ])(
+    "%sから開いた自分だけのラウンドを削除すると、遷移元へ置き換えて移る",
+    async (_label, search, expected) => {
+      // Given
+      const { user, navigation, records } = await openCreated({ search });
+
+      // When
+      await user.click(screen.getByTestId("round-menu-trigger"));
+      await user.click(await screen.findByTestId("round-delete"));
+      await user.click(
+        await screen.findByRole("button", { name: shared("confirmDelete") }),
+      );
+
+      // Then
+      expect(navigation.replace).toHaveBeenCalledWith(expected);
+      expect(records.round(CREATED_ROUND_ID).kind).toBe("gone");
+    },
+  );
+
+  it("ほかに所有者がいるラウンドからは外れ、外れた後に遷移元へ置き換えて移る", async () => {
+    // Given
+    const { user, navigation, membership } = await openServer(
+      serverRound({ id: SERVER_ROUND_ID, owners: [USER, OTHER_USER] }),
+    );
+
+    // When
+    await user.click(screen.getByTestId("round-menu-trigger"));
+    await user.click(await screen.findByTestId("round-leave"));
+    await user.click(
+      await screen.findByRole("button", { name: t("membersLeaveSubmit") }),
+    );
+
+    // Then
+    expect(membership.leave).toHaveBeenCalledWith(
+      SERVER_ROUND_ID,
+      expect.any(Function),
+    );
+    expect(navigation.replace).toHaveBeenCalledWith(ROUNDS_PATH);
+  });
+});
+
+describe("外れる確認の取り消し", () => {
+  it("外れる確認を閉じると、外れず移らない", async () => {
+    // Given
+    const { user, navigation, membership } = await openServer(
+      serverRound({ id: SERVER_ROUND_ID, owners: [USER, OTHER_USER] }),
+    );
+    await user.click(screen.getByTestId("round-menu-trigger"));
+    await user.click(await screen.findByTestId("round-leave"));
+    await screen.findByRole("button", { name: t("membersLeaveSubmit") });
+
+    // When
+    await user.click(
+      screen.getByRole("button", { name: shared("confirmCancel") }),
+    );
+
+    // Then
+    expect(membership.leave).not.toHaveBeenCalled();
+    expect(navigation.replace).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("button", { name: t("membersLeaveSubmit") }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("読むだけのラウンド", () => {
+  it("ラウンドを変える操作・テンキー・完了の帯を出さず、所有者の名前を出す", async () => {
+    // Given
+    const round = serverRound({ id: SERVER_ROUND_ID, owners: [OTHER_USER] });
+    round.owners[0].users = { name: "他の射手" };
+
+    // When
+    await openServer(round);
+
+    // Then
+    expect(screen.getByTestId("shot-cell-1-1-1")).toBeDisabled();
+    expect(pointed()).toBeUndefined();
+    expect(screen.queryByTestId("round-menu-trigger")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("round-share-trigger")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("add-distance-button")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("complete-round-button"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("round-name-display")).not.toBeInTheDocument();
+    expect(screen.getByTestId("round-config-summary").tagName).toBe("P");
+    expect(screen.getByTestId("distance-config-toggle-1").tagName).toBe("DIV");
+    expect(screen.getByText("他の射手")).toBeInTheDocument();
+    expect(screen.getByTestId("save-as-preset-trigger")).toBeInTheDocument();
+  });
+});

@@ -3,6 +3,8 @@
 // 履歴向け：カードとカードからの削除・外れる確認、端末の一覧、読める範囲が変わった通知(生成物の`onAccessChanged`)、一覧の項目の型、的の型と表示と選択、種別と弓種の表示名、規則の定数と点数の並び。
 // 画面(ホーム、開始、詳細)：段6の波2で足す。
 
+// 画面：ホーム(/rounds)
+export { RoundsHomeScreen } from "./home";
 // 端末の一覧
 export { useLocalList } from "./ledger";
 export { useRoundCardLeave } from "./membership";
@@ -38,3 +40,7 @@ export {
   scoreKeysFor,
   type TargetFaceOption,
 } from "./rules";
+// 画面：詳細(/rounds/<id>)
+export { RoundDetailScreen } from "./scorecard";
+// 画面：開始(/rounds/new)
+export { RoundStartScreen } from "./start";

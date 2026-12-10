@@ -6,6 +6,8 @@ import { MembershipProvider } from "./membership";
 import { ReferenceProvider, useReference } from "./reference";
 import { partsOf, type Rounds } from "./rounds";
 import type { TargetFaceOption } from "./rules";
+import { ScorecardProvider } from "./scorecard";
+import { RoundStartProvider } from "./start";
 
 // ラウンドの画面と、ラウンドの部品を使う画面(履歴)へ、アプリで1つの子の生成物(記録の持ち主、的とプリセットの写し、所有者の操作)を渡す。
 export function RoundsProvider({
@@ -15,12 +17,15 @@ export function RoundsProvider({
   rounds: Rounds;
   children: ReactNode;
 }) {
-  const { records, reference, membership } = partsOf(rounds);
+  const { records, reference, membership, roundStart, scorecard } =
+    partsOf(rounds);
   return (
     <RoundRecordsProvider records={records}>
       <ReferenceProvider reference={reference}>
         <MembershipProvider membership={membership}>
-          {children}
+          <RoundStartProvider start={roundStart}>
+            <ScorecardProvider deps={scorecard}>{children}</ScorecardProvider>
+          </RoundStartProvider>
         </MembershipProvider>
       </ReferenceProvider>
     </RoundRecordsProvider>

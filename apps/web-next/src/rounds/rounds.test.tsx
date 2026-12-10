@@ -25,6 +25,7 @@ import { useRoundRecords } from "./ledger";
 import { resetIndexedDb } from "./ledger/record-storage-test-helpers";
 import { flush, USER } from "./ledger/round-records-test-helpers";
 import { useReference } from "./reference";
+import { seedTargetFace } from "./rules/target-face-test-helpers";
 
 const t = translatorFor("rounds");
 
@@ -61,6 +62,7 @@ function depsOf() {
     clock,
     ids: createFakeUniqueIds().ids,
     teams: { fetchPeople: vi.fn() },
+    pageNavigation: { go: vi.fn(), replace: vi.fn() },
   };
   return { deps, database };
 }
@@ -87,7 +89,7 @@ describe("createRounds", () => {
     expect(deps.teams.fetchPeople).not.toHaveBeenCalled();
   });
 
-  it("入口へは、開始、利用者、保存の完了待ち、古い版の通知、読める範囲が変わった通知だけを出す", async () => {
+  it("入口と履歴へは、開始、利用者、保存の完了待ち、古い版の通知、読める範囲が変わった通知、的の一覧の取得だけを出す", async () => {
     // Given
     const { deps } = depsOf();
     const rounds = createRounds(deps);
@@ -98,9 +100,37 @@ describe("createRounds", () => {
 
     // Then
     expect(Object.keys(rounds).sort()).toEqual(
-      ["onAccessChanged", "onOutdated", "settled", "start", "user"].sort(),
+      [
+        "fetchTargetFaces",
+        "onAccessChanged",
+        "onOutdated",
+        "settled",
+        "start",
+        "user",
+      ].sort(),
     );
     expect(rounds.user()).toBe(USER);
+  });
+
+  it("的の一覧の取得は、的とプリセットの写しの持ち主が取得し、写しを書き換える", async () => {
+    // Given
+    const { deps, database } = depsOf();
+    const faces = [seedTargetFace("A1")];
+    database.select.mockResolvedValue({
+      data: faces,
+      error: null,
+      status: 200,
+    });
+    const rounds = createRounds(deps);
+
+    // When
+    const result = await rounds.fetchTargetFaces();
+
+    // Then
+    expect(result).toEqual({ status: "ok", data: faces });
+    expect(database.select).toHaveBeenCalledWith(
+      expect.objectContaining({ table: "target_faces" }),
+    );
   });
 
   it("退会の消去は、端末の記録を消す", async () => {

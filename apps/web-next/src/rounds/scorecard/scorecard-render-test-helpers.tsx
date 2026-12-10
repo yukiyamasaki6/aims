@@ -1,0 +1,127 @@
+// 詳細の画面を、記録の持ち主(実物)・的とプリセット(偽物)・所有者の操作(偽物)の文脈の中で描く。
+// 経路は`window.location`で決め、テストのファイルは`next/navigation`の`usePathname`を`window.location.pathname`へ差し替える。
+import { render } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { vi } from "vitest";
+import { type FetchResult, whenOnline } from "@/action";
+import { IntlTestProvider } from "@/i18n/intl-test-helpers";
+import { createFakePageNavigation } from "@/shell/fake-page-navigation-test-helpers";
+import { RoundRecordsProvider } from "../ledger";
+import {
+  createRecordsHarness,
+  flush,
+  USER,
+} from "../ledger/round-records-test-helpers";
+import { MembershipProvider } from "../membership";
+import { createFakeMembership } from "../membership/membership-test-helpers";
+import {
+  type PresetToSave,
+  type Reference,
+  ReferenceProvider,
+} from "../reference";
+import type { TargetFaceOption } from "../rules";
+import { RoundDetailScreen } from "./round-detail-screen";
+import { ScorecardProvider } from "./scorecard-context";
+
+// 作成したラウンドのID(作成はid-1が変更、id-2がラウンド)。UUIDの形ではないため、テストのファイルは経路の読み取り(`./round-path`)を、`id-<数>`も読むものへ差し替える。
+export const CREATED_ROUND_ID = "id-2";
+export const SERVER_ROUND_ID = "11111111-1111-4111-8111-111111111111";
+
+export function roundPathOf(roundId: string, search = ""): string {
+  return `/rounds/${roundId}${search}`;
+}
+
+// 的とプリセットの偽物。的の一覧の写しと取得は、記録の持ち主の偽の的の一覧と同じものを使う。
+function createFakeReference(
+  faces: ReturnType<typeof createRecordsHarness>["faces"],
+) {
+  const savePreset = vi.fn(
+    async (_preset: PresetToSave): Promise<FetchResult<null>> => ({
+      status: "ok",
+      data: null,
+    }),
+  );
+  const reference = {
+    targetFaces: { ...faces.source, fetch: faces.fetch },
+    presets: {
+      saved: () => null,
+      fetch: vi.fn(),
+      watch: () => () => {},
+    },
+    savePreset,
+    deletePreset: vi.fn(),
+  } as unknown as Reference;
+  return { reference, savePreset };
+}
+
+export async function renderScorecard(
+  options: {
+    path?: string;
+    faces?: TargetFaceOption[] | null;
+    offline?: boolean;
+    // 描く前に、記録の持ち主へラウンドを入れる。
+    prepare?: (ledger: ReturnType<typeof createRecordsHarness>) => unknown;
+  } = {},
+) {
+  const ledger = createRecordsHarness({
+    faces: options.faces,
+    offline: options.offline,
+  });
+  ledger.records.start(USER);
+  await flush();
+  await options.prepare?.(ledger);
+  window.history.replaceState(
+    null,
+    "",
+    options.path ?? roundPathOf(CREATED_ROUND_ID),
+  );
+  const { reference, savePreset } = createFakeReference(ledger.faces);
+  const membership = createFakeMembership();
+  const navigation = createFakePageNavigation();
+  const deps = {
+    navigation: navigation.pageNavigation,
+    whenOnline: (listener: () => void) =>
+      whenOnline(ledger.connectivity, listener),
+  };
+  const tree = () => (
+    <IntlTestProvider>
+      <RoundRecordsProvider records={ledger.records}>
+        <ReferenceProvider reference={reference}>
+          <MembershipProvider membership={membership}>
+            <ScorecardProvider deps={deps}>
+              <RoundDetailScreen />
+            </ScorecardProvider>
+          </MembershipProvider>
+        </ReferenceProvider>
+      </RoundRecordsProvider>
+    </IntlTestProvider>
+  );
+  const user = userEvent.setup();
+  const rendered = render(tree());
+  return {
+    ...rendered,
+    ledger,
+    records: ledger.records,
+    navigation,
+    membership,
+    savePreset,
+    user,
+    // 経路を変えて描き直す(詳細から別の詳細へ移る)。
+    navigate(path: string) {
+      window.history.replaceState(null, "", path);
+      rendered.rerender(tree());
+    },
+  };
+}
+
+// 作成したラウンド(距離が1つ、6射×6エンド)。所有者は自分だけ。
+export function createRound(
+  ledger: ReturnType<typeof createRecordsHarness>,
+): string {
+  const { roundId } = ledger.records.create({
+    preset: null,
+    roundDate: "2026-12-10",
+  });
+  ledger.records.addDistance(roundId);
+  return roundId;
+}

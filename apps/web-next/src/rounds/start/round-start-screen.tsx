@@ -1,0 +1,110 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { useEffect, useState } from "react";
+import { ScreenFrame } from "@/shell";
+import {
+  BlockingConfirmDialog,
+  BusyButton,
+  FetchState,
+  useFetchResult,
+  useHydrated,
+} from "@/ui";
+import { BackLink } from "../parts";
+import { useReference } from "../reference";
+import type { Preset, Presets } from "../rules";
+import { presetListOf } from "./preset-list";
+import { PresetListSkeleton, PresetSections } from "./preset-sections";
+import { useRoundStart } from "./round-start-context";
+import { usePresetDelete } from "./use-preset-delete";
+
+// 開始の画面(/rounds/new)。プリセット(個人と公式)を選んで、または選ばずに、ラウンドを開始する。
+// 開始は、プリセットの一覧の取得も履歴の取得も待たない(R-A2)。取得が終わる前と、取得できないときは、端末の写しを出す。
+export function RoundStartScreen() {
+  const t = useTranslations("rounds");
+  const { presets } = useReference();
+  const { whenOnline } = useRoundStart();
+  const { view: fetched, retry } = useFetchResult(presets.fetch, whenOnline);
+  // 写しは描画の後に読む。最初の描画を静的な枠と同じにして、水和の不一致を避けるため。
+  const [saved, setSaved] = useState<Presets | null>(null);
+  useEffect(() => setSaved(presets.saved()), [presets]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const hydrated = useHydrated();
+  const { removedIds, requestDelete, dialog } = usePresetDelete();
+  const list = presetListOf(fetched, saved, removedIds, selectedId);
+
+  return (
+    <ScreenFrame
+      title={t("newRoundTitle")}
+      leading={<BackLink origin="home" />}
+    >
+      <main
+        data-hydrated={hydrated}
+        className="flex h-full flex-col overflow-hidden"
+      >
+        <div className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-4 overflow-y-auto px-8 py-4">
+          {list.status === "ok" ? (
+            <PresetSections
+              personal={list.personal}
+              global={list.global}
+              selectedId={selectedId}
+              onToggle={(id) =>
+                setSelectedId((prev) => (prev === id ? null : id))
+              }
+              onDelete={requestDelete}
+            />
+          ) : (
+            <FetchState
+              view={list}
+              onRetry={retry}
+              loading={<PresetListSkeleton />}
+            />
+          )}
+        </div>
+
+        <StartBar selected={list.selected} />
+
+        {dialog && (
+          <BlockingConfirmDialog
+            open
+            onOpenChange={(open) => {
+              if (!open) dialog.onClose();
+            }}
+            description={t("presetDeleteConfirm", { name: dialog.preset.name })}
+            onConfirm={dialog.onConfirm}
+            busy={dialog.busy}
+            error={dialog.failed ? t("presetDeleteFailed") : null}
+          />
+        )}
+      </main>
+    </ScreenFrame>
+  );
+}
+
+// 選んでいるプリセット(無ければプリセット無し)でラウンドを開始する。開始の手続きが詳細の画面へ移す。
+// 押した後は処理中を戻さない。画面が替わるまでこの部品は残り、戻すと替わる前に再び押せるため。
+function StartBar({ selected }: { selected: Preset | null }) {
+  const t = useTranslations("rounds");
+  const roundStart = useRoundStart();
+  const [submitting, setSubmitting] = useState(false);
+  return (
+    <div className="border-t bg-card shadow-lg">
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-2 p-4">
+        <p className="text-center font-medium text-sm">{t("startNotice")}</p>
+        <BusyButton
+          type="button"
+          busy={submitting}
+          data-testid="round-start-button"
+          onClick={() => {
+            setSubmitting(true);
+            roundStart.start(selected);
+          }}
+        >
+          {selected
+            ? t("startWithPreset", { name: selected.name })
+            : t("startWithoutPreset")}
+        </BusyButton>
+      </div>
+    </div>
+  );
+}

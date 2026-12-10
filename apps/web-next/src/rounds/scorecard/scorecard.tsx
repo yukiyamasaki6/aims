@@ -1,0 +1,439 @@
+"use client";
+
+import { Plus } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { type ReactNode, useState } from "react";
+import { ROUNDS_PATH } from "@/routes";
+import { Button, ConfirmDialog } from "@/ui";
+import { useRoundRecords } from "../ledger";
+import { RoundMembersDialog } from "../membership";
+import { originPathOf, useRoundOrigin } from "../parts";
+import {
+  changesDistanceStructure,
+  type Distance,
+  distanceChangesOf,
+  isRoundInProgress,
+  type RoundOwner,
+  type RoundState,
+  type ScoreSummary,
+  summarizeRound,
+  type TargetFaceOption,
+} from "../rules";
+import { DistanceCard, TopScores } from "./distance-card";
+import { DistanceDialog } from "./distance-dialog";
+import {
+  BottomFrame,
+  KeypadButtons,
+  KeypadPanel,
+  ShooterSelect,
+} from "./keypad";
+import { completionConfirmation } from "./pointer";
+import { RoundConfigPanel } from "./round-config-panel";
+import { DetailFrame } from "./round-detail-frame";
+import { SavePresetDialog } from "./save-preset-dialog";
+import { formatAverage } from "./score-colors";
+import { useScorecardDeps } from "./scorecard-context";
+import {
+  RoundMenu,
+  RoundNameEditor,
+  RoundShareButton,
+} from "./scorecard-header";
+import { type KeypadLayout, useKeypad } from "./use-keypad";
+import { type ShotInput, useShotInput } from "./use-shot-input";
+
+type ScorecardProps = {
+  roundId: string;
+  state: RoundState;
+  targetFaces: TargetFaceOption[];
+};
+
+// 表示できるラウンドの画面。ラウンドの変更は、記録の持ち主の意図として渡す(表示中だけ描くため、意図は表示中にだけ起きる)。
+// 水和の印(data-hydrated)は、表示できる内容を描いた時点で付ける。E2Eは操作の前にこの印を待つ(取得中の枠には付けない)。
+export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
+  // 読むだけのラウンドは、入力中でも矢を指さず、設定のダイアログを開かない。
+  const inProgress = isRoundInProgress(state) && !state.readOnly;
+  const input = useShotInput(roundId, state, inProgress);
+  const keypad = useKeypad({ ...input.input, distances: state.distances });
+  // 所有者のダイアログは、ヘッダーの共有のボタンと、射手の選択欄の「射手を登録」から開く。
+  const [membersOpen, setMembersOpen] = useState(false);
+  const { readOnly } = state;
+  const { keypadButtons, shooterSelect } = keypadSlots(
+    keypad,
+    input,
+    { targetFaces, owners: state.owners },
+    () => setMembersOpen(true),
+  );
+  return (
+    <DetailFrame
+      title={<ScorecardTitle roundId={roundId} state={state} />}
+      actions={
+        <ScorecardActions
+          roundId={roundId}
+          state={state}
+          targetFaces={targetFaces}
+          onShare={() => setMembersOpen(true)}
+        />
+      }
+    >
+      <div data-hydrated="true" className="@container flex h-full">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <ScrollArea keypad={keypad}>
+            <ScorecardBody
+              roundId={roundId}
+              state={state}
+              targetFaces={targetFaces}
+              inProgress={inProgress}
+              input={input}
+            />
+          </ScrollArea>
+          {readOnly ? (
+            <ReadOnlyOwners names={state.ownerNames} />
+          ) : (
+            <BottomFrame
+              keypad={keypad}
+              onClose={input.closeKeypad}
+              shooterSelect={shooterSelect}
+              completeBar={<CompleteRoundBar roundId={roundId} state={state} />}
+            >
+              {keypadButtons}
+            </BottomFrame>
+          )}
+        </div>
+        {!readOnly && keypad.isLandscape && (
+          <KeypadPanel
+            open={keypad.keypadOpen}
+            onClose={input.closeKeypad}
+            shooterSelect={shooterSelect}
+          >
+            {keypadButtons}
+          </KeypadPanel>
+        )}
+        {!readOnly && (
+          <RoundMembersDialog
+            open={membersOpen}
+            onOpenChange={setMembersOpen}
+            roundId={roundId}
+            owners={state.owners}
+          />
+        )}
+      </div>
+    </DetailFrame>
+  );
+}
+
+// 本文のスクロール領域。縦の列の中で、完了の帯・テンキーはこの外に置き、この領域がその間の高さで内部スクロールする。領域の矩形が、行が見える範囲そのものになる。
+function ScrollArea({
+  keypad,
+  children,
+}: {
+  keypad: KeypadLayout;
+  children: ReactNode;
+}) {
+  return (
+    <main
+      ref={keypad.observeContainer}
+      data-follow-container
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto"
+    >
+      <div className="mx-auto flex w-full max-w-xl flex-1 flex-col">
+        {children}
+      </div>
+    </main>
+  );
+}
+
+// テンキーの中身と射手の選択欄。指すマスがあるか、格納の動きの間(直近の距離を保持)だけ付く。一度も指していないときは距離が無く、付かない。
+function keypadSlots(
+  keypad: KeypadLayout,
+  input: ShotInput,
+  round: { targetFaces: TargetFaceOption[]; owners: RoundOwner[] },
+  onManage: () => void,
+) {
+  const distance = keypad.keypadDistance;
+  return {
+    keypadButtons: distance && (
+      <KeypadButtons
+        keypadDistance={distance}
+        targetFaces={round.targetFaces}
+        input={input}
+      />
+    ),
+    shooterSelect: distance && (
+      <ShooterSelect owners={round.owners} input={input} onManage={onManage} />
+    ),
+  };
+}
+
+// ヘッダーのラウンド名。読むだけでなければ編集できる。
+function ScorecardTitle({
+  roundId,
+  state,
+}: {
+  roundId: string;
+  state: RoundState;
+}) {
+  const records = useRoundRecords();
+  if (state.readOnly) return state.roundConfig.name;
+  return (
+    <RoundNameEditor
+      name={state.roundConfig.name}
+      onCommit={(name) => records.changeConfig(roundId, { name })}
+    />
+  );
+}
+
+// ヘッダーの操作。プリセットとして保存と、(読むだけでなければ)共有とラウンドのメニュー。
+function ScorecardActions({
+  roundId,
+  state,
+  targetFaces,
+  onShare,
+}: ScorecardProps & { onShare: () => void }) {
+  const records = useRoundRecords();
+  const { navigation } = useScorecardDeps();
+  const origin = useRoundOrigin();
+  return (
+    <>
+      <SavePresetDialog
+        roundName={state.roundConfig.name}
+        format={state.roundConfig.format}
+        bowType={state.roundConfig.bowType}
+        distances={state.distances}
+        targetFaces={targetFaces}
+      />
+      {!state.readOnly && (
+        <>
+          <RoundShareButton onClick={onShare} />
+          <RoundMenu
+            roundId={roundId}
+            shared={state.owners.length > 1}
+            // 外れたら遷移元へ置き換えて移る(画面を離れた後は、外れる確認が呼ばない)。
+            onLeft={() => navigation.replace(originPathOf(origin))}
+            // 削除は保存と送信の完了を待たず、遷移元へ置き換えて移る。
+            onDelete={() => {
+              records.remove(roundId);
+              navigation.replace(originPathOf(origin));
+            }}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
+// 距離の編集のダイアログの開閉と、距離の追加・保存・削除。編集を開く距離は1つだけ。
+function useDistanceEditing(roundId: string, input: ShotInput) {
+  const records = useRoundRecords();
+  const [editingId, setEditingId] = useState<string | null>(null);
+  return {
+    editingId,
+    toggle: (distanceId: string) =>
+      setEditingId((prev) => (prev === distanceId ? null : distanceId)),
+    close: () => setEditingId(null),
+    // 足した距離はすぐ編集できるよう、編集のダイアログを開く。
+    add: () => setEditingId(records.addDistance(roundId).distanceId),
+    // 開いたときの値との差だけを渡す。構成(的・エンド数・射数)が変わると、その距離の書き込みを戻す・進むの列から捨てる。
+    // 指しているマスが新しい構成で範囲の外になると、入力の状態が外す。
+    save: (current: Distance[], origin: Distance, saved: Distance) => {
+      const structureChanged = changesDistanceStructure(current, saved);
+      setEditingId(null);
+      const changes = distanceChangesOf(origin, saved);
+      if (changes) records.changeDistance(roundId, saved.id, changes);
+      if (structureChanged) input.discardDistance(saved.id);
+    },
+    remove: (distanceId: string) => {
+      setEditingId(null);
+      records.removeDistance(roundId, distanceId);
+      input.discardDistance(distanceId);
+    },
+  };
+}
+
+// ラウンドの設定、合計、距離ごとのカード、距離を足すボタン。
+function ScorecardBody({
+  roundId,
+  state,
+  targetFaces,
+  inProgress,
+  input,
+}: ScorecardProps & { inProgress: boolean; input: ShotInput }) {
+  const records = useRoundRecords();
+  // 距離の無い入力中のラウンドを開いたときは、設定のダイアログを最初から開く。
+  const [initiallyEmpty] = useState(state.distances.length === 0);
+  const { roundConfig, distances, shots, readOnly } = state;
+  return (
+    <div className="flex flex-1 flex-col gap-6 px-8 pt-4 pb-8">
+      <RoundConfigPanel
+        config={roundConfig}
+        readOnly={readOnly}
+        defaultExpanded={initiallyEmpty && inProgress}
+        hasUnmarkedDistances={distances.some((d) => !d.is_marked)}
+        onSave={(changes) => records.changeConfig(roundId, changes)}
+      />
+      <RoundSummaryBar
+        summary={summarizeRound(distances, targetFaces, shots)}
+      />
+      <DistanceList
+        roundId={roundId}
+        state={state}
+        targetFaces={targetFaces}
+        input={input}
+      />
+    </div>
+  );
+}
+
+// 距離ごとのカードと、距離を足すボタン。
+function DistanceList({
+  roundId,
+  state,
+  targetFaces,
+  input,
+}: ScorecardProps & { input: ShotInput }) {
+  const t = useTranslations("rounds");
+  const editing = useDistanceEditing(roundId, input);
+  const { roundConfig, distances, shots, readOnly } = state;
+  // 記録済みのマスに射手の番号を添えるのは、ラウンド全体の矢の射手が2種類以上のときである。
+  const showShooterNumber =
+    new Set(shots.map((s) => s.shooter_number)).size >= 2;
+  return (
+    <div className="flex flex-col gap-4">
+      {distances.map((d, index) => (
+        <DistanceCard
+          key={d.id}
+          distance={d}
+          displayNumber={index + 1}
+          shots={shots}
+          targetFaces={targetFaces}
+          roundFormat={roundConfig.format}
+          readOnly={readOnly}
+          showShooterNumber={showShooterNumber}
+          pointer={input.input.pointer}
+          onToggleEditing={() => editing.toggle(d.id)}
+          onSelectCell={input.selectCell}
+          editor={
+            editing.editingId === d.id && (
+              <DistanceDialog
+                distance={d}
+                displayNumber={index + 1}
+                shots={shots.filter((s) => s.distance_id === d.id)}
+                targetFaces={targetFaces}
+                roundFormat={roundConfig.format}
+                roundBowType={roundConfig.bowType}
+                onSave={(origin, saved) =>
+                  editing.save(distances, origin, saved)
+                }
+                onDelete={() => editing.remove(d.id)}
+                onClose={editing.close}
+              />
+            )
+          }
+        />
+      ))}
+      {!readOnly && (
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          data-testid="add-distance-button"
+          onClick={editing.add}
+          className="h-12 border-dashed"
+        >
+          <Plus />
+          {t("addDistance")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+// 合計の帯。設定のカードと継ぎ目なく見せ(-mt-6で親の間隔を打ち消す)、DOMでは本文の列の直接の子にして、本文のスクロールの間ずっと張り付く。上端は継ぎ目なので、影を下と左右にだけ残す。
+function RoundSummaryBar({ summary }: { summary: ScoreSummary }) {
+  const t = useTranslations("rounds");
+  return (
+    <div
+      data-testid="round-summary"
+      data-sticky-inset
+      className="-mt-6 sticky top-0 z-20 grid grid-cols-3 items-baseline gap-2 text-center rounded-b-xl border bg-card px-3 py-2 shadow-sm [clip-path:inset(0_-8px_-8px_-8px)]"
+    >
+      <span className="font-heading text-lg font-semibold">
+        {t("scoreAverage", { average: formatAverage(summary.average) })}
+      </span>
+      <span className="font-heading text-lg font-semibold">
+        {t("roundTotal", { total: String(summary.total) })}
+      </span>
+      <div>
+        {summary.topScores && (
+          <span
+            data-testid="round-top-scores"
+            className="text-muted-foreground text-sm"
+          >
+            <TopScores summary={summary.topScores} />
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// 入力中のラウンドの最下部に出す、入力を完了にする帯。完了のラウンドでは出さない。確認の種類があるときは、確認してから完了にする。
+// 完了にして一覧へ移る。移った後も保存と送信は続く。
+function CompleteRoundBar({
+  roundId,
+  state,
+}: {
+  roundId: string;
+  state: RoundState;
+}) {
+  const t = useTranslations("rounds");
+  const records = useRoundRecords();
+  const { navigation } = useScorecardDeps();
+  const [confirming, setConfirming] = useState(false);
+  if (state.status === "completed") return null;
+  const confirmation = completionConfirmation(state.distances, state.shots);
+  const complete = () => {
+    records.complete(roundId);
+    navigation.go(ROUNDS_PATH);
+  };
+  return (
+    <div className="border-t bg-card">
+      <div className="mx-auto max-w-xl px-8 py-3">
+        <Button
+          type="button"
+          size="lg"
+          className="w-full"
+          data-testid="complete-round-button"
+          onClick={() => {
+            if (confirmation !== null) setConfirming(true);
+            else complete();
+          }}
+        >
+          {t("completeRound")}
+        </Button>
+      </div>
+      {confirmation !== null && (
+        <ConfirmDialog
+          open={confirming}
+          onOpenChange={setConfirming}
+          description={t(`completionConfirmation.${confirmation}`)}
+          confirmLabel={t("completeRoundConfirm")}
+          confirmVariant="default"
+          onConfirm={complete}
+        />
+      )}
+    </div>
+  );
+}
+
+// 読むだけで開いたラウンドの所有者の名前。完了の帯とテンキーの代わりに、左下に出す。
+function ReadOnlyOwners({ names }: { names: string[] }) {
+  const t = useTranslations("rounds");
+  if (names.length === 0) return null;
+  return (
+    <div className="shrink-0 border-t">
+      <p className="mx-auto w-full max-w-xl px-8 py-3 text-muted-foreground text-sm">
+        {names.join(t("historyOwnerSeparator"))}
+      </p>
+    </div>
+  );
+}

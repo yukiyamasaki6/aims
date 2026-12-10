@@ -1,8 +1,14 @@
 // ラウンドの記録の能力の生成。子(的とプリセットの写し、記録の持ち主、所有者の操作)を組み立て、子の間をつなぐ。
 // 子の間の結線(的の一覧を記録の持ち主へ渡す、記録の持ち主を所有者の操作へ渡す)と、端末の記録の消去の登録は、ここだけで行い、入口へ出さない。
-import type { ContentFetcher, SignedInReader } from "@/action";
+import {
+  type ContentFetcher,
+  type FetchResult,
+  type SignedInReader,
+  whenOnline,
+} from "@/action";
 import type { DatabaseGateway, DbSchemaOf } from "@/server";
 import type { IdentityReader } from "@/session";
+import type { PageNavigation } from "@/shell";
 import type { Clock, Connectivity, UniqueIds, Visibility } from "@/signals";
 import type { DeviceStorage } from "@/storage";
 import type { Teams } from "@/teams";
@@ -15,6 +21,9 @@ import {
 } from "./ledger";
 import { createMembership, type Membership } from "./membership";
 import { createReference, type Reference } from "./reference";
+import type { TargetFaceOption } from "./rules";
+import type { ScorecardDeps } from "./scorecard";
+import { createRoundStart, type RoundStart } from "./start";
 
 // 入口が渡す依存。土台の実装と、チームのメンバーの照会(ラウンド共有の一覧の元)。
 export type RoundsDeps = {
@@ -33,6 +42,8 @@ export type RoundsDeps = {
   clock: Clock;
   ids: UniqueIds;
   teams: Pick<Teams, "fetchPeople">;
+  // 画面の移動(開始の後に詳細の画面へ移る。詳細の完了・削除・外れた後に一覧へ移る)。
+  pageNavigation: Pick<PageNavigation, "go" | "replace">;
 };
 
 // 入口と履歴が読む、ラウンドの記録の能力の生成物。
@@ -47,6 +58,8 @@ export type Rounds = {
   onOutdated(listener: () => void): void;
   // 読める範囲が変わった(ラウンドから外れた、所有者を増減した)。履歴が購読し、戻ったときの表示の記憶を捨てる。購読をやめる関数を返す。
   onAccessChanged(listener: () => void): () => void;
+  // 的の一覧を取得し、端末の写しを書き換える。履歴のCSVの出力が、出力の時点の的を読む。
+  fetchTargetFaces(): Promise<FetchResult<TargetFaceOption[]>>;
 };
 
 // 子の生成物。ラウンドの画面の文脈(`RoundsProvider`)だけが読み、入口と履歴へは出さない。
@@ -54,6 +67,8 @@ type RoundsParts = {
   records: RoundRecords;
   reference: Reference;
   membership: Membership;
+  roundStart: RoundStart;
+  scorecard: ScorecardDeps;
 };
 
 const partsOfRounds = new WeakMap<Rounds, RoundsParts>();
@@ -99,7 +114,24 @@ export function createRounds(deps: RoundsDeps): Rounds {
     settled: records.settled,
     onOutdated: records.onOutdated,
     onAccessChanged: membership.onAccessChanged,
+    fetchTargetFaces: reference.targetFaces.fetch,
   };
-  partsOfRounds.set(rounds, { records, reference, membership });
+  const roundStart = createRoundStart({
+    records,
+    clock: deps.clock,
+    connectivity,
+    pageNavigation: deps.pageNavigation,
+  });
+  const scorecard: ScorecardDeps = {
+    navigation: deps.pageNavigation,
+    whenOnline: (listener) => whenOnline(connectivity, listener),
+  };
+  partsOfRounds.set(rounds, {
+    records,
+    reference,
+    membership,
+    roundStart,
+    scorecard,
+  });
   return rounds;
 }
