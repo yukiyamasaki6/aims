@@ -14,6 +14,7 @@ export { FieldError } from "./field-error";
 export { InlineTextEditor } from "./inline-text-editor";
 export { Input } from "./input";
 export { LogoImage } from "./logo-image";
+export { NullableSelect } from "./nullable-select";
 export {
   HeaderPanel,
   HeaderPanelScrollArea,

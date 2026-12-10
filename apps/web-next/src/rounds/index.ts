@@ -1,0 +1,40 @@
+// ラウンドの記録の能力。子(規則、的とプリセットの写し、記録の持ち主、共通の表示部品、所有者の操作、画面)の分け方を、入口と履歴から隠す。
+// 入口向け：生成関数(`createRounds`)と文脈。生成物は、記録の持ち主の開始・利用者・保存の完了待ち・古い版の通知を持つ。
+// 履歴向け：カードとカードからの削除・外れる確認、端末の一覧、読める範囲が変わった通知(生成物の`onAccessChanged`)、一覧の項目の型、的の型と表示と選択、種別と弓種の表示名、規則の定数と点数の並び。
+// 画面(ホーム、開始、詳細)：段6の波2で足す。
+
+// 端末の一覧
+export { useLocalList } from "./ledger";
+export { useRoundCardLeave } from "./membership";
+// カード
+// 的の型と表示と選択、種別と弓種の表示名
+export {
+  DistanceCards,
+  type DistanceListItem,
+  type DistanceSubtotal,
+  RoundCards,
+  RoundCardsSkeleton,
+  type RoundListItem,
+  RowNotice,
+  TargetFaceFilters,
+  TargetFaceIcon,
+  TargetFaceInfo,
+  TargetFaceList,
+  useOptionLabels,
+  useRoundCardDelete,
+} from "./parts";
+// 生成関数と文脈
+export { createRounds, type Rounds, type RoundsDeps } from "./rounds";
+export { RoundsProvider, useSavedTargetFaces } from "./rounds-context";
+
+// 規則の型と定数、点数の並び
+export {
+  type BowTypeOption,
+  DISTANCE_LIMITS,
+  FILTER_ALL,
+  type FormatOption,
+  filterTargetFaces,
+  lookupTargetFace,
+  scoreKeysFor,
+  type TargetFaceOption,
+} from "./rules";

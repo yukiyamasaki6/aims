@@ -124,7 +124,8 @@ export type RoundRecords = {
   removeDistance(roundId: string, distanceId: string): Applied;
   changeConfig(roundId: string, changes: RoundChanges): Applied;
   complete(roundId: string): Applied;
-  remove(roundId: string): Applied;
+  // 削除。表示できるラウンドは、ほかの意図と同じに扱う。読み込みの後で、端末に表示できる内容が無いラウンド(履歴のカードから消す、完了して保持していないラウンド)にも、削除の変更を足す(すぐ見つからないになり、一覧から消え、送信は持ち主が行う)。読み込みの前は投げる。
+  remove(roundId: string): void;
 
   // 取得と保持
   refresh(roundId: string): Promise<RefreshResult>;
@@ -555,8 +556,17 @@ export function createRoundRecords(deps: RoundRecordsDeps): RoundRecords {
       intend(roundId, () => roundUpdatedOperation(roundId, changes, newId())),
     complete: (roundId) =>
       intend(roundId, () => statusOperation(roundId, "completed", newId())),
-    remove: (roundId) =>
-      intend(roundId, () => roundDisabledOperation(roundId, newId())),
+    remove(roundId) {
+      const disable = () => roundDisabledOperation(roundId, newId());
+      if (!loaded || deriveOf(roundId).view.kind === "shown") {
+        intend(roundId, disable);
+        return;
+      }
+      const operations = [disable()];
+      records.set(roundId, appendPending(recordOf(roundId), operations));
+      persist(roundId, operations);
+      changed(roundId);
+    },
 
     refresh,
     hasUnsent: (roundId) => hasUnsentChange(recordOf(roundId)),

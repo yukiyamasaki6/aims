@@ -1350,6 +1350,35 @@ describe("R-A8・R-D7 削除", () => {
     expect(result).toBe("not-found");
     expect(harness.fetch.single.log).toEqual([]);
   });
+
+  it("端末に表示できる内容が無いラウンド(履歴のカード)を削除すると、すぐ見つからないになって削除済みに入り、削除を送り、端末に残す", async () => {
+    // Given
+    const harness = await started();
+
+    // When
+    harness.records.remove("round-history");
+    await flush();
+
+    // Then
+    expect(harness.records.round("round-history").kind).toBe("gone");
+    expect(harness.records.list()?.deleted).toEqual(new Set(["round-history"]));
+    expect(harness.send.sent()).toEqual([["id-1"]]);
+    expect(await storedOf(harness, "round-history")).toEqual({
+      base: false,
+      entries: ["id-1"],
+    });
+  });
+
+  it("端末の記録の読み込みの前に削除すると、投げる", () => {
+    // Given
+    const harness = createRecordsHarness();
+
+    // When
+    const removing = () => harness.records.remove("round-history");
+
+    // Then
+    expect(removing).toThrow();
+  });
 });
 
 describe("R-B6 作成そのものが拒否される", () => {
