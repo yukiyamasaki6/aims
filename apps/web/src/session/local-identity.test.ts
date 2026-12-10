@@ -1,0 +1,182 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createStorage } from "@/storage";
+import type { AccountSummary } from "./account-summary";
+import { createFakeAuthenticator } from "./fake-authenticator-test-helpers";
+import { createLocalIdentity } from "./local-identity";
+
+const linked: AccountSummary = {
+  userId: "user-1",
+  email: "archer@example.test",
+  google: { id: "identity-google", email: "archer@gmail.example.test" },
+};
+
+// 実物の端末の保存(テスト環境のlocalStorage)と、偽の認証サービスの通知で組む。
+function setup() {
+  const fake = createFakeAuthenticator();
+  const localIdentity = createLocalIdentity({
+    storage: createStorage(),
+    changes: fake.authenticator,
+  });
+  return { localIdentity, ...fake };
+}
+
+afterEach(() => {
+  localStorage.clear();
+});
+
+describe("端末の識別情報とアカウントの概要の記録(サインインの通知に追従する)", () => {
+  it("概要つきのサインインでは、利用者の識別情報を書いた後に概要を書き、配布済みの端末と同じ名前と形で残す", () => {
+    // Given
+    const { localIdentity, emit } = setup();
+    localIdentity.start();
+    const order: string[] = [];
+    localIdentity.summaries.subscribe(() =>
+      order.push(`summary:${localIdentity.read()}`),
+    );
+
+    // When
+    emit({ kind: "signed-in", userId: "user-1", summary: linked });
+
+    // Then
+    expect(order).toEqual(["summary:user-1"]);
+    expect(localStorage.getItem("aims:local-user-id")).toBe("user-1");
+    expect(
+      JSON.parse(localStorage.getItem("aims:account-summary") ?? ""),
+    ).toEqual(linked);
+    expect(localIdentity.read()).toBe("user-1");
+    expect(localIdentity.summaries.read()).toEqual(linked);
+  });
+
+  it("概要を読めない通知では、前の概要を書き換えず、消さず、利用者の識別情報は記録する", () => {
+    // Given
+    const { localIdentity, emit } = setup();
+    localIdentity.start();
+    emit({ kind: "signed-in", userId: "user-1", summary: linked });
+    const listener = vi.fn();
+    localIdentity.summaries.subscribe(listener);
+
+    // When
+    emit({ kind: "signed-in", userId: "user-1", summary: null });
+
+    // Then
+    expect(listener).not.toHaveBeenCalled();
+    expect(localIdentity.read()).toBe("user-1");
+    expect(localIdentity.summaries.read()).toEqual(linked);
+  });
+
+  it("signed-outでは、識別情報と概要の記録を消す", () => {
+    // Given
+    const { localIdentity, emit } = setup();
+    localIdentity.start();
+    emit({ kind: "signed-in", userId: "user-1", summary: linked });
+
+    // When
+    emit({ kind: "signed-out" });
+
+    // Then
+    expect(localStorage.getItem("aims:local-user-id")).toBeNull();
+    expect(localStorage.getItem("aims:account-summary")).toBeNull();
+    expect(localIdentity.read()).toBeNull();
+    expect(localIdentity.summaries.read()).toBeNull();
+  });
+
+  it("始めた回数だけ購読し、返す関数で購読を解除する(解除の後の通知は記録しない)", () => {
+    // Given
+    const { localIdentity, authenticator, unsubscribe, emit } = setup();
+
+    // When
+    const stop = localIdentity.start();
+    stop();
+    emit({ kind: "signed-in", userId: "user-1", summary: linked });
+
+    // Then
+    expect(authenticator.subscribe).toHaveBeenCalledTimes(1);
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(localIdentity.read()).toBeNull();
+  });
+});
+
+describe("端末の識別情報の読み書き", () => {
+  it("書いた利用者を読み出せ、nullを書くと消える", () => {
+    // Given
+    const { localIdentity } = setup();
+    localIdentity.write("user-1");
+    const written = localIdentity.read();
+
+    // When
+    localIdentity.write(null);
+
+    // Then
+    expect(written).toBe("user-1");
+    expect(localIdentity.read()).toBeNull();
+  });
+
+  it("別の取っ手(別のタブ、次の文書)が書いた利用者を読める", () => {
+    // Given
+    setup().localIdentity.write("user-1");
+    const { localIdentity } = setup();
+
+    // When
+    const read = localIdentity.read();
+
+    // Then
+    expect(read).toBe("user-1");
+  });
+});
+
+describe("アカウントの概要の記録", () => {
+  it("記録が無いときは、nullを返す", () => {
+    // Given
+    const { localIdentity } = setup();
+    localIdentity.write("user-1");
+
+    // When
+    const read = localIdentity.summaries.read();
+
+    // Then
+    expect(read).toBeNull();
+  });
+
+  it("記録の利用者が端末の識別情報の利用者と違うときは、nullを返す", () => {
+    // Given
+    const { localIdentity } = setup();
+    localIdentity.write("user-2");
+
+    // When
+    localIdentity.summaries.write(linked);
+
+    // Then
+    expect(localIdentity.summaries.read()).toBeNull();
+  });
+
+  it("消去すると、読み出しはnullを返す", () => {
+    // Given
+    const { localIdentity } = setup();
+    localIdentity.write("user-1");
+    localIdentity.summaries.write(linked);
+
+    // When
+    localIdentity.summaries.clear();
+
+    // Then
+    expect(localIdentity.summaries.read()).toBeNull();
+  });
+
+  it("書き込みと消去を購読者へ知らせ、解除後は知らせない", () => {
+    // Given
+    const { summaries } = setup().localIdentity;
+    const listener = vi.fn();
+    const stop = summaries.subscribe(listener);
+
+    // When
+    summaries.write(linked);
+    summaries.clear();
+    const callsBeforeStop = listener.mock.calls.length;
+    stop();
+    summaries.write(linked);
+
+    // Then
+    expect(callsBeforeStop).toBe(2);
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+});

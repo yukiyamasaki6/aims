@@ -8,7 +8,7 @@
     "build": "pnpm --filter web build",
     "preview": "pnpm --filter web preview",
 
-    "lint": "biome check . && pnpm --filter web lint:text && pnpm --filter web lint:messages",
+    "lint": "biome check . && pnpm --filter web lint:text && pnpm --filter web lint:messages && pnpm --filter web lint:structure",
     "lint:fix": "biome check --write .",
     "typecheck": "pnpm -r typecheck",
     "knip": "pnpm -r knip",
@@ -21,7 +21,7 @@
     "db:start": "supabase start",
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
-    "db:types": "supabase gen types typescript > apps/web/src/types/supabase.ts && biome check --write apps/web/src/types/supabase.ts",
+    "db:types": "supabase gen types typescript > apps/web/src/database-types.ts && biome check --write apps/web/src/database-types.ts",
 
     "validate": "pnpm --workspace-concurrency=5 --no-bail --aggregate-output --reporter=append-only run \"/^(lint|typecheck|knip|lint:sql|test)$/\"",
     "validate:all": "pnpm validate && pnpm test:db && pnpm test:e2e"

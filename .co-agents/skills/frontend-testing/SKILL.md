@@ -31,7 +31,7 @@ WhenとThenが欠けるテストは書かない。
 ### 後始末
 
 履歴のUIテストは`cleanup()`でReactをアンマウントし、effectの後始末を終えてからviewport・検索条件・モック・時計・グローバルを復元する。
-`src/lib/viewport/fake-viewport-test-helpers.ts`はテストごとのブラウザ状態を提供し、復元の順序は呼出側が管理する。
+`src/shell/fake-viewport-test-helpers.ts`はテストごとのブラウザ状態を提供し、復元の順序は呼出側が管理する。
 準備途中に失敗した場合も、作成済みの資源を解放する。
 
 ### ブラウザ履歴の観測

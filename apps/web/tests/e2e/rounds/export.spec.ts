@@ -6,7 +6,7 @@ import {
   csvColumns,
   csvRows,
   parseCsv,
-} from "@/features/rounds/domain/round-export-csv-test-helpers";
+} from "@/history/csv-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, test } from "../fixtures";
 import { applyFilter, openFilter } from "../helpers/history-filter";

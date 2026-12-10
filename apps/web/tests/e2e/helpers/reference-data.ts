@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { TARGET_FACE_SELECT } from "@/features/rounds/infrastructure/reference-query-constants";
+import { TARGET_FACE_COPY_SHAPE } from "@/rounds/reference/reference-test-helpers";
 import { getCaseUserEmail, waitForHydration } from "./auth";
 import { createRound } from "./rounds";
 import { goOffline, waitForServiceWorkerControl } from "./service-worker";
@@ -64,7 +64,7 @@ function targetFacesSaved(page: Page): Promise<boolean> {
           stored.data.some((face) => face.id === faceId)
         );
       }),
-    { shape: TARGET_FACE_SELECT, faceId: OFFICIAL_FACE_ID },
+    { shape: TARGET_FACE_COPY_SHAPE, faceId: OFFICIAL_FACE_ID },
   );
 }
 

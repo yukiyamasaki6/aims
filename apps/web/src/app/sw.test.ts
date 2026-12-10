@@ -74,9 +74,18 @@ beforeAll(async () => {
 });
 
 describe("sw", () => {
+  it("ビルドが渡すプリキャッシュの一覧を受け取り、届いた版をすぐに有効にして、イベントの待受けを始める", () => {
+    expect(config()).toMatchObject({
+      precacheEntries: MANIFEST,
+      skipWaiting: true,
+      clientsClaim: true,
+    });
+    expect(sw.addEventListeners).toHaveBeenCalledOnce();
+  });
+
   describe("ランタイムキャッシュ", () => {
     describe("画面の枠のナビゲーション", () => {
-      // 枠の対応の詳細は、判定の部品(frame-routes.test.ts)が確かめる。
+      // 枠の対応の詳細は、経路表の判定(routes.test.ts)が確かめる。
       it.each([
         ["/rounds?tab=1#top", "/rounds"],
         ["/rounds/abc", "/rounds/_"],

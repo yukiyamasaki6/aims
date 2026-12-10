@@ -1,27 +1,6 @@
-import { type ReactNode, useState } from "react";
-import { createFakeAccountSummaryStore } from "@/features/auth/application/account-summary-store-test-helpers";
-import { createChangeEmail } from "@/features/auth/application/change-email";
-import type { DeleteAccount } from "@/features/auth/application/delete-account";
-import { createLinkGoogle } from "@/features/auth/application/link-google";
-import {
-  createFakeEmailIdentityPreparation,
-  createFakeLinkGoogleAuthenticator,
-} from "@/features/auth/application/link-google-test-helpers";
-import { createSession } from "@/features/auth/application/session";
-import { createBrowserIdentityStore } from "@/features/auth/infrastructure/browser-identity-store";
-import { createSupabaseAuth } from "@/features/auth/infrastructure/supabase-auth";
-import {
-  type AccountProcedures,
-  AccountProceduresProvider,
-} from "@/features/auth/ui/account-procedures-context";
-import { SessionProvider } from "@/features/auth/ui/session-context";
-import { createBrowserClock } from "@/lib/clock/infrastructure/browser-clock";
-import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
-import { createBrowserPageNavigation } from "@/lib/page-navigation/infrastructure/browser-page-navigation";
-import { createClient } from "@/lib/supabase/infrastructure/client";
-
 import "fake-indexeddb/auto";
 import { act, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
@@ -29,120 +8,49 @@ import { translatorFor } from "@/i18n/translator-test-helpers";
 import {
   type FakeViewport,
   installFakeViewport,
-} from "@/lib/viewport/fake-viewport-test-helpers";
+} from "@/shell/fake-viewport-test-helpers";
+import { RootClientEntry } from "../root-client-entry";
 import MainLayout from "./layout";
 
 const settingsText = translatorFor("settings");
 
-// 入口のテスト。SDK(@supabase/ssr)と、ブラウザの保存先(localStorage)・場所(location)の境界だけを差し替え、
-// 手続き、実装、画面、確認ダイアログ、左パネルは実物を通す。
+// 入口のテスト。SDK(@supabase/ssr)と、ブラウザの場所(location)の境界だけを差し替え、入口の組み立て、手続き、左のパネル、設定パネルは実物を通す。
 const supabase = vi.hoisted(() => {
   const listeners: Array<
     (event: string, session: { user: { id: string } } | null) => void
   > = [];
-  return {
-    listeners,
-    signOut: vi.fn(),
-    getSession: vi.fn(),
-    createBrowserClient: vi.fn(),
-  };
+  return { listeners, getSession: vi.fn(), createBrowserClient: vi.fn() };
 });
+vi.mock("@supabase/ssr", () => ({
+  createBrowserClient: supabase.createBrowserClient,
+}));
+
 // 画面のパッケージのパスの読み出しは、アプリの外では得られないため、jsdomの実の場所のパスを返す偽に差し替える。
 vi.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
 }));
 
-// 各経路のページは、それぞれのテストで確かめるため、どのページかだけを描く代役に差し替える。
-vi.mock("./rounds/page", () => ({ default: () => <p>ホームのページ</p> }));
-vi.mock("./rounds/history/page", () => ({
-  default: () => <p>点数一覧のページ</p>,
+// 能力の画面は、それぞれの単位のテストで確かめるため、どの画面かだけを描く代役に差し替える。
+vi.mock("@/teams", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  TeamsScreen: () => <p>チームの一覧の画面</p>,
+  TeamAddScreen: () => <p>チームの追加の画面</p>,
+  TeamScreen: () => <p>チームの画面</p>,
 }));
-vi.mock("./rounds/new/page", () => ({
-  default: () => <p>ラウンドの開始のページ</p>,
+vi.mock("@/rounds", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  RoundsHomeScreen: () => <p>ラウンドのホームの画面</p>,
+  RoundStartScreen: () => <p>ラウンドの開始の画面</p>,
+  RoundDetailScreen: () => <p>ラウンドの詳細の画面</p>,
 }));
-vi.mock("./rounds/[id]/page", () => ({
-  default: () => <p>ラウンドの詳細のページ</p>,
-}));
-vi.mock("./teams/page", () => ({ default: () => <p>チームの一覧のページ</p> }));
-vi.mock("./teams/new/page", () => ({
-  default: () => <p>チームの追加のページ</p>,
-}));
-vi.mock("./teams/[id]/page", () => ({
-  default: () => <p>チームの画面のページ</p>,
-}));
-
-vi.mock("@supabase/ssr", () => ({
-  createBrowserClient: supabase.createBrowserClient.mockImplementation(() => ({
-    auth: {
-      signOut: supabase.signOut,
-      getSession: supabase.getSession,
-      onAuthStateChange: (listener: (typeof supabase.listeners)[number]) => {
-        supabase.listeners.push(listener);
-        // 解除すると、実際にこのリスナーへ以降の出来事が届かなくなる(解除後の出来事を観測するため)。
-        const unsubscribe = () => {
-          supabase.listeners.splice(supabase.listeners.indexOf(listener), 1);
-        };
-        return { data: { subscription: { unsubscribe } } };
-      },
-    },
-  })),
+vi.mock("@/history", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  HistoryScreen: () => <p>履歴の画面</p>,
 }));
 
-// アプリの入口が渡す設定の手続き。設定パネルの中身はそれぞれのテストで確かめるため、認証サービスと記録は偽物にする。
-function createProcedures(): AccountProcedures {
-  const summary = {
-    userId: "user-1",
-    email: "user@example.com",
-    google: null,
-  };
-  const summaries = createFakeAccountSummaryStore(summary);
-  const connectivity = createFakeConnectivity();
-  return {
-    changeEmail: createChangeEmail({
-      authenticator: createSupabaseAuth(createClient),
-      connectivity,
-      clock: createBrowserClock(),
-    }),
-    deleteAccount: {} as DeleteAccount,
-    linkGoogle: createLinkGoogle({
-      authenticator: createFakeLinkGoogleAuthenticator(summary),
-      emailIdentity: createFakeEmailIdentityPreparation(),
-      summaries,
-      connectivity,
-    }),
-    summaries,
-  };
-}
-
-// 入口が渡すセッションの手続きを、実物で組み立てて渡す(識別情報の記録は含まない)。
-function SessionWrapper({ children }: { children: ReactNode }) {
-  const [session] = useState(() =>
-    createSession({
-      authenticator: createSupabaseAuth(createClient),
-      pageNavigation: createBrowserPageNavigation(),
-      recordUser: { isRecordUser: () => true },
-      identity: createBrowserIdentityStore(),
-      clock: createBrowserClock(),
-      connectivity: createFakeConnectivity(),
-    }),
-  );
-  const [procedures] = useState(createProcedures);
-  return (
-    <IntlTestProvider>
-      <SessionProvider session={session}>
-        <AccountProceduresProvider procedures={procedures}>
-          {children}
-        </AccountProceduresProvider>
-      </SessionProvider>
-    </IntlTestProvider>
-  );
-}
-
-const IDENTITY_KEY = "aims:local-user-id";
-
-// location.replace・assignだけを差し替える。パス・クエリ・ハッシュは、jsdomの実の場所(履歴)を読む。設定パネルがhistory.pushStateでハッシュを書くため。
-function setLocation(pathname: string, search = "", hash = "") {
-  window.history.replaceState(null, "", pathname + search + hash);
+// location.replace・reloadだけを差し替える。パス・クエリ・ハッシュは、jsdomの実の場所(履歴)を読む。設定パネルがhistory.pushStateでハッシュを書くため。
+function setLocation(pathname: string, hash = "") {
+  window.history.replaceState(null, "", pathname + hash);
   const real = window.location;
   vi.stubGlobal("location", {
     get href() {
@@ -164,8 +72,16 @@ function setLocation(pathname: string, search = "", hash = "") {
   });
 }
 
+function Wrapper({ children }: { children: ReactNode }) {
+  return (
+    <IntlTestProvider>
+      <RootClientEntry>{children}</RootClientEntry>
+    </IntlTestProvider>
+  );
+}
+
 function renderLayout() {
-  return render(<MainLayout />, { wrapper: SessionWrapper });
+  return render(<MainLayout />, { wrapper: Wrapper });
 }
 
 async function flush() {
@@ -174,28 +90,50 @@ async function flush() {
   });
 }
 
+// 認証サービスのサインインの出来事を、購読している全ての手続きへ届ける。
+function emit(event: string, userId: string | null) {
+  act(() => {
+    for (const listener of [...supabase.listeners])
+      listener(event, userId === null ? null : { user: { id: userId } });
+  });
+}
+
+const IDENTITY_KEY = "aims:local-user-id";
+
 // jsdomにmatchMediaが無いため、入口の表示領域の補償が読む名前を、タブ(補償しない)の偽物で差す。
 let viewport: FakeViewport;
 
 beforeEach(() => {
-  vi.clearAllMocks();
   viewport = installFakeViewport();
   supabase.listeners.length = 0;
-  localStorage.clear();
-  localStorage.setItem(IDENTITY_KEY, "user-1");
+  supabase.createBrowserClient.mockImplementation(() => ({
+    auth: {
+      getSession: supabase.getSession,
+      onAuthStateChange: (listener: (typeof supabase.listeners)[number]) => {
+        supabase.listeners.push(listener);
+        // 解除すると、実際にこのリスナーへ以降の出来事が届かなくなる(解除後の出来事を観測するため)。
+        const unsubscribe = () => {
+          supabase.listeners.splice(supabase.listeners.indexOf(listener), 1);
+        };
+        return { data: { subscription: { unsubscribe } } };
+      },
+    },
+  }));
   supabase.getSession.mockResolvedValue({
     data: { session: { user: { id: "user-1" } } },
     error: null,
   });
+  localStorage.setItem(IDENTITY_KEY, "user-1");
   setLocation("/rounds/new");
 });
 
 afterEach(() => {
   viewport.restore();
+  vi.clearAllMocks();
   vi.unstubAllGlobals();
-  window.history.replaceState(null, "", "/");
   vi.unstubAllEnvs();
-  vi.restoreAllMocks();
+  localStorage.clear();
+  window.history.replaceState(null, "", "/");
 });
 
 describe("MainLayout", () => {
@@ -206,15 +144,15 @@ describe("MainLayout", () => {
       vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
 
       // When
-      const render = () =>
-        renderToString(
-          <SessionWrapper>
-            <MainLayout />
-          </SessionWrapper>,
-        );
+      const html = renderToString(
+        <Wrapper>
+          <MainLayout />
+        </Wrapper>,
+      );
 
       // Then
-      expect(render).not.toThrow();
+      expect(html).not.toBe("");
+      expect(supabase.createBrowserClient).not.toHaveBeenCalled();
     });
   });
 
@@ -222,14 +160,10 @@ describe("MainLayout", () => {
     const Id = "123e4567-e89b-12d3-a456-426614174000";
 
     it.each([
-      ["/rounds", "ホームのページ"],
-      ["/rounds/history", "点数一覧のページ"],
-      ["/rounds/new", "ラウンドの開始のページ"],
-      [`/rounds/${Id}`, "ラウンドの詳細のページ"],
-      ["/teams", "チームの一覧のページ"],
-      ["/teams/new", "チームの追加のページ"],
-      [`/teams/${Id}`, "チームの画面のページ"],
-    ])("パスが%sのとき、%sを描く", async (pathname, page) => {
+      ["/teams", "チームの一覧の画面"],
+      ["/teams/new", "チームの追加の画面"],
+      [`/teams/${Id}`, "チームの画面"],
+    ])("パスが%sのとき、%sを描く", async (pathname, name) => {
       // Given
       setLocation(pathname);
 
@@ -238,12 +172,46 @@ describe("MainLayout", () => {
       await flush();
 
       // Then
-      expect(screen.getByText(page)).toBeInTheDocument();
+      expect(screen.getByText(name)).toBeInTheDocument();
     });
 
-    it("履歴を積んでパスが変わると、新しいパスのページに描き替える", async () => {
+    it("パスが/roundsのとき、左のパネルの中に、ラウンドのホームの画面を描く", async () => {
       // Given
       setLocation("/rounds");
+
+      // When
+      renderLayout();
+      await flush();
+
+      // Then
+      expect(screen.getByText("ラウンドのホームの画面")).toBeInTheDocument();
+      // 左のパネルは、幅ごとの2つの枠(ドロワーと縦の列)に同じ項目を描く。
+      expect(
+        screen.getAllByRole("link", {
+          name: translatorFor("navigation")("leftPanelSettings"),
+        }).length,
+      ).toBeGreaterThan(0);
+    });
+
+    it.each([
+      ["/rounds/history", "履歴の画面"],
+      ["/rounds/new", "ラウンドの開始の画面"],
+      [`/rounds/${Id}`, "ラウンドの詳細の画面"],
+    ])("パスが%sのとき、%sを描く", async (pathname, name) => {
+      // Given
+      setLocation(pathname);
+
+      // When
+      renderLayout();
+      await flush();
+
+      // Then
+      expect(screen.getByText(name)).toBeInTheDocument();
+    });
+
+    it("履歴を積んでパスが変わると、新しいパスの画面に描き替える", async () => {
+      // Given
+      setLocation("/teams/new");
       const view = renderLayout();
       await flush();
 
@@ -252,46 +220,98 @@ describe("MainLayout", () => {
       view.rerender(<MainLayout />);
 
       // Then
-      expect(screen.getByText("チームの一覧のページ")).toBeInTheDocument();
-      expect(screen.queryByText("ホームのページ")).toBeNull();
+      expect(screen.getByText("チームの一覧の画面")).toBeInTheDocument();
+      expect(screen.queryByText("チームの追加の画面")).toBeNull();
     });
   });
 
   describe("セッションの見張り", () => {
+    it("サインインしていない端末でラウンドのホームから起動すると、ホームを遷移元にしてサインインの画面へ移す", async () => {
+      // Given
+      supabase.getSession.mockResolvedValue({
+        data: { session: null },
+        error: null,
+      });
+      localStorage.removeItem(IDENTITY_KEY);
+      setLocation("/rounds");
+
+      // When
+      renderLayout();
+      await flush();
+      emit("INITIAL_SESSION", null);
+
+      // Then
+      expect(window.location.replace).toHaveBeenCalledWith(
+        `/signin?returnTo=${encodeURIComponent("/rounds")}`,
+      );
+    });
+
     it("描いている間にセッションを失うと、今の場所を遷移元にしてサインインの画面へ移す", async () => {
       // Given
-      setLocation("/rounds/new");
+      setLocation("/rounds/new", "#settings/account");
       renderLayout();
       await flush();
 
       // When
-      act(() => {
-        for (const listener of [...supabase.listeners])
-          listener("SIGNED_OUT", null);
-      });
+      emit("SIGNED_OUT", null);
 
       // Then
       expect(window.location.replace).toHaveBeenCalledWith(
-        `/signin?returnTo=${encodeURIComponent("/rounds/new")}`,
+        `/signin?returnTo=${encodeURIComponent("/rounds/new#settings/account")}`,
       );
     });
 
     it("外した後は、セッションを失ってもサインインの画面へ移さない", async () => {
       // Given
-      setLocation("/rounds/new");
       const view = renderLayout();
       await flush();
 
       // When
       view.unmount();
-      act(() => {
-        for (const listener of [...supabase.listeners])
-          listener("SIGNED_OUT", null);
-      });
+      emit("SIGNED_OUT", null);
 
       // Then
       expect(window.location.replace).not.toHaveBeenCalled();
     });
+  });
+
+  // 記録の利用者は、記録の持ち主(`rounds`)の利用者である。開始のときに、端末の識別情報から決める。
+  describe("記録の利用者", () => {
+    it("端末に記録した利用者と同じ利用者のサインインの通知では、読み込み直さない", async () => {
+      // Given
+      renderLayout();
+      await flush();
+
+      // When
+      emit("SIGNED_IN", "user-1");
+      emit("INITIAL_SESSION", "user-1");
+
+      // Then
+      expect(window.location.reload).not.toHaveBeenCalled();
+      expect(localStorage.getItem(IDENTITY_KEY)).toBe("user-1");
+    });
+
+    it.each([
+      ["端末に別の利用者を記録している", "user-2"],
+      ["端末に利用者の記録が無い", null],
+    ])(
+      "%sとき、サインインの通知で、新しい利用者を端末に記録して1度だけ読み込み直す",
+      async (_name, recorded) => {
+        // Given
+        if (recorded === null) localStorage.removeItem(IDENTITY_KEY);
+        else localStorage.setItem(IDENTITY_KEY, recorded);
+        renderLayout();
+        await flush();
+
+        // When
+        emit("SIGNED_IN", "user-1");
+        emit("INITIAL_SESSION", "user-1");
+
+        // Then
+        expect(window.location.reload).toHaveBeenCalledTimes(1);
+        expect(localStorage.getItem(IDENTITY_KEY)).toBe("user-1");
+      },
+    );
   });
 
   describe("設定パネル", () => {
@@ -306,7 +326,7 @@ describe("MainLayout", () => {
       "ハッシュが%sのとき、設定パネルを表示するのは%sである",
       async (hash, shown) => {
         // Given
-        setLocation("/rounds/new", "", hash);
+        setLocation("/rounds/new", hash);
 
         // When
         renderLayout();

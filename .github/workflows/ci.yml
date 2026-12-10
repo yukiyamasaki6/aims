@@ -195,6 +195,12 @@ jobs:
       - name: Run pgTAP Tests
         run: pnpm test:db
 
+      # アプリの要求の見本と規則の事例をDBに当て、生成型とDBの一致を確かめる(apps/web/vitest.db.config.mts)。
+      - name: Run DB Contract Checks
+        run: |
+          eval "$(supabase status -o env)"
+          NEXT_PUBLIC_SUPABASE_URL=$API_URL NEXT_PUBLIC_SUPABASE_ANON_KEY=$PUBLISHABLE_KEY SUPABASE_SECRET_KEY=$SECRET_KEY pnpm --filter web test:db
+
       # 確認のスクリプト(recovery/mechanism.md)の検証。各項目の合格、不合格、判定できないと、書き戻しの確かめが成り立たないとき確定しないことを確かめる。
       # curl、jq、psql、python3はランナーのものを使う。
       - name: Run Recovery Check Script Check

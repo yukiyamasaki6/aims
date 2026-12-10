@@ -1,0 +1,126 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { ScreenFrame } from "@/shell";
+import type { DeleteAccount } from "./delete-account";
+import {
+  type DeleteAccountEvent,
+  type DeleteAccountFlow,
+  deleteAccountReducer,
+  initialDeleteAccountFlow,
+} from "./delete-account-flow";
+import { OtpCodeStep } from "./otp-code-step";
+import { OtpSendForm } from "./otp-send-form";
+import { SettingsBackButton } from "./settings-back-button";
+import { useAuthTexts } from "./use-auth-texts";
+import { useCheckWait } from "./use-check-wait";
+import { useResendCooldownTick } from "./use-code-entry";
+import { useScreenView } from "./use-screen-view";
+
+export function DeleteAccountForm({
+  deleteAccount,
+  siteKey,
+  onBack,
+}: {
+  deleteAccount: DeleteAccount;
+  siteKey: string;
+  onBack: () => void;
+}) {
+  const screen = useScreenView(deleteAccountReducer, initialDeleteAccountFlow);
+  const { state: flow, view } = screen;
+  const { run, checkProps } = useCheckWait({
+    flow,
+    dispatch: view.dispatch,
+    resume: () => void deleteAccount.sendCode(view),
+  });
+  useResendCooldownTick(
+    flow.resendCooldown,
+    deleteAccount.tickCooldown,
+    view.dispatch,
+  );
+  const t = useTranslations("auth");
+  return (
+    <ScreenFrame
+      title={t("deleteAccountTitle")}
+      leading={<SettingsBackButton onBack={onBack} />}
+    >
+      <div className="h-full overflow-y-auto">
+        <main className="mx-auto flex min-h-full max-w-sm flex-col items-center justify-center gap-4 p-8">
+          {flow.step === "code" ? (
+            <OtpCodeStep
+              email={flow.email}
+              screen={screen}
+              siteKey={siteKey}
+              checkProps={checkProps}
+              verifyLabel={t("deleteAccountVerify")}
+              verifyVariant="destructive"
+              onVerify={(code) => void deleteAccount.verifyCode({ code }, view)}
+              onResend={() => run(undefined)}
+            />
+          ) : (
+            <DeleteAccountConfirmation
+              screen={screen}
+              siteKey={siteKey}
+              checkProps={checkProps}
+              run={() => run(undefined)}
+            />
+          )}
+        </main>
+      </div>
+    </ScreenFrame>
+  );
+}
+
+function DeleteAccountConfirmation({
+  screen: { state: flow, view, checkRef },
+  siteKey,
+  checkProps,
+  run,
+}: {
+  screen: ReturnType<
+    typeof useScreenView<DeleteAccountFlow, DeleteAccountEvent>
+  >;
+  siteKey: string;
+  checkProps: ReturnType<typeof useCheckWait>["checkProps"];
+  run: () => void;
+}) {
+  const t = useTranslations("auth");
+  const texts = useAuthTexts();
+  return (
+    <>
+      <DeleteAccountNotice />
+      <OtpSendForm
+        onSubmit={(event) => {
+          event.preventDefault();
+          run();
+        }}
+        siteKey={siteKey}
+        checkRef={checkRef}
+        onCheck={(token) => view.dispatch({ type: "captchaChecked", token })}
+        {...checkProps}
+        submitting={flow.pending !== null}
+        label={t("deleteAccountSubmit")}
+        variant="destructive"
+        resendCooldown={flow.resendCooldown}
+        error={texts.screenError(flow.error, flow.fieldErrors.captcha)}
+      />
+    </>
+  );
+}
+
+function DeleteAccountNotice() {
+  const t = useTranslations("auth");
+  return (
+    <div className="flex w-full flex-col gap-2 text-sm">
+      <p className="font-medium text-destructive">
+        {t("deleteAccountIrreversible")}
+      </p>
+      <ul className="list-disc pl-5">
+        <li>{t("deleteAccountItemRelated")}</li>
+        <li>{t("deleteAccountItemOthersRemain")}</li>
+        <li>{t("deleteAccountItemDuration")}</li>
+      </ul>
+      <p>{t("deleteAccountPrompt")}</p>
+    </div>
+  );
+}

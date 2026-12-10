@@ -1,1 +1,1 @@
-export { TeamAddScreen as default } from "@/features/teams/ui/team-add-screen";
+export { default } from "../../frame-page";

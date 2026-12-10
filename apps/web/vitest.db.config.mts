@@ -1,0 +1,22 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { defineConfig } from "vitest/config";
+
+// DBに当てる検査(`src/**/*.db.test.ts`)。ローカルのSupabaseの起動と`supabase db reset`の後に走らせる。
+// 接続先は環境変数で、無ければ`.env.local`(ローカルのSupabaseの値)から読む。
+if (existsSync(".env.local") && !process.env.NEXT_PUBLIC_SUPABASE_URL) {
+  process.loadEnvFile(".env.local");
+}
+
+export default defineConfig({
+  test: {
+    environment: "node",
+    include: ["src/**/*.db.test.ts"],
+    testTimeout: 30_000,
+  },
+  resolve: {
+    alias: {
+      "@": path.resolve(import.meta.dirname, "./src"),
+    },
+  },
+});

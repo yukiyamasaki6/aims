@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["esnext"],
+    "types": [],
+    "incremental": false,
+    "plugins": []
+  },
+  "include": [
+    "src/routes.ts",
+    "src/database-types.ts",
+    "src/messages/**/*.ts",
+    "src/rounds/rules/**/*.ts",
+    "src/rounds/ledger/core/**/*.ts"
+  ],
+  "exclude": ["node_modules", "**/*.test.*", "**/*-test-helpers.*"]
+}

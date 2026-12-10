@@ -1,1 +1,1 @@
-export { RoundsHome as default } from "@/features/rounds/ui/rounds-home";
+export { default } from "../frame-page";

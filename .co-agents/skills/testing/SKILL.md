@@ -42,6 +42,7 @@ APIの上限(`record_shots`の1回100件など)を超える準備は、分けて
 | 体系 | 置き場 |
 | --- | --- |
 | Vitest | `apps/*/src/**/*.test.ts(x)` |
+| VitestのDBに当てる検査 | `apps/web/src/**/*.db.test.ts`(`pnpm --filter web test:db`。DB Testのジョブで実行) |
 | Playwright | `apps/web/tests/e2e/**/*.spec.ts` |
 | pgTAP | `supabase/tests/` |
 | 復旧の検証 | `recovery/tests/`(DB Testのジョブで実行) |
@@ -55,8 +56,9 @@ CIの既存のジョブで実行されないテストは、失敗しても検知
 補助自体のテストは置かない。
 E2Eの補助は `apps/web/tests/e2e/helpers/<主題>.ts` に置く。
 Vitestの補助はファイル名を `<対象>-test-helpers.ts(x)` とし、そのアプリの `src/` 配下に置く。
-`apps/web` では、技術の補助は `src/lib/<能力>/` に置き、業務の補助はその業務を持つ機能の、使うテストの層のうち最も内側の層に置く。
-業務の補助は機能の入口(`index.ts`)から公開せず、他の機能のテストは補助のファイルを直接importして使う。
+`apps/web` では、補助は偽物にする境界を持つ単位(`docs/architecture.md` の単位)に置く。
+補助は単位の公開面(`index.ts`)から公開せず、他の単位のテストは補助のファイルを直接importして使う。
+通常のファイルは補助を読まない(`pnpm lint` の構造の検査が止める)。
 約束の偽物は既存の共有の偽物(`git ls-files '*-test-helpers.*'`で探す)を使い、別に定義しない。
 共有の偽物で再現できない検証に限って別に定義し、理由をテストのコメントに書く。
 呼び出しを数えるだけの `vi.fn()` の差し込みは、約束を満たす偽物ではないため、この義務の対象外とする。

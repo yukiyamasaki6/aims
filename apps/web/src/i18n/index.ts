@@ -1,0 +1,1 @@
+export { intlConfig } from "./messages";

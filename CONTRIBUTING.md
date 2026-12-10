@@ -14,12 +14,15 @@ aims/
 ├── apps/
 │   ├── web/           # Next.js frontend
 │   │   ├── src/
-│   │   │   ├── app/           # Entry points (App Router pages, Service Worker)
-│   │   │   ├── features/      # Features, each split into domain / application / infrastructure / ui
-│   │   │   ├── components/    # Shared UI components (shadcn/ui)
-│   │   │   ├── hooks/         # Shared UI hooks
-│   │   │   ├── lib/           # Shared technical capabilities and utilities
-│   │   │   └── types/         # Type definitions
+│   │   │   ├── app/           # Entry points (App Router pages, wiring, Service Worker)
+│   │   │   ├── signals/ storage/ server/ action/ ui/ shell/ session/
+│   │   │   │                  # Foundations that know no business concepts
+│   │   │   ├── teams/ account/ content/ rounds/ history/
+│   │   │   │                  # Capabilities, each exposing one public face (index.ts)
+│   │   │   ├── messages/      # UI text catalog
+│   │   │   ├── routes.ts      # Route table
+│   │   │   └── database-types.ts  # Types generated from the database
+│   │   ├── structure.json     # Allowed dependencies between units (see docs/architecture.md)
 │   │   └── tests/
 │   │       └── e2e/           # E2E tests
 │   └── account-deletion-log/  # Cloudflare Worker that records account deletions outside Supabase
@@ -110,11 +113,9 @@ gh auth login
     ```bash
     pnpm lint:fix
     ```
-    `pnpm lint` also limits the cognitive complexity of each function to 15 (Biome `noExcessiveCognitiveComplexity`). `pnpm lint:fix` cannot fix this; split the function by responsibility. Only when splitting would hurt readability, suppress it with `// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: <reason>`.
-    `pnpm lint` also limits the length of each non-test function to 50 lines (Biome `noExcessiveLinesPerFunction`; blank lines and comment-only lines are not counted). Test files are exempt. `pnpm lint:fix` cannot fix this; split the function by responsibility. Only when splitting would hurt readability, suppress it with `// biome-ignore lint/complexity/noExcessiveLinesPerFunction: <reason>`.
     `pnpm lint` also checks identifier names (Biome `useNamingConvention`): camelCase for variables, functions, and parameters; PascalCase for types, classes, and React components; CONSTANT_CASE only for module-level constants; abbreviations written as words (`Db`, not `DB`). The check accepts consecutive capitals (`baseURL`) so that names defined externally can be written as is. Properties may also use snake_case so that names defined by the database or external APIs can be written as is, type properties may also use PascalCase so that the shapes of generated types (`Tables`, `Row`) can be written as is, and object literal properties may also use PascalCase and CONSTANT_CASE so that mocked component names, module constant names, and environment variable names can be written as is. `pnpm lint:fix` cannot fix this; rename the identifier. Do not rename names defined externally; only when such a name cannot fit the convention, suppress it with `// biome-ignore lint/style/useNamingConvention: <reason>`.
-    `pnpm lint` also enforces the dependency direction between layers, forbidden package imports, and import cycles (Biome `overrides` in `biome.json`).
-    `pnpm lint` also rejects hard-coded user-facing text in `apps/web/src` (`apps/web/scripts/check-hardcoded-text.mjs`). Put the text in the feature's messages file.
+    `pnpm lint` also checks the structure rules (public faces and their readers, dependency directions, wiring, package owners, and import cycles) with `apps/web/scripts/check-structure.mjs` and Biome (`docs/architecture.md`, section 4).
+    `pnpm lint` also rejects hard-coded user-facing text in `apps/web/src` (`apps/web/scripts/check-hardcoded-text.mjs`). Put the text in the namespace file under `apps/web/src/messages/` (`<namespace>.ts`).
 5. Push your branch to GitHub:
     ```bash
     git push origin feat/my-feature-branch

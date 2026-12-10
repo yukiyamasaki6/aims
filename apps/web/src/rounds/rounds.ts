@@ -1,0 +1,130 @@
+// ラウンドの記録の能力の生成。子(的とプリセットの写し、記録の持ち主、所有者の操作)を組み立て、子の間をつなぐ。
+// 子の間の結線(的の一覧を記録の持ち主へ渡す、記録の持ち主を所有者の操作へ渡す)と、端末の記録の消去の登録は、ここだけで行い、入口へ出さない。
+import {
+  type ContentFetcher,
+  type FetchResult,
+  type SignedInReader,
+  whenOnline,
+} from "@/action";
+import type { DatabaseGateway, DbSchemaOf } from "@/server";
+import type { IdentityReader } from "@/session";
+import type { PageNavigation } from "@/shell";
+import type { Clock, Connectivity, UniqueIds, Visibility } from "@/signals";
+import type { DeviceStorage } from "@/storage";
+import type { Teams } from "@/teams";
+import { createRoundRecords, type RoundRecords } from "./ledger";
+import { createMembership, type Membership } from "./membership";
+import { createReference, type Reference } from "./reference";
+import type { TargetFaceOption } from "./rules";
+import type { ScorecardDeps } from "./scorecard";
+import { createRoundStart, type RoundStart } from "./start";
+
+// 入口が渡す依存。土台の実装と、チームのメンバーの照会(ラウンド共有の一覧の元)。
+export type RoundsDeps = {
+  // 的とプリセットの写し(`localStorage`)の取っ手と、端末の記録(IndexedDB)の消去の登録。
+  storage: Pick<DeviceStorage, "local" | "onEraseUser">;
+  // 端末の識別(写しの名前の利用者)。
+  identity: IdentityReader;
+  // 通信が要る取得と操作の手続き。
+  content: ContentFetcher;
+  // `createDatabase<"rounds">()`の接続。
+  database: DatabaseGateway<DbSchemaOf<"rounds">>;
+  // 記録を送る前のサインインの確かめ。
+  sessionReader: SignedInReader;
+  connectivity: Connectivity;
+  visibility: Visibility;
+  clock: Clock;
+  ids: UniqueIds;
+  teams: Pick<Teams, "fetchPeople">;
+  // 画面の移動(開始の後に詳細の画面へ移る。詳細の完了・削除・外れた後に一覧へ移る)。
+  pageNavigation: Pick<PageNavigation, "go" | "replace">;
+};
+
+// 入口と履歴が読む、ラウンドの記録の能力の生成物。
+export type Rounds = {
+  // 起動時に読んだ利用者で、端末の記録の持ち主を始める。1度だけ呼ぶ。
+  start(userId: string | null): void;
+  // 端末の記録の利用者(セッションの「記録の利用者か」の確かめへ渡す)。
+  user(): string | null;
+  // 呼んだ時点までの変更の保存の完了を待つ(版の切替の前に待つ)。
+  settled(): Promise<void>;
+  // 保存の形式が新しい版に替わった(別のタブで保存の形を上げる版が開いた)。
+  onOutdated(listener: () => void): void;
+  // 読める範囲が変わった(ラウンドから外れた、所有者を増減した)。履歴が購読し、戻ったときの表示の記憶を捨てる。購読をやめる関数を返す。
+  onAccessChanged(listener: () => void): () => void;
+  // 的の一覧を取得し、端末の写しを書き換える。履歴のCSVの出力が、出力の時点の的を読む。
+  fetchTargetFaces(): Promise<FetchResult<TargetFaceOption[]>>;
+};
+
+// 子の生成物。ラウンドの画面の文脈(`RoundsProvider`)だけが読み、入口と履歴へは出さない。
+type RoundsParts = {
+  records: RoundRecords;
+  reference: Reference;
+  membership: Membership;
+  roundStart: RoundStart;
+  scorecard: ScorecardDeps;
+};
+
+const partsOfRounds = new WeakMap<Rounds, RoundsParts>();
+
+export function partsOf(rounds: Rounds): RoundsParts {
+  const parts = partsOfRounds.get(rounds);
+  if (!parts) throw new Error("createRounds で作った値ではありません。");
+  return parts;
+}
+
+// 生成は副作用を持たない(端末の記録の読み込み、送信、取得のきっかけは`start`で始まる)。消去の関数の登録だけを行う。
+export function createRounds(deps: RoundsDeps): Rounds {
+  const { storage, content, database, connectivity } = deps;
+  const reference = createReference({
+    storage,
+    identity: deps.identity,
+    content,
+    database,
+  });
+  const records = createRoundRecords({
+    database,
+    content,
+    sessionReader: deps.sessionReader,
+    connectivity,
+    visibility: deps.visibility,
+    clock: deps.clock,
+    ids: deps.ids,
+    targetFaces: reference.targetFaces,
+  });
+  // 退会では、端末の記録を、保存とメモリの両方から消す。
+  storage.onEraseUser("aims-sync", records.eraseUser);
+  const membership = createMembership({
+    records,
+    content,
+    database,
+    people: deps.teams.fetchPeople,
+    connectivity,
+  });
+  const rounds: Rounds = {
+    start: records.start,
+    user: records.user,
+    settled: records.settled,
+    onOutdated: records.onOutdated,
+    onAccessChanged: membership.onAccessChanged,
+    fetchTargetFaces: reference.targetFaces.fetch,
+  };
+  const roundStart = createRoundStart({
+    records,
+    clock: deps.clock,
+    connectivity,
+    pageNavigation: deps.pageNavigation,
+  });
+  const scorecard: ScorecardDeps = {
+    navigation: deps.pageNavigation,
+    whenOnline: (listener) => whenOnline(connectivity, listener),
+  };
+  partsOfRounds.set(rounds, {
+    records,
+    reference,
+    membership,
+    roundStart,
+    scorecard,
+  });
+  return rounds;
+}

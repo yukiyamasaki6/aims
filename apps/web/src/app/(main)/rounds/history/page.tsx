@@ -1,1 +1,1 @@
-export { RoundsHistory as default } from "@/features/rounds/ui/rounds-history";
+export { default } from "../../frame-page";

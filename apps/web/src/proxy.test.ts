@@ -2,7 +2,15 @@ import type { CookieMethodsServer, SetAllCookies } from "@supabase/ssr";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { redirectFor } from "@/features/auth/domain/auth-routes";
+import { redirectFor } from "@/auth-routes";
+import {
+  FRAME_PATHS,
+  ROUNDS_PATH,
+  SIGN_IN_PATH,
+  SW_PATH,
+  TEAMS_PATH,
+  teamPath,
+} from "@/routes";
 import {
   cacheHeadersOf,
   forwardedHeadersOf,
@@ -12,15 +20,7 @@ import {
   requestCookiesOf,
   responseCookiesOf,
   writtenCookie,
-} from "@/lib/supabase/infrastructure/session-test-helpers";
-import {
-  FRAME_PATHS,
-  ROUNDS_PATH,
-  SIGN_IN_PATH,
-  SW_PATH,
-  TEAMS_PATH,
-  teamPath,
-} from "@/routes";
+} from "@/server/session-update-test-helpers";
 import { config, proxy } from "./proxy";
 
 // Supabaseクライアントは外部サービスとの境界のため、getClaimsの結果を制御できるスタブで模す。
