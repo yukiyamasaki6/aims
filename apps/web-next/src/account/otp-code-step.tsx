@@ -1,0 +1,175 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { type FormEvent, type RefObject, useId } from "react";
+import { BACK_CONTROL_CLASS, BackIcon } from "@/shell";
+import { BusyButton, FieldError, Input } from "@/ui";
+import { AUTH_CODE_LENGTH } from "./auth-code";
+import { Turnstile, type TurnstileReset } from "./turnstile";
+
+// 実行中の確認(verify)か、コードの送付(send。この段階では再送)。
+type Pending = "verify" | "send" | null;
+
+type OtpCodeStepProps = {
+  email: string;
+  code: string;
+  onCodeChange: (value: string) => void;
+  codeError: string | undefined;
+  // 実行中の確認か再送。どちらかが実行中の間は、3つのボタンを無効にする。
+  pending: Pending;
+  error: string | null;
+  onBack: () => void;
+  // 確認ボタンの文言と見た目。
+  verifyLabel: string;
+  verifyVariant: "default" | "destructive";
+  onVerify: (e: FormEvent<HTMLFormElement>) => void;
+  onResend: () => void;
+  siteKey: string;
+  checkRef: RefObject<TurnstileReset | undefined>;
+  onCheck: (token: string | null) => void;
+  onFailed: () => void;
+  waiting: boolean;
+  resendCooldown: number;
+};
+
+export function OtpCodeStep({
+  email,
+  code,
+  onCodeChange,
+  codeError,
+  pending,
+  error,
+  onBack,
+  verifyLabel,
+  verifyVariant,
+  onVerify,
+  onResend,
+  siteKey,
+  checkRef,
+  onCheck,
+  onFailed,
+  waiting,
+  resendCooldown,
+}: OtpCodeStepProps) {
+  const t = useTranslations("auth");
+  const codeErrorId = useId();
+  return (
+    <>
+      <button
+        type="button"
+        onClick={onBack}
+        disabled={pending !== null}
+        className={`${BACK_CONTROL_CLASS} self-start`}
+      >
+        <BackIcon />
+        <span className="sr-only">{t("back")}</span>
+      </button>
+      <p className="text-center text-muted-foreground text-sm">
+        {t("otpDescription", { email })}
+      </p>
+      <CodeEntryForm
+        code={code}
+        onCodeChange={onCodeChange}
+        error={codeError}
+        pending={pending}
+        errorId={codeErrorId}
+        onSubmit={onVerify}
+        verifyLabel={verifyLabel}
+        verifyVariant={verifyVariant}
+      />
+      {error && <p className="text-center text-destructive text-sm">{error}</p>}
+      <p className="text-center text-muted-foreground text-sm">
+        {t("otpSpamNote")}
+      </p>
+      <Turnstile
+        siteKey={siteKey}
+        ref={checkRef}
+        onVerify={onCheck}
+        onFailed={onFailed}
+        waiting={waiting}
+      />
+      <ResendSection
+        pending={pending}
+        resendCooldown={resendCooldown}
+        onResend={onResend}
+      />
+    </>
+  );
+}
+
+function CodeEntryForm({
+  code,
+  onCodeChange,
+  error,
+  pending,
+  errorId,
+  onSubmit,
+  verifyLabel,
+  verifyVariant,
+}: {
+  code: string;
+  onCodeChange: (value: string) => void;
+  error: string | undefined;
+  pending: Pending;
+  errorId: string;
+  onSubmit: (e: FormEvent<HTMLFormElement>) => void;
+  verifyLabel: string;
+  verifyVariant: "default" | "destructive";
+}) {
+  const t = useTranslations("auth");
+  return (
+    <form onSubmit={onSubmit} noValidate className="flex w-full flex-col gap-3">
+      <FieldError errorId={errorId} error={error}>
+        {(aria) => (
+          <Input
+            type="text"
+            inputMode="numeric"
+            name="code"
+            autoComplete="one-time-code"
+            placeholder={t("otpCodePlaceholder")}
+            className="text-center tracking-widest"
+            maxLength={AUTH_CODE_LENGTH}
+            value={code}
+            onChange={(e) => onCodeChange(e.target.value)}
+            {...aria}
+          />
+        )}
+      </FieldError>
+      <BusyButton
+        type="submit"
+        variant={verifyVariant}
+        busy={pending !== null}
+        spinner={pending === "verify"}
+      >
+        {verifyLabel}
+      </BusyButton>
+    </form>
+  );
+}
+
+// 再送の操作。再送の待ちの間は押せなくし、残りの秒数を示す(スピナーは出さない)。
+export function ResendSection({
+  pending,
+  resendCooldown,
+  onResend,
+}: {
+  pending: Pending;
+  resendCooldown: number;
+  onResend: () => void;
+}) {
+  const t = useTranslations("auth");
+  return (
+    <BusyButton
+      type="button"
+      variant="outline"
+      className="w-full"
+      busy={pending !== null || resendCooldown > 0}
+      spinner={pending === "send"}
+      onClick={onResend}
+    >
+      {resendCooldown > 0
+        ? t("otpResendWait", { seconds: String(resendCooldown) })
+        : t("otpResend")}
+    </BusyButton>
+  );
+}

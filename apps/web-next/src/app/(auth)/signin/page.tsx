@@ -1,1 +1,1 @@
-export { PlaceholderScreen as default } from "../../placeholder-screen";
+export { SignInScreen as default } from "../../account-screens";

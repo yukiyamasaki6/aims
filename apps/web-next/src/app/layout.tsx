@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next";
 import { createTranslator } from "next-intl";
 import { intlConfig } from "@/i18n";
 import "./globals.css";
+import { RootClientEntry } from "./root-client-entry";
 
 // 静的なまま、文言の設定から解決する。
 const t = createTranslator({ ...intlConfig, namespace: "shared" });
@@ -25,7 +26,9 @@ export default function RootLayout({
   return (
     <html lang="ja" className={GeistSans.variable}>
       {/* アプリ全体が描かれる領域の高さは、根の枠であるこのbodyだけが--app-heightで決め、画面はその高さに従う。 */}
-      <body className="h-(--app-height) overflow-hidden">{children}</body>
+      <body className="h-(--app-height) overflow-hidden">
+        <RootClientEntry>{children}</RootClientEntry>
+      </body>
     </html>
   );
 }

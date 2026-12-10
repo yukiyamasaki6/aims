@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import RootLayout, { metadata, viewport } from "./layout";
+import { RootClientEntry } from "./root-client-entry";
 
 // geistのフォントはNext.jsのコンパイラによる変換を前提とし、Vitest上では実行できないため境界としてモックする。
 vi.mock("geist/font/sans", () => ({
@@ -8,7 +9,7 @@ vi.mock("geist/font/sans", () => ({
 
 describe("RootLayout", () => {
   // <html>・<body>はテスト用のコンテナ（div）の中に描画できないため、返される要素ツリーを検査する。
-  it("子要素を、日本語の文書のbodyの中に描く", () => {
+  it("子要素を、日本語の文書のbodyの中で、起動地点の入口に包む", () => {
     // Given
     const children = <p>子要素</p>;
 
@@ -18,7 +19,9 @@ describe("RootLayout", () => {
     // Then
     expect(html.props.lang).toBe("ja");
     expect(html.props.className).toBe("geist-sans-variable");
-    expect(html.props.children.props.children).toBe(children);
+    const entry = html.props.children.props.children;
+    expect(entry.type).toBe(RootClientEntry);
+    expect(entry.props.children).toBe(children);
   });
 
   it("文書の題と説明は、文言の一覧から解決する", () => {

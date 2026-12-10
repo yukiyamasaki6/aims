@@ -1,1 +1,1 @@
-export { PlaceholderScreen as default } from "../../placeholder-screen";
+export { TeamsScreen as default } from "../../teams-screens";

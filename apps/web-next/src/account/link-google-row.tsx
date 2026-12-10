@@ -1,0 +1,89 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { useEffect } from "react";
+import { usePageRestore } from "@/shell";
+import { BlockingConfirmDialog, BusyButton } from "@/ui";
+import type { GoogleReturn } from "./google-return";
+import type { LinkGoogle } from "./link-google";
+import {
+  initialLinkGoogleFlow,
+  type LinkGoogleFlow,
+  linkGoogleReducer,
+} from "./link-google-flow";
+import { useAuthTexts } from "./use-auth-texts";
+import { useScreenView } from "./use-screen-view";
+
+// 設定の「Google認証」の行の値と操作(Googleのメールアドレス、「追加」「解除」、解除の確認、失敗の理由)。行の名は分類の本文(`settings-account.tsx`)が持つ。
+// takeReturn: 入口が読み込み時に読んだ追加の戻りを取り出す(2回目からはnull)。
+// マウント時に、戻りの処理か、オンラインのときの読み直しを行う。
+export function LinkGoogleRow({
+  linkGoogle,
+  takeReturn,
+}: {
+  linkGoogle: LinkGoogle;
+  takeReturn: () => GoogleReturn | null;
+}) {
+  const { state, view } = useScreenView(linkGoogleReducer, () =>
+    initialLinkGoogleFlow(linkGoogle.stored()),
+  );
+  const t = useTranslations("auth");
+  const google = state.account?.google ?? null;
+  const { dispatch } = view;
+  // 行を開いたとき1回だけ、戻りの処理か読み直しを行う。
+  // biome-ignore lint/correctness/useExhaustiveDependencies: マウント時に1回だけ呼ぶ(戻りは取り出すと消える)。
+  useEffect(() => {
+    void linkGoogle.load(view, takeReturn());
+  }, []);
+  usePageRestore(() => dispatch({ type: "restored" }));
+  // 行の枠(`ui`の`Row`)が`flex-wrap`で、値と操作の横に並べ、失敗の段落を行全体の幅で下に折り返す。
+  return (
+    <>
+      <div className="flex h-11 min-w-0 flex-1 items-center gap-2">
+        <span className="min-w-0 flex-1 truncate text-muted-foreground text-sm">
+          {state.account === null
+            ? t("linkGoogleLoading")
+            : (google?.email ?? "")}
+        </span>
+        {state.account !== null && (
+          <BusyButton
+            type="button"
+            variant="ghost"
+            size="sm"
+            busy={state.pending === "adding"}
+            onClick={
+              google === null
+                ? () => void linkGoogle.start(view)
+                : () => dispatch({ type: "confirmRequested" })
+            }
+          >
+            {google === null ? t("linkGoogleAdd") : t("linkGoogleRemove")}
+          </BusyButton>
+        )}
+      </div>
+      <RowMessage flow={state} />
+      <BlockingConfirmDialog
+        open={state.confirming}
+        onOpenChange={(open) => {
+          if (!open) dispatch({ type: "confirmCancelled" });
+        }}
+        description={t("linkGoogleConfirm")}
+        confirmLabel={t("linkGoogleRemove")}
+        onConfirm={() =>
+          google && void linkGoogle.remove({ identityId: google.id }, view)
+        }
+        busy={state.pending === "removing"}
+        error={null}
+        nested
+      />
+    </>
+  );
+}
+
+// 失敗の理由。行の中身の下に、行全体の幅で足す(幅は行の枠が折り返しで与える)。知らせ(成功、取り消し)は出さない。
+function RowMessage({ flow }: { flow: LinkGoogleFlow }) {
+  const texts = useAuthTexts();
+  const message = texts.failure(flow.error);
+  if (!message) return null;
+  return <p className="w-full pb-2 text-destructive text-sm">{message}</p>;
+}

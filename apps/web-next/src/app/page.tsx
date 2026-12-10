@@ -1,1 +1,1 @@
-export { PlaceholderScreen as default } from "./placeholder-screen";
+export { IntroScreen as default } from "./screens";

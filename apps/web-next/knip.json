@@ -21,7 +21,8 @@
     "src/shell/fake-page-navigation-test-helpers.ts",
     "src/shell/fake-viewport-test-helpers.ts",
     "src/session/index.ts",
-    "src/session/fake-authenticator-test-helpers.ts"
+    "src/session/fake-authenticator-test-helpers.ts",
+    "src/teams/index.ts"
   ],
   "ignoreIssues": {
     "src/database-types.ts": ["exports", "types"]

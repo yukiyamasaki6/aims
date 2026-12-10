@@ -1,7 +1,24 @@
 import { render } from "@testing-library/react";
 import type { ComponentType } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { SCREEN_ROUTES } from "@/routes";
+
+// 能力の画面は、それぞれの単位のテストで確かめるため、どの画面かだけを示すmain要素に差し替える(ページのファイルが、どの画面を返すかを確かめる)。
+vi.mock("@/teams", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  TeamsScreen: () => <main data-screen="TeamsScreen" />,
+  TeamAddScreen: () => <main data-screen="TeamAddScreen" />,
+  TeamScreen: () => <main data-screen="TeamScreen" />,
+}));
+vi.mock("@/account", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  SignInScreen: () => <main data-screen="SignInScreen" />,
+}));
+vi.mock("@/content", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  IntroScreen: () => <main data-screen="IntroScreen" />,
+}));
 
 // Vitest(Vite)が変換するimport.meta.globの、このテストが使う形だけを宣言する(vite/clientの型は、このパッケージから解決できない)。
 declare global {
@@ -49,10 +66,45 @@ describe("経路の表とapp/のページのファイルの照合", () => {
     "%sのページが描ける",
     (pattern) => {
       const Page = (pages.get(pattern) as PageModule).default;
-      const { container } = render(<Page />);
+      const { container } = render(<Page />, { wrapper: IntlTestProvider });
       expect(container.querySelector("main")).not.toBeNull();
     },
   );
+});
+
+describe("ページのファイルが返す画面", () => {
+  // 仮の画面(placeholder)は、段6でラウンドの画面と履歴に差し替える。
+  it.each([
+    ["/", "IntroScreen"],
+    ["/signin", "SignInScreen"],
+    ["/teams", "TeamsScreen"],
+    ["/teams/new", "TeamAddScreen"],
+    ["/teams/:id", "TeamScreen"],
+  ])("%sのページは、%sを返す", (pattern, name) => {
+    // Given
+    const Page = (pages.get(pattern) as PageModule).default;
+
+    // When
+    const { container } = render(<Page />, { wrapper: IntlTestProvider });
+
+    // Then
+    expect(
+      container.querySelector(`main[data-screen="${name}"]`),
+    ).not.toBeNull();
+  });
+
+  it("/roundsのページは、水和の後に目印(data-hydrated)を付けた仮の画面を返す", () => {
+    // Given
+    const Page = (pages.get("/rounds") as PageModule).default;
+
+    // When
+    const { container } = render(<Page />, { wrapper: IntlTestProvider });
+
+    // Then
+    expect(
+      container.querySelector('main[data-hydrated="true"]'),
+    ).not.toBeNull();
+  });
 });
 
 describe("IDを含む画面のページ", () => {

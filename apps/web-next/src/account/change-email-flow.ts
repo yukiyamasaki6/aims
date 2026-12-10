@@ -1,0 +1,259 @@
+import type { AuthFailure, AuthFailureKind } from "@/session";
+import {
+  decrementResendCooldown,
+  RESEND_COOLDOWN_SECONDS,
+  validateAuthCode,
+} from "./auth-code";
+import {
+  applyCheckedToken,
+  applyCheckWaitReleased,
+  type CheckEvent,
+} from "./captcha-token";
+import { validateEmail } from "./email-address";
+import {
+  beginCheckedOperation,
+  beginOperation,
+  type FieldErrors,
+  type Start,
+} from "./flow";
+
+// メールアドレス変更の流れ。入力の段階とコード確認の段階、実行中の操作、確認できた欄、再送の待ち時間、
+// セキュリティチェックのトークンと、操作の開始の可否と入力の検証の順序、失敗の後の状態、トークンの消費、完了の状態を守る集約。
+
+// 認証コードの欄。currentCodeは現在のメールアドレス宛て、newCodeは新しいメールアドレス宛てのコード。
+export type CodeField = "currentCode" | "newCode";
+
+// 実行中の操作。確認は、未確認の欄をまとめて1回の操作として扱う。
+type Operation = "request" | "confirm" | "resend";
+
+export type ChangeEmailFlow = {
+  readonly step: "email" | "code";
+  // 現在のメールアドレス。要求の応答の値で、以後の確認と再送に使う。要求の前はnull。
+  readonly currentEmail: string | null;
+  // 変更先のメールアドレス。コード確認の段階だけが持つ。
+  readonly newEmail: string | null;
+  // 欄ごとの、認証サービスがコードを確認できたか。確認できた欄は、再送、戻る、要求しなおしまで、確認の対象にしない。
+  readonly confirmed: { readonly [F in CodeField]: boolean };
+  readonly captchaToken: string | null;
+  readonly pending: Operation | null;
+  // チェック未完了のまま押され、実行中の操作がトークンを待っている。
+  readonly awaitingCheck: boolean;
+  readonly resendCooldown: number;
+  readonly fieldErrors: FieldErrors<"email" | "captcha" | CodeField>;
+  readonly error: AuthFailureKind | null;
+  // 変更が完了したか。終わりの状態で、入力の段階には戻らない。
+  readonly completed: boolean;
+  // コード欄の世代。要求と再送の受け付けで進み、画面が、欄を作り直して値を消すために使う。
+  readonly generation: number;
+};
+
+const NONE_CONFIRMED = { currentCode: false, newCode: false } as const;
+
+export const initialChangeEmailFlow: ChangeEmailFlow = {
+  step: "email",
+  currentEmail: null,
+  newEmail: null,
+  confirmed: NONE_CONFIRMED,
+  captchaToken: null,
+  pending: null,
+  awaitingCheck: false,
+  resendCooldown: 0,
+  fieldErrors: {},
+  error: null,
+  completed: false,
+  generation: 0,
+};
+
+// 新しいメールアドレスの要求。送るのは新しいメールアドレスだけで、同じアドレスかどうかは認証サービスの応答で判定する。
+export function beginRequestEmailChange(
+  flow: ChangeEmailFlow,
+  input: { email: string; offline: boolean },
+): Start<ChangeEmailFlow, { newEmail: string }> {
+  return beginOperation(flow, "request", input.offline, () => {
+    const email = validateEmail(input.email);
+    if (email) return { ok: false, fieldErrors: { email } };
+    return { ok: true, request: { newEmail: input.email } };
+  });
+}
+
+// 確認の依頼の1件。欄と、その欄のメールアドレスと、入力されたコード。
+export type CodeConfirmation = {
+  readonly field: CodeField;
+  readonly email: string;
+  readonly code: string;
+};
+
+const CODE_FIELDS: readonly CodeField[] = ["currentCode", "newCode"];
+
+// コードの確認。確認できていない欄だけを、変更前、変更後の順に確認する依頼にする(確認できた欄の入力は読まない)。
+// 送信前に見るのは未入力だけで、桁数と正しさは認証サービスに任せる。確認する欄のどれかが未入力なら、未入力の欄ごとに示し、どの欄も確認しない。
+// コードは、その欄のメールアドレス(変更前の欄は現在、変更後の欄は新しいメールアドレス)を付けて確認する。
+// メールアドレスを持たない状態(コード確認の段階の前)では開始しない。
+export function beginConfirmEmailChange(
+  flow: ChangeEmailFlow,
+  input: { codes: { readonly [F in CodeField]: string }; offline: boolean },
+): Start<ChangeEmailFlow, readonly CodeConfirmation[]> {
+  const { currentEmail, newEmail } = flow;
+  const targets = CODE_FIELDS.filter((field) => !flow.confirmed[field]);
+  if (currentEmail === null || newEmail === null) {
+    return { state: flow, request: null };
+  }
+  const emails = { currentCode: currentEmail, newCode: newEmail };
+  return beginOperation(flow, "confirm", input.offline, () => {
+    const missing = targets.filter((field) =>
+      validateAuthCode(input.codes[field]),
+    );
+    if (missing.length > 0) {
+      return {
+        ok: false,
+        fieldErrors: Object.fromEntries(
+          missing.map((field) => [field, "required"]),
+        ),
+      };
+    }
+    return {
+      ok: true,
+      request: targets.map((field) => ({
+        field,
+        email: emails[field],
+        code: input.codes[field],
+      })),
+    };
+  });
+}
+
+// コードの再送。オフラインでなく、セキュリティチェックが完了していれば送れる。再送の待ちの間は、画面が操作を押せなくする。
+// 再送は、現在のメールアドレスを付けて頼む(新しいメールアドレスを付けると、認証サービスは何も送らず成功を返す)。
+export function beginResendEmailChangeCode(
+  flow: ChangeEmailFlow,
+  input: { offline: boolean },
+): Start<ChangeEmailFlow, { email: string; captchaToken: string }> {
+  const { currentEmail } = flow;
+  if (currentEmail === null) return { state: flow, request: null };
+  return beginCheckedOperation(flow, "resend", input.offline, () => ({
+    ok: true,
+    request: { email: currentEmail },
+  }));
+}
+
+// 画面で起きた事実。開始の命令は含まない(begin*)。
+// checkWaitReleased: チェックの部品の失敗、または待ちの上限(`captcha-token.ts`)。待ちの間だけ待ちを解いてチェックのエラーを示す。
+// requested: 要求が受け付けられた(応答の現在のメールアドレスと、要求した新しいメールアドレス)。
+// confirmed: 確認の結果(確認できた欄、誤りまたは期限切れだった欄、完了したか、コードに紐づかない最初の失敗)。
+// resent: 再送が受け付けられた。failed: 要求の失敗。refused: 再送の失敗(トークンを使った)。
+// backed: コード確認から入力へ戻る。
+export type ChangeEmailEvent =
+  | { type: "captchaChecked"; token: string | null }
+  | CheckEvent
+  | { type: "cooldownTicked" }
+  | { type: "backed" }
+  | { type: "requested"; currentEmail: string; newEmail: string }
+  | {
+      type: "confirmed";
+      confirmed: readonly CodeField[];
+      expired: readonly CodeField[];
+      completed: boolean;
+      failure: AuthFailure | null;
+    }
+  | { type: "resent" }
+  | { type: "failed"; failure: AuthFailure }
+  | { type: "refused"; failure: AuthFailure };
+
+export function changeEmailReducer(
+  flow: ChangeEmailFlow,
+  event: ChangeEmailEvent,
+): ChangeEmailFlow {
+  switch (event.type) {
+    case "captchaChecked":
+      return applyCheckedToken(flow, event.token);
+    case "checkWaitReleased":
+      return applyCheckWaitReleased(flow, { pending: null });
+    case "cooldownTicked":
+      return {
+        ...flow,
+        resendCooldown: decrementResendCooldown(flow.resendCooldown),
+      };
+    // 応答待ちに戻ると、遅れて届いた応答が別の段階へ反映されるため、操作中は戻らない。
+    case "backed":
+      return flow.pending !== null ? flow : backToEmail(flow);
+    default:
+      return settle(flow, event);
+  }
+}
+
+function backToEmail(flow: ChangeEmailFlow): ChangeEmailFlow {
+  return {
+    ...flow,
+    step: "email",
+    newEmail: null,
+    confirmed: NONE_CONFIRMED,
+    captchaToken: null,
+    error: null,
+    fieldErrors: {},
+  };
+}
+
+type Settlement = Extract<
+  ChangeEmailEvent,
+  {
+    type: "requested" | "confirmed" | "resent" | "failed" | "refused";
+  }
+>;
+
+// 操作の結果。実行中を解除し、結果を反映する。
+// 実行中は`error`・`fieldErrors`が空であること(`begin`が開始で空にし、実行中に変えるのは結果だけ)を前提とし、以前のエラーはここでは消さない。
+// 要求と再送の受け付けは、コード欄の世代を進める(欄を作り直して空にする)。要求の受け付けは、コード確認の段階にする(入力の段階は、確認できた欄もトークンも持たない)。再送の受け付けは、確認できた欄を解く。
+// 確認の結果は、完了なら完了にする(終わりの状態)。そうでなければ確認できた欄を加え、誤りだった欄に誤りを、最初の失敗を全体に示す。
+// 再送の受け付けは、両方の新しいコードが送られ前のコードが無効になるため、待ちを始める。
+// セキュリティチェックのトークンは、再送の成功も失敗(refused)も使ったため消費する。
+function settle(flow: ChangeEmailFlow, event: Settlement): ChangeEmailFlow {
+  switch (event.type) {
+    case "requested":
+      return {
+        ...flow,
+        step: "code",
+        currentEmail: event.currentEmail,
+        newEmail: event.newEmail,
+        pending: null,
+        resendCooldown: RESEND_COOLDOWN_SECONDS,
+        generation: flow.generation + 1,
+      };
+    case "confirmed":
+      return event.completed
+        ? { ...flow, pending: null, completed: true }
+        : {
+            ...flow,
+            confirmed: {
+              ...flow.confirmed,
+              ...Object.fromEntries(
+                event.confirmed.map((field) => [field, true]),
+              ),
+            },
+            pending: null,
+            fieldErrors: Object.fromEntries(
+              event.expired.map((field) => [field, "expiredOrInvalid"]),
+            ),
+            error: event.failure?.kind ?? null,
+          };
+    case "resent":
+      return {
+        ...flow,
+        confirmed: NONE_CONFIRMED,
+        captchaToken: null,
+        pending: null,
+        resendCooldown: RESEND_COOLDOWN_SECONDS,
+        generation: flow.generation + 1,
+      };
+    case "failed":
+      return {
+        ...flow,
+        pending: null,
+        error: event.failure.kind,
+      };
+    case "refused":
+      return {
+        ...settle(flow, { type: "failed", failure: event.failure }),
+        captchaToken: null,
+      };
+  }
+}
