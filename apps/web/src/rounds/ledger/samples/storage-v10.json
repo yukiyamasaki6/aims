@@ -1,0 +1,1244 @@
+{
+  "description": "配布済みの版の実装（createIndexedDbOpLogStore）が fake-indexeddb の上で書いた、端末の保存（版10）の見本。database は素のIndexedDBのAPIで読んだ定義と全ての行。steps は行を作った呼出しの順。readByUser は旧い実装の loadAll が利用者ごとに返した組。observed.nextSeq は、書き出しの後に1件追記したときに採番された seq（欠番を含む鍵生成器の続き）。",
+  "source": {
+    "store": "apps/web/src/features/rounds/infrastructure/indexeddb-op-log-store.ts (createIndexedDbOpLogStore)",
+    "baseFromServer": "apps/web/src/features/rounds/domain/round-tables.ts (baseOfServerRound)",
+    "collector": "samples/collect/storage-v10.collect.ts"
+  },
+  "users": {
+    "A": "a0000000-0000-4000-8000-00000000000a",
+    "B": "b0000000-0000-4000-8000-00000000000b"
+  },
+  "database": {
+    "name": "aims-sync",
+    "version": 10,
+    "stores": [
+      {
+        "name": "bases",
+        "keyPath": ["userId", "roundId"],
+        "autoIncrement": false,
+        "indexes": [],
+        "rows": [
+          {
+            "key": [
+              "a0000000-0000-4000-8000-00000000000a",
+              "10000000-0000-4000-8000-000000000001"
+            ],
+            "value": {
+              "userId": "a0000000-0000-4000-8000-00000000000a",
+              "roundId": "10000000-0000-4000-8000-000000000001",
+              "base": {
+                "tables": {
+                  "round": {
+                    "config": {
+                      "name": "70mラウンド",
+                      "roundDate": "2026-12-01",
+                      "format": "outdoor",
+                      "bowType": "recurve"
+                    },
+                    "status": "in_progress",
+                    "disabled": false,
+                    "readOnly": false
+                  },
+                  "owners": [
+                    {
+                      "user_id": "a0000000-0000-4000-8000-00000000000a",
+                      "shooter_number": 1,
+                      "name": "射手A"
+                    }
+                  ],
+                  "distances": [
+                    {
+                      "id": "20000000-0000-4000-8000-000000000011",
+                      "position_key": "a",
+                      "distance": 70,
+                      "total_ends": 6,
+                      "arrows_per_end": 6,
+                      "target_face_id": "b1000000-0000-0000-0000-000000000010",
+                      "is_marked": true,
+                      "disabled": false
+                    },
+                    {
+                      "id": "20000000-0000-4000-8000-000000000012",
+                      "position_key": "b",
+                      "distance": null,
+                      "total_ends": 6,
+                      "arrows_per_end": 6,
+                      "target_face_id": "b1000000-0000-0000-0000-000000000010",
+                      "is_marked": false,
+                      "disabled": false
+                    }
+                  ],
+                  "shots": [
+                    {
+                      "distance_id": "20000000-0000-4000-8000-000000000011",
+                      "end_number": 1,
+                      "shot_number": 1,
+                      "score_str": "X",
+                      "score_int": 10,
+                      "shooter_number": 1
+                    },
+                    {
+                      "distance_id": "20000000-0000-4000-8000-000000000011",
+                      "end_number": 1,
+                      "shot_number": 2,
+                      "score_str": "10",
+                      "score_int": 10,
+                      "shooter_number": 1
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "key": [
+              "a0000000-0000-4000-8000-00000000000a",
+              "10000000-0000-4000-8000-000000000002"
+            ],
+            "value": {
+              "userId": "a0000000-0000-4000-8000-00000000000a",
+              "roundId": "10000000-0000-4000-8000-000000000002",
+              "base": {
+                "tables": {
+                  "round": {
+                    "config": {
+                      "name": "18mラウンド",
+                      "roundDate": "2026-11-20",
+                      "format": "indoor",
+                      "bowType": "compound"
+                    },
+                    "status": "completed",
+                    "disabled": false,
+                    "readOnly": false
+                  },
+                  "owners": [
+                    {
+                      "user_id": "a0000000-0000-4000-8000-00000000000a",
+                      "shooter_number": 1,
+                      "name": "射手A"
+                    }
+                  ],
+                  "distances": [
+                    {
+                      "id": "20000000-0000-4000-8000-000000000021",
+                      "position_key": "a",
+                      "distance": 18,
+                      "total_ends": 1,
+                      "arrows_per_end": 3,
+                      "target_face_id": "b1000000-0000-0000-0000-000000000002",
+                      "is_marked": true,
+                      "disabled": false
+                    }
+                  ],
+                  "shots": [
+                    {
+                      "distance_id": "20000000-0000-4000-8000-000000000021",
+                      "end_number": 1,
+                      "shot_number": 1,
+                      "score_str": "X",
+                      "score_int": 10,
+                      "shooter_number": 1
+                    },
+                    {
+                      "distance_id": "20000000-0000-4000-8000-000000000021",
+                      "end_number": 1,
+                      "shot_number": 2,
+                      "score_str": "9",
+                      "score_int": 9,
+                      "shooter_number": 1
+                    },
+                    {
+                      "distance_id": "20000000-0000-4000-8000-000000000021",
+                      "end_number": 1,
+                      "shot_number": 3,
+                      "score_str": "10",
+                      "score_int": 10,
+                      "shooter_number": 1
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "key": [
+              "a0000000-0000-4000-8000-00000000000a",
+              "10000000-0000-4000-8000-000000000003"
+            ],
+            "value": {
+              "userId": "a0000000-0000-4000-8000-00000000000a",
+              "roundId": "10000000-0000-4000-8000-000000000003",
+              "base": {
+                "tables": {
+                  "round": {
+                    "config": {
+                      "name": "",
+                      "roundDate": "2026-12-05",
+                      "format": "field",
+                      "bowType": "barebow"
+                    },
+                    "status": "in_progress",
+                    "disabled": false,
+                    "readOnly": false
+                  },
+                  "owners": [
+                    {
+                      "user_id": "a0000000-0000-4000-8000-00000000000a",
+                      "shooter_number": 1,
+                      "name": "射手A"
+                    },
+                    {
+                      "user_id": "b0000000-0000-4000-8000-00000000000b",
+                      "shooter_number": 2,
+                      "name": null
+                    }
+                  ],
+                  "distances": [
+                    {
+                      "id": "20000000-0000-4000-8000-000000000031",
+                      "position_key": "a",
+                      "distance": 30,
+                      "total_ends": 2,
+                      "arrows_per_end": 3,
+                      "target_face_id": "b1000000-0000-0000-0000-000000000010",
+                      "is_marked": true,
+                      "disabled": false
+                    }
+                  ],
+                  "shots": [
+                    {
+                      "distance_id": "20000000-0000-4000-8000-000000000031",
+                      "end_number": 1,
+                      "shot_number": 1,
+                      "score_str": "7",
+                      "score_int": 7,
+                      "shooter_number": 1
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "key": [
+              "b0000000-0000-4000-8000-00000000000b",
+              "10000000-0000-4000-8000-000000000003"
+            ],
+            "value": {
+              "userId": "b0000000-0000-4000-8000-00000000000b",
+              "roundId": "10000000-0000-4000-8000-000000000003",
+              "base": {
+                "tables": {
+                  "round": {
+                    "config": {
+                      "name": "",
+                      "roundDate": "2026-12-05",
+                      "format": "field",
+                      "bowType": "barebow"
+                    },
+                    "status": "in_progress",
+                    "disabled": false,
+                    "readOnly": false
+                  },
+                  "owners": [
+                    {
+                      "user_id": "a0000000-0000-4000-8000-00000000000a",
+                      "shooter_number": 1,
+                      "name": "射手A"
+                    },
+                    {
+                      "user_id": "b0000000-0000-4000-8000-00000000000b",
+                      "shooter_number": 2,
+                      "name": null
+                    }
+                  ],
+                  "distances": [
+                    {
+                      "id": "20000000-0000-4000-8000-000000000031",
+                      "position_key": "a",
+                      "distance": 30,
+                      "total_ends": 2,
+                      "arrows_per_end": 3,
+                      "target_face_id": "b1000000-0000-0000-0000-000000000010",
+                      "is_marked": true,
+                      "disabled": false
+                    }
+                  ],
+                  "shots": [
+                    {
+                      "distance_id": "20000000-0000-4000-8000-000000000031",
+                      "end_number": 1,
+                      "shot_number": 1,
+                      "score_str": "7",
+                      "score_int": 7,
+                      "shooter_number": 1
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "ops",
+        "keyPath": "seq",
+        "autoIncrement": true,
+        "indexes": [
+          {
+            "name": "by-event-id",
+            "keyPath": "eventId",
+            "unique": true,
+            "multiEntry": false
+          },
+          {
+            "name": "by-round",
+            "keyPath": "roundId",
+            "unique": false,
+            "multiEntry": false
+          }
+        ],
+        "rows": [
+          {
+            "key": 4,
+            "value": {
+              "eventId": "e0000000-0000-4000-8000-000000000006",
+              "roundId": "10000000-0000-4000-8000-000000000001",
+              "userId": "a0000000-0000-4000-8000-00000000000a",
+              "operation": {
+                "type": "shot.recorded",
+                "eventId": "e0000000-0000-4000-8000-000000000006",
+                "distanceId": "20000000-0000-4000-8000-000000000011",
+                "endNumber": 1,
+                "shotNumber": 3,
+                "scoreStr": "M",
+                "scoreInt": 0,
+                "shooterNumber": 1
+              },
+              "seq": 4
+            }
+          },
+          {
+            "key": 5,
+            "value": {
+              "eventId": "e0000000-0000-4000-8000-000000000007",
+              "roundId": "10000000-0000-4000-8000-000000000001",
+              "userId": "a0000000-0000-4000-8000-00000000000a",
+              "operation": {
+                "type": "shot.cleared",
+                "eventId": "e0000000-0000-4000-8000-000000000007",
+                "distanceId": "20000000-0000-4000-8000-000000000011",
+                "endNumber": 1,
+                "shotNumber": 2
+              },
+              "seq": 5
+            }
+          },
+          {
+            "key": 6,
+            "value": {
+              "eventId": "e0000000-0000-4000-8000-000000000008",
+              "roundId": "10000000-0000-4000-8000-000000000001",
+              "userId": "a0000000-0000-4000-8000-00000000000a",
+              "operation": {
+                "type": "round.updated",
+                "eventId": "e0000000-0000-4000-8000-000000000008",
+                "roundId": "10000000-0000-4000-8000-000000000001",
+                "changes": {
+                  "name": "70mラウンド（午後）",
+                  "roundDate": "2026-12-02"
+                }
+              },
+              "seq": 6,
+              "confirmedFields": ["name", "date"]
+            }
+          },
+          {
+            "key": 7,
+            "value": {
+              "eventId": "e0000000-0000-4000-8000-000000000009",
+              "roundId": "10000000-0000-4000-8000-000000000001",
+              "userId": "a0000000-0000-4000-8000-00000000000a",
+              "operation": {
+                "type": "distance.updated",
+                "eventId": "e0000000-0000-4000-8000-000000000009",
+                "distanceId": "20000000-0000-4000-8000-000000000012",
+                "changes": {
+                  "distance": 50,
+                  "isMarked": true,
+                  "config": {
+                    "totalEnds": 12,
+                    "arrowsPerEnd": 3,
+                    "targetFaceId": "b1000000-0000-0000-0000-000000000010"
+                  }
+                }
+              },
+              "seq": 7,
+              "confirmedFields": ["distance", "config"]
+            }
+          },
+          {
+            "key": 8,
+            "value": {
+              "eventId": "e0000000-0000-4000-8000-000000000010",
+              "roundId": "10000000-0000-4000-8000-000000000001",
+              "userId": "a0000000-0000-4000-8000-00000000000a",
+              "operation": {
+                "type": "distance.created",
+                "eventId": "e0000000-0000-4000-8000-000000000010",
+                "id": "20000000-0000-4000-8000-000000000013",
+                "roundId": "10000000-0000-4000-8000-000000000001",
+                "positionKey": "c",
+                "distance": 30,
+                "totalEnds": 6,
+                "arrowsPerEnd": 6,
+                "targetFaceId": "b1000000-0000-0000-0000-000000000010",
+                "isMarked": true
+              },
+              "seq": 8
+            }
+          },
+          {
+            "key": 9,
+            "value": {
+              "eventId": "e0000000-0000-4000-8000-000000000011",
+              "roundId": "10000000-0000-4000-8000-000000000001",
+              "userId": "a0000000-0000-4000-8000-00000000000a",
+              "operation": {
+                "type": "distance.disabled",
+                "eventId": "e0000000-0000-4000-8000-000000000011",
+                "distanceId": "20000000-0000-4000-8000-000000000013"
+              },
+              "seq": 9
+            }
+          },
+          {
+            "key": 11,
+            "value": {
+              "eventId": "e0000000-0000-4000-8000-000000000013",
+              "roundId": "10000000-0000-4000-8000-000000000001",
+              "userId": "a0000000-0000-4000-8000-00000000000a",
+              "operation": {
+                "type": "shot.recorded",
+                "eventId": "e0000000-0000-4000-8000-000000000013",
+                "distanceId": "20000000-0000-4000-8000-000000000012",
+                "endNumber": 1,
+                "shotNumber": 1,
+                "scoreStr": "8",
+                "scoreInt": 8,
+                "shooterNumber": 1
+              },
+              "seq": 11
+            }
+          },
+          {
+            "key": 12,
+            "value": {
+              "eventId": "e0000000-0000-4000-8000-000000000014",
+              "roundId": "10000000-0000-4000-8000-000000000002",
+              "userId": "a0000000-0000-4000-8000-00000000000a",
+              "operation": {
+                "type": "round.updated",
+                "eventId": "e0000000-0000-4000-8000-000000000014",
+                "roundId": "10000000-0000-4000-8000-000000000002",
+                "changes": {
+                  "status": "in_progress"
+                }
+              },
+              "seq": 12
+            }
+          },
+          {
+            "key": 13,
+            "value": {
+              "eventId": "e0000000-0000-4000-8000-000000000015",
+              "roundId": "10000000-0000-4000-8000-000000000003",
+              "userId": "a0000000-0000-4000-8000-00000000000a",
+              "operation": {
+                "type": "round.disabled",
+                "eventId": "e0000000-0000-4000-8000-000000000015",
+                "roundId": "10000000-0000-4000-8000-000000000003"
+              },
+              "seq": 13
+            }
+          },
+          {
+            "key": 14,
+            "value": {
+              "eventId": "e0000000-0000-4000-8000-000000000016",
+              "roundId": "10000000-0000-4000-8000-000000000003",
+              "userId": "b0000000-0000-4000-8000-00000000000b",
+              "operation": {
+                "type": "shot.recorded",
+                "eventId": "e0000000-0000-4000-8000-000000000016",
+                "distanceId": "20000000-0000-4000-8000-000000000031",
+                "endNumber": 1,
+                "shotNumber": 2,
+                "scoreStr": "6",
+                "scoreInt": 6,
+                "shooterNumber": 2
+              },
+              "seq": 14,
+              "confirmedFields": null
+            }
+          },
+          {
+            "key": 15,
+            "value": {
+              "eventId": "e0000000-0000-4000-8000-000000000018",
+              "roundId": "10000000-0000-4000-8000-000000000004",
+              "userId": "b0000000-0000-4000-8000-00000000000b",
+              "operation": {
+                "type": "round.created",
+                "eventId": "e0000000-0000-4000-8000-000000000018",
+                "roundId": "10000000-0000-4000-8000-000000000004",
+                "name": "練習",
+                "roundDate": "2026-12-06",
+                "format": "indoor",
+                "bowType": "recurve",
+                "creatorUserId": "b0000000-0000-4000-8000-00000000000b",
+                "distances": [
+                  {
+                    "eventId": "e0000000-0000-4000-8000-000000000017",
+                    "id": "20000000-0000-4000-8000-000000000041",
+                    "positionKey": "a",
+                    "distance": 18,
+                    "isMarked": true,
+                    "totalEnds": 10,
+                    "arrowsPerEnd": 3,
+                    "targetFaceId": "b1000000-0000-0000-0000-000000000002"
+                  }
+                ]
+              },
+              "seq": 15
+            }
+          },
+          {
+            "key": 16,
+            "value": {
+              "eventId": "e0000000-0000-4000-8000-000000000019",
+              "roundId": "10000000-0000-4000-8000-000000000004",
+              "userId": "b0000000-0000-4000-8000-00000000000b",
+              "operation": {
+                "type": "shot.recorded",
+                "eventId": "e0000000-0000-4000-8000-000000000019",
+                "distanceId": "20000000-0000-4000-8000-000000000041",
+                "endNumber": 1,
+                "shotNumber": 1,
+                "scoreStr": "10",
+                "scoreInt": 10,
+                "shooterNumber": 1
+              },
+              "seq": 16
+            }
+          },
+          {
+            "key": 17,
+            "value": {
+              "eventId": "e0000000-0000-4000-8000-000000000021",
+              "roundId": "10000000-0000-4000-8000-000000000005",
+              "userId": null,
+              "operation": {
+                "type": "round.created",
+                "eventId": "e0000000-0000-4000-8000-000000000021",
+                "roundId": "10000000-0000-4000-8000-000000000005",
+                "name": "",
+                "roundDate": "2026-12-07",
+                "format": "outdoor",
+                "bowType": "recurve",
+                "creatorUserId": null,
+                "distances": [
+                  {
+                    "eventId": "e0000000-0000-4000-8000-000000000020",
+                    "id": "20000000-0000-4000-8000-000000000051",
+                    "positionKey": "a",
+                    "distance": 70,
+                    "isMarked": true,
+                    "totalEnds": 6,
+                    "arrowsPerEnd": 6,
+                    "targetFaceId": "b1000000-0000-0000-0000-000000000010"
+                  }
+                ]
+              },
+              "seq": 17
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "call": "append(round.created)",
+      "userId": "a0000000-0000-4000-8000-00000000000a",
+      "roundId": "10000000-0000-4000-8000-000000000001",
+      "note": "作成。ベースは渡さない",
+      "seq": 1
+    },
+    {
+      "call": "ack(e0000000-0000-4000-8000-000000000003, null)",
+      "userId": "a0000000-0000-4000-8000-00000000000a",
+      "roundId": "10000000-0000-4000-8000-000000000001",
+      "note": "作成の送信が成功"
+    },
+    {
+      "call": "append(shot.recorded)",
+      "userId": "a0000000-0000-4000-8000-00000000000a",
+      "roundId": "10000000-0000-4000-8000-000000000001",
+      "note": "矢の記録",
+      "seq": 2
+    },
+    {
+      "call": "append(shot.recorded)",
+      "userId": "a0000000-0000-4000-8000-00000000000a",
+      "roundId": "10000000-0000-4000-8000-000000000001",
+      "note": "矢の記録",
+      "seq": 3
+    },
+    {
+      "call": "append(shot.recorded)",
+      "userId": "a0000000-0000-4000-8000-00000000000a",
+      "roundId": "10000000-0000-4000-8000-000000000001",
+      "note": "矢の記録（未送信のまま残る）",
+      "seq": 4
+    },
+    {
+      "call": "ack(e0000000-0000-4000-8000-000000000004, null)",
+      "userId": "a0000000-0000-4000-8000-00000000000a",
+      "roundId": "10000000-0000-4000-8000-000000000001",
+      "note": "矢2本の束の送信が成功"
+    },
+    {
+      "call": "ack(e0000000-0000-4000-8000-000000000005, null)",
+      "userId": "a0000000-0000-4000-8000-00000000000a",
+      "roundId": "10000000-0000-4000-8000-000000000001",
+      "note": "矢2本の束の送信が成功"
+    },
+    {
+      "call": "commit(base, covered=[\"e0000000-0000-4000-8000-000000000003\",\"e0000000-0000-4000-8000-000000000004\",\"e0000000-0000-4000-8000-000000000005\"])",
+      "userId": "a0000000-0000-4000-8000-00000000000a",
+      "roundId": "10000000-0000-4000-8000-000000000001",
+      "note": "取得。確定済みの3件を消し、ベースを保存"
+    },
+    {
+      "call": "append(shot.cleared)",
+      "userId": "a0000000-0000-4000-8000-00000000000a",
+      "roundId": "10000000-0000-4000-8000-000000000001",
+      "note": "矢の取消し（未送信）",
+      "seq": 5
+    },
+    {
+      "call": "append(round.updated)",
+      "userId": "a0000000-0000-4000-8000-00000000000a",
+      "roundId": "10000000-0000-4000-8000-000000000001",
+      "note": "ラウンドの項目の変更",
+      "seq": 6
+    },
+    {
+      "call": "ack(e0000000-0000-4000-8000-000000000008, [\"name\",\"date\"])",
+      "userId": "a0000000-0000-4000-8000-00000000000a",
+      "roundId": "10000000-0000-4000-8000-000000000001",
+      "note": "項目に分ける更新が成功（確定済み、取得前）"
+    },
+    {
+      "call": "append(distance.updated)",
+      "userId": "a0000000-0000-4000-8000-00000000000a",
+      "roundId": "10000000-0000-4000-8000-000000000001",
+      "note": "距離の項目の変更",
+      "seq": 7
+    },
+    {
+      "call": "ack(e0000000-0000-4000-8000-000000000009, [\"distance\",\"config\"])",
+      "userId": "a0000000-0000-4000-8000-00000000000a",
+      "roundId": "10000000-0000-4000-8000-000000000001",
+      "note": "一部の項目だけが効いた更新（確定済み、取得前）"
+    },
+    {
+      "call": "append(distance.created)",
+      "userId": "a0000000-0000-4000-8000-00000000000a",
+      "roundId": "10000000-0000-4000-8000-000000000001",
+      "note": "距離の追加（未送信）",
+      "seq": 8
+    },
+    {
+      "call": "append(distance.disabled)",
+      "userId": "a0000000-0000-4000-8000-00000000000a",
+      "roundId": "10000000-0000-4000-8000-000000000001",
+      "note": "距離の削除（未送信）",
+      "seq": 9
+    },
+    {
+      "call": "append(shot.recorded)",
+      "userId": "a0000000-0000-4000-8000-00000000000a",
+      "roundId": "10000000-0000-4000-8000-000000000001",
+      "note": "拒否されて退かされる矢（列に欠番を作る）",
+      "seq": 10
+    },
+    {
+      "call": "retire([e0000000-0000-4000-8000-000000000012])",
+      "userId": "a0000000-0000-4000-8000-00000000000a",
+      "roundId": "10000000-0000-4000-8000-000000000001",
+      "note": "拒否された操作を列から外す"
+    },
+    {
+      "call": "append(shot.recorded)",
+      "userId": "a0000000-0000-4000-8000-00000000000a",
+      "roundId": "10000000-0000-4000-8000-000000000001",
+      "note": "矢の記録（未送信）",
+      "seq": 11
+    },
+    {
+      "call": "commit(base, covered=[])",
+      "userId": "a0000000-0000-4000-8000-00000000000a",
+      "roundId": "10000000-0000-4000-8000-000000000002",
+      "note": "取得。完了で操作が無いため、保持の規則に当たらずベースは保存されない"
+    },
+    {
+      "call": "append(round.updated, base)",
+      "userId": "a0000000-0000-4000-8000-00000000000a",
+      "roundId": "10000000-0000-4000-8000-000000000002",
+      "note": "完了を入力中へ戻す（未送信）。記録のベースを渡し、ベースの行が無いので同時に保存される",
+      "seq": 12
+    },
+    {
+      "call": "commit(base, covered=[])",
+      "userId": "a0000000-0000-4000-8000-00000000000a",
+      "roundId": "10000000-0000-4000-8000-000000000003",
+      "note": "取得（利用者A）。入力中のためベースを保存"
+    },
+    {
+      "call": "append(round.disabled)",
+      "userId": "a0000000-0000-4000-8000-00000000000a",
+      "roundId": "10000000-0000-4000-8000-000000000003",
+      "note": "ラウンドの削除（未送信）",
+      "seq": 13
+    },
+    {
+      "call": "commit(base, covered=[])",
+      "userId": "b0000000-0000-4000-8000-00000000000b",
+      "roundId": "10000000-0000-4000-8000-000000000003",
+      "note": "取得（利用者B）。同じラウンドの、別の利用者のベースの行"
+    },
+    {
+      "call": "append(shot.recorded)",
+      "userId": "b0000000-0000-4000-8000-00000000000b",
+      "roundId": "10000000-0000-4000-8000-000000000003",
+      "note": "利用者Bの矢の記録",
+      "seq": 14
+    },
+    {
+      "call": "ack(e0000000-0000-4000-8000-000000000016, null)",
+      "userId": "b0000000-0000-4000-8000-00000000000b",
+      "roundId": "10000000-0000-4000-8000-000000000003",
+      "note": "送信が成功（確定済み、取得前）"
+    },
+    {
+      "call": "append(round.created)",
+      "userId": "b0000000-0000-4000-8000-00000000000b",
+      "roundId": "10000000-0000-4000-8000-000000000004",
+      "note": "作成（未送信）",
+      "seq": 15
+    },
+    {
+      "call": "append(shot.recorded)",
+      "userId": "b0000000-0000-4000-8000-00000000000b",
+      "roundId": "10000000-0000-4000-8000-000000000004",
+      "note": "矢の記録（未送信）",
+      "seq": 16
+    },
+    {
+      "call": "append(round.created)",
+      "userId": null,
+      "roundId": "10000000-0000-4000-8000-000000000005",
+      "note": "利用者の無い作成（未送信）",
+      "seq": 17
+    }
+  ],
+  "readByUser": {
+    "a0000000-0000-4000-8000-00000000000a": [
+      {
+        "roundId": "10000000-0000-4000-8000-000000000001",
+        "base": {
+          "tables": {
+            "round": {
+              "config": {
+                "name": "70mラウンド",
+                "roundDate": "2026-12-01",
+                "format": "outdoor",
+                "bowType": "recurve"
+              },
+              "status": "in_progress",
+              "disabled": false,
+              "readOnly": false
+            },
+            "owners": [
+              {
+                "user_id": "a0000000-0000-4000-8000-00000000000a",
+                "shooter_number": 1,
+                "name": "射手A"
+              }
+            ],
+            "distances": [
+              {
+                "id": "20000000-0000-4000-8000-000000000011",
+                "position_key": "a",
+                "distance": 70,
+                "total_ends": 6,
+                "arrows_per_end": 6,
+                "target_face_id": "b1000000-0000-0000-0000-000000000010",
+                "is_marked": true,
+                "disabled": false
+              },
+              {
+                "id": "20000000-0000-4000-8000-000000000012",
+                "position_key": "b",
+                "distance": null,
+                "total_ends": 6,
+                "arrows_per_end": 6,
+                "target_face_id": "b1000000-0000-0000-0000-000000000010",
+                "is_marked": false,
+                "disabled": false
+              }
+            ],
+            "shots": [
+              {
+                "distance_id": "20000000-0000-4000-8000-000000000011",
+                "end_number": 1,
+                "shot_number": 1,
+                "score_str": "X",
+                "score_int": 10,
+                "shooter_number": 1
+              },
+              {
+                "distance_id": "20000000-0000-4000-8000-000000000011",
+                "end_number": 1,
+                "shot_number": 2,
+                "score_str": "10",
+                "score_int": 10,
+                "shooter_number": 1
+              }
+            ]
+          }
+        },
+        "entries": [
+          {
+            "eventId": "e0000000-0000-4000-8000-000000000006",
+            "roundId": "10000000-0000-4000-8000-000000000001",
+            "userId": "a0000000-0000-4000-8000-00000000000a",
+            "operation": {
+              "type": "shot.recorded",
+              "eventId": "e0000000-0000-4000-8000-000000000006",
+              "distanceId": "20000000-0000-4000-8000-000000000011",
+              "endNumber": 1,
+              "shotNumber": 3,
+              "scoreStr": "M",
+              "scoreInt": 0,
+              "shooterNumber": 1
+            },
+            "seq": 4
+          },
+          {
+            "eventId": "e0000000-0000-4000-8000-000000000007",
+            "roundId": "10000000-0000-4000-8000-000000000001",
+            "userId": "a0000000-0000-4000-8000-00000000000a",
+            "operation": {
+              "type": "shot.cleared",
+              "eventId": "e0000000-0000-4000-8000-000000000007",
+              "distanceId": "20000000-0000-4000-8000-000000000011",
+              "endNumber": 1,
+              "shotNumber": 2
+            },
+            "seq": 5
+          },
+          {
+            "eventId": "e0000000-0000-4000-8000-000000000008",
+            "roundId": "10000000-0000-4000-8000-000000000001",
+            "userId": "a0000000-0000-4000-8000-00000000000a",
+            "operation": {
+              "type": "round.updated",
+              "eventId": "e0000000-0000-4000-8000-000000000008",
+              "roundId": "10000000-0000-4000-8000-000000000001",
+              "changes": {
+                "name": "70mラウンド（午後）",
+                "roundDate": "2026-12-02"
+              }
+            },
+            "seq": 6,
+            "confirmedFields": ["name", "date"]
+          },
+          {
+            "eventId": "e0000000-0000-4000-8000-000000000009",
+            "roundId": "10000000-0000-4000-8000-000000000001",
+            "userId": "a0000000-0000-4000-8000-00000000000a",
+            "operation": {
+              "type": "distance.updated",
+              "eventId": "e0000000-0000-4000-8000-000000000009",
+              "distanceId": "20000000-0000-4000-8000-000000000012",
+              "changes": {
+                "distance": 50,
+                "isMarked": true,
+                "config": {
+                  "totalEnds": 12,
+                  "arrowsPerEnd": 3,
+                  "targetFaceId": "b1000000-0000-0000-0000-000000000010"
+                }
+              }
+            },
+            "seq": 7,
+            "confirmedFields": ["distance", "config"]
+          },
+          {
+            "eventId": "e0000000-0000-4000-8000-000000000010",
+            "roundId": "10000000-0000-4000-8000-000000000001",
+            "userId": "a0000000-0000-4000-8000-00000000000a",
+            "operation": {
+              "type": "distance.created",
+              "eventId": "e0000000-0000-4000-8000-000000000010",
+              "id": "20000000-0000-4000-8000-000000000013",
+              "roundId": "10000000-0000-4000-8000-000000000001",
+              "positionKey": "c",
+              "distance": 30,
+              "totalEnds": 6,
+              "arrowsPerEnd": 6,
+              "targetFaceId": "b1000000-0000-0000-0000-000000000010",
+              "isMarked": true
+            },
+            "seq": 8
+          },
+          {
+            "eventId": "e0000000-0000-4000-8000-000000000011",
+            "roundId": "10000000-0000-4000-8000-000000000001",
+            "userId": "a0000000-0000-4000-8000-00000000000a",
+            "operation": {
+              "type": "distance.disabled",
+              "eventId": "e0000000-0000-4000-8000-000000000011",
+              "distanceId": "20000000-0000-4000-8000-000000000013"
+            },
+            "seq": 9
+          },
+          {
+            "eventId": "e0000000-0000-4000-8000-000000000013",
+            "roundId": "10000000-0000-4000-8000-000000000001",
+            "userId": "a0000000-0000-4000-8000-00000000000a",
+            "operation": {
+              "type": "shot.recorded",
+              "eventId": "e0000000-0000-4000-8000-000000000013",
+              "distanceId": "20000000-0000-4000-8000-000000000012",
+              "endNumber": 1,
+              "shotNumber": 1,
+              "scoreStr": "8",
+              "scoreInt": 8,
+              "shooterNumber": 1
+            },
+            "seq": 11
+          }
+        ]
+      },
+      {
+        "roundId": "10000000-0000-4000-8000-000000000002",
+        "base": {
+          "tables": {
+            "round": {
+              "config": {
+                "name": "18mラウンド",
+                "roundDate": "2026-11-20",
+                "format": "indoor",
+                "bowType": "compound"
+              },
+              "status": "completed",
+              "disabled": false,
+              "readOnly": false
+            },
+            "owners": [
+              {
+                "user_id": "a0000000-0000-4000-8000-00000000000a",
+                "shooter_number": 1,
+                "name": "射手A"
+              }
+            ],
+            "distances": [
+              {
+                "id": "20000000-0000-4000-8000-000000000021",
+                "position_key": "a",
+                "distance": 18,
+                "total_ends": 1,
+                "arrows_per_end": 3,
+                "target_face_id": "b1000000-0000-0000-0000-000000000002",
+                "is_marked": true,
+                "disabled": false
+              }
+            ],
+            "shots": [
+              {
+                "distance_id": "20000000-0000-4000-8000-000000000021",
+                "end_number": 1,
+                "shot_number": 1,
+                "score_str": "X",
+                "score_int": 10,
+                "shooter_number": 1
+              },
+              {
+                "distance_id": "20000000-0000-4000-8000-000000000021",
+                "end_number": 1,
+                "shot_number": 2,
+                "score_str": "9",
+                "score_int": 9,
+                "shooter_number": 1
+              },
+              {
+                "distance_id": "20000000-0000-4000-8000-000000000021",
+                "end_number": 1,
+                "shot_number": 3,
+                "score_str": "10",
+                "score_int": 10,
+                "shooter_number": 1
+              }
+            ]
+          }
+        },
+        "entries": [
+          {
+            "eventId": "e0000000-0000-4000-8000-000000000014",
+            "roundId": "10000000-0000-4000-8000-000000000002",
+            "userId": "a0000000-0000-4000-8000-00000000000a",
+            "operation": {
+              "type": "round.updated",
+              "eventId": "e0000000-0000-4000-8000-000000000014",
+              "roundId": "10000000-0000-4000-8000-000000000002",
+              "changes": {
+                "status": "in_progress"
+              }
+            },
+            "seq": 12
+          }
+        ]
+      },
+      {
+        "roundId": "10000000-0000-4000-8000-000000000003",
+        "base": {
+          "tables": {
+            "round": {
+              "config": {
+                "name": "",
+                "roundDate": "2026-12-05",
+                "format": "field",
+                "bowType": "barebow"
+              },
+              "status": "in_progress",
+              "disabled": false,
+              "readOnly": false
+            },
+            "owners": [
+              {
+                "user_id": "a0000000-0000-4000-8000-00000000000a",
+                "shooter_number": 1,
+                "name": "射手A"
+              },
+              {
+                "user_id": "b0000000-0000-4000-8000-00000000000b",
+                "shooter_number": 2,
+                "name": null
+              }
+            ],
+            "distances": [
+              {
+                "id": "20000000-0000-4000-8000-000000000031",
+                "position_key": "a",
+                "distance": 30,
+                "total_ends": 2,
+                "arrows_per_end": 3,
+                "target_face_id": "b1000000-0000-0000-0000-000000000010",
+                "is_marked": true,
+                "disabled": false
+              }
+            ],
+            "shots": [
+              {
+                "distance_id": "20000000-0000-4000-8000-000000000031",
+                "end_number": 1,
+                "shot_number": 1,
+                "score_str": "7",
+                "score_int": 7,
+                "shooter_number": 1
+              }
+            ]
+          }
+        },
+        "entries": [
+          {
+            "eventId": "e0000000-0000-4000-8000-000000000015",
+            "roundId": "10000000-0000-4000-8000-000000000003",
+            "userId": "a0000000-0000-4000-8000-00000000000a",
+            "operation": {
+              "type": "round.disabled",
+              "eventId": "e0000000-0000-4000-8000-000000000015",
+              "roundId": "10000000-0000-4000-8000-000000000003"
+            },
+            "seq": 13
+          }
+        ]
+      }
+    ],
+    "b0000000-0000-4000-8000-00000000000b": [
+      {
+        "roundId": "10000000-0000-4000-8000-000000000003",
+        "base": {
+          "tables": {
+            "round": {
+              "config": {
+                "name": "",
+                "roundDate": "2026-12-05",
+                "format": "field",
+                "bowType": "barebow"
+              },
+              "status": "in_progress",
+              "disabled": false,
+              "readOnly": false
+            },
+            "owners": [
+              {
+                "user_id": "a0000000-0000-4000-8000-00000000000a",
+                "shooter_number": 1,
+                "name": "射手A"
+              },
+              {
+                "user_id": "b0000000-0000-4000-8000-00000000000b",
+                "shooter_number": 2,
+                "name": null
+              }
+            ],
+            "distances": [
+              {
+                "id": "20000000-0000-4000-8000-000000000031",
+                "position_key": "a",
+                "distance": 30,
+                "total_ends": 2,
+                "arrows_per_end": 3,
+                "target_face_id": "b1000000-0000-0000-0000-000000000010",
+                "is_marked": true,
+                "disabled": false
+              }
+            ],
+            "shots": [
+              {
+                "distance_id": "20000000-0000-4000-8000-000000000031",
+                "end_number": 1,
+                "shot_number": 1,
+                "score_str": "7",
+                "score_int": 7,
+                "shooter_number": 1
+              }
+            ]
+          }
+        },
+        "entries": [
+          {
+            "eventId": "e0000000-0000-4000-8000-000000000016",
+            "roundId": "10000000-0000-4000-8000-000000000003",
+            "userId": "b0000000-0000-4000-8000-00000000000b",
+            "operation": {
+              "type": "shot.recorded",
+              "eventId": "e0000000-0000-4000-8000-000000000016",
+              "distanceId": "20000000-0000-4000-8000-000000000031",
+              "endNumber": 1,
+              "shotNumber": 2,
+              "scoreStr": "6",
+              "scoreInt": 6,
+              "shooterNumber": 2
+            },
+            "seq": 14,
+            "confirmedFields": null
+          }
+        ]
+      },
+      {
+        "roundId": "10000000-0000-4000-8000-000000000004",
+        "entries": [
+          {
+            "eventId": "e0000000-0000-4000-8000-000000000018",
+            "roundId": "10000000-0000-4000-8000-000000000004",
+            "userId": "b0000000-0000-4000-8000-00000000000b",
+            "operation": {
+              "type": "round.created",
+              "eventId": "e0000000-0000-4000-8000-000000000018",
+              "roundId": "10000000-0000-4000-8000-000000000004",
+              "name": "練習",
+              "roundDate": "2026-12-06",
+              "format": "indoor",
+              "bowType": "recurve",
+              "creatorUserId": "b0000000-0000-4000-8000-00000000000b",
+              "distances": [
+                {
+                  "eventId": "e0000000-0000-4000-8000-000000000017",
+                  "id": "20000000-0000-4000-8000-000000000041",
+                  "positionKey": "a",
+                  "distance": 18,
+                  "isMarked": true,
+                  "totalEnds": 10,
+                  "arrowsPerEnd": 3,
+                  "targetFaceId": "b1000000-0000-0000-0000-000000000002"
+                }
+              ]
+            },
+            "seq": 15
+          },
+          {
+            "eventId": "e0000000-0000-4000-8000-000000000019",
+            "roundId": "10000000-0000-4000-8000-000000000004",
+            "userId": "b0000000-0000-4000-8000-00000000000b",
+            "operation": {
+              "type": "shot.recorded",
+              "eventId": "e0000000-0000-4000-8000-000000000019",
+              "distanceId": "20000000-0000-4000-8000-000000000041",
+              "endNumber": 1,
+              "shotNumber": 1,
+              "scoreStr": "10",
+              "scoreInt": 10,
+              "shooterNumber": 1
+            },
+            "seq": 16
+          }
+        ]
+      }
+    ],
+    "null": [
+      {
+        "roundId": "10000000-0000-4000-8000-000000000005",
+        "entries": [
+          {
+            "eventId": "e0000000-0000-4000-8000-000000000021",
+            "roundId": "10000000-0000-4000-8000-000000000005",
+            "userId": null,
+            "operation": {
+              "type": "round.created",
+              "eventId": "e0000000-0000-4000-8000-000000000021",
+              "roundId": "10000000-0000-4000-8000-000000000005",
+              "name": "",
+              "roundDate": "2026-12-07",
+              "format": "outdoor",
+              "bowType": "recurve",
+              "creatorUserId": null,
+              "distances": [
+                {
+                  "eventId": "e0000000-0000-4000-8000-000000000020",
+                  "id": "20000000-0000-4000-8000-000000000051",
+                  "positionKey": "a",
+                  "distance": 70,
+                  "isMarked": true,
+                  "totalEnds": 6,
+                  "arrowsPerEnd": 6,
+                  "targetFaceId": "b1000000-0000-0000-0000-000000000010"
+                }
+              ]
+            },
+            "seq": 17
+          }
+        ]
+      }
+    ]
+  },
+  "observed": {
+    "nextSeq": 18
+  }
+}

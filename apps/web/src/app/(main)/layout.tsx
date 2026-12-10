@@ -2,11 +2,15 @@
 
 import { usePathname } from "next/navigation";
 import { type ComponentType, useEffect } from "react";
-import { useSession } from "@/features/auth/ui/session-context";
-import { LeftPanel } from "@/features/navigation/ui/left-panel";
-import { framePathOf } from "@/features/offline-pwa/domain/frame-routes";
-import { useSettingsRoute } from "@/features/settings/ui/use-settings-route";
+import { HistoryScreen } from "@/history";
 import {
+  RoundDetailScreen,
+  RoundStartScreen,
+  RoundsHomeScreen,
+} from "@/rounds";
+import {
+  type FramePath,
+  framePathOf,
   NEW_ROUND_PATH,
   NEW_TEAM_PATH,
   ROUND_FRAME_PATH,
@@ -15,32 +19,27 @@ import {
   TEAM_FRAME_PATH,
   TEAMS_PATH,
 } from "@/routes";
-import RoundPage from "./rounds/[id]/page";
-import RoundsHistoryPage from "./rounds/history/page";
-import NewRoundPage from "./rounds/new/page";
-import RoundsPage from "./rounds/page";
+import { useSession } from "@/session";
+import { LeftPanel, useSettingsRoute } from "@/shell";
+import { TeamAddScreen, TeamScreen, TeamsScreen } from "@/teams";
 import { SettingsPanelEntry } from "./settings-panel-entry";
-import TeamPage from "./teams/[id]/page";
-import NewTeamPage from "./teams/new/page";
-import TeamsPage from "./teams/page";
 
-// 枠の経路ごとの画面(その経路のページ)。
-const PAGES: Record<string, ComponentType> = {
-  [ROUNDS_PATH]: RoundsPage,
-  [ROUNDS_HISTORY_PATH]: RoundsHistoryPage,
-  [NEW_ROUND_PATH]: NewRoundPage,
-  [ROUND_FRAME_PATH]: RoundPage,
-  [TEAMS_PATH]: TeamsPage,
-  [NEW_TEAM_PATH]: NewTeamPage,
-  [TEAM_FRAME_PATH]: TeamPage,
+// サインイン後の画面の表(枠の経路ごとの画面の部品。その経路のページが返すものと同じ)。経路の表の型で、行の欠けを止める。
+const SCREENS: Record<FramePath, ComponentType> = {
+  [ROUNDS_PATH]: RoundsHomeScreen,
+  [ROUNDS_HISTORY_PATH]: HistoryScreen,
+  [NEW_ROUND_PATH]: RoundStartScreen,
+  [ROUND_FRAME_PATH]: RoundDetailScreen,
+  [TEAMS_PATH]: TeamsScreen,
+  [NEW_TEAM_PATH]: TeamAddScreen,
+  [TEAM_FRAME_PATH]: TeamScreen,
 };
 
 // 画面は、Next.jsが描く子(読み込んだ文書の経路のページ)でなく、今のURLのパスから選んで描く。
 // アプリの中の移動はHistory APIでURLだけを変え、Next.jsはパスを新しいURLに合わせるが、子は読み込んだ文書の経路のまま替えないため。
 // このレイアウトの下の経路は、全て枠を持つ。
 export default function MainLayout() {
-  const Page = PAGES[framePathOf(usePathname()) as string];
-  // アプリで1つの手続き(入口が生成して渡す)。
+  const Screen = SCREENS[framePathOf(usePathname()) as FramePath];
   const session = useSession();
   // セッションを失ったら/signinへ移す。認証が要る画面の集合(このレイアウトの下)の間、見張る。
   useEffect(() => session.watch(), [session]);
@@ -51,7 +50,7 @@ export default function MainLayout() {
   return (
     <div className="flex h-full overflow-hidden">
       <LeftPanel onOpenSettings={settings.open}>
-        <Page />
+        <Screen />
       </LeftPanel>
       <SettingsPanelEntry route={settings} />
     </div>

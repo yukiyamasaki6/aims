@@ -13,8 +13,6 @@ playwright/
 # Serwist (Service Worker) build output
 apps/web/public/sw.js
 apps/web/public/sw.js.map
-apps/web-next/public/sw.js
-apps/web-next/public/sw.js.map
 
 # TypeScript cache
 *.tsbuildinfo

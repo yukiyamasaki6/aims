@@ -6,7 +6,8 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./vitest.setup.mts"],
-    exclude: ["node_modules/**", "tests/e2e/**"],
+    // E2Eの仕様(Playwright)は、Vitestで走らせない。DBに当てる検査は、vitest.db.config.mtsで走らせる。
+    exclude: ["node_modules/**", "tests/e2e/**", "src/**/*.db.test.ts"],
     coverage: {
       enabled: true,
       provider: "v8",
@@ -15,15 +16,10 @@ export default defineConfig({
       // 全体集計では、テストの薄いファイルが他のファイルのcoverageに埋もれて検出できないため。
       // 後からロジックが混入した場合に閾値で検出できるよう、型のみ・定数のみ・re-exportのみのファイルも含め、本番コードは原則すべて計測対象とする。
       // 除外は生成物とテスト用コードに限り、理由を記載する（テストファイルはVitestが自動で除外する）。
-      // - src/types/supabase.ts: 生成物
-      // - src/hooks/use-hydrated.ts: E2Eの待機に使う属性を出すためのテスト用コード
+      // - src/database-types.ts: 生成物
       // - src/**/*-test-helpers.{ts,tsx}: テスト補助。本番コードではない
       include: ["src/**/*.{ts,tsx}"],
-      exclude: [
-        "src/types/supabase.ts",
-        "src/hooks/use-hydrated.ts",
-        "src/**/*-test-helpers.{ts,tsx}",
-      ],
+      exclude: ["src/database-types.ts", "src/**/*-test-helpers.{ts,tsx}"],
       thresholds: {
         perFile: true,
         statements: 90,

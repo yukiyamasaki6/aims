@@ -1,1 +1,1 @@
-export { RoundPresetSelect as default } from "@/features/rounds/ui/round-preset-select";
+export { default } from "../../frame-page";

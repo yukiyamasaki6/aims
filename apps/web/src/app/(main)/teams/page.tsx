@@ -1,1 +1,1 @@
-export { TeamsScreen as default } from "@/features/teams/ui/teams-screen";
+export { default } from "../frame-page";

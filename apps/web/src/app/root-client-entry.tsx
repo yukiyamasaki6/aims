@@ -2,354 +2,173 @@
 
 import { NextIntlClientProvider } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
-import { AppLinkProvider } from "@/components/app-link";
-import { notices } from "@/content/notice/notices";
-import { createChangeEmail } from "@/features/auth/application/change-email";
-import { createDeleteAccount } from "@/features/auth/application/delete-account";
-import { createLinkGoogle } from "@/features/auth/application/link-google";
-import { createLocalIdentity } from "@/features/auth/application/local-identity";
-import { createSession } from "@/features/auth/application/session";
-import { createBrowserAccountSummaryStore } from "@/features/auth/infrastructure/browser-account-summary-store";
-import { createBrowserIdentityStore } from "@/features/auth/infrastructure/browser-identity-store";
-import {
-  type AccountDeletionDbSchema,
-  createSupabaseAccountDeletion,
-} from "@/features/auth/infrastructure/supabase-account-deletion";
-import { createSupabaseAuth } from "@/features/auth/infrastructure/supabase-auth";
-import {
-  createSupabaseEmailIdentity,
-  type EmailIdentityDbSchema,
-} from "@/features/auth/infrastructure/supabase-email-identity";
-import {
-  type AccountProcedures,
-  AccountProceduresProvider,
-} from "@/features/auth/ui/account-procedures-context";
-import { SessionProvider } from "@/features/auth/ui/session-context";
-import { createBrowserClosedNoticeStore } from "@/features/notice/infrastructure/browser-closed-notice-store";
-import { NoticeBanner } from "@/features/notice/ui/notice-banner";
-import { createUpdateActivation } from "@/features/offline-pwa/application/update-activation";
-import { createBrowserServiceWorker } from "@/features/offline-pwa/infrastructure/browser-service-worker";
-import { createHistoryLoading } from "@/features/rounds/application/history-loading";
-import { createHistoryPagesMemory } from "@/features/rounds/application/history-pages-memory";
-import { createOpSender } from "@/features/rounds/application/op-sender";
-import { createPresetWriting } from "@/features/rounds/application/preset-writing";
-import { createRoundBaseRefreshing } from "@/features/rounds/application/round-base-refreshing";
-import { createRoundEditing } from "@/features/rounds/application/round-editing";
-import { createRoundExport } from "@/features/rounds/application/round-export";
-import { createRoundFetching } from "@/features/rounds/application/round-fetching";
-import { createRoundLeaving } from "@/features/rounds/application/round-leaving";
-import { createRoundMemberCommands } from "@/features/rounds/application/round-member-commands";
-import { createRoundRecordHub } from "@/features/rounds/application/round-record-hub";
-import { createRoundStart } from "@/features/rounds/application/round-start";
-import { createRoundSync } from "@/features/rounds/application/round-sync";
-import { createRoundWindow } from "@/features/rounds/application/round-window";
-import { createBrowserHistoryViewMemory } from "@/features/rounds/infrastructure/browser-history-view-memory";
-import { createBrowserUniqueIds } from "@/features/rounds/infrastructure/browser-unique-ids";
-import { createBrowserVisibility } from "@/features/rounds/infrastructure/browser-visibility";
-import { createIndexedDbOpLogStore } from "@/features/rounds/infrastructure/indexeddb-op-log-store";
-import { createPresetCommands } from "@/features/rounds/infrastructure/preset-commands";
-import {
-  createReferenceSnapshots,
-  eraseReferenceSnapshots,
-} from "@/features/rounds/infrastructure/reference-snapshot";
-import { createRoundMemberGateway } from "@/features/rounds/infrastructure/round-member-gateway";
-import { createRoundOpTransport } from "@/features/rounds/infrastructure/round-op-transport";
-import { createRoundQueries } from "@/features/rounds/infrastructure/round-queries";
-import type { RoundsDbSchema } from "@/features/rounds/infrastructure/rounds-db-schema";
-import {
-  RoundProceduresProvider,
-  RoundWindowProvider,
-} from "@/features/rounds/ui/rounds-context";
-import { createTeamCommands } from "@/features/teams/application/team-commands";
-import {
-  createSupabaseTeamGateway,
-  type TeamsDbSchema,
-} from "@/features/teams/infrastructure/supabase-team-gateway";
-import { TeamCommandsProvider } from "@/features/teams/ui/teams-context";
-import { useAppHeight } from "@/hooks/use-app-height";
-import { intlConfig } from "@/i18n/messages";
-import { createBrowserClock } from "@/lib/clock/infrastructure/browser-clock";
-import { createBrowserConnectivity } from "@/lib/connectivity/infrastructure/browser-connectivity";
-import { createBrowserPageNavigation } from "@/lib/page-navigation/infrastructure/browser-page-navigation";
-import { createClient } from "@/lib/supabase/infrastructure/client";
-import { createSupabaseDatabase } from "@/lib/supabase/infrastructure/database";
+import { AccountProvider, createAccount } from "@/account";
+import { createContentFetcher } from "@/action";
+import { createClosedNoticeStore, NoticeBanner, notices } from "@/content";
+import { createHistory, HistoryProvider } from "@/history";
+import { intlConfig } from "@/i18n";
+import { createRounds, RoundsProvider } from "@/rounds";
 import { SW_PATH } from "@/routes";
-import { createContentFetcher } from "@/shared/fetching/content-fetcher";
-import { whenOnline } from "@/shared/fetching/when-online";
+import { createClient, createDatabase } from "@/server";
+import {
+  createAuthenticator,
+  createLocalIdentity,
+  createSession,
+  SessionProvider,
+} from "@/session";
+import {
+  AppLinkProvider,
+  createBrowserPageNavigation,
+  createBrowserServiceWorker,
+  createUpdateActivation,
+  useAppHeight,
+} from "@/shell";
+import {
+  createBrowserClock,
+  createBrowserConnectivity,
+  createBrowserUniqueIds,
+  createBrowserVisibility,
+} from "@/signals";
+import { createStorage } from "@/storage";
+import { createTeams, TeamsProvider } from "@/teams";
 
-// 入力(認証、識別情報の保存、接続、時計、データベース、遷移)。実行環境の大域の名前に触る実装は、開始の後に初めて触る(事前描画でも生成できる)。
-function composeInputs() {
-  const authenticator = createSupabaseAuth(createClient);
-  const identityStore = createBrowserIdentityStore();
-  const accountSummaries = createBrowserAccountSummaryStore(identityStore);
+// 土台の実装。生成は副作用を持たない(事前描画でも生成でき、実行環境の大域の名前には、使うときに初めて触る)。
+function composeFoundation() {
+  const storage = createStorage();
+  const clock = createBrowserClock();
+  const connectivity = createBrowserConnectivity();
+  const authenticator = createAuthenticator(createClient);
   return {
-    authenticator,
-    identityStore,
-    accountSummaries,
-    localIdentity: createLocalIdentity({
-      changes: authenticator,
-      writer: identityStore,
-      summaries: accountSummaries,
-    }),
-    sessionReader: authenticator,
-    connectivity: createBrowserConnectivity(),
-    clock: createBrowserClock(),
-    database: createSupabaseDatabase<RoundsDbSchema>(createClient),
-    pageNavigation: createBrowserPageNavigation(),
-  };
-}
-
-type Inputs = ReturnType<typeof composeInputs>;
-
-// 記録と取得(記録のハブ、取得、送信、窓口)。
-function composeRecords(inputs: Inputs) {
-  const { identityStore, sessionReader, connectivity, clock, database } =
-    inputs;
-  const store = createIndexedDbOpLogStore();
-  const hub = createRoundRecordHub({ store });
-  const ids = createBrowserUniqueIds();
-  const editing = createRoundEditing({ hub, ids });
-  const snapshots = createReferenceSnapshots(identityStore);
-  const content = createContentFetcher({ sessionReader, connectivity, clock });
-  const fetching = createRoundFetching({
-    content,
-    queries: createRoundQueries(database),
-    snapshots,
-  });
-  const refreshing = createRoundBaseRefreshing({ hub, fetching });
-  const sender = createOpSender({
-    hub,
-    transport: createRoundOpTransport(database),
-    refreshing,
-    sessionReader,
+    storage,
     clock,
     connectivity,
-  });
-  const roundWindow = createRoundWindow({
-    hub,
-    fetching,
-    refresh: refreshing,
-    editing,
+    pageNavigation: createBrowserPageNavigation(),
+    authenticator,
+    localIdentity: createLocalIdentity({ storage, changes: authenticator }),
+    // 通信が要る操作の手続き。サインインの読取りはセッションの持ち主(認証)が渡す。
+    content: createContentFetcher({
+      sessionReader: authenticator,
+      connectivity,
+      clock,
+    }),
+  };
+}
+
+type Foundation = ReturnType<typeof composeFoundation>;
+
+// チームとラウンドの記録と履歴、新しい版への切替。
+function composeRecords(base: Foundation) {
+  const { storage, clock, connectivity, pageNavigation, content } = base;
+  const teams = createTeams({
+    database: createDatabase<"teams">(),
+    content,
+    pageNavigation,
     connectivity,
   });
-  return {
-    store,
-    hub,
-    ids,
-    roundWindow,
+  // 退会のときの端末の記録の消去は、生成のときに保存の登録表へ登録する。
+  const rounds = createRounds({
+    storage,
+    identity: base.localIdentity,
     content,
-    fetching,
-    refreshing,
-    sender,
-  };
-}
-
-type Records = ReturnType<typeof composeRecords>;
-
-// 所有者の追加、射手の番号の変更、ラウンドから抜ける手続き。
-function composeMembers(
-  inputs: Inputs,
-  records: Records,
-  historyPagesMemory: ReturnType<typeof createHistoryPagesMemory>,
-) {
-  return createRoundMemberCommands({
-    content: records.content,
-    gateway: createRoundMemberGateway(inputs.database),
-    fetching: records.fetching,
-    refreshing: records.refreshing,
-    pageNavigation: inputs.pageNavigation,
-    historyPagesMemory,
-    hub: records.hub,
-  });
-}
-
-// 窓口を通さない手続き。
-function composeStores(inputs: Inputs, records: Records) {
-  const { identityStore, connectivity, clock, database, pageNavigation } =
-    inputs;
-  const { hub, ids, fetching } = records;
-  const historyPagesMemory = createHistoryPagesMemory();
-  return {
-    procedures: {
-      leaving: createRoundLeaving({ hub, ids, pageNavigation }),
-      roundStart: createRoundStart({
-        hub,
-        ids,
-        clock,
-        pageNavigation,
-      }),
-      roundExport: createRoundExport({ fetching }),
-      members: composeMembers(inputs, records, historyPagesMemory),
-      presetWriting: createPresetWriting({
-        commands: createPresetCommands(database),
-        fetching,
-        clock,
-      }),
-      fetching,
-      ids,
-      recordUserId: hub.userId,
-      // 参照を安定させるため、1度だけ作る。
-      whenOnline: whenOnline.bind(null, connectivity),
-      historyLoading: createHistoryLoading({ hub, fetching }),
-      historyViewMemory: createBrowserHistoryViewMemory(identityStore),
-      historyPagesMemory,
-      replacePage: pageNavigation.replace,
-    },
-  };
-}
-
-// 同期(記録と送信の起動と、一括の取得の契機)。
-function composeSync(inputs: Inputs, records: Records) {
-  return createRoundSync({
-    hub: records.hub,
-    sender: records.sender,
-    refreshing: records.refreshing,
-    identityReader: inputs.identityStore,
-    connectivity: inputs.connectivity,
+    database: createDatabase<"rounds">(),
+    sessionReader: base.authenticator,
+    connectivity,
     visibility: createBrowserVisibility(),
+    clock,
+    ids: createBrowserUniqueIds(),
+    teams,
+    pageNavigation,
   });
-}
-
-// オフラインとアプリの更新(Service Workerの登録と、アプリの中のリンクの移動での更新の確認と切り替え)。
-// 新しい版が端末の保存の形を上げようとして、このタブが保存の接続を閉じたら、新しい版で読み込み直す。
-function composeOffline(inputs: Inputs, records: Records) {
-  const swUpdate = createUpdateActivation({
+  const history = createHistory({
+    storage,
+    identity: base.localIdentity,
+    content,
+    database: createDatabase<"history">(),
+    pageNavigation,
+    connectivity,
+    clock,
+    teams,
+    rounds,
+  });
+  // 新しい版への切替。ページを読み込む前に、記録の保存の完了を待つ。保存の形式を上げる版が別のタブで開いたら、新しい版で読み込み直す。
+  const activation = createUpdateActivation({
     host: createBrowserServiceWorker(SW_PATH),
-    persistence: records.hub,
-    navigation: inputs.pageNavigation,
+    settled: rounds.settled,
+    navigation: pageNavigation,
   });
-  records.store.onVersionChange(swUpdate.reloadToLatest);
-  return { swUpdate };
-}
-
-// セッション(サインアウトと、セッションの喪失の見張り)。
-// 記録の利用者の照合は記録の制御に、端末の識別情報は入口の同じ部品に任せる。
-function composeSession(inputs: Inputs, records: Records) {
-  return createSession({
-    authenticator: inputs.authenticator,
-    pageNavigation: inputs.pageNavigation,
-    recordUser: records.hub,
-    identity: inputs.identityStore,
-    clock: inputs.clock,
-    connectivity: inputs.connectivity,
-  });
-}
-
-// 設定の分類「アカウント」の手続き(メールアドレスの変更、アカウント削除、Googleアカウントの追加・解除)と、表示に使う概要の記録。
-function composeAccount(
-  inputs: Inputs,
-  records: Records,
-  session: ReturnType<typeof createSession>,
-): AccountProcedures {
-  return {
-    changeEmail: createChangeEmail({
-      authenticator: inputs.authenticator,
-      connectivity: inputs.connectivity,
-      clock: inputs.clock,
-    }),
-    deleteAccount: composeDeleteAccount(inputs, records, session),
-    linkGoogle: composeLinkGoogle(inputs),
-    summaries: inputs.accountSummaries,
-  };
-}
-
-// アカウント削除(コードの送付と確認、削除、端末の記録の消去、セッションの終了)。
-function composeDeleteAccount(
-  inputs: Inputs,
-  records: Records,
-  session: ReturnType<typeof createSession>,
-) {
-  return createDeleteAccount({
-    authenticator: inputs.authenticator,
-    account: createSupabaseAccountDeletion(
-      createSupabaseDatabase<AccountDeletionDbSchema>(createClient),
-    ),
-    // この端末にある、指定した利用者の記録の消去。参照データと操作の列。
-    erase: [eraseReferenceSnapshots, records.store.erase],
-    session,
-    clock: inputs.clock,
-    connectivity: inputs.connectivity,
-  });
-}
-
-// Googleアカウントの追加・削除(戻りの処理、読み直し、メールの手段の確認、解除)。
-function composeLinkGoogle(inputs: Inputs) {
-  return createLinkGoogle({
-    authenticator: inputs.authenticator,
-    emailIdentity: createSupabaseEmailIdentity(
-      createSupabaseDatabase<EmailIdentityDbSchema>(createClient),
-    ),
-    summaries: inputs.accountSummaries,
-    connectivity: inputs.connectivity,
-  });
-}
-
-// チームの画面の読み込みと操作。取得の手続きはラウンドと同じものを使う。
-function composeTeams(inputs: Inputs, records: Records) {
-  return createTeamCommands({
-    gateway: createSupabaseTeamGateway(
-      createSupabaseDatabase<TeamsDbSchema>(createClient),
-    ),
-    content: records.content,
-    pageNavigation: inputs.pageNavigation,
-  });
+  rounds.onOutdated(activation.reloadToLatest);
+  return { teams, rounds, history, activation };
 }
 
 // アプリで1つの部品を、1度だけ生成して結ぶ。
 function composeApp() {
-  const inputs = composeInputs();
-  const records = composeRecords(inputs);
-  const session = composeSession(inputs, records);
+  const base = composeFoundation();
+  const { storage, clock, connectivity, pageNavigation, localIdentity } = base;
+  const { teams, rounds, history, activation } = composeRecords(base);
+  // セッションの「記録の利用者か」の確認は、記録の持ち主の利用者で行う。
+  const session = createSession({
+    authenticator: base.authenticator,
+    pageNavigation,
+    recordUser: rounds.user,
+    identity: localIdentity,
+    clock,
+    connectivity,
+  });
+
   return {
-    localIdentity: inputs.localIdentity,
     session,
-    account: composeAccount(inputs, records, session),
-    closedNoticeStore: createBrowserClosedNoticeStore(),
-    teamCommands: composeTeams(inputs, records),
-    roundWindow: records.roundWindow,
-    ...composeStores(inputs, records),
-    sync: composeSync(inputs, records),
-    ...composeOffline(inputs, records),
+    account: createAccount({
+      authenticator: base.authenticator,
+      summaries: localIdentity.summaries,
+      session,
+      // 退会の成功を知ったときの端末の記録の消去。
+      eraseUser: storage.eraseUser,
+      database: createDatabase<"account">(),
+      pageNavigation,
+      clock,
+      connectivity,
+      siteKey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "",
+    }),
+    teams,
+    rounds,
+    history,
+    closedNotices: createClosedNoticeStore(storage),
+    // アプリの中のリンクの移動。新しい版へ替わっていれば、保存を待ってからページ全体を読み込む。
+    follow: activation.follow,
+    // 記録の利用者(この文書の間、変わらない)を端末の識別情報から決めて記録を始めてから、識別情報の追従と、版の切替の見張りを始める。追従をやめる関数を返す。
+    start: () => {
+      rounds.start(localIdentity.read());
+      activation.start();
+      return localIdentity.start();
+    },
   };
 }
 
-// ルートレイアウトはサーバー専用のexport(メタデータ)を持ち、クライアントの処理を持てないため、この入口が起動地点の代わりに、アプリで1度だけ動く部品を生成して始め、アプリの全体を包んで、画面へ状態と変更の方法を渡す。
+// ルートレイアウトはサーバー専用のexport(メタデータ)を持ち、クライアントの処理を持てないため、この入口が起動地点の代わりに、アプリで1度だけ動く部品を生成して始め、アプリの全体を包む。
 // 端末の識別情報の記録は、サインイン(新規登録を含む)を含む全ページで有効にする。
 export function RootClientEntry({ children }: { children: ReactNode }) {
   const [app] = useState(composeApp);
   // アプリ全体の領域の高さ(根の枠が決める)を、スタンドアロンでは実測の可視の高さに合わせる。
   useAppHeight();
-  useEffect(() => app.localIdentity.start(), [app]);
-  useEffect(() => {
-    app.sync.start();
-  }, [app]);
-  useEffect(() => {
-    app.swUpdate.start();
-  }, [app]);
+  useEffect(() => app.start(), [app]);
 
   return (
     <NextIntlClientProvider {...intlConfig}>
-      <RoundWindowProvider roundWindow={app.roundWindow}>
-        <RoundProceduresProvider procedures={app.procedures}>
-          <SessionProvider session={app.session}>
-            <AccountProceduresProvider procedures={app.account}>
-              <NoticeBanner
-                notices={notices}
-                closedStore={app.closedNoticeStore}
-              >
-                <TeamCommandsProvider
-                  commands={app.teamCommands}
-                  whenOnline={app.procedures.whenOnline}
-                >
-                  <AppLinkProvider follow={app.swUpdate.follow}>
+      <SessionProvider session={app.session}>
+        <AccountProvider account={app.account}>
+          <TeamsProvider teams={app.teams}>
+            <RoundsProvider rounds={app.rounds}>
+              <HistoryProvider history={app.history}>
+                <NoticeBanner notices={notices} closedStore={app.closedNotices}>
+                  <AppLinkProvider follow={app.follow}>
                     {children}
                   </AppLinkProvider>
-                </TeamCommandsProvider>
-              </NoticeBanner>
-            </AccountProceduresProvider>
-          </SessionProvider>
-        </RoundProceduresProvider>
-      </RoundWindowProvider>
+                </NoticeBanner>
+              </HistoryProvider>
+            </RoundsProvider>
+          </TeamsProvider>
+        </AccountProvider>
+      </SessionProvider>
     </NextIntlClientProvider>
   );
 }

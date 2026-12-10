@@ -1,9 +1,16 @@
+import "fake-indexeddb/auto";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { forwardRef } from "react";
+import { forwardRef, type ReactNode } from "react";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
+import {
+  type FakeViewport,
+  installFakeViewport,
+} from "@/shell/fake-viewport-test-helpers";
+import { RootClientEntry } from "../../root-client-entry";
 import SignInPage from "./page";
 
 const authText = translatorFor("auth");
@@ -13,8 +20,11 @@ const page = vi.hoisted(() => ({ replace: vi.fn() }));
 
 function setLocation(search = "") {
   vi.stubGlobal("location", {
+    href: `http://localhost/signin${search}`,
+    origin: "http://localhost",
     pathname: "/signin",
     search,
+    hash: "",
     replace: page.replace,
   });
 }
@@ -23,9 +33,11 @@ const auth = vi.hoisted(() => ({
   signInWithOtp: vi.fn(),
   verifyOtp: vi.fn(),
   signInWithOAuth: vi.fn(),
+  getSession: vi.fn(),
+  onAuthStateChange: vi.fn(),
 }));
 const connection = vi.hoisted(() => ({
-  createBrowserClient: vi.fn(() => ({ auth })),
+  createBrowserClient: vi.fn(),
 }));
 vi.mock("@supabase/ssr", () => ({
   createBrowserClient: connection.createBrowserClient,
@@ -56,6 +68,19 @@ vi.mock("@marsidev/react-turnstile", () => ({
   }),
 }));
 
+// アプリの入口(手続きの生成と提供)の下に描く。サイトキーは、入口が生成のときに環境変数から読む。
+function Wrapper({ children }: { children: ReactNode }) {
+  return (
+    <IntlTestProvider>
+      <RootClientEntry>{children}</RootClientEntry>
+    </IntlTestProvider>
+  );
+}
+
+function renderPage() {
+  return render(<SignInPage />, { wrapper: Wrapper });
+}
+
 function submitButton() {
   return screen.getByRole("button", { name: authText("emailContinue") });
 }
@@ -68,19 +93,25 @@ async function fillAndVerify(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: "チェックを完了" }));
 }
 
+// jsdomにmatchMediaが無いため、入口の表示領域の補償が読む名前を、タブ(補償しない)の偽物で差す。
+let viewport: FakeViewport;
+
 describe("サインイン画面の入口", () => {
   beforeEach(() => {
-    vi.resetAllMocks();
+    viewport = installFakeViewport();
     widget.presses = 0;
     connection.createBrowserClient.mockImplementation(() => ({ auth }));
+    auth.getSession.mockResolvedValue({ data: { session: null }, error: null });
+    auth.onAuthStateChange.mockReturnValue({
+      data: { subscription: { unsubscribe: () => {} } },
+    });
     vi.stubEnv("NEXT_PUBLIC_TURNSTILE_SITE_KEY", "page-site-key");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-key");
     setLocation();
   });
 
   afterEach(() => {
-    vi.restoreAllMocks();
+    viewport.restore();
+    vi.resetAllMocks();
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
@@ -89,7 +120,7 @@ describe("サインイン画面の入口", () => {
     // Given
 
     // When
-    render(<SignInPage />, { wrapper: IntlTestProvider });
+    renderPage();
 
     // Then
     expect(submitButton()).toBeInTheDocument();
@@ -102,22 +133,26 @@ describe("サインイン画面の入口", () => {
     widget.siteKey = "not rendered";
 
     // When
-    render(<SignInPage />, { wrapper: IntlTestProvider });
+    renderPage();
 
     // Then
     expect(widget.siteKey).toBe("");
   });
 
-  it("Supabaseの環境変数が無くても描画でき、接続を作らない", () => {
+  it("Supabaseの環境変数が無くても事前描画でき、接続を作らない", () => {
     // Given
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
 
     // When
-    render(<SignInPage />, { wrapper: IntlTestProvider });
+    const html = renderToString(
+      <Wrapper>
+        <SignInPage />
+      </Wrapper>,
+    );
 
     // Then
-    expect(submitButton()).toBeInTheDocument();
+    expect(html).toContain(authText("emailContinue"));
     expect(connection.createBrowserClient).not.toHaveBeenCalled();
   });
 
@@ -130,7 +165,7 @@ describe("サインイン画面の入口", () => {
       error: null,
     });
     const user = userEvent.setup();
-    render(<SignInPage />, { wrapper: IntlTestProvider });
+    renderPage();
     await fillAndVerify(user);
 
     // When
@@ -152,7 +187,7 @@ describe("サインイン画面の入口", () => {
     setLocation("?returnTo=%2Frounds%2Fnew");
     auth.signInWithOAuth.mockResolvedValue({ error: null });
     const user = userEvent.setup();
-    render(<SignInPage />, { wrapper: IntlTestProvider });
+    renderPage();
 
     // When
     await user.click(

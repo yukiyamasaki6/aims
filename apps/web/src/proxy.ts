@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
-import { redirectFor } from "@/features/auth/domain/auth-routes";
-import { updateSession } from "@/lib/supabase/infrastructure/session";
+import { redirectFor } from "@/auth-routes";
+import { updateSession } from "@/server";
 
 export async function proxy(request: NextRequest) {
   const { signedIn, respond } = await updateSession(request);

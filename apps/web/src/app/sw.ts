@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
 import { Serwist } from "serwist";
-import { framePathOf } from "@/features/offline-pwa/domain/frame-routes";
+import { framePathOf } from "@/routes";
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {

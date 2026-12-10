@@ -2,17 +2,22 @@
   "name": "web",
   "version": "0.1.0",
   "private": true,
+  "sideEffects": [
+    "**/*.css"
+  ],
   "license": "AGPL-3.0-or-later",
   "scripts": {
     "build": "next build && serwist build serwist.config.mjs",
     "start": "next start",
     "preview": "next build && serwist build serwist.config.mjs && next start",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.pure.json",
     "knip": "knip",
+    "lint:structure": "node scripts/check-structure.mjs",
     "lint:text": "node scripts/check-hardcoded-text.mjs",
     "lint:messages": "node scripts/check-unused-message-keys.mjs",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:db": "vitest run --config vitest.db.config.mts && node scripts/check-database-types.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

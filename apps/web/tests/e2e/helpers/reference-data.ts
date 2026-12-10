@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { TARGET_FACE_SELECT } from "@/features/rounds/infrastructure/reference-query-constants";
+import { TARGET_FACE_SELECT } from "@/rounds/reference/reference-columns";
 import { getCaseUserEmail, waitForHydration } from "./auth";
 import { createRound } from "./rounds";
 import { goOffline, waitForServiceWorkerControl } from "./service-worker";
