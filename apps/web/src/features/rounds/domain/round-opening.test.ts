@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { FetchResult } from "./fetch-status";
+import type { FetchResult } from "@/shared/fetching/fetch-result";
 import {
   roundBase,
   roundCreated,
@@ -30,7 +30,6 @@ function input(overrides: Partial<OpeningInput> = {}): OpeningInput {
   return {
     record: { base: undefined, operations: [] },
     deletedAtStart: false,
-    missingAtStart: false,
     savedFaces: faces,
     roundFetch: null,
     facesFetch: null,
@@ -41,11 +40,10 @@ function input(overrides: Partial<OpeningInput> = {}): OpeningInput {
 const offline: FetchResult<never> = { status: "offline" };
 const failedFetch: FetchResult<never> = {
   status: "error",
-  reason: "unauthenticated",
 };
 
 describe("roundOpening", () => {
-  it("1: 開いた後に記録のベースがnull(削除済み)になったとき、または最初の判定で削除の操作があったときは、存在しない", () => {
+  it("1: 記録のベースがnull(削除済み)のとき、または最初の判定で削除の操作があったときは、取得の結果によらず存在しない", () => {
     // Given
     const markedDeleted = input({
       record: {
@@ -69,59 +67,6 @@ describe("roundOpening", () => {
     // Then
     expect(first).toEqual({ status: "not-found" });
     expect(second).toEqual({ status: "not-found" });
-  });
-
-  describe("開く時点で記録のベースがnull(見つからないと分かっていた)のとき", () => {
-    const missing = input({
-      record: {
-        base: null,
-        operations: [],
-      },
-      missingAtStart: true,
-    });
-
-    it.each([
-      ["結果待ち", null, { status: "loading" }],
-      [
-        "記録に反映する前の成功",
-        { status: "ok", data: null },
-        { status: "loading" },
-      ],
-      ["見つからない", { status: "not-found" }, { status: "not-found" }],
-      ["取得の失敗", failedFetch, failedFetch],
-      ["通信できない", offline, { status: "offline" }],
-    ] as [string, OpeningInput["roundFetch"], object][])(
-      "取り直しが%sなら、その結果で表示を決める",
-      (_name, roundFetch, expected) => {
-        // Given
-
-        // When
-        const view = roundOpening({ ...missing, roundFetch });
-
-        // Then
-        expect(view).toEqual(expected);
-      },
-    );
-  });
-
-  it("開く時点でベースがnullでも、取り直しのベースが記録に入れば準備完了にする", () => {
-    // Given
-    const refetched = input({
-      record: {
-        base: stored,
-        operations: [],
-      },
-      missingAtStart: true,
-    });
-
-    // When
-    const view = roundOpening(refetched);
-
-    // Then
-    expect(view).toEqual({
-      status: "ok",
-      data: { origin: stored.tables, savedFaces: faces },
-    });
   });
 
   it("2: 起点(ベース、無ければ作成の操作)と保存済みの的があれば、取得の結果によらず準備完了にする", () => {
@@ -188,7 +133,7 @@ describe("roundOpening", () => {
     // Then
     expect(pending).toEqual({ status: "loading" });
     expect(offlineView).toEqual({ status: "offline" });
-    expect(errorView).toEqual({ status: "error", reason: "unauthenticated" });
+    expect(errorView).toEqual({ status: "error" });
     expect(okNoRecord).toEqual({ status: "loading" });
     expect(notFoundNoRecord).toEqual({ status: "loading" });
   });
@@ -216,7 +161,7 @@ describe("roundOpening", () => {
     // Then
     expect(pending).toEqual({ status: "loading" });
     expect(offlineView).toEqual({ status: "offline" });
-    expect(errorView).toEqual({ status: "error", reason: "unauthenticated" });
+    expect(errorView).toEqual({ status: "error" });
     expect(savedButNotRead).toEqual({ status: "loading" });
   });
 });

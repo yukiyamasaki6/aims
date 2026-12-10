@@ -2,8 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AccountSummary } from "../domain/account-summary";
 import { createBrowserAccountSummaryStore } from "./browser-account-summary-store";
 
-const STORAGE_KEY = "aims:account-summary";
-
 const summary: AccountSummary = {
   userId: "user-1",
   email: "archer@example.test",
@@ -52,38 +50,6 @@ describe("概要の書き込みと読み出し", () => {
     // Then
     expect(read).toBeNull();
   });
-
-  it.each([
-    ["JSONでない値", "{not json"],
-    ["オブジェクトでない値", "42"],
-    ["nullのJSON", "null"],
-    ["利用者IDが文字列でない形", JSON.stringify({ userId: 1, email: "a" })],
-  ])("%sは、例外にせずnullを返す", (_name, raw) => {
-    // Given
-    window.localStorage.setItem(STORAGE_KEY, raw);
-    const store = setup();
-
-    // When
-    const read = store.read();
-
-    // Then
-    expect(read).toBeNull();
-  });
-
-  it("メールアドレスとGoogleの手段が読めない形のときは、それぞれnullにして読む", () => {
-    // Given
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ userId: "user-1", email: 1, google: { id: 2 } }),
-    );
-    const store = setup();
-
-    // When
-    const read = store.read();
-
-    // Then
-    expect(read).toEqual({ userId: "user-1", email: null, google: null });
-  });
 });
 
 describe("消去と購読", () => {
@@ -99,12 +65,11 @@ describe("消去と購読", () => {
     expect(store.read()).toBeNull();
   });
 
-  it("書き込みと消去を、全ての実装の購読者へ知らせ、解除後は知らせない", () => {
+  it("書き込みと消去を購読者へ知らせ、解除後は知らせない", () => {
     // Given
     const writer = setup();
-    const other = setup();
     const listener = vi.fn();
-    const stop = other.subscribe(listener);
+    const stop = writer.subscribe(listener);
 
     // When
     writer.write(summary);

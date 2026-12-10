@@ -5,12 +5,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ClosedNoticeStore } from "../application/closed-notice-store";
-import {
-  closedKeysOf,
-  type Notice,
-  pickVisible,
-  type StoredClosed,
-} from "../domain/notice";
+import { type Notice, pickVisible, type StoredClosed } from "../domain/notice";
 import { NoticeText, noticeToneOf } from "./notice-text";
 
 // 左の列に見出しと本文、右の列の下端に閉じる(高さ44px)を置く。本文だけが最大4.5行の高さでスクロールし(5行目が半分見える)、スクロールバーは出さない。
@@ -26,7 +21,6 @@ function NoticeSection({
   const important = notice.importance === "important";
   return (
     <section
-      aria-label={t("bannerLabel")}
       className={cn(
         "flex shrink-0 items-end gap-2 border-b px-4 py-2 text-sm",
         noticeToneOf(notice.importance),
@@ -39,14 +33,12 @@ function NoticeSection({
       >
         <NoticeText
           notice={notice}
-          scrollable
           bodyClassName="max-h-[5.625rem] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         />
       </div>
       <Button
         variant="outline"
         className="h-11 shrink-0 px-4"
-        aria-label={t(important ? "closeImportant" : "closeNormal")}
         onClick={onClose}
       >
         {t("closeLabel")}
@@ -69,22 +61,10 @@ export function NoticeBanner({
 }) {
   const [stored, setStored] = useState<StoredClosed | null>(null);
   useEffect(() => setStored(closedStore.read()), [closedStore]);
-  const shown =
-    stored === null
-      ? undefined
-      : pickVisible(notices, closedKeysOf(notices, stored));
+  const shown = stored === null ? undefined : pickVisible(notices, stored);
   const close = (notice: Notice) => {
     closedStore.add(notice.persistence, notice.publishedAt);
-    setStored((current) =>
-      current === null
-        ? current
-        : {
-            ...current,
-            [notice.persistence]: new Set(current[notice.persistence]).add(
-              notice.publishedAt,
-            ),
-          },
-    );
+    setStored(closedStore.read());
   };
   return (
     <div className="flex h-full flex-col">

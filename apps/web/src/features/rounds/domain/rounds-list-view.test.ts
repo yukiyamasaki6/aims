@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { FetchView } from "./fetch-status";
-import { DEFAULT_HISTORY_CONDITION } from "./history-view-state";
 import type {
   DistanceListItem,
   HistoryListItem,
@@ -46,13 +45,11 @@ const ids = (rounds: HistoryListItem[] | null | undefined) =>
 describe("homeView", () => {
   it("端末の入力中のラウンドを実施日の新しい順に返す", () => {
     // Given
-    const local: LocalRoundsList = {
-      inProgress: [
-        item("old", "2026-09-01"),
-        item("new", "2026-09-20"),
-        item("mid", "2026-09-10"),
-      ],
-    };
+    const local: LocalRoundsList = [
+      item("old", "2026-09-01"),
+      item("new", "2026-09-20"),
+      item("mid", "2026-09-10"),
+    ];
 
     // When
     const result = homeView(local, new Set());
@@ -63,26 +60,13 @@ describe("homeView", () => {
 
   it("この画面で削除したラウンドを除く", () => {
     // Given
-    const local: LocalRoundsList = {
-      inProgress: [item("a"), item("b")],
-    };
+    const local: LocalRoundsList = [item("a"), item("b")];
 
     // When
     const result = homeView(local, new Set(["a"]));
 
     // Then
     expect(ids(result)).toEqual(["b"]);
-  });
-
-  it("入力中が0件なら空の配列を返す", () => {
-    // Given
-    const local: LocalRoundsList = { inProgress: [] };
-
-    // When
-    const result = homeView(local, new Set());
-
-    // Then
-    expect(result).toEqual([]);
   });
 
   it("端末の入力中をまだ読んでいなければ、何も出さない(null)", () => {
@@ -103,13 +87,12 @@ describe("historyView", () => {
     status: "ok",
     data: {
       items: [],
-      hasMore: false,
       after: null,
       deleted: new Set(),
       ...overrides,
     },
   });
-  const empty: LocalRoundsList = { inProgress: [] };
+  const empty: LocalRoundsList = [];
 
   it("取得が成功したら、サーバーが返した並びのまま返し、取得の状態は返さない", () => {
     // Given
@@ -121,12 +104,7 @@ describe("historyView", () => {
     ];
 
     // When
-    const view = historyView(
-      loaded({ items }),
-      empty,
-      new Set(),
-      DEFAULT_HISTORY_CONDITION,
-    );
+    const view = historyView(loaded({ items }), empty, new Set());
 
     // Then
     expect(ids(view.rounds)).toEqual(["c", "a", "b"]);
@@ -135,14 +113,13 @@ describe("historyView", () => {
 
   it("端末の入力中のIDと同じラウンドを除く", () => {
     // Given
-    const local: LocalRoundsList = { inProgress: [item("p1")] };
+    const local: LocalRoundsList = [item("p1")];
 
     // When
     const view = historyView(
       loaded({ items: [item("a"), item("p1")] }),
       local,
       new Set(),
-      DEFAULT_HISTORY_CONDITION,
     );
 
     // Then
@@ -160,7 +137,6 @@ describe("historyView", () => {
       }),
       empty,
       new Set(["c"]),
-      DEFAULT_HISTORY_CONDITION,
     );
 
     // Then
@@ -169,22 +145,12 @@ describe("historyView", () => {
 
   it("続きの有無を返す", () => {
     // Given
-    const withMore = loaded({ items: [item("a")], hasMore: true });
-    const withoutMore = loaded({ items: [item("a")], hasMore: false });
+    const withMore = loaded({ items: [item("a")], after: "a" });
+    const withoutMore = loaded({ items: [item("a")], after: null });
 
     // When
-    const more = historyView(
-      withMore,
-      empty,
-      new Set(),
-      DEFAULT_HISTORY_CONDITION,
-    );
-    const last = historyView(
-      withoutMore,
-      empty,
-      new Set(),
-      DEFAULT_HISTORY_CONDITION,
-    );
+    const more = historyView(withMore, empty, new Set());
+    const last = historyView(withoutMore, empty, new Set());
 
     // Then
     expect(more.hasMore).toBe(true);
@@ -201,77 +167,39 @@ describe("historyView", () => {
       distanceItem("d-5", "r-keep"),
       distanceItem("d-6", "p1"),
     ];
-    const local: LocalRoundsList = { inProgress: [item("p1")] };
+    const local: LocalRoundsList = [item("p1")];
 
     // When
     const view = historyView(
       loaded({ items, deleted: new Set(["r-deleted"]) }),
       local,
       new Set(["r-removed"]),
-      DEFAULT_HISTORY_CONDITION,
     );
 
     // Then
     expect(ids(view.rounds)).toEqual(["d-1", "d-5"]);
   });
 
-  it("距離単位で、除いた結果が0件でも続きがあれば、0件の配列と続きの有無を返す", () => {
-    // Given
-    const local: LocalRoundsList = { inProgress: [item("p1")] };
-
-    // When
-    const view = historyView(
-      loaded({ items: [distanceItem("d-1", "p1")], hasMore: true }),
-      local,
-      new Set(),
-      DEFAULT_HISTORY_CONDITION,
-    );
-
-    // Then
-    expect(view).toEqual({ rounds: [], hasMore: true, rest: null });
-  });
-
   it("除いた結果が0件でも、続きがあれば0件の配列と続きの有無を返す(空とは区別できる)", () => {
     // Given
-    const local: LocalRoundsList = { inProgress: [item("p1")] };
+    const local: LocalRoundsList = [item("p1")];
 
     // When
     const view = historyView(
-      loaded({ items: [item("p1")], hasMore: true }),
+      loaded({ items: [item("p1")], after: "p1" }),
       local,
       new Set(),
-      DEFAULT_HISTORY_CONDITION,
     );
 
     // Then
     expect(view).toEqual({ rounds: [], hasMore: true, rest: null });
-  });
-
-  it("取得が成功し、続きがなく0件なら、空の配列を返す", () => {
-    // Given
-
-    // When
-    const view = historyView(
-      loaded(),
-      empty,
-      new Set(),
-      DEFAULT_HISTORY_CONDITION,
-    );
-
-    // Then
-    expect(view).toEqual({ rounds: [], hasMore: false, rest: null });
   });
 
   it("取得が成功しても、端末の入力中をまだ読んでいなければ、ラウンドを出さず取得中として返す", () => {
     // Given
 
     // When
-    const view = historyView(
-      loaded({ items: [item("a")] }),
-      null,
-      new Set(),
-      DEFAULT_HISTORY_CONDITION,
-    );
+    const view = historyView(loaded({ items: [item("a")] }), null, new Set());
 
     // Then
     expect(view).toEqual({
@@ -281,46 +209,16 @@ describe("historyView", () => {
     });
   });
 
-  it("取得が成功しても、保存した条件をまだ読んでいなければ、ラウンドを出さず取得中として返す", () => {
+  it("取得が成功でなければ、ラウンドを出さず取得の状態だけを返す", () => {
     // Given
+    const local: LocalRoundsList = [item("p1")];
+    const fetchView = { status: "error" } as const;
 
     // When
-    const view = historyView(
-      loaded({ items: [item("a")] }),
-      empty,
-      new Set(),
-      null,
-    );
+    const view = historyView(fetchView, local, new Set());
 
     // Then
-    expect(view).toEqual({
-      rounds: null,
-      hasMore: false,
-      rest: { status: "loading" },
-    });
+    expect(view.rounds).toBeNull();
+    expect(view.rest).toBe(fetchView);
   });
-
-  it.each([
-    ["loading", { status: "loading" }],
-    ["offline", { status: "offline" }],
-    ["error", { status: "error", reason: "failed" }],
-  ] as const)(
-    "取得が%sなら、ラウンドを出さず取得の状態だけを返す",
-    (_name, fetchView) => {
-      // Given
-      const local: LocalRoundsList = { inProgress: [item("p1")] };
-
-      // When
-      const view = historyView(
-        fetchView,
-        local,
-        new Set(),
-        DEFAULT_HISTORY_CONDITION,
-      );
-
-      // Then
-      expect(view.rounds).toBeNull();
-      expect(view.rest).toBe(fetchView);
-    },
-  );
 });

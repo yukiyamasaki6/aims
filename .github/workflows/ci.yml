@@ -16,9 +16,6 @@ jobs:
     outputs:
       code: ${{ steps.filter.outputs.code }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
       - name: Filter changed paths
         id: filter
         uses: dorny/paths-filter@v3
@@ -159,14 +156,6 @@ jobs:
       - name: Run Unit Tests
         run: pnpm test
 
-      - name: Upload coverage report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: vitest-coverage-report
-          path: apps/web/coverage
-          retention-days: 14
-
   db-test:
     name: DB Test
     needs: changes
@@ -195,9 +184,6 @@ jobs:
 
       - name: Setup Supabase CLI environment variables
         run: cp .env.example .env
-
-      - name: Log in to ghcr.io
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
       # verify-restore.shは、メールOTPのサインインにMailpitを使うため、除外しない。
       - name: Start local Supabase
@@ -242,9 +228,6 @@ jobs:
 
       - name: Setup Supabase CLI environment variables
         run: cp .env.example .env
-
-      - name: Log in to ghcr.io
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
       # 結果が出るまでの時間を縮めるため、Supabaseの起動は裏で始め、依存のインストールと並行させる。
       # 起動の成否は、後の「Wait for local Supabase」で確かめる。
@@ -309,28 +292,12 @@ jobs:
         run: supabase db reset
 
       - name: Run E2E Tests
-        env:
-          PLAYWRIGHT_JSON_OUTPUT_FILE: e2e-results.json
-        run: |
-          start_ns=$(date +%s%N)
-          set +e
-          pnpm --filter web exec playwright test --workers=4 --reporter=list,json 2>&1 | tee apps/web/e2e.log
-          e2e_status=${PIPESTATUS[0]}
-          set -e
-          end_ns=$(date +%s%N)
-          printf '{"elapsedMs":%s,"exitCode":%s}\n' "$(( (end_ns - start_ns) / 1000000 ))" "$e2e_status" > apps/web/e2e-timing.json
-          exit "$e2e_status"
+        run: pnpm --filter web exec playwright test --workers=4 --reporter=list
 
-      # テストごとの所要時間の上位は、artifactのe2e-results.jsonから次で並べる。
-      # jq -r '[.. | objects | select(has("specs")) | .specs[] | {file, title, d: .tests[0].results[0].duration}] | sort_by(-.d) | .[] | "\(.d / 1000)\t\(.file)\t\(.title)"' e2e-results.json
       - name: Upload E2E results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: e2e-results-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            apps/web/e2e-results.json
-            apps/web/e2e.log
-            apps/web/e2e-timing.json
-            apps/web/test-results
+          path: apps/web/test-results
           retention-days: 14

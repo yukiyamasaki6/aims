@@ -1,19 +1,16 @@
--- ラウンドの状態（rounds.status）を、update_roundの差分のキー`status`で変える振る舞いを確認する。
---   - 既定値と、create_roundで作ったラウンドの初期状態
---   - statusが効く・不正値・削除済み・冪等・他の項目との同時の変更
---   - round_eventsのstatus列
--- RPC × 観点の網羅（権限、入力検証、冪等性）はrpc_matrix.sqlで固定している。
+-- ラウンドの状態（rounds.status）を、update_roundの差分のキー`status`で変える振る舞いのうち、rpc_matrix.sqlの表に現れないものを確認する。
+--   - create_roundで作ったラウンドの初期状態と、CREATEDのイベントのstatus列
+--   - statusの変更のイベントの中身と、他の項目だけの変更が状態を変えないこと
+-- RPC × 観点の網羅（権限、効く変更、不正な状態の値、削除済み、冪等性）はrpc_matrix.sqlで固定している。
 
 begin;
 
-select plan(18);
+select plan(5);
 
 create temp table st_id (alias text primary key, id uuid not null);
 insert into st_id (alias, id) values
   ('E',  'f0000000-0000-0000-0000-000000000001'),
   ('R1', 'f0000000-0000-0000-0000-000000000010'),
-  ('R2', 'f0000000-0000-0000-0000-000000000011'),
-  ('RD', 'f0000000-0000-0000-0000-000000000012'),
   ('RN', 'f0000000-0000-0000-0000-000000000013');
 
 grant select on st_id to authenticated;
@@ -26,28 +23,17 @@ create function pg_temp.ev(p_n int) returns uuid
 language sql immutable
 as $$ select ('f0000000-0000-0000-0000-0000000e' || lpad(p_n::text, 4, '0'))::uuid $$;
 
-create function pg_temp.fields(p_result jsonb) returns text
-language sql immutable
-as $$ select coalesce(array_to_string(array(select jsonb_array_elements_text(p_result -> 'applied_fields')), ','), '-') $$;
-
 create function pg_temp.status(p_alias text) returns text
 language sql stable
 as $$ select status from public.rounds where id = pg_temp.id(p_alias) $$;
 
 insert into auth.users (id) values (pg_temp.id('E'));
 
--- 直接INSERTしたラウンドは、列の既定値の入力中になる。
 insert into public.rounds (id, name, date, format, bow_type) values
-  (pg_temp.id('R1'), 'Status 1', '2026-01-01', 'outdoor', 'recurve'),
-  (pg_temp.id('R2'), 'Status 2', '2026-01-01', 'outdoor', 'recurve'),
-  (pg_temp.id('RD'), 'Status Disabled', '2026-01-01', 'outdoor', 'recurve');
+  (pg_temp.id('R1'), 'Status 1', '2026-01-01', 'outdoor', 'recurve');
 insert into public.round_owners (round_id, user_id, shooter_number) values
-  (pg_temp.id('R1'), pg_temp.id('E'), 1),
-  (pg_temp.id('R2'), pg_temp.id('E'), 1),
-  (pg_temp.id('RD'), pg_temp.id('E'), 1);
+  (pg_temp.id('R1'), pg_temp.id('E'), 1);
 
--- 既定値
-select is(pg_temp.status('R1'), 'in_progress', 'rounds.status: 状態を指定せず作った行は入力中になる');
 set local role authenticated;
 select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
 
@@ -60,17 +46,13 @@ select is(pg_temp.status('RN'), 'in_progress', 'create_round: 作成直後のラ
 select is((select status from public.round_events where event_id = pg_temp.ev(1)), null, 'create_round: CREATEDのイベントはstatusを持たない');
 
 -- ============================================================
--- statusが効く
+-- statusの変更のイベント
 -- ============================================================
 
--- Given: 入力中のラウンド
--- When: 完了へ変える
-create temp table st_r1 as
-select public.update_round(pg_temp.ev(10), pg_temp.id('R1'), '{"status":"completed"}') as r;
+-- When: 入力中のラウンドを完了へ変える
+select public.update_round(pg_temp.ev(10), pg_temp.id('R1'), '{"status":"completed"}');
 
--- Then: 効き、イベントにはstatusが残る
-select is(pg_temp.fields((select r from st_r1)), 'status', 'update_round: statusが効いた項目として返る');
-select is(pg_temp.status('R1'), 'completed', 'update_round: ラウンドのstatusが完了になる');
+-- Then: イベントにはstatusが残る
 select is(
   (select set_fields::text || '/' || status from public.round_events where event_id = pg_temp.ev(10)),
   '{status}/completed',
@@ -81,71 +63,12 @@ select is(
   'update_round: statusだけの変更では他の項目の値はイベントに残らない'
 );
 
--- When: 入力中へ戻す（同じ値への再変更も含む）
-select public.update_round(pg_temp.ev(11), pg_temp.id('R1'), '{"status":"in_progress"}');
-select is(pg_temp.status('R1'), 'in_progress', 'update_round: 完了から入力中へ戻せる');
-select public.update_round(pg_temp.ev(12), pg_temp.id('R1'), '{"status":"in_progress"}');
-select is((select count(*) from public.round_events where event_id = pg_temp.ev(12)), 1::bigint, 'update_round: 同じ状態への変更も別の操作として確定する');
-
--- ============================================================
--- 他の項目との同時の変更
--- ============================================================
-
--- When: 名前と状態を1つの操作で変える
-create temp table st_r2 as
-select public.update_round(pg_temp.ev(13), pg_temp.id('R1'), '{"name":"Both","status":"completed"}') as r;
-select is(pg_temp.fields((select r from st_r2)), 'name,status', 'update_round: 名前と状態は両方が効く');
-select is(
-  (select name || '/' || status from public.rounds where id = pg_temp.id('R1')),
-  'Both/completed',
-  'update_round: 名前と状態の両方が反映される'
-);
 -- When: 別の操作で名前だけを変える
 select public.update_round(pg_temp.ev(14), pg_temp.id('R1'), '{"name":"Renamed Only"}');
 select is(
   (select name || '/' || status from public.rounds where id = pg_temp.id('R1')),
   'Renamed Only/completed',
   'update_round: 名前だけの変更は状態を変えない'
-);
-
--- ============================================================
--- 冪等
--- ============================================================
-
--- When: 確定済みのevent_idを再送する
-create temp table st_r3 as
-select public.update_round(pg_temp.ev(10), pg_temp.id('R1'), '{"status":"in_progress"}') as r;
-select is(pg_temp.fields((select r from st_r3)), 'status', 'update_round: statusの再送は効いた項目を返す');
-select is(pg_temp.status('R1'), 'completed', 'update_round: 再送は状態を変えない');
-
--- ============================================================
--- 不正値
--- ============================================================
-
-select throws_ok(
-  format($$select public.update_round(%L, %L, '{"status":"done"}')$$, pg_temp.ev(20), pg_temp.id('R1')),
-  'PT422', 'round_status_invalid', 'update_round: 未知の状態はPT422'
-);
-select throws_ok(
-  format($$select public.update_round(%L, %L, '{"status":true}')$$, pg_temp.ev(21), pg_temp.id('R1')),
-  'PT422', 'round_status_invalid', 'update_round: 文字列でない状態はPT422'
-);
-select throws_ok(
-  format($$select public.update_round(%L, %L, '{"status":null}')$$, pg_temp.ev(22), pg_temp.id('R1')),
-  'PT422', 'round_status_invalid', 'update_round: nullの状態はPT422'
-);
-
--- ============================================================
--- 削除済み
--- ============================================================
-
-select public.disable_round(pg_temp.ev(30), pg_temp.id('RD'));
-create temp table st_r4 as
-select public.update_round(pg_temp.ev(31), pg_temp.id('RD'), '{"status":"completed"}') as r;
-select is(
-  (select (r ->> 'reason') || '/' || (r ->> 'applied') from st_r4) || '/' || pg_temp.status('RD'),
-  'DISABLED/false/in_progress',
-  'update_round: 削除済みのラウンドの状態の変更はDISABLEDで効かない'
 );
 
 select * from finish();

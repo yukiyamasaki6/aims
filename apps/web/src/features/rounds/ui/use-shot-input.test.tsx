@@ -96,6 +96,22 @@ function setup(
 }
 
 describe("useShotInput", () => {
+  it.each([
+    ["矢のあるマスを指すとき", cell(1, 1), true],
+    ["空のマスを指すとき", cell(1, 2), false],
+    ["何も指していないとき", null, false],
+  ])(
+    "クリアを使えるかは、指しているマスに矢があるかで決まる(%s)",
+    (_case, pointer, clearable) => {
+      // Given
+      // When
+      const { input } = setup({ pointer, shots: [shot(1, 1)] });
+
+      // Then
+      expect(input.clearable).toBe(clearable);
+    },
+  );
+
   it("空のマスへ点数を書くと、そのマスをマスで指す認証中の所有者の射手番号の記録を積み、矢のIDを持たず、取り消しの列へ記録する", () => {
     // Given
     const { input, append, history } = setup({ pointer: cell(2, 3) });

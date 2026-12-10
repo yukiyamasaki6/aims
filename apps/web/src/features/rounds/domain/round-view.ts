@@ -10,14 +10,14 @@ import type { ScoringTargetFace } from "./scorecard-scoring";
 
 // 端末の組から、画面と同じ導出で状態を求める。ベースが無いときは作成の操作が表す状態を基準にする。
 // 削除済み(ベースがnull)のとき、または基準がないときはnull。
+// 的を読まない(一覧が使う)。未送信の矢の点数が的に無い異常系だけ、合計が詳細と異なり得る。
 export function deriveRoundState(
   base: RecordBase | undefined,
   operations: readonly AppliedOperation[],
-  faces: ScoringTargetFace[],
 ): RoundState | null {
   const tables = originOf({ base, operations });
   if (!tables) return null;
-  return selectRoundState(applyOperations(tables, [...operations], faces));
+  return selectRoundState(applyOperations(tables, [...operations], []));
 }
 
 // 画面を導く起点のテーブル。記録のベース、無ければ作成の操作が表すもの。削除済み(ベースがnull)、またはどちらも無ければundefined。

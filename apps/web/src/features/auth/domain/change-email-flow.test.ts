@@ -13,7 +13,7 @@ import {
 
 const currentEmail = "current@example.com";
 const newEmail = "new@example.com";
-const noCodes = { currentCode: null, newCode: null };
+const noneConfirmed = { currentCode: false, newCode: false };
 
 function flowWith(overrides: Partial<ChangeEmailFlow>): ChangeEmailFlow {
   return { ...initialChangeEmailFlow, ...overrides };
@@ -28,11 +28,11 @@ const onCodeStep = flowWith({
   resendCooldown: 0,
 });
 
-// 欄が確認できたコードを持つ、コード確認の段階。
-function confirmedOf(field: CodeField, code = "111111"): ChangeEmailFlow {
+// 欄のコードが確認できた、コード確認の段階。
+function confirmedOf(field: CodeField): ChangeEmailFlow {
   return flowWith({
     ...onCodeStep,
-    confirmedCodes: { ...noCodes, [field]: code },
+    confirmed: { ...noneConfirmed, [field]: true },
   });
 }
 
@@ -158,7 +158,6 @@ describe("changeEmailReducer の要求の受け付け", () => {
     // Given
     const requesting = flowWith({
       pending: "request",
-      captchaToken: "stale",
       currentEmail: "stale@example.com",
     });
 
@@ -174,14 +173,14 @@ describe("changeEmailReducer の要求の受け付け", () => {
       step: "code",
       currentEmail,
       newEmail,
-      confirmedCodes: noCodes,
+      confirmed: noneConfirmed,
       resendCooldown: 60,
       generation: 1,
       pending: null,
     });
   });
 
-  it("戻ってから要求しなおしても、前回の確認できたコードは引き継がれない", () => {
+  it("戻ってから要求しなおしても、前回の確認できた欄は引き継がれない", () => {
     // Given
     const half = confirmedOf("newCode");
     const backed = changeEmailReducer(half, { type: "backed" });
@@ -195,7 +194,7 @@ describe("changeEmailReducer の要求の受け付け", () => {
     });
 
     // Then
-    expect(next.confirmedCodes).toEqual(noCodes);
+    expect(next.confirmed).toEqual(noneConfirmed);
   });
 });
 
@@ -223,13 +222,16 @@ describe("beginConfirmEmailChange", () => {
     ["変更前", "currentCode", "newCode", newEmail],
     ["変更後", "newCode", "currentCode", currentEmail],
   ])(
-    "%sが確認できたコードを持ち、同じ値を入力したときは、その欄を呼ばず、もう一方の1欄だけを頼む",
+    "%sが確認できたときは、その欄の入力が空でも呼ばず、もう一方の1欄だけを頼む",
     (_name, done, rest, email) => {
       // Given
-      const flow = confirmedOf(done, codes[done]);
+      const flow = confirmedOf(done);
 
       // When
-      const result = beginConfirmEmailChange(flow, { codes, offline: false });
+      const result = beginConfirmEmailChange(flow, {
+        codes: { ...codes, [done]: "" },
+        offline: false,
+      });
 
       // Then
       expect(result.request).toEqual([
@@ -237,23 +239,6 @@ describe("beginConfirmEmailChange", () => {
       ]);
     },
   );
-
-  it("確認できたコードを持つ欄の値を変えたときは、新しい入力として2欄とも呼ぶ", () => {
-    // Given
-    const flow = confirmedOf("newCode", "222222");
-
-    // When
-    const result = beginConfirmEmailChange(flow, {
-      codes: { currentCode: "111111", newCode: "333333" },
-      offline: false,
-    });
-
-    // Then
-    expect(result.request).toEqual([
-      { field: "currentCode", email: currentEmail, code: "111111" },
-      { field: "newCode", email: newEmail, code: "333333" },
-    ]);
-  });
 
   it.each<
     [string, ChangeEmailFlow, { currentCode: string; newCode: string }, object]
@@ -277,10 +262,10 @@ describe("beginConfirmEmailChange", () => {
       { newCode: "required" },
     ],
     [
-      "確認できた欄を空にし、もう一方は入力済み",
+      "変更前が確認でき、変更後が未入力",
       confirmedOf("currentCode"),
-      { currentCode: "", newCode: "222222" },
-      { currentCode: "required" },
+      { currentCode: "", newCode: "" },
+      { newCode: "required" },
     ],
   ])(
     "%sなら、未入力の欄ごとにエラーを示し、どの欄も頼まない",
@@ -316,13 +301,6 @@ describe("beginConfirmEmailChange", () => {
 
   it.each([
     [
-      "呼ぶ欄が無い(2欄とも確認できたコードと同じ値)",
-      flowWith({
-        ...onCodeStep,
-        confirmedCodes: { currentCode: "111111", newCode: "222222" },
-      }),
-    ],
-    [
       "現在のメールアドレスを持たない",
       flowWith({ ...onCodeStep, currentEmail: null }),
     ],
@@ -343,7 +321,7 @@ describe("beginConfirmEmailChange", () => {
 });
 
 describe("changeEmailReducer の確認の結果", () => {
-  it("一方だけ確認できたときは、そのコードを持ち、誤りだった欄にだけ誤りの欄エラーが出て、全体のエラーは無く、実行中を解く", () => {
+  it("一方だけ確認できたときは、その欄を確認済みにし、誤りだった欄にだけ誤りの欄エラーが出て、全体のエラーは無く、実行中を解く", () => {
     // Given
     const confirming = pendingOf("confirm");
 
@@ -351,7 +329,7 @@ describe("changeEmailReducer の確認の結果", () => {
     const next = changeEmailReducer(
       confirming,
       confirmedEvent({
-        confirmed: [{ field: "newCode", code: "222222" }],
+        confirmed: ["newCode"],
         expired: ["currentCode"],
       }),
     );
@@ -359,7 +337,7 @@ describe("changeEmailReducer の確認の結果", () => {
     // Then
     expect(next).toMatchObject({
       step: "code",
-      confirmedCodes: { currentCode: null, newCode: "222222" },
+      confirmed: { currentCode: false, newCode: true },
       fieldErrors: { currentCode: "expiredOrInvalid" },
       error: null,
       pending: null,
@@ -367,7 +345,7 @@ describe("changeEmailReducer の確認の結果", () => {
     expect(next.fieldErrors.newCode).toBeUndefined();
   });
 
-  it("両方が誤りまたは期限切れだったときは、両方の欄に誤りの欄エラーが出て、全体のエラーは無く、確認できたコードは増えない", () => {
+  it("両方が誤りまたは期限切れだったときは、両方の欄に誤りの欄エラーが出て、全体のエラーは無く、確認できた欄は増えない", () => {
     // Given
     const confirming = pendingOf("confirm");
 
@@ -379,7 +357,7 @@ describe("changeEmailReducer の確認の結果", () => {
 
     // Then
     expect(next).toMatchObject({
-      confirmedCodes: noCodes,
+      confirmed: noneConfirmed,
       fieldErrors: {
         currentCode: "expiredOrInvalid",
         newCode: "expiredOrInvalid",
@@ -389,11 +367,11 @@ describe("changeEmailReducer の確認の結果", () => {
     });
   });
 
-  it("変えた値が誤りでも、確認できたコードは残り、次の確認ではその欄を呼ばない", () => {
+  it("もう一方が誤りでも、確認できた欄は確認済みのまま、次の確認ではその欄を呼ばない", () => {
     // Given
     const confirming = flowWith({
       ...pendingOf("confirm"),
-      confirmedCodes: { currentCode: null, newCode: "222222" },
+      confirmed: { currentCode: false, newCode: true },
     });
 
     // When
@@ -407,20 +385,17 @@ describe("changeEmailReducer の確認の結果", () => {
     });
 
     // Then
-    expect(next.confirmedCodes).toEqual({
-      currentCode: null,
-      newCode: "222222",
-    });
+    expect(next.confirmed).toEqual({ currentCode: false, newCode: true });
     expect(retry.request?.map((item) => item.field)).toEqual(["currentCode"]);
   });
 
   it.each<AuthFailureKind>(["rate_limited", "unreachable", "other"])(
-    "コードに紐づかない失敗(%s)は、全体のエラーに出て、欄エラーは無く、確認できたコードは維持され、実行中を解く",
+    "コードに紐づかない失敗(%s)は、全体のエラーに出て、欄エラーは無く、確認できた欄は維持され、実行中を解く",
     (kind) => {
       // Given
       const confirming = flowWith({
         ...pendingOf("confirm"),
-        confirmedCodes: { currentCode: "111111", newCode: null },
+        confirmed: { currentCode: true, newCode: false },
       });
 
       // When
@@ -434,22 +409,22 @@ describe("changeEmailReducer の確認の結果", () => {
         step: "code",
         error: kind,
         fieldErrors: {},
-        confirmedCodes: { currentCode: "111111", newCode: null },
+        confirmed: { currentCode: true, newCode: false },
         pending: null,
       });
     },
   );
 
   it.each([
-    ["確認できたコードなし", noCodes],
-    ["一方が確認できたコードを持つ", { currentCode: "111111", newCode: null }],
+    ["確認できた欄なし", noneConfirmed],
+    ["一方が確認済み", { currentCode: true, newCode: false }],
   ])(
-    "完了では(%s)、完了が真の終わりの状態になり、再送の待ちを止め、チェックのトークンを消し、実行中を解き、失敗も欄エラーも示さない",
-    (_name, confirmedCodes) => {
+    "完了では(%s)、完了が真の終わりの状態になり、実行中を解き、失敗も欄エラーも示さない",
+    (_name, confirmed) => {
       // Given
       const confirming = flowWith({
         ...pendingOf("confirm"),
-        confirmedCodes,
+        confirmed,
         resendCooldown: 30,
         captchaToken: "token",
       });
@@ -458,7 +433,7 @@ describe("changeEmailReducer の確認の結果", () => {
       const next = changeEmailReducer(
         confirming,
         confirmedEvent({
-          confirmed: [{ field: "newCode", code: "222222" }],
+          confirmed: ["newCode"],
           completed: true,
           failure: { kind: "other" },
         }),
@@ -467,8 +442,6 @@ describe("changeEmailReducer の確認の結果", () => {
       // Then
       expect(next).toMatchObject({
         completed: true,
-        resendCooldown: 0,
-        captchaToken: null,
         pending: null,
         error: null,
         fieldErrors: {},
@@ -480,7 +453,7 @@ describe("changeEmailReducer の確認の結果", () => {
     [
       "一方だけ確認できた後",
       confirmedEvent({
-        confirmed: [{ field: "currentCode", code: "111111" }],
+        confirmed: ["currentCode"],
         expired: ["newCode"],
       }),
     ],
@@ -489,7 +462,7 @@ describe("changeEmailReducer の確認の結果", () => {
       confirmedEvent({ failure: { kind: "rate_limited" } }),
     ],
   ])(
-    "%sでも、確認を再び開始でき、前回のエラー(全体・欄)は消え、確認できたコードと同じ値の欄は呼ばれない",
+    "%sでも、確認を再び開始でき、前回のエラー(全体・欄)は消え、確認できた欄は呼ばれない",
     (_name, event) => {
       // Given
       const failed = changeEmailReducer(pendingOf("confirm"), event);
@@ -503,9 +476,7 @@ describe("changeEmailReducer の確認の結果", () => {
       // Then
       expect(result.state).toMatchObject({ error: null, fieldErrors: {} });
       expect(result.request?.map((item) => item.field)).toEqual(
-        failed.confirmedCodes.currentCode
-          ? ["newCode"]
-          : ["currentCode", "newCode"],
+        failed.confirmed.currentCode ? ["newCode"] : ["currentCode", "newCode"],
       );
     },
   );
@@ -558,28 +529,7 @@ describe("beginResendEmailChangeCode", () => {
 
   it.each([
     [
-      "待ち中でトークンありは、待機だけ",
-      { resendCooldown: 30 },
-      false,
-      { resend: "cooldown" },
-      null,
-    ],
-    [
-      "待ち中でトークン無しのオンラインは、チェックが待ちなら待機だけ",
-      { resendCooldown: 30, captchaToken: null },
-      false,
-      { resend: "cooldown" },
-      null,
-    ],
-    [
-      "待ち中のオフラインは、待機だけ(チェック未完了は示さない)",
-      { resendCooldown: 30, captchaToken: null },
-      true,
-      { resend: "cooldown" },
-      null,
-    ],
-    [
-      "待ちが明けたオフラインは、トークンの有無によらずoffline",
+      "オフラインは、トークンの有無によらずoffline",
       { captchaToken: null },
       true,
       {},
@@ -742,11 +692,11 @@ describe("beginResendEmailChangeCode", () => {
 });
 
 describe("changeEmailReducer の再送の結果", () => {
-  it("再送の受け付けで、確認できたコードが消え、再送の待ちが60秒で始まり、トークンを消費して実行中を解く", () => {
+  it("再送の受け付けで、確認できた欄が解け、再送の待ちが60秒で始まり、トークンを消費して実行中を解く", () => {
     // Given
     const resending = flowWith({
       ...pendingOf("resend"),
-      confirmedCodes: { currentCode: "111111", newCode: null },
+      confirmed: { currentCode: true, newCode: false },
     });
 
     // When
@@ -754,7 +704,7 @@ describe("changeEmailReducer の再送の結果", () => {
 
     // Then
     expect(next).toMatchObject({
-      confirmedCodes: noCodes,
+      confirmed: noneConfirmed,
       resendCooldown: 60,
       captchaToken: null,
       pending: null,
@@ -762,12 +712,12 @@ describe("changeEmailReducer の再送の結果", () => {
   });
 
   it.each<AuthFailureKind>(["captcha_failed", "rate_limited", "unreachable"])(
-    "再送の失敗(%s)は、種類をエラーに残し、確認できたコードを保ち、トークンを消費する",
+    "再送の失敗(%s)は、種類をエラーに残し、確認できた欄を保ち、トークンを消費する",
     (kind) => {
       // Given
       const resending = flowWith({
         ...pendingOf("resend"),
-        confirmedCodes: { currentCode: "111111", newCode: null },
+        confirmed: { currentCode: true, newCode: false },
       });
 
       // When
@@ -779,7 +729,7 @@ describe("changeEmailReducer の再送の結果", () => {
       // Then
       expect(next).toMatchObject({
         error: kind,
-        confirmedCodes: { currentCode: "111111", newCode: null },
+        confirmed: { currentCode: true, newCode: false },
         captchaToken: null,
         pending: null,
       });
@@ -823,11 +773,11 @@ describe("changeEmailReducer の世代", () => {
 });
 
 describe("changeEmailReducer の戻る", () => {
-  it("コード確認から戻ると、入力の段階になり、確認できたコードとエラーが消える", () => {
+  it("コード確認から戻ると、入力の段階になり、確認できた欄とエラーが消える", () => {
     // Given
     const half = flowWith({
       ...onCodeStep,
-      confirmedCodes: { currentCode: "111111", newCode: null },
+      confirmed: { currentCode: true, newCode: false },
       error: "code_expired",
     });
 
@@ -838,7 +788,7 @@ describe("changeEmailReducer の戻る", () => {
     expect(next).toMatchObject({
       step: "email",
       newEmail: null,
-      confirmedCodes: noCodes,
+      confirmed: noneConfirmed,
       error: null,
       fieldErrors: {},
     });
@@ -884,43 +834,5 @@ describe("changeEmailReducer の再送の待ちとチェック", () => {
 
     // Then
     expect(next.captchaToken).toBe("fresh");
-  });
-});
-
-describe("changeEmailReducer の現在のメールアドレスの読み取り", () => {
-  it("読み取りの値は、現在のメールアドレスが無いときだけ反映する", () => {
-    // Given
-
-    // When
-    const first = changeEmailReducer(initialChangeEmailFlow, {
-      type: "currentEmailLoaded",
-      email: currentEmail,
-    });
-    const second = changeEmailReducer(first, {
-      type: "currentEmailLoaded",
-      email: "stale@example.com",
-    });
-
-    // Then
-    expect(first.currentEmail).toBe(currentEmail);
-    expect(second).toBe(first);
-  });
-
-  it("要求の応答の現在のメールアドレスを、古い読み取りで上書きしない", () => {
-    // Given
-    const accepted = changeEmailReducer(flowWith({ pending: "request" }), {
-      type: "requested",
-      currentEmail,
-      newEmail,
-    });
-
-    // When
-    const next = changeEmailReducer(accepted, {
-      type: "currentEmailLoaded",
-      email: "stale@example.com",
-    });
-
-    // Then
-    expect(next.currentEmail).toBe(currentEmail);
   });
 });

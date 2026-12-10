@@ -2,11 +2,8 @@ import type {
   DatabaseGateway,
   DbResponse,
 } from "@/lib/supabase/contract/database";
-import type {
-  OpResult,
-  RoundTransport,
-  SendOutcome,
-} from "../application/operation-sending";
+import type { RoundTransport, SendOutcome } from "../application/op-sender";
+import type { RecordSendResult } from "../domain/round-record";
 import {
   type DistanceChanges,
   isShotOperation,
@@ -16,17 +13,14 @@ import {
 } from "../domain/sync-events";
 import type { Json, RoundsDbSchema } from "./rounds-db-schema";
 
-const INVALID_RESPONSE: SendOutcome = {
-  ok: false,
-  failure: { cause: "exception" },
-};
+const INVALID_RESPONSE: SendOutcome = { ok: false, failure: {} };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 // RPCの結果(jsonb)を、操作ごとの判定結果へ写す。形が不正ならundefined。
-function parseResult(data: unknown): OpResult | undefined {
+function parseResult(data: unknown): RecordSendResult | undefined {
   if (!isRecord(data) || typeof data.applied !== "boolean") return undefined;
   const { applied_fields, rejected_fields } = data;
   const appliedFields =
@@ -49,7 +43,7 @@ function single(data: unknown): SendOutcome {
 
 function many(data: unknown, count: number): SendOutcome {
   if (!Array.isArray(data) || data.length !== count) return INVALID_RESPONSE;
-  const results: OpResult[] = [];
+  const results: RecordSendResult[] = [];
   for (const item of data) {
     const result = parseResult(item);
     if (!result) return INVALID_RESPONSE;
@@ -63,7 +57,7 @@ function outcomeOf(
   parse: (data: unknown) => SendOutcome = single,
 ): SendOutcome {
   const { data, error } = response;
-  if (error) return { ok: false, failure: { cause: "rpc", code: error.code } };
+  if (error) return { ok: false, failure: { code: error.code } };
   return parse(data);
 }
 
@@ -215,7 +209,7 @@ function recordedShotToJson(
   };
 }
 
-// 矢の記録と取り消しの束は、列の順で1本のRPCへ詰める。planFlightsは、記録と取り消しを同じ要求に混ぜない。
+// 矢の記録と取り消しの束は、列の順で1本のRPCへ詰める。束は同じ距離・同じ種類の操作だけをまとめる(`nextBatch`)。
 async function sendShots(
   database: DatabaseGateway<RoundsDbSchema>,
   operations: ShotOperation[],
@@ -258,7 +252,7 @@ export function createRoundOpTransport(
           ),
         );
       }
-      // 矢の束以外は、計画が1件ずつの要求にする。
+      // 矢の束以外は、`nextBatch`が1件ずつの要求にする。
       return sendSingle(database, first.operation);
     },
   };

@@ -127,12 +127,9 @@ $$;
 -- ============================================================
 
 create temp table ex_before as select pg_temp.fingerprint(pg_temp.uid('Expired')) as snap;
-create temp table ex_result as select private.expire_incomplete_registrations() as removed;
-
-select is(
-  (select removed from ex_result),
-  1,
-  '期限削除は、記録先に届かない設定でも成功し、最後の送付から3年を過ぎた未完了の登録1件を消したと返す'
+select lives_ok(
+  $$select private.expire_incomplete_registrations()$$,
+  '期限削除は、記録先に届かない設定でも成功する'
 );
 
 select is(

@@ -42,26 +42,20 @@ const row = (name: string) =>
   screen
     .getAllByRole("listitem")
     .find((item) => item.textContent?.includes(name)) as HTMLElement;
-const roleTrigger = (name: string, role: string) =>
-  screen.getByRole("button", { name: t("memberRoleLabel", { name, role }) });
+// 行の権限の選択欄。今の権限を表示していることも確かめる。
+const roleTrigger = (name: string, role: string) => {
+  const trigger = within(row(name)).getByRole("combobox", {
+    name: t("memberRoleLabel"),
+  });
+  expect(trigger).toHaveTextContent(role);
+  return trigger;
+};
 const menuTrigger = (name: string) =>
-  screen.getByRole("button", { name: t("memberMenuLabel", { name }) });
+  within(row(name)).getByRole("button", { name: t("memberMenuLabel") });
 
 describe("TeamMemberList", () => {
   describe("権限の表示", () => {
-    it("全ての行に権限の文字を出す", () => {
-      // Given
-
-      // When
-      setup();
-
-      // Then
-      expect(row("佐藤")).toHaveTextContent(t("memberRole.admin"));
-      expect(row("鈴木")).toHaveTextContent(t("memberRole.member"));
-      expect(row("高橋")).toHaveTextContent(t("memberRole.admin"));
-    });
-
-    it("管理者が見ると、権限は全ての行(自分を含む)で押せるトリガーで、下向きの印は読み上げに出さない", () => {
+    it("管理者が見ると、権限は全ての行(自分を含む)で、今の権限を表示する押せる選択欄である", () => {
       // Given
 
       // When
@@ -73,12 +67,7 @@ describe("TeamMemberList", () => {
         ["鈴木", t("memberRole.member")],
         ["高橋", t("memberRole.admin")],
       ]) {
-        const trigger = roleTrigger(name, role);
-        expect(trigger).toBeEnabled();
-        expect(trigger.querySelector("svg")).toHaveAttribute(
-          "aria-hidden",
-          "true",
-        );
+        expect(roleTrigger(name, role)).toBeEnabled();
       }
     });
 
@@ -90,27 +79,9 @@ describe("TeamMemberList", () => {
 
       // Then
       expect(screen.queryByRole("button")).toBeNull();
+      expect(screen.queryByRole("combobox")).toBeNull();
       expect(document.querySelector("[aria-hidden='true']")).toBeNull();
       expect(row("鈴木")).toHaveTextContent(t("memberRole.member"));
-    });
-
-    it("トリガーを押すと、管理者とメンバーの2つの項目が出て、今の権限の項目だけに選ばれている印がある", async () => {
-      // Given
-      const { user } = setup();
-
-      // When
-      await user.click(roleTrigger("鈴木", t("memberRole.member")));
-
-      // Then
-      const items = await screen.findAllByRole("menuitem");
-      expect(items.map((item) => item.textContent)).toEqual([
-        t("memberRole.admin"),
-        t("memberRole.member"),
-      ]);
-      expect(items.map((item) => item.querySelector("svg") !== null)).toEqual([
-        false,
-        true,
-      ]);
     });
   });
 
@@ -122,7 +93,7 @@ describe("TeamMemberList", () => {
 
       // When
       await user.click(
-        await screen.findByRole("menuitem", { name: t("memberRole.admin") }),
+        await screen.findByRole("option", { name: t("memberRole.admin") }),
       );
 
       // Then
@@ -136,7 +107,7 @@ describe("TeamMemberList", () => {
 
       // When
       await user.click(
-        await screen.findByRole("menuitem", { name: t("memberRole.member") }),
+        await screen.findByRole("option", { name: t("memberRole.member") }),
       );
 
       // Then
@@ -151,7 +122,7 @@ describe("TeamMemberList", () => {
 
       // When
       await user.click(
-        await screen.findByRole("menuitem", { name: t("memberRole.member") }),
+        await screen.findByRole("option", { name: t("memberRole.member") }),
       );
 
       // Then
@@ -166,7 +137,7 @@ describe("TeamMemberList", () => {
 
       // When
       await user.click(
-        await screen.findByRole("menuitem", { name: t("memberRole.member") }),
+        await screen.findByRole("option", { name: t("memberRole.member") }),
       );
 
       // Then
@@ -199,13 +170,14 @@ describe("TeamMemberList", () => {
       // Then
       expect(
         within(row("佐藤")).queryByRole("button", {
-          name: t("memberMenuLabel", { name: "佐藤" }),
+          name: t("memberMenuLabel"),
         }),
       ).toBeNull();
-      expect(
-        row("佐藤").querySelector("span[aria-hidden='true']"),
-      ).not.toBeNull();
-      expect(row("鈴木").querySelector("span[aria-hidden='true']")).toBeNull();
+      // 行の右端(権限の右)の要素。
+      const end = (name: string) =>
+        row(name).lastElementChild?.lastElementChild;
+      expect(end("佐藤")).toHaveAttribute("aria-hidden", "true");
+      expect(end("鈴木")).toBe(menuTrigger("鈴木"));
     });
 
     it("「チームから除外」を選ぶと、その利用者を渡す", async () => {
@@ -224,15 +196,18 @@ describe("TeamMemberList", () => {
   });
 
   describe("処理中", () => {
-    it("処理中は、全ての権限のトリガーとメニューのトリガーが開けない", () => {
+    it("処理中は、全ての権限の選択欄とメニューのトリガーが開けない", () => {
       // Given
 
       // When
       setup({ busy: true });
 
       // Then
-      for (const button of screen.getAllByRole("button")) {
-        expect(button).toBeDisabled();
+      for (const control of [
+        ...screen.getAllByRole("combobox"),
+        ...screen.getAllByRole("button"),
+      ]) {
+        expect(control).toBeDisabled();
       }
     });
   });
@@ -253,9 +228,7 @@ describe("TeamMemberList", () => {
         const heading = screen.getByRole("heading", { name: t("members") });
         const count = t("memberCount", { count: "3" });
         expect(heading.parentElement).toHaveTextContent(count);
-        expect(heading.parentElement).not.toBe(
-          screen.getByRole("region", { name: t("members") }),
-        );
+        expect(heading.parentElement).not.toBe(heading.closest("section"));
       },
     );
   });

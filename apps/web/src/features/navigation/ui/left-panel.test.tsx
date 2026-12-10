@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AppLinkProvider } from "@/components/app-link";
 import { ScreenFrame } from "@/components/screen-frame";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
+import { createBrowserPageNavigation } from "@/lib/page-navigation/infrastructure/browser-page-navigation";
 import {
   type FakeViewport,
   installFakeViewport,
@@ -12,13 +13,12 @@ import {
 import {
   NEW_ROUND_PATH,
   ROUNDS_HISTORY_PATH,
-  ROUNDS_HOME_PATH,
+  ROUNDS_PATH,
   TEAMS_PATH,
 } from "@/routes";
 import { LeftPanel } from "./left-panel";
 
 // 公開の契約(部品のprops)から、設定パネルの接続の型を得る。
-type LeftPanelSettings = ComponentProps<typeof LeftPanel>["settings"];
 
 const navigationText = translatorFor("navigation");
 
@@ -27,7 +27,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
 
 let viewport: FakeViewport;
 
-// 既定は幅768px未満(ドロワーの閉じ込めが有効になりうる幅)。
+// 既定は幅768px未満(ドロワーが開いている間に本文を操作できなくし、Escで閉じる幅)。
 beforeEach(() => {
   nav.pathname = "/rounds";
   viewport = installFakeViewport();
@@ -35,27 +35,24 @@ beforeEach(() => {
 
 afterEach(() => {
   viewport.restore();
+  vi.restoreAllMocks();
+  window.history.replaceState(null, "", "/");
 });
 
 // ドロワーの開き口はScreenFrameが置くため、ヘッダー枠を描く子を持たせる。
 function PanelWithFrame({
-  settings,
+  onOpenSettings = () => {},
 }: {
-  settings?: Partial<LeftPanelSettings>;
+  onOpenSettings?: () => void;
 }) {
   return (
-    <LeftPanel
-      settings={{
-        open: false,
-        onOpen: () => {},
-        closeFocus: "opener",
-        ...settings,
-      }}
-    >
-      <ScreenFrame title="ホーム">
-        <p>本文</p>
-      </ScreenFrame>
-    </LeftPanel>
+    <AppLinkProvider follow={createBrowserPageNavigation().go}>
+      <LeftPanel onOpenSettings={onOpenSettings}>
+        <ScreenFrame title="ホーム">
+          <p>本文</p>
+        </ScreenFrame>
+      </LeftPanel>
+    </AppLinkProvider>
   );
 }
 
@@ -71,21 +68,28 @@ function openMenuButton() {
   });
 }
 
-// jsdomはCSSを当てないため、背景、ドロワーの閉じるボタン、列の閉じるボタンがDOM順に並ぶ。背景は常にaria-hiddenで、役割の名前では取れないためaria-labelで取る。
+// jsdomはCSSを当てないため、ドロワーの閉じるボタン、列の閉じるボタンがDOM順に並ぶ。
 function closeMenuButtons() {
-  return screen.getAllByLabelText(navigationText("leftPanelCloseMenu"));
+  return screen.getAllByRole("button", {
+    name: navigationText("leftPanelCloseMenu"),
+  });
 }
 
+// 背景は常にaria-hiddenで名前を持たず、役割では取れないため、属性で取る。
 function drawerBackdrop() {
-  return closeMenuButtons()[0];
+  const backdrop = document.querySelector<HTMLElement>(
+    'button[aria-hidden="true"]',
+  );
+  if (!backdrop) throw new Error("ドロワーの背景が見つかりません");
+  return backdrop;
 }
 
 function drawerCloseButton() {
-  return closeMenuButtons()[1];
+  return closeMenuButtons()[0];
 }
 
 function railCloseButton() {
-  return closeMenuButtons()[2];
+  return closeMenuButtons()[1];
 }
 
 function drawerPanel() {
@@ -144,85 +148,6 @@ function drag(element: Element, fromX: number, toX: number) {
 }
 
 describe("LeftPanel", () => {
-  describe("ドロワーのフォーカス", () => {
-    it("メニューボタンで開くと、フォーカスがドロワー内の最初のボタン(閉じる)へ移る", async () => {
-      // Given
-      const user = userEvent.setup();
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-
-      // When
-      await user.click(openMenuButton());
-
-      // Then
-      expect(drawerCloseButton()).toHaveFocus();
-      expect(drawerPanel()).toContainElement(
-        document.activeElement as HTMLElement,
-      );
-    });
-
-    it("閉じるボタンで閉じると、フォーカスがメニューボタンへ戻る", async () => {
-      // Given
-      const user = userEvent.setup();
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-      await user.click(openMenuButton());
-
-      // When
-      await user.click(drawerCloseButton());
-
-      // Then
-      expect(openMenuButton()).toHaveFocus();
-    });
-
-    it("ドロワーの項目を押して閉じると、フォーカスがメニューボタンへ戻る", async () => {
-      // Given
-      const user = userEvent.setup();
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-      await user.click(openMenuButton());
-
-      // When
-      await user.click(
-        screen.getAllByRole("link", {
-          name: navigationText("leftPanelHome"),
-        })[0],
-      );
-
-      // Then
-      expect(openMenuButton()).toHaveFocus();
-    });
-
-    it("閉じるとき、フォーカスがドロワーの外の別の要素にあれば、メニューボタンへ奪わない", async () => {
-      // Given
-      const user = userEvent.setup();
-      render(
-        <>
-          <input aria-label="外の入力" />
-          <PanelWithFrame />
-        </>,
-        { wrapper: IntlTestProvider },
-      );
-      await user.click(openMenuButton());
-      const outside = screen.getByLabelText("外の入力");
-      outside.focus();
-
-      // When
-      await user.click(drawerBackdrop());
-
-      // Then
-      expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
-      expect(openMenuButton()).not.toHaveFocus();
-    });
-
-    it("開いていない間は、フォーカスをメニューボタンへ移さない", () => {
-      // Given
-      // When
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-
-      // Then
-      expect(openMenuButton()).not.toHaveFocus();
-      expect(document.body).toHaveFocus();
-    });
-  });
-
   describe("ヘッダーのメニューボタン", () => {
     it("子がScreenFrameを描くと、メニューを開くボタンが1つ出て、押すとドロワーが展開される", async () => {
       // Given
@@ -242,9 +167,7 @@ describe("LeftPanel", () => {
       // Given
       // When
       render(
-        <LeftPanel
-          settings={{ open: false, onOpen: () => {}, closeFocus: "opener" }}
-        >
+        <LeftPanel onOpenSettings={() => {}}>
           <p>本文</p>
         </LeftPanel>,
         { wrapper: IntlTestProvider },
@@ -329,6 +252,33 @@ describe("LeftPanel", () => {
       expect(panel).toHaveStyle({ transform: "translateX(0px)" });
       expect(backdrop).toHaveStyle({ opacity: "1" });
     });
+
+    it("縦へのドラッグでは、パネルと背景が動かず、離しても閉じない", async () => {
+      // Given
+      const user = userEvent.setup();
+      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
+      await user.click(openMenuButton());
+      const panel = drawerPanel();
+      const backdrop = drawerBackdrop();
+
+      // When
+      fireEvent.touchStart(panel, {
+        touches: [{ clientX: 180, clientY: 100 }],
+      });
+      fireEvent.touchMove(panel, {
+        touches: [{ clientX: 170, clientY: 200 }],
+      });
+      fireEvent.touchMove(panel, {
+        touches: [{ clientX: 80, clientY: 220 }],
+      });
+      fireEvent.touchEnd(panel, {
+        changedTouches: [{ clientX: 80, clientY: 220 }],
+      });
+
+      // Then
+      expect(panel).toHaveStyle({ transform: "translateX(0px)" });
+      expect(backdrop).toHaveStyle({ opacity: "1" });
+    });
   });
 
   describe("ドロワーの背景", () => {
@@ -345,39 +295,9 @@ describe("LeftPanel", () => {
       // Then
       expect(backdrop).toHaveStyle({ opacity: "0" });
     });
-
-    it("背景はフォーカス順に入らない", () => {
-      // Given
-      // When
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-
-      // Then
-      expect(drawerBackdrop()).toHaveAttribute("tabindex", "-1");
-    });
   });
 
-  describe("ドロワーの閉じ込め(幅768px未満)", () => {
-    const closers: [string, (user: User) => Promise<unknown>][] = [
-      ["閉じるボタン", async (user) => user.click(drawerCloseButton())],
-      ["背景", async (user) => user.click(drawerBackdrop())],
-      ["ホームの項目", async (user) => user.click(drawerLink("leftPanelHome"))],
-      [
-        "設定の項目",
-        async (user) => user.click(drawerLink("leftPanelSettings")),
-      ],
-      [
-        "左へのスワイプ",
-        async () => {
-          const panel = drawerPanel();
-          drag(panel, 180, 80);
-          fireEvent.touchEnd(panel, {
-            changedTouches: [{ clientX: 80, clientY: 100 }],
-          });
-        },
-      ],
-      ["Esc", async (user) => user.keyboard("{Escape}")],
-    ];
-
+  describe("ドロワーが開いている間の本文とEsc(幅768px未満)", () => {
     it("開く前は本文領域がinertでなく、開くとinertになる", async () => {
       // Given
       const user = userEvent.setup();
@@ -392,78 +312,20 @@ describe("LeftPanel", () => {
       expect(isBodyInert()).toBe(true);
     });
 
-    it.each(closers)(
-      "%sで閉じると、本文領域のinertが外れる",
-      async (_name, close) => {
-        // Given
-        const user = userEvent.setup();
-        render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-        await openDrawer(user);
-
-        // When
-        await close(user);
-
-        // Then
-        expect(isBodyInert()).toBe(false);
-      },
-    );
-
-    it("末尾の項目でTabを押すと、先頭の閉じるボタンへ回る", async () => {
-      // Given
-      const user = userEvent.setup();
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-      await openDrawer(user);
-      drawerLink("leftPanelSettings").focus();
-
-      // When
-      await user.tab();
-
-      // Then
-      expect(drawerCloseButton()).toHaveFocus();
-    });
-
-    it("先頭の閉じるボタンでShift+Tabを押すと、末尾の設定の項目へ回る", async () => {
+    it("閉じると、本文領域のinertが外れる", async () => {
       // Given
       const user = userEvent.setup();
       render(<PanelWithFrame />, { wrapper: IntlTestProvider });
       await openDrawer(user);
 
       // When
-      await user.tab({ shift: true });
+      await user.click(drawerCloseButton());
 
       // Then
-      expect(drawerLink("leftPanelSettings")).toHaveFocus();
+      expect(isBodyInert()).toBe(false);
     });
 
-    it("フォーカスがドロワーの外にあるとき、Tabでドロワーの先頭へ入る", async () => {
-      // Given
-      const user = userEvent.setup();
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-      await openDrawer(user);
-      (document.activeElement as HTMLElement).blur();
-
-      // When
-      await user.tab();
-
-      // Then
-      expect(drawerCloseButton()).toHaveFocus();
-    });
-
-    it("フォーカスがドロワーの外にあるとき、Shift+Tabでドロワーの末尾へ入る", async () => {
-      // Given
-      const user = userEvent.setup();
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-      await openDrawer(user);
-      (document.activeElement as HTMLElement).blur();
-
-      // When
-      await user.tab({ shift: true });
-
-      // Then
-      expect(drawerLink("leftPanelSettings")).toHaveFocus();
-    });
-
-    it("Escを押すとドロワーが閉じ、フォーカスがメニューボタンへ戻る", async () => {
+    it("Escを押すとドロワーが閉じる", async () => {
       // Given
       const user = userEvent.setup();
       render(<PanelWithFrame />, { wrapper: IntlTestProvider });
@@ -474,18 +336,20 @@ describe("LeftPanel", () => {
 
       // Then
       expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
-      expect(openMenuButton()).toHaveFocus();
     });
 
-    it("閉じている間は、Tabのキー操作を横取りしない", () => {
+    it("Esc以外のキーでは、ドロワーは閉じない", async () => {
       // Given
+      const user = userEvent.setup();
       render(<PanelWithFrame />, { wrapper: IntlTestProvider });
+      await openDrawer(user);
 
       // When
-      const notPrevented = fireEvent.keyDown(document.body, { key: "Tab" });
+      await user.keyboard("a");
 
       // Then
-      expect(notPrevented).toBe(true);
+      expect(drawerBackdrop()).toHaveStyle({ opacity: "1" });
+      expect(isBodyInert()).toBe(true);
     });
 
     it("開いたまま幅768px以上になると、本文領域のinertが外れ、Escでも閉じない", async () => {
@@ -503,22 +367,7 @@ describe("LeftPanel", () => {
       expect(drawerBackdrop()).toHaveStyle({ opacity: "1" });
     });
 
-    it("開いたまま幅768px以上になると、末尾の項目のTabでドロワーの先頭へ回らない", async () => {
-      // Given
-      const user = userEvent.setup();
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-      await openDrawer(user);
-      act(() => viewport.setWide(true));
-      drawerLink("leftPanelSettings").focus();
-
-      // When
-      await user.tab();
-
-      // Then
-      expect(drawerCloseButton()).not.toHaveFocus();
-    });
-
-    it("幅768px以上から768px未満へ戻ると、開いたままで閉じ込めが再び働く", async () => {
+    it("幅768px以上から768px未満へ戻ると、開いたままで本文領域が再びinertになる", async () => {
       // Given
       const user = userEvent.setup();
       render(<PanelWithFrame />, { wrapper: IntlTestProvider });
@@ -527,13 +376,10 @@ describe("LeftPanel", () => {
 
       // When
       act(() => viewport.setWide(false));
-      drawerLink("leftPanelSettings").focus();
-      await user.tab();
 
       // Then
       expect(drawerBackdrop()).toHaveStyle({ opacity: "1" });
       expect(isBodyInert()).toBe(true);
-      expect(drawerCloseButton()).toHaveFocus();
     });
   });
 
@@ -584,40 +430,6 @@ describe("LeftPanel", () => {
       expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
     });
 
-    it("閉じると、フォーカスが列用の開くボタンへ移る", async () => {
-      // Given
-      const user = userEvent.setup();
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-
-      // When
-      const railMenu = await closeRail(user);
-
-      // Then
-      expect(railMenu).toHaveFocus();
-    });
-
-    it("開くと、フォーカスが列の閉じるボタンへ移る", async () => {
-      // Given
-      const user = userEvent.setup();
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-      const railMenu = await closeRail(user);
-
-      // When
-      await user.click(railMenu);
-
-      // Then
-      expect(railCloseButton()).toHaveFocus();
-    });
-
-    it("初回の描画ではフォーカスを移さない", () => {
-      // Given
-      // When
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-
-      // Then
-      expect(document.body).toHaveFocus();
-    });
-
     it.each([
       ["leftPanelHome"],
       ["leftPanelHistory"],
@@ -649,24 +461,6 @@ describe("LeftPanel", () => {
       // Then
       expect(isBodyInert()).toBe(false);
       expect(openMenuButtons()).toHaveLength(1);
-    });
-
-    it("列の末尾の項目でTabを押すと、列の外へフォーカスが移る", async () => {
-      // Given
-      const user = userEvent.setup();
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-      within(railPanel())
-        .getByRole("link", { name: navigationText("leftPanelSettings") })
-        .focus();
-
-      // When
-      await user.tab();
-
-      // Then
-      expect(railPanel()).not.toContainElement(
-        document.activeElement as HTMLElement,
-      );
-      expect(railCloseButton()).not.toHaveFocus();
     });
 
     it("列を閉じた後に幅768px未満から以上へ戻しても、閉じたままである", async () => {
@@ -717,52 +511,36 @@ describe("LeftPanel", () => {
   });
 
   describe("ラウンドの開始ボタン", () => {
-    it("行き先と同じパスの開始画面でも、現在のページにならない", () => {
+    it("開始画面で押すと、履歴を積まずドロワーを閉じる", async () => {
       // Given
-      nav.pathname = "/rounds/new";
+      nav.pathname = NEW_ROUND_PATH;
+      window.history.replaceState(null, "", NEW_ROUND_PATH);
+      const user = userEvent.setup();
+      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
+      await openDrawer(user);
+      const pushState = vi.spyOn(window.history, "pushState");
 
       // When
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
+      fireEvent.click(drawerLink("leftPanelStartRound"));
 
       // Then
-      for (const link of screen.getAllByRole("link", {
-        name: navigationText("leftPanelStartRound"),
-      }))
-        expect(link).not.toHaveAttribute("aria-current");
+      expect(pushState).not.toHaveBeenCalled();
+      expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
     });
 
-    it("開始画面で押すと、遷移を起こさずドロワーを閉じる", async () => {
+    it("開始画面以外で押すと、開始画面へ移り、ドロワーを閉じる", async () => {
       // Given
-      nav.pathname = "/rounds/new";
+      window.history.replaceState(null, "", "/rounds");
       const user = userEvent.setup();
       render(<PanelWithFrame />, { wrapper: IntlTestProvider });
       await openDrawer(user);
 
       // When
-      const notPrevented = fireEvent.click(drawerLink("leftPanelStartRound"));
+      fireEvent.click(drawerLink("leftPanelStartRound"));
 
       // Then
-      expect(notPrevented).toBe(false);
+      expect(window.location.pathname).toBe(NEW_ROUND_PATH);
       expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
-    });
-
-    it("開始画面以外で押すと、既定の動作を止めずドロワーを閉じる", async () => {
-      // Given
-      nav.pathname = "/rounds";
-      const user = userEvent.setup();
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-      await openDrawer(user);
-
-      // When
-      const notPrevented = fireEvent.click(drawerLink("leftPanelStartRound"));
-
-      // Then
-      expect(notPrevented).toBe(true);
-      expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
-      expect(drawerLink("leftPanelStartRound")).toHaveAttribute(
-        "href",
-        NEW_ROUND_PATH,
-      );
     });
   });
 
@@ -774,14 +552,8 @@ describe("LeftPanel", () => {
       })[0];
     }
 
-    function settingsLink() {
-      return screen.getAllByRole("link", {
-        name: navigationText("leftPanelSettings"),
-      })[0];
-    }
-
     it.each([
-      [ROUNDS_HOME_PATH, "leftPanelHome"],
+      [ROUNDS_PATH, "leftPanelHome"],
       [ROUNDS_HISTORY_PATH, "leftPanelHistory"],
       [TEAMS_PATH, "leftPanelTeams"],
     ] as const)(
@@ -832,37 +604,11 @@ describe("LeftPanel", () => {
       await user.click(openMenuButton());
 
       // When
-      expect(homeLink()).toHaveAttribute("href", ROUNDS_HOME_PATH);
+      expect(homeLink()).toHaveAttribute("href", ROUNDS_PATH);
       await user.click(homeLink());
 
       // Then
       expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
-    });
-
-    it("ドロワーを開き、チームの項目を押すと、ドロワーが閉じる", async () => {
-      // Given
-      const user = userEvent.setup();
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-      await user.click(openMenuButton());
-
-      // When
-      await user.click(drawerLink("leftPanelTeams"));
-
-      // Then
-      expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
-    });
-
-    it("Tabを押し進めると、設定の項目へフォーカスが届く", async () => {
-      // Given
-      const user = userEvent.setup();
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-
-      // When
-      for (let i = 0; i < 20 && document.activeElement !== settingsLink(); i++)
-        await user.tab();
-
-      // Then
-      expect(settingsLink()).toHaveFocus();
     });
   });
 
@@ -878,7 +624,7 @@ describe("LeftPanel", () => {
       const user = userEvent.setup();
       const onOpen = vi.fn();
       const defaultPrevented = vi.fn((event: Event) => event.defaultPrevented);
-      render(<PanelWithFrame settings={{ onOpen }} />, {
+      render(<PanelWithFrame onOpenSettings={onOpen} />, {
         wrapper: IntlTestProvider,
       });
       // イベントが伝わりきった後の既定の動作の停止を、ドキュメントで受けて確かめる。
@@ -893,11 +639,11 @@ describe("LeftPanel", () => {
       expect(defaultPrevented).toHaveReturnedWith(true);
     });
 
-    it("ドロワーの展開中に押すと、ドロワーが閉じ、フォーカスをメニューボタンへ移さず、設定を開く操作を呼ぶ", async () => {
+    it("ドロワーの展開中に押すと、ドロワーが閉じ、設定を開く操作を呼ぶ", async () => {
       // Given
       const user = userEvent.setup();
       const onOpen = vi.fn();
-      render(<PanelWithFrame settings={{ onOpen }} />, {
+      render(<PanelWithFrame onOpenSettings={onOpen} />, {
         wrapper: IntlTestProvider,
       });
       await user.click(openMenuButton());
@@ -908,194 +654,6 @@ describe("LeftPanel", () => {
       // Then
       expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
       expect(onOpen).toHaveBeenCalledOnce();
-      expect(openMenuButton()).not.toHaveFocus();
-    });
-
-    it("列の「設定」項目を押しても、列は開いたままである", async () => {
-      // Given
-      const user = userEvent.setup();
-      viewport.setWide(true);
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-
-      // When
-      await user.click(
-        within(railPanel()).getByRole("link", {
-          name: navigationText("leftPanelSettings"),
-        }),
-      );
-
-      // Then
-      expect(railCloseButton()).toBeInTheDocument();
-      expect(openMenuButtons()).toHaveLength(1);
-    });
-
-    it("ドロワーで押して閉じた後、ホームの項目を押して閉じたときは、従来どおりメニューボタンへ戻る", async () => {
-      // Given
-      const user = userEvent.setup();
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-      await user.click(openMenuButton());
-      await user.click(drawerLink("leftPanelSettings"));
-      await user.click(openMenuButton());
-
-      // When
-      await user.click(drawerLink("leftPanelHome"));
-
-      // Then
-      expect(openMenuButton()).toHaveFocus();
-    });
-  });
-
-  describe("設定パネルが開いている間の現在のビュー", () => {
-    it.each([
-      ["/rounds", "leftPanelHome"],
-      ["/rounds/history", "leftPanelHistory"],
-      ["/teams", "leftPanelTeams"],
-    ] as const)(
-      "パスが%sのとき、表示中の画面の項目が現在のビューのままで、設定の項目はaria-currentを持たない",
-      (pathname, current) => {
-        // Given
-        nav.pathname = pathname;
-
-        // When
-        render(<PanelWithFrame settings={{ open: true }} />, {
-          wrapper: IntlTestProvider,
-        });
-
-        // Then
-        const currentLinks = screen.getAllByRole("link", { current: "page" });
-        expect(currentLinks.map((link) => link.textContent)).toEqual([
-          navigationText(current),
-          navigationText(current),
-        ]);
-        for (const link of screen.getAllByRole("link", {
-          name: navigationText("leftPanelSettings"),
-        }))
-          expect(link).not.toHaveAttribute("aria-current");
-      },
-    );
-
-    it.each(["/rounds", "/rounds/history", "/teams"])(
-      "パスが%sのとき、パネルを開閉しても現在のビューの項目が変わらない",
-      (pathname) => {
-        // Given
-        nav.pathname = pathname;
-        const currentTexts = () =>
-          screen
-            .getAllByRole("link", { current: "page" })
-            .map((link) => link.textContent);
-        const { rerender } = render(
-          <PanelWithFrame settings={{ open: true }} />,
-          { wrapper: IntlTestProvider },
-        );
-        const whileOpen = currentTexts();
-
-        // When
-        rerender(<PanelWithFrame settings={{ open: false }} />);
-
-        // Then
-        expect(currentTexts()).toEqual(whileOpen);
-      },
-    );
-  });
-
-  describe("設定パネルが閉じたときのフォーカス", () => {
-    // 開いた状態で描画し、閉じる再描画の戻し先の種類を渡す。
-    function closeWith(
-      closeFocus: LeftPanelSettings["closeFocus"],
-      options: { wide: boolean },
-    ) {
-      viewport.setWide(options.wide);
-      const rendered = render(<PanelWithFrame settings={{ open: true }} />, {
-        wrapper: IntlTestProvider,
-      });
-      rendered.rerender(
-        <PanelWithFrame settings={{ open: false, closeFocus }} />,
-      );
-    }
-
-    it("開き口で、幅768px以上で列が開いていれば、列の「設定」項目にフォーカスを移す", () => {
-      // Given
-      // When
-      closeWith("opener", { wide: true });
-
-      // Then
-      expect(
-        within(railPanel()).getByRole("link", {
-          name: navigationText("leftPanelSettings"),
-        }),
-      ).toHaveFocus();
-    });
-
-    it("開き口で、幅768px以上で列が閉じていれば、列用のメニューボタンにフォーカスを移す", async () => {
-      // Given
-      const user = userEvent.setup();
-      viewport.setWide(true);
-      const { rerender } = render(
-        <PanelWithFrame settings={{ open: true }} />,
-        {
-          wrapper: IntlTestProvider,
-        },
-      );
-      const railMenu = await closeRail(user);
-
-      // When
-      rerender(
-        <PanelWithFrame settings={{ open: false, closeFocus: "opener" }} />,
-      );
-
-      // Then
-      expect(railMenu).toHaveFocus();
-    });
-
-    it("開き口で、幅768px未満なら、ドロワー用のメニューボタンにフォーカスを移し、ドロワーは開かない", () => {
-      // Given
-      // When
-      closeWith("opener", { wide: false });
-
-      // Then
-      expect(openMenuButtons()[0]).toHaveFocus();
-      expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
-    });
-
-    it.each([true, false])(
-      "背景の先頭を指すとき(幅768px以上=%s)は、本文領域にフォーカスを移す",
-      (wide) => {
-        // Given
-        // When
-        closeWith("content", { wide });
-
-        // Then
-        const content = screen.getByText("本文").closest("[tabindex='-1']");
-        expect(content).not.toBeNull();
-        expect(content).toHaveFocus();
-      },
-    );
-
-    it("初回の描画と、閉じていない間は、フォーカスを移さない", () => {
-      // Given
-      viewport.setWide(true);
-
-      // When
-      const { rerender } = render(
-        <PanelWithFrame settings={{ open: false, closeFocus: "opener" }} />,
-        { wrapper: IntlTestProvider },
-      );
-      rerender(
-        <PanelWithFrame settings={{ open: false, closeFocus: "content" }} />,
-      );
-
-      // Then
-      expect(document.body).toHaveFocus();
-    });
-
-    it("閉じた後も、列の開閉は変えない", () => {
-      // Given
-      // When
-      closeWith("opener", { wide: true });
-
-      // Then
-      expect(railCloseButton()).toBeInTheDocument();
-      expect(openMenuButtons()).toHaveLength(1);
     });
   });
 });

@@ -1,18 +1,18 @@
 import type { RoundConfig } from "./round-config";
-import type { DistanceRow, RoundTables, ShotRow } from "./round-tables";
+import type { DistanceRow, RoundTables } from "./round-tables";
 import {
   type ScoringTargetFace,
   shotFitsDistance,
   shotsFitDistance,
 } from "./scorecard-scoring";
-import type { Distance } from "./scorecard-types";
+import type { Distance, Shot } from "./scorecard-types";
 import { shotAt } from "./shot-cell";
 import type { DistanceChanges, SyncOperation } from "./sync-events";
 
 type Op<T extends SyncOperation["type"]> = Extract<SyncOperation, { type: T }>;
 
 // 操作と、サーバーが確定した効いた項目。
-// confirmedFieldsは、未確定ならundefined、確定済みで全項目が効いたならnull、一部だけ効いたなら効いた項目(RPCのキー名)。
+// confirmedFieldsは、未確定ならundefined。確定済みなら、項目に分ける更新(update_round・update_distance)はサーバーが効かせた項目(RPCのキー名)、それ以外の操作はnull。
 export type AppliedOperation = {
   operation: SyncOperation;
   confirmedFields: string[] | null | undefined;
@@ -26,12 +26,7 @@ function appliedFields(
   confirmedFields: Confirmed,
   keys: string[],
 ): Set<string> {
-  if (confirmedFields === null) return new Set(keys);
   return new Set(keys.filter((key) => confirmedFields?.includes(key)));
-}
-
-function liveShots(tables: RoundTables): ShotRow[] {
-  return tables.shots.filter((s) => !s.disabled);
 }
 
 function replaceDistance(tables: RoundTables, next: DistanceRow): RoundTables {
@@ -125,7 +120,7 @@ function hasShotInvalidUnder(
     arrows_per_end: config.arrowsPerEnd,
     target_face_id: config.targetFaceId,
   };
-  return !shotsFitDistance(next, liveShots(tables), faces);
+  return !shotsFitDistance(next, tables.shots, faces);
 }
 
 // update_distanceの規則の判定。is_markedとdistanceは常に効き、configは表示中の矢が無効になるときだけ効かない。
@@ -190,56 +185,24 @@ function disableDistance(
   return replaceDistance(tables, { ...target, disabled: true });
 }
 
-// record_shotsで端末が送る項目。
-const SHOT_FIELDS = ["score", "shooter_number"];
-
-// record_shotsで効く項目。効かないときはnull。
-function effectiveShotFields(
+// record_shotsが効くか。確定済みの矢は判定せずに効かせる(サーバーは点数と射手を常に両方書く)。
+// 未確定の矢は、現在の構成で無効なマス・点数なら効かない。
+function shotApplies(
   distance: DistanceRow,
   operation: Op<"shot.recorded">,
   confirmedFields: Confirmed,
   faces: ScoringTargetFace[],
-): Set<string> | null {
-  if (confirmedFields !== undefined)
-    return appliedFields(confirmedFields, SHOT_FIELDS);
-  // 現在の構成で無効なマス・点数は効かない。
-  const fits = shotFitsDistance(
+): boolean {
+  if (confirmedFields !== undefined) return true;
+  return shotFitsDistance(
     distance,
     { endNumber: operation.endNumber, shotNumber: operation.shotNumber },
     { scoreStr: operation.scoreStr, scoreInt: operation.scoreInt },
     faces,
   );
-  return fits ? new Set(SHOT_FIELDS) : null;
 }
 
-// 効く項目だけを変えた、矢の行。
-function buildShotRow(
-  existing: ShotRow | undefined,
-  operation: Op<"shot.recorded">,
-  fields: Set<string>,
-): ShotRow {
-  const row: ShotRow = existing
-    ? { ...existing, disabled: false }
-    : {
-        distance_id: operation.distanceId,
-        end_number: operation.endNumber,
-        shot_number: operation.shotNumber,
-        score_str: "",
-        score_int: 0,
-        shooter_number: operation.shooterNumber,
-        disabled: false,
-      };
-  if (fields.has("score")) {
-    row.score_str = operation.scoreStr;
-    row.score_int = operation.scoreInt;
-  }
-  if (fields.has("shooter_number")) {
-    row.shooter_number = operation.shooterNumber;
-  }
-  return row;
-}
-
-// record_shots。点数と指定の射手を書く。同じマスの行は上書きし、消した矢の行は記録で復活させる。
+// record_shots。点数と指定の射手を書く。同じマスの行は上書きし、無ければ足す。
 function recordShot(
   tables: RoundTables,
   operation: Op<"shot.recorded">,
@@ -248,15 +211,16 @@ function recordShot(
 ): RoundTables {
   const distance = tables.distances.find((d) => d.id === operation.distanceId);
   if (!distance || distance.disabled) return tables;
-  const fields = effectiveShotFields(
-    distance,
-    operation,
-    confirmedFields,
-    faces,
-  );
-  if (!fields) return tables;
+  if (!shotApplies(distance, operation, confirmedFields, faces)) return tables;
   const existing = shotAt(tables.shots, operation);
-  const row = buildShotRow(existing, operation, fields);
+  const row: Shot = {
+    distance_id: operation.distanceId,
+    end_number: operation.endNumber,
+    shot_number: operation.shotNumber,
+    score_str: operation.scoreStr,
+    score_int: operation.scoreInt,
+    shooter_number: operation.shooterNumber,
+  };
   return {
     ...tables,
     shots: existing
@@ -265,7 +229,7 @@ function recordShot(
   };
 }
 
-// clear_shots。行は残して削除済みにする。行の無いマスと、消えているマスは何もしない。
+// clear_shots。マスの行を除く。行の無いマスは何もしない。
 function clearShot(
   tables: RoundTables,
   operation: Op<"shot.cleared">,
@@ -273,13 +237,8 @@ function clearShot(
   const distance = tables.distances.find((d) => d.id === operation.distanceId);
   if (!distance || distance.disabled) return tables;
   const existing = shotAt(tables.shots, operation);
-  if (!existing || existing.disabled) return tables;
-  return {
-    ...tables,
-    shots: tables.shots.map((s) =>
-      s === existing ? { ...s, disabled: true } : s,
-    ),
-  };
+  if (!existing) return tables;
+  return { ...tables, shots: tables.shots.filter((s) => s !== existing) };
 }
 
 // 1つの操作を、サーバーの対応するRPCと同じ判定の順序でテーブルへ反映する。

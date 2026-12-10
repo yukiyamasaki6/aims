@@ -14,9 +14,8 @@ export async function proxy(request: NextRequest) {
   );
 }
 
-// matcherはNext.jsがビルド時に静的に読み、定数を参照できない(変数は無視される)ため、経路の持ち主(経路表)を文字列で再掲する。経路を導けるのはこの設定だけである。
-// "/rounds/:path*"はROUNDS_PATHとその下で、proxy.test.tsが持ち主との一致(対象と、オフラインと枠の配布の対象外)を確かめる。"/teams/:path*"はTEAMS_PATHとその下である。
-// 設定はハッシュで表し、要求に含まれないため、対象に含めない。
+// matcherはNext.jsがビルド時に静的に読み、定数を参照できない(変数は無視される)ため、経路の持ち主(経路表のSIGN_IN_PATH)を文字列で再掲する。proxy.test.tsが経路の規則との一致を確かめる。
+// サインイン後の画面は対象にしない。それらの画面は静的な枠で、Service Workerがそのままのパスでプリキャッシュする。未認証の利用者は、画面の中のサインインの監視がサインイン画面へ移す。
 export const config = {
-  matcher: ["/signin", "/rounds/:path*", "/teams/:path*"],
+  matcher: ["/signin"],
 };

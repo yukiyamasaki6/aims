@@ -33,22 +33,13 @@ function GoogleLogo() {
 // Googleの操作のボタン(Googleのロゴと文言、処理中)。文言は呼び出し側が渡す(「Googleで続ける」「Googleで確認」)。
 export function GoogleButton({
   busy,
-  onClick,
   children,
   ...props
 }: Omit<ComponentProps<typeof BusyButton>, "variant" | "busy" | "spinner"> & {
   busy: boolean;
 }) {
   return (
-    <BusyButton
-      type="button"
-      variant="outline"
-      busy={busy}
-      spinner={busy}
-      // 処理中は押しても呼ばない(見た目だけでなく、キーボードの操作でも)。
-      onClick={busy ? undefined : onClick}
-      {...props}
-    >
+    <BusyButton type="button" variant="outline" busy={busy} {...props}>
       {!busy && <GoogleLogo />}
       {children}
     </BusyButton>

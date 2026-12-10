@@ -48,15 +48,4 @@ describe("ブラウザの通信の可否", () => {
     // Then
     expect(listener).not.toHaveBeenCalled();
   });
-
-  it("オフラインかを、navigator.onLineで返す", () => {
-    // Given
-    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
-
-    // When
-    const result = createBrowserConnectivity().isOffline();
-
-    // Then
-    expect(result).toBe(true);
-  });
 });

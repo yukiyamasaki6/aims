@@ -1,4 +1,5 @@
 import type { BrowserContext, Page } from "@playwright/test";
+import { SIGN_IN_PATH } from "@/routes";
 import { PROXY_PATH, settleInflight } from "./inflight";
 import { isOffline } from "./service-worker";
 import {
@@ -69,10 +70,14 @@ async function expireStoredSession(context: BrowserContext) {
 }
 
 // 別の書き手としてproxy.tsにサーバー側でセッションを更新させ、Set-Cookieで保存先を書き換えさせる。
+// 認証済みのサインイン画面への要求はホームへの転送になり、転送の応答がSet-Cookieを持つ。転送は追わない。
 async function writeFromServer(page: Page) {
-  await page.evaluate(async (mark) => {
-    await fetch(`/rounds?${mark}=1`, { headers: { RSC: "1" } });
-  }, OVERLAP_MARK);
+  await page.evaluate(
+    async ({ mark, path }) => {
+      await fetch(`${path}?${mark}=1`, { redirect: "manual" });
+    },
+    { mark: OVERLAP_MARK, path: SIGN_IN_PATH },
+  );
 }
 
 // 重ねた更新を通すまで待つ上限。オンラインに戻ってからの更新と別の書き手の書き換えに足りる長さ。

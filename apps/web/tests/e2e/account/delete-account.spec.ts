@@ -5,8 +5,8 @@ import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, test } from "../fixtures";
 import {
   createConfirmedUser,
+  createUserAndSignIn,
   signInWithEmailOtp,
-  signUpAndSignIn,
   waitForHydration,
 } from "../helpers/auth";
 import {
@@ -49,11 +49,16 @@ async function deleteWithNewCode(page: Page, email: string) {
   const previous = await mailIds(email);
   await page.getByRole("button", { name: t("deleteAccountSubmit") }).click();
   await expect(page.getByPlaceholder(t("otpCodePlaceholder"))).toBeVisible();
-  // コードを確認するまでは削除されず、設定パネルに留まる。
+  // コードを確認するまでは削除されず、設定パネルに留まる。誤ったコードでは、理由がコード欄の直下に出る。
   await expect(page).toHaveURL(/#settings\/account\/delete-account$/);
-  await page
-    .getByPlaceholder(t("otpCodePlaceholder"))
-    .fill(await getOtpCodeFromMailpit(email, previous));
+  const code = page.getByPlaceholder(t("otpCodePlaceholder"));
+  await code.fill("000000");
+  await page.getByRole("button", { name: t("deleteAccountVerify") }).click();
+  await expect(code).toHaveAccessibleDescription(
+    t("fieldError.code.expiredOrInvalid"),
+  );
+  await expect(page).toHaveURL(/#settings\/account\/delete-account$/);
+  await code.fill(await getOtpCodeFromMailpit(email, previous));
   await page.getByRole("button", { name: t("deleteAccountVerify") }).click();
   await expect(page).toHaveURL(/\/signin$/);
 }
@@ -79,9 +84,6 @@ test("OTPでログインした直後の利用者が設定から削除を選ぶ�
   await expect(
     settingsPanel(page).getByRole("heading", { name: t("deleteAccountTitle") }),
   ).toBeVisible();
-  await expect(
-    settingsPanel(page).locator('[data-hydrated="true"]'),
-  ).toBeAttached();
 
   // ログインの直後に削除を押すと、実Authの送信間隔でコードの送付が拒否され、削除されずに同じ画面へ理由が表示される。
   await page.getByRole("button", { name: t("deleteAccountSubmit") }).click();
@@ -93,7 +95,7 @@ test("OTPでログインした直後の利用者が設定から削除を選ぶ�
   await deleteWithNewCode(page, credentials.email);
 
   // 同じメールで再登録し履歴に旧記録がないことを確認する。
-  await signUpAndSignIn(page, credentials);
+  await createUserAndSignIn(page, credentials);
   await page.goto("/rounds/history");
   await expect(page.getByText(rounds("historyEmpty"))).toBeVisible();
   await expect(page.getByText(name)).toHaveCount(0);
@@ -111,8 +113,8 @@ test("Googleで作ったアカウントは、メールのコードの流れで�
     email: `delete-google-${randomUUID()}@aims.test`,
     emailIdentity: false,
   });
-  const credentials = { email: user.email, password: "unused-password1" };
-  await signUpAndSignIn(page, credentials);
+  const credentials = { email: user.email };
+  await createUserAndSignIn(page, credentials);
   const name = `削除前-${randomUUID()}`;
   await addRound(credentials, name, "2026-08-24", { completed: true });
   await page.goto("/rounds/history");
@@ -126,15 +128,12 @@ test("Googleで作ったアカウントは、メールのコードの流れで�
   await expect(
     settingsPanel(page).getByRole("heading", { name: t("deleteAccountTitle") }),
   ).toBeVisible();
-  await expect(
-    settingsPanel(page).locator('[data-hydrated="true"]'),
-  ).toBeAttached();
 
   // 新しいコードを確認して削除し、サインインへ移る。
   await deleteWithNewCode(page, user.email);
 
   // 同じアドレスで再びサインインすると、旧記録の無い新しいアカウントになる。
-  await signUpAndSignIn(page, credentials);
+  await createUserAndSignIn(page, credentials);
   await page.goto("/rounds/history");
   await expect(page.getByText(rounds("historyEmpty"))).toBeVisible();
   await expect(page.getByText(name)).toHaveCount(0);
@@ -174,7 +173,7 @@ test("実AuthのOTPで署名されたJWTは本人の削除を許し改ざんJWT�
     expect((await rpc(parts.join("."), userId)).status).toBe(401);
     const wrong = await rpc(token, randomUUID());
     expect(wrong.status).toBe(403);
-    expect((await wrong.json()).message).toBe("account_deletion_forbidden");
+    expect((await wrong.json()).message).toBe("delete_account_forbidden");
     expect((await client.auth.getUser()).data.user?.id).toBe(userId);
     expect((await rpc(token, userId)).status).toBe(204);
   } finally {
@@ -205,7 +204,7 @@ test("古いOTPのJWTは更新しても新しいコードの送付だけでも�
       message: response.ok ? null : (await response.json()).message,
     };
   };
-  const otpRequired = { status: 403, message: "otp_confirmation_required" };
+  const otpRequired = { status: 409, message: "recent_otp_missing" };
   try {
     const first = await signInWithEmailOtp(stale, email);
     const userId = first.data.user?.id ?? "";
@@ -256,21 +255,17 @@ test("別の端末でもサインインしている利用者がこの端末で�
   // 別の端末でサインインして一覧を開く。
   const credentials = {
     email: `delete-other-device-${randomUUID()}@aims.test`,
-    password: "unused",
   };
   const other = await signInOnOtherDevice(browser, credentials);
   try {
     // この端末でサインインし、削除画面へ進む。
-    await signUpAndSignIn(page, credentials);
+    await createUserAndSignIn(page, credentials);
     await page.goto("/rounds#settings/account/delete-account");
     await expect(
       settingsPanel(page).getByRole("heading", {
         name: t("deleteAccountTitle"),
       }),
     ).toBeVisible();
-    await expect(
-      settingsPanel(page).locator('[data-hydrated="true"]'),
-    ).toBeAttached();
 
     await deleteWithNewCode(page, credentials.email);
 
@@ -313,7 +308,6 @@ test("2人の所有者のラウンドの片方がアカウントを削除した�
   const remaining = await createPreparedUser(page, "delete-remaining");
   const deleted = {
     email: `delete-shooter-${randomUUID()}@aims.test`,
-    password: "unused-password1",
   };
   await createConfirmedUser(deleted);
   const roundId = await createRound({
@@ -338,10 +332,7 @@ test("2人の所有者のラウンドの片方がアカウントを削除した�
       },
     ],
   });
-  const { supabase, userId } = await signInAsTestUser(
-    remaining.email,
-    remaining.password,
-  );
+  const { supabase, userId } = await signInAsTestUser(remaining.email);
   await addOwner({ roundId, userId, shooterNumber: 2 });
   await deleteAccountOf(deleted.email);
 
@@ -527,7 +518,7 @@ function shooterRecords(roundId: string) {
       (await client.query(sql, [roundId])).rows;
     return {
       owners: await select(
-        "select user_id, shooter_number from public.round_owners where round_id = $1 order by user_id",
+        "select user_id, shooter_number::int as shooter_number from public.round_owners where round_id = $1 order by user_id",
       ),
       shots: await select(
         "select shot_number, shooter_number from public.shots where round_id = $1 order by shot_number",
@@ -657,14 +648,15 @@ test("チームの管理者の脱退ともう1人の管理者のアカウント�
       .query("select public.purge_account($1)", [a])
       .then(
         () => null,
-        (error: { code: string }) => error.code,
+        (error: { code: string; message: string }) =>
+          `${error.code} ${error.message}`,
       );
     await expectWaitingForLock(second);
     await first.client.query("commit");
     return purged;
   });
 
-  expect(rejection).toBe("23514");
+  expect(rejection).toBe("23514 team_admin_required");
   const { rows } = await withLocalDb((client) =>
     client.query(
       "select user_id, role from public.team_members where team_id = $1",

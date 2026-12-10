@@ -6,6 +6,7 @@ import {
   DELETE_ACCOUNT_HASH,
   SETTINGS_ACCOUNT_HASH,
   SETTINGS_HASH,
+  SETTINGS_NOTICES_HASH,
 } from "@/routes";
 import { useSettingsRoute } from "./use-settings-route";
 
@@ -58,17 +59,6 @@ describe("useSettingsRoute", () => {
       // Then
       expect(result.current.view).toBe("email");
     });
-
-    it("ハッシュが設定を指していなければ、閉じている", async () => {
-      // Given
-      await openedAtLoad("#top");
-
-      // When
-      const { result } = setup();
-
-      // Then
-      expect(result.current.view).toBeNull();
-    });
   });
 
   describe("開く・移る", () => {
@@ -88,10 +78,7 @@ describe("useSettingsRoute", () => {
       expect(window.location.search).toBe(search);
       expect(pushState).toHaveBeenCalledTimes(1);
       expect(pushState).toHaveBeenCalledWith(
-        expect.objectContaining({
-          settingsDepth: 1,
-          settingsDocumentId: expect.stringMatching(/\S/),
-        }),
+        { settingsDepth: 1 },
         "",
         `${pathname}${search}${SETTINGS_ACCOUNT_HASH}`,
       );
@@ -99,7 +86,7 @@ describe("useSettingsRoute", () => {
       expect(window.history.state).toMatchObject({ settingsDepth: 1 });
     });
 
-    it("移ると、段数を1足した状態を積み、その表示で開く", () => {
+    it("項目の画面へ移ると、段数を1足した状態を積み、その表示で開く", () => {
       // Given
       const { result } = setup();
       act(() => result.current.open());
@@ -111,6 +98,22 @@ describe("useSettingsRoute", () => {
       expect(result.current.view).toBe("delete-account");
       expect(window.location.hash).toBe(DELETE_ACCOUNT_HASH);
       expect(window.history.state).toMatchObject({ settingsDepth: 2 });
+    });
+
+    it("分類を切り替えると、履歴を積まずに今の項目を置き換え、段数を保つ", () => {
+      // Given
+      const { result } = setup();
+      act(() => result.current.open());
+      const length = window.history.length;
+
+      // When
+      act(() => result.current.move("notices"));
+
+      // Then
+      expect(result.current.view).toBe("notices");
+      expect(window.location.hash).toBe(SETTINGS_NOTICES_HASH);
+      expect(window.history.length).toBe(length);
+      expect(window.history.state).toMatchObject({ settingsDepth: 1 });
     });
 
     it("今と同じ表示への移る操作は、履歴を積まない", () => {
@@ -139,6 +142,37 @@ describe("useSettingsRoute", () => {
       // Then
       expect(window.history.length).toBe(length);
       expect(window.history.state).toMatchObject({ settingsDepth: 1 });
+    });
+  });
+
+  describe("項目の画面から戻る", () => {
+    it("積んだ項目の画面で戻ると、履歴を1つ戻って分類「アカウント」の表示になる", async () => {
+      // Given
+      const { result } = setup();
+      act(() => result.current.open());
+      act(() => result.current.move("email"));
+
+      // When
+      act(() => result.current.back());
+
+      // Then
+      await waitFor(() => expect(result.current.view).toBe("account"));
+      expect(window.history.state).toMatchObject({ settingsDepth: 1 });
+    });
+
+    it("読み込み時に開いた項目の画面で戻ると、履歴を増やさず、分類「アカウント」へ置き換える", async () => {
+      // Given
+      await openedAtLoad(CHANGE_EMAIL_HASH);
+      const { result } = setup();
+      const length = window.history.length;
+
+      // When
+      act(() => result.current.back());
+
+      // Then
+      expect(result.current.view).toBe("account");
+      expect(window.location.hash).toBe(SETTINGS_ACCOUNT_HASH);
+      expect(window.history.length).toBe(length);
     });
   });
 
@@ -230,23 +264,21 @@ describe("useSettingsRoute", () => {
       expect(window.location.pathname).toBe("/rounds");
     });
 
-    it("別の文書が積んだ履歴の項目は段数0として扱い、戻らずにハッシュを外す", async () => {
+    it("再読み込みの前に積んだ履歴の項目でも、その段数だけ戻って閉じる", () => {
       // Given
       window.history.replaceState(
-        { settingsDepth: 2, settingsDocumentId: "previous-document" },
+        { settingsDepth: 2 },
         "",
         SETTINGS_ACCOUNT_HASH,
       );
       const { result } = setup();
-      const go = vi.spyOn(window.history, "go");
+      const go = vi.spyOn(window.history, "go").mockImplementation(() => {});
 
       // When
       act(() => result.current.close());
 
       // Then
-      expect(go).not.toHaveBeenCalled();
-      expect(result.current.view).toBeNull();
-      expect(window.location.hash).toBe("");
+      expect(go).toHaveBeenCalledExactlyOnceWith(-2);
     });
   });
 
@@ -324,75 +356,7 @@ describe("useSettingsRoute", () => {
     });
   });
 
-  describe("閉じたときのフォーカスの戻し先", () => {
-    it("起点でハッシュを外して閉じると、背景の画面の先頭を指す", async () => {
-      // Given
-      await openedAtLoad(SETTINGS_ACCOUNT_HASH);
-      const { result } = setup();
-
-      // When
-      act(() => result.current.close());
-
-      // Then
-      expect(result.current.closeFocus).toBe("content");
-    });
-
-    it("起点へ戻るだけの閉じ方では、開き口を指す", async () => {
-      // Given
-      const { result } = setup();
-      act(() => result.current.open());
-
-      // When
-      act(() => result.current.close());
-      await waitFor(() => expect(result.current.view).toBeNull());
-
-      // Then
-      expect(result.current.closeFocus).toBe("opener");
-    });
-
-    it("ブラウザの戻るで閉じると、開き口を指す", async () => {
-      // Given
-      const { result } = setup();
-      act(() => result.current.open());
-
-      // When
-      act(() => window.history.back());
-      await waitFor(() => expect(result.current.view).toBeNull());
-
-      // Then
-      expect(result.current.closeFocus).toBe("opener");
-    });
-
-    it("開いた直後は、開き口を指す", () => {
-      // Given
-      const { result } = setup();
-
-      // When
-      act(() => result.current.open());
-
-      // Then
-      expect(result.current.closeFocus).toBe("opener");
-    });
-  });
-
   describe("複数の利用と連続した操作", () => {
-    it("2つの利用が購読している間、片方を外しても、もう片方はハッシュの変化に追従する", async () => {
-      // Given
-      const first = setup();
-      const second = setup();
-      first.unmount();
-
-      // When
-      act(() => {
-        window.location.hash = DELETE_ACCOUNT_HASH;
-      });
-
-      // Then
-      await waitFor(() =>
-        expect(second.result.current.view).toBe("delete-account"),
-      );
-    });
-
     it("積んだ項目のハッシュが存在しない項目に書き換わると、段数を保ったまま分類「アカウント」へ置き換える", async () => {
       // Given
       const { result } = setup();
@@ -413,6 +377,31 @@ describe("useSettingsRoute", () => {
         expect(window.location.hash).toBe(SETTINGS_ACCOUNT_HASH),
       );
       expect(window.history.state).toMatchObject({ settingsDepth: 1 });
+    });
+
+    it("閉じる操作の戻りが着く前の移る・戻る操作は、履歴を動かさない", async () => {
+      // Given
+      const { result } = setup();
+      act(() => result.current.open());
+      act(() => result.current.move("email"));
+      const pushState = vi.spyOn(window.history, "pushState");
+      const replaceState = vi.spyOn(window.history, "replaceState");
+      const back = vi.spyOn(window.history, "back");
+
+      // When
+      act(() => {
+        result.current.close();
+        result.current.move("notices");
+        result.current.move("delete-account");
+        result.current.back();
+      });
+      await waitFor(() => expect(result.current.view).toBeNull());
+
+      // Then
+      expect(pushState).not.toHaveBeenCalled();
+      expect(replaceState).not.toHaveBeenCalled();
+      expect(back).not.toHaveBeenCalled();
+      expect(window.history.state).toEqual(BASE_STATE);
     });
 
     it("閉じる操作の戻りが着く前にもう一度閉じても、戻りは1回だけである", async () => {

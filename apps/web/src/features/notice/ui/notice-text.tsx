@@ -13,17 +13,14 @@ export function noticeToneOf(importance: Notice["importance"]): string {
 export function NoticeText({
   notice,
   bodyClassName,
-  scrollable,
 }: {
   notice: Notice;
   bodyClassName?: string;
-  scrollable?: boolean;
 }) {
   const t = useTranslations("notice");
   const format = useFormatter();
   const important = notice.importance === "important";
   const publishedAt = format.dateTime(new Date(notice.publishedAt), {
-    timeZone: "Asia/Tokyo",
     month: "long",
     day: "numeric",
     hour: "2-digit",
@@ -35,8 +32,6 @@ export function NoticeText({
         {t(important ? "importantHeading" : "normalHeading", { publishedAt })}
       </p>
       <p
-        // スクロールする本文は、キーボードで操作できるようフォーカスを受ける。
-        tabIndex={scrollable ? 0 : undefined}
         className={cn(
           "leading-5 whitespace-pre-wrap break-words",
           bodyClassName,

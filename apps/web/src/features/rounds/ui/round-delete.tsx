@@ -7,7 +7,7 @@ import { useRoundProcedures } from "./rounds-context";
 // ホームと履歴が共有する、カードからのラウンド削除。
 // removed: この画面で一覧から除いたラウンドのID(削除したもの。`remove`で除いたものを含む)。取得の状態が変わっても失わない。target: 確認中のラウンド。
 export function useRoundDelete() {
-  const { deletion } = useRoundProcedures();
+  const { leaving } = useRoundProcedures();
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const [target, setTarget] = useState<RoundListItem | null>(null);
 
@@ -16,7 +16,7 @@ export function useRoundDelete() {
   }
 
   function confirmDelete(round: RoundListItem) {
-    void deletion.deleteRound(round.id);
+    leaving.deleteRound(round.id);
     remove(round.id);
   }
 

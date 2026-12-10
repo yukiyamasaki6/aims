@@ -11,7 +11,6 @@ import { useCodeInput } from "./use-code-entry";
 // メール確認コードの流れの状態から、コード入力の段階を組む。コードの入力値は、この部品が持つ。
 // screen: 画面の状態と約束(useScreenViewの結果のうち、この部品が使う部分)。
 export function FlowOtpCodeStep({
-  idPrefix,
   email,
   screen: { state: flow, view, checkRef },
   siteKey,
@@ -21,7 +20,6 @@ export function FlowOtpCodeStep({
   onVerify,
   onResend,
 }: {
-  idPrefix: string;
   email: string;
   screen: {
     state: Pick<
@@ -48,12 +46,10 @@ export function FlowOtpCodeStep({
   const [code, setCode] = useCodeInput(flow.resendCooldown);
   return (
     <OtpCodeStep
-      idPrefix={idPrefix}
       email={email}
       code={code}
       onCodeChange={setCode}
       codeError={texts.fieldError("code", flow.fieldErrors.code)}
-      resendError={texts.fieldError("resend", flow.fieldErrors.resend)}
       pending={flow.pending}
       error={texts.screenError(flow.error, flow.fieldErrors.captcha)}
       onBack={() => view.dispatch({ type: "emailStepReturned" })}

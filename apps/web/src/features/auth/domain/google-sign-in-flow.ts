@@ -1,8 +1,8 @@
 import type { AuthFailure, AuthFailureKind } from "./auth-failure";
 import type { Start } from "./flow";
 
-// Googleでのサインイン・サインアップの操作の流れ。パスワードの集約とは独立する(パスワードの送信を止めない)。
-// チェックのトークンを持たない(OAuthは認証サービスのチェックの対象外)。サインインとサインアップが共有する。
+// Googleでのサインイン(初回は登録を兼ねる)の操作の流れ。メールのコードの流れとは独立する(コードの送信を止めない)。
+// チェックのトークンを持たない(OAuthは認証サービスのチェックの対象外)。
 
 export type GoogleSignInFlow = {
   // Googleの画面への移動中、または戻りの交換中。
@@ -28,11 +28,8 @@ export function beginGoogleSignIn(
   return { state: { running: true, error: null }, request: true };
 }
 
-// 戻りの交換の開始。実行中なら開始しない。
-export function beginGoogleReturn(
-  flow: GoogleSignInFlow,
-): Start<GoogleSignInFlow, true> {
-  if (flow.running) return { state: flow, request: null };
+// 戻りの交換の開始。戻りの処理は画面の最初の効果で1回だけ呼ばれるため、常に開始する。
+export function beginGoogleReturn(): Start<GoogleSignInFlow, true> {
   return { state: { running: true, error: null }, request: true };
 }
 

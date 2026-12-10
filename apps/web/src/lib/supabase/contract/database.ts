@@ -1,4 +1,3 @@
-// biome-ignore-all lint/style/useNamingConvention: 生成した型(types/supabase.ts)のスキーマの形(Functions、Tables、Args、Returns、Row)と同じ名前で宣言するため。
 // データベースのスキーマの形。技術の型を含まない。関数ごとの引数と戻り値、表ごとの行。
 export type DbSchema = {
   Functions: Record<string, { Args: object; Returns: unknown }>;
@@ -26,31 +25,29 @@ type DbColumnFilter<C extends string> =
       column: C;
       value: string | number | boolean | null;
     }
-  | { op: "in"; column: C; values: readonly string[] }
   | { op: "or"; expression: string };
 
 type DbFilter<S extends DbSchema, T extends TableOf<S>> = DbColumnFilter<
   ColumnOf<S, T>
 >;
 
-// 埋め込んだ表の列の等値。問い合わせだけが使う。
+// 埋め込んだ表の列の条件。問い合わせだけが使う。列は、埋め込んだ表の列である。
 type DbReferencedFilter<S extends DbSchema> = {
   [R in TableOf<S>]: {
-    op: "eq";
+    op: "eq" | "is";
     column: ColumnOf<S, R>;
     referencedTable: R;
     value: string | number | boolean | null;
   };
 }[TableOf<S>];
 
-// ascendingの既定は昇順。
+// 並びは昇順。
 type DbColumnOrder<S extends DbSchema, C extends string> =
-  | { column: C; ascending?: boolean }
+  | { column: C }
   | {
       [R in TableOf<S>]: {
         column: ColumnOf<S, R>;
         referencedTable: R;
-        ascending?: boolean;
       };
     }[TableOf<S>];
 

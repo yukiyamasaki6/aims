@@ -7,10 +7,10 @@ import type { TurnstileReset } from "./turnstile";
 // 開始の命令は描画済みの状態に適用し、事実は直前の状態に適用する。
 // 約束(view)は描画ごとに作る。dispatch、resetCheck、isMountedは描画をまたいで同じ参照で、効果の依存に使える。
 // 表示中かの判定と、セキュリティチェックのウィジェットのやり直しも、ここで結ぶ。
-// 約束の関数は最初の描画のものが使われるため、reducerは変わらない関数を渡す。
+// 約束の関数は最初の描画のものが使われるため、reducerは変わらない関数を渡す。initialは、関数なら最初の描画で1回だけ呼ぶ。
 export function useScreenView<State, Event>(
   reducer: (state: State, event: Event) => State,
-  initial: State,
+  initial: State | (() => State),
 ): {
   state: State;
   view: ScreenView<State, Event>;

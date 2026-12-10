@@ -18,13 +18,3 @@ export const RESEND_COOLDOWN_SECONDS = 60;
 export function decrementResendCooldown(remainingSeconds: number): number {
   return Math.max(0, remainingSeconds - 1);
 }
-
-// 再送の待ちの誤りの種類。cooldown: 待ち時間が残っている。
-export type ResendWaitError = "cooldown";
-
-// 待ち時間が残っていれば誤りの種類を、無ければundefinedを返す。
-export function validateResendWait(
-  remainingSeconds: number,
-): ResendWaitError | undefined {
-  return remainingSeconds > 0 ? "cooldown" : undefined;
-}

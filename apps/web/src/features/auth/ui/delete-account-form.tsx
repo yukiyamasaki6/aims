@@ -1,9 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect } from "react";
 import { ScreenFrame } from "@/components/screen-frame";
-import { useHydrated } from "@/hooks/use-hydrated";
 import type { DeleteAccount } from "../application/delete-account";
 import {
   type DeleteAccountEvent,
@@ -13,7 +11,7 @@ import {
 } from "../domain/delete-account-flow";
 import { FlowOtpCodeStep } from "./flow-otp-code-step";
 import { OtpSendForm } from "./otp-send-form";
-import { SettingsBackLink } from "./settings-back-link";
+import { SettingsBackButton } from "./settings-back-button";
 import { useAuthTexts } from "./use-auth-texts";
 import { useCheckWait } from "./use-check-wait";
 import { useResendCooldownTick } from "./use-code-entry";
@@ -23,12 +21,10 @@ export function DeleteAccountForm({
   deleteAccount,
   siteKey,
   onBack,
-  onBusyChange,
 }: {
   deleteAccount: DeleteAccount;
   siteKey: string;
   onBack: () => void;
-  onBusyChange: (busy: boolean) => void;
 }) {
   const screen = useScreenView(deleteAccountReducer, initialDeleteAccountFlow);
   const { state: flow, view } = screen;
@@ -37,8 +33,6 @@ export function DeleteAccountForm({
     dispatch: view.dispatch,
     resume: () => void deleteAccount.sendCode(view),
   });
-  const busy = flow.pending !== null;
-  useEffect(() => onBusyChange(busy), [busy, onBusyChange]);
   useResendCooldownTick(
     flow.resendCooldown,
     deleteAccount.tickCooldown,
@@ -48,13 +42,12 @@ export function DeleteAccountForm({
   return (
     <ScreenFrame
       title={t("deleteAccountTitle")}
-      leading={<SettingsBackLink disabled={busy} onBack={onBack} />}
+      leading={<SettingsBackButton onBack={onBack} />}
     >
       <div className="h-full overflow-y-auto">
         <main className="mx-auto flex min-h-full max-w-sm flex-col items-center justify-center gap-4 p-8">
           {flow.step === "code" ? (
             <FlowOtpCodeStep
-              idPrefix="delete-account"
               email={flow.email}
               screen={screen}
               siteKey={siteKey}
@@ -93,7 +86,6 @@ function DeleteAccountConfirmation({
 }) {
   const t = useTranslations("auth");
   const texts = useAuthTexts();
-  const hydrated = useHydrated();
   return (
     <>
       <DeleteAccountNotice />
@@ -102,7 +94,6 @@ function DeleteAccountConfirmation({
           event.preventDefault();
           run();
         }}
-        hydrated={hydrated}
         siteKey={siteKey}
         checkRef={checkRef}
         onCheck={(token) => view.dispatch({ type: "captchaChecked", token })}
@@ -111,7 +102,6 @@ function DeleteAccountConfirmation({
         label={t("deleteAccountSubmit")}
         variant="destructive"
         resendCooldown={flow.resendCooldown}
-        resendError={texts.fieldError("resend", flow.fieldErrors.resend)}
         error={texts.screenError(flow.error, flow.fieldErrors.captcha)}
       />
     </>

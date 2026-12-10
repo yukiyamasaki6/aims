@@ -2,18 +2,29 @@ import { vi } from "vitest";
 import type { PageNavigation } from "./contract/page-navigation";
 
 // 遷移の呼び出しを観測できる画面の遷移。
-// log: 渡すと`go:<path>`、`replace:<path>`を追記する(保存との順序の検証に使う)。
-// onGo: goのときに挙動を足す。
+// here: 今の場所(既定は`/`)。
+// log: 渡すと`go:<path>`、`replace:<path>`、`load:<path>`、`loadReplacing:<path>`、`reload`を追記する(保存との順序の検証に使う)。
 export function createFakePageNavigation(
-  options: { log?: string[]; onGo?: (path: string) => void } = {},
+  options: { here?: string; log?: string[] } = {},
 ) {
-  const go = vi.fn((path: string) => {
-    options.log?.push(`go:${path}`);
-    options.onGo?.(path);
-  });
-  const replace = vi.fn((path: string) => {
-    options.log?.push(`replace:${path}`);
-  });
-  const pageNavigation: PageNavigation = { go, replace };
-  return { pageNavigation, go, replace };
+  const record = (entry: string): void => {
+    options.log?.push(entry);
+  };
+  const go = vi.fn((path: string) => record(`go:${path}`));
+  const replace = vi.fn((path: string) => record(`replace:${path}`));
+  const load = vi.fn((path: string) => record(`load:${path}`));
+  const loadReplacing = vi.fn((path: string) =>
+    record(`loadReplacing:${path}`),
+  );
+  const reload = vi.fn(() => record("reload"));
+  const here = vi.fn(() => options.here ?? "/");
+  const pageNavigation: PageNavigation = {
+    go,
+    replace,
+    load,
+    loadReplacing,
+    reload,
+    here,
+  };
+  return { pageNavigation, go, replace, load, loadReplacing, reload, here };
 }

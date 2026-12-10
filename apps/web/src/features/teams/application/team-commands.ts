@@ -1,93 +1,55 @@
-import type { SessionReader } from "@/features/auth";
-import type { Clock } from "@/lib/clock/contract/clock";
-import type { Connectivity } from "@/lib/connectivity/contract/connectivity";
+import type { PageNavigation } from "@/lib/page-navigation/contract/page-navigation";
+import { TEAMS_PATH, teamPath } from "@/routes";
+import type { ContentFetcher } from "@/shared/fetching/content-fetcher";
+import type { QueryOutcome } from "@/shared/fetching/fetch-result";
 import {
   normalizeInviteCode,
   type ServerTeam,
   sortedTeams,
-  TEAM_TIMEOUT_MS,
   type TeamResult,
   type TeamRole,
   type TeamSummary,
   type TeamView,
+  type TeamWrite,
   teamOf,
 } from "../domain/team";
 
-// チームの問い合わせと書き込みの約束。例外: 投げない(失敗は結果で返す)。
+// チームの問い合わせと書き込みの約束。応答は結果の種類に写して返す。
 export type TeamGateway = {
   // 利用者の名前。決めていなければnull。
-  userName(userId: string): Promise<TeamResult<string | null>>;
+  userName(userId: string): Promise<QueryOutcome<string | null>>;
   // 呼び出し元が所属するチーム。
-  teams(): Promise<TeamResult<TeamSummary[]>>;
+  teams(): Promise<QueryOutcome<TeamSummary[]>>;
   // 1つのチーム。呼び出し元が読めなければnull。
-  team(teamId: string): Promise<TeamResult<ServerTeam | null>>;
-  updateUserName(userId: string, name: string): Promise<TeamResult>;
+  team(teamId: string): Promise<QueryOutcome<ServerTeam | null>>;
+  updateUserName(
+    userId: string,
+    name: string,
+  ): Promise<QueryOutcome<TeamWrite>>;
   // 作成と加入は、チームのIDを返す。
-  createTeam(teamId: string, name: string): Promise<TeamResult<string>>;
-  joinTeam(inviteCode: string): Promise<TeamResult<string>>;
-  renameTeam(teamId: string, name: string): Promise<TeamResult>;
-  deleteTeam(teamId: string): Promise<TeamResult>;
-  issueInviteCode(teamId: string): Promise<TeamResult>;
-  deleteInviteCode(teamId: string): Promise<TeamResult>;
-  removeMember(teamId: string, userId: string): Promise<TeamResult>;
+  createTeam(name: string): Promise<QueryOutcome<TeamWrite<string>>>;
+  joinTeam(inviteCode: string): Promise<QueryOutcome<TeamWrite<string>>>;
+  renameTeam(teamId: string, name: string): Promise<QueryOutcome<TeamWrite>>;
+  deleteTeam(teamId: string): Promise<QueryOutcome<TeamWrite>>;
+  issueInviteCode(teamId: string): Promise<QueryOutcome<TeamWrite>>;
+  deleteInviteCode(teamId: string): Promise<QueryOutcome<TeamWrite>>;
+  removeMember(
+    teamId: string,
+    userId: string,
+  ): Promise<QueryOutcome<TeamWrite>>;
   setMemberRole(
     teamId: string,
     userId: string,
     role: TeamRole,
-  ): Promise<TeamResult>;
+  ): Promise<QueryOutcome<TeamWrite>>;
 };
 
-type Dependencies = {
-  gateway: TeamGateway;
-  sessionReader: SessionReader;
-  connectivity: Pick<Connectivity, "isOffline">;
-  clock: Clock;
-  // 新しいIDの払い出し。
-  ids: { next(): string };
-};
-
-const FAILED = { status: "failed" } as const;
-
-// 手続きの開始からTEAM_TIMEOUT_MSで打ち切り、失敗にする。`expired`は打ち切った後に真になり、続きを呼ばないために使う。
-function withinTeamTimeout<T>(
-  clock: Clock,
-  run: (expired: () => boolean) => Promise<TeamResult<T>>,
-): Promise<TeamResult<T>> {
-  return new Promise((resolve) => {
-    let isExpired = false;
-    const cancel = clock.after(TEAM_TIMEOUT_MS, () => {
-      isExpired = true;
-      resolve(FAILED);
-    });
-    run(() => isExpired)
-      .catch(() => FAILED)
-      .then((result) => {
-        cancel();
-        resolve(result);
-      });
-  });
-}
-
-// 通信できなければ送らず、サインインしている利用者を確かめてから実行する。利用者を確認できないときに通信できなくなっていれば、通信できないときと同じにする。未認証と、通信できるのに確認できないときは、送らずに失敗にする。
-function perform<T>(
-  { clock, connectivity, sessionReader }: Dependencies,
-  run: (selfId: string, expired: () => boolean) => Promise<TeamResult<T>>,
-): Promise<TeamResult<T>> {
-  return withinTeamTimeout(clock, async (expired) => {
-    if (connectivity.isOffline()) return { status: "offline" };
-    const reading = await sessionReader.readSession();
-    if (reading.status === "unknown" && connectivity.isOffline()) {
-      return { status: "offline" };
-    }
-    if (reading.status !== "authenticated" || expired()) return FAILED;
-    return run(reading.userId, expired);
-  });
-}
+type Session = { userId: string };
 
 // 所属するチームを名前の昇順で返す。
 async function readTeams(
   gateway: TeamGateway,
-): Promise<TeamResult<TeamSummary[]>> {
+): Promise<QueryOutcome<TeamSummary[]>> {
   const result = await gateway.teams();
   if (result.status !== "ok") return result;
   return { status: "ok", data: sortedTeams(result.data) };
@@ -98,7 +60,7 @@ async function readTeam(
   gateway: TeamGateway,
   selfId: string,
   teamId: string,
-): Promise<TeamResult<TeamView | null>> {
+): Promise<QueryOutcome<TeamView | null>> {
   const result = await gateway.team(teamId);
   if (result.status !== "ok") return result;
   const row = result.data;
@@ -107,37 +69,51 @@ async function readTeam(
 
 export type TeamCommands = ReturnType<typeof createTeamCommands>;
 
-// チームの画面の読み込みと操作の手続き。
-export function createTeamCommands(dependencies: Dependencies) {
-  const { gateway, ids } = dependencies;
-  const send = <T>(run: (selfId: string) => Promise<TeamResult<T>>) =>
-    perform(dependencies, run);
+// チームの画面の読み込みと操作の手続きと、操作の後の移動。通信の可否、サインインの確認、時間の上限は取得の手続き(`content`)が持つ。
+export function createTeamCommands({
+  gateway,
+  content,
+  pageNavigation,
+}: {
+  gateway: TeamGateway;
+  content: ContentFetcher;
+  pageNavigation: Pick<PageNavigation, "go" | "replace">;
+}) {
+  // 届いた書き込みの結果(成功と拒否)を、届かなかった結果と同じ並びにする。
+  const write = async <T>(
+    run: (session: Session) => PromiseLike<QueryOutcome<TeamWrite<T>>>,
+  ): Promise<TeamResult<T>> => {
+    const result = await content.fetchContent(run);
+    return result.status === "ok" ? result.data : result;
+  };
   return {
     // 自分のユーザー名。決めていなければnull。
-    loadUserName: () => send((selfId) => gateway.userName(selfId)),
-    loadTeams: () => send(() => readTeams(gateway)),
+    loadUserName: () =>
+      content.fetchContent(({ userId }) => gateway.userName(userId)),
+    loadTeams: () => content.fetchContent(() => readTeams(gateway)),
     loadTeam: (teamId: string) =>
-      send((selfId) => readTeam(gateway, selfId, teamId)),
-    // 作成するチームのID。追加の画面を開いたときに払い出し、画面を離れるまで同じIDで送る。
-    newTeamId: () => ids.next(),
+      content.fetchContent(({ userId }) => readTeam(gateway, userId, teamId)),
     changeUserName: (name: string) =>
-      send((selfId) => gateway.updateUserName(selfId, name)),
-    createTeam: (input: { teamId: string; name: string }) =>
-      send(() => gateway.createTeam(input.teamId, input.name)),
+      write(({ userId }) => gateway.updateUserName(userId, name)),
+    createTeam: (name: string) => write(() => gateway.createTeam(name)),
     joinTeam: (inviteCode: string) =>
-      send(() => gateway.joinTeam(normalizeInviteCode(inviteCode))),
+      write(() => gateway.joinTeam(normalizeInviteCode(inviteCode))),
     renameTeam: (teamId: string, name: string) =>
-      send(() => gateway.renameTeam(teamId, name)),
-    deleteTeam: (teamId: string) => send(() => gateway.deleteTeam(teamId)),
+      write(() => gateway.renameTeam(teamId, name)),
+    deleteTeam: (teamId: string) => write(() => gateway.deleteTeam(teamId)),
     issueInviteCode: (teamId: string) =>
-      send(() => gateway.issueInviteCode(teamId)),
+      write(() => gateway.issueInviteCode(teamId)),
     deleteInviteCode: (teamId: string) =>
-      send(() => gateway.deleteInviteCode(teamId)),
+      write(() => gateway.deleteInviteCode(teamId)),
     leaveTeam: (teamId: string) =>
-      send((selfId) => gateway.removeMember(teamId, selfId)),
+      write(({ userId }) => gateway.removeMember(teamId, userId)),
     removeMember: (teamId: string, userId: string) =>
-      send(() => gateway.removeMember(teamId, userId)),
+      write(() => gateway.removeMember(teamId, userId)),
     setMemberRole: (teamId: string, userId: string, role: TeamRole) =>
-      send(() => gateway.setMemberRole(teamId, userId, role)),
+      write(() => gateway.setMemberRole(teamId, userId, role)),
+    // 作成・加入の後に、ページを読み込み直さずにそのチームの画面へ進む。
+    enterTeam: (teamId: string) => pageNavigation.go(teamPath(teamId)),
+    // 脱退・削除の後に、戻る操作でその画面に戻らないように、一覧へ置き換えで移る(ページは読み込み直さない)。
+    leaveToList: () => pageNavigation.replace(TEAMS_PATH),
   };
 }

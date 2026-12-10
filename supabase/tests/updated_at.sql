@@ -40,8 +40,8 @@ values ('d0000000-0000-0000-0000-000000000002', 'd0000000-0000-0000-0000-0000000
 insert into public.preset_rounds (id, owner_id, name, format, bow_type)
 values ('d0000000-0000-0000-0000-000000000009', 'd0000000-0000-0000-0000-000000000001', 'updated_at preset', 'outdoor', 'recurve');
 
-insert into public.preset_distances (id, preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
-values ('d0000000-0000-0000-0000-00000000000a', 'd0000000-0000-0000-0000-000000000009', 'a', 70, 6, 6, 'd0000000-0000-0000-0000-000000000004');
+insert into public.preset_distances (id, preset_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked)
+values ('d0000000-0000-0000-0000-00000000000a', 'd0000000-0000-0000-0000-000000000009', 'a', 70, 6, 6, 'd0000000-0000-0000-0000-000000000004', true);
 
 update public.users set updated_at = '2000-01-01', name = 'updated user'
   where id = 'd0000000-0000-0000-0000-000000000001';

@@ -1,13 +1,11 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Clock } from "@/lib/clock/contract/clock";
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
+import { createFakePageNavigation } from "@/lib/page-navigation/fake-page-navigation-test-helpers";
 import type { SessionStatus } from "../domain/auth-change";
 import type { AuthFailure } from "../domain/auth-failure";
-import {
-  HOLD_TIMEOUT_MS,
-  SIGN_OUT_TIMEOUT_MS,
-} from "../domain/session-end-flow";
+import { SIGN_OUT_TIMEOUT_MS } from "../domain/session-end-flow";
 import type { SignInChange } from "./auth-changes";
 import type { CallResult } from "./call-result";
 import { createSession, type SessionReading } from "./session";
@@ -33,8 +31,6 @@ function setup(
     offline?: boolean;
     check?: () => Promise<SessionStatus>;
     here?: string;
-    // 識別情報を保存できない環境(書いても読み戻せない)にする。
-    canStore?: boolean;
     clock?: Clock;
   } = {},
 ) {
@@ -51,34 +47,22 @@ function setup(
     readSession: vi.fn(async () => readingOf(await check())),
     subscribe: vi.fn((listener: (event: SignInChange) => void) => {
       listeners.push(listener);
-      // 解除すると、実際にこのリスナーへ以降の出来事が届かなくなる。
-      return () => {
-        unsubscribe();
-        listeners.splice(listeners.indexOf(listener), 1);
-      };
+      return unsubscribe;
     }),
   };
-  const page = {
-    here: vi.fn(() => options.here ?? "/rounds/new"),
-    replace: vi.fn(),
-    reload: vi.fn(),
-  };
+  const page = createFakePageNavigation({
+    here: options.here ?? "/rounds/new",
+  });
   // 記録の利用者は"user-1"(文書の間、変わらない)。
   const recordUser = {
     isRecordUser: vi.fn((userId: string) => userId === "user-1"),
   };
-  const stored: { userId: string | null } = { userId: null };
-  const identity = {
-    read: vi.fn(() => stored.userId),
-    write: vi.fn((userId: string | null) => {
-      if (options.canStore !== false) stored.userId = userId;
-    }),
-  };
+  const identity = { write: vi.fn() };
   const manualClock = createManualClock();
   const session = createSession({
     clock: options.clock ?? manualClock,
     authenticator: authority,
-    pageReplace: page,
+    pageNavigation: page.pageNavigation,
     recordUser,
     identity,
     connectivity,
@@ -129,30 +113,8 @@ describe("サインアウト", () => {
       expect(authority.signOutHere.mock.invocationCallOrder[0]).toBeLessThan(
         authority.readSession.mock.invocationCallOrder[0] ?? 0,
       );
-      expect(page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
+      expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
     });
-
-    it.each([
-      ["認証サービスが拒否を返しても", { kind: "rate_limited" }],
-      ["呼び出しが届かなくても", { kind: "unreachable" }],
-    ] as const)(
-      "%s、失敗を返さず、完了して遷移元の無いサインインへ移る",
-      async (_name, failure) => {
-        // Given
-        const { session, page, state } = setup({
-          signOutHere: async () => failure,
-          here: "/rounds/new",
-        });
-        state.status = "unauthenticated";
-
-        // When
-        const result = await session.signOut();
-
-        // Then
-        expect(result).toEqual({ kind: "ignored" });
-        expect(page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
-      },
-    );
   });
 
   describe("オフラインの場合", () => {
@@ -167,7 +129,7 @@ describe("サインアウト", () => {
       expect(result).toEqual({ kind: "failed", failure: { kind: "offline" } });
       expect(authority.signOutHere).not.toHaveBeenCalled();
       expect(authority.readSession).not.toHaveBeenCalled();
-      expect(page.replace).not.toHaveBeenCalled();
+      expect(page.loadReplacing).not.toHaveBeenCalled();
     });
 
     it("拒否した後、オンラインにして再度サインアウトすると、完了して遷移元の無いサインインへ移る", async () => {
@@ -188,7 +150,7 @@ describe("サインアウト", () => {
       // Then
       expect(result).toEqual({ kind: "ignored" });
       expect(authority.signOutHere).toHaveBeenCalledOnce();
-      expect(page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
+      expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
     });
 
     it("拒否は10秒の打ち切りの計時を始めず、時間が進んでも結果も遷移も変わらない", async () => {
@@ -203,7 +165,7 @@ describe("サインアウト", () => {
       expect(result).toEqual({ kind: "failed", failure: { kind: "offline" } });
       expect(clock.pendingCount()).toBe(0);
       expect(authority.signOutHere).not.toHaveBeenCalled();
-      expect(page.replace).not.toHaveBeenCalled();
+      expect(page.loadReplacing).not.toHaveBeenCalled();
     });
   });
 
@@ -224,7 +186,7 @@ describe("サインアウト", () => {
       // Then
       expect(await first).toEqual(unreachable);
       expect(authority.signOutHere).toHaveBeenCalledTimes(2);
-      expect(page.replace).not.toHaveBeenCalled();
+      expect(page.loadReplacing).not.toHaveBeenCalled();
     });
 
     it("状態の読み取りが終わらないときも、上限で通信エラーの失敗を返す", async () => {
@@ -239,7 +201,7 @@ describe("サインアウト", () => {
 
       // Then
       expect(await result).toEqual(unreachable);
-      expect(page.replace).not.toHaveBeenCalled();
+      expect(page.loadReplacing).not.toHaveBeenCalled();
     });
 
     it("上限の1ms前は打ち切らない", async () => {
@@ -257,7 +219,7 @@ describe("サインアウト", () => {
 
       // Then
       expect(await result).toEqual({ kind: "ignored" });
-      expect(page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
+      expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
     });
 
     it("上限を超えて遅れて終わった続きは、状態の読み取りも遷移もしない", async () => {
@@ -277,7 +239,7 @@ describe("サインアウト", () => {
       // Then
       expect(await result).toEqual(unreachable);
       expect(authority.readSession).not.toHaveBeenCalled();
-      expect(page.replace).not.toHaveBeenCalled();
+      expect(page.loadReplacing).not.toHaveBeenCalled();
     });
 
     it("打ち切った後に始めた実行の最中に古い続きが終わっても、新しい実行の状態も結果も変わらない", async () => {
@@ -306,27 +268,7 @@ describe("サインアウト", () => {
       expect(duringSecond).toEqual({ kind: "ignored" });
       expect(authority.signOutHere).toHaveBeenCalledTimes(2);
       expect(secondResult).toEqual({ kind: "ignored" });
-      expect(page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
-    });
-
-    it("上限は10秒で、9,999msでは打ち切らず、10,000msで打ち切る", async () => {
-      // Given
-      const { session, clock } = setup({
-        signOutHere: () => new Promise<AuthFailure | null>(() => {}),
-      });
-      let settled = false;
-      const result = session.signOut().finally(() => {
-        settled = true;
-      });
-
-      // When
-      await clock.advanceAsync(9_999);
-      const beforeLimit = settled;
-      await clock.advanceAsync(1);
-
-      // Then
-      expect(beforeLimit).toBe(false);
-      expect(await result).toEqual(unreachable);
+      expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
     });
 
     it("終了の依頼は済み、状態の読み取りが上限を超えて遅れて終わった古い続きは、打ち切り後に始めた実行の状態も結果も遷移も変えない", async () => {
@@ -348,7 +290,7 @@ describe("サインアウト", () => {
       stale.resolve("unauthenticated");
       await flush();
       const duringSecond = await session.signOut();
-      const replacedBeforeSecondEnds = page.replace.mock.calls.length;
+      const replacedBeforeSecondEnds = page.loadReplacing.mock.calls.length;
       current.resolve("unauthenticated");
       const secondResult = await second;
 
@@ -358,93 +300,13 @@ describe("サインアウト", () => {
       expect(duringSecond).toEqual({ kind: "ignored" });
       expect(authority.signOutHere).toHaveBeenCalledTimes(2);
       expect(secondResult).toEqual({ kind: "ignored" });
-      expect(page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
-    });
-
-    it("完了の後に打ち切りの時刻が来ても、何も変えない", async () => {
-      // Given
-      // 取り消しを無視する時計。共有の手動の時計は取り消した登録を呼ばないため、完了と打ち切りが重なる場合を作れない。
-      let fire: (() => void) | undefined;
-      const clock: Clock = {
-        now: () => 0,
-        utcOffsetMinutes: () => 0,
-        after(_ms, run) {
-          fire = run;
-          return () => {};
-        },
-      };
-      const { session, authority, state, page } = setup({ clock });
-      state.status = "unauthenticated";
-      const result = await session.signOut();
-
-      // When
-      fire?.();
-      await session.signOut();
-
-      // Then
-      expect(result).toEqual({ kind: "ignored" });
-      expect(authority.signOutHere).toHaveBeenCalledTimes(2);
-      expect(page.replace).toHaveBeenCalledTimes(2);
+      expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
     });
   });
 
   describe("表示中に終了の後の読み取りが未認証でない場合", () => {
-    it.each([
-      [
-        "読み取りが認証済みで、終了が拒否を返した",
-        "authenticated",
-        { kind: "rate_limited" },
-        { kind: "rate_limited" },
-      ],
-      [
-        "読み取りが認証済みで、終了がその他の失敗を返した",
-        "authenticated",
-        { kind: "other" },
-        { kind: "other" },
-      ],
-      [
-        "読み取りが不明で、終了が届かなかった",
-        "unknown",
-        { kind: "unreachable" },
-        { kind: "unreachable" },
-      ],
-      [
-        "読み取りが認証済みで、終了の失敗の値が無い",
-        "authenticated",
-        null,
-        { kind: "unreachable" },
-      ],
-    ] as const)(
-      "%sときは、終了の失敗を理由として(値が無ければ通信エラーを補って)返し、遷移しない",
-      async (_name, status, failure, expected) => {
-        // Given
-        const { session, page, state } = setup({
-          signOutHere: async () => failure,
-        });
-        state.status = status;
-
-        // When
-        const result = await session.signOut();
-
-        // Then
-        expect(result).toEqual({ kind: "failed", failure: expected });
-        expect(page.replace).not.toHaveBeenCalled();
-      },
-    );
-  });
-
-  describe("保存先が使えない環境", () => {
-    afterEach(() => {
-      vi.restoreAllMocks();
-    });
-
-    it("終了が拒否され読み取りが認証済みなら、保存先を読まずに理由つきの失敗を返し、遷移しない", async () => {
+    it("読み取りが認証済みで、終了が拒否を返したときは、終了の失敗を理由として返し、遷移しない", async () => {
       // Given
-      const getItem = vi
-        .spyOn(Storage.prototype, "getItem")
-        .mockImplementation(() => {
-          throw new Error("denied");
-        });
       const { session, page, state } = setup({
         signOutHere: async () => ({ kind: "rate_limited" }),
       });
@@ -458,8 +320,7 @@ describe("サインアウト", () => {
         kind: "failed",
         failure: { kind: "rate_limited" },
       });
-      expect(page.replace).not.toHaveBeenCalled();
-      expect(getItem).not.toHaveBeenCalled();
+      expect(page.loadReplacing).not.toHaveBeenCalled();
     });
   });
 
@@ -545,7 +406,7 @@ describe("サインアウト", () => {
           kind: "failed",
           failure: { kind: "unreachable" },
         });
-        expect(page.replace).not.toHaveBeenCalled();
+        expect(page.loadReplacing).not.toHaveBeenCalled();
       },
     );
 
@@ -565,7 +426,7 @@ describe("サインアウト", () => {
       await session.signOut();
 
       // Then
-      expect(page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
+      expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
     });
 
     it("実行中に見張りの確認が未認証を返しても、遷移はサインアウトの判定に委ね、遷移元を付けずに1回だけ移る", async () => {
@@ -579,7 +440,7 @@ describe("サインアウト", () => {
       state.status = "unauthenticated";
       session.watch();
       await flush();
-      const beforeVerdict = page.replace.mock.calls.length;
+      const beforeVerdict = page.loadReplacing.mock.calls.length;
 
       // When
       response.resolve(accepted);
@@ -587,7 +448,7 @@ describe("サインアウト", () => {
 
       // Then
       expect(beforeVerdict).toBe(0);
-      expect(page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
+      expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
     });
 
     it("サインアウトの失敗の後に見張りが喪失を検知したときは、遷移元を付けて遷移する", async () => {
@@ -603,254 +464,63 @@ describe("サインアウト", () => {
       emit(signedOut);
 
       // Then
-      expect(page.replace).toHaveBeenCalledExactlyOnceWith(
+      expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith(
         "/signin?returnTo=%2Frounds%2Fnew",
       );
     });
   });
 });
 
-describe("セッションの終了の保持(アカウント削除用)", () => {
-  const unreachable = { kind: "failed", failure: { kind: "unreachable" } };
-
-  describe("取得", () => {
-    it("実行中でなければ保持を取れ、保持の間は、別の保持もサインアウトも始められない", async () => {
-      // Given
-      const { session, authority } = setup();
-      const hold = session.holdEnd();
-
-      // When
-      const second = session.holdEnd();
-      const signOut = await session.signOut();
-
-      // Then
-      expect(hold).not.toBeNull();
-      expect(second).toBeNull();
-      expect(signOut).toEqual({ kind: "ignored" });
-      expect(authority.signOutHere).not.toHaveBeenCalled();
+describe("アカウント削除の完了", () => {
+  it("端末のセッションを削除し(サインアウトの失効は頼まず)、削除の通知では移らず、遷移元の無いサインインへ1回移る", async () => {
+    // Given
+    const { session, authority, page, emit } = setup({
+      here: "/rounds#settings/account/delete-account",
     });
-
-    it("サインアウトの実行中は、保持を取れない", () => {
-      // Given
-      const { session } = setup({
-        signOutHere: () => new Promise<AuthFailure | null>(() => {}),
-      });
-      void session.signOut();
-
-      // When
-      const hold = session.holdEnd();
-
-      // Then
-      expect(hold).toBeNull();
-    });
-
-    it("保持を解くと、サインアウトを始められる", async () => {
-      // Given
-      const { session, authority } = setup();
-      const hold = session.holdEnd();
-      await hold?.release();
-
-      // When
-      await session.signOut();
-
-      // Then
-      expect(authority.signOutHere).toHaveBeenCalledOnce();
-    });
-  });
-
-  describe("保持中の喪失", () => {
-    it("保持の間は喪失の出来事が来ても遷移せず、解いた時点で未認証なら、遷移元つきのサインインへ移る", async () => {
-      // Given
-      const { session, page, state, emit } = setup({
-        here: "/rounds#settings/account/delete-account",
-      });
-      session.watch();
-      const hold = session.holdEnd();
-      state.status = "unauthenticated";
-
-      // When
+    session.watch();
+    authority.discardHere.mockImplementation(async () => {
       emit(signedOut);
-      const duringHold = page.replace.mock.calls.length;
-      await hold?.release();
-
-      // Then
-      expect(duringHold).toBe(0);
-      expect(page.replace).toHaveBeenCalledExactlyOnceWith(
-        "/signin?returnTo=%2Frounds%23settings%2Faccount%2Fdelete-account",
-      );
+      return accepted;
     });
 
-    it("解いた時点でサインインが維持されていれば、何も移らない", async () => {
-      // Given
-      const { session, page, emit } = setup();
-      session.watch();
-      const hold = session.holdEnd();
-      emit(signedOut);
+    // When
+    await session.endDeleted();
 
-      // When
-      await hold?.release();
-
-      // Then
-      expect(page.replace).not.toHaveBeenCalled();
-    });
+    // Then
+    expect(authority.discardHere).toHaveBeenCalledOnce();
+    expect(authority.signOutHere).not.toHaveBeenCalled();
+    expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
   });
 
-  describe("complete", () => {
-    it("端末のセッションを削除し(サインアウトの失効は頼まず)、終えられたら、遷移元の無いサインインへ移る", async () => {
-      // Given
-      const { session, authority, page, state } = setup({
-        here: "/rounds#settings/account/delete-account",
-      });
-      authority.discardHere.mockImplementation(async () => {
-        state.status = "unauthenticated";
-        return accepted;
-      });
-      const hold = session.holdEnd();
-
-      // When
-      const result = await hold?.complete();
-
-      // Then
-      expect(result).toEqual({ kind: "ignored" });
-      expect(authority.discardHere).toHaveBeenCalledOnce();
-      expect(authority.signOutHere).not.toHaveBeenCalled();
-      expect(page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
+  it("端末のセッションを削除できなくても、遷移元の無いサインインへ移る", async () => {
+    // Given
+    const { session, page } = setup({
+      discardHere: async () => ({ kind: "unreachable" }),
     });
 
-    it("オフラインでも、オフラインの判定を受けず、端末のセッションを削除する", async () => {
-      // Given
-      const { session, authority, page, state } = setup({ offline: true });
-      authority.discardHere.mockImplementation(async () => {
-        state.status = "unauthenticated";
-        return accepted;
-      });
-      const hold = session.holdEnd();
+    // When
+    await session.endDeleted();
 
-      // When
-      const result = await hold?.complete();
-
-      // Then
-      expect(result).toEqual({ kind: "ignored" });
-      expect(authority.discardHere).toHaveBeenCalledOnce();
-      expect(page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
-    });
-
-    it("未認証を確かめられなければ、通信エラーの失敗を返し、遷移しない", async () => {
-      // Given
-      const { session, page } = setup();
-      const hold = session.holdEnd();
-
-      // When
-      const result = await hold?.complete();
-
-      // Then
-      expect(result).toEqual(unreachable);
-      expect(page.replace).not.toHaveBeenCalled();
-    });
-
-    it("保持の上限(90秒)の計時を止め、サインアウトと同じ10秒で打ち切る", async () => {
-      // Given
-      const { session, clock, page } = setup({
-        discardHere: () => new Promise<AuthFailure | null>(() => {}),
-      });
-      const hold = session.holdEnd();
-      const result = hold?.complete();
-
-      // When
-      await clock.advanceAsync(SIGN_OUT_TIMEOUT_MS);
-
-      // Then
-      expect(await result).toEqual(unreachable);
-      expect(page.replace).not.toHaveBeenCalled();
-    });
-
-    it("終えた応答が10秒以上かかっても、保持の上限では打ち切られず、完了する", async () => {
-      // Given
-      const release = Promise.withResolvers<AuthFailure | null>();
-      const { session, clock, state, page } = setup({
-        discardHere: () => release.promise,
-      });
-      state.status = "unauthenticated";
-      const hold = session.holdEnd();
-      hold?.disarm();
-      const result = hold?.complete();
-
-      // When
-      await clock.advanceAsync(SIGN_OUT_TIMEOUT_MS - 1);
-      release.resolve(null);
-
-      // Then
-      expect(await result).toEqual({ kind: "ignored" });
-      expect(page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
-    });
+    // Then
+    expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
   });
 
-  describe("保持の上限(HOLD_TIMEOUT_MS)", () => {
-    it("上限の直前は有効のままで、上限で打ち切られ、expiredが解決して、実行中が解ける", async () => {
-      // Given
-      const { session, clock } = setup();
-      const hold = session.holdEnd();
-      let expired = false;
-      void hold?.expired.then(() => {
-        expired = true;
-      });
-
-      // When
-      await clock.advanceAsync(HOLD_TIMEOUT_MS - 1);
-      const before = { expired, active: hold?.isActive() };
-      await clock.advanceAsync(1);
-
-      // Then
-      expect(before).toEqual({ expired: false, active: true });
-      expect(expired).toBe(true);
-      expect(hold?.isActive()).toBe(false);
-      expect(session.holdEnd()).not.toBeNull();
+  it("削除が終わらなければ、10秒の上限で打ち切って、遷移元の無いサインインへ移る", async () => {
+    // Given
+    const { session, clock, page } = setup({
+      discardHere: () => new Promise<AuthFailure | null>(() => {}),
     });
+    const ended = session.endDeleted();
 
-    it("打ち切りの後に遅れて届いたcompleteとreleaseは、遷移せず、実行中の状態も変えない", async () => {
-      // Given
-      const { session, clock, page, state } = setup();
-      const hold = session.holdEnd();
-      await clock.advanceAsync(HOLD_TIMEOUT_MS);
-      state.status = "unauthenticated";
-      const next = session.holdEnd();
+    // When
+    await clock.advanceAsync(SIGN_OUT_TIMEOUT_MS - 1);
+    const before = page.loadReplacing.mock.calls.length;
+    await clock.advanceAsync(1);
+    await ended;
 
-      // When
-      await hold?.complete();
-      await hold?.release();
-
-      // Then
-      expect(page.replace).not.toHaveBeenCalled();
-      expect(next?.isActive()).toBe(true);
-    });
-
-    it("打ち切りの後に始めた保持は、古い保持のreleaseに解かれない", async () => {
-      // Given
-      const { session, clock } = setup();
-      const stale = session.holdEnd();
-      await clock.advanceAsync(HOLD_TIMEOUT_MS);
-      const current = session.holdEnd();
-
-      // When
-      await stale?.release();
-
-      // Then
-      expect(current?.isActive()).toBe(true);
-      expect(session.holdEnd()).toBeNull();
-    });
-
-    it("disarmで計時を止めると、上限を過ぎても打ち切られない", async () => {
-      // Given
-      const { session, clock } = setup();
-      const hold = session.holdEnd();
-      hold?.disarm();
-
-      // When
-      await clock.advanceAsync(HOLD_TIMEOUT_MS);
-
-      // Then
-      expect(hold?.isActive()).toBe(true);
-    });
+    // Then
+    expect(before).toBe(0);
+    expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
   });
 });
 
@@ -865,7 +535,7 @@ describe("セッション喪失の見張り", () => {
       emit(signedOut);
 
       // Then
-      expect(page.replace).toHaveBeenCalledExactlyOnceWith(
+      expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith(
         "/signin?returnTo=%2Frounds%2Fnew",
       );
     });
@@ -898,7 +568,7 @@ describe("セッション喪失の見張り", () => {
       // Then
       expect(identity.write).toHaveBeenCalledExactlyOnceWith("user-2");
       expect(page.reload).toHaveBeenCalledOnce();
-      expect(page.replace).not.toHaveBeenCalled();
+      expect(page.loadReplacing).not.toHaveBeenCalled();
       expect(identity.write.mock.invocationCallOrder[0]).toBeLessThan(
         page.reload.mock.invocationCallOrder[0] ?? 0,
       );
@@ -937,49 +607,6 @@ describe("セッション喪失の見張り", () => {
       },
     );
 
-    it("記録の利用者と照合できないときのsigned-inでも、今の文書を読み込み直す", () => {
-      // Given
-      const { session, page, recordUser, emit } = setup({ here: "/rounds" });
-      recordUser.isRecordUser.mockReturnValue(false);
-      session.watch();
-
-      // When
-      emit({ kind: "signed-in", userId: "user-1", summary: null });
-
-      // Then
-      expect(page.reload).toHaveBeenCalledOnce();
-    });
-
-    it("識別情報を読み戻せない(保存できない環境)ときは、読み込み直さない", () => {
-      // Given
-      const { session, page, identity, emit } = setup({ canStore: false });
-      session.watch();
-
-      // When
-      emit({ kind: "signed-in", userId: "user-2", summary: null });
-
-      // Then
-      expect(identity.write).toHaveBeenCalledExactlyOnceWith("user-2");
-      expect(page.reload).not.toHaveBeenCalled();
-    });
-
-    it("識別情報の書き込みが例外を投げるときは、読み込み直さない", () => {
-      // Given
-      const { session, page, identity, emit } = setup();
-      identity.write.mockImplementation(() => {
-        throw new Error("denied");
-      });
-      session.watch();
-
-      // When
-      const act = () =>
-        emit({ kind: "signed-in", userId: "user-2", summary: null });
-
-      // Then
-      expect(act).toThrow("denied");
-      expect(page.reload).not.toHaveBeenCalled();
-    });
-
     it("サインアウトの実行中は、識別情報に触れず、読み込み直さない", () => {
       // Given
       const { session, authority, page, identity, emit } = setup();
@@ -994,18 +621,6 @@ describe("セッション喪失の見張り", () => {
       expect(page.reload).not.toHaveBeenCalled();
       expect(identity.write).not.toHaveBeenCalled();
     });
-
-    it("見張りをやめた後のsigned-inでは、読み込み直さない", () => {
-      // Given
-      const { session, page, emit } = setup();
-      session.watch()();
-
-      // When
-      emit({ kind: "signed-in", userId: "user-2", summary: null });
-
-      // Then
-      expect(page.reload).not.toHaveBeenCalled();
-    });
   });
 
   describe("始めた時の確認", () => {
@@ -1018,7 +633,7 @@ describe("セッション喪失の見張り", () => {
       await flush();
 
       // Then
-      expect(page.replace).toHaveBeenCalledTimes(1);
+      expect(page.loadReplacing).toHaveBeenCalledTimes(1);
     });
 
     it.each([
@@ -1033,7 +648,7 @@ describe("セッション喪失の見張り", () => {
       await flush();
 
       // Then
-      expect(page.replace).not.toHaveBeenCalled();
+      expect(page.loadReplacing).not.toHaveBeenCalled();
     });
   });
 
@@ -1050,20 +665,6 @@ describe("セッション喪失の見張り", () => {
       expect(unsubscribe).toHaveBeenCalledTimes(1);
     });
 
-    it("signed-outが来ても、移らない", async () => {
-      // Given
-      const { session, page, emit } = setup();
-      const stop = session.watch();
-      stop();
-
-      // When
-      emit(signedOut);
-      await flush();
-
-      // Then
-      expect(page.replace).not.toHaveBeenCalled();
-    });
-
     it("確認の結果が未認証で返っても、移らない", async () => {
       // Given
       let resolve: (status: SessionStatus) => void = () => {};
@@ -1078,7 +679,7 @@ describe("セッション喪失の見張り", () => {
       await flush();
 
       // Then
-      expect(page.replace).not.toHaveBeenCalled();
+      expect(page.loadReplacing).not.toHaveBeenCalled();
     });
   });
 });

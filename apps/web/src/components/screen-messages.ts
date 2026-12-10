@@ -6,5 +6,8 @@ export const screenMessages = {
     logoAlt: "AIMS",
     confirmDelete: "削除",
     confirmCancel: "キャンセル",
+    fetchOffline: "ネットワークに接続されていません",
+    fetchFailed: "読み込みに失敗しました。",
+    fetchRetry: "再試行",
   },
 } as const;

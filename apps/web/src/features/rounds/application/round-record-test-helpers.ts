@@ -1,63 +1,47 @@
+import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
 import { vi } from "vitest";
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
-import { createIndexedDbOpLogStore } from "@/lib/local-op-log/infrastructure/indexeddb-op-log-store";
-import { createMemoryOpLogStore } from "@/lib/local-op-log/memory-op-log-store-test-helpers";
-import type { RoundBaseRecord } from "../domain/round-base";
-import { roundStreamRules } from "../domain/round-retention";
 import type { SyncOperation } from "../domain/sync-events";
 import type { TargetFaceOption } from "../domain/target-face";
+import { createIndexedDbOpLogStore } from "../infrastructure/indexeddb-op-log-store";
 import { createFakeUniqueIds } from "./fake-unique-ids-test-helpers";
-import type { RoundTransport, SendOutcome } from "./operation-sending";
+import { createHistoryLoading } from "./history-loading";
+import type { RoundTransport, SendOutcome } from "./op-sender";
 import { createRoundBaseRefreshing } from "./round-base-refreshing";
 import { createRoundEditing } from "./round-editing";
 import type { RoundFetching } from "./round-fetching";
 import { createRoundRecordHub } from "./round-record-hub";
 import { createRoundWindow } from "./round-window";
-import { createRoundsListStore } from "./rounds-list-store";
 
-// 端末の保存の、メモリの実装。2つのハブで共有できる。
-export function createMemoryRoundStore() {
-  return createMemoryOpLogStore<SyncOperation, RoundBaseRecord>();
+// 空の端末の保存(実物)。IndexedDBはfake-indexeddbで代替し、作るたびに空のDBにする。2つのハブで共有すると、2つのタブを表す。
+export function createTestRoundStore() {
+  globalThis.indexedDB = new IDBFactory();
+  return createIndexedDbOpLogStore();
 }
 
 // 保存先を共有できる、ラウンドの端末の記録。同じ保存先で2つ作ると、2つのタブを表す。
 export function createTestRoundHub(
-  shared: { store?: ReturnType<typeof createMemoryRoundStore> } = {},
+  shared: { store?: ReturnType<typeof createTestRoundStore> } = {},
 ) {
-  const store = shared.store ?? createMemoryRoundStore();
+  const store = shared.store ?? createTestRoundStore();
   const hub = createRoundRecordHub({ store });
   return { hub, store };
 }
 
-// 端末の保存の保持の規則まで実物で通す、ラウンドの端末の記録。IndexedDBの代わり(fake-indexeddb)は、使うテストが用意する。
-export function createDeviceRoundHub() {
-  const store = createIndexedDbOpLogStore<SyncOperation, RoundBaseRecord>(
-    roundStreamRules,
-  );
-  const hub = createRoundRecordHub({ store });
-  return { hub, store };
-}
-
-// ラウンドの状態と変更の方法。記録のハブと依頼の記録は実物(メモリの保存先)で、取得の順序は差し替える。
+// ラウンドの状態と変更の方法。記録のハブと端末の保存は実物で、取得の順序は差し替える。
 // 画面のテストと、ラウンドの状態のテストが使う。
 export function createTestRounds(
   options: {
-    shared?: Parameters<typeof createTestRoundHub>[0];
-    userId?: string | null;
     offline?: boolean;
     savedFaces?: TargetFaceOption[] | null;
-    clockStart?: number;
     // falseのとき、記録のハブを起動しない(テストが起動する)。
     start?: boolean;
-    // trueのとき、保存先を端末の保存の実物にする。
-    device?: boolean;
   } = {},
 ) {
-  const { hub, store: opLog } = options.device
-    ? createDeviceRoundHub()
-    : createTestRoundHub(options.shared);
-  const clock = createManualClock(options.clockStart);
+  const { hub, store: opLog } = createTestRoundHub();
+  const clock = createManualClock();
   const connectivity = createFakeConnectivity(options.offline);
   const fetching = {
     fetchRoundDetail: vi.fn(),
@@ -79,17 +63,14 @@ export function createTestRounds(
     fetching: fetching as unknown as RoundFetching,
     refresh: refreshing,
     editing,
-    clock,
     connectivity,
   });
-  const list = createRoundsListStore({
+  const list = createHistoryLoading({
     hub,
     fetching: fetching as unknown as RoundFetching,
-    clock,
-    connectivity,
   });
   if (options.start !== false) {
-    hub.start(options.userId === undefined ? "user-1" : options.userId);
+    hub.start("user-1");
   }
   return {
     roundWindow,
@@ -126,14 +107,46 @@ export function createManualTransport() {
   return { transport, sent };
 }
 
-// 全ての操作が効いた応答。
-export function appliedOutcome(count: number): SendOutcome {
+// 操作が全項目で効いたときにサーバーが返す、効いた項目。
+// 項目に分ける更新(update_round・update_distance)は送った差分のRPCのキー名を返し、それ以外の操作はnullを返す。
+function appliedFieldsOf(operation: SyncOperation): string[] | null {
+  if (operation.type === "round.updated") {
+    const { changes } = operation;
+    return Object.entries({
+      name: changes.name,
+      date: changes.roundDate,
+      format: changes.format,
+      bow_type: changes.bowType,
+      status: changes.status,
+    })
+      .filter(([, value]) => value !== undefined)
+      .map(([key]) => key);
+  }
+  if (operation.type === "distance.updated") {
+    const { changes } = operation;
+    return Object.entries({
+      distance: changes.distance,
+      is_marked: changes.isMarked,
+      config: changes.config,
+    })
+      .filter(([, value]) => value !== undefined)
+      .map(([key]) => key);
+  }
+  return null;
+}
+
+// 操作が全項目で効いた判定結果。
+export function appliedResult(operation: SyncOperation) {
   return {
-    ok: true,
-    results: Array.from({ length: count }, () => ({
-      applied: true,
-      appliedFields: null,
-      hasRejectedFields: false,
-    })),
+    applied: true,
+    appliedFields: appliedFieldsOf(operation),
+    hasRejectedFields: false,
   };
+}
+
+// 送った全ての操作が効いた応答。
+export function appliedOutcome(
+  operations: readonly SyncOperation[],
+): SendOutcome {
+  return { ok: true, results: operations.map(appliedResult) };
 }

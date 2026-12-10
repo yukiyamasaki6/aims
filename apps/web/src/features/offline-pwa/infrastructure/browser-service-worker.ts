@@ -1,31 +1,13 @@
-import type { SwHost, SwRegistration } from "../application/update-activation";
+import type { SwHost } from "../application/update-activation";
 
-function registrationOf(
-  registration: ServiceWorkerRegistration,
-): SwRegistration {
+// ブラウザのService Workerの提供元。scriptUrl: 登録するService Workerのスクリプトの配信先。
+// Service Workerを使えない環境では、registerが拒否し(asyncの中で`navigator.serviceWorker`を読むため)、controlledは偽を返し、onControllerChangeは何もしない。
+export function createBrowserServiceWorker(scriptUrl: string): SwHost {
   return {
-    get waiting() {
-      return registration.waiting !== null;
-    },
-    skipWaiting: () =>
-      registration.waiting?.postMessage({ type: "SKIP_WAITING" }),
-    update: async () => {
-      await registration.update();
-    },
-  };
-}
-
-// ブラウザのService Workerの提供元。未対応の環境では、取得が拒否される。
-export function createBrowserServiceWorker(): SwHost {
-  return {
-    async getRegistration() {
-      const registration = await navigator.serviceWorker.getRegistration();
-      return registration ? registrationOf(registration) : undefined;
-    },
+    register: async () => navigator.serviceWorker.register(scriptUrl),
+    controlled: () => Boolean(navigator.serviceWorker?.controller),
     onControllerChange(listener) {
-      const container = navigator.serviceWorker;
-      container.addEventListener("controllerchange", listener);
-      return () => container.removeEventListener("controllerchange", listener);
+      navigator.serviceWorker?.addEventListener("controllerchange", listener);
     },
   };
 }

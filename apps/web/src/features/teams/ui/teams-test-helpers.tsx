@@ -1,4 +1,4 @@
-// チームの画面のテストの組み立て。手続きは実物で、問い合わせと書き込み、サインインの状態、通信の可否、時計、IDを偽物にする。
+// チームの画面のテストの組み立て。手続きと取得の手続きと画面の遷移は実物で、問い合わせと書き込み、サインインの状態、通信の可否、時計を偽物にする。
 import { act, render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { SessionReading } from "@/features/auth/application/session";
@@ -6,10 +6,15 @@ import {
   createFakeSessionReader,
   type FakeSessionReading,
 } from "@/features/auth/application/session-reader-test-helpers";
-import { createFakeUniqueIds } from "@/features/rounds/application/fake-unique-ids-test-helpers";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
-import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
+import {
+  createFakeConnectivity,
+  type FakeConnectivity,
+} from "@/lib/connectivity/fake-connectivity-test-helpers";
+import { createBrowserPageNavigation } from "@/lib/page-navigation/infrastructure/browser-page-navigation";
+import { createContentFetcher } from "@/shared/fetching/content-fetcher";
+import { whenOnline } from "@/shared/fetching/when-online";
 import { createTeamCommands } from "../application/team-commands";
 import {
   createFakeTeamGateway,
@@ -46,40 +51,48 @@ export function renderWithTeams(
     teams?: FakeTeam[];
     userName?: string | null;
     offline?: boolean;
-    // 描画の時点のサインインの状態。省くと認証済み。
-    reading?: SessionReading;
   } = {},
   // 描画の前の、偽物の準備。
   arrange: (
-    gateway: ReturnType<typeof createFakeTeamGateway>,
+    rig: ReturnType<typeof createFakeTeamGateway> & {
+      connectivity: FakeConnectivity;
+    },
   ) => void = () => {},
 ) {
   const clock = createManualClock(1000);
   const connectivity = createFakeConnectivity(options.offline);
   // テストが差し替える、今のサインインの状態。
   const session: { reading: SessionReading } = {
-    reading: options.reading ?? { status: "authenticated", userId: "user-1" },
+    reading: { status: "authenticated", userId: "user-1" },
   };
   const readings: FakeSessionReading[] = [async () => session.reading];
   const { sessionReader } = createFakeSessionReader(readings);
-  const { ids } = createFakeUniqueIds({ prefix: "new-team" });
   const fake = createFakeTeamGateway({
     teams: options.teams,
     userName: options.userName,
   });
-  arrange(fake);
+  arrange({ ...fake, connectivity });
   const commands = createTeamCommands({
     gateway: fake.gateway,
-    sessionReader,
-    connectivity,
-    clock,
-    ids,
+    content: createContentFetcher({ sessionReader, connectivity, clock }),
+    pageNavigation: createBrowserPageNavigation(),
   });
+  const online = (listener: () => void) => whenOnline(connectivity, listener);
   const rendered = render(
-    <TeamCommandsProvider commands={commands}>{screen}</TeamCommandsProvider>,
+    <TeamCommandsProvider commands={commands} whenOnline={online}>
+      {screen}
+    </TeamCommandsProvider>,
     { wrapper: IntlTestProvider },
   );
   return { ...rendered, ...fake, clock, connectivity, session };
+}
+
+// 送っている間に通信できなくなり、届かなかった問い合わせ。
+export function offlineReply(connectivity: FakeConnectivity) {
+  return async () => {
+    connectivity.goOffline();
+    return { status: "comm-failure" } as const;
+  };
 }
 
 // 解決済みの非同期の処理と、その後の再描画を進める。

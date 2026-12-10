@@ -74,27 +74,12 @@ describe("beginGoogleSignIn", () => {
 describe("beginGoogleReturn", () => {
   it("戻りの交換の開始は、実行中にして、以前の理由を消す", () => {
     // Given
-    const failed: GoogleSignInFlow = {
-      running: false,
-      error: "google_auth_failed",
-    };
-
     // When
-    const result = beginGoogleReturn(failed);
+    const result = beginGoogleReturn();
 
     // Then
     expect(result.request).toBe(true);
     expect(result.state).toEqual({ running: true, error: null });
-  });
-
-  it("実行中は、開始せず、状態を変えない", () => {
-    // Given
-    // When
-    const result = beginGoogleReturn(running);
-
-    // Then
-    expect(result.request).toBeNull();
-    expect(result.state).toBe(running);
   });
 });
 

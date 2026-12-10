@@ -49,8 +49,8 @@ const owners: RoundOwner[] = [
   { user_id: "user-numberless", shooter_number: null, name: "鈴木" },
 ];
 
-// 取得した結果。マス1は番号2の取り消し済みの矢である。
-const fetchedWithCancelledShot: ServerRound = {
+// 取得した結果。矢は無い。
+const fetchedWithoutShots: ServerRound = {
   id: "round-1",
   name: "午前練習",
   date: "2026-09-15",
@@ -72,13 +72,7 @@ const fetchedWithCancelledShot: ServerRound = {
       arrows_per_end: 3,
       target_face_id: "face-1",
       is_marked: true,
-      disabled_at: null,
-      shots: [
-        {
-          ...shot("d-a", 1, 1, "8", 8, 2),
-          disabled_at: "2026-09-15T00:00:00Z",
-        },
-      ],
+      shots: [],
     },
   ],
 };
@@ -116,15 +110,12 @@ describe("shooterNumberFor", () => {
     expect(numbers).toEqual([2, 1]);
   });
 
-  it("空のマスと、端末で取り消した矢や取得した取り消し済みの矢のマスは、選択の番号を指定し、選んでいなければ既定値にする", () => {
+  it("空のマスと、端末で取り消した矢のマスは、選択の番号を指定し、選んでいなければ既定値にする", () => {
     // Given
-    const fetched = baseOfServerRound(
-      fetchedWithCancelledShot,
-      "user-1",
-    ).tables;
+    const fetched = baseOfServerRound(fetchedWithoutShots, "user-1").tables;
     const recorded: RoundTables = {
       ...fetched,
-      shots: [{ ...shot("d-a", 1, 1, "8", 8, 2), disabled: false }],
+      shots: [shot("d-a", 1, 1, "8", 8, 2)],
     };
     const cancelledHere = applyOperation(
       recorded,

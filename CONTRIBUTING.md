@@ -27,7 +27,6 @@ aims/
 │   ├── docs/          # Seed-data reference
 │   ├── migrations/    # Database migrations
 │   └── tests/         # pgTAP tests
-├── packages/      # Shared packages (currently empty)
 ├── scripts/       # Repository-wide scripts (local setup)
 ├── recovery/      # Incident recovery: runbook, specs, scripts, and their tests
 └── .github/       # Issue templates, CI/CD workflows
@@ -98,7 +97,7 @@ gh auth login
     | Target | Command (URL) | What it verifies |
     | :--- | :--- | :--- |
     | Isolated UI component logic | `pnpm test` | Runs Vitest to verify unit logic and rendering in isolation |
-    | DB schema, RLS, and triggers | `pnpm test:db` | Resets local DB and runs pgTAP tests to verify schemas and security rules |
+    | DB schema, RLS, and triggers | `pnpm test:db` | Runs pgTAP tests against the local DB to verify schemas and security rules |
     | Multi-screen user flows | `pnpm test:e2e` | Runs Playwright to verify end-to-end flows (uses Mailpit for email-based steps) |
     | Manual visual inspection | `pnpm preview` (`http://localhost:3000`) | Builds the app and starts it to check the UI directly in the browser (no dev server; behavior under Strict Mode's double invocation is not guaranteed) |
     | Database records inspection | `pnpm db:start` (`http://localhost:54323`) | Inspects Supabase tables and auth records via Supabase Studio |
@@ -113,9 +112,9 @@ gh auth login
     ```
     `pnpm lint` also limits the cognitive complexity of each function to 15 (Biome `noExcessiveCognitiveComplexity`). `pnpm lint:fix` cannot fix this; split the function by responsibility. Only when splitting would hurt readability, suppress it with `// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: <reason>`.
     `pnpm lint` also limits the length of each non-test function to 50 lines (Biome `noExcessiveLinesPerFunction`; blank lines and comment-only lines are not counted). Test files are exempt. `pnpm lint:fix` cannot fix this; split the function by responsibility. Only when splitting would hurt readability, suppress it with `// biome-ignore lint/complexity/noExcessiveLinesPerFunction: <reason>`.
-    `pnpm lint` also checks identifier names (Biome `useNamingConvention`): camelCase for variables, functions, and parameters; PascalCase for types, classes, and React components; CONSTANT_CASE only for module-level constants; abbreviations written as words (`Db`, not `DB`). Properties may also use snake_case so that names defined by the database or external APIs can be written as is, and object literal properties may also use PascalCase and CONSTANT_CASE so that mocked component names, module constant names, and environment variable names can be written as is. `pnpm lint:fix` cannot fix this; rename the identifier. Do not rename names defined externally; only when such a name cannot fit the convention, suppress it with `// biome-ignore lint/style/useNamingConvention: <reason>`.
+    `pnpm lint` also checks identifier names (Biome `useNamingConvention`): camelCase for variables, functions, and parameters; PascalCase for types, classes, and React components; CONSTANT_CASE only for module-level constants; abbreviations written as words (`Db`, not `DB`). The check accepts consecutive capitals (`baseURL`) so that names defined externally can be written as is. Properties may also use snake_case so that names defined by the database or external APIs can be written as is, type properties may also use PascalCase so that the shapes of generated types (`Tables`, `Row`) can be written as is, and object literal properties may also use PascalCase and CONSTANT_CASE so that mocked component names, module constant names, and environment variable names can be written as is. `pnpm lint:fix` cannot fix this; rename the identifier. Do not rename names defined externally; only when such a name cannot fit the convention, suppress it with `// biome-ignore lint/style/useNamingConvention: <reason>`.
     `pnpm lint` also enforces the dependency direction between layers, forbidden package imports, and import cycles (Biome `overrides` in `biome.json`).
-    `pnpm lint` also rejects hard-coded user-facing text in `apps/web/src` (`apps/web/scripts/check-hardcoded-text.mjs`). Put the text in the feature's messages file; only for a boundary case, add a row to `apps/web/scripts/hardcoded-text-exceptions.json`.
+    `pnpm lint` also rejects hard-coded user-facing text in `apps/web/src` (`apps/web/scripts/check-hardcoded-text.mjs`). Put the text in the feature's messages file.
 5. Push your branch to GitHub:
     ```bash
     git push origin feat/my-feature-branch

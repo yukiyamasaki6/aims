@@ -1,11 +1,7 @@
 /// <reference lib="webworker" />
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
 import { Serwist } from "serwist";
-import { precacheGuard } from "@/features/offline-pwa/infrastructure/precache-guard";
-import { createRuntimeCaching } from "@/features/offline-pwa/infrastructure/runtime-caching";
-import { roundFramePathOf } from "@/features/rounds/domain/round-routes";
-import { teamFramePathOf } from "@/features/teams/domain/team-routes";
-import { OFFLINE_PATH, shellUrlOf } from "@/routes";
+import { framePathOf } from "@/features/offline-pwa/domain/frame-routes";
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -16,34 +12,33 @@ declare global {
 
 declare const self: ServiceWorkerGlobalScope;
 
+// ページ内容・RSCなど認証状態に依存するレスポンスはキャッシュ対象にしない
+// (サインアウト後も前のユーザーのデータが残り続けたり、認証ガードの
+// リダイレクトがキャッシュ済みレスポンスにより迂回されたりする)。
+// キャッシュするのはビルド成果物の静的アセットとデータを含まない画面の枠で、
+// どちらもプリキャッシュ(serwist.config.mjs)に入れる。
 const serwist: Serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
-  // 新しいビルドは待機させ、ページ(SwUpdateActivator)のSKIP_WAITINGで有効にする
-  // （Serwistが既定で待ち受ける）。clientsClaimは、初回の登録で最初の画面を
-  // 制御するために残す。
+  // 新しいビルドは、届いたらすぐに有効にする。開いたままの画面は読み込み直さず、
+  // 次のアプリの中のリンクの移動で、移り先のページ全体を読み込む(update-activation.ts)。
+  // clientsClaimは、初回の登録で最初の画面を制御するためと、開いたままの画面を新しいビルドの制御へ移すために使う。
+  skipWaiting: true,
   clientsClaim: true,
-  precacheOptions: {
-    plugins: [precacheGuard],
-  },
-  runtimeCaching: createRuntimeCaching({
-    frameUrlOf: (pathname) => {
-      const framePath = roundFramePathOf(pathname) ?? teamFramePathOf(pathname);
-      return framePath === null ? null : shellUrlOf(framePath);
+  // 実行時の規則は、枠のある画面のナビゲーションだけで、プリキャッシュの枠を返す。
+  // それ以外のリクエスト(枠のないナビゲーション、ナビゲーション以外の同一オリジンのリクエスト、
+  // クロスオリジンのリクエスト)はどの規則にも当てず、Service Workerが応答せずブラウザが取得する
+  // (全てを経由させるとTurnstileの検証が完了しなくなる不具合を確認したため)。
+  runtimeCaching: [
+    {
+      matcher: ({ request, url }) =>
+        request.mode === "navigate" && framePathOf(url.pathname) !== null,
+      // インストールはプリキャッシュの全項目の保存が成功したときだけ成立するため、有効なService Workerは枠を必ず持つ。
+      handler: async ({ url }) =>
+        (await serwist.matchPrecache(
+          framePathOf(url.pathname) as string,
+        )) as Response,
     },
-    // serwistは生成の後に参照する(ハンドラは生成の後にだけ呼ばれる)。
-    matchPrecache: (url) => serwist.matchPrecache(url),
-  }),
-  // 枠のないパスのナビゲーション、または枠が未格納のナビゲーションが完全に
-  // オフラインで失敗した場合のみ、認証非依存の静的な/offlineページ
-  // （serwist.config.mjsでプリキャッシュ済み）を返す。
-  fallbacks: {
-    entries: [
-      {
-        url: OFFLINE_PATH,
-        matcher: ({ request }) => request.mode === "navigate",
-      },
-    ],
-  },
+  ],
 });
 
 serwist.addEventListeners();

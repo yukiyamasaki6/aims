@@ -6,9 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 
 // window.confirmではブラウザ標準の素っ気ないOK/キャンセルしか出せず、何が
-// 失われるかを十分に説明できない。距離削除・ラウンド削除に加え、今後追加
-// される影響の大きい削除（チーム等）でも同じ見た目で確認できるよう、
-// アプリのデザインに沿った共通コンポーネントとして用意する。
+// 失われるかを十分に説明できないため、アプリのデザインに沿った共通コンポーネントとして用意する。
 // 確認後はすぐ閉じる。操作の列に積んで完了を待たない操作に使う。
 export function ConfirmDialog({
   open,
@@ -68,8 +66,7 @@ export function ConfirmDialog({
 // まま待ち、失敗時はダイアログ内にエラーを表示して再試行できるようにする。
 // 距離削除・スコア記録のようにオフラインでの動作が必要な操作には使わない
 // （そちらは楽観的UI・操作の列を使う）。
-// 実行中かとエラーは呼び出し側が持ち、この部品は表現だけを担う。
-// 二重実行の拒否も呼び出し側が行う（この部品は確認の押下をそのまま知らせる）。
+// 実行中かとエラーは呼び出し側が持ち、この部品は表現だけを担う。実行中は両方のボタンを無効にする。
 export function BlockingConfirmDialog({
   open,
   onOpenChange,
@@ -85,7 +82,7 @@ export function BlockingConfirmDialog({
   description: string;
   confirmLabel?: string;
   onConfirm: () => void;
-  // 実行中は、背景クリック・Escとキャンセルでは閉じさせず、ボタンを無効の表示にする。
+  // 実行中は、背景クリック・Escでは閉じさせず、ボタンを無効にする。
   busy: boolean;
   error: string | null;
   // 他のDialogの中から開かれる場合はtrueにする（設定パネルの中のサインアウト等）。
@@ -112,10 +109,7 @@ export function BlockingConfirmDialog({
               busy={busy}
               spinner={false}
               data-testid="confirm-dialog-cancel"
-              onClick={() => {
-                if (busy) return;
-                onOpenChange(false);
-              }}
+              onClick={() => onOpenChange(false)}
             >
               {t("confirmCancel")}
             </BusyButton>

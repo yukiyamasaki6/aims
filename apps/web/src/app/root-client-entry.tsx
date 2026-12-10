@@ -1,17 +1,16 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
+import { AppLinkProvider } from "@/components/app-link";
 import { notices } from "@/content/notice/notices";
+import { createChangeEmail } from "@/features/auth/application/change-email";
 import { createDeleteAccount } from "@/features/auth/application/delete-account";
 import { createLinkGoogle } from "@/features/auth/application/link-google";
 import { createLocalIdentity } from "@/features/auth/application/local-identity";
-import { createLocalRecordsEraser } from "@/features/auth/application/local-records-eraser";
 import { createSession } from "@/features/auth/application/session";
 import { createBrowserAccountSummaryStore } from "@/features/auth/infrastructure/browser-account-summary-store";
 import { createBrowserIdentityStore } from "@/features/auth/infrastructure/browser-identity-store";
-import { createBrowserPageLoad } from "@/features/auth/infrastructure/browser-page-load";
 import {
   type AccountDeletionDbSchema,
   createSupabaseAccountDeletion,
@@ -21,47 +20,33 @@ import {
   createSupabaseEmailIdentity,
   type EmailIdentityDbSchema,
 } from "@/features/auth/infrastructure/supabase-email-identity";
-import { DeleteAccountProvider } from "@/features/auth/ui/delete-account-context";
-import { LinkGoogleProvider } from "@/features/auth/ui/link-google-context";
+import {
+  type AccountProcedures,
+  AccountProceduresProvider,
+} from "@/features/auth/ui/account-procedures-context";
 import { SessionProvider } from "@/features/auth/ui/session-context";
 import { createBrowserClosedNoticeStore } from "@/features/notice/infrastructure/browser-closed-notice-store";
 import { NoticeBanner } from "@/features/notice/ui/notice-banner";
 import { createUpdateActivation } from "@/features/offline-pwa/application/update-activation";
-import { createBrowserLinkClicks } from "@/features/offline-pwa/infrastructure/browser-link-clicks";
 import { createBrowserServiceWorker } from "@/features/offline-pwa/infrastructure/browser-service-worker";
-import { SwUpdateActivator } from "@/features/offline-pwa/ui/sw-update-activator";
-import { createRoundSync } from "@/features/round-sync/application/round-sync";
-import { createSyncTriggers } from "@/features/round-sync/application/sync-triggers";
-import { createBrowserVisibility } from "@/features/round-sync/infrastructure/browser-visibility";
-import { createContentFetcher } from "@/features/rounds/application/content-fetcher";
+import { createHistoryLoading } from "@/features/rounds/application/history-loading";
 import { createHistoryPagesMemory } from "@/features/rounds/application/history-pages-memory";
 import { createOpSender } from "@/features/rounds/application/op-sender";
-import { createOperationSending } from "@/features/rounds/application/operation-sending";
-import { createPresetDeletion } from "@/features/rounds/application/preset-deletion";
-import { createPresetSaving } from "@/features/rounds/application/preset-saving";
+import { createPresetWriting } from "@/features/rounds/application/preset-writing";
 import { createRoundBaseRefreshing } from "@/features/rounds/application/round-base-refreshing";
-import { createRoundDeletion } from "@/features/rounds/application/round-deletion";
 import { createRoundEditing } from "@/features/rounds/application/round-editing";
 import { createRoundExport } from "@/features/rounds/application/round-export";
 import { createRoundFetching } from "@/features/rounds/application/round-fetching";
 import { createRoundLeaving } from "@/features/rounds/application/round-leaving";
 import { createRoundMemberCommands } from "@/features/rounds/application/round-member-commands";
-import { createRoundRecordControl } from "@/features/rounds/application/round-record-control";
 import { createRoundRecordHub } from "@/features/rounds/application/round-record-hub";
-import { createRoundRefreshControl } from "@/features/rounds/application/round-refresh-control";
 import { createRoundStart } from "@/features/rounds/application/round-start";
+import { createRoundSync } from "@/features/rounds/application/round-sync";
 import { createRoundWindow } from "@/features/rounds/application/round-window";
-import { createRoundsListStore } from "@/features/rounds/application/rounds-list-store";
-import { whenOnline } from "@/features/rounds/application/when-online";
-import { SHORT_WAIT_MS } from "@/features/rounds/domain/fetch-wait";
-import type { RoundBaseRecord } from "@/features/rounds/domain/round-base";
-import { roundStreamRules } from "@/features/rounds/domain/round-retention";
-import type { SyncOperation } from "@/features/rounds/domain/sync-events";
-import {
-  createBrowserHistoryViewMemory,
-  eraseHistoryViewMemory,
-} from "@/features/rounds/infrastructure/browser-history-view-memory";
+import { createBrowserHistoryViewMemory } from "@/features/rounds/infrastructure/browser-history-view-memory";
 import { createBrowserUniqueIds } from "@/features/rounds/infrastructure/browser-unique-ids";
+import { createBrowserVisibility } from "@/features/rounds/infrastructure/browser-visibility";
+import { createIndexedDbOpLogStore } from "@/features/rounds/infrastructure/indexeddb-op-log-store";
 import { createPresetCommands } from "@/features/rounds/infrastructure/preset-commands";
 import {
   createReferenceSnapshots,
@@ -73,7 +58,6 @@ import { createRoundQueries } from "@/features/rounds/infrastructure/round-queri
 import type { RoundsDbSchema } from "@/features/rounds/infrastructure/rounds-db-schema";
 import {
   RoundProceduresProvider,
-  RoundsListStoreProvider,
   RoundWindowProvider,
 } from "@/features/rounds/ui/rounds-context";
 import { createTeamCommands } from "@/features/teams/application/team-commands";
@@ -86,17 +70,15 @@ import { useAppHeight } from "@/hooks/use-app-height";
 import { intlConfig } from "@/i18n/messages";
 import { createBrowserClock } from "@/lib/clock/infrastructure/browser-clock";
 import { createBrowserConnectivity } from "@/lib/connectivity/infrastructure/browser-connectivity";
-import { createIndexedDbOpLogStore } from "@/lib/local-op-log/infrastructure/indexeddb-op-log-store";
-import {
-  createRouterPageNavigation,
-  type PageRouter,
-} from "@/lib/page-navigation/infrastructure/router-page-navigation";
+import { createBrowserPageNavigation } from "@/lib/page-navigation/infrastructure/browser-page-navigation";
 import { createClient } from "@/lib/supabase/infrastructure/client";
 import { createSupabaseDatabase } from "@/lib/supabase/infrastructure/database";
+import { SW_PATH } from "@/routes";
+import { createContentFetcher } from "@/shared/fetching/content-fetcher";
+import { whenOnline } from "@/shared/fetching/when-online";
 
 // 入力(認証、識別情報の保存、接続、時計、データベース、遷移)。実行環境の大域の名前に触る実装は、開始の後に初めて触る(事前描画でも生成できる)。
-// routerは画面のパッケージの遷移の部品で、アプリで1つ。
-function composeInputs(router: PageRouter) {
+function composeInputs() {
   const authenticator = createSupabaseAuth(createClient);
   const identityStore = createBrowserIdentityStore();
   const accountSummaries = createBrowserAccountSummaryStore(identityStore);
@@ -113,19 +95,17 @@ function composeInputs(router: PageRouter) {
     connectivity: createBrowserConnectivity(),
     clock: createBrowserClock(),
     database: createSupabaseDatabase<RoundsDbSchema>(createClient),
-    pageNavigation: createRouterPageNavigation(router),
+    pageNavigation: createBrowserPageNavigation(),
   };
 }
 
 type Inputs = ReturnType<typeof composeInputs>;
 
-// 記録と取得(記録のハブ、取得、送信、記録の制御、窓口、取り直しの制御)。
+// 記録と取得(記録のハブ、取得、送信、窓口)。
 function composeRecords(inputs: Inputs) {
   const { identityStore, sessionReader, connectivity, clock, database } =
     inputs;
-  const store = createIndexedDbOpLogStore<SyncOperation, RoundBaseRecord>(
-    roundStreamRules,
-  );
+  const store = createIndexedDbOpLogStore();
   const hub = createRoundRecordHub({ store });
   const ids = createBrowserUniqueIds();
   const editing = createRoundEditing({ hub, ids });
@@ -135,44 +115,32 @@ function composeRecords(inputs: Inputs) {
     content,
     queries: createRoundQueries(database),
     snapshots,
-    clock,
   });
+  const refreshing = createRoundBaseRefreshing({ hub, fetching });
   const sender = createOpSender({
     hub,
-    sending: createOperationSending({
-      hub,
-      transport: createRoundOpTransport(database),
-    }),
+    transport: createRoundOpTransport(database),
+    refreshing,
     sessionReader,
     clock,
     connectivity,
   });
-  const control = createRoundRecordControl({ hub, sender });
-  const refreshing = createRoundBaseRefreshing({ hub, fetching });
   const roundWindow = createRoundWindow({
     hub,
     fetching,
     refresh: refreshing,
     editing,
-    clock,
     connectivity,
-  });
-  const refresh = createRoundRefreshControl({
-    hub,
-    roundWindow,
-    refresh: refreshing,
   });
   return {
     store,
     hub,
     ids,
     roundWindow,
-    snapshots,
     content,
     fetching,
     refreshing,
-    control,
-    refresh,
+    sender,
   };
 }
 
@@ -195,45 +163,26 @@ function composeMembers(
   });
 }
 
-// 窓口(手続きと、一覧、詳細の窓口)。
+// 窓口を通さない手続き。
 function composeStores(inputs: Inputs, records: Records) {
-  const {
-    identityStore,
-    sessionReader,
-    connectivity,
-    clock,
-    database,
-    pageNavigation,
-  } = inputs;
-  const { hub, ids, snapshots, fetching } = records;
-  const commands = createPresetCommands(database);
+  const { identityStore, connectivity, clock, database, pageNavigation } =
+    inputs;
+  const { hub, ids, fetching } = records;
   const historyPagesMemory = createHistoryPagesMemory();
-  const deletion = createRoundDeletion({ hub, ids });
-  const leaving = createRoundLeaving({ hub, ids, pageNavigation, deletion });
-  const presetSaving = createPresetSaving({
-    sessionReader,
-    commands,
-    fetching,
-    clock,
-  });
   return {
     procedures: {
-      leaving,
-      deletion,
+      leaving: createRoundLeaving({ hub, ids, pageNavigation }),
       roundStart: createRoundStart({
         hub,
-        sessionReader,
         ids,
         clock,
         pageNavigation,
       }),
       roundExport: createRoundExport({ fetching }),
       members: composeMembers(inputs, records, historyPagesMemory),
-      presetSaving,
-      presetDeletion: createPresetDeletion({
-        sessionReader,
-        commands,
-        snapshots,
+      presetWriting: createPresetWriting({
+        commands: createPresetCommands(database),
+        fetching,
         clock,
       }),
       fetching,
@@ -241,46 +190,35 @@ function composeStores(inputs: Inputs, records: Records) {
       recordUserId: hub.userId,
       // 参照を安定させるため、1度だけ作る。
       whenOnline: whenOnline.bind(null, connectivity),
+      historyLoading: createHistoryLoading({ hub, fetching }),
       historyViewMemory: createBrowserHistoryViewMemory(identityStore),
       historyPagesMemory,
+      replacePage: pageNavigation.replace,
     },
-    listStore: createRoundsListStore({
-      hub,
-      fetching,
-      clock,
-      connectivity,
-    }),
   };
 }
 
-// 同期(同期と、その契機)。
+// 同期(記録と送信の起動と、一括の取得の契機)。
 function composeSync(inputs: Inputs, records: Records) {
-  const { authenticator, identityStore, connectivity } = inputs;
-  const sync = createRoundSync({
-    control: records.control,
-    refresh: records.refresh,
-    session: authenticator,
-    connectivity,
-  });
-  const triggers = createSyncTriggers({
-    identityReader: identityStore,
-    changes: authenticator,
+  return createRoundSync({
+    hub: records.hub,
+    sender: records.sender,
+    refreshing: records.refreshing,
+    identityReader: inputs.identityStore,
+    connectivity: inputs.connectivity,
     visibility: createBrowserVisibility(),
-    connectivity,
-    sync,
   });
-  return { triggers };
 }
 
-// オフラインとアプリの更新(Service Workerの更新の切り替え)。
+// オフラインとアプリの更新(Service Workerの登録と、アプリの中のリンクの移動での更新の確認と切り替え)。
+// 新しい版が端末の保存の形を上げようとして、このタブが保存の接続を閉じたら、新しい版で読み込み直す。
 function composeOffline(inputs: Inputs, records: Records) {
   const swUpdate = createUpdateActivation({
-    host: createBrowserServiceWorker(),
-    links: createBrowserLinkClicks(),
+    host: createBrowserServiceWorker(SW_PATH),
     persistence: records.hub,
-    clock: inputs.clock,
-    deadlineMs: SHORT_WAIT_MS,
+    navigation: inputs.pageNavigation,
   });
+  records.store.onVersionChange(swUpdate.reloadToLatest);
   return { swUpdate };
 }
 
@@ -289,16 +227,34 @@ function composeOffline(inputs: Inputs, records: Records) {
 function composeSession(inputs: Inputs, records: Records) {
   return createSession({
     authenticator: inputs.authenticator,
-    pageReplace: createBrowserPageLoad(),
-    recordUser: records.control,
+    pageNavigation: inputs.pageNavigation,
+    recordUser: records.hub,
     identity: inputs.identityStore,
     clock: inputs.clock,
     connectivity: inputs.connectivity,
   });
 }
 
-// アカウント削除(コードの送付と確認、削除、端末の記録の消去、セッションの終了)。
+// 設定の分類「アカウント」の手続き(メールアドレスの変更、アカウント削除、Googleアカウントの追加・解除)と、表示に使う概要の記録。
 function composeAccount(
+  inputs: Inputs,
+  records: Records,
+  session: ReturnType<typeof createSession>,
+): AccountProcedures {
+  return {
+    changeEmail: createChangeEmail({
+      authenticator: inputs.authenticator,
+      connectivity: inputs.connectivity,
+      clock: inputs.clock,
+    }),
+    deleteAccount: composeDeleteAccount(inputs, records, session),
+    linkGoogle: composeLinkGoogle(inputs),
+    summaries: inputs.accountSummaries,
+  };
+}
+
+// アカウント削除(コードの送付と確認、削除、端末の記録の消去、セッションの終了)。
+function composeDeleteAccount(
   inputs: Inputs,
   records: Records,
   session: ReturnType<typeof createSession>,
@@ -308,19 +264,15 @@ function composeAccount(
     account: createSupabaseAccountDeletion(
       createSupabaseDatabase<AccountDeletionDbSchema>(createClient),
     ),
-    // この端末にある、指定した利用者の記録の消去。操作の列、参照データ、このタブの履歴の表示条件を、それぞれ独立に消す(1つの失敗が他を止めない)。
-    eraser: createLocalRecordsEraser([
-      records.store.erase,
-      eraseReferenceSnapshots,
-      eraseHistoryViewMemory,
-    ]),
+    // この端末にある、指定した利用者の記録の消去。参照データと操作の列。
+    erase: [eraseReferenceSnapshots, records.store.erase],
     session,
     clock: inputs.clock,
     connectivity: inputs.connectivity,
   });
 }
 
-// Googleアカウントの追加・削除(戻りの預かり、読み直し、メールの手段の確認、解除)。
+// Googleアカウントの追加・削除(戻りの処理、読み直し、メールの手段の確認、解除)。
 function composeLinkGoogle(inputs: Inputs) {
   return createLinkGoogle({
     authenticator: inputs.authenticator,
@@ -332,34 +284,31 @@ function composeLinkGoogle(inputs: Inputs) {
   });
 }
 
-// チームの画面の読み込みと操作。
-function composeTeams(inputs: Inputs) {
+// チームの画面の読み込みと操作。取得の手続きはラウンドと同じものを使う。
+function composeTeams(inputs: Inputs, records: Records) {
   return createTeamCommands({
     gateway: createSupabaseTeamGateway(
       createSupabaseDatabase<TeamsDbSchema>(createClient),
     ),
-    sessionReader: inputs.sessionReader,
-    connectivity: inputs.connectivity,
-    clock: inputs.clock,
-    ids: createBrowserUniqueIds(),
+    content: records.content,
+    pageNavigation: inputs.pageNavigation,
   });
 }
 
 // アプリで1つの部品を、1度だけ生成して結ぶ。
-function composeApp(router: PageRouter) {
-  const inputs = composeInputs(router);
+function composeApp() {
+  const inputs = composeInputs();
   const records = composeRecords(inputs);
   const session = composeSession(inputs, records);
   return {
     localIdentity: inputs.localIdentity,
     session,
-    deleteAccount: composeAccount(inputs, records, session),
-    linkGoogle: composeLinkGoogle(inputs),
+    account: composeAccount(inputs, records, session),
     closedNoticeStore: createBrowserClosedNoticeStore(),
-    teamCommands: composeTeams(inputs),
+    teamCommands: composeTeams(inputs, records),
     roundWindow: records.roundWindow,
     ...composeStores(inputs, records),
-    ...composeSync(inputs, records),
+    sync: composeSync(inputs, records),
     ...composeOffline(inputs, records),
   };
 }
@@ -367,39 +316,39 @@ function composeApp(router: PageRouter) {
 // ルートレイアウトはサーバー専用のexport(メタデータ)を持ち、クライアントの処理を持てないため、この入口が起動地点の代わりに、アプリで1度だけ動く部品を生成して始め、アプリの全体を包んで、画面へ状態と変更の方法を渡す。
 // 端末の識別情報の記録は、サインイン(新規登録を含む)を含む全ページで有効にする。
 export function RootClientEntry({ children }: { children: ReactNode }) {
-  const router = useRouter();
-  const [app] = useState(() => composeApp(router));
+  const [app] = useState(composeApp);
   // アプリ全体の領域の高さ(根の枠が決める)を、スタンドアロンでは実測の可視の高さに合わせる。
   useAppHeight();
   useEffect(() => app.localIdentity.start(), [app]);
   useEffect(() => {
-    app.triggers.start();
+    app.sync.start();
   }, [app]);
-  useEffect(() => app.swUpdate.start(), [app]);
+  useEffect(() => {
+    app.swUpdate.start();
+  }, [app]);
 
-  // getMessageFallbackとonErrorは関数で、サーバーから渡せないため、クライアントのこの入口で設定を直接読み込む。
   return (
     <NextIntlClientProvider {...intlConfig}>
       <RoundWindowProvider roundWindow={app.roundWindow}>
-        <RoundsListStoreProvider store={app.listStore}>
-          <RoundProceduresProvider procedures={app.procedures}>
-            <SessionProvider session={app.session}>
-              <DeleteAccountProvider deleteAccount={app.deleteAccount}>
-                <LinkGoogleProvider linkGoogle={app.linkGoogle}>
-                  <SwUpdateActivator activation={app.swUpdate} />
-                  <NoticeBanner
-                    notices={notices}
-                    closedStore={app.closedNoticeStore}
-                  >
-                    <TeamCommandsProvider commands={app.teamCommands}>
-                      {children}
-                    </TeamCommandsProvider>
-                  </NoticeBanner>
-                </LinkGoogleProvider>
-              </DeleteAccountProvider>
-            </SessionProvider>
-          </RoundProceduresProvider>
-        </RoundsListStoreProvider>
+        <RoundProceduresProvider procedures={app.procedures}>
+          <SessionProvider session={app.session}>
+            <AccountProceduresProvider procedures={app.account}>
+              <NoticeBanner
+                notices={notices}
+                closedStore={app.closedNoticeStore}
+              >
+                <TeamCommandsProvider
+                  commands={app.teamCommands}
+                  whenOnline={app.procedures.whenOnline}
+                >
+                  <AppLinkProvider follow={app.swUpdate.follow}>
+                    {children}
+                  </AppLinkProvider>
+                </TeamCommandsProvider>
+              </NoticeBanner>
+            </AccountProceduresProvider>
+          </SessionProvider>
+        </RoundProceduresProvider>
       </RoundWindowProvider>
     </NextIntlClientProvider>
   );

@@ -52,20 +52,17 @@ export function homeHeading(page: Page) {
   });
 }
 
-// 設定パネルの中の項目の画面の水和が済むまで待つ。背景のホームも目印を持つため、パネルの中に絞る。
+// 設定パネルはハッシュを読む水和の後にだけ描かれるため、見えれば操作できる。
 export async function openSettingsAt(page: Page, hash: string) {
   await page.goto(`${ROUNDS_PATH}${hash}`);
   await expect(settingsPanel(page)).toBeVisible();
-  await expect(
-    settingsPanel(page).locator('[data-hydrated="true"]'),
-  ).toBeAttached();
 }
 
 // 項目の画面のヘッダーの戻る。
-export function panelBackLink(page: Page) {
+export function panelBackButton(page: Page) {
   return settingsPanel(page)
     .locator("header")
-    .getByRole("link", { name: translatorFor("auth")("back") });
+    .getByRole("button", { name: translatorFor("auth")("back") });
 }
 
 // 分類「アカウント」の表示であることを確かめる(URLのハッシュと、サインアウトの行)。

@@ -89,11 +89,3 @@ export function presetsOf(records: readonly PresetRecord[]): Presets {
     global: sorted.filter((p) => p.owner_id === null),
   };
 }
-
-// 個人のプリセットから除く。
-export function withoutPreset(presets: Presets, presetId: string): Presets {
-  return {
-    ...presets,
-    personal: presets.personal.filter((p) => p.id !== presetId),
-  };
-}

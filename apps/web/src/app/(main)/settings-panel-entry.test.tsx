@@ -1,36 +1,42 @@
-import { type ReactNode, useState } from "react";
-import { createSession } from "@/features/auth/application/session";
-import { createBrowserIdentityStore } from "@/features/auth/infrastructure/browser-identity-store";
-import { createBrowserPageLoad } from "@/features/auth/infrastructure/browser-page-load";
-import { createSupabaseAuth } from "@/features/auth/infrastructure/supabase-auth";
-import { SessionProvider } from "@/features/auth/ui/session-context";
-import { createBrowserClock } from "@/lib/clock/infrastructure/browser-clock";
-import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
-import { createClient } from "@/lib/supabase/infrastructure/client";
-
-import "fake-indexeddb/auto";
-import { render, screen, waitFor } from "@testing-library/react";
-import { forwardRef, useImperativeHandle } from "react";
+import { act, render, screen } from "@testing-library/react";
+import {
+  forwardRef,
+  type ReactNode,
+  useImperativeHandle,
+  useState,
+} from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeAccountSummaryStore } from "@/features/auth/application/account-summary-store-test-helpers";
+import { createChangeEmail } from "@/features/auth/application/change-email";
 import type { DeleteAccount } from "@/features/auth/application/delete-account";
 import { createLinkGoogle } from "@/features/auth/application/link-google";
 import {
   createFakeEmailIdentityPreparation,
   createFakeLinkGoogleAuthenticator,
-  readingOf,
 } from "@/features/auth/application/link-google-test-helpers";
-import { DeleteAccountProvider } from "@/features/auth/ui/delete-account-context";
-import { LinkGoogleProvider } from "@/features/auth/ui/link-google-context";
+import { createSession } from "@/features/auth/application/session";
+import { createBrowserAccountSummaryStore } from "@/features/auth/infrastructure/browser-account-summary-store";
+import { createBrowserIdentityStore } from "@/features/auth/infrastructure/browser-identity-store";
+import { createSupabaseAuth } from "@/features/auth/infrastructure/supabase-auth";
+import {
+  type AccountProcedures,
+  AccountProceduresProvider,
+} from "@/features/auth/ui/account-procedures-context";
+import { SessionProvider } from "@/features/auth/ui/session-context";
 import type { SettingsView } from "@/features/settings/domain/settings-location";
 import type { SettingsRoute } from "@/features/settings/ui/use-settings-route";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
+import { createBrowserClock } from "@/lib/clock/infrastructure/browser-clock";
+import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
+import { createBrowserPageNavigation } from "@/lib/page-navigation/infrastructure/browser-page-navigation";
+import { createClient } from "@/lib/supabase/infrastructure/client";
 import {
   type FakeViewport,
   installFakeViewport,
 } from "@/lib/viewport/fake-viewport-test-helpers";
+import { SETTINGS_ACCOUNT_HASH } from "@/routes";
 import { SettingsPanelEntry } from "./settings-panel-entry";
 
 const authText = translatorFor("auth");
@@ -42,28 +48,15 @@ const supabase = vi.hoisted(() => {
   const listeners: Array<
     (event: string, session: { user: { id: string } } | null) => void
   > = [];
-  const unsubscribe = vi.fn();
   return {
     listeners,
-    unsubscribe,
     signOut: vi.fn(),
     getSession: vi.fn(),
     updateUser: vi.fn(),
     verifyOtp: vi.fn(),
     createBrowserClient: vi.fn(),
-    emit(event: string, session: { user: { id: string } } | null) {
-      for (const listener of listeners) listener(event, session);
-    },
   };
 });
-// 画面のパッケージの遷移の部品は、アプリの外では得られないため、RootClientEntryが受け取れる偽に差し替える。
-vi.mock("next/navigation", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/navigation")>()),
-  useRouter: () => ({ push: vi.fn() }),
-}));
-
-// 常駐の同期と取得の部品は、この入口の関心の外のため、何も描画しない代役に差し替える。
-vi.mock("../op-sync-provider", () => ({ OpSyncProvider: () => null }));
 vi.mock("@supabase/ssr", () => ({
   createBrowserClient: supabase.createBrowserClient.mockImplementation(() => ({
     auth: {
@@ -75,7 +68,6 @@ vi.mock("@supabase/ssr", () => ({
         supabase.listeners.push(listener);
         // 解除すると、実際にこのリスナーへ以降の出来事が届かなくなる(解除後の出来事を観測するため)。
         const unsubscribe = () => {
-          supabase.unsubscribe();
           supabase.listeners.splice(supabase.listeners.indexOf(listener), 1);
         };
         return { data: { subscription: { unsubscribe } } };
@@ -102,18 +94,9 @@ vi.mock("@/content/notice/notices", () => ({
   ],
 }));
 
-// セキュリティチェックは外部のウィジェットのため、トークンを発行できる代役に差し替える。
-const widget = vi.hoisted(() => ({
-  onVerify: undefined as ((token: string | null) => void) | undefined,
-  siteKey: undefined as string | undefined,
-}));
+// セキュリティチェックは外部のウィジェットのため、何も描画しない代役に差し替える。
 vi.mock("@/features/auth/ui/turnstile", () => ({
-  Turnstile: forwardRef<
-    unknown,
-    { siteKey: string; onVerify: (token: string | null) => void }
-  >(function TurnstileStub({ siteKey, onVerify }, ref) {
-    widget.onVerify = onVerify;
-    widget.siteKey = siteKey;
+  Turnstile: forwardRef(function TurnstileStub(_props, ref) {
     useImperativeHandle(ref, () => ({ reset: () => {} }));
     return null;
   }),
@@ -124,7 +107,7 @@ function SessionWrapper({ children }: { children: ReactNode }) {
   const [session] = useState(() =>
     createSession({
       authenticator: createSupabaseAuth(createClient),
-      pageReplace: createBrowserPageLoad(),
+      pageNavigation: createBrowserPageNavigation(),
       recordUser: { isRecordUser: () => true },
       identity: createBrowserIdentityStore(),
       clock: createBrowserClock(),
@@ -138,29 +121,38 @@ function SessionWrapper({ children }: { children: ReactNode }) {
   );
 }
 
-const replace = vi.fn();
-const assign = vi.fn();
 const IDENTITY_KEY = "aims:local-user-id";
 const SUMMARY_KEY = "aims:account-summary";
 
+// location.replace・assignだけを差し替える。パス・クエリ・ハッシュは、jsdomの実の場所(履歴)を読む。戻りの書き換えがhistory.replaceStateで行われるため。
 function setLocation(pathname: string, search = "", hash = "") {
+  window.history.replaceState(null, "", pathname + search + hash);
+  const real = window.location;
   vi.stubGlobal("location", {
-    href: `http://localhost${pathname}${search}${hash}`,
+    get href() {
+      return real.href;
+    },
     origin: "http://localhost",
-    replace,
-    assign,
-    pathname,
-    search,
-    hash,
+    replace: vi.fn(),
+    assign: vi.fn(),
+    get pathname() {
+      return real.pathname;
+    },
+    get search() {
+      return real.search;
+    },
+    get hash() {
+      return real.hash;
+    },
   });
 }
 
 function routeOf(view: SettingsView | null): SettingsRoute {
   return {
     view,
-    closeFocus: "opener",
     open: vi.fn(),
     move: vi.fn(),
+    back: vi.fn(),
     close: vi.fn(),
   };
 }
@@ -171,29 +163,42 @@ const deleteAccount: DeleteAccount = {
   tickCooldown: vi.fn(() => () => {}),
 };
 
-// Googleの行の手続き。認証サービスと記録は偽物にする。
+// アプリの入口が渡す手続き。メールアドレスの変更と概要の記録は実物、削除は偽物、Googleの行は認証サービスと記録を偽物にする。
 const googleSummary = { userId: "user-1", email: null, google: null };
-const linkGoogle = createLinkGoogle({
-  authenticator: createFakeLinkGoogleAuthenticator(readingOf(googleSummary)),
-  emailIdentity: createFakeEmailIdentityPreparation(),
-  summaries: createFakeAccountSummaryStore(googleSummary),
-  connectivity: createFakeConnectivity(),
-});
-
-function entry(view: SettingsView) {
-  return <SettingsPanelEntry route={routeOf(view)} />;
+function createProcedures(): AccountProcedures {
+  return {
+    changeEmail: createChangeEmail({
+      authenticator: createSupabaseAuth(createClient),
+      connectivity: createFakeConnectivity(),
+      clock: createBrowserClock(),
+    }),
+    deleteAccount,
+    linkGoogle: createLinkGoogle({
+      authenticator: createFakeLinkGoogleAuthenticator(googleSummary),
+      emailIdentity: createFakeEmailIdentityPreparation(),
+      summaries: createFakeAccountSummaryStore(googleSummary),
+      connectivity: createFakeConnectivity(),
+    }),
+    summaries: createBrowserAccountSummaryStore(createBrowserIdentityStore()),
+  };
 }
 
-// 設定パネルの入口を、削除の手続きの提供の下に描く。
-function renderEntry(view: SettingsView) {
-  return render(
-    <DeleteAccountProvider deleteAccount={deleteAccount}>
-      <LinkGoogleProvider linkGoogle={linkGoogle}>
-        {entry(view)}
-      </LinkGoogleProvider>
-    </DeleteAccountProvider>,
+// 設定パネルの入口を、手続きの提供の下に描く。
+function renderEntry(route: SettingsRoute) {
+  const procedures = createProcedures();
+  const rendered = render(
+    <AccountProceduresProvider procedures={procedures}>
+      <SettingsPanelEntry route={route} />
+    </AccountProceduresProvider>,
     { wrapper: SessionWrapper },
   );
+  const rerender = (next: SettingsRoute) =>
+    rendered.rerender(
+      <AccountProceduresProvider procedures={procedures}>
+        <SettingsPanelEntry route={next} />
+      </AccountProceduresProvider>,
+    );
+  return { ...rendered, rerender };
 }
 
 // 「メールアドレス」の行の値(変更のリンクの手前の領域)。
@@ -209,8 +214,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   viewport = installFakeViewport();
   supabase.listeners.length = 0;
-  widget.onVerify = undefined;
-  widget.siteKey = undefined;
   localStorage.clear();
   localStorage.setItem(IDENTITY_KEY, "user-1");
   supabase.getSession.mockResolvedValue({
@@ -225,6 +228,7 @@ beforeEach(() => {
 afterEach(() => {
   viewport.restore();
   vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -239,7 +243,7 @@ describe("SettingsPanelEntry", () => {
       (view, title) => {
         // Given
         // When
-        renderEntry(view);
+        renderEntry(routeOf(view));
 
         // Then
         expect(
@@ -251,19 +255,16 @@ describe("SettingsPanelEntry", () => {
       },
     );
 
-    it.each(["email", "delete-account"] as const)(
-      "セキュリティチェックのサイトキーの環境変数が無くても、%sの画面を例外を投げずに描く",
-      (view) => {
-        // Given
-        vi.stubEnv("NEXT_PUBLIC_TURNSTILE_SITE_KEY", undefined);
+    it("セキュリティチェックのサイトキーの環境変数が無くても、項目の画面を例外を投げずに描く", () => {
+      // Given
+      vi.stubEnv("NEXT_PUBLIC_TURNSTILE_SITE_KEY", undefined);
 
-        // When
-        const render = () => renderEntry(view);
+      // When
+      const render = () => renderEntry(routeOf("email"));
 
-        // Then
-        expect(render).not.toThrow();
-      },
-    );
+      // Then
+      expect(render).not.toThrow();
+    });
 
     it("端末の記録があるとき、記録のメールアドレスを示す", () => {
       // Given
@@ -277,46 +278,47 @@ describe("SettingsPanelEntry", () => {
       );
 
       // When
-      renderEntry("account");
+      renderEntry(routeOf("account"));
 
       // Then
       expect(emailValue()).toHaveTextContent("recorded@example.test");
     });
 
-    it("端末の記録が無く、セッションにメールアドレスがあるとき、セッションのメールアドレスを示す", async () => {
+    it("端末の記録が無いとき、メールアドレスの値を空にする", () => {
       // Given
-      supabase.getSession.mockResolvedValue({
-        data: {
-          session: { user: { id: "user-1", email: "session@example.test" } },
-        },
-        error: null,
-      });
-
       // When
-      renderEntry("account");
+      renderEntry(routeOf("account"));
 
       // Then
-      await waitFor(() =>
-        expect(emailValue()).toHaveTextContent("session@example.test"),
-      );
+      expect(emailValue()).toHaveTextContent("");
     });
 
-    it("端末の記録もセッションも読めないとき、メールアドレスの値を空にする", async () => {
+    it("メールアドレスの変更の画面に、記録のメールアドレスを現在のメールアドレスとして示す", () => {
       // Given
-      supabase.getSession.mockRejectedValue(new Error("unreadable"));
+      localStorage.setItem(
+        SUMMARY_KEY,
+        JSON.stringify({
+          userId: "user-1",
+          email: "recorded@example.test",
+          google: null,
+        }),
+      );
 
       // When
-      renderEntry("account");
+      renderEntry(routeOf("email"));
 
       // Then
-      await waitFor(() => expect(supabase.getSession).toHaveBeenCalled());
-      expect(emailValue()).toHaveTextContent("");
+      expect(
+        screen.getByText(
+          authText("changeEmailCurrent", { email: "recorded@example.test" }),
+        ),
+      ).toBeInTheDocument();
     });
 
     it("分類「アカウント」では、Googleの行の部品を渡して示す", () => {
       // Given
       // When
-      renderEntry("account");
+      renderEntry(routeOf("account"));
 
       // Then
       expect(
@@ -327,7 +329,7 @@ describe("SettingsPanelEntry", () => {
     it("分類「お知らせ」では、入口が渡した全件を一覧に表示する", () => {
       // Given
       // When
-      renderEntry("notices");
+      renderEntry(routeOf("notices"));
 
       // Then
       expect(screen.getByText("通常の案内です。")).toBeInTheDocument();
@@ -343,14 +345,76 @@ describe("SettingsPanelEntry", () => {
       const render = () =>
         renderToString(
           <SessionWrapper>
-            <DeleteAccountProvider deleteAccount={deleteAccount}>
-              {entry("account")}
-            </DeleteAccountProvider>
+            <AccountProceduresProvider procedures={createProcedures()}>
+              <SettingsPanelEntry route={routeOf("account")} />
+            </AccountProceduresProvider>
           </SessionWrapper>,
         );
 
       // Then
       expect(render).not.toThrow();
+    });
+  });
+
+  describe("Googleアカウントの追加の戻り", () => {
+    it.each([
+      ["codeの戻り", "?link-google=1&code=auth-code"],
+      [
+        "取り消しの戻り",
+        "?link-google=1&error=access_denied&error_description=cancelled",
+      ],
+    ])(
+      "印つきの%sで開くと、戻りを外したURLに書き換えてから、設定パネルを開く操作を1回呼ぶ",
+      (_name, search) => {
+        // Given
+        setLocation("/rounds/new", search, SETTINGS_ACCOUNT_HASH);
+        const route = routeOf(null);
+        const searchAtOpen: string[] = [];
+        vi.mocked(route.open).mockImplementation(() => {
+          searchAtOpen.push(window.location.search + window.location.hash);
+        });
+
+        // When
+        renderEntry(route);
+
+        // Then
+        expect(searchAtOpen).toEqual([""]);
+        expect(window.location.pathname).toBe("/rounds/new");
+      },
+    );
+
+    it.each([
+      ["戻りが無い", ""],
+      ["印の無いcodeの", "?code=auth-code"],
+    ])("%sURLで開くと、URLを変えず、設定パネルを開かない", (_name, search) => {
+      // Given
+      setLocation("/rounds/new", search);
+      const route = routeOf(null);
+
+      // When
+      renderEntry(route);
+
+      // Then
+      expect(window.location.search).toBe(search);
+      expect(route.open).not.toHaveBeenCalled();
+    });
+
+    it("戻りの失敗は、分類「アカウント」のGoogleの行に1回だけ示す", async () => {
+      // Given
+      setLocation("/rounds/new", "?link-google=1&error=server_error");
+      const entry = renderEntry(routeOf(null));
+      entry.rerender(routeOf("account"));
+      await screen.findByText(authText("failure.google_auth_failed"));
+      entry.rerender(routeOf("notices"));
+
+      // When
+      entry.rerender(routeOf("account"));
+      await act(async () => {});
+
+      // Then
+      expect(
+        screen.queryByText(authText("failure.google_auth_failed")),
+      ).toBeNull();
     });
   });
 });

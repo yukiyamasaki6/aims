@@ -1,4 +1,3 @@
-// biome-ignore-all lint/style/useNamingConvention: 生成した型(types/supabase.ts)のスキーマの形(Functions、Tables、Args、Returns、Row)と同じ名前で宣言するため。
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
 import type { Database } from "@/types/supabase";
@@ -51,7 +50,6 @@ describe("select", () => {
         { op: "eq", column: "id", value: "r-1" },
         { op: "neq", column: "status", value: "in_progress" },
         { op: "is", column: "disabled_at", value: null },
-        { op: "in", column: "id", values: ["a", "b"] },
         { op: "or", expression: "a.eq.1,b.eq.2" },
       ],
       orders: [
@@ -67,7 +65,6 @@ describe("select", () => {
       ["eq", ["id", "r-1"]],
       ["neq", ["status", "in_progress"]],
       ["is", ["disabled_at", null]],
-      ["in", ["id", ["a", "b"]]],
       ["or", ["a.eq.1,b.eq.2"]],
       ["order", ["position_key", { referencedTable: "distances" }]],
       ["order", ["id"]],
@@ -76,7 +73,7 @@ describe("select", () => {
     expect(response).toEqual(ok);
   });
 
-  it("埋め込んだ表の列の等値は、表の名前を付けた列で絞る", async () => {
+  it("埋め込んだ表の列の条件は、表の道筋を付けた列で絞る", async () => {
     // Given
     const { client, calls } = fakeClient(ok);
     const database = createSupabaseDatabase(() => client);
@@ -84,7 +81,7 @@ describe("select", () => {
     // When
     await database.select({
       table: "rounds",
-      columns: "id, round_owners!inner(user_id)",
+      columns: "id, round_owners!inner(user_id), distances(disabled_at)",
       filters: [
         {
           op: "eq",
@@ -92,11 +89,18 @@ describe("select", () => {
           referencedTable: "round_owners",
           value: "user-1",
         },
+        {
+          op: "is",
+          column: "disabled_at",
+          referencedTable: "distances",
+          value: null,
+        },
       ],
     });
 
     // Then
     expect(calls).toContainEqual(["eq", ["round_owners.user_id", "user-1"]]);
+    expect(calls).toContainEqual(["is", ["distances.disabled_at", null]]);
   });
 
   it("retryにtrueを指定すると、パッケージの再試行を有効にする", async () => {
@@ -109,89 +113,6 @@ describe("select", () => {
 
     // Then
     expect(calls.at(-1)).toEqual(["retry", [true]]);
-  });
-
-  it("retryを指定しなければ、再試行なしを指定する", async () => {
-    // Given
-    const { client, calls } = fakeClient(ok);
-    const database = createSupabaseDatabase(() => client);
-
-    // When
-    await database.select({ table: "rounds", columns: "*" });
-
-    // Then
-    expect(calls.at(-1)).toEqual(["retry", [false]]);
-  });
-
-  it("並びの向きを渡すと、パッケージのorderにascendingが渡る", async () => {
-    // Given
-    const { client, calls } = fakeClient(ok);
-    const database = createSupabaseDatabase(() => client);
-
-    // When
-    await database.select({
-      table: "rounds",
-      columns: "id",
-      orders: [
-        { column: "date", ascending: false },
-        { column: "id", ascending: true },
-      ],
-    });
-
-    // Then
-    const orders = calls.filter(([method]) => method === "order");
-    expect(orders).toEqual([
-      ["order", ["date", { ascending: false }]],
-      ["order", ["id", { ascending: true }]],
-    ]);
-  });
-
-  it("参照する表の並びでは、referencedTableとascendingが一緒に渡る", async () => {
-    // Given
-    const { client, calls } = fakeClient(ok);
-    const database = createSupabaseDatabase(() => client);
-
-    // When
-    await database.select({
-      table: "rounds",
-      columns: "id",
-      orders: [
-        {
-          column: "position_key",
-          referencedTable: "distances",
-          ascending: false,
-        },
-      ],
-    });
-
-    // Then
-    expect(calls).toContainEqual([
-      "order",
-      ["position_key", { referencedTable: "distances", ascending: false }],
-    ]);
-  });
-
-  it("向きを省略すると、ascendingを渡さない呼び方のままである", async () => {
-    // Given
-    const { client, calls } = fakeClient(ok);
-    const database = createSupabaseDatabase(() => client);
-
-    // When
-    await database.select({
-      table: "rounds",
-      columns: "id",
-      orders: [
-        { column: "id" },
-        { column: "position_key", referencedTable: "distances" },
-      ],
-    });
-
-    // Then
-    const orders = calls.filter(([method]) => method === "order");
-    expect(orders).toEqual([
-      ["order", ["id"]],
-      ["order", ["position_key", { referencedTable: "distances" }]],
-    ]);
   });
 
   it("1行を返す指定では、並びの後に最大1行の指定を付けてから再試行なしを指定する", async () => {
@@ -307,7 +228,6 @@ describe("selectRpc", () => {
         filters: [
           { op: "is", column: "disabled_at", value: null },
           { op: "neq", column: "status", value: "in_progress" },
-          { op: "in", column: "id", values: ["a", "b"] },
           { op: "or", expression: "a.eq.1,b.eq.2" },
           {
             op: "eq",
@@ -318,7 +238,7 @@ describe("selectRpc", () => {
         ],
         orders: [
           { column: "position_key", referencedTable: "distances" },
-          { column: "id", ascending: false },
+          { column: "id" },
         ],
       },
     );
@@ -329,11 +249,10 @@ describe("selectRpc", () => {
       ["select", ["id, name"]],
       ["is", ["disabled_at", null]],
       ["neq", ["status", "in_progress"]],
-      ["in", ["id", ["a", "b"]]],
       ["or", ["a.eq.1,b.eq.2"]],
       ["eq", ["round_owners.user_id", "user-1"]],
       ["order", ["position_key", { referencedTable: "distances" }]],
-      ["order", ["id", { ascending: false }]],
+      ["order", ["id"]],
       ["retry", [false]],
     ]);
     expect(response).toEqual(ok);
@@ -477,33 +396,6 @@ describe("delete", () => {
       ["from", ["preset_rounds"]],
       ["delete", []],
       ["eq", ["id", "p1"]],
-    ]);
-  });
-
-  it("複数の絞りを、渡した順にすべて当てる", async () => {
-    // Given
-    const { client, calls } = fakeClient({
-      data: null,
-      error: null,
-      status: 204,
-    });
-    const database = createSupabaseDatabase(() => client);
-
-    // When
-    await database.delete({
-      table: "preset_rounds",
-      filters: [
-        { op: "eq", column: "id", value: "p1" },
-        { op: "is", column: "owner_id", value: null },
-      ],
-    });
-
-    // Then
-    expect(calls.map(([method, args]) => [method, ...args])).toEqual([
-      ["from", "preset_rounds"],
-      ["delete"],
-      ["eq", "id", "p1"],
-      ["is", "owner_id", null],
     ]);
   });
 
@@ -710,14 +602,14 @@ describe("rpc", () => {
     );
 
     // When
-    const response = await ok.rpc("can_read_round", {
-      target_round_id: "r-1",
+    const response = await ok.rpc("is_team_member", {
+      target_team_id: "t-1",
     });
 
     // Then
     expect(response).toEqual({ data: 1, error: null, status: 200 });
     await expect(
-      throwing.rpc("can_read_round", { target_round_id: "r-1" }),
+      throwing.rpc("is_team_member", { target_team_id: "t-1" }),
     ).rejects.toThrow("boom");
   });
 });

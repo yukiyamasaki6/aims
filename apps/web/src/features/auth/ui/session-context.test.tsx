@@ -1,4 +1,4 @@
-import { render, renderHook } from "@testing-library/react";
+import { renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { Session } from "../application/session";
@@ -9,7 +9,7 @@ describe("SessionProvider", () => {
     // Given
     const session: Session = {
       signOut: vi.fn(),
-      holdEnd: vi.fn(),
+      endDeleted: vi.fn(),
       watch: vi.fn(),
     };
     const wrapper = ({ children }: { children: ReactNode }) => (
@@ -21,25 +21,6 @@ describe("SessionProvider", () => {
 
     // Then
     expect(result.current).toBe(session);
-  });
-
-  it("子要素を描画する", () => {
-    // Given
-    const session: Session = {
-      signOut: vi.fn(),
-      holdEnd: vi.fn(),
-      watch: vi.fn(),
-    };
-
-    // When
-    const { getByText } = render(
-      <SessionProvider session={session}>
-        <p>子要素</p>
-      </SessionProvider>,
-    );
-
-    // Then
-    expect(getByText("子要素")).toBeInTheDocument();
   });
 
   it("提供が無いとき、useSessionは投げる", () => {

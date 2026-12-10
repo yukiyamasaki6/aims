@@ -1,6 +1,7 @@
 import { Check } from "lucide-react";
-import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { AppLink } from "@/components/app-link";
+import { FetchState } from "@/components/fetch-state";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -13,7 +14,6 @@ import {
   shareStateOf,
 } from "../domain/round-members";
 import type { RoundOwner } from "../domain/scorecard-types";
-import { FetchState } from "./fetch-state";
 import { NullableSelect } from "./nullable-select";
 import type { RoundMembersModel } from "./use-round-members";
 
@@ -103,11 +103,7 @@ function TeamMembers({
       {teams.length === 0 ? (
         <NoTeamState />
       ) : (
-        <ul
-          aria-label={t("membersShareList")}
-          data-testid="member-list"
-          className="shrink-0"
-        >
+        <ul data-testid="member-list" className="shrink-0">
           {/* 行の左右の余白をそろえ、名前と右端の状態・操作をチームの選択欄の左右の端より内側に置く。 */}
           {members.map((member) => (
             <li key={member.id} className="flex h-12 items-center gap-2 px-3">
@@ -116,7 +112,6 @@ function TeamMembers({
               </span>
               <ShareControl
                 state={shareStateOf(member.id, owners, model.cancellableIds)}
-                name={member.name}
                 disabled={disabled}
                 onShare={() => void model.addOwner(member.id)}
                 onUnshare={() => void model.cancelAddition(member.id)}
@@ -135,12 +130,12 @@ function NoTeamState() {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-sm">
       <p>{t("membersNoTeam")}</p>
-      <Link
+      <AppLink
         href={NEW_TEAM_PATH}
         className={cn(buttonVariants({ variant: "outline" }))}
       >
         {t("membersJoinTeam")}
-      </Link>
+      </AppLink>
     </div>
   );
 }
@@ -148,13 +143,11 @@ function NoTeamState() {
 // 一覧の1人の右端の、状態か操作。どちらの操作も確認しない。
 function ShareControl({
   state,
-  name,
   disabled,
   onShare,
   onUnshare,
 }: {
   state: ShareState;
-  name: string;
   disabled: boolean;
   onShare: () => void;
   onUnshare: () => void;
@@ -170,16 +163,11 @@ function ShareControl({
   }
   const cancellable = state === "cancellable";
   return (
-    // 処理中もフォーカスを保つ。
     <Button
       type="button"
       variant="outline"
-      focusableWhenDisabled
       disabled={disabled}
-      aria-label={t(cancellable ? "membersUnshareNamed" : "membersShareNamed", {
-        name,
-      })}
-      className="w-24 rounded-full font-semibold data-disabled:pointer-events-none data-disabled:opacity-50"
+      className="w-24 rounded-full font-semibold"
       onClick={cancellable ? onUnshare : onShare}
     >
       {t(cancellable ? "membersUnshare" : "membersShare")}

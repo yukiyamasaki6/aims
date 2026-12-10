@@ -3,7 +3,7 @@ import type { RoundConfig } from "./round-config";
 import type { Distance, RoundOwner, Shot } from "./scorecard-types";
 import type { RoundStatus, SyncOperation } from "./sync-events";
 
-// サーバーのテーブルの行の形。各行は削除済みの印(`disabled`)を持つ。時刻は端末が持たない。
+// サーバーのテーブルの行の形。ラウンドと距離の行は、端末の削除の操作が付ける削除済みの印(`disabled`)を持つ。取得は削除済みの行を含まない。時刻は端末が持たない。
 // rounds行。
 type RoundRow = {
   config: RoundConfig;
@@ -14,8 +14,6 @@ type RoundRow = {
 };
 // distances行。
 export type DistanceRow = Distance & { disabled: boolean };
-// shots行。主キーはマス(距離、エンド、`shot_number`)。
-export type ShotRow = Shot & { disabled: boolean };
 
 // サーバーのテーブルのうち、1つのラウンドに属する行。端末の基準と操作を重ねた最終状態の形。
 export type RoundTables = {
@@ -23,7 +21,8 @@ export type RoundTables = {
   // round_owners行。加わった順(同時は利用者ID順)。
   owners: RoundOwner[];
   distances: DistanceRow[];
-  shots: ShotRow[];
+  // shots行。主キーはマス(距離、エンド、`shot_number`)。消した矢の行は持たない。
+  shots: Shot[];
 };
 
 // 画面の状態。`RoundTables`から削除済みを除いて導く。
@@ -33,7 +32,7 @@ export type RoundState = {
   distances: Distance[];
   shots: Shot[];
   owners: RoundOwner[];
-  // ラウンドの削除が列にあるか。画面は枠の中の見つからない表示にする。
+  // ラウンドが削除済みか。入力中の一覧から除く。
   roundDisabled: boolean;
   // 自分が所有者でない。画面はラウンドを変える操作を出さない。
   readOnly: boolean;
@@ -89,7 +88,7 @@ function namedOwners(owners: readonly RoundOwner[]): string[] {
   return owners.flatMap((owner) => (owner.name ? [owner.name] : []));
 }
 
-// 画面に出す状態。削除済みのラウンドは`roundDisabled`で表し、距離と矢は削除済みを除く。
+// 画面に出す状態。削除済みのラウンドは`roundDisabled`で表し、距離は削除済みを除く。
 // 削除した距離の矢の行は残るが、画面には出さない。
 export function selectRoundState(tables: RoundTables): RoundState {
   const live = tables.distances.filter((d) => !d.disabled);
@@ -98,9 +97,7 @@ export function selectRoundState(tables: RoundTables): RoundState {
     roundConfig: tables.round.config,
     status: tables.round.status,
     distances: live.map(withoutDisabled),
-    shots: tables.shots
-      .filter((s) => !s.disabled && liveIds.has(s.distance_id))
-      .map(withoutDisabled),
+    shots: tables.shots.filter((s) => liveIds.has(s.distance_id)),
     owners: tables.owners,
     roundDisabled: tables.round.disabled,
     readOnly: tables.round.readOnly,
@@ -108,7 +105,7 @@ export function selectRoundState(tables: RoundTables): RoundState {
   };
 }
 
-// サーバーから取得した、1つのラウンドの行。取り消した矢と無効化した距離の行も含む。
+// サーバーから取得した、1つのラウンドの行。取り消した矢と無効化した距離の行は含まない。
 // 列の型は生成型から導く。`status`だけ、生成型が`string`のため状態の型で絞る。
 type ServerShot = Pick<
   Tables<"shots">,
@@ -118,7 +115,6 @@ type ServerShot = Pick<
   | "score_str"
   | "score_int"
   | "shot_number"
-  | "disabled_at"
 >;
 type ServerDistance = Pick<
   Tables<"distances">,
@@ -129,7 +125,6 @@ type ServerDistance = Pick<
   | "arrows_per_end"
   | "target_face_id"
   | "is_marked"
-  | "disabled_at"
 > & { shots: ServerShot[] };
 type ServerOwner = Pick<
   Tables<"round_owners">,
@@ -159,7 +154,7 @@ function ownersInJoinOrder(owners: readonly ServerOwner[]): RoundOwner[] {
     }));
 }
 
-// 取得した行から、端末に持つベース(表)を作る。`userId`が所有者でなければ読むだけにする。無効化した距離と、その矢は表に入れない。取り消した矢の行は、削除済みの印を付けて残す。
+// 取得した行から、端末に持つベース(表)を作る。`userId`が所有者でなければ読むだけにする。
 // 戻りは、`round-base.ts`の`RoundBaseRecord`と同じ構造である(`round-base.ts`がこのファイルを参照するため、型の名前では書かない)。
 export function baseOfServerRound(
   round: ServerRound,
@@ -168,19 +163,10 @@ export function baseOfServerRound(
   tables: RoundTables;
 } {
   const owners = ownersInJoinOrder(round.owners);
-  const distances: DistanceRow[] = [];
-  const shots: ShotRow[] = [];
-  for (const row of round.distances) {
-    const { shots: shotRows, disabled_at, ...distance } = row;
-    const distanceLive = disabled_at === null;
-    if (distanceLive) distances.push({ ...distance, disabled: false });
-    for (const shotRow of shotRows) {
-      const { disabled_at: shotDisabledAt, ...shot } = shotRow;
-      if (distanceLive) {
-        shots.push({ ...shot, disabled: shotDisabledAt !== null });
-      }
-    }
-  }
+  const distances: DistanceRow[] = round.distances.map(
+    ({ shots: _shots, ...distance }) => ({ ...distance, disabled: false }),
+  );
+  const shots: Shot[] = round.distances.flatMap((row) => row.shots);
   return {
     tables: {
       round: {

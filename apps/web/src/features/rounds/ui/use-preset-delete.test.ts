@@ -7,7 +7,7 @@ import { RoundProceduresProvider } from "./rounds-context";
 import { usePresetDelete } from "./use-preset-delete";
 
 const fake = createFakeRoundProcedures();
-const del = fake.presetDeletion.deletePreset;
+const del = fake.presetWriting.deletePreset;
 const preset: Preset = {
   id: "p1",
   name: "70m",
@@ -31,9 +31,9 @@ beforeEach(() => {
 });
 
 describe("usePresetDelete.dialog.onConfirm", () => {
-  it("削除できたら、一覧から除く", async () => {
+  it("削除できたら、一覧から除き、確認を閉じて実行中を解く", async () => {
     // Given
-    del.mockResolvedValue({ status: "deleted" });
+    del.mockResolvedValue("written");
     const { result } = setup();
     act(() => result.current.setPresetToDelete(preset));
 
@@ -45,6 +45,11 @@ describe("usePresetDelete.dialog.onConfirm", () => {
     // Then
     expect(result.current.removedIds).toEqual(["p1"]);
     expect(del).toHaveBeenCalledExactlyOnceWith("p1");
+    expect(result.current.dialog).toMatchObject({
+      preset: null,
+      busy: false,
+      failed: false,
+    });
   });
 
   it("確認中のプリセットが無ければ、何も削除しない", async () => {
@@ -59,53 +64,15 @@ describe("usePresetDelete.dialog.onConfirm", () => {
     // Then
     expect(del).not.toHaveBeenCalled();
   });
-
-  it("失敗したら、エラーを示し、一覧を変えない", async () => {
-    // Given
-    del.mockResolvedValue({ status: "failed", error: "boom" });
-    const { result } = setup();
-    act(() => result.current.setPresetToDelete(preset));
-
-    // When
-    await act(async () => {
-      await result.current.dialog.onConfirm();
-    });
-
-    // Then
-    expect(result.current.dialog.error).toBe("boom");
-    expect(result.current.removedIds).toEqual([]);
-  });
 });
 
-describe("usePresetDelete.dialog の実行中とエラー", () => {
-  it("成功したら、確認を閉じて実行中を解く", async () => {
+describe("usePresetDelete.dialog の実行中と失敗", () => {
+  it("削除の完了まで実行中になる", async () => {
     // Given
-    del.mockResolvedValue({ status: "deleted" });
-    const { result } = setup();
-    act(() => result.current.setPresetToDelete(preset));
-
-    // When
-    await act(async () => {
-      await result.current.dialog.onConfirm();
-    });
-
-    // Then
-    expect(result.current.dialog).toMatchObject({
-      preset: null,
-      busy: false,
-      error: null,
-    });
-  });
-
-  it("実行中の間の2回目の確認は無視し、削除は1回で、完了まで実行中になる", async () => {
-    // Given
-    const finish = Promise.withResolvers<{ status: "deleted" }>();
+    const finish = Promise.withResolvers<"written">();
     del.mockReturnValue(finish.promise);
     const { result } = setup();
     act(() => result.current.setPresetToDelete(preset));
-    await act(async () => {
-      void result.current.dialog.onConfirm();
-    });
 
     // When
     await act(async () => {
@@ -113,23 +80,21 @@ describe("usePresetDelete.dialog の実行中とエラー", () => {
     });
 
     // Then
-    expect(del).toHaveBeenCalledTimes(1);
     expect(result.current.dialog.busy).toBe(true);
-    await act(async () => finish.resolve({ status: "deleted" }));
+    await act(async () => finish.resolve("written"));
     expect(result.current.dialog).toMatchObject({ busy: false, preset: null });
   });
 
-  it("失敗したら、確認を開いたままエラーを示して実行中を解き、再試行できる", async () => {
+  it("失敗したら、一覧を変えず、確認を開いたままエラーを示して実行中を解き、再試行できる", async () => {
     // Given
-    del
-      .mockResolvedValueOnce({ status: "failed", error: "e" })
-      .mockResolvedValueOnce({ status: "deleted" });
+    del.mockResolvedValueOnce("failed").mockResolvedValueOnce("written");
     const { result } = setup();
     act(() => result.current.setPresetToDelete(preset));
     await act(async () => {
       await result.current.dialog.onConfirm();
     });
     const afterFailure = result.current.dialog;
+    const afterRemovedIds = result.current.removedIds;
 
     // When
     await act(async () => {
@@ -137,14 +102,18 @@ describe("usePresetDelete.dialog の実行中とエラー", () => {
     });
 
     // Then
-    expect(afterFailure).toMatchObject({ busy: false, error: "e", preset });
-    expect(result.current.dialog).toMatchObject({ error: null, preset: null });
+    expect(afterFailure).toMatchObject({ busy: false, failed: true, preset });
+    expect(afterRemovedIds).toEqual([]);
+    expect(result.current.dialog).toMatchObject({
+      failed: false,
+      preset: null,
+    });
     expect(del).toHaveBeenCalledTimes(2);
   });
 
-  it("確認を閉じると、エラーを消す", async () => {
+  it("確認を閉じると、失敗の表示を消す", async () => {
     // Given
-    del.mockResolvedValue({ status: "failed", error: "e" });
+    del.mockResolvedValue("failed");
     const { result } = setup();
     act(() => result.current.setPresetToDelete(preset));
     await act(async () => {
@@ -155,6 +124,9 @@ describe("usePresetDelete.dialog の実行中とエラー", () => {
     act(() => result.current.dialog.onClose());
 
     // Then
-    expect(result.current.dialog).toMatchObject({ preset: null, error: null });
+    expect(result.current.dialog).toMatchObject({
+      preset: null,
+      failed: false,
+    });
   });
 });

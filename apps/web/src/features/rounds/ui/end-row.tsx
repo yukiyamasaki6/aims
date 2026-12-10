@@ -1,4 +1,3 @@
-import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { ringColorFor } from "../domain/ring-color";
 import {
@@ -64,7 +63,6 @@ export function EndRow({
           return (
             <CellButton
               key={cell.shotNumber}
-              cell={cell}
               testId={`shot-cell-${displayNumber}-${end}-${cell.shotNumber}`}
               shot={shotAt(endShots, cell)}
               showShooterNumber={showShooterNumber}
@@ -86,9 +84,8 @@ export function EndRow({
   );
 }
 
-// マス1つ。セル全体を押せる範囲とし、未入力の番号は読み上げの名前だけで伝える。
+// マス1つ。セル全体を押せる範囲とする。
 function CellButton({
-  cell,
   testId,
   shot,
   showShooterNumber,
@@ -97,7 +94,6 @@ function CellButton({
   disabled,
   onSelect,
 }: {
-  cell: ShotCell;
   testId: string;
   shot: Shot | undefined;
   showShooterNumber: boolean;
@@ -106,7 +102,6 @@ function CellButton({
   disabled: boolean;
   onSelect: () => void;
 }) {
-  const t = useTranslations("rounds");
   const color = shot
     ? paleTone(ringColorFor(targetFace, shot.score_str))
     : undefined;
@@ -117,9 +112,6 @@ function CellButton({
       data-ring={pointed ? "cell" : undefined}
       data-empty={shot ? undefined : "true"}
       aria-pressed={pointed}
-      aria-label={
-        shot ? undefined : t("emptyCell", { number: String(cell.shotNumber) })
-      }
       disabled={disabled}
       onClick={onSelect}
       className="group relative flex h-10 min-w-0 border-l"
@@ -154,7 +146,7 @@ function CellButton({
   );
 }
 
-// Geistの12px・等幅数字を4倍解像度で測り、上・右・円弧の字面余白を揃える。
+// Geistの12px・等幅数字を4倍解像度で測り、上・右・円弧の字面余白を揃える。印の大きさは整数の16pxにする(16.5pxと比べ、数字の位置は変わらず、円弧の余白の揃いも同等以上であることを実測した)。
 function ShooterNumberBadge({
   number,
   disabled,
@@ -162,16 +154,14 @@ function ShooterNumberBadge({
   number: number;
   disabled: boolean;
 }) {
-  const t = useTranslations("rounds");
   const top = -1.25;
   const right = number === 1 ? 1.5 : number === 4 ? 2.5 : 2;
   const translateX = number === 3 || number === 4 ? -0.5 : -0.25;
   const translateY = number === 3 ? 0.5 : number === 2 ? 0 : 0.25;
   return (
     <span className="pointer-events-none absolute inset-y-0 right-0 left-0 overflow-hidden">
-      <span className="absolute top-0 right-0 size-[1.03125rem] rounded-bl-full bg-card text-muted-foreground text-xs font-normal tabular-nums">
+      <span className="absolute top-0 right-0 size-4 rounded-bl-full bg-card text-muted-foreground text-xs font-normal tabular-nums">
         <span
-          aria-hidden="true"
           className="absolute"
           style={{
             top: `${top / 12}em`,
@@ -180,9 +170,6 @@ function ShooterNumberBadge({
           }}
         >
           {number}
-        </span>
-        <span className="sr-only">
-          {t("shooterLabel", { number: String(number) })}
         </span>
         {!disabled && (
           <span className="absolute inset-0 rounded-bl-full transition-colors group-hover:bg-[rgba(128,128,128,0.08)] group-active:bg-[rgba(128,128,128,0.12)]" />

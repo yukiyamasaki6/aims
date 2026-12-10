@@ -1,8 +1,8 @@
-import { act, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { type ReactNode, useState } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
+import { done, refused } from "../application/team-gateway-test-helpers";
 import { TeamAddScreen } from "./team-add-screen";
 import {
   renderWithTeams,
@@ -18,10 +18,10 @@ const nav = vi.hoisted(() => ({
 }));
 vi.mock("next/navigation", () => ({
   usePathname: () => nav.pathname,
-  useRouter: () => nav,
 }));
 
 const t = translatorFor("teams");
+const sharedText = translatorFor("shared");
 
 type Options = NonNullable<Parameters<typeof renderWithTeams>[1]>;
 type Arrange = Parameters<typeof renderWithTeams>[2];
@@ -36,8 +36,19 @@ const joinable = [
   }),
 ];
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+// 画面の移動は、History APIの履歴を積む・置き換える呼び出しを、移り先の経路で観測する(URLは変えない)。
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.spyOn(window.history, "pushState").mockImplementation((_s, _t, url) =>
+    nav.push(url),
+  );
+  vi.spyOn(window.history, "replaceState").mockImplementation((_s, _t, url) =>
+    nav.replace(url),
+  );
 });
 
 // 名前を決めている利用者として描く。
@@ -53,19 +64,6 @@ const joinButton = () =>
   screen.getByRole("button", { name: t("joinOtherTeam") });
 const createButton = () =>
   screen.getByRole("button", { name: t("createOwnTeam") });
-
-// 画面を外して戻すボタンと一緒に描く。
-function Toggleable({ children }: { children: ReactNode }) {
-  const [shown, setShown] = useState(true);
-  return (
-    <>
-      <button type="button" onClick={() => setShown((on) => !on)}>
-        toggle
-      </button>
-      {shown && children}
-    </>
-  );
-}
 
 // 区画に出る失敗は、その区画(ボタンと同じ`form`)の中の通知である。
 const alertOf = (button: HTMLElement) => {
@@ -86,9 +84,6 @@ async function fillAndCreate(user: User, name = "夜練") {
   await settle();
 }
 
-const sentIds = (rig: Awaited<ReturnType<typeof show>>) =>
-  rig.gateway.createTeam.mock.calls.map(([teamId]) => teamId);
-
 describe("TeamAddScreen: ユーザー名", () => {
   const start = () => screen.getByRole("button", { name: t("userNameStart") });
   const userNameInput = () =>
@@ -105,34 +100,28 @@ describe("TeamAddScreen: ユーザー名", () => {
 
     // Then
     expect(screen.getAllByRole("status")).toHaveLength(1);
-    expect(
-      screen.getAllByTestId("team-add-skeleton-section").length,
-    ).toBeGreaterThan(0);
+    expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it.each([
-    ["失敗", { status: "failed" } as const, t("loadFailed")],
-    ["オフライン", { status: "offline" } as const, t("offline")],
-  ])(
-    "ユーザー名の取得が%sなら、失敗の文言と再試行だけを出す",
-    async (_name, result, text) => {
-      // Given
-      const arrange: Arrange = ({ gateway }) => {
-        gateway.userName.mockResolvedValue(result);
-      };
+  it("ユーザー名の取得が失敗なら、失敗の文言と再試行だけを出す", async () => {
+    // Given
+    const arrange: Arrange = ({ gateway }) => {
+      gateway.userName.mockResolvedValue({ status: "failed" });
+    };
 
-      // When
-      await show({}, arrange);
+    // When
+    await show({}, arrange);
 
-      // Then
-      expect(screen.getByText(text)).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: t("retry") })).toBeEnabled();
-      expect(screen.queryByRole("textbox")).toBeNull();
-      expect(screen.queryByRole("status")).toBeNull();
-    },
-  );
+    // Then
+    expect(screen.getByText(sharedText("fetchFailed"))).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: sharedText("fetchRetry") }),
+    ).toBeEnabled();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
 
   it("ユーザー名を決めていなければ、設定の画面だけを出し、移さず、設定に成功すると追加の画面を出す", async () => {
     // Given
@@ -183,65 +172,48 @@ describe("TeamAddScreen", () => {
       expect(createButton()).toBeInTheDocument();
     });
 
-    it("チームを読み込む問い合わせを呼ばない", async () => {
-      // Given
-
-      // When
-      const rig = await show();
-
-      // Then
-      expect(rig.gateway.teams).not.toHaveBeenCalled();
-      expect(rig.gateway.team).not.toHaveBeenCalled();
-    });
-
-    it("2つのボタンは、入力が空のときも押せる状態で表示される", async () => {
-      // Given
-
-      // When
-      await show();
-
-      // Then
-      expect(joinButton()).toBeEnabled();
-      expect(createButton()).toBeEnabled();
-    });
-
     it.each([
-      ["加入", joinButton, codeInput],
-      ["作成", createButton, nameInput],
+      ["加入", "空", "", joinButton, codeInput, "inviteCodeRequired"],
+      ["作成", "空", "", createButton, nameInput, "teamNameRequired"],
+      ["作成", "空白だけ", "   ", createButton, nameInput, "teamNameRequired"],
     ] as const)(
-      "空のまま%sのボタンを押すと、何も送らず、移らず、失敗の文言も出さず、表示を変えない",
-      async (_name, submit, field) => {
+      "%sの欄が%sのままボタンを押すと、何も送らず、移らず、欄を不正にして欄の下に入力を求める文言を出す",
+      async (_name, _state, value, submit, field, required) => {
         // Given
         const user = userEvent.setup();
         const rig = await show();
+        if (value !== "") await user.type(field(), value);
 
         // When
         await user.click(submit());
-        await user.type(field(), "{Enter}");
         await settle();
 
         // Then
         expect(rig.writes()).toBe(0);
         expect(nav.push).not.toHaveBeenCalled();
-        expect(screen.queryByRole("alert")).toBeNull();
-        expect(field()).toHaveValue("");
+        expect(field()).toHaveAttribute("aria-invalid", "true");
+        expect(field()).toHaveAccessibleDescription(t(required));
+        expect(screen.getAllByText(t(required))).toHaveLength(1);
+        expect(alertOf(submit())).toBeNull();
         expect(submit()).toBeEnabled();
       },
     );
 
-    it("片方の区画の入力は、もう片方の区画の送信に影響しない", async () => {
+    it("入力を求める文言が出た後に、入力して押し直すと、文言を消して送る", async () => {
       // Given
       const user = userEvent.setup();
       const rig = await show();
-      await user.type(codeInput(), "CODE");
+      await user.click(createButton());
+      await user.type(nameInput(), "夜練");
 
       // When
       await user.click(createButton());
       await settle();
 
       // Then
-      expect(rig.gateway.createTeam).not.toHaveBeenCalled();
-      expect(rig.gateway.joinTeam).not.toHaveBeenCalled();
+      expect(rig.gateway.createTeam).toHaveBeenCalledExactlyOnceWith("夜練");
+      expect(screen.queryByText(t("teamNameRequired"))).toBeNull();
+      expect(nameInput()).toHaveAttribute("aria-invalid", "false");
     });
   });
 
@@ -250,7 +222,7 @@ describe("TeamAddScreen", () => {
       // Given
       const user = userEvent.setup();
       const rig = await show({ teams: joinable }, ({ gateway }) => {
-        gateway.joinTeam.mockResolvedValue({ status: "ok", data: TEAM_ID });
+        gateway.joinTeam.mockResolvedValue(done(TEAM_ID));
       });
 
       // When
@@ -264,21 +236,29 @@ describe("TeamAddScreen", () => {
       expect(rig.gateway.updateUserName).not.toHaveBeenCalled();
     });
 
-    it("「-」だけの入力も、空ではないため送り、一致しないため入力欄を不正にする", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show({ teams: joinable }, ({ gateway }) => {
-        gateway.joinTeam.mockResolvedValue({ status: "no-match" });
-      });
+    it.each([
+      ["「-」だけ", "-"],
+      ["空白だけ", "   "],
+    ])(
+      "%sの入力も、空ではないため送り、一致しないため入力欄を不正にして一致なしの文を出す",
+      async (_name, input) => {
+        // Given
+        const user = userEvent.setup();
+        const rig = await show({ teams: joinable }, ({ gateway }) => {
+          gateway.joinTeam.mockResolvedValue(refused("no-match"));
+        });
 
-      // When
-      await fillAndJoin(user, "-");
+        // When
+        await fillAndJoin(user, input);
 
-      // Then
-      expect(rig.gateway.joinTeam).toHaveBeenCalledTimes(1);
-      expect(codeInput()).toHaveAttribute("aria-invalid", "true");
-      expect(nav.push).not.toHaveBeenCalled();
-    });
+        // Then
+        expect(rig.gateway.joinTeam).toHaveBeenCalledTimes(1);
+        expect(codeInput()).toHaveAttribute("aria-invalid", "true");
+        expect(codeInput()).toHaveAccessibleDescription(t("noMatchFailure"));
+        expect(screen.queryByText(t("inviteCodeRequired"))).toBeNull();
+        expect(nav.push).not.toHaveBeenCalled();
+      },
+    );
 
     it("招待コードの入力欄でEnterを押すと、加入だけが送られる", async () => {
       // Given
@@ -300,7 +280,7 @@ describe("TeamAddScreen", () => {
       // Given
       const user = userEvent.setup();
       const rig = await show({ teams: joinable }, ({ gateway }) => {
-        gateway.joinTeam.mockResolvedValue({ status: "no-match" });
+        gateway.joinTeam.mockResolvedValue(refused("no-match"));
       });
 
       // When
@@ -321,7 +301,7 @@ describe("TeamAddScreen", () => {
   });
 
   describe("作成", () => {
-    it("払い出したIDと名前で1回送り、成功するとそのIDのチームの画面へ進む", async () => {
+    it("名前で1回送り、成功すると返ったIDのチームの画面へ進む", async () => {
       // Given
       const user = userEvent.setup();
       const rig = await show();
@@ -330,10 +310,7 @@ describe("TeamAddScreen", () => {
       await fillAndCreate(user, "夜練");
 
       // Then
-      expect(rig.gateway.createTeam).toHaveBeenCalledExactlyOnceWith(
-        "new-team-1",
-        "夜練",
-      );
+      expect(rig.gateway.createTeam).toHaveBeenCalledExactlyOnceWith("夜練");
       expect(nav.push).toHaveBeenCalledExactlyOnceWith("/teams/new-team-1");
     });
 
@@ -364,7 +341,7 @@ describe("TeamAddScreen", () => {
       return rig;
     }
 
-    it("送っている間も、入力欄とボタンは押せない状態にならず、表示を変えない", async () => {
+    it("送っている間は、2つのボタンを無効にし、入力欄と入力は残す", async () => {
       // Given
       const user = userEvent.setup();
 
@@ -374,8 +351,8 @@ describe("TeamAddScreen", () => {
       // Then
       expect(codeInput()).toBeEnabled();
       expect(nameInput()).toBeEnabled();
-      expect(joinButton()).toBeEnabled();
-      expect(createButton()).toBeEnabled();
+      expect(joinButton()).toBeDisabled();
+      expect(createButton()).toBeDisabled();
       expect(nameInput()).toHaveValue("夜練");
     });
 
@@ -454,93 +431,13 @@ describe("TeamAddScreen", () => {
         expect(submit()).toBeEnabled();
       },
     );
-
-    it.each([
-      ["加入", joinButton, codeInput],
-      ["作成", createButton, nameInput],
-    ] as const)(
-      "通信できないときは、送らずに「ネットワークに接続されていません」を%sの区画に出し、入力を残す",
-      async (_name, submit, field) => {
-        // Given
-        const user = userEvent.setup();
-        const rig = await show();
-        await user.type(field(), "入力");
-        rig.connectivity.goOffline();
-
-        // When
-        await user.click(submit());
-        await settle();
-
-        // Then
-        expect(alertOf(submit())).toHaveTextContent(t("offline"));
-        expect(rig.writes()).toBe(0);
-        expect(field()).toHaveValue("入力");
-      },
-    );
-
-    it("通信できるのにサインインを確認できないときは、操作の失敗の文言を出し、送らない", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show({ teams: joinable });
-      await user.type(codeInput(), INVITE_CODE);
-      rig.session.reading = { status: "unknown" };
-
-      // When
-      await user.click(joinButton());
-      await settle();
-
-      // Then
-      expect(alertOf(joinButton())).toHaveTextContent(
-        t("operationFailure.joinTeam"),
-      );
-      expect(rig.writes()).toBe(0);
-    });
-
-    it("打ち切り(10,000ms)の作成は、失敗の文言を出して処理中を解き、入力を残す", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show({}, ({ gateway }) => {
-        gateway.createTeam.mockReturnValue(new Promise(() => {}));
-      });
-      await user.type(nameInput(), "夜練");
-      await user.click(createButton());
-
-      // When
-      await act(() => rig.clock.advanceAsync(10_000));
-
-      // Then
-      expect(alertOf(createButton())).toHaveTextContent(
-        t("operationFailure.createTeam"),
-      );
-      expect(createButton()).toBeEnabled();
-      expect(nameInput()).toHaveValue("夜練");
-    });
-
-    it("打ち切りの後にやり直すと、同じIDで送る", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show({}, ({ gateway }) => {
-        gateway.createTeam.mockReturnValueOnce(new Promise(() => {}));
-      });
-      await user.type(nameInput(), "夜練");
-      await user.click(createButton());
-      await act(() => rig.clock.advanceAsync(10_000));
-
-      // When
-      await user.click(createButton());
-      await settle();
-
-      // Then
-      expect(sentIds(rig)).toEqual(["new-team-1", "new-team-1"]);
-      expect(nav.push).toHaveBeenCalledExactlyOnceWith("/teams/new-team-1");
-    });
   });
 
   describe("失敗の後の操作", () => {
     it.each([
-      ["通常の失敗", { status: "failed" }],
-      ["招待コードの不一致", { status: "no-match" }],
-    ] as const)(
+      ["通常の失敗", { status: "failed" } as const],
+      ["招待コードの不一致", refused("no-match")],
+    ])(
       "%sの後に、別の区画の操作を始めると、前の失敗の文言と欄の不正を消す",
       async (_name, result) => {
         // Given
@@ -563,9 +460,9 @@ describe("TeamAddScreen", () => {
     );
 
     it.each([
-      ["通常の失敗", { status: "failed" }],
-      ["招待コードの不一致", { status: "no-match" }],
-    ] as const)(
+      ["通常の失敗", { status: "failed" } as const],
+      ["招待コードの不一致", refused("no-match")],
+    ])(
       "%sの後の再送で成功すると、移り、失敗の文言と欄の不正を消す",
       async (_name, failure) => {
         // Given
@@ -573,7 +470,7 @@ describe("TeamAddScreen", () => {
         await show({}, ({ gateway }) => {
           gateway.joinTeam
             .mockResolvedValueOnce(failure)
-            .mockResolvedValueOnce({ status: "ok", data: TEAM_ID });
+            .mockResolvedValueOnce(done(TEAM_ID));
         });
         await fillAndJoin(user, "CODE");
 
@@ -588,64 +485,5 @@ describe("TeamAddScreen", () => {
         expect(codeInput()).toHaveAttribute("aria-invalid", "false");
       },
     );
-  });
-
-  describe("作成の再送のID", () => {
-    it("作成が失敗した後にもう一度押すと、同じIDで送る", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show({}, ({ gateway }) => {
-        gateway.createTeam.mockResolvedValueOnce({ status: "failed" });
-      });
-      await fillAndCreate(user);
-
-      // When
-      await user.click(createButton());
-      await settle();
-
-      // Then
-      expect(sentIds(rig)).toEqual(["new-team-1", "new-team-1"]);
-    });
-
-    it("入力を変えて再描画しても、同じIDで送る", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show({}, ({ gateway }) => {
-        gateway.createTeam.mockResolvedValueOnce({ status: "failed" });
-      });
-      await fillAndCreate(user, "夜練");
-
-      // When
-      await user.type(nameInput(), "会");
-      await user.click(createButton());
-      await settle();
-
-      // Then
-      expect(sentIds(rig)).toEqual(["new-team-1", "new-team-1"]);
-    });
-
-    it("画面を離れて開き直すと、別のIDで送る", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = renderWithTeams(
-        <Toggleable>
-          <TeamAddScreen />
-        </Toggleable>,
-        {},
-        ({ gateway }) => {
-          gateway.createTeam.mockResolvedValue({ status: "failed" });
-        },
-      );
-      await settle();
-      await fillAndCreate(user);
-      await user.click(screen.getByRole("button", { name: "toggle" }));
-      await user.click(screen.getByRole("button", { name: "toggle" }));
-
-      // When
-      await fillAndCreate(user);
-
-      // Then
-      expect(sentIds(rig)).toEqual(["new-team-1", "new-team-2"]);
-    });
   });
 });

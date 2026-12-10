@@ -1,4 +1,6 @@
 import type { Connectivity } from "@/lib/connectivity/contract/connectivity";
+import type { PageNavigation } from "@/lib/page-navigation/contract/page-navigation";
+import { SIGN_IN_PATH } from "@/routes";
 import type { AuthFailure } from "../domain/auth-failure";
 import { destinationOf } from "../domain/auth-routes";
 import { googleReturnOf, withoutGoogleReturn } from "../domain/google-return";
@@ -9,8 +11,6 @@ import {
   type GoogleSignInFlow,
 } from "../domain/google-sign-in-flow";
 import { type CallResult, failureOf } from "./call-result";
-import type { PageAddress } from "./page-address";
-import type { PageReplace } from "./page-replace";
 import type { ScreenView } from "./screen-view";
 
 // 認証サービスにGoogleでのサインインを頼む。例外は投げず、結果は値で返す。
@@ -27,10 +27,10 @@ type GoogleSignInView = ScreenView<GoogleSignInFlow, GoogleSignInEvent>;
 export type GoogleSignIn = {
   // 押下。オフラインなら示して留まり、そうでなければGoogleの画面へ移す。
   start(input: { returnPath: string }, view: GoogleSignInView): Promise<void>;
-  // 画面の読み込み後に1回呼ぶ。今のURLが戻りなら、戻りを外し、`code`を交換して遷移するか、理由を示す。
-  // destination: 遷移元の値(検証していない値で、無ければnull)。検証は経路の規則で行う。
+  // サインイン画面の読み込み後に1回呼ぶ。今のURLが戻りなら、戻りを外し、`code`を交換して遷移するか、理由を示す。
+  // destination: 遷移元の値(検証していない値で、無ければnull)。検証は経路の規則で行う。search: 今のURLのクエリ(`location.search`の形)。
   resume(
-    input: { destination: string | null },
+    input: { destination: string | null; search: string },
     view: GoogleSignInView,
   ): Promise<void>;
 };
@@ -40,45 +40,38 @@ const GOOGLE_AUTH_FAILED: AuthFailure = { kind: "google_auth_failed" };
 
 export function createGoogleSignIn({
   authenticator,
-  address,
-  pageReplace,
+  pageNavigation,
   connectivity,
 }: {
   authenticator: GoogleSignInAuthenticator;
-  address: PageAddress;
-  pageReplace: Pick<PageReplace, "replace">;
+  pageNavigation: Pick<PageNavigation, "replace" | "loadReplacing">;
   connectivity: Pick<Connectivity, "isOffline">;
 }): GoogleSignIn {
-  // 表示中のときだけ、失敗を示す(離れた画面は表示しない)。
-  function show(view: GoogleSignInView, failure: AuthFailure) {
-    if (view.isMounted()) view.dispatch({ type: "failed", failure });
-  }
-
   return {
     async start(input, view) {
       // 送信の直前に1回だけ読む(購読しない)。判定は集約が行う。
       const offline = connectivity.isOffline();
       if (!view.begin((flow) => beginGoogleSignIn(flow, { offline }))) return;
-      // 成功では、SDKがGoogleの画面へ移す。実行中は解除しない(bfcacheで戻ったときは画面が解く)。
+      // 成功では、SDKがGoogleの画面へ移す。実行中は解除しない(移る前の再押下で、確認用の値が別の開始のものに置き換わるため)。bfcacheで戻ったときは画面が解く。
       const failure = failureOf(
         await authenticator.startGoogleSignIn({ returnPath: input.returnPath }),
       );
-      if (failure) show(view, GOOGLE_AUTH_FAILED);
+      if (failure)
+        view.dispatch({ type: "failed", failure: GOOGLE_AUTH_FAILED });
     },
     async resume(input, view) {
-      const search = address.search();
-      const googleReturn = googleReturnOf(search);
+      const googleReturn = googleReturnOf(input.search);
       if (googleReturn === null) return;
-      // 再読み込みで同じ戻りを繰り返さないよう、先に戻りを外す。
-      address.rewrite(withoutGoogleReturn(search));
+      // 再読み込みで同じ戻りを繰り返さないよう、先に戻りを外す(ハッシュも外す)。
+      pageNavigation.replace(SIGN_IN_PATH + withoutGoogleReturn(input.search));
       // 取り消し・拒否は、何も示さない(失敗の種類も作らない)。
       if (googleReturn.kind === "cancelled") return;
-      // 追加専用の戻り(taken)はサインインでは起こらないため、その他の失敗と同じに扱う。
-      if (googleReturn.kind === "failed" || googleReturn.kind === "taken") {
-        show(view, GOOGLE_AUTH_FAILED);
+      // 追加専用の戻り(taken)はサインインでは起こらず、手書きのURLでだけ届く。その他の失敗と同じに扱う。
+      if (googleReturn.kind !== "code") {
+        view.dispatch({ type: "failed", failure: GOOGLE_AUTH_FAILED });
         return;
       }
-      if (!view.begin(beginGoogleReturn)) return;
+      view.begin(beginGoogleReturn);
       const failure = failureOf(
         await authenticator.exchangeGoogleCode(googleReturn.code),
       );
@@ -89,7 +82,7 @@ export function createGoogleSignIn({
         return;
       }
       // 成功時は実行中を解除しない。遷移が終わるまでの再押下を防ぐため。
-      pageReplace.replace(destinationOf(input.destination));
+      pageNavigation.loadReplacing(destinationOf(input.destination));
     },
   };
 }

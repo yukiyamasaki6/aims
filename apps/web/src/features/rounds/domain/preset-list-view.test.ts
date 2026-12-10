@@ -104,20 +104,13 @@ describe("presetListView", () => {
     expect(view.selected).toBe(mine1);
   });
 
-  it.each<[string, FetchView<Presets>]>([
-    ["取得中", { status: "loading" }],
-    ["オフライン", { status: "offline" }],
-    ["取得エラー", { status: "error", reason: "failed" }],
-  ])(
-    "%sのときは、個人と公式は空でselectedはnullになる",
-    (_label, notLoaded) => {
-      // Given
+  it("取得できていないときは、個人と公式は空でselectedはnullになる", () => {
+    // Given
 
-      // When
-      const view = presetListView(notLoaded, [], "mine-1");
+    // When
+    const view = presetListView({ status: "loading" }, [], "mine-1");
 
-      // Then
-      expect(view).toEqual({ personal: [], global: [], selected: null });
-    },
-  );
+    // Then
+    expect(view).toEqual({ personal: [], global: [], selected: null });
+  });
 });

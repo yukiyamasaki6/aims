@@ -1,12 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import {
-  type Dispatch,
-  type ReactNode,
-  type SetStateAction,
-  useState,
-} from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import type {
@@ -16,21 +11,6 @@ import type {
 import { DISTANCE_LIMITS } from "../domain/round-constants";
 import type { TargetFaceOption } from "../domain/target-face";
 import { TargetFacePicker } from "./target-face-picker";
-
-// 編集不可の的を押したときに、的の直下へ出す理由。
-function LockedMessage({ id, testId }: { id: string; testId: string }) {
-  const t = useTranslations("rounds");
-  return (
-    <p
-      id={id}
-      role="alert"
-      data-testid={testId}
-      className="text-muted-foreground text-sm"
-    >
-      {t("distanceLocked")}
-    </p>
-  );
-}
 
 // 距離1件分の編集フォームの数値入力欄。空欄はnullとして扱う。誤りの文言は、欄を含む行の下に、行が出す。
 function NumberField({
@@ -75,14 +55,15 @@ function NumberField({
   );
 }
 
-// 横に並べる欄の行。誤りの文言は、行の下に幅いっぱいで出す。
+// 横に並べる欄の行。誤りの文言は、欄の順に、行の下に幅いっぱいで出す。2つの欄が同じ文言でも、欄ごとに1行ずつ出す。
 function FieldRow({
   columns,
   errors,
   children,
 }: {
   columns: 1 | 2;
-  errors: readonly (string | undefined)[];
+  // 欄の名前と、その欄の誤りの文言。
+  errors: readonly (readonly [string, string | undefined])[];
   children: ReactNode;
 }) {
   return (
@@ -91,9 +72,9 @@ function FieldRow({
         {children}
       </div>
       {errors.map(
-        (error) =>
+        ([field, error]) =>
           error && (
-            <p key={error} className="text-destructive text-sm">
+            <p key={field} className="text-destructive text-sm">
               {error}
             </p>
           ),
@@ -110,8 +91,6 @@ function TargetFaceField({
   roundBowType,
   onSelect,
   locked,
-  showLockedMessage,
-  onLockedPress,
 }: {
   distanceNumber: number;
   targetFaces: TargetFaceOption[];
@@ -120,8 +99,6 @@ function TargetFaceField({
   roundBowType: string;
   onSelect: (id: string) => void;
   locked: boolean;
-  showLockedMessage: boolean;
-  onLockedPress: () => void;
 }) {
   const t = useTranslations("rounds");
   const messageId = `distance-config-target-face-locked-${distanceNumber}`;
@@ -130,22 +107,26 @@ function TargetFaceField({
       <span className="text-muted-foreground text-xs">
         {t("distanceTargetFace")}
       </span>
-      <TargetFacePicker
-        targetFaces={targetFaces}
-        selectedId={selectedId}
-        roundFormat={roundFormat}
-        roundBowType={roundBowType}
-        onSelect={onSelect}
-        locked={locked}
-        onLockedPress={onLockedPress}
-        describedBy={showLockedMessage ? messageId : undefined}
-      />
-      {showLockedMessage && (
-        <LockedMessage
-          id={messageId}
-          testId="distance-config-target-face-locked-message"
+      {/* 変えられない理由は、薄くした的の上に文字だけで重ねて常に出す。的の線や色が字を横切っても読めるよう、背景の色で字を縁取る。押しても何も起きないため、重ねた文言は押下を的へ通す。 */}
+      <div className="relative">
+        <TargetFacePicker
+          targetFaces={targetFaces}
+          selectedId={selectedId}
+          roundFormat={roundFormat}
+          roundBowType={roundBowType}
+          onSelect={onSelect}
+          locked={locked}
+          describedBy={locked ? messageId : undefined}
         />
-      )}
+        {locked && (
+          <p
+            id={messageId}
+            className="pointer-events-none absolute inset-0 flex items-center justify-center text-center font-semibold text-sm [text-shadow:0_0_2px_var(--card),0_0_2px_var(--card),0_0_4px_var(--card)]"
+          >
+            {t("distanceLocked")}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
@@ -199,7 +180,9 @@ function DistanceRow({
   return (
     <FieldRow
       columns={isField ? 2 : 1}
-      errors={[errorText(fieldErrors.distance, DISTANCE_LIMITS.distance)]}
+      errors={[
+        ["distance", errorText(fieldErrors.distance, DISTANCE_LIMITS.distance)],
+      ]}
     >
       {isField && (
         <MarkedSelect
@@ -232,8 +215,14 @@ function CountsRow({ distanceNumber, draft, setDraft, fieldErrors }: RowProps) {
       <FieldRow
         columns={2}
         errors={[
-          errorText(fieldErrors.arrowsPerEnd, DISTANCE_LIMITS.arrowsPerEnd),
-          errorText(fieldErrors.totalEnds, DISTANCE_LIMITS.totalEnds),
+          [
+            "arrowsPerEnd",
+            errorText(fieldErrors.arrowsPerEnd, DISTANCE_LIMITS.arrowsPerEnd),
+          ],
+          [
+            "totalEnds",
+            errorText(fieldErrors.totalEnds, DISTANCE_LIMITS.totalEnds),
+          ],
         ]}
       >
         <NumberField
@@ -274,8 +263,6 @@ export function DistanceFields({
   roundBowType: string;
   hasShots: boolean;
 }) {
-  // 編集不可の的を押したときだけ、的の直下に理由を出す。
-  const [targetFaceLockedPressed, setTargetFaceLockedPressed] = useState(false);
   return (
     <>
       <DistanceRow {...row} isField={roundFormat === "field"} />
@@ -288,8 +275,6 @@ export function DistanceFields({
         roundBowType={roundBowType}
         onSelect={(id) => row.setDraft((d) => ({ ...d, target_face_id: id }))}
         locked={hasShots}
-        showLockedMessage={targetFaceLockedPressed}
-        onLockedPress={() => setTargetFaceLockedPressed(true)}
       />
     </>
   );

@@ -2,22 +2,19 @@
 
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
+import { FetchState } from "@/components/fetch-state";
 import { ScreenFrame } from "@/components/screen-frame";
 import { BusyButton } from "@/components/ui/busy-button";
 import { BlockingConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useFetchResult } from "@/hooks/use-fetch-result";
 import { useHydrated } from "@/hooks/use-hydrated";
-import { useMountedRef } from "@/hooks/use-mounted-ref";
 import { withSaved } from "../domain/fetch-status";
 import type { Preset, Presets } from "../domain/preset";
 import { presetListView } from "../domain/preset-list-view";
-import type { PresetDeleteFailure } from "../domain/write-result";
 import { BackLink } from "./back-link";
-import { FetchState } from "./fetch-state";
 import { PresetListSkeleton, PresetSections } from "./preset-list";
 import { useRoundProcedures } from "./rounds-context";
-import { useFetchResult } from "./use-fetch-result";
 import { usePresetDelete } from "./use-preset-delete";
-import { useStartRound } from "./use-start-round";
 
 export function RoundPresetSelect() {
   const { fetching, whenOnline } = useRoundProcedures();
@@ -30,7 +27,6 @@ export function RoundPresetSelect() {
   useEffect(() => setSaved(fetching.savedPresets()), [fetching]);
   const view = withSaved(fetched, saved);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const mountedRef = useMountedRef();
   const hydrated = useHydrated();
   const { removedIds, setPresetToDelete, dialog } = usePresetDelete();
 
@@ -39,10 +35,6 @@ export function RoundPresetSelect() {
     global: globalPresets,
     selected: selectedPreset,
   } = presetListView(view, removedIds, selectedId);
-  const { unauthenticated, submitting, handleStart } = useStartRound(
-    selectedPreset,
-    mountedRef,
-  );
 
   function toggleSelect(id: string) {
     setSelectedId((prev) => (prev === id ? null : id));
@@ -72,12 +64,7 @@ export function RoundPresetSelect() {
           )}
         </div>
 
-        <StartBar
-          unauthenticated={unauthenticated}
-          submitting={submitting}
-          selectedPreset={selectedPreset}
-          onStart={handleStart}
-        />
+        <StartBar selectedPreset={selectedPreset} />
 
         <DeletePresetDialog {...dialog} />
       </main>
@@ -97,32 +84,24 @@ function NewRoundFrame({ children }: { children: ReactNode }) {
   );
 }
 
-function StartBar({
-  unauthenticated,
-  submitting,
-  selectedPreset,
-  onStart,
-}: {
-  unauthenticated: boolean;
-  submitting: boolean;
-  selectedPreset: Preset | null;
-  onStart: () => void;
-}) {
+// 選択中のプリセット(無ければプリセット無し)でラウンドを開始する。開始の手続きが詳細の画面へ移す。
+// 押した後は処理中を戻さない。画面が替わるまでこの部品は残り、戻すと替わる前に再び押せるため。
+function StartBar({ selectedPreset }: { selectedPreset: Preset | null }) {
   const t = useTranslations("rounds");
+  const { roundStart } = useRoundProcedures();
+  const [submitting, setSubmitting] = useState(false);
   return (
     <div className="border-t bg-card shadow-lg">
       <div className="mx-auto flex w-full max-w-xl flex-col gap-2 p-4">
-        {unauthenticated && (
-          <p className="text-destructive text-sm">
-            {t("roundStartUnauthenticated")}
-          </p>
-        )}
         <p className="text-center font-medium text-sm">{t("startNotice")}</p>
         <BusyButton
           type="button"
           busy={submitting}
           data-testid="round-start-button"
-          onClick={onStart}
+          onClick={() => {
+            setSubmitting(true);
+            roundStart.startRound(selectedPreset);
+          }}
         >
           {selectedPreset
             ? t("startWithPreset", { name: selectedPreset.name })
@@ -138,13 +117,13 @@ function DeletePresetDialog({
   onClose,
   onConfirm,
   busy,
-  error,
+  failed,
 }: {
   preset: Preset | null;
   onClose: () => void;
   onConfirm: () => void;
   busy: boolean;
-  error: PresetDeleteFailure | null;
+  failed: boolean;
 }) {
   const t = useTranslations("rounds");
   return (
@@ -156,7 +135,7 @@ function DeletePresetDialog({
       description={t("presetDeleteConfirm", { name: preset?.name ?? "" })}
       onConfirm={onConfirm}
       busy={busy}
-      error={error && t(`presetDeleteFailure.${error}`)}
+      error={failed ? t("presetDeleteFailed") : null}
     />
   );
 }

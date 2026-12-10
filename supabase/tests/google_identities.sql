@@ -2,7 +2,7 @@
 --   - ensure_email_identity: Googleだけの確認済みの利用者にだけ、認証サービスが作る形と同じメールの手段を作る。冪等で、他人の行は変えない
 --   - keep_email_identity: 確認済みの利用者が残ったまま、メールの手段だけを削除することを拒否する。Googleの削除、アカウント削除の連鎖、メールアドレス変更による更新は通す
 -- 結果と、呼び出し前後のauth.usersとauth.identitiesの全体の同一性を、期待値表と全件比較する。
--- 権限(EXECUTE)は rls_matrix.sql の関数EXECUTE表が固定する。同時の呼び出しで2行作らないこと(利用者の行のロック)は、pgTAPで再現できないため確かめない。
+-- 権限(EXECUTE)は rls_matrix.sql の関数EXECUTE表が固定する。
 
 begin;
 
@@ -16,12 +16,12 @@ create function pg_temp.uid(p_alias text) returns uuid
 language sql immutable
 as $$ select md5('google_identities/' || p_alias)::uuid $$;
 
--- p_confirmedがfalseなら未確認、p_sso・p_deletedで特殊な利用者を作る。
-create function pg_temp.mk_user(p_alias text, p_email text, p_confirmed boolean default true, p_sso boolean default false, p_deleted boolean default false) returns void
+-- p_confirmedがfalseなら未確認の利用者を作る。
+create function pg_temp.mk_user(p_alias text, p_email text, p_confirmed boolean default true) returns void
 language sql
 as $$
-  insert into auth.users (id, email, email_confirmed_at, is_sso_user, deleted_at)
-  values (pg_temp.uid(p_alias), p_email, case when p_confirmed then now() end, p_sso, case when p_deleted then now() end)
+  insert into auth.users (id, email, email_confirmed_at)
+  values (pg_temp.uid(p_alias), p_email, case when p_confirmed then now() end)
 $$;
 
 create function pg_temp.mk_google(p_alias text) returns void
@@ -49,15 +49,11 @@ select pg_temp.mk_google('gb');
 select pg_temp.mk_user('eg', 'eg@example.test');
 select pg_temp.mk_email('eg');
 select pg_temp.mk_google('eg');
--- 作らない形(メールアドレスが空、未確認、SSO、削除済み)。
+-- 作らない形(メールアドレスが空、未確認)。
 select pg_temp.mk_user('noemail', null);
 select pg_temp.mk_google('noemail');
 select pg_temp.mk_user('unconfirmed', 'unconfirmed@example.test', false);
 select pg_temp.mk_google('unconfirmed');
-select pg_temp.mk_user('sso', 'sso@example.test', true, true);
-select pg_temp.mk_google('sso');
-select pg_temp.mk_user('deleted', 'deleted@example.test', true, false, true);
-select pg_temp.mk_google('deleted');
 
 -- 認証サービスの契約(期待値の根拠)。ga作成直後のGoogleの手段と利用者を控える。
 create temp table bef_ga_google as select * from auth.identities where user_id = pg_temp.uid('ga') and provider = 'google';
@@ -88,7 +84,7 @@ begin
     perform public.ensure_email_identity();
     v_result := 'ok';
   exception when others then
-    v_result := 'error:' || sqlstate;
+    v_result := 'error:' || sqlstate || case when sqlerrm ~ '^[a-z0-9_]+$' then ' ' || sqlerrm else '' end;
   end;
   reset role;
   insert into ensure_actual values (p_label, v_result, pg_temp.snapshot() is distinct from v_before);
@@ -105,8 +101,6 @@ select pg_temp.run_ensure('もう一度呼ぶ(冪等)', pg_temp.uid('ga'));
 select pg_temp.run_ensure('すでにメールの手段がある', pg_temp.uid('eg'));
 select pg_temp.run_ensure('メールアドレスが空', pg_temp.uid('noemail'));
 select pg_temp.run_ensure('未確認', pg_temp.uid('unconfirmed'));
-select pg_temp.run_ensure('SSOの利用者', pg_temp.uid('sso'));
-select pg_temp.run_ensure('削除済み', pg_temp.uid('deleted'));
 select pg_temp.run_ensure('削除済みの利用者のID', '00000000-0000-4000-8000-000000000001');
 select pg_temp.run_ensure('anonロール', pg_temp.uid('ga'), 'anon');
 select pg_temp.run_ensure('認証されていない', null);
@@ -116,13 +110,11 @@ insert into ensure_expected values
   ('Googleだけの確認済みの利用者', 'ok', true),
   ('もう一度呼ぶ(冪等)', 'ok', false),
   ('すでにメールの手段がある', 'ok', false),
-  ('メールアドレスが空', 'error:PT403', false),
-  ('未確認', 'error:PT403', false),
-  ('SSOの利用者', 'error:PT403', false),
-  ('削除済み', 'error:PT403', false),
-  ('削除済みの利用者のID', 'error:PT403', false),
+  ('メールアドレスが空', 'error:PT403 ensure_email_identity_forbidden', false),
+  ('未確認', 'error:PT403 ensure_email_identity_forbidden', false),
+  ('削除済みの利用者のID', 'error:PT403 ensure_email_identity_forbidden', false),
   ('anonロール', 'error:42501', false),
-  ('認証されていない', 'error:PT403', false);
+  ('認証されていない', 'error:PT403 ensure_email_identity_forbidden', false);
 
 select is_empty(
   $$select coalesce(a.label, e.label) as label, a.result, a.changed, e.result as expected_result, e.changed as expected_changed
@@ -186,7 +178,7 @@ begin
     execute p_sql;
     v_result := 'ok';
   exception when others then
-    v_result := 'error:' || sqlerrm;
+    v_result := 'error:' || sqlstate || ' ' || sqlerrm;
   end;
   insert into trigger_actual values (p_label, v_result, pg_temp.snapshot() is distinct from v_before);
 end;
@@ -209,8 +201,8 @@ select pg_temp.run_op('メール変更の完了の更新',
 
 create temp table trigger_expected(label text primary key, result text, changed boolean);
 insert into trigger_expected values
-  ('確認済みのアカウントを残したままメールの手段を削除する', 'error:email_identity_required', false),
-  ('メール+Googleの利用者のメールの手段を削除する', 'error:email_identity_required', false),
+  ('確認済みのアカウントを残したままメールの手段を削除する', 'error:23514 email_identity_required', false),
+  ('メール+Googleの利用者のメールの手段を削除する', 'error:23514 email_identity_required', false),
   ('未確認の利用者のメールの手段を削除する', 'ok', true),
   ('Googleの手段を削除する', 'ok', true),
   ('Googleだけの利用者のGoogleの手段を削除する', 'ok', true),

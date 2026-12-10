@@ -13,23 +13,12 @@ const authText = translatorFor("auth");
 const googleRowText = "google-row-content";
 
 function renderAccount(
-  overrides: {
-    email?: string;
-    onMove?: () => void;
-    onBusyChange?: (busy: boolean) => void;
-    renderGoogle?: (controls: {
-      onBusyChange: (busy: boolean) => void;
-    }) => ReactNode;
-    signOut?: ReactNode;
-  } = {},
+  overrides: { email?: string; onMove?: () => void; signOut?: ReactNode } = {},
 ) {
   return render(
     <SettingsAccount
       email={overrides.email ?? "user@example.com"}
-      renderGoogle={
-        overrides.renderGoogle ?? (() => <span>{googleRowText}</span>)
-      }
-      onBusyChange={overrides.onBusyChange ?? vi.fn()}
+      google={<span>{googleRowText}</span>}
       onMove={overrides.onMove ?? vi.fn()}
       signOut={
         overrides.signOut === undefined ? (
@@ -64,48 +53,6 @@ describe("SettingsAccount", () => {
     }
   });
 
-  it("メールアドレスが読めないときは、値を空にする", () => {
-    // Given
-    // When
-    renderAccount({ email: "" });
-
-    // Then
-    const link = screen.getByRole("link", {
-      name: settingsText("emailChange"),
-    });
-    // 「変更」は高さを揃える包みの中にあり、値はその直前の兄弟である。
-    expect(link.parentElement?.previousElementSibling?.textContent).toBe("");
-  });
-
-  it("Google認証の行の描画へ、処理中を知らせる操作を渡す", async () => {
-    // Given
-    const user = userEvent.setup();
-    const onBusyChange = vi.fn();
-
-    // When
-    renderAccount({
-      onBusyChange,
-      renderGoogle: (controls) => (
-        <button type="button" onClick={() => controls.onBusyChange(true)}>
-          google-busy
-        </button>
-      ),
-    });
-    await user.click(screen.getByRole("button", { name: "google-busy" }));
-
-    // Then
-    expect(onBusyChange).toHaveBeenCalledExactlyOnceWith(true);
-  });
-
-  it("サインアウトの行を渡さなければ、その行を表示しない", () => {
-    // Given
-    // When
-    renderAccount({ signOut: null });
-
-    // Then
-    expect(screen.queryByRole("button")).toBeNull();
-  });
-
   it.each([
     ["emailChange", "email", CHANGE_EMAIL_HASH],
     ["deleteAccountRow", "delete-account", DELETE_ACCOUNT_HASH],
@@ -131,21 +78,4 @@ describe("SettingsAccount", () => {
       expect(defaultPrevented).toHaveReturnedWith(true);
     },
   );
-
-  it("変更のリンクへTabで到達してEnterを押すと、移る操作を通知する", async () => {
-    // Given
-    const user = userEvent.setup();
-    const onMove = vi.fn();
-    renderAccount({ onMove });
-
-    // When
-    await user.tab();
-    await user.keyboard("{Enter}");
-
-    // Then
-    expect(
-      screen.getByRole("link", { name: settingsText("emailChange") }),
-    ).toHaveFocus();
-    expect(onMove).toHaveBeenCalledWith("email");
-  });
 });

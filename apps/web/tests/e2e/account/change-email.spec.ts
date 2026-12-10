@@ -6,8 +6,8 @@ import { CHANGE_EMAIL_HASH } from "@/routes";
 import { expect, test } from "../fixtures";
 import {
   createConfirmedUser,
+  createUserAndSignIn,
   signInWithEmailOtp,
-  signUpAndSignIn,
 } from "../helpers/auth";
 import {
   createGoogleLinkedUser,
@@ -22,7 +22,7 @@ import {
 import {
   expectAccountCategory,
   openSettingsAt,
-  panelBackLink,
+  panelBackButton,
   settingsPanel,
 } from "../helpers/settings";
 import { waitForTurnstileToken } from "../helpers/turnstile";
@@ -30,9 +30,7 @@ import { waitForTurnstileToken } from "../helpers/turnstile";
 const authText = translatorFor("auth");
 const settingsText = translatorFor("settings");
 
-const PASSWORD = "password-original1";
-
-// メールアドレスを変えるため、共有の認証状態は使わず、使い捨てのユーザーでサインインして始める。
+// ケースの利用者の認証状態は使わず、ケースの中で使い捨てのユーザーを作ってサインインして始める。
 test.use({ storageState: { cookies: [], origins: [] } });
 
 // メールの本文に宛先のアドレスが入り、コードの取り出しが最初の6桁の数字を取るため、アドレスに6桁以上の数字の並びを含めない。
@@ -128,7 +126,7 @@ test("新しいメールアドレスを送り、現在と新しいアドレス�
     current: uniqueEmail("change-email"),
     next: uniqueEmail("change-email-next"),
   };
-  await signUpAndSignIn(page, { email: addresses.current, password: PASSWORD });
+  await createUserAndSignIn(page, { email: addresses.current });
   await openChangeEmail(page);
   await requestChange(page, addresses);
 
@@ -141,7 +139,7 @@ test("新しいメールアドレスを送り、現在と新しいアドレス�
   await expect(page).toHaveURL(new RegExp(`${CHANGE_EMAIL_HASH}$`));
 
   // 戻るを押して、分類「アカウント」へ進む。
-  await panelBackLink(page).click();
+  await panelBackButton(page).click();
   await expectAccountCategory(page);
 
   // メールアドレス変更の項目を押し直すと、新しいアドレスが現在として表示される。
@@ -181,7 +179,7 @@ test("Googleで作ったアカウントでも、メールアドレスを変更�
     current: user.email,
     next: uniqueEmail("change-email-google-next"),
   };
-  await signUpAndSignIn(page, { email: addresses.current, password: PASSWORD });
+  await createUserAndSignIn(page, { email: addresses.current });
   await openChangeEmail(page);
   await requestChange(page, addresses);
 
@@ -189,7 +187,7 @@ test("Googleで作ったアカウントでも、メールアドレスを変更�
   await confirmBoth(page, addresses);
 
   // 戻ると、新しいアドレスがメールアドレスの行に表示され、Googleの行は変わらない。
-  await panelBackLink(page).click();
+  await panelBackButton(page).click();
   await expectAccountCategory(page);
   await expect(settingsPanel(page).getByText(addresses.next)).toBeVisible();
   await expect(settingsPanel(page).getByText(user.googleEmail)).toBeVisible();
@@ -215,7 +213,7 @@ test("一方のコードを誤って確認すると、誤りの欄にだけエ�
     current: uniqueEmail("change-email-partial"),
     next: uniqueEmail("change-email-partial-next"),
   };
-  await signUpAndSignIn(page, { email: addresses.current, password: PASSWORD });
+  await createUserAndSignIn(page, { email: addresses.current });
   await openChangeEmail(page);
   await requestChange(page, addresses);
 
@@ -229,10 +227,11 @@ test("一方のコードを誤って確認すると、誤りの欄にだけエ�
     "aria-invalid",
     "true",
   );
-  await expect(codeInput(page, "new", addresses)).toHaveAttribute(
-    "aria-invalid",
-    "false",
-  );
+  // 確認できた変更後の欄は、入力欄が「確認済み」の表示に置き換わる。
+  await expect(codeInput(page, "new", addresses)).toHaveCount(0);
+  await expect(
+    page.getByText(authText("changeEmailCodeConfirmed")),
+  ).toBeVisible();
 
   // 変更前の欄だけ正しいコードに直して確認し、完了の表示へ進み、変更を完了する。
   await codeInput(page, "current", addresses).fill(codes.current);
@@ -250,7 +249,7 @@ test("コード確認で再送の待機を過ぎて再送すると、新しい�
     current: uniqueEmail("change-email-resend"),
     next: uniqueEmail("change-email-resend-next"),
   };
-  await signUpAndSignIn(page, { email: addresses.current, password: PASSWORD });
+  await createUserAndSignIn(page, { email: addresses.current });
   await page.clock.install();
   await openChangeEmail(page);
   await requestChange(page, addresses);
@@ -261,8 +260,10 @@ test("コード確認で再送の待機を過ぎて再送すると、新しい�
     name: new RegExp(`^${authText("otpResend")}`),
   });
   await waitForTurnstileToken(page, 1);
+  await expect(resendButton).toBeDisabled();
   await fastForwardResendCooldown(page);
   await expect(resendButton).toHaveText(authText("otpResend"));
+  await expect(resendButton).toBeEnabled();
   // ブラウザ時計の早送りはAuthの送信間隔を進めないため、送信時刻の記録を戻して実時間の経過の代わりにする。
   await resetOtpSendInterval(addresses.current);
   previousMail.set(addresses.current, await mailIds(addresses.current));
@@ -301,7 +302,7 @@ test("すでに別の利用者が使っているアドレスを入力すると�
   const email = uniqueEmail("change-email-taken");
   const taken = uniqueEmail("change-email-taken-owner");
   await createConfirmedUser({ email: taken });
-  await signUpAndSignIn(page, { email, password: PASSWORD });
+  await createUserAndSignIn(page, { email });
   await openChangeEmail(page);
   await sendNewEmail(page, taken);
   await expect(page.getByText(authText("failure.email_exists"))).toBeVisible();
@@ -317,7 +318,7 @@ test("現在と同じアドレスを入力すると、同じアドレスには�
   page,
 }) => {
   const email = uniqueEmail("change-email-same");
-  await signUpAndSignIn(page, { email, password: PASSWORD });
+  await createUserAndSignIn(page, { email });
   await openChangeEmail(page);
   await sendNewEmail(page, email);
   await expect(page.getByText(authText("failure.same_email"))).toBeVisible();
@@ -335,11 +336,10 @@ test("別の端末でサインインしているとき、この端末が変更�
   };
   const otherDevice = await signInOnOtherDevice(browser, {
     email: addresses.current,
-    password: PASSWORD,
   });
 
   // この端末で新しいメールアドレスを送って、コード確認の画面へ進む。
-  await signUpAndSignIn(page, { email: addresses.current, password: PASSWORD });
+  await createUserAndSignIn(page, { email: addresses.current });
   await openChangeEmail(page);
   await requestChange(page, addresses);
 

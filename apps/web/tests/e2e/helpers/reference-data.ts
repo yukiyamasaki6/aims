@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { TARGET_FACE_SELECT } from "@/features/rounds/infrastructure/reference-query-constants";
-import { getSharedEmail, SHARED_PASSWORD, waitForHydration } from "./auth";
+import { getCaseUserEmail, waitForHydration } from "./auth";
 import { createRound } from "./rounds";
 import { goOffline, waitForServiceWorkerControl } from "./service-worker";
 
@@ -11,7 +11,6 @@ export const TARGET_FACES_REST = /\/rest\/v1\/target_faces\?/;
 const OFFICIAL_FACE_ID = "a1000000-0000-0000-0000-000000000001";
 
 // 文書を読み込むたびに、端末に保存された的の一覧を消す。
-// 共有ユーザーの認証状態には、準備のときに保存された的が含まれる。
 async function forgetTargetFacesOnDevice(page: Page) {
   await page.addInitScript(() => {
     for (const key of Object.keys(localStorage)) {
@@ -35,8 +34,7 @@ export async function blockTargetFacesOnDevice(page: Page) {
 // オンラインでラウンド詳細を開き、的の一覧を端末に保存させる(的は一括の取得で保存される)。
 export async function saveTargetFacesOnDevice(page: Page) {
   const roundId = await createRound({
-    email: getSharedEmail(),
-    password: SHARED_PASSWORD,
+    email: getCaseUserEmail(),
     name: "的の保存",
     roundDate: "2026-08-24",
     distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
@@ -70,7 +68,7 @@ function targetFacesSaved(page: Page): Promise<boolean> {
   );
 }
 
-// 渡したラウンドのうち、ベースが端末の保存(IndexedDBの`aims-sync`の`bases`)にないもののID。ベースの保存のキーは[利用者, 列のID]。
+// 渡したラウンドのうち、ベースが端末の保存(IndexedDBの`aims-sync`の`bases`)にないもののID。ベースの保存のキーは[利用者, ラウンドID]。
 // 読み取りは呼ぶたびにDBを開いてトランザクションを作り、アプリの保存の間に挟まって保存を遅らせるため、複数のラウンドは1回の読み取りで確かめる。
 function roundIdsWithoutBase(
   page: Page,
@@ -101,7 +99,7 @@ function roundIdsWithoutBase(
             const saved = new Set(
               request.result.map((key) => Array.isArray(key) && key[1]),
             );
-            resolve(ids.filter((id) => !saved.has(`round:${id}`)));
+            resolve(ids.filter((id) => !saved.has(id)));
           };
         };
       }),

@@ -122,22 +122,6 @@ describe("statusOperation", () => {
   });
 });
 
-describe("statusOperation(入力中へ戻す)", () => {
-  it("入力中への状態だけを持つround.updatedを返す", () => {
-    // Given
-    // When
-    const result = statusOperation("round-1", "in_progress", "e-reopen");
-
-    // Then
-    expect(result).toEqual({
-      type: "round.updated",
-      eventId: "e-reopen",
-      roundId: "round-1",
-      changes: { status: "in_progress" },
-    });
-  });
-});
-
 describe("reopeningRequired", () => {
   describe("完了のラウンドで表示が変わる編集", () => {
     it.each<[string, SyncOperation]>([

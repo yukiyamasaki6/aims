@@ -1,4 +1,3 @@
-// biome-ignore-all lint/style/useNamingConvention: 認証サービスのSDKのメソッド名(signInWithOAuth)に合わせるため。
 import {
   AuthApiError,
   type AuthError,
@@ -75,34 +74,10 @@ function unavailableService() {
   });
 }
 
-describe("メールアドレスの変更(readCurrentEmail、requestEmailChange、confirmEmailChange、resendEmailChangeCode)", () => {
+describe("メールアドレスの変更(requestEmailChange、confirmEmailChange、resendEmailChangeCode)", () => {
   const newEmail = "new@example.com";
   const currentEmail = "current@example.com";
   const unreachable = { kind: "failed", failure: { kind: "unreachable" } };
-
-  describe("現在のメールアドレスの読み取り", () => {
-    it("セッションがあればそのメールアドレスを返し、無いときと読み取りが投げたときは不明にする", async () => {
-      // Given
-      const withSession = setup();
-      withSession.auth.getSession.mockResolvedValue({
-        data: { session: { user: { email: currentEmail } } },
-      });
-      const without = setup();
-      without.auth.getSession.mockResolvedValue({ data: { session: null } });
-      const thrown = setup();
-      thrown.auth.getSession.mockRejectedValue(new Error("storage"));
-
-      // When
-      const found = await withSession.service.readCurrentEmail();
-      const none = await without.service.readCurrentEmail();
-      const failed = await thrown.service.readCurrentEmail();
-
-      // Then
-      expect(found).toBe(currentEmail);
-      expect(none).toBeNull();
-      expect(failed).toBeNull();
-    });
-  });
 
   describe("要求(requestEmailChange)", () => {
     it("新しいメールアドレスだけをupdateUserへ1回渡し、受け付けと応答の現在のメールアドレスを返す", async () => {
@@ -336,7 +311,7 @@ describe("メールアドレスの変更(readCurrentEmail、requestEmailChange�
   });
 
   describe("呼び出しが投げたとき、接続を得られないとき", () => {
-    it("要求・確認・再送は届かなかった失敗にし、読み取りは不明にする", async () => {
+    it("要求・確認・再送は届かなかった失敗にする", async () => {
       // Given
       const thrown = setup();
       thrown.auth.updateUser.mockRejectedValue(new Error("network down"));
@@ -359,11 +334,9 @@ describe("メールアドレスの変更(readCurrentEmail、requestEmailChange�
           captchaToken: "t",
         }),
       ];
-      const reading = await service.readCurrentEmail();
 
       // Then
       for (const result of results) expect(result).toEqual(unreachable);
-      expect(reading).toBeNull();
     });
   });
 });
@@ -425,11 +398,6 @@ describe("この端末のサインアウト(signOutHere)", () => {
     ["通信の断の値", connectionLost, { kind: "unreachable" }],
     ["サーバーの失敗(500)", serverError, { kind: "other" }],
     ["認証サービスの拒否(429)", rateLimited, { kind: "rate_limited" }],
-    [
-      "その他の拒否(400)",
-      new AuthApiError("bad request", 400, "some_unknown_code"),
-      { kind: "other" },
-    ],
   ] as const)(
     "失効の頼みが%sで返ったときは、保存先を削除せず、その失敗の種類で返す",
     async (_name, error, failure) => {
@@ -525,20 +493,6 @@ describe("この端末のサインアウト(signOutHere)", () => {
     // Then
     expect(result).toEqual({ kind: "accepted" });
   });
-
-  it("接続を得られないときも、届かなかった失敗にする", async () => {
-    // Given
-    const service = unavailableService();
-
-    // When
-    const result = await service.signOutHere();
-
-    // Then
-    expect(result).toEqual({
-      kind: "failed",
-      failure: { kind: "unreachable" },
-    });
-  });
 });
 
 describe("保存先のセッションの削除(discardHere)", () => {
@@ -556,29 +510,6 @@ describe("保存先のセッションの削除(discardHere)", () => {
     expect(auth.admin.signOut).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["認証サービスの拒否", rateLimited, { kind: "rate_limited" }],
-    ["通信の断の値", connectionLost, { kind: "unreachable" }],
-    [
-      "文言の表が無い拒否",
-      new AuthApiError("unknown failure", 400, "some_unknown_code"),
-      { kind: "other" },
-    ],
-  ] as const)(
-    "%sが値で返ったときは、拒否された失敗の種類にして返す",
-    async (_name, error, failure) => {
-      // Given
-      const { service, auth } = setup();
-      auth.signOut.mockResolvedValue({ error });
-
-      // When
-      const result = await service.discardHere();
-
-      // Then
-      expect(result).toEqual({ kind: "failed", failure });
-    },
-  );
-
   it("呼び出しが投げたときは、届かなかった失敗にする", async () => {
     // Given
     const { service, auth } = setup();
@@ -593,51 +524,9 @@ describe("保存先のセッションの削除(discardHere)", () => {
       failure: { kind: "unreachable" },
     });
   });
-
-  it("接続を得られないときも、届かなかった失敗にする", async () => {
-    // Given
-    const service = unavailableService();
-
-    // When
-    const result = await service.discardHere();
-
-    // Then
-    expect(result).toEqual({
-      kind: "failed",
-      failure: { kind: "unreachable" },
-    });
-  });
 });
 
 describe("サインインの状態の確認(readSession)", () => {
-  it.each([
-    [
-      "保存先にセッションがあれば認証済み",
-      { data: { session: { user: { id: "user-1" } } }, error: null },
-      { status: "authenticated", userId: "user-1" },
-    ],
-    [
-      "保存先が空でエラーが無ければ未認証",
-      { data: { session: null }, error: null },
-      { status: "unauthenticated" },
-    ],
-    [
-      "通信失敗は不明",
-      { data: { session: null }, error: connectionLost },
-      { status: "unknown" },
-    ],
-  ] as const)("%s", async (_name, result, expected) => {
-    // Given
-    const { service, auth } = setup();
-    auth.getSession.mockResolvedValue(result);
-
-    // When
-    const status = await service.readSession();
-
-    // Then
-    expect(status).toEqual(expected);
-  });
-
   it("確認が投げたときは、不明にする", async () => {
     // Given
     const { service, auth } = setup();
@@ -699,8 +588,6 @@ describe("認証状態の購読(subscribe)", () => {
 
   it.each([
     ["INITIAL_SESSION(利用者なし)", "INITIAL_SESSION", null],
-    ["TOKEN_REFRESHED(利用者なし)", "TOKEN_REFRESHED", null],
-    ["PASSWORD_RECOVERY", "PASSWORD_RECOVERY", { user: { id: "user-1" } }],
     ["USER_UPDATED", "USER_UPDATED", { user: { id: "user-1" } }],
   ] as const)("%sは、知らせない", (_name, event, session) => {
     // Given
@@ -725,20 +612,6 @@ describe("認証状態の購読(subscribe)", () => {
 
     // Then
     expect(unsubscribe).toHaveBeenCalledTimes(1);
-  });
-
-  it("解除した後の出来事は、知らせない", () => {
-    // Given
-    const { service, emit } = setup();
-    const received: SignInChange[] = [];
-    const stop = service.subscribe((change) => received.push(change));
-    stop();
-
-    // When
-    emit("SIGNED_OUT", null);
-
-    // Then
-    expect(received).toEqual([]);
   });
 });
 
@@ -796,7 +669,7 @@ function readSessionOf(
 
 describe("サインインの状態の読み取り(readSession)", () => {
   describe("保存先を読む場合", () => {
-    it("セッションがあれば、エラーの有無にかかわらず認証済みとしてセッションを返す", async () => {
+    it("セッションがあれば、エラーの有無にかかわらず認証済みと利用者のIDを返す", async () => {
       // Given
       const plain = createSupabase({ getSession: [withSession()] });
       const errored = createSupabase({
@@ -835,7 +708,7 @@ describe("サインインの状態の読み取り(readSession)", () => {
       expect(auth.signOut).not.toHaveBeenCalled();
     });
 
-    it("通信失敗は、ステータスにかかわらず不明としてエラーを保持して返す", async () => {
+    it("通信失敗は、ステータスにかかわらず、保存先を消さずに不明を返す", async () => {
       // Given
       const networkError = new AuthRetryableFetchError("fetch failed", 0);
       const serverError = new AuthRetryableFetchError("unavailable", 503);
@@ -1154,23 +1027,7 @@ describe("標準メールOTPのアダプター", () => {
       });
     },
   );
-  it("未登録拒否だけを送付受理へ写す", async () => {
-    // Given
-    const { service, auth } = setup();
-    auth.signInWithOtp.mockResolvedValue({
-      error: new AuthApiError("disabled", 400, "otp_disabled"),
-    });
-    // When
-    const result = await service.sendCode({
-      email: "archer@example.test",
-      captchaToken: "check",
-      shouldCreateUser: false,
-    });
-    // Then
-    expect(result).toEqual({ kind: "accepted" });
-  });
   it.each([
-    [new AuthApiError("expired", 403, "otp_expired"), "code_expired"],
     [rateLimited, "rate_limited"],
     [new AuthApiError("captcha", 400, "captcha_failed"), "captcha_failed"],
     [connectionLost, "unreachable"],
@@ -1184,6 +1041,39 @@ describe("標準メールOTPのアダプター", () => {
       email: "archer@example.test",
       captchaToken: "check",
       shouldCreateUser: false,
+    });
+    // Then
+    expect(result).toEqual({ kind: "failed", failure: { kind } });
+  });
+  it("送付の呼び出しが投げたときは、届かなかった失敗にする", async () => {
+    // Given
+    const { service, auth } = setup();
+    auth.signInWithOtp.mockRejectedValue(new TypeError("Failed to fetch"));
+    // When
+    const result = await service.sendCode({
+      email: "archer@example.test",
+      captchaToken: "check",
+      shouldCreateUser: true,
+    });
+    // Then
+    expect(result).toEqual({
+      kind: "failed",
+      failure: { kind: "unreachable" },
+    });
+  });
+  it.each([
+    [new AuthApiError("expired", 403, "otp_expired"), "code_expired"],
+    [rateLimited, "rate_limited"],
+    [connectionLost, "unreachable"],
+    [new AuthApiError("unknown", 400, "unknown"), "other"],
+  ] as const)("確認の失敗を内側の%sへ変換する", async (error, kind) => {
+    // Given
+    const { service, auth } = setup();
+    auth.verifyOtp.mockResolvedValue({ data: {}, error });
+    // When
+    const result = await service.verifyCode({
+      email: "archer@example.test",
+      code: "123456",
     });
     // Then
     expect(result).toEqual({ kind: "failed", failure: { kind } });
@@ -1255,47 +1145,28 @@ describe("標準メールOTPのアダプター", () => {
   });
 });
 
-it("登録可の送信に対するotp_disabledを成功へ変換しない", async () => {
-  // Given
-  const { service, auth } = setup();
-  auth.signInWithOtp.mockResolvedValue({
-    error: new AuthApiError("disabled", 400, "otp_disabled"),
-  });
-  // When
-  const result = await service.sendCode({
-    email: "archer@example.test",
-    captchaToken: "check",
-    shouldCreateUser: true,
-  });
-  // Then
-  expect(result).toEqual({ kind: "failed", failure: { kind: "other" } });
-});
-
-it.each([401, 403])("現在利用者の%sは認証喪失として返す", async (status) => {
-  // Given
-  const { service, auth } = setup();
-  auth.getUser.mockResolvedValue({
-    data: { user: null },
-    error: new AuthApiError("rejected", status, "bad_jwt"),
-  });
-  // When
-  const result = await service.readCurrentAccount();
-  // Then
-  expect(result).toEqual({ kind: "lost" });
-});
+it.each([401, 403])(
+  "現在利用者の%sは、ほかの拒否と同じく失敗として返す",
+  async (status) => {
+    // Given
+    const { service, auth } = setup();
+    auth.getUser.mockResolvedValue({
+      data: { user: null },
+      error: new AuthApiError("rejected", status, "bad_jwt"),
+    });
+    // When
+    const result = await service.readCurrentAccount();
+    // Then
+    expect(result).toEqual({ kind: "failed", failure: { kind: "other" } });
+  },
+);
 
 // 認証サービスの手段の形(`identities`の要素)。
-function identityOf(
-  provider: string,
-  id: string,
-  email: string,
-  createdAt = "2026-01-01T00:00:00Z",
-) {
+function identityOf(provider: string, id: string, email: string) {
   return {
     identity_id: id,
     provider,
     identity_data: { email },
-    created_at: createdAt,
   };
 }
 
@@ -1313,29 +1184,6 @@ describe("サインインの通知のアカウントの概要", () => {
       "Googleあり",
       [googleIdentity, emailIdentity],
       { id: "google-1", email: "archer@gmail.test" },
-    ],
-    [
-      "Googleが複数",
-      [
-        identityOf(
-          "google",
-          "google-new",
-          "new@gmail.test",
-          "2026-03-01T00:00:00Z",
-        ),
-        identityOf(
-          "google",
-          "google-old",
-          "old@gmail.test",
-          "2026-02-01T00:00:00Z",
-        ),
-      ],
-      { id: "google-old", email: "old@gmail.test" },
-    ],
-    [
-      "Google以外の外部提供者",
-      [emailIdentity, identityOf("github", "github-1", "archer@github.test")],
-      null,
     ],
   ])(
     "%sの利用者から、メールアドレスと行に示すGoogleの手段を作る",
@@ -1358,21 +1206,6 @@ describe("サインインの通知のアカウントの概要", () => {
       ]);
     },
   );
-
-  it("identitiesが未定義の利用者は、概要をnullにする", () => {
-    // Given
-    const { service, emit } = setup();
-    const received: SignInChange[] = [];
-    service.subscribe((change) => received.push(change));
-
-    // When
-    emit("SIGNED_IN", { user: userOf(undefined) });
-
-    // Then
-    expect(received).toEqual([
-      { kind: "signed-in", userId: "user-1", summary: null },
-    ]);
-  });
 });
 
 describe("Googleでのサインインの開始(startGoogleSignIn)", () => {
@@ -1396,23 +1229,18 @@ describe("Googleでのサインインの開始(startGoogleSignIn)", () => {
     });
   });
 
-  it.each([
-    [
-      "値で返った失敗",
-      { error: new AuthApiError("x", 400, "unknown") },
-      "other",
-    ],
-    ["通信の断", { error: connectionLost }, "unreachable"],
-  ] as const)("%sは、失敗の結果にする", async (_name, response, kind) => {
+  it("値で返った失敗は、失敗の結果にする", async () => {
     // Given
     const { service, auth } = setup();
-    auth.signInWithOAuth.mockResolvedValue(response);
+    auth.signInWithOAuth.mockResolvedValue({
+      error: new AuthApiError("x", 400, "unknown"),
+    });
 
     // When
     const result = await service.startGoogleSignIn({ returnPath: "/signin" });
 
     // Then
-    expect(result).toEqual({ kind: "failed", failure: { kind } });
+    expect(result).toEqual({ kind: "failed", failure: { kind: "other" } });
   });
 
   it("呼び出しが投げたときは、届かなかった失敗にする", async () => {
@@ -1447,20 +1275,18 @@ describe("Googleの戻りのコードの交換(exchangeGoogleCode)", () => {
     );
   });
 
-  it.each([
-    ["通信エラー", connectionLost, "unreachable"],
-    ["429", rateLimited, "rate_limited"],
-    ["その他", new AuthApiError("x", 400, "flow_state_not_found"), "other"],
-  ] as const)("%sは、写した失敗にする", async (_name, error, kind) => {
+  it("値で返った失敗は、写した失敗にする", async () => {
     // Given
     const { service, auth } = setup();
-    auth.exchangeCodeForSession.mockResolvedValue({ error });
+    auth.exchangeCodeForSession.mockResolvedValue({
+      error: new AuthApiError("x", 400, "flow_state_not_found"),
+    });
 
     // When
     const result = await service.exchangeGoogleCode("code-1");
 
     // Then
-    expect(result).toEqual({ kind: "failed", failure: { kind } });
+    expect(result).toEqual({ kind: "failed", failure: { kind: "other" } });
   });
 });
 
@@ -1511,24 +1337,6 @@ describe("アカウントの読み直し(readAccount)", () => {
       [emailIdentity, googleIdentity],
       { id: "google-1", email: "archer@gmail.test" },
     ],
-    [
-      "Googleが複数",
-      [
-        identityOf(
-          "google",
-          "google-new",
-          "new@gmail.test",
-          "2026-03-01T00:00:00Z",
-        ),
-        identityOf(
-          "google",
-          "google-old",
-          "old@gmail.test",
-          "2026-02-01T00:00:00Z",
-        ),
-      ],
-      { id: "google-old", email: "old@gmail.test" },
-    ],
   ])(
     "getUserの%sの利用者から、概要を作る",
     async (_name, identities, google) => {
@@ -1544,46 +1352,29 @@ describe("アカウントの読み直し(readAccount)", () => {
 
       // Then
       expect(result).toEqual({
-        kind: "read",
-        account: { userId: "user-1", email: "archer@example.test", google },
+        userId: "user-1",
+        email: "archer@example.test",
+        google,
       });
     },
   );
 
-  it.each([401, 403])("%sの拒否は、サインインの喪失にする", async (status) => {
+  it.each([
+    ["拒否(401)", new AuthApiError("rejected", 401, "bad_jwt")],
+    ["通信エラー", connectionLost],
+  ])("%sは、読めないとしてnullを返す", async (_name, error) => {
     // Given
     const { service, auth } = setup();
-    auth.getUser.mockResolvedValue({
-      data: { user: null },
-      error: new AuthApiError("rejected", status, "bad_jwt"),
-    });
+    auth.getUser.mockResolvedValue({ data: { user: null }, error });
 
     // When
     const result = await service.readAccount();
 
     // Then
-    expect(result).toEqual({ kind: "lost" });
+    expect(result).toBeNull();
   });
 
-  it("通信エラーは、届かなかった失敗にする", async () => {
-    // Given
-    const { service, auth } = setup();
-    auth.getUser.mockResolvedValue({
-      data: { user: null },
-      error: connectionLost,
-    });
-
-    // When
-    const result = await service.readAccount();
-
-    // Then
-    expect(result).toEqual({
-      kind: "failed",
-      failure: { kind: "unreachable" },
-    });
-  });
-
-  it("identitiesを読めない利用者は、その他の失敗にする", async () => {
+  it("identitiesを読めない利用者は、nullを返す", async () => {
     // Given
     const { service, auth } = setup();
     auth.getUser.mockResolvedValue({
@@ -1595,7 +1386,7 @@ describe("アカウントの読み直し(readAccount)", () => {
     const result = await service.readAccount();
 
     // Then
-    expect(result).toEqual({ kind: "failed", failure: { kind: "other" } });
+    expect(result).toBeNull();
   });
 });
 
@@ -1613,11 +1404,11 @@ describe("Googleアカウントの結び付きの解除(unlinkGoogle)", () => {
     const result = await service.unlinkGoogle("google-1");
 
     // Then
-    expect(result).toEqual({ kind: "accepted" });
+    expect(result).toBe(true);
     expect(auth.unlinkIdentity).toHaveBeenCalledExactlyOnceWith(googleIdentity);
   });
 
-  it("手段が既に無いときは、解除を呼ばず受け付けにする", async () => {
+  it("手段が既に無いときは、解除を呼ばず真を返す", async () => {
     // Given
     const { service, auth } = setup();
     auth.getUserIdentities.mockResolvedValue({
@@ -1629,7 +1420,7 @@ describe("Googleアカウントの結び付きの解除(unlinkGoogle)", () => {
     const result = await service.unlinkGoogle("google-1");
 
     // Then
-    expect(result).toEqual({ kind: "accepted" });
+    expect(result).toBe(true);
     expect(auth.unlinkIdentity).not.toHaveBeenCalled();
   });
 
@@ -1637,10 +1428,9 @@ describe("Googleアカウントの結び付きの解除(unlinkGoogle)", () => {
     [
       "拒否(500、本文に例外)",
       new AuthApiError("trigger rejected", 500, "unexpected_failure"),
-      "other",
     ],
-    ["通信エラー", connectionLost, "unreachable"],
-  ] as const)("解除の%sは、失敗の結果にする", async (_name, error, kind) => {
+    ["通信エラー", connectionLost],
+  ] as const)("解除の%sは、偽を返す", async (_name, error) => {
     // Given
     const { service, auth } = setup();
     auth.getUserIdentities.mockResolvedValue({
@@ -1653,10 +1443,10 @@ describe("Googleアカウントの結び付きの解除(unlinkGoogle)", () => {
     const result = await service.unlinkGoogle("google-1");
 
     // Then
-    expect(result).toEqual({ kind: "failed", failure: { kind } });
+    expect(result).toBe(false);
   });
 
-  it("手段の一覧を読めないときは、解除を呼ばず失敗にする", async () => {
+  it("手段の一覧を読めないときは、解除を呼ばず偽を返す", async () => {
     // Given
     const { service, auth } = setup();
     auth.getUserIdentities.mockResolvedValue({
@@ -1668,10 +1458,7 @@ describe("Googleアカウントの結び付きの解除(unlinkGoogle)", () => {
     const result = await service.unlinkGoogle("google-1");
 
     // Then
-    expect(result).toEqual({
-      kind: "failed",
-      failure: { kind: "unreachable" },
-    });
+    expect(result).toBe(false);
     expect(auth.unlinkIdentity).not.toHaveBeenCalled();
   });
 });

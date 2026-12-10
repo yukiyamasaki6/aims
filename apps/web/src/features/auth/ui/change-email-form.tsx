@@ -1,20 +1,13 @@
 "use client";
 
+import { Check } from "lucide-react";
 import { useTranslations } from "next-intl";
-import {
-  type FormEvent,
-  type RefObject,
-  useEffect,
-  useId,
-  useState,
-} from "react";
+import { type FormEvent, type RefObject, useId, useState } from "react";
 import { BACK_CONTROL_CLASS, BackIcon } from "@/components/back-control";
 import { FieldError } from "@/components/field-error";
 import { ScreenFrame } from "@/components/screen-frame";
 import { BusyButton } from "@/components/ui/busy-button";
 import { Input } from "@/components/ui/input";
-import { useHydrated } from "@/hooks/use-hydrated";
-import { cn } from "@/lib/utils";
 import type { ChangeEmail, ChangeEmailView } from "../application/change-email";
 import { AUTH_CODE_LENGTH } from "../domain/auth-code";
 import {
@@ -24,7 +17,7 @@ import {
   initialChangeEmailFlow,
 } from "../domain/change-email-flow";
 import { ResendSection } from "./otp-code-step";
-import { SettingsBackLink } from "./settings-back-link";
+import { SettingsBackButton } from "./settings-back-button";
 import { Turnstile, type TurnstileReset } from "./turnstile";
 import { useAuthTexts } from "./use-auth-texts";
 import { useCheckWait } from "./use-check-wait";
@@ -35,17 +28,18 @@ import { useScreenView } from "./use-screen-view";
 const ID_PREFIX = "change-email";
 
 // メールアドレス変更の画面。入力とコード確認の2段階で、完了では見出しと分類「アカウント」へ戻る操作と完了の文言だけを描き、画面に留まる。
-// onBack: 設定パネルの分類「アカウント」へ戻る。onBusyChange: 実行中の操作があるかを設定パネルへ知らせる。
+// currentEmail: 現在のメールアドレス(入力の段階に示す。読めないときは空で、示さない)。
+// onBack: 設定パネルの分類「アカウント」へ戻る。
 export function ChangeEmailForm({
   changeEmail,
+  currentEmail,
   siteKey,
   onBack,
-  onBusyChange,
 }: {
   changeEmail: ChangeEmail;
+  currentEmail: string;
   siteKey: string;
   onBack: () => void;
-  onBusyChange: (busy: boolean) => void;
 }) {
   const {
     state: flow,
@@ -53,18 +47,12 @@ export function ChangeEmailForm({
     checkRef,
   } = useScreenView(changeEmailReducer, initialChangeEmailFlow);
   const t = useTranslations("auth");
-  const { dispatch, isMounted } = view;
-  // 開いたときに現在のメールアドレスを読む(表示だけに使う)。
-  useEffect(() => {
-    void changeEmail.load({ dispatch, isMounted });
-  }, [changeEmail, dispatch, isMounted]);
+  const { dispatch } = view;
   useResendCooldownTick(
     flow.resendCooldown,
     changeEmail.tickCooldown,
     dispatch,
   );
-  const busy = flow.pending !== null;
-  useEffect(() => onBusyChange(busy), [busy, onBusyChange]);
   const [email, setEmail] = useState("");
   // チェックを要するのは再送だけで、再開に入力は要らない。
   const { run, checkProps } = useCheckWait<null>({
@@ -72,17 +60,18 @@ export function ChangeEmailForm({
     dispatch,
     resume: () => void changeEmail.resend(view),
   });
-  // 完了では、本文に完了の文言だけを描く。ヘッダーの戻るは処理中だけ押せない。
+  // 完了では、本文に完了の文言だけを描く。
   return (
     <ScreenFrame
       title={t("changeEmailTitle")}
-      leading={<SettingsBackLink disabled={busy} onBack={onBack} />}
+      leading={<SettingsBackButton onBack={onBack} />}
     >
       <div className="h-full overflow-y-auto">
         <main className="mx-auto flex min-h-full max-w-sm flex-col items-center justify-center gap-4 p-8">
           {flow.completed ? null : flow.step === "email" ? (
             <EmailStep
               changeEmail={changeEmail}
+              currentEmail={currentEmail}
               flow={flow}
               view={view}
               email={email}
@@ -100,10 +89,11 @@ export function ChangeEmailForm({
             />
           )}
           <ErrorText flow={flow} />
-          {/* 領域は常に描画し、完了の文言だけを差し込む(後から挿入された領域は、読み上げられない場合があるため)。 */}
-          <p role="status" className="text-center text-sm">
-            {flow.completed ? t("changeEmailDone") : null}
-          </p>
+          {flow.completed && (
+            <p role="status" className="text-center text-sm">
+              {t("changeEmailDone")}
+            </p>
+          )}
         </main>
       </div>
     </ScreenFrame>
@@ -117,7 +107,7 @@ function ErrorText({ flow }: { flow: ChangeEmailFlow }) {
   return text && <p className="text-center text-destructive text-sm">{text}</p>;
 }
 
-// コード確認の段階。2つの欄を1つのフォームで出し、値を変えた欄をまとめて確認する。
+// コード確認の段階。2つの欄を1つのフォームで出し、確認できていない欄をまとめて確認する。
 function CodeStep({
   changeEmail,
   flow,
@@ -136,19 +126,14 @@ function CodeStep({
   checkProps: ReturnType<typeof useCheckWait>["checkProps"];
 }) {
   const t = useTranslations("auth");
-  const texts = useAuthTexts();
   const busy = flow.pending !== null;
   return (
     <>
       <button
         type="button"
         onClick={() => view.dispatch({ type: "backed" })}
-        aria-disabled={busy}
-        className={cn(
-          BACK_CONTROL_CLASS,
-          "self-start",
-          busy && "pointer-events-none",
-        )}
+        disabled={busy}
+        className={`${BACK_CONTROL_CLASS} self-start`}
       >
         <BackIcon />
         <span className="sr-only">{t("back")}</span>
@@ -175,7 +160,6 @@ function CodeStep({
               : "verify"
         }
         resendCooldown={flow.resendCooldown}
-        resendError={texts.fieldError("resend", flow.fieldErrors.resend)}
         onResend={onResend}
       />
     </>
@@ -184,6 +168,7 @@ function CodeStep({
 
 // 2つのコード欄と確認ボタン1つのフォーム。
 // 値は制御せず、送信時に読む。欄は、要求と再送の受け付けごと(世代が進むごと)に作り直し、空にする。失敗では作り直さず、入力が保たれる。
+// 確認できた欄は、入力を保ったまま編集できなくし、「確認済み」を添える(送信時に読まれない)。
 function CodeForm({
   changeEmail,
   flow,
@@ -200,8 +185,8 @@ function CodeForm({
     void changeEmail.confirm(
       {
         codes: {
-          currentCode: String(data.get("currentCode")),
-          newCode: String(data.get("newCode")),
+          currentCode: String(data.get("currentCode") ?? ""),
+          newCode: String(data.get("newCode") ?? ""),
         },
       },
       view,
@@ -250,6 +235,17 @@ function CodeField({
   const t = useTranslations("auth");
   const texts = useAuthTexts();
   const inputId = useId();
+  // 確認済みの欄は、入力欄を同じ高さの緑の「確認済み」の表示(枠なし)に置き換え、後ろの欄の位置を変えない。コードは出さない。
+  if (flow.confirmed[field])
+    return (
+      <div className="flex flex-col gap-1">
+        <p className="break-all text-sm font-medium">{label}</p>
+        <p className="flex h-8 items-center justify-center gap-1 text-green-600 text-sm">
+          <Check className="size-4" aria-hidden="true" />
+          {t("changeEmailCodeConfirmed")}
+        </p>
+      </div>
+    );
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={inputId} className="break-all text-sm font-medium">
@@ -279,12 +275,14 @@ function CodeField({
 
 function EmailStep({
   changeEmail,
+  currentEmail,
   flow,
   view,
   email,
   onEmailChange,
 }: {
   changeEmail: ChangeEmail;
+  currentEmail: string;
   flow: ChangeEmailFlow;
   view: ChangeEmailView;
   email: string;
@@ -292,8 +290,6 @@ function EmailStep({
 }) {
   const t = useTranslations("auth");
   const texts = useAuthTexts();
-  const hydrated = useHydrated();
-
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     void changeEmail.request({ email }, view);
@@ -301,17 +297,12 @@ function EmailStep({
 
   return (
     <>
-      {flow.currentEmail !== null && (
+      {currentEmail !== "" && (
         <p className="text-center text-muted-foreground text-sm">
-          {t("changeEmailCurrent", { email: flow.currentEmail })}
+          {t("changeEmailCurrent", { email: currentEmail })}
         </p>
       )}
-      <form
-        onSubmit={submit}
-        noValidate
-        data-hydrated={hydrated}
-        className="flex w-full flex-col gap-3"
-      >
+      <form onSubmit={submit} noValidate className="flex w-full flex-col gap-3">
         <FieldError
           errorId={`${ID_PREFIX}-email-error`}
           error={texts.fieldError("email", flow.fieldErrors.email)}

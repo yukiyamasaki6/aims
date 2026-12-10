@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { FetchResult } from "./fetch-status";
+import type { FetchResult } from "@/shared/fetching/fetch-result";
 import type { HistoryPeople } from "./history-people";
 import {
-  isCancelRefusal,
+  isRefreshFailed,
   type RoundMemberFailure,
   type RoundMemberOperation,
   type RoundMemberOutcome,
@@ -53,7 +53,6 @@ describe("shareListOf", () => {
   };
   const peopleOf = (teams: HistoryPeople["teams"]): HistoryPeople => ({
     selfId: "self",
-    selfName: "わたなべ",
     teams,
   });
   const everyone = ["self", "ueda", "aoki"].sort();
@@ -109,7 +108,7 @@ const rejected = (
 });
 const refreshed: FetchResult<null> = { status: "ok", data: null };
 const offline = { status: "offline" } as const;
-const failed = { status: "error", reason: "failed" } as const;
+const failed = { status: "error" } as const;
 
 const OPERATIONS: readonly RoundMemberOperation[] = [
   "addOwner",
@@ -146,21 +145,6 @@ describe("roundMemberFailureOf", () => {
       expect(kinds).toEqual(Array(3).fill(`${operation}Failed`));
     });
 
-    it("応答の後の取り直しが通信できない・失敗なら、効かなかった理由より先にそれを示す", () => {
-      // Given
-
-      // When
-      const kinds = [offline, failed].map((refresh) =>
-        roundMemberFailureOf(operation, {
-          write: rejected("MISSING"),
-          refresh,
-        }),
-      );
-
-      // Then
-      expect(kinds).toEqual(["offline", "refreshFailed"]);
-    });
-
     it("MISSINGで画面が残れば、未送信のラウンドであることを示し、取り直しの「見つからない」は失敗にしない", () => {
       // Given
 
@@ -191,12 +175,11 @@ describe("roundMemberFailureOf", () => {
   });
 
   it.each<[RoundMemberOperation, RoundMemberRejection, RoundMemberFailure]>([
-    ["addOwner", "FORBIDDEN", "addOwnerForbidden"],
-    ["cancelAddition", "NOT_OWNER", "cancelNotOwner"],
-    ["cancelAddition", "NOT_ADDER", "cancelNotAdder"],
-    ["cancelAddition", "EXPIRED", "cancelExpired"],
-    ["setNumber", "NOT_OWNER", "notOwner"],
-    ["leave", "SOLE_OWNER", "soleOwner"],
+    ["addOwner", "FORBIDDEN", "addOwnerFailed"],
+    ["cancelAddition", "NOT_OWNER", "cancelAdditionFailed"],
+    ["cancelAddition", "NOT_ADDER", "cancelAdditionFailed"],
+    ["cancelAddition", "EXPIRED", "cancelAdditionFailed"],
+    ["setNumber", "NOT_OWNER", "setNumberFailed"],
     ["leave", "UNSENT_RECORDS", "unsentRecords"],
   ])("%sが%sで効かなければ、%sを示す", (operation, reason, expected) => {
     // Given
@@ -209,6 +192,52 @@ describe("roundMemberFailureOf", () => {
 
     // Then
     expect(kind).toBe(expected);
+  });
+
+  it("抜けるの後の取り直しが通信できない・失敗なら、効かなかった理由より先に、通信できないこと・抜けるの失敗を示す", () => {
+    // Given
+
+    // When
+    const kinds = [offline, failed].map((refresh) =>
+      roundMemberFailureOf("leave", { write: rejected("MISSING"), refresh }),
+    );
+
+    // Then
+    expect(kinds).toEqual(["offline", "leaveFailed"]);
+  });
+
+  it.each<RoundMemberOperation>(["addOwner", "cancelAddition", "setNumber"])(
+    "%sの後の取り直しが通信できない・失敗なら、操作の失敗は示さず、取り直しの失敗とする",
+    (operation) => {
+      // Given
+
+      // When
+      const results = [offline, failed].map((refresh) => {
+        const outcome = { write: applied, refresh };
+        return [
+          roundMemberFailureOf(operation, outcome),
+          isRefreshFailed(outcome),
+        ];
+      });
+
+      // Then
+      expect(results).toEqual([
+        [null, true],
+        [null, true],
+      ]);
+    },
+  );
+
+  it("取り直しの成功・「見つからない」・取り直していないことは、取り直しの失敗にしない", () => {
+    // Given
+
+    // When
+    const results = [refreshed, { status: "not-found" } as const, null].map(
+      (refresh) => isRefreshFailed({ write: applied, refresh }),
+    );
+
+    // Then
+    expect(results).toEqual([false, false, false]);
   });
 
   it.each<RoundMemberOperation>(["setNumber", "leave"])(
@@ -226,32 +255,4 @@ describe("roundMemberFailureOf", () => {
       expect(kind).toBeNull();
     },
   );
-});
-
-describe("isCancelRefusal", () => {
-  it("追加を取り消せない理由(NOT_OWNER、NOT_ADDER、EXPIRED)の種類だけを真にする", () => {
-    // Given
-    const kinds: RoundMemberFailure[] = [
-      "cancelNotOwner",
-      "cancelNotAdder",
-      "cancelExpired",
-      "offline",
-      "cancelAdditionFailed",
-      "refreshFailed",
-      "unsent",
-      "notOwner",
-      "addOwnerForbidden",
-      "soleOwner",
-    ];
-
-    // When
-    const refusals = kinds.filter(isCancelRefusal);
-
-    // Then
-    expect(refusals).toEqual([
-      "cancelNotOwner",
-      "cancelNotAdder",
-      "cancelExpired",
-    ]);
-  });
 });

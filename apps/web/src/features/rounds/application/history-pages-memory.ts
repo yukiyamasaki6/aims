@@ -1,10 +1,10 @@
 import type { HistoryPeople } from "../domain/history-people";
 import type { LoadedRoundsList } from "../domain/round-list";
 
-// 履歴を離れるときの表示。連結したページ(`deleted`は、各ページの取得時の削除済みIDと、画面で削除したIDの和)と、「チーム」「ユーザー」の選択肢と、スクロールの位置。
+// 履歴を離れるときの表示。連結したページ(`deleted`は、各ページの取得時の削除済みIDと、画面で削除したIDの和)と、「チーム」「ユーザー」の選択肢(取得できていなければnull)と、スクロールの位置。
 type HistoryPagesSnapshot = {
   list: LoadedRoundsList;
-  people: HistoryPeople;
+  people: HistoryPeople | null;
   scrollTop: number;
 };
 

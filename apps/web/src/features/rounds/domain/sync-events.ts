@@ -103,21 +103,9 @@ export function isShotOperation(
   );
 }
 
-// 列(保存が完了した操作)にラウンドの削除があれば、そのラウンドは削除済み。一覧と詳細が同じ規則で判定する。
+// 列の操作にラウンドの削除があれば、そのラウンドは削除済み。一覧と詳細が同じ規則で判定する。
 export function hasRoundDeletion(
   operations: readonly SyncOperation[],
 ): boolean {
   return operations.some((operation) => operation.type === "round.disabled");
-}
-
-const STREAM_PREFIX = "round:";
-
-// ラウンドごとに、順序を保つ単位(列)を分ける。
-export function roundStreamId(roundId: string): string {
-  return `${STREAM_PREFIX}${roundId}`;
-}
-
-// 列のIDからラウンドIDを得る。アプリが書く列は`round:`のものだけ。
-export function roundIdOfStream(streamId: string): string {
-  return streamId.slice(STREAM_PREFIX.length);
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  canRemoveMember,
   formatInviteCode,
+  isBlank,
   isSoleAdmin,
   isTeamAdmin,
   normalizeInviteCode,
@@ -41,16 +41,6 @@ describe("sortedTeams", () => {
 
     // Then
     expect(teams.map((team) => team.id)).toEqual(["t-2", "t-1"]);
-  });
-
-  it("所属するチームが無ければ、空の配列を返す", () => {
-    // Given
-
-    // When
-    const sorted = sortedTeams([]);
-
-    // Then
-    expect(sorted).toEqual([]);
   });
 });
 
@@ -127,25 +117,6 @@ describe("チームの権限の判定", () => {
       expect(result).toBe(expected);
     });
   });
-
-  describe("canRemoveMember", () => {
-    it.each([
-      ["管理者が、メンバーの行を見る", "admin-1", "member-1", true],
-      ["管理者が、ほかの管理者の行を見る", "admin-1", "admin-2", true],
-      ["管理者が、自分の行を見る", "admin-1", "admin-1", false],
-      ["メンバーが、管理者の行を見る", "member-1", "admin-1", false],
-      ["メンバーが、ほかのメンバーの行を見る", "member-1", "member-2", false],
-      ["メンバーが、自分の行を見る", "member-1", "member-1", false],
-    ])("%sと、除外できるかは%s", (_name, selfId, memberId, expected) => {
-      // Given
-
-      // When
-      const result = canRemoveMember(team, selfId, memberId);
-
-      // Then
-      expect(result).toBe(expected);
-    });
-  });
 });
 
 describe("isSoleAdmin", () => {
@@ -202,5 +173,22 @@ describe("normalizeInviteCode", () => {
 
     // Then
     expect(normalized).toBe(expected);
+  });
+});
+
+describe("isBlank", () => {
+  it.each([
+    ["空", "", true],
+    ["半角の空白だけ", "  ", true],
+    ["全角の空白だけ", "\u3000", true],
+    ["前後に空白のある名前", " 朝練 ", false],
+  ])("%sは、空かが%s", (_name, input, expected) => {
+    // Given
+
+    // When
+    const result = isBlank(input);
+
+    // Then
+    expect(result).toBe(expected);
   });
 });

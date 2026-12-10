@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { forwardRef, useImperativeHandle } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -31,17 +31,15 @@ vi.mock("./turnstile", () => ({
 function setup({ offline = false }: { offline?: boolean } = {}) {
   const harness = createDeleteAccountHarness({ offline });
   const onBack = vi.fn();
-  const onBusyChange = vi.fn();
   const rendered = render(
     <DeleteAccountForm
       deleteAccount={harness.deleteAccount}
       siteKey="site-key"
       onBack={onBack}
-      onBusyChange={onBusyChange}
     />,
     { wrapper: IntlTestProvider },
   );
-  return { ...harness, onBack, onBusyChange, ...rendered };
+  return { ...harness, onBack, ...rendered };
 }
 
 function submitButton() {
@@ -56,8 +54,15 @@ async function enterCode(user: ReturnType<typeof userEvent.setup>) {
   await user.click(submitButton());
   await screen.findByPlaceholderText(authText("otpCodePlaceholder"));
 }
+function headerBackButton() {
+  return within(screen.getByRole("banner")).getByRole("button", {
+    name: authText("back"),
+  });
+}
 function bodyBackButton() {
-  return screen.getByRole("button", { name: authText("back") });
+  return within(screen.getByRole("main")).getByRole("button", {
+    name: authText("back"),
+  });
 }
 function resendWaitButton(seconds: number) {
   return screen.getByRole("button", {
@@ -81,7 +86,7 @@ beforeEach(() => {
 });
 
 describe("削除画面の意思確認", () => {
-  it("開くと、取り消せない旨と削除内容の注意書きと「アカウントを削除」ボタン1つを表示し、別の送信ボタンを置かず、削除を呼ばない", () => {
+  it("開くと、取り消せない旨と削除内容の注意書きと「アカウントを削除」ボタンを表示し、削除を呼ばない", () => {
     // Given
     // When
     const h = setup();
@@ -91,11 +96,11 @@ describe("削除画面の意思確認", () => {
     ).toBeVisible();
     expect(screen.getByText(authText("deleteAccountPrompt"))).toBeVisible();
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
-    expect(screen.getAllByRole("button")).toEqual([submitButton()]);
+    expect(submitButton()).toBeVisible();
     expect(h.account.delete).not.toHaveBeenCalled();
     expect(h.authenticator.sendCode).not.toHaveBeenCalled();
   });
-  it("チェックが完了してから「アカウントを削除」を押すと、別の送信ボタンを押さずに現在メールへコードを送り、削除を呼ばずコード入力へ進む", async () => {
+  it("チェックが完了してから「アカウントを削除」を押すと、現在メールへコードを送り、削除を呼ばずコード入力へ進む", async () => {
     // Given
     const h = setup();
     const user = userEvent.setup();
@@ -122,12 +127,13 @@ describe("削除画面の意思確認", () => {
     // When
     await user.click(submitButton());
     // Then
-    expect(submitButton()).toHaveAttribute("aria-disabled", "true");
+    expect(submitButton()).toBeDisabled();
     expect(noticeIsShown()).toBe(true);
-    expect(screen.getAllByRole("button")).toEqual([submitButton()]);
+    expect(within(screen.getByRole("main")).getAllByRole("button")).toEqual([
+      submitButton(),
+    ]);
     expect(h.authenticator.sendCode).not.toHaveBeenCalled();
     expect(h.account.delete).not.toHaveBeenCalled();
-    expect(h.onBusyChange).toHaveBeenLastCalledWith(true);
   });
   it("チェックが未完了の押下の後にチェックが完了すると、押し直さずに自動でコードを送ってコード入力へ進む", async () => {
     // Given
@@ -148,7 +154,7 @@ describe("削除画面の意思確認", () => {
     const h = setup();
     const user = userEvent.setup();
     // When
-    await user.click(screen.getByRole("link", { name: authText("back") }));
+    await user.click(headerBackButton());
     // Then
     expect(h.onBack).toHaveBeenCalledOnce();
     expect(h.account.delete).not.toHaveBeenCalled();
@@ -168,13 +174,12 @@ describe("削除画面の意思確認", () => {
     expect(
       await screen.findByText(authText("failure.rate_limited")),
     ).toBeVisible();
-    expect(submitButton()).toHaveAttribute("aria-disabled", "false");
+    expect(submitButton()).toBeEnabled();
     expect(noticeIsShown()).toBe(true);
     expect(
       screen.queryByPlaceholderText(authText("otpCodePlaceholder")),
     ).toBeNull();
     expect(h.account.delete).not.toHaveBeenCalled();
-    expect(h.onBusyChange).toHaveBeenLastCalledWith(false);
   });
   it("送付の拒否で意思確認に留まった後、チェックを取り直して押し直すと送付できてコード入力へ進む", async () => {
     // Given
@@ -223,7 +228,7 @@ describe("削除画面の意思確認", () => {
     expect(
       await screen.findByText(authText("fieldError.captcha.incomplete")),
     ).toBeVisible();
-    expect(submitButton()).toHaveAttribute("aria-disabled", "false");
+    expect(submitButton()).toBeEnabled();
     expect(noticeIsShown()).toBe(true);
     expect(h.authenticator.sendCode).not.toHaveBeenCalled();
     expect(h.account.delete).not.toHaveBeenCalled();
@@ -263,7 +268,7 @@ describe("削除画面のコード入力", () => {
     const user = userEvent.setup();
     await enterCode(user);
     // When
-    await user.click(screen.getByRole("link", { name: authText("back") }));
+    await user.click(headerBackButton());
     // Then
     expect(h.onBack).toHaveBeenCalledOnce();
     expect(h.account.delete).not.toHaveBeenCalled();
@@ -281,9 +286,9 @@ describe("削除画面のコード入力", () => {
     );
     expect(h.account.delete).toHaveBeenCalledExactlyOnceWith("user-1");
     expect(h.eraser.erase).toHaveBeenCalledExactlyOnceWith("user-1");
-    expect(h.page.replace).toHaveBeenCalledExactlyOnceWith("/signin");
+    expect(h.page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
   });
-  it("「確認して削除」の処理中はヘッダーの戻るも本文の「戻る」も止め、コード入力のまま処理中を通知する", async () => {
+  it("「確認して削除」の処理中は本文の「戻る」を止めてコード入力に留まり、ヘッダーの戻るは分類へ戻る", async () => {
     // Given
     const h = setup();
     const response = Promise.withResolvers<AccountDeletionResult>();
@@ -292,15 +297,12 @@ describe("削除画面のコード入力", () => {
     await enterCode(user);
     await confirmWithCode(user);
     // When
-    // 処理中のヘッダーの戻るはリンクでなくなるため、文言で探して両方を押す。
-    for (const back of screen.getAllByText(authText("back")))
+    for (const back of [headerBackButton(), bodyBackButton()])
       await user.click(back);
     // Then
-    expect(screen.getAllByText(authText("back"))).toHaveLength(2);
-    expect(h.onBack).not.toHaveBeenCalled();
-    expect(bodyBackButton()).toHaveAttribute("aria-disabled", "true");
+    expect(h.onBack).toHaveBeenCalledOnce();
+    expect(bodyBackButton()).toBeDisabled();
     expect(noticeIsShown()).toBe(false);
-    expect(h.onBusyChange).toHaveBeenLastCalledWith(true);
   });
   it("誤ったコードを確認すると、削除せずコード入力に留まり、入力を保ってエラーで理由を示す", async () => {
     // Given
@@ -336,13 +338,12 @@ describe("削除画面のコード入力", () => {
     // 失敗は赤、案内は通常色で描き分ける。失敗の色の指定を持つことで区別する。
     expect(message).toHaveClass("text-destructive");
     expect(noticeIsShown()).toBe(true);
-    expect(resendWaitButton(60)).toHaveAttribute("aria-disabled", "false");
+    expect(resendWaitButton(60)).toBeDisabled();
     expect(
       screen.queryByPlaceholderText(authText("otpCodePlaceholder")),
     ).toBeNull();
     expect(h.eraser.erase).not.toHaveBeenCalled();
-    expect(h.page.replace).not.toHaveBeenCalled();
-    expect(h.onBusyChange).toHaveBeenLastCalledWith(false);
+    expect(h.page.loadReplacing).not.toHaveBeenCalled();
   });
   it("管理者が自分1人のチームがあるために削除を断られると、意思確認へ戻って解消の方法を含む専用の文言を示し、その他の失敗の文言は出さない(文言)", async () => {
     // Given
@@ -364,30 +365,7 @@ describe("削除画面のコード入力", () => {
       screen.queryByPlaceholderText(authText("otpCodePlaceholder")),
     ).toBeNull();
     expect(h.eraser.erase).not.toHaveBeenCalled();
-    expect(h.page.replace).not.toHaveBeenCalled();
-  });
-  it("確認応答の後に現在メールが変わっていると、削除を呼ばず、意思確認へ戻ってその他の失敗を示す", async () => {
-    // Given
-    const h = setup();
-    const user = userEvent.setup();
-    await enterCode(user);
-    h.authenticator.readCurrentAccount
-      .mockResolvedValueOnce({
-        kind: "current",
-        userId: "user-1",
-        email: "archer@example.test",
-      })
-      .mockResolvedValue({
-        kind: "current",
-        userId: "user-1",
-        email: "changed@example.test",
-      });
-    // When
-    await confirmWithCode(user);
-    // Then
-    expect(await screen.findByText(authText("failure.other"))).toBeVisible();
-    expect(noticeIsShown()).toBe(true);
-    expect(h.account.delete).not.toHaveBeenCalled();
+    expect(h.page.loadReplacing).not.toHaveBeenCalled();
   });
   it("確認後の削除の失敗で意思確認へ戻った後、再送待機の60秒とチェックの取り直しの後に押し直すと、同じ現在メールへ送り直し、空のコード欄のコード入力へ進む", async () => {
     // Given
@@ -455,39 +433,25 @@ describe("削除画面のコード入力の本文の「戻る」と再送待機�
     expect(noticeIsShown()).toBe(true);
     expect(screen.queryByText(authText("failure.code_expired"))).toBeNull();
   });
-  it("再送待機中に戻った意思確認のボタンは、残り秒数つきの「再送」の文言で押せる状態であり、待機が0になると「アカウントを削除」になる", async () => {
+  it("再送待機中に戻った意思確認のボタンは、残り秒数つきの「再送」の文言で押せず、待機が0になると「アカウントを削除」になって押せる", async () => {
     // Given
     const h = setup();
     const user = userEvent.setup();
     await enterCode(user);
     await user.click(bodyBackButton());
-    const waiting = resendWaitButton(60).getAttribute("aria-disabled");
+    const waiting = resendWaitButton(60).hasAttribute("disabled");
     for (let second = 0; second < 59; second += 1)
       await act(() => h.clock.advanceAsync(1000));
-    const last = resendWaitButton(1).getAttribute("aria-disabled");
+    const last = resendWaitButton(1).hasAttribute("disabled");
     // When
     await act(() => h.clock.advanceAsync(1000));
     // Then
-    expect(waiting).toBe("false");
-    expect(last).toBe("false");
-    expect(submitButton()).toHaveAttribute("aria-disabled", "false");
-    expect(screen.getAllByRole("button")).toEqual([submitButton()]);
-  });
-  it("再送待機中に意思確認のボタンを押すと、送信せず、再送待機の失敗を表示する", async () => {
-    // Given
-    const h = setup();
-    const user = userEvent.setup();
-    await enterCode(user);
-    await user.click(bodyBackButton());
-    act(() => widget.onVerify?.("resend-check"));
-    // When
-    await user.click(resendWaitButton(60));
-    // Then
-    const message = screen.getByText(authText("fieldError.resend.cooldown"));
-    expect(message).toBeVisible();
-    expect(h.authenticator.sendCode).toHaveBeenCalledOnce();
-    expect(h.account.delete).not.toHaveBeenCalled();
-    expect(noticeIsShown()).toBe(true);
+    expect(waiting).toBe(true);
+    expect(last).toBe(true);
+    expect(submitButton()).toBeEnabled();
+    expect(within(screen.getByRole("main")).getAllByRole("button")).toEqual([
+      submitButton(),
+    ]);
   });
   it("本文の「戻る」で戻った後、再送待機の60秒とチェックの取り直しの後に「アカウントを削除」を押すと、同じ現在メールへ送り直し、空のコード欄のコード入力へ進む", async () => {
     // Given

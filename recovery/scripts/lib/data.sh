@@ -45,50 +45,34 @@ _recovery_fetch_backup() {
   _recovery_fail "バックアップ $name の取得、復号、展開のどれかに失敗しました"
 }
 
-# input age の確かめ: 最新のバックアップを取得して復号し、展開して消す。名前を _recovery_name に入れる。
+# input age の確かめ: 最新のバックアップを、展開済みでも取り直して復号し、展開する(展開したものは作業データとして残る)。
+# 名前を _recovery_name に入れる。
 _recovery_verify_latest_backup() {
-  local names work=$_RECOVERY_WORK/verify
-  _recovery_workdir || return 1
+  local names
   names=$(_recovery_r2_list backups/) && _recovery_name=$(grep -E "$_RECOVERY_BACKUP_PATTERN" <<<"$names" | sort | tail -n 1) && [[ -n $_recovery_name ]] ||
     { _recovery_fail "R2にバックアップがないか、一覧を取得できません"; return 1; }
-  rm -rf "${work:?}" "${work:?}.age" && mkdir "$work" || return 1
-  if _recovery_r2_get "$_recovery_name" "$work.age" && _recovery_decrypt "$work.age" -C "$work" && jq '{taken_at, kind}' "$work/manifest.json"; then
-    rm -rf "${work:?}" "${work:?}.age"
-    return 0
-  fi
-  rm -rf "${work:?}" "${work:?}.age"
+  _recovery_workdir && rm -rf "${_RECOVERY_WORK:?}/backups/${_recovery_name:?}" && _recovery_fetch_backup "$_recovery_name" && return 0
   _RECOVERY_AGE=''
   _recovery_fail "最新のバックアップ($_recovery_name)の取得、復号、展開のどれかに失敗しました。鍵を確かめて入れ直してください"
 }
 
+# 一覧は名前から読む(名前は「取得時刻-種類.tar.gz.age」)。復号しない。
 _recovery_op_backups() {
-  local names name cache=$_RECOVERY_WORK/manifests
-  _recovery_tool jq && _recovery_r2_values && _recovery_age_value && _recovery_workdir && mkdir -p "$cache" || return 1
+  local names name
+  _recovery_r2_values || return 1
   names=$(_recovery_r2_list backups/) || { _recovery_fail "バックアップの一覧を取得できません"; return 1; }
-  printf '名前\t取得時刻\t種類\t利用者数\n'
+  printf '名前\t取得時刻\t種類\n'
   while IFS= read -r name; do
-    [[ $name =~ $_RECOVERY_BACKUP_PATTERN ]] || continue
-    # 利用者数は取得の記録にあるため、記録だけを復号して読む。読んだ記録は作業ディレクトリに残し、取り直さない。
-    if [[ ! -f $cache/$name.json ]]; then
-      _recovery_r2_get "$name" "$cache/$name.age" && _recovery_decrypt "$cache/$name.age" -O ./manifest.json >"$cache/$name.tmp" &&
-        mv "$cache/$name.tmp" "$cache/$name.json"
-      rm -f "${cache:?}/${name:?}.age" "${cache:?}/${name:?}.tmp"
-    fi
-    if [[ -f $cache/$name.json ]]; then
-      jq -r --arg name "$name" '[$name, .taken_at, .kind, (.row_counts["\"auth\".\"users\""] // "不明")] | @tsv' "$cache/$name.json"
-    else
-      printf '%s\t(取得か復号に失敗しました)\n' "$name"
-    fi
+    [[ $name =~ ^([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z-([a-z-]+)\.tar\.gz\.age$ ]] || continue
+    printf '%s\t%s-%s-%sT%s:%s:%sZ\t%s\n' "$name" "${BASH_REMATCH[@]:1:7}"
   done < <(sort <<<"$names")
   _recovery_done="バックアップの一覧を表示しました"
 }
 
-# _recovery_choose <状態のキー> <名前>: 一覧にある名前を、土台か修復の元として記録する。
+# _recovery_choose <状態のキー> <名前>: 名前を、土台か修復の元として記録する(R2に無い名前は、取得の時に失敗する)。
 _recovery_choose() {
-  local key=$1 name=${2#backups/} names
+  local key=$1 name=${2#backups/}
   [[ $name =~ $_RECOVERY_BACKUP_PATTERN ]] || { _recovery_fail "バックアップの名前(recovery backups の1列目)を指定してください"; return 1; }
-  _recovery_r2_values || return 1
-  names=$(_recovery_r2_list backups/) && grep -qxF "$name" <<<"$names" || { _recovery_fail "R2にその名前のバックアップがありません"; return 1; }
   _recovery_state_set "$key" "$name" || return 1
   # 土台を替えたら、前の土台に合わせた版合わせ(準備と記録)は使わない。
   if [[ $key == BASE_NAME ]]; then
@@ -126,11 +110,8 @@ _recovery_deletions_compare() {
 
 _recovery_op_deletions() {
   local list=$_RECOVERY_WORK/deletions.txt
-  if [[ ${1-} == --compare ]]; then
-    _recovery_deletions_compare || return 1
-    _recovery_done="削除ログの一覧は、取得した時から変わっていません($(wc -l <"$list")件)"
-  elif [[ -f $list ]]; then
-    _recovery_done="削除ログの一覧は取得済みです($(wc -l <"$list")件)。取り直して比べるには recovery deletions --compare"
+  if [[ -f $list ]]; then
+    _recovery_done="削除ログの一覧は取得済みです($(wc -l <"$list")件)"
   else
     _recovery_deletions_fetch "$list" || return 1
     _recovery_done="削除ログの一覧を取得しました($(wc -l <"$list")件)"
@@ -155,7 +136,7 @@ _recovery_db_push() { # <ID|local> <作業ディレクトリ>: migrationを適�
   PGPASSWORD=$password supabase db push --workdir "$2" --remote="$url" --skip-vault --yes
 }
 
-# _recovery_apply_backup <ID|local> <取得のディレクトリ> <作業の名前>: migrationの適用、復元、削除ログの利用者の確かめ。
+# _recovery_apply_backup <ID|local> <取得のディレクトリ> <作業の名前>: migrationの適用と復元(削除ログの利用者の確かめは restore-db.sh が同じトランザクションで行う)。
 _recovery_apply_backup() {
   local target=$1 dir=$2 work=$_RECOVERY_WORK/$3 url=$_RECOVERY_LOCAL_URL password=postgres
   if [[ $target != local ]]; then url=${_RECOVERY_DB[$target]} password=${_RECOVERY_PW[$target]}; fi
@@ -163,13 +144,11 @@ _recovery_apply_backup() {
   _recovery_db_push "$target" "$work/migrations" ||
     { _recovery_fail "migrationの適用に失敗しました。理由を確かめて、同じ操作をやり直してください"; return 1; }
   DATABASE_URL=$url PGPASSWORD=$password "$_RECOVERY_SCRIPTS/restore-db.sh" "$dir" "$_RECOVERY_WORK/deletions.txt" ||
-    { _recovery_fail "復元に失敗しました。上の表示と recovery/procedures/01_triage.md の「復元に失敗した場合」に従ってください"; return 1; }
-  TARGET_URL=$url PGPASSWORD=$password "$_RECOVERY_SCRIPTS/check-recovery.sh" deletions "$_RECOVERY_WORK/deletions.txt" ||
-    _recovery_fail "復元したDBに、削除ログの利用者が残っています"
+    _recovery_fail "復元に失敗しました。上の表示と recovery/procedures/01_triage.md の「復元に失敗した場合」に従ってください"
 }
 
 _recovery_restore_new() {
-  local ref name count
+  local ref name
   _recovery_new_ref || return 1
   ref=$_recovery_ref
   if [[ $(_recovery_state_get RESTORED_NEW) == "$ref" ]]; then
@@ -180,10 +159,6 @@ _recovery_restore_new() {
   name=$_recovery_name
   [[ -f $_RECOVERY_WORK/deletions.txt ]] || { _recovery_fail "削除ログの一覧がありません。recovery deletions を実行してください"; return 1; }
   _recovery_tool aws age python supabase psql jq && _recovery_project_values new || return 1
-  [[ $ref != "$(_recovery_state_get PROD_REF)" && $ref != "$(_recovery_config_ref preview)" && ${_RECOVERY_DB[$ref]} == *"postgres.$ref@"* ]] ||
-    { _recovery_fail "復元先が、本番かプレビューか、記録した新しいプロジェクトと違います"; return 1; }
-  count=$(_recovery_psql "$ref" read -c 'select count(*) from auth.users') && [[ $count == 0 ]] ||
-    { _recovery_fail "新しいプロジェクト($ref)に利用者が居ます。空のプロジェクトを作り直してください"; return 1; }
   _recovery_fetch_backup "$name" && _recovery_apply_backup "$ref" "$_recovery_backup_dir" "restore-$ref" || return 1
   _recovery_state_set RESTORED_NEW "$ref" || return 1
   _recovery_done="土台($name)を新しいプロジェクト($ref)へ復元しました"
@@ -303,7 +278,7 @@ _recovery_vault_copy() {
     else
       source=prod
     fi
-    _recovery_project_values "$source" && [[ $_recovery_ref != "$new" ]] && _recovery_vault_read "$_recovery_ref" &&
+    _recovery_project_values "$source" && _recovery_vault_read "$_recovery_ref" &&
       [[ $_recovery_vault_endpoint == https://* && -n $_recovery_vault_key ]] ||
       { _recovery_fail "${_recovery_reason:-写し元($_recovery_ref)のVaultの2件を読めません}"; return 1; }
     _RECOVERY_VAULT_ENDPOINT=$_recovery_vault_endpoint _RECOVERY_VAULT_KEY=$_recovery_vault_key
@@ -345,10 +320,7 @@ _recovery_vault_new_key() {
   _recovery_done="鍵を作り、Workerと新しいプロジェクト($new)のVaultへ入れました(値は表示しません)"
 }
 
-_recovery_op_vault() {
-  _recovery_tool psql || return 1
-  "_recovery_vault_${1//-/_}"
-}
+_recovery_op_vault() { "_recovery_vault_${1//-/_}"; }
 
 # ---- セッションの消去、sql、書き戻し ----
 
@@ -376,7 +348,7 @@ _recovery_role_values() {
   if [[ $1 == "$(_recovery_state_get NEW_REF)" ]]; then _recovery_project_values new; else _recovery_project_values prod; fi
 }
 
-# 対話のpsqlを、作業ディレクトリで開く(\copy のファイルは作業ディレクトリに置かれる)。
+# 対話のpsqlを、作業ディレクトリで開く(\copy のファイルは作業ディレクトリに置かれる)。貼ったSQLを履歴のファイルに残さない。
 # 本番と土台は読み取り専用で開く(書き込みの経路は writeback だけ)。一時DBは捨てる前提の写しなので、書き込める(比較用の一時表を作る)。
 _recovery_op_sql() {
   local target=$1 ref=local url=$_RECOVERY_LOCAL_URL password=postgres
@@ -389,13 +361,13 @@ _recovery_op_sql() {
   esac
   if [[ $target == local ]]; then
     _recovery_say "一時DBの接続を開きます(書き込めます)。\\q で終えます"
-    (cd "$_RECOVERY_WORK" && PGPASSWORD=$password psql "$url" -X <&"$_recovery_in")
+    (cd "$_RECOVERY_WORK" && PGPASSWORD=$password PSQL_HISTORY=/dev/null psql "$url" -X <&"$_recovery_in")
   else
     ref=$_recovery_ref url=${_RECOVERY_DB[$ref]} password=${_RECOVERY_PW[$ref]}
     # 読み取り専用は、接続の最初の文で設定する(起動時に読むファイルで渡す)。
     printf '\\set QUIET on\nset default_transaction_read_only = on;\n\\unset QUIET\n' >"$_RECOVERY_WORK/psqlrc-readonly"
     _recovery_say "読み取り専用の接続を開きます($ref)。\\q で終えます"
-    (cd "$_RECOVERY_WORK" && PGPASSWORD=$password PSQLRC=$_RECOVERY_WORK/psqlrc-readonly psql "$url" <&"$_recovery_in")
+    (cd "$_RECOVERY_WORK" && PGPASSWORD=$password PSQL_HISTORY=/dev/null PSQLRC=$_RECOVERY_WORK/psqlrc-readonly psql "$url" <&"$_recovery_in")
   fi || { _recovery_fail "psqlが失敗で終わりました"; return 1; }
   _recovery_done="psqlを終えました($ref)"
 }
@@ -409,7 +381,6 @@ _recovery_op_writeback() {
   [[ $file == /* || ! -f $_RECOVERY_WORK/$file ]] || file=$_RECOVERY_WORK/$file
   [[ -n $file && -f $file ]] ||
     { _recovery_fail "書き戻しのSQLのファイルがありません(作業ディレクトリ $_RECOVERY_WORK に置いて、名前を渡してください)"; return 1; }
-  file=$(cd "$(dirname "$file")" && pwd)/$(basename "$file")
   # 行頭か、行の途中の「;」の後の begin、commit、rollback、abort と、行の途中の「;」の後の end を拒む
   # (ファイルが確定させると、確かめが不合格でも書き込みが残るため)。行頭の end は、DOブロックの終わりと区別できないため見ない。
   ! grep -qiE '(^|;)[[:space:]]*((begin|start[[:space:]]+transaction)([[:space:]]+(work|transaction))?[[:space:]]*;|(commit|rollback|abort)([[:space:]]+(work|transaction))?[[:space:]]*(;|$))|;[[:space:]]*end([[:space:]]+(work|transaction))?[[:space:]]*(;|$)' "$file" ||

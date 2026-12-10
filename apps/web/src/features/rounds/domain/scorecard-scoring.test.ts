@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   compareDistancePosition,
-  distanceNumber,
   endSubtotal,
   type ScoringTargetFace,
   scoreKeysFor,
@@ -91,36 +90,6 @@ describe("compareDistancePosition", () => {
 
     // Then
     expect(ids).toEqual(["d-3", "d-1", "d-2"]);
-  });
-});
-
-describe("distanceNumber", () => {
-  it("配列の順ではなく並び順での番号を1始まりで返す", () => {
-    // Given
-
-    // When
-    const distances = [
-      distance("d-c", "c", "face-x"),
-      distance("d-a", "a", "face-x"),
-      distance("d-b", "b", "face-x"),
-    ];
-    const numbers = ["d-a", "d-b", "d-c"].map((id) =>
-      distanceNumber(distances, id),
-    );
-
-    // Then
-    expect(numbers).toEqual([1, 2, 3]);
-  });
-
-  it("存在しない距離は0を返す", () => {
-    // Given
-
-    // When
-    const distances = [distance("d-a", "a", "face-x")];
-    const result = distanceNumber(distances, "d-unknown");
-
-    // Then
-    expect(result).toBe(0);
   });
 });
 

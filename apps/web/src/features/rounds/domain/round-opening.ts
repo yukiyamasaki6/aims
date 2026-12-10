@@ -1,4 +1,5 @@
-import type { FetchResult, FetchView } from "./fetch-status";
+import type { FetchResult } from "@/shared/fetching/fetch-result";
+import type { DetailResult, DetailView } from "./fetch-status";
 import type { RecordBase } from "./round-base";
 import type { AppliedOperation } from "./round-op-apply";
 import type { RoundTables } from "./round-tables";
@@ -14,12 +15,10 @@ type OpeningInput = {
   };
   // 購読の最初の判定で、記録に削除の操作があったか。
   deletedAtStart: boolean;
-  // 購読の最初の判定で、記録のベースが削除済み(null)で、その後もベースが得られていない。
-  missingAtStart: boolean;
   // 端末に保存済みの的の一覧。無ければnull(空配列は保存済み)。
   savedFaces: TargetFaceOption[] | null;
   // ラウンドの取得の結果。始まっていない、または結果待ちはnull。
-  roundFetch: FetchResult<null> | null;
+  roundFetch: DetailResult<null> | null;
   // 的の取得の結果。始まっていない、または結果待ちはnull。
   facesFetch: FetchResult<TargetFaceOption[]> | null;
 };
@@ -32,17 +31,12 @@ export type OpeningReady = {
 
 // 詳細を開くときの判断。記録(ベースと操作)を真とし、取得の結果は起点が無いとき、的が無いときにだけ見る。
 // 戻りのokは、画面を導く起点のテーブルと、保存済みの的。
-export function roundOpening(input: OpeningInput): FetchView<OpeningReady> {
+export function roundOpening(input: OpeningInput): DetailView<OpeningReady> {
   const { record, savedFaces, roundFetch, facesFetch } = input;
   // 最初の判定で削除の操作があった。
   if (input.deletedAtStart) return { status: "not-found" };
-  // 削除済み(メモリのベースがnull)。開いた時点で既にそうなら取り直しの結果で決め、開いた後にそうなったら見つからない。
-  if (record.base === null) {
-    if (!input.missingAtStart || roundFetch?.status === "not-found") {
-      return { status: "not-found" };
-    }
-    return failureOrLoading(roundFetch);
-  }
+  // 削除済み(メモリのベースがnull)。取り直しで読めるようになれば、ベースが入って表示が替わる。
+  if (record.base === null) return { status: "not-found" };
   const origin = originOf(record);
   if (origin) {
     if (savedFaces !== null) {
@@ -54,7 +48,9 @@ export function roundOpening(input: OpeningInput): FetchView<OpeningReady> {
   return failureOrLoading(roundFetch);
 }
 
-function failureOrLoading<T>(result: FetchResult<T> | null): FetchView<never> {
+function failureOrLoading<T>(
+  result: DetailResult<T> | null,
+): DetailView<never> {
   if (result?.status === "offline") return { status: "offline" };
   if (result?.status === "error") return result;
   return { status: "loading" };

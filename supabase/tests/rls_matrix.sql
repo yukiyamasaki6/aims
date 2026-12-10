@@ -10,8 +10,8 @@
 -- 書き込みポリシーのない操作はGRANTも付けず、行を見る前にpermission deniedで拒否する。
 --
 -- アクター
---   numberless_owner / numbered_owner_teammate / owner_teammate / non_owner_teammate / no_uid / anon: ラウンド系。numberless_ownerは対象ラウンドの番号を持たない所有者、
---     numbered_owner_teammateは番号を持つ所有者と同じチームのメンバー、owner_teammateは番号を持たない所有者とだけ同じチームのメンバー、
+--   numberless_owner / owner_teammate / non_owner_teammate / no_uid / anon: ラウンド系。numberless_ownerは対象ラウンドの番号を持たない所有者、
+--     owner_teammateは番号を持たない所有者とだけ同じチームのメンバー(チームを通した閲覧は番号に依らないため、番号を持つ所有者の仲間は別に置かない)、
 --     non_owner_teammateは対象ラウンドの所有者でない利用者とだけ同じチームのメンバー(同じチームに所有者はいない)、
 --     no_uidは利用者IDの無いauthenticated。対象ラウンドには番号を持つ所有者と、番号を持たない所有者と、どの所有者も持たない番号の矢を置く。
 --   team_admin / team_member / other_team_admin / no_uid / anon: チーム系。順に、対象のチームの管理者、
@@ -56,8 +56,8 @@ values ('b0000000-0000-0000-0000-000000000012', 'b0000000-0000-0000-0000-0000000
 insert into public.preset_rounds (id, owner_id, name, format, bow_type)
 values ('b0000000-0000-0000-0000-000000000013', 'b0000000-0000-0000-0000-000000000001', 'Matrix Preset', 'outdoor', 'recurve');
 
-insert into public.preset_distances (id, preset_id, distance, total_ends, arrows_per_end, target_face_id, position_key)
-values ('b0000000-0000-0000-0000-000000000014', 'b0000000-0000-0000-0000-000000000013', 70, 6, 6, 'a1000000-0000-0000-0000-000000000001', 'a');
+insert into public.preset_distances (id, preset_id, distance, total_ends, arrows_per_end, target_face_id, position_key, is_marked)
+values ('b0000000-0000-0000-0000-000000000014', 'b0000000-0000-0000-0000-000000000013', 70, 6, 6, 'a1000000-0000-0000-0000-000000000001', 'a', true);
 
 insert into public.rounds (id, name, date, format, bow_type)
 values ('b0000000-0000-0000-0000-000000000020', 'Matrix Round', current_date, 'outdoor', 'recurve');
@@ -116,7 +116,6 @@ insert into rls_role (role_name, kind) values
 create temp table rls_actor (actor text primary key, db_role text not null references rls_role, uid uuid);
 insert into rls_actor (actor, db_role, uid) values
   ('numberless_owner', 'authenticated', 'b0000000-0000-0000-0000-000000000002'),
-  ('numbered_owner_teammate', 'authenticated', 'b0000000-0000-0000-0000-000000000003'),
   ('owner_teammate', 'authenticated', 'b0000000-0000-0000-0000-000000000007'),
   ('non_owner_teammate', 'authenticated', 'b0000000-0000-0000-0000-00000000000b'),
   ('team_admin', 'authenticated', 'b0000000-0000-0000-0000-000000000008'),
@@ -142,7 +141,7 @@ from (values
   ('users', 'self')
 ) as t(tbl, kind)
 join (values
-  ('round', 'numberless_owner'), ('round', 'numbered_owner_teammate'), ('round', 'owner_teammate'), ('round', 'non_owner_teammate'), ('round', 'no_uid'), ('round', 'anon'),
+  ('round', 'numberless_owner'), ('round', 'owner_teammate'), ('round', 'non_owner_teammate'), ('round', 'no_uid'), ('round', 'anon'),
   ('team', 'team_admin'), ('team', 'team_member'), ('team', 'other_team_admin'), ('team', 'no_uid'), ('team', 'anon'),
   ('owner', 'owner'), ('owner', 'other'), ('owner', 'anon'),
   ('self', 'self'), ('self', 'other'), ('self', 'no_uid'), ('self', 'anon')
@@ -178,7 +177,7 @@ insert into rls_stmt (tbl, op, stmt) values
   ('preset_rounds', 'delete', $q$delete from public.preset_rounds where id = 'b0000000-0000-0000-0000-000000000013'$q$),
 
   ('preset_distances', 'select', $q$select 1 from public.preset_distances where id = 'b0000000-0000-0000-0000-000000000014'$q$),
-  ('preset_distances', 'insert', $q$insert into public.preset_distances (id, preset_id, distance, total_ends, arrows_per_end, target_face_id, position_key) values ('b0000000-0000-0000-0000-000000000094', 'b0000000-0000-0000-0000-000000000013', 50, 6, 6, 'a1000000-0000-0000-0000-000000000001', 'b')$q$),
+  ('preset_distances', 'insert', $q$insert into public.preset_distances (id, preset_id, distance, total_ends, arrows_per_end, target_face_id, position_key, is_marked) values ('b0000000-0000-0000-0000-000000000094', 'b0000000-0000-0000-0000-000000000013', 50, 6, 6, 'a1000000-0000-0000-0000-000000000001', 'b', true)$q$),
   ('preset_distances', 'update', $q$update public.preset_distances set distance = 50 where id = 'b0000000-0000-0000-0000-000000000014'$q$),
   ('preset_distances', 'delete', $q$delete from public.preset_distances where id = 'b0000000-0000-0000-0000-000000000014'$q$),
 
@@ -370,14 +369,14 @@ select a.tbl, o.op, a.actor,
 from rls_table_actor a
 cross join (values ('select'), ('insert'), ('update'), ('delete'), ('truncate')) as o(op)
 left join (values
-  ('rounds', 'numberless_owner', 1), ('rounds', 'numbered_owner_teammate', 1), ('rounds', 'owner_teammate', 1),
-  ('round_owners', 'numberless_owner', 2), ('round_owners', 'numbered_owner_teammate', 2), ('round_owners', 'owner_teammate', 2),
-  ('distances', 'numberless_owner', 1), ('distances', 'numbered_owner_teammate', 1), ('distances', 'owner_teammate', 1),
-  ('shots', 'numberless_owner', 1), ('shots', 'numbered_owner_teammate', 1), ('shots', 'owner_teammate', 1),
-  ('round_events', 'numberless_owner', 1), ('round_events', 'numbered_owner_teammate', 1), ('round_events', 'owner_teammate', 1),
-  ('distance_events', 'numberless_owner', 1), ('distance_events', 'numbered_owner_teammate', 1), ('distance_events', 'owner_teammate', 1),
-  ('shot_events', 'numberless_owner', 1), ('shot_events', 'numbered_owner_teammate', 1), ('shot_events', 'owner_teammate', 1),
-  ('round_owner_events', 'numberless_owner', 1), ('round_owner_events', 'numbered_owner_teammate', 1), ('round_owner_events', 'owner_teammate', 1),
+  ('rounds', 'numberless_owner', 1), ('rounds', 'owner_teammate', 1),
+  ('round_owners', 'numberless_owner', 2), ('round_owners', 'owner_teammate', 2),
+  ('distances', 'numberless_owner', 1), ('distances', 'owner_teammate', 1),
+  ('shots', 'numberless_owner', 1), ('shots', 'owner_teammate', 1),
+  ('round_events', 'numberless_owner', 1), ('round_events', 'owner_teammate', 1),
+  ('distance_events', 'numberless_owner', 1), ('distance_events', 'owner_teammate', 1),
+  ('shot_events', 'numberless_owner', 1), ('shot_events', 'owner_teammate', 1),
+  ('round_owner_events', 'numberless_owner', 1), ('round_owner_events', 'owner_teammate', 1),
   ('teams', 'team_admin', 1), ('teams', 'team_member', 1),
   ('team_members', 'team_admin', 4), ('team_members', 'team_member', 4),
   ('team_invites', 'team_admin', 1)
@@ -430,7 +429,7 @@ create temp table rls_priv_spec (
 );
 insert into rls_priv_spec (tbl, role_name, p_select, p_insert, p_update, p_delete, p_truncate, p_references, p_trigger) values
   ('users',             'anon',          false, false, false, false, false, false, false),
-  ('users',             'authenticated', false, false, true,  false, false, false, false),
+  ('users',             'authenticated', false, false, false, false, false, false, false),
   ('target_faces',      'anon',          false, false, false, false, false, false, false),
   ('target_faces',      'authenticated', true,  false, false, false, false, false, false),
   ('target_face_spots', 'anon',          false, false, false, false, false, false, false),
@@ -506,7 +505,7 @@ select is_empty(
 );
 
 -- has_table_privilegeはテーブル単位の権限だけを判定するため、列単位の権限は別に確認する。
--- 列単位の権限は、usersのidとnameの、authenticatedへのSELECTだけである。
+-- 列単位の権限は、usersのidとnameの、authenticatedへのSELECTと、nameのUPDATEだけである。
 select set_eq(
   $$select c.relname::text collate "default", a.attname::text collate "default",
       case when x.grantee = 0 then 'PUBLIC' else x.grantee::regrole::text end collate "default", x.privilege_type::text collate "default", x.is_grantable
@@ -517,8 +516,9 @@ select set_eq(
       and a.attnum > 0 and not a.attisdropped$$,
   $$values
     ('users', 'id', 'authenticated', 'SELECT', false),
-    ('users', 'name', 'authenticated', 'SELECT', false)$$,
-  'publicの列単位の権限は、usersのidとnameの、authenticatedへのSELECTだけである'
+    ('users', 'name', 'authenticated', 'SELECT', false),
+    ('users', 'name', 'authenticated', 'UPDATE', false)$$,
+  'publicの列単位の権限は、usersのidとnameの、authenticatedへのSELECTと、nameのUPDATEだけである'
 );
 
 -- usersの列ごとの実効権限は、テーブル単位の権限を含めて固定する。
@@ -529,7 +529,7 @@ select set_eq(
     cross join (values ('select'), ('insert'), ('update'), ('references')) as p(priv)
     where a.attrelid = 'public.users'::regclass and a.attnum > 0 and not a.attisdropped$$,
   $$select c.col, r.role_name, p.priv,
-      r.role_name = 'authenticated' and (p.priv = 'update' or (p.priv = 'select' and c.col in ('id', 'name')))
+      r.role_name = 'authenticated' and ((p.priv = 'update' and c.col = 'name') or (p.priv = 'select' and c.col in ('id', 'name')))
     from (values ('id'), ('name'), ('created_at'), ('updated_at')) as c(col)
     cross join (values ('anon'), ('authenticated')) as r(role_name)
     cross join (values ('select'), ('insert'), ('update'), ('references')) as p(priv)$$,
@@ -553,10 +553,10 @@ cross join (select role_name from rls_role where kind = 'target') as r
 where p.pronamespace = 'public'::regnamespace;
 
 -- 期待値の方針:
---   RPC、アカウント削除（delete_account）、履歴の取得（rounds_list、distances_list）と出力の読取（rounds_export、distances_export）と、それらが読むラウンドの条件の関数（history_rounds）、一括の取得の関数（owned_rounds）、SELECTポリシーのヘルパー（can_read_round、readable_round_ids、owned_round_ids、is_team_member、is_team_admin）: authenticatedだけtrue。anonはfalse。
---   distance_config_over_limit: SECURITY INVOKERのsave_round_as_presetが呼ぶ純関数のため、authenticatedだけtrue。anonはfalse。
+--   RPC、アカウント削除（delete_account）、履歴の取得（rounds_list、distances_list）と出力の読取（rounds_export）、一括の取得の関数（owned_rounds）、SELECTポリシーのヘルパー（owned_round_ids、is_team_member、is_team_admin）: authenticatedだけtrue。anonはfalse。
+--   history_rounds: 履歴の取得と出力の関数（SECURITY DEFINER）の内部だけが呼ぶため、どちらもfalse。
 --   purge_account: 復元の手順（recovery/mechanism.md）だけが所有者のpostgresで呼ぶ内部関数のため、どちらもfalse。
---   is_round_editor、shot_fits、own_round_owner_additions: RPC（SECURITY DEFINER）の内部だけが呼ぶため、どちらもfalse。
+--   is_round_editor、shot_fits、own_round_owner_additions、distance_config_over_limit: RPC（SECURITY DEFINER）の内部だけが呼ぶため、どちらもfalse。
 --   ensure_email_identity: authenticatedだけtrue。anonはfalse（メールの手段の作成は呼び出した本人だけ）。
 --   トリガー関数（handle_new_user, set_updated_at, keep_email_identity, require_round_owner, keep_user_name, require_team_admin）: EXECUTEはCREATE TRIGGERの時点で検査されるため、どちらもfalse。
 -- 新しい関数を追加したら、PUBLICからREVOKEし、この表に行を追加する。
@@ -567,16 +567,14 @@ create temp table rls_fn_expected (
 insert into rls_fn_expected (signature, role_name, can_execute) values
   ('public.add_round_owner(uuid,uuid)', 'anon', false),
   ('public.add_round_owner(uuid,uuid)', 'authenticated', true),
-  ('public.can_read_round(uuid)', 'anon', false),
-  ('public.can_read_round(uuid)', 'authenticated', true),
   ('public.clear_shots(jsonb)', 'anon', false),
   ('public.clear_shots(jsonb)', 'authenticated', true),
   ('public.create_distance(uuid,uuid,uuid,text,bigint,bigint,bigint,uuid,boolean)', 'anon', false),
   ('public.create_distance(uuid,uuid,uuid,text,bigint,bigint,bigint,uuid,boolean)', 'authenticated', true),
   ('public.create_round(uuid,uuid,text,date,text,text,jsonb)', 'anon', false),
   ('public.create_round(uuid,uuid,text,date,text,text,jsonb)', 'authenticated', true),
-  ('public.create_team(uuid,text)', 'anon', false),
-  ('public.create_team(uuid,text)', 'authenticated', true),
+  ('public.create_team(text)', 'anon', false),
+  ('public.create_team(text)', 'authenticated', true),
   ('public.delete_account(uuid)', 'anon', false),
   ('public.delete_account(uuid)', 'authenticated', true),
   ('public.delete_team(uuid)', 'anon', false),
@@ -588,11 +586,9 @@ insert into rls_fn_expected (signature, role_name, can_execute) values
   ('public.disable_round(uuid,uuid)', 'anon', false),
   ('public.disable_round(uuid,uuid)', 'authenticated', true),
   ('public.distance_config_over_limit(numeric,numeric,numeric)', 'anon', false),
-  ('public.distance_config_over_limit(numeric,numeric,numeric)', 'authenticated', true),
-  ('public.distances_export(text,text,text,text,uuid[],integer,date,date,bigint,bigint,jsonb,jsonb,uuid[])', 'anon', false),
-  ('public.distances_export(text,text,text,text,uuid[],integer,date,date,bigint,bigint,jsonb,jsonb,uuid[])', 'authenticated', true),
-  ('public.distances_list(text,text,text,text,uuid,integer,date,date,bigint,bigint,jsonb,jsonb,uuid[])', 'anon', false),
-  ('public.distances_list(text,text,text,text,uuid,integer,date,date,bigint,bigint,jsonb,jsonb,uuid[])', 'authenticated', true),
+  ('public.distance_config_over_limit(numeric,numeric,numeric)', 'authenticated', false),
+  ('public.distances_list(uuid[],text,text,text,text,jsonb,integer,date,date,jsonb)', 'anon', false),
+  ('public.distances_list(uuid[],text,text,text,text,jsonb,integer,date,date,jsonb)', 'authenticated', true),
   ('public.email_otp_access_token_hook(jsonb)', 'anon', false),
   ('public.email_otp_access_token_hook(jsonb)', 'authenticated', false),
   ('public.ensure_email_identity()', 'anon', false),
@@ -600,7 +596,7 @@ insert into rls_fn_expected (signature, role_name, can_execute) values
   ('public.handle_new_user()', 'anon', false),
   ('public.handle_new_user()', 'authenticated', false),
   ('public.history_rounds(text,text,date,date,jsonb,uuid[])', 'anon', false),
-  ('public.history_rounds(text,text,date,date,jsonb,uuid[])', 'authenticated', true),
+  ('public.history_rounds(text,text,date,date,jsonb,uuid[])', 'authenticated', false),
   ('public.is_round_editor(uuid)', 'anon', false),
   ('public.is_round_editor(uuid)', 'authenticated', false),
   ('public.is_team_member(uuid)', 'anon', false),
@@ -623,16 +619,14 @@ insert into rls_fn_expected (signature, role_name, can_execute) values
   ('public.cancellable_round_owner_ids(uuid)', 'authenticated', true),
   ('public.own_round_owner_additions(uuid)', 'anon', false),
   ('public.own_round_owner_additions(uuid)', 'authenticated', false),
-  ('public.set_round_owner_number(uuid,uuid,jsonb)', 'anon', false),
-  ('public.set_round_owner_number(uuid,uuid,jsonb)', 'authenticated', true),
+  ('public.set_round_owner_number(uuid,uuid,bigint)', 'anon', false),
+  ('public.set_round_owner_number(uuid,uuid,bigint)', 'authenticated', true),
   ('public.owned_round_ids()', 'anon', false),
   ('public.owned_round_ids()', 'authenticated', true),
   ('public.owned_rounds(uuid[])', 'anon', false),
   ('public.owned_rounds(uuid[])', 'authenticated', true),
   ('public.purge_account(uuid)', 'anon', false),
   ('public.purge_account(uuid)', 'authenticated', false),
-  ('public.readable_round_ids()', 'anon', false),
-  ('public.readable_round_ids()', 'authenticated', true),
   ('public.record_shots(jsonb)', 'anon', false),
   ('public.record_shots(jsonb)', 'authenticated', true),
   ('public.remove_team_member(uuid,uuid)', 'anon', false),
@@ -643,10 +637,10 @@ insert into rls_fn_expected (signature, role_name, can_execute) values
   ('public.require_round_owner()', 'authenticated', false),
   ('public.require_team_admin()', 'anon', false),
   ('public.require_team_admin()', 'authenticated', false),
-  ('public.rounds_export(text,text,text,text,uuid[],integer,date,date,bigint,bigint,jsonb,uuid[])', 'anon', false),
-  ('public.rounds_export(text,text,text,text,uuid[],integer,date,date,bigint,bigint,jsonb,uuid[])', 'authenticated', true),
-  ('public.rounds_list(text,text,text,text,uuid,integer,date,date,bigint,bigint,jsonb,uuid[])', 'anon', false),
-  ('public.rounds_list(text,text,text,text,uuid,integer,date,date,bigint,bigint,jsonb,uuid[])', 'authenticated', true),
+  ('public.rounds_export(uuid[],text,text,text,text,uuid[],integer,date,date,jsonb)', 'anon', false),
+  ('public.rounds_export(uuid[],text,text,text,text,uuid[],integer,date,date,jsonb)', 'authenticated', true),
+  ('public.rounds_list(uuid[],text,text,text,text,jsonb,integer,date,date,jsonb)', 'anon', false),
+  ('public.rounds_list(uuid[],text,text,text,text,jsonb,integer,date,date,jsonb)', 'authenticated', true),
   ('public.save_round_as_preset(text,text,text,jsonb)', 'anon', false),
   ('public.save_round_as_preset(text,text,text,jsonb)', 'authenticated', true),
   ('public.set_team_member_role(uuid,uuid,text)', 'anon', false),
@@ -678,11 +672,10 @@ select is_empty(
 create temp table rls_fn_attribute (signature text primary key, needs_definer boolean not null);
 insert into rls_fn_attribute (signature, needs_definer) values
   ('public.add_round_owner(uuid,uuid)', true),
-  ('public.can_read_round(uuid)', true),
   ('public.clear_shots(jsonb)', true),
   ('public.create_distance(uuid,uuid,uuid,text,bigint,bigint,bigint,uuid,boolean)', true),
   ('public.create_round(uuid,uuid,text,date,text,text,jsonb)', true),
-  ('public.create_team(uuid,text)', true),
+  ('public.create_team(text)', true),
   ('public.delete_team(uuid)', true),
   ('public.delete_team_invite_code(uuid)', true),
   ('public.disable_distance(uuid,uuid)', true),
@@ -697,14 +690,12 @@ insert into rls_fn_attribute (signature, needs_definer) values
   ('public.cancel_round_owner_addition(uuid,uuid)', true),
   ('public.cancellable_round_owner_ids(uuid)', true),
   ('public.own_round_owner_additions(uuid)', true),
-  ('public.set_round_owner_number(uuid,uuid,jsonb)', true),
-  ('public.distances_export(text,text,text,text,uuid[],integer,date,date,bigint,bigint,jsonb,jsonb,uuid[])', true),
-  ('public.distances_list(text,text,text,text,uuid,integer,date,date,bigint,bigint,jsonb,jsonb,uuid[])', true),
+  ('public.set_round_owner_number(uuid,uuid,bigint)', true),
+  ('public.distances_list(uuid[],text,text,text,text,jsonb,integer,date,date,jsonb)', true),
   ('public.history_rounds(text,text,date,date,jsonb,uuid[])', true),
   ('public.owned_round_ids()', true),
-  ('public.rounds_export(text,text,text,text,uuid[],integer,date,date,bigint,bigint,jsonb,uuid[])', true),
-  ('public.rounds_list(text,text,text,text,uuid,integer,date,date,bigint,bigint,jsonb,uuid[])', true),
-  ('public.readable_round_ids()', true),
+  ('public.rounds_export(uuid[],text,text,text,text,uuid[],integer,date,date,jsonb)', true),
+  ('public.rounds_list(uuid[],text,text,text,text,jsonb,integer,date,date,jsonb)', true),
   ('public.record_shots(jsonb)', true),
   ('public.remove_team_member(uuid,uuid)', true),
   ('public.rename_team(uuid,text)', true),
@@ -859,7 +850,7 @@ select is_empty(
 -- ============================================================
 -- 新規テーブル・シーケンスへの自動付与: postgresロールの既定権限
 -- ============================================================
--- postgresロールがpublicに作るテーブル・シーケンスにanon・authenticatedへの権限が自動で付かないことを確認する。
+-- postgresロールがpublicに作るテーブル・シーケンスに、Data APIの役割(anon、authenticated、service_role)への権限が自動で付かないことを確認する。
 -- 他のテーブル・シーケンス単位の検証が終わった後で作成し、最後のrollbackで消える。
 
 create table public.rls_matrix_probe (id int primary key);
@@ -886,8 +877,8 @@ select is_empty(
       select case when a.grantee = 0 then 'PUBLIC' else a.grantee::regrole::text end as role_name
     ) g
     where c.oid = 'public.rls_matrix_probe'::regclass
-      and g.role_name in ('anon', 'authenticated', 'PUBLIC')$$,
-  '新規テーブルのACLにanon・authenticated・PUBLICが含まれない（MAINTAINなどの権限も付かない）'
+      and g.role_name in ('anon', 'authenticated', 'service_role', 'PUBLIC')$$,
+  '新規テーブルのACLにanon・authenticated・service_role・PUBLICが含まれない（MAINTAINなどの権限も付かない）'
 );
 
 -- シーケンスの既定権限は、実際に作ったシーケンスの結果に加えて、pg_default_aclの設定そのものでも固定する。
@@ -915,8 +906,8 @@ select is_empty(
       select case when a.grantee = 0 then 'PUBLIC' else a.grantee::regrole::text end as role_name
     ) g
     where c.oid = 'public.rls_matrix_seq_probe'::regclass
-      and g.role_name in ('anon', 'authenticated', 'PUBLIC')$$,
-  '新規シーケンスのACLにanon・authenticated・PUBLICが含まれない'
+      and g.role_name in ('anon', 'authenticated', 'service_role', 'PUBLIC')$$,
+  '新規シーケンスのACLにanon・authenticated・service_role・PUBLICが含まれない'
 );
 
 select is_empty(
@@ -927,8 +918,8 @@ select is_empty(
       select case when a.grantee = 0 then 'PUBLIC' else a.grantee::regrole::text end as role_name
     ) g
     where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'S'
-      and g.role_name in ('anon', 'authenticated', 'PUBLIC')$$,
-  'postgresがpublicに作るシーケンスの既定権限（pg_default_acl）にanon・authenticated・PUBLICが含まれない'
+      and g.role_name in ('anon', 'authenticated', 'service_role', 'PUBLIC')$$,
+  'postgresがpublicに作るシーケンスの既定権限（pg_default_acl）にanon・authenticated・service_role・PUBLICが含まれない'
 );
 
 select * from finish();

@@ -113,15 +113,18 @@ export function useShotInput({
     history,
     newId: () => ids.next(),
   };
-  // 指しているマスに書く射手の番号。矢のあるマスはその矢の番号、空のマスは選択している番号である。
-  // 何も指していない(テンキーの格納中)ときは選択している番号で、格納の間に選択欄が変わらない。
-  const currentShooter = pointer
-    ? shooterNumberFor(ctx, pointer, ctx.userId, chosen)
-    : selectedShooterNumber(owners, ctx.userId, chosen);
+  // 指しているマスの矢。何も指していない(テンキーの格納中)ときと、空のマスでは無い。
+  const pointedShot = pointer ? shotAt(shots, pointer) : undefined;
+  // 指しているマスに書く射手の番号。矢のあるマスはその矢の番号、空のマスと何も指していないときは選択している番号である(格納の間に選択欄が変わらない)。
+  const currentShooter =
+    pointedShot?.shooter_number ??
+    selectedShooterNumber(owners, ctx.userId, chosen);
 
   return {
     owners,
     currentShooter,
+    // クリアは、指しているマスに矢があるときだけ使える。
+    clearable: pointedShot !== undefined,
     handleScore: (scoreStr: string, scoreInt: number) =>
       scoreShot(ctx, scoreStr, scoreInt),
     handleClear: () => clearShot(ctx),

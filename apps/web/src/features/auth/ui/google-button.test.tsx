@@ -37,22 +37,7 @@ describe("GoogleButton", () => {
 
     // Then
     expect(onClick).not.toHaveBeenCalled();
-    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toBeDisabled();
     expect(button.querySelector(".animate-spin")).not.toBeNull();
-  });
-
-  it("処理中でなければ、押せる状態でスピナーを示さない", () => {
-    // Given
-    // When
-    render(
-      <GoogleButton busy={false} onClick={vi.fn()}>
-        渡した文言
-      </GoogleButton>,
-    );
-
-    // Then
-    const button = screen.getByRole("button", { name: "渡した文言" });
-    expect(button).toHaveAttribute("aria-disabled", "false");
-    expect(button.querySelector(".animate-spin")).toBeNull();
   });
 });

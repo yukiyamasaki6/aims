@@ -4,27 +4,14 @@
 // `export const …`と、型注釈つきの`export function …`だけで書く(Nodeの型除去で読める形)。
 // 何も参照しないため、全ての層と設定とテストが参照してよい。
 
-// オフライン時に返す、認証に依存しない静的なページ。
-export const OFFLINE_PATH = "/offline";
-
-// プリキャッシュの枠のURL。proxy.tsのmatcher外の/__shell/*で配り、未認証での登録でも/signinのHTMLを保存しない。
-const SHELL_PREFIX = "/__shell";
-
-// 枠の経路に対応する、配布用のURL。
-export function shellUrlOf(framePath: string): string {
-  return `${SHELL_PREFIX}${framePath}`;
-}
-
 // 枠の経路に対応する、ビルド成果物(.next/server/app配下)のHTMLの名前。
 export function frameHtmlOf(framePath: string): string {
   return `${framePath.slice(1)}.html`;
 }
 
 // ラウンドのホーム、履歴、ラウンドの開始画面、詳細の画面の経路。
-// ROUNDS_PATHはラウンドの画面全体の根(保護の範囲)、ROUNDS_HOME_PATHはホーム画面で、値は同じである。
-// 同値の別名の再エクスポートはknipが重複として報告するため、ROUNDS_HOME_PATHは根から作る。
+// ROUNDS_PATHはホーム画面で、ラウンドの画面全体の根(保護の範囲)でもある。
 export const ROUNDS_PATH = "/rounds";
-export const ROUNDS_HOME_PATH = `${ROUNDS_PATH}`;
 export const ROUNDS_HISTORY_PATH = `${ROUNDS_PATH}/history`;
 export const NEW_ROUND_PATH = `${ROUNDS_PATH}/new`;
 
@@ -65,7 +52,7 @@ export const TEAM_FRAME_PATH = `${TEAMS_PATH}/${TEAM_FRAME_ID}`;
 
 // 全ての画面の枠の経路。ラウンドのホーム、履歴、ラウンドの開始画面、詳細の4つと、チームの一覧、追加、チームの画面の3つ。
 export const FRAME_PATHS: string[] = [
-  ROUNDS_HOME_PATH,
+  ROUNDS_PATH,
   ROUNDS_HISTORY_PATH,
   NEW_ROUND_PATH,
   ROUND_FRAME_PATH,

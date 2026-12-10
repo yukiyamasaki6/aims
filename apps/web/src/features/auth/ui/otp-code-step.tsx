@@ -1,12 +1,11 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { FormEvent, RefObject } from "react";
+import { type FormEvent, type RefObject, useId } from "react";
 import { BACK_CONTROL_CLASS, BackIcon } from "@/components/back-control";
 import { FieldError } from "@/components/field-error";
 import { BusyButton } from "@/components/ui/busy-button";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
 import { AUTH_CODE_LENGTH } from "../domain/auth-code";
 import { Turnstile, type TurnstileReset } from "./turnstile";
 
@@ -14,13 +13,10 @@ import { Turnstile, type TurnstileReset } from "./turnstile";
 type Pending = "verify" | "send" | null;
 
 type OtpCodeStepProps = {
-  // エラー文の要素のidの接頭辞(`${idPrefix}-code-error`)。
-  idPrefix: string;
   email: string;
   code: string;
   onCodeChange: (value: string) => void;
   codeError: string | undefined;
-  resendError: string | undefined;
   // 実行中の確認か再送。どちらかが実行中の間は、3つのボタンを無効にする。
   pending: Pending;
   error: string | null;
@@ -39,12 +35,10 @@ type OtpCodeStepProps = {
 };
 
 export function OtpCodeStep({
-  idPrefix,
   email,
   code,
   onCodeChange,
   codeError,
-  resendError,
   pending,
   error,
   onBack,
@@ -60,17 +54,14 @@ export function OtpCodeStep({
   resendCooldown,
 }: OtpCodeStepProps) {
   const t = useTranslations("auth");
+  const codeErrorId = useId();
   return (
     <>
       <button
         type="button"
         onClick={onBack}
-        aria-disabled={pending !== null}
-        className={cn(
-          BACK_CONTROL_CLASS,
-          "self-start",
-          pending !== null && "pointer-events-none",
-        )}
+        disabled={pending !== null}
+        className={`${BACK_CONTROL_CLASS} self-start`}
       >
         <BackIcon />
         <span className="sr-only">{t("back")}</span>
@@ -83,7 +74,7 @@ export function OtpCodeStep({
         onCodeChange={onCodeChange}
         error={codeError}
         pending={pending}
-        errorId={`${idPrefix}-code-error`}
+        errorId={codeErrorId}
         onSubmit={onVerify}
         verifyLabel={verifyLabel}
         verifyVariant={verifyVariant}
@@ -102,7 +93,6 @@ export function OtpCodeStep({
       <ResendSection
         pending={pending}
         resendCooldown={resendCooldown}
-        resendError={resendError}
         onResend={onResend}
       />
     </>
@@ -159,33 +149,29 @@ function CodeEntryForm({
   );
 }
 
+// 再送の操作。再送の待ちの間は押せなくし、残りの秒数を示す(スピナーは出さない)。
 export function ResendSection({
   pending,
   resendCooldown,
-  resendError,
   onResend,
 }: {
   pending: Pending;
   resendCooldown: number;
-  resendError: string | undefined;
   onResend: () => void;
 }) {
   const t = useTranslations("auth");
   return (
-    <div className="flex w-full flex-col items-center gap-1">
-      <BusyButton
-        type="button"
-        variant="outline"
-        className="w-full"
-        busy={pending !== null}
-        spinner={pending === "send"}
-        onClick={onResend}
-      >
-        {resendCooldown > 0
-          ? t("otpResendWait", { seconds: String(resendCooldown) })
-          : t("otpResend")}
-      </BusyButton>
-      {resendError && <p className="text-destructive text-sm">{resendError}</p>}
-    </div>
+    <BusyButton
+      type="button"
+      variant="outline"
+      className="w-full"
+      busy={pending !== null || resendCooldown > 0}
+      spinner={pending === "send"}
+      onClick={onResend}
+    >
+      {resendCooldown > 0
+        ? t("otpResendWait", { seconds: String(resendCooldown) })
+        : t("otpResend")}
+    </BusyButton>
   );
 }

@@ -3,7 +3,8 @@ import {
   appendRoundsList,
   type DistanceListItem,
   deletedRoundIdsOf,
-  historyPageSizeOf,
+  isDistanceListItem,
+  isRoundListItem,
   type LoadedRoundsList,
   localRoundsList,
   type RoundListItem,
@@ -85,7 +86,7 @@ describe("localRoundsList", () => {
     ]);
 
     // When
-    const { inProgress } = localRoundsList(snapshots);
+    const inProgress = localRoundsList(snapshots);
 
     // Then
     expect(inProgress).toEqual([
@@ -135,7 +136,7 @@ describe("localRoundsList", () => {
     ]);
 
     // When
-    const { inProgress } = localRoundsList(snapshots);
+    const inProgress = localRoundsList(snapshots);
 
     // Then
     expect(inProgress.map((item) => item.id)).toEqual(["r-owned"]);
@@ -163,7 +164,7 @@ describe("localRoundsList", () => {
       ]);
 
       // When
-      const { inProgress } = localRoundsList(snapshots);
+      const inProgress = localRoundsList(snapshots);
 
       // Then
       expect(inProgress.map((item) => item.deletable)).toEqual([deletable]);
@@ -194,7 +195,7 @@ describe("localRoundsList", () => {
     ]);
 
     // When
-    const { inProgress } = localRoundsList(snapshots);
+    const inProgress = localRoundsList(snapshots);
 
     // Then
     expect(inProgress).toEqual([
@@ -262,7 +263,7 @@ describe("localRoundsList: 距離ごとの小計", () => {
     ]);
 
     // When
-    const { inProgress } = localRoundsList(snapshots);
+    const inProgress = localRoundsList(snapshots);
 
     // Then
     expect(inProgress[0]?.distances).toEqual([
@@ -291,58 +292,13 @@ describe("localRoundsList: 距離ごとの小計", () => {
     ]);
 
     // When
-    const { inProgress } = localRoundsList(snapshots);
+    const inProgress = localRoundsList(snapshots);
 
     // Then
     expect(inProgress[0]?.distances).toEqual([
       { distance: 70, isMarked: true, total: 10 },
     ]);
     expect(inProgress[0]?.total).toBe(10);
-  });
-});
-
-describe("localRoundsList: 的に無い点数", () => {
-  it("未送信の矢の点数が距離の的に無い点数でも、合計に含める(一覧は的を読まない)", () => {
-    // Given
-    const snapshots = new Map([
-      [
-        "round-1",
-        {
-          base: undefined,
-          operations: [
-            pending(roundCreated({ name: "新規" })),
-            pending(shotRecorded({ scoreStr: "7", scoreInt: 7 })),
-            pending(
-              shotRecorded({
-                eventId: "e-2",
-                shotNumber: 2,
-                scoreStr: "10",
-                scoreInt: 10,
-              }),
-            ),
-          ],
-        },
-      ],
-    ]);
-
-    // When
-    const { inProgress } = localRoundsList(snapshots);
-
-    // Then
-    expect(inProgress).toEqual([
-      {
-        id: "round-1",
-        name: "新規",
-        roundDate: "2026-09-29",
-        format: "indoor",
-        bowType: "compound",
-        total: 17,
-        distances: [{ distance: 18, isMarked: true, total: 17 }],
-        owned: true,
-        deletable: true,
-        ownerNames: [],
-      },
-    ]);
   });
 });
 
@@ -369,7 +325,7 @@ describe("roundsPageOf: 削除できるか", () => {
       };
 
       // When
-      const [item] = roundsPageOf({ rounds: [summary], hasMore: false }).items;
+      const [item] = roundsPageOf({ rounds: [summary], after: null }).items;
 
       // Then
       expect(item).toMatchObject({ deletable });
@@ -396,7 +352,7 @@ describe("roundsPageOf: ラウンド単位の項目", () => {
     };
 
     // When
-    const [item] = roundsPageOf({ rounds: [summary], hasMore: false }).items;
+    const [item] = roundsPageOf({ rounds: [summary], after: null }).items;
 
     // Then
     expect(item).toEqual({
@@ -430,28 +386,17 @@ describe("roundsPageOf", () => {
     owner_names: [],
   });
 
-  it("サーバーの順のまま項目にし、続きの有無と、返した最後のラウンドのIDを起点にする", () => {
+  it("サーバーの順のまま項目にし、サーバーが返した続きの位置をそのまま持ち、続きがあるとする", () => {
     // Given
-    const page = { rounds: [summary("b"), summary("a")], hasMore: true };
+    const after = { v1: -9500, v2: 0, created_at: "t", id: "a" };
+    const page = { rounds: [summary("b"), summary("a")], after };
 
     // When
     const result = roundsPageOf(page);
 
     // Then
     expect(result.items.map((item) => item.id)).toEqual(["b", "a"]);
-    expect(result.hasMore).toBe(true);
-    expect(result.after).toBe("a");
-  });
-
-  it("空のページは、起点をnullにする", () => {
-    // Given
-    const page = { rounds: [], hasMore: false };
-
-    // When
-    const result = roundsPageOf(page);
-
-    // Then
-    expect(result).toEqual({ items: [], hasMore: false, after: null });
+    expect(result.after).toBe(after);
   });
 });
 
@@ -473,7 +418,7 @@ describe("roundsPageOf: 距離単位", () => {
     // Given
     const page = {
       distances: [summary("d-1", "r-1", 50), summary("d-2", "r-1", null)],
-      hasMore: true,
+      after: null,
     };
 
     // When
@@ -506,33 +451,6 @@ describe("roundsPageOf: 距離単位", () => {
         ownerNames: ["d-2の所有者"],
       },
     ]);
-  });
-
-  it("サーバーの順のまま項目にし、続きの起点を、返した最後の距離のID(ラウンドのIDでない)にする", () => {
-    // Given
-    const page = {
-      distances: [summary("d-9", "r-2", 30), summary("d-3", "r-1", 50)],
-      hasMore: true,
-    };
-
-    // When
-    const result = roundsPageOf(page);
-
-    // Then
-    expect(result.items.map((item) => item.id)).toEqual(["d-9", "d-3"]);
-    expect(result.hasMore).toBe(true);
-    expect(result.after).toBe("d-3");
-  });
-
-  it("空のページは、起点をnullにする", () => {
-    // Given
-    const page = { distances: [], hasMore: false };
-
-    // When
-    const result = roundsPageOf(page);
-
-    // Then
-    expect(result).toEqual({ items: [], hasMore: false, after: null });
   });
 });
 
@@ -573,6 +491,23 @@ describe("roundIdOfItem", () => {
     // Then
     expect(ids).toEqual(["r-1", "r-2"]);
   });
+
+  it("項目の種類を、距離単位とラウンド単位で見分ける", () => {
+    // Given
+    const items = [entry("r-1"), distanceEntry("d-1", "r-2")];
+
+    // When
+    const kinds = items.map((item) => [
+      isRoundListItem(item),
+      isDistanceListItem(item),
+    ]);
+
+    // Then
+    expect(kinds).toEqual([
+      [true, false],
+      [false, true],
+    ]);
+  });
 });
 
 describe("appendRoundsList", () => {
@@ -581,7 +516,6 @@ describe("appendRoundsList", () => {
     overrides: Partial<LoadedRoundsList> = {},
   ): LoadedRoundsList => ({
     items: ids.map(entry),
-    hasMore: true,
     after: ids.at(-1) ?? null,
     deleted: new Set(),
     ...overrides,
@@ -612,11 +546,10 @@ describe("appendRoundsList", () => {
     expect(result.items).toEqual([entry("a"), entry("b"), entry("c")]);
   });
 
-  it("続きの有無と起点は新しいページのものにし、削除済みのIDは和にする", () => {
+  it("続きの位置は新しいページのものにし、削除済みのIDは和にする", () => {
     // Given
     const current = loaded(["a"], { deleted: new Set(["x"]) });
     const next = loaded(["b"], {
-      hasMore: false,
       after: "b",
       deleted: new Set(["y"]),
     });
@@ -625,7 +558,6 @@ describe("appendRoundsList", () => {
     const result = appendRoundsList(current, next);
 
     // Then
-    expect(result.hasMore).toBe(false);
     expect(result.after).toBe("b");
     expect([...result.deleted].sort()).toEqual(["x", "y"]);
   });
@@ -647,62 +579,5 @@ describe("appendRoundsList", () => {
 
     // Then
     expect(result.items.map((item) => item.id)).toEqual(["d-1", "d-2", "d-3"]);
-  });
-
-  it("空のページを連結しても、取得済みの項目は変わらない", () => {
-    // Given
-    const current = loaded(["a", "b"]);
-    const next = loaded([], { hasMore: false, after: null });
-
-    // When
-    const result = appendRoundsList(current, next);
-
-    // Then
-    expect(result.items.map((item) => item.id)).toEqual(["a", "b"]);
-    expect(result.hasMore).toBe(false);
-  });
-});
-
-describe("historyPageSizeOf", () => {
-  it("画面の高さを1件分の高さで割った2画面分(切り上げ)にし、10と50の境界とその前後はその範囲に収める", () => {
-    // Given
-    // 画面の高さ1000に対し、1件分の高さを変えて、下限(10)・上限(50)の境界とその前後を作る。
-    const viewport = 1000;
-
-    // When
-    const sizes = {
-      belowMin: historyPageSizeOf(viewport, 250),
-      atMin: historyPageSizeOf(viewport, 200),
-      aboveMin: historyPageSizeOf(viewport, 199),
-      middle: historyPageSizeOf(viewport, 80),
-      belowMax: historyPageSizeOf(viewport, 41),
-      atMax: historyPageSizeOf(viewport, 40),
-      aboveMax: historyPageSizeOf(viewport, 39),
-    };
-
-    // Then
-    expect(sizes).toEqual({
-      belowMin: 10,
-      atMin: 10,
-      aboveMin: 11,
-      middle: 25,
-      belowMax: 49,
-      atMax: 50,
-      aboveMax: 50,
-    });
-  });
-
-  it.each([
-    ["0", 0],
-    ["負", -10],
-    ["NaN", Number.NaN],
-  ])("1件分の高さが%sのとき、下限にする", (_name, itemHeight) => {
-    // Given
-
-    // When
-    const size = historyPageSizeOf(800, itemHeight);
-
-    // Then
-    expect(size).toBe(10);
   });
 });

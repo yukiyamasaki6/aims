@@ -7,7 +7,7 @@ import {
   type SupabaseClient,
   type User,
 } from "@supabase/supabase-js";
-import type { SignInChange, SignInChanges } from "../application/auth-changes";
+import type { SignInChange } from "../application/auth-changes";
 import type { CallResult } from "../application/call-result";
 import type {
   ChangeEmailAuthenticator,
@@ -23,10 +23,7 @@ import type {
   EmailOtpAuthenticator,
 } from "../application/email-otp";
 import type { GoogleSignInAuthenticator } from "../application/google-sign-in";
-import type {
-  AccountReading,
-  LinkGoogleAuthenticator,
-} from "../application/link-google";
+import type { LinkGoogleAuthenticator } from "../application/link-google";
 import type {
   SessionAuthenticator,
   SessionReading,
@@ -42,13 +39,12 @@ import { type AuthFailure, UNREACHABLE } from "../domain/auth-failure";
 
 // 利用者のセッションで認証サービスに触る、唯一の実装。入口がブラウザの接続を渡す。各手続きは、使う頼みごとだけの約束の型で受け取る。
 // 接続は、作る関数を受け取り、頼みごとのたびに取得する(環境変数の欠落は届かない失敗になる)。ブラウザでは同じ接続が返る。
-export type SupabaseAuth = EmailOtpAuthenticator &
+type SupabaseAuth = EmailOtpAuthenticator &
   ChangeEmailAuthenticator &
   DeleteAccountAuthenticator &
   SessionAuthenticator &
   GoogleSignInAuthenticator &
-  LinkGoogleAuthenticator &
-  SignInChanges;
+  LinkGoogleAuthenticator;
 
 type Auth = SupabaseClient["auth"];
 
@@ -66,7 +62,7 @@ export function createSupabaseAuth(
     ...createChangeEmailAuthenticator(auth),
     // この端末のサインインだけを終える。終えられたかは、呼び出し側が、この後のサインインの状態の読み取りで決める。
     signOutHere: () => revokeAndClear(auth),
-    discardHere: () => toCallResult(() => signOut(auth(), "local")),
+    discardHere: () => toCallResult(() => signOut(auth())),
     subscribe: (listener) => {
       const {
         data: { subscription },
@@ -87,8 +83,8 @@ export function createSupabaseAuth(
 }
 
 // この端末のセッションだけを終了する。
-function signOut(auth: Auth, scope: "local") {
-  return auth.signOut({ scope });
+function signOut(auth: Auth) {
+  return auth.signOut({ scope: "local" });
 }
 
 // セッションが既に無いことを表す、失効の呼び出しの拒否の状態コード。
@@ -116,13 +112,16 @@ async function revokeAndClear(auth: () => Auth): Promise<CallResult> {
   }
 }
 
-function failedResult(error: AuthError): CallResult {
+function failedResult(error: AuthError): {
+  kind: "failed";
+  failure: AuthFailure;
+} {
   return { kind: "failed", failure: toAuthFailure(error, REJECTION_KINDS) };
 }
 
 // 失効の済んだ(またはセッションの無い)保存先を削除して通知を出す。ここでのエラーは無視する(失効済みのため。終えられたかは後続の読み取りが判定する)。
 async function clearLocal(auth: () => Auth): Promise<CallResult> {
-  await signOut(auth(), "local");
+  await signOut(auth());
   return { kind: "accepted" };
 }
 
@@ -149,7 +148,7 @@ async function read(
       case "authenticated":
         return { status: "authenticated", userId: verdict.session.user.id };
       case "clear":
-        await signOut(auth, "local");
+        await signOut(auth);
         return { status: "unauthenticated" };
       case "unauthenticated":
         return { status: "unauthenticated" };
@@ -190,15 +189,13 @@ const CHANGE_EMAIL_REJECTION_KINDS = new Map<string, RejectionKind>([
   ["email_exists", "email_exists"],
 ]);
 
-type AuthServiceError = { name?: string; code?: string };
-
 // 認証サービスのエラー(通信の断を含む)を、失敗の種類に写す。
-// 通信の断はerror.codeの無いAuthRetryableFetchErrorになるため、コードより先に名前で見る。
+// 通信の断はerror.codeの無いAuthRetryableFetchErrorになるため、コードより先に見る。
 function toAuthFailure(
-  error: AuthServiceError,
+  error: AuthError,
   kinds: ReadonlyMap<string, RejectionKind>,
 ): AuthFailure {
-  if (error.name === "AuthRetryableFetchError") return UNREACHABLE;
+  if (isAuthRetryableFetchError(error)) return UNREACHABLE;
   const kind = error.code === undefined ? undefined : kinds.get(error.code);
   return { kind: kind ?? "other" };
 }
@@ -226,14 +223,13 @@ async function sendEmailCode(
   try {
     const { email, ...options } = request;
     const { error } = await auth().signInWithOtp({ email, options });
-    if (!error || (!options.shouldCreateUser && error.code === "otp_disabled"))
-      return { kind: "accepted" };
+    if (!error) return { kind: "accepted" };
     // 登録を許す送付(サインインの統合入口)で、Googleの手段にだけ残るアドレスは、認証サービスが422 `user_already_exists`を返す。
     // 削除の再確認(shouldCreateUser: false)とメール変更には足さない。
     if (options.shouldCreateUser && error.code === "user_already_exists") {
       return { kind: "failed", failure: { kind: "google_only_address" } };
     }
-    return { kind: "failed", failure: toAuthFailure(error, REJECTION_KINDS) };
+    return failedResult(error);
   } catch {
     return { kind: "failed", failure: UNREACHABLE };
   }
@@ -250,8 +246,7 @@ async function verifyEmailCode(
       token: code,
       type: "email",
     });
-    if (error)
-      return { kind: "failed", failure: toAuthFailure(error, REJECTION_KINDS) };
+    if (error) return failedResult(error);
     return data.session && data.user
       ? { kind: "verified" }
       : { kind: "failed", failure: { kind: "other" } };
@@ -265,10 +260,7 @@ async function readCurrentAccount(
 ): Promise<CurrentAccountResult> {
   try {
     const { data, error } = await auth().getUser();
-    if (error)
-      return error.status === 401 || error.status === 403
-        ? { kind: "lost" }
-        : { kind: "failed", failure: toAuthFailure(error, REJECTION_KINDS) };
+    if (error) return failedResult(error);
     return data.user?.email
       ? { kind: "current", userId: data.user.id, email: data.user.email }
       : { kind: "failed", failure: { kind: "other" } };
@@ -324,44 +316,35 @@ function summaryOf(user: User): AccountSummary | null {
           typeof identity.identity_data?.email === "string"
             ? identity.identity_data.email
             : null,
-        createdAt: identity.created_at ?? null,
       })),
     ),
   };
 }
 
-// 現在の利用者を認証サービスで読み直す(401・403の拒否はサインインの喪失)。
-async function readAccount(auth: () => Auth): Promise<AccountReading> {
+// 現在の利用者を認証サービスで読み直す。読めないときはnull。
+async function readAccount(auth: () => Auth): Promise<AccountSummary | null> {
   try {
     const { data, error } = await auth().getUser();
-    if (error) {
-      return error.status === 401 || error.status === 403
-        ? { kind: "lost" }
-        : { kind: "failed", failure: toAuthFailure(error, REJECTION_KINDS) };
-    }
-    const account = summaryOf(data.user);
-    return account
-      ? { kind: "read", account }
-      : { kind: "failed", failure: { kind: "other" } };
+    return error ? null : summaryOf(data.user);
   } catch {
-    return { kind: "failed", failure: UNREACHABLE };
+    return null;
   }
 }
 
-// Googleの手段を、手段の一覧から探して解除する。見つからないときは、既に解除されているものとして受け付ける。
+// Googleの手段を、手段の一覧から探して解除する。見つからないときは、既に解除されているものとして真を返す。
 async function unlinkGoogle(
   auth: () => Auth,
   identityId: string,
-): Promise<CallResult> {
+): Promise<boolean> {
   try {
     const { data, error } = await auth().getUserIdentities();
-    if (error) return failedResult(error);
+    if (error) return false;
     const identity = data.identities.find((i) => i.identity_id === identityId);
-    if (!identity) return { kind: "accepted" };
+    if (!identity) return true;
     const unlinked = await auth().unlinkIdentity(identity);
-    return unlinked.error ? failedResult(unlinked.error) : { kind: "accepted" };
+    return !unlinked.error;
   } catch {
-    return { kind: "failed", failure: UNREACHABLE };
+    return false;
   }
 }
 
@@ -369,15 +352,6 @@ function createChangeEmailAuthenticator(
   auth: () => Auth,
 ): ChangeEmailAuthenticator {
   return {
-    // 現在のメールアドレスは表示だけに使う。読めない(トークンが切れて更新できないなど)ときはnull。
-    readCurrentEmail: async () => {
-      try {
-        const { data } = await auth().getSession();
-        return data.session?.user.email ?? null;
-      } catch {
-        return null;
-      }
-    },
     requestEmailChange: ({ newEmail }) => requestEmailChange(auth, newEmail),
     confirmEmailChange: ({ email, code }) =>
       confirmEmailChange(auth, email, code),

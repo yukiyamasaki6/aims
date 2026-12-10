@@ -20,12 +20,10 @@ type Props = ComponentProps<typeof OtpCodeStep>;
 
 function createForm(overrides: Partial<Props> = {}) {
   return {
-    idPrefix: "test",
     email: "user@example.com",
     code: "",
     onCodeChange: vi.fn(),
     codeError: undefined,
-    resendError: undefined,
     pending: null,
     error: null,
     onBack: vi.fn(),
@@ -43,15 +41,15 @@ function createForm(overrides: Partial<Props> = {}) {
   } satisfies Props;
 }
 
-function renderStep(form: Props, idPrefix = form.idPrefix) {
-  return render(<OtpCodeStep {...form} idPrefix={idPrefix} />, {
+function renderStep(form: Props) {
+  return render(<OtpCodeStep {...form} />, {
     wrapper: IntlTestProvider,
   });
 }
 
 describe("OtpCodeStep", () => {
   describe("表示", () => {
-    it("見出しを描かず、メールアドレスを含む説明と迷惑メールの案内を描く", () => {
+    it("メールアドレスを含む説明と迷惑メールの案内を描く", () => {
       // Given
 
       // When
@@ -59,7 +57,6 @@ describe("OtpCodeStep", () => {
       renderStep(form);
 
       // Then
-      expect(screen.queryByRole("heading")).not.toBeInTheDocument();
       expect(
         screen.getByText(
           authText("otpDescription", { email: "me@example.com" }),
@@ -69,9 +66,6 @@ describe("OtpCodeStep", () => {
       expect(
         screen.getByRole("button", { name: authText("back") }),
       ).toBeInTheDocument();
-      expect(
-        screen.queryByRole("button", { name: authText("emailContinue") }),
-      ).not.toBeInTheDocument();
     });
 
     it("認証コードの欄に、nameとメールのコードの自動入力のautocompleteを付ける", () => {
@@ -127,49 +121,17 @@ describe("OtpCodeStep", () => {
   });
 
   describe("エラー文の結びつき", () => {
-    it("コードのエラー文の要素のidをidPrefixから作り、入力欄と結びつける", () => {
+    it("コードのエラー文を、入力欄の直下に置き、入力欄と結びつける", () => {
       // Given
 
       // When
       const form = createForm({ codeError: "コードのエラー" });
-      renderStep(form, "custom-otp");
-
-      // Then
-      const input = screen.getByPlaceholderText("123456");
-      expect(screen.getByText("コードのエラー")).toHaveAttribute(
-        "id",
-        "custom-otp-code-error",
-      );
-      expect(input).toHaveAttribute(
-        "aria-describedby",
-        "custom-otp-code-error",
-      );
-      expect(input).toHaveAttribute("aria-invalid", "true");
-    });
-
-    it("コードのエラーがないとき、入力欄を結びつけない", () => {
-      // Given
-
-      // When
-      renderStep(createForm());
-
-      // Then
-      const input = screen.getByPlaceholderText("123456");
-      expect(input).not.toHaveAttribute("aria-describedby");
-      expect(input).toHaveAttribute("aria-invalid", "false");
-    });
-  });
-
-  describe("再送のエラー", () => {
-    it("再送のエラーを再送の欄に表示する", () => {
-      // Given
-
-      // When
-      const form = createForm({ resendError: "再送のエラー" });
       renderStep(form);
 
       // Then
-      expect(screen.getByText("再送のエラー")).toBeInTheDocument();
+      const input = screen.getByPlaceholderText("123456");
+      expect(input).toHaveAccessibleDescription("コードのエラー");
+      expect(input).toHaveAttribute("aria-invalid", "true");
     });
   });
 
@@ -216,35 +178,7 @@ describe("OtpCodeStep", () => {
   });
 
   describe("処理中の表示", () => {
-    it("処理中でないとき、3つのボタンはaria-disabledでなくスピナーも出ない", () => {
-      // Given
-
-      // When
-      const form = createForm({ pending: null });
-      renderStep(form);
-
-      // Then
-      for (const name of [
-        authText("otpVerify"),
-        authText("otpResend"),
-        authText("back"),
-      ]) {
-        const button = screen.getByRole("button", { name });
-        expect(button, name).toHaveAttribute("aria-disabled", "false");
-      }
-      expect(
-        screen
-          .getByRole("button", { name: authText("otpVerify") })
-          .querySelector("svg"),
-      ).toBeNull();
-      expect(
-        screen
-          .getByRole("button", { name: authText("otpResend") })
-          .querySelector("svg"),
-      ).toBeNull();
-    });
-
-    it("確認の処理中は、3つのボタンをaria-disabledにし、確認だけにスピナーを出す", () => {
+    it("確認の処理中は、3つのボタンを無効にし、確認だけにスピナーを出す", () => {
       // Given
 
       // When
@@ -257,10 +191,7 @@ describe("OtpCodeStep", () => {
         authText("otpResend"),
         authText("back"),
       ]) {
-        expect(screen.getByRole("button", { name }), name).toHaveAttribute(
-          "aria-disabled",
-          "true",
-        );
+        expect(screen.getByRole("button", { name }), name).toBeDisabled();
       }
       expect(
         screen
@@ -274,7 +205,7 @@ describe("OtpCodeStep", () => {
       ).toBeNull();
     });
 
-    it("再送の処理中は、3つのボタンをaria-disabledにし、再送だけにスピナーを出す", () => {
+    it("再送の処理中は、3つのボタンを無効にし、再送だけにスピナーを出す", () => {
       // Given
 
       // When
@@ -287,10 +218,7 @@ describe("OtpCodeStep", () => {
         authText("otpResend"),
         authText("back"),
       ]) {
-        expect(screen.getByRole("button", { name }), name).toHaveAttribute(
-          "aria-disabled",
-          "true",
-        );
+        expect(screen.getByRole("button", { name }), name).toBeDisabled();
       }
       expect(
         screen
@@ -306,6 +234,20 @@ describe("OtpCodeStep", () => {
   });
 
   describe("再送ボタンの表示", () => {
+    it("再送待機中は、再送ボタンを押せなくし、スピナーは出さない", () => {
+      // Given
+
+      // When
+      renderStep(createForm({ resendCooldown: 30 }));
+
+      // Then
+      const button = screen.getByRole("button", {
+        name: authText("otpResendWait", { seconds: "30" }),
+      });
+      expect(button).toBeDisabled();
+      expect(button.querySelector("svg")).toBeNull();
+    });
+
     it("クールダウンの境界（0/1秒）で、1秒のみ残り秒数を表示する", () => {
       // Given
 

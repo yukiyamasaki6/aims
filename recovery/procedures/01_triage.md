@@ -11,7 +11,6 @@ AIMSの本番で障害が起きた時に、最初に開く。
 - 【戻せない】が付く操作は元に戻せない。注意を読んでから行う。
 - 画面の経路の「本番」「新しいプロジェクト」「旧本番」「プレビュー」は、`recovery refs`が示すIDのプロジェクトである。ダッシュボードのURLの`/project/<ID>`で照合して開き、名前では選ばない。
 - 「うまくいかない時」は、その操作が合格しなかった時だけ読む。
-- `recovery cd stopped --dispatch`か`recovery cd running --dispatch`が「このコミットのCDは起動済みです」の`NG`で、その実行が一時的な理由(GitHubやSupabaseの障害など)で失敗していた時は、GitHub > リポジトリ > Actions の`CD`の、その実行を開いて失敗したジョブを再実行し、終わってから`--dispatch`を付けずに同じ操作をやり直す。
 - 「03_stop.md 2〜4」は、[03_stop.md](03_stop.md)の操作2から4を指す。別の手順へ移る指示が無ければ、合格したら次の操作へ進む。
 - 対応を始めたら、[障害対応記録](../incident-record.md)に時刻、判断、結果を残す。記録に秘密(接続文字列、パスワード、キー、Vaultの値)、利用者のID、コマンドの出力の全文を残さない。
 
@@ -79,8 +78,8 @@ DBの異常と、正当な変更、権限、端末の未送信の操作を区別
      set local statement_timeout = '10s';
      select id, disabled_at from public.rounds where id = :'rid'::uuid;
      select id, disabled_at from public.distances where round_id = :'rid'::uuid;
-     select distance_id, end_number, shot_number, shooter_number, score_str, score_int,
-            disabled_at from public.shots where round_id = :'rid'::uuid;
+     select distance_id, end_number, shot_number, shooter_number, score_str, score_int
+       from public.shots where round_id = :'rid'::uuid;
      select user_id, shooter_number from public.round_owners where round_id = :'rid'::uuid;
      rollback;
      ```
@@ -95,7 +94,7 @@ DBの異常と、正当な変更、権限、端末の未送信の操作を区別
 
 2. **画面: 報告者の端末の未送信の操作を確かめる**
    - 注意: 端末のサイトのデータを消させない。調べるために操作を送り直させない。
-   - 内容: AIMSは楽観的UIとIndexedDBの操作の列を使い、端末に出た値がDBに確定していないことがある。報告者の端末で、開発者ツールのNetworkとConsole、ApplicationのIndexedDB(`aims-sync`の`ops`と`bases`)を必要な範囲だけ見る。未送信、再試行中、確定済みでベースに未反映の操作を区別し、応答の`applied`、`reason`、`rejected_fields`(ある場合)を見る。`PT403`と`PT422`は拒否、`DISABLED`や`UNFIT`などは仕様で効かない場合がある。同期の仕様は[`docs/features/rounds/sync/design.md`](../../docs/features/rounds/sync/design.md)。
+   - 内容: AIMSは楽観的UIとIndexedDBの操作の列を使い、端末に出た値がDBに確定していないことがある。報告者の端末で、開発者ツールのNetworkとConsole、ApplicationのIndexedDB(`aims-sync`の`ops`と`bases`)を必要な範囲だけ見る。未送信、再試行中、確定済みでベースに未反映の操作を区別し、応答の`applied`、`reason`、`rejected_fields`(ある場合)を見る。`PT403`、`PT409`、`PT422`は拒否、`PT500`はDBの内部の失敗([`docs/security.md`](../../docs/security.md)の「DBの拒否」)、`DISABLED`や`UNFIT`などは仕様で効かない場合がある。同期の仕様は[`docs/features/rounds/sync/design.md`](../../docs/features/rounds/sync/design.md)。
 
 3. **端末: 閲覧権限を確かめる**
    - 条件: 他人の記録が見える、または見えるはずの記録が見えない場合。
@@ -115,7 +114,7 @@ DBの異常と、正当な変更、権限、端末の未送信の操作を区別
      select set_config('request.jwt.claims', json_build_object('sub', :'uid', 'role', 'authenticated')::text, true);
      set local role authenticated;
      select count(*) from public.rounds where id = :'rid'::uuid;
-     select exists(select 1 from public.readable_round_ids() as r(id) where r.id = :'rid'::uuid) as listed;
+     select (:'rid'::uuid in (select o.id from public.owned_round_ids() o(id)) or exists(select 1 from private.team_rounds v where v.round_id = :'rid'::uuid)) as listed;
      rollback;
      ```
 
@@ -160,7 +159,7 @@ DBの異常と、正当な変更、権限、端末の未送信の操作を区別
      1. 報告された主キー、異常な履歴の時刻、異常が始まった配信、migration、RPCを起点にする。原因の処理がどの表と行を変えうるかを、実装とmigrationで確かめる。
      2. 同じ処理の対象になった他の行と、関わる外部キー、所有者、認証、所属の行を確かめる。ラウンド、距離、矢、所有者(射手の番号を含む)、変更履歴を分け、影響の有無を確かめた行と未確認の行を区別する。
      3. 正常だった最後の証拠と、異常を確かめた最初の証拠を、時刻付きで記録する。履歴の異常が分かった時点と破損が始まった時点が違えば区別する。
-     4. 履歴とログだけで決められなければ、`recovery backups`で候補を探す(R2とageの値を入れていなければ、先に[02_prepare.md](02_prepare.md)の4〜5)(取得時刻、種類、利用者数を出す)。内容を調べる要があれば、止めて保全し([03_stop.md](03_stop.md))、候補を[04_repair.md](04_repair.md)の1〜3で一時DBへ復元する(候補ごとに選び直す)。この段階では修復の元を決めない。
+     4. 履歴とログだけで決められなければ、`recovery backups`で候補を探す(R2の値を入れていなければ、先に[02_prepare.md](02_prepare.md)の4)(名前、取得時刻、種類を出す)。内容を調べる要があれば、止めて保全し([03_stop.md](03_stop.md))、候補を[04_repair.md](04_repair.md)の1〜3で一時DBへ復元する(候補ごとに選び直す)。この段階では修復の元を決めない。
      5. 各候補と本番の対象の行、変更履歴、関わる行を、同じ主キーで比べる([04_repair.md](04_repair.md)の4の比べ方)。アカウント削除ログの適用による正当な差と、取得の後の正当な更新は除く。破損の前と確かめられる最新の候補を特定する。取得と取得の間に壊れた場合は、正確な時刻が分からなくても、正常な候補と異常な候補の範囲を記録する。
      6. 範囲は、破損を確実に含む広さで、表、行、列、時点(該当の利用者、チーム、表、列など)で定め、表ごとの主キーの集合として記録する。細かく絞れなければ広げる。一番広い範囲はDB全体である。修復で範囲の外の行を変える要があれば、関わる行も調べて範囲を見直す。範囲の外が正常と確かめられなければ、部分の破損と決めない。範囲が分からないことと、DB全体が壊れていることは区別する。範囲が定まるまで再開しない。
 
@@ -258,10 +257,14 @@ DBの異常と、正当な変更、権限、端末の未送信の操作を区別
 
 新しいプロジェクトへの復元(`recovery restore new`)と一時DBへの復元(`recovery restore local`)の失敗は、次のとおり扱う。
 
-| 状況 | 対応 |
+復元は1つのトランザクションで行うため、確定の前に止まれば復元先のデータは変わらない。
+確定の途中で接続が切れた時だけ、確定したかが分からない。
+理由を確かめて直し、同じ操作をやり直す。やり直しが空の確認(「復元先に利用者がいます」)で止まった場合と、版が合わず直せない場合は、次の空の復元先を使う。
+
+| 復元先 | 次の空の復元先の用意 |
 | --- | --- |
-| 書き換えの前に止まった(入力の不備は理由を表示する。接続の失敗、版の不一致、空でない、ロックできないなどは、理由と「書き換えを始める前に止まりました」を表示する) | 復元先のデータは変わっていない。消去も破棄もせず理由を確かめる。他の接続でロックできない時は、時間を置いて同じ操作をやり直す。版が合わず直せなければ、別の空の復元先を使う |
-| 書き換えを始めた後に失敗した、または確定の成否が分からない | 復元の終わった環境として使わず、公開もしない。対象を確かめて破棄し、空の復元先を用意し直してやり直す。新しいプロジェクトは[06_switch.md](06_switch.md)の「新しいプロジェクトを作り直す時」を行う。一時DBは`recovery restore local`をやり直す(前の一時DBを消して作り直す) |
+| 新しいプロジェクト | 復元の終わった環境として使わず、公開もしない。対象を確かめて破棄し、[06_switch.md](06_switch.md)の「新しいプロジェクトを作り直す時」を行う |
+| 一時DB | `recovery restore local`をやり直す(前の一時DBを消して作り直す) |
 
 - 破棄は、利用者と削除したアカウントを含め、復元で入れたデータを残さないことで、方法は問わない。運営者が対象を確かめて行い、復元の部品は削除も初期化もしない。
 - `db reset`や全消去のSQLでDBを空にしてやり直さない。データのある復元先へのやり直しは、空の確認で止まる。

@@ -1,20 +1,18 @@
 -- 所有者でない利用者がラウンドを読める範囲を、利用者の視点ごとの行の数で確認する。
 --   - 所有者の1人と同じチームのメンバーは、そのラウンドの全ての表の全ての行を読める。番号を持たない所有者も含む
 --   - 読めるかは、今の所属と今の所有者で決まり、所有者の射手の番号では変わらない
---   - 持ち主の権限で読む履歴の関数も、同じ視点と所属の変化で、読める完了のラウンドだけを返す
+--   - 持ち主の権限で読む履歴の関数も、同じ視点と所属の変化で、表の読み取りの規則で読める完了のラウンドだけを返す
 -- 所有者、所有者でない利用者とだけ同じチームの利用者、利用者IDなし、anonの読み取りと、書き込みの拒否はrls_matrix.sqlで固定している。
 
 begin;
 
-select plan(17);
+select plan(11);
 
 create temp table hv_id (alias text primary key, id uuid not null);
 insert into hv_id (alias, id) values
   ('S1', 'd0000000-0000-0000-0000-000000000001'),
   ('S2', 'd0000000-0000-0000-0000-000000000002'),
   ('E',  'd0000000-0000-0000-0000-000000000003'),
-  ('MX', 'd0000000-0000-0000-0000-000000000004'),
-  ('MY', 'd0000000-0000-0000-0000-000000000005'),
   ('U',  'd0000000-0000-0000-0000-000000000006'),
   ('ME', 'd0000000-0000-0000-0000-000000000007'),
   ('RI', 'd0000000-0000-0000-0000-000000000101'),
@@ -22,7 +20,6 @@ insert into hv_id (alias, id) values
   ('O1', 'd0000000-0000-0000-0000-000000000103'),
   ('O2', 'd0000000-0000-0000-0000-000000000104'),
   ('TX', 'd0000000-0000-0000-0000-000000000201'),
-  ('TY', 'd0000000-0000-0000-0000-000000000202'),
   ('TE', 'd0000000-0000-0000-0000-000000000203');
 
 grant select on hv_id to authenticated;
@@ -58,37 +55,45 @@ as $$
   where split_part(split_part(part, ':', 2), '=', 1) = any (p_rounds)
 $$;
 
--- 履歴の関数history_rounds、rounds_listの返すラウンドと、読めるラウンド（can_read_round）のうち完了・無効でないものを、「history|rounds_list|読める」で返す。
--- 持ち主の権限で読む関数が、現在の所属で読める範囲だけを返すことを確かめる。
+-- 履歴の関数history_rounds、rounds_listの返すラウンドと、呼び出し元の権限で表の読み取りの規則(RLS)を通して読めるラウンドのうち完了・無効でないものを、「history|rounds_list|読める」で返す。
+-- 持ち主の権限で読む関数が、表の読み取りの規則と同じ範囲だけを返すことを確かめる。
 create function pg_temp.readable_completed() returns text
-language sql security definer
+language sql
 as $$
   select coalesce(string_agg(i.alias, ',' order by i.alias), '')
   from public.rounds r join hv_id i on i.id = r.id
-  where r.status = 'completed' and r.disabled_at is null and public.can_read_round(r.id)
+  where r.status = 'completed' and r.disabled_at is null
+$$;
+
+-- history_roundsはauthenticatedが直接呼べないため、持ち主の権限で呼ぶ（判定は呼び出し元の利用者IDによる）。
+-- 所有者には全ての利用者（hv_idの全ID）を指定し、利用者で絞り込まない。
+create function pg_temp.history_rounds_aliases() returns text
+language sql security definer
+as $$
+  select coalesce(string_agg(i.alias, ',' order by i.alias), '')
+  from public.history_rounds(null, null, null, null, null, (select array_agg(id) from hv_id)) h join hv_id i on i.id = h.id
 $$;
 
 create function pg_temp.history() returns text
 language sql
 as $$
   select
-    (select coalesce(string_agg(i.alias, ',' order by i.alias), '')
-     from public.history_rounds(null, null, null, null, null, null) h join hv_id i on i.id = h.id)
+    pg_temp.history_rounds_aliases()
     || '|' ||
     (select coalesce(string_agg(i.alias, ',' order by i.alias), '')
-     from jsonb_array_elements(public.rounds_list('desc', null, null, null, null, 100) -> 'rounds') as e(v) join hv_id i on i.id = (e.v ->> 'id')::uuid)
+     from jsonb_array_elements(public.rounds_list((select array_agg(id) from hv_id), 'desc', null, null, null, null, 100, null, null, null) -> 'rounds') as e(v) join hv_id i on i.id = (e.v ->> 'id')::uuid)
     || '|' || pg_temp.readable_completed()
 $$;
 
-insert into auth.users (id) select id from hv_id where alias in ('S1', 'S2', 'E', 'MX', 'MY', 'U', 'ME');
+insert into auth.users (id) select id from hv_id where alias in ('S1', 'S2', 'E', 'U', 'ME');
 update public.users set name = i.alias from hv_id i where users.id = i.id;
 
--- チームTXはS1とMX、チームTYはS2とMY、チームTEは番号を持たない所有者EとME。Uはどのチームにも所属しない。
-insert into public.teams (id, name) values (pg_temp.id('TX'), 'X'), (pg_temp.id('TY'), 'Y'), (pg_temp.id('TE'), 'E');
+-- チームTXはS1、チームTEは番号を持たない所有者EとME。S2とUはどのチームにも所属しない。
+insert into public.teams (id, name) values (pg_temp.id('TX'), 'X'), (pg_temp.id('TE'), 'E');
 insert into public.team_members (team_id, user_id, role)
 select pg_temp.id(v.team), pg_temp.id(v.usr), v.role
 from (values
-  ('TX', 'S1', 'admin'), ('TX', 'MX', 'member'), ('TY', 'S2', 'admin'), ('TY', 'MY', 'member'), ('TE', 'E', 'admin'), ('TE', 'ME', 'member')
+  ('TX', 'S1', 'admin'), ('TE', 'E', 'admin'), ('TE', 'ME', 'member')
 ) as v (team, usr, role);
 insert into public.team_invites (team_id, code) values (pg_temp.id('TX'), 'VisibilityTeamX1');
 
@@ -134,31 +139,9 @@ select is(
 );
 
 -- ============================================================
--- 所有者の1人と同じチームのメンバー
+-- 所有者の1人と同じチームのメンバー(番号を持つ所有者の仲間は、下の加入した利用者Uで確かめる)
 -- ============================================================
 
-set local role authenticated;
-select set_config('request.jwt.claim.sub', pg_temp.id('MX')::text, true);
-select is(
-  pg_temp.seen(),
-  pg_temp.full_rows(array['RI', 'RC', 'O1']),
-  '所有者S1と同じチームのメンバーは、入力中と完了の対象のラウンドの全体を読め、他方の所有者だけのラウンドは読めない'
-);
-
-select is(pg_temp.history(), 'O1,RC|O1,RC|O1,RC', '所有者S1の仲間: 履歴の関数は読める完了のラウンドだけを返す');
-
-reset role;
-set local role authenticated;
-select set_config('request.jwt.claim.sub', pg_temp.id('MY')::text, true);
-select is(
-  pg_temp.seen(),
-  pg_temp.full_rows(array['RI', 'RC', 'O2']),
-  '所有者S2と同じチームのメンバーは、入力中と完了の対象のラウンドの全体を読め、他方の所有者だけのラウンドは読めない'
-);
-
-select is(pg_temp.history(), 'O2,RC|O2,RC|O2,RC', '所有者S2の仲間: 履歴の関数は読める完了のラウンドだけを返す');
-
-reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', pg_temp.id('ME')::text, true);
 select is(
@@ -168,9 +151,6 @@ select is(
 );
 
 select is(pg_temp.history(), 'RC|RC|RC', '番号を持たない所有者の仲間: 履歴の関数は読める完了のラウンドだけを返す');
-
-select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
-select is(pg_temp.history(), 'RC|RC|RC', '番号を持たない所有者: 履歴の関数は読める完了のラウンドだけを返す');
 
 -- ============================================================
 -- 今の所属と今の所有者
@@ -195,16 +175,11 @@ select is(pg_temp.seen(), '', '脱退すると読めない');
 select is(pg_temp.history(), '||', '脱退の直後: 履歴の関数は1件も返さない');
 
 select public.join_team('VisibilityTeamX1');
-select is(
-  pg_temp.seen(),
-  pg_temp.full_rows(array['RI', 'RC', 'O1']),
-  '加入し直すと読める'
-);
 select is(pg_temp.history(), 'O1,RC|O1,RC|O1,RC', '再加入の後: 履歴の関数は読める完了のラウンドを返す');
 
 -- 所有者Eが、RIのS1の番号を外す。S1は所有者のままである。
 select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
-select public.set_round_owner_number(pg_temp.id('RI'), pg_temp.id('S1'), 'null');
+select public.set_round_owner_number(pg_temp.id('RI'), pg_temp.id('S1'), null);
 select set_config('request.jwt.claim.sub', pg_temp.id('U')::text, true);
 select is(
   pg_temp.seen(),

@@ -90,6 +90,18 @@ describe("メールOTPの判断", () => {
     expect(next.request).toEqual({ email, captchaToken: "new-check" });
     expect(next.state.awaitingCheck).toBe(false);
   });
+  it("チェックを待つ間に待ちが解けると、送付の実行中をやめ、チェックの誤りを示す", () => {
+    // Given
+    const waiting = beginSendCode(initialEmailOtpFlow, {
+      email,
+      offline: false,
+    }).state;
+    // When
+    const next = emailOtpReducer(waiting, { type: "checkWaitReleased" });
+    // Then
+    expect(next).toMatchObject({ pending: null, awaitingCheck: false });
+    expect(next.fieldErrors.captcha).toBe("incomplete");
+  });
   it.each(["send", "verify"] as const)(
     "%s中は送付・確認・戻るを受け付けない",
     (pending) => {
@@ -109,23 +121,6 @@ describe("メールOTPの判断", () => {
       expect(back).toBe(running);
     },
   );
-  it("再送待機の残り1秒では拒否し0秒で送付できる", () => {
-    // Given
-    const waiting = { ...checked, resendCooldown: 1 };
-    const ready = emailOtpReducer(waiting, { type: "cooldownTicked" });
-    // When
-    const before = beginSendCode(waiting, { email, offline: false });
-    const at = beginSendCode(ready, { email, offline: false });
-    const after = beginSendCode(
-      emailOtpReducer(ready, { type: "cooldownTicked" }),
-      { email, offline: false },
-    );
-    // Then
-    expect(before.request).toBeNull();
-    expect(before.state.fieldErrors.resend).toBeDefined();
-    expect(at.request).toEqual({ email, captchaToken: "check" });
-    expect(after.request).toEqual(at.request);
-  });
   it("コード未入力では確認せず入力不備を示す", () => {
     // Given
     // When
@@ -183,6 +178,46 @@ describe("メールOTPの判断", () => {
       error: "google_only_address",
       captchaToken: null,
       resendCooldown: 0,
+    });
+  });
+  it("コードの誤りと期限切れは、画面の失敗でなくコード欄の誤りにする", () => {
+    // Given
+    const verifying = beginVerifyCode(
+      { ...initialEmailOtpFlow, step: "code" },
+      { email, code: "000000", offline: false },
+    ).state;
+
+    // When
+    const next = emailOtpReducer(verifying, {
+      type: "failed",
+      failure: { kind: "code_expired" },
+    });
+
+    // Then
+    expect(next).toMatchObject({
+      pending: null,
+      error: null,
+      fieldErrors: { code: "expiredOrInvalid" },
+    });
+  });
+  it("コード以外の確認の失敗は、画面の失敗にする", () => {
+    // Given
+    const verifying = beginVerifyCode(
+      { ...initialEmailOtpFlow, step: "code" },
+      { email, code: "000000", offline: false },
+    ).state;
+
+    // When
+    const next = emailOtpReducer(verifying, {
+      type: "failed",
+      failure: { kind: "unreachable" },
+    });
+
+    // Then
+    expect(next).toMatchObject({
+      pending: null,
+      error: "unreachable",
+      fieldErrors: {},
     });
   });
 });

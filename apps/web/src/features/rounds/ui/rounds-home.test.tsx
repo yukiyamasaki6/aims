@@ -6,35 +6,23 @@ import { translatorFor } from "@/i18n/translator-test-helpers";
 import type { RoundListItem } from "../domain/round-list";
 import {
   createFakeRoundProcedures,
-  createFakeRoundsListStore,
   createFakeRoundWindow,
   roundListItem,
-  stubCardLayout,
 } from "./round-stores-test-helpers";
-import {
-  RoundProceduresProvider,
-  RoundsListStoreProvider,
-  RoundWindowProvider,
-} from "./rounds-context";
+import { RoundProceduresProvider, RoundWindowProvider } from "./rounds-context";
 import { RoundsHome } from "./rounds-home";
 
 const roundsText = translatorFor("rounds");
 
-// ホームは端末の記録だけを表示する。履歴の取得(loadList)を呼ばないことを確かめるため、取得の窓口も渡す。
-let fake: ReturnType<typeof createFakeRoundsListStore>;
 let fakeWindow: ReturnType<typeof createFakeRoundWindow>;
 let procedures: ReturnType<typeof createFakeRoundProcedures>;
 
 function renderHome() {
-  // jsdomは幅を測れないため、全ての要素が入る寸法をスタブで与える。
-  stubCardLayout();
   return render(
     <RoundWindowProvider roundWindow={fakeWindow.roundWindow}>
-      <RoundsListStoreProvider store={fake.store}>
-        <RoundProceduresProvider procedures={procedures}>
-          <RoundsHome />
-        </RoundProceduresProvider>
-      </RoundsListStoreProvider>
+      <RoundProceduresProvider procedures={procedures}>
+        <RoundsHome />
+      </RoundProceduresProvider>
     </RoundWindowProvider>,
     { wrapper: IntlTestProvider },
   );
@@ -65,17 +53,16 @@ afterEach(() => {
 });
 
 beforeEach(() => {
-  fake = createFakeRoundsListStore();
   procedures = createFakeRoundProcedures();
   fakeWindow = createFakeRoundWindow();
-  fakeWindow.setLocal({ inProgress: [] });
+  fakeWindow.setLocal([]);
 });
 
 describe("RoundsHome", () => {
   describe("入力中のラウンドの表示", () => {
     it("端末の入力中のラウンドを実施日の新しい順にカードで表示し、ラウンドの開始ボタンも表示する", () => {
       // Given
-      fakeWindow.setLocal({ inProgress });
+      fakeWindow.setLocal(inProgress);
 
       // When
       renderHome();
@@ -92,7 +79,7 @@ describe("RoundsHome", () => {
 
     it("入力中が0件なら、入力中のラウンドがないことを示し、ラウンドの開始ボタンは表示する", () => {
       // Given
-      fakeWindow.setLocal({ inProgress: [] });
+      fakeWindow.setLocal([]);
 
       // When
       renderHome();
@@ -126,9 +113,7 @@ describe("RoundsHome", () => {
   describe("ラウンドの削除", () => {
     it("確認すると、そのラウンドを削除し、ダイアログがすぐ閉じ、カードから取り除く", async () => {
       // Given
-      // 削除の保存は終わらない。
-      procedures.deletion.deleteRound.mockReturnValue(new Promise(() => {}));
-      fakeWindow.setLocal({ inProgress });
+      fakeWindow.setLocal(inProgress);
       const user = userEvent.setup();
       renderHome();
       await openDeleteDialog(user, "午前練習");
@@ -142,7 +127,7 @@ describe("RoundsHome", () => {
       await user.click(screen.getByTestId("confirm-dialog-confirm"));
 
       // Then
-      expect(procedures.deletion.deleteRound).toHaveBeenCalledExactlyOnceWith(
+      expect(procedures.leaving.deleteRound).toHaveBeenCalledExactlyOnceWith(
         "round-1",
       );
       await waitFor(() => {
@@ -152,62 +137,16 @@ describe("RoundsHome", () => {
       expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
     });
 
-    it("最後の1件を削除すると、入力中のラウンドがないことを示す", async () => {
-      // Given
-      fakeWindow.setLocal({ inProgress: [inProgress[0]] });
-      const user = userEvent.setup();
-      renderHome();
-      await openDeleteDialog(user, "午前練習");
-
-      // When
-      await user.click(screen.getByTestId("confirm-dialog-confirm"));
-
-      // Then
-      expect(
-        await screen.findByText(roundsText("homeEmpty")),
-      ).toBeInTheDocument();
-    });
-
-    it("名前の有るラウンドのメニューボタンは名前を引用し、名前の無いラウンドのメニューボタンは「ラウンドのメニュー」にする", () => {
-      // Given
-      fakeWindow.setLocal({
-        inProgress: [
-          inProgress[0],
-          roundListItem({
-            id: "round-9",
-            name: "",
-            roundDate: "2026-09-17",
-            total: 100,
-          }),
-        ],
-      });
-
-      // When
-      renderHome();
-
-      // Then
-      expect(
-        screen.getByRole("button", {
-          name: roundsText("roundMenuLabelNamed", { name: "午前練習" }),
-        }),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole("button", { name: roundsText("roundMenuLabel") }),
-      ).toBeInTheDocument();
-    });
-
     it("名前の無いラウンドの削除確認は、名前を引用しない", async () => {
       // Given
-      fakeWindow.setLocal({
-        inProgress: [
-          roundListItem({
-            id: "round-9",
-            name: "",
-            roundDate: "2026-09-17",
-            total: 100,
-          }),
-        ],
-      });
+      fakeWindow.setLocal([
+        roundListItem({
+          id: "round-9",
+          name: "",
+          roundDate: "2026-09-17",
+          total: 100,
+        }),
+      ]);
       const user = userEvent.setup();
       renderHome();
 
@@ -222,7 +161,7 @@ describe("RoundsHome", () => {
 
     it("キャンセルすると削除確認を閉じ、削除せず、カードに残す", async () => {
       // Given
-      fakeWindow.setLocal({ inProgress });
+      fakeWindow.setLocal(inProgress);
       const user = userEvent.setup();
       renderHome();
       await openDeleteDialog(user, "午前練習");
@@ -234,7 +173,7 @@ describe("RoundsHome", () => {
       await waitFor(() => {
         expect(screen.queryByTestId("confirm-dialog-cancel")).toBeNull();
       });
-      expect(procedures.deletion.deleteRound).not.toHaveBeenCalled();
+      expect(procedures.leaving.deleteRound).not.toHaveBeenCalled();
       expect(screen.getByText("午前練習")).toBeInTheDocument();
     });
   });
@@ -257,7 +196,7 @@ describe("RoundsHome", () => {
 
     async function setup(roundName: string) {
       const user = userEvent.setup();
-      fakeWindow.setLocal({ inProgress: shared });
+      fakeWindow.setLocal(shared);
       renderHome();
       await openLeaveDialog(user, roundName);
       return user;
@@ -292,13 +231,13 @@ describe("RoundsHome", () => {
       await openLeaveDialog(user, "午後練習");
       const busy = screen
         .getByTestId("confirm-dialog-confirm")
-        .getAttribute("aria-disabled");
+        .hasAttribute("disabled");
 
       // When
       await user.click(screen.getByTestId("confirm-dialog-confirm"));
 
       // Then
-      expect(busy).toBe("false");
+      expect(busy).toBe(false);
       expect(procedures.members.leaveInPlace).toHaveBeenLastCalledWith(
         "round-2",
       );
@@ -323,6 +262,35 @@ describe("RoundsHome", () => {
         await screen.findByText(roundsText("membersFailure.unsentRecords")),
       ).toBeInTheDocument();
       expect(screen.getByText("午前練習")).toBeInTheDocument();
+    });
+
+    it("抜けられなかった確認をやめると、閉じてカードを残し、同じカードで開き直すと前の理由を載せない", async () => {
+      // Given
+      procedures.members.leaveInPlace.mockResolvedValue({
+        write: {
+          status: "ok",
+          data: { applied: false, reason: "UNSENT_RECORDS" },
+        },
+        refresh: null,
+      });
+      const user = await setup("午前練習");
+      await user.click(screen.getByTestId("confirm-dialog-confirm"));
+      await screen.findByText(roundsText("membersFailure.unsentRecords"));
+
+      // When
+      await user.click(screen.getByTestId("confirm-dialog-cancel"));
+      await waitFor(() => {
+        expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
+      });
+      await openLeaveDialog(user, "午前練習");
+
+      // Then
+      expect(screen.getByText("午前練習")).toBeInTheDocument();
+      expect(screen.getByTestId("confirm-dialog-confirm")).toBeEnabled();
+      expect(
+        screen.queryByText(roundsText("membersFailure.unsentRecords")),
+      ).toBeNull();
+      expect(procedures.members.leaveInPlace).toHaveBeenCalledTimes(1);
     });
   });
 });

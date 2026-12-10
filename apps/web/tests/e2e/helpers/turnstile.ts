@@ -9,21 +9,12 @@ import type { Page } from "@playwright/test";
 // 即座にcallbackへダミートークンを渡す。Supabase側はダミーのシークレット
 // キーによりトークンの値を問わず検証を常に成功させるため、実際の
 // signInWithOtp等のサーバー側フローには影響しない。
-// interaction-onlyで操作が必要なチャレンジは、テスト側がpage.addInitScript()で
-// window.e2eTurnstileInteractiveを真にすると再現できる。render()はcallbackを
-// 呼ばずbefore-interactive-callbackだけを呼び、テスト側がwindow.e2eTurnstileSolve()
-// を呼ぶとafter-interactive-callbackに続けてcallbackへトークンを渡す。
-// ウィジェットの枠の代わりに、300x65の目印の要素(data-turnstile-widget)を
-// コンテナへ挿入し、枠が利用者に見えているかをテストが確かめられるようにする。
-// callbackを呼んだ回数をwindow.e2eTurnstileTokenCountに、reset()を呼んだ回数を
-// window.e2eTurnstileResetCountに数える(どちらもページを読み込み直すと0に戻る)。
+// callbackを呼んだ回数をwindow.e2eTurnstileTokenCountに数える(ページを読み込み直すと0に戻る)。
 // window.e2eTurnstileReissueOnResetをテスト側がpage.addInitScript()で真にすると、
 // reset()の後に最後に描いたウィジェットのcallbackへ新しいトークンを渡す(チェックの取り直しの再現)。
 // window.e2eTurnstileFailFromCallで止めた(トークンを渡さずに描かれた)ウィジェットのうち、最後に描いたものの
 // callbackへ、window.e2eTurnstileRelease()がトークンを渡す(自動のチェックが利用者の操作より遅れて終わる状態の再現)。
-// 試験の側は、releaseTurnstileTokenで呼び、続けてwaitForTurnstileTokenで受け取りと描画の反映を待つ。
-// テストは、waitForTurnstileTokenでトークンの受け取りを待ち、expectTurnstileResetで
-// チェックのやり直しの依頼を確かめる。
+// テストは、waitForTurnstileTokenでトークンの受け取りと描画の反映を待つ。
 const DUMMY_TOKEN = "mock-turnstile-token";
 
 export async function mockTurnstile(page: Page): Promise<void> {
@@ -37,7 +28,6 @@ export async function mockTurnstile(page: Page): Promise<void> {
         body: `
           window.e2eTurnstileRenderCount = 0;
           window.e2eTurnstileTokenCount = 0;
-          window.e2eTurnstileResetCount = 0;
           function emitToken(options) {
             window.e2eTurnstileTokenCount++;
             options.callback("${DUMMY_TOKEN}");
@@ -53,23 +43,6 @@ export async function mockTurnstile(page: Page): Promise<void> {
             render: function (container, options) {
               window.e2eTurnstileRenderCount++;
               lastOptions = options;
-              var widget = document.createElement("div");
-              widget.setAttribute("data-turnstile-widget", "");
-              widget.style.width = "300px";
-              widget.style.height = "65px";
-              container.appendChild(widget);
-              if (window.e2eTurnstileInteractive) {
-                if (options && typeof options["before-interactive-callback"] === "function") {
-                  options["before-interactive-callback"]();
-                }
-                window.e2eTurnstileSolve = function () {
-                  if (typeof options["after-interactive-callback"] === "function") {
-                    options["after-interactive-callback"]();
-                  }
-                  emitToken(options);
-                };
-                return "mock-widget-id-" + window.e2eTurnstileRenderCount;
-              }
               // window.e2eTurnstileFailFromCallをテスト側がpage.addInitScript()で
               // 事前に設定しておくと、指定した呼び出し回数目以降のウィジェットだけ
               // callbackを発火させない（captcha未完了の状態を再現する）。それより
@@ -87,7 +60,6 @@ export async function mockTurnstile(page: Page): Promise<void> {
             // window.e2eTurnstileReissueOnResetを真にすると、resetの後に新しいトークンを
             // 非同期で渡す(画面がトークンを消した後に届く)。既定ではトークンを発行しない。
             reset: function () {
-              window.e2eTurnstileResetCount++;
               if (
                 window.e2eTurnstileReissueOnReset &&
                 lastOptions &&
@@ -118,12 +90,9 @@ export async function mockTurnstile(page: Page): Promise<void> {
   });
 }
 
-type TurnstileCounts = {
-  e2eTurnstileTokenCount?: number;
-  e2eTurnstileResetCount?: number;
-};
+type TurnstileCounts = { e2eTurnstileTokenCount?: number };
 
-// 止めておいたウィジェットへ、トークンを渡す。
+// トークンの受け取りが指定の回数に達し、描画に反映されるまで待つ。
 export async function waitForTurnstileToken(
   page: Page,
   count: number,

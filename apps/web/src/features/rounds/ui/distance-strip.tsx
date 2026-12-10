@@ -1,9 +1,11 @@
 import { useTranslations } from "next-intl";
+import { cn } from "@/lib/utils";
 import type { DistanceSubtotal } from "../domain/round-list";
-import { stripWidth } from "./card-columns";
-import { cardLayout } from "./card-layout";
+import { cardLayout, type cardStages } from "./card-layout";
 
-const { roundCell, roundSeparator } = cardLayout.widthPx;
+type StripStages = (typeof cardStages)["round" | "roundWithOwners"];
+const CELL_COUNTS = [2, 3, 4] as const;
+type CellCount = (typeof CELL_COUNTS)[number];
 
 // 距離のまとまりの文字。フィールドだけ、上の段にMarked/Unmarkedを出す。フィールド以外は距離だけ。距離が無いときは、どちらも距離の段を空にする。
 export function useDistanceParts() {
@@ -24,160 +26,107 @@ export function useDistanceParts() {
   };
 }
 
-// 距離のまとまり。上の段にMarked/Unmarked、下の段に距離。
+// 距離単位のカードの距離のまとまり。上の段にMarked/Unmarked、下の段に距離を、右に揃えて置く。
 export function DistanceLabel({
   mark,
   distance,
-  alignClassName,
-  markClassName = cardLayout.markText,
 }: {
   mark: string;
   distance: string;
-  alignClassName: string;
-  markClassName?: string;
 }) {
   return (
-    <span className={`flex flex-col gap-0.5 ${alignClassName}`}>
-      {mark !== "" && <span className={markClassName}>{mark}</span>}
+    <span className="flex flex-col items-end gap-0.5">
+      {mark !== "" && (
+        <span className={cardLayout.distanceMarkText}>{mark}</span>
+      )}
       <span>{distance}</span>
     </span>
   );
 }
 
 // 距離の数がセル数(「+N」のセルも1つと数える)以下なら全部、多ければ(セル数-1)個の距離と、最後のセルに残りの距離数「+N」。
-function useStripCells(
-  distances: DistanceSubtotal[],
-  format: string,
-  cellCount: number,
-) {
-  const t = useTranslations("rounds");
-  const distanceParts = useDistanceParts();
-  const truncated = distances.length > cellCount;
-  const shown = truncated ? distances.slice(0, cellCount - 1) : distances;
-  const cells = shown.map((d, position) => ({
-    key: `column-${position}`,
-    more: false,
-    ...distanceParts(d, format),
-    total: String(d.total),
-  }));
-  if (truncated) {
-    cells.push({
-      key: "column-more",
-      more: true,
-      mark: "",
-      distance: t("historyDistancesRest", {
-        count: String(distances.length - shown.length),
-      }),
-      total: "",
-    });
-  }
-  return cells;
-}
-
-type StripCell = ReturnType<typeof useStripCells>[number];
-
-// 段: Marked/Unmarked(フィールドだけ)、距離、小計。
-const STRIP_ROWS = [
-  {
-    id: "mark",
-    height: "12px",
-    cellClassName: "flex items-end justify-center text-muted-foreground",
-    content: (c: StripCell) => (
-      <span className={cardLayout.markText}>{c.mark}</span>
-    ),
-  },
-  {
-    id: "distance",
-    height: "20px",
-    cellClassName:
-      "flex items-center justify-center font-medium text-sm leading-[14px]",
-    content: (c: StripCell) => c.distance,
-  },
-  {
-    id: "total",
-    height: "16px",
-    cellClassName:
-      "flex items-center justify-center text-muted-foreground text-xs leading-4 tabular-nums",
-    content: (c: StripCell) => c.total,
-  },
-] as const;
-
-// 列の間の縦線の左端の位置(列の左端から)。i番目(1から)の区切りの左端に、線(1px)を区切りの中の整数の位置に置く。区切りの幅は偶数で、中央は半画素になるため、小数のずれを避けて、中央のすぐ左の画素に置く。
-function dividerLeft(i: number): number {
+// i番目の距離を出す最小のセル数。どのセル数でも出さなければnull。
+function firstCellCountOf(index: number, count: number): CellCount | null {
   return (
-    roundCell * i +
-    roundSeparator * (i - 1) +
-    Math.floor((roundSeparator - 1) / 2)
+    CELL_COUNTS.find((cells) =>
+      count <= cells ? index < count : index < cells - 1,
+    ) ?? null
   );
 }
 
-// 縦線は、Marked/Unmarked の段の有無によらず、列の上下中央(距離と小計の段の範囲に収まる)に、同じ長さ(24px)で置く。
-// ラウンド単位の中央の列。距離と小計を同じ列に、全カード共通の固定幅で右揃えに並べる(同じセル数なら全カードで列の位置が一致する)。「+N」のセルは段をまたぎ、まとまりの上下中央に置く。Marked/Unmarked の段は、フィールドだけに取る。
+// 1列目以外の列の左に置く区切り線(列の間の6pxの中で、中央のすぐ左の画素)。距離と小計の2段にまたがる1本で、カードの縦線と同じ色・太さ(長さだけ短い)。
+const DIVIDER_CLASS =
+  "relative before:absolute before:inset-y-0 before:-left-1 before:my-auto before:h-6 before:w-px before:bg-border";
+const CELL_CLASS = "w-10 shrink-0 flex-col";
+
+// ラウンド単位の中央の列。距離と小計を同じ列に、全カード共通の固定幅で右揃えに並べる(同じセル数なら全カードで列の位置が一致する)。セル数は一覧の幅の段階(`stages`)で決まり、各セルは出す段階だけで表示する。「+N」のセルは段をまたぎ、まとまりの上下中央に置く。Marked/Unmarked の段は、フィールドだけに取る。右に縦線を続ける。
 export function DistanceStrip({
   distances,
   format,
-  cellCount,
+  stages,
 }: {
   distances: DistanceSubtotal[];
   format: string;
-  cellCount: number;
+  stages: StripStages;
 }) {
-  const cells = useStripCells(distances, format, cellCount);
-  const rows = STRIP_ROWS.filter(
-    (row) => row.id !== "mark" || format === "field",
-  );
-  const columns = cells
-    .map((_, i) =>
-      i === 0 ? `${roundCell}px` : `${roundSeparator}px ${roundCell}px`,
-    )
-    .join(" ");
+  const t = useTranslations("rounds");
+  const distanceParts = useDistanceParts();
+  const field = format === "field";
   return (
-    <span
-      className="flex shrink-0 justify-end"
-      style={{ width: stripWidth("round", cellCount, cardLayout.widthPx) }}
-    >
+    <span className={cn("shrink-0 self-stretch", stages.strip)}>
       <span
-        className="relative grid w-fit whitespace-nowrap"
-        style={{
-          gridTemplateColumns: columns,
-          gridTemplateRows: rows.map((row) => row.height).join(" "),
-        }}
-      >
-        {cells.map(
-          (c, i) =>
-            i > 0 && (
-              <span
-                key={`${c.key}-divider`}
-                aria-hidden="true"
-                className={`absolute inset-y-0 my-auto ${cardLayout.columnDivider}`}
-                style={{ left: dividerLeft(i) }}
-              />
-            ),
+        className={cn(
+          "flex items-center justify-end gap-1.5 whitespace-nowrap",
+          stages.width,
         )}
-        {rows.flatMap((row, rowIndex) =>
-          cells.map((c, i) =>
-            c.more ? (
-              rowIndex === 0 && (
-                <span
-                  key={c.key}
-                  className="flex items-center justify-center text-muted-foreground text-xs"
-                  style={{ gridRow: "1 / -1", gridColumn: 2 * i + 1 }}
-                >
-                  {c.distance}
+      >
+        {distances.map((d, index) => {
+          const cells = firstCellCountOf(index, distances.length);
+          if (cells === null) return null;
+          const { mark, distance } = distanceParts(d, format);
+          return (
+            <span
+              // biome-ignore lint/suspicious/noArrayIndexKey: 距離は並びの位置で区別する。
+              key={index}
+              className={cn(
+                CELL_CLASS,
+                stages.from[cells],
+                index > 0 && DIVIDER_CLASS,
+              )}
+            >
+              {field && (
+                <span className="flex h-3 items-end justify-center">
+                  <span className={cardLayout.markText}>{mark}</span>
                 </span>
-              )
-            ) : (
-              <span
-                key={`${row.id}-${c.key}`}
-                className={row.cellClassName}
-                style={{ gridRow: rowIndex + 1, gridColumn: 2 * i + 1 }}
-              >
-                {row.content(c)}
+              )}
+              <span className="flex h-5 items-center justify-center font-medium text-sm leading-[14px]">
+                {distance}
               </span>
-            ),
+              <span className="flex h-4 items-center justify-center text-muted-foreground text-xs tabular-nums leading-4">
+                {d.total}
+              </span>
+            </span>
+          );
+        })}
+        {CELL_COUNTS.filter((cells) => distances.length > cells).map(
+          (cells) => (
+            <span
+              key={`more-${cells}`}
+              className={cn(
+                CELL_CLASS,
+                stages.only[cells],
+                DIVIDER_CLASS,
+                "items-center justify-center self-stretch text-muted-foreground text-xs",
+              )}
+            >
+              {t("historyDistancesRest", {
+                count: String(distances.length - (cells - 1)),
+              })}
+            </span>
           ),
         )}
       </span>
+      <span aria-hidden="true" className="w-px shrink-0 bg-border" />
     </span>
   );
 }

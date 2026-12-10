@@ -1,57 +1,39 @@
 import type { IdentityReader } from "@/features/auth";
 import type { HistoryViewMemory } from "../application/history-view-memory";
 import {
-  DEFAULT_HISTORY_VIEW_STATE,
-  type HistoryViewState,
-  historyViewStateOf,
+  DEFAULT_HISTORY_INPUT,
+  type HistoryInput,
 } from "../domain/history-view-state";
 
 const STORAGE_KEY = "aims:history-view";
 
-type Stored = { userId: string; state: HistoryViewState };
+// 保存値の形の版。条件の形を変えたら進め、前の形の保存値を既定に戻す。
+const VERSION = 2;
 
-function parseStored(raw: string | null): Stored | null {
-  if (raw === null) return null;
-  const parsed: unknown = JSON.parse(raw);
-  if (typeof parsed !== "object" || parsed === null) return null;
-  const { userId, state } = parsed as Record<string, unknown>;
-  if (typeof userId !== "string") return null;
-  return { userId, state: historyViewStateOf(state) };
-}
+// 利用者のIDは、書いた時点の端末の識別情報(この画面はサインイン中にだけ出る)。
+type Stored = { version: number; userId: string | null; input: HistoryInput };
 
-// タブごとの保存先(`sessionStorage`)に、利用者のIDを添えて記憶する。
-// 保存値の利用者が端末の識別情報の利用者と違うとき、無いとき、検証できないときは既定を返す。保存先を使えないときは、記憶なしで動く。
+// タブごとの保存先(`sessionStorage`)に、形の版と利用者のIDを添えて記憶する。
+// 保存値が無いとき、形の版か利用者が違うときは既定を返す。保存値を書くのはこの実装だけで、形は検査しない。
 export function createBrowserHistoryViewMemory(
   identityReader: IdentityReader,
 ): HistoryViewMemory {
   return {
     read() {
-      const userId = identityReader.read();
-      if (userId === null) return DEFAULT_HISTORY_VIEW_STATE;
-      try {
-        const stored = parseStored(window.sessionStorage.getItem(STORAGE_KEY));
-        return stored?.userId === userId
-          ? stored.state
-          : DEFAULT_HISTORY_VIEW_STATE;
-      } catch {
-        return DEFAULT_HISTORY_VIEW_STATE;
-      }
+      const raw = window.sessionStorage.getItem(STORAGE_KEY);
+      const stored: Stored | null = raw === null ? null : JSON.parse(raw);
+      return stored?.version === VERSION &&
+        stored.userId === identityReader.read()
+        ? stored.input
+        : DEFAULT_HISTORY_INPUT;
     },
-    write(state) {
-      const userId = identityReader.read();
-      if (userId === null) return;
-      try {
-        const stored: Stored = { userId, state };
-        window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
-      } catch {
-        // 保存先を使えないときは、記憶なしで動く。
-      }
+    write(input) {
+      const stored: Stored = {
+        version: VERSION,
+        userId: identityReader.read(),
+        input,
+      };
+      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
     },
   };
-}
-
-// このタブの記憶が指定した利用者のものなら消す。アカウント削除で、端末の記録を消すために使う。別の利用者のものと、記憶が無いときは何もしない。
-export function eraseHistoryViewMemory(userId: string): void {
-  const stored = parseStored(window.sessionStorage.getItem(STORAGE_KEY));
-  if (stored?.userId === userId) window.sessionStorage.removeItem(STORAGE_KEY);
 }

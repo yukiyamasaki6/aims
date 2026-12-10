@@ -8,9 +8,13 @@ import { createRoundMemberGateway } from "./round-member-gateway";
 import type { RoundsDbSchema } from "./rounds-db-schema";
 
 const ok = (data: unknown): DbResponse => ({ data, error: null, status: 200 });
-const errored = (status: number, code?: string): DbResponse => ({
+const errored = (
+  status: number,
+  code?: string,
+  message?: string,
+): DbResponse => ({
   data: null,
-  error: { code },
+  error: { code, message },
   status,
 });
 
@@ -77,7 +81,7 @@ describe("createRoundMemberGateway", () => {
     ["追加の取り消し", cancelAddition],
     ["番号の変更", setNumber],
     ["抜ける", leave],
-  ])("%sの適用の応答を、適用された結果にする", async (_name, call) => {
+  ])("%sの適用の応答を、そのまま結果にする", async (_name, call) => {
     // Given
     const { gateway } = setup();
 
@@ -85,38 +89,10 @@ describe("createRoundMemberGateway", () => {
     const outcome = await call(gateway);
 
     // Then
-    expect(outcome).toEqual({ status: "ok", data: { applied: true } });
-  });
-
-  it.each(["MISSING", "DISABLED", "NOT_OWNER", "NOT_ADDER", "EXPIRED"])(
-    "効かなかった理由%sを、その理由の結果にする",
-    async (reason) => {
-      // Given
-      const { gateway } = setup(ok({ applied: false, reason }));
-
-      // When
-      const outcome = await cancelAddition(gateway);
-
-      // Then
-      expect(outcome).toEqual({
-        status: "ok",
-        data: { applied: false, reason },
-      });
-    },
-  );
-
-  it.each([
-    ["知らない理由", { applied: false, reason: "UNKNOWN" }],
-    ["形の不正な返り", null],
-  ])("%sは、失敗にする", async (_name, data) => {
-    // Given
-    const { gateway } = setup(ok(data));
-
-    // When
-    const outcome = await addOwner(gateway);
-
-    // Then
-    expect(outcome).toEqual({ status: "failed" });
+    expect(outcome).toEqual({
+      status: "ok",
+      data: { applied: true, reason: null },
+    });
   });
 
   it.each<[string, Call]>([
@@ -141,41 +117,39 @@ describe("createRoundMemberGateway", () => {
     },
   );
 
-  it("抜けるの23514は、ほかに所有者がいないため効かなかった結果にする", async () => {
+  it("追加の、相手が同じチームでない拒否(PT409、round_owner_not_teammate)は、権限が無いため効かなかった結果にする", async () => {
     // Given
-    const { gateway } = setup(errored(400, "23514"));
+    const { gateway } = setup(
+      errored(409, "PT409", "round_owner_not_teammate"),
+    );
 
     // When
-    const outcome = await leave(gateway);
+    const outcome = await addOwner(gateway);
 
     // Then
     expect(outcome).toEqual({
       status: "ok",
-      data: { applied: false, reason: "SOLE_OWNER" },
+      data: { applied: false, reason: "FORBIDDEN" },
     });
   });
 
-  it("番号の変更の23514は、失敗にする", async () => {
+  it("追加の、文言の違うPT409は、失敗にする", async () => {
     // Given
-    const { gateway } = setup(errored(400, "23514"));
+    const { gateway } = setup(errored(409, "PT409", "other"));
 
     // When
-    const outcome = await setNumber(gateway);
+    const outcome = await addOwner(gateway);
 
     // Then
     expect(outcome).toEqual({ status: "failed" });
   });
 
-  it.each<[string, Call]>([
-    ["追加", addOwner],
-    ["抜ける", leave],
-    ["追加を取り消せる所有者の取得", cancellable],
-  ])("%sが通信できなければ、通信の失敗にする", async (_name, call) => {
+  it("追加を取り消せる所有者の取得が通信できなければ、通信の失敗にする", async () => {
     // Given
     const { gateway } = setup(errored(0));
 
     // When
-    const outcome = await call(gateway);
+    const outcome = await cancellable(gateway);
 
     // Then
     expect(outcome).toEqual({ status: "comm-failure" });

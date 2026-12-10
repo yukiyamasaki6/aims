@@ -29,24 +29,12 @@ function orderNotices(notices: readonly Notice[]): Notice[] {
   ];
 }
 
-// 閉じたお知らせの`publishedAt`の集合。保存した集合は、そのお知らせの`persistence`に合う方にだけ作用する。
-export function closedKeysOf(
-  notices: readonly Notice[],
-  stored: StoredClosed,
-): ReadonlySet<string> {
-  return new Set(
-    notices
-      .filter((notice) => stored[notice.persistence].has(notice.publishedAt))
-      .map((notice) => notice.publishedAt),
-  );
-}
-
-// 閉じていない先頭のお知らせ。
+// 閉じていない先頭のお知らせ。保存した閉じた状態は、そのお知らせの`persistence`に合う方だけを見る。
 export function pickVisible(
   notices: readonly Notice[],
-  closed: ReadonlySet<string>,
+  stored: StoredClosed,
 ): Notice | undefined {
   return orderNotices(notices).find(
-    (notice) => !closed.has(notice.publishedAt),
+    (notice) => !stored[notice.persistence].has(notice.publishedAt),
   );
 }

@@ -2,7 +2,7 @@
 
 import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type ReactNode, type RefObject, useRef } from "react";
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import type { HistoryDistanceRow } from "../domain/history-view-state";
 import { lookupTargetFace, type TargetFaceOption } from "../domain/target-face";
@@ -27,7 +27,7 @@ const ADD_TILE_CLASS = cn(
   "flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-ring bg-background p-2 text-center text-sm outline-none hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
 );
 
-// 確定した距離のタイルの中身。上から距離、射数/エンド、的の図だけを固定の位置に置く。
+// 確定した距離のタイルの中身。上から距離、的の図を固定の位置に置く。
 function DistanceTileContent({
   row,
   targetFaces,
@@ -45,12 +45,6 @@ function DistanceTileContent({
       <span className="leading-5">
         {t("historyDistanceMarked", { distance: String(row.distance) })}
       </span>
-      <span className="h-5 text-muted-foreground leading-5">
-        {row.arrowsPerEnd !== null &&
-          t("distanceArrowsPerEnd", {
-            arrowsPerEnd: String(row.arrowsPerEnd),
-          })}
-      </span>
       <span
         className="flex items-center justify-center overflow-hidden text-muted-foreground text-xs"
         style={{ width: FACE_SIZE, height: FACE_SIZE }}
@@ -65,18 +59,9 @@ function DistanceTileContent({
 }
 
 // タイルを横へ並べる並び。折り返さず、並びの中だけで横にスライドする。フォーカスの輪が切り取られないよう、内側に余白を持つ。
-function TileRow({
-  children,
-  listRef,
-}: {
-  children: ReactNode;
-  listRef?: RefObject<HTMLDivElement | null>;
-}) {
+function TileRow({ children }: { children: ReactNode }) {
   return (
-    <div
-      ref={listRef}
-      className="flex min-w-0 gap-2 overflow-x-auto overscroll-x-contain p-1"
-    >
+    <div className="flex min-w-0 gap-2 overflow-x-auto overscroll-x-contain p-1">
       {children}
     </div>
   );
@@ -96,7 +81,7 @@ function AddLabel({ children }: { children: string }) {
   );
 }
 
-// ラウンド構成の入力。追加済みの距離のタイルを射つ順に横へ並べ、末尾の追加のタイルで増やす。タイルを押すと編集(保存・削除)になる。値(確定済みの行)を受けて、変更を返すだけである。
+// ラウンド構成の入力。追加済みの距離のタイルを射つ順に横へ並べ、末尾の追加のタイルで増やす。タイルを押すと編集(決定・削除)になる。値(確定済みの行)を受けて、変更を返すだけである。
 export function HistoryDistanceList({
   rows,
   filter,
@@ -108,16 +93,14 @@ export function HistoryDistanceList({
 }) {
   const t = useTranslations("rounds");
   const targetFaces = useSavedTargetFaces();
-  const listRef = useRef<HTMLDivElement>(null);
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <GroupLabel>{t("historyFilterDistances")}</GroupLabel>
-      <TileRow listRef={listRef}>
+      <TileRow>
         {rows.map((row, index) => (
           <HistoryDistanceDialog
-            // biome-ignore lint/suspicious/noArrayIndexKey: 行は位置で識別する(同じ値の行がありうる)。編集で値が変わっても、閉じた後のフォーカス復帰先のトリガーを保つ
+            // biome-ignore lint/suspicious/noArrayIndexKey: 行は位置で識別する(同じ値の行がありうる)
             key={index}
-            mode="edit"
             row={row}
             filter={filter}
             trigger={
@@ -129,15 +112,9 @@ export function HistoryDistanceList({
               onChange(rows.map((r, i) => (i === index ? next : r)))
             }
             onDelete={() => onChange(rows.filter((_, i) => i !== index))}
-            deletedFocus={() =>
-              listRef.current?.querySelector<HTMLButtonElement>(
-                '[data-testid="history-filter-distance-add"]',
-              ) ?? null
-            }
           />
         ))}
         <HistoryDistanceDialog
-          mode="add"
           row={null}
           filter={filter}
           trigger={<AddLabel>{t("addDistance")}</AddLabel>}
@@ -150,7 +127,7 @@ export function HistoryDistanceList({
   );
 }
 
-// 距離単位の絞り込む距離の入力(1件)。未指定なら「距離を選択」(追加のタイルと同じ大きさの破線の枠)、指定済みなら距離のタイルを出す。タイルを押すと同じダイアログで選び直し(保存)、削除で指定を外す。
+// 距離単位の絞り込む距離の入力(1件)。未指定なら「距離を選択」(追加のタイルと同じ大きさの破線の枠)、指定済みなら距離のタイルを出す。タイルを押すと同じダイアログで選び直し、削除で指定を外す。
 export function HistoryDistanceSelect({
   row,
   filter,
@@ -167,7 +144,6 @@ export function HistoryDistanceSelect({
       <GroupLabel>{t("historyFilterDistanceGroup")}</GroupLabel>
       <TileRow>
         <HistoryDistanceDialog
-          mode={row === null ? "select" : "edit"}
           row={row}
           filter={filter}
           trigger={

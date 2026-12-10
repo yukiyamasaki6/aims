@@ -32,7 +32,7 @@ const people: HistoryPeople = historyPeopleOf(
       team_members: [member("self", "わたなべ"), member("kato", "かとう")],
     },
   ],
-  { id: "self", name: "わたなべ" },
+  "self",
 );
 
 // 選択の状態を持つ親。確定ボタンは無く、チェックを押すたびに選択へ反映する。
@@ -74,6 +74,12 @@ async function chooseTeam(
   await user.click(await screen.findByRole("option", { name }));
 }
 
+// 「ユーザー」欄を押し、チェックのポップオーバーが開くまで待つ(開くのは押した後の描画である)。
+async function openOwners(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(userField());
+  await screen.findByRole("dialog");
+}
+
 // 開いた「ユーザー」欄のチェックの、表示の順の名前と状態。
 const states = () =>
   within(screen.getByRole("dialog"))
@@ -81,19 +87,22 @@ const states = () =>
     .map((box) => [box.closest("label")?.textContent, box.checked]);
 
 describe("HistoryOwnerFields", () => {
-  it("選択肢を取得し終え、自分のユーザー名があれば、「チーム」欄と「ユーザー」欄を出し、「チーム」欄の選択肢は指定なしと所属するチームの名前の昇順にする", async () => {
+  it("選択肢を取得し終え、所属するチームがあれば、「チーム」欄と「ユーザー」欄を出し、「チーム」欄の選択肢は指定なしと所属するチームの名前の昇順にする", async () => {
     // Given
     const user = renderFields();
 
     // When
     await user.click(teamField());
+    const options = await screen.findAllByRole("option");
 
     // Then
     expect(screen.getByTestId("history-filter-owner-fields")).toBeVisible();
     expect(userField()).toBeInTheDocument();
-    expect(
-      screen.getAllByRole("option").map((option) => option.textContent),
-    ).toEqual([roundsText("historyFilterNone"), "朝練", "夜練"]);
+    expect(options.map((option) => option.textContent)).toEqual([
+      roundsText("historyFilterNone"),
+      "朝練",
+      "夜練",
+    ]);
   });
 
   it("チームが指定なしのときは、「ユーザー」欄に自分のユーザー名を出し、操作できない", () => {
@@ -113,7 +122,7 @@ describe("HistoryOwnerFields", () => {
 
     // When
     await chooseTeam(user, "朝練");
-    await user.click(userField());
+    await openOwners(user);
 
     // Then
     expect(userField()).toHaveTextContent(roundsText("historyFilterOwnersAll"));
@@ -129,7 +138,7 @@ describe("HistoryOwnerFields", () => {
     // Given
     const user = renderFields();
     await chooseTeam(user, "朝練");
-    await user.click(userField());
+    await openOwners(user);
     const all = screen.getByRole("checkbox", {
       name: roundsText("historyFilterOwnersAll"),
     });
@@ -152,7 +161,7 @@ describe("HistoryOwnerFields", () => {
     // Given
     const user = renderFields();
     await chooseTeam(user, "朝練");
-    await user.click(userField());
+    await openOwners(user);
 
     // When
     await user.click(screen.getByRole("checkbox", { name: "あおき" }));
@@ -184,7 +193,7 @@ describe("HistoryOwnerFields", () => {
 
     // When
     await chooseTeam(user, "夜練");
-    await user.click(userField());
+    await openOwners(user);
     const night = states();
     await user.keyboard("{Escape}");
     await chooseTeam(user, roundsText("historyFilterNone"));
@@ -216,7 +225,7 @@ describe("HistoryOwnerFields", () => {
 
   it.each([
     ["選択肢を取得していない", null],
-    ["自分のユーザー名が未設定", { ...people, selfName: null }],
+    ["所属するチームが無い", { ...people, teams: [] }],
   ])("%sときは、2つの欄を出さない", (_name, value) => {
     // Given
 

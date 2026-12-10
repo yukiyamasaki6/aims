@@ -1,32 +1,9 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useMountedRef } from "@/hooks/use-mounted-ref";
 import type { TeamFailure, TeamOperation, TeamResult } from "../domain/team";
-
-// 画面のデータの読み込み。`result`は読み込み中はnull。`load`は再描画で参照が変わらないものを渡す。
-export function useTeamData<T>(load: () => Promise<TeamResult<T>>) {
-  const [result, setResult] = useState<TeamResult<T> | null>(null);
-  const latest = useRef(0);
-  // 一度読み込めた後の読み直しは、表示を保ったまま行い、成功したときだけ差し替える。
-  const reload = useCallback(() => {
-    latest.current += 1;
-    const run = latest.current;
-    void load().then((next) => {
-      if (run !== latest.current) return;
-      setResult((current) =>
-        current?.status === "ok" && next.status !== "ok" ? current : next,
-      );
-    });
-  }, [load]);
-  useEffect(reload, [reload]);
-  const retry = () => {
-    setResult(null);
-    reload();
-  };
-  return { result, retry, reload };
-}
 
 // 操作の失敗の文言を、失敗した操作と失敗の種類から決める。
 export function useFailureText() {
@@ -43,7 +20,7 @@ export function useFailureText() {
   };
 }
 
-// 失敗の文言と、出す場所。場所は、ダイアログ(`dialog`。確認の後の失敗と、確認の無い操作の失敗)、追加の画面の加入(`join`)・作成(`create`)の入力欄の下、画面の先頭(`top`)のどれか。
+// 失敗の文言と、出す場所。場所は、ダイアログ(`dialog`。確認の後の失敗と、確認の無い操作の失敗)、追加の画面の加入(`join`)・作成(`create`)の区画、画面の先頭(`top`。チームの名前の変更)のどれか。
 export type FailurePlace = "top" | "dialog" | "join" | "create";
 // `status`は、操作の結果の種類。直接の拒否など、結果の無い失敗には付けない。
 export type OperationFailure = {

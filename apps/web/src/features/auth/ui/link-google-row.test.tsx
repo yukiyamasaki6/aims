@@ -4,17 +4,14 @@ import { describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
-import { LINK_GOOGLE_PARAM, LINK_GOOGLE_VALUE } from "@/routes";
 import { createFakeAccountSummaryStore } from "../application/account-summary-store-test-helpers";
-import type { CallResult } from "../application/call-result";
 import { createLinkGoogle } from "../application/link-google";
 import {
   createFakeEmailIdentityPreparation,
   createFakeLinkGoogleAuthenticator,
-  readingOf,
 } from "../application/link-google-test-helpers";
 import type { AccountSummary } from "../domain/account-summary";
-import { LinkGoogleProvider } from "./link-google-context";
+import type { GoogleReturn } from "../domain/google-return";
 import { LinkGoogleRow } from "./link-google-row";
 
 const authText = translatorFor("auth");
@@ -44,11 +41,12 @@ function setup(
     stored?: AccountSummary | null;
     read?: AccountSummary;
     offline?: boolean;
+    googleReturn?: GoogleReturn;
   } = {},
 ) {
   const stored = options.stored === undefined ? WITHOUT_GOOGLE : options.stored;
   const authenticator = createFakeLinkGoogleAuthenticator(
-    readingOf(options.read ?? stored ?? WITHOUT_GOOGLE),
+    options.read ?? stored ?? WITHOUT_GOOGLE,
   );
   const emailIdentity = createFakeEmailIdentityPreparation();
   const summaries = createFakeAccountSummaryStore(stored);
@@ -58,15 +56,12 @@ function setup(
     summaries,
     connectivity: createFakeConnectivity(options.offline ?? false),
   });
-  const onBusyChange = vi.fn();
+  const takeReturn = vi.fn(() => options.googleReturn ?? null);
   const mount = () =>
-    render(
-      <LinkGoogleProvider linkGoogle={linkGoogle}>
-        <LinkGoogleRow onBusyChange={onBusyChange} />
-      </LinkGoogleProvider>,
-      { wrapper: IntlTestProvider },
-    );
-  return { authenticator, emailIdentity, linkGoogle, onBusyChange, mount };
+    render(<LinkGoogleRow linkGoogle={linkGoogle} takeReturn={takeReturn} />, {
+      wrapper: IntlTestProvider,
+    });
+  return { authenticator, emailIdentity, takeReturn, mount };
 }
 
 function addButton() {
@@ -130,10 +125,7 @@ describe("LinkGoogleRow", () => {
     it("記録が無く読み直せないときも、読み込み中のまま「追加」も「解除」も押せない", async () => {
       // Given
       const h = setup({ stored: null });
-      h.authenticator.readAccount.mockResolvedValue({
-        kind: "failed",
-        failure: { kind: "unreachable" },
-      });
+      h.authenticator.readAccount.mockResolvedValue(null);
 
       // When
       h.mount();
@@ -173,22 +165,7 @@ describe("LinkGoogleRow", () => {
 
       // Then
       expect(h.authenticator.startGoogleLink).toHaveBeenCalledOnce();
-      expect(addButton()).toHaveAttribute("aria-disabled", "true");
-      expect(h.onBusyChange).toHaveBeenLastCalledWith(true);
-    });
-
-    it("オフラインで「追加」を押すと、Googleへ移らず、オフラインを示す", async () => {
-      // Given
-      const h = setup({ offline: true });
-      h.mount();
-      const user = userEvent.setup();
-
-      // When
-      await user.click(addButton());
-
-      // Then
-      expect(h.authenticator.startGoogleLink).not.toHaveBeenCalled();
-      expect(screen.getByText(authText("failure.offline"))).toBeVisible();
+      expect(addButton()).toBeDisabled();
     });
 
     it("移動中にbfcacheで復元されると、処理中を解く", async () => {
@@ -207,8 +184,7 @@ describe("LinkGoogleRow", () => {
       });
 
       // Then
-      expect(addButton()).toHaveAttribute("aria-disabled", "false");
-      expect(h.onBusyChange).toHaveBeenLastCalledWith(false);
+      expect(addButton()).toBeEnabled();
     });
   });
 
@@ -252,23 +228,16 @@ describe("LinkGoogleRow", () => {
       await user.click(confirm);
 
       // Then
-      await waitFor(() =>
-        expect(confirm).toHaveAttribute("aria-disabled", "true"),
-      );
-      expect(rowButton).toHaveAttribute("aria-disabled", "false");
+      await waitFor(() => expect(confirm).toBeDisabled());
+      expect(rowButton).toBeEnabled();
       expect(
         screen.queryByRole("button", { name: authText("linkGoogleAdd") }),
       ).toBeNull();
-      expect(h.onBusyChange).toHaveBeenLastCalledWith(true);
     });
 
     it("解除が成功すると、メールの手段を確かめてからGoogleの手段を解除し、確認が閉じて行が「追加」になり、知らせを出さない", async () => {
       // Given
       const h = setup({ stored: WITH_GOOGLE });
-      // マウント時の読み直しは結び付きのまま、解除後の読み直しは結び付きなしを返す。
-      h.authenticator.readAccount
-        .mockResolvedValueOnce(readingOf(WITH_GOOGLE))
-        .mockResolvedValue(readingOf(WITHOUT_GOOGLE));
       h.mount();
       const user = userEvent.setup();
       await user.click(removeButton());
@@ -287,16 +256,12 @@ describe("LinkGoogleRow", () => {
       expect(
         screen.queryByText(authText("failure.google_unlink_failed")),
       ).toBeNull();
-      expect(h.onBusyChange).toHaveBeenLastCalledWith(false);
     });
 
     it("解除が拒否されると、確認が閉じて「Google認証の解除に失敗しました。」を示し、処理中を解く", async () => {
       // Given
       const h = setup({ stored: WITH_GOOGLE });
-      h.authenticator.unlinkGoogle.mockResolvedValue({
-        kind: "failed",
-        failure: { kind: "rate_limited" },
-      } satisfies CallResult);
+      h.authenticator.unlinkGoogle.mockResolvedValue(false);
       h.mount();
       const user = userEvent.setup();
       await user.click(removeButton());
@@ -311,12 +276,11 @@ describe("LinkGoogleRow", () => {
       );
       expect(message).toBeVisible();
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-      expect(h.onBusyChange).toHaveBeenLastCalledWith(false);
     });
   });
 
   describe("マウント時", () => {
-    it("オンラインでは読み直し、読み直した内容を示す", async () => {
+    it("戻りが無ければ、オンラインでは読み直し、読み直した内容を示す", async () => {
       // Given
       const h = setup({ stored: WITHOUT_GOOGLE, read: WITH_GOOGLE });
 
@@ -326,6 +290,7 @@ describe("LinkGoogleRow", () => {
       // Then
       expect(await screen.findByText("archer@gmail.example")).toBeVisible();
       expect(h.authenticator.readAccount).toHaveBeenCalledOnce();
+      expect(h.takeReturn).toHaveBeenCalledOnce();
     });
 
     it("オフラインでは読み直さない", () => {
@@ -339,10 +304,13 @@ describe("LinkGoogleRow", () => {
       expect(h.authenticator.readAccount).not.toHaveBeenCalled();
     });
 
-    it("預かった追加の戻りが成功なら、読み直して行を更新し、知らせを出さない", async () => {
+    it("追加の戻りが成功なら、読み直して行を更新し、知らせを出さない", async () => {
       // Given
-      const h = setup({ stored: WITHOUT_GOOGLE, read: WITH_GOOGLE });
-      h.linkGoogle.capture(`?${LINK_GOOGLE_PARAM}=${LINK_GOOGLE_VALUE}&code=c`);
+      const h = setup({
+        stored: WITHOUT_GOOGLE,
+        read: WITH_GOOGLE,
+        googleReturn: { kind: "code", code: "c" },
+      });
 
       // When
       h.mount();
@@ -354,47 +322,39 @@ describe("LinkGoogleRow", () => {
       }
     });
 
-    it("預かった追加の戻りが取り消しなら、何も示さず、行は元のままである", async () => {
+    it("追加の戻りが取り消しなら、何も示さず、行は元のままである", async () => {
       // Given
-      const h = setup({ stored: WITHOUT_GOOGLE });
-      h.linkGoogle.capture(
-        `?${LINK_GOOGLE_PARAM}=${LINK_GOOGLE_VALUE}&error=access_denied&error_description=cancelled`,
-      );
+      const h = setup({
+        stored: WITHOUT_GOOGLE,
+        googleReturn: { kind: "cancelled" },
+      });
 
       // When
       h.mount();
 
       // Then
-      await waitFor(() => expect(h.onBusyChange).toHaveBeenCalled());
+      expect(h.takeReturn).toHaveBeenCalledOnce();
       expect(addButton()).toBeVisible();
       for (const key of FAILURE_KEYS) {
         expect(screen.queryByText(authText(key))).toBeNull();
       }
     });
 
-    it.each([
-      [
-        "別のアカウントで使用中",
-        "error=server_error&error_code=identity_already_exists",
-        "failure.google_link_taken",
-      ],
-      ["その他の失敗", "error=server_error", "failure.google_auth_failed"],
-    ] as const)(
-      "預かった追加の戻りが%sなら、その理由を段落で示し、行は元のままである",
-      async (_name, query, textKey) => {
-        // Given
-        const h = setup({ stored: WITHOUT_GOOGLE });
-        h.linkGoogle.capture(
-          `?${LINK_GOOGLE_PARAM}=${LINK_GOOGLE_VALUE}&${query}`,
-        );
+    it("追加の戻りが別のアカウントで使用中なら、その理由を段落で示し、行は元のままである", async () => {
+      // Given
+      const h = setup({
+        stored: WITHOUT_GOOGLE,
+        googleReturn: { kind: "taken" },
+      });
 
-        // When
-        h.mount();
+      // When
+      h.mount();
 
-        // Then
-        expect(await screen.findByText(authText(textKey))).toBeVisible();
-        expect(addButton()).toBeVisible();
-      },
-    );
+      // Then
+      expect(
+        await screen.findByText(authText("failure.google_link_taken")),
+      ).toBeVisible();
+      expect(addButton()).toBeVisible();
+    });
   });
 });

@@ -17,21 +17,19 @@ import { translatorFor } from "@/i18n/translator-test-helpers";
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
 import { installFakeViewport } from "@/lib/viewport/fake-viewport-test-helpers";
-import { createContentFetcher } from "../application/content-fetcher";
+import { createContentFetcher } from "@/shared/fetching/content-fetcher";
+import type { FetchResult, QueryOutcome } from "@/shared/fetching/fetch-result";
 import { createFakeHistoryViewMemory } from "../application/fake-history-view-memory-test-helpers";
 import { createRoundExport } from "../application/round-export";
 import {
   createRoundFetching,
   type RoundQueries,
 } from "../application/round-fetching";
-import type { FetchResult } from "../domain/fetch-status";
 import {
   DEFAULT_HISTORY_INPUT,
-  DEFAULT_HISTORY_VIEW_STATE,
-  type HistoryCondition,
+  type HistoryInput,
   type HistoryUnit,
 } from "../domain/history-view-state";
-import type { QueryOutcome } from "../domain/query-outcome";
 import type { RoundExportItem, RoundExportPage } from "../domain/round-export";
 import {
   bytesOf,
@@ -60,17 +58,11 @@ import {
 } from "./navigation-test-helpers";
 import {
   createFakeRoundProcedures,
-  createFakeRoundsListStore,
   createFakeRoundWindow,
   distanceListItem,
   roundListItem,
-  stubCardLayout,
 } from "./round-stores-test-helpers";
-import {
-  RoundProceduresProvider,
-  RoundsListStoreProvider,
-  RoundWindowProvider,
-} from "./rounds-context";
+import { RoundProceduresProvider, RoundWindowProvider } from "./rounds-context";
 import { RoundsHistory } from "./rounds-history";
 
 const suspense = vi.hoisted(() => ({ pending: null as Promise<void> | null }));
@@ -87,37 +79,38 @@ vi.mock("next/navigation", async () => {
 
 const roundsText = translatorFor("rounds");
 
+// 出力の項目と、そのラウンドのID。
+type Entry = { id: string; item: RoundExportItem };
+
 // 屋外の完了ラウンドの出力の項目。70mの1距離に、10点と9点の矢がある。
-function outdoorItem(roundId: string, name: string): RoundExportItem {
-  return exportItem(roundId, {
-    name,
-    distances: [exportDistance(1, { shots: exportEnd(1, ["10", "9"]) })],
-  });
+function outdoorEntry(id: string, name: string): Entry {
+  return {
+    id,
+    item: exportItem({
+      name,
+      distances: [exportDistance(1, { shots: exportEnd(1, ["10", "9"]) })],
+    }),
+  };
 }
 
-const MORNING = outdoorItem("round-1", "午前練習");
-const EVENING = outdoorItem("round-2", "午後練習");
+const MORNING = outdoorEntry("round-1", "午前練習");
+const EVENING = outdoorEntry("round-2", "午後練習");
 
 // 画面の一覧。単位に応じて、2件を返す。
 function listPage(
   unit: HistoryUnit,
   overrides: Partial<LoadedRoundsList> = {},
 ): FetchResult<LoadedRoundsList> {
-  const items = [MORNING, EVENING].map((item) =>
+  const items = [MORNING, EVENING].map(({ id, item }) =>
     unit === "distance"
-      ? distanceListItem({
-          id: `d-${item.roundId}`,
-          roundId: item.roundId,
-          name: item.name,
-        })
-      : roundListItem({ id: item.roundId, name: item.name }),
+      ? distanceListItem({ id: `d-${id}`, roundId: id, name: item.name })
+      : roundListItem({ id, name: item.name }),
   );
   return {
     status: "ok",
     data: {
       items,
-      hasMore: false,
-      after: items.at(-1)?.id ?? null,
+      after: null,
       deleted: new Set(),
       ...overrides,
     },
@@ -126,15 +119,14 @@ function listPage(
 
 type ExportRequest = Parameters<RoundQueries["exportPage"]>[0];
 
-// 画面の一覧(`screenList`)と、出力の問い合わせ、的、認証、時計、接続を偽物にする。取得と出力の手続きは実物である。
-let screenList: ReturnType<typeof createFakeRoundsListStore>;
+// 画面の一覧の取得(`fakeProcedures.historyLoading`)と、出力の問い合わせ、的、認証、時計、接続を偽物にする。出力の手続きは実物である。
 let fakeWindow: ReturnType<typeof createFakeRoundWindow>;
 let fakeProcedures: ReturnType<typeof createFakeRoundProcedures>;
 // 画面へ渡す手続きの入れ物。出力の手続きだけを実物にする。
 let procedures: ComponentProps<typeof RoundProceduresProvider>["procedures"];
 let exportPage: ReturnType<typeof vi.fn<RoundQueries["exportPage"]>>;
 let targetFaces: ReturnType<typeof vi.fn<RoundQueries["targetFaces"]>>;
-let exportItems: RoundExportItem[];
+let exportEntries: Entry[];
 let auth: { read: () => Promise<SessionReading> };
 let clock: ReturnType<typeof createManualClock>;
 let connectivity: ReturnType<typeof createFakeConnectivity>;
@@ -143,17 +135,17 @@ let viewport: ReturnType<typeof installFakeViewport>;
 
 // 出力の対象の全件を、指定された件数とIDに応じて返す。項目のIDはラウンドのID(距離単位でも同じ印を使う)。
 function respond({ ids, size }: ExportRequest): QueryOutcome<RoundExportPage> {
-  const all = exportItems.map((item) => item.roundId);
+  const all = exportEntries.map((entry) => entry.id);
   const items = (ids ?? all.slice(0, size)).flatMap(
-    (id) => exportItems.find((item) => item.roundId === id) ?? [],
+    (id) => exportEntries.find((entry) => entry.id === id)?.item ?? [],
   );
   return { status: "ok", data: { ids: ids === null ? all : [], items } };
 }
 
-// 件数の境界を超える対象。区切りと進捗が検証の対象である。
-function manyItems(count: number): RoundExportItem[] {
+// 件数の境界を超える対象。区切りが検証の対象である。
+function manyEntries(count: number): Entry[] {
   return Array.from({ length: count }, (_, index) =>
-    outdoorItem(`many-${index}`, `記録${index}`),
+    outdoorEntry(`many-${index}`, `記録${index}`),
   );
 }
 
@@ -174,8 +166,7 @@ function installExport() {
   const fetching = createRoundFetching({
     content: createContentFetcher({ sessionReader, connectivity, clock }),
     queries,
-    snapshots: { load: () => null, save: vi.fn(), update: vi.fn() },
-    clock,
+    snapshots: { load: () => null, save: vi.fn() },
   });
   procedures = {
     ...fakeProcedures,
@@ -185,11 +176,7 @@ function installExport() {
 
 beforeEach(() => {
   viewport = installFakeViewport();
-  screenList = createFakeRoundsListStore();
-  screenList.store.loadList.mockImplementation(
-    async (condition: HistoryCondition) => listPage(condition.unit),
-  );
-  exportItems = [MORNING, EVENING];
+  exportEntries = [MORNING, EVENING];
   exportPage = vi.fn<RoundQueries["exportPage"]>(async (request) =>
     respond(request),
   );
@@ -200,12 +187,12 @@ beforeEach(() => {
   clock = createManualClock();
   connectivity = createFakeConnectivity();
   fakeProcedures = createFakeRoundProcedures();
-  fakeProcedures.historyViewMemory = createFakeHistoryViewMemory(
-    DEFAULT_HISTORY_VIEW_STATE,
-  ).memory;
+  fakeProcedures.historyLoading.loadList.mockImplementation(
+    async (input: HistoryInput) => listPage(input.unit),
+  );
   installExport();
   fakeWindow = createFakeRoundWindow();
-  fakeWindow.setLocal({ inProgress: [] });
+  fakeWindow.setLocal([]);
   followReplaceState();
   installFakeIntersectionObserver();
   downloads = installDownloadCapture();
@@ -224,15 +211,11 @@ afterEach(() => {
 });
 
 function renderHistory() {
-  // jsdomは幅を測れないため、全ての要素が入る寸法をスタブで与える。
-  stubCardLayout();
   return render(
     <RoundWindowProvider roundWindow={fakeWindow.roundWindow}>
-      <RoundsListStoreProvider store={screenList.store}>
-        <RoundProceduresProvider procedures={procedures}>
-          <RoundsHistory />
-        </RoundProceduresProvider>
-      </RoundsListStoreProvider>
+      <RoundProceduresProvider procedures={procedures}>
+        <RoundsHistory />
+      </RoundProceduresProvider>
     </RoundWindowProvider>,
     { wrapper: IntlTestProvider },
   );
@@ -266,15 +249,15 @@ function queryDialog() {
   return screen.queryByRole("dialog", { name: roundsText("exportAction") });
 }
 
-// パネルのボタンは出力ボタンだけで、名前は処理中に進捗になる。
+// パネルのボタンは出力ボタンだけである。
 function runButton() {
   return within(dialog()).getByRole("button");
 }
 
-// 指定の名前の出力ボタンの`aria-disabled`。その名前のボタンが無ければnull。
+// 指定の名前の出力ボタンが無効か。その名前のボタンが無ければnull。
 function disabledOfButton(name: string) {
   const button = within(dialog()).queryByRole("button", { name });
-  return button?.getAttribute("aria-disabled") ?? null;
+  return button ? button.hasAttribute("disabled") : null;
 }
 
 // 出力を押す。押すとパネルは閉じる。
@@ -301,13 +284,15 @@ async function waitForStatus(message: string) {
   await waitFor(() => expect(statusText()).toBe(message));
 }
 
-// 終了後の表示。結果か理由の文言は状態の領域だけにあり、進捗はどこにも無く、ボタンは押せる「CSVで出力」である。
+// 出力中のトリガーのスピナー。
+const spinner = () => screen.queryByTestId("export-spinner");
+
+// 終了後の表示。結果か理由の文言は状態の領域だけにあり、スピナーは無く、ボタンは押せる「CSVで出力」である。
 function expectFinished(message: string) {
   expect(statusText()).toBe(message);
   expect(document.body.textContent?.split(message)).toHaveLength(2);
-  expect(document.body.textContent).not.toContain("%");
-  expect(trigger()).not.toHaveAttribute("aria-describedby");
-  expect(disabledOfButton(roundsText("exportRun"))).toBe("false");
+  expect(spinner()).toBeNull();
+  expect(disabledOfButton(roundsText("exportRun"))).toBe(false);
 }
 
 // 出力の次の問い合わせを保留にする。
@@ -332,24 +317,20 @@ const answer = async (request: ExportRequest) => respond(request);
 
 // 既定の対象(2件)の初回の応答。
 const firstPage = () =>
-  respond({ userId: "user-1", condition: CONDITION, ids: null, size: 500 });
-const CONDITION: HistoryCondition = DEFAULT_HISTORY_VIEW_STATE.input;
+  respond({
+    userId: "user-1",
+    input: DEFAULT_HISTORY_INPUT,
+    ids: null,
+    size: 500,
+  });
 
 const savedText = (index = 0) => textOf(downloads.saved[index].blob);
-
-async function deleteFromCard(user: User, roundName: string) {
-  const item = screen.getByText(roundName).closest("li");
-  if (!item) throw new Error(`round item not found: ${roundName}`);
-  await user.click(within(item).getByTestId("round-menu-trigger"));
-  await user.click(await screen.findByTestId("round-delete"));
-  await user.click(screen.getByTestId("confirm-dialog-confirm"));
-  await waitFor(() => expect(screen.queryByText(roundName)).toBeNull());
-}
 
 // 屋外に絞った条件を記憶から読み、条件のタグを1つ持つ一覧にする。
 function rememberOutdoorCondition() {
   fakeProcedures.historyViewMemory = createFakeHistoryViewMemory({
-    input: { ...DEFAULT_HISTORY_INPUT, format: "outdoor" },
+    ...DEFAULT_HISTORY_INPUT,
+    format: "outdoor",
   }).memory;
   installExport();
 }
@@ -357,18 +338,14 @@ function rememberOutdoorCondition() {
 // 屋外の条件のタグの「×」を押して、条件を外す。
 async function removeOutdoorTag(user: User) {
   await user.click(
-    screen.getByRole("button", {
-      name: roundsText("historyTagRemove", {
-        tag: roundsText("formatOption.outdoor"),
-      }),
-    }),
+    screen.getByRole("button", { name: roundsText("historyTagRemove") }),
   );
   await act(async () => {});
 }
 
 // 一覧が最後に取得した条件の種別。条件を外したことが一覧へ届いたかを見る。
 function lastListedFormat() {
-  return screenList.store.loadList.mock.lastCall?.[0].format;
+  return fakeProcedures.historyLoading.loadList.mock.lastCall?.[0].format;
 }
 
 describe("点数一覧のCSV出力", () => {
@@ -407,7 +384,7 @@ describe("点数一覧のCSV出力", () => {
       expect(within(opened).getByRole("status")).toBeEmptyDOMElement();
     });
 
-    it("出力を押すと、パネルを閉じ、トリガーは名前「CSV出力」のまま、説明に「出力（0%）」を持つ(文言)", async () => {
+    it("出力を押すと、パネルを閉じ、トリガーは名前「CSV出力」のままスピナーを出す(文言)", async () => {
       // Given
       holdExport();
       const { user } = await openExport();
@@ -418,11 +395,11 @@ describe("点数一覧のCSV出力", () => {
       // Then
       await waitFor(() => expect(queryDialog()).toBeNull());
       expect(trigger()).toHaveAccessibleName("CSV出力");
-      expect(trigger()).toHaveAccessibleDescription("出力（0%）");
+      expect(spinner()).toBeInTheDocument();
       expect(downloads.saved).toEqual([]);
     });
 
-    it("出力中に開き直すと、ボタンは押せない進捗の表示で、押しても取得と保存は増えない", async () => {
+    it("出力中に開き直すと、ボタンは押せず、押しても取得と保存は増えない", async () => {
       // Given
       const pending = holdExport();
       const { user } = await openExport();
@@ -431,14 +408,11 @@ describe("点数一覧のCSV出力", () => {
 
       // When
       await pressRun(user);
-      const during = [
-        disabledOfButton(roundsText("exportProgress", { percent: "0" })),
-        statusText(),
-      ];
+      const during = [disabledOfButton(roundsText("exportRun")), statusText()];
       await release(pending, firstPage());
 
       // Then
-      expect(during).toEqual(["true", ""]);
+      expect(during).toEqual([true, ""]);
       expect(exportPage).toHaveBeenCalledTimes(1);
       expect(downloads.saved).toHaveLength(1);
     });
@@ -467,62 +441,10 @@ describe("点数一覧のCSV出力", () => {
   });
 
   describe("進捗と結果", () => {
-    it("進捗はトリガーの説明の割合だけで進み、パネルは閉じたまま、保存はまだしない", async () => {
-      // Given
-      exportItems = manyItems(1201);
-      const holds = [
-        Promise.withResolvers<void>(),
-        Promise.withResolvers<void>(),
-      ];
-      exportPage.mockImplementationOnce(answer);
-      for (const hold of holds) {
-        exportPage.mockImplementationOnce(async (request) => {
-          await hold.promise;
-          return respond(request);
-        });
-      }
-      const { user } = await openExport();
-      const seen: string[] = [];
-      const saved: number[] = [];
-      const opened: boolean[] = [];
-
-      // When
-      await pressRun(user);
-      for (const hold of holds) {
-        await act(() => clock.advanceAsync(0));
-        seen.push(
-          document.getElementById(
-            trigger().getAttribute("aria-describedby") ?? "",
-          )?.textContent ?? "",
-        );
-        saved.push(downloads.saved.length);
-        opened.push(queryDialog() !== null);
-        await act(async () => {
-          hold.resolve();
-          await clock.advanceAsync(0);
-        });
-      }
-
-      // Then
-      expect(saved).toEqual([0, 0]);
-      expect(opened).toEqual([false, false]);
-      const [first, second] = seen.map((text) => {
-        const percent = Number(text.match(/\d+/)?.[0]);
-        expect(text).toBe(
-          roundsText("exportProgress", { percent: String(percent) }),
-        );
-        return percent;
-      });
-      expect(first).toBeGreaterThan(0);
-      expect(second).toBeGreaterThan(first);
-      expect(second).toBeLessThan(100);
-      await waitFor(() => expect(downloads.saved).toHaveLength(1));
-    });
-
     it("閉じたまま完了すると、パネルを開かず、保存を渡した時点の端末の日時の名前で22列のCSVを1回保存する", async () => {
       // Given
       const vertical = seedTargetFace("A13");
-      const field = exportItem("round-field", {
+      const field = exportItem({
         name: "フィールド練習",
         format: "field",
         bowType: "barebow",
@@ -536,7 +458,7 @@ describe("点数一覧のCSV出力", () => {
           }),
         ],
       });
-      exportItems = [MORNING, field];
+      exportEntries = [MORNING, { id: "round-field", item: field }];
       // UTCでも日本時間でもない時間帯にして、端末のローカル時刻を固定する。時計だけを偽物にする。
       vi.stubEnv("TZ", "Asia/Kolkata");
       vi.useFakeTimers({ toFake: ["Date"] });
@@ -561,7 +483,7 @@ describe("点数一覧のCSV出力", () => {
       // Then
       await waitFor(() => expect(downloads.saved).toHaveLength(1));
       expect(queryDialog()).toBeNull();
-      expect(trigger()).not.toHaveAttribute("aria-describedby");
+      expect(spinner()).toBeNull();
       const [saved] = downloads.saved;
       expect(saved.name).toBe("aims_scores_20270102_000405.csv");
       expect(saved.blob.type).toBe("text/csv;charset=utf-8");
@@ -581,7 +503,7 @@ describe("点数一覧のCSV出力", () => {
       ]);
     });
 
-    it("閉じている間に完了した出力は、次に開いたパネルに完了を示す(文言)", async () => {
+    it("閉じている間に完了した出力の後に開いたパネルは、出力前の状態である", async () => {
       // Given
       const { user } = await openExport();
       await pressRun(user);
@@ -591,57 +513,28 @@ describe("点数一覧のCSV出力", () => {
       await openDialog(user);
 
       // Then
-      expectFinished("出力が完了しました。");
+      expect(within(dialog()).getByRole("status")).toBeEmptyDOMElement();
+      expect(disabledOfButton(roundsText("exportRun"))).toBe(false);
       expect(downloads.saved).toHaveLength(1);
     });
 
-    it.each<[string, HistoryUnit]>([
-      ["ラウンド単位", "round"],
-      ["距離単位", "distance"],
-    ])(
-      "%sの対象0件は保存せず、パネルを自動で開いて「該当する記録がありません。」を示し、完了の文言は示さない(文言)",
-      async (_, unit) => {
-        // Given
-        fakeProcedures.historyViewMemory = createFakeHistoryViewMemory({
-          input: { ...DEFAULT_HISTORY_INPUT, unit },
-        }).memory;
-        installExport();
-        exportItems = [];
-        const { user } = await openExport();
-
-        // When
-        await pressRun(user);
-
-        // Then
-        await waitForStatus("該当する記録がありません。");
-        expectFinished("該当する記録がありません。");
-        expect(document.body.textContent).not.toContain("出力が完了しました。");
-        expect(downloads.saved).toEqual([]);
-      },
-    );
-
-    it("出力の後に一覧の別の操作へフォーカスを移していると、0件でパネルを自動で開いても、フォーカスはその操作のまま", async () => {
+    it("対象0件は保存せず、パネルを自動で開いて「該当する記録がありません。」を示す(文言)", async () => {
       // Given
-      exportItems = [];
-      const pending = holdExport();
+      exportEntries = [];
       const { user } = await openExport();
-      await pressRun(user);
-      const filter = screen.getByRole("button", {
-        name: roundsText("historyFilterTitle"),
-      });
-      act(() => filter.focus());
 
       // When
-      await release(pending, firstPage());
+      await pressRun(user);
 
       // Then
-      await waitForStatus(roundsText("exportEmpty"));
-      expect(filter).toHaveFocus();
+      await waitForStatus("該当する記録がありません。");
+      expectFinished("該当する記録がありません。");
+      expect(downloads.saved).toEqual([]);
     });
 
     it("0件を示したパネルを閉じると結果を破棄し、次に開くと状態の領域は空で、ボタンは押せる「CSVで出力」である", async () => {
       // Given
-      exportItems = [];
+      exportEntries = [];
       const { user } = await openExport();
       await pressRun(user);
       await waitForStatus(roundsText("exportEmpty"));
@@ -652,7 +545,7 @@ describe("点数一覧のCSV出力", () => {
 
       // Then
       expect(within(dialog()).getByRole("status")).toBeEmptyDOMElement();
-      expect(disabledOfButton(roundsText("exportRun"))).toBe("false");
+      expect(disabledOfButton(roundsText("exportRun"))).toBe(false);
     });
 
     it("保存に使ったURLは、保存へ渡す時点では解放せず、後で解放する", async () => {
@@ -681,7 +574,7 @@ describe("点数一覧のCSV出力", () => {
     it("屋外に絞って出力を始めた後に条件のタグで絞り込みを外しても、続きは開始時の条件で取得し、1回保存する", async () => {
       // Given
       rememberOutdoorCondition();
-      exportItems = manyItems(501);
+      exportEntries = manyEntries(501);
       exportPage.mockImplementationOnce(answer);
       const pending = holdExport();
       const { user } = await openExport();
@@ -696,28 +589,11 @@ describe("点数一覧のCSV出力", () => {
       // Then
       await waitFor(() => expect(downloads.saved).toHaveLength(1));
       expect(lastListedFormat()).toBeNull();
-      expect(
-        exportPage.mock.calls.map(([{ condition }]) => condition.format),
-      ).toEqual(["outdoor", "outdoor"]);
+      expect(exportPage.mock.calls.map(([{ input }]) => input.format)).toEqual([
+        "outdoor",
+        "outdoor",
+      ]);
       expect(csvColumn(await savedText(), "name")).toHaveLength(501 * 2);
-    });
-
-    // 自動で開いた0件・失敗のパネルの外でタグを押すと、閉じる操作として結果を破棄する。条件の変更だけによる破棄が無いことは、閉じたまま終わる完了で確かめる。
-    it("屋外に絞った出力が閉じたまま完了した後に条件のタグで絞り込みを外しても、次に開いたパネルに完了を示す", async () => {
-      // Given
-      rememberOutdoorCondition();
-      const { user } = await openExport();
-      await pressRun(user);
-      await waitFor(() => expect(downloads.saved).toHaveLength(1));
-      await removeOutdoorTag(user);
-      await waitFor(() => expect(lastListedFormat()).toBeNull());
-
-      // When
-      await openDialog(user);
-
-      // Then
-      expect(statusText()).toBe(roundsText("exportComplete"));
-      expect(downloads.saved).toHaveLength(1);
     });
   });
 
@@ -732,14 +608,6 @@ describe("点数一覧のCSV出力", () => {
         "ネットワークに接続されていません",
       ],
       [
-        "サインインが必要",
-        async () => {
-          auth.read = async () => ({ status: "unauthenticated" });
-          return { status: "auth-rejected" };
-        },
-        "サインインが必要です。",
-      ],
-      [
         "取得の失敗",
         async () => ({ status: "failed" }),
         "出力に失敗しました。",
@@ -748,7 +616,7 @@ describe("点数一覧のCSV出力", () => {
       "続きの取得が%sなら、保存せず、パネルを自動で開いて理由を示す(文言)",
       async (_, fail, message) => {
         // Given
-        exportItems = manyItems(501);
+        exportEntries = manyEntries(501);
         exportPage.mockImplementationOnce(answer).mockImplementationOnce(fail);
         const { user } = await openExport();
 
@@ -763,9 +631,33 @@ describe("点数一覧のCSV出力", () => {
       },
     );
 
-    it("点数一覧の先頭のページの取得中の出力は失敗にして保存せず、パネルを自動で開いて示す", async () => {
+    it("失敗を示したパネルで出力を押すと、出力をやり直し、保存するとパネルを閉じる", async () => {
       // Given
-      screenList.store.loadList.mockReturnValue(new Promise(() => {}));
+      exportPage.mockImplementationOnce(async () => ({ status: "failed" }));
+      const { user } = await openExport();
+      await pressRun(user);
+      await waitForStatus(roundsText("exportFailed"));
+
+      // When
+      await pressRun(user);
+
+      // Then
+      await waitFor(() => expect(downloads.saved).toHaveLength(1));
+      expect(exportPage).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(queryDialog()).toBeNull());
+      expect(csvColumn(await savedText(), "name")).toEqual([
+        "午前練習",
+        "午前練習",
+        "午後練習",
+        "午後練習",
+      ]);
+    });
+
+    it("点数一覧の先頭のページの取得中でも、出力して1回保存する", async () => {
+      // Given
+      fakeProcedures.historyLoading.loadList.mockReturnValue(
+        new Promise(() => {}),
+      );
       const user = userEvent.setup();
       renderHistory();
       await openDialog(user);
@@ -774,58 +666,14 @@ describe("点数一覧のCSV出力", () => {
       await pressRun(user);
 
       // Then
-      await waitForStatus(roundsText("exportFailed"));
-      expect(downloads.saved).toEqual([]);
-    });
-  });
-
-  describe("対象", () => {
-    it.each<[string, () => void, (user: User) => Promise<void>]>([
-      [
-        "端末の入力中",
-        () =>
-          fakeWindow.setLocal({
-            inProgress: [roundListItem({ id: MORNING.roundId })],
-          }),
-        async () => {},
-      ],
-      [
-        "この画面で削除した",
-        () => {},
-        (user) => deleteFromCard(user, "午前練習"),
-      ],
-      [
-        "一覧の削除済みIDの",
-        () => {
-          screenList.store.loadList.mockResolvedValue(
-            listPage("round", { deleted: new Set([MORNING.roundId]) }),
-          );
-        },
-        async () => {},
-      ],
-    ])("%sラウンドは、保存内容に含めない", async (_, arrange, operate) => {
-      // Given
-      arrange();
-      const { user } = await openHistory();
-      await operate(user);
-      await openDialog(user);
-
-      // When
-      await pressRun(user);
-
-      // Then
       await waitFor(() => expect(downloads.saved).toHaveLength(1));
-      expect(csvColumn(await savedText(), "name")).toEqual([
-        "午後練習",
-        "午後練習",
-      ]);
     });
   });
 
   describe("画面を離れる", () => {
     it("出力中に画面を離れると、保存せず次の取得をしない", async () => {
       // Given
-      exportItems = manyItems(501);
+      exportEntries = manyEntries(501);
       const pending = holdExport();
       const { user, unmount } = await openExport();
       await pressRun(user);

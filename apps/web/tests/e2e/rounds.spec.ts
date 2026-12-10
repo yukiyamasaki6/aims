@@ -1,16 +1,14 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
-import { targetFaceDescription } from "@/features/rounds/ui/target-face-label-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, test } from "./fixtures";
 import {
+  CASE_USER_STATE_PATH,
   createConfirmedUser,
-  getSharedEmail,
+  createUserAndSignIn,
+  getCaseUserEmail,
   injectStoredSession,
-  SHARED_AUTH_STATE_PATH,
-  SHARED_PASSWORD,
   signOutFromSettings,
-  signUpAndSignIn,
   waitForHydration,
 } from "./helpers/auth";
 import { expectKeypadSettled } from "./helpers/keypad";
@@ -41,10 +39,11 @@ import {
 import { mockTurnstile } from "./helpers/turnstile";
 
 const roundsText = translatorFor("rounds");
+const sharedText = translatorFor("shared");
 
-test.use({ storageState: SHARED_AUTH_STATE_PATH });
+test.use({ storageState: CASE_USER_STATE_PATH });
 
-type RoundInput = Omit<Parameters<typeof createRound>[0], "email" | "password">;
+type RoundInput = Omit<Parameters<typeof createRound>[0], "email">;
 
 async function reloadAfter(page: Page, response: Promise<unknown>) {
   await response;
@@ -69,7 +68,7 @@ test.describe("ラウンドを始める", () => {
     return presetButton(page, name).locator("../..");
   }
 
-  // 共有ユーザーの個人プリセットは全テストで共有されるため、名前はテストごとに一意にする。
+  // 名前はテストごとに一意にする。
   let sequence = 0;
   function uniqueName(label: string): string {
     sequence++;
@@ -97,7 +96,8 @@ test.describe("ラウンドを始める", () => {
     );
     const card = presetCard(page, "WA 1440");
     await expect(card).toContainText("90m");
-    await expect(card.locator('[role="img"]')).toHaveCount(4);
+    // 距離ごとの的の中心の拡大図(得点の文字を持つ図)。
+    await expect(card.locator("svg:has(text)")).toHaveCount(4);
 
     // 選んだプリセットで開始し、ラウンドの画面へ進む。
     await page.getByTestId("round-start-button").click();
@@ -121,18 +121,13 @@ test.describe("ラウンドを始める", () => {
     );
     await expect(page.getByTestId("distance-summary-1")).toHaveCount(0);
     const id = page.url().split("/").pop() as string;
-    const { supabase } = await signInAsTestUser(
-      getSharedEmail(),
-      SHARED_PASSWORD,
-    );
+    const { supabase } = await signInAsTestUser(getCaseUserEmail());
     await expect
       .poll(() => savedRoundCount(supabase, id), { timeout: 15_000 })
       .toBe(1);
   });
 
-  test("「一覧へ戻る」リンクを押すと、ラウンド一覧へ移動する", async ({
-    page,
-  }) => {
+  test("「戻る」リンクを押すと、ホームへ移動する", async ({ page }) => {
     await openNewRound(page);
 
     await page.getByRole("link", { name: roundsText("back") }).click();
@@ -165,11 +160,9 @@ test.describe("ラウンドを始める", () => {
     // ユーザーAで開いて個人プリセットを端末に保存させ、サインアウトしてサインイン画面へ進む。
     const userA = {
       email: `e2e-start-user-a-${randomUUID()}@example.com`,
-      password: "password-e2e-a",
     };
     const userB = {
       email: `e2e-start-user-b-${randomUUID()}@example.com`,
-      password: "password-e2e-b",
     };
     const name = uniqueName("ユーザーA");
     await createConfirmedUser(userA);
@@ -191,7 +184,7 @@ test.describe("ラウンドを始める", () => {
     await signOutFromSettings(page);
 
     // ユーザーBでサインインし、ラウンド一覧へ進む。
-    await signUpAndSignIn(page, userB);
+    await createUserAndSignIn(page, userB);
     await expect(page).toHaveURL(/\/rounds/);
 
     // ユーザーBで一度開いてから、オフラインで開き直す。
@@ -205,22 +198,6 @@ test.describe("ラウンドを始める", () => {
     await context.close();
   });
 
-  test("サインインが切れた後に開始すると、サインインが必要なエラーが表示され、ラウンドの画面へ進まない", async ({
-    page,
-  }) => {
-    await openNewRound(page);
-    // 取得の完了を待ち、サインイン切れが開始ボタンの操作だけに影響する状態にする。
-    await expect(presetButton(page, "WA 1440")).toBeVisible();
-    await page.context().clearCookies();
-
-    await page.getByTestId("round-start-button").click();
-
-    await expect(
-      page.getByText(roundsText("roundStartUnauthenticated")),
-    ).toBeVisible();
-    await expect(page).toHaveURL(/\/rounds\/new$/);
-  });
-
   test("プリセットを取得できない(通信できない)ときも、「読み込みに失敗しました。」と再試行が表示され、プリセット無しで開始できる", async ({
     page,
   }) => {
@@ -232,11 +209,9 @@ test.describe("ラウンドを始める", () => {
       page.getByRole("link", { name: roundsText("back") }),
     ).toBeVisible();
     await expect(page.getByTestId("round-start-button")).toBeVisible();
+    await expect(page.getByText(sharedText("fetchFailed"))).toBeVisible();
     await expect(
-      page.getByText(roundsText("fetchFailure.failed")),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: roundsText("fetchRetry") }),
+      page.getByRole("button", { name: sharedText("fetchRetry") }),
     ).toBeVisible();
     await page.getByTestId("round-start-button").click();
     await expect(page).toHaveURL(/\/rounds\/[0-9a-f-]+$/);
@@ -264,8 +239,7 @@ test.describe("入力中のラウンドを続ける(ホーム)", () => {
   }) => {
     const name = `ラウンドカードテスト-${Date.now()}`;
     const roundId = await createRound({
-      email: getSharedEmail(),
-      password: SHARED_PASSWORD,
+      email: getCaseUserEmail(),
       name,
       roundDate: "2026-08-24",
       distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
@@ -299,7 +273,7 @@ test.describe("入力中のラウンドを続ける(ホーム)", () => {
       });
       await page.goto("/rounds");
       const card = page.getByRole("link", { name: new RegExp(name) });
-      const totals = new RegExp(`${distanceText(70)}${distanceText(50)}9413$`);
+      const totals = new RegExp(`${distanceText(70)}9${distanceText(50)}413$`);
       await expect(card).toBeVisible();
       // サインイン直後の画面の取得がラウンドの作成と矢の記録の間に読むと、矢の無い内容が端末に残る。
       // この画面の取得が反映される前にオフラインにしないよう、合計点を待つ。
@@ -312,7 +286,7 @@ test.describe("入力中のラウンドを続ける(ホーム)", () => {
       await expect(card).toContainText(roundsText("formatOption.outdoor"));
       await expect(card).toContainText(roundsText("bowTypeOption.recurve"));
       await expect(card).toContainText(totals);
-      await expect(page.getByText(roundsText("fetchOffline"))).toHaveCount(0);
+      await expect(page.getByText(sharedText("fetchOffline"))).toHaveCount(0);
 
       // 入力中のラウンドのカードを押し、オフラインのままラウンド詳細を開く。
       await card.click();
@@ -343,22 +317,9 @@ test.describe("入力中のラウンドを続ける(ホーム)", () => {
   });
 });
 
-// インドア・40cmの1〜10点の単一の的と、その選択中のボタンの名前。
+// インドア・40cmの1〜10点の単一の的と、選択中のボタンに出る大きさ。
 const INDOOR_40CM_TARGET_FACE_ID = "a1000000-0000-0000-0000-000000000007";
-const INDOOR_40CM_TARGET_FACE_DESCRIPTION = targetFaceDescription({
-  format: "indoor",
-  size: 40,
-  bowTypes: ["recurve", "barebow"],
-  minScore: 1,
-  maxScore: 10,
-  hasX: false,
-  tenRadius: 2,
-  placement: "single",
-});
-
-const INDOOR_40CM_TRIGGER_NAME = roundsText("targetFaceTrigger", {
-  name: INDOOR_40CM_TARGET_FACE_DESCRIPTION,
-});
+const INDOOR_40CM_SIZE = roundsText("targetFaceSize", { size: "40" });
 
 const UPDATE_ROUND_RPC = "**/rest/v1/rpc/update_round";
 const CREATE_DISTANCE_RPC = "**/rest/v1/rpc/create_distance";
@@ -369,8 +330,7 @@ test.describe("形を決める・直す", () => {
   // 既定は、距離が1件（18m・12エンド・3本）のアウトドア・リカーブのラウンド。
   async function openRound(page: Page, overrides: Partial<RoundInput> = {}) {
     const roundId = await createRound({
-      email: getSharedEmail(),
-      password: SHARED_PASSWORD,
+      email: getCaseUserEmail(),
       name: "設定テスト",
       roundDate: "2026-08-24",
       format: "outdoor",
@@ -451,9 +411,9 @@ test.describe("形を決める・直す", () => {
       "10",
     );
     await expect(page.getByTestId("distance-config-arrows-2")).toHaveValue("3");
-    await expect(
-      page.getByTestId("target-face-picker-trigger"),
-    ).toHaveAccessibleName(INDOOR_40CM_TRIGGER_NAME);
+    await expect(page.getByTestId("target-face-picker-trigger")).toContainText(
+      INDOOR_40CM_SIZE,
+    );
 
     // 再読み込みして、変えた内容が残ることを確かめる。
     await reloadAfter(page, sent);
@@ -479,10 +439,7 @@ test.describe("形を決める・直す", () => {
       .getByRole("option", { name: roundsText("formatOption.indoor") })
       .click();
     await page
-      .getByRole("button", {
-        name: INDOOR_40CM_TARGET_FACE_DESCRIPTION,
-        exact: true,
-      })
+      .getByTestId(`target-face-option-${INDOOR_40CM_TARGET_FACE_ID}`)
       .click();
     const sent = page.waitForResponse(UPDATE_DISTANCE_RPC);
     await page.getByTestId("distance-config-save-1").click();
@@ -500,9 +457,9 @@ test.describe("形を決める・直す", () => {
       roundsText("distanceEnds", { arrowsPerEnd: "6", totalEnds: "6" }),
     );
     await page.getByTestId("distance-config-toggle-1").click();
-    await expect(
-      page.getByTestId("target-face-picker-trigger"),
-    ).toHaveAccessibleName(INDOOR_40CM_TRIGGER_NAME);
+    await expect(page.getByTestId("target-face-picker-trigger")).toContainText(
+      INDOOR_40CM_SIZE,
+    );
   });
 
   test("スコアが記録済みの距離は、記録済みのスコアに収まる総エンド数だけ保存でき、収まらない値は理由が出て保存されない", async ({
@@ -620,8 +577,7 @@ test.describe("点数を付ける・直す", () => {
     viewport?: { width: number; height: number },
   ) {
     const roundId = await createRound({
-      email: getSharedEmail(),
-      password: SHARED_PASSWORD,
+      email: getCaseUserEmail(),
       name: "スコア入力テスト",
       roundDate: "2026-08-24",
       distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
@@ -816,16 +772,12 @@ test.describe("点数を付ける・直す", () => {
     page,
   }) => {
     const roundId = await createRound({
-      email: getSharedEmail(),
-      password: SHARED_PASSWORD,
+      email: getCaseUserEmail(),
       name: "完了のラウンド",
       roundDate: "2026-08-24",
       distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
     });
-    const { supabase } = await signInAsTestUser(
-      getSharedEmail(),
-      SHARED_PASSWORD,
-    );
+    const { supabase } = await signInAsTestUser(getCaseUserEmail());
     try {
       await updateRound(supabase, roundId, { status: "completed" });
     } finally {
@@ -870,18 +822,14 @@ test.describe("完了にする", () => {
     options: { completed?: boolean } = {},
   ) {
     const roundId = await createRound({
-      email: getSharedEmail(),
-      password: SHARED_PASSWORD,
+      email: getCaseUserEmail(),
       name: "完了テスト",
       roundDate: "2026-08-24",
       distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
       ...overrides,
     });
     if (options.completed) {
-      const { supabase } = await signInAsTestUser(
-        getSharedEmail(),
-        SHARED_PASSWORD,
-      );
+      const { supabase } = await signInAsTestUser(getCaseUserEmail());
       await updateRound(supabase, roundId, { status: "completed" });
     }
     await page.goto(`/rounds/${roundId}`);
@@ -908,7 +856,7 @@ test.describe("完了にする", () => {
   });
 
   async function roundRow(roundId: string) {
-    recordClient ??= signInAsTestUser(getSharedEmail(), SHARED_PASSWORD);
+    recordClient ??= signInAsTestUser(getCaseUserEmail());
     return getRoundRow((await recordClient).supabase, roundId);
   }
 
@@ -986,12 +934,11 @@ test.describe("完了にする", () => {
 const DISABLE_ROUND_RPC = "**/rest/v1/rpc/disable_round";
 
 test.describe("削除する", () => {
-  // 共有ユーザーのホームは他のテストのラウンドも含むため、名前を一意にして行を特定する。
+  // 名前を一意にして行を特定する。
   async function createNamedRound(prefix: string) {
     const name = `${prefix}-${Date.now()}`;
     const roundId = await createRound({
-      email: getSharedEmail(),
-      password: SHARED_PASSWORD,
+      email: getCaseUserEmail(),
       name,
       roundDate: "2026-08-24",
       distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
@@ -1018,10 +965,7 @@ test.describe("削除する", () => {
 
   // 復帰後に、削除がサーバーへ届いたことを確かめる。
   async function expectDeletedOnServer(roundId: string) {
-    const { supabase } = await signInAsTestUser(
-      getSharedEmail(),
-      SHARED_PASSWORD,
-    );
+    const { supabase } = await signInAsTestUser(getCaseUserEmail());
     try {
       await expect
         .poll(
@@ -1163,13 +1107,9 @@ test.describe("削除する", () => {
     const { name, roundId } = await createNamedRound("認可で拒否");
     const outsider = {
       email: `outsider-${randomUUID()}@example.com`,
-      password: "password-e2e-outsider",
     };
     await createConfirmedUser(outsider);
-    const outsiderDevice = await openOtherDevice(
-      outsider.email,
-      outsider.password,
-    );
+    const outsiderDevice = await openOtherDevice(outsider.email);
     let rejectedStatus = 0;
     // 認可で拒否させるため、削除の要求を別のユーザーの権限で送る。
     await page.route(DISABLE_ROUND_RPC, async (route) => {

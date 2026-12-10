@@ -1,18 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { validateDistanceDraft } from "./distance-config";
-import { localRoundsList } from "./round-list";
-import { roundCreated } from "./round-op-test-helpers";
-import { completionConfirmation } from "./round-progress";
 import {
   baseOfServerRound,
   type RoundTables,
-  roundTablesFromCreated,
   type ServerRound,
   selectRoundState,
 } from "./round-tables";
 import type { RoundOwner } from "./scorecard-types";
 import { cellOfShot, shotCellKey } from "./shot-cell";
-import { firstEmptyCell } from "./shot-pointer";
 
 const distance = (id: string, key: string) => ({
   id,
@@ -50,15 +44,11 @@ const tables: RoundTables = {
     { ...distance("d-1", "a"), disabled: false },
     { ...distance("d-2", "b"), disabled: true },
   ],
-  shots: [
-    { ...shot("d-1", 1), disabled: false },
-    { ...shot("d-1", 2), shooter_number: 2, disabled: true },
-    { ...shot("d-2", 1), disabled: false },
-  ],
+  shots: [shot("d-1", 1), shot("d-2", 1)],
 };
 
 describe("selectRoundState", () => {
-  it("削除済みの距離、取り消した矢、削除した距離の矢を除き、disabledの列を落とす", () => {
+  it("削除済みの距離と、削除した距離の矢を除き、disabledの列を落とす", () => {
     // Given
 
     // When
@@ -75,23 +65,6 @@ describe("selectRoundState", () => {
       ownerNames: [],
       readOnly: false,
     });
-  });
-
-  it.each([
-    ["表が読むだけでない", false],
-    ["表が読むだけ", true],
-  ])("%sなら、状態のreadOnlyにその値を表す", (_name, readOnly) => {
-    // Given
-    const stored: RoundTables = {
-      ...tables,
-      round: { ...tables.round, readOnly },
-    };
-
-    // When
-    const state = selectRoundState(stored);
-
-    // Then
-    expect(state.readOnly).toBe(readOnly);
   });
 
   it.each([
@@ -118,45 +91,6 @@ describe("selectRoundState", () => {
       expect(state.ownerNames).toEqual(names);
     },
   );
-
-  it("作成の操作が表す作成直後のラウンドは、読むだけでない", () => {
-    // Given
-    const operation = roundCreated() as Parameters<
-      typeof roundTablesFromCreated
-    >[0];
-
-    // When
-    const state = selectRoundState(roundTablesFromCreated(operation));
-
-    // Then
-    expect(state.readOnly).toBe(false);
-  });
-
-  it("ラウンドの状態を、statusで表す", () => {
-    // Given
-
-    // When
-    const state = selectRoundState({
-      ...tables,
-      round: { config, status: "completed", disabled: false, readOnly: false },
-    });
-
-    // Then
-    expect(state.status).toBe("completed");
-  });
-
-  it("削除済みのラウンドは、roundDisabledで表す", () => {
-    // Given
-
-    // When
-    const state = selectRoundState({
-      ...tables,
-      round: { config, status: "in_progress", disabled: true, readOnly: false },
-    });
-
-    // Then
-    expect(state.roundDisabled).toBe(true);
-  });
 });
 
 describe("baseOfServerRound", () => {
@@ -186,37 +120,29 @@ describe("baseOfServerRound", () => {
     distances: [
       {
         ...distance("d-1", "a"),
-        disabled_at: null,
-        shots: [
-          { ...rowShot("d-1", 1), disabled_at: null },
-          { ...rowShot("d-1", 2, 2), disabled_at: "2026-09-16" },
-        ],
+        shots: [rowShot("d-1", 1), rowShot("d-1", 2, 2)],
       },
-      {
-        ...distance("d-2", "b"),
-        disabled_at: "2026-09-16",
-        shots: [{ ...rowShot("d-2", 1), disabled_at: null }],
-      },
+      { ...distance("d-2", "b"), shots: [rowShot("d-2", 1)] },
     ],
   };
 
-  it("無効化した距離(その矢を含む)を表に入れず、取り消した矢は射手を保つ削除済みの行にする", () => {
+  it("取得した距離と、距離ごとの矢を、まとめて表に入れる", () => {
     // Given
 
     // When
     const result = baseOfServerRound(serverRound, "user-1");
 
     // Then
-    expect(result.tables.distances.map((d) => d.id)).toEqual(["d-1"]);
+    expect(result.tables.distances.map((d) => d.id)).toEqual(["d-1", "d-2"]);
     expect(
       result.tables.shots.map((s) => [
         shotCellKey(cellOfShot(s)),
         s.shooter_number,
-        s.disabled,
       ]),
     ).toEqual([
-      ["d-1:1:1", 1, false],
-      ["d-1:2:1", 2, true],
+      ["d-1:1:1", 1],
+      ["d-1:2:1", 2],
+      ["d-2:1:1", 1],
     ]);
   });
 
@@ -263,7 +189,7 @@ describe("baseOfServerRound", () => {
     },
   );
 
-  it("ラウンドの設定と状態を表に入れ、行から削除の印を落とす", () => {
+  it("ラウンドの設定と状態を表に入れ、ラウンドと距離の行を削除されていないものにする", () => {
     // Given
 
     // When
@@ -280,88 +206,6 @@ describe("baseOfServerRound", () => {
       ...distance("d-1", "a"),
       disabled: false,
     });
-    expect(result.tables.shots[0]).toEqual({
-      ...rowShot("d-1", 1),
-      disabled: false,
-    });
-  });
-});
-
-describe("取得した取り消し済みの矢", () => {
-  // 2エンド×1射の距離で、エンド1は生きた矢、エンド2は取り消し済みの矢だけを持つ入力中のラウンド。
-  const origin = { ...distance("d-1", "a"), total_ends: 2, arrows_per_end: 1 };
-  const fetched: ServerRound = {
-    id: "round-1",
-    name: config.name,
-    date: config.roundDate,
-    format: config.format,
-    bow_type: config.bowType,
-    status: "in_progress",
-    owners: [
-      {
-        user_id: "user-1",
-        shooter_number: 1,
-        created_at: "2026-09-15T00:00:00+00:00",
-        users: { name: "わたなべ" },
-      },
-    ],
-    distances: [
-      {
-        ...origin,
-        disabled_at: null,
-        shots: [
-          { ...shot("d-1", 1), disabled_at: null },
-          {
-            ...shot("d-1", 2),
-            shooter_number: 2,
-            disabled_at: "2026-09-16",
-          },
-        ],
-      },
-    ],
-  };
-
-  it("画面の矢と合計に含めない", () => {
-    // Given
-    const base = baseOfServerRound(fetched, "user-1");
-
-    // When
-    const state = selectRoundState(base.tables);
-    const list = localRoundsList(
-      new Map([
-        [
-          "round-1",
-          {
-            base,
-            operations: [],
-          } as never,
-        ],
-      ]),
-    );
-
-    // Then
-    expect(state.shots.map((s) => s.end_number)).toEqual([1]);
-    expect(list.inProgress.map((item) => item.total)).toEqual([10]);
-  });
-
-  it("空のマスとして扱い、最初の空のマスになり、満杯にせず、構成の変更を妨げない", () => {
-    // Given
-    const state = selectRoundState(baseOfServerRound(fetched, "user-1").tables);
-
-    // When
-    const empty = firstEmptyCell(state.distances, state.shots);
-    const confirmation = completionConfirmation(state.distances, state.shots);
-    // 取り消し済みの矢があるエンド2を、範囲外にする。
-    const change = validateDistanceDraft(
-      { ...origin, total_ends: 1 },
-      origin,
-      state.shots,
-      [],
-    );
-
-    // Then
-    expect(empty).toEqual({ distanceId: "d-1", endNumber: 2, shotNumber: 1 });
-    expect(confirmation).toBe("unfilledCells");
-    expect(change.type).toBe("valid");
+    expect(result.tables.shots[0]).toEqual(rowShot("d-1", 1));
   });
 });

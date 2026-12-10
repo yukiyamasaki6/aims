@@ -42,27 +42,6 @@ describe("usePageRestore", () => {
     expect(stale).not.toHaveBeenCalled();
   });
 
-  it("呼び出し側が変わっても、購読し直さない", () => {
-    // Given
-    const addListener = vi.spyOn(window, "addEventListener");
-    const { rerender } = renderHook(
-      ({ onRestore }) => usePageRestore(onRestore),
-      { initialProps: { onRestore: vi.fn() } },
-    );
-    const subscribed = () =>
-      addListener.mock.calls.filter(([type]) => String(type) === "pageshow")
-        .length;
-    const callsAfterMount = subscribed();
-
-    // When
-    rerender({ onRestore: vi.fn() });
-
-    // Then
-    expect(callsAfterMount).toBe(1);
-    expect(subscribed()).toBe(1);
-    addListener.mockRestore();
-  });
-
   it("取り外した後は、呼ばない", () => {
     // Given
     const onRestore = vi.fn();

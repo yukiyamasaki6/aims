@@ -4,7 +4,6 @@ import { forwardRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { ROUNDS_PATH } from "@/routes";
 import SignInPage from "./page";
 
 const authText = translatorFor("auth");
@@ -12,11 +11,10 @@ const authText = translatorFor("auth");
 // ページ全体の置き換え(window.location.replace)の境界。jsdomは文書の置き換えを実装していないため、場所ごと差し替える。
 const page = vi.hoisted(() => ({ replace: vi.fn() }));
 
-function setLocation(search = "", hash = "") {
+function setLocation(search = "") {
   vi.stubGlobal("location", {
     pathname: "/signin",
     search,
-    hash,
     replace: page.replace,
   });
 }
@@ -24,7 +22,6 @@ function setLocation(search = "", hash = "") {
 const auth = vi.hoisted(() => ({
   signInWithOtp: vi.fn(),
   verifyOtp: vi.fn(),
-  // biome-ignore lint/style/useNamingConvention: SDKのメソッド名。
   signInWithOAuth: vi.fn(),
 }));
 const connection = vi.hoisted(() => ({
@@ -148,91 +145,6 @@ describe("サインイン画面の入口", () => {
 
     // Then
     expect(page.replace).toHaveBeenCalledExactlyOnceWith("/rounds/new");
-  });
-
-  it("遷移元がハッシュを持たず、今のURLにハッシュがあるときは、成功時にハッシュ付きの遷移元へ遷移する", async () => {
-    // Given
-    setLocation("?returnTo=%2Frounds%2Fhistory", "#settings/account/email");
-    auth.signInWithOtp.mockResolvedValue({ error: null });
-    auth.verifyOtp.mockResolvedValue({
-      data: { session: {}, user: { id: "user-1" } },
-      error: null,
-    });
-    const user = userEvent.setup();
-    render(<SignInPage />, { wrapper: IntlTestProvider });
-    await fillAndVerify(user);
-
-    // When
-    await user.click(submitButton());
-    await user.type(
-      screen.getByPlaceholderText(authText("otpCodePlaceholder")),
-      "123456",
-    );
-    await user.click(
-      screen.getByRole("button", { name: authText("otpVerify") }),
-    );
-
-    // Then
-    expect(page.replace).toHaveBeenCalledExactlyOnceWith(
-      "/rounds/history#settings/account/email",
-    );
-  });
-
-  it("遷移元が既にハッシュを持てば、今のハッシュを足さずにその遷移元へ遷移する", async () => {
-    // Given
-    setLocation(
-      `?returnTo=${encodeURIComponent("/rounds#settings/account")}`,
-      "#settings/account/email",
-    );
-    auth.signInWithOtp.mockResolvedValue({ error: null });
-    auth.verifyOtp.mockResolvedValue({
-      data: { session: {}, user: { id: "user-1" } },
-      error: null,
-    });
-    const user = userEvent.setup();
-    render(<SignInPage />, { wrapper: IntlTestProvider });
-    await fillAndVerify(user);
-
-    // When
-    await user.click(submitButton());
-    await user.type(
-      screen.getByPlaceholderText(authText("otpCodePlaceholder")),
-      "123456",
-    );
-    await user.click(
-      screen.getByRole("button", { name: authText("otpVerify") }),
-    );
-
-    // Then
-    expect(page.replace).toHaveBeenCalledExactlyOnceWith(
-      "/rounds#settings/account",
-    );
-  });
-
-  it("遷移元が無いときは、設定のハッシュがあっても足さず、既定の行き先へ遷移する", async () => {
-    // Given
-    setLocation("", "#settings/account");
-    auth.signInWithOtp.mockResolvedValue({ error: null });
-    auth.verifyOtp.mockResolvedValue({
-      data: { session: {}, user: { id: "user-1" } },
-      error: null,
-    });
-    const user = userEvent.setup();
-    render(<SignInPage />, { wrapper: IntlTestProvider });
-    await fillAndVerify(user);
-
-    // When
-    await user.click(submitButton());
-    await user.type(
-      screen.getByPlaceholderText(authText("otpCodePlaceholder")),
-      "123456",
-    );
-    await user.click(
-      screen.getByRole("button", { name: authText("otpVerify") }),
-    );
-
-    // Then
-    expect(page.replace).toHaveBeenCalledExactlyOnceWith(ROUNDS_PATH);
   });
 
   it("「Googleで続ける」を押すと、認証サービスへGoogleでの認証を頼む", async () => {

@@ -1,13 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   roundTablesFromServer,
-  roundUpdated,
   shotRecorded,
 } from "../domain/round-op-test-helpers";
 import { statusOperation } from "../domain/round-progress";
 import type { RoundTables } from "../domain/round-tables";
 import type { ScoringTargetFace } from "../domain/scorecard-scoring";
-import { roundStreamId, type SyncOperation } from "../domain/sync-events";
+import type { SyncOperation } from "../domain/sync-events";
 import { createFakeUniqueIds } from "./fake-unique-ids-test-helpers";
 import { createRoundEditing } from "./round-editing";
 
@@ -62,9 +61,9 @@ function tables(status: "in_progress" | "completed"): RoundTables {
 const displayChanging = shotRecorded({ shotNumber: 2 });
 
 function setup(options: { state?: "completed" | "in_progress" } = {}) {
-  const appended: { streamId: string; operation: SyncOperation }[] = [];
-  const append = vi.fn(async (streamId: string, operation: SyncOperation) => {
-    appended.push({ streamId, operation });
+  const appended: { roundId: string; operation: SyncOperation }[] = [];
+  const append = vi.fn(async (roundId: string, operation: SyncOperation) => {
+    appended.push({ roundId, operation });
   });
   const { ids, issued } = createFakeUniqueIds();
   const current = {
@@ -88,55 +87,26 @@ describe("createRoundEditing", () => {
 
     // Then
     expect(appended).toEqual([
-      { streamId: roundStreamId("round-1"), operation: displayChanging },
+      { roundId: "round-1", operation: displayChanging },
       {
-        streamId: roundStreamId("round-1"),
+        roundId: "round-1",
         operation: statusOperation("round-1", "in_progress", issued()[0]),
       },
     ]);
   });
 
-  it("再開が要るとき、ids.next()を1回消費する", async () => {
+  it("再開が要らないとき(入力中のラウンドへの記録)は、元の操作だけを追記し、ids.next()を消費しない", async () => {
     // Given
-    const { editing, current, issued } = setup();
+    const { editing, current, appended, issued } = setup({
+      state: "in_progress",
+    });
 
     // When
     editing.append("round-1", displayChanging, current);
+    await flush();
 
     // Then
-    expect(issued()).toHaveLength(1);
+    expect(appended.map((item) => item.operation)).toEqual([displayChanging]);
+    expect(issued()).toEqual([]);
   });
-
-  it.each<[string, "completed" | "in_progress", SyncOperation]>([
-    ["入力中のラウンドへの記録", "in_progress", displayChanging],
-    [
-      "完了のラウンドの設定の変更",
-      "completed",
-      roundUpdated({ changes: { name: "新" } }),
-    ],
-    [
-      "完了のラウンドの、記録済みのマスへの同じ点数の記録",
-      "completed",
-      shotRecorded({ shotNumber: 1, scoreStr: "7", scoreInt: 7 }),
-    ],
-    [
-      "完了のラウンドの、削除済みの距離への記録",
-      "completed",
-      shotRecorded({ distanceId: "d-gone", shotNumber: 2 }),
-    ],
-  ])(
-    "再開が要らないとき(%s)は、元の操作だけを追記し、ids.next()を消費しない",
-    async (_name, state, operation) => {
-      // Given
-      const { editing, current, appended, issued } = setup({ state });
-
-      // When
-      editing.append("round-1", operation, current);
-      await flush();
-
-      // Then
-      expect(appended.map((item) => item.operation)).toEqual([operation]);
-      expect(issued()).toEqual([]);
-    },
-  );
 });

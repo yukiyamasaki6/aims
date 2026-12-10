@@ -1,36 +1,21 @@
-import type { Clock } from "@/lib/clock/contract/clock";
+import type { PageNavigation } from "@/lib/page-navigation/contract/page-navigation";
 
-// Service Workerの登録。waitingは、待機中の版が今あるかを同期で返す。
-// 例外: skipWaitingは投げない。updateは失敗で拒否することがあり、手続きが無視する。
+// Service Workerの登録。
+// 例外: updateは失敗で拒否することがあり、手続きが無視する。
 export type SwRegistration = {
-  readonly waiting: boolean;
-  // 待機中の版へSKIP_WAITINGを送る。
-  skipWaiting(): void;
-  update(): Promise<void>;
+  // 新しい版があるかを確かめる。新しい版は、届くとすぐに有効になる(sw.ts)。
+  update(): Promise<unknown>;
 };
 
 // Service Workerの提供元。
-// 例外: getRegistrationは拒否することがある(未対応の環境を含む)。手続きが受け止め、登録が無い場合と同様に扱い、次の機会に再取得する。onControllerChangeは投げない。
+// 例外: registerは拒否することがある(Service Workerを使えない環境、スクリプトの取得の失敗など)。手続きが受け止める。controlledとonControllerChangeは、登録の前に呼ばれ、Service Workerを使えない環境でも投げない(制御されていないとし、通知しない)。
 export type SwHost = {
-  getRegistration(): Promise<SwRegistration | undefined>;
-  // 制御するService Workerが替わる通知の購読。解除する関数を返す。
-  onControllerChange(listener: () => void): () => void;
-};
-
-// 内部へ移る通常のリンク操作。
-export type LinkClick = {
-  // 遷移を止める。
-  block(): void;
-  // 文書を読み直して遷移先へ進む。
-  follow(): void;
-  // 同じ操作を押し直して、通常の遷移を進める。押し直しは購読者へ届かない。
-  repeat(): void;
-};
-
-// リンクの操作の購読。内部の通常のリンク操作だけが届く。解除する関数を返す。
-// 例外: どれも投げない。
-export type LinkClicks = {
-  onClick(listener: (link: LinkClick) => void): () => void;
+  // Service Workerを登録し、その登録を返す。登録済みなら同じ登録を返す。
+  register(): Promise<SwRegistration>;
+  // 今、この文書をService Workerが制御しているか。
+  controlled(): boolean;
+  // 制御するService Workerが替わる通知の購読。文書の間、解除しない。
+  onControllerChange(listener: () => void): void;
 };
 
 // 保存の途中の操作が全て終わるまで解決しない。
@@ -39,110 +24,84 @@ type PersistenceWait = {
 };
 
 export type UpdateActivation = {
-  // リンク操作の購読を始める。返す関数で購読を解除する。始めた切り替えは終わるまで進む。
-  start(): () => void;
-  // 画面の経路が変わった。登録を保持し、更新の確認を行う。
-  pathChanged(): void;
+  // Service Workerを登録し、制御するService Workerが替わったことを見張る。
+  start(): void;
+  // アプリの中のリンクで、その経路へ移る。読み込みの後に新しい版へ替わっていれば、保存を待ってからページ全体を読み込む。替わっていなければ、更新を確かめ、ページを読み込み直さずに移る。
+  // replace: 履歴を積まず、今の履歴を置き換える(どちらの移り方でも)。
+  follow(path: string, replace: boolean): void;
+  // 新しい版で今のページを読み込み直す(新しい版が端末の保存の形を上げようとしたとき)。
+  // 制御するService Workerが替わっていれば、保存を待ってから直ちに読み込み直す。まだなら更新を確かめ、次に替わったときに読み込み直す。
+  reloadToLatest(): void;
 };
 
-type Dependencies = {
+// アプリの中のリンクの移動を受け持ち、開いたままの画面を新しい版へ移す。
+// 新しい版は届くとすぐに有効になり、表示中の画面は読み込み直さない(古い画面は、読み込みの後にビルドごとのファイルを読まない)。
+// この文書の読み込みの後に制御するService Workerが替わったら、次のリンクの移動で、移り先のページ全体を読み込む。移り先は最初から新しい版で表示される。
+// 読み込みの時点で制御されていなかった文書(初回の訪問)は、最初の制御の開始を版の替わりに数えない。その文書は、制御を始めたService Workerと同じ版である。
+// 保存の途中の操作を失わないため、ページを読み込む経路だけで保存を待つ。
+// 更新の確認はリンクの移動のときだけ行う。リンク以外の移動(手続きの後の移動、戻る・進む)では、確かめず、版も切り替えない。
+export function createUpdateActivation({
+  host,
+  persistence,
+  navigation,
+}: {
   host: SwHost;
-  links: LinkClicks;
   persistence: PersistenceWait;
-  clock: Clock;
-  // 1回の切り替えがクリックから共有する期限(ms)。
-  deadlineMs: number;
-};
-
-// 待機中の版を有効にしてから遷移先の文書を取得させる。リンクの操作を止めている間の処理で、クリックから1つの期限を共有する。
-// 順序は、SKIP_WAITINGの送信(1回)、controllerchangeの待ち、文書を読み直す直前の保存の再確認。
-// 保存の途中の操作を失わないため、文書を読み直す経路だけで保存を待つ。保存が終わらないときは、読み直さずに諦める。
-// 期限までに終わらないときはonGiveUp、済めばonSwitchedを呼ぶ。中止はできず、始めた切り替えは終わるまで進む。
-function switchToWaiting(
-  { host, persistence, clock, deadlineMs }: Dependencies,
-  registration: SwRegistration,
-  { onSwitched, onGiveUp }: { onSwitched: () => void; onGiveUp: () => void },
-): void {
-  let unsubscribe: (() => void) | undefined;
-  let cancelDeadline = () => {};
-  const deadline = new Promise<false>((resolve) => {
-    cancelDeadline = clock.after(deadlineMs, () => resolve(false));
-  });
-  const cleanup = () => {
-    cancelDeadline();
-    unsubscribe?.();
-  };
-
-  const run = async () => {
-    const changed = new Promise<true>((resolve) => {
-      unsubscribe = host.onControllerChange(() => resolve(true));
-    });
-    registration.skipWaiting();
-    if (!(await Promise.race([changed, deadline]))) return false;
-    return Promise.race([
-      persistence.whenPersisted().then(() => true),
-      deadline,
-    ]);
-  };
-
-  void run().then((switched) => {
-    cleanup();
-    if (switched) onSwitched();
-    else onGiveUp();
-  });
-}
-
-// 待機中の版を、内部リンクの操作の前に有効にしてから遷移させ、遷移先を最初から新しいビルドで表示する。
-// 遷移の文書取得を旧版が返すと旧ビルドの枠が出るため、取得の前に切り替える。待機の判定は、保持した登録のwaitingの同期の読み取りだけで行う。
-// 経路の変化ごとに、待機の有無によらず更新を確認し、見つかった版は次のリンク操作で切り替える。
-// 保持の前の操作、切り替えの失敗、リンク以外の経路(router.push、戻る・進む)では切り替えない。次の遷移で通常どおり判定する。
-export function createUpdateActivation(deps: Dependencies): UpdateActivation {
-  const { host, links } = deps;
+  navigation: Pick<
+    PageNavigation,
+    "go" | "replace" | "load" | "loadReplacing" | "reload"
+  >;
+}): UpdateActivation {
   let registration: SwRegistration | undefined;
-  // 切り替え中。完了(onSwitched)・諦め(giveUp)で偽に戻す。
-  let switching = false;
+  let replaced = false;
+  let reloadRequested = false;
 
-  // 登録を未保持なら取得して保持する。保持だけを行い、切り替えも更新もしない。
-  function holdRegistration() {
-    if (registration) return;
-    void host
-      .getRegistration()
-      .then((found) => {
-        if (found) registration = found;
-      })
-      .catch(() => {});
+  function reload() {
+    void persistence.whenPersisted().then(() => navigation.reload());
   }
 
-  // 切り替えを諦めたとき、同じ操作を押し直して通常の遷移を進める(旧版が旧ビルドの枠を返す)。
-  function giveUp(link: LinkClick) {
-    switching = false;
-    link.repeat();
-  }
-
-  // 待機中の版があれば遷移を止めて、切り替えてから文書を取得させる。
-  function handleClick(link: LinkClick) {
-    if (!registration) return;
-    if (!registration.waiting && !switching) return;
-    link.block();
-    if (switching) return;
-    switching = true;
-    switchToWaiting(deps, registration, {
-      onSwitched: () => {
-        switching = false;
-        link.follow();
-      },
-      onGiveUp: () => giveUp(link),
-    });
+  // 新しい版があるかを確かめる。確認の失敗(オフラインなど)は無視する。
+  function checkUpdate() {
+    registration?.update().catch(() => {});
   }
 
   return {
     start() {
-      return links.onClick(handleClick);
+      // 登録の前から見張る。登録が解決する前に、新しい版が制御を始めることがあるため。
+      let controlled = host.controlled();
+      host.onControllerChange(() => {
+        if (controlled) replaced = true;
+        controlled = true;
+        // 読み込み直しを頼まれた後の制御の開始は、最初の1回でも新しい版である(登録が最新のスクリプトを取得する)。
+        if (reloadRequested) reload();
+      });
+      void host
+        .register()
+        .then((registered) => {
+          registration = registered;
+        })
+        .catch(() => {});
     },
-    // 経路の変化のあと、登録を保持して更新を確認する。失敗は無視する。
-    pathChanged() {
-      holdRegistration();
-      registration?.update().catch(() => {});
+    follow(path, replace) {
+      if (replaced) {
+        void persistence
+          .whenPersisted()
+          .then(() =>
+            replace ? navigation.loadReplacing(path) : navigation.load(path),
+          );
+        return;
+      }
+      checkUpdate();
+      if (replace) navigation.replace(path);
+      else navigation.go(path);
+    },
+    reloadToLatest() {
+      if (replaced) {
+        reload();
+        return;
+      }
+      reloadRequested = true;
+      checkUpdate();
     },
   };
 }

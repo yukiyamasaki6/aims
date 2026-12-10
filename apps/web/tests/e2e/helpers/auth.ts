@@ -1,5 +1,3 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
 import {
   type BrowserContext,
   expect,
@@ -19,9 +17,8 @@ const authText = translatorFor("auth");
 const navigationText = translatorFor("navigation");
 const settingsText = translatorFor("settings");
 
-export const SHARED_AUTH_STATE_PATH = "playwright/.auth/e2e-shared-user.json";
-const SHARED_EMAIL_PATH = "playwright/.auth/e2e-shared-email.txt";
-export const SHARED_PASSWORD = "password-e2e-shared";
+// ケースの利用者の印となる認証状態のファイル。これを指定したケースには、自動のfixture(caseUser)がケースごとに使い捨ての利用者を作ってサインインさせる。ファイルの中身は使わない。
+export const CASE_USER_STATE_PATH = "playwright/.auth/case-user.json";
 
 // ハイドレーション完了前にクリック・入力すると、ハンドラ未接続で空振り
 // したり、直後の再描画で入力値が消えたりすることがある（e2eで確認済み）。
@@ -31,33 +28,18 @@ export async function waitForHydration(page: Page): Promise<void> {
   await expect(page.locator('[data-hydrated="true"]')).toBeAttached();
 }
 
-// テストは毎回同じ初期状態から始まるべきという原則を、DBリセットに頼らず
-// 保証する。rounds/preset_roundsはユーザー単位でRLS・owner_idにより
-// 可視性が絞られるため、実行のたびに使い捨ての新しいメールアドレスに
-// することで、過去の実行で作成したラウンドやプリセットがこのユーザーには
-// 一切見えない＝一覧が必ず空から始まる状態を実現できる（データを消す
-// 必要がない）。workerは複数プロセスに分かれるため、モジュール内で直接
-// Date.now()するとプロセスごとに値がずれてしまう。auth.setup.ts（setup
-// プロジェクト）だけが値を生成してファイルに書き出し、他のテストは
-// （setupプロジェクトへの依存により必ず書き込み後に実行される）テスト
-// 本体の中でこのファイルを読む。
-export function saveSharedEmail(email: string): void {
-  mkdirSync(dirname(SHARED_EMAIL_PATH), { recursive: true });
-  writeFileSync(SHARED_EMAIL_PATH, email, "utf-8");
+// CASE_USER_STATE_PATHを指定したケースの利用者のメールアドレス。自動のfixture(caseUser)が記録する。
+let caseUserEmail: { testId: string; email: string } | undefined;
+export function setCaseUserEmail(email: string) {
+  caseUserEmail = { testId: test.info().testId, email };
 }
-
-let isolatedEmail: { testId: string; email: string } | undefined;
-export function setIsolatedEmail(email: string) {
-  isolatedEmail = { testId: test.info().testId, email };
-}
-export function getSharedEmail(): string {
-  if (isolatedEmail?.testId === test.info().testId) return isolatedEmail.email;
-  if (!existsSync(SHARED_EMAIL_PATH)) {
+export function getCaseUserEmail(): string {
+  if (caseUserEmail?.testId !== test.info().testId) {
     throw new Error(
-      `${SHARED_EMAIL_PATH} not found. The "setup" project (auth.setup.ts) must run first.`,
+      "No case user. Use the case user state (CASE_USER_STATE_PATH) so that the caseUser fixture prepares one.",
     );
   }
-  return readFileSync(SHARED_EMAIL_PATH, "utf-8");
+  return caseUserEmail.email;
 }
 
 // 登録とサインインの画面操作（OTPメール確認）の検証はaccount.spec.tsが
@@ -65,7 +47,6 @@ export function getSharedEmail(): string {
 // OTPポーリングを経由しない。
 export async function createConfirmedUser(input: {
   email: string;
-  password?: string;
   storedPassword?: string;
 }): Promise<void> {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -193,7 +174,7 @@ async function rememberLocalUser(
 export async function prepareConfirmedUserSession(
   context: BrowserContext,
   appUrl: string,
-  input: { email: string; password: string },
+  input: { email: string },
   options?: { clearStorage?: boolean },
 ): Promise<string> {
   await createConfirmedUser(input);
@@ -252,9 +233,10 @@ export async function clickSignInAndAwaitRounds(
   await waitForHydration(page);
 }
 
-export async function signUpAndSignIn(
+// 確認済みの利用者を管理APIで作り(既にあればそのまま)、サインイン画面でコードを確認してサインインする。
+export async function createUserAndSignIn(
   page: Page,
-  input: { email: string; password: string },
+  input: { email: string },
 ): Promise<void> {
   await createConfirmedUser(input);
 

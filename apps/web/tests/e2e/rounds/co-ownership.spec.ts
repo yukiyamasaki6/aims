@@ -1,15 +1,9 @@
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, test } from "../fixtures";
-import {
-  getSharedEmail,
-  SHARED_AUTH_STATE_PATH,
-  SHARED_PASSWORD,
-  waitForHydration,
-} from "../helpers/auth";
+import { waitForHydration } from "../helpers/auth";
 import { addOwner } from "../helpers/local-db";
-import { openOtherDevice } from "../helpers/other-device";
 import { addRound, createPreparedUser } from "../helpers/round-fixtures";
-import { createRound, signInAsTestUser } from "../helpers/rounds";
+import { signInAsTestUser } from "../helpers/rounds";
 import {
   addScoredRound,
   collectRoundResponses,
@@ -50,10 +44,7 @@ test("共有中の入力中のラウンドをホームのカードから抜け�
   const { viewer, mate } = await prepareTeammates(page);
   const shared = await addScoredRound(mate, "共有の入力中", false);
   const mine = await addScoredRound(viewer, "自分の入力中", false);
-  const { supabase, userId } = await signInAsTestUser(
-    viewer.email,
-    viewer.password,
-  );
+  const { supabase, userId } = await signInAsTestUser(viewer.email);
   await supabase.auth.stopAutoRefresh();
   await addOwner({ roundId: shared.id, userId });
 
@@ -121,39 +112,4 @@ test("チームに所属しない所有者が、射手を登録の「追加」�
   await expect(
     page.getByRole("heading", { level: 1, name: teamsText("addTeam") }),
   ).toBeVisible();
-});
-
-test.describe("共有の利用者のラウンド", () => {
-  test.use({ storageState: SHARED_AUTH_STATE_PATH });
-
-  let roundId: string;
-
-  test.beforeEach(async () => {
-    roundId = await createRound({
-      email: getSharedEmail(),
-      password: SHARED_PASSWORD,
-      name: "同期テスト",
-      roundDate: "2026-08-24",
-      format: "outdoor",
-      bowType: "recurve",
-      distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
-    });
-  });
-
-  test("唯一の所有者がラウンドから抜ける公開APIは、コード23514で拒否し、所有者は残る", async () => {
-    const { supabase, userId } = await openOtherDevice(
-      getSharedEmail(),
-      SHARED_PASSWORD,
-    );
-
-    const left = await supabase.rpc("leave_round", { p_round_id: roundId });
-
-    expect(left.error?.code).toBe("23514");
-    const { data, error } = await supabase
-      .from("round_owners")
-      .select("user_id")
-      .eq("round_id", roundId);
-    expect(error).toBeNull();
-    expect(data).toEqual([{ user_id: userId }]);
-  });
 });

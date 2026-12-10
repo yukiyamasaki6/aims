@@ -1,4 +1,3 @@
-// biome-ignore-all lint/style/useNamingConvention: 生成した型(types/supabase.ts)のスキーマの形(Functions、Tables)と、DBの応答の項目名に合わせるため。
 import { describe, expect, it, vi } from "vitest";
 import type {
   DatabaseGateway,
@@ -42,11 +41,11 @@ describe("createSupabaseAccountDeletion", () => {
     });
   });
 
-  it("管理者が自分1人のチームによる拒否(23514)は、専用の種類に写す", async () => {
+  it("管理者が自分1人のチームによる拒否(team_admin_required)は、専用の種類に写す", async () => {
     // Given
     const { account } = setup(async () => ({
       data: null,
-      error: { code: "23514", message: "check_violation" },
+      error: { code: "23514", message: "team_admin_required" },
       status: 400,
     }));
 
@@ -59,18 +58,29 @@ describe("createSupabaseAccountDeletion", () => {
 
   it.each([
     [
-      "認可条件の不足(PT403、otp_confirmation_required)",
+      "直近のOTPが無い(PT409、recent_otp_missing)",
+      "PT409",
+      "recent_otp_missing",
+      409,
+    ],
+    [
+      "対象の不一致(PT403、delete_account_forbidden)",
       "PT403",
-      "otp_confirmation_required",
+      "delete_account_forbidden",
       403,
     ],
     [
-      "対象の不一致(PT403、account_deletion_forbidden)",
-      "PT403",
-      "account_deletion_forbidden",
-      403,
+      "内部の失敗(PT500、account_deletion_log_failed)",
+      "PT500",
+      "account_deletion_log_failed",
+      500,
     ],
-    ["他のコードの拒否(P0001)", "P0001", "拒否", 400],
+    [
+      "同じコードの所有者の検査(23514、round_owner_required)",
+      "23514",
+      "round_owner_required",
+      400,
+    ],
     [
       "制限時間(57014)",
       "57014",

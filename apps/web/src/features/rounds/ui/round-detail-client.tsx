@@ -1,14 +1,14 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
+import { FetchState, LoadingState } from "@/components/fetch-state";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { roundIdOfPath } from "../domain/round-routes";
-import { FetchState, LoadingState, NotFoundState } from "./fetch-state";
 import { RoundDetailFrame } from "./round-detail-frame";
-import { useRoundProcedures } from "./rounds-context";
 import { ScorecardClient } from "./scorecard-client";
-import { useFetchResult } from "./use-fetch-result";
 import { useRoundScreen } from "./use-round-screen";
 
 // 設定カードと合計バー（45px+46px、-mt-6で接するため合わせて91px）を1枠で、
@@ -34,6 +34,16 @@ function DetailScroll({ children }: { children: ReactNode }) {
   );
 }
 
+// ラウンドが見つからない(存在しない・読めない・削除済み)表示。
+function NotFoundState() {
+  const t = useTranslations("rounds");
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-sm">
+      <p>{t("detailNotFound")}</p>
+    </div>
+  );
+}
+
 // pathnameは取得のkeyにだけ使い、初回描画は取得中の枠になる。
 // SSRのHTMLと、Service Workerが別URLへ返す枠のHTMLが同一になり、水和が一致する。
 // IDごとに部品を作り直す。詳細から別の詳細へ移っても、Nextのルーターは同じ枠の部品を作り直さないため、前のIDの状態が残る。
@@ -48,12 +58,11 @@ export function RoundDetailClient() {
 
 // IDが読めないパス(枠のプレースホルダー、UUIDでないID)。問い合わせず、初回描画は取得中の枠、その後は見つからない。
 function InvalidRoundDetail() {
-  const { whenOnline } = useRoundProcedures();
-  const { view } = useFetchResult<never>(notFoundNow, whenOnline);
+  const hydrated = useHydrated();
   return (
     <RoundDetailFrame>
       <DetailScroll>
-        {view.status === "loading" ? (
+        {!hydrated ? (
           <LoadingState loading={<ScorecardSkeleton />} />
         ) : (
           <NotFoundState />
@@ -62,8 +71,6 @@ function InvalidRoundDetail() {
     </RoundDetailFrame>
   );
 }
-
-const notFoundNow = () => Promise.resolve({ status: "not-found" as const });
 
 // 存在の判断・取得・再試行は窓口が持つ。ここは窓口の状態を描くだけ。
 function RoundDetailLoader({ roundId }: { roundId: string }) {
@@ -76,11 +83,15 @@ function RoundDetailLoader({ roundId }: { roundId: string }) {
   return (
     <RoundDetailFrame>
       <DetailScroll>
-        <FetchState
-          view={view}
-          onRetry={retry}
-          loading={<ScorecardSkeleton />}
-        />
+        {view.status === "not-found" ? (
+          <NotFoundState />
+        ) : (
+          <FetchState
+            view={view}
+            onRetry={retry}
+            loading={<ScorecardSkeleton />}
+          />
+        )}
       </DetailScroll>
     </RoundDetailFrame>
   );

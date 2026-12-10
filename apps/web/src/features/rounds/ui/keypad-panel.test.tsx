@@ -10,7 +10,7 @@ describe("KeypadPanel", () => {
 
     // When
     render(
-      <KeypadPanel open onNodeChange={vi.fn()} onClose={vi.fn()}>
+      <KeypadPanel open onClose={vi.fn()} shooterSelect={null}>
         score buttons
       </KeypadPanel>,
       { wrapper: IntlTestProvider },
@@ -19,28 +19,21 @@ describe("KeypadPanel", () => {
     // Then
     expect(screen.getByText("score buttons")).toBeInTheDocument();
     expect(screen.getByTestId("keypad-panel-close")).toBeInTheDocument();
-    expect(screen.getByTestId("keypad-panel")).toHaveAttribute(
-      "aria-hidden",
-      "false",
-    );
   });
 
-  it("marks the panel aria-hidden while closed", () => {
+  it("keeps the panel in place but invisible with zero width while closed", () => {
     // Given
 
     // When
     render(
-      <KeypadPanel open={false} onNodeChange={vi.fn()} onClose={vi.fn()}>
+      <KeypadPanel open={false} onClose={vi.fn()} shooterSelect={null}>
         score buttons
       </KeypadPanel>,
       { wrapper: IntlTestProvider },
     );
 
     // Then
-    expect(screen.getByTestId("keypad-panel")).toHaveAttribute(
-      "aria-hidden",
-      "true",
-    );
+    expect(screen.getByTestId("keypad-panel")).toHaveClass("invisible", "w-0");
   });
 
   it("calls onClose when the close button is clicked", async () => {
@@ -48,7 +41,7 @@ describe("KeypadPanel", () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
     render(
-      <KeypadPanel open onNodeChange={vi.fn()} onClose={onClose}>
+      <KeypadPanel open onClose={onClose} shooterSelect={null}>
         score buttons
       </KeypadPanel>,
       { wrapper: IntlTestProvider },
@@ -59,22 +52,5 @@ describe("KeypadPanel", () => {
 
     // Then
     expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it("never renders a backdrop overlay, unlike the left panel's mobile menu", () => {
-    // Given
-
-    // When
-    render(
-      <KeypadPanel open onNodeChange={vi.fn()} onClose={vi.fn()}>
-        score buttons
-      </KeypadPanel>,
-      { wrapper: IntlTestProvider },
-    );
-
-    // Then
-    // 唯一のボタンは閉じるボタン自身であり、レフトパネルのような
-    // 全画面を覆う灰色オーバーレイ用のボタンは存在しない。
-    expect(screen.getAllByRole("button")).toHaveLength(1);
   });
 });

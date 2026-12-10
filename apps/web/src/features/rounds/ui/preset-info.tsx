@@ -1,7 +1,6 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { cn } from "@/lib/utils";
 import type { TargetFaceView } from "../domain/target-face";
 import { TargetFaceInfo } from "./target-face-info";
 import { useOptionLabels } from "./use-option-labels";
@@ -74,14 +73,12 @@ export type DistanceInfoItem = {
 function DistanceInfoList({
   items,
   format,
-  className,
 }: {
   items: DistanceInfoItem[];
   format: string;
-  className?: string;
 }) {
   return (
-    <div className={cn("flex flex-col gap-2", className)}>
+    <div className="flex flex-col gap-2">
       {items.map(({ key, ...item }) => (
         <DistanceInfo key={key} format={format} {...item} />
       ))}

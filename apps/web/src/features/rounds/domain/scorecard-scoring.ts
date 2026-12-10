@@ -16,7 +16,7 @@ export type ScoringTargetFace = {
 };
 
 // テンキーの1キー分の得点と配色。
-export type ScoreKey = {
+type ScoreKey = {
   scoreStr: string;
   scoreInt: number;
   color: string;
@@ -32,7 +32,7 @@ type TopScoreSummary = {
 };
 
 // 合計点、入力済みの矢1本あたりの平均点と、集計できる場合の最高点数などの本数。
-export type ScoreSummary = {
+type ScoreSummary = {
   total: number;
   average: number | null;
   topScores: TopScoreSummary | null;
@@ -54,18 +54,6 @@ export function compareDistancePosition(
   b: Pick<Distance, "id" | "position_key">,
 ): number {
   return comparePositionKey(a.position_key, a.id, b.position_key, b.id);
-}
-
-// 並び順（position_key）での距離の番号を1始まりで返す。
-export function distanceNumber(
-  distances: Pick<Distance, "id" | "position_key">[],
-  distanceId: string,
-): number {
-  return (
-    [...distances]
-      .sort(compareDistancePosition)
-      .findIndex((d) => d.id === distanceId) + 1
-  );
 }
 
 // 矢が、距離の構成(エンド数・射数/エンド・的)で有効か。サーバーの`shot_fits`と同じ判定にする。

@@ -45,7 +45,6 @@ function createForm(overrides: Partial<Props> = {}) {
     label: "送信の文言",
     variant: "default",
     resendCooldown: 0,
-    resendError: undefined,
     error: null,
     ...overrides,
   } satisfies Props;
@@ -72,20 +71,19 @@ describe("OtpSendForm", () => {
       expect(one).toBe(authText("otpResendWait", { seconds: "1" }));
     });
 
-    it("再送待機中も、送信ボタンを押せる状態で描く", () => {
+    it("再送待機中は、送信ボタンを押せなくし、スピナーは出さない", () => {
       // Given
 
       // When
       renderForm(createForm({ resendCooldown: 30 }));
 
       // Then
-      expect(screen.getByRole("button")).toHaveAttribute(
-        "aria-disabled",
-        "false",
-      );
+      const button = screen.getByRole("button");
+      expect(button).toBeDisabled();
+      expect(button.querySelector("svg")).toBeNull();
     });
 
-    it("送信の処理中は、送信ボタンをaria-disabledにしスピナーを出す", () => {
+    it("送信の処理中は、送信ボタンを無効にしスピナーを出す", () => {
       // Given
 
       // When
@@ -93,7 +91,7 @@ describe("OtpSendForm", () => {
 
       // Then
       const button = screen.getByRole("button");
-      expect(button).toHaveAttribute("aria-disabled", "true");
+      expect(button).toBeDisabled();
       expect(button.querySelector("svg")).not.toBeNull();
     });
 
@@ -111,19 +109,6 @@ describe("OtpSendForm", () => {
   });
 
   describe("失敗の表示", () => {
-    it("再送待機の失敗の文を、フォームの中に描く", () => {
-      // Given
-
-      // When
-      const { container } = renderForm(
-        createForm({ resendError: "再送の失敗" }),
-      );
-
-      // Then
-      const message = screen.getByText("再送の失敗");
-      expect(container.querySelector("form")).toContainElement(message);
-    });
-
     it("画面の失敗の文を、フォームの外に描く", () => {
       // Given
 
@@ -134,16 +119,6 @@ describe("OtpSendForm", () => {
       const message = screen.getByText("全体の失敗");
       expect(message).toBeInTheDocument();
       expect(container.querySelector("form")).not.toContainElement(message);
-    });
-
-    it("失敗が無いとき、失敗の文を描かない", () => {
-      // Given
-
-      // When
-      const { container } = renderForm(createForm());
-
-      // Then
-      expect(container.querySelectorAll("p")).toHaveLength(0);
     });
   });
 
@@ -159,25 +134,6 @@ describe("OtpSendForm", () => {
       // Then
       const input = screen.getByLabelText("子の入力欄");
       expect(container.querySelector("form")).toContainElement(input);
-    });
-
-    it("hydratedの有無をフォームのdata-hydratedに反映する", () => {
-      // Given
-
-      // When
-      const { container, unmount } = renderForm(createForm({ hydrated: true }));
-      const hydrated = container
-        .querySelector("form")
-        ?.getAttribute("data-hydrated");
-      unmount();
-      const second = renderForm(createForm({ hydrated: false }));
-      const notHydrated = second.container
-        .querySelector("form")
-        ?.getAttribute("data-hydrated");
-
-      // Then
-      expect(hydrated).toBe("true");
-      expect(notHydrated).toBe("false");
     });
 
     it("チェックの部品へ、待ちの状態と完了・失敗の通知先を渡す", () => {

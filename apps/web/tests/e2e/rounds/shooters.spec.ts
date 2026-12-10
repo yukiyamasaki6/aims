@@ -1,12 +1,8 @@
-import { randomUUID } from "node:crypto";
-import type { Locator, Page } from "@playwright/test";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, test } from "../fixtures";
 import {
-  getSharedEmail,
-  SHARED_AUTH_STATE_PATH,
-  SHARED_PASSWORD,
+  CASE_USER_STATE_PATH,
+  getCaseUserEmail,
   waitForHydration,
 } from "../helpers/auth";
 import {
@@ -26,23 +22,7 @@ test.use({ storageState: { cookies: [], origins: [] } });
 const named = (shooterNumber: string, name: string) =>
   roundsText("shooterLabelNamed", { number: shooterNumber, name });
 
-// 要素の中心。寸法は、ドラッグで押す場所と離す場所を決めるためだけに使う。
-async function centerOf(target: Locator) {
-  const box = await target.boundingBox();
-  if (!box) throw new Error("Element to drag is not visible.");
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-}
-
-async function dragWithMouse(page: Page, source: Locator, target: Locator) {
-  const from = await centerOf(source);
-  const to = await centerOf(target);
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  await page.mouse.move(to.x, to.y, { steps: 10 });
-  await page.mouse.up();
-}
-
-test("所有者がチームの仲間と共有し、射手2の行へドラッグして割り当て、射手2を選んで記録すると、矢は射手2で保存され、再読み込み後にその矢のマスを押すと射手2に仲間の名前が出る", async ({
+test("所有者がチームの仲間と共有し、射手2の行の選択欄で仲間を選んで割り当て、射手2を選んで記録すると、矢は射手2で保存され、再読み込み後にその矢のマスを押すと射手2に仲間の名前が出る", async ({
   page,
 }) => {
   // 同じチームの2人と、自分の入力中のラウンドを用意して開く。
@@ -58,14 +38,17 @@ test("所有者がチームの仲間と共有し、射手2の行へドラッグ�
   // 共有のボタンから「追加」を押し、仲間と共有すると、仲間の行が「共有取消」になる。
   await page.getByTestId("round-share-trigger").click();
   await page.getByTestId("round-members-add").click();
-  await page
-    .getByRole("button", {
-      name: roundsText("membersShareNamed", { name: "鈴木" }),
-    })
+  const mateRow = page
+    .getByTestId("member-list")
+    .getByRole("listitem")
+    .filter({ hasText: "鈴木" });
+  await mateRow
+    .getByRole("button", { name: roundsText("membersShare"), exact: true })
     .click();
   await expect(
-    page.getByRole("button", {
-      name: roundsText("membersUnshareNamed", { name: "鈴木" }),
+    mateRow.getByRole("button", {
+      name: roundsText("membersUnshare"),
+      exact: true,
     }),
   ).toBeEnabled();
 
@@ -74,18 +57,16 @@ test("所有者がチームの仲間と共有し、射手2の行へドラッグ�
   await expect(page.getByTestId("round-share-dialog")).toHaveCount(0);
   await expect(page.getByTestId("round-members-add")).toBeVisible();
 
-  // 仲間のタグをマウスで射手2の行へ置く。
-  const tag = page
-    .getByTestId("owner-column")
-    .getByTestId("owner-tag")
-    .filter({ hasText: "鈴木" });
-  await expect(tag).toBeEnabled();
+  // 射手2の行の選択欄で仲間を選ぶ。
+  const slotSelect = page.getByTestId("shooter-slot-select-2");
+  await expect(slotSelect).toBeEnabled();
   const numbered = page.waitForResponse(
     "**/rest/v1/rpc/set_round_owner_number",
   );
-  await dragWithMouse(page, tag, page.getByTestId("shooter-slot-2"));
+  await slotSelect.click();
+  await page.getByRole("option", { name: "鈴木" }).click();
   expect((await numbered).ok()).toBe(true);
-  await expect(page.getByTestId("shooter-slot-2")).toContainText("鈴木");
+  await expect(slotSelect).toContainText("鈴木");
 
   // ダイアログを閉じて射手2を選び、点数を書く。
   await page.keyboard.press("Escape");
@@ -100,7 +81,7 @@ test("所有者がチームの仲間と共有し、射手2の行へドラッグ�
   expect((await recorded).ok()).toBe(true);
 
   // 公開APIで、矢が番号2で保存されたことを確かめる。
-  const { supabase } = await openOtherDevice(owner.email, owner.password);
+  const { supabase } = await openOtherDevice(owner.email);
   const [distanceId] = await getDistanceIds(supabase, roundId);
   const { data, error } = await supabase
     .from("shots")
@@ -122,23 +103,16 @@ test("所有者がチームの仲間と共有し、射手2の行へドラッグ�
   );
 });
 
-// 射手の番号の受理と拒否の代表。番号の値の網羅はpgTAPで確かめる。nullは、番号のキーの省略を表す。
-const ACCEPTED_NUMBER = "4";
-const REJECTED_NUMBERS = [null, "5"];
-const accepted = { status: 200, code: null };
-const rejected = { status: 422, code: "PT422" };
-
-test.describe("共有の利用者のラウンド", () => {
-  test.use({ storageState: SHARED_AUTH_STATE_PATH });
+test.describe("ケースの利用者のラウンド", () => {
+  test.use({ storageState: CASE_USER_STATE_PATH });
 
   test("持ち主の無い番号の矢を直し、戻して進め、消すと、続けて書いた空のマスは同じ番号の矢になり、再読み込み後に書き直した消したマスは自分の番号の矢として保存される", async ({
     page,
   }) => {
     // どの所有者も持たない番号2の矢があるラウンドを開く。矢は公開APIで用意する。
-    const device = await openOtherDevice(getSharedEmail(), SHARED_PASSWORD);
+    const device = await openOtherDevice(getCaseUserEmail());
     const roundId = await createRound({
-      email: getSharedEmail(),
-      password: SHARED_PASSWORD,
+      email: getCaseUserEmail(),
       name: "射手の番号の保持テスト",
       roundDate: "2026-08-24",
       distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
@@ -149,13 +123,12 @@ test.describe("共有の利用者のラウンド", () => {
       { distanceId, endNumber: 1, shotNumber: 1 },
       { scoreStr: "8", scoreInt: 8, shooterNumber: 2 },
     );
-    // 保存された生きている矢を「マスの番号:点数:射手番号」で返す。
+    // 保存された矢を「マスの番号:点数:射手番号」で返す。
     const savedShots = async () => {
       const { data, error } = await device.supabase
         .from("shots")
         .select("shot_number, score_str, shooter_number")
         .eq("distance_id", distanceId)
-        .is("disabled_at", null)
         .order("shot_number");
       if (error) throw error;
       return data.map(
@@ -200,73 +173,5 @@ test.describe("共有の利用者のラウンド", () => {
       null,
     ]);
     expect(await savedShots()).toEqual(["1:7:1", "2:X:2"]);
-  });
-
-  test.describe("用意したラウンド", () => {
-    let roundId: string;
-
-    test.beforeEach(async () => {
-      roundId = await createRound({
-        email: getSharedEmail(),
-        password: SHARED_PASSWORD,
-        name: "同期テスト",
-        roundDate: "2026-08-24",
-        format: "outdoor",
-        bowType: "recurve",
-        distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
-      });
-    });
-
-    // 公開APIを、利用者のアクセストークンで呼ぶ。数値の書き方をそのまま届けるため、本文は文字列で渡す。
-    async function postRpc(supabase: SupabaseClient, fn: string, body: string) {
-      const { data } = await supabase.auth.getSession();
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/rpc/${fn}`,
-        {
-          method: "POST",
-          headers: {
-            apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
-            authorization: `Bearer ${data.session?.access_token}`,
-            "content-type": "application/json",
-          },
-          body,
-        },
-      );
-      if (response.ok) return { status: response.status, code: null };
-      const { code } = (await response.json()) as { code: string };
-      return { status: response.status, code };
-    }
-
-    test("矢の記録の公開APIは、どの所有者も持たない番号4を受理して保存し、番号の省略と5をHTTP 422のPT422で拒否する", async () => {
-      const { supabase } = await openOtherDevice(
-        getSharedEmail(),
-        SHARED_PASSWORD,
-      );
-      const [distanceId] = await getDistanceIds(supabase, roundId);
-      // 値ごとに別のマスへ記録する。
-      const record = (number: string | null, shotNumber: number) => {
-        const shooter = number === null ? "" : `,"shooter_number":${number}`;
-        return postRpc(
-          supabase,
-          "record_shots",
-          `{"p_shots":[{"shot_event_id":"${randomUUID()}","distance_id":"${distanceId}","end_number":1,"shot_number":${shotNumber},"score_str":"10","score_int":10${shooter}}]}`,
-        );
-      };
-
-      expect(await record(ACCEPTED_NUMBER, 1)).toEqual(accepted);
-      for (const [index, number] of REJECTED_NUMBERS.entries()) {
-        expect(await record(number, index + 2), `番号 ${number}`).toEqual(
-          rejected,
-        );
-      }
-
-      const { data, error } = await supabase
-        .from("shots")
-        .select("shot_number, shooter_number")
-        .eq("distance_id", distanceId)
-        .order("shot_number");
-      expect(error).toBeNull();
-      expect(data).toEqual([{ shot_number: 1, shooter_number: 4 }]);
-    });
   });
 });

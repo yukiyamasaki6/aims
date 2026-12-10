@@ -10,14 +10,15 @@ import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { ROUNDS_HOME_PATH } from "@/routes";
-import type { FetchResult } from "../domain/fetch-status";
+import { ROUNDS_PATH } from "@/routes";
+import type { FetchResult } from "@/shared/fetching/fetch-result";
 import type { Preset, Presets } from "../domain/preset";
 import { RoundPresetSelect } from "./round-preset-select";
 import { createFakeRoundProcedures } from "./round-stores-test-helpers";
 import { RoundProceduresProvider } from "./rounds-context";
 
 const roundsText = translatorFor("rounds");
+const sharedText = translatorFor("shared");
 
 // 取得、削除、開始の手続きは、それぞれのテストで確かめるため、手続きの入れ物は偽の約束で渡す。
 // offlineの結果が返る状況は通信が切れている(切れていないと、すぐ再取得する)。
@@ -30,7 +31,7 @@ let startRound: ReturnType<
 >["roundStart"]["startRound"];
 let deletePreset: ReturnType<
   typeof createFakeRoundProcedures
->["presetDeletion"]["deletePreset"];
+>["presetWriting"]["deletePreset"];
 
 function render(ui: ReactElement) {
   return renderWithoutStore(
@@ -169,9 +170,7 @@ beforeEach(() => {
   fake.goOffline();
   loadPresets = fake.fetching.fetchPresets;
   startRound = fake.roundStart.startRound;
-  deletePreset = fake.presetDeletion.deletePreset;
-  startRound.mockResolvedValue({ status: "created", roundId: "new-round-id" });
-  deletePreset.mockResolvedValue({ status: "deleted" });
+  deletePreset = fake.presetWriting.deletePreset;
 });
 
 describe("RoundPresetSelect", () => {
@@ -192,26 +191,8 @@ describe("RoundPresetSelect", () => {
       const backs = screen.getAllByRole("link", { name: roundsText("back") });
       expect(backs).toHaveLength(1);
       expect(backs[0].closest("header")).not.toBeNull();
-      expect(backs[0]).toHaveAttribute("href", ROUNDS_HOME_PATH);
+      expect(backs[0]).toHaveAttribute("href", ROUNDS_PATH);
       expect(within(screen.getByRole("main")).queryByRole("link")).toBeNull();
-    });
-  });
-
-  describe("開始画面の現在地", () => {
-    it("見出しは指定された日本語「ラウンドを開始」で、「作成」の見出しはない", () => {
-      // Given
-      loadPresets.mockReturnValue(new Promise(() => {}));
-
-      // When
-      render(<RoundPresetSelect />);
-
-      // Then
-      expect(
-        screen.getByRole("heading", { level: 1, name: "ラウンドを開始" }),
-      ).toBeInTheDocument();
-      expect(
-        screen.queryByRole("heading", { name: /^(ラウンドを)?作成$/ }),
-      ).toBeNull();
     });
   });
 
@@ -224,36 +205,16 @@ describe("RoundPresetSelect", () => {
       render(<RoundPresetSelect />);
 
       // Then
-      expect(screen.getByRole("status")).toHaveTextContent(
-        roundsText("fetchLoading"),
-      );
+      expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
       expect(
         screen.getByRole("link", { name: roundsText("back") }),
       ).toBeInTheDocument();
       expect(
         screen.getByRole("button", { name: roundsText("startWithoutPreset") }),
-      ).toHaveAttribute("aria-disabled", "false");
+      ).toBeEnabled();
       expect(
         screen.queryByText(roundsText("presetPersonal")),
       ).not.toBeInTheDocument();
-    });
-
-    it("取得が完了しない間も開始ボタンは押せ、押すとプリセット未選択で開始を依頼する", async () => {
-      // Given
-      loadPresets.mockReturnValue(new Promise(() => {}));
-      const user = userEvent.setup();
-      render(<RoundPresetSelect />);
-
-      // When
-      await user.click(
-        screen.getByRole("button", { name: roundsText("startWithoutPreset") }),
-      );
-
-      // Then
-      await waitFor(() => {
-        expect(startRound).toHaveBeenCalledTimes(1);
-      });
-      expect(startRound).toHaveBeenCalledWith(null, expect.any(Function));
     });
 
     it("通信できない場合も、プリセットの見出しは出さず、開始ボタンを押すとラウンドの開始を依頼する", async () => {
@@ -261,7 +222,7 @@ describe("RoundPresetSelect", () => {
       fetchResolves({ status: "offline" });
       const user = userEvent.setup();
       render(<RoundPresetSelect />);
-      await screen.findByText(roundsText("fetchOffline"));
+      await screen.findByText(sharedText("fetchOffline"));
 
       // When
       await user.click(
@@ -280,24 +241,6 @@ describe("RoundPresetSelect", () => {
       ).not.toBeInTheDocument();
     });
 
-    it("取得がエラーの場合も、開始ボタンを押すとラウンドの開始を依頼する", async () => {
-      // Given
-      fetchResolves({ status: "error", reason: "failed" });
-      const user = userEvent.setup();
-      render(<RoundPresetSelect />);
-      await screen.findByRole("alert");
-
-      // When
-      await user.click(
-        screen.getByRole("button", { name: roundsText("startWithoutPreset") }),
-      );
-
-      // Then
-      await waitFor(() => {
-        expect(startRound).toHaveBeenCalledTimes(1);
-      });
-    });
-
     it("再試行すると取得し直し、取得できたプリセットを表示する", async () => {
       // Given
       loadPresets
@@ -311,50 +254,14 @@ describe("RoundPresetSelect", () => {
 
       // When
       await user.click(
-        await screen.findByRole("button", { name: roundsText("fetchRetry") }),
+        await screen.findByRole("button", { name: sharedText("fetchRetry") }),
       );
 
       // Then
       expect(await screen.findByText("公式720ラウンド")).toBeInTheDocument();
       expect(
-        screen.queryByText(roundsText("fetchOffline")),
+        screen.queryByText(sharedText("fetchOffline")),
       ).not.toBeInTheDocument();
-      expect(loadPresets).toHaveBeenCalledTimes(2);
-    });
-  });
-
-  describe("取得の接続", () => {
-    it("表示の開始時にストアのloadPresetsを1回呼び、その結果を表示する", async () => {
-      // Given
-      fetchResolves({
-        status: "ok",
-        data: { personal: [], global: [globalPreset] },
-      });
-
-      // When
-      render(<RoundPresetSelect />);
-
-      // Then
-      expect(await screen.findByText("公式720ラウンド")).toBeInTheDocument();
-      expect(loadPresets).toHaveBeenCalledTimes(1);
-    });
-
-    it("通信できない結果の後に通信が戻ると、取得し直す", async () => {
-      // Given
-      loadPresets
-        .mockResolvedValueOnce({ status: "offline" })
-        .mockResolvedValueOnce({
-          status: "ok",
-          data: { personal: [], global: [globalPreset] },
-        });
-      render(<RoundPresetSelect />);
-      await screen.findByText(roundsText("fetchOffline"));
-
-      // When
-      await act(async () => fake.returnOnline());
-
-      // Then
-      expect(await screen.findByText("公式720ラウンド")).toBeInTheDocument();
       expect(loadPresets).toHaveBeenCalledTimes(2);
     });
   });
@@ -404,7 +311,7 @@ describe("RoundPresetSelect", () => {
     it("取得が失敗しても保存済みの一覧が残り、エラーも再試行の操作も出さない", async () => {
       // Given
       fake.fetching.savedPresets.mockReturnValue(saved);
-      fetchResolves({ status: "error", reason: "failed" });
+      fetchResolves({ status: "error" });
 
       // When
       render(<RoundPresetSelect />);
@@ -414,7 +321,7 @@ describe("RoundPresetSelect", () => {
       expect(await screen.findByText("別の個人セット")).toBeInTheDocument();
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
       expect(
-        screen.queryByRole("button", { name: roundsText("fetchRetry") }),
+        screen.queryByRole("button", { name: sharedText("fetchRetry") }),
       ).not.toBeInTheDocument();
     });
 
@@ -670,7 +577,7 @@ describe("RoundPresetSelect", () => {
         await waitFor(() => {
           expect(startRound).toHaveBeenCalledTimes(1);
         });
-        expect(startRound).toHaveBeenCalledWith(null, expect.any(Function));
+        expect(startRound).toHaveBeenCalledWith(null);
       });
     });
 
@@ -692,92 +599,26 @@ describe("RoundPresetSelect", () => {
         await waitFor(() => {
           expect(startRound).toHaveBeenCalledTimes(1);
         });
-        expect(startRound).toHaveBeenCalledWith(
-          personalPreset,
-          expect.any(Function),
-        );
+        expect(startRound).toHaveBeenCalledWith(personalPreset);
       });
     });
 
-    describe("送信中に再度押した場合", () => {
-      it("開始中に開始ボタンを再度押しても、開始を1回だけ行う", async () => {
+    describe("押した後", () => {
+      it("開始ボタンを押せない表示のままにし、再度押しても開始を1回だけ行う", async () => {
         // Given
-        const deferred = createDeferred<{
-          status: "created";
-          roundId: string;
-        }>();
-        startRound.mockReturnValue(deferred.promise);
         const user = userEvent.setup();
         await renderSelect([], []);
         const button = screen.getByRole("button", {
           name: roundsText("startWithoutPreset"),
         });
         await user.click(button);
-        await waitFor(() => {
-          expect(startRound).toHaveBeenCalled();
-        });
 
         // When
         await user.click(button);
 
         // Then
         expect(startRound).toHaveBeenCalledTimes(1);
-      });
-
-      it("開始が完了した後も、開始ボタンを押せない表示のままにする", async () => {
-        // Given
-        const deferred = createDeferred<{
-          status: "created";
-          roundId: string;
-        }>();
-        startRound.mockReturnValue(deferred.promise);
-        const user = userEvent.setup();
-        await renderSelect([], []);
-        const button = screen.getByRole("button", {
-          name: roundsText("startWithoutPreset"),
-        });
-        await user.click(button);
-        await waitFor(() => {
-          expect(startRound).toHaveBeenCalled();
-        });
-        await user.click(button);
-
-        // When
-        deferred.resolve({ status: "created", roundId: "new-round-id" });
-
-        await flushMacrotask();
-
-        // Then
-        expect(button).toHaveAttribute("aria-disabled", "true");
-      });
-    });
-
-    describe("開始できなかった場合", () => {
-      it("エラーを表示し、開始ボタンを再度押せる表示に戻す", async () => {
-        // Given
-        startRound.mockResolvedValue({
-          status: "failed",
-          error: "unauthenticated",
-        });
-        const user = userEvent.setup();
-        await renderSelect([], []);
-
-        // When
-        await user.click(
-          screen.getByRole("button", {
-            name: roundsText("startWithoutPreset"),
-          }),
-        );
-
-        // Then
-        expect(
-          await screen.findByText(roundsText("roundStartUnauthenticated")),
-        ).toBeInTheDocument();
-        expect(
-          screen.getByRole("button", {
-            name: roundsText("startWithoutPreset"),
-          }),
-        ).toHaveAttribute("aria-disabled", "false");
+        expect(button).toBeDisabled();
       });
     });
   });
@@ -836,10 +677,7 @@ describe("RoundPresetSelect", () => {
     describe("削除に失敗した場合", () => {
       it("エラーを表示し、一覧から取り除かない", async () => {
         // Given
-        deletePreset.mockResolvedValue({
-          status: "failed",
-          error: "deleteFailed",
-        });
+        deletePreset.mockResolvedValue("failed");
         const user = userEvent.setup();
         await renderSelect([personalPreset], []);
         await openDeleteDialog(user, "個人練習セット");
@@ -849,9 +687,7 @@ describe("RoundPresetSelect", () => {
 
         // Then
         expect(
-          await screen.findByText(
-            roundsText("presetDeleteFailure.deleteFailed"),
-          ),
+          await screen.findByText(roundsText("presetDeleteFailed")),
         ).toBeInTheDocument();
         expect(screen.getByText("個人練習セット")).toBeInTheDocument();
       });

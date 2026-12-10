@@ -74,11 +74,9 @@ export function fieldExportDistance(
 
 // 項目。既定は屋外・リカーブで、距離は無い。
 export function exportItem(
-  roundId: string,
   overrides: Partial<RoundExportItem> = {},
 ): RoundExportItem {
   return {
-    roundId,
     name: "午前練習",
     roundDate: "2026-11-20",
     format: "outdoor",

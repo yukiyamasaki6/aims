@@ -12,9 +12,9 @@ import {
   type Request,
 } from "@playwright/test";
 import {
+  CASE_USER_STATE_PATH,
   prepareConfirmedUserSession,
-  SHARED_AUTH_STATE_PATH,
-  setIsolatedEmail,
+  setCaseUserEmail,
 } from "./helpers/auth";
 import { trackInflight } from "./helpers/inflight";
 import { mockTurnstile } from "./helpers/turnstile";
@@ -56,19 +56,19 @@ export const test = base.extend<{
   turnstile: [true, { option: true }],
   caseUser: [
     async ({ context, storageState, baseURL }, use) => {
-      if (storageState !== SHARED_AUTH_STATE_PATH) {
+      if (storageState !== CASE_USER_STATE_PATH) {
         await use(undefined);
         return;
       }
       if (!baseURL) throw new Error("Missing application URL in e2e fixture.");
       const email = `case-${randomUUID()}@aims.test`;
-      setIsolatedEmail(email);
+      setCaseUserEmail(email);
       await context.clearCookies();
-      // 共有の認証状態が持つ端末の保存を、ケースの利用者へ引き継がないために空にする。
+      // 前のケースの端末の保存を、このケースの利用者へ引き継がないために空にする。
       await prepareConfirmedUserSession(
         context,
         baseURL,
-        { email, password: "unused" },
+        { email },
         { clearStorage: true },
       );
       await use(undefined);
@@ -103,7 +103,6 @@ export const test = base.extend<{
         async open() {
           current = await chromium.launchPersistentContext(directory, {
             ...devices["Desktop Chrome"],
-            // biome-ignore lint/style/useNamingConvention: Playwrightの設定の項目名
             baseURL,
           });
           trackInflight(current);

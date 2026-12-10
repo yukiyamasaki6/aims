@@ -1,15 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { applyOperations } from "./round-op-apply";
 import {
   roundBase,
   roundCreated,
   roundUpdated as roundUpdatedOp,
-  shotRecorded,
 } from "./round-op-test-helpers";
-import { selectRoundState } from "./round-tables";
 import { deriveRoundState, originOf, roundScreenState } from "./round-view";
 import type { ScoringTargetFace } from "./scorecard-scoring";
-import { shooterNumberFor } from "./shot-operations";
 import type { SyncOperation } from "./sync-events";
 
 const roundUpdated: SyncOperation = {
@@ -26,20 +22,6 @@ const completedOp: SyncOperation = {
 };
 
 describe("deriveRoundState", () => {
-  const ring = (scoreStr: string, scoreInt: number, zIndex: number) => ({
-    score_str: scoreStr,
-    score_int: scoreInt,
-    z_index: zIndex,
-    color: "#000000",
-  });
-  const faces: ScoringTargetFace[] = [
-    {
-      id: "face-1",
-      target_face_spots: [
-        { target_face_rings: [ring("10", 10, 2), ring("9", 9, 1)] },
-      ],
-    },
-  ];
   const created: SyncOperation = {
     type: "round.created",
     eventId: "c1",
@@ -77,29 +59,28 @@ describe("deriveRoundState", () => {
     confirmedFields: undefined,
   });
 
-  it("画面と同じ導出(applyOperationsとselectRoundState)と同じ状態になる", () => {
+  it("ベースがあるときは、ベースに操作を重ねた状態にする", () => {
     // Given
 
     // When
-    const base = roundBase();
-    const operations = [pending(roundUpdated), pending(completedOp)];
-    const state = deriveRoundState(base, operations, faces);
+    const state = deriveRoundState(roundBase(), [
+      pending(roundUpdated),
+      pending(completedOp),
+    ]);
 
     // Then
-    expect(state).toEqual(
-      selectRoundState(applyOperations(base.tables, operations, faces)),
-    );
+    expect(state?.roundConfig.name).toBe("更新後");
+    expect(state?.status).toBe("completed");
   });
 
   it("ベースが無いときは、作成の操作が表す状態を基準にする", () => {
     // Given
 
     // When
-    const state = deriveRoundState(
-      undefined,
-      [pending(created), pending(shot)],
-      faces,
-    );
+    const state = deriveRoundState(undefined, [
+      pending(created),
+      pending(shot),
+    ]);
 
     // Then
     expect(state?.roundConfig.name).toBe("作成直後");
@@ -107,27 +88,7 @@ describe("deriveRoundState", () => {
     expect(state?.shots.map((s) => s.score_int)).toEqual([10]);
   });
 
-  it("作成の操作だけの記録は、作った利用者を番号1の所有者だけにし、空のマスの射手は1になる", () => {
-    // Given
-
-    // When
-    const state = deriveRoundState(undefined, [pending(created)], faces);
-    if (!state) throw new Error("state");
-    const number = shooterNumberFor(
-      state,
-      { distanceId: "d1", endNumber: 1, shotNumber: 1 },
-      "user-1",
-      undefined,
-    );
-
-    // Then
-    expect(state.owners).toEqual([
-      { user_id: "user-1", shooter_number: 1, name: null },
-    ]);
-    expect(number).toBe(1);
-  });
-
-  it("矢は渡した的で判定し、的に無い点数は反映しない", () => {
+  it("矢は的で判定せず、未送信の点数をそのまま反映する", () => {
     // Given
 
     // When
@@ -136,27 +97,20 @@ describe("deriveRoundState", () => {
       scoreStr: "7",
       scoreInt: 7,
     };
-    const withFaces = deriveRoundState(
-      undefined,
-      [pending(created), pending(offRing)],
-      faces,
-    );
-    const withoutFaces = deriveRoundState(
-      undefined,
-      [pending(created), pending(offRing)],
-      [],
-    );
+    const state = deriveRoundState(undefined, [
+      pending(created),
+      pending(offRing),
+    ]);
 
     // Then
-    expect(withFaces?.shots).toEqual([]);
-    expect(withoutFaces?.shots.map((s) => s.score_int)).toEqual([7]);
+    expect(state?.shots.map((s) => s.score_int)).toEqual([7]);
   });
 
   it("ベースが削除の印(null)のときは、nullを返す", () => {
     // Given
 
     // When
-    const state = deriveRoundState(null, [pending(created)], faces);
+    const state = deriveRoundState(null, [pending(created)]);
 
     // Then
     expect(state).toBeNull();
@@ -167,8 +121,8 @@ describe("deriveRoundState", () => {
 
     // When
     const results = [
-      deriveRoundState(undefined, [pending(roundUpdated)], faces),
-      deriveRoundState(undefined, [], faces),
+      deriveRoundState(undefined, [pending(roundUpdated)]),
+      deriveRoundState(undefined, []),
     ];
 
     // Then
@@ -217,63 +171,5 @@ describe("roundScreenState", () => {
     // Then
     expect(withBase.state.roundConfig.name).toBe("端末");
     expect(withoutBase.state.roundConfig.name).toBe("更新後");
-  });
-
-  it("起点(ベースか作成の操作)が無いとき、ベースが削除済み(null)のときは、起点を返さない", () => {
-    // Given
-    const operation = {
-      operation: roundUpdatedOp({ changes: { name: "更新後" } }),
-      confirmedFields: undefined,
-    };
-    const created = { operation: roundCreated(), confirmedFields: undefined };
-
-    // When
-    const none = originOf({ base: undefined, operations: [operation] });
-    const deleted = originOf({
-      base: null,
-      operations: [created],
-    });
-
-    // Then
-    expect(none).toBeUndefined();
-    expect(deleted).toBeUndefined();
-  });
-
-  it("確定済みの操作は、構成の範囲外のマスでも重ね、取り直しの印を返さない", () => {
-    // Given
-    const narrow = roundBase({
-      distances: [
-        {
-          id: "d-1",
-          position_key: "a",
-          distance: 70,
-          total_ends: 1,
-          arrows_per_end: 1,
-          target_face_id: "face-1",
-          is_marked: true,
-        },
-      ],
-      shots: [
-        {
-          distance_id: "d-1",
-          end_number: 1,
-          score_str: "10",
-          score_int: 10,
-          shot_number: 1,
-          shooter_number: 1,
-        },
-      ],
-    });
-    const confirmed = {
-      operation: shotRecorded({ endNumber: 1, shotNumber: 2 }),
-      confirmedFields: null,
-    };
-
-    // When
-    const screen = roundScreenState(narrow.tables, [confirmed], faces);
-
-    // Then
-    expect(screen.tables.shots.map((s) => s.shot_number)).toEqual([1, 2]);
-    expect(Object.keys(screen)).toEqual(["state", "tables"]);
   });
 });

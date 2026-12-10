@@ -16,11 +16,7 @@ function TeamsListSkeleton() {
   return (
     <div className="border-t">
       {ROWS.map((row) => (
-        <div
-          key={row}
-          data-testid="team-skeleton-row"
-          className="flex h-12 items-center border-b px-3"
-        >
+        <div key={row} className="flex h-12 items-center border-b px-3">
           <Skeleton className="h-4 w-36" />
         </div>
       ))}
@@ -38,7 +34,6 @@ export function TeamDetailSkeleton() {
           {ROWS.map((row) => (
             <div
               key={row}
-              data-testid="member-skeleton-row"
               className="flex h-12 items-center justify-between px-3"
             >
               <Skeleton className="h-4 w-28" />
@@ -49,10 +44,7 @@ export function TeamDetailSkeleton() {
       </section>
       <section>
         <HeadingBar />
-        <div
-          data-testid="team-actions-skeleton-row"
-          className="flex h-11 items-center px-3"
-        >
+        <div className="flex h-11 items-center px-3">
           <Skeleton className="h-4 w-16" />
         </div>
       </section>
@@ -66,7 +58,7 @@ export function TeamsScreenSkeleton() {
     <div className="flex flex-col gap-6">
       <section>
         <HeadingBar />
-        <div data-testid="user-name-skeleton" className="flex h-8 items-center">
+        <div className="flex h-8 items-center">
           <Skeleton className="h-4 w-32" />
         </div>
       </section>
@@ -80,10 +72,7 @@ export function TeamsScreenSkeleton() {
 
 function AddSectionSkeleton() {
   return (
-    <div
-      data-testid="team-add-skeleton-section"
-      className="flex flex-col gap-3"
-    >
+    <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
         <div className="flex h-4 items-center">
           <Skeleton className="h-3 w-16" />

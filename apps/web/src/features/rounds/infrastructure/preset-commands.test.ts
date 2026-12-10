@@ -48,15 +48,11 @@ describe("createPresetCommands", () => {
       });
     });
 
-    it.each([
-      ["削除が成功した", { data: null, error: null, status: 204 }],
-      [
-        "対象の行が無い(RLSで消せない場合を含む)",
-        { data: [], error: null, status: 200 },
-      ],
-    ])("%s応答(エラー無し)なら、writtenを返す", async (_label, response) => {
+    it("対象の行が無い(RLSで消せない場合を含む)応答でも、エラー無しならwrittenを返す", async () => {
       // Given
-      const { commands } = setup(respondWith(response));
+      const { commands } = setup(
+        respondWith({ data: [], error: null, status: 200 }),
+      );
 
       // When
       const result = await commands.deletePreset("preset-1");
@@ -109,12 +105,12 @@ describe("createPresetCommands", () => {
     };
     const ok = { data: "new-preset-id", error: null, status: 200 };
 
-    it("関数save_round_as_presetを、最上位だけを外部の引数名に写して呼ぶ。距離は行の名前のまま、未設定の要素もnullのまま渡す", async () => {
+    it("関数save_round_as_presetを、最上位だけを外部の引数名に写して呼ぶ。距離は行の名前のまま、未設定の要素もnullのまま渡し、エラー無しならwrittenを返す", async () => {
       // Given
       const { commands, rpc } = setup(respondWith(ok));
 
       // When
-      await commands.savePreset(preset);
+      const result = await commands.savePreset(preset);
 
       // Then
       expect(rpc).toHaveBeenCalledTimes(1);
@@ -125,16 +121,6 @@ describe("createPresetCommands", () => {
         p_distances: preset.distances,
       });
       expect(preset.distances[1].distance).toBeNull();
-    });
-
-    it("応答がエラー無しなら、writtenを返す", async () => {
-      // Given
-      const { commands } = setup(respondWith(ok));
-
-      // When
-      const result = await commands.savePreset(preset);
-
-      // Then
       expect(result).toBe("written");
     });
 

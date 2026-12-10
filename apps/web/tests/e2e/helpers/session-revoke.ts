@@ -3,10 +3,7 @@ import { signInWithEmailOtp, testUserSession } from "./auth";
 
 // 同じユーザーの別セッションを作り、そのアクセストークンで管理APIから
 // 全セッションを無効化する（サーバー側でリフレッシュトークンが拒否される状態にする）。
-export async function revokeAllSessions(input: {
-  email: string;
-  password: string;
-}) {
+export async function revokeAllSessions(input: { email: string }) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const secretKey = process.env.SUPABASE_SECRET_KEY;

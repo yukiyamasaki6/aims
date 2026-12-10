@@ -1,23 +1,12 @@
 // 文言の一覧に残った、本番のコードから参照されないキーを、型検査器で検出する(`pnpm lint`の一部)。
-import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 const SOURCE_FILE = /\.tsx?$/;
 const EXCLUDED_FILE = /(\.d\.ts$|\.(test|spec)\.tsx?$|-test-helpers\.tsx?$)/;
-const INTL_MODULES = new Set([
-  "next-intl",
-  "next-intl/server",
-  "use-intl",
-  "use-intl/core",
-]);
-const TRANSLATOR_FACTORIES = new Set([
-  "useTranslations",
-  "getTranslations",
-  "createTranslator",
-]);
-const NAMESPACE_FACTORIES = new Set(["useTranslations", "getTranslations"]);
+const INTL_MODULE = "next-intl";
+const TRANSLATOR_FACTORIES = new Set(["useTranslations", "createTranslator"]);
 
 function isCheckedFile(relativePath) {
   return SOURCE_FILE.test(relativePath) && !EXCLUDED_FILE.test(relativePath);
@@ -36,10 +25,10 @@ function isWrapper(node) {
   );
 }
 
-// 値の読み取りを変えない包み(括弧、`as`、`satisfies`、`!`、`await`)を外す。
+// 値の読み取りを変えない包み(括弧、`as`、`satisfies`、`!`)を外す。
 function strip(expression) {
   let node = expression;
-  while (isWrapper(node) || ts.isAwaitExpression(node)) node = node.expression;
+  while (isWrapper(node)) node = node.expression;
   return node;
 }
 
@@ -88,9 +77,6 @@ function product(prefixes, suffixes) {
 
 // キーの引数の式が取り得る文字列の集合。
 function stringsOfExpression(checker, expression) {
-  if (ts.isParenthesizedExpression(expression)) {
-    return stringsOfExpression(checker, expression.expression);
-  }
   if (
     ts.isStringLiteral(expression) ||
     ts.isNoSubstitutionTemplateLiteral(expression)
@@ -213,7 +199,7 @@ function importedFactories(source) {
     const isIntlImport =
       ts.isImportDeclaration(statement) &&
       ts.isStringLiteral(statement.moduleSpecifier) &&
-      INTL_MODULES.has(statement.moduleSpecifier.text);
+      statement.moduleSpecifier.text === INTL_MODULE;
     if (!isIntlImport || !bindings || !ts.isNamedImports(bindings)) continue;
     for (const element of bindings.elements) {
       const imported = (element.propertyName ?? element.name).text;
@@ -222,35 +208,6 @@ function importedFactories(source) {
     }
   }
   return names;
-}
-
-function isReturnTypeOfFactory(typeNode) {
-  return (
-    Boolean(typeNode) &&
-    ts.isTypeReferenceNode(typeNode) &&
-    ts.isIdentifier(typeNode.typeName) &&
-    typeNode.typeName.text === "ReturnType" &&
-    typeNode.typeArguments?.length === 1
-  );
-}
-
-// 型の注記`ReturnType<typeof useTranslations<"ns">>`から名前空間を取り出す。当たらなければundefined。
-function namespaceOfAnnotation(typeNode, factories) {
-  if (!isReturnTypeOfFactory(typeNode)) return undefined;
-  const query = typeNode.typeArguments[0];
-  if (!ts.isTypeQueryNode(query) || !ts.isIdentifier(query.exprName))
-    return undefined;
-  if (!NAMESPACE_FACTORIES.has(factories.get(query.exprName.text)))
-    return undefined;
-  const argument = query.typeArguments?.[0];
-  if (
-    !argument ||
-    !ts.isLiteralTypeNode(argument) ||
-    !ts.isStringLiteral(argument.literal)
-  ) {
-    return undefined;
-  }
-  return { namespace: argument.literal.text };
 }
 
 // `createTranslator`の引数のオブジェクトの1つの要素が与える名前空間。与えなければundefined。
@@ -366,10 +323,6 @@ function collectNode(context, node, factories) {
   ) {
     collectFromDeclaration(context, node, factories);
   }
-  if (ts.isParameter(node) && ts.isIdentifier(node.name)) {
-    const annotated = namespaceOfAnnotation(node.type, factories);
-    if (annotated) context.translators.set(node, annotated.namespace);
-  }
 }
 
 // 段階1: 翻訳関数を宣言の単位で集める(宣言 -> 名前空間)。
@@ -428,15 +381,7 @@ function handleCall(context, call, namespace) {
   }
 }
 
-function isTranslatorArgument(context, call, node) {
-  const signature = context.checker.getResolvedSignature(call);
-  const parameter = signature?.parameters[call.arguments.indexOf(node)];
-  return (
-    Boolean(parameter) && context.translators.has(declarationOf(parameter))
-  );
-}
-
-// 翻訳関数の識別子の使い方が、呼び出し・別名・認識した引数への受け渡しのどれかか確かめる。
+// 翻訳関数の識別子の使い方が、呼び出しか別名か確かめる。
 function handleUse(context, identifier, declaration) {
   const node = outermost(identifier);
   const parent = node.parent;
@@ -449,13 +394,6 @@ function handleUse(context, identifier, declaration) {
   }
   if (ts.isCallExpression(parent) && parent.expression === node) {
     handleCall(context, parent, context.translators.get(declaration));
-    return;
-  }
-  if (
-    ts.isCallExpression(parent) &&
-    parent.arguments.includes(node) &&
-    isTranslatorArgument(context, parent, node)
-  ) {
     return;
   }
   context.report(ts.isPropertyAccessExpression(parent) ? parent : node);
@@ -472,8 +410,7 @@ function translatorDeclarationOf(context, identifier) {
   const parent = identifier.parent;
   if (isInTypeQuery(identifier)) return undefined;
   const isDeclarationName =
-    (ts.isVariableDeclaration(parent) || ts.isParameter(parent)) &&
-    parent.name === identifier;
+    ts.isVariableDeclaration(parent) && parent.name === identifier;
   const isShorthandName =
     ts.isShorthandPropertyAssignment(parent) && parent.name === identifier;
   if (isDeclarationName || isShorthandName) return undefined;
@@ -581,64 +518,10 @@ function analyzeProject({ project, messages }) {
   };
 }
 
-function hasReason(exception) {
-  return typeof exception.reason === "string" && exception.reason.trim() !== "";
-}
-
-function matchesKey(pattern, key) {
-  return pattern.endsWith(".*")
-    ? key.startsWith(`${pattern.slice(0, -1)}`)
-    : pattern === key;
-}
-
-// 1行の例外の不備と、その行が使用済みにするキーを返す。
-function checkException(analysis, unresolvedFiles, exception) {
-  const invalid = [];
-  const used = [];
-  if (!hasReason(exception)) {
-    invalid.push(`${exception.path}: 例外の行に理由がありません`);
-  }
-  if (!unresolvedFiles.has(exception.path)) {
-    invalid.push(
-      `${exception.path}: 解釈できない参照が無いファイルへの例外の行です(${exception.reason ?? ""})`,
-    );
-    return { invalid, used };
-  }
-  for (const pattern of exception.keys ?? []) {
-    const matched = [...analysis.keys.keys()].filter((key) =>
-      matchesKey(pattern, key),
-    );
-    if (matched.length === 0) {
-      invalid.push(
-        `${exception.path}: どのキーにも当たらない経路です "${pattern}"`,
-      );
-    }
-    used.push(...matched);
-  }
-  return { invalid, used };
-}
-
-// 例外を適用し、未使用のキーと、残った解釈できない参照と、例外の不備を返す。
-function applyExceptions(analysis, exceptions) {
-  const used = new Set(analysis.used);
-  const invalid = [];
-  const unresolvedFiles = new Set(analysis.unresolved.map(({ file }) => file));
-  for (const exception of exceptions) {
-    const checked = checkException(analysis, unresolvedFiles, exception);
-    invalid.push(...checked.invalid);
-    for (const key of checked.used) used.add(key);
-  }
-  const excepted = new Set(exceptions.map(({ path: file }) => file));
-  return {
-    unused: [...analysis.keys]
-      .filter(([key]) => !used.has(key))
-      .map(([key, where]) => ({ key, ...where })),
-    unresolved: analysis.unresolved.filter(({ file }) => !excepted.has(file)),
-    invalid,
-  };
-}
-
-function formatProblems({ unused, unresolved, invalid }) {
+function formatProblems({ keys, used, unresolved }) {
+  const unused = [...keys]
+    .filter(([key]) => !used.has(key))
+    .map(([key, where]) => ({ key, ...where }));
   return [
     ...unused.map(
       ({ key, file, line }) =>
@@ -646,9 +529,8 @@ function formatProblems({ unused, unresolved, invalid }) {
     ),
     ...unresolved.map(
       ({ file, line, text }) =>
-        `${file}:${line}  解釈できない参照  ${text}  (キーをリテラルか種類の型で書くか、例外に宣言する)`,
+        `${file}:${line}  解釈できない参照  ${text}  (キーをリテラルか種類の型で書く)`,
     ),
-    ...invalid,
   ];
 }
 
@@ -658,16 +540,8 @@ function main() {
     project: path.join(webDir, "tsconfig.json"),
     messages: path.join(webDir, "src", "i18n", "messages.ts"),
   };
-  const exceptionsPath = path.join(
-    webDir,
-    "scripts",
-    "unused-message-keys-exceptions.json",
-  );
   try {
-    const exceptions = JSON.parse(fs.readFileSync(exceptionsPath, "utf8"));
-    const problems = formatProblems(
-      applyExceptions(analyzeProject(options), exceptions),
-    );
+    const problems = formatProblems(analyzeProject(options));
     for (const problem of problems) console.error(problem);
     if (problems.length > 0) {
       console.error(

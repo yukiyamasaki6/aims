@@ -1,6 +1,6 @@
 import type { Clock } from "@/lib/clock/contract/clock";
 import type { Connectivity } from "@/lib/connectivity/contract/connectivity";
-import { type AuthFailure, UNREACHABLE } from "../domain/auth-failure";
+import type { AuthFailure } from "../domain/auth-failure";
 import {
   beginDeleteCodeSend,
   beginDeleteCodeVerify,
@@ -14,16 +14,14 @@ import {
   tickResendCooldown,
 } from "./email-otp";
 import type { ScreenView } from "./screen-view";
-import type { SessionEndHold, SessionReader } from "./session";
+import type { Session } from "./session";
 
 export type CurrentAccountResult =
   | { kind: "current"; userId: string; email: string }
-  | { kind: "failed"; failure: AuthFailure }
-  | { kind: "lost" };
-export type DeleteAccountAuthenticator = SessionReader &
-  EmailOtpAuthenticator & {
-    readCurrentAccount(): Promise<CurrentAccountResult>;
-  };
+  | { kind: "failed"; failure: AuthFailure };
+export type DeleteAccountAuthenticator = EmailOtpAuthenticator & {
+  readCurrentAccount(): Promise<CurrentAccountResult>;
+};
 export type AccountDeletionResult =
   | { kind: "deleted" }
   | { kind: "sole-team-admin" }
@@ -31,7 +29,10 @@ export type AccountDeletionResult =
 export type AccountDeletion = {
   delete(expectedUserId: string): Promise<AccountDeletionResult>;
 };
-export type LocalRecordsEraser = { erase(userId: string): Promise<void> };
+// 端末にある、指定した利用者の記録の消去(記録の種類ごと)。どれも失敗しうる。
+type LocalRecordsErasure = readonly ((
+  userId: string,
+) => void | Promise<void>)[];
 type View = ScreenView<DeleteAccountFlow, DeleteAccountEvent>;
 export type DeleteAccount = {
   sendCode(view: View): Promise<void>;
@@ -41,103 +42,13 @@ export type DeleteAccount = {
 type Dependencies = {
   authenticator: DeleteAccountAuthenticator;
   account: AccountDeletion;
-  eraser: LocalRecordsEraser;
-  session: { holdEnd(): SessionEndHold | null };
+  erase: LocalRecordsErasure;
+  session: Pick<Session, "endDeleted">;
   clock: Clock;
   connectivity: Pick<Connectivity, "isOffline">;
 };
 
-function settle(view: View, event: DeleteAccountEvent) {
-  if (!view.isMounted()) return;
-  view.dispatch(event);
-  view.resetCheck();
-}
-
-function showFailure(view: View, failure: AuthFailure) {
-  settle(view, { type: "failed", failure });
-}
-
-// コード確認に成功した後の失敗。意思確認へ戻す。
-function returnWithFailure(
-  view: View,
-  failure: "soleTeamAdmin" | "other" = "other",
-) {
-  settle(view, { type: "returnedWithFailure", failure });
-}
-
-async function currentAccount(authenticator: DeleteAccountAuthenticator) {
-  const current = await authenticator.readCurrentAccount();
-  if (current.kind === "lost")
-    await authenticator.readSession({ refresh: true });
-  return current;
-}
-
-type Account = { userId: string; email: string };
-
-function isSame(current: CurrentAccountResult, target: Account) {
-  return (
-    current.kind === "current" &&
-    current.userId === target.userId &&
-    current.email === target.email
-  );
-}
-
-function accountFailure(current: CurrentAccountResult): AuthFailure {
-  return current.kind === "failed" ? current.failure : { kind: "other" };
-}
-
-async function finish(
-  eraser: LocalRecordsEraser,
-  hold: SessionEndHold,
-  view: View,
-  userId: string,
-) {
-  try {
-    await eraser.erase(userId);
-  } catch {
-    /* 削除済みの利用者の記録は表示も送信もされない。 */
-  }
-  const ended = await hold.complete();
-  if (ended.kind === "failed") {
-    showFailure(view, UNREACHABLE);
-    await hold.release();
-  }
-}
-
-async function deleteCurrent(
-  dependencies: Dependencies,
-  userId: string,
-  hold: SessionEndHold,
-  view: View,
-) {
-  const result = await dependencies.account.delete(userId);
-  if (!hold.isActive()) return;
-  hold.disarm();
-  if (result.kind === "deleted")
-    return finish(dependencies.eraser, hold, view, userId);
-  returnWithFailure(
-    view,
-    result.kind === "sole-team-admin" ? "soleTeamAdmin" : "other",
-  );
-  await hold.release();
-}
-
-async function withHold(
-  dependencies: Dependencies,
-  view: View,
-  run: (hold: SessionEndHold) => Promise<void>,
-) {
-  const hold = dependencies.session.holdEnd();
-  if (!hold) {
-    showFailure(view, UNREACHABLE);
-    return;
-  }
-  await Promise.race([
-    run(hold),
-    hold.expired.then(() => showFailure(view, UNREACHABLE)),
-  ]);
-}
-
+// 送付先は、送るたびに認証サービスから読む(再送では、最初の送付先と違っても今の利用者へ送る)。
 async function sendCode(
   { authenticator, connectivity }: Dependencies,
   view: View,
@@ -146,13 +57,9 @@ async function sendCode(
     beginDeleteCodeSend(flow, connectivity.isOffline()),
   );
   if (!request) return;
-  const current = await currentAccount(authenticator);
-  if (!view.isMounted()) return;
-  if (
-    current.kind !== "current" ||
-    (request.known && !isSame(current, request.known))
-  ) {
-    showFailure(view, accountFailure(current));
+  const current = await authenticator.readCurrentAccount();
+  if (current.kind === "failed") {
+    view.dispatch({ type: "failed", failure: current.failure });
     return;
   }
   await deliverCode(
@@ -167,34 +74,29 @@ async function sendCode(
   );
 }
 
+// コードを確かめてから削除する。送付の後に利用者が替わっていれば、削除の呼び出しの照合(`expectedUserId`)が拒否する。
+// 削除できたら、端末の記録を消し、セッションを終えてサインインへ移す。コード確認に成功した後の失敗は、意思確認へ戻す。
 async function confirmAndDelete(
-  dependencies: Dependencies,
-  request: Account & { code: string },
-  hold: SessionEndHold,
+  { authenticator, account, erase, session }: Dependencies,
+  request: { userId: string; email: string; code: string },
   view: View,
 ) {
-  const current = await currentAccount(dependencies.authenticator);
-  if (!hold.isActive()) return;
-  if (!isSame(current, request)) {
-    showFailure(view, accountFailure(current));
-    await hold.release();
+  const verified = await authenticator.verifyCode(request);
+  if (verified.kind === "failed") {
+    view.dispatch({ type: "failed", failure: verified.failure });
     return;
   }
-  const result = await dependencies.authenticator.verifyCode(request);
-  if (!hold.isActive()) return;
-  if (result.kind === "failed") {
-    showFailure(view, result.failure);
-    await hold.release();
+  const result = await account.delete(request.userId);
+  if (result.kind !== "deleted") {
+    view.dispatch({
+      type: "returnedWithFailure",
+      failure: result.kind === "sole-team-admin" ? "soleTeamAdmin" : "other",
+    });
     return;
   }
-  const after = await currentAccount(dependencies.authenticator);
-  if (!hold.isActive()) return;
-  if (!isSame(after, request)) {
-    returnWithFailure(view);
-    await hold.release();
-    return;
-  }
-  await deleteCurrent(dependencies, request.userId, hold, view);
+  // 削除済みの利用者の記録は表示も送信もされないため、消せなくても続ける。
+  await Promise.allSettled(erase.map(async (each) => each(request.userId)));
+  await session.endDeleted();
 }
 
 export function createDeleteAccount(dependencies: Dependencies): DeleteAccount {
@@ -208,10 +110,7 @@ export function createDeleteAccount(dependencies: Dependencies): DeleteAccount {
           offline: connectivity.isOffline(),
         }),
       );
-      if (!request) return;
-      await withHold(dependencies, view, (hold) =>
-        confirmAndDelete(dependencies, request, hold, view),
-      );
+      if (request) await confirmAndDelete(dependencies, request, view);
     },
     tickCooldown: tickResendCooldown(clock),
   };

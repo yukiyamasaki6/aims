@@ -61,7 +61,7 @@ erDiagram
     round_owners {
         uuid round_id PK, FK "対象ラウンド [PK: (round_id, user_id)] [削除は連鎖]"
         uuid user_id PK, FK "所有者 [利用者の削除は連鎖しない] [CHECK: 削除済みの利用者でない]"
-        integer shooter_number UK "射手の番号 [NULLABLE: null=番号を持たない] [CHECK: 1〜4] [UK: (round_id, shooter_number)]"
+        bigint shooter_number UK "射手の番号 [NULLABLE: null=番号を持たない] [CHECK: 1〜4] [UK: (round_id, shooter_number)]"
         timestamp created_at "作成時刻"
         timestamp updated_at "最終更新時刻"
     }
@@ -102,10 +102,9 @@ erDiagram
         uuid distance_id PK, FK "所属する距離 [PK: (distance_id, end_number, shot_number)] [FK: (round_id, distance_id) → distances、削除は連鎖]"
         bigint end_number PK "距離内で何番目のエンドか [PK: (distance_id, end_number, shot_number)] [1以上、エンド数以下(RPCが判定する)]"
         bigint shot_number PK "エンド内のマスの番号で、その矢の射順 [PK: (distance_id, end_number, shot_number)] [NOT NULL] [CHECK: >= 1] [射数/エンド以下(RPCが判定する)]"
-        integer shooter_number "射手の番号 [NOT NULL] [CHECK: 1〜4]"
+        bigint shooter_number "射手の番号 [NOT NULL] [CHECK: 1〜4]"
         string score_str "点数の文字列表現（例：X, M, 10）"
         bigint score_int "点数の整数表現"
-        timestamp disabled_at "論理削除時刻 [NULLABLE: null=有効、値あり=無効]"
         timestamp created_at "作成時刻"
         timestamp updated_at "最終更新時刻"
     }
@@ -148,10 +147,10 @@ erDiagram
         string type "操作種別 [CHECK: RECORDED / CLEARED]"
         uuid author_id FK "操作実行ユーザ"
         bigint seq "変更の順 [自動の連番]"
-        text_array set_fields "RECORDEDで効いた属性(score、shooter_number) [DB制約でなくRPCが保つ形。RECORDED: 必須、scoreを含む / CLEARED: NULL]"
+        text_array set_fields "RECORDEDで効いた属性 [DB制約でなくRPCが保つ形。RECORDED: 常にscoreとshooter_numberの2つ / CLEARED: NULL]"
         bigint end_number "対象のマスのエンド。shots.end_numberと同じ制約。全イベント種別で必須"
         bigint shot_number "対象のマスの番号。shots.shot_numberと同じ制約。全イベント種別で必須"
-        integer shooter_number "射手の番号。全イベント種別で必須。CLEAREDは取り消した矢の射手 [NOT NULL] [CHECK: 1〜4]"
+        bigint shooter_number "射手の番号。全イベント種別で必須。CLEAREDは取り消した矢の射手 [NOT NULL] [CHECK: 1〜4]"
         string score_str "shots.score_strと同じ制約 [DB制約でなくRPCが保つ形。RECORDED: 必須 / CLEARED: NULL]"
         bigint score_int "shots.score_intと同じ制約 [DB制約でなくRPCが保つ形。RECORDED: 必須 / CLEARED: NULL]"
         timestamp created_at "サーバー受領時刻 [DEFAULT: clock_timestamp()]"
@@ -164,7 +163,7 @@ erDiagram
         uuid author_id FK "操作実行ユーザ [NOT NULL] [FK: users、削除は連鎖しない]"
         bigint seq "変更の順 [自動の連番]"
         string type "操作種別 [CHECK: ADDED / NUMBER_CHANGED / LEFT / ACCOUNT_DELETED / ADD_CANCELLED]"
-        integer shooter_number "操作の後の射手の番号 [NULLABLE: null=番号なし] [CHECK: 1〜4]"
+        bigint shooter_number "操作の後の射手の番号 [NULLABLE: null=番号なし] [CHECK: 1〜4]"
         timestamp created_at "サーバー受領時刻 [DEFAULT: clock_timestamp()]"
         timestamp updated_at "最終更新時刻"
     }
@@ -226,8 +225,8 @@ erDiagram
 
 - ラウンド、距離、矢、所有者の変更は、追記だけを行う変更の履歴に記録する。4つの履歴表の`seq`は、DBが追記時に振る`bigint GENERATED ALWAYS AS IDENTITY`で、履歴の順を表す。通常の追記では`seq`を指定しない。同じ表の同じ対象(ラウンド、距離、マス。所有者の履歴ではラウンド)の中では確定の順と一致するが、異なる対象や表をまたぐ確定の順は表さない。欠番を許し、値の連続性や固定の開始値には依存しない。時刻は`created_at`が表し、履歴の順や最新行の選択には使わない。利用者の操作で変更の履歴を書き換えたり消したりするのは、アカウントの削除だけである。
 - `rounds`、`distances`、`shots`の各表は、現在の値を持つ。現在の値は、変更の履歴を、対象(ラウンド、距離、マス)ごとに`seq`の順に当てはめた結果である(書き込みの約束は`rounds/sync`)。
-- ラウンド、距離、矢を削除するときと、矢を取り消すときは、行を消さずに、削除済みの印を付ける(論理削除)。
-- 矢は、マスごとに1行だけを持つ。矢を取り消すと、行は残って削除済みの印が付き、同じマスにもう一度記録すると、その行を上書きする。
+- ラウンドと距離を削除するときは、行を消さずに、削除済みの印を付ける(論理削除)。距離の変更の履歴が距離の行を参照し、削除の後に同じ操作が届いても、ラウンドと距離を作り直さないためである。
+- 矢は、マスごとに1行だけを持つ。矢を消すと、その行を消す(消したことは矢の変更の履歴に残る)。同じマスに記録すると、行が無ければ作り、あれば上書きする。消した後に、消す前の記録の操作が届いても、矢は戻らない(操作のIDで記録済みと分かるため)。
 - マスは、エンドが1からその距離のエンド数まで、マスの番号が1から1エンドの射数までの範囲にある。範囲の外のマスへの記録と、範囲の外に有効な矢が残る構成の変更は、書き込みの関数が効かせない(`rounds/sync`)。
 - 残るラウンドには、所有者が常に1人以上いる(`rounds/co-ownership`)。残るチームには、管理者が常に1人以上いる(`teams/requirements.md`)。この2つは、DBが制約として検査する。
 - 射手の番号は、利用者を直接は指さない。同じラウンドにその番号を持つ所有者がいればその所有者の矢を表し、いなければ、番号だけを持つ射手の矢を表す(`rounds/shooters`)。所有者の番号が変わっても、記録済みの矢の番号は変わらない。

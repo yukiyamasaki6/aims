@@ -106,18 +106,15 @@ export function useKeypad({
   // (a) 利用者の操作で指す矢を設定したとき(マウント時の最初の1回を含む)。他の端末の変化で指す矢が直されても、追従しない。
   // biome-ignore lint/correctness/useExhaustiveDependencies: followKeyだけを契機にする
   useEffect(follow, [followKey]);
-  // (b) 配置が変わったとき。スクロール領域の大きさが変わったとき(向き、窓、テンキーの高さ)と、行の段数が変わったとき(呼び元が`follow`を渡す)。
+  // (b) 配置が変わったとき。スクロール領域の大きさが変わったとき(向き、窓、テンキーの高さ)。
   const observeContainer = useFollowOnResize(follow);
-  const followPointer = useCallback(
-    (next: Pointer) => {
-      setPointer(next);
-      setFollowKey((k) => k + 1);
-    },
-    [setPointer],
-  );
+  function followPointer(next: Pointer) {
+    setPointer(next);
+    setFollowKey((k) => k + 1);
+  }
 
   // 指している矢を外すとkeypadOpen（=指している矢の有無）がfalseになり、テンキーはCSSのtransitionで格納される。
-  const closeKeypad = useCallback(() => setPointer(null), [setPointer]);
+  const closeKeypad = () => setPointer(null);
 
   return {
     keypadOpen,
@@ -127,7 +124,6 @@ export function useKeypad({
     keypadDistance,
     closeKeypad,
     followPointer,
-    follow,
     observeContainer,
   };
 }

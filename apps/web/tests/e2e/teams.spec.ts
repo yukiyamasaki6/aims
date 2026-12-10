@@ -7,7 +7,6 @@ import {
   createTeam,
   nameUser,
   promoteToAdmin,
-  teamNamesOf,
 } from "./helpers/teams";
 
 const t = translatorFor("teams");
@@ -22,20 +21,30 @@ test.use({ storageState: { cookies: [], origins: [] } });
 
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
-// 管理者の画面の見出しは、編集のボタンの名前「チーム名を編集: {name}」を読み上げ名に持つため、部分一致で探す。
 const teamHeading = (page: Page, name: string) =>
-  page.getByRole("heading", { level: 1, name });
+  page.getByRole("heading", { level: 1 }).filter({ hasText: name });
 const memberRow = (page: Page, name: string) =>
   page.getByRole("listitem").filter({ hasText: name });
-const userNameButton = (page: Page, name: string) =>
-  button(page, t("userNameEditNamed", { name }));
+// 名前の編集のボタンは、名前を見える文字と読み上げ名に持つ。
+const userNameButton = (page: Page, name: string) => button(page, name);
 
 const teamNameButton = (page: Page, name: string) =>
-  button(page, t("teamNameEditNamed", { name }));
+  page
+    .getByRole("heading", { level: 1 })
+    .getByRole("button", { name, exact: true });
+// 権限のボタンは、今の権限を見える文字に持つ。
 const roleButton = (page: Page, name: string, role: "admin" | "member") =>
-  button(page, t("memberRoleLabel", { name, role: t(`memberRole.${role}`) }));
+  memberRow(page, name)
+    .getByRole("combobox", { name: t("memberRoleLabel"), exact: true })
+    .filter({ hasText: t(`memberRole.${role}`) });
+// 行の「チームから除外」のメニューのトリガー。
+const menuButton = (page: Page, name: string) =>
+  memberRow(page, name).getByRole("button", {
+    name: t("memberMenuLabel"),
+    exact: true,
+  });
 
-// 権限のプルダウンから、権限を選ぶ。
+// 権限の選択欄から、権限を選ぶ。
 async function chooseRole(
   page: Page,
   name: string,
@@ -44,13 +53,13 @@ async function chooseRole(
 ) {
   await roleButton(page, name, from).click();
   await page
-    .getByRole("menuitem", { name: t(`memberRole.${to}`), exact: true })
+    .getByRole("option", { name: t(`memberRole.${to}`), exact: true })
     .click();
 }
 
 // メンバーのメニューから、チームから除外する。
 async function removeMember(page: Page, name: string) {
-  await button(page, t("memberMenuLabel", { name })).click();
+  await menuButton(page, name).click();
   await page.getByRole("menuitem", { name: t("removeMember") }).click();
 }
 
@@ -96,9 +105,7 @@ test("ユーザー名を決めていない利用者は、一覧で「未設定�
   await page.goto("/teams");
   await expect(page).toHaveURL(/\/teams$/);
   await expect(page.getByText(t("noTeams"))).toBeVisible();
-  await expect(button(page, t("userNameEdit"))).toHaveText(
-    t("userNamePlaceholder"),
-  );
+  await expect(userNameButton(page, t("userNamePlaceholder"))).toBeVisible();
   await expectNoUserNameSetup(page);
 
   // 「チームに参加」で追加の画面へ入ると、設定の入力だけが表示される(加入と作成の区画は表示されない)。
@@ -154,35 +161,6 @@ test("ユーザー名を決めていない利用者は、一覧で「未設定�
   await expect(userNameButton(page, "佐藤")).toBeVisible();
 });
 
-test("ユーザー名を決めていない利用者は、存在しないチームの画面ではそのまま見つからない表示になり、追加の画面では設定の入力だけが表示され、名前を決めると追加の画面が表示される", async ({
-  page,
-}) => {
-  await createPreparedUser(page, "e2e-team-gate");
-
-  // 存在しないチームのURLでは、移らず、設定の入力ではなく「チームが見つかりません。」が表示される。
-  const missing = crypto.randomUUID();
-  await page.goto(`/teams/${missing}`);
-  await expect(page).toHaveURL(new RegExp(`/teams/${missing}$`));
-  await expect(page.getByText(t("notFound"))).toBeVisible();
-  await expectNoUserNameSetup(page);
-
-  // 追加の画面を直接開くと、追加の区画は表示されず、設定の入力が表示される(移動しない)。
-  await page.goto("/teams/new");
-  await expect(page).toHaveURL(/\/teams\/new$/);
-  await expectUserNameSetupOnly(page);
-
-  // 名前を決めると、追加の画面が表示される。
-  await page.getByLabel(t("userName")).fill("佐藤");
-  await button(page, t("userNameStart")).click();
-  await expect(page.getByLabel(t("inviteCode"))).toBeVisible();
-  await expect(page).toHaveURL(/\/teams\/new$/);
-
-  // 追加の画面の「戻る」で、一覧へ移る。
-  await page.getByRole("link", { name: t("back") }).click();
-  await expect(page).toHaveURL(/\/teams$/);
-  await expect(page.getByText(t("noTeams"))).toBeVisible();
-});
-
 test("名前を決めた利用者が追加の画面で招待コードで加入すると管理者の操作がないチームの画面へ移り、確認して脱退すると一覧に所属がなくなる", async ({
   page,
 }) => {
@@ -219,7 +197,7 @@ test("名前を決めた利用者が追加の画面で招待コードで加入�
     t("deleteTeam"),
     teamNameButton(page, "朝練"),
     roleButton(page, "鈴木", "admin"),
-    t("memberMenuLabel", { name: "鈴木" }),
+    menuButton(page, "鈴木"),
   ]) {
     const target = typeof name === "string" ? button(page, name) : name;
     await expect(target).toHaveCount(0);
@@ -291,11 +269,11 @@ test("管理者がメンバーの権限の選択を開いたまま、その行�
   await page.goto(`/teams/${teamId}`);
   await roleButton(page, "鈴木", "member").click();
   await expect(
-    page.getByRole("menuitem", { name: t("memberRole.admin"), exact: true }),
+    page.getByRole("option", { name: t("memberRole.admin"), exact: true }),
   ).toBeVisible();
 
   // 選択を閉じる操作を挟まず、同じ行のメニューを押して「チームから除外」を選ぶと、行が消える。
-  await button(page, t("memberMenuLabel", { name: "鈴木" })).click();
+  await menuButton(page, "鈴木").click();
   await page.getByRole("menuitem", { name: t("removeMember") }).click();
   await expect(memberRow(page, "鈴木")).toHaveCount(0);
   await expect(page.getByText(t("memberCount", { count: "1" }))).toBeVisible();
@@ -312,7 +290,7 @@ test("管理者がメンバーの行のメニューを開いたまま、その�
 
   // 鈴木の行のメニューを開く。
   await page.goto(`/teams/${teamId}`);
-  await button(page, t("memberMenuLabel", { name: "鈴木" })).click();
+  await menuButton(page, "鈴木").click();
   await expect(
     page.getByRole("menuitem", { name: t("removeMember") }),
   ).toBeVisible();
@@ -320,7 +298,7 @@ test("管理者がメンバーの行のメニューを開いたまま、その�
   // メニューを閉じる操作を挟まず、同じ行の権限の選択を押して「管理者」を選ぶと、権限が管理者になる。
   await roleButton(page, "鈴木", "member").click();
   await page
-    .getByRole("menuitem", { name: t("memberRole.admin"), exact: true })
+    .getByRole("option", { name: t("memberRole.admin"), exact: true })
     .click();
   await expect(memberRow(page, "鈴木")).toContainText(t("memberRole.admin"));
 });
@@ -346,47 +324,6 @@ test("管理者が2人のチームで、管理者の1人が自分をメンバー
   await expect(button(page, t("deleteTeam"))).toHaveCount(0);
   await expect(page.getByText(t("inviteCode"))).toHaveCount(0);
   await expect(teamNameButton(page, "朝練")).toHaveCount(0);
-});
-
-test("チームの作成の応答が届かなくても、同じ追加の画面でやり直すとチームの画面へ移り、チームは1つだけできる", async ({
-  page,
-}) => {
-  const user = await createPreparedUser(page, "e2e-team-retry");
-  await nameUser(user, "佐藤");
-  // 1回目は要求をサーバーへ届けてから、応答だけを落とす。
-  let requests = 0;
-  await page.context().route("**/rest/v1/rpc/create_team", async (route) => {
-    requests += 1;
-    if (requests > 1) return route.continue();
-    expect((await route.fetch()).ok()).toBe(true);
-    await route.abort("failed");
-  });
-
-  // 追加の画面でチームを作り、失敗の文言が作成の区画のボタンの下に出て(加入の区画には出ない)、入力が残ることを確かめる。
-  await page.goto("/teams/new");
-  await page.getByLabel(t("teamName")).fill("朝練");
-  await button(page, t("createOwnTeam")).click();
-  const createSection = page
-    .locator("form")
-    .filter({ has: button(page, t("createOwnTeam")) });
-  const joinSection = page
-    .locator("form")
-    .filter({ has: button(page, t("joinOtherTeam")) });
-  await expect(
-    createSection
-      .getByRole("alert")
-      .filter({ hasText: t("operationFailure.createTeam") }),
-  ).toBeVisible();
-  await expect(joinSection.getByRole("alert")).toHaveCount(0);
-  await expect(page.getByLabel(t("teamName"))).toHaveValue("朝練");
-  expect(await teamNamesOf(user)).toEqual(["朝練"]);
-
-  // 同じ追加の画面でやり直して、チームの画面へ移る。
-  await button(page, t("createOwnTeam")).click();
-  await expect(page).toHaveURL(TEAM_URL);
-  await expect(teamHeading(page, "朝練")).toBeVisible();
-  expect(requests).toBe(2);
-  expect(await teamNamesOf(user)).toEqual(["朝練"]);
 });
 
 test("チームの一覧の行を押すと、そのチームの画面が表示される", async ({

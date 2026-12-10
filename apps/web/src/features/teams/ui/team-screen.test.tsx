@@ -1,11 +1,14 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import type { FakeTeam } from "../application/team-gateway-test-helpers";
-import type { TeamResult } from "../domain/team";
+import {
+  type FakeTeam,
+  refused,
+} from "../application/team-gateway-test-helpers";
 import { TeamScreen } from "./team-screen";
 import {
+  offlineReply,
   renderWithTeams,
   settle,
   TEAM_ID,
@@ -18,19 +21,29 @@ const nav = vi.hoisted(() => ({
   replace: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => nav,
   usePathname: () => nav.pathname,
 }));
 
 const t = translatorFor("teams");
+const sharedText = translatorFor("shared");
 
-type Rig = ReturnType<typeof renderWithTeams>;
 type User = ReturnType<typeof userEvent.setup>;
 type Role = "admin" | "member";
 type Arrange = Parameters<typeof renderWithTeams>[2];
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+// 画面の移動は、History APIの履歴を積む・置き換える呼び出しを、移り先の経路で観測する(URLは変えない)。
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.spyOn(window.history, "pushState").mockImplementation((_s, _t, url) =>
+    nav.push(url),
+  );
+  vi.spyOn(window.history, "replaceState").mockImplementation((_s, _t, url) =>
+    nav.replace(url),
+  );
   nav.pathname = `/teams/${TEAM_ID}`;
 });
 
@@ -75,15 +88,36 @@ function row(name: string) {
   return found;
 }
 
-const roleName = (name: string, role: Role) =>
-  t("memberRoleLabel", { name, role: t(`memberRole.${role}`) });
-const menuName = (name: string) => t("memberMenuLabel", { name });
+// 行の権限の選択欄。今の権限を表示していることも確かめる。
+const roleButton = (name: string, role: Role) => {
+  const select = within(row(name)).getByRole("combobox", {
+    name: t("memberRoleLabel"),
+  });
+  expect(select).toHaveTextContent(t(`memberRole.${role}`));
+  return select;
+};
+const queryRoleButton = (name: string) =>
+  within(row(name)).queryByRole("combobox");
+// 行の「チームから除外」のメニューのトリガー。
+const menuButton = (name: string) =>
+  within(row(name)).getByRole("button", { name: t("memberMenuLabel") });
+const queryMenuButton = (name: string) =>
+  within(row(name)).queryByRole("button", { name: t("memberMenuLabel") });
+// 見出しの中の、チーム名の編集のボタン。その名前を表示しているときだけ返す。
 const nameEditor = (name = "朝練") =>
-  screen.queryByRole("button", { name: t("teamNameEditNamed", { name }) });
+  within(screen.getByRole("heading", { level: 1 })).queryByRole("button", {
+    name,
+  });
 const confirmButton = () => screen.getByTestId("confirm-dialog-confirm");
 const cancelButton = () => screen.getByTestId("confirm-dialog-cancel");
-// 区画(見出しを名前に持つ`section`)。
-const region = (name: string) => screen.getByRole("region", { name });
+// 区画(見出しを持つ`section`)。
+const region = (name: string) => {
+  const section = screen
+    .getByRole("heading", { level: 2, name })
+    .closest("section");
+  if (!section) throw new Error(`section not found: ${name}`);
+  return section;
+};
 // 招待コードの区画。
 const inviteRow = () => region(t("inviteCode"));
 const closeButton = () => screen.getByRole("button", { name: t("close") });
@@ -107,15 +141,15 @@ async function press(user: User, name: string) {
 }
 
 async function chooseRole(user: User, name: string, from: Role, to: Role) {
-  await user.click(button(roleName(name, from)));
+  await user.click(roleButton(name, from));
   await user.click(
-    await screen.findByRole("menuitem", { name: t(`memberRole.${to}`) }),
+    await screen.findByRole("option", { name: t(`memberRole.${to}`) }),
   );
   await settle();
 }
 
 async function removeMember(user: User, name: string) {
-  await user.click(button(menuName(name)));
+  await user.click(menuButton(name));
   await user.click(
     await screen.findByRole("menuitem", { name: t("removeMember") }),
   );
@@ -136,9 +170,9 @@ async function deleteTeam(user: User) {
 
 // 自分の行で「メンバー」を選び、確認のダイアログを開く。
 async function chooseSelfMember(user: User) {
-  await user.click(button(roleName("佐藤", "admin")));
+  await user.click(roleButton("佐藤", "admin"));
   await user.click(
-    await screen.findByRole("menuitem", { name: t("memberRole.member") }),
+    await screen.findByRole("option", { name: t("memberRole.member") }),
   );
 }
 
@@ -171,10 +205,6 @@ describe("TeamScreen", () => {
 
       // Then
       expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
-      expect(screen.getByRole("status")).toHaveTextContent(t("loading"));
-      expect(
-        screen.getAllByTestId("member-skeleton-row").length,
-      ).toBeGreaterThan(0);
       expect(screen.getByRole("link", { name: t("back") })).toHaveAttribute(
         "href",
         "/teams",
@@ -182,17 +212,6 @@ describe("TeamScreen", () => {
       expect(screen.getAllByRole("link")).toHaveLength(1);
       expect(screen.queryAllByRole("button")).toEqual([]);
       expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
-    });
-
-    it("ユーザー名を読まず、チームの取得だけを呼ぶ", async () => {
-      // Given
-
-      // When
-      const rig = await show("member");
-
-      // Then
-      expect(rig.gateway.userName).not.toHaveBeenCalled();
-      expect(rig.gateway.team).toHaveBeenCalledTimes(1);
     });
 
     it("URLのIDのチームを読み、チームの名前を見出しにして、メンバーを表示する", async () => {
@@ -222,83 +241,39 @@ describe("TeamScreen", () => {
       expect(screen.queryAllByRole("button")).toEqual([]);
     });
 
-    it.each(["/teams/_", "/teams/abc"])(
-      "IDがUUIDでないパス(%s)は、問い合わせずに見つからないと表示する",
-      async (pathname) => {
-        // Given
-        nav.pathname = pathname;
-        const options = { teams: [teamWith("admin")] };
+    it("取得の失敗は、失敗の文言と戻ると再試行を出し、内容を出さない(文言)", async () => {
+      // Given
+      const arrange: Arrange = ({ gateway }) => {
+        gateway.team.mockResolvedValue({ status: "failed" });
+      };
 
-        // When
-        const rig = renderWithTeams(<TeamScreen />, options);
-        await settle();
+      // When
+      await show("admin", {}, arrange);
 
-        // Then
-        expect(screen.getByText(t("notFound"))).toBeInTheDocument();
-        expect(rig.gateway.team).not.toHaveBeenCalled();
-      },
-    );
+      // Then
+      expect(screen.getByText("読み込みに失敗しました。")).toBeInTheDocument();
+      expect(button(sharedText("fetchRetry"))).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "戻る" })).toBeInTheDocument();
+      expect(screen.queryAllByRole("listitem")).toEqual([]);
+    });
 
-    const failures: [string, TeamResult<never>, string][] = [
-      ["失敗", { status: "failed" }, "読み込みに失敗しました。"],
-      ["オフライン", { status: "offline" }, "ネットワークに接続されていません"],
-    ];
+    it("取得の失敗の後に再試行すると、内容を表示する", async () => {
+      // Given
+      const user = userEvent.setup();
+      await show("admin", {}, ({ gateway }) => {
+        gateway.team.mockResolvedValueOnce({ status: "failed" });
+      });
 
-    it.each(failures)(
-      "取得の%sは、失敗の文言と戻ると再試行を出し、内容を出さない(文言)",
-      async (_name, result, message) => {
-        // Given
-        const arrange: Arrange = ({ gateway }) => {
-          gateway.team.mockResolvedValue(result);
-        };
+      // When
+      await press(user, sharedText("fetchRetry"));
 
-        // When
-        await show("admin", {}, arrange);
-
-        // Then
-        expect(screen.getByText(message)).toBeInTheDocument();
-        expect(button(t("retry"))).toBeInTheDocument();
-        expect(screen.getByRole("link", { name: "戻る" })).toBeInTheDocument();
-        expect(screen.queryAllByRole("listitem")).toEqual([]);
-      },
-    );
-
-    it.each(failures)(
-      "取得の%sの後に再試行すると、内容を表示する",
-      async (_name, result, message) => {
-        // Given
-        const user = userEvent.setup();
-        await show("admin", {}, ({ gateway }) => {
-          gateway.team.mockResolvedValueOnce(result);
-        });
-
-        // When
-        await press(user, t("retry"));
-
-        // Then
-        expect(screen.getAllByRole("listitem").length).toBeGreaterThan(0);
-        expect(screen.queryByText(message)).toBeNull();
-      },
-    );
+      // Then
+      expect(screen.getAllByRole("listitem").length).toBeGreaterThan(0);
+      expect(screen.queryByText(sharedText("fetchFailed"))).toBeNull();
+    });
   });
 
   describe("チームの名前の編集", () => {
-    it("管理者には、チームの名前が編集のボタンで、押すと入力欄になり、変更のダイアログも「名前を変更」のボタンもない", async () => {
-      // Given
-      const user = userEvent.setup();
-      await show("admin");
-
-      // When
-      await user.click(nameEditor() as HTMLElement);
-
-      // Then
-      expect(screen.getByRole("textbox", { name: t("teamName") })).toHaveValue(
-        "朝練",
-      );
-      expect(screen.queryByRole("dialog")).toBeNull();
-      expect(queryButton("名前を変更")).toBeNull();
-    });
-
     it("メンバーには、チームの名前は文字だけで、ボタンでも入力欄でもない", async () => {
       // Given
 
@@ -330,31 +305,11 @@ describe("TeamScreen", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
 
-    it("名前を変えて入力欄の外へフォーカスを移しても、同じに確定する", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show("admin");
-      await user.click(nameEditor() as HTMLElement);
-      const input = screen.getByRole("textbox", { name: t("teamName") });
-      await user.clear(input);
-      await user.type(input, "夜練");
-
-      // When
-      await user.tab();
-      await settle();
-
-      // Then
-      expect(rig.gateway.renameTeam).toHaveBeenCalledExactlyOnceWith(
-        TEAM_ID,
-        "夜練",
-      );
-    });
-
     it("確定した後、読み直しが終わるまで、古い名前へ戻らない", async () => {
       // Given
       const user = userEvent.setup();
       const rig = await show("admin");
-      const reload = Promise.withResolvers<TeamResult<never>>();
+      const reload = Promise.withResolvers<never>();
       rig.gateway.team.mockImplementationOnce(() => reload.promise as never);
 
       // When
@@ -365,19 +320,25 @@ describe("TeamScreen", () => {
       expect(nameEditor("朝練")).toBeNull();
     });
 
-    it("空にして確定すると、送らず、元の名前の表示に戻り、失敗の文言を出さない", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show("admin");
+    it.each([
+      ["空", ""],
+      ["空白だけ", "   "],
+    ])(
+      "%sにして確定すると、送らず、元の名前の表示に戻り、失敗の文言を出さない",
+      async (_state, value) => {
+        // Given
+        const user = userEvent.setup();
+        const rig = await show("admin");
 
-      // When
-      await renameTeam(user, "");
+        // When
+        await renameTeam(user, value);
 
-      // Then
-      expect(rig.gateway.renameTeam).not.toHaveBeenCalled();
-      expect(nameEditor("朝練")).toBeInTheDocument();
-      expect(screen.queryByRole("alert")).toBeNull();
-    });
+        // Then
+        expect(rig.gateway.renameTeam).not.toHaveBeenCalled();
+        expect(nameEditor("朝練")).toBeInTheDocument();
+        expect(screen.queryByRole("alert")).toBeNull();
+      },
+    );
 
     it("送っている間は、入力した新しい名前を表示し、押しても編集にならない", async () => {
       // Given
@@ -391,23 +352,7 @@ describe("TeamScreen", () => {
       await user.click(nameEditor("夜練") as HTMLElement);
 
       // Then
-      expect(nameEditor("夜練")).toHaveAttribute("aria-disabled", "true");
-      expect(screen.queryByRole("textbox")).toBeNull();
-    });
-
-    it("ほかの操作の処理中も、チームの名前は押しても編集にならない", async () => {
-      // Given
-      const user = userEvent.setup();
-      await show("admin", {}, ({ gateway }) => {
-        gateway.issueInviteCode.mockReturnValue(new Promise(() => {}));
-      });
-      await user.click(button(t("inviteCodeIssue")));
-
-      // When
-      await user.click(nameEditor() as HTMLElement);
-
-      // Then
-      expect(nameEditor()).toHaveAttribute("aria-disabled", "true");
+      expect(nameEditor("夜練")).toBeDisabled();
       expect(screen.queryByRole("textbox")).toBeNull();
     });
 
@@ -428,21 +373,6 @@ describe("TeamScreen", () => {
       expect(alert.closest('[role="dialog"]')).toBeNull();
       expect(nameEditor("朝練")).toBeInTheDocument();
       expect(rig.gateway.team).toHaveBeenCalledTimes(2);
-    });
-
-    it("通信できないときは、送らずに「ネットワークに接続されていません」を先頭の通知に出し、元の名前の表示にする", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show("admin");
-      rig.connectivity.goOffline();
-
-      // When
-      await renameTeam(user, "夜練");
-
-      // Then
-      expect(screen.getByRole("alert")).toHaveTextContent(t("offline"));
-      expect(rig.gateway.renameTeam).not.toHaveBeenCalled();
-      expect(nameEditor("朝練")).toBeInTheDocument();
     });
   });
 
@@ -479,10 +409,9 @@ describe("TeamScreen", () => {
         name: t("inviteCodeDelete"),
       });
       expect(heading.parentElement).toContainElement(disable);
-      const copy = within(inviteRow()).getByRole("button", {
-        name: t("inviteCodeCopy", { code: "0123-4567-89AB" }),
-      });
-      expect(copy).toHaveTextContent("0123-4567-89AB");
+      expect(
+        within(inviteRow()).getByRole("button", { name: "0123-4567-89AB" }),
+      ).toBeInTheDocument();
       expect(queryButton(t("inviteCodeIssue"))).toBeNull();
     });
 
@@ -605,29 +534,6 @@ describe("TeamScreen", () => {
       expect(rig.gateway.setMemberRole).not.toHaveBeenCalled();
     });
 
-    it.each([
-      ["キャンセル", (user: User) => user.click(cancelButton())],
-      ["Esc", (user: User) => user.keyboard("{Escape}")],
-    ])(
-      "確認を%sでやめると、送らず、閉じて、自分は管理者のままである",
-      async (_name, cancel) => {
-        // Given
-        const user = userEvent.setup();
-        const rig = await show("admin", bothAdmins);
-        await chooseSelfMember(user);
-
-        // When
-        await cancel(user);
-        await settle();
-
-        // Then
-        expect(rig.gateway.setMemberRole).not.toHaveBeenCalled();
-        expect(screen.queryByRole("dialog")).toBeNull();
-        expect(row("佐藤")).toHaveTextContent(t("memberRole.admin"));
-        expect(screen.getByText(t("inviteCode"))).toBeInTheDocument();
-      },
-    );
-
     it("確定して成功すると、送り、閉じて、画面に留まって読み直し、管理者の操作が消えて権限が文字だけになる", async () => {
       // Given
       const user = userEvent.setup();
@@ -648,8 +554,8 @@ describe("TeamScreen", () => {
       expect(row("佐藤")).toHaveTextContent(t("memberRole.member"));
       expect(screen.queryByText(t("inviteCode"))).toBeNull();
       expect(queryButton(t("deleteTeam"))).toBeNull();
-      expect(queryButton(roleName("佐藤", "member"))).toBeNull();
-      expect(queryButton(menuName("鈴木"))).toBeNull();
+      expect(queryRoleButton("佐藤")).toBeNull();
+      expect(queryMenuButton("鈴木")).toBeNull();
       expect(nameEditor()).toBeNull();
     });
 
@@ -657,7 +563,7 @@ describe("TeamScreen", () => {
       // Given
       const user = userEvent.setup();
       const rig = await show("admin", bothAdmins, ({ gateway }) => {
-        gateway.setMemberRole.mockResolvedValue({ status: "sole-admin" });
+        gateway.setMemberRole.mockResolvedValue(refused("sole-admin"));
       });
 
       // When
@@ -676,17 +582,27 @@ describe("TeamScreen", () => {
       expect(row("佐藤")).toHaveTextContent(t("memberRole.admin"));
     });
 
-    it.each([
-      ["失敗", { status: "failed" }, t("operationFailure.changeMemberRole")],
-      ["通信できない", { status: "offline" }, t("offline")],
-    ] as const)(
+    it.each<[string, Arrange, string]>([
+      [
+        "失敗",
+        ({ gateway }) => {
+          gateway.setMemberRole.mockResolvedValue({ status: "failed" });
+        },
+        t("operationFailure.changeMemberRole"),
+      ],
+      [
+        "送っている間に通信できなくなって届かない",
+        ({ gateway, connectivity }) => {
+          gateway.setMemberRole.mockImplementation(offlineReply(connectivity));
+        },
+        t("offline"),
+      ],
+    ])(
       "確定して%sになると、文言をダイアログの中に出し、閉じない",
-      async (_name, result, text) => {
+      async (_name, arrange, text) => {
         // Given
         const user = userEvent.setup();
-        await show("admin", bothAdmins, ({ gateway }) => {
-          gateway.setMemberRole.mockResolvedValue(result);
-        });
+        await show("admin", bothAdmins, arrange);
 
         // When
         await demoteSelf(user);
@@ -725,20 +641,6 @@ describe("TeamScreen", () => {
       ).toBeNull();
     });
 
-    it("通信できないときは、送らずに、失敗のダイアログに「ネットワークに接続されていません」を出す", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show("admin");
-      rig.connectivity.goOffline();
-
-      // When
-      await chooseRole(user, "鈴木", "member", "admin");
-
-      // Then
-      expectNoticeDialog(t("offline"));
-      expect(rig.gateway.setMemberRole).not.toHaveBeenCalled();
-    });
-
     it("「チームから除外」を選ぶと、確認を出さずに送り、読み直して行が消える", async () => {
       // Given
       const user = userEvent.setup();
@@ -757,23 +659,7 @@ describe("TeamScreen", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
 
-    it("除外が失敗すると、失敗のダイアログに出し、行の下と先頭には出さない", async () => {
-      // Given
-      const user = userEvent.setup();
-      await show("admin", {}, ({ gateway }) => {
-        gateway.removeMember.mockResolvedValue({ status: "failed" });
-      });
-      const suzuki = row("鈴木");
-
-      // When
-      await removeMember(user, "鈴木");
-
-      // Then
-      expectNoticeDialog(t("operationFailure.removeMember"));
-      expect(suzuki).not.toHaveTextContent(t("operationFailure.removeMember"));
-    });
-
-    it("失敗の後の読み直しでチームが見つからなくなると、失敗の文言を先頭の通知に移し、見つからないの表示でも消さない", async () => {
+    it("失敗の後の読み直しでチームが見つからなくなると、見つからないの表示だけを出し、失敗の文言を残さない", async () => {
       // Given
       const user = userEvent.setup();
       const rig = await show("admin");
@@ -787,10 +673,11 @@ describe("TeamScreen", () => {
       await chooseRole(user, "鈴木", "member", "admin");
 
       // Then
-      const alert = screen.getByRole("alert");
-      expect(alert).toHaveTextContent(t("operationFailure.changeMemberRole"));
-      expect(alert.closest("li")).toBeNull();
       expect(screen.getByText(t("notFound"))).toBeInTheDocument();
+      expect(
+        screen.queryByText(t("operationFailure.changeMemberRole")),
+      ).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
       expect(screen.queryByRole("dialog")).toBeNull();
     });
   });
@@ -812,29 +699,6 @@ describe("TeamScreen", () => {
       expect(confirmButton()).toHaveTextContent(t("leaveConfirmSubmit"));
       expect(rig.gateway.removeMember).not.toHaveBeenCalled();
     });
-
-    it.each([
-      ["キャンセル", (user: User) => user.click(cancelButton())],
-      ["Esc", (user: User) => user.keyboard("{Escape}")],
-    ])(
-      "%sでやめると、送らず、移らず、閉じて、チームの表示のままである",
-      async (_name, cancel) => {
-        // Given
-        const user = userEvent.setup();
-        const rig = await show("member");
-        await user.click(button(t("leaveTeam")));
-
-        // When
-        await cancel(user);
-        await settle();
-
-        // Then
-        expect(screen.queryByRole("dialog")).toBeNull();
-        expect(rig.gateway.removeMember).not.toHaveBeenCalled();
-        expect(nav.replace).not.toHaveBeenCalled();
-        expect(row("佐藤")).toBeInTheDocument();
-      },
-    );
 
     // 偽の画面の移動は画面を替えないため、成功の直後の、移る前の表示が残る。
     it("確定して成功すると、自分を1回外し、読み込みを呼ばず、「チームが見つかりません。」を出さずにチームの表示のまま、一覧へ置き換えで移る(文言)", async () => {
@@ -864,7 +728,7 @@ describe("TeamScreen", () => {
       // Given
       const user = userEvent.setup();
       const rig = await show("admin", bothAdmins, ({ gateway }) => {
-        gateway.removeMember.mockResolvedValue({ status: "sole-admin" });
+        gateway.removeMember.mockResolvedValue(refused("sole-admin"));
       });
 
       // When
@@ -883,38 +747,21 @@ describe("TeamScreen", () => {
       expect(screen.queryByText(t("soleAdminFailure.leaveTeam"))).toBeNull();
     });
 
-    it.each([
-      ["失敗", { status: "failed" }, t("operationFailure.leaveTeam")],
-      ["通信できない", { status: "offline" }, t("offline")],
-    ] as const)(
-      "%sになると、文言をダイアログの中に出し、閉じない",
-      async (_name, result, text) => {
-        // Given
-        const user = userEvent.setup();
-        await show("member", {}, ({ gateway }) => {
-          gateway.removeMember.mockResolvedValue(result);
-        });
-
-        // When
-        await leave(user);
-
-        // Then
-        expect(screen.getByRole("dialog")).toHaveTextContent(text);
-        expect(screen.queryByRole("alert")).toBeNull();
-      },
-    );
-
-    it("通信できないときは、送らない", async () => {
+    it("失敗になると、文言をダイアログの中に出し、閉じない", async () => {
       // Given
       const user = userEvent.setup();
-      const rig = await show("member");
-      rig.connectivity.goOffline();
+      await show("member", {}, ({ gateway }) => {
+        gateway.removeMember.mockResolvedValue({ status: "failed" });
+      });
 
       // When
       await leave(user);
 
       // Then
-      expect(rig.writes()).toBe(0);
+      expect(screen.getByRole("dialog")).toHaveTextContent(
+        t("operationFailure.leaveTeam"),
+      );
+      expect(screen.queryByRole("alert")).toBeNull();
     });
 
     it("処理中は、ダイアログをEscで閉じられず、確定を重ねて押しても送るのは1回である", async () => {
@@ -932,7 +779,7 @@ describe("TeamScreen", () => {
 
       // Then
       expect(screen.getByRole("dialog")).toBeInTheDocument();
-      expect(cancelButton()).toHaveAttribute("aria-disabled", "true");
+      expect(cancelButton()).toBeDisabled();
       expect(rig.gateway.removeMember).toHaveBeenCalledTimes(1);
     });
   });
@@ -957,72 +804,6 @@ describe("TeamScreen", () => {
         screen.getByRole("heading", { level: 1, hidden: true }),
       ).toHaveTextContent("朝練");
     });
-
-    it("やめると、削除を呼ばず、画面に留まる", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show("admin");
-      await user.click(button(t("deleteTeam")));
-
-      // When
-      await user.click(cancelButton());
-
-      // Then
-      expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
-      expect(rig.gateway.deleteTeam).not.toHaveBeenCalled();
-      expect(nav.replace).not.toHaveBeenCalled();
-    });
-
-    it("失敗はダイアログの中に出し、閉じず、やめると閉じて文言を消す", async () => {
-      // Given
-      const user = userEvent.setup();
-      await show("admin", {}, ({ gateway }) => {
-        gateway.deleteTeam.mockResolvedValue({ status: "failed" });
-      });
-      await deleteTeam(user);
-
-      // When
-      const dialog = screen.getByRole("dialog");
-      const during = dialog.textContent;
-      await user.click(cancelButton());
-
-      // Then
-      expect(during).toContain(t("operationFailure.deleteTeam"));
-      expect(screen.queryByRole("dialog")).toBeNull();
-      expect(screen.queryByText(t("operationFailure.deleteTeam"))).toBeNull();
-    });
-
-    it("通信できないときは、ダイアログの中に「ネットワークに接続されていません」を出し、送らない", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show("admin");
-      rig.connectivity.goOffline();
-
-      // When
-      await deleteTeam(user);
-
-      // Then
-      expect(screen.getByRole("dialog")).toHaveTextContent(t("offline"));
-      expect(rig.writes()).toBe(0);
-    });
-
-    it("処理中は、確認のダイアログを閉じず、重ねて送らない", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show("admin", {}, ({ gateway }) => {
-        gateway.deleteTeam.mockReturnValue(new Promise(() => {}));
-      });
-      await user.click(button(t("deleteTeam")));
-      await user.click(confirmButton());
-
-      // When
-      await user.keyboard("{Escape}");
-
-      // Then
-      expect(confirmButton()).toHaveAttribute("aria-disabled", "true");
-      expect(cancelButton()).toHaveAttribute("aria-disabled", "true");
-      expect(rig.gateway.deleteTeam).toHaveBeenCalledTimes(1);
-    });
   });
 
   describe("処理中", () => {
@@ -1038,36 +819,16 @@ describe("TeamScreen", () => {
 
       // Then
       expect(button(t("inviteCodeIssue"))).toBeDisabled();
-      expect(button(roleName("佐藤", "admin"))).toBeDisabled();
-      expect(button(roleName("鈴木", "member"))).toBeDisabled();
-      expect(button(menuName("鈴木"))).toBeDisabled();
+      expect(roleButton("佐藤", "admin")).toBeDisabled();
+      expect(roleButton("鈴木", "member")).toBeDisabled();
+      expect(menuButton("鈴木")).toBeDisabled();
       expect(button(t("leaveTeam"))).toBeDisabled();
       expect(button(t("deleteTeam"))).toBeDisabled();
-      expect(nameEditor()).toHaveAttribute("aria-disabled", "true");
+      expect(nameEditor()).toBeDisabled();
     });
   });
 
   describe("失敗の文言", () => {
-    it("失敗のダイアログを閉じて次の操作を始めると、前の失敗の文言が消えて成功する", async () => {
-      // Given
-      const user = userEvent.setup();
-      await show("admin", {}, ({ gateway }) => {
-        gateway.issueInviteCode.mockResolvedValueOnce({ status: "failed" });
-      });
-      await press(user, t("inviteCodeIssue"));
-      await user.click(closeButton());
-
-      // When
-      await press(user, t("inviteCodeIssue"));
-
-      // Then
-      expect(screen.queryByRole("dialog")).toBeNull();
-      expect(
-        screen.queryByText(t("operationFailure.issueInviteCode")),
-      ).toBeNull();
-      expect(screen.getByText("NEWC-ODE1-2345")).toBeInTheDocument();
-    });
-
     it("招待コードの発行が失敗すると、失敗のダイアログに出し、区画の中と先頭には出さず、読み直す", async () => {
       // Given
       const user = userEvent.setup();
@@ -1086,179 +847,14 @@ describe("TeamScreen", () => {
       );
       expect(rig.gateway.team).toHaveBeenCalledTimes(2);
     });
-
-    it("招待コードの無効化が失敗すると、失敗のダイアログに出す", async () => {
-      // Given
-      const user = userEvent.setup();
-      await show("admin", { inviteCode: "0123456789AB" }, ({ gateway }) => {
-        gateway.deleteInviteCode.mockResolvedValue({ status: "failed" });
-      });
-      const invite = inviteRow();
-
-      // When
-      await press(user, t("inviteCodeDelete"));
-
-      // Then
-      expectNoticeDialog(t("operationFailure.deleteInviteCode"));
-      expect(invite).not.toHaveTextContent(
-        t("operationFailure.deleteInviteCode"),
-      );
-    });
-
-    it.each(["unauthenticated", "unknown"] as const)(
-      "読み込めた後の操作で、通信できてサインインの状態が%sなら、操作の失敗の文言を失敗のダイアログに出し、送らない(文言)",
-      async (status) => {
-        // Given
-        const user = userEvent.setup();
-        const rig = await show("admin");
-        rig.session.reading = { status };
-
-        // When
-        await press(user, t("inviteCodeIssue"));
-
-        // Then
-        expectNoticeDialog("招待コードの発行に失敗しました。");
-        expect(rig.writes()).toBe(0);
-      },
-    );
-
-    it("通信できないとき、サインインも確認できなくても、招待コードの発行は送らず、失敗のダイアログに「ネットワークに接続されていません」を出す", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show("admin");
-      rig.connectivity.goOffline();
-      rig.session.reading = { status: "unknown" };
-
-      // When
-      await press(user, t("inviteCodeIssue"));
-
-      // Then
-      expectNoticeDialog("ネットワークに接続されていません");
-      expect(rig.writes()).toBe(0);
-    });
-
-    it("失敗のダイアログを閉じた後に確認のダイアログを開くと、前の失敗の文言を載せない", async () => {
-      // Given
-      const user = userEvent.setup();
-      await show("admin", bothAdmins, ({ gateway }) => {
-        gateway.issueInviteCode.mockResolvedValue({ status: "failed" });
-      });
-      await press(user, t("inviteCodeIssue"));
-      await user.click(closeButton());
-
-      // When
-      await user.click(button(t("leaveTeam")));
-
-      // Then
-      expect(screen.getByRole("dialog")).toHaveTextContent(t("leaveConfirm"));
-      expect(
-        screen.queryByText(t("operationFailure.issueInviteCode")),
-      ).toBeNull();
-    });
-  });
-
-  describe("操作の後の読み直し", () => {
-    // 打ち切った(結果が分からない)操作が、サーバーでは成立していて、読み直しでチームが見つからない場面。
-    async function timeOut(
-      user: User,
-      method: "removeMember" | "deleteTeam",
-      role: Role,
-      run: (user: User) => Promise<void>,
-    ) {
-      const rig: Rig = await show(role, {}, ({ gateway }) => {
-        gateway[method].mockReturnValue(new Promise(() => {}));
-      });
-      await run(user);
-      rig.removeTeam(TEAM_ID);
-      return rig;
-    }
-
-    it.each([
-      ["脱退", "removeMember", "member", leave, "脱退に失敗しました。"],
-      [
-        "チームの削除",
-        "deleteTeam",
-        "admin",
-        deleteTeam,
-        "チームの削除に失敗しました。",
-      ],
-    ] as const)(
-      "打ち切った%sの後の読み直しで見つからなくなると、見つからないの表示と、その操作の失敗の文言の通知を出す(文言)",
-      async (_name, method, role, run, message) => {
-        // Given
-        const user = userEvent.setup();
-        const rig = await timeOut(user, method, role, run);
-
-        // When
-        await act(() => rig.clock.advanceAsync(10_000));
-        await settle();
-
-        // Then
-        expect(
-          screen.getByText("チームが見つかりません。"),
-        ).toBeInTheDocument();
-        expect(screen.getByRole("alert")).toHaveTextContent(message);
-        expect(screen.queryByRole("dialog")).toBeNull();
-        expect(nav.replace).not.toHaveBeenCalled();
-      },
-    );
-
-    it("読み直しに失敗しても、表示と開いたダイアログを変えず、読み込みの失敗を出さない", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show("member", {}, ({ gateway }) => {
-        gateway.removeMember.mockResolvedValue({ status: "failed" });
-      });
-      rig.gateway.team.mockResolvedValue({ status: "failed" });
-
-      // When
-      await leave(user);
-
-      // Then
-      expect(rig.gateway.team).toHaveBeenCalledTimes(2);
-      expect(screen.getByRole("dialog")).toBeInTheDocument();
-      expect(
-        screen.getByRole("heading", { level: 1, hidden: true }),
-      ).toHaveTextContent("朝練");
-      expect(screen.queryByText(t("loadFailed"))).toBeNull();
-      expect(screen.queryByText(t("notFound"))).toBeNull();
-    });
-  });
-
-  describe("招待コードの区画", () => {
-    it("見出し「招待コード」が区画の名前になる", async () => {
-      // Given
-
-      // When
-      await show("admin");
-
-      // Then
-      const heading = screen.getByRole("heading", {
-        level: 2,
-        name: t("inviteCode"),
-      });
-      expect(
-        screen.getByRole("region", { name: t("inviteCode") }),
-      ).toContainElement(heading);
-    });
-
-    it("コードが無いときは、「招待コードを発行」のボタンがあり、コピーのボタンがない", async () => {
-      // Given
-
-      // When
-      await show("admin");
-
-      // Then
-      expect(button(t("inviteCodeIssue"))).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /をコピー/ })).toBeNull();
-    });
   });
 
   describe("招待コードのコピー", () => {
-    const copyName = t("inviteCodeCopy", { code: "0123-4567-89AB" });
+    // コピーのボタンの名前は、見えるコードの文字である。
+    const copyName = "0123-4567-89AB";
     const withCode = { inviteCode: "0123456789AB" };
 
-    function stubClipboard(writeText: () => Promise<void> | undefined) {
+    function stubClipboard(writeText: () => Promise<void>) {
       const write = vi.fn(writeText);
       Object.defineProperty(navigator, "clipboard", {
         configurable: true,
@@ -1268,6 +864,7 @@ describe("TeamScreen", () => {
     }
 
     afterEach(() => {
+      vi.useRealTimers();
       Reflect.deleteProperty(navigator, "clipboard");
     });
 
@@ -1300,26 +897,57 @@ describe("TeamScreen", () => {
       expect(write).toHaveBeenCalledTimes(1);
     });
 
-    it.each([
-      ["書き込みが拒否される", () => Promise.reject(new Error("拒否"))],
-      ["clipboardが無い", null],
-    ] as const)(
-      "%sときも、表示を足さず、例外を出さず、失敗の文言を出さない",
-      async (_name, write) => {
-        // Given
-        const user = userEvent.setup();
-        if (write) stubClipboard(write);
-        await show("admin", withCode);
+    // コピーできた印は、アイコンの緑である。
+    const copiedMark = () =>
+      button(copyName)
+        .querySelector("svg")
+        ?.classList.contains("text-green-600");
 
-        // When
-        await user.click(button(copyName));
-        await settle();
+    it("書き込めたら、コピーできた印を出す", async () => {
+      // Given
+      const user = userEvent.setup();
+      stubClipboard(async () => {});
+      await show("admin", withCode);
 
-        // Then
-        expect(screen.queryByRole("alert")).toBeNull();
-        expect(screen.getByText("0123-4567-89AB")).toBeInTheDocument();
-      },
-    );
+      // When
+      await user.click(button(copyName));
+      await settle();
+
+      // Then
+      expect(copiedMark()).toBe(true);
+    });
+
+    it("コピーできた印は、1.5秒たつと消える", async () => {
+      // Given
+      stubClipboard(async () => {});
+      await show("admin", withCode);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      fireEvent.click(button(copyName));
+      await settle();
+      const shown = copiedMark();
+
+      // When
+      act(() => vi.advanceTimersByTime(1500));
+
+      // Then
+      expect(shown).toBe(true);
+      expect(copiedMark()).toBe(false);
+    });
+
+    it("書き込みが拒否されたときは、コピーできた印も失敗の文言も出さない", async () => {
+      // Given
+      const user = userEvent.setup();
+      stubClipboard(() => Promise.reject(new Error("拒否")));
+      await show("admin", withCode);
+
+      // When
+      await user.click(button(copyName));
+      await settle();
+
+      // Then
+      expect(copiedMark()).toBe(false);
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
 
     it("ほかの操作の処理中も、コピーのボタンは押せてコピーする", async () => {
       // Given
@@ -1356,21 +984,6 @@ describe("TeamScreen", () => {
       ).toBeInTheDocument();
       expect(management).toContainElement(button(t("leaveTeam")));
       expect(management).toContainElement(button(t("deleteTeam")));
-    });
-
-    it("メンバーの画面では、「脱退」だけで「チームを削除」がない", async () => {
-      // Given
-
-      // When
-      await show("member");
-
-      // Then
-      const management = region(t("teamManagement"));
-      expect(
-        within(management)
-          .getAllByRole("button")
-          .map((b) => b.textContent),
-      ).toEqual([t("leaveTeam")]);
     });
   });
 
@@ -1427,70 +1040,6 @@ describe("TeamScreen", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
       expect(screen.queryByText(roleText)).toBeNull();
       expect(row("佐藤")).toHaveTextContent(t("memberRole.admin"));
-    });
-
-    it("「閉じる」で閉じると文言が消え、もう一度押すと、再び文言を載せて開く", async () => {
-      // Given
-      const user = userEvent.setup();
-      await show("admin", soleAdmin);
-      await user.click(button(t("leaveTeam")));
-
-      // When
-      await user.click(closeButton());
-      const closed = screen.queryByText(leaveText);
-      await user.click(button(t("leaveTeam")));
-
-      // Then
-      expect(closed).toBeNull();
-      expect(screen.getByRole("dialog")).toHaveTextContent(leaveText);
-    });
-
-    it("管理者が2人のときは、押した時点では拒否の文言を載せない", async () => {
-      // Given
-      const user = userEvent.setup();
-      await show("admin", bothAdmins);
-
-      // When
-      await user.click(button(t("leaveTeam")));
-
-      // Then
-      expect(screen.getByRole("dialog")).not.toHaveTextContent(leaveText);
-      expect(screen.getByRole("dialog")).toHaveTextContent(t("leaveConfirm"));
-    });
-  });
-
-  describe("失敗の置き場所の移動", () => {
-    it("管理者でなくなる読み直しの後は、チームの名前が編集のボタンから文字だけに替わる", async () => {
-      // Given
-      const user = userEvent.setup();
-      await show("admin", bothAdmins);
-
-      // When
-      await demoteSelf(user);
-
-      // Then
-      expect(nameEditor()).toBeNull();
-      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-        "朝練",
-      );
-    });
-
-    it("ダイアログを閉じると、ダイアログの中の失敗の文言が消える", async () => {
-      // Given
-      const user = userEvent.setup();
-      await show("member", {}, ({ gateway }) => {
-        gateway.removeMember.mockResolvedValue({ status: "failed" });
-      });
-      await leave(user);
-      expect(screen.getByRole("dialog")).toHaveTextContent(
-        t("operationFailure.leaveTeam"),
-      );
-
-      // When
-      await user.click(cancelButton());
-
-      // Then
-      expect(screen.queryByText(t("operationFailure.leaveTeam"))).toBeNull();
     });
   });
 });

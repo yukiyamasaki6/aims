@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# DBの取得(recovery/mechanism.md)。データ・スキーマ・migration履歴と取得の記録を、出力先のディレクトリに平文で置く。
+# DBの取得(recovery/mechanism.md)。データ・migration履歴と取得の記録を、出力先のディレクトリに平文で置く。
 # 暗号化と保管は呼び出し側(.github/actions/backup-prod-db)が行う。
 #
 # 使い方: recovery/scripts/dump-db.sh <出力先のディレクトリ> [--remote]
@@ -7,12 +7,11 @@
 # 環境変数:
 #   BACKUP_KIND    取得の種類。scheduled、pre-migration、local(既定)
 #   BACKUP_COMMIT  取得したときのcommit。既定はgitのHEAD
-#   SUPABASE_CLI   Supabase CLIのコマンド。既定はPATHのsupabase、無ければリポジトリのnode_modules/.bin/supabase
+# Supabase CLIは、PATHのsupabase、無ければリポジトリのnode_modules/.bin/supabaseを使う。
 #
 # 出力:
 #   data.sql        データ(--data-only --use-copy)。アプリのpublicと、サインインに要るauthだけ。
 #                   storageなどSupabaseが管理するスキーマは対象外(Storageは使わず、復元先の接続のロールは書き込めない)
-#   schema.sql      スキーマ(照合用。復元はmigrationで作る)
 #   migrations.sql  migration履歴(supabase_migrations)
 #   manifest.json   取得の記録(取得時刻、種類、commit、migrationの版、表ごとの行数)
 set -euo pipefail
@@ -24,14 +23,8 @@ if [[ ${2:-} == --remote ]]; then
   target=(--remote)
 fi
 
-supabase_cli=${SUPABASE_CLI:-}
-if [[ -z $supabase_cli ]]; then
-  if command -v supabase >/dev/null; then
-    supabase_cli=supabase
-  else
-    supabase_cli=$repo_root/node_modules/.bin/supabase
-  fi
-fi
+supabase_cli=supabase
+command -v supabase >/dev/null || supabase_cli=$repo_root/node_modules/.bin/supabase
 
 umask 077
 mkdir -p "$out"
@@ -61,7 +54,6 @@ cd "$repo_root"
 # データの取得の前後でmigration履歴を取り、違えば失敗にする。取得の間に適用されたmigrationと、データの版がずれないため。
 "$supabase_cli" db dump "${target[@]}" --data-only --use-copy --schema supabase_migrations -f "$out/migrations.sql"
 "$supabase_cli" db dump "${target[@]}" --data-only --use-copy --schema public,auth -f "$out/data.sql"
-"$supabase_cli" db dump "${target[@]}" -f "$out/schema.sql"
 "$supabase_cli" db dump "${target[@]}" --data-only --use-copy --schema supabase_migrations -f "$out/migrations-after.sql"
 if [[ $(migration_versions "$out/migrations.sql") != $(migration_versions "$out/migrations-after.sql") ]]; then
   echo "取得の間にmigrationが適用されました。取得をやり直してください。" >&2
@@ -83,7 +75,6 @@ jq -n \
   --arg versions "$versions" \
   --arg counts "$counts" \
   '{
-    format: 1,
     taken_at: $taken_at,
     kind: $kind,
     commit: $commit,

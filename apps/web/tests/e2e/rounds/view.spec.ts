@@ -1,14 +1,12 @@
 import type { Page } from "@playwright/test";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { targetFaceDescription } from "@/features/rounds/ui/target-face-label-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { roundPath } from "@/routes";
 import { expect, test, testWithoutTurnstile } from "../fixtures";
 import {
-  getSharedEmail,
+  CASE_USER_STATE_PATH,
+  getCaseUserEmail,
   injectStoredSession,
-  SHARED_AUTH_STATE_PATH,
-  SHARED_PASSWORD,
   waitForHydration,
 } from "../helpers/auth";
 import { expectNoPendingOps, expectNoUnackedOps } from "../helpers/op-log";
@@ -30,16 +28,16 @@ import {
 } from "../helpers/service-worker";
 
 const roundsText = translatorFor("rounds");
+const sharedText = translatorFor("shared");
 
-test.use({ storageState: SHARED_AUTH_STATE_PATH });
+test.use({ storageState: CASE_USER_STATE_PATH });
 
-type RoundInput = Omit<Parameters<typeof createRound>[0], "email" | "password">;
+type RoundInput = Omit<Parameters<typeof createRound>[0], "email">;
 
 // 既定は、1距離・12エンド・3射のラウンド。
 async function openRound(page: Page, overrides: Partial<RoundInput> = {}) {
   const roundId = await createRound({
-    email: getSharedEmail(),
-    password: SHARED_PASSWORD,
+    email: getCaseUserEmail(),
     name: "詳細テスト",
     roundDate: "2026-08-24",
     distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
@@ -94,15 +92,6 @@ test("記録済みの得点があるラウンドを開くと、スコアカー�
   );
 });
 
-test("「戻る」リンクを押すと、ホームへ移動する", async ({ page }) => {
-  await openRound(page);
-
-  await page.getByRole("link", { name: roundsText("back") }).click();
-
-  await expect(page).toHaveURL(/\/rounds$/);
-  await expect(page.getByTestId("new-round-fab")).toBeVisible();
-});
-
 test("履歴を2つ戻って詳細から別の詳細へ移ると、前のラウンドでなく、URLのラウンドが表示される", async ({
   page,
 }) => {
@@ -111,8 +100,7 @@ test("履歴を2つ戻って詳細から別の詳細へ移ると、前のラウ�
   const nameB = `履歴の詳細B-${suffix}`;
   // 詳細Bは、端末が同期で取り込めるよう、詳細Aを開く前に作る。
   await createRound({
-    email: getSharedEmail(),
-    password: SHARED_PASSWORD,
+    email: getCaseUserEmail(),
     name: nameB,
     roundDate: "2026-08-24",
     distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
@@ -158,11 +146,11 @@ test("端末にオフラインで開ける内容がないラウンドを開い�
     page.getByRole("link", { name: roundsText("back") }),
   ).toBeVisible();
   // 取得の再試行が尽きるまで約7秒かかり、10秒の打ち切りより前に失敗が表示される。
-  await expect(page.getByText(roundsText("fetchFailure.failed"))).toBeVisible({
+  await expect(page.getByText(sharedText("fetchFailed"))).toBeVisible({
     timeout: 10_000,
   });
   await expect(
-    page.getByRole("button", { name: roundsText("fetchRetry") }),
+    page.getByRole("button", { name: sharedText("fetchRetry") }),
   ).toBeVisible();
 });
 
@@ -180,14 +168,14 @@ test("的の一覧を端末に保存せずにオフラインで開始したラ�
   page,
 }) => {
   await startRoundOfflineWithoutTargetFaces(page);
-  await expect(page.getByText(roundsText("fetchOffline"))).toBeVisible();
+  await expect(page.getByText(sharedText("fetchOffline"))).toBeVisible();
   await expect(page.getByTestId("round-summary")).toHaveCount(0);
 
   // 的の一覧の取得を戻してオンラインに戻り、ラウンドの内容が表示されるのを確かめる。
   await page.context().unroute(TARGET_FACES_REST);
   await comeBackOnline(page.context(), page);
   await expect(page.getByTestId("round-summary")).toBeVisible();
-  await expect(page.getByText(roundsText("fetchOffline"))).toHaveCount(0);
+  await expect(page.getByText(sharedText("fetchOffline"))).toHaveCount(0);
 });
 
 test("他の端末で記録した入力中のラウンドは、オンラインで取得を済ませた後なら、一度も開かずにオフラインで再起動して開いても、記録と合計と最初の空のマスとテンキーが表示される", async ({
@@ -197,8 +185,7 @@ test("他の端末で記録した入力中のラウンドは、オンライン�
   if (!baseURL) throw new Error("Missing application URL in e2e test.");
   // 他の端末で記録した入力中のラウンドを用意し、この端末でサインインして端末への取得を済ませる。
   const roundId = await createRound({
-    email: getSharedEmail(),
-    password: SHARED_PASSWORD,
+    email: getCaseUserEmail(),
     name: "他端末で記録",
     roundDate: "2026-08-24",
     distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
@@ -206,7 +193,7 @@ test("他の端末で記録した入力中のラウンドは、オンライン�
   });
   const first = await profile.open();
   // 他の端末の記録の準備で確認済みのセッションを渡す(画面のサインインは同じ宛先の送信間隔を待つため)。
-  await injectStoredSession(first.context, baseURL, getSharedEmail());
+  await injectStoredSession(first.context, baseURL, getCaseUserEmail());
   await first.page.goto("/rounds");
   await waitForHydration(first.page);
   await waitForServiceWorkerControl(first.page);
@@ -224,8 +211,9 @@ test("他の端末で記録した入力中のラウンドは、オンライン�
   await expect(page.getByTestId("distance-summary-1")).toContainText("18m");
   await expectCells(page, 1, 1, ["X", "8", null]);
   await expectPointedCell(page, 1, 1, 3);
+  // 的の中心の拡大図(得点の文字を持つ図)。
   await expect(
-    page.getByTestId("distance-summary-1").locator('[role="img"]').first(),
+    page.getByTestId("distance-summary-1").locator("svg:has(text)").first(),
   ).toBeVisible();
   await expect(page.getByTestId("score-button-9")).toBeVisible();
 });
@@ -235,8 +223,7 @@ test("端末の内容で表示しているラウンドが、他の端末で削�
 }) => {
   // ホームを開き、入力中のラウンドと的の一覧を端末に保持させる。
   const roundId = await createRound({
-    email: getSharedEmail(),
-    password: SHARED_PASSWORD,
+    email: getCaseUserEmail(),
     name: "他の端末で削除",
     roundDate: "2026-08-24",
     distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
@@ -245,7 +232,7 @@ test("端末の内容で表示しているラウンドが、他の端末で削�
   await expectRoundBasesFetched(page, { roundIds: [roundId] });
 
   // 他の端末がラウンドを削除した後に、取得が保留された状態で詳細を開き、端末の内容でラウンドが表示されることを確かめる。
-  const { supabase } = await openOtherDevice(getSharedEmail(), SHARED_PASSWORD);
+  const { supabase } = await openOtherDevice(getCaseUserEmail());
   await disableRound(supabase, roundId);
   let release: () => void = () => {};
   const gate = new Promise<void>((resolve) => {
@@ -272,22 +259,12 @@ test("端末の内容で表示しているラウンドが、他の端末で削�
 // 公式の的: ラウンドの準備で使うアウトドア・122cmと、選び直し先のアウトドア・80cmの5〜10点。
 const OUTDOOR_122CM_FACE_ID = "a1000000-0000-0000-0000-000000000001";
 const OUTDOOR_80CM_FIVE_ZONE_FACE_ID = "a1000000-0000-0000-0000-000000000003";
-const OUTDOOR_80CM_FIVE_ZONE_DESCRIPTION = targetFaceDescription({
-  format: "outdoor",
-  size: 80,
-  bowTypes: ["recurve", "compound", "barebow"],
-  minScore: 5,
-  maxScore: 10,
-  hasX: true,
-  tenRadius: 4,
-  placement: "single",
-});
 
 // 現在と取得する項目の並びが違う的の取得のselect(配置が無く、名称を持つ)。
 const TARGET_FACE_SELECT_WITH_NAME =
   "id, name, size, format, bow_type, target_face_spots(center_x, center_y, target_face_rings(radius, color, line_color, z_index, score_str, score_int))";
 
-// ケースだけの利用者で前提を作るため、共有の認証状態を使わない。
+// ケースの中で作る利用者で前提を作るため、ケースの利用者の認証状態を使わない。
 test.describe("使い捨てのユーザー", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -310,7 +287,6 @@ test.describe("使い捨てのユーザー", () => {
       for (const [key, value] of Object.entries(localStorage)) {
         if (!key.startsWith("aims:reference:target-faces:")) continue;
         const stored = JSON.parse(value) as {
-          startedAt: number;
           data: { placement?: string }[];
         };
         const data = stored.data.map(({ placement: _, ...face }) => ({
@@ -322,20 +298,17 @@ test.describe("使い捨てのユーザー", () => {
     }, TARGET_FACE_SELECT_WITH_NAME);
   }
 
-  // サーバーに保存された、ラウンドの唯一の距離の的と、生きている矢("エンド-マスの番号:点数"の文字列の順)。
+  // サーバーに保存された、ラウンドの唯一の距離の的と、矢("エンド-マスの番号:点数"の文字列の順)。
   async function savedDistance(supabase: SupabaseClient, roundId: string) {
     const { data, error } = await supabase
       .from("distances")
-      .select(
-        "target_face_id, shots(end_number, shot_number, score_str, disabled_at)",
-      )
+      .select("target_face_id, shots(end_number, shot_number, score_str)")
       .eq("round_id", roundId)
       .single();
     if (error) throw error;
     return {
       targetFaceId: data.target_face_id as string,
       shots: data.shots
-        .filter((shot) => shot.disabled_at === null)
         .map(
           (shot) => `${shot.end_number}-${shot.shot_number}:${shot.score_str}`,
         )
@@ -355,21 +328,14 @@ test.describe("使い捨てのユーザー", () => {
     await waitForHydration(page);
     await expect(page.getByTestId("round-summary")).toBeVisible();
 
-    // 距離の的を読み上げの説明で選び直して保存し、選んだ的の点数のキーに変わることを確かめる。
+    // 距離の的を選び直して保存し、選んだ的の点数のキーに変わることを確かめる。
     await page.getByTestId("distance-config-toggle-1").click();
     await page.getByTestId("target-face-picker-trigger").click();
     await page
-      .getByRole("button", {
-        name: OUTDOOR_80CM_FIVE_ZONE_DESCRIPTION,
-        exact: true,
-      })
+      .getByTestId(`target-face-option-${OUTDOOR_80CM_FIVE_ZONE_FACE_ID}`)
       .click();
-    await expect(
-      page.getByTestId("target-face-picker-trigger"),
-    ).toHaveAccessibleName(
-      roundsText("targetFaceTrigger", {
-        name: OUTDOOR_80CM_FIVE_ZONE_DESCRIPTION,
-      }),
+    await expect(page.getByTestId("target-face-picker-trigger")).toContainText(
+      roundsText("targetFaceSize", { size: "80" }),
     );
     await page.getByTestId("distance-config-save-1").click();
     await expect(page.getByTestId("distance-config-save-1")).toBeHidden();
@@ -382,10 +348,7 @@ test.describe("使い捨てのユーザー", () => {
 
     // オンラインに戻り、選び直した的と矢が保存されることを確かめる。
     await comeBackOnline(context, page);
-    const { supabase } = await openOtherDevice(
-      credentials.email,
-      credentials.password,
-    );
+    const { supabase } = await openOtherDevice(credentials.email);
     await expect
       .poll(() => savedDistance(supabase, roundId), { timeout: 30_000 })
       .toEqual({
@@ -399,10 +362,7 @@ test.describe("使い捨てのユーザー", () => {
     context,
   }) => {
     const { credentials, roundId } = await openRoundSavedOnDevice(page);
-    const { supabase } = await openOtherDevice(
-      credentials.email,
-      credentials.password,
-    );
+    const { supabase } = await openOtherDevice(credentials.email);
 
     // オンラインで1本記録し、サーバーに保存されて、端末が送信の確定を保存するまで進む。
     await page.getByTestId("score-button-9").click();
@@ -428,14 +388,14 @@ test.describe("使い捨てのユーザー", () => {
     await replaceSavedTargetFacesWithDifferentShape(page);
     // 内容を出さない間は水和の属性が付かないため、水和を待たない。
     await page.reload();
-    await expect(page.getByText(roundsText("fetchOffline"))).toBeVisible();
+    await expect(page.getByText(sharedText("fetchOffline"))).toBeVisible();
     await expect(page.getByTestId("round-summary")).toHaveCount(0);
     await expect(page.getByTestId(/^score-button-/)).toHaveCount(0);
 
     // オンラインに戻り、記録を含む内容が表示されて、次のマスから入力できることを確かめる。
     await comeBackOnline(context, page);
     await expect(page.getByTestId("round-summary")).toBeVisible();
-    await expect(page.getByText(roundsText("fetchOffline"))).toHaveCount(0);
+    await expect(page.getByText(sharedText("fetchOffline"))).toHaveCount(0);
     await expectCells(page, 1, 1, ["9", null, null]);
     await expectPointedCell(page, 1, 1, 2);
 

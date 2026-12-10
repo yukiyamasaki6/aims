@@ -22,17 +22,11 @@ export function RoundNameEditor({
 }) {
   const t = useTranslations("rounds");
   const { ids } = useRoundProcedures();
-  const named = config.name !== "";
   return (
     <InlineTextEditor
       value={config.name}
-      placeholder={t("roundNamePlaceholder")}
-      editLabel={
-        named
-          ? t("roundNameEditNamed", { name: config.name })
-          : t("roundNameEdit")
-      }
-      inputLabel={t("roundConfigName")}
+      placeholder={t("roundName")}
+      inputLabel={t("roundName")}
       maxLength={NAME_MAX_LENGTH}
       displayTestId="round-name-display"
       inputTestId="round-name-input"

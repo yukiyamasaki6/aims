@@ -149,7 +149,7 @@ export type Database = {
           created_at?: string;
           distance?: number | null;
           id?: string;
-          is_marked?: boolean;
+          is_marked: boolean;
           position_key: string;
           preset_id: string;
           target_face_id: string;
@@ -487,7 +487,6 @@ export type Database = {
       shots: {
         Row: {
           created_at: string;
-          disabled_at: string | null;
           distance_id: string;
           end_number: number;
           round_id: string;
@@ -500,7 +499,6 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           created_at?: string;
-          disabled_at?: string | null;
           distance_id: string;
           end_number: number;
           round_id: string;
@@ -512,7 +510,6 @@ export type Database = {
         };
         Update: {
           created_at?: string;
-          disabled_at?: string | null;
           distance_id?: string;
           end_number?: number;
           round_id?: string;
@@ -770,7 +767,6 @@ export type Database = {
         Args: { p_round_id: string; p_user_id: string };
         Returns: Json;
       };
-      can_read_round: { Args: { target_round_id: string }; Returns: boolean };
       cancel_round_owner_addition: {
         Args: { p_round_id: string; p_user_id: string };
         Returns: Json;
@@ -806,7 +802,7 @@ export type Database = {
         };
         Returns: Json;
       };
-      create_team: { Args: { p_id: string; p_name: string }; Returns: string };
+      create_team: { Args: { p_name: string }; Returns: string };
       delete_account: {
         Args: { expected_user_id: string };
         Returns: undefined;
@@ -832,39 +828,18 @@ export type Database = {
         };
         Returns: boolean;
       };
-      distances_export: {
-        Args: {
-          p_bow_type: string;
-          p_date_direction: string;
-          p_date_from?: string;
-          p_date_to?: string;
-          p_distance?: Json;
-          p_distances?: Json;
-          p_format: string;
-          p_ids: string[];
-          p_limit: number;
-          p_owner_ids?: string[];
-          p_score_direction: string;
-          p_score_max?: number;
-          p_score_min?: number;
-        };
-        Returns: Json;
-      };
       distances_list: {
         Args: {
-          p_after_id: string;
+          p_after: Json;
           p_bow_type: string;
           p_date_direction: string;
-          p_date_from?: string;
-          p_date_to?: string;
-          p_distance?: Json;
-          p_distances?: Json;
+          p_date_from: string;
+          p_date_to: string;
+          p_distance: Json;
           p_format: string;
           p_limit: number;
-          p_owner_ids?: string[];
+          p_owner_ids: string[];
           p_score_direction: string;
-          p_score_max?: number;
-          p_score_min?: number;
         };
         Returns: Json;
       };
@@ -935,10 +910,6 @@ export type Database = {
         };
       };
       purge_account: { Args: { target_user_id: string }; Returns: undefined };
-      readable_round_ids: {
-        Args: Record<PropertyKey, never>;
-        Returns: string[];
-      };
       record_shots: { Args: { p_shots: Json }; Returns: Json };
       remove_team_member: {
         Args: { p_team_id: string; p_user_id: string };
@@ -952,33 +923,29 @@ export type Database = {
         Args: {
           p_bow_type: string;
           p_date_direction: string;
-          p_date_from?: string;
-          p_date_to?: string;
-          p_distances?: Json;
+          p_date_from: string;
+          p_date_to: string;
+          p_distances: Json;
           p_format: string;
           p_ids: string[];
           p_limit: number;
-          p_owner_ids?: string[];
+          p_owner_ids: string[];
           p_score_direction: string;
-          p_score_max?: number;
-          p_score_min?: number;
         };
         Returns: Json;
       };
       rounds_list: {
         Args: {
-          p_after_id: string;
+          p_after: Json;
           p_bow_type: string;
           p_date_direction: string;
-          p_date_from?: string;
-          p_date_to?: string;
-          p_distances?: Json;
+          p_date_from: string;
+          p_date_to: string;
+          p_distances: Json;
           p_format: string;
           p_limit: number;
-          p_owner_ids?: string[];
+          p_owner_ids: string[];
           p_score_direction: string;
-          p_score_max?: number;
-          p_score_min?: number;
         };
         Returns: Json;
       };
@@ -992,7 +959,11 @@ export type Database = {
         Returns: string;
       };
       set_round_owner_number: {
-        Args: { p_round_id: string; p_shooter_number: Json; p_user_id: string };
+        Args: {
+          p_round_id: string;
+          p_shooter_number: number;
+          p_user_id: string;
+        };
         Returns: Json;
       };
       set_team_member_role: {

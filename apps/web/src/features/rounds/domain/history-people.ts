@@ -1,5 +1,4 @@
 import type { Tables } from "@/types/supabase";
-import type { HistoryInput } from "./history-view-state";
 
 // チームの問い合わせが返す1行。列は生成型から導く。チームに所属するのは名前を決めた利用者だけのため、名前はnullでない。
 export type ServerHistoryTeam = Pick<Tables<"teams">, "id" | "name"> & {
@@ -20,8 +19,6 @@ export type HistoryTeam = {
 // 点数一覧の「チーム」「ユーザー」の選択肢。所属するチーム(名前の昇順)ごとのメンバー。
 export type HistoryPeople = {
   selfId: string;
-  // 名前を決めていないときはnull。
-  selfName: string | null;
   teams: HistoryTeam[];
 };
 
@@ -48,7 +45,7 @@ export function allMembersOf({
 
 export function historyPeopleOf(
   rows: readonly ServerHistoryTeam[],
-  self: { id: string; name: string | null },
+  selfId: string,
 ): HistoryPeople {
   const teams = rows
     .map((row) => ({
@@ -56,27 +53,19 @@ export function historyPeopleOf(
       name: row.name,
       members: row.team_members
         .map((member) => ({ id: member.user_id, name: member.users.name }))
-        .sort(memberOrder(self.id)),
+        .sort(memberOrder(selfId)),
     }))
     .sort(byName);
-  return { selfId: self.id, selfName: self.name, teams };
+  return { selfId, teams };
 }
 
-// 選べないチームと利用者を選択から外す。チームが無い(脱退した)ときと、選んだ利用者が残らないときは、指定なしに戻す(チームを選んだときの利用者は1人以上)。外すものが無ければ、受けた入力値をそのまま返す。
-export function historyInputWithin(
-  input: HistoryInput,
-  people: HistoryPeople,
-): HistoryInput {
-  if (input.teamId === null) {
-    return input.ownerIds.length === 0 ? input : { ...input, ownerIds: [] };
+// 自分の名前。所属するチームのメンバーから得る(チームに所属するのは名前を決めた利用者だけ)。所属するチームが無ければnull。
+export function selfNameOf({ selfId, teams }: HistoryPeople): string | null {
+  for (const team of teams) {
+    const self = team.members.find((member) => member.id === selfId);
+    if (self) return self.name;
   }
-  const team = people.teams.find((candidate) => candidate.id === input.teamId);
-  const members = new Set(team?.members.map((member) => member.id));
-  const ownerIds = input.ownerIds.filter((id) => members.has(id));
-  if (ownerIds.length === 0) return { ...input, teamId: null, ownerIds: [] };
-  return ownerIds.length === input.ownerIds.length
-    ? input
-    : { ...input, ownerIds };
+  return null;
 }
 
 // チームのメンバー全員のID。チームを選んだときの選択の初期値。

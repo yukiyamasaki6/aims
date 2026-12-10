@@ -32,7 +32,6 @@ jobs:
           version: 3.1.0
 
       # 本番の接続先は supabase/config.toml の [remotes.production] の project_id だけで決まる。読めなければ、linkの前に止まる。
-      # 復旧用のシェル(recovery cd)が、この行の表示で反映先を確かめる。
       - name: Link to Production Project
         run: |
           # 接続先はチェックアウトした config.toml で決まるため、main以外のブランチの接続先を取得しない。
@@ -54,21 +53,6 @@ jobs:
           r2-secret-access-key: ${{ secrets.BACKUP_R2_SECRET_ACCESS_KEY }}
           age-recipient: ${{ vars.BACKUP_AGE_RECIPIENT }}
 
-      # 成功と失敗はこのワークフローだけが知らせる。Healthchecks.ioは失敗の知らせと、成功の知らせが来ないことでメールする。
+      # 失敗はGitHubの通知で届く。Healthchecks.ioは、成功の知らせが予定の時刻を過ぎても来ないことでメールする。
       - name: Report success to Healthchecks.io
-        if: success()
-        run: |
-          if [[ -z $HEALTHCHECK_PING_URL ]]; then
-            echo "::error::BACKUP_HEALTHCHECK_PING_URLがありません(recovery/mechanism.mdの「設定一覧」)"
-            exit 1
-          fi
-          curl -fsS -m 10 --retry 5 -o /dev/null "$HEALTHCHECK_PING_URL"
-
-      - name: Report failure to Healthchecks.io
-        if: failure()
-        run: |
-          if [[ -z $HEALTHCHECK_PING_URL ]]; then
-            echo "::error::BACKUP_HEALTHCHECK_PING_URLがありません"
-            exit 1
-          fi
-          curl -fsS -m 10 --retry 5 -o /dev/null "$HEALTHCHECK_PING_URL/fail"
+        run: curl -fsS -m 10 --retry 5 -o /dev/null "$HEALTHCHECK_PING_URL"

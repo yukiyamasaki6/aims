@@ -17,24 +17,4 @@ describe("FloatingActionLink", () => {
     expect(link).not.toHaveAttribute("aria-label");
     expect(link.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
   });
-
-  it("渡した属性を、そのままリンクに付ける", () => {
-    // Given
-
-    // When
-    render(
-      <FloatingActionLink
-        href="/rounds/new"
-        data-testid="fab"
-        data-hydrated="true"
-      >
-        ラウンドを開始
-      </FloatingActionLink>,
-    );
-
-    // Then
-    const link = screen.getByTestId("fab");
-    expect(link).toHaveAttribute("data-hydrated", "true");
-    expect(link).toHaveAttribute("href", "/rounds/new");
-  });
 });

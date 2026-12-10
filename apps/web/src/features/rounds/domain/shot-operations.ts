@@ -13,7 +13,7 @@ export function selectedShooterNumber(
   return chosen ?? own?.shooter_number ?? 1;
 }
 
-// 画面がマスへ書くときに指定する射手の番号。矢のあるマスはその矢の番号、空のマスと取り消し済みのマスは選択している番号である。
+// 画面がマスへ書くときに指定する射手の番号。矢のあるマスはその矢の番号、空のマス(取り消したマスを含む)は選択している番号である。
 export function shooterNumberFor(
   round: { owners: readonly RoundOwner[]; shots: Shot[] },
   cell: ShotCell,
@@ -68,7 +68,7 @@ export function clearHistoryEntry(shot: Shot): HistoryEntry {
 }
 
 // マスを状態`state`にする操作。生きている状態は射手を指定した記録、消えた状態はクリアである。
-// 距離の作成との順序は、操作の列の衝突の規則（同じ距離の操作は順に送る）が保つ。
+// 距離の作成との順序は、送信器がラウンドの操作を列の順に1要求ずつ送ることで保つ。
 export function buildShotOperation(
   entry: Pick<HistoryEntry, "distanceId" | "endNumber" | "shotNumber">,
   state: ShotState,

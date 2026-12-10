@@ -1,57 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { decideSyncResult, sessionFailure } from "./sync-failure";
+import { decideSyncResult } from "./sync-failure";
 
-const NETWORK_FAILURE = { cause: "rpc" } as const;
+const NETWORK_FAILURE = {} as const;
 
 describe("失敗の種類による判定", () => {
-  describe("認証の状態による失敗の場合", () => {
-    it("未認証は止めて残し、認証の不明は再試行する", () => {
-      // Given
-      // When
-      const unauthenticated = decideSyncResult(
-        { cause: "unauthenticated" },
-        0,
-        1,
-      );
-      const unknown = decideSyncResult({ cause: "auth-unknown" }, 0, 1);
-
-      // Then
-      expect(unauthenticated).toEqual({ type: "hold" });
-      expect(unknown).toEqual({ type: "retry", delayMs: 3000 });
-    });
-  });
-
-  describe("送信処理の例外の場合", () => {
-    it("回復し得ないと判断できないため再試行する", () => {
-      // Given
-      // When
-      const decision = decideSyncResult({ cause: "exception" }, 0, 1);
-
-      // Then
-      expect(decision).toEqual({ type: "retry", delayMs: 3000 });
-    });
-  });
-
   describe("RPCの失敗の場合", () => {
-    it("認可の拒否(PT403)と契約の不一致(PT422)だけを破棄する", () => {
+    it("認可の拒否(PT403)、今の状態では行えない拒否(PT409)、契約の不一致(PT422)だけを破棄する", () => {
       // Given
       // When
-      const decisions = ["PT403", "PT422"].map((code) =>
-        decideSyncResult({ cause: "rpc", code }, 0, 1),
+      const decisions = ["PT403", "PT409", "PT422"].map((code) =>
+        decideSyncResult({ code }, 0, 1),
       );
 
       // Then
-      expect(decisions).toEqual([{ type: "discard" }, { type: "discard" }]);
+      expect(decisions).toEqual([
+        { type: "discard" },
+        { type: "discard" },
+        { type: "discard" },
+      ]);
     });
 
-    it("それ以外は、SQLSTATEによらず再試行する", () => {
+    it("それ以外は、SQLSTATEが無いとき(通信の失敗、送れなかったとき)も、作成のRPCのIDが重なった一意の違反(23505)などのあるときも再試行する", () => {
       // Given
       // When
-      const causes = [
-        { cause: "rpc" } as const,
-        { cause: "rpc", code: "PGRST202" } as const,
-        { cause: "rpc", code: "23505" } as const,
-      ];
+      const causes = [{}, { code: "PGRST202" }, { code: "23505" }];
       const decisions = causes.map((failure) =>
         decideSyncResult(failure, 0, 1),
       );
@@ -60,24 +32,6 @@ describe("失敗の種類による判定", () => {
       expect(decisions).toEqual(
         causes.map(() => ({ type: "retry", delayMs: 3000 })),
       );
-    });
-  });
-});
-
-describe("sessionFailure", () => {
-  it("未認証はサインインまで止める失敗に、不明(通信失敗)は通信の回復を待つ失敗にする", () => {
-    // Given
-    // When
-    const unauthenticated = sessionFailure({ status: "unauthenticated" });
-    const unknown = sessionFailure({ status: "unknown" });
-
-    // Then
-    expect(unauthenticated).toEqual({ cause: "unauthenticated" });
-    expect(unknown).toEqual({ cause: "auth-unknown" });
-    expect(decideSyncResult(unauthenticated, 0, 1)).toEqual({ type: "hold" });
-    expect(decideSyncResult(unknown, 10, 1)).toEqual({
-      type: "retry",
-      delayMs: 60000,
     });
   });
 });
@@ -115,59 +69,17 @@ describe("decideSyncResult", () => {
         { type: "retry", delayMs: 60000 },
       ]);
     });
-
-    it("要求の操作の数によらず、再試行は要求ごと同じ待機時間にする", () => {
-      // Given
-      // When
-      const single = decideSyncResult(NETWORK_FAILURE, 1, 1);
-      const batch = decideSyncResult(NETWORK_FAILURE, 1, 5);
-
-      // Then
-      expect(batch).toEqual(single);
-    });
   });
 
   describe("破棄する失敗の場合", () => {
-    it("1件の要求では、初回でも試行を重ねた後でも、再試行せず破棄する", () => {
-      // Given
-      // When
-      const failure = {
-        cause: "rpc",
-        code: "PT403",
-      } as const;
-      const first = decideSyncResult(failure, 0, 1);
-      const afterRetries = decideSyncResult(failure, 5, 1);
-
-      // Then
-      expect(first).toEqual({ type: "discard" });
-      expect(afterRetries).toEqual({ type: "discard" });
-    });
-
     it("複数件の要求では、単独で拒否された操作だけを破棄するため、切り分ける", () => {
       // Given
       // When
-      const failure = {
-        cause: "rpc",
-        code: "PT422",
-      } as const;
+      const failure = { code: "PT422" };
       const decision = decideSyncResult(failure, 0, 3);
 
       // Then
       expect(decision).toEqual({ type: "isolate" });
-    });
-  });
-
-  describe("止めて残す失敗の場合", () => {
-    it("未認証は再試行せず、要求の操作の数によらず保留にする", () => {
-      // Given
-      // When
-      const failure = { cause: "unauthenticated" } as const;
-      const single = decideSyncResult(failure, 0, 1);
-      const batch = decideSyncResult(failure, 3, 4);
-
-      // Then
-      expect(single).toEqual({ type: "hold" });
-      expect(batch).toEqual({ type: "hold" });
     });
   });
 });

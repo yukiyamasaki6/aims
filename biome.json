@@ -3,19 +3,12 @@
   "vcs": {
     "enabled": true,
     "clientKind": "git",
-    "useIgnoreFile": true,
-    "defaultBranch": "main"
-  },
-  "files": {
-    "ignoreUnknown": false
+    "useIgnoreFile": true
   },
   "formatter": {
-    "enabled": true,
-    "indentStyle": "space",
-    "indentWidth": 2
+    "indentStyle": "space"
   },
   "linter": {
-    "enabled": true,
     "rules": {
       "preset": "recommended",
       "complexity": {
@@ -32,6 +25,7 @@
         "useNamingConvention": {
           "level": "error",
           "options": {
+            "strictCase": false,
             "conventions": [
               {
                 "selector": { "kind": "objectLiteralProperty" },
@@ -44,7 +38,7 @@
               },
               {
                 "selector": { "kind": "typeProperty" },
-                "formats": ["camelCase", "snake_case"]
+                "formats": ["camelCase", "snake_case", "PascalCase"]
               },
               {
                 "selector": { "kind": "functionParameter" },
@@ -59,13 +53,7 @@
   },
   "overrides": [
     {
-      "includes": [
-        "**/*.test.*",
-        "**/*.spec.*",
-        "apps/web/tests/**",
-        "**/*-test-helpers.ts",
-        "apps/web/vitest.setup.mts"
-      ],
+      "includes": ["**/*.test.*", "apps/web/tests/**", "**/*-test-helpers.*"],
       "linter": {
         "rules": {
           "complexity": { "noExcessiveLinesPerFunction": "off" }
@@ -84,7 +72,6 @@
       "includes": [
         "apps/web/src/features/*/domain/**",
         "!**/*.test.*",
-        "!**/*.spec.*",
         "!**/*-test-helpers.*"
       ],
       "linter": {
@@ -94,7 +81,15 @@
               "level": "error",
               "options": {
                 "patterns": [
-                  { "group": ["**", "!./**", "!@/routes", "!@/types/supabase"] }
+                  {
+                    "group": [
+                      "**",
+                      "!./**",
+                      "!@/shared/**",
+                      "!@/routes",
+                      "!@/types/supabase"
+                    ]
+                  }
                 ]
               }
             },
@@ -123,7 +118,6 @@
       "includes": [
         "apps/web/src/features/*/application/**",
         "!**/*.test.*",
-        "!**/*.spec.*",
         "!**/*-test-helpers.*"
       ],
       "linter": {
@@ -139,6 +133,7 @@
                       "!./**",
                       "!../domain/**",
                       "!@/lib/*/contract/**",
+                      "!@/shared/**",
                       "!@/routes",
                       "!@/features/*"
                     ]
@@ -169,7 +164,6 @@
       "includes": [
         "apps/web/src/features/*/ui/**",
         "!**/*.test.*",
-        "!**/*.spec.*",
         "!**/*-test-helpers.*"
       ],
       "linter": {
@@ -207,7 +201,6 @@
       "includes": [
         "apps/web/src/features/*/infrastructure/**",
         "!**/*.test.*",
-        "!**/*.spec.*",
         "!**/*-test-helpers.*"
       ],
       "linter": {
@@ -243,7 +236,6 @@
         "apps/web/src/hooks/**",
         "apps/web/src/lib/utils.ts",
         "!**/*.test.*",
-        "!**/*.spec.*",
         "!**/*-test-helpers.*"
       ],
       "linter": {
@@ -258,6 +250,7 @@
                       "@/features/**",
                       "@/content/**",
                       "@/lib/*/**",
+                      "@/shared/**",
                       "@/types/**",
                       "@/app/**",
                       "@/i18n/**",
@@ -278,9 +271,8 @@
     },
     {
       "includes": [
-        "apps/web/src/lib/*/contract/**",
+        "apps/web/src/shared/**",
         "!**/*.test.*",
-        "!**/*.spec.*",
         "!**/*-test-helpers.*"
       ],
       "linter": {
@@ -290,8 +282,27 @@
               "level": "error",
               "options": {
                 "patterns": [
-                  { "group": ["**", "!./**", "!../../*/contract/**"] }
+                  { "group": ["**", "!./**", "!@/lib/*/contract/**"] }
                 ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/web/src/lib/*/contract/**",
+        "!**/*.test.*",
+        "!**/*-test-helpers.*"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [{ "group": ["**", "!./**"] }]
               }
             }
           }
@@ -302,7 +313,6 @@
       "includes": [
         "apps/web/src/lib/*/infrastructure/**",
         "!**/*.test.*",
-        "!**/*.spec.*",
         "!**/*-test-helpers.*"
       ],
       "linter": {
@@ -321,7 +331,8 @@
                       "@/hooks/**",
                       "@/app/**",
                       "@/i18n/**",
-                      "@/lib/*/infrastructure/**"
+                      "@/lib/*/infrastructure/**",
+                      "@/shared/**"
                     ]
                   }
                 ]
@@ -332,11 +343,6 @@
       }
     }
   ],
-  "javascript": {
-    "formatter": {
-      "quoteStyle": "double"
-    }
-  },
   "css": {
     "parser": {
       "tailwindDirectives": true
@@ -345,14 +351,6 @@
   "html": {
     "parser": {
       "interpolation": true
-    }
-  },
-  "assist": {
-    "enabled": true,
-    "actions": {
-      "source": {
-        "organizeImports": "on"
-      }
     }
   }
 }

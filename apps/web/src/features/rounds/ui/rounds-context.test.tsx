@@ -2,13 +2,10 @@ import { render, renderHook, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { RoundWindow } from "../application/round-window";
-import type { RoundsListStore } from "../application/rounds-list-store";
 import {
   RoundProceduresProvider,
-  RoundsListStoreProvider,
   RoundWindowProvider,
   useRoundProcedures,
-  useRoundsListStore,
   useRoundWindow,
 } from "./rounds-context";
 
@@ -47,41 +44,6 @@ describe("rounds-context(窓口)", () => {
 
     // Then
     expect(rendering).toThrow("RoundWindowProvider");
-    expect(screen.queryByText("描画された")).toBeNull();
-    vi.restoreAllMocks();
-  });
-});
-
-describe("rounds-context(一覧)", () => {
-  it("提供された一覧の窓口を、子の部品に返す", () => {
-    // Given
-    const store = {} as RoundsListStore;
-    const wrapper = ({ children }: { children: React.ReactNode }) => (
-      <RoundsListStoreProvider store={store}>
-        {children}
-      </RoundsListStoreProvider>
-    );
-
-    // When
-    const { result } = renderHook(() => useRoundsListStore(), { wrapper });
-
-    // Then
-    expect(result.current).toBe(store);
-  });
-
-  it("提供が無いときは投げる", () => {
-    // Given
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    function Probe() {
-      useRoundsListStore();
-      return <span>描画された</span>;
-    }
-
-    // When
-    const rendering = () => render(<Probe />);
-
-    // Then
-    expect(rendering).toThrow("RoundsListStoreProvider");
     expect(screen.queryByText("描画された")).toBeNull();
     vi.restoreAllMocks();
   });

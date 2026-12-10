@@ -1,9 +1,8 @@
 import type { Locator, Page } from "@playwright/test";
-import { targetFaceDescription } from "@/features/rounds/ui/target-face-label-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, testWithoutTurnstile as it, test } from "../fixtures";
 import {
-  SHARED_AUTH_STATE_PATH,
+  CASE_USER_STATE_PATH,
   signOutFromSettings,
   waitForHydration,
 } from "../helpers/auth";
@@ -30,18 +29,8 @@ const roundsText = translatorFor("rounds");
 // 公式の的: アウトドア・122cmと、アウトドア・80cmの1〜10点。
 const LARGE_FACE_ID = "a1000000-0000-0000-0000-000000000001";
 const SMALL_FACE_ID = "a1000000-0000-0000-0000-000000000002";
-const LARGE_FACE_DESCRIPTION = targetFaceDescription({
-  format: "outdoor",
-  size: 122,
-  bowTypes: ["recurve", "compound", "barebow"],
-  minScore: 1,
-  maxScore: 10,
-  hasX: true,
-  tenRadius: 6.1,
-  placement: "single",
-});
 
-test.use({ storageState: SHARED_AUTH_STATE_PATH });
+test.use({ storageState: CASE_USER_STATE_PATH });
 
 // 選択欄を開いて、名前の項目を選ぶ。
 async function chooseOption(page: Page, testId: string, optionName: string) {
@@ -54,7 +43,7 @@ const DATE_ASC = roundsText("historyDateDirection.asc");
 
 // 履歴の1ページ目の取得(起点なし)と続きの取得を数えるため、履歴の関数(rounds_list)の呼び出しを記録する。
 function trackRoundsListRequests(page: Page) {
-  const bodies: { p_after_id: string | null; p_format: string | null }[] = [];
+  const bodies: { p_after?: unknown }[] = [];
   page.on("request", (request) => {
     if (
       request.method() === "POST" &&
@@ -64,19 +53,18 @@ function trackRoundsListRequests(page: Page) {
     }
   });
   return {
-    firstPages: () => bodies.filter((body) => body.p_after_id === null).length,
+    firstPages: () => bodies.filter((body) => body.p_after == null).length,
     all: () => bodies.length,
-    formats: () => bodies.map((body) => body.p_format),
   };
 }
 
 // 履歴の関数の呼び出しを、ラウンド単位(rounds_list)と距離単位(distances_list)に分けて数える。
 function trackHistoryRpcRequests(page: Page) {
-  const bodies: { name: string; afterId: string | null }[] = [];
+  const bodies: { name: string }[] = [];
   page.on("request", (request) => {
     const name = /\/rpc\/(rounds_list|distances_list)/.exec(request.url())?.[1];
     if (request.method() === "POST" && name) {
-      bodies.push({ name, afterId: request.postDataJSON().p_after_id });
+      bodies.push({ name });
     }
   });
   const count = (name: string) =>
@@ -84,7 +72,6 @@ function trackHistoryRpcRequests(page: Page) {
   return {
     rounds: () => count("rounds_list"),
     distances: () => count("distances_list"),
-    all: () => bodies.length,
   };
 }
 
@@ -133,7 +120,10 @@ function completedShots(
   }));
 }
 
-// 完了したラウンドを、実施日が1日ずつ違う`count`件作る(名前の番号が大きいほど新しい)。1ページを越える件数を作るため、準備を並列の束に分ける。
+// 1ページの件数(HISTORY_PAGE_SIZE、50件)を越える件数。
+const OVER_ONE_PAGE = 55;
+
+// 完了したラウンドを、2026-04-01から実施日が1日ずつ違う`count`件作る(名前の番号が大きいほど新しい)。1ページを越える件数を作るため、準備を並列の束に分ける。
 async function addCompletedRounds(
   credentials: Credentials,
   prefix: string,
@@ -146,13 +136,15 @@ async function addCompletedRounds(
     (_, i) => `${prefix}-${String(first + i).padStart(2, "0")}`,
   );
   await createRoundFixture(credentials, async (fixture) => {
-    const batch = 5;
+    const batch = 10;
     for (let start = 0; start < names.length; start += batch) {
       const results = await Promise.allSettled(
         names.slice(start, start + batch).map((name, i) =>
           fixture.addRound(
             name,
-            `2026-04-${String(1 + first + start + i).padStart(2, "0")}`,
+            new Date(Date.UTC(2026, 3, 1 + first + start + i))
+              .toISOString()
+              .slice(0, 10),
             {
               completed: true,
               format: options.format,
@@ -169,13 +161,10 @@ async function addCompletedRounds(
 }
 
 // 一覧の末尾が見えるまで、最後のカードを見える位置へ動かし続けて、続きの自動の取得を起こす。
-async function scrollToHistoryEnd(
-  page: Page,
-  end: "historyEnd" | "historyEndDistance" = "historyEnd",
-) {
+async function scrollToHistoryEnd(page: Page) {
   await expect(async () => {
     await page.getByRole("listitem").last().scrollIntoViewIfNeeded();
-    await expect(page.getByText(roundsText(end))).toBeVisible({
+    await expect(page.getByText(roundsText("historyEnd"))).toBeVisible({
       timeout: 1_000,
     });
   }).toPass({ timeout: 30_000 });
@@ -292,7 +281,7 @@ test.describe("履歴", () => {
     await expect(card).toContainText(roundsText("bowTypeOption.recurve"));
     await expect(card).toContainText(
       new RegExp(
-        `${escapeRegExp(distanceText(70))}${escapeRegExp(distanceText(50))}10313$`,
+        `${escapeRegExp(distanceText(70))}10${escapeRegExp(distanceText(50))}313$`,
       ),
     );
     await expect(page.getByText("入力中の古い")).toHaveCount(0);
@@ -301,6 +290,34 @@ test.describe("履歴", () => {
     // 完了ラウンドのカードを押して、そのラウンドの詳細へ進む。
     await card.click();
     await expect(page).toHaveURL(new RegExp(`/rounds/${completedId}(?:\\?|$)`));
+  });
+
+  it("点数一覧の表示中にレフトパネルの「点数一覧」を押すと、先頭から取得し直し、戻るとホームへ戻る(履歴を増やさない)", async ({
+    page,
+  }) => {
+    const credentials = await createPreparedUser(page, "e2e-history");
+    await addRound(credentials, "完了の記録", "2026-05-01", {
+      completed: true,
+    });
+    const historyLink = page.getByRole("link", {
+      name: navigationText("leftPanelHistory"),
+    });
+    await page.goto("/rounds");
+    await waitForHydration(page);
+    await historyLink.click();
+    await expect(page.getByText("完了の記録")).toBeVisible();
+    await expect(page).toHaveURL(/\/rounds\/history\?return=1$/);
+
+    // 表示中にもう一度押すと、先頭のページを取得し直し、戻りの印の付いたURLに戻る。
+    const requests = trackRoundsListRequests(page);
+    await historyLink.click();
+    await expect.poll(() => requests.firstPages()).toBe(1);
+    await expect(page).toHaveURL(/\/rounds\/history\?return=1$/);
+    await expect(page.getByText("完了の記録")).toBeVisible();
+
+    // 戻ると、点数一覧に留まらず、開く前のホームへ戻る。
+    await page.goBack();
+    await expect(page).toHaveURL(/\/rounds$/);
   });
 
   it("カードのメニューを開いたまま別のカードを1回押すと、そのラウンドの詳細が表示される", async ({
@@ -438,71 +455,6 @@ test.describe("履歴", () => {
     ]);
   });
 
-  it("完了したラウンドを期間と得点の範囲で絞り込むと、境界の当日・点を含む一致するラウンドだけが表示され、不正な指定は欄にエラーが出て表示が変わらず、再読み込みで条件が保たれる", async ({
-    page,
-  }) => {
-    const credentials = await createPreparedUser(page, "e2e-history");
-    const rounds = [
-      { name: "四月末", date: "2026-04-30", score: 10 },
-      { name: "五月初め", date: "2026-05-01", score: 5 },
-      { name: "五月中", date: "2026-05-15", score: 9 },
-      { name: "五月末", date: "2026-05-31", score: 3 },
-      { name: "六月初め", date: "2026-06-01", score: 7 },
-    ];
-    for (const { name, date, score } of rounds) {
-      await addRound(credentials, name, date, {
-        completed: true,
-        shots: [{ scoreStr: String(score), scoreInt: score }],
-      });
-    }
-    const cards = page.getByRole("listitem");
-    const fillRange = (field: string, value: string) =>
-      page.getByTestId(`history-filter-${field}`).fill(value);
-
-    // 履歴を開き、期間を5月に絞り込む。開始日・終了日の当日のラウンドも表示される。
-    await page.goto("/rounds/history");
-    await expect(cards).toHaveCount(5);
-    await openFilter(page);
-    await fillRange("dateFrom", "2026-05-01");
-    await fillRange("dateTo", "2026-05-31");
-    await applyFilter(page);
-    await expect(cards).toHaveText([/五月末/, /五月中/, /五月初め/]);
-
-    // 得点の範囲を5点以上9点以下にして、期間と合わせて一致する2件だけにする。境界の点のラウンドも表示される。
-    await openFilter(page);
-    await fillRange("scoreMin", "5");
-    await fillRange("scoreMax", "9");
-    await applyFilter(page);
-    await expect(cards).toHaveText([/五月中/, /五月初め/]);
-
-    // 開始日を終了日より後にして適用するとエラーが出てパネルは開いたままである。直して適用すると、エラーが消えて絞り込みが更新される。
-    await openFilter(page);
-    await fillRange("dateFrom", "2026-06-01");
-    await page
-      .getByTestId("history-controls-apply")
-      .filter({ visible: true })
-      .click();
-    await expect(page.getByTestId("history-filter-error-dateOrder")).toHaveText(
-      roundsText("historyRangeError.dateOrder"),
-    );
-    await fillRange("dateFrom", "2026-05-02");
-    await applyFilter(page);
-    await expect(cards).toHaveText([/五月中/]);
-
-    // 再読み込みしても、範囲の条件と入力の値が保たれる。
-    await page.reload();
-    await expect(cards).toHaveText([/五月中/]);
-    await openFilter(page);
-    await expect(page.getByTestId("history-filter-dateFrom")).toHaveValue(
-      "2026-05-02",
-    );
-    await expect(page.getByTestId("history-filter-dateTo")).toHaveValue(
-      "2026-05-31",
-    );
-    await expect(page.getByTestId("history-filter-scoreMin")).toHaveValue("5");
-    await expect(page.getByTestId("history-filter-scoreMax")).toHaveValue("9");
-  });
-
   it("完了したラウンドを距離の構成で絞り込むと、射つ順と個数が一致するラウンドだけが表示され、不正な指定は欄にエラーが出て表示が変わらず、再読み込みで条件が保たれる", async ({
     page,
   }) => {
@@ -588,14 +540,12 @@ test.describe("履歴", () => {
     await summaries.nth(0).click();
     const targetButton = page.getByTestId("history-distance-dialog-target");
     await targetButton.click();
-    await page
-      .getByRole("button", { name: LARGE_FACE_DESCRIPTION, exact: true })
-      .click();
+    await page.getByTestId(`target-face-option-${LARGE_FACE_ID}`).click();
     await expect(targetButton).toHaveAccessibleName(
       roundsText("historyFilterTarget"),
     );
-    await expect(targetButton).toHaveAccessibleDescription(
-      roundsText("targetFaceTrigger", { name: LARGE_FACE_DESCRIPTION }),
+    await expect(targetButton).toContainText(
+      roundsText("targetFaceSize", { size: "122" }),
     );
     await confirmDistance.click();
     await expect(confirmDistance).toHaveCount(0);
@@ -608,7 +558,7 @@ test.describe("履歴", () => {
     await confirmDistance.click();
     await expect(
       page.getByTestId("history-distance-dialog-error-distanceInvalid"),
-    ).toHaveText(roundsText("historyDistanceError.distanceInvalid"));
+    ).toHaveText(roundsText("historyDistanceError"));
     await page.keyboard.press("Escape");
     await expect(confirmDistance).toHaveCount(0);
     await expect(summaries).toHaveCount(1);
@@ -639,7 +589,7 @@ test.describe("履歴", () => {
     ]);
   });
 
-  it("距離単位に切り替えると、完了したラウンドの距離が小計付きで1件ずつ表示され、得点順と距離の行・得点の範囲で絞り込める", async ({
+  it("距離単位に切り替えると、完了したラウンドの距離が小計付きで1件ずつ表示され、得点順で並び、距離の行で絞り込める", async ({
     page,
   }) => {
     const credentials = await createPreparedUser(page, "e2e-history");
@@ -720,132 +670,12 @@ test.describe("履歴", () => {
       distanceCard("七十から五十", "2026-05-02", 50, 8),
       distanceCard("五十だけ", "2026-05-03", 50, 2),
     ]);
-
-    // 得点の範囲を8点以上9点以下にすると、小計が範囲に入る50mの距離だけが表示される。ラウンドの合計点では絞られない。
-    await openFilter(page);
-    for (const [field, value] of [
-      ["scoreMin", "8"],
-      ["scoreMax", "9"],
-    ]) {
-      await page.getByTestId(`history-filter-${field}`).fill(value);
-    }
-    await applyFilter(page);
-    await expect(cards).toHaveText([
-      distanceCard("五十から三十", "2026-05-01", 50, 9),
-      distanceCard("七十から五十", "2026-05-02", 50, 8),
-    ]);
     expect(requests.rounds()).toBe(1);
 
     // 構成をまたいで見つかった50mのカードから、そのラウンドの詳細へ進む。
     await page.getByRole("link", { name: /五十から三十/ }).click();
     await expect(page).toHaveURL(new RegExp(`/rounds/${fiftyThirtyId}`));
     await waitForHydration(page);
-  });
-
-  it("距離単位の条件は、再読み込みと詳細からの戻りで保たれ、取得し直さず、リセットでラウンド単位に戻る", async ({
-    page,
-  }) => {
-    const credentials = await createPreparedUser(page, "e2e-history");
-    await addRound(credentials, "五十から三十", "2026-05-01", {
-      completed: true,
-      distances: outdoorDistances(50, 30),
-    });
-    const roundId = await addRound(credentials, "七十から五十", "2026-05-02", {
-      completed: true,
-      distances: outdoorDistances(70, 50),
-    });
-    const requests = trackHistoryRpcRequests(page);
-    const cards = page.getByRole("listitem");
-    const unitDistance = page.getByTestId("history-unit-distance");
-    const expectedCards = [
-      distanceCard("七十から五十", "2026-05-02", 50, 0),
-      distanceCard("五十から三十", "2026-05-01", 50, 0),
-    ];
-
-    // 距離単位を選んで、絞り込む距離を50mにして適用する。
-    await page.goto("/rounds/history");
-    await openFilter(page);
-    await unitDistance.click();
-    const rowSummary = page.getByTestId("history-filter-distance-row");
-    const confirmDistance = page.getByTestId("history-distance-dialog-confirm");
-    await page.getByTestId("history-filter-distance-select").click();
-    await page.getByTestId("history-distance-dialog-distance").fill("50");
-    await confirmDistance.click();
-    await expect(confirmDistance).toHaveCount(0);
-    await applyFilter(page);
-    await expect(cards).toHaveText(expectedCards);
-
-    // 再読み込みしても、単位と距離の行が保たれる。
-    await page.reload();
-    await expect(cards).toHaveText(expectedCards);
-    await openFilter(page);
-    await expect(unitDistance).toHaveAttribute("aria-checked", "true");
-    await expect(rowSummary).toContainText("50m");
-    await page.keyboard.press("Escape");
-    await expect(
-      page.getByRole("region", { name: roundsText("historyFilterTitle") }),
-    ).toBeHidden();
-
-    // 件を押して詳細へ移り、戻るリンクで履歴へ戻ると、同じ表示が取得し直されずに残る。
-    await cards.first().click();
-    await expect(page).toHaveURL(new RegExp(`/rounds/${roundId}`));
-    await waitForHydration(page);
-    await page.waitForLoadState("networkidle");
-    const before = requests.all();
-    await page.getByRole("link", { name: roundsText("back") }).click();
-    await expect(page).toHaveURL(/\/rounds\/history\?return=1$/);
-    await expect(cards).toHaveText(expectedCards);
-    expect(requests.all()).toBe(before);
-
-    // フィルターを開いて要約から距離を削除すると「距離を選択」に戻り、リセットして適用すると、ラウンド単位で指定なしに戻り、2件がラウンドのカードで表示される。
-    await openFilter(page);
-    await rowSummary.click();
-    await page.getByTestId("history-distance-dialog-delete").click();
-    await expect(confirmDistance).toHaveCount(0);
-    await expect(
-      page.getByTestId("history-filter-distance-select"),
-    ).toBeVisible();
-    await page
-      .getByTestId("history-controls-reset")
-      .filter({ visible: true })
-      .click();
-    await expect(page.getByTestId("history-unit-round")).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    await expect(
-      page.getByTestId("history-filter-distance-select"),
-    ).toHaveCount(0);
-    await expect(rowSummary).toHaveCount(0);
-    await applyFilter(page);
-    await expect(cards).toHaveText([/七十から五十/, /五十から三十/]);
-  });
-
-  it("距離単位のカードを押すと、複数の距離を持つラウンドの2番目の距離でも、そのラウンドの詳細へ移り、戻るリンクで履歴へ戻る", async ({
-    page,
-  }) => {
-    const credentials = await createPreparedUser(page, "e2e-history");
-    const roundId = await addRound(credentials, "七十から五十", "2026-05-02", {
-      completed: true,
-      distances: outdoorDistances(70, 50),
-    });
-    await page.goto("/rounds/history");
-    await openFilter(page);
-    await page.getByTestId("history-unit-distance").click();
-    await applyFilter(page);
-    const secondDistance = page.getByRole("link").filter({
-      hasText: distanceCard("七十から五十", "2026-05-02", 50, 0),
-    });
-
-    // 2番目の距離のカードを押して、そのラウンドの詳細へ移る。
-    await secondDistance.click();
-    await expect(page).toHaveURL(new RegExp(`/rounds/${roundId}`));
-    await waitForHydration(page);
-
-    // 戻るリンクで履歴へ戻る。
-    await page.getByRole("link", { name: roundsText("back") }).click();
-    await expect(page).toHaveURL(/\/rounds\/history\?return=1$/);
-    await expect(secondDistance).toBeVisible();
   });
 
   test("オフラインで入力を完了するとホームから消えて履歴にも出ず、オンラインに戻って同期された後に履歴を開くと1件だけ表示される", async ({
@@ -884,10 +714,7 @@ test.describe("履歴", () => {
 
     // オンラインに戻り、完了がサーバーへ届くのを待ってから、履歴に1件だけ出るのを確かめる。
     await comeBackOnline(context, page);
-    const { supabase } = await openOtherDevice(
-      credentials.email,
-      credentials.password,
-    );
+    const { supabase } = await openOtherDevice(credentials.email);
     await expect
       .poll(async () => (await getRoundRow(supabase, completingId)).status, {
         timeout: 15_000,
@@ -900,37 +727,39 @@ test.describe("履歴", () => {
     await expect(page.getByText(completingName)).toHaveCount(1);
     await expect(page.getByText(remainingName)).toHaveCount(0);
   });
-  // 1ページの件数は画面の高さで決まる。高さを低く固定し、最小の件数(10件)を1ページとして、25件が複数ページになるようにする。
+  // 1ページは固定の件数(HISTORY_PAGE_SIZE、50件)。続きの自動の取得は、末尾がスクロールの入れ物の下端から入れ物の高さ分の距離に入ると始まり、最初の表示の末尾(50件分の高さ)はその距離から離れている。
   test.describe("ページ送り", () => {
-    test.use({ viewport: { width: 1280, height: 360 } });
     test.setTimeout(120_000);
 
     it("1ページを越える完了したラウンドは、最初は一部だけ表示され、末尾までスクロールすると続きが重複なく表示され、最後に以上の文言が表示される", async ({
       page,
     }) => {
       const credentials = await createPreparedUser(page, "e2e-history");
-      await addCompletedRounds(credentials, "続き", 25);
+      await addCompletedRounds(credentials, "続き", OVER_ONE_PAGE);
       const cards = page.getByRole("listitem");
 
       // 履歴を開くと、最初は全件でなく一部だけが表示される。
       await page.goto("/rounds/history");
       await expect(cards.first()).toBeVisible();
-      expect(await cards.count()).toBeLessThan(25);
+      expect(await cards.count()).toBeLessThan(OVER_ONE_PAGE);
       await expect(page.getByText(roundsText("historyEnd"))).toHaveCount(0);
 
       // 末尾までスクロールすると、続きが取得されて全件が重複なく並び、以上の文言が出る。
       await scrollToHistoryEnd(page);
-      await expect(cards).toHaveCount(25);
+      await expect(cards).toHaveCount(OVER_ONE_PAGE);
       const texts = await cards.allTextContents();
-      expect(new Set(texts).size).toBe(25);
+      expect(new Set(texts).size).toBe(OVER_ONE_PAGE);
     });
 
     it("距離単位でも、1ページを越える件は、末尾までスクロールすると続きが距離ごとに重複なく表示され、最後に以上の文言が表示される", async ({
       page,
     }) => {
       const credentials = await createPreparedUser(page, "e2e-history");
-      // 4距離のラウンド6件で24件。1ページは最小の10件のため、ページの境界が同じラウンドの距離の途中に来る。
-      const names = Array.from({ length: 6 }, (_, i) => `距離ページ-${i}`);
+      // 4距離のラウンド14件で56件。1ページは50件のため、ページの境界が同じラウンドの距離の途中に来る。
+      const names = Array.from(
+        { length: 14 },
+        (_, i) => `距離ページ-${String(i).padStart(2, "0")}`,
+      );
       await Promise.all(
         names.map((name, i) =>
           addRound(
@@ -952,59 +781,24 @@ test.describe("履歴", () => {
       await page.getByTestId("history-unit-distance").click();
       await applyFilter(page);
       await expect(cards.first()).toBeVisible();
-      expect(await cards.count()).toBeLessThan(24);
-      await expect(
-        page.getByText(roundsText("historyEndDistance")),
-      ).toHaveCount(0);
+      expect(await cards.count()).toBeLessThan(56);
+      await expect(page.getByText(roundsText("historyEnd"))).toHaveCount(0);
 
-      // 末尾までスクロールすると、続きが取得されて24件が重複なく並び、距離単位の以上の文言が出る。
-      await scrollToHistoryEnd(page, "historyEndDistance");
-      await expect(cards).toHaveCount(24);
+      // 末尾までスクロールすると、続きが取得されて56件が重複なく並び、以上の文言が出る。
+      await scrollToHistoryEnd(page);
+      await expect(cards).toHaveCount(56);
       const texts = await cards.allTextContents();
-      expect(new Set(texts).size).toBe(24);
+      expect(new Set(texts).size).toBe(56);
       for (const name of names) {
         await expect(cards.filter({ hasText: name })).toHaveCount(4);
       }
-    });
-
-    it("後ろのページにある条件に一致するラウンドも、得点順に並べて種別で絞り込むと先頭側に表示され、条件を変えるたびに先頭から取得し直される", async ({
-      page,
-    }) => {
-      const credentials = await createPreparedUser(page, "e2e-history");
-      // 屋外22件の後ろ(古い側)に、屋内3件を置く。
-      await addCompletedRounds(credentials, "屋外", 22, { firstIndex: 3 });
-      await addCompletedRounds(credentials, "屋内", 3, { format: "indoor" });
-      const requests = trackRoundsListRequests(page);
-      const cards = page.getByRole("listitem");
-      await page.goto("/rounds/history");
-      await expect(cards.first()).toBeVisible();
-      await expect(page.getByText(/屋内-/)).toHaveCount(0);
-
-      // 得点の高い順に並べ替えて、先頭から取得し直す。
-      await openFilter(page);
-      await chooseOption(page, "history-sort-score-direction", SCORE_DESC);
-      await applyFilter(page);
-      await expect.poll(() => requests.firstPages()).toBe(2);
-
-      // 種別を屋内に絞り込むと、後ろのページにあった屋内3件だけが先頭から表示される。
-      await openFilter(page);
-      await chooseOption(
-        page,
-        "history-filter-format",
-        roundsText("formatOption.indoor"),
-      );
-      await applyFilter(page);
-      // 得点が同じため、実施日の新しい順になる。
-      await expect(cards).toHaveText([/屋内-02/, /屋内-01/, /屋内-00/]);
-      await expect.poll(() => requests.formats()).toContain("indoor");
-      await expect(page.getByText(roundsText("historyEnd"))).toBeVisible();
     });
 
     it("続きまでスクロールして開いた詳細の戻るリンクで戻ると、離れる前の表示が残り、同じラウンドが見え、取得し直さない", async ({
       page,
     }) => {
       const credentials = await createPreparedUser(page, "e2e-history");
-      await addCompletedRounds(credentials, "復元", 25);
+      await addCompletedRounds(credentials, "復元", OVER_ONE_PAGE);
       const requests = trackRoundsListRequests(page);
       await page.goto("/rounds/history");
       await expect(page.getByRole("listitem").first()).toBeVisible();
@@ -1023,7 +817,7 @@ test.describe("履歴", () => {
       await expect(page).toHaveURL(/\/rounds\/history\?return=1$/);
 
       // 全件が残り、開いたラウンドが隠れずに見え、取得は増えない。
-      await expect(page.getByRole("listitem")).toHaveCount(25);
+      await expect(page.getByRole("listitem")).toHaveCount(OVER_ONE_PAGE);
       await expect
         .poll(() => isOnTop(page.getByRole("link", { name: /復元-00/ })))
         .toBe(true);
@@ -1034,10 +828,11 @@ test.describe("履歴", () => {
       page,
     }) => {
       const credentials = await createPreparedUser(page, "e2e-history");
-      await addCompletedRounds(credentials, "削除", 25);
+      await addCompletedRounds(credentials, "削除", OVER_ONE_PAGE);
+      const newest = `削除-${OVER_ONE_PAGE - 1}`;
       await page.goto("/rounds/history");
       const first = page.getByRole("listitem").first();
-      await expect(first).toContainText("削除-24");
+      await expect(first).toContainText(newest);
 
       // 先頭のカードのメニューから削除する。
       await first.getByTestId("round-menu-trigger").click();
@@ -1046,35 +841,8 @@ test.describe("履歴", () => {
 
       // 末尾までスクロールしても、削除したラウンドは出ない。
       await scrollToHistoryEnd(page);
-      await expect(page.getByRole("listitem")).toHaveCount(24);
-      await expect(page.getByText("削除-24")).toHaveCount(0);
-    });
-
-    it("ホームで入力中のラウンドを削除しても、履歴のどのページにも表示されない", async ({
-      page,
-    }) => {
-      const credentials = await createPreparedUser(page, "e2e-history");
-      await addCompletedRounds(credentials, "完了", 25);
-      await addRound(credentials, "入力中を削除", "2026-05-01");
-      await page.goto("/rounds");
-      const row = page
-        .getByRole("listitem")
-        .filter({ hasText: "入力中を削除" });
-      await expect(row).toBeVisible();
-
-      // ホームのカードのメニューから削除する。
-      await row.getByTestId("round-menu-trigger").click();
-      await page.getByTestId("round-delete").click();
-      await page.getByTestId("confirm-dialog-confirm").click();
-      await expect(row).toHaveCount(0);
-
-      // 履歴を末尾まで見ても、完了の25件だけが並ぶ。
-      await page
-        .getByRole("link", { name: navigationText("leftPanelHistory") })
-        .click();
-      await scrollToHistoryEnd(page);
-      await expect(page.getByRole("listitem")).toHaveCount(25);
-      await expect(page.getByText("入力中を削除")).toHaveCount(0);
+      await expect(page.getByRole("listitem")).toHaveCount(OVER_ONE_PAGE - 1);
+      await expect(page.getByText(newest)).toHaveCount(0);
     });
 
     test("別の利用者でサインインして履歴を開くと、前の利用者の表示でなく最新を取得して表示する", async ({

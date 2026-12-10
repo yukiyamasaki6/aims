@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   allMembersOf,
-  type HistoryPeople,
-  historyInputWithin,
   historyPeopleOf,
+  memberIdsOf,
   type ServerHistoryTeam,
+  selfNameOf,
+  toggleOwner,
 } from "./history-people";
-import { DEFAULT_HISTORY_INPUT } from "./history-view-state";
 
 const member = (id: string, name: string) => ({
   user_id: id,
@@ -31,19 +31,18 @@ const rows: ServerHistoryTeam[] = [
   },
 ];
 
-const people = historyPeopleOf(rows, { id: "self", name: "わたなべ" });
+const people = historyPeopleOf(rows, "self");
 
 describe("historyPeopleOf", () => {
-  it("チームはチーム名の昇順、各チームのメンバーは自分が先頭でほかは名前の昇順にし、自分のIDと名前を持つ", () => {
+  it("チームはチーム名の昇順、各チームのメンバーは自分が先頭でほかは名前の昇順にし、自分のIDを持つ", () => {
     // Given
 
     // When
-    const result = historyPeopleOf(rows, { id: "self", name: "わたなべ" });
+    const result = historyPeopleOf(rows, "self");
 
     // Then
     expect(result).toEqual({
       selfId: "self",
-      selfName: "わたなべ",
       teams: [
         {
           id: "team-morning",
@@ -66,21 +65,11 @@ describe("historyPeopleOf", () => {
     });
   });
 
-  it("名前を決めていない自分は、名前をnullにする", () => {
-    // Given
-
-    // When
-    const result = historyPeopleOf([], { id: "self", name: null });
-
-    // Then
-    expect(result.selfName).toBeNull();
-  });
-
   it("所属するチームが無ければ、チームは空である", () => {
     // Given
 
     // When
-    const result = historyPeopleOf([], { id: "self", name: "わたなべ" });
+    const result = historyPeopleOf([], "self");
 
     // Then
     expect(result.teams).toEqual([]);
@@ -102,86 +91,44 @@ describe("allMembersOf", () => {
       { id: "kato", name: "かとう" },
     ]);
   });
+});
 
-  it("所属するチームが無ければ、空にする", () => {
+describe("selfNameOf", () => {
+  it("自分の名前を、所属するチームのメンバーから得る", () => {
+    expect(selfNameOf(people)).toBe("わたなべ");
+  });
+
+  it("自分がメンバーでないチームは飛ばして、ほかのチームから得る", () => {
     // Given
-    const alone = historyPeopleOf([], { id: "self", name: "わたなべ" });
+    const withoutSelf = historyPeopleOf(
+      [
+        { id: "team-a", name: "あ", team_members: [member("kato", "かとう")] },
+        rows[0],
+      ],
+      "self",
+    );
 
     // When
-    const members = allMembersOf(alone);
+    const name = selfNameOf(withoutSelf);
 
     // Then
-    expect(members).toEqual([]);
+    expect(name).toBe("わたなべ");
+  });
+
+  it("所属するチームが無ければnullにする", () => {
+    expect(selfNameOf(historyPeopleOf([], "self"))).toBeNull();
   });
 });
 
-describe("historyInputWithin", () => {
-  const input = (teamId: string | null, ownerIds: string[]) => ({
-    ...DEFAULT_HISTORY_INPUT,
-    bowType: "recurve" as const,
-    teamId,
-    ownerIds,
+describe("memberIdsOf", () => {
+  it("チームのメンバー全員のIDを、メンバーの並びで返す", () => {
+    expect(memberIdsOf(people.teams[0])).toEqual(["self", "aoki", "ueda"]);
   });
-  const within = (
-    value: ReturnType<typeof input>,
-    of: HistoryPeople = people,
-  ) => historyInputWithin(value, of);
+});
 
-  it("選べない人もチームも無ければ、受けた入力値をそのまま返す", () => {
-    // Given
-    const value = input("team-morning", ["self", "aoki"]);
-    const unspecified = input(null, []);
-
-    // When
-    const kept = within(value);
-    const keptUnspecified = within(unspecified);
-
-    // Then
-    expect(kept).toBe(value);
-    expect(keptUnspecified).toBe(unspecified);
-  });
-
-  it("チームが指定なしで利用者が残っていれば、利用者を空にする", () => {
-    // Given
-    const value = input(null, ["aoki"]);
-
-    // When
-    const result = within(value);
-
-    // Then
-    expect(result).toEqual(input(null, []));
-  });
-
-  it("選んだチームが所属から外れていれば、チームを指定なしに、利用者を空にする", () => {
-    // Given
-    const value = input("team-left", ["self", "aoki"]);
-
-    // When
-    const result = within(value);
-
-    // Then
-    expect(result).toEqual(input(null, []));
-  });
-
-  it("選んだ利用者の一部がチームのメンバーでなければ、その人だけを外し、ほかの選択と条件を残す", () => {
-    // Given
-    const value = input("team-morning", ["self", "kato", "ueda"]);
-
-    // When
-    const result = within(value);
-
-    // Then
-    expect(result).toEqual(input("team-morning", ["self", "ueda"]));
-  });
-
-  it("選んだ利用者が全員メンバーでなければ、チームを指定なしに、利用者を空にする", () => {
-    // Given
-    const value = input("team-morning", ["kato"]);
-
-    // When
-    const result = within(value);
-
-    // Then
-    expect(result).toEqual(input(null, []));
+describe("toggleOwner", () => {
+  it("選んでいない人は末尾に足し、選んでいる人は外す", () => {
+    expect(toggleOwner(["self"], "aoki")).toEqual(["self", "aoki"]);
+    expect(toggleOwner(["self", "aoki"], "self")).toEqual(["aoki"]);
   });
 });

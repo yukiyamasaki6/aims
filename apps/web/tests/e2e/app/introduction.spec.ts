@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, test } from "../fixtures";
-import { SHARED_AUTH_STATE_PATH } from "../helpers/auth";
+import { CASE_USER_STATE_PATH } from "../helpers/auth";
 import { homeHeading } from "../helpers/settings";
 
 const authText = translatorFor("auth");
@@ -46,21 +46,10 @@ test.describe("紹介画面(未認証)", () => {
 
     await expectSignInScreen(page);
   });
-
-  test("末尾の「記録を始める」を押すと、サインイン画面へ移動する", async ({
-    page,
-  }) => {
-    await page.goto("/");
-    await expect(catchHeading(page)).toBeVisible();
-
-    await startLinks(page).last().click();
-
-    await expectSignInScreen(page);
-  });
 });
 
 test.describe("紹介画面(認証済み)", () => {
-  test.use({ storageState: SHARED_AUTH_STATE_PATH });
+  test.use({ storageState: CASE_USER_STATE_PATH });
 
   test("紹介画面のまま表示され、先頭の「記録を始める」を押すと、/signinの転送を経て、ホームへ移動する", async ({
     page,

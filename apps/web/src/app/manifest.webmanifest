@@ -1,6 +1,5 @@
 {
   "name": "AIMS",
-  "description": "AIMS Web Application",
   "start_url": "/rounds",
   "display": "standalone",
   "background_color": "#FFFFFF",

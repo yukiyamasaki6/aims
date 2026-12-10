@@ -3,34 +3,31 @@ import { createFakeSessionReader } from "@/features/auth/application/session-rea
 import { createManualClock } from "@/lib/clock/manual-clock-test-helpers";
 import { createFakeConnectivity } from "@/lib/connectivity/fake-connectivity-test-helpers";
 import { createFakePageNavigation } from "@/lib/page-navigation/fake-page-navigation-test-helpers";
-import type { FetchResult } from "../domain/fetch-status";
+import { createContentFetcher } from "@/shared/fetching/content-fetcher";
+import type { FetchResult } from "@/shared/fetching/fetch-result";
+import type { DetailResult } from "../domain/fetch-status";
 import type { HistoryPeople } from "../domain/history-people";
-import { roundMemberFailureOf } from "../domain/round-members";
 import { shotRecorded } from "../domain/round-op-test-helpers";
 import { EMPTY_RECORD, type RoundRecord } from "../domain/round-record";
 import { originPathOf } from "../domain/round-routes";
-import { roundStreamId } from "../domain/sync-events";
-import { createContentFetcher } from "./content-fetcher";
 import {
   createRoundMemberCommands,
   type RoundMemberCommands,
   type RoundMemberGateway,
 } from "./round-member-commands";
-import type { RoundRecordHub } from "./round-record-hub";
 
 const ROUND = "round-1";
-const STREAM = roundStreamId(ROUND);
+const STREAM = ROUND;
 
 const people: HistoryPeople = {
   selfId: "user-1",
-  selfName: "わたなべ",
   teams: [],
 };
 const applied = { status: "ok", data: { applied: true } } as const;
+// 取得の手続きを通した書き込みの結果。成功には、取得に使ったセッションの利用者が添えられる。
+const appliedWrite = { ...applied, userId: "user-1" };
 const ok: FetchResult<null> = { status: "ok", data: null };
-const failedFetch = { status: "error", reason: "failed" } as const;
-
-type StoredGroups = Awaited<ReturnType<RoundRecordHub["readStored"]>>;
+const failedFetch = { status: "error" } as const;
 
 // このタブの記録。`confirmedFields`を省くと未確定の操作になる。
 const recordWith = (confirmedFields?: string[] | null): RoundRecord => ({
@@ -39,28 +36,10 @@ const recordWith = (confirmedFields?: string[] | null): RoundRecord => ({
     {
       eventId: "e-1",
       operation: shotRecorded(),
-      saved: true,
       confirmedFields,
     },
   ],
 });
-// 端末の保存の組。
-const storedWith = (
-  streamId: string,
-  confirmedFields?: string[] | null,
-): StoredGroups =>
-  new Map([
-    [
-      streamId,
-      {
-        base: undefined,
-        entries: [
-          { eventId: "e-1", operation: shotRecorded(), confirmedFields },
-        ],
-      },
-    ],
-  ]) as unknown as StoredGroups;
-
 function setup() {
   const connectivity = createFakeConnectivity();
   const content = createContentFetcher({
@@ -79,15 +58,16 @@ function setup() {
     setNumber: vi.fn<RoundMemberGateway["setNumber"]>(async () => applied),
     leave: vi.fn<RoundMemberGateway["leave"]>(async () => applied),
   };
-  const refreshRound = vi.fn(async (_roundId: string) => ok);
+  const refreshRound = vi.fn(
+    async (_roundId: string): Promise<DetailResult<null>> => ok,
+  );
   const fetchHistoryPeople = vi.fn(
     async (): Promise<FetchResult<HistoryPeople>> => ({
       status: "ok",
       data: people,
     }),
   );
-  const record = vi.fn((_streamId: string): RoundRecord => EMPTY_RECORD);
-  const readStored = vi.fn(async (): Promise<StoredGroups> => new Map());
+  const record = vi.fn((_roundId: string): RoundRecord => EMPTY_RECORD);
   const { pageNavigation, replace } = createFakePageNavigation();
   const clear = vi.fn();
   const commands = createRoundMemberCommands({
@@ -97,7 +77,7 @@ function setup() {
     refreshing: { refreshRound },
     pageNavigation,
     historyPagesMemory: { clear },
-    hub: { record, readStored },
+    hub: { record },
   });
   return {
     commands,
@@ -106,7 +86,6 @@ function setup() {
     refreshRound,
     fetchHistoryPeople,
     record,
-    readStored,
     replace,
     clear,
   };
@@ -149,16 +128,24 @@ describe("createRoundMemberCommands", () => {
       expect(rig.gateway.cancellableOwnerIds).toHaveBeenCalledWith(ROUND);
     });
 
-    it("ラウンドの取り直しだけが失敗しても、取得は成功にする", async () => {
+    it("ラウンドの取り直しが通信できない・失敗なら、取得の失敗を返し、「見つからない」なら取得は成功にする", async () => {
       // Given
       const rig = setup();
-      rig.refreshRound.mockRejectedValue(new Error("refresh"));
+      rig.refreshRound
+        .mockResolvedValueOnce({ status: "offline" })
+        .mockResolvedValueOnce(failedFetch)
+        .mockResolvedValueOnce({ status: "not-found" });
 
       // When
-      const result = await rig.commands.load(ROUND);
+      const results = [];
+      for (let i = 0; i < 3; i++) results.push(await rig.commands.load(ROUND));
 
       // Then
-      expect(result.status).toBe("ok");
+      expect(results.map((result) => result.status)).toEqual([
+        "offline",
+        "error",
+        "ok",
+      ]);
     });
 
     it.each([
@@ -205,7 +192,7 @@ describe("createRoundMemberCommands", () => {
       expect(rig.refreshRound).toHaveBeenCalledExactlyOnceWith(ROUND);
       expect(rig.clear).toHaveBeenCalledTimes(1);
       expect(outcome).toEqual({
-        write: applied,
+        write: appliedWrite,
         refresh: ok,
         cancellableIds: ["user-2"],
       });
@@ -245,13 +232,13 @@ describe("createRoundMemberCommands", () => {
     it("取り直しが失敗すれば、追加を取り消せる所有者を取得し直さない", async () => {
       // Given
       const rig = setup();
-      rig.refreshRound.mockRejectedValue(new Error("refresh"));
+      rig.refreshRound.mockResolvedValue(failedFetch);
 
       // When
       const outcome = await run(rig.commands);
 
       // Then
-      expect(outcome).toEqual({ write: applied, refresh: failedFetch });
+      expect(outcome).toEqual({ write: appliedWrite, refresh: failedFetch });
       expect(rig.gateway.cancellableOwnerIds).not.toHaveBeenCalled();
     });
 
@@ -264,7 +251,7 @@ describe("createRoundMemberCommands", () => {
       const outcome = await run(rig.commands);
 
       // Then
-      expect(outcome).toEqual({ write: applied, refresh: failedFetch });
+      expect(outcome).toEqual({ write: appliedWrite, refresh: failedFetch });
     });
   });
 
@@ -293,66 +280,43 @@ describe("createRoundMemberCommands", () => {
         null,
       );
       expect(settledBeforeRefresh).toBe(false);
-      expect(outcome).toEqual({ write: applied, refresh: ok });
+      expect(outcome).toEqual({ write: appliedWrite, refresh: ok });
       expect(rig.clear).not.toHaveBeenCalled();
     });
   });
 
   describe.each(LEAVES)("%sときの送信待ち", (_name, run) => {
-    it.each([
-      [
-        "このタブの記録に未確定の操作がある",
-        (rig: Rig) => rig.record.mockReturnValue(recordWith()),
-      ],
-      [
-        "端末の保存だけに(ほかのタブの)未確定の操作がある",
-        (rig: Rig) => rig.readStored.mockResolvedValue(storedWith(STREAM)),
-      ],
-      [
-        "このタブの記録に未確定の操作があり、端末の保存を読めない",
-        (rig: Rig) => {
-          rig.record.mockReturnValue(recordWith());
-          rig.readStored.mockRejectedValue(new Error("storage"));
+    it("このタブの記録に未確定の操作があるなら、抜けるを呼ばず、未送信の記録があることを返す", async () => {
+      // Given
+      const rig = setup();
+      rig.record.mockReturnValue(recordWith());
+
+      // When
+      const outcome = await run(rig.commands);
+
+      // Then
+      expect(outcome).toEqual({
+        write: {
+          status: "ok",
+          data: { applied: false, reason: "UNSENT_RECORDS" },
         },
-      ],
-    ])(
-      "%sなら、抜けるを呼ばず、未送信の記録があることを返す",
-      async (_case, arrange) => {
-        // Given
-        const rig = setup();
-        arrange(rig);
-
-        // When
-        const outcome = await run(rig.commands);
-
-        // Then
-        expect(outcome).toEqual({
-          write: {
-            status: "ok",
-            data: { applied: false, reason: "UNSENT_RECORDS" },
-          },
-          refresh: null,
-        });
-        expect(rig.gateway.leave).not.toHaveBeenCalled();
-      },
-    );
+        refresh: null,
+      });
+      expect(rig.gateway.leave).not.toHaveBeenCalled();
+    });
 
     it.each([
       [
         "確定済みの操作だけがある",
         (rig: Rig) => {
           rig.record.mockReturnValue(recordWith(null));
-          rig.readStored.mockResolvedValue(storedWith(STREAM, null));
         },
       ],
       [
         "ほかのラウンドの未送信の操作だけがある",
         (rig: Rig) => {
-          rig.record.mockImplementation((streamId) =>
-            streamId === STREAM ? EMPTY_RECORD : recordWith(),
-          );
-          rig.readStored.mockResolvedValue(
-            storedWith(roundStreamId("round-other")),
+          rig.record.mockImplementation((roundId) =>
+            roundId === STREAM ? EMPTY_RECORD : recordWith(),
           );
         },
       ],
@@ -367,29 +331,6 @@ describe("createRoundMemberCommands", () => {
       // Then
       expect(rig.gateway.leave).toHaveBeenCalledExactlyOnceWith(ROUND);
     });
-
-    it.each([
-      ["通信できる", false],
-      ["通信できない", true],
-    ])(
-      "端末の保存を読めなければ、%sときも、抜けるを呼ばず、取り直さず、失敗を返す",
-      async (_case, offline) => {
-        // Given
-        const rig = setup();
-        if (offline) rig.connectivity.goOffline();
-        rig.readStored.mockRejectedValue(new Error("storage"));
-
-        // When
-        const outcome = await run(rig.commands);
-
-        // Then
-        expect(outcome).toEqual({ write: failedFetch, refresh: null });
-        expect(rig.gateway.leave).not.toHaveBeenCalled();
-        expect(rig.refreshRound).not.toHaveBeenCalled();
-        expect(rig.clear).not.toHaveBeenCalled();
-        expect(rig.replace).not.toHaveBeenCalled();
-      },
-    );
   });
 
   describe("詳細から抜ける", () => {
@@ -402,7 +343,7 @@ describe("createRoundMemberCommands", () => {
       const outcome = await rig.commands.leave(ROUND, "history", () => true);
 
       // Then
-      expect(outcome).toEqual({ write: applied, refresh: null });
+      expect(outcome).toEqual({ write: appliedWrite, refresh: null });
       expect(rig.clear).toHaveBeenCalledTimes(1);
       expect(rig.replace).toHaveBeenCalledExactlyOnceWith(
         originPathOf("history"),
@@ -424,13 +365,7 @@ describe("createRoundMemberCommands", () => {
       expect(rig.replace).not.toHaveBeenCalled();
     });
 
-    it.each([
-      [
-        "ほかに所有者がいない拒否",
-        { status: "ok", data: { applied: false, reason: "SOLE_OWNER" } },
-      ],
-      ["サーバーの失敗", { status: "failed" }],
-    ] as const)(
+    it.each([["サーバーの失敗", { status: "failed" }]] as const)(
       "%sなら、移らず、記憶した点数一覧も捨てず、取り直す",
       async (_case, response) => {
         // Given
@@ -464,28 +399,19 @@ describe("createRoundMemberCommands", () => {
   });
 
   describe("一覧から抜ける", () => {
-    it("成功したら、移らず、取り直しを待ってから、取り直しの失敗も示さない結果で終わる", async () => {
+    it("成功したら、移らず、記憶した点数一覧を捨て、取り直しを始め、取り直しを待たずに終わる", async () => {
       // Given
       const rig = setup();
-      const refreshing = Promise.withResolvers<FetchResult<null>>();
-      rig.refreshRound.mockReturnValue(refreshing.promise);
-      let settled = false;
+      rig.refreshRound.mockReturnValue(new Promise<never>(() => {}));
 
       // When
-      const pending = rig.commands.leaveInPlace(ROUND);
-      void pending.then(() => {
-        settled = true;
-      });
-      await vi.waitFor(() => expect(rig.refreshRound).toHaveBeenCalled());
-      const settledBeforeRefresh = settled;
-      refreshing.reject(new Error("refresh"));
-      const outcome = await pending;
+      const outcome = await rig.commands.leaveInPlace(ROUND);
 
       // Then
-      expect(settledBeforeRefresh).toBe(false);
-      expect(roundMemberFailureOf("leave", outcome)).toBeNull();
+      expect(outcome).toEqual({ write: appliedWrite, refresh: null });
       expect(rig.replace).not.toHaveBeenCalled();
       expect(rig.clear).toHaveBeenCalledTimes(1);
+      expect(rig.refreshRound).toHaveBeenCalledExactlyOnceWith(ROUND);
     });
   });
 });

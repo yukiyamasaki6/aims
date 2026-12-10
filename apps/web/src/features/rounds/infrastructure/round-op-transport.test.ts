@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DatabaseGateway } from "@/lib/supabase/contract/database";
-import type { SendOutcome } from "../application/operation-sending";
+import type { SendOutcome } from "../application/op-sender";
 import {
   distanceCreated,
   distanceDisabled,
@@ -91,7 +91,7 @@ describe("createRoundOpTransport", () => {
   });
 
   describe("ラウンドの作成", () => {
-    it("create_roundへ距離の操作のIDを含めて送り、作成者と射手の操作のIDは送らず、jsonbの返りを判定結果として返す", async () => {
+    it("create_roundへラウンドと距離の値を、それぞれの操作のIDとともに送り、jsonbの返りを判定結果として返す", async () => {
       // Given
       client.rpc.mockResolvedValue({
         data: resultJson(),
@@ -125,24 +125,9 @@ describe("createRoundOpTransport", () => {
         ],
       });
     });
-
-    it("形の不正な返りは、不正な応答として扱う", async () => {
-      // Given
-      client.rpc.mockResolvedValue({
-        data: "round-1",
-        error: null,
-        status: 200,
-      });
-
-      // When
-      const outcome = await sendRoundBatch(flight(roundCreated()));
-
-      // Then
-      expect(outcome.ok).toBe(false);
-    });
   });
 
-  it("矢1件の記録は、マス(距離・エンド・番号)と点数と射手番号を、矢のIDと射手の利用者IDを送らずにrecord_shotsへ送る", async () => {
+  it("矢1件の記録は、マス(距離・エンド・番号)と点数と射手番号をrecord_shotsへ送る", async () => {
     // Given
     client.rpc.mockResolvedValue({
       data: [resultJson()],
@@ -170,7 +155,7 @@ describe("createRoundOpTransport", () => {
     });
   });
 
-  it("矢の束は1回のRPCへ列の順で詰め、マスで指し、各矢の射手番号を数値で送り、矢のIDは送らず、判定結果を同じ順で返す", async () => {
+  it("矢の束は1回のRPCへ列の順で詰め、マスで指し、各矢の射手番号を数値で送り、判定結果を同じ順で返す", async () => {
     // Given
     client.rpc.mockResolvedValue({
       data: [resultJson(), resultJson(false), resultJson()],
@@ -208,43 +193,9 @@ describe("createRoundOpTransport", () => {
     expect(
       p_shots.map((shot: { shooter_number: number }) => shot.shooter_number),
     ).toEqual([1, 2, 4]);
-    for (const shot of p_shots) {
-      expect(shot).not.toHaveProperty("shooter_id");
-      expect(shot).not.toHaveProperty("shot_id");
-    }
   });
 
-  it("矢の記録の応答の効いた項目と効かなかった項目を、判定結果へ写す", async () => {
-    // Given
-    client.rpc.mockResolvedValue({
-      data: [
-        {
-          applied: true,
-          applied_fields: ["score", "shooter_number"],
-          rejected_fields: [{ field: "score", reason: "UNFIT" }],
-        },
-      ],
-      error: null,
-      status: 200,
-    });
-
-    // When
-    const outcome = await sendRoundBatch(flight(shotRecorded()));
-
-    // Then
-    expect(outcome).toEqual({
-      ok: true,
-      results: [
-        {
-          applied: true,
-          appliedFields: ["score", "shooter_number"],
-          hasRejectedFields: true,
-        },
-      ],
-    });
-  });
-
-  it("取り消しの束は、マスをclear_shotsへ送り、矢のIDと射手は送らない", async () => {
+  it("取り消しの束は、マスと操作のIDをclear_shotsへ送る", async () => {
     // Given
     client.rpc.mockResolvedValue({
       data: [resultJson(), resultJson()],
@@ -278,21 +229,6 @@ describe("createRoundOpTransport", () => {
         },
       ],
     });
-  });
-
-  it("取り消し1件はclear_shotsへ送る", async () => {
-    // Given
-    client.rpc.mockResolvedValue({
-      data: [resultJson()],
-      error: null,
-      status: 200,
-    });
-
-    // When
-    await sendRoundBatch(flight(shotCleared()));
-
-    // Then
-    expect(client.rpc.mock.calls[0]?.[0]).toBe("clear_shots");
   });
 
   it("update_roundへ、状態をp_changesのstatusで送り、他の項目は含めない", async () => {
@@ -410,43 +346,8 @@ describe("createRoundOpTransport", () => {
     // Then
     expect(outcome).toEqual({
       ok: false,
-      failure: { cause: "rpc", code: "P0001" },
+      failure: { code: "P0001" },
     });
-  });
-
-  it("矢の束のRPCがエラーを返せば、失敗を返す", async () => {
-    // Given
-    client.rpc.mockResolvedValue({
-      data: null,
-      error: { message: "拒否", code: "P0001" },
-      status: 400,
-    });
-
-    // When
-    const outcome = await sendRoundBatch(
-      flight(
-        shotRecorded({ eventId: "a" }),
-        shotRecorded({ eventId: "b", shotNumber: 2 }),
-      ),
-    );
-
-    // Then
-    expect(outcome).toMatchObject({ ok: false });
-  });
-
-  it("矢1件のRPCがエラーを返せば、失敗を返す", async () => {
-    // Given
-    client.rpc.mockResolvedValue({
-      data: null,
-      error: { message: "拒否", code: "P0001" },
-      status: 400,
-    });
-
-    // When
-    const outcome = await sendRoundBatch(flight(shotCleared()));
-
-    // Then
-    expect(outcome).toMatchObject({ ok: false });
   });
 
   it.each([
@@ -475,18 +376,7 @@ describe("createRoundOpTransport", () => {
     const outcome = await sendRoundBatch(request);
 
     // Then
-    expect(outcome).toEqual({ ok: false, failure: { cause: "exception" } });
-  });
-
-  it("ゲートウェイが投げたら、そのまま投げる(手続きが例外の失敗にする)", async () => {
-    // Given
-    client.rpc.mockRejectedValue(new Error("接続できない"));
-
-    // When
-    const sending = sendRoundBatch(flight(roundUpdated()));
-
-    // Then
-    await expect(sending).rejects.toThrow("接続できない");
+    expect(outcome).toEqual({ ok: false, failure: {} });
   });
 
   it("宣言していないRPCの名前と、必須の引数が欠けた呼び出しは、型の誤りになる", () => {

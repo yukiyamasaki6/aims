@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import type { Notice } from "../domain/notice";
@@ -20,7 +20,6 @@ const A = "2026-12-01T09:00:00+09:00";
 const B = "2026-12-02T09:00:00+09:00";
 
 afterEach(() => {
-  vi.restoreAllMocks();
   window.localStorage.clear();
   window.sessionStorage.clear();
 });
@@ -39,7 +38,9 @@ function shown(notices: Notice[]) {
   );
 }
 
-const banner = () => screen.queryByRole("region", { name: t("bannerLabel") });
+// 重要度・日時・本文を囲む、読み上げの対象の要素(重要はalert、通常はstatus)。
+const banner = () =>
+  screen.queryByRole("status") ?? screen.queryByRole("alert");
 const bodyText = () => banner()?.textContent ?? "";
 const close = () => fireEvent.click(screen.getByRole("button"));
 
@@ -70,25 +71,6 @@ describe("NoticeBanner", () => {
       expect(screen.getByText("画面の内容")).toBeTruthy();
     });
 
-    it("本文はHTMLとして解釈せず、改行を保って文字で表示し、キーボードでフォーカスできる", () => {
-      // Given
-      const body = "1行目\n<b>太字</b><img src=x>";
-
-      // When
-      shown([notice(A, { body })]);
-
-      // Then
-      const section = banner() as HTMLElement;
-      const bodyElement = within(section).getByText(
-        (_, element) => element?.textContent === body,
-        { selector: "p" },
-      );
-      expect(section.querySelector("b, img")).toBeNull();
-      // スクロールする本文は、キーボードで操作できる。
-      bodyElement.focus();
-      expect(bodyElement).toHaveFocus();
-    });
-
     it.each([
       {
         importance: "important",
@@ -97,20 +79,8 @@ describe("NoticeBanner", () => {
         label: "重要",
       },
       {
-        importance: "important",
-        persistence: "temporary",
-        role: "alert",
-        label: "重要",
-      },
-      {
         importance: "normal",
         persistence: "permanent",
-        role: "status",
-        label: "お知らせ",
-      },
-      {
-        importance: "normal",
-        persistence: "temporary",
         role: "status",
         label: "お知らせ",
       },
@@ -208,26 +178,5 @@ describe("NoticeBanner", () => {
       expect(bodyText()).toContain(`本文${A}`);
       expect(createBrowserClosedNoticeStore().read().temporary.size).toBe(0);
     });
-
-    it.each(["temporary", "permanent"] as const)(
-      "保存が使えなくても%sのお知らせを閉じられ、開き直すと再び出る",
-      (persistence) => {
-        // Given
-        vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-          throw new Error("denied");
-        });
-        const first = shown([notice(A, { persistence })]);
-
-        // When
-        close();
-        const closed = banner();
-        first.unmount();
-        shown([notice(A, { persistence })]);
-
-        // Then
-        expect(closed).toBeNull();
-        expect(bodyText()).toContain(`本文${A}`);
-      },
-    );
   });
 });

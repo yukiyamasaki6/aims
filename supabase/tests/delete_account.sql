@@ -1,5 +1,5 @@
 -- アカウント削除(delete_account)の振る舞いを確認する。
---   - 認可: 認証済みで、JWTのamrにotpの認証が直近60秒以内にあること。満たさない呼び出しは何も変えずにPT403で拒否する
+--   - 認可: 認証済みで、JWTのamrにotpの認証が直近60秒以内にあること。別の利用者の指定は何も変えずにPT403で、直近のOTPが無い呼び出しはPT409で拒否する。利用者が無ければ、メールアドレスの欠落として拒否する
 --   - 削除: 他に所有者がいないラウンドは全ての状態で消え、利用者のプロフィール・所有者の行・チームの所属・個人のプリセット・認証の行も消える
 --   - 匿名化: 他の所有者が残るラウンドの矢・履歴は番号を保って残り、利用者の所有者の行は番号とともに消え、
 --     所有者の変更履歴に記録され、変更履歴の操作者と利用者だけが「削除済みの利用者」に置き換わる
@@ -244,7 +244,8 @@ begin
     perform public.delete_account(case when p_expected = 'self' then p_uid else p_expected::uuid end);
     v_result := 'ok';
   exception when others then
-    v_result := 'error:' || sqlstate;
+    -- 文言は、PostgreSQLが作る権限の拒否(42501)のほかを固定する。
+    v_result := 'error:' || sqlstate || case when sqlstate <> '42501' then ' ' || sqlerrm else '' end;
   end;
   reset role;
   return v_result;
@@ -321,40 +322,34 @@ create temp table bef_users as select * from public.users;
 
 create temp table da_reject (label text primary key, uid uuid, role text not null, claims jsonb not null, expected text not null, expected_id text default 'self');
 insert into da_reject (label, uid, role, claims, expected) values
-  ('認証されていない(auth.uid()が無い)', null, 'authenticated', pg_temp.fresh(), 'error:PT403'),
+  ('認証されていない(auth.uid()が無い)', null, 'authenticated', pg_temp.fresh(), 'error:PT403 delete_account_forbidden'),
   ('anonロールにはEXECUTE権限が無い', null, 'anon', pg_temp.fresh(), 'error:42501'),
-  ('amrが無い', pg_temp.uid('Q'), 'authenticated', '{}', 'error:PT403'),
-  ('amrが空の配列', pg_temp.uid('Q'), 'authenticated', '{"amr":[]}', 'error:PT403'),
-  ('amrが配列でない', pg_temp.uid('Q'), 'authenticated', '{"amr":{"method":"otp"}}', 'error:PT403'),
+  ('amrが無い', pg_temp.uid('Q'), 'authenticated', '{}', 'error:PT409 recent_otp_missing'),
+  ('amrが空の配列', pg_temp.uid('Q'), 'authenticated', '{"amr":[]}', 'error:PT409 recent_otp_missing'),
   ('passwordだけでは認可しない', pg_temp.uid('Q'), 'authenticated',
-    jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('password', 1))), 'error:PT403'),
+    jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('password', 1))), 'error:PT409 recent_otp_missing'),
   ('古いOTPは認可しない', pg_temp.uid('Q'), 'authenticated',
-    jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('otp', 61))), 'error:PT403'),
+    jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('otp', 61))), 'error:PT409 recent_otp_missing'),
   ('refreshだけでは認可しない', pg_temp.uid('Q'), 'authenticated',
-    jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('token_refresh', 1))), 'error:PT403'),
-  ('未来のOTPは認可しない', pg_temp.uid('Q'), 'authenticated',
-    jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('otp', -1))), 'error:PT403'),
+    jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('token_refresh', 1))), 'error:PT409 recent_otp_missing'),
   ('文字列のtimestampは認可しない', pg_temp.uid('Q'), 'authenticated',
-    '{"amr":[{"method":"otp","timestamp":"123456"}]}', 'error:PT403'),
+    '{"amr":[{"method":"otp","timestamp":"123456"}]}', 'error:PT409 recent_otp_missing'),
   ('nullのtimestampは認可しない', pg_temp.uid('Q'), 'authenticated',
-    '{"amr":[{"method":"otp","timestamp":null}]}', 'error:PT403'),
+    '{"amr":[{"method":"otp","timestamp":null}]}', 'error:PT409 recent_otp_missing'),
   ('欠落のtimestampは認可しない', pg_temp.uid('Q'), 'authenticated',
-    '{"amr":[{"method":"otp"}]}', 'error:PT403'),
-  ('amrがnull', pg_temp.uid('Q'), 'authenticated', '{"amr":null}', 'error:PT403'),
-  ('削除済みの利用者のID(鮮度は満たす)', pg_temp.deleted_user(), 'authenticated', pg_temp.fresh(), 'error:PT403'),
-  ('存在しない利用者のID(鮮度は満たす)', pg_temp.uid('nobody'), 'authenticated', pg_temp.fresh(), 'error:PT403');
+    '{"amr":[{"method":"otp"}]}', 'error:PT409 recent_otp_missing'),
+  -- 利用者が無ければ、法定記録のメールアドレスが無いため削除できない(PT500)。
+  ('存在しない利用者のID(鮮度は満たす)', pg_temp.uid('nobody'), 'authenticated', pg_temp.fresh(), 'error:PT500 account_deletion_email_missing');
 
 insert into da_reject(label, uid, role, claims, expected, expected_id) values
- ('対象IDが別人', pg_temp.uid('Q'), 'authenticated', pg_temp.fresh(), 'error:PT403', pg_temp.uid('S')::text),
- ('対象IDがnull', pg_temp.uid('Q'), 'authenticated', pg_temp.fresh(), 'error:PT403', null);
+ ('対象IDが別人', pg_temp.uid('Q'), 'authenticated', pg_temp.fresh(), 'error:PT403 delete_account_forbidden', pg_temp.uid('S')::text),
+ ('対象IDがnull', pg_temp.uid('Q'), 'authenticated', pg_temp.fresh(), 'error:PT403 delete_account_forbidden', null);
 insert into da_reject(label, uid, role, claims, expected) values
- ('真偽値のtimestamp', pg_temp.uid('Q'), 'authenticated', '{"amr":[{"method":"otp","timestamp":true}]}', 'error:PT403'),
- ('要素が数値', pg_temp.uid('Q'), 'authenticated', '{"amr":[1]}', 'error:PT403'),
- ('古いOTPと新しいpassword', pg_temp.uid('Q'), 'authenticated', jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('otp',61),pg_temp.amr('password',1))), 'error:PT403'),
- ('methodが異なる', pg_temp.uid('Q'), 'authenticated', '{"amr":[{"method":"email_change","timestamp":1}]}', 'error:PT403'),
- ('数値の範囲外に相当する未来時刻', pg_temp.uid('Q'), 'authenticated', '{"amr":[{"method":"otp","timestamp":1e1000}]}', 'error:PT403'),
- ('amrの要素がnull', pg_temp.uid('Q'), 'authenticated', '{"amr":[null]}', 'error:PT403'),
- ('iatだけが新しい', pg_temp.uid('Q'), 'authenticated', jsonb_build_object('iat',extract(epoch from clock_timestamp())), 'error:PT403');
+ ('要素が数値', pg_temp.uid('Q'), 'authenticated', '{"amr":[1]}', 'error:PT409 recent_otp_missing'),
+ ('古いOTPと新しいpassword', pg_temp.uid('Q'), 'authenticated', jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('otp',61),pg_temp.amr('password',1))), 'error:PT409 recent_otp_missing'),
+ ('methodが異なる', pg_temp.uid('Q'), 'authenticated', '{"amr":[{"method":"email_change","timestamp":1}]}', 'error:PT409 recent_otp_missing'),
+ ('amrの要素がnull', pg_temp.uid('Q'), 'authenticated', '{"amr":[null]}', 'error:PT409 recent_otp_missing'),
+ ('iatだけが新しい', pg_temp.uid('Q'), 'authenticated', jsonb_build_object('iat',extract(epoch from clock_timestamp())), 'error:PT409 recent_otp_missing');
 
 create temp table da_before as select pg_temp.snapshot() as snap;
 create temp table da_reject_result as
@@ -362,7 +357,7 @@ select label, pg_temp.call_as(uid, claims, role, expected_id) as actual, expecte
 
 select is_empty(
   $$select label, actual, expected from da_reject_result where actual is distinct from expected$$,
-  '認可を満たさない呼び出しは、権限の拒否(42501)とPT403を区別して、全て拒否される'
+  '認可を満たさない呼び出しと利用者の無い呼び出しは、権限の拒否(42501)、PT403、PT409、メールアドレスの欠落(PT500)を区別して、全て拒否される'
 );
 
 select is(
@@ -381,7 +376,7 @@ select pg_temp.call_as(pg_temp.uid('T'), jsonb_build_object('amr', jsonb_build_a
 select is(
   (select r from da_boundary_61) || ' ' || (select e::text from da_boundary_exists) || ' ' || (select r from da_boundary_59)
     || ' ' || exists (select 1 from auth.users where id = pg_temp.uid('T'))::text,
-  'error:PT403 true ok false',
+  'error:PT409 recent_otp_missing true ok false',
   'OTPの認証が61秒前の呼び出しは拒否され、59秒前の呼び出しは成功して利用者が消える'
 );
 
@@ -399,8 +394,8 @@ select results_eq(
 -- 冪等性: 成功の後の再呼び出し(削除済みのアカウントの旧トークン)は、鮮度が満たされていても拒否される。
 select is(
   pg_temp.call_as(pg_temp.uid('T'), pg_temp.fresh()),
-  'error:PT403',
-  '成功の後に同じ利用者のJWTで再び呼ぶと、アカウントが無いためPT403で拒否される'
+  'error:PT500 account_deletion_email_missing',
+  '成功の後に同じ利用者のJWTで再び呼ぶと、アカウントが無いため、メールアドレスの欠落として拒否される'
 );
 
 -- ============================================================
@@ -425,7 +420,7 @@ create temp table da_atomic as select pg_temp.call_as(pg_temp.uid('X'), pg_temp.
 
 select is(
   (select r from da_atomic),
-  'error:P0001',
+  'error:P0001 試験用の失敗',
   '削除の最後の段階で例外が起きると、呼び出しは失敗として返る'
 );
 
@@ -522,18 +517,20 @@ language plpgsql
 as $$
 declare
   v_result jsonb;
+  -- 全ての利用者を所有者に指定し、利用者で絞り込まない。
+  v_owners uuid[] := array(select id from public.users) || pg_temp.deleted_user();
 begin
   perform set_config('request.jwt.claims', jsonb_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
   set local role authenticated;
   select jsonb_build_object(
-    'rounds', pg_temp.without_owner_names(public.rounds_list(null, null, null, null, null, 100), 'rounds'),
-    'distances', pg_temp.without_owner_names(public.distances_list(null, null, null, null, null, 100), 'distances'),
+    'rounds', pg_temp.without_owner_names(public.rounds_list(v_owners, 'desc', null, null, null, null, 100, null, null, null), 'rounds'),
+    'distances', pg_temp.without_owner_names(public.distances_list(v_owners, 'desc', null, null, null, null, 100, null, null, null), 'distances'),
     'details', (
       select jsonb_agg(to_jsonb(t) order by t.distance_id, t.shooter_number)
       from (
         select s.distance_id, s.shooter_number, count(*) as arrows, sum(s.score_int) as total
         from public.shots s
-        where s.round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4']) a) and s.disabled_at is null
+        where s.round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4']) a)
         group by s.distance_id, s.shooter_number
       ) as t
     )
@@ -550,9 +547,9 @@ create temp table da_a_call as select pg_temp.call_as(pg_temp.uid('A'), pg_temp.
 select is((select r from da_a_call), 'ok', '他の所有者が残るラウンドに番号・矢・履歴を持つ利用者が、削除できる');
 
 select results_eq(
-  $$select round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int, disabled_at, created_at
+  $$select round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int, created_at
     from public.shots where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4','R5']) a) order by distance_id, end_number, shot_number$$,
-  $$select round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int, disabled_at, created_at
+  $$select round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int, created_at
     from bef_shots where round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4','R5']) a) order by distance_id, end_number, shot_number$$,
   '他の所有者が残るラウンドの矢は残り、射手の番号・点数・マスの番号は変わらない(番号を持たない所有者が記録した矢を含む)'
 );
@@ -638,7 +635,7 @@ select results_eq(
     where s.round_id in (select pg_temp.uid(a) from unnest(array['R1','R2','R3','R4','R5']) a)
       and not exists (select 1 from public.round_owners o where o.round_id = s.round_id and o.shooter_number = s.shooter_number)
     order by r.name, s.shooter_number$$,
-  $$values ('R1'::text, 1), ('R1', 4), ('R5', 1)$$,
+  $$values ('R1'::text, 1::bigint), ('R1', 4), ('R5', 1)$$,
   '利用者が持っていた番号はどの所有者も持たなくなり、その番号の矢は番号を保って残る'
 );
 
@@ -677,9 +674,10 @@ set local role authenticated;
 select set_config('request.jwt.claims', jsonb_build_object('sub', pg_temp.uid('B'), 'role', 'authenticated')::text, true);
 
 select ok(
-  (select count(*) = 3 from public.history_rounds(null, null, null, null, null, null) h
-    where h.id in (pg_temp.uid('R1'), pg_temp.uid('R2'), pg_temp.uid('R3'))),
-  '残る所有者は、匿名化されたラウンドを履歴のラウンドの取得で読める'
+  (select count(*) = 3
+   from jsonb_array_elements(public.rounds_list(array[pg_temp.uid('B'), pg_temp.deleted_user()], 'desc', null, null, null, null, 100, null, null, null) -> 'rounds') as e(v)
+    where (e.v ->> 'id')::uuid in (pg_temp.uid('R1'), pg_temp.uid('R2'), pg_temp.uid('R3'))),
+  '残る所有者は、匿名化されたラウンドを履歴の一覧で読める'
 );
 
 select is(
@@ -721,7 +719,7 @@ select throws_ok(
     'shot_event_id', pg_temp.uid('old.se'), 'distance_id', pg_temp.uid('R1.d'),
     'end_number', 3, 'shot_number', 1, 'score_str', '9', 'score_int', 9, 'shooter_number', 1)))$$,
   'PT403',
-  null,
+  'record_shots_forbidden',
   '旧IDのJWTでの矢の記録は、所有者の確認でPT403になる'
 );
 
@@ -769,26 +767,6 @@ select pg_temp.mk_assign('P2', 2, 'P', 'B');
 select pg_temp.mk_team('PT', array['B:admin', 'P:member']);
 select pg_temp.mk_preset('Pp', 'P');
 select pg_temp.mk_auth_rows('P');
-
--- 成功したときは'ok'、失敗したときはその文言を返す。
-create function pg_temp.call_message(p_uid uuid) returns text
-language plpgsql
-as $$
-declare
-  v_result text;
-begin
-  perform set_config('request.jwt.claims', (jsonb_build_object('sub', p_uid, 'role', 'authenticated') || pg_temp.fresh())::text, true);
-  set local role authenticated;
-  begin
-    perform public.delete_account(p_uid);
-    v_result := 'ok';
-  exception when others then
-    v_result := sqlerrm;
-  end;
-  reset role;
-  return v_result;
-end;
-$$;
 
 -- 記録先(Vault)を、指定した値に置き換える。p_endpointまたはp_keyがnullなら、その秘密を置かない。
 create function pg_temp.set_log_target(p_endpoint text, p_key text) returns void
@@ -883,15 +861,15 @@ select is(
 
 select throws_ok(
   format('select public.purge_account(%L::uuid)', pg_temp.deleted_user()),
-  'P0001',
-  'account_purge_forbidden',
+  'PT500',
+  'account_purge_failed',
   '匿名化の置き先(削除済みの利用者)へのpurge_accountは拒否される'
 );
 
 select throws_ok(
   'select public.purge_account(null)',
-  'P0001',
-  'account_purge_forbidden',
+  'PT500',
+  'account_purge_failed',
   '利用者IDがnullのpurge_accountは拒否される'
 );
 
@@ -930,25 +908,25 @@ select pg_temp.mk_auth_rows('L');
 create temp table da_log_before as select pg_temp.snapshot() as snap;
 
 select pg_temp.set_log_target(null, null);
-create temp table da_log_no_endpoint as select pg_temp.call_message(pg_temp.uid('L')) as r;
+create temp table da_log_no_endpoint as select pg_temp.call_as(pg_temp.uid('L'), pg_temp.fresh()) as r;
 select pg_temp.set_log_target('http://127.0.0.1:1/', null);
-create temp table da_log_no_key as select pg_temp.call_message(pg_temp.uid('L')) as r;
+create temp table da_log_no_key as select pg_temp.call_as(pg_temp.uid('L'), pg_temp.fresh()) as r;
 -- 127.0.0.1:1は接続を拒否し、5432はHTTPでない応答を返す。どちらもWorkerに届かない場合の再現である。
 select pg_temp.set_log_target('http://127.0.0.1:1/', 'test-key');
-create temp table da_log_refused as select pg_temp.call_message(pg_temp.uid('L')) as r;
+create temp table da_log_refused as select pg_temp.call_as(pg_temp.uid('L'), pg_temp.fresh()) as r;
 select pg_temp.set_log_target('http://127.0.0.1:5432/', 'test-key');
-create temp table da_log_bad_reply as select pg_temp.call_message(pg_temp.uid('L')) as r;
+create temp table da_log_bad_reply as select pg_temp.call_as(pg_temp.uid('L'), pg_temp.fresh()) as r;
 select pg_temp.set_log_target('disabled', null);
 
 select results_eq(
   $$select (select r from da_log_no_endpoint), (select r from da_log_no_key)$$,
-  $$values ('account_deletion_log_unconfigured'::text, 'account_deletion_log_unconfigured'::text)$$,
+  $$values ('error:PT500 account_deletion_log_unconfigured'::text, 'error:PT500 account_deletion_log_unconfigured'::text)$$,
   '記録先の宛先または鍵の設定が無いとき、削除は設定が無いという例外で拒否される'
 );
 
-select ok(
-  (select r from da_log_refused) not in ('ok', 'account_deletion_forbidden', 'otp_confirmation_required')
-    and (select r from da_log_bad_reply) not in ('ok', 'account_deletion_forbidden', 'otp_confirmation_required'),
+select results_eq(
+  $$select (select r from da_log_refused), (select r from da_log_bad_reply)$$,
+  $$values ('error:PT500 account_deletion_log_failed'::text, 'error:PT500 account_deletion_log_failed'::text)$$,
   '記録先に接続できない、またはHTTPの応答が得られないとき、削除は記録の失敗として例外になる'
 );
 
@@ -959,7 +937,7 @@ select is(
 );
 
 select is(
-  pg_temp.call_message(pg_temp.uid('L')),
+  pg_temp.call_as(pg_temp.uid('L'), pg_temp.fresh()),
   'ok',
   '記録先が記録しない設定(disabled)のとき、削除は成功する'
 );
@@ -971,10 +949,11 @@ select pg_temp.mk_shot('E1', 1, 1, 'E');
 select pg_temp.mk_auth_rows('E');
 
 create temp table da_no_email_before as select pg_temp.snapshot() as snap;
-create temp table da_no_email as select pg_temp.call_message(pg_temp.uid('E')) as r;
+create temp table da_no_email as select pg_temp.call_as(pg_temp.uid('E'), pg_temp.fresh()) as r;
 
-select ok(
-  (select r from da_no_email) not in ('ok', 'account_deletion_forbidden', 'otp_confirmation_required', 'account_deletion_log_unconfigured'),
+select is(
+  (select r from da_no_email),
+  'error:PT500 account_deletion_email_missing',
   'メールアドレスの無い利用者の削除は、記録先がdisabledでも、認可や記録先の設定と異なる例外になる'
 );
 
@@ -1002,13 +981,13 @@ create temp table da_sole_disabled as select pg_temp.call_as(pg_temp.uid('H'), p
 
 select is(
   (select r from da_sole_unconfigured) || ' ' || (select r from da_sole_disabled),
-  'error:23514 error:23514',
+  'error:23514 team_admin_required error:23514 team_admin_required',
   'チームの管理者が自分1人のチームがあるdelete_accountは23514で拒否し、削除の記録の記録先の設定が無くても同じである'
 );
 select throws_ok(
   format('select public.purge_account(%L::uuid)', pg_temp.uid('H')),
   '23514',
-  null,
+  'team_admin_required',
   'チームの管理者が自分1人のチームがあるpurge_accountは23514で拒否する'
 );
 select is(

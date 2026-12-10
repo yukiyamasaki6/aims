@@ -1,11 +1,12 @@
-// biome-ignore-all lint/style/useNamingConvention: 生成した型(types/supabase.ts)のスキーマの形(Functions、Tables、Row)と同じ名前で宣言するため。
 import type {
   DatabaseGateway,
   DbResponse,
 } from "@/lib/supabase/contract/database";
+import { failureOfResponses } from "@/shared/fetching/db-response-outcome";
+import type { QueryOutcome } from "@/shared/fetching/fetch-result";
 import type { Database } from "@/types/supabase";
 import type { TeamGateway } from "../application/team-commands";
-import type { ServerTeam, TeamResult, TeamSummary } from "../domain/team";
+import type { ServerTeam, TeamSummary, TeamWrite } from "../domain/team";
 
 type Full = Database["public"];
 
@@ -28,35 +29,63 @@ export type TeamsDbSchema = {
   };
 };
 
-// チームの管理者の検査の拒否(check_violation)。
-const SOLE_ADMIN_CODE = "23514";
+// 拒否の種類は、コードと文言(`raise exception`の本文)の組で見分ける(docs/security.mdの「DBの拒否」)。
+type Refusal = { code: string; raised: string };
 
-// 加入で、招待コードに一致するチームが無い拒否(PT403)。名前を決めていない利用者は加入の画面に着かないため、PT403は一致なしとして扱う。
-const NO_MATCH_CODE = "PT403";
+// 管理者が1人以上いることの検査の拒否。
+const SOLE_ADMIN: Refusal = { code: "23514", raised: "team_admin_required" };
 
-const FAILED = { status: "failed" } as const;
+// 加入で、招待コードに一致するチームが無い拒否。
+const NO_MATCH: Refusal = {
+  code: "PT409",
+  raised: "team_invite_code_unmatched",
+};
 
-// 要求の応答を結果に写す。例外も失敗にする。`read`は成功の応答の内容を読む。
-async function resultOf<T>(
-  request: () => Promise<DbResponse>,
+function isRefusal(response: DbResponse, refusal: Refusal | undefined) {
+  return (
+    refusal !== undefined &&
+    response.error?.code === refusal.code &&
+    response.error.message === refusal.raised
+  );
+}
+
+// 問い合わせの応答を結果に写す。`read`は成功の応答の内容を読む。
+async function readOf<T>(
+  request: Promise<DbResponse>,
   read: (data: unknown) => T,
-  noMatchCode?: string,
-): Promise<TeamResult<T>> {
-  try {
-    const { data, error } = await request();
-    if (!error) return { status: "ok", data: read(data) };
-    if (error.code === SOLE_ADMIN_CODE) return { status: "sole-admin" };
-    return noMatchCode !== undefined && error.code === noMatchCode
-      ? { status: "no-match" }
-      : FAILED;
-  } catch {
-    return FAILED;
+): Promise<QueryOutcome<T>> {
+  const response = await request;
+  return (
+    failureOfResponses([response]) ?? {
+      status: "ok",
+      data: read(response.data),
+    }
+  );
+}
+
+// 書き込みの応答を結果に写す。管理者が自分1人の拒否と、`noMatch`の拒否は、届いた結果として返す。
+async function writeOf<T>(
+  request: Promise<DbResponse>,
+  read: (data: unknown) => T,
+  noMatch?: Refusal,
+): Promise<QueryOutcome<TeamWrite<T>>> {
+  const response = await request;
+  if (isRefusal(response, SOLE_ADMIN)) {
+    return { status: "ok", data: { status: "sole-admin" } };
   }
+  if (isRefusal(response, noMatch)) {
+    return { status: "ok", data: { status: "no-match" } };
+  }
+  return (
+    failureOfResponses([response]) ?? {
+      status: "ok",
+      data: { status: "ok", data: read(response.data) },
+    }
+  );
 }
 
 // 内容を返さない書き込みの結果。
-const doneOf = (request: () => Promise<DbResponse>) =>
-  resultOf(request, () => null);
+const doneOf = (request: Promise<DbResponse>) => writeOf(request, () => null);
 
 const idOf = (data: unknown) => data as string;
 
@@ -66,76 +95,65 @@ export function createSupabaseTeamGateway(
 ): TeamGateway {
   return {
     userName: (userId) =>
-      resultOf(
-        () =>
-          database.select({
-            table: "users",
-            columns: "name",
-            filters: [{ op: "eq", column: "id", value: userId }],
-            single: "maybe",
-          }),
+      readOf(
+        database.select({
+          table: "users",
+          columns: "name",
+          filters: [{ op: "eq", column: "id", value: userId }],
+          single: "maybe",
+        }),
         (data) => (data as { name: string | null } | null)?.name ?? null,
       ),
     teams: () =>
-      resultOf(
-        () => database.select({ table: "teams", columns: "id, name" }),
+      readOf(
+        database.select({ table: "teams", columns: "id, name" }),
         (data) => data as TeamSummary[],
       ),
     // team_invitesはチームごとに0か1行で、管理者でなければRLSによりnullになる。
     team: (teamId) =>
-      resultOf(
-        () =>
-          database.select({
-            table: "teams",
-            columns:
-              "id, name, team_invites(code), team_members(user_id, role, users(name))",
-            filters: [{ op: "eq", column: "id", value: teamId }],
-            single: "maybe",
-          }),
+      readOf(
+        database.select({
+          table: "teams",
+          columns:
+            "id, name, team_invites(code), team_members(user_id, role, users(name))",
+          filters: [{ op: "eq", column: "id", value: teamId }],
+          single: "maybe",
+        }),
         (data) => data as ServerTeam | null,
       ),
     updateUserName: (userId, name) =>
-      doneOf(() =>
+      doneOf(
         database.update({
           table: "users",
           values: { name },
           filters: [{ op: "eq", column: "id", value: userId }],
         }),
       ),
-    createTeam: (teamId, name) =>
-      resultOf(
-        () => database.rpc("create_team", { p_id: teamId, p_name: name }),
-        idOf,
-      ),
+    createTeam: (name) =>
+      writeOf(database.rpc("create_team", { p_name: name }), idOf),
     joinTeam: (inviteCode) =>
-      resultOf(
-        () => database.rpc("join_team", { p_invite_code: inviteCode }),
+      writeOf(
+        database.rpc("join_team", { p_invite_code: inviteCode }),
         idOf,
-        NO_MATCH_CODE,
+        NO_MATCH,
       ),
     renameTeam: (teamId, name) =>
-      doneOf(() =>
-        database.rpc("rename_team", { p_team_id: teamId, p_name: name }),
-      ),
+      doneOf(database.rpc("rename_team", { p_team_id: teamId, p_name: name })),
     deleteTeam: (teamId) =>
-      doneOf(() => database.rpc("delete_team", { p_team_id: teamId })),
+      doneOf(database.rpc("delete_team", { p_team_id: teamId })),
     issueInviteCode: (teamId) =>
-      doneOf(() =>
-        database.rpc("issue_team_invite_code", { p_team_id: teamId }),
-      ),
+      doneOf(database.rpc("issue_team_invite_code", { p_team_id: teamId })),
     deleteInviteCode: (teamId) =>
-      doneOf(() =>
-        database.rpc("delete_team_invite_code", { p_team_id: teamId }),
-      ),
+      doneOf(database.rpc("delete_team_invite_code", { p_team_id: teamId })),
     removeMember: (teamId, userId) =>
-      doneOf(() =>
+      doneOf(
         database.rpc("remove_team_member", {
           p_team_id: teamId,
           p_user_id: userId,
         }),
       ),
     setMemberRole: (teamId, userId, role) =>
-      doneOf(() =>
+      doneOf(
         database.rpc("set_team_member_role", {
           p_team_id: teamId,
           p_user_id: userId,

@@ -6,10 +6,6 @@ import ts from "typescript";
 
 const ATTRIBUTE_NAMES = new Set([
   "aria-label",
-  "aria-description",
-  "aria-placeholder",
-  "aria-roledescription",
-  "aria-valuetext",
   "placeholder",
   "title",
   "alt",
@@ -96,20 +92,10 @@ function nameOf(name) {
 }
 
 function isExemptCall(node) {
-  // import・exportの指定子は、モジュールの指定で、利用者に届かない。
-  if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return true;
   // 例外の生成(`new Error(...)`、`new XxxError(...)`)の引数だけを除く。`setError("...")`などの呼び出しは除かない。
   if (ts.isNewExpression(node)) {
     return (
       ts.isIdentifier(node.expression) && node.expression.text.endsWith("Error")
-    );
-  }
-  if (ts.isCallExpression(node)) {
-    const callee = node.expression;
-    return (
-      ts.isPropertyAccessExpression(callee) &&
-      ts.isIdentifier(callee.expression) &&
-      callee.expression.text === "console"
     );
   }
   return false;
@@ -185,60 +171,14 @@ function isCheckedFile(relativePath) {
   return SOURCE_FILE.test(relativePath) && !EXCLUDED_FILE.test(relativePath);
 }
 
-function isFileException(exception) {
-  return exception.text === undefined;
-}
-
-// 例外を適用し、残った違反と、どの直書きにも当たらない例外の行を返す。
-function applyExceptions(violationsByFile, exceptions) {
-  const used = new Set();
-  const remaining = [];
-  for (const [file, violations] of Object.entries(violationsByFile)) {
-    for (const violation of violations) {
-      const matched = exceptions.filter(
-        (exception) =>
-          exception.path === file &&
-          (isFileException(exception) || exception.text === violation.text),
-      );
-      for (const exception of matched) used.add(exception);
-      if (matched.length === 0) remaining.push({ file, ...violation });
+function checkSources(sources) {
+  const problems = [];
+  for (const [file, text] of Object.entries(sources)) {
+    for (const { line, text: hit, rule } of findViolations(file, text)) {
+      problems.push(`${file}:${line}  ${rule}  "${hit}"`);
     }
   }
-  const unused = exceptions.filter((exception) => !used.has(exception));
-  return { remaining, unused };
-}
-
-function formatProblems({ remaining, unused }) {
-  return [
-    ...remaining.map(
-      ({ file, line, text, rule }) => `${file}:${line}  ${rule}  "${text}"`,
-    ),
-    ...unused.map(
-      (exception) =>
-        `${exception.path}: どの直書きにも当たらない例外の行です(${exception.reason})${
-          exception.text === undefined ? "" : ` "${exception.text}"`
-        }`,
-    ),
-  ];
-}
-
-function hasReason(exception) {
-  return typeof exception.reason === "string" && exception.reason.trim() !== "";
-}
-
-function checkSources(sources, exceptions) {
-  const violationsByFile = {};
-  for (const [file, text] of Object.entries(sources)) {
-    if (!isCheckedFile(file)) continue;
-    violationsByFile[file] = findViolations(file, text);
-  }
-  const withoutReason = exceptions
-    .filter((exception) => !hasReason(exception))
-    .map((exception) => `${exception.path}: 例外の行に理由がありません`);
-  return [
-    ...withoutReason,
-    ...formatProblems(applyExceptions(violationsByFile, exceptions)),
-  ];
+  return problems;
 }
 
 function readSources(srcDir) {
@@ -251,17 +191,9 @@ function readSources(srcDir) {
   return sources;
 }
 
-function run(options) {
-  const exceptions = JSON.parse(fs.readFileSync(options.exceptions, "utf8"));
-  return checkSources(readSources(options.src), exceptions);
-}
-
 function main() {
   const webDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const problems = run({
-    src: path.join(webDir, "src"),
-    exceptions: path.join(webDir, "scripts", "hardcoded-text-exceptions.json"),
-  });
+  const problems = checkSources(readSources(path.join(webDir, "src")));
   for (const problem of problems) console.error(problem);
   if (problems.length > 0) {
     console.error(`文言の検査に失敗しました(${problems.length}件)。`);

@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { SETTINGS_ACCOUNT_HASH } from "@/routes";
 import {
+  isSettingsItemView,
   type SettingsView,
   settingsDepthOf,
   settingsHashOf,
@@ -10,68 +11,43 @@ import {
   settingsLocationOf,
 } from "../domain/settings-location";
 
-// 設定パネルが閉じたときの、キーボードのフォーカスの戻し先の種類。
-// opener: 開き口(「設定」項目かメニューボタン)。content: 背景の画面の先頭(本文領域)。
-type SettingsCloseFocus = "opener" | "content";
-
 // 設定パネルの経路の操作。
 // view: 開いている表示。閉じているときはnull。
-// open: 分類「アカウント」で開く。move: パネルの中で移る。どちらも今と同じ表示へは積まない。
-// close: 起点まで履歴を戻して閉じる。closeFocus: 直近に閉じたときの戻し先の種類。
+// open: 分類「アカウント」で開く(履歴を1つ積む)。move: パネルの中で移る。項目の画面へは履歴を1つ積み、分類へは今の項目を置き換える。
+// back: 項目の画面から分類「アカウント」へ戻る(履歴を1つ戻る)。close: 起点まで履歴を戻して閉じる。どの操作も、今と同じ表示へは移らない。
+// 項目の処理中も、どの操作も受け付ける。表示が変わると項目の画面は外れ、実行中の処理の結果は画面に示さない(処理は止めない)。
 export type SettingsRoute = {
   view: SettingsView | null;
-  closeFocus: SettingsCloseFocus;
   open(): void;
   move(view: SettingsView): void;
+  back(): void;
   close(): void;
 };
 
-type Snapshot = { hash: string; closeFocus: SettingsCloseFocus };
-
 // 事前描画と水和では閉じている(枠は静的なため、開くのは水和の後)。
-const SERVER_SNAPSHOT: Snapshot = { hash: "", closeFocus: "opener" };
-
-// 文書の読み込みごとに作る識別子。再読み込みの後に、前の文書が積んだ項目の段数で戻りすぎないために、積んだ項目に記す。
-let documentId: string | null = null;
-
-function currentDocumentId(): string {
-  documentId ??= `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-  return documentId;
-}
+const SERVER_HASH = "";
 
 function urlWithHash(hash: string): string {
   return window.location.pathname + window.location.search + hash;
 }
 
-// 今のハッシュと閉じたときの戻し先の種類の値と、その購読。購読の間、popstateとhashchangeをonTraverseへ渡す。
+// 今のハッシュの購読。購読の間、popstateとhashchangeをonTraverseへ渡す。購読者は、このフックの1つだけである。
+// 1回の移動でpopstateとhashchangeの両方が届くが、ハッシュが同じ値なら描き直さない。
 function createHashStore(onTraverse: () => void) {
-  const listeners = new Set<() => void>();
-  let snapshot: Snapshot = SERVER_SNAPSHOT;
+  let listener: (() => void) | undefined;
   return {
-    current: () => snapshot,
     // 自分の書き込みと、ブラウザの移動を購読者へ知らせる。
-    notify(closeFocus: SettingsCloseFocus) {
-      snapshot = { hash: window.location.hash, closeFocus };
-      for (const listener of listeners) listener();
-    },
-    subscribe(listener: () => void) {
-      if (listeners.size === 0) {
-        window.addEventListener("popstate", onTraverse);
-        window.addEventListener("hashchange", onTraverse);
-      }
-      listeners.add(listener);
+    notify: () => listener?.(),
+    subscribe(next: () => void) {
+      listener = next;
+      window.addEventListener("popstate", onTraverse);
+      window.addEventListener("hashchange", onTraverse);
       return () => {
-        listeners.delete(listener);
-        if (listeners.size > 0) return;
         window.removeEventListener("popstate", onTraverse);
         window.removeEventListener("hashchange", onTraverse);
       };
     },
-    getSnapshot(): Snapshot {
-      if (snapshot.hash !== window.location.hash)
-        snapshot = { hash: window.location.hash, closeFocus: "opener" };
-      return snapshot;
-    },
+    getSnapshot: () => window.location.hash,
   };
 }
 
@@ -82,14 +58,13 @@ function createSettingsHistory() {
   // 閉じるための戻り(history.go)が、起点に着くのを待っている間は真。
   let closing = false;
 
-  // 起点でハッシュを外して閉じる。フォーカスは背景の画面の先頭へ戻す。
+  // 起点でハッシュを外して閉じる。
   function removeHash() {
     window.history.replaceState({}, "", urlWithHash(""));
-    store.notify("content");
+    store.notify();
   }
 
   // ブラウザの戻る・進む、アドレス欄でのハッシュの書き換え、閉じるための戻りの到着。
-  // 1回の移動でpopstateとhashchangeの両方が届くため、ハッシュが変わらない2回目は無視する。
   function onTraverse() {
     if (closing) {
       closing = false;
@@ -98,37 +73,50 @@ function createSettingsHistory() {
         return;
       }
     }
-    if (window.location.hash === store.current().hash) return;
-    store.notify("opener");
+    store.notify();
   }
 
   // 今の段数に1を足した項目を積む。今と同じハッシュへは積まない。
   function push(hash: string) {
     if (closing || window.location.hash === hash) return;
-    const id = currentDocumentId();
-    const depth = settingsDepthOf(window.history.state, id) + 1;
-    const state = settingsHistoryStateOf(depth, id);
+    const depth = settingsDepthOf(window.history.state) + 1;
+    const state = settingsHistoryStateOf(depth);
     window.history.pushState(state, "", urlWithHash(hash));
-    store.notify("opener");
+    store.notify();
+  }
+
+  // 履歴を増やさずに、ハッシュを書き換える。今の項目の段数は保つ。
+  function replace(hash: string) {
+    const depth = settingsDepthOf(window.history.state);
+    const state = depth > 0 ? settingsHistoryStateOf(depth) : {};
+    window.history.replaceState(state, "", urlWithHash(hash));
+    store.notify();
   }
 
   return {
     subscribe: store.subscribe,
     getSnapshot: store.getSnapshot,
+    normalize: replace,
     open: () => push(SETTINGS_ACCOUNT_HASH),
-    move: (view: SettingsView) => push(settingsHashOf(view)),
-    // 履歴を増やさずに、ハッシュを書き換える。今の項目の段数は保つ。
-    normalize(hash: string) {
-      const id = currentDocumentId();
-      const depth = settingsDepthOf(window.history.state, id);
-      const state = depth > 0 ? settingsHistoryStateOf(depth, id) : {};
-      window.history.replaceState(state, "", urlWithHash(hash));
-      store.notify(store.current().closeFocus);
+    // 項目の画面へ下りるときだけ積み、分類の切り替えは置き換える。
+    move(view: SettingsView) {
+      const hash = settingsHashOf(view);
+      if (isSettingsItemView(view)) return push(hash);
+      if (!closing && window.location.hash !== hash) replace(hash);
+    },
+    // 積んだ項目なら1つ戻って、下りる前の分類へ着く。パネルが積んでいない項目(アドレス欄や読み込みで開いた項目の画面)では、置き換えて分類「アカウント」へ移る。
+    back() {
+      if (closing) return;
+      if (settingsDepthOf(window.history.state) > 0) {
+        window.history.back();
+        return;
+      }
+      replace(SETTINGS_ACCOUNT_HASH);
     },
     // 今の段数だけ戻って起点へ着き、起点のハッシュが設定のハッシュなら外す(着いたときのpopstateで行う)。段数が0なら戻らずに外す。
     close() {
       if (closing) return;
-      const depth = settingsDepthOf(window.history.state, currentDocumentId());
+      const depth = settingsDepthOf(window.history.state);
       if (depth === 0) return removeHash();
       closing = true;
       window.history.go(-depth);
@@ -139,12 +127,12 @@ function createSettingsHistory() {
 // 設定パネルの開閉と表示を、URLのハッシュと履歴から決める。`(main)`のレイアウトが1つ呼ぶ。
 export function useSettingsRoute(): SettingsRoute {
   const [history] = useState(createSettingsHistory);
-  const snapshot = useSyncExternalStore(
+  const hash = useSyncExternalStore(
     history.subscribe,
     history.getSnapshot,
-    () => SERVER_SNAPSHOT,
+    () => SERVER_HASH,
   );
-  const location = settingsLocationOf(snapshot.hash);
+  const location = settingsLocationOf(hash);
 
   // `#settings`と存在しない分類・項目は、分類「アカウント」のハッシュへ書き換える。
   useEffect(() => {
@@ -153,9 +141,9 @@ export function useSettingsRoute(): SettingsRoute {
 
   return {
     view: location.view,
-    closeFocus: snapshot.closeFocus,
     open: history.open,
     move: history.move,
+    back: history.back,
     close: history.close,
   };
 }

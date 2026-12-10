@@ -43,7 +43,6 @@ export function useDistanceDraft({
       setFieldErrors(validation.errors);
       return;
     }
-    setFieldErrors({});
 
     onSaved(validation.distance);
     // 変えた項目が無ければ、操作を積まない。

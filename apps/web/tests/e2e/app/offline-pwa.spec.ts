@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { FRAME_PATHS, shellUrlOf } from "@/routes";
+import { FRAME_PATHS, ROUNDS_PATH } from "@/routes";
 import { expect, test } from "../fixtures";
-import { SHARED_AUTH_STATE_PATH, signUpAndSignIn } from "../helpers/auth";
+import { CASE_USER_STATE_PATH, createUserAndSignIn } from "../helpers/auth";
 import { collectHydrationErrors } from "../helpers/hydration";
 import {
   comeBackOnline,
@@ -13,10 +13,10 @@ import {
 import { homeHeading } from "../helpers/settings";
 
 const authText = translatorFor("auth");
-const offlinePwaText = translatorFor("offlinePwa");
 const navigationText = translatorFor("navigation");
 const roundsText = translatorFor("rounds");
 const teamsText = translatorFor("teams");
+const sharedText = translatorFor("shared");
 
 // 認証に依存しない/を使い、Service Workerが有効になるまで待つ。
 async function openWithServiceWorker(page: Page) {
@@ -43,14 +43,45 @@ async function precachedUrls(page: Page): Promise<string[]> {
   });
 }
 
-// プリキャッシュに入る画面の枠。proxy.tsの対象外の/__shell/*で配られる。
-const SHELL_URLS = FRAME_PATHS.map(shellUrlOf);
+// 今の文書に目印を置く。読み込み直すと消える。
+async function markDocument(page: Page) {
+  await page.evaluate(() => {
+    (window as unknown as { e2eMarker: string }).e2eMarker = "kept";
+  });
+}
+
+async function markOf(page: Page) {
+  return await page.evaluate(
+    () => (window as unknown as { e2eMarker?: string }).e2eMarker,
+  );
+}
+
+// 制御するService Workerが替わるのを、今の文書で待ち始める。
+async function watchControllerChange(page: Page) {
+  await page.evaluate(() => {
+    (window as unknown as { e2eReplaced: Promise<void> }).e2eReplaced =
+      new Promise((resolve) =>
+        navigator.serviceWorker.addEventListener(
+          "controllerchange",
+          () => resolve(),
+          { once: true },
+        ),
+      );
+  });
+}
+
+// watchControllerChangeの後に、制御するService Workerが替わるまで待つ。
+async function controllerChanged(page: Page) {
+  await page.evaluate(
+    () => (window as unknown as { e2eReplaced: Promise<void> }).e2eReplaced,
+  );
+}
 
 test("未認証で紹介画面を開くと画面の枠が保存され、サインインした後にオフラインでホームと履歴を開くと、サインイン画面ではなくそれぞれの枠が表示され、ホームには入力中のラウンドがない旨、履歴には「ネットワークに接続されていません」が表示される", async ({
   page,
   context,
 }) => {
-  // 未認証で紹介画面を開き、Service Workerが静的アセットと/offlineと画面の枠を保存したことを確かめる。
+  // 未認証で紹介画面を開き、Service Workerが静的アセットと画面の枠を保存したことを確かめる。
   const errors = collectHydrationErrors(page);
   await openWithServiceWorker(page);
   const registered = await page.evaluate(async () => {
@@ -60,9 +91,8 @@ test("未認証で紹介画面を開くと画面の枠が保存され、サイ�
   expect(registered).toBe("activated");
   const urls = await precachedUrls(page);
   expect(urls.some((url) => url.includes("/_next/static/"))).toBe(true);
-  expect(urls.some((url) => url.includes("/offline"))).toBe(true);
   expect(urls.some((url) => url.endsWith(".woff2"))).toBe(true);
-  for (const frame of SHELL_URLS) {
+  for (const frame of FRAME_PATHS) {
     expect(
       urls.some((url) => url.includes(`${frame}?__WB_REVISION__=`)),
       `${frame}がプリキャッシュにあること`,
@@ -84,25 +114,21 @@ test("未認証で紹介画面を開くと画面の枠が保存され、サイ�
         bodies[frame] = (await (await cache.match(request))?.text()) ?? "";
     }
     return bodies;
-  }, SHELL_URLS);
-  for (const frame of SHELL_URLS) {
+  }, FRAME_PATHS);
+  for (const frame of FRAME_PATHS) {
     const body = frameBodies[frame];
     expect(body, `${frame}の本文`).toBeTruthy();
     expect(body, `${frame}にサインインのメール入力欄がないこと`).not.toContain(
       `placeholder="${authText("emailPlaceholder")}"`,
     );
-    expect(body, `${frame}にパスワード入力欄がないこと`).not.toContain(
-      'placeholder="パスワード"',
-    );
   }
-  expect(frameBodies["/__shell/rounds"], "ホームの枠の本文").toContain(
+  expect(frameBodies[ROUNDS_PATH], "ホームの枠の本文").toContain(
     roundsText("newRoundLabel"),
   );
 
   // 入力中のラウンドが端末に無い使い捨てのユーザーでサインインし、ホームへ進む。
-  await signUpAndSignIn(page, {
+  await createUserAndSignIn(page, {
     email: `e2e-offline-list-${Date.now()}-${randomUUID().slice(0, 8)}@example.com`,
-    password: "password-e2e-offline-list",
   });
 
   // オフラインでホームを開き、Service Workerが返したホームの枠と入力中のラウンドがない旨が表示され、サインイン画面と取得の失敗の表示が出ないことを確かめる。
@@ -112,8 +138,7 @@ test("未認証で紹介画面を開くと画面の枠が保存され、サイ�
   await expect(page).toHaveURL(/\/rounds$/);
   await expect(homeHeading(page)).toBeVisible();
   await expect(page.getByText(roundsText("homeEmpty"))).toBeVisible();
-  await expect(page.getByText(roundsText("fetchOffline"))).toHaveCount(0);
-  await expect(page.getByPlaceholder("you@example.com")).toHaveCount(0);
+  await expect(page.getByText(sharedText("fetchOffline"))).toHaveCount(0);
   await expect(page.getByPlaceholder(authText("emailPlaceholder"))).toHaveCount(
     0,
   );
@@ -123,33 +148,16 @@ test("未認証で紹介画面を開くと画面の枠が保存され、サイ�
   const historyResponse = await page.goto("/rounds/history");
   expect(historyResponse?.fromServiceWorker()).toBe(true);
   await expect(page).toHaveURL(/\/rounds\/history\?return=1$/);
-  await expect(page.getByText(roundsText("fetchOffline"))).toBeVisible();
+  await expect(page.getByText(sharedText("fetchOffline"))).toBeVisible();
   await expect(page.getByText(roundsText("historyEmpty"))).toHaveCount(0);
-  await expect(page.getByPlaceholder("you@example.com")).toHaveCount(0);
+  await expect(page.getByPlaceholder(authText("emailPlaceholder"))).toHaveCount(
+    0,
+  );
   expect(errors, "ハイドレーションエラーがないこと").toEqual([]);
 });
 
-test("Service Workerが登録済みでオフラインのとき、紹介画面を開くと、オフラインのページが表示される", async ({
-  page,
-  context,
-}) => {
-  // /はプリキャッシュ対象外のため、
-  // ナビゲーションの失敗を認証に依存しない静的な/offlineで受け止める。
-  await openWithServiceWorker(page);
-  await context.setOffline(true);
-
-  await page.goto("/");
-
-  await expect(
-    page.getByRole("heading", { name: offlinePwaText("offlineTitle") }),
-  ).toBeVisible();
-  await expect(
-    page.getByText(offlinePwaText("offlineDescription")),
-  ).toBeVisible();
-});
-
 test.describe("認証済みで開く", () => {
-  test.use({ storageState: SHARED_AUTH_STATE_PATH });
+  test.use({ storageState: CASE_USER_STATE_PATH });
 
   test("プリセットを端末に保存していないとき、オフラインでラウンドの作成を開くと、枠と「ネットワークに接続されていません」が表示され、オンラインに戻るとプリセット一覧が表示される", async ({
     page,
@@ -162,16 +170,16 @@ test.describe("認証済みで開く", () => {
     const response = await page.goto("/rounds/new");
     expect(response?.fromServiceWorker()).toBe(true);
     await expect(page.getByTestId("round-start-button")).toBeVisible();
-    await expect(page.getByText(roundsText("fetchOffline"))).toBeVisible();
+    await expect(page.getByText(sharedText("fetchOffline"))).toBeVisible();
     expect(errors, "ハイドレーションエラーがないこと").toEqual([]);
 
     // オンラインに戻り、プリセット一覧が表示されることを確かめる。
     await comeBackOnline(context, page);
     await expect(page.getByTestId("round-preset-button").first()).toBeVisible();
-    await expect(page.getByText(roundsText("fetchOffline"))).toHaveCount(0);
+    await expect(page.getByText(sharedText("fetchOffline"))).toHaveCount(0);
   });
 
-  test("オフラインでチームの一覧を開くと、枠とレフトパネルと「ネットワークに接続されていません」と再試行が表示され、サインイン画面にならず、レフトパネルからラウンドの開始画面へ移れる", async ({
+  test("オフラインでチームの一覧を開くと、枠とレフトパネルと「ネットワークに接続されていません」と再試行が表示され、サインイン画面にならず、レフトパネルでラウンドの開始画面へ移って戻れ、オンラインに戻ると再試行を押さずにチームの一覧が表示される", async ({
     page,
     context,
   }) => {
@@ -185,20 +193,76 @@ test.describe("認証済みで開く", () => {
     await expect(
       page.getByRole("link", { name: navigationText("leftPanelHome") }),
     ).toBeVisible();
-    await expect(page.getByText(teamsText("offline"))).toBeVisible();
+    await expect(page.getByText(sharedText("fetchOffline"))).toBeVisible();
     await expect(
-      page.getByRole("button", { name: teamsText("retry") }),
+      page.getByRole("button", { name: sharedText("fetchRetry") }),
     ).toBeVisible();
     await expect(
       page.getByPlaceholder(authText("emailPlaceholder")),
     ).toHaveCount(0);
     expect(errors, "ハイドレーションエラーがないこと").toEqual([]);
 
-    // レフトパネルから、ラウンドの開始画面へ移れる。
+    // レフトパネルから、文書を読み込み直さずにラウンドの開始画面へ移り、チームの一覧へ戻る。
+    // 文書に目印を置き、移った後も残ることで、読み込み直していないことを確かめる(Next.jsが自分以外の積んだ履歴の扱いを変えたときに検知するため)。
+    await markDocument(page);
     await page
       .getByRole("link", { name: navigationText("leftPanelStartRound") })
       .click();
     await expect(page).toHaveURL(/\/rounds\/new$/);
     await expect(page.getByTestId("round-start-button")).toBeVisible();
+    await page
+      .getByRole("link", { name: navigationText("leftPanelTeams") })
+      .click();
+    await expect(page).toHaveURL(/\/teams$/);
+    await expect(page.getByText(sharedText("fetchOffline"))).toBeVisible();
+    expect(await markOf(page)).toBe("kept");
+
+    // オンラインに戻り、再試行を押さずにチームの一覧が表示されることを確かめる。
+    await comeBackOnline(context, page);
+    await expect(
+      page.getByRole("heading", { name: teamsText("joinedTeamsHeading") }),
+    ).toBeVisible();
+    await expect(page.getByText(sharedText("fetchOffline"))).toHaveCount(0);
+  });
+
+  test("開いている2つのタブは、新しい版が届いた後、どちらのタブでもリンクを押すと文書を読み込み直して移り先を表示する", async ({
+    page,
+    context,
+  }) => {
+    // 2つのタブでホームを開き、Service Workerが制御するまで待つ。
+    // 文書に目印を置き、目印が消えることで文書を読み込み直したことを確かめる(読み込み直さない移動は、上のテストが確かめる)。
+    await openWithServiceWorker(page);
+    const other = await context.newPage();
+    for (const tab of [page, other]) {
+      await tab.goto("/rounds");
+      await expect(homeHeading(tab)).toBeVisible();
+      await markDocument(tab);
+    }
+
+    // 1つ目のタブから別のURLのService Workerを登録して、新しい版が届いた状態にし、両方のタブが新しい版の制御に移るのを待つ。
+    // 配信元のsw.jsはビルドごとに1つのため、スクリプトのURLを変えて更新を起こす(Playwrightの通信の差し替えはService Workerのスクリプトの取得に効かない)。
+    for (const tab of [page, other]) await watchControllerChange(tab);
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.register("/sw.js?e2e=next");
+    });
+    for (const tab of [page, other]) await controllerChanged(tab);
+
+    // 両方のタブでリンクを押し、どちらも文書を読み込み直して移り先が表示されることを確かめる。
+    // 読み込み直したタブは、アプリの登録で元のURLのService Workerを登録し直し、もう1度制御が替わる(テストだけが別のURLを登録したために起きる)。
+    // その切り替えの途中に始めた移動は終わらないことがあるため、両方のタブで先にリンクを押してから確かめる。
+    await Promise.all(
+      [page, other].map((tab) =>
+        tab
+          .getByRole("link", { name: navigationText("leftPanelTeams") })
+          .click(),
+      ),
+    );
+    for (const tab of [page, other]) {
+      await expect(tab).toHaveURL(/\/teams$/);
+      await expect(
+        tab.getByRole("heading", { name: teamsText("joinedTeamsHeading") }),
+      ).toBeVisible();
+      expect(await markOf(tab)).toBeUndefined();
+    }
   });
 });

@@ -1,11 +1,8 @@
 import path from "node:path";
 import type { NextConfig } from "next";
-import createNextIntlPlugin from "next-intl/plugin";
 import {
-  FRAME_PATHS,
   ROUND_FRAME_PATH,
   ROUNDS_PATH,
-  shellUrlOf,
   TEAM_FRAME_PATH,
   TEAMS_PATH,
 } from "./src/routes";
@@ -31,13 +28,6 @@ const nextConfig: NextConfig = {
     : undefined,
   async rewrites() {
     return {
-      // Service Workerのプリキャッシュ用に、proxy.tsのmatcher外の
-      // /__shell/*で実ルートの枠を配る。プリキャッシュの取得が未認証でも
-      // /signinへリダイレクトされず、各画面の枠が保存される。
-      beforeFiles: FRAME_PATHS.map((framePath) => ({
-        source: shellUrlOf(framePath),
-        destination: framePath,
-      })),
       afterFiles: [
         // /rounds/<ID>は全IDで同一の静的な枠なので、プレースホルダーの/rounds/_
         // へ向け、IDごとのHTMLが生成・永続化されないようにする。
@@ -57,7 +47,4 @@ const nextConfig: NextConfig = {
   },
 };
 
-// 要求の設定は、ロケール固定でheaders()・cookies()を読まないため、ページは静的なままである。
-const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
-
-export default withNextIntl(nextConfig);
+export default nextConfig;

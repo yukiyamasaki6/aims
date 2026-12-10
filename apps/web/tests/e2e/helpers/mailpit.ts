@@ -2,8 +2,8 @@ import { expect } from "@playwright/test";
 
 const MAILPIT_URL = process.env.E2E_MAILPIT_URL ?? "http://127.0.0.1:54324";
 type Message = { id: string };
-async function messages(email: string, subject?: string): Promise<Message[]> {
-  const query = `to:${email}${subject ? ` subject:"${subject}"` : ""}`;
+async function messages(email: string): Promise<Message[]> {
+  const query = `to:${email}`;
   const response = await fetch(
     `${MAILPIT_URL}/api/v1/search?query=${encodeURIComponent(query)}`,
   );
@@ -17,14 +17,13 @@ export async function mailIds(email: string): Promise<string[]> {
 }
 export async function getEmailFromMailpit(
   email: string,
-  subject?: string,
   previous: readonly string[] = [],
 ): Promise<{ subject: string; html: string }> {
   let found: Message | undefined;
   await expect
     .poll(
       async () => {
-        found = (await messages(email, subject)).find(
+        found = (await messages(email)).find(
           ({ id }) => !previous.includes(id),
         );
         return Boolean(found);
@@ -40,7 +39,7 @@ export async function getOtpCodeFromMailpit(
   email: string,
   previous: readonly string[] = [],
 ): Promise<string> {
-  const { html } = await getEmailFromMailpit(email, undefined, previous);
+  const { html } = await getEmailFromMailpit(email, previous);
   // 宛先に連続した数字があってもコードと取り違えない。
   const match = /(?:^|>)\s*(\d{6})\s*(?:<|$)/m.exec(html);
   if (!match) throw new Error("OTP code missing from email body");

@@ -4,10 +4,10 @@ import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import type { CSSProperties } from "react";
 
-type SegmentedOption = { value: string; label: string };
+type SegmentedOption<V extends string> = { value: V; label: string };
 
 // 選択肢を並べて常に見せる単一選択。両端が半円の容器の中に、選択肢が等幅で並び、選択中は一回り小さい丸めた背景(指標)で浮かぶ(選択していないものは背景なしの文字)。指標は選択肢とは別の1つで、選択を切り替えると、動きを減らす設定でなければ、前の選択肢から移動する。名前は読み上げ用で画面に出さない。値の状態は使う側が持つ。
-function SegmentedControl({
+function SegmentedControl<V extends string>({
   label,
   options,
   value,
@@ -15,9 +15,9 @@ function SegmentedControl({
   testId,
 }: {
   label: string;
-  options: readonly SegmentedOption[];
-  value: string;
-  onChange: (value: string) => void;
+  options: readonly SegmentedOption<V>[];
+  value: V;
+  onChange: (value: V) => void;
   testId?: string;
 }) {
   const selected = options.findIndex((option) => option.value === value);
@@ -29,18 +29,15 @@ function SegmentedControl({
     <RadioGroup
       aria-label={label}
       value={value}
-      onValueChange={(next) => onChange(next as string)}
+      onValueChange={(next) => onChange(next as V)}
       data-testid={testId}
       className="inline-grid auto-cols-fr grid-flow-col relative rounded-full bg-muted p-0.5"
     >
-      {selected >= 0 && (
-        <span
-          aria-hidden="true"
-          data-testid={testId ? `${testId}-indicator` : undefined}
-          style={indicatorStyle}
-          className="pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc((100%-0.25rem)/var(--segment-count))] translate-x-[calc(var(--segment-index)*100%)] rounded-full bg-background shadow-sm transition-transform duration-200 motion-reduce:transition-none"
-        />
-      )}
+      <span
+        aria-hidden="true"
+        style={indicatorStyle}
+        className="pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc((100%-0.25rem)/var(--segment-count))] translate-x-[calc(var(--segment-index)*100%)] rounded-full bg-background shadow-sm transition-transform duration-200 motion-reduce:transition-none"
+      />
       {options.map((option) => (
         <Radio.Root
           key={option.value}

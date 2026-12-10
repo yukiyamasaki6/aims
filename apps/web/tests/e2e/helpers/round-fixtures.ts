@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { type Page, test } from "@playwright/test";
-import { prepareConfirmedUserSession, signUpAndSignIn } from "./auth";
+import { createUserAndSignIn, prepareConfirmedUserSession } from "./auth";
 import { updateRound } from "./other-device";
 import { createRoundWithClient, signInAsTestUser } from "./rounds";
 
-export type Credentials = { email: string; password: string };
+export type Credentials = { email: string };
 
 // ラウンドの有無で表示が変わるテスト用に、使い捨てのユーザーを作ってサインインする。
 export async function signInFreshUser(
@@ -13,9 +13,8 @@ export async function signInFreshUser(
 ): Promise<Credentials> {
   const credentials = {
     email: `${prefix}-${Date.now()}-${randomUUID().slice(0, 8)}@example.com`,
-    password: `password-${prefix}`,
   };
-  await signUpAndSignIn(page, credentials);
+  await createUserAndSignIn(page, credentials);
   return credentials;
 }
 
@@ -28,7 +27,6 @@ export async function createPreparedUser(
   if (!appUrl) throw new Error("Missing application URL in e2e helper.");
   const credentials = {
     email: `${prefix}-${Date.now()}-${randomUUID().slice(0, 8)}@example.com`,
-    password: `password-${prefix}`,
   };
   await test.step("利用者のセッションを準備する", () =>
     prepareConfirmedUserSession(page.context(), appUrl, credentials));
@@ -79,10 +77,7 @@ export async function createRoundFixture<T>(
   }) => Promise<T>,
 ): Promise<T> {
   return test.step("ラウンドのデータを準備する", async () => {
-    const { supabase } = await signInAsTestUser(
-      credentials.email,
-      credentials.password,
-    );
+    const { supabase } = await signInAsTestUser(credentials.email);
     try {
       return await prepare({
         async addRound(name, roundDate, options = {}) {

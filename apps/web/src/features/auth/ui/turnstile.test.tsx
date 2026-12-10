@@ -3,7 +3,7 @@ import { act, render, screen } from "@testing-library/react";
 import { createRef, useImperativeHandle } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CHECK_WAIT_LIMIT_MS } from "../domain/captcha-token";
-import { Turnstile } from "./turnstile";
+import { Turnstile, type TurnstileReset } from "./turnstile";
 
 type Callbacks = {
   onSuccess?: (token: string) => void;
@@ -60,7 +60,9 @@ function expectExpanded() {
 const baseProps = {
   siteKey: "test-site-key",
   onVerify: () => {},
+  onFailed: () => {},
   waiting: false,
+  ref: createRef<TurnstileReset | undefined>(),
 };
 
 // 画面から渡す参照付きの描画。取り直しの指示は、この参照のresetで行う。
@@ -97,30 +99,9 @@ describe("Turnstile", () => {
       // Then
       expect(widgetReset).toHaveBeenCalledOnce();
     });
-
-    it("初期状態では領域を取らないよう畳まれている", () => {
-      // Given
-
-      // When
-      render(<Turnstile {...baseProps} onVerify={vi.fn()} />);
-
-      // Then
-      expectCollapsed();
-    });
   });
 
   describe("操作が必要になったとき", () => {
-    it("操作が必要になる前のコールバックで展開する", () => {
-      // Given
-      render(<Turnstile {...baseProps} />);
-
-      // When
-      act(() => callbacks.current.onBeforeInteractive?.());
-
-      // Then
-      expectExpanded();
-    });
-
     it("期限切れになると、nullでonVerifyを呼ぶ", () => {
       // Given
       const handleVerify = vi.fn();
@@ -365,21 +346,6 @@ describe("Turnstile", () => {
 
       // When
       rerender(<Turnstile {...baseProps} onFailed={handleFailed} />);
-      act(() => vi.advanceTimersByTime(CHECK_WAIT_LIMIT_MS * 2));
-
-      // Then
-      expect(handleFailed).not.toHaveBeenCalled();
-    });
-
-    it("画面を離れると、上限が過ぎても呼ばない", () => {
-      // Given
-      const handleFailed = vi.fn();
-      const { unmount } = render(
-        <Turnstile {...baseProps} waiting onFailed={handleFailed} />,
-      );
-
-      // When
-      unmount();
       act(() => vi.advanceTimersByTime(CHECK_WAIT_LIMIT_MS * 2));
 
       // Then

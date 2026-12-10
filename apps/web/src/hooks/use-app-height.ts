@@ -1,8 +1,6 @@
 import { useEffect } from "react";
 
 const APP_HEIGHT_VARIABLE = "--app-height";
-// 値の差がこれ未満なら書かない。
-const MIN_CHANGE_PX = 0.5;
 
 // ソフトキーボードで縮まないレイアウトビューポート(interactiveWidget: resizes-visual)に対応する環境の代用の判定。
 // iOS Safariは非対応で、高さを書くとキーボードでの縮み方が変わる恐れがあるため、書かない。
@@ -20,16 +18,11 @@ export function useAppHeight(): void {
   useEffect(() => {
     if (!supportsCompensation()) return;
 
-    const root = document.documentElement.style;
-    let written: number | undefined;
-    const update = () => {
-      const height = window.innerHeight;
-      if (written !== undefined && Math.abs(height - written) < MIN_CHANGE_PX) {
-        return;
-      }
-      written = height;
-      root.setProperty(APP_HEIGHT_VARIABLE, `${height}px`);
-    };
+    const update = () =>
+      document.documentElement.style.setProperty(
+        APP_HEIGHT_VARIABLE,
+        `${window.innerHeight}px`,
+      );
 
     update();
     window.addEventListener("resize", update);

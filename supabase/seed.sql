@@ -31,8 +31,7 @@ insert into auth.users (
   '',
   '',
   ''
-)
-on conflict (id) do nothing;
+);
 
 insert into auth.identities (
   user_id,
@@ -48,12 +47,10 @@ insert into auth.identities (
   'email',
   now(),
   now()
-)
-on conflict (provider_id, provider) do nothing;
+);
 
 -- アカウント削除の記録(recovery/mechanism.md)を、ローカルとCIでは送らない。
 -- 記録先の設定が無いと削除は拒否されるため、'disabled'を置く。
 -- プレビューはseedを適用しないため、supabase/config.tomlの[remotes.preview.db.vault]で置く。
 -- 本番のVaultには記録先(Workerの宛先と鍵)を置く。
-select vault.create_secret('disabled', 'account_deletion_log_endpoint')
-where not exists (select 1 from vault.secrets where name = 'account_deletion_log_endpoint');
+select vault.create_secret('disabled', 'account_deletion_log_endpoint');

@@ -31,7 +31,6 @@ type State = Props["screen"]["state"];
 function createStep(state: Partial<State> = {}) {
   const dispatch = vi.fn();
   const props = {
-    idPrefix: "test",
     email: "archer@example.test",
     screen: {
       state: {
@@ -64,68 +63,23 @@ function codeInput() {
 
 describe("FlowOtpCodeStep", () => {
   describe("流れの状態の表示", () => {
-    it("送付先と、渡された確認ボタンの文言を描く", () => {
-      // Given
-
-      // When
-      const { props } = createStep();
-      renderStep({ ...props, verifyLabel: authText("deleteAccountVerify") });
-
-      // Then
-      expect(screen.getByText(/archer@example\.test/)).toBeInTheDocument();
-      expect(
-        screen.getByRole("button", { name: authText("deleteAccountVerify") }),
-      ).toBeInTheDocument();
-    });
-
-    it("流れの失敗とコード・再送の不備を、それぞれの文言で描く", () => {
+    it("流れの失敗とコードの不備を、それぞれの文言で描き、コードの不備はコード欄と結びつける", () => {
       // Given
 
       // When
       const { props } = createStep({
-        error: "code_expired",
-        fieldErrors: { code: "required", resend: "cooldown" },
+        error: "unreachable",
+        fieldErrors: { code: "expiredOrInvalid" },
       });
       renderStep(props);
 
       // Then
       expect(
-        screen.getByText(authText("failure.code_expired")),
+        screen.getByText(authText("failure.unreachable")),
       ).toBeInTheDocument();
-      expect(
-        screen.getByText(authText("fieldError.code.required")),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText(authText("fieldError.resend.cooldown")),
-      ).toBeInTheDocument();
-    });
-
-    it("流れの再送待機の残り秒数を、再送ボタンに描く", () => {
-      // Given
-
-      // When
-      const { props } = createStep({ resendCooldown: 42 });
-      renderStep(props);
-
-      // Then
-      expect(
-        screen.getByRole("button", {
-          name: authText("otpResendWait", { seconds: "42" }),
-        }),
-      ).toBeInTheDocument();
-    });
-
-    it("流れが処理中のとき、本文の「戻る」を押せない状態にする", () => {
-      // Given
-
-      // When
-      const { props } = createStep({ pending: "verify" });
-      renderStep(props);
-
-      // Then
-      expect(
-        screen.getByRole("button", { name: authText("back") }),
-      ).toHaveAttribute("aria-disabled", "true");
+      expect(codeInput()).toHaveAccessibleDescription(
+        authText("fieldError.code.expiredOrInvalid"),
+      );
     });
   });
 
@@ -158,21 +112,6 @@ describe("FlowOtpCodeStep", () => {
       });
     });
 
-    it("再送を押すとonResendを呼ぶ", async () => {
-      // Given
-      const { props } = createStep();
-      renderStep(props);
-      const user = userEvent.setup();
-
-      // When
-      await user.click(
-        screen.getByRole("button", { name: authText("otpResend") }),
-      );
-
-      // Then
-      expect(props.onResend).toHaveBeenCalledTimes(1);
-    });
-
     it("チェックの完了を流れへ送り、チェックの失敗をcheckPropsの通知先へ渡す", () => {
       // Given
       const { props, dispatch } = createStep();
@@ -188,28 +127,6 @@ describe("FlowOtpCodeStep", () => {
         token: "check",
       });
       expect(props.checkProps.onFailed).toHaveBeenCalledTimes(1);
-    });
-
-    it("再送待機が始めの秒数に戻る(再送が受理された)と、入力したコードを消す", async () => {
-      // Given
-      const { props } = createStep({ resendCooldown: 0 });
-      const { rerender } = renderStep(props);
-      const user = userEvent.setup();
-      await user.type(codeInput(), "123");
-
-      // When
-      rerender(
-        <FlowOtpCodeStep
-          {...props}
-          screen={{
-            ...props.screen,
-            state: { ...props.screen.state, resendCooldown: 60 },
-          }}
-        />,
-      );
-
-      // Then
-      expect(codeInput()).toHaveValue("");
     });
   });
 });

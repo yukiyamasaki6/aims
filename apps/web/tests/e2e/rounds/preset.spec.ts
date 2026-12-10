@@ -2,9 +2,8 @@ import type { Page } from "@playwright/test";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, test } from "../fixtures";
 import {
-  getSharedEmail,
-  SHARED_AUTH_STATE_PATH,
-  SHARED_PASSWORD,
+  CASE_USER_STATE_PATH,
+  getCaseUserEmail,
   waitForHydration,
 } from "../helpers/auth";
 import { createPreset } from "../helpers/presets";
@@ -18,12 +17,11 @@ import {
 
 const roundsText = translatorFor("rounds");
 
-test.use({ storageState: SHARED_AUTH_STATE_PATH });
+test.use({ storageState: CASE_USER_STATE_PATH });
 
 const PRESETS_TABLE = "**/rest/v1/preset_rounds*";
 
-// 共有ユーザーの個人プリセットは全テストで共有されるため、プリセット名は
-// テストごとに一意にする。
+// プリセット名はテストごとに一意にする。
 let sequence = 0;
 function uniqueName(label: string): string {
   sequence++;
@@ -39,8 +37,7 @@ async function openRound(
   } = {},
 ) {
   const roundId = await createRound({
-    email: getSharedEmail(),
-    password: SHARED_PASSWORD,
+    email: getCaseUserEmail(),
     name: input.name ?? "",
     roundDate: "2026-08-24",
     format: input.format ?? "outdoor",
@@ -60,8 +57,7 @@ async function openNewRound(page: Page) {
 
 async function openNewRoundWithPreset(page: Page, name: string) {
   await createPreset({
-    email: getSharedEmail(),
-    password: SHARED_PASSWORD,
+    email: getCaseUserEmail(),
     name,
     distances: [{ distance: 30, totalEnds: 6, arrowsPerEnd: 6 }],
   });
@@ -167,30 +163,6 @@ test("距離を編集した直後に保存すると、サーバーへの反映�
   );
 });
 
-test("距離が1つもないラウンドでは、保存パネルを開くと理由が表示され、保存ボタンを押せず、保存の要求が出ない", async ({
-  page,
-}) => {
-  // 距離のないラウンドを開き、保存の要求を数える。
-  await openRound(page, { distances: [] });
-  let saveRequests = 0;
-  await page.route("**/rest/v1/rpc/save_round_as_preset", (route) => {
-    saveRequests += 1;
-    return route.continue();
-  });
-
-  // 距離がないラウンドはラウンド編集ダイアログが展開済みのため、閉じてから保存パネルを開く。
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toBeHidden();
-  await page.getByTestId("save-as-preset-trigger").click();
-
-  await expect(
-    page.getByText(roundsText("presetSaveFailure.noDistances")),
-  ).toBeVisible();
-  await expect(page.getByTestId("save-as-preset-confirm")).toBeDisabled();
-  await page.getByTestId("save-as-preset-confirm").click({ force: true });
-  expect(saveRequests).toBe(0);
-});
-
 test("保存したプリセットは、その後オフラインで開いたラウンドの開始画面の個人プリセットに表示される", async ({
   page,
 }) => {
@@ -228,8 +200,7 @@ test("個人プリセットのメニューを開いたまま別の個人プリ�
   const first = uniqueName("メニュー外A");
   const second = uniqueName("メニュー外B");
   await createPreset({
-    email: getSharedEmail(),
-    password: SHARED_PASSWORD,
+    email: getCaseUserEmail(),
     name: first,
     distances: [{ distance: 50, totalEnds: 6, arrowsPerEnd: 6 }],
   });

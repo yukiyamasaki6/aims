@@ -1,5 +1,4 @@
-// biome-ignore-all lint/style/useNamingConvention: 生成した型(types/supabase.ts)のスキーマの形(Functions、Tables、Row)と同じ名前で宣言するため。
-import type { Database } from "@/types/supabase";
+import type { Database, Json } from "@/types/supabase";
 
 export type { Json } from "@/types/supabase";
 
@@ -14,24 +13,45 @@ type CreateDistanceWithNullable = Omit<CreateDistance, "Args"> & {
   };
 };
 
-// 履歴の取得と出力は、SQL側が種別・弓種・得点の向きと`Position`の引数にnullを受け付けるが、生成した型は値の型だけで出力する。
-// `Position`は、履歴の取得では続きの起点(nullは先頭のページ)、出力では受け取る項目のID(nullは初回)である。
+type SetOwnerNumber = Full["Functions"]["set_round_owner_number"];
+
+// 射手の番号の変更は、SQL側が`p_shooter_number`にnullを受け付ける(番号を外す)が、生成した型は数値で出力する。
+type SetOwnerNumberWithNullable = Omit<SetOwnerNumber, "Args"> & {
+  Args: Omit<SetOwnerNumber["Args"], "p_shooter_number"> & {
+    p_shooter_number: number | null;
+  };
+};
+
+// 履歴の取得と出力は、SQL側が条件の引数(種別・弓種・得点の向き・期間・距離)と`Position`の引数にnullを受け付けるが、生成した型は値の型だけで出力する。
+// `Position`は、履歴の取得では続きの位置(nullは先頭のページ)、出力では受け取る項目のID(nullは初回)である。`Distances`は、距離の条件の引数である。
 type NullableHistoryArgs<
   F extends { Args: object },
   Position extends object,
+  Distances extends object,
 > = Omit<F, "Args"> & {
   Args: Omit<
     F["Args"],
-    "p_format" | "p_bow_type" | "p_score_direction" | keyof Position
+    | "p_format"
+    | "p_bow_type"
+    | "p_score_direction"
+    | "p_date_from"
+    | "p_date_to"
+    | keyof Position
+    | keyof Distances
   > & {
     p_score_direction: string | null;
     p_format: string | null;
     p_bow_type: string | null;
-  } & Position;
+    p_date_from: string | null;
+    p_date_to: string | null;
+  } & Position &
+    Distances;
 };
 
-type ListPosition = { p_after_id: string | null };
+type ListPosition = { p_after: Json | null };
 type ExportPosition = { p_ids: string[] | null };
+type RoundDistances = { p_distances: Json | null };
+type DistanceRow = { p_distance: Json | null };
 
 // ラウンドが使うデータベースのスキーマの部分。生成した型(`types/supabase.ts`)の部分集合で、列の定義は手で書かない。
 export type RoundsDbSchema = {
@@ -46,28 +66,27 @@ export type RoundsDbSchema = {
     | "record_shots"
     | "clear_shots"
     | "add_round_owner"
-    | "set_round_owner_number"
     | "leave_round"
     | "cancellable_round_owner_ids"
     | "cancel_round_owner_addition"
   > & {
     create_distance: CreateDistanceWithNullable;
+    set_round_owner_number: SetOwnerNumberWithNullable;
     owned_rounds: Full["Functions"]["owned_rounds"];
     rounds_list: NullableHistoryArgs<
       Full["Functions"]["rounds_list"],
-      ListPosition
+      ListPosition,
+      RoundDistances
     >;
     distances_list: NullableHistoryArgs<
       Full["Functions"]["distances_list"],
-      ListPosition
+      ListPosition,
+      DistanceRow
     >;
     rounds_export: NullableHistoryArgs<
       Full["Functions"]["rounds_export"],
-      ExportPosition
-    >;
-    distances_export: NullableHistoryArgs<
-      Full["Functions"]["distances_export"],
-      ExportPosition
+      ExportPosition,
+      RoundDistances
     >;
   };
   Tables: {
@@ -87,7 +106,10 @@ export type RoundsDbSchema = {
       >;
     };
     distances: {
-      Row: Pick<Full["Tables"]["distances"]["Row"], "position_key" | "id">;
+      Row: Pick<
+        Full["Tables"]["distances"]["Row"],
+        "position_key" | "id" | "disabled_at"
+      >;
     };
     round_owners: {
       Row: Pick<

@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import opentype from "opentype.js";
 import pngToIco from "png-to-ico";
@@ -34,7 +34,6 @@ import sharp from "sharp";
 
 // ==================== Parameters ====================
 const FAVICON_SIZES = [16, 32, 48];
-const SHAPE_CENTER = { x: 0, y: 0 };
 
 const BLACK = "#231F20";
 const WHITE = "#FFFFFF";
@@ -54,7 +53,6 @@ function clockwiseTo(fromDeg, toDegCanonical) {
 // --- Aim dot (red) ---
 // Centered on the ring's own center (the origin) — the same point the bar
 // extends from.
-const DOT_CENTER = SHAPE_CENTER;
 const DOT_RADIUS = 27; // 中央の点のサイズ
 
 // --- Ring ---
@@ -111,34 +109,18 @@ const TEXT_GAP = LOGO_EDGE_PAD; // 棒の右端から文字の左端までの間
 const LETTER_SPACING_EM = 0; // 字間の追加(フォントサイズに対する比。カーニングに足す)
 // =====================================================
 
-function toRad(deg) {
-  return (deg * Math.PI) / 180;
-}
-
-function unitVec(deg) {
-  const r = toRad(deg);
-  return { x: Math.cos(r), y: Math.sin(r) };
-}
-
-function addV(p, v) {
-  return { x: p.x + v.x, y: p.y + v.y };
-}
-
-function scaleV(v, s) {
-  return { x: v.x * s, y: v.y * s };
-}
-
-/** Point on a circle at the given angle (logical, y-up space). */
-function polar(center, r, deg) {
-  return addV(center, scaleV(unitVec(deg), r));
+/** Point on a circle around the origin at the given angle (logical, y-up space). */
+function polar(r, deg) {
+  const rad = (deg * Math.PI) / 180;
+  return { x: Math.cos(rad) * r, y: Math.sin(rad) * r };
 }
 
 /** Samples an arc as logical-space points, angle interpolated linearly (raw degrees, never wrapped). */
-function sampleArc(center, r, fromDeg, toDeg, steps) {
+function sampleArc(r, fromDeg, toDeg, steps) {
   const points = [];
   for (let i = 0; i <= steps; i++) {
     const deg = fromDeg + ((toDeg - fromDeg) * i) / steps;
-    points.push(polar(center, r, deg));
+    points.push(polar(r, deg));
   }
   return points;
 }
@@ -150,31 +132,29 @@ function sampleArc(center, r, fromDeg, toDeg, steps) {
  * in slowly at first and faster toward the tip) — i.e. always some proportion between the inner and outer
  * radius, never a control point that could overshoot past either.
  */
-function sampleTaperedArc(center, fromDeg, toDeg, fromR, toR, steps) {
+function sampleTaperedArc(fromDeg, toDeg, fromR, toR, steps) {
   const points = [];
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const deg = fromDeg + (toDeg - fromDeg) * t;
     const r = fromR + (toR - fromR) * (1 - (1 - t) * (1 - t));
-    points.push(polar(center, r, deg));
+    points.push(polar(r, deg));
   }
   return points;
 }
 
 // ==================== Build the ring + swish outline ====================
-const O = SHAPE_CENTER;
 const swishStartAngle = clockwiseTo(
   RING_START_ANGLE_DEG,
   SWISH_START_ANGLE_DEG,
 );
 const swishEndAngle = clockwiseTo(swishStartAngle, SWISH_END_ANGLE_DEG);
 
-const outerStart = polar(O, RING_OUTER_R, RING_START_ANGLE_DEG);
+const outerStart = polar(RING_OUTER_R, RING_START_ANGLE_DEG);
 
 // Outer edge: one continuous circle arc from the flat start all the way to
 // the tip — the swish never leaves this circle.
 const outerArcPoints = sampleArc(
-  O,
   RING_OUTER_R,
   RING_START_ANGLE_DEG,
   swishEndAngle,
@@ -182,7 +162,6 @@ const outerArcPoints = sampleArc(
 );
 // Inner edge: constant radius for the ring's body...
 const innerArcPoints = sampleArc(
-  O,
   RING_INNER_R,
   swishStartAngle,
   RING_START_ANGLE_DEG,
@@ -191,7 +170,6 @@ const innerArcPoints = sampleArc(
 // ...then, for the swish, RING_INNER_R moves out to RING_OUTER_R with the
 // square of the sweep fraction, from where the constant band ends to the tip.
 const swishInnerPoints = sampleTaperedArc(
-  O,
   swishEndAngle,
   swishStartAngle,
   RING_OUTER_R,
@@ -199,17 +177,13 @@ const swishInnerPoints = sampleTaperedArc(
   ARC_STEPS,
 );
 
-function toSvg(p) {
-  return { x: SHAPE_CENTER.x + p.x, y: SHAPE_CENTER.y - p.y };
-}
-
 function fmt(n) {
   return Number(n.toFixed(3));
 }
 
+// SVGはy軸が下向きのため、上下を反転する。
 function svgPt(p) {
-  const s = toSvg(p);
-  return `${fmt(s.x)} ${fmt(s.y)}`;
+  return `${fmt(p.x)} ${fmt(-p.y)}`;
 }
 
 const ringPathD = [
@@ -223,8 +197,8 @@ const ringPathD = [
 
 // ==================== Bar + dot ====================
 // BAR_THICKNESS and BAR_LENGTH are defined with the parameters above.
-const barLeftX = SHAPE_CENTER.x;
-const barRightX = SHAPE_CENTER.x + BAR_LENGTH;
+const barLeftX = 0;
+const barRightX = BAR_LENGTH;
 const barTop = BAR_THICKNESS / 2;
 const barD = [
   `M ${svgPt({ x: barLeftX, y: barTop })}`,
@@ -233,8 +207,6 @@ const barD = [
   `L ${svgPt({ x: barLeftX, y: -barTop })}`,
   "Z",
 ].join(" ");
-
-const dotSvgCenter = toSvg(DOT_CENTER);
 
 // ==================== ViewBox: square, red dot at the center, bar tip on the right edge ====================
 // The dot sits at the origin, so a square of half-width BAR_LENGTH (the
@@ -256,7 +228,7 @@ function markElements({ circleBar }) {
     : barD;
   return `<path d="${bar}" fill="${BLACK}"/>
   <path d="${ringPathD}" fill="${BLACK}"/>
-  <circle cx="${fmt(dotSvgCenter.x)}" cy="${fmt(dotSvgCenter.y)}" r="${fmt(DOT_RADIUS)}" fill="${RED}"/>`;
+  <circle cx="0" cy="0" r="${fmt(DOT_RADIUS)}" fill="${RED}"/>`;
 }
 
 function buildSvg({ plate, scale = 1 }) {
@@ -382,7 +354,7 @@ console.log(`Wrote ${logoPath} (viewBox ${logo.width} x ${logo.height})`);
 // ==================== favicon.ico: rasterize + pack ====================
 const pngBuffers = await Promise.all(
   FAVICON_SIZES.map((faviconSize) =>
-    sharp(Buffer.from(buildSvg({ plate: "circle" })))
+    sharp(Buffer.from(iconSvg))
       .resize(faviconSize, faviconSize)
       .png()
       .toBuffer(),
@@ -414,23 +386,15 @@ async function renderIcon(size, scale) {
     .toBuffer();
 }
 
-const iconsDir = fileURLToPath(new URL("../public/icons", import.meta.url));
-mkdirSync(iconsDir, { recursive: true });
-
 for (const size of MANIFEST_ICON_SIZES) {
-  const standardIcon = await renderIcon(size, INSTALL_ART_SCALE);
-  const standardPath = fileURLToPath(
-    new URL(`../public/icons/icon-${size}.png`, import.meta.url),
-  );
-  writeFileSync(standardPath, standardIcon);
-  console.log(`Wrote ${standardPath}`);
-
-  const maskableIcon = await renderIcon(size, INSTALL_ART_SCALE);
-  const maskablePath = fileURLToPath(
-    new URL(`../public/icons/icon-${size}-maskable.png`, import.meta.url),
-  );
-  writeFileSync(maskablePath, maskableIcon);
-  console.log(`Wrote ${maskablePath}`);
+  const icon = await renderIcon(size, INSTALL_ART_SCALE);
+  for (const name of [`icon-${size}`, `icon-${size}-maskable`]) {
+    const outputPath = fileURLToPath(
+      new URL(`../public/icons/${name}.png`, import.meta.url),
+    );
+    writeFileSync(outputPath, icon);
+    console.log(`Wrote ${outputPath}`);
+  }
 }
 
 // ==================== iOSホーム画面用アイコン ====================

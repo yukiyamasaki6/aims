@@ -42,24 +42,15 @@ jobs:
       # 待機や再実行で古くなった内容を本番へ反映しないため、本番への接続の直前に、同じjobで確かめる。
       - name: Verify latest main commit
         run: |
-          if [[ $GITHUB_REF != refs/heads/main ]]; then
-            echo "::error::mainブランチ以外の実行は本番に反映しません。反映するには、mainで手動実行してください。"
-            exit 1
-          fi
-          refs=$(git ls-remote origin refs/heads/main) || refs=
+          refs=$(git ls-remote origin refs/heads/main)
           # 末尾が同じ別の参照も返るため、参照名が完全に一致する行を使う。
           main_sha=$(awk '$2 == "refs/heads/main" { print $1 }' <<<"$refs")
-          if [[ -z $main_sha ]]; then
-            echo "::error::mainの最新のcommitを確かめられないため、本番に反映しません。反映するには、mainで手動実行してください。"
-            exit 1
-          fi
           if [[ $GITHUB_SHA != "$main_sha" ]]; then
             echo "::error::mainの最新のcommitではないため、本番に反映しません。反映するには、mainで手動実行してください。"
             exit 1
           fi
 
       # 本番の接続先は supabase/config.toml の [remotes.production] の project_id だけで決まる。読めなければ、linkの前に止まる。
-      # 復旧用のシェル(recovery cd)が、この行の表示で反映先を確かめる。
       - name: Link to Production Project
         run: |
           ref=$(python3 recovery/scripts/project-ref.py production)
@@ -76,9 +67,6 @@ jobs:
           r2-access-key-id: ${{ secrets.BACKUP_R2_ACCESS_KEY_ID }}
           r2-secret-access-key: ${{ secrets.BACKUP_R2_SECRET_ACCESS_KEY }}
           age-recipient: ${{ vars.BACKUP_AGE_RECIPIENT }}
-
-      - name: Dry-run migrations
-        run: supabase db push --dry-run --remote
 
       - name: Push migrations to Production DB
         run: supabase db push --yes --remote

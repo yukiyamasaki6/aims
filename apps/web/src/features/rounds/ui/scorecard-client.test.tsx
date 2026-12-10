@@ -20,22 +20,18 @@ import {
   roundCreated,
   roundTablesFromServer,
 } from "@/features/rounds/domain/round-op-test-helpers";
-import { roundStreamRules } from "@/features/rounds/domain/round-retention";
 import type {
   Distance,
   RoundOwner,
   Shot,
 } from "@/features/rounds/domain/scorecard-types";
-import {
-  roundStreamId,
-  type SyncOperation,
-} from "@/features/rounds/domain/sync-events";
+import type { SyncOperation } from "@/features/rounds/domain/sync-events";
 import type { TargetFaceOption } from "@/features/rounds/domain/target-face";
 import { TARGET_FACE_SELECT } from "@/features/rounds/infrastructure/reference-query-constants";
 import { useRoundWindow } from "@/features/rounds/ui/rounds-context";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { createIndexedDbOpLogStore } from "@/lib/local-op-log/infrastructure/indexeddb-op-log-store";
-import { loadStreamGroup } from "@/lib/local-op-log/op-log-store-test-helpers";
+import { loadRoundGroup } from "../application/op-log-store-test-helpers";
+import { createIndexedDbOpLogStore } from "../infrastructure/indexeddb-op-log-store";
 import { ScorecardClient } from "./scorecard-client";
 import { useRoundScreen } from "./use-round-screen";
 
@@ -59,17 +55,8 @@ const SINGLE_RING_SPOTS = [
 
 const roundsText = translatorFor("rounds");
 
-// 更新の案内は別のテストで確かめるため、何も描かない代役に差し替える(起動地点のRootClientEntryが描く)。
-vi.mock("@/features/offline-pwa/ui/sw-update-activator", () => ({
-  SwUpdateActivator: () => null,
-}));
-
-const nav = vi.hoisted(() => ({
-  push: vi.fn(),
-  replace: vi.fn(),
-  refresh: vi.fn(),
-}));
-vi.mock("next/navigation", () => ({ useRouter: () => nav }));
+// 画面の移動は、History APIの履歴を積む・置き換える呼び出しを、移り先の経路で観測する(URLは変えない)。
+const nav = { push: vi.fn(), replace: vi.fn() };
 
 // SupabaseのSDKは外部サービスとの境界のため、セッションの取得結果とRPCの結果を任意に制御できるスタブで模す。
 // 画面の操作は、実物のSupabaseクライアントラッパー・操作の列を通してこのスタブのrpcに届く。
@@ -96,30 +83,10 @@ vi.mock("@supabase/ssr", () => ({
 
 // 実際のマクロタスク境界まで進め、その時点までに積まれたマイクロタスクを、実装の非同期処理の段数によらず全て処理する。
 // 「まだ起きていないこと」は条件が満たされるまで待つ形では確かめられないため、これで進めてから検証する。
-// fake timersはグローバルのタイマーだけを置き換えるため、node:timersのsetImmediateはfake timers中も実際のマクロタスクとして進む。
 async function flushMicrotasks() {
   await act(async () => {
     await new Promise<void>((resolve) => realSetImmediate(resolve));
   });
-}
-
-// fake timers中はwaitFor・findByがタイマーに依存して進まないため、実際のマクロタスクを1つずつ進めながら、期待する状態になるまで検証を繰り返す。
-// 上限に達した場合は、最後の検証の失敗をそのまま投げる。
-async function pollWithRealTasks(
-  assertion: () => void | Promise<void>,
-  maxTasks = 200,
-) {
-  let lastError: unknown;
-  for (let i = 0; i < maxTasks; i += 1) {
-    await flushMicrotasks();
-    try {
-      await assertion();
-      return;
-    } catch (error) {
-      lastError = error;
-    }
-  }
-  throw lastError;
 }
 
 function setOnline(online: boolean) {
@@ -242,18 +209,30 @@ function RoundScreenHarness({ roundId }: { roundId: string }) {
   );
 }
 
-// 端末に保存済みの状態(ベースと的)を置く。保持の規則に当たらないベース(完了のラウンド)も置くため、保持の判定を常に真にした保存を使う。
+// 端末に保存済みの状態(ベースと的)を置く。保持の規則に当たらないベース(完了のラウンド)も置くため、ベースを操作に添えて保存し、操作だけを外す。
 async function seedDevice(base: RoundBaseRecord, faces: TargetFaceOption[]) {
   createBrowserIdentityStore().write("user-1");
   window.localStorage.setItem(
     "aims:reference:target-faces:user-1",
-    JSON.stringify({ shape: TARGET_FACE_SELECT, startedAt: 1, data: faces }),
+    JSON.stringify({ shape: TARGET_FACE_SELECT, data: faces }),
   );
-  const seeding = createIndexedDbOpLogStore<SyncOperation, RoundBaseRecord>({
-    ...roundStreamRules,
-    keeps: () => true,
-  });
-  await seeding.commit(roundStreamId("round-1"), "user-1", base, []);
+  const seeding = createIndexedDbOpLogStore();
+  const eventId = "seed";
+  await seeding.append(
+    {
+      eventId,
+      roundId: "round-1",
+      userId: "user-1",
+      operation: {
+        type: "round.updated",
+        eventId,
+        roundId: "round-1",
+        changes: {},
+      },
+    },
+    base,
+  );
+  await seeding.retire([eventId]);
 }
 
 async function setup(
@@ -261,8 +240,6 @@ async function setup(
     initialRoundConfig?: RoundConfig;
     distances?: Distance[];
     initialShots?: Shot[];
-    // 取得した取り消し済みの矢。
-    cancelledShots?: Shot[];
     owners?: RoundOwner[];
     targetFaces?: TargetFaceOption[];
     status?: "in_progress" | "completed";
@@ -276,7 +253,6 @@ async function setup(
     initialRoundConfig = roundConfig,
     distances = [distanceA],
     initialShots = [],
-    cancelledShots = [],
     owners,
     targetFaces: faces = targetFaces,
   } = overrides;
@@ -287,24 +263,15 @@ async function setup(
     shots: initialShots,
     owners,
   });
-  const cancelled = cancelledShots.map((s) => ({ ...s, disabled: true }));
   await seedDevice(
-    {
-      tables: {
-        ...tables,
-        round: { ...tables.round, readOnly },
-        shots: [...tables.shots, ...cancelled],
-      },
-    },
+    { tables: { ...tables, round: { ...tables.round, readOnly } } },
     faces,
   );
   const rendered = render(<RoundScreenHarness roundId="round-1" />, {
     wrapper: AppWrapper,
   });
   // 窓口が記録の読み込みを終えて準備完了にするまで待つ。
-  await pollWithRealTasks(() => {
-    expect(screen.getByTestId("round-summary")).toBeInTheDocument();
-  });
+  await screen.findByTestId("round-summary");
   return rendered;
 }
 
@@ -362,41 +329,28 @@ function recordedScoresOf(distanceNumber: number, end: number): string[] {
   return cellsOf(distanceNumber, end).filter((score) => score !== "");
 }
 
-// 記録済みのマスの読み上げの名前。射手番号を示すときは、点数の後に「射手N」が続く。
-function cellReading(score: string, shooterNumber?: number): string {
-  return shooterNumber === undefined
-    ? score
-    : `${score}${roundsText("shooterLabel", { number: String(shooterNumber) })}`;
+// 記録済みのマスの見える文字。射手番号を示すときは、点数の後に右上の射手番号が続く。
+function cellText(score: string, shooterNumber?: number): string {
+  return shooterNumber === undefined ? score : `${score}${shooterNumber}`;
 }
 
-// エンドの各マスの読み上げの名前を、マスの番号順に確かめる。nullは空のマス。
-function expectCellReadings(
+// エンドの各マスの見える文字を、マスの番号順に確かめる。nullは空のマス。
+function expectCellTexts(
   distanceNumber: number,
   end: number,
-  readings: (string | null)[],
+  texts: (string | null)[],
 ) {
-  readings.forEach((reading, index) => {
+  texts.forEach((text, index) => {
     const cell = screen.getByTestId(
       `shot-cell-${distanceNumber}-${end}-${index + 1}`,
     );
-    if (reading === null) {
-      expect(cell).toHaveAccessibleName(
-        roundsText("emptyCell", { number: String(index + 1) }),
-      );
+    if (text === null) {
+      expect(cell).toHaveAttribute("data-empty", "true");
+      expect(cell.textContent).toBe("");
     } else {
-      expect(cell).toHaveAccessibleName(reading);
+      expect(cell.textContent).toBe(text);
     }
   });
-}
-
-// 対象にフォーカスが届くまでTabを押す。届かなければ、上限で止める。
-async function tabTo(
-  user: ReturnType<typeof userEvent.setup>,
-  target: Element,
-) {
-  for (let i = 0; i < 100 && document.activeElement !== target; i++) {
-    await user.tab();
-  }
 }
 
 // 指しているマスのtestid。何も指していなければnull。
@@ -414,10 +368,15 @@ const APPLIED = {
   reason: null,
 };
 
-// RPCの成功は、判定結果を返す。マスの操作は、渡した件数分の配列を返す。
-function rpcSucceeds(_name: string, args?: { p_shots?: unknown[] }) {
+// RPCの成功は、判定結果を返す。マスの操作は、渡した件数分の配列を返す。項目に分ける更新は、送った差分の項目を効いた項目として返す。
+function rpcSucceeds(
+  _name: string,
+  args?: { p_shots?: unknown[]; p_changes?: Record<string, unknown> },
+) {
   let data: unknown = APPLIED;
   if (args?.p_shots) data = args.p_shots.map(() => APPLIED);
+  if (args?.p_changes)
+    data = { ...APPLIED, applied_fields: Object.keys(args.p_changes) };
   return Promise.resolve({ data, error: null });
 }
 
@@ -448,10 +407,10 @@ function appendFromOtherPath(operation: SyncOperation) {
 
 // 端末に保存されたround-1の操作の、確定の有無。送信の状態は画面に出ず、内部の状態は観測できないため、保存と確定の有無で確かめる。
 async function ackedStates(): Promise<("acked" | "unacked")[]> {
-  const store = createIndexedDbOpLogStore(roundStreamRules);
-  const group = await loadStreamGroup(
+  const store = createIndexedDbOpLogStore();
+  const group = await loadRoundGroup(
     store,
-    roundStreamId("round-1"),
+    "round-1",
     createBrowserIdentityStore().read(),
   );
   return group.entries.map((entry) =>
@@ -461,6 +420,12 @@ async function ackedStates(): Promise<("acked" | "unacked")[]> {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.spyOn(window.history, "pushState").mockImplementation((_s, _t, url) =>
+    nav.push(url),
+  );
+  vi.spyOn(window.history, "replaceState").mockImplementation((_s, _t, url) =>
+    nav.replace(url),
+  );
   vi.spyOn(userEvent, "setup").mockImplementation((options) =>
     userEventSetup({ delay: 10, ...options }),
   );
@@ -494,7 +459,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.useRealTimers();
   setOnline(true);
 });
 
@@ -541,49 +505,6 @@ describe("ScorecardClient 初期表示・集計", () => {
     expect(screen.getByTestId("distance-summary-1")).toHaveTextContent(
       roundsText("scoreAverage", { average: "10.0" }),
     );
-  });
-
-  it("ラウンドの結果は全距離、距離の結果はその距離の入力済みの矢1本あたりの平均を、平均の表示の規則で示す", async () => {
-    // Given
-
-    // When
-    await setup({
-      distances: [distanceA, distanceB],
-      initialShots: [
-        shotRow(distanceA.id, 1, 1, "10", 10),
-        shotRow(distanceA.id, 1, 2, "9", 9),
-        shotRow(distanceA.id, 1, 3, "9", 9),
-        shotRow(distanceB.id, 1, 1, "10", 10),
-        shotRow(distanceB.id, 1, 2, "9", 9),
-      ],
-    });
-
-    // Then
-    expect(screen.getByTestId("round-summary")).toHaveTextContent(
-      roundsText("scoreAverage", { average: "9.40" }),
-    );
-    expect(screen.getByTestId("distance-summary-1")).toHaveTextContent(
-      roundsText("scoreAverage", { average: "9.33" }),
-    );
-    expect(screen.getByTestId("distance-summary-2")).toHaveTextContent(
-      roundsText("scoreAverage", { average: "9.50" }),
-    );
-  });
-
-  it("記録の無いラウンドは、ラウンドと距離の結果に平均の値を出さず「平均」だけを示す", async () => {
-    // Given
-
-    // When
-    await setup();
-
-    // Then
-    const label = roundsText("scoreAverage", { average: "" });
-    expect(
-      within(screen.getByTestId("round-summary")).getByText(label),
-    ).toBeInTheDocument();
-    expect(
-      within(screen.getByTestId("distance-summary-1")).getByText(label),
-    ).toBeInTheDocument();
   });
 
   it("距離間で的の点数構成が異なる場合、ラウンド全体の最高点数などは表示せず、距離ごとには表示する", async () => {
@@ -748,9 +669,8 @@ describe("ScorecardClient 初期表示・集計", () => {
     await setup();
 
     // Then
-    const name = screen.getByRole("button", {
-      name: roundsText("roundNameEditNamed", { name: "テストラウンド" }),
-    });
+    const name = screen.getByRole("button", { name: "テストラウンド" });
+    expect(name).toHaveTextContent("テストラウンド");
     expect(name.closest("h1")).not.toBeNull();
     expect(screen.getByTestId("round-config-summary")).not.toHaveTextContent(
       "テストラウンド",
@@ -804,38 +724,8 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
     expect(pointedCell()).toBe("shot-cell-1-2-1");
   });
 
-  it("記録済みのマスは点数を表示し、空のマスは数字の文字を描かない", async () => {
-    // Given
-
-    // When
-    await setup({ initialShots: [shotRow(distanceA.id, 1, 1, "10", 10)] });
-
-    // Then
-    expect(screen.getByTestId("shot-cell-1-1-1")).toHaveTextContent("10");
-    expect(screen.getByTestId("shot-cell-1-1-2")).toHaveTextContent(/^$/);
-  });
-
-  it("空のマスには番号と空であることの読み上げの名前を付け、記録済みのマスには名前を付けず中の点数が読まれる", async () => {
-    // Given
-
-    // When
-    await setup({ initialShots: [shotRow(distanceA.id, 1, 1, "10", 10)] });
-
-    // Then
-    expect(screen.getByTestId("shot-cell-1-1-2")).toHaveAccessibleName(
-      roundsText("emptyCell", { number: "2" }),
-    );
-    expect(screen.getByTestId("shot-cell-1-1-3")).toHaveAccessibleName(
-      roundsText("emptyCell", { number: "3" }),
-    );
-    expect(screen.getByTestId("shot-cell-1-1-1")).not.toHaveAttribute(
-      "aria-label",
-    );
-    expect(screen.getByTestId("shot-cell-1-1-1")).toHaveAccessibleName("10");
-  });
-
   describe("射手番号の表示", () => {
-    it("ラウンド全体の記録が1つの射手番号だけなら、どの距離の記録済みのマスも点数だけを読み上げる", async () => {
+    it("ラウンド全体の記録が1つの射手番号だけなら、どの距離の記録済みのマスも点数だけを示す", async () => {
       // Given
 
       // When
@@ -848,8 +738,8 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
       });
 
       // Then
-      expectCellReadings(1, 1, ["10", null, null]);
-      expectCellReadings(2, 1, ["9", null, null]);
+      expectCellTexts(1, 1, ["10", null, null]);
+      expectCellTexts(2, 1, ["9", null, null]);
     });
 
     it("別の距離に別の射手番号の記録があれば、1つの番号だけの距離も含めて、記録済みのマスに射手番号を示し、空のマスには示さない", async () => {
@@ -865,8 +755,8 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
       });
 
       // Then
-      expectCellReadings(1, 1, [cellReading("10", 1), null, null]);
-      expectCellReadings(2, 1, [cellReading("9", 2), null, null]);
+      expectCellTexts(1, 1, [cellText("10", 1), null, null]);
+      expectCellTexts(2, 1, [cellText("9", 2), null, null]);
     });
 
     it("1つの射手番号だけの記録に別の番号で書くと、既にある記録済みのマスにも射手番号を示す", async () => {
@@ -876,37 +766,16 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
         owners: sharedOwners,
         initialShots: [shotRow(distanceA.id, 1, 1, "10", 10, 1)],
       });
-      expectCellReadings(1, 1, ["10", null, null]);
+      expectCellTexts(1, 1, ["10", null, null]);
 
       // When
       await user.click(screen.getByTestId("score-button-9"));
 
       // Then
       await waitFor(() =>
-        expectCellReadings(1, 1, [
-          cellReading("10", 1),
-          cellReading("9", 3),
-          null,
-        ]),
+        expectCellTexts(1, 1, [cellText("10", 1), cellText("9", 3), null]),
       );
     });
-  });
-
-  it("記録済みのマスも空のマスも、Tabで届いてEnterで指せる", async () => {
-    // Given
-    const user = userEvent.setup();
-    await setup({ initialShots: [shotRow(distanceA.id, 1, 2, "9", 9)] });
-
-    // When
-    const pointed: (string | null)[] = [];
-    for (const id of ["shot-cell-1-1-2", "shot-cell-1-1-3"]) {
-      await tabTo(user, screen.getByTestId(id));
-      await user.keyboard("{Enter}");
-      pointed.push(pointedCell());
-    }
-
-    // Then
-    expect(pointed).toEqual(["shot-cell-1-1-2", "shot-cell-1-1-3"]);
   });
 
   it("格納中に空のマスを押すと、そのマスを指して選択中になり、テンキーが展開される", async () => {
@@ -972,11 +841,7 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
 
     // Then
     await waitFor(() =>
-      expectCellReadings(1, 1, [
-        null,
-        cellReading("9", 3),
-        cellReading("8", 1),
-      ]),
+      expectCellTexts(1, 1, [null, cellText("9", 3), cellText("8", 1)]),
     );
     expect(pointedCell()).toBe("shot-cell-1-2-1");
     await waitFor(() => {
@@ -1062,23 +927,6 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
     expect(written).toEqual(["1:1", "1:2", "1:3", "2:1"]);
   });
 
-  it("記録済みのマスを押すと、そのマスを指す", async () => {
-    // Given
-    const user = userEvent.setup();
-    await setup({
-      initialShots: [
-        shotRow(distanceA.id, 1, 1, "10", 10),
-        shotRow(distanceA.id, 1, 2, "9", 9),
-      ],
-    });
-
-    // When
-    await user.click(screen.getByTestId("shot-cell-1-1-2"));
-
-    // Then
-    expect(pointedCell()).toBe("shot-cell-1-1-2");
-  });
-
   it("持ち主の無い番号の記録済みのマスへ点数を書くと、そのマスの点数だけが変わり、同じ番号の記録を送り、位置も指すマスも変わらない", async () => {
     // Given
     const user = userEvent.setup();
@@ -1096,11 +944,7 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
 
     // Then
     await waitFor(() =>
-      expectCellReadings(1, 1, [
-        cellReading("10", 3),
-        cellReading("X", 2),
-        null,
-      ]),
+      expectCellTexts(1, 1, [cellText("10", 3), cellText("X", 2), null]),
     );
     expect(pointedCell()).toBe("shot-cell-1-1-2");
     await waitFor(() => {
@@ -1133,31 +977,6 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
     await waitFor(() => {
       expect(sentShots("record_shots")).toEqual([
         expect.objectContaining({ score_str: "X", shooter_number: 2 }),
-      ]);
-    });
-  });
-
-  it("取得した取り消し済みのマスは空に描き、書くと選択の射手の記録を送る", async () => {
-    // Given
-    const user = userEvent.setup();
-    await setup({
-      owners: sharedOwners,
-      cancelledShots: [shotRow(distanceA.id, 1, 1, "9", 9, 2)],
-    });
-    const before = cellsOf(1, 1);
-
-    // When
-    await user.click(screen.getByTestId("score-button-X"));
-
-    // Then
-    expect(before).toEqual(["", "", ""]);
-    await waitFor(() => {
-      expect(sentShots("record_shots")).toEqual([
-        expect.objectContaining({
-          end_number: 1,
-          shot_number: 1,
-          shooter_number: 3,
-        }),
       ]);
     });
   });
@@ -1202,7 +1021,6 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
       "aims:reference:target-faces:user-1",
       JSON.stringify({
         shape: TARGET_FACE_SELECT,
-        startedAt: 1,
         data: targetFaces,
       }),
     );
@@ -1220,28 +1038,26 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
         },
       ],
     });
-    await createIndexedDbOpLogStore(roundStreamRules).append(
+    await createIndexedDbOpLogStore().append(
       {
         eventId: created.eventId,
-        streamId: roundStreamId("round-1"),
+        roundId: "round-1",
         userId: "user-1",
         operation: created,
       },
       undefined,
     );
     render(<RoundScreenHarness roundId="round-1" />, { wrapper: AppWrapper });
-    await pollWithRealTasks(() => {
-      expect(screen.getByTestId("round-summary")).toBeInTheDocument();
-    });
+    await screen.findByTestId("round-summary");
 
     // When
     await user.click(screen.getByTestId("score-button-X"));
 
     // Then
     await waitFor(async () => {
-      const group = await loadStreamGroup(
-        createIndexedDbOpLogStore(roundStreamRules),
-        roundStreamId("round-1"),
+      const group = await loadRoundGroup(
+        createIndexedDbOpLogStore(),
+        "round-1",
         "user-1",
       );
       expect(group.entries.map((entry) => entry.operation)).toContainEqual(
@@ -1252,28 +1068,6 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
         }),
       );
     });
-  });
-
-  it("空のマスを指しているときはクリアを押せない", async () => {
-    // Given
-
-    // When
-    await setup({ initialShots: [shotRow(distanceA.id, 1, 1, "10", 10)] });
-
-    // Then
-    expect(screen.getByTestId("score-button-clear")).toBeDisabled();
-  });
-
-  it("記録済みのマスを押すと、クリアを押せるようになる", async () => {
-    // Given
-    const user = userEvent.setup();
-    await setup({ initialShots: [shotRow(distanceA.id, 1, 1, "10", 10)] });
-
-    // When
-    await user.click(screen.getByTestId("shot-cell-1-1-1"));
-
-    // Then
-    expect(screen.getByTestId("score-button-clear")).toBeEnabled();
   });
 
   it("記録済みのマスをクリアすると、そのマスだけが空になり、指したままになる", async () => {
@@ -1337,38 +1131,6 @@ describe("ScorecardClient マスを指す・点数を書く", () => {
     // Then
     expect(screen.queryByTestId("score-button-X")).not.toBeInTheDocument();
     expect(screen.getByTestId("score-button-6")).toBeInTheDocument();
-  });
-
-  it("書く・消す・他の端末の変化のどれでも、マスを動かす処理を呼ばず、その場で描き替える", async () => {
-    // Given
-    const animate = vi.fn();
-    HTMLElement.prototype.animate = animate;
-    const user = userEvent.setup();
-    await setup();
-
-    // When
-    await user.click(screen.getByTestId("score-button-10"));
-    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["10"]));
-    await user.click(screen.getByTestId("shot-cell-1-1-1"));
-    await user.click(screen.getByTestId("score-button-clear"));
-    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual([]));
-    await act(() =>
-      appendFromOtherPath({
-        type: "shot.recorded",
-        eventId: "e-other-1",
-        distanceId: distanceA.id,
-        endNumber: 1,
-        shotNumber: 2,
-        scoreStr: "9",
-        scoreInt: 9,
-        shooterNumber: 1,
-      }),
-    );
-    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["9"]));
-
-    // Then
-    expect(animate).not.toHaveBeenCalled();
-    Reflect.deleteProperty(HTMLElement.prototype, "animate");
   });
 
   it("構成の変更で指しているマスが範囲外になると、そのマスは描かず何も指さなくなる", async () => {
@@ -1627,9 +1389,9 @@ describe("ScorecardClient 射手の選択と共有", () => {
 
     // Then
     await waitFor(async () => expect(await ackedStates()).toEqual(["unacked"]));
-    const group = await loadStreamGroup(
-      createIndexedDbOpLogStore(roundStreamRules),
-      roundStreamId("round-1"),
+    const group = await loadRoundGroup(
+      createIndexedDbOpLogStore(),
+      "round-1",
       "user-1",
     );
     expect(group.entries[0].operation).toMatchObject({
@@ -1668,21 +1430,6 @@ describe("ScorecardClient 射手の選択と共有", () => {
     ).toBeInTheDocument();
     expect(select()).toHaveTextContent(shooterLabel(2));
     expect(await ackedStates()).toEqual([]);
-  });
-
-  it("選択欄の「射手を登録」から開いたダイアログを閉じると、フォーカスは選択欄へ戻る", async () => {
-    // Given
-    const user = userEvent.setup();
-    await setup();
-    await chooseShooter(user, roundsText("shooterManage"));
-    await screen.findByRole("dialog", { name: roundsText("membersTitle") });
-
-    // When
-    await user.keyboard("{Escape}");
-
-    // Then
-    await waitFor(() => expect(select()).toHaveFocus());
-    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it.each([
@@ -1816,7 +1563,6 @@ describe("ScorecardClient 指しているマスへのスクロール", () => {
           right: 0,
           width: 0,
           height: rect.bottom - rect.top,
-          // biome-ignore lint/style/useNamingConvention: DOMRectの標準のメソッド名
           toJSON: () => ({}),
         };
       },
@@ -1948,20 +1694,6 @@ describe("ScorecardClient 指しているマスへのスクロール", () => {
 
     // Then
     expect(Element.prototype.scrollBy).toHaveBeenCalledTimes(1);
-  });
-
-  it("選択中のマスが見えている場合は、スクロールしない", async () => {
-    // Given
-    stubLayout({
-      cell: { top: 100, bottom: 140 },
-      container: { top: 0, bottom: 800 },
-    });
-
-    // When
-    await setup();
-
-    // Then
-    expect(Element.prototype.scrollBy).not.toHaveBeenCalled();
   });
 
   it("選択中のマスが上側の固定表示の下に入る場合は、固定表示の下端の位置まで上へスクロールする", async () => {
@@ -2292,22 +2024,6 @@ describe("ScorecardClient 一つ戻る・一つ進む", () => {
         },
       ]);
     });
-  });
-
-  it("一つ戻るを続けて2回押しても、1回だけ戻り、エラーにならない", async () => {
-    // Given
-    const user = userEvent.setup();
-    await setup();
-    await user.click(screen.getByTestId("score-button-10"));
-    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual(["10"]));
-
-    // When
-    await user.dblClick(screen.getByTestId("score-button-undo"));
-
-    // Then
-    await waitFor(() => expect(recordedScoresOf(1, 1)).toEqual([]));
-    expect(screen.getByTestId("score-button-undo")).toBeDisabled();
-    expect(screen.getByTestId("score-button-redo")).toBeEnabled();
   });
 
   it("戻した記録を進むと、同じマスへ同じ点数が戻って指し、一つ戻るだけを押せる", async () => {
@@ -2736,33 +2452,12 @@ describe("ScorecardClient 距離の追加・編集・削除", () => {
   });
 });
 
-describe("ScorecardClient ヘッダー", () => {
-  it("LeftPanelの外では、ドロワーのメニューを開くボタンは出ない", async () => {
-    // Given
-    // When
-    await setup();
-
-    // Then
-    expect(
-      screen.queryByRole("button", {
-        name: translatorFor("navigation")("leftPanelOpenMenu"),
-      }),
-    ).toBeNull();
-  });
-});
-
 describe("ScorecardClient プリセット保存の失敗", () => {
   async function confirmSave() {
     const user = userEvent.setup();
     await setup({ distances: [distanceA, distanceB] });
     await user.click(screen.getByTestId("save-as-preset-trigger"));
     await user.click(screen.getByTestId("save-as-preset-confirm"));
-  }
-
-  function savePresetCalls() {
-    return supabase.rpc.mock.calls.filter(
-      ([name]) => name === "save_round_as_preset",
-    );
   }
 
   it("サーバーが保存を拒否したとき、サーバーの文言ではなく固定の文言を表示し、ダイアログを開いたままにする", async () => {
@@ -2812,21 +2507,6 @@ describe("ScorecardClient プリセット保存の失敗", () => {
       await screen.findByText(roundsText("presetSaveFailure.saveFailed")),
     ).toBeInTheDocument();
     expect(screen.getByTestId("save-as-preset-name")).toBeInTheDocument();
-  });
-
-  it("サインインを確かめられないとき、手続きの文言を表示し、書き込まない", async () => {
-    // Given
-    supabase.getSession.mockResolvedValue({ data: { session: null } });
-
-    // When
-    await confirmSave();
-
-    // Then
-    expect(
-      await screen.findByText(roundsText("fetchFailure.unauthenticated")),
-    ).toBeInTheDocument();
-    expect(screen.getByTestId("save-as-preset-name")).toBeInTheDocument();
-    expect(savePresetCalls()).toEqual([]);
   });
 });
 
@@ -2911,7 +2591,7 @@ describe("ScorecardClient ラウンドの完了", () => {
     expect(sentStatuses()).toEqual([]);
   });
 
-  it("完了ボタンを押すと、完了の保存の後にホームへ移る", async () => {
+  it("完了ボタンを押すと、ホームへ移る", async () => {
     // Given
     const user = userEvent.setup();
     nav.push.mockClear();
@@ -2922,39 +2602,6 @@ describe("ScorecardClient ラウンドの完了", () => {
 
     // Then
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/rounds"));
-  });
-
-  it("完了ボタンを押した後、保存が終わる前に画面を離れると、ホームへ移らない", async () => {
-    // Given
-    nav.push.mockClear();
-    const { unmount } = await setup({
-      distances: [distanceB],
-      initialShots: allRecorded,
-    });
-
-    // When
-    // 同期に押して取り除く(userEventの待ちの間に保存が終わらないようにする)。
-    fireEvent.click(screen.getByTestId("complete-round-button"));
-    unmount();
-    await waitFor(async () => expect(await ackedStates()).toEqual(["unacked"]));
-    await new Promise<void>((resolve) => setTimeout(resolve, 50));
-
-    // Then
-    expect(nav.push).not.toHaveBeenCalled();
-  });
-
-  it("確認でキャンセルすると、ホームへ移らない", async () => {
-    // Given
-    const user = userEvent.setup();
-    nav.push.mockClear();
-    await setup();
-    await user.click(screen.getByTestId("complete-round-button"));
-
-    // When
-    await user.click(screen.getByTestId("confirm-dialog-cancel"));
-
-    // Then
-    expect(nav.push).not.toHaveBeenCalled();
   });
 
   it("距離が無いラウンドでは、記録がない旨の確認を出す", async () => {
@@ -2991,16 +2638,6 @@ describe("ScorecardClient ラウンドの完了", () => {
 
     // Then
     expect(screen.queryByTestId("round-config-date")).toBeNull();
-  });
-
-  it("入力中のラウンドは、最初の空のマスを指してテンキーを展開する", async () => {
-    // Given
-
-    // When
-    await setup();
-
-    // Then
-    expect(screen.getByTestId("score-button-10")).toBeInTheDocument();
   });
 
   it("完了のラウンドでエンドのマスを押して点数を記録すると、入力中へ戻して完了ボタンを再表示する", async () => {

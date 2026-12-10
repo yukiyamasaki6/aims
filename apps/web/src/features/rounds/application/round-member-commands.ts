@@ -1,6 +1,6 @@
 import type { PageNavigation } from "@/lib/page-navigation/contract/page-navigation";
-import type { FetchResult } from "../domain/fetch-status";
-import type { QueryOutcome } from "../domain/query-outcome";
+import type { ContentFetcher } from "@/shared/fetching/content-fetcher";
+import type { FetchResult, QueryOutcome } from "@/shared/fetching/fetch-result";
 import type {
   RoundMemberOutcome,
   RoundMembersSource,
@@ -8,8 +8,6 @@ import type {
 } from "../domain/round-members";
 import { outboxOf } from "../domain/round-record";
 import { originPathOf, type RoundOrigin } from "../domain/round-routes";
-import { roundStreamId } from "../domain/sync-events";
-import type { ContentFetcher } from "./content-fetcher";
 import type { HistoryPagesMemory } from "./history-pages-memory";
 import type { RoundBaseRefreshing } from "./round-base-refreshing";
 import type { RoundFetching } from "./round-fetching";
@@ -40,7 +38,7 @@ export type RoundMemberGateway = {
 
 // 所有者の追加と追加の取り消し、射手の番号の変更、ラウンドから抜けるは、通信できるときだけ、その場で行う。端末の操作の列には載せない。
 export type RoundMemberCommands = {
-  // 所有者のダイアログを開くときに、ラウンドを取り直し、チームのメンバーと追加を取り消せる所有者を取得する。
+  // 所有者のダイアログを開くときに、ラウンドを取り直し、チームのメンバーと追加を取り消せる所有者を取得する。ラウンドを取り直せなければ失敗を返す。
   load(roundId: string): Promise<FetchResult<RoundMembersSource>>;
   addOwner(roundId: string, userId: string): Promise<RoundMemberOutcome>;
   cancelAddition(roundId: string, userId: string): Promise<RoundMemberOutcome>;
@@ -49,13 +47,13 @@ export type RoundMemberCommands = {
     userId: string,
     shooterNumber: number | null,
   ): Promise<RoundMemberOutcome>;
-  // 抜ける。端末にこのラウンドの送信待ちの記録がある間は、呼び出さずに`UNSENT_RECORDS`を返す。端末の保存を読めないときも呼び出さず、失敗の結果を返す。成功したら、画面が残っている(`isCurrent`)ときは遷移元(`origin`)へ置き換えて移り、端末のベースの取り直しは待たない。
+  // 抜ける。このタブにこのラウンドの送信待ちの記録がある間は、呼び出さずに`UNSENT_RECORDS`を返す。成功したら、画面が残っている(`isCurrent`)ときは遷移元(`origin`)へ置き換えて移る。端末のベースの取り直しは待たない。
   leave(
     roundId: string,
     origin: RoundOrigin,
     isCurrent: () => boolean,
   ): Promise<RoundMemberOutcome>;
-  // 一覧のカードから抜ける。拒否の条件は`leave`と同じで、成功しても移らず、端末のベースの取り直しを待って返す(取り直しの失敗は示さない)。
+  // 一覧のカードから抜ける。`leave`と同じで、成功しても移らないことだけが違う。
   leaveInPlace(roundId: string): Promise<RoundMemberOutcome>;
 };
 
@@ -66,7 +64,7 @@ type Deps = {
   refreshing: Pick<RoundBaseRefreshing, "refreshRound">;
   pageNavigation: Pick<PageNavigation, "replace">;
   historyPagesMemory: Pick<HistoryPagesMemory, "clear">;
-  hub: Pick<RoundRecordHub, "record" | "readStored">;
+  hub: Pick<RoundRecordHub, "record">;
 };
 
 // 送信待ちの記録があるため、抜けるを呼び出さなかった結果。
@@ -75,27 +73,9 @@ const REFUSED_UNSENT: RoundMemberOutcome = {
   refresh: null,
 };
 
-// 端末の保存を読めず送信待ちの有無を確かめられないため、抜けるを呼び出さなかった結果。
-const FAILED_UNREADABLE: RoundMemberOutcome = {
-  write: { status: "error", reason: "failed" },
-  refresh: null,
-};
-
-// 端末に、このラウンドの送信待ち(サーバーで確定していない)の操作があるか。このタブの記録(保存の完了前を含む)と、端末の保存(ほかのタブが保存した操作を含む)の両方を見る。
-async function hasUnsent(hub: Deps["hub"], roundId: string): Promise<boolean> {
-  const streamId = roundStreamId(roundId);
-  if (outboxOf(hub.record(streamId)).length > 0) return true;
-  const stored = (await hub.readStored()).get(streamId);
-  return (
-    stored?.entries.some((entry) => entry.confirmedFields === undefined) ??
-    false
-  );
-}
-
-function refresh(deps: Deps, roundId: string): Promise<FetchResult<null>> {
-  return deps.refreshing
-    .refreshRound(roundId)
-    .catch(() => ({ status: "error", reason: "failed" }));
+// このタブの記録(保存の完了前を含む)に、このラウンドの送信待ち(サーバーで確定していない)の操作があるか。
+function hasUnsent(hub: Deps["hub"], roundId: string): boolean {
+  return outboxOf(hub.record(roundId)).length > 0;
 }
 
 // 通信できない場合を除き、失敗でも端末のベースを取り直し(時間切れでも効いた可能性がある)、完了を待って返す。
@@ -106,7 +86,10 @@ async function refreshAfter(
 ): Promise<RoundMemberOutcome> {
   return {
     write,
-    refresh: write.status === "offline" ? null : await refresh(deps, roundId),
+    refresh:
+      write.status === "offline"
+        ? null
+        : await deps.refreshing.refreshRound(roundId),
   };
 }
 
@@ -137,34 +120,35 @@ async function changeOwners(
     : { ...outcome, refresh: ids };
 }
 
-// ラウンドの取り直しの結果は表示しないため、取得した内容の結果を返す。
+// ラウンドの取り直しが通信できない・失敗なら、取得の失敗にする。「見つからない」は、画面が切り替わるため失敗にしない。
 async function loadSource(
   deps: Deps,
   roundId: string,
 ): Promise<FetchResult<RoundMembersSource>> {
-  const [people, ids] = await Promise.all([
+  const [people, ids, round] = await Promise.all([
     deps.fetching.fetchHistoryPeople(),
     fetchCancellableIds(deps, roundId),
-    refresh(deps, roundId),
+    deps.refreshing.refreshRound(roundId),
   ]);
   if (people.status !== "ok") return people;
   if (ids.status !== "ok") return ids;
+  if (round.status === "offline" || round.status === "error") return round;
   return {
     status: "ok",
     data: { people: people.data, cancellableIds: ids.data },
   };
 }
 
-// 抜ける。抜けられたら`afterLeft`を待つ。記憶した点数一覧の表示は、抜ける前のものなので捨てる。
+// 抜ける。抜けられたら`onLeft`を呼び、端末のベースを取り直す(完了は待たない)。記憶した点数一覧の表示は、抜ける前のものなので捨てる。
+// 取り直すと詳細の画面が読むだけに切り替わり、遷移の要否を問えなくなるため、`onLeft`(遷移)を先に呼ぶ。
+// 取り直しで、端末のベースは読むだけになるか消え、ホームの一覧から除かれる。
 async function leaveRound(
   deps: Deps,
   roundId: string,
-  afterLeft: () => Promise<void>,
+  onLeft: () => void,
 ): Promise<RoundMemberOutcome> {
   // 抜けた後に送る操作は権限が無く捨てられるため、送信が終わるまで抜けない。
-  const unsent = await hasUnsent(deps.hub, roundId).catch(() => null);
-  if (unsent === null) return FAILED_UNREADABLE;
-  if (unsent) return REFUSED_UNSENT;
+  if (hasUnsent(deps.hub, roundId)) return REFUSED_UNSENT;
   const write = await deps.content.fetchContent(() =>
     deps.gateway.leave(roundId),
   );
@@ -172,22 +156,9 @@ async function leaveRound(
     return refreshAfter(deps, roundId, write);
   }
   deps.historyPagesMemory.clear();
-  await afterLeft();
+  onLeft();
+  void deps.refreshing.refreshRound(roundId);
   return { write, refresh: null };
-}
-
-// 詳細から抜けた後。取り直すと画面が読むだけに切り替わり、遷移の要否を問えなくなるため、先に遷移してから取り直す(完了は待たない)。
-// 取り直しで、端末のベースは読むだけになるか消え、ホームの一覧から除かれる。
-function leaveToOrigin(
-  deps: Deps,
-  roundId: string,
-  origin: RoundOrigin,
-  isCurrent: () => boolean,
-) {
-  return leaveRound(deps, roundId, async () => {
-    if (isCurrent()) deps.pageNavigation.replace(originPathOf(origin));
-    void refresh(deps, roundId);
-  });
 }
 
 export function createRoundMemberCommands(deps: Deps): RoundMemberCommands {
@@ -205,10 +176,9 @@ export function createRoundMemberCommands(deps: Deps): RoundMemberCommands {
         gateway.setNumber(roundId, userId, shooterNumber),
       ),
     leave: (roundId, origin, isCurrent) =>
-      leaveToOrigin(deps, roundId, origin, isCurrent),
-    leaveInPlace: (roundId) =>
-      leaveRound(deps, roundId, async () => {
-        await refresh(deps, roundId);
+      leaveRound(deps, roundId, () => {
+        if (isCurrent()) deps.pageNavigation.replace(originPathOf(origin));
       }),
+    leaveInPlace: (roundId) => leaveRound(deps, roundId, () => {}),
   };
 }

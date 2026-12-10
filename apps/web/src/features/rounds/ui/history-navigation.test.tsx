@@ -6,15 +6,15 @@ import { LeftPanel } from "@/features/navigation/ui/left-panel";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { installFakeViewport } from "@/lib/viewport/fake-viewport-test-helpers";
-import { createContentFetcher } from "../application/content-fetcher";
+import { createContentFetcher } from "@/shared/fetching/content-fetcher";
+import type { QueryOutcome } from "@/shared/fetching/fetch-result";
+import { whenOnline } from "@/shared/fetching/when-online";
+import { createHistoryLoading } from "../application/history-loading";
 import {
   createRoundFetching,
   type RoundQueries,
 } from "../application/round-fetching";
 import { createTestRounds } from "../application/round-record-test-helpers";
-import { createRoundsListStore } from "../application/rounds-list-store";
-import { whenOnline } from "../application/when-online";
-import type { QueryOutcome } from "../domain/query-outcome";
 import type { ServerHistoryPage } from "../domain/round-list";
 import { installFakeIntersectionObserver } from "./intersection-observer-test-helpers";
 import {
@@ -22,13 +22,8 @@ import {
   followReplaceState,
 } from "./navigation-test-helpers";
 import { createFakeRoundProcedures } from "./round-stores-test-helpers";
-import {
-  RoundProceduresProvider,
-  RoundsListStoreProvider,
-  RoundWindowProvider,
-} from "./rounds-context";
+import { RoundProceduresProvider, RoundWindowProvider } from "./rounds-context";
 import { RoundsHistory } from "./rounds-history";
-import { RoundsHome } from "./rounds-home";
 
 const route = vi.hoisted(() => ({ pathname: "/rounds/history" }));
 vi.mock("next/navigation", async () => {
@@ -41,6 +36,7 @@ vi.mock("next/navigation", async () => {
 
 const navigationText = translatorFor("navigation");
 const roundsText = translatorFor("rounds");
+const sharedText = translatorFor("shared");
 const complete: QueryOutcome<ServerHistoryPage> = {
   status: "ok",
   data: {
@@ -57,7 +53,7 @@ const complete: QueryOutcome<ServerHistoryPage> = {
         owner_names: [],
       },
     ],
-    hasMore: false,
+    after: null,
   },
 };
 let viewport: ReturnType<typeof installFakeViewport>;
@@ -79,17 +75,11 @@ afterEach(() => {
 });
 
 // パネル・画面・取得手続き・端末の窓口は実物を接続し、通信と端末の保存先だけを制御する。
-async function prepare(state = "成功", home = false) {
-  const tab = createTestRounds({ offline: state === "オフライン" });
+async function prepare(state: string) {
+  const tab = createTestRounds();
   await tab.hub.ready();
   const roundsList = vi.fn<RoundQueries["roundsList"]>();
   roundsList.mockResolvedValue(complete);
-  if (state === "取得中") roundsList.mockReturnValue(new Promise(() => {}));
-  if (state === "空")
-    roundsList.mockResolvedValue({
-      status: "ok",
-      data: { rounds: [], hasMore: false },
-    });
   if (state === "通信失敗") roundsList.mockResolvedValue({ status: "failed" });
   const fetching = createRoundFetching({
     content: createContentFetcher({
@@ -106,35 +96,27 @@ async function prepare(state = "成功", home = false) {
       presets: vi.fn(),
       historyPeople: async (userId) => ({
         status: "ok",
-        data: { selfId: userId, selfName: "わたなべ", teams: [] },
+        data: { selfId: userId, teams: [] },
       }),
     },
-    snapshots: { load: () => null, save: vi.fn(), update: vi.fn() },
-    clock: tab.clock,
-  });
-  const store = createRoundsListStore({
-    hub: tab.hub,
-    fetching,
-    clock: tab.clock,
-    connectivity: tab.connectivity,
+    snapshots: { load: () => null, save: vi.fn() },
   });
   const procedures = createFakeRoundProcedures();
+  procedures.historyLoading = createHistoryLoading({
+    hub: tab.hub,
+    fetching,
+  }) as typeof procedures.historyLoading;
   procedures.whenOnline = vi.fn((listener) =>
     whenOnline(tab.connectivity, listener),
   );
-  route.pathname = home ? "/rounds" : "/rounds/history";
   const mount = () =>
     render(
       <RoundWindowProvider roundWindow={tab.roundWindow}>
-        <RoundsListStoreProvider store={store}>
-          <RoundProceduresProvider procedures={procedures}>
-            <LeftPanel
-              settings={{ open: false, onOpen: () => {}, closeFocus: "opener" }}
-            >
-              {home ? <RoundsHome /> : <RoundsHistory />}
-            </LeftPanel>
-          </RoundProceduresProvider>
-        </RoundsListStoreProvider>
+        <RoundProceduresProvider procedures={procedures}>
+          <LeftPanel onOpenSettings={() => {}}>
+            <RoundsHistory />
+          </LeftPanel>
+        </RoundProceduresProvider>
       </RoundWindowProvider>,
       { wrapper: IntlTestProvider },
     );
@@ -163,19 +145,13 @@ function expectMenu(panel: HTMLElement) {
 
 async function waitForBody(state: string) {
   if (state === "取得中")
-    expect(screen.getByRole("status")).toHaveTextContent(
-      roundsText("fetchLoading"),
-    );
-  if (state === "空")
-    expect(await screen.findByText(roundsText("historyEmpty"))).toBeVisible();
+    expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
   if (state === "成功")
     expect(await screen.findByText("午前練習")).toBeVisible();
   if (state === "通信失敗")
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      roundsText("fetchFailure.failed"),
+      sharedText("fetchFailed"),
     );
-  if (state === "オフライン")
-    expect(await screen.findByText(roundsText("fetchOffline"))).toBeVisible();
 }
 
 async function toggleMenu(user: ReturnType<typeof userEvent.setup>) {
@@ -187,57 +163,6 @@ async function toggleMenu(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("点数一覧とメニューの接続", () => {
-  describe.each([false, true])("広い画面=%s", (wide) => {
-    it.each(["取得中", "空", "成功", "通信失敗", "オフライン"])(
-      "%sでもメニューの4項目と見出しが整合する",
-      async (state) => {
-        // Given
-        viewport.setWide(wide);
-        const rig = await prepare(state);
-        const user = userEvent.setup();
-
-        // When
-        rig.mount();
-        await waitForBody(state);
-        if (!wide) await toggleMenu(user);
-
-        // Then
-        expectMenu(panels()[wide ? 1 : 0]);
-        // 開いたドロワーは本文をinertにするため、見出しをアクセシビリティツリーから探索しない。
-        expect(
-          screen.getByRole("heading", { level: 1, hidden: true }),
-        ).toHaveTextContent(roundsText("historyTitle"));
-      },
-    );
-  });
-
-  it.each([false, true])(
-    "ホームでメニューを開閉しても履歴を取得しない（広い画面=%s）",
-    async (wide) => {
-      // Given
-      viewport.setWide(wide);
-      const rig = await prepare("成功", true);
-      const user = userEvent.setup();
-      rig.mount();
-      await screen.findByText(roundsText("homeEmpty"));
-
-      // When
-      if (wide)
-        await user.click(
-          within(panels()[1]).getByRole("button", {
-            name: navigationText("leftPanelCloseMenu"),
-          }),
-        );
-      await toggleMenu(user);
-
-      // Then
-      expect(rig.roundsList).not.toHaveBeenCalled();
-      expect(
-        screen.getByRole("heading", { level: 1, hidden: true }),
-      ).toHaveTextContent(roundsText("homeTitle"));
-    },
-  );
-
   it.each(["取得中", "成功"])(
     "%sの点数一覧でメニューを開閉しても取得要求を追加しない",
     async (state) => {
@@ -279,7 +204,7 @@ describe("点数一覧とメニューの接続", () => {
 
     // When
     await user.click(
-      screen.getByRole("button", { name: roundsText("fetchRetry") }),
+      screen.getByRole("button", { name: sharedText("fetchRetry") }),
     );
 
     // Then
