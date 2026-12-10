@@ -55,8 +55,12 @@ function createFakeAccountSummaryStore(initial: AccountSummary | null = null) {
 
 // データベースの応答。成功は空の応答、失敗はエラーの本文を持つ応答。
 export const DB_OK: DbResponse = { data: null, error: null, status: 204 };
-export function dbError(message: string, status = 400): DbResponse {
-  return { data: null, error: { code: "P0001", message }, status };
+export function dbError(
+  message: string,
+  status = 400,
+  code = "P0001",
+): DbResponse {
+  return { data: null, error: { code, message }, status };
 }
 
 // 既定は、オンライン、認証サービスの操作は成功(利用者"user-1")、データベースの関数は成功、消去は成功。

@@ -12,13 +12,7 @@ import type { PageNavigation } from "@/shell";
 import type { Clock, Connectivity, UniqueIds, Visibility } from "@/signals";
 import type { DeviceStorage } from "@/storage";
 import type { Teams } from "@/teams";
-import {
-  createRecordStorage,
-  createRoundFetcher,
-  createRoundRecords,
-  createRoundSender,
-  type RoundRecords,
-} from "./ledger";
+import { createRoundRecords, type RoundRecords } from "./ledger";
 import { createMembership, type Membership } from "./membership";
 import { createReference, type Reference } from "./reference";
 import type { TargetFaceOption } from "./rules";
@@ -89,9 +83,8 @@ export function createRounds(deps: RoundsDeps): Rounds {
     database,
   });
   const records = createRoundRecords({
-    storage: createRecordStorage(),
-    sender: createRoundSender(database),
-    fetcher: createRoundFetcher({ content, database }),
+    database,
+    content,
     sessionReader: deps.sessionReader,
     connectivity,
     visibility: deps.visibility,

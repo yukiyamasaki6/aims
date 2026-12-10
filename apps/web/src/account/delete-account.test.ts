@@ -145,7 +145,7 @@ describe("アカウント削除", () => {
     const h = setup();
     await sendOtp(h);
     h.view.dispatch({ type: "captchaChecked", token: "resend-check" });
-    h.rpc.mockResolvedValue(dbError("team_admin_required"));
+    h.rpc.mockResolvedValue(dbError("team_admin_required", 400, "23514"));
     // When
     await h.deleteAccount.verifyCode({ code: "123456" }, h.view);
     // Then
@@ -187,6 +187,12 @@ describe("アカウント削除", () => {
       "other",
     ],
     [
+      "文言だけが同じ拒否(P0001、team_admin_required)",
+      "P0001",
+      "team_admin_required",
+      "other",
+    ],
+    [
       "同じコードの所有者の検査(23514、round_owner_required)",
       "23514",
       "round_owner_required",
@@ -199,7 +205,7 @@ describe("アカウント削除", () => {
       "other",
     ],
   ])(
-    "DBの拒否の%sは、文言で写し分ける(専用の種類は管理者が自分1人のチームだけ)",
+    "DBの拒否の%sは、コードと文言の組で写し分ける(専用の種類は管理者が自分1人のチームだけ)",
     async (_name, code, message, error) => {
       // Given
       const h = setup();

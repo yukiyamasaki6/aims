@@ -16,7 +16,7 @@ import {
 } from "./browser-record-storage";
 import type { OutboxItem, RecordSendResult, ServerRound } from "./core";
 import type { RoundFetcher, RoundFetchResult } from "./round-fetcher";
-import { createRoundRecords, type TargetFaceSource } from "./round-records";
+import { createRecordsOwner, type TargetFaceSource } from "./round-records";
 import type { RoundSender, SendOutcome } from "./round-sender";
 
 // 待っている要求と、その応答を届ける関数。
@@ -268,7 +268,7 @@ export function createRecordsHarness(
   const faces = createFakeTargetFaces(
     options.faces === undefined ? seedTargetFaces() : options.faces,
   );
-  const records = createRoundRecords({
+  const records = createRecordsOwner({
     storage,
     sender: send.sender,
     fetcher: fetch.fetcher,

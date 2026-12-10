@@ -358,7 +358,7 @@ describe("削除画面のコード入力", () => {
   it("管理者が自分1人のチームがあるために削除を断られると、意思確認へ戻って解消の方法を含む専用の文言を示し、その他の失敗の文言は出さない(文言)", async () => {
     // Given
     const h = setup();
-    h.rpc.mockResolvedValue(dbError("team_admin_required"));
+    h.rpc.mockResolvedValue(dbError("team_admin_required", 400, "23514"));
     const user = userEvent.setup();
     await enterCode(user);
     // When

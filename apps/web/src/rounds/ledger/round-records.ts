@@ -6,7 +6,7 @@
 // 2. 意図と送信の結果は、メモリを先に変え、保存への書込みは、ラウンドごとの1本の連鎖に、メモリを変えた順で積む。取得の結果だけは、連鎖の中で保存し、その後にメモリを変える(別のタブが付けた確定の印は、保存にだけあるため)。
 // 3. 送信と取得の結果は、始めたときの利用者と今の利用者が同じときだけ反映する(利用者は起動のときに決まり、替わらない。替わったときは、セッションの見張りが画面を読み込み直す)。
 // 1つのタブの中の保証で、タブの間では調整しない。
-import type { SignedInReader } from "@/action";
+import type { ContentFetcher, SignedInReader } from "@/action";
 import type { Clock, Connectivity, UniqueIds, Visibility } from "@/signals";
 import {
   type DistanceChanges,
@@ -28,7 +28,10 @@ import {
   statusOperation,
   type TargetFaceOption,
 } from "../rules";
-import type { RecordStorage } from "./browser-record-storage";
+import {
+  createRecordStorage,
+  type RecordStorage,
+} from "./browser-record-storage";
 import {
   type Acceptance,
   type Applied,
@@ -65,8 +68,17 @@ import {
   settleFailed,
   settleSucceeded,
 } from "./core";
-import type { RoundFetcher } from "./round-fetcher";
-import type { RoundSender, SendOutcome } from "./round-sender";
+import {
+  createRoundFetcher,
+  type RoundFetcher,
+  type RoundReadDatabase,
+} from "./round-fetcher";
+import {
+  createRoundSender,
+  type RoundSender,
+  type RoundWriteDatabase,
+  type SendOutcome,
+} from "./round-sender";
 
 // 的の一覧。`rounds/reference`の的の一覧と同じ形(写しの読取り、取得、写しが書かれた通知)を、構造の型で受け取る。
 // 取得の結果は読まない(写しを書くのは的の一覧の持ち主で、書いたことは`watch`で知る)。
@@ -151,7 +163,7 @@ type Derived = {
 
 const ignore = () => {};
 
-export function createRoundRecords(deps: RoundRecordsDeps): RoundRecords {
+export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
   const {
     storage,
     sender,
@@ -602,4 +614,21 @@ export function createRoundRecords(deps: RoundRecordsDeps): RoundRecords {
         void inChain(roundId, () => storage.drop(roundId, owner));
     },
   };
+}
+
+// `rounds`の生成関数が呼ぶ、記録の持ち主の生成。外部との接続(端末の保存、送信、写しの取得)は、ここで組み立てる。
+export function createRoundRecords({
+  database,
+  content,
+  ...deps
+}: Omit<RoundRecordsDeps, "storage" | "sender" | "fetcher"> & {
+  database: RoundWriteDatabase & RoundReadDatabase;
+  content: ContentFetcher;
+}): RoundRecords {
+  return createRecordsOwner({
+    ...deps,
+    storage: createRecordStorage(),
+    sender: createRoundSender(database),
+    fetcher: createRoundFetcher({ content, database }),
+  });
 }

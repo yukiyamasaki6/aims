@@ -15,12 +15,12 @@ import {
 import type { ServerPeopleTeam } from "./people";
 import type { ServerTeam, TeamRole } from "./team";
 import {
+  createTeams,
   PEOPLE_COLUMNS,
   TEAM_COLUMNS,
   TEAMS_COLUMNS,
   type TeamsDatabase,
-} from "./team-queries";
-import { createTeams } from "./teams";
+} from "./teams";
 import { TeamsProvider } from "./teams-context";
 
 export const TEAM_ID = "123e4567-e89b-12d3-a456-426614174000";
