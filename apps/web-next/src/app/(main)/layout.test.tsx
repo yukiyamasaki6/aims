@@ -1,3 +1,4 @@
+import "fake-indexeddb/auto";
 import { act, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
@@ -29,12 +30,22 @@ vi.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
 }));
 
-// チームの画面は、チームの単位のテストで確かめるため、どの画面かだけを描く代役に差し替える。
+// 能力の画面は、それぞれの単位のテストで確かめるため、どの画面かだけを描く代役に差し替える。
 vi.mock("@/teams", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   TeamsScreen: () => <p>チームの一覧の画面</p>,
   TeamAddScreen: () => <p>チームの追加の画面</p>,
   TeamScreen: () => <p>チームの画面</p>,
+}));
+vi.mock("@/rounds", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  RoundsHomeScreen: () => <p>ラウンドのホームの画面</p>,
+  RoundStartScreen: () => <p>ラウンドの開始の画面</p>,
+  RoundDetailScreen: () => <p>ラウンドの詳細の画面</p>,
+}));
+vi.mock("@/history", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  HistoryScreen: () => <p>履歴の画面</p>,
 }));
 
 // location.replace・reloadだけを差し替える。パス・クエリ・ハッシュは、jsdomの実の場所(履歴)を読む。設定パネルがhistory.pushStateでハッシュを書くため。
@@ -164,18 +175,16 @@ describe("MainLayout", () => {
       expect(screen.getByText(name)).toBeInTheDocument();
     });
 
-    it("パスが/roundsのとき、左のパネルの中に、水和の目印を付けた仮の画面を描く", async () => {
+    it("パスが/roundsのとき、左のパネルの中に、ラウンドのホームの画面を描く", async () => {
       // Given
       setLocation("/rounds");
 
       // When
-      const { container } = renderLayout();
+      renderLayout();
       await flush();
 
       // Then
-      expect(
-        container.querySelector('main[data-hydrated="true"]'),
-      ).not.toBeNull();
+      expect(screen.getByText("ラウンドのホームの画面")).toBeInTheDocument();
       // 左のパネルは、幅ごとの2つの枠(ドロワーと縦の列)に同じ項目を描く。
       expect(
         screen.getAllByRole("link", {
@@ -184,22 +193,21 @@ describe("MainLayout", () => {
       ).toBeGreaterThan(0);
     });
 
-    it.each(["/rounds/history", "/rounds/new", `/rounds/${Id}`])(
-      "パスが%sのとき、仮の画面を描く",
-      async (pathname) => {
-        // Given
-        setLocation(pathname);
+    it.each([
+      ["/rounds/history", "履歴の画面"],
+      ["/rounds/new", "ラウンドの開始の画面"],
+      [`/rounds/${Id}`, "ラウンドの詳細の画面"],
+    ])("パスが%sのとき、%sを描く", async (pathname, name) => {
+      // Given
+      setLocation(pathname);
 
-        // When
-        const { container } = renderLayout();
-        await flush();
+      // When
+      renderLayout();
+      await flush();
 
-        // Then
-        expect(
-          container.querySelector("main[data-placeholder-screen]"),
-        ).not.toBeNull();
-      },
-    );
+      // Then
+      expect(screen.getByText(name)).toBeInTheDocument();
+    });
 
     it("履歴を積んでパスが変わると、新しいパスの画面に描き替える", async () => {
       // Given
@@ -247,7 +255,7 @@ describe("MainLayout", () => {
     });
   });
 
-  // 記録の利用者は、開始のときに端末の識別情報から1度だけ読む(記録の持ち主が載る段6までの仮の結線)。
+  // 記録の利用者は、記録の持ち主(`rounds`)の利用者である。開始のときに、端末の識別情報から決める。
   describe("記録の利用者", () => {
     it("端末に記録した利用者と同じ利用者のサインインの通知では、読み込み直さない", async () => {
       // Given

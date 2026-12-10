@@ -1,1 +1,1 @@
-export { PlaceholderScreen as default } from "../../../placeholder-screen";
+export { HistoryScreen as default } from "../../../history-screens";

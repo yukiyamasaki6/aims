@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import "fake-indexeddb/auto";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +9,7 @@ import {
   type FakeViewport,
   installFakeViewport,
 } from "@/shell/fake-viewport-test-helpers";
+import type { DeviceStorage } from "@/storage";
 import { RootClientEntry } from "./root-client-entry";
 
 // 入口のテスト。SDK(@supabase/ssr)の接続だけを差し替え、土台と能力の生成、提供、画面は実物を通す。
@@ -18,6 +20,20 @@ const supabase = vi.hoisted(() => ({
 vi.mock("@supabase/ssr", () => ({
   createBrowserClient: supabase.createBrowserClient,
 }));
+
+// 入口が作る保存の取っ手を見るため、生成関数だけを包む(登録表と取っ手は実物)。
+const storages = vi.hoisted((): DeviceStorage[] => []);
+vi.mock("@/storage", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/storage")>();
+  return {
+    ...actual,
+    createStorage: () => {
+      const storage = actual.createStorage();
+      storages.push(storage);
+      return storage;
+    },
+  };
+});
 
 // 同梱のお知らせは、入口が読む実データのため、テストでは1件に差し替える。
 vi.mock("@/content", async (importOriginal) => ({
@@ -85,6 +101,24 @@ describe("RootClientEntry", () => {
       expect(replaceState).not.toHaveBeenCalled();
       expect(getItem).not.toHaveBeenCalled();
       expect(supabase.createBrowserClient).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("退会の消去", () => {
+    it("保存の登録表で「消す」の行は、全て、消す関数が登録されている", () => {
+      // Given
+      storages.length = 0;
+
+      // When
+      render(
+        <RootClientEntry>
+          <p>子要素</p>
+        </RootClientEntry>,
+      );
+
+      // Then
+      expect(storages).toHaveLength(1);
+      expect(storages[0].unregistered()).toEqual([]);
     });
   });
 
@@ -166,6 +200,41 @@ describe("RootClientEntry", () => {
         "",
         "/rounds/history?return=1",
       );
+      expect(pushState).not.toHaveBeenCalled();
+    });
+
+    it("読み込みの後に、制御するService Workerが新しい版へ替わると、リンクで移り先のページ全体を読み込む", async () => {
+      // Given: 制御された文書で、制御するService Workerが替わる。
+      window.history.replaceState(null, "", "/rounds");
+      const listeners: Array<() => void> = [];
+      vi.stubGlobal("navigator", {
+        ...navigator,
+        serviceWorker: {
+          controller: {},
+          register: vi.fn(async () => ({ update: vi.fn(async () => {}) })),
+          addEventListener: (_type: string, listener: () => void) => {
+            listeners.push(listener);
+          },
+        },
+      });
+      const assign = vi.fn();
+      vi.stubGlobal("location", { ...window.location, assign });
+      const pushState = vi.spyOn(window.history, "pushState");
+      const user = userEvent.setup();
+      render(
+        <RootClientEntry>
+          <AppLink href="/teams">チーム</AppLink>
+        </RootClientEntry>,
+      );
+      act(() => {
+        for (const listener of listeners) listener();
+      });
+
+      // When
+      await user.click(screen.getByRole("link", { name: "チーム" }));
+
+      // Then: 記録の保存を待ってから、ページ全体を読み込む。
+      await vi.waitFor(() => expect(assign).toHaveBeenCalledWith("/teams"));
       expect(pushState).not.toHaveBeenCalled();
     });
   });

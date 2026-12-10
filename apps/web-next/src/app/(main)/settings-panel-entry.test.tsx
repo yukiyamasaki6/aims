@@ -1,3 +1,4 @@
+import "fake-indexeddb/auto";
 import { act, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";

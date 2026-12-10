@@ -2,6 +2,12 @@
 
 import { usePathname } from "next/navigation";
 import { type ComponentType, useEffect } from "react";
+import { HistoryScreen } from "@/history";
+import {
+  RoundDetailScreen,
+  RoundStartScreen,
+  RoundsHomeScreen,
+} from "@/rounds";
 import {
   type FramePath,
   framePathOf,
@@ -16,17 +22,14 @@ import {
 import { useSession } from "@/session";
 import { LeftPanel, useSettingsRoute } from "@/shell";
 import { TeamAddScreen, TeamScreen, TeamsScreen } from "@/teams";
-import { PlaceholderScreen } from "../placeholder-screen";
-import { RoundsPlaceholderScreen } from "../rounds-placeholder-screen";
 import { SettingsPanelEntry } from "./settings-panel-entry";
 
 // サインイン後の画面の表(枠の経路ごとの画面の部品。その経路のページが返すものと同じ)。経路の表の型で、行の欠けを止める。
-// ラウンドの画面と履歴は、段6まで仮の画面である。
 const SCREENS: Record<FramePath, ComponentType> = {
-  [ROUNDS_PATH]: RoundsPlaceholderScreen,
-  [ROUNDS_HISTORY_PATH]: PlaceholderScreen,
-  [NEW_ROUND_PATH]: PlaceholderScreen,
-  [ROUND_FRAME_PATH]: PlaceholderScreen,
+  [ROUNDS_PATH]: RoundsHomeScreen,
+  [ROUNDS_HISTORY_PATH]: HistoryScreen,
+  [NEW_ROUND_PATH]: RoundStartScreen,
+  [ROUND_FRAME_PATH]: RoundDetailScreen,
   [TEAMS_PATH]: TeamsScreen,
   [NEW_TEAM_PATH]: TeamAddScreen,
   [TEAM_FRAME_PATH]: TeamScreen,

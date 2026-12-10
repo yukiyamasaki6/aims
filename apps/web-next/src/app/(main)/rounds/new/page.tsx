@@ -1,1 +1,1 @@
-export { PlaceholderScreen as default } from "../../../placeholder-screen";
+export { RoundStartScreen as default } from "../../../rounds-screens";

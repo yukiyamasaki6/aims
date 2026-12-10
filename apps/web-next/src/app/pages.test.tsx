@@ -15,6 +15,16 @@ vi.mock("@/account", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   SignInScreen: () => <main data-screen="SignInScreen" />,
 }));
+vi.mock("@/rounds", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  RoundsHomeScreen: () => <main data-screen="RoundsHomeScreen" />,
+  RoundStartScreen: () => <main data-screen="RoundStartScreen" />,
+  RoundDetailScreen: () => <main data-screen="RoundDetailScreen" />,
+}));
+vi.mock("@/history", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  HistoryScreen: () => <main data-screen="HistoryScreen" />,
+}));
 vi.mock("@/content", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   IntroScreen: () => <main data-screen="IntroScreen" />,
@@ -73,13 +83,16 @@ describe("経路の表とapp/のページのファイルの照合", () => {
 });
 
 describe("ページのファイルが返す画面", () => {
-  // 仮の画面(placeholder)は、段6でラウンドの画面と履歴に差し替える。
   it.each([
     ["/", "IntroScreen"],
     ["/signin", "SignInScreen"],
     ["/teams", "TeamsScreen"],
     ["/teams/new", "TeamAddScreen"],
     ["/teams/:id", "TeamScreen"],
+    ["/rounds", "RoundsHomeScreen"],
+    ["/rounds/new", "RoundStartScreen"],
+    ["/rounds/:id", "RoundDetailScreen"],
+    ["/rounds/history", "HistoryScreen"],
   ])("%sのページは、%sを返す", (pattern, name) => {
     // Given
     const Page = (pages.get(pattern) as PageModule).default;
@@ -90,19 +103,6 @@ describe("ページのファイルが返す画面", () => {
     // Then
     expect(
       container.querySelector(`main[data-screen="${name}"]`),
-    ).not.toBeNull();
-  });
-
-  it("/roundsのページは、水和の後に目印(data-hydrated)を付けた仮の画面を返す", () => {
-    // Given
-    const Page = (pages.get("/rounds") as PageModule).default;
-
-    // When
-    const { container } = render(<Page />, { wrapper: IntlTestProvider });
-
-    // Then
-    expect(
-      container.querySelector('main[data-hydrated="true"]'),
     ).not.toBeNull();
   });
 });
