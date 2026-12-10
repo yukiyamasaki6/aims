@@ -13,7 +13,6 @@ import {
   type Distance,
   distanceChangesOf,
   isRoundInProgress,
-  type RoundOwner,
   type RoundState,
   type ScoreSummary,
   summarizeRound,
@@ -57,11 +56,21 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
   // 所有者のダイアログは、ヘッダーの共有のボタンと、射手の選択欄の「射手を登録」から開く。
   const [membersOpen, setMembersOpen] = useState(false);
   const { readOnly } = state;
-  const { keypadButtons, shooterSelect } = keypadSlots(
-    keypad,
-    input,
-    { targetFaces, owners: state.owners },
-    () => setMembersOpen(true),
+  // テンキーの中身と射手の選択欄。指すマスがあるか、格納の動きの間(直近の距離を保持)だけ付く。一度も指していないときは距離が無く、付かない。
+  const distance = keypad.keypadDistance;
+  const keypadButtons = distance && (
+    <KeypadButtons
+      keypadDistance={distance}
+      targetFaces={targetFaces}
+      input={input}
+    />
+  );
+  const shooterSelect = distance && (
+    <ShooterSelect
+      owners={state.owners}
+      input={input}
+      onManage={() => setMembersOpen(true)}
+    />
   );
   return (
     <DetailFrame
@@ -140,28 +149,6 @@ function ScrollArea({
       </div>
     </main>
   );
-}
-
-// テンキーの中身と射手の選択欄。指すマスがあるか、格納の動きの間(直近の距離を保持)だけ付く。一度も指していないときは距離が無く、付かない。
-function keypadSlots(
-  keypad: KeypadLayout,
-  input: ShotInput,
-  round: { targetFaces: TargetFaceOption[]; owners: RoundOwner[] },
-  onManage: () => void,
-) {
-  const distance = keypad.keypadDistance;
-  return {
-    keypadButtons: distance && (
-      <KeypadButtons
-        keypadDistance={distance}
-        targetFaces={round.targetFaces}
-        input={input}
-      />
-    ),
-    shooterSelect: distance && (
-      <ShooterSelect owners={round.owners} input={input} onManage={onManage} />
-    ),
-  };
 }
 
 // ヘッダーのラウンド名。読むだけでなければ編集できる。
@@ -257,10 +244,15 @@ function ScorecardBody({
   inProgress,
   input,
 }: ScorecardProps & { inProgress: boolean; input: ShotInput }) {
+  const t = useTranslations("rounds");
   const records = useRoundRecords();
+  const editing = useDistanceEditing(roundId, input);
   // 距離の無い入力中のラウンドを開いたときは、設定のダイアログを最初から開く。
   const [initiallyEmpty] = useState(state.distances.length === 0);
   const { roundConfig, distances, shots, readOnly } = state;
+  // 記録済みのマスに射手の番号を添えるのは、ラウンド全体の矢の射手が2種類以上のときである。
+  const showShooterNumber =
+    new Set(shots.map((s) => s.shooter_number)).size >= 2;
   return (
     <div className="flex flex-1 flex-col gap-6 px-8 pt-4 pb-8">
       <RoundConfigPanel
@@ -273,76 +265,53 @@ function ScorecardBody({
       <RoundSummaryBar
         summary={summarizeRound(distances, targetFaces, shots)}
       />
-      <DistanceList
-        roundId={roundId}
-        state={state}
-        targetFaces={targetFaces}
-        input={input}
-      />
-    </div>
-  );
-}
-
-// 距離ごとのカードと、距離を足すボタン。
-function DistanceList({
-  roundId,
-  state,
-  targetFaces,
-  input,
-}: ScorecardProps & { input: ShotInput }) {
-  const t = useTranslations("rounds");
-  const editing = useDistanceEditing(roundId, input);
-  const { roundConfig, distances, shots, readOnly } = state;
-  // 記録済みのマスに射手の番号を添えるのは、ラウンド全体の矢の射手が2種類以上のときである。
-  const showShooterNumber =
-    new Set(shots.map((s) => s.shooter_number)).size >= 2;
-  return (
-    <div className="flex flex-col gap-4">
-      {distances.map((d, index) => (
-        <DistanceCard
-          key={d.id}
-          distance={d}
-          displayNumber={index + 1}
-          shots={shots}
-          targetFaces={targetFaces}
-          roundFormat={roundConfig.format}
-          readOnly={readOnly}
-          showShooterNumber={showShooterNumber}
-          pointer={input.input.pointer}
-          onToggleEditing={() => editing.toggle(d.id)}
-          onSelectCell={input.selectCell}
-          editor={
-            editing.editingId === d.id && (
-              <DistanceDialog
-                distance={d}
-                displayNumber={index + 1}
-                shots={shots.filter((s) => s.distance_id === d.id)}
-                targetFaces={targetFaces}
-                roundFormat={roundConfig.format}
-                roundBowType={roundConfig.bowType}
-                onSave={(origin, saved) =>
-                  editing.save(distances, origin, saved)
-                }
-                onDelete={() => editing.remove(d.id)}
-                onClose={editing.close}
-              />
-            )
-          }
-        />
-      ))}
-      {!readOnly && (
-        <Button
-          type="button"
-          variant="outline"
-          size="lg"
-          data-testid="add-distance-button"
-          onClick={editing.add}
-          className="h-12 border-dashed"
-        >
-          <Plus />
-          {t("addDistance")}
-        </Button>
-      )}
+      <div className="flex flex-col gap-4">
+        {distances.map((d, index) => (
+          <DistanceCard
+            key={d.id}
+            distance={d}
+            displayNumber={index + 1}
+            shots={shots}
+            targetFaces={targetFaces}
+            roundFormat={roundConfig.format}
+            readOnly={readOnly}
+            showShooterNumber={showShooterNumber}
+            pointer={input.input.pointer}
+            onToggleEditing={() => editing.toggle(d.id)}
+            onSelectCell={input.selectCell}
+            editor={
+              editing.editingId === d.id && (
+                <DistanceDialog
+                  distance={d}
+                  displayNumber={index + 1}
+                  shots={shots.filter((s) => s.distance_id === d.id)}
+                  targetFaces={targetFaces}
+                  roundFormat={roundConfig.format}
+                  roundBowType={roundConfig.bowType}
+                  onSave={(origin, saved) =>
+                    editing.save(distances, origin, saved)
+                  }
+                  onDelete={() => editing.remove(d.id)}
+                  onClose={editing.close}
+                />
+              )
+            }
+          />
+        ))}
+        {!readOnly && (
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            data-testid="add-distance-button"
+            onClick={editing.add}
+            className="h-12 border-dashed"
+          >
+            <Plus />
+            {t("addDistance")}
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

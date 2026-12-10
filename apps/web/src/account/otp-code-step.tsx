@@ -1,64 +1,67 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { type FormEvent, type RefObject, useId } from "react";
+import { type RefObject, useId } from "react";
 import { BACK_CONTROL_CLASS, BackIcon } from "@/shell";
 import { BusyButton, FieldError, Input } from "@/ui";
 import { AUTH_CODE_LENGTH } from "./auth-code";
+import type { EmailOtpFlow } from "./email-otp-flow";
 import { Turnstile, type TurnstileReset } from "./turnstile";
+import { useAuthTexts } from "./use-auth-texts";
+import type { useCheckWait } from "./use-check-wait";
+import { useCodeInput } from "./use-code-entry";
 
-// 実行中の確認(verify)か、コードの送付(send。この段階では再送)。
+// 実行中の確認(verify)か、コードの送付(send。この段階では再送)。どちらかが実行中の間は、3つのボタンを無効にする。
 type Pending = "verify" | "send" | null;
 
 type OtpCodeStepProps = {
   email: string;
-  code: string;
-  onCodeChange: (value: string) => void;
-  codeError: string | undefined;
-  // 実行中の確認か再送。どちらかが実行中の間は、3つのボタンを無効にする。
-  pending: Pending;
-  error: string | null;
-  onBack: () => void;
+  // 画面の状態と約束(useScreenViewの結果のうち、この部品が使う部分)。
+  screen: {
+    state: Pick<
+      EmailOtpFlow,
+      "fieldErrors" | "pending" | "error" | "resendCooldown"
+    >;
+    view: {
+      dispatch(
+        event:
+          | { type: "captchaChecked"; token: string | null }
+          | { type: "emailStepReturned" },
+      ): void;
+    };
+    checkRef: RefObject<TurnstileReset | undefined>;
+  };
+  siteKey: string;
+  checkProps: ReturnType<typeof useCheckWait>["checkProps"];
   // 確認ボタンの文言と見た目。
   verifyLabel: string;
   verifyVariant: "default" | "destructive";
-  onVerify: (e: FormEvent<HTMLFormElement>) => void;
+  onVerify: (code: string) => void;
   onResend: () => void;
-  siteKey: string;
-  checkRef: RefObject<TurnstileReset | undefined>;
-  onCheck: (token: string | null) => void;
-  onFailed: () => void;
-  waiting: boolean;
-  resendCooldown: number;
 };
 
+// メール確認コードの流れの状態から、コード入力の段階を描く。コードの入力値は、この部品が持つ。
 export function OtpCodeStep({
   email,
-  code,
-  onCodeChange,
-  codeError,
-  pending,
-  error,
-  onBack,
+  screen: { state: flow, view, checkRef },
+  siteKey,
+  checkProps,
   verifyLabel,
   verifyVariant,
   onVerify,
   onResend,
-  siteKey,
-  checkRef,
-  onCheck,
-  onFailed,
-  waiting,
-  resendCooldown,
 }: OtpCodeStepProps) {
   const t = useTranslations("auth");
+  const texts = useAuthTexts();
   const codeErrorId = useId();
+  const [code, setCode] = useCodeInput(flow.resendCooldown);
+  const error = texts.screenError(flow.error, flow.fieldErrors.captcha);
   return (
     <>
       <button
         type="button"
-        onClick={onBack}
-        disabled={pending !== null}
+        onClick={() => view.dispatch({ type: "emailStepReturned" })}
+        disabled={flow.pending !== null}
         className={`${BACK_CONTROL_CLASS} self-start`}
       >
         <BackIcon />
@@ -67,16 +70,42 @@ export function OtpCodeStep({
       <p className="text-center text-muted-foreground text-sm">
         {t("otpDescription", { email })}
       </p>
-      <CodeEntryForm
-        code={code}
-        onCodeChange={onCodeChange}
-        error={codeError}
-        pending={pending}
-        errorId={codeErrorId}
-        onSubmit={onVerify}
-        verifyLabel={verifyLabel}
-        verifyVariant={verifyVariant}
-      />
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onVerify(code);
+        }}
+        noValidate
+        className="flex w-full flex-col gap-3"
+      >
+        <FieldError
+          errorId={codeErrorId}
+          error={texts.fieldError("code", flow.fieldErrors.code)}
+        >
+          {(aria) => (
+            <Input
+              type="text"
+              inputMode="numeric"
+              name="code"
+              autoComplete="one-time-code"
+              placeholder={t("otpCodePlaceholder")}
+              className="text-center tracking-widest"
+              maxLength={AUTH_CODE_LENGTH}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              {...aria}
+            />
+          )}
+        </FieldError>
+        <BusyButton
+          type="submit"
+          variant={verifyVariant}
+          busy={flow.pending !== null}
+          spinner={flow.pending === "verify"}
+        >
+          {verifyLabel}
+        </BusyButton>
+      </form>
       {error && <p className="text-center text-destructive text-sm">{error}</p>}
       <p className="text-center text-muted-foreground text-sm">
         {t("otpSpamNote")}
@@ -84,66 +113,15 @@ export function OtpCodeStep({
       <Turnstile
         siteKey={siteKey}
         ref={checkRef}
-        onVerify={onCheck}
-        onFailed={onFailed}
-        waiting={waiting}
+        onVerify={(token) => view.dispatch({ type: "captchaChecked", token })}
+        {...checkProps}
       />
       <ResendSection
-        pending={pending}
-        resendCooldown={resendCooldown}
+        pending={flow.pending}
+        resendCooldown={flow.resendCooldown}
         onResend={onResend}
       />
     </>
-  );
-}
-
-function CodeEntryForm({
-  code,
-  onCodeChange,
-  error,
-  pending,
-  errorId,
-  onSubmit,
-  verifyLabel,
-  verifyVariant,
-}: {
-  code: string;
-  onCodeChange: (value: string) => void;
-  error: string | undefined;
-  pending: Pending;
-  errorId: string;
-  onSubmit: (e: FormEvent<HTMLFormElement>) => void;
-  verifyLabel: string;
-  verifyVariant: "default" | "destructive";
-}) {
-  const t = useTranslations("auth");
-  return (
-    <form onSubmit={onSubmit} noValidate className="flex w-full flex-col gap-3">
-      <FieldError errorId={errorId} error={error}>
-        {(aria) => (
-          <Input
-            type="text"
-            inputMode="numeric"
-            name="code"
-            autoComplete="one-time-code"
-            placeholder={t("otpCodePlaceholder")}
-            className="text-center tracking-widest"
-            maxLength={AUTH_CODE_LENGTH}
-            value={code}
-            onChange={(e) => onCodeChange(e.target.value)}
-            {...aria}
-          />
-        )}
-      </FieldError>
-      <BusyButton
-        type="submit"
-        variant={verifyVariant}
-        busy={pending !== null}
-        spinner={pending === "verify"}
-      >
-        {verifyLabel}
-      </BusyButton>
-    </form>
   );
 }
 

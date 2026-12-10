@@ -222,58 +222,6 @@ function contentOf(
   };
 }
 
-// 一覧の本体。取得の状態、0件、カードと末尾。
-function HistoryBody({
-  content,
-  input,
-  more,
-  tailRef,
-  onRetry,
-  onRetryMore,
-  onDelete,
-  onLeave,
-}: {
-  content: HistoryContent;
-  input: HistoryInput;
-  more: MoreStatus;
-  tailRef: (element: HTMLDivElement | null) => void;
-  onRetry: () => void;
-  onRetryMore: () => void;
-  onDelete: (round: RoundListItem) => void;
-  onLeave: (round: RoundListItem) => void;
-}) {
-  const t = useTranslations("rounds");
-  if (content.rest) {
-    return (
-      <FetchState
-        view={content.rest}
-        onRetry={onRetry}
-        loading={<RoundCardsSkeleton />}
-      />
-    );
-  }
-  const { rounds, hasMore } = content;
-  if (rounds.length === 0 && !hasMore) {
-    return <RowNotice>{t("historyEmpty")}</RowNotice>;
-  }
-  return (
-    <>
-      <HistoryCards
-        input={input}
-        items={rounds}
-        onDelete={onDelete}
-        onLeave={onLeave}
-      />
-      <HistoryTail
-        hasMore={hasMore}
-        more={more}
-        tailRef={tailRef}
-        onRetry={onRetryMore}
-      />
-    </>
-  );
-}
-
 // 適用した条件。最初の描画で記憶から読み、検索のたびに記憶へ書く。
 // 記憶はブラウザでだけ読める。呼ぶ画面は静的な枠に描かれない(Suspenseの内側で、先にURLの検索部を読む)。
 function useAppliedInput() {
@@ -287,6 +235,7 @@ function useAppliedInput() {
 }
 
 function HistoryScreenBody() {
+  const t = useTranslations("rounds");
   // URLの検索部はブラウザでだけ読める。静的な枠の生成はここで止まり、代替表示を残す(この後の条件の記憶もブラウザでだけ読む)。
   const marked = isHistoryReturn(useSearchParams().toString());
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -318,16 +267,31 @@ function HistoryScreenBody() {
       scrollRef={scrollRef}
     >
       <div>
-        <HistoryBody
-          content={content}
-          input={input}
-          more={pages.more}
-          tailRef={pages.tailRef}
-          onRetry={pages.retry}
-          onRetryMore={pages.retryMore}
-          onDelete={requestDelete}
-          onLeave={requestLeave}
-        />
+        {/* 一覧の本体。取得の状態、0件、カードと末尾。 */}
+        {content.rest ? (
+          <FetchState
+            view={content.rest}
+            onRetry={pages.retry}
+            loading={<RoundCardsSkeleton />}
+          />
+        ) : content.rounds.length === 0 && !content.hasMore ? (
+          <RowNotice>{t("historyEmpty")}</RowNotice>
+        ) : (
+          <>
+            <HistoryCards
+              input={input}
+              items={content.rounds}
+              onDelete={requestDelete}
+              onLeave={requestLeave}
+            />
+            <HistoryTail
+              hasMore={content.hasMore}
+              more={pages.more}
+              tailRef={pages.tailRef}
+              onRetry={pages.retryMore}
+            />
+          </>
+        )}
         {leaveDialog}
         {deleteDialog}
       </div>

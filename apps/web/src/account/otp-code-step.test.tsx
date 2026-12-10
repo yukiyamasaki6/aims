@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type ComponentProps, forwardRef } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -9,52 +9,70 @@ import { OtpCodeStep } from "./otp-code-step";
 
 const authText = translatorFor("auth");
 
+const widget = vi.hoisted(() => ({
+  onVerify: undefined as ((token: string | null) => void) | undefined,
+  onFailed: undefined as (() => void) | undefined,
+}));
+
 // 外部のTurnstileウィジェット（iframe）を包むコンポーネントのため境界としてモックする。
 vi.mock("./turnstile", () => ({
-  Turnstile: forwardRef(function TurnstileStub() {
+  Turnstile: forwardRef<
+    unknown,
+    { onVerify: (token: string | null) => void; onFailed: () => void }
+  >(function TurnstileStub({ onVerify, onFailed }) {
+    widget.onVerify = onVerify;
+    widget.onFailed = onFailed;
     return <div data-testid="turnstile-stub" />;
   }),
 }));
 
 type Props = ComponentProps<typeof OtpCodeStep>;
+type State = Props["screen"]["state"];
 
-function createForm(overrides: Partial<Props> = {}) {
-  return {
-    email: "user@example.com",
-    code: "",
-    onCodeChange: vi.fn(),
-    codeError: undefined,
-    pending: null,
-    error: null,
-    onBack: vi.fn(),
-    verifyLabel: authText("otpVerify"),
-    verifyVariant: "default",
-    onVerify: vi.fn((e) => e.preventDefault()),
-    onResend: vi.fn(),
+function createStep(
+  state: Partial<State> = {},
+  overrides: Partial<Omit<Props, "screen">> = {},
+) {
+  const dispatch = vi.fn();
+  const props = {
+    email: "archer@example.test",
+    screen: {
+      state: {
+        fieldErrors: {},
+        pending: null,
+        error: null,
+        resendCooldown: 0,
+        ...state,
+      },
+      view: { dispatch },
+      checkRef: { current: undefined },
+    },
     siteKey: "site-key",
-    checkRef: { current: undefined },
-    onCheck: vi.fn(),
-    waiting: false,
-    onFailed: vi.fn(),
-    resendCooldown: 0,
+    checkProps: { waiting: false, onFailed: vi.fn() },
+    verifyLabel: authText("otpVerify"),
+    verifyVariant: "default" as const,
+    onVerify: vi.fn(),
+    onResend: vi.fn(),
     ...overrides,
-  } satisfies Props;
+  };
+  return { props, dispatch };
 }
 
-function renderStep(form: Props) {
-  return render(<OtpCodeStep {...form} />, {
-    wrapper: IntlTestProvider,
-  });
+function renderStep(props: Props) {
+  return render(<OtpCodeStep {...props} />, { wrapper: IntlTestProvider });
+}
+
+function codeInput() {
+  return screen.getByPlaceholderText(authText("otpCodePlaceholder"));
 }
 
 describe("OtpCodeStep", () => {
   describe("表示", () => {
-    it("メールアドレスを含む説明と迷惑メールの案内を描く", () => {
+    it("メールアドレスを含む説明と迷惑メールの案内と戻るを描く", () => {
       // Given
 
       // When
-      const form = createForm({ email: "me@example.com" });
-      renderStep(form);
+      renderStep(createStep({}, { email: "me@example.com" }).props);
 
       // Then
       expect(
@@ -68,90 +86,82 @@ describe("OtpCodeStep", () => {
       ).toBeInTheDocument();
     });
 
-    it("認証コードの欄に、nameとメールのコードの自動入力のautocompleteを付ける", () => {
+    it("認証コードの欄に、nameとメールのコードの自動入力のautocompleteを付け、最大長をドメインの認証コードの桁数にする", () => {
       // Given
-      const form = createForm();
 
       // When
-      renderStep(form);
+      renderStep(createStep().props);
 
       // Then
-      const input = screen.getByPlaceholderText("123456");
-      expect(input).toHaveAttribute("name", "code");
-      expect(input).toHaveAttribute("autocomplete", "one-time-code");
+      expect(codeInput()).toHaveAttribute("name", "code");
+      expect(codeInput()).toHaveAttribute("autocomplete", "one-time-code");
+      expect(codeInput()).toHaveAttribute(
+        "maxlength",
+        String(AUTH_CODE_LENGTH),
+      );
     });
 
-    it("codeの値を表示し、入力でonCodeChangeを呼ぶ", async () => {
+    it("流れの失敗とコードの不備を、それぞれの文言で描き、コードの不備はコード欄と結びつける", () => {
       // Given
-      const form = createForm({ code: "12" });
-      renderStep(form);
-      const input = screen.getByPlaceholderText("123456");
 
       // When
-      await userEvent.type(input, "3");
+      const { props } = createStep({
+        error: "unreachable",
+        fieldErrors: { code: "expiredOrInvalid" },
+      });
+      renderStep(props);
 
       // Then
-      expect(input).toHaveValue("12");
-      expect(form.onCodeChange).toHaveBeenCalledWith("123");
+      expect(
+        screen.getByText(authText("failure.unreachable")),
+      ).toBeInTheDocument();
+      expect(codeInput()).toHaveAccessibleDescription(
+        authText("fieldError.code.expiredOrInvalid"),
+      );
+      expect(codeInput()).toHaveAttribute("aria-invalid", "true");
     });
 
-    it("errorがあれば全体のエラーを描く", () => {
+    it("渡された文言を確認ボタンに描く", () => {
       // Given
 
       // When
-      const form = createForm({ error: "全体のエラー" });
-      renderStep(form);
+      const { props } = createStep(
+        {},
+        {
+          verifyLabel: authText("deleteAccountVerify"),
+          verifyVariant: "destructive",
+        },
+      );
+      renderStep(props);
 
       // Then
-      expect(screen.getByText("全体のエラー")).toBeInTheDocument();
-    });
-  });
-
-  describe("入力欄", () => {
-    it("コードの入力欄の最大長は、ドメインの認証コードの桁数である", () => {
-      // Given
-
-      // When
-      renderStep(createForm());
-
-      // Then
-      const input = screen.getByPlaceholderText("123456");
-      expect(input).toHaveAttribute("maxlength", String(AUTH_CODE_LENGTH));
-    });
-  });
-
-  describe("エラー文の結びつき", () => {
-    it("コードのエラー文を、入力欄の直下に置き、入力欄と結びつける", () => {
-      // Given
-
-      // When
-      const form = createForm({ codeError: "コードのエラー" });
-      renderStep(form);
-
-      // Then
-      const input = screen.getByPlaceholderText("123456");
-      expect(input).toHaveAccessibleDescription("コードのエラー");
-      expect(input).toHaveAttribute("aria-invalid", "true");
+      expect(
+        screen.getByRole("button", { name: authText("deleteAccountVerify") }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: authText("otpVerify") }),
+      ).toBeNull();
     });
   });
 
-  describe("操作", () => {
-    it("確認の送信でonVerifyを呼ぶ", () => {
+  describe("操作の接続", () => {
+    it("入力したコードを持ち、確認の送信で、そのコードをonVerifyへ渡す", async () => {
       // Given
-      const form = createForm();
-      renderStep(form);
+      const { props } = createStep();
+      renderStep(props);
+      const user = userEvent.setup();
 
       // When
-      fireEvent.submit(screen.getByPlaceholderText("123456"));
+      await user.type(codeInput(), "123456{Enter}");
 
       // Then
-      expect(form.onVerify).toHaveBeenCalledTimes(1);
+      expect(props.onVerify).toHaveBeenCalledExactlyOnceWith("123456");
     });
 
     it("再送を押すとonResendを呼ぶ", async () => {
       // Given
-      const form = createForm();
-      renderStep(form);
+      const { props } = createStep();
+      renderStep(props);
 
       // When
       await userEvent.click(
@@ -159,78 +169,74 @@ describe("OtpCodeStep", () => {
       );
 
       // Then
-      expect(form.onResend).toHaveBeenCalledTimes(1);
+      expect(props.onResend).toHaveBeenCalledTimes(1);
     });
 
-    it("戻るを押すとonBackを呼ぶ", async () => {
+    it("本文の「戻る」を押すと、流れへ戻る出来事を送る", async () => {
       // Given
-      const form = createForm();
-      renderStep(form);
+      const { props, dispatch } = createStep();
+      renderStep(props);
+      const user = userEvent.setup();
 
       // When
-      await userEvent.click(
-        screen.getByRole("button", { name: authText("back") }),
-      );
+      await user.click(screen.getByRole("button", { name: authText("back") }));
 
       // Then
-      expect(form.onBack).toHaveBeenCalledTimes(1);
+      expect(dispatch).toHaveBeenCalledExactlyOnceWith({
+        type: "emailStepReturned",
+      });
+    });
+
+    it("チェックの完了を流れへ送り、チェックの失敗をcheckPropsの通知先へ渡す", () => {
+      // Given
+      const { props, dispatch } = createStep();
+      renderStep(props);
+
+      // When
+      widget.onVerify?.("check");
+      widget.onFailed?.();
+
+      // Then
+      expect(dispatch).toHaveBeenCalledExactlyOnceWith({
+        type: "captchaChecked",
+        token: "check",
+      });
+      expect(props.checkProps.onFailed).toHaveBeenCalledTimes(1);
     });
   });
 
   describe("処理中の表示", () => {
-    it("確認の処理中は、3つのボタンを無効にし、確認だけにスピナーを出す", () => {
-      // Given
+    it.each([
+      ["verify", "otpVerify", "otpResend"],
+      ["send", "otpResend", "otpVerify"],
+    ] as const)(
+      "%sの処理中は、3つのボタンを無効にし、その操作のボタンだけにスピナーを出す",
+      (pending, spinning, still) => {
+        // Given
 
-      // When
-      const form = createForm({ pending: "verify" });
-      renderStep(form);
+        // When
+        renderStep(createStep({ pending }).props);
 
-      // Then
-      for (const name of [
-        authText("otpVerify"),
-        authText("otpResend"),
-        authText("back"),
-      ]) {
-        expect(screen.getByRole("button", { name }), name).toBeDisabled();
-      }
-      expect(
-        screen
-          .getByRole("button", { name: authText("otpVerify") })
-          .querySelector("svg"),
-      ).not.toBeNull();
-      expect(
-        screen
-          .getByRole("button", { name: authText("otpResend") })
-          .querySelector("svg"),
-      ).toBeNull();
-    });
-
-    it("再送の処理中は、3つのボタンを無効にし、再送だけにスピナーを出す", () => {
-      // Given
-
-      // When
-      const form = createForm({ pending: "send" });
-      renderStep(form);
-
-      // Then
-      for (const name of [
-        authText("otpVerify"),
-        authText("otpResend"),
-        authText("back"),
-      ]) {
-        expect(screen.getByRole("button", { name }), name).toBeDisabled();
-      }
-      expect(
-        screen
-          .getByRole("button", { name: authText("otpResend") })
-          .querySelector("svg"),
-      ).not.toBeNull();
-      expect(
-        screen
-          .getByRole("button", { name: authText("otpVerify") })
-          .querySelector("svg"),
-      ).toBeNull();
-    });
+        // Then
+        for (const name of [
+          authText("otpVerify"),
+          authText("otpResend"),
+          authText("back"),
+        ]) {
+          expect(screen.getByRole("button", { name }), name).toBeDisabled();
+        }
+        expect(
+          screen
+            .getByRole("button", { name: authText(spinning) })
+            .querySelector("svg"),
+        ).not.toBeNull();
+        expect(
+          screen
+            .getByRole("button", { name: authText(still) })
+            .querySelector("svg"),
+        ).toBeNull();
+      },
+    );
   });
 
   describe("再送ボタンの表示", () => {
@@ -238,7 +244,7 @@ describe("OtpCodeStep", () => {
       // Given
 
       // When
-      renderStep(createForm({ resendCooldown: 30 }));
+      renderStep(createStep({ resendCooldown: 30 }).props);
 
       // Then
       const button = screen.getByRole("button", {
@@ -252,14 +258,12 @@ describe("OtpCodeStep", () => {
       // Given
 
       // When
-      const zero = createForm({ resendCooldown: 0 });
-      const one = createForm({ resendCooldown: 1 });
-      const { unmount } = renderStep(zero);
+      const { unmount } = renderStep(createStep({ resendCooldown: 0 }).props);
       const zeroLabel = screen.getByRole("button", {
         name: new RegExp(`^${authText("otpResend")}`),
       }).textContent;
       unmount();
-      renderStep(one);
+      renderStep(createStep({ resendCooldown: 1 }).props);
       const oneLabel = screen.getByRole("button", {
         name: new RegExp(`^${authText("otpResend")}`),
       }).textContent;
@@ -267,27 +271,6 @@ describe("OtpCodeStep", () => {
       // Then
       expect(zeroLabel).toBe(authText("otpResend"));
       expect(oneLabel).toBe("再送（1秒）");
-    });
-  });
-
-  describe("確認ボタンの文言", () => {
-    it("渡された文言を確認ボタンに描く", () => {
-      // Given
-
-      // When
-      const form = createForm({
-        verifyLabel: authText("deleteAccountVerify"),
-        verifyVariant: "destructive",
-      });
-      renderStep(form);
-
-      // Then
-      expect(
-        screen.getByRole("button", { name: authText("deleteAccountVerify") }),
-      ).toBeInTheDocument();
-      expect(
-        screen.queryByRole("button", { name: authText("otpVerify") }),
-      ).toBeNull();
     });
   });
 });

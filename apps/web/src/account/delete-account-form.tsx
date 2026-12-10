@@ -9,7 +9,7 @@ import {
   deleteAccountReducer,
   initialDeleteAccountFlow,
 } from "./delete-account-flow";
-import { FlowOtpCodeStep } from "./flow-otp-code-step";
+import { OtpCodeStep } from "./otp-code-step";
 import { OtpSendForm } from "./otp-send-form";
 import { SettingsBackButton } from "./settings-back-button";
 import { useAuthTexts } from "./use-auth-texts";
@@ -47,7 +47,7 @@ export function DeleteAccountForm({
       <div className="h-full overflow-y-auto">
         <main className="mx-auto flex min-h-full max-w-sm flex-col items-center justify-center gap-4 p-8">
           {flow.step === "code" ? (
-            <FlowOtpCodeStep
+            <OtpCodeStep
               email={flow.email}
               screen={screen}
               siteKey={siteKey}

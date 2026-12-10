@@ -4,9 +4,9 @@ import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import { FieldError, Input, useHydrated } from "@/ui";
 import { emailOtpReducer, initialEmailOtpFlow } from "./email-otp-flow";
-import { FlowOtpCodeStep } from "./flow-otp-code-step";
 import type { GoogleSignIn } from "./google-sign-in";
 import { GoogleSignInSection } from "./google-sign-in-section";
+import { OtpCodeStep } from "./otp-code-step";
 import { OtpSendForm } from "./otp-send-form";
 import type { SignIn } from "./sign-in";
 import { useAuthTexts } from "./use-auth-texts";
@@ -44,7 +44,7 @@ export function SignInForm({
 
   if (flow.step === "code")
     return (
-      <FlowOtpCodeStep
+      <OtpCodeStep
         email={email}
         screen={screen}
         siteKey={siteKey}

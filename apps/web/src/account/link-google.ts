@@ -86,39 +86,38 @@ function finish(
   });
 }
 
-// 読み直して記録を更新する。読めたときは概要を返し、読めなかったときはnullを返す。
-async function reread({
+export function createLinkGoogle({
   authenticator,
+  emailIdentity,
   summaries,
-}: Dependencies): Promise<AccountSummary | null> {
-  const account = await authenticator.readAccount();
-  if (account) summaries.write(account);
-  return account;
-}
-
-async function handleReturn(
-  dependencies: Dependencies,
-  view: LinkGoogleView,
-  googleReturn: GoogleReturn,
-) {
-  if (googleReturn.kind !== "code") {
-    finish(view, { account: null, failure: returnFailureOf(googleReturn) });
-    return;
+  connectivity,
+}: Dependencies): LinkGoogle {
+  // 読み直して記録を更新する。読めたときは概要を返し、読めなかったときはnullを返す。
+  async function reread(): Promise<AccountSummary | null> {
+    const account = await authenticator.readAccount();
+    if (account) summaries.write(account);
+    return account;
   }
-  view.begin(beginGoogleLinkReturn);
-  // `code`は交換しない。結び付けは認証サービスが戻り(`/callback`)の時点で済ませている。読み直して行を更新する(知らせは出さない)。読み直せなかったときも何も示さず、行は記録のままにする(次に開いたときの読み直しで追いつく)。
-  finish(view, { account: await reread(dependencies), failure: null });
-}
 
-async function refresh(dependencies: Dependencies, view: LinkGoogleView) {
-  if (dependencies.connectivity.isOffline()) return;
-  const account = await reread(dependencies);
-  if (account) view.dispatch({ type: "read", account });
-}
+  async function handleReturn(
+    view: LinkGoogleView,
+    googleReturn: GoogleReturn,
+  ) {
+    if (googleReturn.kind !== "code") {
+      finish(view, { account: null, failure: returnFailureOf(googleReturn) });
+      return;
+    }
+    view.begin(beginGoogleLinkReturn);
+    // `code`は交換しない。結び付けは認証サービスが戻り(`/callback`)の時点で済ませている。読み直して行を更新する(知らせは出さない)。読み直せなかったときも何も示さず、行は記録のままにする(次に開いたときの読み直しで追いつく)。
+    finish(view, { account: await reread(), failure: null });
+  }
 
-export function createLinkGoogle(dependencies: Dependencies): LinkGoogle {
-  const { authenticator, emailIdentity, summaries, connectivity } =
-    dependencies;
+  async function refresh(view: LinkGoogleView) {
+    if (connectivity.isOffline()) return;
+    const account = await reread();
+    if (account) view.dispatch({ type: "read", account });
+  }
+
   return {
     stored: () => summaries.read(),
     async start(view) {
@@ -132,9 +131,7 @@ export function createLinkGoogle(dependencies: Dependencies): LinkGoogle {
       if (failure) finish(view, { account: null, failure: AUTH_FAILED });
     },
     load: (view, googleReturn) =>
-      googleReturn === null
-        ? refresh(dependencies, view)
-        : handleReturn(dependencies, view, googleReturn),
+      googleReturn === null ? refresh(view) : handleReturn(view, googleReturn),
     async remove(input, view) {
       const offline = connectivity.isOffline();
       if (!view.begin((flow) => beginRemoveGoogle(flow, { offline }))) return;

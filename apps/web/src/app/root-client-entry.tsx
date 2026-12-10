@@ -32,33 +32,23 @@ import {
 import { createStorage } from "@/storage";
 import { createTeams, TeamsProvider } from "@/teams";
 
-// 土台の実装。生成は副作用を持たない(事前描画でも生成でき、実行環境の大域の名前には、使うときに初めて触る)。
-function composeFoundation() {
+// アプリで1つの部品を、1度だけ生成して結ぶ。生成は副作用を持たない(事前描画でも生成でき、実行環境の大域の名前には、使うときに初めて触る)。
+function composeApp() {
   const storage = createStorage();
   const clock = createBrowserClock();
   const connectivity = createBrowserConnectivity();
+  const pageNavigation = createBrowserPageNavigation();
   const authenticator = createAuthenticator(createClient);
-  return {
+  const localIdentity = createLocalIdentity({
     storage,
-    clock,
+    changes: authenticator,
+  });
+  // 通信が要る操作の手続き。サインインの読取りはセッションの持ち主(認証)が渡す。
+  const content = createContentFetcher({
+    sessionReader: authenticator,
     connectivity,
-    pageNavigation: createBrowserPageNavigation(),
-    authenticator,
-    localIdentity: createLocalIdentity({ storage, changes: authenticator }),
-    // 通信が要る操作の手続き。サインインの読取りはセッションの持ち主(認証)が渡す。
-    content: createContentFetcher({
-      sessionReader: authenticator,
-      connectivity,
-      clock,
-    }),
-  };
-}
-
-type Foundation = ReturnType<typeof composeFoundation>;
-
-// チームとラウンドの記録と履歴、新しい版への切替。
-function composeRecords(base: Foundation) {
-  const { storage, clock, connectivity, pageNavigation, content } = base;
+    clock,
+  });
   const teams = createTeams({
     database: createDatabase<"teams">(),
     content,
@@ -68,10 +58,10 @@ function composeRecords(base: Foundation) {
   // 退会のときの端末の記録の消去は、生成のときに保存の登録表へ登録する。
   const rounds = createRounds({
     storage,
-    identity: base.localIdentity,
+    identity: localIdentity,
     content,
     database: createDatabase<"rounds">(),
-    sessionReader: base.authenticator,
+    sessionReader: authenticator,
     connectivity,
     visibility: createBrowserVisibility(),
     clock,
@@ -81,7 +71,7 @@ function composeRecords(base: Foundation) {
   });
   const history = createHistory({
     storage,
-    identity: base.localIdentity,
+    identity: localIdentity,
     content,
     database: createDatabase<"history">(),
     pageNavigation,
@@ -97,17 +87,9 @@ function composeRecords(base: Foundation) {
     navigation: pageNavigation,
   });
   rounds.onOutdated(activation.reloadToLatest);
-  return { teams, rounds, history, activation };
-}
-
-// アプリで1つの部品を、1度だけ生成して結ぶ。
-function composeApp() {
-  const base = composeFoundation();
-  const { storage, clock, connectivity, pageNavigation, localIdentity } = base;
-  const { teams, rounds, history, activation } = composeRecords(base);
   // セッションの「記録の利用者か」の確認は、記録の持ち主の利用者で行う。
   const session = createSession({
-    authenticator: base.authenticator,
+    authenticator,
     pageNavigation,
     recordUser: rounds.user,
     identity: localIdentity,
@@ -118,7 +100,7 @@ function composeApp() {
   return {
     session,
     account: createAccount({
-      authenticator: base.authenticator,
+      authenticator,
       summaries: localIdentity.summaries,
       session,
       // 退会の成功を知ったときの端末の記録の消去。
