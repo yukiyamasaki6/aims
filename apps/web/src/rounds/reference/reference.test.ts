@@ -15,6 +15,7 @@ import type { PresetRecord, Presets } from "../rules";
 import { seedTargetFace } from "../rules/target-face-test-helpers";
 import { createReference, type PresetToSave } from "./reference";
 import { ROUND_PRESET_SELECT, TARGET_FACE_SELECT } from "./reference-columns";
+import { storeTargetFaceCopy } from "./reference-test-helpers";
 
 type RoundsDatabase = DatabaseGateway<DbSchemaOf<"rounds">>;
 
@@ -157,12 +158,8 @@ function storedOf(kind: "target-faces" | "presets", userId: string) {
   return raw === null ? null : (JSON.parse(raw) as unknown);
 }
 
-// 配布済みの端末が残した的の写しを、保存の名前と値の形のまま置く。
 function seedFaceSnapshot(userId: string) {
-  localStorage.setItem(
-    `aims:reference:target-faces:${userId}`,
-    JSON.stringify({ shape: TARGET_FACE_SELECT, data: [seedTargetFace("A1")] }),
-  );
+  storeTargetFaceCopy(userId, [seedTargetFace("A1")]);
 }
 
 const idsOf = (faces: readonly { id: string }[]) => faces.map((f) => f.id);

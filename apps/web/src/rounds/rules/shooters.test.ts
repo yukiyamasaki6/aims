@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ownerOfShooterNumber, ownersWithNumber, type RoundOwner } from ".";
+import { ownersWithNumber, type RoundOwner } from ".";
+import { ownerOfShooterNumber } from "./shooters";
 
 // 番号1と2は持ち主があり、鈴木は番号を持たない。番号3と4は空きである。
 const owners: RoundOwner[] = [

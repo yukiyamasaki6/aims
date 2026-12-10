@@ -46,7 +46,6 @@ export {
 export type { ServerRound } from "./server-round";
 export {
   deriveRound,
-  hasAllTargetFaces,
   type LocalList,
   type LocalRound,
   localListOf,

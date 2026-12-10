@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  compareDistancePosition,
-  comparePositionKey,
-  type Distance,
-  nextPositionKey,
-} from ".";
+import { compareDistancePosition, type Distance, nextPositionKey } from ".";
+import { comparePositionKey } from "./round";
 
 function distance(id: string, positionKey: string): Distance {
   return {

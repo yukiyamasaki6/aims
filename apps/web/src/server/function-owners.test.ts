@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { FUNCTION_OWNER } from ".";
+import { FUNCTION_OWNER } from "./function-owners";
 
 // データベースの権限の表(関数の実行権限の期待値)を読む。行は`('public.<名前>(<引数の型>)', '<ロール>', true|false)`である。
 function executableByAuthenticated(): Map<string, boolean> {

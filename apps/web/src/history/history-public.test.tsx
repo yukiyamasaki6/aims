@@ -23,12 +23,8 @@ import {
 } from "@/signals/signals-test-helpers";
 import { createStorage } from "@/storage";
 import type { People } from "@/teams";
-import {
-  createHistory,
-  type HistoryDeps,
-  HistoryProvider,
-  HistoryScreen,
-} from ".";
+import { createHistory, HistoryProvider, HistoryScreen } from ".";
+import type { HistoryDeps } from "./history";
 import { useHistory } from "./history-context";
 import {
   installFakeIntersectionObserver,

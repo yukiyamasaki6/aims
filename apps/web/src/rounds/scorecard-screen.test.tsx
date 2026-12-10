@@ -28,7 +28,7 @@ import {
 } from ".";
 import { resetIndexedDb } from "./ledger/record-storage-test-helpers";
 import { flush, USER } from "./ledger/round-records-test-helpers";
-import { TARGET_FACE_SELECT } from "./reference/reference-columns";
+import { storeTargetFaceCopy } from "./reference/reference-test-helpers";
 import { seedTargetFaces } from "./rules/target-face-test-helpers";
 
 vi.mock("next/navigation", () => ({
@@ -82,11 +82,7 @@ let viewport: FakeViewport;
 beforeEach(() => {
   resetIndexedDb();
   localStorage.clear();
-  // 端末に写した的の一覧(配布済みの端末の写しと同じ名前と形)。
-  localStorage.setItem(
-    `aims:reference:target-faces:${USER}`,
-    JSON.stringify({ shape: TARGET_FACE_SELECT, data: seedTargetFaces() }),
-  );
+  storeTargetFaceCopy(USER, seedTargetFaces());
   viewport = installFakeViewport();
   Element.prototype.scrollBy = vi.fn();
 });

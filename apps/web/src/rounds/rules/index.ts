@@ -10,7 +10,6 @@ export {
   BOW_TYPE_OPTIONS,
   type BowTypeOption,
   DISTANCE_LIMITS,
-  exceedsNameLimit,
   FORMAT_OPTIONS,
   type FormatOption,
   NAME_MAX_LENGTH,
@@ -42,7 +41,6 @@ export {
 } from "./preset";
 export {
   compareDistancePosition,
-  comparePositionKey,
   type Distance,
   nextPositionKey,
   type RoundConfig,
@@ -55,22 +53,17 @@ export {
   type ScoreSummary,
   type ScoringTargetFace,
   scoreKeysFor,
-  shotFitsDistance,
-  shotsFitDistance,
   summarizeDistance,
   summarizeRound,
 } from "./scoring";
 export {
-  ownerOfShooterNumber,
   ownersWithNumber,
   SHOOTER_NUMBERS,
 } from "./shooters";
 export {
-  cellOfShot,
   isSameCell,
   type ShotCell,
   shotAt,
-  shotCellKey,
 } from "./shot-cell";
 export {
   type DistanceRow,

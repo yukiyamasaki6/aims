@@ -5,11 +5,10 @@ import {
   type ScoringTargetFace,
   type Shot,
   scoreKeysFor,
-  shotFitsDistance,
-  shotsFitDistance,
   summarizeDistance,
   summarizeRound,
 } from ".";
+import { shotFitsDistance, shotsFitDistance } from "./scoring";
 
 // 公開の契約(的の型)から、採点に使うリングの型を得る。
 type ScoringRing =

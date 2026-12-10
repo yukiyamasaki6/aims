@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createManualClock } from "@/signals/signals-test-helpers";
-import { FETCH_TIMEOUT_MS, TIMED_OUT, withTimeLimit } from ".";
+import { FETCH_TIMEOUT_MS } from ".";
+import { TIMED_OUT, withTimeLimit } from "./time-limit";
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 

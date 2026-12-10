@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createStorage, referenceName, STORAGE_REGISTRY } from ".";
+import { createStorage, referenceName } from ".";
+import { STORAGE_REGISTRY } from "./registry";
 
 beforeEach(() => {
   localStorage.clear();

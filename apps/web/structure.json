@@ -3,14 +3,14 @@
   "entries": ["app", "proxy.ts", "i18n"],
   "units": {
     "signals": [],
-    "storage": ["signals"],
-    "server": ["signals"],
+    "storage": [],
+    "server": [],
     "action": ["signals", "server"],
     "ui": ["action"],
-    "shell": ["signals", "storage", "action", "ui"],
-    "session": ["signals", "storage", "server", "action", "ui", "shell"],
-    "teams": ["signals", "server", "action", "ui", "shell", "session"],
-    "account": ["signals", "server", "action", "ui", "shell", "session"],
+    "shell": ["ui"],
+    "session": ["signals", "storage", "action", "shell"],
+    "teams": ["signals", "server", "action", "ui", "shell"],
+    "account": ["signals", "server", "ui", "shell", "session"],
     "content": ["storage", "ui"],
     "rounds": [
       "signals",
@@ -39,13 +39,16 @@
       "rules": [],
       "reference": ["rules"],
       "ledger": ["rules"],
-      "parts": ["rules", "reference", "ledger"],
+      "parts": ["rules", "ledger"],
       "membership": ["rules", "ledger"],
       "start": ["rules", "reference", "ledger", "parts"],
       "scorecard": ["rules", "reference", "ledger", "parts", "membership"],
-      "home": ["rules", "ledger", "parts", "membership"]
+      "home": ["ledger", "parts", "membership"]
     },
-    "content": { "notice": [], "introduction": [] }
+    "content": {
+      "notice": [],
+      "introduction": []
+    }
   },
   "externals": {
     "@supabase/ssr": ["server"],

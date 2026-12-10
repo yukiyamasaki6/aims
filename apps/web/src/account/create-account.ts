@@ -40,6 +40,8 @@ export type Account = {
   summaries: AccountSummaryStore;
   signOut: Session["signOut"];
   siteKey: string;
+  // 戻りを外したURLへの書き換え(Googleアカウントの追加の戻り)。
+  pageNavigation: Pick<PageNavigation, "replace">;
 };
 
 // 生成は副作用を持たない(事前描画でも作れる)。
@@ -84,5 +86,6 @@ export function createAccount({
     summaries,
     signOut: () => session.signOut(),
     siteKey,
+    pageNavigation,
   };
 }

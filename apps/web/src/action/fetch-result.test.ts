@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commFailure, fetchResultOf } from ".";
+import { commFailure, fetchResultOf } from "./fetch-result";
 
 describe("commFailure", () => {
   it("オフラインならoffline、そうでなければ原因を断定しないerrorにする", () => {

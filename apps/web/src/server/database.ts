@@ -1,9 +1,10 @@
 // 能力ごとに呼べる関数を絞った、データベースへの接続。問い合わせ、更新、削除、関数の呼び出しを、外部の型を含まない平らな応答で返す。
-// 呼べる関数は、関数の持ち主の表(function-owners.ts)から導く。表と列は、生成型の全てを使える。
+// 呼べる関数は関数の持ち主の表(function-owners.ts)から、読み書きできる表は表の読み手の表(table-readers.ts)から導く。
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/database-types";
 import { createClient } from "./browser-client";
 import type { CallerOwner, FunctionsOf } from "./function-owners";
+import type { TablesOf } from "./table-readers";
 
 type FunctionShape = { Args: object; Returns: unknown };
 
@@ -39,25 +40,31 @@ type DbFilter<S extends DbSchema, T extends TableOf<S>> = DbColumnFilter<
   ColumnOf<S, T>
 >;
 
+// 埋め込める表。埋め込みは列の文字列に書き、型で確かめないので、持ち主で絞らず、生成型の全ての表にする。
+type EmbeddedTables = Database["public"]["Tables"];
+type EmbeddedTable = keyof EmbeddedTables & string;
+type EmbeddedColumnOf<R extends EmbeddedTable> =
+  keyof EmbeddedTables[R]["Row"] & string;
+
 // 埋め込んだ表の列の条件。問い合わせだけが使う。列は、埋め込んだ表の列である。
-type DbReferencedFilter<S extends DbSchema> = {
-  [R in TableOf<S>]: {
+type DbReferencedFilter = {
+  [R in EmbeddedTable]: {
     op: "eq" | "is";
-    column: ColumnOf<S, R>;
+    column: EmbeddedColumnOf<R>;
     referencedTable: R;
     value: string | number | boolean | null;
   };
-}[TableOf<S>];
+}[EmbeddedTable];
 
 // 並びは昇順。
-type DbColumnOrder<S extends DbSchema, C extends string> =
+type DbColumnOrder<C extends string> =
   | { column: C }
   | {
-      [R in TableOf<S>]: {
-        column: ColumnOf<S, R>;
+      [R in EmbeddedTable]: {
+        column: EmbeddedColumnOf<R>;
         referencedTable: R;
       };
-    }[TableOf<S>];
+    }[EmbeddedTable];
 
 type SetFunctionOf<S extends DbSchema> = {
   [N in keyof S["Functions"] &
@@ -76,9 +83,9 @@ type DbFunctionSelect<S extends DbSchema, N extends SetFunctionOf<S>> = {
   columns: string;
   filters?: readonly (
     | DbColumnFilter<FunctionColumnOf<S, N>>
-    | DbReferencedFilter<S>
+    | DbReferencedFilter
   )[];
-  orders?: readonly DbColumnOrder<S, FunctionColumnOf<S, N>>[];
+  orders?: readonly DbColumnOrder<FunctionColumnOf<S, N>>[];
   single?: "maybe";
   retry?: boolean;
 };
@@ -87,8 +94,8 @@ type DbSelect<S extends DbSchema, T extends TableOf<S>> = {
   table: T;
   // 列の文字列と`or`の式は、文字列で、型では確かめない。
   columns: string;
-  filters?: readonly (DbFilter<S, T> | DbReferencedFilter<S>)[];
-  orders?: readonly DbColumnOrder<S, ColumnOf<S, T>>[];
+  filters?: readonly (DbFilter<S, T> | DbReferencedFilter)[];
+  orders?: readonly DbColumnOrder<ColumnOf<S, T>>[];
   // 1行を返す問い合わせ。無ければdataがnull。
   single?: "maybe";
   // 通信の失敗と一時的なサーバーの失敗(503、520)を、ライブラリが自動で再試行するか。既定は再試行しない。
@@ -127,10 +134,10 @@ type FunctionOverrides<O extends CallerOwner, F> = {
   [K in keyof F]: K extends keyof FunctionsOf<O> ? FunctionShape : never;
 };
 
-// 持ち主Oの接続のスキーマ。関数は持ち主の関数だけで、Fで直したものはFの型になる。
+// 持ち主Oの接続のスキーマ。関数は持ち主の関数だけで、Fで直したものはFの型になる。表は、Oが読み手の表だけである。
 export type DbSchemaOf<O extends CallerOwner, F = Record<never, never>> = {
   Functions: Omit<FunctionsOf<O>, keyof F> & F;
-  Tables: Database["public"]["Tables"];
+  Tables: TablesOf<O>;
 };
 
 // 実装の中では、ビルダーの表と列を文字列として扱う(型の検査は、上の約束の側が行う)。

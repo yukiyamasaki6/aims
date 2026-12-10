@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { createUpdateActivation, type SwHost, type SwRegistration } from ".";
+import { createUpdateActivation } from ".";
 import { createFakePageNavigation } from "./fake-page-navigation-test-helpers";
+import type { SwHost, SwRegistration } from "./update-activation";
 
 const PATH = "/rounds/new";
 

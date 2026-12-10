@@ -15,10 +15,10 @@ import {
   appendPending,
   deriveRound,
   EMPTY_RECORD,
-  hasAllTargetFaces,
   localListOf,
   type RoundRecord,
 } from ".";
+import { hasAllTargetFaces } from "./view";
 
 const FACE = seedTargetFace("A1");
 

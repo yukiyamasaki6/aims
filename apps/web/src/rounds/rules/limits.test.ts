@@ -4,11 +4,11 @@ import { describe, expect, it } from "vitest";
 import {
   BOW_TYPE_OPTIONS,
   DISTANCE_LIMITS,
-  exceedsNameLimit,
   FORMAT_OPTIONS,
   NAME_MAX_LENGTH,
   SHOOTER_NUMBERS,
 } from ".";
+import { exceedsNameLimit } from "./limits";
 
 // サーバーの定義の本文。上限は、表の制約、サーバーの手続き、端末の3か所に同じ値で持つ(C-17)。端末の値をmigrationの本文と照合し、片方だけを直すと止まるようにする。
 const MIGRATIONS = path.resolve(

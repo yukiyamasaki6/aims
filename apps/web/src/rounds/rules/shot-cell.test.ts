@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  cellOfShot,
-  isSameCell,
-  type Shot,
-  type ShotCell,
-  shotAt,
-  shotCellKey,
-} from ".";
+import { isSameCell, type Shot, type ShotCell, shotAt } from ".";
+import { cellOfShot, shotCellKey } from "./shot-cell";
 
 const base: ShotCell = { distanceId: "d-a", endNumber: 2, shotNumber: 3 };
 

@@ -486,7 +486,7 @@ describe("update", () => {
       error: null,
       status: 204,
     });
-    const database = createDatabase<"rounds">(() => client);
+    const database = createDatabase<"teams">(() => client);
 
     // When
     await database.update({
@@ -513,7 +513,7 @@ describe("update", () => {
       error: { code: "23514", message: "violation", details: "x", hint: "y" },
       status: 400,
     });
-    const database = createDatabase<"rounds">(() => client);
+    const database = createDatabase<"teams">(() => client);
 
     // When
     const response = await database.update(command);
@@ -540,7 +540,7 @@ describe("update", () => {
         global: { fetch: fetchMock as unknown as typeof fetch },
       },
     );
-    const database = createDatabase<"rounds">(() => client);
+    const database = createDatabase<"teams">(() => client);
 
     // When
     const response = await database.update(command);
@@ -552,7 +552,7 @@ describe("update", () => {
 
   it("接続を得られないときは投げる", async () => {
     // Given
-    const failing = createDatabase<"rounds">(() => {
+    const failing = createDatabase<"teams">(() => {
       throw new Error("環境変数が無い");
     });
 
