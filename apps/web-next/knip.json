@@ -1,0 +1,17 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "serwist.config.mjs",
+    "scripts/*.mjs",
+    "src/routes.ts",
+    "src/auth-routes.ts",
+    "src/database-types.ts"
+  ],
+  "ignoreIssues": {
+    "src/database-types.ts": ["exports", "types"]
+  },
+  "playwright": {
+    "config": [],
+    "entry": ["playwright.config.ts"]
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "roots": ["routes.ts", "auth-routes.ts", "database-types.ts", "messages"],
+  "entries": ["app", "proxy.ts", "i18n"],
+  "units": {
+    "signals": [],
+    "storage": ["signals"],
+    "server": ["signals"],
+    "action": ["signals", "server"],
+    "ui": ["action"],
+    "shell": ["signals", "storage", "action", "ui"],
+    "session": ["signals", "storage", "server", "action", "ui", "shell"],
+    "teams": ["signals", "server", "action", "ui", "shell", "session"],
+    "account": ["signals", "server", "action", "ui", "shell", "session"],
+    "content": ["storage", "ui"],
+    "rounds": [
+      "signals",
+      "storage",
+      "server",
+      "action",
+      "ui",
+      "shell",
+      "session",
+      "teams"
+    ],
+    "history": [
+      "signals",
+      "storage",
+      "server",
+      "action",
+      "ui",
+      "shell",
+      "session",
+      "teams",
+      "rounds"
+    ]
+  },
+  "children": {
+    "rounds": {
+      "rules": [],
+      "reference": ["rules"],
+      "ledger": ["rules"],
+      "parts": ["rules", "reference", "ledger"],
+      "membership": ["rules", "ledger"],
+      "start": ["rules", "reference", "ledger", "parts"],
+      "scorecard": ["rules", "reference", "ledger", "parts", "membership"],
+      "home": ["rules", "ledger", "parts", "membership"]
+    },
+    "content": { "notice": [], "introduction": [] }
+  },
+  "externals": {
+    "@supabase/ssr": ["server"],
+    "@supabase/supabase-js": ["server", "session"],
+    "idb": ["rounds/ledger"],
+    "serwist": ["app"],
+    "next/server": ["server", "proxy.ts"],
+    "@base-ui/react": ["ui"],
+    "class-variance-authority": ["ui"],
+    "clsx": ["ui"],
+    "tailwind-merge": ["ui"],
+    "@marsidev/react-turnstile": ["account"],
+    "geist": ["app"]
+  },
+  "globals": {
+    "localStorage": ["storage"],
+    "sessionStorage": ["storage"],
+    "indexedDB": []
+  },
+  "pure": ["rounds/rules", "rounds/ledger/core"],
+  "nonPlainTs": ["**/use-*.ts", "**/index.ts", "app/**", "proxy.ts"]
+}

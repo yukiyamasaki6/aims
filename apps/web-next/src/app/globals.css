@@ -1,0 +1,86 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --font-sans: var(--font-geist-sans);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning: var(--warning);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  --app-height: 100dvh;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --warning: oklch(0.95 0.09 90);
+  --warning-foreground: oklch(0.32 0.07 60);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --radius: 0.625rem;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+/* 取得中の枠。帯は縦から20度傾いた「/」(110deg)で、幅480pxのタイルを横に繰り返して動かし、
+   枠の幅によらず同じ速さにする。帯の定義は動きを減らさない設定のときだけ置き、
+   低減時は静的な枠にする。 */
+@utility skeleton {
+  background-color: var(--muted);
+
+  @media (prefers-reduced-motion: no-preference) {
+    background-image: linear-gradient(
+      110deg,
+      transparent calc(50% - 48px),
+      color-mix(in oklch, var(--foreground) 7%, transparent) 50%,
+      transparent calc(50% + 48px)
+    );
+    background-size: 480px 100%;
+    background-repeat: repeat-x;
+    animation: skeleton-wave 1.6s linear infinite;
+  }
+}
+
+@keyframes skeleton-wave {
+  from {
+    background-position-x: 0;
+  }
+  to {
+    background-position-x: 480px;
+  }
+}
