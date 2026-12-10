@@ -1501,6 +1501,28 @@ describe("R-A8・R-D7 削除", () => {
     expect(harness.records.list()?.deleted).toEqual(new Set(["round-history"]));
   });
 
+  it("R-A8 ほかで既に削除されたラウンドを削除し、削除が効かなかった応答と、見つからない取り直しの後も、削除済みに入る", async () => {
+    // Given
+    const harness = await started();
+    const round = serverRound({ status: "completed" });
+    await openServerRound(harness, round);
+    await flush();
+    harness.records.remove(round.id);
+    await flush();
+    const eventId = harness.send.sent().at(-1)?.at(-1) ?? "";
+
+    // When
+    harness.send.respond(resultsOf({ [eventId]: { applied: false } }));
+    await flush();
+    harness.fetch.single.respond(fetched(null));
+    await flush();
+    await harness.records.settled();
+
+    // Then
+    expect(harness.records.round(round.id).kind).toBe("gone");
+    expect(harness.records.list()?.deleted).toEqual(new Set([round.id]));
+  });
+
   it("R-A8 詳細で写しのあるラウンドを削除し、確定と一括の取得の後も、見つからないのまま削除済みに入る(履歴へ戻ったときの除外)", async () => {
     // Given
     const harness = await started();

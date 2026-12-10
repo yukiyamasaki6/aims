@@ -21,7 +21,7 @@ type RecordItem = {
 export type RoundRecord = {
   readonly base: RecordBase | undefined;
   readonly items: readonly RecordItem[];
-  // 削除の変更がサーバーで確定し、取得の受け入れで記録から外れた印。印は保存しない(写しのnullと同じく、メモリだけに持つ)。
+  // 削除の変更がサーバーで確定し(効いたか、既に削除されていて効かなかった)、記録から外れた印。印は保存しない(写しのnullと同じく、メモリだけに持つ)。
   readonly deletionSettled?: true;
 };
 
@@ -125,6 +125,7 @@ export function retireItems(
 }
 
 // 送信が成功した結果を記録へ書く。効いた変更には確定の印を付けて列に残し、効かなかった変更は列から外す。
+// 効かなかった削除の変更(サーバーで既に削除されていた)を外すときは、削除が確定した印を立てる(この端末で削除したラウンドのまま、再び出さない)。
 // 戻りの`confirmed`と`ineffective`は、所有者が同じ順で保存へ書く(確定の印と除去)。
 // `diverged`は、効かなかった変更か項目があったか(あれば、所有者がラウンドを取り直す)。
 export function applySendResults(
@@ -151,8 +152,14 @@ export function applySendResults(
       ? { ...item, confirmedFields: confirmed.get(item.eventId) }
       : item,
   );
+  const settlesDeletion = record.items.some(
+    (item) =>
+      ineffective.includes(item.eventId) &&
+      item.operation.type === "round.disabled",
+  );
+  const retired = retireItems({ ...record, items }, ineffective);
   return {
-    record: retireItems({ ...record, items }, ineffective),
+    record: settlesDeletion ? { ...retired, deletionSettled: true } : retired,
     diverged,
     confirmed: [...confirmed].map(([eventId, appliedFields]) => ({
       eventId,

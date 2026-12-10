@@ -171,6 +171,23 @@ describe("applySendResults", () => {
       { eventId: "partial", appliedFields: [] },
     ]);
     expect(result.diverged).toBe(true);
+    expect(result.record.deletionSettled).toBeUndefined();
+  });
+
+  it("効かなかった削除の変更(ほかで既に削除されていた)は、外した後も、削除が確定した印を残す", () => {
+    // Given
+    const record = savedRecord(roundDisabled("deleted"));
+
+    // When
+    const result = applySendResults(
+      record,
+      ["deleted"],
+      [{ applied: false, appliedFields: null, hasRejectedFields: false }],
+    );
+
+    // Then
+    expect(ids(result.record)).toEqual([]);
+    expect(result.record.deletionSettled).toBe(true);
   });
 });
 
