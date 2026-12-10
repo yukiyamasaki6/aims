@@ -176,7 +176,7 @@ describe("hasAllTargetFaces", () => {
 });
 
 describe("localListOf", () => {
-  it("自分が所有者の入力中のラウンドだけを一覧にし、完了・削除済み・読むだけ・見つからない・起点の無い記録を含めない。無いと分かっているもの(削除の変更、見つからない)は削除済みにする", () => {
+  it("自分が所有者の入力中のラウンドだけを一覧にし、完了・削除済み・読むだけ・見つからない・起点の無い記録を含めない。この端末で削除したもの(削除の変更、確定して外れた削除)だけを削除済みにし、見つからないだけのものは含めない", () => {
     // Given
     const records = new Map<string, RoundRecord>([
       ["in-progress", fetchedRecord({ name: "入力中" })],
@@ -190,6 +190,7 @@ describe("localListOf", () => {
       ["deleted", fetchedRecord({}, [roundDisabled()])],
       ["read-only", fetchedRecord({}, [], true)],
       ["not-found", { base: null, items: [] }],
+      ["deletion-settled", { base: null, items: [], deletionSettled: true }],
       ["no-origin", pending(shotRecorded())],
     ]);
 
@@ -209,7 +210,7 @@ describe("localListOf", () => {
       owned: true,
       ownerNames: [],
     });
-    expect([...list.deleted]).toEqual(["deleted", "not-found"]);
+    expect([...list.deleted]).toEqual(["deleted", "deletion-settled"]);
   });
 
   it("距離を射つ順に並べ、距離ごとの小計とその和を合計にする。無効にした距離と消した矢は数えない", () => {

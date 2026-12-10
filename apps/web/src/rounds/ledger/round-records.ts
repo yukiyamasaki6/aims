@@ -341,7 +341,6 @@ export function createRoundRecords(deps: RoundRecordsDeps): RoundRecords {
     else failed(roundId, stream, flight, outcome.failure);
   }
 
-  // ラウンドの次の要求を始める。要求は同時に1本までで、応答か待機が終わるまで後続を送らない。オフラインでは始めない。
   // 待機の後に送り直す。タイマーと時刻(`now`)は別の時計なので、発火が待機の時刻に届かないことがある(早い発火、時刻の巻戻し)。
   // そのときは、残りの時間(最初の待機時間を上限とする)でタイマーを置き直し、送信が次のきっかけまで止まらないようにする。
   function retryAfter(roundId: string, delayMs: number) {
@@ -356,6 +355,7 @@ export function createRoundRecords(deps: RoundRecordsDeps): RoundRecords {
     });
   }
 
+  // ラウンドの次の要求を始める。要求は同時に1本までで、応答か待機が終わるまで後続を送らない。オフラインでは始めない。
   function pump(roundId: string) {
     if (connectivity.isOffline()) return;
     const record = records.get(roundId);
@@ -478,22 +478,30 @@ export function createRoundRecords(deps: RoundRecordsDeps): RoundRecords {
     pumpAll();
   }
 
+  // 端末の的の写し。写しが壊れていて読取りが投げたときは、写しが無いとして扱う(詳細の画面が的を取得し、写しが書き直される)。
+  function savedFaces(): TargetFaceOption[] | null {
+    try {
+      return targetFaces.saved();
+    } catch {
+      return null;
+    }
+  }
+
   return {
     start(userId) {
       if (started) throw new Error("記録の所有者は、1度だけ始めます。");
       started = true;
       user = userId;
-      // 記録の読み込みと送信・取得のきっかけを、的の写しの読取りより先に始める。写しが壊れていて読取りが投げても、記録と送信は動く(詳細の表示だけが的を待つ)。
       void load();
       requestBulk();
       connectivity.onOnline(resume);
       visibility.onVisible(requestBulk);
       // 的の写しが書かれたら、表示の値を評価し直す(的が無い表示が、的のある表示に替わる)。
       targetFaces.watch(() => {
-        faces = targetFaces.saved();
+        faces = savedFaces();
         notifyAll();
       });
-      faces = targetFaces.saved();
+      faces = savedFaces();
     },
     user: () => user,
     async eraseUser(userId) {

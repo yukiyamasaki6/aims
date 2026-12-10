@@ -288,7 +288,7 @@ describe("的の写し", () => {
     });
   });
 
-  it("的の写しの読取りが投げても、記録の読み込みと一括の取得は始まる", async () => {
+  it("的の写しの読取りが投げても、投げずに始め、記録の読み込みと一括の取得は始まり、的は無いとして扱う", async () => {
     // Given
     const harness = createRecordsHarness();
     harness.faces.source.saved = () => {
@@ -296,13 +296,20 @@ describe("的の写し", () => {
     };
 
     // When
-    const starting = () => harness.records.start(USER);
+    harness.records.start(USER);
+    await flush();
 
     // Then
-    expect(starting).toThrow(SyntaxError);
-    await flush();
     expect(harness.records.list()).not.toBeNull();
     expect(harness.fetch.bulk.log).toHaveLength(1);
+    const { roundId } = harness.records.create({
+      preset: null,
+      roundDate: "2026-12-10",
+    });
+    expect(harness.records.round(roundId)).toEqual({
+      kind: "unready",
+      missing: "targetFaces",
+    });
   });
 });
 
@@ -1630,6 +1637,25 @@ describe("R-C8 他の端末がラウンドを削除する", () => {
     expect(harness.records.round("round-server").kind).toBe("gone");
     expect(harness.records.list()?.inProgress).toEqual([]);
     expect(await storedOf(harness, "round-server")).toBeUndefined();
+  });
+});
+
+describe("R-E4 ほかの端末やほかの所有者の操作で、所有者から外れる", () => {
+  it("一括の取得で返らなかった保持のラウンドは、削除していないので、端末の一覧の削除済みに入らない(チームの仲間として読める履歴に出る)", async () => {
+    // Given
+    const harness = await started();
+    await openServerRound(harness, serverRound());
+    harness.connectivity.goOnline();
+    await flush();
+    harness.fetch.bulk.respond(fetched([serverRound()]));
+    await flush();
+
+    // When
+    harness.fetch.bulk.respond(fetched([]));
+    await flush();
+
+    // Then
+    expect(harness.records.list()?.deleted).toEqual(new Set());
   });
 });
 

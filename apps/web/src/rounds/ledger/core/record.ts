@@ -21,6 +21,8 @@ type RecordItem = {
 export type RoundRecord = {
   readonly base: RecordBase | undefined;
   readonly items: readonly RecordItem[];
+  // 削除の変更がサーバーで確定し、取得の受け入れで記録から外れた印。印は保存しない(写しのnullと同じく、メモリだけに持つ)。
+  readonly deletionSettled?: true;
 };
 
 // 保存の1行のうち、記録が読む部分。保存の形(版10の`ops`の行)に依らないよう、同じ形をここで宣言する。
@@ -95,9 +97,17 @@ export function commitFetched(
   covered: readonly string[],
 ): RoundRecord {
   const coveredIds = new Set(covered);
+  const settled =
+    record.deletionSettled === true ||
+    record.items.some(
+      (item) =>
+        coveredIds.has(item.eventId) &&
+        item.operation.type === "round.disabled",
+    );
   return {
     base,
     items: record.items.filter((item) => !coveredIds.has(item.eventId)),
+    ...(settled ? { deletionSettled: true } : {}),
   };
 }
 
@@ -175,6 +185,12 @@ export function operationsOf(record: RoundRecord): AppliedOperation[] {
 // 記録にラウンドの削除の変更があるか。確定の有無に依らない。一覧と表示と取得が、同じ規則で判定する。
 export function hasDeletion(record: RoundRecord): boolean {
   return record.items.some((item) => item.operation.type === "round.disabled");
+}
+
+// この端末で削除したか。削除の変更があるか、それが確定して記録から外れた印がある。
+// 写しがnullでも、削除していないラウンド(所有者から外れたが読める、など)は含まない。
+export function isDeletedHere(record: RoundRecord): boolean {
+  return record.deletionSettled === true || hasDeletion(record);
 }
 
 // サーバーにまだ無いか。写しが無く(`undefined`)、未確定の作成の変更があるときだけである。

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { SyncOperation } from "../../rules";
-import { roundTables, roundUpdated } from "../../rules/round-op-test-helpers";
+import {
+  roundDisabled,
+  roundTables,
+  roundUpdated,
+} from "../../rules/round-op-test-helpers";
 import {
   appendPending,
   applySendResults,
@@ -106,6 +110,21 @@ describe("commitFetched", () => {
     // Then
     expect(committed.base).toBeNull();
     expect(ids(committed)).toEqual(["pending"]);
+    expect(committed.deletionSettled).toBeUndefined();
+  });
+
+  it("控えに削除の変更があれば、外した後も、削除が確定した印を残す。印は次の受け入れでも消えない", () => {
+    // Given
+    const record = savedRecord(roundDisabled("deleted"));
+
+    // When
+    const first = commitFetched(record, null, ["deleted"]);
+    const second = commitFetched(first, null, []);
+
+    // Then
+    expect(ids(first)).toEqual([]);
+    expect(first.deletionSettled).toBe(true);
+    expect(second.deletionSettled).toBe(true);
   });
 });
 

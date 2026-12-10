@@ -8,7 +8,12 @@ import {
   selectRoundState,
   type TargetFaceOption,
 } from "../../rules";
-import { hasDeletion, operationsOf, type RoundRecord } from "./record";
+import {
+  hasDeletion,
+  isDeletedHere,
+  operationsOf,
+  type RoundRecord,
+} from "./record";
 
 // ラウンド1つの、表示のための値。
 export type RoundView =
@@ -21,7 +26,6 @@ export type RoundView =
   | { kind: "gone" };
 
 // 無いと分かっているか。サーバーに無いと受け入れた(写しがnull)か、端末に削除の変更がある。
-// 削除が確定した後の一括の取得は、変更を記録から外して写しをnullにするので、両方を見ることで、削除の後も無いままにする(R-A8)。
 function isGone(record: RoundRecord): boolean {
   return record.base === null || hasDeletion(record);
 }
@@ -94,7 +98,8 @@ export type LocalRound = {
   ownerNames: string[];
 };
 
-// 端末の一覧。入力中のラウンドと、無いと分かっているラウンドのID(削除の変更があるか、サーバーに無いと受け入れたもの。詳細の`gone`と同じ条件。履歴が、取得した結果から除く)。
+// 端末の一覧。入力中のラウンドと、この端末で削除したラウンドのID(削除の変更があるか、それが確定して記録から外れたもの。履歴が、取得した結果から除く)。
+// サーバーに無いと受け入れただけのラウンド(所有者から外れたが読める、など)は含まない。
 export type LocalList = {
   inProgress: LocalRound[];
   deleted: ReadonlySet<string>;
@@ -132,7 +137,7 @@ export function localListOf(
   const inProgress: LocalRound[] = [];
   const deleted = new Set<string>();
   for (const [roundId, record] of records) {
-    if (isGone(record)) deleted.add(roundId);
+    if (isDeletedHere(record)) deleted.add(roundId);
     const origin = record.base !== null ? originOf(record) : undefined;
     if (!origin) continue;
     const state = selectRoundState(
