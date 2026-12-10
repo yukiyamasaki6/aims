@@ -13,6 +13,7 @@
     "src/signals/signals-test-helpers.ts",
     "src/rounds/rules/index.ts",
     "src/rounds/reference/index.ts",
+    "src/rounds/ledger/index.ts",
     "src/rounds/rules/round-op-test-helpers.ts",
     "src/rounds/rules/target-face-test-helpers.ts",
     "src/ui/index.ts",

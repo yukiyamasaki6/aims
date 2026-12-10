@@ -2,21 +2,16 @@
 // 写しは、最後にオンラインで得た一覧を利用者ごとに端末へ残したもので、取得が終わる前と、取得の失敗・時間切れのときと、オフラインで使う。
 // サインアウトでは消さず、別の利用者は名前が違い読めない。退会での消去は、保存の登録表(`storage`)が名前から行う。
 // 保存先が使えない・満杯の環境と、この実装以外が書いた壊れた値は、旧い実装と同じく想定外とする(そのとき投げる)。
-import {
-  type ContentFetcher,
-  type FetchResult,
-  TIMED_OUT,
-  withTimeLimit,
-} from "@/action";
+import type { ContentFetcher, FetchResult } from "@/action";
 import type { Tables } from "@/database-types";
 import {
   type DatabaseGateway,
+  type DbResponse,
   type DbSchemaOf,
   failureOfResponses,
   type QueryOutcome,
 } from "@/server";
 import type { IdentityReader } from "@/session";
-import type { Clock } from "@/signals";
 import {
   type DeviceStorage,
   type ReferenceKind,
@@ -45,14 +40,6 @@ export type ReferenceList<T> = {
   watch(listener: () => void): () => void;
 };
 
-// 的の一覧。記録の一括の取得が、ラウンドと同じ要求の組で的を得て写しに残すための、問い合わせと受け入れを持つ。
-export type TargetFaceList = ReferenceList<TargetFaceOption[]> & {
-  // 的の一覧の問い合わせ(写しは書かない)。セッションの確認と時間の上限は、呼ぶ側の取得が持つ。
-  query(): Promise<QueryOutcome<TargetFaceOption[]>>;
-  // 問い合わせた一覧を並べ、問い合わせに使ったセッションの利用者の写しへ書き、並べた一覧を返す。
-  keep(userId: string, faces: readonly TargetFaceOption[]): TargetFaceOption[];
-};
-
 // 保存するプリセットの内容。距離は`preset_distances`の行と同じ名前で持つ(保存の関数の距離の配列のキーと同じ)。最上位の引数名は持たない。
 export type PresetToSave = {
   name: string;
@@ -69,11 +56,12 @@ export type PresetToSave = {
   >[];
 };
 
-// プリセットの書き込みの結果。failed：書き込めなかった(届かなかった、サーバーが拒否した、時間の上限を超えた)。
-export type PresetWriteResult = "written" | "failed";
+// プリセットの書き込みの結果。通信が要るほかの操作と同じく、オフラインでは送らずofflineを、
+// サインインしていない・届かなかった・サーバーが拒否した・時間の上限を超えたときはerrorを返し、不明を成功にしない。
+export type PresetWriteResult = FetchResult<null>;
 
 export type Reference = {
-  targetFaces: TargetFaceList;
+  targetFaces: ReferenceList<TargetFaceOption[]>;
   presets: ReferenceList<Presets>;
   // 表示中の構成をプリセットとして保存する。
   savePreset(preset: PresetToSave): Promise<PresetWriteResult>;
@@ -143,9 +131,8 @@ export function createReference(deps: {
   identity: IdentityReader;
   content: ContentFetcher;
   database: RoundsDatabase;
-  clock: Clock;
 }): Reference {
-  const { content, database, clock } = deps;
+  const { content, database } = deps;
   const faceSnapshot = createSnapshot<TargetFaceOption[]>("target-faces", deps);
   const presetSnapshot = createSnapshot<Presets>("presets", deps);
 
@@ -176,19 +163,12 @@ export function createReference(deps: {
     return { status: "ok", data: toPresets(presets.data) };
   }
 
-  function keepTargetFaces(
-    userId: string,
-    faces: readonly TargetFaceOption[],
-  ): TargetFaceOption[] {
-    const ordered = orderTargetFaces(faces);
-    faceSnapshot.write(userId, ordered);
-    return ordered;
-  }
-
   async function fetchTargetFaces(): Promise<FetchResult<TargetFaceOption[]>> {
     const result = await content.fetchContent(() => queryTargetFaces());
     if (result.status !== "ok") return result;
-    return { status: "ok", data: keepTargetFaces(result.userId, result.data) };
+    const ordered = orderTargetFaces(result.data);
+    faceSnapshot.write(result.userId, ordered);
+    return { status: "ok", data: ordered };
   }
 
   // 個人(owner_idが自分)と公式(owner_idがnull)を1回で得る。
@@ -202,56 +182,45 @@ export function createReference(deps: {
     return { status: "ok", data };
   }
 
-  // 書き込みに成功したら、プリセットを背景で取り直す(画面を離れていても行う。結果は使わない)。
-  async function refreshAfter(
-    writing: Promise<PresetWriteResult>,
-  ): Promise<PresetWriteResult> {
-    const result = await writing;
-    if (result === "written") void fetchPresets();
-    return result;
-  }
-
-  // 書き込みの結果を取得と同じ上限(FETCH_TIMEOUT_MS)で打ち切り、超えたら失敗にする。打ち切った後に書き込みが成立したときも、取り直しは行う。
+  // 書き込みを、通信が要る操作の手続き(オフラインでは送らない、サインインの確認、時間の上限)で送る。
+  // 書き込みが成功したら、プリセットを背景で取り直す(画面を離れていても、時間の上限を超えた後に成功したときも行う。結果は使わない)。
+  // 時間の上限を超えた後の成功でも取り直すので、保存したプリセットは、次にオフラインで開始画面を出したときにも出る(R-D17)。
   async function write(
-    writing: Promise<PresetWriteResult>,
+    send: () => Promise<DbResponse>,
   ): Promise<PresetWriteResult> {
-    const outcome = await withTimeLimit(clock, refreshAfter(writing));
-    return outcome === TIMED_OUT ? "failed" : outcome;
+    const result = await content.fetchContent(async () => {
+      const response = await send();
+      const failure = failureOfResponses([response]);
+      if (failure) return failure;
+      void fetchPresets();
+      return { status: "ok", data: null };
+    });
+    return result.status === "ok" ? { status: "ok", data: null } : result;
   }
 
   // 保存は、プリセットの作成と距離の複製を、サーバーの関数(save_round_as_preset)の中で1つのトランザクションとして行う。距離の追加が失敗しても、距離を持たない空のプリセットは残らない。
-  // 通信の失敗は、接続のライブラリが例外でなく状態0とエラーで返すため、エラーの有無だけで判定する。接続を得られない設定の誤り(環境変数の欠落)のときだけ投げる(想定外)。
-  async function sendSave(preset: PresetToSave): Promise<PresetWriteResult> {
-    const response = await database.rpc(
-      "save_round_as_preset",
-      saveArgs(preset),
-    );
-    return response.error ? "failed" : "written";
-  }
+  const sendSave = (preset: PresetToSave) =>
+    database.rpc("save_round_as_preset", saveArgs(preset));
 
-  // preset_roundsの削除の行の判定が認可を担い、preset_distancesは外部キーのCASCADEで消える。行の判定で消せない行は、エラーにならずwrittenになる。
-  async function sendDelete(presetId: string): Promise<PresetWriteResult> {
-    const response = await database.delete({
+  // preset_roundsの削除の行の判定が認可を担い、preset_distancesは外部キーのCASCADEで消える。行の判定で消せない行は、エラーにならず成功になる。
+  const sendDelete = (presetId: string) =>
+    database.delete({
       table: "preset_rounds",
       filters: [{ op: "eq", column: "id", value: presetId }],
     });
-    return response.error ? "failed" : "written";
-  }
 
   return {
     targetFaces: {
       saved: faceSnapshot.read,
       fetch: fetchTargetFaces,
       watch: faceSnapshot.watch,
-      query: queryTargetFaces,
-      keep: keepTargetFaces,
     },
     presets: {
       saved: presetSnapshot.read,
       fetch: fetchPresets,
       watch: presetSnapshot.watch,
     },
-    savePreset: (preset) => write(sendSave(preset)),
-    deletePreset: (presetId) => write(sendDelete(presetId)),
+    savePreset: (preset) => write(() => sendSave(preset)),
+    deletePreset: (presetId) => write(() => sendDelete(presetId)),
   };
 }

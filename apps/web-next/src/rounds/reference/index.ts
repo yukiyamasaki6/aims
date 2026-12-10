@@ -4,7 +4,6 @@ export type {
   PresetWriteResult,
   Reference,
   ReferenceList,
-  TargetFaceList,
 } from "./reference";
 export { createReference } from "./reference";
 export { ReferenceProvider, useReference } from "./reference-context";

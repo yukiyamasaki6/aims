@@ -1,0 +1,82 @@
+import type { Tables } from "@/database-types";
+import type { DistanceRow, RoundOwner, RoundStatus, Shot } from "../../rules";
+import type { RoundBase } from "./record";
+
+// サーバーから取得した、1つのラウンドの行。取り消した矢と無効にした距離の行は含まない。
+// 列の型は生成型から導く。`status`だけ、生成型が`string`のため状態の型で絞る。
+type ServerShot = Pick<
+  Tables<"shots">,
+  | "distance_id"
+  | "end_number"
+  | "shooter_number"
+  | "score_str"
+  | "score_int"
+  | "shot_number"
+>;
+type ServerDistance = Pick<
+  Tables<"distances">,
+  | "id"
+  | "position_key"
+  | "distance"
+  | "total_ends"
+  | "arrows_per_end"
+  | "target_face_id"
+  | "is_marked"
+> & { shots: ServerShot[] };
+type ServerOwner = Pick<
+  Tables<"round_owners">,
+  "user_id" | "shooter_number" | "created_at"
+> & { users: { name: string | null } | null };
+export type ServerRound = Pick<
+  Tables<"rounds">,
+  "id" | "name" | "date" | "format" | "bow_type"
+> & {
+  status: RoundStatus;
+  owners: ServerOwner[];
+  distances: ServerDistance[];
+};
+
+// 所有者を、加わった順(同時は利用者ID順)に並べる。サーバーの表示の順と同じにする。
+function ownersInJoinOrder(owners: readonly ServerOwner[]): RoundOwner[] {
+  return [...owners]
+    .sort(
+      (a, b) =>
+        a.created_at.localeCompare(b.created_at) ||
+        a.user_id.localeCompare(b.user_id),
+    )
+    .map(({ user_id, shooter_number, users }) => ({
+      user_id,
+      shooter_number,
+      name: users?.name ?? null,
+    }));
+}
+
+// 取得した行から、端末に持つ写しを作る。`userId`(取得に使ったセッションの利用者)が所有者でなければ、読むだけにする。
+export function baseOfServerRound(
+  round: ServerRound,
+  userId: string,
+): RoundBase {
+  const owners = ownersInJoinOrder(round.owners);
+  const distances: DistanceRow[] = round.distances.map(
+    ({ shots: _shots, ...distance }) => ({ ...distance, disabled: false }),
+  );
+  const shots: Shot[] = round.distances.flatMap((row) => row.shots);
+  return {
+    tables: {
+      round: {
+        config: {
+          name: round.name,
+          roundDate: round.date,
+          format: round.format,
+          bowType: round.bow_type,
+        },
+        status: round.status,
+        disabled: false,
+        readOnly: !owners.some((owner) => owner.user_id === userId),
+      },
+      owners,
+      distances,
+      shots,
+    },
+  };
+}

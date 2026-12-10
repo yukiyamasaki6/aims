@@ -147,7 +147,6 @@ function setup(
     identity: { read: () => identity.userId },
     content: createContentFetcher({ sessionReader, connectivity, clock }),
     database: db.database,
-    clock,
   });
   return { reference, clock, identity, readSession, ...db };
 }
@@ -156,6 +155,14 @@ function setup(
 function storedOf(kind: "target-faces" | "presets", userId: string) {
   const raw = localStorage.getItem(`aims:reference:${kind}:${userId}`);
   return raw === null ? null : (JSON.parse(raw) as unknown);
+}
+
+// 配布済みの端末が残した的の写しを、保存の名前と値の形のまま置く。
+function seedFaceSnapshot(userId: string) {
+  localStorage.setItem(
+    `aims:reference:target-faces:${userId}`,
+    JSON.stringify({ shape: TARGET_FACE_SELECT, data: [seedTargetFace("A1")] }),
+  );
 }
 
 const idsOf = (faces: readonly { id: string }[]) => faces.map((f) => f.id);
@@ -227,8 +234,7 @@ describe("的の写し(targetFaces)", () => {
     "%sのときは、結果をそのまま返し、前の写しを書き換えない",
     async (_label, conditions, response, expected) => {
       // Given
-      const kept = setup();
-      kept.reference.targetFaces.keep("user-1", [seedTargetFace("A1")]);
+      seedFaceSnapshot("user-1");
       const { reference } = setup({
         ...conditions,
         database: fakeDatabase({ targetFaces: async () => response }),
@@ -394,7 +400,7 @@ describe("写しの読取り(saved)", () => {
   it("端末の識別の利用者の写しだけを読み、別の利用者の写しと、ほかの種類の写しは読まない", async () => {
     // Given
     const { reference, identity } = setup();
-    reference.targetFaces.keep("user-1", [seedTargetFace("A1")]);
+    seedFaceSnapshot("user-1");
 
     // When
     const own = reference.targetFaces.saved();
@@ -411,7 +417,7 @@ describe("写しの読取り(saved)", () => {
   it("端末の識別が無いときは、写しを読まない", () => {
     // Given
     const { reference } = setup({ identity: null });
-    reference.targetFaces.keep("user-1", [seedTargetFace("A1")]);
+    seedFaceSnapshot("user-1");
 
     // When
     const saved = reference.targetFaces.saved();
@@ -507,68 +513,6 @@ describe("取得を始めた利用者への帰属", () => {
   });
 });
 
-describe("記録の一括の取得のための、的の問い合わせ(query)と受け入れ(keep)", () => {
-  it("queryは表target_facesを取得の列で問い合わせ、並べずに返し、写しを書かない", async () => {
-    // Given
-    const { reference, select } = setup({
-      database: fakeDatabase({
-        targetFaces: async () =>
-          ok([seedTargetFace("A3"), seedTargetFace("A2")]),
-      }),
-    });
-
-    // When
-    const outcome = await reference.targetFaces.query();
-
-    // Then
-    expect(select).toHaveBeenCalledExactlyOnceWith({
-      table: "target_faces",
-      columns: TARGET_FACE_SELECT,
-      retry: true,
-    });
-    expect(outcome.status === "ok" && idsOf(outcome.data)).toEqual([A3, A2]);
-    expect(storedOf("target-faces", "user-1")).toBeNull();
-  });
-
-  it.each([
-    ["通信失敗(状態0)", commFailed, { status: "comm-failure" }],
-    ["エラー応答", rejected, { status: "failed" }],
-  ] as const)(
-    "queryは%sを、%sの種類で返す",
-    async (_label, response, expected) => {
-      // Given
-      const { reference } = setup({
-        database: fakeDatabase({ targetFaces: async () => response }),
-      });
-
-      // When
-      const outcome = await reference.targetFaces.query();
-
-      // Then
-      expect(outcome).toEqual(expected);
-    },
-  );
-
-  it("keepは一覧を並べて、渡した利用者の写しへ書き、並べた一覧を返す", () => {
-    // Given
-    const { reference } = setup({ identity: "user-device" });
-
-    // When
-    const kept = reference.targetFaces.keep("user-session", [
-      seedTargetFace("A3"),
-      seedTargetFace("A2"),
-    ]);
-
-    // Then
-    expect(idsOf(kept)).toEqual([A2, A3]);
-    expect(storedOf("target-faces", "user-session")).toEqual({
-      shape: TARGET_FACE_SELECT,
-      data: kept,
-    });
-    expect(storedOf("target-faces", "user-device")).toBeNull();
-  });
-});
-
 describe("写しの通知(watch)", () => {
   it("写しを書いた種類の購読者だけに知らせ、解除した後は知らせない", async () => {
     // Given
@@ -581,7 +525,7 @@ describe("写しの通知(watch)", () => {
     // When
     await reference.targetFaces.fetch();
     stopFaces();
-    reference.targetFaces.keep("user-1", []);
+    await reference.targetFaces.fetch();
     await reference.presets.fetch();
 
     // Then
@@ -614,7 +558,7 @@ describe("プリセットの書き込み", () => {
     const result = await reference.savePreset(presetToSave);
 
     // Then
-    expect(result).toBe("written");
+    expect(result).toEqual({ status: "ok", data: null });
     expect(rpc).toHaveBeenCalledExactlyOnceWith("save_round_as_preset", {
       p_name: "練習用",
       p_format: "outdoor",
@@ -623,7 +567,7 @@ describe("プリセットの書き込み", () => {
     });
   });
 
-  it("削除は、表preset_roundsをidのeq1つで絞って1回削除する。対象の行が無い(行の判定で消せない場合を含む)応答でも、エラー無しならwrittenを返す", async () => {
+  it("削除は、表preset_roundsをidのeq1つで絞って1回削除する。対象の行が無い(行の判定で消せない場合を含む)応答でも、エラー無しなら成功を返す", async () => {
     // Given
     const { reference, deleteCommand } = setup({
       database: fakeDatabase({ delete: async () => ok([]) }),
@@ -633,7 +577,7 @@ describe("プリセットの書き込み", () => {
     const result = await reference.deletePreset("preset-1");
 
     // Then
-    expect(result).toBe("written");
+    expect(result).toEqual({ status: "ok", data: null });
     expect(deleteCommand).toHaveBeenCalledExactlyOnceWith({
       table: "preset_rounds",
       filters: [{ op: "eq", column: "id", value: "preset-1" }],
@@ -654,7 +598,7 @@ describe("プリセットの書き込み", () => {
   ] as const;
 
   it.each(Writes)(
-    "%sの書き込みが成功すると、書き込みの後にプリセットの取り直しを始め、その完了を待たずにwrittenを返す",
+    "%sの書き込みが成功すると、書き込みの後にプリセットの取り直しを始め、その完了を待たずに成功を返す",
     async (_label, operation, run) => {
       // Given
       const calls: string[] = [];
@@ -676,13 +620,13 @@ describe("プリセットの書き込み", () => {
       await flush();
 
       // Then
-      expect(result).toBe("written");
+      expect(result).toEqual({ status: "ok", data: null });
       expect(calls).toEqual(["write", "fetch"]);
     },
   );
 
   it.each(Writes)(
-    "%sの書き込みに応答のエラーがあれば、failedを返し、取り直さない",
+    "%sの書き込みに応答のエラーがあれば、errorを返し、取り直さない",
     async (_label, operation, run) => {
       // Given
       const { reference, select } = setup({
@@ -694,13 +638,13 @@ describe("プリセットの書き込み", () => {
       await flush();
 
       // Then
-      expect(result).toBe("failed");
+      expect(result).toEqual({ status: "error" });
       expect(select).not.toHaveBeenCalled();
     },
   );
 
   it.each(Writes)(
-    "%sの書き込みが上限(FETCH_TIMEOUT_MS)までに終わらなければfailedを返し、その後に成功すると取り直しを始める",
+    "%sの書き込みが上限(FETCH_TIMEOUT_MS)までに終わらなければerrorを返し、その後に成功すると取り直しを始める",
     async (_label, operation, run) => {
       // Given
       const pending = Promise.withResolvers<DbResponse>();
@@ -715,8 +659,49 @@ describe("プリセットの書き込み", () => {
       await flush();
 
       // Then
-      expect(await result).toBe("failed");
+      expect(await result).toEqual({ status: "error" });
       expect(select).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(Writes)(
+    "オフラインでは、%sを送らずにofflineを返し、取り直さない",
+    async (_label, operation, run) => {
+      // Given
+      const db = fakeDatabase();
+      const { reference, select } = setup({ database: db, offline: true });
+
+      // When
+      const result = await run(reference);
+      await flush();
+
+      // Then
+      expect(result).toEqual({ status: "offline" });
+      expect(
+        operation === "rpc" ? db.rpc : db.deleteCommand,
+      ).not.toHaveBeenCalled();
+      expect(select).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(Writes)(
+    "サインインしていないときは、%sを送らずにerrorを返す",
+    async (_label, operation, run) => {
+      // Given
+      const db = fakeDatabase();
+      const { reference } = setup({
+        database: db,
+        readings: [{ status: "unauthenticated" }],
+      });
+
+      // When
+      const result = await run(reference);
+
+      // Then
+      expect(result).toEqual({ status: "error" });
+      expect(
+        operation === "rpc" ? db.rpc : db.deleteCommand,
+      ).not.toHaveBeenCalled();
     },
   );
 
