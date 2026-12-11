@@ -8,7 +8,7 @@
 
 begin;
 
-select plan(38);
+select plan(36);
 
 -- 利用者とラウンドの別名。距離の別名は、ラウンドの別名に番号を付けた形（A1、A2）にする。
 create temp table dl_id (alias text primary key, id uuid not null);
@@ -289,21 +289,17 @@ select is(
 -- ============================================================
 
 select is(
-  pg_temp.ids(pg_temp.list(null, null, 'outdoor', null, null, 100)),
-  'J1,I1,I2,F1,F3,L1,L2,L3,C1,C2,D1,A1,A2',
-  '種別で絞ると、属するラウンドが一致する距離を全て返す'
-);
-
-select is(
-  pg_temp.ids(pg_temp.list(null, null, null, 'barebow', null, 100)),
-  'H2,H1,C1,C2',
-  '弓種で絞ると、属するラウンドが一致する距離を全て返す'
-);
-
-select is(
-  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, '2026-09-12', '2026-09-14')),
-  'F1,F3,L1,L2,L3,C1,C2,D1,B1,B2',
-  '開始日と終了日の両方を指定すると、両端の当日を含む範囲のラウンドの距離を返す'
+  array[
+    pg_temp.ids(pg_temp.list(null, null, 'outdoor', null, null, 100)),
+    pg_temp.ids(pg_temp.list(null, null, null, 'barebow', null, 100)),
+    pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, '2026-09-12', '2026-09-14'))
+  ],
+  array[
+    'J1,I1,I2,F1,F3,L1,L2,L3,C1,C2,D1,A1,A2',
+    'H2,H1,C1,C2',
+    'F1,F3,L1,L2,L3,C1,C2,D1,B1,B2'
+  ],
+  '種別、弓種、期間(両端の当日を含む)で絞ると、属するラウンドが一致する距離を全て返す'
 );
 
 -- ============================================================

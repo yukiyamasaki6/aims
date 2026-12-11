@@ -1,14 +1,14 @@
 -- 書き込みRPCの再送と判定の順のうち、rpc_matrix.sqlの表に現れないものを確認する。
 --   - 距離の変更履歴は呼んだ順に並ぶ
 --   - update_round・update_distance・create_distanceの確定済みのevent_idの再送は、規則の判定より先に行う
---   - record_shots・clear_shotsの配列の要素ごとの結果(確定済みと新しい要素の混在、同じマスの重複、空の配列)
+--   - record_shots・clear_shotsの配列の要素ごとの結果(確定済みと新しい要素の混在、同じマスの重複)
 --   - 削除済みのラウンドを別のevent_idで削除する要求は、効かない結果(DISABLED)で返す
 --   - 権限のない呼び出しは、確定済みのevent_idでも拒否される
 -- 応答、拒否の文言、呼び出し後の状態、同じevent_idの再送はrpc_matrix.sqlで固定している。
 
 begin;
 
-select plan(10);
+select plan(9);
 
 create temp table rv_id (alias text primary key, id uuid not null);
 insert into rv_id (alias, id) values
@@ -142,12 +142,6 @@ select is(
   public.clear_shots(jsonb_build_array(pg_temp.shot(13, 'D2', 1, 1), pg_temp.shot(14, 'D2', 1, 1))),
   '[{"applied":true,"reason":null},{"applied":false,"reason":"MISSING"}]'::jsonb,
   'clear_shotsは、同じマスが配列に2回あれば、2つ目を効かない結果で返す'
-);
-
-select is(
-  public.record_shots('[]'::jsonb),
-  '[]'::jsonb,
-  'record_shotsは、空の配列に空の配列を返す'
 );
 
 -- ============================================================

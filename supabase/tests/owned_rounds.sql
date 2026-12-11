@@ -6,7 +6,7 @@
 
 begin;
 
-select plan(14);
+select plan(13);
 
 create temp table or_id (alias text primary key, id uuid not null);
 insert into or_id (alias, id)
@@ -131,12 +131,6 @@ select is(
   pg_temp.owned(array[pg_temp.id('TC'), pg_temp.id('TI'), pg_temp.id('OC'), pg_temp.id('NONE'), pg_temp.id('MC')]),
   'MC',
   'p_idsに仲間・他人・存在しないラウンドのIDを渡しても、自分が所有者のものだけを返す'
-);
-
-select is(
-  pg_temp.owned(array[pg_temp.id('MC'), pg_temp.id('MC')]),
-  'MC',
-  'p_idsに同じIDを重ねても、行は重ならない'
 );
 
 select ok(

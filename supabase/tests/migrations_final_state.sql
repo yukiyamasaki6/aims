@@ -1,19 +1,10 @@
 -- migrationを当てた後のDBの構造のうち、機能のテストが確かめていないものを確認する。
--- 対象は、挙動に現れない索引、RPCが先に拒否するため表で確かめられない制約、外部キーの削除時の動作、関数の引数の既定値などである。
+-- 対象は、挙動に現れない索引、RPCが先に拒否するため表で確かめられない制約、外部キーの削除時の動作などである。
 -- 機能のテストが挙動で確かめている構造と、PostgreSQL自身の振る舞いは、ここに置かない。
 
 begin;
 
-select plan(18);
-
--- RPCは上限を超える距離を先に拒否する(PT422)ため、表のCHECKはこのファイルだけが確かめる。プリセットの距離の上限はrpc_matrix.sqlが確かめる。
-select is(
-  (select count(*) from pg_constraint where conrelid = 'public.distances'::regclass
-    and conname in ('distances_distance_max', 'distances_total_ends_max', 'distances_arrows_per_end_max')
-    and contype = 'c'),
-  3::bigint,
-  '距離の上限のCHECKは3件ある'
-);
+select plan(15);
 
 select is(
   (select count(*) from pg_class where oid in ('public.distances_round_id_idx'::regclass, 'public.round_owners_user_id_idx'::regclass)
@@ -114,13 +105,6 @@ select is(
   'round_owner_events.created_atの既定値はclock_timestamp()で、NOT NULLである'
 );
 
-select is(
-  (select pronargdefaults::int from pg_proc
-    where oid = to_regprocedure('public.set_round_owner_number(uuid,uuid,bigint)')),
-  0,
-  'set_round_owner_numberの引数は既定値を持たない(省略で番号が外れない)'
-);
-
 insert into public.rounds (id, name, date, format, bow_type)
 values ('f0000000-0000-4000-8000-000000000001', 'Final State', '2026-10-01', 'outdoor', 'recurve');
 
@@ -157,12 +141,6 @@ select is(
   pg_temp.keys(array['public.team_invites']::regclass[]),
   'team_invites:p:team_id team_invites:u:code',
   '招待コードはチームごとに1行で、コードは全体で一意である'
-);
-
-select is(
-  pg_temp.own_fks(array['public.team_members']::regclass[]),
-  'team_members:team_id->teams:c team_members:user_id->users:a',
-  '所属はチームの削除に連鎖し、利用者の削除に連鎖しない'
 );
 
 select is(

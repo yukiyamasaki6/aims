@@ -8,7 +8,7 @@
 
 begin;
 
-select plan(49);
+select plan(48);
 
 create temp table rl_id (alias text primary key, id uuid not null);
 insert into rl_id (alias, id) values
@@ -363,15 +363,12 @@ select is(
 -- ============================================================
 
 select is(
-  pg_temp.ids(pg_temp.list(null, null, 'indoor', null, null, 100)),
-  'F,B,Z,H',
-  '種別だけで絞り込む'
-);
-
-select is(
-  pg_temp.ids(pg_temp.list(null, null, null, 'compound', null, 100)),
-  'G,B',
-  '弓種だけで絞り込む'
+  array[
+    pg_temp.ids(pg_temp.list(null, null, 'indoor', null, null, 100)),
+    pg_temp.ids(pg_temp.list(null, null, null, 'compound', null, 100))
+  ],
+  array['F,B,Z,H', 'G,B'],
+  '種別だけ、弓種だけで絞り込める'
 );
 
 select is(

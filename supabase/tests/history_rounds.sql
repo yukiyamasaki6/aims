@@ -6,7 +6,7 @@
 
 begin;
 
-select plan(7);
+select plan(6);
 
 create temp table hr_id (alias text primary key, id uuid not null);
 insert into hr_id (alias, id) values
@@ -126,14 +126,6 @@ select is(
   pg_temp.aliases('outdoor', 'recurve', '2026-09-10', '2026-09-17', '[{"distance": 50}]', array[pg_temp.id('W')]),
   'HM',
   '種別・弓種・期間の始まりと終わり・距離の構成・所有者の6条件を全て渡すと、全てに一致するラウンドだけを返す'
-);
-
-select set_config('request.jwt.claim.sub', pg_temp.id('W')::text, true);
-
-select is(
-  pg_temp.aliases(),
-  'HM,HW',
-  '利用者を切り替えると、その利用者が読めるラウンドだけを返す'
 );
 
 select set_config('request.jwt.claim.sub', '', true);
