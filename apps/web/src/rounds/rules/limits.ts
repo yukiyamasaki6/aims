@@ -16,8 +16,3 @@ export const DISTANCE_LIMITS = {
   totalEnds: 60,
   arrowsPerEnd: 12,
 } as const;
-
-// 名前が上限を超えるか。文字数はサーバーの`char_length`と同じく、コードポイントで数える(UTF-16の単位で数えると絵文字が2文字になる)。
-export function exceedsNameLimit(name: string): boolean {
-  return [...name].length > NAME_MAX_LENGTH;
-}
