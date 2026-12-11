@@ -29,6 +29,17 @@ export type AccountSummaryStore = {
   subscribe(listener: () => void): () => void;
 };
 
+// 端末の識別情報の保存の名前。
+const LOCAL_USER_NAME = "aims:local-user-id";
+
+// 端末にサインインしていた利用者がいる(識別情報がある)ことを表す、<html>の属性。描く前の判定(入口)が、見せてよい画面を決めるのに使う。
+// 識別情報はサインインの通知で書き、サインアウトの通知で消えるので、オフラインでアクセストークンが切れても残る。
+export const SIGNED_IN_ATTRIBUTE = "data-signed-in";
+
+// 文書を読み込んだとき、最初の描画より前に、識別情報の有無を<html>の属性に写すスクリプト。ルートレイアウトが<head>に置く。
+// 文書の最初の描画は、どのスクリプトより先に起きうるため、ここだけは取っ手を使わずに保存を読む。
+export const SIGNED_IN_MARK_SCRIPT = `if(localStorage.getItem(${JSON.stringify(LOCAL_USER_NAME)})!==null)document.documentElement.setAttribute(${JSON.stringify(SIGNED_IN_ATTRIBUTE)},"")`;
+
 export type LocalIdentity = IdentityReader &
   IdentityWriter & {
     // 認証状態の変化に追従して、端末の識別情報とアカウントの概要を記録する。解除する関数を返す。
@@ -81,7 +92,7 @@ export function createLocalIdentity({
   storage: Pick<DeviceStorage, "local">;
   changes: SignInChanges;
 }): LocalIdentity {
-  const handle = storage.local("aims:local-user-id");
+  const handle = storage.local(LOCAL_USER_NAME);
   const identity = {
     read: () => handle.read(),
     write: (userId: string | null) => {

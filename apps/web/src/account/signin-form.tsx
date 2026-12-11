@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { FieldError, Input, useHydrated } from "@/ui";
 import { emailOtpReducer, initialEmailOtpFlow } from "./email-otp-flow";
 import type { GoogleSignIn } from "./google-sign-in";
@@ -15,7 +15,7 @@ import { useResendCooldownTick } from "./use-resend-cooldown-tick";
 import { useScreenView } from "./use-screen-view";
 
 // サインインのフォーム。メール入力の段階(Googleの操作と、メールのコードの送付)と、コード入力の段階。
-// readReturnTo: 開いた時点、押した時点と確認の時点で読む遷移元(検証していない値で、無ければnull)。
+// readReturnTo: 押した時点と確認の時点で読む遷移元(検証していない値で、無ければnull)。
 export function SignInForm({
   signIn,
   googleSignIn,
@@ -41,11 +41,6 @@ export function SignInForm({
     view.dispatch,
   );
   const t = useTranslations("auth");
-  // 開いた後に1回だけ、サインイン済みなら先へ送る。
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 開いた後に1回だけ確かめる。
-  useEffect(() => {
-    void signIn.forwardSignedIn({ from: readReturnTo() }, view);
-  }, []);
 
   if (flow.step === "code")
     return (

@@ -1,9 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { destinationOf, signInHref } from "./auth-routes";
+import {
+  type Audience,
+  audienceOf,
+  destinationOf,
+  redirectOf,
+  signInHref,
+} from "./auth-routes";
 import { HOME_PATH, ROUNDS_PATH, SCREEN_ROUTES, SIGN_IN_PATH } from "./routes";
 
-// 保護の範囲に入らない、公開の画面の行。新しい根を表に足したときは、保護の範囲(auth-routes.ts)を直すか、ここに名前で挙げる。
-const PUBLIC_PATTERNS: string[] = [HOME_PATH, SIGN_IN_PATH];
+// 保護の範囲に入らない、公開の画面の行と、見せてよい利用者。新しい根を表に足したときは、保護の範囲(auth-routes.ts)を直すか、ここに名前で挙げる。
+const PUBLIC_AUDIENCES: Record<string, Audience> = {
+  [HOME_PATH]: "anyone",
+  [SIGN_IN_PATH]: "signed-out",
+};
 
 // URLの型の`:名前`を、具体的な1区切りに替えた経路。
 function samplePathOf(pattern: string): string {
@@ -12,17 +21,109 @@ function samplePathOf(pattern: string): string {
 
 describe("経路の表と保護の範囲の照合", () => {
   it.each(SCREEN_ROUTES.map((route) => [route.pattern]))(
-    "%sは、保護の範囲に入りサインインの後の戻り先として許されるか、公開の画面として名前で挙げてある",
+    "%sは、保護の範囲に入りサインイン済みにだけ見せてサインインの後の戻り先として許されるか、公開の画面として見せてよい利用者を挙げてある",
     (pattern) => {
       const path = samplePathOf(pattern);
-      const isPublic = PUBLIC_PATTERNS.includes(pattern);
-      expect(destinationOf(path) === path).toBe(!isPublic);
+      const publicAudience = PUBLIC_AUDIENCES[pattern];
+      expect(destinationOf(path) === path).toBe(publicAudience === undefined);
+      expect(audienceOf(path)).toBe(publicAudience ?? "signed-in");
     },
   );
 
   it("公開の画面として挙げた行は、全て表にある", () => {
     const patterns: string[] = SCREEN_ROUTES.map((route) => route.pattern);
-    expect(PUBLIC_PATTERNS.filter((p) => !patterns.includes(p))).toEqual([]);
+    expect(
+      Object.keys(PUBLIC_AUDIENCES).filter((p) => !patterns.includes(p)),
+    ).toEqual([]);
+  });
+});
+
+describe("audienceOf: 表に無い経路", () => {
+  it.each([
+    ["保護の範囲の配下", "/rounds/a/b", "signed-in"],
+    ["保護の範囲の外", "/unknown-page", "anyone"],
+    ["サインインの下の経路", "/signin/x", "anyone"],
+  ] as const)("%s(%s)は、%sに見せる", (_name, pathname, expected) => {
+    // Given
+
+    // When
+    const result = audienceOf(pathname);
+
+    // Then
+    expect(result).toBe(expected);
+  });
+});
+
+describe("redirectOf: 描く前の判定", () => {
+  const at = (pathname: string, search = "", hash = "") => ({
+    pathname,
+    search,
+    hash,
+  });
+
+  describe("見せてよいとき", () => {
+    it.each([
+      ["サインイン済みで紹介の画面", at(HOME_PATH), true],
+      ["未サインインで紹介の画面", at(HOME_PATH), false],
+      ["サインイン済みでサインイン後の画面", at("/teams/x", "?a=1"), true],
+      [
+        "未サインインでサインインの画面",
+        at(SIGN_IN_PATH, "?returnTo=%2Frounds"),
+        false,
+      ],
+    ])("%sは、移らない", (_name, location, signedIn) => {
+      // Given
+
+      // When
+      const result = redirectOf(location, signedIn);
+
+      // Then
+      expect(result).toBeNull();
+    });
+  });
+
+  it("未サインインでサインイン後の画面を開くと、パス、クエリ、ハッシュを遷移元に付けたサインインへ移る", () => {
+    // Given
+
+    // When
+    const result = redirectOf(
+      at("/rounds/history", "?return=1", "#settings/account"),
+      false,
+    );
+
+    // Then
+    expect(result).toBe(
+      signInHref("/rounds/history?return=1#settings/account"),
+    );
+  });
+
+  describe("サインイン済みでサインインの画面を開くと", () => {
+    it.each([
+      [
+        "許される遷移元があれば、そこへ移る",
+        "?returnTo=%2Frounds%2Fnew%23settings",
+        "/rounds/new#settings",
+      ],
+      ["遷移元が無ければ、既定の行き先へ移る", "", ROUNDS_PATH],
+      [
+        "遷移元が外部のURLなら、既定の行き先へ移る",
+        "?returnTo=https%3A%2F%2Fevil.com%2Frounds",
+        ROUNDS_PATH,
+      ],
+      [
+        "遷移元がサインインの画面なら、既定の行き先へ移る",
+        "?returnTo=%2Fsignin",
+        ROUNDS_PATH,
+      ],
+    ])("%s", (_name, search, expected) => {
+      // Given
+
+      // When
+      const result = redirectOf(at(SIGN_IN_PATH, search), true);
+
+      // Then
+      expect(result).toBe(expected);
+    });
   });
 });
 

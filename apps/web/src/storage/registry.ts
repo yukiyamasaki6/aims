@@ -55,7 +55,8 @@ export const STORAGE_REGISTRY = [
     onEraseUser: "keep",
   },
   {
-    // 端末に最後にサインインした利用者。持ち主は`session`で、端末で1つ。退会では消さない(サインアウトの通知で消える)。
+    // 端末に最後にサインインした利用者。持ち主は`session`で、端末で1つ。退会では消さない(サインアウトの通知と、サインインへ移るときに消える)。
+    // 描く前の判定のため、ルートレイアウトの<head>のスクリプトが、取っ手を使わずに有無を読む(`session`が渡す)。
     key: "aims:local-user-id",
     places: ["localStorage"],
     onEraseUser: "keep",

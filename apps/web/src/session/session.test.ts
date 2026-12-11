@@ -184,6 +184,48 @@ describe("サインアウト", () => {
   });
 });
 
+describe("サインインへ移るとき", () => {
+  it.each([
+    [
+      "サインアウトが受け付けられた",
+      async ({ session }: ReturnType<typeof setup>) => {
+        await session.signOut();
+      },
+    ],
+    [
+      "アカウント削除を終えた(端末のセッションを削除できなかった)",
+      async ({ session, authority }: ReturnType<typeof setup>) => {
+        authority.discardHere.mockResolvedValue({
+          kind: "failed",
+          failure: { kind: "unreachable" },
+        });
+        await session.endDeleted();
+      },
+    ],
+    [
+      "見張りを始めた時の確認が未認証だった",
+      async ({ session, state }: ReturnType<typeof setup>) => {
+        state.status = "unauthenticated";
+        session.watch();
+        await flush();
+      },
+    ],
+  ])("%sときは、端末の識別情報を消してから移る", async (_name, act) => {
+    // Given
+    const h = setup();
+
+    // When
+    await act(h);
+
+    // Then
+    expect(h.identity.write).toHaveBeenCalledExactlyOnceWith(null);
+    expect(h.page.loadReplacing).toHaveBeenCalledOnce();
+    expect(h.identity.write.mock.invocationCallOrder[0]).toBeLessThan(
+      h.page.loadReplacing.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+});
+
 describe("アカウント削除の完了", () => {
   it("端末のセッションを削除し(サインアウトの失効は頼まず)、削除の通知が届いても、最後は遷移元の無いサインインへ置き換える", async () => {
     // Given

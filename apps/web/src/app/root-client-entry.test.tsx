@@ -11,12 +11,14 @@ import {
   SAMPLE_USERS,
   seedSampleStorage,
 } from "@/rounds/ledger/record-storage-test-helpers";
+import { SIGNED_IN_ATTRIBUTE, SIGNED_IN_MARK_SCRIPT } from "@/session";
 import { AppLink } from "@/shell";
 import {
   type FakeViewport,
   installFakeViewport,
 } from "@/shell/fake-viewport-test-helpers";
 import { type DeviceStorage, referenceName } from "@/storage";
+import { AUDIENCE_GATE_STYLE } from "./audience-gate";
 import { RootClientEntry } from "./root-client-entry";
 
 // 入口のテスト。SDK(@supabase/supabase-js)の接続だけを差し替え、土台と能力の生成、提供、画面は実物を通す。
@@ -42,6 +44,11 @@ vi.mock("@/storage", async (importOriginal) => {
     },
   };
 });
+
+// 画面のパッケージのパスの読み出しは、アプリの外では得られないため、jsdomの実の場所のパスを返す偽に差し替える。
+vi.mock("next/navigation", () => ({
+  usePathname: () => window.location.pathname,
+}));
 
 // セキュリティチェックのウィジェットは、渡されたサイトキーだけを記録する偽物にする。
 const widget = vi.hoisted(() => ({ siteKey: null as string | null }));
@@ -205,10 +212,126 @@ describe("RootClientEntry", () => {
     );
   });
 
+  describe("描く前の判定", () => {
+    // 画面を描く前の判定の結果を、ルートレイアウトが<head>に置くスクリプトとスタイルで確かめる。
+    function openDocument(url: string, userId: string | null) {
+      window.history.replaceState(null, "", url);
+      if (userId) window.localStorage.setItem("aims:local-user-id", userId);
+      document.documentElement.removeAttribute(SIGNED_IN_ATTRIBUTE);
+      new Function(SIGNED_IN_MARK_SCRIPT)();
+      const style = document.createElement("style");
+      style.textContent = AUDIENCE_GATE_STYLE;
+      document.head.append(style);
+      const replace = vi.fn();
+      vi.stubGlobal("location", {
+        pathname: window.location.pathname,
+        search: window.location.search,
+        hash: window.location.hash,
+        replace,
+      });
+      return { replace, cleanup: () => style.remove() };
+    }
+
+    afterEach(() => {
+      document.documentElement.removeAttribute(SIGNED_IN_ATTRIBUTE);
+    });
+
+    it.each([
+      [
+        "サインインしていない端末",
+        "/rounds/new?a=1#settings",
+        null,
+        "/signin?returnTo=%2Frounds%2Fnew%3Fa%3D1%23settings",
+      ],
+      [
+        "サインインしていた端末",
+        "/signin?returnTo=%2Fteams",
+        "user-1",
+        "/teams",
+      ],
+    ])(
+      "%sで見せてはいけない画面(%s)を開くと、画面を隠したまま、ページ全体を置き換えて移る",
+      (_name, url, userId, destination) => {
+        // Given
+        const page = openDocument(url, userId);
+
+        // When
+        render(
+          <RootClientEntry>
+            <p>子要素</p>
+          </RootClientEntry>,
+        );
+
+        // Then
+        expect(screen.getByText("子要素")).not.toBeVisible();
+        expect(page.replace).toHaveBeenCalledExactlyOnceWith(destination);
+        page.cleanup();
+      },
+    );
+
+    it.each([
+      ["サインインしていない端末", "/signin", null],
+      ["サインインしていた端末", "/rounds/new", "user-1"],
+      ["サインインしていない端末", "/", null],
+      ["サインインしていた端末", "/", "user-1"],
+    ])(
+      "%sで見せてよい画面(%s)を開くと、画面を見せ、移らない",
+      (_name, url, userId) => {
+        // Given
+        const page = openDocument(url, userId);
+
+        // When
+        render(
+          <RootClientEntry>
+            <p>子要素</p>
+          </RootClientEntry>,
+        );
+
+        // Then
+        expect(screen.getByText("子要素")).toBeVisible();
+        expect(page.replace).not.toHaveBeenCalled();
+        page.cleanup();
+      },
+    );
+
+    it("文書を開いた後に端末の識別情報が消えると、次に開いた画面で判定し直す", () => {
+      // Given
+      const page = openDocument("/rounds", "user-1");
+      const view = render(
+        <RootClientEntry>
+          <p>子要素</p>
+        </RootClientEntry>,
+      );
+      window.localStorage.removeItem("aims:local-user-id");
+      window.history.pushState(null, "", "/teams");
+      vi.stubGlobal("location", {
+        pathname: "/teams",
+        search: "",
+        hash: "",
+        replace: page.replace,
+      });
+
+      // When
+      view.rerender(
+        <RootClientEntry>
+          <p>子要素</p>
+        </RootClientEntry>,
+      );
+
+      // Then
+      expect(screen.getByText("子要素")).not.toBeVisible();
+      expect(page.replace).toHaveBeenCalledExactlyOnceWith(
+        "/signin?returnTo=%2Fteams",
+      );
+      page.cleanup();
+    });
+  });
+
   describe("アプリの中のリンク", () => {
     it("別の画面へのリンクを押すと、ページを読み込み直さずに、履歴を積んで移る", async () => {
       // Given
       window.history.replaceState(null, "", "/rounds");
+      window.localStorage.setItem("aims:local-user-id", "user-1");
       const pushState = vi.spyOn(window.history, "pushState");
       const replaceState = vi.spyOn(window.history, "replaceState");
       const user = userEvent.setup();
@@ -230,6 +353,7 @@ describe("RootClientEntry", () => {
     it("読み込みの後に、制御するService Workerが新しい版へ替わると、リンクで移り先のページ全体を読み込む", async () => {
       // Given: 制御された文書で、制御するService Workerが替わる。
       window.history.replaceState(null, "", "/rounds");
+      window.localStorage.setItem("aims:local-user-id", "user-1");
       const listeners: Array<() => void> = [];
       vi.stubGlobal("navigator", {
         ...navigator,

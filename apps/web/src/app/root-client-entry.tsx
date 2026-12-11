@@ -1,9 +1,11 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { AccountProvider, createAccount } from "@/account";
 import { createContentFetcher } from "@/action";
+import { audienceOf, redirectOf } from "@/auth-routes";
 import { createHistory, HistoryProvider } from "@/history";
 import { intlConfig } from "@/i18n";
 import { createClosedNoticeStore, NoticeBanner, notices } from "@/notice";
@@ -15,6 +17,7 @@ import {
   createLocalIdentity,
   createSession,
   SessionProvider,
+  SIGNED_IN_ATTRIBUTE,
 } from "@/session";
 import {
   AppLinkProvider,
@@ -31,6 +34,7 @@ import {
 } from "@/signals";
 import { createStorage } from "@/storage";
 import { createTeams, TeamsProvider } from "@/teams";
+import { AUDIENCE_ATTRIBUTE } from "./audience-gate";
 
 // アプリで1つの部品を、1度だけ生成して結ぶ。生成は副作用を持たない(事前描画でも生成でき、実行環境の大域の名前には、使うときに初めて触る)。
 function composeApp() {
@@ -117,6 +121,13 @@ function composeApp() {
     closedNotices: createClosedNoticeStore(storage),
     // アプリの中のリンクの移動。新しい版へ替わっていれば、保存を待ってからページ全体を読み込む。
     follow: activation.follow,
+    // 描く前の判定(audience-gate.ts)のうち、描いた後・描画の前に行うもの。<html>の印を端末の識別情報に合わせ、今の場所の画面を見せてはいけなければ、ページ全体を置き換えて移る。
+    admit: () => {
+      const signedIn = localIdentity.read() !== null;
+      document.documentElement.toggleAttribute(SIGNED_IN_ATTRIBUTE, signedIn);
+      const destination = redirectOf(window.location, signedIn);
+      if (destination !== null) pageNavigation.loadReplacing(destination);
+    },
     // 記録の利用者(この文書の間、変わらない)を端末の識別情報から決めて記録を始めてから、識別情報の追従と、版の切替の見張りを始める。追従をやめる関数を返す。
     start: () => {
       rounds.start(localIdentity.read());
@@ -130,8 +141,12 @@ function composeApp() {
 // 端末の識別情報の記録は、サインイン(新規登録を含む)を含む全ページで有効にする。
 export function RootClientEntry({ children }: { children: ReactNode }) {
   const [app] = useState(composeApp);
+  const pathname = usePathname();
   // アプリ全体の領域の高さ(根の枠が決める)を、スタンドアロンでは実測の可視の高さに合わせる。
   useAppHeight();
+  // 開いた画面ごとに、描画の前に判定する。画面ごとには判定しない。
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 判定は今の場所を読むので、パスが変わるたびに行う。
+  useLayoutEffect(() => app.admit(), [app, pathname]);
   useEffect(() => app.start(), [app]);
 
   return (
@@ -141,11 +156,20 @@ export function RootClientEntry({ children }: { children: ReactNode }) {
           <TeamsProvider teams={app.teams}>
             <RoundsProvider rounds={app.rounds}>
               <HistoryProvider history={app.history}>
-                <NoticeBanner notices={notices} closedStore={app.closedNotices}>
-                  <AppLinkProvider follow={app.follow}>
-                    {children}
-                  </AppLinkProvider>
-                </NoticeBanner>
+                {/* 画面の全体を包み、見せてよい利用者を書く。描く前の判定のスタイルが、見せてはいけないときに隠す。 */}
+                <div
+                  className="contents"
+                  {...{ [AUDIENCE_ATTRIBUTE]: audienceOf(pathname) }}
+                >
+                  <NoticeBanner
+                    notices={notices}
+                    closedStore={app.closedNotices}
+                  >
+                    <AppLinkProvider follow={app.follow}>
+                      {children}
+                    </AppLinkProvider>
+                  </NoticeBanner>
+                </div>
               </HistoryProvider>
             </RoundsProvider>
           </TeamsProvider>

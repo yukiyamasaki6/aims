@@ -37,8 +37,9 @@ const TIMED_OUT: CallResult = { kind: "failed", failure: UNREACHABLE };
 
 // サインアウトは、オフラインなら頼まずに失敗を返す。この端末のセッションの失効を頼み(SIGN_OUT_TIMEOUT_MSで打ち切って通信エラーとする)、受け付けられたら端末のセッションが消えているので、遷移元を付けずにサインインへ移る。
 // 消した通知で見張りが遷移元付きのサインインへ移ろうとしても、後から呼ぶこの置き換えが優先される。打ち切った後に遅れて失効できたときは、見張りが遷移元付きのサインインへ移す。
-// 消した後に別のタブがセッションを書き戻していたら、サインイン画面がサインイン済みとして元の画面へ送り返す。
 // セッションの喪失(サインアウトの通知、確かめた結果の未認証)は見張りが検知して移す。
+// サインインへ移るときは、端末の識別情報を先に消す。描く前の判定(入口)は識別情報の有無でサインイン済みとみなすため、残すと、セッションだけが無いときに記録の画面へ送り返し、行き来し続ける。
+// 識別情報を消しても、端末の記録は消えない(次にサインインした利用者の記録として読む)。
 // サインインの通知の利用者が記録の利用者と違うとき(起動時の復元の不一致、別の利用者のサインイン)は、新しい利用者を端末の識別情報へ書き、今の場所を読み込み直す。新しい文書は、その利用者の記録で起動する。
 export function createSession({
   authenticator,
@@ -61,20 +62,25 @@ export function createSession({
     }
   }
 
+  function toSignIn(from: string | null) {
+    identity.write(null);
+    pageNavigation.loadReplacing(signInHref(from));
+  }
+
   async function signOut(): Promise<AuthFailure | null> {
     if (connectivity.isOffline()) return { kind: "offline" };
     const failure = failureOf(await within(authenticator.signOutHere()));
-    if (failure === null) pageNavigation.loadReplacing(signInHref(null));
+    if (failure === null) toSignIn(null);
     return failure;
   }
 
   async function endDeleted(): Promise<void> {
     await within(authenticator.discardHere());
-    pageNavigation.loadReplacing(signInHref(null));
+    toSignIn(null);
   }
 
   function lose() {
-    pageNavigation.loadReplacing(signInHref(pageNavigation.here()));
+    toSignIn(pageNavigation.here());
   }
 
   // 記録の利用者と違う利用者のサインインは、今の文書を読み込み直す。読み込み直しの前に、識別情報へ書く。

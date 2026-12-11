@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { SessionReading } from "@/action";
 import type { CodeVerification } from "@/session";
 import { createAccountHarness } from "./account-test-helpers";
 import {
@@ -26,53 +25,6 @@ function setup(offline = false) {
   };
 }
 const email = "archer@example.test";
-
-describe("サインイン済みの利用者を先へ送る", () => {
-  it.each([
-    ["サインイン済み", { status: "authenticated", userId: "user-1" }],
-    ["確かめられない(通信の失敗)", { status: "unknown" }],
-  ] as const)("%sなら、遷移元の画面へ移る", async (_name, reading) => {
-    // Given
-    const h = setup();
-    h.authenticator.readSession.mockResolvedValue(reading);
-
-    // When
-    await h.procedure.forwardSignedIn({ from: "/rounds/history" }, h.view);
-
-    // Then
-    expect(h.loadReplacing).toHaveBeenCalledExactlyOnceWith("/rounds/history");
-  });
-
-  it("サインインしていなければ、移らない", async () => {
-    // Given
-    const h = setup();
-    h.authenticator.readSession.mockResolvedValue({
-      status: "unauthenticated",
-    });
-
-    // When
-    await h.procedure.forwardSignedIn({ from: null }, h.view);
-
-    // Then
-    expect(h.loadReplacing).not.toHaveBeenCalled();
-  });
-
-  it("読み取りの間に画面を離れたら、移らない", async () => {
-    // Given
-    const h = setup();
-    const reading = Promise.withResolvers<SessionReading>();
-    h.authenticator.readSession.mockReturnValue(reading.promise);
-    const running = h.procedure.forwardSignedIn({ from: null }, h.view);
-    h.screen.mounted = false;
-
-    // When
-    reading.resolve({ status: "authenticated", userId: "user-1" });
-    await running;
-
-    // Then
-    expect(h.loadReplacing).not.toHaveBeenCalled();
-  });
-});
 
 describe("ログインの入口", () => {
   it("確認の時点の遷移元が経路の規則で拒否される値(外部のURL)なら、確認後にホームへ移る", async () => {

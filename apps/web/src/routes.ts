@@ -62,11 +62,11 @@ export const LINK_GOOGLE_VALUE = "1";
 export const SW_PATH = "/sw.js";
 
 // 経路の表の1行。patternはURLの型(`:名前`は空でない1区切りに当たる)、frameは端末へ保存してService Workerが返す枠の経路(枠を持たない画面はnull)。
-// サインイン画面も枠を持つ。サインイン済みかは、画面が端末のセッションで確かめるため、オフラインでも開け、サインイン済みなら記録の画面へ進める。
+// サインイン画面も枠を持つ。画面を見せてよい利用者は経路の規則(auth-routes.ts)が決め、入口が描く前に端末の識別情報で判定するため、オフラインでも開け、サインイン済みなら記録の画面へ進める。
 type ScreenRoute = { pattern: string; frame: string | null };
 
 // 経路の表。枠の判定は、上から順に当てる(静的な経路を、同じ深さの`:id`より先に置く)。
-// 行を足すときは、app/にページのファイルを置き、保護の範囲(auth-routes.ts)に入るか、公開の画面として照合のテストに名前を挙げる。
+// 行を足すときは、app/にページのファイルを置き、保護の範囲(auth-routes.ts)に入るか、公開の画面として照合のテストに見せてよい利用者を挙げる。
 export const SCREEN_ROUTES = [
   { pattern: HOME_PATH, frame: null },
   { pattern: SIGN_IN_PATH, frame: SIGN_IN_PATH },

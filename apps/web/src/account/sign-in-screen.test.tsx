@@ -37,15 +37,9 @@ vi.mock("./turnstile", () => ({
 
 const FROM = "/rounds/history#settings/account";
 
-// 画面は、今のURLのクエリから遷移元とGoogleの戻りを読む。サインイン画面を開く利用者は、既定でサインインしていない。
-function setup(
-  options: { search?: string; offline?: boolean; signedIn?: boolean } = {},
-) {
+// 画面は、今のURLのクエリから遷移元とGoogleの戻りを読む。
+function setup(options: { search?: string; offline?: boolean } = {}) {
   const h = createAccountHarness({ offline: options.offline });
-  if (!options.signedIn)
-    h.authenticator.readSession.mockResolvedValue({
-      status: "unauthenticated",
-    });
   const extra = options.search ? `&${options.search.slice(1)}` : "";
   window.history.replaceState(
     null,
@@ -98,19 +92,6 @@ describe("サインインの画面の枠", () => {
     );
     expect(screen.getAllByRole("link")[0]).toHaveAttribute("href", HOME_PATH);
     expect(widget.siteKey).toBe(SITE_KEY);
-  });
-
-  it("サインイン済みで開くと、遷移元の画面へ移る", async () => {
-    // Given
-    const h = setup({ signedIn: true });
-
-    // When
-    h.render();
-
-    // Then
-    await waitFor(() =>
-      expect(h.loadReplacing).toHaveBeenCalledExactlyOnceWith(FROM),
-    );
   });
 
   it("水和の後、送付のフォームに水和の目印を付ける", async () => {

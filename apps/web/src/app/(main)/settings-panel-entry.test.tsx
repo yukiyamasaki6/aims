@@ -29,6 +29,11 @@ vi.mock("@supabase/supabase-js", async (importOriginal) => ({
 }));
 
 // セキュリティチェックは外部のウィジェットのため、何も描画しない代役に差し替える。
+// 画面のパッケージのパスの読み出しは、アプリの外では得られないため、jsdomの実の場所のパスを返す偽に差し替える。
+vi.mock("next/navigation", () => ({
+  usePathname: () => window.location.pathname,
+}));
+
 vi.mock("@marsidev/react-turnstile", () => ({
   Turnstile: () => null,
 }));

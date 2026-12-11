@@ -1,5 +1,5 @@
 import { destinationOf } from "@/auth-routes";
-import type { Authenticator, EmailOtpAuthenticator } from "@/session";
+import type { EmailOtpAuthenticator } from "@/session";
 import type { PageNavigation } from "@/shell";
 import type { Clock, Connectivity } from "@/signals";
 import {
@@ -17,15 +17,9 @@ import type { ScreenView } from "./screen-view";
 
 type SignInView = ScreenView<EmailOtpFlow, EmailOtpEvent>;
 
-// メールの認証コードでのサインイン(新規登録を含む)と、サインイン済みの利用者を先へ送ること。
+// メールの認証コードでのサインイン(新規登録を含む)。サインイン済みの利用者をサインイン画面から先へ送るのは、入口の描く前の判定である。
 // from: 確認の時点の遷移元(検証していない値で、無ければnull)。確認できたら、その画面へ移る。
 export type SignIn = {
-  // サインイン画面を開いた後に1回呼ぶ。端末のセッションがサインイン済みか、確かめられない(通信の失敗など)ときは、遷移元の画面へ移る。
-  // 確かめられないときも移すのは、端末にセッションが残っていて、オフラインでも記録の画面へ入れるようにするためである。移った先の見張りは、確かめられないことでは戻さない。
-  forwardSignedIn(
-    input: { from: string | null },
-    view: Pick<SignInView, "isMounted">,
-  ): Promise<void>;
   sendCode(input: { email: string }, view: SignInView): Promise<void>;
   verifyCode(
     input: { email: string; code: string; from: string | null },
@@ -40,18 +34,12 @@ export function createSignIn({
   connectivity,
   pageNavigation,
 }: {
-  authenticator: EmailOtpAuthenticator & Pick<Authenticator, "readSession">;
+  authenticator: EmailOtpAuthenticator;
   clock: Clock;
   connectivity: Pick<Connectivity, "isOffline">;
   pageNavigation: Pick<PageNavigation, "loadReplacing">;
 }): SignIn {
   return {
-    async forwardSignedIn({ from }, view) {
-      const { status } = await authenticator.readSession();
-      // 画面を離れた後は、遷移しない。
-      if (status === "unauthenticated" || !view.isMounted()) return;
-      pageNavigation.loadReplacing(destinationOf(from));
-    },
     async sendCode(input, view) {
       const request = view.begin((flow) =>
         beginSendCode(flow, { ...input, offline: connectivity.isOffline() }),
