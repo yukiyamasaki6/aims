@@ -604,4 +604,19 @@ describe("読むだけのラウンド", () => {
       screen.getByText(["佐藤", "鈴木"].join(t("historyOwnerSeparator"))),
     ).toBeInTheDocument();
   });
+
+  it("名前が空なら、名前が無いことを示す", async () => {
+    // Given
+    const round = serverRound({
+      id: SERVER_ROUND_ID,
+      name: "",
+      owners: [OTHER_USER],
+    });
+
+    // When
+    await openServer(round);
+
+    // Then
+    expect(screen.getByText(t("roundName"))).toBeInTheDocument();
+  });
 });

@@ -159,8 +159,16 @@ function ScorecardTitle({
   roundId: string;
   state: RoundState;
 }) {
+  const t = useTranslations("rounds");
   const records = useRoundRecords();
-  if (state.readOnly) return state.roundConfig.name;
+  if (state.readOnly) {
+    // 名前が空なら、編集できる名前と同じく、名前が無いことを薄い「ラウンド名」で示す。
+    return (
+      state.roundConfig.name || (
+        <span className="text-muted-foreground">{t("roundName")}</span>
+      )
+    );
+  }
   return (
     <RoundNameEditor
       name={state.roundConfig.name}
