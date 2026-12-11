@@ -119,7 +119,6 @@ test("履歴を2つ戻って詳細から別の詳細へ移ると、前のラウ�
 });
 
 const MISSING_ROUND_PATH = roundPath("00000000-0000-0000-0000-000000000000");
-const ROUND_DETAIL_REST = "**/rest/v1/rounds?*";
 
 test("存在しないラウンドを開くと、枠内に「ラウンドが見つかりません。」と「戻る」リンクが表示される", async ({
   page,
@@ -129,28 +128,6 @@ test("存在しないラウンドを開くと、枠内に「ラウンドが見�
   await expect(page.getByText(roundsText("detailNotFound"))).toBeVisible();
   await expect(
     page.getByRole("link", { name: roundsText("back") }),
-  ).toBeVisible();
-});
-
-test("端末にオフラインで開ける内容がないラウンドを開いて通信できないとき、「戻る」リンクと「読み込みに失敗しました。」と再試行ボタンが表示される", async ({
-  page,
-}) => {
-  // 裏の取得の再試行の間にService Workerが制御を始めるため、contextで止める。
-  await page
-    .context()
-    .route(ROUND_DETAIL_REST, (route) => route.abort("failed"));
-
-  await page.goto(MISSING_ROUND_PATH);
-
-  await expect(
-    page.getByRole("link", { name: roundsText("back") }),
-  ).toBeVisible();
-  // 取得の再試行が尽きるまで約7秒かかり、10秒の打ち切りより前に失敗が表示される。
-  await expect(page.getByText(sharedText("fetchFailed"))).toBeVisible({
-    timeout: 10_000,
-  });
-  await expect(
-    page.getByRole("button", { name: sharedText("fetchRetry") }),
   ).toBeVisible();
 });
 

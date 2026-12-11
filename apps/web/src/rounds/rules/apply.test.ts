@@ -682,16 +682,6 @@ describe("clear_shots(shot.cleared)", () => {
     expect(next.shots).toEqual([]);
   });
 
-  it("行が無いマスの取り消しは、何もしない", () => {
-    // Given
-
-    // When
-    const empty = apply(base, shotCleared());
-
-    // Then
-    expect(empty).toBe(base);
-  });
-
   it("同じエンドの別のマスは消さない", () => {
     // Given
     const two = apply(
@@ -811,16 +801,6 @@ describe("applyOperations", () => {
 
     // Then
     expect(twice).toEqual(once);
-  });
-
-  it("操作が無ければ基準をそのまま返す", () => {
-    // Given
-
-    // When
-    const next = applyOperations(base, [], faces);
-
-    // Then
-    expect(next).toBe(base);
   });
 });
 

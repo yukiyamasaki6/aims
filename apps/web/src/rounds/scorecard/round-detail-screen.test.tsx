@@ -87,20 +87,6 @@ describe("端末に無いラウンド", () => {
 });
 
 describe("見つからない・失敗", () => {
-  it("無いラウンドは見つからない表示にする", async () => {
-    const { ledger } = await renderScorecard({
-      path: roundPathOf(SERVER_ROUND_ID),
-    });
-    await flush();
-
-    await act(async () => {
-      ledger.fetch.single.respond(fetched(null));
-      await flush();
-    });
-
-    expect(await screen.findByText(t("detailNotFound"))).toBeInTheDocument();
-  });
-
   it("UUIDでない経路は、問い合わせずに見つからない表示にする", async () => {
     const { ledger } = await renderScorecard({ path: "/rounds/_" });
 

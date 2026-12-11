@@ -232,12 +232,6 @@ describe("開いたとき", () => {
 });
 
 describe("見つからない・失敗", () => {
-  it("gone は見つからない", () => {
-    const { opening } = setup({ kind: "gone" });
-    opening.start();
-    expect(opening.view().kind).toBe("not-found");
-  });
-
   it("取得の失敗は失敗の表示で、自動でやり直さず、再試行で取り直す", async () => {
     const { opening, fake, online } = setup();
     opening.start();

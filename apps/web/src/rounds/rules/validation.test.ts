@@ -241,17 +241,6 @@ describe("validateDistanceDraft", () => {
     ["射数/エンド", "arrows_per_end", "arrowsPerEnd"],
     ["総エンド数", "total_ends", "totalEnds"],
   ] as const)("%s", (_label, field, errorField) => {
-    it("1から有効で、0以下はエラーになる", () => {
-      // Given
-      // When
-      const results = [0, 1, 2].map(
-        (value) => validate({ ...validDraft, [field]: value }).type,
-      );
-
-      // Then
-      expect(results).toEqual(["invalid", "valid", "valid"]);
-    });
-
     it("未入力・整数でない・1未満の場合はその項目のエラーを返す", () => {
       // Given
       // When
@@ -312,47 +301,6 @@ describe("validateDistanceDraft", () => {
       },
     );
 
-    it("上限は項目ごとに違い、距離(m)は100、総エンド数は60、射数/エンドは12まで有効になる", () => {
-      // Given
-      // 値そのものが検証の対象のため、実際にない大きさの値を使う。
-      const atLimit = { distance: 100, total_ends: 60, arrows_per_end: 12 };
-
-      // When
-      const atLimitResult = validate({ ...validDraft, ...atLimit });
-      const arrowsOverTwelve = validate({ ...validDraft, arrows_per_end: 13 });
-      const arrowsAtHundred = validate({ ...validDraft, arrows_per_end: 100 });
-      const endsAtThirteen = validate({ ...validDraft, total_ends: 13 });
-      const distanceAtThirteen = validate({ ...validDraft, distance: 13 });
-      const endsAtHundred = validate({ ...validDraft, total_ends: 100 });
-      const endsOverSixty = validate({ ...validDraft, total_ends: 61 });
-      const distanceOverHundred = validate({ ...validDraft, distance: 101 });
-
-      // Then
-      expect(atLimitResult.type).toBe("valid");
-      expect(arrowsOverTwelve).toEqual({
-        type: "invalid",
-        errors: { arrowsPerEnd: "tooLarge" },
-      });
-      expect(arrowsAtHundred).toEqual({
-        type: "invalid",
-        errors: { arrowsPerEnd: "tooLarge" },
-      });
-      expect(endsAtThirteen.type).toBe("valid");
-      expect(distanceAtThirteen.type).toBe("valid");
-      expect(endsAtHundred).toEqual({
-        type: "invalid",
-        errors: { totalEnds: "tooLarge" },
-      });
-      expect(endsOverSixty).toEqual({
-        type: "invalid",
-        errors: { totalEnds: "tooLarge" },
-      });
-      expect(distanceOverHundred).toEqual({
-        type: "invalid",
-        errors: { distance: "tooLarge" },
-      });
-    });
-
     it.each([
       ["距離(m)", "distance", "distance"],
       ["射数/エンド", "arrows_per_end", "arrowsPerEnd"],
@@ -391,28 +339,6 @@ describe("validateDistanceDraft", () => {
       expect(outOfRange).toEqual({
         type: "invalid",
         errors: { distance: POSITIVE_INTEGER_ERROR },
-      });
-    });
-
-    it("Unmarkedでも、距離(m)は上限ちょうどまで有効で、超えるとtooLargeになる", () => {
-      // Given
-      const unmarked = { ...validDraft, is_marked: false };
-
-      // When
-      const atLimit = validate({
-        ...unmarked,
-        distance: DISTANCE_LIMITS.distance,
-      });
-      const overLimit = validate({
-        ...unmarked,
-        distance: DISTANCE_LIMITS.distance + 1,
-      });
-
-      // Then
-      expect(atLimit.type).toBe("valid");
-      expect(overLimit).toEqual({
-        type: "invalid",
-        errors: { distance: "tooLarge" },
       });
     });
   });

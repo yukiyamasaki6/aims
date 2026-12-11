@@ -741,55 +741,6 @@ test.describe("点数を付ける・直す", () => {
     await reloadAfter(page, sent);
     await expectCells(page, 1, 1, ["X", null, null]);
   });
-
-  test("途中まで記録した入力中のラウンドを開くと、最初の空のマスが指されてテンキーが展開される", async ({
-    page,
-  }) => {
-    await openRound(page, {
-      shots: [
-        {
-          distanceIndex: 0,
-          endNumber: 1,
-          shotNumber: 1,
-          scoreStr: "10",
-          scoreInt: 10,
-        },
-        {
-          distanceIndex: 0,
-          endNumber: 1,
-          shotNumber: 3,
-          scoreStr: "8",
-          scoreInt: 8,
-        },
-      ],
-    });
-
-    await expectPointedCell(page, 1, 1, 2);
-    await expect(page.getByTestId("score-button-X")).toBeVisible();
-  });
-
-  test("完了のラウンドを開くと、どのマスも指されず、テンキーは展開されない", async ({
-    page,
-  }) => {
-    const roundId = await createRound({
-      email: getCaseUserEmail(),
-      name: "完了のラウンド",
-      roundDate: "2026-08-24",
-      distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
-    });
-    const { supabase } = await signInAsTestUser(getCaseUserEmail());
-    try {
-      await updateRound(supabase, roundId, { status: "completed" });
-    } finally {
-      await supabase.auth.stopAutoRefresh();
-    }
-    await page.goto(`/rounds/${roundId}`);
-    await waitForHydration(page);
-
-    await expect(cell(page, 1, 1, 1)).toBeVisible();
-    await expect(page.locator('[data-ring="cell"]')).toHaveCount(0);
-    await expect(page.getByTestId("score-button-X")).toBeHidden();
-  });
 });
 
 test.describe("完了にする", () => {

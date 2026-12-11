@@ -462,7 +462,7 @@ describe("完了・削除・外れる", () => {
     expect(view.kind === "shown" && view.state.status).toBe("completed");
   });
 
-  it("全てのマスが埋まっていれば確認せずに完了にし、完了のラウンドは完了の帯を出さず何も指さない", async () => {
+  it("全てのマスが埋まっていれば確認せずに完了にし、完了の帯を消してホームへ移る", async () => {
     // Given
     const shots = Array.from({ length: 36 }, (_, i) => ({
       end_number: Math.floor(i / 6) + 1,

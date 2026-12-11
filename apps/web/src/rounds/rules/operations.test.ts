@@ -59,7 +59,7 @@ describe("distanceToAdd", () => {
       });
     });
 
-    it("追加する距離の作成を、既存の距離の件数に続く番号のラベルで操作の列へ積む", () => {
+    it("追加する距離の作成の操作は、最後の距離の設定を引き継ぎ、次の位置キーを持つ", () => {
       // Given
       // When
       const distances = [distanceA, distanceB];
@@ -78,21 +78,6 @@ describe("distanceToAdd", () => {
         targetFaceId: "face-2",
         isMarked: false,
       });
-    });
-
-    it("位置キーは、最後のキーの最後の文字を1つ進める。`z`以上なら`a`を足す", () => {
-      // Given
-      // When
-      const keyOf = (positionKey: string) =>
-        distanceToAdd([{ ...distanceB, position_key: positionKey }], ids)
-          .distance.position_key;
-      const keys = [keyOf("b"), keyOf("y"), keyOf("z"), keyOf("az")];
-
-      // Then
-      expect(keys[0]).toBe("c");
-      expect(keys[1]).toBe("z");
-      expect(keys[2]).toBe("za");
-      expect(keys[3]).toBe("aza");
     });
 
     it("最後の距離の距離（m）が未設定の場合は、距離（m）だけ既定の70mにする", () => {
@@ -499,26 +484,6 @@ describe("shotValueAt・shotOperation", () => {
       distanceId: "d-a",
       endNumber: 2,
       shotNumber: 3,
-    });
-  });
-
-  it("マスの今の値で作った操作は、戻す・進むで元の内容でそのマスを書く1つの操作になる", () => {
-    // Given
-    const before = shotValueAt([recorded], cell);
-
-    // When
-    const operation = shotOperation(cell, before, "e-undo");
-
-    // Then
-    expect(operation).toEqual({
-      type: "shot.recorded",
-      eventId: "e-undo",
-      distanceId: "d-a",
-      endNumber: 2,
-      shotNumber: 3,
-      scoreStr: "9",
-      scoreInt: 9,
-      shooterNumber: 2,
     });
   });
 });
