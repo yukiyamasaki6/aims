@@ -22,12 +22,11 @@ export type MoreStatus =
   | { status: "offline" }
   | { status: "error" };
 
-// 取得の組(key)ごとに持つ、先頭のページの状態(成功のときは連結したページ)、続きの状態、戻ったときの表示が持つ除くID。
+// 取得の組(key)ごとに持つ、先頭のページの状態(成功のときは連結したページ)と続きの状態。
 type Pages = {
   key: string;
   view: FetchView<HistoryPage>;
   more: MoreStatus;
-  excluded: ReadonlySet<string>;
 };
 
 type Options = {
@@ -35,25 +34,20 @@ type Options = {
   input: HistoryInput;
   // URLに戻りの印があるか(画面がURLの検索部から読む)。印があれば「戻った」、無ければ「開いた」。
   marked: boolean;
-  // 端末で削除済みのラウンドのID(端末の一覧の`deleted`)。読み込みの前はnull。離れるときの記憶の除くIDに含める。
-  deleted: ReadonlySet<string> | null;
   // 一覧のスクロールの入れ物。
   scrollRef: RefObject<HTMLElement | null>;
 };
 
-const NONE: ReadonlySet<string> = new Set();
-
 const LOADING: Omit<Pages, "key"> = {
   view: { status: "loading" },
   more: { status: "idle" },
-  excluded: NONE,
 };
 
 function moreStatusOf(result: FetchResult<unknown>): MoreStatus {
   return result.status === "ok" ? { status: "idle" } : result;
 }
 
-type Latest = Pick<Options, "input" | "deleted"> & {
+type Latest = Pick<Options, "input"> & {
   pages: Pages;
   // 「チーム」「ユーザー」の選択肢。取得の前と、取得の失敗の後はnull。
   people: People | null;
@@ -62,7 +56,7 @@ type Latest = Pick<Options, "input" | "deleted"> & {
 // 履歴のページの取得、連結、再試行、続きの自動の取得、戻ったときの表示の記憶を扱う。
 // 先頭のページと「チーム」「ユーザー」の選択肢は、条件の変更、再試行、履歴の項目で開いたとき(URLに戻りの印が無いとき)に並行して取得し、一覧は選択肢を待たない。
 export function useHistoryPages(options: Options) {
-  const { input, marked, deleted, scrollRef } = options;
+  const { input, marked, scrollRef } = options;
   const history = useHistory();
   const [run, setRun] = useState(0);
   const [state, setState] = useState<Pages>({ key: "", ...LOADING });
@@ -72,8 +66,8 @@ export function useHistoryPages(options: Options) {
   const key = `${run}|${JSON.stringify(input)}`;
   // 取得の組が替わった直後の描画は、前の内容を見せず取得中にする。
   const pages: Pages = state.key === key ? state : { key, ...LOADING };
-  const latest = useRef<Latest>({ input, pages, deleted, people });
-  latest.current = { input, pages, deleted, people };
+  const latest = useRef<Latest>({ input, pages, people });
+  latest.current = { input, pages, people };
   // 古い取得の結果を捨てるための世代。取得の組が替わる・離れるたびに進める。
   const generation = useRef(0);
   const restorable = useRef(marked);
@@ -108,7 +102,6 @@ export function useHistoryPages(options: Options) {
         key,
         view: { status: "ok", data: snapshot.page },
         more: { status: "idle" },
-        excluded: snapshot.excluded,
       });
       return;
     }
@@ -136,11 +129,6 @@ export function useHistoryPages(options: Options) {
     const { input: current, pages: at } = latest.current;
     const base = (at.view as { data: HistoryPage }).data;
     const gen = generation.current;
-    // 次の描画の前に監視が続けて通知しても、2つ目の取得を始めないよう、最新の値にも取得中を写す。
-    latest.current = {
-      ...latest.current,
-      pages: { ...at, more: { status: "loading" } },
-    };
     setState((prev) =>
       prev.key === at.key ? { ...prev, more: { status: "loading" } } : prev,
     );
@@ -207,7 +195,6 @@ export function useHistoryPages(options: Options) {
   return {
     view: pages.view,
     more: pages.more,
-    excluded: pages.excluded,
     people,
     retry,
     retryMore: startMore,
@@ -216,10 +203,10 @@ export function useHistoryPages(options: Options) {
   };
 }
 
-// 先頭のページが成功していれば、連結したページ、除くID(記憶の除くIDと、今の端末の削除済みの和)、選択肢(取得できていなければnull)、スクロールの位置を記憶し、成功していなければ記憶を消す。
+// 先頭のページが成功していれば、連結したページ、選択肢(取得できていなければnull)、スクロールの位置を記憶し、成功していなければ記憶を消す。
 function rememberPages(
   history: Pick<History, "remember">,
-  { pages, deleted, people }: Latest,
+  { pages, people }: Latest,
   scrollTop: number,
 ): void {
   if (pages.view.status !== "ok") {
@@ -228,7 +215,6 @@ function rememberPages(
   }
   history.remember({
     page: pages.view.data,
-    excluded: new Set([...pages.excluded, ...(deleted ?? [])]),
     people,
     scrollTop,
   });

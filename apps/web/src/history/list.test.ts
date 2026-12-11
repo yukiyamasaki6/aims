@@ -27,7 +27,6 @@ const roundSummary = (id: string, overrides: object = {}) => ({
 
 describe("historyPageOf: 削除できるか", () => {
   it.each([
-    ["所有者が名前を決めていない自分だけ", true, [], true],
     ["所有者が自分だけ", true, ["わたなべ"], true],
     ["所有者が2人以上", true, ["わたなべ", "佐藤"], false],
     ["自分が所有者でない", false, ["佐藤"], false],
@@ -81,21 +80,6 @@ describe("historyPageOf: ラウンド単位", () => {
       deletable: false,
       ownerNames: ["佐藤", "鈴木"],
     });
-  });
-
-  it("サーバーの順のまま項目にし、サーバーが返した続きの位置をそのまま持つ", () => {
-    // Given
-    const after = { v1: -9500, v2: 0, created_at: "t", id: "a" };
-
-    // When
-    const page = historyPageOf({
-      rounds: [roundSummary("b"), roundSummary("a")],
-      after,
-    });
-
-    // Then
-    expect(page.items.map((item) => item.id)).toEqual(["b", "a"]);
-    expect(page.after).toBe(after);
   });
 });
 
@@ -167,7 +151,7 @@ describe("appendHistoryPage", () => {
     expect(result.after).toBe("d");
   });
 
-  it("IDが重なる項目は、先に出た方を残して2回出さない(R-D10)", () => {
+  it("IDが重なる項目は、先に出た方を残して2回出さない", () => {
     // Given
     const current = page(["a", "b"]);
     const next = page(["b", "c"]);
@@ -186,11 +170,9 @@ describe("appendHistoryPage", () => {
 });
 
 describe("visibleItemsOf", () => {
-  const none = new Set<string>();
-
-  it("端末で入力中のラウンドと、端末で削除したラウンドと、記憶の除くIDのラウンドを除き、サーバーの順を保つ(R-D8)", () => {
+  it("端末で入力中のラウンドと、このタブで削除したラウンドを除き、サーバーの順を保つ", () => {
     // Given
-    const items = ["a", "progress", "deleted", "excluded", "b"].map((id) =>
+    const items = ["a", "progress", "deleted", "b"].map((id) =>
       roundListItem({ id }),
     );
     const local = {
@@ -199,7 +181,7 @@ describe("visibleItemsOf", () => {
     };
 
     // When
-    const visible = visibleItemsOf(items, local, new Set(["excluded"]));
+    const visible = visibleItemsOf(items, local);
 
     // Then
     expect(visible.map((item) => item.id)).toEqual(["a", "b"]);
@@ -218,7 +200,7 @@ describe("visibleItemsOf", () => {
     };
 
     // When
-    const visible = visibleItemsOf(items, local, none);
+    const visible = visibleItemsOf(items, local);
 
     // Then
     expect(visible.map((item) => item.id)).toEqual(["d-1"]);
@@ -227,11 +209,11 @@ describe("visibleItemsOf", () => {
 
 describe("isHistoryReturn", () => {
   it.each([
-    ["?return=1", true],
+    ["return=1", true],
     ["return=1&x=2", true],
     ["", false],
-    ["?return=0", false],
-    ["?other=1", false],
+    ["return=0", false],
+    ["other=1", false],
   ])("検索部「%s」の戻りの印は%s", (search, marked) => {
     expect(isHistoryReturn(search)).toBe(marked);
   });

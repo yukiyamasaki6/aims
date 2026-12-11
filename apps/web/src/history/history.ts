@@ -37,10 +37,9 @@ export type HistoryDeps = {
   rounds: Pick<Rounds, "onAccessChanged" | "fetchTargetFaces">;
 };
 
-// 戻ったときの表示。連結したページ、離れた時点で端末で削除済みだったラウンドのID、「チーム」「ユーザー」の選択肢(取得できていなければnull)、スクロールの位置。
+// 戻ったときの表示。連結したページ、「チーム」「ユーザー」の選択肢(取得できていなければnull)、スクロールの位置。
 export type HistorySnapshot = {
   page: HistoryPage;
-  excluded: ReadonlySet<string>;
   people: People | null;
   scrollTop: number;
 };

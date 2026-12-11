@@ -125,21 +125,16 @@ type LocalExclusion = {
   deleted: ReadonlySet<string>;
 };
 
-// 履歴に出す項目。取得した項目から、端末で入力中のラウンドと、端末で削除したラウンド(今の端末の一覧と、戻ったときの記憶が持つ`excluded`)を、項目が属するラウンドのIDで除く。
+// 履歴に出す項目。取得した項目から、端末で入力中のラウンドと、このタブで削除したラウンドを、項目が属するラウンドのIDで除く。
 // 条件は取得でサーバーが適用済みで、ここでは並べ直さない。
 export function visibleItemsOf(
   items: readonly HistoryListItem[],
   local: LocalExclusion,
-  excluded: ReadonlySet<string>,
 ): HistoryListItem[] {
   const inProgress = new Set(local.inProgress.map((round) => round.id));
   return items.filter((item) => {
     const roundId = roundIdOfItem(item);
-    return !(
-      inProgress.has(roundId) ||
-      local.deleted.has(roundId) ||
-      excluded.has(roundId)
-    );
+    return !(inProgress.has(roundId) || local.deleted.has(roundId));
   });
 }
 

@@ -212,11 +212,11 @@ function contentOf(
   pages: ReturnType<typeof useHistoryPages>,
   local: ReturnType<typeof useLocalList>,
 ): HistoryContent {
-  const { view, excluded } = pages;
+  const { view } = pages;
   if (view.status !== "ok") return { rounds: null, rest: view };
   if (local === null) return { rounds: null, rest: { status: "loading" } };
   return {
-    rounds: visibleItemsOf(view.data.items, local, excluded),
+    rounds: visibleItemsOf(view.data.items, local),
     hasMore: view.data.after !== null,
     rest: null,
   };
@@ -241,12 +241,7 @@ function HistoryScreenBody() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const local = useLocalList();
   const { input, applyInput } = useAppliedInput();
-  const pages = useHistoryPages({
-    input,
-    marked,
-    deleted: local?.deleted ?? null,
-    scrollRef,
-  });
+  const pages = useHistoryPages({ input, marked, scrollRef });
   // カードから削除したラウンドは、端末の一覧の削除済みに入り、表示から除かれる。
   const { requestDelete, dialog: deleteDialog } = useRoundCardDelete();
   // 抜けたラウンドは仲間のラウンドとして残る場合があるため、除かずに先頭のページから取り直す。
