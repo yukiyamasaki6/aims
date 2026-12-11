@@ -83,6 +83,15 @@ async function flush() {
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
 }
 
+// 利用者がいるサインインの通知。概要の中身は、セッションの見張りに関わらない。
+function signedIn(userId: string): SignInChange {
+  return {
+    kind: "signed-in",
+    userId,
+    summary: { userId, email: "archer@example.test", google: null },
+  };
+}
+
 describe("サインアウト", () => {
   it("この端末の失効が受け付けられたら、nullを返し、遷移元の無いサインインへ1回置き換える", async () => {
     // Given
@@ -252,7 +261,7 @@ describe("セッション喪失の見張り", () => {
       session.watch();
 
       // When
-      emit({ kind: "signed-in", userId: "user-1", summary: null });
+      emit(signedIn("user-1"));
 
       // Then
       expect(page.reload).not.toHaveBeenCalled();
@@ -267,7 +276,7 @@ describe("セッション喪失の見張り", () => {
       session.watch();
 
       // When
-      emit({ kind: "signed-in", userId: "user-2", summary: null });
+      emit(signedIn("user-2"));
 
       // Then
       expect(identity.write).toHaveBeenCalledExactlyOnceWith("user-2");
@@ -282,11 +291,11 @@ describe("セッション喪失の見張り", () => {
       // Given
       const { session, page, emit } = setup();
       session.watch();
-      emit({ kind: "signed-in", userId: "user-1", summary: null });
-      emit({ kind: "signed-in", userId: "user-1", summary: null });
+      emit(signedIn("user-1"));
+      emit(signedIn("user-1"));
 
       // When
-      emit({ kind: "signed-in", userId: "user-2", summary: null });
+      emit(signedIn("user-2"));
 
       // Then
       expect(page.reload).toHaveBeenCalledOnce();
@@ -303,8 +312,8 @@ describe("セッション喪失の見張り", () => {
         session.watch();
 
         // When
-        emit({ kind: "signed-in", userId: "user-2", summary: null });
-        emit({ kind: "signed-in", userId: secondUserId, summary: null });
+        emit(signedIn("user-2"));
+        emit(signedIn(secondUserId));
 
         // Then
         expect(page.reload).toHaveBeenCalledOnce();

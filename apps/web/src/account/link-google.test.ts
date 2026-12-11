@@ -190,10 +190,11 @@ describe("Googleアカウントの追加・解除の手続き", () => {
   });
 
   describe("解除", () => {
-    it("メールの手段の準備の後に、Googleの手段を解除し、読み直さずに記録の概要からGoogleを外す(知らせは出ない)", async () => {
+    it("メールの手段の準備の後に、Googleの手段を解除し、読み直した内容で記録を更新する(知らせは出ない)", async () => {
       // Given
       const { linkGoogle, authenticator, rpc, summaries, viewOf } = setup({
         stored: linked,
+        reading: unlinked,
       });
       const order: string[] = [];
       rpc.mockImplementation(async () => {
@@ -215,7 +216,23 @@ describe("Googleアカウントの追加・解除の手続き", () => {
       expect(authenticator.unlinkGoogle).toHaveBeenCalledExactlyOnceWith(
         "identity-google",
       );
-      expect(authenticator.readAccount).not.toHaveBeenCalled();
+      expect(authenticator.readAccount).toHaveBeenCalledOnce();
+      expect(summaries.read()).toEqual(unlinked);
+      expect(view.observedState).toEqual(initialLinkGoogleFlow);
+    });
+
+    it("解除の後に読み直せないときは、記録の概要からGoogleを外す", async () => {
+      // Given
+      const { linkGoogle, summaries, viewOf } = setup({
+        stored: linked,
+        reading: null,
+      });
+      const view = viewOf();
+
+      // When
+      await linkGoogle.remove({ identityId: "identity-google" }, view);
+
+      // Then
       expect(summaries.read()).toEqual(unlinked);
       expect(view.observedState).toEqual(initialLinkGoogleFlow);
     });

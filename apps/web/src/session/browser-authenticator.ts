@@ -303,11 +303,12 @@ function summaryOf(user: User): AccountSummary {
   };
 }
 
-// 現在の利用者を認証サービスで読み直す。読めないときはnull。
+// セッションを更新して、現在の利用者を読み直す。読めないときはnull。
+// 利用者の読み直し(getUser)と手段の解除は、保存したセッションの利用者を更新しない。保存したセッションの利用者は、起動時とタブが表に戻ったときのサインインの通知で概要として書かれるため、更新で新しくする。
 async function readAccount(auth: () => Auth): Promise<AccountSummary | null> {
   try {
-    const { data, error } = await auth().getUser();
-    return error ? null : summaryOf(data.user);
+    const { data, error } = await auth().refreshSession();
+    return error || !data.user ? null : summaryOf(data.user);
   } catch {
     return null;
   }
@@ -405,7 +406,7 @@ async function confirmEmailChange(
 
 // 認証サービスのイベント名を、内側の出来事に写す。通知しない出来事はnull。
 // SIGNED_IN、利用者のいる起動時のセッションの復元は、signed-in。SIGNED_OUTはsigned-out。
-// 概要はSIGNED_INの利用者からだけ作る。起動時に復元したセッションの利用者は、保存した時点のもので、その後の手段の追加・解除やメールアドレスの変更を含まないことがある(SDKは利用者の読み直しで保存したセッションを更新しない)。
+// SDKは、起動時とタブが表に戻ったときにも、保存したセッションでSIGNED_INを知らせる。
 // 利用者のいない起動時と、その他の出来事(TOKEN_REFRESHED、PASSWORD_RECOVERY、USER_UPDATEDなど)は通知しない。
 // 利用者のいない起動時は、未サインインではなく確かめられなかっただけの可能性があるため、記録を消さない。
 function toSignInChange(
@@ -416,9 +417,9 @@ function toSignInChange(
     case "SIGNED_IN":
     case "INITIAL_SESSION": {
       const user = session?.user;
-      if (!user) return null;
-      const summary = event === "SIGNED_IN" ? summaryOf(user) : null;
-      return { kind: "signed-in", userId: user.id, summary };
+      return user
+        ? { kind: "signed-in", userId: user.id, summary: summaryOf(user) }
+        : null;
     }
     case "SIGNED_OUT":
       return { kind: "signed-out" };

@@ -47,23 +47,6 @@ describe("端末の識別情報とアカウントの概要の記録(サインイ
     expect(localIdentity.summaries.read()).toEqual(linked);
   });
 
-  it("概要を持たない通知(起動時の復元)では、前の概要を書き換えず、消さず、利用者の識別情報は記録する", () => {
-    // Given
-    const { localIdentity, emit } = setup();
-    localIdentity.start();
-    emit({ kind: "signed-in", userId: "user-1", summary: linked });
-    const listener = vi.fn();
-    localIdentity.summaries.subscribe(listener);
-
-    // When
-    emit({ kind: "signed-in", userId: "user-1", summary: null });
-
-    // Then
-    expect(listener).not.toHaveBeenCalled();
-    expect(localIdentity.read()).toBe("user-1");
-    expect(localIdentity.summaries.read()).toEqual(linked);
-  });
-
   it("概要の記録は、変わらない間は同じ値を返し、書き換えると新しい値を返す", () => {
     // Given
     const { localIdentity, emit } = setup();

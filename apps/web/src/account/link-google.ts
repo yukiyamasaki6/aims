@@ -77,10 +77,11 @@ export function createLinkGoogle({
   summaries,
   connectivity,
 }: Dependencies): LinkGoogle {
-  // 読み直して記録を更新する。読めなかったときは記録を変えない。
-  async function reread() {
+  // 読み直して(保存したセッションの利用者も新しくなる)、記録を更新する。読めなかったときは記録を変えず、偽を返す。
+  async function reread(): Promise<boolean> {
     const account = await authenticator.readAccount();
     if (account) summaries.write(account);
+    return account !== null;
   }
 
   async function handleReturn(
@@ -125,8 +126,8 @@ export function createLinkGoogle({
         finish(view, UNLINK_FAILED);
         return;
       }
-      // 記録の概要からGoogleを外して、行を「追加」にする。
-      removeGoogle(summaries);
+      // 読み直して、行を「追加」にする。読み直せなかったときは、記録の概要からGoogleを外す。
+      if (!(await reread())) removeGoogle(summaries);
       finish(view, null);
     },
   };

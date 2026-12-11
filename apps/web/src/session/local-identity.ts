@@ -97,7 +97,7 @@ export function createLocalIdentity({
       changes.subscribe((change) => {
         // サインインした利用者を記録し、サインアウトで消す。
         // 記録しない出来事(利用者のいない起動時、トークンの更新など)は通知されない。
-        // 概要は、サインインの通知(summaryがnullでない)だけで書き換え、サインアウトで消す。起動時の復元では書き換えない。
+        // 概要は、サインインの通知で書き換え、サインアウトで消す。
         if (change.kind === "signed-out") {
           identity.write(null);
           summaries.clear();
@@ -105,7 +105,7 @@ export function createLocalIdentity({
         }
         // 識別情報を先に書く(概要の読み出しは、識別情報の利用者との一致を確かめるため)。
         identity.write(change.userId);
-        if (change.summary !== null) summaries.write(change.summary);
+        summaries.write(change.summary);
       }),
   };
 }

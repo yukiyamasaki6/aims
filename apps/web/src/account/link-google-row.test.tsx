@@ -198,6 +198,7 @@ describe("設定の「Google認証」の行", () => {
       const user = userEvent.setup();
       await user.click(removeButton());
       const dialog = await screen.findByRole("dialog");
+      h.authenticator.readAccount.mockResolvedValue(WITHOUT_GOOGLE);
 
       // When
       await user.click(within(dialog).getByTestId("confirm-dialog-confirm"));

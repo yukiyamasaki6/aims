@@ -44,14 +44,14 @@ export function failureOf(result: CallResult): AuthFailure | null {
 
 // サインインの変化の通知。端末の識別情報の記録、セッションの見張りが使う。
 // signed-in: 利用者がいる(サインイン、起動時のセッションの復元)。signed-out: 利用者が消えた。
-// summary: サインインの応答の利用者のアカウントの概要(メールアドレス、行に示すGoogleの手段)。起動時の復元ではnull(保存したセッションの利用者は古いことがあるため、記録を変えない)。
+// summary: 利用者のアカウントの概要(メールアドレス、行に示すGoogleの手段)。
 // 利用者がいないままの出来事(セッションが無い起動時、パスワードの再設定の途中など)と、トークンの更新は通知しない。
 // トークンの更新を通知しないことで、取得の認証の拒否が起こす強制更新が、記録の取得を始め直さない。
 export type SignInChange =
   | {
       readonly kind: "signed-in";
       readonly userId: string;
-      readonly summary: AccountSummary | null;
+      readonly summary: AccountSummary;
     }
   | { readonly kind: "signed-out" };
 
@@ -136,7 +136,7 @@ export type GoogleSignInAuthenticator = {
 };
 
 // startGoogleLink: Googleアカウントの追加の画面へ移す。
-// readAccount: 現在の利用者を認証サービスから読み直す(読めないときはnull)。unlinkGoogle: Googleの手段(identityId)を解除し、解除できたか(既に無いときを含む)を返す。
+// readAccount: セッションを更新して、現在の利用者を認証サービスから読み直す(読めないときはnull。保存したセッションの利用者も新しくなる)。unlinkGoogle: Googleの手段(identityId)を解除し、解除できたか(既に無いときを含む)を返す。
 // 失敗の理由は、画面が区別しないため返さない。
 export type LinkGoogleAuthenticator = {
   startGoogleLink(request: { returnPath: string }): Promise<CallResult>;
