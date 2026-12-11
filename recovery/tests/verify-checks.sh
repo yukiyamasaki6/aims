@@ -115,10 +115,14 @@ export TARGET_URL=$database_url
 check_no_pass() { # check_no_pass <名前>
   check "$1: 合格の行が無い" 0 "$(grep -c $'^合格\t' <<<"$output" || true)"
 }
+# Data APIの項目(表とRPC)のうち、その判定の行の数。stopped は認証の入口も見るため、Data APIの判定は行で確かめる。
+data_rows() { # data_rows <判定>
+  grep -c "^$1"$'\tData API ' <<<"$output" || true
+}
 
 # ---- 停止の確かめ(Data APIの表とRPC) ----
-SUPABASE_URL=$(stub stop) run_check "停止(表とRPCが503・PGRST002で、DBを読める)" 0 "$check_script" stopped
-check_contains "停止(表とRPCが503・PGRST002で、DBを読める): 2項目が合格" "結果: 合格 2、不合格 0、判定できない 0" "$output"
+SUPABASE_URL=$(stub stop) run_check "停止(表とRPCが503・PGRST002で、DBを読める。認証の入口は200)" 1 "$check_script" stopped
+check "停止(表とRPCが503・PGRST002で、DBを読める): Data APIの2項目が合格" 2 "$(data_rows 合格)"
 SUPABASE_URL=$(stub stop) TARGET_URL=$unreachable_db run_check "停止(停止の応答でも、DBへ接続できない)" 1 "$check_script" stopped
 check_no_pass "停止(停止の応答でも、DBへ接続できない)"
 check "停止(DBへ接続できない): 表とRPCの行が判定できないで、理由がDBの接続を示す" 2 \
@@ -129,16 +133,16 @@ check_no_pass "停止(503で、codeが別)"
 SUPABASE_URL=$(stub stop404) run_check "停止(codeがPGRST002で、HTTPの状態が404)" 1 "$check_script" stopped
 check_no_pass "停止(codeがPGRST002で、HTTPの状態が404)"
 SUPABASE_URL=$(stub ok) run_check "停止(稼働の2xx)" 1 "$check_script" stopped
-check_contains "停止(稼働の2xx): 不合格" "不合格 2、" "$output"
+check "停止(稼働の2xx): Data APIの2項目が不合格" 2 "$(data_rows 不合格)"
 SUPABASE_URL=$api_url run_check "停止(ローカルのData API。有効)" 1 "$check_script" stopped
 check_contains "停止(ローカルのData API): 42501は届いた証拠" "42501" "$output"
 SUPABASE_URL=$(stub keyrejected) run_check "停止(公開キーの拒否)" 1 "$check_script" stopped
 check_no_pass "停止(公開キーの拒否)"
 check_contains "停止(公開キーの拒否): 画面の確かめを示す" "公開キーが拒否されています" "$output"
 SUPABASE_URL=http://127.0.0.1:$unused_port run_check "停止(接続の失敗)" 1 "$check_script" stopped
-check_contains "停止(接続の失敗): 全て判定できない" "合格 0、不合格 0、判定できない 2" "$output"
+check_contains "停止(接続の失敗): 全て判定できない" "合格 0、不合格 0、判定できない 3" "$output"
 SUPABASE_URL=https://127.0.0.1:$stub_port/stop run_check "停止(TLSの失敗)" 1 "$check_script" stopped
-check_contains "停止(TLSの失敗): 全て判定できない" "合格 0、不合格 0、判定できない 2" "$output"
+check_contains "停止(TLSの失敗): 全て判定できない" "合格 0、不合格 0、判定できない 3" "$output"
 # 表の読み取りの応答は16秒後で、15秒の待ち時間を超える。
 SUPABASE_URL=$(stub slow) run_check "停止(表の読み取りが時間切れ)" 1 timeout 60 "$check_script" stopped
 check_contains "停止(表の読み取りが時間切れ): 表の読み取りは判定できない" $'判定できない\tData API 表(rounds)の読み取り\t要求が届きませんでした' "$output"
@@ -146,13 +150,13 @@ SUPABASE_URL=$(stub echo) run_check "停止(本文に公開キーを埋め込む
 
 # ---- 認証の入口 ----
 auth_row() { grep $'\t認証の入口' <<<"$output" | cut -f1; }
-SUPABASE_URL=$(stub keyrejected) CHECK_AUTH_KEY_VERIFIED=1 run_check "認証の入口(公開キーの拒否で、同じキーの稼働の記録がある)" 1 "$check_script" stopped --auth
+SUPABASE_URL=$(stub keyrejected) CHECK_AUTH_KEY_VERIFIED=1 run_check "認証の入口(公開キーの拒否で、同じキーの稼働の記録がある)" 1 "$check_script" stopped
 check "認証の入口(公開キーの拒否で、稼働の記録がある): 認証の入口は合格" 合格 "$(auth_row)"
-SUPABASE_URL=$(stub keyrejected) run_check "認証の入口(公開キーの拒否で、稼働の記録が無い)" 1 "$check_script" stopped --auth
+SUPABASE_URL=$(stub keyrejected) run_check "認証の入口(公開キーの拒否で、稼働の記録が無い)" 1 "$check_script" stopped
 check "認証の入口(公開キーの拒否で、稼働の記録が無い): 認証の入口は判定できない" 判定できない "$(auth_row)"
-SUPABASE_URL=$(stub authmessage) CHECK_AUTH_KEY_VERIFIED=1 run_check "認証の入口(公開キーの拒否と違うmessage)" 1 "$check_script" stopped --auth
+SUPABASE_URL=$(stub authmessage) CHECK_AUTH_KEY_VERIFIED=1 run_check "認証の入口(公開キーの拒否と違うmessage)" 1 "$check_script" stopped
 check "認証の入口(公開キーの拒否と違うmessage): 認証の入口は合格でない" 判定できない "$(auth_row)"
-SUPABASE_URL=$(stub stop) CHECK_AUTH_KEY_VERIFIED=1 run_check "認証の入口(Data APIは停止、認証の入口は200)" 1 "$check_script" stopped --auth
+SUPABASE_URL=$(stub stop) CHECK_AUTH_KEY_VERIFIED=1 run_check "認証の入口(Data APIは停止、認証の入口は200)" 1 "$check_script" stopped
 check "認証の入口(Data APIは停止、認証の入口は200): 認証の入口は不合格" 不合格 "$(auth_row)"
 
 # ---- 再開の確かめ ----
@@ -169,7 +173,7 @@ SUPABASE_URL=$(stub ok) run_check "再開(表の読み取りが2xx)" 1 "$check_s
 # 偽の公開キーでスタブへ送り、スタブが受けた全ての要求を確かめる。再開の前の確認は、DBの項目が対象外のため、接続できない先を指定する。
 : >"$work/deletions-none.txt"
 : >"$work/http.log"
-for arguments in "stopped --auth" "resumed" "pre-resume --new $work/deletions-none.txt --endpoint https://verify-checks.example.test"; do
+for arguments in "stopped" "resumed" "pre-resume --new $work/deletions-none.txt --endpoint https://verify-checks.example.test"; do
   # shellcheck disable=SC2086
   SUPABASE_URL=$(stub ok) SUPABASE_ANON_KEY=$fake_publishable_key TARGET_URL=$unreachable_db "$check_script" $arguments >/dev/null 2>&1 || true
 done

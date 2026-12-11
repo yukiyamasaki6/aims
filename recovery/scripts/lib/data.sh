@@ -131,15 +131,15 @@ _recovery_prepare_migrations() {
 }
 
 _recovery_db_push() { # <ID|local> <作業ディレクトリ>: migrationを適用する。接続先はURLで渡し、linkの状態を使わない。
-  local url=$_RECOVERY_LOCAL_URL password=postgres
-  if [[ $1 != local ]]; then url=${_RECOVERY_DB[$1]} password=${_RECOVERY_PW[$1]}; fi
+  local url password
+  _recovery_connection "$1"
   PGPASSWORD=$password supabase db push --workdir "$2" --remote="$url" --skip-vault --yes
 }
 
 # _recovery_apply_backup <ID|local> <取得のディレクトリ> <作業の名前>: migrationの適用と復元(削除ログの利用者の確かめは restore-db.sh が同じトランザクションで行う)。
 _recovery_apply_backup() {
-  local target=$1 dir=$2 work=$_RECOVERY_WORK/$3 url=$_RECOVERY_LOCAL_URL password=postgres
-  if [[ $target != local ]]; then url=${_RECOVERY_DB[$target]} password=${_RECOVERY_PW[$target]}; fi
+  local target=$1 dir=$2 work=$_RECOVERY_WORK/$3 url password
+  _recovery_connection "$target"
   _recovery_prepare_migrations "$dir" "$work/migrations" || return 1
   _recovery_db_push "$target" "$work/migrations" ||
     { _recovery_fail "migrationの適用に失敗しました。理由を確かめて、同じ操作をやり直してください"; return 1; }
@@ -343,27 +343,26 @@ _recovery_op_clear_sessions() {
   _recovery_done="セッションを消しました($ref)"
 }
 
-# _recovery_role_values <ID>: そのIDの役割(本番か新しいプロジェクト)の値を用意する。
-_recovery_role_values() {
-  if [[ $1 == "$(_recovery_state_get NEW_REF)" ]]; then _recovery_project_values new; else _recovery_project_values prod; fi
-}
-
 # 対話のpsqlを、作業ディレクトリで開く(\copy のファイルは作業ディレクトリに置かれる)。貼ったSQLを履歴のファイルに残さない。
 # 本番と土台は読み取り専用で開く(書き込みの経路は writeback だけ)。一時DBは捨てる前提の写しなので、書き込める(比較用の一時表を作る)。
 _recovery_op_sql() {
-  local target=$1 ref=local url=$_RECOVERY_LOCAL_URL password=postgres
+  local target=$1 ref=local url password
   (($# == 1)) || { _recovery_fail "使い方: recovery sql <prod|local|base>"; return 1; }
   _recovery_tool psql && _recovery_workdir || return 1
   case $target in
     local) [[ -n $(_recovery_state_get LOCAL_DB) ]] || { _recovery_fail "一時DBがありません(recovery restore local)"; return 1; } ;;
-    base) _recovery_base_ref && _recovery_role_values "$_recovery_ref" || return 1 ;;
+    base)
+      _recovery_base_ref || return 1
+      if [[ $_recovery_ref == "$(_recovery_state_get NEW_REF)" ]]; then _recovery_project_values new; else _recovery_project_values prod; fi || return 1
+      ;;
     prod) _recovery_project_values prod || return 1 ;;
   esac
+  if [[ $target != local ]]; then ref=$_recovery_ref; fi
+  _recovery_connection "$ref"
   if [[ $target == local ]]; then
     _recovery_say "一時DBの接続を開きます(書き込めます)。\\q で終えます"
     (cd "$_RECOVERY_WORK" && PGPASSWORD=$password PSQL_HISTORY=/dev/null psql "$url" -X <&"$_recovery_in")
   else
-    ref=$_recovery_ref url=${_RECOVERY_DB[$ref]} password=${_RECOVERY_PW[$ref]}
     # 読み取り専用は、接続の最初の文で設定する(起動時に読むファイルで渡す)。
     printf '\\set QUIET on\nset default_transaction_read_only = on;\n\\unset QUIET\n' >"$_RECOVERY_WORK/psqlrc-readonly"
     _recovery_say "読み取り専用の接続を開きます($ref)。\\q で終えます"
