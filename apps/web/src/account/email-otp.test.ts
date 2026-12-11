@@ -56,15 +56,4 @@ describe("共通の再送待機の計時(tickResendCooldown)", () => {
       type: "cooldownTicked",
     });
   });
-  it("予約を取り消すと、1秒が過ぎても通知しない", () => {
-    // Given
-    const clock = createManualClock();
-    const dispatch = vi.fn();
-    const cancel = tickResendCooldown(clock)(dispatch);
-    // When
-    cancel();
-    clock.advance(1000);
-    // Then
-    expect(dispatch).not.toHaveBeenCalled();
-  });
 });

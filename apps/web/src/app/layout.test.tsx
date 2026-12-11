@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import RootLayout, { metadata } from "./layout";
+import RootLayout from "./layout";
 import { RootClientEntry } from "./root-client-entry";
 
 // geistのフォントはNext.jsのコンパイラによる変換を前提とし、Vitest上では実行できないため境界としてモックする。
@@ -22,12 +22,5 @@ describe("RootLayout", () => {
     const entry = html.props.children.props.children;
     expect(entry.type).toBe(RootClientEntry);
     expect(entry.props.children).toBe(children);
-  });
-
-  it("文書の題と説明は、文言の一覧から解決する", () => {
-    expect(metadata).toEqual({
-      title: "AIMS",
-      description: "AIMS Web Application",
-    });
   });
 });

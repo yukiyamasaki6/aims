@@ -50,13 +50,11 @@ function setup() {
       return { data: { subscription: { unsubscribe: stop } } };
     }),
   };
-  const getClient = vi.fn(
-    () => ({ auth }) as unknown as Pick<SupabaseClient, "auth">,
-  );
   return {
-    service: createAuthenticator(getClient),
+    service: createAuthenticator(
+      () => ({ auth }) as unknown as Pick<SupabaseClient, "auth">,
+    ),
     auth,
-    getClient,
     unsubscribe,
     emit(
       event: string,

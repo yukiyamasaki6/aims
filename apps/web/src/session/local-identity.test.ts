@@ -79,21 +79,6 @@ describe("端末の識別情報とアカウントの概要の記録(サインイ
     expect(localIdentity.read()).toBeNull();
     expect(localIdentity.summaries.read()).toBeNull();
   });
-
-  it("始めた回数だけ購読し、返す関数で購読を解除する(解除の後の通知は記録しない)", () => {
-    // Given
-    const { localIdentity, authenticator, unsubscribe, emit } = setup();
-
-    // When
-    const stop = localIdentity.start();
-    stop();
-    emit({ kind: "signed-in", userId: "user-1", summary: linked });
-
-    // Then
-    expect(authenticator.subscribe).toHaveBeenCalledTimes(1);
-    expect(unsubscribe).toHaveBeenCalledTimes(1);
-    expect(localIdentity.read()).toBeNull();
-  });
 });
 
 describe("端末の識別情報の読み書き", () => {

@@ -91,7 +91,7 @@ export function createAccountHarness({
     connectivity,
   });
   const rpc = vi.fn(async (_name: string, _args: object) => DB_OK);
-  const eraseUser = vi.fn(async (_userId: string): Promise<unknown> => []);
+  const eraseUser = vi.fn(async (_userId: string): Promise<void> => {});
   const account: Account = createAccount({
     authenticator: fake.authenticator,
     summaries,
@@ -111,7 +111,6 @@ export function createAccountHarness({
     clock,
     connectivity,
     page,
-    session,
     rpc,
     eraseUser,
   };

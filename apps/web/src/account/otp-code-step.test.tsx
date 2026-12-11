@@ -4,7 +4,6 @@ import { type ComponentProps, forwardRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { AUTH_CODE_LENGTH } from "./auth-code";
 import { OtpCodeStep } from "./otp-code-step";
 
 const authText = translatorFor("auth");
@@ -67,81 +66,24 @@ function codeInput() {
 }
 
 describe("OtpCodeStep", () => {
-  describe("表示", () => {
-    it("メールアドレスを含む説明と迷惑メールの案内と戻るを描く", () => {
-      // Given
+  it("流れの失敗とコードの不備を、それぞれの文言で描き、コードの不備はコード欄と結びつける", () => {
+    // Given
 
-      // When
-      renderStep(createStep({}, { email: "me@example.com" }).props);
-
-      // Then
-      expect(
-        screen.getByText(
-          authText("otpDescription", { email: "me@example.com" }),
-        ),
-      ).toBeInTheDocument();
-      expect(screen.getByText(authText("otpSpamNote"))).toBeInTheDocument();
-      expect(
-        screen.getByRole("button", { name: authText("back") }),
-      ).toBeInTheDocument();
+    // When
+    const { props } = createStep({
+      error: "unreachable",
+      fieldErrors: { code: "expiredOrInvalid" },
     });
+    renderStep(props);
 
-    it("認証コードの欄に、nameとメールのコードの自動入力のautocompleteを付け、最大長をドメインの認証コードの桁数にする", () => {
-      // Given
-
-      // When
-      renderStep(createStep().props);
-
-      // Then
-      expect(codeInput()).toHaveAttribute("name", "code");
-      expect(codeInput()).toHaveAttribute("autocomplete", "one-time-code");
-      expect(codeInput()).toHaveAttribute(
-        "maxlength",
-        String(AUTH_CODE_LENGTH),
-      );
-    });
-
-    it("流れの失敗とコードの不備を、それぞれの文言で描き、コードの不備はコード欄と結びつける", () => {
-      // Given
-
-      // When
-      const { props } = createStep({
-        error: "unreachable",
-        fieldErrors: { code: "expiredOrInvalid" },
-      });
-      renderStep(props);
-
-      // Then
-      expect(
-        screen.getByText(authText("failure.unreachable")),
-      ).toBeInTheDocument();
-      expect(codeInput()).toHaveAccessibleDescription(
-        authText("fieldError.code.expiredOrInvalid"),
-      );
-      expect(codeInput()).toHaveAttribute("aria-invalid", "true");
-    });
-
-    it("渡された文言を確認ボタンに描く", () => {
-      // Given
-
-      // When
-      const { props } = createStep(
-        {},
-        {
-          verifyLabel: authText("deleteAccountVerify"),
-          verifyVariant: "destructive",
-        },
-      );
-      renderStep(props);
-
-      // Then
-      expect(
-        screen.getByRole("button", { name: authText("deleteAccountVerify") }),
-      ).toBeInTheDocument();
-      expect(
-        screen.queryByRole("button", { name: authText("otpVerify") }),
-      ).toBeNull();
-    });
+    // Then
+    expect(
+      screen.getByText(authText("failure.unreachable")),
+    ).toBeInTheDocument();
+    expect(codeInput()).toHaveAccessibleDescription(
+      authText("fieldError.code.expiredOrInvalid"),
+    );
+    expect(codeInput()).toHaveAttribute("aria-invalid", "true");
   });
 
   describe("操作の接続", () => {

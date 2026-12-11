@@ -18,7 +18,7 @@ import type { ScreenView } from "./screen-view";
 
 type GoogleSignInView = ScreenView<GoogleSignInFlow, GoogleSignInEvent>;
 
-// サインインとサインアップが共有する、Googleでの認証の手続き。
+// Googleでの認証の手続き。
 export type GoogleSignIn = {
   // 押下。オフラインなら示して留まり、そうでなければGoogleの画面へ移す。
   start(input: { returnPath: string }, view: GoogleSignInView): Promise<void>;
