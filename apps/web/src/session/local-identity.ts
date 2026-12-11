@@ -17,9 +17,10 @@ export type IdentityWriter = {
   write(userId: string | null): void;
 };
 
-// 端末のアカウントの概要の記録。サインインの通知で書き(`start`)、行の部品が読み直して更新する。
+// 端末のアカウントの概要の記録。サインインの通知で書き(`start`)、Googleの行の手続きが読み直して更新する。設定はサインインの後にしか開けないため、設定を開いた時点で記録はある。
 // アクセストークンが切れたオフラインでは、セッションから概要(メールアドレス、Googleの手段)を読めないため、記録から表示する。
 // read: 記録の利用者が端末の識別情報の利用者と違うとき、または記録が無いときはnull。記録を書くのはこの記録の書き込みだけで、形は検査しない。
+// 記録が変わらない間は同じ値を返す(画面が購読の値として比べるため)。
 // subscribe: 記録の変更を受ける(この文書の中の書き込みと消去)。解除する関数を返す。
 export type AccountSummaryStore = {
   read(): AccountSummary | null;
@@ -27,6 +28,17 @@ export type AccountSummaryStore = {
   clear(): void;
   subscribe(listener: () => void): () => void;
 };
+
+// 端末の識別情報の保存の名前。
+const LOCAL_USER_NAME = "aims:local-user-id";
+
+// 端末にサインインしていた利用者がいる(識別情報がある)ことを表す、<html>の属性。描く前の判定(入口)が、見せてよい画面を決めるのに使う。
+// 識別情報はサインインの通知で書き、サインアウトの通知で消えるので、オフラインでアクセストークンが切れても残る。
+export const SIGNED_IN_ATTRIBUTE = "data-signed-in";
+
+// 文書を読み込んだとき、最初の描画より前に、識別情報の有無を<html>の属性に写すスクリプト。ルートレイアウトが<head>に置く。
+// 文書の最初の描画は、どのスクリプトより先に起きうるため、ここだけは取っ手を使わずに保存を読む。
+export const SIGNED_IN_MARK_SCRIPT = `if(localStorage.getItem(${JSON.stringify(LOCAL_USER_NAME)})!==null)document.documentElement.setAttribute(${JSON.stringify(SIGNED_IN_ATTRIBUTE)},"")`;
 
 export type LocalIdentity = IdentityReader &
   IdentityWriter & {
@@ -40,6 +52,8 @@ function createSummaryStore(
   identity: IdentityReader,
 ): AccountSummaryStore {
   const handle = storage.local("aims:account-summary");
+  // 最後に読んだ記録の文字列と、その解析の結果。
+  let parsed: { raw: string; summary: AccountSummary } | null = null;
   // 記録の変更を受ける購読者。入口が1つだけ作る記録の、書き込みと消去で知らせる。
   const listeners = new Set<() => void>();
   const notify = () => {
@@ -49,7 +63,9 @@ function createSummaryStore(
     read: () => {
       const raw = handle.read();
       if (raw === null) return null;
-      const summary = JSON.parse(raw) as AccountSummary;
+      if (parsed?.raw !== raw)
+        parsed = { raw, summary: JSON.parse(raw) as AccountSummary };
+      const { summary } = parsed;
       return summary.userId === identity.read() ? summary : null;
     },
     write: (summary) => {
@@ -76,7 +92,7 @@ export function createLocalIdentity({
   storage: Pick<DeviceStorage, "local">;
   changes: SignInChanges;
 }): LocalIdentity {
-  const handle = storage.local("aims:local-user-id");
+  const handle = storage.local(LOCAL_USER_NAME);
   const identity = {
     read: () => handle.read(),
     write: (userId: string | null) => {
@@ -92,7 +108,7 @@ export function createLocalIdentity({
       changes.subscribe((change) => {
         // サインインした利用者を記録し、サインアウトで消す。
         // 記録しない出来事(利用者のいない起動時、トークンの更新など)は通知されない。
-        // 概要は、読めた通知(summaryがnullでない)だけで書き換え、サインアウトで消す。
+        // 概要は、サインインの通知で書き換え、サインアウトで消す。
         if (change.kind === "signed-out") {
           identity.write(null);
           summaries.clear();
@@ -100,7 +116,7 @@ export function createLocalIdentity({
         }
         // 識別情報を先に書く(概要の読み出しは、識別情報の利用者との一致を確かめるため)。
         identity.write(change.userId);
-        if (change.summary !== null) summaries.write(change.summary);
+        summaries.write(change.summary);
       }),
   };
 }

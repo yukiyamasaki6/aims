@@ -36,12 +36,8 @@ def read_manifest(backup_dir: Path) -> tuple[str, list[str]]:
     return manifest["commit"], sorted(manifest["migration_versions"])
 
 
-def git(*args: str) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.run(["git", "-C", str(REPOSITORY), *args], capture_output=True, check=False)
-
-
 def git_output(*args: str) -> bytes:
-    result = git(*args)
+    result = subprocess.run(["git", "-C", str(REPOSITORY), *args], capture_output=True, check=False)
     if result.returncode != 0:
         reason = result.stderr.decode(errors="replace").strip()
         raise PrepareError(f"Gitの読み出しに失敗しました: git {' '.join(args)}: {reason}")
@@ -49,12 +45,7 @@ def git_output(*args: str) -> bytes:
 
 
 def select_migrations(commit: str, versions: list[str]) -> list[tuple[str, str]]:
-    """版ごとのmigrationのファイルを選び、(ファイル名, object ID)で返す。"""
-    kind = git("cat-file", "-t", commit)
-    if kind.returncode != 0 or kind.stdout.strip() != b"commit":
-        raise PrepareError(
-            f"取得のcommit {commit} がローカルのGitにありません。{REPOSITORY} でgit fetchして取得してから、やり直してください。"
-        )
+    """版ごとのmigrationのファイルを選び、(ファイル名, object ID)で返す。commitがローカルにあることは、呼び出し側が確かめる。"""
     entries = {}
     for record in git_output("ls-tree", "-z", commit, "--", f"{MIGRATIONS}/").split(b"\0"):
         if not record:

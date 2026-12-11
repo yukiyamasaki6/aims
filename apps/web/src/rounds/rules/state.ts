@@ -40,8 +40,6 @@ export type RoundState = {
   roundDisabled: boolean;
   // 自分が所有者でない。画面はラウンドを変える操作を出さない。
   readOnly: boolean;
-  // 読むだけのときの、名前を決めた所有者の名前。読むだけでないときは空。
-  ownerNames: string[];
 };
 
 // 作成の操作が表す、作成直後のラウンドの表。
@@ -85,11 +83,6 @@ function withoutDisabled<T extends { disabled: boolean }>(
   return rest;
 }
 
-// 名前を決めた所有者の名前を、`owners`の順(加わった順)に並べる。
-function namedOwners(owners: readonly RoundOwner[]): string[] {
-  return owners.flatMap((owner) => (owner.name ? [owner.name] : []));
-}
-
 // 画面に出す状態。削除済みのラウンドは`roundDisabled`で表し、距離は削除済みを除く。
 // 削除した距離の矢の行は残るが、画面には出さない。
 export function selectRoundState(tables: RoundTables): RoundState {
@@ -103,7 +96,6 @@ export function selectRoundState(tables: RoundTables): RoundState {
     owners: tables.owners,
     roundDisabled: tables.round.disabled,
     readOnly: tables.round.readOnly,
-    ownerNames: tables.round.readOnly ? namedOwners(tables.owners) : [],
   };
 }
 

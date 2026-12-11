@@ -1,7 +1,7 @@
 import type { QueryOutcome } from "@/server";
 import type { Clock, Connectivity } from "@/signals";
-import { commFailure, type FetchFailure, fetchResultOf } from "./fetch-result";
-import { TIMED_OUT, withTimeLimit } from "./time-limit";
+import { type FetchFailure, fetchFailureOf } from "./fetch-result";
+import { FETCH_TIMEOUT_MS, TIMED_OUT, withTimeLimit } from "./time-limit";
 
 // サインインの状態の読み取り。確かめられないときはunknownを返し、例外は投げない。
 export type SessionReading =
@@ -18,7 +18,7 @@ export type SignedInReader = {
 type Session = { userId: string };
 
 // 取得・操作の結果。成功には、通信に使ったセッションの利用者を添える。
-type ContentResult<T> =
+export type ContentResult<T> =
   | { status: "ok"; data: T; userId: string }
   | FetchFailure;
 
@@ -38,8 +38,8 @@ export function createContentFetcher(deps: {
 }): ContentFetcher {
   const { sessionReader, connectivity, clock } = deps;
 
-  function failureOfComm(): FetchFailure {
-    return commFailure(connectivity.isOffline());
+  function failureNow(): FetchFailure {
+    return fetchFailureOf(connectivity.isOffline());
   }
 
   // サインインの状態を確かめる。認証済みでなければ、取得の結果をfailureで返す。
@@ -48,7 +48,7 @@ export function createContentFetcher(deps: {
     opts: { refresh?: boolean } = {},
   ): Promise<{ session: Session } | { failure: FetchFailure }> {
     const reading = await sessionReader.readSession(opts);
-    if (reading.status === "unknown") return { failure: failureOfComm() };
+    if (reading.status === "unknown") return { failure: failureNow() };
     if (reading.status === "unauthenticated") {
       return { failure: { status: "error" } };
     }
@@ -70,11 +70,15 @@ export function createContentFetcher(deps: {
         if ("failure" in confirmed) return confirmed.failure;
         outcome = await run(confirmed.session);
       }
-      const result = fetchResultOf(outcome, connectivity.isOffline());
-      if (result.status !== "ok") return result;
-      return { ...result, userId: confirmed.session.userId };
+      // 認証の拒否が残ったものも、ほかの失敗と同じに扱う。
+      if (outcome.status !== "ok") return failureNow();
+      return {
+        status: "ok",
+        data: outcome.data,
+        userId: confirmed.session.userId,
+      };
     } catch {
-      return failureOfComm();
+      return failureNow();
     }
   }
 
@@ -83,8 +87,8 @@ export function createContentFetcher(deps: {
   async function fetchContent<T>(
     run: (session: Session) => PromiseLike<QueryOutcome<T>>,
   ): Promise<ContentResult<T>> {
-    const raced = await withTimeLimit(clock, load(run));
-    return raced === TIMED_OUT ? failureOfComm() : raced;
+    const raced = await withTimeLimit(clock, FETCH_TIMEOUT_MS, load(run));
+    return raced === TIMED_OUT ? failureNow() : raced;
   }
 
   return { fetchContent };

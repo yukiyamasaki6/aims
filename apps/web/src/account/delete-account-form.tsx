@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { ScreenFrame } from "@/shell";
+import { BackButton } from "./back-button";
 import type { DeleteAccount } from "./delete-account";
 import {
   type DeleteAccountEvent,
@@ -11,10 +12,9 @@ import {
 } from "./delete-account-flow";
 import { OtpCodeStep } from "./otp-code-step";
 import { OtpSendForm } from "./otp-send-form";
-import { SettingsBackButton } from "./settings-back-button";
 import { useAuthTexts } from "./use-auth-texts";
 import { useCheckWait } from "./use-check-wait";
-import { useResendCooldownTick } from "./use-code-entry";
+import { useResendCooldownTick } from "./use-resend-cooldown-tick";
 import { useScreenView } from "./use-screen-view";
 
 export function DeleteAccountForm({
@@ -42,7 +42,7 @@ export function DeleteAccountForm({
   return (
     <ScreenFrame
       title={t("deleteAccountTitle")}
-      leading={<SettingsBackButton onBack={onBack} />}
+      leading={<BackButton onBack={onBack} />}
     >
       <div className="h-full overflow-y-auto">
         <main className="mx-auto flex min-h-full max-w-sm flex-col items-center justify-center gap-4 p-8">

@@ -38,7 +38,7 @@ export {
   type Flight,
   IDLE_STREAM,
   launchNext,
-  resumeWaiting,
+  resendWaiting,
   type SendStream,
   settleFailed,
   settleSucceeded,

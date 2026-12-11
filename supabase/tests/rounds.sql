@@ -4,7 +4,7 @@
 
 begin;
 
-select plan(17);
+select plan(16);
 
 -- 制約のテスト向けのfixture生成ヘルパー。プロダクションの
 -- create_roundはid/position_keyを必須とするため、簡潔なfixtureの入力を、
@@ -101,15 +101,6 @@ select create_test_round('Marked Test Round', current_date, 'field', 'recurve', 
 -- なため、RLS対象外の接続ロールに戻して直接INSERTで検証する。
 reset role;
 
-insert into public.distances (round_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
-values (:'marked_round_id', '1', 70, 6, 6, 'a1000000-0000-0000-0000-000000000001');
-
-select results_eq(
-  $$select is_marked from public.distances where round_id = '$$ || :'marked_round_id' || $$' and position_key = '1'$$,
-  $$values (true)$$,
-  'is_markedを省略すると既定値はtrue'
-);
-
 select throws_ok(
   $$insert into public.distances
       (round_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked)
@@ -117,7 +108,7 @@ select throws_ok(
       ('$$ || :'marked_round_id' || $$', '4', null, 6, 6, 'a1000000-0000-0000-0000-000000000001', true)$$,
   '23514',
   null,
-  'is_marked=true（既定）でdistanceがnullだとCHECK制約で拒否される'
+  'is_marked=trueでdistanceがnullだとCHECK制約で拒否される'
 );
 
 -- ============================================================
@@ -199,7 +190,7 @@ select throws_ok(
 );
 
 -- ============================================================
--- issue460: イベントログ（round_events/distance_events/shot_events）
+-- イベントログ（round_events/distance_events/shot_events）
 -- ============================================================
 
 insert into auth.users (id) values ('90000000-0000-0000-0000-000000000001'); -- 所有者

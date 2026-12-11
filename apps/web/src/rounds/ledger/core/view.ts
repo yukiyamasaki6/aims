@@ -66,16 +66,6 @@ export function deriveRound(
   return { view: { kind: "shown", state, targetFaces: faces }, tables };
 }
 
-// 距離が参照する的が、全て一覧にあるか。足りなければ、詳細の画面が的の取得を1度呼ぶ。
-export function hasAllTargetFaces(
-  faces: readonly { id: string }[],
-  distances: readonly { target_face_id: string }[],
-): boolean {
-  return distances.every((distance) =>
-    faces.some((face) => face.id === distance.target_face_id),
-  );
-}
-
 // 距離ごとの小計の1件。距離は無印の距離で判明していないときnull。
 type DistanceSubtotal = {
   distance: number | null;

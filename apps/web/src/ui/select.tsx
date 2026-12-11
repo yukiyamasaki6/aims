@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 
 import { cn } from "./cn";
 
-type SelectOption = { value: string; label: string };
+type SelectOption<V extends string> = { value: V; label: string };
 type SelectAction = { label: string; onSelect: () => void };
 
 // 操作の項目の値。選択肢の値とは重ならない。
@@ -15,9 +15,9 @@ const ITEM_CLASS =
   "cursor-default rounded-md px-2 py-1.5 text-base outline-none data-highlighted:bg-muted data-selected:font-semibold md:text-sm";
 
 // base-uiのSelectを包んだ選択欄。項目名はラベルで、トリガーへ関連付ける。見出しを出さない場所では`labelHidden`で、読み上げの名前だけにする。必須の印などは、使う側が項目名(ReactNode)として渡す。
-// 値の状態は使う側が持つ。未選択の表示も、選択肢の1つとして使う側が渡す。
+// 値の状態は使う側が持ち、値の型は選択肢の値の型にそろう。未選択の表示も、選択肢の1つとして使う側が渡す。
 // `action`は、選択肢の下に線で区切って置く操作で、選ぶと一覧を閉じて`onSelect`を呼び、値は変えない。キーボードでは選択肢と続けて選べる。
-function Select({
+function Select<V extends string>({
   label,
   labelHidden = false,
   disabled,
@@ -31,9 +31,9 @@ function Select({
   label: ReactNode;
   labelHidden?: boolean;
   disabled?: boolean;
-  options: readonly SelectOption[];
-  value: string;
-  onChange: (value: string) => void;
+  options: readonly SelectOption<V>[];
+  value: V;
+  onChange: (value: V) => void;
   testId?: string;
   className?: string;
   action?: SelectAction;
@@ -45,10 +45,10 @@ function Select({
       disabled={disabled}
       // 開いている間も周りの操作を妨げない(既定のmodalは周りを不活性にし、別のSelectやボタンの押下を吸収する)。
       modal={false}
-      // 型はnullを含むが、値は選択肢(文字列)からしか届かない(base-uiは項目の値と自動入力の一致でだけ変更を通知し、nullでは呼ばない)。
+      // 型はnullを含むが、値は選択肢からしか届かない(base-uiは項目の値と自動入力の一致でだけ変更を通知し、nullでは呼ばない)。
       onValueChange={(next) => {
         if (next === ACTION_VALUE) action?.onSelect();
-        else onChange(next as string);
+        else onChange(next as V);
       }}
     >
       <div className={cn("flex min-w-0 flex-col gap-1", className)}>

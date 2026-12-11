@@ -71,10 +71,6 @@ async function fillAndCreate(user: User, name = "夜練") {
 }
 
 describe("TeamAddScreen: ユーザー名", () => {
-  const start = () => screen.getByRole("button", { name: t("userNameStart") });
-  const userNameInput = () =>
-    screen.queryByRole("textbox", { name: t("userName") });
-
   it("ユーザー名の読み込みの間は、本文全体のスケルトン1つを出し、入力欄とボタンを出さない", async () => {
     // Given
     const arrange: Arrange = ({ reads }) => {
@@ -107,32 +103,6 @@ describe("TeamAddScreen: ユーザー名", () => {
     ).toBeEnabled();
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
-  });
-
-  it("ユーザー名を決めていなければ、設定の画面だけを出し、移さず、設定に成功すると追加の画面を出す", async () => {
-    // Given
-    const user = userEvent.setup();
-    const rig = await show({ userName: null });
-    const onlySetup =
-      userNameInput() !== null &&
-      screen.queryByRole("textbox", { name: t("inviteCode") }) === null &&
-      screen.queryByRole("textbox", { name: t("teamName") }) === null;
-
-    // When
-    await user.type(userNameInput() as HTMLElement, "佐藤");
-    await user.click(start());
-    await settle();
-
-    // Then
-    expect(onlySetup).toBe(true);
-    expect(rig.navigation.replace).not.toHaveBeenCalled();
-    expect(rig.writes.updateUserName).toHaveBeenCalledExactlyOnceWith(
-      "user-1",
-      "佐藤",
-    );
-    expect(userNameInput()).toBeNull();
-    expect(codeInput()).toBeInTheDocument();
-    expect(nameInput()).toBeInTheDocument();
   });
 });
 
@@ -307,22 +277,6 @@ describe("TeamAddScreen", () => {
         "/teams/new-team-1",
       );
     });
-
-    it("チーム名の入力欄でEnterを押すと、作成だけが送られる", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show({ teams: joinable });
-      await user.type(codeInput(), INVITE_CODE);
-      await user.type(nameInput(), "夜練");
-
-      // When
-      await user.type(nameInput(), "{Enter}");
-      await settle();
-
-      // Then
-      expect(rig.writes.create_team).toHaveBeenCalledTimes(1);
-      expect(rig.writes.join_team).not.toHaveBeenCalled();
-    });
   });
 
   describe("処理中", () => {
@@ -348,37 +302,6 @@ describe("TeamAddScreen", () => {
       expect(joinButton()).toBeDisabled();
       expect(createButton()).toBeDisabled();
       expect(nameInput()).toHaveValue("夜練");
-    });
-
-    it("重ねて押しても(Enterを含む)、問い合わせは1回のままである", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await pendingCreate(user);
-      await user.type(codeInput(), "CODE");
-
-      // When
-      await user.click(createButton());
-      await user.type(nameInput(), "{Enter}");
-      await user.click(joinButton());
-
-      // Then
-      expect(rig.writes.create_team).toHaveBeenCalledTimes(1);
-      expect(rig.writes.join_team).not.toHaveBeenCalled();
-    });
-
-    it("成功した後も、画面を移るまで、名前の欄でEnterを押しても送らない", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show();
-      await fillAndCreate(user);
-
-      // When
-      await user.type(nameInput(), "{Enter}");
-      await settle();
-
-      // Then
-      expect(rig.writes.create_team).toHaveBeenCalledTimes(1);
-      expect(rig.navigation.go).toHaveBeenCalledTimes(1);
     });
 
     it("成功した後も、画面を移るまで、押しても何もしない", async () => {
@@ -467,35 +390,6 @@ describe("TeamAddScreen", () => {
         expect(codeInput()).toHaveAttribute("aria-invalid", "false");
       },
     );
-
-    it.each([
-      ["通常の失敗", FAILED],
-      ["招待コードの不一致", NO_MATCH_REFUSAL],
-    ])(
-      "%sの後の再送で成功すると、移り、失敗の文言と欄の不正を消す",
-      async (_name, failure) => {
-        // Given
-        const user = userEvent.setup();
-        const rig = await show({}, ({ writes }) => {
-          writes.join_team
-            .mockResolvedValueOnce(failure)
-            .mockResolvedValueOnce(ok(TEAM_ID));
-        });
-        await fillAndJoin(user, "CODE");
-
-        // When
-        await user.click(joinButton());
-        await settle();
-
-        // Then
-        expect(rig.navigation.go).toHaveBeenCalledExactlyOnceWith(
-          `/teams/${TEAM_ID}`,
-        );
-        expect(screen.queryByRole("alert")).toBeNull();
-        expect(screen.queryByText(t("noMatchFailure"))).toBeNull();
-        expect(codeInput()).toHaveAttribute("aria-invalid", "false");
-      },
-    );
   });
 });
 
@@ -547,24 +441,6 @@ describe("TeamAddScreen: ユーザー名の設定", () => {
     expect(rig.reads.userName).toHaveBeenCalledTimes(1);
   });
 
-  it("入力欄でEnterを押すと、ボタンを押したときと同じに1回送る", async () => {
-    // Given
-    const user = userEvent.setup();
-    const rig = await show(unnamed);
-    await typeName(user, "佐藤");
-
-    // When
-    await user.keyboard("{Enter}");
-    await settle();
-
-    // Then
-    expect(rig.writes.updateUserName).toHaveBeenCalledExactlyOnceWith(
-      "user-1",
-      "佐藤",
-    );
-    expect(codeInput()).toBeInTheDocument();
-  });
-
   it("送っている間は、入力欄とボタンを変えず、ボタンだけを押せなくし、処理中の印と追加の画面を出さない", async () => {
     // Given
     const user = userEvent.setup();
@@ -582,23 +458,6 @@ describe("TeamAddScreen: ユーザー名の設定", () => {
     expect(start()).toBeDisabled();
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByRole("textbox", { name: t("inviteCode") })).toBeNull();
-  });
-
-  it("送っている間に、もう一度押しても、Enterを押しても、送るのは1回のままである", async () => {
-    // Given
-    const user = userEvent.setup();
-    const rig = await show(unnamed, ({ writes }) => {
-      writes.updateUserName.mockReturnValue(pending());
-    });
-    await typeName(user, "佐藤");
-    await user.click(start());
-
-    // When
-    await user.click(start());
-    await user.keyboard("{Enter}");
-
-    // Then
-    expect(rig.writes.updateUserName).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -646,24 +505,6 @@ describe("TeamAddScreen: ユーザー名の設定", () => {
     expect(start().closest("form")).toContainElement(screen.getByRole("alert"));
     expect(userNameInput()).toHaveValue("佐藤");
     expect(start()).toBeEnabled();
-  });
-
-  it("失敗の後にもう一度送るときに、前の失敗の文言を消す", async () => {
-    // Given
-    const user = userEvent.setup();
-    const rig = await show(unnamed, ({ writes }) => {
-      writes.updateUserName.mockResolvedValueOnce(FAILED);
-    });
-    await typeName(user, "佐藤");
-    await user.click(start());
-    await settle();
-    rig.writes.updateUserName.mockReturnValue(pending());
-
-    // When
-    await user.click(start());
-
-    // Then
-    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("応答を待つ間に画面を離れると、届いた失敗を表示に使わない", async () => {

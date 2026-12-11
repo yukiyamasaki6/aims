@@ -1,19 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 import { createFakeConnectivity } from "@/signals/signals-test-helpers";
-import { whenOnline } from ".";
+import { whenOnlineOf } from ".";
 
 function setup(offline: boolean) {
   return { connectivity: createFakeConnectivity(offline) };
 }
 
-describe("whenOnline", () => {
+describe("whenOnlineOf", () => {
   it("今オンラインなら、直ちに1回呼び、購読を張らない", () => {
     // Given
     const tab = setup(false);
     const listener = vi.fn();
 
     // When
-    whenOnline(tab.connectivity, listener);
+    whenOnlineOf(tab.connectivity)(listener);
     tab.connectivity.goOffline();
     tab.connectivity.goOnline();
 
@@ -26,7 +26,7 @@ describe("whenOnline", () => {
     // Given
     const tab = setup(true);
     const listener = vi.fn();
-    whenOnline(tab.connectivity, listener);
+    whenOnlineOf(tab.connectivity)(listener);
     const calledBeforeReturn = listener.mock.calls.length;
 
     // When
@@ -44,7 +44,7 @@ describe("whenOnline", () => {
     // Given
     const tab = setup(true);
     const listener = vi.fn();
-    const cancel = whenOnline(tab.connectivity, listener);
+    const cancel = whenOnlineOf(tab.connectivity)(listener);
 
     // When
     cancel();
@@ -59,7 +59,7 @@ describe("whenOnline", () => {
     // Given
     const tab = setup(false);
     const listener = vi.fn();
-    const cancel = whenOnline(tab.connectivity, listener);
+    const cancel = whenOnlineOf(tab.connectivity)(listener);
 
     // When
     const act = () => cancel();

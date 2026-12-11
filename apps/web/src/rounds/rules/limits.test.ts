@@ -8,23 +8,22 @@ import {
   NAME_MAX_LENGTH,
   SHOOTER_NUMBERS,
 } from ".";
-import { exceedsNameLimit } from "./limits";
 
-// サーバーの定義の本文。上限は、表の制約、サーバーの手続き、端末の3か所に同じ値で持つ(C-17)。端末の値をmigrationの本文と照合し、片方だけを直すと止まるようにする。
+// サーバーの定義の本文。上限は、表の制約、サーバーの手続き、端末の3か所に同じ値で持つ。端末の値をmigrationの本文と照合し、片方だけを直すと止まるようにする。
 const MIGRATIONS = path.resolve(
   import.meta.dirname,
   "../../../../../supabase/migrations",
 );
 const roundsSql = readFileSync(
-  path.join(MIGRATIONS, "20261208100004_rounds.sql"),
+  path.join(MIGRATIONS, "20261211100004_rounds.sql"),
   "utf8",
 );
 const roundOwnersSql = readFileSync(
-  path.join(MIGRATIONS, "20261208100005_round_owners.sql"),
+  path.join(MIGRATIONS, "20261211100005_round_owners.sql"),
   "utf8",
 );
 const presetsSql = readFileSync(
-  path.join(MIGRATIONS, "20261208100006_preset_rounds.sql"),
+  path.join(MIGRATIONS, "20261211100006_preset_rounds.sql"),
   "utf8",
 );
 
@@ -37,34 +36,6 @@ function capturesOf(sql: string, pattern: RegExp): string[] {
 function listOf(captured: string): string[] {
   return captured.split(",").map((value) => value.trim().replace(/'/g, ""));
 }
-
-describe("exceedsNameLimit", () => {
-  it("上限の文字数までは超えず、1文字でも多いと超える", () => {
-    // Given
-    const atLimit = "あ".repeat(NAME_MAX_LENGTH);
-
-    // When
-    const results = [
-      exceedsNameLimit(atLimit),
-      exceedsNameLimit(`${atLimit}あ`),
-    ];
-
-    // Then
-    expect(results).toEqual([false, true]);
-  });
-
-  it("文字数はコードポイントで数え、絵文字も1文字として数える", () => {
-    // Given
-    const emoji = "🏹".repeat(NAME_MAX_LENGTH);
-
-    // When
-    const result = exceedsNameLimit(emoji);
-
-    // Then
-    expect(emoji.length).toBe(NAME_MAX_LENGTH * 2);
-    expect(result).toBe(false);
-  });
-});
 
 describe("値の上限とmigrationの本文の照合", () => {
   it("名前の上限は、ラウンドとプリセットの表の制約、ラウンドの作成と更新の手続きの値と同じである", () => {

@@ -1,7 +1,6 @@
 import "fake-indexeddb/auto";
 import { act, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
@@ -14,15 +13,16 @@ import MainLayout from "./layout";
 
 const settingsText = translatorFor("settings");
 
-// 入口のテスト。SDK(@supabase/ssr)と、ブラウザの場所(location)の境界だけを差し替え、入口の組み立て、手続き、左のパネル、設定パネルは実物を通す。
+// 入口のテスト。SDK(@supabase/supabase-js)の接続と、ブラウザの場所(location)の境界だけを差し替え、入口の組み立て、手続き、左のパネル、設定パネルは実物を通す。
 const supabase = vi.hoisted(() => {
   const listeners: Array<
     (event: string, session: { user: { id: string } } | null) => void
   > = [];
-  return { listeners, getSession: vi.fn(), createBrowserClient: vi.fn() };
+  return { listeners, getSession: vi.fn(), createClient: vi.fn() };
 });
-vi.mock("@supabase/ssr", () => ({
-  createBrowserClient: supabase.createBrowserClient,
+vi.mock("@supabase/supabase-js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  createClient: supabase.createClient,
 }));
 
 // 画面のパッケージのパスの読み出しは、アプリの外では得られないため、jsdomの実の場所のパスを返す偽に差し替える。
@@ -106,7 +106,7 @@ let viewport: FakeViewport;
 beforeEach(() => {
   viewport = installFakeViewport();
   supabase.listeners.length = 0;
-  supabase.createBrowserClient.mockImplementation(() => ({
+  supabase.createClient.mockImplementation(() => ({
     auth: {
       getSession: supabase.getSession,
       onAuthStateChange: (listener: (typeof supabase.listeners)[number]) => {
@@ -131,31 +131,11 @@ afterEach(() => {
   viewport.restore();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
-  vi.unstubAllEnvs();
   localStorage.clear();
   window.history.replaceState(null, "", "/");
 });
 
 describe("MainLayout", () => {
-  describe("表示", () => {
-    it("Supabaseの環境変数が無くても、描画時に接続を作らず描画できる", () => {
-      // Given
-      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
-      vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
-
-      // When
-      const html = renderToString(
-        <Wrapper>
-          <MainLayout />
-        </Wrapper>,
-      );
-
-      // Then
-      expect(html).not.toBe("");
-      expect(supabase.createBrowserClient).not.toHaveBeenCalled();
-    });
-  });
-
   describe("画面", () => {
     const Id = "123e4567-e89b-12d3-a456-426614174000";
 
@@ -175,7 +155,7 @@ describe("MainLayout", () => {
       expect(screen.getByText(name)).toBeInTheDocument();
     });
 
-    it("パスが/roundsのとき、左のパネルの中に、ラウンドのホームの画面を描く", async () => {
+    it("パスが/roundsのとき、ラウンドのホームの画面と、左のパネルを描く", async () => {
       // Given
       setLocation("/rounds");
 
@@ -277,8 +257,9 @@ describe("MainLayout", () => {
 
   // 記録の利用者は、記録の持ち主(`rounds`)の利用者である。開始のときに、端末の識別情報から決める。
   describe("記録の利用者", () => {
-    it("端末に記録した利用者と同じ利用者のサインインの通知では、読み込み直さない", async () => {
+    it("端末に別の利用者を記録しているとき、サインインの通知で、新しい利用者を端末に記録して1度だけ読み込み直す", async () => {
       // Given
+      localStorage.setItem(IDENTITY_KEY, "user-2");
       renderLayout();
       await flush();
 
@@ -287,31 +268,9 @@ describe("MainLayout", () => {
       emit("INITIAL_SESSION", "user-1");
 
       // Then
-      expect(window.location.reload).not.toHaveBeenCalled();
+      expect(window.location.reload).toHaveBeenCalledTimes(1);
       expect(localStorage.getItem(IDENTITY_KEY)).toBe("user-1");
     });
-
-    it.each([
-      ["端末に別の利用者を記録している", "user-2"],
-      ["端末に利用者の記録が無い", null],
-    ])(
-      "%sとき、サインインの通知で、新しい利用者を端末に記録して1度だけ読み込み直す",
-      async (_name, recorded) => {
-        // Given
-        if (recorded === null) localStorage.removeItem(IDENTITY_KEY);
-        else localStorage.setItem(IDENTITY_KEY, recorded);
-        renderLayout();
-        await flush();
-
-        // When
-        emit("SIGNED_IN", "user-1");
-        emit("INITIAL_SESSION", "user-1");
-
-        // Then
-        expect(window.location.reload).toHaveBeenCalledTimes(1);
-        expect(localStorage.getItem(IDENTITY_KEY)).toBe("user-1");
-      },
-    );
   });
 
   describe("設定パネル", () => {

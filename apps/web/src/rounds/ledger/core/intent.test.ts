@@ -76,7 +76,6 @@ describe("appendIntent", () => {
       operation,
     ]);
     expect(result.applied.state.shots.map((s) => s.score_int)).toEqual([10, 9]);
-    expect(result.applied.effective).toBe(true);
     expect(newId).not.toHaveBeenCalled();
   });
 
@@ -126,7 +125,7 @@ describe("appendIntent", () => {
     ]);
   });
 
-  it("状態が変わらない変更(同じ値の上書き、規則で効かない矢)は、足すが、変わらなかったことを返す", () => {
+  it("状態が変わらない変更(同じ値の上書き、規則で効かない矢)も、記録へ足す", () => {
     // Given
     const record = recordOf("in_progress");
     const operations = [
@@ -140,10 +139,6 @@ describe("appendIntent", () => {
     );
 
     // Then
-    expect(results.map((result) => result.applied.effective)).toEqual([
-      false,
-      false,
-    ]);
     expect(results.map((result) => result.record.items.length)).toEqual([1, 1]);
   });
 

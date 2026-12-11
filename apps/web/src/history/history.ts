@@ -1,11 +1,6 @@
 // 履歴の能力の生成。一覧の取得、条件の記憶、戻ったときの表示の記憶、CSVの出力の手続きを、依存とともに閉じ込める。
 // 通信の可否、サインインの確認、時間の上限、結果の写し方は、通信が要る操作の手続き(`action`の`fetchContent`)が持つ。
-import {
-  type ContentFetcher,
-  type FetchResult,
-  type WhenOnline,
-  whenOnline,
-} from "@/action";
+import { type ContentFetcher, type FetchResult, whenOnlineOf } from "@/action";
 import type { Rounds } from "@/rounds";
 import { ROUNDS_HISTORY_RETURN_PATH } from "@/routes";
 import type { IdentityReader } from "@/session";
@@ -42,10 +37,9 @@ export type HistoryDeps = {
   rounds: Pick<Rounds, "onAccessChanged" | "fetchTargetFaces">;
 };
 
-// 戻ったときの表示。連結したページ、離れた時点で端末で削除済みだったラウンドのID、「チーム」「ユーザー」の選択肢(取得できていなければnull)、スクロールの位置。
+// 戻ったときの表示。連結したページ、「チーム」「ユーザー」の選択肢(取得できていなければnull)、スクロールの位置。
 export type HistorySnapshot = {
   page: HistoryPage;
-  excluded: ReadonlySet<string>;
   people: People | null;
   scrollTop: number;
 };
@@ -146,9 +140,6 @@ export function createHistory(deps: HistoryDeps) {
     return index < 0 ? "" : here.slice(index);
   };
 
-  const online: WhenOnline = (listener) =>
-    whenOnline(deps.connectivity, listener);
-
   return {
     loadPage,
     // 「チーム」「ユーザー」の選択肢。
@@ -180,6 +171,6 @@ export function createHistory(deps: HistoryDeps) {
     // 開いた履歴のURLに戻りの印を付ける。今のハッシュ(設定パネルの表示)を保つ。落とすと、ハッシュ付きで開いた履歴で設定パネルが閉じる。
     markReturn: () =>
       deps.pageNavigation.replace(ROUNDS_HISTORY_RETURN_PATH + hashOfHere()),
-    whenOnline: online,
+    whenOnline: whenOnlineOf(deps.connectivity),
   };
 }

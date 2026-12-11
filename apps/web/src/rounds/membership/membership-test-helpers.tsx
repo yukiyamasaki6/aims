@@ -2,7 +2,7 @@
 import { render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { vi } from "vitest";
-import { createContentFetcher, type FetchResult, whenOnline } from "@/action";
+import { createContentFetcher, type FetchResult, whenOnlineOf } from "@/action";
 import { createFakeSignedInReader } from "@/action/signed-in-reader-test-helpers";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import type { DbResponse } from "@/server";
@@ -108,7 +108,7 @@ export function createFakeMembership() {
       return { ...done, refresh: null };
     }),
     onAccessChanged: vi.fn<Membership["onAccessChanged"]>(() => () => {}),
-    whenOnline: (listener: () => void) => whenOnline(connectivity, listener),
+    whenOnline: whenOnlineOf(connectivity),
   } satisfies Membership;
   return { ...membership, connectivity };
 }

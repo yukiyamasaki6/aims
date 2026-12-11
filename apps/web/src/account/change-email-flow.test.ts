@@ -175,26 +175,8 @@ describe("changeEmailReducer の要求の受け付け", () => {
       newEmail,
       confirmed: noneConfirmed,
       resendCooldown: 60,
-      generation: 1,
       pending: null,
     });
-  });
-
-  it("戻ってから要求しなおしても、前回の確認できた欄は引き継がれない", () => {
-    // Given
-    const half = confirmedOf("newCode");
-    const backed = changeEmailReducer(half, { type: "backed" });
-    const requesting = flowWith({ ...backed, pending: "request" });
-
-    // When
-    const next = changeEmailReducer(requesting, {
-      type: "requested",
-      currentEmail,
-      newEmail,
-    });
-
-    // Then
-    expect(next.confirmed).toEqual(noneConfirmed);
   });
 });
 
@@ -738,7 +720,7 @@ describe("changeEmailReducer の再送の結果", () => {
 });
 
 describe("changeEmailReducer の世代", () => {
-  it("要求と再送の受け付けだけが、コード欄の世代を1進める", () => {
+  it("再送の受け付けだけが、コード欄の世代を1進める", () => {
     // Given
     const requesting = flowWith({ pending: "request" });
     const resending = pendingOf("resend");
@@ -764,45 +746,11 @@ describe("changeEmailReducer の世代", () => {
     );
 
     // Then
-    expect(requested.generation).toBe(requesting.generation + 1);
+    expect(requested.generation).toBe(requesting.generation);
     expect(resent.generation).toBe(resending.generation + 1);
     expect(requestFailed.generation).toBe(requesting.generation);
     expect(refused.generation).toBe(resending.generation);
     expect(confirmed.generation).toBe(onCodeStep.generation);
-  });
-});
-
-describe("changeEmailReducer の戻る", () => {
-  it("コード確認から戻ると、入力の段階になり、確認できた欄とエラーが消える", () => {
-    // Given
-    const half = flowWith({
-      ...onCodeStep,
-      confirmed: { currentCode: true, newCode: false },
-      error: "code_expired",
-    });
-
-    // When
-    const next = changeEmailReducer(half, { type: "backed" });
-
-    // Then
-    expect(next).toMatchObject({
-      step: "email",
-      newEmail: null,
-      confirmed: noneConfirmed,
-      error: null,
-      fieldErrors: {},
-    });
-  });
-
-  it("実行中は戻るを無視し、状態を変えない", () => {
-    // Given
-    const running = pendingOf("confirm");
-
-    // When
-    const next = changeEmailReducer(running, { type: "backed" });
-
-    // Then
-    expect(next).toBe(running);
   });
 });
 

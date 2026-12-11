@@ -69,22 +69,3 @@ export async function createTeam(
     return team;
   });
 }
-
-// 公開APIで、管理者がメンバーを管理者にする。
-export async function promoteToAdmin(
-  admin: Credentials,
-  teamId: string,
-  member: Credentials,
-): Promise<void> {
-  await test.step("メンバーを管理者にする", async () => {
-    const memberId = await asUser(member, async (_supabase, userId) => userId);
-    await asUser(admin, async (supabase) => {
-      const { error } = await supabase.rpc("set_team_member_role", {
-        p_team_id: teamId,
-        p_user_id: memberId,
-        p_role: "admin",
-      });
-      expect(error).toBeNull();
-    });
-  });
-}

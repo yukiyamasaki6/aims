@@ -293,16 +293,14 @@ _recovery_op_refs() {
 }
 
 _recovery_op_cleanup() {
-  local dirty ref
+  local dirty
   if [[ -n $(_recovery_state_get LOCAL_DB) ]]; then
     _recovery_local_db_remove || return 1
   fi
   if [[ -d $_RECOVERY_WORK ]]; then
     rm -rf "${_RECOVERY_WORK:?}" || { _recovery_fail "作業ディレクトリを消せません: $_RECOVERY_WORK"; return 1; }
   fi
-  for ref in "${!_RECOVERY_KEY[@]}" "${!_RECOVERY_DB[@]}" "${!_RECOVERY_PW[@]}"; do
-    unset "_RECOVERY_KEY[$ref]" "_RECOVERY_DB[$ref]" "_RECOVERY_PW[$ref]"
-  done
+  _RECOVERY_KEY=() _RECOVERY_DB=() _RECOVERY_PW=()
   _RECOVERY_R2_ENDPOINT='' _RECOVERY_R2_ID='' _RECOVERY_R2_SECRET='' _RECOVERY_R2_OK='' _RECOVERY_AGE=''
   _RECOVERY_WORKER='' _RECOVERY_VAULT_ENDPOINT='' _RECOVERY_VAULT_KEY=''
   dirty=$(git -C "$_RECOVERY_ROOT" status --porcelain --untracked-files=no)
@@ -394,16 +392,21 @@ _recovery_quiet_input() {
   return "$status"
 }
 
+# _recovery_connection <ID|local>: 接続先とパスワードを、呼び出し元が local で持つ url と password に入れる。
+_recovery_connection() {
+  if [[ $1 == local ]]; then
+    url=$_RECOVERY_LOCAL_URL password=postgres
+  else
+    url=${_RECOVERY_DB[$1]-} password=${_RECOVERY_PW[$1]-}
+  fi
+}
+
 # _recovery_psql <ID|local> <read|write> [psqlの引数...]: 接続先を引数で、パスワードを環境変数で、その呼び出しの間だけ渡す。
 # read は、最初に読み取り専用にする。エラーの詳細(行の内容を含み得るDETAILとCONTEXT)は出さない。
 _recovery_psql() {
-  local target=$1 access=$2 url password
+  local access=$2 url password
+  _recovery_connection "$1"
   shift 2
-  if [[ $target == local ]]; then
-    url=$_RECOVERY_LOCAL_URL password=postgres
-  else
-    url=${_RECOVERY_DB[$target]-} password=${_RECOVERY_PW[$target]-}
-  fi
   [[ -n $url ]] || return 1
   local -a first=()
   if [[ $access == read ]]; then first=(-c 'set default_transaction_read_only = on'); fi
@@ -510,7 +513,6 @@ _recovery_worker_value() {
 }
 
 _recovery_op_input() {
-  local count
   case ${1-} in
     prod)
       _recovery_project_values prod || return 1
@@ -518,10 +520,6 @@ _recovery_op_input() {
       ;;
     new)
       _recovery_project_values new verify || return 1
-      if [[ $(_recovery_state_get RESTORED_NEW) != "$_recovery_ref" ]]; then
-        count=$(_recovery_psql "$_recovery_ref" read -c 'select count(*) from auth.users') && [[ $count == 0 ]] ||
-          { _recovery_fail "新しいプロジェクト($_recovery_ref)に利用者が居ます。空のプロジェクトか、対象を確かめてください"; return 1; }
-      fi
       _recovery_done="新しいプロジェクト($_recovery_ref)の値を受け付け、DBへの接続を確かめました"
       ;;
     prod-key)
@@ -586,7 +584,7 @@ _recovery_record_stop() { # <ID>: 停止の記録が無い時だけ、停止の�
 _recovery_stopped() {
   local ref=$1 data auth answer
   _recovery_tool curl jq psql || return 1
-  _recovery_check "$ref" stopped --auth
+  _recovery_check "$ref" stopped
   data=$(_recovery_check_line 'Data API ')
   auth=$(_recovery_check_line '認証の入口')
   [[ -z $data ]] || _recovery_say "$data"
@@ -626,14 +624,14 @@ _recovery_op_auth_stopped() {
   if [[ -z $(_recovery_state_get KEY_SHA256) || $(_recovery_state_get KEY_SHA256) != "$(_recovery_key_sha "$ref")" ]]; then
     # 前提が無いため、止まったとは判定しない。公開キーが拒否されていれば、止めた可能性のある時刻として記録だけを行う
     # (画面の確かめで止めたとして進む時に、この後の保全が、止める前の取得を使い回さないようにする)。
-    _recovery_check "$ref" stopped --auth
+    _recovery_check "$ref" stopped
     if [[ $(_recovery_check_line '認証の入口') == $'判定できない\t'*'公開キーが拒否されています'* && -z $(_recovery_state_get AUTH_STOPPED_AT) ]]; then
       _recovery_state_set AUTH_STOPPED_AT "$(_recovery_now)" || return 1
     fi
     _recovery_fail "この公開キーで認証の入口の稼働を確かめた記録がありません。画面で Publishable key の一覧が空であることを確かめてください"
     return 1
   fi
-  CHECK_AUTH_KEY_VERIFIED=1 _recovery_check "$ref" stopped --auth
+  CHECK_AUTH_KEY_VERIFIED=1 _recovery_check "$ref" stopped
   auth=$(_recovery_check_line '認証の入口')
   [[ -z $auth ]] || _recovery_say "$auth"
   [[ $auth == $'合格\t'* ]] ||

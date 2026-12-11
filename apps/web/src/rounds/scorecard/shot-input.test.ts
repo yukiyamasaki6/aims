@@ -218,7 +218,7 @@ describe("selectCell", () => {
   });
 });
 
-describe("L-05 changeShooter・currentShooter", () => {
+describe("changeShooter・currentShooter", () => {
   it("矢のあるマスで射手を変えると、点数を変えずにその矢を選んだ射手の矢にし、戻すの対象にする", () => {
     const { ctx, state } = createRound([shotOf("d-1", 1, 1, "X", 1)]);
     const start = inputAt(cell("d-1", 1, 1));

@@ -6,7 +6,7 @@ import type { AuthFailureKind, Session } from "@/session";
 import { BlockingConfirmDialog, Button } from "@/ui";
 import { useAuthTexts } from "./use-auth-texts";
 
-// サインアウトのボタンと確認ダイアログ。実行中の判定(二重実行の拒否)は手続きの集約が持ち、ここは実行中の表示と、失敗の表示と再試行を担う。
+// サインアウトのボタンと確認ダイアログ。実行中の表示と、失敗の表示と再試行を担う。実行中は、確認ダイアログが確認を押せなくする。
 // 確認ダイアログは設定パネルのダイアログの中で開く入れ子のダイアログで、Escと外側の押下は確認ダイアログだけを閉じる。
 // 完了後の遷移は行わない(手続きが行う)。
 export function SignOutButton({ signOut }: { signOut: Session["signOut"] }) {
@@ -19,11 +19,11 @@ export function SignOutButton({ signOut }: { signOut: Session["signOut"] }) {
   async function handleConfirm() {
     setBusy(true);
     setError(null);
-    const result = await signOut();
-    // 失敗のときだけ、実行中の表示を解いて理由を示す。完了は遷移で画面ごと捨てられるため、遷移まで実行中の表示を保つ。実行中の別の呼び出しが表示を解く。
-    if (result.kind === "failed") {
+    const failure = await signOut();
+    // 失敗のときだけ、実行中の表示を解いて理由を示す。完了は遷移で画面ごと捨てられるため、遷移まで実行中の表示を保つ。
+    if (failure) {
       setBusy(false);
-      setError(result.failure.kind);
+      setError(failure.kind);
     }
   }
 

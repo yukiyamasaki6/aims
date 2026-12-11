@@ -104,15 +104,10 @@ push_migrations() { # push_migrations <作業ディレクトリ>
 
 # 復元先を、取得の版のmigrationだけを適用した空の状態にする。
 # 初期化(db reset)は、このCI専用のDBを空にするためだけに使う。
-reset_empty() { # reset_empty [<取得のディレクトリ> <準備したmigrationのディレクトリ>]
-  local backup=${1:-$work/backup} migrations=${2:-$work/backup-migrations}
+reset_empty() {
   echo "-- 空の復元先を用意する"
   run_quietly pnpm --silent exec supabase db reset --workdir "$work/empty" --no-seed
-  push_migrations "$migrations"
-  check "適用した版が、取得の記録の版と一致する" \
-    "$(jq -r '.migration_versions | sort | join(",")' "$backup/manifest.json")" \
-    "$(psql_value "select string_agg(version, ',' order by version) from supabase_migrations.schema_migrations")"
-  check "取得のcommitだけにある未適用のmigrationは、適用されない" t "$(psql_value "select to_regclass('public.verify_unapplied') is null")"
+  push_migrations "$work/backup-migrations"
 }
 
 # 取得の記録だけをjqの式で変えた取得を作り、そのディレクトリを返す。
@@ -429,6 +424,7 @@ expected_after_delete=$(snapshot "$history_ids" "$team_rows")
 # 削除の記録は、実行と逆の順に並べ、取得に居ない利用者も含める。
 deletions=("$gone2_id" "$gone_id" "$cancelled_id" "$u1" "$u5" "$absent_id")
 printf '%s\n' "${deletions[@]}" >"$work/deletions.txt"
+: >"$work/deletions-none.txt"
 
 echo "== 取得元(削除の処理を差し替えた版): 削除の記録の利用者が残る取得を作る"
 reset_source purge-source
@@ -440,6 +436,10 @@ take_backup purge-keeps "$purge_commit"
 
 # ---- 空の復元先(1つ目): 失敗して何も変えない場合を、続けて確かめる ----
 reset_empty
+check "適用した版が、取得の記録の版と一致する" \
+  "$(jq -r '.migration_versions | sort | join(",")' "$work/backup/manifest.json")" \
+  "$(psql_value "select string_agg(version, ',' order by version) from supabase_migrations.schema_migrations")"
+check "取得のcommitだけにある未適用のmigrationは、適用されない" t "$(psql_value "select to_regclass('public.verify_unapplied') is null")"
 
 echo "== 利用者IDの形でない削除の記録は、書き換えずに止める"
 printf '%s\n' "$gone_id" "not-a-uuid" >"$work/deletions-malformed.txt"
@@ -447,13 +447,13 @@ check_rejected "削除の記録に利用者IDの形でない行がある" "利�
 
 echo "== migrationの版の取り違えを止める"
 check_rejected "復元先に足りない版がある" "migrationの版が取得と一致しません" \
-  "$(altered_backup extra-version '.migration_versions += ["29990101000000"]')"
+  "$(altered_backup extra-version '.migration_versions += ["29990101000000"]')" "$work/deletions-none.txt"
 check_rejected "復元先に余分な版がある" "migrationの版が取得と一致しません" \
-  "$(altered_backup missing-version '.migration_versions |= (sort | .[:-1])')"
+  "$(altered_backup missing-version '.migration_versions |= (sort | .[:-1])')" "$work/deletions-none.txt"
 
 echo "== 行数の取り違えは、確定せずに止める"
 check_rejected "取得の記録と行数が違う" "行数が一致しません" \
-  "$(altered_backup count-mismatch '.row_counts["\"public\".\"users\""] += 1')"
+  "$(altered_backup count-mismatch '.row_counts["\"public\".\"users\""] += 1')" "$work/deletions-none.txt"
 
 echo "== 削除の記録と無関係なチームに管理者がいなければ、確定しない"
 # 正常な操作では作れない状態のため、取得のデータの役割の1行だけを書き換える。行数と参照は変わらない。
@@ -474,11 +474,11 @@ check "復元先のpurge_accountは、差し替えた版である" t \
   "$(psql_value "select prosrc like '%verify_purge_keeps%' from pg_proc where oid = 'public.purge_account(uuid)'::regprocedure")"
 check_rejected "削除の処理が利用者を残す" "削除の記録にある利用者が 1 人残っています" "$work/purge-keeps" "$work/purge-deletions.txt"
 
-# ---- 空の復元先(2つ目): 削除の記録なしの復元と、データのある復元先への再実行 ----
-echo "== 復元(削除の記録なし)は、取得の時点の状態に戻す"
+# ---- 空の復元先(2つ目): 削除の記録が空の復元と、データのある復元先への再実行 ----
+echo "== 復元(削除の記録が空)は、取得の時点の状態に戻す"
 reset_empty
-recovery/scripts/restore-db.sh "$work/backup" >/dev/null
-check "復元(削除の記録なし)の後の全記録が、チームを含めて取得の時点と一致する" "$before_all" "$(snapshot)"
+recovery/scripts/restore-db.sh "$work/backup" "$work/deletions-none.txt" >/dev/null
+check "復元(削除の記録が空)の後の全記録が、チームを含めて取得の時点と一致する" "$before_all" "$(snapshot)"
 # seqに一意の制約は無く、採番が戻っても何も失敗しないため、復元の後の追記が続きから振られることを確かめる。
 check "復元の後に足した矢の変更履歴は、復元した履歴より後の順になる" later \
   "$(appended_order shot_events "round_id, distance_id, type, author_id, end_number, shot_number, shooter_number, score_str, score_int, set_fields")"

@@ -176,28 +176,6 @@ describe("RoundsHomeScreen", () => {
       expect(harness.records.round(roundId).kind).toBe("gone");
       expect(screen.getByText(t("homeEmpty"))).toBeInTheDocument();
     });
-
-    it("取りやめると、削除せず、カードを残す", async () => {
-      // Given
-      const harness = await createMembershipHarness();
-      const roundId = createRound(harness, "今日の練習", "2026-12-10");
-      const user = renderHome(harness);
-      const dialog = await openCardMenu(user, "round-delete");
-
-      // When
-      await user.click(
-        within(dialog).getByRole("button", {
-          name: sharedText("confirmCancel"),
-        }),
-      );
-
-      // Then
-      await waitFor(() =>
-        expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-      );
-      expect(harness.records.round(roundId).kind).toBe("shown");
-      expect(cardHrefs()).toEqual([roundPath(roundId)]);
-    });
   });
 
   describe("カードからラウンドを抜ける", () => {

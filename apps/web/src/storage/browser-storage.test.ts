@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createStorage, referenceName } from ".";
-import { STORAGE_REGISTRY } from "./registry";
 
 beforeEach(() => {
   localStorage.clear();
@@ -11,68 +10,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("登録表", () => {
-  it("端末に残る名前の全てを、置き場・持ち主・利用者の分け方・退会での扱いとともに持つ(名前と置き場は配布済みの端末と同じ)", () => {
-    // Given
-    const rows = STORAGE_REGISTRY.map(
-      ({ key, places, owner, userScope, onEraseUser }) => ({
-        key,
-        places,
-        owner,
-        userScope,
-        onEraseUser,
-      }),
-    );
-
-    // When
-
-    // Then
-    expect(rows).toEqual([
-      {
-        key: "aims-sync",
-        places: ["indexedDB"],
-        owner: "rounds/ledger",
-        userScope: "row",
-        onEraseUser: "erase",
-      },
-      {
-        key: "aims:reference:<kind>:<userId>",
-        places: ["localStorage"],
-        owner: "rounds/reference",
-        userScope: "name",
-        onEraseUser: "erase",
-      },
-      {
-        key: "aims:account-summary",
-        places: ["localStorage"],
-        owner: "session",
-        userScope: "value",
-        onEraseUser: "keep",
-      },
-      {
-        key: "aims:local-user-id",
-        places: ["localStorage"],
-        owner: "session",
-        userScope: "device",
-        onEraseUser: "keep",
-      },
-      {
-        key: "aims:history-view",
-        places: ["sessionStorage"],
-        owner: "history",
-        userScope: "value",
-        onEraseUser: "keep",
-      },
-      {
-        key: "aims:closed-notices",
-        places: ["localStorage", "sessionStorage"],
-        owner: "content",
-        userScope: "shared",
-        onEraseUser: "keep",
-      },
-    ]);
-  });
-
+describe("referenceName", () => {
   it("的とプリセットの写しの名前は、種類と利用者IDを含む", () => {
     // Given
 
@@ -184,7 +122,7 @@ describe("eraseUser", () => {
     }
   }
 
-  it("その利用者の的とプリセットの写しを全ての種類で消し、登録された記録の消去を呼び、行ごとの成功を返す", async () => {
+  it("その利用者の的とプリセットの写しを全ての種類で消し、登録された記録の消去を呼ぶ", async () => {
     // Given
     seedReferences();
     const storage = createStorage();
@@ -192,13 +130,9 @@ describe("eraseUser", () => {
     storage.onEraseUser("aims-sync", eraseRecords);
 
     // When
-    const results = await storage.eraseUser("user-1");
+    await storage.eraseUser("user-1");
 
     // Then
-    expect(results).toEqual([
-      { key: "aims-sync", erased: true },
-      { key: "aims:reference:<kind>:<userId>", erased: true },
-    ]);
     expect(eraseRecords).toHaveBeenCalledExactlyOnceWith("user-1");
     expect(localStorage.getItem("aims:reference:presets:user-1")).toBeNull();
     expect(
@@ -248,7 +182,7 @@ describe("eraseUser", () => {
       },
     ],
   ])(
-    "記録の消去が%sと、その行を失敗として返し、写しの消去は止めず、拒否しない",
+    "記録の消去が%sときも、写しの消去は止めず、拒否しない",
     async (_name, erase) => {
       // Given
       seedReferences();
@@ -256,18 +190,15 @@ describe("eraseUser", () => {
       storage.onEraseUser("aims-sync", erase);
 
       // When
-      const results = await storage.eraseUser("user-1");
+      const erasing = storage.eraseUser("user-1");
 
       // Then
-      expect(results).toEqual([
-        { key: "aims-sync", erased: false },
-        { key: "aims:reference:<kind>:<userId>", erased: true },
-      ]);
+      await expect(erasing).resolves.toBeUndefined();
       expect(localStorage.getItem("aims:reference:presets:user-1")).toBeNull();
     },
   );
 
-  it("写しの消去が失敗すると、その行を失敗として返し、記録の消去は止めない", async () => {
+  it("写しの消去が失敗しても、記録の消去は止めず、拒否しない", async () => {
     // Given
     vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
       throw new Error("SecurityError");
@@ -277,29 +208,23 @@ describe("eraseUser", () => {
     storage.onEraseUser("aims-sync", eraseRecords);
 
     // When
-    const results = await storage.eraseUser("user-1");
+    const erasing = storage.eraseUser("user-1");
 
     // Then
-    expect(results).toEqual([
-      { key: "aims-sync", erased: true },
-      { key: "aims:reference:<kind>:<userId>", erased: false },
-    ]);
+    await expect(erasing).resolves.toBeUndefined();
     expect(eraseRecords).toHaveBeenCalledOnce();
   });
 
-  it("消去の関数が登録されていない行は、失敗した行として返し、ほかの行は消す", async () => {
+  it("消去の関数が登録されていない行があっても、ほかの行は消し、拒否しない", async () => {
     // Given
     seedReferences();
     const storage = createStorage();
 
     // When
-    const results = await storage.eraseUser("user-1");
+    const erasing = storage.eraseUser("user-1");
 
     // Then
-    expect(results).toEqual([
-      { key: "aims-sync", erased: false },
-      { key: "aims:reference:<kind>:<userId>", erased: true },
-    ]);
+    await expect(erasing).resolves.toBeUndefined();
     expect(localStorage.getItem("aims:reference:presets:user-1")).toBeNull();
   });
 
@@ -317,21 +242,5 @@ describe("eraseUser", () => {
     // Then
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledOnce();
-  });
-});
-
-describe("unregistered", () => {
-  it("退会で消す行のうち、消去の関数が登録されていないIndexedDBの行の名前を返し、登録の後は空になる", () => {
-    // Given
-    const storage = createStorage();
-
-    // When
-    const before = storage.unregistered();
-    storage.onEraseUser("aims-sync", () => {});
-    const after = storage.unregistered();
-
-    // Then
-    expect(before).toEqual(["aims-sync"]);
-    expect(after).toEqual([]);
   });
 });

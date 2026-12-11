@@ -5,7 +5,7 @@
 
 begin;
 
-select plan(13);
+select plan(10);
 
 create temp table re_id (alias text primary key, id uuid not null);
 insert into re_id (alias, id)
@@ -248,10 +248,11 @@ select results_eq(
   '続きは、指定したIDのうち今も条件に一致するものの項目を指定した順に返し、空のIDを返す'
 );
 
+-- Rは、Sのチームに属さないUだけが所有者の、距離と矢を持つ完了のラウンドである。持ち主の権限で読むため、続きのIDは読める範囲を広げない。
 select is(
-  pg_temp.item_rounds(pg_temp.rx(array[pg_temp.id('K'), pg_temp.id('P'), pg_temp.id('A'), pg_temp.id('Q'), pg_temp.id('R')])),
+  pg_temp.item_rounds(pg_temp.rx(array[pg_temp.id('K'), pg_temp.id('P'), pg_temp.id('A'), pg_temp.id('Q'), pg_temp.id('R'), 'e0000000-0000-0000-0000-00000000ffff'::uuid])),
   array[pg_temp.id('A'), pg_temp.id('Q')],
-  '続きは、仲間が所有者の完了を返し、削除済み、入力中、読めないラウンドを指定しても返さない'
+  '続きは、仲間が所有者の完了を返し、削除済み、入力中、読めない、存在しないラウンドを指定しても返さない'
 );
 
 -- ============================================================
@@ -329,31 +330,6 @@ select is(
     'W#2 1-1 1 Oka', 'W#2 1-2 1 Oka', 'W#3 1-1 1 Oka'
   ],
   'ラウンド単位の矢は射手の番号と名前を矢ごとに持ち、名前のない利用者と持ち主の無い番号の名前はnullで、ラウンドをまたいで名前が混ざらない'
-);
-
--- ============================================================
--- 続きのIDは読める範囲を広げない（持ち主の権限で読むため、関数の中の判定を確かめる）
--- ============================================================
--- Rは、Sのチームに属さないUだけが所有者の、距離と矢を持つ完了のラウンドである。
-
-select is(
-  pg_temp.rx(array[pg_temp.id('A'), pg_temp.id('R'), 'e0000000-0000-0000-0000-00000000ffff'::uuid, pg_temp.id('Q')]),
-  pg_temp.rx(array[pg_temp.id('A'), pg_temp.id('Q')]),
-  '続きは、読めないIDと存在しないIDを混ぜても、読めるラウンドの項目の並びと内容が変わらない'
-);
-
-select is(
-  jsonb_array_length(pg_temp.rx(array[pg_temp.id('A'), pg_temp.id('Q')]) -> 'items'),
-  2,
-  '前提: 続きの比較の対象は、読めるラウンドが2件返る'
-);
-
-select set_config('request.jwt.claim.sub', '', true);
-
-select is(
-  jsonb_build_array(pg_temp.rx(null), pg_temp.rx(array[pg_temp.id('A')])),
-  '[{"ids": [], "items": []}, {"ids": [], "items": []}]'::jsonb,
-  '利用者IDの無い呼び出しは、出力の初回も続きも空である'
 );
 
 select * from finish();

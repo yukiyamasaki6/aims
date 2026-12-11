@@ -14,7 +14,8 @@ max_rows = 1000
 # `postgres` are reachable through the Data API roles (`anon`, `authenticated`, `service_role`)
 # without explicit GRANTs. When unset, new entities are auto-exposed (CLI 3.x). Setting `false`
 # revokes those default privileges, so new entities need explicit GRANTs (the behaviour CLI 2.x
-# had when unset). `supabase/migrations` and `supabase/tests/rls_matrix.sql` assume `false`.
+# had when unset). The first migration revokes the same default privileges itself, so the
+# resulting privileges do not depend on this setting.
 auto_expose_new_tables = false
 
 [db]
@@ -110,7 +111,7 @@ enabled = true
 subject = "【AIMS】Google認証が解除されました"
 content_path = "./supabase/templates/google-auth-unlinked.html"
 
-# パスワードなど、使わない認証の方法でのトークンの発行を拒む(`supabase/migrations/20261208100001_users.sql`)。
+# パスワードなど、使わない認証の方法でのトークンの発行を拒む(`supabase/migrations/20261211100001_users.sql`)。
 [auth.hook.custom_access_token]
 enabled = true
 uri = "pg-functions://postgres/public/email_otp_access_token_hook"

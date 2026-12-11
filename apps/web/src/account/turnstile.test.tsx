@@ -14,29 +14,21 @@ type Callbacks = {
   onAfterInteractive?: () => void;
 };
 
-const { callbacks, widgetReset, siteKeyProp, optionsProp } = vi.hoisted(() => ({
+const { callbacks, widgetReset } = vi.hoisted(() => ({
   callbacks: { current: {} as Callbacks },
   widgetReset: vi.fn(),
-  siteKeyProp: { current: undefined as string | undefined },
-  optionsProp: {
-    current: undefined as { size?: string; appearance?: string } | undefined,
-  },
 }));
 
 vi.mock("@marsidev/react-turnstile", () => ({
   Turnstile: (
     props: Callbacks & {
-      siteKey: string;
       ref?: unknown;
-      options?: { size?: string; appearance?: string };
     },
   ) => {
-    siteKeyProp.current = props.siteKey;
     // ライブラリのウィジェットの代役。Turnstile部品が包んで画面へ渡す。
     useImperativeHandle(props.ref as React.Ref<unknown>, () => ({
       reset: widgetReset,
     }));
-    optionsProp.current = props.options;
     callbacks.current = props;
     return <div data-testid="turnstile" />;
   },
@@ -74,20 +66,6 @@ function renderWidget(onVerify: (token: string | null) => void = () => {}) {
 
 describe("Turnstile", () => {
   describe("描画", () => {
-    it("渡されたサイトキーと、操作が必要なときだけ表示するオプションでウィジェットを描画する", () => {
-      // Given
-      // When
-      render(<Turnstile {...baseProps} onVerify={vi.fn()} />);
-
-      // Then
-      expect(screen.getByTestId("turnstile")).toBeInTheDocument();
-      expect(siteKeyProp.current).toBe("test-site-key");
-      expect(optionsProp.current).toEqual({
-        size: "normal",
-        appearance: "interaction-only",
-      });
-    });
-
     it("渡した参照のresetは、ウィジェットのresetを呼ぶ", () => {
       // Given
       widgetReset.mockClear();

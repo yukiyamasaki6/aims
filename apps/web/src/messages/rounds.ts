@@ -16,7 +16,7 @@ export const rounds = {
   presetPersonal: "個人プリセット",
   presetPersonalEmpty: "プリセットとして保存すると、ここに表示されます。",
   presetGlobal: "公式プリセット",
-  presetMenuLabel: "「{name}」のメニュー",
+  presetMenuLabel: "プリセットのメニュー",
   presetDeleteConfirm: "「{name}」を削除しますか？",
   presetDeleteFailed: "削除に失敗しました。",
   // 履歴(点数一覧)

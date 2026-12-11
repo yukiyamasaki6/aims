@@ -29,7 +29,7 @@ const outboxOf = (operations: readonly unknown[]): OutboxItem[] =>
 // 見本の変更の列から、送信の組の規則で、1回の要求のまとまりを作る。
 function batchOf(sample: Sample): readonly OutboxItem[] {
   const stream = { ...IDLE_STREAM, solo: new Set(sample.input.solo) };
-  return launchNext(stream, outboxOf(sample.input.outbox), 0)?.flight
+  return launchNext(stream, outboxOf(sample.input.outbox))?.flight
     .entries as readonly OutboxItem[];
 }
 
@@ -74,6 +74,29 @@ describe("記録の送信", () => {
 
       // Then
       expect(outcome).toEqual(reading.outcome);
+    });
+  });
+
+  describe("矢のまとまりの応答", () => {
+    it("要素の1つでも形が違えば、種類の分からない失敗にする", async () => {
+      // Given
+      const sample = samples.cases.find(
+        (candidate) =>
+          candidate.name === "record_shots（同じ距離の3本を1回で送る）",
+      ) as Sample;
+      const response = sample.response as DbResponse<unknown[]>;
+      const { database } = recordingDatabase({
+        ...response,
+        data: (response.data ?? []).map((item, index) =>
+          index === 1 ? { applied_fields: null } : item,
+        ),
+      });
+
+      // When
+      const outcome = await createRoundSender(database).send(batchOf(sample));
+
+      // Then
+      expect(outcome).toEqual({ ok: false, failure: {} });
     });
   });
 

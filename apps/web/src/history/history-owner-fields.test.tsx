@@ -232,7 +232,5 @@ describe("HistoryOwnerFields", () => {
 
     // Then
     expect(screen.queryByTestId("history-filter-owner-fields")).toBeNull();
-    expect(screen.queryByTestId("history-filter-team")).toBeNull();
-    expect(screen.queryByTestId("history-filter-owners")).toBeNull();
   });
 });

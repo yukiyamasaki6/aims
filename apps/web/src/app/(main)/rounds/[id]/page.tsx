@@ -1,4 +1,4 @@
-import { ROUND_FRAME_ID } from "@/routes";
+import { FRAME_ID } from "@/routes";
 
 // /rounds/[id]を静的な枠にするため、1つのIDの枠だけをプリレンダーする。実際のIDはクライアントがpathnameから得る。
 // /rounds/<ID>はnext.configの書き換え(経路の表から導く)で/rounds/_の枠へ向けるため、未知のIDは動的ルートに届かない。
@@ -6,7 +6,7 @@ import { ROUND_FRAME_ID } from "@/routes";
 export const dynamicParams = false;
 
 export function generateStaticParams() {
-  return [{ id: ROUND_FRAME_ID }];
+  return [{ id: FRAME_ID }];
 }
 
 export { default } from "../../frame-page";

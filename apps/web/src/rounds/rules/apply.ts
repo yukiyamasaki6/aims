@@ -13,7 +13,7 @@ import { type DistanceRow, type RoundTables, selectRoundState } from "./state";
 type Op<T extends SyncOperation["type"]> = Extract<SyncOperation, { type: T }>;
 
 // 操作と、サーバーが確定した効いた項目。
-// confirmedFieldsは、未確定ならundefined。確定済みなら、項目に分ける更新(update_round・update_distance)はサーバーが効かせた項目(手続きのキー名)、それ以外の操作はnull。
+// confirmedFieldsは、未確定ならundefined。確定済みなら、項目に分ける更新(update_round・update_distance)はサーバーが効かせた項目(手続きのキー名)、矢の記録は点数と射手の番号、それ以外の操作はnull。
 export type AppliedOperation = {
   operation: SyncOperation;
   confirmedFields: string[] | null | undefined;
@@ -291,24 +291,6 @@ function isEditOperation(operation: SyncOperation): boolean {
   );
 }
 
-// 値と並びを比べる。
-function deepEqual(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
-  if (Array.isArray(a) || Array.isArray(b)) {
-    return (
-      Array.isArray(a) &&
-      Array.isArray(b) &&
-      a.length === b.length &&
-      a.every((item, index) => deepEqual(item, b[index]))
-    );
-  }
-  const left = a as Record<string, unknown>;
-  const right = b as Record<string, unknown>;
-  const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
-  return [...keys].every((key) => deepEqual(left[key], right[key]));
-}
-
 // マスと点数だけを、マスの鍵の順に取り出す。射手などは、同じ点数の上書きの判定に使わない。
 function shotScores(shots: Shot[]) {
   return shots
@@ -334,8 +316,9 @@ export function reopeningRequired(
   const after = selectRoundState(
     applyOperation(tables, { operation, confirmedFields: undefined }, faces),
   );
-  return !(
-    deepEqual(before.distances, after.distances) &&
-    deepEqual(shotScores(before.shots), shotScores(after.shots))
+  // 比べる値は、同じ組み立て方の行と点数の並びなので、文字列にして比べる(項目の順も揃う)。
+  return (
+    JSON.stringify([before.distances, shotScores(before.shots)]) !==
+    JSON.stringify([after.distances, shotScores(after.shots)])
   );
 }

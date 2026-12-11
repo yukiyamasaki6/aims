@@ -148,6 +148,7 @@ function setup(
     identity: { read: () => identity.userId },
     content: createContentFetcher({ sessionReader, connectivity, clock }),
     database: db.database,
+    connectivity,
   });
   return { reference, clock, identity, readSession, ...db };
 }
@@ -207,7 +208,6 @@ describe("的の写し(targetFaces)", () => {
     expect(select).toHaveBeenCalledExactlyOnceWith({
       table: "target_faces",
       columns: TARGET_FACE_SELECT,
-      retry: true,
     });
   });
 
@@ -510,24 +510,21 @@ describe("取得を始めた利用者への帰属", () => {
   });
 });
 
-describe("写しの通知(watch)", () => {
-  it("写しを書いた種類の購読者だけに知らせ、解除した後は知らせない", async () => {
+describe("的の写しの通知(watch)", () => {
+  it("的の写しを書くと知らせ、解除した後とプリセットの写しを書いたときは知らせない", async () => {
     // Given
     const { reference } = setup();
     const faces = vi.fn();
-    const presets = vi.fn();
     const stopFaces = reference.targetFaces.watch(faces);
-    reference.presets.watch(presets);
 
     // When
     await reference.targetFaces.fetch();
+    await reference.presets.fetch();
     stopFaces();
     await reference.targetFaces.fetch();
-    await reference.presets.fetch();
 
     // Then
     expect(faces).toHaveBeenCalledTimes(1);
-    expect(presets).toHaveBeenCalledTimes(1);
   });
 
   it("取得に失敗したときは知らせない", async () => {

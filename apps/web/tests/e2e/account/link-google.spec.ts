@@ -11,7 +11,7 @@ import {
   openHomeThenSettings,
   settingsPanel,
 } from "../helpers/settings";
-import { AUTH_COOKIE } from "../helpers/stored-session";
+import { readStoredSession } from "../helpers/stored-session";
 
 const authText = translatorFor("auth");
 
@@ -75,9 +75,7 @@ test("設定の「追加」は、Googleの画面へ移り、取り消して戻�
     settingsPanel(page).getByText(authText("failure.google_auth_failed")),
   ).toHaveCount(0);
   expect(new URL(page.url()).search).toBe("");
-  expect(
-    (await page.context().cookies()).some(({ name }) => name === AUTH_COOKIE),
-  ).toBe(true);
+  expect(await readStoredSession(page.context())).not.toBeNull();
 });
 
 test("Googleを結び付けたアカウントは、確認して「解除」すると行が「追加」に変わり、メールのコードで再びサインインできる", async ({

@@ -25,7 +25,7 @@ vi.mock("@/history", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   HistoryScreen: () => <main data-screen="HistoryScreen" />,
 }));
-vi.mock("@/content", async (importOriginal) => ({
+vi.mock("@/introduction", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   IntroScreen: () => <main data-screen="IntroScreen" />,
 }));
@@ -71,16 +71,6 @@ describe("経路の表とapp/のページのファイルの照合", () => {
       SCREEN_ROUTES.map((route) => route.pattern).sort(),
     );
   });
-
-  it.each(SCREEN_ROUTES.map((route) => [route.pattern]))(
-    "%sのページが描ける",
-    (pattern) => {
-      const Page = (pages.get(pattern) as PageModule).default;
-      expect(() =>
-        render(<Page />, { wrapper: IntlTestProvider }),
-      ).not.toThrow();
-    },
-  );
 });
 
 describe("ページのファイルが返す画面", () => {

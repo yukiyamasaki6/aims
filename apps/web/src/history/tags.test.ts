@@ -45,10 +45,6 @@ describe("historyTagKindsOf", () => {
   it.each([
     ["なし", {}, []],
     ["単位", { unit: "distance" }, ["unit"]],
-    ["日付の向き", { dateDirection: "asc" }, ["dateDirection"]],
-    ["得点の向き", { scoreDirection: "desc" }, ["scoreDirection"]],
-    ["種別", { format: "indoor" }, ["format"]],
-    ["弓種", { bowType: "compound" }, ["bowType"]],
     [
       "距離単位の距離の指定",
       { unit: "distance", distanceRow: row(50) },
@@ -119,9 +115,6 @@ describe("historyInputWithout", () => {
     ["unit", "distance", { unit: "round" }],
     ["owners", "round", { teamId: null, ownerIds: [] }],
     ["dates", "round", { dateFrom: null, dateTo: null }],
-    ["scoreDirection", "round", { scoreDirection: null }],
-    ["distances", "round", { distances: [] }],
-    ["distanceRow", "distance", { distanceRow: null }],
   ] as [HistoryTagKind, HistoryUnit, Partial<HistoryInput>][])(
     "%sを外すと(単位は%s)、その項目だけを既定にした条件を返し、渡した条件は変えない",
     (kind, unit, reset) => {

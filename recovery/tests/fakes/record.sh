@@ -15,9 +15,9 @@ vt_record() {
     done <"$VT_MARKERS"
   done < <(compgen -e)
   jq -cn --arg name "$name" --arg env "$(compgen -e)" --arg holders "$holders" --arg stdin "${VT_STDIN_SHA-}" \
-    --arg options "${PGOPTIONS-}" --arg password "${VT_PASSWORD_SHA-}" \
+    --arg password "${VT_PASSWORD_SHA-}" \
     '{name: $name, args: $ARGS.positional, env: ($env | split("\n")), secret_env: ($holders | split("\n") | map(select(. != ""))),
-      stdin: $stdin, pgoptions: $options, pgpassword_sha: $password}' --args -- "$@" >>"$VT_LOG"
+      stdin: $stdin, pgpassword_sha: $password}' --args -- "$@" >>"$VT_LOG"
 }
 
 # vt_read_stdin: 標準入力を読み切り、SHA-256を VT_STDIN_SHA に入れる(内容は残さない)。

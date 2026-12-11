@@ -9,15 +9,16 @@ export const FETCH_TIMEOUT_MS = 10_000;
 // 時間切れを表す値。
 export const TIMED_OUT: unique symbol = Symbol("timed-out");
 
-// FETCH_TIMEOUT_MSの間に`promise`が終わらなければTIMED_OUTを返す。終われば時計を取り消す。拒否はそのまま伝える。
+// `limitMs`の間に`promise`が終わらなければTIMED_OUTを返す。終われば時計を取り消す。拒否はそのまま伝える。
 // 打ち切った後も処理は続き、その結果は捨てる。
 export function withTimeLimit<T>(
   clock: Clock,
+  limitMs: number,
   promise: Promise<T>,
 ): Promise<T | typeof TIMED_OUT> {
   let cancel: (() => void) | undefined;
   const expired = new Promise<typeof TIMED_OUT>((resolve) => {
-    cancel = clock.after(FETCH_TIMEOUT_MS, () => resolve(TIMED_OUT));
+    cancel = clock.after(limitMs, () => resolve(TIMED_OUT));
   });
   return Promise.race([promise, expired]).finally(() => cancel?.());
 }

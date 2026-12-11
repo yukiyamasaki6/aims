@@ -4,11 +4,11 @@
 # 終了コード: 全て合格なら0、それ以外は1。呼ぶのは復旧用のシェル(shell.sh)と検証だけで、引数と環境変数は確かめない。
 #
 # 使い方:
-#   TARGET_URL=... SUPABASE_URL=... SUPABASE_ANON_KEY=... check-recovery.sh stopped [--auth]
+#   TARGET_URL=... SUPABASE_URL=... SUPABASE_ANON_KEY=... check-recovery.sh stopped
 #   SUPABASE_URL=... SUPABASE_ANON_KEY=... check-recovery.sh resumed
 #   TARGET_URL=... SUPABASE_URL=... SUPABASE_ANON_KEY=... check-recovery.sh pre-resume --old|--new <deletions.txt> --endpoint <WorkerのURL>
 # HTTPの要求、DBへの接続、SQLの文は、それぞれ15秒で打ち切る。
-# 環境変数 CHECK_AUTH_KEY_VERIFIED=1 は、呼び出し側が「同じ公開キーで認証の入口の稼働を確かめた」ことを渡す(stopped --auth の合格の前提)。
+# 環境変数 CHECK_AUTH_KEY_VERIFIED=1 は、呼び出し側が「同じ公開キーで認証の入口の稼働を確かめた」ことを渡す(stopped の認証の入口の合格の前提)。
 # 秘密の鍵(service_roleなど)は使わない。接続文字列、キー、Vaultの値、利用者のIDは出さない。
 # HTTPの要求で、公開キーはapikeyだけで送る。利用者のJWTは不要。
 set -uo pipefail
@@ -136,11 +136,11 @@ classify_data_resumed() {
   fi
 }
 
-check_data_api_stopped() { # check_data_api_stopped <項目の接頭辞>
+check_data_api() { # check_data_api <判定の関数> <項目の接頭辞>: 表の読み取りとRPCを判定する。
   probe GET '/rest/v1/rounds?select=id&limit=1'
-  classify_data_stopped "$1 表(rounds)の読み取り"
+  "$1" "$2 表(rounds)の読み取り"
   probe POST '/rest/v1/rpc/owned_round_ids'
-  classify_data_stopped "$1 RPC(owned_round_ids)"
+  "$1" "$2 RPC(owned_round_ids)"
 }
 
 auth_item="認証の入口(/auth/v1/settings)"
@@ -230,14 +230,11 @@ check_deletions() { # check_deletions <項目名> <ファイル(1行に1つの�
 
 case $1 in
   stopped)
-    check_data_api_stopped "Data API"
-    if [[ ${2-} == --auth ]]; then check_auth_stopped; fi
+    check_data_api classify_data_stopped "Data API"
+    check_auth_stopped
     ;;
   resumed)
-    probe GET '/rest/v1/rounds?select=id&limit=1'
-    classify_data_resumed "Data API 表(rounds)の読み取り"
-    probe POST '/rest/v1/rpc/owned_round_ids'
-    classify_data_resumed "Data API RPC(owned_round_ids)"
+    check_data_api classify_data_resumed "Data API"
     check_auth_resumed
     check_exposed_schemas
     ;;
@@ -281,7 +278,7 @@ case $1 in
     fi
     # Data APIの状態。
     if [[ $mode == --old ]]; then
-      check_data_api_stopped "Data APIの状態(止まったまま)"
+      check_data_api classify_data_stopped "Data APIの状態(止まったまま)"
     else
       probe GET '/rest/v1/rounds?select=id&limit=1'
       classify_data_resumed "Data APIの状態(有効で、匿名の読み取りが拒否される)"

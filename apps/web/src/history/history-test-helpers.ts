@@ -28,7 +28,7 @@ type RpcArgs = Record<string, unknown>;
 type Rpc = (name: string, args: RpcArgs) => Promise<DbResponse>;
 
 // 出力の1項目。名前は`名前-<ラウンドID>`で、70mの1距離に10点の矢が1本ある。
-export function exportItemOf(roundId: string): RoundExportItem {
+function exportItemOf(roundId: string): RoundExportItem {
   return exportItem({
     name: `名前-${roundId}`,
     distances: [

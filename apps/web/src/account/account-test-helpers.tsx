@@ -11,6 +11,7 @@ import {
 } from "@/session";
 import {
   createFakeAuthenticator,
+  FAKE_CURRENT_EMAIL,
   FAKE_USER_ID,
 } from "@/session/fake-authenticator-test-helpers";
 import { createFakePageNavigation } from "@/shell/fake-page-navigation-test-helpers";
@@ -28,8 +29,8 @@ import {
 export const SITE_KEY = "site-key";
 
 // 概要を端末に保つ記録の偽物。実物と同じく、書き込みと消去は購読者へ知らせる。読み出しは、記録の利用者の照合を含まない。
-function createFakeAccountSummaryStore(initial: AccountSummary | null = null) {
-  let current = initial;
+function createFakeAccountSummaryStore(initial: AccountSummary) {
+  let current: AccountSummary | null = initial;
   const listeners = new Set<() => void>();
   const notify = () => {
     for (const listener of [...listeners]) listener();
@@ -64,16 +65,16 @@ export function dbError(
 }
 
 // 既定は、オンライン、認証サービスの操作は成功(利用者"user-1")、データベースの関数は成功、消去は成功。
-// stored: 端末の概要の記録。reading: 認証サービスから読み直す概要。here: 今の場所。
+// stored: 端末の概要の記録(既定は、サインインの通知が書いた利用者"user-1"の概要)。reading: 認証サービスから読み直す概要。here: 今の場所。
 // セッションは実物で、認証サービスの偽物の上で動く(サインアウトと退会の完了は、遷移まで本物の手順を通る)。
 export function createAccountHarness({
   offline = false,
-  stored = null,
+  stored = { userId: FAKE_USER_ID, email: FAKE_CURRENT_EMAIL, google: null },
   reading = null,
   here = "/rounds#settings/account",
 }: {
   offline?: boolean;
-  stored?: AccountSummary | null;
+  stored?: AccountSummary;
   reading?: AccountSummary | null;
   here?: string;
 } = {}) {
@@ -91,7 +92,7 @@ export function createAccountHarness({
     connectivity,
   });
   const rpc = vi.fn(async (_name: string, _args: object) => DB_OK);
-  const eraseUser = vi.fn(async (_userId: string): Promise<unknown> => []);
+  const eraseUser = vi.fn(async (_userId: string): Promise<void> => {});
   const account: Account = createAccount({
     authenticator: fake.authenticator,
     summaries,
@@ -111,7 +112,6 @@ export function createAccountHarness({
     clock,
     connectivity,
     page,
-    session,
     rpc,
     eraseUser,
   };

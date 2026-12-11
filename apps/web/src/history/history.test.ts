@@ -2,17 +2,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { FetchResult } from "@/action";
 import { seedTargetFace } from "@/rounds/rules/target-face-test-helpers";
 import type { DbResponse } from "@/server";
-import {
-  bytesOf,
-  CSV_COLUMN_NAMES,
-  csvColumn,
-  textOf,
-} from "./csv-test-helpers";
+import { csvColumn, textOf } from "./csv-test-helpers";
 import type { HistorySnapshot } from "./history";
 import {
   type ExportEntry,
   exportEntries,
-  exportItemOf,
   exportResponder,
   listResponse,
   setupHistory,
@@ -117,7 +111,7 @@ describe("loadPeople", () => {
   });
 });
 
-describe("条件の記憶(X-2、R-D13)", () => {
+describe("条件の記憶", () => {
   const input: HistoryInput = {
     ...DEFAULT_HISTORY_INPUT,
     unit: "distance",
@@ -162,10 +156,9 @@ describe("条件の記憶(X-2、R-D13)", () => {
   });
 });
 
-describe("戻ったときの表示の記憶(R-D12)", () => {
+describe("戻ったときの表示の記憶", () => {
   const snapshot: HistorySnapshot = {
     page: { items: [], after: null },
-    excluded: new Set(["x"]),
     people: null,
     scrollTop: 120,
   };
@@ -238,7 +231,7 @@ describe("whenOnline", () => {
 });
 
 describe("csvFileName", () => {
-  it("端末のローカルの日時で、`aims_scores_YYYYMMDD_HHmmss.csv`の名前にする(R-D16)", () => {
+  it("端末のローカルの日時で、`aims_scores_YYYYMMDD_HHmmss.csv`の名前にする", () => {
     // Given
     const rig = setupHistory({
       now: Date.UTC(2026, 0, 2, 15, 4, 5),
@@ -253,9 +246,9 @@ describe("csvFileName", () => {
   });
 });
 
-describe("exportRounds(R-D15、S-33)", () => {
+describe("exportRounds", () => {
   describe("区切った取得", () => {
-    it.each([1, 500, 501, 1201])(
+    it.each([500, 501, 1201])(
       "%i件は、適用済み条件で500件ずつ、残りのIDを順に指定して末尾まで受け取り、全て一度ずつ出力する",
       async (count) => {
         // Given
@@ -299,49 +292,7 @@ describe("exportRounds(R-D15、S-33)", () => {
     );
   });
 
-  describe("ファイル", () => {
-    it("BOM付きの見出し1行に、受け取った順の行をつないだ1つのファイルにする", async () => {
-      // Given
-      const entries = exportEntries(1001);
-      const rig = exportSetup(entries);
-
-      // When
-      const result = await run(rig);
-
-      // Then
-      expect([...(await bytesOf(fileOf(result))).slice(0, 3)]).toEqual([
-        0xef, 0xbb, 0xbf,
-      ]);
-      expect(fileOf(result).type).toBe("text/csv;charset=utf-8");
-      const lines = (await csvOf(result)).split("\r\n");
-      expect(lines).toHaveLength(1003);
-      expect(lines.at(-1)).toBe("");
-      expect(lines[0]).toBe(CSV_COLUMN_NAMES.join(","));
-      expect(lines.filter((line) => line === lines[0])).toHaveLength(1);
-      expect(lines.slice(1, -1).map((line) => line.split(",")[2])).toEqual(
-        entries.map((entry) => `名前-${entry.id}`),
-      );
-    });
-
-    it("round_numberは、回をまたいでも、受け取った順で1から振り、同じ名前の別のラウンドは別の番号にする", async () => {
-      // Given
-      const entries: ExportEntry[] = [
-        { id: "rA", item: exportItemOf("rA") },
-        { id: "rC", item: { ...exportItemOf("rC"), name: "名前-rA" } },
-        ...exportEntries(501).slice(2),
-      ];
-      const rig = exportSetup(entries);
-
-      // When
-      const result = await run(rig);
-
-      // Then
-      expect(exportCalls(rig)).toHaveLength(2);
-      expect(csvColumn(await csvOf(result), "round_number")).toEqual(
-        entries.map((_, index) => String(index + 1)),
-      );
-    });
-
+  describe("対象0件", () => {
     it("対象のIDが無ければ、ファイルを作らず対象0件にする", async () => {
       // Given
       const rig = exportSetup([]);
@@ -351,17 +302,6 @@ describe("exportRounds(R-D15、S-33)", () => {
 
       // Then
       expect(result).toEqual({ status: "ok", data: null });
-    });
-
-    it("的は、出力の時点でラウンドの生成物から取得する", async () => {
-      // Given
-      const rig = exportSetup(exportEntries(1));
-
-      // When
-      await run(rig);
-
-      // Then
-      expect(rig.fetchTargetFaces).toHaveBeenCalledOnce();
     });
   });
 

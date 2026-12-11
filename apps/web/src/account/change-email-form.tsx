@@ -3,9 +3,10 @@
 import { Check } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type FormEvent, type RefObject, useId, useState } from "react";
-import { BACK_CONTROL_CLASS, BackIcon, ScreenFrame } from "@/shell";
+import { ScreenFrame } from "@/shell";
 import { BusyButton, FieldError, Input } from "@/ui";
 import { AUTH_CODE_LENGTH } from "./auth-code";
+import { BackButton } from "./back-button";
 import type { ChangeEmail, ChangeEmailView } from "./change-email";
 import {
   type ChangeEmailFlow,
@@ -14,18 +15,18 @@ import {
   initialChangeEmailFlow,
 } from "./change-email-flow";
 import { ResendSection } from "./otp-code-step";
-import { SettingsBackButton } from "./settings-back-button";
 import { Turnstile, type TurnstileReset } from "./turnstile";
 import { useAuthTexts } from "./use-auth-texts";
 import { useCheckWait } from "./use-check-wait";
-import { useResendCooldownTick } from "./use-code-entry";
+import { useResendCooldownTick } from "./use-resend-cooldown-tick";
 import { useScreenView } from "./use-screen-view";
 
 // エラー文の要素のidの接頭辞(`${ID_PREFIX}-email-error`)。
 const ID_PREFIX = "change-email";
 
 // メールアドレス変更の画面。入力とコード確認の2段階で、完了では見出しと分類「アカウント」へ戻る操作と完了の文言だけを描き、画面に留まる。
-// currentEmail: 現在のメールアドレス(入力の段階に示す。読めないときは空で、示さない)。
+// 戻り方は見出しの「戻る」だけで、コード確認から入力の段階へは戻らない(送り先を直すときは、分類「アカウント」から開き直す)。
+// currentEmail: 現在のメールアドレス(入力の段階に示す)。
 // onBack: 設定パネルの分類「アカウント」へ戻る。
 export function ChangeEmailForm({
   changeEmail,
@@ -50,7 +51,6 @@ export function ChangeEmailForm({
     changeEmail.tickCooldown,
     dispatch,
   );
-  const [email, setEmail] = useState("");
   // チェックを要するのは再送だけで、再開に入力は要らない。
   const { run, checkProps } = useCheckWait<null>({
     flow,
@@ -61,7 +61,7 @@ export function ChangeEmailForm({
   return (
     <ScreenFrame
       title={t("changeEmailTitle")}
-      leading={<SettingsBackButton onBack={onBack} />}
+      leading={<BackButton onBack={onBack} />}
     >
       <div className="h-full overflow-y-auto">
         <main className="mx-auto flex min-h-full max-w-sm flex-col items-center justify-center gap-4 p-8">
@@ -71,8 +71,6 @@ export function ChangeEmailForm({
               currentEmail={currentEmail}
               flow={flow}
               view={view}
-              email={email}
-              onEmailChange={setEmail}
             />
           ) : (
             <CodeStep
@@ -123,18 +121,8 @@ function CodeStep({
   checkProps: ReturnType<typeof useCheckWait>["checkProps"];
 }) {
   const t = useTranslations("auth");
-  const busy = flow.pending !== null;
   return (
     <>
-      <button
-        type="button"
-        onClick={() => view.dispatch({ type: "backed" })}
-        disabled={busy}
-        className={`${BACK_CONTROL_CLASS} self-start`}
-      >
-        <BackIcon />
-        <span className="sr-only">{t("back")}</span>
-      </button>
       <p className="text-center text-muted-foreground text-sm">
         {t("changeEmailCodeDescription")}
       </p>
@@ -164,7 +152,7 @@ function CodeStep({
 }
 
 // 2つのコード欄と確認ボタン1つのフォーム。
-// 値は制御せず、送信時に読む。欄は、要求と再送の受け付けごと(世代が進むごと)に作り直し、空にする。失敗では作り直さず、入力が保たれる。
+// 値は制御せず、送信時に読む。欄は、再送の受け付けごと(世代が進むごと)に作り直し、空にする。失敗では作り直さず、入力が保たれる。
 // 確認できた欄は、入力を保ったまま編集できなくし、「確認済み」を添える(送信時に読まれない)。
 function CodeForm({
   changeEmail,
@@ -270,23 +258,21 @@ function CodeField({
   );
 }
 
+// 入力の段階。
 function EmailStep({
   changeEmail,
   currentEmail,
   flow,
   view,
-  email,
-  onEmailChange,
 }: {
   changeEmail: ChangeEmail;
   currentEmail: string;
   flow: ChangeEmailFlow;
   view: ChangeEmailView;
-  email: string;
-  onEmailChange: (value: string) => void;
 }) {
   const t = useTranslations("auth");
   const texts = useAuthTexts();
+  const [email, setEmail] = useState("");
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     void changeEmail.request({ email }, view);
@@ -294,11 +280,9 @@ function EmailStep({
 
   return (
     <>
-      {currentEmail !== "" && (
-        <p className="text-center text-muted-foreground text-sm">
-          {t("changeEmailCurrent", { email: currentEmail })}
-        </p>
-      )}
+      <p className="text-center text-muted-foreground text-sm">
+        {t("changeEmailCurrent", { email: currentEmail })}
+      </p>
       <form onSubmit={submit} noValidate className="flex w-full flex-col gap-3">
         <FieldError
           errorId={`${ID_PREFIX}-email-error`}
@@ -311,7 +295,7 @@ function EmailStep({
               autoComplete="email"
               placeholder={t("changeEmailNewPlaceholder")}
               value={email}
-              onChange={(e) => onEmailChange(e.target.value)}
+              onChange={(e) => setEmail(e.target.value)}
               {...aria}
             />
           )}

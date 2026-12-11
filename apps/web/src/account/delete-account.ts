@@ -24,7 +24,7 @@ type Dependencies = {
   authenticator: DeleteAccountAuthenticator;
   account: AccountDeletion;
   // 端末にある、指定した利用者の記録の消去。全ての記録を試み、拒否しない(持ち主は端末の保存で、入口が渡す)。
-  eraseUser: (userId: string) => Promise<unknown>;
+  eraseUser: (userId: string) => Promise<void>;
   session: Pick<Session, "endDeleted">;
   clock: Clock;
   connectivity: Pick<Connectivity, "isOffline">;

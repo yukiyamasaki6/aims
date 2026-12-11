@@ -1,6 +1,6 @@
 name: Backup Production Database
 description: >-
-  本番のDBを取得し、ageの公開鍵で暗号化してR2のbackups/へ置き、置いたものと保持期間を確かめる(recovery/mechanism.md)。
+  本番のDBを取得し、ageの公開鍵で暗号化してR2のバケットaims-backupのbackups/へ置き、置いたものと保持期間を確かめる(recovery/mechanism.md)。
   呼び出す前に、リポジトリのcheckout、Supabase CLIの準備、本番へのlinkを済ませておく。
 
 inputs:
@@ -9,9 +9,6 @@ inputs:
     required: true
   r2-endpoint:
     description: R2のS3互換のエンドポイント(https://<アカウントID>.r2.cloudflarestorage.com)
-    required: true
-  r2-bucket:
-    description: R2のバケット名
     required: true
   r2-access-key-id:
     description: このバケットだけのObject Read & WriteのトークンのアクセスキーID
@@ -31,7 +28,6 @@ runs:
       run: |
         sudo apt-get update -qq
         sudo apt-get install -y -qq age >/dev/null
-        age --version
         aws --version
 
     - name: Dump, encrypt and store
@@ -40,7 +36,7 @@ runs:
         BACKUP_KIND: ${{ inputs.kind }}
         BACKUP_COMMIT: ${{ github.sha }}
         R2_ENDPOINT: ${{ inputs.r2-endpoint }}
-        R2_BUCKET: ${{ inputs.r2-bucket }}
+        R2_BUCKET: aims-backup
         AGE_RECIPIENT: ${{ inputs.age-recipient }}
         AWS_ACCESS_KEY_ID: ${{ inputs.r2-access-key-id }}
         AWS_SECRET_ACCESS_KEY: ${{ inputs.r2-secret-access-key }}
@@ -77,7 +73,7 @@ runs:
       shell: bash
       env:
         R2_ENDPOINT: ${{ inputs.r2-endpoint }}
-        R2_BUCKET: ${{ inputs.r2-bucket }}
+        R2_BUCKET: aims-backup
         AWS_ACCESS_KEY_ID: ${{ inputs.r2-access-key-id }}
         AWS_SECRET_ACCESS_KEY: ${{ inputs.r2-secret-access-key }}
         AWS_DEFAULT_REGION: auto

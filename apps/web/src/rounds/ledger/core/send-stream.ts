@@ -3,15 +3,15 @@ import { nextBatch } from "./send-batch";
 import { decideSyncResult, type SyncFailure } from "./send-failure";
 
 // 1つのラウンドの送信の状態の移り変わり。要求は同時に1本までにし、応答か待機が終わるまで後続を送らない(変更の順を保つ)。
-// 別のラウンドは待たない。時刻は所有者が時計から渡す。
+// 別のラウンドは待たない。待機の時間は所有者が時計で数え、待機が終わったかは、待っている要求が同じかで判定する。
 
 // 応答待ちか、送り直しの待機中の要求。
 export type Flight = {
   readonly entries: readonly OutboxItem[];
   // 次に行う試行の番号(初回は0)。
   readonly attempt: number;
-  // 送り直しの待機中なら、送り直してよい時刻。応答待ちならnull。
-  readonly notBefore: number | null;
+  // 送り直しの待機中か。偽なら応答待ち。
+  readonly waiting: boolean;
 };
 
 export type SendStream = {
@@ -31,22 +31,27 @@ function without(
   return next;
 }
 
-// 次に始める要求。応答待ちか、待機時刻の前なら、始めない(null)。
-// 待機の後は同じ要求を送り直し、要求が無ければ、未確定の変更の列から次の組を作る。
+// 次に始める要求。応答待ちか送り直しの待機中なら、始めない(null)。要求が無ければ、未確定の変更の列から次の組を作る。
 export function launchNext(
   stream: SendStream,
   outbox: readonly OutboxItem[],
-  now: number,
 ): { stream: SendStream; flight: Flight } | null {
   const { flight, solo } = stream;
-  if (flight) {
-    if (flight.notBefore === null || flight.notBefore > now) return null;
-    const sent = { ...flight, notBefore: null };
-    return { stream: { solo, flight: sent }, flight: sent };
-  }
+  if (flight) return null;
   const entries = nextBatch(outbox, solo);
   if (entries.length === 0) return null;
-  const sent = { entries, attempt: 0, notBefore: null };
+  const sent = { entries, attempt: 0, waiting: false };
+  return { stream: { solo, flight: sent }, flight: sent };
+}
+
+// 送り直しの待機を終え、同じ要求を送り直す(試行の番号は進めない)。待機中でなければnull。
+// 所有者は、待機の時間が過ぎたとき(待ち始めた要求が今も待っているときだけ)と、通信の復帰で呼ぶ。
+export function resendWaiting(
+  stream: SendStream,
+): { stream: SendStream; flight: Flight } | null {
+  const { flight, solo } = stream;
+  if (!flight?.waiting) return null;
+  const sent = { ...flight, waiting: false };
   return { stream: { solo, flight: sent }, flight: sent };
 }
 
@@ -64,7 +69,6 @@ export function settleFailed(
   stream: SendStream,
   flight: Flight,
   failure: SyncFailure,
-  now: number,
 ): {
   stream: SendStream;
   next:
@@ -83,7 +87,7 @@ export function settleFailed(
       const waiting = {
         ...flight,
         attempt: flight.attempt + 1,
-        notBefore: now + decision.delayMs,
+        waiting: true,
       };
       return { stream: { solo, flight: waiting }, next: decision };
     }
@@ -101,11 +105,4 @@ export function settleFailed(
         },
       };
   }
-}
-
-// 通信の復帰。送り直しの待機中の要求を、待たずに送れるようにする(試行の番号は進めない)。
-export function resumeWaiting(stream: SendStream, now: number): SendStream {
-  const { flight } = stream;
-  if (!flight || flight.notBefore === null) return stream;
-  return { ...stream, flight: { ...flight, notBefore: now } };
 }

@@ -142,6 +142,22 @@ describe("サインインの画面", () => {
       expect(h.authenticator.sendCode).not.toHaveBeenCalled();
     });
 
+    it("戻り先の遷移元は、描いた時点でなく、押した時点のURLから読む", async () => {
+      // Given
+      const h = setup();
+      h.render();
+      const user = userEvent.setup();
+      window.history.replaceState(null, "", "/signin?returnTo=%2Frounds%2Fnew");
+
+      // When
+      await user.click(googleButton());
+
+      // Then
+      expect(h.authenticator.startGoogleSignIn).toHaveBeenCalledExactlyOnceWith(
+        { returnPath: signInHref("/rounds/new") },
+      );
+    });
+
     it("Googleが実行中でも、メールを入力してコードを送付できる", async () => {
       // Given
       const h = setup();
@@ -271,6 +287,22 @@ describe("サインインの画面のメールのコード", () => {
       shouldCreateUser: true,
     });
   });
+  it("送付の処理中は、メール欄を編集できない", async () => {
+    // Given
+    const h = setup();
+    h.authenticator.sendCode.mockReturnValue(new Promise(() => {}));
+    h.render();
+    const user = userEvent.setup();
+    await sendEmail(user);
+
+    // When
+    const field = screen.getByPlaceholderText(authText("emailPlaceholder"));
+    await user.type(field, "x");
+
+    // Then
+    expect(field).toHaveValue("archer@example.test");
+  });
+
   it("コード欄のEnterから確認して遷移元へ戻る", async () => {
     // Given
     const h = setup();

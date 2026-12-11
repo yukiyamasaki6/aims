@@ -198,44 +198,6 @@ describe("削除の段階", () => {
       });
     },
   );
-  it("コード入力から戻ると、意思確認へ戻り、チェックのトークンとエラーを消し、対象とメールと再送待機を保つ", () => {
-    // Given
-    const verifying = beginDeleteCodeVerify(entering, {
-      code: "123456",
-      offline: false,
-    }).state;
-    const failed = deleteAccountReducer(
-      deleteAccountReducer(verifying, {
-        type: "failed",
-        failure: { kind: "code_expired" },
-      }),
-      { type: "captchaChecked", token: "resend-check" },
-    );
-    // When
-    const next = deleteAccountReducer(failed, { type: "emailStepReturned" });
-    // Then
-    expect(next).toMatchObject({
-      step: "email",
-      captchaToken: null,
-      error: null,
-      fieldErrors: {},
-      userId: "user-1",
-      email: "archer@example.test",
-      resendCooldown: 60,
-      pending: null,
-    });
-  });
-  it("確認の処理中は戻る操作を受け付けず、コード入力のまま状態を変えない", () => {
-    // Given
-    const verifying = beginDeleteCodeVerify(entering, {
-      code: "123456",
-      offline: false,
-    }).state;
-    // When
-    const next = deleteAccountReducer(verifying, { type: "emailStepReturned" });
-    // Then
-    expect(next).toEqual(verifying);
-  });
   it.each(["soleTeamAdmin", "other"] as const)(
     "確認に成功した後の失敗(%s)では、処理中でも意思確認へ戻り、失敗の種類を持ち、処理中を解き、トークンを破棄し、対象とメールと再送待機を保つ",
     (failure) => {

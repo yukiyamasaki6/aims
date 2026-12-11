@@ -51,7 +51,8 @@ export type ServerTeam = TeamSummary & {
   })[];
 };
 
-function byName(a: { name: string }, b: { name: string }): number {
+// 名前の昇順(日本語の照合順)。
+export function byName(a: { name: string }, b: { name: string }): number {
   return a.name.localeCompare(b.name, "ja");
 }
 

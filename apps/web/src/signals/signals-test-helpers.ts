@@ -65,7 +65,7 @@ export function createManualClock(
 }
 
 export type FakeConnectivity = Connectivity & {
-  // 通信の可否を替える。goOnlineは購読者へ知らせる。
+  // 通信の可否を替える。goOnlineは、実物のonlineイベントと同じく、オフラインから戻ったときだけ購読者へ知らせる。
   goOffline(): void;
   goOnline(): void;
   // 購読している数。
@@ -88,6 +88,7 @@ export function createFakeConnectivity(offline = false): FakeConnectivity {
       isOffline = true;
     },
     goOnline() {
+      if (!isOffline) return;
       isOffline = false;
       for (const listener of [...onlineListeners]) listener();
     },

@@ -22,11 +22,18 @@ describe("メールOTPの判断", () => {
       pending: null,
       captchaToken: null,
       resendCooldown: 60,
+      generation: sending.generation + 1,
     });
   });
-  it("メール入力へ戻っても再送待機を保持する", () => {
+  it("メール入力へ戻ると、コード入力の失敗を消し、再送待機は保持する", () => {
     // Given
-    const sent = { ...checked, step: "code" as const, resendCooldown: 20 };
+    const sent: EmailOtpFlow = {
+      ...checked,
+      step: "code",
+      resendCooldown: 20,
+      error: "unreachable",
+      fieldErrors: { code: "expiredOrInvalid" },
+    };
     // When
     const next = emailOtpReducer(sent, { type: "emailStepReturned" });
     // Then
@@ -34,6 +41,8 @@ describe("メールOTPの判断", () => {
       step: "email",
       resendCooldown: 20,
       captchaToken: null,
+      error: null,
+      fieldErrors: {},
     });
   });
   it("待機秒数は0より小さくならない", () => {

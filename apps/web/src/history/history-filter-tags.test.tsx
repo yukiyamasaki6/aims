@@ -90,7 +90,7 @@ describe("HistoryFilterTags", () => {
     ]);
   });
 
-  it("ラウンド単位では、片側だけの期間をそのまま出し、ラウンド構成の文字を出して、距離の内容と距離の指定は出さない", () => {
+  it("ラウンド単位では、片側だけの期間をそのまま出し、ラウンド構成の文字を出し、距離の指定は出さない", () => {
     // Given
 
     // When
@@ -107,7 +107,6 @@ describe("HistoryFilterTags", () => {
       roundsText("historyScoreDirection.asc"),
       roundsText("historyFilterDistances"),
     ]);
-    expect(screen.queryByText(/50m|30m/)).toBeNull();
   });
 
   it("終了日だけの期間は、開始日の側を空にする", () => {

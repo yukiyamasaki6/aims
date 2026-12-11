@@ -1,7 +1,7 @@
 // 端末の記録の所有者の、時系列のテストの準備。保存は実物(`fake-indexeddb`の上の`createRecordStorage`)を使い、
 // 送信、写しの取得、セッション、合図、的の一覧を偽物にする。偽物の応答は、テストが届ける時点を決める。
 import { vi } from "vitest";
-import type { SessionReading, SignedInReader } from "@/action";
+import type { ContentResult, SessionReading, SignedInReader } from "@/action";
 import {
   createFakeConnectivity,
   createFakeUniqueIds,
@@ -15,7 +15,7 @@ import {
   type RecordStorage,
 } from "./browser-record-storage";
 import type { OutboxItem, RecordSendResult, ServerRound } from "./core";
-import type { RoundFetcher, RoundFetchResult } from "./round-fetcher";
+import type { RoundFetcher } from "./round-fetcher";
 import { createRecordsOwner, type TargetFaceSource } from "./round-records";
 import type { RoundSender, SendOutcome } from "./round-sender";
 
@@ -76,10 +76,13 @@ function createFakeSender() {
   };
 }
 
-// 効いた変更の結果。項目に分ける更新は、変えた全ての項目(サーバーの関数のキー名)が効いたとする。
+// 効いた変更の結果。項目に分ける更新は、変えた全ての項目(サーバーの関数のキー名)が効いたとする。矢の記録は、サーバーと同じく点数と射手の番号を返す。
 function appliedOf(entry: OutboxItem): RecordSendResult {
   const { operation } = entry;
   let appliedFields: string[] | null = null;
+  if (operation.type === "shot.recorded") {
+    appliedFields = ["score", "shooter_number"];
+  }
   if (operation.type === "round.updated") {
     const { name, roundDate, format, bowType, status } = operation.changes;
     appliedFields = Object.entries({
@@ -128,9 +131,9 @@ export function failureOf(code?: string): SendOutcome {
 function createFakeFetcher() {
   const single = createRequestQueue<
     string,
-    RoundFetchResult<ServerRound | null>
+    ContentResult<ServerRound | null>
   >();
-  const bulk = createRequestQueue<string[], RoundFetchResult<ServerRound[]>>();
+  const bulk = createRequestQueue<string[], ContentResult<ServerRound[]>>();
   const fetcher: RoundFetcher = {
     round: (roundId) => single.handle(roundId),
     rounds: (roundIds) => bulk.handle([...roundIds]),
@@ -139,7 +142,7 @@ function createFakeFetcher() {
 }
 
 // 取得の成功。`userId`は取得に使ったセッションの利用者。
-export function fetched<T>(data: T, userId = USER): RoundFetchResult<T> {
+export function fetched<T>(data: T, userId = USER): ContentResult<T> {
   return { status: "ok", data, userId };
 }
 

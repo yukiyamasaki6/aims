@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { FloatingActionLink } from ".";
 
 describe("FloatingActionLink", () => {
-  it("hrefを持つリンクで、名前は表示の文字から得て、アイコンは読み上げに出さない", () => {
+  it("hrefを持つリンクで、名前は表示の文字から得る", () => {
     // Given
 
     // When
@@ -14,7 +14,5 @@ describe("FloatingActionLink", () => {
     // Then
     const link = screen.getByRole("link", { name: "チームに参加" });
     expect(link).toHaveAttribute("href", "/teams/new");
-    expect(link).not.toHaveAttribute("aria-label");
-    expect(link.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
   });
 });

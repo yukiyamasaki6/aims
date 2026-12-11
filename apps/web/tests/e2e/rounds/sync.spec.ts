@@ -499,7 +499,6 @@ test("別の利用者の未送信の点数が残る端末でサインインし�
   await createConfirmedUser(userB);
   const roundA = await createNamedRound(userA.email, uniqueName("利用者A"));
   const roundB = await createNamedRound(userB.email, uniqueName("利用者B"));
-  await context.clearCookies();
   await mockTurnstile(page);
   // 利用者Aの点数の送信は、利用者Bの間も失敗させ続け、試行の回数を数える。
   let attemptsOfA = 0;

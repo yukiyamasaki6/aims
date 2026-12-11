@@ -40,6 +40,7 @@ function setup() {
     admin: { signOut: vi.fn() },
     getSession: vi.fn(),
     getUser: vi.fn(),
+    refreshSession: vi.fn(),
     onAuthStateChange: vi.fn((listener: Listener) => {
       listeners.push(listener);
       // 解除すると、実際にこのリスナーへ以降の出来事が届かなくなる。
@@ -50,13 +51,11 @@ function setup() {
       return { data: { subscription: { unsubscribe: stop } } };
     }),
   };
-  const getClient = vi.fn(
-    () => ({ auth }) as unknown as Pick<SupabaseClient, "auth">,
-  );
   return {
-    service: createAuthenticator(getClient),
+    service: createAuthenticator(
+      () => ({ auth }) as unknown as Pick<SupabaseClient, "auth">,
+    ),
     auth,
-    getClient,
     unsubscribe,
     emit(
       event: string,
@@ -541,22 +540,29 @@ describe("サインインの状態の確認(readSession)", () => {
 });
 
 describe("認証状態の購読(subscribe)", () => {
-  it.each([
-    ["SIGNED_IN", { user: { id: "user-1" } }, "user-1"],
-    ["INITIAL_SESSION", { user: { id: "user-1" } }, "user-1"],
-  ] as const)(
-    "%s(利用者あり)を、signed-inに写して知らせる",
-    (event, session, userId) => {
+  it.each(["SIGNED_IN", "INITIAL_SESSION"] as const)(
+    "%s(利用者あり)を、利用者の概要を持つsigned-inに写して知らせる",
+    (event) => {
       // Given
       const { service, emit } = setup();
       const received: SignInChange[] = [];
       service.subscribe((change) => received.push(change));
 
       // When
-      emit(event, session);
+      emit(event, { user: userOf([emailIdentity]) });
 
       // Then
-      expect(received).toEqual([{ kind: "signed-in", userId, summary: null }]);
+      expect(received).toEqual([
+        {
+          kind: "signed-in",
+          userId: "user-1",
+          summary: {
+            userId: "user-1",
+            email: "archer@example.test",
+            google: null,
+          },
+        },
+      ]);
     },
   );
 
@@ -1338,12 +1344,12 @@ describe("アカウントの読み直し(readAccount)", () => {
       { id: "google-1", email: "archer@gmail.test" },
     ],
   ])(
-    "getUserの%sの利用者から、概要を作る",
+    "セッションの更新の応答の%sの利用者から、概要を作る",
     async (_name, identities, google) => {
       // Given
       const { service, auth } = setup();
-      auth.getUser.mockResolvedValue({
-        data: { user: userOf(identities) },
+      auth.refreshSession.mockResolvedValue({
+        data: { user: userOf(identities), session: {} },
         error: null,
       });
 
@@ -1365,21 +1371,9 @@ describe("アカウントの読み直し(readAccount)", () => {
   ])("%sは、読めないとしてnullを返す", async (_name, error) => {
     // Given
     const { service, auth } = setup();
-    auth.getUser.mockResolvedValue({ data: { user: null }, error });
-
-    // When
-    const result = await service.readAccount();
-
-    // Then
-    expect(result).toBeNull();
-  });
-
-  it("identitiesを読めない利用者は、nullを返す", async () => {
-    // Given
-    const { service, auth } = setup();
-    auth.getUser.mockResolvedValue({
-      data: { user: userOf(undefined) },
-      error: null,
+    auth.refreshSession.mockResolvedValue({
+      data: { user: null, session: null },
+      error,
     });
 
     // When

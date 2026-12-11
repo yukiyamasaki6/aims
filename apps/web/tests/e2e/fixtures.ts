@@ -16,10 +16,9 @@ import {
   prepareConfirmedUserSession,
   setCaseUserEmail,
 } from "./helpers/auth";
-import { trackInflight } from "./helpers/inflight";
 import { mockTurnstile } from "./helpers/turnstile";
 
-// ブラウザのプロファイル(Cookie・localStorage・IndexedDB・Service Worker)を保ったまま閉じて開き直せる、アプリの再起動の再現。
+// ブラウザのプロファイル(localStorage・IndexedDB・Service Worker)を保ったまま閉じて開き直せる、アプリの再起動の再現。
 export type RestartableProfile = {
   open: () => Promise<{ context: BrowserContext; page: Page }>;
   // 開いているブラウザを閉じる。次の`open`が、同じプロファイルで開き直す。
@@ -63,7 +62,6 @@ export const test = base.extend<{
       if (!baseURL) throw new Error("Missing application URL in e2e fixture.");
       const email = `case-${randomUUID()}@aims.test`;
       setCaseUserEmail(email);
-      await context.clearCookies();
       // 前のケースの端末の保存を、このケースの利用者へ引き継がないために空にする。
       await prepareConfirmedUserSession(
         context,
@@ -78,7 +76,6 @@ export const test = base.extend<{
   page: async ({ page, turnstile }, use) => {
     if (turnstile) await mockTurnstile(page);
     const verify = turnstile ? undefined : watchAuthentication(page.context());
-    trackInflight(page.context());
     try {
       await use(page);
     } finally {
@@ -105,7 +102,6 @@ export const test = base.extend<{
             ...devices["Desktop Chrome"],
             baseURL,
           });
-          trackInflight(current);
           verify = turnstile ? undefined : watchAuthentication(current);
           const page = current.pages()[0] ?? (await current.newPage());
           if (turnstile) await mockTurnstile(page);

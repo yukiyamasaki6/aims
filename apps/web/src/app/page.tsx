@@ -1,1 +1,3 @@
-export { IntroScreen as default } from "./screens";
+"use client";
+
+export { IntroScreen as default } from "@/introduction";

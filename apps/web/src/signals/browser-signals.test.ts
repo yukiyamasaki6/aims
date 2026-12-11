@@ -97,31 +97,19 @@ describe("createBrowserConnectivity", () => {
     expect(result).toBe(expected);
   });
 
-  it("通信が戻ったとき(onlineイベント)に知らせ、返す関数で解除する", () => {
-    // Given
-    const listener = vi.fn();
-    const stop = createBrowserConnectivity().onOnline(listener);
-
-    // When
-    window.dispatchEvent(new Event("online"));
-    stop();
-    window.dispatchEvent(new Event("online"));
-
-    // Then
-    expect(listener).toHaveBeenCalledTimes(1);
-  });
-
-  it("onlineの購読は、offlineイベントでは呼ばれない", () => {
+  it("通信が戻ったとき(onlineイベント)だけ知らせ、offlineイベントでは知らせず、返す関数で解除する", () => {
     // Given
     const listener = vi.fn();
     const stop = createBrowserConnectivity().onOnline(listener);
 
     // When
     window.dispatchEvent(new Event("offline"));
+    window.dispatchEvent(new Event("online"));
     stop();
+    window.dispatchEvent(new Event("online"));
 
     // Then
-    expect(listener).not.toHaveBeenCalled();
+    expect(listener).toHaveBeenCalledTimes(1);
   });
 });
 

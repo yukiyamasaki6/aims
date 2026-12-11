@@ -1,17 +1,15 @@
 -- ラウンドの状態（rounds.status）を、update_roundの差分のキー`status`で変える振る舞いのうち、rpc_matrix.sqlの表に現れないものを確認する。
---   - create_roundで作ったラウンドの初期状態と、CREATEDのイベントのstatus列
 --   - statusの変更のイベントの中身と、他の項目だけの変更が状態を変えないこと
--- RPC × 観点の網羅（権限、効く変更、不正な状態の値、削除済み、冪等性）はrpc_matrix.sqlで固定している。
+-- RPC × 観点の網羅（権限、効く変更、不正な状態の値、削除済み、冪等性）はrpc_matrix.sqlで、作成したラウンドが入力中で始まることは規則の事例(apps/web/src/rounds/ledger/round-contract.db.test.ts)で固定している。
 
 begin;
 
-select plan(5);
+select plan(3);
 
 create temp table st_id (alias text primary key, id uuid not null);
 insert into st_id (alias, id) values
   ('E',  'f0000000-0000-0000-0000-000000000001'),
-  ('R1', 'f0000000-0000-0000-0000-000000000010'),
-  ('RN', 'f0000000-0000-0000-0000-000000000013');
+  ('R1', 'f0000000-0000-0000-0000-000000000010');
 
 grant select on st_id to authenticated;
 
@@ -23,10 +21,6 @@ create function pg_temp.ev(p_n int) returns uuid
 language sql immutable
 as $$ select ('f0000000-0000-0000-0000-0000000e' || lpad(p_n::text, 4, '0'))::uuid $$;
 
-create function pg_temp.status(p_alias text) returns text
-language sql stable
-as $$ select status from public.rounds where id = pg_temp.id(p_alias) $$;
-
 insert into auth.users (id) values (pg_temp.id('E'));
 
 insert into public.rounds (id, name, date, format, bow_type) values
@@ -36,14 +30,6 @@ insert into public.round_owners (round_id, user_id, shooter_number) values
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
-
--- create_roundで作るラウンドは入力中で始まる。
-select public.create_round(
-  pg_temp.ev(1), pg_temp.id('RN'), 'Created', '2026-01-02', 'outdoor', 'recurve',
-  jsonb_build_array(jsonb_build_object('distance_event_id', 'f0000000-0000-0000-0000-0000000e0100', 'id', 'f0000000-0000-0000-0000-0000000000d1', 'position_key', 'a', 'distance', 50, 'total_ends', 6, 'arrows_per_end', 6, 'target_face_id', (select id from public.target_faces order by id limit 1), 'is_marked', true))
-);
-select is(pg_temp.status('RN'), 'in_progress', 'create_round: 作成直後のラウンドは入力中になる');
-select is((select status from public.round_events where event_id = pg_temp.ev(1)), null, 'create_round: CREATEDのイベントはstatusを持たない');
 
 -- ============================================================
 -- statusの変更のイベント

@@ -15,6 +15,8 @@ type DbSchema = {
 };
 
 // 応答。例外: 接続を得られないときと、呼び出しが投げたときは投げる。使う側は通信の失敗と同じに扱う。
+// 読み取り(問い合わせと、集合を返す関数のGET)は、通信の失敗と一時的なサーバーの失敗(503、520)を、ライブラリが自動で再試行する(ライブラリの既定)。
+// 書き込みは再試行しない。
 export type DbResponse<T = unknown> = {
   data: T | null;
   error: { code?: string; message?: string } | null;
@@ -86,8 +88,6 @@ type DbFunctionSelect<S extends DbSchema, N extends SetFunctionOf<S>> = {
     | DbReferencedFilter
   )[];
   orders?: readonly DbColumnOrder<FunctionColumnOf<S, N>>[];
-  single?: "maybe";
-  retry?: boolean;
 };
 
 type DbSelect<S extends DbSchema, T extends TableOf<S>> = {
@@ -98,8 +98,6 @@ type DbSelect<S extends DbSchema, T extends TableOf<S>> = {
   orders?: readonly DbColumnOrder<ColumnOf<S, T>>[];
   // 1行を返す問い合わせ。無ければdataがnull。
   single?: "maybe";
-  // 通信の失敗と一時的なサーバーの失敗(503、520)を、ライブラリが自動で再試行するか。既定は再試行しない。
-  retry?: boolean;
 };
 
 // 1行以上を絞る削除。絞りの無い削除は型で書けない。
@@ -114,7 +112,6 @@ type DbUpdate<S extends DbSchema, T extends TableOf<S>> = DbDelete<S, T> & {
 };
 
 export type DatabaseGateway<S extends DbSchema> = {
-  // 問い合わせは、`retry`を指定したときだけ、ライブラリの再試行を使う。
   select<T extends TableOf<S>>(query: DbSelect<S, T>): Promise<DbResponse>;
   selectRpc<N extends SetFunctionOf<S>>(
     name: N,
@@ -148,10 +145,11 @@ type FilterBuilder<B> = {
   or(expression: string): B;
 };
 
-interface QueryBuilder extends FilterBuilder<QueryBuilder> {
+interface QueryBuilder
+  extends FilterBuilder<QueryBuilder>,
+    PromiseLike<DbResponse> {
   order(column: string, options?: { referencedTable: string }): QueryBuilder;
   maybeSingle(): QueryBuilder;
-  retry(enabled: boolean): PromiseLike<DbResponse>;
 }
 
 // 更新と削除のビルダー。
@@ -189,7 +187,6 @@ type LooseQuery = {
   filters?: readonly LooseFilter[];
   orders?: readonly LooseOrder[];
   single?: "maybe";
-  retry?: boolean;
 };
 
 // 埋め込んだ表の列は、表の名前を前に付けて指定する。
@@ -246,7 +243,7 @@ async function readQuery(
     filtered = applyOrder(filtered, order);
   }
   if (query.single === "maybe") filtered = filtered.maybeSingle();
-  return toResponse(await filtered.retry(query.retry === true));
+  return toResponse(await filtered);
 }
 
 // 持ち主Oの接続。接続は、呼ぶたびに得る(環境変数の欠落は、呼び出しの失敗になる)。

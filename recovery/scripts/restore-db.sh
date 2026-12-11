@@ -2,8 +2,8 @@
 # 復元(recovery/mechanism.md)のDBの部分。取得(dump-db.sh)の出力を、取得の版のmigrationだけを適用した空の復元先へ入れ、確かめる。
 # 手順の全体と前提は recovery/mechanism.md に従う。
 #
-# 使い方: DATABASE_URL=<復元先の接続文字列> recovery/scripts/restore-db.sh <取得の出力のディレクトリ> [削除の記録の利用者IDの一覧]
-#   利用者IDの一覧は、1行に1つの利用者ID(R2のdeletions/のオブジェクト名から接頭を除いたもの)。省略すると削除の後の状態へ戻す段階を行わない
+# 使い方: DATABASE_URL=<復元先の接続文字列> recovery/scripts/restore-db.sh <取得の出力のディレクトリ> <削除の記録の利用者IDの一覧>
+#   利用者IDの一覧は、1行に1つの利用者ID(R2のdeletions/のオブジェクト名から接頭を除いたもの)。削除の記録が無ければ空のファイル
 #
 # 削除の記録の利用者IDの形を確かめた後、1つの接続の1つのトランザクションで次を行う。どれかが失敗したら、確定せずに止まる:
 #   1. 復元先のmigration履歴の版が、取得の記録と一致することを確かめる
@@ -15,7 +15,7 @@
 set -euo pipefail
 
 backup_dir=${1:?取得の出力のディレクトリを指定してください}
-deletions_file=${2:-}
+deletions_file=${2:?削除の記録の利用者IDの一覧のファイルを指定してください}
 : "${DATABASE_URL:?DATABASE_URLに復元先の接続文字列を指定してください}"
 
 manifest=$backup_dir/manifest.json
@@ -29,16 +29,14 @@ fail() {
 }
 
 deletion_ids=()
-if [[ -n $deletions_file ]]; then
-  line=0
-  # 末尾に改行の無い最後の行も読む。
-  while read -r user_id || [[ -n $user_id ]]; do
-    line=$((line + 1))
-    [[ -z $user_id ]] && continue
-    [[ $user_id =~ $uuid_pattern ]] || fail "利用者IDの形ではありません: $deletions_file の${line}行目"
-    deletion_ids+=("$user_id")
-  done <"$deletions_file"
-fi
+line=0
+# 末尾に改行の無い最後の行も読む。
+while read -r user_id || [[ -n $user_id ]]; do
+  line=$((line + 1))
+  [[ -z $user_id ]] && continue
+  [[ $user_id =~ $uuid_pattern ]] || fail "利用者IDの形ではありません: $deletions_file の${line}行目"
+  deletion_ids+=("$user_id")
+done <"$deletions_file"
 
 umask 077
 work=$(mktemp -d)
@@ -137,30 +135,19 @@ $$;
 
 reset search_path;
 
-\if :with_deletions
 \echo 5. 削除の記録にある利用者を、削除の後の状態へ戻します
 \i :apply_deletions_file
-\else
-\echo 5. 削除の記録の一覧が指定されていないため、削除の後の状態へ戻す段階を行いません
-\endif
 
 \echo 6. 確定します
 commit;
 SQL
 } >"$work/restore.sql"
 
-with_deletions=false
-if [[ -n $deletions_file ]]; then
-  with_deletions=true
-fi
-
 # エラーの詳細(行の内容を含み得るDETAILとCONTEXT)は表示しない。
 if ! psql "$DATABASE_URL" -X -q -o /dev/null -v ON_ERROR_STOP=1 -v VERBOSITY=terse \
-  -v data_file="$data" -v with_deletions="$with_deletions" -v apply_deletions_file="$apply_deletions" \
+  -v data_file="$data" -v apply_deletions_file="$apply_deletions" \
   -f "$work/restore.sql"; then
   fail "復元を確定せずに止まったか、確定の成否が分かりません。上の理由を確かめ、recovery/procedures/01_triage.md の「復元に失敗した場合」に従ってください。"
 fi
-if [[ $with_deletions == true ]]; then
-  echo "削除の記録の ${#deletion_ids[@]} 件を処理しました"
-fi
+echo "削除の記録の ${#deletion_ids[@]} 件を処理しました"
 echo "復元のDBの部分を終えました"

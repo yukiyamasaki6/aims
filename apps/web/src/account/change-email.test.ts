@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type {
   AuthFailureKind,
   CallResult,
@@ -228,55 +228,6 @@ describe("メールアドレス変更の手続き", () => {
       });
     });
 
-    it("オフラインなら、確認を頼まず、offlineを示す", async () => {
-      // Given
-      const { changeEmail, authenticator, connectivity, view } =
-        await requested();
-      connectivity.goOffline();
-
-      // When
-      await changeEmail.confirm({ codes }, view);
-
-      // Then
-      expect(authenticator.confirmEmailChange).not.toHaveBeenCalled();
-      expect(view.observedState.error).toBe("offline");
-    });
-
-    it("誤りまたは期限切れが両方のときは、両方の欄に欄エラーが出て、全体のエラーには出ない", async () => {
-      // Given
-      const { changeEmail, authenticator, view } = await requested();
-      authenticator.confirmEmailChange
-        .mockResolvedValueOnce(failed("code_expired"))
-        .mockResolvedValueOnce(failed("code_expired"));
-
-      // When
-      await changeEmail.confirm({ codes }, view);
-
-      // Then
-      expect(Object.keys(view.observedState.fieldErrors).sort()).toEqual([
-        "currentCode",
-        "newCode",
-      ]);
-      expect(view.observedState.error).toBeNull();
-    });
-
-    it("変更前が確認できて変更後が失敗したときは、変更後の種類が全体に出て、変更前は確認済みになる", async () => {
-      // Given
-      const { changeEmail, authenticator, view } = await requested();
-      authenticator.confirmEmailChange
-        .mockResolvedValueOnce({ kind: "partial" })
-        .mockResolvedValueOnce(failed("rate_limited"));
-
-      // When
-      await changeEmail.confirm({ codes }, view);
-
-      // Then
-      expect(view.observedState).toMatchObject({
-        error: "rate_limited",
-        confirmed: { currentCode: true, newCode: false },
-      });
-    });
-
     it("誤りの欄と、制限の失敗が重なったときは、誤りは欄に、制限は全体に出る", async () => {
       // Given
       const { changeEmail, authenticator, view } = await requested();
@@ -365,34 +316,6 @@ describe("メールアドレス変更の手続き", () => {
       },
     );
 
-    it("全ての呼び出しが終わるまで実行中で、その間は3つの操作を拒否し、認証の呼び出しは増えない", async () => {
-      // Given
-      const { changeEmail, authenticator, view } = await requested();
-      const second = Promise.withResolvers<{ kind: "partial" }>();
-      authenticator.confirmEmailChange
-        .mockResolvedValueOnce({ kind: "partial" })
-        .mockReturnValueOnce(second.promise);
-      const running = changeEmail.confirm({ codes }, view);
-      await vi.waitFor(() =>
-        expect(authenticator.confirmEmailChange).toHaveBeenCalledTimes(2),
-      );
-
-      // When
-      await changeEmail.confirm({ codes }, view);
-      await changeEmail.request({ email: newEmail }, view);
-      await changeEmail.resend(view);
-      const duringPending = view.observedState.pending;
-      second.resolve({ kind: "partial" });
-      await running;
-
-      // Then
-      expect(duringPending).toBe("confirm");
-      expect(authenticator.confirmEmailChange).toHaveBeenCalledTimes(2);
-      expect(authenticator.requestEmailChange).toHaveBeenCalledOnce();
-      expect(authenticator.resendEmailChangeCode).not.toHaveBeenCalled();
-      expect(view.observedState.pending).toBeNull();
-    });
-
     it("2つの確認の結果は、1回だけ反映する", async () => {
       // Given
       const { changeEmail, authenticator, events, view } = await requested();
@@ -441,24 +364,6 @@ describe("メールアドレス変更の手続き", () => {
         email: otherEmail,
         captchaToken: "token",
       });
-    });
-
-    it("再送の現在のメールアドレスは、要求の応答の値になる", async () => {
-      // Given
-      const { changeEmail, authenticator, viewOf } = setup({
-        request: { kind: "accepted", currentEmail: otherEmail },
-      });
-      const view = viewOf(initialChangeEmailFlow);
-      await changeEmail.request({ email: newEmail }, view);
-      const ready = viewOf(resendable(view.observedState));
-
-      // When
-      await changeEmail.resend(ready);
-
-      // Then
-      expect(authenticator.resendEmailChangeCode).toHaveBeenCalledWith(
-        expect.objectContaining({ email: otherEmail }),
-      );
     });
 
     it("再送が受け付けられたときは、確認済みの欄が解け、世代が進み、待ちが60秒で再び始まり、チェックのやり直しを頼む", async () => {

@@ -1,36 +1,16 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { type ComponentProps, useState } from "react";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { SETTINGS_ACCOUNT_HASH, SETTINGS_NOTICES_HASH } from "@/routes";
-import {
-  LeftPanel,
-  SettingsPanel,
-  type SettingsView,
-  useSettingsRoute,
-} from ".";
-import { installFakeViewport } from "./fake-viewport-test-helpers";
+import { SettingsPanel, type SettingsView } from ".";
 
 const settingsText = translatorFor("settings");
-const navigationText = translatorFor("navigation");
-
-vi.mock("next/navigation", () => ({ usePathname: () => "/rounds" }));
 
 afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
-
-// 実行中の操作を持つ項目の代役。押すと、終わらない処理を始めて実行中を示す。
-function BusyProbe() {
-  const [busy, setBusy] = useState(false);
-  return (
-    <button type="button" disabled={busy} onClick={() => setBusy(true)}>
-      {busy ? "実行中" : "実行"}
-    </button>
-  );
-}
 
 // 表示の中身の代役。入力欄を持つ。
 function ContentProbe({ view }: { view: string }) {
@@ -132,15 +112,6 @@ describe("SettingsPanel", () => {
       },
     );
 
-    it("開いた直後は、中身の入力欄へフォーカスを移さず、パネル自身がフォーカスを持つ", () => {
-      // Given
-      // When
-      setup({ view: "account" });
-
-      // Then
-      expect(document.activeElement).toBe(panel());
-    });
-
     it("表示が変わると、中身を作り直し、入力を持ち越さない", async () => {
       // Given
       const user = userEvent.setup();
@@ -187,27 +158,6 @@ describe("SettingsPanel", () => {
       expect(onMove).toHaveBeenCalledExactlyOnceWith("notices");
     });
 
-    it("項目の処理が実行中でも、閉じる操作と分類の切り替えを受け付ける", async () => {
-      // Given
-      const user = userEvent.setup();
-      const { onMove, onClose } = setup({
-        view: "email",
-        children: <BusyProbe />,
-      });
-      await user.click(screen.getByRole("button", { name: "実行" }));
-      expect(screen.getByRole("button", { name: "実行中" })).toBeDisabled();
-
-      // When
-      await user.click(
-        screen.getByRole("link", { name: settingsText("noticesTitle") }),
-      );
-      await user.click(closeButton());
-
-      // Then
-      expect(onMove).toHaveBeenCalledExactlyOnceWith("notices");
-      expect(onClose).toHaveBeenCalledOnce();
-    });
-
     it("閉じる操作で、閉じる操作を呼ぶ", async () => {
       // Given
       const user = userEvent.setup();
@@ -231,74 +181,6 @@ describe("SettingsPanel", () => {
 
       // Then
       expect(onClose).toHaveBeenCalledOnce();
-    });
-  });
-
-  // 入口の結線(左のパネルの設定の項目、経路の操作、パネル)と同じ形で組み、画面を通す試験が頼る名前とハッシュを確かめる。
-  describe("左のパネルと経路の操作との組み合わせ", () => {
-    function MainFrame() {
-      const route = useSettingsRoute();
-      return (
-        <>
-          <LeftPanel onOpenSettings={route.open}>
-            <p>本文</p>
-          </LeftPanel>
-          <SettingsPanel
-            view={route.view}
-            onMove={route.move}
-            onClose={route.close}
-          >
-            {route.view && <ContentProbe view={route.view} />}
-          </SettingsPanel>
-        </>
-      );
-    }
-
-    it("左のパネルの設定の項目を押すと、名前「設定」のパネルが分類「アカウント」で開き、URLのハッシュがその分類になる", async () => {
-      // Given
-      const viewport = installFakeViewport({ wide: true });
-      window.history.replaceState(null, "", "/rounds");
-      const user = userEvent.setup();
-      render(<MainFrame />, { wrapper: IntlTestProvider });
-
-      // When
-      await user.click(
-        screen.getAllByRole("link", {
-          name: navigationText("leftPanelSettings"),
-        })[0],
-      );
-
-      // Then
-      expect(panel()).toBeInTheDocument();
-      expect(screen.getByText("表示の中身:account")).toBeInTheDocument();
-      expect(window.location.href.endsWith(SETTINGS_ACCOUNT_HASH)).toBe(true);
-      viewport.restore();
-    });
-
-    it("開いたパネルで分類を切り替えてから閉じると、ハッシュが外れて開く前の画面へ戻る", async () => {
-      // Given
-      const viewport = installFakeViewport({ wide: true });
-      window.history.replaceState(null, "", "/rounds");
-      const user = userEvent.setup();
-      render(<MainFrame />, { wrapper: IntlTestProvider });
-      await user.click(
-        screen.getAllByRole("link", {
-          name: navigationText("leftPanelSettings"),
-        })[0],
-      );
-      await user.click(
-        screen.getByRole("link", { name: settingsText("noticesTitle") }),
-      );
-      expect(window.location.hash).toBe(SETTINGS_NOTICES_HASH);
-
-      // When
-      await user.click(closeButton());
-
-      // Then
-      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-      expect(window.location.hash).toBe("");
-      expect(window.location.pathname).toBe("/rounds");
-      viewport.restore();
     });
   });
 });

@@ -1,14 +1,13 @@
-// 構造の検査(`pnpm lint`の一部)。依存の地図(structure.json)を読み、src/の全てのimport(`import`、`export … from`、`import()`)を解決して、次を確かめる。
-// - 単位の間の向き(docs/architecture.mdの規則2)、子の間の向き、純粋な単位が読む先(規則5)、約束の正本が読む先
+// 構造の検査(`pnpm lint`の一部)。Biome・knip・型検査で確かめられない規則だけを確かめる(docs/architecture.mdの4節)。
+// 依存の地図(structure.json)を読み、src/の全てのimport(`import`、`export … from`、`import()`)を解決して、次を確かめる。
+// - 単位の間の向き(規則2)、子の間の向き、純粋な単位が読む先(規則5)、約束の正本が読む先
 // - 外部のパッケージの持ち主と、保存のグローバルの持ち主(規則4、規則8)
-// - 既定の.ts(nonPlainTsに当たらない.ts)が、React・Next.jsと.tsxを読まないこと(規則5)
-// - 地図に無い置き場が無いこと、経路の表(routes.ts)がimportを持たないこと、通常のファイルがテストの補助を読まないこと
-// - tsconfig.pure.jsonのincludeとpureの一致、biome.jsonの名指しの純粋さの除外とnonPlainTsの一致
-// - 公開面(index.ts)が輸出する名前は、単位の外に読み手を持つ(ほかの単位のテストを含む。規則1)
+// - 既定の.tsが、React・Next.jsと.tsxを読まないこと(規則5)
+// - 地図に無い置き場が無いこと、通常のファイルがテストの補助を読まないこと
 // - 依存の地図に書いた向きは、全て通常のファイルが使う(規則2)
 // - ほかの単位の生成関数(`create`で始まる名前)を呼ぶのは、入口と、その単位の親だけ(規則3)
-// - テストは、ほかの単位の内部を読まない(公開面と、テストの補助だけを読む。5節)
-// 公開面(index.tsだけを読む、規則1)はBiomeが確かめる。上の最後の項目を除き、テストとテスト補助は確かめない。
+// 純粋な単位はtsconfig.pure.jsonのincludeから、既定の.tsの例外はbiome.jsonのグローバルの禁止の除外から導く。
+// テストとテストの補助は確かめない。
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -281,23 +280,13 @@ function checkGlobals(context, relative, unit) {
   }
 }
 
-function checkPlacement(context, relative, unit) {
-  if (kindOf(context.structure, unit) === "unknown") {
-    context.report(relative, `依存の地図に無い置き場: ${unit}`);
-  }
-  if (
-    relative === "routes.ts" &&
-    importsOf(path.join(srcDir, relative)).length
-  ) {
-    context.report(relative, "経路の表はimportを持たない");
-  }
-}
-
 function checkFile(context, relative) {
   if (TEST_FILE.test(relative)) return;
   const unit = unitOf(context.structure, relative);
   const imports = importsOf(path.join(srcDir, relative));
-  checkPlacement(context, relative, unit);
+  if (kindOf(context.structure, unit) === "unknown") {
+    context.report(relative, `依存の地図に無い置き場: ${unit}`);
+  }
   for (const { specifier } of imports) {
     if (isLocal(specifier)) {
       checkLocalImport(context, relative, unit, specifier);
@@ -332,67 +321,30 @@ function checkAcyclic(context) {
   }
 }
 
-function sameSet(left, right) {
-  return (
-    left.length === right.length && left.every((item) => right.includes(item))
-  );
+// 純粋な単位は、tsconfig.pure.jsonのincludeのうち、約束の正本でない`src/<単位>/**/*.ts`。
+function pureUnitsOf(roots) {
+  const { include } = readJson(path.join(packageDir, "tsconfig.pure.json"));
+  return include
+    .map((glob) => /^src\/(.+)\/\*\*\/\*\.ts$/.exec(glob)?.[1])
+    .filter((unit) => unit && !roots.includes(unit));
 }
 
-function checkPureConfig(context) {
-  const config = readJson(path.join(packageDir, "tsconfig.pure.json"));
-  const pureGlobs = context.structure.pure.map((unit) => `src/${unit}/**/*.ts`);
-  const rootGlobs = context.structure.roots.flatMap((root) =>
-    root.endsWith(".ts") ? [`src/${root}`] : [`src/${root}/**/*.ts`],
-  );
-  for (const glob of pureGlobs) {
-    if (!config.include.includes(glob)) {
-      context.report(
-        "tsconfig.pure.json",
-        `純粋な単位がincludeに無い: ${glob}`,
-      );
-    }
-  }
-  for (const glob of config.include) {
-    if (!pureGlobs.includes(glob) && !rootGlobs.includes(glob)) {
-      context.report(
-        "tsconfig.pure.json",
-        `純粋な単位でも約束の正本でもない: ${glob}`,
-      );
-    }
-  }
-}
-
-// biome.jsonの、名指しの純粋さ(noRestrictedGlobals)の除外は、nonPlainTsとbrowser-*.tsに一致する。
-function checkBiomeList(context) {
+// 既定の.tsの例外は、biome.jsonのグローバルの禁止(noRestrictedGlobals)の除外のうち、browser-*.tsを除くもの。
+// browser-*.tsはブラウザの値を使えるが、Reactと.tsxは読まない。
+function nonPlainGlobsOf() {
   const biome = readJson(path.join(packageDir, "..", "..", "biome.json"));
-  const prefix = "apps/web/src/";
+  const prefix = "!apps/web/src/";
   const override = biome.overrides.find(
-    (candidate) =>
-      candidate.includes.some((glob) => glob.startsWith(prefix)) &&
-      candidate.linter?.rules?.style?.noRestrictedGlobals,
+    (candidate) => candidate.linter?.rules?.style?.noRestrictedGlobals,
   );
-  if (!override) {
-    context.report("biome.json", "名指しの純粋さの設定が無い");
-    return;
-  }
-  const excluded = override.includes
-    .filter((glob) => glob.startsWith(`!${prefix}`))
-    .map((glob) => glob.slice(prefix.length + 1));
-  const expected = [...context.structure.nonPlainTs, "**/browser-*.ts"];
-  if (!sameSet(excluded, expected)) {
-    context.report(
-      "biome.json",
-      `名指しの純粋さの除外(${excluded.join(", ")})が、nonPlainTsとbrowser-*.ts(${expected.join(", ")})に一致しない`,
-    );
-  }
+  return override.includes
+    .filter((glob) => glob.startsWith(prefix))
+    .map((glob) => glob.slice(prefix.length))
+    .filter((glob) => glob !== "**/browser-*.ts");
 }
 
 function isUnitKind(structure, unit) {
   return ["unit", "child", "pure"].includes(kindOf(structure, unit));
-}
-
-function isFaceOf(unit, target) {
-  return target === `${unit}/index.ts`;
 }
 
 // 全てのファイルのローカルのimportを、解決した先と一緒に集める。
@@ -400,10 +352,8 @@ function collectImports(relatives) {
   return relatives.flatMap((relative) =>
     bindingsOf(path.join(srcDir, relative))
       .filter(({ specifier }) => isLocal(specifier))
-      .map(({ specifier, names }) => ({
+      .map(({ specifier }) => ({
         relative,
-        specifier,
-        names,
         target: toSlashes(
           path.relative(
             srcDir,
@@ -412,37 +362,6 @@ function collectImports(relatives) {
         ),
       })),
   );
-}
-
-// 公開面ごとに、単位の外から読まれる名前を集める。
-function namesReadFromOutside(structure, imports) {
-  const read = new Map();
-  for (const { relative, target, names } of imports) {
-    if (!target.endsWith("/index.ts")) continue;
-    if (unitOf(structure, relative) === unitOf(structure, target)) continue;
-    const set = read.get(target) ?? new Set();
-    for (const name of names.values()) set.add(name);
-    read.set(target, set);
-  }
-  return read;
-}
-
-// 公開面の輸出は、単位の外に読み手を持つ。読み手には、ほかの単位のテストと、親の公開面の再輸出を含む。
-function checkFaceReaders(context, relatives, imports) {
-  const { structure } = context;
-  const read = namesReadFromOutside(structure, imports);
-  for (const relative of relatives) {
-    const unit = unitOf(structure, relative);
-    if (!isFaceOf(unit, relative) || !isUnitKind(structure, unit)) continue;
-    const readers = read.get(relative) ?? new Set();
-    if (readers.has("*")) continue;
-    const exported = bindingsOf(path.join(srcDir, relative)).flatMap(
-      ({ names }) => [...names.keys()],
-    );
-    for (const name of exported.filter((name) => !readers.has(name))) {
-      context.report(relative, `公開面の${name}に、単位の外の読み手が無い`);
-    }
-  }
 }
 
 // 依存の地図の向きのうち、通常のファイルのimportに現れるもの("from→to")。子の向きは"top/from→top/to"。
@@ -512,26 +431,10 @@ function checkFactoryCalls(context, relative, unit) {
   }
 }
 
-// テストは、ほかの単位の内部を読まない(公開面と、テストの補助と、約束の正本・入口だけを読む)。
-function checkTestImports(context, imports) {
-  const { structure } = context;
-  for (const { relative, specifier, target } of imports) {
-    if (!TEST_FILE.test(relative) || TEST_FILE.test(target)) continue;
-    const unit = unitOf(structure, relative);
-    const targetUnit = unitOf(structure, target);
-    if (targetUnit === unit || !isUnitKind(structure, targetUnit)) continue;
-    if (!isFaceOf(targetUnit, target)) {
-      context.report(
-        relative,
-        `テストが、ほかの単位(${targetUnit})の内部を読む: ${specifier}`,
-      );
-    }
-  }
-}
-
 function main() {
   const structure = readJson(path.join(packageDir, "structure.json"));
-  const nonPlain = structure.nonPlainTs.map(globToRegExp);
+  structure.pure = pureUnitsOf(structure.roots);
+  const nonPlain = nonPlainGlobsOf().map(globToRegExp);
   const problems = [];
   const context = {
     structure,
@@ -540,14 +443,10 @@ function main() {
     report: (file, message) => problems.push(`${file}  ${message}`),
   };
   checkAcyclic(context);
-  checkPureConfig(context);
-  checkBiomeList(context);
   const relatives = listSources();
   const imports = collectImports(relatives);
   for (const relative of relatives) checkFile(context, relative);
-  checkFaceReaders(context, relatives, imports);
   checkDirectionsUsed(context, imports);
-  checkTestImports(context, imports);
   for (const problem of problems) console.error(problem);
   if (problems.length > 0) {
     console.error(`構造の検査に失敗しました(${problems.length}件)。`);

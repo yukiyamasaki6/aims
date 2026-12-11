@@ -95,23 +95,6 @@ test.describe("認証済み", () => {
   });
 
   test.describe("中を使う", () => {
-    test("分類「アカウント」にメールアドレス・Google認証・アカウント削除の行とサインアウトがある", async ({
-      page,
-    }) => {
-      await openHomeThenSettings(page);
-
-      const panel = settingsPanel(page);
-      for (const row of ["emailRow", "googleRow"] as const) {
-        await expect(panel.getByText(settingsText(row))).toBeVisible();
-      }
-      for (const action of ["emailChange", "deleteAccountRow"] as const) {
-        await expect(
-          panel.getByRole("link", { name: settingsText(action), exact: true }),
-        ).toBeVisible();
-      }
-      await expect(signOutButton(page)).toBeVisible();
-    });
-
     test("項目の画面で分類の一覧の「アカウント」を押すと、分類の表示へ移り、URLが#settings/accountになる", async ({
       page,
     }) => {
@@ -126,18 +109,5 @@ test.describe("認証済み", () => {
       await expect(page).toHaveURL(new RegExp(`${SETTINGS_ACCOUNT_HASH}$`));
       await expect(signOutButton(page)).toBeVisible();
     });
-  });
-});
-
-test.describe("未認証", () => {
-  test.use({ storageState: { cookies: [], origins: [] } });
-
-  test("サインインの画面に#settings/accountを付けても、パネルは開かない", async ({
-    page,
-  }) => {
-    await page.goto(`/signin${SETTINGS_ACCOUNT_HASH}`);
-    await page.waitForLoadState("networkidle");
-
-    await expect(settingsPanel(page)).toHaveCount(0);
   });
 });

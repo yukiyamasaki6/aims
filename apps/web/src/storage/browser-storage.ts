@@ -1,6 +1,6 @@
 // 端末の小さな保存(localStorage・sessionStorage)の取っ手と、退会で消す対象の実行。保存のグローバルに触れるのは、この単位だけである。
 // 保存の領域は、取っ手を使うときに初めて触る(生成と事前描画では触らない)。
-// 保存先が使えない環境と満杯の環境は、想定しない(取っ手の読み書きは、そのとき投げる)。退会の消去だけは、投げずに行ごとの失敗として返す。
+// 保存先が使えない環境と満杯の環境は、想定しない(取っ手の読み書きは、そのとき投げる)。退会の消去だけは、1つの行の失敗でほかの行を止めず、投げない。
 import {
   type IndexedDbName,
   type LocalName,
@@ -17,9 +17,6 @@ export type StorageHandle = {
   remove(): void;
 };
 
-// 行ごとの消去の結果。退会で消す行の全てについて返す。
-type EraseResult = { key: string; erased: boolean };
-
 export type DeviceStorage = {
   local(name: LocalName): StorageHandle;
   session(name: SessionName): StorageHandle;
@@ -28,11 +25,8 @@ export type DeviceStorage = {
     name: IndexedDbName,
     erase: (userId: string) => Promise<void> | void,
   ): void;
-  // 退会で消す行の全てを試みる。1つの行の失敗で、ほかの行を止めない。全ての行を試み終えると解決し、拒否しない。
-  // 関数が登録されていない行は、失敗した行として返す。
-  eraseUser(userId: string): Promise<EraseResult[]>;
-  // 退会で消す行のうち、消去の関数が登録されていないものの名前。入口の結線のテストが、結線の後に空であることを確かめる。
-  unregistered(): string[];
+  // 退会で消す行の全てを試みる。1つの行の失敗(関数が登録されていない行を含む)で、ほかの行を止めない。全ての行を試み終えると解決し、拒否しない。
+  eraseUser(userId: string): Promise<void>;
 };
 
 type WebArea = "localStorage" | "sessionStorage";
@@ -71,17 +65,7 @@ export function createStorage(): DeviceStorage {
       erasers.set(name, erase);
     },
     async eraseUser(userId) {
-      const settled = await Promise.allSettled(
-        erasable.map((row) => eraseRow(row, userId)),
-      );
-      return erasable.map((row, index) => ({
-        key: row.key,
-        erased: settled[index].status === "fulfilled",
-      }));
+      await Promise.allSettled(erasable.map((row) => eraseRow(row, userId)));
     },
-    unregistered: () =>
-      erasable
-        .filter((row) => !("namesOf" in row) && !erasers.has(row.key))
-        .map((row) => row.key),
   };
 }

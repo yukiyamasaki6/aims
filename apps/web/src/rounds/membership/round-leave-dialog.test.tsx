@@ -93,7 +93,7 @@ describe("RoundLeaveDialog", () => {
       t("membersFailure.leaveFailed"),
     ],
   ])(
-    "%sなら、確認の中に理由を示し、もう一度押せるようにし、閉じると理由を消す(R-E5)",
+    "%sなら、確認の中に理由を示し、もう一度押せるようにし、閉じると理由を消す",
     async (_case, outcome, message) => {
       // Given
       const user = userEvent.setup();

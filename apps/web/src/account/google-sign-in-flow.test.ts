@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AuthFailure } from "@/session";
 import {
-  beginGoogleReturn,
   beginGoogleSignIn,
   type GoogleSignInFlow,
   googleSignInReducer,
@@ -68,18 +67,6 @@ describe("beginGoogleSignIn", () => {
     // Then
     expect(result.request).toBeNull();
     expect(result.state).toBe(running);
-  });
-});
-
-describe("beginGoogleReturn", () => {
-  it("戻りの交換の開始は、実行中にして、以前の理由を消す", () => {
-    // Given
-    // When
-    const result = beginGoogleReturn();
-
-    // Then
-    expect(result.request).toBe(true);
-    expect(result.state).toEqual({ running: true, error: null });
   });
 });
 

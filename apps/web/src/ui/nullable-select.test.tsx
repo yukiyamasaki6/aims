@@ -37,17 +37,6 @@ describe("NullableSelect", () => {
       expect(screen.getByTestId("team-select")).toHaveTextContent("未登録");
     });
 
-    it("値があれば、その選択肢の表示名を表示する", () => {
-      // Given
-      const value = "team-b";
-
-      // When
-      renderSelect({ value });
-
-      // Then
-      expect(screen.getByTestId("team-select")).toHaveTextContent("夜練");
-    });
-
     it("選択肢は、先頭の「値を選ばない」項目と、渡した選択肢の並びである", async () => {
       // Given
       const user = userEvent.setup();

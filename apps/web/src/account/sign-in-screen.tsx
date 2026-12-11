@@ -1,5 +1,3 @@
-"use client";
-
 import Link from "next/link";
 import { RETURN_TO_PARAM } from "@/auth-routes";
 import { HOME_PATH } from "@/routes";

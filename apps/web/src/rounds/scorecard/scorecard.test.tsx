@@ -7,7 +7,6 @@ import {
   type FakeViewport,
   installFakeViewport,
 } from "@/shell/fake-viewport-test-helpers";
-import type { ServerRound } from "../ledger/core";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import {
   fetched,
@@ -23,6 +22,8 @@ import {
   roundPathOf,
   SERVER_ROUND_ID,
 } from "./scorecard-render-test-helpers";
+
+type ServerRound = ReturnType<typeof serverRound>;
 
 vi.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
@@ -81,7 +82,7 @@ function pointed() {
     ?.getAttribute("data-testid");
 }
 
-describe("Y-21・Y-22・R-D2 点数の入力", () => {
+describe("点数の入力", () => {
   it("入力中のラウンドは最初の空のマスを指し、点数を書くと次のマスへ進み、合計・小計・エンドの小計がすぐ変わる", async () => {
     // Given
     const { user } = await openCreated();
@@ -198,7 +199,7 @@ describe("他の端末の変化と、指すマスへの追従", () => {
   });
 });
 
-describe("L-05 射手の選択欄", () => {
+describe("射手の選択欄", () => {
   it("選んだ射手で記録し、射手が2種類以上になると記録済みのマスに射手の番号を添える", async () => {
     // Given
     const { user } = await openCreated();
@@ -251,7 +252,7 @@ describe("L-05 射手の選択欄", () => {
   });
 });
 
-describe("L-02 距離の編集", () => {
+describe("距離の編集", () => {
   it("構成を変えて保存すると表示を変え、その距離の書き込みを戻す・進むの列から捨てる", async () => {
     // Given
     const { user } = await openCreated();
@@ -344,7 +345,7 @@ describe("L-02 距離の編集", () => {
   });
 });
 
-describe("R-A6 編集中に他の端末の変更が届く", () => {
+describe("編集中に他の端末の変更が届く", () => {
   it("編集中の内容と指すマスは変わらず、保存すると変えていない項目は他の端末の値を保つ", async () => {
     // Given: 距離の編集を開き、エンド数を変えている。
     const round = serverRound({ id: SERVER_ROUND_ID });
@@ -388,7 +389,7 @@ describe("R-A6 編集中に他の端末の変更が届く", () => {
   });
 });
 
-describe("Y-23 ラウンドの設定と名前", () => {
+describe("ラウンドの設定と名前", () => {
   it("距離の無い入力中のラウンドは設定の編集を最初から開き、保存すると要約を変える", async () => {
     // Given
     const { user } = await renderScorecard({
@@ -461,7 +462,7 @@ describe("完了・削除・外れる", () => {
     expect(view.kind === "shown" && view.state.status).toBe("completed");
   });
 
-  it("全てのマスが埋まっていれば確認せずに完了にし、完了のラウンドは完了の帯を出さず何も指さない", async () => {
+  it("全てのマスが埋まっていれば確認せずに完了にし、完了の帯を消してホームへ移る", async () => {
     // Given
     const shots = Array.from({ length: 36 }, (_, i) => ({
       end_number: Math.floor(i / 6) + 1,
@@ -584,5 +585,38 @@ describe("読むだけのラウンド", () => {
     expect(screen.getByTestId("distance-config-toggle-1").tagName).toBe("DIV");
     expect(screen.getByText("他の射手")).toBeInTheDocument();
     expect(screen.getByTestId("save-as-preset-trigger")).toBeInTheDocument();
+  });
+
+  it("所有者の名前は、名前を決めた所有者だけを、加わった順に並べる", async () => {
+    // Given
+    const round = serverRound({
+      id: SERVER_ROUND_ID,
+      owners: [OTHER_USER, "user-3", "user-4"],
+    });
+    round.owners[0].users = { name: "佐藤" };
+    round.owners[2].users = { name: "鈴木" };
+
+    // When
+    await openServer(round);
+
+    // Then
+    expect(
+      screen.getByText(["佐藤", "鈴木"].join(t("historyOwnerSeparator"))),
+    ).toBeInTheDocument();
+  });
+
+  it("名前が空なら、名前が無いことを示す", async () => {
+    // Given
+    const round = serverRound({
+      id: SERVER_ROUND_ID,
+      name: "",
+      owners: [OTHER_USER],
+    });
+
+    // When
+    await openServer(round);
+
+    // Then
+    expect(screen.getByText(t("roundName"))).toBeInTheDocument();
   });
 });

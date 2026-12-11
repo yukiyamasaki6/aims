@@ -1,21 +1,15 @@
 -- プリセットの表のうち、rls_matrix.sqlとrpc_matrix.sqlの表に現れない振る舞いと制約を確認する。
 --   - 公式のプリセット(owner_idがnull)は作れず、シードした公式のプリセットは誰でも全て読める
---   - 同じチームのメンバーでも、他人の個人プリセットは読めない
 --   - preset_distancesの1以上のCHECK制約のうち、save_round_as_presetの行が確かめない制約
--- 表の操作ごとの権限はrls_matrix.sql、save_round_as_presetが当たる制約と上限ちょうどの値はrpc_matrix.sqlで固定している。
+-- 表の操作ごとの権限と、同じチームのメンバーが他人の個人プリセットを読めないことはrls_matrix.sql、save_round_as_presetが当たる制約と上限ちょうどの値はrpc_matrix.sqlで固定している。
 
 begin;
 
-select plan(6);
+select plan(5);
 
--- AとBは同じチームのメンバーである。
+-- Aはプリセットを持つ利用者、Bは所有者でない利用者である。
 insert into auth.users (id) values ('11111111-1111-1111-1111-111111111111');
 insert into auth.users (id) values ('99999999-9999-9999-9999-999999999999');
-
-insert into public.teams (id, name) values ('dddddddd-dddd-dddd-dddd-dddddddddddd', 'Preset Team');
-insert into public.team_members (team_id, user_id, role) values
-  ('dddddddd-dddd-dddd-dddd-dddddddddddd', '11111111-1111-1111-1111-111111111111', 'admin'),
-  ('dddddddd-dddd-dddd-dddd-dddddddddddd', '99999999-9999-9999-9999-999999999999', 'member');
 
 set local role authenticated;
 
@@ -65,16 +59,8 @@ select lives_ok(
   'preset_distancesもdistance/total_ends/arrows_per_endが1（境界値）なら挿入できる'
 );
 
--- User B: 同じチームのメンバー。
+-- User B: 所有者でない利用者。
 select set_config('request.jwt.claim.sub', '99999999-9999-9999-9999-999999999999', true);
-select results_eq(
-  $$select
-      (select count(*) from public.preset_rounds where id = '22222222-2222-2222-2222-222222222222'),
-      (select count(*) from public.preset_distances where preset_id = '22222222-2222-2222-2222-222222222222')$$,
-  $$values (0::bigint, 0::bigint)$$,
-  '同じチームのメンバーでも、他の射手の個人プリセットとその距離構成は閲覧できない'
-);
-
 select results_eq(
   $$select
       (select count(*) from public.preset_rounds where owner_id is null),

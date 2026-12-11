@@ -1,11 +1,11 @@
 // 所有者の操作(加える、追加を取り消す、射手の番号を変える、外れる)と、外れる手順の順序、読める範囲が変わった通知。
-// 操作は通信できるときだけ、その場で送り、後送りしない(R-E3)。通信の可否、サインインの確認、時間の上限、結果の写し方は、通信が要る操作の手続き(`action`の`fetchContent`)が持つ。
+// 操作は通信できるときだけ、その場で送り、後送りしない。通信の可否、サインインの確認、時間の上限、結果の写し方は、通信が要る操作の手続き(`action`の`fetchContent`)が持つ。
 // 履歴の表示の記憶と、終わった後の移動は知らない。履歴は通知を自分で購読し、移動は呼んだ画面が渡す。
 import {
   type ContentFetcher,
   type FetchResult,
   type WhenOnline,
-  whenOnline,
+  whenOnlineOf,
 } from "@/action";
 import type { QueryOutcome } from "@/server";
 import type { Connectivity } from "@/signals";
@@ -47,13 +47,6 @@ function loadResultOf(refresh: RefreshResult): FetchResult<null> {
   return { status: "ok", data: null };
 }
 
-// 取得の結果から、通信に使った利用者を除く。
-function resultOf<T>(
-  result: FetchResult<T> & { userId?: string },
-): FetchResult<T> {
-  return result.status === "ok" ? { status: "ok", data: result.data } : result;
-}
-
 export function createMembership(deps: {
   records: Pick<RoundRecords, "hasUnsent" | "forget" | "refresh">;
   content: ContentFetcher;
@@ -70,13 +63,11 @@ export function createMembership(deps: {
     for (const listener of [...listeners]) listener();
   }
 
-  const fetchCancellableIds = async (roundId: string) =>
-    resultOf(
-      await content.fetchContent(() => queries.cancellableOwnerIds(roundId)),
-    );
+  const fetchCancellableIds = (roundId: string) =>
+    content.fetchContent(() => queries.cancellableOwnerIds(roundId));
 
-  const send = async (run: () => PromiseLike<QueryOutcome<MemberWrite>>) =>
-    resultOf(await content.fetchContent(run));
+  const send = (run: () => PromiseLike<QueryOutcome<MemberWrite>>) =>
+    content.fetchContent(run);
 
   // 通信できない場合を除き、ラウンドを取り直す(失敗でも、時間切れでも効いたことがあるため)。取り直しの完了を待って返す。
   const refreshAfter = async (
@@ -103,7 +94,7 @@ export function createMembership(deps: {
       : { ...outcome, refresh: ids.status };
   }
 
-  // 外れる手順(4.4節)。このタブに未送信の記録があれば、送らずに理由を返す(外れた後に送る変更は、権限が無く捨てられるため)。
+  // 外れる手順。このタブに未送信の記録があれば、送らずに理由を返す(外れた後に送る変更は、権限が無く捨てられるため)。
   // 送って成功すれば、(1) 読める範囲が変わった通知、(2) 呼んだ画面が渡した動き、(3) 記録の持ち主に保持の終了を頼む、(4) 取り直しを待たずに始める、の順で行う。
   // (2)を(3)の前に置くのは、記録が外れて画面の表示が変わる前に、移動を済ませるためである。失敗か不明なら、保持をやめず、取り直して確かめる。
   async function leave(
@@ -154,6 +145,6 @@ export function createMembership(deps: {
         listeners.delete(listener);
       };
     },
-    whenOnline: (listener) => whenOnline(connectivity, listener),
+    whenOnline: whenOnlineOf(connectivity),
   };
 }

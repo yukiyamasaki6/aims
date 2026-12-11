@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createContentFetcher } from "@/action";
 import { createFakeSignedInReader } from "@/action/signed-in-reader-test-helpers";
@@ -114,8 +115,8 @@ beforeEach(async () => {
   localStorage.clear();
 });
 
-// 記録の持ち主(実物)、的とプリセットの写し(実物。データベースの接続は偽物)、開始の手続き(実物。移動は偽物)の文脈で、開始の画面を描く。
-async function renderScreen(
+// 記録の持ち主(実物)、的とプリセットの写し(実物。データベースの接続は偽物)、開始の手続き(実物。移動は偽物)の文脈で、開始の画面を作る。
+async function createScreen(
   options: { offline?: boolean; saved?: PresetRecord[] } = {},
 ) {
   const ledger = createRecordsHarness();
@@ -137,6 +138,7 @@ async function renderScreen(
     database: { select, delete: remove } as unknown as Parameters<
       typeof createReference
     >[0]["database"],
+    connectivity: ledger.connectivity,
   });
   if (options.saved) {
     // 前に開始の画面を出したときに、写しを残した。
@@ -151,11 +153,9 @@ async function renderScreen(
   const roundStart = createRoundStart({
     records: ledger.records,
     clock: ledger.clock,
-    connectivity: ledger.connectivity,
     pageNavigation: navigation.pageNavigation,
   });
-  const user = userEvent.setup();
-  render(
+  const element = (
     <IntlTestProvider>
       <RoundRecordsProvider records={ledger.records}>
         <ReferenceProvider reference={reference}>
@@ -164,9 +164,18 @@ async function renderScreen(
           </RoundStartProvider>
         </ReferenceProvider>
       </RoundRecordsProvider>
-    </IntlTestProvider>,
+    </IntlTestProvider>
   );
-  return { ledger, presets, deletion, select, remove, navigation, user };
+  return { element, ledger, presets, deletion, select, remove, navigation };
+}
+
+async function renderScreen(
+  options: { offline?: boolean; saved?: PresetRecord[] } = {},
+) {
+  const { element, ...screenParts } = await createScreen(options);
+  const user = userEvent.setup();
+  render(element);
+  return { ...screenParts, user };
 }
 
 // 取得に応答し、一覧が描かれるまで待つ。
@@ -271,6 +280,17 @@ describe("RoundStartScreen", () => {
       // Then
       expect(await screen.findByText(savedOnly.name)).toBeInTheDocument();
       expect(presetButton(MINE.name)).toBeInTheDocument();
+    });
+
+    it("事前描画では、写しがあっても読まずに描く(静的な枠と最初の描画を一致させる)", async () => {
+      // Given
+      const { element } = await createScreen({ saved: [MINE] });
+
+      // When
+      const html = renderToString(element);
+
+      // Then
+      expect(html).not.toContain(MINE.name);
     });
 
     it("取得できたら、取得の結果に置き換わり、写しにだけあったプリセットは消える", async () => {
@@ -442,9 +462,7 @@ describe("RoundStartScreen", () => {
       // Then
       const menus = screen.getAllByTestId("round-preset-menu-trigger");
       expect(menus).toHaveLength(1);
-      expect(menus[0]).toHaveAccessibleName(
-        t("presetMenuLabel", { name: MINE.name }),
-      );
+      expect(menus[0]).toHaveAccessibleName(t("presetMenuLabel"));
     });
   });
 

@@ -11,7 +11,7 @@ import { OtpSendForm } from "./otp-send-form";
 import type { SignIn } from "./sign-in";
 import { useAuthTexts } from "./use-auth-texts";
 import { useCheckWait } from "./use-check-wait";
-import { useResendCooldownTick } from "./use-code-entry";
+import { useResendCooldownTick } from "./use-resend-cooldown-tick";
 import { useScreenView } from "./use-screen-view";
 
 // サインインのフォーム。メール入力の段階(Googleの操作と、メールのコードの送付)と、コード入力の段階。
@@ -55,6 +55,7 @@ export function SignInForm({
           void signIn.verifyCode({ email, code, from: readReturnTo() }, view)
         }
         onResend={() => run({ email })}
+        onBack={() => view.dispatch({ type: "emailStepReturned" })}
       />
     );
   return (

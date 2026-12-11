@@ -27,6 +27,8 @@ export type EmailOtpFlow = {
   readonly resendCooldown: number;
   readonly fieldErrors: FieldErrors<"email" | "captcha" | "code">;
   readonly error: AuthFailureKind | null;
+  // コード欄の世代。送付(再送を含む)の受け付けで進み、画面が、欄を作り直して値を消すために使う。
+  readonly generation: number;
 };
 
 export const initialEmailOtpFlow: EmailOtpFlow = {
@@ -37,6 +39,7 @@ export const initialEmailOtpFlow: EmailOtpFlow = {
   resendCooldown: 0,
   fieldErrors: {},
   error: null,
+  generation: 0,
 };
 
 export function beginSendCode(
@@ -113,6 +116,7 @@ function settle(flow: EmailOtpFlow, event: Settlement): EmailOtpFlow {
         captchaToken: null,
         pending: null,
         resendCooldown: RESEND_COOLDOWN_SECONDS,
+        generation: flow.generation + 1,
       };
     // コードの誤りと期限切れは、コード欄の直下に示す。
     case "failed":

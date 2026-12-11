@@ -48,7 +48,6 @@ jobs:
         with:
           kind: scheduled
           r2-endpoint: ${{ vars.BACKUP_R2_ENDPOINT }}
-          r2-bucket: ${{ vars.BACKUP_R2_BUCKET }}
           r2-access-key-id: ${{ secrets.BACKUP_R2_ACCESS_KEY_ID }}
           r2-secret-access-key: ${{ secrets.BACKUP_R2_SECRET_ACCESS_KEY }}
           age-recipient: ${{ vars.BACKUP_AGE_RECIPIENT }}

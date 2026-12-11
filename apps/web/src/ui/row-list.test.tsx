@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Row, RowList } from ".";
 
 describe("RowList", () => {
-  it("行の名と、その右の領域を、渡した順に並べる", () => {
+  it("行ごとに、行の名の後にその右の領域を並べる", () => {
     // Given
 
     // When

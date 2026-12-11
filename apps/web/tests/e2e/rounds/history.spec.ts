@@ -1,11 +1,7 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, testWithoutTurnstile as it, test } from "../fixtures";
-import {
-  CASE_USER_STATE_PATH,
-  signOutFromSettings,
-  waitForHydration,
-} from "../helpers/auth";
+import { CASE_USER_STATE_PATH, waitForHydration } from "../helpers/auth";
 import { applyFilter, chooseTeam, openFilter } from "../helpers/history-filter";
 import { getRoundRow, openOtherDevice } from "../helpers/other-device";
 import { expectRoundBasesFetched } from "../helpers/reference-data";
@@ -170,19 +166,6 @@ async function scrollToHistoryEnd(page: Page) {
   }).toPass({ timeout: 30_000 });
 }
 
-// 対象の最前面の要素が、そのカード自身(の中)であること。座標や寸法の比較ではなく、利用者から隠れていないことを見る。
-async function isOnTop(card: Locator) {
-  return card.evaluate((element) => {
-    const rect = element.getBoundingClientRect();
-    const top = document.elementFromPoint(
-      rect.x + rect.width / 2,
-      rect.y + rect.height / 2,
-    );
-    return top !== null && element.contains(top);
-  });
-}
-
-// 完了や入力中の有無で表示が変わるため、全てのテストは使い捨てのユーザーで前提を作る。
 test.describe("履歴", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -731,12 +714,13 @@ test.describe("履歴", () => {
   test.describe("ページ送り", () => {
     test.setTimeout(120_000);
 
-    it("1ページを越える完了したラウンドは、最初は一部だけ表示され、末尾までスクロールすると続きが重複なく表示され、最後に以上の文言が表示される", async ({
+    it("1ページを越える完了したラウンドは、最初は一部だけ表示され、末尾までスクロールすると続きが重複なく表示され、続きのラウンドの詳細から戻るリンクで戻ると、取得し直さずに全件が残る", async ({
       page,
     }) => {
       const credentials = await createPreparedUser(page, "e2e-history");
       await addCompletedRounds(credentials, "続き", OVER_ONE_PAGE);
       const cards = page.getByRole("listitem");
+      const requests = trackHistoryRpcRequests(page);
 
       // 履歴を開くと、最初は全件でなく一部だけが表示される。
       await page.goto("/rounds/history");
@@ -749,6 +733,24 @@ test.describe("履歴", () => {
       await expect(cards).toHaveCount(OVER_ONE_PAGE);
       const texts = await cards.allTextContents();
       expect(new Set(texts).size).toBe(OVER_ONE_PAGE);
+      // 以上の文言が出た後は、続きを取得しない。
+      const listed = requests.rounds();
+
+      // 続きで表示された最も古いラウンドの詳細を開き、戻るリンクで履歴へ戻ると、全件が残る。
+      await page.getByRole("link", { name: /続き-00/ }).click();
+      await expect(page).toHaveURL(/\/rounds\/[0-9a-f-]{36}/);
+      await waitForHydration(page);
+      await page.getByRole("link", { name: roundsText("back") }).click();
+      await expect(page).toHaveURL(/\/rounds\/history\?return=1$/);
+      await expect(cards).toHaveCount(OVER_ONE_PAGE);
+
+      // 距離単位で検索する。その取得より先に始まるはずの、戻ったときの取得は無い。
+      await openFilter(page);
+      await page.getByTestId("history-unit-distance").click();
+      const distancesListed = page.waitForResponse(/\/rpc\/distances_list/);
+      await applyFilter(page);
+      await distancesListed;
+      expect(requests.rounds()).toBe(listed);
     });
 
     it("距離単位でも、1ページを越える件は、末尾までスクロールすると続きが距離ごとに重複なく表示され、最後に以上の文言が表示される", async ({
@@ -794,36 +796,6 @@ test.describe("履歴", () => {
       }
     });
 
-    it("続きまでスクロールして開いた詳細の戻るリンクで戻ると、離れる前の表示が残り、同じラウンドが見え、取得し直さない", async ({
-      page,
-    }) => {
-      const credentials = await createPreparedUser(page, "e2e-history");
-      await addCompletedRounds(credentials, "復元", OVER_ONE_PAGE);
-      const requests = trackRoundsListRequests(page);
-      await page.goto("/rounds/history");
-      await expect(page.getByRole("listitem").first()).toBeVisible();
-
-      // 続きまで読み込み、最後のカードの詳細を開く。
-      await scrollToHistoryEnd(page);
-      const last = page.getByRole("link", { name: /復元-00/ });
-      await last.click();
-      await expect(page).toHaveURL(/\/rounds\/[0-9a-f-]{36}/);
-      await waitForHydration(page);
-      await page.waitForLoadState("networkidle");
-      const before = requests.all();
-
-      // 戻るリンクで履歴へ戻る。
-      await page.getByRole("link", { name: roundsText("back") }).click();
-      await expect(page).toHaveURL(/\/rounds\/history\?return=1$/);
-
-      // 全件が残り、開いたラウンドが隠れずに見え、取得は増えない。
-      await expect(page.getByRole("listitem")).toHaveCount(OVER_ONE_PAGE);
-      await expect
-        .poll(() => isOnTop(page.getByRole("link", { name: /復元-00/ })))
-        .toBe(true);
-      expect(requests.all()).toBe(before);
-    });
-
     it("履歴で完了したラウンドを削除すると、どのページにも表示されない", async ({
       page,
     }) => {
@@ -843,24 +815,6 @@ test.describe("履歴", () => {
       await scrollToHistoryEnd(page);
       await expect(page.getByRole("listitem")).toHaveCount(OVER_ONE_PAGE - 1);
       await expect(page.getByText(newest)).toHaveCount(0);
-    });
-
-    test("別の利用者でサインインして履歴を開くと、前の利用者の表示でなく最新を取得して表示する", async ({
-      page,
-    }) => {
-      const first = await signInFreshUser(page, "e2e-history");
-      await addRound(first, "前の利用者", "2026-04-01", { completed: true });
-      await page.goto("/rounds/history");
-      await expect(page.getByText("前の利用者")).toBeVisible();
-
-      // サインアウトして、別の利用者でサインインする。
-      await signOutFromSettings(page);
-      const second = await signInFreshUser(page, "e2e-history");
-      await addRound(second, "次の利用者", "2026-04-02", { completed: true });
-      await page.goto("/rounds/history");
-
-      await expect(page.getByText("次の利用者")).toBeVisible();
-      await expect(page.getByText("前の利用者")).toHaveCount(0);
     });
   });
 });

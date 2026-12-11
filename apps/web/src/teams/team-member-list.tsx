@@ -44,8 +44,7 @@ function MemberRole({
         label: t(`memberRole.${role}`),
       }))}
       value={member.role}
-      // 値は選択肢(ROLES)からしか届かない。
-      onChange={(role) => onSelect(role as TeamRole)}
+      onChange={onSelect}
       className="w-28 shrink-0"
     />
   );

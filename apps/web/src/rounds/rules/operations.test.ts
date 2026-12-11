@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  changesDistanceStructure,
   type Distance,
   distanceChangesOf,
   distanceDisabledOperation,
@@ -38,20 +37,6 @@ const distanceB: Distance = {
   is_marked: false,
 };
 
-// distanceAの設定をそのまま保存する内容。
-function configOfA(overrides: Partial<Distance> = {}): Distance {
-  return {
-    id: "d-a",
-    position_key: "a",
-    distance: 70,
-    total_ends: 12,
-    arrows_per_end: 3,
-    target_face_id: "face-1",
-    is_marked: true,
-    ...overrides,
-  };
-}
-
 const ids = { id: "d-new", eventId: "e-1", roundId: "round-1" };
 
 describe("distanceToAdd", () => {
@@ -74,7 +59,7 @@ describe("distanceToAdd", () => {
       });
     });
 
-    it("追加する距離の作成を、既存の距離の件数に続く番号のラベルで操作の列へ積む", () => {
+    it("追加する距離の作成の操作は、最後の距離の設定を引き継ぎ、次の位置キーを持つ", () => {
       // Given
       // When
       const distances = [distanceA, distanceB];
@@ -93,21 +78,6 @@ describe("distanceToAdd", () => {
         targetFaceId: "face-2",
         isMarked: false,
       });
-    });
-
-    it("位置キーは、最後のキーの最後の文字を1つ進める。`z`以上なら`a`を足す", () => {
-      // Given
-      // When
-      const keyOf = (positionKey: string) =>
-        distanceToAdd([{ ...distanceB, position_key: positionKey }], ids)
-          .distance.position_key;
-      const keys = [keyOf("b"), keyOf("y"), keyOf("z"), keyOf("az")];
-
-      // Then
-      expect(keys[0]).toBe("c");
-      expect(keys[1]).toBe("z");
-      expect(keys[2]).toBe("za");
-      expect(keys[3]).toBe("aza");
     });
 
     it("最後の距離の距離（m）が未設定の場合は、距離（m）だけ既定の70mにする", () => {
@@ -160,63 +130,6 @@ describe("distanceToAdd", () => {
           isMarked: true,
         },
       });
-    });
-  });
-});
-
-describe("changesDistanceStructure", () => {
-  describe("構成が変わる場合", () => {
-    // 1項目だけを変えた判定を確かめるため、変えた後の射数/エンドは実際の形にならない。
-    it.each([
-      { field: "総エンド数", overrides: { total_ends: 6 } },
-      { field: "射数/エンド", overrides: { arrows_per_end: 6 } },
-      { field: "的", overrides: { target_face_id: "face-2" } },
-    ])("$fieldが変わると、変わったと判定する", ({ overrides }) => {
-      // Given
-      // When
-      const distances = [distanceA, distanceB];
-      const result = changesDistanceStructure(distances, configOfA(overrides));
-
-      // Then
-      expect(result).toBe(true);
-    });
-  });
-
-  describe("構成が変わらない場合", () => {
-    it("設定を変えずに保存すると、変わらないと判定する", () => {
-      // Given
-      // When
-      const distances = [distanceA, distanceB];
-      const result = changesDistanceStructure(distances, configOfA());
-
-      // Then
-      expect(result).toBe(false);
-    });
-
-    it("距離（m）とMarked/Unmarkedだけを変えても、変わらないと判定する", () => {
-      // Given
-      // When
-      const distances = [distanceA, distanceB];
-      const result = changesDistanceStructure(
-        distances,
-        configOfA({ distance: 30, is_marked: false }),
-      );
-
-      // Then
-      expect(result).toBe(false);
-    });
-  });
-
-  describe("変更前の距離が無い場合", () => {
-    it("変わったと判定しない", () => {
-      // Given
-      const distances = [distanceB];
-
-      // When
-      const result = changesDistanceStructure(distances, configOfA());
-
-      // Then
-      expect(result).toBe(false);
     });
   });
 });
@@ -571,26 +484,6 @@ describe("shotValueAt・shotOperation", () => {
       distanceId: "d-a",
       endNumber: 2,
       shotNumber: 3,
-    });
-  });
-
-  it("マスの今の値で作った操作は、戻す・進むで元の内容でそのマスを書く1つの操作になる", () => {
-    // Given
-    const before = shotValueAt([recorded], cell);
-
-    // When
-    const operation = shotOperation(cell, before, "e-undo");
-
-    // Then
-    expect(operation).toEqual({
-      type: "shot.recorded",
-      eventId: "e-undo",
-      distanceId: "d-a",
-      endNumber: 2,
-      shotNumber: 3,
-      scoreStr: "9",
-      scoreInt: 9,
-      shooterNumber: 2,
     });
   });
 });

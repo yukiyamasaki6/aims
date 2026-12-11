@@ -8,7 +8,6 @@ import {
   RoundRecordsProvider,
   useLocalList,
   useRoundRecords,
-  useRoundView,
 } from "./round-records-context";
 import {
   createRecordsHarness,
@@ -27,19 +26,6 @@ beforeEach(() => {
 });
 
 describe("RoundRecordsProvider", () => {
-  it("提供した所有者を、子孫のuseRoundRecordsが返す", () => {
-    // Given
-    const { records } = createRecordsHarness();
-
-    // When
-    const { result } = renderHook(() => useRoundRecords(), {
-      wrapper: wrapperOf(records),
-    });
-
-    // Then
-    expect(result.current).toBe(records);
-  });
-
   it("提供が無いとき、useRoundRecordsは投げる", () => {
     // Given
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -52,14 +38,13 @@ describe("RoundRecordsProvider", () => {
   });
 });
 
-describe("useRoundView・useLocalList", () => {
-  it("読み込みの前は読み込み中とnullで、記録が変わると描き直し、取得を始めない", async () => {
+describe("useLocalList", () => {
+  it("読み込みの前はnullで、記録が変わると描き直し、取得を始めない", async () => {
     // Given
     const harness = createRecordsHarness({ offline: true });
-    const { result } = renderHook(
-      () => ({ view: useRoundView("id-2"), list: useLocalList() }),
-      { wrapper: wrapperOf(harness.records) },
-    );
+    const { result } = renderHook(() => useLocalList(), {
+      wrapper: wrapperOf(harness.records),
+    });
     const before = result.current;
 
     // When
@@ -73,11 +58,9 @@ describe("useRoundView・useLocalList", () => {
     });
 
     // Then
-    expect(before).toEqual({ view: { kind: "loading" }, list: null });
-    expect(loaded.view).toEqual({ kind: "unready", missing: "round" });
-    expect(loaded.list?.inProgress).toEqual([]);
-    expect(result.current.view.kind).toBe("shown");
-    expect(result.current.list?.inProgress.map((round) => round.id)).toEqual([
+    expect(before).toBeNull();
+    expect(loaded?.inProgress).toEqual([]);
+    expect(result.current?.inProgress.map((round) => round.id)).toEqual([
       "id-2",
     ]);
     expect(harness.fetch.single.log).toEqual([]);
@@ -85,13 +68,11 @@ describe("useRoundView・useLocalList", () => {
 });
 
 describe("サーバーの描画", () => {
-  it("端末の記録を読まず、読み込み中とnullで描く", () => {
+  it("端末の記録を読まず、nullで描く", () => {
     // Given
     const harness = createRecordsHarness();
     function Probe() {
-      const view = useRoundView("round-1");
-      const list = useLocalList();
-      return <p>{`${view.kind}:${String(list)}`}</p>;
+      return <p>{String(useLocalList())}</p>;
     }
 
     // When
@@ -102,6 +83,6 @@ describe("サーバーの描画", () => {
     );
 
     // Then
-    expect(html).toBe("<p>loading:null</p>");
+    expect(html).toBe("<p>null</p>");
   });
 });

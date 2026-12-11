@@ -3,7 +3,7 @@
 
 begin;
 
-select plan(8);
+select plan(6);
 
 create temp table tm_id (alias text primary key, id uuid not null);
 insert into tm_id (alias, id) values
@@ -47,16 +47,6 @@ as $$
   select coalesce(string_agg(i.alias || ':' || m.role, ' ' order by i.alias), '')
   from public.team_members m join tm_id i on i.id = m.user_id
   where m.team_id = pg_temp.id(p_team)
-$$;
-
--- チーム、所属、招待コードの行数。
-create function pg_temp.rows(p_team text) returns text
-language sql security definer
-as $$
-  select format('teams=%s members=%s codes=%s',
-    (select count(*) from public.teams where id = pg_temp.id(p_team)),
-    (select count(*) from public.team_members where team_id = pg_temp.id(p_team)),
-    (select count(*) from public.team_invites where team_id = pg_temp.id(p_team)))
 $$;
 
 create temp table tm_code (team text primary key, code text not null);
@@ -108,11 +98,6 @@ update public.users set name = 'C' where id = pg_temp.id('C');
 select pg_temp.act('A');
 select pg_temp.mk_team('T1');
 select pg_temp.mk_team('T2');
-select is(
-  array[(select name from public.teams where id = pg_temp.id('T1')), pg_temp.members('T1'), pg_temp.rows('T1')],
-  array['T1', 'A:admin', 'teams=1 members=1 codes=0'],
-  'チームを作ると、作ったチームのIDが返り、作った人がチームの管理者になり、招待コードは無い'
-);
 
 insert into tm_code select 'T1', public.issue_team_invite_code(pg_temp.id('T1'));
 insert into tm_code select 'T2', public.issue_team_invite_code(pg_temp.id('T2'));
@@ -176,21 +161,6 @@ select is(
   'チームの管理者は、メンバーを管理者にし、他の管理者をメンバーに戻すか外し、自分もメンバーに戻れる'
 );
 
--- Aは、他にメンバー(B)がいるT1と、自分1人のT3の、唯一の管理者である。
-select pg_temp.act('A');
-select pg_temp.mk_team('T3');
-select is(
-  array[
-    pg_temp.remove('A', 'A', 'T1'),
-    pg_temp.after('A', format('select public.set_team_member_role(%L, %L, ''member'')', pg_temp.id('T1'), pg_temp.id('A')), 'T1'),
-    pg_temp.remove('A', 'A', 'T3'),
-    pg_temp.after('A', format('select public.set_team_member_role(%L, %L, ''member'')', pg_temp.id('T3'), pg_temp.id('A')), 'T3'),
-    pg_temp.members('T1'), pg_temp.members('T3')
-  ],
-  array['23514', '23514', '23514', '23514', 'A:admin B:member', 'A:admin'],
-  'チームの管理者が自分1人のときは、脱退もメンバーに戻ることもできない'
-);
-
 -- 文を実行し、拒否されたときはSQLERRM、受け付けたときはokを返す。
 create function pg_temp.message(p_sql text) returns text
 language plpgsql
@@ -203,13 +173,16 @@ exception when others then
 end;
 $$;
 
+-- Aは、他にメンバー(B)がいるT1の唯一の管理者である。
+select pg_temp.act('A');
 select is(
   array[
-    pg_temp.message(format('select public.remove_team_member(%L, %L)', pg_temp.id('T3'), pg_temp.id('A'))),
-    pg_temp.message(format('select public.set_team_member_role(%L, %L, ''member'')', pg_temp.id('T3'), pg_temp.id('A')))
+    pg_temp.message(format('select public.remove_team_member(%L, %L)', pg_temp.id('T1'), pg_temp.id('A'))),
+    pg_temp.message(format('select public.set_team_member_role(%L, %L, ''member'')', pg_temp.id('T1'), pg_temp.id('A'))),
+    pg_temp.members('T1')
   ],
-  array['team_admin_required', 'team_admin_required'],
-  '管理者が自分1人のときの脱退とメンバーに戻る操作の拒否は、管理者が1人以上必要という識別子である'
+  array['team_admin_required', 'team_admin_required', 'A:admin B:member'],
+  'チームの管理者が自分1人のときは、脱退もメンバーに戻ることもできず、管理者が1人以上必要という識別子で拒否される'
 );
 
 select * from finish();

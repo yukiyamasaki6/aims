@@ -17,8 +17,7 @@ const CENTER_CROSS_STROKE_WIDTH_CM = 0.1;
 
 // 的をリングデータ（半径・色・境界線色）から同心円として描画する。
 // target_facesの名称文字列には依存しない。cm単位の半径をそのままviewBoxに
-// 渡すことで、拡縮・将来のクリック座標の逆変換（着弾記録UI等）にも同じ
-// 幾何データを再利用できる。1つ目の的はspotsに1要素だけ渡せばよく、
+// 渡す。1つ目の的はspotsに1要素だけ渡せばよく、
 // 3つ目（トライアングル/バーティカル）等の複数スポットもcenter_x/center_yの
 // 相対位置で正しく配置して描画する。的選択UIのように、実際のレイアウトの違いを
 // 一目で見分けたい場面で使う。center_yはデータ上「上が正」のため、SVGのy軸
@@ -73,14 +72,10 @@ function TargetFaceSpot({ spot }: { spot: TargetFaceSpotLayout }) {
   return (
     <g transform={`translate(${spot.center_x} ${-spot.center_y})`}>
       {sorted.map((r) => (
-        <circle
+        <RingCircle
           key={r.z_index}
-          cx={0}
-          cy={0}
-          r={r.radius}
-          fill={r.color}
-          stroke={r.line_color ?? "none"}
-          strokeWidth={r.line_color ? spotMaxRadius * STROKE_WIDTH_RATIO : 0}
+          ring={r}
+          strokeWidth={spotMaxRadius * STROKE_WIDTH_RATIO}
         />
       ))}
       <CenterCross />
@@ -115,11 +110,11 @@ function CenterCross() {
 // 中心から見て的の色が変わるまで連続する内側のリング（例: 標準はX,10,9の黄）を
 // 取り出す。得点表記を重ねる対象を「色」という見た目の単位で機械的に決めることで、
 // 弓種等によって得点帯の構成が変わってもハードコードなしに追従できる。
+// ringsは半径の小さい順に並べて渡す。
 function innerSameColorRings(rings: TargetFaceRing[]): TargetFaceRing[] {
-  const sorted = [...rings].sort((a, b) => a.radius - b.radius);
-  const innerColor = sorted[0].color;
+  const innerColor = rings[0].color;
   const result: TargetFaceRing[] = [];
-  for (const r of sorted) {
+  for (const r of rings) {
     if (r.color !== innerColor) break;
     result.push(r);
   }
@@ -144,24 +139,18 @@ const CENTER_DETAIL_LEFT_MARGIN_RATIO = 0.05;
 // ものだと伝わるよう、少しだけ次の色を見せる。
 const NEXT_RING_PEEK_RATIO = 0.15;
 
-function TargetFaceCenterDetail({
-  rings,
-  pixelWidth,
-}: {
-  rings: TargetFaceRing[];
-  pixelWidth: number;
-}) {
-  const cluster = innerSameColorRings(rings);
+function TargetFaceCenterDetail({ rings }: { rings: TargetFaceRing[] }) {
+  const sorted = [...rings].sort((a, b) => a.radius - b.radius);
+  const cluster = innerSameColorRings(sorted);
 
   const clusterOuterRadius = cluster[cluster.length - 1].radius;
-  const sorted = [...rings].sort((a, b) => a.radius - b.radius);
   const nextRing = sorted[cluster.length];
-  const g = centerDetailGeometry(clusterOuterRadius, nextRing, pixelWidth);
+  const g = centerDetailGeometry(clusterOuterRadius, nextRing);
 
   return (
     <svg
       viewBox={`${g.leftEdge} ${-g.bandHalfHeight} ${g.cropWidth} ${g.bandHalfHeight * 2}`}
-      width={pixelWidth}
+      width={CENTER_DETAIL_WIDTH}
       height={g.pixelHeight}
       className="box-content shrink-0 rounded-md border overflow-hidden"
       aria-hidden="true"
@@ -197,7 +186,6 @@ function TargetFaceCenterDetail({
 function centerDetailGeometry(
   clusterOuterRadius: number,
   nextRing: TargetFaceRing | undefined,
-  pixelWidth: number,
 ) {
   const cropRadius = nextRing
     ? clusterOuterRadius +
@@ -212,8 +200,8 @@ function centerDetailGeometry(
   const bandHalfHeight = viewExtent * CENTER_DETAIL_BAND_RATIO;
   const leftEdge = -viewExtent * CENTER_DETAIL_LEFT_MARGIN_RATIO;
   const cropWidth = viewExtent - leftEdge;
-  const pixelHeight = pixelWidth * ((bandHalfHeight * 2) / cropWidth);
-  // フォントサイズはpixelWidthではなくviewBoxと同じcm単位のスケールで指定する
+  const pixelHeight = CENTER_DETAIL_WIDTH * ((bandHalfHeight * 2) / cropWidth);
+  // フォントサイズはpx単位ではなくviewBoxと同じcm単位のスケールで指定する
   // 必要がある（そうしないと極端に巨大な文字になる）。
   const fontSize = clusterOuterRadius / 6;
   return {
@@ -235,8 +223,6 @@ function RingCircle({
 }) {
   return (
     <circle
-      cx={0}
-      cy={0}
       r={ring.radius}
       fill={ring.color}
       stroke={ring.line_color ?? "none"}
@@ -270,7 +256,6 @@ export function TargetFaceInfo({ face }: { face: TargetFaceView }) {
         </span>
         <TargetFaceCenterDetail
           rings={face.target_face_spots[0].target_face_rings}
-          pixelWidth={CENTER_DETAIL_WIDTH}
         />
       </span>
     </span>

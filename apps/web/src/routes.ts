@@ -1,5 +1,5 @@
 // 約束の正本：画面の経路の表。経路の定数とURLを作る関数、経路の表と、表から導く枠の一覧・URLの書き換え・枠の判定を持つ。
-// next.config.tsとserwist.config.mjsが直接読み込むため、importを持たず、型注釈以外の構文(enum等)は使わない。
+// next.config.tsとserwist.config.mjsが直接読み込むため、値のimportを持たず、型注釈以外の構文(enum等)は使わない。
 // `export const …`と、型注釈つきの`export function …`、`as const`・`satisfies`・`type`だけで書く(Nodeの型除去で読める形)。
 // サインインの確認の範囲と戻り先として許す範囲は、表から導かず、auth-routes.tsが持つ(表の行との照合はテストが行う)。
 
@@ -33,8 +33,8 @@ export function roundPath(roundId: string, from?: string): string {
 }
 
 // IDを含む画面は、全てのIDで同じ静的な枠(プレースホルダーのIDで描く)で配る。
-export const ROUND_FRAME_ID = "_";
-export const ROUND_FRAME_PATH = `${ROUNDS_PATH}/${ROUND_FRAME_ID}` as const;
+export const FRAME_ID = "_";
+export const ROUND_FRAME_PATH = `${ROUNDS_PATH}/${FRAME_ID}` as const;
 
 // チームの一覧、追加、チームの画面の経路。
 export const TEAMS_PATH = "/teams";
@@ -44,8 +44,7 @@ export function teamPath(teamId: string): string {
   return `${TEAMS_PATH}/${teamId}`;
 }
 
-export const TEAM_FRAME_ID = "_";
-export const TEAM_FRAME_PATH = `${TEAMS_PATH}/${TEAM_FRAME_ID}` as const;
+export const TEAM_FRAME_PATH = `${TEAMS_PATH}/${FRAME_ID}` as const;
 
 // 設定パネルの表示を表すURLのハッシュ。設定はパスを持たず、サインイン後の画面の上に重ねる。
 // SETTINGS_HASHは設定全体の接頭で、それ自体は分類「アカウント」として開く。
@@ -62,14 +61,15 @@ export const LINK_GOOGLE_VALUE = "1";
 // Service Workerのスクリプトの配信先。
 export const SW_PATH = "/sw.js";
 
-// 経路の表の1行。patternはURLの型(`:名前`は空でない1区切りに当たる)、frameはオフライン用に端末へ保存する枠の経路(枠を持たない画面はnull)。
+// 経路の表の1行。patternはURLの型(`:名前`は空でない1区切りに当たる)、frameは端末へ保存してService Workerが返す枠の経路(枠を持たない画面はnull)。
+// サインイン画面も枠を持つ。画面を見せてよい利用者は経路の規則(auth-routes.ts)が決め、入口が描く前に端末の識別情報で判定するため、オフラインでも開け、サインイン済みなら記録の画面へ進める。
 type ScreenRoute = { pattern: string; frame: string | null };
 
 // 経路の表。枠の判定は、上から順に当てる(静的な経路を、同じ深さの`:id`より先に置く)。
-// 行を足すときは、app/にページのファイルを置き、保護の範囲(auth-routes.ts)に入るか、公開の画面として照合のテストに名前を挙げる。
+// 行を足すときは、app/にページのファイルを置き、保護の範囲(auth-routes.ts)に入るか、公開の画面として照合のテストに見せてよい利用者を挙げる。
 export const SCREEN_ROUTES = [
   { pattern: HOME_PATH, frame: null },
-  { pattern: SIGN_IN_PATH, frame: null },
+  { pattern: SIGN_IN_PATH, frame: SIGN_IN_PATH },
   { pattern: ROUNDS_PATH, frame: ROUNDS_PATH },
   { pattern: ROUNDS_HISTORY_PATH, frame: ROUNDS_HISTORY_PATH },
   { pattern: NEW_ROUND_PATH, frame: NEW_ROUND_PATH },
@@ -79,7 +79,7 @@ export const SCREEN_ROUTES = [
   { pattern: `${TEAMS_PATH}/:id`, frame: TEAM_FRAME_PATH },
 ] as const satisfies readonly ScreenRoute[];
 
-// 枠の経路の型。サインイン後の画面の表(枠から画面の部品へ)の網羅に使う。
+// 枠の経路の型。
 export type FramePath = Exclude<(typeof SCREEN_ROUTES)[number]["frame"], null>;
 
 // 全ての画面の枠の経路(表の順)。
@@ -94,11 +94,6 @@ export const FRAME_REWRITES: { source: string; destination: string }[] =
       ? []
       : [{ source: route.pattern, destination: route.frame }],
   );
-
-// 枠の経路に対応する、ビルド成果物(.next/server/app配下)のHTMLの名前。
-export function frameHtmlOf(framePath: string): string {
-  return `${framePath.slice(1)}.html`;
-}
 
 function matches(pattern: string, pathname: string): boolean {
   const expected = pattern.split("/");

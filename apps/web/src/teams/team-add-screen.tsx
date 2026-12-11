@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
+import { useOperation } from "@/action";
 import { ScreenFrame } from "@/shell";
 import { Button, FetchState, FieldError, Input } from "@/ui";
 import { isBlank } from "./team";
@@ -11,9 +12,10 @@ import { useTeams } from "./teams-context";
 import {
   type FailurePlace,
   type OperationFailure,
+  useFailureText,
   useTeamOperations,
 } from "./use-team-operations";
-import { UserNameSetupForm, useUserName } from "./user-name";
+import { type ChangeUserName, useUserName } from "./user-name";
 
 // その区画の失敗。一致なしは欄固有。
 function sectionFailure(failure: OperationFailure | null, place: FailurePlace) {
@@ -142,6 +144,41 @@ function TeamAddForm() {
         </div>
       </TeamCenteredBody>
     </ScreenFrame>
+  );
+}
+
+// 決めていないユーザー名の設定。成功したときは、親が追加の画面へ替えるまで処理中のままにする。
+function UserNameSetupForm({
+  changeUserName,
+}: {
+  changeUserName: ChangeUserName;
+}) {
+  const t = useTranslations("teams");
+  const failureText = useFailureText();
+  const { pending, failure, run } = useOperation<string, string>();
+  const [name, setName] = useState("");
+  return (
+    <AddSection
+      label={t("userName")}
+      submitLabel={t("userNameStart")}
+      requiredText={t("userNameRequired")}
+      isEmpty={isBlank}
+      value={name}
+      onChange={setName}
+      busy={pending !== null}
+      failure={failure === null ? null : { text: failure, field: false }}
+      onSubmit={() =>
+        void run(
+          name,
+          () => changeUserName(name),
+          (result) =>
+            result.status === "ok"
+              ? null
+              : failureText("rename", result.status),
+          (result) => result.status === "ok",
+        )
+      }
+    />
   );
 }
 

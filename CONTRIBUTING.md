@@ -100,7 +100,7 @@ gh auth login
     | Target | Command (URL) | What it verifies |
     | :--- | :--- | :--- |
     | Isolated UI component logic | `pnpm test` | Runs Vitest to verify unit logic and rendering in isolation |
-    | DB schema, RLS, and triggers | `pnpm test:db` | Runs pgTAP tests against the local DB to verify schemas and security rules |
+    | DB schema, RLS, triggers, and app contracts | `pnpm test:db` | Runs pgTAP tests against the local DB to verify schemas and security rules, then checks the app's request samples and rule cases against the DB and that the generated types match the DB |
     | Multi-screen user flows | `pnpm test:e2e` | Runs Playwright to verify end-to-end flows (uses Mailpit for email-based steps) |
     | Manual visual inspection | `pnpm preview` (`http://localhost:3000`) | Builds the app and starts it to check the UI directly in the browser (no dev server; behavior under Strict Mode's double invocation is not guaranteed) |
     | Database records inspection | `pnpm db:start` (`http://localhost:54323`) | Inspects Supabase tables and auth records via Supabase Studio |
@@ -114,7 +114,7 @@ gh auth login
     pnpm lint:fix
     ```
     `pnpm lint` also checks identifier names (Biome `useNamingConvention`): camelCase for variables, functions, and parameters; PascalCase for types, classes, and React components; CONSTANT_CASE only for module-level constants; abbreviations written as words (`Db`, not `DB`). The check accepts consecutive capitals (`baseURL`) so that names defined externally can be written as is. Properties may also use snake_case so that names defined by the database or external APIs can be written as is, type properties may also use PascalCase so that the shapes of generated types (`Tables`, `Row`) can be written as is, and object literal properties may also use PascalCase and CONSTANT_CASE so that mocked component names, module constant names, and environment variable names can be written as is. `pnpm lint:fix` cannot fix this; rename the identifier. Do not rename names defined externally; only when such a name cannot fit the convention, suppress it with `// biome-ignore lint/style/useNamingConvention: <reason>`.
-    `pnpm lint` also checks the structure rules (public faces and their readers, dependency directions, wiring, package owners, and import cycles) with `apps/web/scripts/check-structure.mjs` and Biome (`docs/architecture.md`, section 4).
+    `pnpm lint` also checks the structure rules (public faces, dependency directions, wiring, package owners, and import cycles) with Biome and `apps/web/scripts/check-structure.mjs`, and `pnpm knip` reports exports that nothing reads (`docs/architecture.md`, section 4).
     `pnpm lint` also rejects hard-coded user-facing text in `apps/web/src` (`apps/web/scripts/check-hardcoded-text.mjs`). Put the text in the namespace file under `apps/web/src/messages/` (`<namespace>.ts`).
 5. Push your branch to GitHub:
     ```bash

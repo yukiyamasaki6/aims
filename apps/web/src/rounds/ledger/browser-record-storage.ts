@@ -32,7 +32,7 @@ type StoredOperation = {
   eventId: string;
   roundId: string;
   userId: string | null;
-  // 確定の印。未確定なら無い。確定済みなら、項目に分ける更新は効いた項目(サーバーの関数のキー名)、それ以外の変更はnull。
+  // 確定の印。未確定なら無い。確定済みなら、項目に分ける更新は効いた項目(サーバーの関数のキー名)、矢の記録は点数と射手の番号(`score`・`shooter_number`)、それ以外の変更はnull。
   confirmedFields?: string[] | null;
   operation: SyncOperation;
 };

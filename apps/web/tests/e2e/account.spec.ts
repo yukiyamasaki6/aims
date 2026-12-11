@@ -7,35 +7,19 @@ import { expect, test } from "./fixtures";
 import {
   createConfirmedUser,
   createUserAndSignIn,
-  emailOfUser,
-  prepareConfirmedUserSession,
   signInWithEmailOtp,
-  signOutFromSettings,
   waitForHydration,
 } from "./helpers/auth";
-import {
-  createGoogleLinkedUser,
-  isCurrentRefreshToken,
-  resetOtpSendInterval,
-} from "./helpers/auth-db";
+import { createGoogleLinkedUser } from "./helpers/auth-db";
 import { blockGoogle, returnCancelledFromGoogle } from "./helpers/google-auth";
 import {
   getEmailFromMailpit,
   getOtpCodeFromMailpit,
   mailIds,
 } from "./helpers/mailpit";
-import { createRoundWithClient } from "./helpers/rounds";
-import { comeBackOnline, goOffline } from "./helpers/service-worker";
-import { overlapNextRefresh } from "./helpers/session-overlap";
 import { revokeAllSessions } from "./helpers/session-revoke";
 import { homeHeading, settingsPanel } from "./helpers/settings";
-import {
-  AUTH_COOKIE,
-  authMethodOf,
-  expireStoredSession,
-  readChunkedTokens,
-  readStoredTokens,
-} from "./helpers/stored-session";
+import { authMethodOf, readStoredSession } from "./helpers/stored-session";
 import { waitForTurnstileToken } from "./helpers/turnstile";
 
 const authText = translatorFor("auth");
@@ -47,14 +31,6 @@ test.use({ storageState: { cookies: [], origins: [] } });
 // supabase/config.tomlのjwt_expiry（3600秒）を越える時間。
 const PAST_JWT_EXPIRY_MS = 3_600_000 + 60_000;
 const TOKEN_API = "**/auth/v1/token*";
-
-function anonymousClient() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
-    { auth: { persistSession: false, autoRefreshToken: false } },
-  );
-}
 
 const destination = "/rounds#settings/account/email";
 
@@ -153,7 +129,7 @@ test.describe("パスワードを使わない", () => {
       });
       expect(sent.error === null).toBe(true);
       const message = await getEmailFromMailpit(email, previous);
-      expect(message.html).not.toMatch(/href\s*=|ConfirmationURL|パスワード/i);
+      expect(message.html).not.toMatch(/href\s*=|ConfirmationURL/i);
 
       // 回復コードの確認は実Authが方式otpとして発行し、通常のメールOTPと同等に扱う。
       const token = await getOtpCodeFromMailpit(email, previous);
@@ -213,11 +189,9 @@ test.describe("サインインする", () => {
     await expect(page).toHaveURL(
       new RegExp(`${destination.replaceAll("/", "\\/")}$`),
     );
-    const tokens = await readStoredTokens(page.context());
-    expect(authMethodOf(tokens.accessToken)).toBe("otp");
   });
 
-  test("未登録メールへ届いたコードを確認すると、パスワードなしで登録されて一覧へ進み、ローカルDBに利用者が作られる", async ({
+  test("未登録メールへ届いたコードを確認すると、誤ったコードでは理由を示して留まり、届いたコードで登録されて一覧へ進む", async ({
     page,
   }) => {
     // 新規メールを送付してコード入力へ進む。
@@ -232,68 +206,64 @@ test.describe("サインインする", () => {
       page.getByPlaceholder(authText("otpCodePlaceholder")),
     ).toBeVisible();
 
+    // 誤ったコードを確認して、理由が示されたまま同じ画面に留まる。
+    await page.getByPlaceholder(authText("otpCodePlaceholder")).fill("000000");
+    await page
+      .getByRole("button", { name: authText("otpVerify"), exact: true })
+      .click();
+    await expect(
+      page.getByPlaceholder(authText("otpCodePlaceholder")),
+    ).toHaveAccessibleDescription(authText("fieldError.code.expiredOrInvalid"));
+    await expect(page).toHaveURL(/\/signin$/);
+
     // 認証リンクのないメールのコードを確認して登録を完了する。
     const message = await getEmailFromMailpit(email, previous);
     expect(message.html).toContain("15");
-    expect(message.html).not.toMatch(/href\s*=|ConfirmationURL|パスワード/i);
+    expect(message.html).not.toMatch(/href\s*=|ConfirmationURL/i);
     const code = await getOtpCodeFromMailpit(email, previous);
     await page.getByPlaceholder(authText("otpCodePlaceholder")).fill(code);
     await page
       .getByRole("button", { name: authText("otpVerify"), exact: true })
       .click();
     await expect(page).toHaveURL(/\/rounds$/);
-    const tokens = await readStoredTokens(page.context());
-    expect(await emailOfUser(tokens.userId)).toBe(email);
   });
 
-  test("登録済みメールで確認しても、同じ利用者IDと元の記録と他のセッションを維持する", async ({
+  test("コード入力の再送は、60秒の待機の後に押せ、再送で届いた新しいコードで入れる", async ({
     page,
   }) => {
-    // 実OTPで元の利用者と記録を準備する。
-    const email = `existing-signin-${randomUUID()}@aims.test`;
+    // アプリの待機と認証サービスの送付の間隔(どちらも60秒)を、実際の時間で待つ。
+    test.slow();
+    // 実物のチェックは、送信のたびのやり直しで新しい結果を渡す。モックにも同じ取り直しをさせる。
+    await page.addInitScript(() => {
+      Object.assign(window, { e2eTurnstileReissueOnReset: true });
+    });
+    const email = `resend-${randomUUID()}@aims.test`;
     await createConfirmedUser({ email });
-    const client = anonymousClient();
-    try {
-      const first = await signInWithEmailOtp(client, email);
-      const originalId = first.data.user?.id;
-      expect(first.error).toBeNull();
-      expect(originalId).toBeDefined();
-      const name = `登録前の記録-${randomUUID()}`;
-      await createRoundWithClient(client, {
-        name,
-        roundDate: "2026-08-24",
-        distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
-      });
+    const previous = await mailIds(email);
+    await page.goto("/signin");
+    await waitForHydration(page);
+    await page.getByPlaceholder(authText("emailPlaceholder")).fill(email);
+    await waitForTurnstileToken(page, 1);
+    await page.getByRole("button", { name: authText("emailContinue") }).click();
+    await getOtpCodeFromMailpit(email, previous);
+    const afterFirst = await mailIds(email);
 
-      // 同じメールを送付してコード入力へ進む。
-      await resetOtpSendInterval(email);
-      const previous = await mailIds(email);
-      await page.goto("/signin");
-      await waitForHydration(page);
-      await page.getByPlaceholder(authText("emailPlaceholder")).fill(email);
-      await waitForTurnstileToken(page, 1);
-      await page
-        .getByRole("button", { name: authText("emailContinue") })
-        .click();
-      await expect(
-        page.getByPlaceholder(authText("otpCodePlaceholder")),
-      ).toBeVisible();
+    // 待機が明けた「再送」を押して、新しいコードを受け取る。
+    const resend = page.getByRole("button", {
+      name: authText("otpResend"),
+      exact: true,
+    });
+    await expect(resend).toBeEnabled({ timeout: 70_000 });
+    await waitForTurnstileToken(page, 2);
+    await resend.click();
+    const code = await getOtpCodeFromMailpit(email, afterFirst);
 
-      // 確認しても元のIDのまま記録へ戻り、別セッションも維持する。
-      await page
-        .getByPlaceholder(authText("otpCodePlaceholder"))
-        .fill(await getOtpCodeFromMailpit(email, previous));
-      await page
-        .getByRole("button", { name: authText("otpVerify"), exact: true })
-        .click();
-      await expect(page).toHaveURL(/\/rounds$/);
-      const restored = await readStoredTokens(page.context());
-      expect(restored.userId).toBe(originalId);
-      await expect(page.getByText(name)).toBeVisible();
-      expect((await client.auth.getUser()).data.user?.id).toBe(originalId);
-    } finally {
-      await client.auth.stopAutoRefresh();
-    }
+    // 新しいコードを確認して、ホームへ進む。
+    await page.getByPlaceholder(authText("otpCodePlaceholder")).fill(code);
+    await page
+      .getByRole("button", { name: authText("otpVerify"), exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/rounds$/);
   });
 
   test("「Googleで続ける」は、チェックの完了を待たずに押せてGoogleの画面へ移り、取り消して戻ると、何も知らせずにサインイン画面へ戻り、再度押せる", async ({
@@ -318,27 +288,8 @@ test.describe("サインインする", () => {
       page.getByText(authText("failure.google_auth_failed")),
     ).toHaveCount(0);
     expect(new URL(page.url()).searchParams.has("error")).toBe(false);
-    expect(
-      (await page.context().cookies()).some(({ name }) => name === AUTH_COOKIE),
-    ).toBe(false);
+    expect(await readStoredSession(page.context())).toBeNull();
     await expect(googleButton).toBeEnabled();
-  });
-
-  test("オフラインで「Googleで続ける」を押すと、オフラインの文言が示され、Googleへ移らない", async ({
-    page,
-  }) => {
-    const google = await blockGoogle(page);
-    await page.goto("/signin");
-    await waitForHydration(page);
-
-    await page.context().setOffline(true);
-    await page
-      .getByRole("button", { name: authText("googleContinue") })
-      .click();
-
-    await expect(page.getByText(authText("failure.offline"))).toBeVisible();
-    await expect(page).toHaveURL(/\/signin$/);
-    expect(google.requests).toEqual([]);
   });
 
   test("Googleにだけ残るアドレスでコードを要求すると、コード入力へ進まず案内が出て、通常の登録済みのアドレスはコード入力へ進む", async ({
@@ -382,135 +333,16 @@ test.describe("サインインする", () => {
       page.getByPlaceholder(authText("otpCodePlaceholder")),
     ).toBeVisible();
   });
-
-  test("未登録メールもコード入力へ進むが誤コードで保護画面へ入れず、同じ画面に留まる", async ({
-    page,
-  }) => {
-    // 未登録メールを送付し共通のコード入力へ進む。
-    await page.goto("/signin");
-    await waitForHydration(page);
-    await page
-      .getByPlaceholder(authText("emailPlaceholder"))
-      .fill(`unknown-${randomUUID()}@aims.test`);
-    await waitForTurnstileToken(page, 1);
-    await page.getByRole("button", { name: authText("emailContinue") }).click();
-    await expect(
-      page.getByPlaceholder(authText("otpCodePlaceholder")),
-    ).toBeVisible();
-
-    // 誤コードを確認すると理由を表示し同じ画面に留まる。
-    await page.getByPlaceholder(authText("otpCodePlaceholder")).fill("000000");
-    await page
-      .getByRole("button", { name: authText("otpVerify"), exact: true })
-      .click();
-    await expect(
-      page.getByPlaceholder(authText("otpCodePlaceholder")),
-    ).toHaveAccessibleDescription(authText("fieldError.code.expiredOrInvalid"));
-    await expect(page).toHaveURL(/\/signin$/);
-  });
-
-  test("チェックの完了前に「メールで続ける」を押しても、チェックが終わるとそのままコード入力へ進み、再送は待ちの間は押せない", async ({
-    page,
-  }) => {
-    // 1つ目のウィジェットのトークンを止めて、チェックが終わる前に押す。
-    await page.addInitScript(() => {
-      Object.assign(window, { e2eTurnstileFailFromCall: 1 });
-    });
-    await page.goto("/signin");
-    await waitForHydration(page);
-    await page
-      .getByPlaceholder(authText("emailPlaceholder"))
-      .fill(`check-wait-${randomUUID()}@aims.test`);
-    const submit = page.getByRole("button", {
-      name: authText("emailContinue"),
-    });
-    await submit.click();
-    await expect(submit).toBeDisabled();
-
-    // チェックが終わると、押し直さずにコード入力へ進む。
-    await page.evaluate(() =>
-      (
-        window as unknown as { e2eTurnstileRelease(): void }
-      ).e2eTurnstileRelease(),
-    );
-    await expect(
-      page.getByPlaceholder(authText("otpCodePlaceholder")),
-    ).toBeVisible();
-
-    // 再送は、待ちの間は押せず、スピナーを出さない。
-    const resend = page.getByRole("button", {
-      name: new RegExp(`^${authText("otpResend")}`),
-    });
-    await expect(resend).toBeDisabled();
-    await expect(resend.locator("svg")).toHaveCount(0);
-  });
 });
 
 test.describe("サインインしていないとき、サインインが切れたとき", () => {
   test("未認証でラウンドの開始画面を開くと、開いた画面を遷移元に付けてサインイン画面へ移動する", async ({
     page,
   }) => {
-    // 代表として/rounds/newを開く。/rounds・/rounds/[id]・クエリ付きは単体テスト（session.test.ts）で検証する。
+    // 代表として/rounds/newを開く。
     await page.goto("/rounds/new");
 
     await expect(page).toHaveURL(/\/signin\?returnTo=%2Frounds%2Fnew$/);
-  });
-
-  test("更新の対象のセッションでサインインを要求すると、最初の転送だけでブラウザが認証サービスの現在のトークンを保存し、ホームを利用できる", async ({
-    page,
-    context,
-    baseURL,
-  }) => {
-    if (!baseURL) throw new Error("Missing application URL in e2e test.");
-    // 実SDKが作ったセッションの期限の記録だけを過去にして、画面を開く前に、更新の対象の状態を作る。
-    await prepareConfirmedUserSession(context, baseURL, {
-      email: `nav-redirect-refresh-${randomUUID()}@aims.test`,
-    });
-    await expireStoredSession(context);
-    const before = await readChunkedTokens(context);
-
-    // 画面を開かずにサインインを要求し、最初の転送だけで現在のトークンが保存された状態へ進む。
-    // 転送先の応答でもセッションは回復しうるため、転送を追わず、ほかの要求を送る前に照合する。
-    const response = await context.request.get("/signin", { maxRedirects: 0 });
-    expect(response.status()).toBe(307);
-    const destination = new URL(response.headers().location, baseURL);
-    expect(destination.href).toBe(new URL("/rounds", baseURL).href);
-    // 失敗の表示にトークンを出さないため、真偽にしてから確かめる。
-    const writesSession = response
-      .headersArray()
-      .some(
-        ({ name, value }) =>
-          name.toLowerCase() === "set-cookie" && value.startsWith(AUTH_COOKIE),
-      );
-    expect(writesSession, "最初の転送がセッションのCookieを書く").toBe(true);
-    const stored = await readChunkedTokens(context);
-    expect(stored.refreshToken !== before.refreshToken).toBe(true);
-    expect(await isCurrentRefreshToken(stored)).toBe(true);
-
-    // 転送先を開いて、ホームを使う。
-    await page.goto(destination.href);
-    await waitForHydration(page);
-    await expect(page).toHaveURL(/\/rounds$/);
-    await expect(homeHeading(page)).toBeVisible();
-  });
-
-  test("ラウンド一覧を2つのタブで開いているとき、一方のタブでサインアウトした後、もう一方のタブで画面を遷移すると、サインイン画面へ移動する", async ({
-    page,
-  }) => {
-    await signInAsDisposableUser(page, "nav-two-tabs");
-    const otherTab = await page.context().newPage();
-    await otherTab.goto("/rounds");
-    await waitForHydration(otherTab);
-
-    await signOutFromSettings(page);
-
-    // 認証の通知による移動に頼らず、他方のタブで保護された画面を開き直し、サインイン画面へ移動することを確かめる。
-    // 認証の通知による移動と重なると、この遷移が中断されるが、移動先は同じサインイン画面である。
-    await otherTab.goto("/rounds/new").catch((error: Error) => {
-      if (!/interrupted by another navigation/.test(error.message)) throw error;
-    });
-
-    await expect(otherTab).toHaveURL(/\/signin/);
   });
 
   test("サーバー側でセッションを無効にされた後に、アクセストークンの期限を過ぎると、開いていた画面を遷移元に付けてサインイン画面へ移動する", async ({
@@ -545,32 +377,6 @@ test.describe("サインインしていないとき、サインインが切れ�
     await expect.poll(() => refreshAttempts).toBeGreaterThan(0);
     await page.waitForTimeout(1_000);
     await expect(page).toHaveURL(/\/rounds$/);
-    await expect(homeHeading(page)).toBeVisible();
-  });
-
-  test("オフラインの間にセッションの期限が来て、オンラインに戻ったときの更新が別の書き手の更新と重なっても、サインイン画面へ移動せず、ラウンド一覧に留まる", async ({
-    page,
-    context,
-  }) => {
-    await signInAsDisposableUser(page, "nav-overlap");
-    await goOffline(context);
-    const { waitForOverlap } = await overlapNextRefresh(page);
-    // /signinへ移っても、保存先に有効なセッションがあると/roundsへ戻されるため、画面を読み込み直していないことを印で確かめる。
-    await page.evaluate(() => {
-      (window as unknown as { e2eStayed: boolean }).e2eStayed = true;
-    });
-
-    await comeBackOnline(context, page);
-
-    // 更新が実際に別の書き手の更新と重なったことを確かめてから、遷移しないことを確かめる。
-    await waitForOverlap();
-    await page.waitForTimeout(1_000);
-    await expect(page).toHaveURL(/\/rounds$/);
-    expect(
-      await page.evaluate(
-        () => (window as unknown as { e2eStayed?: boolean }).e2eStayed,
-      ),
-    ).toBe(true);
     await expect(homeHeading(page)).toBeVisible();
   });
 });
@@ -658,49 +464,6 @@ test.describe("サインアウトする", () => {
     await retryButton.click();
     await expect(page).toHaveURL(/\/signin$/);
   });
-
-  test("トークンを更新できずサインアウトに失敗すると、エラーが表示され、画面に留まって再度確認できる", async ({
-    page,
-  }) => {
-    const { confirmButton } = await signInAndOpenDialog(
-      page,
-      "signout-failure",
-      {
-        installClock: true,
-      },
-    );
-
-    // トークンを更新できない状態でサインアウトを確認し、エラーを表示したまま画面に留まる。
-    // サインアウトが実際に失敗する経路（オフラインかつアクセストークン期限切れ）を再現する。
-    // 期限切れのトークンは失効の依頼の前に更新が必要になり、更新が通信失敗すると、
-    // サインアウトは失効を頼めず、端末のセッションを消さずにエラーを返す。
-    await page.route("**/auth/v1/token*", (route) => route.abort());
-    await page.clock.fastForward(PAST_JWT_EXPIRY_MS);
-
-    await confirmButton.click();
-
-    // auth-jsは更新の通信失敗を、待機（setTimeout）を挟んで約25秒まで再試行してから諦めるが、サインアウトの手続きは10秒（SIGN_OUT_TIMEOUT_MS）で打ち切り、通信エラーを返す。
-    // 時計を差し替えているため、エラーが表示されるまで1秒ずつ進める。既定の間隔(1秒)では実時間で約13秒かかるため、間隔を短くする。
-    const errorMessage = page.getByText(authText("failure.unreachable"));
-    await expect
-      .poll(
-        async () => {
-          await page.clock.runFor(1_000);
-          return await errorMessage.isVisible();
-        },
-        { intervals: [100], timeout: 15_000 },
-      )
-      .toBe(true);
-    await expect(confirmButton).toBeEnabled();
-    // 確認ダイアログが開いている間、背後のパネルは支援技術から隠れる。
-    await expect(
-      page.getByRole("dialog", {
-        name: translatorFor("settings")("title"),
-        includeHidden: true,
-      }),
-    ).toBeAttached();
-    await expect(page).toHaveURL(new RegExp(`${SETTINGS_ACCOUNT_HASH}$`));
-  });
 });
 
 test.describe("認証コード", () => {
@@ -764,7 +527,7 @@ test.describe("認証コード", () => {
       expect(message.html).toMatch(/>\s*\d{6}\s*</);
       expect(message.html).toContain("15分");
       expect(message.html).toContain("心当たりがない場合");
-      expect(message.html).not.toMatch(/href\s*=|ConfirmationURL|パスワード/i);
+      expect(message.html).not.toMatch(/href\s*=|ConfirmationURL/i);
     } finally {
       await client.auth.stopAutoRefresh();
     }

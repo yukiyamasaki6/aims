@@ -1,6 +1,8 @@
 // 出力の関数が返す項目(`RoundExportItem`)の検証データ。屋外の形(各距離6エンド×6射)を既定にする。
 import { seedTargetFace } from "@/rounds/rules/target-face-test-helpers";
-import type { RoundExportDistance, RoundExportItem } from "./csv";
+import type { RoundExportItem } from "./csv";
+
+type RoundExportDistance = RoundExportItem["distances"][number];
 
 type Shot = RoundExportDistance["shots"][number];
 

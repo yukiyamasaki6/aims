@@ -43,22 +43,11 @@
   },
   "overrides": [
     {
-      "includes": ["apps/web/src/database-types.ts"],
-      "linter": { "rules": { "style": { "useNamingConvention": "off" } } }
-    },
-    {
-      "includes": ["apps/web/src/**", "!**/*.test.*", "!**/*-test-helpers.*"],
+      "includes": ["apps/web/src/**"],
       "linter": {
         "rules": {
-          "correctness": {
-            "noPrivateImports": {
-              "level": "error",
-              "options": { "defaultVisibility": "package" }
-            }
-          },
           "performance": {
-            "noNamespaceImport": "error",
-            "noReExportAll": "error"
+            "noNamespaceImport": "error"
           },
           "style": {
             "noRestrictedImports": {
@@ -75,7 +64,9 @@
                       "../../../*/**",
                       "!../../../../**",
                       "../../../../*/**",
-                      "@/*/**"
+                      "@/*/**",
+                      "!**/*-test-helpers",
+                      "!./samples/*.json"
                     ]
                   }
                 ]
@@ -93,8 +84,6 @@
         "!apps/web/src/**/use-*.ts",
         "!apps/web/src/**/index.ts",
         "!apps/web/src/app/**",
-        "!apps/web/src/proxy.ts",
-        "!apps/web/src/server/session-update.ts",
         "!apps/web/src/**/browser-*.ts"
       ],
       "linter": {

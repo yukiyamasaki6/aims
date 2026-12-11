@@ -95,12 +95,7 @@ export function HistoryRangeFields({
           label={t("historyFilterDateDirection")}
           options={directions}
           value={draft.dateDirection}
-          onChange={(next) => {
-            const dateDirection = HISTORY_SORT_DIRECTIONS.find(
-              (direction) => direction === next,
-            );
-            if (dateDirection) onChange({ dateDirection });
-          }}
+          onChange={(dateDirection) => onChange({ dateDirection })}
           testId="history-sort-date-direction"
         />
         <NullableSelect

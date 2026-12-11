@@ -51,7 +51,7 @@ test.describe("紹介画面(未認証)", () => {
 test.describe("紹介画面(認証済み)", () => {
   test.use({ storageState: CASE_USER_STATE_PATH });
 
-  test("紹介画面のまま表示され、先頭の「記録を始める」を押すと、/signinの転送を経て、ホームへ移動する", async ({
+  test("紹介画面のまま表示され、先頭の「記録を始める」を押すと、ホームへ移動する", async ({
     page,
   }) => {
     // 紹介画面を開き、移動せずに表示されることを確かめる。
@@ -59,7 +59,7 @@ test.describe("紹介画面(認証済み)", () => {
     await expect(page).toHaveURL(/\/$/);
     await expect(catchHeading(page)).toBeVisible();
 
-    // 先頭の「記録を始める」を押して、転送を経てホームへ進む。
+    // 先頭の「記録を始める」を押して、ホームへ進む。
     await startLinks(page).first().click();
     await expectHomeScreen(page);
   });

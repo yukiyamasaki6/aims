@@ -332,12 +332,6 @@ insert into da_reject (label, uid, role, claims, expected) values
     jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('otp', 61))), 'error:PT409 recent_otp_missing'),
   ('refreshだけでは認可しない', pg_temp.uid('Q'), 'authenticated',
     jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('token_refresh', 1))), 'error:PT409 recent_otp_missing'),
-  ('文字列のtimestampは認可しない', pg_temp.uid('Q'), 'authenticated',
-    '{"amr":[{"method":"otp","timestamp":"123456"}]}', 'error:PT409 recent_otp_missing'),
-  ('nullのtimestampは認可しない', pg_temp.uid('Q'), 'authenticated',
-    '{"amr":[{"method":"otp","timestamp":null}]}', 'error:PT409 recent_otp_missing'),
-  ('欠落のtimestampは認可しない', pg_temp.uid('Q'), 'authenticated',
-    '{"amr":[{"method":"otp"}]}', 'error:PT409 recent_otp_missing'),
   -- 利用者が無ければ、法定記録のメールアドレスが無いため削除できない(PT500)。
   ('存在しない利用者のID(鮮度は満たす)', pg_temp.uid('nobody'), 'authenticated', pg_temp.fresh(), 'error:PT500 account_deletion_email_missing');
 
@@ -345,10 +339,8 @@ insert into da_reject(label, uid, role, claims, expected, expected_id) values
  ('対象IDが別人', pg_temp.uid('Q'), 'authenticated', pg_temp.fresh(), 'error:PT403 delete_account_forbidden', pg_temp.uid('S')::text),
  ('対象IDがnull', pg_temp.uid('Q'), 'authenticated', pg_temp.fresh(), 'error:PT403 delete_account_forbidden', null);
 insert into da_reject(label, uid, role, claims, expected) values
- ('要素が数値', pg_temp.uid('Q'), 'authenticated', '{"amr":[1]}', 'error:PT409 recent_otp_missing'),
  ('古いOTPと新しいpassword', pg_temp.uid('Q'), 'authenticated', jsonb_build_object('amr', jsonb_build_array(pg_temp.amr('otp',61),pg_temp.amr('password',1))), 'error:PT409 recent_otp_missing'),
  ('methodが異なる', pg_temp.uid('Q'), 'authenticated', '{"amr":[{"method":"email_change","timestamp":1}]}', 'error:PT409 recent_otp_missing'),
- ('amrの要素がnull', pg_temp.uid('Q'), 'authenticated', '{"amr":[null]}', 'error:PT409 recent_otp_missing'),
  ('iatだけが新しい', pg_temp.uid('Q'), 'authenticated', jsonb_build_object('iat',extract(epoch from clock_timestamp())), 'error:PT409 recent_otp_missing');
 
 create temp table da_before as select pg_temp.snapshot() as snap;

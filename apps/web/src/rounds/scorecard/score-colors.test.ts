@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ScoringTargetFace } from "../rules";
-import {
-  contrastText,
-  formatAverage,
-  paleTone,
-  ringColorFor,
-} from "./score-colors";
+import { contrastText, formatAverage, ringColorFor } from "./score-colors";
 
 // 赤白の的(8点が赤、2点が白)。
 const redWhiteFace: ScoringTargetFace = {
@@ -38,29 +33,6 @@ describe("contrastText", () => {
   });
 });
 
-describe("paleTone", () => {
-  it("色相と彩度を保って明度を上げた背景色と、固定の黒系の文字色を返す", () => {
-    expect(paleTone("#F65058")).toEqual({ bg: "#FDCED1", fg: "#231F20" });
-    expect(paleTone("#FFFFFF")).toEqual({ bg: "#E6E6E6", fg: "#231F20" });
-  });
-
-  it("無彩色でも例外にならず、灰色の背景色を返す", () => {
-    expect(paleTone("#808080")).toEqual({ bg: "#E6E6E6", fg: "#231F20" });
-  });
-
-  it.each([
-    ["黄", "#FFE600"],
-    ["緑", "#4CD964"],
-    ["青", "#00508C"],
-    ["紫", "#8000FF"],
-    ["赤紫", "#FF0080"],
-  ])("%sの色相でも、明度0.9の薄い色を返す", (_name, hex) => {
-    const { bg } = paleTone(hex);
-    expect(bg).toMatch(/^#[0-9A-F]{6}$/);
-    expect(bg).not.toBe("#E6E6E6");
-  });
-});
-
 describe("ringColorFor", () => {
   it("的のキー構成にある点数は、そのキーのリング色を返す", () => {
     expect(ringColorFor(redWhiteFace, "8")).toBe("#F65058");
@@ -78,7 +50,7 @@ describe("ringColorFor", () => {
 });
 
 // 平均は合計÷入力済みの本数で求まるため、入力も同じ割り算で作る。
-describe("L-03 formatAverage", () => {
+describe("formatAverage", () => {
   it("10未満の平均は、小数点以下2桁で示す(1未満と0を含む)", () => {
     expect([9 / 1, 28 / 3, 2 / 3, 0 / 3].map(formatAverage)).toEqual([
       "9.00",

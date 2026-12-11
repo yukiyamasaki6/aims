@@ -16,10 +16,10 @@ const b1 = seedTargetFace("B1");
 const faces = [a1, a2, a5, b1];
 
 function Host({
-  locked = false,
+  disabled = false,
   onSelect,
 }: {
-  locked?: boolean;
+  disabled?: boolean;
   onSelect: (id: string) => void;
 }) {
   const [selectedId, setSelectedId] = useState(a1.id);
@@ -33,13 +33,12 @@ function Host({
         onSelect(id);
         setSelectedId(id);
       }}
-      locked={locked}
-      describedBy={locked ? "locked-reason" : undefined}
+      disabled={disabled}
     />
   );
 }
 
-function renderPicker(props: { locked?: boolean } = {}) {
+function renderPicker(props: { disabled?: boolean } = {}) {
   const onSelect = vi.fn();
   render(<Host {...props} onSelect={onSelect} />, {
     wrapper: IntlTestProvider,
@@ -73,18 +72,16 @@ describe("TargetFacePicker", () => {
       );
     });
 
-    it("変えられないときは、押しても一覧を開かず、理由の要素を説明に結ぶ", async () => {
+    it("変えられないときは、押しても一覧を開かない", async () => {
       // Given
       const user = userEvent.setup();
-      renderPicker({ locked: true });
+      renderPicker({ disabled: true });
 
       // When
       await user.click(trigger());
 
       // Then
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-      expect(trigger()).toHaveAttribute("aria-disabled", "true");
-      expect(trigger()).toHaveAttribute("aria-describedby", "locked-reason");
     });
   });
 

@@ -20,7 +20,7 @@ export type AccountDependencies = {
   // サインアウトと、退会の完了でのセッションの終了。
   session: Pick<Session, "signOut" | "endDeleted">;
   // 退会の成功を知ったときに呼ぶ、端末にある利用者の記録の消去(端末の保存の`eraseUser`)。全ての記録を試み、拒否しない。
-  eraseUser: (userId: string) => Promise<unknown>;
+  eraseUser: (userId: string) => Promise<void>;
   // 持ち主が`account`の関数を呼べる接続(`createDatabase<"account">()`)。
   database: AccountDatabase;
   pageNavigation: Pick<PageNavigation, "replace" | "loadReplacing">;

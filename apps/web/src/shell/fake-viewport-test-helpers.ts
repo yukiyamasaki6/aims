@@ -89,7 +89,7 @@ export function installFakeViewport(
     };
   }
 
-  const unwatch = [watch(window), watch(document)];
+  const unwatch = watch(window);
 
   let wide = options.wide;
   let landscape = options.landscape;
@@ -137,7 +137,7 @@ export function installFakeViewport(
     restore() {
       wideListeners.clear();
       orientationListeners.clear();
-      for (const undo of unwatch) undo();
+      unwatch();
       for (const restoreProperty of restores) restoreProperty();
       document.documentElement.style.removeProperty("--app-height");
     },

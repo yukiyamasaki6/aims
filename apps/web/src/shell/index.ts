@@ -12,6 +12,5 @@ export type { SettingsView } from "./settings-location";
 export { SettingsPanel } from "./settings-panel";
 export { createUpdateActivation } from "./update-activation";
 export { useAppHeight } from "./use-app-height";
-export { usePageRestore } from "./use-page-restore";
 export type { SettingsRoute } from "./use-settings-route";
 export { useSettingsRoute } from "./use-settings-route";

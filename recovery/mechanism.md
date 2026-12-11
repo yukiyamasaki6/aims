@@ -23,7 +23,7 @@
 本番のプロジェクトのIDは、`supabase/config.toml`の`[remotes.production]`の`project_id`の1か所だけに置く。
 
 - `recovery/scripts/project-ref.py`がこの値を読む。20文字の英小文字でない場合と、`[remotes.preview]`と同じIDの場合は失敗する(本番の設定をプレビューへ当てる誤りを、接続の前に止める)。
-- CD(`cd.yml`)と毎日のバックアップ(`backup.yml`)は、この値で`supabase link`し、その前に`本番のプロジェクト: <ID>`を記録に出す。読み出しに失敗すれば、接続の前に止まる。接続先とSupabase CLIの本番の設定の上書き(`[remotes.production]`)は同じ値から決まるため、常に一致する(一致した実行の記録には`Loading config override: [remotes.production]`が出る)。
+- CD(`cd.yml`)と毎日のバックアップ(`backup.yml`)は、この値で`supabase link`する。読み出しに失敗すれば、接続の前に止まる。接続先とSupabase CLIの本番の設定の上書き(`[remotes.production]`)は同じ値から決まるため、常に一致する。
 - 本番を新しいプロジェクトへ切り替えることと旧本番へ戻すことは、この1行を変えるPRを運営者がGitHubの画面で作り、必須のチェックの後にマージするだけで行う。マージで動くCDは、mainの先頭の値の先へ当たる。PRの差分が1行であることは運営者が目で確かめ、誤ったIDは`recovery cd running`と`recovery cd stopped`が見つける(下の「保全とCDの判定」)。
 - プレビューのプロジェクトのIDも同様に、`[remotes.preview]`の`project_id`の1か所に置く。プレビューDBの同期(`sync-preview-db.yml`)が`recovery/scripts/project-ref.py preview`で読み、`プレビューのプロジェクト: <ID>`を記録に出して`supabase link`する。
 - このほかに本番のIDを持つのは、Vercelの本番の環境変数`NEXT_PUBLIC_SUPABASE_URL`(と、プロジェクトに属する`NEXT_PUBLIC_SUPABASE_ANON_KEY`)と、Googleの本番のクライアントの戻り先である。Vercelの変数を保存する時点を公開の境目にしているため、`config.toml`から自動では決めない。切り替えの間、Googleの戻り先には旧と新の2件が並び、旧本番の後始末で旧を除く。
@@ -110,7 +110,7 @@ Vaultは空の確認と復元の対象外のため、復元の前に新しいプ
 | 項目 | 合格 | 不合格 | 判定できない |
 | --- | --- | --- | --- |
 | Data APIの表(`rounds`の読み取り)とRPC(`owned_round_ids`)(`stopped`) | Data APIの停止の応答(HTTP 503、`code`が`PGRST002`)で、同時にDBへの読み取り専用の接続(`select 1`)が成功した | 2xx(要求が通った)。`42501`かPostgRESTのエラー(要求がData APIかDBに届いた) | DBに接続できない(DBの障害でも同じ応答になるため)。公開キーの拒否の応答(Data APIは画面で確かめる)。接続の失敗、TLSの失敗、時間切れ(HTTPとSQLのそれぞれ15秒)、そのほかの5xxと想定外の応答 |
-| 認証の入口(`stopped --auth`。`/auth/v1/settings`) | 公開キーの拒否の応答(HTTP 401、`code`と`error_code`が無く`message`が`Unregistered API key`)で、同じキーで稼働を確かめたこと(環境変数`CHECK_AUTH_KEY_VERIFIED=1`)が渡された | 2xx | 稼働を確かめたことが渡されていない。そのほかはData APIと同じ |
+| 認証の入口(`stopped`。`/auth/v1/settings`) | 公開キーの拒否の応答(HTTP 401、`code`と`error_code`が無く`message`が`Unregistered API key`)で、同じキーで稼働を確かめたこと(環境変数`CHECK_AUTH_KEY_VERIFIED=1`)が渡された | 2xx | 稼働を確かめたことが渡されていない。そのほかはData APIと同じ |
 | 再開(`resumed`) | 表とRPCが`42501`、認証の入口が2xx、存在しないスキーマを指定した要求(`Accept-Profile: x_schema_check`)が`PGRST106`で、`hint`が`Only the following schemas are exposed: public` | 表かRPCが2xx。`hint`に`public`以外のスキーマがある | 停止の応答、公開キーの拒否(出力が示す)、そのほかの応答。1回だけ判定し、やり直しは呼び出し側が行う |
 | アカウント削除ログの利用者 | `auth.users`と`auth.identities`の件数がどちらも0 | どちらかが1以上 | 一覧の形の誤り(利用者IDの形でない行)、接続の失敗、SQLの失敗 |
 | 変えた行の変更履歴 | このトランザクションで作成か変更した(`updated_at`がトランザクションの開始以後の。追加の行は`updated_at`を書かずに入れる規則([04_repair.md](procedures/04_repair.md)の5の規則4)による)ラウンド、距離、矢の全ての行に、同じ対象の、このトランザクションで足した(`created_at`がトランザクションの開始以後の)変更履歴がある | 変更履歴のない行がある(件数を出す) | SQLの失敗 |
@@ -182,7 +182,7 @@ CIで作れないもの(本番のData APIと認証の入口の応答、本番の
 | 置き場所 | 設定 |
 | --- | --- |
 | GitHub Secrets | `BACKUP_R2_ACCESS_KEY_ID`、`BACKUP_R2_SECRET_ACCESS_KEY`、`BACKUP_HEALTHCHECK_PING_URL`と、`cd.yml`が参照する認証の秘密 |
-| GitHub Variables | `BACKUP_R2_ENDPOINT`、`BACKUP_R2_BUCKET`、`BACKUP_AGE_RECIPIENT`(`age`の公開鍵)、`GOOGLE_OAUTH_PROD_CLIENT_ID` |
+| GitHub Variables | `BACKUP_R2_ENDPOINT`、`BACKUP_AGE_RECIPIENT`(`age`の公開鍵)、`GOOGLE_OAUTH_PROD_CLIENT_ID` |
 | `apps/account-deletion-log/wrangler.toml` | `[vars]`の法定記録専用の`age`の公開鍵。置き場所はここだけで、`BACKUP_AGE_RECIPIENT`とは別の値。秘密ではない |
 | Cloudflare R2の画面 | `provision-records/`のライフサイクルとバケットロック(どちらも1096日)。設定した後に画面で読み戻して確かめる。日次の検査は、1097日(ライフサイクルの日数に`backups/`、`deletions/`と同じ1日を足した値)を過ぎて残る物を失敗にする |
 | `supabase/config.toml` | `[remotes.production]`の本番の接続先(`project_id`。CD、毎日のバックアップ、復旧用のシェルが読む唯一の置き場所。[本番の接続先](#本番の接続先))と認証の設定 |
@@ -220,7 +220,7 @@ CIで作れないもの(本番のData APIと認証の入口の応答、本番の
 | 本番で、メールとGoogleのサインインが通る | 普段の利用のたび |
 | 復旧に使う端末で、`recovery start`の道具の確認が合格する | 復旧訓練の時と、端末のOSか道具を更新した時 |
 
-復元処理、バックアップの形式、認証設定、手順書、確認のスクリプト、復旧用のシェル、本番での接続の仕方、または`recovery/`の外に置く仕組み(取得と反映のワークフロー、取得のアクション、アカウント削除ログのWorker、`supabase/`。[README.md](README.md)の関連ファイルの表)を変更したときは、CI(`recovery/tests/`)で部品と手順書の一致を確かめ、変えた段階を次の復旧訓練で通す。
+復元処理、バックアップの形式、認証設定、手順書、確認のスクリプト、復旧用のシェル、本番での接続の仕方、または`recovery/`の外に置く仕組み(取得と反映のワークフロー、取得のアクション、アカウント削除ログのWorker、`supabase/`。[README.md](README.md)の関連ファイルの表)を変更したときは、CI(`recovery/tests/`)で部品を確かめ、手順書との食い違いを[変更するときの見直し](#変更するときの見直し)で見て、変えた段階を次の復旧訓練で通す。
 復旧訓練では、手順書の各経路(中止と、公開の後に合格しない時を含む)を、いずれかの訓練で通す。
 実際の本番データを使う訓練では、利用者に影響する操作と検証環境の区別を明確にし、安全な復元先を使用する。
 

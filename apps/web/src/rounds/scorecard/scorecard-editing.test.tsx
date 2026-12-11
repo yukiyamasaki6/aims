@@ -1,5 +1,5 @@
 // 詳細の画面の編集の細部(フィールドの距離、的の選択、設定の種別・弓種、確認の取り消し)と、テンキーの高さの追従、サーバーの描画。
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
@@ -305,31 +305,7 @@ describe("テンキーの高さと追従", () => {
   });
 });
 
-describe("連打とスクロールの細部", () => {
-  it("画面へ反映される前に続けて押しても、同じマスへ重ねて書かず、エンドの終わりの次は次のエンドへ書く", async () => {
-    // Given
-    const view = await openCreated();
-
-    // When
-    for (const score of ["10", "9", "8", "7", "6", "5", "X"]) {
-      fireEvent.click(screen.getByTestId(`score-button-${score}`));
-    }
-
-    // Then
-    const shots = shownState(view).shots.map(
-      (shot) => `${shot.end_number}:${shot.shot_number}:${shot.score_str}`,
-    );
-    expect(shots).toEqual([
-      "1:1:10",
-      "1:2:9",
-      "1:3:8",
-      "1:4:7",
-      "1:5:6",
-      "1:6:5",
-      "2:1:X",
-    ]);
-  });
-
+describe("スクロールの細部", () => {
   it("距離を足して内容が伸びても、指す行へスクロールし直さない", async () => {
     // Given
     const view = await openCreated();

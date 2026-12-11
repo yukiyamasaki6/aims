@@ -42,7 +42,7 @@ export function ShooterTable({
           {SHOOTER_NUMBERS.map((number) => {
             const holder = owners.find((o) => o.shooter_number === number);
             return (
-              <tr key={number} data-testid={`shooter-slot-${number}`}>
+              <tr key={number}>
                 <th
                   scope="row"
                   className="p-0 text-center font-normal text-muted-foreground text-sm tabular-nums"
@@ -52,7 +52,7 @@ export function ShooterTable({
                 <td className="p-0">
                   <div className={ROW_CLASS}>
                     <NullableSelect
-                      label={t("shooterLabel", { number: String(number) })}
+                      label={t("membersShooterColumn")}
                       labelHidden
                       noneLabel={t("membersUnassigned")}
                       disabled={disabled}

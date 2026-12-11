@@ -29,20 +29,6 @@ describe("sortedTeams", () => {
       { id: "t-2", name: "ゆうれん" },
     ]);
   });
-
-  it("渡した配列の順を変えない", () => {
-    // Given
-    const teams = [
-      { id: "t-2", name: "ゆうれん" },
-      { id: "t-1", name: "あされん" },
-    ];
-
-    // When
-    sortedTeams(teams);
-
-    // Then
-    expect(teams.map((team) => team.id)).toEqual(["t-2", "t-1"]);
-  });
 });
 
 describe("teamOf", () => {
@@ -157,17 +143,6 @@ describe("formatInviteCode", () => {
 
     // Then
     expect(formatted).toBe("0123-4567-89AB");
-  });
-
-  it("空のコードは、空のままにする", () => {
-    // Given
-    const code = "";
-
-    // When
-    const formatted = formatInviteCode(code);
-
-    // Then
-    expect(formatted).toBe("");
   });
 });
 

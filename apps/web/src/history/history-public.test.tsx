@@ -66,6 +66,7 @@ beforeEach(() => {
 
 afterEach(() => {
   viewport.restore();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   sessionStorage.clear();
 });

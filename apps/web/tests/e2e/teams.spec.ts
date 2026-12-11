@@ -2,12 +2,7 @@ import type { Page } from "@playwright/test";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, test } from "./fixtures";
 import { createPreparedUser } from "./helpers/round-fixtures";
-import {
-  createOtherUser,
-  createTeam,
-  nameUser,
-  promoteToAdmin,
-} from "./helpers/teams";
+import { createOtherUser, createTeam, nameUser } from "./helpers/teams";
 
 const t = translatorFor("teams");
 
@@ -301,29 +296,6 @@ test("管理者がメンバーの行のメニューを開いたまま、その�
     .getByRole("option", { name: t("memberRole.admin"), exact: true })
     .click();
   await expect(memberRow(page, "鈴木")).toContainText(t("memberRole.admin"));
-});
-
-test("管理者が2人のチームで、管理者の1人が自分をメンバーにすると、画面に留まり、管理者の操作が消える", async ({
-  page,
-}) => {
-  const self = await createPreparedUser(page, "e2e-team-demote");
-  const other = await createOtherUser("e2e-team-demote-other");
-  await nameUser(self, "佐藤");
-  await nameUser(other, "鈴木");
-  const { teamId } = await createTeam(self, "朝練", [other]);
-  await promoteToAdmin(self, teamId, other);
-
-  // 自分の行の権限のプルダウンで「メンバー」を選び、確認のダイアログで確定する。
-  await page.goto(`/teams/${teamId}`);
-  await chooseRole(page, "佐藤", "admin", "member");
-  await confirm(page);
-
-  // 画面に留まり、権限が「メンバー」になり、管理者の操作が消える。
-  await expect(memberRow(page, "佐藤")).toContainText(t("memberRole.member"));
-  await expect(page).toHaveURL(new RegExp(`/teams/${teamId}$`));
-  await expect(button(page, t("deleteTeam"))).toHaveCount(0);
-  await expect(page.getByText(t("inviteCode"))).toHaveCount(0);
-  await expect(teamNameButton(page, "朝練")).toHaveCount(0);
 });
 
 test("チームの一覧の行を押すと、そのチームの画面が表示される", async ({

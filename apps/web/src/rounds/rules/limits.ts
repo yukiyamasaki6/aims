@@ -17,7 +17,5 @@ export const DISTANCE_LIMITS = {
   arrowsPerEnd: 12,
 } as const;
 
-// 名前が上限を超えるか。文字数はサーバーの`char_length`と同じく、コードポイントで数える(UTF-16の単位で数えると絵文字が2文字になる)。
-export function exceedsNameLimit(name: string): boolean {
-  return [...name].length > NAME_MAX_LENGTH;
-}
+// 射手の番号は1〜4で、選択欄の候補と射手の表の行は常にこの全部である。
+export const SHOOTER_NUMBERS: readonly number[] = [1, 2, 3, 4];

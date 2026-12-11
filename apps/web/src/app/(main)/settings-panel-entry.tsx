@@ -1,7 +1,7 @@
 "use client";
 
 import { AccountSettings, useGoogleReturn } from "@/account";
-import { NoticeList, notices } from "@/content";
+import { NoticeList, notices } from "@/notice";
 import { SettingsPanel, type SettingsRoute } from "@/shell";
 
 // 設定パネルの入口。表示の中身(分類「アカウント」とその項目の画面、お知らせの一覧)を選んで、設定パネルの枠へ渡す。

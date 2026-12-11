@@ -9,7 +9,7 @@ import { useRoundCardLeave } from "../membership";
 import { RoundCards, RowNotice, useRoundCardDelete } from "../parts";
 import { homeRoundsOf } from "./home-rounds";
 
-// ホーム(/rounds)。端末の記録の入力中のラウンドだけを出し、履歴の取得も同期の完了も待たず、取得を起こさない(R-A10。一覧の購読は取得を始めない)。
+// ホーム(/rounds)。端末の記録の入力中のラウンドだけを出し、履歴の取得も同期の完了も待たず、取得を起こさない(一覧の購読は取得を始めない)。
 // カードから削除・外れると、記録の持ち主の一覧からすぐ外れ、画面は描き直すだけで、自分では除かない。
 export function RoundsHomeScreen() {
   const t = useTranslations("rounds");

@@ -18,7 +18,12 @@ import {
 
 type Harness = Awaited<ReturnType<typeof createMembershipHarness>>;
 
-const LEFT = { status: "ok", data: { applied: true, reason: null } };
+// 外れる操作が効いた結果。成功には、通信に使った利用者が付く。
+const LEFT = {
+  status: "ok",
+  data: { applied: true, reason: null },
+  userId: "user-1",
+};
 
 beforeEach(async () => {
   await resetIndexedDb();
@@ -36,7 +41,7 @@ const inProgressOf = (harness: Harness) =>
   harness.records.list()?.inProgress.map((round) => round.id);
 
 describe("createMembership", () => {
-  describe("外れる(R-E4、S-17)", () => {
+  describe("外れる", () => {
     it("成功すると、(1)通知 (2)画面が渡した動き (3)保持の終了 の順に行い、(4)取り直しは待たずに始める", async () => {
       // Given
       const harness = await createMembershipHarness();
@@ -80,7 +85,7 @@ describe("createMembership", () => {
       expect(view.kind === "shown" && view.state.readOnly).toBe(true);
     });
 
-    it("成功した後の取り直しが失敗しても、ホームの一覧に戻らない(S-17(c))", async () => {
+    it("成功した後の取り直しが失敗しても、ホームの一覧に戻らない", async () => {
       // Given
       const harness = await createMembershipHarness();
       const roundId = await openRound(harness);
@@ -95,7 +100,7 @@ describe("createMembership", () => {
       expect(harness.records.round(roundId).kind).toBe("unready");
     });
 
-    it("このタブに未送信の記録があれば、送らずに理由を返し、動きも通知も保持の終了もしない(S-17(a))", async () => {
+    it("このタブに未送信の記録があれば、送らずに理由を返し、動きも通知も保持の終了もしない", async () => {
       // Given
       const harness = await createMembershipHarness();
       const roundId = await openRound(harness);
@@ -128,7 +133,7 @@ describe("createMembership", () => {
         ok({ applied: false, reason: "FORBIDDEN" }),
       ],
     ])(
-      "%sなら、保持をやめず、取り直しを待って結果とともに返し、動きと通知を行わない(S-17(b)(e))",
+      "%sなら、保持をやめず、取り直しを待って結果とともに返し、動きと通知を行わない",
       async (_case, reply) => {
         // Given
         const harness = await createMembershipHarness({
@@ -152,7 +157,7 @@ describe("createMembership", () => {
       },
     );
 
-    it("通信できなければ、送らず、取り直さず、通信できない結果を返す(R-E3)", async () => {
+    it("通信できなければ、送らず、取り直さず、通信できない結果を返す", async () => {
       // Given
       const harness = await createMembershipHarness();
       const roundId = await openRound(harness);
@@ -187,7 +192,7 @@ describe("createMembership", () => {
 
       // Then
       expect(outcome).toEqual({
-        write: { status: "ok", data: APPLIED.data },
+        write: { status: "ok", data: APPLIED.data, userId: "user-1" },
         refresh: "ok",
         cancellableIds: ["user-3"],
       });
@@ -238,7 +243,7 @@ describe("createMembership", () => {
       expect(changes).toHaveBeenCalledOnce();
     });
 
-    it("通信できなければ、送らず、知らせず、取り直さない(R-E3)", async () => {
+    it("通信できなければ、送らず、知らせず、取り直さない", async () => {
       // Given
       const harness = await createMembershipHarness();
       const roundId = await openRound(harness);
@@ -285,7 +290,7 @@ describe("createMembership", () => {
 
       // Then
       expect(outcome).toEqual({
-        write: { status: "ok", data: APPLIED.data },
+        write: { status: "ok", data: APPLIED.data, userId: "user-1" },
         refresh: "error",
       });
     });
@@ -388,7 +393,7 @@ describe("createMembership", () => {
     });
   });
 
-  describe("通知の購読と通信の復帰", () => {
+  describe("通知の購読", () => {
     it("購読をやめると、知らされない", async () => {
       // Given
       const harness = await createMembershipHarness();
@@ -401,21 +406,6 @@ describe("createMembership", () => {
 
       // Then
       expect(listener).not.toHaveBeenCalled();
-    });
-
-    it("オフラインの間は、通信が戻ったときに1回だけ合図を呼ぶ", async () => {
-      // Given
-      const harness = await createMembershipHarness();
-      harness.connectivity.goOffline();
-      const listener = vi.fn();
-      harness.membership.whenOnline(listener);
-
-      // When
-      harness.connectivity.goOnline();
-      harness.connectivity.goOnline();
-
-      // Then
-      expect(listener).toHaveBeenCalledOnce();
     });
   });
 });

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { AccountSummary } from "@/session";
 import {
   beginAddGoogle,
   beginGoogleLinkReturn,
@@ -9,23 +8,10 @@ import {
   linkGoogleReducer,
 } from "./link-google-flow";
 
-const linked: AccountSummary = {
-  userId: "user-1",
-  email: "archer@example.test",
-  google: { id: "identity-google", email: "archer@gmail.example.test" },
-};
-const unlinked: AccountSummary = { ...linked, google: null };
-
-const idle = initialLinkGoogleFlow(unlinked);
+const idle = initialLinkGoogleFlow;
 const adding: LinkGoogleFlow = { ...idle, pending: "adding" };
-const removing: LinkGoogleFlow = {
-  ...initialLinkGoogleFlow(linked),
-  pending: "removing",
-};
-const confirming: LinkGoogleFlow = {
-  ...initialLinkGoogleFlow(linked),
-  confirming: true,
-};
+const removing: LinkGoogleFlow = { ...idle, pending: "removing" };
+const confirming: LinkGoogleFlow = { ...idle, confirming: true };
 
 describe("beginAddGoogle", () => {
   it("初期かつオンラインなら、追加中にして依頼を返し、以前の失敗を消す", () => {
@@ -127,24 +113,20 @@ describe("beginRemoveGoogle", () => {
 
 describe("linkGoogleReducer", () => {
   describe("解除の確認", () => {
-    it("結び付きがあり実行中でなければ、確認を開く", () => {
+    it("実行中でなければ、確認を開き、以前の失敗を消す", () => {
       // Given
-      const flow = initialLinkGoogleFlow(linked);
+      const flow: LinkGoogleFlow = { ...idle, error: "google_unlink_failed" };
 
       // When
       const next = linkGoogleReducer(flow, { type: "confirmRequested" });
 
       // Then
-      expect(next.confirming).toBe(true);
+      expect(next).toEqual({ ...idle, confirming: true });
     });
 
-    it("結び付きが無いか、実行中なら、確認を開かない", () => {
+    it("実行中なら、確認を開かない", () => {
       // Given
-      const flows = [
-        idle,
-        initialLinkGoogleFlow(null),
-        { ...removing, account: linked },
-      ];
+      const flows = [adding, removing];
 
       // When
       const results = flows.map((flow) =>
@@ -161,7 +143,7 @@ describe("linkGoogleReducer", () => {
       const next = linkGoogleReducer(confirming, { type: "confirmCancelled" });
 
       // Then
-      expect(next).toEqual(initialLinkGoogleFlow(linked));
+      expect(next).toEqual(idle);
     });
 
     it("解除中は、確認を閉じない", () => {
@@ -174,38 +156,17 @@ describe("linkGoogleReducer", () => {
       // Then
       expect(next).toBe(flow);
     });
-
-    it("確認を開いた後に確定すると、解除中になる", () => {
-      // Given
-      const opened = linkGoogleReducer(initialLinkGoogleFlow(linked), {
-        type: "confirmRequested",
-      });
-
-      // When
-      const result = beginRemoveGoogle(opened, { offline: false });
-
-      // Then
-      expect(result.state).toMatchObject({
-        pending: "removing",
-        confirming: true,
-      });
-    });
   });
 
-  describe("失敗", () => {
-    it.each<[string, LinkGoogleFlow["error"]]>([
-      ["追加の失敗", "google_auth_failed"],
-      ["別のアカウントで使用中", "google_link_taken"],
-      ["解除の失敗", "google_unlink_failed"],
-    ])("%sは種類を持って載り、次の開始で消える", (_name, failure) => {
+  describe("事実の反映", () => {
+    it("finishedは、失敗を載せ、実行中と確認を解く。失敗は次の開始で消える", () => {
       // Given
-      const flow: LinkGoogleFlow = { ...adding };
+      const flow: LinkGoogleFlow = { ...removing, confirming: true };
 
       // When
       const failed = linkGoogleReducer(flow, {
         type: "finished",
-        account: null,
-        failure,
+        failure: "google_unlink_failed",
       });
       const restarted = [
         beginAddGoogle(failed, { offline: false }),
@@ -214,58 +175,8 @@ describe("linkGoogleReducer", () => {
       ].map((result) => result.state.error);
 
       // Then
-      expect(failed.error).toBe(failure);
+      expect(failed).toEqual({ ...idle, error: "google_unlink_failed" });
       expect(restarted).toEqual([null, null, null]);
-    });
-  });
-
-  describe("事実の反映", () => {
-    it("readは、概要だけを置き換える", () => {
-      // Given
-      const flow = { ...adding, error: "google_auth_failed" as const };
-
-      // When
-      const next = linkGoogleReducer(flow, { type: "read", account: linked });
-
-      // Then
-      expect(next).toEqual({ ...flow, account: linked });
-    });
-
-    it("finishedは、概要と失敗を反映し、実行中と確認を解く", () => {
-      // Given
-      const flow: LinkGoogleFlow = { ...removing, confirming: true };
-
-      // When
-      const next = linkGoogleReducer(flow, {
-        type: "finished",
-        account: unlinked,
-        failure: null,
-      });
-
-      // Then
-      expect(next).toEqual({
-        account: unlinked,
-        pending: null,
-        confirming: false,
-        error: null,
-      });
-    });
-
-    it("finishedで概要を読めなかったときは、前の概要を保ち、失敗を載せる", () => {
-      // Given
-      // When
-      const next = linkGoogleReducer(adding, {
-        type: "finished",
-        account: null,
-        failure: "google_unlink_failed",
-      });
-
-      // Then
-      expect(next).toMatchObject({
-        account: unlinked,
-        pending: null,
-        error: "google_unlink_failed",
-      });
     });
 
     it("restoredは、追加中だけを解く", () => {

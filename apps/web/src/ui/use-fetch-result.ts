@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import type { WhenOnline } from "@/action";
 
 // 取得の結果。種類は利用側が決め、この部品はok・offlineと、取得関数のrejectを写すerrorだけを扱う。
 type Fetched = { status: string };
@@ -15,7 +14,7 @@ const ERROR = { status: "error" } as const;
 // 最後に始めた取得の結果だけを採る。
 export function useFetchResult<R extends Fetched>(
   fetcher: () => Promise<R>,
-  whenOnline: WhenOnline,
+  whenOnline: (listener: () => void) => () => void,
 ): {
   view: R | typeof ERROR | typeof LOADING;
   // 取得中の表示に戻して取り直す。

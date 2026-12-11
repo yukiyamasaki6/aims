@@ -43,7 +43,7 @@ export function createAuthenticator(
     readCurrentAccount: () => readCurrentAccount(auth),
     ...createGoogleAuthenticator(auth),
     ...createChangeEmailAuthenticator(auth),
-    // この端末のサインインだけを終える。終えられたかは、呼び出し側が、この後のサインインの状態の読み取りで決める。
+    // この端末のサインインだけを終える。
     signOutHere: () => revokeAndClear(auth),
     discardHere: () => toCallResult(() => signOut(auth())),
     subscribe: (listener) => {
@@ -102,7 +102,7 @@ function failedResult(error: AuthError): {
   return { kind: "failed", failure: toAuthFailure(error, REJECTION_KINDS) };
 }
 
-// 失効の済んだ(またはセッションの無い)保存先を削除して通知を出す。ここでのエラーは無視する(失効済みのため。終えられたかは後続の読み取りが判定する)。
+// 失効の済んだ(またはセッションの無い)保存先を削除して通知を出す。ここでのエラーは無視する(失効済みのため)。
 async function clearLocal(auth: () => Auth): Promise<CallResult> {
   await signOut(auth());
   return { kind: "accepted" };
@@ -284,15 +284,14 @@ function redirectToOf(path: string): string {
   return `${window.location.origin}${path}`;
 }
 
-// 認証サービスの利用者から、アカウントの概要を作る。identitiesを読めないときはnull。
-function summaryOf(user: User): AccountSummary | null {
-  const { identities } = user;
-  if (!identities) return null;
+// 認証サービスの利用者から、アカウントの概要を作る。
+// 認証サービスの応答の利用者は、メールアドレスと手段の一覧を常に持つ(サインインした利用者は確認済みのアドレスを持つ)。SDKの型が省略を許すため、空で補う。
+function summaryOf(user: User): AccountSummary {
   return {
     userId: user.id,
-    email: user.email ?? null,
+    email: user.email ?? "",
     google: googleIdentityOf(
-      identities.map((identity) => ({
+      (user.identities ?? []).map((identity) => ({
         id: identity.identity_id,
         provider: identity.provider,
         email:
@@ -304,11 +303,12 @@ function summaryOf(user: User): AccountSummary | null {
   };
 }
 
-// 現在の利用者を認証サービスで読み直す。読めないときはnull。
+// セッションを更新して、現在の利用者を読み直す。読めないときはnull。
+// 利用者の読み直し(getUser)と手段の解除は、保存したセッションの利用者を更新しない。保存したセッションの利用者は、起動時とタブが表に戻ったときのサインインの通知で概要として書かれるため、更新で新しくする。
 async function readAccount(auth: () => Auth): Promise<AccountSummary | null> {
   try {
-    const { data, error } = await auth().getUser();
-    return error ? null : summaryOf(data.user);
+    const { data, error } = await auth().refreshSession();
+    return error || !data.user ? null : summaryOf(data.user);
   } catch {
     return null;
   }
@@ -406,6 +406,7 @@ async function confirmEmailChange(
 
 // 認証サービスのイベント名を、内側の出来事に写す。通知しない出来事はnull。
 // SIGNED_IN、利用者のいる起動時のセッションの復元は、signed-in。SIGNED_OUTはsigned-out。
+// SDKは、起動時とタブが表に戻ったときにも、保存したセッションでSIGNED_INを知らせる。
 // 利用者のいない起動時と、その他の出来事(TOKEN_REFRESHED、PASSWORD_RECOVERY、USER_UPDATEDなど)は通知しない。
 // 利用者のいない起動時は、未サインインではなく確かめられなかっただけの可能性があるため、記録を消さない。
 function toSignInChange(

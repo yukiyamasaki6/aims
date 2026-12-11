@@ -33,7 +33,7 @@ const NON_ASCII = /[\u0080-￿]/;
 const LETTER = /\p{L}/u;
 // 除くのは、テストとテスト補助、文言の一覧(`messages/`)、生成型、お知らせの内容(運営が書くデータ。復旧の手順がパスで名指しする)の1ファイルである。
 const EXCLUDED_FILE =
-  /(\.(test|spec)\.tsx?$|-test-helpers\.tsx?$|^messages\/|^database-types\.ts$|^content\/notice\/notices\.ts$)/;
+  /(\.(test|spec)\.tsx?$|-test-helpers\.tsx?$|^messages\/|^database-types\.ts$|^notice\/notices\.ts$)/;
 const SOURCE_FILE = /\.tsx?$/;
 
 const RULES = {

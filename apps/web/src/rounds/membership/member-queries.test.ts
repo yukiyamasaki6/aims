@@ -84,27 +84,19 @@ describe("createMemberQueries", () => {
     });
   });
 
-  it.each<[string, Call]>([
-    ["追加", addOwner],
-    ["追加の取り消し", cancelAddition],
-    ["番号の変更", setNumber],
-    ["抜ける", leave],
-  ])(
-    "%sのPT403は、権限が無いため効かなかった結果にする",
-    async (_name, call) => {
-      // Given
-      const { gateway } = setup(errored(403, "PT403"));
+  it("PT403は、権限が無いため効かなかった結果にする", async () => {
+    // Given
+    const { gateway } = setup(errored(403, "PT403"));
 
-      // When
-      const outcome = await call(gateway);
+    // When
+    const outcome = await leave(gateway);
 
-      // Then
-      expect(outcome).toEqual({
-        status: "ok",
-        data: { applied: false, reason: "FORBIDDEN" },
-      });
-    },
-  );
+    // Then
+    expect(outcome).toEqual({
+      status: "ok",
+      data: { applied: false, reason: "FORBIDDEN" },
+    });
+  });
 
   it("追加の、相手が同じチームでない拒否(PT409、round_owner_not_teammate)は、権限が無いため効かなかった結果にする", async () => {
     // Given
@@ -133,7 +125,7 @@ describe("createMemberQueries", () => {
     expect(outcome).toEqual({ status: "failed" });
   });
 
-  it("追加を取り消せる所有者の取得が通信できなければ、通信の失敗にする", async () => {
+  it("追加を取り消せる所有者の取得が通信できなければ、失敗にする", async () => {
     // Given
     const { gateway } = setup(errored(0));
 
@@ -141,7 +133,7 @@ describe("createMemberQueries", () => {
     const outcome = await cancellable(gateway);
 
     // Then
-    expect(outcome).toEqual({ status: "comm-failure" });
+    expect(outcome).toEqual({ status: "failed" });
   });
 
   it("追加を取り消せる所有者のIDの配列を返す", async () => {

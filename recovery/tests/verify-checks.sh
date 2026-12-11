@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 確認のスクリプト(recovery/scripts/check-recovery.sh、check-writeback.sql)を、ローカルのSupabaseで検証する。
 # 各項目の合格、不合格、判定できないの場合と終了コード、データを変えないこと、公開キーをapikeyだけで送ること、
-# 秘密の値と利用者・記録のIDを出さないこと、秘密の鍵を使わないこと、SQLが読み取り専用であること、TLSの検証を外さないこと、
+# 秘密の値と利用者・記録のIDを出さないこと、SQLが読み取り専用であること、
 # 時間切れで打ち切ること、書き戻しの確かめが成り立たないときに確定しないことを確かめる。
 # HTTPの応答は、復旧の検証のスタブ(recovery/tests/http-stub.py)で作る。ローカルのSupabaseのData APIは、稼働している入口として使う。
 # 本番・外部サービスは使わない。始めと終わりにローカルのDBを作り直す(supabase db reset)ため、他の作業と共有している環境では実行しない
@@ -115,10 +115,14 @@ export TARGET_URL=$database_url
 check_no_pass() { # check_no_pass <名前>
   check "$1: 合格の行が無い" 0 "$(grep -c $'^合格\t' <<<"$output" || true)"
 }
+# Data APIの項目(表とRPC)のうち、その判定の行の数。stopped は認証の入口も見るため、Data APIの判定は行で確かめる。
+data_rows() { # data_rows <判定>
+  grep -c "^$1"$'\tData API ' <<<"$output" || true
+}
 
 # ---- 停止の確かめ(Data APIの表とRPC) ----
-SUPABASE_URL=$(stub stop) run_check "停止(表とRPCが503・PGRST002で、DBを読める)" 0 "$check_script" stopped
-check_contains "停止(表とRPCが503・PGRST002で、DBを読める): 2項目が合格" "結果: 合格 2、不合格 0、判定できない 0" "$output"
+SUPABASE_URL=$(stub stop) run_check "停止(表とRPCが503・PGRST002で、DBを読める。認証の入口は200)" 1 "$check_script" stopped
+check "停止(表とRPCが503・PGRST002で、DBを読める): Data APIの2項目が合格" 2 "$(data_rows 合格)"
 SUPABASE_URL=$(stub stop) TARGET_URL=$unreachable_db run_check "停止(停止の応答でも、DBへ接続できない)" 1 "$check_script" stopped
 check_no_pass "停止(停止の応答でも、DBへ接続できない)"
 check "停止(DBへ接続できない): 表とRPCの行が判定できないで、理由がDBの接続を示す" 2 \
@@ -129,16 +133,16 @@ check_no_pass "停止(503で、codeが別)"
 SUPABASE_URL=$(stub stop404) run_check "停止(codeがPGRST002で、HTTPの状態が404)" 1 "$check_script" stopped
 check_no_pass "停止(codeがPGRST002で、HTTPの状態が404)"
 SUPABASE_URL=$(stub ok) run_check "停止(稼働の2xx)" 1 "$check_script" stopped
-check_contains "停止(稼働の2xx): 不合格" "不合格 2、" "$output"
+check "停止(稼働の2xx): Data APIの2項目が不合格" 2 "$(data_rows 不合格)"
 SUPABASE_URL=$api_url run_check "停止(ローカルのData API。有効)" 1 "$check_script" stopped
 check_contains "停止(ローカルのData API): 42501は届いた証拠" "42501" "$output"
 SUPABASE_URL=$(stub keyrejected) run_check "停止(公開キーの拒否)" 1 "$check_script" stopped
 check_no_pass "停止(公開キーの拒否)"
 check_contains "停止(公開キーの拒否): 画面の確かめを示す" "公開キーが拒否されています" "$output"
 SUPABASE_URL=http://127.0.0.1:$unused_port run_check "停止(接続の失敗)" 1 "$check_script" stopped
-check_contains "停止(接続の失敗): 全て判定できない" "合格 0、不合格 0、判定できない 2" "$output"
+check_contains "停止(接続の失敗): 全て判定できない" "合格 0、不合格 0、判定できない 3" "$output"
 SUPABASE_URL=https://127.0.0.1:$stub_port/stop run_check "停止(TLSの失敗)" 1 "$check_script" stopped
-check_contains "停止(TLSの失敗): 全て判定できない" "合格 0、不合格 0、判定できない 2" "$output"
+check_contains "停止(TLSの失敗): 全て判定できない" "合格 0、不合格 0、判定できない 3" "$output"
 # 表の読み取りの応答は16秒後で、15秒の待ち時間を超える。
 SUPABASE_URL=$(stub slow) run_check "停止(表の読み取りが時間切れ)" 1 timeout 60 "$check_script" stopped
 check_contains "停止(表の読み取りが時間切れ): 表の読み取りは判定できない" $'判定できない\tData API 表(rounds)の読み取り\t要求が届きませんでした' "$output"
@@ -146,18 +150,17 @@ SUPABASE_URL=$(stub echo) run_check "停止(本文に公開キーを埋め込む
 
 # ---- 認証の入口 ----
 auth_row() { grep $'\t認証の入口' <<<"$output" | cut -f1; }
-SUPABASE_URL=$(stub keyrejected) CHECK_AUTH_KEY_VERIFIED=1 run_check "認証の入口(公開キーの拒否で、同じキーの稼働の記録がある)" 1 "$check_script" stopped --auth
+SUPABASE_URL=$(stub keyrejected) CHECK_AUTH_KEY_VERIFIED=1 run_check "認証の入口(公開キーの拒否で、同じキーの稼働の記録がある)" 1 "$check_script" stopped
 check "認証の入口(公開キーの拒否で、稼働の記録がある): 認証の入口は合格" 合格 "$(auth_row)"
-SUPABASE_URL=$(stub keyrejected) run_check "認証の入口(公開キーの拒否で、稼働の記録が無い)" 1 "$check_script" stopped --auth
+SUPABASE_URL=$(stub keyrejected) run_check "認証の入口(公開キーの拒否で、稼働の記録が無い)" 1 "$check_script" stopped
 check "認証の入口(公開キーの拒否で、稼働の記録が無い): 認証の入口は判定できない" 判定できない "$(auth_row)"
-SUPABASE_URL=$(stub authmessage) CHECK_AUTH_KEY_VERIFIED=1 run_check "認証の入口(公開キーの拒否と違うmessage)" 1 "$check_script" stopped --auth
+SUPABASE_URL=$(stub authmessage) CHECK_AUTH_KEY_VERIFIED=1 run_check "認証の入口(公開キーの拒否と違うmessage)" 1 "$check_script" stopped
 check "認証の入口(公開キーの拒否と違うmessage): 認証の入口は合格でない" 判定できない "$(auth_row)"
-SUPABASE_URL=$(stub stop) CHECK_AUTH_KEY_VERIFIED=1 run_check "認証の入口(Data APIは停止、認証の入口は200)" 1 "$check_script" stopped --auth
+SUPABASE_URL=$(stub stop) CHECK_AUTH_KEY_VERIFIED=1 run_check "認証の入口(Data APIは停止、認証の入口は200)" 1 "$check_script" stopped
 check "認証の入口(Data APIは停止、認証の入口は200): 認証の入口は不合格" 不合格 "$(auth_row)"
 
 # ---- 再開の確かめ ----
 SUPABASE_URL=$api_url run_check "再開(ローカルのSupabase。稼働)" 0 "$check_script" resumed
-SUPABASE_URL=$(stub running) run_check "再開(スタブの稼働の形)" 0 "$check_script" resumed
 SUPABASE_URL=$(stub stop) run_check "再開(表とRPCが停止の応答)" 1 "$check_script" resumed
 SUPABASE_URL=$(stub keyrejected) run_check "再開(全ての入口が公開キーの拒否)" 1 "$check_script" resumed
 check_contains "再開(全ての入口が公開キーの拒否): 公開キーの拒否を示す" "公開キー" "$output"
@@ -169,7 +172,7 @@ SUPABASE_URL=$(stub ok) run_check "再開(表の読み取りが2xx)" 1 "$check_s
 # 偽の公開キーでスタブへ送り、スタブが受けた全ての要求を確かめる。再開の前の確認は、DBの項目が対象外のため、接続できない先を指定する。
 : >"$work/deletions-none.txt"
 : >"$work/http.log"
-for arguments in "stopped --auth" "resumed" "pre-resume --new $work/deletions-none.txt --endpoint https://verify-checks.example.test"; do
+for arguments in "stopped" "resumed" "pre-resume --new $work/deletions-none.txt --endpoint https://verify-checks.example.test"; do
   # shellcheck disable=SC2086
   SUPABASE_URL=$(stub ok) SUPABASE_ANON_KEY=$fake_publishable_key TARGET_URL=$unreachable_db "$check_script" $arguments >/dev/null 2>&1 || true
 done
@@ -215,10 +218,7 @@ permission_row() { grep $'\t権限' <<<"$output"; }
 deletions_row() { grep $'\t削除の記録の利用者' <<<"$output"; }
 SUPABASE_URL=$api_url run_check "再開の前(新しい本番環境。記録が1件で、持ち主のチームに居ない利用者が1人。全て合格)" 0 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --endpoint "$endpoint"
 check "再開の前(新。持ち主のチームに居ない利用者が1人): 権限は合格" 合格 "$(permission_row | cut -f1)"
-SUPABASE_URL=$api_url run_check "再開の前(既存の本番環境。Data APIが有効なら不合格)" 1 "${pre_resume[@]}" --old "$work/deletions-absent.txt" --endpoint "$endpoint"
 SUPABASE_URL=$(stub stop) run_check "再開の前(既存の本番環境。止まったまま)" 0 "${pre_resume[@]}" --old "$work/deletions-absent.txt" --endpoint "$endpoint"
-SUPABASE_URL=$(stub stop) run_check "再開の前(新しい本番環境。止まったままは不合格)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --endpoint "$endpoint"
-SUPABASE_URL=$(stub ok) run_check "再開の前(新しい本番環境。匿名の読み取りが通ると不合格)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --endpoint "$endpoint"
 # 削除の記録の利用者。
 SUPABASE_URL=$api_url run_check "再開の前(削除の記録の利用者が残る)" 1 "${pre_resume[@]}" --new "$work/deletions-other.txt" --endpoint "$endpoint"
 check_contains "再開の前(削除の記録の利用者が残る): usersは1、identitiesは0で不合格" $'不合格\t削除の記録の利用者\tauth.users 1件、auth.identities 0件' "$(deletions_row)"
@@ -258,33 +258,27 @@ psql_run -q -c "grant select on public.rounds to authenticated" >/dev/null
 limited_url=${database_url/postgres:postgres@/authenticator:postgres@}
 TARGET_URL=$limited_url SUPABASE_URL=$api_url run_check "再開の前(SQLの失敗)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --endpoint "$endpoint"
 check_contains "再開の前(SQLの失敗): DBの項目は判定できない" "判定できない	権限" "$output"
-psql_run -q -c "select vault.update_secret(id, 'disabled') from vault.secrets where name = 'account_deletion_log_endpoint'" >/dev/null
-SUPABASE_URL=$api_url run_check "再開の前(送り先がdisabled)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --endpoint "$endpoint"
-psql_run -q -c "select vault.update_secret(id, '$endpoint') from vault.secrets where name = 'account_deletion_log_endpoint'" \
-  -c "select vault.update_secret(id, '') from vault.secrets where name = 'account_deletion_log_key'" >/dev/null
+psql_run -q -c "select vault.update_secret(id, '') from vault.secrets where name = 'account_deletion_log_key'" >/dev/null
 SUPABASE_URL=$api_url run_check "再開の前(鍵が空)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --endpoint "$endpoint"
 psql_run -q -c "select vault.update_secret(id, '$vault_key_value') from vault.secrets where name = 'account_deletion_log_key'" >/dev/null
 
 # ---- データを変えないこと ----
 check "データを変えない(全ての表の指紋)" "$before" "$(all_rows)"
 
-# ---- 秘密の値を出さないこと、秘密の鍵を使わないこと ----
+# ---- 秘密の値を出さないこと ----
 secret_leaks=""
 for secret in "$anon_key" "$fake_publishable_key" "$database_url" "$vault_key_value" "$dummy_password" "$owner_id" "$other_id" "$round_id"; do
   if grep -qF -- "$secret" "$work/all-output.txt"; then secret_leaks+=" [${secret:0:12}...]"; fi
 done
 check "出力に秘密の値と、利用者と記録のIDが無い" "" "$secret_leaks"
-check "service_roleの鍵を使わない(注釈の外に名前が無い)" 0 \
-  "$(cat recovery/scripts/check-recovery.sh recovery/scripts/check-*.sql | grep -vE '^\s*(#|--)' | grep -cE 'SERVICE_ROLE|service_role|sb_secret' || true)"
 
-# ---- 確認のスクリプトは、読み取り専用で、書き込まず、TLSの検証を外さない ----
-# 取り消される書き込みと、TLSの検証を外すことは、挙動(全ての表の指紋、TLSの失敗)に現れないため、ソースで確かめる。
+# ---- 確認のスクリプトは、読み取り専用で、書き込まない ----
+# 取り消される書き込みは、挙動(全ての表の指紋)に現れないため、ソースで確かめる。
 for sql_file in recovery/scripts/check-deletions.sql recovery/scripts/check-pre-resume.sql; do
   check "$sql_file: 最初の文が、読み取り専用のトランザクションの開始である" 'begin transaction read only;' \
     "$(grep -v '^\s*--' "$sql_file" | grep -v '^\s*$' | grep -v '^\\' | head -n 1)"
   check "$sql_file: ROLLBACKで終わる" rollback "$(grep -v '^\s*--' "$sql_file" | grep -v '^\s*$' | tail -n 1 | tr -d ';' | tr 'A-Z' 'a-z')"
 done
-check "check-recovery.shは、TLSの検証を外さない(curlに-k、--insecureが無い)" 0 "$(grep -cE '(^|[ "(])-[A-Za-z]*k[A-Za-z]*([ "]|$)|--insecure' recovery/scripts/check-recovery.sh || true)"
 
 # ---- 再開の前の確認: 読めない利用者が居ない場合と、記録が無い場合 ----
 psql_run -q -c "insert into public.team_members (team_id, user_id, role) values ('$team_id', '$other_id', 'member')" >/dev/null

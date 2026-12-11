@@ -2,7 +2,6 @@
 
 import { ChevronRight } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { memo, type ReactNode } from "react";
 import { cn } from "@/ui";
 import { DistanceInfo } from "../parts";
 import {
@@ -21,10 +20,7 @@ import type { Pointer } from "./pointer";
 import { formatAverage, paleTone, ringColorFor } from "./score-colors";
 import { followRowKey } from "./scroll-to-pointer";
 
-const NO_SHOTS: Shot[] = [];
-
-// 距離1つのカード。見出し(押すと編集を開く)、編集のダイアログ、小計、エンドの行。
-// エンドの行は、行の内容(矢、指しているマス)が変わったときだけ描き直す(最大の構成でも、1本の入力で全ての行を描き直さない)。
+// 距離1つのカード。見出し(押すと編集を開く)、小計、エンドの行。
 export function DistanceCard({
   distance: d,
   displayNumber,
@@ -34,9 +30,8 @@ export function DistanceCard({
   readOnly,
   showShooterNumber,
   pointer,
-  onToggleEditing,
+  onOpenEditing,
   onSelectCell,
-  editor,
 }: {
   distance: Distance;
   // 画面に並ぶ順での距離の番号(1始まり)。テストの目印と要素のidに使う。
@@ -50,10 +45,8 @@ export function DistanceCard({
   // 記録済みのマスに射手の番号を添えるか(ラウンド全体の矢の射手が2種類以上)。
   showShooterNumber: boolean;
   pointer: Pointer;
-  onToggleEditing: () => void;
+  onOpenEditing: () => void;
   onSelectCell: (cell: ShotCell) => void;
-  // 開いている編集のダイアログ。
-  editor: ReactNode;
 }) {
   const face = targetFaces.find((f) => f.id === d.target_face_id);
   const byEnd = new Map<number, Shot[]>();
@@ -69,7 +62,7 @@ export function DistanceCard({
       distance={d}
       displayNumber={displayNumber}
       end={end}
-      endShots={byEnd.get(end) ?? NO_SHOTS}
+      endShots={byEnd.get(end) ?? []}
       targetFace={face}
       readOnly={readOnly}
       showShooterNumber={showShooterNumber}
@@ -90,14 +83,13 @@ export function DistanceCard({
     >
       {/* 小計の張り付きの範囲(直接の親)を最終行の手前までにするため、最終行以外をこの内側にまとめる。 */}
       <div>
-        <DistanceToggle
+        <DistanceHeader
           distance={d}
           displayNumber={displayNumber}
           roundFormat={roundFormat}
           targetFaces={targetFaces}
-          onToggle={readOnly ? undefined : onToggleEditing}
+          onOpen={readOnly ? undefined : onOpenEditing}
         />
-        {editor}
         <DistanceSubtotalBar
           displayNumber={displayNumber}
           summary={summarizeDistance(d.id, face, [...byEnd.values()].flat())}
@@ -119,18 +111,18 @@ export function DistanceCard({
 }
 
 // 距離の見出し。読むだけのときは押せない。小計(z-10)が下の余白へ食い込むので、区切り線が隠れないよう小計より上に、スクロールで合計(z-20)を覆わないよう合計より下に重ねる。
-function DistanceToggle({
+function DistanceHeader({
   distance: d,
   displayNumber,
   roundFormat,
   targetFaces,
-  onToggle,
+  onOpen,
 }: {
   distance: Distance;
   displayNumber: number;
   roundFormat: string;
   targetFaces: TargetFaceOption[];
-  onToggle: (() => void) | undefined;
+  onOpen: (() => void) | undefined;
 }) {
   const testId = `distance-config-toggle-${displayNumber}`;
   const className =
@@ -145,7 +137,7 @@ function DistanceToggle({
       totalEnds={d.total_ends}
     />
   );
-  if (!onToggle) {
+  if (!onOpen) {
     return (
       <div data-testid={testId} className={className}>
         {info}
@@ -156,7 +148,7 @@ function DistanceToggle({
     <button
       type="button"
       data-testid={testId}
-      onClick={onToggle}
+      onClick={onOpen}
       className={className}
     >
       {info}
@@ -225,36 +217,8 @@ type EndRowProps = {
   onSelectCell: (cell: ShotCell) => void;
 };
 
-function sameShots(a: Shot[], b: Shot[]): boolean {
-  return (
-    a.length === b.length &&
-    a.every(
-      (shot, i) =>
-        shot.shot_number === b[i].shot_number &&
-        shot.score_str === b[i].score_str &&
-        shot.shooter_number === b[i].shooter_number,
-    )
-  );
-}
-
-// 行の内容が同じなら描き直さない。矢は、行ごとに作り直される配列なので、値で比べる。
-function sameRow(a: EndRowProps, b: EndRowProps): boolean {
-  return (
-    a.distance.id === b.distance.id &&
-    a.distance.arrows_per_end === b.distance.arrows_per_end &&
-    a.displayNumber === b.displayNumber &&
-    a.end === b.end &&
-    a.targetFace === b.targetFace &&
-    a.readOnly === b.readOnly &&
-    a.showShooterNumber === b.showShooterNumber &&
-    a.pointedNumber === b.pointedNumber &&
-    a.onSelectCell === b.onSelectCell &&
-    sameShots(a.endShots, b.endShots)
-  );
-}
-
 // エンド1行。番号・得点・小計を罫線で区切り、折り返さずに並べる。得点のマスは射数と行の幅に応じて等分する。
-const EndRow = memo(function EndRow({
+function EndRow({
   distance,
   displayNumber,
   end,
@@ -309,7 +273,7 @@ const EndRow = memo(function EndRow({
       </div>
     </div>
   );
-}, sameRow);
+}
 
 // マス1つ。セル全体を押せる範囲とする。
 function CellButton({

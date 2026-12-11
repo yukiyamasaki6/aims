@@ -23,7 +23,7 @@ function renderAccount({
   stored = SUMMARY,
   onMove = vi.fn(),
 }: {
-  stored?: AccountSummary | null;
+  stored?: AccountSummary;
   onMove?: () => void;
 } = {}) {
   const h = createAccountHarness({ stored, reading: stored });
@@ -61,17 +61,25 @@ describe("設定の分類「アカウント」", () => {
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
   });
 
-  it("端末の概要の記録が無いときは、メールアドレスを空で示し、記録が書かれると示す", () => {
+  it("端末の概要の記録が書き換わると、新しいメールアドレスとGoogleの手段を示す", () => {
     // Given
-    const h = renderAccount({ stored: null });
-    const before = h.container.textContent ?? "";
+    const h = renderAccount();
 
     // When
-    act(() => h.summaries.write(SUMMARY));
+    act(() =>
+      h.summaries.write({
+        ...SUMMARY,
+        email: "new@example.com",
+        google: { id: "identity-1", email: "archer@gmail.example" },
+      }),
+    );
 
     // Then
-    expect(before).not.toContain("user@example.com");
-    expect(screen.getByText("user@example.com")).toBeVisible();
+    expect(screen.getByText("new@example.com")).toBeVisible();
+    expect(screen.getByText("archer@gmail.example")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: authText("linkGoogleRemove") }),
+    ).toBeVisible();
   });
 
   it.each([

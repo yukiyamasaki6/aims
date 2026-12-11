@@ -35,17 +35,17 @@ const pending = () => new Promise<never>(() => {});
 // 設定の分類「アカウント」を描き、その「Google認証」の行を操作する。
 function setup(
   options: {
-    stored?: AccountSummary | null;
+    stored?: AccountSummary;
     read?: AccountSummary;
     offline?: boolean;
     googleReturn?: GoogleReturn;
   } = {},
 ) {
-  const stored = options.stored === undefined ? WITHOUT_GOOGLE : options.stored;
+  const stored = options.stored ?? WITHOUT_GOOGLE;
   const h = createAccountHarness({
     offline: options.offline ?? false,
     stored,
-    reading: options.read ?? stored ?? WITHOUT_GOOGLE,
+    reading: options.read ?? stored,
   });
   const takeReturn = vi.fn(() => options.googleReturn ?? null);
   const mount = () =>
@@ -104,57 +104,6 @@ describe("設定の「Google認証」の行", () => {
       await waitFor(() =>
         expect(h.authenticator.readAccount).toHaveBeenCalled(),
       );
-    });
-
-    it("記録が無く読み直す前は、読み込み中を示し、「追加」も「解除」も押せない", () => {
-      // Given
-      const h = setup({ stored: null });
-      h.authenticator.readAccount.mockReturnValue(pending());
-
-      // When
-      h.mount();
-
-      // Then
-      expect(screen.getByText(authText("linkGoogleLoading"))).toBeVisible();
-      expect(
-        screen.queryByRole("button", { name: authText("linkGoogleAdd") }),
-      ).toBeNull();
-      expect(
-        screen.queryByRole("button", { name: authText("linkGoogleRemove") }),
-      ).toBeNull();
-    });
-
-    it("記録が無く読み直せないときも、読み込み中のまま「追加」も「解除」も押せない", async () => {
-      // Given
-      const h = setup({ stored: null });
-      h.authenticator.readAccount.mockResolvedValue(null);
-
-      // When
-      h.mount();
-
-      // Then
-      await waitFor(() =>
-        expect(h.authenticator.readAccount).toHaveBeenCalled(),
-      );
-      expect(screen.getByText(authText("linkGoogleLoading"))).toBeVisible();
-      expect(
-        screen.queryByRole("button", { name: authText("linkGoogleAdd") }),
-      ).toBeNull();
-      expect(
-        screen.queryByRole("button", { name: authText("linkGoogleRemove") }),
-      ).toBeNull();
-    });
-
-    it("記録が無く読み直せたとき、読み直した内容を示す", async () => {
-      // Given
-      const h = setup({ stored: null, read: WITH_GOOGLE });
-
-      // When
-      h.mount();
-
-      // Then
-      expect(await screen.findByText("archer@gmail.example")).toBeVisible();
-      expect(removeButton()).toBeVisible();
     });
   });
 
@@ -249,6 +198,7 @@ describe("設定の「Google認証」の行", () => {
       const user = userEvent.setup();
       await user.click(removeButton());
       const dialog = await screen.findByRole("dialog");
+      h.authenticator.readAccount.mockResolvedValue(WITHOUT_GOOGLE);
 
       // When
       await user.click(within(dialog).getByTestId("confirm-dialog-confirm"));
@@ -300,17 +250,6 @@ describe("設定の「Google認証」の行", () => {
       expect(h.takeReturn).toHaveBeenCalledOnce();
     });
 
-    it("オフラインでは読み直さない", () => {
-      // Given
-      const h = setup({ offline: true });
-
-      // When
-      h.mount();
-
-      // Then
-      expect(h.authenticator.readAccount).not.toHaveBeenCalled();
-    });
-
     it("追加の戻りが成功なら、読み直して行を更新し、知らせを出さない", async () => {
       // Given
       const h = setup({
@@ -324,24 +263,6 @@ describe("設定の「Google認証」の行", () => {
 
       // Then
       expect(await screen.findByText("archer@gmail.example")).toBeVisible();
-      for (const key of FAILURE_KEYS) {
-        expect(screen.queryByText(authText(key))).toBeNull();
-      }
-    });
-
-    it("追加の戻りが取り消しなら、何も示さず、行は元のままである", async () => {
-      // Given
-      const h = setup({
-        stored: WITHOUT_GOOGLE,
-        googleReturn: { kind: "cancelled" },
-      });
-
-      // When
-      h.mount();
-
-      // Then
-      expect(h.takeReturn).toHaveBeenCalledOnce();
-      expect(addButton()).toBeVisible();
       for (const key of FAILURE_KEYS) {
         expect(screen.queryByText(authText(key))).toBeNull();
       }

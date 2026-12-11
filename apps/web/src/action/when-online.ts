@@ -4,21 +4,21 @@ import type { Connectivity } from "@/signals";
 // 表示の読み直しの合図で、取得と反映の時点は決めない。
 export type WhenOnline = (listener: () => void) => () => void;
 
-export function whenOnline(
-  connectivity: Connectivity,
-  listener: () => void,
-): () => void {
-  if (!connectivity.isOffline()) {
-    listener();
-    return () => {};
-  }
-  let stop: (() => void) | undefined = connectivity.onOnline(() => {
-    stop?.();
-    stop = undefined;
-    listener();
-  });
-  return () => {
-    stop?.();
-    stop = undefined;
+// 接続の状態から合図を作る。返す関数の参照は変わらない(画面の読み直しの購読に使う)。
+export function whenOnlineOf(connectivity: Connectivity): WhenOnline {
+  return (listener) => {
+    if (!connectivity.isOffline()) {
+      listener();
+      return () => {};
+    }
+    let stop: (() => void) | undefined = connectivity.onOnline(() => {
+      stop?.();
+      stop = undefined;
+      listener();
+    });
+    return () => {
+      stop?.();
+      stop = undefined;
+    };
   };
 }

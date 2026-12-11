@@ -403,7 +403,8 @@ describe("記録の保存", () => {
       // Then
       const keys = (await readRawStorage()).ops.map(({ key }) => key);
       const addedKey = keys.find((key) => !sampleKeys.includes(key));
-      expect(addedKey).toBeGreaterThan(Math.max(...(sampleKeys as number[])));
+      // 配布済みの版が、同じ見本の後に1件追記したときに採番したseq。
+      expect(addedKey).toBe(18);
       const group = (await storage.load(SAMPLE_USERS.A)).get(roundId);
       expect(
         outboxOf(recordOfStored(group ?? { base: undefined, entries: [] })).map(

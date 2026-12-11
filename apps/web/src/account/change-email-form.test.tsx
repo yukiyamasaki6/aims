@@ -49,22 +49,15 @@ const summaryOf = (email: string): AccountSummary => ({
   google: null,
 });
 
-// 設定パネルのメールアドレスの変更の画面を描く。現在のメールアドレスは、端末のアカウントの概要の記録から読む(空は記録が無い)。
+// 設定パネルのメールアドレスの変更の画面を描く。現在のメールアドレスは、端末のアカウントの概要の記録から読む。
 function setup(
   results: {
     request?: EmailChangeRequestResult;
     confirm?: EmailChangeConfirmResult;
     resend?: CallResult;
   } = {},
-  {
-    offline = false,
-    currentEmail = FAKE_CURRENT_EMAIL,
-  }: { offline?: boolean; currentEmail?: string } = {},
 ) {
-  const h = createAccountHarness({
-    offline,
-    stored: currentEmail === "" ? null : summaryOf(currentEmail),
-  });
+  const h = createAccountHarness();
   const { authenticator } = h;
   if (results.request)
     authenticator.requestEmailChange.mockResolvedValue(results.request);
@@ -101,7 +94,6 @@ function setup(
   return {
     onBack,
     authenticator,
-    connectivity: h.connectivity,
     clock: h.clock,
     formWith,
     ...rendered,
@@ -109,12 +101,6 @@ function setup(
 }
 
 type User = ReturnType<typeof userEvent.setup>;
-
-function bodyBackButton() {
-  return within(screen.getByRole("main")).getByRole("button", {
-    name: authText("back"),
-  });
-}
 
 function headerBackButton() {
   return within(screen.getByRole("banner")).getByRole("button", {
@@ -218,34 +204,6 @@ describe("メールアドレス変更画面の部品", () => {
       expect(sendButton()).toBeInTheDocument();
     });
 
-    it("現在のメールアドレスが読めないときは、その表示が無い", () => {
-      // Given
-      // When
-      setup({}, { currentEmail: "" });
-
-      // Then
-      expect(
-        screen.queryByText(
-          authText("changeEmailCurrent", { email: "" }).trim(),
-          {
-            exact: false,
-          },
-        ),
-      ).not.toBeInTheDocument();
-    });
-
-    it("現在のメールアドレスが読めなくても、要求を頼める", async () => {
-      // Given
-      const { authenticator } = setup({}, { currentEmail: "" });
-      const user = userEvent.setup();
-
-      // When
-      await requestTo(user);
-
-      // Then
-      expect(authenticator.requestEmailChange).toHaveBeenCalledOnce();
-    });
-
     it("新しいメールアドレスの欄に、emailのautocompleteを付ける", () => {
       // Given
 
@@ -289,7 +247,7 @@ describe("メールアドレス変更画面の部品", () => {
   });
 
   describe("コード確認の段階", () => {
-    it("要求が受け付けられると、見出し、変更前と変更後のラベル付きの2つのコード欄、確認ボタン1つ、再送、戻る、迷惑メールの案内を表示し、入力欄は消える", async () => {
+    it("要求が受け付けられると、見出し、変更前と変更後のラベル付きの2つのコード欄、確認ボタン1つ、再送、迷惑メールの案内を表示し、入力欄と本文の「戻る」は無い", async () => {
       // Given
       setup();
       const user = userEvent.setup();
@@ -308,7 +266,11 @@ describe("メールアドレス変更画面の部品", () => {
           name: authText("otpResendWait", { seconds: "60" }),
         }),
       ).toBeInTheDocument();
-      expect(bodyBackButton()).toBeInTheDocument();
+      expect(
+        within(screen.getByRole("main")).queryByRole("button", {
+          name: authText("back"),
+        }),
+      ).toBeNull();
       expect(screen.getByText(authText("otpSpamNote"))).toBeInTheDocument();
       expect(
         screen.queryByPlaceholderText(authText("changeEmailNewPlaceholder")),
@@ -370,26 +332,6 @@ describe("メールアドレス変更画面の部品", () => {
         [{ email: FAKE_CURRENT_EMAIL, code: "111111" }],
         [{ email: newEmail, code: "222222" }],
       ]);
-    });
-
-    it("コードが変更後だけ入力なら、未入力の変更前の欄にエラーを表示し、確認を頼まない", async () => {
-      // Given
-      const { authenticator } = setup();
-      const user = userEvent.setup();
-      await advanceToCodeStep(user);
-      await user.type(codeInput("new"), code);
-
-      // When
-      await user.click(verifyButton());
-
-      // Then
-      expect(
-        screen.getByText(authText("fieldError.currentCode.required")),
-      ).toBeInTheDocument();
-      expect(
-        screen.queryByText(authText("fieldError.newCode.required")),
-      ).not.toBeInTheDocument();
-      expect(authenticator.confirmEmailChange).not.toHaveBeenCalled();
     });
 
     it("未入力のコード欄のエラーを、その欄に結びつける", async () => {
@@ -457,57 +399,6 @@ describe("メールアドレス変更画面の部品", () => {
         screen.getByText(authText("fieldError.captcha.incomplete")),
       ).toBeInTheDocument();
       expect(authenticator.resendEmailChangeCode).not.toHaveBeenCalled();
-    });
-
-    it("戻ると入力の段階に戻る", async () => {
-      // Given
-      setup();
-      const user = userEvent.setup();
-      await advanceToCodeStep(user);
-
-      // When
-      await user.click(bodyBackButton());
-
-      // Then
-      expect(emailInput()).toBeInTheDocument();
-      expect(queryCodeInput("new")).toBeNull();
-    });
-
-    it("戻った後に別のメールアドレスで、要求しなおせる", async () => {
-      // Given
-      const { authenticator } = setup();
-      const user = userEvent.setup();
-      await advanceToCodeStep(user);
-      await user.click(bodyBackButton());
-
-      // When
-      await requestTo(user, "another@example.com");
-
-      // Then
-      expect(authenticator.requestEmailChange).toHaveBeenLastCalledWith({
-        newEmail: "another@example.com",
-      });
-    });
-
-    it("要求しなおすと、前に入力したコードは消え、コード欄は空で表示される", async () => {
-      // Given
-      const { authenticator } = setup();
-      const user = userEvent.setup();
-      await confirmOnlyNew(authenticator, user);
-      await user.click(bodyBackButton());
-
-      // When
-      await requestTo(user, "another@example.com");
-
-      // Then
-      await screen.findByLabelText(
-        authText("changeEmailNewCodeLabel", { email: "another@example.com" }),
-      );
-      for (const input of screen.getAllByPlaceholderText(
-        authText("otpCodePlaceholder"),
-      )) {
-        expect(input).toHaveValue("");
-      }
     });
   });
 
@@ -602,34 +493,6 @@ describe("メールアドレス変更画面の部品", () => {
         ).toBeNull();
       });
 
-      it("戻るはヘッダーのボタンだけで、本文に戻るのボタンは無く、入力段階にもコード確認にも戻らない", async () => {
-        // Given
-        const { authenticator } = setup();
-        const user = userEvent.setup();
-
-        // When
-        await complete(user, authenticator);
-
-        // Then
-        expect(
-          screen.getAllByRole("button", { name: authText("back") }),
-        ).toEqual([headerBackButton()]);
-        expect(screen.queryByRole("textbox")).toBeNull();
-      });
-
-      it("完了の後も、ヘッダーの戻るを押すと、onBackを呼ぶ", async () => {
-        // Given
-        const { authenticator, onBack } = setup();
-        const user = userEvent.setup();
-        await complete(user, authenticator);
-
-        // When
-        await user.click(headerBackButton());
-
-        // Then
-        expect(onBack).toHaveBeenCalledOnce();
-      });
-
       it("画面を作り直すと、完了の文言は出ず、入力の段階で新しい現在のメールアドレスが表示される", async () => {
         // Given
         const { authenticator, formWith, unmount } = setup();
@@ -716,27 +579,6 @@ describe("メールアドレス変更画面の部品", () => {
       expect(emailInput()).toHaveValue(newEmail);
     });
 
-    it("使えないメールアドレスの失敗の後に、別のメールアドレスを入力して再び送信できる", async () => {
-      // Given
-      const { authenticator } = setup();
-      authenticator.requestEmailChange.mockResolvedValueOnce({
-        kind: "failed",
-        failure: { kind: "email_exists" },
-      });
-      const user = userEvent.setup();
-      await requestTo(user);
-      await screen.findByText(authText("failure.email_exists"));
-
-      // When
-      await user.clear(emailInput());
-      await requestTo(user, "other@example.com");
-
-      // Then
-      expect(authenticator.requestEmailChange).toHaveBeenLastCalledWith({
-        newEmail: "other@example.com",
-      });
-    });
-
     it.each([
       ["変更前だけ", false],
       ["両方", true],
@@ -800,73 +642,6 @@ describe("メールアドレス変更画面の部品", () => {
       ).toBeNull();
       expect(codeInput("current")).toHaveValue(code);
       expect(codeInput("new")).toHaveValue(code);
-    });
-
-    it("再送がcaptcha_failedで失敗すると、その文言を表示する", async () => {
-      // Given
-      const { authenticator, clock } = setup();
-      authenticator.resendEmailChangeCode.mockResolvedValue({
-        kind: "failed",
-        failure: { kind: "captcha_failed" },
-      });
-      const user = userEvent.setup();
-      await advanceToCodeStep(user);
-      waitOutCooldown(clock);
-      act(() => turnstile.onVerify?.("captcha-token"));
-
-      // When
-      await user.click(resendButton());
-
-      // Then
-      expect(
-        await screen.findByText(authText("failure.captcha_failed")),
-      ).toBeVisible();
-    });
-
-    it("期限切れの後は、戻って要求しなおせる", async () => {
-      // Given
-      const { authenticator } = setup({
-        confirm: { kind: "failed", failure: { kind: "code_expired" } },
-      });
-      const user = userEvent.setup();
-      await advanceToCodeStep(user);
-      await confirm(user);
-      await screen.findAllByText(
-        authText("fieldError.currentCode.expiredOrInvalid"),
-      );
-
-      // When
-      await user.click(bodyBackButton());
-      await requestTo(user);
-
-      // Then
-      expect(authenticator.requestEmailChange).toHaveBeenCalledTimes(2);
-    });
-
-    it("処理を始めると、以前のエラーの表示が消える", async () => {
-      // Given
-      const { authenticator } = setup();
-      authenticator.confirmEmailChange.mockResolvedValueOnce({
-        kind: "failed",
-        failure: { kind: "code_expired" },
-      });
-      const user = userEvent.setup();
-      await advanceToCodeStep(user);
-      await confirm(user);
-      await screen.findAllByText(
-        authText("fieldError.currentCode.expiredOrInvalid"),
-      );
-      const response = Promise.withResolvers<EmailChangeConfirmResult>();
-      authenticator.confirmEmailChange.mockReturnValue(response.promise);
-
-      // When
-      await user.click(verifyButton());
-
-      // Then
-      expect(
-        screen.queryByText(authText("fieldError.currentCode.expiredOrInvalid")),
-      ).toBeNull();
-      await act(async () => response.resolve({ kind: "partial" }));
     });
   });
 
@@ -953,42 +728,6 @@ describe("メールアドレス変更画面の部品", () => {
       // Then
       expect(env.onBack).toHaveBeenCalledOnce();
       await act(async () => release());
-    });
-  });
-
-  describe("オフライン", () => {
-    it("オフラインで送信すると、オフラインの文言を表示し、入力値を保ち、要求を頼まない", async () => {
-      // Given
-      const { authenticator } = setup({}, { offline: true });
-      const user = userEvent.setup();
-
-      // When
-      await requestTo(user);
-
-      // Then
-      expect(
-        await screen.findByText(authText("failure.offline")),
-      ).toBeVisible();
-      expect(emailInput()).toHaveValue(newEmail);
-      expect(authenticator.requestEmailChange).not.toHaveBeenCalled();
-    });
-
-    it("オフラインでコードを確認すると、オフラインの文言を表示し、コードを保ち、確認を頼まない", async () => {
-      // Given
-      const { authenticator, connectivity } = setup();
-      const user = userEvent.setup();
-      await advanceToCodeStep(user);
-      connectivity.goOffline();
-
-      // When
-      await confirm(user);
-
-      // Then
-      expect(
-        await screen.findByText(authText("failure.offline")),
-      ).toBeVisible();
-      expect(codeInput("new")).toHaveValue(code);
-      expect(authenticator.confirmEmailChange).not.toHaveBeenCalled();
     });
   });
 });

@@ -10,8 +10,8 @@ export type GoogleIdentity = {
 
 export type AccountSummary = {
   readonly userId: string;
-  // アカウントのメールアドレス。読めないときはnull。
-  readonly email: string | null;
+  // アカウントのメールアドレス。
+  readonly email: string;
   // 行に示すGoogleの手段。結び付いていなければnull。
   readonly google: GoogleIdentity | null;
 };

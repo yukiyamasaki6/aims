@@ -260,17 +260,6 @@ export function distanceDisabledOperation(
   return { type: "distance.disabled", eventId, distanceId };
 }
 
-// 設定の保存で、その距離のマスの構成または得点判定が変わるか。変わる距離のマスへの書き込みは、戻す・進むの対象から外す。
-// 距離(m)とMarked/Unmarkedはマスの構成にも得点判定にも影響しないため、変わらない扱いとする。
-// 変更前の距離が無いときは、変わったとは見なさない。
-export function changesDistanceStructure(
-  distances: Distance[],
-  updated: Distance,
-): boolean {
-  const previous = distances.find((d) => d.id === updated.id);
-  return previous !== undefined && configChanged(previous, updated);
-}
-
 // マス1つの矢の値。点数と射手の番号を持つ。
 export type ShotValue = {
   scoreStr: string;

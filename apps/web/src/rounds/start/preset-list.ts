@@ -12,7 +12,7 @@ export type PresetListView =
     }
   | { status: "loading" | "offline" | "error"; selected: null };
 
-// 取得の結果がokでなければ、端末の写しがあれば写しを、無ければ取得の状態を見せる(R-A2：オフラインでもプリセットで開始できる)。
+// 取得の結果がokでなければ、端末の写しがあれば写しを、無ければ取得の状態を見せる(オフラインでもプリセットで開始できる)。
 // 取得できたら、取得の結果を見せる。この画面で削除した個人のプリセットは除く。
 export function presetListOf(
   fetched: FetchView<Presets>,

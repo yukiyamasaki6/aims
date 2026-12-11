@@ -1,10 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { roundPath } from "@/routes";
 import { createFakePageNavigation } from "@/shell/fake-page-navigation-test-helpers";
-import {
-  createFakeConnectivity,
-  createManualClock,
-} from "@/signals/signals-test-helpers";
+import { createManualClock } from "@/signals/signals-test-helpers";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import {
   createRecordsHarness,
@@ -81,19 +78,17 @@ describe("roundDateOf", () => {
 });
 
 describe("createRoundStart", () => {
-  async function setup(options: { offline?: boolean } = {}) {
+  async function setup() {
     const ledger = createRecordsHarness();
     ledger.records.start(USER);
     await flush();
     const navigation = createFakePageNavigation();
-    const connectivity = createFakeConnectivity(options.offline ?? false);
     const roundStart = createRoundStart({
       records: ledger.records,
       clock: createManualClock(Date.UTC(2026, 11, 9, 15, 30), JST),
-      connectivity,
       pageNavigation: navigation.pageNavigation,
     });
-    return { ledger, navigation, connectivity, roundStart };
+    return { ledger, navigation, roundStart };
   }
 
   describe("start", () => {
@@ -152,35 +147,6 @@ describe("createRoundStart", () => {
       expect(settled).not.toHaveBeenCalled();
       await flush();
       expect(settled).toHaveBeenCalledOnce();
-    });
-
-    it("オフラインでも、ラウンドを作らせて詳細へ移る", async () => {
-      // Given
-      const { ledger, navigation, roundStart } = await setup({
-        offline: true,
-      });
-
-      // When
-      roundStart.start(null);
-
-      // Then
-      expect(ledger.records.list()?.inProgress).toHaveLength(1);
-      expect(navigation.go).toHaveBeenCalledOnce();
-    });
-  });
-
-  describe("whenOnline", () => {
-    it("オフラインなら、通信が戻ったときに1回だけ合図する", async () => {
-      // Given
-      const { connectivity, roundStart } = await setup({ offline: true });
-      const listener = vi.fn();
-      roundStart.whenOnline(listener);
-
-      // When
-      connectivity.goOnline();
-
-      // Then
-      expect(listener).toHaveBeenCalledOnce();
     });
   });
 });

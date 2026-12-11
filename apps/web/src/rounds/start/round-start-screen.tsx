@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { ScreenFrame } from "@/shell";
 import {
   BlockingConfirmDialog,
@@ -12,22 +12,33 @@ import {
 } from "@/ui";
 import { BackLink } from "../parts";
 import { useReference } from "../reference";
-import type { Preset, Presets } from "../rules";
+import type { Preset } from "../rules";
 import { presetListOf } from "./preset-list";
 import { PresetListSkeleton, PresetSections } from "./preset-sections";
 import { useRoundStart } from "./round-start-context";
 import { usePresetDelete } from "./use-preset-delete";
 
+// 変わらない値の購読(水和の間かどうかだけを読む)。
+function subscribeNothing() {
+  return () => {};
+}
+
 // 開始の画面(/rounds/new)。プリセット(個人と公式)を選んで、または選ばずに、ラウンドを開始する。
-// 開始は、プリセットの一覧の取得も履歴の取得も待たない(R-A2)。取得が終わる前と、取得できないときは、端末の写しを出す。
+// 開始は、プリセットの一覧の取得も履歴の取得も待たない。取得が終わる前と、取得できないときは、端末の写しを出す。
 export function RoundStartScreen() {
   const t = useTranslations("rounds");
-  const { presets } = useReference();
-  const { whenOnline } = useRoundStart();
+  const { presets, whenOnline } = useReference();
   const { view: fetched, retry } = useFetchResult(presets.fetch, whenOnline);
-  // 写しは描画の後に読む。最初の描画を静的な枠と同じにして、水和の不一致を避けるため。
-  const [saved, setSaved] = useState<Presets | null>(null);
-  useEffect(() => setSaved(presets.saved()), [presets]);
+  // 写しは、最初の読み込み(水和)では描画の後に読み、最初の描画を静的な枠と同じにする。アプリの中の移動では、最初の描画で読む。
+  const onClient = useSyncExternalStore(
+    subscribeNothing,
+    () => true,
+    () => false,
+  );
+  const saved = useMemo(
+    () => (onClient ? presets.saved() : null),
+    [onClient, presets],
+  );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const hydrated = useHydrated();
   const { removedIds, requestDelete, dialog } = usePresetDelete();

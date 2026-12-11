@@ -17,7 +17,7 @@ import type { ScreenView } from "./screen-view";
 
 type SignInView = ScreenView<EmailOtpFlow, EmailOtpEvent>;
 
-// メールの認証コードでのサインイン(新規登録を含む)。
+// メールの認証コードでのサインイン(新規登録を含む)。サインイン済みの利用者をサインイン画面から先へ送るのは、入口の描く前の判定である。
 // from: 確認の時点の遷移元(検証していない値で、無ければnull)。確認できたら、その画面へ移る。
 export type SignIn = {
   sendCode(input: { email: string }, view: SignInView): Promise<void>;

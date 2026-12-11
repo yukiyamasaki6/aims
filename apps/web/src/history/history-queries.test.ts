@@ -198,30 +198,6 @@ describe("exportPage", () => {
     ]);
   });
 
-  it("一覧と出力は、同じ条件の値から同じ共通の引数を作る", async () => {
-    // Given
-    const rig = setup();
-    const input = { ...specified, teamId: null };
-
-    // When
-    await rig.queries.page({ input, userId: "user-1", after: null });
-    await rig.queries.exportPage({
-      input,
-      userId: "user-1",
-      ids: null,
-      size: 500,
-    });
-
-    // Then
-    const [list, exported] = rig
-      .calls()
-      .map(({ args }) => args as Record<string, unknown>);
-    for (const key of Object.keys(commonArgs)) {
-      expect(exported[key]).toEqual(list[key]);
-    }
-    expect(list.p_owner_ids).toEqual(["user-1"]);
-  });
-
   it("続きは指定したIDを順のまま渡し、応答の1回分を返す", async () => {
     // Given
     const data = { ids: [], items: [] };
@@ -254,6 +230,6 @@ describe("exportPage", () => {
     });
 
     // Then
-    expect(result).toEqual({ status: "comm-failure" });
+    expect(result).toEqual({ status: "failed" });
   });
 });

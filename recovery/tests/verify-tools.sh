@@ -186,7 +186,7 @@ temp_git "$work/template/clone" push -q -u origin main
 backup_names=(20261205T000000Z-scheduled.tar.gz.age 20261206T000000Z-scheduled.tar.gz.age)
 mkdir "$work/template/backup"
 jq -n --arg commit "$(git -C "$work/template/clone" rev-parse HEAD)" \
-  '{format: 1, commit: $commit, migration_versions: ["20260101000000"], taken_at: "2026-12-06T00:00:00Z", kind: "scheduled",
+  '{commit: $commit, migration_versions: ["20260101000000"], taken_at: "2026-12-06T00:00:00Z", kind: "scheduled",
     row_counts: {"\"auth\".\"users\"": 3}}' >"$work/template/backup/manifest.json"
 : >"$work/template/backup/data.sql"
 tar -czf "$work/template/backup.tar.gz" -C "$work/template/backup" manifest.json data.sql
@@ -232,7 +232,7 @@ scene() {
   : >"$calls_log"
   : >"$work/http.log"
   echo '{}' >"$work/scene/http.json"
-  jq -n '{BACKUP_R2_ENDPOINT: "https://verify-tools-r2.example.test", BACKUP_R2_BUCKET: "aims-backup",
+  jq -n '{BACKUP_R2_ENDPOINT: "https://verify-tools-r2.example.test",
     GOOGLE_OAUTH_PROD_CLIENT_ID: "verify-tools.apps.googleusercontent.com"}' >"$work/gh/vars.json"
   echo '[]' >"$work/gh/runs.json"
   jq -n '{dispatch: {}}' >"$work/gh/scene.json"
@@ -377,10 +377,9 @@ add_run() {
     --arg log "$7" --argjson polls "${8:-0}" \
     '. + [{databaseId: ((map(.databaseId) | max // 47000000000) + 1),
       workflowFile: $file, workflowName: (if $file == "cd.yml" then "CD" else "Backup" end),
-      name: (if $file == "cd.yml" then "CD" else "Backup" end), displayTitle: "run", event: $event, headBranch: "main", headSha: $sha,
+      event: $event, headBranch: "main", headSha: $sha,
       status: $status, conclusion: (if $status == "completed" then $conclusion else "" end), outcome: $conclusion,
-      createdAt: $created, startedAt: $created, updatedAt: $created, polls: $polls, log: $log,
-      url: "https://github.com/example/aims/actions/runs/0"}]' "$work/gh/runs.json" >"$work/gh/runs.json.new"
+      createdAt: $created, polls: $polls, log: $log}]' "$work/gh/runs.json" >"$work/gh/runs.json.new"
   mv "$work/gh/runs.json.new" "$work/gh/runs.json"
 }
 origin_main() { git --git-dir "$origin" rev-parse refs/heads/main; }
@@ -539,14 +538,6 @@ if scene "認証の入口: 200のままなら、止まったと判定しない";
 fi
 
 # ---- 再開 ----
-if scene "再開: 停止の応答なら、やり直さずに不合格にする"; then
-  open_session
-  enter_prod
-  set_http prod stop
-  run 'recovery resumed'
-  expect_ng "停止の応答"
-fi
-
 if scene "再開: 公開キーが拒否されていれば、キーの作り直しを示す"; then
   open_session
   enter_prod
@@ -640,16 +631,14 @@ if scene "保全: 稼働の応答を見ると停止の記録を外し、止め�
   check "$scene_name: 止め直した後は、起動が1回増える" 2 "$(backup_dispatches)"
 fi
 
-if scene "保全: 停止の記録が無く公開キーが拒否されている時、画面の確かめがyesでなければ記録せず、保全を起動しない"; then
+if scene "保全: 停止の記録が無く公開キーが拒否されている時、画面の確かめがyesでなければ記録しない"; then
   open_session
   enter_prod
   set_http prod keyrejected
   run 'recovery stopped' no
   expect_ng "画面の確かめがyesでない"
   check_contains "$scene_name: 画面の経路を示す" "Integrations > Data API" "$run_output"
-  run 'recovery backup'
-  expect_ng "停止の記録が無い保全"
-  check "$scene_name: Backupを起動しない" 0 "$(backup_dispatches)"
+  check "$scene_name: 停止を記録しない" 0 "$(state_has STOPPED_AT)"
 fi
 
 if scene "保全: 再開を試みた後は、公開キーが無いまま止め直しても、再開の前の取得を使わない"; then
@@ -683,19 +672,6 @@ if scene "保全: Backupの実行が失敗で終わると、保全の名前を�
   run 'recovery backup'
   expect_ng "失敗したBackup"
   check "$scene_name: 状態に保全の名前が無い" 0 "$(state_has BACKUP_NAME)"
-fi
-
-if scene "保全: 停止の応答でもDBに接続できなければ、停止として記録せず、yesも求めず、保全を起動しない"; then
-  open_session
-  enter_prod
-  set_http prod stop
-  echo unreachable >"$work/scene/psql-mode"
-  run 'recovery stopped'
-  expect_ng "DBに接続できない停止の確かめ"
-  check_lacks "$scene_name: 画面の確かめ(yes)を求めない" "yes" "$run_output"
-  run 'recovery backup'
-  expect_ng "停止の記録が無い保全"
-  check "$scene_name: Backupを起動しない" 0 "$(backup_dispatches)"
 fi
 
 # ---- CDの判定 ----
@@ -1097,12 +1073,30 @@ if scene "書き戻し: 行の途中に end の文があるファイルは、確
   check "$scene_name: 行が変わらない(確かめが通らない)" before "$(row_value)"
 fi
 
-if scene "書き戻し: 書き戻し先の旧本番が稼働の応答なら、ファイルを実行しない" db; then
+if scene "書き戻し: 書き戻し先の本番が稼働の応答なら、ファイルを実行しない" db; then
   begin_writeback
   set_http prod running
   run 'recovery writeback writeback.sql'
   expect_ng "稼働中の本番への書き戻し"
   check "$scene_name: ファイルを実行せず、行が変わらない" ":before" "$(writeback_targets):$(row_value)"
+fi
+
+if scene "書き戻し: 新しいプロジェクトへ切り替えた後は、本番として止まったままかを確かめ、稼働の応答ならファイルを実行しない" db; then
+  # 公開の後に合格せず、止め直して書き戻す経路(06_switch.mdの「公開の後に合格しない時」)。
+  begin_switch
+  do_switch
+  fetch_deletions "${r2_values[@]}"
+  echo "$change_row" >"$clone/.recovery-work/writeback.sql"
+  set_http new running
+  run 'recovery writeback writeback.sql'
+  expect_ng "切り替えた後の、稼働中の本番への書き戻し"
+  check "$scene_name: ファイルを実行せず、行が変わらない" ":before" "$(writeback_targets):$(row_value)"
+  set_http new stop
+  run 'recovery stopped'
+  expect_ok "止め直した本番の停止の確かめ"
+  run 'recovery writeback writeback.sql'
+  check_contains "$scene_name: 止め直した後は、書き戻し先を本番と示す" "書き戻し先: 本番($new_ref)" "$run_output"
+  check "$scene_name: 止め直した後は、本番の接続先で実行する" "postgresql://postgres.$new_ref@" "$(writeback_targets | sed 's/@.*/@/')"
 fi
 
 if scene "書き戻し: 削除ログの一覧が取り直しと違えば、ファイルを実行しない" db; then

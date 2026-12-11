@@ -16,6 +16,7 @@ import {
   ROUND_FRAME_PATH,
   ROUNDS_HISTORY_PATH,
   ROUNDS_PATH,
+  type SIGN_IN_PATH,
   TEAM_FRAME_PATH,
   TEAMS_PATH,
 } from "@/routes";
@@ -25,7 +26,11 @@ import { TeamAddScreen, TeamScreen, TeamsScreen } from "@/teams";
 import { SettingsPanelEntry } from "./settings-panel-entry";
 
 // サインイン後の画面の表(枠の経路ごとの画面の部品。その経路のページが返すものと同じ)。経路の表の型で、行の欠けを止める。
-const SCREENS: Record<FramePath, ComponentType> = {
+// サインイン画面の枠は、このレイアウトの外のページで、表に入れない。
+const SCREENS: Record<
+  Exclude<FramePath, typeof SIGN_IN_PATH>,
+  ComponentType
+> = {
   [ROUNDS_PATH]: RoundsHomeScreen,
   [ROUNDS_HISTORY_PATH]: HistoryScreen,
   [NEW_ROUND_PATH]: RoundStartScreen,
@@ -39,7 +44,7 @@ const SCREENS: Record<FramePath, ComponentType> = {
 // アプリの中の移動はHistory APIでURLだけを変え、Next.jsはパスを新しいURLに合わせるが、子は読み込んだ文書の経路のまま替えないため。
 // このレイアウトの下の経路は、全て枠を持つ。
 export default function MainLayout() {
-  const Screen = SCREENS[framePathOf(usePathname()) as FramePath];
+  const Screen = SCREENS[framePathOf(usePathname()) as keyof typeof SCREENS];
   const session = useSession();
   // セッションを失ったら/signinへ移す。認証が要る画面の集合(このレイアウトの下)の間、見張る。
   useEffect(() => session.watch(), [session]);

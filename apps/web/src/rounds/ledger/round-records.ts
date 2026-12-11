@@ -6,7 +6,12 @@
 // 2. 意図と送信の結果は、メモリを先に変え、保存への書込みは、ラウンドごとの1本の連鎖に、メモリを変えた順で積む。取得の結果だけは、連鎖の中で保存し、その後にメモリを変える(別のタブが付けた確定の印は、保存にだけあるため)。
 // 3. 送信と取得の結果は、始めたときの利用者と今の利用者が同じときだけ反映する(利用者は起動のときに決まり、替わらない。替わったときは、セッションの見張りが画面を読み込み直す)。
 // 1つのタブの中の保証で、タブの間では調整しない。
-import type { ContentFetcher, SignedInReader } from "@/action";
+import {
+  type ContentFetcher,
+  type SignedInReader,
+  TIMED_OUT,
+  withTimeLimit,
+} from "@/action";
 import type { Clock, Connectivity, UniqueIds, Visibility } from "@/signals";
 import {
   type DistanceChanges,
@@ -61,7 +66,7 @@ import {
   type RoundView,
   recordOfStored,
   refreshPlan,
-  resumeWaiting,
+  resendWaiting,
   retireItems,
   type SendStream,
   type SyncFailure,
@@ -150,8 +155,13 @@ export type RoundRecords = {
 // 端末の記録の読み込みが終わっていない。購読する画面が同じ値で描き直さないよう、同じ参照を返す。
 const LOADING: RoundView = { kind: "loading" };
 
-// 送れなかったとき(サインインしていない、確かめられない、記録の利用者と違う)は、種類の分からない失敗として送り直す。
+// 送れなかったとき(サインインしていない、確かめられない、記録の利用者と違う、時間の上限を超えた)は、種類の分からない失敗として送り直す。
 const NOT_SENT: SendOutcome = { ok: false, failure: {} };
+
+// 1回の送信(サインインの確認を含む)の待ちの上限。回線はあるが応答が返らないとき、そのラウンドの送信が止まり続けないようにする。
+// 取得の上限(`FETCH_TIMEOUT_MS`)より長くする(書き込みは、読み込みより遅くても成功しうるため)。
+// 打ち切った要求は、サーバーで効いていても、同じイベントIDの再送で同じ結果が返る。
+export const SEND_TIMEOUT_MS = 30_000;
 
 // 導いた表示の値の控え。記録と的の一覧が同じ参照の間は、導き直さない(最大の構成でも、通知のたびに全体を導き直さないため)。
 type Derived = {
@@ -299,6 +309,18 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
     return sender.send(entries);
   }
 
+  // 上限(`SEND_TIMEOUT_MS`)を超えたら、遅れて届く結果を捨て、送れなかったとする。
+  async function sendWithinLimit(
+    entries: Flight["entries"],
+  ): Promise<SendOutcome> {
+    const raced = await withTimeLimit(
+      clock,
+      SEND_TIMEOUT_MS,
+      sendAsUser(entries),
+    );
+    return raced === TIMED_OUT ? NOT_SENT : raced;
+  }
+
   function succeeded(
     roundId: string,
     stream: SendStream,
@@ -326,13 +348,18 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
     flight: Flight,
     failure: SyncFailure,
   ) {
-    const settled = settleFailed(stream, flight, failure, clock.now());
+    const settled = settleFailed(stream, flight, failure);
     streams.set(roundId, settled.stream);
     const { next } = settled;
     switch (next.type) {
-      case "retry":
-        retryAfter(roundId, next.delayMs);
+      case "retry": {
+        // 待ち始めた要求が、待機の時間の後も待っているときだけ送り直す(通信の復帰で送り直した後の古い時計は何もしない)。
+        const waiting = settled.stream.flight;
+        clock.after(next.delayMs, () => {
+          if (streams.get(roundId)?.flight === waiting) resend(roundId);
+        });
         return;
+      }
       case "discard":
         records.set(roundId, retireItems(recordOf(roundId), next.eventIds));
         void inChain(roundId, () => storage.settle([], next.eventIds));
@@ -344,7 +371,7 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
   }
 
   async function attempt(roundId: string, flight: Flight) {
-    const outcome = await sendAsUser(flight.entries);
+    const outcome = await sendWithinLimit(flight.entries);
     const stream = streams.get(roundId);
     // 保持を終えたか退会で消したラウンドの、前から送っていた結果は、反映する記録がもう無いので何もしない。
     if (stream?.flight !== flight) return;
@@ -352,18 +379,13 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
     else failed(roundId, stream, flight, outcome.failure);
   }
 
-  // 待機の後に送り直す。タイマーと時刻(`now`)は別の時計なので、発火が待機の時刻に届かないことがある(早い発火、時刻の巻戻し)。
-  // そのときは、残りの時間(最初の待機時間を上限とする)でタイマーを置き直し、送信が次のきっかけまで止まらないようにする。
-  function retryAfter(roundId: string, delayMs: number) {
-    clock.after(delayMs, () => {
-      const notBefore = streams.get(roundId)?.flight?.notBefore ?? null;
-      const remaining = notBefore === null ? 0 : notBefore - clock.now();
-      if (remaining > 0) {
-        retryAfter(roundId, Math.min(remaining, delayMs));
-        return;
-      }
-      pump(roundId);
-    });
+  function launch(
+    roundId: string,
+    launched: { stream: SendStream; flight: Flight } | null,
+  ) {
+    if (!launched) return;
+    streams.set(roundId, launched.stream);
+    void attempt(roundId, launched.flight);
   }
 
   // ラウンドの次の要求を始める。要求は同時に1本までで、応答か待機が終わるまで後続を送らない。オフラインでは始めない。
@@ -371,14 +393,17 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
     if (connectivity.isOffline()) return;
     const record = records.get(roundId);
     if (!record) return;
-    const launched = launchNext(
-      streams.get(roundId) ?? IDLE_STREAM,
-      outboxOf(record),
-      clock.now(),
+    launch(
+      roundId,
+      launchNext(streams.get(roundId) ?? IDLE_STREAM, outboxOf(record)),
     );
-    if (!launched) return;
-    streams.set(roundId, launched.stream);
-    void attempt(roundId, launched.flight);
+  }
+
+  // 待機中の要求を送り直す。オフラインでは送らず、待機のままにする(通信の復帰で送り直す)。
+  function resend(roundId: string) {
+    if (connectivity.isOffline()) return;
+    const stream = streams.get(roundId);
+    if (stream) launch(roundId, resendWaiting(stream));
   }
 
   function pumpAll() {
@@ -430,10 +455,9 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
     await ready;
     const stored = await storage.load(user);
     const ticket = issueBulkTicket(user, stored, records);
-    // 的の取得が拒否(写しの書込みが投げた)しても、ラウンドの結果は受け入れる。
     const [result] = await Promise.all([
       fetcher.rounds(ticket.targets),
-      targetFaces.fetch().catch(() => undefined),
+      targetFaces.fetch(),
     ]);
     if (result.status !== "ok") return;
     const accepted = acceptBulk(ticket, {
@@ -469,10 +493,7 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
 
   // 通信の復帰。送り直しの待機を待たずに送り、一括の取得を行う。
   function resume() {
-    const now = clock.now();
-    for (const [roundId, stream] of [...streams]) {
-      streams.set(roundId, resumeWaiting(stream, now));
-    }
+    for (const roundId of [...streams.keys()]) resend(roundId);
     pumpAll();
     requestBulk();
   }
@@ -489,15 +510,6 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
     pumpAll();
   }
 
-  // 端末の的の写し。写しが壊れていて読取りが投げたときは、写しが無いとして扱う(詳細の画面が的を取得し、写しが書き直される)。
-  function savedFaces(): TargetFaceOption[] | null {
-    try {
-      return targetFaces.saved();
-    } catch {
-      return null;
-    }
-  }
-
   return {
     start(userId) {
       if (started) throw new Error("記録の所有者は、1度だけ始めます。");
@@ -509,10 +521,10 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
       visibility.onVisible(requestBulk);
       // 的の写しが書かれたら、表示の値を評価し直す(的が無い表示が、的のある表示に替わる)。
       targetFaces.watch(() => {
-        faces = savedFaces();
+        faces = targetFaces.saved();
         notifyAll();
       });
-      faces = savedFaces();
+      faces = targetFaces.saved();
     },
     user: () => user,
     async eraseUser(userId) {

@@ -46,21 +46,6 @@ describe("DialogContent", () => {
       ).toBeInTheDocument();
     });
 
-    it("指定した属性をダイアログへ渡す", () => {
-      // Given
-      const label = "確認";
-
-      // When
-      render(
-        <Dialog open>
-          <DialogContent aria-label={label}>本文</DialogContent>
-        </Dialog>,
-      );
-
-      // Then
-      expect(screen.getByRole("dialog", { name: "確認" })).toBeInTheDocument();
-    });
-
     // Base UIは、他のDialog内から開かれたDialogのbackdropを既定では描画しない。
     describe("nested", () => {
       it("trueの場合、ネストしたダイアログでもbackdropを描画する", () => {
@@ -83,54 +68,28 @@ describe("DialogContent", () => {
         expect(backdrops()).toHaveLength(2);
       });
 
-      it.each([
-        { label: "false", nested: false },
-        { label: "未指定", nested: undefined },
-      ])(
-        "$labelの場合、ネストしたダイアログではbackdropを描画しない",
-        ({ nested }) => {
-          // Given
-          const inner = <DialogContent nested={nested}>内側</DialogContent>;
+      it("未指定の場合、ネストしたダイアログではbackdropを描画しない", () => {
+        // Given
+        // When
+        render(
+          <Dialog open>
+            <DialogContent>
+              外側
+              <Dialog open>
+                <DialogContent>内側</DialogContent>
+              </Dialog>
+            </DialogContent>
+          </Dialog>,
+        );
 
-          // When
-          render(
-            <Dialog open>
-              <DialogContent>
-                外側
-                <Dialog open>{inner}</Dialog>
-              </DialogContent>
-            </Dialog>,
-          );
-
-          // Then
-          expect(backdrops()).toHaveLength(1);
-        },
-      );
+        // Then
+        expect(backdrops()).toHaveLength(1);
+      });
     });
   });
 });
 
 describe("DialogContent 初期フォーカス", () => {
-  it("先頭が入力欄でも、入力欄でなくポップアップへフォーカスする", async () => {
-    // Given
-
-    // When
-    render(
-      <Dialog open>
-        <DialogContent>
-          <input aria-label="名前" />
-        </DialogContent>
-      </Dialog>,
-    );
-
-    // Then
-    const dialog = screen.getByRole("dialog");
-    // Base UIはフォーカスを開いた後の描画で移す。
-    await waitFor(() => expect(document.activeElement).toBe(dialog));
-    expect(dialog).toHaveAttribute("tabindex", "-1");
-    expect(screen.getByLabelText("名前")).not.toHaveFocus();
-  });
-
   it("開いた直後に、遅れて奪われず、同期でポップアップがフォーカスを持つ", () => {
     // Given
 

@@ -27,7 +27,7 @@ describe("FetchState", () => {
       );
     });
 
-    it("offlineのとき、「ネットワークに接続されていません」と再試行ボタンを表示する", () => {
+    it("offlineのとき、「ネットワークに接続されていません」をalertにせずに表示し、再試行ボタンを表示する", () => {
       // Given
       // When
       render(
@@ -43,6 +43,7 @@ describe("FetchState", () => {
 
       // Then
       expect(screen.getByText(sharedText("fetchOffline"))).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).toBeNull();
       expect(
         screen.getByRole("button", { name: sharedText("fetchRetry") }),
       ).toBeInTheDocument();
@@ -71,7 +72,7 @@ describe("FetchState", () => {
       expect(onRetry).toHaveBeenCalledTimes(1);
     });
 
-    it("errorのとき、messageをalertで表示し、再試行ボタンを表示する", () => {
+    it("errorのとき、取得の失敗の文言をalertで表示し、再試行ボタンを表示する", () => {
       // Given
       // When
       render(

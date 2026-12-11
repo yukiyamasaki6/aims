@@ -1,12 +1,7 @@
 // チームの読み込みと操作の手続き、操作の後の移動、チームのメンバーの照会。
 // 外部の引数名、列、拒否の見分け方は、ここだけが知る。
 // 通信の可否、サインインの確認、時間の上限、結果の写し方は、通信が要る操作の手続き(`action`の`fetchContent`)が持つ。
-import {
-  type ContentFetcher,
-  type FetchResult,
-  type WhenOnline,
-  whenOnline,
-} from "@/action";
+import { type ContentFetcher, type FetchResult, whenOnlineOf } from "@/action";
 import { TEAMS_PATH, teamPath } from "@/routes";
 import {
   type DatabaseGateway,
@@ -99,16 +94,6 @@ export function createTeams(deps: {
 }) {
   const { database, content, pageNavigation, connectivity } = deps;
 
-  // 取得の結果から、通信に使った利用者を除く。
-  const load = async <T>(
-    run: (session: Session) => PromiseLike<QueryOutcome<T>>,
-  ): Promise<FetchResult<T>> => {
-    const result = await content.fetchContent(run);
-    return result.status === "ok"
-      ? { status: "ok", data: result.data }
-      : result;
-  };
-
   // 届いた書き込みの結果(成功と拒否)を、届かなかった結果と同じ並びにする。
   const write = async <T>(
     run: (session: Session) => PromiseLike<QueryOutcome<TeamWrite<T>>>,
@@ -117,22 +102,19 @@ export function createTeams(deps: {
     return result.status === "ok" ? result.data : result;
   };
 
-  // 今オンラインなら直ちに、オフラインなら次の復帰で1回だけ合図を呼ぶ。参照は変わらない(画面の読み直しの購読に使う)。
-  const online: WhenOnline = (listener) => whenOnline(connectivity, listener);
-
   return {
     // 所属するチームごとのメンバー(所有者の候補、履歴の条件の選択肢)。
     fetchPeople: (): Promise<FetchResult<People>> =>
-      load(({ userId }) =>
+      content.fetchContent(({ userId }) =>
         readOf(
           database.select({ table: "teams", columns: PEOPLE_COLUMNS }),
           (data) => peopleOf(data as ServerPeopleTeam[], userId),
         ),
       ),
-    whenOnline: online,
+    whenOnline: whenOnlineOf(connectivity),
     // 自分のユーザー名。決めていなければnull。
     loadUserName: () =>
-      load(({ userId }) =>
+      content.fetchContent(({ userId }) =>
         readOf(
           database.select({
             table: "users",
@@ -145,7 +127,7 @@ export function createTeams(deps: {
       ),
     // 所属するチームを名前の昇順で返す。
     loadTeams: () =>
-      load(() =>
+      content.fetchContent(() =>
         readOf(
           database.select({ table: "teams", columns: TEAMS_COLUMNS }),
           (data) => sortedTeams(data as TeamSummary[]),
@@ -153,7 +135,7 @@ export function createTeams(deps: {
       ),
     // 1つのチーム。見つからない(読めない)チームはnull。team_invitesはチームごとに0か1行で、管理者でなければ行の判定によりnullになる。
     loadTeam: (teamId: string) =>
-      load(({ userId }) =>
+      content.fetchContent(({ userId }) =>
         readOf(
           database.select({
             table: "teams",

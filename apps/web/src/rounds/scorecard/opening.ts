@@ -1,6 +1,6 @@
 // 詳細の画面の開く手順。取得(`refresh`)を呼ぶ時点と、自分が呼んだ結果からの表示を持つ。取得してよいかの判断は、記録の持ち主の内側にある。
-// 呼ぶ時点は4つ。開いたとき、「延期」が返った後の通知、利用者の再試行、オフラインの表示の間の通信の復帰。
-// 開いている間に同時に持つ実行中の取得は1つまでで、再試行だけは、実行中でも新しい取得を始め、前の結果を使わない。止めた後に届いた結果も使わない。
+// 呼ぶ時点は4つ。開いたとき、「延期」の後に表示できる内容が無くなったとき(作成の拒否)、利用者の再試行、オフラインの表示の間の通信の復帰。止めた後に届いた結果は使わない。
+// 作成が未確定で「延期」が返ったラウンドは、端末の作成の内容で表示できるため、作成が確定しても呼び直さない(サーバーの内容は次の一括の取得で入る)。
 import type { FetchResult, WhenOnline } from "@/action";
 import type { RefreshResult, RoundRecords, RoundView } from "../ledger";
 
@@ -60,14 +60,6 @@ export function openingViewOf(
   }
 }
 
-// 的が足りないか。的の一覧が無い、または表示する距離が指す的が一覧に無い。
-function lacksTargetFaces(round: RoundView): boolean {
-  if (round.kind === "unready") return round.missing === "targetFaces";
-  if (round.kind !== "shown") return false;
-  const ids = new Set(round.targetFaces.map((face) => face.id));
-  return round.state.distances.some((d) => !ids.has(d.target_face_id));
-}
-
 export function createRoundOpening(
   roundId: string,
   deps: OpeningDeps,
@@ -76,16 +68,8 @@ export function createRoundOpening(
   const listeners = new Set<() => void>();
   let active = false;
   let stopWatch: (() => void) | null = null;
-  // ラウンドの取得。`run`は今の実行の番号で、番号が違う結果は使わない。
-  let run = 0;
-  let inFlight = false;
-  // 実行中に、そのラウンドの通知が来たか。
-  let noticedInFlight = false;
-  // 「延期」が返り、次の通知で呼び直す。
-  let waitingNotice = false;
   let roundResult: RefreshResult | null = null;
-  // 的の取得。足りないときに1度だけ呼び、揃うか再試行で戻す。
-  let facesRun = 0;
+  // 的の取得。的の一覧が無いときに1度だけ呼び、再試行で戻す。
   let facesRequested = false;
   let facesResult: FetchResult<unknown>["status"] | null = null;
   let stopOnline: (() => void) | null = null;
@@ -94,29 +78,19 @@ export function createRoundOpening(
     openingViewOf(records.round(roundId), roundResult, facesResult);
 
   function refresh() {
-    run += 1;
-    const mine = run;
-    inFlight = true;
-    noticedInFlight = false;
     roundResult = null;
     void records.refresh(roundId).then((result) => {
-      if (!active || mine !== run) return;
-      inFlight = false;
+      if (!active) return;
       roundResult = result;
-      waitingNotice = result === "deferred";
-      // 実行中に届いた作成の確定や拒否の通知を取りこぼさない。
-      if (waitingNotice && noticedInFlight) refresh();
       changed();
     });
   }
 
   function fetchFaces() {
-    facesRun += 1;
-    const mine = facesRun;
     facesRequested = true;
     facesResult = null;
     void deps.fetchTargetFaces().then((result) => {
-      if (!active || mine !== facesRun) return;
+      if (!active) return;
       facesResult = result.status;
       changed();
     });
@@ -142,19 +116,23 @@ export function createRoundOpening(
   function changed() {
     if (!active) return;
     const round = records.round(roundId);
-    if (!lacksTargetFaces(round)) {
-      if (round.kind === "shown") facesRequested = false;
-    } else if (!facesRequested) {
+    // 作成が拒否されて端末の作成の内容が無くなった。取得して、見つからないことを確かめる。
+    if (
+      round.kind === "unready" &&
+      round.missing === "round" &&
+      roundResult === "deferred"
+    ) {
+      refresh();
+    }
+    if (
+      round.kind === "unready" &&
+      round.missing === "targetFaces" &&
+      !facesRequested
+    ) {
       fetchFaces();
     }
     syncOnlineWatch(view());
     for (const listener of [...listeners]) listener();
-  }
-
-  function noticed() {
-    if (inFlight) noticedInFlight = true;
-    else if (waitingNotice) refresh();
-    changed();
   }
 
   function retry() {
@@ -169,15 +147,12 @@ export function createRoundOpening(
     start() {
       if (active) return;
       active = true;
-      stopWatch = records.watchRound(roundId, noticed);
+      stopWatch = records.watchRound(roundId, changed);
       refresh();
       changed();
     },
     stop() {
       active = false;
-      run += 1;
-      facesRun += 1;
-      inFlight = false;
       stopWatch?.();
       stopWatch = null;
       stopOnline?.();

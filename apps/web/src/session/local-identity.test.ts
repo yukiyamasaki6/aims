@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createStorage } from "@/storage";
 import type { AccountSummary } from "./account-summary";
 import { createFakeAuthenticator } from "./fake-authenticator-test-helpers";
-import { createLocalIdentity } from "./local-identity";
+import {
+  createLocalIdentity,
+  SIGNED_IN_ATTRIBUTE,
+  SIGNED_IN_MARK_SCRIPT,
+} from "./local-identity";
 
 const linked: AccountSummary = {
   userId: "user-1",
@@ -22,6 +26,7 @@ function setup() {
 
 afterEach(() => {
   localStorage.clear();
+  document.documentElement.removeAttribute(SIGNED_IN_ATTRIBUTE);
 });
 
 describe("端末の識別情報とアカウントの概要の記録(サインインの通知に追従する)", () => {
@@ -47,21 +52,21 @@ describe("端末の識別情報とアカウントの概要の記録(サインイ
     expect(localIdentity.summaries.read()).toEqual(linked);
   });
 
-  it("概要を読めない通知では、前の概要を書き換えず、消さず、利用者の識別情報は記録する", () => {
+  it("概要の記録は、変わらない間は同じ値を返し、書き換えると新しい値を返す", () => {
     // Given
     const { localIdentity, emit } = setup();
     localIdentity.start();
     emit({ kind: "signed-in", userId: "user-1", summary: linked });
-    const listener = vi.fn();
-    localIdentity.summaries.subscribe(listener);
+    const first = localIdentity.summaries.read();
 
     // When
-    emit({ kind: "signed-in", userId: "user-1", summary: null });
+    const again = localIdentity.summaries.read();
+    localIdentity.summaries.write({ ...linked, google: null });
+    const written = localIdentity.summaries.read();
 
     // Then
-    expect(listener).not.toHaveBeenCalled();
-    expect(localIdentity.read()).toBe("user-1");
-    expect(localIdentity.summaries.read()).toEqual(linked);
+    expect(again).toBe(first);
+    expect(written).toEqual({ ...linked, google: null });
   });
 
   it("signed-outでは、識別情報と概要の記録を消す", () => {
@@ -78,21 +83,6 @@ describe("端末の識別情報とアカウントの概要の記録(サインイ
     expect(localStorage.getItem("aims:account-summary")).toBeNull();
     expect(localIdentity.read()).toBeNull();
     expect(localIdentity.summaries.read()).toBeNull();
-  });
-
-  it("始めた回数だけ購読し、返す関数で購読を解除する(解除の後の通知は記録しない)", () => {
-    // Given
-    const { localIdentity, authenticator, unsubscribe, emit } = setup();
-
-    // When
-    const stop = localIdentity.start();
-    stop();
-    emit({ kind: "signed-in", userId: "user-1", summary: linked });
-
-    // Then
-    expect(authenticator.subscribe).toHaveBeenCalledTimes(1);
-    expect(unsubscribe).toHaveBeenCalledTimes(1);
-    expect(localIdentity.read()).toBeNull();
   });
 });
 
@@ -122,6 +112,29 @@ describe("端末の識別情報の読み書き", () => {
     // Then
     expect(read).toBe("user-1");
   });
+});
+
+describe("描く前の判定の印", () => {
+  it.each([
+    ["利用者を書いた", "user-1", true],
+    ["nullを書いた", null, false],
+  ])(
+    "識別情報に%s端末で文書の印のスクリプトを動かすと、<html>の印の有無が識別情報の有無に一致する",
+    (_name, userId, marked) => {
+      // Given
+      const { localIdentity } = setup();
+      localIdentity.write("user-0");
+      localIdentity.write(userId);
+
+      // When
+      new Function(SIGNED_IN_MARK_SCRIPT)();
+
+      // Then
+      expect(document.documentElement.hasAttribute(SIGNED_IN_ATTRIBUTE)).toBe(
+        marked,
+      );
+    },
+  );
 });
 
 describe("アカウントの概要の記録", () => {

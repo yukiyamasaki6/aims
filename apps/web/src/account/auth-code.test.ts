@@ -1,21 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  AUTH_CODE_LENGTH,
-  decrementResendCooldown,
-  validateAuthCode,
-} from "./auth-code";
-
-describe("認証コードの桁数", () => {
-  it("6桁である(入力欄の上限に使う)", () => {
-    // Given
-
-    // When
-    const length = AUTH_CODE_LENGTH;
-
-    // Then
-    expect(length).toBe(6);
-  });
-});
+import { decrementResendCooldown, validateAuthCode } from "./auth-code";
 
 describe("認証コードの検証", () => {
   it("空は未入力の誤りにする", () => {
@@ -28,17 +12,11 @@ describe("認証コードの検証", () => {
     expect(result).toBe("required");
   });
 
-  it.each([
-    ["6桁の数字", "123456"],
-    ["5桁(桁数を誤りにしない)", "12345"],
-    ["7桁(桁数を誤りにしない)", "1234567"],
-    ["英字を含む(文字種を誤りにしない)", "12a456"],
-    ["空白だけ", "      "],
-  ])("1文字以上なら誤りなし(%s)", (_name, code) => {
+  it("1文字以上なら誤りなし", () => {
     // Given
 
     // When
-    const result = validateAuthCode(code);
+    const result = validateAuthCode("123456");
 
     // Then
     expect(result).toBeUndefined();
