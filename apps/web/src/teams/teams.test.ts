@@ -354,7 +354,7 @@ describe("createTeams", () => {
         const result = await teams.loadUserName();
 
         // Then
-        expect(result).toEqual({ status: "ok", data: expected });
+        expect(result).toEqual({ status: "ok", data: expected, userId: "u-1" });
       },
     );
 
@@ -373,6 +373,7 @@ describe("createTeams", () => {
       // Then
       expect(result).toEqual({
         status: "ok",
+        userId: "u-1",
         data: [
           { id: "t-1", name: "あされん" },
           { id: "t-2", name: "ゆうれん" },
@@ -399,6 +400,7 @@ describe("createTeams", () => {
       // Then
       expect(result).toEqual({
         status: "ok",
+        userId: "u-1",
         data: {
           selfId: "u-1",
           team: {
@@ -419,7 +421,7 @@ describe("createTeams", () => {
       const result = await teams.loadTeam("t-1");
 
       // Then
-      expect(result).toEqual({ status: "ok", data: null });
+      expect(result).toEqual({ status: "ok", data: null, userId: "u-1" });
     });
 
     it.each<[string, Run]>([
@@ -479,6 +481,7 @@ describe("createTeams", () => {
       // Then
       expect(result).toEqual({
         status: "ok",
+        userId: "u-1",
         data: {
           selfId: "u-1",
           teams: [

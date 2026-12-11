@@ -31,7 +31,7 @@ export type MemberOutcome = {
   cancellableIds?: string[];
 };
 
-// 操作が成功でなかったときに利用者へ示す内容の種類。通信できない、操作ごとの失敗、ラウンドが未送信、未送信の記録があって外れられない、の4つである(R-E5)。
+// 操作が成功でなかったときに利用者へ示す内容の種類。通信できない、操作ごとの失敗、ラウンドが未送信、未送信の記録があって外れられない、の4つである。
 export type MemberFailure =
   | "offline"
   | `${MemberOperation}Failed`

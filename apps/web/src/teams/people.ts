@@ -1,5 +1,6 @@
 // チームのメンバーの照会の値。所属するチームごとのメンバーを、ほかの能力(所有者の候補、履歴の条件)へ渡す。
 import type { Tables } from "@/database-types";
+import { byName } from "./team";
 
 // チームの問い合わせが返す1行。列は生成型から導く。チームに所属するのは名前を決めた利用者だけのため、名前はnullでない。
 export type ServerPeopleTeam = Pick<Tables<"teams">, "id" | "name"> & {
@@ -22,10 +23,6 @@ export type People = {
   selfId: string;
   teams: PeopleTeam[];
 };
-
-function byName(a: { name: string }, b: { name: string }): number {
-  return a.name.localeCompare(b.name, "ja");
-}
 
 // メンバーの並び。自分が先頭で、ほかは名前の昇順。
 function memberOrder(selfId: string) {

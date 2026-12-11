@@ -89,7 +89,7 @@ export function useRoundLeave(roundId: string, onLeft: () => void) {
 
 // 所有者のダイアログの、チームのメンバーと追加を取り消せる所有者の取得と、通信が要る操作。
 // 失敗は、新しい操作を始めるときと、ダイアログを閉じるとき(この部品が取り除かれるとき)に消す。
-// 操作の後のラウンドの取り直しに失敗したら(`stale`)、取得し直せるまで、射手の表とラウンド共有の一覧を取得の表示(失敗と再試行)にする(R-E5)。再試行は開いたときと同じ取得である。
+// 操作の後のラウンドの取り直しに失敗したら(`stale`)、取得し直せるまで、射手の表とラウンド共有の一覧を取得の表示(失敗と再試行)にする。再試行は開いたときと同じ取得である。
 export function useRoundMembers(roundId: string) {
   const membership = useMembership();
   const [stale, setStale] = useState(false);
@@ -121,7 +121,7 @@ export function useRoundMembers(roundId: string) {
       run({ operation: "addOwner" }, () =>
         membership.addOwner(roundId, userId),
       ),
-    // 取り消せるかは、サーバーがその時点で判定する(S-18)。
+    // 取り消せるかは、サーバーがその時点で判定する。
     cancelAddition: (userId: string) =>
       run({ operation: "cancelAddition" }, () =>
         membership.cancelAddition(roundId, userId),
