@@ -208,6 +208,22 @@ describe("InlineTextEditor", () => {
       expect(screen.queryByRole("textbox")).toBeNull();
     });
 
+    it("確定の処理の中で入力欄からフォーカスが外れても、確定を1回だけ呼ぶ", async () => {
+      // Given
+      const user = userEvent.setup();
+      const onCommit = vi.fn(() => input().blur());
+      render(<InlineTextEditor {...baseProps} onCommit={onCommit} />);
+      await user.click(display());
+      await user.keyboard("田中");
+
+      // When
+      await user.keyboard("{Enter}");
+
+      // Then
+      expect(onCommit).toHaveBeenCalledExactlyOnceWith("田中");
+      expect(screen.queryByRole("textbox")).toBeNull();
+    });
+
     it("変換中のEnterでは確定せず、入力を続ける", async () => {
       // Given
       const user = userEvent.setup();

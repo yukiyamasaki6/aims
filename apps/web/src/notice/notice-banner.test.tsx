@@ -142,6 +142,19 @@ describe("NoticeBanner", () => {
       expect(screen.getByText("画面の内容")).toBeTruthy();
     });
 
+    it("最後のお知らせを閉じても、画面の内容を作り直さない", () => {
+      // Given
+      shown([notice(A)]);
+      const content = screen.getByText("画面の内容");
+
+      // When
+      close();
+
+      // Then
+      expect(banner()).toBeNull();
+      expect(screen.getByText("画面の内容")).toBe(content);
+    });
+
     it("一時のお知らせは、閉じると開き直しても出ず、同じ日時の訂正でも出ず、別の日時なら出る", () => {
       // Given
       const first = shown([notice(A, { persistence: "temporary" })]);

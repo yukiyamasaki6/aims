@@ -264,14 +264,17 @@ describe("RootClientEntry", () => {
           <p>子要素</p>
         </RootClientEntry>,
       );
-      await vi.waitFor(async () => {
-        const names = (await indexedDB.databases()).map((db) => db.name);
-        expect(names).toContain("aims-sync");
+      const current = await vi.waitFor(async () => {
+        const database = (await indexedDB.databases()).find(
+          (db) => db.name === "aims-sync",
+        );
+        expect(database?.version).toBeDefined();
+        return database?.version ?? 0;
       });
 
       // When: 別のタブが、保存の形を上げる版で開く。
       await new Promise<void>((resolve, reject) => {
-        const open = indexedDB.open("aims-sync", 11);
+        const open = indexedDB.open("aims-sync", current + 1);
         open.onerror = () => reject(open.error);
         open.onsuccess = () => {
           open.result.close();
