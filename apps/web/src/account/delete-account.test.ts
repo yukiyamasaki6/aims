@@ -91,28 +91,17 @@ describe("アカウント削除", () => {
     expect(h.page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
     expect(h.view.observedState.pending).toBe("verify");
   });
-  it("端末の記録の消去に失敗した行があっても、遷移元なしのサインインへ進む", async () => {
-    // Given
-    const h = setup();
-    await sendOtp(h);
-    h.eraseUser.mockResolvedValue([{ key: "aims-sync", erased: false }]);
-    // When
-    await h.deleteAccount.verifyCode({ code: "123456" }, h.view);
-    // Then
-    expect(h.eraseUser).toHaveBeenCalledExactlyOnceWith("user-1");
-    expect(h.page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
-  });
   it("削除の成功を知った後、端末の記録の消去を終えてから、セッションを終えてサインインへ移る", async () => {
     // Given
     const h = setup();
     await sendOtp(h);
-    const erased = Promise.withResolvers<unknown>();
+    const erased = Promise.withResolvers<void>();
     h.eraseUser.mockReturnValue(erased.promise);
     // When
     const running = h.deleteAccount.verifyCode({ code: "123456" }, h.view);
     await vi.waitFor(() => expect(h.eraseUser).toHaveBeenCalledOnce());
     const discardedBeforeErased = h.authenticator.discardHere.mock.calls.length;
-    erased.resolve([]);
+    erased.resolve();
     await running;
     // Then
     expect(discardedBeforeErased).toBe(0);

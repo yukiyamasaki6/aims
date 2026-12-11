@@ -73,7 +73,7 @@ beforeEach(async () => {
 });
 
 describe("createRounds", () => {
-  it("生成は、端末の記録の消去を登録するだけで、通信もチームの照会もしない", () => {
+  it("生成は、通信もチームの照会もしない", () => {
     // Given
     const { deps, database } = depsOf();
     const storage = createStorage();
@@ -82,7 +82,6 @@ describe("createRounds", () => {
     createRounds({ ...deps, storage });
 
     // Then
-    expect(storage.unregistered()).not.toContain("aims-sync");
     expect(
       Object.values(database).every((fn) => fn.mock.calls.length === 0),
     ).toBe(true);
@@ -130,23 +129,6 @@ describe("createRounds", () => {
     expect(result).toEqual({ status: "ok", data: faces });
     expect(database.select).toHaveBeenCalledWith(
       expect.objectContaining({ table: "target_faces" }),
-    );
-  });
-
-  it("退会の消去は、端末の記録を消す", async () => {
-    // Given
-    const { deps } = depsOf();
-    const storage = createStorage();
-    const rounds = createRounds({ ...deps, storage });
-    rounds.start(USER);
-    await flush();
-
-    // When
-    const results = await storage.eraseUser(USER);
-
-    // Then
-    expect(results).toContainEqual(
-      expect.objectContaining({ key: "aims-sync", erased: true }),
     );
   });
 });

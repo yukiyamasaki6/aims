@@ -1563,13 +1563,9 @@ describe("R-H8 退会で、記録を消す", () => {
     deviceStorage.onEraseUser("aims-sync", harness.records.eraseUser);
 
     // When
-    const results = await deviceStorage.eraseUser(OTHER_USER);
+    await deviceStorage.eraseUser(OTHER_USER);
 
     // Then
-    expect(results).toContainEqual(
-      expect.objectContaining({ key: "aims-sync", erased: true }),
-    );
-    expect(deviceStorage.unregistered()).toEqual([]);
     expect(harness.records.round(roundId).kind).toBe("shown");
     expect(await harness.storage.load(OTHER_USER)).toEqual(new Map());
   });

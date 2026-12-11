@@ -1,20 +1,14 @@
 // 端末に残る保存の名前の登録表。localStorage・sessionStorage・IndexedDBに残る名前の全てを、ここに書く。
 // 取っ手はこの表の名前からだけ作れ(型で止まる)、退会で消す対象はこの表から導く。端末に何が残り、退会で何が消えるかを、この表で答える。
-// 対象にしないもの：版ごとの静的な保存(利用者ごとの内容を持たず、版の切替の仕組みが消す)と、認証のCookie(セッションの持ち主が消す)。
-// 名前、値の形、置き場は、配布済みの端末が持つものなので変えない。
+// 各行の注釈に、値を読み書きする単位(持ち主)と、利用者の分け方(行・名前・値の利用者ID、端末で1つ、全員共通)を書く。
+// 対象にしないもの：版ごとの静的な保存(利用者ごとの内容を持たず、版の切替の仕組みが消す)と、認証のセッション(SDKがlocalStorageに置き、サインアウトでSDKが消す)。
 
 type Place = "localStorage" | "sessionStorage" | "indexedDB";
-
-// 利用者の分け方。row：行の利用者ID、name：名前に利用者ID、value：値の利用者ID(読むときに照合する)、device：端末で1つ、shared：全員共通。
-type UserScope = "row" | "name" | "value" | "device" | "shared";
 
 type RowBase = {
   // 名前(保存のキーかデータベースの名前)。名前に値を含む行は、名前の型を`<…>`で書く。
   key: string;
   places: readonly Place[];
-  // 値を読み書きする単位。
-  owner: string;
-  userScope: UserScope;
 };
 
 // 退会で消す・消さない。消す行は、IndexedDBなら持ち主が登録した関数を呼び(`onEraseUser`)、小さな値なら`namesOf`の名前を、この単位が消す。
@@ -41,53 +35,41 @@ export function referenceName(
 
 export const STORAGE_REGISTRY = [
   {
-    // ラウンドの記録(版10)。持ち主が、保存とメモリの両方から消す。
+    // ラウンドの記録(版10)。持ち主は`rounds/ledger`で、行ごとに利用者IDを持つ。持ち主が、保存とメモリの両方から消す。
     key: "aims-sync",
     places: ["indexedDB"],
-    owner: "rounds/ledger",
-    userScope: "row",
     onEraseUser: "erase",
   },
   {
-    // 的とプリセットの写し。サインアウトでは消さず、退会で消す。
+    // 的とプリセットの写し。持ち主は`rounds/reference`で、名前に利用者IDを持つ。サインアウトでは消さず、退会で消す。
     key: "aims:reference:<kind>:<userId>",
     places: ["localStorage"],
-    owner: "rounds/reference",
-    userScope: "name",
     onEraseUser: "erase",
     namesOf: (userId: string) =>
       REFERENCE_KINDS.map((kind) => referenceName(kind, userId)),
   },
   {
-    // アカウントの概要。退会では消さない(サインアウトの通知で消える)。
+    // アカウントの概要。持ち主は`session`で、値に利用者IDを持つ(読むときに照合する)。退会では消さない(サインアウトの通知で消える)。
     key: "aims:account-summary",
     places: ["localStorage"],
-    owner: "session",
-    userScope: "value",
     onEraseUser: "keep",
   },
   {
-    // 端末に最後にサインインした利用者。退会では消さない(サインアウトの通知で消える)。
+    // 端末に最後にサインインした利用者。持ち主は`session`で、端末で1つ。退会では消さない(サインアウトの通知で消える)。
     key: "aims:local-user-id",
     places: ["localStorage"],
-    owner: "session",
-    userScope: "device",
     onEraseUser: "keep",
   },
   {
-    // 履歴の条件。タブを閉じるまで残り、値の利用者が違えば使われない。
+    // 履歴の条件。持ち主は`history`で、値に利用者IDを持つ。タブを閉じるまで残り、値の利用者が違えば使われない。
     key: "aims:history-view",
     places: ["sessionStorage"],
-    owner: "history",
-    userScope: "value",
     onEraseUser: "keep",
   },
   {
-    // 閉じたお知らせ。一時のお知らせは端末に、恒久のお知らせはタブ・PWAの利用の間だけ残す。
+    // 閉じたお知らせ。持ち主は`notice`で、全員共通。一時のお知らせは端末に、恒久のお知らせはタブ・PWAの利用の間だけ残す。
     key: "aims:closed-notices",
     places: ["localStorage", "sessionStorage"],
-    owner: "notice",
-    userScope: "shared",
     onEraseUser: "keep",
   },
 ] as const satisfies readonly StorageRow[];
