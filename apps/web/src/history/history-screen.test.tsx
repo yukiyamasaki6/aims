@@ -344,7 +344,7 @@ describe("HistoryScreen", () => {
       expect(screen.queryByRole("status")).not.toBeInTheDocument();
     });
 
-    it("水和の後に、画面の枠に目印(data-hydrated)を付ける(Y-01)", async () => {
+    it("水和の後に、画面の枠に目印(data-hydrated)を付ける", async () => {
       // Given
       fetchResolves(completed);
 
