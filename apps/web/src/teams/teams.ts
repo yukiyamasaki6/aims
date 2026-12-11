@@ -1,12 +1,7 @@
 // チームの読み込みと操作の手続き、操作の後の移動、チームのメンバーの照会。
 // 外部の引数名、列、拒否の見分け方は、ここだけが知る。
 // 通信の可否、サインインの確認、時間の上限、結果の写し方は、通信が要る操作の手続き(`action`の`fetchContent`)が持つ。
-import {
-  type ContentFetcher,
-  type FetchResult,
-  type WhenOnline,
-  whenOnline,
-} from "@/action";
+import { type ContentFetcher, type FetchResult, whenOnlineOf } from "@/action";
 import { TEAMS_PATH, teamPath } from "@/routes";
 import {
   type DatabaseGateway,
@@ -117,9 +112,6 @@ export function createTeams(deps: {
     return result.status === "ok" ? result.data : result;
   };
 
-  // 今オンラインなら直ちに、オフラインなら次の復帰で1回だけ合図を呼ぶ。参照は変わらない(画面の読み直しの購読に使う)。
-  const online: WhenOnline = (listener) => whenOnline(connectivity, listener);
-
   return {
     // 所属するチームごとのメンバー(所有者の候補、履歴の条件の選択肢)。
     fetchPeople: (): Promise<FetchResult<People>> =>
@@ -129,7 +121,7 @@ export function createTeams(deps: {
           (data) => peopleOf(data as ServerPeopleTeam[], userId),
         ),
       ),
-    whenOnline: online,
+    whenOnline: whenOnlineOf(connectivity),
     // 自分のユーザー名。決めていなければnull。
     loadUserName: () =>
       load(({ userId }) =>

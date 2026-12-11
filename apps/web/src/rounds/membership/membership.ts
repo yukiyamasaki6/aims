@@ -5,7 +5,7 @@ import {
   type ContentFetcher,
   type FetchResult,
   type WhenOnline,
-  whenOnline,
+  whenOnlineOf,
 } from "@/action";
 import type { QueryOutcome } from "@/server";
 import type { Connectivity } from "@/signals";
@@ -154,6 +154,6 @@ export function createMembership(deps: {
         listeners.delete(listener);
       };
     },
-    whenOnline: (listener) => whenOnline(connectivity, listener),
+    whenOnline: whenOnlineOf(connectivity),
   };
 }

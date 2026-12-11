@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { type FetchResult, type WhenOnline, whenOnline } from "@/action";
+import { type FetchResult, type WhenOnline, whenOnlineOf } from "@/action";
 import { createFakeConnectivity } from "@/signals/signals-test-helpers";
 import { useFetchResult } from ".";
 
@@ -18,7 +18,7 @@ function setup() {
   const connectivity = createFakeConnectivity();
   let cancelled = 0;
   const watch = vi.fn<WhenOnline>((listener) => {
-    const stop = whenOnline(connectivity, listener);
+    const stop = whenOnlineOf(connectivity)(listener);
     return () => {
       cancelled += 1;
       stop();

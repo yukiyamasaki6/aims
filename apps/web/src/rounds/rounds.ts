@@ -4,7 +4,7 @@ import {
   type ContentFetcher,
   type FetchResult,
   type SignedInReader,
-  whenOnline,
+  whenOnlineOf,
 } from "@/action";
 import type { DatabaseGateway, DbSchemaOf } from "@/server";
 import type { IdentityReader } from "@/session";
@@ -117,7 +117,7 @@ export function createRounds(deps: RoundsDeps): Rounds {
   });
   const scorecard: ScorecardDeps = {
     navigation: deps.pageNavigation,
-    whenOnline: (listener) => whenOnline(connectivity, listener),
+    whenOnline: whenOnlineOf(connectivity),
   };
   partsOfRounds.set(rounds, {
     records,

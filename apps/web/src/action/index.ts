@@ -9,4 +9,4 @@ export type { OperationGate } from "./operation-gate";
 export { createOperationGate } from "./operation-gate";
 export { FETCH_TIMEOUT_MS } from "./time-limit";
 export type { WhenOnline } from "./when-online";
-export { whenOnline } from "./when-online";
+export { whenOnlineOf } from "./when-online";

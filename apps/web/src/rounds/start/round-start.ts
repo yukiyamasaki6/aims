@@ -1,6 +1,6 @@
 // ラウンドの開始。開始の日付(端末のローカルの日付)を決め、作成の意図を記録の持ち主へ渡し、保存と送信を待たずに詳細の画面へ移る。
 // 変更の形とIDは、記録の持ち主が組み立てる。サインインは確かめない(書き込みを認めるかは、送信のときにサーバーが決める)。
-import { type WhenOnline, whenOnline } from "@/action";
+import { type WhenOnline, whenOnlineOf } from "@/action";
 import { roundPath } from "@/routes";
 import type { PageNavigation } from "@/shell";
 import type { Clock, Connectivity } from "@/signals";
@@ -35,6 +35,6 @@ export function createRoundStart(deps: {
       });
       pageNavigation.go(roundPath(roundId));
     },
-    whenOnline: (listener) => whenOnline(connectivity, listener),
+    whenOnline: whenOnlineOf(connectivity),
   };
 }

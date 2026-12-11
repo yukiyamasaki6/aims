@@ -3,7 +3,7 @@
 import { render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
-import { type FetchResult, whenOnline } from "@/action";
+import { type FetchResult, whenOnlineOf } from "@/action";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { createFakePageNavigation } from "@/shell/fake-page-navigation-test-helpers";
 import { RoundRecordsProvider } from "../ledger";
@@ -80,8 +80,7 @@ export async function renderScorecard(
   const navigation = createFakePageNavigation();
   const deps = {
     navigation: navigation.pageNavigation,
-    whenOnline: (listener: () => void) =>
-      whenOnline(ledger.connectivity, listener),
+    whenOnline: whenOnlineOf(ledger.connectivity),
   };
   const tree = () => (
     <IntlTestProvider>
