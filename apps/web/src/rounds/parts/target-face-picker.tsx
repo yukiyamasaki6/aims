@@ -25,18 +25,15 @@ export function TargetFacePicker({
   roundFormat,
   roundBowType,
   onSelect,
-  locked,
-  describedBy,
+  disabled,
 }: {
   targetFaces: TargetFaceOption[];
   selectedId: string;
   roundFormat: string;
   roundBowType: string;
   onSelect: (id: string) => void;
-  // 変えられないとき、押しても一覧を開かない。
-  locked: boolean;
-  // 変えられない理由の要素のid。
-  describedBy: string | undefined;
+  // 変えられない。押しても一覧を開かない。
+  disabled: boolean;
 }) {
   const t = useTranslations("rounds");
   const [open, setOpen] = useState(false);
@@ -53,18 +50,12 @@ export function TargetFacePicker({
   );
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!locked) setOpen(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
         data-testid="target-face-picker-trigger"
-        aria-disabled={locked ? true : undefined}
-        aria-describedby={describedBy}
+        disabled={disabled}
         aria-label={t("targetFaceName")}
-        className={cn("w-full", locked && "cursor-not-allowed opacity-50")}
+        className="w-full disabled:cursor-not-allowed disabled:opacity-50"
       >
         <TargetFaceInfo face={selected} />
       </DialogTrigger>

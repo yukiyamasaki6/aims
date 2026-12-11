@@ -83,7 +83,6 @@ export function DistanceDialog({
             fieldErrors={fieldErrors}
           />
           <TargetFaceField
-            distanceNumber={displayNumber}
             targetFaces={targetFaces}
             selectedId={draft.target_face_id}
             roundFormat={roundFormat}
@@ -336,9 +335,8 @@ function CountsRow({ distanceNumber, draft, setDraft, fieldErrors }: RowProps) {
   );
 }
 
-// 的の欄。記録済みの矢がある距離では変えられず、その理由を薄くした的の上に重ねて常に出す(押下は的へ通す)。
+// 的の欄。記録済みの矢がある距離では変えられず、その理由を薄くした的の上に重ねて常に出す。
 function TargetFaceField({
-  distanceNumber,
   targetFaces,
   selectedId,
   roundFormat,
@@ -346,7 +344,6 @@ function TargetFaceField({
   onSelect,
   locked,
 }: {
-  distanceNumber: number;
   targetFaces: TargetFaceOption[];
   selectedId: string;
   roundFormat: string;
@@ -355,7 +352,6 @@ function TargetFaceField({
   locked: boolean;
 }) {
   const t = useTranslations("rounds");
-  const messageId = `distance-config-target-face-locked-${distanceNumber}`;
   return (
     <div className="flex flex-col gap-1">
       <span className="text-muted-foreground text-xs">
@@ -368,13 +364,10 @@ function TargetFaceField({
           roundFormat={roundFormat}
           roundBowType={roundBowType}
           onSelect={onSelect}
-          locked={locked}
-          describedBy={locked ? messageId : undefined}
+          disabled={locked}
         />
         {locked && (
-          <p
-            id={messageId}
-            className="pointer-events-none absolute inset-0 flex items-center justify-center text-center font-semibold text-sm [text-shadow:0_0_2px_var(--card),0_0_2px_var(--card),0_0_4px_var(--card)]"
+          <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-center font-semibold text-sm [text-shadow:0_0_2px_var(--card),0_0_2px_var(--card),0_0_4px_var(--card)]"
           >
             {t("distanceLocked")}
           </p>

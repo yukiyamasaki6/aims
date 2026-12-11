@@ -67,7 +67,7 @@ function PresetRow({
         {onDelete && (
           <DropdownMenu>
             <DropdownMenuTrigger
-              aria-label={t("presetMenuLabel", { name: preset.name })}
+              aria-label={t("presetMenuLabel")}
               data-testid="round-preset-menu-trigger"
               className="-translate-y-1/2 absolute top-1/2 right-1 p-2 text-muted-foreground hover:text-foreground"
             >

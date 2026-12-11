@@ -442,9 +442,7 @@ describe("RoundStartScreen", () => {
       // Then
       const menus = screen.getAllByTestId("round-preset-menu-trigger");
       expect(menus).toHaveLength(1);
-      expect(menus[0]).toHaveAccessibleName(
-        t("presetMenuLabel", { name: MINE.name }),
-      );
+      expect(menus[0]).toHaveAccessibleName(t("presetMenuLabel"));
     });
   });
 
