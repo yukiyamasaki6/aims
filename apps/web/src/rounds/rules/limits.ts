@@ -16,3 +16,6 @@ export const DISTANCE_LIMITS = {
   totalEnds: 60,
   arrowsPerEnd: 12,
 } as const;
+
+// 射手の番号は1〜4で、選択欄の候補と射手の表の行は常にこの全部である。
+export const SHOOTER_NUMBERS: readonly number[] = [1, 2, 3, 4];

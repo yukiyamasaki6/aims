@@ -1,4 +1,4 @@
-// 所有者の操作の結果の値と、利用者へ示す失敗の分類、ラウンド共有の一覧の求め方。
+// 所有者の操作の結果の値と、利用者へ示す失敗の分類、ラウンド共有の一覧の求め方、番号の変更の応答までの所有者の予測。
 import type { FetchResult } from "@/action";
 import { allMembersOf, type People, type PeopleTeam } from "@/teams";
 import type { RefreshResult } from "../ledger";
@@ -89,4 +89,21 @@ export function shareListOf(
   return team
     ? { teamId: team.id, members: team.members }
     : { teamId: null, members: allMembersOf(people) };
+}
+
+// `userId`の番号を`shooterNumber`にした後の所有者。同じ番号を持つほかの所有者は、番号を持たなくなる(サーバーの`set_round_owner_number`と同じ規則)。
+// 応答までの表示に使う予測で、食い違っても操作の後の取り直しで直る。
+export function ownersWithNumber(
+  owners: readonly RoundOwner[],
+  userId: string,
+  shooterNumber: number | null,
+): RoundOwner[] {
+  return owners.map((owner) => {
+    if (owner.user_id === userId) {
+      return { ...owner, shooter_number: shooterNumber };
+    }
+    return shooterNumber !== null && owner.shooter_number === shooterNumber
+      ? { ...owner, shooter_number: null }
+      : owner;
+  });
 }

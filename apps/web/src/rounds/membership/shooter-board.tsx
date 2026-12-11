@@ -1,4 +1,5 @@
-import { ownersWithNumber, type RoundOwner } from "../rules";
+import type { RoundOwner } from "../rules";
+import { ownersWithNumber } from "./member-outcome";
 import { OwnerColumn } from "./owner-column";
 import { ShooterTable } from "./shooter-table";
 import type { RoundMembersModel } from "./use-member-operations";

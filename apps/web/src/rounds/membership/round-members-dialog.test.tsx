@@ -247,7 +247,11 @@ describe("RoundMembersDialog", () => {
       await renderDialog(procedures);
 
       // Then
-      expect(screen.getAllByTestId(/^shooter-slot-\d$/)).toHaveLength(4);
+      expect(
+        within(
+          screen.getByRole("table", { name: t("membersShooterColumn") }),
+        ).getAllByRole("row"),
+      ).toHaveLength(4);
       expect(slotSelect(1)).toHaveTextContent(t("selfName"));
       expect(slotSelect(2)).toHaveTextContent("佐藤");
       expect(slotSelect(3)).toHaveTextContent(t("membersUnassigned"));
