@@ -15,7 +15,7 @@
     "lint:sql": "squawk supabase/migrations/*.sql",
 
     "test": "pnpm -r test",
-    "test:db": "supabase test db",
+    "test:db": "supabase test db && pnpm --filter web test:db",
     "test:e2e": "pnpm --filter web test:e2e",
 
     "db:start": "supabase start",

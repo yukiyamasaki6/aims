@@ -100,7 +100,7 @@ gh auth login
     | Target | Command (URL) | What it verifies |
     | :--- | :--- | :--- |
     | Isolated UI component logic | `pnpm test` | Runs Vitest to verify unit logic and rendering in isolation |
-    | DB schema, RLS, and triggers | `pnpm test:db` | Runs pgTAP tests against the local DB to verify schemas and security rules |
+    | DB schema, RLS, triggers, and app contracts | `pnpm test:db` | Runs pgTAP tests against the local DB to verify schemas and security rules, then checks the app's request samples and rule cases against the DB and that the generated types match the DB |
     | Multi-screen user flows | `pnpm test:e2e` | Runs Playwright to verify end-to-end flows (uses Mailpit for email-based steps) |
     | Manual visual inspection | `pnpm preview` (`http://localhost:3000`) | Builds the app and starts it to check the UI directly in the browser (no dev server; behavior under Strict Mode's double invocation is not guaranteed) |
     | Database records inspection | `pnpm db:start` (`http://localhost:54323`) | Inspects Supabase tables and auth records via Supabase Studio |
