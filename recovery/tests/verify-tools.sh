@@ -1097,12 +1097,30 @@ if scene "書き戻し: 行の途中に end の文があるファイルは、確
   check "$scene_name: 行が変わらない(確かめが通らない)" before "$(row_value)"
 fi
 
-if scene "書き戻し: 書き戻し先の旧本番が稼働の応答なら、ファイルを実行しない" db; then
+if scene "書き戻し: 書き戻し先の本番が稼働の応答なら、ファイルを実行しない" db; then
   begin_writeback
   set_http prod running
   run 'recovery writeback writeback.sql'
   expect_ng "稼働中の本番への書き戻し"
   check "$scene_name: ファイルを実行せず、行が変わらない" ":before" "$(writeback_targets):$(row_value)"
+fi
+
+if scene "書き戻し: 新しいプロジェクトへ切り替えた後は、本番として止まったままかを確かめ、稼働の応答ならファイルを実行しない" db; then
+  # 公開の後に合格せず、止め直して書き戻す経路(06_switch.mdの「公開の後に合格しない時」)。
+  begin_switch
+  do_switch
+  fetch_deletions "${r2_values[@]}"
+  echo "$change_row" >"$clone/.recovery-work/writeback.sql"
+  set_http new running
+  run 'recovery writeback writeback.sql'
+  expect_ng "切り替えた後の、稼働中の本番への書き戻し"
+  check "$scene_name: ファイルを実行せず、行が変わらない" ":before" "$(writeback_targets):$(row_value)"
+  set_http new stop
+  run 'recovery stopped'
+  expect_ok "止め直した本番の停止の確かめ"
+  run 'recovery writeback writeback.sql'
+  check_contains "$scene_name: 止め直した後は、書き戻し先を本番と示す" "書き戻し先: 本番($new_ref)" "$run_output"
+  check "$scene_name: 止め直した後は、本番の接続先で実行する" "postgresql://postgres.$new_ref@" "$(writeback_targets | sed 's/@.*/@/')"
 fi
 
 if scene "書き戻し: 削除ログの一覧が取り直しと違えば、ファイルを実行しない" db; then

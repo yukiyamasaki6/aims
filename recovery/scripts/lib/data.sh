@@ -387,15 +387,15 @@ _recovery_op_writeback() {
     { _recovery_fail "ファイルに begin、commit、end、rollback の文があります。書かないでください(この操作が1つのトランザクションで実行し、確かめの後に確定します)"; return 1; }
   _recovery_base_ref || return 1
   ref=$_recovery_ref
-  if [[ $ref == "$(_recovery_state_get NEW_REF)" ]]; then
+  # 本番(切り替えの後は新しいプロジェクト)へは、止めたまま書き戻す。直前に、止まったままかを確かめる。
+  if [[ $ref == "$(_recovery_state_get PROD_REF)" ]]; then
+    _recovery_say "書き戻し先: 本番($ref)"
+    next='recovery/procedures/05_resume.md の2'
+    _recovery_project_values prod && _recovery_stopped "$ref" || return 1
+  else
     _recovery_say "書き戻し先: 新しいプロジェクト($ref)"
     next='recovery/procedures/06_switch.md の5'
     _recovery_project_values new || return 1
-  else
-    _recovery_say "書き戻し先: 本番($ref)"
-    next='recovery/procedures/05_resume.md の2'
-    # 止めたままの本番へ書き戻す。直前に、止まったままかを確かめる。
-    _recovery_project_values prod && _recovery_stopped "$ref" || return 1
   fi
   _recovery_deletions_compare || return 1
   (cd "$_RECOVERY_WORK" && _recovery_psql "$ref" write -1 -f "$file" -f "$_RECOVERY_SCRIPTS/check-writeback.sql") ||
