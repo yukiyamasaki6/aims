@@ -1,6 +1,6 @@
 "use client";
 
-import { useReducer, useRef, useState } from "react";
+import { useState } from "react";
 import { useRoundRecords } from "../ledger";
 import type { RoundState, ShotCell } from "../rules";
 import {
@@ -20,59 +20,46 @@ import {
   undoShot,
 } from "./shot-input";
 
-// 点数の入力の状態と操作。状態と、操作が読むラウンドの状態は、描画をまたいで参照に持つ。
-// 続けて押された操作も、前の操作の後の状態(書き込みの戻りの状態)から判断する(描画を待たない)。書き込みは、記録の持ち主の意図として渡す。
+// 点数の入力の状態と操作。操作は、描いた時点の入力の状態とラウンドの状態から判断する。書き込みは、記録の持ち主の意図として渡す。
 export function useShotInput(
   roundId: string,
   state: RoundState,
   inProgress: boolean,
 ) {
   const records = useRoundRecords();
-  const [initial] = useState(() => initialShotInput(state, inProgress));
-  const ref = useRef(initial);
-  // 構成の変化で範囲の外になったマスは、描く前に外す(他の端末の矢の変化では動かさない)。
-  ref.current = reconcileInput(ref.current, state.distances);
-  const latestState = useRef(state);
-  latestState.current = state;
-  const [, rendered] = useReducer((count: number) => count + 1, 0);
-  const input = ref.current;
+  const [stored, setStored] = useState(() =>
+    initialShotInput(state, inProgress),
+  );
+  // 構成の変化で範囲の外になったマスは、描くときに外し、外したことを状態に残す(他の端末の矢の変化では動かさない)。
+  const input = reconcileInput(stored, state.distances);
+  if (input !== stored) setStored(input);
+  const ctx: ShotInputContext = {
+    state,
+    userId: records.user(),
+    setShot: (cell, value) => records.setShot(roundId, cell, value),
+  };
 
   function update(
     step: (current: ShotInputState, ctx: ShotInputContext) => ShotInputState,
   ) {
-    ref.current = step(ref.current, {
-      state: latestState.current,
-      userId: records.user(),
-      setShot: (cell, value) => {
-        const applied = records.setShot(roundId, cell, value);
-        latestState.current = applied.state;
-        return applied;
-      },
-    });
-    rendered();
+    setStored(step(input, ctx));
   }
-  // マスの選択は、全ての行へ渡すので、描画をまたいで同じ関数にする(行の部品が、入力のたびに描き直されないため)。
-  const latest = useRef(update);
-  latest.current = update;
-  const [select] = useState(
-    () => (cell: ShotCell) =>
-      latest.current((current, ctx) => selectCell(current, ctx, cell)),
-  );
 
   return {
     input,
-    currentShooter: currentShooter(input, { state, userId: records.user() }),
+    currentShooter: currentShooter(input, ctx),
     clearable: isClearable(input, state.shots),
     canUndo: input.undoStack.length > 0,
     canRedo: input.redoStack.length > 0,
     score: (scoreStr: string, scoreInt: number) =>
-      update((current, ctx) => scoreShot(current, ctx, { scoreStr, scoreInt })),
+      update((current, c) => scoreShot(current, c, { scoreStr, scoreInt })),
     clear: () => update(clearShot),
     undo: () => update(undoShot),
     redo: () => update(redoShot),
     changeShooter: (shooterNumber: number) =>
-      update((current, ctx) => changeShooter(current, ctx, shooterNumber)),
-    selectCell: select,
+      update((current, c) => changeShooter(current, c, shooterNumber)),
+    selectCell: (cell: ShotCell) =>
+      update((current, c) => selectCell(current, c, cell)),
     closeKeypad: () => update(closeKeypad),
     discardDistance: (distanceId: string) =>
       update((current) => discardDistance(current, distanceId)),

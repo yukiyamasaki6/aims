@@ -367,8 +367,7 @@ function TargetFaceField({
           disabled={locked}
         />
         {locked && (
-          <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-center font-semibold text-sm [text-shadow:0_0_2px_var(--card),0_0_2px_var(--card),0_0_4px_var(--card)]"
-          >
+          <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-center font-semibold text-sm [text-shadow:0_0_2px_var(--card),0_0_2px_var(--card),0_0_4px_var(--card)]">
             {t("distanceLocked")}
           </p>
         )}
