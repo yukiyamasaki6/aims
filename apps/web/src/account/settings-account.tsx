@@ -4,59 +4,28 @@ import { CHANGE_EMAIL_HASH, DELETE_ACCOUNT_HASH } from "@/routes";
 import type { SettingsView } from "@/shell";
 import { buttonVariants, cn, Row, RowList } from "@/ui";
 
-// 項目の画面と、そのハッシュ(経路表の値)。
-type SettingsItemView = "email" | "delete-account";
-const HASH_OF_ITEM: Record<SettingsItemView, string> = {
-  email: CHANGE_EMAIL_HASH,
-  "delete-account": DELETE_ACCOUNT_HASH,
-};
-
-// 項目の画面へ移る、行の右端のリンク。経路表のハッシュを`href`に持ち、押下は既定の動作を止めて、受け取った移る操作を呼ぶ。
-function RowLink({
-  view,
+// 項目の画面へ移るリンク。経路表のハッシュを`href`に持ち、押下は既定の動作を止めて、onMoveを呼ぶ。
+function ItemLink({
+  hash,
   onMove,
+  className,
   children,
 }: {
-  view: SettingsItemView;
-  onMove: (view: SettingsView) => void;
+  hash: string;
+  onMove: () => void;
+  className: string;
   children: ReactNode;
 }) {
   return (
-    <span className="flex h-11 items-center">
-      <a
-        href={HASH_OF_ITEM[view]}
-        onClick={(event: MouseEvent) => {
-          event.preventDefault();
-          onMove(view);
-        }}
-        className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
-      >
-        {children}
-      </a>
-    </span>
-  );
-}
-
-// アカウント削除の行。行全体が、アカウント削除の画面へ移るリンクで、左揃えの赤字(背景は持たない)。経路表のハッシュを`href`に持ち、押下は既定の動作を止めて、受け取った移る操作を呼ぶ。
-function DeleteAccountRow({
-  onMove,
-}: {
-  onMove: (view: SettingsView) => void;
-}) {
-  const t = useTranslations("settings");
-  return (
     <a
-      href={HASH_OF_ITEM["delete-account"]}
+      href={hash}
       onClick={(event: MouseEvent) => {
         event.preventDefault();
-        onMove("delete-account");
+        onMove();
       }}
-      className={cn(
-        buttonVariants({ variant: "ghost", size: "row" }),
-        "text-destructive hover:text-destructive",
-      )}
+      className={className}
     >
-      {t("deleteAccountRow")}
+      {children}
     </a>
   );
 }
@@ -84,13 +53,29 @@ export function SettingsAccount({
             <span className="flex h-11 min-w-0 flex-1 items-center">
               <span className="truncate text-muted-foreground">{email}</span>
             </span>
-            <RowLink view="email" onMove={onMove}>
-              {t("emailChange")}
-            </RowLink>
+            <span className="flex h-11 items-center">
+              <ItemLink
+                hash={CHANGE_EMAIL_HASH}
+                onMove={() => onMove("email")}
+                className={buttonVariants({ variant: "ghost", size: "sm" })}
+              >
+                {t("emailChange")}
+              </ItemLink>
+            </span>
           </Row>
           <Row name={t("googleRow")}>{google}</Row>
           {signOut}
-          <DeleteAccountRow onMove={onMove} />
+          {/* 行全体がリンクで、左揃えの赤字(背景は持たない)。 */}
+          <ItemLink
+            hash={DELETE_ACCOUNT_HASH}
+            onMove={() => onMove("delete-account")}
+            className={cn(
+              buttonVariants({ variant: "ghost", size: "row" }),
+              "text-destructive hover:text-destructive",
+            )}
+          >
+            {t("deleteAccountRow")}
+          </ItemLink>
         </RowList>
       </div>
     </div>
