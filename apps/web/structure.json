@@ -6,7 +6,7 @@
     "storage": [],
     "server": [],
     "action": ["signals", "server"],
-    "ui": ["action"],
+    "ui": [],
     "shell": ["ui"],
     "session": ["signals", "storage", "action", "shell"],
     "teams": ["signals", "server", "action", "ui", "shell"],
