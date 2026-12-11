@@ -525,6 +525,7 @@ describe("createTeams", () => {
 
       // When
       rig.connectivity.goOnline();
+      rig.connectivity.goOffline();
       rig.connectivity.goOnline();
 
       // Then

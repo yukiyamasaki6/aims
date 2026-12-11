@@ -412,6 +412,7 @@ describe("createMembership", () => {
 
       // When
       harness.connectivity.goOnline();
+      harness.connectivity.goOffline();
       harness.connectivity.goOnline();
 
       // Then

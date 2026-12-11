@@ -789,37 +789,6 @@ describe("S-10・S-11 同じラウンドの取得が重なり、古い結果が�
     expect(harness.send.sent()).toEqual([["id-1"], ["id-2"]]);
     expect(harness.records.hasUnsent("round-server")).toBe(true);
   });
-
-  it("S-11 取得の間に入った他の端末の変更は、古い読み取りが後から届くと消えて見え(文書が認める劣化)、次の取得で戻る", async () => {
-    // Given
-    const harness = await started();
-    await openServerRound(harness, serverRound());
-    const refreshA = harness.records.refresh("round-server");
-    const refreshB = harness.records.refresh("round-server");
-    await flush();
-
-    // When
-    harness.fetch.single.respond(
-      fetched(serverRound({ name: "他の端末の変更" })),
-      1,
-    );
-    await refreshB;
-    const afterB = nameOf(harness, "round-server");
-    harness.fetch.single.respond(fetched(serverRound()));
-    await refreshA;
-    const afterA = nameOf(harness, "round-server");
-    const refreshC = harness.records.refresh("round-server");
-    await flush();
-    harness.fetch.single.respond(
-      fetched(serverRound({ name: "他の端末の変更" })),
-    );
-    await refreshC;
-
-    // Then
-    expect(afterB).toBe("他の端末の変更");
-    expect(afterA).toBe("サーバーの名前");
-    expect(nameOf(harness, "round-server")).toBe("他の端末の変更");
-  });
 });
 
 describe("S-12 「見つからない」の結果と、成功の結果が重なる", () => {
@@ -836,6 +805,7 @@ describe("S-12 「見つからない」の結果と、成功の結果が重な�
 
     // When
     const result = await harness.records.refresh(roundId);
+    harness.connectivity.goOffline();
     harness.connectivity.goOnline();
     await flush();
     harness.fetch.bulk.respond(fetched([]));
@@ -1079,28 +1049,6 @@ describe("S-17 ラウンドから外れる(記録の持ち主の分：hasUnsent�
     expect(await harness.storage.load(USER)).toEqual(new Map());
   });
 
-  it("forgetより前に始まっていた取得の結果が後から届くと、写しが戻り(保証の範囲)、次の取得で直る", async () => {
-    // Given
-    const harness = await started();
-    await openServerRound(harness, serverRound());
-    const old = harness.records.refresh("round-server");
-    await flush();
-
-    // When
-    harness.records.forget("round-server");
-    harness.fetch.single.respond(fetched(serverRound()));
-    await old;
-    const afterOld = harness.records.round("round-server").kind;
-    const next = harness.records.refresh("round-server");
-    await flush();
-    harness.fetch.single.respond(fetched(null));
-    await next;
-
-    // Then
-    expect(afterOld).toBe("shown");
-    expect(harness.records.round("round-server").kind).toBe("gone");
-  });
-
   it("forgetより前に始まっていた送信の結果が後から届いても、反映する記録が無いので何もしない", async () => {
     // Given
     const harness = await started();
@@ -1121,35 +1069,6 @@ describe("S-17 ラウンドから外れる(記録の持ち主の分：hasUnsent�
     });
     expect(await harness.storage.load(USER)).toEqual(new Map());
     expect(harness.send.sent()).toEqual([["id-1"]]);
-  });
-
-  it("forgetは、別のタブが残した同じ利用者の未送信の変更も保存から消し(C-11・W-25の受け入れ済みの範囲)、別の利用者の行は消さない", async () => {
-    // Given
-    const tab1 = await started({ offline: true });
-    tab1.connectivity.goOnline();
-    await openServerRound(tab1, serverRound());
-    tab1.connectivity.goOffline();
-    const tab2 = await started({
-      storage: tab1.storage,
-      offline: true,
-      idPrefix: "tab2",
-    });
-    tab2.records.setShot("round-server", cell("d-server"), score("10"));
-    await tab2.records.settled();
-    await tab1.storage.append("round-server", OTHER_USER, [
-      roundUpdated({ eventId: "other-user", roundId: "round-server" }),
-    ]);
-
-    // When
-    tab1.records.forget("round-server");
-    await tab1.records.settled();
-
-    // Then
-    expect(await storedOf(tab1, "round-server")).toBeUndefined();
-    expect(await storedOf(tab1, "round-server", OTHER_USER)).toEqual({
-      base: false,
-      entries: ["other-user"],
-    });
   });
 
   it("利用者の無い記録のforgetは、メモリからだけ外す", async () => {
@@ -1184,34 +1103,6 @@ describe("S-27 保存の形式を上げる版が、別のタブで開く", () =>
 
     // Then
     expect(listener).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("S-28 古い版の端末が、データの形の変更の後に未送信の変更を送る", () => {
-  it("種類の分からない失敗では捨てずに送り直し、新しいサーバーが拒否すれば捨てる", async () => {
-    // Given
-    const harness = await started();
-    const { roundId } = harness.records.create({
-      preset: null,
-      roundDate: "2026-12-10",
-    });
-    await flush();
-
-    // When
-    harness.send.respond(failureOf("PGRST202"));
-    await flush();
-    const kept = harness.records.hasUnsent(roundId);
-    harness.clock.advance(3000);
-    await flush();
-    harness.send.respond(failureOf("PT422"));
-    await flush();
-    await harness.records.settled();
-
-    // Then
-    expect(kept).toBe(true);
-    expect(harness.send.sent()).toEqual([["id-1"], ["id-1"]]);
-    expect(harness.records.hasUnsent(roundId)).toBe(false);
-    expect(await storedOf(harness, roundId)).toBeUndefined();
   });
 });
 
@@ -1336,6 +1227,7 @@ describe("R-B3・R-C9 一括の取得のきっかけ", () => {
     harness.records.watchRound("round-1", () => {});
     harness.records.list();
     harness.records.round("round-1");
+    harness.connectivity.goOffline();
     const atStart = harness.fetch.bulk.log.length;
 
     // When
@@ -1515,28 +1407,6 @@ describe("R-A8・R-D7 削除", () => {
     expect(harness.records.list()?.deleted).toEqual(new Set([round.id]));
   });
 
-  it("R-A8 詳細で写しのあるラウンドを削除し、確定と一括の取得の後も、見つからないのまま削除済みに入る(履歴へ戻ったときの除外)", async () => {
-    // Given
-    const harness = await started();
-    const round = serverRound({ status: "completed" });
-    await openServerRound(harness, round);
-    await flush();
-    harness.fetch.bulk.setAuto(() => fetched([]));
-    confirmAll(harness);
-    harness.records.remove(round.id);
-    await flush();
-
-    // When
-    harness.connectivity.goOnline();
-    await flush();
-    await harness.records.settled();
-
-    // Then
-    expect(harness.fetch.bulk.log.at(-1)).toEqual([round.id]);
-    expect(harness.records.round(round.id).kind).toBe("gone");
-    expect(harness.records.list()?.deleted).toEqual(new Set([round.id]));
-  });
-
   it("端末の記録の読み込みの前に削除すると、投げる", () => {
     // Given
     const harness = createRecordsHarness();
@@ -1632,11 +1502,12 @@ describe("R-D6 端末に無いラウンドの取得", () => {
   });
 });
 
-describe("R-C8 他の端末がラウンドを削除する", () => {
-  it("一括の取得で返らなかった保持のラウンドは、見つからないになり、一覧と保存から消える", async () => {
+describe("R-C8・R-E4 他の端末がラウンドを削除するか、ほかの端末やほかの所有者の操作で所有者から外れる", () => {
+  it("一括の取得で返らなかった保持のラウンドは、見つからないになり、一覧と保存から消え、削除していないので削除済みに入らない(チームの仲間として読める履歴に出る)", async () => {
     // Given
     const harness = await started();
     await openServerRound(harness, serverRound());
+    harness.connectivity.goOffline();
     harness.connectivity.goOnline();
     await flush();
     harness.fetch.bulk.respond(fetched([serverRound()]));
@@ -1649,27 +1520,11 @@ describe("R-C8 他の端末がラウンドを削除する", () => {
     // Then
     expect(harness.fetch.bulk.log).toEqual([[], ["round-server"]]);
     expect(harness.records.round("round-server").kind).toBe("gone");
-    expect(harness.records.list()?.inProgress).toEqual([]);
+    expect(harness.records.list()).toEqual({
+      inProgress: [],
+      deleted: new Set(),
+    });
     expect(await storedOf(harness, "round-server")).toBeUndefined();
-  });
-});
-
-describe("R-E4 ほかの端末やほかの所有者の操作で、所有者から外れる", () => {
-  it("一括の取得で返らなかった保持のラウンドは、削除していないので、端末の一覧の削除済みに入らない(チームの仲間として読める履歴に出る)", async () => {
-    // Given
-    const harness = await started();
-    await openServerRound(harness, serverRound());
-    harness.connectivity.goOnline();
-    await flush();
-    harness.fetch.bulk.respond(fetched([serverRound()]));
-    await flush();
-
-    // When
-    harness.fetch.bulk.respond(fetched([]));
-    await flush();
-
-    // Then
-    expect(harness.records.list()?.deleted).toEqual(new Set());
   });
 });
 

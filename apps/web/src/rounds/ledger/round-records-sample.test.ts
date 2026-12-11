@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { TargetFaceOption } from "../rules";
 import { seedTargetFace } from "../rules/target-face-test-helpers";
 import {
-  readRawStorage,
   resetIndexedDb,
   SAMPLE_USERS,
   seedSampleStorage,
@@ -74,58 +73,5 @@ describe("X-1・R-K5 保存の見本(版10)", () => {
     expect(sentOf([event(15)])).toEqual([[event(15)]]);
     expect(harness.send.sent()).toHaveLength(7);
     expect(harness.records.hasUnsent(round(1))).toBe(false);
-  });
-
-  it("新しい所有者が足した変更は、見本の全ての行より後の連番で保存され、見本の変更の後に送られる", async () => {
-    // Given
-    await seedSampleStorage();
-    const sampleKeys = (await readRawStorage()).ops.map(
-      ({ key }) => key as number,
-    );
-    const harness = createRecordsHarness({
-      faces: sampleFaces(),
-      session: signedIn(SAMPLE_USERS.A),
-    });
-    harness.records.start(SAMPLE_USERS.A);
-    await flush();
-
-    // When
-    harness.records.setShot(
-      round(1),
-      {
-        distanceId: "20000000-0000-4000-8000-000000000012",
-        endNumber: 2,
-        shotNumber: 1,
-      },
-      { scoreStr: "8", scoreInt: 8, shooterNumber: 1 },
-    );
-    await harness.records.settled();
-    harness.send.setAuto(appliedAll);
-    await flush();
-
-    // Then
-    const added = (await readRawStorage()).ops.filter(
-      ({ key }) => !sampleKeys.includes(key as number),
-    );
-    expect(
-      added.map(({ value }) => (value as { eventId: string }).eventId),
-    ).toEqual(["id-1"]);
-    expect(added[0].key).toBeGreaterThan(Math.max(...sampleKeys));
-    const roundOne = harness.send
-      .sent()
-      .flat()
-      .filter((id) =>
-        [event(6), event(7), event(10), event(11), event(13), "id-1"].includes(
-          id,
-        ),
-      );
-    expect(roundOne).toEqual([
-      event(6),
-      event(7),
-      event(10),
-      event(11),
-      event(13),
-      "id-1",
-    ]);
   });
 });

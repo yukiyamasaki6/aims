@@ -198,6 +198,7 @@ describe("useFetchResult", () => {
       // When
       act(() => {
         fake.returnOnline();
+        fake.goOffline();
         fake.returnOnline();
       });
       const calls = fetcher.mock.calls.length;

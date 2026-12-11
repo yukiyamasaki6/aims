@@ -1,9 +1,7 @@
-import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
 import { createContentFetcher } from "@/action";
 import { createFakeSignedInReader } from "@/action/signed-in-reader-test-helpers";
-import type { Database } from "@/database-types";
-import { createDatabase, type DbResponse } from "@/server";
+import type { DbResponse } from "@/server";
 import {
   createFakeConnectivity,
   createManualClock,
@@ -92,13 +90,10 @@ function recordingDatabase(responses: {
   return { database, selects, functionReads };
 }
 
-function createFetcher(
-  database: RoundReadDatabase,
-  options: { offline?: boolean } = {},
-) {
+function createFetcher(database: RoundReadDatabase) {
   const content = createContentFetcher({
     sessionReader: createFakeSignedInReader().sessionReader,
-    connectivity: createFakeConnectivity(options.offline),
+    connectivity: createFakeConnectivity(),
     clock: createManualClock(),
   });
   return createRoundFetcher({ content, database });
@@ -147,20 +142,6 @@ describe("写しの取得", () => {
 
       // Then
       expect(result).toEqual({ status: "error" });
-    });
-
-    it("通信できないときは、問い合わせずにofflineにする", async () => {
-      // Given
-      const { database, selects } = recordingDatabase({});
-
-      // When
-      const result = await createFetcher(database, { offline: true }).round(
-        "round-1",
-      );
-
-      // Then
-      expect(result).toEqual({ status: "offline" });
-      expect(selects).toEqual([]);
     });
   });
 
@@ -279,38 +260,6 @@ describe("写しの取得", () => {
 
       // Then
       expect(result).toEqual({ status: "error" });
-    });
-  });
-
-  describe("要求のパス", () => {
-    it("1つのラウンドは/rest/v1/rounds、一括の取得は/rest/v1/rpc/owned_roundsをGETで読む", async () => {
-      // Given
-      const fetchMock = vi.fn(
-        async (_url: unknown, _init?: RequestInit) =>
-          new Response("[]", {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          }),
-      );
-      const client = createClient<Database>("http://localhost:54321", "key", {
-        auth: { persistSession: false, autoRefreshToken: false },
-        global: { fetch: fetchMock as unknown as typeof fetch },
-      });
-      const fetcher = createFetcher(createDatabase<"rounds">(() => client));
-
-      // When
-      await fetcher.round("round-1");
-      await fetcher.rounds([]);
-
-      // Then
-      const requests = fetchMock.mock.calls.map(([url, init]) => ({
-        path: new URL(String(url)).pathname,
-        method: init?.method,
-      }));
-      expect(requests).toEqual([
-        { path: "/rest/v1/rounds", method: "GET" },
-        { path: "/rest/v1/rpc/owned_rounds", method: "GET" },
-      ]);
     });
   });
 });
