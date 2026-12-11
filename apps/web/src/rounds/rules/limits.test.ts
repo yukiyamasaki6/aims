@@ -16,15 +16,15 @@ const MIGRATIONS = path.resolve(
   "../../../../../supabase/migrations",
 );
 const roundsSql = readFileSync(
-  path.join(MIGRATIONS, "20261208100004_rounds.sql"),
+  path.join(MIGRATIONS, "20261211100004_rounds.sql"),
   "utf8",
 );
 const roundOwnersSql = readFileSync(
-  path.join(MIGRATIONS, "20261208100005_round_owners.sql"),
+  path.join(MIGRATIONS, "20261211100005_round_owners.sql"),
   "utf8",
 );
 const presetsSql = readFileSync(
-  path.join(MIGRATIONS, "20261208100006_preset_rounds.sql"),
+  path.join(MIGRATIONS, "20261211100006_preset_rounds.sql"),
   "utf8",
 );
 

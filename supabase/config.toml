@@ -111,7 +111,7 @@ enabled = true
 subject = "【AIMS】Google認証が解除されました"
 content_path = "./supabase/templates/google-auth-unlinked.html"
 
-# パスワードなど、使わない認証の方法でのトークンの発行を拒む(`supabase/migrations/20261208100001_users.sql`)。
+# パスワードなど、使わない認証の方法でのトークンの発行を拒む(`supabase/migrations/20261211100001_users.sql`)。
 [auth.hook.custom_access_token]
 enabled = true
 uri = "pg-functions://postgres/public/email_otp_access_token_hook"
