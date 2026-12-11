@@ -6,7 +6,12 @@
 // 2. 意図と送信の結果は、メモリを先に変え、保存への書込みは、ラウンドごとの1本の連鎖に、メモリを変えた順で積む。取得の結果だけは、連鎖の中で保存し、その後にメモリを変える(別のタブが付けた確定の印は、保存にだけあるため)。
 // 3. 送信と取得の結果は、始めたときの利用者と今の利用者が同じときだけ反映する(利用者は起動のときに決まり、替わらない。替わったときは、セッションの見張りが画面を読み込み直す)。
 // 1つのタブの中の保証で、タブの間では調整しない。
-import type { ContentFetcher, SignedInReader } from "@/action";
+import {
+  type ContentFetcher,
+  type SignedInReader,
+  TIMED_OUT,
+  withTimeLimit,
+} from "@/action";
 import type { Clock, Connectivity, UniqueIds, Visibility } from "@/signals";
 import {
   type DistanceChanges,
@@ -150,8 +155,13 @@ export type RoundRecords = {
 // 端末の記録の読み込みが終わっていない。購読する画面が同じ値で描き直さないよう、同じ参照を返す。
 const LOADING: RoundView = { kind: "loading" };
 
-// 送れなかったとき(サインインしていない、確かめられない、記録の利用者と違う)は、種類の分からない失敗として送り直す。
+// 送れなかったとき(サインインしていない、確かめられない、記録の利用者と違う、時間の上限を超えた)は、種類の分からない失敗として送り直す。
 const NOT_SENT: SendOutcome = { ok: false, failure: {} };
+
+// 1回の送信(サインインの確認を含む)の待ちの上限。回線はあるが応答が返らないとき、そのラウンドの送信が止まり続けないようにする。
+// 取得の上限(`FETCH_TIMEOUT_MS`)より長くする(書き込みは、読み込みより遅くても成功しうるため)。
+// 打ち切った要求は、サーバーで効いていても、同じイベントIDの再送で同じ結果が返る。
+export const SEND_TIMEOUT_MS = 30_000;
 
 // 導いた表示の値の控え。記録と的の一覧が同じ参照の間は、導き直さない(最大の構成でも、通知のたびに全体を導き直さないため)。
 type Derived = {
@@ -299,6 +309,18 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
     return sender.send(entries);
   }
 
+  // 上限(`SEND_TIMEOUT_MS`)を超えたら、遅れて届く結果を捨て、送れなかったとする。
+  async function sendWithinLimit(
+    entries: Flight["entries"],
+  ): Promise<SendOutcome> {
+    const raced = await withTimeLimit(
+      clock,
+      SEND_TIMEOUT_MS,
+      sendAsUser(entries),
+    );
+    return raced === TIMED_OUT ? NOT_SENT : raced;
+  }
+
   function succeeded(
     roundId: string,
     stream: SendStream,
@@ -349,7 +371,7 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
   }
 
   async function attempt(roundId: string, flight: Flight) {
-    const outcome = await sendAsUser(flight.entries);
+    const outcome = await sendWithinLimit(flight.entries);
     const stream = streams.get(roundId);
     // 保持を終えたか退会で消したラウンドの、前から送っていた結果は、反映する記録がもう無いので何もしない。
     if (stream?.flight !== flight) return;

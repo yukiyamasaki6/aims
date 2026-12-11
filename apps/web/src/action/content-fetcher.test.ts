@@ -40,9 +40,9 @@ function setup(
 
 describe("fetchContent", () => {
   describe("正常系", () => {
-    it("認証済みのとき、確かめたセッションでクエリし、結果を判定してその利用者を添えて返し", async () => {
+    it("認証済みのとき、確かめたセッションでクエリし、結果を判定してその利用者を添えて返し、時間の上限の時計を取り消す", async () => {
       // Given
-      const { fetcher } = setup();
+      const { fetcher, clock } = setup();
       const run = vi.fn(async () => okResponse);
 
       // When
@@ -51,6 +51,7 @@ describe("fetchContent", () => {
       // Then
       expect(result).toEqual({ status: "ok", data: { id: "a" }, userId: "u1" });
       expect(run).toHaveBeenCalledExactlyOnceWith({ userId: "u1" });
+      expect(clock.pendingCount()).toBe(0);
     });
 
     it("クエリが認証の拒否で返ると、更新を強制して確かめ、新しいセッションで取り直した結果をその利用者を添えて返す", async () => {

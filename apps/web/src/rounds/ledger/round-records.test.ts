@@ -10,6 +10,7 @@ import {
 } from "./browser-record-storage";
 import type { ServerRound } from "./core";
 import { resetIndexedDb } from "./record-storage-test-helpers";
+import { SEND_TIMEOUT_MS } from "./round-records";
 import {
   appliedAll,
   createRecordsHarness,
@@ -562,6 +563,29 @@ describe("S-7 サインインが切れている間に入力し、サインイン
 });
 
 describe("R-B4 送信の失敗は自動で送り直す", () => {
+  it("応答が返らない送信は上限で打ち切り、待機の後に同じ要求を送り直し、遅れて届いた応答は使わない", async () => {
+    // Given
+    const harness = await started();
+    const { roundId } = harness.records.create({
+      preset: null,
+      roundDate: "2026-12-10",
+    });
+    await flush();
+
+    // When
+    await harness.clock.advanceAsync(SEND_TIMEOUT_MS - 1);
+    const beforeLimit = harness.send.sent().length;
+    await harness.clock.advanceAsync(1);
+    await harness.clock.advanceAsync(3000);
+    harness.send.respond(appliedAll, 0);
+    await flush();
+
+    // Then
+    expect(beforeLimit).toBe(1);
+    expect(harness.send.sent()).toEqual([["id-1"], ["id-1"]]);
+    expect(harness.records.hasUnsent(roundId)).toBe(true);
+  });
+
   it("通信が戻って送り直した後に、前の待機の時間が過ぎても、同じ要求を重ねて送らない", async () => {
     // Given
     const harness = await started();

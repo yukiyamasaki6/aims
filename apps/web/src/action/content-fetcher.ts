@@ -1,7 +1,7 @@
 import type { QueryOutcome } from "@/server";
 import type { Clock, Connectivity } from "@/signals";
 import { type FetchFailure, fetchFailureOf } from "./fetch-result";
-import { TIMED_OUT, withTimeLimit } from "./time-limit";
+import { FETCH_TIMEOUT_MS, TIMED_OUT, withTimeLimit } from "./time-limit";
 
 // サインインの状態の読み取り。確かめられないときはunknownを返し、例外は投げない。
 export type SessionReading =
@@ -87,7 +87,7 @@ export function createContentFetcher(deps: {
   async function fetchContent<T>(
     run: (session: Session) => PromiseLike<QueryOutcome<T>>,
   ): Promise<ContentResult<T>> {
-    const raced = await withTimeLimit(clock, load(run));
+    const raced = await withTimeLimit(clock, FETCH_TIMEOUT_MS, load(run));
     return raced === TIMED_OUT ? failureNow() : raced;
   }
 
