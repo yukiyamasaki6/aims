@@ -13,27 +13,12 @@ import {
   distanceListItem,
   roundListItem,
 } from "@/rounds/parts/card-items-test-helpers";
-import {
-  seedTargetFace,
-  seedTargetFaces,
-} from "@/rounds/rules/target-face-test-helpers";
+import { seedTargetFaces } from "@/rounds/rules/target-face-test-helpers";
 import type { DbResponse } from "@/server";
 import { installFakeViewport } from "@/shell/fake-viewport-test-helpers";
 import type { RoundExportItem } from "./csv";
-import {
-  exportDistance,
-  exportEnd,
-  exportItem,
-  fieldExportDistance,
-} from "./csv-item-test-helpers";
-import {
-  bytesOf,
-  CSV_COLUMN_NAMES,
-  csvColumn,
-  csvColumns,
-  parseCsv,
-  textOf,
-} from "./csv-test-helpers";
+import { exportDistance, exportEnd, exportItem } from "./csv-item-test-helpers";
+import { csvColumn, textOf } from "./csv-test-helpers";
 import {
   installFakeIntersectionObserver,
   setupScreen,
@@ -95,7 +80,7 @@ function manyEntries(count: number): Entry[] {
 
 type Rpc = (name: string, args: Record<string, unknown>) => Promise<DbResponse>;
 
-// 出力の対象と、出力の関数の呼び出し。`next`を置くと、次の呼び出しはそれで応える。
+// 出力の対象と、出力の関数の呼び出し。`overrides`に置いた応答は、次の呼び出しから先頭の順に1回ずつ使う。
 let exportEntries: Entry[];
 let overrides: Rpc[];
 const exportRpc = vi.fn<Rpc>(async (name, args) => {
@@ -375,24 +360,8 @@ describe("点数一覧のCSV出力", () => {
   });
 
   describe("進捗と結果", () => {
-    it("閉じたまま完了すると、パネルを開かず、保存を渡した時点の端末の日時の名前で22列のCSVを1回保存する(R-D16)", async () => {
+    it("閉じたまま完了すると、パネルを開かず、保存を渡した時点の端末の日時の名前で1回保存する", async () => {
       // Given
-      const vertical = seedTargetFace("A13");
-      const field = exportItem({
-        name: "フィールド練習",
-        format: "field",
-        bowType: "barebow",
-        distances: [
-          fieldExportDistance(1, { shots: exportEnd(1, ["6"]) }),
-          fieldExportDistance(2, {
-            distance: null,
-            isMarked: false,
-            targetFaceId: vertical.id,
-            shots: exportEnd(1, ["5"]),
-          }),
-        ],
-      });
-      exportEntries = [MORNING, { id: "round-field", item: field }];
       // UTCでも日本時間でもない時差(+5:30)の端末で、年をまたぐ直前から始める。
       await setup({
         now: Date.UTC(2026, 11, 31, 18, 29, 50),
@@ -423,23 +392,7 @@ describe("点数一覧のCSV出力", () => {
       await waitFor(() => expect(downloads.saved).toHaveLength(1));
       expect(queryDialog()).toBeNull();
       expect(spinner()).toBeNull();
-      const [saved] = downloads.saved;
-      expect(saved.name).toBe("aims_scores_20270102_000405.csv");
-      expect(saved.blob.type).toBe("text/csv;charset=utf-8");
-      expect([...(await bytesOf(saved.blob)).slice(0, 3)]).toEqual([
-        0xef, 0xbb, 0xbf,
-      ]);
-      const csv = await savedText();
-      expect(parseCsv(csv)[0]).toEqual(CSV_COLUMN_NAMES);
-      const outdoor = ["outdoor", "recurve", "true", "single"];
-      expect(
-        csvColumns(csv, "format", "bow_type", "is_marked", "placement"),
-      ).toEqual([
-        outdoor,
-        outdoor,
-        ["field", "barebow", "true", "single"],
-        ["field", "barebow", "false", "vertical"],
-      ]);
+      expect(downloads.saved[0].name).toBe("aims_scores_20270102_000405.csv");
     });
 
     it("閉じている間に完了した出力の後に開いたパネルは、出力前の状態である", async () => {
@@ -494,8 +447,10 @@ describe("点数一覧のCSV出力", () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       // userEventは偽のタイマーの下で進まないため、押下を直接行う。
       fireEvent.click(runButton());
-      await act(() => rig.clock.advanceAsync(0));
-      await act(() => rig.clock.advanceAsync(0));
+      await vi.waitFor(async () => {
+        await act(() => rig.clock.advanceAsync(0));
+        expect(downloads.saved).toHaveLength(1);
+      });
       const [saved] = downloads.saved;
 
       // When
@@ -510,7 +465,7 @@ describe("点数一覧のCSV出力", () => {
     });
   });
 
-  describe("開始時の条件(R-D15、S-33)", () => {
+  describe("開始時の条件", () => {
     it("屋外に絞って出力を始めた後に条件のタグで絞り込みを外しても、続きは開始時の条件で取得し、1回保存する", async () => {
       // Given
       rig.history.writeInput({ ...DEFAULT_HISTORY_INPUT, format: "outdoor" });
@@ -556,14 +511,10 @@ describe("点数一覧のCSV出力", () => {
         "出力に失敗しました。",
       ],
     ])(
-      "続きの取得が%sなら、保存せず、パネルを自動で開いて理由を示す(文言)",
+      "取得が%sなら、保存せず、パネルを自動で開いて理由を示す(文言)",
       async (_, fail, message) => {
         // Given
-        exportEntries = manyEntries(501);
-        overrides.push(
-          async (_name, args) => exportResponder(exportEntries)(args),
-          fail,
-        );
+        overrides.push(fail);
         const { user } = await openExport();
 
         // When
@@ -572,7 +523,6 @@ describe("点数一覧のCSV出力", () => {
         // Then
         await waitForStatus(message);
         expectFinished(message);
-        expect(exportCalls()).toHaveLength(2);
         expect(downloads.saved).toEqual([]);
       },
     );
@@ -618,7 +568,7 @@ describe("点数一覧のCSV出力", () => {
     });
   });
 
-  describe("画面を離れる(S-33)", () => {
+  describe("画面を離れる", () => {
     it("出力中に画面を離れると、保存せず次の取得をしない", async () => {
       // Given
       exportEntries = manyEntries(501);

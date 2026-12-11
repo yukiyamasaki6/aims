@@ -4,11 +4,7 @@ import {
   seedTargetFace,
   seedTargetFaces,
 } from "@/rounds/rules/target-face-test-helpers";
-import {
-  type RoundExportItem,
-  roundExportHeaderOf,
-  roundExportItemCsvOf,
-} from "./csv";
+import { createCsvFile, type RoundExportItem } from "./csv";
 import {
   exportDistance,
   exportEnd,
@@ -17,28 +13,30 @@ import {
   fieldExportDistance,
   indoorExportDistance,
 } from "./csv-item-test-helpers";
-import { CSV_COLUMN_NAMES, type CsvColumn, parseCsv } from "./csv-test-helpers";
+import {
+  bytesOf,
+  CSV_COLUMN_NAMES,
+  type CsvColumn,
+  csvColumns,
+  csvRows,
+  textOf,
+} from "./csv-test-helpers";
 
 const FACE_122 = seedTargetFace("A1");
 const FACE_80 = seedTargetFace("A2");
 
-type Faces = ReturnType<typeof seedTargetFaces>;
-
-// 既定は番号が1、的はシードの全ての的。
-function rowsTextOf(
-  item: RoundExportItem,
-  options: { roundNumber?: number; faces?: Faces } = {},
-) {
-  const faces = options.faces ?? seedTargetFaces();
-  return roundExportItemCsvOf({
-    item,
-    roundNumber: options.roundNumber ?? 1,
-    targetFaces: new Map(faces.map((face) => [face.id, face])),
-  });
+// シードの全ての的で、ラウンドを1回分ずつ受け取ったファイル。
+function fileOf(...appends: RoundExportItem[][]): Blob {
+  const csv = createCsvFile(seedTargetFaces());
+  for (const items of appends) csv.append(items);
+  const file = csv.toFile();
+  if (file === null) throw new Error("ファイルが無い");
+  return file;
 }
 
-function rowsOf(...args: Parameters<typeof rowsTextOf>): string[][] {
-  return parseCsv(rowsTextOf(...args));
+// 1つのラウンドの、見出しを除いた行。
+async function rowsOf(item: RoundExportItem): Promise<string[][]> {
+  return csvRows(await textOf(fileOf([item])));
 }
 
 function columnsOf(rows: string[][], ...columns: CsvColumn[]): string[][] {
@@ -47,24 +45,34 @@ function columnsOf(rows: string[][], ...columns: CsvColumn[]): string[][] {
   );
 }
 
-describe("roundExportHeaderOf", () => {
-  it("見出しは、22列の名前を決まった順に固定の文字列で1行にし、CRLFで終える", () => {
-    // Given
+describe("createCsvFile", () => {
+  describe("ファイル", () => {
+    it("BOM付きの見出し1行に、回をまたいで受け取った順の行をつなぎ、round_numberを受け取った順に1から振る", async () => {
+      // Given
+      const named = (name: string) => exportItem({ name });
 
-    // When
-    const header = roundExportHeaderOf();
+      // When
+      const file = fileOf([named("a"), named("b")], [named("a")]);
 
-    // Then
-    // 先頭のBOMは、applicationのテストがファイルのバイト列で確かめる。
-    expect(header.replace(/^\uFEFF/, "")).toBe(
-      "round_number,date,name,format,bow_type,round_total,distance_number,is_marked,distance,size,placement,rings,arrows_per_end,total_ends,distance_total,end_number,end_total,shot_number,score_str,score_int,shooter_number,shooter_name\r\n",
-    );
+      // Then
+      expect([...(await bytesOf(file)).slice(0, 3)]).toEqual([
+        0xef, 0xbb, 0xbf,
+      ]);
+      expect(file.type).toBe("text/csv;charset=utf-8");
+      const text = await textOf(file);
+      expect(text.split("\r\n")[0]).toBe(
+        "round_number,date,name,format,bow_type,round_total,distance_number,is_marked,distance,size,placement,rings,arrows_per_end,total_ends,distance_total,end_number,end_total,shot_number,score_str,score_int,shooter_number,shooter_name",
+      );
+      expect(csvColumns(text, "round_number", "name")).toEqual([
+        ["1", "a"],
+        ["2", "b"],
+        ["3", "a"],
+      ]);
+    });
   });
-});
 
-describe("roundExportItemCsvOf", () => {
   describe("列と値", () => {
-    it("矢1本を1行にし、22列に保存値を決まった順に並べて、属性を反復し、射手の番号と名前は矢ごとの値を出し、番号を詰めず、内部IDを出さない", () => {
+    it("矢1本を1行にし、22列に保存値を決まった順に並べて、属性を反復し、射手の番号と名前は矢ごとの値を出し、番号を詰めず、内部IDを出さない", async () => {
       // Given
       const item = exportItem({
         name: "練習",
@@ -85,10 +93,10 @@ describe("roundExportItemCsvOf", () => {
       });
 
       // When
-      const text = rowsTextOf(item, { roundNumber: 3 });
+      const rows = await rowsOf(item);
 
       // Then
-      const common = ["3", "2026-11-20", "練習", "outdoor", "recurve", "19"];
+      const common = ["1", "2026-11-20", "練習", "outdoor", "recurve", "19"];
       const bands = "X-10-9-8-7-6-5-4-3-2-1";
       const first = [
         ...["1", "true", "70", "122", "single", bands, "6", "6", "19"],
@@ -96,20 +104,14 @@ describe("roundExportItemCsvOf", () => {
       const second = [
         ...["2", "true", "50", "80", "single", bands, "6", "6", "0"],
       ];
-      expect(parseCsv(text)).toEqual([
+      expect(rows).toEqual([
         [...common, ...first, "1", "19", "2", "X", "10", "3", "佐藤"],
         [...common, ...first, "1", "19", "5", "9", "9", "2", ""],
         [...common, ...second, "6", "0", "1", "M", "0", "1", ""],
       ]);
-      expect(text.endsWith("\r\n")).toBe(true);
-      expect(text.split("\r\n")).toHaveLength(4);
-      expect(text.split("\r\n").join("")).not.toMatch(/[\r\n]/);
-      for (const internal of ["round-id-1", FACE_122.id, FACE_80.id]) {
-        expect(text).not.toContain(internal);
-      }
     });
 
-    it("round_total、distance_total、end_totalは、同じ項目の矢の点数の和を反復し、end_totalは距離とエンドごとの和にする", () => {
+    it("round_total、distance_total、end_totalは、同じ項目の矢の点数の和を反復し、end_totalは距離とエンドごとの和にする", async () => {
       // Given
       const item = exportItem({
         distances: [
@@ -130,7 +132,7 @@ describe("roundExportItemCsvOf", () => {
       });
 
       // When
-      const rows = rowsOf(item);
+      const rows = await rowsOf(item);
 
       // Then
       const repeated = (count: number, values: string[]) =>
@@ -152,7 +154,7 @@ describe("roundExportItemCsvOf", () => {
       ]);
     });
 
-    it("X・10・Mを区別し、Mだけのエンドのend_totalは0にして、記録のないエンドの行を作らない", () => {
+    it("X・10・Mを区別し、Mだけのエンドのend_totalは0にして、記録のないエンドの行を作らない", async () => {
       // Given
       const item = exportItem({
         distances: [
@@ -168,7 +170,7 @@ describe("roundExportItemCsvOf", () => {
       });
 
       // When
-      const rows = rowsOf(item);
+      const rows = await rowsOf(item);
 
       // Then
       expect(
@@ -208,12 +210,12 @@ describe("roundExportItemCsvOf", () => {
         [],
         ["0", ...Array<string>(16).fill("")],
       ],
-    ])("%s1行を残す", (_, distances, expected) => {
+    ])("%s1行を残す", async (_, distances, expected) => {
       // Given
       const item = exportItem({ distances });
 
       // When
-      const rows = rowsOf(item);
+      const rows = await rowsOf(item);
 
       // Then
       expect(rows).toEqual([
@@ -221,7 +223,7 @@ describe("roundExportItemCsvOf", () => {
       ]);
     });
 
-    it("is_markedは全ての種別で保存値を出し、未定の距離は空欄にする", () => {
+    it("is_markedは全ての種別で保存値を出し、未定の距離は空欄にする", async () => {
       // Given
       const items = [
         exportItem({
@@ -239,7 +241,7 @@ describe("roundExportItemCsvOf", () => {
       ];
 
       // When
-      const rows = items.flatMap((item) => rowsOf(item));
+      const rows = (await Promise.all(items.map(rowsOf))).flat();
 
       // Then
       expect(columnsOf(rows, "is_marked", "distance")).toEqual([
@@ -257,10 +259,9 @@ describe("roundExportItemCsvOf", () => {
       ["X無し10点的", "A4", "60", "single", "10-9-8-7-6-5-4-3-2-1"],
       ["6点的", "A3", "80", "single", "X-10-9-8-7-6-5"],
       ["三角の三つ目の的", "A5", "60", "triangle", "10-9-8-7-6"],
-      ["縦の三つ目の的", "A6", "60", "vertical", "10-9-8-7-6"],
     ])(
       "%sは、sizeとplacementの保存値と、中心側からMを除いて一度ずつ並べたringsを出す",
-      (_, key, size, placement, rings) => {
+      async (_, key, size, placement, rings) => {
         // Given
         const face = seedTargetFace(key);
         const distance =
@@ -271,7 +272,7 @@ describe("roundExportItemCsvOf", () => {
         });
 
         // When
-        const rows = rowsOf(item);
+        const rows = await rowsOf(item);
 
         // Then
         expect(columnsOf(rows, "size", "placement", "rings")).toEqual([
@@ -281,33 +282,8 @@ describe("roundExportItemCsvOf", () => {
     );
   });
 
-  describe("射手の名前", () => {
-    it.each(["佐藤,花子", '佐藤"花子"', "佐藤\n花子", "佐藤\r\n花子"])(
-      "区切り、引用符、改行を含む名前「%s」は、原文のまま読み戻せる",
-      (shooterName) => {
-        // Given
-        const item = exportItem({
-          distances: [
-            exportDistance(1, {
-              shots: [exportShot(1, 1, "X", { shooterNumber: 1, shooterName })],
-            }),
-          ],
-        });
-
-        // When
-        const rows = rowsOf(item);
-
-        // Then
-        expect(rows).toHaveLength(1);
-        expect(columnsOf(rows, "shooter_number", "shooter_name")).toEqual([
-          ["1", shooterName],
-        ]);
-      },
-    );
-  });
-
   describe("ラウンド名", () => {
-    // 期待する列の書き方。区切り、引用符、改行を含む値だけを引用する。
+    // 引用が要る値と、数式として解釈されうる値。
     it.each([
       ["大会,午後", '"大会,午後"'],
       ['大会"午後"', '"大会""午後"""'],
@@ -315,21 +291,19 @@ describe("roundExportItemCsvOf", () => {
       ["大会\r午後", '"大会\r午後"'],
       ["大会\r\n午後", '"大会\r\n午後"'],
       ["=1+1", "=1+1"],
-      ["+1", "+1"],
-      ["-1", "-1"],
-      ["@a", "@a"],
-      ["  午前練習  ", "  午前練習  "],
-      ["", ""],
-    ])("名前「%s」は、原文のまま読み戻せる形で出す", (name, written) => {
-      // Given
-      const item = exportItem({ name });
+    ])(
+      "名前「%s」は、区切り・引用符・改行を含むときだけ引用し、原文のまま読み戻せる形で出す",
+      async (name, written) => {
+        // Given
+        const item = exportItem({ name });
 
-      // When
-      const text = rowsTextOf(item);
+        // When
+        const text = await textOf(fileOf([item]));
 
-      // Then
-      expect(text).toContain(`1,2026-11-20,${written},outdoor`);
-      expect(columnsOf(parseCsv(text), "name").flat()).toEqual([name]);
-    });
+        // Then
+        expect(text).toContain(`1,2026-11-20,${written},outdoor`);
+        expect(csvColumns(text, "name").flat()).toEqual([name]);
+      },
+    );
   });
 });

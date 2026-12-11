@@ -13,7 +13,7 @@ type RoundExportShot = {
 };
 
 // `number`は、ラウンドの有効な全距離の中の射つ順の番号。`shots`は有効な矢で、エンドとマス番号の順である。
-export type RoundExportDistance = {
+type RoundExportDistance = {
   number: number;
   isMarked: Tables<"distances">["is_marked"];
   distance: Tables<"distances">["distance"];
@@ -123,7 +123,8 @@ function shotCellRowsOf(shots: readonly RoundExportShot[]): CsvCell[][] {
   }
   return shots.map((shot) => [
     shot.endNumber,
-    endTotals.get(shot.endNumber) ?? 0,
+    // 直前で全ての矢のエンドを数えたので、エンドの合計はある。
+    endTotals.get(shot.endNumber) as number,
     shot.shotNumber,
     shot.scoreStr,
     shot.scoreInt,
@@ -133,12 +134,12 @@ function shotCellRowsOf(shots: readonly RoundExportShot[]): CsvCell[][] {
 }
 
 // BOMを付けた、列名の行。
-export function roundExportHeaderOf(): string {
+function roundExportHeaderOf(): string {
   return `${String.fromCharCode(0xfeff)}${csvLineOf(COLUMN_NAMES)}`;
 }
 
 // 1項目の行。各行はCRLFで終わる。
-export function roundExportItemCsvOf(input: {
+function roundExportItemCsvOf(input: {
   item: RoundExportItem;
   roundNumber: number;
   targetFaces: ReadonlyMap<string, TargetFaceOption>;
