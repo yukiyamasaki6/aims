@@ -115,7 +115,7 @@ describe("useOperation", () => {
     expect(decide).not.toHaveBeenCalled();
   });
 
-  it("送る処理が拒否すると、拒否を伝え、同じ場所の操作をもう1度送れるようにする", async () => {
+  it("送る処理が拒否すると、拒否を伝え、重ねて送らない判定だけを解く", async () => {
     // Given
     const { result } = setup();
     const failure = new Error("boom");

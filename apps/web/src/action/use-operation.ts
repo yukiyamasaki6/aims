@@ -17,7 +17,7 @@ export function useOperation<Pending, Failure>() {
   );
 
   // 送る前に`next`を処理中にして失敗を消し、結果から失敗を決める。`holds`が真の結果(画面を移る操作の成功)では、移るまで処理中のままにする。
-  // 結果を返す。重ねて送らなかったとき、画面を離れた後は、状態を変えずにundefinedを返す。`send`が拒否すれば、実行中を解いて拒否を伝える。
+  // 結果を返す。重ねて送らなかったとき、画面を離れた後は、状態を変えずにundefinedを返す。`send`が拒否すれば、重ねて送らない判定だけを解いて拒否を伝える。処理中は解かないので、`send`は失敗を拒否でなく結果で返す。
   async function run<R>(
     next: Pending,
     send: () => Promise<R>,
