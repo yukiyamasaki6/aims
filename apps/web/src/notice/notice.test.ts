@@ -13,8 +13,11 @@ const notice = (
   body: name,
   ...fields,
 });
-const keyOf = (notices: Notice[]) => (name: string) =>
-  notices.find((n) => n.body === name)?.publishedAt ?? name;
+// 名前を挙げたお知らせの発行日時の集合(閉じた状態の値)。
+const keysOf = (notices: Notice[], names: string[]) =>
+  new Set(
+    notices.filter((n) => names.includes(n.body)).map((n) => n.publishedAt),
+  );
 
 describe("pickVisible", () => {
   it("重要が先、同じ重要度は発行日時(表記が違っても時刻)の新しい順、同時刻は記述順に選び、閉じたものは除き、全て閉じると何も選ばない", () => {
@@ -35,7 +38,7 @@ describe("pickVisible", () => {
       (count) =>
         pickVisible(notices, {
           temporary: new Set(),
-          permanent: new Set(closing.slice(0, count).map(keyOf(notices))),
+          permanent: keysOf(notices, closing.slice(0, count)),
         })?.body ?? null,
     );
 

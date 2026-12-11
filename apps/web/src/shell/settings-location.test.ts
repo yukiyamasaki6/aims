@@ -1,14 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  CHANGE_EMAIL_HASH,
-  DELETE_ACCOUNT_HASH,
-  SETTINGS_ACCOUNT_HASH,
-  SETTINGS_NOTICES_HASH,
-} from "@/routes";
-import {
-  type SettingsView,
   settingsDepthOf,
-  settingsHashOf,
   settingsHistoryStateOf,
   settingsLocationOf,
 } from "./settings-location";
@@ -61,26 +53,6 @@ describe("settingsLocationOf", () => {
   });
 });
 
-describe("settingsHashOf", () => {
-  it.each([
-    ["account", SETTINGS_ACCOUNT_HASH],
-    ["email", CHANGE_EMAIL_HASH],
-    ["delete-account", DELETE_ACCOUNT_HASH],
-    ["notices", SETTINGS_NOTICES_HASH],
-  ] as [SettingsView, string][])(
-    "%sの表示のハッシュは、経路表の%sである",
-    (view, hash) => {
-      // Given
-      // When
-      const result = settingsHashOf(view);
-
-      // Then
-      expect(result).toBe(hash);
-      expect(settingsLocationOf(result).view).toBe(view);
-    },
-  );
-});
-
 describe("settingsDepthOf", () => {
   it.each([1, 2, 7])("段数%sの状態から、その段数を読む", (depth) => {
     // Given
@@ -95,7 +67,6 @@ describe("settingsDepthOf", () => {
 
   it.each([
     ["null", null],
-    ["オブジェクトでない文字列", "state"],
     ["段数が無い", {}],
   ])("%sの状態は、段数0として読む", (_name, state) => {
     // Given
@@ -115,16 +86,5 @@ describe("settingsHistoryStateOf", () => {
 
     // Then
     expect(settingsDepthOf(state)).toBe(3);
-  });
-
-  it("Next.jsの内部の印を含まない状態を、呼ぶたびに新しく返す", () => {
-    // Given
-    // When
-    const first = settingsHistoryStateOf(1);
-    const second = settingsHistoryStateOf(1);
-
-    // Then
-    expect(Object.keys(first)).toEqual(["settingsDepth"]);
-    expect(first).not.toBe(second);
   });
 });

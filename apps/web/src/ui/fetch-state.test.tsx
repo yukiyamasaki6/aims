@@ -72,7 +72,7 @@ describe("FetchState", () => {
       expect(onRetry).toHaveBeenCalledTimes(1);
     });
 
-    it("errorのとき、messageをalertで表示し、再試行ボタンを表示する", () => {
+    it("errorのとき、取得の失敗の文言をalertで表示し、再試行ボタンを表示する", () => {
       // Given
       // When
       render(

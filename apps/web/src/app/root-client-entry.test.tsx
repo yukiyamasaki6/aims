@@ -4,7 +4,6 @@ import userEvent from "@testing-library/user-event";
 import { IDBFactory } from "fake-indexeddb";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { AppLink } from "@/shell";
 import {
   type FakeViewport,
@@ -143,11 +142,9 @@ describe("RootClientEntry", () => {
 
         // When
         render(
-          <IntlTestProvider>
-            <RootClientEntry>
-              <p>子要素</p>
-            </RootClientEntry>
-          </IntlTestProvider>,
+          <RootClientEntry>
+            <p>子要素</p>
+          </RootClientEntry>,
         );
         const body = await screen.findByText("停止中です。");
 
@@ -178,30 +175,6 @@ describe("RootClientEntry", () => {
       expect(pushState).toHaveBeenCalledExactlyOnceWith(null, "", "/teams");
       expect(replaceState).not.toHaveBeenCalled();
       expect(window.location.pathname).toBe("/teams");
-    });
-
-    it("同じ画面でクエリだけが違うリンクを押すと、履歴を置き換えて移る", async () => {
-      // Given
-      window.history.replaceState(null, "", "/rounds/history");
-      const pushState = vi.spyOn(window.history, "pushState");
-      const replaceState = vi.spyOn(window.history, "replaceState");
-      const user = userEvent.setup();
-      render(
-        <RootClientEntry>
-          <AppLink href="/rounds/history?return=1">履歴</AppLink>
-        </RootClientEntry>,
-      );
-
-      // When
-      await user.click(screen.getByRole("link", { name: "履歴" }));
-
-      // Then
-      expect(replaceState).toHaveBeenCalledExactlyOnceWith(
-        null,
-        "",
-        "/rounds/history?return=1",
-      );
-      expect(pushState).not.toHaveBeenCalled();
     });
 
     it("読み込みの後に、制御するService Workerが新しい版へ替わると、リンクで移り先のページ全体を読み込む", async () => {

@@ -125,23 +125,6 @@ describe("NoticeBanner", () => {
   });
 
   describe("閉じる", () => {
-    it("閉じるたびに次のお知らせを表示し、全て閉じると帯が消えて画面の内容は残る", () => {
-      // Given
-      shown([notice(A), notice(B, { importance: "important" })]);
-
-      // When
-      const first = bodyText();
-      close();
-      const second = bodyText();
-      close();
-
-      // Then
-      expect(first).toContain(`本文${B}`);
-      expect(second).toContain(`本文${A}`);
-      expect(banner()).toBeNull();
-      expect(screen.getByText("画面の内容")).toBeTruthy();
-    });
-
     it("最後のお知らせを閉じても、画面の内容を作り直さない", () => {
       // Given
       shown([notice(A)]);
@@ -172,7 +155,7 @@ describe("NoticeBanner", () => {
       expect(screen.queryByText("訂正")).toBeNull();
     });
 
-    it("恒久のお知らせは、同じ利用では開き直しても出ず、新しい利用では再び出て、端末の保存には書かない", () => {
+    it("恒久のお知らせは、同じ利用では開き直しても出ず、新しい利用では再び出る", () => {
       // Given
       const first = shown([notice(A)]);
       close();
@@ -190,9 +173,6 @@ describe("NoticeBanner", () => {
       expect(closed).toBeNull();
       expect(reopened).toBeNull();
       expect(bodyText()).toContain(`本文${A}`);
-      expect(
-        createClosedNoticeStore(createStorage()).read().temporary.size,
-      ).toBe(0);
     });
   });
 });

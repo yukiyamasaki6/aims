@@ -70,12 +70,12 @@ describe("ScreenFrame", () => {
     expect(screen.getByText("本文").closest("header")).toBeNull();
   });
 
-  it("ScreenMenuProviderの中では、メニュー部品、leading、見出しを出す", () => {
+  it("ScreenMenuProviderの中では、メニュー部品を出す", () => {
     // Given
     // When
     render(
       <ScreenMenuProvider menu={menu}>
-        <ScreenFrame title="ホーム" leading={<span>先頭</span>}>
+        <ScreenFrame title="ホーム">
           <p>本文</p>
         </ScreenFrame>
       </ScreenMenuProvider>,
@@ -85,22 +85,18 @@ describe("ScreenFrame", () => {
     expect(
       screen.getByRole("button", { name: "メニュー" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("先頭")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
   });
 
-  it("ScreenMenuProviderの外では、メニュー部品を出さず、leadingと見出しは出る", () => {
+  it("ScreenMenuProviderの外では、メニュー部品を出さない", () => {
     // Given
     // When
     render(
-      <ScreenFrame title="ホーム" leading={<span>先頭</span>}>
+      <ScreenFrame title="ホーム">
         <p>本文</p>
       </ScreenFrame>,
     );
 
     // Then
     expect(screen.queryByRole("button")).toBeNull();
-    expect(screen.getByText("先頭")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
   });
 });

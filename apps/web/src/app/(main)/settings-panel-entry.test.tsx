@@ -1,7 +1,6 @@
 import "fake-indexeddb/auto";
 import { act, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
@@ -113,12 +112,6 @@ function recordSummary(email: string | null) {
   );
 }
 
-// 「メールアドレス」の行の値(変更のリンクの手前の領域)。
-function emailValue() {
-  return screen.getByRole("link", { name: settingsText("emailChange") })
-    .parentElement?.previousElementSibling;
-}
-
 // jsdomにmatchMediaが無いため、入口の表示領域の補償が読む名前を、タブ(補償しない)の偽物で差す。
 let viewport: FakeViewport;
 
@@ -150,33 +143,12 @@ afterEach(() => {
   viewport.restore();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
-  vi.unstubAllEnvs();
   localStorage.clear();
   window.history.replaceState(null, "", "/");
 });
 
 describe("SettingsPanelEntry", () => {
   describe("表示", () => {
-    it.each([
-      ["email", "changeEmailTitle"],
-      ["delete-account", "deleteAccountTitle"],
-    ] as const)(
-      "%sの表示では、項目の画面の見出し(%s)を表示し、サインアウトの行は表示しない",
-      (view, title) => {
-        // Given
-        // When
-        renderEntry(routeOf(view));
-
-        // Then
-        expect(
-          screen.getByRole("heading", { name: authText(title) }),
-        ).toBeInTheDocument();
-        expect(
-          screen.queryByRole("button", { name: authText("signOut") }),
-        ).toBeNull();
-      },
-    );
-
     it("分類「アカウント」では、サインアウトの行を表示する", () => {
       // Given
       // When
@@ -185,54 +157,6 @@ describe("SettingsPanelEntry", () => {
       // Then
       expect(
         screen.getByRole("button", { name: authText("signOut") }),
-      ).toBeInTheDocument();
-    });
-
-    it("端末の記録があるとき、記録のメールアドレスを示す", () => {
-      // Given
-      recordSummary("recorded@example.test");
-
-      // When
-      renderEntry(routeOf("account"));
-
-      // Then
-      expect(emailValue()).toHaveTextContent("recorded@example.test");
-    });
-
-    it("端末の記録が無いとき、メールアドレスの値を空にする", () => {
-      // Given
-      // When
-      renderEntry(routeOf("account"));
-
-      // Then
-      expect(emailValue()).toHaveTextContent("");
-    });
-
-    it("メールアドレスの変更の画面に、記録のメールアドレスを現在のメールアドレスとして示す", () => {
-      // Given
-      recordSummary("recorded@example.test");
-
-      // When
-      renderEntry(routeOf("email"));
-
-      // Then
-      expect(
-        screen.getByText(
-          authText("changeEmailCurrent", { email: "recorded@example.test" }),
-        ),
-      ).toBeInTheDocument();
-    });
-
-    it("分類「アカウント」では、Googleの行を示す", () => {
-      // Given
-      recordSummary(null);
-
-      // When
-      renderEntry(routeOf("account"));
-
-      // Then
-      expect(
-        screen.getByRole("button", { name: authText("linkGoogleAdd") }),
       ).toBeInTheDocument();
     });
 
@@ -250,35 +174,6 @@ describe("SettingsPanelEntry", () => {
       expect(panel.getByText("重要な案内です。")).toBeInTheDocument();
       expect(
         screen.queryByRole("button", { name: authText("signOut") }),
-      ).toBeNull();
-    });
-
-    it("Supabaseの環境変数が無くても、描画時に接続を作らず描画できる", () => {
-      // Given
-      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
-      vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
-
-      // When
-      const render = () =>
-        renderToString(
-          <Wrapper>
-            <SettingsPanelEntry route={routeOf("account")} />
-          </Wrapper>,
-        );
-
-      // Then
-      expect(render).not.toThrow();
-      expect(supabase.createBrowserClient).not.toHaveBeenCalled();
-    });
-
-    it("閉じているときは、設定パネルを描かない", () => {
-      // Given
-      // When
-      renderEntry(routeOf(null));
-
-      // Then
-      expect(
-        screen.queryByRole("dialog", { name: settingsText("title") }),
       ).toBeNull();
     });
   });

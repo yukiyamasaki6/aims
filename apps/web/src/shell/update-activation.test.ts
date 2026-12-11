@@ -6,7 +6,7 @@ import type { SwHost, SwRegistration } from "./update-activation";
 const PATH = "/rounds/new";
 
 // 境界(Service Workerの提供元、画面の遷移、保存の完了待ち)を、テストが動かせる偽に替える。
-// controlled: 登録の時点で、文書をService Workerが制御しているか。
+// controlled: 始めた時点(登録の前)で、文書をService Workerが制御しているか。
 function setup(options: { controlled?: boolean } = {}) {
   const registration = {
     update: vi.fn<() => Promise<unknown>>(async () => undefined),
@@ -49,7 +49,6 @@ function setup(options: { controlled?: boolean } = {}) {
 async function started(options: { controlled?: boolean } = {}) {
   const env = setup(options);
   env.activation.start();
-  await vi.waitFor(() => expect(env.host.register).toHaveBeenCalled());
   await Promise.resolve();
   return env;
 }

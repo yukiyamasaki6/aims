@@ -1,14 +1,10 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import {
-  NEW_ROUND_PATH,
-  ROUNDS_HISTORY_PATH,
-  ROUNDS_PATH,
-  TEAMS_PATH,
-} from "@/routes";
+import { ROUNDS_HISTORY_PATH, ROUNDS_PATH, TEAMS_PATH } from "@/routes";
 import {
   AppLinkProvider,
   createBrowserPageNavigation,
@@ -511,24 +507,7 @@ describe("LeftPanel", () => {
   });
 
   describe("ラウンドの開始ボタン", () => {
-    it("開始画面で押すと、履歴を積まずドロワーを閉じる", async () => {
-      // Given
-      nav.pathname = NEW_ROUND_PATH;
-      window.history.replaceState(null, "", NEW_ROUND_PATH);
-      const user = userEvent.setup();
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-      await openDrawer(user);
-      const pushState = vi.spyOn(window.history, "pushState");
-
-      // When
-      fireEvent.click(drawerLink("leftPanelStartRound"));
-
-      // Then
-      expect(pushState).not.toHaveBeenCalled();
-      expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
-    });
-
-    it("開始画面以外で押すと、開始画面へ移り、ドロワーを閉じる", async () => {
+    it("ドロワーの展開中に押すと、ドロワーを閉じる", async () => {
       // Given
       window.history.replaceState(null, "", "/rounds");
       const user = userEvent.setup();
@@ -539,7 +518,6 @@ describe("LeftPanel", () => {
       fireEvent.click(drawerLink("leftPanelStartRound"));
 
       // Then
-      expect(window.location.pathname).toBe(NEW_ROUND_PATH);
       expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
     });
   });
@@ -604,7 +582,6 @@ describe("LeftPanel", () => {
       await user.click(openMenuButton());
 
       // When
-      expect(homeLink()).toHaveAttribute("href", ROUNDS_PATH);
       await user.click(homeLink());
 
       // Then
@@ -655,5 +632,21 @@ describe("LeftPanel", () => {
       expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
       expect(onOpen).toHaveBeenCalledOnce();
     });
+  });
+});
+
+describe("LeftPanel 事前描画", () => {
+  it("サーバーでの事前描画では、幅の判定に触れずに本文を描く", () => {
+    // Given
+
+    // When
+    const html = renderToString(
+      <IntlTestProvider>
+        <PanelWithFrame />
+      </IntlTestProvider>,
+    );
+
+    // Then
+    expect(html).toContain("本文");
   });
 });

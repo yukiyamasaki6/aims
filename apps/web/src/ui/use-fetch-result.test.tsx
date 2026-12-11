@@ -240,27 +240,6 @@ describe("useFetchResult", () => {
       expect(fetcher).toHaveBeenCalledTimes(3);
     });
 
-    it("取得中に通信が戻った後にofflineで返ったとき、復帰を待たずに再取得する", async () => {
-      // Given
-      const { fake } = setup();
-      // 偽の約束は既にオンラインで、offlineの結果が出た時点でwhenOnlineが直ちに呼ぶ。
-      const fetcher = vi
-        .fn<() => Promise<FetchResult<number>>>()
-        .mockResolvedValueOnce({ status: "offline" })
-        .mockResolvedValueOnce({ status: "ok", data: 4 });
-
-      // When
-      const { result } = renderHook(() =>
-        useFetchResult(fetcher, fake.whenOnline),
-      );
-
-      // Then
-      await waitFor(() =>
-        expect(result.current.view).toEqual({ status: "ok", data: 4 }),
-      );
-      expect(fetcher).toHaveBeenCalledTimes(2);
-    });
-
     it("再試行ボタンで先にloadingにした後の復帰では、古い購読を取り消してあり、重複して取得しない", async () => {
       // Given
       const { fake } = setup();

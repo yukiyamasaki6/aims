@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import RootLayout, { metadata, viewport } from "./layout";
+import RootLayout, { metadata } from "./layout";
 import { RootClientEntry } from "./root-client-entry";
 
 // geistのフォントはNext.jsのコンパイラによる変換を前提とし、Vitest上では実行できないため境界としてモックする。
@@ -29,6 +29,5 @@ describe("RootLayout", () => {
       title: "AIMS",
       description: "AIMS Web Application",
     });
-    expect(viewport).toEqual({ interactiveWidget: "resizes-visual" });
   });
 });

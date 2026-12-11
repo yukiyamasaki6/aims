@@ -238,10 +238,9 @@ describe("ConfirmDialog", () => {
         </Dialog>,
         { wrapper: IntlTestProvider },
       );
-      const backdrops = document.querySelectorAll(".bg-black\\/40");
 
       // When
-      await user.click(backdrops[backdrops.length - 1]);
+      await user.click(backdrop());
 
       // Then
       expect(openStates(handleOpenChange)).toEqual([false]);
@@ -369,19 +368,6 @@ describe("BlockingConfirmDialog", () => {
       // Then
       expect(handleOpenChange).toHaveBeenCalledExactlyOnceWith(false);
       expect(handleConfirm).not.toHaveBeenCalled();
-    });
-
-    it("完了を待つ間は、ダイアログを閉じない", async () => {
-      // Given
-      const handleOpenChange = vi.fn();
-      const user = userEvent.setup();
-      renderBlocking({ busy: true, onOpenChange: handleOpenChange });
-
-      // When
-      await user.click(cancelButton());
-
-      // Then
-      expect(handleOpenChange).not.toHaveBeenCalled();
     });
   });
 

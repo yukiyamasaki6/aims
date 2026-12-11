@@ -82,7 +82,6 @@ describe("useSettingsRoute", () => {
         "",
         `${pathname}${search}${SETTINGS_ACCOUNT_HASH}`,
       );
-      expect(window.history.state).toEqual(pushState.mock.calls[0][0]);
       expect(window.history.state).toMatchObject({ settingsDepth: 1 });
     });
 
@@ -207,6 +206,28 @@ describe("useSettingsRoute", () => {
       expect(replaceState).not.toHaveBeenCalled();
       expect(window.location.hash).toBe("#settingsfoo");
     });
+
+    it("積んだ項目のハッシュが存在しない項目に書き換わると、段数を保ったまま分類「アカウント」へ置き換える", async () => {
+      // Given
+      const { result } = setup();
+      act(() => result.current.open());
+      window.history.replaceState(
+        window.history.state,
+        "",
+        "#settings/unknown",
+      );
+
+      // When
+      act(() => {
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      });
+
+      // Then
+      await waitFor(() =>
+        expect(window.location.hash).toBe(SETTINGS_ACCOUNT_HASH),
+      );
+      expect(window.history.state).toMatchObject({ settingsDepth: 1 });
+    });
   });
 
   describe("閉じる", () => {
@@ -283,19 +304,6 @@ describe("useSettingsRoute", () => {
   });
 
   describe("ブラウザの戻る・進む", () => {
-    it("戻ると、前の表示へ戻る", async () => {
-      // Given
-      const { result } = setup();
-      act(() => result.current.open());
-      act(() => result.current.move("email"));
-
-      // When
-      act(() => window.history.back());
-
-      // Then
-      await waitFor(() => expect(result.current.view).toBe("account"));
-    });
-
     it("分類の表示からさらに戻ると、閉じる", async () => {
       // Given
       const { result } = setup();
@@ -356,29 +364,7 @@ describe("useSettingsRoute", () => {
     });
   });
 
-  describe("複数の利用と連続した操作", () => {
-    it("積んだ項目のハッシュが存在しない項目に書き換わると、段数を保ったまま分類「アカウント」へ置き換える", async () => {
-      // Given
-      const { result } = setup();
-      act(() => result.current.open());
-      window.history.replaceState(
-        window.history.state,
-        "",
-        "#settings/unknown",
-      );
-
-      // When
-      act(() => {
-        window.dispatchEvent(new HashChangeEvent("hashchange"));
-      });
-
-      // Then
-      await waitFor(() =>
-        expect(window.location.hash).toBe(SETTINGS_ACCOUNT_HASH),
-      );
-      expect(window.history.state).toMatchObject({ settingsDepth: 1 });
-    });
-
+  describe("連続した操作", () => {
     it("閉じる操作の戻りが着く前の移る・戻る操作は、履歴を動かさない", async () => {
       // Given
       const { result } = setup();

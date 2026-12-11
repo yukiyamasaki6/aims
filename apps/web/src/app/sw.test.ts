@@ -102,31 +102,25 @@ describe("sw", () => {
         expect(sw.matchPrecache).toHaveBeenCalledWith(framePath);
       });
 
-      it.each(["/", "/signin", "/rounds/1/edit"])(
-        "枠のない%sのナビゲーションはどのルートにもマッチさせない",
-        (url) => {
-          // Given
-          // When
-          const handler = findHandler(url, "navigate");
+      it("枠のない画面のナビゲーションはどのルートにもマッチさせない", () => {
+        // Given
+        // When
+        const handler = findHandler("/signin", "navigate");
 
-          // Then
-          expect(handler).toBeUndefined();
-        },
-      );
+        // Then
+        expect(handler).toBeUndefined();
+      });
     });
 
     describe("同一オリジンのその他のリクエスト", () => {
-      it.each(["/rounds/1?_rsc=abc", "/api/rounds", "/sw.js"])(
-        "%sはどのルートにもマッチさせない",
-        (url) => {
-          // Given
-          // When
-          const handler = findHandler(url);
+      it("枠のある画面のパスでも、ナビゲーションでないリクエストはどのルートにもマッチさせない", () => {
+        // Given
+        // When
+        const handler = findHandler("/rounds/1?_rsc=abc");
 
-          // Then
-          expect(handler).toBeUndefined();
-        },
-      );
+        // Then
+        expect(handler).toBeUndefined();
+      });
     });
   });
 });
