@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { createOperationGate } from "@/action";
+import { useState } from "react";
+import { useOperation } from "@/action";
 import { useFetchResult, useMountedRef } from "@/ui";
 import {
   isRefreshFailed,
@@ -32,41 +32,31 @@ function useCancellableIds(loaded: string[]) {
   };
 }
 
-// 通信が要る操作の、処理中の状態と、示す失敗。
-// 結果が出る前の操作は重ねて送らない(同期で判定するので、続けて押されても重ならない)。画面を離れた後に届いた結果は、表示に使わない。
-function useMemberOperation(onOutcome: (outcome: MemberOutcome) => void) {
-  const [pending, setPending] = useState<PendingMemberOperation | null>(null);
-  // 示す失敗。外れる操作は確認のダイアログの中に、ほかは重ねたダイアログで示す。
-  const [failure, setFailure] = useState<MemberFailure | null>(null);
-  const [gate] = useState(createOperationGate);
-  useEffect(() => () => gate.leave(), [gate]);
-
-  async function run(
-    next: PendingMemberOperation,
-    send: () => Promise<MemberOutcome>,
-  ): Promise<void> {
-    const gated = await gate.run(() => {
-      setPending(next);
-      setFailure(null);
-      return send();
-    });
-    if (gated.status !== "done") return;
-    const outcome = gated.result;
-    onOutcome(outcome);
-    setFailure(memberFailureOf(next.operation, outcome));
-    // 外れた後は、画面が渡した動き(移動か確認を閉じる)に任せるため、処理中のままにする。
-    const left =
-      next.operation === "leave" &&
-      outcome.write.status === "ok" &&
-      outcome.write.data.applied;
-    if (!left) setPending(null);
-  }
-
+// 通信が要る操作の、処理中の状態と、示す失敗。外れる操作の失敗は確認のダイアログの中に、ほかは重ねたダイアログで示す。
+// 外れた後は、画面が渡した動き(移動か確認を閉じる)に任せるため、処理中のままにする。
+function useMemberOperation(onOutcome?: (outcome: MemberOutcome) => void) {
+  const { run, setFailure, ...operation } = useOperation<
+    PendingMemberOperation,
+    MemberFailure
+  >();
   return {
-    pending,
-    failure,
+    ...operation,
     clearFailure: () => setFailure(null),
-    run,
+    async run(
+      next: PendingMemberOperation,
+      send: () => Promise<MemberOutcome>,
+    ): Promise<void> {
+      const outcome = await run(
+        next,
+        send,
+        (sent) => memberFailureOf(next.operation, sent),
+        ({ write }) =>
+          next.operation === "leave" &&
+          write.status === "ok" &&
+          write.data.applied,
+      );
+      if (outcome) onOutcome?.(outcome);
+    },
   };
 }
 
@@ -75,7 +65,7 @@ function useMemberOperation(onOutcome: (outcome: MemberOutcome) => void) {
 export function useRoundLeave(roundId: string, onLeft: () => void) {
   const membership = useMembership();
   const mounted = useMountedRef();
-  const { run, ...operation } = useMemberOperation(() => {});
+  const { run, ...operation } = useMemberOperation();
   return {
     ...operation,
     leave: () =>
