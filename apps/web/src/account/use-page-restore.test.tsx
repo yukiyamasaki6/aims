@@ -1,6 +1,6 @@
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { usePageRestore } from ".";
+import { usePageRestore } from "./use-page-restore";
 
 function firePageShow(persisted: boolean) {
   window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted }));

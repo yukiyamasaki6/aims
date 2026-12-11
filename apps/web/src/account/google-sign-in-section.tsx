@@ -3,7 +3,6 @@
 import { useTranslations } from "next-intl";
 import { useEffect } from "react";
 import { signInHref } from "@/auth-routes";
-import { usePageRestore } from "@/shell";
 import { GoogleButton } from "./google-button";
 import type { GoogleSignIn } from "./google-sign-in";
 import {
@@ -13,6 +12,7 @@ import {
   initialGoogleSignInFlow,
 } from "./google-sign-in-flow";
 import { useAuthTexts } from "./use-auth-texts";
+import { usePageRestore } from "./use-page-restore";
 import { useScreenView } from "./use-screen-view";
 
 // 「Googleで続ける」と、メールとの区切り「または」(フォームの上に置く)。サインインのメール入力の段階が使う。

@@ -2,7 +2,6 @@
 
 import { useTranslations } from "next-intl";
 import { useEffect } from "react";
-import { usePageRestore } from "@/shell";
 import { BlockingConfirmDialog, BusyButton } from "@/ui";
 import type { GoogleReturn } from "./google-return";
 import type { LinkGoogle } from "./link-google";
@@ -12,6 +11,7 @@ import {
   linkGoogleReducer,
 } from "./link-google-flow";
 import { useAuthTexts } from "./use-auth-texts";
+import { usePageRestore } from "./use-page-restore";
 import { useScreenView } from "./use-screen-view";
 
 // 設定の「Google認証」の行の値と操作(Googleのメールアドレス、「追加」「解除」、解除の確認、失敗の理由)。行の名は分類の本文(`settings-account.tsx`)が持つ。
