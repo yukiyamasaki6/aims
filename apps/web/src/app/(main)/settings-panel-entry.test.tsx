@@ -34,7 +34,7 @@ vi.mock("@marsidev/react-turnstile", () => ({
 }));
 
 // 同梱のお知らせは、入口が一覧へ渡す実データのため、テストでは2件に差し替える。
-vi.mock("@/content", async (importOriginal) => ({
+vi.mock("@/notice", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   notices: [
     {

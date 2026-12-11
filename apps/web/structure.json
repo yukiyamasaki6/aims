@@ -11,7 +11,8 @@
     "session": ["signals", "storage", "action", "shell"],
     "teams": ["signals", "server", "action", "ui", "shell"],
     "account": ["signals", "server", "ui", "shell", "session"],
-    "content": ["storage", "ui"],
+    "introduction": ["ui"],
+    "notice": ["storage", "ui"],
     "rounds": [
       "signals",
       "storage",
@@ -44,10 +45,6 @@
       "start": ["rules", "reference", "ledger", "parts"],
       "scorecard": ["rules", "reference", "ledger", "parts", "membership"],
       "home": ["ledger", "parts", "membership"]
-    },
-    "content": {
-      "notice": [],
-      "introduction": []
     }
   },
   "externals": {

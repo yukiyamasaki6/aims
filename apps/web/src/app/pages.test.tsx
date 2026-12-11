@@ -25,7 +25,7 @@ vi.mock("@/history", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   HistoryScreen: () => <main data-screen="HistoryScreen" />,
 }));
-vi.mock("@/content", async (importOriginal) => ({
+vi.mock("@/introduction", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   IntroScreen: () => <main data-screen="IntroScreen" />,
 }));

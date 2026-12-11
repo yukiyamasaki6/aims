@@ -66,7 +66,7 @@ describe("登録表", () => {
       {
         key: "aims:closed-notices",
         places: ["localStorage", "sessionStorage"],
-        owner: "content",
+        owner: "notice",
         userScope: "shared",
         onEraseUser: "keep",
       },

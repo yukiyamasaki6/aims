@@ -37,7 +37,7 @@ vi.mock("@/storage", async (importOriginal) => {
 });
 
 // 同梱のお知らせは、入口が読む実データのため、テストでは1件に差し替える。
-vi.mock("@/content", async (importOriginal) => ({
+vi.mock("@/notice", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   notices: [
     {

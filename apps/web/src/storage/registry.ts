@@ -86,7 +86,7 @@ export const STORAGE_REGISTRY = [
     // 閉じたお知らせ。一時のお知らせは端末に、恒久のお知らせはタブ・PWAの利用の間だけ残す。
     key: "aims:closed-notices",
     places: ["localStorage", "sessionStorage"],
-    owner: "content",
+    owner: "notice",
     userScope: "shared",
     onEraseUser: "keep",
   },
