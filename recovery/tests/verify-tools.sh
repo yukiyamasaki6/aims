@@ -232,7 +232,7 @@ scene() {
   : >"$calls_log"
   : >"$work/http.log"
   echo '{}' >"$work/scene/http.json"
-  jq -n '{BACKUP_R2_ENDPOINT: "https://verify-tools-r2.example.test", BACKUP_R2_BUCKET: "aims-backup",
+  jq -n '{BACKUP_R2_ENDPOINT: "https://verify-tools-r2.example.test",
     GOOGLE_OAUTH_PROD_CLIENT_ID: "verify-tools.apps.googleusercontent.com"}' >"$work/gh/vars.json"
   echo '[]' >"$work/gh/runs.json"
   jq -n '{dispatch: {}}' >"$work/gh/scene.json"

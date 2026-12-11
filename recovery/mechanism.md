@@ -182,7 +182,7 @@ CIで作れないもの(本番のData APIと認証の入口の応答、本番の
 | 置き場所 | 設定 |
 | --- | --- |
 | GitHub Secrets | `BACKUP_R2_ACCESS_KEY_ID`、`BACKUP_R2_SECRET_ACCESS_KEY`、`BACKUP_HEALTHCHECK_PING_URL`と、`cd.yml`が参照する認証の秘密 |
-| GitHub Variables | `BACKUP_R2_ENDPOINT`、`BACKUP_R2_BUCKET`、`BACKUP_AGE_RECIPIENT`(`age`の公開鍵)、`GOOGLE_OAUTH_PROD_CLIENT_ID` |
+| GitHub Variables | `BACKUP_R2_ENDPOINT`、`BACKUP_AGE_RECIPIENT`(`age`の公開鍵)、`GOOGLE_OAUTH_PROD_CLIENT_ID` |
 | `apps/account-deletion-log/wrangler.toml` | `[vars]`の法定記録専用の`age`の公開鍵。置き場所はここだけで、`BACKUP_AGE_RECIPIENT`とは別の値。秘密ではない |
 | Cloudflare R2の画面 | `provision-records/`のライフサイクルとバケットロック(どちらも1096日)。設定した後に画面で読み戻して確かめる。日次の検査は、1097日(ライフサイクルの日数に`backups/`、`deletions/`と同じ1日を足した値)を過ぎて残る物を失敗にする |
 | `supabase/config.toml` | `[remotes.production]`の本番の接続先(`project_id`。CD、毎日のバックアップ、復旧用のシェルが読む唯一の置き場所。[本番の接続先](#本番の接続先))と認証の設定 |
