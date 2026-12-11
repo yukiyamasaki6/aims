@@ -209,7 +209,10 @@ test.describe("ラウンドを始める", () => {
       page.getByRole("link", { name: roundsText("back") }),
     ).toBeVisible();
     await expect(page.getByTestId("round-start-button")).toBeVisible();
-    await expect(page.getByText(sharedText("fetchFailed"))).toBeVisible();
+    // 読み取りの通信の失敗は、ライブラリが待ちを挟んで3回(1秒、2秒、4秒)再試行してから失敗になる。
+    await expect(page.getByText(sharedText("fetchFailed"))).toBeVisible({
+      timeout: 10_000,
+    });
     await expect(
       page.getByRole("button", { name: sharedText("fetchRetry") }),
     ).toBeVisible();
