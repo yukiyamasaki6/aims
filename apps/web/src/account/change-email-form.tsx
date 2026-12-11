@@ -2,7 +2,7 @@
 
 import { Check } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type FormEvent, type RefObject, useId } from "react";
+import { type FormEvent, type RefObject, useId, useState } from "react";
 import { ScreenFrame } from "@/shell";
 import { BusyButton, FieldError, Input } from "@/ui";
 import { AUTH_CODE_LENGTH } from "./auth-code";
@@ -258,7 +258,7 @@ function CodeField({
   );
 }
 
-// 入力の段階。新しいメールアドレスの欄は値を制御せず、送信時に読む。
+// 入力の段階。
 function EmailStep({
   changeEmail,
   currentEmail,
@@ -272,9 +272,9 @@ function EmailStep({
 }) {
   const t = useTranslations("auth");
   const texts = useAuthTexts();
+  const [email, setEmail] = useState("");
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const email = String(new FormData(e.currentTarget).get("email") ?? "");
     void changeEmail.request({ email }, view);
   }
 
@@ -294,6 +294,8 @@ function EmailStep({
               name="email"
               autoComplete="email"
               placeholder={t("changeEmailNewPlaceholder")}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
               {...aria}
             />
           )}
