@@ -1,5 +1,5 @@
 // 約束の正本：画面の経路の表。経路の定数とURLを作る関数、経路の表と、表から導く枠の一覧・URLの書き換え・枠の判定を持つ。
-// next.config.tsとserwist.config.mjsが直接読み込むため、importを持たず、型注釈以外の構文(enum等)は使わない。
+// next.config.tsとserwist.config.mjsが直接読み込むため、値のimportを持たず、型注釈以外の構文(enum等)は使わない。
 // `export const …`と、型注釈つきの`export function …`、`as const`・`satisfies`・`type`だけで書く(Nodeの型除去で読める形)。
 // サインインの確認の範囲と戻り先として許す範囲は、表から導かず、auth-routes.tsが持つ(表の行との照合はテストが行う)。
 

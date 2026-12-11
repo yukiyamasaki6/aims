@@ -7,7 +7,6 @@ import {
   type FakeViewport,
   installFakeViewport,
 } from "@/shell/fake-viewport-test-helpers";
-import type { ServerRound } from "../ledger/core";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import {
   fetched,
@@ -23,6 +22,8 @@ import {
   roundPathOf,
   SERVER_ROUND_ID,
 } from "./scorecard-render-test-helpers";
+
+type ServerRound = ReturnType<typeof serverRound>;
 
 vi.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
