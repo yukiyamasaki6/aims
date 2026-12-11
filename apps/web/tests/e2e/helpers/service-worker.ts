@@ -24,13 +24,6 @@ export async function waitForServiceWorkerControl(
   }
 }
 
-// `goOffline`から`comeBackOnline`の通信の再開までの間のcontext。通信を止めるヘルパーが、オフラインの間に届いた要求を見分けるために使う。
-const offlineContexts = new WeakSet<BrowserContext>();
-
-export function isOffline(context: BrowserContext): boolean {
-  return offlineContexts.has(context);
-}
-
 // Playwrightの`setOffline`は、オフラインのまま開いた新しい文書で`navigator.onLine`をtrueのままにする。
 // 実機の回線断のように、通信の遮断に加えて`onLine`をfalseにする。
 // init scriptはcontext全体に残るため、復帰後に開く新規文書は`onLine`がfalseに戻る。
@@ -43,13 +36,11 @@ export async function goOffline(context: BrowserContext) {
       get: () => !w.e2eOffline,
     });
   });
-  offlineContexts.add(context);
   await context.setOffline(true);
 }
 
 export async function comeBackOnline(context: BrowserContext, page: Page) {
   await context.setOffline(false);
-  offlineContexts.delete(context);
   await page.evaluate(() => {
     (window as unknown as { e2eOffline: boolean }).e2eOffline = false;
     window.dispatchEvent(new Event("online"));

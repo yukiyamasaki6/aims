@@ -9,7 +9,7 @@ const BASE = "http://localhost";
 const PROTECTED_ROOTS = [ROUNDS_PATH, TEAMS_PATH];
 
 // サインインが要る画面(保護の範囲の根とその配下)かを返す。
-export function isProtectedPath(pathname: string): boolean {
+function isProtectedPath(pathname: string): boolean {
   return PROTECTED_ROOTS.some(
     (root) => pathname === root || pathname.startsWith(`${root}/`),
   );
@@ -42,19 +42,4 @@ export function destinationOf(returnTo: string | null): string {
 export function signInHref(from: string | null): string {
   if (from === null) return SIGN_IN_PATH;
   return `${SIGN_IN_PATH}?${RETURN_TO_PARAM}=${encodeURIComponent(from)}`;
-}
-
-// 要求に対するリダイレクト先(パスとクエリ)。リダイレクトしないときはnull。
-// 認証済みでサインインを開くと、有効な遷移元か既定の行き先へ送る。未認証の利用者は、画面の中のサインインの監視がサインイン画面へ移す。
-export function redirectFor(request: {
-  signedIn: boolean;
-  pathname: string;
-  search: string;
-}): string | null {
-  if (request.signedIn && request.pathname === SIGN_IN_PATH) {
-    return destinationOf(
-      new URLSearchParams(request.search).get(RETURN_TO_PARAM),
-    );
-  }
-  return null;
 }

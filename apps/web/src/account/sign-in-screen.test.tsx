@@ -37,9 +37,15 @@ vi.mock("./turnstile", () => ({
 
 const FROM = "/rounds/history#settings/account";
 
-// 画面は、今のURLのクエリから遷移元とGoogleの戻りを読む。
-function setup(options: { search?: string; offline?: boolean } = {}) {
+// 画面は、今のURLのクエリから遷移元とGoogleの戻りを読む。サインイン画面を開く利用者は、既定でサインインしていない。
+function setup(
+  options: { search?: string; offline?: boolean; signedIn?: boolean } = {},
+) {
   const h = createAccountHarness({ offline: options.offline });
+  if (!options.signedIn)
+    h.authenticator.readSession.mockResolvedValue({
+      status: "unauthenticated",
+    });
   const extra = options.search ? `&${options.search.slice(1)}` : "";
   window.history.replaceState(
     null,
@@ -94,6 +100,19 @@ describe("サインインの画面の枠", () => {
     expect(widget.siteKey).toBe(SITE_KEY);
   });
 
+  it("サインイン済みで開くと、遷移元の画面へ移る", async () => {
+    // Given
+    const h = setup({ signedIn: true });
+
+    // When
+    h.render();
+
+    // Then
+    await waitFor(() =>
+      expect(h.loadReplacing).toHaveBeenCalledExactlyOnceWith(FROM),
+    );
+  });
+
   it("水和の後、送付のフォームに水和の目印を付ける", async () => {
     // Given
     const h = setup();
@@ -140,6 +159,22 @@ describe("サインインの画面", () => {
         { returnPath: signInHref(FROM) },
       );
       expect(h.authenticator.sendCode).not.toHaveBeenCalled();
+    });
+
+    it("戻り先の遷移元は、描いた時点でなく、押した時点のURLから読む", async () => {
+      // Given
+      const h = setup();
+      h.render();
+      const user = userEvent.setup();
+      window.history.replaceState(null, "", "/signin?returnTo=%2Frounds%2Fnew");
+
+      // When
+      await user.click(googleButton());
+
+      // Then
+      expect(h.authenticator.startGoogleSignIn).toHaveBeenCalledExactlyOnceWith(
+        { returnPath: signInHref("/rounds/new") },
+      );
     });
 
     it("Googleが実行中でも、メールを入力してコードを送付できる", async () => {
@@ -271,6 +306,22 @@ describe("サインインの画面のメールのコード", () => {
       shouldCreateUser: true,
     });
   });
+  it("送付の処理中は、メール欄を編集できない", async () => {
+    // Given
+    const h = setup();
+    h.authenticator.sendCode.mockReturnValue(new Promise(() => {}));
+    h.render();
+    const user = userEvent.setup();
+    await sendEmail(user);
+
+    // When
+    const field = screen.getByPlaceholderText(authText("emailPlaceholder"));
+    await user.type(field, "x");
+
+    // Then
+    expect(field).toHaveValue("archer@example.test");
+  });
+
   it("コード欄のEnterから確認して遷移元へ戻る", async () => {
     // Given
     const h = setup();

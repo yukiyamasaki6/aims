@@ -2,23 +2,31 @@ import "fake-indexeddb/auto";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { IDBFactory } from "fake-indexeddb";
+import { forwardRef } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SignInScreen } from "@/account";
+import {
+  readRawStorage,
+  SAMPLE_USERS,
+  seedSampleStorage,
+} from "@/rounds/ledger/record-storage-test-helpers";
 import { AppLink } from "@/shell";
 import {
   type FakeViewport,
   installFakeViewport,
 } from "@/shell/fake-viewport-test-helpers";
-import type { DeviceStorage } from "@/storage";
+import { type DeviceStorage, referenceName } from "@/storage";
 import { RootClientEntry } from "./root-client-entry";
 
-// 入口のテスト。SDK(@supabase/ssr)の接続だけを差し替え、土台と能力の生成、提供、画面は実物を通す。
+// 入口のテスト。SDK(@supabase/supabase-js)の接続だけを差し替え、土台と能力の生成、提供、画面は実物を通す。
 const supabase = vi.hoisted(() => ({
-  createBrowserClient: vi.fn(),
+  createClient: vi.fn(),
   getSession: vi.fn(),
 }));
-vi.mock("@supabase/ssr", () => ({
-  createBrowserClient: supabase.createBrowserClient,
+vi.mock("@supabase/supabase-js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  createClient: supabase.createClient,
 }));
 
 // 入口が作る保存の取っ手を見るため、生成関数だけを包む(登録表と取っ手は実物)。
@@ -34,6 +42,18 @@ vi.mock("@/storage", async (importOriginal) => {
     },
   };
 });
+
+// セキュリティチェックのウィジェットは、渡されたサイトキーだけを記録する偽物にする。
+const widget = vi.hoisted(() => ({ siteKey: null as string | null }));
+vi.mock("@marsidev/react-turnstile", () => ({
+  Turnstile: forwardRef<unknown, { siteKey: string }>(function TurnstileStub(
+    { siteKey },
+    _ref,
+  ) {
+    widget.siteKey = siteKey;
+    return null;
+  }),
+}));
 
 // 同梱のお知らせは、入口が読む実データのため、テストでは1件に差し替える。
 vi.mock("@/notice", async (importOriginal) => ({
@@ -53,7 +73,7 @@ let viewport: FakeViewport;
 
 beforeEach(() => {
   viewport = installFakeViewport();
-  supabase.createBrowserClient.mockImplementation(() => ({
+  supabase.createClient.mockImplementation(() => ({
     auth: {
       getSession: supabase.getSession,
       onAuthStateChange: () => ({
@@ -72,6 +92,7 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   window.localStorage.clear();
   window.history.replaceState(null, "", "/");
 });
@@ -100,25 +121,54 @@ describe("RootClientEntry", () => {
       expect(pushState).not.toHaveBeenCalled();
       expect(replaceState).not.toHaveBeenCalled();
       expect(getItem).not.toHaveBeenCalled();
-      expect(supabase.createBrowserClient).not.toHaveBeenCalled();
+      expect(supabase.createClient).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("サインイン画面", () => {
+    it("入口が環境変数から読んだサイトキーを、サインイン画面のセキュリティチェックへ渡す", () => {
+      // Given
+      vi.stubEnv("NEXT_PUBLIC_TURNSTILE_SITE_KEY", "entry-site-key");
+
+      // When
+      render(
+        <RootClientEntry>
+          <SignInScreen />
+        </RootClientEntry>,
+      );
+
+      // Then
+      expect(widget.siteKey).toBe("entry-site-key");
     });
   });
 
   describe("退会の消去", () => {
-    it("保存の登録表で「消す」の行は、全て、消す関数が登録されている", () => {
+    it("入口が作る保存で退会の消去を呼ぶと、その利用者の端末の記録と的・プリセットの写しを消し、ほかの利用者の記録は残す", async () => {
       // Given
+      globalThis.indexedDB = new IDBFactory();
+      await seedSampleStorage();
+      localStorage.setItem(referenceName("presets", SAMPLE_USERS.A), "[]");
       storages.length = 0;
-
-      // When
       render(
         <RootClientEntry>
           <p>子要素</p>
         </RootClientEntry>,
       );
 
+      // When
+      await storages[0].eraseUser(SAMPLE_USERS.A);
+
       // Then
-      expect(storages).toHaveLength(1);
-      expect(storages[0].unregistered()).toEqual([]);
+      const owners = new Set(
+        Object.values(await readRawStorage()).flatMap((rows) =>
+          rows.map(({ value }) => (value as { userId?: string }).userId),
+        ),
+      );
+      expect(owners.has(SAMPLE_USERS.A)).toBe(false);
+      expect(owners.has(SAMPLE_USERS.B)).toBe(true);
+      expect(
+        localStorage.getItem(referenceName("presets", SAMPLE_USERS.A)),
+      ).toBeNull();
     });
   });
 

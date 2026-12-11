@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  destinationOf,
-  isProtectedPath,
-  redirectFor,
-  signInHref,
-} from "./auth-routes";
+import { destinationOf, signInHref } from "./auth-routes";
 import { HOME_PATH, ROUNDS_PATH, SCREEN_ROUTES, SIGN_IN_PATH } from "./routes";
 
 // 保護の範囲に入らない、公開の画面の行。新しい根を表に足したときは、保護の範囲(auth-routes.ts)を直すか、ここに名前で挙げる。
@@ -17,38 +12,17 @@ function samplePathOf(pattern: string): string {
 
 describe("経路の表と保護の範囲の照合", () => {
   it.each(SCREEN_ROUTES.map((route) => [route.pattern]))(
-    "%sは、保護の範囲に入るか、公開の画面として名前で挙げてある",
+    "%sは、保護の範囲に入りサインインの後の戻り先として許されるか、公開の画面として名前で挙げてある",
     (pattern) => {
+      const path = samplePathOf(pattern);
       const isPublic = PUBLIC_PATTERNS.includes(pattern);
-      expect(isProtectedPath(samplePathOf(pattern))).toBe(!isPublic);
+      expect(destinationOf(path) === path).toBe(!isPublic);
     },
   );
-
-  it.each(
-    SCREEN_ROUTES.filter(
-      (route) => !PUBLIC_PATTERNS.includes(route.pattern),
-    ).map((route) => [route.pattern]),
-  )("保護の範囲の%sは、サインインの後の戻り先として許される", (pattern) => {
-    const path = samplePathOf(pattern);
-    expect(destinationOf(path)).toBe(path);
-  });
 
   it("公開の画面として挙げた行は、全て表にある", () => {
     const patterns: string[] = SCREEN_ROUTES.map((route) => route.pattern);
     expect(PUBLIC_PATTERNS.filter((p) => !patterns.includes(p))).toEqual([]);
-  });
-});
-
-describe("isProtectedPath", () => {
-  it.each([
-    ["/rounds", true],
-    ["/rounds/x/y", true],
-    ["/teams/new", true],
-    ["/roundsx", false],
-    ["/", false],
-    ["/signin", false],
-  ])("%sの保護は%s", (pathname, expected) => {
-    expect(isProtectedPath(pathname)).toBe(expected);
   });
 });
 
@@ -155,17 +129,6 @@ describe("destinationOf: 遷移元の検証", () => {
         expect(result).toBe(expected);
       },
     );
-
-    it("長さが2048を超える値も、同一オリジンの保護パスなら受け入れる", () => {
-      // Given
-
-      // When
-      const raw = `/rounds/${"a".repeat(3000)}`;
-      const result = destinationOf(raw);
-
-      // Then
-      expect(result).toBe(raw);
-    });
   });
 });
 
@@ -217,63 +180,5 @@ describe("signInHref", () => {
 
     // Then
     expect(result).toBe("/signin");
-  });
-});
-
-// 認証済みでサインインを開いたときだけ、遷移元(検証はdestinationOf)か既定の行き先へ送る。
-describe("redirectFor", () => {
-  it.each([
-    [
-      "クエリとハッシュを含む遷移元",
-      "/rounds/x?a=1#settings/account",
-      "/rounds/x?a=1#settings/account",
-    ],
-    ["拒否される遷移元", "https://evil.com/rounds", "/rounds"],
-  ])(
-    "認証済みでサインインを%s付きで開くと、検証した行き先を返す",
-    (_name, returnTo, expected) => {
-      // Given
-      const search = `?returnTo=${encodeURIComponent(returnTo)}`;
-
-      // When
-      const result = redirectFor({
-        signedIn: true,
-        pathname: "/signin",
-        search,
-      });
-
-      // Then
-      expect(result).toBe(expected);
-    },
-  );
-
-  it("認証済みでサインインを遷移元なしで開くと、ラウンド一覧を返す", () => {
-    // Given
-    // When
-    const result = redirectFor({
-      signedIn: true,
-      pathname: "/signin",
-      search: "",
-    });
-
-    // Then
-    expect(result).toBe("/rounds");
-  });
-
-  it.each([
-    ["未認証でサインイン", false, "/signin"],
-    ["認証済みでサインインの配下", true, "/signin/extra"],
-    ["認証済みでサインイン後の画面", true, "/rounds/1"],
-  ])("%sを開くと、リダイレクトしない", (_name, signedIn, pathname) => {
-    // Given
-    // When
-    const result = redirectFor({
-      signedIn,
-      pathname,
-      search: "?returnTo=%2Frounds%2Fx",
-    });
-
-    // Then
-    expect(result).toBeNull();
   });
 });

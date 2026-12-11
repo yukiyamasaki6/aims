@@ -16,15 +16,16 @@ import { SettingsPanelEntry } from "./settings-panel-entry";
 const authText = translatorFor("auth");
 const settingsText = translatorFor("settings");
 
-// 入口のテスト。SDK(@supabase/ssr)と、セキュリティチェックのウィジェット、ブラウザの場所(location)の境界だけを差し替え、
+// 入口のテスト。SDK(@supabase/supabase-js)の接続と、セキュリティチェックのウィジェット、ブラウザの場所(location)の境界だけを差し替え、
 // 入口の組み立て、アカウントの手続き、項目の画面、設定パネルは実物を通す。
 const supabase = vi.hoisted(() => ({
-  createBrowserClient: vi.fn(),
+  createClient: vi.fn(),
   getSession: vi.fn(),
   getUser: vi.fn(),
 }));
-vi.mock("@supabase/ssr", () => ({
-  createBrowserClient: supabase.createBrowserClient,
+vi.mock("@supabase/supabase-js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  createClient: supabase.createClient,
 }));
 
 // セキュリティチェックは外部のウィジェットのため、何も描画しない代役に差し替える。
@@ -117,7 +118,7 @@ let viewport: FakeViewport;
 
 beforeEach(() => {
   viewport = installFakeViewport();
-  supabase.createBrowserClient.mockImplementation(() => ({
+  supabase.createClient.mockImplementation(() => ({
     auth: {
       getSession: supabase.getSession,
       getUser: supabase.getUser,

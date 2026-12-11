@@ -84,8 +84,6 @@
         "!apps/web/src/**/use-*.ts",
         "!apps/web/src/**/index.ts",
         "!apps/web/src/app/**",
-        "!apps/web/src/proxy.ts",
-        "!apps/web/src/server/session-update.ts",
         "!apps/web/src/**/browser-*.ts"
       ],
       "linter": {

@@ -13,15 +13,16 @@ import MainLayout from "./layout";
 
 const settingsText = translatorFor("settings");
 
-// 入口のテスト。SDK(@supabase/ssr)と、ブラウザの場所(location)の境界だけを差し替え、入口の組み立て、手続き、左のパネル、設定パネルは実物を通す。
+// 入口のテスト。SDK(@supabase/supabase-js)の接続と、ブラウザの場所(location)の境界だけを差し替え、入口の組み立て、手続き、左のパネル、設定パネルは実物を通す。
 const supabase = vi.hoisted(() => {
   const listeners: Array<
     (event: string, session: { user: { id: string } } | null) => void
   > = [];
-  return { listeners, getSession: vi.fn(), createBrowserClient: vi.fn() };
+  return { listeners, getSession: vi.fn(), createClient: vi.fn() };
 });
-vi.mock("@supabase/ssr", () => ({
-  createBrowserClient: supabase.createBrowserClient,
+vi.mock("@supabase/supabase-js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  createClient: supabase.createClient,
 }));
 
 // 画面のパッケージのパスの読み出しは、アプリの外では得られないため、jsdomの実の場所のパスを返す偽に差し替える。
@@ -105,7 +106,7 @@ let viewport: FakeViewport;
 beforeEach(() => {
   viewport = installFakeViewport();
   supabase.listeners.length = 0;
-  supabase.createBrowserClient.mockImplementation(() => ({
+  supabase.createClient.mockImplementation(() => ({
     auth: {
       getSession: supabase.getSession,
       onAuthStateChange: (listener: (typeof supabase.listeners)[number]) => {

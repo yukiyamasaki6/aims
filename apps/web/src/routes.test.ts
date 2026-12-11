@@ -12,6 +12,7 @@ import {
 describe("経路の表から導くもの", () => {
   it("枠の一覧は、枠を持つ行の枠を表の順に並べたものである", () => {
     expect(FRAME_PATHS).toEqual([
+      "/signin",
       "/rounds",
       "/rounds/history",
       "/rounds/new",
@@ -39,6 +40,7 @@ describe("経路の表から導くもの", () => {
 
 describe("framePathOf", () => {
   it.each([
+    ["/signin", "/signin"],
     ["/rounds", "/rounds"],
     ["/rounds/history", "/rounds/history"],
     ["/rounds/new", "/rounds/new"],
@@ -51,16 +53,12 @@ describe("framePathOf", () => {
     expect(framePathOf(pathname)).toBe(frame);
   });
 
-  it.each([
-    "/",
-    "/signin",
-    "/rounds/",
-    "/rounds/abc/def",
-    "/teams/abc/",
-    "/unknown",
-  ])("%sは、枠を持たない", (pathname) => {
-    expect(framePathOf(pathname)).toBeNull();
-  });
+  it.each(["/", "/rounds/", "/rounds/abc/def", "/teams/abc/", "/unknown"])(
+    "%sは、枠を持たない",
+    (pathname) => {
+      expect(framePathOf(pathname)).toBeNull();
+    },
+  );
 });
 
 describe("URLを作る関数", () => {

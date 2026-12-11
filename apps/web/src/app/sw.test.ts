@@ -89,6 +89,7 @@ describe("sw", () => {
       it.each([
         ["/rounds?tab=1#top", "/rounds"],
         ["/rounds/abc", "/rounds/_"],
+        ["/signin?returnTo=%2Frounds", "/signin"],
       ])("%sはプリキャッシュの%sを返す", async (url, framePath) => {
         // Given
         const frame = new Response("frame");
@@ -105,7 +106,7 @@ describe("sw", () => {
       it("枠のない画面のナビゲーションはどのルートにもマッチさせない", () => {
         // Given
         // When
-        const handler = findHandler("/signin", "navigate");
+        const handler = findHandler("/", "navigate");
 
         // Then
         expect(handler).toBeUndefined();

@@ -1,5 +1,3 @@
-"use client";
-
 import { useTranslations } from "next-intl";
 import { LogoImage } from "@/ui";
 import { CloudFigure } from "./cloud-figure";

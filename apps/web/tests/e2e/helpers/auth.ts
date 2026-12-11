@@ -5,12 +5,11 @@ import {
   type Page,
   test,
 } from "@playwright/test";
-import { type CookieOptions, createServerClient } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { resetOtpSendInterval } from "./auth-db";
 import { getOtpCodeFromMailpit, mailIds } from "./mailpit";
-import { readStoredTokens } from "./stored-session";
+import { AUTH_STORAGE_KEY, readStoredTokens } from "./stored-session";
 import { waitForTurnstileToken } from "./turnstile";
 
 const authText = translatorFor("auth");
@@ -42,9 +41,7 @@ export function getCaseUserEmail(): string {
   return caseUserEmail.email;
 }
 
-// 登録とサインインの画面操作（OTPメール確認）の検証はaccount.spec.tsが
-// 担うため、それ以外のテストでは管理APIで確認済みユーザーを直接作成し、Mailpitへの
-// OTPポーリングを経由しない。
+// 管理APIで、確認済みの利用者を直接作る(既にあればそのまま)。画面を通した登録は、account.spec.tsが確かめる。
 export async function createConfirmedUser(input: {
   email: string;
   storedPassword?: string;
@@ -69,101 +66,67 @@ export async function createConfirmedUser(input: {
   }
 }
 
-// ローカルDBの利用者のメールアドレス。画面を通した登録で、その利用者が作られたことを確かめるために使う。
-export async function emailOfUser(userId: string): Promise<string | undefined> {
+// アプリのブラウザの接続と同じ名前・形でセッションを保存する、準備用の接続。保存の形はSDKに任せ、保存した値をブラウザへ渡す。
+function storedSessionClient() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const secretKey = process.env.SUPABASE_SECRET_KEY;
-  if (!supabaseUrl || !secretKey) {
-    throw new Error("Missing Supabase environment variables in e2e helper.");
-  }
-  const supabase = createClient(supabaseUrl, secretKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
-  const { data } = await supabase.auth.admin.getUserById(userId);
-  return data.user?.email;
-}
-
-function cookieExpiry(options: CookieOptions): number {
-  if (options.maxAge !== undefined)
-    return Math.floor(Date.now() / 1000) + options.maxAge;
-  if (options.expires instanceof Date)
-    return Math.floor(options.expires.getTime() / 1000);
-  return -1;
-}
-
-function cookieSameSite(
-  value: CookieOptions["sameSite"],
-): "Strict" | "None" | "Lax" {
-  if (value === "strict" || value === true) return "Strict";
-  return value === "none" ? "None" : "Lax";
-}
-
-// Nextのローカルrewriteと揃え、Cookie名の導出・符号化・分割はSDKへ任せる。
-function cookieSessionClient(appUrl: string) {
-  const upstreamUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const publicKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!upstreamUrl || !publicKey) {
+  if (!supabaseUrl || !publicKey) {
     throw new Error("Missing Supabase environment variables in e2e helper.");
   }
-  const origin = new URL(appUrl);
-  const authUrl =
-    new URL(upstreamUrl).hostname === "127.0.0.1"
-      ? new URL("/supabase-api", origin).href
-      : upstreamUrl;
-  const cookies = new Map<
-    string,
-    Parameters<BrowserContext["addCookies"]>[0][number]
-  >();
-  const supabase = createServerClient(authUrl, publicKey, {
-    cookies: {
-      getAll: () =>
-        [...cookies.values()].map(({ name, value }) => ({ name, value })),
-      setAll(values) {
-        values.forEach(({ name, value, options }) => {
-          cookies.set(name, {
-            name,
-            value,
-            domain: origin.hostname,
-            path: options.path ?? "/",
-            expires: cookieExpiry(options),
-            httpOnly: options.httpOnly ?? false,
-            secure: options.secure ?? origin.protocol === "https:",
-            sameSite: cookieSameSite(options.sameSite),
-          });
-        });
+  const stored = new Map<string, string>();
+  const supabase = createClient(supabaseUrl, publicKey, {
+    auth: {
+      storageKey: AUTH_STORAGE_KEY,
+      storage: {
+        getItem: (key) => stored.get(key) ?? null,
+        setItem: (key, value) => {
+          stored.set(key, value);
+        },
+        removeItem: (key) => {
+          stored.delete(key);
+        },
       },
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
     },
   });
-  return { supabase, cookies };
+  const storedSession = () => {
+    const value = stored.get(AUTH_STORAGE_KEY);
+    if (!value) throw new Error("No session stored by the SDK.");
+    return value;
+  };
+  return { supabase, storedSession };
 }
 
 let preparationOrder = 0;
 // contextごとの、保存を空にする指定を持つ最新の準備の順番。
 const clearingOrders = new WeakMap<BrowserContext, number>();
 
-// 端末の利用者の記憶が空か別の利用者のままだと、アプリが利用者の切り替えとして最初の画面を読み込み直し、テストの操作と競合する。
-// 記憶は準備の後に最初に読み込む文書で1回だけ書き、アプリがサインアウトで消した記憶は戻さない。
+// セッションと端末の利用者の記憶を、準備の後に最初に読み込む文書で1回だけ書く。アプリがサインアウトで消したセッションと記憶は戻さない。
+// 記憶が空か別の利用者のままだと、アプリが利用者の切り替えとして最初の画面を読み込み直し、テストの操作と競合する。
 // Playwrightは初期化スクリプトの実行順を定めないため、後の準備の優先と保存の消去は、準備の順番で判定する。
-async function rememberLocalUser(
+async function storeSession(
   context: BrowserContext,
   appUrl: string,
-  userId: string,
+  prepared: { userId: string; session: string },
   clearStorage: boolean,
 ): Promise<void> {
   const order = ++preparationOrder;
   if (clearStorage) clearingOrders.set(context, order);
   await context.addInitScript(
-    ({ origin, userId, order, clearBefore }) => {
+    ({ origin, userId, session, sessionKey, order, clearBefore }) => {
       if (location.origin !== origin) return;
       const applied = Number(localStorage.getItem("aims:e2e-prepared") ?? 0);
       if (applied >= order) return;
       if (applied < clearBefore) localStorage.clear();
       localStorage.setItem("aims:e2e-prepared", String(order));
+      localStorage.setItem(sessionKey, session);
       localStorage.setItem("aims:local-user-id", userId);
     },
     {
       origin: new URL(appUrl).origin,
-      userId,
+      ...prepared,
+      sessionKey: AUTH_STORAGE_KEY,
       order,
       clearBefore: clearingOrders.get(context) ?? 0,
     },
@@ -178,21 +141,23 @@ export async function prepareConfirmedUserSession(
   options?: { clearStorage?: boolean },
 ): Promise<string> {
   await createConfirmedUser(input);
-  const { supabase, cookies } = cookieSessionClient(appUrl);
+  const { supabase, storedSession } = storedSessionClient();
   try {
     const { data, error } = await signInWithEmailOtp(supabase, input.email);
-    if (error || !data.user)
+    if (error || !data.user || !data.session)
       throw new Error(
         `OTP verification failed: ${error?.code ?? "missing user"}`,
       );
-    await context.addCookies([...cookies.values()]);
-    await rememberLocalUser(
+    testSessions().set(input.email, {
+      access_token: data.session.access_token,
+      refresh_token: data.session.refresh_token,
+    });
+    await storeSession(
       context,
       appUrl,
-      data.user.id,
+      { userId: data.user.id, session: storedSession() },
       options?.clearStorage ?? false,
     );
-    await rememberTestSession(context, input.email);
     return data.user.id;
   } finally {
     await supabase.auth.stopAutoRefresh();
@@ -208,16 +173,19 @@ export async function injectStoredSession(
 ): Promise<void> {
   const stored = testUserSession(email);
   if (!stored) throw new Error(`No stored session for ${email}.`);
-  const { supabase, cookies } = cookieSessionClient(appUrl);
+  const { supabase, storedSession } = storedSessionClient();
   try {
     const { data, error } = await supabase.auth.setSession(stored);
     if (error || !data.user)
       throw new Error(
         `Session injection failed: ${error?.code ?? "missing user"}`,
       );
-    await context.addCookies([...cookies.values()]);
-    await rememberLocalUser(context, appUrl, data.user.id, false);
-    await rememberTestSession(context, email);
+    await storeSession(
+      context,
+      appUrl,
+      { userId: data.user.id, session: storedSession() },
+      false,
+    );
   } finally {
     await supabase.auth.stopAutoRefresh();
   }
@@ -256,19 +224,15 @@ export async function createUserAndSignIn(
     page,
     page.getByRole("button", { name: authText("otpVerify"), exact: true }),
   );
-  await rememberTestSession(page.context(), input.email);
-}
-
-// 設定パネルは水和の後に開くため、表示された時点でハンドラが接続済みである。サインアウトのボタンを押して、確認のダイアログが開くまで待つ。
-async function openSignOutConfirm(page: Page): Promise<void> {
-  await page.getByRole("button", { name: authText("signOut") }).click();
-  await expect(
-    page.getByRole("button", { name: authText("signOutConfirmLabel") }),
-  ).toBeVisible();
+  const tokens = await readStoredTokens(page.context());
+  testSessions().set(input.email, {
+    access_token: tokens.accessToken,
+    refresh_token: tokens.refreshToken,
+  });
 }
 
 // 左パネルの設定の項目で設定パネルを開き、サインアウトを確認して、サインイン画面へ移ったことの確認で終わる。
-// 画面を読み込み直さず、項目を押して開く(端末内のデータを保った経路を保つため)。
+// 画面を読み込み直さず、項目を押して開く(端末内のデータを保った経路を保つため)。設定パネルは水和の後に開くため、表示された時点でハンドラが接続済みである。
 export async function signOutFromSettings(page: Page): Promise<void> {
   await page
     .getByRole("link", {
@@ -280,7 +244,7 @@ export async function signOutFromSettings(page: Page): Promise<void> {
     page.getByRole("dialog", { name: settingsText("title") }),
   ).toBeVisible();
   await expect(page).toHaveURL(/#settings\/account$/);
-  await openSignOutConfirm(page);
+  await page.getByRole("button", { name: authText("signOut") }).click();
   await page
     .getByRole("button", { name: authText("signOutConfirmLabel") })
     .click();
@@ -322,13 +286,6 @@ function testSessions() {
     sessionScope = current;
   }
   return sessions;
-}
-async function rememberTestSession(context: BrowserContext, email: string) {
-  const tokens = await readStoredTokens(context);
-  testSessions().set(email, {
-    access_token: tokens.accessToken,
-    refresh_token: tokens.refreshToken,
-  });
 }
 // 同じテスト内のデータ準備は、そのテストで実際に確認済みのOTPセッションを使う。
 export function testUserSession(email: string) {

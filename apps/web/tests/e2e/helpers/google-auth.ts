@@ -2,14 +2,14 @@ import type { Page } from "@playwright/test";
 
 // Googleでの認証のE2Eの補助。Googleの画面へは移らず、Googleのドメインへの要求を止め、取り消しの戻りを認証サービスの/callbackの直接の呼び出しで再現する。
 
-export type GoogleAuthorization = {
+type GoogleAuthorization = {
   // 認証サービスが付けた、この認証の識別の値。戻りに同じ値を付ける。
   state: string;
   // Googleから認証サービスへ戻る先(認証サービスの/callback)。
   callbackUrl: string;
 };
 
-export type GoogleBlock = {
+type GoogleBlock = {
   // Googleのドメインへ要求が起きたら、止めた要求のURLへの遷移の確定を待って、その要求の`state`と戻り先を返す。
   // 確定の前に次の遷移を始めると、後から確定した遷移が次の遷移を中断するためである。
   authorization: () => Promise<GoogleAuthorization>;

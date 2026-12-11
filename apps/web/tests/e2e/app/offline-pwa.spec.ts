@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { FRAME_PATHS, ROUNDS_PATH } from "@/routes";
+import { FRAME_PATHS, NEW_ROUND_PATH, ROUNDS_PATH } from "@/routes";
 import { expect, test } from "../fixtures";
 import { CASE_USER_STATE_PATH, createUserAndSignIn } from "../helpers/auth";
 import { collectHydrationErrors } from "../helpers/hydration";
@@ -99,7 +99,7 @@ test("未認証で紹介画面を開くと画面の枠が保存され、サイ�
     ).toBe(true);
   }
 
-  // 保存された枠の本文に、サインイン画面にだけある入力欄がないこと(/signinのHTMLが枠として保存されていないこと)。
+  // 保存されたホームの枠の本文。
   const frameBodies = await page.evaluate(async (frames) => {
     const name = (await caches.keys()).find((n) =>
       n.startsWith("serwist-precache"),
@@ -115,13 +115,6 @@ test("未認証で紹介画面を開くと画面の枠が保存され、サイ�
     }
     return bodies;
   }, FRAME_PATHS);
-  for (const frame of FRAME_PATHS) {
-    const body = frameBodies[frame];
-    expect(body, `${frame}の本文`).toBeTruthy();
-    expect(body, `${frame}にサインインのメール入力欄がないこと`).not.toContain(
-      `placeholder="${authText("emailPlaceholder")}"`,
-    );
-  }
   expect(frameBodies[ROUNDS_PATH], "ホームの枠の本文").toContain(
     roundsText("newRoundLabel"),
   );
@@ -156,8 +149,39 @@ test("未認証で紹介画面を開くと画面の枠が保存され、サイ�
   expect(errors, "ハイドレーションエラーがないこと").toEqual([]);
 });
 
+test("未認証で、オフラインでサインイン後の画面を開くと、端末に保存したサインイン画面へ、開いた画面を遷移元に付けて移る", async ({
+  page,
+  context,
+}) => {
+  await openWithServiceWorker(page);
+  await goOffline(context);
+
+  await page.goto("/rounds/new");
+
+  await expect(page).toHaveURL(/\/signin\?returnTo=%2Frounds%2Fnew$/);
+  await expect(
+    page.getByPlaceholder(authText("emailPlaceholder")),
+  ).toBeVisible();
+});
+
 test.describe("認証済みで開く", () => {
   test.use({ storageState: CASE_USER_STATE_PATH });
+
+  test("オフラインでサインイン画面を開くと、端末に保存したサインイン画面から遷移元の画面へ移る", async ({
+    page,
+    context,
+  }) => {
+    await openWithServiceWorker(page);
+    await goOffline(context);
+
+    const response = await page.goto(
+      `/signin?returnTo=${encodeURIComponent(NEW_ROUND_PATH)}`,
+    );
+
+    expect(response?.fromServiceWorker()).toBe(true);
+    await expect(page).toHaveURL(/\/rounds\/new$/);
+    await expect(page.getByTestId("round-start-button")).toBeVisible();
+  });
 
   test("プリセットを端末に保存していないとき、オフラインでラウンドの作成を開くと、枠と「ネットワークに接続されていません」が表示され、オンラインに戻るとプリセット一覧が表示される", async ({
     page,

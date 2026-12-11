@@ -1,6 +1,6 @@
 {
   "roots": ["routes.ts", "auth-routes.ts", "database-types.ts", "messages"],
-  "entries": ["app", "proxy.ts", "i18n"],
+  "entries": ["app", "i18n"],
   "units": {
     "signals": [],
     "storage": [],
@@ -48,11 +48,9 @@
     }
   },
   "externals": {
-    "@supabase/ssr": ["server"],
     "@supabase/supabase-js": ["server", "session"],
     "idb": ["rounds/ledger"],
     "serwist": ["app"],
-    "next/server": ["server", "proxy.ts"],
     "@base-ui/react": ["ui"],
     "class-variance-authority": ["ui"],
     "clsx": ["ui"],

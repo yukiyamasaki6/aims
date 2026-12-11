@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { generateGlobPatterns, serwist } from "@serwist/next/config";
 import { FRAME_PATHS, SW_PATH } from "./src/routes.ts";
 
-// 画面の枠(サインイン後の画面の静的なHTML)は、そのままのパスで、HTMLの内容ハッシュをリビジョンにして、資産と同じプリキャッシュに入れる。枠の一覧は経路表から導き、枠のHTMLはビルド成果物の`.next/server/app<枠の経路>.html`にある。HTMLが無ければreadFileSyncが失敗し、ビルドも失敗する。
+// 画面の枠(サインイン画面とサインイン後の画面の静的なHTML)は、そのままのパスで、HTMLの内容ハッシュをリビジョンにして、資産と同じプリキャッシュに入れる。枠の一覧は経路表から導き、枠のHTMLはビルド成果物の`.next/server/app<枠の経路>.html`にある。HTMLが無ければreadFileSyncが失敗し、ビルドも失敗する。
 const frameEntries = FRAME_PATHS.map((framePath) => ({
   url: framePath,
   revision: createHash("md5")

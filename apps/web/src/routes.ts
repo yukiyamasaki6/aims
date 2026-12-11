@@ -61,14 +61,15 @@ export const LINK_GOOGLE_VALUE = "1";
 // Service Workerのスクリプトの配信先。
 export const SW_PATH = "/sw.js";
 
-// 経路の表の1行。patternはURLの型(`:名前`は空でない1区切りに当たる)、frameはオフライン用に端末へ保存する枠の経路(枠を持たない画面はnull)。
+// 経路の表の1行。patternはURLの型(`:名前`は空でない1区切りに当たる)、frameは端末へ保存してService Workerが返す枠の経路(枠を持たない画面はnull)。
+// サインイン画面も枠を持つ。サインイン済みかは、画面が端末のセッションで確かめるため、オフラインでも開け、サインイン済みなら記録の画面へ進める。
 type ScreenRoute = { pattern: string; frame: string | null };
 
 // 経路の表。枠の判定は、上から順に当てる(静的な経路を、同じ深さの`:id`より先に置く)。
 // 行を足すときは、app/にページのファイルを置き、保護の範囲(auth-routes.ts)に入るか、公開の画面として照合のテストに名前を挙げる。
 export const SCREEN_ROUTES = [
   { pattern: HOME_PATH, frame: null },
-  { pattern: SIGN_IN_PATH, frame: null },
+  { pattern: SIGN_IN_PATH, frame: SIGN_IN_PATH },
   { pattern: ROUNDS_PATH, frame: ROUNDS_PATH },
   { pattern: ROUNDS_HISTORY_PATH, frame: ROUNDS_HISTORY_PATH },
   { pattern: NEW_ROUND_PATH, frame: NEW_ROUND_PATH },
@@ -78,7 +79,7 @@ export const SCREEN_ROUTES = [
   { pattern: `${TEAMS_PATH}/:id`, frame: TEAM_FRAME_PATH },
 ] as const satisfies readonly ScreenRoute[];
 
-// 枠の経路の型。サインイン後の画面の表(枠から画面の部品へ)の網羅に使う。
+// 枠の経路の型。
 export type FramePath = Exclude<(typeof SCREEN_ROUTES)[number]["frame"], null>;
 
 // 全ての画面の枠の経路(表の順)。
