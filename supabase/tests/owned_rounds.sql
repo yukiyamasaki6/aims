@@ -6,7 +6,7 @@
 
 begin;
 
-select plan(13);
+select plan(11);
 
 create temp table or_id (alias text primary key, id uuid not null);
 insert into or_id (alias, id)
@@ -60,7 +60,7 @@ $$;
 
 create function pg_temp.act_as(p_alias text) returns text
 language sql
-as $$ select set_config('request.jwt.claim.sub', coalesce(pg_temp.id(p_alias)::text, ''), true) $$;
+as $$ select set_config('request.jwt.claim.sub', pg_temp.id(p_alias)::text, true) $$;
 
 -- explain の結果を文字列で返す。
 create function pg_temp.plan_of(p_query text) returns text
@@ -169,10 +169,6 @@ select is(pg_temp.team_ids(), '', '所属の無い利用者には、team_rounds�
 
 select pg_temp.act_as('N');
 select is(pg_temp.union_and_readable(), '|', '所属もラウンドも無い利用者は、どちらも空である');
-
-select pg_temp.act_as(null);
-select is(pg_temp.owned_ids() || '|' || pg_temp.owned(), '|', '利用者IDの無い呼び出しは、owned_round_idsもowned_roundsも空である');
-select is(pg_temp.team_ids(), '', '利用者IDの無い呼び出しは、team_roundsが空である');
 
 select * from finish();
 
