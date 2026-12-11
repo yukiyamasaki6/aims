@@ -369,7 +369,7 @@ console.log(`Wrote ${icoPath} (${FAVICON_SIZES.join("x, ")}x px)`);
 
 // ==================== Manifest install icons: solid white background ====================
 // PWAインストールアイコンは、白の四角の地に黒の絵柄を描き込む。
-// any と maskable は同じ画像。絵柄全体をINSTALL_ART_SCALE倍に縮める。
+// any と maskable は同じ画像で、manifestの2つの項目が同じファイルを指す。絵柄全体をINSTALL_ART_SCALE倍に縮める。
 // 余白のない経路の丸では棒の先が欠ける(認める)。
 const MANIFEST_ICON_SIZES = [192, 512];
 
@@ -387,14 +387,11 @@ async function renderIcon(size, scale) {
 }
 
 for (const size of MANIFEST_ICON_SIZES) {
-  const icon = await renderIcon(size, INSTALL_ART_SCALE);
-  for (const name of [`icon-${size}`, `icon-${size}-maskable`]) {
-    const outputPath = fileURLToPath(
-      new URL(`../public/icons/${name}.png`, import.meta.url),
-    );
-    writeFileSync(outputPath, icon);
-    console.log(`Wrote ${outputPath}`);
-  }
+  const outputPath = fileURLToPath(
+    new URL(`../public/icons/icon-${size}.png`, import.meta.url),
+  );
+  writeFileSync(outputPath, await renderIcon(size, INSTALL_ART_SCALE));
+  console.log(`Wrote ${outputPath}`);
 }
 
 // ==================== iOSホーム画面用アイコン ====================
