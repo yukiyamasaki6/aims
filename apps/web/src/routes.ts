@@ -33,8 +33,8 @@ export function roundPath(roundId: string, from?: string): string {
 }
 
 // IDを含む画面は、全てのIDで同じ静的な枠(プレースホルダーのIDで描く)で配る。
-export const ROUND_FRAME_ID = "_";
-export const ROUND_FRAME_PATH = `${ROUNDS_PATH}/${ROUND_FRAME_ID}` as const;
+export const FRAME_ID = "_";
+export const ROUND_FRAME_PATH = `${ROUNDS_PATH}/${FRAME_ID}` as const;
 
 // チームの一覧、追加、チームの画面の経路。
 export const TEAMS_PATH = "/teams";
@@ -44,8 +44,7 @@ export function teamPath(teamId: string): string {
   return `${TEAMS_PATH}/${teamId}`;
 }
 
-export const TEAM_FRAME_ID = "_";
-export const TEAM_FRAME_PATH = `${TEAMS_PATH}/${TEAM_FRAME_ID}` as const;
+export const TEAM_FRAME_PATH = `${TEAMS_PATH}/${FRAME_ID}` as const;
 
 // 設定パネルの表示を表すURLのハッシュ。設定はパスを持たず、サインイン後の画面の上に重ねる。
 // SETTINGS_HASHは設定全体の接頭で、それ自体は分類「アカウント」として開く。
@@ -94,11 +93,6 @@ export const FRAME_REWRITES: { source: string; destination: string }[] =
       ? []
       : [{ source: route.pattern, destination: route.frame }],
   );
-
-// 枠の経路に対応する、ビルド成果物(.next/server/app配下)のHTMLの名前。
-export function frameHtmlOf(framePath: string): string {
-  return `${framePath.slice(1)}.html`;
-}
 
 function matches(pattern: string, pathname: string): boolean {
   const expected = pattern.split("/");
