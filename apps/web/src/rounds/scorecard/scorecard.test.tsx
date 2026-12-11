@@ -82,7 +82,7 @@ function pointed() {
     ?.getAttribute("data-testid");
 }
 
-describe("Y-21・Y-22・R-D2 点数の入力", () => {
+describe("点数の入力", () => {
   it("入力中のラウンドは最初の空のマスを指し、点数を書くと次のマスへ進み、合計・小計・エンドの小計がすぐ変わる", async () => {
     // Given
     const { user } = await openCreated();
@@ -199,7 +199,7 @@ describe("他の端末の変化と、指すマスへの追従", () => {
   });
 });
 
-describe("L-05 射手の選択欄", () => {
+describe("射手の選択欄", () => {
   it("選んだ射手で記録し、射手が2種類以上になると記録済みのマスに射手の番号を添える", async () => {
     // Given
     const { user } = await openCreated();
@@ -252,7 +252,7 @@ describe("L-05 射手の選択欄", () => {
   });
 });
 
-describe("L-02 距離の編集", () => {
+describe("距離の編集", () => {
   it("構成を変えて保存すると表示を変え、その距離の書き込みを戻す・進むの列から捨てる", async () => {
     // Given
     const { user } = await openCreated();
@@ -345,7 +345,7 @@ describe("L-02 距離の編集", () => {
   });
 });
 
-describe("R-A6 編集中に他の端末の変更が届く", () => {
+describe("編集中に他の端末の変更が届く", () => {
   it("編集中の内容と指すマスは変わらず、保存すると変えていない項目は他の端末の値を保つ", async () => {
     // Given: 距離の編集を開き、エンド数を変えている。
     const round = serverRound({ id: SERVER_ROUND_ID });
@@ -389,7 +389,7 @@ describe("R-A6 編集中に他の端末の変更が届く", () => {
   });
 });
 
-describe("Y-23 ラウンドの設定と名前", () => {
+describe("ラウンドの設定と名前", () => {
   it("距離の無い入力中のラウンドは設定の編集を最初から開き、保存すると要約を変える", async () => {
     // Given
     const { user } = await renderScorecard({

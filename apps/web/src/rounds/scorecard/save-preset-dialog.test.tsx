@@ -1,4 +1,4 @@
-// プリセットとして保存するパネル(L-06、R-D17)。保存の書き込みは偽物で、結果を届ける時点をテストが決める。
+// プリセットとして保存するパネル。保存の書き込みは偽物で、結果を届ける時点をテストが決める。
 import { act, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FetchResult } from "@/action";
@@ -53,7 +53,7 @@ async function openPanel(
   return view;
 }
 
-describe("L-06・R-D17 プリセットとして保存", () => {
+describe("プリセットとして保存", () => {
   it("開くとラウンド名を名前欄に入れ、保存すると表示中の構成で保存し、閉じる", async () => {
     // Given
     const { user, savePreset } = await openPanel((ledger) => {

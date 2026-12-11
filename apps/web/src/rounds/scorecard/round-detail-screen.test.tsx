@@ -52,7 +52,7 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-describe("Y-01・R-D4 端末に保持しているラウンド", () => {
+describe("端末に保持しているラウンド", () => {
   it("通信を待たずに表示し、表示したときだけ水和の目印を付ける", async () => {
     // Given / When
     const { container } = await renderScorecard({ prepare: createRound });
@@ -63,7 +63,7 @@ describe("Y-01・R-D4 端末に保持しているラウンド", () => {
   });
 });
 
-describe("R-D6 端末に無いラウンド", () => {
+describe("端末に無いラウンド", () => {
   it("取得まで読み込み中で水和の目印を付けず、取得すると表示する", async () => {
     // Given
     const { ledger, container } = await renderScorecard({
@@ -86,7 +86,7 @@ describe("R-D6 端末に無いラウンド", () => {
   });
 });
 
-describe("R-D7 見つからない・失敗", () => {
+describe("見つからない・失敗", () => {
   it("無いラウンドは見つからない表示にする", async () => {
     const { ledger } = await renderScorecard({
       path: roundPathOf(SERVER_ROUND_ID),
@@ -136,7 +136,7 @@ describe("R-D7 見つからない・失敗", () => {
   });
 });
 
-describe("R-D5 オフライン", () => {
+describe("オフライン", () => {
   it("端末に無いラウンドはオフラインの表示にし、通信の復帰で取り直して表示する", async () => {
     // Given
     const { ledger } = await renderScorecard({
@@ -197,7 +197,7 @@ describe("R-D5 オフライン", () => {
   });
 });
 
-describe("S-31 別のラウンドへ移り、離れた後に結果が届く", () => {
+describe("別のラウンドへ移り、離れた後に結果が届く", () => {
   it("移ると前の手順を捨て、前のラウンドの遅れた結果で表示を変えない", async () => {
     // Given
     const view = await renderScorecard({ path: roundPathOf(SERVER_ROUND_ID) });
@@ -222,7 +222,7 @@ describe("S-31 別のラウンドへ移り、離れた後に結果が届く", ()
   });
 });
 
-describe("R-B6 作成が拒否される", () => {
+describe("作成が拒否される", () => {
   it("作成が未確定の間は表示し、拒否されると見つからない表示にする", async () => {
     // Given
     const { ledger } = await renderScorecard({ prepare: createRound });

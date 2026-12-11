@@ -24,7 +24,7 @@ function subscribeNothing() {
 }
 
 // 開始の画面(/rounds/new)。プリセット(個人と公式)を選んで、または選ばずに、ラウンドを開始する。
-// 開始は、プリセットの一覧の取得も履歴の取得も待たない(R-A2)。取得が終わる前と、取得できないときは、端末の写しを出す。
+// 開始は、プリセットの一覧の取得も履歴の取得も待たない。取得が終わる前と、取得できないときは、端末の写しを出す。
 export function RoundStartScreen() {
   const t = useTranslations("rounds");
   const { presets, whenOnline } = useReference();

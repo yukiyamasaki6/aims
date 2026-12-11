@@ -50,7 +50,7 @@ describe("ringColorFor", () => {
 });
 
 // 平均は合計÷入力済みの本数で求まるため、入力も同じ割り算で作る。
-describe("L-03 formatAverage", () => {
+describe("formatAverage", () => {
   it("10未満の平均は、小数点以下2桁で示す(1未満と0を含む)", () => {
     expect([9 / 1, 28 / 3, 2 / 3, 0 / 3].map(formatAverage)).toEqual([
       "9.00",
