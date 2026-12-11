@@ -1,7 +1,7 @@
 // 写しの取得。1つのラウンドの取得と、端末の保持のための一括の取得を、通信が要る操作の手続き(オフラインでは送らない、サインインの確認、時間の上限)で行う。
 // 結果は、サーバーの行(`ServerRound`)と、取得に使ったセッションの利用者である。写しを作ること、受け入れるかの判断、保存は、記録の所有者と`core`が行う。
 // 的の一覧は`rounds/reference`が取得するので、ここでは取得しない。
-import type { ContentFetcher, FetchFailure } from "@/action";
+import type { ContentFetcher, ContentResult } from "@/action";
 import {
   type DatabaseGateway,
   type DbResponse,
@@ -17,17 +17,13 @@ export type RoundReadDatabase = Pick<
   "select" | "selectRpc"
 >;
 
-// 取得の結果。成功には、取得に使ったセッションの利用者を添える(受け入れるときに、取得を始めた利用者と照らす)。
-export type RoundFetchResult<T> =
-  | { status: "ok"; data: T; userId: string }
-  | FetchFailure;
-
+// 結果の成功には、取得に使ったセッションの利用者が添えてある(受け入れるときに、取得を始めた利用者と照らす)。
 export type RoundFetcher = {
   // 利用者が読めるラウンドを、全ての所有者とともに得る。存在しない・読めない・削除済みのラウンドは、区別せずnull。
-  round(roundId: string): Promise<RoundFetchResult<ServerRound | null>>;
+  round(roundId: string): Promise<ContentResult<ServerRound | null>>;
   // 利用者が所有者の入力中のラウンドと、`roundIds`のうち利用者が所有者のラウンドを、まとめて得る。返るのは、削除されていないラウンドだけである。
   // 1つの要求でも失敗したら、全体を失敗にする(一部だけを受け入れると、返らなかった対象が見つからないとして扱われるため)。
-  rounds(roundIds: readonly string[]): Promise<RoundFetchResult<ServerRound[]>>;
+  rounds(roundIds: readonly string[]): Promise<ContentResult<ServerRound[]>>;
 };
 
 // 取得する列。削除したラウンドと距離の行は取得しない(`LIVE_ROWS`)。取り消した矢は行が無い。
@@ -63,15 +59,6 @@ function chunksOf(ids: readonly string[]): string[][] {
   return chunks.length > 0 ? chunks : [[]];
 }
 
-// 応答の行の形は、取得する列(`ROUND_SELECT`)が決める。
-function toServerRound(data: unknown): ServerRound | null {
-  return data as ServerRound | null;
-}
-
-function toServerRounds(data: unknown): ServerRound[] {
-  return data as ServerRound[];
-}
-
 export function createRoundFetcher(deps: {
   content: ContentFetcher;
   database: RoundReadDatabase;
@@ -87,11 +74,11 @@ export function createRoundFetcher(deps: {
       filters: [{ op: "eq", column: "id", value: roundId }, ...LIVE_ROWS],
       orders: DISTANCE_ORDERS,
       single: "maybe",
-      retry: true,
     });
     const failure = failureOfResponses([response]);
     if (failure) return failure;
-    return { status: "ok", data: toServerRound(response.data) };
+    // 応答の行の形は、取得する列(`ROUND_SELECT`)が決める。
+    return { status: "ok", data: response.data as ServerRound | null };
   }
 
   // 初回の要求は、利用者が所有者の入力中のラウンドの全てと、最初の50件の対象を読む(`p_ids`で絞らない)。
@@ -111,7 +98,6 @@ export function createRoundFetcher(deps: {
             { op: "neq", column: "status", value: "in_progress" },
           ],
           orders: DISTANCE_ORDERS,
-          retry: true,
         },
       );
     }
@@ -124,7 +110,6 @@ export function createRoundFetcher(deps: {
         columns: ROUND_SELECT,
         filters: [...LIVE_ROWS, { op: "or", expression: conditions.join(",") }],
         orders: DISTANCE_ORDERS,
-        retry: true,
       },
     );
   }
@@ -137,7 +122,7 @@ export function createRoundFetcher(deps: {
     if (failure) return failure;
     return {
       status: "ok",
-      data: responses.flatMap((response) => toServerRounds(response.data)),
+      data: responses.flatMap((response) => response.data as ServerRound[]),
     };
   }
 

@@ -133,7 +133,7 @@ describe("createMemberQueries", () => {
     expect(outcome).toEqual({ status: "failed" });
   });
 
-  it("追加を取り消せる所有者の取得が通信できなければ、通信の失敗にする", async () => {
+  it("追加を取り消せる所有者の取得が通信できなければ、失敗にする", async () => {
     // Given
     const { gateway } = setup(errored(0));
 
@@ -141,7 +141,7 @@ describe("createMemberQueries", () => {
     const outcome = await cancellable(gateway);
 
     // Then
-    expect(outcome).toEqual({ status: "comm-failure" });
+    expect(outcome).toEqual({ status: "failed" });
   });
 
   it("追加を取り消せる所有者のIDの配列を返す", async () => {

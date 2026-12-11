@@ -18,17 +18,20 @@ describe("failureOfResponses", () => {
     "TypeError: Failed to fetch",
     "AbortError: signal is aborted without reason",
     "",
-  ])("status 0は、error.message(%j)によらず、comm-failureにする", (message) => {
-    // Given
+  ])(
+    "status 0(通信の失敗)は、error.message(%j)によらず、failedにする",
+    (message) => {
+      // Given
 
-    // When
-    const result = failureOfResponses([
-      { data: null, error: { message }, status: 0 },
-    ]);
+      // When
+      const result = failureOfResponses([
+        { data: null, error: { message }, status: 0 },
+      ]);
 
-    // Then
-    expect(result).toEqual({ status: "comm-failure" });
-  });
+      // Then
+      expect(result).toEqual({ status: "failed" });
+    },
+  );
 
   it.each([
     ["401", { code: undefined, message: "unauthorized" }, 401],
@@ -67,13 +70,13 @@ describe("failureOfResponses", () => {
     const responses: DbResponse[] = [
       ok,
       { data: null, error: { message: "" }, status: 0 },
-      { data: null, error: { code: "42501" }, status: 403 },
+      { data: null, error: { code: "PGRST301" }, status: 401 },
     ];
 
     // When
     const result = failureOfResponses(responses);
 
     // Then
-    expect(result).toEqual({ status: "comm-failure" });
+    expect(result).toEqual({ status: "failed" });
   });
 });

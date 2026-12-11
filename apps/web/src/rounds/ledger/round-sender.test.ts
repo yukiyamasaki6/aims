@@ -29,7 +29,7 @@ const outboxOf = (operations: readonly unknown[]): OutboxItem[] =>
 // 見本の変更の列から、送信の組の規則で、1回の要求のまとまりを作る。
 function batchOf(sample: Sample): readonly OutboxItem[] {
   const stream = { ...IDLE_STREAM, solo: new Set(sample.input.solo) };
-  return launchNext(stream, outboxOf(sample.input.outbox), 0)?.flight
+  return launchNext(stream, outboxOf(sample.input.outbox))?.flight
     .entries as readonly OutboxItem[];
 }
 

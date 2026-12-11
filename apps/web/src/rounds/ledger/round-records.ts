@@ -61,7 +61,7 @@ import {
   type RoundView,
   recordOfStored,
   refreshPlan,
-  resumeWaiting,
+  resendWaiting,
   retireItems,
   type SendStream,
   type SyncFailure,
@@ -326,13 +326,18 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
     flight: Flight,
     failure: SyncFailure,
   ) {
-    const settled = settleFailed(stream, flight, failure, clock.now());
+    const settled = settleFailed(stream, flight, failure);
     streams.set(roundId, settled.stream);
     const { next } = settled;
     switch (next.type) {
-      case "retry":
-        retryAfter(roundId, next.delayMs);
+      case "retry": {
+        // 待ち始めた要求が、待機の時間の後も待っているときだけ送り直す(通信の復帰で送り直した後の古い時計は何もしない)。
+        const waiting = settled.stream.flight;
+        clock.after(next.delayMs, () => {
+          if (streams.get(roundId)?.flight === waiting) resend(roundId);
+        });
         return;
+      }
       case "discard":
         records.set(roundId, retireItems(recordOf(roundId), next.eventIds));
         void inChain(roundId, () => storage.settle([], next.eventIds));
@@ -352,18 +357,13 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
     else failed(roundId, stream, flight, outcome.failure);
   }
 
-  // 待機の後に送り直す。タイマーと時刻(`now`)は別の時計なので、発火が待機の時刻に届かないことがある(早い発火、時刻の巻戻し)。
-  // そのときは、残りの時間(最初の待機時間を上限とする)でタイマーを置き直し、送信が次のきっかけまで止まらないようにする。
-  function retryAfter(roundId: string, delayMs: number) {
-    clock.after(delayMs, () => {
-      const notBefore = streams.get(roundId)?.flight?.notBefore ?? null;
-      const remaining = notBefore === null ? 0 : notBefore - clock.now();
-      if (remaining > 0) {
-        retryAfter(roundId, Math.min(remaining, delayMs));
-        return;
-      }
-      pump(roundId);
-    });
+  function launch(
+    roundId: string,
+    launched: { stream: SendStream; flight: Flight } | null,
+  ) {
+    if (!launched) return;
+    streams.set(roundId, launched.stream);
+    void attempt(roundId, launched.flight);
   }
 
   // ラウンドの次の要求を始める。要求は同時に1本までで、応答か待機が終わるまで後続を送らない。オフラインでは始めない。
@@ -371,14 +371,17 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
     if (connectivity.isOffline()) return;
     const record = records.get(roundId);
     if (!record) return;
-    const launched = launchNext(
-      streams.get(roundId) ?? IDLE_STREAM,
-      outboxOf(record),
-      clock.now(),
+    launch(
+      roundId,
+      launchNext(streams.get(roundId) ?? IDLE_STREAM, outboxOf(record)),
     );
-    if (!launched) return;
-    streams.set(roundId, launched.stream);
-    void attempt(roundId, launched.flight);
+  }
+
+  // 待機中の要求を送り直す。オフラインでは送らず、待機のままにする(通信の復帰で送り直す)。
+  function resend(roundId: string) {
+    if (connectivity.isOffline()) return;
+    const stream = streams.get(roundId);
+    if (stream) launch(roundId, resendWaiting(stream));
   }
 
   function pumpAll() {
@@ -430,10 +433,9 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
     await ready;
     const stored = await storage.load(user);
     const ticket = issueBulkTicket(user, stored, records);
-    // 的の取得が拒否(写しの書込みが投げた)しても、ラウンドの結果は受け入れる。
     const [result] = await Promise.all([
       fetcher.rounds(ticket.targets),
-      targetFaces.fetch().catch(() => undefined),
+      targetFaces.fetch(),
     ]);
     if (result.status !== "ok") return;
     const accepted = acceptBulk(ticket, {
@@ -469,10 +471,7 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
 
   // 通信の復帰。送り直しの待機を待たずに送り、一括の取得を行う。
   function resume() {
-    const now = clock.now();
-    for (const [roundId, stream] of [...streams]) {
-      streams.set(roundId, resumeWaiting(stream, now));
-    }
+    for (const roundId of [...streams.keys()]) resend(roundId);
     pumpAll();
     requestBulk();
   }
@@ -489,15 +488,6 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
     pumpAll();
   }
 
-  // 端末の的の写し。写しが壊れていて読取りが投げたときは、写しが無いとして扱う(詳細の画面が的を取得し、写しが書き直される)。
-  function savedFaces(): TargetFaceOption[] | null {
-    try {
-      return targetFaces.saved();
-    } catch {
-      return null;
-    }
-  }
-
   return {
     start(userId) {
       if (started) throw new Error("記録の所有者は、1度だけ始めます。");
@@ -509,10 +499,10 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
       visibility.onVisible(requestBulk);
       // 的の写しが書かれたら、表示の値を評価し直す(的が無い表示が、的のある表示に替わる)。
       targetFaces.watch(() => {
-        faces = savedFaces();
+        faces = targetFaces.saved();
         notifyAll();
       });
-      faces = savedFaces();
+      faces = targetFaces.saved();
     },
     user: () => user,
     async eraseUser(userId) {

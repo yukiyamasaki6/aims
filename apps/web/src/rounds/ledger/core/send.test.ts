@@ -13,13 +13,11 @@ import {
   isShotOperation,
   launchNext,
   type OutboxItem,
-  resumeWaiting,
+  resendWaiting,
   type SendStream,
   settleFailed,
   settleSucceeded,
 } from ".";
-
-const NOW = 1_000_000;
 
 const item = (operation: SyncOperation): OutboxItem => ({
   eventId: operation.eventId,
@@ -38,7 +36,7 @@ const ids = (entries: readonly OutboxItem[]) =>
 
 // 列から最初の要求を始めた状態。
 function launched(outbox: OutboxItem[], stream: SendStream = IDLE_STREAM) {
-  const started = launchNext(stream, outbox, NOW);
+  const started = launchNext(stream, outbox);
   if (!started) throw new Error("始まる要求がある列で呼ぶ");
   return started;
 }
@@ -69,7 +67,7 @@ describe("送信の組(launchNext)", () => {
     const outbox: OutboxItem[] = [];
 
     // When
-    const started = launchNext(IDLE_STREAM, outbox, NOW);
+    const started = launchNext(IDLE_STREAM, outbox);
 
     // Then
     expect(started).toBeNull();
@@ -110,7 +108,7 @@ describe("送信の組(launchNext)", () => {
 
     // Then
     expect(ids(flight.entries)).toEqual(["a"]);
-    expect(flight).toMatchObject({ attempt: 0, notBefore: null });
+    expect(flight).toMatchObject({ attempt: 0, waiting: false });
   });
 
   it("矢は1つの要求に100件までまとめる", () => {
@@ -129,7 +127,7 @@ describe("送信の組(launchNext)", () => {
     const { stream } = launched([other("a"), other("b")]);
 
     // When
-    const next = launchNext(stream, [other("a"), other("b")], NOW);
+    const next = launchNext(stream, [other("a"), other("b")]);
 
     // Then
     expect(next).toBeNull();
@@ -141,7 +139,7 @@ describe("送信の組(launchNext)", () => {
 
     // When
     const settled = settleSucceeded(stream, flight);
-    const next = launchNext(settled, [other("b")], NOW);
+    const next = launchNext(settled, [other("b")]);
 
     // Then
     expect(settled.flight).toBeNull();
@@ -162,7 +160,7 @@ describe("失敗の分類と送り直し(settleFailed)", () => {
 
     // When
     const results = failures.map((failure) =>
-      settleFailed(stream, flight, failure, NOW),
+      settleFailed(stream, flight, failure),
     );
 
     // Then
@@ -172,7 +170,7 @@ describe("失敗の分類と送り直し(settleFailed)", () => {
     expect(results[0].stream.flight).toEqual({
       entries: flight.entries,
       attempt: 1,
-      notBefore: NOW + 3000,
+      waiting: true,
     });
   });
 
@@ -183,9 +181,9 @@ describe("失敗の分類と送り直し(settleFailed)", () => {
 
     // When
     for (let i = 0; i < 7; i++) {
-      const failed = settleFailed(stream, flight, {}, NOW);
+      const failed = settleFailed(stream, flight, {});
       if (failed.next.type === "retry") delays.push(failed.next.delayMs);
-      const relaunched = launchNext(failed.stream, [], NOW + 60_000);
+      const relaunched = resendWaiting(failed.stream);
       if (!relaunched) throw new Error("待機の後は送り直す");
       ({ stream, flight } = relaunched);
     }
@@ -194,22 +192,16 @@ describe("失敗の分類と送り直し(settleFailed)", () => {
     expect(delays).toEqual([3000, 6000, 12000, 24000, 48000, 60000, 60000]);
   });
 
-  it("待機の間は後続を送らず、待機時刻が来ると同じ要求を送り直す", () => {
+  it("待機の間は後続を送らない", () => {
     // Given
     const { stream, flight } = launched([other("a"), other("b")]);
-    const waiting = settleFailed(stream, flight, {}, NOW).stream;
+    const waiting = settleFailed(stream, flight, {}).stream;
 
     // When
-    const early = launchNext(waiting, [other("a"), other("b")], NOW + 2999);
-    const due = launchNext(waiting, [other("a"), other("b")], NOW + 3000);
+    const next = launchNext(waiting, [other("a"), other("b")]);
 
     // Then
-    expect(early).toBeNull();
-    expect(due?.flight).toEqual({
-      entries: flight.entries,
-      attempt: 1,
-      notBefore: null,
-    });
+    expect(next).toBeNull();
   });
 
   it("認可の拒否(PT403)、今の状態では行えない拒否(PT409)、契約の不一致(PT422)の1件の要求は、その変更を捨て、後続を止めない", () => {
@@ -218,9 +210,9 @@ describe("失敗の分類と送り直し(settleFailed)", () => {
 
     // When
     const results = ["PT403", "PT409", "PT422"].map((code) =>
-      settleFailed(stream, flight, { code }, NOW),
+      settleFailed(stream, flight, { code }),
     );
-    const next = launchNext(results[0].stream, [other("b")], NOW);
+    const next = launchNext(results[0].stream, [other("b")]);
 
     // Then
     expect(results.map((result) => result.next)).toEqual(
@@ -229,38 +221,21 @@ describe("失敗の分類と送り直し(settleFailed)", () => {
     expect(next && ids(next.flight.entries)).toEqual(["b"]);
   });
 
-  it("古い版の変更が、形を変えた後のサーバーに契約の不一致で拒否されると、捨てる", () => {
-    // Given
-    const { stream, flight } = launched([recorded("old-shape")]);
-
-    // When
-    const result = settleFailed(stream, flight, { code: "PT422" }, NOW);
-
-    // Then
-    expect(result.next).toEqual({ type: "discard", eventIds: ["old-shape"] });
-  });
-
   it("複数件の要求が拒否されると単独に切り分けて1件ずつ送り、拒否された1件だけを捨て、成功すると切り分けの印を外す", () => {
     // Given
     const outbox = [recorded("a"), recorded("b"), recorded("c")];
     const first = launched(outbox);
 
     // When
-    const isolated = settleFailed(
-      first.stream,
-      first.flight,
-      { code: "PT422" },
-      NOW,
-    );
+    const isolated = settleFailed(first.stream, first.flight, {
+      code: "PT422",
+    });
     const soloA = launched(outbox, isolated.stream);
     const afterA = settleSucceeded(soloA.stream, soloA.flight);
     const soloB = launched(outbox.slice(1), afterA);
-    const discarded = settleFailed(
-      soloB.stream,
-      soloB.flight,
-      { code: "PT422" },
-      NOW,
-    );
+    const discarded = settleFailed(soloB.stream, soloB.flight, {
+      code: "PT422",
+    });
 
     // Then
     expect(isolated.next).toEqual({ type: "isolate" });
@@ -283,36 +258,32 @@ describe("失敗の分類と送り直し(settleFailed)", () => {
   });
 });
 
-describe("通信の復帰(resumeWaiting)", () => {
-  it("送り直しの待機中の要求を、試行の番号を進めずに、すぐ送れるようにする", () => {
+describe("送り直し(resendWaiting)", () => {
+  it("待機中の要求を、試行の番号を進めずに、同じ要求として送り直す", () => {
     // Given
     const { stream, flight } = launched([other("a")]);
-    const waiting = settleFailed(stream, flight, {}, NOW).stream;
+    const waiting = settleFailed(stream, flight, {}).stream;
 
     // When
-    const resumed = resumeWaiting(waiting, NOW + 10);
-    const relaunched = launchNext(resumed, [], NOW + 10);
+    const resent = resendWaiting(waiting);
 
     // Then
-    expect(relaunched?.flight).toEqual({
+    expect(resent?.flight).toEqual({
       entries: flight.entries,
       attempt: 1,
-      notBefore: null,
+      waiting: false,
     });
+    expect(resent?.stream.flight).toBe(resent?.flight);
   });
 
-  it("待機中の要求が無ければ(何も無い、応答待ち)、状態を変えない", () => {
+  it("待機中の要求が無ければ(何も無い、応答待ち)、送り直さない", () => {
     // Given
     const { stream } = launched([other("a")]);
 
     // When
-    const results = [
-      resumeWaiting(IDLE_STREAM, NOW),
-      resumeWaiting(stream, NOW),
-    ];
+    const results = [resendWaiting(IDLE_STREAM), resendWaiting(stream)];
 
     // Then
-    expect(results[0]).toBe(IDLE_STREAM);
-    expect(results[1]).toBe(stream);
+    expect(results).toEqual([null, null]);
   });
 });

@@ -149,7 +149,6 @@ export function createReference(deps: {
     const faces = await database.select({
       table: "target_faces",
       columns: TARGET_FACE_SELECT,
-      retry: true,
     });
     const failure = failureOfResponses([faces]);
     if (failure) return failure;

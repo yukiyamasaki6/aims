@@ -179,7 +179,6 @@ describe("S-1 点数を1本記録する(オンライン)", () => {
     );
 
     // Then: 待たずに反映され、1回知らせる
-    expect(result.effective).toBe(true);
     expect(result.before).toBeNull();
     expect(result.state.shots).toHaveLength(1);
     expect(listener).toHaveBeenCalledTimes(1);
@@ -210,14 +209,13 @@ describe("意図", () => {
     expect(call).toThrow("表示できないラウンドへは、意図を渡せません。");
   });
 
-  it("各意図は、変更を作ってメモリへ足し、適用後の状態と状態が変わったかを返す", async () => {
+  it("各意図は、変更を作ってメモリへ足し、適用後の状態を返す", async () => {
     // Given
     const harness = await started({ offline: true });
     const { roundId, distanceId } = createRound(harness);
     harness.records.setShot(roundId, cell(distanceId), score("9"));
 
     // When
-    const same = harness.records.setShot(roundId, cell(distanceId), score("9"));
     const fixed = harness.records.setShot(
       roundId,
       cell(distanceId),
@@ -232,7 +230,6 @@ describe("意図", () => {
     const completed = harness.records.complete(roundId);
 
     // Then
-    expect(same.effective).toBe(false);
     expect(fixed.before).toEqual(score("9"));
     expect(fixed.state.shots[0].score_str).toBe("X");
     expect(config.state.roundConfig.name).toBe("朝練");
@@ -285,30 +282,6 @@ describe("的の写し", () => {
     expect(harness.records.round(roundId)).toMatchObject({
       kind: "shown",
       targetFaces: [seedTargetFace("A1")],
-    });
-  });
-
-  it("的の写しの読取りが投げても、投げずに始め、記録の読み込みと一括の取得は始まり、的は無いとして扱う", async () => {
-    // Given
-    const harness = createRecordsHarness();
-    harness.faces.source.saved = () => {
-      throw new SyntaxError("壊れた写し");
-    };
-
-    // When
-    harness.records.start(USER);
-    await flush();
-
-    // Then
-    expect(harness.records.list()).not.toBeNull();
-    expect(harness.fetch.bulk.log).toHaveLength(1);
-    const { roundId } = harness.records.create({
-      preset: null,
-      roundDate: "2026-12-10",
-    });
-    expect(harness.records.round(roundId)).toEqual({
-      kind: "unready",
-      missing: "targetFaces",
     });
   });
 });
@@ -589,24 +562,41 @@ describe("S-7 サインインが切れている間に入力し、サインイン
 });
 
 describe("R-B4 送信の失敗は自動で送り直す", () => {
-  it("待機のタイマーが待機の時刻より前に発火しても、残りの時間の後に送り直す", async () => {
+  it("通信が戻って送り直した後に、前の待機の時間が過ぎても、同じ要求を重ねて送らない", async () => {
     // Given
     const harness = await started();
     harness.records.create({ preset: null, roundDate: "2026-12-10" });
     await flush();
     harness.send.respond(failureOf());
     await flush();
-    const now = harness.clock.now;
-    harness.clock.now = () => now() - 1;
+    harness.connectivity.goOffline();
+    harness.connectivity.goOnline();
+    await flush();
 
     // When
     await harness.clock.advanceAsync(3000);
-    const early = harness.send.sent().length;
-    harness.clock.now = now;
-    await harness.clock.advanceAsync(1);
 
     // Then
-    expect(early).toBe(1);
+    expect(harness.send.sent()).toEqual([["id-1"], ["id-1"]]);
+  });
+
+  it("待機の時間がオフラインで過ぎると送らず、通信が戻ると送り直す", async () => {
+    // Given
+    const harness = await started();
+    harness.records.create({ preset: null, roundDate: "2026-12-10" });
+    await flush();
+    harness.send.respond(failureOf());
+    await flush();
+    harness.connectivity.goOffline();
+
+    // When
+    await harness.clock.advanceAsync(3000);
+    const offline = harness.send.sent().length;
+    harness.connectivity.goOnline();
+    await flush();
+
+    // Then
+    expect(offline).toBe(1);
     expect(harness.send.sent()).toEqual([["id-1"], ["id-1"]]);
   });
 
@@ -1342,28 +1332,6 @@ describe("R-B3・R-C9 一括の取得のきっかけ", () => {
     expect(whileRunning).toBe(1);
     expect(afterFirst).toBe(2);
     expect(harness.fetch.bulk.log.length).toBe(3);
-  });
-
-  it("的の取得が拒否しても、一括の取得のラウンドの結果は受け入れる", async () => {
-    // Given
-    const harness = await started();
-    const round = serverRound({ name: "前の名前" });
-    harness.fetch.bulk.respond(fetched([]));
-    await openServerRound(harness, round);
-    await flush();
-    harness.faces.fetch.mockRejectedValue(new Error("写しを書けない"));
-    harness.fetch.bulk.setAuto(() =>
-      fetched([serverRound({ id: round.id, name: "新しい名前" })]),
-    );
-
-    // When
-    harness.visibility.becomeVisible();
-    await flush();
-    await harness.records.settled();
-
-    // Then
-    expect(harness.faces.fetch).toHaveBeenCalled();
-    expect(nameOf(harness, round.id)).toBe("新しい名前");
   });
 
   it("一括の取得が失敗して投げても、次のきっかけで一括の取得を行う", async () => {

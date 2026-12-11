@@ -13,7 +13,6 @@ type Gated<R> =
 export type OperationGate = {
   // 実行中でなく、離れていなければ、sendを始めて結果を返す。sendが拒否すれば、実行中を解いて拒否を伝える。
   run<R>(send: () => Promise<R>): Promise<Gated<R>>;
-  busy(): boolean;
   leave(): void;
 };
 
@@ -32,7 +31,6 @@ export function createOperationGate(): OperationGate {
         running = false;
       }
     },
-    busy: () => running,
     leave() {
       left = true;
     },

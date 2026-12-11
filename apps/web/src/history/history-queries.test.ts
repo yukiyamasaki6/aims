@@ -254,6 +254,6 @@ describe("exportPage", () => {
     });
 
     // Then
-    expect(result).toEqual({ status: "comm-failure" });
+    expect(result).toEqual({ status: "failed" });
   });
 });

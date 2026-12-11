@@ -18,7 +18,6 @@ import {
   localListOf,
   type RoundRecord,
 } from ".";
-import { hasAllTargetFaces } from "./view";
 
 const FACE = seedTargetFace("A1");
 
@@ -152,26 +151,6 @@ describe("deriveRound", () => {
     expect(deriveRound(undefined, null).view).toBe(
       deriveRound(undefined, null).view,
     );
-  });
-});
-
-describe("hasAllTargetFaces", () => {
-  it("距離の参照する的が全て一覧にあれば真で、1つでも無ければ偽にする。距離が無ければ空の一覧でも真にする", () => {
-    // Given
-    const distances = [
-      distance("d-1", "a"),
-      { ...distance("d-2", "b"), target_face_id: "other" },
-    ];
-
-    // When
-    const results = [
-      hasAllTargetFaces([FACE], distances.slice(0, 1)),
-      hasAllTargetFaces([FACE], distances),
-      hasAllTargetFaces([], []),
-    ];
-
-    // Then
-    expect(results).toEqual([true, false, true]);
   });
 });
 

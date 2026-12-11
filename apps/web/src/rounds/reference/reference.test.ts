@@ -208,7 +208,6 @@ describe("的の写し(targetFaces)", () => {
     expect(select).toHaveBeenCalledExactlyOnceWith({
       table: "target_faces",
       columns: TARGET_FACE_SELECT,
-      retry: true,
     });
   });
 

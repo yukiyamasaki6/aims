@@ -12,7 +12,7 @@ const okResponse: QueryOutcome<{ id: string }> = {
   data: { id: "a" },
 };
 const authRejected: QueryOutcome<{ id: string }> = { status: "auth-rejected" };
-const commFailure: QueryOutcome<{ id: string }> = { status: "comm-failure" };
+const failed: QueryOutcome<{ id: string }> = { status: "failed" };
 const unknown = { status: "unknown" } as const;
 const authenticated = { status: "authenticated", userId: "u1" } as const;
 const unauthenticated = { status: "unauthenticated" } as const;
@@ -40,7 +40,7 @@ function setup(
 
 describe("fetchContent", () => {
   describe("正常系", () => {
-    it("認証済みのとき、確かめたセッションでクエリし、結果を判定してその利用者を添えて返す", async () => {
+    it("認証済みのとき、確かめたセッションでクエリし、結果を判定してその利用者を添えて返し", async () => {
       // Given
       const { fetcher } = setup();
       const run = vi.fn(async () => okResponse);
@@ -79,10 +79,10 @@ describe("fetchContent", () => {
       expect(run).toHaveBeenLastCalledWith({ userId: "u1-refreshed" });
     });
 
-    it("クエリがcomm-failureを返すと、オンラインなら原因を断定せずerrorにする", async () => {
+    it("クエリが失敗を返すと、オンラインなら原因を断定せずerrorにする", async () => {
       // Given
       const { fetcher } = setup();
-      const run = async () => commFailure;
+      const run = async () => failed;
 
       // When
       const result = await fetcher.fetchContent(run);
@@ -169,21 +169,6 @@ describe("fetchContent", () => {
       expect(run).toHaveBeenCalledTimes(1);
     });
 
-    it("クエリがauth-rejectedで返り、更新で確かめられないと、errorにする", async () => {
-      // Given
-      const { fetcher } = setup({
-        readings: [authenticated, unknown],
-      });
-      const run = vi.fn(async () => authRejected);
-
-      // When
-      const result = await fetcher.fetchContent(run);
-
-      // Then
-      expect(result).toEqual({ status: "error" });
-      expect(run).toHaveBeenCalledTimes(1);
-    });
-
     it("更新で確かめた後の取り直しも認証の拒否で返ると、サインインを求めずerrorにし、3回目は取り直さない", async () => {
       // Given
       const { fetcher, read } = setup();
@@ -196,21 +181,6 @@ describe("fetchContent", () => {
       expect(result).toEqual({ status: "error" });
       expect(run).toHaveBeenCalledTimes(2);
       expect(read).toHaveBeenCalledTimes(2);
-    });
-
-    it("更新後の取り直しがcomm-failureのとき、errorにする", async () => {
-      // Given
-      const { fetcher } = setup();
-      const run = vi
-        .fn()
-        .mockResolvedValueOnce(authRejected)
-        .mockResolvedValueOnce(commFailure);
-
-      // When
-      const result = await fetcher.fetchContent(run);
-
-      // Then
-      expect(result).toEqual({ status: "error" });
     });
 
     it("クエリが時間内に終わらないときも、errorにする", async () => {
@@ -247,7 +217,7 @@ describe("fetchContent", () => {
     });
 
     it.each([
-      ["クエリがcomm-failureを返す", async () => commFailure],
+      ["クエリが失敗を返す", async () => failed],
       [
         "クエリが例外を投げる",
         async () => {
@@ -306,21 +276,6 @@ describe("fetchContent", () => {
 
       // Then
       expect(result).toEqual({ status: "offline" });
-    });
-
-    it("切断でも、HTTP応答のあるエラー(failed)はerrorのままにする", async () => {
-      // Given
-      const { fetcher, connectivity } = setup();
-      const run = async (): Promise<QueryOutcome<{ id: string }>> => {
-        connectivity.goOffline();
-        return { status: "failed" } as const;
-      };
-
-      // When
-      const result = await fetcher.fetchContent(run);
-
-      // Then
-      expect(result).toEqual({ status: "error" });
     });
 
     it("クエリが例外を投げると、固定文のerrorにする", async () => {

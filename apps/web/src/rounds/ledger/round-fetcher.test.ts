@@ -122,7 +122,6 @@ describe("写しの取得", () => {
           filters: [{ op: "eq", column: "id", value: "round-1" }, ...LIVE_ROWS],
           orders: DISTANCE_ORDERS,
           single: "maybe",
-          retry: true,
         },
       ]);
       expect(result).toEqual({ status: "ok", data: row, userId: "user-1" });
@@ -194,7 +193,6 @@ describe("写しの取得", () => {
               },
             ],
             orders: DISTANCE_ORDERS,
-            retry: true,
           },
         },
       ]);
@@ -263,7 +261,6 @@ describe("写しの取得", () => {
             { op: "neq", column: "status", value: "in_progress" },
           ],
           orders: DISTANCE_ORDERS,
-          retry: true,
         },
       });
       expect(result.status === "ok" && result.data.map(({ id }) => id)).toEqual(

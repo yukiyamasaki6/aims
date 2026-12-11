@@ -90,7 +90,7 @@ describe("X-1・R-K5 保存の見本(版10)", () => {
     await flush();
 
     // When
-    const result = harness.records.setShot(
+    harness.records.setShot(
       round(1),
       {
         distanceId: "20000000-0000-4000-8000-000000000012",
@@ -104,7 +104,6 @@ describe("X-1・R-K5 保存の見本(版10)", () => {
     await flush();
 
     // Then
-    expect(result.effective).toBe(true);
     const added = (await readRawStorage()).ops.filter(
       ({ key }) => !sampleKeys.includes(key as number),
     );
