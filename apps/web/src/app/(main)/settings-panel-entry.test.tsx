@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { act, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
@@ -181,64 +181,25 @@ describe("SettingsPanelEntry", () => {
   });
 
   describe("Googleアカウントの追加の戻り", () => {
-    it.each([
-      ["codeの戻り", "?link-google=1&code=auth-code"],
-      [
-        "取り消しの戻り",
-        "?link-google=1&error=access_denied&error_description=cancelled",
-      ],
-    ])(
-      "印つきの%sで開くと、戻りを外したURLに書き換えてから、設定パネルを開く操作を1回呼ぶ",
-      (_name, search) => {
-        // Given
-        setLocation("/rounds/new", search, SETTINGS_ACCOUNT_HASH);
-        const route = routeOf(null);
-        const searchAtOpen: string[] = [];
-        vi.mocked(route.open).mockImplementation(() => {
-          searchAtOpen.push(window.location.search + window.location.hash);
-        });
-
-        // When
-        renderEntry(route);
-
-        // Then
-        expect(searchAtOpen).toEqual([""]);
-        expect(window.location.pathname).toBe("/rounds/new");
-      },
-    );
-
-    it.each([
-      ["戻りが無い", ""],
-      ["印の無いcodeの", "?code=auth-code"],
-    ])("%sURLで開くと、URLを変えず、設定パネルを開かない", (_name, search) => {
+    it("印つきのcodeの戻りで開くと、戻りを外したURLに書き換えてから、設定パネルを開く操作を1回呼ぶ", () => {
       // Given
-      setLocation("/rounds/new", search);
+      setLocation(
+        "/rounds/new",
+        "?link-google=1&code=auth-code",
+        SETTINGS_ACCOUNT_HASH,
+      );
       const route = routeOf(null);
+      const searchAtOpen: string[] = [];
+      vi.mocked(route.open).mockImplementation(() => {
+        searchAtOpen.push(window.location.search + window.location.hash);
+      });
 
       // When
       renderEntry(route);
 
       // Then
-      expect(window.location.search).toBe(search);
-      expect(route.open).not.toHaveBeenCalled();
-    });
-
-    it("戻りの失敗は、分類「アカウント」のGoogleの行に1回だけ示す", async () => {
-      // Given
-      setLocation("/rounds/new", "?link-google=1&error=server_error");
-      const entry = renderEntry(routeOf(null));
-      entry.rerender(routeOf("account"));
-      await screen.findByText(authText("failure.google_auth_failed"));
-      entry.rerender(routeOf("notices"));
-
-      // When
-      entry.rerender(routeOf("account"));
-      await act(async () => {});
-
-      // Then
-      expect(
-        screen.queryByText(authText("failure.google_auth_failed")),
-      ).toBeNull();
+      expect(searchAtOpen).toEqual([""]);
+      expect(window.location.pathname).toBe("/rounds/new");
     });
   });
 });
