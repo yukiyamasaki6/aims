@@ -23,7 +23,7 @@
 本番のプロジェクトのIDは、`supabase/config.toml`の`[remotes.production]`の`project_id`の1か所だけに置く。
 
 - `recovery/scripts/project-ref.py`がこの値を読む。20文字の英小文字でない場合と、`[remotes.preview]`と同じIDの場合は失敗する(本番の設定をプレビューへ当てる誤りを、接続の前に止める)。
-- CD(`cd.yml`)と毎日のバックアップ(`backup.yml`)は、この値で`supabase link`し、その前に`本番のプロジェクト: <ID>`を記録に出す。読み出しに失敗すれば、接続の前に止まる。接続先とSupabase CLIの本番の設定の上書き(`[remotes.production]`)は同じ値から決まるため、常に一致する(一致した実行の記録には`Loading config override: [remotes.production]`が出る)。
+- CD(`cd.yml`)と毎日のバックアップ(`backup.yml`)は、この値で`supabase link`する。読み出しに失敗すれば、接続の前に止まる。接続先とSupabase CLIの本番の設定の上書き(`[remotes.production]`)は同じ値から決まるため、常に一致する。
 - 本番を新しいプロジェクトへ切り替えることと旧本番へ戻すことは、この1行を変えるPRを運営者がGitHubの画面で作り、必須のチェックの後にマージするだけで行う。マージで動くCDは、mainの先頭の値の先へ当たる。PRの差分が1行であることは運営者が目で確かめ、誤ったIDは`recovery cd running`と`recovery cd stopped`が見つける(下の「保全とCDの判定」)。
 - プレビューのプロジェクトのIDも同様に、`[remotes.preview]`の`project_id`の1か所に置く。プレビューDBの同期(`sync-preview-db.yml`)が`recovery/scripts/project-ref.py preview`で読み、`プレビューのプロジェクト: <ID>`を記録に出して`supabase link`する。
 - このほかに本番のIDを持つのは、Vercelの本番の環境変数`NEXT_PUBLIC_SUPABASE_URL`(と、プロジェクトに属する`NEXT_PUBLIC_SUPABASE_ANON_KEY`)と、Googleの本番のクライアントの戻り先である。Vercelの変数を保存する時点を公開の境目にしているため、`config.toml`から自動では決めない。切り替えの間、Googleの戻り先には旧と新の2件が並び、旧本番の後始末で旧を除く。
@@ -220,7 +220,7 @@ CIで作れないもの(本番のData APIと認証の入口の応答、本番の
 | 本番で、メールとGoogleのサインインが通る | 普段の利用のたび |
 | 復旧に使う端末で、`recovery start`の道具の確認が合格する | 復旧訓練の時と、端末のOSか道具を更新した時 |
 
-復元処理、バックアップの形式、認証設定、手順書、確認のスクリプト、復旧用のシェル、本番での接続の仕方、または`recovery/`の外に置く仕組み(取得と反映のワークフロー、取得のアクション、アカウント削除ログのWorker、`supabase/`。[README.md](README.md)の関連ファイルの表)を変更したときは、CI(`recovery/tests/`)で部品と手順書の一致を確かめ、変えた段階を次の復旧訓練で通す。
+復元処理、バックアップの形式、認証設定、手順書、確認のスクリプト、復旧用のシェル、本番での接続の仕方、または`recovery/`の外に置く仕組み(取得と反映のワークフロー、取得のアクション、アカウント削除ログのWorker、`supabase/`。[README.md](README.md)の関連ファイルの表)を変更したときは、CI(`recovery/tests/`)で部品を確かめ、手順書との食い違いを[変更するときの見直し](#変更するときの見直し)で見て、変えた段階を次の復旧訓練で通す。
 復旧訓練では、手順書の各経路(中止と、公開の後に合格しない時を含む)を、いずれかの訓練で通す。
 実際の本番データを使う訓練では、利用者に影響する操作と検証環境の区別を明確にし、安全な復元先を使用する。
 
