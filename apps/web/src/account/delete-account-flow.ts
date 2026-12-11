@@ -17,10 +17,10 @@ export const initialDeleteAccountFlow: DeleteAccountFlow = {
   userId: null,
   email: "",
 };
-// codeSent: 送付先の利用者を伴う`codeSentTo`で置き換える。
+// codeSent: 送付先の利用者を伴う`codeSentTo`で置き換える。emailStepReturned: コード入力から意思確認へ戻る操作は無い(戻るのは`returnedWithFailure`だけ)。
 // returnedWithFailure: コード確認に成功した後の失敗で、意思確認へ戻る。`failure`は、管理者が自分1人のチームによる拒否か、それ以外。
 export type DeleteAccountEvent =
-  | Exclude<EmailOtpEvent, { type: "codeSent" }>
+  | Exclude<EmailOtpEvent, { type: "codeSent" | "emailStepReturned" }>
   | { type: "codeSentTo"; userId: string; email: string }
   | { type: "returnedWithFailure"; failure: "soleTeamAdmin" | "other" };
 
