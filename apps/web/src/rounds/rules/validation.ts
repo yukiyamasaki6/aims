@@ -1,6 +1,5 @@
 import { DISTANCE_LIMITS } from "./limits";
 import type { Distance, RoundConfig, Shot } from "./round";
-import { type ScoringTargetFace, shotsFitDistance } from "./scoring";
 
 // 構成の検証。どれもサーバーも拒否する条件で、端末が持っている値だけで判定できるため、送る前に同期的に検証する(送信後の非同期の誤りにしない)。
 
@@ -84,12 +83,11 @@ function distanceError(draft: DistanceDraft) {
   return rangeError(draft.distance, DISTANCE_LIMITS.distance);
 }
 
-// `origin`は開いたときの距離で、総エンド数か射数/エンドがこれから変わるときだけ、`shots`(その距離の矢)が新しい構成に収まるかを判定する。的は記録済みの矢がある距離では変えられないため、`origin`の的で判定する。
+// `shots`(その距離の矢)が、新しい総エンド数と射数/エンドのマスに収まるかも判定する(サーバーの`update_distance`が構成の変更を効かせない条件)。
+// 記録済みの矢がある距離は的を変えられず、記録済みの矢の点数はその的にあるので、マスの範囲だけを見る。構成を変えない保存では、記録済みの矢は必ず収まる。
 export function validateDistanceDraft(
   draft: DistanceDraft,
-  origin: Distance,
-  shots: Shot[],
-  targetFaces: ScoringTargetFace[],
+  shots: readonly Pick<Shot, "end_number" | "shot_number">[],
 ): DistanceConfigValidation {
   const { arrows_per_end: arrowsPerEnd, total_ends: totalEnds } = draft;
   const errors: DistanceConfigErrors = {};
@@ -107,19 +105,9 @@ export function validateDistanceDraft(
   ) {
     return { type: "invalid", errors };
   }
-  const configChanged =
-    totalEnds !== origin.total_ends || arrowsPerEnd !== origin.arrows_per_end;
   if (
-    configChanged &&
-    !shotsFitDistance(
-      {
-        id: origin.id,
-        total_ends: totalEnds,
-        arrows_per_end: arrowsPerEnd,
-        target_face_id: origin.target_face_id,
-      },
-      shots,
-      targetFaces,
+    shots.some(
+      (shot) => shot.end_number > totalEnds || shot.shot_number > arrowsPerEnd,
     )
   ) {
     return { type: "invalid", errors: { shotsUnfit: "shotsUnfit" } };

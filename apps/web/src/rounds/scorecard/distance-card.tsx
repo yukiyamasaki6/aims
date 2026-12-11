@@ -2,7 +2,6 @@
 
 import { ChevronRight } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { ReactNode } from "react";
 import { cn } from "@/ui";
 import { DistanceInfo } from "../parts";
 import {
@@ -21,7 +20,7 @@ import type { Pointer } from "./pointer";
 import { formatAverage, paleTone, ringColorFor } from "./score-colors";
 import { followRowKey } from "./scroll-to-pointer";
 
-// 距離1つのカード。見出し(押すと編集を開く)、編集のダイアログ、小計、エンドの行。
+// 距離1つのカード。見出し(押すと編集を開く)、小計、エンドの行。
 export function DistanceCard({
   distance: d,
   displayNumber,
@@ -31,9 +30,8 @@ export function DistanceCard({
   readOnly,
   showShooterNumber,
   pointer,
-  onToggleEditing,
+  onOpenEditing,
   onSelectCell,
-  editor,
 }: {
   distance: Distance;
   // 画面に並ぶ順での距離の番号(1始まり)。テストの目印と要素のidに使う。
@@ -47,10 +45,8 @@ export function DistanceCard({
   // 記録済みのマスに射手の番号を添えるか(ラウンド全体の矢の射手が2種類以上)。
   showShooterNumber: boolean;
   pointer: Pointer;
-  onToggleEditing: () => void;
+  onOpenEditing: () => void;
   onSelectCell: (cell: ShotCell) => void;
-  // 開いている編集のダイアログ。
-  editor: ReactNode;
 }) {
   const face = targetFaces.find((f) => f.id === d.target_face_id);
   const byEnd = new Map<number, Shot[]>();
@@ -87,14 +83,13 @@ export function DistanceCard({
     >
       {/* 小計の張り付きの範囲(直接の親)を最終行の手前までにするため、最終行以外をこの内側にまとめる。 */}
       <div>
-        <DistanceToggle
+        <DistanceHeader
           distance={d}
           displayNumber={displayNumber}
           roundFormat={roundFormat}
           targetFaces={targetFaces}
-          onToggle={readOnly ? undefined : onToggleEditing}
+          onOpen={readOnly ? undefined : onOpenEditing}
         />
-        {editor}
         <DistanceSubtotalBar
           displayNumber={displayNumber}
           summary={summarizeDistance(d.id, face, [...byEnd.values()].flat())}
@@ -116,18 +111,18 @@ export function DistanceCard({
 }
 
 // 距離の見出し。読むだけのときは押せない。小計(z-10)が下の余白へ食い込むので、区切り線が隠れないよう小計より上に、スクロールで合計(z-20)を覆わないよう合計より下に重ねる。
-function DistanceToggle({
+function DistanceHeader({
   distance: d,
   displayNumber,
   roundFormat,
   targetFaces,
-  onToggle,
+  onOpen,
 }: {
   distance: Distance;
   displayNumber: number;
   roundFormat: string;
   targetFaces: TargetFaceOption[];
-  onToggle: (() => void) | undefined;
+  onOpen: (() => void) | undefined;
 }) {
   const testId = `distance-config-toggle-${displayNumber}`;
   const className =
@@ -142,7 +137,7 @@ function DistanceToggle({
       totalEnds={d.total_ends}
     />
   );
-  if (!onToggle) {
+  if (!onOpen) {
     return (
       <div data-testid={testId} className={className}>
         {info}
@@ -153,7 +148,7 @@ function DistanceToggle({
     <button
       type="button"
       data-testid={testId}
-      onClick={onToggle}
+      onClick={onOpen}
       className={className}
     >
       {info}

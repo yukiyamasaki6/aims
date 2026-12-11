@@ -35,7 +35,6 @@ function shown(): RoundView {
       owners: [],
       roundDisabled: false,
       readOnly: false,
-      ownerNames: [],
     },
   } as RoundView;
 }

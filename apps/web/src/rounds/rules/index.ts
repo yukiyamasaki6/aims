@@ -15,7 +15,6 @@ export {
   NAME_MAX_LENGTH,
 } from "./limits";
 export {
-  changesDistanceStructure,
   type DistanceChanges,
   distanceChangesOf,
   distanceDisabledOperation,

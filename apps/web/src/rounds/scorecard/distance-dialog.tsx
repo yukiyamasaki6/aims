@@ -57,7 +57,7 @@ export function DistanceDialog({
   const [fieldErrors, setFieldErrors] = useState<DistanceConfigErrors>({});
 
   function save() {
-    const validation = validateDistanceDraft(draft, origin, shots, targetFaces);
+    const validation = validateDistanceDraft(draft, shots);
     if (validation.type === "invalid") {
       setFieldErrors(validation.errors);
       return;

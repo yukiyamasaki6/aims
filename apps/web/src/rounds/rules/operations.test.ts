@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  changesDistanceStructure,
   type Distance,
   distanceChangesOf,
   distanceDisabledOperation,
@@ -37,20 +36,6 @@ const distanceB: Distance = {
   target_face_id: "face-2",
   is_marked: false,
 };
-
-// distanceAの設定をそのまま保存する内容。
-function configOfA(overrides: Partial<Distance> = {}): Distance {
-  return {
-    id: "d-a",
-    position_key: "a",
-    distance: 70,
-    total_ends: 12,
-    arrows_per_end: 3,
-    target_face_id: "face-1",
-    is_marked: true,
-    ...overrides,
-  };
-}
 
 const ids = { id: "d-new", eventId: "e-1", roundId: "round-1" };
 
@@ -160,63 +145,6 @@ describe("distanceToAdd", () => {
           isMarked: true,
         },
       });
-    });
-  });
-});
-
-describe("changesDistanceStructure", () => {
-  describe("構成が変わる場合", () => {
-    // 1項目だけを変えた判定を確かめるため、変えた後の射数/エンドは実際の形にならない。
-    it.each([
-      { field: "総エンド数", overrides: { total_ends: 6 } },
-      { field: "射数/エンド", overrides: { arrows_per_end: 6 } },
-      { field: "的", overrides: { target_face_id: "face-2" } },
-    ])("$fieldが変わると、変わったと判定する", ({ overrides }) => {
-      // Given
-      // When
-      const distances = [distanceA, distanceB];
-      const result = changesDistanceStructure(distances, configOfA(overrides));
-
-      // Then
-      expect(result).toBe(true);
-    });
-  });
-
-  describe("構成が変わらない場合", () => {
-    it("設定を変えずに保存すると、変わらないと判定する", () => {
-      // Given
-      // When
-      const distances = [distanceA, distanceB];
-      const result = changesDistanceStructure(distances, configOfA());
-
-      // Then
-      expect(result).toBe(false);
-    });
-
-    it("距離（m）とMarked/Unmarkedだけを変えても、変わらないと判定する", () => {
-      // Given
-      // When
-      const distances = [distanceA, distanceB];
-      const result = changesDistanceStructure(
-        distances,
-        configOfA({ distance: 30, is_marked: false }),
-      );
-
-      // Then
-      expect(result).toBe(false);
-    });
-  });
-
-  describe("変更前の距離が無い場合", () => {
-    it("変わったと判定しない", () => {
-      // Given
-      const distances = [distanceB];
-
-      // When
-      const result = changesDistanceStructure(distances, configOfA());
-
-      // Then
-      expect(result).toBe(false);
     });
   });
 });

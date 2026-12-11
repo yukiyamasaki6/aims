@@ -4,7 +4,6 @@ import {
   type Distance,
   type DistanceDraft,
   type RoundConfig,
-  type ScoringTargetFace,
   type Shot,
   validateDistanceDraft,
   validateRoundConfig,
@@ -168,9 +167,9 @@ const validDraft: Distance = {
 
 const POSITIVE_INTEGER_ERROR = "notPositiveInteger";
 
-// 起点は検証する下書きと同じ構成にし、矢も的も無い(範囲だけを見る)。
+// 矢は無い(範囲だけを見る)。
 function validate(draft: DistanceDraft) {
-  return validateDistanceDraft(draft, validDraft, [], []);
+  return validateDistanceDraft(draft, []);
 }
 
 describe("validateDistanceDraft", () => {
@@ -443,23 +442,8 @@ describe("validateDistanceDraft", () => {
       shot(3, 2, "9", 9),
       shot(3, 3, "8", 8),
     ];
-    const faces: ScoringTargetFace[] = [
-      {
-        id: "face-1",
-        target_face_spots: [
-          {
-            target_face_rings: [10, 9, 8].map((n, i) => ({
-              score_str: String(n),
-              score_int: n,
-              z_index: 10 - i,
-              color: "#000000",
-            })),
-          },
-        ],
-      },
-    ];
     const change = (config: Partial<DistanceDraft>, withShots = shots) =>
-      validateDistanceDraft({ ...origin, ...config }, origin, withShots, faces);
+      validateDistanceDraft({ ...origin, ...config }, withShots);
     const unfit = { type: "invalid", errors: { shotsUnfit: "shotsUnfit" } };
 
     it("総エンド数は、記録済みの最大のエンドと同じ値までは保存でき、それより小さいと収まらない", () => {
@@ -497,43 +481,6 @@ describe("validateDistanceDraft", () => {
       // Then
       expect(result).toEqual(unfit);
       expect(fits.type).toBe("valid");
-    });
-
-    it("他の距離の矢は、収まるかの判定に入れない", () => {
-      // Given
-      const others = shots.map((s) => ({ ...s, distance_id: "distance-2" }));
-
-      // When
-      const result = change({ total_ends: 2 }, others);
-
-      // Then
-      expect(result.type).toBe("valid");
-    });
-
-    it("的の一覧が取れていない的は、点数を判定せず収まるとして通す", () => {
-      // Given
-      // When
-      const result = validateDistanceDraft(
-        { ...origin, total_ends: 3 },
-        origin,
-        shots,
-        [],
-      );
-
-      // Then
-      expect(result.type).toBe("valid");
-    });
-
-    it("総エンド数も射数/エンドも変わらない保存は、矢が収まらない状態でも判定しない", () => {
-      // Given
-      // 他の端末の操作で、総エンド数を超えるエンドの矢が届いた状態。
-      const beyond = [shot(14, 1, "10", 10)];
-
-      // When
-      const result = change({ distance: 50 }, beyond);
-
-      // Then
-      expect(result.type).toBe("valid");
     });
 
     it("範囲のエラーがあるときは、収まるかの判定を足さない", () => {

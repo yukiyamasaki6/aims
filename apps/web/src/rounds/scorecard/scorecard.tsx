@@ -9,10 +9,10 @@ import { useRoundRecords } from "../ledger";
 import { RoundMembersDialog } from "../membership";
 import { originPathOf, useRoundOrigin } from "../parts";
 import {
-  changesDistanceStructure,
   type Distance,
   distanceChangesOf,
   isRoundInProgress,
+  type RoundOwner,
   type RoundState,
   type ScoreSummary,
   summarizeRound,
@@ -96,7 +96,7 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
             />
           </ScrollArea>
           {readOnly ? (
-            <ReadOnlyOwners names={state.ownerNames} />
+            <ReadOnlyOwners owners={state.owners} />
           ) : (
             <BottomFrame
               keypad={keypad}
@@ -214,19 +214,18 @@ function useDistanceEditing(roundId: string, input: ShotInput) {
   const [editingId, setEditingId] = useState<string | null>(null);
   return {
     editingId,
-    toggle: (distanceId: string) =>
-      setEditingId((prev) => (prev === distanceId ? null : distanceId)),
+    open: setEditingId,
     close: () => setEditingId(null),
     // 足した距離はすぐ編集できるよう、編集のダイアログを開く。
     add: () => setEditingId(records.addDistance(roundId).distanceId),
-    // 開いたときの値との差だけを渡す。構成(的・エンド数・射数)が変わると、その距離の書き込みを戻す・進むの列から捨てる。
+    // 開いたときの値との差だけを渡す。構成(的・エンド数・射数)を変えると、その距離の書き込みを戻す・進むの列から捨てる。
     // 指しているマスが新しい構成で範囲の外になると、入力の状態が外す。
-    save: (current: Distance[], origin: Distance, saved: Distance) => {
-      const structureChanged = changesDistanceStructure(current, saved);
+    save: (origin: Distance, saved: Distance) => {
       setEditingId(null);
       const changes = distanceChangesOf(origin, saved);
-      if (changes) records.changeDistance(roundId, saved.id, changes);
-      if (structureChanged) input.discardDistance(saved.id);
+      if (!changes) return;
+      records.changeDistance(roundId, saved.id, changes);
+      if (changes.config) input.discardDistance(saved.id);
     },
     remove: (distanceId: string) => {
       setEditingId(null);
@@ -253,6 +252,8 @@ function ScorecardBody({
   // 記録済みのマスに射手の番号を添えるのは、ラウンド全体の矢の射手が2種類以上のときである。
   const showShooterNumber =
     new Set(shots.map((s) => s.shooter_number)).size >= 2;
+  const editingIndex = distances.findIndex((d) => d.id === editing.editingId);
+  const editingDistance = distances[editingIndex];
   return (
     <div className="flex flex-1 flex-col gap-6 px-8 pt-4 pb-8">
       <RoundConfigPanel
@@ -277,27 +278,24 @@ function ScorecardBody({
             readOnly={readOnly}
             showShooterNumber={showShooterNumber}
             pointer={input.input.pointer}
-            onToggleEditing={() => editing.toggle(d.id)}
+            onOpenEditing={() => editing.open(d.id)}
             onSelectCell={input.selectCell}
-            editor={
-              editing.editingId === d.id && (
-                <DistanceDialog
-                  distance={d}
-                  displayNumber={index + 1}
-                  shots={shots.filter((s) => s.distance_id === d.id)}
-                  targetFaces={targetFaces}
-                  roundFormat={roundConfig.format}
-                  roundBowType={roundConfig.bowType}
-                  onSave={(origin, saved) =>
-                    editing.save(distances, origin, saved)
-                  }
-                  onDelete={() => editing.remove(d.id)}
-                  onClose={editing.close}
-                />
-              )
-            }
           />
         ))}
+        {editingDistance && (
+          <DistanceDialog
+            key={editingDistance.id}
+            distance={editingDistance}
+            displayNumber={editingIndex + 1}
+            shots={shots.filter((s) => s.distance_id === editingDistance.id)}
+            targetFaces={targetFaces}
+            roundFormat={roundConfig.format}
+            roundBowType={roundConfig.bowType}
+            onSave={editing.save}
+            onDelete={() => editing.remove(editingDistance.id)}
+            onClose={editing.close}
+          />
+        )}
         {!readOnly && (
           <Button
             type="button"
@@ -394,9 +392,10 @@ function CompleteRoundBar({
   );
 }
 
-// 読むだけで開いたラウンドの所有者の名前。完了の帯とテンキーの代わりに、左下に出す。
-function ReadOnlyOwners({ names }: { names: string[] }) {
+// 読むだけで開いたラウンドの、名前を決めた所有者の名前(加わった順)。完了の帯とテンキーの代わりに、左下に出す。
+function ReadOnlyOwners({ owners }: { owners: readonly RoundOwner[] }) {
   const t = useTranslations("rounds");
+  const names = owners.flatMap((owner) => (owner.name ? [owner.name] : []));
   if (names.length === 0) return null;
   return (
     <div className="shrink-0 border-t">

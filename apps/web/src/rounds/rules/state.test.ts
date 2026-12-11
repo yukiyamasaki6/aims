@@ -60,35 +60,9 @@ describe("selectRoundState", () => {
       shots: [shot("d-1", 1)],
       owners,
       roundDisabled: false,
-      ownerNames: [],
       readOnly: false,
     });
   });
-
-  it.each([
-    ["読むだけ", true, ["佐藤", "鈴木"]],
-    ["読むだけでない", false, []],
-  ])(
-    "表が%sなら、状態のownerNamesは、読むだけのときだけ名前のある所有者の名前を加わった順にする",
-    (_name, readOnly, names) => {
-      // Given
-      const stored: RoundTables = {
-        ...tables,
-        round: { ...tables.round, readOnly },
-        owners: [
-          { user_id: "user-2", shooter_number: 2, name: "佐藤" },
-          { user_id: "user-numberless", shooter_number: null, name: null },
-          { user_id: "user-3", shooter_number: null, name: "鈴木" },
-        ],
-      };
-
-      // When
-      const state = selectRoundState(stored);
-
-      // Then
-      expect(state.ownerNames).toEqual(names);
-    },
-  );
 });
 
 describe("isRoundInProgress", () => {

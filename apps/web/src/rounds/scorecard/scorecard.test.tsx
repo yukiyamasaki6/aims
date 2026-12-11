@@ -586,4 +586,22 @@ describe("読むだけのラウンド", () => {
     expect(screen.getByText("他の射手")).toBeInTheDocument();
     expect(screen.getByTestId("save-as-preset-trigger")).toBeInTheDocument();
   });
+
+  it("所有者の名前は、名前を決めた所有者だけを、加わった順に並べる", async () => {
+    // Given
+    const round = serverRound({
+      id: SERVER_ROUND_ID,
+      owners: [OTHER_USER, "user-3", "user-4"],
+    });
+    round.owners[0].users = { name: "佐藤" };
+    round.owners[2].users = { name: "鈴木" };
+
+    // When
+    await openServer(round);
+
+    // Then
+    expect(
+      screen.getByText(["佐藤", "鈴木"].join(t("historyOwnerSeparator"))),
+    ).toBeInTheDocument();
+  });
 });
