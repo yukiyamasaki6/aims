@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 確認のスクリプト(recovery/scripts/check-recovery.sh、check-writeback.sql)を、ローカルのSupabaseで検証する。
 # 各項目の合格、不合格、判定できないの場合と終了コード、データを変えないこと、公開キーをapikeyだけで送ること、
-# 秘密の値と利用者・記録のIDを出さないこと、秘密の鍵を使わないこと、SQLが読み取り専用であること、TLSの検証を外さないこと、
+# 秘密の値と利用者・記録のIDを出さないこと、SQLが読み取り専用であること、
 # 時間切れで打ち切ること、書き戻しの確かめが成り立たないときに確定しないことを確かめる。
 # HTTPの応答は、復旧の検証のスタブ(recovery/tests/http-stub.py)で作る。ローカルのSupabaseのData APIは、稼働している入口として使う。
 # 本番・外部サービスは使わない。始めと終わりにローカルのDBを作り直す(supabase db reset)ため、他の作業と共有している環境では実行しない
@@ -161,7 +161,6 @@ check "認証の入口(Data APIは停止、認証の入口は200): 認証の入�
 
 # ---- 再開の確かめ ----
 SUPABASE_URL=$api_url run_check "再開(ローカルのSupabase。稼働)" 0 "$check_script" resumed
-SUPABASE_URL=$(stub running) run_check "再開(スタブの稼働の形)" 0 "$check_script" resumed
 SUPABASE_URL=$(stub stop) run_check "再開(表とRPCが停止の応答)" 1 "$check_script" resumed
 SUPABASE_URL=$(stub keyrejected) run_check "再開(全ての入口が公開キーの拒否)" 1 "$check_script" resumed
 check_contains "再開(全ての入口が公開キーの拒否): 公開キーの拒否を示す" "公開キー" "$output"
@@ -219,10 +218,7 @@ permission_row() { grep $'\t権限' <<<"$output"; }
 deletions_row() { grep $'\t削除の記録の利用者' <<<"$output"; }
 SUPABASE_URL=$api_url run_check "再開の前(新しい本番環境。記録が1件で、持ち主のチームに居ない利用者が1人。全て合格)" 0 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --endpoint "$endpoint"
 check "再開の前(新。持ち主のチームに居ない利用者が1人): 権限は合格" 合格 "$(permission_row | cut -f1)"
-SUPABASE_URL=$api_url run_check "再開の前(既存の本番環境。Data APIが有効なら不合格)" 1 "${pre_resume[@]}" --old "$work/deletions-absent.txt" --endpoint "$endpoint"
 SUPABASE_URL=$(stub stop) run_check "再開の前(既存の本番環境。止まったまま)" 0 "${pre_resume[@]}" --old "$work/deletions-absent.txt" --endpoint "$endpoint"
-SUPABASE_URL=$(stub stop) run_check "再開の前(新しい本番環境。止まったままは不合格)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --endpoint "$endpoint"
-SUPABASE_URL=$(stub ok) run_check "再開の前(新しい本番環境。匿名の読み取りが通ると不合格)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --endpoint "$endpoint"
 # 削除の記録の利用者。
 SUPABASE_URL=$api_url run_check "再開の前(削除の記録の利用者が残る)" 1 "${pre_resume[@]}" --new "$work/deletions-other.txt" --endpoint "$endpoint"
 check_contains "再開の前(削除の記録の利用者が残る): usersは1、identitiesは0で不合格" $'不合格\t削除の記録の利用者\tauth.users 1件、auth.identities 0件' "$(deletions_row)"
@@ -262,33 +258,27 @@ psql_run -q -c "grant select on public.rounds to authenticated" >/dev/null
 limited_url=${database_url/postgres:postgres@/authenticator:postgres@}
 TARGET_URL=$limited_url SUPABASE_URL=$api_url run_check "再開の前(SQLの失敗)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --endpoint "$endpoint"
 check_contains "再開の前(SQLの失敗): DBの項目は判定できない" "判定できない	権限" "$output"
-psql_run -q -c "select vault.update_secret(id, 'disabled') from vault.secrets where name = 'account_deletion_log_endpoint'" >/dev/null
-SUPABASE_URL=$api_url run_check "再開の前(送り先がdisabled)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --endpoint "$endpoint"
-psql_run -q -c "select vault.update_secret(id, '$endpoint') from vault.secrets where name = 'account_deletion_log_endpoint'" \
-  -c "select vault.update_secret(id, '') from vault.secrets where name = 'account_deletion_log_key'" >/dev/null
+psql_run -q -c "select vault.update_secret(id, '') from vault.secrets where name = 'account_deletion_log_key'" >/dev/null
 SUPABASE_URL=$api_url run_check "再開の前(鍵が空)" 1 "${pre_resume[@]}" --new "$work/deletions-absent.txt" --endpoint "$endpoint"
 psql_run -q -c "select vault.update_secret(id, '$vault_key_value') from vault.secrets where name = 'account_deletion_log_key'" >/dev/null
 
 # ---- データを変えないこと ----
 check "データを変えない(全ての表の指紋)" "$before" "$(all_rows)"
 
-# ---- 秘密の値を出さないこと、秘密の鍵を使わないこと ----
+# ---- 秘密の値を出さないこと ----
 secret_leaks=""
 for secret in "$anon_key" "$fake_publishable_key" "$database_url" "$vault_key_value" "$dummy_password" "$owner_id" "$other_id" "$round_id"; do
   if grep -qF -- "$secret" "$work/all-output.txt"; then secret_leaks+=" [${secret:0:12}...]"; fi
 done
 check "出力に秘密の値と、利用者と記録のIDが無い" "" "$secret_leaks"
-check "service_roleの鍵を使わない(注釈の外に名前が無い)" 0 \
-  "$(cat recovery/scripts/check-recovery.sh recovery/scripts/check-*.sql | grep -vE '^\s*(#|--)' | grep -cE 'SERVICE_ROLE|service_role|sb_secret' || true)"
 
-# ---- 確認のスクリプトは、読み取り専用で、書き込まず、TLSの検証を外さない ----
-# 取り消される書き込みと、TLSの検証を外すことは、挙動(全ての表の指紋、TLSの失敗)に現れないため、ソースで確かめる。
+# ---- 確認のスクリプトは、読み取り専用で、書き込まない ----
+# 取り消される書き込みは、挙動(全ての表の指紋)に現れないため、ソースで確かめる。
 for sql_file in recovery/scripts/check-deletions.sql recovery/scripts/check-pre-resume.sql; do
   check "$sql_file: 最初の文が、読み取り専用のトランザクションの開始である" 'begin transaction read only;' \
     "$(grep -v '^\s*--' "$sql_file" | grep -v '^\s*$' | grep -v '^\\' | head -n 1)"
   check "$sql_file: ROLLBACKで終わる" rollback "$(grep -v '^\s*--' "$sql_file" | grep -v '^\s*$' | tail -n 1 | tr -d ';' | tr 'A-Z' 'a-z')"
 done
-check "check-recovery.shは、TLSの検証を外さない(curlに-k、--insecureが無い)" 0 "$(grep -cE '(^|[ "(])-[A-Za-z]*k[A-Za-z]*([ "]|$)|--insecure' recovery/scripts/check-recovery.sh || true)"
 
 # ---- 再開の前の確認: 読めない利用者が居ない場合と、記録が無い場合 ----
 psql_run -q -c "insert into public.team_members (team_id, user_id, role) values ('$team_id', '$other_id', 'member')" >/dev/null

@@ -104,15 +104,10 @@ push_migrations() { # push_migrations <作業ディレクトリ>
 
 # 復元先を、取得の版のmigrationだけを適用した空の状態にする。
 # 初期化(db reset)は、このCI専用のDBを空にするためだけに使う。
-reset_empty() { # reset_empty [<取得のディレクトリ> <準備したmigrationのディレクトリ>]
-  local backup=${1:-$work/backup} migrations=${2:-$work/backup-migrations}
+reset_empty() {
   echo "-- 空の復元先を用意する"
   run_quietly pnpm --silent exec supabase db reset --workdir "$work/empty" --no-seed
-  push_migrations "$migrations"
-  check "適用した版が、取得の記録の版と一致する" \
-    "$(jq -r '.migration_versions | sort | join(",")' "$backup/manifest.json")" \
-    "$(psql_value "select string_agg(version, ',' order by version) from supabase_migrations.schema_migrations")"
-  check "取得のcommitだけにある未適用のmigrationは、適用されない" t "$(psql_value "select to_regclass('public.verify_unapplied') is null")"
+  push_migrations "$work/backup-migrations"
 }
 
 # 取得の記録だけをjqの式で変えた取得を作り、そのディレクトリを返す。
@@ -441,6 +436,10 @@ take_backup purge-keeps "$purge_commit"
 
 # ---- 空の復元先(1つ目): 失敗して何も変えない場合を、続けて確かめる ----
 reset_empty
+check "適用した版が、取得の記録の版と一致する" \
+  "$(jq -r '.migration_versions | sort | join(",")' "$work/backup/manifest.json")" \
+  "$(psql_value "select string_agg(version, ',' order by version) from supabase_migrations.schema_migrations")"
+check "取得のcommitだけにある未適用のmigrationは、適用されない" t "$(psql_value "select to_regclass('public.verify_unapplied') is null")"
 
 echo "== 利用者IDの形でない削除の記録は、書き換えずに止める"
 printf '%s\n' "$gone_id" "not-a-uuid" >"$work/deletions-malformed.txt"

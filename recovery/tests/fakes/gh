@@ -32,7 +32,7 @@ def record(arguments):
     markers = [line for line in pathlib.Path(os.environ["VT_MARKERS"]).read_text().split("\n") if line]
     holders = [name for name, value in os.environ.items() if any(marker in value for marker in markers)]
     entry = {"name": "gh", "args": arguments, "env": sorted(os.environ), "secret_env": holders,
-             "stdin": "", "pgoptions": "", "pgpassword_sha": ""}
+             "stdin": "", "pgpassword_sha": ""}
     with open(os.environ["VT_LOG"], "a") as log:
         log.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
@@ -129,18 +129,16 @@ def advance(runs, selected):
 def complete(run):
     run["status"] = "completed"
     run["conclusion"] = run.get("outcome", "success")
-    run["updatedAt"] = timestamp()
 
 
 def new_run(runs, workflow_file, event, sha, spec):
     run = {
         "databaseId": max([run["databaseId"] for run in runs], default=47000000000) + 1,
-        "workflowName": WORKFLOWS[workflow_file], "workflowFile": workflow_file, "name": WORKFLOWS[workflow_file],
-        "displayTitle": WORKFLOWS[workflow_file], "event": event, "headBranch": "main", "headSha": sha,
+        "workflowName": WORKFLOWS[workflow_file], "workflowFile": workflow_file,
+        "event": event, "headBranch": "main", "headSha": sha,
         "status": "in_progress", "conclusion": "", "outcome": spec.get("outcome", "success"),
         # 停止の記録との秒の同着を避けるため、現在の2秒後にする。
-        "createdAt": timestamp(2), "startedAt": timestamp(2), "updatedAt": timestamp(2),
-        "polls": spec.get("polls", 0), "log": "", "url": "https://github.com/example/aims/actions/runs/0",
+        "createdAt": timestamp(2), "polls": spec.get("polls", 0), "log": "",
     }
     # 保管の名前は、実行ごとに違う値にする。
     number = run["databaseId"] % 86400
