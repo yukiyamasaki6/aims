@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ScoringTargetFace } from "../rules";
-import {
-  contrastText,
-  formatAverage,
-  paleTone,
-  ringColorFor,
-} from "./score-colors";
+import { contrastText, formatAverage, ringColorFor } from "./score-colors";
 
 // 赤白の的(8点が赤、2点が白)。
 const redWhiteFace: ScoringTargetFace = {
@@ -35,29 +30,6 @@ describe("contrastText", () => {
     // 輝度0.6の前後: #999999は0.6(しきい値ちょうど)、#9A9A9Aは0.604。
     expect(contrastText("#999999")).toBe("#FFFFFF");
     expect(contrastText("#9A9A9A")).toBe("#231F20");
-  });
-});
-
-describe("paleTone", () => {
-  it("色相と彩度を保って明度を上げた背景色と、固定の黒系の文字色を返す", () => {
-    expect(paleTone("#F65058")).toEqual({ bg: "#FDCED1", fg: "#231F20" });
-    expect(paleTone("#FFFFFF")).toEqual({ bg: "#E6E6E6", fg: "#231F20" });
-  });
-
-  it("無彩色でも例外にならず、灰色の背景色を返す", () => {
-    expect(paleTone("#808080")).toEqual({ bg: "#E6E6E6", fg: "#231F20" });
-  });
-
-  it.each([
-    ["黄", "#FFE600"],
-    ["緑", "#4CD964"],
-    ["青", "#00508C"],
-    ["紫", "#8000FF"],
-    ["赤紫", "#FF0080"],
-  ])("%sの色相でも、明度0.9の薄い色を返す", (_name, hex) => {
-    const { bg } = paleTone(hex);
-    expect(bg).toMatch(/^#[0-9A-F]{6}$/);
-    expect(bg).not.toBe("#E6E6E6");
   });
 });
 
