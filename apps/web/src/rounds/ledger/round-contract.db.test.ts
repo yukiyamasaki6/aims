@@ -120,7 +120,7 @@ const SAMPLE_ORDER = [
   "disable_round",
 ];
 
-// 版10の端末が読む応答の形(見本の`responseKeys.rule`)。
+// 版10の端末が読む応答の形。`applied`は真偽値、`applied_fields`は無いか、nullか、文字列の配列。
 function readableResult(data: unknown): boolean {
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
     return false;
@@ -441,13 +441,9 @@ async function sendOneByOne(
   return { confirmed, failures, rejected };
 }
 
-// 今の取得の実装で読み直し、記録の所有者と同じ受理の手順で写しの表にする。
-async function ruledTables(
-  database: RoundReadDatabase,
-  roundId: string,
-  userId: string,
-): Promise<RoundTables | null> {
-  const fetcher = createRoundFetcher({
+// 今の取得の実装。取得の手続き(オフライン、サインインの確認、時間の上限)は通さず、利用者の接続で問い合わせる。
+function fetcherOf(database: RoundReadDatabase, userId: string) {
+  return createRoundFetcher({
     database,
     content: {
       async fetchContent(run) {
@@ -457,6 +453,15 @@ async function ruledTables(
       },
     },
   });
+}
+
+// 今の取得の実装で読み直し、記録の所有者と同じ受理の手順で写しの表にする。
+async function ruledTables(
+  database: RoundReadDatabase,
+  roundId: string,
+  userId: string,
+): Promise<RoundTables | null> {
+  const fetcher = fetcherOf(database, userId);
   const fetched = await fetcher.round(roundId);
   if (fetched.status !== "ok") throw new Error(fetched.status);
   const accepted = acceptFetched(issueFetchTicket(userId, undefined), {
@@ -511,4 +516,64 @@ describe("規則の事例を、今の送信と取得の実装で今のDBに当�
       expect(comparable(predicted)).toEqual(comparable(ruled));
     },
   );
+});
+
+describe("一括の取得を、今のDBに当てる", () => {
+  const newIds = (): Ids => ({
+    round: randomUUID(),
+    d1: randomUUID(),
+    d2: randomUUID(),
+    d3: randomUUID(),
+  });
+
+  it("利用者が所有者の入力中のラウンドの全てと、対象のうち利用者が所有者の削除していないラウンドを、削除していない距離とともに返す。対象が50件を超えても全てを返す", async () => {
+    // Given
+    const owner = await signedInClient();
+    const other = await signedInClient();
+    const database = createDatabase<"rounds">(() => owner.client);
+    const inProgress = newIds();
+    // 51件で、対象を最初の問い合わせ(入力中と並べる形)と2回目以降の問い合わせ(対象だけを渡す形)の両方に分ける。
+    const completed = Array.from({ length: 51 }, newIds);
+    const removed = newIds();
+    const othersRound = newIds();
+    const setup = await sendOneByOne(database, [
+      created(inProgress, owner.userId),
+      distanceDisabled(inProgress.d2, e()),
+      ...completed.flatMap((ids) => [
+        created(ids, owner.userId),
+        roundUpdated({
+          eventId: e(),
+          roundId: ids.round,
+          changes: { status: "completed" },
+        }),
+      ]),
+      created(removed, owner.userId),
+      { type: "round.disabled", eventId: e(), roundId: removed.round },
+    ]);
+    const othersSetup = await sendOneByOne(
+      createDatabase<"rounds">(() => other.client),
+      [created(othersRound, other.userId)],
+    );
+    const targets = [
+      removed.round,
+      ...completed.map((ids) => ids.round),
+      othersRound.round,
+    ];
+
+    // When
+    const result = await fetcherOf(database, owner.userId).rounds(targets);
+
+    // Then
+    expect([setup.rejected, othersSetup.rejected]).toEqual([0, 0]);
+    if (result.status !== "ok") throw new Error(result.status);
+    expect(result.data.map((round) => round.id).sort()).toEqual(
+      [inProgress.round, ...completed.map((ids) => ids.round)].sort(),
+    );
+    const fetchedInProgress = result.data.find(
+      (round) => round.id === inProgress.round,
+    );
+    expect(fetchedInProgress?.distances.map((d) => d.id)).toEqual([
+      inProgress.d1,
+    ]);
+  });
 });

@@ -77,6 +77,29 @@ describe("記録の送信", () => {
     });
   });
 
+  describe("矢のまとまりの応答", () => {
+    it("要素の1つでも形が違えば、種類の分からない失敗にする", async () => {
+      // Given
+      const sample = samples.cases.find(
+        (candidate) =>
+          candidate.name === "record_shots（同じ距離の3本を1回で送る）",
+      ) as Sample;
+      const response = sample.response as DbResponse<unknown[]>;
+      const { database } = recordingDatabase({
+        ...response,
+        data: (response.data ?? []).map((item, index) =>
+          index === 1 ? { applied_fields: null } : item,
+        ),
+      });
+
+      // When
+      const outcome = await createRoundSender(database).send(batchOf(sample));
+
+      // Then
+      expect(outcome).toEqual({ ok: false, failure: {} });
+    });
+  });
+
   describe("接続が投げたとき", () => {
     it("種類の分からない失敗にし、投げない", async () => {
       // Given

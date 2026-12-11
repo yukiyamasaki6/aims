@@ -14,7 +14,7 @@ export type RecordBase = RoundBase | null;
 type RecordItem = {
   readonly eventId: string;
   readonly operation: SyncOperation;
-  // 確定の印。未確定ならundefined。確定済みなら、項目に分ける更新は効いた項目、それ以外の変更はnull。
+  // 確定の印。未確定ならundefined。確定済みなら、項目に分ける更新は効いた項目、矢の記録は点数と射手の番号、それ以外の変更はnull。
   readonly confirmedFields?: string[] | null;
 };
 

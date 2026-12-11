@@ -1,10 +1,5 @@
 {
-  "description": "配布済みの版の送信の実装（createRoundOpTransport）に、呼出しを記録するだけの接続を渡して採った、書き込み8種の要求の見本。cases の各要素は、送信の列（input.outbox）、配布済みの版の送信器の規則 nextBatch で作った1回の要求のまとまり（input.batchEventIds）、接続が受けた関数の名前と引数（requests）、返した応答（response）、送信の結果（outcome）。responseReading は応答の読み方の観測。",
-  "source": {
-    "transport": "apps/web/src/features/rounds/infrastructure/round-op-transport.ts (createRoundOpTransport)",
-    "batching": "apps/web/src/features/rounds/domain/send-queue.ts (nextBatch。同じ距離の矢の上限は SHOT_BATCH_LIMIT=100)",
-    "collector": "samples/collect/write-requests.collect.ts"
-  },
+  "description": "配布済みの版の送信の実装（createRoundOpTransport）に、呼出しを記録するだけの接続を渡して採った、書き込み8種の要求の見本。cases の各要素は、送信の列（input.outbox）、配布済みの版の送信器の規則 nextBatch で作った1回の要求のまとまり（input.batchEventIds）、接続が受けた関数の名前と引数（requests）、返した応答（response。今のサーバーと同じ形にしたもの）、送信の結果（outcome）。responseReading は応答の読み方の観測。",
   "functions": [
     "clear_shots",
     "create_distance",
@@ -15,14 +10,9 @@
     "update_distance",
     "update_round"
   ],
-  "responseKeys": {
-    "read": ["applied", "applied_fields", "rejected_fields"],
-    "rule": "単一の要求は、応答の data がオブジェクトで applied が boolean のとき有効。applied_fields は文字列の配列なら採り、それ以外は null。rejected_fields は長さが1以上の配列なら hasRejectedFields=true。record_shots・clear_shots は data が要求の件数と同じ長さの配列で、各要素を同じ規則で読む。error があれば error.code だけを読む。reason は読まない。"
-  },
   "cases": [
     {
       "name": "create_round",
-      "note": "作成。距離を含む。creatorUserId は送らない",
       "input": {
         "outbox": [
           {
@@ -119,7 +109,6 @@
     },
     {
       "name": "update_round（全項目）",
-      "note": "項目に分ける更新。値のある項目だけを p_changes に入れる",
       "input": {
         "outbox": [
           {
@@ -177,7 +166,6 @@
     },
     {
       "name": "update_round（完了を入力中へ戻す）",
-      "note": "状態だけの更新",
       "input": {
         "outbox": [
           {
@@ -227,7 +215,6 @@
     },
     {
       "name": "disable_round",
-      "note": "ラウンドの削除",
       "input": {
         "outbox": [
           {
@@ -271,7 +258,6 @@
     },
     {
       "name": "create_distance",
-      "note": "距離の追加",
       "input": {
         "outbox": [
           {
@@ -329,7 +315,6 @@
     },
     {
       "name": "update_distance（全項目）",
-      "note": "構成は3項目を config にまとめる",
       "input": {
         "outbox": [
           {
@@ -391,7 +376,6 @@
     },
     {
       "name": "update_distance（距離を未設定にする）",
-      "note": "距離(m)の未設定は、キーを送って null にする",
       "input": {
         "outbox": [
           {
@@ -441,7 +425,6 @@
     },
     {
       "name": "disable_distance",
-      "note": "距離の削除",
       "input": {
         "outbox": [
           {
@@ -485,7 +468,6 @@
     },
     {
       "name": "record_shots（同じ距離の3本を1回で送る）",
-      "note": "列の先頭から、同じ距離・同じ種類の続く操作を束ねる。別の距離の矢で束が切れる",
       "input": {
         "outbox": [
           {
@@ -576,19 +558,19 @@
         "data": [
           {
             "applied": true,
-            "applied_fields": null,
+            "applied_fields": ["score", "shooter_number"],
             "rejected_fields": [],
             "reason": null
           },
           {
             "applied": true,
-            "applied_fields": null,
+            "applied_fields": ["score", "shooter_number"],
             "rejected_fields": [],
             "reason": null
           },
           {
             "applied": true,
-            "applied_fields": null,
+            "applied_fields": ["score", "shooter_number"],
             "rejected_fields": [],
             "reason": null
           }
@@ -601,17 +583,17 @@
         "results": [
           {
             "applied": true,
-            "appliedFields": null,
+            "appliedFields": ["score", "shooter_number"],
             "hasRejectedFields": false
           },
           {
             "applied": true,
-            "appliedFields": null,
+            "appliedFields": ["score", "shooter_number"],
             "hasRejectedFields": false
           },
           {
             "applied": true,
-            "appliedFields": null,
+            "appliedFields": ["score", "shooter_number"],
             "hasRejectedFields": false
           }
         ]
@@ -619,7 +601,6 @@
     },
     {
       "name": "record_shots（切り分けた1本）",
-      "note": "拒否されたまとまりを切り分けた操作（solo）は単独で送る",
       "input": {
         "outbox": [
           {
@@ -668,7 +649,7 @@
         "data": [
           {
             "applied": true,
-            "applied_fields": null,
+            "applied_fields": ["score", "shooter_number"],
             "rejected_fields": [],
             "reason": null
           }
@@ -681,7 +662,7 @@
         "results": [
           {
             "applied": true,
-            "appliedFields": null,
+            "appliedFields": ["score", "shooter_number"],
             "hasRejectedFields": false
           }
         ]
@@ -689,7 +670,6 @@
     },
     {
       "name": "clear_shots（同じ距離の2本を1回で送る）",
-      "note": "取消しの束。取消しと記録は束ねない",
       "input": {
         "outbox": [
           {

@@ -13,7 +13,7 @@ import { type DistanceRow, type RoundTables, selectRoundState } from "./state";
 type Op<T extends SyncOperation["type"]> = Extract<SyncOperation, { type: T }>;
 
 // 操作と、サーバーが確定した効いた項目。
-// confirmedFieldsは、未確定ならundefined。確定済みなら、項目に分ける更新(update_round・update_distance)はサーバーが効かせた項目(手続きのキー名)、それ以外の操作はnull。
+// confirmedFieldsは、未確定ならundefined。確定済みなら、項目に分ける更新(update_round・update_distance)はサーバーが効かせた項目(手続きのキー名)、矢の記録は点数と射手の番号、それ以外の操作はnull。
 export type AppliedOperation = {
   operation: SyncOperation;
   confirmedFields: string[] | null | undefined;

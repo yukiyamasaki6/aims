@@ -76,10 +76,13 @@ function createFakeSender() {
   };
 }
 
-// 効いた変更の結果。項目に分ける更新は、変えた全ての項目(サーバーの関数のキー名)が効いたとする。
+// 効いた変更の結果。項目に分ける更新は、変えた全ての項目(サーバーの関数のキー名)が効いたとする。矢の記録は、サーバーと同じく点数と射手の番号を返す。
 function appliedOf(entry: OutboxItem): RecordSendResult {
   const { operation } = entry;
   let appliedFields: string[] | null = null;
+  if (operation.type === "shot.recorded") {
+    appliedFields = ["score", "shooter_number"];
+  }
   if (operation.type === "round.updated") {
     const { name, roundDate, format, bowType, status } = operation.changes;
     appliedFields = Object.entries({
