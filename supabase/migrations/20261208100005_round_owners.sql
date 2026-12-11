@@ -50,7 +50,7 @@ CREATE FUNCTION public.own_round_owner_additions(p_round_id uuid) RETURNS TABLE(
   where ro.round_id = p_round_id and ro.user_id <> auth.uid() and added.author_id = auth.uid();
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.own_round_owner_additions(p_round_id uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION public.own_round_owner_additions(p_round_id uuid) FROM PUBLIC;
 
 -- 所有者を加える。加える時点で、呼び出し元と同じチームのメンバーだけを加えられる。
 CREATE FUNCTION public.add_round_owner(p_round_id uuid, p_user_id uuid) RETURNS jsonb
@@ -96,7 +96,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.add_round_owner(p_round_id uuid, p_user_id uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.add_round_owner(p_round_id uuid, p_user_id uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.add_round_owner(p_round_id uuid, p_user_id uuid) TO authenticated;
 
 -- 所有者の追加の取り消し。追加した本人が、追加から15分以内に限り、対象を所有者から外す。矢はその番号のまま残る。
@@ -147,7 +147,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.cancel_round_owner_addition(p_round_id uuid, p_user_id uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.cancel_round_owner_addition(p_round_id uuid, p_user_id uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.cancel_round_owner_addition(p_round_id uuid, p_user_id uuid) TO authenticated;
 
 -- 呼び出し元が今、追加を取り消せる所有者。追加から15分以内に限る。呼び出し元がラウンドの所有者でなければ空。
@@ -160,7 +160,7 @@ CREATE FUNCTION public.cancellable_round_owner_ids(p_round_id uuid) RETURNS uuid
   where is_round_editor(p_round_id) and a.added_at >= clock_timestamp() - interval '15 minutes';
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.cancellable_round_owner_ids(p_round_id uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.cancellable_round_owner_ids(p_round_id uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.cancellable_round_owner_ids(p_round_id uuid) TO authenticated;
 
 -- ラウンドから外れる。記録してから所有者の行を削除する。ほかに所有者がいなければ、所有者の検査が拒否し、記録も残らない。
@@ -189,7 +189,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.leave_round(p_round_id uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.leave_round(p_round_id uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.leave_round(p_round_id uuid) TO authenticated;
 
 -- 射手の番号の変更。番号がnullなら外す。別の所有者が持つ番号を指定すると、その所有者の番号は外れる。
@@ -249,7 +249,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.set_round_owner_number(p_round_id uuid, p_user_id uuid, p_shooter_number bigint) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.set_round_owner_number(p_round_id uuid, p_user_id uuid, p_shooter_number bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.set_round_owner_number(p_round_id uuid, p_user_id uuid, p_shooter_number bigint) TO authenticated;
 
 CREATE POLICY select_if_readable ON public.round_owner_events FOR SELECT TO authenticated

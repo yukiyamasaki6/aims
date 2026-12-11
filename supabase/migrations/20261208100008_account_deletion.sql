@@ -85,7 +85,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.delete_account(expected_user_id uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.delete_account(expected_user_id uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.delete_account(expected_user_id uuid) TO authenticated;
 
 -- アカウント削除の本体。
@@ -170,7 +170,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.purge_account(target_user_id uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION public.purge_account(target_user_id uuid) FROM PUBLIC;
 
 -- 登録を完了しなかった利用者(メールアドレスを確認していない)を、最後の提供から3年で消す(docs/features/account/legal/design.md)。
 -- 最後の提供日は、作成の時刻と、確認と復旧の送付の時刻のうち最も新しい時刻。pg_cronの仕事が毎日1回、予約したpostgresとして呼ぶ。
@@ -190,7 +190,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION private.expire_incomplete_registrations() FROM PUBLIC, anon, authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION private.expire_incomplete_registrations() FROM PUBLIC;
 
 -- 毎日04:00(JST)に、予約したpostgresとして実行する。同じ名前で予約し直すと置き換わるので、当て直しても重複しない。
 -- 実行の記録は、ダッシュボードの「Integrations」の「Cron」か、cron.job_run_detailsで見る。

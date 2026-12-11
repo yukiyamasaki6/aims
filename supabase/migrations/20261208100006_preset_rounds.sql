@@ -84,7 +84,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.save_round_as_preset(p_name text, p_format text, p_bow_type text, p_distances jsonb) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.save_round_as_preset(p_name text, p_format text, p_bow_type text, p_distances jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.save_round_as_preset(p_name text, p_format text, p_bow_type text, p_distances jsonb) TO authenticated;
 
 -- プリセットは、公式(owner_idがnull)と自分の個人プリセットだけを読める。

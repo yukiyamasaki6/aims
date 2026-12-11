@@ -4,10 +4,11 @@ begin;
 set lock_timeout = '1s';
 set statement_timeout = '5s';
 
--- postgresが今後publicに作る表とシーケンスに、Data APIの役割(anon、authenticated、service_role)への権限が自動で付かないようにする。
--- 必要な権限は、表ごとに明示的に付ける。
+-- postgresが今後publicに作る表、シーケンス、関数に、Data APIの役割(anon、authenticated、service_role)への権限が自動で付かないようにする。
+-- 必要な権限は、表と関数ごとに明示的に付ける。関数のPUBLICの実行権限はこの設定では外せないため、関数ごとに取り消す。
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated, service_role;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON FUNCTIONS FROM anon, authenticated, service_role;
 
 -- 更新の時刻。全ての表の更新トリガーが使う。
 CREATE FUNCTION public.set_updated_at() RETURNS trigger
@@ -19,7 +20,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.set_updated_at() FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.set_updated_at() FROM PUBLIC;
 
 -- 利用者の名前。NULLは決めていないことで、決めた名前は空にもNULLにも戻せない。
 CREATE FUNCTION public.keep_user_name() RETURNS trigger
@@ -34,7 +35,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.keep_user_name() FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.keep_user_name() FROM PUBLIC;
 
 CREATE TABLE public.users (
     id uuid NOT NULL,
@@ -72,7 +73,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.handle_new_user() FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.handle_new_user() FROM PUBLIC;
 
 CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
@@ -90,7 +91,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.email_otp_access_token_hook(event jsonb) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.email_otp_access_token_hook(event jsonb) FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO supabase_auth_admin;
 GRANT EXECUTE ON FUNCTION public.email_otp_access_token_hook(event jsonb) TO supabase_auth_admin;
 
@@ -132,12 +133,13 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.ensure_email_identity() FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.ensure_email_identity() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.ensure_email_identity() TO authenticated;
 
 -- アカウントを残したまま、確認済みの利用者のメールアドレスの認証手段を消すことを拒否する。
+-- 認証の手段を消すのは、認証サービス(認証の表の持ち主)と、利用者の削除の連鎖だけで、どちらもauth.usersを読めるため、呼び出した役割の権限で動く。
 CREATE FUNCTION public.keep_email_identity() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
+    LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
 begin
@@ -151,7 +153,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.keep_email_identity() FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.keep_email_identity() FROM PUBLIC;
 
 CREATE TRIGGER keep_email_identity BEFORE DELETE ON auth.identities FOR EACH ROW WHEN (old.provider = 'email') EXECUTE FUNCTION public.keep_email_identity();
 

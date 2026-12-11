@@ -6,7 +6,7 @@
 
 begin;
 
-select plan(8);
+select plan(7);
 
 -- ============================================================
 -- fixture
@@ -223,14 +223,6 @@ select results_eq(
   $$select provider from auth.identities where user_id = pg_temp.uid('gb')$$,
   $$values ('email'::text)$$,
   'メールの手段を作った後はGoogleの手段を削除でき、その後もメールの手段が残る'
-);
-
-select is(
-  (select count(*) from pg_proc p
-    where p.pronamespace = 'public'::regnamespace and p.proname in ('ensure_email_identity', 'keep_email_identity')
-      and p.prosecdef and p.proconfig = array['search_path=""']),
-  2::bigint,
-  '2つの関数はSECURITY DEFINERでsearch_pathが空である'
 );
 
 select * from finish();

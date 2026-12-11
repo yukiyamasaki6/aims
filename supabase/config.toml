@@ -14,7 +14,8 @@ max_rows = 1000
 # `postgres` are reachable through the Data API roles (`anon`, `authenticated`, `service_role`)
 # without explicit GRANTs. When unset, new entities are auto-exposed (CLI 3.x). Setting `false`
 # revokes those default privileges, so new entities need explicit GRANTs (the behaviour CLI 2.x
-# had when unset). `supabase/migrations` and `supabase/tests/rls_matrix.sql` assume `false`.
+# had when unset). The first migration revokes the same default privileges itself, so the
+# resulting privileges do not depend on this setting.
 auto_expose_new_tables = false
 
 [db]

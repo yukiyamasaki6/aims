@@ -35,7 +35,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.require_round_owner() FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.require_round_owner() FROM PUBLIC;
 
 -- ラウンド、距離、矢と、それぞれの変更の履歴。
 -- 書き込みはRPCだけで行う。RPCは、対象の行(ラウンドか距離。矢はマスの属する距離)をロックしてから履歴へ追記する。
@@ -266,7 +266,7 @@ CREATE FUNCTION public.owned_round_ids() RETURNS SETOF uuid
   where ro.user_id = auth.uid()
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.owned_round_ids() FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.owned_round_ids() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.owned_round_ids() TO authenticated;
 
 -- 自分のラウンドからの一括取得。
@@ -280,7 +280,7 @@ CREATE FUNCTION public.owned_rounds(p_ids uuid[] DEFAULT NULL::uuid[]) RETURNS S
   where p_ids is null or o.id = any (p_ids)
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.owned_rounds(p_ids uuid[]) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.owned_rounds(p_ids uuid[]) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.owned_rounds(p_ids uuid[]) TO authenticated;
 
 -- 書き込みの認可。所有者は、本人の行があることである。
@@ -294,7 +294,7 @@ CREATE FUNCTION public.is_round_editor(target_round_id uuid) RETURNS boolean
   );
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.is_round_editor(target_round_id uuid) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.is_round_editor(target_round_id uuid) FROM PUBLIC;
 
 -- 距離の構成の上限の判定。呼ぶのはSECURITY DEFINERのRPCの中だけである。
 CREATE FUNCTION public.distance_config_over_limit(p_distance numeric, p_total_ends numeric, p_arrows_per_end numeric) RETURNS boolean
@@ -304,7 +304,7 @@ CREATE FUNCTION public.distance_config_over_limit(p_distance numeric, p_total_en
   select p_distance > 100 or p_total_ends > 60 or p_arrows_per_end > 12;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.distance_config_over_limit(p_distance numeric, p_total_ends numeric, p_arrows_per_end numeric) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.distance_config_over_limit(p_distance numeric, p_total_ends numeric, p_arrows_per_end numeric) FROM PUBLIC;
 
 -- 矢のマスと点数が、距離の構成と的に収まるか。
 CREATE FUNCTION public.shot_fits(p_target_face_id uuid, p_total_ends bigint, p_arrows_per_end bigint, p_end bigint, p_shot_number bigint, p_score_str text, p_score_int bigint) RETURNS boolean
@@ -326,7 +326,7 @@ CREATE FUNCTION public.shot_fits(p_target_face_id uuid, p_total_ends bigint, p_a
     )
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.shot_fits(p_target_face_id uuid, p_total_ends bigint, p_arrows_per_end bigint, p_end bigint, p_shot_number bigint, p_score_str text, p_score_int bigint) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.shot_fits(p_target_face_id uuid, p_total_ends bigint, p_arrows_per_end bigint, p_end bigint, p_shot_number bigint, p_score_str text, p_score_int bigint) FROM PUBLIC;
 
 -- 同期の書き込みのRPC(ここからclear_shotsまで)。操作のID(event_id)で再送を照合し、効いた操作は記録した結果を返す。
 CREATE FUNCTION public.create_round(p_round_event_id uuid, p_id uuid, p_name text, p_date date, p_format text, p_bow_type text, p_distances jsonb) RETURNS jsonb
@@ -340,6 +340,7 @@ declare
   v_target_face_id uuid;
   v_is_marked boolean;
   v_distance_value numeric;
+  v_uuid_re constant text := '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$';
 begin
   perform 1 from users where id = auth.uid() for key share;
 
@@ -381,23 +382,14 @@ begin
     if jsonb_typeof(v_distance) <> 'object' then
       raise exception 'round_distances_invalid' using errcode = 'PT422';
     end if;
-    -- IDの形は、uuidに変換できるかで確かめる。
-    begin
-      if jsonb_typeof(v_distance -> 'distance_event_id') is distinct from 'string' then
-        raise invalid_text_representation;
-      end if;
-      perform (v_distance ->> 'distance_event_id')::uuid;
-    exception when invalid_text_representation then
+    if jsonb_typeof(v_distance -> 'distance_event_id') is distinct from 'string'
+      or (v_distance ->> 'distance_event_id') !~ v_uuid_re then
       raise exception 'distance_event_id_invalid' using errcode = 'PT422';
-    end;
-    begin
-      if jsonb_typeof(v_distance -> 'id') is distinct from 'string' then
-        raise invalid_text_representation;
-      end if;
-      perform (v_distance ->> 'id')::uuid;
-    exception when invalid_text_representation then
+    end if;
+    if jsonb_typeof(v_distance -> 'id') is distinct from 'string'
+      or (v_distance ->> 'id') !~ v_uuid_re then
       raise exception 'distance_id_invalid' using errcode = 'PT422';
-    end;
+    end if;
     if jsonb_typeof(v_distance -> 'position_key') is distinct from 'string'
       or (v_distance ->> 'position_key') = '' then
       raise exception 'distance_position_key_invalid' using errcode = 'PT422';
@@ -421,16 +413,13 @@ begin
     if p_format <> 'field' and not v_is_marked then
       raise exception 'distance_is_marked_invalid' using errcode = 'PT422';
     end if;
-    begin
-      if jsonb_typeof(v_distance -> 'total_ends') is distinct from 'number'
-        or jsonb_typeof(v_distance -> 'arrows_per_end') is distinct from 'number'
-        or jsonb_typeof(v_distance -> 'target_face_id') is distinct from 'string' then
-        raise invalid_text_representation;
-      end if;
-      v_target_face_id := (v_distance ->> 'target_face_id')::uuid;
-    exception when invalid_text_representation then
+    if jsonb_typeof(v_distance -> 'total_ends') is distinct from 'number'
+      or jsonb_typeof(v_distance -> 'arrows_per_end') is distinct from 'number'
+      or jsonb_typeof(v_distance -> 'target_face_id') is distinct from 'string'
+      or (v_distance ->> 'target_face_id') !~ v_uuid_re then
       raise exception 'distance_config_invalid' using errcode = 'PT422';
-    end;
+    end if;
+    v_target_face_id := (v_distance ->> 'target_face_id')::uuid;
     if (v_distance ->> 'total_ends')::numeric < 1
       or (v_distance ->> 'total_ends')::numeric <> trunc((v_distance ->> 'total_ends')::numeric)
       or (v_distance ->> 'arrows_per_end')::numeric < 1
@@ -489,7 +478,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.create_round(p_round_event_id uuid, p_id uuid, p_name text, p_date date, p_format text, p_bow_type text, p_distances jsonb) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.create_round(p_round_event_id uuid, p_id uuid, p_name text, p_date date, p_format text, p_bow_type text, p_distances jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.create_round(p_round_event_id uuid, p_id uuid, p_name text, p_date date, p_format text, p_bow_type text, p_distances jsonb) TO authenticated;
 
 CREATE FUNCTION public.create_distance(p_distance_event_id uuid, p_id uuid, p_round_id uuid, p_position_key text, p_distance bigint, p_total_ends bigint, p_arrows_per_end bigint, p_target_face_id uuid, p_is_marked boolean) RETURNS jsonb
@@ -571,7 +560,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.create_distance(p_distance_event_id uuid, p_id uuid, p_round_id uuid, p_position_key text, p_distance bigint, p_total_ends bigint, p_arrows_per_end bigint, p_target_face_id uuid, p_is_marked boolean) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.create_distance(p_distance_event_id uuid, p_id uuid, p_round_id uuid, p_position_key text, p_distance bigint, p_total_ends bigint, p_arrows_per_end bigint, p_target_face_id uuid, p_is_marked boolean) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.create_distance(p_distance_event_id uuid, p_id uuid, p_round_id uuid, p_position_key text, p_distance bigint, p_total_ends bigint, p_arrows_per_end bigint, p_target_face_id uuid, p_is_marked boolean) TO authenticated;
 
 CREATE FUNCTION public.update_round(p_round_event_id uuid, p_round_id uuid, p_changes jsonb) RETURNS jsonb
@@ -740,7 +729,7 @@ begin
 end;
 $_$;
 
-REVOKE EXECUTE ON FUNCTION public.update_round(p_round_event_id uuid, p_round_id uuid, p_changes jsonb) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.update_round(p_round_event_id uuid, p_round_id uuid, p_changes jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.update_round(p_round_event_id uuid, p_round_id uuid, p_changes jsonb) TO authenticated;
 
 CREATE FUNCTION public.update_distance(p_distance_event_id uuid, p_distance_id uuid, p_changes jsonb) RETURNS jsonb
@@ -964,7 +953,7 @@ begin
 end;
 $_$;
 
-REVOKE EXECUTE ON FUNCTION public.update_distance(p_distance_event_id uuid, p_distance_id uuid, p_changes jsonb) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.update_distance(p_distance_event_id uuid, p_distance_id uuid, p_changes jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.update_distance(p_distance_event_id uuid, p_distance_id uuid, p_changes jsonb) TO authenticated;
 
 CREATE FUNCTION public.disable_round(p_round_event_id uuid, p_round_id uuid) RETURNS jsonb
@@ -1010,7 +999,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.disable_round(p_round_event_id uuid, p_round_id uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.disable_round(p_round_event_id uuid, p_round_id uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.disable_round(p_round_event_id uuid, p_round_id uuid) TO authenticated;
 
 CREATE FUNCTION public.disable_distance(p_distance_event_id uuid, p_distance_id uuid) RETURNS jsonb
@@ -1030,7 +1019,7 @@ begin
     return jsonb_build_object('applied', false, 'reason', 'MISSING');
   end if;
 
-  perform 1 from rounds where id = v_round_id for share;
+  select disabled_at into v_round_disabled_at from rounds where id = v_round_id for share;
 
   -- 履歴への追記はこのロックの後に行う(同じ距離の履歴のseqを確定の順に並べるため)。
   select disabled_at into v_distance_disabled_at
@@ -1047,7 +1036,6 @@ begin
     return jsonb_build_object('applied', true, 'reason', null::text);
   end if;
 
-  select disabled_at into v_round_disabled_at from rounds where id = v_round_id;
   if v_distance_disabled_at is not null or v_round_disabled_at is not null then
     return jsonb_build_object('applied', false, 'reason', 'DISABLED');
   end if;
@@ -1063,7 +1051,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.disable_distance(p_distance_event_id uuid, p_distance_id uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.disable_distance(p_distance_event_id uuid, p_distance_id uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.disable_distance(p_distance_event_id uuid, p_distance_id uuid) TO authenticated;
 
 -- 矢の記録。射手の番号は自由で、権限はラウンドの所有者であることだけで決まる。
@@ -1236,7 +1224,7 @@ begin
 end;
 $_$;
 
-REVOKE EXECUTE ON FUNCTION public.record_shots(p_shots jsonb) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.record_shots(p_shots jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.record_shots(p_shots jsonb) TO authenticated;
 
 CREATE FUNCTION public.clear_shots(p_shots jsonb) RETURNS jsonb
@@ -1363,7 +1351,7 @@ begin
 end;
 $_$;
 
-REVOKE EXECUTE ON FUNCTION public.clear_shots(p_shots jsonb) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.clear_shots(p_shots jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.clear_shots(p_shots jsonb) TO authenticated;
 
 CREATE POLICY select_if_readable ON public.rounds FOR SELECT TO authenticated

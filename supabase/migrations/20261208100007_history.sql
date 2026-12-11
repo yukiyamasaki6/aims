@@ -26,7 +26,7 @@ CREATE FUNCTION public.history_rounds(p_format text, p_bow_type text, p_date_fro
     and (p_bow_type is null or r.bow_type = p_bow_type)
     and (p_date_from is null or r.date >= p_date_from)
     and (p_date_to is null or r.date <= p_date_to)
-    and (p_distances is null or coalesce((
+    and (p_distances is null or (
       select count(*) = jsonb_array_length(p_distances)
         and bool_and(coalesce(
           d.is_marked
@@ -40,10 +40,10 @@ CREATE FUNCTION public.history_rounds(p_format text, p_bow_type text, p_date_fro
           and dd.disabled_at is null
       ) d
       left join jsonb_array_elements(p_distances) with ordinality as c(value, n) on c.n = d.n
-    ), false));
+    ));
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.history_rounds(p_format text, p_bow_type text, p_date_from date, p_date_to date, p_distances jsonb, p_owner_ids uuid[]) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.history_rounds(p_format text, p_bow_type text, p_date_from date, p_date_to date, p_distances jsonb, p_owner_ids uuid[]) FROM PUBLIC;
 
 -- 各ラウンドに、呼び出し元が所有者かと、名前を決めた所有者の名前(所有者に加わった順。round_owners.created_at、同じなら user_id)を添える。
 -- 続きがあるときは、返した最後の行の並びの値を`after`として返す。続きの取得では、端末がそれを`p_after`に送り返し、その値より後の行を返す。
@@ -125,7 +125,7 @@ CREATE FUNCTION public.rounds_list(p_owner_ids uuid[], p_date_direction text, p_
   ) ds;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.rounds_list(p_owner_ids uuid[], p_date_direction text, p_score_direction text, p_format text, p_bow_type text, p_after jsonb, p_limit integer, p_date_from date, p_date_to date, p_distances jsonb) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.rounds_list(p_owner_ids uuid[], p_date_direction text, p_score_direction text, p_format text, p_bow_type text, p_after jsonb, p_limit integer, p_date_from date, p_date_to date, p_distances jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.rounds_list(p_owner_ids uuid[], p_date_direction text, p_score_direction text, p_format text, p_bow_type text, p_after jsonb, p_limit integer, p_date_from date, p_date_to date, p_distances jsonb) TO authenticated;
 
 -- 距離を単位にした点数の一覧。続きの扱いはrounds_listと同じである。
@@ -161,11 +161,10 @@ CREATE FUNCTION public.distances_list(p_owner_ids uuid[], p_date_direction text,
         from shots s
         where s.distance_id = d.id
       ) t
-      where p_distance is null or coalesce(
+      where p_distance is null or (
         d.is_marked
         and d.distance = (p_distance->>'distance')::bigint
-        and (p_distance->>'target_face_id' is null or d.target_face_id = (p_distance->>'target_face_id')::uuid),
-        false)
+        and (p_distance->>'target_face_id' is null or d.target_face_id = (p_distance->>'target_face_id')::uuid))
     ),
     origin as (
       select
@@ -218,12 +217,12 @@ CREATE FUNCTION public.distances_list(p_owner_ids uuid[], p_date_direction text,
   from page;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.distances_list(p_owner_ids uuid[], p_date_direction text, p_score_direction text, p_format text, p_bow_type text, p_after jsonb, p_limit integer, p_date_from date, p_date_to date, p_distance jsonb) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.distances_list(p_owner_ids uuid[], p_date_direction text, p_score_direction text, p_format text, p_bow_type text, p_after jsonb, p_limit integer, p_date_from date, p_date_to date, p_distance jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.distances_list(p_owner_ids uuid[], p_date_direction text, p_score_direction text, p_format text, p_bow_type text, p_after jsonb, p_limit integer, p_date_from date, p_date_to date, p_distance jsonb) TO authenticated;
 
 -- 点数一覧のCSV出力の読み取り。p_idsがnullの初回は、条件に一致する全項目のIDを画面の順に並べた"ids"と、先頭からp_limit件の"items"を返す。
 -- p_idsがある続きは、指定したIDのうち今も条件に一致するものの"items"を、IDの順に返す。続きにも初回と同じ条件を渡す。
--- 項目は名前つきで、端末の出力の型(domain/round-export.ts)と同じ名前にする。射手の名前は、同じ番号の所有者の利用者から引く。
+-- 項目は名前つきで、端末の出力の型(apps/web/src/history/csv.ts)と同じ名前にする。射手の名前は、同じ番号の所有者の利用者から引く。
 CREATE FUNCTION public.rounds_export(p_owner_ids uuid[], p_date_direction text, p_score_direction text, p_format text, p_bow_type text, p_ids uuid[], p_limit integer, p_date_from date, p_date_to date, p_distances jsonb) RETURNS jsonb
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
@@ -308,7 +307,7 @@ CREATE FUNCTION public.rounds_export(p_owner_ids uuid[], p_date_direction text, 
   );
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.rounds_export(p_owner_ids uuid[], p_date_direction text, p_score_direction text, p_format text, p_bow_type text, p_ids uuid[], p_limit integer, p_date_from date, p_date_to date, p_distances jsonb) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.rounds_export(p_owner_ids uuid[], p_date_direction text, p_score_direction text, p_format text, p_bow_type text, p_ids uuid[], p_limit integer, p_date_from date, p_date_to date, p_distances jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.rounds_export(p_owner_ids uuid[], p_date_direction text, p_score_direction text, p_format text, p_bow_type text, p_ids uuid[], p_limit integer, p_date_from date, p_date_to date, p_distances jsonb) TO authenticated;
 
 commit;

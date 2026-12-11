@@ -25,7 +25,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.require_team_admin() FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.require_team_admin() FROM PUBLIC;
 
 -- チーム、所属、招待コード。招待コードは読める人が違うため別の表にし、チームごとに0か1行である。
 CREATE TABLE public.teams (
@@ -93,7 +93,7 @@ CREATE FUNCTION public.is_team_member(target_team_id uuid) RETURNS boolean
   );
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.is_team_member(target_team_id uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.is_team_member(target_team_id uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.is_team_member(target_team_id uuid) TO authenticated;
 
 -- チームの管理者かどうか。招待コードの閲覧のポリシーが使う。
@@ -107,7 +107,7 @@ CREATE FUNCTION public.is_team_admin(target_team_id uuid) RETURNS boolean
   );
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.is_team_admin(target_team_id uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.is_team_admin(target_team_id uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.is_team_admin(target_team_id uuid) TO authenticated;
 
 -- チームの書き込み。操作者の利用者の行をロックする。所属を変える操作は、チームの行もロックして順に処理する。
@@ -133,7 +133,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.create_team(p_name text) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.create_team(p_name text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.create_team(p_name text) TO authenticated;
 
 CREATE FUNCTION public.rename_team(p_team_id uuid, p_name text) RETURNS void
@@ -150,7 +150,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.rename_team(p_team_id uuid, p_name text) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.rename_team(p_team_id uuid, p_name text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.rename_team(p_team_id uuid, p_name text) TO authenticated;
 
 CREATE FUNCTION public.delete_team(p_team_id uuid) RETURNS void
@@ -168,7 +168,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.delete_team(p_team_id uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.delete_team(p_team_id uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.delete_team(p_team_id uuid) TO authenticated;
 
 CREATE FUNCTION public.issue_team_invite_code(p_team_id uuid) RETURNS text
@@ -196,7 +196,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.issue_team_invite_code(p_team_id uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.issue_team_invite_code(p_team_id uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.issue_team_invite_code(p_team_id uuid) TO authenticated;
 
 CREATE FUNCTION public.delete_team_invite_code(p_team_id uuid) RETURNS void
@@ -213,7 +213,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.delete_team_invite_code(p_team_id uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.delete_team_invite_code(p_team_id uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.delete_team_invite_code(p_team_id uuid) TO authenticated;
 
 CREATE FUNCTION public.join_team(p_invite_code text) RETURNS uuid
@@ -241,7 +241,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.join_team(p_invite_code text) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.join_team(p_invite_code text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.join_team(p_invite_code text) TO authenticated;
 
 -- 対象が自分なら脱退、他人ならチームの管理者がチームから外す。
@@ -262,7 +262,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.remove_team_member(p_team_id uuid, p_user_id uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.remove_team_member(p_team_id uuid, p_user_id uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.remove_team_member(p_team_id uuid, p_user_id uuid) TO authenticated;
 
 CREATE FUNCTION public.set_team_member_role(p_team_id uuid, p_user_id uuid, p_role text) RETURNS void
@@ -282,7 +282,7 @@ begin
 end;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.set_team_member_role(p_team_id uuid, p_user_id uuid, p_role text) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.set_team_member_role(p_team_id uuid, p_user_id uuid, p_role text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.set_team_member_role(p_team_id uuid, p_user_id uuid, p_role text) TO authenticated;
 
 CREATE POLICY select_if_member ON public.teams FOR SELECT TO authenticated USING (public.is_team_member(id));
