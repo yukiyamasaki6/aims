@@ -2,7 +2,12 @@
 // 写しは、最後にオンラインで得た一覧を利用者ごとに端末へ残したもので、取得が終わる前と、取得の失敗・時間切れのときと、オフラインで使う。
 // サインアウトでは消さず、別の利用者は名前が違い読めない。退会での消去は、保存の登録表(`storage`)が名前から行う。
 // 保存先が使えない・満杯の環境と、この実装以外が書いた壊れた値は、想定外とする(そのとき投げる)。
-import type { ContentFetcher, FetchResult } from "@/action";
+import {
+  type ContentFetcher,
+  type FetchResult,
+  type WhenOnline,
+  whenOnlineOf,
+} from "@/action";
 import type { Tables } from "@/database-types";
 import {
   type DatabaseGateway,
@@ -12,6 +17,7 @@ import {
   type QueryOutcome,
 } from "@/server";
 import type { IdentityReader } from "@/session";
+import type { Connectivity } from "@/signals";
 import {
   type DeviceStorage,
   type ReferenceKind,
@@ -36,8 +42,6 @@ type ReferenceList<T> = {
   saved(): T | null;
   // 取得して、取得に使ったセッションの利用者の写しを、最新で上書きする。取得できないときは、結果をそのまま返す(写しは呼ぶ側が先に見せる)。
   fetch(): Promise<FetchResult<T>>;
-  // 写しが書かれたら知らせる。解除する関数を返す。
-  watch(listener: () => void): () => void;
 };
 
 // 保存するプリセットの内容。距離は`preset_distances`の行と同じ名前で持つ(保存の関数の距離の配列のキーと同じ)。最上位の引数名は持たない。
@@ -61,8 +65,13 @@ export type PresetToSave = {
 export type PresetWriteResult = FetchResult<null>;
 
 export type Reference = {
-  targetFaces: ReferenceList<TargetFaceOption[]>;
+  targetFaces: ReferenceList<TargetFaceOption[]> & {
+    // 写しが書かれたら知らせる(記録の持ち主が表示を導き直す)。解除する関数を返す。
+    watch(listener: () => void): () => void;
+  };
   presets: ReferenceList<Presets>;
+  // 取得が通信できなかったときの、取り直しの合図。
+  whenOnline: WhenOnline;
   // 表示中の構成をプリセットとして保存する。
   savePreset(preset: PresetToSave): Promise<PresetWriteResult>;
   // 確認の後に呼ぶ、個人のプリセットの削除。
@@ -91,7 +100,7 @@ function saveArgs(preset: PresetToSave) {
   };
 }
 
-// 写しの読み書きと、書いたときの通知。種類ごとに1つ作る。
+// 写しの読み書きと、書いたときの通知(的の写しだけが使う)。種類ごとに1つ作る。
 function createSnapshot<T>(
   kind: ReferenceKind,
   deps: { storage: Pick<DeviceStorage, "local">; identity: IdentityReader },
@@ -130,6 +139,7 @@ export function createReference(deps: {
   identity: IdentityReader;
   content: ContentFetcher;
   database: RoundsDatabase;
+  connectivity: Connectivity;
 }): Reference {
   const { content, database } = deps;
   const faceSnapshot = createSnapshot<TargetFaceOption[]>("target-faces", deps);
@@ -217,8 +227,8 @@ export function createReference(deps: {
     presets: {
       saved: presetSnapshot.read,
       fetch: fetchPresets,
-      watch: presetSnapshot.watch,
     },
+    whenOnline: whenOnlineOf(deps.connectivity),
     savePreset: (preset) => write(() => sendSave(preset)),
     deletePreset: (presetId) => write(() => sendDelete(presetId)),
   };

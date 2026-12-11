@@ -81,6 +81,7 @@ export function createRounds(deps: RoundsDeps): Rounds {
     identity: deps.identity,
     content,
     database,
+    connectivity,
   });
   const records = createRoundRecords({
     database,
@@ -112,7 +113,6 @@ export function createRounds(deps: RoundsDeps): Rounds {
   const roundStart = createRoundStart({
     records,
     clock: deps.clock,
-    connectivity,
     pageNavigation: deps.pageNavigation,
   });
   const scorecard: ScorecardDeps = {
