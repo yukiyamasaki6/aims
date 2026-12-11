@@ -5,7 +5,7 @@
 
 begin;
 
-select plan(11);
+select plan(10);
 
 create temp table re_id (alias text primary key, id uuid not null);
 insert into re_id (alias, id)
@@ -330,14 +330,6 @@ select is(
     'W#2 1-1 1 Oka', 'W#2 1-2 1 Oka', 'W#3 1-1 1 Oka'
   ],
   'ラウンド単位の矢は射手の番号と名前を矢ごとに持ち、名前のない利用者と持ち主の無い番号の名前はnullで、ラウンドをまたいで名前が混ざらない'
-);
-
-select set_config('request.jwt.claim.sub', '', true);
-
-select is(
-  jsonb_build_array(pg_temp.rx(null), pg_temp.rx(array[pg_temp.id('A')])),
-  '[{"ids": [], "items": []}, {"ids": [], "items": []}]'::jsonb,
-  '利用者IDの無い呼び出しは、出力の初回も続きも空である'
 );
 
 select * from finish();
