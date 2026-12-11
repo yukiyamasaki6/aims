@@ -3,7 +3,7 @@
 -- 権限を確かめる記録と利用者は、復元先から選ぶ: 論理削除されていない記録を1件、その持ち主を1人、
 -- その記録を読めないはずの利用者(持ち主でも、持ち主と同じチームのメンバーでもない利用者)を1人。
 -- 匿名化先の利用者(退会した利用者の記録の付け替え先)は、実在の利用者ではないため、読めない利用者に選ばない(持ち主とチームのメンバーにはなれない)。
--- 使い方: psql -v endpoint=<期待するWorkerのURL。空なら送り先を確かめない> -f check-pre-resume.sql
+-- 使い方: psql -v endpoint=<期待するWorkerのURL。空なら送り先は一致しない> -f check-pre-resume.sql
 \set ON_ERROR_STOP on
 begin transaction read only;
 select set_config('check.endpoint', :'endpoint', true);
@@ -49,13 +49,12 @@ begin
   order by u.created_at, u.id
   limit 1;
   raise notice 'RESULT other_found=%', other_id is not null;
-  -- 権限: 利用者の権限に切り替えて読む。権限の拒否は件数ではなく denied にする。
+  -- 権限: 利用者の権限に切り替えて読む。権限の拒否は件数ではなく denied にする。役割は、各ブロックの後の reset role で戻す。
   if owner_id is not null then
     perform set_config('request.jwt.claims', jsonb_build_object('sub', owner_id, 'role', 'authenticated')::text, true);
     begin
       set local role authenticated;
       select count(*) into n from public.rounds where id = target_round;
-      reset role;
       raise notice 'RESULT owner_reads=%', n;
     exception when insufficient_privilege then
       raise notice 'RESULT owner_reads=denied';
@@ -67,7 +66,6 @@ begin
     begin
       set local role authenticated;
       select count(*) into n from public.rounds where id = target_round;
-      reset role;
       raise notice 'RESULT other_reads=%', n;
     exception when insufficient_privilege then
       raise notice 'RESULT other_reads=denied';
@@ -78,7 +76,6 @@ begin
   begin
     set local role anon;
     perform count(*) from public.rounds;
-    reset role;
     raise notice 'RESULT anon=allowed';
   exception when insufficient_privilege then
     raise notice 'RESULT anon=denied';
