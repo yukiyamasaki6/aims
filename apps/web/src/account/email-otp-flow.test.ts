@@ -22,6 +22,7 @@ describe("メールOTPの判断", () => {
       pending: null,
       captchaToken: null,
       resendCooldown: 60,
+      generation: sending.generation + 1,
     });
   });
   it("メール入力へ戻ると、コード入力の失敗を消し、再送待機は保持する", () => {

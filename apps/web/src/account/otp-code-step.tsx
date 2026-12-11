@@ -2,14 +2,13 @@
 
 import { useTranslations } from "next-intl";
 import { type RefObject, useId } from "react";
-import { BACK_CONTROL_CLASS, BackIcon } from "@/shell";
 import { BusyButton, FieldError, Input } from "@/ui";
 import { AUTH_CODE_LENGTH } from "./auth-code";
+import { BackButton } from "./back-button";
 import type { EmailOtpFlow } from "./email-otp-flow";
 import { Turnstile, type TurnstileReset } from "./turnstile";
 import { useAuthTexts } from "./use-auth-texts";
 import type { useCheckWait } from "./use-check-wait";
-import { useCodeInput } from "./use-code-entry";
 
 // 実行中の確認(verify)か、コードの送付(send。この段階では再送)。どちらかが実行中の間は、3つのボタンを無効にする。
 type Pending = "verify" | "send" | null;
@@ -20,14 +19,10 @@ type OtpCodeStepProps = {
   screen: {
     state: Pick<
       EmailOtpFlow,
-      "fieldErrors" | "pending" | "error" | "resendCooldown"
+      "fieldErrors" | "pending" | "error" | "resendCooldown" | "generation"
     >;
     view: {
-      dispatch(
-        event:
-          | { type: "captchaChecked"; token: string | null }
-          | { type: "emailStepReturned" },
-      ): void;
+      dispatch(event: { type: "captchaChecked"; token: string | null }): void;
     };
     checkRef: RefObject<TurnstileReset | undefined>;
   };
@@ -38,9 +33,12 @@ type OtpCodeStepProps = {
   verifyVariant: "default" | "destructive";
   onVerify: (code: string) => void;
   onResend: () => void;
+  // 本文の左上の「戻る」で、メール入力の段階へ戻す。渡されたとき(見出しに「戻る」の無いサインイン)だけ出す。
+  onBack?: () => void;
 };
 
-// メール確認コードの流れの状態から、コード入力の段階を描く。コードの入力値は、この部品が持つ。
+// メール確認コードの流れの状態から、コード入力の段階を描く。
+// コード欄は値を制御せず、送信時に読む。欄は、送付の受け付けごと(世代が進むごと)に作り直して空にする。失敗では作り直さず、入力が保たれる。
 export function OtpCodeStep({
   email,
   screen: { state: flow, view, checkRef },
@@ -50,30 +48,29 @@ export function OtpCodeStep({
   verifyVariant,
   onVerify,
   onResend,
+  onBack,
 }: OtpCodeStepProps) {
   const t = useTranslations("auth");
   const texts = useAuthTexts();
   const codeErrorId = useId();
-  const [code, setCode] = useCodeInput(flow.resendCooldown);
   const error = texts.screenError(flow.error, flow.fieldErrors.captcha);
   return (
     <>
-      <button
-        type="button"
-        onClick={() => view.dispatch({ type: "emailStepReturned" })}
-        disabled={flow.pending !== null}
-        className={`${BACK_CONTROL_CLASS} self-start`}
-      >
-        <BackIcon />
-        <span className="sr-only">{t("back")}</span>
-      </button>
+      {onBack && (
+        <BackButton
+          onBack={onBack}
+          disabled={flow.pending !== null}
+          className="self-start"
+        />
+      )}
       <p className="text-center text-muted-foreground text-sm">
         {t("otpDescription", { email })}
       </p>
       <form
+        key={flow.generation}
         onSubmit={(e) => {
           e.preventDefault();
-          onVerify(code);
+          onVerify(String(new FormData(e.currentTarget).get("code") ?? ""));
         }}
         noValidate
         className="flex w-full flex-col gap-3"
@@ -91,8 +88,6 @@ export function OtpCodeStep({
               placeholder={t("otpCodePlaceholder")}
               className="text-center tracking-widest"
               maxLength={AUTH_CODE_LENGTH}
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
               {...aria}
             />
           )}

@@ -1,7 +1,6 @@
-import { act, renderHook } from "@testing-library/react";
+import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { RESEND_COOLDOWN_SECONDS } from "./auth-code";
-import { useCodeInput, useResendCooldownTick } from "./use-code-entry";
+import { useResendCooldownTick } from "./use-resend-cooldown-tick";
 
 describe("useResendCooldownTick", () => {
   it("再送待機が0のとき、計時を予約しない", () => {
@@ -77,28 +76,5 @@ describe("useResendCooldownTick", () => {
 
     // Then
     expect(cancel).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("useCodeInput", () => {
-  it("再送待機が始めの秒数に戻る(再送が受理された)と値を消し、その前後の秒数では消さない", () => {
-    // Given
-    const { result, rerender } = renderHook(
-      ({ seconds }) => useCodeInput(seconds),
-      { initialProps: { seconds: RESEND_COOLDOWN_SECONDS - 1 } },
-    );
-    act(() => result.current[1]("123"));
-    const before = result.current[0];
-
-    // When
-    rerender({ seconds: RESEND_COOLDOWN_SECONDS });
-    const at = result.current[0];
-    act(() => result.current[1]("456"));
-    rerender({ seconds: RESEND_COOLDOWN_SECONDS - 1 });
-
-    // Then
-    expect(before).toBe("123");
-    expect(at).toBe("");
-    expect(result.current[0]).toBe("456");
   });
 });

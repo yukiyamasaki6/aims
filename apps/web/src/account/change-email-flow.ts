@@ -32,7 +32,7 @@ export type ChangeEmailFlow = {
   readonly currentEmail: string | null;
   // 変更先のメールアドレス。コード確認の段階だけが持つ。
   readonly newEmail: string | null;
-  // 欄ごとの、認証サービスがコードを確認できたか。確認できた欄は、再送、戻る、要求しなおしまで、確認の対象にしない。
+  // 欄ごとの、認証サービスがコードを確認できたか。確認できた欄は、再送まで、確認の対象にしない。
   readonly confirmed: { readonly [F in CodeField]: boolean };
   readonly captchaToken: string | null;
   readonly pending: Operation | null;
@@ -41,9 +41,9 @@ export type ChangeEmailFlow = {
   readonly resendCooldown: number;
   readonly fieldErrors: FieldErrors<"email" | "captcha" | CodeField>;
   readonly error: AuthFailureKind | null;
-  // 変更が完了したか。終わりの状態で、入力の段階には戻らない。
+  // 変更が完了したか。終わりの状態。
   readonly completed: boolean;
-  // コード欄の世代。要求と再送の受け付けで進み、画面が、欄を作り直して値を消すために使う。
+  // コード欄の世代。再送の受け付けで進み、画面が、欄を作り直して値を消すために使う。
   readonly generation: number;
 };
 
@@ -141,12 +141,10 @@ export function beginResendEmailChangeCode(
 // requested: 要求が受け付けられた(応答の現在のメールアドレスと、要求した新しいメールアドレス)。
 // confirmed: 確認の結果(確認できた欄、誤りまたは期限切れだった欄、完了したか、コードに紐づかない最初の失敗)。
 // resent: 再送が受け付けられた。failed: 要求の失敗。refused: 再送の失敗(トークンを使った)。
-// backed: コード確認から入力へ戻る。
 export type ChangeEmailEvent =
   | { type: "captchaChecked"; token: string | null }
   | CheckEvent
   | { type: "cooldownTicked" }
-  | { type: "backed" }
   | { type: "requested"; currentEmail: string; newEmail: string }
   | {
       type: "confirmed";
@@ -173,24 +171,9 @@ export function changeEmailReducer(
         ...flow,
         resendCooldown: decrementResendCooldown(flow.resendCooldown),
       };
-    // 応答待ちに戻ると、遅れて届いた応答が別の段階へ反映されるため、操作中は戻らない。
-    case "backed":
-      return flow.pending !== null ? flow : backToEmail(flow);
     default:
       return settle(flow, event);
   }
-}
-
-function backToEmail(flow: ChangeEmailFlow): ChangeEmailFlow {
-  return {
-    ...flow,
-    step: "email",
-    newEmail: null,
-    confirmed: NONE_CONFIRMED,
-    captchaToken: null,
-    error: null,
-    fieldErrors: {},
-  };
 }
 
 type Settlement = Extract<
@@ -202,7 +185,7 @@ type Settlement = Extract<
 
 // 操作の結果。実行中を解除し、結果を反映する。
 // 実行中は`error`・`fieldErrors`が空であること(`begin`が開始で空にし、実行中に変えるのは結果だけ)を前提とし、以前のエラーはここでは消さない。
-// 要求と再送の受け付けは、コード欄の世代を進める(欄を作り直して空にする)。要求の受け付けは、コード確認の段階にする(入力の段階は、確認できた欄もトークンも持たない)。再送の受け付けは、確認できた欄を解く。
+// 要求の受け付けは、コード確認の段階にする(入力の段階は、確認できた欄もトークンも持たない)。再送の受け付けは、コード欄の世代を進め(欄を作り直して空にする)、確認できた欄を解く。
 // 確認の結果は、完了なら完了にする(終わりの状態)。そうでなければ確認できた欄を加え、誤りだった欄に誤りを、最初の失敗を全体に示す。
 // 再送の受け付けは、両方の新しいコードが送られ前のコードが無効になるため、待ちを始める。
 // セキュリティチェックのトークンは、再送の成功も失敗(refused)も使ったため消費する。
@@ -216,7 +199,6 @@ function settle(flow: ChangeEmailFlow, event: Settlement): ChangeEmailFlow {
         newEmail: event.newEmail,
         pending: null,
         resendCooldown: RESEND_COOLDOWN_SECONDS,
-        generation: flow.generation + 1,
       };
     case "confirmed":
       return event.completed

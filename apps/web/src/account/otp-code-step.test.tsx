@@ -41,6 +41,7 @@ function createStep(
         pending: null,
         error: null,
         resendCooldown: 0,
+        generation: 0,
         ...state,
       },
       view: { dispatch },
@@ -114,9 +115,9 @@ describe("OtpCodeStep", () => {
       expect(props.onResend).toHaveBeenCalledTimes(1);
     });
 
-    it("本文の「戻る」を押すと、流れへ戻る出来事を送る", async () => {
+    it("onBackを渡すと、本文に「戻る」を出し、押すとonBackを呼ぶ", async () => {
       // Given
-      const { props, dispatch } = createStep();
+      const { props } = createStep({}, { onBack: vi.fn() });
       renderStep(props);
       const user = userEvent.setup();
 
@@ -124,9 +125,40 @@ describe("OtpCodeStep", () => {
       await user.click(screen.getByRole("button", { name: authText("back") }));
 
       // Then
-      expect(dispatch).toHaveBeenCalledExactlyOnceWith({
-        type: "emailStepReturned",
-      });
+      expect(props.onBack).toHaveBeenCalledOnce();
+    });
+
+    it("onBackを渡さないと、本文に「戻る」を出さない", () => {
+      // Given
+
+      // When
+      renderStep(createStep().props);
+
+      // Then
+      expect(
+        screen.queryByRole("button", { name: authText("back") }),
+      ).toBeNull();
+    });
+
+    it("世代が進むと、入力したコードを消す", async () => {
+      // Given
+      const { props } = createStep();
+      const { rerender } = renderStep(props);
+      await userEvent.type(codeInput(), "123456");
+
+      // When
+      rerender(
+        <OtpCodeStep
+          {...props}
+          screen={{
+            ...props.screen,
+            state: { ...props.screen.state, generation: 1 },
+          }}
+        />,
+      );
+
+      // Then
+      expect(codeInput()).toHaveValue("");
     });
 
     it("チェックの完了を流れへ送り、チェックの失敗をcheckPropsの通知先へ渡す", () => {
@@ -157,7 +189,7 @@ describe("OtpCodeStep", () => {
         // Given
 
         // When
-        renderStep(createStep({ pending }).props);
+        renderStep(createStep({ pending }, { onBack: vi.fn() }).props);
 
         // Then
         for (const name of [
