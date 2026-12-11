@@ -60,7 +60,7 @@ export function DistanceInfo({
 }
 
 export type DistanceInfoItem = {
-  key: string | number;
+  key: string;
   distance: number | null;
   isMarked: boolean;
   face: TargetFaceView;
@@ -68,27 +68,10 @@ export type DistanceInfoItem = {
   totalEnds: number;
 };
 
-// 複数の距離情報を縦に並べて描画する。DistanceInfoが的情報を左側のすぐ右に置き、
-// 左側に最小幅を持たせるため、行をまたいで的情報の左端が揃う。
-function DistanceInfoList({
-  items,
-  format,
-}: {
-  items: DistanceInfoItem[];
-  format: string;
-}) {
-  return (
-    <div className="flex flex-col gap-2">
-      {items.map(({ key, ...item }) => (
-        <DistanceInfo key={key} format={format} {...item} />
-      ))}
-    </div>
-  );
-}
-
 // プリセット（またはラウンド構成全体）の内容表示（種別・弓種＋距離一覧）。
 // プリセット選択画面の展開表示と、プリセット保存確認ダイアログの両方で
-// 同じ見た目を共有するために使う。
+// 同じ見た目を共有するために使う。距離の行は、DistanceInfoが左側に最小幅を
+// 持たせるため、行をまたいで的情報の左端が揃う。
 export function PresetInfo({
   format,
   bowType,
@@ -108,7 +91,11 @@ export function PresetInfo({
           bowType: bowTypeLabel(bowType),
         })}
       </span>
-      <DistanceInfoList format={format} items={distances} />
+      <div className="flex flex-col gap-2">
+        {distances.map(({ key, ...item }) => (
+          <DistanceInfo key={key} format={format} {...item} />
+        ))}
+      </div>
     </div>
   );
 }
