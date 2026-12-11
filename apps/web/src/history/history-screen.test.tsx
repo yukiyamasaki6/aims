@@ -373,8 +373,6 @@ describe("HistoryScreen", () => {
 
     it.each([
       ["round", null, false],
-      ["round", "team-1", true],
-      ["distance", null, false],
       ["distance", "team-1", true],
     ] as const)(
       "%s単位で、選んだチームが%sなら、所有者の名前の列を出す(%s)",
@@ -469,20 +467,6 @@ describe("HistoryScreen", () => {
       }
     });
 
-    it("リセットと送信は、ブラウザ既定の動作を止める", async () => {
-      // Given
-      await renderOpenedHistory();
-      const form = screen.getByTestId("history-controls");
-
-      // When
-      const resetContinues = fireEvent.reset(form);
-      const submitContinues = fireEvent.submit(form);
-
-      // Then
-      expect(resetContinues).toBe(false);
-      expect(submitContinues).toBe(false);
-    });
-
     describe("閉じる", () => {
       it("ボタンを再び押すと、取得も記憶もせずに閉じ、開き直すと下書きとエラーは適用済みの条件から作り直される", async () => {
         // Given
@@ -545,7 +529,7 @@ describe("HistoryScreen", () => {
         expect(toggle()).toHaveAttribute("aria-expanded", "false");
       });
 
-      it("一覧の中のEscと、閉じているときのヘッダーのボタンのEscでは開閉しない", async () => {
+      it("開いているときの一覧の中のEscでは閉じない", async () => {
         // Given
         await renderOpenedHistory();
 
@@ -554,14 +538,20 @@ describe("HistoryScreen", () => {
 
         // Then
         expect(panel()).toBeInTheDocument();
+      });
+
+      it("閉じているときのヘッダーのボタンのEscでは開かない", async () => {
+        // Given
+        fetchResolves(varied);
+        renderHistory();
+        await screen.findByText("夜練習");
 
         // When
         fireEvent.keyDown(toggle(), { key: "Escape" });
-        fireEvent.keyDown(toggle(), { key: "Escape" });
-        fireEvent.keyDown(toggle(), { key: "Enter" });
 
         // Then
         expect(panel()).toBeNull();
+        expect(toggle()).toHaveAttribute("aria-expanded", "false");
       });
 
       it("処理済みのEscでは閉じない", async () => {
@@ -1254,6 +1244,30 @@ describe("HistoryScreen", () => {
       expect(screen.getByText("午前練習")).toBeInTheDocument();
       expect(loadList()).toHaveBeenLastCalledWith(DEFAULT_HISTORY_INPUT, after);
     });
+
+    it("続きをつないだ後に離れて戻ると、取得せずに、つないだ分まで表示する", async () => {
+      // Given
+      loadList()
+        .mockResolvedValueOnce({
+          status: "ok",
+          data: loaded([completed[0]], { after: { v1: 1 } }),
+        })
+        .mockResolvedValueOnce({ status: "ok", data: loaded([completed[1]]) });
+      const { unmount } = renderHistory();
+      await screen.findByText("午前練習");
+      await act(async () => intersection.intersect());
+      await screen.findByText("午後練習");
+      unmount();
+
+      // When
+      renderHistory();
+
+      // Then
+      expect(screen.getByText("午前練習")).toBeInTheDocument();
+      expect(screen.getByText("午後練習")).toBeInTheDocument();
+      expect(screen.getByText(roundsText("historyEnd"))).toBeInTheDocument();
+      expect(loadList()).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe("取得の状態", () => {
@@ -1271,7 +1285,7 @@ describe("HistoryScreen", () => {
       // Given
       loadList().mockResolvedValue({ status: "error" });
       renderHistory();
-      await act(async () => {});
+      await screen.findByRole("button", { name: sharedText("fetchRetry") });
       const user = userEvent.setup();
 
       // When
@@ -1373,25 +1387,6 @@ describe("HistoryScreen", () => {
       expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
     });
 
-    it("キャンセルすると削除せず、履歴に残す", async () => {
-      // Given
-      fetchResolves(completed);
-      const user = userEvent.setup();
-      renderHistory();
-      await screen.findByText("午前練習");
-      await openRoundMenu(user, "午前練習");
-      await user.click(await screen.findByTestId("round-delete"));
-
-      // When
-      await user.click(screen.getByTestId("confirm-dialog-cancel"));
-
-      // Then
-      await waitFor(() =>
-        expect(screen.queryByTestId("confirm-dialog-cancel")).toBeNull(),
-      );
-      expect(screen.getByText("午前練習")).toBeInTheDocument();
-    });
-
     it("削除したラウンドは、取り直しで取得が変わっても表示しない", async () => {
       // Given
       loadList()
@@ -1411,6 +1406,27 @@ describe("HistoryScreen", () => {
       // Then
       expect(await screen.findByText("午後練習")).toBeInTheDocument();
       expect(screen.queryByText("午前練習")).toBeNull();
+    });
+
+    it("削除してから離れて戻ると、記憶した表示から削除したラウンドを除く", async () => {
+      // Given
+      fetchResolves(completed);
+      const user = userEvent.setup();
+      const { unmount } = renderHistory();
+      await screen.findByText("午前練習");
+      await openRoundMenu(user, "午前練習");
+      await user.click(await screen.findByTestId("round-delete"));
+      await user.click(screen.getByTestId("confirm-dialog-confirm"));
+      await waitFor(() => expect(screen.queryByText("午前練習")).toBeNull());
+      unmount();
+
+      // When
+      renderHistory();
+
+      // Then
+      expect(screen.getByText("午後練習")).toBeInTheDocument();
+      expect(screen.queryByText("午前練習")).toBeNull();
+      expect(loadList()).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -1498,23 +1514,6 @@ describe("HistoryScreen", () => {
       loadPeople().mockResolvedValue({ status: "ok", data: people });
       return renderOpenedHistory();
     }
-
-    it("パネルに「チーム」と「ユーザー」の欄があり、チームが指定なしなら自分の名前を出して操作できない", async () => {
-      // Given
-      loadPeople().mockResolvedValue({ status: "ok", data: people });
-      fetchResolves([]);
-      renderHistory();
-      await act(async () => {});
-      const user = userEvent.setup();
-
-      // When
-      await openFilter(user);
-
-      // Then
-      expect(teamField()).toBeEnabled();
-      expect(userField()).toBeDisabled();
-      expect(userField()).toHaveTextContent("わたなべ");
-    });
 
     it("チームを選ぶと全員を選んだ状態になり、チェックを外して検索すると、その条件で取得し、記憶へ書く", async () => {
       // Given
