@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ROUNDS_PATH } from "@/routes";
 
-// アプリとして端末に入れる設定(R-J9)。起動の行き先はラウンドのホームで、サインインしていなければ、主の枠のセッションの見張りがサインインの画面へ移す。
+// アプリとして端末に入れる設定。起動の行き先はラウンドのホームで、サインインしていなければ、主の枠のセッションの見張りがサインインの画面へ移す。
 const manifest = JSON.parse(
   readFileSync(join(__dirname, "manifest.webmanifest"), "utf8"),
 ) as {

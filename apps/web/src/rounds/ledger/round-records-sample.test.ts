@@ -30,7 +30,7 @@ beforeEach(() => {
   resetIndexedDb();
 });
 
-describe("X-1・R-K5 保存の見本(版10)", () => {
+describe("保存の見本(版10)", () => {
   it("配布済みの版が書いた保存を、記録の持ち主が読み、表示し、未送信の変更をラウンドごとに列の順で送る", async () => {
     // Given
     await seedSampleStorage();
