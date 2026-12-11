@@ -49,22 +49,15 @@ const summaryOf = (email: string): AccountSummary => ({
   google: null,
 });
 
-// 設定パネルのメールアドレスの変更の画面を描く。現在のメールアドレスは、端末のアカウントの概要の記録から読む(空は記録が無い)。
+// 設定パネルのメールアドレスの変更の画面を描く。現在のメールアドレスは、端末のアカウントの概要の記録から読む。
 function setup(
   results: {
     request?: EmailChangeRequestResult;
     confirm?: EmailChangeConfirmResult;
     resend?: CallResult;
   } = {},
-  {
-    offline = false,
-    currentEmail = FAKE_CURRENT_EMAIL,
-  }: { offline?: boolean; currentEmail?: string } = {},
 ) {
-  const h = createAccountHarness({
-    offline,
-    stored: currentEmail === "" ? null : summaryOf(currentEmail),
-  });
+  const h = createAccountHarness();
   const { authenticator } = h;
   if (results.request)
     authenticator.requestEmailChange.mockResolvedValue(results.request);
@@ -101,7 +94,6 @@ function setup(
   return {
     onBack,
     authenticator,
-    connectivity: h.connectivity,
     clock: h.clock,
     formWith,
     ...rendered,
@@ -210,34 +202,6 @@ describe("メールアドレス変更画面の部品", () => {
       ).toBeInTheDocument();
       expect(emailInput()).toBeInTheDocument();
       expect(sendButton()).toBeInTheDocument();
-    });
-
-    it("現在のメールアドレスが読めないときは、その表示が無い", () => {
-      // Given
-      // When
-      setup({}, { currentEmail: "" });
-
-      // Then
-      expect(
-        screen.queryByText(
-          authText("changeEmailCurrent", { email: "" }).trim(),
-          {
-            exact: false,
-          },
-        ),
-      ).not.toBeInTheDocument();
-    });
-
-    it("現在のメールアドレスが読めなくても、要求を頼める", async () => {
-      // Given
-      const { authenticator } = setup({}, { currentEmail: "" });
-      const user = userEvent.setup();
-
-      // When
-      await requestTo(user);
-
-      // Then
-      expect(authenticator.requestEmailChange).toHaveBeenCalledOnce();
     });
 
     it("新しいメールアドレスの欄に、emailのautocompleteを付ける", () => {

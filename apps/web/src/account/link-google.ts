@@ -5,7 +5,6 @@ import {
   SETTINGS_ACCOUNT_HASH,
 } from "@/routes";
 import {
-  type AccountSummary,
   type AccountSummaryStore,
   type AuthFailure,
   failureOf,
@@ -25,9 +24,8 @@ import type { ScreenView } from "./screen-view";
 
 type LinkGoogleView = ScreenView<LinkGoogleFlow, LinkGoogleEvent>;
 
+// 行に示すGoogleの手段は、端末のアカウントの概要の記録が持ち、手続きは読み直しと解除の結果を記録へ書く(行は記録を購読して描く)。
 export type LinkGoogle = {
-  // 記録のアカウントの概要(行の初期表示)。無いときはnull。
-  stored(): AccountSummary | null;
   // 「追加」の押下。オフラインなら示して留まり、そうでなければGoogleの画面へ移す。
   start(view: LinkGoogleView): Promise<void>;
   // 行の部品のマウント時に呼ぶ。追加の戻り(入口が読み込み時に読んで渡す)があれば処理する。無ければ、オンラインのとき読み直す。
@@ -50,13 +48,10 @@ const RETURN_PATH = `${ROUNDS_PATH}?${LINK_GOOGLE_PARAM}=${LINK_GOOGLE_VALUE}${S
 const AUTH_FAILED: AuthFailure = { kind: "google_auth_failed" };
 const UNLINK_FAILED: AuthFailure = { kind: "google_unlink_failed" };
 
-// 記録の概要からGoogleの手段を外し、記録も更新して返す。記録が無いときはnull(行は変わらない)。
-function withoutGoogle(summaries: AccountSummaryStore): AccountSummary | null {
+// 記録の概要からGoogleの手段を外す。
+function removeGoogle(summaries: AccountSummaryStore) {
   const recorded = summaries.read();
-  if (recorded === null) return null;
-  const account = { ...recorded, google: null };
-  summaries.write(account);
-  return account;
+  if (recorded) summaries.write({ ...recorded, google: null });
 }
 
 // 戻りの失敗。取り消し・拒否は、何も示さない(失敗の種類も作らない)。
@@ -72,18 +67,8 @@ function returnFailureOf(googleReturn: GoogleReturn): AuthFailure | null {
 }
 
 // 操作の終わりを反映する。
-function finish(
-  view: LinkGoogleView,
-  result: {
-    account: AccountSummary | null;
-    failure: AuthFailure | null;
-  },
-) {
-  view.dispatch({
-    type: "finished",
-    account: result.account,
-    failure: result.failure?.kind ?? null,
-  });
+function finish(view: LinkGoogleView, failure: AuthFailure | null) {
+  view.dispatch({ type: "finished", failure: failure?.kind ?? null });
 }
 
 export function createLinkGoogle({
@@ -92,11 +77,10 @@ export function createLinkGoogle({
   summaries,
   connectivity,
 }: Dependencies): LinkGoogle {
-  // 読み直して記録を更新する。読めたときは概要を返し、読めなかったときはnullを返す。
-  async function reread(): Promise<AccountSummary | null> {
+  // 読み直して記録を更新する。読めなかったときは記録を変えない。
+  async function reread() {
     const account = await authenticator.readAccount();
     if (account) summaries.write(account);
-    return account;
   }
 
   async function handleReturn(
@@ -104,22 +88,16 @@ export function createLinkGoogle({
     googleReturn: GoogleReturn,
   ) {
     if (googleReturn.kind !== "code") {
-      finish(view, { account: null, failure: returnFailureOf(googleReturn) });
+      finish(view, returnFailureOf(googleReturn));
       return;
     }
     view.begin(beginGoogleLinkReturn);
     // `code`は交換しない。結び付けは認証サービスが戻り(`/callback`)の時点で済ませている。読み直して行を更新する(知らせは出さない)。読み直せなかったときも何も示さず、行は記録のままにする(次に開いたときの読み直しで追いつく)。
-    finish(view, { account: await reread(), failure: null });
-  }
-
-  async function refresh(view: LinkGoogleView) {
-    if (connectivity.isOffline()) return;
-    const account = await reread();
-    if (account) view.dispatch({ type: "read", account });
+    await reread();
+    finish(view, null);
   }
 
   return {
-    stored: () => summaries.read(),
     async start(view) {
       // 押下の直前に1回だけ読む(購読しない)。判定は集約が行う。
       const offline = connectivity.isOffline();
@@ -128,25 +106,28 @@ export function createLinkGoogle({
       const failure = failureOf(
         await authenticator.startGoogleLink({ returnPath: RETURN_PATH }),
       );
-      if (failure) finish(view, { account: null, failure: AUTH_FAILED });
+      if (failure) finish(view, AUTH_FAILED);
     },
-    load: (view, googleReturn) =>
-      googleReturn === null ? refresh(view) : handleReturn(view, googleReturn),
+    async load(view, googleReturn) {
+      if (googleReturn) await handleReturn(view, googleReturn);
+      else if (!connectivity.isOffline()) await reread();
+    },
     async remove(input, view) {
       const offline = connectivity.isOffline();
       if (!view.begin((flow) => beginRemoveGoogle(flow, { offline }))) return;
       // 先にメールの手段を確かめる。失敗ならGoogleは変わらない。
       if (!(await emailIdentity.ensure())) {
-        finish(view, { account: null, failure: UNLINK_FAILED });
+        finish(view, UNLINK_FAILED);
         return;
       }
       // 届かなかったときも失敗を示す(もう一度押せば、結び付きが無いことを確かめて受け付ける)。
       if (!(await authenticator.unlinkGoogle(input.identityId))) {
-        finish(view, { account: null, failure: UNLINK_FAILED });
+        finish(view, UNLINK_FAILED);
         return;
       }
-      // 記録の概要からGoogleを外した値で、行を「追加」にする。
-      finish(view, { account: withoutGoogle(summaries), failure: null });
+      // 記録の概要からGoogleを外して、行を「追加」にする。
+      removeGoogle(summaries);
+      finish(view, null);
     },
   };
 }

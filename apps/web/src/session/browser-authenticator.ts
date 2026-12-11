@@ -284,15 +284,14 @@ function redirectToOf(path: string): string {
   return `${window.location.origin}${path}`;
 }
 
-// 認証サービスの利用者から、アカウントの概要を作る。identitiesを読めないときはnull。
-function summaryOf(user: User): AccountSummary | null {
-  const { identities } = user;
-  if (!identities) return null;
+// 認証サービスの利用者から、アカウントの概要を作る。
+// 認証サービスの応答の利用者は、メールアドレスと手段の一覧を常に持つ(サインインした利用者は確認済みのアドレスを持つ)。SDKの型が省略を許すため、空で補う。
+function summaryOf(user: User): AccountSummary {
   return {
     userId: user.id,
-    email: user.email ?? null,
+    email: user.email ?? "",
     google: googleIdentityOf(
-      identities.map((identity) => ({
+      (user.identities ?? []).map((identity) => ({
         id: identity.identity_id,
         provider: identity.provider,
         email:
@@ -406,6 +405,7 @@ async function confirmEmailChange(
 
 // 認証サービスのイベント名を、内側の出来事に写す。通知しない出来事はnull。
 // SIGNED_IN、利用者のいる起動時のセッションの復元は、signed-in。SIGNED_OUTはsigned-out。
+// 概要はSIGNED_INの利用者からだけ作る。起動時に復元したセッションの利用者は、保存した時点のもので、その後の手段の追加・解除やメールアドレスの変更を含まないことがある(SDKは利用者の読み直しで保存したセッションを更新しない)。
 // 利用者のいない起動時と、その他の出来事(TOKEN_REFRESHED、PASSWORD_RECOVERY、USER_UPDATEDなど)は通知しない。
 // 利用者のいない起動時は、未サインインではなく確かめられなかっただけの可能性があるため、記録を消さない。
 function toSignInChange(
@@ -416,9 +416,9 @@ function toSignInChange(
     case "SIGNED_IN":
     case "INITIAL_SESSION": {
       const user = session?.user;
-      return user
-        ? { kind: "signed-in", userId: user.id, summary: summaryOf(user) }
-        : null;
+      if (!user) return null;
+      const summary = event === "SIGNED_IN" ? summaryOf(user) : null;
+      return { kind: "signed-in", userId: user.id, summary };
     }
     case "SIGNED_OUT":
       return { kind: "signed-out" };

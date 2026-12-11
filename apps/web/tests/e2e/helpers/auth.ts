@@ -102,19 +102,20 @@ let preparationOrder = 0;
 // contextごとの、保存を空にする指定を持つ最新の準備の順番。
 const clearingOrders = new WeakMap<BrowserContext, number>();
 
-// セッションと端末の利用者の記憶を、準備の後に最初に読み込む文書で1回だけ書く。アプリがサインアウトで消したセッションと記憶は戻さない。
+// セッションと端末の利用者の記憶とアカウントの概要を、準備の後に最初に読み込む文書で1回だけ書く。アプリがサインアウトで消したものは戻さない。
 // 記憶が空か別の利用者のままだと、アプリが利用者の切り替えとして最初の画面を読み込み直し、テストの操作と競合する。
+// 概要は、画面でのサインインならサインインの通知が書く(起動時の復元では書かない)ため、同じ内容(Googleは結び付いていない)を書く。
 // Playwrightは初期化スクリプトの実行順を定めないため、後の準備の優先と保存の消去は、準備の順番で判定する。
 async function storeSession(
   context: BrowserContext,
   appUrl: string,
-  prepared: { userId: string; session: string },
+  prepared: { userId: string; email: string; session: string },
   clearStorage: boolean,
 ): Promise<void> {
   const order = ++preparationOrder;
   if (clearStorage) clearingOrders.set(context, order);
   await context.addInitScript(
-    ({ origin, userId, session, sessionKey, order, clearBefore }) => {
+    ({ origin, userId, email, session, sessionKey, order, clearBefore }) => {
       if (location.origin !== origin) return;
       const applied = Number(localStorage.getItem("aims:e2e-prepared") ?? 0);
       if (applied >= order) return;
@@ -122,6 +123,10 @@ async function storeSession(
       localStorage.setItem("aims:e2e-prepared", String(order));
       localStorage.setItem(sessionKey, session);
       localStorage.setItem("aims:local-user-id", userId);
+      localStorage.setItem(
+        "aims:account-summary",
+        JSON.stringify({ userId, email, google: null }),
+      );
     },
     {
       origin: new URL(appUrl).origin,
@@ -155,7 +160,7 @@ export async function prepareConfirmedUserSession(
     await storeSession(
       context,
       appUrl,
-      { userId: data.user.id, session: storedSession() },
+      { userId: data.user.id, email: input.email, session: storedSession() },
       options?.clearStorage ?? false,
     );
     return data.user.id;
@@ -183,7 +188,7 @@ export async function injectStoredSession(
     await storeSession(
       context,
       appUrl,
-      { userId: data.user.id, session: storedSession() },
+      { userId: data.user.id, email, session: storedSession() },
       false,
     );
   } finally {

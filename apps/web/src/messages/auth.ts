@@ -56,7 +56,6 @@ export const auth = {
   googleDivider: "または",
   linkGoogleAdd: "追加",
   linkGoogleRemove: "解除",
-  linkGoogleLoading: "読み込み中",
   linkGoogleConfirm: "Google認証を解除しますか？",
   // メールアドレスの変更
   changeEmailTitle: "メールアドレス変更",

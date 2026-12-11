@@ -539,24 +539,20 @@ describe("サインインの状態の確認(readSession)", () => {
 });
 
 describe("認証状態の購読(subscribe)", () => {
-  it.each([
-    ["SIGNED_IN", { user: { id: "user-1" } }, "user-1"],
-    ["INITIAL_SESSION", { user: { id: "user-1" } }, "user-1"],
-  ] as const)(
-    "%s(利用者あり)を、signed-inに写して知らせる",
-    (event, session, userId) => {
-      // Given
-      const { service, emit } = setup();
-      const received: SignInChange[] = [];
-      service.subscribe((change) => received.push(change));
+  it("INITIAL_SESSION(利用者あり)は、概要を持たないsigned-inに写して知らせる(保存した利用者は古いことがある)", () => {
+    // Given
+    const { service, emit } = setup();
+    const received: SignInChange[] = [];
+    service.subscribe((change) => received.push(change));
 
-      // When
-      emit(event, session);
+    // When
+    emit("INITIAL_SESSION", { user: userOf([emailIdentity, googleIdentity]) });
 
-      // Then
-      expect(received).toEqual([{ kind: "signed-in", userId, summary: null }]);
-    },
-  );
+    // Then
+    expect(received).toEqual([
+      { kind: "signed-in", userId: "user-1", summary: null },
+    ]);
+  });
 
   it("TOKEN_REFRESHED(利用者あり)は、知らせない", () => {
     // Given
@@ -1364,21 +1360,6 @@ describe("アカウントの読み直し(readAccount)", () => {
     // Given
     const { service, auth } = setup();
     auth.getUser.mockResolvedValue({ data: { user: null }, error });
-
-    // When
-    const result = await service.readAccount();
-
-    // Then
-    expect(result).toBeNull();
-  });
-
-  it("identitiesを読めない利用者は、nullを返す", async () => {
-    // Given
-    const { service, auth } = setup();
-    auth.getUser.mockResolvedValue({
-      data: { user: userOf(undefined) },
-      error: null,
-    });
 
     // When
     const result = await service.readAccount();

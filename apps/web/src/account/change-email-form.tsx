@@ -280,11 +280,9 @@ function EmailStep({
 
   return (
     <>
-      {currentEmail !== "" && (
-        <p className="text-center text-muted-foreground text-sm">
-          {t("changeEmailCurrent", { email: currentEmail })}
-        </p>
-      )}
+      <p className="text-center text-muted-foreground text-sm">
+        {t("changeEmailCurrent", { email: currentEmail })}
+      </p>
       <form onSubmit={submit} noValidate className="flex w-full flex-col gap-3">
         <FieldError
           errorId={`${ID_PREFIX}-email-error`}

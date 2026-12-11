@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useEffect } from "react";
+import type { AccountSummary } from "@/session";
 import { BlockingConfirmDialog, BusyButton } from "@/ui";
 import type { GoogleReturn } from "./google-return";
 import type { LinkGoogle } from "./link-google";
@@ -15,20 +16,23 @@ import { usePageRestore } from "./use-page-restore";
 import { useScreenView } from "./use-screen-view";
 
 // 設定の「Google認証」の行の値と操作(Googleのメールアドレス、「追加」「解除」、解除の確認、失敗の理由)。行の名は分類の本文(`settings-account.tsx`)が持つ。
+// google: 端末のアカウントの概要の記録の、行に示すGoogleの手段(結び付いていなければnull)。
 // takeReturn: 入口が読み込み時に読んだ追加の戻りを取り出す(2回目からはnull)。
 // マウント時に、戻りの処理か、オンラインのときの読み直しを行う。
 export function LinkGoogleRow({
   linkGoogle,
+  google,
   takeReturn,
 }: {
   linkGoogle: LinkGoogle;
+  google: AccountSummary["google"];
   takeReturn: () => GoogleReturn | null;
 }) {
-  const { state, view } = useScreenView(linkGoogleReducer, () =>
-    initialLinkGoogleFlow(linkGoogle.stored()),
+  const { state, view } = useScreenView(
+    linkGoogleReducer,
+    initialLinkGoogleFlow,
   );
   const t = useTranslations("auth");
-  const google = state.account?.google ?? null;
   const { dispatch } = view;
   // 行を開いたとき1回だけ、戻りの処理か読み直しを行う。
   // biome-ignore lint/correctness/useExhaustiveDependencies: マウント時に1回だけ呼ぶ(戻りは取り出すと消える)。
@@ -41,25 +45,21 @@ export function LinkGoogleRow({
     <>
       <div className="flex h-11 min-w-0 flex-1 items-center gap-2">
         <span className="min-w-0 flex-1 truncate text-muted-foreground text-sm">
-          {state.account === null
-            ? t("linkGoogleLoading")
-            : (google?.email ?? "")}
+          {google?.email ?? ""}
         </span>
-        {state.account !== null && (
-          <BusyButton
-            type="button"
-            variant="ghost"
-            size="sm"
-            busy={state.pending === "adding"}
-            onClick={
-              google === null
-                ? () => void linkGoogle.start(view)
-                : () => dispatch({ type: "confirmRequested" })
-            }
-          >
-            {google === null ? t("linkGoogleAdd") : t("linkGoogleRemove")}
-          </BusyButton>
-        )}
+        <BusyButton
+          type="button"
+          variant="ghost"
+          size="sm"
+          busy={state.pending === "adding"}
+          onClick={
+            google === null
+              ? () => void linkGoogle.start(view)
+              : () => dispatch({ type: "confirmRequested" })
+          }
+        >
+          {google === null ? t("linkGoogleAdd") : t("linkGoogleRemove")}
+        </BusyButton>
       </div>
       <RowMessage flow={state} />
       <BlockingConfirmDialog

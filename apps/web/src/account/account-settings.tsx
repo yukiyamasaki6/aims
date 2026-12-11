@@ -29,15 +29,18 @@ export function AccountSettings({
   takeGoogleReturn: () => GoogleReturn | null;
 }) {
   const account = useAccount();
-  const email = useCurrentEmail(account.summaries);
+  const summary = useSummary(account.summaries);
+  // 設定はサインインの後にしか開けず、記録はサインインの通知が書いている。型のための分岐で、記録が無いときは何も描かない。
+  if (summary === null) return null;
   switch (view) {
     case "account":
       return (
         <SettingsAccount
-          email={email}
+          email={summary.email}
           google={
             <LinkGoogleRow
               linkGoogle={account.linkGoogle}
+              google={summary.google}
               takeReturn={takeGoogleReturn}
             />
           }
@@ -49,7 +52,7 @@ export function AccountSettings({
       return (
         <ChangeEmailForm
           changeEmail={account.changeEmail}
-          currentEmail={email}
+          currentEmail={summary.email}
           siteKey={account.siteKey}
           onBack={onBack}
         />
@@ -65,11 +68,8 @@ export function AccountSettings({
   }
 }
 
-// 現在のメールアドレス。端末のアカウントの概要の記録から読み、変更を購読する。記録が無いときは空。
+// 端末のアカウントの概要の記録。変更を購読する。
 // 中身は設定パネルが開いた後(水和の後)にだけ描かれるため、サーバーの値は要らない。
-function useCurrentEmail(summaries: AccountSummaryStore): string {
-  return useSyncExternalStore(
-    summaries.subscribe,
-    () => summaries.read()?.email ?? "",
-  );
+function useSummary(summaries: AccountSummaryStore) {
+  return useSyncExternalStore(summaries.subscribe, summaries.read);
 }

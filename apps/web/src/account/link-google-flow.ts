@@ -1,12 +1,10 @@
-import type { AccountSummary, AuthFailureKind } from "@/session";
+import type { AuthFailureKind } from "@/session";
 import type { Start } from "./flow";
 
 // 設定の「Google認証」の行の流れ。操作中(追加、解除)と確認中の排他、開始の判定(実行中 → オフライン)、失敗の種類を守る集約。
-// チェックのトークンを持たない(OAuthと解除は認証サービスのチェックの対象外)。
+// チェックのトークンを持たない(OAuthと解除は認証サービスのチェックの対象外)。行に示すGoogleの手段は持たず、端末のアカウントの概要の記録から読む。
 
 export type LinkGoogleFlow = {
-  // 行に示すアカウントの概要。読み込み中(記録が無く、まだ読めていない)はnull。
-  readonly account: AccountSummary | null;
   // adding: Googleの画面への移動中、または戻りの処理中。removing: 解除中。
   readonly pending: "adding" | "removing" | null;
   // 解除の確認ダイアログを開いている。
@@ -14,16 +12,11 @@ export type LinkGoogleFlow = {
   readonly error: AuthFailureKind | null;
 };
 
-export function initialLinkGoogleFlow(
-  account: AccountSummary | null,
-): LinkGoogleFlow {
-  return {
-    account,
-    pending: null,
-    confirming: false,
-    error: null,
-  };
-}
+export const initialLinkGoogleFlow: LinkGoogleFlow = {
+  pending: null,
+  confirming: false,
+  error: null,
+};
 
 // 追加の開始の命令。判定の順序は、実行中 → オフライン。
 // 実行中なら開始しない。オフラインなら、通信せず、オフラインを示す。開始では以前のエラーを消す。
@@ -77,18 +70,13 @@ export function beginRemoveGoogle(
 }
 
 // 画面で起きた事実。開始の命令は含まない(begin*)。
-// confirmRequested: 「解除」の押下。結び付きがあり、実行中でないときだけ確認を開く。confirmCancelled: 確認を閉じた(解除中は閉じない)。
-// read: 認証サービスから読み直した概要。finished: 操作の終わり。概要(読み直せたとき)と失敗の種類を反映し、実行中と確認を解く。
+// confirmRequested: 「解除」の押下。実行中でないときだけ確認を開く。confirmCancelled: 確認を閉じた(解除中は閉じない)。
+// finished: 操作の終わり。失敗の種類を反映し、実行中と確認を解く。
 // restored: bfcacheで戻り、移る前の追加の実行中が復元された。実行中を解く。
 export type LinkGoogleEvent =
   | { type: "confirmRequested" }
   | { type: "confirmCancelled" }
-  | { type: "read"; account: AccountSummary }
-  | {
-      type: "finished";
-      account: AccountSummary | null;
-      failure: AuthFailureKind | null;
-    }
+  | { type: "finished"; failure: AuthFailureKind | null }
   | { type: "restored" };
 
 export function linkGoogleReducer(
@@ -97,19 +85,16 @@ export function linkGoogleReducer(
 ): LinkGoogleFlow {
   switch (event.type) {
     case "confirmRequested":
-      return flow.pending === null && flow.account?.google
+      return flow.pending === null
         ? { ...flow, confirming: true, error: null }
         : flow;
     case "confirmCancelled":
       return flow.pending === "removing"
         ? flow
         : { ...flow, confirming: false };
-    case "read":
-      return { ...flow, account: event.account };
     case "finished":
       return {
         ...flow,
-        account: event.account ?? flow.account,
         pending: null,
         confirming: false,
         error: event.failure,

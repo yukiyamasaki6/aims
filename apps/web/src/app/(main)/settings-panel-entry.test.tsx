@@ -106,13 +106,6 @@ function renderEntry(route: SettingsRoute) {
   return { ...rendered, rerender };
 }
 
-function recordSummary(email: string | null) {
-  localStorage.setItem(
-    SUMMARY_KEY,
-    JSON.stringify({ userId: "user-1", email, google: null }),
-  );
-}
-
 // jsdomにmatchMediaが無いため、入口の表示領域の補償が読む名前を、タブ(補償しない)の偽物で差す。
 let viewport: FakeViewport;
 
@@ -137,6 +130,14 @@ beforeEach(() => {
     error: new Error("unavailable"),
   });
   localStorage.setItem(IDENTITY_KEY, "user-1");
+  localStorage.setItem(
+    SUMMARY_KEY,
+    JSON.stringify({
+      userId: "user-1",
+      email: "user@example.com",
+      google: null,
+    }),
+  );
   setLocation("/rounds");
 });
 
@@ -224,7 +225,6 @@ describe("SettingsPanelEntry", () => {
 
     it("戻りの失敗は、分類「アカウント」のGoogleの行に1回だけ示す", async () => {
       // Given
-      recordSummary(null);
       setLocation("/rounds/new", "?link-google=1&error=server_error");
       const entry = renderEntry(routeOf(null));
       entry.rerender(routeOf("account"));
