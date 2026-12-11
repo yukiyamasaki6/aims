@@ -229,7 +229,7 @@ describe("R-B6 作成が拒否される", () => {
     await flush();
     expect(await screen.findByTestId("shot-cell-1-1-1")).toBeInTheDocument();
 
-    // When: 作成が拒否され、記録から外れた通知で、延期の後の取得を呼ぶ。
+    // When: 作成が拒否され、端末の作成の内容が無くなったので、延期の後の取得を呼ぶ。
     await act(async () => {
       ledger.send.respond(failureOf("PT403"));
       await flush();

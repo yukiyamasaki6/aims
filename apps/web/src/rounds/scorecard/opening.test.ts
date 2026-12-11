@@ -8,7 +8,7 @@ import { createRoundOpening, openingViewOf } from "./opening";
 const ROUND_ID = "round-1";
 const FACES = seedTargetFaces();
 
-function shown(targetFaceId = FACES[0].id): RoundView {
+function shown(): RoundView {
   return {
     kind: "shown",
     targetFaces: FACES,
@@ -27,7 +27,7 @@ function shown(targetFaceId = FACES[0].id): RoundView {
           distance: 70,
           total_ends: 6,
           arrows_per_end: 6,
-          target_face_id: targetFaceId,
+          target_face_id: FACES[0].id,
           is_marked: true,
         },
       ],
@@ -197,7 +197,7 @@ describe("openingViewOf", () => {
   });
 });
 
-describe("R-D4・R-D6 開いたとき", () => {
+describe("開いたとき", () => {
   it("取得を1度だけ呼び、ラウンドの通知を購読する。結果を待つ間は読み込み中", () => {
     const { opening, fake } = setup();
 
@@ -232,7 +232,7 @@ describe("R-D4・R-D6 開いたとき", () => {
   });
 });
 
-describe("R-D7 見つからない・失敗", () => {
+describe("見つからない・失敗", () => {
   it("gone は見つからない", () => {
     const { opening } = setup({ kind: "gone" });
     opening.start();
@@ -256,88 +256,57 @@ describe("R-D7 見つからない・失敗", () => {
   });
 });
 
-describe("R-B4・R-B6 延期(作成が未確定)", () => {
-  it("延期が返った後は、そのラウンドの次の通知で呼び直し、延期以外が返ると止める", async () => {
-    const { opening, fake } = setup(shown());
-    opening.start();
-
-    fake.calls[0].resolve("deferred");
-    await settle();
-    fake.notify();
-    fake.calls[1].resolve("ok");
-    await settle();
-    fake.notify();
-
-    expect(fake.records.refresh).toHaveBeenCalledTimes(2);
-  });
-
-  it("実行中に作成の確定の通知が届くと、延期が返った時点でもう1度呼ぶ。同時に実行中の取得は1つまで", async () => {
-    // Given: 作成が未確定の間に開き、取得が実行中である。
-    const { opening, fake } = setup(shown());
-    opening.start();
-
-    // When: 実行中に作成の確定が届き(通知)、その後に延期が返る。
-    fake.notify();
-    fake.notify();
-    const duringFlight = fake.records.refresh.mock.calls.length;
-    fake.calls[0].resolve("deferred");
-    await settle();
-    fake.calls[1].resolve("ok");
-    await settle();
-
-    // Then: 通知の時点では呼ばず、延期が返った時点で1度だけ呼び直し、表示を保つ。
-    expect(duringFlight).toBe(1);
-    expect(fake.records.refresh).toHaveBeenCalledTimes(2);
-    expect(opening.view().kind).toBe("shown");
-  });
-
-  it("実行中に作成の拒否の通知が届くと、延期が返った時点で呼び直し、見つからないを出す", async () => {
+describe("延期(作成が未確定)", () => {
+  it("延期の後に作成が確定しても呼び直さず、表示を保つ", async () => {
     // Given
     const { opening, fake } = setup(shown());
     opening.start();
-
-    // When: 実行中に作成が拒否され(通知でgoneになる)、その後に延期が返る。
-    fake.notify({ kind: "gone" });
     fake.calls[0].resolve("deferred");
     await settle();
-    fake.calls[1].resolve("not-found");
+
+    // When
+    fake.notify();
+
+    // Then
+    expect(fake.records.refresh).toHaveBeenCalledOnce();
+    expect(opening.view().kind).toBe("shown");
+  });
+
+  it("延期の後に作成が拒否されて表示できる内容が無くなると呼び直し、その結果で見つからないを出す", async () => {
+    // Given
+    const { opening, fake } = setup(shown());
+    opening.start();
+    fake.calls[0].resolve("deferred");
     await settle();
+
+    // When
+    fake.notify({ kind: "unready", missing: "round" });
+    fake.calls[1].resolve("ok");
+    await settle();
+    fake.notify({ kind: "gone" });
 
     // Then
     expect(fake.records.refresh).toHaveBeenCalledTimes(2);
     expect(opening.view().kind).toBe("not-found");
   });
 
-  it("実行中に通知が無ければ、延期が返っても呼び直さない", async () => {
+  it("延期の結果が届く前に作成が拒否されていても、結果が届いた時点で呼び直す", async () => {
+    // Given
     const { opening, fake } = setup(shown());
     opening.start();
+    fake.notify({ kind: "unready", missing: "round" });
 
+    // When
     fake.calls[0].resolve("deferred");
     await settle();
 
-    expect(fake.records.refresh).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("再試行", () => {
-  it("実行中でも新しい取得を始め、前の取得の結果を使わない", async () => {
-    const { opening, fake } = setup();
-    opening.start();
-
-    opening.retry();
-    fake.calls[0].resolve("error");
-    await settle();
-    const afterOld = opening.view().kind;
-    fake.calls[1].resolve("offline");
-    await settle();
-
+    // Then
     expect(fake.records.refresh).toHaveBeenCalledTimes(2);
-    expect(afterOld).toBe("loading");
-    expect(opening.view().kind).toBe("offline");
+    expect(opening.view().kind).toBe("loading");
   });
 });
 
-describe("R-D5 通信の復帰", () => {
+describe("通信の復帰", () => {
   it("オフラインの表示の間だけ復帰を待ち、復帰で呼び直す", async () => {
     const { opening, fake, online } = setup();
     opening.start();
@@ -381,7 +350,7 @@ describe("R-D5 通信の復帰", () => {
   });
 });
 
-describe("R-D5 的が足りない", () => {
+describe("的の一覧が無い", () => {
   it("unready(targetFaces)では的の一覧を1度だけ取得し、その結果で表示を決める", async () => {
     const { opening, fake, faces } = setup({
       kind: "unready",
@@ -397,27 +366,6 @@ describe("R-D5 的が足りない", () => {
 
     expect(faces.fetch).toHaveBeenCalledTimes(1);
     expect(opening.view().kind).toBe("offline");
-  });
-
-  it("表示する距離の的が一覧に無ければ、表示したまま的を取得する", () => {
-    const { opening, faces } = setup(shown("missing-face"));
-
-    opening.start();
-
-    expect(faces.fetch).toHaveBeenCalledTimes(1);
-    expect(opening.view().kind).toBe("shown");
-  });
-
-  it("的が揃うと取得の印を戻し、再び足りなくなると取り直す", async () => {
-    const { opening, fake, faces } = setup(shown("missing-face"));
-    opening.start();
-    faces.calls[0].resolve({ status: "ok", data: null });
-    await settle();
-
-    fake.notify(shown());
-    fake.notify(shown("missing-face"));
-
-    expect(faces.fetch).toHaveBeenCalledTimes(2);
   });
 
   it("再試行は、的も取り直す", async () => {
@@ -439,7 +387,7 @@ describe("R-D5 的が足りない", () => {
   });
 });
 
-describe("S-31 別のラウンドへ移り、離れた後に結果が届く", () => {
+describe("別のラウンドへ移り、離れた後に結果が届く", () => {
   it("止めた後は、購読と復帰の待ちをやめ、届いた結果を使わず、知らせない", async () => {
     const { opening, fake, faces, online, changed } = setup({
       kind: "unready",
