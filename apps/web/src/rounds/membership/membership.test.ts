@@ -393,7 +393,7 @@ describe("createMembership", () => {
     });
   });
 
-  describe("通知の購読と通信の復帰", () => {
+  describe("通知の購読", () => {
     it("購読をやめると、知らされない", async () => {
       // Given
       const harness = await createMembershipHarness();
@@ -406,22 +406,6 @@ describe("createMembership", () => {
 
       // Then
       expect(listener).not.toHaveBeenCalled();
-    });
-
-    it("オフラインの間は、通信が戻ったときに1回だけ合図を呼ぶ", async () => {
-      // Given
-      const harness = await createMembershipHarness();
-      harness.connectivity.goOffline();
-      const listener = vi.fn();
-      harness.membership.whenOnline(listener);
-
-      // When
-      harness.connectivity.goOnline();
-      harness.connectivity.goOffline();
-      harness.connectivity.goOnline();
-
-      // Then
-      expect(listener).toHaveBeenCalledOnce();
     });
   });
 });

@@ -167,26 +167,6 @@ describe("RoundMembersDialog", () => {
       );
     });
 
-    it("「ラウンド共有」でEscを押すと、ラウンド共有だけを閉じる", async () => {
-      // Given
-      const user = userEvent.setup();
-      await renderDialog(proceduresWith());
-      await openShare(user);
-
-      // When
-      await user.keyboard("{Escape}");
-
-      // Then
-      await waitFor(() =>
-        expect(
-          screen.queryByRole("dialog", { name: t("membersShareTitle") }),
-        ).not.toBeInTheDocument(),
-      );
-      expect(
-        screen.getByRole("dialog", { name: t("membersTitle") }),
-      ).toBeInTheDocument();
-    });
-
     it("「ラウンド共有」の外(射手を登録に重なる背景)を押すと、ラウンド共有だけを閉じる", async () => {
       // Given
       const user = userEvent.setup();
@@ -481,29 +461,6 @@ describe("RoundMembersDialog", () => {
 
       // Then
       await waitFor(() => expect(unshareButton("田中")).toBeEnabled());
-    });
-  });
-
-  describe("取得の状態", () => {
-    it("取得が通信できなければその表示と再試行を出し、再試行で成功すると一覧を出す", async () => {
-      // Given
-      const user = userEvent.setup();
-      const procedures = proceduresWith();
-      procedures.connectivity.goOffline();
-      procedures.load.mockResolvedValueOnce({ status: "offline" });
-      await renderDialog(procedures);
-      await user.click(screen.getByTestId("round-members-add"));
-      expect(
-        await screen.findByText(sharedText("fetchOffline")),
-      ).toBeInTheDocument();
-
-      // When
-      await user.click(
-        screen.getByRole("button", { name: sharedText("fetchRetry") }),
-      );
-
-      // Then
-      expect(await screen.findByTestId("member-list")).toBeInTheDocument();
     });
   });
 

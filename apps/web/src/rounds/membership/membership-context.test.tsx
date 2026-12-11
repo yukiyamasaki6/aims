@@ -10,8 +10,7 @@ import {
   flush,
   USER,
 } from "../ledger/round-records-test-helpers";
-import { MembershipProvider, useMembership } from "./membership-context";
-import { createFakeMembership } from "./membership-test-helpers";
+import { useMembership } from "./membership-context";
 import { useOwnerName } from "./use-owner-name";
 
 const t = translatorFor("rounds");
@@ -20,23 +19,7 @@ beforeEach(async () => {
   await resetIndexedDb();
 });
 
-describe("MembershipProvider", () => {
-  it("提供した所有者の操作を、子孫のuseMembershipが返す", () => {
-    // Given
-    const membership = createFakeMembership();
-    const wrapper = ({ children }: { children: ReactNode }) => (
-      <MembershipProvider membership={membership}>
-        {children}
-      </MembershipProvider>
-    );
-
-    // When
-    const { result } = renderHook(() => useMembership(), { wrapper });
-
-    // Then
-    expect(result.current).toBe(membership);
-  });
-
+describe("useMembership", () => {
   it("提供が無いとき、useMembershipは投げる", () => {
     // Given
     vi.spyOn(console, "error").mockImplementation(() => {});

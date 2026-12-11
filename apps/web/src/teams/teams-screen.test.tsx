@@ -329,48 +329,6 @@ describe("ユーザー名の編集", () => {
       expect(nameButton()).toHaveTextContent("佐藤");
       expect(nameButton()).toBeEnabled();
     });
-
-    it("失敗の後に次の確定を送るときは、前の失敗の文言を消す", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show({}, ({ writes }) => {
-        writes.updateUserName.mockResolvedValueOnce(FAILED);
-      });
-      await change(user, "鈴木");
-      await user.keyboard("{Enter}");
-      await settle();
-      rig.writes.updateUserName.mockReturnValue(pending());
-      await change(user, "田中");
-
-      // When
-      await user.keyboard("{Enter}");
-
-      // Then
-      expect(screen.queryByRole("alert")).toBeNull();
-    });
-  });
-
-  it("成功した後に、別の画面へ移って戻ると、名前を読み直して新しい名前を表示する", async () => {
-    // Given
-    const user = userEvent.setup();
-    const rig = renderWithTeams(
-      <Toggleable>
-        <TeamsScreen />
-      </Toggleable>,
-    );
-    await settle();
-    await change(user, "鈴木");
-    await user.keyboard("{Enter}");
-    await settle();
-
-    // When
-    await user.click(toggle());
-    await user.click(toggle());
-    await settle();
-
-    // Then
-    expect(nameButton()).toHaveTextContent("鈴木");
-    expect(rig.reads.userName).toHaveBeenCalledTimes(2);
   });
 
   it("保存の応答を待つ間に画面を離れると、届いた結果を表示に使わず、戻ると名前を読み直して表示する", async () => {

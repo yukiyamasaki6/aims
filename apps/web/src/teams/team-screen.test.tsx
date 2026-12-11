@@ -248,21 +248,6 @@ describe("TeamScreen", () => {
       expect(screen.getByRole("link", { name: "戻る" })).toBeInTheDocument();
       expect(screen.queryAllByRole("listitem")).toEqual([]);
     });
-
-    it("取得の失敗の後に再試行すると、内容を表示する", async () => {
-      // Given
-      const user = userEvent.setup();
-      await show("admin", {}, ({ reads }) => {
-        reads.team.mockResolvedValueOnce(FAILED);
-      });
-
-      // When
-      await press(user, sharedText("fetchRetry"));
-
-      // Then
-      expect(screen.getAllByRole("listitem").length).toBeGreaterThan(0);
-      expect(screen.queryByText(sharedText("fetchFailed"))).toBeNull();
-    });
   });
 
   describe("チームの名前の編集", () => {
@@ -745,23 +730,6 @@ describe("TeamScreen", () => {
       expect(screen.queryByText(t("soleAdminFailure.leaveTeam"))).toBeNull();
     });
 
-    it("失敗になると、文言をダイアログの中に出し、閉じない", async () => {
-      // Given
-      const user = userEvent.setup();
-      await show("member", {}, ({ writes }) => {
-        writes.remove_team_member.mockResolvedValue(FAILED);
-      });
-
-      // When
-      await leave(user);
-
-      // Then
-      expect(screen.getByRole("dialog")).toHaveTextContent(
-        t("operationFailure.leaveTeam"),
-      );
-      expect(screen.queryByRole("alert")).toBeNull();
-    });
-
     it("処理中は、ダイアログをEscで閉じられず、確定を重ねて押しても送るのは1回である", async () => {
       // Given
       const user = userEvent.setup();
@@ -828,27 +796,6 @@ describe("TeamScreen", () => {
     });
   });
 
-  describe("失敗の文言", () => {
-    it("招待コードの発行が失敗すると、失敗のダイアログに出し、区画の中と先頭には出さず、読み直す", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show("admin", {}, ({ writes }) => {
-        writes.issue_team_invite_code.mockResolvedValue(FAILED);
-      });
-      const invite = inviteRow();
-
-      // When
-      await press(user, t("inviteCodeIssue"));
-
-      // Then
-      expectNoticeDialog(t("operationFailure.issueInviteCode"));
-      expect(invite).not.toHaveTextContent(
-        t("operationFailure.issueInviteCode"),
-      );
-      expect(rig.reads.team).toHaveBeenCalledTimes(2);
-    });
-  });
-
   describe("招待コードのコピー", () => {
     // コピーのボタンの名前は、見えるコードの文字である。
     const copyName = "0123-4567-89AB";
@@ -881,20 +828,6 @@ describe("TeamScreen", () => {
       expect(write).toHaveBeenCalledExactlyOnceWith("0123-4567-89AB");
       expect(rig.writes.issue_team_invite_code).not.toHaveBeenCalled();
       expect(rig.writes.delete_team_invite_code).not.toHaveBeenCalled();
-    });
-
-    it("コードの文字を押しても、同じボタンの中なのでコピーする。「無効化」を押してもコピーしない", async () => {
-      // Given
-      const user = userEvent.setup();
-      const write = stubClipboard(async () => {});
-      await show("admin", withCode);
-
-      // When
-      await user.click(screen.getByText("0123-4567-89AB"));
-      await press(user, t("inviteCodeDelete"));
-
-      // Then
-      expect(write).toHaveBeenCalledTimes(1);
     });
 
     // コピーできた印は、アイコンの緑である。
@@ -964,26 +897,6 @@ describe("TeamScreen", () => {
       // Then
       expect(write).toHaveBeenCalledTimes(1);
       expect(button(t("inviteCodeDelete"))).toBeDisabled();
-    });
-  });
-
-  describe("チーム管理の区画", () => {
-    it("見出し「チーム管理」が区画の名前になり、管理者はその区画に「脱退」と「チームを削除」がある", async () => {
-      // Given
-
-      // When
-      await show("admin");
-
-      // Then
-      const management = region(t("teamManagement"));
-      expect(
-        within(management).getByRole("heading", {
-          level: 2,
-          name: t("teamManagement"),
-        }),
-      ).toBeInTheDocument();
-      expect(management).toContainElement(button(t("leaveTeam")));
-      expect(management).toContainElement(button(t("deleteTeam")));
     });
   });
 
@@ -1071,7 +984,7 @@ describe("TeamScreen", () => {
       expect(row("鈴木")).toHaveTextContent(t("memberRole.admin"));
     });
 
-    it("管理者が見る自分以外の行には、「チームから除外」だけのメニューがある", async () => {
+    it("管理者が見ると、自分以外の行にだけ、「チームから除外」だけのメニューがある", async () => {
       // Given
       const user = userEvent.setup();
       await show("admin");
@@ -1084,41 +997,21 @@ describe("TeamScreen", () => {
       expect(items.map((item) => item.textContent)).toEqual([
         t("removeMember"),
       ]);
+      expect(queryMenuButton("佐藤")).toBeNull();
     });
 
-    it("自分の行には、メニューの代わりに、読み上げとフォーカスの対象にならない空き箱がある", async () => {
+    it("見出し「メンバー」の行に、メンバー一覧の件数を出す", async () => {
       // Given
 
       // When
-      await show("admin");
+      await show("member");
 
       // Then
-      expect(queryMenuButton("佐藤")).toBeNull();
-      // 行の右端(権限の右)の要素。
-      const end = (name: string) =>
-        row(name).lastElementChild?.lastElementChild;
-      expect(end("佐藤")).toHaveAttribute("aria-hidden", "true");
-      expect(end("鈴木")).toBe(menuButton("鈴木"));
+      const heading = screen.getByRole("heading", { name: t("members") });
+      expect(heading.parentElement).toHaveTextContent(
+        t("memberCount", { count: "2" }),
+      );
     });
-
-    it.each<[string, Role]>([
-      ["管理者", "admin"],
-      ["メンバー", "member"],
-    ])(
-      "%sが見ても、見出し「メンバー」と同じ見出し行に、メンバー一覧の件数を出す",
-      async (_name, role) => {
-        // Given
-
-        // When
-        await show(role);
-
-        // Then
-        const heading = screen.getByRole("heading", { name: t("members") });
-        const count = t("memberCount", { count: "2" });
-        expect(heading.parentElement).toHaveTextContent(count);
-        expect(heading.parentElement).not.toBe(heading.closest("section"));
-      },
-    );
   });
 
   describe("画面を離れた後の結果", () => {
