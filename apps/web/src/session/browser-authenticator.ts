@@ -43,7 +43,7 @@ export function createAuthenticator(
     readCurrentAccount: () => readCurrentAccount(auth),
     ...createGoogleAuthenticator(auth),
     ...createChangeEmailAuthenticator(auth),
-    // この端末のサインインだけを終える。終えられたかは、呼び出し側が、この後のサインインの状態の読み取りで決める。
+    // この端末のサインインだけを終える。
     signOutHere: () => revokeAndClear(auth),
     discardHere: () => toCallResult(() => signOut(auth())),
     subscribe: (listener) => {
@@ -102,7 +102,7 @@ function failedResult(error: AuthError): {
   return { kind: "failed", failure: toAuthFailure(error, REJECTION_KINDS) };
 }
 
-// 失効の済んだ(またはセッションの無い)保存先を削除して通知を出す。ここでのエラーは無視する(失効済みのため。終えられたかは後続の読み取りが判定する)。
+// 失効の済んだ(またはセッションの無い)保存先を削除して通知を出す。ここでのエラーは無視する(失効済みのため)。
 async function clearLocal(auth: () => Auth): Promise<CallResult> {
   await signOut(auth());
   return { kind: "accepted" };

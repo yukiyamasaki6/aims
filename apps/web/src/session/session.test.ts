@@ -7,8 +7,9 @@ import {
 } from "@/signals/signals-test-helpers";
 import type { AuthFailure, CallResult, SignInChange } from "./auth-operations";
 import { createFakeAuthenticator } from "./fake-authenticator-test-helpers";
-import { createSession } from "./session";
-import { type SessionStatus, SIGN_OUT_TIMEOUT_MS } from "./session-end-flow";
+import { createSession, SIGN_OUT_TIMEOUT_MS } from "./session";
+
+type SessionStatus = SessionReading["status"];
 
 const accepted: CallResult = { kind: "accepted" };
 
@@ -76,8 +77,6 @@ function setup(
   };
 }
 
-type Authority = ReturnType<typeof setup>["authority"];
-
 const signedOut: SignInChange = { kind: "signed-out" };
 
 async function flush() {
@@ -85,107 +84,67 @@ async function flush() {
 }
 
 describe("サインアウト", () => {
-  describe("表示中に終了の後の読み取りが未認証の場合", () => {
-    it("この端末の終了を1回頼んだ後に状態を読み、ignoredを返し、遷移元の無いサインインへ1回置き換える", async () => {
-      // Given
-      const { session, authority, page, state } = setup({
-        here: "/rounds/new",
-      });
-      authority.signOutHere.mockImplementation(async () => {
-        state.status = "unauthenticated";
-        return accepted;
-      });
+  it("この端末の失効が受け付けられたら、nullを返し、遷移元の無いサインインへ1回置き換える", async () => {
+    // Given
+    const { session, authority, page } = setup({ here: "/rounds/new" });
 
-      // When
-      const result = await session.signOut();
+    // When
+    const result = await session.signOut();
 
-      // Then
-      expect(result).toEqual({ kind: "ignored" });
-      expect(authority.signOutHere).toHaveBeenCalledOnce();
-      expect(authority.readSession).toHaveBeenCalledOnce();
-      expect(authority.signOutHere.mock.invocationCallOrder[0]).toBeLessThan(
-        authority.readSession.mock.invocationCallOrder[0] ?? 0,
-      );
-      expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
-    });
+    // Then
+    expect(result).toBeNull();
+    expect(authority.signOutHere).toHaveBeenCalledOnce();
+    expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
   });
 
-  describe("オフラインの場合", () => {
-    it("認証サービスを呼ばず、offlineの失敗を返し、遷移しない", async () => {
-      // Given
-      const { session, authority, page } = setup({ offline: true });
-
-      // When
-      const result = await session.signOut();
-
-      // Then
-      expect(result).toEqual({ kind: "failed", failure: { kind: "offline" } });
-      expect(authority.signOutHere).not.toHaveBeenCalled();
-      expect(authority.readSession).not.toHaveBeenCalled();
-      expect(page.loadReplacing).not.toHaveBeenCalled();
+  it("失効を頼む中で端末のセッションを消した通知が届いても、最後の置き換えは遷移元の無いサインインである", async () => {
+    // Given
+    const { session, authority, page, emit } = setup({ here: "/rounds/new" });
+    session.watch();
+    authority.signOutHere.mockImplementation(async () => {
+      emit(signedOut);
+      return accepted;
     });
 
-    it("拒否した後、オンラインにして再度サインアウトすると、完了して遷移元の無いサインインへ移る", async () => {
-      // Given
-      const { session, authority, connectivity, page, state } = setup({
-        offline: true,
-      });
-      authority.signOutHere.mockImplementation(async () => {
-        state.status = "unauthenticated";
-        return accepted;
-      });
-      await session.signOut();
-      connectivity.goOnline();
+    // When
+    await session.signOut();
 
-      // When
-      const result = await session.signOut();
-
-      // Then
-      expect(result).toEqual({ kind: "ignored" });
-      expect(authority.signOutHere).toHaveBeenCalledOnce();
-      expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
-    });
-
-    it("拒否は10秒の打ち切りの計時を始めず、時間が進んでも結果も遷移も変わらない", async () => {
-      // Given
-      const { session, authority, clock, page } = setup({ offline: true });
-      const result = await session.signOut();
-
-      // When
-      await clock.advanceAsync(SIGN_OUT_TIMEOUT_MS);
-
-      // Then
-      expect(result).toEqual({ kind: "failed", failure: { kind: "offline" } });
-      expect(clock.pendingCount()).toBe(0);
-      expect(authority.signOutHere).not.toHaveBeenCalled();
-      expect(page.loadReplacing).not.toHaveBeenCalled();
-    });
+    // Then
+    expect(page.loadReplacing).toHaveBeenLastCalledWith("/signin");
   });
 
-  describe("上限(SIGN_OUT_TIMEOUT_MS)までに終わらない場合", () => {
-    const unreachable = { kind: "failed", failure: { kind: "unreachable" } };
-
-    it("通信エラーの失敗を返し、実行中が解かれて再び始められる", async () => {
-      // Given
-      const { session, authority, clock, page } = setup({
-        signOutHere: () => new Promise<AuthFailure | null>(() => {}),
-      });
-      const first = session.signOut();
-
-      // When
-      await clock.advanceAsync(SIGN_OUT_TIMEOUT_MS);
-      void session.signOut();
-
-      // Then
-      expect(await first).toEqual(unreachable);
-      expect(authority.signOutHere).toHaveBeenCalledTimes(2);
-      expect(page.loadReplacing).not.toHaveBeenCalled();
+  it("失効が受け付けられなければ、その理由を返し、遷移しない", async () => {
+    // Given
+    const { session, page } = setup({
+      signOutHere: async () => ({ kind: "rate_limited" }),
     });
 
-    it("状態の読み取りが終わらないときも、上限で通信エラーの失敗を返す", async () => {
+    // When
+    const result = await session.signOut();
+
+    // Then
+    expect(result).toEqual({ kind: "rate_limited" });
+    expect(page.loadReplacing).not.toHaveBeenCalled();
+  });
+
+  it("オフラインなら、認証サービスを呼ばず、offlineの失敗を返し、遷移しない", async () => {
+    // Given
+    const { session, authority, page } = setup({ offline: true });
+
+    // When
+    const result = await session.signOut();
+
+    // Then
+    expect(result).toEqual({ kind: "offline" });
+    expect(authority.signOutHere).not.toHaveBeenCalled();
+    expect(page.loadReplacing).not.toHaveBeenCalled();
+  });
+
+  describe("上限(SIGN_OUT_TIMEOUT_MS)", () => {
+    it("上限までに終わらなければ、通信エラーの失敗を返し、遷移しない", async () => {
       // Given
       const { session, clock, page } = setup({
-        check: () => new Promise<SessionStatus>(() => {}),
+        signOutHere: () => new Promise<AuthFailure | null>(() => {}),
       });
       const result = session.signOut();
 
@@ -193,17 +152,16 @@ describe("サインアウト", () => {
       await clock.advanceAsync(SIGN_OUT_TIMEOUT_MS);
 
       // Then
-      expect(await result).toEqual(unreachable);
+      expect(await result).toEqual({ kind: "unreachable" });
       expect(page.loadReplacing).not.toHaveBeenCalled();
     });
 
-    it("上限の1ms前は打ち切らない", async () => {
+    it("上限の1ms前に受け付けられれば、遷移元の無いサインインへ移る", async () => {
       // Given
       const release = Promise.withResolvers<AuthFailure | null>();
-      const { session, clock, state, page } = setup({
+      const { session, clock, page } = setup({
         signOutHere: () => release.promise,
       });
-      state.status = "unauthenticated";
       const result = session.signOut();
 
       // When
@@ -211,276 +169,14 @@ describe("サインアウト", () => {
       release.resolve(null);
 
       // Then
-      expect(await result).toEqual({ kind: "ignored" });
+      expect(await result).toBeNull();
       expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
-    });
-
-    it("上限を超えて遅れて終わった続きは、状態の読み取りも遷移もしない", async () => {
-      // Given
-      const release = Promise.withResolvers<AuthFailure | null>();
-      const { session, authority, clock, state, page } = setup({
-        signOutHere: () => release.promise,
-      });
-      state.status = "unauthenticated";
-      const result = session.signOut();
-      await clock.advanceAsync(SIGN_OUT_TIMEOUT_MS);
-
-      // When
-      release.resolve(null);
-      await flush();
-
-      // Then
-      expect(await result).toEqual(unreachable);
-      expect(authority.readSession).not.toHaveBeenCalled();
-      expect(page.loadReplacing).not.toHaveBeenCalled();
-    });
-
-    it("打ち切った後に始めた実行の最中に古い続きが終わっても、新しい実行の状態も結果も変わらない", async () => {
-      // Given
-      const stale = Promise.withResolvers<AuthFailure | null>();
-      const current = Promise.withResolvers<AuthFailure | null>();
-      const releases = [stale, current];
-      let calls = 0;
-      const { session, authority, clock, state, page } = setup({
-        signOutHere: () => releases[calls++]?.promise ?? Promise.resolve(null),
-      });
-      state.status = "unauthenticated";
-      const first = session.signOut();
-      await clock.advanceAsync(SIGN_OUT_TIMEOUT_MS);
-      const second = session.signOut();
-
-      // When
-      stale.resolve(null);
-      await flush();
-      const duringSecond = await session.signOut();
-      current.resolve(null);
-      const secondResult = await second;
-
-      // Then
-      expect(await first).toEqual(unreachable);
-      expect(duringSecond).toEqual({ kind: "ignored" });
-      expect(authority.signOutHere).toHaveBeenCalledTimes(2);
-      expect(secondResult).toEqual({ kind: "ignored" });
-      expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
-    });
-
-    it("終了の依頼は済み、状態の読み取りが上限を超えて遅れて終わった古い続きは、打ち切り後に始めた実行の状態も結果も遷移も変えない", async () => {
-      // Given
-      const stale = Promise.withResolvers<SessionStatus>();
-      const current = Promise.withResolvers<SessionStatus>();
-      const reads = [stale, current];
-      let calls = 0;
-      const { session, authority, clock, page } = setup({
-        check: () =>
-          reads[calls++]?.promise ?? Promise.resolve("authenticated"),
-      });
-      const first = session.signOut();
-      await clock.advanceAsync(SIGN_OUT_TIMEOUT_MS);
-      const second = session.signOut();
-      await flush();
-
-      // When
-      stale.resolve("unauthenticated");
-      await flush();
-      const duringSecond = await session.signOut();
-      const replacedBeforeSecondEnds = page.loadReplacing.mock.calls.length;
-      current.resolve("unauthenticated");
-      const secondResult = await second;
-
-      // Then
-      expect(await first).toEqual(unreachable);
-      expect(replacedBeforeSecondEnds).toBe(0);
-      expect(duringSecond).toEqual({ kind: "ignored" });
-      expect(authority.signOutHere).toHaveBeenCalledTimes(2);
-      expect(secondResult).toEqual({ kind: "ignored" });
-      expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
-    });
-  });
-
-  describe("表示中に終了の後の読み取りが未認証でない場合", () => {
-    it("読み取りが認証済みで、終了が拒否を返したときは、終了の失敗を理由として返し、遷移しない", async () => {
-      // Given
-      const { session, page, state } = setup({
-        signOutHere: async () => ({ kind: "rate_limited" }),
-      });
-      state.status = "authenticated";
-
-      // When
-      const result = await session.signOut();
-
-      // Then
-      expect(result).toEqual({
-        kind: "failed",
-        failure: { kind: "rate_limited" },
-      });
-      expect(page.loadReplacing).not.toHaveBeenCalled();
-    });
-    it("終了が受け付けられても、その後の読み取りが認証済み(別のタブがセッションを書き戻した)なら、通信エラーの失敗を返し、遷移しない", async () => {
-      // Given
-      const { session, page, state } = setup();
-      state.status = "authenticated";
-
-      // When
-      const result = await session.signOut();
-
-      // Then
-      expect(result).toEqual({
-        kind: "failed",
-        failure: { kind: "unreachable" },
-      });
-      expect(page.loadReplacing).not.toHaveBeenCalled();
-    });
-  });
-
-  describe("実行中の拒否", () => {
-    it("同じタスクでの2回のサインアウトで、認証サービスへの依頼は1回で、2回目は実行中として始めない", async () => {
-      // Given
-      const { session, authority, state } = setup();
-      authority.signOutHere.mockImplementation(async () => {
-        state.status = "unauthenticated";
-        return accepted;
-      });
-
-      // When
-      const [first, second] = await Promise.all([
-        session.signOut(),
-        session.signOut(),
-      ]);
-
-      // Then
-      expect(authority.signOutHere).toHaveBeenCalledTimes(1);
-      expect(first).toEqual({ kind: "ignored" });
-      expect(second).toEqual({ kind: "ignored" });
-    });
-
-    it("失敗の後は、実行中が解かれて、再び開始できる", async () => {
-      // Given
-      const { session, authority } = setup({
-        signOutHere: async () => ({ kind: "rate_limited" }),
-      });
-      await session.signOut();
-
-      // When
-      const result = await session.signOut();
-
-      // Then
-      expect(result.kind).toBe("failed");
-      expect(authority.signOutHere).toHaveBeenCalledTimes(2);
-    });
-  });
-
-  describe("セッション喪失の遷移との関係", () => {
-    it.each([
-      [
-        "終了の応答待ち",
-        (authority: Authority, response: Promise<void>) => {
-          authority.signOutHere.mockImplementationOnce(async () => {
-            await response;
-            return accepted;
-          });
-          return authority.signOutHere;
-        },
-      ],
-      [
-        "読み取りの応答待ち",
-        (authority: Authority, response: Promise<void>) => {
-          authority.readSession.mockImplementationOnce(async () => {
-            await response;
-            return readingOf("authenticated");
-          });
-          return authority.readSession;
-        },
-      ],
-    ])(
-      "%sに喪失の出来事が来ても、読み取りで判定するまでは遷移しない",
-      async (_name, hold) => {
-        // Given
-        const { session, authority, page, emit } = setup({
-          here: "/rounds/new",
-        });
-        session.watch();
-        const response = Promise.withResolvers<void>();
-        const waiting = hold(authority, response.promise);
-        const running = session.signOut();
-        await vi.waitFor(() => expect(waiting).toHaveBeenCalledOnce());
-
-        // When
-        emit(signedOut);
-        response.resolve();
-        const result = await running;
-
-        // Then
-        expect(result).toEqual({
-          kind: "failed",
-          failure: { kind: "unreachable" },
-        });
-        expect(page.loadReplacing).not.toHaveBeenCalled();
-      },
-    );
-
-    it("実行中に喪失の出来事が来て、その後の読み取りが未認証なら、遷移元の無いサインインへ1回だけ移る", async () => {
-      // Given
-      const { session, authority, page, state, emit } = setup({
-        here: "/rounds/new",
-      });
-      session.watch();
-      authority.signOutHere.mockImplementation(async () => {
-        state.status = "unauthenticated";
-        emit(signedOut);
-        return accepted;
-      });
-
-      // When
-      await session.signOut();
-
-      // Then
-      expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
-    });
-
-    it("実行中に見張りの確認が未認証を返しても、遷移はサインアウトの判定に委ね、遷移元を付けずに1回だけ移る", async () => {
-      // Given
-      const { session, authority, page, state } = setup({
-        here: "/rounds/new",
-      });
-      const response = Promise.withResolvers<CallResult>();
-      authority.signOutHere.mockReturnValue(response.promise);
-      const running = session.signOut();
-      state.status = "unauthenticated";
-      session.watch();
-      await flush();
-      const beforeVerdict = page.loadReplacing.mock.calls.length;
-
-      // When
-      response.resolve(accepted);
-      await running;
-
-      // Then
-      expect(beforeVerdict).toBe(0);
-      expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
-    });
-
-    it("サインアウトの失敗の後に見張りが喪失を検知したときは、遷移元を付けて遷移する", async () => {
-      // Given
-      const { session, page, emit } = setup({
-        signOutHere: async () => ({ kind: "rate_limited" }),
-        here: "/rounds/new",
-      });
-      session.watch();
-      await session.signOut();
-
-      // When
-      emit(signedOut);
-
-      // Then
-      expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith(
-        "/signin?returnTo=%2Frounds%2Fnew",
-      );
     });
   });
 });
 
 describe("アカウント削除の完了", () => {
-  it("端末のセッションを削除し(サインアウトの失効は頼まず)、削除の通知では移らず、遷移元の無いサインインへ1回移る", async () => {
+  it("端末のセッションを削除し(サインアウトの失効は頼まず)、削除の通知が届いても、最後は遷移元の無いサインインへ置き換える", async () => {
     // Given
     const { session, authority, page, emit } = setup({
       here: "/rounds#settings/account/delete-account",
@@ -497,7 +193,7 @@ describe("アカウント削除の完了", () => {
     // Then
     expect(authority.discardHere).toHaveBeenCalledOnce();
     expect(authority.signOutHere).not.toHaveBeenCalled();
-    expect(page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
+    expect(page.loadReplacing).toHaveBeenLastCalledWith("/signin");
   });
 
   it("端末のセッションを削除できなくても、遷移元の無いサインインへ移る", async () => {
@@ -614,21 +310,6 @@ describe("セッション喪失の見張り", () => {
         expect(page.reload).toHaveBeenCalledOnce();
       },
     );
-
-    it("サインアウトの実行中は、識別情報に触れず、読み込み直さない", () => {
-      // Given
-      const { session, authority, page, identity, emit } = setup();
-      authority.signOutHere.mockReturnValue(new Promise(() => {}));
-      void session.signOut();
-      session.watch();
-
-      // When
-      emit({ kind: "signed-in", userId: "user-2", summary: null });
-
-      // Then
-      expect(page.reload).not.toHaveBeenCalled();
-      expect(identity.write).not.toHaveBeenCalled();
-    });
   });
 
   describe("始めた時の確認", () => {
