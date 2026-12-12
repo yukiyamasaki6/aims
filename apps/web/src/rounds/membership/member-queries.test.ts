@@ -54,6 +54,7 @@ describe("createMemberQueries", () => {
       { p_round_id: "round-1", p_user_id: "user-2", p_shooter_number: 3 },
     ],
     ["leave_round", (q) => q.leave("round-1"), { p_round_id: "round-1" }],
+    ["split_round", (q) => q.split("round-1"), { p_round_id: "round-1" }],
   ])("%sを対応する引数で1回呼ぶ", async (name, call, args) => {
     // Given
     const { queries, rpc } = setup(ok([{ owner_names: [] }]));

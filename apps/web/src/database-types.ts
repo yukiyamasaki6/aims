@@ -1033,6 +1033,7 @@ export type Database = {
         };
         Returns: boolean;
       };
+      split_round: { Args: { p_round_id: string }; Returns: string };
       update_distance: {
         Args: {
           p_changes: Json;

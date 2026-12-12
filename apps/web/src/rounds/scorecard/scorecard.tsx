@@ -228,8 +228,14 @@ function ScorecardActions({
             roundId={roundId}
             onShooters={onShooters}
             shared={state.owners.length > 1}
-            // 外れたら遷移元へ置き換えて移る。
-            onLeft={() => navigation.replace(originPathOf(origin))}
+            // 外れたら、記録を複製したときは複製先の詳細へ、しないときは遷移元へ置き換えて移る。
+            onLeft={(newRoundId) =>
+              navigation.replace(
+                newRoundId
+                  ? roundPath(newRoundId, origin)
+                  : originPathOf(origin),
+              )
+            }
             // 削除は保存と送信の完了を待たず、遷移元へ置き換えて移る。
             onDelete={() => {
               records.remove(roundId);

@@ -76,7 +76,7 @@ export function RoundMenu({
   roundId: string;
   shared: boolean;
   onShooters: () => void;
-  onLeft: () => void;
+  onLeft: (newRoundId: string | null) => void;
   onDelete: () => void;
 }) {
   const t = useTranslations("rounds");

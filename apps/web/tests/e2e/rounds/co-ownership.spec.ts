@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { translatorFor } from "@/i18n/translator-test-helpers";
+import { roundPath } from "@/routes";
 import { expect, test } from "../fixtures";
 import { createConfirmedUser, waitForHydration } from "../helpers/auth";
 import { resetOtpSendInterval } from "../helpers/auth-db";
@@ -52,7 +53,7 @@ function ownersOf(rounds: HeldRound[], roundId: string, viewerId: string) {
     .sort((a, b) => String(a.name).localeCompare(String(b.name), "ja"));
 }
 
-test("共有中の入力中のラウンドをホームのカードから抜けると、一覧にとどまってカードが消え、再読み込み後も出ない", async ({
+test("共有中の入力中のラウンドをホームのカードから記録を複製して抜けると、一覧にとどまって自分だけの新しいラウンドに置き換わり、再読み込み後も同じ", async ({
   page,
 }) => {
   // 仲間の入力中のラウンドの所有者に自分を加え、自分だけのラウンドも用意する。所有者の追加はDBへ直接行う。
@@ -84,21 +85,33 @@ test("共有中の入力中のラウンドをホームのカードから抜け�
   await expect(page.getByTestId("round-delete")).toHaveCount(0);
   await page.getByTestId("round-leave").click();
 
-  // 確認すると、ホームにとどまってカードが消える。
-  const left = page.waitForResponse("**/rest/v1/rpc/leave_round");
+  // そのまま確認すると、ホームにとどまって、同じ名前のカードが新しいラウンドのものになる。
+  const split = page.waitForResponse("**/rest/v1/rpc/split_round");
   await page
     .getByRole("button", {
       name: roundsText("membersLeaveSubmit"),
       exact: true,
     })
     .click();
-  expect((await left).ok()).toBe(true);
-  // 開いている確認のダイアログは背後を支援技術から隠すため、役割でなく文字で数える。
-  await expect(page.getByText(shared.name)).toHaveCount(0);
+  const response = await split;
+  expect(response.ok()).toBe(true);
+  const newId: string = await response.json();
+  expect(newId).not.toBe(shared.id);
+  await expect(sharedCard.getByRole("link")).toHaveAttribute(
+    "href",
+    roundPath(newId),
+  );
+  await expect(sharedCard).toHaveCount(1);
   await expect(page).toHaveURL(/\/rounds$/);
   await expect(page.getByText(mine.name)).toBeVisible();
 
-  // 再読み込みして取り直した後も、抜けたラウンドは出ない。
+  // 新しいカードのメニューを開くと、削除があり「ラウンドから抜ける」が無い。
+  await sharedCard.getByTestId("round-menu-trigger").click();
+  await expect(page.getByTestId("round-delete")).toBeVisible();
+  await expect(page.getByTestId("round-leave")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // 再読み込みして取り直した後も、新しいラウンドのカードだけが出る。
   received.length = 0;
   await page.reload();
   await waitForHydration(page);
@@ -106,7 +119,50 @@ test("共有中の入力中のラウンドをホームのカードから抜け�
     .poll(() => received.some((body) => body.includes(mine.id)))
     .toBe(true);
   await expect(page.getByText(mine.name)).toBeVisible();
-  await expect(page.getByText(shared.name)).toHaveCount(0);
+  await expect(sharedCard).toHaveCount(1);
+  await expect(sharedCard.getByRole("link")).toHaveAttribute(
+    "href",
+    roundPath(newId),
+  );
+});
+
+test("得点のある共有ラウンドの詳細から記録を複製して抜けると、同じ点数を持つ新しいラウンドの詳細へ移り、続けて入力できる", async ({
+  page,
+}) => {
+  // 仲間のラウンドの所有者に自分を加えて、詳細を開く。所有者の追加はDBへ直接行う。
+  const { viewer, mate } = await prepareTeammates(page);
+  const shared = await addScoredRound(mate, "分離する詳細", false);
+  const { supabase, userId } = await signInAsTestUser(viewer.email);
+  await supabase.auth.stopAutoRefresh();
+  await addOwner({ roundId: shared.id, userId });
+  await page.goto(`/rounds/${shared.id}`);
+  await waitForHydration(page);
+  await expect(page.getByTestId("shot-cell-1-1-1")).toHaveText("10");
+
+  // メニューの「ラウンドから抜ける」をそのまま確認すると、新しいラウンドの詳細へ移る。
+  await page.getByTestId("round-menu-trigger").click();
+  await page.getByTestId("round-leave").click();
+  const split = page.waitForResponse("**/rest/v1/rpc/split_round");
+  await page
+    .getByRole("button", {
+      name: roundsText("membersLeaveSubmit"),
+      exact: true,
+    })
+    .click();
+  const response = await split;
+  expect(response.ok()).toBe(true);
+  const newId: string = await response.json();
+  expect(newId).not.toBe(shared.id);
+  await expect(page).toHaveURL(roundPath(newId));
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByTestId("shot-cell-1-1-1")).toHaveText("10");
+  await expect(page.getByTestId("shot-cell-1-1-2")).toHaveText("9");
+
+  // テンキーで次の点数を記録できる。
+  const recorded = page.waitForResponse("**/rest/v1/rpc/record_shots");
+  await page.getByTestId("score-button-9").click();
+  expect((await recorded).ok()).toBe(true);
+  await expect(page.getByTestId("shot-cell-1-1-3")).toHaveText("9");
 });
 
 // 端末の共有の機能を、渡された文とURLを記録する偽物に替える。

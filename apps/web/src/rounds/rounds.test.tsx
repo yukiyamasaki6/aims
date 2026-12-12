@@ -167,6 +167,8 @@ describe("RoundsProvider", () => {
     // Given
     const user = userEvent.setup();
     const { deps, database } = depsOf();
+    // 分離の成功の応答は、新しいラウンドのID。
+    database.rpc.mockResolvedValue({ ...APPLIED, data: "round-new" });
     const rounds = createRounds(deps);
     rounds.start(USER);
     await flush();
@@ -193,7 +195,7 @@ describe("RoundsProvider", () => {
 
     // Then
     await waitFor(() => expect(changed).toHaveBeenCalledOnce());
-    expect(database.rpc).toHaveBeenCalledWith("leave_round", {
+    expect(database.rpc).toHaveBeenCalledWith("split_round", {
       p_round_id: "round-1",
     });
   });

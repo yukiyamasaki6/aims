@@ -49,7 +49,11 @@ export async function createMembershipHarness(
   const ledger = createRecordsHarness();
   ledger.records.start(USER);
   await flush();
-  const replies: Replies = { ...options.replies };
+  // 分離の成功の応答は、新しいラウンドのID。
+  const replies: Replies = {
+    split_round: ok("round-new"),
+    ...options.replies,
+  };
   const rpc = vi.fn(
     async (name: string, _args: object) => replies[name] ?? APPLIED,
   );
@@ -124,8 +128,8 @@ export function createFakeMembership() {
       data: { matched: true, value: "round-1" },
     })),
     setNumber: vi.fn<Membership["setNumber"]>(async () => done),
-    leave: vi.fn<Membership["leave"]>(async (_roundId, onLeft) => {
-      onLeft();
+    leave: vi.fn<Membership["leave"]>(async (_roundId, keep, onLeft) => {
+      onLeft(keep ? "round-new" : null);
       return { ...done, refresh: null };
     }),
     onAccessChanged: vi.fn<Membership["onAccessChanged"]>(() => () => {}),

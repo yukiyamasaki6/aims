@@ -262,7 +262,7 @@ describe("RoundsHomeScreen", () => {
       await waitFor(() =>
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
       );
-      expect(harness.called()).toContain("leave_round");
+      expect(harness.called()).toContain("split_round");
       expect(screen.getByText(t("homeEmpty"))).toBeInTheDocument();
     });
 
@@ -308,7 +308,7 @@ describe("RoundsHomeScreen", () => {
         expect(screen.getByText(t("homeEmpty"))).toBeInTheDocument(),
       );
       expect(
-        harness.called().filter((name) => name === "leave_round"),
+        harness.called().filter((name) => name === "split_round"),
       ).toHaveLength(2);
     });
 
@@ -333,7 +333,7 @@ describe("RoundsHomeScreen", () => {
       expect(
         await within(dialog).findByText(t("membersFailure.unsentRecords")),
       ).toBeInTheDocument();
-      expect(harness.called()).not.toContain("leave_round");
+      expect(harness.called()).not.toContain("split_round");
       expect(
         screen.getByRole("link", { hidden: true, name: /サーバーの名前/ }),
       ).toHaveAttribute("href", roundPath(roundId));

@@ -196,6 +196,7 @@ insert into rpc_default (fn, args, element) values
     '{"p_shots":[{}]}',
     '{"p_shots":{"shot_event_id":"@EV1","distance_id":"@D2","end_number":1,"shot_number":1}}'),
   ('leave_round', '{"p_round_id":"@R1"}', '{}'),
+  ('split_round', '{"p_round_id":"@R1"}', '{}'),
   ('set_round_owner_number', '{"p_round_id":"@R1","p_user_id":"@A","p_shooter_number":2}', '{}'),
   ('create_team', '{"p_name":"Matrix New Team"}', '{}'),
   ('rename_team', '{"p_team_id":"@TG","p_name":"Renamed Team"}', '{}'),
@@ -360,6 +361,23 @@ as $$
       select string_agg(format('%s/%s/%s/%s', type, pg_temp.alias_of(user_id), coalesce(shooter_number::text, '-'), pg_temp.alias_of(author_id)), ' ' order by seq)
       from round_owner_events where round_id = pg_temp.id(p_alias)
     ), ''))
+$$;
+
+-- 分離の元のラウンド、戻り値の新しいラウンドの所有者と所有者の変更履歴、増えたラウンドの件数。拒否された呼び出しは、戻り値が無く新しいラウンドの欄が空になる。
+create temp table rpc_rounds_before as select count(*) as n from public.rounds;
+
+create function pg_temp.st_split(p_returned text) returns text
+language sql stable
+as $$
+  select format('%s new_owners=[%s] new_changes=[%s] rounds_added=%s',
+    pg_temp.st_members('R1'),
+    coalesce((select string_agg(pg_temp.alias_of(user_id) || ':' || coalesce(shooter_number::text, '-'), ' ' order by pg_temp.alias_of(user_id))
+      from round_owners where round_id = p_returned::uuid), ''),
+    coalesce((
+      select string_agg(format('%s/%s/%s/%s', type, pg_temp.alias_of(user_id), coalesce(shooter_number::text, '-'), pg_temp.alias_of(author_id)), ' ' order by seq)
+      from round_owner_events where round_id = p_returned::uuid
+    ), ''),
+    (select count(*) from rounds) - (select n from rpc_rounds_before))
 $$;
 
 -- 追加を取り消せる所有者の戻り値を、別名の順に表す。
@@ -669,6 +687,9 @@ insert into rpc_call (rpc, aspect, variant, setup, call, repeat, probe) values
   ('leave_round', 'success', 'default', null, pg_temp.q('leave_round'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
   ('leave_round', 'unauthorized', 'default', null, pg_temp.q('leave_round'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
   ('leave_round', 'invalid', 'unknown_round', null, pg_temp.q('leave_round', '{"p_round_id":"@UNKNOWN"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
+  ('split_round', 'success', 'default', null, pg_temp.q('split_round'), 1, 'select pg_temp.st_split($1)'),
+  ('split_round', 'unauthorized', 'default', null, pg_temp.q('split_round'), 1, 'select pg_temp.st_split($1)'),
+  ('split_round', 'invalid', 'unknown_round', null, pg_temp.q('split_round', '{"p_round_id":"@UNKNOWN"}'), 1, 'select pg_temp.st_split($1)'),
   ('set_round_owner_number', 'success', 'default', null, pg_temp.q('set_round_owner_number'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
   ('set_round_owner_number', 'success', 'take_over', null, pg_temp.q('set_round_owner_number', '{"p_shooter_number":1}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
   ('set_round_owner_number', 'unauthorized', 'default', null, pg_temp.q('set_round_owner_number'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
@@ -928,6 +949,10 @@ insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
   ('leave_round', 'success', 'default', 'numberless_owner', 'ok', 'owners=[E:1] events=1 changes=[LEFT/A/-/A] ret=applied'),
   ('leave_round', 'unauthorized', 'default', 'reader', 'error:[PT403]leave_round_forbidden', 'owners=[A:- E:1] events=1 changes=[] ret=-'),
   ('leave_round', 'invalid', 'unknown_round', 'number_owner', 'ok', 'owners=[A:- E:1] events=1 changes=[] ret=MISSING'),
+  ('split_round', 'success', 'default', 'number_owner', 'ok', 'owners=[A:-] events=1 changes=[LEFT/E/-/E] new_owners=[E:1] new_changes=[ADDED/E/1/E] rounds_added=1'),
+  ('split_round', 'success', 'default', 'numberless_owner', 'ok', 'owners=[E:1] events=1 changes=[LEFT/A/-/A] new_owners=[A:-] new_changes=[ADDED/A/-/A] rounds_added=1'),
+  ('split_round', 'unauthorized', 'default', 'reader', 'error:[PT403]split_round_forbidden', 'owners=[A:- E:1] events=1 changes=[] new_owners=[] new_changes=[] rounds_added=0'),
+  ('split_round', 'invalid', 'unknown_round', 'number_owner', 'error:[PT403]split_round_forbidden', 'owners=[A:- E:1] events=1 changes=[] new_owners=[] new_changes=[] rounds_added=0'),
   ('set_round_owner_number', 'success', 'default', 'number_owner', 'ok', 'owners=[A:2 E:1] events=1 changes=[NUMBER_CHANGED/A/2/E] ret=applied'),
   ('set_round_owner_number', 'success', 'default', 'numberless_owner', 'ok', 'owners=[A:2 E:1] events=1 changes=[NUMBER_CHANGED/A/2/A] ret=applied'),
   ('set_round_owner_number', 'success', 'take_over', 'number_owner', 'ok', 'owners=[A:1 E:-] events=1 changes=[NUMBER_CHANGED/E/-/E NUMBER_CHANGED/A/1/E] ret=applied'),

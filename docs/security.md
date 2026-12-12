@@ -75,15 +75,15 @@ RLSは、DBが表の行ごとに、その行を読み書きできる利用者か
 | 対象の表 | SELECT                          | INSERT                        | UPDATE                        | DELETE                        |
 | :------------ | :----------------------------- | :---------------------------- | :---------------------------- | :---------------------------- |
 | `users`       | RLS: 認証済みの全員(列は`id`・`name`だけ) | RLS: 不可 | RLS: `auth.uid() = id`(列は`name`だけ。`name`は空にできず、決めた後はNULLに戻せない) | RLS: 不可 |
-| `rounds`      | RLS: 読めるラウンド(`owned_round_ids()`にあるか、`private.team_rounds`にある) | RLS: 直接操作不可<br>RPC: 認証済みの全員（作成時に、射手の番号1を持つ所有者として登録） | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) | RLS: 直接操作不可<br>RPC: 所有者で、そのラウンドの所有者が1人の場合 |
-| `round_owners` | RLS: 読めるラウンド(`owned_round_ids()`にあるか、`private.team_rounds`にある) | RLS: 直接操作不可<br>RPC: `create_round`（作成者）、`join_round`（有効な招待コードを指定した、名前を決めた利用者） | RLS: 直接操作不可<br>RPC: `set_round_owner_number`（所有者。対象も所有者） | RLS: 直接操作不可<br>RPC: `leave_round`（自分だけ。ほかに所有者がいる場合）、`delete_account`（本人） |
+| `rounds`      | RLS: 読めるラウンド(`owned_round_ids()`にあるか、`private.team_rounds`にある) | RLS: 直接操作不可<br>RPC: 認証済みの全員（作成時に、射手の番号1を持つ所有者として登録）、`split_round`（複製元の所有者） | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) | RLS: 直接操作不可<br>RPC: 所有者で、そのラウンドの所有者が1人の場合 |
+| `round_owners` | RLS: 読めるラウンド(`owned_round_ids()`にあるか、`private.team_rounds`にある) | RLS: 直接操作不可<br>RPC: `create_round`（作成者）、`join_round`（有効な招待コードを指定した、名前を決めた利用者）、`split_round`（複製元の所有者） | RLS: 直接操作不可<br>RPC: `set_round_owner_number`（所有者。対象も所有者） | RLS: 直接操作不可<br>RPC: `leave_round`・`split_round`（自分だけ。ほかに所有者がいる場合）、`delete_account`（本人） |
 | `round_invites` | RLS: 削除されていないラウンドの所有者 | RLS: 直接操作不可<br>RPC: `issue_round_invite_code`（名前を決めた所有者。期限内の招待コードが無いときだけ） | RLS: 直接操作不可 | RLS: 直接操作不可<br>RPC: `delete_round_invite_code`（所有者） |
 | `distances`   | RLS: 読めるラウンド(`owned_round_ids()`にあるか、`private.team_rounds`にある) | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) |
 | `shots`       | RLS: 読めるラウンド(`owned_round_ids()`にあるか、`private.team_rounds`にある) | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) |
 | `round_events` | RLS: 読めるラウンド(`owned_round_ids()`にあるか、`private.team_rounds`にある) | RLS: 直接操作不可<br>RPC: 作成時は認証済み、以後は所有者（削除は唯一の所有者） | RLS: 不可（追記専用） | RLS: 不可（追記専用） |
 | `distance_events` | RLS: 読めるラウンド(`owned_round_ids()`にあるか、`private.team_rounds`にある) | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) | RLS: 不可（追記専用） | RLS: 不可（追記専用） |
 | `shot_events` | RLS: 読めるラウンド(`owned_round_ids()`にあるか、`private.team_rounds`にある) | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) | RLS: 不可（追記専用） | RLS: 不可（追記専用） |
-| `round_owner_events` | RLS: 読めるラウンド(`owned_round_ids()`にあるか、`private.team_rounds`にある) | RLS: 直接操作不可<br>RPC: `create_round`（認証済み）、`join_round`（参加者）、`set_round_owner_number`・`leave_round`（所有者）、`delete_account`（本人） | RLS: 不可（追記専用。匿名化は`delete_account`だけ） | RLS: 不可（追記専用） |
+| `round_owner_events` | RLS: 読めるラウンド(`owned_round_ids()`にあるか、`private.team_rounds`にある) | RLS: 直接操作不可<br>RPC: `create_round`（認証済み）、`join_round`（参加者）、`set_round_owner_number`・`leave_round`・`split_round`（所有者）、`delete_account`（本人） | RLS: 不可（追記専用。匿名化は`delete_account`だけ） | RLS: 不可（追記専用） |
 | `teams` | RLS: そのチームのメンバー(`is_team_member`) | RLS: 直接操作不可<br>RPC: `create_team`（名前を決めた利用者） | RLS: 直接操作不可<br>RPC: `rename_team`（チームの管理者） | RLS: 直接操作不可<br>RPC: `delete_team`（チームの管理者） |
 | `team_members` | RLS: そのチームのメンバー(`is_team_member`) | RLS: 直接操作不可<br>RPC: `create_team`、`join_team`（招待コードを入力した、名前を決めた利用者） | RLS: 直接操作不可<br>RPC: `set_team_member_role`（チームの管理者） | RLS: 直接操作不可<br>RPC: `remove_team_member`（本人の脱退、またはチームの管理者） |
 | `team_invites` | RLS: そのチームの管理者(`is_team_admin`) | RLS: 直接操作不可<br>RPC: `issue_team_invite_code`（チームの管理者。期限内の招待コードが無いときだけ） | RLS: 直接操作不可 | RLS: 直接操作不可<br>RPC: `delete_team_invite_code`（チームの管理者） |
@@ -94,7 +94,7 @@ RLSは、DBが表の行ごとに、その行を読み書きできる利用者か
 - 招待先の確認の関数(`lookup_team_invite`、`lookup_round_invite`)は、RLSを通らずに表を読み、招待コードが完全に一致する招待先について「誰が何をできるか」の情報(チームは、管理者の名前とメンバー数)だけを返す。招待コードを持つことは、表を読む権限にも書き込む権限にもならない。
 - 招待コードの有効期限は、DBの時刻(`now()`)で判定する。期限が切れたコードは、読み取りのRLS、招待先の確認、参加のどれでも無いものとして扱う。
 - 読めるラウンドは、自分が所有者であるラウンドと、所有者のうち誰かと自分が同じチームのメンバーであるラウンドである(`teams/sharing`)。
-- ラウンド、距離、矢、それらの変更の履歴への書き込みは、`create_round`、`update_round`、`disable_round`、`create_distance`、`update_distance`、`disable_distance`、`record_shots`、`clear_shots`のRPCが行う。
+- ラウンド、距離、矢、それらの変更の履歴への書き込みは、`create_round`、`update_round`、`disable_round`、`create_distance`、`update_distance`、`disable_distance`、`record_shots`、`clear_shots`のRPCが行う。記録を複製して外れるときは、`split_round`が、複製元の所有者であることを確かめて、複製先の行と履歴を書く(`rounds/co-ownership`)。
 - 同期の書き込みのRPCの拒否は、認可の拒否(`PT403`)と契約の不一致(`PT422`)の2種類である(「DBの拒否」)。後勝ちなどの業務の規則で効かない操作は、拒否せずに受理し、効かなかったことを応答で返す(`rounds/sync/design.md`)。
 - チームのRPCと`set_round_owner_number`は、引数の不正を関数の中で検査しない。不正な値は認可(`PT403`)、今の状態では行えない拒否(`PT409`)か表の制約(NOT NULL、CHECK)が拒否する。既にメンバーでない利用者の除外と権限の変更は、何も変えずに受理する。
 - 履歴の取得の関数(`rounds_list`、`distances_list`、`history_rounds`)と、CSV出力の関数(`rounds_export`)は、RLSを通らずに表を読み、読める範囲を`history_rounds`が表の読み取りの規則と同じ部品(`owned_round_ids`、`private.team_rounds`)で判定する。`history_rounds`は、ほかの関数だけが呼び、利用者は直接実行できない。返すのは、呼び出した利用者が読める、完了したラウンドだけである。

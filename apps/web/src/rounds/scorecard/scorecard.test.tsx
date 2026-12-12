@@ -2,7 +2,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { ROUNDS_HISTORY_RETURN_PATH, ROUNDS_PATH } from "@/routes";
+import { ROUNDS_HISTORY_RETURN_PATH, ROUNDS_PATH, roundPath } from "@/routes";
 import {
   type FakeViewport,
   installFakeViewport,
@@ -65,8 +65,8 @@ async function openCreated(options: { search?: string } = {}) {
 }
 
 // サーバーのラウンドを、取得して開く。
-async function openServer(round: ServerRound) {
-  const view = await renderScorecard({ path: roundPathOf(round.id) });
+async function openServer(round: ServerRound, search = "") {
+  const view = await renderScorecard({ path: roundPathOf(round.id, search) });
   await flush();
   await act(async () => {
     view.ledger.fetch.single.respond(fetched(round));
@@ -743,25 +743,51 @@ describe("完了・削除・外れる", () => {
     },
   );
 
-  it("ほかに所有者がいるラウンドからは外れ、外れた後に遷移元へ置き換えて移る", async () => {
+  it("記録を複製せずにほかに所有者がいるラウンドから外れると、遷移元へ置き換えて移る", async () => {
     // Given
     const { user, navigation, membership } = await openServer(
       serverRound({ id: SERVER_ROUND_ID, owners: [USER, OTHER_USER] }),
     );
-
-    // When
     await user.click(screen.getByTestId("round-menu-trigger"));
     await user.click(await screen.findByTestId("round-leave"));
     await user.click(
-      await screen.findByRole("button", { name: t("membersLeaveSubmit") }),
+      await screen.findByRole("checkbox", {
+        name: t("membersLeaveKeepCopy"),
+      }),
+    );
+
+    // When
+    await user.click(
+      screen.getByRole("button", { name: t("membersLeaveSubmit") }),
     );
 
     // Then
     expect(membership.leave).toHaveBeenCalledWith(
       SERVER_ROUND_ID,
+      false,
       expect.any(Function),
     );
     expect(navigation.replace).toHaveBeenCalledWith(ROUNDS_PATH);
+  });
+
+  it("点数一覧から開いた共有ラウンドから記録を複製して外れると、遷移元を引き継いで新しいラウンドの詳細へ置き換えて移る", async () => {
+    // Given
+    const { user, navigation } = await openServer(
+      serverRound({ id: SERVER_ROUND_ID, owners: [USER, OTHER_USER] }),
+      "?from=history",
+    );
+    await user.click(screen.getByTestId("round-menu-trigger"));
+    await user.click(await screen.findByTestId("round-leave"));
+
+    // When
+    await user.click(
+      await screen.findByRole("button", { name: t("membersLeaveSubmit") }),
+    );
+
+    // Then
+    expect(navigation.replace).toHaveBeenCalledExactlyOnceWith(
+      roundPath("round-new", "history"),
+    );
   });
 });
 
