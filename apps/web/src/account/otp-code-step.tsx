@@ -4,13 +4,12 @@ import { useTranslations } from "next-intl";
 import { type RefObject, useId } from "react";
 import { BusyButton, FieldError, Input } from "@/ui";
 import { AUTH_CODE_LENGTH } from "./auth-code";
-import { BackButton } from "./back-button";
 import type { EmailOtpFlow } from "./email-otp-flow";
 import { Turnstile, type TurnstileReset } from "./turnstile";
 import { useAuthTexts } from "./use-auth-texts";
 import type { useCheckWait } from "./use-check-wait";
 
-// 実行中の確認(verify)か、コードの送付(send。この段階では再送)。どちらかが実行中の間は、3つのボタンを無効にする。
+// 実行中の確認(verify)か、コードの送付(send。この段階では再送)。どちらかが実行中の間は、確認と再送のボタンを無効にする。
 type Pending = "verify" | "send" | null;
 
 type OtpCodeStepProps = {
@@ -33,8 +32,6 @@ type OtpCodeStepProps = {
   verifyVariant: "default" | "destructive";
   onVerify: (code: string) => void;
   onResend: () => void;
-  // 本文の左上の「戻る」で、メール入力の段階へ戻す。渡されたとき(見出しに「戻る」の無いサインイン)だけ出す。
-  onBack?: () => void;
 };
 
 // メール確認コードの流れの状態から、コード入力の段階を描く。
@@ -48,7 +45,6 @@ export function OtpCodeStep({
   verifyVariant,
   onVerify,
   onResend,
-  onBack,
 }: OtpCodeStepProps) {
   const t = useTranslations("auth");
   const texts = useAuthTexts();
@@ -56,13 +52,6 @@ export function OtpCodeStep({
   const error = texts.screenError(flow.error, flow.fieldErrors.captcha);
   return (
     <>
-      {onBack && (
-        <BackButton
-          onBack={onBack}
-          disabled={flow.pending !== null}
-          className="self-start"
-        />
-      )}
       <p className="text-center text-muted-foreground text-sm">
         {t("otpDescription", { email })}
       </p>

@@ -15,10 +15,12 @@ export function SignInScreen() {
   return (
     <div className="h-full overflow-y-auto">
       <main className="mx-auto flex min-h-full w-full max-w-sm flex-col items-center justify-center gap-4 p-8">
-        <Link href={HOME_PATH}>
-          <LogoImage />
-        </Link>
         <SignInForm
+          logo={
+            <Link href={HOME_PATH}>
+              <LogoImage />
+            </Link>
+          }
           signIn={account.signIn}
           googleSignIn={account.googleSignIn}
           siteKey={account.siteKey}
