@@ -12,6 +12,7 @@ export {
   FloatingJoinButton,
 } from "./floating-actions";
 export { LeftPanel } from "./left-panel";
+export { LogoLink } from "./logo-link";
 export { ScreenFrame } from "./screen-frame";
 export type { SettingsView } from "./settings-location";
 export { SettingsPanel } from "./settings-panel";

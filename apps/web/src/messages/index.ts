@@ -2,6 +2,7 @@
 import { auth } from "./auth";
 import { introduction } from "./introduction";
 import { invitation } from "./invitation";
+import { legal } from "./legal";
 import { navigation } from "./navigation";
 import { notice } from "./notice";
 import { profile } from "./profile";
@@ -21,4 +22,5 @@ export const messages = {
   shared,
   invitation,
   profile,
+  legal,
 } as const;

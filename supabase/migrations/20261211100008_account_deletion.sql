@@ -11,7 +11,7 @@ VALUES ('00000000-0000-0000-0000-000000000000', '00000000-0000-4000-8000-0000000
 -- 削除の記録と法定記録をWorkerへ送る。
 CREATE EXTENSION IF NOT EXISTS http WITH SCHEMA extensions;
 
--- アカウント削除の入口。削除の記録と同じ要求で、第三者提供の法定記録(メールアドレスと登録日時)もWorkerへ送る(docs/features/account/legal/design.md)。
+-- アカウント削除の入口。削除の記録と同じ要求で、第三者提供の法定記録(メールアドレスと登録日時)もWorkerへ送る。
 -- Workerが暗号化してR2のprovision-records/へ置く。記録を残せなければ、削除を取り消す。
 CREATE FUNCTION public.delete_account(expected_user_id uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -172,7 +172,7 @@ $$;
 
 REVOKE EXECUTE ON FUNCTION public.purge_account(target_user_id uuid) FROM PUBLIC;
 
--- 登録を完了しなかった利用者(メールアドレスを確認していない)を、最後の提供から3年で消す(docs/features/account/legal/design.md)。
+-- 登録を完了しなかった利用者(メールアドレスを確認していない)を、最後の提供から3年で消す。
 -- 最後の提供日は、作成の時刻と、確認と復旧の送付の時刻のうち最も新しい時刻。pg_cronの仕事が毎日1回、予約したpostgresとして呼ぶ。
 -- delete_accountを通らないので、法定記録も削除の記録も作らず、外部への要求も出さない。
 -- 例外のときはその回の削除が全て取り消され、翌日の実行が同じ条件でやり直す。

@@ -357,7 +357,7 @@ begin
     return jsonb_build_object('applied', true, 'reason', null::text);
   end if;
 
-  -- 契約の検証。拒否の文言は、項目ごとに作成と更新で共有する(docs/security.mdの「DBの拒否」)。
+  -- 契約の検証。拒否の文言は、項目ごとに作成と更新で共有する。
   if p_id is null then
     raise exception 'round_id_invalid' using errcode = 'PT422';
   end if;

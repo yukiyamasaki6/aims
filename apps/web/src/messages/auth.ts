@@ -51,6 +51,9 @@ export const auth = {
   emailPlaceholder: "you@example.com",
   // サインイン
   emailContinue: "メールで続ける",
+  // 認証の開始前に示す、利用規約とプライバシーポリシーへの同意の文。タグの中身は各文書へのリンクになる。
+  signInConsent:
+    "続行することで、AIMSの<terms>利用規約</terms>および<privacy>プライバシーポリシー</privacy>に同意したものとみなされます。",
   // Google
   googleContinue: "Googleで続ける",
   googleDivider: "または",

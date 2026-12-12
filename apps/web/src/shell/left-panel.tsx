@@ -9,7 +9,6 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
@@ -21,15 +20,15 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
-  HOME_PATH,
   NEW_ROUND_PATH,
   ROUNDS_HISTORY_PATH,
   ROUNDS_PATH,
   SETTINGS_ACCOUNT_HASH,
   TEAMS_PATH,
 } from "@/routes";
-import { cn, LogoImage } from "@/ui";
+import { cn } from "@/ui";
 import { AppLink } from "./app-link";
+import { LogoLink } from "./logo-link";
 import { ScreenMenuProvider } from "./screen-frame";
 
 type SwipeStart = {
@@ -300,14 +299,6 @@ function PanelTopRow({ onClose }: { onClose: () => void }) {
         <LogoLink />
       </div>
     </div>
-  );
-}
-
-function LogoLink() {
-  return (
-    <Link href={HOME_PATH} className="shrink-0">
-      <LogoImage />
-    </Link>
   );
 }
 

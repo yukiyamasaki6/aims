@@ -12,7 +12,7 @@ import { SettingsAccount } from "./settings-account";
 import { SignOutButton } from "./sign-out-button";
 
 // 設定パネルのうち、アカウントの表示。分類「アカウント」の本文と、その項目の画面(メールアドレスの変更、アカウント削除)。
-export type AccountSettingsView = Exclude<SettingsView, "notices">;
+export type AccountSettingsView = Exclude<SettingsView, "notices" | "legal">;
 
 // 設定パネルの中身のうち、アカウントの表示を描く。枠(見出し、分類の一覧、閉じる)は入口が組み立てる。
 // onMove: パネルの中で移る(枠の経路の`move`)。onBack: 項目の画面から分類「アカウント」へ戻る(枠の経路の`back`)。

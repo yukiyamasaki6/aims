@@ -1,11 +1,15 @@
 "use client";
 
-import { Bell, type LucideIcon, UserRound, X } from "lucide-react";
+import { Bell, FileText, type LucideIcon, UserRound, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { MouseEvent, ReactNode } from "react";
-import { SETTINGS_ACCOUNT_HASH, SETTINGS_NOTICES_HASH } from "@/routes";
+import {
+  SETTINGS_ACCOUNT_HASH,
+  SETTINGS_LEGAL_HASH,
+  SETTINGS_NOTICES_HASH,
+} from "@/routes";
 import { cn, Dialog, DialogContent, DialogTitle } from "@/ui";
-import type { SettingsView } from "./settings-location";
+import { isSettingsItemView, type SettingsView } from "./settings-location";
 
 // 設定パネル。今の画面の上に重ねるモーダルのダイアログで、見出し、閉じる、分類の一覧と、表示の領域を描く。
 // view: 開いている表示(閉じているときはnull)。onMove: パネルの中で移る。onClose: 閉じる。
@@ -50,7 +54,10 @@ export function SettingsPanel({
             <CategoryLink
               href={SETTINGS_ACCOUNT_HASH}
               icon={UserRound}
-              current={view !== null && view !== "notices"}
+              current={
+                view === "account" ||
+                (view !== null && isSettingsItemView(view))
+              }
               onSelect={() => onMove("account")}
             >
               {t("accountTitle")}
@@ -62,6 +69,14 @@ export function SettingsPanel({
               onSelect={() => onMove("notices")}
             >
               {t("noticesTitle")}
+            </CategoryLink>
+            <CategoryLink
+              href={SETTINGS_LEGAL_HASH}
+              icon={FileText}
+              current={view === "legal"}
+              onSelect={() => onMove("legal")}
+            >
+              {t("legalTitle")}
             </CategoryLink>
           </nav>
           <div className="min-h-0 min-w-0 flex-1">

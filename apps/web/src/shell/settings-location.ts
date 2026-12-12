@@ -5,18 +5,20 @@ import {
   DELETE_ACCOUNT_HASH,
   SETTINGS_ACCOUNT_HASH,
   SETTINGS_HASH,
+  SETTINGS_LEGAL_HASH,
   SETTINGS_NOTICES_HASH,
 } from "@/routes";
 
 // 項目の画面の表示。中身は入口が渡す(枠は、ハッシュと履歴の積み方だけを知る)。
 export type SettingsItemView = "email" | "delete-account";
 
-// 設定パネルの表示。分類「アカウント」か、その項目の画面か、分類「お知らせ」。
-export type SettingsView = "account" | "notices" | SettingsItemView;
+// 設定パネルの表示。分類「アカウント」か、その項目の画面か、分類「お知らせ」か、分類「規約」。
+export type SettingsView = "account" | "notices" | "legal" | SettingsItemView;
 
 const HASH_OF_VIEW: Record<SettingsView, string> = {
   account: SETTINGS_ACCOUNT_HASH,
   notices: SETTINGS_NOTICES_HASH,
+  legal: SETTINGS_LEGAL_HASH,
   email: CHANGE_EMAIL_HASH,
   "delete-account": DELETE_ACCOUNT_HASH,
 };
@@ -48,7 +50,7 @@ export function settingsLocationOf(hash: string): SettingsLocation {
 export function isSettingsItemView(
   view: SettingsView,
 ): view is SettingsItemView {
-  return view !== "account" && view !== "notices";
+  return view === "email" || view === "delete-account";
 }
 
 // 表示のハッシュ。

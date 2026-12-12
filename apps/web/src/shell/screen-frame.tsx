@@ -19,23 +19,28 @@ export function ScreenMenuProvider({
   );
 }
 
-// ログイン後の全画面で共用するヘッダー枠。左右の余白は6px、要素の間隔は2px。アイコンの枠32pxの内側の余白4pxを足すと、画面の端から最初のアイコンまでも、アイコン同士も、見た目の距離が約10pxになる。titleは現在地の名称か、詳細のラウンド名の部品で、h1の中に置き、余りの幅を受けて長い文字は省略する。枠の高さ(下線を含めて45px)は全画面で同じにし、遷移でヘッダーを動かさない。
+// 画面のヘッダー枠。サインイン後の全画面と、公開の画面(紹介、文書)とサインイン画面が使う。左右の余白は6px、要素の間隔は2px。アイコンの枠32pxの内側の余白4pxを足すと、画面の端から最初のアイコンまでも、アイコン同士も、見た目の距離が約10pxになる。titleは現在地の名称か、詳細のラウンド名の部品で、h1の中に置き、余りの幅を受けて長い文字は省略する。枠の高さ(下線を含めて45px)は全画面で同じにし、遷移でヘッダーを動かさない。
+// divider: ヘッダーの下線の有無(既定はあり)。公開の画面とサインイン画面は線を引かない。線が無くても枠の高さは変わらない。
 // 本文領域の枠は高さを子に与えるだけで、スクロールしない。スクロールの有無と入れ物は各画面が決める。
 export function ScreenFrame({
   title,
   leading,
   trailing,
+  divider = true,
   children,
 }: {
   title?: ReactNode;
   leading?: ReactNode;
   trailing?: ReactNode;
+  divider?: boolean;
   children: ReactNode;
 }) {
   const menu = useContext(ScreenMenuContext);
   return (
     <div className="flex h-full flex-col">
-      <header className="h-[45px] shrink-0 border-b bg-card">
+      <header
+        className={`h-[45px] shrink-0 bg-card ${divider ? "border-b" : ""}`}
+      >
         <div className="flex h-full w-full items-center gap-0.5 px-1.5">
           {menu}
           {leading}

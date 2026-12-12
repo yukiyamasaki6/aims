@@ -4,9 +4,11 @@ import {
   CHANGE_EMAIL_HASH,
   ROUNDS_PATH,
   SETTINGS_ACCOUNT_HASH,
+  SETTINGS_LEGAL_HASH,
 } from "@/routes";
 import { expect, test } from "../fixtures";
 import { CASE_USER_STATE_PATH, waitForHydration } from "../helpers/auth";
+import { expectCurrentLegalDocument, LEGAL_KINDS } from "../helpers/legal";
 import {
   accountCategory,
   closeButton,
@@ -17,6 +19,7 @@ import {
 } from "../helpers/settings";
 
 const authText = translatorFor("auth");
+const legalText = translatorFor("legal");
 const settingsText = translatorFor("settings");
 
 function escapeRegExp(value: string) {
@@ -121,5 +124,36 @@ test.describe("認証済み", () => {
       await expect(page).toHaveURL(new RegExp(`${SETTINGS_ACCOUNT_HASH}$`));
       await expect(signOutButton(page)).toBeVisible();
     });
+  });
+
+  test.describe("分類「規約」", () => {
+    for (const kind of LEGAL_KINDS) {
+      test(`分類「規約」の「${legalText(kind)}」を押すと、別のタブでその現行版が表示され、設定パネルが残る`, async ({
+        page,
+      }) => {
+        // 設定パネルを開いて分類「規約」を選び、その表示へ進む。
+        await openHomeThenSettings(page);
+        await settingsPanel(page)
+          .getByRole("link", { name: settingsText("legalTitle"), exact: true })
+          .click();
+        await expect(page).toHaveURL(new RegExp(`${SETTINGS_LEGAL_HASH}$`));
+
+        // 文書へのリンクを押して、新しいタブでその文書の現行版の画面を開く。
+        const popupOpened = page.waitForEvent("popup");
+        await settingsPanel(page)
+          .getByRole("link", { name: legalText(kind), exact: true })
+          .click();
+        await expectCurrentLegalDocument(await popupOpened, kind);
+
+        // 元のタブには、分類「規約」を開いた設定パネルが残っている。
+        await expect(page).toHaveURL(new RegExp(`${SETTINGS_LEGAL_HASH}$`));
+        await expect(
+          settingsPanel(page).getByRole("link", {
+            name: legalText(kind),
+            exact: true,
+          }),
+        ).toBeVisible();
+      });
+    }
   });
 });

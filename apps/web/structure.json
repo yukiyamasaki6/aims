@@ -22,6 +22,7 @@
     ],
     "account": ["signals", "server", "ui", "shell", "session"],
     "introduction": ["ui"],
+    "legal": ["ui"],
     "notice": ["storage", "ui"],
     "rounds": [
       "signals",
@@ -68,7 +69,8 @@
     "clsx": ["ui"],
     "tailwind-merge": ["ui"],
     "@marsidev/react-turnstile": ["account"],
-    "geist": ["app"]
+    "geist": ["app"],
+    "marked": ["legal"]
   },
   "globals": {
     "localStorage": ["storage"],

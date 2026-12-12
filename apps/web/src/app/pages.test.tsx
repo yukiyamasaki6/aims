@@ -1,6 +1,7 @@
 import { render } from "@testing-library/react";
 import type { ComponentType } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { audienceOf } from "@/auth-routes";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { SCREEN_ROUTES } from "@/routes";
 
@@ -112,18 +113,21 @@ describe("サインインの後の画面のページ", () => {
   it("サインインの後の画面の経路は、全て(main)の下にある", () => {
     expect(framed.map(([pattern]) => pattern).sort()).toEqual(
       SCREEN_ROUTES.map((route) => route.pattern)
-        .filter((pattern) => pattern !== "/" && pattern !== "/signin")
+        .filter(
+          (pattern) =>
+            audienceOf(pattern.replace(/:\w+/g, "sample-id")) === "signed-in",
+        )
         .sort(),
     );
   });
 });
 
-describe("IDを含む画面のページ", () => {
-  // 枠のHTML(serwist.config.mjsが読む)は、プリレンダーする引数だけから作られる。
+describe("枠を持つ、IDを含む画面のページ", () => {
+  // 枠のHTML(serwist.config.mjsが読む)は、プリレンダーする引数だけから作られる。枠を持たない画面(利用規約などの各版)は、要求ごとに描く。
   it.each(
-    SCREEN_ROUTES.filter((route) => route.pattern.includes(":")).map(
-      (route) => [route.pattern, route.frame],
-    ),
+    SCREEN_ROUTES.filter(
+      (route) => route.frame !== null && route.pattern.includes(":"),
+    ).map((route) => [route.pattern, route.frame]),
   )(
     "%sは、枠%sだけをプリレンダーし、ほかのIDを動的に描かない",
     (pattern, frame) => {

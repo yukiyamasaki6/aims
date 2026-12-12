@@ -1,4 +1,4 @@
-// 約束：データベースの拒否のうち、2つ以上の能力が見分けるもの。拒否は、コードと文言(`raise exception`の本文)の組で見分ける(docs/security.mdの「DBの拒否」)。
+// 約束：データベースの拒否のうち、2つ以上の能力が見分けるもの。拒否は、コードと文言(`raise exception`の本文)の組で見分ける。
 // 1つの能力だけが見分ける拒否は、その能力が持つ。
 import type { DbResponse } from "./database";
 
