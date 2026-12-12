@@ -1,6 +1,6 @@
 // 削除の記録のWorker(recovery/mechanism.md)の本体。
 // delete_accountが削除と同じトランザクションで送る要求から、2つの記録をR2へ置く。読み出しと削除の口は持たない。
-// - 法定記録(docs/features/account/legal/design.md): メールアドレス、登録日時、削除日時を、法定記録専用のageの公開鍵で暗号化し、provision-records/<利用者ID>/<削除日時>.ageへ置く。
+// - 法定記録: メールアドレス、登録日時、削除日時を、法定記録専用のageの公開鍵で暗号化し、provision-records/<利用者ID>/<削除日時>.ageへ置く。
 // - 削除の記録: 利用者IDをdeletions/<利用者ID>へ置く。
 // R2のバケットは約束(DeletionLogBucket)で受け、テストでは代役に差し替える。
 import { Encrypter } from "age-encryption";

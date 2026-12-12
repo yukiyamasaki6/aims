@@ -6,6 +6,7 @@ import {
   DELETE_ACCOUNT_HASH,
   SETTINGS_ACCOUNT_HASH,
   SETTINGS_HASH,
+  SETTINGS_LEGAL_HASH,
   SETTINGS_NOTICES_HASH,
 } from "@/routes";
 import { useSettingsRoute } from ".";
@@ -99,21 +100,27 @@ describe("useSettingsRoute", () => {
       expect(window.history.state).toMatchObject({ settingsDepth: 2 });
     });
 
-    it("分類を切り替えると、履歴を積まずに今の項目を置き換え、段数を保つ", () => {
-      // Given
-      const { result } = setup();
-      act(() => result.current.open());
-      const length = window.history.length;
+    it.each([
+      ["notices", SETTINGS_NOTICES_HASH],
+      ["legal", SETTINGS_LEGAL_HASH],
+    ] as const)(
+      "分類%sへ切り替えると、履歴を積まずに今の項目を%sに置き換え、段数を保つ",
+      (view, hash) => {
+        // Given
+        const { result } = setup();
+        act(() => result.current.open());
+        const length = window.history.length;
 
-      // When
-      act(() => result.current.move("notices"));
+        // When
+        act(() => result.current.move(view));
 
-      // Then
-      expect(result.current.view).toBe("notices");
-      expect(window.location.hash).toBe(SETTINGS_NOTICES_HASH);
-      expect(window.history.length).toBe(length);
-      expect(window.history.state).toMatchObject({ settingsDepth: 1 });
-    });
+        // Then
+        expect(result.current.view).toBe(view);
+        expect(window.location.hash).toBe(hash);
+        expect(window.history.length).toBe(length);
+        expect(window.history.state).toMatchObject({ settingsDepth: 1 });
+      },
+    );
 
     it("今と同じ表示への移る操作は、履歴を積まない", () => {
       // Given

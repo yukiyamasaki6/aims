@@ -95,7 +95,7 @@ REVOKE EXECUTE ON FUNCTION public.email_otp_access_token_hook(event jsonb) FROM 
 GRANT USAGE ON SCHEMA public TO supabase_auth_admin;
 GRANT EXECUTE ON FUNCTION public.email_otp_access_token_hook(event jsonb) TO supabase_auth_admin;
 
--- Googleの認証手段を解除する前に、メールアドレスの認証手段が無ければ作る(docs/features/account/link-google/design.md)。
+-- Googleの認証手段を解除する前に、メールアドレスの認証手段が無ければ作る。
 CREATE FUNCTION public.ensure_email_identity() RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''

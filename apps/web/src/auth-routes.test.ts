@@ -6,12 +6,23 @@ import {
   redirectOf,
   signInHref,
 } from "./auth-routes";
-import { HOME_PATH, ROUNDS_PATH, SCREEN_ROUTES, SIGN_IN_PATH } from "./routes";
+import {
+  HOME_PATH,
+  PRIVACY_PATH,
+  ROUNDS_PATH,
+  SCREEN_ROUTES,
+  SIGN_IN_PATH,
+  TERMS_PATH,
+} from "./routes";
 
 // 保護の範囲に入らない、公開の画面の行と、見せてよい利用者。新しい根を表に足したときは、保護の範囲(auth-routes.ts)を直すか、ここに名前で挙げる。
 const PUBLIC_AUDIENCES: Record<string, Audience> = {
   [HOME_PATH]: "anyone",
   [SIGN_IN_PATH]: "signed-out",
+  [TERMS_PATH]: "anyone",
+  [`${TERMS_PATH}/:version`]: "anyone",
+  [PRIVACY_PATH]: "anyone",
+  [`${PRIVACY_PATH}/:version`]: "anyone",
 };
 
 // URLの型の`:名前`を、具体的な1区切りに替えた経路。

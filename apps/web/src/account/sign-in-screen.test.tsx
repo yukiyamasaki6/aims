@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { forwardRef, useImperativeHandle } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,6 +14,8 @@ import {
 import { SignInScreen } from "./sign-in-screen";
 
 const authText = translatorFor("auth");
+const legalText = translatorFor("legal");
+const sharedText = translatorFor("shared");
 
 const accepted: CallResult = { kind: "accepted" };
 
@@ -78,7 +80,7 @@ afterEach(() => {
 });
 
 describe("サインインの画面の枠", () => {
-  it("ホームへのロゴのリンクと、フォームをmain要素の中に描き、文脈のサイトキーをチェックへ渡す", () => {
+  it("紹介画面へのロゴのリンクをヘッダーに、フォームをmain要素の中に描き、文脈のサイトキーをチェックへ渡す", () => {
     // Given
     const h = setup();
 
@@ -86,12 +88,34 @@ describe("サインインの画面の枠", () => {
     h.render();
 
     // Then
+    expect(
+      within(screen.getByRole("banner")).getByRole("link", {
+        name: sharedText("logoAlt"),
+      }),
+    ).toHaveAttribute("href", HOME_PATH);
     const main = screen.getByRole("main");
     expect(main).toContainElement(
       screen.getByRole("button", { name: authText("emailContinue") }),
     );
-    expect(screen.getAllByRole("link")[0]).toHaveAttribute("href", HOME_PATH);
+    expect(
+      within(main).queryByRole("img", { name: sharedText("logoAlt") }),
+    ).toBeNull();
     expect(widget.siteKey).toBe(SITE_KEY);
+  });
+
+  it("同意の文に、利用規約とプライバシーポリシーを別のタブで開くリンクを描く", () => {
+    // Given
+    const h = setup();
+
+    // When
+    h.render();
+
+    // Then
+    for (const kind of ["terms", "privacy"] as const) {
+      const link = screen.getByRole("link", { name: legalText(kind) });
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    }
   });
 
   it("水和の後、送付のフォームに水和の目印を付ける", async () => {

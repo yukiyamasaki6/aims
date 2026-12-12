@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { type ReactNode, useId, useState } from "react";
+import { useId, useState } from "react";
+import { PRIVACY_PATH, TERMS_PATH } from "@/routes";
 import { FieldError, Input, useHydrated } from "@/ui";
 import { BackButton } from "./back-button";
 import { emailOtpReducer, initialEmailOtpFlow } from "./email-otp-flow";
@@ -15,17 +17,14 @@ import { useCheckWait } from "./use-check-wait";
 import { useResendCooldownTick } from "./use-resend-cooldown-tick";
 import { useScreenView } from "./use-screen-view";
 
-// サインインのフォーム。メール入力の段階(Googleの操作と、メールのコードの送付)と、コード入力の段階。
-// logo: どちらの段階でも先頭に置くロゴ。コード入力の段階では、ロゴの横の列の左端に「戻る」を出し、ロゴの位置は変えない。
+// サインインのフォーム。メール入力の段階(Googleの操作と、メールのコードの送付と、同意の文)と、コード入力の段階(先頭の行の左端に「戻る」)。
 // readReturnTo: 押した時点と確認の時点で読む遷移元(検証していない値で、無ければnull)。
 export function SignInForm({
-  logo,
   signIn,
   googleSignIn,
   siteKey,
   readReturnTo,
 }: {
-  logo: ReactNode;
   signIn: SignIn;
   googleSignIn: GoogleSignIn;
   siteKey: string;
@@ -48,16 +47,14 @@ export function SignInForm({
 
   return (
     <>
-      <div className="relative flex w-full justify-center">
-        {flow.step === "code" && (
+      {flow.step === "code" && (
+        <div className="flex w-full">
           <BackButton
             onBack={() => view.dispatch({ type: "emailStepReturned" })}
             disabled={flow.pending !== null}
-            className="-translate-y-1/2 absolute top-1/2 left-0"
           />
-        )}
-        {logo}
-      </div>
+        </div>
+      )}
       {flow.step === "code" ? (
         <OtpCodeStep
           email={email}
@@ -85,9 +82,43 @@ export function SignInForm({
             checkProps={checkProps}
             onSubmit={() => run({ email })}
           />
+          <SignInConsent />
         </>
       )}
     </>
+  );
+}
+
+const CONSENT_LINK_STYLE = "underline underline-offset-2";
+
+// 利用規約とプライバシーポリシーへの同意の文。Googleとメールのどちらの開始の操作とも同じ画面に、コードを送る前に示す。両文書は別のタブで開き、入力中のサインインの画面を残す。
+function SignInConsent() {
+  const t = useTranslations("auth");
+  return (
+    <p className="w-full text-center text-sm text-muted-foreground">
+      {t.rich("signInConsent", {
+        terms: (chunks) => (
+          <Link
+            href={TERMS_PATH}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={CONSENT_LINK_STYLE}
+          >
+            {chunks}
+          </Link>
+        ),
+        privacy: (chunks) => (
+          <Link
+            href={PRIVACY_PATH}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={CONSENT_LINK_STYLE}
+          >
+            {chunks}
+          </Link>
+        ),
+      })}
+    </p>
   );
 }
 

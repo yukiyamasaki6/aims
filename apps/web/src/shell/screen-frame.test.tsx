@@ -70,6 +70,24 @@ describe("ScreenFrame", () => {
     expect(screen.getByText("本文").closest("header")).toBeNull();
   });
 
+  it.each([
+    [undefined, true],
+    [false, false],
+  ])("dividerが%sのとき、ヘッダーの下線の有無は%s", (divider, shown) => {
+    // Given
+    // When
+    render(
+      <ScreenFrame title="ホーム" divider={divider}>
+        <p>本文</p>
+      </ScreenFrame>,
+    );
+
+    // Then
+    expect(screen.getByRole("banner").classList.contains("border-b")).toBe(
+      shown,
+    );
+  });
+
   it("ScreenMenuProviderの中では、メニュー部品を出す", () => {
     // Given
     // When

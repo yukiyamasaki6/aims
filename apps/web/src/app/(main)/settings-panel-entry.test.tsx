@@ -14,6 +14,7 @@ import { RootClientEntry } from "../root-client-entry";
 import { SettingsPanelEntry } from "./settings-panel-entry";
 
 const authText = translatorFor("auth");
+const legalText = translatorFor("legal");
 const settingsText = translatorFor("settings");
 
 // 入口のテスト。SDK(@supabase/supabase-js)の接続と、セキュリティチェックのウィジェット、ブラウザの場所(location)の境界だけを差し替え、
@@ -179,6 +180,25 @@ describe("SettingsPanelEntry", () => {
       );
       expect(panel.getByText("通常の案内です。")).toBeInTheDocument();
       expect(panel.getByText("重要な案内です。")).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: authText("signOut") }),
+      ).toBeNull();
+    });
+
+    it("分類「規約」では、利用規約とプライバシーポリシーを別のタブで開くリンクを表示し、アカウントの項目を示さない", () => {
+      // Given
+      // When
+      renderEntry(routeOf("legal"));
+
+      // Then
+      const panel = within(
+        screen.getByRole("dialog", { name: settingsText("title") }),
+      );
+      for (const kind of ["terms", "privacy"] as const) {
+        const link = panel.getByRole("link", { name: legalText(kind) });
+        expect(link).toHaveAttribute("target", "_blank");
+        expect(link).toHaveAttribute("rel", "noopener noreferrer");
+      }
       expect(
         screen.queryByRole("button", { name: authText("signOut") }),
       ).toBeNull();

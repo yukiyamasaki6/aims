@@ -2,10 +2,12 @@ import type { Page } from "@playwright/test";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, test } from "../fixtures";
 import { CASE_USER_STATE_PATH } from "../helpers/auth";
+import { expectCurrentLegalDocument, LEGAL_KINDS } from "../helpers/legal";
 import { homeHeading } from "../helpers/settings";
 
 const authText = translatorFor("auth");
 const introductionText = translatorFor("introduction");
+const legalText = translatorFor("legal");
 
 // 「記録を始める」は、キャッチの下(先頭)と本文の末尾(末尾)の2か所にある。
 function startLinks(page: Page) {
@@ -46,6 +48,22 @@ test.describe("紹介画面(未認証)", () => {
 
     await expectSignInScreen(page);
   });
+
+  for (const kind of LEGAL_KINDS) {
+    test(`紹介画面のフッターの「${legalText(kind)}」を押すと、同じタブでその現行版が表示される`, async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await expect(catchHeading(page)).toBeVisible();
+
+      await page
+        .getByRole("contentinfo")
+        .getByRole("link", { name: legalText(kind), exact: true })
+        .click();
+
+      await expectCurrentLegalDocument(page, kind);
+    });
+  }
 });
 
 test.describe("紹介画面(認証済み)", () => {

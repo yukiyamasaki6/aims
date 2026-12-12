@@ -7,6 +7,8 @@ const SOURCE_FILE = /\.tsx?$/;
 const EXCLUDED_FILE = /(\.d\.ts$|\.(test|spec)\.tsx?$|-test-helpers\.tsx?$)/;
 const INTL_MODULE = "next-intl";
 const TRANSLATOR_FACTORIES = new Set(["useTranslations", "createTranslator"]);
+// 翻訳関数の、`t(key)`と同じくキーを第1引数に取るメソッド(`t.rich(key, …)`など)。
+const KEYED_METHODS = new Set(["rich", "markup"]);
 
 function isCheckedFile(relativePath) {
   return SOURCE_FILE.test(relativePath) && !EXCLUDED_FILE.test(relativePath);
@@ -381,7 +383,18 @@ function handleCall(context, call, namespace) {
   }
 }
 
-// 翻訳関数の識別子の使い方が、呼び出しか別名か確かめる。
+// `access`が翻訳関数`node`のキーを取るメソッドで、呼び出されているか。
+function isKeyedMethodCall(access, node) {
+  return (
+    ts.isPropertyAccessExpression(access) &&
+    access.expression === node &&
+    KEYED_METHODS.has(access.name.text) &&
+    ts.isCallExpression(access.parent) &&
+    access.parent.expression === access
+  );
+}
+
+// 翻訳関数の識別子の使い方が、呼び出し・キーを取るメソッドの呼び出し・別名のどれかか確かめる。
 function handleUse(context, identifier, declaration) {
   const node = outermost(identifier);
   const parent = node.parent;
@@ -394,6 +407,10 @@ function handleUse(context, identifier, declaration) {
   }
   if (ts.isCallExpression(parent) && parent.expression === node) {
     handleCall(context, parent, context.translators.get(declaration));
+    return;
+  }
+  if (isKeyedMethodCall(parent, node)) {
+    handleCall(context, parent.parent, context.translators.get(declaration));
     return;
   }
   context.report(ts.isPropertyAccessExpression(parent) ? parent : node);

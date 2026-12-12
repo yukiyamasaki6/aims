@@ -22,14 +22,23 @@ describe("文言の一覧", () => {
       onError: (error) => {
         throw error;
       },
-    }) as unknown as (key: string, values: Record<string, string>) => string;
+    });
+    // 書式のタグ(t.richで部品にする<terms>など)を含む本文も整形できるよう、文字列を返すmarkupで、タグを中身の文字列にして整形する。
+    const format = t.markup as unknown as (
+      key: string,
+      values: Record<string, string | ((chunks: string) => string)>,
+    ) => string;
     const leaves = leafPaths(messages);
 
     // When
     const texts = leaves.map(([key, body]) => {
       const names = [...body.matchAll(/\{(\w+)\}/g)].map((match) => match[1]);
-      const values = Object.fromEntries(names.map((name) => [name, "値"]));
-      return [key, t(key, values)] as const;
+      const tags = [...body.matchAll(/<(\w+)>/g)].map((match) => match[1]);
+      const values = Object.fromEntries([
+        ...names.map((name) => [name, "値"]),
+        ...tags.map((tag) => [tag, (chunks: string) => chunks]),
+      ]);
+      return [key, format(key, values)] as const;
     });
 
     // Then

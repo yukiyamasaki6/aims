@@ -11,6 +11,7 @@ describe("settingsLocationOf", () => {
     ["#settings/account/email", "email"],
     ["#settings/account/delete-account", "delete-account"],
     ["#settings/notices", "notices"],
+    ["#settings/legal", "legal"],
   ])("%sは、正規化せずに%sの表示で開く", (hash, view) => {
     // Given
     // When

@@ -62,6 +62,7 @@ const ALL_VIEWS: SettingsView[] = [
   "email",
   "delete-account",
   "notices",
+  "legal",
 ];
 
 describe("SettingsPanel", () => {
@@ -75,7 +76,7 @@ describe("SettingsPanel", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
 
-    it("開くと、名前「設定」の対話の領域に、閉じる操作と分類の一覧(「アカウント」と「お知らせ」)を表示する", () => {
+    it("開くと、名前「設定」の対話の領域に、閉じる操作と分類の一覧(「アカウント」「お知らせ」「規約」)を表示する", () => {
       // Given
       // When
       setup({ view: "account" });
@@ -90,6 +91,7 @@ describe("SettingsPanel", () => {
       expect(links.map((link) => link.textContent)).toEqual([
         settingsText("accountTitle"),
         settingsText("noticesTitle"),
+        settingsText("legalTitle"),
       ]);
     });
 
@@ -97,7 +99,12 @@ describe("SettingsPanel", () => {
       "%sの表示では、その分類だけが現在の分類としてaria-current=pageを持つ",
       (view) => {
         // Given
-        const current = view === "notices" ? "noticesTitle" : "accountTitle";
+        const current =
+          view === "notices"
+            ? "noticesTitle"
+            : view === "legal"
+              ? "legalTitle"
+              : "accountTitle";
 
         // When
         setup({ view });
@@ -144,19 +151,23 @@ describe("SettingsPanel", () => {
       expect(onMove).toHaveBeenCalledExactlyOnceWith("account");
     });
 
-    it("分類「お知らせ」を選ぶと、その表示で移る操作を呼ぶ", async () => {
-      // Given
-      const user = userEvent.setup();
-      const { onMove } = setup({ view: "account" });
+    it.each([
+      [settingsText("noticesTitle"), "notices"],
+      [settingsText("legalTitle"), "legal"],
+    ] as const)(
+      "分類「%s」を選ぶと、%sの表示で移る操作を呼ぶ",
+      async (title, view) => {
+        // Given
+        const user = userEvent.setup();
+        const { onMove } = setup({ view: "account" });
 
-      // When
-      await user.click(
-        screen.getByRole("link", { name: settingsText("noticesTitle") }),
-      );
+        // When
+        await user.click(screen.getByRole("link", { name: title }));
 
-      // Then
-      expect(onMove).toHaveBeenCalledExactlyOnceWith("notices");
-    });
+        // Then
+        expect(onMove).toHaveBeenCalledExactlyOnceWith(view);
+      },
+    );
 
     it("閉じる操作で、閉じる操作を呼ぶ", async () => {
       // Given

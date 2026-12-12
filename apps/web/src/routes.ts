@@ -9,6 +9,19 @@ export const SIGN_IN_PATH = "/signin";
 // アプリの紹介画面。ロゴの行き先。
 export const HOME_PATH = "/";
 
+// 利用規約とプライバシーポリシーの現行版の画面。
+export const TERMS_PATH = "/terms";
+export const PRIVACY_PATH = "/privacy";
+
+// 利用規約とプライバシーポリシーの各版の画面。版は施行日(`YYYY-MM-DD`)。
+export function termsVersionPath(version: string): string {
+  return `${TERMS_PATH}/${version}`;
+}
+
+export function privacyVersionPath(version: string): string {
+  return `${PRIVACY_PATH}/${version}`;
+}
+
 // ラウンドのホーム、履歴、ラウンドの開始画面、詳細の画面の経路。
 // ROUNDS_PATHはホーム画面で、ラウンドの画面全体の根(保護の範囲)でもある。
 export const ROUNDS_PATH = "/rounds";
@@ -72,6 +85,7 @@ export function teamInvitePath(code: string): string {
 export const SETTINGS_HASH = "#settings";
 export const SETTINGS_ACCOUNT_HASH = `${SETTINGS_HASH}/account`;
 export const SETTINGS_NOTICES_HASH = `${SETTINGS_HASH}/notices`;
+export const SETTINGS_LEGAL_HASH = `${SETTINGS_HASH}/legal`;
 export const CHANGE_EMAIL_HASH = `${SETTINGS_ACCOUNT_HASH}/email`;
 export const DELETE_ACCOUNT_HASH = `${SETTINGS_ACCOUNT_HASH}/delete-account`;
 
@@ -91,6 +105,10 @@ type ScreenRoute = { pattern: string; frame: string | null };
 export const SCREEN_ROUTES = [
   { pattern: HOME_PATH, frame: null },
   { pattern: SIGN_IN_PATH, frame: SIGN_IN_PATH },
+  { pattern: TERMS_PATH, frame: null },
+  { pattern: `${TERMS_PATH}/:version`, frame: null },
+  { pattern: PRIVACY_PATH, frame: null },
+  { pattern: `${PRIVACY_PATH}/:version`, frame: null },
   { pattern: ROUNDS_PATH, frame: ROUNDS_PATH },
   { pattern: ROUNDS_HISTORY_PATH, frame: ROUNDS_HISTORY_PATH },
   { pattern: NEW_ROUND_PATH, frame: NEW_ROUND_PATH },
