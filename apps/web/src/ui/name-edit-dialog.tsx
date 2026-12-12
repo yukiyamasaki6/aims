@@ -7,7 +7,6 @@ import { BusyButton } from "./busy-button";
 import { Dialog, DialogContent, DialogTitle } from "./dialog";
 import { FieldError } from "./field-error";
 import { Input } from "./input";
-import { useMountedRef } from "./use-mounted-ref";
 
 type NameFields = {
   label: string;
@@ -43,7 +42,6 @@ export function NameForm({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
-  const mounted = useMountedRef();
   const changeBusy = (next: boolean) => {
     sending.current = next;
     setBusy(next);
@@ -60,7 +58,6 @@ export function NameForm({
     changeBusy(true);
     const failure = await onSave(draft);
     changeBusy(false);
-    if (!mounted.current) return;
     setError(failure);
     if (failure === null) onDone?.();
   }

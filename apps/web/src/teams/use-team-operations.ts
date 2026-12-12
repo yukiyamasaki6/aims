@@ -20,7 +20,7 @@ export function useFailureText() {
   };
 }
 
-// 画面の操作の状態。開いているダイアログ、失敗の文言、処理中を持つ。同じ画面の操作は重ねて送らず、画面を離れた後に届いた結果は使わない(`useOperation`)。
+// 画面の操作の状態。開いているダイアログ、失敗の文言、処理中を持つ。同じ画面の操作は重ねて送らない(`useOperation`)。
 // 失敗は、次の操作を始めるときと、ダイアログを開く・閉じるときに消す。
 export function useTeamOperations<Dialog>(reload: () => void) {
   const [dialog, setDialog] = useState<Dialog | null>(null);

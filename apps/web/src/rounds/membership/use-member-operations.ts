@@ -1,7 +1,7 @@
 "use client";
 
 import { useOperation } from "@/action";
-import { useFetchResult, useMountedRef } from "@/ui";
+import { useFetchResult } from "@/ui";
 import {
   type MemberFailure,
   type MemberOutcome,
@@ -43,19 +43,14 @@ function useMemberOperation() {
 }
 
 // ラウンドから外れる操作と、その処理中の状態と、示す失敗。
-// `onLeft`は、外れた後の動き(詳細なら遷移元への移動、カードなら確認を閉じて一覧に留まる)で、外れる手順の(2)で呼ぶ。この部品を使う画面を離れた後は呼ばない。
+// `onLeft`は、外れた後の動き(詳細なら遷移元への移動、カードなら確認を閉じて一覧に留まる)で、外れる手順の(2)で呼ぶ。
 export function useRoundLeave(roundId: string, onLeft: () => void) {
   const membership = useMembership();
-  const mounted = useMountedRef();
   const { run, ...operation } = useMemberOperation();
   return {
     ...operation,
     leave: () =>
-      run({ operation: "leave" }, () =>
-        membership.leave(roundId, () => {
-          if (mounted.current) onLeft();
-        }),
-      ),
+      run({ operation: "leave" }, () => membership.leave(roundId, onLeft)),
   };
 }
 

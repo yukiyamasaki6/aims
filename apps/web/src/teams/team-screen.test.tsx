@@ -885,27 +885,4 @@ describe("TeamScreen", () => {
       );
     });
   });
-
-  describe("画面を離れた後の結果", () => {
-    it("脱退の応答を待つ間に画面を離れると、成功しても移らず、読み直さない", async () => {
-      // Given
-      const user = userEvent.setup();
-      const reply = Promise.withResolvers<DbResponse>();
-      const rig = await show("member", {}, ({ writes }) => {
-        writes.remove_team_member.mockReturnValue(reply.promise);
-      });
-      await user.click(button(t("leaveTeam")));
-      await user.click(confirmButton());
-      const readsBefore = rig.readCount();
-      rig.unmount();
-
-      // When
-      reply.resolve(ok());
-      await settle();
-
-      // Then
-      expect(rig.navigation.replace).not.toHaveBeenCalled();
-      expect(rig.readCount()).toBe(readsBefore);
-    });
-  });
 });
