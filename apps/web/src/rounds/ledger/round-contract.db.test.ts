@@ -2,10 +2,11 @@
 // (1) 要求の見本：配布済みの版の見本の関数の名前と引数をそのまま送り、その版の端末が読むキーを応答が持つことを確かめる。
 // (2) 規則の事例：端末の変更の列を、今の送信の実装で送り、今の取得の実装で読み直した状態を、端末の規則の予測と比べる。
 import { randomUUID } from "node:crypto";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "@/database-types";
 import { createDatabase } from "@/server";
+import { signedInClient } from "@/server/local-supabase-test-helpers";
 import {
   type AppliedOperation,
   applyOperations,
@@ -32,57 +33,6 @@ import {
   type SendOutcome,
 } from "./round-sender";
 import samples from "./samples/write-requests.json";
-
-const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost"]);
-
-function localEnv(name: string): string {
-  const value = process.env[name];
-  if (!value) throw new Error(`${name} is not set (see vitest.db.config.mts)`);
-  return value;
-}
-
-// ローカルのAPIだけに当てる。手元でないホストは、本番へ向けた書き込みを避けるため拒む。
-function localUrl(): string {
-  const url = localEnv("NEXT_PUBLIC_SUPABASE_URL");
-  if (!LOCAL_HOSTS.has(new URL(url).hostname)) {
-    throw new Error("The DB checks run only against the local Supabase.");
-  }
-  return url;
-}
-
-// 確認済みの利用者を作り、その利用者のセッションを持つ接続を返す。メールを経ずに、管理のAPIが発行した確認の印で認証する。
-async function signedInClient(): Promise<{
-  client: SupabaseClient<Database>;
-  userId: string;
-}> {
-  const url = localUrl();
-  const options = { auth: { autoRefreshToken: false, persistSession: false } };
-  const admin = createClient(url, localEnv("SUPABASE_SECRET_KEY"), options);
-  const email = `db-contract-${randomUUID()}@example.com`;
-  const created = await admin.auth.admin.createUser({
-    email,
-    email_confirm: true,
-  });
-  if (created.error) throw created.error;
-  const link = await admin.auth.admin.generateLink({
-    type: "magiclink",
-    email,
-  });
-  if (link.error) throw link.error;
-  const client = createClient<Database>(
-    url,
-    localEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY"),
-    options,
-  );
-  const verified = await client.auth.verifyOtp({
-    token_hash: link.data.properties.hashed_token,
-    type: "magiclink",
-  });
-  if (verified.error || !verified.data.user) {
-    throw verified.error ?? new Error("no user");
-  }
-  return { client, userId: verified.data.user.id };
-}
 
 // 見本を、DBの規則を満たす値にして、実行ごとに新しいIDへ置き換える(同じDBへ何度当てても衝突しない)。名前と引数の形は変えない。
 // 見本は送信の形を採るために作った値で、2か所がDBの規則に合わない。

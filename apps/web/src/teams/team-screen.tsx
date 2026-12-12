@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy, Plus } from "lucide-react";
+import { UserRoundPlus } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -10,27 +10,25 @@ import {
   Button,
   Dialog,
   DialogContent,
+  EditableName,
   FetchState,
-  InlineTextEditor,
   RowList,
   SectionHeading,
 } from "@/ui";
 import {
-  formatInviteCode,
   isBlank,
   isSoleAdmin,
   isTeamAdmin,
-  type Team,
-  type TeamResult,
   type TeamRole,
   type TeamView,
   teamIdOfPath,
 } from "./team";
+import { TeamInviteDialog } from "./team-invite-dialog";
 import { BackToTeams, TeamBody } from "./team-layout";
 import { TeamMemberList } from "./team-member-list";
 import { TeamDetailSkeleton } from "./team-skeletons";
 import { useTeamData, useTeams } from "./teams-context";
-import { useTeamOperations } from "./use-team-operations";
+import { useFailureText, useTeamOperations } from "./use-team-operations";
 
 // refused: 管理者が自分1人のときの直接の拒否。確認の問いも実行の選択肢も持たない。
 type TeamDialog = "leave" | "delete" | "demoteSelf" | "refused";
@@ -53,21 +51,25 @@ function TeamLoader({ teamId }: { teamId: string }) {
   } = useTeamData(() => teams.loadTeam(teamId));
   const operations = useTeamOperations<TeamDialog>(reload);
   const view = result.status === "ok" ? result.data : null;
-  const { failure } = operations;
-  // 画面の先頭に出すのは、チームの名前の変更の失敗だけである。ダイアログの失敗は、チームが見つからなくなってダイアログが無くなると出さない。
-  const topFailure = failure?.place === "top" ? failure.text : null;
 
   return (
     <ScreenFrame
       leading={<BackToTeams />}
-      title={view && <TeamTitle view={view} operations={operations} />}
+      title={
+        view && <TeamTitle view={view} busy={operations.busy} reload={reload} />
+      }
+      trailing={
+        view &&
+        isTeamAdmin(view.team, view.selfId) && (
+          <TeamInviteButton
+            view={view}
+            busy={operations.busy}
+            reload={reload}
+          />
+        )
+      }
     >
       <TeamBody>
-        {topFailure && (
-          <p role="alert" className="text-destructive text-sm">
-            {topFailure}
-          </p>
-        )}
         {result.status !== "ok" ? (
           <FetchState
             view={result}
@@ -86,123 +88,79 @@ function TeamLoader({ teamId }: { teamId: string }) {
   );
 }
 
-// ヘッダーのチームの名前。管理者にはその場で編集できる部品、そうでなければ文字。成功した後は、読み直しでチームの名前が変わるまで、入力した名前を表示する。
+// ヘッダーのチームの名前。管理者には編集できる部品、そうでなければ文字。保存した後は、読み直しでチームの名前が変わるまで、保存した名前を表示する。
 function TeamTitle({
   view: { selfId, team },
-  operations: { busy, run },
+  busy,
+  reload,
 }: {
   view: TeamView;
-  operations: Operations;
+  // 画面のほかの操作の処理中。重ねて送らないように、編集と招待を押せなくする。
+  busy: boolean;
+  reload: () => void;
 }) {
   const t = useTranslations("teams");
   const teams = useTeams();
-  const [sent, setSent] = useState<{ name: string; from: string } | null>(null);
+  const failureText = useFailureText();
+  const [saved, setSaved] = useState<{ name: string; from: string } | null>(
+    null,
+  );
   if (!isTeamAdmin(team, selfId)) return team.name;
-  const name = sent?.from === team.name ? sent.name : team.name;
 
-  function commit(next: string) {
-    if (isBlank(next)) return;
-    setSent({ name: next, from: team.name });
-    void run("rename", async () => {
-      const result = await teams.renameTeam(team.id, next);
-      if (result.status !== "ok") setSent(null);
-      return result;
-    });
+  async function save(next: string) {
+    const result = await teams.renameTeam(team.id, next);
+    if (result.status !== "offline") reload();
+    if (result.status !== "ok") return failureText("rename", result.status);
+    setSaved({ name: next, from: team.name });
+    return null;
   }
 
   return (
-    <InlineTextEditor
-      value={name}
+    <EditableName
+      title={t("editTeamName")}
+      label={t("teamName")}
       placeholder={t("teamName")}
-      inputLabel={t("teamName")}
+      value={saved?.from === team.name ? saved.name : team.name}
       className="-ml-[3px]"
       disabled={busy}
-      onCommit={commit}
+      validate={(name) => (isBlank(name) ? t("teamNameRequired") : null)}
+      onSave={save}
     />
   );
 }
 
-// コピーしたことを示す時間。
-const COPIED_MS = 1500;
-
-// 招待コードの領域。どこを押しても、表示と同じ区切りのあるコードをコピーする。コピーできたら、短い間だけアイコンをチェックの緑にする。失敗は表示しない。
-function InviteCodeCopy({ shown }: { shown: string }) {
-  const [copied, setCopied] = useState(false);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(shown);
-    } catch {
-      return;
-    }
-    setCopied(true);
-    setTimeout(() => setCopied(false), COPIED_MS);
-  }
-  const Icon = copied ? Check : Copy;
-  return (
-    <button
-      type="button"
-      className={`${INVITE_AREA} flex items-center justify-between gap-3 bg-muted px-4 text-left`}
-      onClick={() => void copy()}
-    >
-      <span className="min-w-0 truncate font-semibold text-base tracking-wide">
-        {shown}
-      </span>
-      <Icon
-        aria-hidden="true"
-        className={`size-5 shrink-0 ${copied ? "text-green-600" : "text-muted-foreground"}`}
-      />
-    </button>
-  );
-}
-
-// コードの領域と「招待コードを発行」のボタンは、同じ高さ48px(メンバーの行と同じ)。
-const INVITE_AREA = "h-12 w-full rounded-2xl";
-
-// 招待コードの区画(管理者だけ)。見出しの右端に「無効化」(コードがあるとき)。コードがあれば領域(コピー)、無ければ同じ大きさの「招待コードを発行」。確認はしない。
-function InviteRow({
-  code,
+// ヘッダーの招待のボタン(管理者だけ)。
+function TeamInviteButton({
+  view: { team },
   busy,
-  onIssue,
-  onDelete,
+  reload,
 }: {
-  code: string | null;
+  view: TeamView;
   busy: boolean;
-  onIssue: () => void;
-  onDelete: () => void;
+  reload: () => void;
 }) {
   const t = useTranslations("teams");
+  const [open, setOpen] = useState(false);
   return (
-    <section>
-      <div className="mb-3 flex items-center justify-between [&>h2]:mb-0">
-        <SectionHeading>{t("inviteCode")}</SectionHeading>
-        {code !== null && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-6"
-            disabled={busy}
-            onClick={onDelete}
-          >
-            {t("inviteCodeDelete")}
-          </Button>
-        )}
-      </div>
-      {code === null ? (
-        <Button
-          type="button"
-          variant="outline"
-          className={INVITE_AREA}
-          disabled={busy}
-          onClick={onIssue}
-        >
-          <Plus aria-hidden="true" />
-          {t("inviteCodeIssue")}
-        </Button>
-      ) : (
-        <InviteCodeCopy shown={formatInviteCode(code)} />
+    <>
+      <button
+        type="button"
+        aria-label={t("invite")}
+        data-testid="team-invite-trigger"
+        className="cursor-pointer p-1 disabled:cursor-default disabled:opacity-50"
+        disabled={busy}
+        onClick={() => setOpen(true)}
+      >
+        <UserRoundPlus className="size-6" />
+      </button>
+      {open && (
+        <TeamInviteDialog
+          teamId={team.id}
+          onChanged={reload}
+          onClose={() => setOpen(false)}
+        />
       )}
-    </section>
+    </>
   );
 }
 
@@ -252,8 +210,8 @@ function TeamDialogs({
 }) {
   const t = useTranslations("teams");
   const teams = useTeams();
-  const error = failure?.place === "dialog" ? failure.text : null;
-  // 確認ダイアログの無い操作(メンバーの行、招待コード)の失敗も、拒否と同じ形のダイアログで出す。
+  const error = failure;
+  // 確認ダイアログの無い操作(メンバーの行)の失敗も、拒否と同じ形のダイアログで出す。
   const refused = dialog === "refused" || (dialog === null && error !== null);
   const common = {
     onOpenChange: (open: boolean) => {
@@ -274,7 +232,6 @@ function TeamDialogs({
             "leaveTeam",
             () => teams.leaveTeam(team.id),
             teams.leaveToList,
-            "dialog",
           )
         }
       />
@@ -287,7 +244,6 @@ function TeamDialogs({
             "deleteTeam",
             () => teams.deleteTeam(team.id),
             teams.leaveToList,
-            "dialog",
           )
         }
       />
@@ -314,42 +270,12 @@ function TeamDialogs({
         description={t("demoteSelfConfirm")}
         confirmLabel={t("demoteSelfConfirmSubmit")}
         onConfirm={() =>
-          void run(
-            "changeMemberRole",
-            () => teams.setMemberRole(team.id, selfId, "member"),
-            undefined,
-            "dialog",
+          void run("changeMemberRole", () =>
+            teams.setMemberRole(team.id, selfId, "member"),
           )
         }
       />
     </>
-  );
-}
-
-// 招待コードの発行・削除の操作と、その失敗の表示。
-function InviteSection({
-  team,
-  operations: { busy, run },
-}: {
-  team: Team;
-  operations: Operations;
-}) {
-  const teams = useTeams();
-  const invite = (
-    operation: "issueInviteCode" | "deleteInviteCode",
-    send: () => Promise<TeamResult>,
-  ) => void run(operation, send, undefined, "dialog");
-  return (
-    <InviteRow
-      code={team.inviteCode}
-      busy={busy}
-      onIssue={() =>
-        invite("issueInviteCode", () => teams.issueInviteCode(team.id))
-      }
-      onDelete={() =>
-        invite("deleteInviteCode", () => teams.deleteInviteCode(team.id))
-      }
-    />
   );
 }
 
@@ -368,10 +294,9 @@ function TeamContent({
   const memberRun = (
     operation: "changeMemberRole" | "removeMember",
     send: () => ReturnType<typeof teams.removeMember>,
-  ) => void run(operation, send, undefined, "dialog");
+  ) => void run(operation, send);
   return (
     <>
-      {isAdmin && <InviteSection team={team} operations={operations} />}
       <TeamMemberList
         team={team}
         selfId={selfId}

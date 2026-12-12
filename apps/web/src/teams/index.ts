@@ -1,7 +1,6 @@
-// チームの画面と操作、表示名の変更、チームのメンバーの照会。
+// チームの画面と操作、チームのメンバーの照会。
 export type { People, PeopleTeam } from "./people";
-export { allMembersOf } from "./people";
-export { TeamAddScreen } from "./team-add-screen";
+export { TeamJoinScreen } from "./team-join-screen";
 export { TeamScreen } from "./team-screen";
 export type { Teams } from "./teams";
 export { createTeams } from "./teams";

@@ -83,18 +83,21 @@ export const rounds = {
   // 所有者
   membersTitle: "射手を登録",
   membersShooterColumn: "射手",
-  membersColumn: "共有中",
-  membersAdd: "追加",
   membersUnassigned: "未登録",
-  // ラウンド共有
-  membersShareTitle: "ラウンド共有",
-  membersShareNote:
-    "・共有相手は、ラウンドの編集、共有相手の追加ができます。\n・ラウンドの削除、共有相手の削除はできません。\n・15分以内であれば共有を取り消すことができます。",
-  membersShare: "共有",
-  membersUnshare: "共有取消",
-  membersShared: "共有中",
-  membersNoTeam: "チームに参加していません",
-  membersJoinTeam: "チームに参加",
+  // 招待と参加
+  invite: "ラウンドに招待",
+  inviteNote:
+    "・共同所有者は、ラウンドの編集やほかの人の招待ができます\n・共同所有者の所属するチームメンバーも、ラウンドを閲覧できます",
+  inviteShareText: "AIMSでラウンドの編集に参加しませんか？",
+  nameSetupForInvite: "ラウンドに招待するには、ユーザー名を設定してください。",
+  nameSetupForJoin: "ラウンドに参加するには、ユーザー名を設定してください。",
+  joinRound: "ラウンドに参加",
+  joinNoName: "なし",
+  joinTargetDate: "日付",
+  joinTargetOwners: "共同所有者",
+  joinNote: "このラウンドに参加しますか？",
+  toHome: "ホームへ",
+  editRoundName: "ラウンド名を編集",
   // ラウンドから抜ける
   membersLeave: "ラウンドから抜ける",
   membersLeaveConfirm:
@@ -103,13 +106,11 @@ export const rounds = {
   membersClose: "閉じる",
   membersFailure: {
     offline: "ネットワークに接続されていません",
-    addOwnerFailed: "共有に失敗しました。",
     setNumberFailed: "射手の番号の変更に失敗しました。",
     unsent: "ラウンドがまだ送信されていないため、操作できません。",
     leaveFailed: "ラウンドからの離脱に失敗しました。",
     unsentRecords:
       "このラウンドに未送信の記録があるため、抜けられません。送信が終わってから、もう一度操作してください。",
-    cancelAdditionFailed: "共有の取り消しに失敗しました。",
   },
   // 種別と弓種
   formatOption: {
@@ -138,7 +139,6 @@ export const rounds = {
   confirm: "確定",
   requiredMark: "*",
   historyOwnerSeparator: "、",
-  roundShareLabel: "ラウンドを共有",
   roundDelete: "ラウンドを削除",
   detailNotFound: "ラウンドが見つかりません。",
   shooterLabelNamed: "射手{number} {name}",

@@ -281,6 +281,39 @@ export type Database = {
           },
         ];
       };
+      round_invites: {
+        Row: {
+          code: string;
+          created_at: string;
+          expires_at: string;
+          round_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          code: string;
+          created_at?: string;
+          expires_at: string;
+          round_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          code?: string;
+          created_at?: string;
+          expires_at?: string;
+          round_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "round_invites_round_id_fkey";
+            columns: ["round_id"];
+            isOneToOne: true;
+            referencedRelation: "rounds";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       round_owner_events: {
         Row: {
           author_id: string;
@@ -648,6 +681,7 @@ export type Database = {
         Row: {
           code: string;
           created_at: string;
+          expires_at: string | null;
           team_id: string;
           updated_at: string;
         };
@@ -655,12 +689,14 @@ export type Database = {
         Insert: {
           code: string;
           created_at?: string;
+          expires_at?: string | null;
           team_id: string;
           updated_at?: string;
         };
         Update: {
           code?: string;
           created_at?: string;
+          expires_at?: string | null;
           team_id?: string;
           updated_at?: string;
         };
@@ -763,18 +799,6 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
-      add_round_owner: {
-        Args: { p_round_id: string; p_user_id: string };
-        Returns: Json;
-      };
-      cancel_round_owner_addition: {
-        Args: { p_round_id: string; p_user_id: string };
-        Returns: Json;
-      };
-      cancellable_round_owner_ids: {
-        Args: { p_round_id: string };
-        Returns: string[];
-      };
       clear_shots: { Args: { p_shots: Json }; Returns: Json };
       create_distance: {
         Args: {
@@ -805,6 +829,10 @@ export type Database = {
       create_team: { Args: { p_name: string }; Returns: string };
       delete_account: {
         Args: { expected_user_id: string };
+        Returns: undefined;
+      };
+      delete_round_invite_code: {
+        Args: { p_round_id: string };
         Returns: undefined;
       };
       delete_team: { Args: { p_team_id: string }; Returns: undefined };
@@ -878,14 +906,37 @@ export type Database = {
       is_round_editor: { Args: { target_round_id: string }; Returns: boolean };
       is_team_admin: { Args: { target_team_id: string }; Returns: boolean };
       is_team_member: { Args: { target_team_id: string }; Returns: boolean };
-      issue_team_invite_code: { Args: { p_team_id: string }; Returns: string };
+      issue_round_invite_code: {
+        Args: { p_round_id: string; p_valid_seconds: number };
+        Returns: {
+          code: string;
+          expires_at: string;
+        }[];
+      };
+      issue_team_invite_code: {
+        Args: { p_team_id: string; p_valid_seconds: number };
+        Returns: {
+          code: string;
+          expires_at: string;
+        }[];
+      };
+      join_round: { Args: { p_invite_code: string }; Returns: string };
       join_team: { Args: { p_invite_code: string }; Returns: string };
       leave_round: { Args: { p_round_id: string }; Returns: Json };
-      own_round_owner_additions: {
-        Args: { p_round_id: string };
+      lookup_round_invite: {
+        Args: { p_invite_code: string };
         Returns: {
-          added_at: string;
-          user_id: string;
+          date: string;
+          name: string;
+          owner_names: string[];
+        }[];
+      };
+      lookup_team_invite: {
+        Args: { p_invite_code: string };
+        Returns: {
+          admin_names: string[];
+          member_count: number;
+          name: string;
         }[];
       };
       owned_round_ids: { Args: Record<PropertyKey, never>; Returns: string[] };

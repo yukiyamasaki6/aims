@@ -91,7 +91,7 @@ create function pg_temp.item_rounds(p_result jsonb) returns uuid[]
 language sql stable
 as $$ select coalesce(array_agg(pg_temp.id(e.v ->> 'name') order by e.n), '{}') from jsonb_array_elements(p_result -> 'items') with ordinality as e(v, n) $$;
 
--- 項目の矢を、返した順に「ラウンドの名前#距離の番号 エンド-マス 射手の番号 射手の名前」で表す。名前がnullのときは(null)にする。
+-- 項目の矢を、返した順に「ラウンドの名前#距離の番号 エンド-マス 射手の番号 射手の名前」で表す。射手の名前がnullのとき(持ち主の無い番号)は(null)にする。
 create function pg_temp.arrow_shooters(p_result jsonb) returns text[]
 language sql immutable
 as $$
@@ -103,10 +103,11 @@ as $$
   cross join lateral jsonb_array_elements(d.v -> 'shots') with ordinality as a(v, n)
 $$;
 
--- 利用者はS（呼び出し元）、O（Sと同じチーム）、U（別の利用者）、N（名前を決めていない利用者）。
+-- 利用者はS（呼び出し元）、O（Sと同じチーム）、U（別の利用者）、N（Sと同じラウンドの共同所有者）。
 insert into auth.users (id) select id from re_id where alias in ('S', 'O', 'U', 'N');
 update public.users set name = 'Saki' where id = pg_temp.id('S');
 update public.users set name = 'Oka' where id = pg_temp.id('O');
+update public.users set name = 'Nao' where id = pg_temp.id('N');
 
 -- ============================================================
 -- Fixture: 一覧との照合（Sの完了のラウンド）
@@ -261,7 +262,7 @@ select is(
 
 reset role;
 -- Y: 位置の順と違う順で作った屋外12エンド×3射の距離。先頭の距離は無効で、3番目の位置の距離は矢がない。
--- Yの射手は、番号1が名前のあるSで、番号2が名前を決めていないN、番号3はどの所有者も持たない。
+-- Yの射手は、番号1が名前のあるSで、番号2が名前のあるN、番号3はどの所有者も持たない。
 insert into public.rounds (id, name, date, format, bow_type, status)
 values (pg_temp.id('Y'), '大会,"午後"', '2026-07-20', 'outdoor', 'compound', 'completed');
 insert into public.round_owners (round_id, user_id, shooter_number) values (pg_temp.id('Y'), pg_temp.id('S'), 1), (pg_temp.id('Y'), pg_temp.id('N'), 2);
@@ -297,7 +298,7 @@ select is(
         jsonb_build_object('number', 1, 'isMarked', true, 'distance', 70, 'arrowsPerEnd', 3, 'totalEnds', 12, 'targetFaceId', pg_temp.face('122'),
           'shots', '[
             {"endNumber": 2, "shotNumber": 1, "scoreStr": "10", "scoreInt": 10, "shooterNumber": 1, "shooterName": "Saki"},
-            {"endNumber": 2, "shotNumber": 3, "scoreStr": "X", "scoreInt": 10, "shooterNumber": 2, "shooterName": null},
+            {"endNumber": 2, "shotNumber": 3, "scoreStr": "X", "scoreInt": 10, "shooterNumber": 2, "shooterName": "Nao"},
             {"endNumber": 10, "shotNumber": 1, "scoreStr": "9", "scoreInt": 9, "shooterNumber": 3, "shooterName": null},
             {"endNumber": 10, "shotNumber": 3, "scoreStr": "M", "scoreInt": 0, "shooterNumber": 1, "shooterName": "Saki"}
           ]'::jsonb),
@@ -325,11 +326,11 @@ select is(
 select is(
   pg_temp.arrow_shooters(pg_temp.rx(array[pg_temp.id('Y'), pg_temp.id('W')])),
   array[
-    '大会,"午後"#1 2-1 1 Saki', '大会,"午後"#1 2-3 2 (null)', '大会,"午後"#1 10-1 3 (null)', '大会,"午後"#1 10-3 1 Saki',
+    '大会,"午後"#1 2-1 1 Saki', '大会,"午後"#1 2-3 2 Nao', '大会,"午後"#1 10-1 3 (null)', '大会,"午後"#1 10-3 1 Saki',
     'W#1 1-1 1 Oka', 'W#1 1-2 1 Oka', 'W#1 1-3 1 Oka', 'W#1 1-4 1 Oka', 'W#1 1-5 1 Oka', 'W#1 1-6 1 Oka',
     'W#2 1-1 1 Oka', 'W#2 1-2 1 Oka', 'W#3 1-1 1 Oka'
   ],
-  'ラウンド単位の矢は射手の番号と名前を矢ごとに持ち、名前のない利用者と持ち主の無い番号の名前はnullで、ラウンドをまたいで名前が混ざらない'
+  'ラウンド単位の矢は射手の番号と名前を矢ごとに持ち、持ち主の無い番号の名前はnullで、ラウンドをまたいで名前が混ざらない'
 );
 
 select * from finish();

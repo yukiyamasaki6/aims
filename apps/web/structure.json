@@ -9,7 +9,17 @@
     "ui": [],
     "shell": ["ui"],
     "session": ["signals", "storage", "action", "shell"],
-    "teams": ["signals", "server", "action", "ui", "shell"],
+    "invitation": ["action", "ui"],
+    "profile": ["signals", "server", "action", "ui"],
+    "teams": [
+      "signals",
+      "server",
+      "action",
+      "ui",
+      "shell",
+      "invitation",
+      "profile"
+    ],
     "account": ["signals", "server", "ui", "shell", "session"],
     "introduction": ["ui"],
     "notice": ["storage", "ui"],
@@ -21,7 +31,8 @@
       "ui",
       "shell",
       "session",
-      "teams"
+      "invitation",
+      "profile"
     ],
     "history": [
       "signals",
@@ -51,6 +62,7 @@
     "@supabase/supabase-js": ["server", "session"],
     "idb": ["rounds/ledger"],
     "serwist": ["app"],
+    "qrcode": ["invitation"],
     "@base-ui/react": ["ui"],
     "class-variance-authority": ["ui"],
     "clsx": ["ui"],

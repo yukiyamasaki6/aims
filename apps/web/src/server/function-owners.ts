@@ -12,6 +12,7 @@ type FunctionOwner =
   | "rounds"
   | "history"
   | "teams"
+  | "profile"
   | "account"
   | "internal"
   | "policy";
@@ -30,9 +31,10 @@ export const FUNCTION_OWNER = {
   // プリセットの書き込み。
   save_round_as_preset: "rounds",
   // 所有者の操作。
-  add_round_owner: "rounds",
-  cancel_round_owner_addition: "rounds",
-  cancellable_round_owner_ids: "rounds",
+  issue_round_invite_code: "rounds",
+  delete_round_invite_code: "rounds",
+  join_round: "rounds",
+  lookup_round_invite: "rounds",
   leave_round: "rounds",
   set_round_owner_number: "rounds",
   // 履歴の一覧とCSVの出力。
@@ -42,6 +44,7 @@ export const FUNCTION_OWNER = {
   // チームの操作。
   create_team: "teams",
   join_team: "teams",
+  lookup_team_invite: "teams",
   rename_team: "teams",
   delete_team: "teams",
   issue_team_invite_code: "teams",
@@ -59,7 +62,6 @@ export const FUNCTION_OWNER = {
   history_rounds: "internal",
   is_round_editor: "internal",
   shot_fits: "internal",
-  own_round_owner_additions: "internal",
   distance_config_over_limit: "internal",
   email_otp_access_token_hook: "internal",
   purge_account: "internal",

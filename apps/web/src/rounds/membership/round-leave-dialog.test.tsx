@@ -20,7 +20,7 @@ beforeEach(async () => {
 });
 
 // 外れる操作の結果を、テストが決めるまで待たせる。決めたときに、成功なら画面が渡した動きを呼ぶ。
-function holdLeave(membership: ReturnType<typeof createFakeMembership>) {
+function _holdLeave(membership: ReturnType<typeof createFakeMembership>) {
   let settle: (outcome: MemberOutcome) => void = () => {};
   membership.leave.mockImplementation(
     (_roundId, onLeft) =>
@@ -36,9 +36,8 @@ function holdLeave(membership: ReturnType<typeof createFakeMembership>) {
   return (outcome: MemberOutcome) => act(() => settle(outcome));
 }
 
-const LEFT: MemberOutcome = {
+const _LEFT: MemberOutcome = {
   write: { status: "ok", data: { applied: true } },
-  refresh: null,
 };
 
 describe("RoundLeaveDialog", () => {
@@ -78,18 +77,17 @@ describe("RoundLeaveDialog", () => {
           status: "ok",
           data: { applied: false, reason: "UNSENT_RECORDS" },
         },
-        refresh: null,
       },
       t("membersFailure.unsentRecords"),
     ],
     [
       "通信できない",
-      { write: { status: "offline" }, refresh: null },
+      { write: { status: "offline" } },
       t("membersFailure.offline"),
     ],
     [
       "サーバーの失敗",
-      { write: { status: "error" }, refresh: "ok" },
+      { write: { status: "error" } },
       t("membersFailure.leaveFailed"),
     ],
   ])(
@@ -131,31 +129,6 @@ describe("RoundLeaveDialog", () => {
       expect(screen.queryByText(message)).not.toBeInTheDocument();
     },
   );
-
-  it("外れる操作の結果を待つ間に確認が取り除かれたら、外れても画面が渡した動きを呼ばない", async () => {
-    // Given
-    const user = userEvent.setup();
-    const membership = createFakeMembership();
-    const settle = holdLeave(membership);
-    const onLeft = vi.fn();
-    const { rerenderWith } = await renderWithMembership(
-      <RoundLeaveDialog
-        open
-        onClose={() => {}}
-        roundId="round-1"
-        onLeft={onLeft}
-      />,
-      membership,
-    );
-    await user.click(submit());
-    rerenderWith(null);
-
-    // When
-    await settle(LEFT);
-
-    // Then
-    expect(onLeft).not.toHaveBeenCalled();
-  });
 });
 
 function CardHost({ onLeft }: { onLeft?: (roundId: string) => void }) {

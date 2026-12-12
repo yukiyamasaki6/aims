@@ -1,10 +1,8 @@
 "use client";
 
-import { useState } from "react";
 import { useOperation } from "@/action";
-import { useFetchResult, useMountedRef } from "@/ui";
+import { useFetchResult } from "@/ui";
 import {
-  isRefreshFailed,
   type MemberFailure,
   type MemberOutcome,
   memberFailureOf,
@@ -13,28 +11,12 @@ import { useMembership } from "./membership-context";
 
 // 処理中の操作。番号の変更は、対象の所有者と選んだ番号を持つ。
 type PendingMemberOperation =
-  | { operation: "addOwner" }
-  | { operation: "cancelAddition" }
   | { operation: "leave" }
   | { operation: "setNumber"; userId: string; shooterNumber: number | null };
 
-const FETCH_ERROR = { status: "error" } as const;
-
-// 追加を取り消せる所有者。開いたときの取得の結果を、所有者を増減した後に取り直した結果で置き換える。取得し直すと、取得の結果に戻す。
-function useCancellableIds(loaded: string[]) {
-  const [updated, setUpdated] = useState<string[] | null>(null);
-  return {
-    ids: updated ?? loaded,
-    update({ cancellableIds }: MemberOutcome) {
-      if (cancellableIds) setUpdated(cancellableIds);
-    },
-    reset: () => setUpdated(null),
-  };
-}
-
 // 通信が要る操作の、処理中の状態と、示す失敗。外れる操作の失敗は確認のダイアログの中に、ほかは重ねたダイアログで示す。
 // 外れた後は、画面が渡した動き(移動か確認を閉じる)に任せるため、処理中のままにする。
-function useMemberOperation(onOutcome?: (outcome: MemberOutcome) => void) {
+function useMemberOperation() {
   const { run, setFailure, ...operation } = useOperation<
     PendingMemberOperation,
     MemberFailure
@@ -45,7 +27,7 @@ function useMemberOperation(onOutcome?: (outcome: MemberOutcome) => void) {
     async run(
       next: PendingMemberOperation,
       send: () => Promise<MemberOutcome>,
-    ): Promise<void> {
+    ): Promise<MemberOutcome | undefined> {
       const outcome = await run(
         next,
         send,
@@ -55,67 +37,34 @@ function useMemberOperation(onOutcome?: (outcome: MemberOutcome) => void) {
           write.status === "ok" &&
           write.data.applied,
       );
-      if (outcome) onOutcome?.(outcome);
+      return outcome;
     },
   };
 }
 
 // ラウンドから外れる操作と、その処理中の状態と、示す失敗。
-// `onLeft`は、外れた後の動き(詳細なら遷移元への移動、カードなら確認を閉じて一覧に留まる)で、外れる手順の(2)で呼ぶ。この部品を使う画面を離れた後は呼ばない。
+// `onLeft`は、外れた後の動き(詳細なら遷移元への移動、カードなら確認を閉じて一覧に留まる)で、外れる手順の(2)で呼ぶ。
 export function useRoundLeave(roundId: string, onLeft: () => void) {
   const membership = useMembership();
-  const mounted = useMountedRef();
   const { run, ...operation } = useMemberOperation();
   return {
     ...operation,
     leave: () =>
-      run({ operation: "leave" }, () =>
-        membership.leave(roundId, () => {
-          if (mounted.current) onLeft();
-        }),
-      ),
+      run({ operation: "leave" }, () => membership.leave(roundId, onLeft)),
   };
 }
 
-// 所有者のダイアログの、チームのメンバーと追加を取り消せる所有者の取得と、通信が要る操作。
+// 所有者のダイアログのラウンド取得と、通信が要る操作。
 // 失敗は、新しい操作を始めるときと、ダイアログを閉じるとき(この部品が取り除かれるとき)に消す。
-// 操作の後のラウンドの取り直しに失敗したら(`stale`)、取得し直せるまで、射手の表とラウンド共有の一覧を取得の表示(失敗と再試行)にする。再試行は開いたときと同じ取得である。
+// 操作の後のラウンドの取り直しは待たない。操作の応答で操作を解き、取り直しは裏で行い、失敗しても操作の失敗にしない。
 export function useRoundMembers(roundId: string) {
   const membership = useMembership();
-  const [stale, setStale] = useState(false);
-  const fetched = useFetchResult(async () => {
-    const result = await membership.load(roundId);
-    if (result.status === "ok") setStale(false);
-    return result;
-  }, membership.whenOnline);
-  const view =
-    stale && fetched.view.status === "ok" ? FETCH_ERROR : fetched.view;
-  const cancellable = useCancellableIds(
-    view.status === "ok" ? view.data.cancellableIds : [],
-  );
-  const { run, ...operation } = useMemberOperation((outcome) => {
-    cancellable.update(outcome);
-    if (isRefreshFailed(outcome)) setStale(true);
-  });
+  // 開いたときの取り直し。結果は表示せず、届いた内容は画面の状態に反映される。
+  useFetchResult(() => membership.load(roundId), membership.whenOnline);
+  const { run, ...operation } = useMemberOperation();
 
   return {
-    view,
-    stale,
-    retry: () => {
-      cancellable.reset();
-      fetched.retry();
-    },
     ...operation,
-    cancellableIds: cancellable.ids,
-    addOwner: (userId: string) =>
-      run({ operation: "addOwner" }, () =>
-        membership.addOwner(roundId, userId),
-      ),
-    // 取り消せるかは、サーバーがその時点で判定する。
-    cancelAddition: (userId: string) =>
-      run({ operation: "cancelAddition" }, () =>
-        membership.cancelAddition(roundId, userId),
-      ),
     setNumber: (userId: string, shooterNumber: number | null) =>
       run({ operation: "setNumber", userId, shooterNumber }, () =>
         membership.setNumber(roundId, userId, shooterNumber),

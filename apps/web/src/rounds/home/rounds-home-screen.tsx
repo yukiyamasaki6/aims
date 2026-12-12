@@ -1,8 +1,17 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { NEW_ROUND_PATH } from "@/routes";
-import { FloatingActionLink, ScreenFrame } from "@/shell";
+import { useState } from "react";
+import { InviteCodeDialog } from "@/invitation";
+import { NameFirst } from "@/profile";
+import { NEW_ROUND_PATH, roundInvitePath } from "@/routes";
+import {
+  FloatingActionLink,
+  FloatingActions,
+  FloatingJoinButton,
+  ScreenFrame,
+  useAppFollow,
+} from "@/shell";
 import { SectionHeading, useHydrated } from "@/ui";
 import { useLocalList } from "../ledger";
 import { useRoundCardLeave } from "../membership";
@@ -14,6 +23,8 @@ import { homeRoundsOf } from "./home-rounds";
 export function RoundsHomeScreen() {
   const t = useTranslations("rounds");
   const hydrated = useHydrated();
+  const [joining, setJoining] = useState(false);
+  const follow = useAppFollow();
   const rounds = homeRoundsOf(useLocalList());
   const { requestDelete, dialog: deleteDialog } = useRoundCardDelete();
   const { requestLeave, dialog: leaveDialog } = useRoundCardLeave();
@@ -21,7 +32,7 @@ export function RoundsHomeScreen() {
   return (
     <ScreenFrame title={t("homeTitle")}>
       <div className="h-full overflow-y-auto">
-        <main className="mx-auto flex min-h-full max-w-xl flex-col gap-6 px-8 pt-4 pb-24">
+        <main className="mx-auto flex min-h-full max-w-xl flex-col gap-6 px-8 pt-4 pb-44">
           <section>
             <SectionHeading>{t("homeInProgressHeading")}</SectionHeading>
             {rounds !== null &&
@@ -41,13 +52,34 @@ export function RoundsHomeScreen() {
         </main>
       </div>
 
-      <FloatingActionLink
-        href={NEW_ROUND_PATH}
-        data-hydrated={hydrated}
-        data-testid="new-round-fab"
-      >
-        {t("newRoundLabel")}
-      </FloatingActionLink>
+      <FloatingActions>
+        <FloatingJoinButton
+          data-hydrated={hydrated}
+          onClick={() => setJoining(true)}
+        >
+          {t("joinRound")}
+        </FloatingJoinButton>
+        <FloatingActionLink
+          href={NEW_ROUND_PATH}
+          data-hydrated={hydrated}
+          data-testid="new-round-fab"
+        >
+          {t("newRoundLabel")}
+        </FloatingActionLink>
+      </FloatingActions>
+      {joining && (
+        <NameFirst
+          description={t("nameSetupForJoin")}
+          onCancel={() => setJoining(false)}
+        >
+          <InviteCodeDialog
+            open
+            onOpenChange={setJoining}
+            title={t("joinRound")}
+            onSubmit={(code) => follow?.(roundInvitePath(code), false)}
+          />
+        </NameFirst>
+      )}
     </ScreenFrame>
   );
 }

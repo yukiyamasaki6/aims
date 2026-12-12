@@ -11,7 +11,6 @@ const ERROR = { status: "error" } as const;
 // 取得中の状態、再試行、表示を保つ読み直しを扱う。
 // 取得するのは表示の開始時、再試行、読み直しのときで、fetcherは効果の依存に含めない。
 // whenOnlineは、今オンラインなら直ちに、オフラインなら次の復帰で1回だけ合図を呼び、返す関数で取り消す。再描画で参照が変わらないものを渡す(変わると再購読する)。
-// 最後に始めた取得の結果だけを採る。
 export function useFetchResult<R extends Fetched>(
   fetcher: () => Promise<R>,
   whenOnline: (listener: () => void) => () => void,
@@ -23,14 +22,12 @@ export function useFetchResult<R extends Fetched>(
   reload: () => void;
 } {
   const [view, setView] = useState<R | typeof ERROR | typeof LOADING>(LOADING);
-  // 取得の要求。要求ごとに新しい値にして効果を走らせ、前の取得の結果は後始末で捨てる。
+  // 取得の要求。要求ごとに新しい値にして効果を走らせる。
   const [request, setRequest] = useState({ keep: false });
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: fetcherは表示の開始時、再試行、読み直しのときだけ呼ぶ
   useEffect(() => {
-    let current = true;
     const settle = (result: R | typeof ERROR) => {
-      if (!current) return;
       setView((shown) =>
         request.keep && shown.status === "ok" && result.status !== "ok"
           ? shown
@@ -39,9 +36,6 @@ export function useFetchResult<R extends Fetched>(
     };
     // 取得関数がrejectしても、loadingのまま固定されないようerrorにする。
     fetcher().then(settle, () => settle(ERROR));
-    return () => {
-      current = false;
-    };
   }, [request]);
 
   const retry = useCallback(() => {

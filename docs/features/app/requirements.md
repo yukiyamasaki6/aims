@@ -2,7 +2,7 @@
 
 ## 目的
 
-利用者が、サインイン後の画面(ホーム、点数一覧、ラウンドの開始画面、ラウンドの詳細、チームの画面)、設定パネル、紹介画面、サインイン画面の間を、迷わずに移動できるようにする。
+利用者が、サインイン後の画面(ホーム、点数一覧、ラウンドの開始画面、ラウンドの詳細、参加の画面、チームの画面)、設定パネル、紹介画面、サインイン画面の間を、迷わずに移動できるようにする。
 パネル、ダイアログ、メニューを開いても、利用者の操作が妨げられないようにする。
 
 ## 要求
@@ -31,9 +31,10 @@ flowchart TD
             History["/rounds/history<br/>点数一覧"]
             RoundsNew["/rounds/new<br/>ラウンドの開始画面"]
             RoundDetail["/rounds/[id]<br/>ラウンドの詳細"]
+            RoundJoin["/rounds/join<br/>ラウンドの参加"]
         end
         Teams["/teams<br/>チームの一覧"]
-        TeamNew["/teams/new<br/>チームの追加"]
+        TeamJoin["/teams/join<br/>チームの参加"]
         TeamDetail["/teams/[id]<br/>チームの詳細"]
     end
 
@@ -56,20 +57,26 @@ flowchart TD
     RoundDetail -->|「戻る」リンク（点数一覧から開いたとき）| History
     RoundDetail -->|ラウンド削除成功（点数一覧以外から開いたとき）| Rounds
     RoundDetail -->|ラウンド削除成功（点数一覧から開いたとき）| History
+    Rounds -->|参加の招待コードを入力| RoundJoin
+    RoundJoin -->|「戻る」リンク| Rounds
+    RoundJoin -->|参加の成功| RoundDetail
     LeftPanel -->|AIMSロゴ| Landing
     LeftPanel -->|ラウンドの開始ボタン| RoundsNew
     LeftPanel -->|「ホーム」項目| Rounds
     LeftPanel -->|「点数一覧」項目| History
     LeftPanel -->|「チーム」項目| Teams
     Teams -->|チームの行| TeamDetail
-    Teams -->|「チームに参加」| TeamNew
-    TeamNew -->|「戻る」リンク| Teams
-    TeamNew -->|加入・作成の成功| TeamDetail
+    Teams -->|参加の招待コードを入力| TeamJoin
+    Teams -->|作成の成功| TeamDetail
+    TeamJoin -->|「戻る」リンク| Teams
+    TeamJoin -->|参加の成功| TeamDetail
     TeamDetail -->|「戻る」リンク、脱退・削除の成功| Teams
     LeftPanel -->|「設定」項目| Settings
     Settings -->|サインアウト成功| SignIn
     Settings -->|アカウント削除成功| SignIn
 ```
+
+招待リンクとQRコードは、参加の画面を直接開く(`teams/requirements.md`の「招待と参加に共通する操作」)。
 
 ### レフトパネルから移動する
 

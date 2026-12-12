@@ -8,7 +8,9 @@ import { createContentFetcher } from "@/action";
 import { audienceOf, redirectOf } from "@/auth-routes";
 import { createHistory, HistoryProvider } from "@/history";
 import { intlConfig } from "@/i18n";
+import { createBrowserInvitation, InvitationProvider } from "@/invitation";
 import { createClosedNoticeStore, NoticeBanner, notices } from "@/notice";
+import { createProfile, ProfileProvider } from "@/profile";
 import { createRounds, RoundsProvider } from "@/rounds";
 import { SW_PATH } from "@/routes";
 import { createClient, createDatabase } from "@/server";
@@ -53,6 +55,11 @@ function composeApp() {
     connectivity,
     clock,
   });
+  const profile = createProfile({
+    database: createDatabase<"profile">(),
+    content,
+    connectivity,
+  });
   const teams = createTeams({
     database: createDatabase<"teams">(),
     content,
@@ -70,7 +77,6 @@ function composeApp() {
     visibility: createBrowserVisibility(),
     clock,
     ids: createBrowserUniqueIds(),
-    teams,
     pageNavigation,
   });
   const history = createHistory({
@@ -115,6 +121,8 @@ function composeApp() {
       connectivity,
       siteKey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "",
     }),
+    profile,
+    invitation: createBrowserInvitation(),
     teams,
     rounds,
     history,
@@ -153,26 +161,30 @@ export function RootClientEntry({ children }: { children: ReactNode }) {
     <NextIntlClientProvider {...intlConfig}>
       <SessionProvider session={app.session}>
         <AccountProvider account={app.account}>
-          <TeamsProvider teams={app.teams}>
-            <RoundsProvider rounds={app.rounds}>
-              <HistoryProvider history={app.history}>
-                {/* 画面の全体を包み、見せてよい利用者を書く。描く前の判定のスタイルが、見せてはいけないときに隠す。 */}
-                <div
-                  className="contents"
-                  {...{ [AUDIENCE_ATTRIBUTE]: audienceOf(pathname) }}
-                >
-                  <NoticeBanner
-                    notices={notices}
-                    closedStore={app.closedNotices}
-                  >
-                    <AppLinkProvider follow={app.follow}>
-                      {children}
-                    </AppLinkProvider>
-                  </NoticeBanner>
-                </div>
-              </HistoryProvider>
-            </RoundsProvider>
-          </TeamsProvider>
+          <ProfileProvider profile={app.profile}>
+            <InvitationProvider invitation={app.invitation}>
+              <TeamsProvider teams={app.teams}>
+                <RoundsProvider rounds={app.rounds}>
+                  <HistoryProvider history={app.history}>
+                    {/* 画面の全体を包み、見せてよい利用者を書く。描く前の判定のスタイルが、見せてはいけないときに隠す。 */}
+                    <div
+                      className="contents"
+                      {...{ [AUDIENCE_ATTRIBUTE]: audienceOf(pathname) }}
+                    >
+                      <NoticeBanner
+                        notices={notices}
+                        closedStore={app.closedNotices}
+                      >
+                        <AppLinkProvider follow={app.follow}>
+                          {children}
+                        </AppLinkProvider>
+                      </NoticeBanner>
+                    </div>
+                  </HistoryProvider>
+                </RoundsProvider>
+              </TeamsProvider>
+            </InvitationProvider>
+          </ProfileProvider>
         </AccountProvider>
       </SessionProvider>
     </NextIntlClientProvider>

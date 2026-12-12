@@ -14,6 +14,7 @@ export const HOME_PATH = "/";
 export const ROUNDS_PATH = "/rounds";
 export const ROUNDS_HISTORY_PATH = `${ROUNDS_PATH}/history` as const;
 export const NEW_ROUND_PATH = `${ROUNDS_PATH}/new` as const;
+export const ROUNDS_JOIN_PATH = `${ROUNDS_PATH}/join` as const;
 
 // 履歴の戻りの印。履歴の検索部にこの組があるURLで開いたときは「戻った」、無いときは「開いた」。
 export const ROUNDS_HISTORY_RETURN_PARAM = "return";
@@ -24,9 +25,18 @@ export const ROUNDS_HISTORY_RETURN_PATH = `${ROUNDS_HISTORY_PATH}?${ROUNDS_HISTO
 export const ROUND_ORIGIN_PARAM = "from";
 export const ROUND_ORIGIN_HISTORY = "history";
 
-// 詳細の経路。履歴から開くとき(from = "history")だけ、遷移元のクエリを付ける。
-export function roundPath(roundId: string, from?: string): string {
+// 参加の直後の印。詳細が1度だけ読み、射手の番号が無ければ射手の登録を開く。
+export const ROUND_ASSIGN_PARAM = "assign";
+export const ROUND_ASSIGN_VALUE = "1";
+
+// 詳細の経路。履歴から開くとき(from = "history")は遷移元のクエリを、参加の直後(joined)は参加の印を付ける。
+export function roundPath(
+  roundId: string,
+  from?: string,
+  joined?: boolean,
+): string {
   const path = `${ROUNDS_PATH}/${roundId}`;
+  if (joined) return `${path}?${ROUND_ASSIGN_PARAM}=${ROUND_ASSIGN_VALUE}`;
   return from === ROUND_ORIGIN_HISTORY
     ? `${path}?${ROUND_ORIGIN_PARAM}=${ROUND_ORIGIN_HISTORY}`
     : path;
@@ -36,15 +46,26 @@ export function roundPath(roundId: string, from?: string): string {
 export const FRAME_ID = "_";
 export const ROUND_FRAME_PATH = `${ROUNDS_PATH}/${FRAME_ID}` as const;
 
-// チームの一覧、追加、チームの画面の経路。
+// チームの一覧、参加、チームの画面の経路。
 export const TEAMS_PATH = "/teams";
-export const NEW_TEAM_PATH = `${TEAMS_PATH}/new` as const;
+export const TEAMS_JOIN_PATH = `${TEAMS_PATH}/join` as const;
 
 export function teamPath(teamId: string): string {
   return `${TEAMS_PATH}/${teamId}`;
 }
 
 export const TEAM_FRAME_PATH = `${TEAMS_PATH}/${FRAME_ID}` as const;
+
+// 招待の参加の画面の、招待コードのクエリ(認証の戻りの`code`と区別する名前)。
+export const INVITE_PARAM = "invite";
+
+export function roundInvitePath(code: string): string {
+  return `${ROUNDS_JOIN_PATH}?${INVITE_PARAM}=${encodeURIComponent(code)}`;
+}
+
+export function teamInvitePath(code: string): string {
+  return `${TEAMS_JOIN_PATH}?${INVITE_PARAM}=${encodeURIComponent(code)}`;
+}
 
 // 設定パネルの表示を表すURLのハッシュ。設定はパスを持たず、サインイン後の画面の上に重ねる。
 // SETTINGS_HASHは設定全体の接頭で、それ自体は分類「アカウント」として開く。
@@ -73,9 +94,10 @@ export const SCREEN_ROUTES = [
   { pattern: ROUNDS_PATH, frame: ROUNDS_PATH },
   { pattern: ROUNDS_HISTORY_PATH, frame: ROUNDS_HISTORY_PATH },
   { pattern: NEW_ROUND_PATH, frame: NEW_ROUND_PATH },
+  { pattern: ROUNDS_JOIN_PATH, frame: ROUNDS_JOIN_PATH },
   { pattern: `${ROUNDS_PATH}/:id`, frame: ROUND_FRAME_PATH },
   { pattern: TEAMS_PATH, frame: TEAMS_PATH },
-  { pattern: NEW_TEAM_PATH, frame: NEW_TEAM_PATH },
+  { pattern: TEAMS_JOIN_PATH, frame: TEAMS_JOIN_PATH },
   { pattern: `${TEAMS_PATH}/:id`, frame: TEAM_FRAME_PATH },
 ] as const satisfies readonly ScreenRoute[];
 

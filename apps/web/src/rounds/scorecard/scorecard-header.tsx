@@ -1,6 +1,6 @@
 "use client";
 
-import { MoreHorizontal, Share2 } from "lucide-react";
+import { MoreHorizontal, UserRoundPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import {
@@ -9,15 +9,15 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  InlineTextEditor,
+  EditableName,
 } from "@/ui";
-import { RoundLeaveDialog } from "../membership";
+import { RoundInviteDialog, RoundLeaveDialog } from "../membership";
 import { NAME_MAX_LENGTH } from "../rules";
 
-// 箱の左を、ヘッダーのタイトルの左の余白(6px)のうち3pxだけ左へ出す。残る3pxは、入力欄のフォーカスの縁(3px)がタイトルの枠で切れない余裕である。
+// 箱の左を、ヘッダーのタイトルの左の余白(6px)のうち3pxだけ左へ出す。残る3pxは、フォーカスの縁がタイトルの枠で切れない余裕である。
 const NAME_OFFSET = "-ml-[3px]";
 
-// ヘッダーのラウンド名。編集を始めたときの名前と異なる確定のときだけ、名前を変える。
+// ヘッダーのラウンド名。開いたときの名前と異なる保存のときだけ、名前を変える。
 export function RoundNameEditor({
   name,
   onCommit,
@@ -27,44 +27,55 @@ export function RoundNameEditor({
 }) {
   const t = useTranslations("rounds");
   return (
-    <InlineTextEditor
-      value={name}
+    <EditableName
+      title={t("editRoundName")}
+      label={t("roundName")}
       placeholder={t("roundName")}
-      inputLabel={t("roundName")}
+      value={name}
       maxLength={NAME_MAX_LENGTH}
-      displayTestId="round-name-display"
-      inputTestId="round-name-input"
+      testId="round-name-display"
       className={NAME_OFFSET}
-      onCommit={onCommit}
+      onSave={(next) => {
+        onCommit(next);
+        return null;
+      }}
     />
   );
 }
 
-// 共有のボタン。押すと所有者のダイアログを開く。
-export function RoundShareButton({ onClick }: { onClick: () => void }) {
+// 招待のボタン。押すと招待のダイアログを開く。
+export function RoundInviteButton({ roundId }: { roundId: string }) {
   const t = useTranslations("rounds");
+  const [open, setOpen] = useState(false);
   return (
-    <button
-      type="button"
-      aria-label={t("roundShareLabel")}
-      data-testid="round-share-trigger"
-      className="cursor-pointer p-1"
-      onClick={onClick}
-    >
-      <Share2 className="size-6" />
-    </button>
+    <>
+      <button
+        type="button"
+        aria-label={t("invite")}
+        data-testid="round-invite-trigger"
+        className="cursor-pointer p-1"
+        onClick={() => setOpen(true)}
+      >
+        <UserRoundPlus className="size-6" />
+      </button>
+      {open && (
+        <RoundInviteDialog roundId={roundId} onClose={() => setOpen(false)} />
+      )}
+    </>
   );
 }
 
-// ラウンドのメニュー。項目は1つで、ほかに所有者がいる(`shared`)ときは「ラウンドから抜ける」、いないときは「ラウンドを削除」を出す。確認のダイアログは項目が替わっても開いたままにする。
+// ラウンドのメニュー。「射手を登録」と、ほかに所有者がいる(`shared`)ときは「ラウンドから抜ける」、いないときは「ラウンドを削除」を出す。確認のダイアログは項目が替わっても開いたままにする。
 export function RoundMenu({
   roundId,
   shared,
   onLeft,
   onDelete,
+  onShooters,
 }: {
   roundId: string;
   shared: boolean;
+  onShooters: () => void;
   onLeft: () => void;
   onDelete: () => void;
 }) {
@@ -82,6 +93,9 @@ export function RoundMenu({
           <MoreHorizontal className="size-6" />
         </DropdownMenuTrigger>
         <DropdownMenuContent>
+          <DropdownMenuItem data-testid="round-shooters" onClick={onShooters}>
+            {t("shooterManage")}
+          </DropdownMenuItem>
           {shared ? (
             <DropdownMenuItem
               data-testid="round-leave"

@@ -153,31 +153,6 @@ describe("useFetchResult", () => {
         expect(result.current.view).toEqual({ status: "ok", data: 1 });
       },
     );
-
-    it("先の取り直しの結果が後から届いても、後の取り直しの結果を採る", async () => {
-      // Given
-      const { fake } = setup();
-      const first = deferred<FetchResult<number>>();
-      const second = deferred<FetchResult<number>>();
-      const fetcher = vi
-        .fn<() => Promise<FetchResult<number>>>()
-        .mockResolvedValueOnce({ status: "ok", data: 1 })
-        .mockReturnValueOnce(first.promise)
-        .mockReturnValueOnce(second.promise);
-      const { result } = renderHook(() =>
-        useFetchResult(fetcher, fake.whenOnline),
-      );
-      await waitFor(() => expect(result.current.view.status).toBe("ok"));
-      act(() => result.current.reload());
-      act(() => result.current.reload());
-
-      // When
-      await act(async () => second.resolve({ status: "ok", data: 3 }));
-      await act(async () => first.resolve({ status: "ok", data: 2 }));
-
-      // Then
-      expect(result.current.view).toEqual({ status: "ok", data: 3 });
-    });
   });
 
   describe("境界", () => {

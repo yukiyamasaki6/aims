@@ -5,6 +5,7 @@ import { type ComponentType, useEffect } from "react";
 import { HistoryScreen } from "@/history";
 import {
   RoundDetailScreen,
+  RoundJoinScreen,
   RoundStartScreen,
   RoundsHomeScreen,
 } from "@/rounds";
@@ -12,17 +13,18 @@ import {
   type FramePath,
   framePathOf,
   NEW_ROUND_PATH,
-  NEW_TEAM_PATH,
   ROUND_FRAME_PATH,
   ROUNDS_HISTORY_PATH,
+  ROUNDS_JOIN_PATH,
   ROUNDS_PATH,
   type SIGN_IN_PATH,
   TEAM_FRAME_PATH,
+  TEAMS_JOIN_PATH,
   TEAMS_PATH,
 } from "@/routes";
 import { useSession } from "@/session";
 import { LeftPanel, useSettingsRoute } from "@/shell";
-import { TeamAddScreen, TeamScreen, TeamsScreen } from "@/teams";
+import { TeamJoinScreen, TeamScreen, TeamsScreen } from "@/teams";
 import { SettingsPanelEntry } from "./settings-panel-entry";
 
 // サインイン後の画面の表(枠の経路ごとの画面の部品。その経路のページが返すものと同じ)。経路の表の型で、行の欠けを止める。
@@ -34,9 +36,10 @@ const SCREENS: Record<
   [ROUNDS_PATH]: RoundsHomeScreen,
   [ROUNDS_HISTORY_PATH]: HistoryScreen,
   [NEW_ROUND_PATH]: RoundStartScreen,
+  [ROUNDS_JOIN_PATH]: RoundJoinScreen,
   [ROUND_FRAME_PATH]: RoundDetailScreen,
   [TEAMS_PATH]: TeamsScreen,
-  [NEW_TEAM_PATH]: TeamAddScreen,
+  [TEAMS_JOIN_PATH]: TeamJoinScreen,
   [TEAM_FRAME_PATH]: TeamScreen,
 };
 

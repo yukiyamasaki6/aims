@@ -44,11 +44,6 @@ describe("useOwnerName", () => {
       { user_id: USER, shooter_number: 1, name: null },
       t("selfName"),
     ],
-    [
-      "名前を持たないほかの所有者は、空",
-      { user_id: "user-9", shooter_number: null, name: null },
-      "",
-    ],
     ["所有者が無ければ、空", undefined, ""],
   ])("%sを表示する", async (_case, owner, expected) => {
     // Given

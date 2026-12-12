@@ -8,7 +8,7 @@ import { SCREEN_ROUTES } from "@/routes";
 vi.mock("@/teams", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   TeamsScreen: () => <main data-screen="TeamsScreen" />,
-  TeamAddScreen: () => <main data-screen="TeamAddScreen" />,
+  TeamJoinScreen: () => <main data-screen="TeamJoinScreen" />,
   TeamScreen: () => <main data-screen="TeamScreen" />,
 }));
 vi.mock("@/account", async (importOriginal) => ({
@@ -19,6 +19,7 @@ vi.mock("@/rounds", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   RoundsHomeScreen: () => <main data-screen="RoundsHomeScreen" />,
   RoundStartScreen: () => <main data-screen="RoundStartScreen" />,
+  RoundJoinScreen: () => <main data-screen="RoundJoinScreen" />,
   RoundDetailScreen: () => <main data-screen="RoundDetailScreen" />,
 }));
 vi.mock("@/history", async (importOriginal) => ({

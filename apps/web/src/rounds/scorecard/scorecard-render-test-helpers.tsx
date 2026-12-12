@@ -5,6 +5,10 @@ import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
 import { type FetchResult, whenOnlineOf } from "@/action";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
+import { InvitationProvider } from "@/invitation";
+import { createFakeBrowserInvitation } from "@/invitation/browser-invitation-test-helpers";
+import { ProfileProvider } from "@/profile";
+import { createProfileRig } from "@/profile/profile-test-helpers";
 import { createFakePageNavigation } from "@/shell/fake-page-navigation-test-helpers";
 import { RoundRecordsProvider } from "../ledger";
 import {
@@ -78,6 +82,8 @@ export async function renderScorecard(
   const { reference, savePreset } = createFakeReference(ledger.faces);
   const membership = createFakeMembership();
   const navigation = createFakePageNavigation();
+  const { profile } = createProfileRig();
+  const { invitation } = createFakeBrowserInvitation();
   const deps = {
     navigation: navigation.pageNavigation,
     whenOnline: whenOnlineOf(ledger.connectivity),
@@ -87,9 +93,13 @@ export async function renderScorecard(
       <RoundRecordsProvider records={ledger.records}>
         <ReferenceProvider reference={reference}>
           <MembershipProvider membership={membership}>
-            <ScorecardProvider deps={deps}>
-              <RoundDetailScreen />
-            </ScorecardProvider>
+            <ProfileProvider profile={profile}>
+              <InvitationProvider invitation={invitation}>
+                <ScorecardProvider deps={deps}>
+                  <RoundDetailScreen />
+                </ScorecardProvider>
+              </InvitationProvider>
+            </ProfileProvider>
           </MembershipProvider>
         </ReferenceProvider>
       </RoundRecordsProvider>

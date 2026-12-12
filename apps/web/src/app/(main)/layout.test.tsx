@@ -34,7 +34,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/teams", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   TeamsScreen: () => <p>チームの一覧の画面</p>,
-  TeamAddScreen: () => <p>チームの追加の画面</p>,
+  TeamJoinScreen: () => <p>チームの参加の画面</p>,
   TeamScreen: () => <p>チームの画面</p>,
 }));
 vi.mock("@/rounds", async (importOriginal) => ({
@@ -42,6 +42,7 @@ vi.mock("@/rounds", async (importOriginal) => ({
   RoundsHomeScreen: () => <p>ラウンドのホームの画面</p>,
   RoundStartScreen: () => <p>ラウンドの開始の画面</p>,
   RoundDetailScreen: () => <p>ラウンドの詳細の画面</p>,
+  RoundJoinScreen: () => <p>ラウンドの参加の画面</p>,
 }));
 vi.mock("@/history", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -141,7 +142,7 @@ describe("MainLayout", () => {
 
     it.each([
       ["/teams", "チームの一覧の画面"],
-      ["/teams/new", "チームの追加の画面"],
+      ["/teams/join", "チームの参加の画面"],
       [`/teams/${Id}`, "チームの画面"],
     ])("パスが%sのとき、%sを描く", async (pathname, name) => {
       // Given
@@ -176,6 +177,7 @@ describe("MainLayout", () => {
     it.each([
       ["/rounds/history", "履歴の画面"],
       ["/rounds/new", "ラウンドの開始の画面"],
+      ["/rounds/join", "ラウンドの参加の画面"],
       [`/rounds/${Id}`, "ラウンドの詳細の画面"],
     ])("パスが%sのとき、%sを描く", async (pathname, name) => {
       // Given
@@ -191,7 +193,7 @@ describe("MainLayout", () => {
 
     it("履歴を積んでパスが変わると、新しいパスの画面に描き替える", async () => {
       // Given
-      setLocation("/teams/new");
+      setLocation("/teams/join");
       const view = renderLayout();
       await flush();
 
@@ -201,7 +203,7 @@ describe("MainLayout", () => {
 
       // Then
       expect(screen.getByText("チームの一覧の画面")).toBeInTheDocument();
-      expect(screen.queryByText("チームの追加の画面")).toBeNull();
+      expect(screen.queryByText("チームの参加の画面")).toBeNull();
     });
   });
 

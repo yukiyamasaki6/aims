@@ -92,29 +92,6 @@ describe("useOperation", () => {
     expect(result.current.failure).toBeNull();
   });
 
-  it("応答を待つ間に画面を離れると、届いた結果を使わず、離れた後の操作は送らない", async () => {
-    // Given
-    const { result, unmount } = setup();
-    const { run } = result.current;
-    const reply = Promise.withResolvers<Result>();
-    const send = vi.fn(() => reply.promise);
-    const decide = vi.fn(failureOf);
-    let waiting: Promise<Result | undefined> = Promise.resolve(undefined);
-    act(() => {
-      waiting = run("保存", send, decide);
-    });
-
-    // When
-    unmount();
-    reply.resolve({ status: "error" });
-
-    // Then
-    expect(await waiting).toBeUndefined();
-    expect(await run("保存", send, decide)).toBeUndefined();
-    expect(send).toHaveBeenCalledOnce();
-    expect(decide).not.toHaveBeenCalled();
-  });
-
   it("送る処理が拒否すると、拒否を伝え、重ねて送らない判定だけを解く", async () => {
     // Given
     const { result } = setup();

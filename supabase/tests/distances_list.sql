@@ -8,7 +8,7 @@
 
 begin;
 
-select plan(36);
+select plan(37);
 
 -- 利用者とラウンドの別名。距離の別名は、ラウンドの別名に番号を付けた形（A1、A2）にする。
 create temp table dl_id (alias text primary key, id uuid not null);
@@ -425,10 +425,10 @@ select is(
 -- ============================================================
 -- 仲間のラウンド、所有者の名前、所有者の指定
 -- ============================================================
--- 利用者MV（呼び出し元）、MM、MUは同じチーム。MA（名前あり）は別のチームで、下のラウンドOEの所有者である。MUは名前を決めていない。
+-- 利用者MV（呼び出し元）、MM、MUは同じチーム。MA（名前あり）は別のチームで、下のラウンドOEの所有者である。MUはMVのチームのメンバーである。
 --   OA: MVが所有者の完了。OB: MMだけが所有者の完了（2距離）。
---   OE: 所有者はMM、MV、MU（名前なし）、MAの順に加わる。加わった順は、利用者のIDの順とも名前の順とも違う。
---   OF: 所有者がMU（名前なし）だけの完了。
+--   OE: 所有者はMM、MV、MU、MAの順に加わる。加わった順は、利用者のIDの順とも名前の順とも違う。
+--   OF: 所有者がMUだけの完了。
 
 reset role;
 insert into dl_id (alias, id)
@@ -439,6 +439,7 @@ insert into auth.users (id) select id from dl_id where alias in ('MV', 'MM', 'MA
 update public.users set name = 'Viewer' where id = pg_temp.id('MV');
 update public.users set name = 'Zed' where id = pg_temp.id('MM');
 update public.users set name = 'Aoi' where id = pg_temp.id('MA');
+update public.users set name = 'Uma' where id = pg_temp.id('MU');
 insert into public.teams (id, name) values (pg_temp.id('OT'), 'Owned Team');
 insert into public.team_members (team_id, user_id, role) values
   (pg_temp.id('OT'), pg_temp.id('MV'), 'admin'), (pg_temp.id('OT'), pg_temp.id('MM'), 'member'), (pg_temp.id('OT'), pg_temp.id('MU'), 'member');
@@ -465,8 +466,8 @@ select is(
   (select array_agg(i.alias || '=' || (e.r ->> 'owner_names') order by e.ord)
    from jsonb_array_elements(pg_temp.owned_list(pg_temp.everyone()) -> 'distances') with ordinality as e(r, ord)
    join dl_dist i on i.id = (e.r ->> 'id')::uuid),
-  array['OA1=["Viewer"]', 'OB1=["Zed"]', 'OB2=["Zed"]', 'OE1=["Zed", "Viewer", "Aoi"]', 'OF1=[]'],
-  'owner_namesは属するラウンドの所有者に加わった順の名前で、名前を決めていない所有者を除き、該当がなければ空の配列である'
+  array['OA1=["Viewer"]', 'OB1=["Zed"]', 'OB2=["Zed"]', 'OE1=["Zed", "Viewer", "Uma", "Aoi"]', 'OF1=["Uma"]'],
+  'owner_namesは属するラウンドの所有者に加わった順の名前である'
 );
 
 select is(
@@ -492,6 +493,15 @@ select pg_temp.mkd('QZ', 'DX', '2026-09-02', 'outdoor', 'recurve', '[{"n":"QZ1",
 select pg_temp.mkd('QB', 'DV', '2026-09-03', 'outdoor', 'recurve', '[{"n":"QB1","k":"1","d":70,"e":6,"a":6,"t":30}]');
 select set_config('request.jwt.claim.sub', pg_temp.id('DV')::text, true);
 set local role authenticated;
+
+-- 名前を決めていない唯一の所有者(DV)の距離は、空のowner_namesを持つ。
+select is(
+  (select e.r -> 'owner_names'
+   from jsonb_array_elements(public.distances_list(array[pg_temp.id('DV')], 'desc', null, null, null, null, 100, null, null, null) -> 'distances') as e(r)
+   join dl_dist i on i.id = (e.r ->> 'id')::uuid where i.alias = 'QA1'),
+  '[]'::jsonb,
+  '名前を決めていない唯一の所有者の名前は、owner_namesに含めない'
+);
 
 create function pg_temp.scoped(p_date text, p_score text, p_after jsonb) returns jsonb
 language sql stable

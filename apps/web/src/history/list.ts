@@ -74,7 +74,7 @@ function roundListItemOf(summary: ServerRoundSummary): RoundListItem {
       total: d.total,
     })),
     owned: summary.owned,
-    // 所有者が2人以上のラウンドの所有者は、全員が名前を決めている(加えられるのは同じチームのメンバーで、チームには名前が要り、名前は消せない)ため、名前の数で判定する。
+    // 所有者が2人以上のラウンドの所有者は、全員が名前を決めている(コードの発行・参加には名前が必要で、名前は消せない)ため、名前の数で判定する。
     deletable: summary.owned && summary.owner_names.length <= 1,
     ownerNames: summary.owner_names,
   };

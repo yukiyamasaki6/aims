@@ -30,7 +30,7 @@ function ExportStatus({ state }: { state: CsvExportState }) {
     case "empty":
       return <p className="mt-3 text-center text-sm">{t("exportEmpty")}</p>;
     case "offline":
-      return failure(sharedText("fetchOffline"));
+      return failure(sharedText("offline"));
     case "error":
       return failure(t("exportFailed"));
   }

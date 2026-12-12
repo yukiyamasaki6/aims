@@ -145,14 +145,14 @@ test("的の一覧を端末に保存せずにオフラインで開始したラ�
   page,
 }) => {
   await startRoundOfflineWithoutTargetFaces(page);
-  await expect(page.getByText(sharedText("fetchOffline"))).toBeVisible();
+  await expect(page.getByText(sharedText("offline"))).toBeVisible();
   await expect(page.getByTestId("round-summary")).toHaveCount(0);
 
   // 的の一覧の取得を戻してオンラインに戻り、ラウンドの内容が表示されるのを確かめる。
   await page.context().unroute(TARGET_FACES_REST);
   await comeBackOnline(page.context(), page);
   await expect(page.getByTestId("round-summary")).toBeVisible();
-  await expect(page.getByText(sharedText("fetchOffline"))).toHaveCount(0);
+  await expect(page.getByText(sharedText("offline"))).toHaveCount(0);
 });
 
 test("他の端末で記録した入力中のラウンドは、オンラインで取得を済ませた後なら、一度も開かずにオフラインで再起動して開いても、記録と合計と最初の空のマスとテンキーが表示される", async ({
@@ -365,14 +365,14 @@ test.describe("使い捨てのユーザー", () => {
     await replaceSavedTargetFacesWithDifferentShape(page);
     // 内容を出さない間は水和の属性が付かないため、水和を待たない。
     await page.reload();
-    await expect(page.getByText(sharedText("fetchOffline"))).toBeVisible();
+    await expect(page.getByText(sharedText("offline"))).toBeVisible();
     await expect(page.getByTestId("round-summary")).toHaveCount(0);
     await expect(page.getByTestId(/^score-button-/)).toHaveCount(0);
 
     // オンラインに戻り、記録を含む内容が表示されて、次のマスから入力できることを確かめる。
     await comeBackOnline(context, page);
     await expect(page.getByTestId("round-summary")).toBeVisible();
-    await expect(page.getByText(sharedText("fetchOffline"))).toHaveCount(0);
+    await expect(page.getByText(sharedText("offline"))).toHaveCount(0);
     await expectCells(page, 1, 1, ["9", null, null]);
     await expectPointedCell(page, 1, 1, 2);
 

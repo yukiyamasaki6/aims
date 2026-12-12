@@ -11,9 +11,9 @@ export {
 } from "./dropdown-menu";
 export { FetchState, LoadingState } from "./fetch-state";
 export { FieldError } from "./field-error";
-export { InlineTextEditor } from "./inline-text-editor";
 export { Input } from "./input";
 export { LogoImage } from "./logo-image";
+export { EditableName, NameEditDialog, NameForm } from "./name-edit-dialog";
 export { NullableSelect } from "./nullable-select";
 export {
   HeaderPanel,

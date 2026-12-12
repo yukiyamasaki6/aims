@@ -1,11 +1,15 @@
-// チームのテストの組み立て。手続き(`createTeams`)と取得の手続きは実物で、データベースの接続、サインインの状態、通信の可否、時計、画面の移動を偽物にする。
+// チームのテストの組み立て。手続き(`createTeams`、`createProfile`)と取得の手続きは実物で、データベースの接続、サインインの状態、通信の可否、時計、画面の移動、招待リンクの受け渡しを偽物にする。
 import { act, render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { vi } from "vitest";
 import { createContentFetcher, type SessionReading } from "@/action";
 import { createFakeSignedInReader } from "@/action/signed-in-reader-test-helpers";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
+import { InvitationProvider } from "@/invitation";
+import { createFakeBrowserInvitation } from "@/invitation/browser-invitation-test-helpers";
+import { createProfile, ProfileProvider } from "@/profile";
 import type { DbResponse } from "@/server";
+import { AppLinkProvider } from "@/shell";
 import { createFakePageNavigation } from "@/shell/fake-page-navigation-test-helpers";
 import {
   createFakeConnectivity,
@@ -85,6 +89,16 @@ function createFakeTeamsDatabase(
     teams = teams.map((team) => (team.id === teamId ? edit(team) : team));
     return ok();
   };
+  // 発行したコードと期限を返す。
+  const issued = (teamId: string, validSeconds: number | null) => {
+    change(teamId, (team) => ({ ...team, inviteCode: "NEWCODE12345" }));
+    return ok([
+      {
+        code: "NEWCODE12345",
+        expires_at: validSeconds === null ? null : "2026-12-19T02:00:00+00:00",
+      },
+    ]);
+  };
 
   // 呼び出し元が所属していないチームは読めない。招待コードは管理者だけが読める。
   const rowOf = (teamId: string): ServerTeam | null => {
@@ -97,7 +111,9 @@ function createFakeTeamsDatabase(
       id: team.id,
       name: team.name,
       team_invites:
-        isAdmin && team.inviteCode !== null ? { code: team.inviteCode } : null,
+        isAdmin && team.inviteCode !== null
+          ? { code: team.inviteCode, expires_at: "2026-12-13T02:00:00+00:00" }
+          : null,
       team_members: team.members.map((member) => ({
         user_id: member.userId,
         role: member.role,
@@ -113,6 +129,23 @@ function createFakeTeamsDatabase(
 
   // 読み込みの口。
   const reads = {
+    // 招待の照会は、所属を変えず、一致するチームの名前と、名前を決めた管理者の名前と、メンバーの人数だけを返す。
+    lookup_team_invite: vi.fn(
+      async ({ p_invite_code }: { p_invite_code: string }) => {
+        const found = teams.find((team) => team.inviteCode === p_invite_code);
+        return found
+          ? ok([
+              {
+                name: found.name,
+                admin_names: found.members
+                  .filter((member) => member.role === "admin" && member.name)
+                  .map((member) => member.name),
+                member_count: found.members.length,
+              },
+            ])
+          : NO_MATCH_REFUSAL;
+      },
+    ),
     userName: vi.fn(async (_userId: string) => ok({ name: userName })),
     teams: vi.fn(async () => ok(own().map(({ id, name }) => ({ id, name })))),
     team: vi.fn(async (teamId: string) => ok(rowOf(teamId))),
@@ -171,8 +204,13 @@ function createFakeTeamsDatabase(
       return ok();
     }),
     issue_team_invite_code: vi.fn(
-      async ({ p_team_id }: { p_team_id: string }) =>
-        change(p_team_id, (team) => ({ ...team, inviteCode: "NEWCODE12345" })),
+      async ({
+        p_team_id,
+        p_valid_seconds,
+      }: {
+        p_team_id: string;
+        p_valid_seconds: number | null;
+      }) => issued(p_team_id, p_valid_seconds),
     ),
     delete_team_invite_code: vi.fn(
       async ({ p_team_id }: { p_team_id: string }) =>
@@ -230,8 +268,15 @@ function createFakeTeamsDatabase(
         String(command.filters?.[0]?.value),
         command.values.name,
       ),
-    rpc: async (name: keyof typeof writes, args: unknown) =>
-      (writes[name] as unknown as Rpc)(args as never),
+    rpc: async (
+      name: keyof typeof writes | "lookup_team_invite",
+      args: unknown,
+    ) =>
+      (
+        (name === "lookup_team_invite"
+          ? reads[name]
+          : writes[name]) as unknown as Rpc
+      )(args as never),
   } as unknown as TeamsDatabase;
 
   return {
@@ -302,13 +347,34 @@ export function createTeamsRig(
     userName: options.userName,
   });
   const navigation = createFakePageNavigation();
+  const content = createContentFetcher({ sessionReader, connectivity, clock });
   const teams = createTeams({
     database: fake.database,
-    content: createContentFetcher({ sessionReader, connectivity, clock }),
+    content,
     pageNavigation: navigation.pageNavigation,
     connectivity,
   });
-  return { ...fake, teams, clock, connectivity, session, navigation };
+  const profile = createProfile({
+    database: fake.database as unknown as Parameters<
+      typeof createProfile
+    >[0]["database"],
+    content,
+    connectivity,
+  });
+  const browser = createFakeBrowserInvitation();
+  // アプリの中のリンクと、参加の画面などの移動を受ける。
+  const follow = vi.fn<(path: string, replace: boolean) => void>();
+  return {
+    ...fake,
+    teams,
+    profile,
+    browser,
+    follow,
+    clock,
+    connectivity,
+    session,
+    navigation,
+  };
 }
 
 // 画面を、本物の手続きと偽の境界で描く。`arrange`は描画の前の偽物の準備。
@@ -319,11 +385,22 @@ export function renderWithTeams(
 ) {
   const rig = createTeamsRig(options);
   arrange(rig);
-  const rendered = render(
-    <TeamsProvider teams={rig.teams}>{screen}</TeamsProvider>,
-    { wrapper: IntlTestProvider },
+  const wrap = (children: ReactNode) => (
+    <AppLinkProvider follow={rig.follow}>
+      <ProfileProvider profile={rig.profile}>
+        <InvitationProvider invitation={rig.browser.invitation}>
+          <TeamsProvider teams={rig.teams}>{children}</TeamsProvider>
+        </InvitationProvider>
+      </ProfileProvider>
+    </AppLinkProvider>
   );
-  return { ...rendered, ...rig };
+  const rendered = render(wrap(screen), { wrapper: IntlTestProvider });
+  return {
+    ...rendered,
+    ...rig,
+    // 同じ組み立てで描き直す。
+    update: (next: ReactNode) => rendered.rerender(wrap(next)),
+  };
 }
 
 // 解決済みの非同期の処理と、その後の再描画を進める。

@@ -134,7 +134,7 @@ describe("オフライン", () => {
       ledger.fetch.single.respond({ status: "offline" });
       await flush();
     });
-    expect(await screen.findByText(shared("fetchOffline"))).toBeInTheDocument();
+    expect(await screen.findByText(shared("offline"))).toBeInTheDocument();
 
     // When
     await act(async () => {
@@ -173,7 +173,7 @@ describe("オフライン", () => {
 
     // Then
     expect(ledger.faces.fetch).toHaveBeenCalledTimes(before + 1);
-    expect(await screen.findByText(shared("fetchOffline"))).toBeInTheDocument();
+    expect(await screen.findByText(shared("offline"))).toBeInTheDocument();
 
     // When
     act(() => ledger.faces.write(seedTargetFaces()));

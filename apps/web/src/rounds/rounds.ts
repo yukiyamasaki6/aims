@@ -11,7 +11,6 @@ import type { IdentityReader } from "@/session";
 import type { PageNavigation } from "@/shell";
 import type { Clock, Connectivity, UniqueIds, Visibility } from "@/signals";
 import type { DeviceStorage } from "@/storage";
-import type { Teams } from "@/teams";
 import { createRoundRecords, type RoundRecords } from "./ledger";
 import { createMembership, type Membership } from "./membership";
 import { createReference, type Reference } from "./reference";
@@ -19,7 +18,7 @@ import type { TargetFaceOption } from "./rules";
 import type { ScorecardDeps } from "./scorecard";
 import { createRoundStart, type RoundStart } from "./start";
 
-// 入口が渡す依存。土台の実装と、チームのメンバーの照会(ラウンド共有の一覧の元)。
+// 入口が渡す依存。土台の実装。
 export type RoundsDeps = {
   // 的とプリセットの写し(`localStorage`)の取っ手と、端末の記録(IndexedDB)の消去の登録。
   storage: Pick<DeviceStorage, "local" | "onEraseUser">;
@@ -35,7 +34,6 @@ export type RoundsDeps = {
   visibility: Visibility;
   clock: Clock;
   ids: UniqueIds;
-  teams: Pick<Teams, "fetchPeople">;
   // 画面の移動(開始の後に詳細の画面へ移る。詳細の完了・削除・外れた後に一覧へ移る)。
   pageNavigation: Pick<PageNavigation, "go" | "replace">;
 };
@@ -99,7 +97,6 @@ export function createRounds(deps: RoundsDeps): Rounds {
     records,
     content,
     database,
-    people: deps.teams.fetchPeople,
     connectivity,
   });
   const rounds: Rounds = {

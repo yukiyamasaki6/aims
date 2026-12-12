@@ -58,7 +58,9 @@ RLSは、DBが表の行ごとに、その行を読み書きできる利用者か
 | 利用者の名前 | 認証済みの全員。読めるのは利用者のIDと名前だけ | 本人 |
 | ラウンド(距離、矢、変更履歴、所有者を含む) | 所有者と、所有者のうち誰かと同じチームのメンバー(`teams/sharing`) | 作成は認証済みの全員。記録と設定の変更は所有者。削除は、ほかに所有者がいない所有者。所有者の追加と離脱は`rounds/co-ownership`、射手の番号は`rounds/shooters`に従う |
 | チームとメンバー | そのチームのメンバー | チームの作成と、招待コードでの加入は、名前を決めた利用者。脱退は本人。チームの名前の変更と削除、メンバーの権限の切り替えと除外は、管理者(`teams/requirements.md`) |
-| 招待コード | そのチームの管理者 | そのチームの管理者 |
+| チームの招待コード | そのチームの管理者 | そのチームの管理者 |
+| ラウンドの招待コード | そのラウンドの所有者 | 発行は名前を決めた所有者、無効化は所有者 |
+| 招待先を確かめる情報(チームは名前。ラウンドは名前、日付、所有者の名前) | 有効な招待コードを指定した認証済みの利用者 | なし |
 | 的 | 認証済みの全員 | 運営者 |
 | プリセット | 公式のプリセットは認証済みの全員。個人のプリセットは本人だけで、同じチームのメンバーも読めない | 個人のプリセットの作成と削除は本人 |
 | アカウント | 本人 | 本人(メールアドレスの変更、Googleアカウントの追加と解除、削除) |
@@ -74,20 +76,23 @@ RLSは、DBが表の行ごとに、その行を読み書きできる利用者か
 | :------------ | :----------------------------- | :---------------------------- | :---------------------------- | :---------------------------- |
 | `users`       | RLS: 認証済みの全員(列は`id`・`name`だけ) | RLS: 不可 | RLS: `auth.uid() = id`(列は`name`だけ。`name`は空にできず、決めた後はNULLに戻せない) | RLS: 不可 |
 | `rounds`      | RLS: 読めるラウンド(`owned_round_ids()`にあるか、`private.team_rounds`にある) | RLS: 直接操作不可<br>RPC: 認証済みの全員（作成時に、射手の番号1を持つ所有者として登録） | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) | RLS: 直接操作不可<br>RPC: 所有者で、そのラウンドの所有者が1人の場合 |
-| `round_owners` | RLS: 読めるラウンド(`owned_round_ids()`にあるか、`private.team_rounds`にある) | RLS: 直接操作不可<br>RPC: `create_round`（作成者）、`add_round_owner`（所有者が、同じチームのメンバーを加える） | RLS: 直接操作不可<br>RPC: `set_round_owner_number`（所有者。対象も所有者） | RLS: 直接操作不可<br>RPC: `leave_round`（自分だけ。ほかに所有者がいる場合）、`cancel_round_owner_addition`（追加した所有者が、追加から15分以内）、`delete_account`（本人） |
+| `round_owners` | RLS: 読めるラウンド(`owned_round_ids()`にあるか、`private.team_rounds`にある) | RLS: 直接操作不可<br>RPC: `create_round`（作成者）、`join_round`（有効な招待コードを指定した、名前を決めた利用者） | RLS: 直接操作不可<br>RPC: `set_round_owner_number`（所有者。対象も所有者） | RLS: 直接操作不可<br>RPC: `leave_round`（自分だけ。ほかに所有者がいる場合）、`delete_account`（本人） |
+| `round_invites` | RLS: 削除されていないラウンドの所有者 | RLS: 直接操作不可<br>RPC: `issue_round_invite_code`（名前を決めた所有者。期限内の招待コードが無いときだけ） | RLS: 直接操作不可 | RLS: 直接操作不可<br>RPC: `delete_round_invite_code`（所有者） |
 | `distances`   | RLS: 読めるラウンド(`owned_round_ids()`にあるか、`private.team_rounds`にある) | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) |
 | `shots`       | RLS: 読めるラウンド(`owned_round_ids()`にあるか、`private.team_rounds`にある) | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) |
 | `round_events` | RLS: 読めるラウンド(`owned_round_ids()`にあるか、`private.team_rounds`にある) | RLS: 直接操作不可<br>RPC: 作成時は認証済み、以後は所有者（削除は唯一の所有者） | RLS: 不可（追記専用） | RLS: 不可（追記専用） |
 | `distance_events` | RLS: 読めるラウンド(`owned_round_ids()`にあるか、`private.team_rounds`にある) | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) | RLS: 不可（追記専用） | RLS: 不可（追記専用） |
 | `shot_events` | RLS: 読めるラウンド(`owned_round_ids()`にあるか、`private.team_rounds`にある) | RLS: 直接操作不可<br>RPC: そのラウンドの所有者(`round_owners`に自分の行がある) | RLS: 不可（追記専用） | RLS: 不可（追記専用） |
-| `round_owner_events` | RLS: 読めるラウンド(`owned_round_ids()`にあるか、`private.team_rounds`にある) | RLS: 直接操作不可<br>RPC: `create_round`（認証済み）、`add_round_owner`・`cancel_round_owner_addition`・`set_round_owner_number`・`leave_round`（所有者）、`delete_account`（本人） | RLS: 不可（追記専用。匿名化は`delete_account`だけ） | RLS: 不可（追記専用） |
+| `round_owner_events` | RLS: 読めるラウンド(`owned_round_ids()`にあるか、`private.team_rounds`にある) | RLS: 直接操作不可<br>RPC: `create_round`（認証済み）、`join_round`（参加者）、`set_round_owner_number`・`leave_round`（所有者）、`delete_account`（本人） | RLS: 不可（追記専用。匿名化は`delete_account`だけ） | RLS: 不可（追記専用） |
 | `teams` | RLS: そのチームのメンバー(`is_team_member`) | RLS: 直接操作不可<br>RPC: `create_team`（名前を決めた利用者） | RLS: 直接操作不可<br>RPC: `rename_team`（チームの管理者） | RLS: 直接操作不可<br>RPC: `delete_team`（チームの管理者） |
 | `team_members` | RLS: そのチームのメンバー(`is_team_member`) | RLS: 直接操作不可<br>RPC: `create_team`、`join_team`（招待コードを入力した、名前を決めた利用者） | RLS: 直接操作不可<br>RPC: `set_team_member_role`（チームの管理者） | RLS: 直接操作不可<br>RPC: `remove_team_member`（本人の脱退、またはチームの管理者） |
-| `team_invites` | RLS: そのチームの管理者(`is_team_admin`) | RLS: 直接操作不可<br>RPC: `issue_team_invite_code`（チームの管理者。招待コードが無いときだけ） | RLS: 直接操作不可 | RLS: 直接操作不可<br>RPC: `delete_team_invite_code`（チームの管理者） |
+| `team_invites` | RLS: そのチームの管理者(`is_team_admin`) | RLS: 直接操作不可<br>RPC: `issue_team_invite_code`（チームの管理者。期限内の招待コードが無いときだけ） | RLS: 直接操作不可 | RLS: 直接操作不可<br>RPC: `delete_team_invite_code`（チームの管理者） |
 | `target_faces`, `target_face_spots`, `target_face_rings` | RLS: 認証済みの全員 | RLS: 直接操作不可 | RLS: 直接操作不可 | RLS: 直接操作不可 |
 | `preset_rounds` | RLS: 公式(`owner_id`がnull)と自分の個人プリセット(`owner_id = auth.uid()`) | RLS: `auth.uid() = owner_id` | RLS: 不可 | RLS: `auth.uid() = owner_id` |
 | `preset_distances` | RLS: 読める`preset_rounds`がある | RLS: 親の`owner_id`が`auth.uid()`と一致する | RLS: 不可 | RLS: 不可（親の削除の`CASCADE`で消える） |
 
+- 招待先の確認の関数(`lookup_team_invite`、`lookup_round_invite`)は、RLSを通らずに表を読み、招待コードが完全に一致する招待先について「誰が何をできるか」の情報(チームは、管理者の名前とメンバー数)だけを返す。招待コードを持つことは、表を読む権限にも書き込む権限にもならない。
+- 招待コードの有効期限は、DBの時刻(`now()`)で判定する。期限が切れたコードは、読み取りのRLS、招待先の確認、参加のどれでも無いものとして扱う。
 - 読めるラウンドは、自分が所有者であるラウンドと、所有者のうち誰かと自分が同じチームのメンバーであるラウンドである(`teams/sharing`)。
 - ラウンド、距離、矢、それらの変更の履歴への書き込みは、`create_round`、`update_round`、`disable_round`、`create_distance`、`update_distance`、`disable_distance`、`record_shots`、`clear_shots`のRPCが行う。
 - 同期の書き込みのRPCの拒否は、認可の拒否(`PT403`)と契約の不一致(`PT422`)の2種類である(「DBの拒否」)。後勝ちなどの業務の規則で効かない操作は、拒否せずに受理し、効かなかったことを応答で返す(`rounds/sync/design.md`)。
@@ -110,9 +115,8 @@ PostgRESTは、`PT`で始まるコードの下3桁をHTTPの状態にする。
 
 | 状態の語 | 意味 | 文言 |
 | :--- | :--- | :--- |
-| `unnamed` | 利用者が名前を決めていない | `team_creator_unnamed`、`team_joiner_unnamed` |
-| `unmatched` | 入力に一致するものが無い | `team_invite_code_unmatched` |
-| `not_teammate` | 相手が同じチームのメンバーでない | `round_owner_not_teammate` |
+| `unnamed` | 利用者が名前を決めていない | `team_creator_unnamed`、`team_joiner_unnamed`、`round_invite_issuer_unnamed`、`round_joiner_unnamed` |
+| `unmatched` | 入力に一致するものが無い | `team_invite_code_unmatched`、`round_invite_code_unmatched` |
 | `missing` | 操作に要る事実が無い | `recent_otp_missing`(直近60秒以内のOTPの認証が無い) |
 
 - 表の制約(NOT NULL、CHECK、外部キー、一意)と権限(`42501`)の拒否は、PostgreSQLが作るため、文言を決めない。検査の制約の違反は、トリガーと同じ`23514`になるため、`23514`はコードと文言の組で見分ける。
@@ -121,14 +125,16 @@ PostgRESTは、`PT`で始まるコードの下3桁をHTTPの状態にする。
   | 拒否 | 端末の結果 |
   | :--- | :--- |
   | `23514`の`team_admin_required` | チームの操作とアカウントの削除で、管理者が自分1人だけであることによる拒否(`teams/design.md`、`account/delete-account/design.md`) |
-  | `PT409`の`team_invite_code_unmatched` | 加入の、招待コードの不一致(`teams/design.md`) |
-  | `PT403`と、`PT409`の`round_owner_not_teammate` | 所有者の操作が効かなかった結果(`FORBIDDEN`、`rounds/co-ownership/design.md`) |
+  | `PT409`の`team_invite_code_unmatched`、`round_invite_code_unmatched` | 招待先の確認と参加の、招待コードの不一致(`teams/design.md`) |
+  | `PT403` | 所有者の操作が効かなかった結果(`FORBIDDEN`、`rounds/co-ownership/design.md`) |
   | `PT403`、`PT409`、`PT422` | 同期の操作の列から外す(`rounds/sync/design.md`)。ほかは送り直す |
 
 ## 受け入れる残余リスク
 
 | リスク | 受け入れる理由・緩和 |
 | :--- | :--- |
+| ラウンドの招待コードが意図しない人に伝わって参加されると、その人が自分で外れない限り、記録の編集を止められず、ラウンドも削除できない | 所有者はほかの所有者を外せない(`rounds/co-ownership`)。招待コードは無効化できるが、参加済みの所有者には影響しない |
+| 招待コードに回数の制限が無く、招待リンクはブラウザの履歴や配信側のログに残りうる。知った人は、期限が切れるか無効化されるまで、招待先の情報を読み、参加できる。チームの招待コードは無期限にできる | 招待コードを読める人は、いつでも無効化できる。期限は発行のときに選べる。招待コードは推測できない乱数である |
 | 直近に認証コードで認証したアクセストークンを持つ人は、画面を通さずに削除の関数を呼べる。通常のサインインの直後でも、追加の確認なしにアカウントを削除できる。削除のためだけに確認したことや、1回の削除にだけ使える許可であることは保証しない | 画面は、削除のたびにコードを確認させる。DBは、画面での削除の確認と、サインインのときの認証コードを区別できない |
 | サインアウトなどでセッションを終えても、期限内のアクセストークンは使える | 関数は、認証サービスにセッションが残っているかを毎回は確かめない |
 | 放置された端末で、メールも使える人は、新しいコードを受け取れる。認証コードは、偽のサイトに入力させられること(フィッシング)を防げず、コードを要求した端末でしか使えないという制限も持たない | 認証コードの性質による |
