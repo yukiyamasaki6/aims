@@ -1,9 +1,10 @@
 "use client";
 
+import { Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect } from "react";
 import type { AccountSummary } from "@/session";
-import { BlockingConfirmDialog, BusyButton } from "@/ui";
+import { BlockingConfirmDialog, BusyButton, RowContent } from "@/ui";
 import type { GoogleReturn } from "./google-return";
 import type { LinkGoogle } from "./link-google";
 import {
@@ -15,7 +16,7 @@ import { useAuthTexts } from "./use-auth-texts";
 import { usePageRestore } from "./use-page-restore";
 import { useScreenView } from "./use-screen-view";
 
-// 設定の「Google認証」の行の値と操作(Googleのメールアドレス、「追加」「解除」、解除の確認、失敗の理由)。行の名は分類の本文(`settings-account.tsx`)が持つ。
+// 設定の「Google認証」の行。行全体が「追加」か「解除」のボタン(行の名、Googleのメールアドレス、操作の文言)で、解除の確認と、行の下の失敗の理由を持つ。
 // google: 端末のアカウントの概要の記録の、行に示すGoogleの手段(結び付いていなければnull)。
 // takeReturn: 入口が読み込み時に読んだ追加の戻りを取り出す(2回目からはnull)。
 // マウント時に、戻りの処理か、オンラインのときの読み直しを行う。
@@ -33,34 +34,40 @@ export function LinkGoogleRow({
     initialLinkGoogleFlow,
   );
   const t = useTranslations("auth");
+  const tSettings = useTranslations("settings");
   const { dispatch } = view;
+  const adding = state.pending === "adding";
   // 行を開いたとき1回だけ、戻りの処理か読み直しを行う。
   // biome-ignore lint/correctness/useExhaustiveDependencies: マウント時に1回だけ呼ぶ(戻りは取り出すと消える)。
   useEffect(() => {
     void linkGoogle.load(view, takeReturn());
   }, []);
   usePageRestore(() => dispatch({ type: "restored" }));
-  // 行の枠(`ui`の`Row`)が`flex-wrap`で、値と操作の横に並べ、失敗の段落を行全体の幅で下に折り返す。
   return (
     <>
-      <div className="flex h-11 min-w-0 flex-1 items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-muted-foreground text-sm">
-          {google?.email ?? ""}
-        </span>
-        <BusyButton
-          type="button"
-          variant="ghost"
-          size="sm"
-          busy={state.pending === "adding"}
-          onClick={
-            google === null
-              ? () => void linkGoogle.start(view)
-              : () => dispatch({ type: "confirmRequested" })
+      <BusyButton
+        type="button"
+        variant="ghost"
+        size="row"
+        busy={adding}
+        spinner={false}
+        onClick={
+          google === null
+            ? () => void linkGoogle.start(view)
+            : () => dispatch({ type: "confirmRequested" })
+        }
+      >
+        <RowContent
+          name={tSettings("googleRow")}
+          value={google?.email ?? ""}
+          action={
+            <>
+              {adding && <Loader2 className="size-3.5 animate-spin" />}
+              {google === null ? t("linkGoogleAdd") : t("linkGoogleRemove")}
+            </>
           }
-        >
-          {google === null ? t("linkGoogleAdd") : t("linkGoogleRemove")}
-        </BusyButton>
-      </div>
+        />
+      </BusyButton>
       <RowMessage flow={state} />
       <BlockingConfirmDialog
         open={state.confirming}
@@ -80,10 +87,10 @@ export function LinkGoogleRow({
   );
 }
 
-// 失敗の理由。行の中身の下に、行全体の幅で足す(幅は行の枠が折り返しで与える)。知らせ(成功、取り消し)は出さない。
+// 失敗の理由。行のボタンの外の下に足し、操作の範囲に含めない。知らせ(成功、取り消し)は出さない。
 function RowMessage({ flow }: { flow: LinkGoogleFlow }) {
   const texts = useAuthTexts();
   const message = texts.failure(flow.error);
   if (!message) return null;
-  return <p className="w-full pb-2 text-destructive text-sm">{message}</p>;
+  return <p className="px-3 pb-2 text-destructive text-sm">{message}</p>;
 }

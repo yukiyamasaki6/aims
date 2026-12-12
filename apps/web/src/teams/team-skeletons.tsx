@@ -1,4 +1,4 @@
-import { SectionHeading, Skeleton } from "@/ui";
+import { cn, ROW_SEPARATOR_CLASS, SectionHeading, Skeleton } from "@/ui";
 
 const ROWS = [0, 1, 2];
 
@@ -13,9 +13,12 @@ function HeadingBar() {
 // チームの一覧の行。見出しの下に、チームの行3つ。
 function TeamsListSkeleton() {
   return (
-    <div className="border-t">
+    <div>
       {ROWS.map((row) => (
-        <div key={row} className="flex h-12 items-center border-b px-3">
+        <div
+          key={row}
+          className={cn("flex h-12 items-center px-3", ROW_SEPARATOR_CLASS)}
+        >
           <Skeleton className="h-4 w-36" />
         </div>
       ))}

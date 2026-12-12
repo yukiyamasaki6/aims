@@ -13,7 +13,15 @@ import {
   ScreenFrame,
   useAppFollow,
 } from "@/shell";
-import { EditableName, FetchState, SectionHeading, useHydrated } from "@/ui";
+import {
+  cn,
+  EditableName,
+  FetchState,
+  ROW_SEPARATOR_CLASS,
+  ROW_SHAPE_CLASS,
+  SectionHeading,
+  useHydrated,
+} from "@/ui";
 import type { TeamSummary } from "./team";
 import { TeamCreateDialog } from "./team-create-dialog";
 import { TeamBody } from "./team-layout";
@@ -141,12 +149,15 @@ function TeamList({ teams }: { teams: TeamSummary[] }) {
     );
   }
   return (
-    <ul className="border-t">
+    <ul>
       {teams.map((team) => (
-        <li key={team.id} className="border-b">
+        <li key={team.id} className={ROW_SEPARATOR_CLASS}>
           <AppLink
             href={teamPath(team.id)}
-            className="block truncate p-3 text-sm transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            className={cn(
+              "relative block truncate p-3 text-sm transition-colors hover:bg-muted/60",
+              ROW_SHAPE_CLASS,
+            )}
           >
             {team.name}
           </AppLink>

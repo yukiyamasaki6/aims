@@ -23,7 +23,13 @@ export {
   PopoverTitle,
   PopoverTrigger,
 } from "./popover";
-export { Row, RowList } from "./row-list";
+export {
+  ActionRowList,
+  ROW_SEPARATOR_CLASS,
+  ROW_SHAPE_CLASS,
+  RowContent,
+  RowList,
+} from "./row-list";
 export { SectionHeading } from "./section-heading";
 export { SegmentedControl } from "./segmented-control";
 export { Select } from "./select";

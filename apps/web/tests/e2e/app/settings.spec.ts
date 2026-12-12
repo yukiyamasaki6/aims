@@ -19,6 +19,10 @@ import {
 const authText = translatorFor("auth");
 const settingsText = translatorFor("settings");
 
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function signOutButton(page: Page) {
   return settingsPanel(page).getByRole("button", { name: authText("signOut") });
 }
@@ -79,7 +83,11 @@ test.describe("認証済み", () => {
     }) => {
       await openHomeThenSettings(page);
       await settingsPanel(page)
-        .getByRole("link", { name: settingsText("emailChange"), exact: true })
+        .getByRole("link", {
+          name: new RegExp(
+            `^${escapeRegExp(settingsText("emailRow"))}.*${escapeRegExp(settingsText("emailChange"))}$`,
+          ),
+        })
         .click();
       await expect(page).toHaveURL(new RegExp(`${CHANGE_EMAIL_HASH}$`));
       await page.reload();
@@ -100,7 +108,11 @@ test.describe("認証済み", () => {
     }) => {
       await openHomeThenSettings(page);
       await settingsPanel(page)
-        .getByRole("link", { name: settingsText("emailChange"), exact: true })
+        .getByRole("link", {
+          name: new RegExp(
+            `^${escapeRegExp(settingsText("emailRow"))}.*${escapeRegExp(settingsText("emailChange"))}$`,
+          ),
+        })
         .click();
       await expect(page).toHaveURL(new RegExp(`${CHANGE_EMAIL_HASH}$`));
 

@@ -6,13 +6,13 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { ScreenFrame } from "@/shell";
 import {
+  ActionRowList,
   BlockingConfirmDialog,
   Button,
   Dialog,
   DialogContent,
   EditableName,
   FetchState,
-  RowList,
   SectionHeading,
 } from "@/ui";
 import {
@@ -192,10 +192,10 @@ function TeamActions({
   return (
     <section>
       <SectionHeading>{t("teamManagement")}</SectionHeading>
-      <RowList>
+      <ActionRowList>
         {action(t("leaveTeam"), onLeave)}
         {isAdmin && action(t("deleteTeam"), onDelete)}
-      </RowList>
+      </ActionRowList>
     </section>
   );
 }

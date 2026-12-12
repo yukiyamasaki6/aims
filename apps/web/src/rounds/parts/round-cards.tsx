@@ -11,6 +11,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  ROW_SEPARATOR_CLASS,
+  ROW_SHAPE_CLASS,
   Skeleton,
 } from "@/ui";
 import type { DistanceListItem, RoundListItem } from "./card-items";
@@ -30,11 +32,11 @@ function formatCardDate(roundDate: string): string {
 
 const { widthPx, lines } = cardLayout;
 
-// 行は、境界の線(下側)だけで区切る(枠・背景・影はない)。リストは左右に-mx-3で広げ、行の内容を本文の端にそろえる。
-const listClassName = "-mx-3 border-t";
+// 行は、行の間の線だけで区切る(枠・背景・影はない)。リストは左右に-mx-3で広げ、行の内容を本文の端にそろえる。
+const listClassName = "-mx-3";
 // 一覧の幅を、列の出し分けの段階(cardStages)の基準にする。
 const cardListClassName = `@container ${listClassName}`;
-const rowClassName = `flex items-center ${cardLayout.padding} text-card-foreground transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset`;
+const rowClassName = `relative flex items-center ${cardLayout.padding} text-card-foreground transition-colors hover:bg-muted/60 ${ROW_SHAPE_CLASS}`;
 
 // スケルトンの棒の大きさ。左に太さの違う2段、右端に1本。
 const SKELETON_BARS = {
@@ -51,7 +53,11 @@ export function RoundCardsSkeleton() {
         <div
           key={i}
           data-testid="round-skeleton-row"
-          className={`flex items-center justify-between border-b ${cardLayout.padding}`}
+          className={cn(
+            "flex items-center justify-between",
+            cardLayout.padding,
+            ROW_SEPARATOR_CLASS,
+          )}
           style={{ height: cardLayout.pitchPx }}
         >
           <div className="flex flex-col gap-2">
@@ -232,7 +238,7 @@ function RoundCardItem({
   onLeave: (round: RoundListItem) => void;
 }) {
   return (
-    <li className="relative border-b">
+    <li className={ROW_SEPARATOR_CLASS}>
       <CardRow
         origin={origin}
         withOwners={withOwners}
@@ -348,7 +354,7 @@ function DistanceCardItem({
 }) {
   const distanceParts = useDistanceParts();
   return (
-    <li className="border-b">
+    <li className={ROW_SEPARATOR_CLASS}>
       <CardRow
         origin="history"
         withOwners={withOwners}
