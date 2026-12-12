@@ -2,7 +2,7 @@ import { useTranslations } from "next-intl";
 import type { MouseEvent, ReactNode } from "react";
 import { CHANGE_EMAIL_HASH, DELETE_ACCOUNT_HASH } from "@/routes";
 import type { SettingsView } from "@/shell";
-import { buttonVariants, cn, Row, RowList } from "@/ui";
+import { ActionRowList, buttonVariants, cn, RowContent } from "@/ui";
 
 // 項目の画面へ移るリンク。経路表のハッシュを`href`に持ち、押下は既定の動作を止めて、onMoveを呼ぶ。
 function ItemLink({
@@ -31,7 +31,7 @@ function ItemLink({
 }
 
 // 分類「アカウント」の本文。上から「メールアドレス」「Google認証」、サインアウトの行、「アカウント削除」を、行間だけを線で区切って並べる。本文に分類の見出しは置かない。
-// email: 現在のメールアドレス(読めないときは空)。google: 「Google認証」の値と操作(認証の部品)。
+// email: 現在のメールアドレス(読めないときは空)。google: 「Google認証」の行(認証の部品)。
 // onMove: 項目の画面へ移る操作。signOut: サインアウトの行(認証の部品)。
 export function SettingsAccount({
   email,
@@ -48,22 +48,19 @@ export function SettingsAccount({
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-xl px-8 pt-4 pb-8">
-        <RowList>
-          <Row name={t("emailRow")}>
-            <span className="flex h-11 min-w-0 flex-1 items-center">
-              <span className="truncate text-muted-foreground">{email}</span>
-            </span>
-            <span className="flex h-11 items-center">
-              <ItemLink
-                hash={CHANGE_EMAIL_HASH}
-                onMove={() => onMove("email")}
-                className={buttonVariants({ variant: "ghost", size: "sm" })}
-              >
-                {t("emailChange")}
-              </ItemLink>
-            </span>
-          </Row>
-          <Row name={t("googleRow")}>{google}</Row>
+        <ActionRowList>
+          <ItemLink
+            hash={CHANGE_EMAIL_HASH}
+            onMove={() => onMove("email")}
+            className={cn(buttonVariants({ variant: "ghost", size: "row" }))}
+          >
+            <RowContent
+              name={t("emailRow")}
+              value={email}
+              action={t("emailChange")}
+            />
+          </ItemLink>
+          {google}
           {signOut}
           {/* 行全体がリンクで、左揃えの赤字(背景は持たない)。 */}
           <ItemLink
@@ -76,7 +73,7 @@ export function SettingsAccount({
           >
             {t("deleteAccountRow")}
           </ItemLink>
-        </RowList>
+        </ActionRowList>
       </div>
     </div>
   );

@@ -12,6 +12,9 @@ import type { GoogleReturn } from "./google-return";
 
 const authText = translatorFor("auth");
 const sharedText = translatorFor("shared");
+const settingsText = translatorFor("settings");
+const addName = `${settingsText("googleRow")}${authText("linkGoogleAdd")}`;
+const removeName = `${settingsText("googleRow")}archer@gmail.example${authText("linkGoogleRemove")}`;
 
 const WITHOUT_GOOGLE: AccountSummary = {
   userId: "user-1",
@@ -62,11 +65,11 @@ function setup(
 }
 
 function addButton() {
-  return screen.getByRole("button", { name: authText("linkGoogleAdd") });
+  return screen.getByRole("button", { name: addName });
 }
 
 function removeButton() {
-  return screen.getByRole("button", { name: authText("linkGoogleRemove") });
+  return screen.getByRole("button", { name: removeName });
 }
 
 describe("設定の「Google認証」の行", () => {
@@ -80,9 +83,7 @@ describe("設定の「Google認証」の行", () => {
 
       // Then
       expect(addButton()).toBeVisible();
-      expect(
-        screen.queryByRole("button", { name: authText("linkGoogleRemove") }),
-      ).toBeNull();
+      expect(screen.queryByRole("button", { name: removeName })).toBeNull();
       await waitFor(() =>
         expect(h.authenticator.readAccount).toHaveBeenCalled(),
       );
@@ -98,9 +99,7 @@ describe("設定の「Google認証」の行", () => {
       // Then
       expect(screen.getByText("archer@gmail.example")).toBeVisible();
       expect(removeButton()).toBeVisible();
-      expect(
-        screen.queryByRole("button", { name: authText("linkGoogleAdd") }),
-      ).toBeNull();
+      expect(screen.queryByRole("button", { name: addName })).toBeNull();
       await waitFor(() =>
         expect(h.authenticator.readAccount).toHaveBeenCalled(),
       );
@@ -116,7 +115,7 @@ describe("設定の「Google認証」の行", () => {
       const user = userEvent.setup();
 
       // When
-      await user.click(addButton());
+      await user.click(screen.getByText(settingsText("googleRow")));
       await user.click(addButton());
 
       // Then
@@ -152,8 +151,9 @@ describe("設定の「Google認証」の行", () => {
       const user = userEvent.setup();
 
       // When
-      await user.click(removeButton());
+      await user.click(screen.getByText("archer@gmail.example"));
       const dialog = await screen.findByRole("dialog");
+      expect(h.authenticator.unlinkGoogle).not.toHaveBeenCalled();
       expect(
         within(dialog).getByText(authText("linkGoogleConfirm")),
       ).toBeVisible();
@@ -186,9 +186,7 @@ describe("設定の「Google認証」の行", () => {
       // Then
       await waitFor(() => expect(confirm).toBeDisabled());
       expect(rowButton).toBeEnabled();
-      expect(
-        screen.queryByRole("button", { name: authText("linkGoogleAdd") }),
-      ).toBeNull();
+      expect(screen.queryByRole("button", { name: addName })).toBeNull();
     });
 
     it("解除が成功すると、メールの手段を確かめてからGoogleの手段を解除し、確認が閉じて行が「追加」になり、知らせを出さない", async () => {
@@ -233,6 +231,9 @@ describe("設定の「Google認証」の行", () => {
       );
       expect(message).toBeVisible();
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(removeButton()).not.toContainElement(message);
+      await user.click(message);
+      expect(screen.queryByRole("dialog")).toBeNull();
     });
   });
 
@@ -279,10 +280,14 @@ describe("設定の「Google認証」の行", () => {
       h.mount();
 
       // Then
-      expect(
-        await screen.findByText(authText("failure.google_link_taken")),
-      ).toBeVisible();
+      const message = await screen.findByText(
+        authText("failure.google_link_taken"),
+      );
+      expect(message).toBeVisible();
       expect(addButton()).toBeVisible();
+      expect(addButton()).not.toContainElement(message);
+      await userEvent.setup().click(message);
+      expect(h.authenticator.startGoogleLink).not.toHaveBeenCalled();
     });
   });
 });

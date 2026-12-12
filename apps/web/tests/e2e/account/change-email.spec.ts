@@ -30,6 +30,10 @@ import { waitForTurnstileToken } from "../helpers/turnstile";
 const authText = translatorFor("auth");
 const settingsText = translatorFor("settings");
 
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 // ケースの利用者の認証状態は使わず、ケースの中で使い捨てのユーザーを作ってサインインして始める。
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -144,7 +148,11 @@ test("新しいメールアドレスを送り、現在と新しいアドレス�
 
   // メールアドレス変更の項目を押し直すと、新しいアドレスが現在として表示される。
   await settingsPanel(page)
-    .getByRole("link", { name: settingsText("emailChange"), exact: true })
+    .getByRole("link", {
+      name: new RegExp(
+        `^${escapeRegExp(settingsText("emailRow"))}.*${escapeRegExp(settingsText("emailChange"))}$`,
+      ),
+    })
     .click();
   await expect(
     page.getByText(authText("changeEmailCurrent", { email: addresses.next })),

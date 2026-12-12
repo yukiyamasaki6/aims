@@ -78,16 +78,24 @@ describe("設定の分類「アカウント」", () => {
     expect(screen.getByText("new@example.com")).toBeVisible();
     expect(screen.getByText("archer@gmail.example")).toBeVisible();
     expect(
-      screen.getByRole("button", { name: authText("linkGoogleRemove") }),
+      screen.getByRole("button", {
+        name: `${settingsText("googleRow")}archer@gmail.example${authText("linkGoogleRemove")}`,
+      }),
     ).toBeVisible();
   });
 
   it.each([
-    ["emailChange", "email", CHANGE_EMAIL_HASH],
-    ["deleteAccountRow", "delete-account", DELETE_ACCOUNT_HASH],
+    ["メールの行名", settingsText("emailRow"), "email", CHANGE_EMAIL_HASH],
+    ["メールの値", SUMMARY.email, "email", CHANGE_EMAIL_HASH],
+    [
+      "アカウント削除",
+      settingsText("deleteAccountRow"),
+      "delete-account",
+      DELETE_ACCOUNT_HASH,
+    ],
   ] as const)(
-    "%sのリンクは経路表のハッシュを持ち、押すと既定の動作を止めて%sで移る操作を呼ぶ",
-    async (textKey, view, hash) => {
+    "%sを押すと既定の動作を止めて対応する画面へ移る",
+    async (_label, target, view, hash) => {
       // Given
       const user = userEvent.setup();
       const onMove = vi.fn();
@@ -95,10 +103,17 @@ describe("設定の分類「アカウント」", () => {
       renderAccount({ onMove });
       // イベントが伝わりきった後の既定の動作の停止を、ドキュメントで受けて確かめる。
       document.addEventListener("click", defaultPrevented);
-      const link = screen.getByRole("link", { name: settingsText(textKey) });
+      const link =
+        view === "email"
+          ? screen.getByRole("link", {
+              name: `${settingsText("emailRow")}${SUMMARY.email}${settingsText("emailChange")}`,
+            })
+          : screen.getByRole("link", {
+              name: settingsText("deleteAccountRow"),
+            });
 
       // When
-      await user.click(link);
+      await user.click(screen.getByText(target));
 
       // Then
       document.removeEventListener("click", defaultPrevented);
