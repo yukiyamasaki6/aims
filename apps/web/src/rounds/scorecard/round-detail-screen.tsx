@@ -9,12 +9,21 @@ import { roundIdOfPath } from "./round-path";
 import { Scorecard } from "./scorecard";
 import { useRoundOpening } from "./use-round-opening";
 
-// 設定カードと合計の帯(合わせて91px)を1枠で、距離の一覧は標準の1距離(6射×6エンド)のカードの高さの1枠で写す。
+// 設定と合計のカード(91px)と、標準の1距離(6射×6エンド)のカード(351px)の枠と、中の区画の境目の線。
 function ScorecardSkeleton() {
   return (
     <div className="flex flex-col gap-6">
-      <Skeleton className="h-[91px] rounded-xl" />
-      <Skeleton className="h-[351px] rounded-xl" />
+      <div className="h-[91px] rounded-xl border">
+        <div className="flex h-[45px] items-center border-b px-3">
+          <Skeleton className="h-4 w-36" />
+        </div>
+      </div>
+      <div className="h-[351px] rounded-xl border">
+        <div className="flex h-[65px] items-center border-b px-3">
+          <Skeleton className="h-4 w-36" />
+        </div>
+        <div className="h-[39px] border-b" />
+      </div>
     </div>
   );
 }

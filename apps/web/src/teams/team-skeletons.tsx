@@ -5,7 +5,9 @@ const ROWS = [0, 1, 2];
 function HeadingBar() {
   return (
     <SectionHeading>
-      <Skeleton className="h-4 w-24" />
+      <div className="flex h-6 items-center">
+        <Skeleton className="h-4 w-24" />
+      </div>
     </SectionHeading>
   );
 }
@@ -17,7 +19,7 @@ function TeamsListSkeleton() {
       {ROWS.map((row) => (
         <div
           key={row}
-          className={cn("flex h-12 items-center px-3", ROW_SEPARATOR_CLASS)}
+          className={cn("flex h-[45px] items-center px-3", ROW_SEPARATOR_CLASS)}
         >
           <Skeleton className="h-4 w-36" />
         </div>
@@ -32,22 +34,22 @@ export function TeamDetailSkeleton() {
     <div className="flex flex-col gap-6">
       <section>
         <HeadingBar />
-        <div className="divide-y border-y">
+        {/* 上下の1pxは、読み込み後の一覧の上下の線の分。 */}
+        <div className="py-px">
           {ROWS.map((row) => (
             <div
               key={row}
-              className="flex h-12 items-center justify-between px-3"
+              className={cn("flex h-12 items-center px-3", ROW_SEPARATOR_CLASS)}
             >
-              <Skeleton className="h-4 w-28" />
-              <Skeleton className="h-4 w-12" />
+              <Skeleton className="h-4 w-36" />
             </div>
           ))}
         </div>
       </section>
       <section>
         <HeadingBar />
-        <div className="flex h-11 items-center px-3">
-          <Skeleton className="h-4 w-16" />
+        <div className="flex h-[45px] items-center px-3">
+          <Skeleton className="h-4 w-36" />
         </div>
       </section>
     </div>
@@ -60,8 +62,8 @@ export function TeamsScreenSkeleton() {
     <div className="flex flex-col gap-6">
       <section>
         <HeadingBar />
-        <div className="flex h-8 items-center">
-          <Skeleton className="h-4 w-32" />
+        <div className="flex h-8 items-center px-3">
+          <Skeleton className="h-4 w-36" />
         </div>
       </section>
       <section>
