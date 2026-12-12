@@ -2,6 +2,10 @@
 export const legal = {
   terms: "利用規約",
   privacy: "プライバシーポリシー",
+  // 検索結果と共有に出る説明。
+  termsDescription: "アーチェリーの点数記録アプリAIMSの利用規約です。",
+  privacyDescription:
+    "アーチェリーの点数記録アプリAIMSのプライバシーポリシーです。",
   // 版の施行日の表示。
   versionDate: "{year}年{month}月{day}日",
   noticeRevision: "{date}から改定版が適用されます。",

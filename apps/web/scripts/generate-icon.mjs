@@ -27,6 +27,7 @@ import sharp from "sharp";
 //
 // public/logo.svg（文字付きロゴ）も同じ値から生成する。マークの右に、Geist Sans
 // のBoldの字形を図形にした「AIMS」を並べた横組みで、白い丸角の地を持つ。
+// 共有の画像(src/app/opengraph-image.png)は、この文字付きロゴを白地に置く。
 //
 // Every dimension below is a plain number in a unit space centered on the
 // ring, so the same shape reproduces exactly at 16px, 32px, app-icon, and
@@ -107,6 +108,12 @@ const LOGO_CAP_HEIGHT = RING_INNER_R + RING_OUTER_R; // 文字の大文字の高
 const LOGO_EDGE_PAD = RING_OUTER_R / RING_OUTER_TO_HALF - RING_OUTER_R; // 地の縁から絵柄までの余白(左端の地の縁から環までと同じ。右端は文字の輪郭に対して同じ余白を取る)
 const TEXT_GAP = LOGO_EDGE_PAD; // 棒の右端から文字の左端までの間隔(地の縁から絵柄までの余白と同じ)
 const LETTER_SPACING_EM = 0; // 字間の追加(フォントサイズに対する比。カーニングに足す)
+
+// --- Share image (src/app/opengraph-image.png) ---
+// リンクの共有のプレビューの画像。大きさは共有先が横長の表示に使う1200×630。
+const SHARE_IMAGE_WIDTH = 1200;
+const SHARE_IMAGE_HEIGHT = 630;
+const SHARE_LOGO_WIDTH = SHARE_IMAGE_WIDTH / 2;
 // =====================================================
 
 /** Point on a circle around the origin at the given angle (logical, y-up space). */
@@ -405,3 +412,30 @@ const applePath = fileURLToPath(
 );
 writeFileSync(applePath, await renderIcon(APPLE_ICON_SIZE, 1));
 console.log(`Wrote ${applePath}`);
+
+// ==================== 共有の画像 ====================
+// 白地の中央に文字付きロゴを置く。src/app/opengraph-image.png はNext.jsのファイル規約で
+// og:imageとtwitter:imageとして出力される。Next.jsはビルドの静的なファイル(.next/static/media)にも
+// 出力するので、プリキャッシュからはserwist.config.mjsで除く。
+// SVGは、置く大きさで描くように解像度(72dpiが等倍)を指定する。
+const shareLogo = await sharp(Buffer.from(logo.svg), {
+  density: (72 * SHARE_LOGO_WIDTH) / logo.width,
+})
+  .resize(SHARE_LOGO_WIDTH)
+  .png()
+  .toBuffer();
+const sharePath = fileURLToPath(
+  new URL("../src/app/opengraph-image.png", import.meta.url),
+);
+await sharp({
+  create: {
+    width: SHARE_IMAGE_WIDTH,
+    height: SHARE_IMAGE_HEIGHT,
+    channels: 4,
+    background: WHITE,
+  },
+})
+  .composite([{ input: shareLogo, gravity: "center" }])
+  .png()
+  .toFile(sharePath);
+console.log(`Wrote ${sharePath}`);

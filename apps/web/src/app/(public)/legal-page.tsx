@@ -17,9 +17,9 @@ import {
 
 const t = createTranslator({ ...intlConfig, namespace: "legal" });
 
-// 画面の題名。文書の名称。
+// 画面の題名(文書の名称)と説明。
 export function legalMetadataOf(kind: LegalKind): Metadata {
-  return { title: t(kind) };
+  return { title: t(kind), description: t(`${kind}Description`) };
 }
 
 // 本文の置き場(`src/content/legal/<種類>/<版>.md`)。ビルドはこのパスの式から本文を追跡して成果物に含める(`.next/server/app/(public)/terms/page.js.nft.json`など)ため、式を変えたら含まれることを確かめる。
