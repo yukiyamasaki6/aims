@@ -3,7 +3,14 @@
 import { useTranslations } from "next-intl";
 import { type ReactNode, useState } from "react";
 import { type FetchResult, useOperation, type WhenOnline } from "@/action";
-import { BusyButton, FetchState, Skeleton, useFetchResult } from "@/ui";
+import {
+  BusyButton,
+  cn,
+  FetchState,
+  ROW_SEPARATOR_CLASS,
+  Skeleton,
+  useFetchResult,
+} from "@/ui";
 import type { InviteMatch } from "./invite-match-types";
 
 type JoinFlowProps<T> = {
@@ -91,7 +98,25 @@ export function JoinFlow<T>({
       <FetchState
         view={view}
         onRetry={retry}
-        loading={<Skeleton className="h-32 rounded-2xl" />}
+        loading={
+          <div className="flex flex-col gap-4">
+            <div>
+              {[0, 1, 2].map((row) => (
+                <div
+                  key={row}
+                  className={cn(
+                    "flex h-11 items-center px-3",
+                    ROW_SEPARATOR_CLASS,
+                  )}
+                >
+                  <Skeleton className="h-4 w-36" />
+                </div>
+              ))}
+            </div>
+            <Skeleton className="mx-auto my-0.5 h-4 w-36" />
+            <Skeleton className="h-8 rounded-lg" />
+          </div>
+        }
       />
     );
   }

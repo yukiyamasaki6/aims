@@ -13,16 +13,16 @@ import {
 import { PresetInfo } from "../parts";
 import { type Preset, presetDistancesInOrder } from "../rules";
 
-// 読み込み後の2つの節と同じ形にする(見出し20px、個人プリセットの案内1行20px、公式プリセットの行50px、間隔gap-2/gap-4)。
+// 読み込み後の2つの節と同じ形にする(個人プリセット1件。見出し20px、行50px、間隔gap-2/gap-4)。
 export function PresetListSkeleton() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
-        <Skeleton className="h-5 w-24 rounded" />
-        <Skeleton className="h-5 w-3/4 rounded" />
+        <Skeleton className="my-0.5 h-4 w-24" />
+        <Skeleton className="h-[50px] rounded-xl" />
       </div>
       <div className="flex flex-col gap-2">
-        <Skeleton className="h-5 w-24 rounded" />
+        <Skeleton className="my-0.5 h-4 w-24" />
         {[0, 1, 2].map((i) => (
           <Skeleton key={i} className="h-[50px] rounded-xl" />
         ))}

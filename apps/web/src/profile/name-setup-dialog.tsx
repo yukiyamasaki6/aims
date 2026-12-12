@@ -3,12 +3,14 @@
 import { useTranslations } from "next-intl";
 import { type ReactNode, useRef } from "react";
 import {
+  cn,
   Dialog,
   DialogContent,
   DialogTitle,
   FetchState,
   NameEditDialog,
   NameForm,
+  ROW_SEPARATOR_CLASS,
   Skeleton,
 } from "@/ui";
 import { useUserName, useUserNameInput } from "./use-user-name";
@@ -107,7 +109,25 @@ export function NameRequired({
       <FetchState
         view={view}
         onRetry={retry}
-        loading={<Skeleton className="h-32 rounded-2xl" />}
+        loading={
+          <div className="flex flex-col gap-4">
+            <div>
+              {[0, 1, 2].map((row) => (
+                <div
+                  key={row}
+                  className={cn(
+                    "flex h-11 items-center px-3",
+                    ROW_SEPARATOR_CLASS,
+                  )}
+                >
+                  <Skeleton className="h-4 w-36" />
+                </div>
+              ))}
+            </div>
+            <Skeleton className="mx-auto my-0.5 h-4 w-36" />
+            <Skeleton className="h-8 rounded-lg" />
+          </div>
+        }
       />
     );
   }

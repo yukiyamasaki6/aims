@@ -38,14 +38,7 @@ const listClassName = "-mx-3";
 const cardListClassName = `@container ${listClassName}`;
 const rowClassName = `relative flex items-center ${cardLayout.padding} text-card-foreground transition-colors hover:bg-muted/60 ${ROW_SHAPE_CLASS}`;
 
-// スケルトンの棒の大きさ。左に太さの違う2段、右端に1本。
-const SKELETON_BARS = {
-  primary: "h-4 w-36",
-  secondary: "h-3 w-24",
-  trailing: "h-5 w-10",
-};
-
-// 読み込み後の行と同じ高さ(境界線を含む)・同じ左右の余白で、間隔0の3行。
+// 読み込み後の行と同じ高さ(境界線を含む)・同じ左右の位置の線で、間隔0の3行。棒の左端は、ほかの画面の仮表示とそろえる。
 export function RoundCardsSkeleton() {
   return (
     <div className={listClassName}>
@@ -53,18 +46,10 @@ export function RoundCardsSkeleton() {
         <div
           key={i}
           data-testid="round-skeleton-row"
-          className={cn(
-            "flex items-center justify-between",
-            cardLayout.padding,
-            ROW_SEPARATOR_CLASS,
-          )}
+          className={cn("flex items-center px-6", ROW_SEPARATOR_CLASS)}
           style={{ height: cardLayout.pitchPx }}
         >
-          <div className="flex flex-col gap-2">
-            <Skeleton className={SKELETON_BARS.primary} />
-            <Skeleton className={SKELETON_BARS.secondary} />
-          </div>
-          <Skeleton className={SKELETON_BARS.trailing} />
+          <Skeleton className="h-4 w-36" />
         </div>
       ))}
     </div>

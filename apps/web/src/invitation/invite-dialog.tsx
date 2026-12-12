@@ -235,7 +235,14 @@ export function InviteDialog({
             <FetchState
               view={view}
               onRetry={onRetry}
-              loading={<Skeleton className="h-12 rounded-2xl" />}
+              loading={
+                <div className="flex flex-col gap-2">
+                  <div className="flex h-8 items-center px-3">
+                    <Skeleton className="h-4 w-36" />
+                  </div>
+                  <Skeleton className={AREA} />
+                </div>
+              }
             />
           ) : invite === null ? (
             <IssueForm
