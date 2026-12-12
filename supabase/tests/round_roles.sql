@@ -5,7 +5,7 @@
 
 begin;
 
-select plan(6);
+select plan(7);
 
 create temp table rr_id (alias text primary key, id uuid not null);
 insert into rr_id (alias, id) values
@@ -170,6 +170,12 @@ select is(
   pg_temp.commit_check(format('select public.leave_round(%L)', pg_temp.id('RL'))),
   '23514 round_owner_required',
   '所有者が自分だけのときは、ラウンドから外れられない'
+);
+
+select is(
+  pg_temp.commit_check(format('select public.split_round(%L)', pg_temp.id('RL'))),
+  '23514 round_owner_required',
+  '所有者が自分だけのときは、ラウンドを分離できない'
 );
 
 select * from finish();

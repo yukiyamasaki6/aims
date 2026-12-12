@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
@@ -19,29 +19,11 @@ beforeEach(async () => {
   await resetIndexedDb();
 });
 
-// 外れる操作の結果を、テストが決めるまで待たせる。決めたときに、成功なら画面が渡した動きを呼ぶ。
-function _holdLeave(membership: ReturnType<typeof createFakeMembership>) {
-  let settle: (outcome: MemberOutcome) => void = () => {};
-  membership.leave.mockImplementation(
-    (_roundId, onLeft) =>
-      new Promise((resolve) => {
-        settle = (outcome) => {
-          if (outcome.write.status === "ok" && outcome.write.data.applied) {
-            onLeft();
-          }
-          resolve(outcome);
-        };
-      }),
-  );
-  return (outcome: MemberOutcome) => act(() => settle(outcome));
-}
-
-const _LEFT: MemberOutcome = {
-  write: { status: "ok", data: { applied: true } },
-};
+const keepCopy = () =>
+  screen.getByRole("checkbox", { name: t("membersLeaveKeepCopy") });
 
 describe("RoundLeaveDialog", () => {
-  it("確認すると、ラウンドから外れる操作を送り、外れたら画面が渡した動きを呼び、処理中のままにする", async () => {
+  it("開いたまま確認すると、記録を複製して外れる操作を送り、外れたら画面が渡した動きを呼び、処理中のままにする", async () => {
     // Given
     const user = userEvent.setup();
     const membership = createFakeMembership();
@@ -56,6 +38,11 @@ describe("RoundLeaveDialog", () => {
       membership,
     );
     expect(screen.getByText(t("membersLeaveConfirm"))).toBeInTheDocument();
+    expect(screen.getByText(t("membersLeaveKeepCopyNote"))).toBeInTheDocument();
+    expect(keepCopy()).toBeChecked();
+    expect(keepCopy()).toHaveAccessibleDescription(
+      t("membersLeaveKeepCopyNote"),
+    );
 
     // When
     await user.click(submit());
@@ -63,10 +50,67 @@ describe("RoundLeaveDialog", () => {
     // Then
     expect(membership.leave).toHaveBeenCalledExactlyOnceWith(
       "round-1",
+      true,
       expect.any(Function),
     );
     expect(onLeft).toHaveBeenCalledOnce();
     expect(submit()).toBeDisabled();
+    expect(keepCopy()).toBeDisabled();
+  });
+
+  it("チェックを外して確認すると、文は変わらず、記録を複製せずに外れる操作を送る", async () => {
+    // Given
+    const user = userEvent.setup();
+    const membership = createFakeMembership();
+    await renderWithMembership(
+      <RoundLeaveDialog
+        open
+        onClose={() => {}}
+        roundId="round-1"
+        onLeft={() => {}}
+      />,
+      membership,
+    );
+    await user.click(keepCopy());
+    expect(keepCopy()).not.toBeChecked();
+    expect(screen.getByText(t("membersLeaveConfirm"))).toBeInTheDocument();
+    expect(screen.getByText(t("membersLeaveKeepCopyNote"))).toBeInTheDocument();
+
+    // When
+    await user.click(submit());
+
+    // Then
+    expect(membership.leave).toHaveBeenCalledExactlyOnceWith(
+      "round-1",
+      false,
+      expect.any(Function),
+    );
+  });
+
+  it("チェックを外してキャンセルし、もう一度開くと、チェックが有効に戻る", async () => {
+    // Given
+    const user = userEvent.setup();
+    const dialog = (open: boolean) => (
+      <RoundLeaveDialog
+        open={open}
+        onClose={() => {}}
+        roundId="round-1"
+        onLeft={() => {}}
+      />
+    );
+    const { rerenderWith } = await renderWithMembership(
+      dialog(true),
+      createFakeMembership(),
+    );
+    await user.click(keepCopy());
+    await user.click(screen.getByTestId("confirm-dialog-cancel"));
+
+    // When
+    rerenderWith(dialog(false));
+    rerenderWith(dialog(true));
+
+    // Then
+    expect(keepCopy()).toBeChecked();
   });
 
   it.each<[string, MemberOutcome, string]>([

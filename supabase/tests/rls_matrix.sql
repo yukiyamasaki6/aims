@@ -480,6 +480,8 @@ insert into rls_fn_expected (signature, role_name, can_execute) values
   ('public.keep_user_name()', 'authenticated', false),
   ('public.leave_round(uuid)', 'anon', false),
   ('public.leave_round(uuid)', 'authenticated', true),
+  ('public.split_round(uuid)', 'anon', false),
+  ('public.split_round(uuid)', 'authenticated', true),
   ('public.set_round_owner_number(uuid,uuid,bigint)', 'anon', false),
   ('public.set_round_owner_number(uuid,uuid,bigint)', 'authenticated', true),
   ('public.owned_round_ids()', 'anon', false),

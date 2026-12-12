@@ -38,7 +38,7 @@ const inProgressOf = (harness: Harness) =>
 
 describe("createMembership", () => {
   describe("外れる", () => {
-    it("成功すると、(1)通知 (2)画面が渡した動き (3)保持の終了 の順に行い、(4)取り直しは待たずに始める", async () => {
+    it("記録を複製せずに成功すると、(1)通知 (2)画面が渡した動き (3)保持の終了 の順に行い、(4)取り直しは待たずに始める", async () => {
       // Given
       const harness = await createMembershipHarness();
       const roundId = await openRound(harness);
@@ -47,25 +47,53 @@ describe("createMembership", () => {
         log.push(`通知:${harness.records.round(roundId).kind}`),
       );
 
-      // When
-      const outcome = await harness.membership.leave(roundId, () =>
+      const onLeft = vi.fn(() =>
         log.push(`動き:${harness.records.round(roundId).kind}`),
       );
+
+      // When
+      const outcome = await harness.membership.leave(roundId, false, onLeft);
       log.push(`後:${harness.records.round(roundId).kind}`);
 
       // Then
       expect(log).toEqual(["通知:shown", "動き:shown", "後:unready"]);
+      expect(onLeft).toHaveBeenCalledExactlyOnceWith(null);
       expect(outcome).toEqual({ write: LEFT });
       expect(harness.called()).toEqual(["leave_round"]);
       expect(harness.fetch.single.log).toEqual([roundId, roundId]);
       expect(harness.fetch.single.waiting).toHaveLength(1);
     });
 
+    it("記録を複製して成功すると、通知、新しいラウンドを渡した画面の動き、保持の終了の順に行い、元の取り直しに続けて新しいラウンドを取得する", async () => {
+      // Given
+      const harness = await createMembershipHarness();
+      const roundId = await openRound(harness);
+      const log: string[] = [];
+      harness.membership.onAccessChanged(() =>
+        log.push(`通知:${harness.records.round(roundId).kind}`),
+      );
+      const onLeft = vi.fn(() =>
+        log.push(`動き:${harness.records.round(roundId).kind}`),
+      );
+
+      // When
+      const outcome = await harness.membership.leave(roundId, true, onLeft);
+      log.push(`後:${harness.records.round(roundId).kind}`);
+      await flush();
+
+      // Then
+      expect(log).toEqual(["通知:shown", "動き:shown", "後:unready"]);
+      expect(onLeft).toHaveBeenCalledExactlyOnceWith("round-new");
+      expect(outcome.write.status).toBe("ok");
+      expect(harness.called()).toEqual(["split_round"]);
+      expect(harness.fetch.single.log).toEqual([roundId, roundId, "round-new"]);
+    });
+
     it("成功すると、取り直しの結果に依らず、ホームの一覧から消え、読めるラウンドは取り直しで読むだけになる", async () => {
       // Given
       const harness = await createMembershipHarness();
       const roundId = await openRound(harness);
-      await harness.membership.leave(roundId, () => {});
+      await harness.membership.leave(roundId, false, () => {});
       const removed = inProgressOf(harness);
 
       // When
@@ -85,7 +113,7 @@ describe("createMembership", () => {
       // Given
       const harness = await createMembershipHarness();
       const roundId = await openRound(harness);
-      await harness.membership.leave(roundId, () => {});
+      await harness.membership.leave(roundId, false, () => {});
 
       // When
       harness.fetch.single.respond({ status: "error" });
@@ -96,7 +124,7 @@ describe("createMembership", () => {
       expect(harness.records.round(roundId).kind).toBe("unready");
     });
 
-    it("このタブに未送信の記録があれば、送らずに理由を返し、動きも通知も保持の終了もしない", async () => {
+    it("記録を複製する指定でも、このタブに未送信の記録があれば、送らずに理由を返し、動きも通知も保持の終了もしない", async () => {
       // Given
       const harness = await createMembershipHarness();
       const roundId = await openRound(harness);
@@ -105,7 +133,7 @@ describe("createMembership", () => {
       const onLeft = vi.fn();
 
       // When
-      const outcome = await harness.membership.leave(roundId, onLeft);
+      const outcome = await harness.membership.leave(roundId, true, onLeft);
 
       // Then
       expect(outcome).toEqual({
@@ -121,28 +149,39 @@ describe("createMembership", () => {
     });
 
     it.each([
-      ["サーバーの失敗", errored(500), "error"],
-      ["応答が届かない", errored(0), "error"],
+      ["サーバーの失敗", false, "leave_round", errored(500), "error"],
+      ["応答が届かない", false, "leave_round", errored(0), "error"],
       [
         "効かなかった(ほかに所有者がいない)",
+        false,
+        "leave_round",
         ok({ applied: false, reason: "FORBIDDEN" }),
+        "ok",
+      ],
+      [
+        "記録を複製する分離の拒否(PT403)",
+        true,
+        "split_round",
+        errored(403, "PT403"),
         "ok",
       ],
     ])(
       "%sなら、保持をやめず、取り直しは待たずに裏で始めて結果を返し、動きと通知を行わない",
-      async (_case, reply, status) => {
+      async (_case, keep, name, reply, status) => {
         // Given
         const harness = await createMembershipHarness({
-          replies: { leave_round: reply },
+          replies: { [name]: reply },
         });
         const roundId = await openRound(harness);
         const changes = countAccessChanges(harness);
         const onLeft = vi.fn();
 
         // When
-        const outcome = await harness.membership.leave(roundId, onLeft);
+        const outcome = await harness.membership.leave(roundId, keep, onLeft);
+        await flush();
 
         // Then
+        expect(harness.called()).toEqual([name]);
         expect(outcome.write.status).toBe(status);
         expect(harness.fetch.single.log).toEqual([roundId, roundId]);
         expect(onLeft).not.toHaveBeenCalled();
@@ -151,7 +190,7 @@ describe("createMembership", () => {
       },
     );
 
-    it("通信できなければ、送らず、取り直さず、通信できない結果を返す", async () => {
+    it("記録を複製する指定でも、通信できなければ、送らず、取り直さず、通信できない結果を返す", async () => {
       // Given
       const harness = await createMembershipHarness();
       const roundId = await openRound(harness);
@@ -159,7 +198,7 @@ describe("createMembership", () => {
       const onLeft = vi.fn();
 
       // When
-      const outcome = await harness.membership.leave(roundId, onLeft);
+      const outcome = await harness.membership.leave(roundId, true, onLeft);
 
       // Then
       expect(outcome).toEqual({ write: { status: "offline" } });
@@ -273,7 +312,7 @@ describe("createMembership", () => {
       harness.membership.onAccessChanged(listener)();
 
       // When
-      await harness.membership.leave(roundId, () => {});
+      await harness.membership.leave(roundId, false, () => {});
 
       // Then
       expect(listener).not.toHaveBeenCalled();

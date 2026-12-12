@@ -100,8 +100,9 @@ export const rounds = {
   editRoundName: "ラウンド名を編集",
   // ラウンドから抜ける
   membersLeave: "ラウンドから抜ける",
-  membersLeaveConfirm:
-    "このラウンドから抜けますか？抜けると、このラウンドを変更できなくなります。",
+  membersLeaveConfirm: "このラウンドから抜けますか？",
+  membersLeaveKeepCopy: "記録を複製する",
+  membersLeaveKeepCopyNote: "自分だけが所有する新しいラウンドが作成されます。",
   membersLeaveSubmit: "抜ける",
   membersClose: "閉じる",
   membersFailure: {

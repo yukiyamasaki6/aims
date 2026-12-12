@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 import { BusyButton } from "./busy-button";
 import { Button } from "./button";
 import { Dialog, DialogContent } from "./dialog";
@@ -76,6 +77,7 @@ export function BlockingConfirmDialog({
   busy,
   error,
   nested = false,
+  children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -88,6 +90,8 @@ export function BlockingConfirmDialog({
   // 他のDialogの中から開かれる場合はtrueにする（設定パネルの中のサインアウト等）。
   // 詳細はDialogContentのnestedの説明を参照。
   nested?: boolean;
+  // 説明とエラーの間に置く内容(選択肢など)。
+  children?: ReactNode;
 }) {
   const t = useTranslations("shared");
   return (
@@ -101,6 +105,7 @@ export function BlockingConfirmDialog({
       <DialogContent nested={nested}>
         <div className="flex flex-col gap-4">
           <p className="text-sm">{description}</p>
+          {children}
           {error && <p className="text-destructive text-sm">{error}</p>}
           <div className="flex justify-end gap-2">
             <BusyButton

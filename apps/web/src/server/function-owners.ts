@@ -36,6 +36,7 @@ export const FUNCTION_OWNER = {
   join_round: "rounds",
   lookup_round_invite: "rounds",
   leave_round: "rounds",
+  split_round: "rounds",
   set_round_owner_number: "rounds",
   // 履歴の一覧とCSVの出力。
   rounds_list: "history",

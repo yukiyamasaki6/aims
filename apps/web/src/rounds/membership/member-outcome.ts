@@ -12,8 +12,9 @@ export type MemberRejection =
   | "FORBIDDEN"
   | "UNSENT_RECORDS";
 
+// newRoundIdは、記録を複製して外れたときの新しいラウンド。
 export type MemberWrite =
-  | { applied: true }
+  | { applied: true; newRoundId?: string }
   | { applied: false; reason: MemberRejection };
 
 export type MemberOperation = "setNumber" | "leave";

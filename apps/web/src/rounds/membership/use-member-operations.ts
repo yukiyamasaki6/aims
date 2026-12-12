@@ -43,14 +43,19 @@ function useMemberOperation() {
 }
 
 // ラウンドから外れる操作と、その処理中の状態と、示す失敗。
-// `onLeft`は、外れた後の動き(詳細なら遷移元への移動、カードなら確認を閉じて一覧に留まる)で、外れる手順の(2)で呼ぶ。
-export function useRoundLeave(roundId: string, onLeft: () => void) {
+// `onLeft`は、外れた後の動き(詳細なら複製先か遷移元への移動、カードなら確認を閉じて一覧に留まる)で、外れる手順の(2)で呼ぶ。
+export function useRoundLeave(
+  roundId: string,
+  onLeft: (newRoundId: string | null) => void,
+) {
   const membership = useMembership();
   const { run, ...operation } = useMemberOperation();
   return {
     ...operation,
-    leave: () =>
-      run({ operation: "leave" }, () => membership.leave(roundId, onLeft)),
+    leave: (keep: boolean) =>
+      run({ operation: "leave" }, () =>
+        membership.leave(roundId, keep, onLeft),
+      ),
   };
 }
 

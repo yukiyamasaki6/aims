@@ -40,8 +40,13 @@ export type Membership = {
     userId: string,
     shooterNumber: number | null,
   ): Promise<MemberOutcome>;
-  // 外れた後の移動や確認を閉じる動きは呼び出し側が渡す。
-  leave(roundId: string, onLeft: () => void): Promise<MemberOutcome>;
+  // keepが真なら、記録を新しいラウンドに複製して外れる。
+  // 外れた後の移動や確認を閉じる動きは呼び出し側が渡す。引数は複製先のラウンドで、複製しなければnull。
+  leave(
+    roundId: string,
+    keep: boolean,
+    onLeft: (newRoundId: string | null) => void,
+  ): Promise<MemberOutcome>;
   // 参加や脱退で読める範囲が変わったことを購読する。
   onAccessChanged(listener: () => void): () => void;
   // 今オンラインなら直ちに、オフラインなら次の復帰で1回だけ呼ぶ。
@@ -109,21 +114,26 @@ export function createMembership(deps: {
   }
 
   // 未送信の記録は、脱退後に送ると権限がなく捨てられるため、脱退を送らない。
-  // 成功時は通知、呼び出し側の動き、記録の保持終了、取り直し開始の順に行う。
+  // 成功時は通知、呼び出し側の動き、記録の保持終了、取り直し開始の順に行う。複製先があれば、一覧に出るように取得も始める。
   // 画面の表示が記録の破棄で変わる前に移動できるよう、呼び出し側の動きを先にする。
   // 失敗か結果不明なら記録を保持し、ラウンドを取り直す。
   async function leave(
     roundId: string,
-    onLeft: () => void,
+    keep: boolean,
+    onLeft: (newRoundId: string | null) => void,
   ): Promise<MemberOutcome> {
     if (records.hasUnsent(roundId)) return REFUSED_UNSENT;
-    const write = await send(() => queries.leave(roundId));
+    const write = await send(() =>
+      keep ? queries.split(roundId) : queries.leave(roundId),
+    );
     if (write.status !== "ok" || !write.data.applied)
       return settled(roundId, write);
+    const newRoundId = write.data.newRoundId ?? null;
     accessChanged();
-    onLeft();
+    onLeft(newRoundId);
     records.forget(roundId);
     refreshInBackground(roundId);
+    if (newRoundId) refreshInBackground(newRoundId);
     return { write };
   }
   return {

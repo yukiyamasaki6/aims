@@ -57,7 +57,7 @@ erDiagram
         string bow_type "弓種 [CHECK: recurve / compound / barebow]"
         string status "状態 [NOT NULL] [DEFAULT: in_progress] [CHECK: in_progress / completed]"
         timestamp disabled_at "論理削除時刻 [NULLABLE: null=有効、値あり=無効]"
-        timestamp created_at "作成時刻"
+        timestamp created_at "作成時刻。記録を複製して作ったラウンドは、複製元の作成時刻"
         timestamp updated_at "最終更新時刻"
     }
     round_owners {
@@ -119,7 +119,7 @@ erDiagram
         timestamp updated_at "最終更新時刻"
     }
     round_events {
-        uuid event_id PK "クライアント生成UUID。冪等性キー"
+        uuid event_id PK "クライアント生成UUID。冪等性キー。記録の複製ではサーバー生成"
         uuid round_id "対象ラウンドの論理FK"
         string type "操作種別 [CHECK: CREATED / UPDATED / DISABLED]"
         uuid author_id FK "操作実行ユーザ"
@@ -134,7 +134,7 @@ erDiagram
         timestamp updated_at "最終更新時刻"
     }
     distance_events {
-        uuid event_id PK "クライアント生成UUID。冪等性キー"
+        uuid event_id PK "クライアント生成UUID。冪等性キー。記録の複製ではサーバー生成"
         uuid round_id "対象ラウンドの論理FK"
         uuid distance_id "対象距離の論理FK"
         string type "操作種別 [CHECK: CREATED / UPDATED / DISABLED]"
@@ -151,7 +151,7 @@ erDiagram
         timestamp updated_at "最終更新時刻"
     }
     shot_events {
-        uuid event_id PK "クライアント生成UUID。冪等性キー"
+        uuid event_id PK "クライアント生成UUID。冪等性キー。記録の複製ではサーバー生成"
         uuid round_id FK "対象ラウンド [NOT NULL] [FK: (round_id, distance_id)]"
         uuid distance_id FK "対象距離 [FK: (round_id, distance_id) → distances]"
         string type "操作種別 [CHECK: RECORDED / CLEARED]"
@@ -235,6 +235,7 @@ erDiagram
 
 - ラウンド、距離、矢、所有者の変更は、追記だけを行う変更の履歴に記録する。4つの履歴表の`seq`は、DBが追記時に振る`bigint GENERATED ALWAYS AS IDENTITY`で、履歴の順を表す。通常の追記では`seq`を指定しない。同じ表の同じ対象(ラウンド、距離、マス。所有者の履歴ではラウンド)の中では確定の順と一致するが、異なる対象や表をまたぐ確定の順は表さない。欠番を許し、値の連続性や固定の開始値には依存しない。時刻は`created_at`が表し、履歴の順や最新行の選択には使わない。利用者の操作で変更の履歴を書き換えたり消したりするのは、アカウントの削除だけである。
 - `rounds`、`distances`、`shots`の各表は、現在の値を持つ。現在の値は、変更の履歴を、対象(ラウンド、距離、マス)ごとに`seq`の順に当てはめた結果である(書き込みの約束は`rounds/sync`)。
+- ラウンドの記録の複製(`rounds/co-ownership`)は、現在の値を新しいラウンドに写し、作成の履歴を書く。ラウンド、距離、矢に表や列を足すときは、複製で写すかを決め、複製の処理に反映する。
 - ラウンドと距離を削除するときは、行を消さずに、削除済みの印を付ける(論理削除)。距離の変更の履歴が距離の行を参照し、削除の後に同じ操作が届いても、ラウンドと距離を作り直さないためである。
 - 矢は、マスごとに1行だけを持つ。矢を消すと、その行を消す(消したことは矢の変更の履歴に残る)。同じマスに記録すると、行が無ければ作り、あれば上書きする。消した後に、消す前の記録の操作が届いても、矢は戻らない(操作のIDで記録済みと分かるため)。
 - マスは、エンドが1からその距離のエンド数まで、マスの番号が1から1エンドの射数までの範囲にある。範囲の外のマスへの記録と、範囲の外に有効な矢が残る構成の変更は、書き込みの関数が効かせない(`rounds/sync`)。

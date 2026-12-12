@@ -1,12 +1,13 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { BlockingConfirmDialog } from "@/ui";
 import { useRoundLeave } from "./use-member-operations";
 
 // ラウンドから外れる確認のダイアログ(詳細とカードで共通)。外れられなかった内容はダイアログの中に示し、閉じると消す。開く操作は持たず、閉じたときに`onClose`を呼ぶ。
-// `onLeft`は、外れた後の動きで、呼んだ画面が渡す(詳細なら遷移元への移動)。外れた後は、動きが済むまで処理中のままにする。
+// 記録を複製するかは、開くたびに有効を既定とする。
+// `onLeft`は、外れた後の動きで、呼んだ画面が渡す(詳細なら複製先か遷移元への移動)。外れた後は、動きが済むまで処理中のままにする。
 export function RoundLeaveDialog({
   open,
   onClose,
@@ -16,26 +17,46 @@ export function RoundLeaveDialog({
   open: boolean;
   onClose: () => void;
   roundId: string;
-  onLeft: () => void;
+  onLeft: (newRoundId: string | null) => void;
 }) {
   const t = useTranslations("rounds");
   const { pending, failure, clearFailure, leave } = useRoundLeave(
     roundId,
     onLeft,
   );
+  const [keepCopy, setKeepCopy] = useState(true);
+  const noteId = useId();
   return (
     <BlockingConfirmDialog
       open={open}
       onOpenChange={() => {
         onClose();
         clearFailure();
+        setKeepCopy(true);
       }}
       description={t("membersLeaveConfirm")}
       confirmLabel={t("membersLeaveSubmit")}
       busy={pending !== null}
       error={failure ? t(`membersFailure.${failure}`) : null}
-      onConfirm={() => void leave()}
-    />
+      onConfirm={() => void leave(keepCopy)}
+    >
+      <div className="flex flex-col gap-1 text-sm">
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={keepCopy}
+            disabled={pending !== null}
+            onChange={(event) => setKeepCopy(event.target.checked)}
+            aria-describedby={noteId}
+            className="size-4 shrink-0 accent-primary"
+          />
+          {t("membersLeaveKeepCopy")}
+        </label>
+        <p id={noteId} className="pl-6 text-muted-foreground">
+          {t("membersLeaveKeepCopyNote")}
+        </p>
+      </div>
+    </BlockingConfirmDialog>
   );
 }
 

@@ -150,5 +150,19 @@ export function createMemberQueries(database: MembershipDatabase) {
         await database.rpc("leave_round", { p_round_id: roundId }),
       );
     },
+    // 記録を複製して外れる。成功の応答は新しいラウンドのID。
+    async split(roundId: string) {
+      const response = await database.rpc("split_round", {
+        p_round_id: roundId,
+      });
+      return writeOutcomeOf<MemberWrite>(
+        response.error
+          ? response
+          : {
+              ...response,
+              data: { applied: true, newRoundId: response.data as string },
+            },
+      );
+    },
   };
 }
