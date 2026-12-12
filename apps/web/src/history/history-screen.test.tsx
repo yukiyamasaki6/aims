@@ -1225,7 +1225,7 @@ describe("HistoryScreen", () => {
       await screen.findByText("午前練習");
       await act(async () => intersection.intersect());
       const offlineNotice =
-        (await screen.findByText(sharedText("fetchOffline"))) !== null;
+        (await screen.findByText(sharedText("offline"))) !== null;
       await user.click(
         screen.getByRole("button", { name: sharedText("fetchRetry") }),
       );

@@ -71,7 +71,6 @@ function depsOf(offline = false) {
         return `00000000-0000-4000-8000-${String(count).padStart(12, "0")}`;
       },
     },
-    teams: { fetchPeople: vi.fn() },
     pageNavigation: navigation.pageNavigation,
   };
   return { deps, navigation, connectivity };

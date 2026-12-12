@@ -2,12 +2,18 @@
 // 外部の引数名、列、拒否の見分け方は、ここだけが知る。
 // 通信の可否、サインインの確認、時間の上限、結果の写し方は、通信が要る操作の手続き(`action`の`fetchContent`)が持つ。
 import { type ContentFetcher, type FetchResult, whenOnlineOf } from "@/action";
+import {
+  type InviteCode,
+  type InviteMatch,
+  normalizeInviteCode,
+} from "@/invitation";
 import { TEAMS_PATH, teamPath } from "@/routes";
 import {
   type DatabaseGateway,
   type DbRefusal,
   type DbResponse,
   type DbSchemaOf,
+  type FunctionsOf,
   failureOfResponses,
   isRefusal,
   type QueryOutcome,
@@ -17,7 +23,6 @@ import type { PageNavigation } from "@/shell";
 import type { Connectivity } from "@/signals";
 import { type People, peopleOf, type ServerPeopleTeam } from "./people";
 import {
-  normalizeInviteCode,
   type ServerTeam,
   sortedTeams,
   type TeamResult,
@@ -28,15 +33,27 @@ import {
   teamOf,
 } from "./team";
 
-export type TeamsDatabase = DatabaseGateway<DbSchemaOf<"teams">>;
+type IssueInviteCode = FunctionsOf<"teams">["issue_team_invite_code"];
+
+// SQLは無期限を表すnullを受け付け、無期限の期限もnullで返すが、生成型では数値と文字列だけになるため、引数と戻り値を補う。
+type TeamFunctions = {
+  issue_team_invite_code: Omit<IssueInviteCode, "Args" | "Returns"> & {
+    Args: Omit<IssueInviteCode["Args"], "p_valid_seconds"> & {
+      p_valid_seconds: number | null;
+    };
+    Returns: { code: string; expires_at: string | null }[];
+  };
+};
+
+export type TeamsDatabase = DatabaseGateway<DbSchemaOf<"teams", TeamFunctions>>;
 
 // 問い合わせの列。
 export const TEAMS_COLUMNS = "id, name";
 export const TEAM_COLUMNS =
-  "id, name, team_invites(code), team_members(user_id, role, users(name))";
+  "id, name, team_invites(code, expires_at), team_members(user_id, role, users(name))";
 export const PEOPLE_COLUMNS = "id, name, team_members(user_id, users(name))";
 
-// 加入で、招待コードに一致するチームが無い拒否。
+// 招待の照会と加入で、招待コードに一致するチームが無い拒否。
 const NO_MATCH: DbRefusal = {
   code: "PT409",
   raised: "team_invite_code_unmatched",
@@ -56,18 +73,14 @@ async function readOf<T>(
   );
 }
 
-// 書き込みの応答を結果に写す。管理者が自分1人の拒否と、`noMatch`の拒否は、届いた結果として返す。
+// 書き込みの応答を結果に写す。管理者が自分1人の拒否は、届いた結果として返す。
 async function writeOf<T>(
   request: Promise<DbResponse>,
   read: (data: unknown) => T,
-  noMatch?: DbRefusal,
 ): Promise<QueryOutcome<TeamWrite<T>>> {
   const response = await request;
   if (isRefusal(response, TEAM_ADMIN_REQUIRED)) {
     return { status: "ok", data: { status: "sole-admin" } };
-  }
-  if (noMatch && isRefusal(response, noMatch)) {
-    return { status: "ok", data: { status: "no-match" } };
   }
   return (
     failureOfResponses([response]) ?? {
@@ -77,14 +90,44 @@ async function writeOf<T>(
   );
 }
 
+// 招待コードを使う呼び出しの応答を結果に写す。
+async function matchOf<T>(
+  request: Promise<DbResponse>,
+  read: (data: unknown) => T,
+): Promise<QueryOutcome<InviteMatch<T>>> {
+  const response = await request;
+  if (isRefusal(response, NO_MATCH)) {
+    return { status: "ok", data: { matched: false } };
+  }
+  return (
+    failureOfResponses([response]) ?? {
+      status: "ok",
+      data: { matched: true, value: read(response.data) },
+    }
+  );
+}
+
 // 内容を返さない書き込みの結果。
 const doneOf = (request: Promise<DbResponse>) => writeOf(request, () => null);
+
+// 発行の応答(コードと期限の1行)から、発行したコードを読む。
+const issuedOf = (data: unknown): InviteCode => {
+  const [row] = data as { code: string; expires_at: string | null }[];
+  return { code: row.code, expiresAt: row.expires_at };
+};
 
 const idOf = (data: unknown) => data as string;
 
 type Session = { userId: string };
 
 export type Teams = ReturnType<typeof createTeams>;
+
+// 参加の前に示す、招待の先のチーム。
+export type TeamInvitation = {
+  name: string;
+  adminNames: string[];
+  memberCount: number;
+};
 
 export function createTeams(deps: {
   database: TeamsDatabase;
@@ -112,19 +155,6 @@ export function createTeams(deps: {
         ),
       ),
     whenOnline: whenOnlineOf(connectivity),
-    // 自分のユーザー名。決めていなければnull。
-    loadUserName: () =>
-      content.fetchContent(({ userId }) =>
-        readOf(
-          database.select({
-            table: "users",
-            columns: "name",
-            filters: [{ op: "eq", column: "id", value: userId }],
-            single: "maybe",
-          }),
-          (data) => (data as { name: string | null } | null)?.name ?? null,
-        ),
-      ),
     // 所属するチームを名前の昇順で返す。
     loadTeams: () =>
       content.fetchContent(() =>
@@ -149,27 +179,35 @@ export function createTeams(deps: {
           },
         ),
       ),
-    changeUserName: (name: string) =>
-      write(({ userId }) =>
-        doneOf(
-          database.update({
-            table: "users",
-            values: { name },
-            filters: [{ op: "eq", column: "id", value: userId }],
-          }),
-        ),
-      ),
-    // 作成と加入は、チームのIDを返す。
+    // 作成は、チームのIDを返す。
     createTeam: (name: string) =>
       write(() => writeOf(database.rpc("create_team", { p_name: name }), idOf)),
+    // 招待の先のチームの名前と、名前を決めた管理者の名前(加わった順)と、メンバーの人数。参加はしない。
+    lookupInvite: (inviteCode: string) =>
+      content.fetchContent(() =>
+        matchOf(
+          database.rpc("lookup_team_invite", {
+            p_invite_code: normalizeInviteCode(inviteCode),
+          }),
+          (data): TeamInvitation => {
+            const [row] =
+              data as FunctionsOf<"teams">["lookup_team_invite"]["Returns"];
+            return {
+              name: row.name,
+              adminNames: row.admin_names,
+              memberCount: row.member_count,
+            };
+          },
+        ),
+      ),
+    // 加入は、チームのIDを返す。
     joinTeam: (inviteCode: string) =>
-      write(() =>
-        writeOf(
+      content.fetchContent(() =>
+        matchOf(
           database.rpc("join_team", {
             p_invite_code: normalizeInviteCode(inviteCode),
           }),
           idOf,
-          NO_MATCH,
         ),
       ),
     renameTeam: (teamId: string, name: string) =>
@@ -180,9 +218,16 @@ export function createTeams(deps: {
       ),
     deleteTeam: (teamId: string) =>
       write(() => doneOf(database.rpc("delete_team", { p_team_id: teamId }))),
-    issueInviteCode: (teamId: string) =>
+    // 有効期間は秒数で、無期限はnull。
+    issueInviteCode: (teamId: string, seconds: number | null) =>
       write(() =>
-        doneOf(database.rpc("issue_team_invite_code", { p_team_id: teamId })),
+        writeOf(
+          database.rpc("issue_team_invite_code", {
+            p_team_id: teamId,
+            p_valid_seconds: seconds,
+          }),
+          issuedOf,
+        ),
       ),
     deleteInviteCode: (teamId: string) =>
       write(() =>
@@ -216,7 +261,7 @@ export function createTeams(deps: {
           }),
         ),
       ),
-    // 作成・加入の後に、ページを読み込み直さずにそのチームの画面へ進む。
+    // 作成の後に、ページを読み込み直さずにそのチームの画面へ進む。
     enterTeam: (teamId: string) => pageNavigation.go(teamPath(teamId)),
     // 脱退・削除の後に、戻る操作でその画面に戻らないように、一覧へ置き換えで移る(ページは読み込み直さない)。
     leaveToList: () => pageNavigation.replace(TEAMS_PATH),

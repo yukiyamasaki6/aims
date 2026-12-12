@@ -68,29 +68,3 @@ export function TeamsScreenSkeleton() {
     </div>
   );
 }
-
-function AddSectionSkeleton() {
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <div className="flex h-4 items-center">
-          <Skeleton className="h-3 w-16" />
-        </div>
-        <Skeleton className="h-8 w-full rounded-lg" />
-      </div>
-      <Skeleton className="h-8 w-full rounded-lg" />
-    </div>
-  );
-}
-
-// チームの追加の画面の本文全体。加入の区画と、線の下の作成の区画。
-export function TeamAddSkeleton() {
-  return (
-    <div className="flex flex-col gap-6">
-      <AddSectionSkeleton />
-      <div className="border-t pt-6">
-        <AddSectionSkeleton />
-      </div>
-    </div>
-  );
-}

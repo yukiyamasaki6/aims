@@ -1,11 +1,11 @@
--- ラウンドの共同所有(所有者の追加と取り消し、射手の番号、離脱)と、その変更の履歴。
+-- ラウンドの共同所有(招待コードでの参加、射手の番号、離脱)と、その変更の履歴。
 begin;
 
 set lock_timeout = '1s';
 set statement_timeout = '5s';
 
--- 所有者の変更履歴。追加、追加の取り消し、番号の変更、離脱、アカウント削除を、操作の後の番号とともに記録する。
--- 書き込みのRPCは、ラウンドの行を排他ロックしてから追記する。seqは追記のときに振られるので、同じラウンドの履歴のseqは確定の順に並ぶ。追加を取り消せる人の判定はこの順を前提にする。
+-- 所有者の変更履歴。追加、番号の変更、離脱、アカウント削除を、操作の後の番号とともに記録する。
+-- 番号の変更と離脱のRPCは、ラウンドの行を排他ロックしてから追記する。参加(join_round)はラウンドの行をロックしない。seqは追記のときに振られるので、履歴の並びはseqの順である。
 CREATE TABLE public.round_owner_events (
     event_id uuid DEFAULT gen_random_uuid() NOT NULL,
     round_id uuid NOT NULL,
@@ -17,7 +17,7 @@ CREATE TABLE public.round_owner_events (
     updated_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
     seq bigint GENERATED ALWAYS AS IDENTITY,
     CONSTRAINT round_owner_events_shooter_number_range CHECK ((shooter_number >= 1) AND (shooter_number <= 4)),
-    CONSTRAINT round_owner_events_type_check CHECK (type IN ('ADDED', 'NUMBER_CHANGED', 'LEFT', 'ACCOUNT_DELETED', 'ADD_CANCELLED')),
+    CONSTRAINT round_owner_events_type_check CHECK (type IN ('ADDED', 'NUMBER_CHANGED', 'LEFT', 'ACCOUNT_DELETED')),
     CONSTRAINT round_owner_events_pkey PRIMARY KEY (event_id),
     CONSTRAINT round_owner_events_author_id_fkey FOREIGN KEY (author_id) REFERENCES public.users(id),
     CONSTRAINT round_owner_events_round_id_fkey FOREIGN KEY (round_id) REFERENCES public.rounds(id),
@@ -31,137 +31,6 @@ CREATE TRIGGER set_round_owner_events_updated_at BEFORE UPDATE ON public.round_o
 ALTER TABLE public.round_owner_events ENABLE ROW LEVEL SECURITY;
 
 GRANT SELECT ON TABLE public.round_owner_events TO authenticated;
-
--- 呼び出し元が追加した、呼び出し元以外の今の所有者と、その追加の日時。今の所有は、最後の追加の履歴が作る。
--- 最後の追加はseqで選ぶ。created_atは15分の期限の起点として返す。
-CREATE FUNCTION public.own_round_owner_additions(p_round_id uuid) RETURNS TABLE(user_id uuid, added_at timestamp with time zone)
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
-  select ro.user_id, added.created_at
-  from round_owners ro
-  cross join lateral (
-    select e.author_id, e.created_at
-    from round_owner_events e
-    where e.round_id = ro.round_id and e.user_id = ro.user_id and e.type = 'ADDED'
-    order by e.seq desc
-    limit 1
-  ) added
-  where ro.round_id = p_round_id and ro.user_id <> auth.uid() and added.author_id = auth.uid();
-$$;
-
-REVOKE EXECUTE ON FUNCTION public.own_round_owner_additions(p_round_id uuid) FROM PUBLIC;
-
--- 所有者を加える。加える時点で、呼び出し元と同じチームのメンバーだけを加えられる。
-CREATE FUNCTION public.add_round_owner(p_round_id uuid, p_user_id uuid) RETURNS jsonb
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
-declare
-  v_round_disabled_at timestamptz;
-begin
-  perform 1 from users where id = auth.uid() for key share;
-
-  select disabled_at into v_round_disabled_at
-  from rounds
-  where id = p_round_id
-  for update;
-
-  if not found then
-    return jsonb_build_object('applied', false, 'reason', 'MISSING');
-  end if;
-  if not is_round_editor(p_round_id) then
-    raise exception 'add_round_owner_forbidden' using errcode = 'PT403';
-  end if;
-  if v_round_disabled_at is not null then
-    return jsonb_build_object('applied', false, 'reason', 'DISABLED');
-  end if;
-  if exists (select 1 from round_owners where round_id = p_round_id and user_id = p_user_id) then
-    return jsonb_build_object('applied', true, 'reason', null::text);
-  end if;
-  if not exists (
-    select 1
-    from team_members mine
-    join team_members theirs on theirs.team_id = mine.team_id
-    where mine.user_id = auth.uid() and theirs.user_id = p_user_id
-  ) then
-    raise exception 'round_owner_not_teammate' using errcode = 'PT409';
-  end if;
-
-  insert into round_owners (round_id, user_id) values (p_round_id, p_user_id);
-  insert into round_owner_events (round_id, user_id, author_id, type)
-  values (p_round_id, p_user_id, auth.uid(), 'ADDED');
-
-  return jsonb_build_object('applied', true, 'reason', null::text);
-end;
-$$;
-
-REVOKE EXECUTE ON FUNCTION public.add_round_owner(p_round_id uuid, p_user_id uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.add_round_owner(p_round_id uuid, p_user_id uuid) TO authenticated;
-
--- 所有者の追加の取り消し。追加した本人が、追加から15分以内に限り、対象を所有者から外す。矢はその番号のまま残る。
-CREATE FUNCTION public.cancel_round_owner_addition(p_round_id uuid, p_user_id uuid) RETURNS jsonb
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
-declare
-  v_round_disabled_at timestamptz;
-  v_added_at timestamptz;
-begin
-  perform 1 from users where id = auth.uid() for key share;
-
-  select disabled_at into v_round_disabled_at
-  from rounds
-  where id = p_round_id
-  for update;
-
-  if not found then
-    return jsonb_build_object('applied', false, 'reason', 'MISSING');
-  end if;
-  if not is_round_editor(p_round_id) then
-    raise exception 'cancel_round_owner_addition_forbidden' using errcode = 'PT403';
-  end if;
-  if v_round_disabled_at is not null then
-    return jsonb_build_object('applied', false, 'reason', 'DISABLED');
-  end if;
-  if not exists (select 1 from round_owners where round_id = p_round_id and user_id = p_user_id) then
-    return jsonb_build_object('applied', false, 'reason', 'NOT_OWNER');
-  end if;
-
-  select a.added_at into v_added_at
-  from own_round_owner_additions(p_round_id) a
-  where a.user_id = p_user_id;
-
-  if v_added_at is null then
-    return jsonb_build_object('applied', false, 'reason', 'NOT_ADDER');
-  end if;
-  if v_added_at < clock_timestamp() - interval '15 minutes' then
-    return jsonb_build_object('applied', false, 'reason', 'EXPIRED');
-  end if;
-
-  delete from round_owners where round_id = p_round_id and user_id = p_user_id;
-  insert into round_owner_events (round_id, user_id, author_id, type)
-  values (p_round_id, p_user_id, auth.uid(), 'ADD_CANCELLED');
-
-  return jsonb_build_object('applied', true, 'reason', null::text);
-end;
-$$;
-
-REVOKE EXECUTE ON FUNCTION public.cancel_round_owner_addition(p_round_id uuid, p_user_id uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.cancel_round_owner_addition(p_round_id uuid, p_user_id uuid) TO authenticated;
-
--- 呼び出し元が今、追加を取り消せる所有者。追加から15分以内に限る。呼び出し元がラウンドの所有者でなければ空。
-CREATE FUNCTION public.cancellable_round_owner_ids(p_round_id uuid) RETURNS uuid[]
-    LANGUAGE sql SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
-  select coalesce(array_agg(a.user_id), '{}')
-  from own_round_owner_additions(p_round_id) a
-  where is_round_editor(p_round_id) and a.added_at >= clock_timestamp() - interval '15 minutes';
-$$;
-
-REVOKE EXECUTE ON FUNCTION public.cancellable_round_owner_ids(p_round_id uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.cancellable_round_owner_ids(p_round_id uuid) TO authenticated;
 
 -- ラウンドから外れる。記録してから所有者の行を削除する。ほかに所有者がいなければ、所有者の検査が拒否し、記録も残らない。
 CREATE FUNCTION public.leave_round(p_round_id uuid) RETURNS jsonb
@@ -251,6 +120,102 @@ $$;
 
 REVOKE EXECUTE ON FUNCTION public.set_round_owner_number(p_round_id uuid, p_user_id uuid, p_shooter_number bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.set_round_owner_number(p_round_id uuid, p_user_id uuid, p_shooter_number bigint) TO authenticated;
+
+-- ラウンドの招待コード。
+create table public.round_invites (
+  round_id uuid primary key references public.rounds(id) on delete cascade,
+  code text not null unique,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create trigger set_round_invites_updated_at before update on public.round_invites
+  for each row execute function public.set_updated_at();
+alter table public.round_invites enable row level security;
+grant select on public.round_invites to authenticated;
+create policy select_if_owner on public.round_invites for select to authenticated
+  using (round_id in (select o.id from public.owned_round_ids() o(id)) and expires_at > now());
+
+-- 発行。有効期間は秒数で受け、期限はサーバーの時刻から決める。秒数の範囲は確かめない(選択肢は画面だけが持つ)。
+-- 期限切れの行は消してから入れる。期限内の行があれば、主キーの違反(23505)で失敗する。戻り値は、発行したコードと期限(チームの無期限はNULL)の1行である。
+create function public.issue_round_invite_code(p_round_id uuid, p_valid_seconds integer) returns table (code text, expires_at timestamptz)
+language plpgsql security definer set search_path to '' as $$
+declare v_code text; v_expires_at timestamptz := now() + make_interval(secs => p_valid_seconds);
+begin
+  if not public.is_round_editor(p_round_id) then
+    raise exception 'issue_round_invite_code_forbidden' using errcode = 'PT403';
+  end if;
+  if not exists (select 1 from public.users where id = auth.uid() and name is not null) then
+    raise exception 'round_invite_issuer_unnamed' using errcode = 'PT409';
+  end if;
+  delete from public.round_invites i where i.round_id = p_round_id and i.expires_at <= now();
+  select string_agg(substr('0123456789ABCDEFGHJKMNPQRSTVWXYZ', get_byte(extensions.gen_random_bytes(1), 0) % 32 + 1, 1), '')
+    into v_code from generate_series(1, 12);
+  insert into public.round_invites (round_id, code, expires_at)
+    values (p_round_id, v_code, v_expires_at);
+  return query select v_code, v_expires_at;
+end;
+$$;
+
+create function public.delete_round_invite_code(p_round_id uuid) returns void
+language plpgsql security definer set search_path to '' as $$
+begin
+  if not public.is_round_editor(p_round_id) then
+    raise exception 'delete_round_invite_code_forbidden' using errcode = 'PT403';
+  end if;
+  delete from public.round_invites where round_id = p_round_id;
+end;
+$$;
+
+-- 参加。1つの文でコード・期限・未削除を照合する。
+create function public.join_round(p_invite_code text) returns uuid
+language plpgsql security definer set search_path to '' as $$
+declare v_round_id uuid;
+begin
+  if not exists (select 1 from public.users u where u.id = auth.uid() and u.name is not null) then
+    raise exception 'round_joiner_unnamed' using errcode = 'PT409';
+  end if;
+  select i.round_id into v_round_id
+    from public.round_invites i join public.rounds r on r.id = i.round_id
+    where i.code = p_invite_code and i.expires_at > now() and r.disabled_at is null;
+  if not found then raise exception 'round_invite_code_unmatched' using errcode = 'PT409'; end if;
+  insert into public.round_owners (round_id, user_id) values (v_round_id, auth.uid())
+    on conflict (round_id, user_id) do nothing;
+  if found then
+    insert into public.round_owner_events (round_id, user_id, author_id, type)
+      values (v_round_id, auth.uid(), auth.uid(), 'ADDED');
+  end if;
+  return v_round_id;
+end;
+$$;
+
+-- 参加の前の確認。招待コードの持ち主へ、対象を見分ける情報だけを返し、閲覧の権限は増やさない。
+create function public.lookup_round_invite(p_invite_code text) returns table (name text, date date, owner_names text[])
+language plpgsql stable security definer set search_path to '' as $$
+begin
+  if not exists (select 1 from public.users u where u.id = auth.uid()) then
+    raise exception 'lookup_round_invite_forbidden' using errcode = 'PT403';
+  end if;
+  return query
+    select r.name, r.date, array(
+      select u.name from public.round_owners ro join public.users u on u.id = ro.user_id
+      where ro.round_id = r.id
+      order by ro.created_at, ro.user_id
+    )
+    from public.round_invites i join public.rounds r on r.id = i.round_id
+    where i.code = p_invite_code and i.expires_at > now() and r.disabled_at is null;
+  if not found then raise exception 'round_invite_code_unmatched' using errcode = 'PT409'; end if;
+end;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.issue_round_invite_code(uuid, integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.issue_round_invite_code(uuid, integer) TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.delete_round_invite_code(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.delete_round_invite_code(uuid) TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.join_round(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.join_round(text) TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.lookup_round_invite(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.lookup_round_invite(text) TO authenticated;
 
 CREATE POLICY select_if_readable ON public.round_owner_events FOR SELECT TO authenticated
     USING (

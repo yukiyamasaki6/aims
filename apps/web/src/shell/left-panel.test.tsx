@@ -559,10 +559,11 @@ describe("LeftPanel", () => {
     it.each([
       "/rounds/new",
       "/rounds/123e4567-e89b-12d3-a456-426614174000",
-      "/teams/new",
+      "/rounds/join",
+      "/teams/join",
       "/teams/123e4567-e89b-12d3-a456-426614174000",
     ])(
-      "パスが%s(詳細・ラウンドの開始画面・チームの追加・チームの画面)のとき、どの項目も現在のページにならない",
+      "パスが%s(詳細・ラウンドの開始画面・参加の画面・チームの画面)のとき、どの項目も現在のページにならない",
       (pathname) => {
         // Given
         nav.pathname = pathname;

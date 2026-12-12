@@ -1,5 +1,6 @@
-// 所有者の操作のサーバーの関数の呼び出しと、応答の読み方。
-// 拒否(権限が無い、相手が同じチームでない)は、失敗にせず、効かなかった結果(`applied: false`)として返す。
+// 所有者と共有コードの問い合わせを送り、DBの応答・拒否を内部の結果に写す。
+import type { Tables } from "@/database-types";
+import type { InviteCode, InviteMatch } from "@/invitation";
 import type {
   DatabaseGateway,
   DbResponse,
@@ -12,7 +13,7 @@ import type { MemberWrite } from "./member-outcome";
 
 type SetOwnerNumber = FunctionsOf<"rounds">["set_round_owner_number"];
 
-// 番号を外すとき、SQLは`p_shooter_number`にnullを受け付けるが、生成した型は数値で出す。
+// SQLは番号を外すnullを受け付けるが、生成型では数値だけになるため引数を補う。
 type MemberFunctions = {
   set_round_owner_number: Omit<SetOwnerNumber, "Args"> & {
     Args: Omit<SetOwnerNumber["Args"], "p_shooter_number"> & {
@@ -21,58 +22,122 @@ type MemberFunctions = {
   };
 };
 
-// 所有者の操作が使う接続。`createDatabase<"rounds">()`の接続をそのまま渡せる。
+// roundsの接続から、所有者の操作とコードの取得に使う部分。
 export type MembershipDatabase = Pick<
   DatabaseGateway<DbSchemaOf<"rounds", MemberFunctions>>,
-  "rpc"
+  "rpc" | "select"
 >;
+// コードの操作が届いた結果。forbiddenは、所有者でなくなっている(ラウンドが無くなっている、無効になっているを含む)ための拒否で、無効化だけが返す。発行の成功は、コードそのものを返す(`issueCode`)。
+export type CodeWrite = "done" | "forbidden";
+// 招待の先のラウンドの、参加の前に示す内容。
+export type RoundInvitation = {
+  name: string;
+  date: string;
+  ownerNames: string[];
+};
 
-// 認可の拒否(PT403)と、相手が同じチームでない拒否(PT409、round_owner_not_teammate)。
-function isForbidden({ error }: DbResponse): boolean {
-  return (
-    error?.code === "PT403" ||
-    (error?.code === "PT409" && error.message === "round_owner_not_teammate")
-  );
+// 発行の応答(コードと期限の1行)から、発行したコードを読む。
+function issuedOf(data: unknown): InviteCode {
+  const [row] = data as Pick<Tables<"round_invites">, "code" | "expires_at">[];
+  return { code: row.code, expiresAt: row.expires_at };
 }
 
-function writeOutcomeOf(response: DbResponse): QueryOutcome<MemberWrite> {
-  if (isForbidden(response)) {
-    return { status: "ok", data: { applied: false, reason: "FORBIDDEN" } };
-  }
+// 招待コードを使う呼び出しの応答を結果に写す。
+function matchOf<T>(
+  response: DbResponse,
+  read: (data: unknown) => T,
+): QueryOutcome<InviteMatch<T>> {
+  if (
+    response.error?.code === "PT409" &&
+    response.error.message === "round_invite_code_unmatched"
+  )
+    return { status: "ok", data: { matched: false } };
   return (
     failureOfResponses([response]) ?? {
       status: "ok",
-      data: response.data as MemberWrite,
+      data: { matched: true, value: read(response.data) },
     }
+  );
+}
+
+// 認可の拒否は通信失敗ではなく、効かなかった結果として返す。
+function writeOutcomeOf<T>(response: DbResponse): QueryOutcome<T> {
+  if (response.error?.code === "PT403") {
+    return { status: "ok", data: { applied: false, reason: "FORBIDDEN" } as T };
+  }
+  return (
+    failureOfResponses([response]) ?? { status: "ok", data: response.data as T }
   );
 }
 
 export function createMemberQueries(database: MembershipDatabase) {
   return {
-    async addOwner(roundId: string, userId: string) {
-      return writeOutcomeOf(
-        await database.rpc("add_round_owner", {
-          p_round_id: roundId,
-          p_user_id: userId,
-        }),
+    async loadCode(roundId: string): Promise<QueryOutcome<InviteCode | null>> {
+      const response = await database.select({
+        table: "round_invites",
+        columns: "code, expires_at",
+        filters: [{ op: "eq", column: "round_id", value: roundId }],
+        single: "maybe",
+      });
+      const row = response.data as Pick<
+        Tables<"round_invites">,
+        "code" | "expires_at"
+      > | null;
+      return (
+        failureOfResponses([response]) ?? {
+          status: "ok",
+          data: row && { code: row.code, expiresAt: row.expires_at },
+        }
       );
     },
-    // 呼び出し元が加えた所有者の追加を取り消す。取り消せるかは、サーバーがその時点で判定する。
-    async cancelAddition(roundId: string, userId: string) {
-      return writeOutcomeOf(
-        await database.rpc("cancel_round_owner_addition", {
-          p_round_id: roundId,
-          p_user_id: userId,
-        }),
+    // 発行したコードと期限を返す。主キーの違反(先に発行されていた)を含め、発行の失敗は全て失敗にする。
+    async issueCode(
+      roundId: string,
+      seconds: number,
+    ): Promise<QueryOutcome<InviteCode>> {
+      const response = await database.rpc("issue_round_invite_code", {
+        p_round_id: roundId,
+        p_valid_seconds: seconds,
+      });
+      return (
+        failureOfResponses([response]) ?? {
+          status: "ok",
+          data: issuedOf(response.data),
+        }
       );
     },
-    // `shooterNumber`がnullなら番号を外す。
+    async deleteCode(roundId: string): Promise<QueryOutcome<CodeWrite>> {
+      const response = await database.rpc("delete_round_invite_code", {
+        p_round_id: roundId,
+      });
+      if (response.error?.code === "PT403") {
+        return { status: "ok", data: "forbidden" };
+      }
+      return failureOfResponses([response]) ?? { status: "ok", data: "done" };
+    },
+    async lookup(code: string) {
+      const response = await database.rpc("lookup_round_invite", {
+        p_invite_code: code,
+      });
+      return matchOf(response, (data): RoundInvitation => {
+        const [row] =
+          data as FunctionsOf<"rounds">["lookup_round_invite"]["Returns"];
+        return { name: row.name, date: row.date, ownerNames: row.owner_names };
+      });
+    },
+    async join(code: string) {
+      const response = await database.rpc("join_round", {
+        p_invite_code: code,
+      });
+      return matchOf(response, (data) => data as string);
+    },
+    // nullは番号を外す指定。
     async setNumber(
       roundId: string,
       userId: string,
       shooterNumber: number | null,
     ) {
-      return writeOutcomeOf(
+      return writeOutcomeOf<MemberWrite>(
         await database.rpc("set_round_owner_number", {
           p_round_id: roundId,
           p_user_id: userId,
@@ -80,24 +145,9 @@ export function createMemberQueries(database: MembershipDatabase) {
         }),
       );
     },
-    // 呼び出し元がラウンドの所有者から外れる。
     async leave(roundId: string) {
-      return writeOutcomeOf(
+      return writeOutcomeOf<MemberWrite>(
         await database.rpc("leave_round", { p_round_id: roundId }),
-      );
-    },
-    // 呼び出し元が今、追加を取り消せる所有者のID。
-    async cancellableOwnerIds(
-      roundId: string,
-    ): Promise<QueryOutcome<string[]>> {
-      const response = await database.rpc("cancellable_round_owner_ids", {
-        p_round_id: roundId,
-      });
-      return (
-        failureOfResponses([response]) ?? {
-          status: "ok",
-          data: response.data as string[],
-        }
       );
     },
   };

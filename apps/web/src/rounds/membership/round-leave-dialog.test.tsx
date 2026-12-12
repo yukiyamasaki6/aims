@@ -38,7 +38,6 @@ function holdLeave(membership: ReturnType<typeof createFakeMembership>) {
 
 const LEFT: MemberOutcome = {
   write: { status: "ok", data: { applied: true } },
-  refresh: null,
 };
 
 describe("RoundLeaveDialog", () => {
@@ -78,18 +77,17 @@ describe("RoundLeaveDialog", () => {
           status: "ok",
           data: { applied: false, reason: "UNSENT_RECORDS" },
         },
-        refresh: null,
       },
       t("membersFailure.unsentRecords"),
     ],
     [
       "通信できない",
-      { write: { status: "offline" }, refresh: null },
+      { write: { status: "offline" } },
       t("membersFailure.offline"),
     ],
     [
       "サーバーの失敗",
-      { write: { status: "error" }, refresh: "ok" },
+      { write: { status: "error" } },
       t("membersFailure.leaveFailed"),
     ],
   ])(

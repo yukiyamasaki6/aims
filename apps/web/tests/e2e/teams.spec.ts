@@ -1,10 +1,14 @@
 import type { Page } from "@playwright/test";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, test } from "./fixtures";
+import { waitForHydration } from "./helpers/auth";
 import { createPreparedUser } from "./helpers/round-fixtures";
 import { createOtherUser, createTeam, nameUser } from "./helpers/teams";
 
 const t = translatorFor("teams");
+const profileText = translatorFor("profile");
+const invitationText = translatorFor("invitation");
+const sharedText = translatorFor("shared");
 
 const TEAM_URL = /\/teams\/[0-9a-f-]{36}$/;
 // 招待コードは、紛らわしい文字を除く英大文字と数字の12文字で、表示は4文字ごとに「-」で区切る。
@@ -58,96 +62,101 @@ async function removeMember(page: Page, name: string) {
   await page.getByRole("menuitem", { name: t("removeMember") }).click();
 }
 
-// ユーザー名の設定の入力(名前の欄と「交流を開始」)が無い。
-async function expectNoUserNameSetup(page: Page) {
-  await expect(
-    page.getByRole("textbox", { name: t("userName"), exact: true }),
-  ).toHaveCount(0);
-  await expect(button(page, t("userNameStart"))).toHaveCount(0);
-}
+// 招待のダイアログの、招待コードの表示。
+const inviteCodeShown = (page: Page) => page.getByTestId("invite-code");
 
-// 追加の画面が、空の名前の欄と「交流を開始」だけを出し、加入と作成の区画を出さない。
-async function expectUserNameSetupOnly(page: Page) {
-  await expect(
-    page.getByRole("textbox", { name: t("userName"), exact: true }),
-  ).toHaveValue("");
-  await expect(button(page, t("userNameStart"))).toBeVisible();
-  await expect(page.getByLabel(t("inviteCode"))).toHaveCount(0);
-  await expect(page.getByLabel(t("teamName"))).toHaveCount(0);
-  await expect(button(page, t("joinOtherTeam"))).toHaveCount(0);
-  await expect(button(page, t("createOwnTeam"))).toHaveCount(0);
-}
-
-// 追加の画面が、加入と作成の区画を出し、ユーザー名の設定の入力を出さない。
-async function expectAddSections(page: Page) {
-  await expect(page.getByLabel(t("inviteCode"))).toBeVisible();
-  await expect(page.getByLabel(t("teamName"))).toBeVisible();
-  await expect(button(page, t("joinOtherTeam"))).toBeVisible();
-  await expect(button(page, t("createOwnTeam"))).toBeVisible();
-  await expectNoUserNameSetup(page);
+// 一覧の「参加」から、招待コードを入れて参加の画面へ進む。
+async function enterInviteCode(page: Page, code: string) {
+  await button(page, t("joinTeam")).click();
+  await page.getByLabel(invitationText("codeLabel")).fill(code);
+  await button(page, invitationText("next")).click();
 }
 
 // 確認のダイアログの確定を押す。
 const confirm = (page: Page) =>
   page.getByTestId("confirm-dialog-confirm").click();
 
-test("ユーザー名を決めていない利用者は、一覧で「未設定」の編集ボタンが出て、追加の画面でユーザー名を設定でき、続けてチームを作って招待コードを発行すると、再読み込みの後もコードと管理者の権限が出て、一覧にチームと名前が出る", async ({
+test("ユーザー名を決めていない利用者が一覧の「チームに参加」を押すと、コードの入力より先にユーザー名の設定が開き、名前を決めるとコードの入力へ進む", async ({
+  page,
+}) => {
+  await createPreparedUser(page, "e2e-team-join-name-first");
+  await page.goto("/teams");
+  await waitForHydration(page);
+
+  await button(page, t("joinTeam")).click();
+  await expect(
+    page.getByRole("dialog", { name: profileText("setupTitle") }),
+  ).toBeVisible();
+  await expect(page.getByLabel(invitationText("codeLabel"))).toHaveCount(0);
+
+  await page
+    .getByRole("textbox", { name: profileText("userName") })
+    .fill("佐藤");
+  await button(page, profileText("setupSubmit")).click();
+  await expect(page.getByLabel(invitationText("codeLabel"))).toBeVisible();
+});
+
+test("ユーザー名を決めていない利用者が一覧の「チームを作成」で名前を決めてチームを作り、招待コードを発行すると、再読み込みの後も同じコードと管理者の権限が出て、一覧にチームと名前が出る", async ({
   page,
 }) => {
   await createPreparedUser(page, "e2e-team-create");
-
-  // 一覧を開くと、移らずに一覧が表示され、ユーザー名は「未設定」の編集ボタンになり、設定の入力は表示されない。
   await page.goto("/teams");
-  await expect(page).toHaveURL(/\/teams$/);
-  await expect(page.getByText(t("noTeams"))).toBeVisible();
-  await expect(userNameButton(page, t("userNamePlaceholder"))).toBeVisible();
-  await expectNoUserNameSetup(page);
-
-  // 「チームに参加」で追加の画面へ入ると、設定の入力だけが表示される(加入と作成の区画は表示されない)。
-  await page.getByRole("link", { name: t("addTeam") }).click();
-  await expect(page).toHaveURL(/\/teams\/new$/);
-  await expectUserNameSetupOnly(page);
-
-  // ユーザー名を入れて「交流を開始」を押すと、追加の画面(加入と作成の区画)が表示される。
-  await page.getByLabel(t("userName")).fill("佐藤");
-  await button(page, t("userNameStart")).click();
-  await expectAddSections(page);
-
-  // 再読み込みしても、設定の入力は表示されない(名前が保存されている)。
-  await page.reload();
-  await expectAddSections(page);
-
-  // 「戻る」で一覧へ移り、ユーザー名、見出し、「チームに参加」、空の表示を確かめる。
-  await page.getByRole("link", { name: t("back") }).click();
-  await expect(page).toHaveURL(/\/teams$/);
-  await expect(userNameButton(page, "佐藤")).toBeVisible();
+  await waitForHydration(page);
   await expect(
-    page.getByRole("heading", { level: 2, name: t("joinedTeamsHeading") }),
+    userNameButton(page, profileText("userNamePlaceholder")),
   ).toBeVisible();
-  await expect(page.getByText(t("noTeams"))).toBeVisible();
 
-  // 「チームに参加」で追加の画面へ入り直し、加入と作成の区画が同時に表示される。
-  await page.getByRole("link", { name: t("addTeam") }).click();
-  await expect(page).toHaveURL(/\/teams\/new$/);
-  await expect(page.getByLabel(t("inviteCode"))).toBeVisible();
-  await expect(page.getByLabel(t("teamName"))).toBeVisible();
+  // 「チームを作成」を押すと、チーム名の入力より先にユーザー名の設定が開く。
+  await button(page, t("createTeam")).click();
+  await expect(
+    page.getByRole("dialog", { name: profileText("setupTitle") }),
+  ).toBeVisible();
 
-  // チーム名を入れてチームを作り、作ったチームの画面へ進む。
+  // ユーザー名を決めると、チーム名の入力へ進む。
+  await page
+    .getByRole("textbox", { name: profileText("userName") })
+    .fill("佐藤");
+  await button(page, profileText("setupSubmit")).click();
+  await expect(
+    page.getByRole("dialog", { name: profileText("setupTitle") }),
+  ).toHaveCount(0);
+
+  // チーム名を入れて作成を押し、作ったチームの画面へ進む。
   await page.getByLabel(t("teamName")).fill("朝練");
-  await button(page, t("createOwnTeam")).click();
+  await button(page, t("create")).click();
   await expect(page).toHaveURL(TEAM_URL);
   await expect(teamHeading(page, "朝練")).toBeVisible();
 
-  // 招待コードを発行して、コードが表示されることを確かめる。
-  await button(page, t("inviteCodeIssue")).click();
-  const code = page.getByText(INVITE_CODE);
-  await expect(code).toBeVisible();
-  const issued = await code.innerText();
+  // 招待のダイアログで有効期間に「無期限」を選んでコードを発行し、コードとQRコードと、期限の位置の「無期限」を確かめる。
+  await button(page, t("invite")).click();
+  await page
+    .getByRole("combobox", { name: invitationText("periodLabel") })
+    .click();
+  await page
+    .getByRole("option", {
+      name: invitationText("period.unlimited"),
+      exact: true,
+    })
+    .click();
+  await button(page, invitationText("issue")).click();
+  await expect(inviteCodeShown(page)).toHaveText(INVITE_CODE);
+  await expect(
+    page.getByText(invitationText("period.unlimited")),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: invitationText("qrLabel") }),
+  ).toBeVisible();
+  const issued = await inviteCodeShown(page).innerText();
 
   // 再読み込みして、同じコードと自分の管理者の権限を確かめる。
   await page.reload();
-  await expect(page.getByText(issued, { exact: true })).toBeVisible();
   await expect(memberRow(page, "佐藤")).toContainText(t("memberRole.admin"));
+  await button(page, t("invite")).click();
+  await expect(inviteCodeShown(page)).toHaveText(issued);
+  await expect(
+    page.getByText(invitationText("period.unlimited")),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
 
   // 「戻る」で一覧へ移り、作ったチームと決めた名前を確かめる。
   await page.getByRole("link", { name: t("back") }).click();
@@ -156,7 +165,7 @@ test("ユーザー名を決めていない利用者は、一覧で「未設定�
   await expect(userNameButton(page, "佐藤")).toBeVisible();
 });
 
-test("名前を決めた利用者が追加の画面で招待コードで加入すると管理者の操作がないチームの画面へ移り、確認して脱退すると一覧に所属がなくなる", async ({
+test("名前を決めた利用者が招待コードを入れて参加の画面でチームを確かめて参加すると管理者の操作がないチームの画面へ移り、確認して脱退すると一覧に所属がなくなる", async ({
   page,
 }) => {
   const admin = await createOtherUser("e2e-team-admin");
@@ -164,41 +173,53 @@ test("名前を決めた利用者が追加の画面で招待コードで加入�
   const { inviteCode } = await createTeam(admin, "朝練");
   const joiner = await createPreparedUser(page, "e2e-team-join");
   await nameUser(joiner, "佐藤");
+  await page.goto("/teams");
+  await waitForHydration(page);
 
-  // 追加の画面で招待コードを入れて、加入先の画面へ進む。
-  await page.goto("/teams/new");
+  // 一致しないコードを入れると、招待が使えない表示になる。
+  await enterInviteCode(page, "ZZZZ-ZZZZ-ZZZZ");
+  await expect(page).toHaveURL(/\/teams\/join\?invite=ZZZZZZZZZZZZ$/);
+  await expect(page.getByText(invitationText("unmatched"))).toBeVisible();
 
-  // 一致しないコードは、欄が不正の状態になり、欄の下に不一致の文が出て、入力が残る。
-  const codeField = page.getByLabel(t("inviteCode"));
-  await codeField.fill("ZZZZ-ZZZZ-ZZZZ");
-  await button(page, t("joinOtherTeam")).click();
-  await expect(codeField).toHaveAttribute("aria-invalid", "true");
-  await expect(codeField).toHaveAccessibleDescription(t("noMatchFailure"));
-  await expect(page.getByText(t("noMatchFailure"))).toBeVisible();
-  await expect(codeField).toHaveValue("ZZZZ-ZZZZ-ZZZZ");
+  // 「チーム一覧へ」で一覧へ戻る。
+  await page.getByRole("link", { name: t("toList") }).click();
+  await expect(page).toHaveURL(/\/teams$/);
+  await expect(page.getByText(t("noTeams"))).toBeVisible();
 
-  // ハイフンで区切った小文字の形のコードで加入できる。
-  const typed = inviteCode.toLowerCase().replace(/(.{4})(?=.)/g, "$1-");
-  await page.getByLabel(t("inviteCode")).fill(typed);
-  await button(page, t("joinOtherTeam")).click();
+  // ハイフンで区切った小文字の形のコードを入れて、チームを確かめる。
+  await enterInviteCode(
+    page,
+    inviteCode.toLowerCase().replace(/(.{4})(?=.)/g, "$1-"),
+  );
+  await expect(page).toHaveURL(`/teams/join?invite=${inviteCode}`);
+  await expect(page.getByText("朝練", { exact: true })).toBeVisible();
+  await expect(page.getByText(t("joinTargetAdmins"))).toBeVisible();
+  await expect(page.getByText("鈴木", { exact: true })).toBeVisible();
+  await expect(page.getByText(t("memberCount", { count: "1" }))).toBeVisible();
+
+  // 参加の画面を再読み込みしても同じチームを確かめられ、参加するとチームの画面へ進む。
+  await page.reload();
+  await expect(page.getByText("朝練", { exact: true })).toBeVisible();
+  await button(page, invitationText("join")).click();
   await expect(page).toHaveURL(TEAM_URL);
   await expect(teamHeading(page, "朝練")).toBeVisible();
   await expect(memberRow(page, "佐藤")).toContainText(t("memberRole.member"));
-  await expect(button(page, t("leaveTeam"))).toBeVisible();
-  await expect(page.getByText(inviteCode)).toHaveCount(0);
-  for (const name of [
-    t("inviteCodeIssue"),
-    t("inviteCodeDelete"),
-    t("deleteTeam"),
+  for (const target of [
+    button(page, t("invite")),
+    button(page, t("deleteTeam")),
     teamNameButton(page, "朝練"),
     roleButton(page, "鈴木", "admin"),
     menuButton(page, "鈴木"),
   ]) {
-    const target = typeof name === "string" ? button(page, name) : name;
     await expect(target).toHaveCount(0);
   }
 
-  // 脱退を確認して確定し、一覧に所属するチームがないことを確かめる。
+  // ブラウザの戻るは、参加の画面でなく一覧へ移る。
+  await page.goBack();
+  await expect(page).toHaveURL(/\/teams$/);
+
+  // チームの画面へ入り直し、脱退を確認して確定する。
+  await page.getByRole("link", { name: "朝練" }).click();
   await button(page, t("leaveTeam")).click();
   await confirm(page);
   await expect(page).toHaveURL(/\/teams$/);
@@ -214,11 +235,11 @@ test("管理者がチーム名を変え、メンバーの権限を切り替え�
   await nameUser(member, "鈴木");
   const { teamId } = await createTeam(admin, "朝練", [member]);
 
-  // チームの画面で名前を押して変え、Enterで確定し、再読み込みしても残る。
+  // チームの画面で名前を押して開くダイアログで保存し、再読み込みしても残る。
   await page.goto(`/teams/${teamId}`);
   await teamNameButton(page, "朝練").click();
   await page.getByRole("textbox", { name: t("teamName") }).fill("夜練");
-  await page.keyboard.press("Enter");
+  await button(page, sharedText("nameSave")).click();
   await expect(teamHeading(page, "夜練")).toBeVisible();
   await page.reload();
   await expect(teamHeading(page, "夜練")).toBeVisible();
@@ -230,13 +251,16 @@ test("管理者がチーム名を変え、メンバーの権限を切り替え�
   await expect(memberRow(page, "鈴木")).toContainText(t("memberRole.member"));
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  // 招待コードを無効化すると、コードが消えて「招待コードを発行」が出る。発行し直すとコードが出る(どちらも確認のダイアログは出ない)。
-  await button(page, t("inviteCodeDelete")).click();
-  await expect(page.getByText(INVITE_CODE)).toHaveCount(0);
-  await expect(button(page, t("inviteCodeIssue"))).toBeVisible();
-  await button(page, t("inviteCodeIssue")).click();
-  await expect(page.getByText(INVITE_CODE)).toBeVisible();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // 招待のダイアログで無効化すると、コードが消えて発行のボタンが出る。発行し直すと別のコードが出る(どちらも確認のダイアログは出ない)。
+  await button(page, t("invite")).click();
+  const before = await inviteCodeShown(page).innerText();
+  await button(page, invitationText("invalidate")).click();
+  await expect(inviteCodeShown(page)).toHaveCount(0);
+  await button(page, invitationText("issue")).click();
+  await expect(inviteCodeShown(page)).toHaveText(INVITE_CODE);
+  await expect(inviteCodeShown(page)).not.toHaveText(before);
+  await expect(page.getByTestId("confirm-dialog-confirm")).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   // チームから外すと、行が消えて、人数が減る。
   await expect(page.getByText(t("memberCount", { count: "2" }))).toBeVisible();

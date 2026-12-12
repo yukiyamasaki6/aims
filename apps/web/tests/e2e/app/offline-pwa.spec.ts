@@ -131,7 +131,7 @@ test("未認証で紹介画面を開くと画面の枠が保存され、サイ�
   await expect(page).toHaveURL(/\/rounds$/);
   await expect(homeHeading(page)).toBeVisible();
   await expect(page.getByText(roundsText("homeEmpty"))).toBeVisible();
-  await expect(page.getByText(sharedText("fetchOffline"))).toHaveCount(0);
+  await expect(page.getByText(sharedText("offline"))).toHaveCount(0);
   await expect(page.getByPlaceholder(authText("emailPlaceholder"))).toHaveCount(
     0,
   );
@@ -141,7 +141,7 @@ test("未認証で紹介画面を開くと画面の枠が保存され、サイ�
   const historyResponse = await page.goto("/rounds/history");
   expect(historyResponse?.fromServiceWorker()).toBe(true);
   await expect(page).toHaveURL(/\/rounds\/history\?return=1$/);
-  await expect(page.getByText(sharedText("fetchOffline"))).toBeVisible();
+  await expect(page.getByText(sharedText("offline"))).toBeVisible();
   await expect(page.getByText(roundsText("historyEmpty"))).toHaveCount(0);
   await expect(page.getByPlaceholder(authText("emailPlaceholder"))).toHaveCount(
     0,
@@ -194,13 +194,13 @@ test.describe("認証済みで開く", () => {
     const response = await page.goto("/rounds/new");
     expect(response?.fromServiceWorker()).toBe(true);
     await expect(page.getByTestId("round-start-button")).toBeVisible();
-    await expect(page.getByText(sharedText("fetchOffline"))).toBeVisible();
+    await expect(page.getByText(sharedText("offline"))).toBeVisible();
     expect(errors, "ハイドレーションエラーがないこと").toEqual([]);
 
     // オンラインに戻り、プリセット一覧が表示されることを確かめる。
     await comeBackOnline(context, page);
     await expect(page.getByTestId("round-preset-button").first()).toBeVisible();
-    await expect(page.getByText(sharedText("fetchOffline"))).toHaveCount(0);
+    await expect(page.getByText(sharedText("offline"))).toHaveCount(0);
   });
 
   test("オフラインでチームの一覧を開くと、枠とレフトパネルと「ネットワークに接続されていません」と再試行が表示され、サインイン画面にならず、レフトパネルでラウンドの開始画面へ移って戻れ、オンラインに戻ると再試行を押さずにチームの一覧が表示される", async ({
@@ -217,7 +217,7 @@ test.describe("認証済みで開く", () => {
     await expect(
       page.getByRole("link", { name: navigationText("leftPanelHome") }),
     ).toBeVisible();
-    await expect(page.getByText(sharedText("fetchOffline"))).toBeVisible();
+    await expect(page.getByText(sharedText("offline"))).toBeVisible();
     await expect(
       page.getByRole("button", { name: sharedText("fetchRetry") }),
     ).toBeVisible();
@@ -238,7 +238,7 @@ test.describe("認証済みで開く", () => {
       .getByRole("link", { name: navigationText("leftPanelTeams") })
       .click();
     await expect(page).toHaveURL(/\/teams$/);
-    await expect(page.getByText(sharedText("fetchOffline"))).toBeVisible();
+    await expect(page.getByText(sharedText("offline"))).toBeVisible();
     expect(await markOf(page)).toBe("kept");
 
     // オンラインに戻り、再試行を押さずにチームの一覧が表示されることを確かめる。
@@ -246,7 +246,7 @@ test.describe("認証済みで開く", () => {
     await expect(
       page.getByRole("heading", { name: teamsText("joinedTeamsHeading") }),
     ).toBeVisible();
-    await expect(page.getByText(sharedText("fetchOffline"))).toHaveCount(0);
+    await expect(page.getByText(sharedText("offline"))).toHaveCount(0);
   });
 
   test("開いている2つのタブは、新しい版が届いた後、どちらのタブでもリンクを押すと文書を読み込み直して移り先を表示する", async ({

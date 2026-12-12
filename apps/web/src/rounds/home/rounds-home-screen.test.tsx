@@ -1,9 +1,12 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
+import { ProfileProvider } from "@/profile";
+import { createProfileRig } from "@/profile/profile-test-helpers";
 import { NEW_ROUND_PATH, roundPath } from "@/routes";
+import { AppLinkProvider } from "@/shell";
 import { RoundRecordsProvider } from "../ledger";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import {
@@ -31,15 +34,23 @@ beforeEach(async () => {
 type Harness = Awaited<ReturnType<typeof createMembershipHarness>>;
 
 // 記録の持ち主(実物)と所有者の操作(実物。データベースの接続は偽物)の文脈で、ホームを描く。
-function renderHome(harness: Pick<Harness, "records" | "membership">) {
+function renderHome(
+  harness: Pick<Harness, "records" | "membership">,
+  follow = vi.fn(),
+  profileRig = createProfileRig(),
+) {
   const user = userEvent.setup();
   render(
     <IntlTestProvider>
-      <RoundRecordsProvider records={harness.records}>
-        <MembershipProvider membership={harness.membership}>
-          <RoundsHomeScreen />
-        </MembershipProvider>
-      </RoundRecordsProvider>
+      <ProfileProvider profile={profileRig.profile}>
+        <RoundRecordsProvider records={harness.records}>
+          <MembershipProvider membership={harness.membership}>
+            <AppLinkProvider follow={follow}>
+              <RoundsHomeScreen />
+            </AppLinkProvider>
+          </MembershipProvider>
+        </RoundRecordsProvider>
+      </ProfileProvider>
     </IntlTestProvider>,
   );
   return user;
@@ -69,6 +80,62 @@ async function openCardMenu(
 }
 
 describe("RoundsHomeScreen", () => {
+  describe("コードで参加する入口", () => {
+    const invitationText = translatorFor("invitation");
+
+    it("入力欄に貼り付けた小文字とハイフンの入るコードを、正規化して参加の画面へ移り、参加はしない", async () => {
+      // Given
+      const harness = await createMembershipHarness();
+      const follow = vi.fn();
+      const user = renderHome(harness, follow);
+      await user.click(screen.getByRole("button", { name: t("joinRound") }));
+      const dialog = await screen.findByRole("dialog", {
+        name: t("joinRound"),
+      });
+      await user.type(
+        within(dialog).getByRole("textbox", {
+          name: invitationText("codeLabel"),
+        }),
+        "abcd-oil1-efgh",
+      );
+
+      // When
+      await user.click(
+        within(dialog).getByRole("button", { name: invitationText("next") }),
+      );
+
+      // Then
+      expect(follow).toHaveBeenCalledExactlyOnceWith(
+        "/rounds/join?invite=ABCD0111EFGH",
+        false,
+      );
+      expect(harness.rpc).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("コードで参加する入口(ユーザー名が未設定)", () => {
+    it("コードの入力より先にユーザー名の設定を出し、設定をやめると閉じる", async () => {
+      // Given
+      const harness = await createMembershipHarness();
+      const user = renderHome(harness, vi.fn(), createProfileRig(null));
+
+      // When
+      await user.click(screen.getByRole("button", { name: t("joinRound") }));
+
+      // Then
+      expect(
+        await screen.findByText(t("nameSetupForJoin")),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("textbox", {
+          name: translatorFor("invitation")("codeLabel"),
+        }),
+      ).toBeNull();
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+
   describe("入力中のラウンドの表示", () => {
     it("端末の入力中のラウンドを実施日の新しい順にカードで出し、見出しと開始の入口を出し、水和の後に目印を付ける", async () => {
       // Given

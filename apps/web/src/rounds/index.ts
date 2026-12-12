@@ -7,7 +7,8 @@
 export { RoundsHomeScreen } from "./home";
 // 端末の一覧
 export { useLocalList } from "./ledger";
-export { useRoundCardLeave } from "./membership";
+// 画面：参加(/rounds/join)
+export { RoundJoinScreen, useRoundCardLeave } from "./membership";
 // カード
 // 的の型と表示と選択、種別と弓種の表示名
 export {

@@ -1,10 +1,12 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { cn, NullableSelect } from "@/ui";
+import { NullableSelect } from "@/ui";
 import { type RoundOwner, SHOOTER_NUMBERS } from "../rules";
-import { COLUMN_CLASS, HEADING_CLASS, ROW_CLASS } from "./shooter-board-styles";
 import { useOwnerName } from "./use-owner-name";
+
+// 高さ32pxの見出しと、その下の高さ40pxの行の並び。
+const ROW_CLASS = "flex h-10 items-center";
 
 // 射手の表。行ごとの選択欄で、その番号の所有者を選ぶ。選んだ所有者の前の番号と、その番号の前の持ち主はサーバーが外す。「未登録」を選ぶと、その番号の持ち主から番号を外す。
 export function ShooterTable({
@@ -23,10 +25,10 @@ export function ShooterTable({
     label: nameOf(owner),
   }));
   return (
-    <div className={COLUMN_CLASS}>
+    <div className="flex w-full min-w-0 flex-col">
       <div
         aria-hidden="true"
-        className={cn(HEADING_CLASS, "flex items-center")}
+        className="flex h-8 shrink-0 items-center font-semibold text-sm"
       >
         {t("membersShooterColumn")}
       </div>

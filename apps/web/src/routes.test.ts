@@ -4,8 +4,10 @@ import {
   FRAME_PATHS,
   FRAME_REWRITES,
   framePathOf,
+  roundInvitePath,
   roundPath,
   SCREEN_ROUTES,
+  teamInvitePath,
   teamPath,
 } from "./routes";
 
@@ -16,9 +18,10 @@ describe("経路の表から導くもの", () => {
       "/rounds",
       "/rounds/history",
       "/rounds/new",
+      "/rounds/join",
       "/rounds/_",
       "/teams",
-      "/teams/new",
+      "/teams/join",
       "/teams/_",
     ]);
   });
@@ -44,10 +47,11 @@ describe("framePathOf", () => {
     ["/rounds", "/rounds"],
     ["/rounds/history", "/rounds/history"],
     ["/rounds/new", "/rounds/new"],
+    ["/rounds/join", "/rounds/join"],
     ["/rounds/_", "/rounds/_"],
     ["/rounds/abc-123", "/rounds/_"],
     ["/teams", "/teams"],
-    ["/teams/new", "/teams/new"],
+    ["/teams/join", "/teams/join"],
     ["/teams/abc-123", "/teams/_"],
   ])("%sは、枠%sに写る", (pathname, frame) => {
     expect(framePathOf(pathname)).toBe(frame);
@@ -67,6 +71,21 @@ describe("URLを作る関数", () => {
     expect(roundPath("r1", "history")).toBe("/rounds/r1?from=history");
     expect(roundPath("r1", "other")).toBe("/rounds/r1");
   });
+
+  it("参加の直後の詳細の経路は、参加の印を付ける", () => {
+    expect(roundPath("r1", undefined, true)).toBe("/rounds/r1?assign=1");
+  });
+
+  it.each([
+    ["ラウンド", roundInvitePath, "/rounds/join?invite="],
+    ["チーム", teamInvitePath, "/teams/join?invite="],
+  ])(
+    "%sの招待の経路は、参加の画面の経路に招待コードを1つの値として載せる",
+    (_name, pathOf, prefix) => {
+      expect(pathOf("0123456789AB")).toBe(`${prefix}0123456789AB`);
+      expect(pathOf("a&b#c")).toBe(`${prefix}a%26b%23c`);
+    },
+  );
 
   it("チームの画面の経路は、チームのIDを1区切りとして持つ", () => {
     expect(teamPath("t1")).toBe("/teams/t1");

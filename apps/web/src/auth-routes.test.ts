@@ -236,7 +236,7 @@ describe("destinationOf: 遷移元の検証", () => {
 describe("destinationOf: チームの画面の遷移元", () => {
   const Team = "/teams/123e4567-e89b-12d3-a456-426614174000";
 
-  it.each(["/teams", "/teams/new", Team, `${Team}#settings/account`])(
+  it.each(["/teams", Team, `${Team}#settings/account`])(
     "%sは遷移元として受け付ける",
     (raw) => {
       // Given
@@ -282,4 +282,26 @@ describe("signInHref", () => {
     // Then
     expect(result).toBe("/signin");
   });
+});
+
+describe("招待の参加の画面の遷移元", () => {
+  it.each(["/rounds/join", "/teams/join"])(
+    "サインインしていない端末で%sの招待を開くと、招待を遷移元に残し、サインイン済みになると招待に戻る",
+    (pathname) => {
+      // Given
+      const search = "?invite=0123456789AB";
+
+      // When
+      const toSignIn = redirectOf({ pathname, search, hash: "" }, false);
+      const signIn = new URL(toSignIn as string, "http://localhost");
+      const back = redirectOf(
+        { pathname: signIn.pathname, search: signIn.search, hash: "" },
+        true,
+      );
+
+      // Then
+      expect(signIn.pathname).toBe("/signin");
+      expect(back).toBe(`${pathname}${search}`);
+    },
+  );
 });

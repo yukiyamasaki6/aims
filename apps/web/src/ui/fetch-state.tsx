@@ -30,7 +30,7 @@ export function FetchState({
       role={offline ? undefined : "alert"}
       className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-sm"
     >
-      <p>{t(offline ? "fetchOffline" : "fetchFailed")}</p>
+      <p>{t(offline ? "offline" : "fetchFailed")}</p>
       <Button variant="outline" onClick={onRetry}>
         {t("fetchRetry")}
       </Button>

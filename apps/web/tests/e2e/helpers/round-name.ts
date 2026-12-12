@@ -1,16 +1,27 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { translatorFor } from "@/i18n/translator-test-helpers";
+
+const roundsText = translatorFor("rounds");
+const sharedText = translatorFor("shared");
 
 // ラウンド詳細のヘッダーのラウンド名(表示のボタン)。
 export function roundName(page: Page) {
   return page.getByTestId("round-name-display");
 }
 
-// ヘッダーのラウンド名を押して入力欄に変え、新しい名前をEnterで確定する。
+// ヘッダーのラウンド名を押して開くダイアログで、新しい名前を保存する。ダイアログが閉じたことの確認で終わる。
 export async function editRoundName(page: Page, name: string) {
   await roundName(page).click();
-  const input = page.getByTestId("round-name-input");
-  await input.fill(name);
-  await input.press("Enter");
+  const dialog = page.getByRole("dialog", {
+    name: roundsText("editRoundName"),
+  });
+  await dialog
+    .getByRole("textbox", { name: roundsText("roundName") })
+    .fill(name);
+  await dialog
+    .getByRole("button", { name: sharedText("nameSave"), exact: true })
+    .click();
+  await expect(dialog).toHaveCount(0);
 }
 
 // 種別・弓種などのドロップダウンを開いて、名前で選択肢を選ぶ。

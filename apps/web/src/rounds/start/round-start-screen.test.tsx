@@ -233,7 +233,7 @@ describe("RoundStartScreen", () => {
       const { ledger, navigation, user } = await renderScreen({
         offline: true,
       });
-      await screen.findByText(sharedText("fetchOffline"));
+      await screen.findByText(sharedText("offline"));
 
       // When
       await user.click(startButton());

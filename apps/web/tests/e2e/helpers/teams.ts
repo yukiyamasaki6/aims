@@ -54,9 +54,13 @@ export async function createTeam(
       const teamId = created.data as string;
       const issued = await supabase.rpc("issue_team_invite_code", {
         p_team_id: teamId,
+        p_valid_seconds: 604_800,
       });
       expect(issued.error).toBeNull();
-      return { teamId, inviteCode: issued.data as string };
+      return {
+        teamId,
+        inviteCode: (issued.data as { code: string }[])[0].code,
+      };
     });
     for (const member of members) {
       await asUser(member, async (supabase) => {

@@ -71,7 +71,7 @@ const OPERATIONS: [name: string, call: (getClient: GetClient) => unknown][] = [
   [
     "update",
     (getClient) =>
-      createDatabase<"teams">(getClient).update({
+      createDatabase<"profile">(getClient).update({
         table: "users",
         values: { name: "佐藤" },
         filters: [{ op: "eq", column: "id", value: "u1" }],
@@ -367,7 +367,7 @@ describe("update", () => {
       error: null,
       status: 204,
     });
-    const database = createDatabase<"teams">(() => client);
+    const database = createDatabase<"profile">(() => client);
 
     // When
     await database.update({

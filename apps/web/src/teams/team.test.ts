@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  formatInviteCode,
   isBlank,
   isSoleAdmin,
   isTeamAdmin,
-  normalizeInviteCode,
   type ServerTeam,
   sortedTeams,
   type Team,
@@ -40,7 +38,10 @@ describe("teamOf", () => {
   const row: ServerTeam = {
     id: "t-1",
     name: "朝練",
-    team_invites: { code: "0123456789AB" },
+    team_invites: {
+      code: "0123456789AB",
+      expires_at: "2026-12-13T02:00:00+00:00",
+    },
     team_members: [
       member("u-2", "わたなべ", "admin"),
       member("u-1", "あおき", "member"),
@@ -57,12 +58,25 @@ describe("teamOf", () => {
     expect(team).toEqual({
       id: "t-1",
       name: "朝練",
-      inviteCode: "0123456789AB",
+      invite: { code: "0123456789AB", expiresAt: "2026-12-13T02:00:00+00:00" },
       members: [
         { userId: "u-1", name: "あおき", role: "member" },
         { userId: "u-2", name: "わたなべ", role: "admin" },
       ],
     });
+  });
+
+  it("期限がnullのコードは、期限なし(無期限)のコードとして写す", () => {
+    // Given
+
+    // When
+    const team = teamOf({
+      ...row,
+      team_invites: { code: "0123456789AB", expires_at: null },
+    });
+
+    // Then
+    expect(team.invite).toEqual({ code: "0123456789AB", expiresAt: null });
   });
 
   it("招待コードの行がnullなら、招待コードはnullになる", () => {
@@ -72,7 +86,7 @@ describe("teamOf", () => {
     const team = teamOf({ ...row, team_invites: null });
 
     // Then
-    expect(team.inviteCode).toBeNull();
+    expect(team.invite).toBeNull();
   });
 });
 
@@ -80,7 +94,7 @@ describe("チームの権限の判定", () => {
   const team: Team = {
     id: "t-1",
     name: "朝練",
-    inviteCode: null,
+    invite: null,
     members: [
       { userId: "admin-1", name: "あおき", role: "admin" },
       { userId: "admin-2", name: "いとう", role: "admin" },
@@ -110,7 +124,7 @@ describe("isSoleAdmin", () => {
   const withMembers = (...roles: ("admin" | "member")[]): Team => ({
     id: "t-1",
     name: "朝練",
-    inviteCode: null,
+    invite: null,
     members: roles.map((role, i) => ({
       userId: `u-${i + 1}`,
       name: `名前${i + 1}`,
@@ -130,36 +144,6 @@ describe("isSoleAdmin", () => {
 
     // Then
     expect(result).toBe(expected);
-  });
-});
-
-describe("formatInviteCode", () => {
-  it("12文字を4文字ごとにハイフンで区切る", () => {
-    // Given
-    const code = "0123456789AB";
-
-    // When
-    const formatted = formatInviteCode(code);
-
-    // Then
-    expect(formatted).toBe("0123-4567-89AB");
-  });
-});
-
-describe("normalizeInviteCode", () => {
-  it.each([
-    ["ハイフン、小文字、O・I・L", "ABCD-efgh-0OIL", "ABCDEFGH0011"],
-    ["正規化の要らない入力", "0123456789AB", "0123456789AB"],
-    ["Uと空白は変えない", "ab U cd", "AB U CD"],
-    ["ハイフンだけ", "-", ""],
-  ])("%sは、%sから%sにする", (_name, input, expected) => {
-    // Given
-
-    // When
-    const normalized = normalizeInviteCode(input);
-
-    // Then
-    expect(normalized).toBe(expected);
   });
 });
 

@@ -1,13 +1,17 @@
-// 所有者の操作のテストの組み立て。記録の持ち主は実物(`rounds/ledger`のテストの組み立て)で、データベースの接続、メンバーの照会、サインインを偽物にする。
-import { render } from "@testing-library/react";
+// 所有者の操作のテストの組み立て。記録の持ち主は実物(`rounds/ledger`のテストの組み立て)で、データベースの接続、サインインを偽物にする。画面の描画は、ユーザー名の手続きの偽の境界と、招待リンクの受け渡し、画面の移動の偽物を添える。
+import { act, render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { vi } from "vitest";
-import { createContentFetcher, type FetchResult, whenOnlineOf } from "@/action";
+import { createContentFetcher, whenOnlineOf } from "@/action";
 import { createFakeSignedInReader } from "@/action/signed-in-reader-test-helpers";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
+import { InvitationProvider } from "@/invitation";
+import { createFakeBrowserInvitation } from "@/invitation/browser-invitation-test-helpers";
+import { ProfileProvider } from "@/profile";
+import { createProfileRig } from "@/profile/profile-test-helpers";
 import type { DbResponse } from "@/server";
+import { AppLinkProvider } from "@/shell";
 import { createFakeConnectivity } from "@/signals/signals-test-helpers";
-import type { People } from "@/teams";
 import { RoundRecordsProvider } from "../ledger";
 import {
   createRecordsHarness,
@@ -33,14 +37,14 @@ export const errored = (status: number, code?: string): DbResponse => ({
 });
 
 // 届いて、効いた応答。
-export const APPLIED = ok({ applied: true, reason: null });
+const APPLIED = ok({ applied: true, reason: null });
 
 // サーバーの関数の名前ごとの応答。無い名前は効いた応答にする。
 type Replies = Partial<Record<string, DbResponse>>;
 
 // 記録の持ち主を利用者で始め、読み込みを終えた所有者の操作を組み立てる。
 export async function createMembershipHarness(
-  options: { replies?: Replies; people?: FetchResult<People> } = {},
+  options: { replies?: Replies; codeReply?: DbResponse } = {},
 ) {
   const ledger = createRecordsHarness();
   ledger.records.start(USER);
@@ -49,10 +53,7 @@ export async function createMembershipHarness(
   const rpc = vi.fn(
     async (name: string, _args: object) => replies[name] ?? APPLIED,
   );
-  const people = vi.fn(
-    async (): Promise<FetchResult<People>> =>
-      options.people ?? { status: "ok", data: { selfId: USER, teams: [] } },
-  );
+  const select = vi.fn(async (_query: object) => options.codeReply ?? ok(null));
   const content = createContentFetcher({
     sessionReader: createFakeSignedInReader().sessionReader,
     connectivity: ledger.connectivity,
@@ -61,15 +62,14 @@ export async function createMembershipHarness(
   const membership = createMembership({
     records: ledger.records,
     content,
-    database: { rpc } as unknown as MembershipDatabase,
-    people,
+    database: { rpc, select } as unknown as MembershipDatabase,
     connectivity: ledger.connectivity,
   });
   return {
     ...ledger,
     membership,
     rpc,
-    people,
+    select,
     replies,
     // サーバーの関数を呼んだ名前の並び。
     called: () => rpc.mock.calls.map(([name]) => name),
@@ -96,12 +96,33 @@ export function createFakeMembership() {
     refresh: "ok" as const,
   };
   const membership = {
-    load: vi.fn<Membership["load"]>(async () => ({
+    load: vi.fn<Membership["load"]>(async () => ({ status: "ok", data: null })),
+    loadCode: vi.fn<Membership["loadCode"]>(async () => ({
       status: "ok",
-      data: { people: { selfId: USER, teams: [] }, cancellableIds: [] },
+      data: null,
     })),
-    addOwner: vi.fn<Membership["addOwner"]>(async () => done),
-    cancelAddition: vi.fn<Membership["cancelAddition"]>(async () => done),
+    issueCode: vi.fn<Membership["issueCode"]>(async () => ({
+      write: { status: "ok", data: "done" },
+      code: {
+        status: "ok",
+        data: { code: "0123456789AB", expiresAt: "2026-12-13T02:00:00.000Z" },
+      },
+    })),
+    deleteCode: vi.fn<Membership["deleteCode"]>(async () => ({
+      write: { status: "ok", data: "done" },
+      code: { status: "ok", data: null },
+    })),
+    lookupInvite: vi.fn<Membership["lookupInvite"]>(async () => ({
+      status: "ok",
+      data: {
+        matched: true,
+        value: { name: "秋の記録会", date: "2026-10-01", ownerNames: ["佐藤"] },
+      },
+    })),
+    join: vi.fn<Membership["join"]>(async () => ({
+      status: "ok",
+      data: { matched: true, value: "round-1" },
+    })),
     setNumber: vi.fn<Membership["setNumber"]>(async () => done),
     leave: vi.fn<Membership["leave"]>(async (_roundId, onLeft) => {
       onLeft();
@@ -117,20 +138,36 @@ export function createFakeMembership() {
 export async function renderWithMembership(
   ui: ReactNode,
   membership: Membership,
+  profileRig = createProfileRig(),
 ) {
   const ledger = createRecordsHarness();
   ledger.records.start(USER);
   await flush();
+  const browser = createFakeBrowserInvitation();
+  // アプリの中のリンクと、参加の画面などの移動を受ける。
+  const follow = vi.fn<(path: string, replace: boolean) => void>();
   const tree = (node: ReactNode) => (
     <IntlTestProvider>
-      <RoundRecordsProvider records={ledger.records}>
-        <MembershipProvider membership={membership}>{node}</MembershipProvider>
-      </RoundRecordsProvider>
+      <AppLinkProvider follow={follow}>
+        <ProfileProvider profile={profileRig.profile}>
+          <InvitationProvider invitation={browser.invitation}>
+            <RoundRecordsProvider records={ledger.records}>
+              <MembershipProvider membership={membership}>
+                {node}
+              </MembershipProvider>
+            </RoundRecordsProvider>
+          </InvitationProvider>
+        </ProfileProvider>
+      </AppLinkProvider>
     </IntlTestProvider>
   );
   const rendered = render(tree(ui));
+  await act(async () => {});
   return {
     ...rendered,
+    profileRig,
+    browser,
+    follow,
     // 同じ文脈のまま、描くものを替える。
     rerenderWith: (next: ReactNode) => rendered.rerender(tree(next)),
   };

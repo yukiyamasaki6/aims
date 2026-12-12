@@ -89,6 +89,8 @@ describe("sw", () => {
       it.each([
         ["/rounds?tab=1#top", "/rounds"],
         ["/rounds/abc", "/rounds/_"],
+        ["/rounds/join?invite=0123456789AB", "/rounds/join"],
+        ["/teams/join?invite=0123456789AB", "/teams/join"],
         ["/signin?returnTo=%2Frounds", "/signin"],
       ])("%sはプリキャッシュの%sを返す", async (url, framePath) => {
         // Given

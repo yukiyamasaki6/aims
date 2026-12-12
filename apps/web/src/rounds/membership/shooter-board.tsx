@@ -1,42 +1,45 @@
+import { useState } from "react";
 import type { RoundOwner } from "../rules";
 import { ownersWithNumber } from "./member-outcome";
-import { OwnerColumn } from "./owner-column";
 import { ShooterTable } from "./shooter-table";
 import type { RoundMembersModel } from "./use-member-operations";
 
-// 処理中の番号の変更を反映した所有者。画面の状態でなく、操作の後の所有者を示す。
-function shownOwners(
-  owners: RoundOwner[],
-  pending: RoundMembersModel["pending"],
-): RoundOwner[] {
-  return pending?.operation === "setNumber"
-    ? ownersWithNumber(owners, pending.userId, pending.shooterNumber)
-    : owners;
-}
+// 番号の変更が効いた後、取り直しが届くまで表示する変更。`base`は変更の前の所有者の並びで、所有者が変わったら(取り直しが届いたら)使わない。
+type Held = { userId: string; shooterNumber: number | null; base: string };
 
-// 射手を登録の画面の本体。射手の表と「共有中」の列を横に並べる。
+const signatureOf = (owners: readonly RoundOwner[]) =>
+  owners.map((o) => `${o.user_id}:${o.shooter_number}`).join(",");
+
+// 射手を登録の画面の本体。操作の応答までは、変更を反映した所有者を示し、応答の後は、裏の取り直しが届くまで効いた変更を示す。
 export function ShooterBoard({
   model,
   owners,
-  onAdd,
 }: {
   model: RoundMembersModel;
   owners: RoundOwner[];
-  onAdd: () => void;
 }) {
   const { pending } = model;
-  const shown = shownOwners(owners, pending);
-  const disabled = pending !== null;
+  const [held, setHeld] = useState<Held | null>(null);
+  const base = signatureOf(owners);
+  const current =
+    held?.base === base
+      ? ownersWithNumber(owners, held.userId, held.shooterNumber)
+      : owners;
+  const shown =
+    pending?.operation === "setNumber"
+      ? ownersWithNumber(current, pending.userId, pending.shooterNumber)
+      : current;
+  async function change(userId: string, shooterNumber: number | null) {
+    const outcome = await model.setNumber(userId, shooterNumber);
+    const applied =
+      outcome?.write.status === "ok" && outcome.write.data.applied;
+    setHeld(applied ? { userId, shooterNumber, base } : null);
+  }
   return (
-    <div className="flex min-h-0 w-full flex-1 gap-6">
-      <ShooterTable
-        owners={shown}
-        disabled={disabled}
-        onChange={(userId, shooterNumber) =>
-          void model.setNumber(userId, shooterNumber)
-        }
-      />
-      <OwnerColumn owners={shown} onAdd={onAdd} />
-    </div>
+    <ShooterTable
+      owners={shown}
+      disabled={pending !== null}
+      onChange={(userId, shooterNumber) => void change(userId, shooterNumber)}
+    />
   );
 }

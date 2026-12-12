@@ -24,7 +24,8 @@ export const CASE_USER_STATE_PATH = "playwright/.auth/case-user.json";
 // ハードナビゲーション（page.goto）直後に操作する前に、各画面のクライアント
 // コンポーネントが立てるdata-hydrated属性を待つ。
 export async function waitForHydration(page: Page): Promise<void> {
-  await expect(page.locator('[data-hydrated="true"]')).toBeAttached();
+  // 1つの画面が複数の部品に属性を立てることがあるため、最初の1つを待つ。
+  await expect(page.locator('[data-hydrated="true"]').first()).toBeAttached();
 }
 
 // CASE_USER_STATE_PATHを指定したケースの利用者のメールアドレス。自動のfixture(caseUser)が記録する。

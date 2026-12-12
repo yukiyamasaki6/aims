@@ -54,7 +54,6 @@ function depsOf() {
     visibility: createFakeVisibility(),
     clock,
     ids: createFakeUniqueIds().ids,
-    teams: { fetchPeople: vi.fn() },
     pageNavigation: navigation.pageNavigation,
   };
   return { deps, navigation };

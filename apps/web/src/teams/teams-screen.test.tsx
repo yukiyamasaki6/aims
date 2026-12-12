@@ -1,6 +1,5 @@
 import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { type ReactNode, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import type { DbResponse } from "@/server";
@@ -21,6 +20,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 const t = translatorFor("teams");
+const profileText = translatorFor("profile");
+const invitationText = translatorFor("invitation");
 const sharedText = translatorFor("shared");
 
 afterEach(() => {
@@ -44,31 +45,26 @@ const teamsPending: Arrange = ({ reads }) => {
   reads.teams.mockReturnValue(pending());
 };
 
-const addLink = () => screen.getByRole("link", { name: t("addTeam") });
+// 右下の操作。一覧の状態によらず出る。
+const joinAction = () => screen.getByRole("button", { name: t("joinTeam") });
+const createAction = () =>
+  screen.getByRole("button", { name: t("createTeam") });
+function expectActionsOnly() {
+  expect(screen.getAllByRole("button")).toEqual([joinAction(), createAction()]);
+}
 const retry = () =>
   screen.getByRole("button", { name: sharedText("fetchRetry") });
 // ユーザー名の区画の、編集のボタン。
 const nameButton = () =>
   within(
     screen
-      .getByRole("heading", { name: t("userName") })
+      .getByRole("heading", { name: profileText("userName") })
       .closest("section") as HTMLElement,
   ).getByRole("button");
-const nameInput = () => screen.getByRole("textbox", { name: t("userName") });
-
-// 画面の外から、画面を外して戻すボタンと一緒に描く。
-function Toggleable({ children }: { children: ReactNode }) {
-  const [shown, setShown] = useState(true);
-  return (
-    <>
-      <button type="button" onClick={() => setShown((on) => !on)}>
-        toggle
-      </button>
-      {shown && children}
-    </>
-  );
-}
-const toggle = () => screen.getByRole("button", { name: "toggle" });
+const nameInput = () =>
+  screen.getByRole("textbox", { name: profileText("userName") });
+const saveName = () =>
+  screen.getByRole("button", { name: sharedText("nameSave") });
 
 describe("TeamsScreen", () => {
   describe("読み込み", () => {
@@ -81,7 +77,7 @@ describe("TeamsScreen", () => {
         },
       ],
     ])(
-      "%sの読み込みの間は、ヘッダー「チーム」と本文全体のスケルトン1つだけを出し、ユーザー名と一覧の内容も、操作も、「チームに参加」も出さない",
+      "%sの読み込みの間は、ヘッダー「チーム」と本文全体のスケルトン1つだけを出し、ユーザー名と一覧の内容を出さず、参加と作成の操作は出す",
       async (_name, arrange) => {
         // Given
 
@@ -94,9 +90,9 @@ describe("TeamsScreen", () => {
         );
         expect(screen.getAllByRole("status")).toHaveLength(1);
         expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
-        expect(screen.queryByRole("button")).toBeNull();
+        expectActionsOnly();
         expect(screen.queryByRole("link")).toBeNull();
-        expect(screen.queryByText(t("userName"))).toBeNull();
+        expect(screen.queryByText(profileText("userName"))).toBeNull();
       },
     );
 
@@ -111,9 +107,7 @@ describe("TeamsScreen", () => {
       await show({ teams });
 
       // Then
-      const rows = screen
-        .getAllByRole("link")
-        .filter((link) => link !== addLink());
+      const rows = screen.getAllByRole("link");
       expect(
         rows.map((link) => [link.textContent, link.getAttribute("href")]),
       ).toEqual([
@@ -132,10 +126,10 @@ describe("TeamsScreen", () => {
 
       // Then
       expect(screen.getByText(t("noTeams"))).toBeInTheDocument();
-      expect(screen.getAllByRole("link")).toEqual([addLink()]);
+      expect(screen.queryByRole("link")).toBeNull();
     });
 
-    it("取得に失敗したら、スケルトンの代わりに「読み込みに失敗しました。」と再試行だけを出し、ユーザー名と「チームに参加」を出さない", async () => {
+    it("取得に失敗したら、スケルトンの代わりに「読み込みに失敗しました。」と再試行だけを出し、ユーザー名を出さず、参加と作成の操作は残す", async () => {
       // Given
       const arrange: Arrange = ({ reads }) => {
         reads.teams.mockResolvedValue(FAILED);
@@ -150,8 +144,9 @@ describe("TeamsScreen", () => {
       );
       expect(retry()).toBeEnabled();
       expect(screen.queryByRole("status")).toBeNull();
-      expect(screen.queryByRole("button", { name: /ユーザー名/ })).toBeNull();
-      expect(screen.queryByRole("link", { name: t("addTeam") })).toBeNull();
+      expect(screen.queryByText(profileText("userName"))).toBeNull();
+      expect(joinAction()).toBeEnabled();
+      expect(createAction()).toBeEnabled();
     });
 
     it("ユーザー名の取得に失敗したときも、同じ失敗の表示と再試行を出し、再試行で両方を読み直す", async () => {
@@ -180,8 +175,9 @@ describe("TeamsScreen", () => {
 
       // Then
       expect(screen.getByText(t("noTeams"))).toBeInTheDocument();
-      expect(nameButton()).toHaveTextContent(t("userNamePlaceholder"));
-      expect(addLink()).toBeInTheDocument();
+      expect(nameButton()).toHaveTextContent(
+        profileText("userNamePlaceholder"),
+      );
     });
 
     it("取得が届かずに通信できなくなった後、通信が戻ると、再試行を押さずに読み直して内容を出す", async () => {
@@ -192,7 +188,7 @@ describe("TeamsScreen", () => {
           reads.teams.mockImplementationOnce(offlineReply(connectivity));
         },
       );
-      expect(screen.getByText(sharedText("fetchOffline"))).toBeInTheDocument();
+      expect(screen.getByText(sharedText("offline"))).toBeInTheDocument();
 
       // When
       await act(async () => rig.connectivity.goOnline());
@@ -201,21 +197,70 @@ describe("TeamsScreen", () => {
       // Then
       expect(rig.reads.teams).toHaveBeenCalledTimes(2);
       expect(screen.getByRole("link", { name: "朝練" })).toBeInTheDocument();
-      expect(screen.queryByText(sharedText("fetchOffline"))).toBeNull();
+      expect(screen.queryByText(sharedText("offline"))).toBeNull();
     });
   });
 
-  describe("「チームに参加」", () => {
-    it("チームの追加の画面へのリンクで、名前は表示の文字である", async () => {
+  describe("参加と作成の操作", () => {
+    it("「チームに参加」はコードの入力を開き、送ると正規化したコードの参加の画面へ履歴を積んで移る", async () => {
       // Given
-      const none = { teams: [] };
+      const user = userEvent.setup();
+      const rig = await show();
+      await user.click(joinAction());
+      await user.type(
+        screen.getByRole("textbox", { name: invitationText("codeLabel") }),
+        "abcd-oil1-2345",
+      );
 
       // When
-      await show(none);
+      await user.click(
+        screen.getByRole("button", { name: invitationText("next") }),
+      );
+      await settle();
 
       // Then
-      expect(addLink()).toHaveAttribute("href", "/teams/new");
-      expect(addLink()).not.toHaveAttribute("aria-label");
+      expect(rig.follow).toHaveBeenCalledExactlyOnceWith(
+        "/teams/join?invite=ABCD01112345",
+        false,
+      );
+      expect(rig.reads.lookup_team_invite).not.toHaveBeenCalled();
+      expect(rig.writeCount()).toBe(0);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("ユーザー名が未設定なら、「チームに参加」はコードの入力より先にユーザー名の設定を出し、設定をやめると閉じる", async () => {
+      // Given
+      const user = userEvent.setup();
+      await show({ userName: null, teams: [] });
+
+      // When
+      await user.click(joinAction());
+      await settle();
+
+      // Then
+      expect(screen.getByText(t("nameSetupForJoin"))).toBeInTheDocument();
+      expect(
+        screen.queryByRole("textbox", { name: invitationText("codeLabel") }),
+      ).toBeNull();
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("「チームを作成」は、画面を移らずに作成のダイアログを開く", async () => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show();
+
+      // When
+      await user.click(createAction());
+      await settle();
+
+      // Then
+      expect(
+        screen.getByRole("dialog", { name: t("createTeam") }),
+      ).toBeVisible();
+      expect(rig.follow).not.toHaveBeenCalled();
+      expect(rig.navigation.go).not.toHaveBeenCalled();
     });
   });
 
@@ -226,9 +271,10 @@ describe("TeamsScreen", () => {
       const rig = await show({ teams: [teamWith("admin")] });
       await user.click(nameButton());
       await user.clear(nameInput());
+      await user.type(nameInput(), "鈴木");
 
       // When
-      await user.type(nameInput(), "鈴木{Enter}");
+      await user.click(saveName());
       await settle();
 
       // Then
@@ -244,119 +290,91 @@ describe("ユーザー名の編集", () => {
     if (text !== "") await user.type(nameInput(), text);
   }
 
-  it("名前を変えてEnterで確定すると、新しい名前で1回保存して表示し、読み直さない", async () => {
-    // Given
-    const user = userEvent.setup();
-    const rig = await show();
-    await change(user, "鈴木");
+  it.each([
+    ["佐藤", {}],
+    ["未設定", { userName: null }],
+  ])(
+    "名前(%s)を押してダイアログで保存すると、新しい名前で1回保存して表示し、読み直さない",
+    async (_name, options) => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show(options);
+      await change(user, "鈴木");
 
-    // When
-    await user.keyboard("{Enter}");
-    await settle();
+      // When
+      await user.click(saveName());
+      await settle();
 
-    // Then
-    expect(rig.writes.updateUserName).toHaveBeenCalledExactlyOnceWith(
-      "user-1",
-      "鈴木",
-    );
-    expect(nameButton()).toHaveTextContent("鈴木");
-    expect(rig.reads.userName).toHaveBeenCalledTimes(1);
-  });
+      // Then
+      expect(rig.writes.updateUserName).toHaveBeenCalledExactlyOnceWith(
+        "user-1",
+        "鈴木",
+      );
+      expect(nameButton()).toHaveTextContent("鈴木");
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(rig.reads.userName).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it.each([
-    ["空", "Enter", "", "{Enter}"],
-    ["空白だけ", "Enter", "   ", "{Enter}"],
+    ["空", ""],
+    ["空白だけ", "   "],
   ])(
-    "%sにして%sで確定すると、送らず、変更前の名前の表示に戻り、失敗の文言を出さない",
-    async (_state, _name, value, key) => {
+    "%sにして保存すると、送らず、ダイアログを開いたまま名前を求める",
+    async (_state, value) => {
       // Given
       const user = userEvent.setup();
       const rig = await show();
       await change(user, value);
 
       // When
-      await user.keyboard(key);
+      await user.click(saveName());
       await settle();
 
       // Then
       expect(rig.writes.updateUserName).not.toHaveBeenCalled();
-      expect(nameButton()).toHaveTextContent("佐藤");
-      expect(screen.queryByRole("alert")).toBeNull();
+      expect(nameInput()).toHaveAccessibleDescription(profileText("required"));
     },
   );
 
-  describe("送っている間", () => {
-    async function sending(user: User) {
-      await show({}, ({ writes }) => {
-        writes.updateUserName.mockReturnValue(pending());
-      });
-      await change(user, "鈴木");
-      await user.keyboard("{Enter}");
-    }
-
-    it("入力した新しい名前を表示し、表示のボタンは押しても編集にならない", async () => {
-      // Given
-      const user = userEvent.setup();
-      await sending(user);
-
-      // When
-      await user.click(nameButton());
-
-      // Then
-      expect(nameButton()).toHaveTextContent("鈴木");
-      expect(nameButton()).toBeDisabled();
-      expect(screen.queryByRole("textbox")).toBeNull();
+  it("更新が失敗なら、ダイアログを閉じずに入力と理由を保つ", async () => {
+    // Given
+    const user = userEvent.setup();
+    await show({}, ({ writes }) => {
+      writes.updateUserName.mockResolvedValue(FAILED);
     });
-  });
+    await change(user, "鈴木");
 
-  describe("失敗", () => {
-    it("更新が失敗なら、文言を出し、保存済みの名前の表示に戻し、もう一度編集できる", async () => {
-      // Given
-      const user = userEvent.setup();
-      await show({}, ({ writes }) => {
-        writes.updateUserName.mockResolvedValue(FAILED);
-      });
-      await change(user, "鈴木");
+    // When
+    await user.click(saveName());
+    await settle();
 
-      // When
-      await user.keyboard("{Enter}");
-      await settle();
-
-      // Then
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        t("operationFailure.rename"),
-      );
-      expect(nameButton()).toHaveTextContent("佐藤");
-      expect(nameButton()).toBeEnabled();
-    });
+    // Then
+    expect(nameInput()).toHaveValue("鈴木");
+    expect(nameInput()).toHaveAccessibleDescription(profileText("failed"));
+    expect(saveName()).toBeEnabled();
   });
 
   it("保存の応答を待つ間に画面を離れると、届いた結果を表示に使わず、戻ると名前を読み直して表示する", async () => {
     // Given
     const user = userEvent.setup();
     const reply = Promise.withResolvers<DbResponse>();
-    const rig = renderWithTeams(
-      <Toggleable>
-        <TeamsScreen />
-      </Toggleable>,
-      {},
-      ({ writes }) => {
-        writes.updateUserName.mockReturnValueOnce(reply.promise);
-      },
-    );
+    const rig = renderWithTeams(<TeamsScreen />, {}, ({ writes }) => {
+      writes.updateUserName.mockReturnValueOnce(reply.promise);
+    });
     await settle();
     await change(user, "鈴木");
-    await user.keyboard("{Enter}");
-    await user.click(toggle());
+    await user.click(saveName());
+    rig.update(null);
 
     // When
     reply.resolve(ok());
-    await user.click(toggle());
+    await settle();
+    rig.update(<TeamsScreen />);
     await settle();
 
     // Then
     expect(nameButton()).toHaveTextContent("佐藤");
-    expect(nameButton()).toBeEnabled();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(rig.reads.userName).toHaveBeenCalledTimes(2);
   });

@@ -195,15 +195,12 @@ insert into rpc_default (fn, args, element) values
   ('clear_shots',
     '{"p_shots":[{}]}',
     '{"p_shots":{"shot_event_id":"@EV1","distance_id":"@D2","end_number":1,"shot_number":1}}'),
-  ('add_round_owner', '{"p_round_id":"@R1","p_user_id":"@M"}', '{}'),
   ('leave_round', '{"p_round_id":"@R1"}', '{}'),
   ('set_round_owner_number', '{"p_round_id":"@R1","p_user_id":"@A","p_shooter_number":2}', '{}'),
-  ('cancel_round_owner_addition', '{"p_round_id":"@R1","p_user_id":"@M"}', '{}'),
-  ('cancellable_round_owner_ids', '{"p_round_id":"@R1"}', '{}'),
   ('create_team', '{"p_name":"Matrix New Team"}', '{}'),
   ('rename_team', '{"p_team_id":"@TG","p_name":"Renamed Team"}', '{}'),
   ('delete_team', '{"p_team_id":"@TG"}', '{}'),
-  ('issue_team_invite_code', '{"p_team_id":"@TN"}', '{}'),
+  ('issue_team_invite_code', '{"p_team_id":"@TN","p_valid_seconds":3600}', '{}'),
   ('delete_team_invite_code', '{"p_team_id":"@TG"}', '{}'),
   ('join_team', '{"p_invite_code":"MatrixCodeTarget"}', '{}'),
   ('remove_team_member', '{"p_team_id":"@TG","p_user_id":"@TMB2"}', '{}'),
@@ -669,12 +666,6 @@ insert into rpc_call (rpc, aspect, variant, setup, call, repeat, probe) values
   ('clear_shots', 'idempotent', 'replay', null, pg_temp.q('clear_shots'), 2, $$select pg_temp.st_shots('D2') || ' ' || pg_temp.res($1)$$),
 
   -- 所有者・番号のRPCとチームのRPC
-  ('add_round_owner', 'success', 'default', null, pg_temp.q('add_round_owner'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('add_round_owner', 'unauthorized', 'default', null, pg_temp.q('add_round_owner'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('add_round_owner', 'invalid', 'unknown_round', null, pg_temp.q('add_round_owner', '{"p_round_id":"@UNKNOWN"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('add_round_owner', 'invalid', 'round_disabled', $$select pg_temp.sole_owner('R1'); $$ || pg_temp.q('disable_round', '{"p_round_event_id":"@EV2"}'), pg_temp.q('add_round_owner'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('add_round_owner', 'conflict', 'former_teammate', null, pg_temp.q('add_round_owner', '{"p_user_id":"@F"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('add_round_owner', 'idempotent', 'existing_owner', null, pg_temp.q('add_round_owner', '{"p_user_id":"@A"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
   ('leave_round', 'success', 'default', null, pg_temp.q('leave_round'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
   ('leave_round', 'unauthorized', 'default', null, pg_temp.q('leave_round'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
   ('leave_round', 'invalid', 'unknown_round', null, pg_temp.q('leave_round', '{"p_round_id":"@UNKNOWN"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
@@ -685,17 +676,6 @@ insert into rpc_call (rpc, aspect, variant, setup, call, repeat, probe) values
   ('set_round_owner_number', 'invalid', 'round_disabled', $$select pg_temp.sole_owner('R1'); $$ || pg_temp.q('disable_round', '{"p_round_event_id":"@EV2"}'), pg_temp.q('set_round_owner_number'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
   ('set_round_owner_number', 'invalid', 'not_owner', null, pg_temp.q('set_round_owner_number', '{"p_user_id":"@M"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
   ('set_round_owner_number', 'idempotent', 'replay', null, pg_temp.q('set_round_owner_number'), 2, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('cancel_round_owner_addition', 'success', 'default', pg_temp.q('add_round_owner'), pg_temp.q('cancel_round_owner_addition'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('cancel_round_owner_addition', 'unauthorized', 'default', null, pg_temp.q('cancel_round_owner_addition', '{"p_user_id":"@A"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('cancel_round_owner_addition', 'invalid', 'unknown_round', null, pg_temp.q('cancel_round_owner_addition', '{"p_round_id":"@UNKNOWN"}'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('cancel_round_owner_addition', 'invalid', 'round_disabled', $$select pg_temp.sole_owner('R1'); $$ || pg_temp.q('disable_round', '{"p_round_event_id":"@EV2"}'), pg_temp.q('cancel_round_owner_addition'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('cancel_round_owner_addition', 'invalid', 'not_owner', null, pg_temp.q('cancel_round_owner_addition'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('cancel_round_owner_addition', 'invalid', 'not_adder', $$select pg_temp.added_by('M', 'A')$$, pg_temp.q('cancel_round_owner_addition'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('cancel_round_owner_addition', 'invalid', 'expired', $$select pg_temp.added_by('M', 'E', '16 minutes')$$, pg_temp.q('cancel_round_owner_addition'), 1, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('cancel_round_owner_addition', 'idempotent', 'replay', pg_temp.q('add_round_owner'), pg_temp.q('cancel_round_owner_addition'), 2, $$select pg_temp.st_members('R1') || ' ' || pg_temp.res($1)$$),
-  ('cancellable_round_owner_ids', 'success', 'adder', pg_temp.q('add_round_owner'), pg_temp.q('cancellable_round_owner_ids'), 1, 'select pg_temp.ids($1)'),
-  ('cancellable_round_owner_ids', 'success', 'added_by_other_owner', $$select pg_temp.added_by('M', 'A')$$, pg_temp.q('cancellable_round_owner_ids'), 1, 'select pg_temp.ids($1)'),
-  ('cancellable_round_owner_ids', 'unauthorized', 'non_owner', $$select pg_temp.added_by('M', 'N')$$, pg_temp.q('cancellable_round_owner_ids'), 1, 'select pg_temp.ids($1)'),
   ('create_team', 'success', 'default', null, pg_temp.q('create_team'), 1, $$select pg_temp.st_new_team()$$),
   ('create_team', 'conflict', 'unnamed', null, pg_temp.q('create_team'), 1, $$select pg_temp.st_new_team()$$),
   ('join_team', 'success', 'default', null, pg_temp.q('join_team'), 1, $$select pg_temp.st_team('TG') || ' ret=' || pg_temp.alias_of($1::uuid)$$),
@@ -710,8 +690,8 @@ insert into rpc_call (rpc, aspect, variant, setup, call, repeat, probe) values
   ('delete_team_invite_code', 'unauthorized', 'default', null, pg_temp.q('delete_team_invite_code'), 1, $$select pg_temp.st_team('TG')$$),
   ('set_team_member_role', 'success', 'default', null, pg_temp.q('set_team_member_role'), 1, $$select pg_temp.st_team('TG')$$),
   ('set_team_member_role', 'unauthorized', 'default', null, pg_temp.q('set_team_member_role'), 1, $$select pg_temp.st_team('TG')$$),
-  ('issue_team_invite_code', 'success', 'default', null, pg_temp.q('issue_team_invite_code'), 1, $$select pg_temp.st_team('TN') || ' returned=' || coalesce((select (code = $1)::text from team_invites where team_id = pg_temp.id('TN')), '-')$$),
-  ('issue_team_invite_code', 'unauthorized', 'default', null, pg_temp.q('issue_team_invite_code'), 1, $$select pg_temp.st_team('TN') || ' returned=' || coalesce((select (code = $1)::text from team_invites where team_id = pg_temp.id('TN')), '-')$$),
+  ('issue_team_invite_code', 'success', 'default', null, pg_temp.q('issue_team_invite_code'), 1, $$select pg_temp.st_team('TN') || ' returned=' || coalesce((select (code = (regexp_match($1, '^\((\w+),'))[1])::text from team_invites where team_id = pg_temp.id('TN')), '-')$$),
+  ('issue_team_invite_code', 'unauthorized', 'default', null, pg_temp.q('issue_team_invite_code'), 1, $$select pg_temp.st_team('TN') || ' returned=' || coalesce((select (code = (regexp_match($1, '^\((\w+),'))[1])::text from team_invites where team_id = pg_temp.id('TN')), '-')$$),
   ('remove_team_member', 'success', 'default', null, pg_temp.q('remove_team_member'), 1, $$select pg_temp.st_team('TG')$$),
   ('remove_team_member', 'unauthorized', 'default', null, pg_temp.q('remove_team_member'), 1, $$select pg_temp.st_team('TG')$$),
   ('remove_team_member', 'success', 'self_admin', null, pg_temp.q('remove_team_member', '{"p_user_id":"@TR"}'), 1, $$select pg_temp.st_team('TG')$$),
@@ -944,14 +924,6 @@ insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
   ('clear_shots', 'invalid', 'shots_not_array', 'number_owner', 'error:[PT422]shot_list_invalid', 'events=2 shots=[1#1:X/s1 1#2:9/s1] ret=-'),
   ('clear_shots', 'idempotent', 'replay', 'number_owner', 'ok', 'events=3 shots=[1#2:9/s1] ret=[applied]'),
 
-  ('add_round_owner', 'success', 'default', 'number_owner', 'ok', 'owners=[A:- E:1 M:-] events=1 changes=[ADDED/M/-/E] ret=applied'),
-  ('add_round_owner', 'success', 'default', 'numberless_owner', 'ok', 'owners=[A:- E:1 M:-] events=1 changes=[ADDED/M/-/A] ret=applied'),
-  ('add_round_owner', 'unauthorized', 'default', 'reader', 'error:[PT403]add_round_owner_forbidden', 'owners=[A:- E:1] events=1 changes=[] ret=-'),
-  ('add_round_owner', 'unauthorized', 'default', 'numberless_teammate', 'error:[PT403]add_round_owner_forbidden', 'owners=[A:- E:1] events=1 changes=[] ret=-'),
-  ('add_round_owner', 'invalid', 'unknown_round', 'number_owner', 'ok', 'owners=[A:- E:1] events=1 changes=[] ret=MISSING'),
-  ('add_round_owner', 'invalid', 'round_disabled', 'number_owner', 'ok', 'owners=[E:1] events=2 changes=[] ret=DISABLED'),
-  ('add_round_owner', 'conflict', 'former_teammate', 'number_owner', 'error:[PT409]round_owner_not_teammate', 'owners=[A:- E:1] events=1 changes=[] ret=-'),
-  ('add_round_owner', 'idempotent', 'existing_owner', 'number_owner', 'ok', 'owners=[A:- E:1] events=1 changes=[] ret=applied'),
   ('leave_round', 'success', 'default', 'number_owner', 'ok', 'owners=[A:-] events=1 changes=[LEFT/E/-/E] ret=applied'),
   ('leave_round', 'success', 'default', 'numberless_owner', 'ok', 'owners=[E:1] events=1 changes=[LEFT/A/-/A] ret=applied'),
   ('leave_round', 'unauthorized', 'default', 'reader', 'error:[PT403]leave_round_forbidden', 'owners=[A:- E:1] events=1 changes=[] ret=-'),
@@ -964,18 +936,6 @@ insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
   ('set_round_owner_number', 'invalid', 'round_disabled', 'number_owner', 'ok', 'owners=[E:1] events=2 changes=[] ret=DISABLED'),
   ('set_round_owner_number', 'invalid', 'not_owner', 'number_owner', 'ok', 'owners=[A:- E:1] events=1 changes=[] ret=NOT_OWNER'),
   ('set_round_owner_number', 'idempotent', 'replay', 'number_owner', 'ok', 'owners=[A:2 E:1] events=1 changes=[NUMBER_CHANGED/A/2/E] ret=applied'),
-  ('cancel_round_owner_addition', 'success', 'default', 'number_owner', 'ok', 'owners=[A:- E:1] events=1 changes=[ADDED/M/-/E ADD_CANCELLED/M/-/E] ret=applied'),
-  ('cancel_round_owner_addition', 'success', 'default', 'numberless_owner', 'ok', 'owners=[A:- E:1] events=1 changes=[ADDED/M/-/A ADD_CANCELLED/M/-/A] ret=applied'),
-  ('cancel_round_owner_addition', 'unauthorized', 'default', 'reader', 'error:[PT403]cancel_round_owner_addition_forbidden', 'owners=[A:- E:1] events=1 changes=[] ret=-'),
-  ('cancel_round_owner_addition', 'invalid', 'unknown_round', 'number_owner', 'ok', 'owners=[A:- E:1] events=1 changes=[] ret=MISSING'),
-  ('cancel_round_owner_addition', 'invalid', 'round_disabled', 'number_owner', 'ok', 'owners=[E:1] events=2 changes=[] ret=DISABLED'),
-  ('cancel_round_owner_addition', 'invalid', 'not_owner', 'number_owner', 'ok', 'owners=[A:- E:1] events=1 changes=[] ret=NOT_OWNER'),
-  ('cancel_round_owner_addition', 'invalid', 'not_adder', 'number_owner', 'ok', 'owners=[A:- E:1 M:-] events=1 changes=[ADDED/M/-/A] ret=NOT_ADDER'),
-  ('cancel_round_owner_addition', 'invalid', 'expired', 'number_owner', 'ok', 'owners=[A:- E:1 M:-] events=1 changes=[ADDED/M/-/E] ret=EXPIRED'),
-  ('cancel_round_owner_addition', 'idempotent', 'replay', 'number_owner', 'ok', 'owners=[A:- E:1] events=1 changes=[ADDED/M/-/E ADD_CANCELLED/M/-/E] ret=NOT_OWNER'),
-  ('cancellable_round_owner_ids', 'success', 'adder', 'number_owner', 'ok', 'ids=[M]'),
-  ('cancellable_round_owner_ids', 'success', 'added_by_other_owner', 'number_owner', 'ok', 'ids=[]'),
-  ('cancellable_round_owner_ids', 'unauthorized', 'non_owner', 'reader', 'ok', 'ids=[]'),
   ('create_team', 'success', 'default', 'team_admin', 'ok', 'new_teams=1 members=[TR:admin]'),
   ('create_team', 'success', 'default', 'team_member', 'ok', 'new_teams=1 members=[TMB:admin]'),
   ('create_team', 'success', 'default', 'outsider', 'ok', 'new_teams=1 members=[TOUT:admin]'),
@@ -1031,6 +991,51 @@ insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
   ('save_round_as_preset', 'invalid', 'arrows_per_end_over_limit', 'number_owner', 'error:[23514]', 'presets=0 owner=- format=- bow=- distance_rows=0 distances=[]'),
   ('save_round_as_preset', 'invalid', 'unknown_target_face', 'number_owner', 'error:[23503]', 'presets=0 owner=- format=- bow=- distance_rows=0 distances=[]'),
   ('save_round_as_preset', 'idempotent', 'duplicate_save', 'number_owner', 'ok', 'presets=2 owner=number_owner format=field bow=compound distance_rows=4 distances=[a:50:true:6x6:0001 b:-:false:4x6:0001]');
+
+
+-- コードRPCの認可行列。チームの有無と番号の有無を認可条件にしない。
+insert into public.round_invites (round_id, code, expires_at) values (pg_temp.id('R1'), '0123456789AB', now() + interval '1 day');
+insert into rpc_actor (actor, alias) values ('missing_user', 'UNKNOWN');
+insert into rpc_call (rpc, aspect, variant, setup, call, repeat, probe) values
+ ('issue_round_invite_code', 'success', 'default', null, pg_temp.resolve('select public.issue_round_invite_code(''@R3'', 3600)'), 1,
+  $$select format('codes=%s returned=%s', (select count(*) from round_invites where round_id = pg_temp.id('R3')), coalesce($1 like '(' || (select code from round_invites where round_id = pg_temp.id('R3')) || ',%', false))$$),
+ ('delete_round_invite_code', 'success', 'default', null, pg_temp.resolve('select public.delete_round_invite_code(''@R1'')'), 1,
+  $$select 'codes=' || count(*) from round_invites where round_id = pg_temp.id('R1')$$),
+ ('join_round', 'success', 'default', null, 'select public.join_round(''0123456789AB'')', 1,
+  $$select format('owners=%s added=%s returned=%s', (select count(*) from round_owners where round_id = pg_temp.id('R1')), (select count(*) from round_owner_events where round_id = pg_temp.id('R1')), coalesce($1::uuid = pg_temp.id('R1'), false))$$);
+
+insert into rpc_expected (rpc, aspect, variant, actor, result, state)
+select fn, 'success', 'default', actor,
+ case
+  when fn = 'join_round' and actor in ('nameless', 'missing_user') then 'error:[PT409]round_joiner_unnamed'
+  when actor = 'missing_user' then 'error:[PT403]' || fn || '_forbidden'
+  when fn = 'join_round' and actor = 'nameless' then 'error:[PT409]round_joiner_unnamed'
+  when fn = 'join_round' then 'ok'
+  when fn = 'issue_round_invite_code' and actor = 'number_owner' then 'ok'
+  when fn = 'delete_round_invite_code' and actor in ('number_owner', 'numberless_owner') then 'ok'
+  else 'error:[PT403]' || fn || '_forbidden' end,
+ case fn
+  when 'issue_round_invite_code' then case when actor = 'number_owner' then 'codes=1 returned=t' else 'codes=0 returned=f' end
+  when 'delete_round_invite_code' then case when actor in ('number_owner', 'numberless_owner') then 'codes=0' else 'codes=1' end
+  else case when actor in ('number_owner', 'numberless_owner') then 'owners=2 added=0 returned=t'
+    when actor in ('nameless', 'missing_user') then 'owners=2 added=0 returned=f'
+    else 'owners=3 added=1 returned=t' end end
+from rpc_actor cross join (values ('issue_round_invite_code'), ('delete_round_invite_code'), ('join_round')) as f(fn);
+
+-- 招待の照会は、名前の有無・所有・所属を条件にせず、実在する本人であることだけを求める。
+insert into rpc_call (rpc, aspect, variant, setup, call, repeat, probe) values
+ ('lookup_team_invite', 'success', 'default', null,
+  'select concat_ws(''/'', name, array_to_string(admin_names, '',''), member_count) from public.lookup_team_invite(''MatrixCodeTarget'')', 1, $$select coalesce($1, '-')$$),
+ ('lookup_round_invite', 'success', 'default', null,
+  'select concat_ws(''/'', name, date, array_to_string(owner_names, '','')) from public.lookup_round_invite(''0123456789AB'')', 1,
+  $$select coalesce($1, '-')$$);
+insert into rpc_expected (rpc, aspect, variant, actor, result, state)
+select fn, 'success', 'default', actor,
+ case when actor = 'missing_user' then 'error:[PT403]' || fn || '_forbidden' else 'ok' end,
+ case when actor = 'missing_user' then '-' else state end
+from rpc_actor cross join (values
+ ('lookup_team_invite', 'Target/TR,TR2/4'),
+ ('lookup_round_invite', 'Matrix Outdoor/2026-01-01/E,A')) as f(fn, state);
 
 create temp table rpc_actual as
 select e.rpc, e.aspect, e.variant, e.actor, r.result, r.state

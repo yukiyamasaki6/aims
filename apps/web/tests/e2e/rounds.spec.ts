@@ -289,7 +289,7 @@ test.describe("入力中のラウンドを続ける(ホーム)", () => {
       await expect(card).toContainText(roundsText("formatOption.outdoor"));
       await expect(card).toContainText(roundsText("bowTypeOption.recurve"));
       await expect(card).toContainText(totals);
-      await expect(page.getByText(sharedText("fetchOffline"))).toHaveCount(0);
+      await expect(page.getByText(sharedText("offline"))).toHaveCount(0);
 
       // 入力中のラウンドのカードを押し、オフラインのままラウンド詳細を開く。
       await card.click();
@@ -375,15 +375,14 @@ test.describe("形を決める・直す", () => {
     await expect(summary).toHaveText(expected);
   });
 
-  test("ヘッダーのラウンド名を押して入力欄で変え、Enterで確定すると、すぐに反映され、再読み込みしても保たれる", async ({
+  test("ヘッダーのラウンド名を押してダイアログで変え、保存すると、すぐに反映され、再読み込みしても保たれる", async ({
     page,
   }) => {
-    // ヘッダーの名前を押して入力欄に変え、新しい名前をEnterで確定すると、すぐに反映される。
+    // ヘッダーの名前を押して開くダイアログで新しい名前を保存すると、すぐに反映される。
     await openRound(page);
     const sent = page.waitForResponse(UPDATE_ROUND_RPC);
     await editRoundName(page, "ヘッダーで変えた名前");
     await expect(roundName(page)).toContainText("ヘッダーで変えた名前");
-    await expect(page.getByTestId("round-name-input")).toBeHidden();
 
     // 再読み込みして、変えた名前が残ることを確かめる。
     await reloadAfter(page, sent);

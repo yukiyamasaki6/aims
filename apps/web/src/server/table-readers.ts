@@ -16,11 +16,13 @@ type ReaderTable<
 type TableReader = ReaderTable<{
   // ラウンドの写しの取得と、的とプリセットの写しの取得・プリセットの削除。
   rounds: "rounds";
+  round_invites: "rounds";
   target_faces: "rounds";
   preset_rounds: "rounds";
-  // チームの一覧と、利用者の名前。
+  // チームの一覧。
   teams: "teams";
-  users: "teams";
+  // 利用者の名前。
+  users: "profile";
   // 埋め込みか関数を通してだけ読む表。
   distances: "none";
   round_owners: "none";

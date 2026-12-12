@@ -61,7 +61,6 @@ function depsOf() {
     visibility: createFakeVisibility(),
     clock,
     ids: createFakeUniqueIds().ids,
-    teams: { fetchPeople: vi.fn() },
     pageNavigation: { go: vi.fn(), replace: vi.fn() },
   };
   return { deps, database };
@@ -73,7 +72,7 @@ beforeEach(async () => {
 });
 
 describe("createRounds", () => {
-  it("生成は、通信もチームの照会もしない", () => {
+  it("生成は通信しない", () => {
     // Given
     const { deps, database } = depsOf();
     const storage = createStorage();
@@ -85,7 +84,6 @@ describe("createRounds", () => {
     expect(
       Object.values(database).every((fn) => fn.mock.calls.length === 0),
     ).toBe(true);
-    expect(deps.teams.fetchPeople).not.toHaveBeenCalled();
   });
 
   it("入口と履歴へは、開始、利用者、保存の完了待ち、古い版の通知、読める範囲が変わった通知、的の一覧の取得だけを出す", async () => {

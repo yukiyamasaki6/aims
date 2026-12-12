@@ -2,8 +2,13 @@
 
 import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type ReactNode, useState } from "react";
-import { ROUNDS_PATH } from "@/routes";
+import { type ReactNode, useEffect, useState } from "react";
+import {
+  ROUND_ASSIGN_PARAM,
+  ROUND_ASSIGN_VALUE,
+  ROUNDS_PATH,
+  roundPath,
+} from "@/routes";
 import { Button, ConfirmDialog } from "@/ui";
 import { useRoundRecords } from "../ledger";
 import { RoundMembersDialog } from "../membership";
@@ -33,9 +38,9 @@ import { SavePresetDialog } from "./save-preset-dialog";
 import { formatAverage } from "./score-colors";
 import { useScorecardDeps } from "./scorecard-context";
 import {
+  RoundInviteButton,
   RoundMenu,
   RoundNameEditor,
-  RoundShareButton,
 } from "./scorecard-header";
 import { type KeypadLayout, useKeypad } from "./use-keypad";
 import { type ShotInput, useShotInput } from "./use-shot-input";
@@ -53,8 +58,9 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
   const inProgress = isRoundInProgress(state) && !state.readOnly;
   const input = useShotInput(roundId, state, inProgress);
   const keypad = useKeypad({ ...input.input, distances: state.distances });
-  // 所有者のダイアログは、ヘッダーの共有のボタンと、射手の選択欄の「射手を登録」から開く。
+  // 所有者のダイアログは、ヘッダーのメニューと射手の選択欄の「射手を登録」、参加の直後に開く。
   const [membersOpen, setMembersOpen] = useState(false);
+  useAssignmentAfterJoin(roundId, state.owners, () => setMembersOpen(true));
   const { readOnly } = state;
   // テンキーの中身と射手の選択欄。指すマスがあるか、格納の動きの間(直近の距離を保持)だけ付く。一度も指していないときは距離が無く、付かない。
   const distance = keypad.keypadDistance;
@@ -80,7 +86,7 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
           roundId={roundId}
           state={state}
           targetFaces={targetFaces}
-          onShare={() => setMembersOpen(true)}
+          onShooters={() => setMembersOpen(true)}
         />
       }
     >
@@ -130,6 +136,25 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
   );
 }
 
+// 参加の直後(URLの印)は、自分を含む所有者を読み込んだ時点で1度だけ、番号が無ければ`open`を呼び、印の無いURLに置き換える。
+function useAssignmentAfterJoin(
+  roundId: string,
+  owners: readonly RoundOwner[],
+  open: () => void,
+) {
+  const records = useRoundRecords();
+  const { navigation } = useScorecardDeps();
+  const self = owners.find((owner) => owner.user_id === records.user());
+  useEffect(() => {
+    const mark = new URLSearchParams(window.location.search).get(
+      ROUND_ASSIGN_PARAM,
+    );
+    if (!self || mark !== ROUND_ASSIGN_VALUE) return;
+    if (self.shooter_number === null) open();
+    navigation.replace(roundPath(roundId));
+  }, [self, roundId, navigation, open]);
+}
+
 // 本文のスクロール領域。縦の列の中で、完了の帯・テンキーはこの外に置き、この領域がその間の高さで内部スクロールする。領域の矩形が、行が見える範囲そのものになる。
 function ScrollArea({
   keypad,
@@ -177,13 +202,13 @@ function ScorecardTitle({
   );
 }
 
-// ヘッダーの操作。プリセットとして保存と、(読むだけでなければ)共有とラウンドのメニュー。
+// ヘッダーの操作。プリセットとして保存と、(読むだけでなければ)招待とラウンドのメニュー。
 function ScorecardActions({
   roundId,
   state,
   targetFaces,
-  onShare,
-}: ScorecardProps & { onShare: () => void }) {
+  onShooters,
+}: ScorecardProps & { onShooters: () => void }) {
   const records = useRoundRecords();
   const { navigation } = useScorecardDeps();
   const origin = useRoundOrigin();
@@ -198,9 +223,10 @@ function ScorecardActions({
       />
       {!state.readOnly && (
         <>
-          <RoundShareButton onClick={onShare} />
+          <RoundInviteButton roundId={roundId} />
           <RoundMenu
             roundId={roundId}
+            onShooters={onShooters}
             shared={state.owners.length > 1}
             // 外れたら遷移元へ置き換えて移る(画面を離れた後は、外れる確認が呼ばない)。
             onLeft={() => navigation.replace(originPathOf(origin))}
@@ -400,7 +426,7 @@ function CompleteRoundBar({
   );
 }
 
-// 読むだけで開いたラウンドの、名前を決めた所有者の名前(加わった順)。完了の帯とテンキーの代わりに、左下に出す。
+// 読むだけで開いたラウンドの、所有者の名前(加わった順)。完了の帯とテンキーの代わりに、左下に出す。
 function ReadOnlyOwners({ owners }: { owners: readonly RoundOwner[] }) {
   const t = useTranslations("rounds");
   const names = owners.flatMap((owner) => (owner.name ? [owner.name] : []));

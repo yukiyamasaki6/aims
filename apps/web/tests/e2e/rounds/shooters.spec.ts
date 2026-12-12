@@ -5,13 +5,14 @@ import {
   getCaseUserEmail,
   waitForHydration,
 } from "../helpers/auth";
+import { addOwner } from "../helpers/local-db";
 import {
   getDistanceIds,
   openOtherDevice,
   recordShotAs,
 } from "../helpers/other-device";
 import { addRound, createPreparedUser } from "../helpers/round-fixtures";
-import { createRound } from "../helpers/rounds";
+import { createRound, signInAsTestUser } from "../helpers/rounds";
 import { cell, expectCells } from "../helpers/score-cells";
 import { createOtherUser, createTeam, nameUser } from "../helpers/teams";
 
@@ -22,7 +23,7 @@ test.use({ storageState: { cookies: [], origins: [] } });
 const named = (shooterNumber: string, name: string) =>
   roundsText("shooterLabelNamed", { number: shooterNumber, name });
 
-test("所有者がチームの仲間と共有し、射手2の行の選択欄で仲間を選んで割り当て、射手2を選んで記録すると、矢は射手2で保存され、再読み込み後にその矢のマスを押すと射手2に仲間の名前が出る", async ({
+test("射手2の行で共同所有者を選んで割り当て、射手2を選んで記録すると、矢は射手2で保存され、再読み込み後にその矢のマスを押すと射手2に仲間の名前が出る", async ({
   page,
 }) => {
   // 同じチームの2人と、自分の入力中のラウンドを用意して開く。
@@ -35,27 +36,15 @@ test("所有者がチームの仲間と共有し、射手2の行の選択欄で�
   await page.goto(`/rounds/${roundId}`);
   await waitForHydration(page);
 
-  // 共有のボタンから「追加」を押し、仲間と共有すると、仲間の行が「共有取消」になる。
-  await page.getByTestId("round-share-trigger").click();
-  await page.getByTestId("round-members-add").click();
-  const mateRow = page
-    .getByTestId("member-list")
-    .getByRole("listitem")
-    .filter({ hasText: "鈴木" });
-  await mateRow
-    .getByRole("button", { name: roundsText("membersShare"), exact: true })
-    .click();
-  await expect(
-    mateRow.getByRole("button", {
-      name: roundsText("membersUnshare"),
-      exact: true,
-    }),
-  ).toBeEnabled();
-
-  // Escapeでラウンド共有だけを閉じ、射手を登録に戻る。
-  await page.keyboard.press("Escape");
-  await expect(page.getByTestId("round-share-dialog")).toHaveCount(0);
-  await expect(page.getByTestId("round-members-add")).toBeVisible();
+  // 射手割当の前提として共同所有者を準備し、射手を登録を開く。
+  const mateSession = await signInAsTestUser(mate.email);
+  try {
+    await addOwner({ roundId, userId: mateSession.userId });
+  } finally {
+    await mateSession.supabase.auth.stopAutoRefresh();
+  }
+  await page.getByTestId("round-menu-trigger").click();
+  await page.getByTestId("round-shooters").click();
 
   // 射手2の行の選択欄で仲間を選ぶ。
   const slotSelect = page.getByTestId("shooter-slot-select-2");

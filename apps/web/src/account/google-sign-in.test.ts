@@ -196,6 +196,38 @@ describe("Googleでのサインインの手続き", () => {
       expect(view.observedState.running).toBe(true);
     });
 
+    it("招待が遷移元なら、戻りの`code`を外しても招待を残し、交換の後に招待へ置き換える", async () => {
+      // Given
+      const returnTo = encodeURIComponent("/rounds/join?invite=0123456789AB");
+      const {
+        googleSignIn,
+        search,
+        authenticator,
+        replace,
+        loadReplacing,
+        viewOf,
+      } = setup({ search: `?returnTo=${returnTo}&code=x` });
+      authenticator.exchangeGoogleCode.mockResolvedValue({ kind: "accepted" });
+      const view = viewOf(initialGoogleSignInFlow);
+
+      // When
+      await googleSignIn.resume(
+        { destination: "/rounds/join?invite=0123456789AB", search },
+        view,
+      );
+
+      // Then
+      expect(replace).toHaveBeenCalledExactlyOnceWith(
+        `/signin?returnTo=${returnTo}`,
+      );
+      expect(authenticator.exchangeGoogleCode).toHaveBeenCalledExactlyOnceWith(
+        "x",
+      );
+      expect(loadReplacing).toHaveBeenCalledExactlyOnceWith(
+        "/rounds/join?invite=0123456789AB",
+      );
+    });
+
     it("遷移元が経路の規則で拒否される値(外部のURL)なら、ホームへ置き換える", async () => {
       // Given
       const { googleSignIn, search, loadReplacing, viewOf } = setup({

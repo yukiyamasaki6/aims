@@ -6,8 +6,9 @@ DBの実体(表)の意味、実体の間の関係、各表の列、複数の機�
 
 | 実体 | 意味 |
 | :--- | :--- |
-| `users` | 利用者。認証のアカウントと1対1で対応し、チームのメンバーに見せる名前を持つ。「削除済みの利用者」という特別な1行があり、削除したアカウントが残した操作の履歴は、操作した人としてこの行を指す。この行の利用者でサインインすることはできない |
+| `users` | 利用者。認証のアカウントと1対1で対応し、ほかの利用者に見せる名前を持つ。「削除済みの利用者」という特別な1行があり、削除したアカウントが残した操作の履歴は、操作した人としてこの行を指す。この行の利用者でサインインすることはできない |
 | `rounds` | ラウンド。1回の練習や試合の記録の単位で、種別、弓種、状態(入力中か完了か)を持つ |
+| `round_invites` | ラウンドの招待コード(`rounds/co-ownership`) |
 | `round_owners` | ラウンドの所有者(`rounds/co-ownership`)と、所有者が持つ射手の番号(`rounds/shooters`) |
 | `distances` | ラウンドの中の1つの距離と、その構成(エンド数、1エンドの射数、的) |
 | `shots` | 1つのマスに記録した矢の点数と、その矢の射手の番号。マスは、1本の矢を記録する枠で、距離、エンド、マスの番号で決まる。マスの番号が、そのエンドの中で矢を射った順を表す |
@@ -21,6 +22,7 @@ DBの実体(表)の意味、実体の間の関係、各表の列、複数の機�
 erDiagram
     users ||--o{ round_owners : "所有する"
     rounds ||--|{ round_owners : "所有される"
+    rounds ||--o| round_invites : "招待コードを持つ"
     rounds ||--o{ distances : "持つ"
     distances ||--o{ shots : "マスごとに持つ"
     target_faces ||--o{ distances : "使われる"
@@ -65,6 +67,13 @@ erDiagram
         timestamp created_at "作成時刻"
         timestamp updated_at "最終更新時刻"
     }
+    round_invites {
+        uuid round_id PK, FK "対象ラウンド [削除は連鎖]"
+        string code UK "招待コード [NOT NULL] [UK] [暗号学的乱数から作るCrockford Base32の12文字]"
+        timestamp expires_at "有効期限 [NOT NULL] [期限ちょうどは切れ]"
+        timestamp created_at "作成時刻 [NOT NULL] [DEFAULT: now()]"
+        timestamp updated_at "最終更新時刻 [NOT NULL] [DEFAULT: now()] [更新時に設定]"
+    }
     teams {
         uuid id PK "サロゲートID"
         string name "チームの名前 [NOT NULL] [CHECK: <> '']"
@@ -81,6 +90,7 @@ erDiagram
     team_invites {
         uuid team_id PK, FK "チーム [削除は連鎖]"
         string code UK "招待コード [NOT NULL] [UK] [暗号学的乱数から作るCrockford Base32の12文字]"
+        timestamp expires_at "有効期限 [NULLABLE: null=無期限] [期限ちょうどは切れ]"
         timestamp created_at "作成時刻"
         timestamp updated_at "最終更新時刻"
     }
@@ -162,7 +172,7 @@ erDiagram
         uuid user_id FK "対象の所有者 [NOT NULL] [FK: users、削除は連鎖しない]"
         uuid author_id FK "操作実行ユーザ [NOT NULL] [FK: users、削除は連鎖しない]"
         bigint seq "変更の順 [自動の連番]"
-        string type "操作種別 [CHECK: ADDED / NUMBER_CHANGED / LEFT / ACCOUNT_DELETED / ADD_CANCELLED]"
+        string type "操作種別 [CHECK: ADDED / NUMBER_CHANGED / LEFT / ACCOUNT_DELETED]"
         bigint shooter_number "操作の後の射手の番号 [NULLABLE: null=番号なし] [CHECK: 1〜4]"
         timestamp created_at "サーバー受領時刻 [DEFAULT: clock_timestamp()]"
         timestamp updated_at "最終更新時刻"

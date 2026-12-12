@@ -42,7 +42,7 @@ describe("FetchState", () => {
       );
 
       // Then
-      expect(screen.getByText(sharedText("fetchOffline"))).toBeInTheDocument();
+      expect(screen.getByText(sharedText("offline"))).toBeInTheDocument();
       expect(screen.queryByRole("alert")).toBeNull();
       expect(
         screen.getByRole("button", { name: sharedText("fetchRetry") }),

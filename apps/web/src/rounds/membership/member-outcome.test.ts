@@ -1,100 +1,14 @@
 import { describe, expect, it } from "vitest";
-import type { People } from "@/teams";
 import type { RoundOwner } from "../rules";
 import {
-  isRefreshFailed,
+  codeFailureOf,
   type MemberFailure,
   type MemberOperation,
   type MemberOutcome,
   type MemberRejection,
   memberFailureOf,
   ownersWithNumber,
-  shareListOf,
-  shareStateOf,
 } from "./member-outcome";
-
-const owners: RoundOwner[] = [
-  { user_id: "self", shooter_number: 1, name: "わたなべ" },
-  { user_id: "aoki", shooter_number: null, name: "あおき" },
-];
-
-describe("shareStateOf", () => {
-  it.each([
-    ["所有者でない利用者", "ueda", "open"],
-    ["追加を取り消せる所有者", "aoki", "cancellable"],
-    ["ほかの所有者", "self", "shared"],
-  ])("%s(%s)の状態は、%sになる", (_name, userId, expected) => {
-    // Given
-
-    // When
-    const state = shareStateOf(userId, owners, ["aoki", "ueda"]);
-
-    // Then
-    expect(state).toBe(expected);
-  });
-});
-
-describe("shareListOf", () => {
-  const morning = {
-    id: "team-morning",
-    name: "朝練",
-    members: [
-      { id: "self", name: "わたなべ" },
-      { id: "ueda", name: "うえだ" },
-    ],
-  };
-  const night = {
-    id: "team-night",
-    name: "夜練",
-    members: [
-      { id: "self", name: "わたなべ" },
-      { id: "aoki", name: "あおき" },
-    ],
-  };
-  const peopleOf = (teams: People["teams"]): People => ({
-    selfId: "self",
-    teams,
-  });
-  const everyone = ["self", "ueda", "aoki"].sort();
-  const idsOf = (list: ReturnType<typeof shareListOf>) => ({
-    teamId: list.teamId,
-    members: list.members.map((m) => m.id).sort(),
-  });
-
-  it("選んでいないとき、所属するチームが1つならそのチームを選び、そのメンバーを並べる", () => {
-    // Given
-
-    // When
-    const list = shareListOf(peopleOf([morning]), undefined);
-
-    // Then
-    expect(list).toEqual({ teamId: "team-morning", members: morning.members });
-  });
-
-  it.each([
-    ["選んでいないとき、所属するチームが複数なら", undefined],
-    ["指定なしを選んでいるなら", null],
-    ["選んだチームが所属に無いなら", "team-left"],
-  ])("%s、指定なしにして全てのチームのメンバーを並べる", (_name, teamId) => {
-    // Given
-
-    // When
-    const list = shareListOf(peopleOf([morning, night]), teamId);
-
-    // Then
-    expect(idsOf(list)).toEqual({ teamId: null, members: everyone });
-  });
-
-  it("チームを選んでいるなら、そのチームのメンバーを並べる", () => {
-    // Given
-
-    // When
-    const list = shareListOf(peopleOf([morning, night]), "team-night");
-
-    // Then
-    expect(list).toEqual({ teamId: "team-night", members: night.members });
-  });
-});
 
 const applied: MemberOutcome["write"] = {
   status: "ok",
@@ -104,59 +18,42 @@ const rejected = (reason: MemberRejection): MemberOutcome["write"] => ({
   status: "ok",
   data: { applied: false, reason },
 });
-const refreshed = "ok" as const;
-const notFound = "not-found" as const;
 const offlineWrite = { status: "offline" } as const;
 const failedWrite = { status: "error" } as const;
 
-const OPERATIONS: readonly MemberOperation[] = [
-  "addOwner",
-  "cancelAddition",
-  "setNumber",
-  "leave",
-];
+const OPERATIONS: readonly MemberOperation[] = ["setNumber", "leave"];
 
-// 所有者の操作ごとに、呼び出しと取り直しの結果から示す失敗の種類。
+// 所有者の操作ごとに、呼び出しの結果から示す失敗の種類。
 describe("memberFailureOf", () => {
   describe.each(OPERATIONS)("操作が%sのとき", (operation) => {
     it("呼び出しが通信できなければ、通信できないことを示す", () => {
       // Given
 
       // When
-      const kind = memberFailureOf(operation, {
-        write: offlineWrite,
-        refresh: null,
-      });
+      const kind = memberFailureOf(operation, { write: offlineWrite });
 
       // Then
       expect(kind).toBe("offline");
     });
 
-    it("呼び出しが届かない・サーバーの失敗なら、取り直しが通信できなくても、その操作の失敗を示す", () => {
+    it("呼び出しが届かない・サーバーの失敗なら、その操作の失敗を示す", () => {
       // Given
 
       // When
-      const kinds = [refreshed, "offline" as const, null].map((refresh) =>
-        memberFailureOf(operation, { write: failedWrite, refresh }),
-      );
+      const kind = memberFailureOf(operation, { write: failedWrite });
 
       // Then
-      expect(kinds).toEqual(Array(3).fill(`${operation}Failed`));
+      expect(kind).toBe(`${operation}Failed`);
     });
 
-    it("MISSINGで画面が残れば、未送信のラウンドであることを示し、取り直しの「見つからない」は失敗にしない", () => {
+    it("MISSINGなら、未送信のラウンドであることを示す", () => {
       // Given
 
       // When
-      const kinds = [refreshed, notFound].map((refresh) =>
-        memberFailureOf(operation, {
-          write: rejected("MISSING"),
-          refresh,
-        }),
-      );
+      const kind = memberFailureOf(operation, { write: rejected("MISSING") });
 
       // Then
-      expect(kinds).toEqual(["unsent", "unsent"]);
+      expect(kind).toBe("unsent");
     });
 
     it("成功と、ラウンドの削除(DISABLED)は、何も示さない", () => {
@@ -164,7 +61,7 @@ describe("memberFailureOf", () => {
 
       // When
       const kinds = [applied, rejected("DISABLED")].map((write) =>
-        memberFailureOf(operation, { write, refresh: refreshed }),
+        memberFailureOf(operation, { write }),
       );
 
       // Then
@@ -173,66 +70,16 @@ describe("memberFailureOf", () => {
   });
 
   it.each<[MemberOperation, MemberRejection, MemberFailure]>([
-    ["addOwner", "FORBIDDEN", "addOwnerFailed"],
-    ["cancelAddition", "NOT_OWNER", "cancelAdditionFailed"],
-    ["cancelAddition", "NOT_ADDER", "cancelAdditionFailed"],
-    ["cancelAddition", "EXPIRED", "cancelAdditionFailed"],
     ["setNumber", "NOT_OWNER", "setNumberFailed"],
     ["leave", "UNSENT_RECORDS", "unsentRecords"],
   ])("%sが%sで効かなければ、%sを示す", (operation, reason, expected) => {
     // Given
 
     // When
-    const kind = memberFailureOf(operation, {
-      write: rejected(reason),
-      refresh: refreshed,
-    });
+    const kind = memberFailureOf(operation, { write: rejected(reason) });
 
     // Then
     expect(kind).toBe(expected);
-  });
-
-  it("抜けるの後の取り直しが通信できない・失敗なら、効かなかった理由より先に、通信できないこと・抜けるの失敗を示す", () => {
-    // Given
-
-    // When
-    const kinds = (["offline", "error"] as const).map((refresh) =>
-      memberFailureOf("leave", { write: rejected("MISSING"), refresh }),
-    );
-
-    // Then
-    expect(kinds).toEqual(["offline", "leaveFailed"]);
-  });
-
-  it.each<MemberOperation>(["addOwner", "cancelAddition", "setNumber"])(
-    "%sの後の取り直しが通信できない・失敗なら、操作の失敗は示さず、取り直しの失敗とする",
-    (operation) => {
-      // Given
-
-      // When
-      const results = (["offline", "error"] as const).map((refresh) => {
-        const outcome = { write: applied, refresh };
-        return [memberFailureOf(operation, outcome), isRefreshFailed(outcome)];
-      });
-
-      // Then
-      expect(results).toEqual([
-        [null, true],
-        [null, true],
-      ]);
-    },
-  );
-
-  it("取り直しの成功・「見つからない」・「延期」・取り直していないことは、取り直しの失敗にしない", () => {
-    // Given
-
-    // When
-    const results = [refreshed, notFound, "deferred" as const, null].map(
-      (refresh) => isRefreshFailed({ write: applied, refresh }),
-    );
-
-    // Then
-    expect(results).toEqual([false, false, false, false]);
   });
 
   it.each<MemberOperation>(["setNumber", "leave"])(
@@ -241,10 +88,7 @@ describe("memberFailureOf", () => {
       // Given
 
       // When
-      const kind = memberFailureOf(operation, {
-        write: rejected("FORBIDDEN"),
-        refresh: refreshed,
-      });
+      const kind = memberFailureOf(operation, { write: rejected("FORBIDDEN") });
 
       // Then
       expect(kind).toBeNull();
@@ -286,5 +130,24 @@ describe("ownersWithNumber", () => {
       ["user-2", null],
       ["user-3", null],
     ]);
+  });
+});
+
+describe("codeFailureOf", () => {
+  it.each([
+    ["通信できない", { status: "offline" }, "offline"],
+    ["失敗", { status: "error" }, "failed"],
+    ["成功", { status: "ok", data: "done" }, null],
+    [
+      "権限がない無効化(取り直した状態を示す)",
+      { status: "ok", data: "forbidden" },
+      null,
+    ],
+  ] as const)("%sは%sにする", (_name, write, expected) => {
+    // Given
+    // When
+    const failure = codeFailureOf({ write, code: null });
+    // Then
+    expect(failure).toBe(expected);
   });
 });

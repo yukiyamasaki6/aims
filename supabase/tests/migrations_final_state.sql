@@ -4,7 +4,7 @@
 
 begin;
 
-select plan(15);
+select plan(25);
 
 select is(
   (select count(*) from pg_class where oid in ('public.distances_round_id_idx'::regclass, 'public.round_owners_user_id_idx'::regclass)
@@ -120,13 +120,13 @@ exception when others then
 end;
 $$;
 
--- 5種類の記録はRPCのテストが作る。ここでは、それ以外の種類を表が拒否することを確かめる。
+-- 4種類の記録はRPCのテストが作る。ここでは、それ以外の種類を表が拒否することを確かめる。
 select is(
   (select string_agg(t.type || '=' || pg_temp.try_owner_event(t.type), ' ' order by t.ord)
-    from unnest(array['ADDED', 'NUMBER_CHANGED', 'LEFT', 'ACCOUNT_DELETED', 'ADD_CANCELLED', 'CREATED', 'UPDATED'])
+    from unnest(array['ADDED', 'NUMBER_CHANGED', 'LEFT', 'ACCOUNT_DELETED', 'CREATED', 'UPDATED'])
       with ordinality as t(type, ord)),
-  'ADDED=ok NUMBER_CHANGED=ok LEFT=ok ACCOUNT_DELETED=ok ADD_CANCELLED=ok CREATED=23514 UPDATED=23514',
-  '所有者の変更履歴の種類は、追加、番号の変更、離脱、アカウント削除、追加の取り消しだけである'
+  'ADDED=ok NUMBER_CHANGED=ok LEFT=ok ACCOUNT_DELETED=ok CREATED=23514 UPDATED=23514',
+  '所有者の変更履歴の種類は、追加、番号の変更、離脱、アカウント削除だけである'
 );
 
 select is(
@@ -187,6 +187,42 @@ select is(
              join pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.attnum) = 'round_id,shooter_number'),
   2::bigint,
   'shotsとshot_eventsは(round_id, shooter_number)の索引を持つ'
+);
+
+
+select is(pg_temp.keys(array['public.round_invites']::regclass[]),
+ 'round_invites:p:round_id round_invites:u:code', 'コードはラウンドごと1件で全ラウンドで一意');
+select is(pg_temp.own_fks(array['public.round_invites']::regclass[]),
+ 'round_invites:round_id->rounds:c', 'コードはラウンドを参照し物理削除に連鎖する');
+select results_eq(
+ $$select column_name::text collate "default", data_type::text collate "default", is_nullable::text collate "default" from information_schema.columns where table_schema='public' and table_name='round_invites' order by ordinal_position$$,
+ $$values ('round_id','uuid','NO'),('code','text','NO'),('expires_at','timestamp with time zone','NO'),('created_at','timestamp with time zone','NO'),('updated_at','timestamp with time zone','NO')$$,
+ 'コード表は5列の型とNOT NULLを持つ(期限は必須)');
+select is((select column_default from information_schema.columns where table_schema='public' and table_name='round_invites' and column_name='expires_at'), null, 'ラウンドのコードの期限は既定値を持たない');
+select is((select column_default from information_schema.columns where table_schema='public' and table_name='team_invites' and column_name='expires_at'), null, 'チームのコードの期限は既定値を持たない');
+select is((select count(*) from information_schema.columns where table_schema='public' and table_name='round_invites' and column_name in ('created_at','updated_at') and column_default='now()'),2::bigint,'コードの両時刻はnow()を既定値にする');
+select is(
+  array[
+    pg_get_function_result('public.issue_round_invite_code(uuid,integer)'::regprocedure),
+    pg_get_function_result('public.issue_team_invite_code(uuid,integer)'::regprocedure)
+  ],
+  array_fill('TABLE(code text, expires_at timestamp with time zone)'::text, array[2]),
+  '発行は、発行したコードと期限を返す'
+);
+select results_eq(
+ $$select column_name::text collate "default", is_nullable::text collate "default" from information_schema.columns where table_schema='public' and table_name='team_invites' and column_name = 'expires_at'$$,
+ $$values ('expires_at','YES')$$,
+ 'チームのコードの期限はNULL(無期限)を許す');
+select is((select count(*) from pg_constraint where conrelid = 'public.round_invites'::regclass and contype = 'c'), 0::bigint, 'ラウンドのコード表はcodeの形式の検査を持たない');
+
+-- 招待コードだけで呼べる照会は、返す列を増やすと参加の前に見せる情報が増える。
+select is(
+  array[
+    pg_get_function_result('public.lookup_team_invite(text)'::regprocedure),
+    pg_get_function_result('public.lookup_round_invite(text)'::regprocedure)
+  ],
+  array['TABLE(name text, admin_names text[], member_count integer)', 'TABLE(name text, date date, owner_names text[])'],
+  '招待の照会は、チームの名前・管理者名・メンバー数、ラウンドの名前・日付・所有者名だけを返す'
 );
 
 select * from finish();

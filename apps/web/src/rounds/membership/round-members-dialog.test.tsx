@@ -3,8 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { NEW_TEAM_PATH } from "@/routes";
-import type { People } from "@/teams";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import type { RoundOwner } from "../rules";
 import type { MemberOutcome } from "./member-outcome";
@@ -15,7 +13,7 @@ import {
 import { RoundMembersDialog } from "./round-members-dialog";
 
 const t = translatorFor("rounds");
-const sharedText = translatorFor("shared");
+const _sharedText = translatorFor("shared");
 
 const self: RoundOwner = { user_id: "user-1", shooter_number: 1, name: null };
 const sato: RoundOwner = { user_id: "user-2", shooter_number: 2, name: "佐藤" };
@@ -27,37 +25,7 @@ const suzuki: RoundOwner = {
 // 認証中の利用者(user-1)は名前を持たず番号1、佐藤は番号2、鈴木は番号を持たない。
 const owners = [self, sato, suzuki];
 
-const morning = {
-  id: "team-morning",
-  name: "朝練",
-  members: [
-    { id: "user-1", name: "わたなべ" },
-    { id: "user-2", name: "佐藤" },
-    { id: "user-4", name: "田中" },
-  ],
-};
-const night = {
-  id: "team-night",
-  name: "夜練",
-  members: [
-    { id: "user-1", name: "わたなべ" },
-    { id: "user-5", name: "高橋" },
-  ],
-};
-const peopleOf = (...teams: People["teams"]): People => ({
-  selfId: "user-1",
-  teams,
-});
-
-const loaded = (
-  people: People = peopleOf(morning),
-  cancellableIds: string[] = [],
-) => ({ status: "ok" as const, data: { people, cancellableIds } });
-
-const done: MemberOutcome = {
-  write: { status: "ok", data: { applied: true } },
-  refresh: "ok",
-};
+const loaded = () => ({ status: "ok" as const, data: null });
 
 type Procedures = ReturnType<typeof createFakeMembership>;
 
@@ -97,48 +65,14 @@ async function renderDialog(procedures: Procedures, initial = owners) {
   };
 }
 
-// 「共有中」の列の行。
-const columnTags = () =>
-  within(
-    screen
-      .getByRole("heading", { name: t("membersColumn") })
-      .closest("section") as HTMLElement,
-  ).getAllByRole("listitem");
 const slotSelect = (n: number) =>
   screen.getByTestId(`shooter-slot-select-${n}`);
-const memberRows = () =>
-  within(screen.getByTestId("member-list")).getAllByRole("listitem");
-// ラウンド共有の一覧の、名前の行。
-const memberRow = (name: string) => {
-  const row = memberRows().find((item) => within(item).queryByText(name));
-  if (!row) throw new Error(`member row not found: ${name}`);
-  return row;
-};
-const shareButton = (name: string) =>
-  within(memberRow(name)).getByRole("button", { name: t("membersShare") });
-const unshareButton = (name: string) =>
-  within(memberRow(name)).getByRole("button", { name: t("membersUnshare") });
-
 type User = ReturnType<typeof userEvent.setup>;
-
-// いちばん上のダイアログのbase-uiのBackdrop。実ブラウザで、そのダイアログの外を押したときに押下を受ける。
-function topBackdrop() {
-  const backdrops = document.querySelectorAll(
-    '[role="presentation"][data-open]',
-  );
-  return backdrops[backdrops.length - 1];
-}
 
 // 射手の行の選択欄で、選択肢を選ぶ。
 async function choose(user: User, n: number, option: string) {
   await user.click(slotSelect(n));
   await user.click(await screen.findByRole("option", { name: option }));
-}
-
-// ラウンド共有を開き、一覧の元の取得が出るまで待つ。
-async function openShare(user: User) {
-  await user.click(screen.getByTestId("round-members-add"));
-  await screen.findByTestId("member-list");
 }
 
 beforeEach(async () => {
@@ -166,59 +100,9 @@ describe("RoundMembersDialog", () => {
         expect(procedures.load).toHaveBeenCalledExactlyOnceWith("round-1"),
       );
     });
-
-    it("「ラウンド共有」の外(射手を登録に重なる背景)を押すと、ラウンド共有だけを閉じる", async () => {
-      // Given
-      const user = userEvent.setup();
-      await renderDialog(proceduresWith());
-      await openShare(user);
-
-      // When
-      await user.click(topBackdrop());
-
-      // Then
-      await waitFor(() =>
-        expect(
-          screen.queryByRole("dialog", { name: t("membersShareTitle") }),
-        ).not.toBeInTheDocument(),
-      );
-      expect(
-        screen.getByRole("dialog", { name: t("membersTitle") }),
-      ).toBeInTheDocument();
-    });
-
-    it("「射手を登録」を閉じて開き直すと、ラウンドの内容を取得し直し、チームの選択は初めの状態に戻る", async () => {
-      // Given
-      const user = userEvent.setup();
-      const procedures = proceduresWith(loaded(peopleOf(morning, night)));
-      await renderDialog(procedures);
-      await openShare(user);
-      await user.click(screen.getByTestId("round-share-team"));
-      await user.click(await screen.findByRole("option", { name: "夜練" }));
-      await user.keyboard("{Escape}");
-      await waitFor(() =>
-        expect(
-          screen.queryByRole("dialog", { name: t("membersShareTitle") }),
-        ).not.toBeInTheDocument(),
-      );
-      await user.keyboard("{Escape}");
-      await waitFor(() =>
-        expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-      );
-
-      // When
-      await user.click(screen.getByRole("button", { name: "開く" }));
-      await openShare(user);
-
-      // Then
-      expect(procedures.load).toHaveBeenCalledTimes(2);
-      expect(screen.getByTestId("round-share-team")).toHaveTextContent(
-        t("historyFilterNone"),
-      );
-    });
   });
 
-  describe("射手の表と「共有中」の列", () => {
+  describe("射手の表", () => {
     it("射手の行は1〜4で、選択欄に番号を持つ所有者か「未登録」を出し、名前の無い本人は「自分」にする", async () => {
       // Given
       const procedures = proceduresWith();
@@ -256,7 +140,7 @@ describe("RoundMembersDialog", () => {
       ]);
     });
 
-    it("「共有中」の列は所有者の全員を並べる", async () => {
+    it("射手の割り当てだけを持ち、閉じる操作、所有者の一覧、追加・取消、招待の操作を持たない", async () => {
       // Given
       const procedures = proceduresWith();
 
@@ -264,11 +148,11 @@ describe("RoundMembersDialog", () => {
       await renderDialog(procedures);
 
       // Then
-      expect(columnTags().map((tag) => tag.textContent)).toEqual([
-        t("selfName"),
-        "佐藤",
-        "鈴木",
-      ]);
+      const dialog = screen.getByRole("dialog", { name: t("membersTitle") });
+      expect(within(dialog).queryByRole("list")).toBeNull();
+      expect(within(dialog).queryByRole("heading", { level: 3 })).toBeNull();
+      expect(within(dialog).queryAllByRole("button")).toEqual([]);
+      expect(procedures.loadCode).not.toHaveBeenCalled();
     });
 
     it("行で「未登録」を選ぶと、確認なしでその番号の持ち主から番号を外す", async () => {
@@ -336,210 +220,28 @@ describe("RoundMembersDialog", () => {
       for (const n of [1, 2, 3, 4]) expect(slotSelect(n)).toBeDisabled();
     });
 
-    it("共有の処理中は、「共有」と「共有取消」を無効にし、チームの選択欄も無効にする", async () => {
-      // Given
-      const user = userEvent.setup();
-      const procedures = proceduresWith(
-        loaded(peopleOf(morning, night), ["user-2"]),
-      );
-      procedures.addOwner.mockReturnValue(new Promise<never>(() => {}));
-      await renderDialog(procedures);
-      await openShare(user);
-
-      // When
-      await user.click(shareButton("田中"));
-
-      // Then
-      expect(shareButton("田中")).toBeDisabled();
-      expect(unshareButton("佐藤")).toBeDisabled();
-      expect(screen.getByTestId("round-share-team")).toBeDisabled();
-    });
-  });
-
-  describe("ラウンド共有", () => {
-    const names = () =>
-      memberRows().map((row) => row.querySelector("span")?.textContent);
-
-    it("所属するチームが1つなら最初から選び、そのメンバーを、状態か操作とともに並べる", async () => {
-      // Given
-      const user = userEvent.setup();
-      await renderDialog(proceduresWith(loaded(peopleOf(morning), ["user-2"])));
-
-      // When
-      await openShare(user);
-
-      // Then
-      expect(screen.getByTestId("round-share-team")).toHaveTextContent("朝練");
-      expect(names()).toEqual(["わたなべ", "佐藤", "田中"]);
-      expect(memberRows()[0]).toHaveTextContent(t("membersShared"));
-      expect(unshareButton("佐藤")).toBeEnabled();
-      expect(shareButton("田中")).toBeEnabled();
-    });
-
-    it("所属するチームが無ければ、選択欄と一覧を出さず、未参加の文言と「チームに参加」のリンクを示す", async () => {
-      // Given
-      const user = userEvent.setup();
-      await renderDialog(proceduresWith(loaded(peopleOf())));
-
-      // When
-      await user.click(screen.getByTestId("round-members-add"));
-
-      // Then
-      expect(await screen.findByText(t("membersNoTeam"))).toBeInTheDocument();
-      expect(
-        screen.getByRole("link", { name: t("membersJoinTeam") }),
-      ).toHaveAttribute("href", NEW_TEAM_PATH);
-      expect(screen.queryByTestId("round-share-team")).not.toBeInTheDocument();
-      expect(screen.queryByTestId("member-list")).not.toBeInTheDocument();
-    });
-
-    it("選んだチームは、ラウンド共有を閉じて開き直しても保ち、取得し直さない", async () => {
-      // Given
-      const user = userEvent.setup();
-      const procedures = proceduresWith(loaded(peopleOf(morning, night)));
-      await renderDialog(procedures);
-      await openShare(user);
-      await user.click(screen.getByTestId("round-share-team"));
-      await user.click(await screen.findByRole("option", { name: "夜練" }));
-      await user.keyboard("{Escape}");
-      await waitFor(() =>
-        expect(
-          screen.queryByRole("dialog", { name: t("membersShareTitle") }),
-        ).not.toBeInTheDocument(),
-      );
-
-      // When
-      await openShare(user);
-
-      // Then
-      expect(screen.getByTestId("round-share-team")).toHaveTextContent("夜練");
-      expect(names()).toEqual(["わたなべ", "高橋"]);
-      expect(procedures.load).toHaveBeenCalledTimes(1);
-    });
-
-    it.each([
-      ["共有", "addOwner", () => shareButton("田中"), "user-4"],
-      ["共有取消", "cancelAddition", () => unshareButton("佐藤"), "user-2"],
-    ] as const)(
-      "「%s」を押すと、確認なしでその操作を呼ぶ",
-      async (_name, operation, button, userId) => {
-        // Given
-        const user = userEvent.setup();
-        const procedures = proceduresWith(
-          loaded(peopleOf(morning), ["user-2"]),
-        );
-        await renderDialog(procedures);
-        await openShare(user);
-
-        // When
-        await user.click(button());
-
-        // Then
-        expect(procedures[operation]).toHaveBeenCalledExactlyOnceWith(
-          "round-1",
-          userId,
-        );
-      },
-    );
-
-    it("追加の後の結果が追加を取り消せる所有者を持てば、加わった人を「共有取消」にする", async () => {
+    it("応答が届いた後は、取り直しを待たずに選択欄を有効に戻し、取り直しが届くまで変更後の割り当てを示す", async () => {
       // Given
       const user = userEvent.setup();
       const procedures = proceduresWith();
-      const adding = Promise.withResolvers<MemberOutcome>();
-      procedures.addOwner.mockReturnValue(adding.promise);
-      const { setOwners } = await renderDialog(procedures);
-      await openShare(user);
-      await user.click(shareButton("田中"));
-      setOwners([
-        ...owners,
-        { user_id: "user-4", shooter_number: null, name: "田中" },
-      ]);
-
-      // When
-      adding.resolve({ ...done, cancellableIds: ["user-4"] });
-
-      // Then
-      await waitFor(() => expect(unshareButton("田中")).toBeEnabled());
-    });
-  });
-
-  describe("操作の後の取り直しの失敗", () => {
-    const refreshFailed: MemberOutcome = {
-      write: { status: "ok", data: { applied: true } },
-      refresh: "error",
-    };
-
-    it("番号の変更の後に取り直せなければ、射手の表を読み込みの失敗と再試行にし、再試行の取得も失敗すればそのまま、取得できれば表に戻す", async () => {
-      // Given
-      const user = userEvent.setup();
-      const procedures = proceduresWith();
-      procedures.setNumber.mockResolvedValue(refreshFailed);
-      await renderDialog(procedures);
-      await choose(user, 2, t("membersUnassigned"));
-      expect(
-        await screen.findByText(sharedText("fetchFailed")),
-      ).toBeInTheDocument();
-      expect(screen.queryByTestId("shooter-slot-select-1")).toBeNull();
-      expect(
-        screen.queryByText(t("membersFailure.setNumberFailed")),
-      ).not.toBeInTheDocument();
-      procedures.load.mockResolvedValueOnce({ status: "error" });
-      await user.click(
-        screen.getByRole("button", { name: sharedText("fetchRetry") }),
-      );
-      expect(
-        await screen.findByText(sharedText("fetchFailed")),
-      ).toBeInTheDocument();
-      expect(procedures.load).toHaveBeenCalledTimes(2);
-      expect(screen.queryByTestId("shooter-slot-select-1")).toBeNull();
-
-      // When
-      await user.click(
-        screen.getByRole("button", { name: sharedText("fetchRetry") }),
-      );
-
-      // Then
-      expect(await screen.findByTestId("shooter-slot-select-1")).toBeVisible();
-      expect(procedures.load).toHaveBeenCalledTimes(3);
-    });
-
-    it("共有の後に取り直せなければ、ラウンド共有の一覧を読み込みの失敗と再試行にし、再試行で取得し直した一覧に戻す", async () => {
-      // Given
-      const user = userEvent.setup();
-      const procedures = proceduresWith();
-      procedures.addOwner.mockResolvedValue({
-        ...refreshFailed,
-        cancellableIds: ["user-4"],
+      procedures.setNumber.mockResolvedValue({
+        write: { status: "ok", data: { applied: true } },
       });
       await renderDialog(procedures);
-      await openShare(user);
-      await user.click(shareButton("田中"));
-      const shareDialog = screen.getByTestId("round-share-dialog");
-      expect(
-        await within(shareDialog).findByText(sharedText("fetchFailed")),
-      ).toBeInTheDocument();
-      expect(
-        screen.queryByText(t("membersFailure.addOwnerFailed")),
-      ).not.toBeInTheDocument();
 
       // When
-      await user.click(
-        within(shareDialog).getByRole("button", {
-          name: sharedText("fetchRetry"),
-        }),
-      );
+      await choose(user, 2, t("selfName"));
 
       // Then
-      expect(await screen.findByTestId("member-list")).toBeInTheDocument();
-      expect(procedures.load).toHaveBeenCalledTimes(2);
+      expect(slotSelect(1)).toHaveTextContent(t("membersUnassigned"));
+      expect(slotSelect(2)).toHaveTextContent(t("selfName"));
+      for (const n of [1, 2, 3, 4]) expect(slotSelect(n)).toBeEnabled();
     });
   });
 
   describe("失敗", () => {
     const failedWrite: MemberOutcome = {
       write: { status: "error" },
-      refresh: "ok",
     };
 
     it.each([
@@ -577,49 +279,5 @@ describe("RoundMembersDialog", () => {
         expect(screen.getByTestId("round-members-dialog")).toBeInTheDocument();
       },
     );
-
-    it("追加を取り消せないと、操作の失敗として、ラウンド共有に重ねたダイアログに文言を出す", async () => {
-      // Given
-      const user = userEvent.setup();
-      const procedures = proceduresWith(loaded(peopleOf(morning), ["user-2"]));
-      procedures.cancelAddition.mockResolvedValue({
-        write: { status: "ok", data: { applied: false, reason: "EXPIRED" } },
-        refresh: "ok",
-      });
-      await renderDialog(procedures);
-      await openShare(user);
-
-      // When
-      await user.click(unshareButton("佐藤"));
-
-      // Then
-      const message = await screen.findByText(
-        t("membersFailure.cancelAdditionFailed"),
-      );
-      const notice = message.closest("[role='dialog']");
-      expect(notice).not.toBe(screen.getByTestId("round-share-dialog"));
-      expect(notice).not.toBe(screen.getByTestId("round-members-dialog"));
-    });
-
-    it("ラウンド共有で共有が失敗すると、ラウンド共有に重ねたダイアログに文言を出す", async () => {
-      // Given
-      const user = userEvent.setup();
-      const procedures = proceduresWith();
-      procedures.addOwner.mockResolvedValue(failedWrite);
-      await renderDialog(procedures);
-      await openShare(user);
-
-      // When
-      await user.click(shareButton("田中"));
-
-      // Then
-      const message = await screen.findByText(
-        t("membersFailure.addOwnerFailed"),
-      );
-      const notice = message.closest("[role='dialog']");
-      expect(notice).not.toBe(screen.getByTestId("round-share-dialog"));
-      expect(notice).not.toBe(screen.getByTestId("round-members-dialog"));
-      expect(screen.getByTestId("round-share-dialog")).toBeInTheDocument();
-    });
   });
 });

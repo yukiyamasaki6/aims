@@ -26,7 +26,9 @@ Webアプリ(`apps/web`)のコードの構造の規則を書く。
 | | `ui` | 業務を知らない見た目の部品とフック |
 | | `shell` | 画面の枠、移動、新しい版への切替、左のパネル、設定パネルの枠 |
 | | `session` | 利用者、サインインの監視とサインアウト、端末の識別、アカウントの概要、認証の操作 |
-| 能力 | `teams` | チームの画面と操作、表示名、メンバーの照会 |
+| 能力 | `invitation` | 招待と参加の画面の部品(招待、コードの入力、参加の手順)、招待コードの表示と正規化、QRコードと招待リンクの受け渡し。招待先の種類とサーバーは知らない |
+| | `profile` | 本人の名前の読み込みと保存、名前の設定の画面 |
+| | `teams` | チームの画面と操作、招待と参加、メンバーの照会 |
 | | `account` | サインインの画面と、設定のアカウントの項目 |
 | | `introduction` | 紹介の画面 |
 | | `notice` | お知らせ(配信した版に含まれる一覧、帯と一覧の表示、閉じた記録) |
@@ -43,7 +45,7 @@ Webアプリ(`apps/web`)のコードの構造の規則を書く。
 | `reference` | 的とプリセットの、端末の写しと取得、プリセットの書き込み |
 | `ledger` | 端末の記録の唯一の持ち主。意図の受付、保存、送信、取得、保持。純粋な記録の値の関数は`ledger/core` |
 | `parts` | 2つ以上の画面が使う、ラウンドの表示部品 |
-| `membership` | 所有者の操作(追加、取り消し、外れる)と、外れる手順の順序 |
+| `membership` | 招待コードの管理と参加、射手の番号と脱退の操作 |
 | `start`、`scorecard`、`home` | 開始、詳細(スコアカード)、ホームの画面 |
 
 入れ子は、隠す知識がある`rounds`と`rounds/ledger/core`の2か所だけに置く。
@@ -94,18 +96,21 @@ Webアプリ(`apps/web`)のコードの構造の規則を書く。
 | `action` → `signals`・`server` | 時計と通信の状態(時間の上限、オフラインでは送らない)、応答の分類 |
 | `shell` → `ui` | 画面の枠と移動の部品の見た目 |
 | `session` → `signals`・`storage`・`action`・`shell` | 時計と通信の状態、端末の識別とアカウントの概要の保存、サインインの読取りの型、サインアウトの後の移動 |
+| `invitation` → `action`・`ui` | 照会と参加の結果の型と操作の状態、部品 |
+| `profile` → `signals`・`server`・`action`・`ui` | 通信の状態、接続、通信が要る操作、部品 |
 | `teams` → `signals`・`server`・`action`・`ui`・`shell` | 通信の状態、接続、通信が要る操作、部品、操作の後の移動 |
+| `teams`・`rounds` → `invitation`・`profile` | 招待と参加の部品とコードの正規化、名前の確認と設定 |
 | `account` → `signals`・`server`・`ui`・`shell`・`session` | 時計と通信の状態、接続、部品、移動、認証の操作とアカウントの概要 |
 | `introduction` → `ui`、`notice` → `storage`・`ui` | 部品と、閉じたお知らせの保存だけを読む。サーバーとセッションを直接読まないので、紹介とお知らせは、サーバーの状態とサインインに依らずに出る |
 | `rounds`・`history` → 土台の全て | 記録と履歴は、保存、接続、時計、通信の状態、部品、移動、セッションの全てを使う |
-| `rounds` → `teams`、`history` → `teams` | メンバーの照会(所有者の候補、履歴の条件) |
+| `history` → `teams` | 履歴の条件のためのメンバーの照会 |
 | `history` → `rounds` | カード、端末の一覧、読める範囲が変わった通知、的の一覧の取得、的の型と表示、規則の定数 |
 | `rounds/reference` → `rules` | 的とプリセットの型 |
 | `rounds/ledger` → `rules` | 状態と変更の型、変更を作る判断。的の一覧は依存として受け取るので、`reference`を読まない |
 | `rounds/parts` → `rules`・`ledger` | 表示する状態の型、カードからの削除の意図 |
 | `rounds/membership` → `rules`・`ledger` | 射手の番号の範囲と所有者の型、未送信の有無と保持の終了と取り直し。表示の部品(`parts`)は読まず、終わった後の動きは呼んだ画面が渡す |
 | `rounds/start` → `rules`・`reference`・`ledger`・`parts` | プリセットの一覧、作成の意図、的の選択とプリセットの表示 |
-| `rounds/scorecard` → `rules`・`reference`・`ledger`・`parts`・`membership` | 意図と表示、的の取得とプリセットの書き込み、所有者のダイアログ。別の画面(`start`、`home`)は読まない |
+| `rounds/scorecard` → `rules`・`reference`・`ledger`・`parts`・`membership` | 意図と表示、的の取得とプリセットの書き込み、招待・射手の登録・脱退のダイアログ。別の画面(`start`、`home`)は読まない |
 | `rounds/home` → `ledger`・`parts`・`membership` | 端末の一覧、カード、カードから外れる確認 |
 
 `teams`と`account`は、端末の保存を読まない(退会の消去は入口が渡す)。
