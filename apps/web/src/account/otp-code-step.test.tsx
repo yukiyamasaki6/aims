@@ -115,20 +115,7 @@ describe("OtpCodeStep", () => {
       expect(props.onResend).toHaveBeenCalledTimes(1);
     });
 
-    it("onBackを渡すと、本文に「戻る」を出し、押すとonBackを呼ぶ", async () => {
-      // Given
-      const { props } = createStep({}, { onBack: vi.fn() });
-      renderStep(props);
-      const user = userEvent.setup();
-
-      // When
-      await user.click(screen.getByRole("button", { name: authText("back") }));
-
-      // Then
-      expect(props.onBack).toHaveBeenCalledOnce();
-    });
-
-    it("onBackを渡さないと、本文に「戻る」を出さない", () => {
+    it("本文に「戻る」を出さない", () => {
       // Given
 
       // When
@@ -184,19 +171,15 @@ describe("OtpCodeStep", () => {
       ["verify", "otpVerify", "otpResend"],
       ["send", "otpResend", "otpVerify"],
     ] as const)(
-      "%sの処理中は、3つのボタンを無効にし、その操作のボタンだけにスピナーを出す",
+      "%sの処理中は、確認と再送を無効にし、その操作のボタンだけにスピナーを出す",
       (pending, spinning, still) => {
         // Given
 
         // When
-        renderStep(createStep({ pending }, { onBack: vi.fn() }).props);
+        renderStep(createStep({ pending }).props);
 
         // Then
-        for (const name of [
-          authText("otpVerify"),
-          authText("otpResend"),
-          authText("back"),
-        ]) {
+        for (const name of [authText("otpVerify"), authText("otpResend")]) {
           expect(screen.getByRole("button", { name }), name).toBeDisabled();
         }
         expect(

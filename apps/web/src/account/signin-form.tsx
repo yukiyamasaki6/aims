@@ -1,8 +1,9 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { FieldError, Input, useHydrated } from "@/ui";
+import { BackButton } from "./back-button";
 import { emailOtpReducer, initialEmailOtpFlow } from "./email-otp-flow";
 import type { GoogleSignIn } from "./google-sign-in";
 import { GoogleSignInSection } from "./google-sign-in-section";
@@ -15,13 +16,16 @@ import { useResendCooldownTick } from "./use-resend-cooldown-tick";
 import { useScreenView } from "./use-screen-view";
 
 // サインインのフォーム。メール入力の段階(Googleの操作と、メールのコードの送付)と、コード入力の段階。
+// logo: どちらの段階でも先頭に置くロゴ。コード入力の段階では、ロゴの横の列の左端に「戻る」を出し、ロゴの位置は変えない。
 // readReturnTo: 押した時点と確認の時点で読む遷移元(検証していない値で、無ければnull)。
 export function SignInForm({
+  logo,
   signIn,
   googleSignIn,
   siteKey,
   readReturnTo,
 }: {
+  logo: ReactNode;
   signIn: SignIn;
   googleSignIn: GoogleSignIn;
   siteKey: string;
@@ -42,36 +46,47 @@ export function SignInForm({
   );
   const t = useTranslations("auth");
 
-  if (flow.step === "code")
-    return (
-      <OtpCodeStep
-        email={email}
-        screen={screen}
-        siteKey={siteKey}
-        checkProps={checkProps}
-        verifyLabel={t("otpVerify")}
-        verifyVariant="default"
-        onVerify={(code) =>
-          void signIn.verifyCode({ email, code, from: readReturnTo() }, view)
-        }
-        onResend={() => run({ email })}
-        onBack={() => view.dispatch({ type: "emailStepReturned" })}
-      />
-    );
   return (
     <>
-      <GoogleSignInSection
-        googleSignIn={googleSignIn}
-        readReturnTo={readReturnTo}
-      />
-      <EmailStep
-        screen={screen}
-        email={email}
-        onEmailChange={setEmail}
-        siteKey={siteKey}
-        checkProps={checkProps}
-        onSubmit={() => run({ email })}
-      />
+      <div className="relative flex w-full justify-center">
+        {flow.step === "code" && (
+          <BackButton
+            onBack={() => view.dispatch({ type: "emailStepReturned" })}
+            disabled={flow.pending !== null}
+            className="-translate-y-1/2 absolute top-1/2 left-0"
+          />
+        )}
+        {logo}
+      </div>
+      {flow.step === "code" ? (
+        <OtpCodeStep
+          email={email}
+          screen={screen}
+          siteKey={siteKey}
+          checkProps={checkProps}
+          verifyLabel={t("otpVerify")}
+          verifyVariant="default"
+          onVerify={(code) =>
+            void signIn.verifyCode({ email, code, from: readReturnTo() }, view)
+          }
+          onResend={() => run({ email })}
+        />
+      ) : (
+        <>
+          <GoogleSignInSection
+            googleSignIn={googleSignIn}
+            readReturnTo={readReturnTo}
+          />
+          <EmailStep
+            screen={screen}
+            email={email}
+            onEmailChange={setEmail}
+            siteKey={siteKey}
+            checkProps={checkProps}
+            onSubmit={() => run({ email })}
+          />
+        </>
+      )}
     </>
   );
 }

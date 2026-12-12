@@ -345,6 +345,55 @@ describe("サインインの画面のメールのコード", () => {
       shouldCreateUser: true,
     });
   });
+  it("メール入力の段階では戻るボタンを表示しない", () => {
+    // Given
+    // When
+    setup().render();
+    // Then
+    expect(screen.queryByRole("button", { name: authText("back") })).toBeNull();
+  });
+
+  it.each(["verify", "send"] as const)(
+    "%sの処理中に戻るを押しても、コード入力のままになる",
+    async (pending) => {
+      // Given
+      const h = setup();
+      h.render();
+      const user = userEvent.setup();
+      await sendEmail(user);
+      if (pending === "verify") {
+        h.authenticator.verifyCode.mockReturnValue(new Promise(() => {}));
+        await user.type(
+          screen.getByPlaceholderText(authText("otpCodePlaceholder")),
+          "123456",
+        );
+        await user.click(
+          screen.getByRole("button", { name: authText("otpVerify") }),
+        );
+      } else {
+        for (let second = 0; second < 60; second += 1)
+          await act(() => h.clock.advanceAsync(1000));
+        h.authenticator.sendCode.mockReturnValue(new Promise(() => {}));
+        act(() => widget.onVerify?.("resend-check"));
+        await user.click(
+          screen.getByRole("button", { name: authText("otpResend") }),
+        );
+      }
+      const back = screen.getByRole("button", { name: authText("back") });
+
+      // When
+      await user.click(back);
+
+      // Then
+      expect(back).toBeDisabled();
+      expect(
+        screen.getByPlaceholderText(authText("otpCodePlaceholder")),
+      ).toBeVisible();
+      expect(
+        screen.queryByPlaceholderText(authText("emailPlaceholder")),
+      ).toBeNull();
+    },
+  );
   it("戻るとメールと待機を残しコードを破棄する", async () => {
     // Given
     setup().render();
@@ -366,6 +415,7 @@ describe("サインインの画面のメールのコード", () => {
     expect(
       screen.getByText(authText("otpResendWait", { seconds: "60" })),
     ).toBeVisible();
+    expect(screen.queryByRole("button", { name: authText("back") })).toBeNull();
   });
   it("コードの誤りと期限切れは、コード入力と値を保って、理由をコード欄の直下に示す", async () => {
     // Given
