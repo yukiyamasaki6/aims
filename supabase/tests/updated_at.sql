@@ -23,7 +23,8 @@ insert into public.team_invites (team_id, code)
 values ('d0000000-0000-0000-0000-000000000011', 'UpdatedAtCode01');
 
 insert into public.round_invites (round_id, code, expires_at) values ('d0000000-0000-0000-0000-000000000002', '0123456789AB', now() + interval '1 day');
-update public.round_invites set updated_at = '2000-01-01', code = 'ABCDEFGHJKMN';
+update public.round_invites set updated_at = '2000-01-01', code = 'ABCDEFGHJKMN'
+  where round_id = 'd0000000-0000-0000-0000-000000000002';
 select ok((select updated_at > '2000-01-01' from public.round_invites where round_id = 'd0000000-0000-0000-0000-000000000002'), 'round_invitesのupdated_atが更新される');
 
 insert into public.target_faces (id, placement, size, format, bow_type)
