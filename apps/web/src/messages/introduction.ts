@@ -1,6 +1,7 @@
 // 文言の一覧(名前空間: introduction)。紹介の画面の文言。
 export const introduction = {
-  catch: "あなたの点数記録を、もっと自由に",
+  pageTitle: "AIMS | アーチェリーの点数記録アプリ",
+  catch: "アーチェリーの点数記録を、もっと自由に",
   startButton: "記録を始める",
   setupTitle: "自分のスタイルに合わせて、点数を記録",
   setupBody1:

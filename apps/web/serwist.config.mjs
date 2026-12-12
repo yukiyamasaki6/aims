@@ -19,4 +19,6 @@ export default serwist({
   // 既定の対象(JS・CSS・画像など)に、フォント(woff2)を足す。woff2のURLはハッシュを含む。
   globPatterns: [...generateGlobPatterns(".next/"), ".next/static/**/*.woff2"],
   additionalPrecacheEntries: frameEntries,
+  // 共有の画像は共有先が取得するもので、端末は使わない。Next.jsがstaticにも出力するため、既定の対象から除く。
+  globIgnores: [".next/static/media/opengraph-image.*"],
 });

@@ -6,13 +6,20 @@ import { SIGNED_IN_MARK_SCRIPT } from "@/session";
 import { AUDIENCE_GATE_STYLE } from "./audience-gate";
 import "./globals.css";
 import { RootClientEntry } from "./root-client-entry";
+import { SITE_URL } from "./site";
 
 // 静的なまま、文言の設定から解決する。
 const t = createTranslator({ ...intlConfig, namespace: "shared" });
 
+// どのページも既定では掲載しない。掲載するページだけがindexedPageMetadataOfで掲載可にする。
+// 共有の情報(openGraph、twitter)はここだけに書く。ページが書くと、まるごと置き換わり、opengraph-image.pngの画像も消える。
 export const metadata: Metadata = {
-  title: t("appName"),
+  metadataBase: SITE_URL,
+  title: { default: t("appName"), template: `%s | ${t("appName")}` },
   description: t("appDescription"),
+  robots: { index: false },
+  openGraph: { type: "website", siteName: t("appName"), locale: "ja_JP" },
+  twitter: { card: "summary_large_image" },
 };
 
 // interactiveWidget: "resizes-visual" により、モバイルのソフトキーボード展開時にレイアウトビューポートを縮めない。
