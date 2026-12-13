@@ -8,13 +8,19 @@ import type {
   FunctionsOf,
   QueryOutcome,
 } from "@/server";
-import { failureOfResponses } from "@/server";
+import { type DbRefusal, failureOfResponses, isRefusal } from "@/server";
 import type { MemberWrite } from "./member-outcome";
 
 type SetOwnerNumber = FunctionsOf<"rounds">["set_round_owner_number"];
+type IssueInviteCode = FunctionsOf<"rounds">["issue_round_invite_code"];
 
-// SQLは番号を外すnullを受け付けるが、生成型では数値だけになるため引数を補う。
+// SQLは番号を外すnullを受け付けるが、生成型では数値だけになるため引数を補う。発行は、有効期間の型を呼び出し側(無期限を選べる招待のダイアログ)の型に合わせて補う(ラウンドの選択肢に無期限は無く、DBは列の制約でnullを拒否する)。
 type MemberFunctions = {
+  issue_round_invite_code: Omit<IssueInviteCode, "Args"> & {
+    Args: Omit<IssueInviteCode["Args"], "p_valid_seconds"> & {
+      p_valid_seconds: number | null;
+    };
+  };
   set_round_owner_number: Omit<SetOwnerNumber, "Args"> & {
     Args: Omit<SetOwnerNumber["Args"], "p_shooter_number"> & {
       p_shooter_number: number | null;
@@ -22,13 +28,17 @@ type MemberFunctions = {
   };
 };
 
-// roundsの接続から、所有者の操作とコードの取得に使う部分。
+// roundsの接続から、所有者とコードの操作に使う部分。
 export type MembershipDatabase = Pick<
   DatabaseGateway<DbSchemaOf<"rounds", MemberFunctions>>,
-  "rpc" | "select"
+  "rpc"
 >;
-// コードの操作が届いた結果。forbiddenは、所有者でなくなっている(ラウンドが無くなっている、無効になっているを含む)ための拒否で、無効化だけが返す。発行の成功は、コードそのものを返す(`issueCode`)。
-export type CodeWrite = "done" | "forbidden";
+// 招待コードに一致するラウンドが無い拒否。
+const NO_MATCH: DbRefusal = {
+  code: "PT409",
+  raised: "round_invite_code_unmatched",
+};
+
 // 招待の先のラウンドの、参加の前に示す内容。
 export type RoundInvitation = {
   name: string;
@@ -47,10 +57,7 @@ function matchOf<T>(
   response: DbResponse,
   read: (data: unknown) => T,
 ): QueryOutcome<InviteMatch<T>> {
-  if (
-    response.error?.code === "PT409" &&
-    response.error.message === "round_invite_code_unmatched"
-  )
+  if (isRefusal(response, NO_MATCH))
     return { status: "ok", data: { matched: false } };
   return (
     failureOfResponses([response]) ?? {
@@ -72,28 +79,10 @@ function writeOutcomeOf<T>(response: DbResponse): QueryOutcome<T> {
 
 export function createMemberQueries(database: MembershipDatabase) {
   return {
-    async loadCode(roundId: string): Promise<QueryOutcome<InviteCode | null>> {
-      const response = await database.select({
-        table: "round_invites",
-        columns: "code, expires_at",
-        filters: [{ op: "eq", column: "round_id", value: roundId }],
-        single: "maybe",
-      });
-      const row = response.data as Pick<
-        Tables<"round_invites">,
-        "code" | "expires_at"
-      > | null;
-      return (
-        failureOfResponses([response]) ?? {
-          status: "ok",
-          data: row && { code: row.code, expiresAt: row.expires_at },
-        }
-      );
-    },
     // 発行したコードと期限を返す。主キーの違反(先に発行されていた)を含め、発行の失敗は全て失敗にする。
     async issueCode(
       roundId: string,
-      seconds: number,
+      seconds: number | null,
     ): Promise<QueryOutcome<InviteCode>> {
       const response = await database.rpc("issue_round_invite_code", {
         p_round_id: roundId,
@@ -106,14 +95,11 @@ export function createMemberQueries(database: MembershipDatabase) {
         }
       );
     },
-    async deleteCode(roundId: string): Promise<QueryOutcome<CodeWrite>> {
+    async deleteCode(roundId: string): Promise<QueryOutcome<null>> {
       const response = await database.rpc("delete_round_invite_code", {
         p_round_id: roundId,
       });
-      if (response.error?.code === "PT403") {
-        return { status: "ok", data: "forbidden" };
-      }
-      return failureOfResponses([response]) ?? { status: "ok", data: "done" };
+      return failureOfResponses([response]) ?? { status: "ok", data: null };
     },
     async lookup(code: string) {
       const response = await database.rpc("lookup_round_invite", {

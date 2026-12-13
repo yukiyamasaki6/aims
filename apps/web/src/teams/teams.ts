@@ -2,11 +2,7 @@
 // 外部の引数名、列、拒否の見分け方は、ここだけが知る。
 // 通信の可否、サインインの確認、時間の上限、結果の写し方は、通信が要る操作の手続き(`action`の`fetchContent`)が持つ。
 import { type ContentFetcher, type FetchResult, whenOnlineOf } from "@/action";
-import {
-  type InviteCode,
-  type InviteMatch,
-  normalizeInviteCode,
-} from "@/invitation";
+import type { InviteCode, InviteMatch } from "@/invitation";
 import { TEAMS_PATH, teamPath } from "@/routes";
 import {
   type DatabaseGateway,
@@ -187,7 +183,7 @@ export function createTeams(deps: {
       content.fetchContent(() =>
         matchOf(
           database.rpc("lookup_team_invite", {
-            p_invite_code: normalizeInviteCode(inviteCode),
+            p_invite_code: inviteCode,
           }),
           (data): TeamInvitation => {
             const [row] =
@@ -205,7 +201,7 @@ export function createTeams(deps: {
       content.fetchContent(() =>
         matchOf(
           database.rpc("join_team", {
-            p_invite_code: normalizeInviteCode(inviteCode),
+            p_invite_code: inviteCode,
           }),
           idOf,
         ),
@@ -218,10 +214,13 @@ export function createTeams(deps: {
       ),
     deleteTeam: (teamId: string) =>
       write(() => doneOf(database.rpc("delete_team", { p_team_id: teamId }))),
-    // 有効期間は秒数で、無期限はnull。
-    issueInviteCode: (teamId: string, seconds: number | null) =>
-      write(() =>
-        writeOf(
+    // 有効期間は秒数で、無期限はnull。発行したコードと期限を返す。
+    issueInviteCode: (
+      teamId: string,
+      seconds: number | null,
+    ): Promise<FetchResult<InviteCode>> =>
+      content.fetchContent(() =>
+        readOf(
           database.rpc("issue_team_invite_code", {
             p_team_id: teamId,
             p_valid_seconds: seconds,
@@ -229,9 +228,12 @@ export function createTeams(deps: {
           issuedOf,
         ),
       ),
-    deleteInviteCode: (teamId: string) =>
-      write(() =>
-        doneOf(database.rpc("delete_team_invite_code", { p_team_id: teamId })),
+    deleteInviteCode: (teamId: string): Promise<FetchResult<null>> =>
+      content.fetchContent(() =>
+        readOf(
+          database.rpc("delete_team_invite_code", { p_team_id: teamId }),
+          () => null,
+        ),
       ),
     leaveTeam: (teamId: string) =>
       write(({ userId }) =>

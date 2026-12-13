@@ -156,6 +156,7 @@ function TeamInviteButton({
       {open && (
         <TeamInviteDialog
           teamId={team.id}
+          invite={team.invite}
           onChanged={reload}
           onClose={() => setOpen(false)}
         />

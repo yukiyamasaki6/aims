@@ -11,7 +11,6 @@ import {
   FloatingActions,
   FloatingJoinButton,
   ScreenFrame,
-  useAppFollow,
 } from "@/shell";
 import {
   cn,
@@ -97,7 +96,6 @@ function UserNameSection({ userName }: { userName: string | null }) {
 // 参加と作成の操作。一覧を読めないときも出し、それぞれの操作の中で通信とユーザー名を確かめる。どちらも、ユーザー名の設定を先に出す。
 function TeamListActions() {
   const t = useTranslations("teams");
-  const follow = useAppFollow();
   const hydrated = useHydrated();
   const [open, setOpen] = useState<"join" | "create" | null>(null);
   const toggle = (dialog: "join" | "create") => (next: boolean) =>
@@ -105,10 +103,7 @@ function TeamListActions() {
   return (
     <>
       <FloatingActions>
-        <FloatingJoinButton
-          data-hydrated={hydrated}
-          onClick={() => setOpen("join")}
-        >
+        <FloatingJoinButton onClick={() => setOpen("join")}>
           {t("joinTeam")}
         </FloatingJoinButton>
         <FloatingActionButton
@@ -127,7 +122,7 @@ function TeamListActions() {
             open
             onOpenChange={toggle("join")}
             title={t("joinTeam")}
-            onSubmit={(code) => follow?.(teamInvitePath(code), false)}
+            pathOf={teamInvitePath}
           />
         </NameFirst>
       )}

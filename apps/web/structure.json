@@ -9,7 +9,7 @@
     "ui": [],
     "shell": ["ui"],
     "session": ["signals", "storage", "action", "shell"],
-    "invitation": ["action", "ui"],
+    "invitation": ["action", "ui", "shell", "profile"],
     "profile": ["signals", "server", "action", "ui"],
     "teams": [
       "signals",

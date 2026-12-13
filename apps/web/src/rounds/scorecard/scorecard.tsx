@@ -223,7 +223,7 @@ function ScorecardActions({
       />
       {!state.readOnly && (
         <>
-          <RoundInviteButton roundId={roundId} />
+          <RoundInviteButton roundId={roundId} invite={state.invite} />
           <RoundMenu
             roundId={roundId}
             onShooters={onShooters}

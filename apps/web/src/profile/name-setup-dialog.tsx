@@ -3,15 +3,11 @@
 import { useTranslations } from "next-intl";
 import { type ReactNode, useRef } from "react";
 import {
-  cn,
   Dialog,
   DialogContent,
   DialogTitle,
   FetchState,
   NameEditDialog,
-  NameForm,
-  ROW_SEPARATOR_CLASS,
-  Skeleton,
 } from "@/ui";
 import { useUserName, useUserNameInput } from "./use-user-name";
 
@@ -93,59 +89,5 @@ export function NameFirst({
         if (!open && !named.current) onCancel();
       }}
     />
-  );
-}
-
-// 名前が決まるまで、`children`の代わりに、名前の設定を画面の本文に出す。端末に名前の写しが無く読めない間は`children`を描かない。
-export function NameRequired({
-  description,
-  children,
-}: {
-  // 名前を決める理由(どの操作に要るか)。
-  description: string;
-  children: ReactNode;
-}) {
-  const t = useTranslations("profile");
-  const { userName, failure, retry } = useUserName();
-  const { validate, save } = useUserNameInput();
-  if (userName === undefined) {
-    return (
-      <FetchState
-        view={failure === null ? { status: "loading" } : { status: failure }}
-        onRetry={retry}
-        loading={
-          <div className="flex flex-col gap-4">
-            <div>
-              {[0, 1, 2].map((row) => (
-                <div
-                  key={row}
-                  className={cn(
-                    "flex h-11 items-center px-3",
-                    ROW_SEPARATOR_CLASS,
-                  )}
-                >
-                  <Skeleton className="h-4 w-36" />
-                </div>
-              ))}
-            </div>
-            <Skeleton className="mx-auto my-0.5 h-4 w-36" />
-            <Skeleton className="h-8 rounded-lg" />
-          </div>
-        }
-      />
-    );
-  }
-  if (userName !== null) return children;
-  return (
-    <div className="flex flex-col gap-3">
-      <p className="text-sm">{description}</p>
-      <NameForm
-        label={t("userName")}
-        value=""
-        submitLabel={t("setupSubmit")}
-        validate={validate}
-        onSave={save}
-      />
-    </div>
   );
 }

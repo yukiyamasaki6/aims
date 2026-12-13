@@ -4,7 +4,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { NameFirst, NameRequired, NameSetupDialog } from "./name-setup-dialog";
+import { NameFirst, NameSetupDialog } from "./name-setup-dialog";
 import { ProfileProvider } from "./profile-context";
 import { createProfileRig, PROFILE_FAILED } from "./profile-test-helpers";
 
@@ -29,9 +29,12 @@ describe("ProfileProviderの外", () => {
 
     // When
     const draw = () =>
-      render(<NameRequired description="理由">中身</NameRequired>, {
-        wrapper: IntlTestProvider,
-      });
+      render(
+        <NameFirst description="理由" onCancel={() => {}}>
+          中身
+        </NameFirst>,
+        { wrapper: IntlTestProvider },
+      );
 
     // Then
     expect(draw).toThrow("ProfileProvider");
@@ -168,156 +171,6 @@ describe("NameSetupDialog", () => {
     expect(dialog.update).not.toHaveBeenCalled();
     expect(dialog.onOpenChange.mock.calls[0]?.[0]).toBe(false);
   });
-});
-
-describe("NameRequired", () => {
-  async function show(
-    rig = createProfileRig(null),
-    options: { wait?: boolean } = {},
-  ) {
-    const mounted = vi.fn();
-    function Purpose() {
-      mounted();
-      return <p>目的の内容</p>;
-    }
-    render(
-      <ProfileProvider profile={rig.profile}>
-        <NameRequired description="理由">
-          <Purpose />
-        </NameRequired>
-      </ProfileProvider>,
-      { wrapper: IntlTestProvider },
-    );
-    if (options.wait !== false) await settle();
-    return { ...rig, mounted };
-  }
-
-  it("名前を決めた利用者には、内容をそのまま出す", async () => {
-    // Given
-    const rig = createProfileRig("佐藤");
-
-    // When
-    await show(rig);
-
-    // Then
-    expect(screen.getByText("目的の内容")).toBeInTheDocument();
-    expect(screen.queryByRole("textbox")).toBeNull();
-  });
-
-  it("端末に名前の写しがあれば、読み込みを待たずに内容を出し、裏で最新にする", async () => {
-    // Given
-    const rig = createProfileRig("鈴木", "佐藤");
-    rig.select.mockReturnValue(new Promise<never>(() => {}));
-
-    // When
-    await show(rig, { wait: false });
-    expect(screen.getByText("目的の内容")).toBeInTheDocument();
-    await settle();
-
-    // Then
-    expect(screen.queryByRole("status")).toBeNull();
-    expect(rig.select).toHaveBeenCalledTimes(1);
-  });
-
-  it("端末の写しが、名前を決めていないことを示せば、読み込みを待たずに名前の設定を出す", async () => {
-    // Given
-    const rig = createProfileRig("鈴木", null);
-    rig.select.mockReturnValue(new Promise<never>(() => {}));
-
-    // When
-    await show(rig, { wait: false });
-
-    // Then
-    expect(input()).toHaveValue("");
-    expect(screen.queryByRole("status")).toBeNull();
-  });
-
-  it("名前の読み取りの間は、読み込み中だけを出し、内容を描かない", async () => {
-    // Given
-    const rig = createProfileRig();
-    rig.select.mockReturnValue(new Promise<never>(() => {}));
-
-    // When
-    const screenOf = await show(rig, { wait: false });
-
-    // Then
-    expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
-    expect(screen.queryByRole("textbox")).toBeNull();
-    expect(screenOf.mounted).not.toHaveBeenCalled();
-  });
-
-  it("名前を読めなければ、失敗と再試行を出して未設定の扱いにせず、読めたら進む", async () => {
-    // Given
-    const user = userEvent.setup();
-    const rig = createProfileRig("佐藤");
-    rig.select.mockResolvedValueOnce(PROFILE_FAILED as never);
-    const screenOf = await show(rig);
-    expect(screen.getByText(sharedText("fetchFailed"))).toBeInTheDocument();
-    expect(screen.queryByRole("textbox")).toBeNull();
-    expect(screenOf.mounted).not.toHaveBeenCalled();
-
-    // When
-    await user.click(
-      screen.getByRole("button", { name: sharedText("fetchRetry") }),
-    );
-    await settle();
-
-    // Then
-    expect(screen.getByText("目的の内容")).toBeInTheDocument();
-  });
-
-  it("端末に写しが無いままオフラインで読めなければ、オフラインを示し、回線が戻ったら読み直して進む", async () => {
-    // Given
-    const rig = createProfileRig("佐藤");
-    rig.connectivity.goOffline();
-    await show(rig);
-    expect(screen.getByText(sharedText("offline"))).toBeInTheDocument();
-
-    // When
-    rig.connectivity.goOnline();
-    await settle();
-
-    // Then
-    expect(screen.getByText("目的の内容")).toBeInTheDocument();
-  });
-
-  it("名前が未設定なら、内容の代わりに名前の設定を出し、保存に成功してから内容を出す", async () => {
-    // Given
-    const screenOf = await show();
-    expect(screen.getByText("理由")).toBeInTheDocument();
-    expect(input()).toHaveValue("");
-    expect(screenOf.mounted).not.toHaveBeenCalled();
-
-    // When
-    await typeAndSubmit("鈴木");
-
-    // Then
-    expect(screenOf.update).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("目的の内容")).toBeInTheDocument();
-    expect(screen.queryByRole("textbox")).toBeNull();
-  });
-
-  it.each([
-    ["空白だけの名前", "   ", "required", 0],
-    ["保存の失敗", "鈴木", "failed", 1],
-  ] as const)(
-    "%sは、入力と理由を保ち、内容を出さない",
-    async (_name, value, message, sent) => {
-      // Given
-      const rig = createProfileRig(null);
-      rig.update.mockResolvedValue(PROFILE_FAILED);
-      const screenOf = await show(rig);
-
-      // When
-      await typeAndSubmit(value);
-
-      // Then
-      expect(input()).toHaveValue(value);
-      expect(input()).toHaveAccessibleDescription(t(message));
-      expect(rig.update).toHaveBeenCalledTimes(sent);
-      expect(screenOf.mounted).not.toHaveBeenCalled();
-    },
-  );
 });
 
 describe("NameFirst", () => {

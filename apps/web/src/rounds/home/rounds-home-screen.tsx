@@ -10,7 +10,6 @@ import {
   FloatingActions,
   FloatingJoinButton,
   ScreenFrame,
-  useAppFollow,
 } from "@/shell";
 import { SectionHeading, useHydrated } from "@/ui";
 import { useLocalList } from "../ledger";
@@ -24,7 +23,6 @@ export function RoundsHomeScreen() {
   const t = useTranslations("rounds");
   const hydrated = useHydrated();
   const [joining, setJoining] = useState(false);
-  const follow = useAppFollow();
   const rounds = homeRoundsOf(useLocalList());
   const { requestDelete, dialog: deleteDialog } = useRoundCardDelete();
   const { requestLeave, dialog: leaveDialog } = useRoundCardLeave();
@@ -53,10 +51,7 @@ export function RoundsHomeScreen() {
       </div>
 
       <FloatingActions>
-        <FloatingJoinButton
-          data-hydrated={hydrated}
-          onClick={() => setJoining(true)}
-        >
+        <FloatingJoinButton onClick={() => setJoining(true)}>
           {t("joinRound")}
         </FloatingJoinButton>
         <FloatingActionLink
@@ -76,7 +71,7 @@ export function RoundsHomeScreen() {
             open
             onOpenChange={setJoining}
             title={t("joinRound")}
-            onSubmit={(code) => follow?.(roundInvitePath(code), false)}
+            pathOf={roundInvitePath}
           />
         </NameFirst>
       )}

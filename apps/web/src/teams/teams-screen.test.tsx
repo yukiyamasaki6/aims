@@ -202,7 +202,7 @@ describe("TeamsScreen", () => {
   });
 
   describe("参加と作成の操作", () => {
-    it("「チームに参加」はコードの入力を開き、送ると正規化したコードの参加の画面へ履歴を積んで移る", async () => {
+    it("「チームに参加」はコードの入力を開き、送ると入力のままのコードの参加の画面へ履歴を積んで進む", async () => {
       // Given
       const user = userEvent.setup();
       const rig = await show();
@@ -219,13 +219,27 @@ describe("TeamsScreen", () => {
       await settle();
 
       // Then
-      expect(rig.follow).toHaveBeenCalledExactlyOnceWith(
-        "/teams/join?invite=ABCD01112345",
-        false,
+      expect(rig.browser.navigation.go).toHaveBeenCalledExactlyOnceWith(
+        "/teams/join?invite=abcd-oil1-2345",
       );
       expect(rig.reads.lookup_team_invite).not.toHaveBeenCalled();
       expect(rig.writeCount()).toBe(0);
+    });
+
+    it("コードの入力はEscで閉じ、進まない", async () => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show();
+      await user.click(joinAction());
+      expect(screen.getByRole("dialog")).toBeVisible();
+
+      // When
+      await user.keyboard("{Escape}");
+      await settle();
+
+      // Then
       expect(screen.queryByRole("dialog")).toBeNull();
+      expect(rig.browser.navigation.go).not.toHaveBeenCalled();
     });
 
     it("ユーザー名が未設定なら、「チームに参加」はコードの入力より先にユーザー名の設定を出し、設定をやめると閉じる", async () => {

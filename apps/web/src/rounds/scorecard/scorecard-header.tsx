@@ -3,6 +3,7 @@
 import { MoreHorizontal, UserRoundPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import type { InviteCode } from "@/invitation";
 import {
   ConfirmDialog,
   DropdownMenu,
@@ -44,7 +45,13 @@ export function RoundNameEditor({
 }
 
 // 招待のボタン。押すと招待のダイアログを開く。
-export function RoundInviteButton({ roundId }: { roundId: string }) {
+export function RoundInviteButton({
+  roundId,
+  invite,
+}: {
+  roundId: string;
+  invite: InviteCode | null;
+}) {
   const t = useTranslations("rounds");
   const [open, setOpen] = useState(false);
   return (
@@ -59,7 +66,11 @@ export function RoundInviteButton({ roundId }: { roundId: string }) {
         <UserRoundPlus className="size-6" />
       </button>
       {open && (
-        <RoundInviteDialog roundId={roundId} onClose={() => setOpen(false)} />
+        <RoundInviteDialog
+          roundId={roundId}
+          invite={invite}
+          onClose={() => setOpen(false)}
+        />
       )}
     </>
   );

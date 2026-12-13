@@ -152,7 +152,6 @@ describe("RoundMembersDialog", () => {
       expect(within(dialog).queryByRole("list")).toBeNull();
       expect(within(dialog).queryByRole("heading", { level: 3 })).toBeNull();
       expect(within(dialog).queryAllByRole("button")).toEqual([]);
-      expect(procedures.loadCode).not.toHaveBeenCalled();
     });
 
     it("行で「未登録」を選ぶと、確認なしでその番号の持ち主から番号を外す", async () => {

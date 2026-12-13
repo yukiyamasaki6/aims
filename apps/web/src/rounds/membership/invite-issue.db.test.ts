@@ -50,7 +50,7 @@ describe("ラウンドの招待コードの発行を、今のDBに当てる", ()
     roundId = await namedRound(client, signedIn.userId);
   });
 
-  it("発行は、コードと期限を返し、返した内容を読み取りでも読める", async () => {
+  it("発行は、コードと期限を返す", async () => {
     // Given
     const queries = createMemberQueries(
       createDatabase<"rounds">(() => client) as unknown as MembershipDatabase,
@@ -60,7 +60,6 @@ describe("ラウンドの招待コードの発行を、今のDBに当てる", ()
 
     // When
     const issued = await queries.issueCode(roundId, 604800);
-    const loaded = await queries.loadCode(roundId);
 
     // Then
     expect(issued).toEqual({
@@ -70,7 +69,6 @@ describe("ラウンドの招待コードの発行を、今のDBに当てる", ()
         expiresAt: expect.any(String),
       },
     });
-    expect(loaded).toEqual(issued);
     const expires = Date.parse(
       (issued.status === "ok" && issued.data.expiresAt) || "",
     );
@@ -85,10 +83,8 @@ describe("ラウンドの招待コードの発行を、今のDBに当てる", ()
 
     // When
     const deleted = await queries.deleteCode(roundId);
-    const loaded = await queries.loadCode(roundId);
 
     // Then
-    expect(deleted).toEqual({ status: "ok", data: "done" });
-    expect(loaded).toEqual({ status: "ok", data: null });
+    expect(deleted).toEqual({ status: "ok", data: null });
   });
 });

@@ -134,6 +134,7 @@ function composeApp() {
     }),
     profile,
     invitation: createBrowserInvitation(),
+    pageNavigation,
     teams,
     rounds,
     history,
@@ -182,7 +183,10 @@ export function RootClientEntry({ children }: { children: ReactNode }) {
       <SessionProvider session={app.session}>
         <AccountProvider account={app.account}>
           <ProfileProvider profile={app.profile}>
-            <InvitationProvider invitation={app.invitation}>
+            <InvitationProvider
+              invitation={app.invitation}
+              navigation={app.pageNavigation}
+            >
               <TeamsProvider teams={app.teams}>
                 <RoundsProvider rounds={app.rounds}>
                   <HistoryProvider history={app.history}>

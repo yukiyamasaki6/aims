@@ -1,91 +1,59 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useState } from "react";
-import {
-  type InviteCode,
-  InviteDialog,
-  useInviteFailureText,
-} from "@/invitation";
+import { useEffect } from "react";
+import { type InviteCode, InviteDialog } from "@/invitation";
 import { NameFirst } from "@/profile";
 import { roundInvitePath } from "@/routes";
-import { useFetchResult, useOperation } from "@/ui";
 import { ROUND_INVITE_PERIODS } from "./invite-periods";
-import { type CodeOutcome, codeFailureOf } from "./member-outcome";
 import { useMembership } from "./membership-context";
 
-// ラウンドの招待のダイアログ(所有者だけが開く)。開くたびに招待コードを読む。発行にはユーザー名が要るので、開く前に`NameFirst`が決めさせる。
+// ラウンドの招待のダイアログ(所有者だけが開く)。コードは端末の写しの値を即座に出し、開いたときと発行・無効化の成功の後に、写しを裏で取り直す。発行にはユーザー名が要るので、開く前に`NameFirst`が決めさせる。
 export function RoundInviteDialog({
   roundId,
+  invite,
   onClose,
 }: {
   roundId: string;
+  // 端末の写しの招待コード。発行していなければnull。
+  invite: InviteCode | null;
   onClose: () => void;
 }) {
   const t = useTranslations("rounds");
   return (
     <NameFirst description={t("nameSetupForInvite")} onCancel={onClose}>
-      <InviteContent roundId={roundId} onClose={onClose} />
+      <InviteContent roundId={roundId} invite={invite} onClose={onClose} />
     </NameFirst>
   );
 }
 
 function InviteContent({
   roundId,
+  invite,
   onClose,
 }: {
   roundId: string;
+  invite: InviteCode | null;
   onClose: () => void;
 }) {
   const t = useTranslations("rounds");
   const membership = useMembership();
-  const fetched = useFetchResult(
-    () => membership.loadCode(roundId),
-    membership.whenOnline,
+  // 開いたときの取り直し。結果は表示せず、届いた内容は画面の状態に反映される。
+  useEffect(
+    () => membership.whenOnline(() => void membership.load(roundId)),
+    [membership, roundId],
   );
-  // 操作の応答から決めたコード。
-  const [updated, setUpdated] = useState<{ data: InviteCode | null } | null>(
-    null,
-  );
-  const { pending, failure, run } = useOperation<true, string>();
-  const failureText = useInviteFailureText();
-  const code = updated ? { status: "ok" as const, ...updated } : fetched.view;
-  const retry = useCallback(() => {
-    setUpdated(null);
-    fetched.retry();
-  }, [fetched.retry]);
-
-  async function change(
-    operation: "issue" | "invalidate",
-    send: () => Promise<CodeOutcome>,
-  ) {
-    const outcome = await run(true, send, (sent) => {
-      const failed = codeFailureOf(sent);
-      return failed && failureText(operation, failed);
-    });
-    if (outcome.code) setUpdated(outcome.code);
-  }
-
   return (
     <InviteDialog
       title={t("invite")}
       description={t("inviteNote")}
       shareText={t("inviteShareText")}
-      view={code}
+      invite={invite}
       periods={ROUND_INVITE_PERIODS}
-      onRetry={retry}
       pathOf={roundInvitePath}
-      busy={pending !== null}
-      failure={failure}
-      // ラウンドの選択肢に無期限は無いので、秒数はnullにならない。
-      onIssue={(seconds) =>
-        void change("issue", () =>
-          membership.issueCode(roundId, seconds as number),
-        )
-      }
-      onDelete={() =>
-        void change("invalidate", () => membership.deleteCode(roundId))
-      }
+      issue={(seconds) => membership.issueCode(roundId, seconds)}
+      invalidate={() => membership.deleteCode(roundId)}
+      onChanged={() => void membership.load(roundId)}
       onClose={onClose}
     />
   );

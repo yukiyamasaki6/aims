@@ -113,7 +113,7 @@ function createFakeTeamsDatabase(
       name: team.name,
       team_invites:
         isAdmin && team.inviteCode !== null
-          ? { code: team.inviteCode, expires_at: "2026-12-13T02:00:00+00:00" }
+          ? { code: team.inviteCode, expires_at: "2099-12-13T02:00:00+00:00" }
           : null,
       team_members: team.members.map((member) => ({
         user_id: member.userId,
@@ -390,7 +390,10 @@ export function renderWithTeams(
   const wrap = (children: ReactNode) => (
     <AppLinkProvider follow={rig.follow}>
       <ProfileProvider profile={rig.profile}>
-        <InvitationProvider invitation={rig.browser.invitation}>
+        <InvitationProvider
+          invitation={rig.browser.invitation}
+          navigation={rig.browser.navigation}
+        >
           <TeamsProvider teams={rig.teams}>{children}</TeamsProvider>
         </InvitationProvider>
       </ProfileProvider>
