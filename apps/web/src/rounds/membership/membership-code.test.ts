@@ -137,8 +137,6 @@ describe("コードで参加", () => {
     const harness = await createMembershipHarness({
       replies: { join_round: ok("completed-round") },
     });
-    const changes = vi.fn();
-    harness.membership.onAccessChanged(changes);
     // When
     const result = await harness.membership.join("ABCDEFGH0111");
     // Then
@@ -149,22 +147,7 @@ describe("コードで参加", () => {
       status: "ok",
       data: { matched: true, value: "completed-round" },
     });
-    expect(changes).toHaveBeenCalledOnce();
     expect(harness.fetch.single.log).toEqual([]);
-  });
-
-  it("結果不明でもアクセス変更を通知する", async () => {
-    // Given
-    const harness = await createMembershipHarness({
-      replies: { join_round: errored(0) },
-    });
-    const changes = vi.fn();
-    harness.membership.onAccessChanged(changes);
-    // When
-    const result = await harness.membership.join("0123456789AB");
-    // Then
-    expect(result).toEqual({ status: "error" });
-    expect(changes).toHaveBeenCalledOnce();
   });
 
   it("offlineなら送信と通知を行わない", async () => {

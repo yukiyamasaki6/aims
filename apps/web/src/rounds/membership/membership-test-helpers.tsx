@@ -98,7 +98,7 @@ export function createFakeMembership() {
     refresh: "ok" as const,
   };
   const membership = {
-    load: vi.fn<Membership["load"]>(async () => ({ status: "ok", data: null })),
+    load: vi.fn<Membership["load"]>(),
     issueCode: vi.fn<Membership["issueCode"]>(async () => ({
       status: "ok",
       data: { code: "0123456789AB", expiresAt: "2099-12-13T02:00:00.000Z" },

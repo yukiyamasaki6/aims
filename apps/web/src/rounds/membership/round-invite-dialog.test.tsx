@@ -100,7 +100,6 @@ describe("RoundInviteDialog", () => {
   it("端末の写しのコードを、読み込みを待たずに表示し、開いたときにラウンドを裏で取り直す", async () => {
     // Given
     const membership = createFakeMembership();
-    membership.load.mockReturnValue(new Promise<never>(() => {}));
 
     // When
     await renderWithMembership(

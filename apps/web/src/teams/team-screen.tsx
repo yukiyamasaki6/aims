@@ -14,6 +14,7 @@ import {
   EditableName,
   FetchState,
   SectionHeading,
+  useFetchResult,
 } from "@/ui";
 import {
   isBlank,
@@ -27,7 +28,7 @@ import { TeamInviteDialog } from "./team-invite-dialog";
 import { BackToTeams, TeamBody } from "./team-layout";
 import { TeamMemberList } from "./team-member-list";
 import { TeamDetailSkeleton } from "./team-skeletons";
-import { useTeamData, useTeams } from "./teams-context";
+import { useTeams } from "./teams-context";
 import { useFailureText, useTeamOperations } from "./use-team-operations";
 
 // refused: 管理者が自分1人のときの直接の拒否。確認の問いも実行の選択肢も持たない。
@@ -48,7 +49,7 @@ function TeamLoader({ teamId }: { teamId: string }) {
     view: result,
     retry,
     reload,
-  } = useTeamData(() => teams.loadTeam(teamId));
+  } = useFetchResult(() => teams.loadTeam(teamId), teams.whenOnline);
   const operations = useTeamOperations<TeamDialog>(reload);
   const view = result.status === "ok" ? result.data : null;
 
@@ -109,7 +110,7 @@ function TeamTitle({
 
   async function save(next: string) {
     const result = await teams.renameTeam(team.id, next);
-    if (result.status !== "offline") reload();
+    reload();
     if (result.status !== "ok") return failureText("rename", result.status);
     setSaved({ name: next, from: team.name });
     return null;
@@ -146,7 +147,6 @@ function TeamInviteButton({
       <button
         type="button"
         aria-label={t("invite")}
-        data-testid="team-invite-trigger"
         className="cursor-pointer p-1 disabled:cursor-default disabled:opacity-50"
         disabled={busy}
         onClick={() => setOpen(true)}
@@ -211,15 +211,14 @@ function TeamDialogs({
 }) {
   const t = useTranslations("teams");
   const teams = useTeams();
-  const error = failure;
   // 確認ダイアログの無い操作(メンバーの行)の失敗も、拒否と同じ形のダイアログで出す。
-  const refused = dialog === "refused" || (dialog === null && error !== null);
+  const refused = dialog === "refused" || (dialog === null && failure !== null);
   const common = {
     onOpenChange: (open: boolean) => {
       if (!open) closeDialog();
     },
     busy,
-    error,
+    error: failure,
   };
   return (
     <>
@@ -256,7 +255,7 @@ function TeamDialogs({
       >
         <DialogContent>
           <div className="flex flex-col gap-4">
-            <p className="text-destructive text-sm">{error}</p>
+            <p className="text-destructive text-sm">{failure}</p>
             <div className="flex justify-end">
               <Button type="button" variant="outline" onClick={closeDialog}>
                 {t("close")}

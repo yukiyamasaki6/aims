@@ -10,7 +10,7 @@ import {
 import type { InviteCode, InviteMatch } from "@/invitation";
 import type { QueryOutcome } from "@/server";
 import type { Connectivity } from "@/signals";
-import type { RefreshResult, RoundRecords } from "../ledger";
+import type { RoundRecords } from "../ledger";
 import type { MemberOutcome, MemberWrite } from "./member-outcome";
 import {
   createMemberQueries,
@@ -19,8 +19,8 @@ import {
 } from "./member-queries";
 
 export type Membership = {
-  // 所有者のダイアログを開くときにラウンドを取り直す。
-  load(roundId: string): Promise<FetchResult<null>>;
+  // 所有者のダイアログを開くときにラウンドを裏で取り直す。結果は待たず、失敗は黙って許す。
+  load(roundId: string): void;
   // 有効期間は秒数で渡し、発行したコードと期限を返す。
   issueCode(
     roundId: string,
@@ -45,7 +45,7 @@ export type Membership = {
     keep: boolean,
     onLeft: (newRoundId: string | null) => void,
   ): Promise<MemberOutcome>;
-  // 参加や脱退で読める範囲が変わったことを購読する。
+  // 脱退で読める範囲が変わったことを購読する。
   onAccessChanged(listener: () => void): () => void;
   // 今オンラインなら直ちに、オフラインなら次の復帰で1回だけ呼ぶ。
   whenOnline: WhenOnline;
@@ -56,11 +56,6 @@ const REFUSED_UNSENT: MemberOutcome = {
   write: { status: "ok", data: { applied: false, reason: "UNSENT_RECORDS" } },
 };
 
-// 「見つからない」は画面が切り替わり、「延期」は作成がまだ届いていないため、取得失敗にはしない。
-function loadResultOf(refresh: RefreshResult): FetchResult<null> {
-  if (refresh === "offline" || refresh === "error") return { status: refresh };
-  return { status: "ok", data: null };
-}
 const ignore = () => {};
 
 export function createMembership(deps: {
@@ -91,7 +86,7 @@ export function createMembership(deps: {
   };
 
   // 未送信の記録は、脱退後に送ると権限がなく捨てられるため、脱退を送らない。
-  // 成功時は通知、呼び出し側の動き、記録の保持終了、取り直し開始の順に行う。複製先があれば、一覧に出るように取得も始める。
+  // 成功時は通知、呼び出し側の動き、記録の保持終了の順に行う。複製先があれば、一覧に出るように取得も始める。元のラウンドは取り直さない(抜けた後に表示する画面が無い)。
   // 画面の表示が記録の破棄で変わる前に移動できるよう、呼び出し側の動きを先にする。
   // 失敗か結果不明なら記録を保持し、ラウンドを取り直す。
   async function leave(
@@ -109,22 +104,16 @@ export function createMembership(deps: {
     accessChanged();
     onLeft(newRoundId);
     records.forget(roundId);
-    refreshInBackground(roundId);
     if (newRoundId) refreshInBackground(newRoundId);
     return { write };
   }
   return {
-    load: async (roundId) => loadResultOf(await records.refresh(roundId)),
+    load: refreshInBackground,
     issueCode: (roundId, seconds) =>
       send(() => queries.issueCode(roundId, seconds)),
     deleteCode: (roundId) => send(() => queries.deleteCode(roundId)),
     lookupInvite: (code) => send(() => queries.lookup(code)),
-    async join(code) {
-      const result = await send(() => queries.join(code));
-      // 結果不明でも参加が成立した可能性があるため、offline以外は履歴側へ通知する。
-      if (result.status !== "offline") accessChanged();
-      return result;
-    },
+    join: (code) => send(() => queries.join(code)),
     setNumber: async (roundId, userId, shooterNumber) =>
       settled(
         roundId,

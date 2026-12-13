@@ -40,7 +40,7 @@ function InviteContent({
   const membership = useMembership();
   // 開いたときの取り直し。結果は表示せず、届いた内容は画面の状態に反映される。
   useEffect(
-    () => membership.whenOnline(() => void membership.load(roundId)),
+    () => membership.whenOnline(() => membership.load(roundId)),
     [membership, roundId],
   );
   return (
@@ -53,7 +53,7 @@ function InviteContent({
       pathOf={roundInvitePath}
       issue={(seconds) => membership.issueCode(roundId, seconds)}
       invalidate={() => membership.deleteCode(roundId)}
-      onChanged={() => void membership.load(roundId)}
+      onChanged={() => membership.load(roundId)}
       onClose={onClose}
     />
   );

@@ -76,7 +76,7 @@ export function RoundInviteButton({
   );
 }
 
-// ラウンドのメニュー。「射手を登録」と、ほかに所有者がいる(`shared`)ときは「ラウンドから抜ける」、いないときは「ラウンドを削除」を出す。確認のダイアログは項目が替わっても開いたままにする。
+// ラウンドのメニュー。「射手を登録」と、ほかに所有者がいる(`shared`)ときは「ラウンドから抜ける」、いないときは「ラウンドを削除」を出す。確認のダイアログは項目が替わっても開いたままにし、開いている間だけ描く。
 export function RoundMenu({
   roundId,
   shared,
@@ -125,12 +125,13 @@ export function RoundMenu({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <RoundLeaveDialog
-        open={leaveOpen}
-        onClose={() => setLeaveOpen(false)}
-        roundId={roundId}
-        onLeft={onLeft}
-      />
+      {leaveOpen && (
+        <RoundLeaveDialog
+          onClose={() => setLeaveOpen(false)}
+          roundId={roundId}
+          onLeft={onLeft}
+        />
+      )}
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}

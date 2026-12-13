@@ -19,13 +19,14 @@ import {
   ROW_SEPARATOR_CLASS,
   ROW_SHAPE_CLASS,
   SectionHeading,
+  useFetchResult,
   useHydrated,
 } from "@/ui";
 import type { TeamSummary } from "./team";
 import { TeamCreateDialog } from "./team-create-dialog";
 import { TeamBody } from "./team-layout";
 import { TeamsScreenSkeleton } from "./team-skeletons";
-import { useTeamData, useTeams } from "./teams-context";
+import { useTeams } from "./teams-context";
 
 const LOADING = { status: "loading" } as const;
 
@@ -42,15 +43,13 @@ export function TeamsScreen() {
   const t = useTranslations("teams");
   const teams = useTeams();
   const name = useUserName();
-  const { view, retry } = useTeamData(teams.loadTeams);
+  const { view, retry } = useFetchResult(teams.loadTeams, teams.whenOnline);
   // どちらかが読み込めなければ、失敗にする。名前の写しが無ければ名前も、一覧とともに読み込めるまで、本文全体のスケルトンを出す。
   const failure = (name.failure && { status: name.failure }) ?? failureOf(view);
   return (
     <ScreenFrame title={t("title")}>
       <TeamBody className="pb-44">
-        {failure !== null ||
-        name.userName === undefined ||
-        view.status !== "ok" ? (
+        {name.userName === undefined || view.status !== "ok" ? (
           <FetchState
             view={failure ?? LOADING}
             onRetry={() => {
