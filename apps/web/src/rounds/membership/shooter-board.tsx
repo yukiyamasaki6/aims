@@ -31,8 +31,7 @@ export function ShooterBoard({
       : current;
   async function change(userId: string, shooterNumber: number | null) {
     const outcome = await model.setNumber(userId, shooterNumber);
-    const applied =
-      outcome?.write.status === "ok" && outcome.write.data.applied;
+    const applied = outcome.write.status === "ok" && outcome.write.data.applied;
     setHeld(applied ? { userId, shooterNumber, base } : null);
   }
   return (

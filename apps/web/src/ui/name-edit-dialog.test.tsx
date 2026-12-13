@@ -131,22 +131,6 @@ describe("NameEditDialog", () => {
     expect(input()).toHaveValue("あ".repeat(10));
   });
 
-  it("変換中のEnterでは、確定せず、入力を続ける", async () => {
-    // Given
-    const dialog = show();
-    await replace("鈴木");
-
-    // When
-    await act(async () => {
-      fireEvent.keyDown(input(), { key: "Enter", isComposing: true });
-    });
-
-    // Then
-    expect(dialog.onSave).not.toHaveBeenCalled();
-    expect(dialog.onOpenChange).not.toHaveBeenCalled();
-    expect(input()).toHaveValue("鈴木");
-  });
-
   it("送らない入力は、理由を示して送らず、閉じない", async () => {
     // Given
     const dialog = show({

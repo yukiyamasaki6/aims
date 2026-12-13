@@ -2,7 +2,6 @@
 
 import { useTranslations } from "next-intl";
 import { useCallback, useState } from "react";
-import { useOperation } from "@/action";
 import {
   type InviteCode,
   InviteDialog,
@@ -10,7 +9,7 @@ import {
 } from "@/invitation";
 import { NameFirst } from "@/profile";
 import { roundInvitePath } from "@/routes";
-import { useFetchResult } from "@/ui";
+import { useFetchResult, useOperation } from "@/ui";
 import { ROUND_INVITE_PERIODS } from "./invite-periods";
 import { type CodeOutcome, codeFailureOf } from "./member-outcome";
 import { useMembership } from "./membership-context";
@@ -64,7 +63,7 @@ function InviteContent({
       const failed = codeFailureOf(sent);
       return failed && failureText(operation, failed);
     });
-    if (outcome?.code) setUpdated(outcome.code);
+    if (outcome.code) setUpdated(outcome.code);
   }
 
   return (

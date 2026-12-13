@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { type ReactNode, useState } from "react";
-import { type FetchResult, useOperation, type WhenOnline } from "@/action";
+import type { FetchResult, WhenOnline } from "@/action";
 import {
   BusyButton,
   cn,
@@ -10,6 +10,7 @@ import {
   ROW_SEPARATOR_CLASS,
   Skeleton,
   useFetchResult,
+  useOperation,
 } from "@/ui";
 import type { InviteMatch } from "./invite-match-types";
 
@@ -88,7 +89,7 @@ export function JoinFlow<T>({
       },
       (sent) => sent.status === "ok" && sent.data.matched,
     );
-    if (result?.status !== "ok") return;
+    if (result.status !== "ok") return;
     if (result.data.matched) onJoined(result.data.value);
     else setRevoked(true);
   }

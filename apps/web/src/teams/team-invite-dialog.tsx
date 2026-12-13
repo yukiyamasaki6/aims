@@ -2,13 +2,13 @@
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { useOperation } from "@/action";
 import {
   type InviteCode,
   InviteDialog,
   useInviteFailureText,
 } from "@/invitation";
 import { teamInvitePath } from "@/routes";
+import { useOperation } from "@/ui";
 import { TEAM_INVITE_PERIODS } from "./invite-periods";
 import type { TeamResult } from "./team";
 import { useTeamData, useTeams } from "./teams-context";
@@ -47,7 +47,7 @@ export function TeamInviteDialog({
           ),
     );
     // 失敗と通信できない場合は、表示を変えない(同じ操作を再試行できる)。
-    if (result?.status !== "ok") return;
+    if (result.status !== "ok") return;
     setShown({ invite: decide(result.data) });
     onChanged();
   }

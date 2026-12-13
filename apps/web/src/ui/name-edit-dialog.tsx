@@ -2,11 +2,12 @@
 
 import { Pencil } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type FormEvent, useId, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 import { BusyButton } from "./busy-button";
 import { Dialog, DialogContent, DialogTitle } from "./dialog";
 import { FieldError } from "./field-error";
 import { Input } from "./input";
+import { useOperation } from "./use-operation";
 
 type NameFields = {
   label: string;
@@ -39,27 +40,22 @@ export function NameForm({
   const errorId = useId();
   const [opened] = useState(value);
   const [draft, setDraft] = useState(value);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const sending = useRef(false);
-  const changeBusy = (next: boolean) => {
-    sending.current = next;
-    setBusy(next);
-    onBusyChange?.(next);
-  };
+  const { pending, failure, setFailure, run } = useOperation<true, string>();
+  const busy = pending !== null;
+  useEffect(() => onBusyChange?.(busy), [busy, onBusyChange]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (sending.current) return;
     const invalid = validate?.(draft) ?? null;
-    setError(invalid);
+    setFailure(invalid);
     if (invalid !== null) return;
     if (draft === opened) return onDone?.();
-    changeBusy(true);
-    const failure = await onSave(draft);
-    changeBusy(false);
-    setError(failure);
-    if (failure === null) onDone?.();
+    const failed = await run(
+      true,
+      async () => onSave(draft),
+      (result) => result,
+    );
+    if (failed === null) onDone?.();
   }
 
   return (
@@ -67,7 +63,7 @@ export function NameForm({
       className="flex flex-col gap-3"
       onSubmit={(event) => void submit(event)}
     >
-      <FieldError errorId={errorId} error={error ?? undefined}>
+      <FieldError errorId={errorId} error={failure ?? undefined}>
         {(aria) => (
           <>
             <label htmlFor={inputId} className="text-muted-foreground text-xs">

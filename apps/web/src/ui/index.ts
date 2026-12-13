@@ -12,7 +12,6 @@ export {
 export { FetchState, LoadingState } from "./fetch-state";
 export { FieldError } from "./field-error";
 export { Input } from "./input";
-export { LogoImage } from "./logo-image";
 export { EditableName, NameEditDialog, NameForm } from "./name-edit-dialog";
 export { NullableSelect } from "./nullable-select";
 export {
@@ -37,3 +36,4 @@ export { Skeleton } from "./skeleton";
 export { useFetchResult } from "./use-fetch-result";
 export { useHydrated } from "./use-hydrated";
 export { useMountedRef } from "./use-mounted-ref";
+export { useOperation } from "./use-operation";

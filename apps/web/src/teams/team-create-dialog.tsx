@@ -2,7 +2,6 @@
 
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
-import { useOperation } from "@/action";
 import { NameFirst } from "@/profile";
 import {
   BusyButton,
@@ -11,6 +10,7 @@ import {
   DialogTitle,
   FieldError,
   Input,
+  useOperation,
 } from "@/ui";
 import { isBlank } from "./team";
 import { useTeams } from "./teams-context";
@@ -38,7 +38,7 @@ function CreateForm() {
         sent.status === "ok" ? null : failureText("createTeam", sent.status),
       (sent) => sent.status === "ok",
     );
-    if (result?.status === "ok") teams.enterTeam(result.data);
+    if (result.status === "ok") teams.enterTeam(result.data);
   }
 
   return (

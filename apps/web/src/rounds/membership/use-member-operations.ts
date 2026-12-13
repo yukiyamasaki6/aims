@@ -1,7 +1,6 @@
 "use client";
 
-import { useOperation } from "@/action";
-import { useFetchResult } from "@/ui";
+import { useFetchResult, useOperation } from "@/ui";
 import {
   type MemberFailure,
   type MemberOutcome,
@@ -24,11 +23,8 @@ function useMemberOperation() {
   return {
     ...operation,
     clearFailure: () => setFailure(null),
-    async run(
-      next: PendingMemberOperation,
-      send: () => Promise<MemberOutcome>,
-    ): Promise<MemberOutcome | undefined> {
-      const outcome = await run(
+    run(next: PendingMemberOperation, send: () => Promise<MemberOutcome>) {
+      return run(
         next,
         send,
         (sent) => memberFailureOf(next.operation, sent),
@@ -37,7 +33,6 @@ function useMemberOperation() {
           write.status === "ok" &&
           write.data.applied,
       );
-      return outcome;
     },
   };
 }
