@@ -1,5 +1,3 @@
-"use client";
-
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "./cn";

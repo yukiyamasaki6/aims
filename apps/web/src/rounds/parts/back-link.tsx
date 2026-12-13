@@ -1,5 +1,3 @@
-"use client";
-
 import { useTranslations } from "next-intl";
 import { AppLink, BACK_CONTROL_CLASS, BackIcon } from "@/shell";
 import { originPathOf, type RoundOrigin } from "./origin";

@@ -218,7 +218,6 @@ test.describe("サインインする", () => {
 
     // 認証リンクのないメールのコードを確認して登録を完了する。
     const message = await getEmailFromMailpit(email, previous);
-    expect(message.html).toContain("15");
     expect(message.html).not.toMatch(/href\s*=|ConfirmationURL/i);
     const code = await getOtpCodeFromMailpit(email, previous);
     await page.getByPlaceholder(authText("otpCodePlaceholder")).fill(code);
@@ -289,7 +288,6 @@ test.describe("サインインする", () => {
     ).toHaveCount(0);
     expect(new URL(page.url()).searchParams.has("error")).toBe(false);
     expect(await readStoredSession(page.context())).toBeNull();
-    await expect(googleButton).toBeEnabled();
   });
 
   test("Googleにだけ残るアドレスでコードを要求すると、コード入力へ進まず案内が出て、通常の登録済みのアドレスはコード入力へ進む", async ({

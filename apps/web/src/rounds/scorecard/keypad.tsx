@@ -1,5 +1,3 @@
-"use client";
-
 import { ChevronDown, Redo, Undo, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";

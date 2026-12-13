@@ -53,7 +53,3 @@ export function AppLink({
     />
   );
 }
-
-export function useAppFollow() {
-  return useContext(FollowContext);
-}

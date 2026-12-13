@@ -25,15 +25,7 @@ const suzuki: RoundOwner = {
 // 認証中の利用者(user-1)は名前を持たず番号1、佐藤は番号2、鈴木は番号を持たない。
 const owners = [self, sato, suzuki];
 
-const loaded = () => ({ status: "ok" as const, data: null });
-
 type Procedures = ReturnType<typeof createFakeMembership>;
-
-function proceduresWith(source = loaded()): Procedures {
-  const procedures = createFakeMembership();
-  procedures.load.mockResolvedValue(source);
-  return procedures;
-}
 
 // ダイアログの開閉を持つ入れ物。閉じた後は「開く」で開き直す。
 function Host({ ownersNow }: { ownersNow: RoundOwner[] }) {
@@ -87,7 +79,7 @@ describe("RoundMembersDialog", () => {
   describe("開閉と重ね方", () => {
     it("開くと「射手を登録」を示し、ラウンドの内容を取得する", async () => {
       // Given
-      const procedures = proceduresWith();
+      const procedures = createFakeMembership();
 
       // When
       await renderDialog(procedures);
@@ -105,7 +97,7 @@ describe("RoundMembersDialog", () => {
   describe("射手の表", () => {
     it("射手の行は1〜4で、選択欄に番号を持つ所有者か「未登録」を出し、名前の無い本人は「自分」にする", async () => {
       // Given
-      const procedures = proceduresWith();
+      const procedures = createFakeMembership();
 
       // When
       await renderDialog(procedures);
@@ -125,7 +117,7 @@ describe("RoundMembersDialog", () => {
     it("選択欄の選択肢は、「未登録」と所有者の全員である", async () => {
       // Given
       const user = userEvent.setup();
-      await renderDialog(proceduresWith());
+      await renderDialog(createFakeMembership());
 
       // When
       await user.click(slotSelect(3));
@@ -142,7 +134,7 @@ describe("RoundMembersDialog", () => {
 
     it("射手の割り当てだけを持ち、閉じる操作、所有者の一覧、追加・取消、招待の操作を持たない", async () => {
       // Given
-      const procedures = proceduresWith();
+      const procedures = createFakeMembership();
 
       // When
       await renderDialog(procedures);
@@ -152,13 +144,12 @@ describe("RoundMembersDialog", () => {
       expect(within(dialog).queryByRole("list")).toBeNull();
       expect(within(dialog).queryByRole("heading", { level: 3 })).toBeNull();
       expect(within(dialog).queryAllByRole("button")).toEqual([]);
-      expect(procedures.loadCode).not.toHaveBeenCalled();
     });
 
     it("行で「未登録」を選ぶと、確認なしでその番号の持ち主から番号を外す", async () => {
       // Given
       const user = userEvent.setup();
-      const procedures = proceduresWith();
+      const procedures = createFakeMembership();
       await renderDialog(procedures);
 
       // When
@@ -175,7 +166,7 @@ describe("RoundMembersDialog", () => {
     it("行で所有者を選ぶと、確認なしでその所有者にその番号を割り当てる", async () => {
       // Given
       const user = userEvent.setup();
-      const procedures = proceduresWith();
+      const procedures = createFakeMembership();
       await renderDialog(procedures);
 
       // When
@@ -192,7 +183,7 @@ describe("RoundMembersDialog", () => {
     it("空きの行で「未登録」を選んでも、送らない", async () => {
       // Given
       const user = userEvent.setup();
-      const procedures = proceduresWith();
+      const procedures = createFakeMembership();
       await renderDialog(procedures);
 
       // When
@@ -207,7 +198,7 @@ describe("RoundMembersDialog", () => {
     it("番号の変更の処理中は、前の持ち主から外して付け替えた後の割り当てを示し、選択欄を無効にする", async () => {
       // Given
       const user = userEvent.setup();
-      const procedures = proceduresWith();
+      const procedures = createFakeMembership();
       procedures.setNumber.mockReturnValue(new Promise<never>(() => {}));
       await renderDialog(procedures);
 
@@ -223,7 +214,7 @@ describe("RoundMembersDialog", () => {
     it("応答が届いた後は、取り直しを待たずに選択欄を有効に戻し、取り直しが届くまで変更後の割り当てを示す", async () => {
       // Given
       const user = userEvent.setup();
-      const procedures = proceduresWith();
+      const procedures = createFakeMembership();
       procedures.setNumber.mockResolvedValue({
         write: { status: "ok", data: { applied: true } },
       });
@@ -256,7 +247,7 @@ describe("RoundMembersDialog", () => {
       async (_name, close) => {
         // Given
         const user = userEvent.setup();
-        const procedures = proceduresWith();
+        const procedures = createFakeMembership();
         procedures.setNumber.mockResolvedValue(failedWrite);
         await renderDialog(procedures);
         await choose(user, 2, t("membersUnassigned"));

@@ -1,5 +1,3 @@
-"use client";
-
 import { useTranslations } from "next-intl";
 import { Button, Dialog, DialogContent, DialogTitle } from "@/ui";
 import type { RoundOwner } from "../rules";

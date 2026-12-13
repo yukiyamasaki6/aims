@@ -33,6 +33,7 @@ function shown(): RoundView {
       ],
       shots: [],
       owners: [],
+      invite: null,
       roundDisabled: false,
       readOnly: false,
     },
@@ -83,38 +84,16 @@ function createFakeFaces() {
   return { fetch, calls };
 }
 
-// 通信の復帰の待ち。`online`を呼ぶと、待っている者を1回だけ呼ぶ。
-function createFakeOnline() {
-  const waiting = new Set<() => void>();
-  return {
-    whenOnline: vi.fn((listener: () => void) => {
-      waiting.add(listener);
-      return () => {
-        waiting.delete(listener);
-      };
-    }),
-    waiting,
-    online() {
-      for (const listener of [...waiting]) {
-        waiting.delete(listener);
-        listener();
-      }
-    },
-  };
-}
-
 function setup(initial: RoundView = { kind: "unready", missing: "round" }) {
   const fake = createFakeRecords(initial);
   const faces = createFakeFaces();
-  const online = createFakeOnline();
   const opening = createRoundOpening(ROUND_ID, {
     records: fake.records,
     fetchTargetFaces: faces.fetch,
-    whenOnline: online.whenOnline,
   });
   const changed = vi.fn();
   opening.watch(changed);
-  return { opening, fake, faces, online, changed };
+  return { opening, fake, faces, changed };
 }
 
 async function settle() {
@@ -197,10 +176,9 @@ describe("openingViewOf", () => {
 });
 
 describe("開いたとき", () => {
-  it("取得を1度だけ呼び、ラウンドの通知を購読する。結果を待つ間は読み込み中", () => {
+  it("取得を1度呼び、ラウンドの通知を購読する。結果を待つ間は読み込み中", () => {
     const { opening, fake } = setup();
 
-    opening.start();
     opening.start();
 
     expect(fake.records.refresh).toHaveBeenCalledTimes(1);
@@ -233,17 +211,15 @@ describe("開いたとき", () => {
 
 describe("見つからない・失敗", () => {
   it("取得の失敗は失敗の表示で、自動でやり直さず、再試行で取り直す", async () => {
-    const { opening, fake, online } = setup();
+    const { opening, fake } = setup();
     opening.start();
 
     fake.calls[0].resolve("error");
     await settle();
     const failed = opening.view().kind;
-    const watched = online.whenOnline.mock.calls.length;
     opening.retry();
 
     expect(failed).toBe("error");
-    expect(watched).toBe(0);
     expect(fake.records.refresh).toHaveBeenCalledTimes(2);
     expect(opening.view().kind).toBe("loading");
   });
@@ -299,50 +275,6 @@ describe("延期(作成が未確定)", () => {
   });
 });
 
-describe("通信の復帰", () => {
-  it("オフラインの表示の間だけ復帰を待ち、復帰で呼び直す", async () => {
-    const { opening, fake, online } = setup();
-    opening.start();
-
-    fake.calls[0].resolve("offline");
-    await settle();
-    const shownOffline = opening.view().kind;
-    const waiting = online.waiting.size;
-    online.online();
-
-    expect(shownOffline).toBe("offline");
-    expect(waiting).toBe(1);
-    expect(fake.records.refresh).toHaveBeenCalledTimes(2);
-    expect(opening.view().kind).toBe("loading");
-  });
-
-  it("復帰を待つ間に表示が変わると、待ちをやめる", async () => {
-    const { opening, fake, online } = setup();
-    opening.start();
-    fake.calls[0].resolve("offline");
-    await settle();
-
-    fake.notify(shown());
-
-    expect(online.waiting.size).toBe(0);
-  });
-
-  it("オンラインならすぐ呼ばれる待ちでも、二重に待たない", async () => {
-    const { opening, fake, online } = setup();
-    online.whenOnline.mockImplementationOnce((listener: () => void) => {
-      listener();
-      return () => {};
-    });
-    opening.start();
-
-    fake.calls[0].resolve("offline");
-    await settle();
-
-    expect(fake.records.refresh).toHaveBeenCalledTimes(2);
-    expect(online.waiting.size).toBe(0);
-  });
-});
-
 describe("的の一覧が無い", () => {
   it("unready(targetFaces)では的の一覧を1度だけ取得し、その結果で表示を決める", async () => {
     const { opening, fake, faces } = setup({
@@ -381,8 +313,8 @@ describe("的の一覧が無い", () => {
 });
 
 describe("別のラウンドへ移り、離れた後に結果が届く", () => {
-  it("止めた後は、購読と復帰の待ちをやめ、届いた結果を使わず、知らせない", async () => {
-    const { opening, fake, faces, online, changed } = setup({
+  it("止めた後は、購読をやめ、届いた結果を使わず、知らせない", async () => {
+    const { opening, fake, faces, changed } = setup({
       kind: "unready",
       missing: "targetFaces",
     });
@@ -397,11 +329,8 @@ describe("別のラウンドへ移り、離れた後に結果が届く", () => {
     faces.calls[0].resolve({ status: "error" });
     await settle();
     fake.notify();
-    opening.retry();
-    online.online();
 
     expect(fake.listeners.size).toBe(0);
-    expect(online.waiting.size).toBe(0);
     expect(changed).not.toHaveBeenCalled();
     expect(fake.records.refresh).toHaveBeenCalledTimes(2);
   });

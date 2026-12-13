@@ -7,13 +7,6 @@ import type {
 } from "@/session";
 import { createAccountHarness, DB_OK, dbError } from "./account-test-helpers";
 import type { GoogleReturn } from "./google-return";
-import {
-  initialLinkGoogleFlow,
-  type LinkGoogleEvent,
-  type LinkGoogleFlow,
-  linkGoogleReducer,
-} from "./link-google-flow";
-import { screenHarness } from "./screen-view-test-helpers";
 
 const RETURN_PATH = "/rounds?link-google=1#settings/account";
 const CODE_RETURN: GoogleReturn = { kind: "code", code: "x" };
@@ -43,95 +36,79 @@ function setup({
   reading?: AccountSummary | null;
 } = {}) {
   const h = createAccountHarness({ offline, stored, reading });
-  const harness = screenHarness<LinkGoogleFlow, LinkGoogleEvent>(
-    linkGoogleReducer,
-  );
   return {
     linkGoogle: h.account.linkGoogle,
     authenticator: h.authenticator,
     rpc: h.rpc,
     summaries: h.summaries,
-    ...harness,
-    viewOf: () => harness.viewOf(initialLinkGoogleFlow),
   };
 }
 
 describe("Googleアカウントの追加・解除の手続き", () => {
   describe("追加の開始", () => {
-    it("オンラインなら、「追加」の印つきの戻り先でGoogleの認証を始め、Googleの画面へ移る間も追加中のままにする", async () => {
+    it("オンラインなら、「追加」の印つきの戻り先でGoogleの認証を始め、失敗を返さない", async () => {
       // Given
-      const { linkGoogle, authenticator, viewOf } = setup();
-      const view = viewOf();
+      const { linkGoogle, authenticator } = setup();
 
       // When
-      await linkGoogle.start(view);
+      const failure = await linkGoogle.start();
 
       // Then
       expect(authenticator.startGoogleLink).toHaveBeenCalledExactlyOnceWith({
         returnPath: RETURN_PATH,
       });
-      expect(view.observedState.pending).toBe("adding");
+      expect(failure).toBeNull();
     });
 
-    it("オフラインなら、理由を示して始めない", async () => {
+    it("オフラインなら、始めずにオフラインを返す", async () => {
       // Given
-      const { linkGoogle, authenticator, viewOf } = setup({ offline: true });
-      const view = viewOf();
+      const { linkGoogle, authenticator } = setup({ offline: true });
 
       // When
-      await linkGoogle.start(view);
+      const failure = await linkGoogle.start();
 
       // Then
       expect(authenticator.startGoogleLink).not.toHaveBeenCalled();
-      expect(view.observedState).toMatchObject({
-        pending: null,
-        error: "offline",
-      });
+      expect(failure).toBe("offline");
     });
 
-    it("開始が失敗したら、種類によらずGoogleでの認証の失敗を示して追加中を解く", async () => {
+    it("開始が失敗したら、種類によらずGoogleでの認証の失敗を返す", async () => {
       // Given
-      const { linkGoogle, authenticator, viewOf } = setup();
+      const { linkGoogle, authenticator } = setup();
       authenticator.startGoogleLink.mockResolvedValue(
         failed({ kind: "unreachable" }),
       );
-      const view = viewOf();
 
       // When
-      await linkGoogle.start(view);
+      const failure = await linkGoogle.start();
 
       // Then
-      expect(view.observedState).toMatchObject({
-        pending: null,
-        error: "google_auth_failed",
-      });
+      expect(failure).toBe("google_auth_failed");
     });
   });
 
   describe("codeの戻り", () => {
-    it("交換せず、読み直した内容で記録を更新し、知らせも失敗も出さずに追加中を解く", async () => {
+    it("交換せず、読み直した内容で記録を更新し、失敗を返さない", async () => {
       // Given
-      const { linkGoogle, summaries, viewOf } = setup({ reading: linked });
-      const view = viewOf();
+      const { linkGoogle, summaries } = setup({ reading: linked });
 
       // When
-      await linkGoogle.load(view, CODE_RETURN);
+      const failure = await linkGoogle.handleReturn(CODE_RETURN);
 
       // Then
       expect(summaries.read()).toEqual(linked);
-      expect(view.observedState).toEqual(initialLinkGoogleFlow);
+      expect(failure).toBeNull();
     });
 
-    it("読み直せないときは、何も示さず、記録を変えない", async () => {
+    it("読み直せないときは、失敗を返さず、記録を変えない", async () => {
       // Given
-      const { linkGoogle, summaries, viewOf } = setup({ reading: null });
-      const view = viewOf();
+      const { linkGoogle, summaries } = setup({ reading: null });
 
       // When
-      await linkGoogle.load(view, CODE_RETURN);
+      const failure = await linkGoogle.handleReturn(CODE_RETURN);
 
       // Then
-      expect(view.observedState).toEqual(initialLinkGoogleFlow);
+      expect(failure).toBeNull();
       expect(summaries.write).not.toHaveBeenCalled();
     });
   });
@@ -142,20 +119,16 @@ describe("Googleアカウントの追加・解除の手続き", () => {
       ["別のアカウントで使用中", { kind: "taken" }, "google_link_taken"],
       ["その他の失敗", { kind: "failed" }, "google_auth_failed"],
     ])(
-      "%sの戻りは、各失敗(取り消しは何も示さない)を示し、読み直さず、記録を変えない",
+      "%sの戻りは、各失敗(取り消しは何も示さない)を返し、読み直さず、記録を変えない",
       async (_name, googleReturn, kind) => {
         // Given
-        const { linkGoogle, authenticator, summaries, viewOf } = setup();
-        const view = viewOf();
+        const { linkGoogle, authenticator, summaries } = setup();
 
         // When
-        await linkGoogle.load(view, googleReturn);
+        const failure = await linkGoogle.handleReturn(googleReturn);
 
         // Then
-        expect(view.observedState).toEqual({
-          ...initialLinkGoogleFlow,
-          error: kind,
-        });
+        expect(failure).toBe(kind);
         expect(authenticator.readAccount).not.toHaveBeenCalled();
         expect(summaries.write).not.toHaveBeenCalled();
       },
@@ -163,26 +136,23 @@ describe("Googleアカウントの追加・解除の手続き", () => {
   });
 
   describe("戻りの無い読み込み", () => {
-    it("オンラインなら、読み直して記録を更新し、画面の状態は変えない", async () => {
+    it("オンラインなら、読み直して記録を更新する", async () => {
       // Given
-      const { linkGoogle, summaries, events, viewOf } = setup({
-        reading: linked,
-      });
+      const { linkGoogle, summaries } = setup({ reading: linked });
 
       // When
-      await linkGoogle.load(viewOf(), null);
+      await linkGoogle.refresh();
 
       // Then
       expect(summaries.read()).toEqual(linked);
-      expect(events).toEqual([]);
     });
 
     it("オフラインなら、読み直さない", async () => {
       // Given
-      const { linkGoogle, authenticator, viewOf } = setup({ offline: true });
+      const { linkGoogle, authenticator } = setup({ offline: true });
 
       // When
-      await linkGoogle.load(viewOf(), null);
+      await linkGoogle.refresh();
 
       // Then
       expect(authenticator.readAccount).not.toHaveBeenCalled();
@@ -190,9 +160,9 @@ describe("Googleアカウントの追加・解除の手続き", () => {
   });
 
   describe("解除", () => {
-    it("メールの手段の準備の後に、Googleの手段を解除し、読み直した内容で記録を更新する(知らせは出ない)", async () => {
+    it("メールの手段の準備の後に、Googleの手段を解除し、読み直した内容で記録を更新する", async () => {
       // Given
-      const { linkGoogle, authenticator, rpc, summaries, viewOf } = setup({
+      const { linkGoogle, authenticator, rpc, summaries } = setup({
         stored: linked,
         reading: unlinked,
       });
@@ -205,10 +175,11 @@ describe("Googleアカウントの追加・解除の手続き", () => {
         order.push("unlink");
         return true;
       });
-      const view = viewOf();
 
       // When
-      await linkGoogle.remove({ identityId: "identity-google" }, view);
+      const failure = await linkGoogle.remove({
+        identityId: "identity-google",
+      });
 
       // Then
       expect(order).toEqual(["ensure", "unlink"]);
@@ -218,85 +189,69 @@ describe("Googleアカウントの追加・解除の手続き", () => {
       );
       expect(authenticator.readAccount).toHaveBeenCalledOnce();
       expect(summaries.read()).toEqual(unlinked);
-      expect(view.observedState).toEqual(initialLinkGoogleFlow);
-    });
-
-    it("解除の後に読み直せないときは、記録の概要からGoogleを外す", async () => {
-      // Given
-      const { linkGoogle, summaries, viewOf } = setup({
-        stored: linked,
-        reading: null,
-      });
-      const view = viewOf();
-
-      // When
-      await linkGoogle.remove({ identityId: "identity-google" }, view);
-
-      // Then
-      expect(summaries.read()).toEqual(unlinked);
-      expect(view.observedState).toEqual(initialLinkGoogleFlow);
+      expect(failure).toBeNull();
     });
 
     it.each([
       ["準備が拒否された", "rejected"],
       ["準備の呼び出しが投げた(通信の失敗)", "thrown"],
     ] as const)(
-      "%sら、解除せず、記録を変えず、解除の失敗を示す",
-      async (_name, failure) => {
+      "%sら、解除せず、記録を変えず、解除の失敗を返す",
+      async (_name, failureOfPreparation) => {
         // Given
-        const { linkGoogle, authenticator, rpc, summaries, viewOf } = setup({
+        const { linkGoogle, authenticator, rpc, summaries } = setup({
           stored: linked,
         });
-        if (failure === "rejected")
+        if (failureOfPreparation === "rejected")
           rpc.mockResolvedValue(dbError("rejected", 403));
         else rpc.mockRejectedValue(new Error("network"));
-        const view = viewOf();
 
         // When
-        await linkGoogle.remove({ identityId: "identity-google" }, view);
+        const failure = await linkGoogle.remove({
+          identityId: "identity-google",
+        });
 
         // Then
         expect(authenticator.unlinkGoogle).not.toHaveBeenCalled();
         expect(summaries.read()).toEqual(linked);
-        expect(view.observedState).toMatchObject({
-          pending: null,
-          error: "google_unlink_failed",
-        });
+        expect(failure).toBe("google_unlink_failed");
       },
     );
 
-    it("解除できなかったら、読み直さず、記録を変えず、解除の失敗を示す", async () => {
+    it("解除できなかったら、読み直さず、記録を変えず、解除の失敗を返す", async () => {
       // Given
-      const { linkGoogle, authenticator, summaries, viewOf } = setup({
+      const { linkGoogle, authenticator, summaries } = setup({
         stored: linked,
       });
       authenticator.unlinkGoogle.mockResolvedValue(false);
-      const view = viewOf();
 
       // When
-      await linkGoogle.remove({ identityId: "identity-google" }, view);
+      const failure = await linkGoogle.remove({
+        identityId: "identity-google",
+      });
 
       // Then
       expect(authenticator.readAccount).not.toHaveBeenCalled();
       expect(summaries.write).not.toHaveBeenCalled();
-      expect(view.observedState.error).toBe("google_unlink_failed");
+      expect(failure).toBe("google_unlink_failed");
     });
 
-    it("オフラインなら、何も送らず、オフラインの案内を示す", async () => {
+    it("オフラインなら、何も送らず、オフラインを返す", async () => {
       // Given
-      const { linkGoogle, authenticator, rpc, viewOf } = setup({
+      const { linkGoogle, authenticator, rpc } = setup({
         offline: true,
         stored: linked,
       });
-      const view = viewOf();
 
       // When
-      await linkGoogle.remove({ identityId: "identity-google" }, view);
+      const failure = await linkGoogle.remove({
+        identityId: "identity-google",
+      });
 
       // Then
       expect(rpc).not.toHaveBeenCalled();
       expect(authenticator.unlinkGoogle).not.toHaveBeenCalled();
-      expect(view.observedState.error).toBe("offline");
+      expect(failure).toBe("offline");
     });
   });
 });

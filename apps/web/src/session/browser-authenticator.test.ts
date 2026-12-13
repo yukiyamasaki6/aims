@@ -157,11 +157,6 @@ describe("メールアドレスの変更(requestEmailChange、confirmEmailChange
         { error: rateLimited },
         "rate_limited",
       ],
-      [
-        "429 over_request_rate_limit",
-        { error: new AuthApiError("rate", 429, "over_request_rate_limit") },
-        "rate_limited",
-      ],
       ["再試行可能な通信エラー", { error: connectionLost }, "unreachable"],
       [
         "その他のコード",
@@ -229,19 +224,9 @@ describe("メールアドレスの変更(requestEmailChange、confirmEmailChange
       ],
       ["429 over_email_send_rate_limit", rateLimited, "rate_limited"],
       [
-        "429 over_request_rate_limit",
-        new AuthApiError("rate", 429, "over_request_rate_limit"),
-        "rate_limited",
-      ],
-      [
         "500でコードの無いAuthRetryableFetchError",
         new AuthRetryableFetchError("boom", 500),
         "unreachable",
-      ],
-      [
-        "その他のコード",
-        new AuthApiError("x", 400, "some_unknown_code"),
-        "other",
       ],
     ])("応答%sを、%sの失敗にする", async (_name, error, kind) => {
       // Given
@@ -286,13 +271,7 @@ describe("メールアドレスの変更(requestEmailChange、confirmEmailChange
         new AuthApiError("captcha", 400, "captcha_failed"),
         "captcha_failed",
       ],
-      ["429 over_email_send_rate_limit", rateLimited, "rate_limited"],
       ["通信の断", connectionLost, "unreachable"],
-      [
-        "その他のコード",
-        new AuthApiError("x", 400, "some_unknown_code"),
-        "other",
-      ],
     ])("応答%sを、%sの失敗にする", async (_name, error, kind) => {
       // Given
       const { service, auth } = setup();

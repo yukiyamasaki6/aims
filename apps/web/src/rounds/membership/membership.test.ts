@@ -1,10 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
-import {
-  fetched,
-  flush,
-  serverRound,
-} from "../ledger/round-records-test-helpers";
+import { flush } from "../ledger/round-records-test-helpers";
 import {
   createMembershipHarness,
   errored,
@@ -38,7 +34,7 @@ const inProgressOf = (harness: Harness) =>
 
 describe("createMembership", () => {
   describe("外れる", () => {
-    it("記録を複製せずに成功すると、(1)通知 (2)画面が渡した動き (3)保持の終了 の順に行い、(4)取り直しは待たずに始める", async () => {
+    it("記録を複製せずに成功すると、(1)通知 (2)画面が渡した動き (3)保持の終了 の順に行い、元のラウンドは取り直さない", async () => {
       // Given
       const harness = await createMembershipHarness();
       const roundId = await openRound(harness);
@@ -60,11 +56,11 @@ describe("createMembership", () => {
       expect(onLeft).toHaveBeenCalledExactlyOnceWith(null);
       expect(outcome).toEqual({ write: LEFT });
       expect(harness.called()).toEqual(["leave_round"]);
-      expect(harness.fetch.single.log).toEqual([roundId, roundId]);
-      expect(harness.fetch.single.waiting).toHaveLength(1);
+      expect(harness.fetch.single.log).toEqual([roundId]);
+      expect(harness.fetch.single.waiting).toHaveLength(0);
     });
 
-    it("記録を複製して成功すると、通知、新しいラウンドを渡した画面の動き、保持の終了の順に行い、元の取り直しに続けて新しいラウンドを取得する", async () => {
+    it("記録を複製して成功すると、通知、新しいラウンドを渡した画面の動き、保持の終了の順に行い、元のラウンドは取り直さずに新しいラウンドを取得する", async () => {
       // Given
       const harness = await createMembershipHarness();
       const roundId = await openRound(harness);
@@ -86,10 +82,10 @@ describe("createMembership", () => {
       expect(onLeft).toHaveBeenCalledExactlyOnceWith("round-new");
       expect(outcome.write.status).toBe("ok");
       expect(harness.called()).toEqual(["split_round"]);
-      expect(harness.fetch.single.log).toEqual([roundId, roundId, "round-new"]);
+      expect(harness.fetch.single.log).toEqual([roundId, "round-new"]);
     });
 
-    it("成功すると、取り直しの結果に依らず、ホームの一覧から消え、読めるラウンドは取り直しで読むだけになる", async () => {
+    it("成功すると、ホームの一覧から消える", async () => {
       // Given
       const harness = await createMembershipHarness();
       const roundId = await openRound(harness);
@@ -97,31 +93,11 @@ describe("createMembership", () => {
       const removed = inProgressOf(harness);
 
       // When
-      harness.fetch.single.respond(
-        fetched(serverRound({ owners: ["user-2"] })),
-      );
       await flush();
 
       // Then
       expect(removed).toEqual([]);
       expect(inProgressOf(harness)).toEqual([]);
-      const view = harness.records.round(roundId);
-      expect(view.kind === "shown" && view.state.readOnly).toBe(true);
-    });
-
-    it("成功した後の取り直しが失敗しても、ホームの一覧に戻らない", async () => {
-      // Given
-      const harness = await createMembershipHarness();
-      const roundId = await openRound(harness);
-      await harness.membership.leave(roundId, false, () => {});
-
-      // When
-      harness.fetch.single.respond({ status: "error" });
-      await flush();
-
-      // Then
-      expect(inProgressOf(harness)).toEqual([]);
-      expect(harness.records.round(roundId).kind).toBe("unready");
     });
 
     it("記録を複製する指定でも、このタブに未送信の記録があれば、送らずに理由を返し、動きも通知も保持の終了もしない", async () => {
@@ -281,26 +257,17 @@ describe("createMembership", () => {
   });
 
   describe("所有者のダイアログの取得", () => {
-    it.each([
-      ["見つからない", fetched(null), "ok"],
-      ["通信できない", { status: "offline" } as const, "offline"],
-      ["失敗", { status: "error" } as const, "error"],
-    ])(
-      "ラウンドの取り直しが%sなら、取得の結果は%sである",
-      async (_case, reply, expected) => {
-        // Given
-        const harness = await createMembershipHarness();
-        const loading = harness.membership.load("round-server");
-        await flush();
+    it("ラウンドの取り直しを待たずに始める", async () => {
+      // Given
+      const harness = await createMembershipHarness();
 
-        // When
-        harness.fetch.single.respond(reply);
-        const result = await loading;
+      // When
+      harness.membership.load("round-server");
+      await flush();
 
-        // Then
-        expect(result.status).toBe(expected);
-      },
-    );
+      // Then
+      expect(harness.fetch.single.log).toEqual(["round-server"]);
+    });
   });
 
   describe("通知の購読", () => {

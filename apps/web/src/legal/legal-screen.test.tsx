@@ -80,10 +80,9 @@ describe("LegalScreen", () => {
         expect(
           noticeText.compareDocumentPosition(screen.getByText("本文の段落。")),
         ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-        expect(screen.getByRole("link", { name: linkName })).toHaveAttribute(
-          "href",
-          href,
-        );
+        const link = screen.getByRole("link", { name: linkName });
+        expect(link).toHaveAttribute("href", href);
+        expect(link).not.toHaveAttribute("target");
       },
     );
   });
@@ -124,6 +123,8 @@ describe("LegalScreen", () => {
         privacyVersionPath("2026-01-01"),
         privacyVersionPath("2025-01-01"),
       ]);
+      for (const link of within(section).getAllByRole("link"))
+        expect(link).not.toHaveAttribute("target");
     });
   });
 });

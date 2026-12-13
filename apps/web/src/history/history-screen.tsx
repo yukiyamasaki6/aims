@@ -156,12 +156,10 @@ function HistoryTail({
   }
   return (
     <div ref={tailRef}>
-      {more.status !== "idle" && (
-        <FetchState
-          view={more}
-          onRetry={onRetry}
-          loading={<RoundCardsSkeleton />}
-        />
+      {more.status === "loading" ? (
+        <RoundCardsSkeleton />
+      ) : (
+        more.status !== "idle" && <FetchState view={more} onRetry={onRetry} />
       )}
     </div>
   );
@@ -206,7 +204,10 @@ function HistoryCards({
 // 先頭のページの取得が成功していても、端末の一覧を読み終えるまでは取得中にする。
 type HistoryContent =
   | { rounds: HistoryListItem[]; hasMore: boolean; rest: null }
-  | { rounds: null; rest: { status: "loading" | "offline" | "error" } };
+  | {
+      rounds: null;
+      rest: { status: "loading" } | { status: "offline" | "error" };
+    };
 
 function contentOf(
   pages: ReturnType<typeof useHistoryPages>,
@@ -263,12 +264,10 @@ function HistoryScreenBody() {
     >
       <div>
         {/* 一覧の本体。取得の状態、0件、カードと末尾。 */}
-        {content.rest ? (
-          <FetchState
-            view={content.rest}
-            onRetry={pages.retry}
-            loading={<RoundCardsSkeleton />}
-          />
+        {content.rest?.status === "loading" ? (
+          <RoundCardsSkeleton />
+        ) : content.rest ? (
+          <FetchState view={content.rest} onRetry={pages.retry} />
         ) : content.rounds.length === 0 && !content.hasMore ? (
           <RowNotice>{t("historyEmpty")}</RowNotice>
         ) : (

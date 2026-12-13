@@ -12,11 +12,7 @@ export const metadata: Metadata = {
   title: { absolute: t("pageTitle") },
 };
 
-// scriptの要素の中身として閉じタグと解釈されないように、全ての`<`をJSONのUnicodeエスケープにする。
-const structuredData = JSON.stringify(WEBSITE_STRUCTURED_DATA).replace(
-  /</g,
-  "\\u003c",
-);
+const structuredData = JSON.stringify(WEBSITE_STRUCTURED_DATA);
 
 export default function HomePage() {
   return (

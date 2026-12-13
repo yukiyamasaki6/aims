@@ -58,8 +58,6 @@ export function createSignIn({
       );
       if (!request) return;
       const result = await authenticator.verifyCode(request);
-      // 画面を離れた後は、遷移しない。
-      if (!view.isMounted()) return;
       if (result.kind === "failed")
         view.dispatch({ type: "failed", failure: result.failure });
       else pageNavigation.loadReplacing(destinationOf(from));

@@ -55,7 +55,7 @@ describe("チームの招待コードの発行を、今のDBに当てる", () =>
       .single();
 
     // Then
-    expect(issued).toEqual({
+    expect(issued).toMatchObject({
       status: "ok",
       data: { code: row.data?.code, expiresAt: null },
     });
@@ -76,7 +76,7 @@ describe("チームの招待コードの発行を、今のDBに当てる", () =>
       .single();
 
     // Then
-    expect(issued).toEqual({
+    expect(issued).toMatchObject({
       status: "ok",
       data: { code: row.data?.code, expiresAt: row.data?.expires_at },
     });

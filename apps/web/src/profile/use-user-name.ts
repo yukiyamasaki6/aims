@@ -1,21 +1,39 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
-import { useFetchResult } from "@/ui";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useProfile } from "./profile-context";
 
-// 自分のユーザー名の読み込み。決めていなければ`userName`はnullで、どこで保存しても保存した名前になる。
+const UNCONFIRMED = () => undefined;
+
+// 自分のユーザー名。端末の写しを即座に使い、開いた後に裏で最新にする。決めていなければ`userName`はnull、端末に写しが無くまだ読めていなければundefined(読めなければ`failure`)。
 export function useUserName() {
   const profile = useProfile();
-  const { view, retry } = useFetchResult(
-    profile.loadUserName,
-    profile.whenOnline,
+  const userName = useSyncExternalStore(
+    profile.userName.subscribe,
+    profile.userName.read,
+    UNCONFIRMED,
   );
-  const [saved, setSaved] = useState<string | null>(null);
-  useEffect(() => profile.onUserNameChanged(setSaved), [profile]);
-  const loaded = view.status === "ok" ? view.data : null;
-  return { view, retry, userName: saved ?? loaded };
+  const [failure, setFailure] = useState<"offline" | "error" | null>(null);
+  // 読み込みの要求。要求ごとに新しい値にして効果を走らせる。
+  const [request, setRequest] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 読み込みは開いたときと再試行のときだけ行う。
+  useEffect(() => {
+    void profile.refresh().then((result) => {
+      setFailure(result.status === "ok" ? null : result.status);
+    });
+  }, [profile, request]);
+  const retry = useCallback(() => {
+    setFailure(null);
+    setRequest((n) => n + 1);
+  }, []);
+  // 写しが無いまま読めなかったときだけ、通信の復帰で読み直す。
+  const offline = failure === "offline";
+  useEffect(() => {
+    if (!offline) return;
+    return profile.whenOnline(retry);
+  }, [offline, profile, retry]);
+  return { userName, failure: userName === undefined ? failure : null, retry };
 }
 
 // ユーザー名の入力の確かめと保存。空白だけの名前は送らない。

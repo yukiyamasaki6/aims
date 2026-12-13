@@ -1,5 +1,3 @@
-"use client";
-
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import type { ReactNode } from "react";
 import { cn } from "./cn";

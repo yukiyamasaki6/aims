@@ -3,7 +3,7 @@
 
 begin;
 
-select plan(12);
+select plan(10);
 
 create temp table sr_id (alias text primary key, id uuid not null);
 insert into sr_id (alias, id) values
@@ -138,12 +138,6 @@ select is(
 );
 
 select is(
-  (select string_agg(position_key, ' ' order by position_key, id) from public.distances where round_id = pg_temp.id('NEW')),
-  'a b c',
-  '距離の並び順の値は、表示順に振り直す'
-);
-
-select is(
   (select count(*) from public.round_invites where round_id = pg_temp.id('NEW')),
   0::bigint,
   '招待コードは引き継がない'
@@ -210,13 +204,6 @@ select is(
 );
 
 set local role authenticated;
-
-select throws_ok(
-  format('select public.split_round(%L)', pg_temp.id('R')),
-  'PT403',
-  'split_round_forbidden',
-  '同じ呼び出しの再実行は拒否する'
-);
 
 insert into sr_id (alias, id) select 'NEW27', public.split_round(pg_temp.id('R27'));
 

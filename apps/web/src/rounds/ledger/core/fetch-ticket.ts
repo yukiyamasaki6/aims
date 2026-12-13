@@ -32,9 +32,8 @@ export function refreshPlan(
   return "fetch";
 }
 
-// 1つのラウンドの取得の券。始めたときの利用者と、そのとき既に確定していた変更の控え。
+// 1つのラウンドの取得の券。そのとき既に確定していた変更の控え。
 export type FetchTicket = {
-  readonly userId: string | null;
   readonly covered: readonly string[];
   // 始めたときに作成が未確定だったか。取得の間に作成が確定しても、見つからないを採らないため、始めた時点で決める。
   readonly unknownToServer: boolean;
@@ -53,24 +52,14 @@ type Receipt<T> = {
   readonly data: T;
 };
 
-// 券の利用者と、取得に使った利用者と、今の利用者が全て同じか。違えば、別の利用者の記録へ書かないため受け入れない。
-function isSameUser(
-  ticket: { userId: string | null },
-  receipt: Receipt<unknown>,
-): boolean {
-  return (
-    ticket.userId === receipt.currentUser &&
-    receipt.fetchedBy === receipt.currentUser
-  );
+// 取得に使った利用者が記録の利用者か。違えば、別の利用者の記録へ書かないため受け入れない。
+function isSameUser(receipt: Receipt<unknown>): boolean {
+  return receipt.fetchedBy === receipt.currentUser;
 }
 
 // 1つのラウンドの取得を始めるときに、券を発行する。控えは、メモリの記録の確定済みの変更から作る。
-export function issueFetchTicket(
-  userId: string | null,
-  record: RoundRecord | undefined,
-): FetchTicket {
+export function issueFetchTicket(record: RoundRecord | undefined): FetchTicket {
   return {
-    userId,
     covered: record ? confirmedEventIds(record.items) : [],
     unknownToServer: record ? isUnknownToServer(record) : false,
   };
@@ -82,7 +71,7 @@ export function acceptFetched(
   ticket: FetchTicket,
   receipt: Receipt<ServerRound | null>,
 ): Acceptance | null {
-  if (!isSameUser(ticket, receipt)) return null;
+  if (!isSameUser(receipt)) return null;
   const round = receipt.data;
   if (round === null) {
     return ticket.unknownToServer
@@ -95,9 +84,8 @@ export function acceptFetched(
   };
 }
 
-// 一括の取得の券。始めたときの利用者、対象のラウンド、ラウンドごとの控え。
+// 一括の取得の券。対象のラウンド、ラウンドごとの控え。
 export type BulkTicket = {
-  readonly userId: string | null;
   readonly targets: readonly string[];
   readonly covered: ReadonlyMap<string, readonly string[]>;
 };
@@ -106,7 +94,6 @@ export type BulkTicket = {
 // 対象と確定の印は、端末の保存の組から読む。別のタブが付けた確定の印は、保存にだけあるためである。
 // 控えは、保存の確定の印と、メモリの記録の確定済みの変更の和にする。確定の印の保存が終わる前に始めた取得でも、控えが欠けないためである。
 export function issueBulkTicket(
-  userId: string | null,
   stored: ReadonlyMap<string, StoredGroup>,
   records: ReadonlyMap<string, RoundRecord>,
 ): BulkTicket {
@@ -121,7 +108,7 @@ export function issueBulkTicket(
   const targets = [...stored]
     .filter(([, group]) => isRetainedForRefresh(group))
     .map(([roundId]) => roundId);
-  return { userId, targets, covered };
+  return { targets, covered };
 }
 
 // 一括の取得の結果(返ったラウンド)を受け入れる内容。受け入れないときはnull。
@@ -130,7 +117,7 @@ export function acceptBulk(
   ticket: BulkTicket,
   receipt: Receipt<readonly ServerRound[]>,
 ): Map<string, Acceptance> | null {
-  if (!isSameUser(ticket, receipt)) return null;
+  if (!isSameUser(receipt)) return null;
   const covered = (roundId: string) => ticket.covered.get(roundId) ?? [];
   const accepted = new Map<string, Acceptance>();
   for (const round of receipt.data) {

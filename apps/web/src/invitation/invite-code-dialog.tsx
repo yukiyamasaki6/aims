@@ -10,9 +10,9 @@ import {
   FieldError,
   Input,
 } from "@/ui";
-import { normalizeInviteCode } from "./invite-code";
+import { useInvitationNavigation } from "./invitation-context";
 
-// 空文字は送らない。ほかは正規化して渡し、正しいかは参加の画面が確かめる。
+// 空文字は送らない。ほかは入力のまま渡し、正規化と正しいかの確かめは参加の画面が行う。
 function CodeForm({ onSubmit }: { onSubmit: (code: string) => void }) {
   const t = useTranslations("invitation");
   const inputId = useId();
@@ -22,7 +22,7 @@ function CodeForm({ onSubmit }: { onSubmit: (code: string) => void }) {
   function submit(event: FormEvent) {
     event.preventDefault();
     setEmpty(code === "");
-    if (code !== "") onSubmit(normalizeInviteCode(code));
+    if (code !== "") onSubmit(code);
   }
   return (
     <form className="flex flex-col gap-3" onSubmit={submit}>
@@ -53,29 +53,26 @@ function CodeForm({ onSubmit }: { onSubmit: (code: string) => void }) {
   );
 }
 
-// 招待コードを入力するダイアログ。照会せず、入力したコードを呼び出し側へ渡す。
+// 招待コードを入力するダイアログ。照会せず、入力したコードで参加の画面(`pathOf`が作る経路)へ進む。
 export function InviteCodeDialog({
   open,
   onOpenChange,
   title,
-  onSubmit,
+  pathOf,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  onSubmit: (code: string) => void;
+  // コードの参加の画面の経路。
+  pathOf: (code: string) => string;
 }) {
+  const navigation = useInvitationNavigation();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <div className="flex flex-col gap-3">
           <DialogTitle className="sr-only">{title}</DialogTitle>
-          <CodeForm
-            onSubmit={(code) => {
-              onOpenChange(false);
-              onSubmit(code);
-            }}
-          />
+          <CodeForm onSubmit={(code) => navigation.go(pathOf(code))} />
         </div>
       </DialogContent>
     </Dialog>

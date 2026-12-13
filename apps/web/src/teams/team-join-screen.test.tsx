@@ -120,9 +120,8 @@ describe("TeamJoinScreen", () => {
     expect(rig.writes.join_team).toHaveBeenCalledExactlyOnceWith({
       p_invite_code: CODE,
     });
-    expect(rig.follow).toHaveBeenCalledExactlyOnceWith(
+    expect(rig.browser.navigation.replace).toHaveBeenCalledExactlyOnceWith(
       `/teams/${TEAM_ID}`,
-      true,
     );
     expect(rig.reads.team).not.toHaveBeenCalled();
   });
@@ -183,7 +182,7 @@ describe("TeamJoinScreen", () => {
       invitationText("unmatched"),
     );
     expect(queryJoin()).toBeNull();
-    expect(rig.follow).not.toHaveBeenCalled();
+    expect(rig.browser.navigation.replace).not.toHaveBeenCalled();
   });
 
   it("参加が時間切れになったら、参加の失敗の文言を示し、送り直さず、押し直せる", async () => {
@@ -203,7 +202,7 @@ describe("TeamJoinScreen", () => {
     );
     expect(joinButton()).toBeEnabled();
     expect(rig.writes.join_team).toHaveBeenCalledTimes(1);
-    expect(rig.follow).not.toHaveBeenCalled();
+    expect(rig.browser.navigation.replace).not.toHaveBeenCalled();
   });
 
   describe("ユーザー名が未設定", () => {
@@ -211,7 +210,7 @@ describe("TeamJoinScreen", () => {
       ["有効なコード", `invite=${CODE}`],
       ["無効なコード", "invite=ZZZZZZZZZZZZ"],
     ])(
-      "%sでも、名前の設定を先に出し、照会せず、招待の先も使えない表示も出さない",
+      "%sでも、名前の設定を先に出し、招待の先も使えない表示も出さない",
       async (_name, search) => {
         // Given
         nav.search = search;
@@ -222,7 +221,7 @@ describe("TeamJoinScreen", () => {
         // Then
         expect(screen.getByText(t("nameSetupForJoin"))).toBeInTheDocument();
         expect(userNameInput()).toHaveValue("");
-        expect(rig.reads.lookup_team_invite).not.toHaveBeenCalled();
+        expect(rig.writes.join_team).not.toHaveBeenCalled();
         expect(screen.queryByText("朝練")).toBeNull();
         expect(queryUnmatched()).toBeNull();
         expect(queryJoin()).toBeNull();
@@ -233,7 +232,7 @@ describe("TeamJoinScreen", () => {
       ["有効なコード", `invite=${CODE}`, true],
       ["無効なコード", "invite=ZZZZZZZZZZZZ", false],
     ])(
-      "%sは、設定に成功した後に照会して結果を出し、自動では参加しない",
+      "%sは、設定に成功した後に結果を出し、自動では参加しない",
       async (_name, search, usable) => {
         // Given
         nav.search = search;
@@ -253,7 +252,7 @@ describe("TeamJoinScreen", () => {
     it.each([
       ["空白だけの名前", "   "],
       ["保存の失敗", "佐藤"],
-    ])("%sでは、名前の設定に留まり、照会しない", async (_name, value) => {
+    ])("%sでは、名前の設定に留まる", async (_name, value) => {
       // Given
       const rig = await show({ userName: null }, ({ writes }) => {
         writes.updateUserName.mockResolvedValue(FAILED);
@@ -264,11 +263,11 @@ describe("TeamJoinScreen", () => {
 
       // Then
       expect(userNameInput()).toHaveValue(value);
-      expect(rig.reads.lookup_team_invite).not.toHaveBeenCalled();
+      expect(rig.writes.join_team).not.toHaveBeenCalled();
       expect(queryJoin()).toBeNull();
     });
 
-    it("ヘッダーの戻るは、照会も参加もせず、チームの一覧へ移る", async () => {
+    it("ヘッダーの戻るは、参加せず、チームの一覧へ移る", async () => {
       // Given
       const rig = await show({ userName: null });
 
@@ -277,7 +276,6 @@ describe("TeamJoinScreen", () => {
 
       // Then
       expect(rig.follow).toHaveBeenCalledExactlyOnceWith("/teams", false);
-      expect(rig.reads.lookup_team_invite).not.toHaveBeenCalled();
       expect(rig.writeCount()).toBe(0);
     });
   });
@@ -286,7 +284,7 @@ describe("TeamJoinScreen", () => {
     ["error", "fetchFailed", "佐藤"],
     ["offline", "offline", null],
   ] as const)(
-    "ユーザー名の読み取りが%sなら、失敗と再試行を出して照会せず、読めた後は名前の有無に応じて進む",
+    "ユーザー名の読み取りが%sなら、失敗と再試行を出し、読めた後は名前の有無に応じて進む",
     async (status, message, userName) => {
       // Given
       const rig = await show({ userName }, ({ reads, connectivity }) => {
@@ -297,7 +295,7 @@ describe("TeamJoinScreen", () => {
       });
       expect(screen.getByText(sharedText(message))).toBeInTheDocument();
       expect(screen.queryByRole("textbox")).toBeNull();
-      expect(rig.reads.lookup_team_invite).not.toHaveBeenCalled();
+      expect(rig.writes.join_team).not.toHaveBeenCalled();
 
       // When
       if (status === "offline") {

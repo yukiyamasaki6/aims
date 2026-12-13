@@ -16,5 +16,10 @@ export function createFakeBrowserInvitation(
     share,
     copy,
   };
-  return { invitation, share, copy };
+  // コードの入力と参加の後の移動。
+  const navigation = {
+    go: vi.fn<(path: string) => void>(),
+    replace: vi.fn<(path: string) => void>(),
+  };
+  return { invitation, navigation, share, copy };
 }

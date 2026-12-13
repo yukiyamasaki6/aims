@@ -140,7 +140,7 @@ describe("eraseUser", () => {
     ).toBeNull();
   });
 
-  it("ほかの利用者の写しと、退会で消さない行は消さない", async () => {
+  it("ほかの利用者の写しと、退会で消さない行は消さず、アカウントの概要は消す", async () => {
     // Given
     seedReferences();
     localStorage.setItem("aims:account-summary", "{}");
@@ -156,7 +156,6 @@ describe("eraseUser", () => {
 
     // Then
     expect(Object.keys({ ...localStorage }).sort()).toEqual([
-      "aims:account-summary",
       "aims:closed-notices",
       "aims:local-user-id",
       "aims:reference:presets:user-2",
@@ -213,19 +212,6 @@ describe("eraseUser", () => {
     // Then
     await expect(erasing).resolves.toBeUndefined();
     expect(eraseRecords).toHaveBeenCalledOnce();
-  });
-
-  it("消去の関数が登録されていない行があっても、ほかの行は消し、拒否しない", async () => {
-    // Given
-    seedReferences();
-    const storage = createStorage();
-
-    // When
-    const erasing = storage.eraseUser("user-1");
-
-    // Then
-    await expect(erasing).resolves.toBeUndefined();
-    expect(localStorage.getItem("aims:reference:presets:user-1")).toBeNull();
   });
 
   it("登録し直すと、後の関数だけを呼ぶ", async () => {

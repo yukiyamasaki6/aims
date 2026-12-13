@@ -1204,7 +1204,7 @@ describe("HistoryScreen", () => {
       await act(async () => intersection.intersect());
 
       // Then
-      expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
+      expect(screen.getAllByTestId("round-skeleton-row")).toHaveLength(3);
       expect(screen.getByText("午前練習")).toBeInTheDocument();
       expect(loadList()).toHaveBeenCalledTimes(2);
     });
@@ -1276,7 +1276,7 @@ describe("HistoryScreen", () => {
       renderHistory();
 
       // Then
-      expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
+      expect(screen.getAllByTestId("round-skeleton-row")).toHaveLength(3);
       expect(screen.queryByRole("listitem")).toBeNull();
       expect(screen.queryByText(roundsText("historyEmpty"))).toBeNull();
     });

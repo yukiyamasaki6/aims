@@ -3,7 +3,7 @@ import type { AppliedOperation, RoundTables, SyncOperation } from "../../rules";
 // 1つのラウンドの端末の記録(サーバーの写しと、変更の列)を、変更しない値と関数にしたもの。
 // 送信の状態(応答待ち、再送の待機)は持たない(所有者が送信の列ごとに持つ)。
 
-// 取得して端末に持つ、ラウンドの写し。版10の保存(`bases`の行の`base`)と同じ形なので、形を変えない。
+// 取得して端末に持つ、ラウンドの写し(`bases`の行の`base`)。形を変えるときは、保存の版を上げる。
 export type RoundBase = {
   tables: RoundTables;
 };
@@ -25,7 +25,7 @@ export type RoundRecord = {
   readonly deletionSettled?: true;
 };
 
-// 保存の1行のうち、記録が読む部分。保存の形(版10の`ops`の行)に依らないよう、同じ形をここで宣言する。
+// 保存の1行のうち、記録が読む部分。保存の形(`ops`の行)に依らないよう、同じ形をここで宣言する。
 type StoredRow = {
   readonly eventId: string;
   readonly operation: SyncOperation;

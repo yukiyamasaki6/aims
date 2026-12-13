@@ -112,7 +112,7 @@ describe("メールOTPの判断", () => {
     expect(next.fieldErrors.captcha).toBe("incomplete");
   });
   it.each(["send", "verify"] as const)(
-    "%s中は送付・確認・戻るを受け付けない",
+    "%s中は送付・確認を受け付けない",
     (pending) => {
       // Given
       const running = { ...checked, pending };
@@ -123,11 +123,9 @@ describe("メールOTPの判断", () => {
         code: "",
         offline: true,
       });
-      const back = emailOtpReducer(running, { type: "emailStepReturned" });
       // Then
       expect(send).toEqual({ state: running, request: null });
       expect(verify).toEqual({ state: running, request: null });
-      expect(back).toBe(running);
     },
   );
   it("コード未入力では確認せず入力不備を示す", () => {

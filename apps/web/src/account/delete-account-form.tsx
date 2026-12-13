@@ -1,5 +1,3 @@
-"use client";
-
 import { useTranslations } from "next-intl";
 import { ScreenFrame } from "@/shell";
 import { BackButton } from "./back-button";

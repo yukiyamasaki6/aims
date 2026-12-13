@@ -20,7 +20,7 @@ const invitationText = translatorFor("invitation");
 type Arrange = Parameters<typeof renderWithTeams>[2];
 
 const CODE = "0123456789AB";
-const _SHOWN = "0123-4567-89AB";
+const SHOWN = "0123-4567-89AB";
 
 async function show(inviteCode: string | null = CODE, arrange?: Arrange) {
   const onChanged = vi.fn();
@@ -28,6 +28,11 @@ async function show(inviteCode: string | null = CODE, arrange?: Arrange) {
   const dialog = (
     <TeamInviteDialog
       teamId={TEAM_ID}
+      invite={
+        inviteCode === null
+          ? null
+          : { code: inviteCode, expiresAt: "2099-12-13T02:00:00.000Z" }
+      }
       onChanged={onChanged}
       onClose={onClose}
     />
@@ -79,25 +84,18 @@ describe("TeamInviteDialog", () => {
     });
   });
 
-  it("開き直すたびに、サーバーの最新の招待コードを読む", async () => {
+  it("チームの画面が読み込んだコードを、読み込みを待たずに表示する", async () => {
     // Given
-    const rig = await show();
-    rig.close();
-    // 別の端末で無効化して、発行し直した。
-    await rig.writes.issue_team_invite_code({
-      p_team_id: TEAM_ID,
-      p_valid_seconds: 604_800,
-    });
 
     // When
-    await rig.open();
+    const rig = await show();
 
     // Then
-    expect(rig.reads.team).toHaveBeenCalledTimes(2);
-    expect(queryCode()).toHaveTextContent("NEWC-ODE1-2345");
+    expect(queryCode()).toHaveTextContent(SHOWN);
+    expect(rig.reads.team).not.toHaveBeenCalled();
   });
 
-  it("ユーザー名を読まずに1回発行し、応答のコードを読み直さずに表示して、呼び出し側へ知らせる", async () => {
+  it("ユーザー名を読まずに1回発行し、応答のコードを表示して、呼び出し側へ知らせる", async () => {
     // Given
     const rig = await show(null);
 
@@ -110,7 +108,7 @@ describe("TeamInviteDialog", () => {
       p_valid_seconds: 604_800,
     });
     expect(queryCode()).toHaveTextContent("NEWC-ODE1-2345");
-    expect(rig.reads.team).toHaveBeenCalledTimes(1);
+    expect(rig.reads.team).not.toHaveBeenCalled();
     expect(rig.onChanged).toHaveBeenCalledTimes(1);
     expect(rig.reads.userName).not.toHaveBeenCalled();
   });
@@ -129,7 +127,7 @@ describe("TeamInviteDialog", () => {
     expect(queryCode()).toBeNull();
     expect(screen.queryByRole("img")).toBeNull();
     expect(issue()).toBeEnabled();
-    expect(rig.reads.team).toHaveBeenCalledTimes(1);
+    expect(rig.reads.team).not.toHaveBeenCalled();
     expect(rig.onChanged).toHaveBeenCalledTimes(1);
   });
 
@@ -151,7 +149,7 @@ describe("TeamInviteDialog", () => {
       expect(screen.getByRole("alert")).toHaveTextContent(
         invitationText(operation),
       );
-      expect(rig.reads.team).toHaveBeenCalledTimes(1);
+      expect(rig.reads.team).not.toHaveBeenCalled();
       expect(queryCode() !== null).toBe(inviteCode !== null);
     },
   );
@@ -169,7 +167,7 @@ describe("TeamInviteDialog", () => {
 
     // Then
     expect(screen.getByRole("alert")).toHaveTextContent(sharedText("offline"));
-    expect(rig.reads.team).toHaveBeenCalledTimes(1);
+    expect(rig.reads.team).not.toHaveBeenCalled();
   });
 
   it.each([

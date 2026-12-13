@@ -29,12 +29,7 @@ describe("RoundLeaveDialog", () => {
     const membership = createFakeMembership();
     const onLeft = vi.fn();
     await renderWithMembership(
-      <RoundLeaveDialog
-        open
-        onClose={() => {}}
-        roundId="round-1"
-        onLeft={onLeft}
-      />,
+      <RoundLeaveDialog onClose={() => {}} roundId="round-1" onLeft={onLeft} />,
       membership,
     );
     expect(screen.getByText(t("membersLeaveConfirm"))).toBeInTheDocument();
@@ -64,7 +59,6 @@ describe("RoundLeaveDialog", () => {
     const membership = createFakeMembership();
     await renderWithMembership(
       <RoundLeaveDialog
-        open
         onClose={() => {}}
         roundId="round-1"
         onLeft={() => {}}
@@ -85,32 +79,6 @@ describe("RoundLeaveDialog", () => {
       false,
       expect.any(Function),
     );
-  });
-
-  it("チェックを外してキャンセルし、もう一度開くと、チェックが有効に戻る", async () => {
-    // Given
-    const user = userEvent.setup();
-    const dialog = (open: boolean) => (
-      <RoundLeaveDialog
-        open={open}
-        onClose={() => {}}
-        roundId="round-1"
-        onLeft={() => {}}
-      />
-    );
-    const { rerenderWith } = await renderWithMembership(
-      dialog(true),
-      createFakeMembership(),
-    );
-    await user.click(keepCopy());
-    await user.click(screen.getByTestId("confirm-dialog-cancel"));
-
-    // When
-    rerenderWith(dialog(false));
-    rerenderWith(dialog(true));
-
-    // Then
-    expect(keepCopy()).toBeChecked();
   });
 
   it.each<[string, MemberOutcome, string]>([
@@ -135,7 +103,7 @@ describe("RoundLeaveDialog", () => {
       t("membersFailure.leaveFailed"),
     ],
   ])(
-    "%sなら、確認の中に理由を示し、もう一度押せるようにし、閉じると理由を消す",
+    "%sなら、確認の中に理由を示し、もう一度押せるようにする。閉じると`onClose`を呼ぶ",
     async (_case, outcome, message) => {
       // Given
       const user = userEvent.setup();
@@ -143,9 +111,8 @@ describe("RoundLeaveDialog", () => {
       membership.leave.mockResolvedValue(outcome);
       const onClose = vi.fn();
       const onLeft = vi.fn();
-      const { rerenderWith } = await renderWithMembership(
+      await renderWithMembership(
         <RoundLeaveDialog
-          open
           onClose={onClose}
           roundId="round-1"
           onLeft={onLeft}
@@ -159,18 +126,9 @@ describe("RoundLeaveDialog", () => {
 
       // When
       await user.click(screen.getByTestId("confirm-dialog-cancel"));
-      rerenderWith(
-        <RoundLeaveDialog
-          open
-          onClose={onClose}
-          roundId="round-1"
-          onLeft={onLeft}
-        />,
-      );
 
       // Then
       expect(onClose).toHaveBeenCalledOnce();
-      expect(screen.queryByText(message)).not.toBeInTheDocument();
     },
   );
 });

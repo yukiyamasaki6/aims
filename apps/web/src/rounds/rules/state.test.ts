@@ -38,6 +38,7 @@ const owners: RoundOwner[] = [
 const tables: RoundTables = {
   round: { config, status: "in_progress", disabled: false, readOnly: false },
   owners,
+  invite: null,
   distances: [
     { ...distance("d-1", "a"), disabled: false },
     { ...distance("d-2", "b"), disabled: true },
@@ -59,6 +60,7 @@ describe("selectRoundState", () => {
       distances: [distance("d-1", "a")],
       shots: [shot("d-1", 1)],
       owners,
+      invite: null,
       roundDisabled: false,
       readOnly: false,
     });

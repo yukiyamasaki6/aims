@@ -3,25 +3,13 @@
 // 文書の種類。本文の置き場のディレクトリ名と、URLの区切りに同じ。
 export type LegalKind = "terms" | "privacy";
 
-const VERSION_FILE_NAME = /^(\d{4})-(\d{2})-(\d{2})\.md$/;
-
 // 日本時間の時差(ミリ秒)。
 const JAPAN_OFFSET_MS = 9 * 60 * 60 * 1000;
 
-// 本文のファイル名の一覧から、版を新しい順に返す。名前が実在する日付の`YYYY-MM-DD.md`でないファイルは無視する。
+// 本文のファイル名(`<版>.md`)の一覧から、版を新しい順に返す。名前が実在する日付の形であることは、文書のファイルのテストが確かめる。
 export function legalVersionsOf(fileNames: readonly string[]): string[] {
   return fileNames
-    .flatMap((name) => {
-      const match = VERSION_FILE_NAME.exec(name);
-      if (match === null) return [];
-      const [, year, month, day] = match;
-      const version = `${year}-${month}-${day}`;
-      // 実在しない日付(2月30日など)は翌月へ繰り越されるため、書き戻すと一致しない。
-      const date = new Date(
-        Date.UTC(Number(year), Number(month) - 1, Number(day)),
-      );
-      return date.toISOString().slice(0, 10) === version ? [version] : [];
-    })
+    .map((name) => name.replace(/\.md$/, ""))
     .sort()
     .reverse();
 }

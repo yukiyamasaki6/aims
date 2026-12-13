@@ -83,7 +83,8 @@ export async function renderScorecard(
   const membership = createFakeMembership();
   const navigation = createFakePageNavigation();
   const { profile } = createProfileRig();
-  const { invitation } = createFakeBrowserInvitation();
+  const { invitation, navigation: invitationNavigation } =
+    createFakeBrowserInvitation();
   const deps = {
     navigation: navigation.pageNavigation,
     whenOnline: whenOnlineOf(ledger.connectivity),
@@ -94,7 +95,10 @@ export async function renderScorecard(
         <ReferenceProvider reference={reference}>
           <MembershipProvider membership={membership}>
             <ProfileProvider profile={profile}>
-              <InvitationProvider invitation={invitation}>
+              <InvitationProvider
+                invitation={invitation}
+                navigation={invitationNavigation}
+              >
                 <ScorecardProvider deps={deps}>
                   <RoundDetailScreen />
                 </ScorecardProvider>

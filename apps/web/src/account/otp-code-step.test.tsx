@@ -115,18 +115,6 @@ describe("OtpCodeStep", () => {
       expect(props.onResend).toHaveBeenCalledTimes(1);
     });
 
-    it("本文に「戻る」を出さない", () => {
-      // Given
-
-      // When
-      renderStep(createStep().props);
-
-      // Then
-      expect(
-        screen.queryByRole("button", { name: authText("back") }),
-      ).toBeNull();
-    });
-
     it("世代が進むと、入力したコードを消す", async () => {
       // Given
       const { props } = createStep();

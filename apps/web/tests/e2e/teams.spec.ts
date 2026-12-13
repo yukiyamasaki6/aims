@@ -178,7 +178,7 @@ test("名前を決めた利用者が招待コードを入れて参加の画面�
 
   // 一致しないコードを入れると、招待が使えない表示になる。
   await enterInviteCode(page, "ZZZZ-ZZZZ-ZZZZ");
-  await expect(page).toHaveURL(/\/teams\/join\?invite=ZZZZZZZZZZZZ$/);
+  await expect(page).toHaveURL(/\/teams\/join\?invite=ZZZZ-ZZZZ-ZZZZ$/);
   await expect(page.getByText(invitationText("unmatched"))).toBeVisible();
 
   // 「チーム一覧へ」で一覧へ戻る。
@@ -187,11 +187,9 @@ test("名前を決めた利用者が招待コードを入れて参加の画面�
   await expect(page.getByText(t("noTeams"))).toBeVisible();
 
   // ハイフンで区切った小文字の形のコードを入れて、チームを確かめる。
-  await enterInviteCode(
-    page,
-    inviteCode.toLowerCase().replace(/(.{4})(?=.)/g, "$1-"),
-  );
-  await expect(page).toHaveURL(`/teams/join?invite=${inviteCode}`);
+  const typed = inviteCode.toLowerCase().replace(/(.{4})(?=.)/g, "$1-");
+  await enterInviteCode(page, typed);
+  await expect(page).toHaveURL(`/teams/join?invite=${typed}`);
   await expect(page.getByText("朝練", { exact: true })).toBeVisible();
   await expect(page.getByText(t("joinTargetAdmins"))).toBeVisible();
   await expect(page.getByText("鈴木", { exact: true })).toBeVisible();

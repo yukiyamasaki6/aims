@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useOperation } from "@/ui";
 import { useReference } from "../reference";
 import type { Preset } from "../rules";
 
@@ -11,24 +12,21 @@ export function usePresetDelete() {
   // 削除したプリセットは、表示中の一覧から除く(写しの取り直しは、書き込みの持ち主が背景で行う)。
   const [removedIds, setRemovedIds] = useState<string[]>([]);
   const [target, setTarget] = useState<Preset | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const deletion = useOperation<true, true>();
 
   // 確認の対象を変える。閉じる(null)ときも、失敗の表示を消す。
   function requestDelete(preset: Preset | null) {
     setTarget(preset);
-    setFailed(false);
+    deletion.setFailure(null);
   }
 
   async function confirm(preset: Preset) {
-    setBusy(true);
-    setFailed(false);
-    const result = await reference.deletePreset(preset.id);
-    setBusy(false);
-    if (result.status !== "ok") {
-      setFailed(true);
-      return;
-    }
+    const result = await deletion.run(
+      true,
+      () => reference.deletePreset(preset.id),
+      (outcome) => (outcome.status === "ok" ? null : true),
+    );
+    if (result.status !== "ok") return;
     setRemovedIds((ids) => [...ids, preset.id]);
     setTarget(null);
   }
@@ -41,8 +39,8 @@ export function usePresetDelete() {
       preset: target,
       onClose: () => requestDelete(null),
       onConfirm: () => void confirm(target),
-      busy,
-      failed,
+      busy: deletion.pending !== null,
+      failed: deletion.failure !== null,
     },
   };
 }

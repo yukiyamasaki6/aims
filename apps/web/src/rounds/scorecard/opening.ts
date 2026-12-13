@@ -1,7 +1,7 @@
 // 詳細の画面の開く手順。取得(`refresh`)を呼ぶ時点と、自分が呼んだ結果からの表示を持つ。取得してよいかの判断は、記録の持ち主の内側にある。
-// 呼ぶ時点は4つ。開いたとき、「延期」の後に表示できる内容が無くなったとき(作成の拒否)、利用者の再試行、オフラインの表示の間の通信の復帰。止めた後に届いた結果は使わない。
+// 呼ぶ時点は、開いたとき、「延期」の後に表示できる内容が無くなったとき(作成の拒否)、利用者の再試行の3つ。オフラインの表示の間の通信の復帰は、画面の効果(`useRoundOpening`)が再試行を呼ぶ。止めた後に届いた結果は使わない。
 // 作成が未確定で「延期」が返ったラウンドは、端末の作成の内容で表示できるため、作成が確定しても呼び直さない(サーバーの内容は次の一括の取得で入る)。
-import type { FetchResult, WhenOnline } from "@/action";
+import type { FetchResult } from "@/action";
 import type { RefreshResult, RoundRecords, RoundView } from "../ledger";
 
 // 詳細の画面の表示。表示できるときは、記録の持ち主の値(`shown`)をそのまま持つ。
@@ -16,7 +16,6 @@ export type OpeningDeps = {
   records: Pick<RoundRecords, "round" | "watchRound" | "refresh">;
   // 的の一覧の取得(写しの持ち主が写しを書き、記録の持ち主がその通知で表示を導き直す)。
   fetchTargetFaces: () => Promise<FetchResult<unknown>>;
-  whenOnline: WhenOnline;
 };
 
 export type RoundOpening = {
@@ -72,7 +71,6 @@ export function createRoundOpening(
   // 的の取得。的の一覧が無いときに1度だけ呼び、再試行で戻す。
   let facesRequested = false;
   let facesResult: FetchResult<unknown>["status"] | null = null;
-  let stopOnline: (() => void) | null = null;
 
   const view = () =>
     openingViewOf(records.round(roundId), roundResult, facesResult);
@@ -96,25 +94,7 @@ export function createRoundOpening(
     });
   }
 
-  // オフラインの表示の間だけ、通信の復帰を待って呼び直す。失敗の表示では、自動でやり直さない。
-  function syncOnlineWatch(current: OpeningView) {
-    if (current.kind !== "offline") {
-      stopOnline?.();
-      stopOnline = null;
-      return;
-    }
-    if (stopOnline) return;
-    let waiting = true;
-    const stop = deps.whenOnline(() => {
-      waiting = false;
-      stopOnline = null;
-      retry();
-    });
-    if (waiting) stopOnline = stop;
-  }
-
   function changed() {
-    if (!active) return;
     const round = records.round(roundId);
     // 作成が拒否されて端末の作成の内容が無くなった。取得して、見つからないことを確かめる。
     if (
@@ -131,12 +111,10 @@ export function createRoundOpening(
     ) {
       fetchFaces();
     }
-    syncOnlineWatch(view());
     for (const listener of [...listeners]) listener();
   }
 
   function retry() {
-    if (!active) return;
     facesRequested = false;
     facesResult = null;
     refresh();
@@ -145,7 +123,6 @@ export function createRoundOpening(
 
   return {
     start() {
-      if (active) return;
       active = true;
       stopWatch = records.watchRound(roundId, changed);
       refresh();
@@ -155,8 +132,6 @@ export function createRoundOpening(
       active = false;
       stopWatch?.();
       stopWatch = null;
-      stopOnline?.();
-      stopOnline = null;
     },
     retry,
     view,

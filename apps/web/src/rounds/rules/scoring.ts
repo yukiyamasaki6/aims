@@ -152,7 +152,10 @@ function roundTopScoreRule(
 // X以外は常に実点数(score_int)で数える。
 // 最高点数はXも含めた実点数で数える(Xは最高点数のリングに含まれる特別な当たりであり、別の点数帯ではないため)。
 // X数だけはリング種別(score_str)で数える(score_intだけでは「10」と区別できないため)。
-function countTopScores(rule: TopScoreRule, shots: Shot[]): TopScoreSummary {
+function countTopScores(
+  rule: TopScoreRule,
+  shots: readonly Shot[],
+): TopScoreSummary {
   const firstCount = shots.filter(
     (s) => s.score_int === rule.first.score_int,
   ).length;
@@ -167,11 +170,14 @@ function countTopScores(rule: TopScoreRule, shots: Shot[]): TopScoreSummary {
   };
 }
 
-function sumScores(shots: Shot[]): number {
+function sumScores(shots: readonly Shot[]): number {
   return shots.reduce((sum, s) => sum + s.score_int, 0);
 }
 
-function summarize(rule: TopScoreRule | null, shots: Shot[]): ScoreSummary {
+function summarize(
+  rule: TopScoreRule | null,
+  shots: readonly Shot[],
+): ScoreSummary {
   const total = sumScores(shots);
   return {
     total,
@@ -206,7 +212,7 @@ export function summarizeRound(
 export function summarizeDistance(
   distanceId: string,
   targetFace: ScoringTargetFace | undefined,
-  shots: Shot[],
+  shots: readonly Shot[],
 ): ScoreSummary {
   return summarize(
     topScoreRuleFor(targetFace),

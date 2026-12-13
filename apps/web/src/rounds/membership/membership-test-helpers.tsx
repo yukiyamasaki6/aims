@@ -44,7 +44,7 @@ type Replies = Partial<Record<string, DbResponse>>;
 
 // 記録の持ち主を利用者で始め、読み込みを終えた所有者の操作を組み立てる。
 export async function createMembershipHarness(
-  options: { replies?: Replies; codeReply?: DbResponse } = {},
+  options: { replies?: Replies } = {},
 ) {
   const ledger = createRecordsHarness();
   ledger.records.start(USER);
@@ -57,7 +57,6 @@ export async function createMembershipHarness(
   const rpc = vi.fn(
     async (name: string, _args: object) => replies[name] ?? APPLIED,
   );
-  const select = vi.fn(async (_query: object) => options.codeReply ?? ok(null));
   const content = createContentFetcher({
     sessionReader: createFakeSignedInReader().sessionReader,
     connectivity: ledger.connectivity,
@@ -66,14 +65,13 @@ export async function createMembershipHarness(
   const membership = createMembership({
     records: ledger.records,
     content,
-    database: { rpc, select } as unknown as MembershipDatabase,
+    database: { rpc } as unknown as MembershipDatabase,
     connectivity: ledger.connectivity,
   });
   return {
     ...ledger,
     membership,
     rpc,
-    select,
     replies,
     // サーバーの関数を呼んだ名前の並び。
     called: () => rpc.mock.calls.map(([name]) => name),
@@ -100,21 +98,14 @@ export function createFakeMembership() {
     refresh: "ok" as const,
   };
   const membership = {
-    load: vi.fn<Membership["load"]>(async () => ({ status: "ok", data: null })),
-    loadCode: vi.fn<Membership["loadCode"]>(async () => ({
-      status: "ok",
-      data: null,
-    })),
+    load: vi.fn<Membership["load"]>(),
     issueCode: vi.fn<Membership["issueCode"]>(async () => ({
-      write: { status: "ok", data: "done" },
-      code: {
-        status: "ok",
-        data: { code: "0123456789AB", expiresAt: "2026-12-13T02:00:00.000Z" },
-      },
+      status: "ok",
+      data: { code: "0123456789AB", expiresAt: "2099-12-13T02:00:00.000Z" },
     })),
     deleteCode: vi.fn<Membership["deleteCode"]>(async () => ({
-      write: { status: "ok", data: "done" },
-      code: { status: "ok", data: null },
+      status: "ok",
+      data: null,
     })),
     lookupInvite: vi.fn<Membership["lookupInvite"]>(async () => ({
       status: "ok",
@@ -154,7 +145,10 @@ export async function renderWithMembership(
     <IntlTestProvider>
       <AppLinkProvider follow={follow}>
         <ProfileProvider profile={profileRig.profile}>
-          <InvitationProvider invitation={browser.invitation}>
+          <InvitationProvider
+            invitation={browser.invitation}
+            navigation={browser.navigation}
+          >
             <RoundRecordsProvider records={ledger.records}>
               <MembershipProvider membership={membership}>
                 {node}

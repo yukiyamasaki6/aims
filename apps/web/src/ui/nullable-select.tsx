@@ -1,5 +1,3 @@
-"use client";
-
 import { Select } from "./select";
 
 // Selectの値は文字列のため、値を選ばないこと(null)を表す値。選択肢には渡すが、呼ぶ側の値には現れない。

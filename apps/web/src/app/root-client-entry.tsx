@@ -10,7 +10,7 @@ import { createHistory, HistoryProvider } from "@/history";
 import { intlConfig } from "@/i18n";
 import { createBrowserInvitation, InvitationProvider } from "@/invitation";
 import { createClosedNoticeStore, NoticeBanner, notices } from "@/notice";
-import { createProfile, ProfileProvider } from "@/profile";
+import { createProfile, ProfileProvider, type UserNameStore } from "@/profile";
 import { createRounds, RoundsProvider } from "@/rounds";
 import { SW_PATH } from "@/routes";
 import { createClient, createDatabase } from "@/server";
@@ -55,10 +55,21 @@ function composeApp() {
     connectivity,
     clock,
   });
+  // ユーザー名の端末の写しは、アカウントの概要の記録に持つ。
+  const { summaries } = localIdentity;
+  const userNames: UserNameStore = {
+    read: () => summaries.read()?.userName,
+    write: (userId, userName) => {
+      const summary = summaries.read();
+      if (summary?.userId === userId) summaries.write({ ...summary, userName });
+    },
+    subscribe: summaries.subscribe,
+  };
   const profile = createProfile({
     database: createDatabase<"profile">(),
     content,
     connectivity,
+    store: userNames,
   });
   const teams = createTeams({
     database: createDatabase<"teams">(),
@@ -111,7 +122,7 @@ function composeApp() {
     session,
     account: createAccount({
       authenticator,
-      summaries: localIdentity.summaries,
+      summaries,
       session,
       // 退会の成功を知ったときの端末の記録の消去。
       eraseUser: storage.eraseUser,
@@ -123,6 +134,7 @@ function composeApp() {
     }),
     profile,
     invitation: createBrowserInvitation(),
+    pageNavigation,
     teams,
     rounds,
     history,
@@ -140,7 +152,21 @@ function composeApp() {
     start: () => {
       rounds.start(localIdentity.read());
       activation.start();
-      return localIdentity.start();
+      const stopIdentity = localIdentity.start();
+      // サインインの通知で、端末にユーザー名の写しが無ければ読んでおく。
+      // オンライン復帰の待ちは1つだけ持ち、止めるときに解く。
+      let stopWaiting = () => {};
+      const stopWarming = authenticator.subscribe((change) => {
+        if (change.kind !== "signed-in" || userNames.read() !== undefined)
+          return;
+        stopWaiting();
+        stopWaiting = profile.whenOnline(() => void profile.refresh());
+      });
+      return () => {
+        stopWaiting();
+        stopWarming();
+        stopIdentity();
+      };
     },
   };
 }
@@ -162,7 +188,10 @@ export function RootClientEntry({ children }: { children: ReactNode }) {
       <SessionProvider session={app.session}>
         <AccountProvider account={app.account}>
           <ProfileProvider profile={app.profile}>
-            <InvitationProvider invitation={app.invitation}>
+            <InvitationProvider
+              invitation={app.invitation}
+              navigation={app.pageNavigation}
+            >
               <TeamsProvider teams={app.teams}>
                 <RoundsProvider rounds={app.rounds}>
                   <HistoryProvider history={app.history}>

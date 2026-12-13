@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { useOperation } from "@/action";
+import { useOperation } from "@/ui";
 import type { TeamFailure, TeamOperation, TeamResult } from "./team";
 
 // 操作の失敗の文言を、失敗した操作と失敗の種類から決める。
@@ -20,7 +20,7 @@ export function useFailureText() {
   };
 }
 
-// 画面の操作の状態。開いているダイアログ、失敗の文言、処理中を持つ。同じ画面の操作は重ねて送らない(`useOperation`)。
+// 画面の操作の状態。開いているダイアログ、失敗の文言、処理中を持つ。処理中は操作の部品を押せない(`useOperation`)。
 // 失敗は、次の操作を始めるときと、ダイアログを開く・閉じるときに消す。
 export function useTeamOperations<Dialog>(reload: () => void) {
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -41,7 +41,6 @@ export function useTeamOperations<Dialog>(reload: () => void) {
       (sent) => (sent.status === "ok" ? null : textOf(name, sent.status)),
       (sent) => sent.status === "ok" && leave !== undefined,
     );
-    if (result === undefined) return;
     if (result.status === "ok") {
       setDialog(null);
       if (leave) return leave(result.data);

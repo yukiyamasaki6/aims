@@ -1,4 +1,5 @@
 // 招待コードの表示と正規化。
+import type { InviteCode } from "./invite-types";
 
 // 表示とコピーに使う招待コード。4文字ごとに「-」で区切る。
 export function formatInviteCode(code: string): string {
@@ -12,4 +13,15 @@ export function normalizeInviteCode(input: string): string {
     .toUpperCase()
     .replaceAll("O", "0")
     .replaceAll(/[IL]/g, "1");
+}
+
+// 表示できる招待コード。期限が`now`以前(期限ちょうどを含む)なら無いものとする。端末に持つ値は、保存した後に期限が来うる。
+export function activeInvite(
+  invite: InviteCode | null,
+  now: number,
+): InviteCode | null {
+  if (invite === null) return null;
+  if (invite.expiresAt !== null && Date.parse(invite.expiresAt) <= now)
+    return null;
+  return invite;
 }

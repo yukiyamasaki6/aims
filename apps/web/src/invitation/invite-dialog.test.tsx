@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { create } from "qrcode";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { FetchResult } from "@/action";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import {
@@ -11,7 +12,7 @@ import {
 } from "./browser-invitation-test-helpers";
 import { InvitationProvider } from "./invitation-context";
 import { InviteDialog } from "./invite-dialog";
-import type { InvitePeriods } from "./invite-types";
+import type { InviteCode, InvitePeriods } from "./invite-types";
 
 // QRコードに渡る値を確かめる。符号化の結果は、ライブラリの境界の外である。
 vi.mock("qrcode", () => ({ create: vi.fn() }));
@@ -21,7 +22,8 @@ const sharedText = translatorFor("shared");
 
 const CODE = "0123456789AB";
 const SHOWN = "0123-4567-89AB";
-const INVITE = { code: CODE, expiresAt: "2026-12-13T02:00:00.000Z" };
+const INVITE = { code: CODE, expiresAt: "2099-12-13T02:00:00.000Z" };
+const ISSUED = { code: "ZYXWVUTSRQPN", expiresAt: "2099-12-14T02:00:00.000Z" };
 const PERIODS: InvitePeriods = {
   options: [
     { id: "hour", seconds: 3600 },
@@ -44,30 +46,36 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const issued = (): Promise<FetchResult<InviteCode>> =>
+  Promise.resolve({ status: "ok", data: ISSUED });
+const invalidated = (): Promise<FetchResult<unknown>> =>
+  Promise.resolve({ status: "ok", data: null });
+
 function show(
   overrides: Partial<Props> = {},
   fake = createFakeBrowserInvitation(),
 ) {
   const handlers = {
     onClose: vi.fn(),
-    onRetry: vi.fn(),
-    onIssue: vi.fn(),
-    onDelete: vi.fn(),
+    onChanged: vi.fn(),
+    issue: vi.fn<Props["issue"]>(issued),
+    invalidate: vi.fn<Props["invalidate"]>(invalidated),
   };
   const props: Props = {
     title: "招待の見出し",
     description: "招待の説明",
     shareText: "招待の共有文",
-    view: { status: "ok", data: INVITE },
+    invite: INVITE,
     periods: PERIODS,
     pathOf: (code) => `/join?invite=${code}`,
-    busy: false,
-    failure: null,
     ...handlers,
     ...overrides,
   };
   const element = (next: Props) => (
-    <InvitationProvider invitation={fake.invitation}>
+    <InvitationProvider
+      invitation={fake.invitation}
+      navigation={fake.navigation}
+    >
       <InviteDialog {...next} />
     </InvitationProvider>
   );
@@ -106,7 +114,7 @@ describe("InviteDialog", () => {
 
     // Then
     expect(dialog.onClose).toHaveBeenCalledTimes(1);
-    expect(dialog.onDelete).not.toHaveBeenCalled();
+    expect(dialog.invalidate).not.toHaveBeenCalled();
   });
 
   it("招待の受け渡しの機能を渡していなければ、描けない", () => {
@@ -120,15 +128,13 @@ describe("InviteDialog", () => {
           title="招待の見出し"
           description="招待の説明"
           shareText="招待の共有文"
-          view={{ status: "ok", data: null }}
+          invite={null}
           periods={PERIODS}
           pathOf={(code) => code}
-          busy={false}
-          failure={null}
+          issue={issued}
+          invalidate={invalidated}
+          onChanged={() => {}}
           onClose={() => {}}
-          onRetry={() => {}}
-          onIssue={() => {}}
-          onDelete={() => {}}
         />,
         { wrapper: IntlTestProvider },
       );
@@ -151,49 +157,18 @@ describe("InviteDialog", () => {
       expect(screen.getByText("招待の説明")).toBeInTheDocument();
     });
 
-    it("読み取り中は、読み込み中の表示にし、コードの発行を出さない", () => {
-      // Given
-
-      // When
-      show({ view: { status: "loading" } });
-
-      // Then
-      expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
-      expect(queryButton(t("issue"))).toBeNull();
-      expectNoInvite();
-    });
-
-    it.each([
-      ["error", "fetchFailed"],
-      ["offline", "offline"],
-    ] as const)(
-      "読み取りが%sなら、その理由と再試行を出し、コードの発行を出さない",
-      (status, message) => {
-        // Given
-
-        // When
-        show({ view: { status } });
-
-        // Then
-        expect(screen.getByText(sharedText(message))).toBeInTheDocument();
-        expect(button(sharedText("fetchRetry"))).toBeEnabled();
-        expect(queryButton(t("issue"))).toBeNull();
-        expectNoInvite();
-      },
-    );
-
     it("コードが無ければ、発行だけを出し、押すと発行を1回呼ぶ", async () => {
       // Given
       const user = userEvent.setup();
-      const dialog = show({ view: { status: "ok", data: null } });
+      const dialog = show({ invite: null });
       expectNoInvite();
 
       // When
       await user.click(button(t("issue")));
 
       // Then
-      expect(dialog.onIssue).toHaveBeenCalledExactlyOnceWith(86_400);
-      expect(dialog.onDelete).not.toHaveBeenCalled();
+      expect(dialog.issue).toHaveBeenCalledExactlyOnceWith(86_400);
+      expect(dialog.invalidate).not.toHaveBeenCalled();
     });
 
     it("コードがあれば、区切ったコード、QRコード、共有、無効化を出し、QRコードは招待のURLを表す", () => {
@@ -227,60 +202,162 @@ describe("InviteDialog", () => {
         text: "招待の共有文",
         url: URL_OF_INVITE,
       });
-      expect(dialog.onDelete).toHaveBeenCalledTimes(1);
+      expect(dialog.invalidate).toHaveBeenCalledTimes(1);
+    });
+
+    it("期限が過ぎた端末のコードは、コードが無いものとして発行を出す", () => {
+      // Given
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-13T02:00:00.000Z"));
+
+      // When
+      show({
+        invite: { code: CODE, expiresAt: "2026-12-13T02:00:00.000Z" },
+      });
+
+      // Then
+      expectNoInvite();
+      expect(button(t("issue"))).toBeEnabled();
+    });
+
+    it("期限の直前のコードは、まだ表示する", () => {
+      // Given
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-13T01:59:59.999Z"));
+
+      // When
+      show({
+        invite: { code: CODE, expiresAt: "2026-12-13T02:00:00.000Z" },
+      });
+
+      // Then
+      expect(codeButton()).toHaveTextContent(SHOWN);
+    });
+  });
+
+  describe("発行と無効化", () => {
+    it("発行は応答のコードを示し、呼び出し側へ知らせ、送っている間は書き込みを押せない", async () => {
+      // Given
+      const user = userEvent.setup();
+      const reply = Promise.withResolvers<FetchResult<InviteCode>>();
+      const dialog = show({ invite: null, issue: () => reply.promise });
+
+      // When
+      await user.click(button(t("issue")));
+
+      // Then
+      expect(button(t("issue"))).toBeDisabled();
+      expect(dialog.onChanged).not.toHaveBeenCalled();
+
+      // When
+      await act(async () => reply.resolve({ status: "ok", data: ISSUED }));
+
+      // Then
+      expect(codeButton()).toHaveTextContent("ZYXW-VUTS-RQPN");
+      expect(dialog.onChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it("発行の後に呼び出し側の値が変わると、応答から決めた表示を捨てて新しい値を示す", async () => {
+      // Given
+      const user = userEvent.setup();
+      const dialog = show({ invite: null });
+      await user.click(button(t("issue")));
+
+      // When
+      dialog.update({ invite: INVITE });
+
+      // Then
+      expect(codeButton()).toHaveTextContent(SHOWN);
+    });
+
+    it("無効化は発行の表示に戻し、呼び出し側へ知らせ、送っている間は押せない", async () => {
+      // Given
+      const user = userEvent.setup();
+      const reply = Promise.withResolvers<FetchResult<unknown>>();
+      const dialog = show({ invalidate: () => reply.promise });
+
+      // When
+      await user.click(button(t("invalidate")));
+
+      // Then
+      expect(button(t("invalidate"))).toBeDisabled();
+
+      // When
+      await act(async () => reply.resolve({ status: "ok", data: null }));
+
+      // Then
+      expectNoInvite();
+      expect(button(t("issue"))).toBeEnabled();
+      expect(dialog.onChanged).toHaveBeenCalledTimes(1);
     });
 
     it.each([
-      ["コードがある", { status: "ok", data: INVITE }, "invalidate"],
-      ["コードが無い", { status: "ok", data: null }, "issue"],
+      ["offline", "offline"],
+      ["error", "failed"],
     ] as const)(
-      "%sときに送っている間は、書き込みの操作を押せない",
-      (_name, view, label) => {
+      "発行が%sなら、理由を示し、表示を変えず、知らせずに、もう一度押せる",
+      async (status, message) => {
         // Given
+        const user = userEvent.setup();
+        const issue = vi.fn<Props["issue"]>(async () => ({ status }));
+        const dialog = show({ invite: null, issue });
 
         // When
-        show({ view, busy: true });
+        await user.click(button(t("issue")));
 
         // Then
-        expect(button(t(label))).toBeDisabled();
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          message === "offline" ? sharedText("offline") : t("issueFailed"),
+        );
+        expect(button(t("issue"))).toBeEnabled();
+        expect(dialog.onChanged).not.toHaveBeenCalled();
+
+        // When
+        await user.click(button(t("issue")));
+
+        // Then
+        expect(issue).toHaveBeenCalledTimes(2);
       },
     );
 
-    it("操作の失敗を通知する", () => {
-      // Given
+    it.each([
+      ["offline", "offline"],
+      ["error", "failed"],
+    ] as const)(
+      "無効化が%sなら、理由を示し、コードを残し、知らせない",
+      async (status, message) => {
+        // Given
+        const user = userEvent.setup();
+        const dialog = show({ invalidate: async () => ({ status }) });
 
-      // When
-      show({ failure: "操作に失敗しました" });
+        // When
+        await user.click(button(t("invalidate")));
 
-      // Then
-      expect(screen.getByRole("alert")).toHaveTextContent("操作に失敗しました");
-    });
+        // Then
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          message === "offline" ? sharedText("offline") : t("invalidateFailed"),
+        );
+        expect(codeButton()).toHaveTextContent(SHOWN);
+        expect(dialog.onChanged).not.toHaveBeenCalled();
+      },
+    );
 
-    it("コードを表示した後の取り直しに失敗すると、コード・URL・QRコードを消し、再試行は取り直しだけを呼ぶ", async () => {
+    it("次の操作を始めると、前の失敗を消す", async () => {
       // Given
       const user = userEvent.setup();
-      const dialog = show();
-      dialog.update({ view: { status: "error" } });
-      expectNoInvite();
+      const replies: FetchResult<InviteCode>[] = [
+        { status: "error" },
+        { status: "ok", data: ISSUED },
+      ];
+      show({ invite: null, issue: async () => replies.shift() as never });
+      await user.click(button(t("issue")));
+      expect(screen.getByRole("alert")).toBeInTheDocument();
 
       // When
-      await user.click(button(sharedText("fetchRetry")));
+      await user.click(button(t("issue")));
 
       // Then
-      expect(dialog.onRetry).toHaveBeenCalledTimes(1);
-      expect(dialog.onIssue).not.toHaveBeenCalled();
-      expect(dialog.onDelete).not.toHaveBeenCalled();
-    });
-
-    it("Escで閉じる", async () => {
-      // Given
-      const dialog = show();
-
-      // When
-      await userEvent.keyboard("{Escape}");
-
-      // Then
-      expect(dialog.onClose).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("alert")).toBeNull();
     });
   });
 
@@ -293,7 +370,7 @@ describe("InviteDialog", () => {
     it("有効期間の選択欄は、選択肢の表示名を出し、最初は開くときの選択を示す", async () => {
       // Given
       const user = userEvent.setup();
-      show({ view: { status: "ok", data: null } });
+      show({ invite: null });
       const select = screen.getByRole("combobox", { name: t("periodLabel") });
 
       // When
@@ -322,33 +399,31 @@ describe("InviteDialog", () => {
     it("選んだ有効期間は、発行して無効化した後も、ダイアログを閉じるまで保つ", async () => {
       // Given
       const user = userEvent.setup();
-      const dialog = show({
-        view: { status: "ok", data: null },
-        periods: periodsWithUnlimited,
-      });
+      const dialog = show({ invite: null, periods: periodsWithUnlimited });
       await choosePeriod(user, "hour");
 
       // When
-      dialog.update({ view: { status: "ok", data: INVITE } });
-      dialog.update({ view: { status: "ok", data: null } });
       await user.click(button(t("issue")));
+      await user.click(button(t("invalidate")));
 
       // Then
       expect(
         screen.getByRole("combobox", { name: t("periodLabel") }),
       ).toHaveTextContent(t("period.hour"));
-      expect(dialog.onIssue).toHaveBeenCalledExactlyOnceWith(3600);
+      await user.click(button(t("issue")));
+      expect(dialog.issue).toHaveBeenNthCalledWith(1, 3600);
+      expect(dialog.issue).toHaveBeenNthCalledWith(2, 3600);
     });
 
     it("開き直すと、有効期間は開くときの選択に戻る", async () => {
       // Given
       const user = userEvent.setup();
-      const first = show({ view: { status: "ok", data: null } });
+      const first = show({ invite: null });
       await choosePeriod(user, "hour");
       first.unmount();
 
       // When
-      show({ view: { status: "ok", data: null } });
+      show({ invite: null });
 
       // Then
       expect(
@@ -364,10 +439,7 @@ describe("InviteDialog", () => {
       async (id, seconds) => {
         // Given
         const user = userEvent.setup();
-        const dialog = show({
-          view: { status: "ok", data: null },
-          periods: periodsWithUnlimited,
-        });
+        const dialog = show({ invite: null, periods: periodsWithUnlimited });
 
         // When
         await user.click(
@@ -379,7 +451,7 @@ describe("InviteDialog", () => {
         await user.click(button(t("issue")));
 
         // Then
-        expect(dialog.onIssue).toHaveBeenCalledExactlyOnceWith(seconds);
+        expect(dialog.issue).toHaveBeenCalledExactlyOnceWith(seconds);
       },
     );
 
@@ -411,7 +483,7 @@ describe("InviteDialog", () => {
       vi.setSystemTime(new Date("2026-12-12T03:00:00.000Z"));
 
       // When
-      show({ view: { status: "ok", data: { code: CODE, expiresAt } } });
+      show({ invite: { code: CODE, expiresAt } });
 
       // Then
       expect(screen.getByText(t("validUntil", { date: shown }))).toBeVisible();
@@ -423,12 +495,7 @@ describe("InviteDialog", () => {
       vi.setSystemTime(new Date("2026-12-31T15:30:00.000Z"));
 
       // When
-      show({
-        view: {
-          status: "ok",
-          data: { code: CODE, expiresAt: "2027-01-02T03:00:00.000Z" },
-        },
-      });
+      show({ invite: { code: CODE, expiresAt: "2027-01-02T03:00:00.000Z" } });
 
       // Then
       expect(
@@ -440,7 +507,7 @@ describe("InviteDialog", () => {
       // Given
 
       // When
-      show({ view: { status: "ok", data: { code: CODE, expiresAt: null } } });
+      show({ invite: { code: CODE, expiresAt: null } });
 
       // Then
       expect(screen.getByText(t("period.unlimited"))).toBeVisible();

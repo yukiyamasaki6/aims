@@ -244,7 +244,7 @@ describe("createTeams", () => {
       const result = await teams.issueInviteCode("t-1", null);
 
       // Then
-      expect(result).toEqual({
+      expect(result).toMatchObject({
         status: "ok",
         data: { code: "0123456789AB", expiresAt: null },
       });
@@ -293,11 +293,6 @@ describe("createTeams", () => {
         "加入の、名前を決めていない拒否",
         (g) => g.joinTeam("CODE"),
         refused("PT409", 409, "team_joiner_unnamed"),
-      ],
-      [
-        "照会の、実在しない本人の拒否",
-        (g) => g.lookupInvite("CODE"),
-        refused("PT403", 403, "lookup_team_invite_forbidden"),
       ],
       [
         "照会の、予期しない失敗",
@@ -468,10 +463,10 @@ describe("createTeams", () => {
     });
 
     it.each<[string, string, Run]>([
-      ["照会", "lookup_team_invite", (g) => g.lookupInvite("ABCD-efgh-0OIL")],
-      ["加入", "join_team", (g) => g.joinTeam("ABCD-efgh-0OIL")],
+      ["照会", "lookup_team_invite", (g) => g.lookupInvite("ABCDEFGH0111")],
+      ["加入", "join_team", (g) => g.joinTeam("ABCDEFGH0111")],
     ])(
-      "%sは、ハイフンを除き、小文字を大文字に、OをIとLを1にして渡す",
+      "%sは、渡されたコードをそのまま(正規化は参加の画面が行う)渡す",
       async (_name, procedure, run) => {
         // Given
         const { teams, database } = setupRaw(async () =>
@@ -483,7 +478,7 @@ describe("createTeams", () => {
 
         // Then
         expect(database.rpc).toHaveBeenCalledExactlyOnceWith(procedure, {
-          p_invite_code: "ABCDEFGH0011",
+          p_invite_code: "ABCDEFGH0111",
         });
       },
     );

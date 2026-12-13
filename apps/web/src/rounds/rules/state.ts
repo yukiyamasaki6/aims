@@ -2,6 +2,7 @@ import type { RoundCreated } from "./operations";
 import type {
   Distance,
   RoundConfig,
+  RoundInvite,
   RoundOwner,
   RoundStatus,
   Shot,
@@ -24,6 +25,8 @@ export type RoundTables = {
   round: RoundRow;
   // round_owners行。加わった順(同時は利用者ID順)。
   owners: RoundOwner[];
+  // round_invites行。招待コードが無い(発行していない、無効にした)ときはnull。端末の変更は変えない。
+  invite: RoundInvite | null;
   distances: DistanceRow[];
   // shots行。主キーはマス(距離、エンド、`shot_number`)。消した矢の行は持たない。
   shots: Shot[];
@@ -36,6 +39,7 @@ export type RoundState = {
   distances: Distance[];
   shots: Shot[];
   owners: RoundOwner[];
+  invite: RoundInvite | null;
   // ラウンドが削除済みか。入力中の一覧から除く。
   roundDisabled: boolean;
   // 自分が所有者でない。画面はラウンドを変える操作を出さない。
@@ -62,6 +66,7 @@ export function roundTablesFromCreated(operation: RoundCreated): RoundTables {
       operation.creatorUserId === null
         ? []
         : [{ user_id: operation.creatorUserId, shooter_number: 1, name: null }],
+    invite: null,
     distances: operation.distances.map((d) => ({
       id: d.id,
       position_key: d.positionKey,
@@ -94,6 +99,7 @@ export function selectRoundState(tables: RoundTables): RoundState {
     distances: live.map(withoutDisabled),
     shots: tables.shots.filter((s) => liveIds.has(s.distance_id)),
     owners: tables.owners,
+    invite: tables.invite,
     roundDisabled: tables.round.disabled,
     readOnly: tables.round.readOnly,
   };

@@ -80,26 +80,6 @@ export type Reference = {
 
 type RoundsDatabase = DatabaseGateway<DbSchemaOf<"rounds">>;
 
-function toTargetFaces(rows: unknown): TargetFaceOption[] {
-  return rows as TargetFaceOption[];
-}
-
-// preset_distances.target_facesは外部キーの多重度(多対1)上つねに単一のオブジェクトだが、
-// 生成型は入れ子の結合の多重度を配列として広く推論するため、実体に合わせて写す。
-function toPresets(rows: unknown): PresetRecord[] {
-  return rows as PresetRecord[];
-}
-
-// save_round_as_presetへ渡す引数。外部の引数名はここだけが知る。
-function saveArgs(preset: PresetToSave) {
-  return {
-    p_name: preset.name,
-    p_format: preset.format,
-    p_bow_type: preset.bowType,
-    p_distances: preset.distances,
-  };
-}
-
 // 写しの読み書きと、書いたときの通知(的の写しだけが使う)。種類ごとに1つ作る。
 function createSnapshot<T>(
   kind: ReferenceKind,
@@ -152,7 +132,7 @@ export function createReference(deps: {
     });
     const failure = failureOfResponses([faces]);
     if (failure) return failure;
-    return { status: "ok", data: toTargetFaces(faces.data) };
+    return { status: "ok", data: faces.data as TargetFaceOption[] };
   }
 
   // preset_roundsの行の判定は、公式と自分の行だけを見せる。問い合わせの絞りは同じ範囲を明示する。
@@ -168,7 +148,9 @@ export function createReference(deps: {
     });
     const failure = failureOfResponses([presets]);
     if (failure) return failure;
-    return { status: "ok", data: toPresets(presets.data) };
+    // preset_distances.target_facesは外部キーの多重度(多対1)上つねに単一のオブジェクトだが、
+    // 生成型は入れ子の結合の多重度を配列として広く推論するため、実体に合わせて写す。
+    return { status: "ok", data: presets.data as PresetRecord[] };
   }
 
   async function fetchTargetFaces(): Promise<FetchResult<TargetFaceOption[]>> {
@@ -208,7 +190,12 @@ export function createReference(deps: {
 
   // 保存は、プリセットの作成と距離の複製を、サーバーの関数(save_round_as_preset)の中で1つのトランザクションとして行う。距離の追加が失敗しても、距離を持たない空のプリセットは残らない。
   const sendSave = (preset: PresetToSave) =>
-    database.rpc("save_round_as_preset", saveArgs(preset));
+    database.rpc("save_round_as_preset", {
+      p_name: preset.name,
+      p_format: preset.format,
+      p_bow_type: preset.bowType,
+      p_distances: preset.distances,
+    });
 
   // preset_roundsの削除の行の判定が認可を担い、preset_distancesは外部キーのCASCADEで消える。行の判定で消せない行は、エラーにならず成功になる。
   const sendDelete = (presetId: string) =>

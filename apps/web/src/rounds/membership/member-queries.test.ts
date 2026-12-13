@@ -10,14 +10,9 @@ const error = (code: string, message: string): DbResponse => ({
 });
 function setup(response: DbResponse = ok({ applied: true })) {
   const rpc = vi.fn(async (_name: string, _args: object) => response);
-  const select = vi.fn(async (_query: object) => response);
   return {
-    queries: createMemberQueries({
-      rpc,
-      select,
-    } as unknown as MembershipDatabase),
+    queries: createMemberQueries({ rpc } as unknown as MembershipDatabase),
     rpc,
-    select,
   };
 }
 type Queries = ReturnType<typeof createMemberQueries>;
@@ -96,13 +91,20 @@ describe("createMemberQueries", () => {
     expect(result).toEqual({ status: "failed" });
   });
 
-  it("無効化のPT403は、取り直しに委ねる結果(forbidden)にする", async () => {
+  it("無効化の成功は、内容の無い成功を返し、PT403(所有者でなくなっている)は失敗にする", async () => {
     // Given
-    const { queries } = setup(error("PT403", "forbidden"));
+    const done = setup(ok(null));
+    const forbidden = setup(error("PT403", "forbidden"));
     // When
-    const result = await queries.deleteCode("round-1");
+    const results = [
+      await done.queries.deleteCode("round-1"),
+      await forbidden.queries.deleteCode("round-1"),
+    ];
     // Then
-    expect(result).toEqual({ status: "ok", data: "forbidden" });
+    expect(results).toEqual([
+      { status: "ok", data: null },
+      { status: "failed" },
+    ]);
   });
 
   it("参加成功では返されたround IDを返す", async () => {
@@ -154,7 +156,6 @@ describe("createMemberQueries", () => {
     [issue, "PT409", "round_invite_issuer_unnamed"],
     [(q) => q.join("code"), "PT409", "round_joiner_unnamed"],
     [(q) => q.join("code"), "XX000", "unexpected"],
-    [(q) => q.lookup("code"), "PT403", "lookup_round_invite_forbidden"],
     [(q) => q.lookup("code"), "XX000", "unexpected"],
   ])(
     "名前未設定と予期しない拒否は通常の失敗にする",
@@ -167,34 +168,4 @@ describe("createMemberQueries", () => {
       expect(result).toEqual({ status: "failed" });
     },
   );
-
-  it.each([
-    [
-      { code: "0123456789AB", expires_at: "2026-12-13T02:00:00+00:00" },
-      { code: "0123456789AB", expiresAt: "2026-12-13T02:00:00+00:00" },
-    ],
-    [null, null],
-  ])("コード照会で取得値かコードなしを返す", async (row, expected) => {
-    // Given
-    const { queries, select } = setup(ok(row));
-    // When
-    const result = await queries.loadCode("round-1");
-    // Then
-    expect(result).toEqual({ status: "ok", data: expected });
-    expect(select).toHaveBeenCalledExactlyOnceWith({
-      table: "round_invites",
-      columns: "code, expires_at",
-      filters: [{ op: "eq", column: "round_id", value: "round-1" }],
-      single: "maybe",
-    });
-  });
-
-  it("コード照会の失敗をコードなしに変換しない", async () => {
-    // Given
-    const { queries } = setup(error("XX000", "failed"));
-    // When
-    const result = await queries.loadCode("round-1");
-    // Then
-    expect(result).toEqual({ status: "failed" });
-  });
 });

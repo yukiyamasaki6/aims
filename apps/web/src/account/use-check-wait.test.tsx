@@ -72,9 +72,11 @@ describe("useCheckWait", () => {
 
     it("待ちでなければ、トークンが届いても再開しない", () => {
       // Given
-      const { rerender, resume } = setup({
+      const { result, rerender, resume } = setup({
         flow: { ...waiting, awaitingCheck: false },
       });
+      act(() => result.current.run("first"));
+      resume.mockClear();
 
       // When
       rerender({

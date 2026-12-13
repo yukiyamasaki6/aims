@@ -137,7 +137,7 @@ create policy select_if_owner on public.round_invites for select to authenticate
   using (round_id in (select o.id from public.owned_round_ids() o(id)) and expires_at > now());
 
 -- 発行。有効期間は秒数で受け、期限はサーバーの時刻から決める。秒数の範囲は確かめない(選択肢は画面だけが持つ)。
--- 期限切れの行は消してから入れる。期限内の行があれば、主キーの違反(23505)で失敗する。戻り値は、発行したコードと期限(チームの無期限はNULL)の1行である。
+-- 期限切れの行は消してから入れる。期限内の行があれば、主キーの違反(23505)で失敗する。戻り値は、発行したコードと期限の1行である。
 create function public.issue_round_invite_code(p_round_id uuid, p_valid_seconds integer) returns table (code text, expires_at timestamptz)
 language plpgsql security definer set search_path to '' as $$
 declare v_code text; v_expires_at timestamptz := now() + make_interval(secs => p_valid_seconds);
@@ -193,9 +193,6 @@ $$;
 create function public.lookup_round_invite(p_invite_code text) returns table (name text, date date, owner_names text[])
 language plpgsql stable security definer set search_path to '' as $$
 begin
-  if not exists (select 1 from public.users u where u.id = auth.uid()) then
-    raise exception 'lookup_round_invite_forbidden' using errcode = 'PT403';
-  end if;
   return query
     select r.name, r.date, array(
       select u.name from public.round_owners ro join public.users u on u.id = ro.user_id

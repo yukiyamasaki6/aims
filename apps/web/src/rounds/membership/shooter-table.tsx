@@ -1,5 +1,3 @@
-"use client";
-
 import { useTranslations } from "next-intl";
 import { NullableSelect } from "@/ui";
 import { type RoundOwner, SHOOTER_NUMBERS } from "../rules";

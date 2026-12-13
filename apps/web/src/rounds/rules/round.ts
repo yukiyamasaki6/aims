@@ -40,6 +40,9 @@ export type RoundOwner = Pick<
   "user_id" | "shooter_number"
 > & { name: string | null };
 
+// ラウンドの招待コード。期限は、サーバーが期限切れの行を返さないので取得の時点では未来だが、端末に持つ間に過ぎうる。
+export type RoundInvite = { code: string; expiresAt: string };
+
 // 位置キーの順に並べ、同じキーはIDの順にする。サーバーの並び(位置キーはCの照合順)と同じ順になる。
 export function comparePositionKey(
   leftKey: string,

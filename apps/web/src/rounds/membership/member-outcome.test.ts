@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RoundOwner } from "../rules";
 import {
-  codeFailureOf,
   type MemberFailure,
   type MemberOperation,
   type MemberOutcome,
@@ -130,24 +129,5 @@ describe("ownersWithNumber", () => {
       ["user-2", null],
       ["user-3", null],
     ]);
-  });
-});
-
-describe("codeFailureOf", () => {
-  it.each([
-    ["通信できない", { status: "offline" }, "offline"],
-    ["失敗", { status: "error" }, "failed"],
-    ["成功", { status: "ok", data: "done" }, null],
-    [
-      "権限がない無効化(取り直した状態を示す)",
-      { status: "ok", data: "forbidden" },
-      null,
-    ],
-  ] as const)("%sは%sにする", (_name, write, expected) => {
-    // Given
-    // When
-    const failure = codeFailureOf({ write, code: null });
-    // Then
-    expect(failure).toBe(expected);
   });
 });

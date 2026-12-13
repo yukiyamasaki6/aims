@@ -53,9 +53,7 @@ export function createStorage(): DeviceStorage {
       }
       return;
     }
-    const erase = erasers.get(row.key);
-    if (!erase) throw new Error(`消去の関数が登録されていない: ${row.key}`);
-    await erase(userId);
+    await erasers.get(row.key)?.(userId);
   }
 
   return {

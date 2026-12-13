@@ -1,8 +1,6 @@
-// 所有者とコードの操作結果、失敗の分類、番号変更の応答までの所有者の予測。
+// 所有者の操作結果、失敗の分類、番号変更の応答までの所有者の予測。
 import type { FetchResult } from "@/action";
-import type { InviteCode } from "@/invitation";
 import type { RoundOwner } from "../rules";
-import type { CodeWrite } from "./member-queries";
 
 // 効かなかった(applied: false)理由。MISSING: ラウンドが無い(作成が未送信を含む)、DISABLED: ラウンドが削除済み、NOT_OWNER: 対象が所有者でない、FORBIDDEN: 権限が無い(拒否)、UNSENT_RECORDS: このタブにラウンドの未送信の記録があるため、外れる操作を送らなかった。
 export type MemberRejection =
@@ -64,18 +62,4 @@ export function ownersWithNumber(
       ? { ...owner, shooter_number: null }
       : owner;
   });
-}
-
-export type CodeOutcome = {
-  write: FetchResult<CodeWrite>;
-  // 操作の後に表示するコード(応答から決める)。コードを変えないときはnull。
-  code: { status: "ok"; data: InviteCode | null } | null;
-};
-
-// コードの操作の失敗。通信できない、失敗(発行の拒否を含む)の2つである。
-// 権限のない無効化は、コードが無い状態を示すので失敗にしない。
-export type CodeFailure = "offline" | "failed";
-export function codeFailureOf({ write }: CodeOutcome): CodeFailure | null {
-  if (write.status === "offline") return "offline";
-  return write.status === "ok" ? null : "failed";
 }

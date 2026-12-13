@@ -1,5 +1,3 @@
-"use client";
-
 import { useTranslations } from "next-intl";
 import { useRoundRecords } from "../ledger";
 import type { RoundOwner } from "../rules";
