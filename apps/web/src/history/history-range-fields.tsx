@@ -1,5 +1,3 @@
-"use client";
-
 import { useTranslations } from "next-intl";
 import { Input, NullableSelect, Select } from "@/ui";
 import { HISTORY_SORT_DIRECTIONS, type HistoryInput } from "./input";

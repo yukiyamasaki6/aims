@@ -1,5 +1,3 @@
-"use client";
-
 import { useTranslations } from "next-intl";
 import { JoinFlow } from "@/invitation";
 import { ROUNDS_PATH, roundPath } from "@/routes";

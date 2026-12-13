@@ -1,5 +1,3 @@
-"use client";
-
 import { useTranslations } from "next-intl";
 import { type InviteCode, InviteDialog } from "@/invitation";
 import { teamInvitePath } from "@/routes";

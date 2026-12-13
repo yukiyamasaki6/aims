@@ -1,10 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
-import {
-  fetched,
-  flush,
-  serverRound,
-} from "../ledger/round-records-test-helpers";
+import { flush } from "../ledger/round-records-test-helpers";
 import {
   createMembershipHarness,
   errored,

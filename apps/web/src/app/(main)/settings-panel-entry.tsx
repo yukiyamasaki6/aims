@@ -1,5 +1,3 @@
-"use client";
-
 import { AccountSettings, useGoogleReturn } from "@/account";
 import { LegalSettingsLinks } from "@/legal";
 import { NoticeList, notices } from "@/notice";

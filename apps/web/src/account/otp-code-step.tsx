@@ -1,5 +1,3 @@
-"use client";
-
 import { useTranslations } from "next-intl";
 import { type RefObject, useId } from "react";
 import { BusyButton, FieldError, Input } from "@/ui";

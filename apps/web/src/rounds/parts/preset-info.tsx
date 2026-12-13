@@ -1,5 +1,3 @@
-"use client";
-
 import { useTranslations } from "next-intl";
 import type { TargetFaceView } from "../rules";
 import { TargetFaceInfo } from "./target-face-info";

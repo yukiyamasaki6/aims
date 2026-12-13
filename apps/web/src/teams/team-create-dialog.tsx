@@ -1,5 +1,3 @@
-"use client";
-
 import { useTranslations } from "next-intl";
 import { NameFirst } from "@/profile";
 import { Dialog, DialogContent, DialogTitle, NameForm } from "@/ui";
