@@ -38,19 +38,19 @@ function failureOf(view: {
   return null;
 }
 
-// チームの一覧の画面。自分のユーザー名と、所属するチームの一覧を持つ。ユーザー名とチームの一覧を読み終えるまで、本文全体のスケルトン1つを出し、読み終えてから全体を出す。
+// チームの一覧の画面。自分のユーザー名と、所属するチームの一覧を持つ。端末にユーザー名の写しがあれば待たず、チームの一覧を読み終えるまで、本文全体のスケルトン1つを出し、読み終えてから全体を出す。
 export function TeamsScreen() {
   const t = useTranslations("teams");
   const teams = useTeams();
   const name = useUserName();
   const { view, retry } = useTeamData(teams.loadTeams);
-  // どちらかが読み込めなければ、失敗にする。両方が読み込めるまで、本文全体のスケルトンを出す。
-  const failure = failureOf(name.view) ?? failureOf(view);
+  // どちらかが読み込めなければ、失敗にする。名前の写しが無ければ名前も、一覧とともに読み込めるまで、本文全体のスケルトンを出す。
+  const failure = (name.failure && { status: name.failure }) ?? failureOf(view);
   return (
     <ScreenFrame title={t("title")}>
       <TeamBody className="pb-44">
         {failure !== null ||
-        name.view.status !== "ok" ||
+        name.userName === undefined ||
         view.status !== "ok" ? (
           <FetchState
             view={failure ?? LOADING}

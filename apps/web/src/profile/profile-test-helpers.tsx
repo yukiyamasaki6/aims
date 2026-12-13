@@ -7,7 +7,11 @@ import {
   createFakeConnectivity,
   createManualClock,
 } from "@/signals/signals-test-helpers";
-import { createProfile, type ProfileDatabase } from "./profile";
+import {
+  createProfile,
+  type ProfileDatabase,
+  type UserNameStore,
+} from "./profile";
 
 const ok = (data: unknown = null): DbResponse => ({
   data,
@@ -22,9 +26,35 @@ export const PROFILE_FAILED: DbResponse = {
   status: 500,
 };
 
+// ユーザー名の端末の写しの偽物。メモリに持つ。
+export function createMemoryUserNameStore(
+  initial: string | null | undefined = undefined,
+): UserNameStore {
+  let stored = initial;
+  const listeners = new Set<() => void>();
+  return {
+    read: () => stored,
+    write: (next) => {
+      stored = next;
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
 // 利用者`user-1`の名前をメモリに持つ偽物。既定は名前を決めた利用者で、nullは未設定。
-export function createProfileRig(userName: string | null = "佐藤") {
+// `cached`は端末の写し。既定は端末がまだ確かめていない状態(undefined)で、画面はサーバーから読む。
+export function createProfileRig(
+  userName: string | null = "佐藤",
+  cached: string | null | undefined = undefined,
+) {
   let name = userName;
+  const store = createMemoryUserNameStore(cached);
   const connectivity = createFakeConnectivity();
   const select = vi.fn(async (_query: unknown) => ok({ name }));
   const update = vi.fn(async (command: { values: { name: string } }) => {
@@ -39,11 +69,12 @@ export function createProfileRig(userName: string | null = "佐藤") {
       clock: createManualClock(),
     }),
     connectivity,
+    store,
   });
   // 送っている間に通信できなくなり、届かなかった応答。
   const offlineReply = async (): Promise<DbResponse> => {
     connectivity.goOffline();
     return { data: null, error: { message: "fetch failed" }, status: 0 };
   };
-  return { profile, select, update, connectivity, offlineReply };
+  return { profile, select, update, connectivity, offlineReply, store };
 }

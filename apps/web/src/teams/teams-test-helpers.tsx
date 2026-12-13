@@ -8,6 +8,7 @@ import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { InvitationProvider } from "@/invitation";
 import { createFakeBrowserInvitation } from "@/invitation/browser-invitation-test-helpers";
 import { createProfile, ProfileProvider } from "@/profile";
+import { createMemoryUserNameStore } from "@/profile/profile-test-helpers";
 import type { DbResponse } from "@/server";
 import { AppLinkProvider } from "@/shell";
 import { createFakePageNavigation } from "@/shell/fake-page-navigation-test-helpers";
@@ -360,6 +361,7 @@ export function createTeamsRig(
     >[0]["database"],
     content,
     connectivity,
+    store: createMemoryUserNameStore(),
   });
   const browser = createFakeBrowserInvitation();
   // アプリの中のリンクと、参加の画面などの移動を受ける。

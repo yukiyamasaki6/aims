@@ -1,5 +1,6 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
@@ -34,6 +35,27 @@ describe("ProfileProviderの外", () => {
 
     // Then
     expect(draw).toThrow("ProfileProvider");
+  });
+});
+
+describe("事前描画", () => {
+  it("端末の写しを読めないサーバー側の描画では、名前を確かめていない状態として、何も描かない", () => {
+    // Given
+    const rig = createProfileRig("佐藤", "佐藤");
+
+    // When
+    const html = renderToString(
+      <IntlTestProvider>
+        <ProfileProvider profile={rig.profile}>
+          <NameFirst description="理由" onCancel={() => {}}>
+            <p>目的の内容</p>
+          </NameFirst>
+        </ProfileProvider>
+      </IntlTestProvider>,
+    );
+
+    // Then
+    expect(html).toBe("");
   });
 });
 
@@ -182,6 +204,34 @@ describe("NameRequired", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
+  it("端末に名前の写しがあれば、読み込みを待たずに内容を出し、裏で最新にする", async () => {
+    // Given
+    const rig = createProfileRig("鈴木", "佐藤");
+    rig.select.mockReturnValue(new Promise<never>(() => {}));
+
+    // When
+    await show(rig, { wait: false });
+    expect(screen.getByText("目的の内容")).toBeInTheDocument();
+    await settle();
+
+    // Then
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(rig.select).toHaveBeenCalledTimes(1);
+  });
+
+  it("端末の写しが、名前を決めていないことを示せば、読み込みを待たずに名前の設定を出す", async () => {
+    // Given
+    const rig = createProfileRig("鈴木", null);
+    rig.select.mockReturnValue(new Promise<never>(() => {}));
+
+    // When
+    await show(rig, { wait: false });
+
+    // Then
+    expect(input()).toHaveValue("");
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("名前の読み取りの間は、読み込み中だけを出し、内容を描かない", async () => {
     // Given
     const rig = createProfileRig();
@@ -210,6 +260,21 @@ describe("NameRequired", () => {
     await user.click(
       screen.getByRole("button", { name: sharedText("fetchRetry") }),
     );
+    await settle();
+
+    // Then
+    expect(screen.getByText("目的の内容")).toBeInTheDocument();
+  });
+
+  it("端末に写しが無いままオフラインで読めなければ、オフラインを示し、回線が戻ったら読み直して進む", async () => {
+    // Given
+    const rig = createProfileRig("佐藤");
+    rig.connectivity.goOffline();
+    await show(rig);
+    expect(screen.getByText(sharedText("offline"))).toBeInTheDocument();
+
+    // When
+    rig.connectivity.goOnline();
     await settle();
 
     // Then
@@ -283,6 +348,18 @@ describe("NameFirst", () => {
     // Then
     expect(screen.getByText("目的の内容")).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("端末に名前の写しがあれば、待たずに内容を出す", async () => {
+    // Given
+    const rig = createProfileRig("鈴木", "佐藤");
+    rig.select.mockReturnValue(new Promise<never>(() => {}));
+
+    // When
+    await show(rig, { wait: false });
+
+    // Then
+    expect(screen.getByText("目的の内容")).toBeInTheDocument();
   });
 
   it("名前の読み取りの間は、何も出さない", async () => {

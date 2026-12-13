@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { IDBFactory } from "fake-indexeddb";
 import { forwardRef } from "react";
@@ -25,6 +25,8 @@ import { RootClientEntry } from "./root-client-entry";
 const supabase = vi.hoisted(() => ({
   createClient: vi.fn(),
   getSession: vi.fn(),
+  onAuthStateChange: vi.fn(),
+  from: vi.fn(),
 }));
 vi.mock("@supabase/supabase-js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -83,11 +85,13 @@ beforeEach(() => {
   supabase.createClient.mockImplementation(() => ({
     auth: {
       getSession: supabase.getSession,
-      onAuthStateChange: () => ({
-        data: { subscription: { unsubscribe: () => {} } },
-      }),
+      onAuthStateChange: supabase.onAuthStateChange,
     },
+    from: supabase.from,
   }));
+  supabase.onAuthStateChange.mockReturnValue({
+    data: { subscription: { unsubscribe: () => {} } },
+  });
   supabase.getSession.mockResolvedValue({
     data: { session: null },
     error: null,
@@ -176,6 +180,64 @@ describe("RootClientEntry", () => {
       expect(
         localStorage.getItem(referenceName("presets", SAMPLE_USERS.A)),
       ).toBeNull();
+    });
+  });
+
+  describe("ユーザー名の端末の写し", () => {
+    // 認証サービスの通知を出せる偽物と、usersの行の読み込みの偽物を差す。
+    function arrangeSignIn(name: string | null) {
+      const listeners: ((event: string, session: unknown) => void)[] = [];
+      const session = {
+        access_token: "token",
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: { id: "user-1", email: "a@example.test", identities: [] },
+      };
+      supabase.getSession.mockResolvedValue({
+        data: { session },
+        error: null,
+      });
+      const read = vi.fn(async () => ({
+        data: { name },
+        error: null,
+        status: 200,
+      }));
+      supabase.onAuthStateChange.mockImplementation(
+        (listener: (event: string, session: unknown) => void) => {
+          listeners.push(listener);
+          return { data: { subscription: { unsubscribe: () => {} } } };
+        },
+      );
+      supabase.from.mockReturnValue({
+        select: () => ({ eq: () => ({ maybeSingle: read }) }),
+      });
+      return {
+        signIn: () => {
+          for (const listener of listeners) listener("SIGNED_IN", session);
+        },
+        read,
+      };
+    }
+
+    it("サインインの通知で、端末に写しが無ければ名前を読んで概要に書き、後の通知では読まない", async () => {
+      // Given
+      const rig = arrangeSignIn("佐藤");
+      render(
+        <RootClientEntry>
+          <p>子要素</p>
+        </RootClientEntry>,
+      );
+
+      // When
+      await act(async () => rig.signIn());
+      await waitFor(() => expect(rig.read).toHaveBeenCalledTimes(1));
+      await act(async () => rig.signIn());
+
+      // Then
+      const summary = JSON.parse(
+        localStorage.getItem("aims:account-summary") ?? "{}",
+      );
+      expect(summary.userName).toBe("佐藤");
+      expect(rig.read).toHaveBeenCalledTimes(1);
     });
   });
 

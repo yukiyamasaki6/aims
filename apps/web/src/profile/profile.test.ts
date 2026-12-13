@@ -1,14 +1,14 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createProfileRig, PROFILE_FAILED } from "./profile-test-helpers";
 
 describe("createProfile", () => {
-  describe("loadUserName", () => {
+  describe("refresh", () => {
     it("本人のusersの行の名前を、1回の問い合わせで読む", async () => {
       // Given
       const rig = createProfileRig("佐藤");
 
       // When
-      const result = await rig.profile.loadUserName();
+      const result = await rig.profile.refresh();
 
       // Then
       expect(result).toEqual({ status: "ok", data: "佐藤", userId: "user-1" });
@@ -19,6 +19,31 @@ describe("createProfile", () => {
         single: "maybe",
       });
       expect(rig.update).not.toHaveBeenCalled();
+      expect(rig.store.read()).toBe("佐藤");
+    });
+
+    it("名前を決めていなければ、端末の写しをnullにして、確かめた印にする", async () => {
+      // Given
+      const rig = createProfileRig(null);
+
+      // When
+      await rig.profile.refresh();
+
+      // Then
+      expect(rig.store.read()).toBeNull();
+    });
+
+    it("読み込みの間に名前を変えていたら、古い結果で端末の写しを戻さない", async () => {
+      // Given
+      const rig = createProfileRig("佐藤");
+      const loading = rig.profile.refresh();
+
+      // When
+      await rig.profile.changeUserName("鈴木");
+      await loading;
+
+      // Then
+      expect(rig.store.read()).toBe("鈴木");
     });
 
     it.each([
@@ -34,17 +59,17 @@ describe("createProfile", () => {
       } as never);
 
       // When
-      const result = await rig.profile.loadUserName();
+      const result = await rig.profile.refresh();
 
       // Then
       expect(result).toEqual({ status: "ok", data: null, userId: "user-1" });
     });
 
     it.each(["error", "offline"] as const)(
-      "読み込みが%sで終われば、その結果にする",
+      "読み込みが%sで終われば、その結果にして、端末の写しを変えない",
       async (status) => {
         // Given
-        const rig = createProfileRig();
+        const rig = createProfileRig("佐藤", "古い名前");
         if (status === "error") {
           rig.select.mockResolvedValue(PROFILE_FAILED as never);
         } else {
@@ -52,20 +77,19 @@ describe("createProfile", () => {
         }
 
         // When
-        const result = await rig.profile.loadUserName();
+        const result = await rig.profile.refresh();
 
         // Then
         expect(result).toEqual({ status });
+        expect(rig.store.read()).toBe("古い名前");
       },
     );
   });
 
   describe("changeUserName", () => {
-    it("本人のusersの行の名前を1回で更新し、成功を購読へ知らせる", async () => {
+    it("本人のusersの行の名前を1回で更新し、端末の写しに書く", async () => {
       // Given
       const rig = createProfileRig();
-      const listener = vi.fn();
-      rig.profile.onUserNameChanged(listener);
 
       // When
       const result = await rig.profile.changeUserName("鈴木");
@@ -77,16 +101,14 @@ describe("createProfile", () => {
         values: { name: "鈴木" },
         filters: [{ op: "eq", column: "id", value: "user-1" }],
       });
-      expect(listener).toHaveBeenCalledExactlyOnceWith("鈴木");
+      expect(rig.store.read()).toBe("鈴木");
     });
 
     it.each(["error", "offline"] as const)(
-      "更新が%sで終われば、その結果にして、知らせない",
+      "更新が%sで終われば、その結果にして、端末の写しを変えない",
       async (status) => {
         // Given
-        const rig = createProfileRig();
-        const listener = vi.fn();
-        rig.profile.onUserNameChanged(listener);
+        const rig = createProfileRig("佐藤", "佐藤");
         if (status === "error") {
           rig.update.mockResolvedValue(PROFILE_FAILED);
         } else {
@@ -98,22 +120,8 @@ describe("createProfile", () => {
 
         // Then
         expect(result).toEqual({ status });
-        expect(listener).not.toHaveBeenCalled();
+        expect(rig.store.read()).toBe("佐藤");
       },
     );
-
-    it("購読をやめた後は、知らせない", async () => {
-      // Given
-      const rig = createProfileRig();
-      const listener = vi.fn();
-      const stop = rig.profile.onUserNameChanged(listener);
-      stop();
-
-      // When
-      await rig.profile.changeUserName("鈴木");
-
-      // Then
-      expect(listener).not.toHaveBeenCalled();
-    });
   });
 });

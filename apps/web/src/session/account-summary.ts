@@ -14,6 +14,8 @@ export type AccountSummary = {
   readonly email: string;
   // 行に示すGoogleの手段。結び付いていなければnull。
   readonly google: GoogleIdentity | null;
+  // 本人のユーザー名。決めていなければnull、端末がまだ確かめていなければ項目が無い。認証サービスの利用者からは得られず、持ち主は`profile`である(端末への書き込みの口は入口が渡す)。
+  readonly userName?: string | null;
 };
 
 // 認証サービスの手段の最小の形。

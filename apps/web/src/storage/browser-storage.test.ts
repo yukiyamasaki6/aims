@@ -140,7 +140,7 @@ describe("eraseUser", () => {
     ).toBeNull();
   });
 
-  it("ほかの利用者の写しと、退会で消さない行は消さない", async () => {
+  it("ほかの利用者の写しと、退会で消さない行は消さず、アカウントの概要は消す", async () => {
     // Given
     seedReferences();
     localStorage.setItem("aims:account-summary", "{}");
@@ -156,7 +156,6 @@ describe("eraseUser", () => {
 
     // Then
     expect(Object.keys({ ...localStorage }).sort()).toEqual([
-      "aims:account-summary",
       "aims:closed-notices",
       "aims:local-user-id",
       "aims:reference:presets:user-2",

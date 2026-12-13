@@ -50,7 +50,7 @@ export function NameSetupDialog({
   );
 }
 
-// 名前が要る操作のダイアログの前に、名前の設定を出す。名前が無ければ名前の設定を先に開き、決めたら`children`(本来のダイアログ)を描く。決めずに閉じたら`onCancel`を呼ぶ。名前を読み込む間は何も描かず、読めなければ再試行を出す。
+// 名前が要る操作のダイアログの前に、名前の設定を出す。名前が無ければ名前の設定を先に開き、決めたら`children`(本来のダイアログ)を描く。決めずに閉じたら`onCancel`を呼ぶ。端末に名前の写しがあれば待たない。写しが無く読み込む間は何も描かず、読めなければ再試行を出す。
 export function NameFirst({
   description,
   onCancel,
@@ -62,16 +62,20 @@ export function NameFirst({
   children: ReactNode;
 }) {
   const t = useTranslations("profile");
-  const { view, retry, userName } = useUserName();
+  const { userName, failure, retry } = useUserName();
   const named = useRef(false);
-  if (view.status === "loading") return null;
-  if (view.status !== "ok") {
+  if (userName === undefined && failure === null) return null;
+  if (userName === undefined) {
     return (
       <Dialog open onOpenChange={(open) => !open && onCancel()}>
         <DialogContent>
           <div className="flex flex-col gap-3">
             <DialogTitle className="sr-only">{t("setupTitle")}</DialogTitle>
-            <FetchState view={view} onRetry={retry} loading={null} />
+            <FetchState
+              view={{ status: failure ?? "error" }}
+              onRetry={retry}
+              loading={null}
+            />
           </div>
         </DialogContent>
       </Dialog>
@@ -92,7 +96,7 @@ export function NameFirst({
   );
 }
 
-// 名前が決まるまで、`children`の代わりに、名前の設定を画面の本文に出す。名前を読めない間も`children`を描かない。
+// 名前が決まるまで、`children`の代わりに、名前の設定を画面の本文に出す。端末に名前の写しが無く読めない間は`children`を描かない。
 export function NameRequired({
   description,
   children,
@@ -102,12 +106,12 @@ export function NameRequired({
   children: ReactNode;
 }) {
   const t = useTranslations("profile");
-  const { view, retry, userName } = useUserName();
+  const { userName, failure, retry } = useUserName();
   const { validate, save } = useUserNameInput();
-  if (view.status !== "ok") {
+  if (userName === undefined) {
     return (
       <FetchState
-        view={view}
+        view={failure === null ? { status: "loading" } : { status: failure }}
         onRetry={retry}
         loading={
           <div className="flex flex-col gap-4">

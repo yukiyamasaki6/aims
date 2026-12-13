@@ -1,4 +1,4 @@
-// 本人のユーザー名の読み込みと変更。保存先はusersの本人の行である。
+// 本人のユーザー名の読み込みと変更。正本はusersの本人の行で、端末にも写しを持ち、画面は端末の値を先に使う。
 import { type ContentFetcher, type FetchResult, whenOnlineOf } from "@/action";
 import {
   type DatabaseGateway,
@@ -12,35 +12,52 @@ export type ProfileDatabase = Pick<
   "select" | "update"
 >;
 
+// ユーザー名の端末の写し。入口が、アカウントの概要の記録に結んで渡す。
+// read: 名前。決めていなければnull、まだ確かめていなければundefined。
+export type UserNameStore = {
+  read(): string | null | undefined;
+  write(name: string | null): void;
+  subscribe(listener: () => void): () => void;
+};
+
 export type Profile = ReturnType<typeof createProfile>;
 
 export function createProfile(deps: {
   database: ProfileDatabase;
   content: ContentFetcher;
   connectivity: Connectivity;
+  store: UserNameStore;
 }) {
-  const { database, content } = deps;
-  const listeners = new Set<(name: string) => void>();
+  const { database, content, store } = deps;
+  // 名前を変えた回数。読み込みの間に変えていたら、古い読み込みの結果で写しを戻さない。
+  let changes = 0;
+  const loadUserName = (): Promise<FetchResult<string | null>> =>
+    content.fetchContent(async ({ userId }) => {
+      const response = await database.select({
+        table: "users",
+        columns: "name",
+        filters: [{ op: "eq", column: "id", value: userId }],
+        single: "maybe",
+      });
+      return (
+        failureOfResponses([response]) ?? {
+          status: "ok",
+          data: (response.data as { name: string | null } | null)?.name ?? null,
+        }
+      );
+    });
   return {
     whenOnline: whenOnlineOf(deps.connectivity),
-    // 自分のユーザー名。決めていなければnull。
-    loadUserName: (): Promise<FetchResult<string | null>> =>
-      content.fetchContent(async ({ userId }) => {
-        const response = await database.select({
-          table: "users",
-          columns: "name",
-          filters: [{ op: "eq", column: "id", value: userId }],
-          single: "maybe",
-        });
-        return (
-          failureOfResponses([response]) ?? {
-            status: "ok",
-            data:
-              (response.data as { name: string | null } | null)?.name ?? null,
-          }
-        );
-      }),
-    // 保存に成功したら、購読する画面へ知らせる。
+    userName: store,
+    // 自分のユーザー名を読み、読めたら端末の写しを最新にする。決めていなければnull。
+    async refresh(): Promise<FetchResult<string | null>> {
+      const started = changes;
+      const result = await loadUserName();
+      if (result.status === "ok" && started === changes)
+        store.write(result.data);
+      return result;
+    },
+    // 保存に成功したら、端末の写しを更新する。
     async changeUserName(name: string): Promise<FetchResult<null>> {
       const result = await content.fetchContent(async ({ userId }) => {
         const response = await database.update({
@@ -51,15 +68,10 @@ export function createProfile(deps: {
         return failureOfResponses([response]) ?? { status: "ok", data: null };
       });
       if (result.status === "ok") {
-        for (const listener of [...listeners]) listener(name);
+        changes += 1;
+        store.write(name);
       }
       return result;
-    },
-    onUserNameChanged(listener: (name: string) => void): () => void {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
     },
   };
 }
