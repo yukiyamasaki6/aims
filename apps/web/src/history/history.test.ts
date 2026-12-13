@@ -181,7 +181,7 @@ describe("戻ったときの表示の記憶", () => {
     ]);
   });
 
-  it("読める範囲が変わった通知(ラウンドから外れた、所有者を増減した)で、記憶を捨てる", () => {
+  it("読める範囲が変わった通知(ラウンドから外れた)で、記憶を捨てる", () => {
     // Given
     const rig = setupHistory();
     rig.history.remember(snapshot);

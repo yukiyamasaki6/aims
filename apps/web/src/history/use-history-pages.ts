@@ -129,26 +129,17 @@ export function useHistoryPages(options: Options) {
     const { input: current, pages: at } = latest.current;
     const base = (at.view as { data: HistoryPage }).data;
     const gen = generation.current;
-    setState((prev) =>
-      prev.key === at.key ? { ...prev, more: { status: "loading" } } : prev,
-    );
+    setState({ ...at, more: { status: "loading" } });
     void history.loadPage(current, base.after).then((result) => {
       if (generation.current !== gen) return;
-      setState((prev) =>
-        prev.key === at.key && prev.view.status === "ok"
-          ? {
-              ...prev,
-              view:
-                result.status === "ok"
-                  ? {
-                      status: "ok",
-                      data: appendHistoryPage(prev.view.data, result.data),
-                    }
-                  : prev.view,
-              more: moreStatusOf(result),
-            }
-          : prev,
-      );
+      setState({
+        key: at.key,
+        view:
+          result.status === "ok"
+            ? { status: "ok", data: appendHistoryPage(base, result.data) }
+            : at.view,
+        more: moreStatusOf(result),
+      });
     });
   }, [history]);
 
