@@ -250,7 +250,7 @@ describe("設定の「Google認証」の行", () => {
       ).toBeNull();
     });
 
-    it("解除が拒否されると、確認が閉じて「Google認証の解除に失敗しました。」を示し、処理中を解く", async () => {
+    it("解除が拒否されると、確認を開いたまま、確認のボタンの下に「Google認証の解除に失敗しました。」を示し、処理中を解く", async () => {
       // Given
       const h = setup({ stored: WITH_GOOGLE });
       h.authenticator.unlinkGoogle.mockResolvedValue(false);
@@ -263,14 +263,38 @@ describe("設定の「Google認証」の行", () => {
       await user.click(within(dialog).getByTestId("confirm-dialog-confirm"));
 
       // Then
-      const message = await screen.findByText(
+      const message = await within(dialog).findByRole("alert");
+      expect(message).toHaveTextContent(
         authText("failure.google_unlink_failed"),
       );
-      expect(message).toBeVisible();
+      expect(screen.getByRole("dialog")).toBe(dialog);
+      expect(
+        within(dialog).getByTestId("confirm-dialog-confirm"),
+      ).toBeEnabled();
+      expect(
+        screen.getAllByText(authText("failure.google_unlink_failed")),
+      ).toHaveLength(1);
+    });
+
+    it("解除の失敗の後に確認を閉じると、失敗の表示を残さない", async () => {
+      // Given
+      const h = setup({ stored: WITH_GOOGLE });
+      h.authenticator.unlinkGoogle.mockResolvedValue(false);
+      h.mount();
+      const user = userEvent.setup();
+      await user.click(removeButton());
+      const dialog = await screen.findByRole("dialog");
+      await user.click(within(dialog).getByTestId("confirm-dialog-confirm"));
+      await within(dialog).findByRole("alert");
+
+      // When
+      await user.click(within(dialog).getByTestId("confirm-dialog-cancel"));
+
+      // Then
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-      expect(removeButton()).not.toContainElement(message);
-      await user.click(message);
-      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(
+        screen.queryByText(authText("failure.google_unlink_failed")),
+      ).toBeNull();
     });
   });
 

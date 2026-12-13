@@ -171,6 +171,11 @@ function IssueForm({
   );
 }
 
+function sameInvite(a: InviteCode | null, b: InviteCode | null) {
+  if (a === null || b === null) return a === b;
+  return a.code === b.code && a.expiresAt === b.expiresAt;
+}
+
 type InviteDialogProps = {
   onClose: () => void;
   title: string;
@@ -213,11 +218,14 @@ export function InviteDialog({
   // 選んだ有効期間は、発行と無効化をしても、ダイアログを閉じるまで保つ。
   const [selected, setSelected] = useState<InvitePeriodId>(periods.initialId);
   // 操作の応答から決めた表示するコード。無ければ、呼び出し側の値を表示する。
-  const [shown, setShown] = useState<{ invite: InviteCode | null } | null>(
-    null,
-  );
+  // 決めた時点の呼び出し側の値(`base`)を持ち、呼び出し側の値が変わったら捨てる。
+  const [shown, setShown] = useState<{
+    invite: InviteCode | null;
+    base: InviteCode | null;
+  } | null>(null);
   const urlOf = (code: string) => invitation.urlOf(pathOf(code));
-  const invite = activeInvite(shown ? shown.invite : held, Date.now());
+  const current = shown && sameInvite(shown.base, held) ? shown : null;
+  const invite = activeInvite(current ? current.invite : held, Date.now());
   const busy = pending !== null;
 
   async function change<T>(
@@ -231,7 +239,7 @@ export function InviteDialog({
       return operation === "issue" ? t("issueFailed") : t("invalidateFailed");
     });
     if (result.status !== "ok") return;
-    setShown({ invite: decide(result.data) });
+    setShown({ invite: decide(result.data), base: held });
     onChanged();
   }
 

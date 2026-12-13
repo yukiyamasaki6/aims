@@ -59,9 +59,9 @@ function composeApp() {
   const { summaries } = localIdentity;
   const userNames: UserNameStore = {
     read: () => summaries.read()?.userName,
-    write: (userName) => {
+    write: (userId, userName) => {
       const summary = summaries.read();
-      if (summary) summaries.write({ ...summary, userName });
+      if (summary?.userId === userId) summaries.write({ ...summary, userName });
     },
     subscribe: summaries.subscribe,
   };
@@ -154,11 +154,16 @@ function composeApp() {
       activation.start();
       const stopIdentity = localIdentity.start();
       // サインインの通知で、端末にユーザー名の写しが無ければ読んでおく。
+      // オンライン復帰の待ちは1つだけ持ち、止めるときに解く。
+      let stopWaiting = () => {};
       const stopWarming = authenticator.subscribe((change) => {
-        if (change.kind === "signed-in" && userNames.read() === undefined)
-          profile.whenOnline(() => void profile.refresh());
+        if (change.kind !== "signed-in" || userNames.read() !== undefined)
+          return;
+        stopWaiting();
+        stopWaiting = profile.whenOnline(() => void profile.refresh());
       });
       return () => {
+        stopWaiting();
         stopWarming();
         stopIdentity();
       };

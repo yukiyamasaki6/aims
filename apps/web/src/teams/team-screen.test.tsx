@@ -512,7 +512,7 @@ describe("TeamScreen", () => {
       expect(dialog).not.toHaveTextContent("チームを削除してください");
       expect(confirmButton()).toBeInTheDocument();
       expect(cancelButton()).toBeInTheDocument();
-      expect(screen.queryByRole("alert")).toBeNull();
+      expect(within(dialog).getAllByRole("alert")).toHaveLength(1);
       expect(rig.reads.team).toHaveBeenCalledTimes(2);
       await user.click(cancelButton());
       expect(screen.queryByRole("dialog")).toBeNull();
@@ -549,7 +549,7 @@ describe("TeamScreen", () => {
         // Then
         expect(screen.getByRole("dialog")).toHaveTextContent(text);
         expect(confirmButton()).toBeInTheDocument();
-        expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.getAllByRole("alert")).toHaveLength(1);
       },
     );
   });
@@ -678,7 +678,7 @@ describe("TeamScreen", () => {
       expect(dialog).toHaveTextContent(t("soleAdminFailure.leaveTeam"));
       expect(dialog).not.toHaveTextContent("チームを削除してください");
       expect(confirmButton()).toBeInTheDocument();
-      expect(screen.queryByRole("alert")).toBeNull();
+      expect(within(dialog).getAllByRole("alert")).toHaveLength(1);
       expect(rig.navigation.replace).not.toHaveBeenCalled();
       expect(rig.reads.team).toHaveBeenCalledTimes(2);
       await user.click(cancelButton());

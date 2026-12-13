@@ -125,7 +125,11 @@ export function BlockingConfirmDialog({
               {confirmLabel ?? t("confirmDelete")}
             </BusyButton>
           </div>
-          {error && <p className="text-destructive text-sm">{error}</p>}
+          {error && (
+            <p role="alert" className="text-destructive text-sm">
+              {error}
+            </p>
+          )}
         </div>
       </DialogContent>
     </Dialog>

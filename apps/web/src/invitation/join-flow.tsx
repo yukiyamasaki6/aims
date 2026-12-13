@@ -175,7 +175,7 @@ function JoinContent<T>({
         {rows.map((row) => (
           <TargetRow key={row.label} label={row.label}>
             {target === null ? (
-              <Skeleton className="h-4 w-36" />
+              <Skeleton role="status" aria-busy="true" className="h-4 w-36" />
             ) : (
               row.value(target)
             )}

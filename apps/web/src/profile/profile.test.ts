@@ -46,6 +46,17 @@ describe("createProfile", () => {
       expect(rig.store.read()).toBe("鈴木");
     });
 
+    it("端末の記録が別の利用者のものなら、読んだ名前を書かない", async () => {
+      // Given
+      const rig = createProfileRig("佐藤", "山田", "user-2");
+
+      // When
+      await rig.profile.refresh();
+
+      // Then
+      expect(rig.store.read()).toBe("山田");
+    });
+
     it.each([
       ["名前を決めていない行", { name: null }],
       ["行が無い", null],
@@ -87,6 +98,17 @@ describe("createProfile", () => {
   });
 
   describe("changeUserName", () => {
+    it("端末の記録が別の利用者のものなら、変えた名前を書かない", async () => {
+      // Given
+      const rig = createProfileRig("佐藤", "山田", "user-2");
+
+      // When
+      await rig.profile.changeUserName("鈴木");
+
+      // Then
+      expect(rig.store.read()).toBe("山田");
+    });
+
     it("本人のusersの行の名前を1回で更新し、端末の写しに書く", async () => {
       // Given
       const rig = createProfileRig();

@@ -58,12 +58,19 @@ export function LinkGoogleRow({
   }
 
   async function remove(identityId: string) {
-    await operation.run(
+    const failure = await operation.run(
       "removing",
       () => linkGoogle.remove({ identityId }),
-      (failure) => failure,
+      (failed) => failed,
     );
-    setConfirming(false);
+    // 失敗では確認を開いたままにし、確認のボタンの下に示す。
+    if (failure === null) setConfirming(false);
+  }
+
+  function changeConfirming(open: boolean) {
+    // 確認を閉じるとき、確認の失敗を行の下へ残さない。
+    if (!open) operation.setFailure(null);
+    setConfirming(open);
   }
 
   const message = texts.failure(operation.failure);
@@ -96,17 +103,17 @@ export function LinkGoogleRow({
         />
       </BusyButton>
       {/* 失敗の理由。行のボタンの外の下に足し、操作の範囲に含めない。知らせ(成功、取り消し)は出さない。 */}
-      {message && (
+      {message && !confirming && (
         <p className="px-3 pb-2 text-destructive text-sm">{message}</p>
       )}
       <BlockingConfirmDialog
         open={confirming}
-        onOpenChange={setConfirming}
+        onOpenChange={changeConfirming}
         description={t("linkGoogleConfirm")}
         confirmLabel={t("linkGoogleRemove")}
         onConfirm={() => google && void remove(google.id)}
         busy={operation.pending === "removing"}
-        error={null}
+        error={message}
         nested
       />
     </>

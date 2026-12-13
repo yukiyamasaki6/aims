@@ -29,12 +29,14 @@ export const PROFILE_FAILED: DbResponse = {
 // ユーザー名の端末の写しの偽物。メモリに持つ。
 export function createMemoryUserNameStore(
   initial: string | null | undefined = undefined,
+  owner = "user-1",
 ): UserNameStore {
   let stored = initial;
   const listeners = new Set<() => void>();
   return {
     read: () => stored,
-    write: (next) => {
+    write: (userId, next) => {
+      if (userId !== owner) return;
       stored = next;
       for (const listener of listeners) listener();
     },
@@ -52,9 +54,10 @@ export function createMemoryUserNameStore(
 export function createProfileRig(
   userName: string | null = "佐藤",
   cached: string | null | undefined = undefined,
+  storeOwner = "user-1",
 ) {
   let name = userName;
-  const store = createMemoryUserNameStore(cached);
+  const store = createMemoryUserNameStore(cached, storeOwner);
   const connectivity = createFakeConnectivity();
   const select = vi.fn(async (_query: unknown) => ok({ name }));
   const update = vi.fn(async (command: { values: { name: string } }) => {

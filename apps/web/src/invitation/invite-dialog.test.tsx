@@ -257,6 +257,19 @@ describe("InviteDialog", () => {
       expect(dialog.onChanged).toHaveBeenCalledTimes(1);
     });
 
+    it("発行の後に呼び出し側の値が変わると、応答から決めた表示を捨てて新しい値を示す", async () => {
+      // Given
+      const user = userEvent.setup();
+      const dialog = show({ invite: null });
+      await user.click(button(t("issue")));
+
+      // When
+      dialog.update({ invite: INVITE });
+
+      // Then
+      expect(codeButton()).toHaveTextContent(SHOWN);
+    });
+
     it("無効化は発行の表示に戻し、呼び出し側へ知らせ、送っている間は押せない", async () => {
       // Given
       const user = userEvent.setup();

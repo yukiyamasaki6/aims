@@ -34,12 +34,12 @@ export function PresetListLoading() {
   return (
     <>
       <PresetSection heading={t("presetPersonal")}>
-        <div aria-busy="true" className="flex flex-col gap-2">
+        <div role="status" aria-busy="true" className="flex flex-col gap-2">
           <Skeleton className="h-[50px] rounded-xl" />
         </div>
       </PresetSection>
       <PresetSection heading={t("presetGlobal")}>
-        <div aria-busy="true" className="flex flex-col gap-2">
+        <div role="status" aria-busy="true" className="flex flex-col gap-2">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-[50px] rounded-xl" />
           ))}

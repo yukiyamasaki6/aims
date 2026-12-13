@@ -5,7 +5,7 @@ const ROWS = [0, 1, 2];
 // ユーザー名の値の場所。読み込み後の編集の行と同じ高さにする。
 export function UserNameSkeleton() {
   return (
-    <div aria-busy="true" className="flex h-8 items-center px-3">
+    <div role="status" aria-busy="true" className="flex h-8 items-center px-3">
       <Skeleton className="h-4 w-36" />
     </div>
   );
@@ -14,7 +14,7 @@ export function UserNameSkeleton() {
 // 所属するチームの行の場所。
 export function TeamRowsSkeleton() {
   return (
-    <div aria-busy="true">
+    <div role="status" aria-busy="true">
       {ROWS.map((row) => (
         <div
           key={row}
@@ -35,7 +35,7 @@ export function MemberCountSkeleton() {
 // メンバーの行の場所。読み込み後の一覧と同じ上下の線を持つ。
 export function MemberRowsSkeleton() {
   return (
-    <ul aria-busy="true" className="divide-y border-y">
+    <ul role="status" aria-busy="true" className="divide-y border-y">
       {ROWS.map((row) => (
         <li key={row} className="flex h-12 items-center px-3">
           <Skeleton className="h-4 w-36" />

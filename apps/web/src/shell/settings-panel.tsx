@@ -1,3 +1,5 @@
+"use client";
+
 import { Bell, FileText, type LucideIcon, UserRound, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { MouseEvent, ReactNode } from "react";
