@@ -69,7 +69,7 @@ Webアプリ(`apps/web`)のコードの構造の規則を書く。
    - 2つ以上の画面が使う表示の部品：`ui`か`rounds/parts`へ。
    画面の状態だけに関わる判断は、Reactを読まないファイルに書く。
 
-`rounds/rules`には、サーバーも裁定する判断か、端末とサーバーが同じ答えを出す必要がある判断と、その型だけを置く。
+`rounds/rules`には、サーバーも裁定する判断か、端末とサーバーが同じ答えを出す必要がある判断、表示の集計と画面の間で共有する採点の値(テンキーのキーなど)、それらの型だけを置く。
 純粋であることは、置く理由にしない。
 1つの単位だけが使う純粋な判断は、その単位に置く。
 
@@ -113,7 +113,7 @@ Webアプリ(`apps/web`)のコードの構造の規則を書く。
 | `rounds/ledger` → `rules` | 状態と変更の型、変更を作る判断。的の一覧は依存として受け取るので、`reference`を読まない |
 | `rounds/parts` → `rules`・`ledger` | 表示する状態の型、カードからの削除の意図 |
 | `rounds/membership` → `rules`・`ledger` | 射手の番号の範囲と所有者の型、未送信の有無と保持の終了と取り直し。表示の部品(`parts`)は読まず、終わった後の動きは呼んだ画面が渡す |
-| `rounds/start` → `rules`・`reference`・`ledger`・`parts` | プリセットの一覧、作成の意図、的の選択とプリセットの表示 |
+| `rounds/start` → `rules`・`reference`・`ledger`・`parts` | プリセットの一覧、作成の意図、プリセットの表示 |
 | `rounds/scorecard` → `rules`・`reference`・`ledger`・`parts`・`membership` | 意図と表示、的の取得とプリセットの書き込み、招待・射手の登録・脱退のダイアログ。別の画面(`start`、`home`)は読まない |
 | `rounds/home` → `ledger`・`parts`・`membership` | 端末の一覧、カード、カードから外れる確認 |
 

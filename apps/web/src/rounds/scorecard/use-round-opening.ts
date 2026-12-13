@@ -18,7 +18,6 @@ export function useRoundOpening(roundId: string) {
     createRoundOpening(roundId, {
       records,
       fetchTargetFaces: targetFaces.fetch,
-      whenOnline,
     }),
   );
   useEffect(() => {
@@ -26,5 +25,11 @@ export function useRoundOpening(roundId: string) {
     return opening.stop;
   }, [opening]);
   const view = useSyncExternalStore(opening.watch, opening.view, () => LOADING);
+  // オフラインの表示の間だけ、通信の復帰を待って取り直す。失敗の表示では、自動でやり直さない。
+  const offline = view.kind === "offline";
+  useEffect(
+    () => (offline ? whenOnline(opening.retry) : undefined),
+    [offline, whenOnline, opening],
+  );
   return { view, retry: opening.retry };
 }

@@ -34,7 +34,7 @@ export function DistanceCard({
   onSelectCell,
 }: {
   distance: Distance;
-  // 画面に並ぶ順での距離の番号(1始まり)。テストの目印と要素のidに使う。
+  // 画面に並ぶ順での距離の番号(1始まり)。テストの目印に使う。
   displayNumber: number;
   // ラウンドの全ての矢。
   shots: readonly Shot[];
@@ -92,7 +92,7 @@ export function DistanceCard({
         />
         <DistanceSubtotalBar
           displayNumber={displayNumber}
-          summary={summarizeDistance(d.id, face, [...byEnd.values()].flat())}
+          summary={summarizeDistance(d.id, face, shots)}
         />
         {d.total_ends > 1 && (
           <div className="divide-y">

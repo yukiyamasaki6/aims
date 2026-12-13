@@ -59,7 +59,7 @@ export function DistanceInfo({
   );
 }
 
-export type DistanceInfoItem = {
+type DistanceInfoItem = {
   key: string;
   distance: number | null;
   isMarked: boolean;

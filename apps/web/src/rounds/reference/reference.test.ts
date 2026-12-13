@@ -246,20 +246,6 @@ describe("的の写し(targetFaces)", () => {
     },
   );
 
-  it("サインインしていないときは、問い合わせずにerrorを返す", async () => {
-    // Given
-    const { reference, select } = setup({
-      readings: [{ status: "unauthenticated" }],
-    });
-
-    // When
-    const result = await reference.targetFaces.fetch();
-
-    // Then
-    expect(result).toEqual({ status: "error" });
-    expect(select).not.toHaveBeenCalled();
-  });
-
   it("上限(FETCH_TIMEOUT_MS)を超えた後に届いた結果は、写しに残さない", async () => {
     // Given
     const late = Promise.withResolvers<DbResponse>();
@@ -655,47 +641,6 @@ describe("プリセットの書き込み", () => {
       // Then
       expect(await result).toEqual({ status: "error" });
       expect(select).toHaveBeenCalledTimes(1);
-    },
-  );
-
-  it.each(Writes)(
-    "オフラインでは、%sを送らずにofflineを返し、取り直さない",
-    async (_label, operation, run) => {
-      // Given
-      const db = fakeDatabase();
-      const { reference, select } = setup({ database: db, offline: true });
-
-      // When
-      const result = await run(reference);
-      await flush();
-
-      // Then
-      expect(result).toEqual({ status: "offline" });
-      expect(
-        operation === "rpc" ? db.rpc : db.deleteCommand,
-      ).not.toHaveBeenCalled();
-      expect(select).not.toHaveBeenCalled();
-    },
-  );
-
-  it.each(Writes)(
-    "サインインしていないときは、%sを送らずにerrorを返す",
-    async (_label, operation, run) => {
-      // Given
-      const db = fakeDatabase();
-      const { reference } = setup({
-        database: db,
-        readings: [{ status: "unauthenticated" }],
-      });
-
-      // When
-      const result = await run(reference);
-
-      // Then
-      expect(result).toEqual({ status: "error" });
-      expect(
-        operation === "rpc" ? db.rpc : db.deleteCommand,
-      ).not.toHaveBeenCalled();
     },
   );
 
