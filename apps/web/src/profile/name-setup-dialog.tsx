@@ -67,11 +67,7 @@ export function NameFirst({
         <DialogContent>
           <div className="flex flex-col gap-3">
             <DialogTitle className="sr-only">{t("setupTitle")}</DialogTitle>
-            <FetchState
-              view={{ status: failure ?? "error" }}
-              onRetry={retry}
-              loading={null}
-            />
+            <FetchState view={{ status: failure ?? "error" }} onRetry={retry} />
           </div>
         </DialogContent>
       </Dialog>

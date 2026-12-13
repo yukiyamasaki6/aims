@@ -26,8 +26,8 @@ import {
 } from "./team";
 import { TeamInviteDialog } from "./team-invite-dialog";
 import { BackToTeams, TeamBody } from "./team-layout";
-import { TeamMemberList } from "./team-member-list";
-import { TeamDetailSkeleton } from "./team-skeletons";
+import { TeamMemberList, TeamMembersLoading } from "./team-member-list";
+import { TeamTitleSkeleton } from "./team-skeletons";
 import { useTeams } from "./teams-context";
 import { useFailureText, useTeamOperations } from "./use-team-operations";
 
@@ -57,7 +57,11 @@ function TeamLoader({ teamId }: { teamId: string }) {
     <ScreenFrame
       leading={<BackToTeams />}
       title={
-        view && <TeamTitle view={view} busy={operations.busy} reload={reload} />
+        view ? (
+          <TeamTitle view={view} busy={operations.busy} reload={reload} />
+        ) : (
+          result.status === "loading" && <TeamTitleSkeleton />
+        )
       }
       trailing={
         view &&
@@ -71,14 +75,12 @@ function TeamLoader({ teamId }: { teamId: string }) {
       }
     >
       <TeamBody>
-        {result.status !== "ok" ? (
-          <FetchState
-            view={result}
-            onRetry={retry}
-            loading={<TeamDetailSkeleton />}
-          />
+        {result.status === "offline" || result.status === "error" ? (
+          <FetchState view={result} onRetry={retry} />
         ) : view ? (
           <TeamContent view={view} operations={operations} />
+        ) : result.status === "loading" ? (
+          <TeamLoading />
         ) : (
           <p className="flex flex-1 items-center justify-center text-sm">
             {t("notFound")}
@@ -166,26 +168,25 @@ function TeamInviteButton({
 }
 
 // チーム管理。設定の画面と同じ行(左揃え、間は線)で、「脱退」、その下に「チームを削除」(管理者だけ。どちらも赤字だけ)。どちらも確認ダイアログを開く。
+// 操作がnullのとき、「脱退」は押せず(読み込み中。管理者が自分1人かが分からない)、「チームを削除」は出さない(管理者かが分からない)。
 function TeamActions({
-  isAdmin,
   busy,
   onLeave,
   onDelete,
 }: {
-  isAdmin: boolean;
   busy: boolean;
-  onLeave: () => void;
-  onDelete: () => void;
+  onLeave: (() => void) | null;
+  onDelete: (() => void) | null;
 }) {
   const t = useTranslations("teams");
-  const action = (label: string, onClick: () => void) => (
+  const action = (label: string, onClick: (() => void) | null) => (
     <Button
       type="button"
       variant="ghost"
       size="row"
       className="text-destructive hover:text-destructive"
-      disabled={busy}
-      onClick={onClick}
+      disabled={busy || onClick === null}
+      onClick={onClick ?? undefined}
     >
       {label}
     </Button>
@@ -195,9 +196,19 @@ function TeamActions({
       <SectionHeading>{t("teamManagement")}</SectionHeading>
       <ActionRowList>
         {action(t("leaveTeam"), onLeave)}
-        {isAdmin && action(t("deleteTeam"), onDelete)}
+        {onDelete && action(t("deleteTeam"), onDelete)}
       </ActionRowList>
     </section>
+  );
+}
+
+// 読み込み中の本文。確定している見出しと「脱退」の行を描き、メンバーの場所だけを棒にする。
+function TeamLoading() {
+  return (
+    <>
+      <TeamMembersLoading />
+      <TeamActions busy={false} onLeave={null} onDelete={null} />
+    </>
   );
 }
 
@@ -316,14 +327,13 @@ function TeamContent({
         }
       />
       <TeamActions
-        isAdmin={isAdmin}
         busy={busy}
         onLeave={() =>
           isSoleAdmin(team, selfId)
             ? openDialog("refused", t("soleAdminFailure.leaveTeam"))
             : openDialog("leave")
         }
-        onDelete={() => openDialog("delete")}
+        onDelete={isAdmin ? () => openDialog("delete") : null}
       />
       <TeamDialogs view={view} operations={operations} />
     </>

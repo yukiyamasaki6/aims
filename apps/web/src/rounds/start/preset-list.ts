@@ -10,7 +10,8 @@ export type PresetListView =
       // 選んでいるプリセット。選んでいないか、一覧に無ければnull。
       selected: Preset | null;
     }
-  | { status: "loading" | "offline" | "error"; selected: null };
+  | { status: "loading"; selected: null }
+  | { status: "offline" | "error"; selected: null };
 
 // 取得の結果がokでなければ、端末の写しがあれば写しを、無ければ取得の状態を見せる(オフラインでもプリセットで開始できる)。
 // 取得できたら、取得の結果を見せる。この画面で削除した個人のプリセットは除く。

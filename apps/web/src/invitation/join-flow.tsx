@@ -154,7 +154,6 @@ function JoinContent<T>({
           if (name.failure !== null) name.retry();
           if (view.status !== "ok" && view.status !== "loading") retry();
         }}
-        loading={null}
       />
     );
   }

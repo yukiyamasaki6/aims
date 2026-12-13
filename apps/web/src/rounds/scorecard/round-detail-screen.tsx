@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
-import { FetchState, LoadingState, Skeleton, useHydrated } from "@/ui";
+import { FetchState, Skeleton, useHydrated } from "@/ui";
 import { DetailFrame } from "./round-detail-frame";
 import { roundIdOfPath } from "./round-path";
 import { Scorecard } from "./scorecard";
@@ -28,10 +28,27 @@ function ScorecardSkeleton() {
   );
 }
 
-// 取得中・見つからない・失敗の本文。スクロールの入れ物と、幅を絞った列。
-function DetailScroll({ children }: { children: ReactNode }) {
+// 取得中の本文の全体と、題名の場所。本文のカードの数と中身(距離の数、読むだけか、テンキー・完了の帯の有無)が全て値で決まり、確定している部分が枠だけなので、本文の全体を骨組みにする。
+function DetailLoading() {
   return (
-    <DetailFrame>
+    <DetailScroll title={<Skeleton className="my-0.5 h-4 w-24" />}>
+      <div role="status" aria-busy="true">
+        <ScorecardSkeleton />
+      </div>
+    </DetailScroll>
+  );
+}
+
+// 取得中・見つからない・失敗の本文。スクロールの入れ物と、幅を絞った列。
+function DetailScroll({
+  title,
+  children,
+}: {
+  title?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <DetailFrame title={title}>
       <main className="h-full overflow-y-auto">
         <div className="mx-auto flex w-full max-w-xl flex-1 flex-col px-8 pt-4 pb-8">
           {children}
@@ -65,13 +82,10 @@ export function RoundDetailScreen() {
 // IDが読めない経路(枠のプレースホルダー、UUIDでないID)。問い合わせず、最初の描画は取得中の枠、その後は見つからない。
 function InvalidRoundDetail() {
   const hydrated = useHydrated();
+  if (!hydrated) return <DetailLoading />;
   return (
     <DetailScroll>
-      {hydrated ? (
-        <NotFoundState />
-      ) : (
-        <LoadingState loading={<ScorecardSkeleton />} />
-      )}
+      <NotFoundState />
     </DetailScroll>
   );
 }
@@ -88,16 +102,13 @@ function RoundDetailLoader({ roundId }: { roundId: string }) {
       />
     );
   }
+  if (view.kind === "loading") return <DetailLoading />;
   return (
     <DetailScroll>
       {view.kind === "not-found" ? (
         <NotFoundState />
       ) : (
-        <FetchState
-          view={{ status: view.kind }}
-          onRetry={retry}
-          loading={<ScorecardSkeleton />}
-        />
+        <FetchState view={{ status: view.kind }} onRetry={retry} />
       )}
     </DetailScroll>
   );

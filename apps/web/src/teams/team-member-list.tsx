@@ -1,5 +1,6 @@
 import { MoreHorizontal } from "lucide-react";
 import { useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,6 +10,7 @@ import {
   Select,
 } from "@/ui";
 import { isTeamAdmin, type Team, type TeamRole } from "./team";
+import { MemberCountSkeleton, MemberRowsSkeleton } from "./team-skeletons";
 
 type TeamMember = Team["members"][number];
 
@@ -129,6 +131,35 @@ function MemberRow({
   );
 }
 
+// メンバーの区画の見出し(人数を添える)。人数の場所には、読み込み中は棒を置く。
+function MemberSection({
+  count,
+  children,
+}: {
+  count: ReactNode;
+  children: ReactNode;
+}) {
+  const t = useTranslations("teams");
+  return (
+    <section>
+      <div className="mb-3 flex items-baseline gap-2 [&>h2]:mb-0">
+        <SectionHeading>{t("members")}</SectionHeading>
+        <span className="text-muted-foreground text-sm">{count}</span>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+// 読み込み中のメンバーの区画。見出しを描き、人数と行の場所だけを棒にする。
+export function TeamMembersLoading() {
+  return (
+    <MemberSection count={<MemberCountSkeleton />}>
+      <MemberRowsSkeleton />
+    </MemberSection>
+  );
+}
+
 // メンバーの区画。
 export function TeamMemberList({
   team,
@@ -143,13 +174,9 @@ export function TeamMemberList({
   const t = useTranslations("teams");
   const viewerIsAdmin = isTeamAdmin(team, selfId);
   return (
-    <section>
-      <div className="mb-3 flex items-baseline gap-2 [&>h2]:mb-0">
-        <SectionHeading>{t("members")}</SectionHeading>
-        <span className="text-muted-foreground text-sm">
-          {t("memberCount", { count: String(team.members.length) })}
-        </span>
-      </div>
+    <MemberSection
+      count={t("memberCount", { count: String(team.members.length) })}
+    >
       <ul className="divide-y border-y">
         {team.members.map((member) => (
           <MemberRow
@@ -162,6 +189,6 @@ export function TeamMemberList({
           />
         ))}
       </ul>
-    </section>
+    </MemberSection>
   );
 }

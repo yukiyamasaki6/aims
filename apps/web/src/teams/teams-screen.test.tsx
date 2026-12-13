@@ -49,9 +49,6 @@ const teamsPending: Arrange = ({ reads }) => {
 const joinAction = () => screen.getByRole("button", { name: t("joinTeam") });
 const createAction = () =>
   screen.getByRole("button", { name: t("createTeam") });
-function expectActionsOnly() {
-  expect(screen.getAllByRole("button")).toEqual([joinAction(), createAction()]);
-}
 const retry = () =>
   screen.getByRole("button", { name: sharedText("fetchRetry") });
 // ユーザー名の区画の、編集のボタン。
@@ -68,33 +65,43 @@ const saveName = () =>
 
 describe("TeamsScreen", () => {
   describe("読み込み", () => {
-    it.each([
-      ["チームの一覧", teamsPending],
-      [
-        "ユーザー名",
-        ({ reads }: Parameters<NonNullable<Arrange>>[0]) => {
-          reads.userName.mockReturnValue(pending());
-        },
-      ],
-    ])(
-      "%sの読み込みの間は、ヘッダー「チーム」と本文全体のスケルトン1つだけを出し、ユーザー名と一覧の内容を出さず、参加と作成の操作は出す",
-      async (_name, arrange) => {
-        // Given
+    it("チームの一覧の読み込みの間は、見出しとユーザー名を先に出し、チームの行の場所だけを読み込み中の表示にして、参加と作成の操作も出す", async () => {
+      // Given
 
-        // When
-        await show({}, arrange);
+      // When
+      await show({}, teamsPending);
 
-        // Then
-        expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-          t("title"),
-        );
-        expect(screen.getAllByRole("status")).toHaveLength(1);
-        expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
-        expectActionsOnly();
-        expect(screen.queryByRole("link")).toBeNull();
-        expect(screen.queryByText(profileText("userName"))).toBeNull();
-      },
-    );
+      // Then
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+        t("title"),
+      );
+      expect(
+        screen.getByRole("heading", { name: t("joinedTeamsHeading") }),
+      ).toBeVisible();
+      expect(nameButton()).toBeInTheDocument();
+      expect(document.querySelectorAll('[aria-busy="true"]')).toHaveLength(1);
+      expect(screen.queryByRole("link")).toBeNull();
+      expect(joinAction()).toBeEnabled();
+      expect(createAction()).toBeEnabled();
+    });
+
+    it("ユーザー名の読み込みの間は、見出しを先に出し、ユーザー名の場所だけを読み込み中の表示にして、チームの一覧は待たずに出す", async () => {
+      // Given
+      const arrange: Arrange = ({ reads }) => {
+        reads.userName.mockReturnValue(pending());
+      };
+
+      // When
+      await show({ teams: [teamWith("admin")] }, arrange);
+
+      // Then
+      expect(
+        screen.getByRole("heading", { name: profileText("userName") }),
+      ).toBeVisible();
+      expect(document.querySelectorAll('[aria-busy="true"]')).toHaveLength(1);
+      expect(screen.queryByRole("textbox")).toBeNull();
+      expect(screen.getByRole("link", { name: "朝練" })).toBeInTheDocument();
+    });
 
     it("読み込めたら、チームを名前の昇順に、各チームの画面へのリンクで、チームの名前だけを持つ行として出す", async () => {
       // Given
@@ -129,7 +136,7 @@ describe("TeamsScreen", () => {
       expect(screen.queryByRole("link")).toBeNull();
     });
 
-    it("取得に失敗したら、スケルトンの代わりに「読み込みに失敗しました。」と再試行だけを出し、ユーザー名を出さず、参加と作成の操作は残す", async () => {
+    it("チームの一覧の取得に失敗したら、一覧の区画に「読み込みに失敗しました。」と再試行を出し、見出しとユーザー名と参加と作成の操作は残す", async () => {
       // Given
       const arrange: Arrange = ({ reads }) => {
         reads.teams.mockResolvedValue(FAILED);
@@ -143,17 +150,17 @@ describe("TeamsScreen", () => {
         "読み込みに失敗しました。",
       );
       expect(retry()).toBeEnabled();
-      expect(screen.queryByRole("status")).toBeNull();
-      expect(screen.queryByText(profileText("userName"))).toBeNull();
+      expect(document.querySelectorAll('[aria-busy="true"]')).toHaveLength(0);
+      expect(nameButton()).toBeInTheDocument();
       expect(joinAction()).toBeEnabled();
       expect(createAction()).toBeEnabled();
     });
 
-    it("ユーザー名の取得に失敗したときも、同じ失敗の表示と再試行を出し、再試行で両方を読み直す", async () => {
+    it("チームの一覧の取得に失敗した後、再試行を押すと、チームの一覧とユーザー名を読み直して一覧を出す", async () => {
       // Given
       const user = userEvent.setup();
-      const rig = await show({}, ({ reads }) => {
-        reads.userName.mockResolvedValueOnce(FAILED);
+      const rig = await show({ teams: [teamWith("admin")] }, ({ reads }) => {
+        reads.teams.mockResolvedValueOnce(FAILED);
       });
 
       // When
@@ -161,8 +168,26 @@ describe("TeamsScreen", () => {
       await settle();
 
       // Then
-      expect(rig.reads.userName).toHaveBeenCalledTimes(2);
       expect(rig.reads.teams).toHaveBeenCalledTimes(2);
+      expect(rig.reads.userName).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole("link", { name: "朝練" })).toBeInTheDocument();
+    });
+
+    it("ユーザー名の取得に失敗したら、ユーザー名の区画に失敗の表示と再試行を出し、チームの一覧は出して、再試行でユーザー名だけを読み直す", async () => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show({ teams: [teamWith("admin")] }, ({ reads }) => {
+        reads.userName.mockResolvedValueOnce(FAILED);
+      });
+      expect(screen.getByRole("link", { name: "朝練" })).toBeInTheDocument();
+
+      // When
+      await user.click(retry());
+      await settle();
+
+      // Then
+      expect(rig.reads.userName).toHaveBeenCalledTimes(2);
+      expect(rig.reads.teams).toHaveBeenCalledTimes(1);
       expect(nameButton()).toBeInTheDocument();
     });
 

@@ -9,7 +9,7 @@ export {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "./dropdown-menu";
-export { FetchState, LoadingState } from "./fetch-state";
+export { FetchState } from "./fetch-state";
 export { FieldError } from "./field-error";
 export { Input } from "./input";
 export { EditableName, NameEditDialog, NameForm } from "./name-edit-dialog";

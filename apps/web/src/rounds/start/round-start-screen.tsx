@@ -14,7 +14,7 @@ import { BackLink } from "../parts";
 import { useReference } from "../reference";
 import type { Preset } from "../rules";
 import { presetListOf } from "./preset-list";
-import { PresetListSkeleton, PresetSections } from "./preset-sections";
+import { PresetListLoading, PresetSections } from "./preset-sections";
 import { useRoundStart } from "./round-start-context";
 import { usePresetDelete } from "./use-preset-delete";
 
@@ -64,12 +64,10 @@ export function RoundStartScreen() {
               }
               onDelete={requestDelete}
             />
+          ) : list.status === "loading" ? (
+            <PresetListLoading />
           ) : (
-            <FetchState
-              view={list}
-              onRetry={retry}
-              loading={<PresetListSkeleton />}
-            />
+            <FetchState view={list} onRetry={retry} />
           )}
         </div>
 

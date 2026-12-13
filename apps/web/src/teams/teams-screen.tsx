@@ -25,69 +25,77 @@ import {
 import type { TeamSummary } from "./team";
 import { TeamCreateDialog } from "./team-create-dialog";
 import { TeamBody } from "./team-layout";
-import { TeamsScreenSkeleton } from "./team-skeletons";
+import { TeamRowsSkeleton, UserNameSkeleton } from "./team-skeletons";
 import { useTeams } from "./teams-context";
 
-const LOADING = { status: "loading" } as const;
-
-function failureOf(view: {
-  status: string;
-}): { status: "offline" | "error" } | null {
-  if (view.status === "offline") return { status: "offline" };
-  if (view.status === "error") return { status: "error" };
-  return null;
-}
-
-// チームの一覧の画面。自分のユーザー名と、所属するチームの一覧を持つ。端末にユーザー名の写しがあれば待たず、チームの一覧を読み終えるまで、本文全体のスケルトン1つを出し、読み終えてから全体を出す。
+// チームの一覧の画面。自分のユーザー名と、所属するチームの一覧を持つ。見出しは先に描き、ユーザー名とチームの行は、それぞれ読めるまで棒にする(端末にユーザー名の写しがあれば待たない)。読めなければ、その区画に失敗を出す。
 export function TeamsScreen() {
   const t = useTranslations("teams");
   const teams = useTeams();
   const name = useUserName();
   const { view, retry } = useFetchResult(teams.loadTeams, teams.whenOnline);
-  // どちらかが読み込めなければ、失敗にする。名前の写しが無ければ名前も、一覧とともに読み込めるまで、本文全体のスケルトンを出す。
-  const failure = (name.failure && { status: name.failure }) ?? failureOf(view);
+  const listFailed = view.status === "offline" || view.status === "error";
   return (
     <ScreenFrame title={t("title")}>
       <TeamBody className="pb-44">
-        {name.userName === undefined || view.status !== "ok" ? (
-          <FetchState
-            view={failure ?? LOADING}
-            onRetry={() => {
-              name.retry();
-              retry();
-            }}
-            loading={<TeamsScreenSkeleton />}
-          />
-        ) : (
-          <>
-            <UserNameSection userName={name.userName} />
-            <section className="flex flex-1 flex-col">
-              <SectionHeading>{t("joinedTeamsHeading")}</SectionHeading>
-              <TeamList teams={view.data} />
-            </section>
-          </>
-        )}
+        <UserNameSection
+          userName={name.userName}
+          // 一覧も読めないときは、一覧の区画の失敗の表示で再試行する。
+          failure={listFailed ? null : name.failure}
+          onRetry={name.retry}
+        />
+        <section className="flex flex-1 flex-col">
+          <SectionHeading>{t("joinedTeamsHeading")}</SectionHeading>
+          {view.status === "ok" ? (
+            <TeamList teams={view.data} />
+          ) : listFailed ? (
+            <FetchState
+              view={view}
+              onRetry={() => {
+                name.retry();
+                retry();
+              }}
+            />
+          ) : (
+            <TeamRowsSkeleton />
+          )}
+        </section>
       </TeamBody>
       <TeamListActions />
     </ScreenFrame>
   );
 }
 
-function UserNameSection({ userName }: { userName: string | null }) {
+// ユーザー名の区画。userNameがundefinedは端末に写しが無く読み込み中(失敗があればその表示)。
+function UserNameSection({
+  userName,
+  failure,
+  onRetry,
+}: {
+  userName: string | null | undefined;
+  failure: "offline" | "error" | null;
+  onRetry: () => void;
+}) {
   const t = useTranslations("profile");
   const { validate, save } = useUserNameInput();
   return (
     <section>
       <SectionHeading>{t("userName")}</SectionHeading>
-      <EditableName
-        title={t("editTitle")}
-        label={t("userName")}
-        placeholder={t("userNamePlaceholder")}
-        value={userName ?? ""}
-        className="ml-1.5"
-        validate={validate}
-        onSave={save}
-      />
+      {userName !== undefined ? (
+        <EditableName
+          title={t("editTitle")}
+          label={t("userName")}
+          placeholder={t("userNamePlaceholder")}
+          value={userName ?? ""}
+          className="ml-1.5"
+          validate={validate}
+          onSave={save}
+        />
+      ) : failure ? (
+        <FetchState view={{ status: failure }} onRetry={onRetry} />
+      ) : (
+        <UserNameSkeleton />
+      )}
     </section>
   );
 }
