@@ -8,7 +8,7 @@ import {
 } from "../rules";
 
 // 保存のパネルに出す誤りの種類。saveFailed: 保存できなかった。nameTooLong: 名前が上限を超える。noDistances: 保存する距離が1つもない。
-export type PresetDialogError = "saveFailed" | "nameTooLong" | "noDistances";
+type PresetDialogError = "saveFailed" | "nameTooLong" | "noDistances";
 
 // プリセットとして保存する内容の元になる、画面に表示中のラウンドの構成。
 type PresetSource = {

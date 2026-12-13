@@ -64,7 +64,7 @@ export function ConfirmDialog({
 
 // 破壊的だが低頻度・オフライン対応が不要な操作（プリセット削除、サインアウト等）
 // 向け。ConfirmDialogと異なり、確認後もリクエスト完了までダイアログを開いた
-// まま待ち、失敗時はダイアログ内にエラーを表示して再試行できるようにする。
+// まま待ち、失敗時はダイアログ内のボタンの下にエラーを表示して再試行できるようにする。
 // 距離削除・スコア記録のようにオフラインでの動作が必要な操作には使わない
 // （そちらは楽観的UI・操作の列を使う）。
 // 実行中かとエラーは呼び出し側が持ち、この部品は表現だけを担う。実行中は両方のボタンを無効にする。
@@ -90,7 +90,7 @@ export function BlockingConfirmDialog({
   // 他のDialogの中から開かれる場合はtrueにする（設定パネルの中のサインアウト等）。
   // 詳細はDialogContentのnestedの説明を参照。
   nested?: boolean;
-  // 説明とエラーの間に置く内容(選択肢など)。
+  // 説明とボタンの間に置く内容(選択肢など)。
   children?: ReactNode;
 }) {
   const t = useTranslations("shared");
@@ -106,7 +106,6 @@ export function BlockingConfirmDialog({
         <div className="flex flex-col gap-4">
           <p className="text-sm">{description}</p>
           {children}
-          {error && <p className="text-destructive text-sm">{error}</p>}
           <div className="flex justify-end gap-2">
             <BusyButton
               type="button"
@@ -128,6 +127,7 @@ export function BlockingConfirmDialog({
               {confirmLabel ?? t("confirmDelete")}
             </BusyButton>
           </div>
+          {error && <p className="text-destructive text-sm">{error}</p>}
         </div>
       </DialogContent>
     </Dialog>

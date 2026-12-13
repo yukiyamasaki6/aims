@@ -21,7 +21,7 @@ type NameFields = {
   onSave: (name: string) => string | null | Promise<string | null>;
 };
 
-// 名前の1つの欄と、その下の幅いっぱいの確定。失敗は入力を保ったまま示す。保存の成功と、同じ値の確定で`onDone`を呼ぶ。
+// 名前の1つの欄と、その下の幅いっぱいの確定。入力の検査の失敗は欄の下、保存の失敗は確定の下に、入力を保ったまま示す。保存の成功と、同じ値の確定で`onDone`を呼ぶ。
 export function NameForm({
   label,
   value,
@@ -40,15 +40,18 @@ export function NameForm({
   const errorId = useId();
   const [opened] = useState(value);
   const [draft, setDraft] = useState(value);
+  // 入力の検査の失敗は欄に、保存(通信)の失敗はボタンの下に示す。
+  const [invalid, setInvalid] = useState<string | null>(null);
   const { pending, failure, setFailure, run } = useOperation<true, string>();
   const busy = pending !== null;
   useEffect(() => onBusyChange?.(busy), [busy, onBusyChange]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const invalid = validate?.(draft) ?? null;
-    setFailure(invalid);
-    if (invalid !== null) return;
+    const rejected = validate?.(draft) ?? null;
+    setInvalid(rejected);
+    setFailure(null);
+    if (rejected !== null) return;
     if (draft === opened) return onDone?.();
     const failed = await run(
       true,
@@ -63,7 +66,7 @@ export function NameForm({
       className="flex flex-col gap-3"
       onSubmit={(event) => void submit(event)}
     >
-      <FieldError errorId={errorId} error={failure ?? undefined}>
+      <FieldError errorId={errorId} error={invalid ?? undefined}>
         {(aria) => (
           <>
             <label htmlFor={inputId} className="text-muted-foreground text-xs">
@@ -82,6 +85,11 @@ export function NameForm({
       <BusyButton type="submit" className="w-full" busy={busy}>
         {submitLabel ?? t("nameSave")}
       </BusyButton>
+      {failure !== null && (
+        <p role="alert" className="text-center text-destructive text-sm">
+          {failure}
+        </p>
+      )}
     </form>
   );
 }

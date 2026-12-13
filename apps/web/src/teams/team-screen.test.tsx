@@ -333,7 +333,8 @@ describe("TeamScreen", () => {
 
         // Then
         expect(nameInput()).toHaveValue("夜練");
-        expect(nameInput()).toHaveAccessibleDescription(message);
+        expect(screen.getByRole("alert")).toHaveTextContent(message);
+        expect(nameInput()).not.toBeInvalid();
         expect(saveName()).toBeEnabled();
       },
     );

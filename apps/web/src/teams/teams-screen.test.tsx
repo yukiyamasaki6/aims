@@ -365,7 +365,8 @@ describe("ユーザー名の編集", () => {
 
     // Then
     expect(nameInput()).toHaveValue("鈴木");
-    expect(nameInput()).toHaveAccessibleDescription(profileText("failed"));
+    expect(screen.getByRole("alert")).toHaveTextContent(profileText("failed"));
+    expect(nameInput()).not.toBeInvalid();
     expect(saveName()).toBeEnabled();
   });
 

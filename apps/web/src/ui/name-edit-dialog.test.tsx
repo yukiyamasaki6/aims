@@ -145,6 +145,8 @@ describe("NameEditDialog", () => {
     expect(dialog.onSave).not.toHaveBeenCalled();
     expect(dialog.onOpenChange).not.toHaveBeenCalled();
     expect(input()).toHaveAccessibleDescription("名前が要ります");
+    expect(input()).toBeInvalid();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("保存の応答を待つ間は、送り直せず、Escでも閉じない", async () => {
@@ -174,7 +176,9 @@ describe("NameEditDialog", () => {
 
     // Then
     expect(input()).toHaveValue("鈴木");
-    expect(input()).toHaveAccessibleDescription("保存できませんでした");
+    expect(screen.getByRole("alert")).toHaveTextContent("保存できませんでした");
+    expect(input()).not.toHaveAccessibleDescription();
+    expect(input()).not.toBeInvalid();
     expect(save()).toBeEnabled();
     expect(dialog.onOpenChange).not.toHaveBeenCalled();
   });

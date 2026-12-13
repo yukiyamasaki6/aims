@@ -24,7 +24,6 @@ import {
   changePresetDialogOpen,
   finishPresetSave,
   generatePresetName,
-  type PresetDialogError,
   startPresetSave,
 } from "./preset-save";
 
@@ -93,7 +92,7 @@ export function SavePresetDialog({
         <PresetNameField
           name={state.name}
           placeholder={generatePresetName(distances)}
-          error={shown}
+          error={shown === "nameTooLong" ? shown : null}
           onChange={(name) => setState((prev) => ({ ...prev, name }))}
         />
         <BusyButton
@@ -105,6 +104,12 @@ export function SavePresetDialog({
         >
           {t("presetSaveConfirm")}
         </BusyButton>
+        {/* 欄に起因しない失敗(保存できなかった、距離がない)は、ボタンの下に示す。 */}
+        {shown !== null && shown !== "nameTooLong" && (
+          <p className="text-center text-destructive text-sm">
+            {t(`presetSaveFailure.${shown}`)}
+          </p>
+        )}
       </HeaderPanel>
     </Popover>
   );
@@ -119,7 +124,7 @@ function PresetNameField({
 }: {
   name: string;
   placeholder: string;
-  error: PresetDialogError | null;
+  error: "nameTooLong" | null;
   onChange: (name: string) => void;
 }) {
   const t = useTranslations("rounds");
@@ -143,11 +148,9 @@ function PresetNameField({
       />
       {error && (
         <p className="text-destructive text-sm">
-          {error === "nameTooLong"
-            ? t("presetSaveFailure.nameTooLong", {
-                max: String(NAME_MAX_LENGTH),
-              })
-            : t(`presetSaveFailure.${error}`)}
+          {t("presetSaveFailure.nameTooLong", {
+            max: String(NAME_MAX_LENGTH),
+          })}
         </p>
       )}
     </div>

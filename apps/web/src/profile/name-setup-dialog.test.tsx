@@ -153,7 +153,8 @@ describe("NameSetupDialog", () => {
 
       // Then
       expect(input()).toHaveValue("鈴木");
-      expect(input()).toHaveAccessibleDescription(t(message));
+      expect(screen.getByRole("alert")).toHaveTextContent(t(message));
+      expect(input()).not.toBeInvalid();
       expect(submit()).toBeEnabled();
       expect(dialog.onOpenChange).not.toHaveBeenCalled();
     },
