@@ -35,5 +35,4 @@ export { Select } from "./select";
 export { Skeleton } from "./skeleton";
 export { useFetchResult } from "./use-fetch-result";
 export { useHydrated } from "./use-hydrated";
-export { useMountedRef } from "./use-mounted-ref";
 export { useOperation } from "./use-operation";

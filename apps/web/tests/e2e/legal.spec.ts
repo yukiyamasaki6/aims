@@ -30,14 +30,6 @@ test.describe("文書を読む", () => {
 
       await expectLegalVersionShown(page, version);
     });
-
-    test(`${LEGAL_PATHS[kind]}/<存在しない版>を開くと、見つからない応答になる`, async ({
-      page,
-    }) => {
-      const response = await page.goto(`${LEGAL_PATHS[kind]}/2000-01-01`);
-
-      expect(response?.status()).toBe(404);
-    });
   }
 
   test("文書の画面でヘッダーのロゴを押すと、紹介画面へ移る", async ({

@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { PRIVACY_PATH, TERMS_PATH } from "@/routes";
 import { ActionRowList, buttonVariants, cn } from "@/ui";
 
-// 両文書の現行版へのリンク。フッターのリンクは同じタブで、設定のリンクは設定パネルを残すために別のタブで開く。
+// 両文書の現行版へのリンク。フッターのリンクは同じタブで、設定のリンクは設定パネルを残すために別のタブで開く(別のタブで開くので、アプリ内の移動と先読みを持つ`Link`は使わない)。
 
 // フッターのリンク。アプリの小さな操作(ゴーストのボタン)と同じ押せる範囲と反応で、文字は補足の色にする。
 const FOOTER_LINK_STYLE = cn(
@@ -39,22 +39,22 @@ export function LegalSettingsLinks() {
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-xl px-8 pt-4 pb-8">
         <ActionRowList>
-          <Link
+          <a
             href={TERMS_PATH}
             target="_blank"
             rel="noopener noreferrer"
             className={ROW_LINK_STYLE}
           >
             {t("terms")}
-          </Link>
-          <Link
+          </a>
+          <a
             href={PRIVACY_PATH}
             target="_blank"
             rel="noopener noreferrer"
             className={ROW_LINK_STYLE}
           >
             {t("privacy")}
-          </Link>
+          </a>
         </ActionRowList>
       </div>
     </div>

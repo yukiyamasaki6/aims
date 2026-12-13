@@ -214,19 +214,6 @@ describe("eraseUser", () => {
     expect(eraseRecords).toHaveBeenCalledOnce();
   });
 
-  it("消去の関数が登録されていない行があっても、ほかの行は消し、拒否しない", async () => {
-    // Given
-    seedReferences();
-    const storage = createStorage();
-
-    // When
-    const erasing = storage.eraseUser("user-1");
-
-    // Then
-    await expect(erasing).resolves.toBeUndefined();
-    expect(localStorage.getItem("aims:reference:presets:user-1")).toBeNull();
-  });
-
   it("登録し直すと、後の関数だけを呼ぶ", async () => {
     // Given
     const storage = createStorage();

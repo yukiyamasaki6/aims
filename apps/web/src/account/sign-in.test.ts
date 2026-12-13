@@ -97,23 +97,6 @@ describe("サインインの手続き", () => {
     expect(h.loadReplacing).toHaveBeenCalledOnce();
     expect(h.view.observedState.error).toBeNull();
   });
-  it("離脱後の確認成功で遷移しない", async () => {
-    // Given
-    const h = setup();
-    await h.procedure.sendCode({ email }, h.view);
-    const response = Promise.withResolvers<CodeVerification>();
-    h.authenticator.verifyCode.mockReturnValue(response.promise);
-    const running = h.procedure.verifyCode(
-      { email, code: "123456", from: null },
-      h.view,
-    );
-    h.screen.mounted = false;
-    // When
-    response.resolve({ kind: "verified" });
-    await running;
-    // Then
-    expect(h.loadReplacing).not.toHaveBeenCalled();
-  });
   it("オフラインでは送付もチェック待機も開始しない", async () => {
     // Given
     const h = setup(true);

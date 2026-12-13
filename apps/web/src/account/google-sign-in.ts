@@ -70,8 +70,6 @@ export function createGoogleSignIn({
       const failure = failureOf(
         await authenticator.exchangeGoogleCode(googleReturn.code),
       );
-      // 画面を離れた後は、表示も遷移もしない。
-      if (!view.isMounted()) return;
       if (failure) {
         view.dispatch({ type: "failed", failure: GOOGLE_AUTH_FAILED });
         return;

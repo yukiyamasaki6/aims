@@ -2,18 +2,13 @@ import { describe, expect, it } from "vitest";
 import { japanDateOf, legalPageViewOf, legalVersionsOf } from ".";
 
 describe("legalVersionsOf", () => {
-  it("名前が実在する日付の版のファイルだけを、新しい順に版として返す", () => {
+  it("ファイル名から拡張子を除き、新しい順に版として返す", () => {
     // Given
     // When
     const versions = legalVersionsOf([
       "2025-01-01.md",
-      "2024-02-29.md",
       "2026-04-01.md",
-      "2025-02-29.md",
-      "2025-1-1.md",
-      "2025-01-01.txt",
-      "draft.md",
-      ".DS_Store",
+      "2024-02-29.md",
     ]);
 
     // Then

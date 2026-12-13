@@ -1,3 +1,4 @@
+import { TIMED_OUT, withTimeLimit } from "@/action";
 import { signInHref } from "@/auth-routes";
 import type { PageNavigation } from "@/shell";
 import type { Clock, Connectivity } from "@/signals";
@@ -33,7 +34,7 @@ export type Session = {
   watch(): () => void;
 };
 
-const TIMED_OUT: CallResult = { kind: "failed", failure: UNREACHABLE };
+const UNREACHED: CallResult = { kind: "failed", failure: UNREACHABLE };
 
 // サインアウトは、オフラインなら頼まずに失敗を返す。この端末のセッションの失効を頼み(SIGN_OUT_TIMEOUT_MSで打ち切って通信エラーとする)、受け付けられたら端末のセッションが消えているので、遷移元を付けずにサインインへ移る。
 // 消した通知で見張りが遷移元付きのサインインへ移ろうとしても、後から呼ぶこの置き換えが優先される。打ち切った後に遅れて失効できたときは、見張りが遷移元付きのサインインへ移す。
@@ -53,13 +54,8 @@ export function createSession({
 
   // 頼みごとをSIGN_OUT_TIMEOUT_MSで打ち切る。打ち切ったら届かなかった失敗にする。
   async function within(call: Promise<CallResult>): Promise<CallResult> {
-    const { promise: expired, resolve } = Promise.withResolvers<CallResult>();
-    const cancel = clock.after(SIGN_OUT_TIMEOUT_MS, () => resolve(TIMED_OUT));
-    try {
-      return await Promise.race([call, expired]);
-    } finally {
-      cancel();
-    }
+    const result = await withTimeLimit(clock, SIGN_OUT_TIMEOUT_MS, call);
+    return result === TIMED_OUT ? UNREACHED : result;
   }
 
   function toSignIn(from: string | null) {

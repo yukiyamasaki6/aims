@@ -1,6 +1,5 @@
 import { createTranslator } from "next-intl";
 import { describe, expect, it } from "vitest";
-import { translatorFor } from "@/i18n/translator-test-helpers";
 import { messages } from "./index";
 
 type MessageTree = { readonly [key: string]: string | MessageTree };
@@ -44,9 +43,5 @@ describe("文言の一覧", () => {
     // Then
     expect(leaves.length).toBeGreaterThan(0);
     expect(texts.filter(([, text]) => text === "")).toEqual([]);
-  });
-
-  it("テストの補助は、名前空間ごとに同じ一覧の文を返す", () => {
-    expect(translatorFor("shared")("appName")).toBe("AIMS");
   });
 });

@@ -123,6 +123,43 @@ describe("設定の「Google認証」の行", () => {
       expect(addButton()).toBeDisabled();
     });
 
+    it("追加の開始が失敗すると、Googleでの認証の失敗の理由を示し、処理中を解く", async () => {
+      // Given
+      const h = setup();
+      h.authenticator.startGoogleLink.mockResolvedValue({
+        kind: "failed",
+        failure: { kind: "unreachable" },
+      });
+      h.mount();
+      const user = userEvent.setup();
+
+      // When
+      await user.click(addButton());
+
+      // Then
+      expect(
+        await screen.findByText(authText("failure.google_auth_failed")),
+      ).toBeVisible();
+      expect(addButton()).toBeEnabled();
+    });
+
+    it("オフラインでは、追加を始めず、オフラインの理由を示す", async () => {
+      // Given
+      const h = setup({ offline: true });
+      h.mount();
+      const user = userEvent.setup();
+
+      // When
+      await user.click(addButton());
+
+      // Then
+      expect(
+        await screen.findByText(authText("failure.offline")),
+      ).toBeVisible();
+      expect(h.authenticator.startGoogleLink).not.toHaveBeenCalled();
+      expect(addButton()).toBeEnabled();
+    });
+
     it("移動中にbfcacheで復元されると、処理中を解く", async () => {
       // Given
       const h = setup();

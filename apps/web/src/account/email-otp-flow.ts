@@ -88,15 +88,13 @@ export function emailOtpReducer(
         resendCooldown: decrementResendCooldown(flow.resendCooldown),
       };
     case "emailStepReturned":
-      return flow.pending !== null
-        ? flow
-        : {
-            ...flow,
-            step: "email",
-            captchaToken: null,
-            error: null,
-            fieldErrors: {},
-          };
+      return {
+        ...flow,
+        step: "email",
+        captchaToken: null,
+        error: null,
+        fieldErrors: {},
+      };
     default:
       return settle(flow, event);
   }
