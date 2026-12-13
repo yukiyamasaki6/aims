@@ -35,7 +35,7 @@ export function referenceName(
 
 export const STORAGE_REGISTRY = [
   {
-    // ラウンドの記録(版10)。持ち主は`rounds/ledger`で、行ごとに利用者IDを持つ。持ち主が、保存とメモリの両方から消す。
+    // ラウンドの記録。持ち主は`rounds/ledger`で、行ごとに利用者IDを持つ。持ち主が、保存とメモリの両方から消す。
     key: "aims-sync",
     places: ["indexedDB"],
     onEraseUser: "erase",

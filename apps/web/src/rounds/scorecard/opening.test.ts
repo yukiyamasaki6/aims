@@ -33,6 +33,7 @@ function shown(): RoundView {
       ],
       shots: [],
       owners: [],
+      invite: null,
       roundDisabled: false,
       readOnly: false,
     },

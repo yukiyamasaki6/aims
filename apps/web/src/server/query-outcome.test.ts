@@ -33,14 +33,17 @@ describe("failureOfResponses", () => {
     },
   );
 
-  it.each([
-    ["401", { code: undefined, message: "unauthorized" }, 401],
-    ["PGRST301(status 400)", { code: "PGRST301" }, 400],
-  ])("%sは、auth-rejectedにする", (_name, error, status) => {
+  it("status 401は、auth-rejectedにする", () => {
     // Given
 
     // When
-    const result = failureOfResponses([{ data: null, error, status }]);
+    const result = failureOfResponses([
+      {
+        data: null,
+        error: { code: undefined, message: "unauthorized" },
+        status: 401,
+      },
+    ]);
 
     // Then
     expect(result).toEqual({ status: "auth-rejected" });

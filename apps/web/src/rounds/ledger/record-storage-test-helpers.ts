@@ -13,7 +13,16 @@ export function resetIndexedDb(): void {
 export const SAMPLE_USERS = sample.users;
 
 // 配布済みの版が、見本の保存から利用者ごとに読んだ組(ラウンドIDと、写しと変更)。
-export const SAMPLE_READ_BY_USER: Record<string, unknown[]> = sample.readByUser;
+const SAMPLE_READ_BY_USER: Record<string, unknown[]> = sample.readByUser;
+
+// 見本を現在の版へ上げた後に読む組。写し(`bases`)は作り直されて無く、未送信の変更と確定の印は残る。
+export const SAMPLE_READ_AFTER_UPGRADE: Record<string, unknown[]> =
+  Object.fromEntries(
+    Object.entries(SAMPLE_READ_BY_USER).map(([userId, groups]) => [
+      userId,
+      groups.map((group) => ({ ...(group as object), base: undefined })),
+    ]),
+  );
 
 // 見本の行を、見本のstoreの定義(鍵、採番、索引)のまま入れた版10の保存を作る。配布済みの端末が持つ保存の代わりである。
 // 変更の行は見本の`seq`を鍵として入れるため、採番は入れた最大の`seq`の次から続く。
@@ -83,9 +92,9 @@ export async function readStoreDefinitions() {
   return { version, stores: definitions };
 }
 
-// 見本のstoreの定義(行を除く)。
+// 見本を現在の版(11)へ上げた後の、storeの定義(行を除く)。storeの形は見本(版10)と同じである。
 export const SAMPLE_DEFINITIONS = {
-  version: sample.database.version,
+  version: 11,
   stores: sample.database.stores.map(({ rows: _rows, ...definition }) => ({
     ...definition,
   })),

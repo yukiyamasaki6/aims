@@ -414,7 +414,7 @@ async function ruledTables(
   const fetcher = fetcherOf(database, userId);
   const fetched = await fetcher.round(roundId);
   if (fetched.status !== "ok") throw new Error(fetched.status);
-  const accepted = acceptFetched(issueFetchTicket(userId, undefined), {
+  const accepted = acceptFetched(issueFetchTicket(undefined), {
     currentUser: userId,
     fetchedBy: userId,
     data: fetched.data,
@@ -525,5 +525,64 @@ describe("一括の取得を、今のDBに当てる", () => {
     expect(fetchedInProgress?.distances.map((d) => d.id)).toEqual([
       inProgress.d1,
     ]);
+  });
+});
+
+describe("取得に含める招待コードを、今のDBに当てる", () => {
+  it("所有者には、1つの取得でも一括の取得でも有効な招待コードと期限が返り、発行していなければnullで、所有者でない読み手には返らない", async () => {
+    // Given
+    const owner = await signedInClient();
+    const other = await signedInClient();
+    const database = createDatabase<"rounds">(() => owner.client);
+    const withInvite: Ids = {
+      round: randomUUID(),
+      d1: randomUUID(),
+      d2: randomUUID(),
+      d3: randomUUID(),
+    };
+    const withoutInvite: Ids = {
+      round: randomUUID(),
+      d1: randomUUID(),
+      d2: randomUUID(),
+      d3: randomUUID(),
+    };
+    const setup = await sendOneByOne(database, [
+      created(withInvite, owner.userId),
+      created(withoutInvite, owner.userId),
+    ]);
+    // 招待コードの発行は、名前を決めた利用者だけができる。
+    const named = await owner.client
+      .from("users")
+      .update({ name: "所有者" })
+      .eq("id", owner.userId);
+    const issued = await owner.client.rpc("issue_round_invite_code", {
+      p_round_id: withInvite.round,
+      p_valid_seconds: 3600,
+    });
+    const fetcher = fetcherOf(database, owner.userId);
+
+    // When
+    const single = await fetcher.round(withInvite.round);
+    const bulk = await fetcher.rounds([]);
+    const notIssued = await fetcher.round(withoutInvite.round);
+    const asOther = await other.client
+      .from("rounds")
+      .select("id, invite:round_invites(code, expires_at)")
+      .eq("id", withInvite.round);
+
+    // Then
+    expect(setup.rejected).toBe(0);
+    expect(named.error).toBeNull();
+    expect(issued.error).toBeNull();
+    const [row] = issued.data as { code: string; expires_at: string }[];
+    if (single.status !== "ok" || bulk.status !== "ok") throw new Error("取得");
+    expect(single.data?.invite).toEqual(row);
+    expect(
+      bulk.data.find((round) => round.id === withInvite.round)?.invite,
+    ).toEqual(row);
+    expect(row.code).toMatch(/\S/);
+    if (notIssued.status !== "ok") throw new Error(notIssued.status);
+    expect(notIssued.data?.invite).toBeNull();
+    expect(asOther.data).toEqual([]);
   });
 });

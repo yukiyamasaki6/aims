@@ -138,6 +138,7 @@ export function roundTablesFromServer(fetched: {
       readOnly: false,
     },
     owners: fetched.owners ?? creatorOwners,
+    invite: null,
     distances: fetched.distances.map((d) => ({ ...d, disabled: false })),
     shots: fetched.shots,
   };

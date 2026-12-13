@@ -18,7 +18,7 @@ export function failureOfResponses(
 ): QueryFailure | undefined {
   const failed = responses.find((r) => r.error);
   if (!failed) return undefined;
-  if (failed.status === 401 || failed.error?.code === "PGRST301") {
+  if (failed.status === 401) {
     return { status: "auth-rejected" };
   }
   return { status: "failed" };
