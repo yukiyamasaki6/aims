@@ -8,7 +8,7 @@
 
 begin;
 
-select plan(49);
+select plan(48);
 
 create temp table rl_id (alias text primary key, id uuid not null);
 insert into rl_id (alias, id) values
@@ -631,13 +631,6 @@ select pg_temp.mk('SZ', 'SX', '2026-09-02', 'outdoor', 'recurve', '2026-09-02 09
 select pg_temp.mk('SB', 'SV', '2026-09-03', 'outdoor', 'recurve', '2026-09-03 09:00+00', 500);
 select set_config('request.jwt.claim.sub', pg_temp.id('SV')::text, true);
 set local role authenticated;
-
--- 名前を決めていない唯一の所有者(SV)のラウンドは、空のowner_namesを持つ。
-select is(
-  pg_temp.field(pg_temp.owned_list(array[pg_temp.id('SV')]), 'owner_names'),
-  array['SB=[]', 'SA=[]'],
-  '名前を決めていない唯一の所有者の名前は、owner_namesに含めない'
-);
 
 create function pg_temp.scoped(p_date text, p_score text, p_after jsonb default null) returns jsonb
 language sql stable

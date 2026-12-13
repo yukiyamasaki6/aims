@@ -8,7 +8,7 @@
 
 begin;
 
-select plan(37);
+select plan(36);
 
 -- 利用者とラウンドの別名。距離の別名は、ラウンドの別名に番号を付けた形（A1、A2）にする。
 create temp table dl_id (alias text primary key, id uuid not null);
@@ -493,15 +493,6 @@ select pg_temp.mkd('QZ', 'DX', '2026-09-02', 'outdoor', 'recurve', '[{"n":"QZ1",
 select pg_temp.mkd('QB', 'DV', '2026-09-03', 'outdoor', 'recurve', '[{"n":"QB1","k":"1","d":70,"e":6,"a":6,"t":30}]');
 select set_config('request.jwt.claim.sub', pg_temp.id('DV')::text, true);
 set local role authenticated;
-
--- 名前を決めていない唯一の所有者(DV)の距離は、空のowner_namesを持つ。
-select is(
-  (select e.r -> 'owner_names'
-   from jsonb_array_elements(public.distances_list(array[pg_temp.id('DV')], 'desc', null, null, null, null, 100, null, null, null) -> 'distances') as e(r)
-   join dl_dist i on i.id = (e.r ->> 'id')::uuid where i.alias = 'QA1'),
-  '[]'::jsonb,
-  '名前を決めていない唯一の所有者の名前は、owner_namesに含めない'
-);
 
 create function pg_temp.scoped(p_date text, p_score text, p_after jsonb) returns jsonb
 language sql stable

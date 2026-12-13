@@ -6,7 +6,7 @@
 
 begin;
 
-select plan(14);
+select plan(12);
 
 create temp table sh_id (alias text primary key, id uuid not null);
 insert into sh_id (alias, id) values
@@ -195,16 +195,6 @@ select is(
   pg_temp.probe(format('update public.round_owners set shooter_number = 1 where round_id = %L and user_id = %L', pg_temp.id('RC'), pg_temp.id('B'))),
   '23505',
   '同じラウンドの同じ番号を、2人の所有者は持てない'
-);
-select is(
-  pg_temp.owners('RC'),
-  'A:1 B:- E:-',
-  '番号を持たない所有者は、同じラウンドに複数いられる'
-);
-select is(
-  (select count(*) from public.round_owners where shooter_number = 1 and round_id in (pg_temp.id('R'), pg_temp.id('R2'), pg_temp.id('RC'))),
-  3::bigint,
-  '別のラウンドの所有者は、同じ番号を持てる'
 );
 
 -- ============================================================

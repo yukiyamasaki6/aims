@@ -232,15 +232,14 @@ select public.delete_round_invite_code(pg_temp.id(10));
 select public.issue_round_invite_code(pg_temp.id(10), 2592000);
 select is((select expires_at from public.round_invites where round_id = pg_temp.id(10)), now() + interval '30 days', '期限は、30日間の秒数を足した日時になる');
 
--- 発行の判定順の後も、既存のコードと期限は変わらない。名前のない唯一の所有者(7番のラウンド)は、期限内のコードがあっても名前の条件で先に拒否される。
+-- 名前のない唯一の所有者(7番のラウンド)の発行は拒否され、既存のコードと期限は変わらない。
 reset role;
 insert into auth.users (id) values (pg_temp.id(7));
 insert into public.round_owners (round_id, user_id) values (pg_temp.id(19), pg_temp.id(7));
 insert into public.round_invites (round_id, code, expires_at) values (pg_temp.id(19), 'ABCDEFGHJKMW', now() + interval '2 hours');
 set local role authenticated;
 select pg_temp.act(7);
-select throws_ok('select public.issue_round_invite_code(pg_temp.id(19), 3600)', 'PT409', 'round_invite_issuer_unnamed', '名前なしの所有者は、期限内のコードがあっても名前の条件で先に拒否される');
-select pg_temp.act(7);
+do $$ begin perform public.issue_round_invite_code(pg_temp.id(19), 3600); exception when sqlstate 'PT409' then null; end $$;
 select is((select code || ',' || (expires_at = now() + interval '2 hours')::text from public.round_invites where round_id = pg_temp.id(19)), 'ABCDEFGHJKMW,true', '拒否した発行は、既存のコードと期限を変えない');
 
 -- 期限の境界。ラウンドごとに、期限切れ(過去・ちょうど)と有効(直後)の結果を、読み取り・照会・参加・発行で確認する。

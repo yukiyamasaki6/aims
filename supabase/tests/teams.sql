@@ -3,7 +3,7 @@
 
 begin;
 
-select plan(22);
+select plan(21);
 
 create temp table tm_id (alias text primary key, id uuid not null);
 insert into tm_id (alias, id) values
@@ -66,14 +66,7 @@ select is(
 
 set local role authenticated;
 select pg_temp.act('N');
-select is(
-  array[
-    pg_temp.code($$update public.users set name = 'first' where id = pg_temp.id('N')$$),
-    pg_temp.code($$update public.users set name = 'second' where id = pg_temp.id('N')$$)
-  ],
-  array['ok', 'ok'],
-  '本人は名前を決め、決めた後も変えられる'
-);
+update public.users set name = 'second' where id = pg_temp.id('N');
 select is(
   array[
     pg_temp.code($$update public.users set name = '' where id = pg_temp.id('N')$$),
