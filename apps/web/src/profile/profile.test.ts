@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { DbResponse } from "@/server";
 import { createProfileRig, PROFILE_FAILED } from "./profile-test-helpers";
 
 describe("createProfile", () => {
@@ -36,10 +37,13 @@ describe("createProfile", () => {
     it("読み込みの間に名前を変えていたら、古い結果で端末の写しを戻さない", async () => {
       // Given
       const rig = createProfileRig("佐藤");
+      const stale = Promise.withResolvers<DbResponse>();
+      rig.select.mockReturnValueOnce(stale.promise);
       const loading = rig.profile.refresh();
+      await rig.profile.changeUserName("鈴木");
 
       // When
-      await rig.profile.changeUserName("鈴木");
+      stale.resolve({ data: { name: "佐藤" }, error: null, status: 200 });
       await loading;
 
       // Then

@@ -42,6 +42,18 @@ describe("legalPageViewOf", () => {
     expect(view).toEqual({ version: "2025-01-01", notice: null, history: [] });
   });
 
+  it("版が2つのとき、改定履歴を出す", () => {
+    // Given
+    // When
+    const view = legalPageViewOf(["2025-06-01", "2025-01-01"], today, null);
+
+    // Then
+    expect(view?.history).toEqual([
+      { version: "2025-06-01", status: "current" },
+      { version: "2025-01-01", status: "past" },
+    ]);
+  });
+
   it("現行版の画面で未施行の版があるとき、最も早く施行される版を知らせ、全ての版を新しい順に区別して並べる", () => {
     // Given
     // When

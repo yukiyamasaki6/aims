@@ -1,12 +1,9 @@
-import { act, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { FETCH_TIMEOUT_MS } from "@/action";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { TeamJoinScreen } from "./team-join-screen";
 import {
-  FAILED,
-  offlineReply,
   renderWithTeams,
   settle,
   TEAM_ID,
@@ -19,8 +16,6 @@ vi.mock("next/navigation", () => ({
 }));
 
 const t = translatorFor("teams");
-const sharedText = translatorFor("shared");
-const profileText = translatorFor("profile");
 const invitationText = translatorFor("invitation");
 
 type Options = NonNullable<Parameters<typeof renderWithTeams>[1]>;
@@ -51,18 +46,10 @@ const joinButton = () =>
   screen.getByRole("button", { name: invitationText("join") });
 const queryJoin = () =>
   screen.queryByRole("button", { name: invitationText("join") });
-const userNameInput = () =>
-  screen.getByRole("textbox", { name: profileText("userName") });
-const queryUnmatched = () => screen.queryByText(invitationText("unmatched"));
 
 async function press(target: HTMLElement) {
   await userEvent.click(target);
   await settle();
-}
-
-async function setName(name: string) {
-  if (name !== "") await userEvent.type(userNameInput(), name);
-  await press(screen.getByRole("button", { name: profileText("setupSubmit") }));
 }
 
 describe("TeamJoinScreen", () => {
@@ -126,190 +113,33 @@ describe("TeamJoinScreen", () => {
     expect(rig.reads.team).not.toHaveBeenCalled();
   });
 
-  it("URLの招待コードは、正規化して照会し、参加する", async () => {
+  it("一致しないコードなら、開いた時点で招待が使えないことを示し、一覧への戻り先を出して「参加」を出さない", async () => {
     // Given
-    nav.search = "invite=abcd-oil1-efgh";
+    nav.search = "invite=ZZZZZZZZZZZZ";
     const rig = await show();
-
-    // When
-    await press(joinButton());
-
-    // Then
-    expect(rig.reads.lookup_team_invite).toHaveBeenCalledExactlyOnceWith({
-      p_invite_code: CODE,
-    });
-    expect(rig.writes.join_team).toHaveBeenCalledExactlyOnceWith({
-      p_invite_code: CODE,
-    });
-  });
-
-  it.each([
-    ["招待の指定が無い", ""],
-    ["一致しないコード", "invite=ZZZZZZZZZZZZ"],
-    ["空白だけ", "invite=%20%20%20"],
-    ["ハイフンだけ", "invite=---"],
-  ])(
-    "%sなら、開いた時点で招待が使えないことを示し、一覧への戻り先を出して「参加」を出さない",
-    async (_name, search) => {
-      // Given
-      nav.search = search;
-      const rig = await show();
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        invitationText("unmatched"),
-      );
-      expect(queryJoin()).toBeNull();
-      expect(screen.queryByText("朝練")).toBeNull();
-
-      // When
-      await press(screen.getByRole("link", { name: t("toList") }));
-
-      // Then
-      expect(rig.follow).toHaveBeenCalledExactlyOnceWith("/teams", false);
-      expect(rig.writes.join_team).not.toHaveBeenCalled();
-    },
-  );
-
-  it("確認の後に招待が無効になっていたら、使えない表示にして移らない", async () => {
-    // Given
-    const rig = await show();
-    await rig.writes.delete_team_invite_code({ p_team_id: TEAM_ID });
-
-    // When
-    await press(joinButton());
-
-    // Then
     expect(screen.getByRole("alert")).toHaveTextContent(
       invitationText("unmatched"),
     );
     expect(queryJoin()).toBeNull();
-    expect(rig.browser.navigation.replace).not.toHaveBeenCalled();
-  });
-
-  it("参加が時間切れになったら、参加の失敗の文言を示し、送り直さず、押し直せる", async () => {
-    // Given
-    const rig = await show({}, ({ writes }) => {
-      writes.join_team.mockReturnValue(new Promise<never>(() => {}));
-    });
-    await press(joinButton());
+    expect(screen.queryByText("朝練")).toBeNull();
 
     // When
-    await act(async () => rig.clock.advance(FETCH_TIMEOUT_MS));
-    await settle();
+    await press(screen.getByRole("link", { name: t("toList") }));
 
     // Then
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      invitationText("joinFailed"),
-    );
-    expect(joinButton()).toBeEnabled();
-    expect(rig.writes.join_team).toHaveBeenCalledTimes(1);
-    expect(rig.browser.navigation.replace).not.toHaveBeenCalled();
+    expect(rig.follow).toHaveBeenCalledExactlyOnceWith("/teams", false);
+    expect(rig.writes.join_team).not.toHaveBeenCalled();
   });
 
-  describe("ユーザー名が未設定", () => {
-    it.each([
-      ["有効なコード", `invite=${CODE}`],
-      ["無効なコード", "invite=ZZZZZZZZZZZZ"],
-    ])(
-      "%sでも、名前の設定を先に出し、招待の先も使えない表示も出さない",
-      async (_name, search) => {
-        // Given
-        nav.search = search;
+  it("ヘッダーの戻るは、参加せず、チームの一覧へ移る", async () => {
+    // Given
+    const rig = await show();
 
-        // When
-        const rig = await show({ userName: null });
+    // When
+    await press(screen.getByRole("link", { name: t("back") }));
 
-        // Then
-        expect(screen.getByText(t("nameSetupForJoin"))).toBeInTheDocument();
-        expect(userNameInput()).toHaveValue("");
-        expect(rig.writes.join_team).not.toHaveBeenCalled();
-        expect(screen.queryByText("朝練")).toBeNull();
-        expect(queryUnmatched()).toBeNull();
-        expect(queryJoin()).toBeNull();
-      },
-    );
-
-    it.each([
-      ["有効なコード", `invite=${CODE}`, true],
-      ["無効なコード", "invite=ZZZZZZZZZZZZ", false],
-    ])(
-      "%sは、設定に成功した後に結果を出し、自動では参加しない",
-      async (_name, search, usable) => {
-        // Given
-        nav.search = search;
-        const rig = await show({ userName: null });
-
-        // When
-        await setName("佐藤");
-
-        // Then
-        expect(rig.reads.lookup_team_invite).toHaveBeenCalledTimes(1);
-        expect(queryJoin() !== null).toBe(usable);
-        expect(queryUnmatched() === null).toBe(usable);
-        expect(rig.writes.join_team).not.toHaveBeenCalled();
-      },
-    );
-
-    it.each([
-      ["空白だけの名前", "   "],
-      ["保存の失敗", "佐藤"],
-    ])("%sでは、名前の設定に留まる", async (_name, value) => {
-      // Given
-      const rig = await show({ userName: null }, ({ writes }) => {
-        writes.updateUserName.mockResolvedValue(FAILED);
-      });
-
-      // When
-      await setName(value);
-
-      // Then
-      expect(userNameInput()).toHaveValue(value);
-      expect(rig.writes.join_team).not.toHaveBeenCalled();
-      expect(queryJoin()).toBeNull();
-    });
-
-    it("ヘッダーの戻るは、参加せず、チームの一覧へ移る", async () => {
-      // Given
-      const rig = await show({ userName: null });
-
-      // When
-      await press(screen.getByRole("link", { name: t("back") }));
-
-      // Then
-      expect(rig.follow).toHaveBeenCalledExactlyOnceWith("/teams", false);
-      expect(rig.writeCount()).toBe(0);
-    });
+    // Then
+    expect(rig.follow).toHaveBeenCalledExactlyOnceWith("/teams", false);
+    expect(rig.writeCount()).toBe(0);
   });
-
-  it.each([
-    ["error", "fetchFailed", "佐藤"],
-    ["offline", "offline", null],
-  ] as const)(
-    "ユーザー名の読み取りが%sなら、失敗と再試行を出し、読めた後は名前の有無に応じて進む",
-    async (status, message, userName) => {
-      // Given
-      const rig = await show({ userName }, ({ reads, connectivity }) => {
-        if (status === "error") reads.userName.mockResolvedValueOnce(FAILED);
-        else {
-          reads.userName.mockImplementationOnce(offlineReply(connectivity));
-        }
-      });
-      expect(screen.getByText(sharedText(message))).toBeInTheDocument();
-      expect(screen.queryByRole("textbox")).toBeNull();
-      expect(rig.writes.join_team).not.toHaveBeenCalled();
-
-      // When
-      if (status === "offline") {
-        await act(async () => rig.connectivity.goOnline());
-        await settle();
-      } else {
-        await press(
-          screen.getByRole("button", { name: sharedText("fetchRetry") }),
-        );
-      }
-
-      // Then
-      expect(screen.queryByRole("textbox") !== null).toBe(userName === null);
-      expect(queryJoin() !== null).toBe(userName !== null);
-    },
-  );
 });

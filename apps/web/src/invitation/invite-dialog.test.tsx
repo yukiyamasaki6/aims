@@ -205,6 +205,17 @@ describe("InviteDialog", () => {
       expect(dialog.invalidate).toHaveBeenCalledTimes(1);
     });
 
+    it("説明は、改行ごとの別の段落で示す", () => {
+      // Given
+
+      // When
+      show({ description: "1つ目の説明\n2つ目の説明" });
+
+      // Then
+      expect(screen.getByText("1つ目の説明")).toBeInTheDocument();
+      expect(screen.getByText("2つ目の説明")).toBeInTheDocument();
+    });
+
     it("期限が過ぎた端末のコードは、コードが無いものとして発行を出す", () => {
       // Given
       vi.useFakeTimers({ toFake: ["Date"] });
@@ -543,6 +554,21 @@ describe("InviteDialog", () => {
       // Then
       expect(dialog.copy).toHaveBeenCalledExactlyOnceWith(URL_OF_INVITE);
       expect(dialog.share).not.toHaveBeenCalled();
+    });
+
+    it("写せなかったら、成功の印を出さない", async () => {
+      // Given
+      const user = userEvent.setup();
+      const fake = createFakeBrowserInvitation();
+      fake.copy.mockResolvedValue(false);
+      show({}, fake);
+
+      // When
+      await user.click(codeButton());
+
+      // Then
+      expect(fake.copy).toHaveBeenCalledTimes(1);
+      expect(codeButton().querySelector(".lucide-check")).toBeNull();
     });
 
     it.each([

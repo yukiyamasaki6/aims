@@ -363,7 +363,7 @@ describe("createTeams", () => {
       });
     });
 
-    it("チームの読み込みは、確かめた利用者を自分にし、行をチームの値に写す", async () => {
+    it("チームの読み込みは、確かめた利用者を自分にし、行をチームの値に写し、メンバーを名前の昇順に並べる", async () => {
       // Given
       const { teams } = setupRaw(async () =>
         ok({
@@ -374,7 +374,8 @@ describe("createTeams", () => {
             expires_at: "2026-12-13T02:00:00+00:00",
           },
           team_members: [
-            { user_id: "u-1", role: "admin", users: { name: "佐藤" } },
+            { user_id: "u-2", role: "admin", users: { name: "わたなべ" } },
+            { user_id: "u-1", role: "member", users: { name: "あおき" } },
           ],
         }),
       );
@@ -395,11 +396,45 @@ describe("createTeams", () => {
               code: "0123456789AB",
               expiresAt: "2026-12-13T02:00:00+00:00",
             },
-            members: [{ userId: "u-1", name: "佐藤", role: "admin" }],
+            members: [
+              { userId: "u-1", name: "あおき", role: "member" },
+              { userId: "u-2", name: "わたなべ", role: "admin" },
+            ],
           },
         },
       });
     });
+
+    it.each([
+      ["期限のない招待コード", { code: "0123456789AB", expires_at: null }],
+      ["招待コードの行が無い(読む人が管理者でない)チーム", null],
+    ])(
+      "チームの読み込みは、%sを、そのまま期限なし・コードなしの値に写す",
+      async (_name, invite) => {
+        // Given
+        const { teams } = setupRaw(async () =>
+          ok({
+            id: "t-1",
+            name: "朝練",
+            team_invites: invite,
+            team_members: [],
+          }),
+        );
+
+        // When
+        const result = await teams.loadTeam("t-1");
+
+        // Then
+        expect(result).toMatchObject({
+          status: "ok",
+          data: {
+            team: {
+              invite: invite && { code: invite.code, expiresAt: null },
+            },
+          },
+        });
+      },
+    );
 
     it("読めないチームは、nullの成功にする", async () => {
       // Given
@@ -493,6 +528,7 @@ describe("createTeams", () => {
             id: "t-2",
             name: "夜練",
             team_members: [
+              { user_id: "u-3", users: { name: "かとう" } },
               { user_id: "u-2", users: { name: "あおき" } },
               { user_id: "u-1", users: { name: "わたなべ" } },
             ],
@@ -526,6 +562,7 @@ describe("createTeams", () => {
               members: [
                 { id: "u-1", name: "わたなべ" },
                 { id: "u-2", name: "あおき" },
+                { id: "u-3", name: "かとう" },
               ],
             },
           ],

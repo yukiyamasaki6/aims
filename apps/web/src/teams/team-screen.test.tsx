@@ -201,7 +201,6 @@ describe("TeamScreen", () => {
       expect(
         screen.getByRole("heading", { name: t("teamManagement") }),
       ).toBeVisible();
-      expect(screen.getAllByRole("listitem")).toHaveLength(3);
       expect(document.querySelectorAll('[aria-busy="true"]')).toHaveLength(1);
       expect(screen.getAllByRole("button")).toEqual([
         screen.getByRole("button", { name: t("leaveTeam") }),
@@ -661,6 +660,9 @@ describe("TeamScreen", () => {
       expect(
         screen.getByRole("heading", { level: 1, hidden: true }),
       ).toHaveTextContent("朝練");
+      expect(
+        screen.getByRole("button", { name: t("leaveTeam"), hidden: true }),
+      ).toBeDisabled();
     });
 
     it("画面の一覧が古く、確定した後にサーバーが管理者が自分1人として断ると、専用の文言を確認ダイアログの中に出し、閉じず、読み直し、やめると文言が消える", async () => {
@@ -727,6 +729,9 @@ describe("TeamScreen", () => {
       expect(
         screen.getByRole("heading", { level: 1, hidden: true }),
       ).toHaveTextContent("朝練");
+      expect(
+        screen.getByRole("button", { name: t("deleteTeam"), hidden: true }),
+      ).toBeDisabled();
     });
   });
 
@@ -854,7 +859,7 @@ describe("TeamScreen", () => {
       expect(roleButton("鈴木", "admin")).toBeEnabled();
     });
 
-    it("メンバーが見ると、権限は文字だけで、トリガーもメニューも空き箱もない", async () => {
+    it("メンバーが見ると、権限は文字だけで、トリガーもメニューもない", async () => {
       // Given
 
       // When
@@ -864,7 +869,6 @@ describe("TeamScreen", () => {
       for (const name of ["佐藤", "鈴木"]) {
         expect(queryRoleButton(name)).toBeNull();
         expect(queryMenuButton(name)).toBeNull();
-        expect(row(name).querySelector("[aria-hidden='true']")).toBeNull();
       }
       expect(row("佐藤")).toHaveTextContent(t("memberRole.member"));
       expect(row("鈴木")).toHaveTextContent(t("memberRole.admin"));

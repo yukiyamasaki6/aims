@@ -33,8 +33,9 @@ describe("NoticeList", () => {
         body: html,
       }),
       notice("2026-12-03T09:00:00+09:00"),
-      // 日本時間の12月2日09:00。辞書順では12月1日の表記より前に来る。
-      notice("2026-12-02T00:00:00Z"),
+      // 日本時間の12月2日09:00。次の表記より30分早いが、文字列の辞書順では逆になる。
+      notice("2026-12-02T09:00:00+09:00"),
+      notice("2026-12-02T00:30:00Z"),
     ];
 
     // When
@@ -44,10 +45,11 @@ describe("NoticeList", () => {
     const items = screen.getAllByRole("listitem");
     expect(items.map((item) => item.textContent)).toEqual([
       `${t("normalHeading", { publishedAt: "12月3日 09:00" })}本文2026-12-03T09:00:00+09:00`,
-      `${t("normalHeading", { publishedAt: "12月2日 09:00" })}本文2026-12-02T00:00:00Z`,
+      `${t("normalHeading", { publishedAt: "12月2日 09:30" })}本文2026-12-02T00:30:00Z`,
+      `${t("normalHeading", { publishedAt: "12月2日 09:00" })}本文2026-12-02T09:00:00+09:00`,
       `${t("importantHeading", { publishedAt: "12月1日 09:00" })}${html}`,
     ]);
-    expect(items[2]?.querySelector("b")).toBeNull();
+    expect(items[3]?.querySelector("b")).toBeNull();
   });
 
   it("お知らせが無いときは、無いことを示す", () => {
