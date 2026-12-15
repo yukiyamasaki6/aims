@@ -110,7 +110,7 @@ describe("距離の編集の細部", () => {
     expect(shownState(view).distances[0].target_face_id).toBe(a2.id);
   });
 
-  it("上限を超える値は上限を示し、変えずに保存すると何も変えずに閉じる", async () => {
+  it("上限を超える値は、上限を示す", async () => {
     // Given
     const view = await openCreated();
     await view.user.click(screen.getByTestId("distance-config-toggle-1"));
@@ -120,14 +120,23 @@ describe("距離の編集の細部", () => {
     await view.user.clear(arrows);
     await view.user.type(arrows, "999");
     await view.user.click(screen.getByTestId("distance-config-save-1"));
-    const tooLarge = screen.queryAllByText(/以下の整数を入力してください。/);
-    await view.user.clear(arrows);
-    await view.user.type(arrows, "6");
+
+    // Then
+    expect(
+      screen.queryAllByText(/以下の整数を入力してください。/),
+    ).toHaveLength(1);
+  });
+
+  it("変えずに保存すると何も変えずに閉じる", async () => {
+    // Given
+    const view = await openCreated();
+    await view.user.click(screen.getByTestId("distance-config-toggle-1"));
     const before = shownState(view).distances[0];
+
+    // When
     await view.user.click(screen.getByTestId("distance-config-save-1"));
 
     // Then
-    expect(tooLarge).toHaveLength(1);
     expect(shownState(view).distances[0]).toBe(before);
     expect(
       screen.queryByTestId("distance-config-save-1"),
@@ -166,25 +175,30 @@ describe("距離の編集の細部", () => {
 });
 
 describe("ラウンドの設定の細部", () => {
-  it("種別と弓種を変えて保存する", async () => {
+  it.each([
+    [
+      "種別",
+      "round-config-format",
+      "formatOption.indoor",
+      { format: "indoor" },
+    ],
+    [
+      "弓種",
+      "round-config-bow-type",
+      "bowTypeOption.compound",
+      { bowType: "compound" },
+    ],
+  ] as const)("%sを変えて保存する", async (_label, testId, option, changed) => {
     // Given
     const view = await openCreated();
     await view.user.click(screen.getByTestId("round-config-summary"));
 
     // When
-    await choose(view.user, "round-config-format", t("formatOption.indoor"));
-    await choose(
-      view.user,
-      "round-config-bow-type",
-      t("bowTypeOption.compound"),
-    );
+    await choose(view.user, testId, t(option));
     await view.user.click(screen.getByTestId("round-config-save"));
 
     // Then
-    expect(shownState(view).roundConfig).toMatchObject({
-      format: "indoor",
-      bowType: "compound",
-    });
+    expect(shownState(view).roundConfig).toMatchObject(changed);
   });
 
   it("Unmarkedの距離が残るフィールドは、フィールド以外へ変えられない", async () => {

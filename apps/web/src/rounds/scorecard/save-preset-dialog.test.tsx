@@ -77,22 +77,28 @@ function isBusy(button: HTMLElement) {
 }
 
 describe("プリセットとして保存", () => {
-  it("開くとラウンド名を名前欄に入れ、保存すると表示中の構成で保存し、閉じる", async () => {
-    // Given
-    const { user, savePreset } = await openPanel((ledger) => {
+  it("開くとラウンド名を名前欄に入れる", async () => {
+    // Given / When
+    await openPanel((ledger) => {
       const roundId = createRound(ledger);
       ledger.records.changeConfig(roundId, { name: "ラウンド名" });
     });
-    const prefilled = screen.getByTestId("save-as-preset-name");
-    const initialName = (prefilled as HTMLInputElement).value;
+
+    // Then
+    expect(screen.getByTestId("save-as-preset-name")).toHaveValue("ラウンド名");
+  });
+
+  it("保存すると、表示中の構成を、前後の空白を除いた名前で保存し、閉じる", async () => {
+    // Given
+    const { user, savePreset } = await openPanel();
+    const field = screen.getByTestId("save-as-preset-name");
 
     // When
-    await user.clear(prefilled);
-    await user.type(prefilled, "  練習  ");
+    await user.clear(field);
+    await user.type(field, "  練習  ");
     await user.click(screen.getByTestId("save-as-preset-confirm"));
 
     // Then
-    expect(initialName).toBe("ラウンド名");
     expect(savePreset).toHaveBeenCalledWith(
       expect.objectContaining({
         name: "練習",
@@ -106,39 +112,18 @@ describe("プリセットとして保存", () => {
     expect(screen.queryByTestId("save-as-preset-name")).not.toBeInTheDocument();
   });
 
-  it("保存の間は次の保存を押せず、失敗するとパネルを開いて保存できなかった旨を示す", async () => {
+  it("保存の間は、開き直しても次の保存を押せない", async () => {
     // Given
     const { user, savePreset } = await openPanel();
-    let finish: (result: FetchResult<null>) => void = () => {};
-    savePreset.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
+    savePreset.mockImplementationOnce(() => new Promise(() => {}));
     await user.type(screen.getByTestId("save-as-preset-name"), "練習");
 
     // When
     await user.click(screen.getByTestId("save-as-preset-confirm"));
     await user.click(screen.getByTestId("save-as-preset-trigger"));
-    const whileSaving = screen.getByTestId("save-as-preset-confirm");
-    const busy =
-      whileSaving.hasAttribute("disabled") ||
-      whileSaving.getAttribute("aria-disabled") === "true";
-    await user.click(screen.getByTestId("save-as-preset-trigger"));
-    await act(async () => finish({ status: "offline" }));
 
     // Then
-    expect(busy).toBeTruthy();
-    const failure = await screen.findByText(t("presetSaveFailure.saveFailed"));
-    // 欄に起因しない失敗は、欄を赤くせず、ボタンの下に出す。
-    expect(
-      screen
-        .getByTestId("save-as-preset-confirm")
-        .compareDocumentPosition(failure),
-    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(screen.getByTestId("save-as-preset-name")).not.toBeInvalid();
-    expect(screen.getByTestId("save-as-preset-name")).toHaveValue("練習");
+    expect(isBusy(screen.getByTestId("save-as-preset-confirm"))).toBe(true);
   });
 
   it("名前が上限を超えると、上限の文字数を示して保存しない", async () => {
@@ -320,6 +305,15 @@ describe("プリセットとして保存", () => {
       ).toBeInTheDocument();
       expect(screen.getByTestId("save-as-preset-name")).toHaveValue("練習");
       expect(isBusy(screen.getByTestId("save-as-preset-confirm"))).toBe(false);
+      // 欄に起因しない失敗は、欄を赤くせず、ボタンの下に出す。
+      expect(screen.getByTestId("save-as-preset-name")).not.toBeInvalid();
+      expect(
+        screen
+          .getByTestId("save-as-preset-confirm")
+          .compareDocumentPosition(
+            screen.getByText(t("presetSaveFailure.saveFailed")),
+          ),
+      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     },
   );
 });
