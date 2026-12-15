@@ -116,7 +116,6 @@ export function retireItems(
   record: RoundRecord,
   eventIds: readonly string[],
 ): RoundRecord {
-  if (eventIds.length === 0) return record;
   const retired = new Set(eventIds);
   return {
     ...record,
@@ -200,10 +199,9 @@ export function isDeletedHere(record: RoundRecord): boolean {
   return record.deletionSettled === true || hasDeletion(record);
 }
 
-// サーバーにまだ無いか。写しが無く(`undefined`)、未確定の作成の変更があるときだけである。
+// サーバーにまだ無いか。未確定の作成の変更があるときだけである(作成が未確定のラウンドは取得されないので、写しを持たない)。
 // 変更も写しも無い記録(端末に一度も無いID)は、サーバーに無いと判断しない。
 export function isUnknownToServer(record: RoundRecord): boolean {
-  if (record.base !== undefined) return false;
   return record.items.some(
     (item) => item.operation.type === "round.created" && !isConfirmed(item),
   );

@@ -22,15 +22,6 @@ export type SendStream = {
 
 export const IDLE_STREAM: SendStream = { flight: null, solo: new Set() };
 
-function without(
-  ids: ReadonlySet<string>,
-  removed: readonly OutboxItem[],
-): Set<string> {
-  const next = new Set(ids);
-  for (const { eventId } of removed) next.delete(eventId);
-  return next;
-}
-
 // 次に始める要求。応答待ちか送り直しの待機中なら、始めない(null)。要求が無ければ、未確定の変更の列から次の組を作る。
 export function launchNext(
   stream: SendStream,
@@ -55,12 +46,9 @@ export function resendWaiting(
   return { stream: { solo, flight: sent }, flight: sent };
 }
 
-// 要求が成功した。切り分けた印を外し、次の要求を始められる状態にする。
-export function settleSucceeded(
-  stream: SendStream,
-  flight: Flight,
-): SendStream {
-  return { flight: null, solo: without(stream.solo, flight.entries) };
+// 要求が成功した。次の要求を始められる状態にする。切り分けた印は、変更が列から外れた後は使われず、変更のIDは再利用されないので、外さない。
+export function settleSucceeded(stream: SendStream): SendStream {
+  return { flight: null, solo: stream.solo };
 }
 
 // 要求が失敗した後の状態と、所有者が行うこと。
@@ -98,7 +86,7 @@ export function settleFailed(
     }
     case "discard":
       return {
-        stream: { flight: null, solo: without(solo, flight.entries) },
+        stream: { flight: null, solo },
         next: {
           type: "discard",
           eventIds: flight.entries.map((entry) => entry.eventId),

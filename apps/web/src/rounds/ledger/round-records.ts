@@ -331,7 +331,7 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
       flight.entries.map((entry) => entry.eventId),
       results,
     );
-    streams.set(roundId, settleSucceeded(stream, flight));
+    streams.set(roundId, settleSucceeded(stream));
     records.set(roundId, applied.record);
     void inChain(roundId, () =>
       storage.settle(applied.confirmed, applied.ineffective),

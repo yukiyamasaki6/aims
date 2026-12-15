@@ -492,6 +492,45 @@ describe("まとめて送った矢の記録のうち、1件だけが拒否され
   });
 });
 
+describe("切り分けた変更の1件が拒否された後", () => {
+  it("残りの切り分けた変更は、まとめ直さず1件ずつ送る", async () => {
+    // Given: 4本のまとめが拒否され、1件ずつに切り分けて送り直している
+    const harness = await started();
+    confirmAll(harness);
+    const { roundId, distanceId } = createRound(harness);
+    await flush();
+    harness.send.setAuto(null);
+    harness.connectivity.goOffline();
+    for (const shot of [1, 2, 3, 4]) {
+      harness.records.setShot(roundId, cell(distanceId, shot), score("10"));
+    }
+    harness.connectivity.goOnline();
+    await flush();
+    harness.send.respond(failureOf("PT422"));
+    await flush();
+    harness.send.respond(appliedAll);
+    await flush();
+
+    // When: 2件目が拒否され、捨てられる
+    harness.send.respond(failureOf("PT422"));
+    await flush();
+    harness.send.respond(appliedAll);
+    await flush();
+    harness.send.respond(appliedAll);
+    await flush();
+    await harness.records.settled();
+
+    // Then
+    expect(harness.send.sent().slice(2)).toEqual([
+      ["id-5", "id-6", "id-7", "id-8"],
+      ["id-5"],
+      ["id-6"],
+      ["id-7"],
+      ["id-8"],
+    ]);
+  });
+});
+
 describe("種類の分からない失敗が続く", () => {
   it("変更を捨てずに待機を延ばして送り直し、同じラウンドの後の変更は待ち、ほかのラウンドは送る", async () => {
     // Given
