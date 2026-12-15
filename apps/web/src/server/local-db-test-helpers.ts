@@ -93,10 +93,13 @@ export async function expectWaitingForLock(session: DbSession) {
   );
 }
 
-// 接続が、操作を待たせるために、矢の履歴の表を共有ロックで保持する(挿入・削除を待たせる)。接続のトランザクションの確定で解く。
-export async function lockShotEvents(session: DbSession) {
+// 接続が、操作を待たせるために、履歴の表を共有ロックで保持する(挿入・削除を待たせる)。接続のトランザクションの確定で解く。
+export async function lockHistoryTable(
+  session: DbSession,
+  table: "shot_events" | "distance_events",
+) {
   await session.client.query("begin");
-  await session.client.query("lock table public.shot_events in share mode");
+  await session.client.query(`lock table public.${table} in share mode`);
 }
 
 // waiterの実行中の文が、blockerのトランザクションに待たされる状態になるまで待つ。

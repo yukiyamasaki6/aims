@@ -6,7 +6,7 @@ import {
   createLocalUsers,
   createSharedRound,
   expectWaitingForLock,
-  lockShotEvents,
+  lockHistoryTable,
   purgeLocalUsers,
   recordOn,
   withDbSessions,
@@ -27,7 +27,7 @@ describe("アカウント削除と記録のロックの順序を、今のDBに�
 
     // When
     const outcome = await withDbSessions(3, async ([holder, purge, record]) => {
-      await lockShotEvents(holder);
+      await lockHistoryTable(holder, "shot_events");
       await purge.client.query("begin");
       const purging = purge.client.query("select public.purge_account($1)", [
         owner,
