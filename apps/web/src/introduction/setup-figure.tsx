@@ -1,13 +1,13 @@
+import { ARROW_HEIGHT, ArrowMark } from "./arrow-mark";
 import { FieldTarget } from "./field-target";
 import { FIGURE_LINE, FIGURE_SIZE, FigureSvg } from "./figure-svg";
 import { StandardTarget } from "./standard-target";
 import { TargetMark } from "./target-mark";
 import { TargetTriple, TRIPLE_HEIGHT_RATIO } from "./target-triple";
 
-// 「自分のスタイルに合わせて、点数を記録」の図。記録の設定のフォームを表す。上の行に距離(18m・25m・50m・70m。50mは選択の枠)、中の行に的(10点的・6点的(選択の枠)・3つ目の6点的・フィールド的)、下の行に矢の本数(3本(選択の枠)・6本)を、4つの列に揃えて並べ、行の間に灰色の線を1本ずつ引く。
+// setup の項目の図。記録の設定のフォームを表す。上の行に距離(18m・25m・50m・70m。50mは選択の枠)、中の行に的(10点的・6点的(選択の枠)・3つ目の6点的・フィールド的)、下の行に矢の本数(3本(選択の枠)・6本)を、4つの列に揃えて並べ、行の間に灰色の線を1本ずつ引く。
 // 構成: Distances(距離の文字と選択の枠)・Targets(的4つと選択の枠)・Arrows(矢9本と選択の枠)・行の間の灰色の線2本。位置は、列の中心(COLUMNS)と行の中心(ROW_*。枠の大きさと行の間隔から導く)から決める。
 // 座標はviewBox(1536×1024)のまま。線の太さは12。4つの列の中心は、横に等間隔。
-const LINE = FIGURE_LINE;
 const COLUMNS = [225, 600, 975, 1350];
 // 的の大きさ(外接の高さ)。4つで同じ。
 const TARGET_SIZE = 200;
@@ -21,39 +21,28 @@ const DISTANCE_WIDTH = 2.15 * FONT_SIZE;
 // 選択の枠: 中身の見た目の外縁から、枠の線の中心までの距離。角丸の半径は、3つの枠で同じ。
 const FRAME_PAD = 40;
 const FRAME_RADIUS = 55;
-// 矢(同一の部品)。上向きで、見た目の高さは ARROW_VISUAL、並ぶ間隔は ARROW_PITCH。
-const ARROW_VISUAL = 140;
-const ARROW_PITCH = 100;
-// 行の中心の高さ。行の間(各行の外縁どうしの間隔)は、行の間隔 ROW_GAP で、灰色の線は、その中央に引く。
+// 矢(`arrow-mark.tsx`)の行の高さは、傾けた矢の外接の高さ ARROW_HEIGHT。並ぶ間隔は ARROW_PITCH で、右端の矢が灰色の線の右端を越えない値にする。
+const ARROW_PITCH = 95;
+// 行の間(各行の外縁どうしの間隔)は ROW_GAP で、灰色の線は、その中央に引く。行の外縁の高さは、枠の高さ(線の中心の位置)に線の太さを足した値(TEXT_ROW・TARGET_ROW・ARROW_ROW)。
 const ROW_GAP = 100;
 const TEXT_FRAME_HEIGHT = DIGIT_HEIGHT + FRAME_PAD * 2;
 const TARGET_FRAME_SIZE = TARGET_SIZE + FRAME_PAD * 2;
-const ARROW_FRAME_HEIGHT = ARROW_VISUAL + FRAME_PAD * 2;
-// 3つの行の枠と行の間を合わせた高さを、viewBoxの縦の中央に置く。
-const CONTENT_HEIGHT =
-  TEXT_FRAME_HEIGHT +
-  TARGET_FRAME_SIZE +
-  ARROW_FRAME_HEIGHT +
-  LINE * 3 +
-  ROW_GAP * 2;
+const ARROW_FRAME_HEIGHT = ARROW_HEIGHT + FRAME_PAD * 2;
+const TEXT_ROW = TEXT_FRAME_HEIGHT + FIGURE_LINE;
+const TARGET_ROW = TARGET_FRAME_SIZE + FIGURE_LINE;
+const ARROW_ROW = ARROW_FRAME_HEIGHT + FIGURE_LINE;
+// 3つの行と行の間を合わせた高さを、viewBoxの縦の中央に置く。各行の中心の高さを、上から求める。
+const CONTENT_HEIGHT = TEXT_ROW + TARGET_ROW + ARROW_ROW + ROW_GAP * 2;
 const TOP = (FIGURE_SIZE.height - CONTENT_HEIGHT) / 2;
-const ROW_TEXT = TOP + (TEXT_FRAME_HEIGHT + LINE) / 2;
-const ROW_TARGET =
-  ROW_TEXT +
-  (TEXT_FRAME_HEIGHT + LINE) / 2 +
-  ROW_GAP +
-  (TARGET_FRAME_SIZE + LINE) / 2;
-const ROW_ARROW =
-  ROW_TARGET +
-  (TARGET_FRAME_SIZE + LINE) / 2 +
-  ROW_GAP +
-  (ARROW_FRAME_HEIGHT + LINE) / 2;
+const ROW_TEXT = TOP + TEXT_ROW / 2;
+const ROW_TARGET = ROW_TEXT + TEXT_ROW / 2 + ROW_GAP + TARGET_ROW / 2;
+const ROW_ARROW = ROW_TARGET + TARGET_ROW / 2 + ROW_GAP + ARROW_ROW / 2;
 const SEPARATORS = [
-  ROW_TEXT + (TEXT_FRAME_HEIGHT + LINE) / 2 + ROW_GAP / 2,
-  ROW_TARGET + (TARGET_FRAME_SIZE + LINE) / 2 + ROW_GAP / 2,
+  ROW_TEXT + TEXT_ROW / 2 + ROW_GAP / 2,
+  ROW_TARGET + TARGET_ROW / 2 + ROW_GAP / 2,
 ];
 // 矢の枠は、1列目と2列目にまたがり、左右の端は、的の枠の外縁(列の中心 ± 枠の大きさの半分)にそろえる。
-const FRAME_HALF = (TARGET_FRAME_SIZE + LINE) / 2;
+const FRAME_HALF = TARGET_ROW / 2;
 const ARROW_FRAME = {
   left: COLUMNS[0] - FRAME_HALF,
   right: COLUMNS[1] + FRAME_HALF,
@@ -88,68 +77,6 @@ function Frame({
       height={height}
       rx={FRAME_RADIUS}
     />
-  );
-}
-
-// 矢の形は、ベース画像(10.webp)の矢を測った値から決めた(矢全体の高さ134.5に合わせた、矢の中心を原点とする座標)。
-// 鏃: 先端が上の二等辺三角形(底辺の幅は羽根と同じ)。矢柄: 線。矢羽根: 上と下が山形(「^」)の、2段のシェブロンで、上の山形の肩から下端までは、鏃と同じ幅の矩形で、下端の中央に、上の山形と同じ傾きの谷がある。
-// 矢の角の丸み(半径)。鏃の3つの角と、矢羽根の全ての角で同じ。
-const ARROW_CORNER = 3;
-const ARROW_HALF_WIDTH = 18.6;
-const ARROW_HEAD = [
-  [0, -81.3],
-  [19.8, -41.7],
-  [-19.8, -41.7],
-] as const;
-// 矢羽根: 上の山形の頂点、肩、下端、谷の幅と頂点
-const ARROW_FLETCH_APEX = 11.2;
-const ARROW_FLETCH_SHOULDER = 26.1;
-const ARROW_BOTTOM = 58;
-const ARROW_NOTCH = { halfWidth: 13.4, apex: 45.9 };
-const ARROW_FLETCH = [
-  [0, ARROW_FLETCH_APEX],
-  [ARROW_HALF_WIDTH, ARROW_FLETCH_SHOULDER],
-  [ARROW_HALF_WIDTH, ARROW_BOTTOM],
-  [ARROW_NOTCH.halfWidth, ARROW_BOTTOM],
-  [0, ARROW_NOTCH.apex],
-  [-ARROW_NOTCH.halfWidth, ARROW_BOTTOM],
-  [-ARROW_HALF_WIDTH, ARROW_BOTTOM],
-  [-ARROW_HALF_WIDTH, ARROW_FLETCH_SHOULDER],
-] as const;
-// 矢柄(線)の、鏃の中から羽根の中までの範囲(上端・下端のy)
-const ARROW_SHAFT = [-45, 20] as const;
-
-type Point = readonly [number, number];
-
-// 全ての角を半径radiusの円弧で丸めた多角形のパス
-function roundedPolygon(points: readonly Point[], radius: number) {
-  const unit = (from: Point, to: Point) => {
-    const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
-    return [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
-  };
-  const corners = points.map((p, i) => {
-    const prev = points[(i + points.length - 1) % points.length];
-    const next = points[(i + 1) % points.length];
-    const u1 = unit(p, prev);
-    const u2 = unit(p, next);
-    const cut = radius / Math.tan(Math.acos(u1[0] * u2[0] + u1[1] * u2[1]) / 2);
-    const turn =
-      (p[0] - prev[0]) * (next[1] - p[1]) - (p[1] - prev[1]) * (next[0] - p[0]);
-    return `${p[0] + u1[0] * cut} ${p[1] + u1[1] * cut}A${radius} ${radius} 0 0 ${turn > 0 ? 1 : 0} ${p[0] + u2[0] * cut} ${p[1] + u2[1] * cut}`;
-  });
-  return `M${corners.join("L")}Z`;
-}
-
-// 矢1本。上向き。(x, y)は、見た目の高さの中央。鏃・矢柄(線)・矢羽根。鏃と矢羽根は、塗りだけで、角の丸みは ARROW_CORNER にそろえる。
-function Arrow({ x, y }: { x: number; y: number }) {
-  return (
-    <g transform={`translate(${x} ${y})`}>
-      <path d={`M0 ${ARROW_SHAFT[0]}V${ARROW_SHAFT[1]}`} />
-      <g fill="currentColor" stroke="none">
-        <path d={roundedPolygon(ARROW_HEAD, ARROW_CORNER)} />
-        <path d={roundedPolygon(ARROW_FLETCH, ARROW_CORNER)} />
-      </g>
-    </g>
   );
 }
 
@@ -223,14 +150,14 @@ function Arrows() {
       {ARROW_GROUPS.map(({ id, xs }) => (
         <g key={id}>
           {xs.map((x) => (
-            <Arrow key={x} x={x} y={ROW_ARROW} />
+            <ArrowMark key={x} x={x} y={ROW_ARROW} />
           ))}
         </g>
       ))}
       <Frame
         cx={(ARROW_FRAME.left + ARROW_FRAME.right) / 2}
         cy={ROW_ARROW}
-        width={ARROW_FRAME.right - ARROW_FRAME.left - LINE}
+        width={ARROW_FRAME.right - ARROW_FRAME.left - FIGURE_LINE}
         height={ARROW_FRAME_HEIGHT}
       />
     </g>

@@ -11,6 +11,25 @@ export const FIGURE_CENTER = {
   y: FIGURE_SIZE.height / 2,
 } as const;
 
+// 図の中で、矢印の端と周りの要素、切り欠きと周りの要素との隙間(図の座標)。端から周りの要素の線の中心までは、隙間に線の太さを足した距離になる。
+export const FIGURE_GAP = 14;
+
+// 図の範囲(設計の座標。拡大率kで拡大して描くときはkを渡す)を、viewBoxの中央に置く平行移動。
+export function centeringOffset(
+  box: {
+    readonly left: number;
+    readonly right: number;
+    readonly top: number;
+    readonly bottom: number;
+  },
+  k = 1,
+) {
+  return {
+    x: FIGURE_CENTER.x - (k * (box.left + box.right)) / 2,
+    y: FIGURE_CENTER.y - (k * (box.top + box.bottom)) / 2,
+  };
+}
+
 type FigureSvgProps = {
   // viewBoxの大きさ(省略すると FIGURE_SIZE)
   size?: { readonly width: number; readonly height: number };

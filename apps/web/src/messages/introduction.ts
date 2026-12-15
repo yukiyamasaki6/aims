@@ -3,25 +3,52 @@ export const introduction = {
   pageTitle: "AIMS | アーチェリーの点数記録アプリ",
   catch: "アーチェリーの点数記録を、もっと自由に",
   startButton: "記録を始める",
-  setupTitle: "自分のスタイルに合わせて、点数を記録",
-  setupBody1:
-    "距離・的・エンド数・射数を組み合わせて、自分に合ったラウンドを設定。",
-  setupBody2:
-    "距離ごとに的を変えることも、記録中にエンド数を変更することもできます。",
-  presetTitle: "いつものラウンドを、すぐに開始",
-  presetBody1: "よく使うラウンドは、名前を付けてプリセットに保存。",
-  presetBody2: "次からはプリセットを選ぶだけで、すぐに記録を始められます。",
-  cloudTitle: "スマホで記録して、PCで振り返る",
-  cloudBody1:
-    "記録した点数はクラウドに保存され、複数の端末から同じ記録にアクセス。",
-  cloudBody2:
-    "射場で記録した点数を、自宅ではPCの大きな画面でじっくり振り返れます。",
-  offlineTitle: "オフラインでも、記録を止めない",
-  offlineBody1: "郊外や山間部など、通信が不安定な射場でも点数を記録。",
-  offlineBody2:
-    "通信が戻ると自動で保存されるので、電波を気にせず記録を続けられます。",
-  historyTitle: "記録を振り返り、次の練習のヒントに",
-  historyBody1: "過去の点数を日付や得点で並べ替え、弓種や期間で絞り込む。",
-  historyBody2:
-    "さまざまな条件で記録を見比べ、自分の変化や課題を見つける手がかりにできます。",
+  introCardDetails: "詳しく見る",
+  introCardDetailsLabel: "詳しく見る: {title}",
+  setupTitle: "自由なラウンド構成",
+  setupBody:
+    "距離・的・エンド数・射数を組み合わせて、さまざまな形式で点数を記録できます。",
+  setupDetail1: "アウトドア・インドア・フィールドに対応",
+  setupDetail2: "リカーブ・コンパウンド・ベアボウに対応",
+  setupDetail3: "距離ごとに異なる的を選べます",
+  setupDetail4: "3射・6射に限らず、射数やエンド数を自由に設定できます",
+  setupDetail5: "記録中や記録後でもラウンド構成を変更できます",
+  presetTitle: "プリセット",
+  presetBody:
+    "お気に入りのラウンド構成をプリセットとして保存し、選ぶだけで記録を始められます。",
+  presetDetail1: "独自のラウンドや練習用の構成も保存できます",
+  presetDetail2: "1440・70W・SHなど複数の公式プリセットを提供",
+  cloudTitle: "クラウド同期",
+  cloudBody:
+    "記録した点数を自動でクラウドに保存し、複数の端末から同じ記録にアクセスできます。",
+  cloudDetail1: "別の端末からラウンドの記録を再開できます",
+  cloudDetail2: "スマホで記録してPCで分析することもできます",
+  offlineTitle: "オフライン記録",
+  offlineBody:
+    "山間部の射場やフィールドなど、通信が不安定な環境でも普段どおり点数を記録できます。",
+  teamRecordTitle: "複数人で記録",
+  teamRecordBody:
+    "仲間と同じラウンドをそれぞれの端末から共同で記録できます。団体戦やミックス戦など、複数人の点数をまとめて記録することもできます。",
+  teamRecordDetail1: "招待コード・QRコードでラウンドに招待できます",
+  teamRecordDetail2: "矢ごとに誰が射ったかを記録できます",
+  teamRecordDetail3: "マネージャーによる代理記録も可能",
+  teamRecordDetail4: "選手交代による射手の変更にも対応",
+  teamRecordDetail5: "アカウントを持っていない人の点数も記録できます",
+  teamShareTitle: "チームで記録を共有",
+  teamShareBody:
+    "部活やクラブの仲間とチームを作り、お互いの記録を共有できます。",
+  teamShareDetail1: "複数のチームに所属できます",
+  teamShareDetail2: "所属チーム数やチームのメンバー数に制限なし",
+  teamShareDetail3: "チームに所属しても、自分の記録は自分で管理できます",
+  historyTitle: "記録の分析",
+  historyBody:
+    "過去の記録をさまざまな条件で抽出・比較し、過去の自分やチームの仲間との違いや変化を振り返れます。",
+  historyDetail1: "ラウンド単位でも距離単位でも比較できます",
+  historyDetail2: "ユーザー・期間・種別・弓種・的などで絞り込めます",
+  historyDetail3: "合計点・距離別・エンド別の得点や平均点を確認できます",
+  csvTitle: "CSV出力",
+  csvBody:
+    "記録した点数をCSV形式で書き出し、表計算ソフトなどで自由に集計・分析できます。",
+  csvDetail1: "抽出した記録をまとめて出力できます",
+  csvDetail2: "CSVには矢ごとの点数や射手情報も含まれます",
 } as const;
