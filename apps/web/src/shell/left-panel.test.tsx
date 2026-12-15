@@ -277,6 +277,38 @@ describe("LeftPanel", () => {
     });
   });
 
+  describe("狭い画面のメニュー 左へのスワイプでない動き", () => {
+    const finger = (clientX: number) => ({ clientX, clientY: 100 });
+
+    it.each([
+      ["右へのドラッグ", [finger(180)], [finger(280)]],
+      [
+        "途中で2本指になった左への動き",
+        [finger(180)],
+        [finger(80), finger(150)],
+      ],
+    ])(
+      "%sでは、パネルと背景が動かず、離しても閉じない",
+      async (_name, from, to) => {
+        // Given
+        const user = userEvent.setup();
+        render(<PanelWithFrame />, { wrapper: IntlTestProvider });
+        await user.click(openMenuButton());
+        const panel = drawerPanel();
+        const backdrop = drawerBackdrop();
+
+        // When
+        fireEvent.touchStart(panel, { touches: from });
+        fireEvent.touchMove(panel, { touches: to });
+        fireEvent.touchEnd(panel, { changedTouches: [to[0]] });
+
+        // Then
+        expect(panel).toHaveStyle({ transform: "translateX(0px)" });
+        expect(backdrop).toHaveStyle({ opacity: "1" });
+      },
+    );
+  });
+
   describe("ドロワーの背景", () => {
     it("開いた後に背景を押すと、ドロワーが閉じる", async () => {
       // Given
@@ -523,13 +555,6 @@ describe("LeftPanel", () => {
   });
 
   describe("ホーム・点数一覧・チームの項目", () => {
-    // 項目は2つの枠に1つずつあり、DOM順で先のドロワーの枠を押す。
-    function homeLink() {
-      return screen.getAllByRole("link", {
-        name: navigationText("leftPanelHome"),
-      })[0];
-    }
-
     it.each([
       [ROUNDS_PATH, "leftPanelHome"],
       [ROUNDS_HISTORY_PATH, "leftPanelHistory"],
@@ -576,18 +601,25 @@ describe("LeftPanel", () => {
       },
     );
 
-    it("ハンバーガーでドロワーを開き、ホームの項目を押すと、ドロワーが閉じる", async () => {
-      // Given
-      const user = userEvent.setup();
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-      await user.click(openMenuButton());
+    it.each([
+      ["leftPanelHome"],
+      ["leftPanelHistory"],
+      ["leftPanelTeams"],
+    ] as const)(
+      "ハンバーガーでドロワーを開き、%sの項目を押すと、ドロワーが閉じる",
+      async (name) => {
+        // Given
+        const user = userEvent.setup();
+        render(<PanelWithFrame />, { wrapper: IntlTestProvider });
+        await user.click(openMenuButton());
 
-      // When
-      await user.click(homeLink());
+        // When
+        await user.click(drawerLink(name));
 
-      // Then
-      expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
-    });
+        // Then
+        expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
+      },
+    );
   });
 
   describe("設定の項目", () => {

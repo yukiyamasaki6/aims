@@ -86,6 +86,19 @@ describe("useSettingsRoute", () => {
       expect(window.history.state).toMatchObject({ settingsDepth: 1 });
     });
 
+    it("履歴の状態が無い(null)画面から開いても、段数1の状態を積んで開く", () => {
+      // Given
+      window.history.replaceState(null, "", "/rounds");
+      const { result } = setup();
+
+      // When
+      act(() => result.current.open());
+
+      // Then
+      expect(result.current.view).toBe("account");
+      expect(window.history.state).toMatchObject({ settingsDepth: 1 });
+    });
+
     it("項目の画面へ移ると、段数を1足した状態を積み、その表示で開く", () => {
       // Given
       const { result } = setup();
@@ -258,6 +271,22 @@ describe("useSettingsRoute", () => {
         expect(window.history.state).toEqual(BASE_STATE);
       },
     );
+
+    it("戻って閉じた後に、もう一度開ける", async () => {
+      // Given
+      const { result } = setup();
+      act(() => result.current.open());
+      act(() => result.current.move("email"));
+      act(() => result.current.close());
+      await waitFor(() => expect(result.current.view).toBeNull());
+
+      // When
+      act(() => result.current.open());
+
+      // Then
+      expect(result.current.view).toBe("account");
+      expect(window.history.state).toMatchObject({ settingsDepth: 1 });
+    });
 
     it("読み込み時に開いたパネルを閉じると、戻らずにハッシュだけを外す", async () => {
       // Given
