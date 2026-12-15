@@ -4,116 +4,18 @@ import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   beginAs,
+  beginPurge,
+  commitAfterWaiting,
   createLocalUsers,
-  type DbSession,
+  createSharedRound,
   expectWaitingForLock,
   purgeLocalUsers,
+  recordOn,
   withDbSessions,
   withLocalDb,
 } from "@/server/local-db-test-helpers";
 
 const DELETED_USER_ID = "00000000-0000-4000-8000-000000000001";
-const TARGET_FACE_ID = "a1000000-0000-0000-0000-000000000001";
-
-type SharedRound = { roundId: string; distanceId: string };
-
-// 指定した接続から、射手の番号を指定して、エンド1のその番号のマスへ記録する。
-function recordOn(
-  session: DbSession,
-  round: SharedRound,
-  shooterNumber: number,
-) {
-  return session.client.query<{ result: { reason: string | null }[] }>(
-    "select public.record_shots($1::jsonb) as result",
-    [
-      JSON.stringify([
-        {
-          shot_event_id: randomUUID(),
-          distance_id: round.distanceId,
-          end_number: 1,
-          shot_number: shooterNumber,
-          score_str: "9",
-          score_int: 9,
-          shooter_number: shooterNumber,
-        },
-      ]),
-    ],
-  );
-}
-
-// 所有者を、DBへ直接加える。番号を指定すると、その番号を持つ所有者にする。
-function addOwner(roundId: string, userId: string, shooterNumber?: number) {
-  return withLocalDb((client) =>
-    client.query(
-      "insert into public.round_owners (round_id, user_id, shooter_number) values ($1, $2, $3)",
-      [roundId, userId, shooterNumber ?? null],
-    ),
-  );
-}
-
-// 1人目が作ったラウンドに、残りの所有者(番号2から)と番号を持たない所有者を加え、番号を持つ所有者が自分の番号の矢を記録する。
-async function createSharedRound(
-  numbered: string[],
-  numberless?: string,
-): Promise<SharedRound> {
-  const round = { roundId: randomUUID(), distanceId: randomUUID() };
-  await withDbSessions(1, async ([session]) => {
-    await beginAs(session, numbered[0]);
-    await session.client.query(
-      `select public.create_round($1, $2, '競合', '2026-08-24', 'outdoor', 'recurve', $3::jsonb)`,
-      [
-        randomUUID(),
-        round.roundId,
-        JSON.stringify([
-          {
-            distance_event_id: randomUUID(),
-            id: round.distanceId,
-            position_key: "a",
-            distance: 18,
-            is_marked: true,
-            total_ends: 12,
-            arrows_per_end: 3,
-            target_face_id: TARGET_FACE_ID,
-          },
-        ]),
-      ],
-    );
-    await session.client.query("commit");
-  });
-  for (const [index, userId] of numbered.entries()) {
-    if (index > 0) await addOwner(round.roundId, userId, index + 1);
-  }
-  if (numberless) await addOwner(round.roundId, numberless);
-  for (const [index, userId] of numbered.entries()) {
-    await withDbSessions(1, async ([session]) => {
-      await beginAs(session, userId);
-      await recordOn(session, round, index + 1);
-      await session.client.query("commit");
-    });
-  }
-  return round;
-}
-
-async function beginPurge(session: DbSession, userId: string) {
-  await session.client.query("begin");
-  await session.client.query("select public.purge_account($1)", [userId]);
-}
-
-// 先の接続のトランザクションを開いたまま後の操作を呼び、ロックの待ちを確かめてから先を確定して、後の操作の結果を返して確定する。
-async function commitAfterWaiting<T>(
-  first: DbSession,
-  second: DbSession,
-  run: () => Promise<T>,
-): Promise<T> {
-  const waiting = run();
-  // 待ちの確認が先に失敗しても、接続を閉じるときの失敗を未処理にしない。
-  waiting.catch(() => undefined);
-  await expectWaitingForLock(second);
-  await first.client.query("commit");
-  const result = await waiting;
-  await second.client.query("commit");
-  return result;
-}
 
 // 2接続から2人を同時に削除する。後の削除は、先の削除の確定を待つ。
 async function purgeConcurrently(firstUser: string, secondUser: string) {
