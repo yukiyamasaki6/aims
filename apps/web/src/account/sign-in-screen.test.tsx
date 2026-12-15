@@ -367,6 +367,22 @@ describe("サインインの画面のメールのコード", () => {
       code: "123456",
     });
   });
+  it("コード欄は、6桁までしか入力できない", async () => {
+    // Given
+    const h = setup();
+    h.render();
+    const user = userEvent.setup();
+    await sendEmail(user);
+    // When
+    await user.type(
+      screen.getByPlaceholderText(authText("otpCodePlaceholder")),
+      "1234567",
+    );
+    // Then
+    expect(
+      screen.getByPlaceholderText(authText("otpCodePlaceholder")),
+    ).toHaveValue("123456");
+  });
   it("チェックの完了を待った送付は、届いたトークンと入力したメールで送る", async () => {
     // Given
     const h = setup();
