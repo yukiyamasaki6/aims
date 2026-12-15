@@ -227,4 +227,21 @@ describe("アカウントの概要の記録", () => {
     expect(callsBeforeStop).toBe(2);
     expect(listener).toHaveBeenCalledTimes(2);
   });
+
+  it("購読者の1つが解除しても、ほかの購読者には知らせ続ける", () => {
+    // Given
+    const { summaries } = setup().localIdentity;
+    const stopped = vi.fn();
+    const kept = vi.fn();
+    const stop = summaries.subscribe(stopped);
+    summaries.subscribe(kept);
+
+    // When
+    stop();
+    summaries.write(linked);
+
+    // Then
+    expect(stopped).not.toHaveBeenCalled();
+    expect(kept).toHaveBeenCalledTimes(1);
+  });
 });

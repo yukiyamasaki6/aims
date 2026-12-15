@@ -1,8 +1,30 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { FetchResult } from "@/action";
-import { seedTargetFace } from "@/rounds/rules/target-face-test-helpers";
+import { distanceListItem } from "@/rounds/parts/card-items-test-helpers";
+import {
+  type SeedTargetFaceKey,
+  seedTargetFace,
+  seedTargetFaces,
+} from "@/rounds/rules/target-face-test-helpers";
 import type { DbResponse } from "@/server";
-import { csvColumn, textOf } from "./csv-test-helpers";
+import type { RoundExportItem } from "./csv";
+import {
+  exportDistance,
+  exportEnd,
+  exportItem,
+  exportShot,
+  fieldExportDistance,
+  indoorExportDistance,
+} from "./csv-item-test-helpers";
+import {
+  bytesOf,
+  CSV_COLUMN_NAMES,
+  type CsvColumn,
+  csvColumn,
+  csvColumns,
+  csvRows,
+  textOf,
+} from "./csv-test-helpers";
 import type { HistorySnapshot } from "./history";
 import {
   type ExportEntry,
@@ -50,6 +72,29 @@ const run = (
   isCurrent = () => true,
 ) => rig.history.exportRounds({ input, isCurrent });
 
+const FACE_122 = seedTargetFace("A1");
+const FACE_80 = seedTargetFace("A2");
+
+// シードの全ての的を持つ端末で、項目を1回で受け取った出力のファイル。
+async function csvFileOf(items: RoundExportItem[]): Promise<Blob> {
+  const rig = exportSetup(
+    items.map((item, index) => ({ id: `r${index}`, item })),
+    { faces: async () => ({ status: "ok", data: seedTargetFaces() }) },
+  );
+  return fileOf(await run(rig));
+}
+
+// 1つのラウンドの、見出しを除いた行。
+async function rowsOf(item: RoundExportItem): Promise<string[][]> {
+  return csvRows(await textOf(await csvFileOf([item])));
+}
+
+function columnsOf(rows: string[][], ...columns: CsvColumn[]): string[][] {
+  return rows.map((row) =>
+    columns.map((column) => row[CSV_COLUMN_NAMES.indexOf(column)]),
+  );
+}
+
 describe("loadPage", () => {
   it("確かめたセッションの利用者で、条件と続きの位置から1ページを取得し、画面の項目にして返す", async () => {
     // Given
@@ -92,6 +137,286 @@ describe("loadPage", () => {
     // Then
     expect(results).toEqual([{ status: "offline" }, { status: "error" }]);
     expect(offline.rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("サーバーの関数への引数", () => {
+  const faceId = "a1000000-0000-0000-0000-000000000001";
+  const after = { v1: -9500, v2: 0, created_at: "t", id: "round-9" };
+  // 全項目を指定した条件。ラウンド構成と距離の指定の両方を持ち、チームの利用者を選んでいる。
+  const specified: HistoryInput = {
+    unit: "round",
+    dateDirection: "asc",
+    scoreDirection: "desc",
+    format: "indoor",
+    bowType: "compound",
+    dateFrom: "2026-05-01",
+    dateTo: "2026-05-31",
+    distances: [
+      { distance: 50, targetFaceId: faceId },
+      { distance: 30, targetFaceId: null },
+    ],
+    distanceRow: { distance: 70, targetFaceId: faceId },
+    teamId: "team-1",
+    ownerIds: ["owner-1", "owner-2"],
+  };
+  // 単位によらない条件の引数。一覧と出力で同じである。
+  const commonArgs = {
+    p_owner_ids: ["owner-1", "owner-2"],
+    p_date_direction: "asc",
+    p_score_direction: "desc",
+    p_format: "indoor",
+    p_bow_type: "compound",
+    p_date_from: "2026-05-01",
+    p_date_to: "2026-05-31",
+  };
+  const roundDistances = [
+    { distance: 50, target_face_id: faceId },
+    { distance: 30, target_face_id: null },
+  ];
+  const calls = (rig: ReturnType<typeof setupHistory>) =>
+    rig.rpc.mock.calls.map(([name, args]) => ({ name, args }));
+
+  it("一覧は、ラウンド単位ならrounds_listを、共通の条件、射つ順のラウンド構成、続きの位置、50件で1回呼び、距離の指定は送らない", async () => {
+    // Given
+    const rig = setupHistory();
+
+    // When
+    await rig.history.loadPage(specified, after);
+
+    // Then
+    expect(calls(rig)).toEqual([
+      {
+        name: "rounds_list",
+        args: {
+          ...commonArgs,
+          p_after: after,
+          p_limit: 50,
+          p_distances: roundDistances,
+        },
+      },
+    ]);
+  });
+
+  it("一覧は、距離単位ならdistances_listを、共通の条件、距離の指定、続きの位置、50件で1回呼び、ラウンド構成は送らない", async () => {
+    // Given
+    const rig = setupHistory({
+      rpc: async () => ({
+        data: { distances: [], after: null },
+        error: null,
+        status: 200,
+      }),
+    });
+
+    // When
+    await rig.history.loadPage({ ...specified, unit: "distance" }, after);
+
+    // Then
+    expect(calls(rig)).toEqual([
+      {
+        name: "distances_list",
+        args: {
+          ...commonArgs,
+          p_after: after,
+          p_limit: 50,
+          p_distance: { distance: 70, target_face_id: faceId },
+        },
+      },
+    ]);
+  });
+
+  it.each([
+    ["round", { p_distances: null }],
+    ["distance", { p_distance: null }],
+  ] as const)(
+    "一覧は、単位が%sで指定の無い条件と先頭のページの位置はnullで渡し、チームを選んでいなければ自分だけを送る",
+    async (unit, distanceArg) => {
+      // Given
+      const rig = setupHistory({
+        rpc: async () => ({
+          data: { rounds: [], distances: [], after: null },
+          error: null,
+          status: 200,
+        }),
+      });
+
+      // When
+      await rig.history.loadPage({ ...DEFAULT_HISTORY_INPUT, unit }, null);
+
+      // Then
+      expect(calls(rig)[0].args).toEqual({
+        p_owner_ids: [USER],
+        p_date_direction: "desc",
+        p_score_direction: null,
+        p_format: null,
+        p_bow_type: null,
+        p_date_from: null,
+        p_date_to: null,
+        p_after: null,
+        p_limit: 50,
+        ...distanceArg,
+      });
+    },
+  );
+
+  it("出力は、ラウンド単位ならrounds_exportを、一覧と同じ共通の条件とラウンド構成で呼ぶ", async () => {
+    // Given
+    const rig = setupHistory();
+
+    // When
+    await run(rig, specified);
+
+    // Then
+    expect(exportCalls(rig).map(([name, args]) => ({ name, args }))).toEqual([
+      {
+        name: "rounds_export",
+        args: {
+          ...commonArgs,
+          p_distances: roundDistances,
+          p_ids: null,
+          p_limit: 500,
+        },
+      },
+    ]);
+  });
+
+  it("出力は、距離単位の表示中も、共通の条件だけで(ラウンド構成も距離の指定も送らずに)rounds_exportを呼ぶ", async () => {
+    // Given
+    const rig = setupHistory();
+
+    // When
+    await run(rig, { ...specified, unit: "distance" });
+
+    // Then
+    expect(exportCalls(rig).map(([, args]) => args)).toEqual([
+      { ...commonArgs, p_distances: null, p_ids: null, p_limit: 500 },
+    ]);
+  });
+});
+
+describe("loadPage: 応答の写し", () => {
+  const roundSummary = (id: string, overrides: object = {}) => ({
+    id,
+    name: id,
+    date: "2026-09-16",
+    format: "outdoor",
+    bow_type: "recurve",
+    total: 500,
+    distances: [],
+    owned: true,
+    owner_names: [],
+    ...overrides,
+  });
+  const loaded = async (data: unknown, input = DEFAULT_HISTORY_INPUT) => {
+    const rig = setupHistory({
+      rpc: async () => ({ data, error: null, status: 200 }),
+    });
+    const result = await rig.history.loadPage(input, null);
+    if (result.status !== "ok") throw new Error("取得に失敗");
+    return result.data;
+  };
+
+  it.each([
+    ["所有者が自分だけ", true, ["わたなべ"], true],
+    ["所有者が2人以上", true, ["わたなべ", "佐藤"], false],
+    ["自分が所有者でない", false, ["佐藤"], false],
+  ])(
+    "ラウンド単位で、%sのラウンドは、削除できるかを所有者から決める",
+    async (_name, owned, names, deletable) => {
+      // Given
+      const summary = roundSummary("round-1", { owned, owner_names: names });
+
+      // When
+      const page = await loaded({ rounds: [summary], after: null });
+
+      // Then
+      expect(page.items[0]).toMatchObject({ deletable });
+    },
+  );
+
+  it("ラウンド単位は、サーバーの応答の列を、画面の名前へ写す", async () => {
+    // Given
+    const summary = roundSummary("round-2", {
+      name: "午後練習",
+      format: "indoor",
+      bow_type: "compound",
+      total: 640,
+      distances: [
+        { distance: 18, is_marked: true, total: 400 },
+        { distance: null, is_marked: false, total: 240 },
+      ],
+      owned: false,
+      owner_names: ["佐藤", "鈴木"],
+    });
+
+    // When
+    const page = await loaded({ rounds: [summary], after: "next" });
+
+    // Then
+    expect(page).toEqual({
+      items: [
+        {
+          id: "round-2",
+          name: "午後練習",
+          roundDate: "2026-09-16",
+          format: "indoor",
+          bowType: "compound",
+          total: 640,
+          distances: [
+            { distance: 18, isMarked: true, total: 400 },
+            { distance: null, isMarked: false, total: 240 },
+          ],
+          owned: false,
+          deletable: false,
+          ownerNames: ["佐藤", "鈴木"],
+        },
+      ],
+      after: "next",
+    });
+  });
+
+  it("距離単位は、サーバーの応答の列を画面の名前へ写し、距離がnullならnullのまま写す", async () => {
+    // Given
+    const summary = (id: string, distance: number | null) => ({
+      id,
+      round_id: "r-1",
+      name: "r-1の名前",
+      date: "2026-09-16",
+      format: "outdoor",
+      bow_type: "recurve",
+      distance,
+      is_marked: distance !== null,
+      total: 300,
+      owner_names: [`${id}の所有者`],
+    });
+
+    // When
+    const page = await loaded(
+      { distances: [summary("d-1", 50), summary("d-2", null)], after: null },
+      { ...DEFAULT_HISTORY_INPUT, unit: "distance" },
+    );
+
+    // Then
+    expect(page.items).toEqual([
+      distanceListItem({
+        id: "d-1",
+        roundId: "r-1",
+        name: "r-1の名前",
+        roundDate: "2026-09-16",
+        total: 300,
+        ownerNames: ["d-1の所有者"],
+      }),
+      distanceListItem({
+        id: "d-2",
+        roundId: "r-1",
+        name: "r-1の名前",
+        roundDate: "2026-09-16",
+        distance: null,
+        isMarked: false,
+        total: 300,
+        ownerNames: ["d-2の所有者"],
+      }),
+    ]);
   });
 });
 
@@ -285,8 +610,12 @@ describe("exportRounds", () => {
             "2026-11-01",
           ]),
         );
-        expect(csvColumn(await csvOf(result), "name")).toEqual(
+        const text = await csvOf(result);
+        expect(csvColumn(text, "name")).toEqual(
           entries.map((entry) => entry.item.name),
+        );
+        expect(csvColumn(text, "round_number")).toEqual(
+          entries.map((_, index) => String(index + 1)),
         );
       },
     );
@@ -381,6 +710,277 @@ describe("exportRounds", () => {
           rig.fetchTargetFaces.mock.calls.length,
         ]).toEqual(expected);
         expect(result).toEqual({ status: "error" });
+      },
+    );
+  });
+});
+
+describe("exportRounds: CSVのファイル", () => {
+  describe("ファイル", () => {
+    it("BOM付きの見出し1行に、受け取った順の行をつなぎ、round_numberを受け取った順に1から振る", async () => {
+      // Given
+      const named = (name: string) => exportItem({ name });
+
+      // When
+      const file = await csvFileOf([named("a"), named("b"), named("a")]);
+
+      // Then
+      expect([...(await bytesOf(file)).slice(0, 3)]).toEqual([
+        0xef, 0xbb, 0xbf,
+      ]);
+      expect(file.type).toBe("text/csv;charset=utf-8");
+      const text = await textOf(file);
+      expect(text.split("\r\n")[0]).toBe(
+        "round_number,date,name,format,bow_type,round_total,distance_number,is_marked,distance,size,placement,rings,arrows_per_end,total_ends,distance_total,end_number,end_total,shot_number,score_str,score_int,shooter_number,shooter_name",
+      );
+      expect(csvColumns(text, "round_number", "name")).toEqual([
+        ["1", "a"],
+        ["2", "b"],
+        ["3", "a"],
+      ]);
+    });
+  });
+
+  describe("列と値", () => {
+    it("矢1本を1行にし、22列に保存値を決まった順に並べて、属性を反復し、射手の番号と名前は矢ごとの値を出し、番号を詰めず、内部IDを出さない", async () => {
+      // Given
+      const item = exportItem({
+        name: "練習",
+        distances: [
+          exportDistance(1, {
+            targetFaceId: FACE_122.id,
+            shots: [
+              exportShot(1, 2, "X", { shooterNumber: 3, shooterName: "佐藤" }),
+              exportShot(1, 5, "9", { shooterNumber: 2, shooterName: null }),
+            ],
+          }),
+          exportDistance(2, {
+            distance: 50,
+            targetFaceId: FACE_80.id,
+            shots: exportEnd(6, ["M"]),
+          }),
+        ],
+      });
+
+      // When
+      const rows = await rowsOf(item);
+
+      // Then
+      const common = ["1", "2026-11-20", "練習", "outdoor", "recurve", "19"];
+      const bands = "X-10-9-8-7-6-5-4-3-2-1";
+      const first = [
+        ...["1", "true", "70", "122", "single", bands, "6", "6", "19"],
+      ];
+      const second = [
+        ...["2", "true", "50", "80", "single", bands, "6", "6", "0"],
+      ];
+      expect(rows).toEqual([
+        [...common, ...first, "1", "19", "2", "X", "10", "3", "佐藤"],
+        [...common, ...first, "1", "19", "5", "9", "9", "2", ""],
+        [...common, ...second, "6", "0", "1", "M", "0", "1", ""],
+      ]);
+    });
+
+    it("round_total、distance_total、end_totalは、同じ項目の矢の点数の和を反復し、end_totalは距離とエンドごとの和にする", async () => {
+      // Given
+      const item = exportItem({
+        distances: [
+          exportDistance(1, {
+            shots: [
+              ...exportEnd(1, ["X", "10", "9", "9", "8", "8"]),
+              ...exportEnd(2, ["10", "9", "9", "9", "9"]),
+            ],
+          }),
+          exportDistance(2, {
+            distance: 50,
+            shots: [
+              ...exportEnd(1, ["9", "8", "8", "8", "7", "7"]),
+              ...exportEnd(2, ["9", "9", "8", "7"]),
+            ],
+          }),
+        ],
+      });
+
+      // When
+      const rows = await rowsOf(item);
+
+      // Then
+      const repeated = (count: number, values: string[]) =>
+        Array.from({ length: count }, () => values);
+      expect(
+        columnsOf(
+          rows,
+          "distance_number",
+          "end_number",
+          "round_total",
+          "distance_total",
+          "end_total",
+        ),
+      ).toEqual([
+        ...repeated(6, ["1", "1", "180", "100", "54"]),
+        ...repeated(5, ["1", "2", "180", "100", "46"]),
+        ...repeated(6, ["2", "1", "180", "80", "47"]),
+        ...repeated(4, ["2", "2", "180", "80", "33"]),
+      ]);
+    });
+
+    it("X・10・Mを区別し、Mだけのエンドのend_totalは0にして、記録のないエンドの行を作らない", async () => {
+      // Given
+      const item = exportItem({
+        distances: [
+          exportDistance(1, {
+            shots: [
+              ...exportEnd(1, ["X", "9", "M"]),
+              ...exportEnd(2, ["10"]),
+              ...exportEnd(3, ["M"]),
+              ...exportEnd(5, ["8"]),
+            ],
+          }),
+        ],
+      });
+
+      // When
+      const rows = await rowsOf(item);
+
+      // Then
+      expect(
+        columnsOf(rows, "end_number", "end_total", "score_str", "score_int"),
+      ).toEqual([
+        ["1", "19", "X", "10"],
+        ["1", "19", "9", "9"],
+        ["1", "19", "M", "0"],
+        ["2", "10", "10", "10"],
+        ["3", "0", "M", "0"],
+        ["5", "8", "8", "8"],
+      ]);
+    });
+  });
+
+  describe("矢や距離がない項目", () => {
+    it.each([
+      [
+        "矢のない距離は、end_numberからshooter_nameまでを空欄にしてdistance_totalが0の",
+        [exportDistance(1, { distance: 50, targetFaceId: FACE_80.id })],
+        [
+          "0",
+          "1",
+          "true",
+          "50",
+          "80",
+          "single",
+          "X-10-9-8-7-6-5-4-3-2-1",
+          "6",
+          "6",
+          "0",
+          ...Array<string>(7).fill(""),
+        ],
+      ],
+      [
+        "距離のないラウンドは、distance_numberからshooter_nameまでを空欄にしてround_totalが0の",
+        [],
+        ["0", ...Array<string>(16).fill("")],
+      ],
+    ])("%s1行を残す", async (_, distances, expected) => {
+      // Given
+      const item = exportItem({ distances });
+
+      // When
+      const rows = await rowsOf(item);
+
+      // Then
+      expect(rows).toEqual([
+        ["1", "2026-11-20", "午前練習", "outdoor", "recurve", ...expected],
+      ]);
+    });
+
+    it("is_marked・arrows_per_end・total_endsは全ての種別で保存値を出し、未定の距離は空欄にする", async () => {
+      // Given
+      const items = [
+        exportItem({
+          format: "field",
+          distances: [
+            fieldExportDistance(1),
+            fieldExportDistance(2, { distance: null, isMarked: false }),
+          ],
+        }),
+        exportItem({ distances: [exportDistance(1)] }),
+        exportItem({
+          format: "indoor",
+          distances: [indoorExportDistance(1)],
+        }),
+      ];
+
+      // When
+      const rows = (await Promise.all(items.map(rowsOf))).flat();
+
+      // Then
+      expect(
+        columnsOf(
+          rows,
+          "is_marked",
+          "distance",
+          "arrows_per_end",
+          "total_ends",
+        ),
+      ).toEqual([
+        ["true", "50", "3", "12"],
+        ["false", "", "3", "12"],
+        ["true", "70", "6", "6"],
+        ["true", "18", "3", "10"],
+      ]);
+    });
+  });
+
+  describe("的", () => {
+    it.each<[string, SeedTargetFaceKey, string, string, string]>([
+      ["X付き10点的", "A1", "122", "single", "X-10-9-8-7-6-5-4-3-2-1"],
+      ["X無し10点的", "A4", "60", "single", "10-9-8-7-6-5-4-3-2-1"],
+      ["6点的", "A3", "80", "single", "X-10-9-8-7-6-5"],
+      ["三角の三つ目の的", "A5", "60", "triangle", "10-9-8-7-6"],
+    ])(
+      "%sは、sizeとplacementの保存値と、中心側からMを除いて一度ずつ並べたringsを出す",
+      async (_, key, size, placement, rings) => {
+        // Given
+        const face = seedTargetFace(key);
+        const distance =
+          face.format === "indoor" ? indoorExportDistance : exportDistance;
+        const item = exportItem({
+          format: face.format,
+          distances: [distance(1, { targetFaceId: face.id })],
+        });
+
+        // When
+        const rows = await rowsOf(item);
+
+        // Then
+        expect(columnsOf(rows, "size", "placement", "rings")).toEqual([
+          [size, placement, rings],
+        ]);
+      },
+    );
+  });
+
+  describe("ラウンド名", () => {
+    // 引用が要る値と、数式として解釈されうる値。
+    it.each([
+      ["大会,午後", '"大会,午後"'],
+      ['大会"午後"', '"大会""午後"""'],
+      ["大会\n午後", '"大会\n午後"'],
+      ["大会\r午後", '"大会\r午後"'],
+      ["大会\r\n午後", '"大会\r\n午後"'],
+      ["=1+1", "=1+1"],
+    ])(
+      "名前「%s」は、区切り・引用符・改行を含むときだけ引用し、原文のまま読み戻せる形で出す",
+      async (name, written) => {
+        // Given
+        const item = exportItem({ name });
+
+        // When
+        const text = await textOf(await csvFileOf([item]));
+
+        // Then
+        expect(text).toContain(`1,2026-11-20,${written},outdoor`);
+        expect(csvColumns(text, "name").flat()).toEqual([name]);
       },
     );
   });
