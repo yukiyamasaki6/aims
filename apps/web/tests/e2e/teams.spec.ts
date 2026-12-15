@@ -170,7 +170,7 @@ test("名前を決めた利用者が招待コードを入れて参加の画面�
 }) => {
   const admin = await createOtherUser("e2e-team-admin");
   await nameUser(admin, "鈴木");
-  const { inviteCode } = await createTeam(admin, "朝練");
+  const { teamId, inviteCode } = await createTeam(admin, "朝練");
   const joiner = await createPreparedUser(page, "e2e-team-join");
   await nameUser(joiner, "佐藤");
   await page.goto("/teams");
@@ -216,8 +216,9 @@ test("名前を決めた利用者が招待コードを入れて参加の画面�
   await page.goBack();
   await expect(page).toHaveURL(/\/teams$/);
 
-  // チームの画面へ入り直し、脱退を確認して確定する。
+  // 一覧の行からチームの画面へ入り直し、脱退を確認して確定する。
   await page.getByRole("link", { name: "朝練" }).click();
+  await expect(page).toHaveURL(new RegExp(`/teams/${teamId}$`));
   await button(page, t("leaveTeam")).click();
   await confirm(page);
   await expect(page).toHaveURL(/\/teams$/);
@@ -318,20 +319,6 @@ test("管理者がメンバーの行のメニューを開いたまま、その�
     .getByRole("option", { name: t("memberRole.admin"), exact: true })
     .click();
   await expect(memberRow(page, "鈴木")).toContainText(t("memberRole.admin"));
-});
-
-test("チームの一覧の行を押すと、そのチームの画面が表示される", async ({
-  page,
-}) => {
-  const admin = await createPreparedUser(page, "e2e-team-row");
-  await nameUser(admin, "佐藤");
-  const { teamId } = await createTeam(admin, "朝練");
-  await page.goto("/teams");
-
-  await page.getByRole("link", { name: "朝練" }).click();
-
-  await expect(page).toHaveURL(new RegExp(`/teams/${teamId}$`));
-  await expect(teamHeading(page, "朝練")).toBeVisible();
 });
 
 test("所属していないチームのURLを開くと見つからない表示になり、「戻る」を押すとチームの一覧が表示される", async ({
