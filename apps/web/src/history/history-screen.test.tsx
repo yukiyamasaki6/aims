@@ -189,7 +189,12 @@ async function chooseFilter(
   optionName: string,
 ) {
   await user.click(screen.getByTestId(testId));
-  await user.click(await screen.findByRole("option", { name: optionName }));
+  await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeNull());
+  await user.click(
+    within(screen.getByRole("listbox")).getByRole("option", {
+      name: optionName,
+    }),
+  );
 }
 
 // 選択欄のトリガーに表示されている選択中の項目。
@@ -200,14 +205,14 @@ function selectedOf(testId: string) {
 // 右上のフィルターのアイコンを押して、パネルを開く。
 async function openFilter(user: ReturnType<typeof userEvent.setup>) {
   await user.click(toggle());
-  await screen.findByRole("region", { name: roundsText("historyFilterTitle") });
+  await waitFor(() => expect(panel()).not.toBeNull());
 }
 
 // 一覧を表示してから、パネルを開く。
 async function renderOpenedHistory() {
   fetchResolves(varied);
   renderHistory();
-  await screen.findByText("夜練習");
+  await waitFor(() => expect(screen.queryByText("夜練習")).not.toBeNull());
   const user = userEvent.setup();
   await openFilter(user);
   return user;
