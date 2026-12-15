@@ -40,6 +40,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   viewport.restore();
   window.history.replaceState(null, "", "/");
 });
@@ -310,6 +311,127 @@ describe("指すマス", () => {
       expect(keypadIsOpen()).toBe(expected !== undefined);
     },
   );
+});
+
+type Box = { top: number; bottom: number };
+
+// jsdomは寸法を測れないため、追従が読む要素の矩形をスタブで与える(矩形の無い要素は0)。
+// スクロールの領域は84〜516で、上下に16の余白を持つため、見えるべき範囲は100〜500になる。
+// `row`は距離1のエンド2の行、固定表示は合計の帯と、各距離の小計の帯(下端のみ指定)である。
+function stubLayout(layout: {
+  row: Box;
+  summaryBottom?: number;
+  subtotalBottoms?: Record<string, number>;
+}) {
+  const subtotalBottoms = layout.subtotalBottoms ?? {};
+  return vi
+    .spyOn(Element.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: Element) {
+      const rect = (top: number, bottom: number) =>
+        ({ top, bottom }) as DOMRect;
+      if (this.hasAttribute("data-follow-container")) return rect(84, 516);
+      if (this.getAttribute("data-testid") === "end-row-1-2") {
+        return rect(layout.row.top, layout.row.bottom);
+      }
+      if (this.hasAttribute("data-sticky-inset")) {
+        const card = this.closest("[data-distance-card]");
+        const bottom = card
+          ? subtotalBottoms[card.getAttribute("data-testid") ?? ""]
+          : layout.summaryBottom;
+        return rect((bottom ?? 0) - 40, bottom ?? 0);
+      }
+      return rect(0, 0);
+    });
+}
+
+// 追従を見るため、2つの距離を開き、距離1のエンド1(指す行)から、エンド2のマスを押して、その後のスクロールを返す。
+async function followedAfterPointing(layout: Parameters<typeof stubLayout>[0]) {
+  const { user } = await openWithShots([]);
+  stubLayout(layout);
+  const scrollBy = vi.mocked(Element.prototype.scrollBy);
+  scrollBy.mockClear();
+  await user.click(screen.getByTestId("shot-cell-1-2-1"));
+  return scrollBy;
+}
+
+describe("指す行への追従", () => {
+  it.each<[string, Box, number | null]>([
+    ["見える範囲に収まる", { top: 200, bottom: 240 }, null],
+    ["見える範囲の端にちょうど接する", { top: 100, bottom: 500 }, null],
+    ["下に1はみ出す(許容の範囲)", { top: 461, bottom: 501 }, null],
+    ["上に1はみ出す(許容の範囲)", { top: 99, bottom: 139 }, null],
+    ["下に2はみ出す", { top: 462, bottom: 502 }, 2],
+    ["上に2はみ出す", { top: 98, bottom: 138 }, -2],
+    [
+      "上下の両方にはみ出す(下に隠れる分を優先する)",
+      { top: 90, bottom: 510 },
+      10,
+    ],
+  ])(
+    "押したマスの行が%sとき、はみ出した分だけスクロールし、収まっていれば動かさない",
+    async (_label, row, expected) => {
+      // Given
+      // 縦向きはテンキーの上端の線の分だけ下端が上がるため、線の無い横向きで境界を確かめる。
+      viewport.setLandscape(true);
+
+      // When
+      const scrollBy = await followedAfterPointing({ row });
+
+      // Then
+      if (expected === null) {
+        expect(scrollBy).not.toHaveBeenCalled();
+      } else {
+        expect(scrollBy).toHaveBeenCalledWith({
+          top: expected,
+          behavior: "smooth",
+        });
+      }
+    },
+  );
+
+  it.each<[string, boolean, number | null]>([
+    [
+      "縦向きでは、テンキーの上端の線の分だけ見える範囲の下端を上げて",
+      false,
+      2,
+    ],
+    ["横向きでは、線の分を引かずに", true, null],
+  ])(
+    "下端に接する行を押すと、%sスクロールする",
+    async (_label, landscape, expected) => {
+      // Given
+      viewport.setLandscape(landscape);
+
+      // When
+      const scrollBy = await followedAfterPointing({
+        row: { top: 460, bottom: 500 },
+      });
+
+      // Then
+      if (expected === null) {
+        expect(scrollBy).not.toHaveBeenCalled();
+      } else {
+        expect(scrollBy).toHaveBeenCalledWith({
+          top: expected,
+          behavior: "smooth",
+        });
+      }
+    },
+  );
+
+  it("合計の帯と同じ距離の小計の帯の下に隠れる行は見せ、別の距離の小計の帯は見ない", async () => {
+    // Given
+
+    // When
+    const scrollBy = await followedAfterPointing({
+      row: { top: 150, bottom: 190 },
+      summaryBottom: 140,
+      subtotalBottoms: { "distance-summary-1": 160, "distance-summary-2": 300 },
+    });
+
+    // Then
+    expect(scrollBy).toHaveBeenCalledWith({ top: -10, behavior: "smooth" });
+  });
 });
 
 describe("他の端末の変化と、指すマスへの追従", () => {
