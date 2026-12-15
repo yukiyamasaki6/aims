@@ -199,9 +199,11 @@ export function isDeletedHere(record: RoundRecord): boolean {
   return record.deletionSettled === true || hasDeletion(record);
 }
 
-// サーバーにまだ無いか。未確定の作成の変更があるときだけである(作成が未確定のラウンドは取得されないので、写しを持たない)。
+// サーバーにまだ無いか。写しが無く(`undefined`)、未確定の作成の変更があるときだけである。
+// 写しがあれば、サーバーにある(別のタブが取得した写しを、作成の確定の前に保存へ残すことがある)ので、作成が未確定でも取得する。
 // 変更も写しも無い記録(端末に一度も無いID)は、サーバーに無いと判断しない。
 export function isUnknownToServer(record: RoundRecord): boolean {
+  if (record.base !== undefined) return false;
   return record.items.some(
     (item) => item.operation.type === "round.created" && !isConfirmed(item),
   );

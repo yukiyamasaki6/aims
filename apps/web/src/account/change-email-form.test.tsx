@@ -383,6 +383,20 @@ describe("メールアドレス変更画面の部品", () => {
       ).not.toBeInTheDocument();
     });
 
+    it("セキュリティチェックの完了を待つ間は、再送のボタンを押せない", async () => {
+      // Given
+      const { clock } = setup();
+      const user = userEvent.setup();
+      await advanceToCodeStep(user);
+      waitOutCooldown(clock);
+
+      // When
+      await user.click(resendButton());
+
+      // Then
+      expect(resendButton()).toBeDisabled();
+    });
+
     it("再送の待ちの間にチェックが失敗すると、チェックの失敗の文言を表示し、再送を頼まない", async () => {
       // Given
       const { authenticator, clock } = setup();

@@ -531,6 +531,43 @@ describe("切り分けた変更の1件が拒否された後", () => {
   });
 });
 
+describe("切り分けて送っている間に、矢を足す", () => {
+  it("足した矢は、切り分けた変更が全て送られた後に、まとめて送る", async () => {
+    // Given: 3本のまとめが拒否され、1件ずつに切り分けて送り直している
+    const harness = await started();
+    confirmAll(harness);
+    const { roundId, distanceId } = createRound(harness);
+    await flush();
+    harness.send.setAuto(null);
+    harness.connectivity.goOffline();
+    for (const shot of [1, 2, 3]) {
+      harness.records.setShot(roundId, cell(distanceId, shot), score("10"));
+    }
+    harness.connectivity.goOnline();
+    await flush();
+    harness.send.respond(failureOf("PT422"));
+    await flush();
+
+    // When: 最初の1件の応答を待つ間に、同じ距離の矢を2本足す
+    harness.records.setShot(roundId, cell(distanceId, 4), score("9"));
+    harness.records.setShot(roundId, cell(distanceId, 5), score("9"));
+    for (let answered = 0; answered < 4; answered += 1) {
+      harness.send.respond(appliedAll);
+      await flush();
+    }
+    await harness.records.settled();
+
+    // Then
+    expect(harness.send.sent().slice(2)).toEqual([
+      ["id-5", "id-6", "id-7"],
+      ["id-5"],
+      ["id-6"],
+      ["id-7"],
+      ["id-8", "id-9"],
+    ]);
+  });
+});
+
 describe("種類の分からない失敗が続く", () => {
   it("変更を捨てずに待機を延ばして送り直し、同じラウンドの後の変更は待ち、ほかのラウンドは送る", async () => {
     // Given
@@ -1024,6 +1061,31 @@ describe("「見つからない」の結果と、成功の結果が重なる", (
     expect(harness.fetch.single.log).toEqual([]);
     expect(harness.fetch.bulk.log).toEqual([[], []]);
     expect(harness.records.round(roundId).kind).toBe("shown");
+  });
+
+  it("別のタブが取得した写しと、作成が未確定のままの変更を保存に持つラウンドは、開き直した後に取得する", async () => {
+    // Given
+    const reader = await started({ idPrefix: "reader" });
+    const creator = await started({ storage: reader.storage });
+    const { roundId } = creator.records.create({
+      preset: null,
+      roundDate: "2026-12-10",
+    });
+    await creator.records.settled();
+    const reading = reader.records.refresh(roundId);
+    await flush();
+    reader.fetch.single.respond(fetched(serverRound({ id: roundId })));
+    await reading;
+    const reopened = await started({ storage: reader.storage });
+
+    // When
+    const result = reopened.records.refresh(roundId);
+    await flush();
+
+    // Then
+    expect(reopened.fetch.single.log).toEqual([roundId]);
+    reopened.fetch.single.respond(fetched(serverRound({ id: roundId })));
+    expect(await result).toBe("ok");
   });
 
   it("作成が確定したラウンドでは、届いた順に受け入れ、見つからないの後の成功で表示に戻る(文書が認める劣化)", async () => {

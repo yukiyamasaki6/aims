@@ -277,6 +277,26 @@ describe("サインインの画面", () => {
 
       // Then
       expect(googleButton()).toBeEnabled();
+      expect(screen.queryByText(authText("failure.offline"))).toBeNull();
+    });
+
+    it("失敗を示している間にbfcacheで復元されても、失敗の表示を残す", async () => {
+      // Given
+      const h = setup({ search: "?error=server_error" });
+      h.render();
+      await screen.findByText(authText("failure.google_auth_failed"));
+
+      // When
+      act(() => {
+        window.dispatchEvent(
+          new PageTransitionEvent("pageshow", { persisted: true }),
+        );
+      });
+
+      // Then
+      expect(
+        screen.getByText(authText("failure.google_auth_failed")),
+      ).toBeVisible();
     });
 
     it("Googleにだけ残るアドレスでは、コード入力へ進まず案内を示し、ボタンを押せる", async () => {
@@ -405,6 +425,28 @@ describe("サインインの画面のメールのコード", () => {
       shouldCreateUser: true,
     });
   });
+  it("チェックの完了を待つ間は、送信のボタンを押せない", async () => {
+    // Given
+    const h = setup();
+    h.render();
+    const user = userEvent.setup();
+    await user.type(
+      screen.getByPlaceholderText(authText("emailPlaceholder")),
+      "archer@example.test",
+    );
+
+    // When
+    await user.click(
+      screen.getByRole("button", { name: authText("emailContinue") }),
+    );
+
+    // Then
+    expect(
+      screen.getByRole("button", { name: authText("emailContinue") }),
+    ).toBeDisabled();
+    expect(h.authenticator.sendCode).not.toHaveBeenCalled();
+  });
+
   it("確認の処理中に戻るを押しても、コード入力のままになる", async () => {
     // Given
     const h = setup();
@@ -466,6 +508,20 @@ describe("サインインの画面のメールのコード", () => {
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: authText("back") })).toBeNull();
   });
+  it("再送待機の途中で画面を離れると、待機の計時の予約を残さない", async () => {
+    // Given
+    const h = setup();
+    const { unmount } = h.render();
+    const user = userEvent.setup();
+    await sendEmail(user);
+
+    // When
+    unmount();
+
+    // Then
+    expect(h.clock.pendingCount()).toBe(0);
+  });
+
   it("コードの誤りと期限切れは、コード入力と値を保って、理由をコード欄の直下に示す", async () => {
     // Given
     const h = setup();
