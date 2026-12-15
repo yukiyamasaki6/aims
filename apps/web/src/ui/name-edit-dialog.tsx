@@ -44,10 +44,9 @@ export function NameForm({
   const [invalid, setInvalid] = useState<string | null>(null);
   const { pending, failure, setFailure, run } = useOperation<true, string>();
   const busy = pending !== null;
-  // 取り外されるときは、処理中を解いて親へ知らせる(親が処理中のまま閉じ込められない)。
+  // 処理中かを親へ知らせる。取り外された後に開き直すと、描き直しの最初の通知が処理中を解く。
   useEffect(() => {
     onBusyChange?.(busy);
-    return () => onBusyChange?.(false);
   }, [busy, onBusyChange]);
 
   async function submit(event: FormEvent) {

@@ -32,6 +32,7 @@ describe("Select", () => {
 
       // Then
       expect(screen.getByText("色")).toBeVisible();
+      expect(screen.getByText("色")).not.toHaveClass("sr-only");
       expect(screen.getByRole("combobox", { name: "色" })).toBeInTheDocument();
     });
 
@@ -144,6 +145,8 @@ describe("Select 無効と見出し", () => {
     await user.click(screen.getByRole("combobox"));
 
     // Then
+    // 開く操作は非同期のため、押した直後に選択肢が無いことだけでは、開かないことを確かめられない。トリガーが無効であることを確かめる。
+    expect(screen.getByRole("combobox")).toBeDisabled();
     expect(screen.queryByRole("option")).not.toBeInTheDocument();
   });
 
