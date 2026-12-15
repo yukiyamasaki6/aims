@@ -328,6 +328,23 @@ describe("useHistoryPages", () => {
       expect(itemIds()).toEqual(["a", "b", "c"]);
     });
 
+    it("続きのページに取得済みと同じIDの項目があれば、先に出た方を残して2回出さない", async () => {
+      // Given
+      const next = Promise.withResolvers<FetchResult<HistoryPage>>();
+      const { result, intersection, attachTail, itemIds } = setup(undefined, {
+        loads: [ok(page(["a", "b"], { hasMore: true })), next.promise],
+      });
+      await waitFor(() => expect(result.current.view.status).toBe("ok"));
+      attachTail();
+      act(() => intersection.intersect());
+
+      // When
+      await act(async () => next.resolve(ok(page(["b", "c"]))));
+
+      // Then
+      expect(itemIds()).toEqual(["a", "b", "c"]);
+    });
+
     it("成功した後も末尾が近ければ、続けて取得し、続きがなくなると止まる", async () => {
       // Given
       const { result, loadList, intersection, attachTail } = setup(undefined, {
@@ -560,6 +577,43 @@ describe("useHistoryPages", () => {
   });
 
   describe("戻りの印", () => {
+    it.each(["?return=0", "?other=1", ""])(
+      "URLの検索部が「%s」で印ではないなら、記憶があっても使わず先頭から取得する",
+      async (search) => {
+        // Given
+        fakeSearchParams.set(search);
+
+        // When
+        const { result, loadList } = setup(undefined, {
+          stored: snapshot(page(["stale"])),
+          loads: [ok(page(["fresh"]))],
+        });
+        await waitFor(() => expect(result.current.view.status).toBe("ok"));
+
+        // Then
+        expect(loadList).toHaveBeenCalledTimes(1);
+        expect(result.current.view).toEqual({
+          status: "ok",
+          data: page(["fresh"]),
+        });
+      },
+    );
+
+    it("印のほかの検索条件が付いたURLでも、印があれば記憶を表示する", () => {
+      // Given
+      fakeSearchParams.set("?return=1&x=2");
+      const remembered = page(["a"]);
+
+      // When
+      const { result, loadList } = setup(undefined, {
+        stored: snapshot(remembered),
+      });
+
+      // Then
+      expect(result.current.view).toEqual({ status: "ok", data: remembered });
+      expect(loadList).not.toHaveBeenCalled();
+    });
+
     it("印のあるURLで開き、記憶があれば、取得せずに最初の描画から記憶を表示する", () => {
       // Given
       fakeSearchParams.set("?return=1");

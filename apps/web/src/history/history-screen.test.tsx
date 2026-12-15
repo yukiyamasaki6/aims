@@ -733,6 +733,26 @@ describe("HistoryScreen", () => {
         expectLastFetch({ dateFrom: "2026-12-31", dateTo: "2027-01-01" });
       });
 
+      it("開始日と終了日が同じ日なら、エラーにせず、その期間で取得する", async () => {
+        // Given
+        await renderOpenedHistory();
+        fireEvent.change(dateInput("dateFrom"), {
+          target: { value: "2026-06-15" },
+        });
+        fireEvent.change(dateInput("dateTo"), {
+          target: { value: "2026-06-15" },
+        });
+
+        // When
+        await applyFilter();
+
+        // Then
+        expect(
+          screen.queryByTestId("history-filter-error-dateOrder"),
+        ).toBeNull();
+        expectLastFetch({ dateFrom: "2026-06-15", dateTo: "2026-06-15" });
+      });
+
       it("リセットすると下書きが既定に戻り、閉じず、検索すると既定の条件で取得する", async () => {
         // Given
         viewport.setLandscape(true);
@@ -874,6 +894,42 @@ describe("HistoryScreen", () => {
       // Then
       expect(error).toHaveTextContent(roundsText("historyDistanceError"));
       expect(summaries().map((tile) => tile.textContent)).toEqual(["70m"]);
+    });
+
+    it.each(["", "0", "101", "7.5", "-1", "1e2"])(
+      "距離「%s」で確定すると、閉じずにエラーを出し、タイルを増やさない",
+      async (distance) => {
+        // Given
+        const user = await renderWithDistances();
+        await user.click(screen.getByTestId("history-filter-distance-add"));
+        if (distance !== "") await user.type(dialogDistance(), distance);
+
+        // When
+        await user.click(confirmButton());
+
+        // Then
+        expect(
+          screen.getByTestId("history-distance-dialog-error-distanceInvalid"),
+        ).toHaveTextContent(roundsText("historyDistanceError"));
+        expect(summaries()).toEqual([]);
+      },
+    );
+
+    it("距離は1以上100以下の整数で、前後の空白は除いて確定する", async () => {
+      // Given
+      const user = await renderWithDistances();
+
+      // When
+      await addDistance(user, "1");
+      await addDistance(user, "100");
+      await addDistance(user, " 70 ");
+
+      // Then
+      expect(summaries().map((tile) => tile.textContent)).toEqual([
+        "1m",
+        "100m",
+        "70m",
+      ]);
     });
 
     it("入力して閉じると、タイルは増えず、開き直すと空の欄から始まる", async () => {
