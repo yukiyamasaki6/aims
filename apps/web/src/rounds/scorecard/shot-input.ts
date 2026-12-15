@@ -12,7 +12,6 @@ import {
 } from "../rules";
 import {
   firstEmptyCell,
-  isSamePointer,
   type Pointer,
   pointerAfterScore,
   reconcilePointer,
@@ -241,5 +240,5 @@ export function reconcileInput(
   distances: readonly Distance[],
 ): ShotInputState {
   const pointer = reconcilePointer(distances, input.pointer);
-  return isSamePointer(pointer, input.pointer) ? input : { ...input, pointer };
+  return pointer === input.pointer ? input : { ...input, pointer };
 }
