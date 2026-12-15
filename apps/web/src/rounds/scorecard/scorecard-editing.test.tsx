@@ -1,5 +1,5 @@
 // 詳細の画面の編集の細部(フィールドの距離、的の選択、設定の種別・弓種、確認の取り消し)と、テンキーの高さの追従、サーバーの描画。
-import { act, screen } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
@@ -68,7 +68,10 @@ async function choose(
   label: string,
 ) {
   await user.click(screen.getByTestId(testId));
-  await user.click(await screen.findByRole("option", { name: label }));
+  await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeNull());
+  await user.click(
+    within(screen.getByRole("listbox")).getByRole("option", { name: label }),
+  );
 }
 
 describe("距離の編集の細部", () => {
