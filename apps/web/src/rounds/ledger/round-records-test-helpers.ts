@@ -7,6 +7,7 @@ import {
   createFakeUniqueIds,
   createFakeVisibility,
   createManualClock,
+  type ManualClock,
 } from "@/signals/signals-test-helpers";
 import type { RoundStatus, Shot, TargetFaceOption } from "../rules";
 import { seedTargetFaces } from "../rules/target-face-test-helpers";
@@ -277,11 +278,34 @@ export function signedIn(userId = USER): SessionReading {
   return { status: "authenticated", userId };
 }
 
-// 固定回数の待ち。何の完了も指さないため、条件で待てる箇所では使わない(`startRecords`、`requested`、`arrived`、`whenRound`、`settled`、画面の`findBy`)。今は`round-records.test.ts`だけが使う。
-export async function flush(): Promise<void> {
-  for (let i = 0; i < 10; i += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  }
+// 待ちを挟まずに進む処理(送信の呼出し、応答の受け入れ)と、それが積んだ保存の完了を待つ。「何も起きていない」ことを確かめる前と、保存を伴う結果を読む前に使う。
+// 保存の読み出しは積んだ順に終わり、終わった時点では、それより前に始まった待ちを挟まない処理が済んでいる。続けて2回読めば、1回目の後に積まれた読み出し(一括の取得の保存の読み出しなど)の後の処理も済む。
+export async function drained({
+  storage,
+  records,
+}: {
+  storage: RecordStorage;
+  records: RoundRecords;
+}): Promise<void> {
+  await storage.load(records.user());
+  await storage.load(records.user());
+  await records.settled();
+}
+
+// 端末の一覧の変化の通知を受け、`holds`が成り立つまで待つ(今すでに成り立っていれば、すぐ返る)。
+export function whenList(
+  records: RoundRecords,
+  holds: () => boolean,
+): Promise<void> {
+  return new Promise((resolve) => {
+    const check = () => {
+      if (!holds()) return;
+      stop();
+      resolve();
+    };
+    const stop = records.watchList(check);
+    check();
+  });
 }
 
 // ラウンドの記録の変化の通知を受け、`holds`が成り立つまで待つ(今すでに成り立っていれば、すぐ返る)。
@@ -317,6 +341,33 @@ export async function startRecords(
   await loaded;
 }
 
+// 時計の登録を観測できる手動の時計。`armed(delayMs, count)`は、その待機の時計が`count`回以上登録されるまで待つ。
+// 送信の失敗は時計に送り直しを登録するだけで通知を出さないため、時計を進める前に、登録を条件で待つのに使う。
+function createObservedClock() {
+  const manual = createManualClock(0);
+  const delays: number[] = [];
+  const watchers = new Set<() => void>();
+  const clock: ManualClock = {
+    ...manual,
+    after(delayMs, run) {
+      delays.push(delayMs);
+      for (const watcher of [...watchers]) watcher();
+      return manual.after(delayMs, run);
+    },
+  };
+  const armed = (delayMs: number, count = 1) =>
+    new Promise<void>((resolve) => {
+      const check = () => {
+        if (delays.filter((delay) => delay === delayMs).length < count) return;
+        watchers.delete(check);
+        resolve();
+      };
+      watchers.add(check);
+      check();
+    });
+  return { clock, armed };
+}
+
 // 所有者を、実物の保存と偽物の境界で組み立てる。的の写しは、省くと公式の的の全て。
 // `storage`を渡すと、同じ端末の別のタブ(または開き直したアプリ)になる。
 export function createRecordsHarness(
@@ -334,7 +385,7 @@ export function createRecordsHarness(
   const send = createFakeSender();
   const fetch = createFakeFetcher();
   const session = createSwitchableSession(options.session ?? signedIn());
-  const clock = createManualClock(0);
+  const { clock, armed } = createObservedClock();
   const connectivity = createFakeConnectivity(options.offline ?? false);
   const visibility = createFakeVisibility();
   const unique = createFakeUniqueIds({
@@ -362,6 +413,7 @@ export function createRecordsHarness(
     fetch,
     session,
     clock,
+    armed,
     connectivity,
     visibility,
     unique,
