@@ -178,14 +178,14 @@ async function renderScreen(
   return { ...screenParts, user };
 }
 
-// 取得に応答し、一覧が描かれるまで待つ。
+// 取得に応答し、一覧が描かれるまで待つ。読み込み中の仮表示も節の見出しを描くため、見出しでなく、応答の行の名前で待つ。
 async function respondPresets(
   presets: ReturnType<typeof controllable>,
   rows: PresetRecord[] = [MINE, OFFICIAL],
 ) {
   await waitFor(() => expect(presets.waiting()).toBe(1));
   presets.respond(ok(rows));
-  await screen.findByText(t("presetGlobal"));
+  await screen.findByRole("button", { name: rows[0].name });
 }
 
 function startButton() {
