@@ -1,7 +1,12 @@
 // 端末の記録の所有者の、時系列のテストの準備。保存は実物(`fake-indexeddb`の上の`createRecordStorage`)を使い、
 // 送信、写しの取得、セッション、合図、的の一覧を偽物にする。偽物の応答は、テストが届ける時点を決める。
 import { vi } from "vitest";
-import type { ContentResult, SessionReading, SignedInReader } from "@/action";
+import type {
+  ContentResult,
+  FetchResult,
+  SessionReading,
+  SignedInReader,
+} from "@/action";
 import {
   createFakeConnectivity,
   createFakeUniqueIds,
@@ -238,7 +243,9 @@ export function serverRound(
 function createFakeTargetFaces(initial: TargetFaceOption[] | null) {
   let saved = initial;
   const listeners = new Set<() => void>();
-  const fetch = vi.fn(async () => ({ status: "offline" as const }));
+  const fetch = vi.fn(
+    async (): Promise<FetchResult<unknown>> => ({ status: "offline" }),
+  );
   const source: TargetFaceSource = {
     saved: () => saved,
     fetch,
