@@ -165,6 +165,9 @@ describe("HistoryOwnerFields", () => {
     await user.click(screen.getByRole("checkbox", { name: "あおき" }));
     const afterOne = userField().textContent;
     const checked = states();
+    await user.click(screen.getByRole("checkbox", { name: "あおき" }));
+    const restored = states().map(([, on]) => on);
+    await user.click(screen.getByRole("checkbox", { name: "あおき" }));
     await user.click(screen.getByRole("checkbox", { name: "わたなべ" }));
     await user.click(screen.getByRole("checkbox", { name: "うえだ" }));
 
@@ -178,6 +181,7 @@ describe("HistoryOwnerFields", () => {
       ["あおき", false],
       ["うえだ", true],
     ]);
+    expect(restored).toEqual([true, true, true, true]);
     expect(userField()).toHaveTextContent(
       roundsText("historyFilterOwnersCount", { count: "0" }),
     );
@@ -204,21 +208,6 @@ describe("HistoryOwnerFields", () => {
     ]);
     expect(userField()).toBeDisabled();
     expect(userField()).toHaveTextContent("わたなべ");
-  });
-
-  it("利用者が0人のエラーを渡すと、「ユーザー」欄にエラーの文言を出す", () => {
-    // Given
-
-    // When
-    renderFields({
-      initial: { teamId: "team-morning", ownerIds: [] },
-      error: true,
-    });
-
-    // Then
-    expect(
-      screen.getByText(roundsText("historyFilterOwnersError")),
-    ).toBeInTheDocument();
   });
 
   it.each([

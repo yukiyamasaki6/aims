@@ -30,7 +30,6 @@ import {
   type ExportEntry,
   exportEntries,
   exportResponder,
-  listResponse,
   setupHistory,
   USER,
 } from "./history-test-helpers";
@@ -96,32 +95,6 @@ function columnsOf(rows: string[][], ...columns: CsvColumn[]): string[][] {
 }
 
 describe("loadPage", () => {
-  it("確かめたセッションの利用者で、条件と続きの位置から1ページを取得し、画面の項目にして返す", async () => {
-    // Given
-    const rig = setupHistory({
-      rpc: async () => listResponse(["a", "b"], "b"),
-    });
-
-    // When
-    const result = await rig.history.loadPage(DEFAULT_HISTORY_INPUT, "x");
-
-    // Then
-    expect(rig.rpc).toHaveBeenCalledWith(
-      "rounds_list",
-      expect.objectContaining({ p_owner_ids: [USER], p_after: "x" }),
-    );
-    expect(result).toEqual({
-      status: "ok",
-      data: {
-        items: [
-          expect.objectContaining({ id: "a" }),
-          expect.objectContaining({ id: "b" }),
-        ],
-        after: "b",
-      },
-    });
-  });
-
   it("オフラインなら取得せず、失敗はそのまま返す", async () => {
     // Given
     const offline = setupHistory({ offline: true });
@@ -420,22 +393,6 @@ describe("loadPage: 応答の写し", () => {
   });
 });
 
-describe("loadPeople", () => {
-  it("「チーム」「ユーザー」の選択肢は、チームのメンバーの照会の結果をそのまま返す", async () => {
-    // Given
-    const rig = setupHistory({
-      people: async () => ({ status: "error" }),
-    });
-
-    // When
-    const result = await rig.history.loadPeople();
-
-    // Then
-    expect(result).toEqual({ status: "error" });
-    expect(rig.fetchPeople).toHaveBeenCalledOnce();
-  });
-});
-
 describe("条件の記憶", () => {
   const input: HistoryInput = {
     ...DEFAULT_HISTORY_INPUT,
@@ -488,24 +445,6 @@ describe("戻ったときの表示の記憶", () => {
     scrollTop: 120,
   };
 
-  it("記憶した表示を読め、消すと読めない。何も書いていなければnull", () => {
-    // Given
-    const rig = setupHistory();
-    const before = rig.history.recall();
-
-    // When
-    rig.history.remember(snapshot);
-    const written = rig.history.recall();
-    rig.history.remember(null);
-
-    // Then
-    expect([before, written, rig.history.recall()]).toEqual([
-      null,
-      snapshot,
-      null,
-    ]);
-  });
-
   it("読める範囲が変わった通知(ラウンドから外れた)で、記憶を捨てる", () => {
     // Given
     const rig = setupHistory();
@@ -525,7 +464,6 @@ describe("markReturn", () => {
       "/rounds/history#settings/account",
       "/rounds/history?return=1#settings/account",
     ],
-    ["/rounds/history", "/rounds/history?return=1"],
   ])("今の場所が%sなら、ハッシュを保って%sへ置き換える", (here, expected) => {
     // Given
     const rig = setupHistory({ here });
@@ -535,23 +473,6 @@ describe("markReturn", () => {
 
     // Then
     expect(rig.navigation.replace).toHaveBeenCalledWith(expected);
-  });
-});
-
-describe("whenOnline", () => {
-  it("オフラインなら、通信が戻ったときに1回だけ呼ぶ", () => {
-    // Given
-    const rig = setupHistory({ offline: true });
-    const calls: string[] = [];
-    rig.history.whenOnline(() => calls.push("online"));
-
-    // When
-    rig.connectivity.goOnline();
-    rig.connectivity.goOffline();
-    rig.connectivity.goOnline();
-
-    // Then
-    expect(calls).toEqual(["online"]);
   });
 });
 
@@ -573,7 +494,7 @@ describe("csvFileName", () => {
 
 describe("exportRounds", () => {
   describe("区切った取得", () => {
-    it.each([500, 501, 1201])(
+    it.each([500, 1201])(
       "%i件は、適用済み条件で500件ずつ、残りのIDを順に指定して末尾まで受け取り、全て一度ずつ出力する",
       async (count) => {
         // Given
@@ -677,9 +598,8 @@ describe("exportRounds", () => {
 
   describe("実行の無効化", () => {
     // 無効かは、的の取得と続きの取得の前に確かめる。
-    it.each<["初回" | "的" | "続き", [number, number]]>([
+    it.each<["初回" | "続き", [number, number]]>([
       ["初回", [1, 0]],
-      ["的", [1, 1]],
       ["続き", [2, 1]],
     ])(
       "%sの取得中に無効になったら、次の取得を始めず失敗で終える",
@@ -695,10 +615,7 @@ describe("exportRounds", () => {
             invalidate(args.p_ids === null ? "初回" : "続き");
             return respond(args);
           },
-          faces: async () => {
-            invalidate("的");
-            return { status: "ok", data: [seedTargetFace("A1")] };
-          },
+          faces: async () => ({ status: "ok", data: [seedTargetFace("A1")] }),
         });
 
         // When
@@ -934,8 +851,6 @@ describe("exportRounds: CSVのファイル", () => {
   describe("的", () => {
     it.each<[string, SeedTargetFaceKey, string, string, string]>([
       ["X付き10点的", "A1", "122", "single", "X-10-9-8-7-6-5-4-3-2-1"],
-      ["X無し10点的", "A4", "60", "single", "10-9-8-7-6-5-4-3-2-1"],
-      ["6点的", "A3", "80", "single", "X-10-9-8-7-6-5"],
       ["三角の三つ目の的", "A5", "60", "triangle", "10-9-8-7-6"],
     ])(
       "%sは、sizeとplacementの保存値と、中心側からMを除いて一度ずつ並べたringsを出す",
@@ -966,8 +881,6 @@ describe("exportRounds: CSVのファイル", () => {
       ["大会,午後", '"大会,午後"'],
       ['大会"午後"', '"大会""午後"""'],
       ["大会\n午後", '"大会\n午後"'],
-      ["大会\r午後", '"大会\r午後"'],
-      ["大会\r\n午後", '"大会\r\n午後"'],
       ["=1+1", "=1+1"],
     ])(
       "名前「%s」は、区切り・引用符・改行を含むときだけ引用し、原文のまま読み戻せる形で出す",

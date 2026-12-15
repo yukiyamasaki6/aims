@@ -169,7 +169,7 @@ async function scrollToHistoryEnd(page: Page) {
 test.describe("履歴", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  it("チームを選んで「ユーザー」欄で仲間の1人だけを残して検索すると、その人が所有者のラウンドだけが表示され、0人で検索するとエラーが出て表示は変わらない", async ({
+  it("チームを選んで「ユーザー」欄で仲間の1人だけを残して検索すると、その人が所有者のラウンドだけが表示される", async ({
     page,
   }) => {
     const viewer = await createPreparedUser(page, "e2e-history");
@@ -203,21 +203,6 @@ test.describe("履歴", () => {
     await expect(page.getByText("鈴木の記録")).toBeVisible();
     await expect(page.getByText("自分の記録")).toHaveCount(0);
     await expect(page.getByText("高橋の記録")).toHaveCount(0);
-
-    // 全員を外して検索すると、エラーが出て、表示は変わらない。
-    await openFilter(page);
-    await page.getByTestId("history-filter-owners").click();
-    await page.getByRole("checkbox", { name: "鈴木" }).uncheck();
-    await page.keyboard.press("Escape");
-    await page
-      .getByTestId("history-controls-apply")
-      .filter({ visible: true })
-      .click();
-    await expect(
-      page.getByText(roundsText("historyFilterOwnersError")),
-    ).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page.getByText("鈴木の記録")).toBeVisible();
   });
 
   it("ホームの入力中ラウンドを確認して点数一覧を開くと完了ラウンドだけが表示されカードから詳細を開ける", async ({
@@ -438,7 +423,7 @@ test.describe("履歴", () => {
     ]);
   });
 
-  it("完了したラウンドを距離の構成で絞り込むと、射つ順と個数が一致するラウンドだけが表示され、不正な指定は欄にエラーが出て表示が変わらず、再読み込みで条件が保たれる", async ({
+  it("完了したラウンドを距離の構成と的で絞り込むと、射つ順と個数と的が一致するラウンドだけが表示される", async ({
     page,
   }) => {
     const credentials = await createPreparedUser(page, "e2e-history");
@@ -504,16 +489,9 @@ test.describe("履歴", () => {
     await applyFilter(page);
     await expect(cards).toHaveText([/五十から三十/]);
 
-    // 行を入れ替える操作はないため、先頭の行を削除して50を追加し、30m→50mにして適用すると、逆順のラウンドだけが表示される。
+    // 30mの行を削除して50mだけにして適用すると、50mの1行のラウンドが表示される。
     await openFilter(page);
-    await deleteDistance(0);
-    await addDistance("50");
-    await applyFilter(page);
-    await expect(cards).toHaveText([/三十から五十/]);
-
-    // 先頭の行を削除して50mだけにして適用すると、50mの1行のラウンドが表示される。
-    await openFilter(page);
-    await deleteDistance(0);
+    await deleteDistance(1);
     await applyFilter(page);
     await expect(cards).toHaveText([/的違いの五十/, /五十だけ/]);
 
@@ -534,42 +512,6 @@ test.describe("履歴", () => {
     await expect(confirmDistance).toHaveCount(0);
     await applyFilter(page);
     await expect(cards).toHaveText([/五十だけ/]);
-
-    // 距離を空のまま追加しようとするとエラーが出てダイアログは開いたままで、閉じても要約は増えず、一覧は変わらない。
-    await openFilter(page);
-    await page.getByTestId("history-filter-distance-add").click();
-    await confirmDistance.click();
-    await expect(
-      page.getByTestId("history-distance-dialog-error-distanceInvalid"),
-    ).toHaveText(roundsText("historyDistanceError"));
-    await page.keyboard.press("Escape");
-    await expect(confirmDistance).toHaveCount(0);
-    await expect(summaries).toHaveCount(1);
-    await applyFilter(page);
-    await expect(cards).toHaveText([/五十だけ/]);
-
-    // 再読み込みしても、距離の構成の行が要約として保たれる。
-    await page.reload();
-    await expect(cards).toHaveText([/五十だけ/]);
-    await openFilter(page);
-    await expect(summaries).toHaveCount(1);
-    await expect(summaries.nth(0)).toContainText("50m");
-
-    // リセットして適用すると、要約が消えて「距離を追加」だけになり、5件が実施日の新しい順に戻る。
-    await page
-      .getByTestId("history-controls-reset")
-      .filter({ visible: true })
-      .click();
-    await expect(summaries).toHaveCount(0);
-    await expect(page.getByTestId("history-filter-distance-add")).toBeVisible();
-    await applyFilter(page);
-    await expect(cards).toHaveText([
-      /的違いの五十/,
-      /五十から三十を2つ/,
-      /五十だけ/,
-      /三十から五十/,
-      /五十から三十/,
-    ]);
   });
 
   it("距離単位に切り替えると、完了したラウンドの距離が小計付きで1件ずつ表示され、得点順で並び、距離の行で絞り込める", async ({

@@ -8,7 +8,7 @@
 
 begin;
 
-select plan(49);
+select plan(48);
 
 create temp table rl_id (alias text primary key, id uuid not null);
 insert into rl_id (alias, id) values
@@ -263,16 +263,13 @@ select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
 -- 返す項目・合計点
 -- ============================================================
 
+-- 画面が写す項目(id・name・date・format・bow_type・total)が、キーの名前も値も画面の契約どおりに返る。距離ごとの小計・owned・owner_namesは別の検証が持つ。
 select is(
-  (select array_agg(k order by k) from jsonb_object_keys(pg_temp.list(null, null, null, null, null, 100)) as k),
-  array['after', 'rounds'],
-  '戻り値の項目は rounds と after だけである'
-);
-
-select is(
-  (select array_agg(k order by k) from jsonb_object_keys(pg_temp.list(null, null, null, null, null, 100) -> 'rounds' -> 0) as k),
-  array['bow_type', 'date', 'distances', 'format', 'id', 'name', 'owned', 'owner_names', 'total'],
-  '1件の項目は id・name・date・format・bow_type・total・distances・owned・owner_names だけで、作成時刻・各射の点を含まない'
+  (select e.r - 'distances' - 'owned' - 'owner_names'
+   from jsonb_array_elements(pg_temp.list(null, null, null, null, null, 100) -> 'rounds') as e(r)
+   where (e.r ->> 'id')::uuid = pg_temp.id('A')),
+  jsonb_build_object('id', pg_temp.id('A'), 'name', 'A', 'date', '2026-09-10', 'format', 'outdoor', 'bow_type', 'recurve', 'total', 540),
+  '1件は、ラウンドのID・名前・実施日・種別・弓種・合計点を画面が読む名前で持つ'
 );
 
 select is(

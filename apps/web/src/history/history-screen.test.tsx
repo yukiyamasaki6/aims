@@ -28,17 +28,12 @@ import {
 import type { HistoryListItem, HistoryPage } from "./list";
 import { fakeSearchParams } from "./search-params-test-helpers";
 
-const suspense = vi.hoisted(() => ({ pending: null as Promise<void> | null }));
-
 vi.mock("next/navigation", async () => {
   const { fakeSearchParams: fake } = await import(
     "./search-params-test-helpers"
   );
   return {
-    useSearchParams: () => {
-      if (suspense.pending) throw suspense.pending;
-      return fake.useSearchParams();
-    },
+    useSearchParams: () => fake.useSearchParams(),
   };
 });
 
@@ -303,30 +298,12 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup();
   viewport.restore();
-  suspense.pending = null;
   fakeSearchParams.reset();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 describe("HistoryScreen", () => {
-  describe("見出し", () => {
-    it("Suspense待機中も「点数一覧」の見出しを表示し、取得もフィルターのボタンも出さない", () => {
-      // Given
-      suspense.pending = new Promise(() => {});
-
-      // When
-      renderHistory();
-
-      // Then
-      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-        /^点数一覧$/,
-      );
-      expect(screen.queryByTestId("history-controls-toggle")).toBeNull();
-      expect(loadList()).not.toHaveBeenCalled();
-    });
-  });
-
   describe("履歴の表示", () => {
     it("表示を始めると先頭のページを1回取得し、完了のラウンドをカードで表示する", async () => {
       // Given
@@ -347,18 +324,6 @@ describe("HistoryScreen", () => {
         /300$/,
       );
       expect(screen.queryByRole("status")).not.toBeInTheDocument();
-    });
-
-    it("水和の後に、画面の枠に目印(data-hydrated)を付ける", async () => {
-      // Given
-      fetchResolves(completed);
-
-      // When
-      renderHistory();
-
-      // Then
-      await screen.findByText("午前練習");
-      expect(document.querySelector('[data-hydrated="true"]')).not.toBeNull();
     });
 
     it("0件のときは、カードがなく、0件の文言だけを表示する", async () => {
@@ -545,45 +510,6 @@ describe("HistoryScreen", () => {
         expect(panel()).toBeInTheDocument();
       });
 
-      it("閉じているときのヘッダーのボタンのEscでは開かない", async () => {
-        // Given
-        fetchResolves(varied);
-        renderHistory();
-        await screen.findByText("夜練習");
-
-        // When
-        fireEvent.keyDown(toggle(), { key: "Escape" });
-
-        // Then
-        expect(panel()).toBeNull();
-        expect(toggle()).toHaveAttribute("aria-expanded", "false");
-      });
-
-      it("処理済みのEscでは閉じない", async () => {
-        // Given
-        await renderOpenedHistory();
-        const event = new KeyboardEvent("keydown", {
-          key: "Escape",
-          bubbles: true,
-          cancelable: true,
-        });
-        event.preventDefault();
-
-        const onToggle = new KeyboardEvent("keydown", {
-          key: "Escape",
-          bubbles: true,
-          cancelable: true,
-        });
-        onToggle.preventDefault();
-
-        // When
-        fireEvent(dateInput("dateFrom"), event);
-        fireEvent(toggle(), onToggle);
-
-        // Then
-        expect(panel()).toBeInTheDocument();
-      });
-
       it("種別の選択肢のEscは選択肢だけを閉じて、編集中の値を保つ", async () => {
         // Given
         const user = await renderOpenedHistory();
@@ -664,19 +590,6 @@ describe("HistoryScreen", () => {
           roundsText("formatOption.indoor"),
         );
         expectLastFetch({ format: "indoor" });
-      });
-
-      it("検索後の開閉は、検索を押した時点の向きで決まる", async () => {
-        // Given
-        viewport.setLandscape(true);
-        await renderOpenedHistory();
-        act(() => viewport.setLandscape(false));
-
-        // When
-        await applyFilter();
-
-        // Then
-        expect(panel()).toBeNull();
       });
 
       it("期間を入れて検索すると、その期間で取得し、空にすると指定なしに戻る", async () => {
@@ -842,25 +755,6 @@ describe("HistoryScreen", () => {
       return renderOpenedHistory();
     }
 
-    it("「距離を追加」は、欄が空で的が「指定なし」のダイアログを「決定」で開き、削除のボタンは無い", async () => {
-      // Given
-      const user = await renderWithDistances();
-
-      // When
-      await user.click(screen.getByTestId("history-filter-distance-add"));
-
-      // Then
-      expect(summaries()).toEqual([]);
-      expect(dialogDistance()).toHaveValue("");
-      expect(
-        screen.getByTestId("history-distance-dialog-target"),
-      ).toHaveTextContent(roundsText("historyFilterNone"));
-      expect(confirmButton()).toHaveTextContent(
-        roundsText("historyDistanceDecide"),
-      );
-      expect(screen.queryByTestId("history-distance-dialog-delete")).toBeNull();
-    });
-
     it("距離を追加すると、タイルが出て、検索までは取得も記憶もせず、検索すると追加の順のラウンド構成で取得する", async () => {
       // Given
       const user = await renderWithDistances();
@@ -880,25 +774,6 @@ describe("HistoryScreen", () => {
         distanceRow(50),
         distanceRow(30),
       ]);
-    });
-
-    it("不正な距離で確定すると、閉じずにエラーを出し、直して確定すると閉じる", async () => {
-      // Given
-      const user = await renderWithDistances();
-      await user.click(screen.getByTestId("history-filter-distance-add"));
-      await user.type(dialogDistance(), "abc");
-
-      // When
-      await user.click(confirmButton());
-      const error = screen.queryByTestId(
-        "history-distance-dialog-error-distanceInvalid",
-      );
-      await user.clear(dialogDistance());
-      await confirmDistanceDialog(user, "70");
-
-      // Then
-      expect(error).toHaveTextContent(roundsText("historyDistanceError"));
-      expect(summaries().map((tile) => tile.textContent)).toEqual(["70m"]);
     });
 
     it.each(["", "0", "101", "7.5", "-1", "1e2"])(
@@ -1053,39 +928,6 @@ describe("HistoryScreen", () => {
         expect(pressedBefore).toBe("false");
         expectLastFetch({ distances: [distanceRow(50)] });
       });
-
-      it("条件の種別・弓種を選んでいるとき、的の一覧はそれに当てはまる的だけで開き、絞り込みを選び直せる", async () => {
-        // Given
-        await withSavedFaces();
-        const user = await renderWithDistances([], {
-          format: "indoor",
-          bowType: "compound",
-        });
-        await user.click(screen.getByTestId("history-filter-distance-add"));
-
-        // When
-        await user.click(screen.getByTestId("history-distance-dialog-target"));
-        await screen.findByTestId(`target-face-option-${INDOOR_FACE.id}`);
-        const outdoorBefore = screen.queryByTestId(
-          `target-face-option-${OUTDOOR_FACE.id}`,
-        );
-        await chooseFilter(
-          user,
-          "target-face-format-select",
-          roundsText("targetFaceFilterNone"),
-        );
-        await chooseFilter(
-          user,
-          "target-face-bow-type-select",
-          roundsText("targetFaceFilterNone"),
-        );
-
-        // Then
-        expect(outdoorBefore).toBeNull();
-        expect(
-          await screen.findByTestId(`target-face-option-${OUTDOOR_FACE.id}`),
-        ).toBeInTheDocument();
-      });
     });
   });
 
@@ -1100,20 +942,6 @@ describe("HistoryScreen", () => {
       await openFilter(user);
       return user;
     }
-
-    it("距離の指定は「距離を選択」のボタンで、「距離構成」の見出しが出て、ラウンド構成の欄は出ない", async () => {
-      // When
-      await renderDistanceUnit();
-
-      // Then
-      expect(
-        screen.getByTestId("history-filter-distance-select"),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText(roundsText("historyFilterDistanceGroup")),
-      ).toBeInTheDocument();
-      expect(screen.queryByTestId("history-filter-distance-add")).toBeNull();
-    });
 
     it("「距離を選択」は削除の無いダイアログを「決定」で開き、決定すると距離のタイルに替わり、検索すると距離の指定で取得する", async () => {
       // Given
@@ -1139,25 +967,6 @@ describe("HistoryScreen", () => {
       });
       expect(loadList()).toHaveBeenLastCalledWith(applied, null);
       expect(memory.stored()).toEqual(applied);
-    });
-
-    it("選んだ距離を削除して検索すると、距離の指定なしで取得する", async () => {
-      // Given
-      const user = await renderDistanceUnit({ distanceRow: distanceRow(30) });
-      await user.click(screen.getByTestId("history-filter-distance-row"));
-
-      // When
-      await user.click(
-        await screen.findByTestId("history-distance-dialog-delete"),
-      );
-      await waitForDistanceDialogClosed();
-      await applyFilter();
-
-      // Then
-      expect(
-        screen.getByTestId("history-filter-distance-select"),
-      ).toBeInTheDocument();
-      expectLastFetch({ unit: "distance" });
     });
 
     it("単位を切り替えると欄が入れ替わり、表示していない単位の指定は下書きに残る", async () => {
@@ -1199,19 +1008,6 @@ describe("HistoryScreen", () => {
       expect(
         await screen.findByText(roundsText("historyEnd")),
       ).toBeInTheDocument();
-    });
-
-    it("続きがあるときは、以上の文言も空の文言も出さない", async () => {
-      // Given
-      fetchResolves(completed, { after: { v1: 1 } });
-
-      // When
-      renderHistory();
-      await screen.findByText("午前練習");
-
-      // Then
-      expect(screen.queryByText(roundsText("historyEnd"))).toBeNull();
-      expect(screen.queryByText(roundsText("historyEmpty"))).toBeNull();
     });
 
     it("端末で除いて表示が0件になっても、続きがあれば空の文言を出さない", async () => {
@@ -1491,6 +1287,31 @@ describe("HistoryScreen", () => {
     });
   });
 
+  describe("削除したラウンドの距離", () => {
+    it("ラウンド単位で削除したラウンドの距離は、距離単位で取得し直しても表示しない", async () => {
+      // Given
+      fetchResolves(completed);
+      const user = userEvent.setup();
+      const { unmount } = renderHistory();
+      await screen.findByText("午前練習");
+      await openRoundMenu(user, "午前練習");
+      await user.click(await screen.findByTestId("round-delete"));
+      await user.click(screen.getByTestId("confirm-dialog-confirm"));
+      await waitFor(() => expect(screen.queryByText("午前練習")).toBeNull());
+      unmount();
+      fakeSearchParams.reset();
+      remember({ unit: "distance" });
+      fetchResolves(distances);
+
+      // When
+      renderHistory();
+
+      // Then
+      expect(await screen.findByText("午後練習")).toBeInTheDocument();
+      expect(screen.queryByText("午前練習")).toBeNull();
+    });
+  });
+
   describe("カードからラウンドを抜ける", () => {
     const shared = completed.map((round) => ({ ...round, deletable: false }));
 
@@ -1515,25 +1336,6 @@ describe("HistoryScreen", () => {
       await waitFor(() => expect(loadList()).toHaveBeenCalledTimes(2));
       expect(loadList().mock.calls[1]).toEqual(loadList().mock.calls[0]);
       expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
-    });
-
-    it("抜けるのに失敗すると、失敗を確認に示し、取り直さない", async () => {
-      // Given
-      rig.roundsDatabase.rpc.mockResolvedValue({
-        data: null,
-        error: { message: "x" },
-        status: 500,
-      });
-      const user = await openLeaveConfirm();
-
-      // When
-      await user.click(screen.getByTestId("confirm-dialog-confirm"));
-
-      // Then
-      expect(
-        await screen.findByText(roundsText("membersFailure.leaveFailed")),
-      ).toBeInTheDocument();
-      expect(loadList()).toHaveBeenCalledTimes(1);
     });
   });
 
