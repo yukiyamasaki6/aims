@@ -28,6 +28,7 @@
 | [frontend-testing](.co-agents/skills/frontend-testing/SKILL.md) | 単体・コンポーネントテスト（Vitest） |
 | [database-testing](.co-agents/skills/database-testing/SKILL.md) | データベーステスト |
 | [e2e-testing](.co-agents/skills/e2e-testing/SKILL.md) | E2Eテスト |
+| [device-verification](.co-agents/skills/device-verification/SKILL.md) | 実機確認(自動テストで保証できない性質) |
 | [integration](.co-agents/skills/integration/SKILL.md) | 統合・検証 |
 | [review](.co-agents/skills/review/SKILL.md) | レビュー |
 | [issue](.co-agents/skills/issue/SKILL.md) | Issue管理 |

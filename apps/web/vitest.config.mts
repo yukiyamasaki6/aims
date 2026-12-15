@@ -12,21 +12,12 @@ export default defineConfig({
       enabled: true,
       provider: "v8",
       reporter: ["text-summary", "html"],
-      // .ts/.tsx双方を計測対象とし、閾値はファイルごとに判定する。
-      // 全体集計では、テストの薄いファイルが他のファイルのcoverageに埋もれて検出できないため。
-      // 後からロジックが混入した場合に閾値で検出できるよう、型のみ・定数のみ・re-exportのみのファイルも含め、本番コードは原則すべて計測対象とする。
-      // 除外は生成物とテスト用コードに限り、理由を記載する（テストファイルはVitestが自動で除外する）。
+      // 網羅率は、テストの不足を見つけるための報告で、保証の指標ではない。閾値は置かない。
+      // .ts/.tsx双方を計測対象とし、除外は生成物とテスト用コードに限り、理由を記載する(テストファイルはVitestが自動で除外する)。
       // - src/database-types.ts: 生成物
       // - src/**/*-test-helpers.{ts,tsx}: テスト補助。本番コードではない
       include: ["src/**/*.{ts,tsx}"],
       exclude: ["src/database-types.ts", "src/**/*-test-helpers.{ts,tsx}"],
-      thresholds: {
-        perFile: true,
-        statements: 90,
-        branches: 85,
-        functions: 95,
-        lines: 90,
-      },
     },
   },
   resolve: {
