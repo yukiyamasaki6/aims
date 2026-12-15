@@ -2,6 +2,7 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
+import { ROUND_FRAME_PATH } from "@/routes";
 import {
   type FakeViewport,
   installFakeViewport,
@@ -78,11 +79,37 @@ describe("端末に無いラウンド", () => {
 });
 
 describe("見つからない・失敗", () => {
-  it("UUIDでない経路は、問い合わせずに見つからない表示にする", async () => {
-    const { ledger } = await renderScorecard({ path: "/rounds/_" });
+  it.each([
+    ["枠のプレースホルダー", ROUND_FRAME_PATH],
+    ["UUIDでないID", "/rounds/_"],
+    ["UUIDの後ろに文字が続くID", `/rounds/${SERVER_ROUND_ID}x`],
+    ["UUIDの後ろに階層が続く経路", `/rounds/${SERVER_ROUND_ID}/edit`],
+    ["UUIDの前に階層がある経路", `/other/rounds/${SERVER_ROUND_ID}`],
+    ["区切りの無いUUID", `/rounds${SERVER_ROUND_ID}`],
+  ])(
+    "%sの経路は、問い合わせずに見つからない表示にする",
+    async (_label, path) => {
+      // Given
 
-    expect(await screen.findByText(t("detailNotFound"))).toBeInTheDocument();
-    expect(ledger.fetch.single.log).toEqual([]);
+      // When
+      const { ledger } = await renderScorecard({ path });
+
+      // Then
+      expect(await screen.findByText(t("detailNotFound"))).toBeInTheDocument();
+      expect(ledger.fetch.single.log).toEqual([]);
+    },
+  );
+
+  it("大文字のUUIDの経路は、そのIDで問い合わせる", async () => {
+    // Given
+    const id = "0F8FAD5B-D9CB-469F-A165-70867728950E";
+
+    // When
+    const { ledger } = await renderScorecard({ path: roundPathOf(id) });
+    await flush();
+
+    // Then
+    expect(ledger.fetch.single.log).toEqual([id]);
   });
 
   it("取得の失敗は失敗と再試行を出し、再試行で取り直して表示する", async () => {
