@@ -15,11 +15,13 @@ describe("IntroScreen", () => {
     // Then
     const cards = screen.getAllByRole("article");
     expect(cards.length).toBeGreaterThan(0);
-    expect(cards).toHaveLength(5);
+    expect(cards).toHaveLength(8);
     cards.forEach((card, index) => {
       const scope = within(card);
       expect(
-        scope.getByText(["01", "02", "03", "04", "05"][index]),
+        scope.getByText(
+          ["01", "02", "03", "04", "05", "06", "07", "08"][index],
+        ),
       ).toBeInTheDocument();
       expect(
         scope.getByRole("heading", { level: 2 }),
