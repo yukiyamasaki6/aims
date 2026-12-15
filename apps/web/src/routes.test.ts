@@ -12,25 +12,40 @@ import {
 } from "./routes";
 
 describe("経路の表から導くもの", () => {
-  it("枠の一覧は、枠を持つ行の枠を表の順に並べたものである", () => {
-    expect(FRAME_PATHS).toEqual([
-      "/signin",
-      "/rounds",
-      "/rounds/history",
-      "/rounds/new",
-      "/rounds/join",
-      "/rounds/_",
-      "/teams",
-      "/teams/join",
-      "/teams/_",
-    ]);
+  it("枠の一覧は、枠を持つ行の枠を、重複なく全て含み、各枠はその枠自身に写る", () => {
+    // Given
+    const frames = SCREEN_ROUTES.flatMap((route) =>
+      route.frame === null ? [] : [route.frame],
+    );
+
+    // When
+    const listed = new Set(FRAME_PATHS);
+
+    // Then
+    expect(FRAME_PATHS).toHaveLength(listed.size);
+    expect(listed).toEqual(new Set(frames));
+    for (const frame of FRAME_PATHS) {
+      expect(framePathOf(frame)).toBe(frame);
+    }
   });
 
-  it("書き換えは、IDを含む画面の経路を、その枠へ向ける", () => {
-    expect(FRAME_REWRITES).toEqual([
-      { source: "/rounds/:id", destination: "/rounds/_" },
-      { source: "/teams/:id", destination: "/teams/_" },
-    ]);
+  it("書き換えは、IDを含む画面の経路だけを、その枠へ向け、IDが何でも向け先は変わらない", () => {
+    // Given
+    const withId = SCREEN_ROUTES.filter(
+      (route) => route.frame !== null && route.pattern.includes(":"),
+    );
+
+    // When
+    const sources = FRAME_REWRITES.map((rewrite) => rewrite.source);
+
+    // Then
+    expect(sources.sort()).toEqual(withId.map((route) => route.pattern).sort());
+    for (const rewrite of FRAME_REWRITES) {
+      for (const id of ["abc-123", "x"]) {
+        const concrete = rewrite.source.replace(/:\w+/g, id);
+        expect(framePathOf(concrete)).toBe(rewrite.destination);
+      }
+    }
   });
 
   it("枠を持つ行の枠は、URLの型の`:名前`を枠のIDに替えたものである", () => {

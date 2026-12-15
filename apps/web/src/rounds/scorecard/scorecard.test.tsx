@@ -28,15 +28,6 @@ type ServerRound = ReturnType<typeof serverRound>;
 vi.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
 }));
-vi.mock("./round-path", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./round-path")>();
-  // 作成したラウンドのID(`id-<数>`)も読み、それ以外は本物に任せる。
-  return {
-    roundIdOfPath: (pathname: string) =>
-      /^\/rounds\/(id-\d+)$/.exec(pathname)?.[1] ??
-      actual.roundIdOfPath(pathname),
-  };
-});
 
 const t = translatorFor("rounds");
 const shared = translatorFor("shared");

@@ -25,10 +25,6 @@ import {
 vi.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
 }));
-vi.mock("./round-path", () => ({
-  roundIdOfPath: (pathname: string) =>
-    /^\/rounds\/(id-\d+)$/.exec(pathname)?.[1] ?? null,
-}));
 
 const t = translatorFor("rounds");
 const shared = translatorFor("shared");

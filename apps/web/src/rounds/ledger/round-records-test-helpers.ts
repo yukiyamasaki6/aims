@@ -259,6 +259,8 @@ export function createRecordsHarness(
     faces?: TargetFaceOption[] | null;
     storage?: RecordStorage;
     idPrefix?: string;
+    // 払い出すIDをUUIDの形にする(IDを経路から読む画面を通すとき)。
+    uuidShapedIds?: boolean;
   } = {},
 ) {
   const storage = options.storage ?? createRecordStorage();
@@ -268,7 +270,10 @@ export function createRecordsHarness(
   const clock = createManualClock(0);
   const connectivity = createFakeConnectivity(options.offline ?? false);
   const visibility = createFakeVisibility();
-  const unique = createFakeUniqueIds({ prefix: options.idPrefix ?? "id" });
+  const unique = createFakeUniqueIds({
+    prefix: options.idPrefix ?? "id",
+    uuidShaped: options.uuidShapedIds,
+  });
   const faces = createFakeTargetFaces(
     options.faces === undefined ? seedTargetFaces() : options.faces,
   );

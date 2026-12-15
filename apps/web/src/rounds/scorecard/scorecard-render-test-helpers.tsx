@@ -27,8 +27,8 @@ import type { TargetFaceOption } from "../rules";
 import { RoundDetailScreen } from "./round-detail-screen";
 import { ScorecardProvider } from "./scorecard-context";
 
-// 作成したラウンドのID(作成はid-1が変更、id-2がラウンド)。UUIDの形ではないため、テストのファイルは経路の読み取り(`./round-path`)を、`id-<数>`も読むものへ差し替える。
-export const CREATED_ROUND_ID = "id-2";
+// 作成したラウンドのID(作成は1番目が変更、2番目がラウンド)。経路の読み取りが実物のままUUIDの形だけを読むため、払い出すIDをUUIDの形にする。
+export const CREATED_ROUND_ID = "00000000-0000-4000-8000-000000000002";
 export const SERVER_ROUND_ID = "11111111-1111-4111-8111-111111111111";
 
 export function roundPathOf(roundId: string, search = ""): string {
@@ -70,6 +70,7 @@ export async function renderScorecard(
   const ledger = createRecordsHarness({
     faces: options.faces,
     offline: options.offline,
+    uuidShapedIds: true,
   });
   ledger.records.start(USER);
   await flush();

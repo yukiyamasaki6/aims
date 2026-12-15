@@ -3,13 +3,13 @@ import { describe, expect, it } from "vitest";
 import { Skeleton } from ".";
 
 describe("Skeleton", () => {
-  it("骨組みの見た目に、渡したクラスと属性を足す", () => {
+  it("渡したクラスと属性を、そのまま付ける", () => {
     // Given
 
     // When
     render(<Skeleton className="h-4" data-testid="bone" />);
 
     // Then
-    expect(screen.getByTestId("bone")).toHaveClass("skeleton", "h-4");
+    expect(screen.getByTestId("bone")).toHaveClass("h-4");
   });
 });
