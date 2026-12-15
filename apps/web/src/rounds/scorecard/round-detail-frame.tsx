@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { ScreenFrame } from "@/shell";
 import { BackLink, useRoundOrigin } from "../parts";

@@ -30,8 +30,8 @@ beforeEach(() => {
   resetIndexedDb();
 });
 
-describe("保存の見本(版10)", () => {
-  it("配布済みの版が書いた保存を、記録の持ち主が読み、表示し、未送信の変更をラウンドごとに列の順で送る", async () => {
+describe("保存の見本(版10から現在の版へ上げる)", () => {
+  it("配布済みの版が書いた保存を、記録の持ち主が読み、未送信の変更をラウンドごとに列の順で送る", async () => {
     // Given
     await seedSampleStorage();
     const harness = createRecordsHarness({
@@ -45,21 +45,12 @@ describe("保存の見本(版10)", () => {
     await flush();
     await harness.records.settled();
 
-    // Then: 表示できる
-    expect(harness.records.round(round(1))).toMatchObject({
-      kind: "shown",
-      state: {
-        roundConfig: { name: "70mラウンド（午後）", roundDate: "2026-12-02" },
-        status: "in_progress",
-      },
-    });
+    // Then: 写しは版上げで作り直されるので、取り直すまで表示できない。端末で削除した印は残る
+    expect(harness.records.round(round(1)).kind).toBe("unready");
     expect(harness.records.round(round(3)).kind).toBe("gone");
     expect(harness.records.round(round(4)).kind).toBe("unready");
     expect(harness.records.list()).toEqual({
-      inProgress: [
-        expect.objectContaining({ id: round(1) }),
-        expect.objectContaining({ id: round(2), name: "18mラウンド" }),
-      ],
+      inProgress: [],
       deleted: new Set([round(3)]),
     });
 

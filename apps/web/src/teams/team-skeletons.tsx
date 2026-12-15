@@ -1,21 +1,20 @@
-import { cn, ROW_SEPARATOR_CLASS, SectionHeading, Skeleton } from "@/ui";
+import { cn, ROW_SEPARATOR_CLASS, Skeleton } from "@/ui";
 
 const ROWS = [0, 1, 2];
 
-function HeadingBar() {
+// ユーザー名の値の場所。読み込み後の編集の行と同じ高さにする。
+export function UserNameSkeleton() {
   return (
-    <SectionHeading>
-      <div className="flex h-6 items-center">
-        <Skeleton className="h-4 w-24" />
-      </div>
-    </SectionHeading>
+    <div role="status" aria-busy="true" className="flex h-8 items-center px-3">
+      <Skeleton className="h-4 w-36" />
+    </div>
   );
 }
 
-// チームの一覧の行。見出しの下に、チームの行3つ。
-function TeamsListSkeleton() {
+// 所属するチームの行の場所。
+export function TeamRowsSkeleton() {
   return (
-    <div>
+    <div role="status" aria-busy="true">
       {ROWS.map((row) => (
         <div
           key={row}
@@ -28,48 +27,25 @@ function TeamsListSkeleton() {
   );
 }
 
-// チームの詳細の画面の本文全体。全員に出るメンバーの区画と、チーム管理の区画(見出しの棒と「脱退」の行の枠1つ)。
-export function TeamDetailSkeleton() {
+// メンバー数の場所。見出しの横に置く。
+export function MemberCountSkeleton() {
+  return <Skeleton className="h-4 w-8" />;
+}
+
+// メンバーの行の場所。読み込み後の一覧と同じ上下の線を持つ。
+export function MemberRowsSkeleton() {
   return (
-    <div className="flex flex-col gap-6">
-      <section>
-        <HeadingBar />
-        {/* 上下の1pxは、読み込み後の一覧の上下の線の分。 */}
-        <div className="py-px">
-          {ROWS.map((row) => (
-            <div
-              key={row}
-              className={cn("flex h-12 items-center px-3", ROW_SEPARATOR_CLASS)}
-            >
-              <Skeleton className="h-4 w-36" />
-            </div>
-          ))}
-        </div>
-      </section>
-      <section>
-        <HeadingBar />
-        <div className="flex h-[45px] items-center px-3">
+    <ul role="status" aria-busy="true" className="divide-y border-y">
+      {ROWS.map((row) => (
+        <li key={row} className="flex h-12 items-center px-3">
           <Skeleton className="h-4 w-36" />
-        </div>
-      </section>
-    </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-// チームの一覧の画面の本文全体。ユーザー名の区画と、一覧の区画。
-export function TeamsScreenSkeleton() {
-  return (
-    <div className="flex flex-col gap-6">
-      <section>
-        <HeadingBar />
-        <div className="flex h-8 items-center px-3">
-          <Skeleton className="h-4 w-36" />
-        </div>
-      </section>
-      <section>
-        <HeadingBar />
-        <TeamsListSkeleton />
-      </section>
-    </div>
-  );
+// ヘッダーのチーム名の場所。
+export function TeamTitleSkeleton() {
+  return <Skeleton className="my-0.5 h-4 w-24" />;
 }

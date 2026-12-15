@@ -44,6 +44,7 @@ function serverRound(
     bow_type: "compound",
     status: "completed",
     owners,
+    invite: null,
     distances: [
       {
         id: "d-1",
@@ -152,7 +153,7 @@ describe("issueFetchTicket・acceptFetched", () => {
       appendPending(EMPTY_RECORD, [op("a"), op("b")]),
       "a",
     );
-    const ticket = issueFetchTicket("user-1", record);
+    const ticket = issueFetchTicket(record);
 
     // When
     const accepted = acceptFetched(ticket, receipt(serverRound("round-1")));
@@ -170,8 +171,8 @@ describe("issueFetchTicket・acceptFetched", () => {
   it("見つからないを、写しの印(null)として受け入れる。端末に記録が無くても同じ", () => {
     // Given
     const tickets = [
-      issueFetchTicket("user-1", { base: fetchedBase, items: [] }),
-      issueFetchTicket("user-1", undefined),
+      issueFetchTicket({ base: fetchedBase, items: [] }),
+      issueFetchTicket(undefined),
     ];
 
     // When
@@ -189,7 +190,7 @@ describe("issueFetchTicket・acceptFetched", () => {
   it("始めたときに作成が未確定だったラウンドは、取得の間に作成が確定しても、見つからないを採らない。見つかった結果は受け入れる", () => {
     // Given
     const created = appendPending(EMPTY_RECORD, [roundCreated()]);
-    const ticket = issueFetchTicket("user-1", created);
+    const ticket = issueFetchTicket(created);
 
     // When
     const notFound = acceptFetched(ticket, receipt(null));
@@ -200,28 +201,25 @@ describe("issueFetchTicket・acceptFetched", () => {
     expect(found?.base).not.toBeNull();
   });
 
-  it("券の利用者、取得に使った利用者、今の利用者のどれかが違えば、受け入れない", () => {
+  it("取得に使った利用者が記録の利用者でなければ、受け入れない", () => {
     // Given
-    const ticket = issueFetchTicket("user-1", undefined);
-    const round = serverRound("round-1");
+    const ticket = issueFetchTicket(undefined);
 
     // When
-    const results = [
-      acceptFetched(ticket, receipt(round, "user-2", "user-2")),
-      acceptFetched(ticket, receipt(round, "user-2", "user-1")),
-      acceptFetched(ticket, receipt(null, "user-1", "user-2")),
-      acceptFetched(issueFetchTicket(null, undefined), receipt(round)),
-    ];
+    const accepted = acceptFetched(
+      ticket,
+      receipt(serverRound("round-1"), "user-2", "user-1"),
+    );
 
     // Then
-    expect(results).toEqual([null, null, null, null]);
+    expect(accepted).toBeNull();
   });
 });
 
 describe("サーバーの行から写しを作る", () => {
   it("距離と距離ごとの矢をまとめて表に入れ、ラウンドと距離の行を削除されていないものにする", () => {
     // Given
-    const ticket = issueFetchTicket("user-1", undefined);
+    const ticket = issueFetchTicket(undefined);
 
     // When
     const tables = acceptFetched(ticket, receipt(serverRound("round-1")))?.base
@@ -262,7 +260,7 @@ describe("サーバーの行から写しを作る", () => {
 
     // When
     const tables = acceptFetched(
-      issueFetchTicket("user-1", undefined),
+      issueFetchTicket(undefined),
       receipt(serverRound("round-1", owners)),
     )?.base?.tables;
 
@@ -274,15 +272,34 @@ describe("サーバーの行から写しを作る", () => {
     ]);
   });
 
+  it("招待コードと期限を表に入れ、無ければnullにする", () => {
+    // Given
+    const withInvite: ServerRound = {
+      ...serverRound("round-1"),
+      invite: { code: "ABCD2345", expires_at: "2026-12-20T00:00:00+00:00" },
+    };
+
+    // When
+    const tables = [withInvite, serverRound("round-1")].map(
+      (round) =>
+        acceptFetched(issueFetchTicket(undefined), receipt(round))?.base
+          ?.tables,
+    );
+
+    // Then
+    expect(tables.map((t) => t?.invite)).toEqual([
+      { code: "ABCD2345", expiresAt: "2026-12-20T00:00:00+00:00" },
+      null,
+    ]);
+  });
+
   it("取得に使った利用者が所有者でなければ、読むだけの写しにする", () => {
     // Given
     const round = serverRound("round-1", [owner("user-2", 1)]);
 
     // When
-    const tables = acceptFetched(
-      issueFetchTicket("user-1", undefined),
-      receipt(round),
-    )?.base?.tables;
+    const tables = acceptFetched(issueFetchTicket(undefined), receipt(round))
+      ?.base?.tables;
 
     // Then
     expect(tables?.round.readOnly).toBe(true);
@@ -315,7 +332,7 @@ describe("issueBulkTicket・acceptBulk", () => {
     ]);
 
     // When
-    const ticket = issueBulkTicket("user-1", groups, new Map());
+    const ticket = issueBulkTicket(groups, new Map());
 
     // Then
     expect(ticket.targets).toEqual(["kept", "deleting", "created"]);
@@ -347,7 +364,7 @@ describe("issueBulkTicket・acceptBulk", () => {
     ]);
 
     // When
-    const ticket = issueBulkTicket("user-1", groups, records);
+    const ticket = issueBulkTicket(groups, records);
 
     // Then
     expect(ticket.covered.get("round-1")).toEqual([
@@ -366,7 +383,7 @@ describe("issueBulkTicket・acceptBulk", () => {
       ],
       ["gone", stored([])],
     ]);
-    const ticket = issueBulkTicket("user-1", groups, new Map());
+    const ticket = issueBulkTicket(groups, new Map());
 
     // When
     const accepted = acceptBulk(
@@ -386,16 +403,12 @@ describe("issueBulkTicket・acceptBulk", () => {
     expect(accepted?.get("gone")).toEqual({ base: null, covered: [] });
   });
 
-  it("利用者が違えば、受け入れない", () => {
+  it("取得に使った利用者が記録の利用者でなければ、受け入れない", () => {
     // Given
-    const ticket = issueBulkTicket(
-      "user-1",
-      new Map([["gone", stored([])]]),
-      new Map(),
-    );
+    const ticket = issueBulkTicket(new Map([["gone", stored([])]]), new Map());
 
     // When
-    const accepted = acceptBulk(ticket, receipt([], "user-2", "user-2"));
+    const accepted = acceptBulk(ticket, receipt([], "user-2", "user-1"));
 
     // Then
     expect(accepted).toBeNull();

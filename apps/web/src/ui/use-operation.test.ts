@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { useOperation } from ".";
+import { useOperation } from "./use-operation";
 
 type Result = { status: "ok" } | { status: "error" };
 
@@ -12,29 +12,25 @@ function setup() {
 }
 
 describe("useOperation", () => {
-  it("結果が出る前は送った操作を処理中にし、同じ場所の操作を繰り返しても送るのは1回である", async () => {
+  it("結果が出る前は送った操作を処理中にする", async () => {
     // Given
     const { result } = setup();
     const reply = Promise.withResolvers<Result>();
-    const send = vi.fn(() => reply.promise);
 
     // When
-    let first: Promise<Result | undefined> = Promise.resolve(undefined);
-    let second: Result | undefined;
-    await act(async () => {
-      first = result.current.run("保存", send, failureOf);
-      second = await result.current.run("もう1度", send, failureOf);
+    let sent: Promise<Result> = Promise.resolve({ status: "error" });
+    act(() => {
+      sent = result.current.run("保存", () => reply.promise, failureOf);
     });
 
     // Then
-    expect(second).toBeUndefined();
-    expect(send).toHaveBeenCalledOnce();
     expect(result.current.pending).toBe("保存");
     await act(async () => reply.resolve({ status: "ok" }));
-    expect(await first).toEqual({ status: "ok" });
+    expect(await sent).toEqual({ status: "ok" });
+    expect(result.current.pending).toBeNull();
   });
 
-  it("結果が出ると処理中を解き、結果から決めた失敗を持ち、もう1度送れる", async () => {
+  it("結果が出ると処理中を解き、結果から決めた失敗を持つ", async () => {
     // Given
     const { result } = setup();
     const send = vi.fn(async (): Promise<Result> => ({ status: "error" }));
@@ -45,8 +41,6 @@ describe("useOperation", () => {
     // Then
     expect(result.current.pending).toBeNull();
     expect(result.current.failure).toBe("失敗しました");
-    await act(() => result.current.run("保存", send, failureOf));
-    expect(send).toHaveBeenCalledTimes(2);
   });
 
   it("次の操作を始めると、前の失敗を消す", async () => {
@@ -92,33 +86,30 @@ describe("useOperation", () => {
     expect(result.current.failure).toBeNull();
   });
 
-  it("送る処理が拒否すると、拒否を伝え、重ねて送らない判定だけを解く", async () => {
+  it("ブラウザの履歴で戻って(bfcache)画面が復元されると、保った処理中を解く", async () => {
     // Given
     const { result } = setup();
-    const failure = new Error("boom");
-
-    // When
-    const rejected = await act(() =>
-      result.current
-        .run(
-          "保存",
-          async (): Promise<Result> => {
-            throw failure;
-          },
-          failureOf,
-        )
-        .catch((reason: unknown) => reason),
-    );
-    const again = await act(() =>
+    await act(() =>
       result.current.run(
-        "保存",
+        "作成",
         async (): Promise<Result> => ({ status: "ok" }),
         failureOf,
+        () => true,
       ),
     );
 
+    // When
+    act(() => {
+      window.dispatchEvent(new PageTransitionEvent("pageshow"));
+    });
+    expect(result.current.pending).toBe("作成");
+    act(() => {
+      window.dispatchEvent(
+        new PageTransitionEvent("pageshow", { persisted: true }),
+      );
+    });
+
     // Then
-    expect(rejected).toBe(failure);
-    expect(again).toEqual({ status: "ok" });
+    expect(result.current.pending).toBeNull();
   });
 });

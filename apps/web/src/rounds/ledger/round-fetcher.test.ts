@@ -10,7 +10,7 @@ import type { ServerRound } from "./core";
 import { createRoundFetcher, type RoundReadDatabase } from "./round-fetcher";
 
 const ROUND_COLUMNS =
-  "id, name, date, format, bow_type, status, owners:round_owners(user_id, shooter_number, created_at, users(name)), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number))";
+  "id, name, date, format, bow_type, status, owners:round_owners(user_id, shooter_number, created_at, users(name)), invite:round_invites(code, expires_at), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number))";
 
 const LIVE_ROWS = [
   { op: "is", column: "disabled_at", value: null },
@@ -48,6 +48,7 @@ function serverRound(id: string, status = "in_progress"): ServerRound {
         users: { name: "射手" },
       },
     ],
+    invite: null,
     distances: [
       {
         id: "d-1",

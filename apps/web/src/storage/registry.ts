@@ -35,7 +35,7 @@ export function referenceName(
 
 export const STORAGE_REGISTRY = [
   {
-    // ラウンドの記録(版10)。持ち主は`rounds/ledger`で、行ごとに利用者IDを持つ。持ち主が、保存とメモリの両方から消す。
+    // ラウンドの記録。持ち主は`rounds/ledger`で、行ごとに利用者IDを持つ。持ち主が、保存とメモリの両方から消す。
     key: "aims-sync",
     places: ["indexedDB"],
     onEraseUser: "erase",
@@ -49,10 +49,11 @@ export const STORAGE_REGISTRY = [
       REFERENCE_KINDS.map((kind) => referenceName(kind, userId)),
   },
   {
-    // アカウントの概要。持ち主は`session`で、値に利用者IDを持つ(読むときに照合する)。退会では消さない(サインアウトの通知で消える)。
+    // アカウントの概要(ユーザー名を含む)。持ち主は`session`で、値に利用者IDを持つ(読むときに照合する)。サインアウトの通知でも消えるが、退会では通知を待たず消す。
     key: "aims:account-summary",
     places: ["localStorage"],
-    onEraseUser: "keep",
+    onEraseUser: "erase",
+    namesOf: () => ["aims:account-summary"],
   },
   {
     // 端末に最後にサインインした利用者。持ち主は`session`で、端末で1つ。退会では消さない(サインアウトの通知と、サインインへ移るときに消える)。

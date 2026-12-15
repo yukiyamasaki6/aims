@@ -477,7 +477,7 @@ describe("招待と射手の登録の入口", () => {
     expect(
       await screen.findByRole("dialog", { name: t("invite") }),
     ).toBeInTheDocument();
-    expect(membership.loadCode).toHaveBeenCalledWith(CREATED_ROUND_ID);
+    expect(membership.load).toHaveBeenCalledWith(CREATED_ROUND_ID);
     await user.keyboard("{Escape}");
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),

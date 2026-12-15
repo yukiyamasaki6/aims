@@ -60,6 +60,21 @@ describe.each(["terms", "privacy"] as const)("%sのページ", (kind) => {
     expect(html).toContain(effectiveDateLineOf(oldest));
   });
 
+  it("現行版のページは、施行日が到来した版が無いとき、見つからない扱いにする", async () => {
+    // Given
+    const oldest = (await legalVersionsOnDiskOf(kind)).at(-1) as string;
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(`${oldest}T00:00:00+09:00`).getTime() - 1);
+
+    // When
+    const rendering = renderToHtml(<CurrentPage />);
+
+    // Then
+    await expect(rendering).rejects.toMatchObject({
+      digest: NOT_FOUND_DIGEST,
+    });
+  });
+
   it("各版のページは、URLの版の本文を描く", async () => {
     // Given
     const versions = await legalVersionsOnDiskOf(kind);

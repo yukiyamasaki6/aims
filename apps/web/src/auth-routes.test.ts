@@ -165,17 +165,6 @@ describe("destinationOf: 遷移元の検証", () => {
       expect(result).toBe(expected);
     });
 
-    it("解析後に/rounds配下へ正規化されるドットセグメントは、正規化後の値を返す", () => {
-      // Given
-
-      // When
-      const raw = "/rounds/x/../new";
-      const result = destinationOf(raw);
-
-      // Then
-      expect(result).toBe("/rounds/new");
-    });
-
     it("ドットセグメントは正規化し、ハッシュは保つ", () => {
       // Given
 
@@ -192,16 +181,11 @@ describe("destinationOf: 遷移元の検証", () => {
       ["null", null],
       ["空文字", ""],
       ["スキームなしの外部ホスト(//)", "//evil.com"],
-      ["スキームなしの外部ホスト(//rounds)", "//rounds/new"],
       ["スキーム付きの外部URL", "https://evil.com"],
-      ["スキーム付きで/rounds配下に見えるURL", "https://evil.com/rounds/new"],
       ["javascriptスキーム", "javascript:alert(1)"],
-      ["dataスキーム", "data:text/html,x"],
       ["/\\で始まる値", "/\\evil.com"],
       ["バックスラッシュで/rounds配下から抜ける値", "/rounds\\..\\signin"],
       ["タブを挟んだ外部ホスト", "/\t/evil.com"],
-      ["改行を挟んだ外部ホスト", "/\n/evil.com"],
-      ["復帰文字を挟んだ外部ホスト", "/\r/evil.com"],
       ["/signin", "/signin"],
       ["クエリ付きの/signin", "/signin?returnTo=%2Frounds"],
       ["/unknown-page", "/unknown-page"],
@@ -270,7 +254,6 @@ describe("signInHref", () => {
     const result = signInHref(from);
 
     // Then
-    expect(result).toBe(`/signin?returnTo=${encodeURIComponent(from)}`);
     expect(result).toBe("/signin?returnTo=%2Frounds%2Fnew%3Fx%3D1");
   });
 

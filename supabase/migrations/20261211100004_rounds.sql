@@ -342,8 +342,6 @@ declare
   v_distance_value numeric;
   v_uuid_re constant text := '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$';
 begin
-  perform 1 from users where id = auth.uid() for key share;
-
   -- 重複の判定（契約の検証より先。確定済みの作成の再送が、後から厳しくした検証で拒否されないため）
   select type, author_id into v_event_type, v_event_author
   from round_events where event_id = p_round_event_id;

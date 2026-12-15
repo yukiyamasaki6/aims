@@ -1,17 +1,6 @@
-"use client";
-
 import { useTranslations } from "next-intl";
-import { type FormEvent, useId, useState } from "react";
-import { useOperation } from "@/action";
 import { NameFirst } from "@/profile";
-import {
-  BusyButton,
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  FieldError,
-  Input,
-} from "@/ui";
+import { Dialog, DialogContent, DialogTitle, NameForm } from "@/ui";
 import { isBlank } from "./team";
 import { useTeams } from "./teams-context";
 import { useFailureText } from "./use-team-operations";
@@ -21,63 +10,20 @@ function CreateForm() {
   const t = useTranslations("teams");
   const teams = useTeams();
   const failureText = useFailureText();
-  const [name, setName] = useState("");
-  const [empty, setEmpty] = useState(false);
-  const { pending, failure, run } = useOperation<true, string>();
-  const inputId = useId();
-  const errorId = useId();
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setEmpty(isBlank(name));
-    if (isBlank(name)) return;
-    const result = await run(
-      true,
-      () => teams.createTeam(name),
-      (sent) =>
-        sent.status === "ok" ? null : failureText("createTeam", sent.status),
-      (sent) => sent.status === "ok",
-    );
-    if (result?.status === "ok") teams.enterTeam(result.data);
-  }
-
   return (
-    <form
-      className="flex flex-col gap-3"
-      onSubmit={(event) => void submit(event)}
-    >
-      <FieldError
-        errorId={errorId}
-        error={empty ? t("teamNameRequired") : undefined}
-      >
-        {(aria) => (
-          <>
-            <label htmlFor={inputId} className="text-muted-foreground text-xs">
-              {t("teamName")}
-            </label>
-            <Input
-              id={inputId}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              {...aria}
-            />
-          </>
-        )}
-      </FieldError>
-      {failure && (
-        <p role="alert" className="text-destructive text-sm">
-          {failure}
-        </p>
-      )}
-      <BusyButton
-        type="submit"
-        className="w-full"
-        busy={pending !== null}
-        spinner={pending !== null}
-      >
-        {t("create")}
-      </BusyButton>
-    </form>
+    <NameForm
+      label={t("teamName")}
+      value=""
+      submitLabel={t("create")}
+      validate={(name) => (isBlank(name) ? t("teamNameRequired") : null)}
+      onSave={async (name) => {
+        const result = await teams.createTeam(name);
+        if (result.status !== "ok")
+          return failureText("createTeam", result.status);
+        teams.enterTeam(result.data);
+        return null;
+      }}
+    />
   );
 }
 

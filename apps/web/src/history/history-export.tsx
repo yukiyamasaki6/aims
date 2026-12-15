@@ -14,25 +14,24 @@ import {
   PopoverTrigger,
 } from "@/ui";
 import type { HistoryInput } from "./input";
-import { type CsvExportState, useCsvExport } from "./use-csv-export";
+import { type CsvExportFailure, useCsvExport } from "./use-csv-export";
 
-// 結果かエラー。出力前と処理中は何も出さない。
-function ExportStatus({ state }: { state: CsvExportState }) {
+// 保存できなかった結果。出力前と処理中は何も出さない。
+function ExportFailure({ failure }: { failure: CsvExportFailure | null }) {
   const t = useTranslations("rounds");
   const sharedText = useTranslations("shared");
-  const failure = (message: string) => (
-    <p className="mt-3 text-center text-destructive text-sm">{message}</p>
+  const message = (text: string) => (
+    <p className="mt-3 text-center text-destructive text-sm">{text}</p>
   );
-  switch (state.status) {
-    case "idle":
-    case "loading":
+  switch (failure) {
+    case null:
       return null;
     case "empty":
       return <p className="mt-3 text-center text-sm">{t("exportEmpty")}</p>;
     case "offline":
-      return failure(sharedText("offline"));
+      return message(sharedText("offline"));
     case "error":
-      return failure(t("exportFailed"));
+      return message(t("exportFailed"));
   }
 }
 
@@ -41,40 +40,36 @@ function ExportStatus({ state }: { state: CsvExportState }) {
 // 保存できたら出力前の状態に戻る。保存できなかった結果(失敗、対象0件)は、パネルを開いて示し、パネルを閉じる操作まで保つ。
 export function HistoryExportDialog({ input }: { input: HistoryInput }) {
   const [open, setOpen] = useState(false);
-  const { state, start, reset } = useCsvExport(input);
-  const unsaved =
-    state.status === "empty" ||
-    state.status === "offline" ||
-    state.status === "error";
+  const { loading, failure, start, reset } = useCsvExport(input);
   const run = () => {
     start();
     setOpen(false);
   };
   return (
     <Popover
-      open={open || unsaved}
+      open={open || failure !== null}
       onOpenChange={(next) => {
-        if (!next && state.status !== "loading") reset();
+        if (!next) reset();
         setOpen(next);
       }}
     >
-      <ExportTrigger state={state} />
+      <ExportTrigger loading={loading} />
       <HeaderPanel>
-        <ExportPanelBody state={state} onRun={run} />
+        <ExportPanelBody loading={loading} failure={failure} onRun={run} />
       </HeaderPanel>
     </Popover>
   );
 }
 
 // 読み上げの名前は常に「CSV出力」。
-function ExportTrigger({ state }: { state: CsvExportState }) {
+function ExportTrigger({ loading }: { loading: boolean }) {
   const t = useTranslations("rounds");
   return (
     <PopoverTrigger
       className={cn(buttonVariants({ variant: "ghost" }), "size-8 px-0")}
     >
       <span className="sr-only">{t("exportAction")}</span>
-      {state.status === "loading" ? (
+      {loading ? (
         <Loader2
           aria-hidden="true"
           data-testid="export-spinner"
@@ -88,10 +83,12 @@ function ExportTrigger({ state }: { state: CsvExportState }) {
 }
 
 function ExportPanelBody({
-  state,
+  loading,
+  failure,
   onRun,
 }: {
-  state: CsvExportState;
+  loading: boolean;
+  failure: CsvExportFailure | null;
   onRun: () => void;
 }) {
   const t = useTranslations("rounds");
@@ -105,13 +102,13 @@ function ExportPanelBody({
       <BusyButton
         type="button"
         className="mt-4 w-full"
-        busy={state.status === "loading"}
+        busy={loading}
         onClick={onRun}
       >
         {t("exportRun")}
       </BusyButton>
       <div role="status" className="shrink-0">
-        <ExportStatus state={state} />
+        <ExportFailure failure={failure} />
       </div>
     </>
   );

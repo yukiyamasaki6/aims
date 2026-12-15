@@ -301,9 +301,8 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
 
   // 送る前に、サインインと利用者を確かめる。別の利用者の変更を、ほかの利用者の認証で送らないため。
   async function sendAsUser(entries: Flight["entries"]): Promise<SendOutcome> {
-    const owner = user;
     const reading = await sessionReader.readSession();
-    if (reading.status !== "authenticated" || reading.userId !== owner) {
+    if (reading.status !== "authenticated" || reading.userId !== user) {
       return NOT_SENT;
     }
     return sender.send(entries);
@@ -437,7 +436,7 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
     const record = records.get(roundId);
     const plan = refreshPlan(record);
     if (plan !== "fetch") return plan;
-    const ticket = issueFetchTicket(user, record);
+    const ticket = issueFetchTicket(record);
     const result = await fetcher.round(roundId);
     if (result.status !== "ok") return result.status;
     const acceptance = acceptFetched(ticket, {
@@ -454,7 +453,7 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
   async function refreshAll(): Promise<void> {
     await ready;
     const stored = await storage.load(user);
-    const ticket = issueBulkTicket(user, stored, records);
+    const ticket = issueBulkTicket(stored, records);
     const [result] = await Promise.all([
       fetcher.rounds(ticket.targets),
       targetFaces.fetch(),

@@ -8,7 +8,6 @@ import {
   PROFILE_FAILED,
 } from "@/profile/profile-test-helpers";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
-import type { CodeOutcome } from "./member-outcome";
 import {
   createFakeMembership,
   renderWithMembership,
@@ -22,7 +21,7 @@ const invitationText = translatorFor("invitation");
 
 const CODE = "0123456789AB";
 const SHOWN = "0123-4567-89AB";
-const EXPIRES_AT = "2026-12-13T02:00:00.000Z";
+const EXPIRES_AT = "2099-12-13T02:00:00.000Z";
 const inviteOf = (code: string) => ({ code, expiresAt: EXPIRES_AT });
 
 beforeEach(async () => {
@@ -45,13 +44,12 @@ async function show(
   const profile = createProfileRig(
     options.userName === undefined ? "佐藤" : options.userName,
   );
-  membership.loadCode.mockResolvedValue({
-    status: "ok",
-    data: options.code ? inviteOf(options.code) : null,
-  });
   options.arrange?.(membership, profile);
   const onClose = vi.fn();
-  const dialog = <RoundInviteDialog roundId="round-1" onClose={onClose} />;
+  const invite = options.code ? inviteOf(options.code) : null;
+  const dialog = (
+    <RoundInviteDialog roundId="round-1" invite={invite} onClose={onClose} />
+  );
   const view = await renderWithMembership(dialog, membership, profile);
   await settle();
   return {
@@ -99,60 +97,83 @@ describe("RoundInviteDialog", () => {
     });
   });
 
-  it("開くたびに招待コードを読み直し、最新のコードを表示する", async () => {
+  it("端末の写しのコードを、読み込みを待たずに表示し、開いたときにラウンドを裏で取り直す", async () => {
     // Given
-    const view = await show({ code: CODE });
-    view.close();
-    view.membership.loadCode.mockResolvedValue({
-      status: "ok",
-      data: inviteOf("ABCDEFGHJKMN"),
-    });
+    const membership = createFakeMembership();
 
     // When
-    await view.open();
+    await renderWithMembership(
+      <RoundInviteDialog
+        roundId="round-1"
+        invite={inviteOf(CODE)}
+        onClose={vi.fn()}
+      />,
+      membership,
+    );
+    await settle();
 
     // Then
-    expect(view.membership.loadCode).toHaveBeenCalledTimes(2);
-    expect(queryCode()).toHaveTextContent("ABCD-EFGH-JKMN");
+    expect(queryCode()).toHaveTextContent(SHOWN);
+    expect(membership.load).toHaveBeenCalledExactlyOnceWith("round-1");
   });
 
-  it.each(["offline", "error"] as const)(
-    "招待コードの読み取りが%sなら、発行を出さず、再試行で読み直す",
-    async (status) => {
-      // Given
-      const view = await show({
-        arrange: (membership) => {
-          membership.loadCode.mockImplementationOnce(async () => {
-            if (status === "offline") membership.connectivity.goOffline();
-            return { status };
-          });
-        },
-      });
-      expect(
-        screen.getByText(
-          sharedText(status === "offline" ? "offline" : "fetchFailed"),
-        ),
-      ).toBeInTheDocument();
-      expect(queryIssue()).toBeNull();
+  it("通信できない間は取り直さず、復帰したときに取り直す。表示は端末の値のまま", async () => {
+    // Given
+    const membership = createFakeMembership();
+    membership.connectivity.goOffline();
 
-      // When
-      await press(button(sharedText("fetchRetry")));
+    // When
+    await renderWithMembership(
+      <RoundInviteDialog
+        roundId="round-1"
+        invite={inviteOf(CODE)}
+        onClose={vi.fn()}
+      />,
+      membership,
+    );
+    await settle();
 
-      // Then
-      expect(view.membership.loadCode).toHaveBeenCalledTimes(2);
-      expect(issue()).toBeEnabled();
-      expect(view.membership.issueCode).not.toHaveBeenCalled();
-    },
-  );
+    // Then
+    expect(queryCode()).toHaveTextContent(SHOWN);
+    expect(membership.load).not.toHaveBeenCalled();
 
-  it("発行すると、返ったコードを表示する", async () => {
+    // When
+    await act(async () => membership.connectivity.goOnline());
+
+    // Then
+    expect(membership.load).toHaveBeenCalledExactlyOnceWith("round-1");
+  });
+
+  it("期限が過ぎた端末のコードは表示せず、発行を出す", async () => {
+    // Given
+    const membership = createFakeMembership();
+
+    // When
+    await renderWithMembership(
+      <RoundInviteDialog
+        roundId="round-1"
+        invite={{ code: CODE, expiresAt: "2020-01-01T00:00:00.000Z" }}
+        onClose={vi.fn()}
+      />,
+      membership,
+    );
+    await settle();
+
+    // Then
+    expect(queryCode()).toBeNull();
+    expect(issue()).toBeEnabled();
+  });
+
+  it("発行すると、返ったコードを表示し、ラウンドを裏で取り直す", async () => {
     // Given
     const view = await show();
+    view.membership.load.mockClear();
 
     // When
     await press(issue());
 
     // Then
+    expect(view.membership.load).toHaveBeenCalledExactlyOnceWith("round-1");
     expect(view.membership.issueCode).toHaveBeenCalledExactlyOnceWith(
       "round-1",
       86_400,
@@ -160,14 +181,16 @@ describe("RoundInviteDialog", () => {
     expect(queryCode()).toHaveTextContent(SHOWN);
   });
 
-  it("表示中のコードで無効化し、発行の前の状態にする", async () => {
+  it("表示中のコードで無効化し、発行の前の状態にして、ラウンドを裏で取り直す", async () => {
     // Given
     const view = await show({ code: CODE });
+    view.membership.load.mockClear();
 
     // When
     await press(invalidate());
 
     // Then
+    expect(view.membership.load).toHaveBeenCalledExactlyOnceWith("round-1");
     expect(view.membership.deleteCode).toHaveBeenCalledExactlyOnceWith(
       "round-1",
     );
@@ -177,11 +200,10 @@ describe("RoundInviteDialog", () => {
   });
 
   it("発行が失敗(所有者でない、サーバーにないラウンドを含む)したら、共通の失敗の文言を示す", async () => {
-    const write: CodeOutcome["write"] = { status: "error" };
     // Given
     await show({
       arrange: (membership) => {
-        membership.issueCode.mockResolvedValue({ write, code: null });
+        membership.issueCode.mockResolvedValue({ status: "error" });
       },
     });
 
@@ -194,15 +216,12 @@ describe("RoundInviteDialog", () => {
     );
   });
 
-  it("無効化に失敗すると、共通の失敗の文言を示し、発行済みのまま、読み直さずに同じ操作を再試行できる", async () => {
+  it("無効化に失敗すると、共通の失敗の文言を示し、発行済みのまま、取り直さずに同じ操作を再試行できる", async () => {
     // Given
     const view = await show({
       code: CODE,
       arrange: (membership) => {
-        membership.deleteCode.mockResolvedValue({
-          write: { status: "error" },
-          code: null,
-        });
+        membership.deleteCode.mockResolvedValue({ status: "error" });
       },
     });
 
@@ -215,17 +234,14 @@ describe("RoundInviteDialog", () => {
     );
     expect(queryCode()).toHaveTextContent(SHOWN);
     expect(invalidate()).toBeEnabled();
-    expect(view.membership.loadCode).toHaveBeenCalledTimes(1);
+    expect(view.membership.load).toHaveBeenCalledTimes(1);
   });
 
   it("通信できず送れなかったら、案内を示して表示を保つ", async () => {
     // Given
     await show({
       arrange: (membership) => {
-        membership.issueCode.mockResolvedValue({
-          write: { status: "offline" },
-          code: null,
-        });
+        membership.issueCode.mockResolvedValue({ status: "offline" });
       },
     });
 

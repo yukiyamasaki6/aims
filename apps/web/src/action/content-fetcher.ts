@@ -1,6 +1,6 @@
 import type { QueryOutcome } from "@/server";
 import type { Clock, Connectivity } from "@/signals";
-import { type FetchFailure, fetchFailureOf } from "./fetch-result";
+import type { FetchFailure } from "./fetch-result";
 import { FETCH_TIMEOUT_MS, TIMED_OUT, withTimeLimit } from "./time-limit";
 
 // サインインの状態の読み取り。確かめられないときはunknownを返し、例外は投げない。
@@ -39,7 +39,10 @@ export function createContentFetcher(deps: {
   const { sessionReader, connectivity, clock } = deps;
 
   function failureNow(): FetchFailure {
-    return fetchFailureOf(connectivity.isOffline());
+    // 取得中に回線が落ちてオフラインになっていればofflineにし、復帰のonlineイベントで再取得できるようにする。それ以外は原因を断定せずerrorにする。
+    return connectivity.isOffline()
+      ? { status: "offline" }
+      : { status: "error" };
   }
 
   // サインインの状態を確かめる。認証済みでなければ、取得の結果をfailureで返す。
@@ -83,7 +86,6 @@ export function createContentFetcher(deps: {
   }
 
   // 全体をFETCH_TIMEOUT_MSで打ち切り、打ち切った時点の通信の可否でofflineかerrorにする(遅れて届いた結果は捨てる)。
-  // 端末の保存(IndexedDB)の待ちを含む取得も、その待ちを含めて打ち切る。
   async function fetchContent<T>(
     run: (session: Session) => PromiseLike<QueryOutcome<T>>,
   ): Promise<ContentResult<T>> {

@@ -7,15 +7,11 @@ import {
   type WhenOnline,
   whenOnlineOf,
 } from "@/action";
-import {
-  type InviteCode,
-  type InviteMatch,
-  normalizeInviteCode,
-} from "@/invitation";
+import type { InviteCode, InviteMatch } from "@/invitation";
 import type { QueryOutcome } from "@/server";
 import type { Connectivity } from "@/signals";
-import type { RefreshResult, RoundRecords } from "../ledger";
-import type { CodeOutcome, MemberOutcome, MemberWrite } from "./member-outcome";
+import type { RoundRecords } from "../ledger";
+import type { MemberOutcome, MemberWrite } from "./member-outcome";
 import {
   createMemberQueries,
   type MembershipDatabase,
@@ -23,12 +19,14 @@ import {
 } from "./member-queries";
 
 export type Membership = {
-  // 所有者のダイアログを開くときにラウンドを取り直す。
-  load(roundId: string): Promise<FetchResult<null>>;
-  loadCode(roundId: string): Promise<FetchResult<InviteCode | null>>;
-  // 有効期間は秒数で渡す。
-  issueCode(roundId: string, seconds: number): Promise<CodeOutcome>;
-  deleteCode(roundId: string): Promise<CodeOutcome>;
+  // 所有者のダイアログを開くときにラウンドを裏で取り直す。結果は待たず、失敗は黙って許す。
+  load(roundId: string): void;
+  // 有効期間は秒数で渡し、発行したコードと期限を返す。
+  issueCode(
+    roundId: string,
+    seconds: number | null,
+  ): Promise<FetchResult<InviteCode>>;
+  deleteCode(roundId: string): Promise<FetchResult<null>>;
   // 招待の先のラウンド。参加はしない。
   lookupInvite(
     code: string,
@@ -47,7 +45,7 @@ export type Membership = {
     keep: boolean,
     onLeft: (newRoundId: string | null) => void,
   ): Promise<MemberOutcome>;
-  // 参加や脱退で読める範囲が変わったことを購読する。
+  // 脱退で読める範囲が変わったことを購読する。
   onAccessChanged(listener: () => void): () => void;
   // 今オンラインなら直ちに、オフラインなら次の復帰で1回だけ呼ぶ。
   whenOnline: WhenOnline;
@@ -58,11 +56,6 @@ const REFUSED_UNSENT: MemberOutcome = {
   write: { status: "ok", data: { applied: false, reason: "UNSENT_RECORDS" } },
 };
 
-// 「見つからない」は画面が切り替わり、「延期」は作成がまだ届いていないため、取得失敗にはしない。
-function loadResultOf(refresh: RefreshResult): FetchResult<null> {
-  if (refresh === "offline" || refresh === "error") return { status: refresh };
-  return { status: "ok", data: null };
-}
 const ignore = () => {};
 
 export function createMembership(deps: {
@@ -79,7 +72,6 @@ export function createMembership(deps: {
   };
   const send = <T>(run: () => PromiseLike<QueryOutcome<T>>) =>
     content.fetchContent(run);
-  const loadCode = (roundId: string) => send(() => queries.loadCode(roundId));
 
   // offline以外は、失敗や時間切れでも書き込みが効いた可能性があるため、ラウンドを取り直す。結果は待たず、取り直しの失敗は黙って許す(表示は次の取得で直る)。
   const refreshInBackground = (roundId: string) => {
@@ -93,28 +85,8 @@ export function createMembership(deps: {
     return { write };
   };
 
-  // 発行の結果。表示するコードは応答のコードと期限から決め、読み直さない。失敗(先に発行されていた場合を含む)は、コードを変えない。
-  async function issue(roundId: string, seconds: number): Promise<CodeOutcome> {
-    const issued = await send(() => queries.issueCode(roundId, seconds));
-    if (issued.status !== "ok") return { write: issued, code: null };
-    return {
-      write: { status: "ok", data: "done" },
-      code: { status: "ok", data: issued.data },
-    };
-  }
-
-  // 無効化の結果。表示するコードは応答から決め、読み直さない。
-  // - 成功と、権限が無かった(所有者でなくなっている): コードは無い。権限が無かったときは、ラウンドを裏で取り直し、画面を切り替える。
-  // - offline、失敗(結果不明を含む): コードを変えない(発行済みに留まり、同じ操作を再試行できる)。
-  async function invalidate(roundId: string): Promise<CodeOutcome> {
-    const write = await send(() => queries.deleteCode(roundId));
-    if (write.status !== "ok") return { write, code: null };
-    if (write.data === "forbidden") refreshInBackground(roundId);
-    return { write, code: { status: "ok", data: null } };
-  }
-
   // 未送信の記録は、脱退後に送ると権限がなく捨てられるため、脱退を送らない。
-  // 成功時は通知、呼び出し側の動き、記録の保持終了、取り直し開始の順に行う。複製先があれば、一覧に出るように取得も始める。
+  // 成功時は通知、呼び出し側の動き、記録の保持終了の順に行う。複製先があれば、一覧に出るように取得も始める。元のラウンドは取り直さない(抜けた後に表示する画面が無い)。
   // 画面の表示が記録の破棄で変わる前に移動できるよう、呼び出し側の動きを先にする。
   // 失敗か結果不明なら記録を保持し、ラウンドを取り直す。
   async function leave(
@@ -132,23 +104,16 @@ export function createMembership(deps: {
     accessChanged();
     onLeft(newRoundId);
     records.forget(roundId);
-    refreshInBackground(roundId);
     if (newRoundId) refreshInBackground(newRoundId);
     return { write };
   }
   return {
-    load: async (roundId) => loadResultOf(await records.refresh(roundId)),
-    loadCode,
-    issueCode: issue,
-    deleteCode: invalidate,
-    lookupInvite: (code) =>
-      send(() => queries.lookup(normalizeInviteCode(code))),
-    async join(code) {
-      const result = await send(() => queries.join(normalizeInviteCode(code)));
-      // 結果不明でも参加が成立した可能性があるため、offline以外は履歴側へ通知する。
-      if (result.status !== "offline") accessChanged();
-      return result;
-    },
+    load: refreshInBackground,
+    issueCode: (roundId, seconds) =>
+      send(() => queries.issueCode(roundId, seconds)),
+    deleteCode: (roundId) => send(() => queries.deleteCode(roundId)),
+    lookupInvite: (code) => send(() => queries.lookup(code)),
+    join: (code) => send(() => queries.join(code)),
     setNumber: async (roundId, userId, shooterNumber) =>
       settled(
         roundId,

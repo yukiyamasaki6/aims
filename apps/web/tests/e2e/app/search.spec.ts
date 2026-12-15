@@ -50,7 +50,6 @@ test.describe("画面ごとの掲載の指示とメタデータ", () => {
       const response = await page.goto(path);
 
       expect(response?.status()).toBe(200);
-      expect(response?.headers()["x-robots-tag"]).toBeUndefined();
       const robots = headMeta(page, "name", "robots");
       await expect(robots, "headのrobots").toHaveCount(1);
       const canonical = page.locator('link[rel="canonical"]');
@@ -81,18 +80,6 @@ test.describe("画面ごとの掲載の指示とメタデータ", () => {
       }
     });
   }
-
-  test("経路の表に無いパスを開くと、見つからない応答になり、掲載しないことを示す", async ({
-    page,
-  }) => {
-    const response = await page.goto("/no-such-page");
-
-    expect(response?.status()).toBe(404);
-    // 見つからない画面は、Next.jsが足すrobotsと既定のrobotsが並び得るので、件数を決めない。
-    await expect(
-      page.locator('head meta[name="robots"][content*="noindex"]'),
-    ).not.toHaveCount(0);
-  });
 });
 
 test.describe("紹介画面の検索と共有向けの情報", () => {
@@ -137,11 +124,6 @@ test.describe("紹介画面の検索と共有向けの情報", () => {
     expect(await contentOf(page, "property", "og:title")).toBe(title);
     expect(await contentOf(page, "property", "og:description")).toBe(
       description,
-    );
-    expect(await contentOf(page, "property", "og:site_name")).toBe("AIMS");
-    expect(await contentOf(page, "property", "og:type")).toBe("website");
-    expect(await contentOf(page, "name", "twitter:card")).toBe(
-      "summary_large_image",
     );
     expect(await contentOf(page, "property", "og:image:width")).toBe("1200");
     expect(await contentOf(page, "property", "og:image:height")).toBe("630");

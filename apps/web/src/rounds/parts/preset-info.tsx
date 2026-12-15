@@ -1,5 +1,3 @@
-"use client";
-
 import { useTranslations } from "next-intl";
 import type { TargetFaceView } from "../rules";
 import { TargetFaceInfo } from "./target-face-info";
@@ -59,7 +57,7 @@ export function DistanceInfo({
   );
 }
 
-export type DistanceInfoItem = {
+type DistanceInfoItem = {
   key: string;
   distance: number | null;
   isMarked: boolean;

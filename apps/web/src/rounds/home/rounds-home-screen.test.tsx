@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
+import { InvitationProvider } from "@/invitation";
+import { createFakeBrowserInvitation } from "@/invitation/browser-invitation-test-helpers";
 import { ProfileProvider } from "@/profile";
 import { createProfileRig } from "@/profile/profile-test-helpers";
 import { NEW_ROUND_PATH, roundPath } from "@/routes";
@@ -36,17 +38,24 @@ type Harness = Awaited<ReturnType<typeof createMembershipHarness>>;
 // 記録の持ち主(実物)と所有者の操作(実物。データベースの接続は偽物)の文脈で、ホームを描く。
 function renderHome(
   harness: Pick<Harness, "records" | "membership">,
-  follow = vi.fn(),
+  go = vi.fn(),
   profileRig = createProfileRig(),
 ) {
+  const browser = createFakeBrowserInvitation();
+  browser.navigation.go = go;
   const user = userEvent.setup();
   render(
     <IntlTestProvider>
       <ProfileProvider profile={profileRig.profile}>
         <RoundRecordsProvider records={harness.records}>
           <MembershipProvider membership={harness.membership}>
-            <AppLinkProvider follow={follow}>
-              <RoundsHomeScreen />
+            <AppLinkProvider follow={vi.fn()}>
+              <InvitationProvider
+                invitation={browser.invitation}
+                navigation={browser.navigation}
+              >
+                <RoundsHomeScreen />
+              </InvitationProvider>
             </AppLinkProvider>
           </MembershipProvider>
         </RoundRecordsProvider>
@@ -83,11 +92,11 @@ describe("RoundsHomeScreen", () => {
   describe("コードで参加する入口", () => {
     const invitationText = translatorFor("invitation");
 
-    it("入力欄に貼り付けた小文字とハイフンの入るコードを、正規化して参加の画面へ移り、参加はしない", async () => {
+    it("入力欄に貼り付けた小文字とハイフンの入るコードを、入力のまま参加の画面へ進み、参加はしない", async () => {
       // Given
       const harness = await createMembershipHarness();
-      const follow = vi.fn();
-      const user = renderHome(harness, follow);
+      const go = vi.fn();
+      const user = renderHome(harness, go);
       await user.click(screen.getByRole("button", { name: t("joinRound") }));
       const dialog = await screen.findByRole("dialog", {
         name: t("joinRound"),
@@ -105,9 +114,8 @@ describe("RoundsHomeScreen", () => {
       );
 
       // Then
-      expect(follow).toHaveBeenCalledExactlyOnceWith(
-        "/rounds/join?invite=ABCD0111EFGH",
-        false,
+      expect(go).toHaveBeenCalledExactlyOnceWith(
+        "/rounds/join?invite=abcd-oil1-efgh",
       );
       expect(harness.rpc).not.toHaveBeenCalled();
     });

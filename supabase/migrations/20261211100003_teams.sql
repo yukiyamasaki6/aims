@@ -112,7 +112,7 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.is_team_admin(target_team_id uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.is_team_admin(target_team_id uuid) TO authenticated;
 
--- チームの書き込み。多くは操作者の利用者の行をロックする(招待コードの発行と参加はロックしない)。所属を変える操作は、チームの行もロックして順に処理する。
+-- チームの書き込み。所属を変える操作は、チームの行をロックして順に処理する。操作者の利用者の行はロックしない(退会が取る行を取った後に本人を指す行を追加する関数だけが、先に利用者の行をロックする。整合は外部キーとチームの行のロックが守る)。
 -- 
 -- チームのIDはDBが決める。作った人が管理者になる。
 CREATE FUNCTION public.create_team(p_name text) RETURNS uuid
@@ -122,7 +122,6 @@ CREATE FUNCTION public.create_team(p_name text) RETURNS uuid
 declare
   v_team_id uuid;
 begin
-  perform 1 from public.users where id = auth.uid() for key share;
   if not exists (select 1 from public.users u where u.id = auth.uid() and u.name is not null) then
     raise exception 'team_creator_unnamed' using errcode = 'PT409';
   end if;
@@ -143,7 +142,6 @@ CREATE FUNCTION public.rename_team(p_team_id uuid, p_name text) RETURNS void
     SET search_path TO ''
     AS $$
 begin
-  perform 1 from public.users where id = auth.uid() for key share;
   if not public.is_team_admin(p_team_id) then
     raise exception 'rename_team_forbidden' using errcode = 'PT403';
   end if;
@@ -160,7 +158,6 @@ CREATE FUNCTION public.delete_team(p_team_id uuid) RETURNS void
     SET search_path TO ''
     AS $$
 begin
-  perform 1 from public.users where id = auth.uid() for key share;
   if not public.is_team_admin(p_team_id) then
     raise exception 'delete_team_forbidden' using errcode = 'PT403';
   end if;
@@ -199,7 +196,6 @@ CREATE FUNCTION public.delete_team_invite_code(p_team_id uuid) RETURNS void
     SET search_path TO ''
     AS $$
 begin
-  perform 1 from public.users where id = auth.uid() for key share;
   if not public.is_team_admin(p_team_id) then
     raise exception 'delete_team_invite_code_forbidden' using errcode = 'PT403';
   end if;
@@ -237,9 +233,6 @@ GRANT EXECUTE ON FUNCTION public.join_team(p_invite_code text) TO authenticated;
 create function public.lookup_team_invite(p_invite_code text) returns table (name text, admin_names text[], member_count integer)
 language plpgsql stable security definer set search_path to '' as $$
 begin
-  if not exists (select 1 from public.users u where u.id = auth.uid()) then
-    raise exception 'lookup_team_invite_forbidden' using errcode = 'PT403';
-  end if;
   return query
     select t.name, array(
       select u.name from public.team_members tm join public.users u on u.id = tm.user_id
@@ -261,7 +254,6 @@ CREATE FUNCTION public.remove_team_member(p_team_id uuid, p_user_id uuid) RETURN
     SET search_path TO ''
     AS $$
 begin
-  perform 1 from public.users where id = auth.uid() for key share;
   perform 1 from public.teams where id = p_team_id for update;
   -- 脱退はメンバーが、ほかの人を外すのはチームの管理者が行える。
   if (p_user_id = auth.uid() and not public.is_team_member(p_team_id))
@@ -281,7 +273,6 @@ CREATE FUNCTION public.set_team_member_role(p_team_id uuid, p_user_id uuid, p_ro
     SET search_path TO ''
     AS $$
 begin
-  perform 1 from public.users where id = auth.uid() for key share;
   perform 1 from public.teams where id = p_team_id for update;
   if not public.is_team_admin(p_team_id) then
     raise exception 'set_team_member_role_forbidden' using errcode = 'PT403';

@@ -8,7 +8,7 @@ import {
 } from "./legal-version";
 
 // 実際の文書のファイルの置き場(src/content/legal/<種類>/)。テストとE2Eは、apps/webを作業ディレクトリにして動く。
-export function legalContentDirOf(kind: LegalKind): string {
+function legalContentDirOf(kind: LegalKind): string {
   return path.join(process.cwd(), "src", "content", "legal", kind);
 }
 

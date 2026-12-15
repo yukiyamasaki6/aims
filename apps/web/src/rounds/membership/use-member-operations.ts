@@ -1,7 +1,7 @@
 "use client";
 
-import { useOperation } from "@/action";
-import { useFetchResult } from "@/ui";
+import { useEffect } from "react";
+import { useOperation } from "@/ui";
 import {
   type MemberFailure,
   type MemberOutcome,
@@ -24,11 +24,8 @@ function useMemberOperation() {
   return {
     ...operation,
     clearFailure: () => setFailure(null),
-    async run(
-      next: PendingMemberOperation,
-      send: () => Promise<MemberOutcome>,
-    ): Promise<MemberOutcome | undefined> {
-      const outcome = await run(
+    run(next: PendingMemberOperation, send: () => Promise<MemberOutcome>) {
+      return run(
         next,
         send,
         (sent) => memberFailureOf(next.operation, sent),
@@ -37,7 +34,6 @@ function useMemberOperation() {
           write.status === "ok" &&
           write.data.applied,
       );
-      return outcome;
     },
   };
 }
@@ -64,8 +60,11 @@ export function useRoundLeave(
 // 操作の後のラウンドの取り直しは待たない。操作の応答で操作を解き、取り直しは裏で行い、失敗しても操作の失敗にしない。
 export function useRoundMembers(roundId: string) {
   const membership = useMembership();
-  // 開いたときの取り直し。結果は表示せず、届いた内容は画面の状態に反映される。
-  useFetchResult(() => membership.load(roundId), membership.whenOnline);
+  // 開いたときの取り直し(オフラインなら復帰で1回)。結果は表示せず、届いた内容は画面の状態に反映される。
+  useEffect(
+    () => membership.whenOnline(() => membership.load(roundId)),
+    [membership, roundId],
+  );
   const { run, ...operation } = useMemberOperation();
 
   return {

@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { SETTINGS_ACCOUNT_HASH } from "@/routes";
+import { PRIVACY_PATH, SETTINGS_ACCOUNT_HASH, TERMS_PATH } from "@/routes";
 import type { SettingsRoute, SettingsView } from "@/shell";
 import {
   type FakeViewport,
@@ -196,6 +196,10 @@ describe("SettingsPanelEntry", () => {
       );
       for (const kind of ["terms", "privacy"] as const) {
         const link = panel.getByRole("link", { name: legalText(kind) });
+        expect(link).toHaveAttribute(
+          "href",
+          { terms: TERMS_PATH, privacy: PRIVACY_PATH }[kind],
+        );
         expect(link).toHaveAttribute("target", "_blank");
         expect(link).toHaveAttribute("rel", "noopener noreferrer");
       }

@@ -97,9 +97,6 @@ describe("サインインの画面の枠", () => {
     expect(main).toContainElement(
       screen.getByRole("button", { name: authText("emailContinue") }),
     );
-    expect(
-      within(main).queryByRole("img", { name: sharedText("logoAlt") }),
-    ).toBeNull();
     expect(widget.siteKey).toBe(SITE_KEY);
   });
 
@@ -115,6 +112,22 @@ describe("サインインの画面の枠", () => {
       const link = screen.getByRole("link", { name: legalText(kind) });
       expect(link).toHaveAttribute("target", "_blank");
       expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    }
+  });
+
+  it("コード入力の段階には、同意の文を出さない", async () => {
+    // Given
+    const h = setup();
+    h.render();
+    const user = userEvent.setup();
+
+    // When
+    await sendEmail(user);
+
+    // Then
+    await screen.findByPlaceholderText(authText("otpCodePlaceholder"));
+    for (const kind of ["terms", "privacy"] as const) {
+      expect(screen.queryByRole("link", { name: legalText(kind) })).toBeNull();
     }
   });
 
@@ -369,55 +382,34 @@ describe("サインインの画面のメールのコード", () => {
       shouldCreateUser: true,
     });
   });
-  it("メール入力の段階では戻るボタンを表示しない", () => {
+  it("確認の処理中に戻るを押しても、コード入力のままになる", async () => {
     // Given
+    const h = setup();
+    h.render();
+    const user = userEvent.setup();
+    await sendEmail(user);
+    h.authenticator.verifyCode.mockReturnValue(new Promise(() => {}));
+    await user.type(
+      screen.getByPlaceholderText(authText("otpCodePlaceholder")),
+      "123456",
+    );
+    await user.click(
+      screen.getByRole("button", { name: authText("otpVerify") }),
+    );
+    const back = screen.getByRole("button", { name: authText("back") });
+
     // When
-    setup().render();
+    await user.click(back);
+
     // Then
-    expect(screen.queryByRole("button", { name: authText("back") })).toBeNull();
+    expect(back).toBeDisabled();
+    expect(
+      screen.getByPlaceholderText(authText("otpCodePlaceholder")),
+    ).toBeVisible();
+    expect(
+      screen.queryByPlaceholderText(authText("emailPlaceholder")),
+    ).toBeNull();
   });
-
-  it.each(["verify", "send"] as const)(
-    "%sの処理中に戻るを押しても、コード入力のままになる",
-    async (pending) => {
-      // Given
-      const h = setup();
-      h.render();
-      const user = userEvent.setup();
-      await sendEmail(user);
-      if (pending === "verify") {
-        h.authenticator.verifyCode.mockReturnValue(new Promise(() => {}));
-        await user.type(
-          screen.getByPlaceholderText(authText("otpCodePlaceholder")),
-          "123456",
-        );
-        await user.click(
-          screen.getByRole("button", { name: authText("otpVerify") }),
-        );
-      } else {
-        for (let second = 0; second < 60; second += 1)
-          await act(() => h.clock.advanceAsync(1000));
-        h.authenticator.sendCode.mockReturnValue(new Promise(() => {}));
-        act(() => widget.onVerify?.("resend-check"));
-        await user.click(
-          screen.getByRole("button", { name: authText("otpResend") }),
-        );
-      }
-      const back = screen.getByRole("button", { name: authText("back") });
-
-      // When
-      await user.click(back);
-
-      // Then
-      expect(back).toBeDisabled();
-      expect(
-        screen.getByPlaceholderText(authText("otpCodePlaceholder")),
-      ).toBeVisible();
-      expect(
-        screen.queryByPlaceholderText(authText("emailPlaceholder")),
-      ).toBeNull();
-    },
-  );
   it("戻るとメールと待機を残しコードを破棄する", async () => {
     // Given
     setup().render();

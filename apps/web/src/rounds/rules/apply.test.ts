@@ -739,6 +739,7 @@ describe("round.created", () => {
         readOnly: false,
       },
       owners: [{ user_id: "user-1", shooter_number: 1, name: null }],
+      invite: null,
       distances: [
         {
           id: "d-1",

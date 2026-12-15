@@ -107,9 +107,14 @@ describe("プリセットとして保存", () => {
 
     // Then
     expect(busy).toBeTruthy();
+    const failure = await screen.findByText(t("presetSaveFailure.saveFailed"));
+    // 欄に起因しない失敗は、欄を赤くせず、ボタンの下に出す。
     expect(
-      await screen.findByText(t("presetSaveFailure.saveFailed")),
-    ).toBeInTheDocument();
+      screen
+        .getByTestId("save-as-preset-confirm")
+        .compareDocumentPosition(failure),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByTestId("save-as-preset-name")).not.toBeInvalid();
     expect(screen.getByTestId("save-as-preset-name")).toHaveValue("練習");
   });
 
@@ -130,6 +135,7 @@ describe("プリセットとして保存", () => {
         t("presetSaveFailure.nameTooLong", { max: String(NAME_MAX_LENGTH) }),
       ),
     ).toBeInTheDocument();
+    expect(screen.getByTestId("save-as-preset-name")).toBeInvalid();
     expect(savePreset).not.toHaveBeenCalled();
   });
 

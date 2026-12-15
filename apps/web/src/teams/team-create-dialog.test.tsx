@@ -187,6 +187,7 @@ describe("TeamCreateDialog", () => {
 
       // Then
       expect(screen.getByRole("alert")).toHaveTextContent(message);
+      expect(nameInput()).not.toBeInvalid();
       expect(nameInput()).toHaveValue("夜練");
       expect(createButton()).toBeEnabled();
       expect(rig.navigation.go).not.toHaveBeenCalled();

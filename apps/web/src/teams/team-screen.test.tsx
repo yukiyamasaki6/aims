@@ -182,7 +182,7 @@ async function renameTeam(user: User, name: string, from = "朝練") {
 
 describe("TeamScreen", () => {
   describe("読み込み", () => {
-    it("読み込みの間は、戻ると読み込み中の表示だけを出す", () => {
+    it("読み込みの間は、戻る・見出し・「脱退」を先に出し、チーム名とメンバーの場所だけを読み込み中の表示にして、「脱退」は押せず、管理者の操作は出さない", () => {
       // Given
       const arrange: Arrange = ({ reads }) => {
         reads.team.mockReturnValue(pending());
@@ -192,14 +192,27 @@ describe("TeamScreen", () => {
       renderWithTeams(<TeamScreen />, {}, arrange);
 
       // Then
-      expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
       expect(screen.getByRole("link", { name: t("back") })).toHaveAttribute(
         "href",
         "/teams",
       );
       expect(screen.getAllByRole("link")).toHaveLength(1);
-      expect(screen.queryAllByRole("button")).toEqual([]);
-      expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+      expect(screen.getByRole("heading", { name: t("members") })).toBeVisible();
+      expect(
+        screen.getByRole("heading", { name: t("teamManagement") }),
+      ).toBeVisible();
+      expect(screen.getAllByRole("listitem")).toHaveLength(3);
+      expect(document.querySelectorAll('[aria-busy="true"]')).toHaveLength(1);
+      expect(screen.getAllByRole("button")).toEqual([
+        screen.getByRole("button", { name: t("leaveTeam") }),
+      ]);
+      expect(
+        screen.getByRole("button", { name: t("leaveTeam") }),
+      ).toBeDisabled();
+      expect(
+        screen.queryByRole("button", { name: t("deleteTeam") }),
+      ).toBeNull();
+      expect(screen.queryByRole("button", { name: t("invite") })).toBeNull();
     });
 
     it("URLのIDのチームを読み、チームの名前を見出しにして、メンバーを表示する", async () => {
@@ -333,7 +346,8 @@ describe("TeamScreen", () => {
 
         // Then
         expect(nameInput()).toHaveValue("夜練");
-        expect(nameInput()).toHaveAccessibleDescription(message);
+        expect(screen.getByRole("alert")).toHaveTextContent(message);
+        expect(nameInput()).not.toBeInvalid();
         expect(saveName()).toBeEnabled();
       },
     );
@@ -498,7 +512,7 @@ describe("TeamScreen", () => {
       expect(dialog).not.toHaveTextContent("チームを削除してください");
       expect(confirmButton()).toBeInTheDocument();
       expect(cancelButton()).toBeInTheDocument();
-      expect(screen.queryByRole("alert")).toBeNull();
+      expect(within(dialog).getAllByRole("alert")).toHaveLength(1);
       expect(rig.reads.team).toHaveBeenCalledTimes(2);
       await user.click(cancelButton());
       expect(screen.queryByRole("dialog")).toBeNull();
@@ -535,7 +549,7 @@ describe("TeamScreen", () => {
         // Then
         expect(screen.getByRole("dialog")).toHaveTextContent(text);
         expect(confirmButton()).toBeInTheDocument();
-        expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.getAllByRole("alert")).toHaveLength(1);
       },
     );
   });
@@ -664,7 +678,7 @@ describe("TeamScreen", () => {
       expect(dialog).toHaveTextContent(t("soleAdminFailure.leaveTeam"));
       expect(dialog).not.toHaveTextContent("チームを削除してください");
       expect(confirmButton()).toBeInTheDocument();
-      expect(screen.queryByRole("alert")).toBeNull();
+      expect(within(dialog).getAllByRole("alert")).toHaveLength(1);
       expect(rig.navigation.replace).not.toHaveBeenCalled();
       expect(rig.reads.team).toHaveBeenCalledTimes(2);
       await user.click(cancelButton());

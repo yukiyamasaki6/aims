@@ -179,6 +179,7 @@ export function serverRound(
       created_at: `2026-12-01T00:00:0${index}Z`,
       users: { name: null },
     })),
+    invite: null,
     distances: [
       {
         id: distanceId,

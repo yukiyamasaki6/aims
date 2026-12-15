@@ -223,7 +223,7 @@ function ScorecardActions({
       />
       {!state.readOnly && (
         <>
-          <RoundInviteButton roundId={roundId} />
+          <RoundInviteButton roundId={roundId} invite={state.invite} />
           <RoundMenu
             roundId={roundId}
             onShooters={onShooters}
@@ -286,8 +286,6 @@ function ScorecardBody({
   const t = useTranslations("rounds");
   const records = useRoundRecords();
   const editing = useDistanceEditing(roundId, input);
-  // 距離の無い入力中のラウンドを開いたときは、設定のダイアログを最初から開く。
-  const [initiallyEmpty] = useState(state.distances.length === 0);
   const { roundConfig, distances, shots, readOnly } = state;
   // 記録済みのマスに射手の番号を添えるのは、ラウンド全体の矢の射手が2種類以上のときである。
   const showShooterNumber =
@@ -299,7 +297,7 @@ function ScorecardBody({
       <RoundConfigPanel
         config={roundConfig}
         readOnly={readOnly}
-        defaultExpanded={initiallyEmpty && inProgress}
+        defaultExpanded={state.distances.length === 0 && inProgress}
         hasUnmarkedDistances={distances.some((d) => !d.is_marked)}
         onSave={(changes) => records.changeConfig(roundId, changes)}
       />

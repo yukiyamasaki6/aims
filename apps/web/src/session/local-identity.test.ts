@@ -69,6 +69,41 @@ describe("端末の識別情報とアカウントの概要の記録(サインイ
     expect(written).toEqual({ ...linked, google: null });
   });
 
+  it("ユーザー名を持つ概要は、名前の項目の無い書き直し(サインインの通知)で名前を失わず、別の利用者へ引き継がない", () => {
+    // Given
+    const { localIdentity, emit } = setup();
+    localIdentity.start();
+    emit({ kind: "signed-in", userId: "user-1", summary: linked });
+    localIdentity.summaries.write({ ...linked, userName: "佐藤" });
+
+    // When
+    emit({ kind: "signed-in", userId: "user-1", summary: linked });
+    const sameUser = localIdentity.summaries.read()?.userName;
+    emit({
+      kind: "signed-in",
+      userId: "user-2",
+      summary: { ...linked, userId: "user-2" },
+    });
+
+    // Then
+    expect(sameUser).toBe("佐藤");
+    expect(localIdentity.summaries.read()?.userName).toBeUndefined();
+  });
+
+  it("名前を決めていない(null)と記録した概要は、書き直しでもnullのまま残る", () => {
+    // Given
+    const { localIdentity, emit } = setup();
+    localIdentity.start();
+    emit({ kind: "signed-in", userId: "user-1", summary: linked });
+    localIdentity.summaries.write({ ...linked, userName: null });
+
+    // When
+    localIdentity.summaries.write(linked);
+
+    // Then
+    expect(localIdentity.summaries.read()?.userName).toBeNull();
+  });
+
   it("signed-outでは、識別情報と概要の記録を消す", () => {
     // Given
     const { localIdentity, emit } = setup();

@@ -2,11 +2,12 @@
 
 import { Pencil } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type FormEvent, useId, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 import { BusyButton } from "./busy-button";
 import { Dialog, DialogContent, DialogTitle } from "./dialog";
 import { FieldError } from "./field-error";
 import { Input } from "./input";
+import { useOperation } from "./use-operation";
 
 type NameFields = {
   label: string;
@@ -20,7 +21,7 @@ type NameFields = {
   onSave: (name: string) => string | null | Promise<string | null>;
 };
 
-// 名前の1つの欄と、その下の幅いっぱいの確定。失敗は入力を保ったまま示す。保存の成功と、同じ値の確定で`onDone`を呼ぶ。
+// 名前の1つの欄と、その下の幅いっぱいの確定。入力の検査の失敗は欄の下、保存の失敗は確定の下に、入力を保ったまま示す。保存の成功と、同じ値の確定で`onDone`を呼ぶ。
 export function NameForm({
   label,
   value,
@@ -39,27 +40,29 @@ export function NameForm({
   const errorId = useId();
   const [opened] = useState(value);
   const [draft, setDraft] = useState(value);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const sending = useRef(false);
-  const changeBusy = (next: boolean) => {
-    sending.current = next;
-    setBusy(next);
-    onBusyChange?.(next);
-  };
+  // 入力の検査の失敗は欄に、保存(通信)の失敗はボタンの下に示す。
+  const [invalid, setInvalid] = useState<string | null>(null);
+  const { pending, failure, setFailure, run } = useOperation<true, string>();
+  const busy = pending !== null;
+  // 取り外されるときは、処理中を解いて親へ知らせる(親が処理中のまま閉じ込められない)。
+  useEffect(() => {
+    onBusyChange?.(busy);
+    return () => onBusyChange?.(false);
+  }, [busy, onBusyChange]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (sending.current) return;
-    const invalid = validate?.(draft) ?? null;
-    setError(invalid);
-    if (invalid !== null) return;
+    const rejected = validate?.(draft) ?? null;
+    setInvalid(rejected);
+    setFailure(null);
+    if (rejected !== null) return;
     if (draft === opened) return onDone?.();
-    changeBusy(true);
-    const failure = await onSave(draft);
-    changeBusy(false);
-    setError(failure);
-    if (failure === null) onDone?.();
+    const failed = await run(
+      true,
+      async () => onSave(draft),
+      (result) => result,
+    );
+    if (failed === null) onDone?.();
   }
 
   return (
@@ -67,7 +70,7 @@ export function NameForm({
       className="flex flex-col gap-3"
       onSubmit={(event) => void submit(event)}
     >
-      <FieldError errorId={errorId} error={error ?? undefined}>
+      <FieldError errorId={errorId} error={invalid ?? undefined}>
         {(aria) => (
           <>
             <label htmlFor={inputId} className="text-muted-foreground text-xs">
@@ -86,6 +89,11 @@ export function NameForm({
       <BusyButton type="submit" className="w-full" busy={busy}>
         {submitLabel ?? t("nameSave")}
       </BusyButton>
+      {failure !== null && (
+        <p role="alert" className="text-center text-destructive text-sm">
+          {failure}
+        </p>
+      )}
     </form>
   );
 }

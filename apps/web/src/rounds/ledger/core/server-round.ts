@@ -33,6 +33,8 @@ export type ServerRound = Pick<
 > & {
   status: RoundStatus;
   owners: ServerOwner[];
+  // 所有者だけが読める、有効な招待コード。無ければnull。
+  invite: Pick<Tables<"round_invites">, "code" | "expires_at"> | null;
   distances: ServerDistance[];
 };
 
@@ -75,6 +77,10 @@ export function baseOfServerRound(
         readOnly: !owners.some((owner) => owner.user_id === userId),
       },
       owners,
+      invite: round.invite && {
+        code: round.invite.code,
+        expiresAt: round.invite.expires_at,
+      },
       distances,
       shots,
     },

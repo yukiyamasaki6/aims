@@ -3,6 +3,7 @@
 import { MoreHorizontal, UserRoundPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import type { InviteCode } from "@/invitation";
 import {
   ConfirmDialog,
   DropdownMenu,
@@ -44,7 +45,13 @@ export function RoundNameEditor({
 }
 
 // 招待のボタン。押すと招待のダイアログを開く。
-export function RoundInviteButton({ roundId }: { roundId: string }) {
+export function RoundInviteButton({
+  roundId,
+  invite,
+}: {
+  roundId: string;
+  invite: InviteCode | null;
+}) {
   const t = useTranslations("rounds");
   const [open, setOpen] = useState(false);
   return (
@@ -59,13 +66,17 @@ export function RoundInviteButton({ roundId }: { roundId: string }) {
         <UserRoundPlus className="size-6" />
       </button>
       {open && (
-        <RoundInviteDialog roundId={roundId} onClose={() => setOpen(false)} />
+        <RoundInviteDialog
+          roundId={roundId}
+          invite={invite}
+          onClose={() => setOpen(false)}
+        />
       )}
     </>
   );
 }
 
-// ラウンドのメニュー。「射手を登録」と、ほかに所有者がいる(`shared`)ときは「ラウンドから抜ける」、いないときは「ラウンドを削除」を出す。確認のダイアログは項目が替わっても開いたままにする。
+// ラウンドのメニュー。「射手を登録」と、ほかに所有者がいる(`shared`)ときは「ラウンドから抜ける」、いないときは「ラウンドを削除」を出す。確認のダイアログは項目が替わっても開いたままにし、開いている間だけ描く。
 export function RoundMenu({
   roundId,
   shared,
@@ -114,12 +125,13 @@ export function RoundMenu({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <RoundLeaveDialog
-        open={leaveOpen}
-        onClose={() => setLeaveOpen(false)}
-        roundId={roundId}
-        onLeft={onLeft}
-      />
+      {leaveOpen && (
+        <RoundLeaveDialog
+          onClose={() => setLeaveOpen(false)}
+          roundId={roundId}
+          onLeft={onLeft}
+        />
+      )}
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}

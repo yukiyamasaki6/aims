@@ -62,7 +62,7 @@ describe("useScreenView", () => {
     expect(received).toBe(15);
   });
 
-  it("再描画しても、dispatch、resetCheck、isMountedは同じ参照である", () => {
+  it("再描画しても、dispatch、resetCheckは同じ参照である", () => {
     // Given
     const { result, rerender } = setup();
     const before = result.current.view;
@@ -74,7 +74,6 @@ describe("useScreenView", () => {
     // Then
     expect(result.current.view.dispatch).toBe(before.dispatch);
     expect(result.current.view.resetCheck).toBe(before.resetCheck);
-    expect(result.current.view.isMounted).toBe(before.isMounted);
   });
 
   it("resetCheckは、セキュリティチェックのウィジェットをやり直す", () => {
@@ -99,20 +98,6 @@ describe("useScreenView", () => {
 
     // Then
     expect(run).not.toThrow();
-  });
-
-  it("表示中の判定は、アンマウントで偽になる", () => {
-    // Given
-    const { result, unmount } = setup();
-    const { view } = result.current;
-    const before = view.isMounted();
-
-    // When
-    unmount();
-
-    // Then
-    expect(before).toBe(true);
-    expect(view.isMounted()).toBe(false);
   });
 
   describe("begin", () => {

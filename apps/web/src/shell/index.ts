@@ -1,4 +1,4 @@
-export { AppLink, AppLinkProvider, useAppFollow } from "./app-link";
+export { AppLink, AppLinkProvider } from "./app-link";
 export { BACK_CONTROL_CLASS, BackIcon } from "./back-control";
 export {
   createBrowserPageNavigation,

@@ -129,9 +129,8 @@ describe("RoundJoinScreen", () => {
 
     // Then
     expect(view.membership.join).toHaveBeenCalledExactlyOnceWith(CODE);
-    expect(view.follow).toHaveBeenCalledExactlyOnceWith(
+    expect(view.browser.navigation.replace).toHaveBeenCalledExactlyOnceWith(
       "/rounds/round-1?assign=1",
-      true,
     );
     expect(view.membership.load).not.toHaveBeenCalled();
   });
@@ -181,7 +180,7 @@ describe("RoundJoinScreen", () => {
       ["有効なコード", found("秋の記録会"), true],
       ["無効なコード", UNMATCHED, false],
     ])(
-      "%sでも、名前の設定を先に出し、設定に成功してから照会して結果を出し、自動では参加しない",
+      "%sでも、名前の設定を先に出し、設定に成功してから結果を出し、自動では参加しない",
       async (_name, looked, usable) => {
         // Given
         const view = await show({
@@ -192,7 +191,6 @@ describe("RoundJoinScreen", () => {
         });
         expect(screen.getByText(t("nameSetupForJoin"))).toBeInTheDocument();
         expect(userNameInput()).toHaveValue("");
-        expect(view.membership.lookupInvite).not.toHaveBeenCalled();
         expect(screen.queryByText("秋の記録会")).toBeNull();
         expect(queryUnmatched()).toBeNull();
         expect(queryJoin()).toBeNull();
@@ -213,7 +211,7 @@ describe("RoundJoinScreen", () => {
     it.each([
       ["空白だけの名前", "   "],
       ["保存の失敗", "佐藤"],
-    ])("%sでは、名前の設定に留まり、照会しない", async (_name, value) => {
+    ])("%sでは、名前の設定に留まる", async (_name, value) => {
       // Given
       const view = await show({
         userName: null,
@@ -227,11 +225,11 @@ describe("RoundJoinScreen", () => {
 
       // Then
       expect(userNameInput()).toHaveValue(value);
-      expect(view.membership.lookupInvite).not.toHaveBeenCalled();
+      expect(view.membership.join).not.toHaveBeenCalled();
       expect(queryJoin()).toBeNull();
     });
 
-    it("ヘッダーの戻るは、照会も参加もせず、ホームへ移る", async () => {
+    it("ヘッダーの戻るは、参加せず、ホームへ移る", async () => {
       // Given
       const view = await show({ userName: null });
 
@@ -240,12 +238,11 @@ describe("RoundJoinScreen", () => {
 
       // Then
       expect(view.follow).toHaveBeenCalledExactlyOnceWith("/rounds", false);
-      expect(view.membership.lookupInvite).not.toHaveBeenCalled();
       expect(view.membership.join).not.toHaveBeenCalled();
     });
   });
 
-  it("ユーザー名を読めなければ、失敗と再試行を出して照会せず、読めたら照会する", async () => {
+  it("ユーザー名を読めなければ、失敗と再試行を出し、読めたら本文へ進む", async () => {
     // Given
     const view = await show({
       arrange: (_membership, profile) => {
@@ -254,7 +251,6 @@ describe("RoundJoinScreen", () => {
     });
     expect(screen.getByText(sharedText("fetchFailed"))).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).toBeNull();
-    expect(view.membership.lookupInvite).not.toHaveBeenCalled();
 
     // When
     await press(screen.getByRole("button", { name: sharedText("fetchRetry") }));

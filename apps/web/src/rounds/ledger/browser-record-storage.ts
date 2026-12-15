@@ -1,4 +1,4 @@
-// 端末の記録の保存(IndexedDBの`aims-sync`)。配布済みの端末が持つ版10の形(storeの`ops`・`bases`、索引、鍵)のまま開き、読み書きする。
+// 端末の記録の保存(IndexedDBの`aims-sync`)。配布済みの端末が持つ形(storeの`ops`・`bases`、索引、鍵)のまま開き、読み書きする。
 // 状態(記録の表、保存の連鎖)は持たない。書込みの順(ラウンドごとの1本の連鎖)は、記録の所有者が決める。
 // 保存先が使えない環境(書込みの失敗を含む)は想定しない。失敗したときは投げ、扱いを足さない。
 import {
@@ -18,7 +18,7 @@ import {
 
 const DB_NAME: IndexedDbName = "aims-sync";
 // 保存の形を変えたら上げる。上げたときの作り直しの範囲は、`upgradeRecordDatabase`の規則が決める。
-const DB_VERSION = 10;
+const DB_VERSION = 11;
 // `ops`の行の形が今と同じになった版。`ops`の形を変えたら、上げた版の番号にする。
 const OPS_SHAPE_SINCE = 10;
 const OPS = "ops";

@@ -216,14 +216,16 @@ describe("RoundStartScreen", () => {
   });
 
   describe("取得の状態", () => {
-    it("取得中は読み込み中を表示し、プリセットの見出しは出さず、開始ボタンは押せる", async () => {
+    it("取得中は、プリセットの見出しを先に出し、行の場所だけを読み込み中の表示にして、開始ボタンは押せる", async () => {
       // Given
       // When
       await renderScreen();
 
       // Then
-      expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
-      expect(screen.queryByText(t("presetPersonal"))).not.toBeInTheDocument();
+      expect(screen.getByText(t("presetPersonal"))).toBeInTheDocument();
+      expect(screen.getByText(t("presetGlobal"))).toBeInTheDocument();
+      expect(document.querySelectorAll('[aria-busy="true"]')).toHaveLength(2);
+      expect(screen.queryByTestId("round-preset-button")).toBeNull();
       expect(startButton()).toBeEnabled();
       expect(startButton()).toHaveTextContent(t("startWithoutPreset"));
     });

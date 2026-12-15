@@ -265,33 +265,5 @@ describe("Googleでのサインインの手続き", () => {
         error: "google_auth_failed",
       });
     });
-
-    it("交換の途中で画面を離れたら、失敗を返されても、表示を変えず、置き換えない", async () => {
-      // Given
-      const {
-        googleSignIn,
-        search,
-        authenticator,
-        loadReplacing,
-        screen,
-        events,
-        viewOf,
-      } = setup({ search: "?code=x" });
-      const response = Promise.withResolvers<CallResult>();
-      authenticator.exchangeGoogleCode.mockReturnValue(response.promise);
-      const running = googleSignIn.resume(
-        { destination: null, search },
-        viewOf(initialGoogleSignInFlow),
-      );
-      screen.mounted = false;
-
-      // When
-      response.resolve(failed({ kind: "unreachable" }));
-      await running;
-
-      // Then
-      expect(events).toEqual([]);
-      expect(loadReplacing).not.toHaveBeenCalled();
-    });
   });
 });

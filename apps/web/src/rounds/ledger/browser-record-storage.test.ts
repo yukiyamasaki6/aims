@@ -17,7 +17,7 @@ import {
   readStoreDefinitions,
   resetIndexedDb,
   SAMPLE_DEFINITIONS,
-  SAMPLE_READ_BY_USER,
+  SAMPLE_READ_AFTER_UPGRADE,
   SAMPLE_USERS,
   seedSampleStorage,
 } from "./record-storage-test-helpers";
@@ -361,8 +361,8 @@ describe("記録の保存", () => {
     });
   });
 
-  describe("配布済みの版10の保存(見本)", () => {
-    it("作り直さずに開き、配布済みの版が読んだのと同じ組(確定の印の3通り、利用者の無い行を含む)を利用者ごとに読む", async () => {
+  describe("版10の保存(見本)を現在の版へ上げて開く", () => {
+    it("写しだけを作り直して開き、未送信の変更と確定の印(3通り、利用者の無い行を含む)を、配布済みの版が読んだのと同じ列で利用者ごとに読む", async () => {
       // Given
       await seedSampleStorage();
       const storage = createRecordStorage();
@@ -380,7 +380,7 @@ describe("記録の保存", () => {
 
       // Then
       expect(read).toEqual(
-        users.map((userId) => SAMPLE_READ_BY_USER[String(userId)]),
+        users.map((userId) => SAMPLE_READ_AFTER_UPGRADE[String(userId)]),
       );
       expect(await readStoreDefinitions()).toEqual(SAMPLE_DEFINITIONS);
     });
@@ -476,7 +476,7 @@ describe("記録の保存", () => {
       previous.close();
     }
 
-    it("変更の形が違う版からは、移行せずに全てを作り直し、版10の形で保存できる", async () => {
+    it("変更の形が違う版からは、移行せずに全てを作り直し、現在の版の形で保存できる", async () => {
       // Given
       await seedVersion9();
 
@@ -499,8 +499,8 @@ describe("記録の保存", () => {
       const before = (await readRawStorage()).ops;
 
       // When
-      // 次の版(11)で、写しの形だけを変えたとする。
-      const next = await openDB("aims-sync", 11, {
+      // 次の版(12)で、写しの形だけを変えたとする。
+      const next = await openDB("aims-sync", 12, {
         upgrade: (database, oldVersion) =>
           upgradeRecordDatabase(
             database as Parameters<typeof upgradeRecordDatabase>[0],
@@ -538,7 +538,7 @@ describe("記録の保存", () => {
       await storage.append(ROUND, USER, [op("a")]);
 
       // When
-      const next = await openDB("aims-sync", 11);
+      const next = await openDB("aims-sync", 12);
       next.close();
 
       // Then

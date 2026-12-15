@@ -1,7 +1,6 @@
-"use client";
-
 import { MoreHorizontal } from "lucide-react";
 import { useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 import {
   cn,
   DropdownMenu,
@@ -13,21 +12,40 @@ import {
 import { PresetInfo } from "../parts";
 import { type Preset, presetDistancesInOrder } from "../rules";
 
-// 読み込み後の2つの節と同じ形にする(個人プリセット1件。見出し20px、行50px、間隔gap-2/gap-4)。
-export function PresetListSkeleton() {
+// プリセットの節。見出しと、行の並び。
+function PresetSection({
+  heading,
+  children,
+}: {
+  heading: string;
+  children: ReactNode;
+}) {
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2">
-        <Skeleton className="my-0.5 h-4 w-24" />
-        <Skeleton className="h-[50px] rounded-xl" />
-      </div>
-      <div className="flex flex-col gap-2">
-        <Skeleton className="my-0.5 h-4 w-24" />
-        {[0, 1, 2].map((i) => (
-          <Skeleton key={i} className="h-[50px] rounded-xl" />
-        ))}
-      </div>
+    <div className="flex flex-col gap-2">
+      <span className="font-medium text-sm">{heading}</span>
+      {children}
     </div>
+  );
+}
+
+// 読み込み中の2つの節。見出しは先に描き、プリセットの行の場所だけを棒にする(個人1件、公式3件)。行は読み込み後と同じ高さ(50px)にする。
+export function PresetListLoading() {
+  const t = useTranslations("rounds");
+  return (
+    <>
+      <PresetSection heading={t("presetPersonal")}>
+        <div role="status" aria-busy="true" className="flex flex-col gap-2">
+          <Skeleton className="h-[50px] rounded-xl" />
+        </div>
+      </PresetSection>
+      <PresetSection heading={t("presetGlobal")}>
+        <div role="status" aria-busy="true" className="flex flex-col gap-2">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-[50px] rounded-xl" />
+          ))}
+        </div>
+      </PresetSection>
+    </>
   );
 }
 
@@ -126,8 +144,7 @@ export function PresetSections({
   const t = useTranslations("rounds");
   return (
     <>
-      <div className="flex flex-col gap-2">
-        <span className="font-medium text-sm">{t("presetPersonal")}</span>
+      <PresetSection heading={t("presetPersonal")}>
         {personal.length === 0 ? (
           <p
             data-testid="personal-preset-placeholder"
@@ -148,10 +165,9 @@ export function PresetSections({
             ))}
           </div>
         )}
-      </div>
+      </PresetSection>
 
-      <div className="flex flex-col gap-2">
-        <span className="font-medium text-sm">{t("presetGlobal")}</span>
+      <PresetSection heading={t("presetGlobal")}>
         <div className="flex flex-col gap-2">
           {global.map((preset) => (
             <PresetRow
@@ -162,7 +178,7 @@ export function PresetSections({
             />
           ))}
         </div>
-      </div>
+      </PresetSection>
     </>
   );
 }

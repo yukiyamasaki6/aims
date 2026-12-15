@@ -19,7 +19,7 @@ export function indexedPageMetadataOf(
 ): Metadata {
   return {
     alternates: { canonical: path },
-    robots: { index: true, follow: true },
+    robots: { index: true },
   };
 }
 

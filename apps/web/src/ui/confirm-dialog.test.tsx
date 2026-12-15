@@ -308,8 +308,9 @@ describe("BlockingConfirmDialog", () => {
       renderBlocking({ error: "削除に失敗しました" });
 
       // Then
-      expect(screen.getByRole("dialog")).toHaveTextContent(
-        "削除に失敗しました",
+      const error = screen.getByText("削除に失敗しました");
+      expect(confirmButton().compareDocumentPosition(error)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
       );
     });
   });

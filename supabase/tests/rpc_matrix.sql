@@ -1034,7 +1034,6 @@ select fn, 'success', 'default', actor,
  case
   when fn = 'join_round' and actor in ('nameless', 'missing_user') then 'error:[PT409]round_joiner_unnamed'
   when actor = 'missing_user' then 'error:[PT403]' || fn || '_forbidden'
-  when fn = 'join_round' and actor = 'nameless' then 'error:[PT409]round_joiner_unnamed'
   when fn = 'join_round' then 'ok'
   when fn = 'issue_round_invite_code' and actor = 'number_owner' then 'ok'
   when fn = 'delete_round_invite_code' and actor in ('number_owner', 'numberless_owner') then 'ok'
@@ -1047,7 +1046,7 @@ select fn, 'success', 'default', actor,
     else 'owners=3 added=1 returned=t' end end
 from rpc_actor cross join (values ('issue_round_invite_code'), ('delete_round_invite_code'), ('join_round')) as f(fn);
 
--- 招待の照会は、名前の有無・所有・所属を条件にせず、実在する本人であることだけを求める。
+-- 招待の照会は、名前の有無・所有・所属を条件にしない(実在する本人かも問わない)。
 insert into rpc_call (rpc, aspect, variant, setup, call, repeat, probe) values
  ('lookup_team_invite', 'success', 'default', null,
   'select concat_ws(''/'', name, array_to_string(admin_names, '',''), member_count) from public.lookup_team_invite(''MatrixCodeTarget'')', 1, $$select coalesce($1, '-')$$),
@@ -1056,8 +1055,7 @@ insert into rpc_call (rpc, aspect, variant, setup, call, repeat, probe) values
   $$select coalesce($1, '-')$$);
 insert into rpc_expected (rpc, aspect, variant, actor, result, state)
 select fn, 'success', 'default', actor,
- case when actor = 'missing_user' then 'error:[PT403]' || fn || '_forbidden' else 'ok' end,
- case when actor = 'missing_user' then '-' else state end
+ 'ok', state
 from rpc_actor cross join (values
  ('lookup_team_invite', 'Target/TR,TR2/4'),
  ('lookup_round_invite', 'Matrix Outdoor/2026-01-01/E,A')) as f(fn, state);

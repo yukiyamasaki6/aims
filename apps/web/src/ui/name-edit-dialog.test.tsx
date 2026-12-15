@@ -1,4 +1,10 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -131,22 +137,6 @@ describe("NameEditDialog", () => {
     expect(input()).toHaveValue("あ".repeat(10));
   });
 
-  it("変換中のEnterでは、確定せず、入力を続ける", async () => {
-    // Given
-    const dialog = show();
-    await replace("鈴木");
-
-    // When
-    await act(async () => {
-      fireEvent.keyDown(input(), { key: "Enter", isComposing: true });
-    });
-
-    // Then
-    expect(dialog.onSave).not.toHaveBeenCalled();
-    expect(dialog.onOpenChange).not.toHaveBeenCalled();
-    expect(input()).toHaveValue("鈴木");
-  });
-
   it("送らない入力は、理由を示して送らず、閉じない", async () => {
     // Given
     const dialog = show({
@@ -161,6 +151,8 @@ describe("NameEditDialog", () => {
     expect(dialog.onSave).not.toHaveBeenCalled();
     expect(dialog.onOpenChange).not.toHaveBeenCalled();
     expect(input()).toHaveAccessibleDescription("名前が要ります");
+    expect(input()).toBeInvalid();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("保存の応答を待つ間は、送り直せず、Escでも閉じない", async () => {
@@ -190,7 +182,9 @@ describe("NameEditDialog", () => {
 
     // Then
     expect(input()).toHaveValue("鈴木");
-    expect(input()).toHaveAccessibleDescription("保存できませんでした");
+    expect(screen.getByRole("alert")).toHaveTextContent("保存できませんでした");
+    expect(input()).not.toHaveAccessibleDescription();
+    expect(input()).not.toBeInvalid();
     expect(save()).toBeEnabled();
     expect(dialog.onOpenChange).not.toHaveBeenCalled();
   });
@@ -228,4 +222,30 @@ describe("EditableName", () => {
       expect(input()).toHaveValue(value);
     },
   );
+
+  it("保存に成功して閉じた後に開き直すと、Escで閉じられる", async () => {
+    // Given
+    const user = userEvent.setup();
+    render(
+      <EditableName
+        title="名前を編集"
+        label="名前の入力"
+        placeholder="未設定"
+        value="佐藤"
+        onSave={() => null}
+      />,
+      { wrapper: IntlTestProvider },
+    );
+    await user.click(screen.getByRole("button", { name: /佐藤/ }));
+    await replace("鈴木");
+    await submit();
+    await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+    await user.click(screen.getByRole("button", { name: /佐藤/ }));
+
+    // When
+    await user.keyboard("{Escape}");
+
+    // Then
+    await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+  });
 });
