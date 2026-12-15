@@ -62,6 +62,12 @@ describe("端末に無いラウンド", () => {
     });
     await ledger.fetch.single.requested();
     const whileLoading = container.querySelector("[data-hydrated]");
+    // 取得の結果を待つ間は、見つからない・オフライン・失敗を告げない。
+    const announced = [
+      t("detailNotFound"),
+      shared("offline"),
+      shared("fetchRetry"),
+    ].filter((text) => screen.queryByText(text) !== null);
 
     // When
     await act(async () => {
@@ -72,6 +78,7 @@ describe("端末に無いラウンド", () => {
 
     // Then
     expect(whileLoading).toBeNull();
+    expect(announced).toEqual([]);
     expect(await screen.findByTestId("shot-cell-1-1-1")).toBeInTheDocument();
   });
 });
@@ -187,6 +194,33 @@ describe("オフライン", () => {
     expect(ledger.faces.fetch).toHaveBeenCalledTimes(before + 1);
 
     // When
+    act(() => ledger.faces.write(seedTargetFaces()));
+
+    // Then
+    expect(await screen.findByTestId("shot-cell-1-1-1")).toBeInTheDocument();
+  });
+});
+
+describe("的の一覧が無い", () => {
+  it("端末のラウンドは的の取得の失敗を失敗と再試行で示し、再試行で的を取り直して表示する", async () => {
+    // Given
+    const { ledger, user } = await renderScorecard({
+      prepare: (ledger) => {
+        createRound(ledger);
+        ledger.faces.write(null);
+      },
+    });
+    ledger.faces.fetch.mockResolvedValue({ status: "error" });
+    const retry = await screen.findByRole("button", {
+      name: shared("fetchRetry"),
+    });
+    const before = ledger.faces.fetch.mock.calls.length;
+
+    // When
+    await user.click(retry);
+    await waitFor(() =>
+      expect(ledger.faces.fetch.mock.calls.length).toBeGreaterThan(before),
+    );
     act(() => ledger.faces.write(seedTargetFaces()));
 
     // Then

@@ -253,7 +253,7 @@ function createFakeTargetFaces(initial: TargetFaceOption[] | null) {
     source,
     fetch,
     // 的の一覧の持ち主が、写しを書いた。
-    write(faces: TargetFaceOption[]) {
+    write(faces: TargetFaceOption[] | null) {
       saved = faces;
       for (const listener of [...listeners]) listener();
     },
