@@ -73,6 +73,11 @@ function pointed() {
     ?.getAttribute("data-testid");
 }
 
+// テンキーが開いている(何かのマスを指している)か。縦向きでは、開いている間だけ下端の枠がテンキーの高さを取る。
+function keypadIsOpen() {
+  return screen.getByTestId("bottom-frame").style.minHeight !== "0px";
+}
+
 describe("点数の入力", () => {
   it("入力中のラウンドは最初の空のマスを指し、点数を書くと次のマスへ進み、合計・小計・エンドの小計がすぐ変わる", async () => {
     // Given
@@ -145,6 +150,168 @@ describe("点数の入力", () => {
     expect(screen.queryByTestId("keypad-toggle")).not.toBeInTheDocument();
     expect(pointed()).toBeUndefined();
   });
+});
+
+// 矢を入れた2つの距離(各6射×6エンド)のラウンドを開く。マスは[距離の番号, エンド, 射]。
+type CellKey = readonly [distance: number, end: number, shot: number];
+
+function cellsOf(distance: number, ends: readonly number[]): CellKey[] {
+  return ends.flatMap((end) =>
+    [1, 2, 3, 4, 5, 6].map((shot): CellKey => [distance, end, shot]),
+  );
+}
+
+async function openWithShots(cells: readonly CellKey[]) {
+  const view = await renderScorecard({
+    path: roundPathOf(CREATED_ROUND_ID),
+    prepare: (ledger) => {
+      const roundId = createRound(ledger);
+      ledger.records.addDistance(roundId);
+      const shown = ledger.records.round(roundId);
+      const distances = shown.kind === "shown" ? shown.state.distances : [];
+      for (const [distance, end, shot] of cells) {
+        ledger.records.setShot(
+          roundId,
+          {
+            distanceId: distances[distance - 1].id,
+            endNumber: end,
+            shotNumber: shot,
+          },
+          { scoreStr: "9", scoreInt: 9, shooterNumber: 1 },
+        );
+      }
+    },
+  });
+  await screen.findByTestId("shot-cell-2-1-1");
+  return view;
+}
+
+describe("指すマス", () => {
+  it.each<[string, CellKey[], string | undefined]>([
+    ["矢が無ければ、最初の距離のエンド1のマス1", [], "shot-cell-1-1-1"],
+    [
+      "エンドの途中の空のマスを、後ろのエンドに矢があっても",
+      [
+        [1, 1, 1],
+        [1, 2, 1],
+      ],
+      "shot-cell-1-1-2",
+    ],
+    [
+      "エンドが埋まっていれば、次のエンドのマス1",
+      cellsOf(1, [1]),
+      "shot-cell-1-2-1",
+    ],
+    [
+      "エンドの最後のマスだけが空なら、そのマス",
+      [1, 2, 3, 4, 5].map((shot): CellKey => [1, 1, shot]),
+      "shot-cell-1-1-6",
+    ],
+    [
+      "距離の最後のエンドだけが空なら、そのエンドのマス1",
+      cellsOf(1, [1, 2, 3, 4, 5]),
+      "shot-cell-1-6-1",
+    ],
+    [
+      "最初の距離が埋まっていれば、次の距離のエンド1のマス1",
+      cellsOf(1, [1, 2, 3, 4, 5, 6]),
+      "shot-cell-2-1-1",
+    ],
+    [
+      "全ての距離が埋まっていれば、何も",
+      [...cellsOf(1, [1, 2, 3, 4, 5, 6]), ...cellsOf(2, [1, 2, 3, 4, 5, 6])],
+      undefined,
+    ],
+  ])(
+    "入力中のラウンドを開くと、空の最初のマスとして、%sを指す",
+    async (_label, cells, expected) => {
+      // Given
+
+      // When
+      await openWithShots(cells);
+
+      // Then
+      expect(pointed()).toBe(expected);
+      expect(keypadIsOpen()).toBe(expected !== undefined);
+    },
+  );
+
+  it.each<[string, CellKey[], string, string | undefined]>([
+    [
+      "同じエンドの後ろの最初の空のマス(埋まったマスは飛ばす)",
+      [[1, 1, 2]],
+      "shot-cell-1-1-1",
+      "shot-cell-1-1-3",
+    ],
+    [
+      "書いたマスより前の空のマスへは戻らず、後ろの空のマス",
+      [],
+      "shot-cell-1-1-2",
+      "shot-cell-1-1-3",
+    ],
+    [
+      "エンドの最後のマスなら、次のエンドの最初の空のマス",
+      [[1, 2, 1]],
+      "shot-cell-1-1-6",
+      "shot-cell-1-2-2",
+    ],
+    [
+      "距離の最後のマスなら、前のエンドや次の距離に空きがあっても何も",
+      [],
+      "shot-cell-1-6-6",
+      undefined,
+    ],
+    [
+      "記録済みのマスを直したときは、後ろに空きがあっても、そのマス",
+      [[1, 1, 1]],
+      "shot-cell-1-1-1",
+      "shot-cell-1-1-1",
+    ],
+  ])(
+    "空のマスを指して点数を書くと、%sを指す",
+    async (_label, cells, target, expected) => {
+      // Given
+      const { user } = await openWithShots(cells);
+      await user.click(screen.getByTestId(target));
+
+      // When
+      await user.click(screen.getByTestId("score-button-9"));
+
+      // Then
+      expect(pointed()).toBe(expected);
+      expect(keypadIsOpen()).toBe(expected !== undefined);
+    },
+  );
+
+  it.each<[string, string, string, string | undefined]>([
+    [
+      "エンド数の最後のエンドのマス",
+      "total-ends",
+      "shot-cell-1-3-1",
+      "shot-cell-1-3-1",
+    ],
+    ["エンド数の外のマス", "total-ends", "shot-cell-1-4-1", undefined],
+    ["射数/エンドの最後のマス", "arrows", "shot-cell-1-1-3", "shot-cell-1-1-3"],
+    ["射数/エンドの外のマス", "arrows", "shot-cell-1-1-4", undefined],
+  ])(
+    "%sを指して、その項目を3に縮めて保存すると、範囲に残れば指したまま、外れれば何も指さない",
+    async (_label, field, target, expected) => {
+      // Given
+      const { user } = await openWithShots([]);
+      await user.click(screen.getByTestId(target));
+
+      // When
+      await user.click(screen.getByTestId("distance-config-toggle-1"));
+      const input = await screen.findByTestId(`distance-config-${field}-1`);
+      await user.clear(input);
+      await user.type(input, "3");
+      await user.click(screen.getByTestId("distance-config-save-1"));
+
+      // Then
+      expect(pointed()).toBe(expected);
+      expect(keypadIsOpen()).toBe(expected !== undefined);
+    },
+  );
 });
 
 describe("他の端末の変化と、指すマスへの追従", () => {
@@ -701,6 +868,25 @@ describe("完了・削除・外れる", () => {
     expect(
       screen.queryByTestId("complete-round-button"),
     ).not.toBeInTheDocument();
+  });
+
+  it("距離が無いラウンドは、記録が無い旨を確認してから完了にする", async () => {
+    // Given
+    const { user, records } = await openCreated();
+    await user.click(screen.getByTestId("distance-config-toggle-1"));
+    await user.click(await screen.findByTestId("distance-config-delete-1"));
+
+    // When
+    await user.click(screen.getByTestId("complete-round-button"));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: t("completeRoundConfirm") }),
+    );
+
+    // Then
+    expect(dialog).toHaveTextContent(t("completionConfirmation.noRecords"));
+    const view = records.round(CREATED_ROUND_ID);
+    expect(view.kind === "shown" && view.state.status).toBe("completed");
   });
 
   it("完了のラウンドを開くと、完了の帯を出さず、何も指さない", async () => {
