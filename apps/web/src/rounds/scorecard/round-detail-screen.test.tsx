@@ -104,7 +104,7 @@ describe("見つからない・失敗", () => {
 
     // When
     const { ledger } = await renderScorecard({ path: roundPathOf(id) });
-    await flush();
+    await ledger.fetch.single.requested();
 
     // Then
     expect(ledger.fetch.single.log).toEqual([id]);
