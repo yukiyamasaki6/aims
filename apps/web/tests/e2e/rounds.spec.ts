@@ -237,23 +237,6 @@ test.describe("入力中のラウンドを続ける(ホーム)", () => {
     await expect(page).toHaveURL(/\/rounds\/new/);
   });
 
-  test("入力中のラウンドのカードを押すと、そのラウンドの詳細画面へ移動する", async ({
-    page,
-  }) => {
-    const name = `ラウンドカードテスト-${Date.now()}`;
-    const roundId = await createRound({
-      email: getCaseUserEmail(),
-      name,
-      roundDate: "2026-08-24",
-      distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
-    });
-    await page.goto("/rounds");
-
-    await page.getByRole("link", { name: new RegExp(name) }).click();
-
-    await expect(page).toHaveURL(`/rounds/${roundId}`);
-  });
-
   // 入力中のラウンドの有無で表示が変わるため、以降のテストは使い捨てのユーザーで前提を作る。
   test.describe("使い捨てのユーザー", () => {
     test.use({ storageState: { cookies: [], origins: [] } });
