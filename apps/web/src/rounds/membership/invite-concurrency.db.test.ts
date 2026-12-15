@@ -5,7 +5,7 @@ import {
   beginAs,
   createLocalUsers,
   type DbSession,
-  expectWaitingForLock,
+  expectBlockedBy,
   purgeLocalUsers,
   withDbSessions,
   withLocalDb,
@@ -98,7 +98,7 @@ async function rejectionOf(run: Promise<unknown>) {
 }
 
 async function commitBeforeWaitingResult(first: DbSession, second: DbSession) {
-  await expectWaitingForLock(second);
+  await expectBlockedBy(second, first);
   await first.client.query("commit");
 }
 

@@ -75,24 +75,6 @@ export async function beginAs(session: DbSession, userId: string) {
   );
 }
 
-// 接続の実行中の文が、何かのロックを待つ状態になるまで待つ。待ち先は特定しないため、待ち先が意図と違っても通る。待ち先が分かるときは`expectBlockedBy`を使う。
-export async function expectWaitingForLock(session: DbSession) {
-  await withLocalDb((observer) =>
-    expect
-      .poll(
-        async () => {
-          const { rows } = await observer.query<{ type: string | null }>(
-            "select wait_event_type as type from pg_stat_activity where pid = $1",
-            [session.pid],
-          );
-          return rows[0]?.type;
-        },
-        { timeout: 10_000 },
-      )
-      .toBe("Lock"),
-  );
-}
-
 // 接続が、操作を待たせるために、履歴の表を共有ロックで保持する(挿入・削除を待たせる)。接続のトランザクションの確定で解く。
 export async function lockHistoryTable(
   session: DbSession,
