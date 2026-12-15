@@ -16,8 +16,8 @@ import { RoundRecordsProvider } from "../ledger";
 import {
   createRecordsHarness,
   fetched,
-  flush,
   serverRound,
+  startRecords,
   USER,
 } from "../ledger/round-records-test-helpers";
 import type { MembershipDatabase } from "./member-queries";
@@ -51,8 +51,7 @@ export async function createMembershipHarness(
   options: { replies?: Replies } = {},
 ) {
   const ledger = createRecordsHarness();
-  ledger.records.start(USER);
-  await flush();
+  await startRecords(ledger.records);
   // 分離の成功の応答は、新しいラウンドのID。
   const replies: Replies = {
     split_round: ok("round-new"),
@@ -88,7 +87,7 @@ export async function openRound(
   owners: string[] = [USER, "user-2"],
 ) {
   const refreshing = harness.records.refresh("round-server");
-  await flush();
+  await harness.fetch.single.requested();
   harness.fetch.single.respond(fetched(serverRound({ owners })));
   await refreshing;
   return "round-server";
@@ -139,8 +138,7 @@ export async function renderWithMembership(
   profileRig = createProfileRig(),
 ) {
   const ledger = createRecordsHarness();
-  ledger.records.start(USER);
-  await flush();
+  await startRecords(ledger.records);
   const browser = createFakeBrowserInvitation();
   // アプリの中のリンクと、参加の画面などの移動を受ける。
   const follow = vi.fn<(path: string, replace: boolean) => void>();

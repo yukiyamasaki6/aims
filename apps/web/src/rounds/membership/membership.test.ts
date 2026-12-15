@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
-import { flush } from "../ledger/round-records-test-helpers";
 import {
   createMembershipHarness,
   errored,
@@ -77,7 +76,7 @@ describe("createMembership", () => {
       // When
       const outcome = await harness.membership.leave(roundId, true, onLeft);
       log.push(`後:${harness.records.round(roundId).kind}`);
-      await flush();
+      await harness.fetch.single.requested();
 
       // Then
       expect(log).toEqual(["通知:shown", "動き:shown", "後:unready"]);
@@ -97,8 +96,6 @@ describe("createMembership", () => {
       const removed = inProgressOf(harness);
 
       // When
-      await flush();
-
       // Then
       expect(removed).toEqual([]);
       expect(inProgressOf(harness)).toEqual([]);
@@ -158,7 +155,7 @@ describe("createMembership", () => {
 
         // When
         const outcome = await harness.membership.leave(roundId, keep, onLeft);
-        await flush();
+        await harness.fetch.single.requested();
 
         // Then
         expect(harness.called()).toEqual([name]);
@@ -223,7 +220,6 @@ describe("createMembership", () => {
       // When
       const outcome = await harness.membership.setNumber(roundId, "user-2", 1);
       harness.fetch.single.respond({ status: "error" });
-      await flush();
 
       // Then
       expect(outcome.write.status).toBe("ok");
@@ -298,7 +294,7 @@ describe("createMembership", () => {
 
       // When
       harness.membership.load("round-server");
-      await flush();
+      await harness.fetch.single.requested();
 
       // Then
       expect(harness.fetch.single.log).toEqual(["round-server"]);

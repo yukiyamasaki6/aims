@@ -9,8 +9,8 @@ import {
 import {
   appliedAll,
   createRecordsHarness,
-  flush,
   signedIn,
+  startRecords,
 } from "./round-records-test-helpers";
 
 // 見本のラウンドと変更のID。
@@ -41,8 +41,8 @@ describe("保存の見本(版10から現在の版へ上げる)", () => {
     harness.send.setAuto(appliedAll);
 
     // When
-    harness.records.start(SAMPLE_USERS.A);
-    await flush();
+    await startRecords(harness.records, SAMPLE_USERS.A);
+    await harness.send.arrived(7);
     await harness.records.settled();
 
     // Then: 写しは版上げで作り直されるので、取り直すまで表示できない。端末で削除した印は残る

@@ -7,8 +7,7 @@ import { RoundRecordsProvider } from "../ledger";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import {
   createRecordsHarness,
-  flush,
-  USER,
+  startRecords,
 } from "../ledger/round-records-test-helpers";
 import type { RoundListItem } from "./card-items";
 import { roundListItem } from "./card-items-test-helpers";
@@ -40,8 +39,7 @@ function Screen({ rounds }: { rounds: RoundListItem[] }) {
 
 async function renderScreen(round: RoundListItem) {
   const harness = createRecordsHarness();
-  harness.records.start(USER);
-  await flush();
+  await startRecords(harness.records);
   const user = userEvent.setup();
   render(
     <IntlTestProvider>

@@ -7,7 +7,7 @@ import { RoundRecordsProvider } from "../ledger";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import {
   createRecordsHarness,
-  flush,
+  startRecords,
   USER,
 } from "../ledger/round-records-test-helpers";
 import { useMembership } from "./membership-context";
@@ -48,8 +48,7 @@ describe("useOwnerName", () => {
   ])("%sを表示する", async (_case, owner, expected) => {
     // Given
     const ledger = createRecordsHarness();
-    ledger.records.start(USER);
-    await flush();
+    await startRecords(ledger.records);
     const wrapper = ({ children }: { children: ReactNode }) => (
       <IntlTestProvider>
         <RoundRecordsProvider records={ledger.records}>

@@ -6,8 +6,8 @@ import {
   appliedAll,
   createRecordsHarness,
   failureOf,
-  flush,
-  USER,
+  startRecords,
+  whenRound,
 } from "./round-records-test-helpers";
 
 // 失敗の語彙とmigrationの本文の照合。送信の関数が拒否に使うSQLSTATEは、所有者が全て「捨てる」(1件の要求)・「切り分ける」(複数件の要求)として扱わなければならない(送り直しても結果が変わらず、送信の列が止まるため)。
@@ -86,17 +86,20 @@ describe("失敗の語彙とmigrationの照合", () => {
     async (code) => {
       // Given
       const harness = createRecordsHarness();
-      harness.records.start(USER);
-      await flush();
+      await startRecords(harness.records);
       const { roundId } = harness.records.create({
         preset: null,
         roundDate: "2026-12-10",
       });
-      await flush();
+      await harness.send.requested();
 
       // When
       harness.send.respond(failureOf(code));
-      await flush();
+      await whenRound(
+        harness.records,
+        roundId,
+        () => !harness.records.hasUnsent(roundId),
+      );
       await harness.clock.advanceAsync(120_000);
 
       // Then
@@ -110,15 +113,15 @@ describe("失敗の語彙とmigrationの照合", () => {
     async (code) => {
       // Given
       const harness = createRecordsHarness();
-      harness.records.start(USER);
-      await flush();
+      await startRecords(harness.records);
       harness.send.setAuto(appliedAll);
       const { roundId } = harness.records.create({
         preset: null,
         roundDate: "2026-12-10",
       });
       const { distanceId } = harness.records.addDistance(roundId);
-      await flush();
+      await harness.records.settled();
+      await harness.send.arrived(2);
       harness.send.setAuto(null);
       harness.connectivity.goOffline();
       const first = { distanceId, endNumber: 1, shotNumber: 1 };
@@ -131,15 +134,19 @@ describe("失敗の語彙とmigrationの照合", () => {
       harness.records.setShot(roundId, first, value("10", 10));
       harness.records.setShot(roundId, second, value("9", 9));
       harness.connectivity.goOnline();
-      await flush();
+      await harness.send.requested();
 
       // When
       harness.send.respond(failureOf(code));
-      await flush();
+      await harness.send.requested();
       harness.send.respond(appliedAll);
-      await flush();
+      await harness.send.requested();
       harness.send.respond(failureOf(code));
-      await flush();
+      await whenRound(
+        harness.records,
+        roundId,
+        () => !harness.records.hasUnsent(roundId),
+      );
 
       // Then
       expect(harness.send.sent().slice(2)).toEqual([

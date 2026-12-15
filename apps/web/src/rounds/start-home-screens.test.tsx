@@ -23,7 +23,7 @@ import {
   RoundsProvider,
 } from ".";
 import { resetIndexedDb } from "./ledger/record-storage-test-helpers";
-import { flush, USER } from "./ledger/round-records-test-helpers";
+import { USER } from "./ledger/round-records-test-helpers";
 
 const t = translatorFor("rounds");
 
@@ -69,7 +69,6 @@ async function renderInRounds(screenNode: ReactNode) {
   const { deps, navigation } = depsOf();
   const rounds = createRounds(deps);
   rounds.start(USER);
-  await flush();
   const user = userEvent.setup();
   render(
     <IntlTestProvider>
@@ -89,7 +88,7 @@ describe("ラウンドの公開面の画面(ホーム、開始)", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: t("homeTitle") }),
     ).toBeInTheDocument();
-    expect(screen.getByText(t("homeEmpty"))).toBeInTheDocument();
+    expect(await screen.findByText(t("homeEmpty"))).toBeInTheDocument();
     expect(screen.getByTestId("new-round-fab")).toHaveAttribute(
       "data-hydrated",
       "true",
