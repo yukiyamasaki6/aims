@@ -7,7 +7,7 @@ import {
   nextPositionKey,
 } from "../rules";
 
-// 保存のパネルに出す誤りの種類。saveFailed: 保存できなかった。nameTooLong: 名前が上限を超える。noDistances: 保存する距離が1つもない。
+// 保存のパネルに出す誤りの種類。saveFailed: 保存できなかった。nameTooLong: 名前が上限を超える。noDistances: 保存する距離が1つもない(画面が示し、保存を押せなくする)。
 type PresetDialogError = "saveFailed" | "nameTooLong" | "noDistances";
 
 // プリセットとして保存する内容の元になる、画面に表示中のラウンドの構成。
@@ -43,7 +43,7 @@ function presetDistances(
   });
 }
 
-// 距離が1つもなければ保存しない。名前は前後の空白を除き、空なら距離構成から作った名前にする。
+// 名前は前後の空白を除き、空なら距離構成から作った名前にする。
 // 文字数はデータベースの`char_length`と同じく、コードポイントで数える(UTF-16の単位で数えると絵文字が2文字になる)。
 // 画面に表示中の内容をそのまま保存する。未送信の変更があっても、その送信を待たない。
 function presetToSave(
@@ -51,10 +51,7 @@ function presetToSave(
   source: PresetSource,
 ):
   | { type: "valid"; preset: PresetToSave }
-  | { type: "invalid"; error: "nameTooLong" | "noDistances" } {
-  if (source.distances.length === 0) {
-    return { type: "invalid", error: "noDistances" };
-  }
+  | { type: "invalid"; error: "nameTooLong" } {
   const trimmed = name.trim();
   const resolved =
     trimmed !== "" ? trimmed : generatePresetName(source.distances);
