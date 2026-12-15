@@ -404,7 +404,12 @@ describe("コード送付と確認の失敗・オフライン", () => {
       shouldCreateUser: false,
     });
     expect(h.authenticator.sendCode).toHaveBeenCalledTimes(2);
-    expect(h.view.observedState).toMatchObject({ step: "code", error: null });
+    expect(h.view.observedState).toMatchObject({
+      step: "code",
+      userId: "user-1",
+      error: null,
+      resendCooldown: 60,
+    });
   });
   it.each(["send", "verify"] as const)(
     "オフラインでは%sの対象確認も要求も行わない",
@@ -426,6 +431,58 @@ describe("コード送付と確認の失敗・オフライン", () => {
       );
       expect(h.authenticator.verifyCode).not.toHaveBeenCalled();
       expect(h.rpc).not.toHaveBeenCalled();
+      expect(h.view.observedState).toMatchObject({
+        step: operation === "verify" ? "code" : "email",
+        error: "offline",
+        pending: null,
+      });
+    },
+  );
+  it("コードが未入力なら、確認も削除も呼ばず、コード入力に留まって入力不備を示す", async () => {
+    // Given
+    const h = setup();
+    await sendOtp(h);
+    // When
+    await h.deleteAccount.verifyCode({ code: "" }, h.view);
+    // Then
+    expect(h.authenticator.verifyCode).not.toHaveBeenCalled();
+    expect(h.rpc).not.toHaveBeenCalled();
+    expect(h.eraseUser).not.toHaveBeenCalled();
+    expect(h.view.observedState).toMatchObject({ step: "code", pending: null });
+    expect(h.view.observedState.fieldErrors.code).toBeDefined();
+  });
+  it("送付先の利用者を持たない意思確認では、コードの確認も削除も始めない", async () => {
+    // Given
+    const h = setup();
+    ready(h);
+    // When
+    await h.deleteAccount.verifyCode({ code: "123456" }, h.view);
+    // Then
+    expect(h.authenticator.verifyCode).not.toHaveBeenCalled();
+    expect(h.rpc).not.toHaveBeenCalled();
+    expect(h.view.observedState).toMatchObject({
+      step: "email",
+      pending: null,
+    });
+  });
+  it.each([
+    ["sole-team-admin", "team_admin_required", "23514", "soleTeamAdmin"],
+    ["other", "delete_failed", "P0001", "other"],
+  ] as const)(
+    "確認後の失敗(%s)の表示は、再送待機の後の次の送信で消える",
+    async (_name, message, code, shown) => {
+      // Given
+      const h = setup();
+      await sendOtp(h);
+      h.rpc.mockResolvedValue(dbError(message, 400, code));
+      await h.deleteAccount.verifyCode({ code: "123456" }, h.view);
+      passResendWait(h);
+      const shownBefore = h.view.observedState.error;
+      // When
+      await h.deleteAccount.sendCode(h.view);
+      // Then
+      expect(shownBefore).toBe(shown);
+      expect(h.view.observedState).toMatchObject({ step: "code", error: null });
     },
   );
 });

@@ -165,6 +165,20 @@ describe("メールアドレス変更の手続き", () => {
       });
     });
 
+    it("確認の実行中は、実行中の操作が確認であることを示す", async () => {
+      // Given
+      const { changeEmail, authenticator, view } = await requested();
+      const response = Promise.withResolvers<EmailChangeConfirmResult>();
+      authenticator.confirmEmailChange.mockReturnValue(response.promise);
+      // When
+      const running = changeEmail.confirm({ codes }, view);
+      const during = view.observedState.pending;
+      response.resolve({ kind: "partial" });
+      await running;
+      // Then
+      expect(during).toBe("confirm");
+    });
+
     it("確認済みの欄は呼ばず、もう一方だけを1回頼む", async () => {
       // Given
       const { changeEmail, authenticator, view } = await requested();
@@ -539,6 +553,386 @@ describe("メールアドレス変更の手続き", () => {
         expect(authenticator[call]).toHaveBeenCalledTimes(calls);
       },
     );
+  });
+
+  describe("開始の判定", () => {
+    const codes = { currentCode: "111111", newCode: "222222" };
+    async function requested(offline = false) {
+      const harness = setup(
+        { request: { kind: "accepted", currentEmail: FAKE_CURRENT_EMAIL } },
+        offline,
+      );
+      const view = harness.viewOf(initialChangeEmailFlow);
+      await harness.changeEmail.request({ email: newEmail }, view);
+      return { ...harness, view };
+    }
+
+    it.each([
+      ["未入力", "", "required"],
+      ["形式不正", "not-an-email", "invalidFormat"],
+    ] as const)(
+      "新しいメールアドレスが%sなら、要求せず、欄のエラーを示す(オフラインでも、offlineでなく欄のエラー)",
+      async (_name, email, kind) => {
+        // Given
+        const { changeEmail, authenticator, viewOf } = setup({}, true);
+        const view = viewOf(initialChangeEmailFlow);
+        // When
+        await changeEmail.request({ email }, view);
+        // Then
+        expect(authenticator.requestEmailChange).not.toHaveBeenCalled();
+        expect(view.observedState).toMatchObject({
+          fieldErrors: { email: kind },
+          error: null,
+          pending: null,
+        });
+      },
+    );
+
+    it("要求を開始すると、前回のエラーと欄のエラーを消す", async () => {
+      // Given
+      const { changeEmail, viewOf } = setup();
+      const view = viewOf({
+        ...initialChangeEmailFlow,
+        error: "other",
+        fieldErrors: { email: "required" },
+      });
+      // When
+      await changeEmail.request({ email: newEmail }, view);
+      // Then
+      expect(view.observedState).toMatchObject({
+        error: null,
+        fieldErrors: {},
+      });
+    });
+
+    it("要求の受け付けでは、世代を進めず、確認できた欄を持たない", async () => {
+      // Given
+      const { view } = await requested();
+      // Then
+      expect(view.observedState).toMatchObject({
+        confirmed: { currentCode: false, newCode: false },
+        generation: initialChangeEmailFlow.generation,
+      });
+    });
+
+    it.each([
+      [
+        "両方が未入力",
+        { currentCode: "", newCode: "" },
+        { currentCode: "required", newCode: "required" },
+      ],
+      [
+        "変更前だけが未入力",
+        { currentCode: "", newCode: "222222" },
+        { currentCode: "required" },
+      ],
+      [
+        "変更後だけが未入力",
+        { currentCode: "111111", newCode: "" },
+        { newCode: "required" },
+      ],
+    ] as const)(
+      "コードの%sなら、未入力の欄ごとにエラーを示し、どの欄も確認しない",
+      async (_name, input, fieldErrors) => {
+        // Given
+        const { changeEmail, authenticator, view } = await requested();
+        // When
+        await changeEmail.confirm({ codes: input }, view);
+        // Then
+        expect(authenticator.confirmEmailChange).not.toHaveBeenCalled();
+        expect(view.observedState.fieldErrors).toEqual(fieldErrors);
+        expect(view.observedState.pending).toBeNull();
+      },
+    );
+
+    it("変更前が確認できた後は、その欄が空でも誤りにせず、変更後の未入力だけを示す", async () => {
+      // Given
+      const { changeEmail, authenticator, view } = await requested();
+      authenticator.confirmEmailChange
+        .mockResolvedValueOnce({ kind: "partial" })
+        .mockResolvedValueOnce(failed("code_expired"));
+      await changeEmail.confirm({ codes }, view);
+      authenticator.confirmEmailChange.mockClear();
+      // When
+      await changeEmail.confirm(
+        { codes: { currentCode: "", newCode: "" } },
+        view,
+      );
+      // Then
+      expect(authenticator.confirmEmailChange).not.toHaveBeenCalled();
+      expect(view.observedState.fieldErrors).toEqual({ newCode: "required" });
+    });
+
+    it("コードが入力済みでもオフラインなら、確認せず、offlineを示す", async () => {
+      // Given
+      const { changeEmail, authenticator, connectivity, view } =
+        await requested();
+      connectivity.goOffline();
+      // When
+      await changeEmail.confirm({ codes }, view);
+      // Then
+      expect(authenticator.confirmEmailChange).not.toHaveBeenCalled();
+      expect(view.observedState).toMatchObject({
+        error: "offline",
+        pending: null,
+      });
+    });
+
+    it("メールアドレスを持たない入力の段階では、確認を始めない", async () => {
+      // Given
+      const { changeEmail, authenticator, viewOf } = setup();
+      const view = viewOf(initialChangeEmailFlow);
+      // When
+      await changeEmail.confirm({ codes }, view);
+      // Then
+      expect(authenticator.confirmEmailChange).not.toHaveBeenCalled();
+      expect(view.observedState).toEqual(initialChangeEmailFlow);
+    });
+
+    it("コードに紐づかない失敗の後に再び確認すると、前回の失敗と欄のエラーを消して確認する", async () => {
+      // Given
+      const { changeEmail, authenticator, view } = await requested();
+      authenticator.confirmEmailChange
+        .mockResolvedValueOnce(failed("code_expired"))
+        .mockResolvedValueOnce(failed("rate_limited"));
+      await changeEmail.confirm({ codes }, view);
+      authenticator.confirmEmailChange.mockResolvedValue({ kind: "partial" });
+      // When
+      await changeEmail.confirm({ codes }, view);
+      // Then
+      expect(view.observedState).toMatchObject({
+        error: null,
+        fieldErrors: {},
+        confirmed: { currentCode: true, newCode: true },
+      });
+    });
+
+    it("変更前が失敗しても変更後の確認が完了なら、完了にし、前の失敗は示さない", async () => {
+      // Given
+      const { changeEmail, authenticator, view } = await requested();
+      authenticator.confirmEmailChange
+        .mockResolvedValueOnce(failed("rate_limited"))
+        .mockResolvedValueOnce({ kind: "completed" });
+      // When
+      await changeEmail.confirm({ codes }, view);
+      // Then
+      expect(view.observedState).toMatchObject({
+        completed: true,
+        pending: null,
+        error: null,
+        fieldErrors: {},
+      });
+    });
+
+    it.each(["request", "confirm", "resend"] as const)(
+      "%sの実行中は、入力に不備があっても別の操作を受け付けず、状態を変えない",
+      async (running) => {
+        // Given
+        const { changeEmail, authenticator, viewOf } = await requested();
+        const pendingFlow: ChangeEmailFlow = {
+          ...initialChangeEmailFlow,
+          step: "code",
+          currentEmail: FAKE_CURRENT_EMAIL,
+          newEmail,
+          captchaToken: "token",
+          pending: running,
+          resendCooldown: 30,
+        };
+        const view = viewOf(pendingFlow);
+        authenticator.requestEmailChange.mockClear();
+        // When
+        await changeEmail.request({ email: "" }, view);
+        await changeEmail.confirm(
+          { codes: { currentCode: "", newCode: "" } },
+          view,
+        );
+        await changeEmail.resend(view);
+        // Then
+        expect(view.observedState).toEqual(pendingFlow);
+        expect(authenticator.requestEmailChange).not.toHaveBeenCalled();
+        expect(authenticator.confirmEmailChange).not.toHaveBeenCalled();
+        expect(authenticator.resendEmailChangeCode).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  describe("再送の開始の判定とチェックの待ち", () => {
+    async function resendableView(token: string | null) {
+      const harness = setup({
+        request: { kind: "accepted", currentEmail: FAKE_CURRENT_EMAIL },
+      });
+      const first = harness.viewOf(initialChangeEmailFlow);
+      await harness.changeEmail.request({ email: newEmail }, first);
+      const view = harness.viewOf({
+        ...first.observedState,
+        resendCooldown: 0,
+        captchaToken: token,
+      });
+      return { ...harness, view };
+    }
+
+    it("チェックが未完了の再送は、頼まず、実行中のまま待つ", async () => {
+      // Given
+      const { changeEmail, authenticator, view } = await resendableView(null);
+      // When
+      await changeEmail.resend(view);
+      // Then
+      expect(authenticator.resendEmailChangeCode).not.toHaveBeenCalled();
+      expect(view.observedState).toMatchObject({
+        pending: "resend",
+        awaitingCheck: true,
+        error: null,
+        fieldErrors: {},
+      });
+    });
+
+    it("待ちの間にトークンが届いた後の再送は、届いたトークンで頼む", async () => {
+      // Given
+      const { changeEmail, authenticator, view } = await resendableView(null);
+      await changeEmail.resend(view);
+      view.dispatch({ type: "captchaChecked", token: "fresh" });
+      // When
+      await changeEmail.resend(view);
+      // Then
+      expect(
+        authenticator.resendEmailChangeCode,
+      ).toHaveBeenCalledExactlyOnceWith({
+        email: FAKE_CURRENT_EMAIL,
+        captchaToken: "fresh",
+      });
+      expect(view.observedState.awaitingCheck).toBe(false);
+    });
+
+    it("待ちの間にトークンが届いても、別の操作は開始せず、状態を変えない", async () => {
+      // Given
+      const { changeEmail, authenticator, view } = await resendableView(null);
+      await changeEmail.resend(view);
+      view.dispatch({ type: "captchaChecked", token: "fresh" });
+      const waiting = view.observedState;
+      // When
+      await changeEmail.confirm(
+        { codes: { currentCode: "111111", newCode: "222222" } },
+        view,
+      );
+      // Then
+      expect(authenticator.confirmEmailChange).not.toHaveBeenCalled();
+      expect(view.observedState).toEqual(waiting);
+    });
+
+    it("待ちの間に、トークンが無いまま再び押しても、状態を変えない", async () => {
+      // Given
+      const { changeEmail, view } = await resendableView(null);
+      await changeEmail.resend(view);
+      const waiting = view.observedState;
+      // When
+      await changeEmail.resend(view);
+      // Then
+      expect(view.observedState).toEqual(waiting);
+    });
+
+    it("待ちを解く通知で、待ちをやめ、チェックの誤りを示す。解けた後に押すと、すぐには誤りを示さず再び待つ", async () => {
+      // Given
+      const { changeEmail, view } = await resendableView(null);
+      await changeEmail.resend(view);
+      // When
+      view.dispatch({ type: "checkWaitReleased" });
+      const released = view.observedState;
+      await changeEmail.resend(view);
+      // Then
+      expect(released).toMatchObject({
+        pending: null,
+        awaitingCheck: false,
+        fieldErrors: { captcha: "incomplete" },
+      });
+      expect(view.observedState).toMatchObject({
+        pending: "resend",
+        awaitingCheck: true,
+        error: null,
+      });
+      expect(view.observedState.fieldErrors.captcha).toBeUndefined();
+    });
+
+    it("待ちの間にトークンが届いた後にオフラインなら、再送を頼まず待ちを解き、offlineを示す", async () => {
+      // Given
+      const { changeEmail, authenticator, connectivity, view } =
+        await resendableView(null);
+      await changeEmail.resend(view);
+      view.dispatch({ type: "captchaChecked", token: "fresh" });
+      connectivity.goOffline();
+      // When
+      await changeEmail.resend(view);
+      // Then
+      expect(authenticator.resendEmailChangeCode).not.toHaveBeenCalled();
+      expect(view.observedState).toMatchObject({
+        error: "offline",
+        pending: null,
+        awaitingCheck: false,
+      });
+    });
+
+    it("現在のメールアドレスを持たない入力の段階では、再送を始めない", async () => {
+      // Given
+      const { changeEmail, authenticator, viewOf } = setup();
+      const view = viewOf({
+        ...initialChangeEmailFlow,
+        resendCooldown: 0,
+        captchaToken: "token",
+      });
+      // When
+      await changeEmail.resend(view);
+      // Then
+      expect(authenticator.resendEmailChangeCode).not.toHaveBeenCalled();
+      expect(view.observedState.pending).toBeNull();
+    });
+
+    it("再送が失敗しても、確認できた欄と世代は保ち、トークンは使い切る。受け付けられたときだけ世代が進む", async () => {
+      // Given
+      const { changeEmail, authenticator, view } =
+        await resendableView("token");
+      authenticator.confirmEmailChange
+        .mockResolvedValueOnce({ kind: "partial" })
+        .mockResolvedValueOnce(failed("code_expired"));
+      await changeEmail.confirm(
+        { codes: { currentCode: "111111", newCode: "222222" } },
+        view,
+      );
+      const generation = view.observedState.generation;
+      authenticator.resendEmailChangeCode.mockResolvedValueOnce(
+        failed("rate_limited"),
+      );
+      // When
+      await changeEmail.resend(view);
+      const refused = view.observedState;
+      view.dispatch({ type: "captchaChecked", token: "again" });
+      await changeEmail.resend(view);
+      // Then
+      expect(refused).toMatchObject({
+        error: "rate_limited",
+        confirmed: { currentCode: true, newCode: false },
+        captchaToken: null,
+        generation,
+      });
+      expect(view.observedState.generation).toBeGreaterThan(generation);
+    });
+  });
+
+  describe("再送の待機", () => {
+    it("1秒ごとに1ずつ減り、0より小さくならない", async () => {
+      // Given
+      const { changeEmail, clock, viewOf } = setup();
+      const view = viewOf(initialChangeEmailFlow);
+      await changeEmail.request({ email: newEmail }, view);
+      // When
+      const start = view.observedState.resendCooldown;
+      for (let second = 0; second < 61; second += 1) {
+        changeEmail.tickCooldown(view.dispatch);
+        clock.advance(1000);
+        if (second === 0) expect(view.observedState.resendCooldown).toBe(59);
+      }
+      // Then
+      expect(start).toBe(60);
+      expect(view.observedState.resendCooldown).toBe(0);
+    });
   });
 
   it("オフラインで送信して拒否された後、オンラインで再送信すると、要求は1回だけ頼まれる", async () => {
