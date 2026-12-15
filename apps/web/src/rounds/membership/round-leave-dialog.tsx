@@ -59,7 +59,6 @@ export function useRoundCardLeave(onLeft?: (roundId: string) => void) {
     requestLeave: ({ id }: { id: string }) => setRoundId(id),
     dialog: roundId && (
       <RoundLeaveDialog
-        key={roundId}
         roundId={roundId}
         onClose={() => setRoundId(null)}
         onLeft={() => {

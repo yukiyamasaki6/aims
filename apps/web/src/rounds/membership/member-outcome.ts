@@ -58,7 +58,8 @@ export function ownersWithNumber(
     if (owner.user_id === userId) {
       return { ...owner, shooter_number: shooterNumber };
     }
-    return shooterNumber !== null && owner.shooter_number === shooterNumber
+    // 番号を外す指定(null)では、番号を持たない所有者も番号なしのままで変わらない。
+    return owner.shooter_number === shooterNumber
       ? { ...owner, shooter_number: null }
       : owner;
   });

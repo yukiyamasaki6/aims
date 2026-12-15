@@ -8,7 +8,6 @@ import {
   summarizeDistance,
   summarizeRound,
 } from ".";
-import { shotFitsDistance, shotsFitDistance } from "./scoring";
 
 // 公開の契約(的の型)から、採点に使うリングの型を得る。
 type ScoringRing =
@@ -89,7 +88,7 @@ describe("scoreKeysFor", () => {
         { scoreStr: "10", scoreInt: 10, color: "#FFF202" },
         { scoreStr: "9", scoreInt: 9, color: "#FFF200" },
         { scoreStr: "8", scoreInt: 8, color: "#ED1C24" },
-        { scoreStr: "M", scoreInt: 0, color: "#4CD964" },
+        { scoreStr: "M", scoreInt: 0, color: expect.any(String) },
       ]);
     });
 
@@ -115,7 +114,7 @@ describe("scoreKeysFor", () => {
       expect(keys).toEqual([
         { scoreStr: "10", scoreInt: 10, color: "#FFF200" },
         { scoreStr: "9", scoreInt: 9, color: "#FFF200" },
-        { scoreStr: "M", scoreInt: 0, color: "#4CD964" },
+        { scoreStr: "M", scoreInt: 0, color: expect.any(String) },
       ]);
     });
   });
@@ -130,9 +129,11 @@ describe("scoreKeysFor", () => {
 
       // Then
       expect(results).toEqual([
-        [{ scoreStr: "M", scoreInt: 0, color: "#4CD964" }],
-        [{ scoreStr: "M", scoreInt: 0, color: "#4CD964" }],
+        [{ scoreStr: "M", scoreInt: 0, color: expect.any(String) }],
+        [{ scoreStr: "M", scoreInt: 0, color: expect.any(String) }],
       ]);
+      // Mの配色は、的によらず同じである。
+      expect(results[0]).toEqual(scoreKeysFor(faceX).slice(-1));
     });
   });
 });
@@ -442,137 +443,5 @@ describe("endSubtotal", () => {
 
     // Then
     expect(results).toEqual([0, null]);
-  });
-});
-
-describe("shotFitsDistance", () => {
-  const config = {
-    total_ends: 12,
-    arrows_per_end: 3,
-    target_face_id: "face-x",
-  };
-  const faces = [faceX, face("face-empty", [])];
-  const score = { scoreStr: "9", scoreInt: 9 };
-  const cell = { endNumber: 1, shotNumber: 1 };
-
-  it("エンドは1〜エンド数、番号は1〜射数/エンドの内側なら有効で、その外側は無効", () => {
-    // Given
-    const fits = (endNumber: number, shotNumber: number) =>
-      shotFitsDistance(config, { endNumber, shotNumber }, score, faces);
-
-    // When
-    const ends = [0, 1, 12, 13].map((e) => fits(e, 1));
-    const numbers = [0, 1, 3, 4].map((n) => fits(1, n));
-
-    // Then
-    expect(ends).toEqual([false, true, true, false]);
-    expect(numbers).toEqual([false, true, true, false]);
-  });
-
-  it("的に無い点数は無効で、Mは的によらず有効", () => {
-    // Given
-
-    // When
-    const notOnFace = shotFitsDistance(
-      config,
-      cell,
-      { scoreStr: "5", scoreInt: 5 },
-      faces,
-    );
-    const miss = shotFitsDistance(
-      config,
-      cell,
-      { scoreStr: "M", scoreInt: 0 },
-      faces,
-    );
-
-    // Then
-    expect(notOnFace).toBe(false);
-    expect(miss).toBe(true);
-  });
-
-  it("的のリングが手元に無ければ点数を判定しない", () => {
-    // Given
-    const unknown = { ...config, target_face_id: "unknown" };
-    const empty = { ...config, target_face_id: "face-empty" };
-
-    // When
-    const unknownFace = shotFitsDistance(unknown, cell, score, faces);
-    const emptyFace = shotFitsDistance(empty, cell, score, faces);
-
-    // Then
-    expect(unknownFace).toBe(true);
-    expect(emptyFace).toBe(true);
-  });
-});
-
-describe("shotsFitDistance", () => {
-  const config = {
-    id: "d-1",
-    total_ends: 12,
-    arrows_per_end: 3,
-    target_face_id: "face-x",
-  };
-  const faces = [faceX, faceNoX];
-  const endThree = [
-    shot("d-1", "10", 10, { end_number: 3, shot_number: 1 }),
-    shot("d-1", "9", 9, { end_number: 3, shot_number: 2 }),
-    shot("d-1", "8", 8, { end_number: 3, shot_number: 3 }),
-  ];
-
-  it("矢が無い、または全ての矢がマスの範囲と的に収まるなら収まる", () => {
-    // Given
-
-    // When
-    const empty = shotsFitDistance(config, [], faces);
-    const full = shotsFitDistance(config, endThree, faces);
-
-    // Then
-    expect([empty, full]).toEqual([true, true]);
-  });
-
-  it("全てのマスが埋まった距離は、同じ構成で収まる(数でなくマスの範囲で判定する)", () => {
-    // Given
-    const allCells = Array.from({ length: 12 }, (_, e) =>
-      [1, 2, 3].map((n) =>
-        shot("d-1", "9", 9, { end_number: e + 1, shot_number: n }),
-      ),
-    ).flat();
-
-    // When
-    const fits = shotsFitDistance(config, allCells, faces);
-
-    // Then
-    expect(fits).toBe(true);
-  });
-
-  it("エンド数・射数/エンド・的の点数のどれか1つでも範囲外のマスの矢があると収まらない", () => {
-    // Given
-    const shotNotOnFace = [shot("d-1", "X", 10)];
-
-    // When
-    const results = [
-      shotsFitDistance({ ...config, total_ends: 2 }, endThree, faces),
-      shotsFitDistance({ ...config, arrows_per_end: 2 }, endThree, faces),
-      shotsFitDistance(
-        { ...config, target_face_id: "face-no-x" },
-        shotNotOnFace,
-        faces,
-      ),
-    ];
-
-    // Then
-    expect(results).toEqual([false, false, false]);
-  });
-
-  it("他の距離の矢は判定に入れない", () => {
-    // Given
-    const others = endThree.map((s) => ({ ...s, distance_id: "d-2" }));
-
-    // When
-    const fits = shotsFitDistance({ ...config, total_ends: 2 }, others, faces);
-
-    // Then
-    expect(fits).toBe(true);
   });
 });

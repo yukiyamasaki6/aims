@@ -55,7 +55,9 @@ describe("createMembership", () => {
       expect(log).toEqual(["通知:shown", "動き:shown", "後:unready"]);
       expect(onLeft).toHaveBeenCalledExactlyOnceWith(null);
       expect(outcome).toEqual({ write: LEFT });
-      expect(harness.called()).toEqual(["leave_round"]);
+      expect(harness.rpc.mock.calls).toEqual([
+        ["leave_round", { p_round_id: roundId }],
+      ]);
       expect(harness.fetch.single.log).toEqual([roundId]);
       expect(harness.fetch.single.waiting).toHaveLength(0);
     });
@@ -81,7 +83,9 @@ describe("createMembership", () => {
       expect(log).toEqual(["通知:shown", "動き:shown", "後:unready"]);
       expect(onLeft).toHaveBeenCalledExactlyOnceWith("round-new");
       expect(outcome.write.status).toBe("ok");
-      expect(harness.called()).toEqual(["split_round"]);
+      expect(harness.rpc.mock.calls).toEqual([
+        ["split_round", { p_round_id: roundId }],
+      ]);
       expect(harness.fetch.single.log).toEqual([roundId, "round-new"]);
     });
 
@@ -225,20 +229,51 @@ describe("createMembership", () => {
       expect(outcome.write.status).toBe("ok");
     });
 
-    it("書き込みが失敗しても、取り直しは待たずに裏で始め、失敗の結果を返す", async () => {
+    it("指定した番号を送る", async () => {
       // Given
-      const harness = await createMembershipHarness({
-        replies: { set_round_owner_number: errored(500) },
-      });
+      const harness = await createMembershipHarness();
       const roundId = await openRound(harness);
 
       // When
-      const outcome = await harness.membership.setNumber(roundId, "user-2", 1);
+      await harness.membership.setNumber(roundId, "user-2", 3);
 
       // Then
-      expect(outcome.write).toEqual({ status: "error" });
-      expect(harness.fetch.single.log).toEqual([roundId, roundId]);
+      expect(harness.rpc.mock.calls).toEqual([
+        [
+          "set_round_owner_number",
+          { p_round_id: roundId, p_user_id: "user-2", p_shooter_number: 3 },
+        ],
+      ]);
     });
+
+    it.each([
+      ["サーバーの失敗", errored(500), { status: "error" }],
+      [
+        "権限がない(PT403。呼び出し元が所有者でない)",
+        errored(403, "PT403"),
+        { status: "ok", data: { applied: false, reason: "FORBIDDEN" } },
+      ],
+    ])(
+      "書き込みが%sでも、取り直しは待たずに裏で始め、その結果を返す",
+      async (_case, reply, expected) => {
+        // Given
+        const harness = await createMembershipHarness({
+          replies: { set_round_owner_number: reply },
+        });
+        const roundId = await openRound(harness);
+
+        // When
+        const outcome = await harness.membership.setNumber(
+          roundId,
+          "user-2",
+          1,
+        );
+
+        // Then
+        expect(outcome.write).toMatchObject(expected);
+        expect(harness.fetch.single.log).toEqual([roundId, roundId]);
+      },
+    );
 
     it("通信できなければ、送らず、取り直さず、通信できない結果を返す", async () => {
       // Given
@@ -267,6 +302,32 @@ describe("createMembership", () => {
 
       // Then
       expect(harness.fetch.single.log).toEqual(["round-server"]);
+    });
+  });
+
+  describe("通信の復帰", () => {
+    it("オンラインなら直ちに、オフラインなら次の復帰で1回だけ、渡した動きを呼ぶ", async () => {
+      // Given
+      const harness = await createMembershipHarness();
+      const online = vi.fn();
+      const offline = vi.fn();
+
+      // When
+      harness.membership.whenOnline(online);
+      harness.connectivity.goOffline();
+      harness.membership.whenOnline(offline);
+
+      // Then
+      expect(online).toHaveBeenCalledOnce();
+      expect(offline).not.toHaveBeenCalled();
+
+      // When
+      harness.connectivity.goOnline();
+      harness.connectivity.goOffline();
+      harness.connectivity.goOnline();
+
+      // Then
+      expect(offline).toHaveBeenCalledOnce();
     });
   });
 

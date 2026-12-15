@@ -5,7 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import type { RoundOwner } from "../rules";
-import type { MemberOutcome } from "./member-outcome";
+import type {
+  MemberFailure,
+  MemberOutcome,
+  MemberRejection,
+} from "./member-outcome";
 import {
   createFakeMembership,
   renderWithMembership,
@@ -13,7 +17,6 @@ import {
 import { RoundMembersDialog } from "./round-members-dialog";
 
 const t = translatorFor("rounds");
-const _sharedText = translatorFor("shared");
 
 const self: RoundOwner = { user_id: "user-1", shooter_number: 1, name: null };
 const sato: RoundOwner = { user_id: "user-2", shooter_number: 2, name: "佐藤" };
@@ -211,6 +214,38 @@ describe("RoundMembersDialog", () => {
       for (const n of [1, 2, 3, 4]) expect(slotSelect(n)).toBeDisabled();
     });
 
+    it("番号を持つほかの所有者を選ぶ処理中は、その行を選んだ所有者に替え、ほかの行は変えない", async () => {
+      // Given
+      const user = userEvent.setup();
+      const procedures = createFakeMembership();
+      procedures.setNumber.mockReturnValue(new Promise<never>(() => {}));
+      await renderDialog(procedures);
+
+      // When
+      await choose(user, 2, "鈴木");
+
+      // Then
+      expect(slotSelect(1)).toHaveTextContent(t("selfName"));
+      expect(slotSelect(2)).toHaveTextContent("鈴木");
+      expect(slotSelect(3)).toHaveTextContent(t("membersUnassigned"));
+    });
+
+    it("番号を外す処理中は、対象の行だけを「未登録」にし、ほかの行は変えない", async () => {
+      // Given
+      const user = userEvent.setup();
+      const procedures = createFakeMembership();
+      procedures.setNumber.mockReturnValue(new Promise<never>(() => {}));
+      await renderDialog(procedures);
+
+      // When
+      await choose(user, 2, t("membersUnassigned"));
+
+      // Then
+      expect(slotSelect(1)).toHaveTextContent(t("selfName"));
+      expect(slotSelect(2)).toHaveTextContent(t("membersUnassigned"));
+      expect(slotSelect(3)).toHaveTextContent(t("membersUnassigned"));
+    });
+
     it("応答が届いた後は、取り直しを待たずに選択欄を有効に戻し、取り直しが届くまで変更後の割り当てを示す", async () => {
       // Given
       const user = userEvent.setup();
@@ -227,6 +262,47 @@ describe("RoundMembersDialog", () => {
       expect(slotSelect(1)).toHaveTextContent(t("membersUnassigned"));
       expect(slotSelect(2)).toHaveTextContent(t("selfName"));
       for (const n of [1, 2, 3, 4]) expect(slotSelect(n)).toBeEnabled();
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+  });
+
+  describe("取り直しが届いた後", () => {
+    it("所有者が変わると、変更後の割り当てではなく、届いた所有者を示す", async () => {
+      // Given
+      const user = userEvent.setup();
+      const procedures = createFakeMembership();
+      const view = await renderDialog(procedures);
+      await choose(user, 2, t("selfName"));
+
+      // When
+      view.setOwners([
+        { ...self, shooter_number: 3 },
+        { ...sato, shooter_number: 2 },
+        suzuki,
+      ]);
+
+      // Then
+      expect(slotSelect(1)).toHaveTextContent(t("membersUnassigned"));
+      expect(slotSelect(2)).toHaveTextContent("佐藤");
+      expect(slotSelect(3)).toHaveTextContent(t("selfName"));
+    });
+
+    it("効かなかった変更の割り当ては、示さない", async () => {
+      // Given
+      const user = userEvent.setup();
+      const procedures = createFakeMembership();
+      procedures.setNumber.mockResolvedValue({
+        write: { status: "ok", data: { applied: false, reason: "NOT_OWNER" } },
+      });
+      await renderDialog(procedures);
+
+      // When
+      await choose(user, 2, t("selfName"));
+
+      // Then
+      await screen.findByText(t("membersFailure.setNumberFailed"));
+      expect(slotSelect(1)).toHaveTextContent(t("selfName"));
+      expect(slotSelect(2)).toHaveTextContent("佐藤");
     });
   });
 
@@ -234,6 +310,57 @@ describe("RoundMembersDialog", () => {
     const failedWrite: MemberOutcome = {
       write: { status: "error" },
     };
+    const rejected = (reason: MemberRejection): MemberOutcome => ({
+      write: { status: "ok", data: { applied: false, reason } },
+    });
+
+    it.each<[string, MemberOutcome, MemberFailure]>([
+      ["通信できない", { write: { status: "offline" } }, "offline"],
+      ["ラウンドが端末だけにある(MISSING)", rejected("MISSING"), "unsent"],
+      [
+        "対象が所有者でない(NOT_OWNER)",
+        rejected("NOT_OWNER"),
+        "setNumberFailed",
+      ],
+    ])(
+      "番号の変更で%sなら、その理由を重ねたダイアログに示す",
+      async (_case, outcome, message) => {
+        // Given
+        const user = userEvent.setup();
+        const procedures = createFakeMembership();
+        procedures.setNumber.mockResolvedValue(outcome);
+        await renderDialog(procedures);
+
+        // When
+        await choose(user, 2, t("membersUnassigned"));
+
+        // Then
+        expect(
+          await screen.findByText(t(`membersFailure.${message}`)),
+        ).toBeInTheDocument();
+      },
+    );
+
+    it.each<[string, MemberOutcome]>([
+      ["ラウンドが削除済み(DISABLED)", rejected("DISABLED")],
+      ["呼び出し元が所有者でない(FORBIDDEN)", rejected("FORBIDDEN")],
+    ])(
+      "番号の変更で%sなら、裏の取り直しで画面が切り替わるため、何も示さない",
+      async (_case, outcome) => {
+        // Given
+        const user = userEvent.setup();
+        const procedures = createFakeMembership();
+        procedures.setNumber.mockResolvedValue(outcome);
+        await renderDialog(procedures);
+
+        // When
+        await choose(user, 2, t("membersUnassigned"));
+
+        // Then
+        await waitFor(() => expect(slotSelect(2)).toBeEnabled());
+        expect(screen.queryByRole("alert")).toBeNull();
+      },
+    );
 
     it.each([
       [

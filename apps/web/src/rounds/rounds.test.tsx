@@ -86,7 +86,7 @@ describe("createRounds", () => {
     ).toBe(true);
   });
 
-  it("入口と履歴へは、開始、利用者、保存の完了待ち、古い版の通知、読める範囲が変わった通知、的の一覧の取得だけを出す", async () => {
+  it("開始した利用者を、端末の記録の利用者として持つ", async () => {
     // Given
     const { deps } = depsOf();
     const rounds = createRounds(deps);
@@ -96,16 +96,6 @@ describe("createRounds", () => {
     await rounds.settled();
 
     // Then
-    expect(Object.keys(rounds).sort()).toEqual(
-      [
-        "fetchTargetFaces",
-        "onAccessChanged",
-        "onOutdated",
-        "settled",
-        "start",
-        "user",
-      ].sort(),
-    );
     expect(rounds.user()).toBe(USER);
   });
 

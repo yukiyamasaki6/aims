@@ -67,6 +67,23 @@ describe("selectRoundState", () => {
   });
 });
 
+describe("selectRoundState(削除済みと閲覧のみ)", () => {
+  it("ラウンドが削除済みであること、自分が所有者でない(読むだけ)ことを、そのまま状態に持つ", () => {
+    // Given
+    const readOnlyDeleted: RoundTables = {
+      ...tables,
+      round: { ...tables.round, disabled: true, readOnly: true },
+    };
+
+    // When
+    const state = selectRoundState(readOnlyDeleted);
+
+    // Then
+    expect(state.roundDisabled).toBe(true);
+    expect(state.readOnly).toBe(true);
+  });
+});
+
 describe("isRoundInProgress", () => {
   it("削除されておらず、状態が入力中のときだけ真になる", () => {
     // Given
