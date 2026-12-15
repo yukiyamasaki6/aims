@@ -9,7 +9,7 @@ import {
   USER,
 } from "../ledger/round-records-test-helpers";
 import type { Preset } from "../rules";
-import { createRoundStart, roundDateOf } from "./round-start";
+import { createRoundStart } from "./round-start";
 
 const A1 = "a1000000-0000-0000-0000-000000000001";
 
@@ -48,35 +48,6 @@ beforeEach(async () => {
   await resetIndexedDb();
 });
 
-describe("roundDateOf", () => {
-  it("端末の時差を足した時刻の日付を、YYYY-MM-DDで返す(UTCで前日でも、端末のローカルの日付になる)", () => {
-    // Given
-    const justBeforeMidnightJst = Date.UTC(2026, 11, 9, 14, 59, 59, 999);
-    const midnightJst = Date.UTC(2026, 11, 9, 15, 0, 0, 0);
-
-    // When
-    const before = roundDateOf(justBeforeMidnightJst, JST);
-    const at = roundDateOf(midnightJst, JST);
-    const utc = roundDateOf(midnightJst, 0);
-
-    // Then
-    expect(before).toBe("2026-12-09");
-    expect(at).toBe("2026-12-10");
-    expect(utc).toBe("2026-12-09");
-  });
-
-  it("西の時差では、UTCより前の日付になる", () => {
-    // Given
-    const earlyUtc = Date.UTC(2026, 0, 1, 3, 0, 0);
-
-    // When
-    const date = roundDateOf(earlyUtc, -300);
-
-    // Then
-    expect(date).toBe("2025-12-31");
-  });
-});
-
 describe("createRoundStart", () => {
   async function setup() {
     const ledger = createRecordsHarness();
@@ -92,6 +63,56 @@ describe("createRoundStart", () => {
   }
 
   describe("start", () => {
+    it.each([
+      [
+        "東の時差で、UTCでは前日の終わりが端末の日付では当日の0時",
+        Date.UTC(2026, 11, 9, 15, 0, 0, 0),
+        JST,
+        "2026-12-10",
+      ],
+      [
+        "東の時差で、当日の0時の1ミリ秒前は前日",
+        Date.UTC(2026, 11, 9, 14, 59, 59, 999),
+        JST,
+        "2026-12-09",
+      ],
+      [
+        "時差が0ならUTCの日付",
+        Date.UTC(2026, 11, 9, 15, 0, 0, 0),
+        0,
+        "2026-12-09",
+      ],
+      [
+        "西の時差では、UTCより前の日付",
+        Date.UTC(2026, 0, 1, 3, 0, 0),
+        -300,
+        "2025-12-31",
+      ],
+    ])(
+      "開始の日付は、端末の時差を足した日付になる: %s",
+      async (_label, now, offset, expected) => {
+        // Given
+        const ledger = createRecordsHarness();
+        ledger.records.start(USER);
+        await flush();
+        const roundStart = createRoundStart({
+          records: ledger.records,
+          clock: createManualClock(now, offset),
+          pageNavigation: createFakePageNavigation().pageNavigation,
+        });
+
+        // When
+        roundStart.start(null);
+
+        // Then
+        const [created] = ledger.records.list()?.inProgress ?? [];
+        const view = ledger.records.round(created.id);
+        expect(view.kind === "shown" && view.state.roundConfig.roundDate).toBe(
+          expected,
+        );
+      },
+    );
+
     it("プリセットが無ければ、開始の日付で、距離の無い屋外・リカーブのラウンドを記録の持ち主に作らせ、そのラウンドの詳細へ移る", async () => {
       // Given
       const { ledger, navigation, roundStart } = await setup();

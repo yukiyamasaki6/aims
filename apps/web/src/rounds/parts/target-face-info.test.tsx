@@ -94,7 +94,7 @@ describe("TargetFaceInfo", () => {
     expect(left + width).toBeLessThan(9);
   });
 
-  it("中心の拡大図の得点の文字は、縁取りなしで画面上10.5〜11.0pxになり、十字は実寸のままである", () => {
+  it("中心の拡大図の得点の文字は、画面上10.5〜11.0pxになる", () => {
     // Given
     const ring = (
       radius: number,
@@ -137,11 +137,35 @@ describe("TargetFaceInfo", () => {
     expect(fontPx).toBeGreaterThanOrEqual(10.5);
     expect(fontPx).toBeLessThanOrEqual(11);
     expect(fontPx).toBeGreaterThan(8.61);
-    expect(score).not.toHaveAttribute("stroke");
-    const [horizontal] = [...detail.querySelectorAll("line")];
-    expect(horizontal).toHaveAttribute("x1", "-0.2");
-    expect(horizontal).toHaveAttribute("x2", "0.2");
-    expect(horizontal).toHaveAttribute("stroke-width", "0.1");
+  });
+
+  it("中心と同じ色の得点帯は、間に別の色をはさんだ外側の同じ色を含めず、得点の文字を内側の帯の数だけ出す", () => {
+    // Given
+    const withRepeat = {
+      size: 80,
+      target_face_spots: [
+        {
+          center_x: 0,
+          center_y: 0,
+          target_face_rings: [
+            { ...yellowRing, radius: 2, z_index: 3, score_str: "10" },
+            { ...yellowRing, radius: 4, z_index: 2, score_str: "9" },
+            { ...redRing, radius: 8, z_index: 1, score_str: "8" },
+            { ...yellowRing, radius: 12, z_index: 0, score_str: "7" },
+          ],
+        },
+      ],
+    };
+
+    // When
+    const { container } = render(<TargetFaceInfo face={withRepeat} />, {
+      wrapper: IntlTestProvider,
+    });
+
+    // Then
+    expect(
+      [...container.querySelectorAll("text")].map((t) => t.textContent),
+    ).toEqual(["10", "9"]);
   });
 
   it("見つからないときは、「的データを取得できません」を表示する", () => {

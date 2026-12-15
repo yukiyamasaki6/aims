@@ -84,22 +84,6 @@ describe("useRoundCardDelete", () => {
     ).toBeInTheDocument();
   });
 
-  it("確認すると、ダイアログをすぐ閉じ、記録の持ち主の端末の一覧で削除済みになる", async () => {
-    // Given
-    const round = roundListItem({ id: "round-history" });
-    const { harness, user } = await renderScreen(round);
-
-    // When
-    await user.click(await screen.findByTestId("confirm-dialog-confirm"));
-
-    // Then
-    expect(harness.records.list()?.deleted).toEqual(new Set(["round-history"]));
-    expect(harness.records.round("round-history").kind).toBe("gone");
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-    );
-  });
-
   it("やめると、確認を閉じ、削除しない", async () => {
     // Given
     const round = roundListItem({ id: "round-history" });

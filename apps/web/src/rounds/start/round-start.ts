@@ -13,7 +13,7 @@ export type RoundStart = {
 
 // 開始の日付。開始の時点の端末のローカルの日付(YYYY-MM-DD)である。
 // 時差(東が正、分)を足した時刻のUTCの表現の日付の部分が、ローカルの日付になる(実行環境のタイムゾーンに触れない)。
-export function roundDateOf(now: number, utcOffsetMinutes: number): string {
+function roundDateOf(now: number, utcOffsetMinutes: number): string {
   return new Date(now + utcOffsetMinutes * 60_000).toISOString().slice(0, 10);
 }
 

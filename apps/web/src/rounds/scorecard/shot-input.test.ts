@@ -103,7 +103,12 @@ describe("selectedShooterNumber", () => {
 describe("scoreShot", () => {
   it("空のマスへ書くと次の空のマスへ進み、戻すの列へ積み、進むの列を捨てる", () => {
     const { ctx, setShot } = createRound();
-    const start = { ...inputAt(cell("d-1", 1, 1)), redoStack: [] };
+    const staleRedo = {
+      cell: cell("d-1", 2, 1),
+      before: null,
+      after: { ...TEN, shooterNumber: 1 },
+    };
+    const start = { ...inputAt(cell("d-1", 1, 1)), redoStack: [staleRedo] };
 
     const next = scoreShot(start, ctx, NINE);
 
@@ -113,6 +118,7 @@ describe("scoreShot", () => {
     });
     expect(next.pointer).toEqual(cell("d-1", 1, 2));
     expect(next.undoStack).toHaveLength(1);
+    expect(next.redoStack).toEqual([]);
     expect(next.moves).toBe(1);
   });
 
@@ -182,6 +188,8 @@ describe("undoShot・redoShot", () => {
     expect(redone.chosen).toBe(2);
     expect(redone.undoStack).toHaveLength(1);
     expect(redone.redoStack).toHaveLength(0);
+    // 戻す・進むも、指すマスを決める操作として数える。
+    expect([scored.moves, undone.moves, redone.moves]).toEqual([1, 2, 3]);
   });
 
   it("戻すで矢のある値に戻すと、射手の選択をその矢の番号にする", () => {

@@ -359,7 +359,7 @@ describe("サーバーの描画", () => {
     );
 
     // Then
-    expect(html).toContain("skeleton");
+    expect(html).toContain(`aria-busy="true"`);
     expect(html).not.toContain("data-hydrated");
   });
 

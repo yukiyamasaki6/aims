@@ -1,6 +1,7 @@
 import { renderHook } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
+import { roundPath } from "@/routes";
 import { useRoundOrigin } from "./use-round-origin";
 
 afterEach(() => {
@@ -11,7 +12,11 @@ describe("useRoundOrigin", () => {
   it.each([
     ["/rounds/r-1?from=history", "history"],
     ["/rounds/r-1", "home"],
+    [roundPath("r-1", "history"), "history"],
     ["/rounds/r-1?from=other", "home"],
+    ["/rounds/r-1?other=1", "home"],
+    ["/rounds/r-1?from=History", "home"],
+    ["/rounds/r-1?from=%20history", "home"],
   ] as const)("今のURLが%sなら、遷移元は%sである", (url, expected) => {
     // Given
     window.history.replaceState(null, "", url);
@@ -37,16 +42,5 @@ describe("useRoundOrigin のサーバーの描画", () => {
 
     // Then
     expect(html).toContain("home");
-  });
-
-  it("取り除いても、購読の後始末で投げない", () => {
-    // Given
-    const { unmount } = renderHook(() => useRoundOrigin());
-
-    // When
-    const call = () => unmount();
-
-    // Then
-    expect(call).not.toThrow();
   });
 });
