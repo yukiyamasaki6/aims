@@ -476,6 +476,164 @@ describe("他の端末の変化と、指すマスへの追従", () => {
   });
 });
 
+// 点数の入力の操作。数字は点数のキー(`9`、`X`)、`cell:距離-エンド-射`はマスを押す、`shooter:N`は射手の選択、`undo`・`redo`・`clear`は同名のキー。
+type InputOperation = string;
+
+async function perform(
+  user: Awaited<ReturnType<typeof openCreated>>["user"],
+  operations: readonly InputOperation[],
+) {
+  for (const operation of operations) {
+    const [kind, argument] = operation.split(":");
+    if (kind === "cell") {
+      await user.click(screen.getByTestId(`shot-cell-${argument}`));
+    } else if (kind === "shooter") {
+      await user.click(
+        screen.getByRole("combobox", { name: t("shooterSelectLabel") }),
+      );
+      await user.click(
+        await screen.findByRole("option", {
+          name: t("shooterLabel", { number: argument }),
+        }),
+      );
+    } else {
+      await user.click(screen.getByTestId(`score-button-${kind}`));
+    }
+  }
+}
+
+// マスの表示。空のマスは空文字、射手が2種類以上のときは点数に射手の番号が続く。
+function cellText(key: string) {
+  const cell = screen.getByTestId(`shot-cell-${key}`);
+  return cell.hasAttribute("data-empty") ? "" : cell.textContent;
+}
+
+describe("点数の入力の操作列", () => {
+  it.each<
+    [
+      string,
+      InputOperation[],
+      Record<string, string>,
+      { undo: boolean; redo: boolean },
+    ]
+  >([
+    [
+      "戻した後に別の点数を書くと、そのマスは新しい点数になり、進むは使えない",
+      ["9", "undo", "8"],
+      { "1-1-1": "8", "1-1-2": "" },
+      { undo: true, redo: false },
+    ],
+    [
+      "戻すを続けると、書いた順の逆に戻る",
+      ["9", "8", "undo", "undo"],
+      { "1-1-1": "", "1-1-2": "" },
+      { undo: false, redo: true },
+    ],
+    [
+      "戻した分だけ進むと、書いた順に書き直す",
+      ["9", "8", "undo", "undo", "redo", "redo"],
+      { "1-1-1": "9", "1-1-2": "8" },
+      { undo: true, redo: false },
+    ],
+    [
+      "クリアを戻すと、消した矢が戻る",
+      ["9", "cell:1-1-1", "clear", "undo"],
+      { "1-1-1": "9" },
+      { undo: true, redo: true },
+    ],
+    [
+      "矢のあるマスで射手を変えると、点数を変えずにその矢の射手だけが変わる",
+      ["9", "8", "cell:1-1-1", "shooter:2"],
+      { "1-1-1": "92", "1-1-2": "81" },
+      { undo: true, redo: false },
+    ],
+    [
+      "射手の変更を戻すと、その矢の射手が元に戻る",
+      ["9", "8", "cell:1-1-1", "shooter:2", "undo"],
+      { "1-1-1": "9", "1-1-2": "8" },
+      { undo: true, redo: true },
+    ],
+    [
+      "空のマスを指して射手を変えても、何も書かず、戻すの対象にならない",
+      ["9", "shooter:2", "undo"],
+      { "1-1-1": "", "1-1-2": "" },
+      { undo: false, redo: true },
+    ],
+    [
+      "矢のあるマスを押した後に空のマスを押して書くと、押した矢の射手で書く",
+      ["9", "shooter:2", "8", "cell:1-1-1", "cell:1-1-3", "7"],
+      { "1-1-1": "91", "1-1-2": "82", "1-1-3": "71" },
+      { undo: true, redo: false },
+    ],
+    [
+      "射手を変えた矢へ戻すと、その射手が選択になり、次に空のマスへその射手で書く",
+      ["9", "8", "cell:1-1-1", "shooter:2", "undo", "cell:1-1-3", "7"],
+      { "1-1-1": "9", "1-1-2": "8", "1-1-3": "7" },
+      { undo: true, redo: false },
+    ],
+    [
+      "射手を変えた矢へ進むと、その射手が選択になり、次に空のマスへその射手で書く",
+      ["9", "8", "cell:1-1-1", "shooter:2", "undo", "redo", "cell:1-1-3", "7"],
+      { "1-1-1": "92", "1-1-2": "81", "1-1-3": "72" },
+      { undo: true, redo: false },
+    ],
+  ])("%s", async (_label, operations, cells, buttons) => {
+    // Given
+    const { user } = await openCreated();
+
+    // When
+    await perform(user, operations);
+
+    // Then
+    for (const [key, text] of Object.entries(cells)) {
+      expect(cellText(key)).toBe(text);
+    }
+    expect(screen.getByTestId("score-button-undo")).toHaveProperty(
+      "disabled",
+      !buttons.undo,
+    );
+    expect(screen.getByTestId("score-button-redo")).toHaveProperty(
+      "disabled",
+      !buttons.redo,
+    );
+  });
+
+  it.each<[string, InputOperation[]]>([
+    ["点数を書く", ["9"]],
+    ["戻す", ["9", "undo"]],
+    ["進む", ["9", "undo", "redo"]],
+  ])("%sと、指す行へ追従する", async (_label, operations) => {
+    // Given
+    const { user } = await openCreated();
+    await perform(user, operations.slice(0, -1));
+    const scrollBy = vi.mocked(Element.prototype.scrollBy);
+    scrollBy.mockClear();
+
+    // When
+    await perform(user, operations.slice(-1));
+
+    // Then
+    expect(scrollBy).toHaveBeenCalled();
+  });
+
+  it("自分に射手の番号があるラウンドでは、選んでいなくても、その番号の射手を選択している", async () => {
+    // Given
+    const round = serverRound({
+      id: SERVER_ROUND_ID,
+      owners: [OTHER_USER, USER],
+    });
+    const { user } = await openServer(round);
+
+    // When
+    await perform(user, ["9"]);
+
+    // Then
+    expect(
+      screen.getByRole("combobox", { name: t("shooterSelectLabel") }),
+    ).toHaveTextContent(t("shooterLabel", { number: "2" }));
+  });
+});
+
 describe("射手の選択欄", () => {
   it("選んだ射手で記録し、射手が2種類以上になると記録済みのマスに射手の番号を添える", async () => {
     // Given
@@ -536,6 +694,23 @@ describe("距離の編集", () => {
     expect(screen.getByTestId("end-row-1-3")).toBeInTheDocument();
     expect(screen.queryByTestId("end-row-1-4")).not.toBeInTheDocument();
     expect(screen.getByTestId("score-button-undo")).toBeDisabled();
+  });
+
+  it("戻した書き込みも、構成を変えて保存すると、進むの列から捨てる", async () => {
+    // Given
+    const { user } = await openCreated();
+    await perform(user, ["9", "undo"]);
+
+    // When
+    await user.click(screen.getByTestId("distance-config-toggle-1"));
+    const ends = await screen.findByTestId("distance-config-total-ends-1");
+    await user.clear(ends);
+    await user.type(ends, "3");
+    await user.click(screen.getByTestId("distance-config-save-1"));
+
+    // Then
+    expect(screen.getByTestId("end-row-1-3")).toBeInTheDocument();
+    expect(screen.getByTestId("score-button-redo")).toBeDisabled();
   });
 
   it("未入力の項目は誤りを示して保存しない", async () => {

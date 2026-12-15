@@ -64,7 +64,7 @@ export function initialShotInput(
 }
 
 // 選択している射手の番号。選んだ番号、無ければ操作する利用者が所有者として持つ番号、どちらも無ければ1。
-export function selectedShooterNumber(
+function selectedShooterNumber(
   owners: readonly RoundOwner[],
   userId: string | null,
   chosen: number | undefined,
