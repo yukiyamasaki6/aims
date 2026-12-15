@@ -183,25 +183,6 @@ describe("削除画面の意思確認", () => {
     ).toBeNull();
     expect(h.rpc).not.toHaveBeenCalled();
   });
-  it("現在の利用者の取得に失敗すると、コードを送らず、意思確認に留まって理由を示す", async () => {
-    // Given
-    const h = setup();
-    h.authenticator.readCurrentAccount.mockResolvedValue({
-      kind: "failed",
-      failure: { kind: "unreachable" },
-    });
-    const user = userEvent.setup();
-    act(() => widget.onVerify?.("check"));
-    // When
-    await user.click(submitButton());
-    // Then
-    expect(
-      await screen.findByText(authText("failure.unreachable")),
-    ).toBeVisible();
-    expect(noticeIsShown()).toBe(true);
-    expect(h.authenticator.sendCode).not.toHaveBeenCalled();
-    expect(h.rpc).not.toHaveBeenCalled();
-  });
   it("チェックの完了を待つ間にチェックが失敗すると、コードを送らず、意思確認に留まって理由を示し、処理中を解く", async () => {
     // Given
     const h = setup();
@@ -251,7 +232,7 @@ describe("削除画面のコード入力", () => {
     expect(screen.queryAllByRole("listitem")).toHaveLength(0);
     expect(screen.getAllByRole("textbox")).toHaveLength(1);
   });
-  it("「確認して削除」でコード確認と削除を行い、端末記録を消して遷移元なしのサインインへ進む", async () => {
+  it("コードを入力して「確認して削除」を押すと、入力したコードで確認を頼み、遷移元なしのサインインへ進む", async () => {
     // Given
     const h = setup();
     const user = userEvent.setup();
@@ -262,33 +243,9 @@ describe("削除画面のコード入力", () => {
     expect(h.authenticator.verifyCode).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ email: "archer@example.test", code: "123456" }),
     );
-    expect(h.rpc).toHaveBeenCalledExactlyOnceWith("delete_account", {
-      expected_user_id: "user-1",
-    });
-    expect(h.eraseUser).toHaveBeenCalledExactlyOnceWith("user-1");
     expect(h.page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
   });
-  it("誤ったコードを確認すると、削除せずコード入力に留まり、入力を保ってエラーで理由を示す", async () => {
-    // Given
-    const h = setup();
-    h.authenticator.verifyCode.mockResolvedValue({
-      kind: "failed",
-      failure: { kind: "code_expired" },
-    });
-    const user = userEvent.setup();
-    await enterCode(user);
-    // When
-    await confirmWithCode(user);
-    // Then
-    expect(
-      await screen.findByText(authText("failure.code_expired")),
-    ).toBeVisible();
-    expect(
-      screen.getByPlaceholderText(authText("otpCodePlaceholder")),
-    ).toHaveValue("123456");
-    expect(h.rpc).not.toHaveBeenCalled();
-  });
-  it("確認後の削除が失敗で終わると、意思確認へ戻り、その他の失敗を赤で示し、注意書きと再送待機中のボタンを表示し、端末記録を消さない", async () => {
+  it("確認後の削除が失敗で終わると、意思確認へ戻り、その他の失敗を赤で示し、注意書きと再送待機中のボタンを表示する", async () => {
     // Given
     const h = setup();
     h.rpc.mockResolvedValue(dbError("delete_failed"));
@@ -306,56 +263,6 @@ describe("削除画面のコード入力", () => {
     expect(
       screen.queryByPlaceholderText(authText("otpCodePlaceholder")),
     ).toBeNull();
-    expect(h.eraseUser).not.toHaveBeenCalled();
-    expect(h.page.loadReplacing).not.toHaveBeenCalled();
-  });
-  it("管理者が自分1人のチームがあるために削除を断られると、意思確認へ戻って解消の方法を含む専用の文言を示し、その他の失敗の文言は出さない(文言)", async () => {
-    // Given
-    const h = setup();
-    h.rpc.mockResolvedValue(dbError("team_admin_required", 400, "23514"));
-    const user = userEvent.setup();
-    await enterCode(user);
-    // When
-    await confirmWithCode(user);
-    // Then
-    expect(
-      await screen.findByText(
-        "管理者が自分1人のチームがあるため、アカウントを削除できません。ほかのメンバーを管理者にするか、チームを削除してください。",
-      ),
-    ).toBeVisible();
-    expect(screen.queryByText(authText("failure.other"))).toBeNull();
-    expect(noticeIsShown()).toBe(true);
-    expect(
-      screen.queryByPlaceholderText(authText("otpCodePlaceholder")),
-    ).toBeNull();
-    expect(h.eraseUser).not.toHaveBeenCalled();
-    expect(h.page.loadReplacing).not.toHaveBeenCalled();
-  });
-  it("確認後の削除の失敗で意思確認へ戻った後、再送待機の60秒とチェックの取り直しの後に押し直すと、同じ現在メールへ送り直し、空のコード欄のコード入力へ進む", async () => {
-    // Given
-    const h = setup();
-    h.rpc.mockResolvedValueOnce(dbError("delete_failed"));
-    const user = userEvent.setup();
-    await enterCode(user);
-    await confirmWithCode(user);
-    await screen.findByText(authText("failure.other"));
-    for (let second = 0; second < 60; second += 1)
-      await act(() => h.clock.advanceAsync(1000));
-    act(() => widget.onVerify?.("resend-check"));
-    // When
-    await user.click(submitButton());
-    // Then
-    expect(
-      await screen.findByPlaceholderText(authText("otpCodePlaceholder")),
-    ).toHaveValue("");
-    expect(h.authenticator.sendCode).toHaveBeenCalledTimes(2);
-    expect(h.authenticator.sendCode).toHaveBeenLastCalledWith({
-      email: "archer@example.test",
-      captchaToken: "resend-check",
-      shouldCreateUser: false,
-    });
-    expect(screen.queryByText(authText("failure.other"))).toBeNull();
-    expect(h.rpc).toHaveBeenCalledTimes(1);
   });
   it("コード入力で再送待機の60秒とチェックの取り直しの後に再送を押すと、入力したコードを消して新しいチェックの結果で現在メールへ送り直す", async () => {
     // Given

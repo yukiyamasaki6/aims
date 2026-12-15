@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createStorage } from "@/storage";
 import type { ShotCell, ShotValue } from "../rules";
 import { roundUpdated } from "../rules/round-op-test-helpers";
-import { seedTargetFace } from "../rules/target-face-test-helpers";
+import {
+  seedTargetFace,
+  seedTargetFaces,
+} from "../rules/target-face-test-helpers";
 import {
   createRecordStorage,
   type RecordStorage,
@@ -531,6 +534,139 @@ describe("種類の分からない失敗が続く", () => {
   });
 });
 
+describe("種類の分からない失敗が続く間の待機", () => {
+  it("待機は3秒から倍に伸び、60秒で頭打ちになり、回数の上限なく同じ要求を送り直す", async () => {
+    // Given
+    const harness = await started();
+    const { roundId } = harness.records.create({
+      preset: null,
+      roundDate: "2026-12-10",
+    });
+    await flush();
+    const expectedWaits = [3000, 6000, 12000, 24000, 48000, 60000, 60000];
+    const sentAt: number[] = [];
+
+    // When: 失敗のたびに、次の送り直しの1ms前と、ちょうどの時点を確かめる
+    for (const wait of expectedWaits) {
+      harness.send.respond(failureOf());
+      await flush();
+      const sentBefore = harness.send.sent().length;
+      await harness.clock.advanceAsync(wait - 1);
+      const justBefore = harness.send.sent().length;
+      await harness.clock.advanceAsync(1);
+      sentAt.push(
+        justBefore - sentBefore,
+        harness.send.sent().length - sentBefore,
+      );
+    }
+
+    // Then
+    expect(sentAt).toEqual(expectedWaits.flatMap(() => [0, 1]));
+    expect(harness.records.hasUnsent(roundId)).toBe(true);
+  });
+});
+
+describe("応答待ちの送信がある間に、通信が切れて戻る", () => {
+  it("応答を待つ同じ要求を、重ねて送らない", async () => {
+    // Given
+    const harness = await started();
+    harness.records.create({ preset: null, roundDate: "2026-12-10" });
+    await flush();
+
+    // When
+    harness.connectivity.goOffline();
+    harness.connectivity.goOnline();
+    await flush();
+
+    // Then
+    expect(harness.send.sent()).toEqual([["id-1"]]);
+  });
+
+  it("送り直した要求の応答を待つ間も、同じ要求を重ねて送らない", async () => {
+    // Given
+    const harness = await started();
+    harness.records.create({ preset: null, roundDate: "2026-12-10" });
+    await flush();
+    harness.send.respond(failureOf());
+    await flush();
+    await harness.clock.advanceAsync(3000);
+
+    // When
+    harness.connectivity.goOffline();
+    harness.connectivity.goOnline();
+    await flush();
+
+    // Then
+    expect(harness.send.sent()).toEqual([["id-1"], ["id-1"]]);
+  });
+});
+
+describe("拒否の切り分け", () => {
+  it("2本の矢のまとめが拒否されると、1本ずつに切り分けて送り、拒否された本だけを捨てる", async () => {
+    // Given
+    const harness = await started();
+    confirmAll(harness);
+    const { roundId, distanceId } = createRound(harness);
+    await flush();
+    harness.send.setAuto(null);
+    harness.connectivity.goOffline();
+    harness.records.setShot(roundId, cell(distanceId, 1), score("10"));
+    harness.records.setShot(roundId, cell(distanceId, 2), score("9"));
+    harness.connectivity.goOnline();
+    await flush();
+
+    // When
+    harness.send.respond(failureOf("PT403"));
+    await flush();
+    harness.send.respond(appliedAll);
+    await flush();
+    harness.send.respond(failureOf("PT403"));
+    await flush();
+    await harness.records.settled();
+
+    // Then
+    expect(harness.send.sent().slice(2)).toEqual([
+      ["id-5", "id-6"],
+      ["id-5"],
+      ["id-6"],
+    ]);
+    expect(shotsOf(harness, roundId)).toEqual(["1-1:10"]);
+    expect(harness.records.hasUnsent(roundId)).toBe(false);
+  });
+
+  it("矢のまとめは1回の要求に100本までで、続きは次の要求で送る", async () => {
+    // Given
+    const harness = await started();
+    confirmAll(harness);
+    const { roundId, distanceId } = createRound(harness);
+    await flush();
+    harness.send.setAuto(null);
+    harness.connectivity.goOffline();
+    for (let end = 1; end <= 17; end += 1) {
+      for (let shot = 1; shot <= 6; shot += 1) {
+        harness.records.setShot(
+          roundId,
+          cell(distanceId, shot, end),
+          score("10"),
+        );
+      }
+    }
+    harness.connectivity.goOnline();
+    await flush();
+
+    // When
+    harness.send.respond(appliedAll);
+    await flush();
+    harness.send.respond(appliedAll);
+    await flush();
+
+    // Then
+    const [first, second] = harness.send.sent().slice(2);
+    expect(first).toHaveLength(100);
+    expect(second).toHaveLength(2);
+  });
+});
+
 describe("サインインが切れている間に入力し、サインインし直す", () => {
   it("サインインしていない間は送らずに送り直しを待ち、サインインし直すと開き直さなくても送る", async () => {
     // Given
@@ -742,6 +878,36 @@ describe("2つの端末が同時に変え、効かなかった", () => {
     expect(nameOf(harness, "round-server")).toBe("他の端末の名前");
     expect(shotsOf(harness, "round-server")).toEqual([]);
     expect(harness.records.hasUnsent("round-server")).toBe(false);
+    expect(harness.records.list()?.deleted.has("round-server")).toBe(false);
+  });
+});
+
+describe("送信した変更のうち、一部の項目だけが効いた", () => {
+  it("効いた項目だけを表示に残し、効かなかった項目は取得するまでサーバーの値のままにする", async () => {
+    // Given
+    const harness = await started();
+    await openServerRound(harness, serverRound({ name: "元の名前" }));
+    harness.records.changeConfig("round-server", {
+      name: "自分の名前",
+      roundDate: "2026-12-05",
+    });
+    await flush();
+
+    // When
+    harness.send.respond(
+      resultsOf({
+        "id-1": { appliedFields: ["name"], hasRejectedFields: true },
+      }),
+    );
+    await flush();
+
+    // Then
+    const view = harness.records.round("round-server");
+    expect(view.kind === "shown" && view.state.roundConfig).toMatchObject({
+      name: "自分の名前",
+      roundDate: "2026-12-01",
+    });
+    expect(harness.fetch.single.log).toEqual(["round-server", "round-server"]);
   });
 });
 
@@ -788,6 +954,7 @@ describe("同じラウンドの取得が重なり、古い結果が後から届�
     expect(shotsOf(harness, "round-server")).toEqual(["1-1:10", "1-2:9"]);
     expect(harness.send.sent()).toEqual([["id-1"], ["id-2"]]);
     expect(harness.records.hasUnsent("round-server")).toBe(true);
+    expect(harness.records.list()?.deleted.has("round-server")).toBe(false);
   });
 });
 
@@ -840,6 +1007,188 @@ describe("「見つからない」の結果と、成功の結果が重なる", (
     expect(afterNotFound).toBe("gone");
     expect(secondResult).toBe("ok");
     expect(harness.records.round("round-server").kind).toBe("shown");
+  });
+});
+
+describe("取得したラウンドの所有者と招待", () => {
+  it("所有者を、加わった順(同時は利用者ID順)に並べ、番号と名前の無い所有者も含める", async () => {
+    // Given
+    const harness = await started();
+    const round = serverRound({ owners: [USER, "user-2", "user-3"] });
+    round.owners = [
+      {
+        user_id: "user-2",
+        shooter_number: null,
+        created_at: "2026-09-15T00:00:00+00:00",
+        users: null,
+      },
+      {
+        user_id: USER,
+        shooter_number: 1,
+        created_at: "2026-09-15T00:00:00+00:00",
+        users: { name: "わたなべ" },
+      },
+      {
+        user_id: "user-3",
+        shooter_number: 3,
+        created_at: "2026-09-14T00:00:00+00:00",
+        users: { name: "さとう" },
+      },
+    ];
+
+    // When
+    await openServerRound(harness, round);
+
+    // Then
+    const view = harness.records.round(round.id);
+    expect(view.kind === "shown" && view.state.owners).toEqual([
+      { user_id: "user-3", shooter_number: 3, name: "さとう" },
+      { user_id: USER, shooter_number: 1, name: "わたなべ" },
+      { user_id: "user-2", shooter_number: null, name: null },
+    ]);
+  });
+
+  it("招待コードと期限を表に入れ、無ければ無しにする", async () => {
+    // Given
+    const harness = await started();
+    const invited = serverRound({ id: "round-invited" });
+    invited.invite = { code: "ABC123", expires_at: "2026-12-31T00:00:00Z" };
+
+    // When
+    await openServerRound(harness, invited);
+    await openServerRound(harness, serverRound({ id: "round-plain" }));
+
+    // Then
+    const invitedView = harness.records.round("round-invited");
+    const plainView = harness.records.round("round-plain");
+    expect(invitedView.kind === "shown" && invitedView.state.invite).toEqual({
+      code: "ABC123",
+      expiresAt: "2026-12-31T00:00:00Z",
+    });
+    expect(plainView.kind === "shown" && plainView.state.invite).toBeNull();
+  });
+
+  it("距離は、取得した行の並びによらず、射つ順で端末の一覧に出す", async () => {
+    // Given
+    const harness = await started();
+    const round = serverRound();
+    const [near] = round.distances;
+    round.distances = [
+      { ...near, id: "d-later", position_key: "b", distance: 30 },
+      { ...near, id: "d-first", position_key: "a", distance: 70 },
+    ];
+
+    // When
+    await openServerRound(harness, round);
+
+    // Then
+    expect(
+      harness.records.list()?.inProgress[0].distances.map((d) => d.distance),
+    ).toEqual([70, 30]);
+  });
+});
+
+describe("保存の印が付く前に、他の端末が新しい内容にした", () => {
+  it("確定したこの端末の変更は、一括の取得の結果で置き換わり、古い変更が新しい内容を上書きしない", async () => {
+    // Given
+    const storage = createRecordStorage();
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const slowStorage: RecordStorage = {
+      ...storage,
+      settle: async (...args) => {
+        await gate;
+        return storage.settle(...args);
+      },
+    };
+    const harness = await started({ storage: slowStorage });
+    harness.fetch.bulk.respond({ status: "offline" });
+    await openServerRound(harness, serverRound({ name: "元の名前" }));
+    confirmAll(harness);
+    harness.records.changeConfig("round-server", { name: "自分の名前" });
+    await flush();
+
+    // When
+    harness.visibility.becomeVisible();
+    await flush();
+    harness.fetch.bulk.respond(
+      fetched([serverRound({ name: "他の端末の名前" })]),
+    );
+    await flush();
+    release();
+    await harness.records.settled();
+    await flush();
+
+    // Then
+    expect(nameOf(harness, "round-server")).toBe("他の端末の名前");
+  });
+});
+
+describe("作成が確定したラウンドの一括の取得", () => {
+  it("写しがまだ無くても、取得の対象にする", async () => {
+    // Given
+    const harness = await started();
+    harness.fetch.bulk.respond({ status: "offline" });
+    confirmAll(harness);
+    const { roundId } = harness.records.create({
+      preset: null,
+      roundDate: "2026-12-10",
+    });
+    await flush();
+    await harness.records.settled();
+
+    // When
+    harness.visibility.becomeVisible();
+    await flush();
+
+    // Then
+    expect(harness.fetch.bulk.log.at(-1)).toEqual([roundId]);
+  });
+});
+
+describe("未送信の変更が残るラウンドの一括の取得", () => {
+  it("確定した作成を持つラウンドを、取得の対象にする", async () => {
+    // Given
+    const harness = await started({ offline: true });
+    harness.fetch.bulk.respond({ status: "offline" });
+    await openServerRound(harness, serverRound());
+    harness.records.changeConfig("round-server", { name: "オフラインの名前" });
+    await flush();
+
+    // When
+    harness.connectivity.goOnline();
+    await flush();
+
+    // Then
+    expect(harness.fetch.bulk.log.at(-1)).toEqual(["round-server"]);
+  });
+});
+
+describe("作成が確定した後、写しを取る前に変更する", () => {
+  it("作成が確定していれば、写しが無くても取得を延期せず行う", async () => {
+    // Given
+    const harness = await started();
+    confirmAll(harness);
+    const { roundId } = harness.records.create({
+      preset: null,
+      roundDate: "2026-12-10",
+    });
+    await flush();
+    harness.send.setAuto(null);
+    harness.connectivity.goOffline();
+    harness.records.changeConfig(roundId, { name: "オフラインの名前" });
+    harness.connectivity.goOnline();
+    await flush();
+    const before = harness.fetch.single.log.length;
+
+    // When
+    void harness.records.refresh(roundId);
+    await flush();
+
+    // Then
+    expect(harness.fetch.single.log.length).toBe(before + 1);
   });
 });
 
@@ -931,6 +1280,15 @@ describe("完了のラウンドに点数を1本書く", () => {
 
     // Then
     expect(result.state.status).toBe("in_progress");
+    expect(harness.records.round("round-server")).toMatchObject({
+      kind: "shown",
+      state: { status: "in_progress" },
+    });
+    harness.faces.write(seedTargetFaces());
+    expect(harness.records.round("round-server")).toMatchObject({
+      kind: "shown",
+      state: { status: "in_progress" },
+    });
     expect(append).toHaveBeenCalledTimes(1);
     expect(append.mock.calls[0][2].map((op) => op.type)).toEqual([
       "shot.recorded",
@@ -1250,6 +1608,31 @@ describe("一括の取得のきっかけ", () => {
     expect(harness.fetch.bulk.log.length).toBe(3);
   });
 
+  it("やり直しの最中に重なるきっかけは、同時に取得せず、完了後に1回にまとめる", async () => {
+    // Given
+    const harness = await started();
+    harness.visibility.becomeVisible();
+    await flush();
+    harness.fetch.bulk.respond(fetched([]));
+    await flush();
+    const rerunning = harness.fetch.bulk.log.length;
+
+    // When
+    harness.visibility.becomeVisible();
+    harness.visibility.becomeVisible();
+    await flush();
+    const whileRerunning = harness.fetch.bulk.log.length;
+    harness.fetch.bulk.respond(fetched([]));
+    await flush();
+    const afterRerun = harness.fetch.bulk.log.length;
+    harness.fetch.bulk.respond(fetched([]));
+    await flush();
+
+    // Then
+    expect([rerunning, whileRerunning, afterRerun]).toEqual([2, 2, 3]);
+    expect(harness.fetch.bulk.log.length).toBe(3);
+  });
+
   it("一括の取得が失敗して投げても、次のきっかけで一括の取得を行う", async () => {
     // Given
     const harness = await started();
@@ -1302,6 +1685,87 @@ describe("一括の取得のきっかけ", () => {
       base: true,
       entries: [],
     });
+  });
+});
+
+describe("端末の一覧の項目", () => {
+  it("射つ順に並べた距離ごとの小計とその和を合計にし、無効にした距離と消した矢は数えない", async () => {
+    // Given
+    const harness = await started({ offline: true });
+    const { roundId, distanceId: first } = createRound(harness);
+    harness.records.changeDistance(roundId, first, { distance: 50 });
+    const second = harness.records.addDistance(roundId).distanceId;
+    harness.records.changeDistance(roundId, second, { distance: 70 });
+    const third = harness.records.addDistance(roundId).distanceId;
+    harness.records.setShot(roundId, cell(first, 1), score("10"));
+    harness.records.setShot(roundId, cell(first, 2), score("9"));
+    harness.records.setShot(roundId, cell(second, 1), score("8"));
+    harness.records.setShot(roundId, cell(third, 1), score("7"));
+
+    // When
+    harness.records.setShot(roundId, cell(first, 2), null);
+    harness.records.removeDistance(roundId, third);
+
+    // Then
+    const [item] = harness.records.list()?.inProgress ?? [];
+    expect(item.distances).toEqual([
+      { distance: 50, isMarked: true, total: 10 },
+      { distance: 70, isMarked: true, total: 8 },
+    ]);
+    expect(item.total).toBe(18);
+  });
+
+  it("自分が所有者の入力中のラウンドとして、取得した内容とともに出し、所有者が自分だけのラウンドだけを削除できるとする", async () => {
+    // Given
+    const harness = await started();
+    await openServerRound(
+      harness,
+      serverRound({ id: "round-alone", name: "ひとりのラウンド" }),
+    );
+    await openServerRound(
+      harness,
+      serverRound({ id: "round-shared", owners: [USER, OTHER_USER] }),
+    );
+
+    // When
+    const items = harness.records.list()?.inProgress ?? [];
+
+    // Then
+    expect(items.map((item) => [item.id, item.deletable])).toEqual([
+      ["round-alone", true],
+      ["round-shared", false],
+    ]);
+    expect(items[0]).toMatchObject({
+      name: "ひとりのラウンド",
+      roundDate: "2026-12-01",
+      format: "outdoor",
+      bowType: "recurve",
+      owned: true,
+      ownerNames: [],
+    });
+  });
+});
+
+describe("別のタブが確定した変更を、このタブの一括の取得が含む", () => {
+  it("取得の結果が含む変更は、このタブの未送信から外れる", async () => {
+    // Given
+    const tab1 = await started({ offline: true });
+    tab1.fetch.bulk.respond({ status: "offline" });
+    const { roundId } = createRound(tab1);
+    await flush();
+    const tab2 = await started({ storage: tab1.storage, idPrefix: "tab2" });
+    confirmAll(tab2);
+    await flush();
+    await tab2.records.settled();
+
+    // When
+    tab1.connectivity.goOnline();
+    await flush();
+    tab1.fetch.bulk.respond(fetched([serverRound({ id: roundId })]));
+    await flush();
+
+    // Then
+    expect(tab1.records.hasUnsent(roundId)).toBe(false);
   });
 });
 

@@ -253,16 +253,28 @@ describe("コードの送付と再送の待機", () => {
 });
 
 describe("送付の開始の判定", () => {
-  it.each(["", "bad-address"])(
-    "メール不備(%s)は、オフラインより先に欄の誤りとして示し、送付しない",
-    async (input) => {
+  it.each([
+    ["未入力", "", "required"],
+    ["@がない", "userexample.com", "invalidFormat"],
+    ["ドメインに.がない", "user@example", "invalidFormat"],
+    ["ローカル部が空", "@example.com", "invalidFormat"],
+    ["ドメインが空", "user@.com", "invalidFormat"],
+    ["トップレベルが空", "user@example.", "invalidFormat"],
+    ["ローカル部に空白を含む", "us er@example.com", "invalidFormat"],
+    ["ドメインに空白を含む", "user@exam ple.com", "invalidFormat"],
+    ["トップレベルに空白を含む", "user@example.c om", "invalidFormat"],
+    ["末尾に空白を含む", "user@example.com ", "invalidFormat"],
+    ["@が2つある", "a@b@example.com", "invalidFormat"],
+  ] as const)(
+    "メールが%sなら、オフラインより先に欄の誤りとして示し、送付しない",
+    async (_name, input, kind) => {
       // Given
       const h = setup({ offline: true });
       // When
       await h.procedure.sendCode({ email: input }, h.view);
       // Then
       expect(h.authenticator.sendCode).not.toHaveBeenCalled();
-      expect(h.view.observedState.fieldErrors.email).toBeDefined();
+      expect(h.view.observedState.fieldErrors.email).toBe(kind);
       expect(h.view.observedState).toMatchObject({
         error: null,
         pending: null,
@@ -318,6 +330,49 @@ describe("送付の開始の判定", () => {
     // Then
     expect(h.view.observedState).toEqual(before);
   });
+  it("トークンが届くと、示していたチェックの誤りを消し、届いたトークンを持つ", async () => {
+    // Given
+    const h = setup({ token: null });
+    await h.procedure.sendCode({ email }, h.view);
+    h.view.dispatch({ type: "checkWaitReleased" });
+    // When
+    h.view.dispatch({ type: "captchaChecked", token: "arrived" });
+    // Then
+    expect(h.view.observedState.captchaToken).toBe("arrived");
+    expect(h.view.observedState.fieldErrors.captcha).toBeUndefined();
+  });
+  it("チェックを待つ間にトークンが失効(null)しても、待ちを続ける", async () => {
+    // Given
+    const h = setup({ token: null });
+    await h.procedure.sendCode({ email }, h.view);
+    // When
+    h.view.dispatch({ type: "captchaChecked", token: null });
+    // Then
+    expect(h.view.observedState).toMatchObject({
+      pending: "send",
+      awaitingCheck: true,
+    });
+  });
+  it("トークンが失効(null)しても、示していたチェックの誤りは残る", async () => {
+    // Given
+    const h = setup({ token: null });
+    await h.procedure.sendCode({ email }, h.view);
+    h.view.dispatch({ type: "checkWaitReleased" });
+    // When
+    h.view.dispatch({ type: "captchaChecked", token: null });
+    // Then
+    expect(h.view.observedState.fieldErrors.captcha).toBe("incomplete");
+  });
+  it("失効したトークンでは送付せず、チェックの完了を待つ", async () => {
+    // Given
+    const h = setup();
+    h.view.dispatch({ type: "captchaChecked", token: null });
+    // When
+    await h.procedure.sendCode({ email }, h.view);
+    // Then
+    expect(h.authenticator.sendCode).not.toHaveBeenCalled();
+    expect(h.view.observedState.awaitingCheck).toBe(true);
+  });
   it("送付の実行中は、送付も確認も受け付けず、入力に不備があっても状態を変えない", async () => {
     // Given
     const h = setup();
@@ -346,9 +401,22 @@ describe("コードの確認の判定と失敗", () => {
     await h.procedure.verifyCode({ email, code: "", from: null }, h.view);
     // Then
     expect(h.authenticator.verifyCode).not.toHaveBeenCalled();
-    expect(h.view.observedState.fieldErrors.code).toBeDefined();
+    expect(h.view.observedState.fieldErrors.code).toBe("required");
     expect(h.view.observedState.pending).toBeNull();
     expect(h.loadReplacing).not.toHaveBeenCalled();
+  });
+  it("コードは未入力でなければ桁数や文字を問わず、検査せず認証サービスへ渡す", async () => {
+    // Given
+    const h = setup();
+    await h.procedure.sendCode({ email }, h.view);
+    // When
+    await h.procedure.verifyCode({ email, code: "1", from: null }, h.view);
+    // Then
+    expect(h.authenticator.verifyCode).toHaveBeenCalledExactlyOnceWith({
+      email,
+      code: "1",
+    });
+    expect(h.view.observedState.fieldErrors.code).toBeUndefined();
   });
   it("コードの誤りと期限切れは、画面の失敗でなくコード欄の誤りにし、コード入力に留まる", async () => {
     // Given

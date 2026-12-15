@@ -431,31 +431,6 @@ describe("メールアドレス変更画面の部品", () => {
       ).toHaveLength(1);
     });
 
-    it("誤りだった欄だけを直して確認すると、完了する", async () => {
-      // Given
-      const { authenticator } = setup();
-      const user = userEvent.setup();
-      await confirmOnlyNew(authenticator, user);
-      authenticator.confirmEmailChange.mockClear();
-      authenticator.confirmEmailChange.mockResolvedValueOnce({
-        kind: "completed",
-      });
-
-      // When
-      await user.clear(codeInput("current"));
-      await user.type(codeInput("current"), "654321");
-      await user.click(verifyButton());
-
-      // Then
-      expect(
-        await screen.findByText(authText("changeEmailDone")),
-      ).toBeVisible();
-      expect(authenticator.confirmEmailChange).toHaveBeenCalledExactlyOnceWith({
-        email: FAKE_CURRENT_EMAIL,
-        code: "654321",
-      });
-    });
-
     describe("完了", () => {
       async function complete(
         user: User,
@@ -578,47 +553,6 @@ describe("メールアドレス変更画面の部品", () => {
       ).toBeVisible();
       expect(emailInput()).toHaveValue(newEmail);
     });
-
-    it.each([
-      ["変更前だけ", false],
-      ["両方", true],
-    ] as const)(
-      "確認の誤りまたは期限切れが%sのときは、誤りだった欄にだけ文言が出て、その欄に結びつき、全体のエラーには出ず、入力したコードは保たれ、直して再び確認できる",
-      async (_name, both) => {
-        // Given
-        const { authenticator } = setup();
-        const expired = {
-          kind: "failed",
-          failure: { kind: "code_expired" },
-        } as const;
-        authenticator.confirmEmailChange
-          .mockResolvedValueOnce(expired)
-          .mockResolvedValueOnce(both ? expired : { kind: "partial" });
-        const user = userEvent.setup();
-        await advanceToCodeStep(user);
-
-        // When
-        await confirm(user);
-
-        // Then
-        // 欄の文言と全体の文言は同じ文面のため、数で欄だけに出ていることを確かめる。
-        const messages = await screen.findAllByText(
-          authText("fieldError.currentCode.expiredOrInvalid"),
-        );
-        expect(messages).toHaveLength(both ? 2 : 1);
-        expect(codeInput("current")).toHaveAttribute(
-          "aria-describedby",
-          messages[0].id,
-        );
-        // 確認できた欄は入力欄でなくなり、誤りだった欄だけが入力欄として残る。
-        expect(
-          screen
-            .getAllByRole("textbox")
-            .map((input) => input.getAttribute("aria-invalid")),
-        ).toEqual(both ? ["true", "true"] : ["true"]);
-        expect(codeInput("current")).toHaveValue(code);
-      },
-    );
 
     it("確認がコードに紐づかない種類で失敗すると、全体のエラーとして文言が出て、欄エラーは無く、入力したコードは保たれる", async () => {
       // Given

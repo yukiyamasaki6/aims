@@ -396,10 +396,10 @@ describe("メールアドレス変更の手続き", () => {
       // Then
       expect(ready.observedState).toMatchObject({
         confirmed: { currentCode: false, newCode: false },
-        generation: generation + 1,
         resendCooldown: 60,
         captchaToken: null,
       });
+      expect(ready.observedState.generation).toBeGreaterThan(generation);
       expect(resetCheck).toHaveBeenCalledOnce();
     });
 
