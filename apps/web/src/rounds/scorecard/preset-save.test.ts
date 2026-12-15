@@ -12,7 +12,7 @@ import { distanceOf } from "./scorecard-test-helpers";
 
 const d70 = distanceOf("d-2", { position_key: "a", distance: 70 });
 const d50 = distanceOf("d-1", { position_key: "b", distance: 50 });
-const source = { format: "outdoor", bowType: "recurve", distances: [d50, d70] };
+const source = { format: "indoor", bowType: "barebow", distances: [d50, d70] };
 
 function opened(name: string): PresetDialogState {
   return { ...CLOSED_PRESET_DIALOG, open: true, name };
@@ -36,8 +36,8 @@ describe("startPresetSave", () => {
       state: { open: false, name: "  名前  ", error: null, saving: true },
       preset: {
         name: "名前",
-        format: "outdoor",
-        bowType: "recurve",
+        format: "indoor",
+        bowType: "barebow",
         distances: [
           {
             position_key: "a",

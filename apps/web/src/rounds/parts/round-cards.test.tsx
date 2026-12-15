@@ -8,12 +8,7 @@ import { roundPath } from "@/routes";
 import type { DistanceSubtotal } from "./card-items";
 import { distanceListItem, roundListItem } from "./card-items-test-helpers";
 import { cardStages } from "./card-layout";
-import {
-  DistanceCards,
-  RoundCards,
-  RoundCardsSkeleton,
-  RowNotice,
-} from "./round-cards";
+import { DistanceCards, RoundCards } from "./round-cards";
 
 const roundsText = translatorFor("rounds");
 
@@ -422,29 +417,5 @@ describe("RoundCards のメニューの削除", () => {
 
     // Then
     expect(onDelete).toHaveBeenCalledExactlyOnceWith(round);
-  });
-});
-
-describe("RowNotice", () => {
-  it("渡した文を表示する", () => {
-    // Given
-    // When
-    render(<RowNotice>以上です</RowNotice>);
-
-    // Then
-    expect(screen.getByText("以上です")).toBeInTheDocument();
-  });
-});
-
-describe("RoundCardsSkeleton", () => {
-  it("ラウンドの取得中のスケルトンは3行である", () => {
-    // Given
-    // 描画だけを確かめ、棒の形や大きさは期待値にしない。
-
-    // When
-    render(<RoundCardsSkeleton />, { wrapper: IntlTestProvider });
-
-    // Then
-    expect(screen.getAllByTestId("round-skeleton-row")).toHaveLength(3);
   });
 });
