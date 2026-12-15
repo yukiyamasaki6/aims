@@ -10,7 +10,6 @@ import {
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import {
   fetched,
-  flush,
   OTHER_USER,
   serverRound,
   USER,
@@ -58,10 +57,9 @@ async function openCreated(options: { search?: string } = {}) {
 // サーバーのラウンドを、取得して開く。
 async function openServer(round: ServerRound, search = "") {
   const view = await renderScorecard({ path: roundPathOf(round.id, search) });
-  await flush();
+  await view.ledger.fetch.single.requested();
   await act(async () => {
     view.ledger.fetch.single.respond(fetched(round));
-    await flush();
   });
   await screen.findByTestId("shot-cell-1-1-1");
   return view;
@@ -327,7 +325,7 @@ describe("他の端末の変化と、指すマスへの追従", () => {
 
     // When
     const refreshing = ledger.records.refresh(SERVER_ROUND_ID);
-    await flush();
+    await ledger.fetch.single.requested();
     await act(async () => {
       ledger.fetch.single.respond(
         fetched(
@@ -346,7 +344,6 @@ describe("他の端末の変化と、指すマスへの追従", () => {
         ),
       );
       await refreshing;
-      await flush();
     });
 
     // Then
@@ -506,7 +503,7 @@ describe("編集中に他の端末の変更が届く", () => {
 
     // When: 他の端末で距離が60mに変わり、取り直す。
     const refreshing = ledger.records.refresh(SERVER_ROUND_ID);
-    await flush();
+    await ledger.fetch.single.requested();
     await act(async () => {
       ledger.fetch.single.respond(
         fetched({
@@ -515,7 +512,6 @@ describe("編集中に他の端末の変更が届く", () => {
         }),
       );
       await refreshing;
-      await flush();
     });
     const duringEdit = {
       distance: screen.getByTestId("distance-config-distance-1"),
@@ -693,7 +689,7 @@ describe("参加の直後の射手の登録", () => {
     view.navigation.replace.mockImplementation((path: string) => {
       window.history.replaceState(null, "", path);
     });
-    await flush();
+    await view.ledger.fetch.single.requested();
     return view;
   }
 
@@ -716,7 +712,6 @@ describe("参加の直後の射手の登録", () => {
   ) {
     await act(async () => {
       view.ledger.fetch.single.respond(result);
-      await flush();
     });
   }
 
@@ -756,7 +751,6 @@ describe("参加の直後の射手の登録", () => {
     // When
     await view.user.keyboard("{Escape}");
     view.navigate(plain);
-    await act(flush);
 
     // Then
     await waitFor(() =>
@@ -775,7 +769,7 @@ describe("参加の直後の射手の登録", () => {
 
     // When
     const refreshing = view.records.refresh(SERVER_ROUND_ID);
-    await flush();
+    await view.ledger.fetch.single.requested();
     await respond(view, fetched(joined(null)));
     await act(() => refreshing);
 
@@ -799,7 +793,7 @@ describe("参加の直後の射手の登録", () => {
 
     // When
     const refreshing = view.records.refresh(SERVER_ROUND_ID);
-    await flush();
+    await view.ledger.fetch.single.requested();
     await respond(view, fetched(joined(null)));
     await act(() => refreshing);
 
@@ -813,12 +807,11 @@ describe("参加の直後の射手の登録", () => {
   it("印が無ければ、自分に番号が無くてもダイアログを開かない", async () => {
     // Given
     const view = await renderScorecard({ path: plain });
-    await flush();
+    await view.ledger.fetch.single.requested();
 
     // When
     await act(async () => {
       view.ledger.fetch.single.respond(fetched(joined(null)));
-      await flush();
     });
 
     // Then

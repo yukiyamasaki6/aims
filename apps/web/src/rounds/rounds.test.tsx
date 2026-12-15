@@ -23,7 +23,7 @@ import {
 } from ".";
 import { useRoundRecords } from "./ledger";
 import { resetIndexedDb } from "./ledger/record-storage-test-helpers";
-import { flush, USER } from "./ledger/round-records-test-helpers";
+import { USER } from "./ledger/round-records-test-helpers";
 import { useReference } from "./reference";
 import { seedTargetFace } from "./rules/target-face-test-helpers";
 
@@ -135,7 +135,6 @@ describe("RoundsProvider", () => {
     const { deps } = depsOf();
     const rounds = createRounds(deps);
     rounds.start(USER);
-    await flush();
 
     // When
     const { result } = renderHook(
@@ -161,7 +160,6 @@ describe("RoundsProvider", () => {
     database.rpc.mockResolvedValue({ ...APPLIED, data: "round-new" });
     const rounds = createRounds(deps);
     rounds.start(USER);
-    await flush();
     const changed = vi.fn();
     rounds.onAccessChanged(changed);
     function Host() {

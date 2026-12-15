@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
-import { flush } from "../ledger/round-records-test-helpers";
 import {
   createMembershipHarness,
   errored,
@@ -81,9 +80,14 @@ describe("共有コードの操作", () => {
     it("時間切れは失敗にし、書込みを再送しない", async () => {
       // Given
       const harness = await createMembershipHarness();
-      harness.rpc.mockReturnValueOnce(new Promise(() => {}));
+      const sent = new Promise<void>((resolve) => {
+        harness.rpc.mockImplementationOnce(() => {
+          resolve();
+          return new Promise(() => {});
+        });
+      });
       const changing = harness.membership.issueCode("round-server", 86_400);
-      await flush();
+      await sent;
       // When
       await harness.clock.advanceAsync(60_000);
       const result = await changing;

@@ -16,7 +16,11 @@ import {
 } from "./browser-record-storage";
 import type { OutboxItem, RecordSendResult, ServerRound } from "./core";
 import type { RoundFetcher } from "./round-fetcher";
-import { createRecordsOwner, type TargetFaceSource } from "./round-records";
+import {
+  createRecordsOwner,
+  type RoundRecords,
+  type TargetFaceSource,
+} from "./round-records";
 import type { RoundSender, SendOutcome } from "./round-sender";
 
 // 待っている要求と、その応答を届ける関数。
@@ -30,16 +34,44 @@ function createRequestQueue<Request, Response>() {
   const log: Request[] = [];
   const waiting: Pending<Request, Response>[] = [];
   let auto: ((request: Request) => Response) | null = null;
+  const arrivals = new Set<() => void>();
+  // 要求が増えたとき、待っている条件を確かめ直す。
+  const arrive = () => {
+    for (const check of [...arrivals]) check();
+  };
+  // 条件が成り立つまで待つ。
+  const until = (holds: () => boolean) =>
+    new Promise<void>((resolve) => {
+      const check = () => {
+        if (!holds()) return;
+        arrivals.delete(check);
+        resolve();
+      };
+      arrivals.add(check);
+      check();
+    });
   return {
     log,
     waiting,
     handle(request: Request): Promise<Response> {
       log.push(request);
       const answer = auto;
-      if (answer) return Promise.resolve(answer(request));
+      if (answer) {
+        arrive();
+        return Promise.resolve(answer(request));
+      }
       return new Promise((resolve) => {
         waiting.push({ request, respond: resolve });
+        arrive();
       });
+    },
+    // 応答を待つ要求が`count`件以上になるまで待つ。
+    requested(count = 1): Promise<void> {
+      return until(() => waiting.length >= count);
+    },
+    // 応答済みを含め、要求が`count`件以上届くまで待つ。
+    arrived(count: number): Promise<void> {
+      return until(() => log.length >= count);
     },
     // 待っている要求に応答する。`index`を省くと、最も古い要求に応答する。
     respond(response: Response | ((request: Request) => Response), index = 0) {
@@ -71,6 +103,8 @@ function createFakeSender() {
     // 送った要求ごとの、変更のイベントID。
     sent: () => queue.log.map((entries) => entries.map((e) => e.eventId)),
     waiting: () => queue.waiting.length,
+    requested: queue.requested,
+    arrived: queue.arrived,
     respond: queue.respond,
     setAuto: queue.setAuto,
   };
@@ -243,11 +277,44 @@ export function signedIn(userId = USER): SessionReading {
   return { status: "authenticated", userId };
 }
 
-// IndexedDBの処理と、待っている非同期の処理を進める。
+// 固定回数の待ち。何の完了も指さないため、条件で待てる箇所では使わない(`startRecords`、`requested`、`arrived`、`whenRound`、`settled`、画面の`findBy`)。今は`round-records.test.ts`だけが使う。
 export async function flush(): Promise<void> {
   for (let i = 0; i < 10; i += 1) {
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
+}
+
+// ラウンドの記録の変化の通知を受け、`holds`が成り立つまで待つ(今すでに成り立っていれば、すぐ返る)。
+export function whenRound(
+  records: RoundRecords,
+  roundId: string,
+  holds: () => boolean,
+): Promise<void> {
+  return new Promise((resolve) => {
+    const check = () => {
+      if (!holds()) return;
+      stop();
+      resolve();
+    };
+    const stop = records.watchRound(roundId, check);
+    check();
+  });
+}
+
+// 記録の所有者を始め、端末の記録の読み込みの完了(一覧がnullでなくなること)を待つ。
+export async function startRecords(
+  records: RoundRecords,
+  userId: string | null = USER,
+): Promise<void> {
+  const loaded = new Promise<void>((resolve) => {
+    const stop = records.watchList(() => {
+      if (records.list() === null) return;
+      stop();
+      resolve();
+    });
+  });
+  records.start(userId);
+  await loaded;
 }
 
 // 所有者を、実物の保存と偽物の境界で組み立てる。的の写しは、省くと公式の的の全て。

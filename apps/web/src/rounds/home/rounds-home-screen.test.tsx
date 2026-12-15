@@ -14,7 +14,6 @@ import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import {
   createRecordsHarness,
   fetched,
-  flush,
   OTHER_USER,
   serverRound,
   USER,
@@ -202,6 +201,8 @@ describe("RoundsHomeScreen", () => {
       // Given
       const harness = await createMembershipHarness();
       createRound(harness, "今日の練習", "2026-12-10");
+      // 始動時の一括の取得は、描画の前に済ませる。
+      await harness.fetch.bulk.requested();
       const before = {
         single: harness.fetch.single.log.length,
         bulk: harness.fetch.bulk.log.length,
@@ -209,7 +210,8 @@ describe("RoundsHomeScreen", () => {
 
       // When
       renderHome(harness);
-      await flush();
+      // 描画で起きる取得は、端末の保存を読んだ後に始まる。後から読み始めた保存の読み込みの完了は、それより後になる。
+      await harness.storage.load(USER);
 
       // Then
       expect(harness.fetch.single.log).toHaveLength(before.single);
@@ -279,7 +281,7 @@ describe("RoundsHomeScreen", () => {
       const harness = await createMembershipHarness();
       await openRound(harness, [USER, OTHER_USER]);
       const opening = harness.records.refresh("round-2");
-      await flush();
+      await harness.fetch.single.requested();
       harness.fetch.single.respond(
         fetched(
           serverRound({

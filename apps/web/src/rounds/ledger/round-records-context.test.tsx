@@ -11,8 +11,7 @@ import {
 } from "./round-records-context";
 import {
   createRecordsHarness,
-  flush,
-  USER,
+  startRecords,
 } from "./round-records-test-helpers";
 
 function wrapperOf(records: RoundRecords) {
@@ -49,8 +48,7 @@ describe("useLocalList", () => {
 
     // When
     await act(async () => {
-      harness.records.start(USER);
-      await flush();
+      await startRecords(harness.records);
     });
     const loaded = result.current;
     act(() => {

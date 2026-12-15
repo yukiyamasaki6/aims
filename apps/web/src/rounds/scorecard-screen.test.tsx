@@ -27,7 +27,7 @@ import {
   RoundsProvider,
 } from ".";
 import { resetIndexedDb } from "./ledger/record-storage-test-helpers";
-import { flush, USER } from "./ledger/round-records-test-helpers";
+import { USER } from "./ledger/round-records-test-helpers";
 import { storeTargetFaceCopy } from "./reference/reference-test-helpers";
 import { seedTargetFaces } from "./rules/target-face-test-helpers";
 
@@ -95,7 +95,6 @@ async function renderDetail(path: string, offline = false) {
   const { deps, navigation, connectivity } = depsOf(offline);
   const rounds = createRounds(deps);
   rounds.start(USER);
-  await flush();
   window.history.replaceState(null, "", path);
   const tree = (node: React.ReactNode) => (
     <IntlTestProvider>

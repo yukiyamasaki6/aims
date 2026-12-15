@@ -10,7 +10,7 @@ import type { Database } from "@/database-types";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { RoundsProvider } from "@/rounds";
 import { resetIndexedDb } from "@/rounds/ledger/record-storage-test-helpers";
-import { flush, USER } from "@/rounds/ledger/round-records-test-helpers";
+import { USER } from "@/rounds/ledger/round-records-test-helpers";
 import { createDatabase, type DbResponse } from "@/server";
 import { createFakePageNavigation } from "@/shell/fake-page-navigation-test-helpers";
 import {
@@ -124,7 +124,6 @@ describe("history の公開面", () => {
     const history = createHistory(deps);
     // 入口は、記録の利用者を決めてからラウンドの生成物を始める。
     rounds.start(USER);
-    await flush();
 
     // When
     render(

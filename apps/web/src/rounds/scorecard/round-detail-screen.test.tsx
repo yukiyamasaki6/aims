@@ -10,7 +10,6 @@ import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import {
   failureOf,
   fetched,
-  flush,
   serverRound,
 } from "../ledger/round-records-test-helpers";
 import { seedTargetFaces } from "../rules/target-face-test-helpers";
@@ -60,7 +59,7 @@ describe("端末に無いラウンド", () => {
     const { ledger, container } = await renderScorecard({
       path: roundPathOf(SERVER_ROUND_ID),
     });
-    await flush();
+    await ledger.fetch.single.requested();
     const whileLoading = container.querySelector("[data-hydrated]");
 
     // When
@@ -68,7 +67,6 @@ describe("端末に無いラウンド", () => {
       ledger.fetch.single.respond(
         fetched(serverRound({ id: SERVER_ROUND_ID })),
       );
-      await flush();
     });
 
     // Then
@@ -90,10 +88,9 @@ describe("見つからない・失敗", () => {
     const { ledger, user } = await renderScorecard({
       path: roundPathOf(SERVER_ROUND_ID),
     });
-    await flush();
+    await ledger.fetch.single.requested();
     await act(async () => {
       ledger.fetch.single.respond({ status: "error" });
-      await flush();
     });
 
     // When
@@ -104,7 +101,6 @@ describe("見つからない・失敗", () => {
       ledger.fetch.single.respond(
         fetched(serverRound({ id: SERVER_ROUND_ID })),
       );
-      await flush();
     });
 
     // Then
@@ -120,23 +116,20 @@ describe("オフライン", () => {
       path: roundPathOf(SERVER_ROUND_ID),
       offline: true,
     });
-    await flush();
+    await ledger.fetch.single.requested();
     await act(async () => {
       ledger.fetch.single.respond({ status: "offline" });
-      await flush();
     });
     expect(await screen.findByText(shared("offline"))).toBeInTheDocument();
 
     // When
     await act(async () => {
       ledger.connectivity.goOnline();
-      await flush();
     });
     await act(async () => {
       ledger.fetch.single.respond(
         fetched(serverRound({ id: SERVER_ROUND_ID })),
       );
-      await flush();
     });
 
     // Then
@@ -150,8 +143,9 @@ describe("オフライン", () => {
       faces: null,
       offline: true,
     });
-    await flush();
+    await ledger.fetch.single.requested();
     // 記録の持ち主の一括の取得が、的の一覧も取得する。
+    await ledger.fetch.bulk.requested();
     const before = ledger.faces.fetch.mock.calls.length;
 
     // When
@@ -159,12 +153,11 @@ describe("オフライン", () => {
       ledger.fetch.single.respond(
         fetched(serverRound({ id: SERVER_ROUND_ID })),
       );
-      await flush();
     });
 
     // Then
-    expect(ledger.faces.fetch).toHaveBeenCalledTimes(before + 1);
     expect(await screen.findByText(shared("offline"))).toBeInTheDocument();
+    expect(ledger.faces.fetch).toHaveBeenCalledTimes(before + 1);
 
     // When
     act(() => ledger.faces.write(seedTargetFaces()));
@@ -178,14 +171,13 @@ describe("別のラウンドへ移り、離れた後に結果が届く", () => {
   it("移ると前の手順を捨て、前のラウンドの遅れた結果で表示を変えない", async () => {
     // Given
     const view = await renderScorecard({ path: roundPathOf(SERVER_ROUND_ID) });
-    await flush();
+    await view.ledger.fetch.single.requested();
 
     // When
     view.navigate(roundPathOf(OTHER_ROUND_ID));
-    await flush();
+    await view.ledger.fetch.single.requested(2);
     await act(async () => {
       view.ledger.fetch.single.respond({ status: "error" });
-      await flush();
     });
 
     // Then
@@ -203,17 +195,15 @@ describe("作成が拒否される", () => {
   it("作成が未確定の間は表示し、拒否されると見つからない表示にする", async () => {
     // Given
     const { ledger } = await renderScorecard({ prepare: createRound });
-    await flush();
+    await ledger.send.requested();
     expect(await screen.findByTestId("shot-cell-1-1-1")).toBeInTheDocument();
 
     // When: 作成が拒否され、端末の作成の内容が無くなったので、延期の後の取得を呼ぶ。
     await act(async () => {
       ledger.send.respond(failureOf("PT403"));
-      await flush();
     });
     await act(async () => {
       ledger.fetch.single.respond(fetched(null));
-      await flush();
     });
 
     // Then

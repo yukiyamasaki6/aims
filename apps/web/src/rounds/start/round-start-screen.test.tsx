@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,7 +14,7 @@ import { RoundRecordsProvider } from "../ledger";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import {
   createRecordsHarness,
-  flush,
+  startRecords,
   USER,
 } from "../ledger/round-records-test-helpers";
 import { createReference, ReferenceProvider } from "../reference";
@@ -120,8 +120,7 @@ async function createScreen(
   options: { offline?: boolean; saved?: PresetRecord[] } = {},
 ) {
   const ledger = createRecordsHarness();
-  ledger.records.start(USER);
-  await flush();
+  await startRecords(ledger.records);
   const presets = controllable();
   const deletion = controllable();
   const select = vi.fn(presets.handle);
@@ -143,7 +142,7 @@ async function createScreen(
   if (options.saved) {
     // 前に開始の画面を出したときに、写しを残した。
     const seeding = reference.presets.fetch();
-    await flush();
+    await waitFor(() => expect(presets.waiting()).toBe(1));
     presets.respond(ok(options.saved));
     await seeding;
     select.mockClear();
@@ -316,8 +315,7 @@ describe("RoundStartScreen", () => {
 
       // When
       await waitFor(() => expect(presets.waiting()).toBe(1));
-      presets.respond(failed);
-      await flush();
+      await act(async () => presets.respond(failed));
 
       // Then
       expect(presetButton(MINE.name)).toBeInTheDocument();
@@ -353,7 +351,6 @@ describe("RoundStartScreen", () => {
         offline: true,
       });
       await screen.findByText(MINE.name);
-      await flush();
 
       // When
       ledger.connectivity.goOnline();

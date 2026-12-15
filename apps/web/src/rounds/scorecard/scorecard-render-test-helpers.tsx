@@ -13,8 +13,7 @@ import { createFakePageNavigation } from "@/shell/fake-page-navigation-test-help
 import { RoundRecordsProvider } from "../ledger";
 import {
   createRecordsHarness,
-  flush,
-  USER,
+  startRecords,
 } from "../ledger/round-records-test-helpers";
 import { MembershipProvider } from "../membership";
 import { createFakeMembership } from "../membership/membership-test-helpers";
@@ -72,8 +71,7 @@ export async function renderScorecard(
     offline: options.offline,
     uuidShapedIds: true,
   });
-  ledger.records.start(USER);
-  await flush();
+  await startRecords(ledger.records);
   await options.prepare?.(ledger);
   window.history.replaceState(
     null,

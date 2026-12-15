@@ -5,8 +5,7 @@ import { createManualClock } from "@/signals/signals-test-helpers";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import {
   createRecordsHarness,
-  flush,
-  USER,
+  startRecords,
 } from "../ledger/round-records-test-helpers";
 import type { Preset } from "../rules";
 import { createRoundStart } from "./round-start";
@@ -51,8 +50,7 @@ beforeEach(async () => {
 describe("createRoundStart", () => {
   async function setup() {
     const ledger = createRecordsHarness();
-    ledger.records.start(USER);
-    await flush();
+    await startRecords(ledger.records);
     const navigation = createFakePageNavigation();
     const roundStart = createRoundStart({
       records: ledger.records,
@@ -93,8 +91,7 @@ describe("createRoundStart", () => {
       async (_label, now, offset, expected) => {
         // Given
         const ledger = createRecordsHarness();
-        ledger.records.start(USER);
-        await flush();
+        await startRecords(ledger.records);
         const roundStart = createRoundStart({
           records: ledger.records,
           clock: createManualClock(now, offset),
@@ -166,7 +163,7 @@ describe("createRoundStart", () => {
       // Then
       expect(navigation.go).toHaveBeenCalledOnce();
       expect(settled).not.toHaveBeenCalled();
-      await flush();
+      await ledger.records.settled();
       expect(settled).toHaveBeenCalledOnce();
     });
   });
