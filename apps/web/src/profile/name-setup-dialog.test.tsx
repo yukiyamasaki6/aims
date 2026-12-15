@@ -229,17 +229,48 @@ describe("NameFirst", () => {
     expect(screen.queryByText("目的の内容")).toBeNull();
   });
 
-  it("名前を読めなければ、失敗と再試行を出して内容を出さず、Escで取り消す", async () => {
+  it("名前を読めなければ、失敗と再試行を出して内容を出さず、再試行で読めると内容を出す", async () => {
     // Given
     const user = userEvent.setup();
     const rig = createProfileRig("佐藤");
     rig.select.mockResolvedValueOnce(PROFILE_FAILED as never);
-    const shown = await show(rig);
+    await show(rig);
     expect(screen.getByText(sharedText("fetchFailed"))).toBeInTheDocument();
     expect(screen.queryByText("目的の内容")).toBeNull();
 
     // When
-    await user.keyboard("{Escape}");
+    await user.click(
+      screen.getByRole("button", { name: sharedText("fetchRetry") }),
+    );
+    await settle();
+
+    // Then
+    expect(screen.getByText("目的の内容")).toBeInTheDocument();
+  });
+
+  it("名前を読めずに通信できなくなった後、通信が戻ると、再試行を押さずに読み直して内容を出す", async () => {
+    // Given
+    const rig = createProfileRig("佐藤");
+    rig.select.mockImplementationOnce(rig.offlineReply as never);
+    await show(rig);
+    expect(screen.getByText(sharedText("offline"))).toBeInTheDocument();
+
+    // When
+    await act(async () => rig.connectivity.goOnline());
+    await settle();
+
+    // Then
+    expect(screen.getByText("目的の内容")).toBeInTheDocument();
+  });
+
+  it("名前を読めないときにEscで閉じると、取り消す", async () => {
+    // Given
+    const rig = createProfileRig("佐藤");
+    rig.select.mockResolvedValueOnce(PROFILE_FAILED as never);
+    const shown = await show(rig);
+
+    // When
+    await userEvent.keyboard("{Escape}");
 
     // Then
     expect(shown.onCancel).toHaveBeenCalledTimes(1);

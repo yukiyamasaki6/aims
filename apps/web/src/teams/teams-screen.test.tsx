@@ -191,6 +191,29 @@ describe("TeamsScreen", () => {
       expect(nameButton()).toBeInTheDocument();
     });
 
+    it("チームの一覧とユーザー名の両方を取得できなければ、失敗の表示は一覧の区画に1つだけ出し、再試行で両方を読み直す", async () => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show({ teams: [teamWith("admin")] }, ({ reads }) => {
+        reads.teams.mockResolvedValueOnce(FAILED);
+        reads.userName.mockResolvedValueOnce(FAILED);
+      });
+      expect(screen.getAllByRole("alert")).toHaveLength(1);
+      expect(
+        screen.getAllByRole("button", { name: sharedText("fetchRetry") }),
+      ).toHaveLength(1);
+
+      // When
+      await user.click(retry());
+      await settle();
+
+      // Then
+      expect(rig.reads.teams).toHaveBeenCalledTimes(2);
+      expect(rig.reads.userName).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole("link", { name: "朝練" })).toBeInTheDocument();
+      expect(nameButton()).toBeInTheDocument();
+    });
+
     it("ユーザー名を決めていなくても、一覧を出し、名前の欄は空の表示の文言を出す", async () => {
       // Given
       const unnamed = { userName: null, teams: [] };

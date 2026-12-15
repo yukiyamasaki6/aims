@@ -10,7 +10,7 @@ vi.mock("qrcode", () => ({ create: vi.fn() }));
 
 const t = translatorFor("invitation");
 
-// 指定のマスだけが黒い、2×2の符号化の結果。
+// 指定のマス(行・列)だけが黒い、2×2の符号化の結果。
 const encoded = (row: number, column: number) =>
   ({
     modules: {
@@ -31,7 +31,7 @@ const show = (url: string) =>
 beforeEach(() => {
   vi.mocked(create).mockReset();
   vi.mocked(create).mockImplementation((url) =>
-    url === FIRST ? encoded(0, 0) : encoded(1, 1),
+    url === FIRST ? encoded(0, 1) : encoded(1, 0),
   );
 });
 
@@ -46,7 +46,7 @@ describe("QrCode", () => {
     expect(vi.mocked(create).mock.calls.map((call) => call[0])).toEqual([
       FIRST,
     ]);
-    expect(drawn()).toHaveAttribute("d", "M0 0h1v1h-1z");
+    expect(drawn()).toHaveAttribute("d", "M1 0h1v1h-1z");
   });
 
   it("URLが変わると、新しいURLの符号化の画像にする", () => {
@@ -58,6 +58,6 @@ describe("QrCode", () => {
 
     // Then
     expect(vi.mocked(create).mock.lastCall?.[0]).toBe(SECOND);
-    expect(drawn()).toHaveAttribute("d", "M1 1h1v1h-1z");
+    expect(drawn()).toHaveAttribute("d", "M0 1h1v1h-1z");
   });
 });

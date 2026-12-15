@@ -94,39 +94,6 @@ describe("TeamCreateDialog", () => {
     expect(rig.navigation.go).not.toHaveBeenCalled();
   });
 
-  it("ユーザー名の読み取りの間は、何も出さず、作成を送らない", async () => {
-    // Given
-    const rig = await show({}, ({ reads }) => {
-      reads.userName.mockReturnValue(pending());
-    });
-
-    // Then
-    expect(screen.queryByRole("textbox", { name: t("teamName") })).toBeNull();
-    expect(rig.writeCount()).toBe(0);
-  });
-
-  it("ユーザー名を読めなければ、作成の代わりに再試行を出し、読めると作成の入力へ進み、作成できる", async () => {
-    // Given
-    const user = userEvent.setup();
-    const rig = await show({}, ({ reads }) => {
-      reads.userName.mockResolvedValueOnce(FAILED);
-    });
-    expect(screen.getByText(sharedText("fetchFailed"))).toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: t("teamName") })).toBeNull();
-    await user.click(
-      screen.getByRole("button", { name: sharedText("fetchRetry") }),
-    );
-    await settle();
-
-    // When
-    await create();
-
-    // Then
-    expect(rig.writes.create_team).toHaveBeenCalledExactlyOnceWith({
-      p_name: "夜練",
-    });
-  });
-
   describe("ユーザー名が未設定", () => {
     it("チーム名の入力より先に名前の設定を開き、設定するとチーム名の入力へ進み、作成できる", async () => {
       // Given

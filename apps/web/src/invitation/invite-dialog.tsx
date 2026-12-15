@@ -171,9 +171,9 @@ function IssueForm({
   );
 }
 
+// 招待コードは発行ごとに新しくなるので、同じコードなら同じ招待である。
 function sameInvite(a: InviteCode | null, b: InviteCode | null) {
-  if (a === null || b === null) return a === b;
-  return a.code === b.code && a.expiresAt === b.expiresAt;
+  return a?.code === b?.code;
 }
 
 type InviteDialogProps = {

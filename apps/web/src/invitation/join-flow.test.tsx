@@ -152,7 +152,7 @@ describe("JoinFlow", () => {
     it("URLのコードは正規化して、照会と参加に渡す", async () => {
       // Given
       const user = userEvent.setup();
-      const flow = setup({ search: "invite=abcd-oil1-2345" });
+      const flow = setup({ search: "invite=abcd-oil1-2u45" });
       await settle();
 
       // When
@@ -160,8 +160,8 @@ describe("JoinFlow", () => {
       await settle();
 
       // Then
-      expect(flow.lookup).toHaveBeenCalledExactlyOnceWith("ABCD01112345");
-      expect(flow.join).toHaveBeenCalledExactlyOnceWith("ABCD01112345");
+      expect(flow.lookup).toHaveBeenCalledExactlyOnceWith("ABCD01112U45");
+      expect(flow.join).toHaveBeenCalledExactlyOnceWith("ABCD01112U45");
     });
 
     it.each([
@@ -249,6 +249,21 @@ describe("JoinFlow", () => {
       expect(flow.join).toHaveBeenCalledTimes(1);
     });
 
+    it("参加に成功したら、移るまで「参加」を押せないままにする", async () => {
+      // Given
+      const user = userEvent.setup();
+      const flow = setup();
+      await settle();
+
+      // When
+      await user.click(joinButton());
+      await settle();
+
+      // Then
+      expect(flow.navigation.replace).toHaveBeenCalledTimes(1);
+      expect(joinButton()).toBeDisabled();
+    });
+
     it("確認の後に招待が使えなくなっていれば、使えない表示にし、参加した扱いにしない", async () => {
       // Given
       const user = userEvent.setup();
@@ -297,29 +312,72 @@ describe("JoinFlow", () => {
   });
 
   describe("ユーザー名", () => {
-    it("名前を決めていなければ、名前の設定を出して「参加」を出さず、決めると「参加」を出す", async () => {
-      // Given
-      const user = userEvent.setup();
-      const flow = setup({ userName: null });
-      await settle();
-      expect(screen.getByText("名前を決めてください")).toBeInTheDocument();
-      expect(queryJoin()).toBeNull();
+    it.each([
+      ["使える招待", FOUND, true],
+      ["使えない招待", UNMATCHED, false],
+    ])(
+      "名前を決めていなければ、%sでも名前の設定を先に出して招待の結果を出さず、決めた後に結果を出し、自動では参加しない",
+      async (_name, looked, usable) => {
+        // Given
+        const user = userEvent.setup();
+        const flow = setup({ userName: null, lookup: async () => looked });
+        await settle();
+        expect(screen.getByText("名前を決めてください")).toBeInTheDocument();
+        expect(queryJoin()).toBeNull();
+        expect(screen.queryByText("朝練")).toBeNull();
+        expect(screen.queryByText(t("unmatched"))).toBeNull();
 
-      // When
-      await user.type(
-        screen.getByRole("textbox", { name: profileText("userName") }),
-        "佐藤",
-      );
-      await user.click(
-        screen.getByRole("button", { name: profileText("setupSubmit") }),
-      );
-      await settle();
+        // When
+        await user.type(
+          screen.getByRole("textbox", { name: profileText("userName") }),
+          "佐藤",
+        );
+        await user.click(
+          screen.getByRole("button", { name: profileText("setupSubmit") }),
+        );
+        await settle();
 
-      // Then
-      expect(flow.profile.update).toHaveBeenCalledTimes(1);
-      expect(screen.getByText("朝練")).toBeInTheDocument();
-      expect(joinButton()).toBeEnabled();
-    });
+        // Then
+        expect(flow.profile.update).toHaveBeenCalledTimes(1);
+        expect(queryJoin() !== null).toBe(usable);
+        expect(screen.queryByText(t("unmatched")) === null).toBe(usable);
+        expect(flow.join).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ["空白だけの名前", "   ", undefined],
+      ["保存の失敗", "佐藤", PROFILE_FAILED],
+    ])(
+      "名前の設定で%sは、名前の設定に留まり、参加の画面へ進まない",
+      async (_name, value, failure) => {
+        // Given
+        const flow = setup({
+          userName: null,
+          arrange: (profile) => {
+            if (failure) profile.update.mockResolvedValue(failure);
+          },
+        });
+        await settle();
+
+        // When
+        await userEvent.type(
+          screen.getByRole("textbox", { name: profileText("userName") }),
+          value,
+        );
+        await userEvent.click(
+          screen.getByRole("button", { name: profileText("setupSubmit") }),
+        );
+        await settle();
+
+        // Then
+        expect(
+          screen.getByRole("textbox", { name: profileText("userName") }),
+        ).toHaveValue(value);
+        expect(queryJoin()).toBeNull();
+        expect(flow.join).not.toHaveBeenCalled();
+      },
+    );
 
     it("端末に名前が無く読めなければ、失敗と再試行を出し、読めたら本文へ進む", async () => {
       // Given
@@ -339,6 +397,24 @@ describe("JoinFlow", () => {
 
       // Then
       expect(joinButton()).toBeEnabled();
+    });
+
+    it("端末に名前があれば、裏での名前の読み直しに失敗しても「参加」を出す", async () => {
+      // Given
+      const flow = setup({
+        userName: "佐藤",
+        cached: "佐藤",
+        arrange: (profile) =>
+          profile.select.mockResolvedValueOnce(PROFILE_FAILED as never),
+      });
+
+      // When
+      await settle();
+
+      // Then
+      expect(joinButton()).toBeEnabled();
+      expect(screen.queryByText(sharedText("fetchFailed"))).toBeNull();
+      expect(flow.join).not.toHaveBeenCalled();
     });
 
     it("端末に名前があれば、名前の読み込みを待たずに「参加」を出す", async () => {
