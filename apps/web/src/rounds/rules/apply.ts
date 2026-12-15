@@ -5,7 +5,7 @@ import {
   shotFitsDistance,
   shotsFitDistance,
 } from "./scoring";
-import { cellOfShot, shotAt, shotCellKey } from "./shot-cell";
+import { shotAt } from "./shot-cell";
 import { type DistanceRow, type RoundTables, selectRoundState } from "./state";
 
 // 変更の列から状態を求める規則。サーバーの各手続きと同じ判定の順で、表へ反映する。
@@ -37,6 +37,11 @@ function replaceDistance(tables: RoundTables, next: DistanceRow): RoundTables {
   };
 }
 
+// update_roundの項目(手続きのキー名)。
+const ROUND_FIELDS = ["name", "date", "format", "bow_type", "status"];
+// update_distanceの項目(手続きのキー名)。
+const DISTANCE_FIELDS = ["is_marked", "distance", "config"];
+
 // update_round。効く項目は、確定済みはサーバーが返した項目、未確定は差分に含まれる全項目(状態を含め常に効く)。書き込みは共通。
 function updateRound(
   tables: RoundTables,
@@ -44,19 +49,11 @@ function updateRound(
   confirmedFields: Confirmed,
 ): RoundTables {
   const { changes } = operation;
-  const keys = Object.entries({
-    name: changes.name,
-    date: changes.roundDate,
-    format: changes.format,
-    bow_type: changes.bowType,
-    status: changes.status,
-  })
-    .filter(([, value]) => value !== undefined)
-    .map(([key]) => key);
+  // 差分に無い項目は、下の`changes.x !== undefined`が反映しない。
   const fields =
     confirmedFields === undefined
-      ? new Set(keys)
-      : appliedFields(confirmedFields, keys);
+      ? new Set(ROUND_FIELDS)
+      : appliedFields(confirmedFields, ROUND_FIELDS);
   const next: RoundConfig = { ...tables.round.config };
   if (fields.has("name") && changes.name !== undefined) {
     next.name = changes.name;
@@ -131,9 +128,8 @@ function judgeDistanceFields(
   changes: DistanceChanges,
   faces: ScoringTargetFace[],
 ): Set<string> {
-  const fields = new Set<string>();
-  if (changes.isMarked !== undefined) fields.add("is_marked");
-  if (changes.distance !== undefined) fields.add("distance");
+  // 差分に無い項目は、反映する側の`changes.x !== undefined`が反映しない。
+  const fields = new Set(["is_marked", "distance"]);
   if (
     changes.config &&
     !hasShotInvalidUnder(tables, target, changes.config, faces)
@@ -153,14 +149,10 @@ function updateDistance(
   const target = tables.distances.find((d) => d.id === operation.distanceId);
   if (!target || target.disabled) return tables;
   const { changes } = operation;
-  const keys: string[] = [];
-  if (changes.isMarked !== undefined) keys.push("is_marked");
-  if (changes.distance !== undefined) keys.push("distance");
-  if (changes.config) keys.push("config");
   const fields =
     confirmedFields === undefined
       ? judgeDistanceFields(tables, target, changes, faces)
-      : appliedFields(confirmedFields, keys);
+      : appliedFields(confirmedFields, DISTANCE_FIELDS);
   const next: DistanceRow = { ...target };
   if (fields.has("is_marked") && changes.isMarked !== undefined) {
     next.is_marked = changes.isMarked;
@@ -291,15 +283,10 @@ function isEditOperation(operation: SyncOperation): boolean {
   );
 }
 
-// マスと点数だけを、マスの鍵の順に取り出す。射手などは、同じ点数の上書きの判定に使わない。
+// 点数だけを、矢の並びのまま取り出す。射手は、同じ点数の上書きの判定に使わない。
+// 操作は矢の行を、同じマスで置き換える(並びを保つ)、末尾へ足す、除くのどれかで、マスが変われば本数も変わるため、点数の並びでマスの変化も分かる。
 function shotScores(shots: Shot[]) {
-  return shots
-    .map((s) => ({
-      cell: shotCellKey(cellOfShot(s)),
-      score_str: s.score_str,
-      score_int: s.score_int,
-    }))
-    .sort((a, b) => (a.cell < b.cell ? -1 : a.cell > b.cell ? 1 : 0));
+  return shots.map((s) => [s.score_str, s.score_int]);
 }
 
 // 完了のラウンドで、表示中の距離か矢が変わる編集の操作を積むとき、続けて入力中へ戻す必要があるか。

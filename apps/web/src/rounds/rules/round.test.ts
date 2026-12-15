@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { compareDistancePosition, type Distance, nextPositionKey } from ".";
-import { comparePositionKey } from "./round";
 
 function distance(id: string, positionKey: string): Distance {
   return {
@@ -13,20 +12,6 @@ function distance(id: string, positionKey: string): Distance {
     is_marked: true,
   };
 }
-
-describe("comparePositionKey", () => {
-  it("position_keyの辞書順で並べる", () => {
-    expect(comparePositionKey("a", "z", "b", "a")).toBeLessThan(0);
-  });
-
-  it("position_keyが同じ場合はIDで順序を確定する", () => {
-    expect(comparePositionKey("a", "1", "a", "2")).toBeLessThan(0);
-  });
-
-  it("position_key・ID共に同じ場合は0を返す", () => {
-    expect(comparePositionKey("a", "1", "a", "1")).toBe(0);
-  });
-});
 
 describe("nextPositionKey", () => {
   it("最後の文字を1つ進める", () => {

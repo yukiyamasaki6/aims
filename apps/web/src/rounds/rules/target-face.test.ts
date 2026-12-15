@@ -34,6 +34,15 @@ describe("filterTargetFaces", () => {
       expect(idsOf(filtered)).toEqual(["outdoor-recurve"]);
     });
 
+    it("弓種は、的が対応する弓種のどれかに含まれていればよい", () => {
+      // Given
+      // When
+      const filtered = filterTargetFaces(faces, "outdoor", "compound");
+
+      // Then
+      expect(idsOf(filtered)).toEqual(["outdoor-recurve", "outdoor-compound"]);
+    });
+
     it("条件に合う的がなければ空になる", () => {
       // Given
       // When

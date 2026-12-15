@@ -30,9 +30,13 @@ export const ok = (data: unknown): DbResponse => ({
   status: 200,
 });
 
-export const errored = (status: number, code?: string): DbResponse => ({
+export const errored = (
+  status: number,
+  code?: string,
+  message = "error",
+): DbResponse => ({
   data: null,
-  error: { code, message: "error" },
+  error: { code, message },
   status,
 });
 
@@ -95,7 +99,6 @@ export function createFakeMembership() {
   const connectivity = createFakeConnectivity();
   const done = {
     write: { status: "ok" as const, data: { applied: true as const } },
-    refresh: "ok" as const,
   };
   const membership = {
     load: vi.fn<Membership["load"]>(),
@@ -121,7 +124,7 @@ export function createFakeMembership() {
     setNumber: vi.fn<Membership["setNumber"]>(async () => done),
     leave: vi.fn<Membership["leave"]>(async (_roundId, keep, onLeft) => {
       onLeft(keep ? "round-new" : null);
-      return { ...done, refresh: null };
+      return done;
     }),
     onAccessChanged: vi.fn<Membership["onAccessChanged"]>(() => () => {}),
     whenOnline: whenOnlineOf(connectivity),
