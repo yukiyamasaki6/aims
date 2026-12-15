@@ -7,7 +7,6 @@ import {
   createLocalUsers,
   createSharedRound,
   expectBlockedBy,
-  expectWaitingForLock,
   lockHistoryTable,
   purgeLocalUsers,
   recordOn,
@@ -158,11 +157,11 @@ describe("アカウント削除と記録のロックの順序を、今のDBに�
       ]);
       // 待ちの確認が先に失敗しても、接続を閉じるときの失敗を未処理にしない。
       purging.catch(() => undefined);
-      await expectWaitingForLock(purge);
+      await expectBlockedBy(purge, holder);
       await beginAs(record, owner);
       const recording = recordOn(record, round, 1);
       recording.catch(() => undefined);
-      await expectWaitingForLock(record);
+      await expectBlockedBy(record, purge);
       await holder.client.query("commit");
       await purging;
       await purge.client.query("commit");
@@ -196,7 +195,7 @@ describe("アカウント削除と記録のロックの順序を、今のDBに�
             () => "ok",
             (error: { code: string }) => error.code,
           );
-          await expectWaitingForLock(writer);
+          await expectBlockedBy(writer, holder);
           await purge.client.query("begin");
           const purging = purge.client
             .query("select public.purge_account($1)", [users[0]])

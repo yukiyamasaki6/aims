@@ -5,7 +5,7 @@ import {
   beginAs,
   createLocalUsers,
   type DbSession,
-  expectWaitingForLock,
+  expectBlockedBy,
   purgeLocalUsers,
   withDbSessions,
   withLocalDb,
@@ -106,10 +106,11 @@ async function createTwice(
         "lock table public.target_faces in access exclusive mode",
       );
       lock.catch(() => undefined);
-      await expectWaitingForLock(blocker);
+      await expectBlockedBy(blocker, first);
     }
     const waiting = create(second);
-    await expectWaitingForLock(second);
+    // 照合の後で止めるときの後の接続の待ち先は、先の接続ではなく、的の表を止めているblockerである。
+    await expectBlockedBy(second, options.holdAfterCheck ? blocker : first);
     await first.client.query("commit");
     await lock;
     if (options.holdAfterCheck) await blocker.client.query("commit");

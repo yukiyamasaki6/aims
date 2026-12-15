@@ -8,7 +8,7 @@ import {
   commitAfterWaiting,
   createLocalUsers,
   createSharedRound,
-  expectWaitingForLock,
+  expectBlockedBy,
   purgeLocalUsers,
   recordOn,
   withDbSessions,
@@ -216,7 +216,7 @@ describe("アカウント削除と他の操作の競合を、今のDBに当て�
           (error: { code: string; message: string }) =>
             `${error.code} ${error.message}`,
         );
-      await expectWaitingForLock(second);
+      await expectBlockedBy(second, first);
       await first.client.query("commit");
       return purged;
     });

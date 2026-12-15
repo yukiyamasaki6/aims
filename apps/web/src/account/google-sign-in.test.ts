@@ -62,9 +62,37 @@ describe("Googleでのサインインの手続き", () => {
       expect(view.observedState).toEqual({ running: false, error: "offline" });
     });
 
+    it("以前の失敗を示していても、開始すると失敗を消して実行中にする", async () => {
+      // Given
+      const { googleSignIn, viewOf } = setup();
+      const view = viewOf({ running: false, error: "google_auth_failed" });
+
+      // When
+      await googleSignIn.start({ returnPath: RETURN_PATH }, view);
+
+      // Then
+      expect(view.observedState).toEqual({ running: true, error: null });
+    });
+
     it("実行中の再押下は、認証を呼ばず、何も変えない", async () => {
       // Given
       const { googleSignIn, authenticator, events, viewOf } = setup();
+      const view = viewOf(running);
+
+      // When
+      await googleSignIn.start({ returnPath: RETURN_PATH }, view);
+
+      // Then
+      expect(authenticator.startGoogleSignIn).not.toHaveBeenCalled();
+      expect(events).toEqual([]);
+      expect(view.observedState).toEqual(running);
+    });
+
+    it("実行中かつオフラインの再押下は、オフラインを示さず、何も変えない", async () => {
+      // Given
+      const { googleSignIn, authenticator, events, viewOf } = setup({
+        offline: true,
+      });
       const view = viewOf(running);
 
       // When

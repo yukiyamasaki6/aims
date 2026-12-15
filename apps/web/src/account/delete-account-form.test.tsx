@@ -183,6 +183,18 @@ describe("削除画面の意思確認", () => {
     ).toBeNull();
     expect(h.rpc).not.toHaveBeenCalled();
   });
+  it("チェックの完了を待つ間は、送信のボタンを押せない", async () => {
+    // Given
+    setup();
+    const user = userEvent.setup();
+
+    // When
+    await user.click(submitButton());
+
+    // Then
+    expect(submitButton()).toBeDisabled();
+  });
+
   it("チェックの完了を待つ間にチェックが失敗すると、コードを送らず、意思確認に留まって理由を示し、処理中を解く", async () => {
     // Given
     const h = setup();

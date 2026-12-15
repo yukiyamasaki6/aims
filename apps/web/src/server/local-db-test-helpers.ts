@@ -75,7 +75,7 @@ export async function beginAs(session: DbSession, userId: string) {
   );
 }
 
-// 接続の実行中の文が、ロックを待つ状態になるまで待つ。
+// 接続の実行中の文が、何かのロックを待つ状態になるまで待つ。待ち先は特定しないため、待ち先が意図と違っても通る。待ち先が分かるときは`expectBlockedBy`を使う。
 export async function expectWaitingForLock(session: DbSession) {
   await withLocalDb((observer) =>
     expect
@@ -243,7 +243,7 @@ export async function commitAfterWaiting<T>(
   const waiting = run();
   // 待ちの確認が先に失敗しても、接続を閉じるときの失敗を未処理にしない。
   waiting.catch(() => undefined);
-  await expectWaitingForLock(second);
+  await expectBlockedBy(second, first);
   await first.client.query("commit");
   const result = await waiting;
   await second.client.query("commit");

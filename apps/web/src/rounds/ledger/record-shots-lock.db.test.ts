@@ -8,7 +8,6 @@ import {
   createSharedRound,
   type DbSession,
   expectBlockedBy,
-  expectWaitingForLock,
   lockHistoryTable,
   purgeLocalUsers,
   recordOn,
@@ -40,7 +39,7 @@ async function runWhileStalled<R, T>(
     const writing = stall.start(write);
     // 待ちの確認が先に失敗しても、接続を閉じるときの失敗を未処理にしない。
     writing.catch(() => undefined);
-    await expectWaitingForLock(write);
+    await expectBlockedBy(write, holder);
     await beginAs(operation, operator);
     const operating = operate(operation);
     operating.catch(() => undefined);
