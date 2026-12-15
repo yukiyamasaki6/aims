@@ -96,7 +96,11 @@ export async function expectWaitingForLock(session: DbSession) {
 // 接続が、操作を待たせるために、履歴の表を共有ロックで保持する(挿入・削除を待たせる)。接続のトランザクションの確定で解く。
 export async function lockHistoryTable(
   session: DbSession,
-  table: "shot_events" | "distance_events",
+  table:
+    | "shot_events"
+    | "distance_events"
+    | "round_events"
+    | "round_owner_events",
 ) {
   await session.client.query("begin");
   await session.client.query(`lock table public.${table} in share mode`);
