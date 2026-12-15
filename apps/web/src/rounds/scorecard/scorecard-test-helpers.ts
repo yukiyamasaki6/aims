@@ -40,14 +40,3 @@ export function shotOf(
     shooter_number: shooterNumber,
   };
 }
-
-// 距離の全てのマスを埋めた矢。
-export function fullShots(distance: Distance): Shot[] {
-  const shots: Shot[] = [];
-  for (let end = 1; end <= distance.total_ends; end++) {
-    for (let n = 1; n <= distance.arrows_per_end; n++) {
-      shots.push(shotOf(distance.id, end, n));
-    }
-  }
-  return shots;
-}
