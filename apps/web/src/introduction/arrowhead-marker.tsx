@@ -5,7 +5,16 @@ import { FIGURE_LINE } from "./figure-svg";
 const ARM = 40;
 const HALF_ANGLE = 0.733;
 
-export function ArrowheadMarker({ id, k = 1 }: { id: string; k?: number }) {
+// widthは矢じりの線の太さ(省略すると軸と同じ)。マスクで矢じりの周りを切り欠くときに太くする。
+export function ArrowheadMarker({
+  id,
+  k = 1,
+  width = FIGURE_LINE / k,
+}: {
+  id: string;
+  k?: number;
+  width?: number;
+}) {
   const arm = ARM / k;
   const back = -arm * Math.cos(HALF_ANGLE);
   const side = arm * Math.sin(HALF_ANGLE);
@@ -20,10 +29,7 @@ export function ArrowheadMarker({ id, k = 1 }: { id: string; k?: number }) {
       refX="0"
       refY="0"
     >
-      <path
-        d={`M${back} ${-side}L0 0L${back} ${side}`}
-        strokeWidth={FIGURE_LINE / k}
-      />
+      <path d={`M${back} ${-side}L0 0L${back} ${side}`} strokeWidth={width} />
     </marker>
   );
 }
