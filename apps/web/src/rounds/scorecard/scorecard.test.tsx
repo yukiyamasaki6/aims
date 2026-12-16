@@ -434,6 +434,21 @@ describe("指す行への追従", () => {
   });
 });
 
+// 他の端末が記録した矢が、取り直しで届く。
+async function deliverShots(
+  ledger: Awaited<ReturnType<typeof openServer>>["ledger"],
+  shots: NonNullable<Parameters<typeof serverRound>[0]>["shots"],
+) {
+  const refreshing = ledger.records.refresh(SERVER_ROUND_ID);
+  await ledger.fetch.single.requested();
+  await act(async () => {
+    ledger.fetch.single.respond(
+      fetched(serverRound({ id: SERVER_ROUND_ID, shots })),
+    );
+    await refreshing;
+  });
+}
+
 describe("他の端末の変化と、指すマスへの追従", () => {
   it("利用者の操作では指す行へ追従し、他の端末の矢が届いても指すマスを動かさず、追従しない", async () => {
     // Given
@@ -446,33 +461,55 @@ describe("他の端末の変化と、指すマスへの追従", () => {
     scrollBy.mockClear();
 
     // When
-    const refreshing = ledger.records.refresh(SERVER_ROUND_ID);
-    await ledger.fetch.single.requested();
-    await act(async () => {
-      ledger.fetch.single.respond(
-        fetched(
-          serverRound({
-            id: SERVER_ROUND_ID,
-            shots: [
-              {
-                end_number: 2,
-                shot_number: 2,
-                score_str: "X",
-                score_int: 10,
-                shooter_number: 1,
-              },
-            ],
-          }),
-        ),
-      );
-      await refreshing;
-    });
+    await deliverShots(ledger, [
+      {
+        end_number: 2,
+        shot_number: 2,
+        score_str: "X",
+        score_int: 10,
+        shooter_number: 1,
+      },
+    ]);
 
     // Then
     expect(followed).toBeGreaterThan(0);
     expect(screen.getByTestId("shot-cell-1-2-2")).toHaveTextContent("X");
     expect(pointed()).toBe("shot-cell-1-2-2");
     expect(scrollBy).not.toHaveBeenCalled();
+  });
+
+  it("自分が指している空のマスへ他の射手の矢が届くと、選択欄はその矢の射手になり、書くとその射手の矢のまま点数が替わる", async () => {
+    // Given
+    const { user, ledger } = await openServer(
+      serverRound({ id: SERVER_ROUND_ID }),
+    );
+    await user.click(screen.getByTestId("shot-cell-1-2-2"));
+
+    // When
+    await deliverShots(ledger, [
+      {
+        end_number: 1,
+        shot_number: 1,
+        score_str: "9",
+        score_int: 9,
+        shooter_number: 1,
+      },
+      {
+        end_number: 2,
+        shot_number: 2,
+        score_str: "X",
+        score_int: 10,
+        shooter_number: 2,
+      },
+    ]);
+    const selected = screen.getByRole("combobox", {
+      name: t("shooterSelectLabel"),
+    }).textContent;
+    await user.click(screen.getByTestId("score-button-8"));
+
+    // Then
+    expect(selected).toContain(t("shooterLabel", { number: "2" }));
+    expect(screen.getByTestId("shot-cell-1-2-2")).toHaveTextContent("82");
   });
 });
 
