@@ -62,10 +62,9 @@ export function roundTablesFromCreated(operation: RoundCreated): RoundTables {
       readOnly: false,
     },
     // 作成者は射手の番号1を持つ所有者として始まる。名前は取得するまで持たない。
-    owners:
-      operation.creatorUserId === null
-        ? []
-        : [{ user_id: operation.creatorUserId, shooter_number: 1, name: null }],
+    owners: [
+      { user_id: operation.creatorUserId, shooter_number: 1, name: null },
+    ],
     invite: null,
     distances: operation.distances.map((d) => ({
       id: d.id,

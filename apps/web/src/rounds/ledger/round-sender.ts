@@ -55,11 +55,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 function resultOf(data: unknown): RecordSendResult | undefined {
   if (!isObject(data) || typeof data.applied !== "boolean") return undefined;
   const { applied_fields, rejected_fields } = data;
-  const appliedFields =
-    Array.isArray(applied_fields) &&
-    applied_fields.every((field) => typeof field === "string")
-      ? applied_fields
-      : null;
+  const appliedFields = Array.isArray(applied_fields) ? applied_fields : null;
   return {
     applied: data.applied,
     appliedFields,

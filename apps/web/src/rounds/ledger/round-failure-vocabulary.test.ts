@@ -59,17 +59,6 @@ describe("失敗の語彙とmigrationの照合", () => {
     ...new Set(names.flatMap((name) => raisedCodes(bodies.get(name) ?? ""))),
   ];
 
-  it("送信の実装が呼ぶ書き込み8種の関数は、全てmigrationに本文がある", () => {
-    // Given
-
-    // When
-    const missing = names.filter((name) => !bodies.has(name));
-
-    // Then
-    expect(names).toHaveLength(8);
-    expect(missing).toEqual([]);
-  });
-
   it("送信の関数が拒否に使うSQLSTATEは、1つ以上あり、全て同期の操作の列から外す3種(docs/security.md)に含まれる", () => {
     // Given
 

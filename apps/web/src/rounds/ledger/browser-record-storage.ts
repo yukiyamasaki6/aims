@@ -31,7 +31,7 @@ type StoredOperation = {
   // サーバーの冪等性のキー。`operation.eventId`と同じ。
   eventId: string;
   roundId: string;
-  userId: string | null;
+  userId: string;
   // 確定の印。未確定なら無い。確定済みなら、項目に分ける更新は効いた項目(サーバーの関数のキー名)、矢の記録は点数と射手の番号(`score`・`shooter_number`)、それ以外の変更はnull。
   confirmedFields?: string[] | null;
   operation: SyncOperation;
@@ -60,14 +60,14 @@ type RecordTx = IDBPTransaction<RecordDb, ["ops", "bases"], "readwrite">;
 
 export type RecordStorage = {
   // 利用者の全てのラウンドの組を、ラウンドIDごとに、1つの時点の保存から返す。組は写しか変更を持つラウンドだけで、変更は列の順(採番の昇順)である。
-  // 別の利用者の行は、保存したまま読まない。利用者がnullなら、利用者の無い行を読む。
-  load(userId: string | null): Promise<Map<string, StoredGroup>>;
+  // 別の利用者の行は、保存したまま読まない。
+  load(userId: string): Promise<Map<string, StoredGroup>>;
   // 1つの意図が作った変更を、1つのトランザクションで、渡した順に列の後ろへ足す。
-  // `base`(記録の写し)があり、利用者があり、そのラウンドの写しの行が保存に無いときだけ、同じトランザクションで写しも保存する。
+  // `base`(記録の写し)があり、そのラウンドの写しの行が保存に無いときだけ、同じトランザクションで写しも保存する。
   // 保存済みの写しは、別のタブが保存したより新しいものかもしれないため、上書きしない。
   append(
     roundId: string,
-    userId: string | null,
+    userId: string,
     operations: readonly SyncOperation[],
     base?: RecordBase,
   ): Promise<void>;
@@ -88,7 +88,7 @@ export type RecordStorage = {
   ): Promise<void>;
   // ラウンドの写しと変更を、利用者の分だけ、1つのトランザクションで全て消す(保持の終了)。
   drop(roundId: string, userId: string): Promise<void>;
-  // 利用者の全ての写しと変更を、1つのトランザクションで消す(退会)。別の利用者と、利用者の無い行は消さない。
+  // 利用者の全ての写しと変更を、1つのトランザクションで消す(退会)。別の利用者の行は消さない。
   erase(userId: string): Promise<void>;
   // 保存の形を上げる版が別のタブで開いたことの通知。接続を閉じた後に知らせ、以後の読み書きは失敗する。購読者は1つで、解除しない。
   onOutdated(listener: () => void): void;
@@ -164,7 +164,7 @@ async function roundOperations(
 function groupByRound(
   operations: readonly StoredOperation[],
   bases: readonly StoredBase[],
-  userId: string | null,
+  userId: string,
 ): Map<string, StoredGroup> {
   const groups = new Map<
     string,
@@ -246,7 +246,7 @@ export function createRecordStorage(): RecordStorage {
             operation,
           } as StoredOperation);
         }
-        if (!base || userId === null) return;
+        if (!base) return;
         const bases = tx.objectStore(BASES);
         if ((await bases.getKey([userId, roundId])) !== undefined) return;
         await bases.put({ userId, roundId, base });

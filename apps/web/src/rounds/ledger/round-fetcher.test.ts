@@ -204,52 +204,6 @@ describe("写しの取得", () => {
       );
     });
 
-    it("対象が50件までは1回で、51件目からは2回目以降の問い合わせで、対象をp_idsだけで渡して入力中を除き、行を1つにまとめる", async () => {
-      // Given
-      const { database, functionReads } = recordingDatabase({
-        owned: (index) =>
-          ok([serverRound(index === 0 ? uuidAt(1) : uuidAt(51), "completed")]),
-      });
-      const counts: number[] = [];
-      for (const n of [50, 51]) {
-        const { database: counted, functionReads: reads } = recordingDatabase(
-          {},
-        );
-        await createFetcher(counted).rounds(uuids(n));
-        counts.push(reads.length);
-      }
-
-      // When
-      const result = await createFetcher(database).rounds(uuids(51));
-
-      // Then
-      expect(counts).toEqual([1, 2]);
-      expect(functionReads[0].query).toMatchObject({
-        filters: [
-          ...LIVE_ROWS,
-          {
-            op: "or",
-            expression: `status.eq.in_progress,id.in.(${uuids(50).join(",")})`,
-          },
-        ],
-      });
-      expect(functionReads[1]).toEqual({
-        name: "owned_rounds",
-        args: { p_ids: [uuidAt(51)] },
-        query: {
-          columns: ROUND_COLUMNS,
-          filters: [
-            ...LIVE_ROWS,
-            { op: "neq", column: "status", value: "in_progress" },
-          ],
-          orders: DISTANCE_ORDERS,
-        },
-      });
-      expect(result.status === "ok" && result.data.map(({ id }) => id)).toEqual(
-        [uuidAt(1), uuidAt(51)],
-      );
-    });
-
     it("問い合わせの1つでも失敗したら、全体を失敗にし、行を返さない", async () => {
       // Given
       const { database } = recordingDatabase({

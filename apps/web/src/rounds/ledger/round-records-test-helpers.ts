@@ -294,8 +294,9 @@ export async function drained({
   storage: RecordStorage;
   records: RoundRecords;
 }): Promise<void> {
-  await storage.load(records.user());
-  await storage.load(records.user());
+  const user = records.user() ?? USER;
+  await storage.load(user);
+  await storage.load(user);
   await records.settled();
 }
 
@@ -335,7 +336,7 @@ export function whenRound(
 // 記録の所有者を始め、端末の記録の読み込みの完了(一覧がnullでなくなること)を待つ。
 export async function startRecords(
   records: RoundRecords,
-  userId: string | null = USER,
+  userId = USER,
 ): Promise<void> {
   const loaded = new Promise<void>((resolve) => {
     const stop = records.watchList(() => {

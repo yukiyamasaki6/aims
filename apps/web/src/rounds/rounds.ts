@@ -40,9 +40,9 @@ export type RoundsDeps = {
 
 // 入口と履歴が読む、ラウンドの記録の能力の生成物。
 export type Rounds = {
-  // 起動時に読んだ利用者で、端末の記録の持ち主を始める。1度だけ呼ぶ。
-  start(userId: string | null): void;
-  // 端末の記録の利用者(セッションの「記録の利用者か」の確かめへ渡す)。
+  // サインイン済みの文書の起動時に、端末の識別情報の利用者で、端末の記録の持ち主を始める。1度だけ呼ぶ。
+  start(userId: string): void;
+  // 端末の記録の利用者(セッションの「記録の利用者か」の確かめへ渡す)。始める前はnull。
   user(): string | null;
   // 呼んだ時点までの変更の保存の完了を待つ(版の切替の前に待つ)。
   settled(): Promise<void>;

@@ -331,7 +331,7 @@ describe("roundCreatedOperation", () => {
     const operation = roundCreatedOperation(
       { preset, roundDate: "2026-09-29" },
       sequentialIds(),
-      null,
+      "user-1",
     );
 
     // Then
@@ -343,7 +343,7 @@ describe("roundCreatedOperation", () => {
       roundDate: "2026-09-29",
       format: "indoor",
       bowType: "compound",
-      creatorUserId: null,
+      creatorUserId: "user-1",
       distances: [
         {
           eventId: "id-3",

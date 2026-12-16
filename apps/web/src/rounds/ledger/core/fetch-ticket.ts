@@ -45,7 +45,7 @@ export type Acceptance = {
 
 // 取得の結果。`fetchedBy`は取得に使ったセッションの利用者、`currentUser`は結果が届いたときの記録の利用者。
 type Receipt<T> = {
-  readonly currentUser: string | null;
+  readonly currentUser: string;
   readonly fetchedBy: string;
   readonly data: T;
 };

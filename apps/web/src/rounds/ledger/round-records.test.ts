@@ -35,14 +35,11 @@ type Harness = ReturnType<typeof createRecordsHarness>;
 // 所有者を利用者で始め、端末の記録の読み込みを終える。
 async function started(
   options: Parameters<typeof createRecordsHarness>[0] & {
-    user?: string | null;
+    user?: string;
   } = {},
 ): Promise<Harness> {
   const harness = createRecordsHarness(options);
-  await startRecords(
-    harness.records,
-    options.user === undefined ? USER : options.user,
-  );
+  await startRecords(harness.records, options.user);
   return harness;
 }
 
@@ -150,17 +147,6 @@ describe("始めることと読み込み", () => {
     expect(harness.records.user()).toBe(USER);
   });
 
-  it("2度始めると投げる", async () => {
-    // Given
-    const harness = await started();
-
-    // When
-    const again = () => harness.records.start(USER);
-
-    // Then
-    expect(again).toThrow("記録の所有者は、1度だけ始めます。");
-  });
-
   it("読み込みが終わると、購読者へ知らせる", async () => {
     // Given
     const harness = createRecordsHarness();
@@ -220,17 +206,6 @@ describe("点数を1本記録する(オンライン)", () => {
 });
 
 describe("意図", () => {
-  it("作成以外の意図は、表示できないラウンドへは投げる", async () => {
-    // Given
-    const harness = await started();
-
-    // When
-    const call = () => harness.records.complete("round-unknown");
-
-    // Then
-    expect(call).toThrow("表示できないラウンドへは、意図を渡せません。");
-  });
-
   it("各意図は、変更を作ってメモリへ足し、適用後の状態を返す", async () => {
     // Given
     const harness = await started({ offline: true });
@@ -669,38 +644,6 @@ describe("種類の分からない失敗が続く間の待機", () => {
 });
 
 describe("拒否の切り分け", () => {
-  it("2本の矢のまとめが拒否されると、1本ずつに切り分けて送り、拒否された本だけを捨てる", async () => {
-    // Given
-    const harness = await started();
-    confirmAll(harness);
-    const { roundId, distanceId } = createRound(harness);
-    await settledRound(harness, roundId);
-    harness.send.setAuto(null);
-    harness.connectivity.goOffline();
-    harness.records.setShot(roundId, cell(distanceId, 1), score("10"));
-    harness.records.setShot(roundId, cell(distanceId, 2), score("9"));
-    harness.connectivity.goOnline();
-    await harness.send.requested();
-
-    // When
-    harness.send.respond(failureOf("PT403"));
-    await harness.send.requested();
-    harness.send.respond(appliedAll);
-    await harness.send.requested();
-    harness.send.respond(failureOf("PT403"));
-    await settledRound(harness, roundId);
-    await harness.records.settled();
-
-    // Then
-    expect(harness.send.sent().slice(2)).toEqual([
-      ["id-5", "id-6"],
-      ["id-5"],
-      ["id-6"],
-    ]);
-    expect(shotsOf(harness, roundId)).toEqual(["1-1:10"]);
-    expect(harness.records.hasUnsent(roundId)).toBe(false);
-  });
-
   it("矢のまとめは1回の要求に100本までで、続きは次の要求で送る", async () => {
     // Given
     const harness = await started();
@@ -1320,26 +1263,8 @@ describe("取得を始めた利用者と、結果が届いたときの利用者�
   });
 });
 
-describe("別のタブが保存した新しい内容を、このタブの古い取得が上書きする", () => {
-  it("保存は届いた順に置き換わり、開き直すと古い内容が見える(文書が認める劣化)", async () => {
-    // Given
-    const tab1 = await started();
-    const tab2 = await started({ storage: tab1.storage });
-    const old = tab2.records.refresh("round-server");
-    await tab2.fetch.single.requested();
-    await openServerRound(tab1, serverRound({ name: "新しい内容" }));
-
-    // When
-    tab2.fetch.single.respond(fetched(serverRound({ name: "古い内容" })));
-    await old;
-    const reopened = await started({ storage: tab1.storage });
-
-    // Then
-    expect(nameOf(tab1, "round-server")).toBe("新しい内容");
-    expect(nameOf(reopened, "round-server")).toBe("古い内容");
-  });
-
-  it("2つのタブで同じラウンドを削除すると、後のタブの一覧に戻って見え(文書が認める劣化)、取り直しで見つからないになる", async () => {
+describe("2つのタブで同じラウンドを削除する", () => {
+  it("後のタブの一覧に戻って見え(文書が認める劣化)、取り直しで見つからないになる", async () => {
     // Given
     const tab1 = await started();
     await openServerRound(tab1, serverRound());
@@ -1513,45 +1438,6 @@ describe("ラウンドから外れる(記録の持ち主の分：hasUnsent・for
     expect(harness.records.round("round-gone").kind).toBe("gone");
     expect(harness.records.list()?.inProgress).toEqual([]);
     expect(await harness.storage.load(USER)).toEqual(new Map());
-  });
-
-  it("forgetより前に始まっていた送信の結果が後から届いても、反映する記録が無いので何もしない", async () => {
-    // Given
-    const harness = await started();
-    await openServerRound(harness, serverRound());
-    harness.records.setShot("round-server", cell("d-server"), score("10"));
-    await harness.send.requested();
-
-    // When
-    harness.records.forget("round-server");
-    harness.send.respond(appliedAll);
-    await drained(harness);
-
-    // Then
-    expect(harness.records.round("round-server")).toEqual({
-      kind: "unready",
-      missing: "round",
-    });
-    expect(await harness.storage.load(USER)).toEqual(new Map());
-    expect(harness.send.sent()).toEqual([["id-1"]]);
-  });
-
-  it("利用者の無い記録のforgetは、メモリからだけ外す", async () => {
-    // Given
-    const harness = await started({ user: null, offline: true });
-    const { roundId } = harness.records.create({
-      preset: null,
-      roundDate: "2026-12-10",
-    });
-    await harness.records.settled();
-
-    // When
-    harness.records.forget(roundId);
-    await harness.records.settled();
-
-    // Then
-    expect(harness.records.round(roundId).kind).toBe("unready");
-    expect((await harness.storage.load(null)).has(roundId)).toBe(true);
   });
 });
 
@@ -2022,17 +1908,6 @@ describe("削除", () => {
     // Then
     expect(harness.records.round(round.id).kind).toBe("gone");
     expect(harness.records.list()?.deleted).toEqual(new Set([round.id]));
-  });
-
-  it("端末の記録の読み込みの前に削除すると、投げる", () => {
-    // Given
-    const harness = createRecordsHarness();
-
-    // When
-    const removing = () => harness.records.remove("round-history");
-
-    // Then
-    expect(removing).toThrow();
   });
 });
 

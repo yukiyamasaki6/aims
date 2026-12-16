@@ -107,8 +107,9 @@ export type RoundRecordsDeps = {
 
 export type RoundRecords = {
   // 利用者と保存
-  // 起動時に読んだ利用者で始める。1度だけ呼ぶ。端末の記録の読み込み、送信、一括の取得のきっかけを始める。
-  start(userId: string | null): void;
+  // サインイン済みの文書の起動時に、端末の識別情報の利用者で始める。1度だけ呼ぶ。端末の記録の読み込み、送信、一括の取得のきっかけを始める。始めるまで、記録を持たず、取得も送信もしない。
+  start(userId: string): void;
+  // 始めた利用者。始める前はnull。
   user(): string | null;
   // 利用者の記録を、端末の保存から消す(退会)。今の利用者なら、メモリからも消して通知する。保存の連鎖の後に消す。
   eraseUser(userId: string): Promise<void>;
@@ -185,7 +186,7 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
     ids,
     targetFaces,
   } = deps;
-  let started = false;
+  // 始める前はnull。
   let user: string | null = null;
   let loaded = false;
   let markLoaded = ignore;
@@ -255,11 +256,17 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
     return next;
   }
 
+  // 始めた後の利用者。始める前に記録を作る・保存する経路は無い(型の絞り込み)。
+  function owner(): string {
+    if (user === null) throw new Error("記録の所有者が始まっていません。");
+    return user;
+  }
+
   // 意図の変更を、保存の連鎖へ積む。写しは、書く時点のメモリから読む(先に積んだ取得が見つからないとしていれば、写しを保存しない)。
   function persist(roundId: string, operations: readonly SyncOperation[]) {
-    const owner = user;
+    const userId = owner();
     void inChain(roundId, () =>
-      storage.append(roundId, owner, operations, records.get(roundId)?.base),
+      storage.append(roundId, userId, operations, records.get(roundId)?.base),
     );
   }
 
@@ -440,7 +447,7 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
     const result = await fetcher.round(roundId);
     if (result.status !== "ok") return result.status;
     const acceptance = acceptFetched(ticket, {
-      currentUser: user,
+      currentUser: owner(),
       fetchedBy: result.userId,
       data: result.data,
     });
@@ -452,7 +459,7 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
   // 取得の失敗では何もしない(次のきっかけで取り直す)。
   async function refreshAll(): Promise<void> {
     await ready;
-    const stored = await storage.load(user);
+    const stored = await storage.load(owner());
     const ticket = issueBulkTicket(stored, records);
     const [result] = await Promise.all([
       fetcher.rounds(ticket.targets),
@@ -460,7 +467,7 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
     ]);
     if (result.status !== "ok") return;
     const accepted = acceptBulk(ticket, {
-      currentUser: user,
+      currentUser: owner(),
       fetchedBy: result.userId,
       data: result.data,
     });
@@ -498,7 +505,7 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
   }
 
   async function load() {
-    const groups = await storage.load(user);
+    const groups = await storage.load(owner());
     for (const [roundId, group] of groups) {
       records.set(roundId, recordOfStored(group));
     }
@@ -511,8 +518,6 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
 
   return {
     start(userId) {
-      if (started) throw new Error("記録の所有者は、1度だけ始めます。");
-      started = true;
       user = userId;
       void load();
       requestBulk();
@@ -564,7 +569,7 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
     },
 
     create(input) {
-      const operation = roundCreatedOperation(input, newId, user);
+      const operation = roundCreatedOperation(input, newId, owner());
       const { roundId } = operation;
       records.set(roundId, appendPending(EMPTY_RECORD, [operation]));
       persist(roundId, [operation]);
@@ -620,9 +625,8 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
       records.delete(roundId);
       streams.delete(roundId);
       changed(roundId);
-      const owner = user;
-      if (owner !== null)
-        void inChain(roundId, () => storage.drop(roundId, owner));
+      const userId = owner();
+      void inChain(roundId, () => storage.drop(roundId, userId));
     },
   };
 }

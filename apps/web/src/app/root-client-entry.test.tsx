@@ -8,8 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SignInScreen } from "@/account";
 import {
   readRawStorage,
-  SAMPLE_USERS,
-  seedSampleStorage,
+  seedRecordsOf,
 } from "@/rounds/ledger/record-storage-test-helpers";
 import {
   SIGNED_IN_ATTRIBUTE,
@@ -161,8 +160,8 @@ describe("RootClientEntry", () => {
     it("入口が作る保存で退会の消去を呼ぶと、その利用者の端末の記録と的・プリセットの写しを消し、ほかの利用者の記録は残す", async () => {
       // Given
       globalThis.indexedDB = new IDBFactory();
-      await seedSampleStorage();
-      localStorage.setItem(referenceName("presets", SAMPLE_USERS.A), "[]");
+      await seedRecordsOf("user-a", "user-b");
+      localStorage.setItem(referenceName("presets", "user-a"), "[]");
       storages.length = 0;
       render(
         <RootClientEntry>
@@ -171,7 +170,7 @@ describe("RootClientEntry", () => {
       );
 
       // When
-      await storages[0].eraseUser(SAMPLE_USERS.A);
+      await storages[0].eraseUser("user-a");
 
       // Then
       const owners = new Set(
@@ -179,10 +178,10 @@ describe("RootClientEntry", () => {
           rows.map(({ value }) => (value as { userId?: string }).userId),
         ),
       );
-      expect(owners.has(SAMPLE_USERS.A)).toBe(false);
-      expect(owners.has(SAMPLE_USERS.B)).toBe(true);
+      expect(owners.has("user-a")).toBe(false);
+      expect(owners.has("user-b")).toBe(true);
       expect(
-        localStorage.getItem(referenceName("presets", SAMPLE_USERS.A)),
+        localStorage.getItem(referenceName("presets", "user-a")),
       ).toBeNull();
     });
   });

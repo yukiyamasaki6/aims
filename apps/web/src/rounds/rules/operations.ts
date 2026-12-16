@@ -44,7 +44,7 @@ export type SyncOperation =
       format: string;
       bowType: string;
       // 端末が作成者を射手の番号1を持つ所有者にするための、操作した利用者。サーバーへは送らない(作成者は認証で決まる)。
-      creatorUserId: string | null;
+      creatorUserId: string;
       distances: {
         eventId: string;
         id: string;
@@ -117,7 +117,7 @@ export type NewRoundInput = {
 export function roundCreatedOperation(
   input: NewRoundInput,
   newId: () => string,
-  creatorUserId: string | null,
+  creatorUserId: string,
 ): RoundCreated {
   const { preset, roundDate } = input;
   return {

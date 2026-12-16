@@ -861,19 +861,6 @@ describe("round.created", () => {
     });
   });
 
-  it("作成者が分からない作成の操作は、所有者の無い、読むだけでないテーブルにする", () => {
-    // Given
-    const operation = roundCreated({ creatorUserId: null });
-    if (operation.type !== "round.created") throw new Error("type");
-
-    // When
-    const tables = roundTablesFromCreated(operation);
-
-    // Then
-    expect(tables.owners).toEqual([]);
-    expect(tables.round.readOnly).toBe(false);
-  });
-
   it("基準が作成の操作から作られているため、重ねても変えない", () => {
     // Given
     const operation = roundCreated();
