@@ -9,7 +9,11 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import type { DistanceListItem, RoundListItem } from "@/rounds";
+import type {
+  DistanceListItem,
+  RoundListItem,
+  TargetFaceOption,
+} from "@/rounds";
 import {
   distanceListItem,
   roundListItem,
@@ -134,7 +138,8 @@ function expectLastFetch(overrides: Partial<HistoryInput> = {}) {
 // 保存した的の一覧。公式の的の実データで、屋外・インドアが混ざる。
 const OUTDOOR_FACE = seedTargetFace("A1");
 const INDOOR_FACE = seedTargetFace("B1");
-const FACES = [OUTDOOR_FACE, INDOOR_FACE];
+const INDOOR_RECURVE_FACE = seedTargetFace("A4");
+const FACES = [OUTDOOR_FACE, INDOOR_FACE, INDOOR_RECURVE_FACE];
 
 // 端末に的の一覧を写した準備に替える(記憶した条件は保つ)。
 async function withSavedFaces() {
@@ -927,6 +932,96 @@ describe("HistoryScreen", () => {
         // Then
         expect(pressedBefore).toBe("false");
         expectLastFetch({ distances: [distanceRow(50)] });
+      });
+
+      it.each([
+        {
+          condition: "種別だけ",
+          input: { format: "indoor" },
+          shown: [INDOOR_FACE, INDOOR_RECURVE_FACE],
+          hidden: [OUTDOOR_FACE],
+        },
+        {
+          condition: "弓種だけ",
+          input: { bowType: "compound" },
+          shown: [OUTDOOR_FACE, INDOOR_FACE],
+          hidden: [INDOOR_RECURVE_FACE],
+        },
+        {
+          condition: "種別と弓種",
+          input: { format: "indoor", bowType: "compound" },
+          shown: [INDOOR_FACE],
+          hidden: [OUTDOOR_FACE, INDOOR_RECURVE_FACE],
+        },
+        {
+          condition: "どちらも指定なし",
+          input: {},
+          shown: [OUTDOOR_FACE, INDOOR_FACE, INDOOR_RECURVE_FACE],
+          hidden: [],
+        },
+      ] satisfies {
+        condition: string;
+        input: Partial<HistoryInput>;
+        shown: TargetFaceOption[];
+        hidden: TargetFaceOption[];
+      }[])(
+        "編集中の条件が$conditionのとき、的の一覧はそれに当てはまる的だけで開く",
+        async ({ input: condition, shown, hidden }) => {
+          // Given
+          await withSavedFaces();
+          const user = await renderWithDistances([], condition);
+          await user.click(screen.getByTestId("history-filter-distance-add"));
+
+          // When
+          await user.click(
+            screen.getByTestId("history-distance-dialog-target"),
+          );
+          await screen.findByTestId(`target-face-option-${shown[0].id}`);
+
+          // Then
+          for (const face of shown) {
+            expect(
+              screen.getByTestId(`target-face-option-${face.id}`),
+            ).toBeInTheDocument();
+          }
+          for (const face of hidden) {
+            expect(
+              screen.queryByTestId(`target-face-option-${face.id}`),
+            ).toBeNull();
+          }
+        },
+      );
+
+      it("既定の絞り込みで開いた的の一覧は、選択の中で種別・弓種を指定なしへ変えると、全ての的を出す", async () => {
+        // Given
+        await withSavedFaces();
+        const user = await renderWithDistances([], {
+          format: "indoor",
+          bowType: "compound",
+        });
+        await user.click(screen.getByTestId("history-filter-distance-add"));
+        await user.click(screen.getByTestId("history-distance-dialog-target"));
+        await screen.findByTestId(`target-face-option-${INDOOR_FACE.id}`);
+
+        // When
+        await chooseFilter(
+          user,
+          "target-face-format-select",
+          roundsText("targetFaceFilterNone"),
+        );
+        await chooseFilter(
+          user,
+          "target-face-bow-type-select",
+          roundsText("targetFaceFilterNone"),
+        );
+
+        // Then
+        expect(
+          await screen.findByTestId(`target-face-option-${OUTDOOR_FACE.id}`),
+        ).toBeInTheDocument();
+        expect(
+          screen.getByTestId(`target-face-option-${INDOOR_RECURVE_FACE.id}`),
+        ).toBeInTheDocument();
       });
     });
   });
