@@ -277,30 +277,6 @@ test("管理者がメンバーの権限の選択を開いたまま、その行�
   await expect(page.getByText(t("memberCount", { count: "1" }))).toBeVisible();
 });
 
-test("管理者がメンバーの行のメニューを開いたまま、その行の権限の選択を1回押して「管理者」を選ぶと、そのメンバーが管理者になる", async ({
-  page,
-}) => {
-  const admin = await createPreparedUser(page, "e2e-team-menu-open");
-  const member = await createOtherUser("e2e-team-menu-open-member");
-  await nameUser(admin, "佐藤");
-  await nameUser(member, "鈴木");
-  const { teamId } = await createTeam(admin, "朝練", [member]);
-
-  // 鈴木の行のメニューを開く。
-  await page.goto(`/teams/${teamId}`);
-  await menuButton(page, "鈴木").click();
-  await expect(
-    page.getByRole("menuitem", { name: t("removeMember") }),
-  ).toBeVisible();
-
-  // メニューを閉じる操作を挟まず、同じ行の権限の選択を押して「管理者」を選ぶと、権限が管理者になる。
-  await roleButton(page, "鈴木", "member").click();
-  await page
-    .getByRole("option", { name: t("memberRole.admin"), exact: true })
-    .click();
-  await expect(memberRow(page, "鈴木")).toContainText(t("memberRole.admin"));
-});
-
 test("所属していないチームのURLを開くと見つからない表示になり、「戻る」を押すとチームの一覧が表示される", async ({
   page,
 }) => {

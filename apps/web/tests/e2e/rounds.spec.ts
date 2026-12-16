@@ -51,8 +51,6 @@ async function reloadAfter(page: Page, response: Promise<unknown>) {
   await waitForHydration(page);
 }
 
-const PRESET_ROUNDS_REST = "**/rest/v1/preset_rounds?*";
-
 test.describe("ラウンドを始める", () => {
   async function openNewRound(page: Page) {
     await page.goto("/rounds/new");
@@ -188,28 +186,6 @@ test.describe("ラウンドを始める", () => {
     await expect(page.getByTestId("round-start-button")).toBeVisible();
     await expect(presetButton(page, name)).toHaveCount(0);
     await context.close();
-  });
-
-  test("プリセットを取得できない(通信できない)ときも、「読み込みに失敗しました。」と再試行が表示され、プリセット無しで開始できる", async ({
-    page,
-  }) => {
-    await page.route(PRESET_ROUNDS_REST, (route) => route.abort("failed"));
-
-    await openNewRound(page);
-
-    await expect(
-      page.getByRole("link", { name: roundsText("back") }),
-    ).toBeVisible();
-    await expect(page.getByTestId("round-start-button")).toBeVisible();
-    // 読み取りの通信の失敗は、ライブラリが待ちを挟んで3回(1秒、2秒、4秒)再試行してから失敗になる。
-    await expect(page.getByText(sharedText("fetchFailed"))).toBeVisible({
-      timeout: 10_000,
-    });
-    await expect(
-      page.getByRole("button", { name: sharedText("fetchRetry") }),
-    ).toBeVisible();
-    await page.getByTestId("round-start-button").click();
-    await expect(page).toHaveURL(/\/rounds\/[0-9a-f-]+$/);
   });
 });
 

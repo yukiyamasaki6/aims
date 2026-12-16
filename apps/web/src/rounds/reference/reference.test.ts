@@ -174,7 +174,7 @@ afterEach(() => {
 });
 
 describe("的の写し(targetFaces)", () => {
-  it("取得した的を並べ、問い合わせに使った利用者の写しへ、配布済みの端末と同じ名前と形({shape, data})で残し、並べた一覧を返す", async () => {
+  it("取得した的を並べ、問い合わせに使った利用者の写しへ、名前と形({shape, data})で残し、並べた一覧を返す", async () => {
     // Given
     const { reference } = setup({
       database: fakeDatabase({

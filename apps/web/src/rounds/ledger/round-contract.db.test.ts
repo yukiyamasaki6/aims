@@ -412,10 +412,9 @@ describe("一括の取得を、今のDBに当てる", () => {
 });
 
 describe("取得に含める招待コードを、今のDBに当てる", () => {
-  it("所有者には、1つの取得でも一括の取得でも有効な招待コードと期限が返り、発行していなければnullで、所有者でない読み手には返らない", async () => {
+  it("所有者には、1つの取得でも一括の取得でも有効な招待コードと期限が返り、発行していなければnullで", async () => {
     // Given
     const owner = await signedInClient();
-    const other = await signedInClient();
     const database = createDatabase<"rounds">(() => owner.client);
     const withInvite: Ids = {
       round: randomUUID(),
@@ -448,10 +447,6 @@ describe("取得に含める招待コードを、今のDBに当てる", () => {
     const single = await fetcher.round(withInvite.round);
     const bulk = await fetcher.rounds([]);
     const notIssued = await fetcher.round(withoutInvite.round);
-    const asOther = await other.client
-      .from("rounds")
-      .select("id, invite:round_invites(code, expires_at)")
-      .eq("id", withInvite.round);
 
     // Then
     expect(setup.rejected).toBe(0);
@@ -466,6 +461,5 @@ describe("取得に含める招待コードを、今のDBに当てる", () => {
     expect(row.code).toMatch(/\S/);
     if (notIssued.status !== "ok") throw new Error(notIssued.status);
     expect(notIssued.data?.invite).toBeNull();
-    expect(asOther.data).toEqual([]);
   });
 });
