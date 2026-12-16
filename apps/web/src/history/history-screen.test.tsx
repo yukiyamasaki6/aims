@@ -18,7 +18,7 @@ import {
   distanceListItem,
   roundListItem,
 } from "@/rounds/parts/card-items-test-helpers";
-import { partsOf } from "@/rounds/rounds";
+import { startLocalRound } from "@/rounds/rounds-test-helpers";
 import { seedTargetFace } from "@/rounds/rules/target-face-test-helpers";
 import { installFakeViewport } from "@/shell/fake-viewport-test-helpers";
 import {
@@ -1411,10 +1411,7 @@ describe("HistoryScreen", () => {
   describe("この端末で入力中のラウンド", () => {
     it("取得した結果にあっても出さず、他のラウンドは出す", async () => {
       // Given
-      const { roundId } = partsOf(rig.rounds).records.create({
-        preset: null,
-        roundDate: "2026-09-15",
-      });
+      const roundId = startLocalRound(rig.rounds, "2026-09-15");
       fetchResolves([
         roundItem(roundId, "入力中のラウンド"),
         ...completed.slice(1),
