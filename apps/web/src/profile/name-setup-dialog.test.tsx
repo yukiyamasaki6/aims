@@ -135,6 +135,19 @@ describe("NameFirst", () => {
     expect(screen.getByText("目的の内容")).toBeInTheDocument();
   });
 
+  it("端末に名前の写しがあれば、裏での読み直しに失敗しても、失敗を出さず内容を出す", async () => {
+    // Given
+    const rig = createProfileRig("佐藤", "佐藤");
+    rig.select.mockResolvedValueOnce(PROFILE_FAILED as never);
+
+    // When
+    await show(rig);
+
+    // Then
+    expect(screen.getByText("目的の内容")).toBeInTheDocument();
+    expect(screen.queryByText(sharedText("fetchFailed"))).toBeNull();
+  });
+
   it("名前の読み取りの間は、何も出さない", async () => {
     // Given
     const rig = createProfileRig();

@@ -1,6 +1,5 @@
 import { openDB } from "idb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createStorage } from "@/storage";
 import type { ShotCell, ShotValue } from "../rules";
 import { roundUpdated } from "../rules/round-op-test-helpers";
 import {
@@ -2053,18 +2052,16 @@ describe("退会で、記録を消す", () => {
     );
   });
 
-  it("保存の登録表へ消去の関数として登録でき、別の利用者の消去ではメモリを変えない", async () => {
+  it("別の利用者の消去では、今の利用者のメモリを変えない", async () => {
     // Given
     const harness = await started({ offline: true });
     const { roundId } = createRound(harness);
     await harness.storage.append("round-other", OTHER_USER, [
       roundUpdated({ eventId: "other-user", roundId: "round-other" }),
     ]);
-    const deviceStorage = createStorage();
-    deviceStorage.onEraseUser("aims-sync", harness.records.eraseUser);
 
     // When
-    await deviceStorage.eraseUser(OTHER_USER);
+    await harness.records.eraseUser(OTHER_USER);
 
     // Then
     expect(harness.records.round(roundId).kind).toBe("shown");

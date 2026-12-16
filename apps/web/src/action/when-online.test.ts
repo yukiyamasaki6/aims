@@ -14,10 +14,12 @@ describe("whenOnlineOf", () => {
 
     // When
     whenOnlineOf(tab.connectivity)(listener);
+    const calledImmediately = listener.mock.calls.length;
     tab.connectivity.goOffline();
     tab.connectivity.goOnline();
 
     // Then
+    expect(calledImmediately).toBe(1);
     expect(listener).toHaveBeenCalledOnce();
     expect(tab.connectivity.subscribers().online).toBe(0);
   });

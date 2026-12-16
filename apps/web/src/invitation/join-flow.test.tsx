@@ -5,10 +5,7 @@ import { type FetchResult, whenOnlineOf } from "@/action";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { ProfileProvider } from "@/profile";
-import {
-  createProfileRig,
-  PROFILE_FAILED,
-} from "@/profile/profile-test-helpers";
+import { createProfileRig } from "@/profile/profile-test-helpers";
 import { createFakeConnectivity } from "@/signals/signals-test-helpers";
 import { createFakeBrowserInvitation } from "./browser-invitation-test-helpers";
 import { InvitationProvider } from "./invitation-context";
@@ -358,43 +355,5 @@ describe("JoinFlow", () => {
         expect(flow.join).not.toHaveBeenCalled();
       },
     );
-
-    it("端末に名前が無く読めなければ、失敗と再試行を出し、読めたら本文へ進む", async () => {
-      // Given
-      const user = userEvent.setup();
-      setup({
-        arrange: (profile) =>
-          profile.select.mockResolvedValueOnce(PROFILE_FAILED as never),
-      });
-      await settle();
-      expect(queryJoin()).toBeNull();
-
-      // When
-      await user.click(
-        screen.getByRole("button", { name: sharedText("fetchRetry") }),
-      );
-      await settle();
-
-      // Then
-      expect(joinButton()).toBeEnabled();
-    });
-
-    it("端末に名前があれば、裏での名前の読み直しに失敗しても「参加」を出す", async () => {
-      // Given
-      const flow = setup({
-        userName: "佐藤",
-        cached: "佐藤",
-        arrange: (profile) =>
-          profile.select.mockResolvedValueOnce(PROFILE_FAILED as never),
-      });
-
-      // When
-      await settle();
-
-      // Then
-      expect(joinButton()).toBeEnabled();
-      expect(screen.queryByText(sharedText("fetchFailed"))).toBeNull();
-      expect(flow.join).not.toHaveBeenCalled();
-    });
   });
 });
