@@ -13,6 +13,7 @@ import { RoundRecordsProvider } from "../ledger";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import { createRecordsHarness } from "../ledger/round-records-test-helpers";
 import { type Reference, ReferenceProvider } from "../reference";
+import { DISTANCE_LIMITS } from "../rules";
 import { seedTargetFace } from "../rules/target-face-test-helpers";
 import { RoundDetailScreen } from "./round-detail-screen";
 import { ScorecardProvider } from "./scorecard-context";
@@ -123,7 +124,11 @@ describe("距離の編集の細部", () => {
 
     // Then
     expect(
-      screen.queryAllByText(/以下の整数を入力してください。/),
+      screen.queryAllByText(
+        t("distanceConfigError.tooLarge", {
+          max: String(DISTANCE_LIMITS.arrowsPerEnd),
+        }),
+      ),
     ).toHaveLength(1);
   });
 });
@@ -181,8 +186,8 @@ describe("ラウンドの設定の細部", () => {
 });
 
 describe("テンキーの高さと追従", () => {
-  it("テンキーの高さを測って下端の枠の高さにし、領域の大きさが変わると指す行へ追従する", async () => {
-    // Given: 大きさの変化を知らせるResizeObserver。
+  // 大きさの変化を知らせるResizeObserverを差し込み、開いた画面で高さ300pxの変化を知らせる。
+  async function resizeTo300() {
     const observers: ((
       entries: { contentRect: { height: number } }[],
     ) => void)[] = [];
@@ -201,17 +206,32 @@ describe("テンキーの高さと追従", () => {
     await openCreated();
     const scrollBy = vi.mocked(Element.prototype.scrollBy);
     scrollBy.mockClear();
-
-    // When
     act(() => {
       for (const notify of observers)
         notify([{ contentRect: { height: 300 } }]);
     });
+    return scrollBy;
+  }
+
+  it("テンキーの高さを測って下端の枠の高さにする", async () => {
+    // Given
+
+    // When
+    await resizeTo300();
 
     // Then
     expect(screen.getByTestId("bottom-frame")).toHaveStyle({
       minHeight: "300px",
     });
+  });
+
+  it("領域の大きさが変わると、指す行へ追従する", async () => {
+    // Given
+
+    // When
+    const scrollBy = await resizeTo300();
+
+    // Then
     expect(scrollBy).toHaveBeenCalled();
   });
 

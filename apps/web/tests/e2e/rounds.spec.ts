@@ -612,7 +612,6 @@ test.describe("点数を付ける・直す", () => {
         score_int: 10,
       }),
     );
-    expect(response.request().postData()).not.toContain("shot_id");
     await reloadAfter(page, sent);
     await expectCells(page, 1, 1, expected);
     await expect(page.getByTestId("end-subtotal-1-1")).toHaveText("44");

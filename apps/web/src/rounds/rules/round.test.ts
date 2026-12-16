@@ -15,13 +15,25 @@ function distance(id: string, positionKey: string): Distance {
 
 describe("nextPositionKey", () => {
   it("最後の文字を1つ進める", () => {
-    expect(nextPositionKey("a")).toBe("b");
-    expect(nextPositionKey("ay")).toBe("az");
+    // Given
+    const keys = ["a", "ay"];
+
+    // When
+    const next = keys.map(nextPositionKey);
+
+    // Then
+    expect(next).toEqual(["b", "az"]);
   });
 
   it("最後の文字がzなら、aを足す", () => {
-    expect(nextPositionKey("z")).toBe("za");
-    expect(nextPositionKey("az")).toBe("aza");
+    // Given
+    const keys = ["z", "az"];
+
+    // When
+    const next = keys.map(nextPositionKey);
+
+    // Then
+    expect(next).toEqual(["za", "aza"]);
   });
 });
 

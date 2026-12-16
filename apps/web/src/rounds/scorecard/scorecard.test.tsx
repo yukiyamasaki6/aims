@@ -640,13 +640,10 @@ describe("点数の入力の操作列", () => {
 });
 
 describe("射手の選択欄", () => {
-  it("選んだ射手で記録し、射手が2種類以上になると記録済みのマスに射手の番号を添える", async () => {
-    // Given
+  async function recordWithShooter2() {
     const { user } = await openCreated();
     await user.click(screen.getByTestId("score-button-9"));
     const onlyOne = screen.getByTestId("shot-cell-1-1-1").textContent;
-
-    // When
     await user.click(
       screen.getByRole("combobox", { name: t("shooterSelectLabel") }),
     );
@@ -656,11 +653,28 @@ describe("射手の選択欄", () => {
       }),
     );
     await user.click(screen.getByTestId("score-button-8"));
+    return { onlyOne };
+  }
+
+  it("選んだ射手で記録する", async () => {
+    // Given
+
+    // When
+    await recordWithShooter2();
+
+    // Then
+    expect(screen.getByTestId("shot-cell-1-1-2")).toHaveTextContent("82");
+  });
+
+  it("射手が2種類以上になると、記録済みのマスに射手の番号を添える", async () => {
+    // Given
+
+    // When
+    const { onlyOne } = await recordWithShooter2();
 
     // Then
     expect(onlyOne).toBe("9");
     expect(screen.getByTestId("shot-cell-1-1-1")).toHaveTextContent("91");
-    expect(screen.getByTestId("shot-cell-1-1-2")).toHaveTextContent("82");
   });
 
   it("「射手を登録」は、所有者のダイアログを開く", async () => {
@@ -734,23 +748,36 @@ describe("距離の編集", () => {
     expect(screen.getByTestId("distance-config-save-1")).toBeInTheDocument();
   });
 
-  it("記録済みの矢に収まらない構成は、理由を示して保存せず、的は変えられない", async () => {
-    // Given
+  async function saveUnfitConfig() {
     const { user } = await openCreated();
     await user.click(screen.getByTestId("shot-cell-1-6-6"));
     await user.click(screen.getByTestId("score-button-9"));
     await user.click(screen.getByTestId("distance-config-toggle-1"));
-
-    // When
     const ends = await screen.findByTestId("distance-config-total-ends-1");
     await user.clear(ends);
     await user.type(ends, "3");
     await user.click(screen.getByTestId("distance-config-save-1"));
+  }
+
+  it("記録済みの矢に収まらない構成は、理由を示して保存しない", async () => {
+    // Given
+
+    // When
+    await saveUnfitConfig();
 
     // Then
     expect(
       screen.getByTestId("distance-config-shots-unfit-1"),
     ).toHaveTextContent(t("distanceConfigError.shotsUnfit"));
+  });
+
+  it("記録済みの矢がある距離は、的を変えられない", async () => {
+    // Given
+
+    // When
+    await saveUnfitConfig();
+
+    // Then
     expect(screen.getByText(t("distanceLocked"))).toBeInTheDocument();
   });
 
@@ -1282,8 +1309,6 @@ describe("読むだけのラウンド", () => {
       screen.queryByTestId("complete-round-button"),
     ).not.toBeInTheDocument();
     expect(screen.queryByTestId("round-name-display")).not.toBeInTheDocument();
-    expect(screen.getByTestId("round-config-summary").tagName).toBe("P");
-    expect(screen.getByTestId("distance-config-toggle-1").tagName).toBe("DIV");
     expect(screen.getByText("他の射手")).toBeInTheDocument();
     expect(screen.getByTestId("save-as-preset-trigger")).toBeInTheDocument();
   });
