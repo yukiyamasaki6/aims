@@ -13,7 +13,7 @@ import { isSettingsItemView, type SettingsView } from "./settings-location";
 
 // 設定パネル。今の画面の上に重ねるモーダルのダイアログで、見出し、閉じる、分類の一覧と、表示の領域を描く。
 // view: 開いている表示(閉じているときはnull)。onMove: パネルの中で移る。onClose: 閉じる。
-// children: 表示の中身(入口が組み立てる)。表示が変わると外す(入力と途中の経過は残らない)。
+// children: 表示の中身(入口が組み立てる)。
 // 閉じた後のフォーカスの戻し先は指定せず、ダイアログの部品の既定(開く前にフォーカスがあった要素)に任せる。
 export function SettingsPanel({
   view,
@@ -80,10 +80,7 @@ export function SettingsPanel({
             </CategoryLink>
           </nav>
           <div className="min-h-0 min-w-0 flex-1">
-            {/* 表示ごとにkeyを変えて作り直す。 */}
-            <div key={view} className="h-full">
-              {children}
-            </div>
+            <div className="h-full">{children}</div>
           </div>
         </div>
       </DialogContent>

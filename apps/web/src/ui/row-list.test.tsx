@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ActionRowList, RowContent, RowList } from ".";
+import { ActionRowList, RowContent } from ".";
 
 describe("RowContent", () => {
   it("名前、値、操作を順に表示する", () => {
@@ -58,21 +58,5 @@ describe("ActionRowList", () => {
     // Then
     expect(container.firstElementChild?.children).toHaveLength(1);
     expect(screen.getByText("一行目")).toBeVisible();
-  });
-});
-
-describe("RowList", () => {
-  it("表示専用の子を表示する", () => {
-    // Given
-
-    // When
-    render(
-      <RowList>
-        <span>表示専用</span>
-      </RowList>,
-    );
-
-    // Then
-    expect(screen.getByText("表示専用")).toBeVisible();
   });
 });

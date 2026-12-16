@@ -19,7 +19,7 @@ const DOCUMENT_STYLE = [
   "[&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-6 [&_li]:my-1",
   "[&_strong]:font-semibold",
   "[&_a]:underline [&_a]:underline-offset-2",
-  // 表は、点数の表と同じ丸角の枠(rounded-xl、border、bg-card)に入れ、行の間だけに線を引く(RowList)。幅は内容に合わせ、本文の幅を超える分は横にスクロールする。
+  // 表は、点数の表と同じ丸角の枠(rounded-xl、border、bg-card)に入れ、行の間だけに線を引く。幅は内容に合わせ、本文の幅を超える分は横にスクロールする。
   // 見出しの行は、本文の行と見分けやすいよう地を塗り、文字は本文と同じ色にする。
   "[&_table]:my-4 [&_table]:block [&_table]:w-max [&_table]:max-w-full [&_table]:overflow-x-auto [&_table]:rounded-xl [&_table]:border [&_table]:bg-card [&_table]:border-separate [&_table]:border-spacing-0",
   "[&_th]:border-b [&_th]:bg-muted [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:align-bottom [&_th]:font-medium",

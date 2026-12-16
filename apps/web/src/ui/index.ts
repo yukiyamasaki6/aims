@@ -27,7 +27,6 @@ export {
   ROW_SEPARATOR_CLASS,
   ROW_SHAPE_CLASS,
   RowContent,
-  RowList,
 } from "./row-list";
 export { SectionHeading } from "./section-heading";
 export { SegmentedControl } from "./segmented-control";

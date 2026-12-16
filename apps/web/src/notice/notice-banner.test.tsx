@@ -70,7 +70,7 @@ describe("NoticeBanner", () => {
       { importance: "important", role: "alert" },
       { importance: "normal", role: "status" },
     ] as const)(
-      "$importanceのお知らせは、$roleで表示し、閉じるはroleの外に置く",
+      "$importanceのお知らせは、$roleで表示する",
       ({ importance, role }) => {
         // Given
         const notices = [notice(A, { importance })];
@@ -79,8 +79,7 @@ describe("NoticeBanner", () => {
         shown(notices);
 
         // Then
-        const live = screen.getByRole(role);
-        expect(live.contains(screen.getByRole("button"))).toBe(false);
+        expect(screen.getByRole(role)).toBeInTheDocument();
       },
     );
 

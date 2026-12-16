@@ -51,7 +51,7 @@ function statusOf(
   return version === current ? "current" : "past";
 }
 
-// 文書の画面の表示。`versions`は全ての版、`today`は日本時間の今日、`requested`は版のURLの版(現行版の画面ではnull)。
+// 文書の画面の表示。`versions`は全ての版(新しい順。`legalVersionsOf`が返す形)、`today`は日本時間の今日、`requested`は版のURLの版(現行版の画面ではnull)。
 // 現行版は、施行日が`today`以前の版のうち最新の版で、施行日の当日から現行になる。
 // 画面に出す版が無い(現行版の画面で現行版が無い、またはURLの版が一覧に無い)ときはnull。
 export function legalPageViewOf(
@@ -59,17 +59,16 @@ export function legalPageViewOf(
   today: string,
   requested: string | null,
 ): LegalPageView | null {
-  const sorted = [...versions].sort().reverse();
-  const current = sorted.find((version) => version <= today) ?? null;
+  const current = versions.find((version) => version <= today) ?? null;
   const version = requested ?? current;
-  if (version === null || !sorted.includes(version)) return null;
+  if (version === null || !versions.includes(version)) return null;
   return {
     version,
-    notice: noticeOf(sorted, current, today, requested),
+    notice: noticeOf(versions, current, today, requested),
     history:
-      sorted.length < 2
+      versions.length < 2
         ? []
-        : sorted.map((item) => ({
+        : versions.map((item) => ({
             version: item,
             status: statusOf(item, current, today),
           })),
@@ -77,13 +76,13 @@ export function legalPageViewOf(
 }
 
 function noticeOf(
-  sorted: readonly string[],
+  versions: readonly string[],
   current: string | null,
   today: string,
   requested: string | null,
 ): LegalVersionNotice | null {
   if (requested === null) {
-    const next = sorted.findLast((item) => item > today);
+    const next = versions.findLast((item) => item > today);
     return next === undefined ? null : { kind: "revision", version: next };
   }
   const status = statusOf(requested, current, today);

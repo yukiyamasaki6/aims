@@ -32,7 +32,7 @@ export function OtpSendForm({
   submitting: boolean;
   // 再送待機でないときの送信ボタンの文言。
   label: string;
-  variant: "default" | "destructive";
+  variant?: "destructive";
   resendCooldown: number;
   error: string | null;
 }) {

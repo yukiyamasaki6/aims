@@ -7,10 +7,7 @@ import { buttonVariants } from "@/ui";
 export function StartButton() {
   const t = useTranslations("introduction");
   return (
-    <Link
-      href={SIGN_IN_PATH}
-      className={buttonVariants({ variant: "default" })}
-    >
+    <Link href={SIGN_IN_PATH} className={buttonVariants()}>
       {t("startButton")}
     </Link>
   );

@@ -10,15 +10,6 @@ export const ROW_SEPARATOR_CLASS =
 export const ROW_SHAPE_CLASS =
   "rounded-lg focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-ring";
 
-// 行を縦に並べ、行の間だけに線を引く。囲み枠は持たない。
-export function RowList({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex flex-col [&>*:not(:last-child)]:border-b [&>*:not(:last-child)]:border-border">
-      {children}
-    </div>
-  );
-}
-
 // 操作する行を縦に並べ、行の間だけに角の丸みを除いた線を引く。子の1つが1行で、falseとnullは行にしない。何も描かない部品は子にしない。
 export function ActionRowList({ children }: { children: ReactNode }) {
   return (

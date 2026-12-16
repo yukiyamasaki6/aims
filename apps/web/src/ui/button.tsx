@@ -17,7 +17,6 @@ const buttonVariants = cva(
       },
       size: {
         default: "h-8 gap-1.5 px-2.5",
-        sm: "h-7 gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] [&_svg:not([class*='size-'])]:size-3.5",
         lg: "h-9 gap-1.5 px-2.5",
         // 押している間も動かさない(フォーカス枠と区切り線の重なりを保つ)。打ち消す指定は`cn`が除くので、リンクに使うときは`cn`を通す。
         row: `relative h-11 w-full justify-start border-0 px-3 font-normal focus-visible:ring-0 active:not-aria-[haspopup]:translate-y-0 ${ROW_SHAPE_CLASS}`,

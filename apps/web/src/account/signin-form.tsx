@@ -156,7 +156,6 @@ function EmailStep({
       {...checkProps}
       submitting={submitting}
       label={t("emailContinue")}
-      variant="default"
       resendCooldown={flow.resendCooldown}
       error={texts.screenError(flow.error, flow.fieldErrors.captcha)}
     >

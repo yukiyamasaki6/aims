@@ -287,7 +287,7 @@ export function InviteDialog({
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
+                  className="h-7 gap-1 rounded-[min(var(--radius-md),12px)] text-[0.8rem]"
                   disabled={busy}
                   onClick={() =>
                     void change("invalidate", invalidate, () => null)

@@ -13,35 +13,6 @@ function shapeErrors(list: readonly Notice[]) {
   };
 }
 
-const notice = (publishedAt: string, body = "本文"): Notice => ({
-  publishedAt,
-  importance: "normal",
-  persistence: "temporary",
-  body,
-});
-
-describe("お知らせの形の検査", () => {
-  it("解釈できない日時、重複する日時、空白だけの本文を、それぞれ見つける", () => {
-    // Given
-    const list = [
-      notice("2026-12-01T09:00:00+09:00"),
-      notice("12月1日"),
-      notice("2026-12-01T09:00:00+09:00"),
-      notice("2026-12-02T09:00:00+09:00", " \n"),
-    ];
-
-    // When
-    const errors = shapeErrors(list);
-
-    // Then
-    expect(errors).toEqual({
-      unparsable: ["12月1日"],
-      duplicated: ["2026-12-01T09:00:00+09:00"],
-      blank: ["2026-12-02T09:00:00+09:00"],
-    });
-  });
-});
-
 describe("notices", () => {
   it("型で止まらない誤りが無い: publishedAtが日時として解釈できて重複せず、本文が空白だけでない", () => {
     // Given

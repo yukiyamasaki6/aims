@@ -25,11 +25,7 @@ function NoticeSection({
         noticeToneOf(notice.importance),
       )}
     >
-      <div
-        key={notice.publishedAt}
-        role={important ? "alert" : "status"}
-        className="min-w-0 flex-1"
-      >
+      <div role={important ? "alert" : "status"} className="min-w-0 flex-1">
         <NoticeText
           notice={notice}
           bodyClassName="max-h-[5.625rem] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
