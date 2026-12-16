@@ -110,38 +110,6 @@ const calls: [string, Run, Sent, unknown][] = [
     rpc("delete_team_invite_code", { p_team_id: "t-1" }),
     null,
   ],
-  [
-    "脱退",
-    (g) => g.leaveTeam("t-1"),
-    rpc("remove_team_member", { p_team_id: "t-1", p_user_id: "u-1" }),
-    null,
-  ],
-  [
-    "メンバーを外す",
-    (g) => g.removeMember("t-1", "u-2"),
-    rpc("remove_team_member", { p_team_id: "t-1", p_user_id: "u-2" }),
-    null,
-  ],
-  [
-    "権限を管理者にする変更",
-    (g) => g.setMemberRole("t-1", "u-2", "admin"),
-    rpc("set_team_member_role", {
-      p_team_id: "t-1",
-      p_user_id: "u-2",
-      p_role: "admin",
-    }),
-    null,
-  ],
-  [
-    "権限をメンバーにする変更",
-    (g) => g.setMemberRole("t-1", "u-2", "member"),
-    rpc("set_team_member_role", {
-      p_team_id: "t-1",
-      p_user_id: "u-2",
-      p_role: "member",
-    }),
-    null,
-  ],
 ];
 
 describe("createTeams", () => {

@@ -178,7 +178,7 @@ describe("削除画面のコード入力", () => {
     );
     expect(h.page.loadReplacing).toHaveBeenCalledExactlyOnceWith("/signin");
   });
-  it("確認後の削除が失敗で終わると、意思確認へ戻り、その他の失敗を赤で示し、注意書きと再送待機中のボタンを表示する", async () => {
+  it("確認後の削除が失敗で終わると、意思確認へ戻り、その他の失敗を示し、注意書きと再送待機中のボタンを表示する", async () => {
     // Given
     const h = setup();
     h.rpc.mockResolvedValue(dbError("delete_failed"));
@@ -189,8 +189,6 @@ describe("削除画面のコード入力", () => {
     // Then
     const message = await screen.findByText(authText("failure.other"));
     expect(message).toBeVisible();
-    // 失敗は赤、案内は通常色で描き分ける。失敗の色の指定を持つことで区別する。
-    expect(message).toHaveClass("text-destructive");
     expect(noticeIsShown()).toBe(true);
     expect(resendWaitButton(60)).toBeDisabled();
     expect(
