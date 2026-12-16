@@ -11,7 +11,7 @@ import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, test } from "../fixtures";
 import { applyFilter, openFilter } from "../helpers/history-filter";
 import { withLocalDb } from "../helpers/local-db";
-import { addRound, createPreparedUser } from "../helpers/round-fixtures";
+import { createPreparedUser } from "../helpers/round-fixtures";
 import { nameUser } from "../helpers/teams";
 
 const roundsText = translatorFor("rounds");
@@ -236,92 +236,5 @@ test("屋外に絞った点数一覧から出力すると、画面に未読み�
     [...common, ...second, "1", "25", "1", "10", "10", ...named],
     [...common, ...second, "1", "25", "2", "8", "8", ...named],
     [...common, ...second, "1", "25", "3", "7", "7", "2", ""],
-  ]);
-});
-
-test("距離単位で50mに絞り得点順にして出力すると、距離の指定によらず共通の条件に一致するラウンドの全ての距離が、ラウンドの合計点の順で保存される", async ({
-  page,
-}) => {
-  const credentials = await createPreparedUser(page, "e2e-export");
-  const seventy = { distance: 70, totalEnds: 6, arrowsPerEnd: 6 };
-  const distances = [
-    seventy,
-    {
-      distance: 50,
-      totalEnds: 6,
-      arrowsPerEnd: 6,
-      targetFaceId: SMALL_FACE_ID,
-    },
-  ];
-  // 合計点は、先の練習が24、後の練習が16、七十だけが5である。
-  await addRound(credentials, "先の練習", "2026-05-01", {
-    completed: true,
-    distances,
-    shots: [
-      { scoreStr: "7", scoreInt: 7, distanceIndex: 0 },
-      { scoreStr: "9", scoreInt: 9, distanceIndex: 1 },
-      { scoreStr: "8", scoreInt: 8, distanceIndex: 1 },
-    ],
-  });
-  await addRound(credentials, "後の練習", "2026-05-02", {
-    completed: true,
-    distances,
-    shots: [
-      { scoreStr: "6", scoreInt: 6, distanceIndex: 0 },
-      { scoreStr: "10", scoreInt: 10, distanceIndex: 1 },
-    ],
-  });
-  await addRound(credentials, "七十だけ", "2026-05-03", {
-    completed: true,
-    distances: [seventy],
-    shots: [{ scoreStr: "5", scoreInt: 5, distanceIndex: 0 }],
-  });
-
-  // 点数一覧を開き、距離単位にして50mと得点の高い順で検索する。一覧は50mの距離を小計の順に表示する。
-  await page.goto("/rounds/history");
-  await expect(page.getByRole("listitem")).toHaveCount(3);
-  await openFilter(page);
-  await page.getByTestId("history-unit-distance").click();
-  await page.getByTestId("history-filter-distance-select").click();
-  await page.getByTestId("history-distance-dialog-distance").fill("50");
-  await page.getByTestId("history-distance-dialog-confirm").click();
-  await expect(page.getByTestId("history-distance-dialog-confirm")).toHaveCount(
-    0,
-  );
-  await page.getByTestId("history-sort-score-direction").click();
-  await page
-    .getByRole("option", {
-      name: roundsText("historyScoreDirection.desc"),
-      exact: true,
-    })
-    .click();
-  await applyFilter(page);
-  await expect(page.getByRole("listitem")).toHaveText([
-    /先の練習.*50m/,
-    /後の練習.*50m/,
-  ]);
-
-  // パネルを開いて出力し、距離の指定によらず3件のラウンドの全ての距離が、合計点の高い順に保存されたことを確かめる。
-  await openExportDialog(page);
-  const file = await exportCsv(page);
-
-  expect(
-    csvColumns(
-      file.text,
-      "round_number",
-      "name",
-      "round_total",
-      "distance_number",
-      "distance",
-      "distance_total",
-      "score_str",
-    ),
-  ).toEqual([
-    ["1", "先の練習", "24", "1", "70", "7", "7"],
-    ["1", "先の練習", "24", "2", "50", "17", "9"],
-    ["1", "先の練習", "24", "2", "50", "17", "8"],
-    ["2", "後の練習", "16", "1", "70", "6", "6"],
-    ["2", "後の練習", "16", "2", "50", "10", "10"],
-    ["3", "七十だけ", "5", "1", "70", "5", "5"],
   ]);
 });

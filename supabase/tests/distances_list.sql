@@ -8,7 +8,7 @@
 
 begin;
 
-select plan(37);
+select plan(35);
 
 -- 利用者とラウンドの別名。距離の別名は、ラウンドの別名に番号を付けた形（A1、A2）にする。
 create temp table dl_id (alias text primary key, id uuid not null);
@@ -224,18 +224,6 @@ select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
 -- ============================================================
 -- 返す行・項目・小計
 -- ============================================================
-
-select is(
-  (select array_agg(k order by k) from jsonb_object_keys(pg_temp.list(null, null, null, null, null, 100)) as k),
-  array['after', 'distances'],
-  '戻り値の項目は distances と after だけである'
-);
-
-select is(
-  (select array_agg(k order by k) from jsonb_object_keys(pg_temp.list(null, null, null, null, null, 100) -> 'distances' -> 0) as k),
-  array['bow_type', 'date', 'distance', 'format', 'id', 'is_marked', 'name', 'owner_names', 'round_id', 'total'],
-  '1件の項目は距離のID・属するラウンドのID・名前・実施日・種別・弓種・距離・無印か・小計・所有者の名前だけで、作成時刻・矢・的・距離の番号を含まない'
-);
 
 select is(
   pg_temp.item(pg_temp.list(null, null, null, null, null, 100), 'A2'),

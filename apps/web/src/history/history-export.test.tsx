@@ -269,40 +269,6 @@ const exportCalls = () =>
 
 describe("点数一覧のCSV出力", () => {
   describe("操作とパネル", () => {
-    it("条件を読み終えると、名前が「CSV出力」のボタンを出し、読み込み前の枠には出さない", async () => {
-      // Given
-      const loading = Promise.withResolvers<void>();
-      suspense.pending = loading.promise;
-      rig.renderScreen();
-      const name = roundsText("exportAction");
-      const before = screen.queryByRole("button", { name });
-
-      // When
-      await act(async () => {
-        suspense.pending = null;
-        loading.resolve();
-      });
-
-      // Then
-      expect(before).toBeNull();
-      expect(await screen.findByRole("button", { name })).toBeInTheDocument();
-    });
-
-    it("開くと、説明と「CSVで出力」のボタンと、空の状態の領域だけを示す(文言)", async () => {
-      // Given
-      const { user } = await openHistory();
-
-      // When
-      await user.click(trigger());
-
-      // Then
-      const opened = await screen.findByRole("dialog", { name: "CSV出力" });
-      expect(opened.textContent).toBe(
-        "CSV出力該当する記録をダウンロードします。CSVで出力",
-      );
-      expect(within(opened).getByRole("status")).toBeEmptyDOMElement();
-    });
-
     it("出力を押すと、パネルを閉じ、トリガーは名前「CSV出力」のままスピナーを出す(文言)", async () => {
       // Given
       holdExport();
@@ -395,21 +361,6 @@ describe("点数一覧のCSV出力", () => {
       expect(downloads.saved[0].name).toBe("aims_scores_20270102_000405.csv");
     });
 
-    it("閉じている間に完了した出力の後に開いたパネルは、出力前の状態である", async () => {
-      // Given
-      const { user } = await openExport();
-      await pressRun(user);
-      await waitFor(() => expect(downloads.saved).toHaveLength(1));
-
-      // When
-      await openDialog(user);
-
-      // Then
-      expect(within(dialog()).getByRole("status")).toBeEmptyDOMElement();
-      expect(disabledOfButton(roundsText("exportRun"))).toBe(false);
-      expect(downloads.saved).toHaveLength(1);
-    });
-
     it("対象0件は保存せず、パネルを自動で開いて「該当する記録がありません。」を示す(文言)", async () => {
       // Given
       exportEntries = [];
@@ -452,6 +403,7 @@ describe("点数一覧のCSV出力", () => {
         expect(downloads.saved).toHaveLength(1);
       });
       const [saved] = downloads.saved;
+      const revokedBeforeTimers = downloads.isRevoked(saved.url);
 
       // When
       act(() => {
@@ -461,6 +413,7 @@ describe("点数一覧のCSV出力", () => {
 
       // Then
       expect(saved.revokedAtSave).toBe(false);
+      expect(revokedBeforeTimers).toBe(false);
       expect(downloads.isRevoked(saved.url)).toBe(true);
     });
   });

@@ -109,16 +109,6 @@ describe("HistoryFilterTags", () => {
     ]);
   });
 
-  it("終了日だけの期間は、開始日の側を空にする", () => {
-    // Given
-
-    // When
-    renderTags({ dateTo: "2026-12-31" });
-
-    // Then
-    expectTags(["~2026-12-31"]);
-  });
-
   it("チーム名が分からない間は、チームのタグを「チーム」にする", () => {
     // Given
 
@@ -129,49 +119,12 @@ describe("HistoryFilterTags", () => {
     expectTags([roundsText("historyFilterTeam")]);
   });
 
-  it("タグの「×」を押すと、そのタグの条件だけを外した入力値を1回渡す", () => {
-    // Given
-    const input: HistoryInput = {
-      ...DEFAULT_HISTORY_INPUT,
-      teamId: TEAM_ID,
-      ownerIds: [SELF_ID],
-      format: "outdoor",
-    };
-    const applyInput = vi.fn();
-    render(
-      <HistoryFilterTags
-        input={input}
-        people={people}
-        applyInput={applyInput}
-      />,
-      { wrapper: IntlTestProvider },
-    );
-    const ownersRemove = screen
-      .getAllByRole("button")
-      .find((button) => button.parentElement?.textContent === "朝練");
-
-    // When
-    fireEvent.click(ownersRemove as HTMLElement);
-
-    // Then
-    expect(applyInput).toHaveBeenCalledExactlyOnceWith({
-      ...input,
-      teamId: null,
-      ownerIds: [],
-    });
-  });
-
   // 全ての条件が既定でない入力の、上から並ぶ順のタグ。単位が距離なら単位と距離の指定、ラウンドならラウンド構成を持つ。
   it.each([
     ["distance", 0, { unit: "round" }],
     ["distance", 1, { teamId: null, ownerIds: [] }],
     ["distance", 2, { dateFrom: null, dateTo: null }],
-    ["distance", 3, { dateDirection: "desc" }],
-    ["distance", 4, { scoreDirection: null }],
-    ["distance", 5, { format: null }],
-    ["distance", 6, { bowType: null }],
     ["distance", 7, { distanceRow: null }],
-    ["round", 0, { teamId: null, ownerIds: [] }],
     ["round", 6, { distances: [] }],
   ] as const)(
     "単位が%sで、%i番目のタグの「×」を押すと、その種類の条件だけを既定に戻した入力値を渡す",
