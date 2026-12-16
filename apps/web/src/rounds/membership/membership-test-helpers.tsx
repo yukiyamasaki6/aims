@@ -96,9 +96,7 @@ export async function openRound(
 // 所有者の操作の偽物。全ての操作を観測でき、既定では効いた結果を返す。通信の復帰の合図は、`connectivity`で動かす。
 export function createFakeMembership() {
   const connectivity = createFakeConnectivity();
-  const done = {
-    write: { status: "ok" as const, data: { applied: true as const } },
-  };
+  const done = { status: "ok" as const, data: { applied: true as const } };
   const membership = {
     load: vi.fn<Membership["load"]>(),
     issueCode: vi.fn<Membership["issueCode"]>(async () => ({
@@ -125,7 +123,7 @@ export function createFakeMembership() {
       onLeft(keep ? "round-new" : null);
       return done;
     }),
-    onAccessChanged: vi.fn<Membership["onAccessChanged"]>(() => () => {}),
+    onAccessChanged: vi.fn<Membership["onAccessChanged"]>(),
     whenOnline: whenOnlineOf(connectivity),
   } satisfies Membership;
   return { ...membership, connectivity };

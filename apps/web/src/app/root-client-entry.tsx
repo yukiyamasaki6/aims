@@ -74,7 +74,6 @@ function composeApp() {
   const teams = createTeams({
     database: createDatabase<"teams">(),
     content,
-    pageNavigation,
     connectivity,
   });
   // 退会のときの端末の記録の消去は、生成のときに保存の登録表へ登録する。
@@ -194,7 +193,7 @@ export function RootClientEntry({ children }: { children: ReactNode }) {
               invitation={app.invitation}
               navigation={app.pageNavigation}
             >
-              <TeamsProvider teams={app.teams}>
+              <TeamsProvider teams={app.teams} navigation={app.pageNavigation}>
                 <RoundsProvider rounds={app.rounds}>
                   <HistoryProvider history={app.history}>
                     {/* 画面の全体を包み、見せてよい利用者を書く。描く前の判定のスタイルが、見せてはいけないときに隠す。 */}

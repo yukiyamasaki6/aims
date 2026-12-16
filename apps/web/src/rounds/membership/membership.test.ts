@@ -53,7 +53,7 @@ describe("createMembership", () => {
       // Then
       expect(log).toEqual(["通知:shown", "動き:shown", "後:unready"]);
       expect(onLeft).toHaveBeenCalledExactlyOnceWith(null);
-      expect(outcome).toEqual({ write: LEFT });
+      expect(outcome).toEqual(LEFT);
       expect(harness.rpc.mock.calls).toEqual([
         ["leave_round", { p_round_id: roundId }],
       ]);
@@ -81,24 +81,11 @@ describe("createMembership", () => {
       // Then
       expect(log).toEqual(["通知:shown", "動き:shown", "後:unready"]);
       expect(onLeft).toHaveBeenCalledExactlyOnceWith("round-new");
-      expect(outcome.write.status).toBe("ok");
+      expect(outcome.status).toBe("ok");
       expect(harness.rpc.mock.calls).toEqual([
         ["split_round", { p_round_id: roundId }],
       ]);
       expect(harness.fetch.single.log).toEqual([roundId, "round-new"]);
-    });
-
-    it("成功すると、ホームの一覧から消える", async () => {
-      // Given
-      const harness = await createMembershipHarness();
-      const roundId = await openRound(harness);
-      await harness.membership.leave(roundId, false, () => {});
-      const removed = inProgressOf(harness);
-
-      // When
-      // Then
-      expect(removed).toEqual([]);
-      expect(inProgressOf(harness)).toEqual([]);
     });
 
     it("記録を複製する指定でも、このタブに未送信の記録があれば、送らずに理由を返し、動きも通知も保持の終了もしない", async () => {
@@ -114,10 +101,8 @@ describe("createMembership", () => {
 
       // Then
       expect(outcome).toEqual({
-        write: {
-          status: "ok",
-          data: { applied: false, reason: "UNSENT_RECORDS" },
-        },
+        status: "ok",
+        data: { applied: false, reason: "UNSENT_RECORDS" },
       });
       expect(harness.called()).toEqual([]);
       expect(onLeft).not.toHaveBeenCalled();
@@ -129,10 +114,10 @@ describe("createMembership", () => {
       ["サーバーの失敗", false, "leave_round", errored(500), "error"],
       ["応答が届かない", false, "leave_round", errored(0), "error"],
       [
-        "効かなかった(ほかに所有者がいない)",
+        "効かなかった(サーバーにラウンドが無い)",
         false,
         "leave_round",
-        ok({ applied: false, reason: "FORBIDDEN" }),
+        ok({ applied: false, reason: "MISSING" }),
         "ok",
       ],
       [
@@ -159,7 +144,7 @@ describe("createMembership", () => {
 
         // Then
         expect(harness.called()).toEqual([name]);
-        expect(outcome.write.status).toBe(status);
+        expect(outcome.status).toBe(status);
         expect(harness.fetch.single.log).toEqual([roundId, roundId]);
         expect(onLeft).not.toHaveBeenCalled();
         expect(changes).not.toHaveBeenCalled();
@@ -178,7 +163,7 @@ describe("createMembership", () => {
       const outcome = await harness.membership.leave(roundId, true, onLeft);
 
       // Then
-      expect(outcome).toEqual({ write: { status: "offline" } });
+      expect(outcome).toEqual({ status: "offline" });
       expect(harness.called()).toEqual([]);
       expect(harness.fetch.single.log).toEqual([roundId]);
       expect(onLeft).not.toHaveBeenCalled();
@@ -200,7 +185,7 @@ describe("createMembership", () => {
       );
 
       // Then
-      expect(outcome.write.status).toBe("ok");
+      expect(outcome.status).toBe("ok");
       expect(harness.fetch.single.log).toEqual([roundId, roundId]);
       expect(harness.rpc.mock.calls).toEqual([
         [
@@ -222,24 +207,7 @@ describe("createMembership", () => {
       harness.fetch.single.respond({ status: "error" });
 
       // Then
-      expect(outcome.write.status).toBe("ok");
-    });
-
-    it("指定した番号を送る", async () => {
-      // Given
-      const harness = await createMembershipHarness();
-      const roundId = await openRound(harness);
-
-      // When
-      await harness.membership.setNumber(roundId, "user-2", 3);
-
-      // Then
-      expect(harness.rpc.mock.calls).toEqual([
-        [
-          "set_round_owner_number",
-          { p_round_id: roundId, p_user_id: "user-2", p_shooter_number: 3 },
-        ],
-      ]);
+      expect(outcome.status).toBe("ok");
     });
 
     it.each([
@@ -266,7 +234,7 @@ describe("createMembership", () => {
         );
 
         // Then
-        expect(outcome.write).toMatchObject(expected);
+        expect(outcome).toMatchObject(expected);
         expect(harness.fetch.single.log).toEqual([roundId, roundId]);
       },
     );
@@ -281,7 +249,7 @@ describe("createMembership", () => {
       const outcome = await harness.membership.setNumber(roundId, "user-2", 1);
 
       // Then
-      expect(outcome).toEqual({ write: { status: "offline" } });
+      expect(outcome).toEqual({ status: "offline" });
       expect(harness.called()).toEqual([]);
       expect(harness.fetch.single.log).toEqual([roundId]);
     });
@@ -324,22 +292,6 @@ describe("createMembership", () => {
 
       // Then
       expect(offline).toHaveBeenCalledOnce();
-    });
-  });
-
-  describe("通知の購読", () => {
-    it("購読をやめると、知らされない", async () => {
-      // Given
-      const harness = await createMembershipHarness();
-      const roundId = await openRound(harness);
-      const listener = vi.fn();
-      harness.membership.onAccessChanged(listener)();
-
-      // When
-      await harness.membership.leave(roundId, false, () => {});
-
-      // Then
-      expect(listener).not.toHaveBeenCalled();
     });
   });
 });

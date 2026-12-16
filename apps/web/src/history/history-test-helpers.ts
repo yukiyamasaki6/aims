@@ -137,7 +137,6 @@ export function historyDepsOf(options: Options = {}) {
     rounds: {
       onAccessChanged(listener) {
         accessListeners.add(listener);
-        return () => accessListeners.delete(listener);
       },
       fetchTargetFaces,
     },

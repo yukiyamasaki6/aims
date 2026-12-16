@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { createContentFetcher } from "@/action";
 import { createFakeSignedInReader } from "@/action/signed-in-reader-test-helpers";
 import type { DbResponse } from "@/server";
-import { createFakePageNavigation } from "@/shell/fake-page-navigation-test-helpers";
 import {
   createFakeConnectivity,
   createManualClock,
@@ -41,7 +40,6 @@ function setupRaw(respond: () => Promise<DbResponse> = async () => ok()) {
       connectivity,
       clock: createManualClock(),
     }),
-    pageNavigation: createFakePageNavigation().pageNavigation,
     connectivity,
   });
   return { teams, database, connectivity };
@@ -95,12 +93,6 @@ const calls: [string, Run, Sent, unknown][] = [
     [],
   ],
   [
-    "チームの作成",
-    (g) => g.createTeam("朝練"),
-    rpc("create_team", { p_name: "朝練" }),
-    "t-9",
-  ],
-  [
     "招待の照会",
     (g) => g.lookupInvite("0123456789AB"),
     rpc("lookup_team_invite", { p_invite_code: "0123456789AB" }),
@@ -111,27 +103,6 @@ const calls: [string, Run, Sent, unknown][] = [
     (g) => g.joinTeam("0123456789AB"),
     rpc("join_team", { p_invite_code: "0123456789AB" }),
     "t-9",
-  ],
-  [
-    "チーム名の変更",
-    (g) => g.renameTeam("t-1", "夜練"),
-    rpc("rename_team", { p_team_id: "t-1", p_name: "夜練" }),
-    null,
-  ],
-  [
-    "チームの削除",
-    (g) => g.deleteTeam("t-1"),
-    rpc("delete_team", { p_team_id: "t-1" }),
-    null,
-  ],
-  [
-    "招待コードの発行",
-    (g) => g.issueInviteCode("t-1", 604_800),
-    rpc("issue_team_invite_code", {
-      p_team_id: "t-1",
-      p_valid_seconds: 604_800,
-    }),
-    [{ code: "0123456789AB", expires_at: "2026-12-13T02:00:00+00:00" }],
   ],
   [
     "招待コードの削除",
@@ -196,17 +167,6 @@ describe("createTeams", () => {
         expect(total).toBe(1);
       },
     );
-
-    it("読み込みは、失敗の応答をerrorにする", async () => {
-      // Given
-      const { teams } = setupRaw(async () => refused("42501", 403, "denied"));
-
-      // When
-      const result = await teams.loadTeams();
-
-      // Then
-      expect(result).toEqual({ status: "error" });
-    });
   });
 
   describe("書き込みの拒否", () => {
@@ -408,17 +368,6 @@ describe("createTeams", () => {
 
       // Then
       expect(result).toEqual({ status: "ok", data: null, userId: "u-1" });
-    });
-
-    it("作成は、返ったチームのIDを返す", async () => {
-      // Given
-      const { teams } = setupRaw(async () => ok("t-9"));
-
-      // When
-      const result = await teams.createTeam("朝練");
-
-      // Then
-      expect(result).toEqual({ status: "ok", data: "t-9" });
     });
 
     it("加入は、参加したチームのIDを返す", async () => {

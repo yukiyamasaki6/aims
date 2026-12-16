@@ -48,8 +48,8 @@ export type Rounds = {
   settled(): Promise<void>;
   // 保存の形式が新しい版に替わった(別のタブで保存の形を上げる版が開いた)。
   onOutdated(listener: () => void): void;
-  // 読める範囲が変わった(ラウンドから外れた)。履歴が購読し、戻ったときの表示の記憶を捨てる。購読をやめる関数を返す。
-  onAccessChanged(listener: () => void): () => void;
+  // 読める範囲が変わった(ラウンドから外れた)。履歴が購読し、戻ったときの表示の記憶を捨てる。
+  onAccessChanged(listener: () => void): void;
   // 的の一覧を取得し、端末の写しを書き換える。履歴のCSVの出力が、出力の時点の的を読む。
   fetchTargetFaces(): Promise<FetchResult<TargetFaceOption[]>>;
 };

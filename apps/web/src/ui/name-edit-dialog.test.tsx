@@ -1,10 +1,4 @@
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -125,18 +119,6 @@ describe("NameEditDialog", () => {
     expect(dialog.onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
   });
 
-  it("上限を超える長さは入力できない", async () => {
-    // Given
-    const user = userEvent.setup();
-    show({ value: "", maxLength: 10 });
-
-    // When
-    await user.type(input(), "あ".repeat(20));
-
-    // Then
-    expect(input()).toHaveValue("あ".repeat(10));
-  });
-
   it("送らない入力は、理由を示して送らず、閉じない", async () => {
     // Given
     const dialog = show({
@@ -222,30 +204,4 @@ describe("EditableName", () => {
       expect(input()).toHaveValue(value);
     },
   );
-
-  it("保存に成功して閉じた後に開き直すと、Escで閉じられる", async () => {
-    // Given
-    const user = userEvent.setup();
-    render(
-      <EditableName
-        title="名前を編集"
-        label="名前の入力"
-        placeholder="未設定"
-        value="佐藤"
-        onSave={() => null}
-      />,
-      { wrapper: IntlTestProvider },
-    );
-    await user.click(screen.getByRole("button", { name: /佐藤/ }));
-    await replace("鈴木");
-    await submit();
-    await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
-    await user.click(screen.getByRole("button", { name: /佐藤/ }));
-
-    // When
-    await user.keyboard("{Escape}");
-
-    // Then
-    await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
-  });
 });

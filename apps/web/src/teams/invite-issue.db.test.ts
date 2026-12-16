@@ -38,7 +38,6 @@ describe("チームの招待コードの発行を、今のDBに当てる", () =>
         connectivity,
         clock: createManualClock(),
       }),
-      pageNavigation: { go: () => {}, replace: () => {} },
       connectivity,
     });
   });

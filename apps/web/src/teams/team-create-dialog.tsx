@@ -1,14 +1,16 @@
 import { useTranslations } from "next-intl";
 import { NameFirst } from "@/profile";
+import { teamPath } from "@/routes";
 import { Dialog, DialogContent, NameForm } from "@/ui";
 import { isBlank } from "./team";
-import { useTeams } from "./teams-context";
+import { useTeams, useTeamsNavigation } from "./teams-context";
 import { useFailureText } from "./use-team-operations";
 
 // チーム名の欄と作成。ユーザー名は、開く前に`NameFirst`が決めさせる。成功したら、そのチームの画面へ進む。
 function CreateForm() {
   const t = useTranslations("teams");
   const teams = useTeams();
+  const navigation = useTeamsNavigation();
   const failureText = useFailureText();
   return (
     <NameForm
@@ -20,7 +22,7 @@ function CreateForm() {
         const result = await teams.createTeam(name);
         if (result.status !== "ok")
           return failureText("createTeam", result.status);
-        teams.enterTeam(result.data);
+        navigation.go(teamPath(result.data));
         return null;
       }}
     />

@@ -1,9 +1,8 @@
-// チームの読み込みと操作の手続き、操作の後の移動、チームのメンバーの照会。
+// チームの読み込みと操作の手続き、チームのメンバーの照会。
 // 外部の引数名、列、拒否の見分け方は、ここだけが知る。
 // 通信の可否、サインインの確認、時間の上限、結果の写し方は、通信が要る操作の手続き(`action`の`fetchContent`)が持つ。
 import { type ContentFetcher, type FetchResult, whenOnlineOf } from "@/action";
 import type { InviteCode, InviteMatch } from "@/invitation";
-import { TEAMS_PATH, teamPath } from "@/routes";
 import {
   type DatabaseGateway,
   type DbRefusal,
@@ -15,7 +14,6 @@ import {
   type QueryOutcome,
   TEAM_ADMIN_REQUIRED,
 } from "@/server";
-import type { PageNavigation } from "@/shell";
 import type { Connectivity } from "@/signals";
 import { type People, peopleOf, type ServerPeopleTeam } from "./people";
 import {
@@ -128,10 +126,9 @@ export type TeamInvitation = {
 export function createTeams(deps: {
   database: TeamsDatabase;
   content: ContentFetcher;
-  pageNavigation: Pick<PageNavigation, "go" | "replace">;
   connectivity: Connectivity;
 }) {
-  const { database, content, pageNavigation, connectivity } = deps;
+  const { database, content, connectivity } = deps;
 
   // 届いた書き込みの結果(成功と拒否)を、届かなかった結果と同じ並びにする。
   const write = async <T>(
@@ -263,9 +260,5 @@ export function createTeams(deps: {
           }),
         ),
       ),
-    // 作成の後に、ページを読み込み直さずにそのチームの画面へ進む。
-    enterTeam: (teamId: string) => pageNavigation.go(teamPath(teamId)),
-    // 脱退・削除の後に、戻る操作でその画面に戻らないように、一覧へ置き換えで移る(ページは読み込み直さない)。
-    leaveToList: () => pageNavigation.replace(TEAMS_PATH),
   };
 }

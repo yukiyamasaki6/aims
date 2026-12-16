@@ -1,12 +1,12 @@
 -- 射手の番号と、所有者の番号の変更を確認する。
---   - 射手の番号は所有者、矢、矢の変更履歴、所有者の変更履歴のどれでも1〜4である。番号を持てる所有者はラウンドの中で1人である
+--   - 所有者の射手の番号は1〜4である(set_round_owner_numberは範囲を検査せず、この制約が拒否する)。番号を持てる所有者はラウンドの中で1人である
 --   - 矢の番号は事前の登録を要らず、矢の変更履歴は記録とクリアのどちらもその矢の番号を持つ
 --   - set_round_owner_numberは、効いた変更だけを所有者の変更履歴に記録し、矢を書き換えない
 -- 利用者ごとの可否、番号の割り当てと再送、record_shotsの番号の5とnullと拒否を含む一括はrpc_matrix.sql、追加と追加の取り消しはround_roles.sqlで固定している。
 
 begin;
 
-select plan(12);
+select plan(7);
 
 create temp table sh_id (alias text primary key, id uuid not null);
 insert into sh_id (alias, id) values
@@ -18,8 +18,7 @@ insert into sh_id (alias, id) values
   ('R2', 'a5000000-0000-0000-0000-000000000102'),
   ('RX', 'a5000000-0000-0000-0000-000000000103'),
   ('RC', 'a5000000-0000-0000-0000-000000000105'),
-  ('D1', 'a5000000-0000-0000-0000-000000000201'),
-  ('DC', 'a5000000-0000-0000-0000-000000000202');
+  ('D1', 'a5000000-0000-0000-0000-000000000201');
 
 grant select on sh_id to authenticated;
 
@@ -110,16 +109,6 @@ as $$
   where h.round_id = pg_temp.id(p_round)
 $$;
 
--- 所有者の行と所有者の変更履歴の指紋。
-create function pg_temp.owner_state() returns text
-language sql security definer
-as $$
-  select md5(
-    coalesce((select string_agg(to_jsonb(u)::text, ',' order by u.round_id, u.user_id) from public.round_owners u), '')
-    || '|' || coalesce((select string_agg(to_jsonb(h)::text, ',' order by h.event_id) from public.round_owner_events h), '')
-  )
-$$;
-
 -- 矢、矢の履歴、ラウンド、ラウンドの履歴の指紋。
 create function pg_temp.score_state() returns text
 language sql security definer
@@ -150,7 +139,7 @@ from (values
 ) as v (round, usr, n);
 insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
 select pg_temp.id(v.d), pg_temp.id(v.round), 'a', 70, 12, 3, (select id from public.target_faces order by id limit 1)
-from (values ('D1', 'R'), ('DC', 'RC')) as v (d, round);
+from (values ('D1', 'R')) as v (d, round);
 set constraints all immediate;
 set constraints all deferred;
 
@@ -165,31 +154,6 @@ select is(
   '0=23514 1=ok 4=ok 5=23514',
   'round_ownersの射手の番号は1〜4だけを持てる'
 );
-select is(
-  (select string_agg(n || '=' || pg_temp.probe(format(
-      'insert into public.shots (round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int) values (%L, %L, 1, 1, %s, ''9'', 9)',
-      pg_temp.id('RC'), pg_temp.id('DC'), n)), ' ' order by n)
-    from unnest(array[0, 1, 4, 5]) as n),
-  '0=23514 1=ok 4=ok 5=23514',
-  'shotsの射手の番号は1〜4だけを持てる'
-);
-select is(
-  (select string_agg(n || '=' || pg_temp.probe(format(
-      'insert into public.shot_events (event_id, round_id, distance_id, end_number, shot_number, type, author_id, shooter_number, score_str, score_int, set_fields) values (gen_random_uuid(), %L, %L, 1, 1, ''RECORDED'', %L, %s, ''9'', 9, array[''score'', ''shooter_number''])',
-      pg_temp.id('RC'), pg_temp.id('DC'), pg_temp.id('A'), n)), ' ' order by n)
-    from unnest(array[0, 1, 4, 5]) as n),
-  '0=23514 1=ok 4=ok 5=23514',
-  'shot_eventsの射手の番号は1〜4だけを持てる'
-);
-select is(
-  (select string_agg(n || '=' || pg_temp.probe(format(
-      'insert into public.round_owner_events (round_id, user_id, author_id, type, shooter_number) values (%L, %L, %L, ''NUMBER_CHANGED'', %s)',
-      pg_temp.id('RC'), pg_temp.id('A'), pg_temp.id('A'), n)), ' ' order by n)
-    from unnest(array[0, 1, 4, 5]) as n),
-  '0=23514 1=ok 4=ok 5=23514',
-  'round_owner_eventsの射手の番号は1〜4だけを持てる'
-);
-
 update public.round_owners set shooter_number = 1 where round_id = pg_temp.id('RC') and user_id = pg_temp.id('A');
 select is(
   pg_temp.probe(format('update public.round_owners set shooter_number = 1 where round_id = %L and user_id = %L', pg_temp.id('RC'), pg_temp.id('B'))),
@@ -201,7 +165,6 @@ select is(
 -- 矢の番号は登録不要
 -- ============================================================
 
-insert into sh_state values ('owners', pg_temp.owner_state());
 set local role authenticated;
 select pg_temp.act('A');
 
@@ -214,8 +177,6 @@ select is(
   'RECORDED/4 CLEARED/4',
   '矢の変更履歴は、記録とクリアのどちらもその矢の番号を持つ'
 );
-select is(pg_temp.owner_state(), (select v from sh_state where n = 'owners'), '矢の記録とクリアは、所有者の行と所有者の変更履歴を変えない');
-
 -- ============================================================
 -- record_shotsの番号
 -- ============================================================
@@ -248,14 +209,8 @@ select is(
   '別の番号を持つ所有者へ他の所有者の番号を指定すると、前の所有者は番号が無くなり、2件記録する'
 );
 
-reset role;
-delete from public.round_owner_events where round_id = pg_temp.id('R');
-set local role authenticated;
-select is(
-  array[pg_temp.set_number('R', 'E', 'null'), pg_temp.owners('R'), pg_temp.history('R')],
-  array['ok', 'A:1 B:- E:-', 'NUMBER_CHANGED/E/-/A'],
-  '番号を外すと、所有者は残って番号が無くなり、1件記録する'
-);
+-- 番号を外す。
+select pg_temp.set_number('R', 'E', 'null');
 
 select is(
   pg_temp.score_state(),

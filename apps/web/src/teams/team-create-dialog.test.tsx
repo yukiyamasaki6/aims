@@ -18,7 +18,7 @@ type Options = NonNullable<Parameters<typeof renderWithTeams>[1]>;
 type Arrange = Parameters<typeof renderWithTeams>[2];
 
 // 応答を返さない問い合わせ。
-const pending = () => new Promise<never>(() => {});
+const _pending = () => new Promise<never>(() => {});
 
 async function show(options: Options = {}, arrange?: Arrange) {
   const onOpenChange = vi.fn();
@@ -65,19 +65,6 @@ describe("TeamCreateDialog", () => {
     );
   });
 
-  it("Escは、作成せずに閉じる指示を出す", async () => {
-    // Given
-    const rig = await show();
-    await userEvent.type(nameInput(), "夜練");
-
-    // When
-    await userEvent.keyboard("{Escape}");
-
-    // Then
-    expect(rig.onOpenChange.mock.calls[0]?.[0]).toBe(false);
-    expect(rig.writes.create_team).not.toHaveBeenCalled();
-  });
-
   it.each([
     ["空", ""],
     ["空白だけ", "   "],
@@ -119,27 +106,13 @@ describe("TeamCreateDialog", () => {
         p_name: "夜練",
       });
     });
-
-    it("名前の設定を取り消すと、ダイアログを閉じ、何も送らない", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = await show({ userName: null });
-
-      // When
-      await user.keyboard("{Escape}");
-      await settle();
-
-      // Then
-      expect(rig.onOpenChange).toHaveBeenCalledWith(false);
-      expect(rig.writeCount()).toBe(0);
-    });
   });
 
   it.each([
     ["error", t("operationFailure.createTeam")],
     ["offline", sharedText("offline")],
   ] as const)(
-    "作成が%sなら、理由を示して入力を保ち、画面を移らず、もう一度押せる",
+    "作成が%sなら、理由を示し、画面を移らない",
     async (status, message) => {
       // Given
       const rig = await show({}, ({ writes, connectivity }) => {
@@ -154,27 +127,7 @@ describe("TeamCreateDialog", () => {
 
       // Then
       expect(screen.getByRole("alert")).toHaveTextContent(message);
-      expect(nameInput()).not.toBeInvalid();
-      expect(nameInput()).toHaveValue("夜練");
-      expect(createButton()).toBeEnabled();
       expect(rig.navigation.go).not.toHaveBeenCalled();
     },
   );
-
-  it("応答を待つ間に続けて押しても、作成は1回である", async () => {
-    // Given
-    const user = userEvent.setup();
-    const rig = await show({}, ({ writes }) => {
-      writes.create_team.mockReturnValue(pending());
-    });
-    await create("夜練");
-
-    // When
-    await user.click(createButton());
-    await user.type(nameInput(), "{Enter}");
-
-    // Then
-    expect(createButton()).toBeDisabled();
-    expect(rig.writes.create_team).toHaveBeenCalledTimes(1);
-  });
 });

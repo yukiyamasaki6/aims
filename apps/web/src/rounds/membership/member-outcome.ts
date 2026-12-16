@@ -17,11 +17,6 @@ export type MemberWrite =
 
 export type MemberOperation = "setNumber" | "leave";
 
-// 操作の結果。操作の後のラウンドの取り直しは、待たずに裏で行い、結果に含めない(失敗しても操作の成否に影響しない)。
-export type MemberOutcome = {
-  write: FetchResult<MemberWrite>;
-};
-
 // 操作が成功でなかったときに利用者へ示す内容の種類。通信できない、操作ごとの失敗、ラウンドが未送信、未送信の記録があって外れられない、の4つである。
 export type MemberFailure =
   | "offline"
@@ -29,11 +24,11 @@ export type MemberFailure =
   | "unsent"
   | "unsentRecords";
 
-// 操作の結果から、利用者へ示す内容を決める。呼び出し、効かなかった理由の順に優先し、示すものが無ければnull。
+// 操作の結果(書き込みの応答)から、利用者へ示す内容を決める。操作の後のラウンドの取り直しは、待たずに裏で行い、結果に含めない(失敗しても操作の成否に影響しない)。呼び出し、効かなかった理由の順に優先し、示すものが無ければnull。
 // 効かなかった理由のうち、DISABLEDと、番号の変更と外れるのFORBIDDEN(呼び出し元が所有者でない)は、裏の取り直しで画面が切り替わるため示さない。
 export function memberFailureOf(
   operation: MemberOperation,
-  { write }: MemberOutcome,
+  write: FetchResult<MemberWrite>,
 ): MemberFailure | null {
   const failed = `${operation}Failed` as const;
   if (write.status === "offline") return "offline";

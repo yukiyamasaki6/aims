@@ -15,18 +15,17 @@ export function useUserName() {
     UNCONFIRMED,
   );
   const [failure, setFailure] = useState<"offline" | "error" | null>(null);
-  // 読み込みの要求。要求ごとに新しい値にして効果を走らせる。
-  const [request, setRequest] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 読み込みは開いたときと再試行のときだけ行う。
-  useEffect(() => {
+  // 読み込みは、開いたときと再試行のときだけ行う。
+  const load = useCallback(() => {
     void profile.refresh().then((result) => {
       setFailure(result.status === "ok" ? null : result.status);
     });
-  }, [profile, request]);
+  }, [profile]);
+  useEffect(load, [load]);
   const retry = useCallback(() => {
     setFailure(null);
-    setRequest((n) => n + 1);
-  }, []);
+    load();
+  }, [load]);
   // 写しが無いまま読めなかったときだけ、通信の復帰で読み直す。
   const offline = failure === "offline";
   useEffect(() => {
