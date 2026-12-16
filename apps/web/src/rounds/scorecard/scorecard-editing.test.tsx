@@ -293,7 +293,7 @@ describe("スクロールの細部", () => {
 });
 
 describe("サーバーの描画", () => {
-  it("経路によらず、取得中の枠を描き、水和の目印を付けない", () => {
+  it("経路によらず、取得中の枠を描く", () => {
     // Given
     const ledger = createRecordsHarness();
     window.history.replaceState(null, "", roundPathOf(CREATED_ROUND_ID));
@@ -324,6 +324,5 @@ describe("サーバーの描画", () => {
 
     // Then
     expect(html).toContain(`aria-busy="true"`);
-    expect(html).not.toContain("data-hydrated");
   });
 });

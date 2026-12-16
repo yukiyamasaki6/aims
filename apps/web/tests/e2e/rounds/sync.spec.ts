@@ -71,6 +71,7 @@ test.beforeEach(async ({ storageState }) => {
 async function openRound(page: Page) {
   await page.goto(`/rounds/${roundId}`);
   await waitForHydration(page);
+  await expect(page.getByTestId("round-summary")).toBeVisible();
 }
 
 // ラウンド名を変更して保存する。保存は操作の列に積まれ、update_round RPCで送信される。
@@ -81,6 +82,7 @@ async function saveRoundName(page: Page, name: string) {
 async function reloadRound(page: Page) {
   await page.reload();
   await waitForHydration(page);
+  await expect(page.getByTestId("round-summary")).toBeVisible();
 }
 
 // 保存された矢を「エンド-マスの番号:点数」の配列で、文字列の順に返す。

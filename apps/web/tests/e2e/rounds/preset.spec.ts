@@ -48,6 +48,7 @@ async function openRound(
   });
   await page.goto(`/rounds/${roundId}`);
   await waitForHydration(page);
+  await expect(page.getByTestId("round-summary")).toBeVisible();
 }
 
 async function openNewRound(page: Page) {

@@ -38,6 +38,9 @@ import { createStorage } from "@/storage";
 import { createTeams, TeamsProvider } from "@/teams";
 import { AUDIENCE_ATTRIBUTE } from "./audience-gate";
 
+// 水和の完了の印。E2Eが、ハードナビゲーションの直後に操作する前に待つ(tests/e2e/helpers/auth.tsのwaitForHydration)。画面の内容が描かれたことは表さない。
+export const HYDRATED_ATTRIBUTE = "data-app-hydrated";
+
 // アプリで1つの部品を、1度だけ生成して結ぶ。生成は副作用を持たない(事前描画でも生成でき、実行環境の大域の名前には、使うときに初めて触る)。
 function composeApp() {
   const storage = createStorage();
@@ -183,6 +186,9 @@ export function RootClientEntry({ children }: { children: ReactNode }) {
   // 開いた画面ごとに、描画の前に判定する。画面ごとには判定しない。
   useLayoutEffect(() => app.admit(pathname), [app, pathname]);
   useEffect(() => app.start(), [app]);
+  useEffect(() => {
+    document.documentElement.setAttribute(HYDRATED_ATTRIBUTE, "");
+  }, []);
 
   return (
     <NextIntlClientProvider {...intlConfig}>

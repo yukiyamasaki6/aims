@@ -49,6 +49,7 @@ async function reloadAfter(page: Page, response: Promise<unknown>) {
   await response;
   await page.reload();
   await waitForHydration(page);
+  await expect(page.getByTestId("round-summary")).toBeVisible();
 }
 
 test.describe("ラウンドを始める", () => {
@@ -294,6 +295,7 @@ test.describe("形を決める・直す", () => {
     });
     await page.goto(`/rounds/${roundId}`);
     await waitForHydration(page);
+    await expect(page.getByTestId("round-summary")).toBeVisible();
     return roundId;
   }
 
@@ -541,6 +543,7 @@ test.describe("点数を付ける・直す", () => {
     }
     await page.goto(`/rounds/${roundId}`);
     await waitForHydration(page);
+    await expect(page.getByTestId("round-summary")).toBeVisible();
     return roundId;
   }
 
@@ -737,6 +740,7 @@ test.describe("完了にする", () => {
     }
     await page.goto(`/rounds/${roundId}`);
     await waitForHydration(page);
+    await expect(page.getByTestId("round-summary")).toBeVisible();
     return roundId;
   }
 
@@ -747,6 +751,7 @@ test.describe("完了にする", () => {
   async function reload(page: Page) {
     await page.reload();
     await waitForHydration(page);
+    await expect(page.getByTestId("round-summary")).toBeVisible();
   }
 
   // 保存の観測は、そのケースの準備用セッションで行う。

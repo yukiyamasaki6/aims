@@ -22,7 +22,7 @@ import {
 } from "@/shell/fake-viewport-test-helpers";
 import { type DeviceStorage, referenceName } from "@/storage";
 import { AUDIENCE_GATE_STYLE } from "./audience-gate";
-import { RootClientEntry } from "./root-client-entry";
+import { HYDRATED_ATTRIBUTE, RootClientEntry } from "./root-client-entry";
 
 // 入口のテスト。SDK(@supabase/supabase-js)の接続だけを差し替え、土台と能力の生成、提供、画面は実物を通す。
 const supabase = vi.hoisted(() => ({
@@ -109,6 +109,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
   window.localStorage.clear();
   window.history.replaceState(null, "", "/");
+  document.documentElement.removeAttribute(HYDRATED_ATTRIBUTE);
 });
 
 describe("RootClientEntry", () => {
@@ -136,6 +137,22 @@ describe("RootClientEntry", () => {
       expect(replaceState).not.toHaveBeenCalled();
       expect(getItem).not.toHaveBeenCalled();
       expect(supabase.createClient).not.toHaveBeenCalled();
+      expect(document.documentElement).not.toHaveAttribute(HYDRATED_ATTRIBUTE);
+    });
+
+    it("水和の後に、<html>へ水和の印を付ける", () => {
+      // Given
+      expect(document.documentElement).not.toHaveAttribute(HYDRATED_ATTRIBUTE);
+
+      // When
+      render(
+        <RootClientEntry>
+          <p>子要素</p>
+        </RootClientEntry>,
+      );
+
+      // Then
+      expect(document.documentElement).toHaveAttribute(HYDRATED_ATTRIBUTE);
     });
   });
 

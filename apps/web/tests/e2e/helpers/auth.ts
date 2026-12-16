@@ -21,11 +21,10 @@ export const CASE_USER_STATE_PATH = "playwright/.auth/case-user.json";
 
 // ハイドレーション完了前にクリック・入力すると、ハンドラ未接続で空振り
 // したり、直後の再描画で入力値が消えたりすることがある（e2eで確認済み）。
-// ハードナビゲーション（page.goto）直後に操作する前に、各画面のクライアント
-// コンポーネントが立てるdata-hydrated属性を待つ。
+// ハードナビゲーション（page.goto）直後に操作する前に、ルート(RootClientEntry)が<html>に立てる属性を待つ。
+// 画面の内容が描かれたこと(取得の完了)は表さないため、内容はexpectで待つ。
 export async function waitForHydration(page: Page): Promise<void> {
-  // 1つの画面が複数の部品に属性を立てることがあるため、最初の1つを待つ。
-  await expect(page.locator('[data-hydrated="true"]').first()).toBeAttached();
+  await expect(page.locator("html[data-app-hydrated]")).toBeAttached();
 }
 
 // CASE_USER_STATE_PATHを指定したケースの利用者のメールアドレス。自動のfixture(caseUser)が記録する。

@@ -144,4 +144,5 @@ export async function startRoundOffline(page: Page, presetName?: string) {
   await page.getByTestId("round-start-button").click();
   await expect(page).toHaveURL(/\/rounds\/[0-9a-f-]+$/);
   await waitForHydration(page);
+  await expect(page.getByTestId("round-summary")).toBeVisible();
 }

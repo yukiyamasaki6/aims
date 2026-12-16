@@ -20,7 +20,6 @@ import {
   ROW_SHAPE_CLASS,
   SectionHeading,
   useFetchResult,
-  useHydrated,
 } from "@/ui";
 import type { TeamSummary } from "./team";
 import { TeamCreateDialog } from "./team-create-dialog";
@@ -103,7 +102,6 @@ function UserNameSection({
 // 参加と作成の操作。一覧を読めないときも出し、それぞれの操作の中で通信とユーザー名を確かめる。どちらも、ユーザー名の設定を先に出す。
 function TeamListActions() {
   const t = useTranslations("teams");
-  const hydrated = useHydrated();
   const [open, setOpen] = useState<"join" | "create" | null>(null);
   const toggle = (dialog: "join" | "create") => (next: boolean) =>
     setOpen(next ? dialog : null);
@@ -113,10 +111,7 @@ function TeamListActions() {
         <FloatingJoinButton onClick={() => setOpen("join")}>
           {t("joinTeam")}
         </FloatingJoinButton>
-        <FloatingActionButton
-          data-hydrated={hydrated}
-          onClick={() => setOpen("create")}
-        >
+        <FloatingActionButton onClick={() => setOpen("create")}>
           {t("createTeam")}
         </FloatingActionButton>
       </FloatingActions>

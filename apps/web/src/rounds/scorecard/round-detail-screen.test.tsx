@@ -57,13 +57,12 @@ describe("端末に保持しているラウンド", () => {
 });
 
 describe("端末に無いラウンド", () => {
-  it("取得まで読み込み中で水和の目印を付けず、取得すると表示する", async () => {
+  it("取得まで読み込み中で、取得すると表示する", async () => {
     // Given
-    const { ledger, container } = await renderScorecard({
+    const { ledger } = await renderScorecard({
       path: roundPathOf(SERVER_ROUND_ID),
     });
     await ledger.fetch.single.requested();
-    const whileLoading = container.querySelector("[data-hydrated]");
     // 取得の結果を待つ間は、見つからない・オフライン・失敗を告げない。
     const announced = [
       t("detailNotFound"),
@@ -79,7 +78,6 @@ describe("端末に無いラウンド", () => {
     });
 
     // Then
-    expect(whileLoading).toBeNull();
     expect(announced).toEqual([]);
     expect(await screen.findByTestId("shot-cell-1-1-1")).toBeInTheDocument();
   });

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import { PRIVACY_PATH, TERMS_PATH } from "@/routes";
-import { FieldError, Input, useHydrated } from "@/ui";
+import { FieldError, Input } from "@/ui";
 import { BackButton } from "./back-button";
 import { emailOtpReducer, initialEmailOtpFlow } from "./email-otp-flow";
 import type { GoogleSignIn } from "./google-sign-in";
@@ -139,7 +139,6 @@ function EmailStep({
   onSubmit: () => void;
 }) {
   const emailErrorId = useId();
-  const hydrated = useHydrated();
   const texts = useAuthTexts();
   const t = useTranslations("auth");
   const submitting = flow.pending !== null;
@@ -149,7 +148,6 @@ function EmailStep({
         e.preventDefault();
         onSubmit();
       }}
-      hydrated={hydrated}
       siteKey={siteKey}
       checkRef={checkRef}
       onCheck={(token) => view.dispatch({ type: "captchaChecked", token })}
