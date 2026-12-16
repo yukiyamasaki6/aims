@@ -111,7 +111,7 @@ function equalsInConstantTime(actual: string, expected: string): boolean {
   return difference === 0;
 }
 
-// 本文は利用者ID、メールアドレス、登録日時の3項目を文字列で持つ。値はdelete_accountがDBの型から作るため、形は検査しない。
+// 本文は利用者ID、メールアドレス、登録日時の3項目を文字列で持つ。公開URLで受けるため、形を検査し、違えば受け付けない。
 async function readDeletionRequest(
   request: Request,
 ): Promise<DeletionRequest | undefined> {

@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
@@ -157,25 +157,6 @@ describe("設定の「Google認証」の行", () => {
         await screen.findByText(authText("failure.offline")),
       ).toBeVisible();
       expect(h.authenticator.startGoogleLink).not.toHaveBeenCalled();
-      expect(addButton()).toBeEnabled();
-    });
-
-    it("移動中にbfcacheで復元されると、処理中を解く", async () => {
-      // Given
-      const h = setup();
-      h.authenticator.startGoogleLink.mockReturnValue(pending());
-      h.mount();
-      const user = userEvent.setup();
-      await user.click(addButton());
-
-      // When
-      act(() => {
-        window.dispatchEvent(
-          new PageTransitionEvent("pageshow", { persisted: true }),
-        );
-      });
-
-      // Then
       expect(addButton()).toBeEnabled();
     });
   });

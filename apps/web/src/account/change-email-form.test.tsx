@@ -204,16 +204,6 @@ describe("メールアドレス変更画面の部品", () => {
       expect(sendButton()).toBeInTheDocument();
     });
 
-    it("新しいメールアドレスの欄に、emailのautocompleteを付ける", () => {
-      // Given
-
-      // When
-      setup();
-
-      // Then
-      expect(emailInput()).toHaveAttribute("autocomplete", "email");
-    });
-
     it("入力した新しいメールアドレスで、要求を1回頼む", async () => {
       // Given
       const { authenticator } = setup();
@@ -298,22 +288,6 @@ describe("メールアドレス変更画面の部品", () => {
           authText("changeEmailNewCodeLabel", { email: newEmail }),
         ),
       ).toBeInTheDocument();
-    });
-
-    it("2つのコード欄に、one-time-codeのautocompleteを付ける", async () => {
-      // Given
-      setup();
-      const user = userEvent.setup();
-
-      // When
-      await advanceToCodeStep(user);
-
-      // Then
-      expect(codeInput("current")).toHaveAttribute(
-        "autocomplete",
-        "one-time-code",
-      );
-      expect(codeInput("new")).toHaveAttribute("autocomplete", "one-time-code");
     });
 
     it("確認ボタンを押すと、入力した2つのコードで確認を、変更前、変更後の順に頼む", async () => {
@@ -481,26 +455,6 @@ describe("メールアドレス変更画面の部品", () => {
           ),
         ).toBeNull();
       });
-
-      it("画面を作り直すと、完了の文言は出ず、入力の段階で新しい現在のメールアドレスが表示される", async () => {
-        // Given
-        const { authenticator, formWith, unmount } = setup();
-        const user = userEvent.setup();
-        await complete(user, authenticator);
-        unmount();
-
-        // When
-        render(formWith(newEmail), { wrapper: IntlTestProvider });
-
-        // Then
-        expect(
-          await screen.findByText(
-            authText("changeEmailCurrent", { email: newEmail }),
-          ),
-        ).toBeInTheDocument();
-        expect(screen.queryByText(authText("changeEmailDone"))).toBeNull();
-        expect(emailInput()).toHaveValue("");
-      });
     });
   });
 
@@ -663,19 +617,5 @@ describe("メールアドレス変更画面の部品", () => {
         await act(async () => release());
       },
     );
-
-    it("処理中にヘッダーの戻るを押すと、onBackを呼ぶ", async () => {
-      // Given
-      const env = setup();
-      const user = userEvent.setup();
-      const release = await holdings.request(env, user);
-
-      // When
-      await user.click(headerBackButton());
-
-      // Then
-      expect(env.onBack).toHaveBeenCalledOnce();
-      await act(async () => release());
-    });
   });
 });

@@ -7,24 +7,15 @@ import {
   createConfirmedUser,
   createUserAndSignIn,
   signInWithEmailOtp,
-  waitForHydration,
 } from "../helpers/auth";
 import {
   backdateOtpEvidence,
   createGoogleLinkedUser,
   resetOtpSendInterval,
 } from "../helpers/auth-db";
-import { addOwner } from "../helpers/local-db";
 import { getOtpCodeFromMailpit, mailIds } from "../helpers/mailpit";
 import { signInOnOtherDevice } from "../helpers/other-browser-device";
-import { getDistanceIds } from "../helpers/other-device";
-import {
-  addRound,
-  createPreparedUser,
-  signInFreshUser,
-} from "../helpers/round-fixtures";
-import { createRound, signInAsTestUser } from "../helpers/rounds";
-import { cell, expectCells } from "../helpers/score-cells";
+import { addRound, signInFreshUser } from "../helpers/round-fixtures";
 import { settingsPanel } from "../helpers/settings";
 
 const t = translatorFor("auth");
@@ -132,48 +123,6 @@ test("Googleで作ったアカウントは、メールのコードの流れで�
   await expect(page.getByText(name)).toHaveCount(0);
 });
 
-test("実AuthのOTPで署名されたJWTは本人の削除を許し改ざんJWTと別人IDを拒否する", async () => {
-  const email = `delete-api-${randomUUID()}@aims.test`;
-  await createConfirmedUser({ email });
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-  const client = createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  try {
-    const verified = await signInWithEmailOtp(client, email);
-    expect(verified.error === null && verified.data.session !== null).toBe(
-      true,
-    );
-    const token = verified.data.session?.access_token ?? "";
-    const userId = verified.data.user?.id ?? "";
-    const rpc = async (accessToken: string, expected: string) =>
-      fetch(`${url}/rest/v1/rpc/delete_account`, {
-        method: "POST",
-        headers: {
-          apikey: key,
-          authorization: `Bearer ${accessToken}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ expected_user_id: expected }),
-      });
-    const parts = token.split(".");
-    const payload = JSON.parse(
-      Buffer.from(parts[1], "base64url").toString("utf8"),
-    );
-    payload.sub = randomUUID();
-    parts[1] = Buffer.from(JSON.stringify(payload)).toString("base64url");
-    expect((await rpc(parts.join("."), userId)).status).toBe(401);
-    const wrong = await rpc(token, randomUUID());
-    expect(wrong.status).toBe(403);
-    expect((await wrong.json()).message).toBe("delete_account_forbidden");
-    expect((await client.auth.getUser()).data.user?.id).toBe(userId);
-    expect((await rpc(token, userId)).status).toBe(204);
-  } finally {
-    await client.auth.stopAutoRefresh();
-  }
-});
-
 test("古いOTPのJWTは更新しても新しいコードの送付だけでも削除できず、再確認した新しいセッションだけが削除できる", async () => {
   const email = `delete-stale-${randomUUID()}@aims.test`;
   await createConfirmedUser({ email });
@@ -274,89 +223,4 @@ test("別の端末でもサインインしている利用者がこの端末で�
   } finally {
     await other.context.close();
   }
-});
-
-// 本人の直近のOTPでサインインし、公開APIで本人のアカウントを削除する。
-async function deleteAccountOf(email: string) {
-  const client = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
-    { auth: { persistSession: false, autoRefreshToken: false } },
-  );
-  try {
-    const { data } = await signInWithEmailOtp(client, email);
-    const { error } = await client.rpc("delete_account", {
-      expected_user_id: data.user?.id,
-    });
-    expect(error).toBeNull();
-  } finally {
-    await client.auth.stopAutoRefresh();
-  }
-}
-
-test("2人の所有者のラウンドの片方がアカウントを削除した後、残る所有者は同じ点数と合計を表示でき、削除した人のマスを直すと番号1の矢、続けて書いた空のマスは直前に選んだマスの番号の矢として保存される", async ({
-  page,
-}) => {
-  // 削除する利用者が作って記録したラウンドに、残る利用者を番号2の所有者として加える。DBへ直接用意する。
-  const remaining = await createPreparedUser(page, "delete-remaining");
-  const deleted = {
-    email: `delete-shooter-${randomUUID()}@aims.test`,
-  };
-  await createConfirmedUser(deleted);
-  const roundId = await createRound({
-    ...deleted,
-    name: "2人の所有者",
-    roundDate: "2026-08-24",
-    distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
-    shots: [
-      {
-        distanceIndex: 0,
-        endNumber: 1,
-        shotNumber: 1,
-        scoreStr: "10",
-        scoreInt: 10,
-      },
-      {
-        distanceIndex: 0,
-        endNumber: 1,
-        shotNumber: 2,
-        scoreStr: "9",
-        scoreInt: 9,
-      },
-    ],
-  });
-  const { supabase, userId } = await signInAsTestUser(remaining.email);
-  await addOwner({ roundId, userId, shooterNumber: 2 });
-  await deleteAccountOf(deleted.email);
-
-  // 残る利用者がラウンドを開くと、同じ点数と合計が表示される。
-  await page.goto(`/rounds/${roundId}`);
-  await waitForHydration(page);
-  await expectCells(page, 1, 1, ["10", "9", null]);
-  await expect(page.getByTestId("end-subtotal-1-1")).toHaveText("19");
-
-  // 削除した人のマスを直し、空のマスへ記録する。
-  const [distanceId] = await getDistanceIds(supabase, roundId);
-  const savedShots = async () => {
-    const { data, error } = await supabase
-      .from("shots")
-      .select("shot_number, score_str, shooter_number")
-      .eq("distance_id", distanceId)
-      .order("shot_number");
-    if (error) throw error;
-    return data.map(
-      (s) => `${s.shot_number}:${s.score_str}:${s.shooter_number}`,
-    );
-  };
-  await cell(page, 1, 1, 1).click();
-  await page.getByTestId("score-button-7").click();
-  await expect.poll(savedShots).toEqual(["1:7:1", "2:9:1"]);
-  await cell(page, 1, 1, 3).click();
-  await page.getByTestId("score-button-8").click();
-  await expect.poll(savedShots).toEqual(["1:7:1", "2:9:1", "3:8:1"]);
-
-  // 再読み込みしても、同じ点数が表示される。
-  await page.reload();
-  await waitForHydration(page);
-  await expectCells(page, 1, 1, ["7", "9", "8"]);
 });

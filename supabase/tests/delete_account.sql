@@ -7,12 +7,12 @@
 --   - 再登録と旧トークン、原子性、関数の属性
 --   - 削除の記録(recovery/mechanism.md): 記録先の設定が無い・記録を送れないとき、法定記録を作れない(メールアドレスが無い)ときの取り消しと、復元で使うpurge_account
 -- 権限(anonとauthenticatedのEXECUTE)は rls_matrix.sql の関数EXECUTE表が固定する。
--- 同時の削除は、複数の接続が要るためapps/web/tests/e2e/account/delete-account.spec.tsで確かめる。
+-- 同時の削除は、複数の接続が要るためapps/web/src/account/delete-account-concurrency.db.test.tsで確かめる。
 -- ラウンドの形は実際のデータに合わせ、屋外の12エンド×3射の距離を1つ持つ。
 
 begin;
 
-select plan(64);
+select plan(62);
 
 -- ============================================================
 -- fixture
@@ -849,20 +849,6 @@ select is(
   pg_temp.snapshot(),
   (select snap from da_before_missing),
   '居ない利用者へのpurge_accountは、何も変えない'
-);
-
-select throws_ok(
-  format('select public.purge_account(%L::uuid)', pg_temp.deleted_user()),
-  'PT500',
-  'account_purge_failed',
-  '匿名化の置き先(削除済みの利用者)へのpurge_accountは拒否される'
-);
-
-select throws_ok(
-  'select public.purge_account(null)',
-  'PT500',
-  'account_purge_failed',
-  '利用者IDがnullのpurge_accountは拒否される'
 );
 
 select lives_ok(

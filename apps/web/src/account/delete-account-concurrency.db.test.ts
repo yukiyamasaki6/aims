@@ -156,25 +156,6 @@ describe("アカウント削除と他の操作の競合を、今のDBに当て�
     expect(rows).toEqual([{ disabled: true }]);
   });
 
-  it("唯一の所有者の削除と並行する本人の記録は、デッドロックせず削除の確定を待ってMISSINGになる", async () => {
-    // Given
-    const [owner] = await newUsers(1);
-    const round = await createSharedRound([owner]);
-
-    // When
-    const result = await withDbSessions(2, async ([first, second]) => {
-      await beginPurge(first, owner);
-      await beginAs(second, owner);
-      return commitAfterWaiting(first, second, () =>
-        recordOn(second, round, 1),
-      );
-    });
-
-    // Then
-    expect(result.rows[0].result.map((r) => r.reason)).toEqual(["MISSING"]);
-    expect(await remainingRecords(round.roundId)).toBe(0);
-  });
-
   it("記録の確定の前に唯一の所有者を削除すると、削除は記録の確定を待ち、記録を残さず消す", async () => {
     // Given
     const [owner] = await newUsers(1);

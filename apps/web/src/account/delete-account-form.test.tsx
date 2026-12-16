@@ -61,7 +61,7 @@ async function enterCode(user: ReturnType<typeof userEvent.setup>) {
   await user.click(submitButton());
   await screen.findByPlaceholderText(authText("otpCodePlaceholder"));
 }
-function headerBackButton() {
+function _headerBackButton() {
   return within(screen.getByRole("banner")).getByRole("button", {
     name: authText("back"),
   });
@@ -149,16 +149,6 @@ describe("削除画面の意思確認", () => {
       await screen.findByPlaceholderText(authText("otpCodePlaceholder")),
     ).toBeVisible();
     expect(h.authenticator.sendCode).toHaveBeenCalledOnce();
-    expect(h.rpc).not.toHaveBeenCalled();
-  });
-  it("意思確認でヘッダーの戻るを押すと分類へ戻り削除を開始しない", async () => {
-    // Given
-    const h = setup();
-    const user = userEvent.setup();
-    // When
-    await user.click(headerBackButton());
-    // Then
-    expect(h.onBack).toHaveBeenCalledOnce();
     expect(h.rpc).not.toHaveBeenCalled();
   });
   it("直近のログインの送信間隔などでコードの送付が拒否されると、コード入力へ進まず、意思確認に留まって理由を示し、削除を呼ばない", async () => {

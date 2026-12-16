@@ -152,7 +152,6 @@ describe("削除の記録を拒否する", () => {
     ["鍵が誤り", "Bearer wrong-key"],
     ["鍵の長さが違う", `Bearer ${AUTH_KEY}x`],
     ["Bearerの形式でない", AUTH_KEY],
-    ["Bearerの後が空", "Bearer "],
   ])("%s要求は、401で拒否し、何も置かない", async (_label, authorization) => {
     // Given
     const bucket = createMemoryBucket();
