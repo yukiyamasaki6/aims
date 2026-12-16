@@ -9,6 +9,7 @@ import {
 } from "@/shell/fake-viewport-test-helpers";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import {
+  drained,
   failureOf,
   fetched,
   serverRound,
@@ -272,5 +273,40 @@ describe("作成が拒否される", () => {
     await waitFor(() =>
       expect(screen.getByText(t("detailNotFound"))).toBeInTheDocument(),
     );
+  });
+});
+
+describe("画面を離れた後", () => {
+  it("的の一覧が失われても、的の取得を要求しない", async () => {
+    // Given
+    const { ledger, unmount } = await renderScorecard({ prepare: createRound });
+    expect(await screen.findByTestId("shot-cell-1-1-1")).toBeInTheDocument();
+    unmount();
+    await drained(ledger);
+    const before = ledger.faces.fetch.mock.calls.length;
+
+    // When
+    act(() => ledger.faces.write(null));
+    await drained(ledger);
+
+    // Then
+    expect(ledger.faces.fetch.mock.calls.length).toBe(before);
+  });
+
+  it("作成が拒否されても、ラウンドの取り直しを要求しない", async () => {
+    // Given
+    const { ledger, unmount } = await renderScorecard({ prepare: createRound });
+    await ledger.send.requested();
+    expect(await screen.findByTestId("shot-cell-1-1-1")).toBeInTheDocument();
+    unmount();
+
+    // When
+    await act(async () => {
+      ledger.send.respond(failureOf("PT403"));
+    });
+    await drained(ledger);
+
+    // Then
+    expect(ledger.fetch.single.log).toEqual([]);
   });
 });
