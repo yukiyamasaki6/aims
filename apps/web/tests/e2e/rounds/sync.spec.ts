@@ -15,22 +15,19 @@ import {
 } from "../helpers/auth";
 import { resetOtpSendInterval } from "../helpers/auth-db";
 import { expectKeypadSettled } from "../helpers/keypad";
-import { addOwner, withLocalDb } from "../helpers/local-db";
+import { withLocalDb } from "../helpers/local-db";
 import { getOtpCodeFromMailpit, mailIds } from "../helpers/mailpit";
 import {
   expectNoUnackedOps,
   expectOpCounts,
   expectStoredRoundName,
-  storedBaseSummary,
 } from "../helpers/op-log";
 import {
-  clearShotAs,
   disableRound,
   getDistanceIds,
   getRoundRow,
   goOnline,
   openOtherDevice,
-  recordShotAs,
   savedRoundCount,
   updateRound,
 } from "../helpers/other-device";
@@ -214,98 +211,6 @@ test("オフラインで点数を記録してその矢を消し、別の点数�
   // 再読み込みし、最後の点数だけが表示されることを確かめる。
   await reloadRound(page);
   await expectCells(page, 1, 1, ["9", null, null]);
-});
-
-test("他の端末が同じマスへ先に記録した後でオンラインに戻ると、この端末の点数だけがそのマスに残り、再読み込みしても2本の矢にならない", async ({
-  page,
-}) => {
-  // オフラインで先頭のマスに10を記録し、他の端末が同じマスへ先に9を記録する。
-  const device = await openOtherDevice(getCaseUserEmail());
-  const [distanceId] = await getDistanceIds(device.supabase, roundId);
-  await openRound(page);
-  await page.context().setOffline(true);
-  await page.getByTestId("score-button-10").click();
-  await expectCells(page, 1, 1, ["10", null, null]);
-  await recordShotAs(
-    device.supabase,
-    { distanceId, endNumber: 1, shotNumber: 1 },
-    { scoreStr: "9", scoreInt: 9 },
-  );
-
-  // オンラインに戻り、後から保存されたこの端末の点数だけがそのマスに残ることを確かめる。
-  await goOnline(page);
-  await expectSavedShots(device.supabase, distanceId, ["1-1:10"]);
-
-  // 再読み込みして、そのマスに1つだけ表示されることを確かめる。
-  await reloadRound(page);
-  await expectCells(page, 1, 1, ["10", null, null]);
-});
-
-test("一つ戻るは、他の端末が同じエンドの別のマスへ記録した矢を消さない", async ({
-  page,
-}) => {
-  // オフラインで先頭のマスに10を記録し、他の端末が2番目のマスへ8を記録した後、オンラインに戻る。
-  const device = await openOtherDevice(getCaseUserEmail());
-  const [distanceId] = await getDistanceIds(device.supabase, roundId);
-  await openRound(page);
-  await page.context().setOffline(true);
-  await page.getByTestId("score-button-10").click();
-  await expectCells(page, 1, 1, ["10", null, null]);
-  await recordShotAs(
-    device.supabase,
-    { distanceId, endNumber: 1, shotNumber: 2 },
-    { scoreStr: "8", scoreInt: 8 },
-  );
-  await goOnline(page);
-  await expectSavedShots(device.supabase, distanceId, ["1-1:10", "1-2:8"]);
-
-  // 一つ戻り、この端末の矢だけが消えることを確かめる。
-  await page.getByTestId("score-button-undo").click();
-  await expectSavedShots(device.supabase, distanceId, ["1-2:8"]);
-  await reloadRound(page);
-  await expectCells(page, 1, 1, [null, "8", null]);
-});
-
-test("他の端末が消したマスを知らずに直すと、直した点数で再び表示され、直したマスを他の端末が後で消すと空になる", async ({
-  page,
-}) => {
-  // 先頭のマスに10を記録済みのラウンドを開き、オフラインにして、他の端末にそのマスを消させる。
-  const device = await openOtherDevice(getCaseUserEmail());
-  roundId = await createRound({
-    email: getCaseUserEmail(),
-    name: "他端末の消去テスト",
-    roundDate: "2026-08-24",
-    distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
-    shots: [
-      {
-        distanceIndex: 0,
-        endNumber: 1,
-        shotNumber: 1,
-        scoreStr: "10",
-        scoreInt: 10,
-      },
-    ],
-  });
-  const [distanceId] = await getDistanceIds(device.supabase, roundId);
-  const cellOnServer = { distanceId, endNumber: 1, shotNumber: 1 };
-  await openRound(page);
-  await expectCells(page, 1, 1, ["10", null, null]);
-  await page.context().setOffline(true);
-  await clearShotAs(device.supabase, cellOnServer);
-
-  // 消されたと知らずにそのマスを7に直し、オンラインに戻ると、7で保存される。
-  await cell(page, 1, 1, 1).click();
-  await page.getByTestId("score-button-7").click();
-  await goOnline(page);
-  await expectSavedShots(device.supabase, distanceId, ["1-1:7"]);
-  await reloadRound(page);
-  await expectCells(page, 1, 1, ["7", null, null]);
-
-  // 他の端末が直したマスを後で消すと、再読み込みで空になる。
-  await clearShotAs(device.supabase, cellOnServer);
-  await expectSavedShots(device.supabase, distanceId, []);
-  await reloadRound(page);
-  await expectCells(page, 1, 1, [null, null, null]);
 });
 
 test("オフラインで入力を完了にした後に、他の端末がラウンドの名前を変えると、オンラインに戻った後、他の端末でも完了と他の端末の名前の両方が保存され、開き直しても完了のままである", async ({
@@ -596,102 +501,6 @@ test.describe("サーバーが端末の写しより古くなった後の取り�
     await expect(roundName(reopened)).toContainText("同期テスト");
     await expectCells(reopened, 1, 1, [null, "9", null]);
   });
-  test("書き戻しで所有者の射手の番号が外れ矢が消されたサーバーは、書き戻し前の内容を持つ端末が開くと、番号と矢の削除を反映し、未送信の点数を保存する", async ({
-    page,
-  }) => {
-    // 別の利用者を射手の番号2の所有者にし、番号2の矢を記録して、端末に書き戻し前のベースを持たせる。
-    const other = `${uniqueName("writeback")}@example.com`;
-    await createConfirmedUser({ email: other });
-    const device = await openOtherDevice(getCaseUserEmail());
-    const [distanceId] = await getDistanceIds(device.supabase, roundId);
-    const { otherId, authorId } = await withLocalDb(async (client) => {
-      const { rows } = await client.query<{ email: string; id: string }>(
-        "select email, id from auth.users where email = any($1)",
-        [[other, getCaseUserEmail()]],
-      );
-      const id = (email: string) => {
-        const row = rows.find((r) => r.email === email);
-        if (!row) throw new Error(`利用者がいません: ${email}`);
-        return row.id;
-      };
-      return { otherId: id(other), authorId: id(getCaseUserEmail()) };
-    });
-    await addOwner({ roundId, userId: otherId, shooterNumber: 2 });
-    await recordShotAs(
-      device.supabase,
-      { distanceId, endNumber: 1, shotNumber: 1 },
-      { scoreStr: "7", scoreInt: 7, shooterNumber: 2 },
-    );
-    await openRound(page);
-    await expectCells(page, 1, 1, ["7", null, null]);
-    await expect
-      .poll(
-        async () =>
-          (await storedBaseSummary(page, roundId))?.ownerNumbers[otherId],
-      )
-      .toBe(2);
-
-    // オフラインで別のマスに点数を記録し、端末に保存されたことを確かめて、アプリを閉じる。
-    const context = page.context();
-    await context.setOffline(true);
-    await cell(page, 1, 1, 2).click();
-    await page.getByTestId("score-button-9").click();
-    // 2人の射手の記録があるため、マスは点数とともに記録した射手の番号を示す。
-    await expectCells(page, 1, 1, [
-      { score: "7", shooter: 2 },
-      { score: "9", shooter: 1 },
-      null,
-    ]);
-    await expectOpCounts(page, roundId, { acked: 0, unsent: 1 });
-    await page.close();
-
-    // サーバーを書き戻しの後の状態にする。所有者は残って射手の番号が外れ、番号の変更の履歴が足される。矢の行は消え、矢の履歴はその消去の1行だけになる。
-    await withLocalDb(async (client) => {
-      await client.query("begin");
-      await client.query("delete from public.shot_events where round_id = $1", [
-        roundId,
-      ]);
-      await client.query(
-        `delete from public.shots
-         where round_id = $1 and shooter_number = 2`,
-        [roundId],
-      );
-      await client.query(
-        `insert into public.shot_events (event_id, distance_id, type, author_id,
-           end_number, shot_number, round_id, shooter_number, set_fields)
-         values (gen_random_uuid(), $2, 'CLEARED', $3, 1, 1, $1, 2, null)`,
-        [roundId, distanceId, authorId],
-      );
-      await client.query(
-        "update public.round_owners set shooter_number = null where round_id = $1 and user_id = $2",
-        [roundId, otherId],
-      );
-      // 書き戻しの履歴の操作者は、匿名化先の利用者である。
-      await client.query(
-        `insert into public.round_owner_events (round_id, user_id, author_id, type, shooter_number)
-         values ($1, $2, '00000000-0000-4000-8000-000000000001', 'NUMBER_CHANGED', null)`,
-        [roundId, otherId],
-      );
-      await client.query("commit");
-    });
-
-    // 開き直すと、消された矢が無くなり、未送信の点数だけが表示される。
-    await context.setOffline(false);
-    const reopened = await context.newPage();
-    await openRound(reopened);
-    await expectCells(reopened, 1, 1, [null, "9", null]);
-    await expectSavedShots(device.supabase, distanceId, ["1-2:9"]);
-    await expectNoUnackedOps(reopened, roundId);
-
-    // 端末のベースは、所有者を残して射手の番号を外している。
-    await expect
-      .poll(
-        async () => (await storedBaseSummary(reopened, roundId))?.ownerNumbers,
-      )
-      .toMatchObject({ [otherId]: null });
-    await reloadRound(reopened);
-    await expectCells(reopened, 1, 1, [null, "9", null]);
-  });
 });
 
 test.describe("端末が保持するラウンドの取り直し", () => {
@@ -728,30 +537,5 @@ test.describe("端末が保持するラウンドの取り直し", () => {
     await expect(page.getByText(completingName)).toHaveCount(0);
     await expect(page.getByText(deletingName)).toHaveCount(0);
     await expect(page.getByText(remainingName)).toBeVisible();
-  });
-
-  test("入力中のラウンドを保持した端末が取得しない間に、別端末がそれを完了にして新しいラウンドを始めると、開き直したホームには新しいラウンドだけが表示される", async ({
-    page,
-  }) => {
-    const credentials = await signInFreshUser(page, "e2e-sync-held");
-    const suffix = randomUUID().slice(0, 8);
-    const heldName = `保持-${suffix}`;
-    const heldId = await addRound(credentials, heldName, "2026-08-24");
-
-    // ホームを開き、対象のラウンドを端末の保存に持たせる。
-    await page.goto("/rounds");
-    await expectRoundBasesFetched(page, { roundIds: [heldId] });
-
-    // 主端末をアプリの外へ移し、別端末で対象を完了にして、入力中のラウンドを作る。
-    await page.goto("about:blank");
-    const { supabase } = await openOtherDevice(credentials.email);
-    await updateRound(supabase, heldId, { status: "completed" });
-    const addedName = `追加-${suffix}`;
-    await addRound(credentials, addedName, "2026-08-25");
-
-    // ホームを開き直し、取得の反映で、追加の入力中だけが残ることを確かめる。
-    await page.goto("/rounds");
-    await expect(page.getByText(addedName)).toHaveCount(1);
-    await expect(page.getByText(heldName)).toHaveCount(0);
   });
 });

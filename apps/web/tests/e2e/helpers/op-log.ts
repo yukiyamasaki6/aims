@@ -102,14 +102,3 @@ export async function expectStoredRoundName(
     )
     .toBe(name);
 }
-
-// 端末に保存されたラウンドのベースの、所有者の利用者IDごとの射手の番号を返す。
-export async function storedBaseSummary(page: Page, roundId: string) {
-  const base = await storedBase(page, roundId);
-  if (!base) return null;
-  return {
-    ownerNumbers: Object.fromEntries(
-      base.tables.owners.map((o) => [o.user_id, o.shooter_number]),
-    ),
-  };
-}
