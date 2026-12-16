@@ -116,6 +116,7 @@ function FilterHeaderRow({
       <div className="flex min-w-8 flex-1 basis-0 justify-end">
         <button
           type="reset"
+          aria-label={t("historyControlsReset")}
           data-testid="history-controls-reset"
           className={cn(
             buttonVariants({ variant: "ghost" }),
@@ -123,7 +124,6 @@ function FilterHeaderRow({
           )}
         >
           <Eraser aria-hidden="true" className="size-5" />
-          <span className="sr-only">{t("historyControlsReset")}</span>
         </button>
       </div>
     </div>

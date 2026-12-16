@@ -16,10 +16,10 @@ export function BackButton({
       type="button"
       onClick={onBack}
       disabled={disabled}
+      aria-label={t("back")}
       className={BACK_CONTROL_CLASS}
     >
       <BackIcon />
-      <span className="sr-only">{t("back")}</span>
     </button>
   );
 }

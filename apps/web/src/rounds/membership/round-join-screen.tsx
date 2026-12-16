@@ -13,9 +13,12 @@ export function RoundJoinScreen() {
     <JoinFlow
       title={t("joinRound")}
       back={
-        <AppLink href={ROUNDS_PATH} className={BACK_CONTROL_CLASS}>
+        <AppLink
+          href={ROUNDS_PATH}
+          aria-label={t("back")}
+          className={BACK_CONTROL_CLASS}
+        >
           <BackIcon />
-          <span className="sr-only">{t("back")}</span>
         </AppLink>
       }
       lookup={membership.lookupInvite}

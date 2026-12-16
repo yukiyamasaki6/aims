@@ -4,7 +4,7 @@ import { Pencil } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { BusyButton } from "./busy-button";
-import { Dialog, DialogContent, DialogTitle } from "./dialog";
+import { Dialog, DialogContent } from "./dialog";
 import { FieldError } from "./field-error";
 import { Input } from "./input";
 import { useOperation } from "./use-operation";
@@ -120,9 +120,8 @@ export function NameEditDialog({
       }}
     >
       {/* ほかのダイアログの中から開くことがあるため、nestedにする。 */}
-      <DialogContent nested>
+      <DialogContent nested aria-label={title}>
         <div className="flex flex-col gap-3">
-          <DialogTitle className="sr-only">{title}</DialogTitle>
           {description && <p className="text-sm">{description}</p>}
           <NameForm
             {...fields}

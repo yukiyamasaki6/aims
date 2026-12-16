@@ -12,9 +12,12 @@ const PopoverTitle = PopoverPrimitive.Title;
 // 幅は中身に合わせ、画面の端から16pxを空け、上へは返さない。下に入らない分は、`HeaderPanelScrollArea`の中身がスクロールする。それでも入らないほど低い画面では、パネル全体がスクロールする。
 function HeaderPanel({
   className,
+  label,
   children,
 }: {
   className?: string;
+  // パネルの名前。見出しを置かないときに渡す。
+  label?: string;
   children: ReactNode;
 }) {
   return (
@@ -30,6 +33,7 @@ function HeaderPanel({
         <PopoverPrimitive.Popup
           ref={focusWithoutScroll}
           initialFocus={false}
+          aria-label={label}
           className={cn(
             "flex max-h-(--available-height) w-max max-w-[calc(100vw-2rem)] flex-col overflow-y-auto rounded-xl border bg-muted p-4 text-card-foreground outline-none",
             className,

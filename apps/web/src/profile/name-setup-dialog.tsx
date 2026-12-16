@@ -2,13 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { type ReactNode, useRef } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  FetchState,
-  NameEditDialog,
-} from "@/ui";
+import { Dialog, DialogContent, FetchState, NameEditDialog } from "@/ui";
 import { useUserName, useUserNameInput } from "./use-user-name";
 
 // 名前が要る操作の途中で、名前を決めるダイアログ。決めても元の操作は行わない。
@@ -64,9 +58,8 @@ export function NameFirst({
   if (userName === undefined) {
     return (
       <Dialog open onOpenChange={(open) => !open && onCancel()}>
-        <DialogContent>
+        <DialogContent aria-label={t("setupTitle")}>
           <div className="flex flex-col gap-3">
-            <DialogTitle className="sr-only">{t("setupTitle")}</DialogTitle>
             <FetchState view={{ status: failure ?? "error" }} onRetry={retry} />
           </div>
         </DialogContent>

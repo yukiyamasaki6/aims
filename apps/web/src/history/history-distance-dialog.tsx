@@ -136,6 +136,7 @@ export function HistoryDistanceDialog({
   row,
   filter,
   trigger,
+  triggerLabel,
   triggerTestId,
   triggerClassName,
   onConfirm,
@@ -144,6 +145,8 @@ export function HistoryDistanceDialog({
   row: HistoryDistanceRow | null;
   filter: TargetFilter;
   trigger: ReactNode;
+  // 見える文字が無い開くボタンの名前。
+  triggerLabel?: string;
   triggerTestId: string;
   triggerClassName: string;
   onConfirm: (row: HistoryDistanceRow) => void;
@@ -153,7 +156,11 @@ export function HistoryDistanceDialog({
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger data-testid={triggerTestId} className={triggerClassName}>
+      <DialogTrigger
+        aria-label={triggerLabel}
+        data-testid={triggerTestId}
+        className={triggerClassName}
+      >
         {trigger}
       </DialogTrigger>
       <DialogContent>
