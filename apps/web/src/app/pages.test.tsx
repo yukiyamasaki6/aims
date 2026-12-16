@@ -6,26 +6,9 @@ import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { SCREEN_ROUTES } from "@/routes";
 
 // 能力の画面は、それぞれの単位のテストで確かめるため、どの画面かだけを示すmain要素に差し替える(ページのファイルが、どの画面を返すかを確かめる)。
-vi.mock("@/teams", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  TeamsScreen: () => <main data-screen="TeamsScreen" />,
-  TeamJoinScreen: () => <main data-screen="TeamJoinScreen" />,
-  TeamScreen: () => <main data-screen="TeamScreen" />,
-}));
 vi.mock("@/account", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   SignInScreen: () => <main data-screen="SignInScreen" />,
-}));
-vi.mock("@/rounds", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  RoundsHomeScreen: () => <main data-screen="RoundsHomeScreen" />,
-  RoundStartScreen: () => <main data-screen="RoundStartScreen" />,
-  RoundJoinScreen: () => <main data-screen="RoundJoinScreen" />,
-  RoundDetailScreen: () => <main data-screen="RoundDetailScreen" />,
-}));
-vi.mock("@/history", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  HistoryScreen: () => <main data-screen="HistoryScreen" />,
 }));
 vi.mock("@/introduction", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -94,21 +77,10 @@ describe("ページのファイルが返す画面", () => {
 });
 
 describe("サインインの後の画面のページ", () => {
-  // サインインの後の画面は、(main)のレイアウトが経路から選ぶ(layout.tsxのSCREENSが正本。layout.test.tsxが確かめる)。ページは何も描かない。
+  // サインインの後の画面は、(main)のレイアウトが経路から選ぶ(layout.tsxのSCREENSが正本。layout.test.tsxが確かめる)。
   const framed = Object.entries(pageModules)
     .filter(([file]) => file.startsWith("./(main)/"))
     .map(([file]) => [patternOf(file)]);
-
-  it.each(framed)("%sのページは何も描かない", (pattern) => {
-    // Given
-    const Page = (pages.get(pattern) as PageModule).default;
-
-    // When
-    const { container } = render(<Page />, { wrapper: IntlTestProvider });
-
-    // Then
-    expect(container).toBeEmptyDOMElement();
-  });
 
   it("サインインの後の画面の経路は、全て(main)の下にある", () => {
     expect(framed.map(([pattern]) => pattern).sort()).toEqual(

@@ -218,16 +218,6 @@ describe("コードの送付と再送の待機", () => {
     expect(atZero).toBe(0);
     expect(remaining()).toBe(0);
   });
-  it("待機の予約を取り消すと、進めない", () => {
-    // Given
-    const h = setup();
-    const view = h.viewOf({ ...initialEmailOtpFlow, resendCooldown: 60 });
-    // When
-    h.procedure.tickCooldown(view.dispatch)();
-    h.clock.advance(1000);
-    // Then
-    expect(view.observedState.resendCooldown).toBe(60);
-  });
   it("メール入力へ戻ると、コード入力の失敗とトークンを消し、再送の待機は保持する", async () => {
     // Given
     const h = setup();

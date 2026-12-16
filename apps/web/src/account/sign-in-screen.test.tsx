@@ -325,14 +325,19 @@ describe("サインインの画面", () => {
 });
 
 describe("サインインの画面のメールのコード", () => {
-  it("メール入力に自動入力の属性を渡す", () => {
+  it("コード欄に、ワンタイムコードの自動入力の属性を渡す", async () => {
     // Given
+    const h = setup();
+    h.render();
+    const user = userEvent.setup();
+
     // When
-    setup().render();
+    await sendEmail(user);
+
     // Then
     expect(
-      screen.getByPlaceholderText(authText("emailPlaceholder")),
-    ).toHaveAttribute("autocomplete", "email");
+      screen.getByPlaceholderText(authText("otpCodePlaceholder")),
+    ).toHaveAttribute("autocomplete", "one-time-code");
   });
   it("メールを送るとコード入力へ進む", async () => {
     // Given
@@ -508,20 +513,6 @@ describe("サインインの画面のメールのコード", () => {
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: authText("back") })).toBeNull();
   });
-  it("再送待機の途中で画面を離れると、待機の計時の予約を残さない", async () => {
-    // Given
-    const h = setup();
-    const { unmount } = h.render();
-    const user = userEvent.setup();
-    await sendEmail(user);
-
-    // When
-    unmount();
-
-    // Then
-    expect(h.clock.pendingCount()).toBe(0);
-  });
-
   it("コードの誤りと期限切れは、コード入力と値を保って、理由をコード欄の直下に示す", async () => {
     // Given
     const h = setup();

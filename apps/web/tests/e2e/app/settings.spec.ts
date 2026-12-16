@@ -81,17 +81,21 @@ test.describe("認証済み", () => {
       expect(reloads).toEqual([]);
     });
 
-    test("項目の画面で再読み込みしてから閉じると、開く前の画面に戻り、ブラウザの戻るで設定は開かない", async ({
+    test("項目の画面から分類へ移り、再び項目の画面で再読み込みしてから閉じると、開く前の画面に戻り、ブラウザの戻るで設定は開かない", async ({
       page,
     }) => {
       await openHomeThenSettings(page);
-      await settingsPanel(page)
-        .getByRole("link", {
-          name: new RegExp(
-            `^${escapeRegExp(settingsText("emailRow"))}.*${escapeRegExp(settingsText("emailChange"))}$`,
-          ),
-        })
-        .click();
+      const emailItem = settingsPanel(page).getByRole("link", {
+        name: new RegExp(
+          `^${escapeRegExp(settingsText("emailRow"))}.*${escapeRegExp(settingsText("emailChange"))}$`,
+        ),
+      });
+      await emailItem.click();
+      await expect(page).toHaveURL(new RegExp(`${CHANGE_EMAIL_HASH}$`));
+      await accountCategory(page).click();
+      await expect(page).toHaveURL(new RegExp(`${SETTINGS_ACCOUNT_HASH}$`));
+      await expect(signOutButton(page)).toBeVisible();
+      await emailItem.click();
       await expect(page).toHaveURL(new RegExp(`${CHANGE_EMAIL_HASH}$`));
       await page.reload();
       await expect(settingsPanel(page)).toBeVisible();
@@ -102,27 +106,6 @@ test.describe("認証済み", () => {
 
       await expect(page).not.toHaveURL(/#settings/);
       await expect(settingsPanel(page)).toHaveCount(0);
-    });
-  });
-
-  test.describe("中を使う", () => {
-    test("項目の画面で分類の一覧の「アカウント」を押すと、分類の表示へ移り、URLが#settings/accountになる", async ({
-      page,
-    }) => {
-      await openHomeThenSettings(page);
-      await settingsPanel(page)
-        .getByRole("link", {
-          name: new RegExp(
-            `^${escapeRegExp(settingsText("emailRow"))}.*${escapeRegExp(settingsText("emailChange"))}$`,
-          ),
-        })
-        .click();
-      await expect(page).toHaveURL(new RegExp(`${CHANGE_EMAIL_HASH}$`));
-
-      await accountCategory(page).click();
-
-      await expect(page).toHaveURL(new RegExp(`${SETTINGS_ACCOUNT_HASH}$`));
-      await expect(signOutButton(page)).toBeVisible();
     });
   });
 

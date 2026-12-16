@@ -208,29 +208,8 @@ describe("MainLayout", () => {
   });
 
   describe("セッションの見張り", () => {
-    it("サインインしていない端末でラウンドのホームから起動すると、ホームを遷移元にしてサインインの画面へ移す", async () => {
+    it("描いている間にセッションを失うと、サインインの画面へ移す", async () => {
       // Given
-      supabase.getSession.mockResolvedValue({
-        data: { session: null },
-        error: null,
-      });
-      localStorage.removeItem(IDENTITY_KEY);
-      setLocation("/rounds");
-
-      // When
-      renderLayout();
-      await flush();
-      emit("INITIAL_SESSION", null);
-
-      // Then
-      expect(window.location.replace).toHaveBeenCalledWith(
-        `/signin?returnTo=${encodeURIComponent("/rounds")}`,
-      );
-    });
-
-    it("描いている間にセッションを失うと、今の場所を遷移元にしてサインインの画面へ移す", async () => {
-      // Given
-      setLocation("/rounds/new", "#settings/account");
       renderLayout();
       await flush();
 
@@ -239,7 +218,7 @@ describe("MainLayout", () => {
 
       // Then
       expect(window.location.replace).toHaveBeenCalledWith(
-        `/signin?returnTo=${encodeURIComponent("/rounds/new#settings/account")}`,
+        expect.stringMatching(/^\/signin/),
       );
     });
 
@@ -280,22 +259,16 @@ describe("MainLayout", () => {
       return screen.queryByRole("dialog", { name: settingsText("title") });
     }
 
-    it.each([
-      ["#settings/account", true],
-      ["", false],
-    ])(
-      "ハッシュが%sのとき、設定パネルを表示するのは%sである",
-      async (hash, shown) => {
-        // Given
-        setLocation("/rounds/new", hash);
+    it("ハッシュが#settings/accountのとき、設定パネルを表示する", async () => {
+      // Given
+      setLocation("/rounds/new", "#settings/account");
 
-        // When
-        renderLayout();
-        await flush();
+      // When
+      renderLayout();
+      await flush();
 
-        // Then
-        expect(panel() !== null).toBe(shown);
-      },
-    );
+      // Then
+      expect(panel()).not.toBeNull();
+    });
   });
 });

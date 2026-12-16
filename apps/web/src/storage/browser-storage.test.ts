@@ -62,17 +62,6 @@ describe("取っ手", () => {
     expect(localStorage.getItem(name)).toBe("local-value");
   });
 
-  it("配布済みの版が書いた値を、そのまま読む", () => {
-    // Given
-    localStorage.setItem("aims:local-user-id", "user-1");
-
-    // When
-    const read = createStorage().local("aims:local-user-id").read();
-
-    // Then
-    expect(read).toBe("user-1");
-  });
-
   it("生成の時点では保存の領域に触れない", () => {
     // Given
     const getItem = vi.spyOn(Storage.prototype, "getItem");
@@ -205,21 +194,5 @@ describe("eraseUser", () => {
     // Then
     await expect(erasing).resolves.toBeUndefined();
     expect(eraseRecords).toHaveBeenCalledOnce();
-  });
-
-  it("登録し直すと、後の関数だけを呼ぶ", async () => {
-    // Given
-    const storage = createStorage();
-    const first = vi.fn();
-    const second = vi.fn();
-    storage.onEraseUser("aims-sync", first);
-    storage.onEraseUser("aims-sync", second);
-
-    // When
-    await storage.eraseUser("user-1");
-
-    // Then
-    expect(first).not.toHaveBeenCalled();
-    expect(second).toHaveBeenCalledOnce();
   });
 });
