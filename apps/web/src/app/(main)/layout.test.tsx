@@ -236,24 +236,6 @@ describe("MainLayout", () => {
     });
   });
 
-  // 記録の利用者は、記録の持ち主(`rounds`)の利用者である。開始のときに、端末の識別情報から決める。
-  describe("記録の利用者", () => {
-    it("端末に別の利用者を記録しているとき、サインインの通知で、新しい利用者を端末に記録して1度だけ読み込み直す", async () => {
-      // Given
-      localStorage.setItem(IDENTITY_KEY, "user-2");
-      renderLayout();
-      await flush();
-
-      // When
-      emit("SIGNED_IN", "user-1");
-      emit("INITIAL_SESSION", "user-1");
-
-      // Then
-      expect(window.location.reload).toHaveBeenCalledTimes(1);
-      expect(localStorage.getItem(IDENTITY_KEY)).toBe("user-1");
-    });
-  });
-
   describe("設定パネル", () => {
     function panel() {
       return screen.queryByRole("dialog", { name: settingsText("title") });

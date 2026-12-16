@@ -5,7 +5,6 @@ import {
   HeaderPanel,
   HeaderPanelScrollArea,
   Popover,
-  PopoverListContent,
   PopoverTitle,
   PopoverTrigger,
 } from ".";
@@ -117,58 +116,5 @@ describe("HeaderPanel", () => {
       expect(onOutside).toHaveBeenCalledOnce();
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     });
-  });
-});
-
-describe("PopoverListContent", () => {
-  function setupList() {
-    const user = userEvent.setup();
-    const onOutside = vi.fn();
-    render(
-      <>
-        <Popover>
-          <PopoverTrigger>ユーザー</PopoverTrigger>
-          <PopoverListContent>
-            <label>
-              <input type="checkbox" />
-              佐藤
-            </label>
-          </PopoverListContent>
-        </Popover>
-        <button type="button" onClick={onOutside}>
-          検索
-        </button>
-      </>,
-    );
-    return { user, onOutside };
-  }
-
-  it("開くと、渡した中身の一覧を出す", async () => {
-    // Given
-    const { user } = setupList();
-
-    // When
-    await user.click(screen.getByRole("button", { name: "ユーザー" }));
-
-    // Then
-    expect(
-      await screen.findByRole("checkbox", { name: "佐藤" }),
-    ).toBeInTheDocument();
-  });
-
-  it("開いたまま外の操作を1回押すと、その操作が行われ、一覧は閉じる", async () => {
-    // Given
-    const { user, onOutside } = setupList();
-    await user.click(screen.getByRole("button", { name: "ユーザー" }));
-    await screen.findByRole("checkbox", { name: "佐藤" });
-
-    // When
-    await user.click(screen.getByRole("button", { name: "検索" }));
-
-    // Then
-    expect(onOutside).toHaveBeenCalledOnce();
-    await waitFor(() =>
-      expect(screen.queryByRole("checkbox", { name: "佐藤" })).toBeNull(),
-    );
   });
 });

@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { IDBFactory } from "fake-indexeddb";
-import { forwardRef } from "react";
+import { forwardRef, useEffect } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SignInScreen } from "@/account";
@@ -11,7 +11,11 @@ import {
   SAMPLE_USERS,
   seedSampleStorage,
 } from "@/rounds/ledger/record-storage-test-helpers";
-import { SIGNED_IN_ATTRIBUTE, SIGNED_IN_MARK_SCRIPT } from "@/session";
+import {
+  SIGNED_IN_ATTRIBUTE,
+  SIGNED_IN_MARK_SCRIPT,
+  useSession,
+} from "@/session";
 import { AppLink } from "@/shell";
 import {
   type FakeViewport,
@@ -238,6 +242,64 @@ describe("RootClientEntry", () => {
       );
       expect(summary.userName).toBe("佐藤");
       expect(rig.read).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // 記録の利用者は、記録の持ち主(`rounds`)の利用者である。開始のときに、端末の識別情報から決める。
+  describe("記録の利用者", () => {
+    // セッションの見張りは、サインインの後の画面の集合が始める。入口が渡すセッションを、その代わりに始める。
+    function SessionWatcher() {
+      const session = useSession();
+      useEffect(() => session.watch(), [session]);
+      return null;
+    }
+
+    it("端末に別の利用者を記録しているとき、サインインの通知で、新しい利用者を端末に記録して1度だけ読み込み直す", async () => {
+      // Given
+      window.localStorage.setItem("aims:local-user-id", "user-2");
+      const listeners: ((event: string, session: unknown) => void)[] = [];
+      supabase.onAuthStateChange.mockImplementation(
+        (listener: (event: string, session: unknown) => void) => {
+          listeners.push(listener);
+          return { data: { subscription: { unsubscribe: () => {} } } };
+        },
+      );
+      supabase.from.mockReturnValue({
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({
+              data: { name: "佐藤" },
+              error: null,
+              status: 200,
+            }),
+          }),
+        }),
+      });
+      const reload = vi.fn();
+      vi.stubGlobal("location", {
+        ...window.location,
+        reload,
+        replace: vi.fn(),
+      });
+      render(
+        <RootClientEntry>
+          <SessionWatcher />
+        </RootClientEntry>,
+      );
+      const session = { user: { id: "user-1", identities: [] } };
+      await act(async () => {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      });
+
+      // When
+      await act(async () => {
+        for (const listener of listeners) listener("SIGNED_IN", session);
+        for (const listener of listeners) listener("INITIAL_SESSION", session);
+      });
+
+      // Then
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(window.localStorage.getItem("aims:local-user-id")).toBe("user-1");
     });
   });
 

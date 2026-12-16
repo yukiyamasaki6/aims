@@ -32,7 +32,6 @@ describe("Select", () => {
 
       // Then
       expect(screen.getByText("色")).toBeVisible();
-      expect(screen.getByText("色")).not.toHaveClass("sr-only");
       expect(screen.getByRole("combobox", { name: "色" })).toBeInTheDocument();
     });
 
@@ -150,14 +149,14 @@ describe("Select 無効と見出し", () => {
     expect(screen.queryByRole("option")).not.toBeInTheDocument();
   });
 
-  it("labelHiddenなら、項目名を画面に出さず、読み上げの名前にしてトリガーを引ける", () => {
+  it("labelHiddenなら、項目名を画面に出さず、トリガーの名前にする", () => {
     // Given
 
     // When
     renderSelect({ labelHidden: true });
 
     // Then
-    expect(screen.getByText("色")).toHaveClass("sr-only");
+    expect(screen.queryByText("色")).toBeNull();
     expect(screen.getByRole("combobox", { name: "色" })).toBeInTheDocument();
   });
 });
