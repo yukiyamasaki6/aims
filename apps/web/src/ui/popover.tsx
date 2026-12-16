@@ -8,7 +8,7 @@ const Popover = PopoverPrimitive.Root;
 const PopoverTrigger = PopoverPrimitive.Trigger;
 const PopoverTitle = PopoverPrimitive.Title;
 
-// ヘッダーの開くボタンの直下に、右端をそろえて出すパネル。`Popover`の中に置く。
+// ヘッダーの開くボタンの直下に、ボタンと中央をそろえて出すパネル。画面の端に入らない分は横へずらす。`Popover`の中に置く。
 // 幅は中身に合わせ、画面の端から16pxを空け、上へは返さない。下に入らない分は、`HeaderPanelScrollArea`の中身がスクロールする。それでも入らないほど低い画面では、パネル全体がスクロールする。
 function HeaderPanel({
   className,
@@ -23,7 +23,7 @@ function HeaderPanel({
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner
-        align="end"
+        align="center"
         sideOffset={4}
         collisionPadding={16}
         collisionAvoidance={{ side: "none", align: "shift" }}
@@ -35,7 +35,7 @@ function HeaderPanel({
           initialFocus={false}
           aria-label={label}
           className={cn(
-            "flex max-h-(--available-height) w-max max-w-[calc(100vw-2rem)] flex-col overflow-y-auto rounded-xl border bg-muted p-4 text-card-foreground outline-none",
+            "flex max-h-(--available-height) w-max max-w-[calc(100vw-2rem)] flex-col overflow-y-auto rounded-xl border bg-card p-4 text-card-foreground shadow-lg outline-none",
             className,
           )}
         >

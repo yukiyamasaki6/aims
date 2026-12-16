@@ -66,7 +66,7 @@ export function SavePresetDialog({
       {/* ヘッダーの幅を抑えるため、見える表示は「プリセット」にする。背景と枠の無い文字にし、ホバーの変化は持たない。 */}
       <PopoverTrigger
         data-testid="save-as-preset-trigger"
-        className="mx-1 inline-flex h-7 shrink-0 cursor-pointer select-none items-center whitespace-nowrap px-[7px] font-medium text-[0.8rem] text-foreground"
+        className="mx-1 inline-flex h-7 shrink-0 cursor-pointer select-none items-center whitespace-nowrap px-[7px] text-sm text-foreground"
       >
         {t("presetSaveTriggerShort")}
       </PopoverTrigger>
@@ -138,7 +138,7 @@ function PresetNameField({
       <Input
         id="save-as-preset-name"
         // 入力欄の固有の幅でパネルを広げず、ほかの中身で決まる幅いっぱいにする。
-        className="w-0 min-w-full bg-card"
+        className="w-0 min-w-full"
         data-testid="save-as-preset-name"
         placeholder={placeholder}
         value={name}
