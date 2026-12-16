@@ -4,16 +4,13 @@ import { Client } from "pg";
 import { expect } from "vitest";
 
 // ローカルのテスト用DBだけに接続する。ホストが手元でなければ、本番へ向けた書き換えを避けるため実行しない。
-const LOCAL_DATABASE_URL =
-  "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost"]);
 // 競合の検査で、ロックの待ちが解けないときに接続を残さないための上限。
 const SESSION_TIMEOUT = "15s";
 const TARGET_FACE_ID = "a1000000-0000-0000-0000-000000000001";
 
 async function connectLocalDb(): Promise<Client> {
-  const connectionString =
-    process.env.DB_TEST_DATABASE_URL ?? LOCAL_DATABASE_URL;
+  const connectionString = process.env.DB_TEST_DATABASE_URL ?? "";
   const url = new URL(connectionString);
   // `?host=`などのクエリは、検査したホストと別の接続先へ向けられるため認めない。
   if (!LOCAL_HOSTS.has(url.hostname) || url.search !== "")
