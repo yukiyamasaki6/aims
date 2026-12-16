@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 # DBと設定の反映が成功した後に、同じcommitの画面を本番のドメインへ割り当てる。
-# mainへのpushでのVercelの自動配信は、apps/web/vercel.json で止めている。
+# Gitのpushでの Vercel の自動配信は、apps/web/vercel.json で止めている。
 jobs:
   deploy-prod-db:
     name: Deploy Production Database

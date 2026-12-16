@@ -154,7 +154,7 @@ project_id = "ywrkmawovwceedzzhgwk"
 account_deletion_log_endpoint = "disabled"
 
 # 本番との違いはパスワードだけにする。
-# パスワードは、sync-preview-db.ymlがGitHubのSecretsのSMTP_PREVIEW_PASSWORDから渡す。
+# パスワードは、deploy-preview.ymlがGitHubのSecretsのSMTP_PREVIEW_PASSWORDから渡す。
 [remotes.preview.auth.email.smtp]
 enabled = true
 host = "smtp.resend.com"

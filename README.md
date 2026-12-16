@@ -56,7 +56,7 @@ Please read the [contribution guidelines](CONTRIBUTING.md) before contributing t
 | **Application** | Next.js (TypeScript) | Full-stack type safety without separate native apps |
 | | Supabase (PostgreSQL) | Advanced SQL analytics, built-in Auth, and RLS |
 | | Tailwind CSS, shadcn/ui | Consistent styling suited for AI-assisted development |
-| **Infrastructure** | Vercel | Seamless Next.js deployment with automatic PR previews |
+| **Infrastructure** | Vercel | Seamless Next.js deployment with on-demand previews |
 | | Cloudflare | At-cost registrar and DNS managed in one dashboard |
 | | Resend | High deliverability and reliable Supabase Auth integration |
 | **Testing** | Vitest | Fast feedback loop for pure scoring & calculation logic |
