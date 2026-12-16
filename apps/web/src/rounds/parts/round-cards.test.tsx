@@ -5,10 +5,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { roundPath } from "@/routes";
+import { AppLinkTestProvider } from "@/shell/app-link-test-helpers";
 import type { DistanceSubtotal } from "./card-items";
 import { distanceListItem, roundListItem } from "./card-items-test-helpers";
 import { cardStages } from "./card-layout";
 import { DistanceCards, RoundCards } from "./round-cards";
+
+function Wrapper({ children }: { children: ReactNode }) {
+  return (
+    <IntlTestProvider>
+      <AppLinkTestProvider>{children}</AppLinkTestProvider>
+    </IntlTestProvider>
+  );
+}
 
 const roundsText = translatorFor("rounds");
 
@@ -17,7 +26,7 @@ afterEach(() => {
 });
 
 function renderWith(children: ReactNode) {
-  render(children, { wrapper: IntlTestProvider });
+  render(children, { wrapper: Wrapper });
   return screen.getByRole("listitem");
 }
 
@@ -188,7 +197,7 @@ describe("RoundCards", () => {
         onLeave={vi.fn()}
       />,
       {
-        wrapper: IntlTestProvider,
+        wrapper: Wrapper,
       },
     );
 
@@ -213,7 +222,7 @@ describe("RoundCards のメニュー", () => {
         onDelete={vi.fn()}
         onLeave={onLeave}
       />,
-      { wrapper: IntlTestProvider },
+      { wrapper: Wrapper },
     );
     await user.click(screen.getByTestId("round-menu-trigger"));
     return { user, round };
@@ -366,7 +375,7 @@ describe("カードの行き先", () => {
           onDelete={vi.fn()}
           onLeave={vi.fn()}
         />,
-        { wrapper: IntlTestProvider },
+        { wrapper: Wrapper },
       );
 
       // Then
@@ -384,7 +393,7 @@ describe("カードの行き先", () => {
         distances={[distanceListItem({ roundId: "round-9" })]}
         withOwners={false}
       />,
-      { wrapper: IntlTestProvider },
+      { wrapper: Wrapper },
     );
 
     // Then
@@ -408,7 +417,7 @@ describe("RoundCards のメニューの削除", () => {
         onDelete={onDelete}
         onLeave={vi.fn()}
       />,
-      { wrapper: IntlTestProvider },
+      { wrapper: Wrapper },
     );
     await user.click(screen.getByTestId("round-menu-trigger"));
 

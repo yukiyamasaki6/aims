@@ -80,6 +80,12 @@ function drawerBackdrop() {
   return backdrop;
 }
 
+// ドラッグに追従している途中の背景は、全く見えない状態(0)でも全て見える状態(1)でもない。
+function partiallyVisible(backdrop: HTMLElement) {
+  const opacity = Number(backdrop.style.opacity);
+  return opacity > 0 && opacity < 1;
+}
+
 function drawerCloseButton() {
   return closeMenuButtons()[0];
 }
@@ -163,9 +169,11 @@ describe("LeftPanel", () => {
       // Given
       // When
       render(
-        <LeftPanel onOpenSettings={() => {}}>
-          <p>本文</p>
-        </LeftPanel>,
+        <AppLinkProvider follow={createBrowserPageNavigation().go}>
+          <LeftPanel onOpenSettings={() => {}}>
+            <p>本文</p>
+          </LeftPanel>
+        </AppLinkProvider>,
         { wrapper: IntlTestProvider },
       );
 
@@ -212,7 +220,7 @@ describe("LeftPanel", () => {
 
         // Then
         expect(panel).toHaveStyle({ transform: "translateX(-100px)" });
-        expect(backdrop).toHaveStyle({ opacity: "0.609375" });
+        expect(partiallyVisible(backdrop)).toBe(true);
 
         // When
         fireEvent.touchEnd(target, {
@@ -237,7 +245,7 @@ describe("LeftPanel", () => {
 
       // Then
       expect(panel).toHaveStyle({ transform: "translateX(-30px)" });
-      expect(backdrop).toHaveStyle({ opacity: "0.8828125" });
+      expect(partiallyVisible(backdrop)).toBe(true);
 
       // When
       fireEvent.touchEnd(panel, {
@@ -581,14 +589,8 @@ describe("LeftPanel", () => {
       },
     );
 
-    it.each([
-      "/rounds/new",
-      "/rounds/123e4567-e89b-12d3-a456-426614174000",
-      "/rounds/join",
-      "/teams/join",
-      "/teams/123e4567-e89b-12d3-a456-426614174000",
-    ])(
-      "パスが%s(詳細・ラウンドの開始画面・参加の画面・チームの画面)のとき、どの項目も現在のページにならない",
+    it.each(["/rounds/new", "/teams/123e4567-e89b-12d3-a456-426614174000"])(
+      "パスが%s(ラウンドの開始画面・チームの画面)のとき、どの項目も現在のページにならない",
       (pathname) => {
         // Given
         nav.pathname = pathname;

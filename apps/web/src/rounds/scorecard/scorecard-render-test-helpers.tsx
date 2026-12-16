@@ -9,6 +9,7 @@ import { InvitationProvider } from "@/invitation";
 import { createFakeBrowserInvitation } from "@/invitation/browser-invitation-test-helpers";
 import { ProfileProvider } from "@/profile";
 import { createProfileRig } from "@/profile/profile-test-helpers";
+import { AppLinkTestProvider } from "@/shell/app-link-test-helpers";
 import { createFakePageNavigation } from "@/shell/fake-page-navigation-test-helpers";
 import { RoundRecordsProvider } from "../ledger";
 import {
@@ -90,22 +91,24 @@ export async function renderScorecard(
   };
   const tree = () => (
     <IntlTestProvider>
-      <RoundRecordsProvider records={ledger.records}>
-        <ReferenceProvider reference={reference}>
-          <MembershipProvider membership={membership}>
-            <ProfileProvider profile={profile}>
-              <InvitationProvider
-                invitation={invitation}
-                navigation={invitationNavigation}
-              >
-                <ScorecardProvider deps={deps}>
-                  <RoundDetailScreen />
-                </ScorecardProvider>
-              </InvitationProvider>
-            </ProfileProvider>
-          </MembershipProvider>
-        </ReferenceProvider>
-      </RoundRecordsProvider>
+      <AppLinkTestProvider>
+        <RoundRecordsProvider records={ledger.records}>
+          <ReferenceProvider reference={reference}>
+            <MembershipProvider membership={membership}>
+              <ProfileProvider profile={profile}>
+                <InvitationProvider
+                  invitation={invitation}
+                  navigation={invitationNavigation}
+                >
+                  <ScorecardProvider deps={deps}>
+                    <RoundDetailScreen />
+                  </ScorecardProvider>
+                </InvitationProvider>
+              </ProfileProvider>
+            </MembershipProvider>
+          </ReferenceProvider>
+        </RoundRecordsProvider>
+      </AppLinkTestProvider>
     </IntlTestProvider>
   );
   const user = userEvent.setup();

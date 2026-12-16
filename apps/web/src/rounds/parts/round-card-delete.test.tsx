@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
+import { AppLinkTestProvider } from "@/shell/app-link-test-helpers";
 import { RoundRecordsProvider } from "../ledger";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import {
@@ -43,9 +44,11 @@ async function renderScreen(round: RoundListItem) {
   const user = userEvent.setup();
   render(
     <IntlTestProvider>
-      <RoundRecordsProvider records={harness.records}>
-        <Screen rounds={[round]} />
-      </RoundRecordsProvider>
+      <AppLinkTestProvider>
+        <RoundRecordsProvider records={harness.records}>
+          <Screen rounds={[round]} />
+        </RoundRecordsProvider>
+      </AppLinkTestProvider>
     </IntlTestProvider>,
   );
   await user.click(screen.getByTestId("round-menu-trigger"));

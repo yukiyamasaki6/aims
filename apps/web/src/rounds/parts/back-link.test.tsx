@@ -1,9 +1,19 @@
 import { render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { ROUNDS_HISTORY_RETURN_PATH, ROUNDS_PATH } from "@/routes";
+import { AppLinkTestProvider } from "@/shell/app-link-test-helpers";
 import { BackLink } from "./back-link";
+
+function Wrapper({ children }: { children: ReactNode }) {
+  return (
+    <IntlTestProvider>
+      <AppLinkTestProvider>{children}</AppLinkTestProvider>
+    </IntlTestProvider>
+  );
+}
 
 const t = translatorFor("rounds");
 
@@ -16,7 +26,7 @@ describe("BackLink", () => {
     (origin, href) => {
       // Given
       // When
-      render(<BackLink origin={origin} />, { wrapper: IntlTestProvider });
+      render(<BackLink origin={origin} />, { wrapper: Wrapper });
 
       // Then
       expect(screen.getByRole("link", { name: t("back") })).toHaveAttribute(

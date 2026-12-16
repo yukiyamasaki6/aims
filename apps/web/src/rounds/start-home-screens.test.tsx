@@ -7,6 +7,7 @@ import { createFakeSignedInReader } from "@/action/signed-in-reader-test-helpers
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import type { DbResponse } from "@/server";
+import { AppLinkTestProvider } from "@/shell/app-link-test-helpers";
 import { createFakePageNavigation } from "@/shell/fake-page-navigation-test-helpers";
 import {
   createFakeConnectivity,
@@ -72,7 +73,9 @@ async function renderInRounds(screenNode: ReactNode) {
   const user = userEvent.setup();
   render(
     <IntlTestProvider>
-      <RoundsProvider rounds={rounds}>{screenNode}</RoundsProvider>
+      <AppLinkTestProvider>
+        <RoundsProvider rounds={rounds}>{screenNode}</RoundsProvider>
+      </AppLinkTestProvider>
     </IntlTestProvider>,
   );
   return { navigation, user };

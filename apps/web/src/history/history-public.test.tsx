@@ -11,6 +11,7 @@ import { RoundsProvider } from "@/rounds";
 import { resetIndexedDb } from "@/rounds/ledger/record-storage-test-helpers";
 import { USER } from "@/rounds/ledger/round-records-test-helpers";
 import { createDatabase, type DbResponse } from "@/server";
+import { AppLinkTestProvider } from "@/shell/app-link-test-helpers";
 import { createFakePageNavigation } from "@/shell/fake-page-navigation-test-helpers";
 import {
   type FakeViewport,
@@ -114,11 +115,13 @@ describe("history の公開面", () => {
     // When
     render(
       <IntlTestProvider>
-        <RoundsProvider rounds={rounds}>
-          <HistoryProvider history={history}>
-            <HistoryScreen />
-          </HistoryProvider>
-        </RoundsProvider>
+        <AppLinkTestProvider>
+          <RoundsProvider rounds={rounds}>
+            <HistoryProvider history={history}>
+              <HistoryScreen />
+            </HistoryProvider>
+          </RoundsProvider>
+        </AppLinkTestProvider>
       </IntlTestProvider>,
     );
 

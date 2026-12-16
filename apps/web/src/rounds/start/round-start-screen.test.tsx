@@ -8,6 +8,7 @@ import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { ROUNDS_PATH, roundPath } from "@/routes";
 import type { DbResponse } from "@/server";
+import { AppLinkTestProvider } from "@/shell/app-link-test-helpers";
 import { createFakePageNavigation } from "@/shell/fake-page-navigation-test-helpers";
 import { createStorage } from "@/storage";
 import { RoundRecordsProvider } from "../ledger";
@@ -156,13 +157,15 @@ async function createScreen(
   });
   const element = (
     <IntlTestProvider>
-      <RoundRecordsProvider records={ledger.records}>
-        <ReferenceProvider reference={reference}>
-          <RoundStartProvider start={roundStart}>
-            <RoundStartScreen />
-          </RoundStartProvider>
-        </ReferenceProvider>
-      </RoundRecordsProvider>
+      <AppLinkTestProvider>
+        <RoundRecordsProvider records={ledger.records}>
+          <ReferenceProvider reference={reference}>
+            <RoundStartProvider start={roundStart}>
+              <RoundStartScreen />
+            </RoundStartProvider>
+          </ReferenceProvider>
+        </RoundRecordsProvider>
+      </AppLinkTestProvider>
     </IntlTestProvider>
   );
   return { element, ledger, presets, deletion, select, remove, navigation };

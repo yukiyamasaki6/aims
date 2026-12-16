@@ -8,6 +8,7 @@ import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { ROUNDS_PATH } from "@/routes";
 import type { DbResponse } from "@/server";
+import { AppLinkTestProvider } from "@/shell/app-link-test-helpers";
 import { createFakePageNavigation } from "@/shell/fake-page-navigation-test-helpers";
 import {
   type FakeViewport,
@@ -98,7 +99,9 @@ async function renderDetail(path: string, offline = false) {
   window.history.replaceState(null, "", path);
   const tree = (node: React.ReactNode) => (
     <IntlTestProvider>
-      <RoundsProvider rounds={rounds}>{node}</RoundsProvider>
+      <AppLinkTestProvider>
+        <RoundsProvider rounds={rounds}>{node}</RoundsProvider>
+      </AppLinkTestProvider>
     </IntlTestProvider>
   );
   const rendered = render(tree(<RoundStartScreen />));
