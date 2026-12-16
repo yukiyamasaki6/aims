@@ -18,6 +18,7 @@ import {
   distanceListItem,
   roundListItem,
 } from "@/rounds/parts/card-items-test-helpers";
+import { partsOf } from "@/rounds/rounds";
 import { seedTargetFace } from "@/rounds/rules/target-face-test-helpers";
 import { installFakeViewport } from "@/shell/fake-viewport-test-helpers";
 import {
@@ -1404,6 +1405,27 @@ describe("HistoryScreen", () => {
       // Then
       expect(await screen.findByText("午後練習")).toBeInTheDocument();
       expect(screen.queryByText("午前練習")).toBeNull();
+    });
+  });
+
+  describe("この端末で入力中のラウンド", () => {
+    it("取得した結果にあっても出さず、他のラウンドは出す", async () => {
+      // Given
+      const { roundId } = partsOf(rig.rounds).records.create({
+        preset: null,
+        roundDate: "2026-09-15",
+      });
+      fetchResolves([
+        roundItem(roundId, "入力中のラウンド"),
+        ...completed.slice(1),
+      ]);
+
+      // When
+      renderHistory();
+
+      // Then
+      expect(await screen.findByText("午後練習")).toBeInTheDocument();
+      expect(screen.queryByText("入力中のラウンド")).toBeNull();
     });
   });
 
