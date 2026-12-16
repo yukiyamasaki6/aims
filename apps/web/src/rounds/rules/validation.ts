@@ -1,5 +1,5 @@
 import { DISTANCE_LIMITS } from "./limits";
-import type { Distance, RoundConfig, Shot } from "./round";
+import type { Distance, RoundSettings, Shot } from "./round";
 
 // 構成の検証。どれもサーバーも拒否する条件で、端末が持っている値だけで判定できるため、送る前に同期的に検証する(送信後の非同期の誤りにしない)。
 
@@ -11,12 +11,12 @@ export type RoundConfigErrors = {
 };
 
 export type RoundConfigValidation =
-  | { type: "valid"; config: RoundConfig }
+  | { type: "valid"; config: RoundSettings }
   | { type: "invalid"; errors: RoundConfigErrors };
 
-// Unmarkedはフィールドだけで使えるため、Unmarkedの距離が残るラウンドは、フィールド以外の種別にできない。名前はダイアログで変えないため検証しない。
+// Unmarkedはフィールドだけで使えるため、Unmarkedの距離が残るラウンドは、フィールド以外の種別にできない。
 export function validateRoundConfig(
-  draft: RoundConfig,
+  draft: RoundSettings,
   hasUnmarkedDistances: boolean,
 ): RoundConfigValidation {
   const errors: RoundConfigErrors = {};

@@ -7,14 +7,14 @@ import { Button, Dialog, DialogContent, Input, Select } from "@/ui";
 import { useOptionLabels } from "../parts";
 import {
   type RoundChanges,
-  type RoundConfig,
   type RoundConfigErrors,
+  type RoundSettings,
   roundChangesOf,
   validateRoundConfig,
 } from "../rules";
 
 // 設定の要約。実施日、種別、弓種を並べる(名前はヘッダーに出す)。
-function useSummaryText(config: RoundConfig): string {
+function useSummaryText(config: RoundSettings): string {
   const { formatLabel, bowTypeLabel } = useOptionLabels();
   return [
     config.roundDate,
@@ -41,7 +41,7 @@ export function RoundConfigPanel({
   hasUnmarkedDistances,
   onSave,
 }: {
-  config: RoundConfig;
+  config: RoundSettings;
   readOnly: boolean;
   defaultExpanded: boolean;
   hasUnmarkedDistances: boolean;
@@ -103,7 +103,7 @@ function RoundConfigForm({
   hasUnmarkedDistances,
   onSave,
 }: {
-  initial: RoundConfig;
+  initial: RoundSettings;
   hasUnmarkedDistances: boolean;
   onSave: (changes: RoundChanges | null) => void;
 }) {

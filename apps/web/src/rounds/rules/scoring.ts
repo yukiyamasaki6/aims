@@ -96,7 +96,7 @@ export function shotsFitDistance(
 }
 
 // 距離の的に実在する点数のリングだけを、点数ごとに1つに重複排除して返す。
-// 3つ目の的(トライアングル/バーティカル)は通常スポットごとに同一の点数構成だが、異なる可能性も考慮して全スポットのリングを対象にする。
+// 3つ目の的(トライアングル/バーティカル)は、同じ的の全てのスポットが同じ点数構成を持つ(`supabase/tests/target_faces.sql`のテストが保証する)。異なる的が加わる場合も考慮して全スポットのリングを対象にする。
 function uniqueRingsFor(targetFace: ScoringTargetFace | undefined) {
   const allRings = (targetFace?.target_face_spots ?? []).flatMap(
     (spot) => spot.target_face_rings,

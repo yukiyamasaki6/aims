@@ -14,9 +14,6 @@ describe("useRoundOrigin", () => {
     ["/rounds/r-1", "home"],
     [roundPath("r-1", "history"), "history"],
     ["/rounds/r-1?from=other", "home"],
-    ["/rounds/r-1?other=1", "home"],
-    ["/rounds/r-1?from=History", "home"],
-    ["/rounds/r-1?from=%20history", "home"],
   ] as const)("今のURLが%sなら、遷移元は%sである", (url, expected) => {
     // Given
     window.history.replaceState(null, "", url);

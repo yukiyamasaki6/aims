@@ -2,11 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   type Distance,
   distanceChangesOf,
-  distanceDisabledOperation,
   distanceToAdd,
   distanceUpdatedOperation,
   type Preset,
-  type RoundConfig,
+  type RoundSettings,
   roundChangesOf,
   roundCreatedOperation,
   roundDisabledOperation,
@@ -14,7 +13,6 @@ import {
   type Shot,
   shotOperation,
   shotValueAt,
-  statusOperation,
 } from ".";
 
 const distanceA: Distance = {
@@ -199,24 +197,8 @@ describe("distanceChangesOf・distanceUpdatedOperation", () => {
   });
 });
 
-describe("distanceDisabledOperation", () => {
-  it("距離の削除操作を作る", () => {
-    // Given
-    // When
-    const operation = distanceDisabledOperation("distance-3", "event-1");
-
-    // Then
-    expect(operation).toEqual({
-      type: "distance.disabled",
-      eventId: "event-1",
-      distanceId: "distance-3",
-    });
-  });
-});
-
 describe("roundChangesOf・roundUpdatedOperation", () => {
-  const saved: RoundConfig = {
-    name: "午前練習",
+  const saved: RoundSettings = {
     roundDate: "2026-09-15",
     format: "outdoor",
     bowType: "recurve",
@@ -251,51 +233,15 @@ describe("roundChangesOf・roundUpdatedOperation", () => {
     expect(changes).toEqual({ roundDate: "2026-10-01", bowType: "compound" });
   });
 
-  it("名前は設定のダイアログで変えないため比べず、名前だけが違っても差分を作らない", () => {
+  it("保存した値と同じ設定は、差分を作らない", () => {
     // Given
-    const config = { ...saved, name: "別の名前" };
+    const config = { ...saved };
 
     // When
     const changes = roundChangesOf(saved, config);
 
     // Then
     expect(changes).toBeNull();
-  });
-
-  it("名前の編集は、名前だけの差分の操作になる", () => {
-    // Given
-
-    // When
-    const operation = roundUpdatedOperation(
-      "round-1",
-      { name: "夕方練習" },
-      "event-1",
-    );
-
-    // Then
-    expect(operation).toEqual({
-      type: "round.updated",
-      eventId: "event-1",
-      roundId: "round-1",
-      changes: { name: "夕方練習" },
-    });
-  });
-});
-
-describe("statusOperation", () => {
-  it("状態だけを持つround.updatedを返す", () => {
-    // Given
-
-    // When
-    const result = statusOperation("round-1", "completed", "e-1");
-
-    // Then
-    expect(result).toEqual({
-      type: "round.updated",
-      eventId: "e-1",
-      roundId: "round-1",
-      changes: { status: "completed" },
-    });
   });
 });
 

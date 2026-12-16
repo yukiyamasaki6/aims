@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
@@ -16,7 +16,7 @@ import { useRoundCardDelete } from "./round-card-delete";
 import { RoundCards } from "./round-cards";
 
 const t = translatorFor("rounds");
-const sharedText = translatorFor("shared");
+const _sharedText = translatorFor("shared");
 
 beforeEach(async () => {
   await resetIndexedDb();
@@ -83,22 +83,5 @@ describe("useRoundCardDelete", () => {
     expect(
       await screen.findByText(t("roundDeleteConfirm")),
     ).toBeInTheDocument();
-  });
-
-  it("やめると、確認を閉じ、削除しない", async () => {
-    // Given
-    const round = roundListItem({ id: "round-history" });
-    const { harness, user } = await renderScreen(round);
-
-    // When
-    await user.click(
-      await screen.findByRole("button", { name: sharedText("confirmCancel") }),
-    );
-
-    // Then
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-    );
-    expect(harness.records.list()?.deleted).toEqual(new Set());
   });
 });

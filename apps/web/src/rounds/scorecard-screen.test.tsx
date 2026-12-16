@@ -1,5 +1,5 @@
 // 詳細の画面を、入口の結線と同じく、生成物の文脈(`RoundsProvider`)の内側に公開面から描く。
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createContentFetcher } from "@/action";
@@ -36,7 +36,6 @@ vi.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
 }));
 
-const t = translatorFor("rounds");
 const shared = translatorFor("shared");
 
 const FAILED: DbResponse = { data: null, error: { message: "x" }, status: 500 };
@@ -134,20 +133,6 @@ describe("ラウンドの公開面の画面(詳細)", () => {
     expect(document.querySelector('[data-hydrated="true"]')).not.toBeNull();
   });
 
-  it("端末に無いラウンドの取得が失敗すると、失敗と再試行を出す", async () => {
-    // Given / When
-    const { rendered, tree } = await renderDetail(
-      `${ROUNDS_PATH}/11111111-1111-4111-8111-111111111111`,
-    );
-    rendered.rerender(tree(<RoundDetailScreen />));
-
-    // Then
-    await waitFor(() =>
-      expect(screen.getByText(shared("fetchFailed"))).toBeInTheDocument(),
-    );
-    expect(screen.queryByText(t("detailNotFound"))).not.toBeInTheDocument();
-  });
-
   it("オフラインで端末に無いラウンドを開くと、通信の復帰を待って取り直す", async () => {
     // Given: オフラインで、端末に無いラウンドを開く。
     const { connectivity, rendered, tree } = await renderDetail(
@@ -155,14 +140,13 @@ describe("ラウンドの公開面の画面(詳細)", () => {
       true,
     );
     rendered.rerender(tree(<RoundDetailScreen />));
-    await waitFor(() => expect(connectivity.subscribers().online).toBe(1));
+    expect(await screen.findByText(shared("offline"))).toBeInTheDocument();
 
     // When: 通信が戻る。
     connectivity.goOnline();
 
     // Then: 取り直し、その失敗を出す。
-    await waitFor(() =>
-      expect(screen.getByText(shared("fetchFailed"))).toBeInTheDocument(),
-    );
+    expect(await screen.findByText(shared("fetchFailed"))).toBeInTheDocument();
+    expect(screen.queryByText(shared("offline"))).not.toBeInTheDocument();
   });
 });

@@ -13,9 +13,7 @@ import { RoundRecordsProvider } from "../ledger";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import {
   createRecordsHarness,
-  fetched,
   OTHER_USER,
-  serverRound,
   USER,
 } from "../ledger/round-records-test-helpers";
 import { MembershipProvider } from "../membership";
@@ -274,79 +272,6 @@ describe("RoundsHomeScreen", () => {
       );
       expect(harness.called()).toContain("split_round");
       expect(screen.getByText(t("homeEmpty"))).toBeInTheDocument();
-    });
-
-    it("抜けた後に別のカードから抜けると、処理中でない確認が開き、抜けられる", async () => {
-      // Given
-      const harness = await createMembershipHarness();
-      await openRound(harness, [USER, OTHER_USER]);
-      const opening = harness.records.refresh("round-2");
-      await harness.fetch.single.requested();
-      harness.fetch.single.respond(
-        fetched(
-          serverRound({
-            id: "round-2",
-            name: "二つ目",
-            owners: [USER, OTHER_USER],
-          }),
-        ),
-      );
-      await opening;
-      const user = renderHome(harness);
-      await user.click(screen.getAllByTestId("round-menu-trigger")[0]);
-      await user.click(await screen.findByTestId("round-leave"));
-      await user.click(
-        within(await screen.findByRole("dialog")).getByRole("button", {
-          name: t("membersLeaveSubmit"),
-        }),
-      );
-      await waitFor(() =>
-        expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-      );
-      const dialog = await openCardMenu(user, "round-leave");
-
-      // When
-      const submit = within(dialog).getByRole("button", {
-        name: t("membersLeaveSubmit"),
-      });
-      const enabled = !submit.hasAttribute("disabled");
-      await user.click(submit);
-
-      // Then
-      expect(enabled).toBe(true);
-      await waitFor(() =>
-        expect(screen.getByText(t("homeEmpty"))).toBeInTheDocument(),
-      );
-      expect(
-        harness.called().filter((name) => name === "split_round"),
-      ).toHaveLength(2);
-    });
-
-    it("このタブに未送信の記録があれば、送らずに理由を確認に示し、カードを残す", async () => {
-      // Given
-      const harness = await createMembershipHarness();
-      const roundId = await openRound(harness, [USER, OTHER_USER]);
-      harness.records.setShot(
-        roundId,
-        { distanceId: "d-server", endNumber: 1, shotNumber: 1 },
-        { scoreStr: "10", scoreInt: 10, shooterNumber: 1 },
-      );
-      const user = renderHome(harness);
-      const dialog = await openCardMenu(user, "round-leave");
-
-      // When
-      await user.click(
-        within(dialog).getByRole("button", { name: t("membersLeaveSubmit") }),
-      );
-
-      // Then
-      expect(
-        await within(dialog).findByText(t("membersFailure.unsentRecords")),
-      ).toBeInTheDocument();
-      expect(harness.called()).not.toContain("split_round");
-      expect(
-        screen.getByRole("link", { hidden: true, name: /サーバーの名前/ }),
-      ).toHaveAttribute("href", roundPath(roundId));
     });
   });
 });

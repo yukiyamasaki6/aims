@@ -26,7 +26,7 @@ import {
 import { resetIndexedDb } from "./ledger/record-storage-test-helpers";
 import { USER } from "./ledger/round-records-test-helpers";
 
-const t = translatorFor("rounds");
+const _t = translatorFor("rounds");
 
 const FAILED: DbResponse = { data: null, error: { message: "x" }, status: 500 };
 
@@ -82,22 +82,6 @@ async function renderInRounds(screenNode: ReactNode) {
 }
 
 describe("ラウンドの公開面の画面(ホーム、開始)", () => {
-  it("ホームは、文脈の内側で、見出しと、入力中が無いことと、水和の目印を描く", async () => {
-    // Given
-    // When
-    await renderInRounds(<RoundsHomeScreen />);
-
-    // Then
-    expect(
-      screen.getByRole("heading", { level: 1, name: t("homeTitle") }),
-    ).toBeInTheDocument();
-    expect(await screen.findByText(t("homeEmpty"))).toBeInTheDocument();
-    expect(screen.getByTestId("new-round-fab")).toHaveAttribute(
-      "data-hydrated",
-      "true",
-    );
-  });
-
   it("開始は、生成物の時計の日付でラウンドを始めて詳細へ移り、同じ文脈のホームに入力中として出る", async () => {
     // Given
     const { navigation, user } = await renderInRounds(

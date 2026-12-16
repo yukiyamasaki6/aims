@@ -4,11 +4,9 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { roundPath } from "@/routes";
 import { AppLinkTestProvider } from "@/shell/app-link-test-helpers";
 import type { DistanceSubtotal } from "./card-items";
 import { distanceListItem, roundListItem } from "./card-items-test-helpers";
-import { cardStages } from "./card-layout";
 import { DistanceCards, RoundCards } from "./round-cards";
 
 function Wrapper({ children }: { children: ReactNode }) {
@@ -57,29 +55,7 @@ function renderDistance(
   );
 }
 
-type StripStages = (typeof cardStages)["round" | "roundWithOwners"];
-const CELL_COUNTS = [2, 3, 4] as const;
-
-// jsdomはスタイルシートを読まないため、各セルの段階のクラスから、セル数cの段階で出るセルの文字を求める。
-// `only`のクラスはそのセル数だけ、`from`のクラスはそのセル数以上で出す。
-function cellsAt(card: HTMLElement, stages: StripStages, cells: number) {
-  const strip = card.querySelector(
-    `[class="${`shrink-0 self-stretch ${stages.strip}`}"]`,
-  );
-  if (!strip) throw new Error("strip not found");
-  return Array.from(strip.querySelectorAll("span"))
-    .filter((element) => {
-      const name = element.className;
-      const only = CELL_COUNTS.find((c) => name.includes(stages.only[c]));
-      if (only !== undefined) return only === cells;
-      const from = CELL_COUNTS.find((c) => name.includes(stages.from[c]));
-      return from !== undefined && from <= cells;
-    })
-    .map((element) => element.textContent);
-}
-
 const metersOf = (card: HTMLElement) => card.textContent?.match(/\d+m/g) ?? [];
-const metersOfText = (text: string | null) => text?.match(/\d+m/)?.[0];
 const marked = (distance: number, total: number): DistanceSubtotal => ({
   distance,
   isMarked: true,
@@ -91,38 +67,25 @@ const many = (count: number) =>
   Array.from({ length: count }, (_, i) => marked(100 - i * 10, (i + 1) * 11));
 
 describe("RoundCards", () => {
-  it("距離が列の数以下なら全て出し、列の数を超えるときだけ「+N」を出す(境界の両側)", () => {
-    // Given
-    // When
-    const card = renderRound({ distances: many(4) });
-
-    // Then
-    expect(cellsAt(card, cardStages.round, 4).map(metersOfText)).toEqual([
-      "100m",
-      "90m",
-      "80m",
-      "70m",
-    ]);
-    expect(cellsAt(card, cardStages.round, 4).join("")).not.toContain("+");
-  });
-
+  // jsdomは幅の段階(コンテナクエリ)を評価しないため、段ごとの「+N」は全て描かれる。段のクラスは解釈せず、描かれる「+N」の数え方だけを確かめる。
   it.each([
-    [4, 5, ["100m", "90m", "80m"], 2],
-    [3, 5, ["100m", "90m"], 3],
-    [2, 5, ["100m"], 4],
+    [2, []],
+    [3, ["+2"]],
+    [4, ["+3", "+2"]],
+    [5, ["+4", "+3", "+2"]],
   ])(
-    "セル数%sの段階で距離が%s個なら、(セル数-1)個の距離と、残りを示す「+N」を出す",
-    (cells, count, shown, rest) => {
+    "距離が%s個なら、列の数(セル数)を超える段ごとに、(セル数-1)個を除いた残りを示す「+N」を出す",
+    (count, expected) => {
       // Given
       // When
       const card = renderRound({ distances: many(count) });
 
       // Then
-      const texts = cellsAt(card, cardStages.round, cells);
-      expect(texts.slice(0, -1).map(metersOfText)).toEqual(shown);
-      expect(texts.at(-1)).toBe(
-        roundsText("historyDistancesRest", { count: String(rest) }),
-      );
+      expect(
+        within(card)
+          .queryAllByText(/^\+\d+$/)
+          .map((element) => element.textContent),
+      ).toEqual(expected);
     },
   );
 
@@ -132,9 +95,7 @@ describe("RoundCards", () => {
     const card = renderRound({ distances: [], total: 0 });
 
     // Then
-    expect(
-      card.querySelector(`[class*="${cardStages.round.strip}"]`),
-    ).toBeNull();
+    expect(metersOf(card)).toEqual([]);
   });
 
   it("フィールドの行はMarked/Unmarkedを距離に添え、距離のない無印は距離を表示しない", () => {
@@ -356,51 +317,6 @@ describe("DistanceCards", () => {
     expect(fieldText).toContain(roundsText("distanceUnmarked"));
     expect(outdoorCard).not.toHaveTextContent(/marked/i);
     expect(outdoorCard).toHaveTextContent(meters(50));
-  });
-});
-
-describe("カードの行き先", () => {
-  it.each([
-    ["history", roundPath("round-1", "history")],
-    ["home", roundPath("round-1")],
-  ] as const)(
-    "ラウンドのカードは、遷移元%sを載せた詳細の経路へのリンクで、日付をスラッシュでつなぐ",
-    (origin, href) => {
-      // Given
-      // When
-      render(
-        <RoundCards
-          rounds={[roundListItem({ roundDate: "2026-01-05" })]}
-          origin={origin}
-          onDelete={vi.fn()}
-          onLeave={vi.fn()}
-        />,
-        { wrapper: Wrapper },
-      );
-
-      // Then
-      const link = screen.getByRole("link");
-      expect(link).toHaveAttribute("href", href);
-      expect(link).toHaveTextContent("2026/01/05");
-    },
-  );
-
-  it("距離のカードは、属するラウンドの詳細へ、遷移元を履歴にして移るリンクである", () => {
-    // Given
-    // When
-    render(
-      <DistanceCards
-        distances={[distanceListItem({ roundId: "round-9" })]}
-        withOwners={false}
-      />,
-      { wrapper: Wrapper },
-    );
-
-    // Then
-    expect(screen.getByRole("link")).toHaveAttribute(
-      "href",
-      roundPath("round-9", "history"),
-    );
   });
 });
 

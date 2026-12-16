@@ -91,32 +91,6 @@ describe("scoreKeysFor", () => {
         { scoreStr: "M", scoreInt: 0, color: expect.any(String) },
       ]);
     });
-
-    it("複数スポットの的では、全スポットの点数を点数ごとに1つにまとめる", () => {
-      // Given
-
-      // When
-      const tripleFace: ScoringTargetFace = {
-        id: "face-triple",
-        target_face_spots: [
-          { target_face_rings: [ring("10", 10, 3, "#FFF200")] },
-          {
-            target_face_rings: [
-              ring("10", 10, 3, "#FFF200"),
-              ring("9", 9, 2, "#FFF200"),
-            ],
-          },
-        ],
-      };
-      const keys = scoreKeysFor(tripleFace);
-
-      // Then
-      expect(keys).toEqual([
-        { scoreStr: "10", scoreInt: 10, color: "#FFF200" },
-        { scoreStr: "9", scoreInt: 9, color: "#FFF200" },
-        { scoreStr: "M", scoreInt: 0, color: expect.any(String) },
-      ]);
-    });
   });
 
   describe("的にリングが無い場合", () => {

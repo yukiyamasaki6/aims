@@ -45,6 +45,7 @@ export {
   nextPositionKey,
   type RoundConfig,
   type RoundOwner,
+  type RoundSettings,
   type RoundStatus,
   type Shot,
 } from "./round";

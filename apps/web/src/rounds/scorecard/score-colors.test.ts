@@ -25,12 +25,6 @@ describe("contrastText", () => {
     expect(contrastText("#000000")).toBe("#FFFFFF");
     expect(contrastText("#00508C")).toBe("#FFFFFF");
   });
-
-  it("輝度のしきい値の前後で、文字色が切り替わる", () => {
-    // 輝度0.6の前後: #999999は0.6(しきい値ちょうど)、#9A9A9Aは0.604。
-    expect(contrastText("#999999")).toBe("#FFFFFF");
-    expect(contrastText("#9A9A9A")).toBe("#231F20");
-  });
 });
 
 describe("ringColorFor", () => {

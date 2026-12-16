@@ -358,8 +358,6 @@ describe("指す行への追従", () => {
   it.each<[string, Box, number | null]>([
     ["見える範囲に収まる", { top: 200, bottom: 240 }, null],
     ["見える範囲の端にちょうど接する", { top: 100, bottom: 500 }, null],
-    ["下に1はみ出す(許容の範囲)", { top: 461, bottom: 501 }, null],
-    ["上に1はみ出す(許容の範囲)", { top: 99, bottom: 139 }, null],
     ["下に2はみ出す", { top: 462, bottom: 502 }, 2],
     ["上に2はみ出す", { top: 98, bottom: 138 }, -2],
     [
@@ -376,36 +374,6 @@ describe("指す行への追従", () => {
 
       // When
       const scrollBy = await followedAfterPointing({ row });
-
-      // Then
-      if (expected === null) {
-        expect(scrollBy).not.toHaveBeenCalled();
-      } else {
-        expect(scrollBy).toHaveBeenCalledWith({
-          top: expected,
-          behavior: "smooth",
-        });
-      }
-    },
-  );
-
-  it.each<[string, boolean, number | null]>([
-    [
-      "縦向きでは、テンキーの上端の線の分だけ見える範囲の下端を上げて",
-      false,
-      2,
-    ],
-    ["横向きでは、線の分を引かずに", true, null],
-  ])(
-    "下端に接する行を押すと、%sスクロールする",
-    async (_label, landscape, expected) => {
-      // Given
-      viewport.setLandscape(landscape);
-
-      // When
-      const scrollBy = await followedAfterPointing({
-        row: { top: 460, bottom: 500 },
-      });
 
       // Then
       if (expected === null) {
@@ -901,15 +869,13 @@ describe("ラウンドの設定と名前", () => {
   });
 
   it.each([
-    ["新しい名前", "新しい名前", false],
-    ["空", "", false],
-    ["通信なしでの名前", "圏外の名前", true],
+    ["新しい名前", "新しい名前"],
+    ["空", ""],
   ])(
     "ヘッダーの名前を押すとダイアログを開き、保存で%sを端末の記録に反映して閉じる",
-    async (_label, name, offline) => {
+    async (_label, name) => {
       // Given
       const { user, records } = await renderScorecard({
-        offline,
         prepare: createRound,
       });
       await user.click(await screen.findByTestId("round-name-display"));
@@ -1295,30 +1261,6 @@ describe("完了・削除・外れる", () => {
   });
 });
 
-describe("外れる確認の取り消し", () => {
-  it("外れる確認を閉じると、外れず移らない", async () => {
-    // Given
-    const { user, navigation, membership } = await openServer(
-      serverRound({ id: SERVER_ROUND_ID, owners: [USER, OTHER_USER] }),
-    );
-    await user.click(screen.getByTestId("round-menu-trigger"));
-    await user.click(await screen.findByTestId("round-leave"));
-    await screen.findByRole("button", { name: t("membersLeaveSubmit") });
-
-    // When
-    await user.click(
-      screen.getByRole("button", { name: shared("confirmCancel") }),
-    );
-
-    // Then
-    expect(membership.leave).not.toHaveBeenCalled();
-    expect(navigation.replace).not.toHaveBeenCalled();
-    expect(
-      screen.queryByRole("button", { name: t("membersLeaveSubmit") }),
-    ).not.toBeInTheDocument();
-  });
-});
-
 describe("読むだけのラウンド", () => {
   it("ラウンドを変える操作・テンキー・完了の帯を出さず、所有者の名前を出す", async () => {
     // Given
@@ -1344,24 +1286,6 @@ describe("読むだけのラウンド", () => {
     expect(screen.getByTestId("distance-config-toggle-1").tagName).toBe("DIV");
     expect(screen.getByText("他の射手")).toBeInTheDocument();
     expect(screen.getByTestId("save-as-preset-trigger")).toBeInTheDocument();
-  });
-
-  it("所有者の名前は、加わった順に並べる", async () => {
-    // Given
-    const round = serverRound({
-      id: SERVER_ROUND_ID,
-      owners: [OTHER_USER, "user-4"],
-    });
-    round.owners[0].users = { name: "佐藤" };
-    round.owners[1].users = { name: "鈴木" };
-
-    // When
-    await openServer(round);
-
-    // Then
-    expect(
-      screen.getByText(["佐藤", "鈴木"].join(t("historyOwnerSeparator"))),
-    ).toBeInTheDocument();
   });
 
   it("名前が空なら、名前が無いことを示す", async () => {

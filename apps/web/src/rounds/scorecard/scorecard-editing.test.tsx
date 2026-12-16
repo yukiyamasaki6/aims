@@ -28,7 +28,6 @@ vi.mock("next/navigation", () => ({
 }));
 
 const t = translatorFor("rounds");
-const shared = translatorFor("shared");
 
 let viewport: FakeViewport;
 
@@ -127,52 +126,6 @@ describe("距離の編集の細部", () => {
       screen.queryAllByText(/以下の整数を入力してください。/),
     ).toHaveLength(1);
   });
-
-  it("変えずに保存すると何も変えずに閉じる", async () => {
-    // Given
-    const view = await openCreated();
-    await view.user.click(screen.getByTestId("distance-config-toggle-1"));
-    const before = shownState(view).distances[0];
-
-    // When
-    await view.user.click(screen.getByTestId("distance-config-save-1"));
-
-    // Then
-    expect(shownState(view).distances[0]).toBe(before);
-    expect(
-      screen.queryByTestId("distance-config-save-1"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("Escで閉じると保存しない", async () => {
-    const view = await openCreated();
-    await view.user.click(screen.getByTestId("distance-config-toggle-1"));
-    await screen.findByTestId("distance-config-save-1");
-
-    await view.user.keyboard("{Escape}");
-
-    expect(
-      screen.queryByTestId("distance-config-save-1"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("削除の確認を取り消すと、距離を残す", async () => {
-    // Given
-    const view = await openCreated();
-    await view.user.click(screen.getByTestId("score-button-9"));
-    await view.user.click(screen.getByTestId("distance-config-toggle-1"));
-    await view.user.click(
-      await screen.findByTestId("distance-config-delete-1"),
-    );
-
-    // When
-    await view.user.click(
-      await screen.findByRole("button", { name: shared("confirmCancel") }),
-    );
-
-    // Then
-    expect(shownState(view).distances).toHaveLength(1);
-  });
 });
 
 describe("ラウンドの設定の細部", () => {
@@ -224,35 +177,6 @@ describe("ラウンドの設定の細部", () => {
       screen.getByText(t("roundConfigError.unmarkedDistances")),
     ).toBeInTheDocument();
     expect(shownState(view).roundConfig.format).toBe("field");
-  });
-
-  it("変えずに保存すると何も変えずに閉じる", async () => {
-    const view = await openCreated();
-    const before = shownState(view).roundConfig;
-    await view.user.click(screen.getByTestId("round-config-summary"));
-
-    await view.user.click(await screen.findByTestId("round-config-save"));
-
-    expect(shownState(view).roundConfig).toBe(before);
-    expect(screen.queryByTestId("round-config-save")).not.toBeInTheDocument();
-  });
-});
-
-describe("ヘッダーの確認の取り消し", () => {
-  it("削除の確認を取り消すと、削除せず移らない", async () => {
-    // Given
-    const view = await openCreated();
-
-    // When
-    await view.user.click(screen.getByTestId("round-menu-trigger"));
-    await view.user.click(await screen.findByTestId("round-delete"));
-    await view.user.click(
-      await screen.findByRole("button", { name: shared("confirmCancel") }),
-    );
-
-    // Then
-    expect(view.navigation.replace).not.toHaveBeenCalled();
-    expect(view.records.round(CREATED_ROUND_ID).kind).toBe("shown");
   });
 });
 

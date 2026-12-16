@@ -3,7 +3,7 @@ import {
   compareDistancePosition,
   type Distance,
   nextPositionKey,
-  type RoundConfig,
+  type RoundSettings,
   type RoundStatus,
   type Shot,
 } from "./round";
@@ -143,10 +143,9 @@ export function roundCreatedOperation(
 }
 
 // 設定のダイアログで保存した値と表示中の値の差分。差分が無ければnull。
-// 名前はダイアログで変えないため比べない(名前の編集と並んで開いたダイアログが、古い名前で上書きしないため)。
 export function roundChangesOf(
-  saved: RoundConfig,
-  config: RoundConfig,
+  saved: RoundSettings,
+  config: RoundSettings,
 ): RoundChanges | null {
   const changes: RoundChanges = {};
   if (config.roundDate !== saved.roundDate) {
