@@ -1,8 +1,6 @@
 name: Sync Preview Database
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 concurrency:
@@ -23,8 +21,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
 
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1

@@ -4,15 +4,11 @@ on:
   push:
     branches:
       - main
-    paths:
-      - "supabase/migrations/**"
-      - "supabase/config.toml"
-      - "supabase/templates/**"
   workflow_dispatch:
 
 concurrency:
   group: deploy-prod-db
-  # DBと認証設定の反映を途中で取り消さないため
+  # DBと認証設定の反映を途中で取り消さないため。ある実行の画面の公開が終わるまで、次の実行の反映を始めない。
   cancel-in-progress: false
   # 本番へ反映しない実行も待機に入るため、後の実行が待機中の実行を取り消さないようにする
   queue: max
@@ -20,38 +16,75 @@ concurrency:
 permissions:
   contents: read
 
+# DBと設定の反映が成功した後に、同じcommitの画面を本番のドメインへ割り当てる。
+# mainへのpushでのVercelの自動配信は、apps/web/vercel.json で止めている。
 jobs:
   deploy-prod-db:
     name: Deploy Production Database
     runs-on: ubuntu-latest
+    permissions:
+      # 反映済みの記録(タグ)を動かすため
+      contents: write
+    outputs:
+      latest: ${{ steps.latest.outputs.latest }}
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_PROD_SECRET_KEY }}
       GOOGLE_OAUTH_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_PROD_CLIENT_ID }}
       GOOGLE_OAUTH_SECRET: ${{ secrets.GOOGLE_OAUTH_PROD_CLIENT_SECRET }}
       SMTP_PASSWORD: ${{ secrets.SMTP_PROD_PASSWORD }}
+      # DBと設定の反映に最後に成功したcommitを指すタグ
+      REFLECTED_TAG: refs/tags/supabase-reflected
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          # 反映済みの記録が祖先かと、そこからの差分を確かめるため
+          fetch-depth: 0
 
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
         with:
           version: 3.1.0
 
-      # 待機や再実行で古くなった内容を本番へ反映しないため、本番への接続の直前に、同じjobで確かめる。
-      - name: Verify latest main commit
+      # 待機や再実行で古くなった内容を本番へ出さないため、本番に触れる直前に、同じjobで確かめる(失敗したjobだけの再実行でも確かめる)。
+      # pushの実行は、mainの最新のcommitの実行が公開するため、何もせず成功で終える。
+      - &verify_latest_main
+        name: Verify latest main commit
+        id: latest
         run: |
           refs=$(git ls-remote origin refs/heads/main)
           # 末尾が同じ別の参照も返るため、参照名が完全に一致する行を使う。
           main_sha=$(awk '$2 == "refs/heads/main" { print $1 }' <<<"$refs")
-          if [[ $GITHUB_SHA != "$main_sha" ]]; then
+          if [[ $GITHUB_SHA == "$main_sha" ]]; then
+            echo "latest=true" >> "$GITHUB_OUTPUT"
+          elif [[ $GITHUB_EVENT_NAME == push && -n $main_sha ]]; then
+            echo "latest=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::mainの最新のcommitではないため、本番に反映しません。最新のcommitの実行が公開します。"
+          else
             echo "::error::mainの最新のcommitではないため、本番に反映しません。反映するには、mainで手動実行してください。"
             exit 1
           fi
 
+      # 最後に反映に成功したcommitからSupabaseのファイルの差分が無ければ、DBに触れない。
+      # 手動実行は、ファイルに現れない変更(GitHubの秘密と変数など)を反映し直すため、常に反映する。
+      - name: Check whether Supabase needs to be updated
+        id: supabase
+        if: steps.latest.outputs.latest == 'true'
+        run: |
+          result=apply
+          # 手元のタグは古いことがあるため、originから読み直す。記録が無い、読めない、祖先であることを確かめられない場合は反映する。
+          if [[ $GITHUB_EVENT_NAME != workflow_dispatch ]] &&
+            git fetch -q --no-tags origin "$REFLECTED_TAG" &&
+            git merge-base --is-ancestor FETCH_HEAD "$GITHUB_SHA" &&
+            git diff --quiet FETCH_HEAD "$GITHUB_SHA" -- supabase/migrations supabase/config.toml supabase/templates; then
+            result=skip
+          fi
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+
       # 本番の接続先は supabase/config.toml の [remotes.production] の project_id だけで決まる。読めなければ、linkの前に止まる。
       - name: Link to Production Project
+        if: steps.supabase.outputs.result == 'apply'
         run: |
           ref=$(python3 recovery/scripts/project-ref.py production)
           echo "本番のプロジェクト: $ref"
@@ -59,6 +92,7 @@ jobs:
 
       # 適用の直前の時点を取る。取れなければ、後続の適用(migrationとconfig)は動かない(recovery/mechanism.md)。
       - name: Backup Production Database
+        if: steps.supabase.outputs.result == 'apply'
         uses: ./.github/actions/backup-prod-db
         with:
           kind: pre-migration
@@ -67,8 +101,121 @@ jobs:
           r2-secret-access-key: ${{ secrets.BACKUP_R2_SECRET_ACCESS_KEY }}
           age-recipient: ${{ vars.BACKUP_AGE_RECIPIENT }}
 
+      # 途中で失敗すると本番に一部が適用されうるため、記録を先に消し、反映が成功するまで次の実行が飛ばさないようにする。
+      - name: Clear reflected record
+        if: steps.supabase.outputs.result == 'apply'
+        run: |
+          # 接続できないことを「記録が無い」と扱わないため、一覧の取得の失敗はここで止まる。
+          refs=$(git ls-remote origin "$REFLECTED_TAG")
+          if [[ -n $(awk -v tag="$REFLECTED_TAG" '$2 == tag' <<<"$refs") ]]; then
+            git push -q origin ":$REFLECTED_TAG"
+          fi
+
       - name: Push migrations to Production DB
+        if: steps.supabase.outputs.result == 'apply'
         run: supabase db push --yes --remote
 
       - name: Push config to Production Project
+        if: steps.supabase.outputs.result == 'apply'
         run: supabase config push --yes
+
+      - name: Set reflected record
+        if: steps.supabase.outputs.result == 'apply'
+        run: git push -q --force origin "$GITHUB_SHA:$REFLECTED_TAG"
+
+  # 本番のドメインに割り当てずに作るため、DBの反映と並行して動かす。
+  build-prod-app:
+    name: Build Production App
+    runs-on: ubuntu-latest
+    environment: Production
+    outputs:
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - &setup_node
+        name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ".node-version"
+
+      - &install_vercel
+        name: Install Vercel CLI
+        run: npm install --global vercel@69.2.0
+
+      # Vercelの側でビルドするため、プロジェクトの設定と本番の環境変数がそのまま使われる。
+      - name: Build without assigning the production domain
+        id: deploy
+        run: |
+          url=$(vercel deploy --prod --skip-domain --yes)
+          if [[ $url != https://* ]]; then
+            echo "::error::ビルドした配信のURLを取得できません。"
+            exit 1
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+  publish-prod-app:
+    name: Publish Production App
+    needs: [deploy-prod-db, build-prod-app]
+    if: needs.deploy-prod-db.outputs.latest == 'true'
+    runs-on: ubuntu-latest
+    environment: Production
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - *setup_node
+
+      - *install_vercel
+
+      - *verify_latest_main
+
+      # ビルドし直さずに割り当てる。失敗と時間切れは、この実行の失敗になる。
+      # 時間切れの後は、このjobだけでなく実行全体を再実行する。割り当てが済んでいると、同じ配信はもう一度割り当てられないため。
+      - name: Assign the production domain
+        if: steps.latest.outputs.latest == 'true'
+        env:
+          DEPLOYMENT_URL: ${{ needs.build-prod-app.outputs.url }}
+        run: vercel promote "$DEPLOYMENT_URL" --timeout=5m
+
+      # vercel promoteは、割り当てを飛ばした場合などにも成功で終わるため、本番の全てのドメインがこのビルドの配信を指すことを確かめる。
+      # 反映が遅れて見える場合に備え、最大5分待つ。
+      - name: Confirm the production domains
+        if: steps.latest.outputs.latest == 'true'
+        env:
+          DEPLOYMENT_URL: ${{ needs.build-prod-app.outputs.url }}
+        run: |
+          api() { # <パス>: トークンは引数に出さず、標準入力で渡す。
+            curl -fsS --retry 3 -m 30 -H @- "https://api.vercel.com$1?teamId=$VERCEL_ORG_ID${2-}" <<<"Authorization: Bearer $VERCEL_TOKEN"
+          }
+          deployment=$(api "/v13/deployments/${DEPLOYMENT_URL#https://}")
+          id=$(jq -er .id <<<"$deployment")
+          domains=$(api "/v9/projects/$VERCEL_PROJECT_ID/domains" "&production=true&limit=100")
+          # 転送だけのドメインと、ブランチや別の環境に向けたドメインは、本番の配信を指さない。
+          names=$(jq -r '.domains[] | select(.verified and .redirect == null and .gitBranch == null and .customEnvironmentId == null) | .name' <<<"$domains")
+          if [[ -z $names ]]; then
+            echo "::error::本番のドメインを取得できません。"
+            exit 1
+          fi
+          for _ in {1..30}; do
+            others=()
+            for name in $names; do
+              record=$(api "/v4/aliases/$name")
+              [[ $(jq -r .deploymentId <<<"$record") == "$id" ]] || others+=("$name")
+            done
+            if ((${#others[@]} == 0)); then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::本番のドメインが、この実行でビルドした配信を指していません: ${others[*]}"
+          exit 1

@@ -131,6 +131,11 @@ A linked git worktree (`git worktree add`) uses its own local Supabase environme
     ```bash
     git push origin feat/my-feature-branch
     ```
+6. If needed, check the preview deployment:
+    ```bash
+    gh workflow run sync-preview-db.yml --ref feat/my-feature-branch
+    ```
+    This syncs the shared preview database with your branch and erases its data (requires write access).
 
 ### Submitting Pull Requests
 
