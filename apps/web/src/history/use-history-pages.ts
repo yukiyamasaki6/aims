@@ -68,7 +68,7 @@ export function useHistoryPages(options: Options) {
   const pages: Pages = state.key === key ? state : { key, ...LOADING };
   const latest = useRef<Latest>({ input, pages, people });
   latest.current = { input, pages, people };
-  // 古い取得の結果を捨てるための世代。取得の組が替わる・離れるたびに進める。
+  // 古い取得の結果を捨てるための世代。取得の組が替わるたびに進める(離れた後の結果は、外れた画面の状態への設定で何も起きない)。
   const generation = useRef(0);
   const restorable = useRef(marked);
   const pendingScroll = useRef<number | null>(null);
@@ -173,7 +173,6 @@ export function useHistoryPages(options: Options) {
   // 離れるとき、表示を記憶する。画面を外す直前に読む。
   useLayoutEffect(
     () => () => {
-      generation.current += 1;
       rememberPages(history, latest.current, scrollRef.current?.scrollTop ?? 0);
     },
     [history, scrollRef],
