@@ -1,6 +1,7 @@
 export { BusyButton } from "./busy-button";
 export { Button, buttonVariants } from "./button";
 export { cn } from "./cn";
+export { Collapse } from "./collapse";
 export { BlockingConfirmDialog, ConfirmDialog } from "./confirm-dialog";
 export { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./dialog";
 export {

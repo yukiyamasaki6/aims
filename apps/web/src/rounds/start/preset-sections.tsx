@@ -2,6 +2,7 @@ import { MoreHorizontal } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import {
+  Collapse,
   cn,
   DropdownMenu,
   DropdownMenuContent,
@@ -103,11 +104,11 @@ function PresetRow({
           </DropdownMenu>
         )}
       </div>
-      {selected && (
+      <Collapse open={selected}>
         <button
           type="button"
           onClick={onSelect}
-          className="flex w-full flex-col gap-1 border-t px-3 py-2 text-left text-muted-foreground text-sm"
+          className="flex w-full flex-col gap-1 border-t px-3 py-2 text-left text-muted-foreground text-sm focus-visible:-outline-offset-2"
         >
           <PresetInfo
             format={preset.format}
@@ -122,7 +123,7 @@ function PresetRow({
             }))}
           />
         </button>
-      )}
+      </Collapse>
     </div>
   );
 }
