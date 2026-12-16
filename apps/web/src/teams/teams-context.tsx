@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, type ReactNode, useContext } from "react";
+import { createContext, type ReactNode, useContext, useMemo } from "react";
 import type { PageNavigation } from "@/shell";
 import type { Teams } from "./teams";
 
@@ -17,10 +17,9 @@ export function TeamsProvider({
   navigation,
   children,
 }: TeamsContextValue & { children: ReactNode }) {
+  const value = useMemo(() => ({ teams, navigation }), [teams, navigation]);
   return (
-    <TeamsContext.Provider value={{ teams, navigation }}>
-      {children}
-    </TeamsContext.Provider>
+    <TeamsContext.Provider value={value}>{children}</TeamsContext.Provider>
   );
 }
 
