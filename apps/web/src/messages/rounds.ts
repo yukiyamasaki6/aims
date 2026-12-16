@@ -21,8 +21,8 @@ export const rounds = {
   presetDeleteFailed: "削除に失敗しました。",
   // 履歴(点数一覧)
   historyTitle: "点数一覧",
-  historyEmpty: "該当するラウンドがありません",
-  historyEnd: "以上です",
+  historyEmpty: "記録がありません",
+  historyEnd: "記録は以上です",
   // 点数一覧のCSV出力
   exportAction: "CSV出力",
   exportDescription: "該当する記録をダウンロードします。",
