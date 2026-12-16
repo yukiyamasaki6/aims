@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 
-const MAILPIT_URL = process.env.E2E_MAILPIT_URL ?? "http://127.0.0.1:54324";
+const MAILPIT_URL = process.env.E2E_MAILPIT_URL;
 type Message = { id: string };
 async function messages(email: string): Promise<Message[]> {
   const query = `to:${email}`;

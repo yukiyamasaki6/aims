@@ -88,6 +88,20 @@ gh auth login
     pnpm db:stop
     ```
 
+### Local Supabase in a git worktree
+
+A linked git worktree (`git worktree add`) uses its own local Supabase environment, separate from other directories.
+
+1. Create the environment files and start the worktree's local Supabase environment:
+    ```bash
+    pnpm setup:env
+    ```
+    Studio and Mailpit use the ports set as `SUPABASE_STUDIO_PORT` and `SUPABASE_LOCAL_SMTP_PORT` in the root `.env`, instead of 54323 and 54324.
+2. Before removing the worktree, stop its local Supabase instance and delete its data:
+    ```bash
+    pnpm db:stop --no-backup
+    ```
+
 ### Development & Testing
 
 1. Create a new branch:
