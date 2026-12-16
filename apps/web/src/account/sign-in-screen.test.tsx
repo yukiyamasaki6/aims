@@ -271,6 +271,27 @@ describe("サインインの画面", () => {
       expect(screen.queryByText(authText("failure.offline"))).toBeNull();
     });
 
+    it("移動中に、bfcacheからの復元でない表示(persistedが偽)では、処理中を解かない", async () => {
+      // Given
+      const h = setup();
+      h.authenticator.startGoogleSignIn.mockReturnValue(
+        new Promise<CallResult>(() => {}),
+      );
+      h.render();
+      const user = userEvent.setup();
+      await user.click(googleButton());
+
+      // When
+      act(() => {
+        window.dispatchEvent(
+          new PageTransitionEvent("pageshow", { persisted: false }),
+        );
+      });
+
+      // Then
+      expect(googleButton()).toBeDisabled();
+    });
+
     it("失敗を示している間にbfcacheで復元されても、失敗の表示を残す", async () => {
       // Given
       const h = setup({ search: "?error=server_error" });
