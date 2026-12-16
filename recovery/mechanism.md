@@ -186,8 +186,7 @@ CIで作れないもの(本番のData APIと認証の入口の応答、本番の
 
 | 置き場所 | 設定 |
 | --- | --- |
-| GitHub Secrets | `BACKUP_R2_ACCESS_KEY_ID`、`BACKUP_R2_SECRET_ACCESS_KEY`、`BACKUP_HEALTHCHECK_PING_URL`と、`cd.yml`が参照する認証の秘密 |
-| GitHubの環境`Production` | Secretsの`VERCEL_TOKEN`(対象のチームに限定して発行し、リポジトリのSecretsには置かない)。使えるブランチはmainだけにし、承認者と待機時間は設けない(公開の操作がマージの1回で済まなくなるため) |
+| GitHub Secrets | `BACKUP_R2_ACCESS_KEY_ID`、`BACKUP_R2_SECRET_ACCESS_KEY`、`BACKUP_HEALTHCHECK_PING_URL`、`VERCEL_TOKEN`(対象のチームに限定して発行する)と、`cd.yml`が参照する認証の秘密 |
 | GitHub Variables | `BACKUP_R2_ENDPOINT`、`BACKUP_AGE_RECIPIENT`(`age`の公開鍵)、`GOOGLE_OAUTH_PROD_CLIENT_ID`、`VERCEL_ORG_ID`、`VERCEL_PROJECT_ID` |
 | Vercelのプロジェクト | Root Directoryは`apps/web`、Production Branchは`main`、Rolling Releasesは無効(CDの公開の確かめが失敗するため) |
 | `apps/account-deletion-log/wrangler.toml` | `[vars]`の法定記録専用の`age`の公開鍵。置き場所はここだけで、`BACKUP_AGE_RECIPIENT`とは別の値。秘密ではない |

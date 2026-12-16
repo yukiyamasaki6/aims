@@ -133,7 +133,7 @@ A linked git worktree (`git worktree add`) uses its own local Supabase environme
     ```
 6. If needed, check the preview deployment:
     ```bash
-    gh workflow run deploy-preview.yml -f branch=feat/my-feature-branch
+    gh workflow run deploy-preview.yml --ref feat/my-feature-branch
     ```
     This deploys your branch and rebuilds the shared preview database, erasing its data (requires write access). The preview URL is in the run log.
 

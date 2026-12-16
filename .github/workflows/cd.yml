@@ -127,7 +127,6 @@ jobs:
   build-prod-app:
     name: Build Production App
     runs-on: ubuntu-latest
-    environment: Production
     outputs:
       url: ${{ steps.deploy.outputs.url }}
     env:
@@ -164,7 +163,6 @@ jobs:
     needs: [deploy-prod-db, build-prod-app]
     if: needs.deploy-prod-db.outputs.latest == 'true'
     runs-on: ubuntu-latest
-    environment: Production
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}

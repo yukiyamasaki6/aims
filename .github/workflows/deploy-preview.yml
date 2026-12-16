@@ -1,14 +1,9 @@
 name: Deploy Preview
 
-# 指定したブランチの画面の配信とプレビューDBを、同じcommitの内容で作る。本番には触れない。
+# 起動で選んだブランチの画面の配信とプレビューDBを、同じcommitの内容で作る。本番には触れない。
 # Vercelの自動配信は apps/web/vercel.json で止めているため、プレビューの画面はこの実行だけで作られる。
 on:
   workflow_dispatch:
-    inputs:
-      branch:
-        description: 確かめるブランチ
-        required: true
-        type: string
 
 concurrency:
   group: deploy-preview
@@ -19,39 +14,8 @@ permissions:
   contents: read
 
 jobs:
-  resolve-commit:
-    name: Resolve Commit
-    runs-on: ubuntu-latest
-    outputs:
-      sha: ${{ steps.resolve.outputs.sha }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      # 秘密を読む後続のjobを、mainの定義でだけ動かす。
-      # ブランチは1回だけcommitに解決し、実行の途中で進んでもDBと画面が食い違わないようにする。
-      - name: Resolve the branch to a commit
-        id: resolve
-        env:
-          BRANCH: ${{ inputs.branch }}
-        run: |
-          if [[ $GITHUB_REF != refs/heads/main ]]; then
-            echo "::error::mainのワークフローを起動して、確かめるブランチを入力してください。"
-            exit 1
-          fi
-          refs=$(git ls-remote origin "refs/heads/$BRANCH")
-          # 末尾が同じ別の参照やパターンに当たる参照も返るため、参照名が完全に一致する行を使う。
-          sha=$(awk -v ref="refs/heads/$BRANCH" '$2 == ref { print $1 }' <<<"$refs")
-          if [[ -z $sha ]]; then
-            echo "::error::ブランチがありません: $BRANCH"
-            exit 1
-          fi
-          echo "対象のcommit: $sha"
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-
   reset-preview-db:
     name: Reset Preview Database
-    needs: resolve-commit
     runs-on: ubuntu-latest
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -62,8 +26,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.resolve-commit.outputs.sha }}
 
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
@@ -83,18 +45,14 @@ jobs:
       - name: Push config to Preview Project
         run: supabase config push --yes
 
-  # Vercelのトークンを読むため、対象のcommitはVercelへ送るだけにして、そのスクリプトを実行しない。
   deploy-preview-app:
     name: Deploy Preview App
-    needs: resolve-commit
     runs-on: ubuntu-latest
-    environment: Production
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
     steps:
-      # CLIは、対象のcommitの設定に依らないよう、mainの内容で準備してから、対象のcommitを別のディレクトリへ取り出す。
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
@@ -109,23 +67,12 @@ jobs:
       - name: Install Vercel CLI
         run: npm install --global vercel@69.2.0
 
-      - name: Checkout the target commit
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.resolve-commit.outputs.sha }}
-          path: target
-          persist-credentials: false
-
-      # commitをcheckoutするとブランチ名が無くなるため、Vercelの画面で分かるように付ける。
+      # Vercelの画面でどのブランチの配信かが分かるように、ブランチ名を付ける。
       - name: Deploy the preview
-        working-directory: target
-        env:
-          BRANCH: ${{ inputs.branch }}
-          SHA: ${{ needs.resolve-commit.outputs.sha }}
         run: |
-          url=$(vercel deploy --yes --meta githubDeployment=1 --meta githubCommitRef="$BRANCH")
+          url=$(vercel deploy --yes --meta githubDeployment=1 --meta githubCommitRef="$GITHUB_REF_NAME")
           if [[ $url != https://* ]]; then
             echo "::error::プレビューの配信のURLを取得できません。"
             exit 1
           fi
-          echo "プレビュー: $url(commit $SHA)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "プレビュー: $url(commit $GITHUB_SHA)" | tee -a "$GITHUB_STEP_SUMMARY"
