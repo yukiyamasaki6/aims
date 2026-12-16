@@ -42,7 +42,7 @@ function failureView(result: string | null): OpeningView {
 }
 
 // ラウンドの値と、自分が呼んだ取得の最新の結果から、表示を決める。結果がnullは、結果待ちか、まだ呼んでいない。
-export function openingViewOf(
+function openingViewOf(
   round: RoundView,
   roundResult: RefreshResult | null,
   facesResult: FetchResult<unknown>["status"] | null,
