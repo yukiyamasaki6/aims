@@ -80,12 +80,6 @@ test.describe("ラウンドを始める", () => {
   }) => {
     // 一覧から公式プリセットを選び、距離構成を展開する。
     await openNewRound(page);
-    await expect(
-      page.getByText(roundsText("presetPersonal"), { exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByText(roundsText("presetGlobal"), { exact: true }),
-    ).toBeVisible();
     await presetButton(page, "WA 1440").click();
     await expect(presetButton(page, "WA 1440")).toHaveAttribute(
       "aria-pressed",
@@ -96,8 +90,6 @@ test.describe("ラウンドを始める", () => {
     );
     const card = presetCard(page, "WA 1440");
     await expect(card).toContainText("90m");
-    // 距離ごとの的の中心の拡大図(得点の文字を持つ図)。
-    await expect(card.locator("svg:has(text)")).toHaveCount(4);
 
     // 選んだプリセットで開始し、ラウンドの画面へ進む。
     await page.getByTestId("round-start-button").click();

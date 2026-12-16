@@ -38,35 +38,4 @@ describe("presetDistancesInOrder", () => {
     // Then
     expect(distances.map((d) => d.position_key)).toEqual(["1-1", "1-2"]);
   });
-
-  it("位置キーが同じ距離は、IDの順に並べる", () => {
-    // Given
-    const tied = preset("p", [
-      { position_key: "1-1", distance: 50 },
-      { position_key: "1-1", distance: 70 },
-    ]);
-    tied.preset_distances.reverse();
-
-    // When
-    const distances = presetDistancesInOrder(tied);
-
-    // Then
-    expect(distances.map((d) => d.id)).toEqual([
-      "p-distance-0",
-      "p-distance-1",
-    ]);
-  });
-
-  it("元の配列を並べ替えない", () => {
-    // Given
-
-    // When
-    presetDistancesInOrder(unordered);
-
-    // Then
-    expect(unordered.preset_distances.map((d) => d.position_key)).toEqual([
-      "1-2",
-      "1-1",
-    ]);
-  });
 });

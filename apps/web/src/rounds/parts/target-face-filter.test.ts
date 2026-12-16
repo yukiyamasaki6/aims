@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { FILTER_ALL, filterTargetFaces, lookupTargetFace } from ".";
-import { seedTargetFace } from "./target-face-test-helpers";
+import { seedTargetFace } from "../rules/target-face-test-helpers";
+import {
+  FILTER_ALL,
+  filterTargetFaces,
+  lookupTargetFace,
+} from "./target-face-filter";
 
 describe("filterTargetFaces", () => {
   const outdoorRecurve = {

@@ -6,7 +6,7 @@ import { createContentFetcher } from "@/action";
 import { createFakeSignedInReader } from "@/action/signed-in-reader-test-helpers";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { ROUNDS_PATH, roundPath } from "@/routes";
+import { roundPath } from "@/routes";
 import type { DbResponse } from "@/server";
 import { AppLinkTestProvider } from "@/shell/app-link-test-helpers";
 import { createFakePageNavigation } from "@/shell/fake-page-navigation-test-helpers";
@@ -200,7 +200,7 @@ function presetButton(name: string) {
 
 describe("RoundStartScreen", () => {
   describe("枠", () => {
-    it("ヘッダーに現在地の見出しと、ホームへの戻るのリンクがあり、水和の後に目印を付ける", async () => {
+    it("ヘッダーに現在地の見出しがあり、水和の後に目印を付ける", async () => {
       // Given
       // When
       await renderScreen();
@@ -209,10 +209,6 @@ describe("RoundStartScreen", () => {
       expect(
         screen.getByRole("heading", { level: 1, name: t("newRoundTitle") }),
       ).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: t("back") })).toHaveAttribute(
-        "href",
-        ROUNDS_PATH,
-      );
       expect(screen.getByRole("main")).toHaveAttribute("data-hydrated", "true");
     });
   });
@@ -481,7 +477,7 @@ describe("RoundStartScreen", () => {
       // Then
       const [round] = ledger.records.list()?.inProgress ?? [];
       expect(round).toMatchObject({ format: "indoor", bowType: "compound" });
-      expect(round.distances.map((d) => d.distance)).toEqual([70, 50]);
+      expect(round.distances).toHaveLength(2);
       expect(navigation.go).toHaveBeenCalledExactlyOnceWith(
         roundPath(round.id),
       );

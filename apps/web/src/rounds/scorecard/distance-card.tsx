@@ -1,11 +1,10 @@
 import { ChevronRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/ui";
-import { DistanceInfo } from "../parts";
+import { DistanceInfo, lookupTargetFace } from "../parts";
 import {
   type Distance,
   endSubtotal,
-  lookupTargetFace,
   type ScoreSummary,
   type ScoringTargetFace,
   type Shot,

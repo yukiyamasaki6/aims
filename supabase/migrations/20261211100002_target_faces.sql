@@ -5,7 +5,7 @@ set lock_timeout = '1s';
 set statement_timeout = '5s';
 
 -- 的。公式の的は、固定のIDと配置で下のデータとして定義する。
--- 配置とスポットの座標の整合は、supabase/tests/target_faces.sqlで確かめる。
+-- 配置とスポットの座標は、同じ変更でそろえる。
 CREATE TABLE public.target_faces (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,

@@ -420,15 +420,3 @@ export function seedTargetFace(key: SeedTargetFaceKey): TargetFaceOption {
 export function seedTargetFaces(): TargetFaceOption[] {
   return (Object.keys(SEED_ROWS) as SeedTargetFaceKey[]).map(seedTargetFace);
 }
-
-// 弓種、スポット、リングの配列を逆にした的。並びに結果が依存しないことを確かめるために使う。
-export function withReversedArrays(face: TargetFaceOption): TargetFaceOption {
-  return {
-    ...face,
-    bow_type: [...face.bow_type].reverse(),
-    target_face_spots: [...face.target_face_spots].reverse().map((spot) => ({
-      ...spot,
-      target_face_rings: [...spot.target_face_rings].reverse(),
-    })),
-  };
-}

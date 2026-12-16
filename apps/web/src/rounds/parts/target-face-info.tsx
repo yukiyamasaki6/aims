@@ -226,7 +226,7 @@ function RingCircle({
       r={ring.radius}
       fill={ring.color}
       stroke={ring.line_color ?? "none"}
-      strokeWidth={ring.line_color ? strokeWidth : 0}
+      strokeWidth={strokeWidth}
     />
   );
 }

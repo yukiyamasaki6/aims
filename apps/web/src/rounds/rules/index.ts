@@ -69,14 +69,11 @@ export {
   roundTablesFromCreated,
   selectRoundState,
 } from "./state";
-export {
-  FILTER_ALL,
-  filterTargetFaces,
-  lookupTargetFace,
-  type TargetFaceOption,
-  type TargetFaceRing,
-  type TargetFaceSpotLayout,
-  type TargetFaceView,
+export type {
+  TargetFaceOption,
+  TargetFaceRing,
+  TargetFaceSpotLayout,
+  TargetFaceView,
 } from "./target-face";
 export {
   type DistanceConfigErrors,

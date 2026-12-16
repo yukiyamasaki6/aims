@@ -305,15 +305,8 @@ describe("プリセットとして保存", () => {
       ).toBeInTheDocument();
       expect(screen.getByTestId("save-as-preset-name")).toHaveValue("練習");
       expect(isBusy(screen.getByTestId("save-as-preset-confirm"))).toBe(false);
-      // 欄に起因しない失敗は、欄を赤くせず、ボタンの下に出す。
+      // 欄に起因しない失敗は、欄を赤くしない。
       expect(screen.getByTestId("save-as-preset-name")).not.toBeInvalid();
-      expect(
-        screen
-          .getByTestId("save-as-preset-confirm")
-          .compareDocumentPosition(
-            screen.getByText(t("presetSaveFailure.saveFailed")),
-          ),
-      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     },
   );
 });

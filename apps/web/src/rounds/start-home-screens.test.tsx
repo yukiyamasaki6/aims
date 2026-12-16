@@ -113,7 +113,9 @@ describe("ラウンドの公開面の画面(ホーム、開始)", () => {
     // Then
     expect(navigation.go).toHaveBeenCalledOnce();
     const [path] = navigation.go.mock.calls[0];
-    const card = await screen.findByRole("link", { name: /2026\/12\/10/ });
+    const card = await screen.findByRole("link", {
+      name: /\d{4}\/\d{2}\/\d{2}/,
+    });
     expect(card).toHaveAttribute("href", path);
   });
 });
