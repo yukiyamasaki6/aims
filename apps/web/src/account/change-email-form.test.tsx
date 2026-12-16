@@ -26,21 +26,15 @@ const code = "123456";
 // 外部のTurnstileウィジェット(iframe)を包むコンポーネントのため境界としてモックし、onVerifyの発火を制御する。
 const turnstile = vi.hoisted(() => ({
   onVerify: undefined as ((token: string | null) => void) | undefined,
-  onFailed: undefined as (() => void) | undefined,
 }));
 vi.mock("./turnstile", () => ({
-  Turnstile: forwardRef<
-    unknown,
-    {
-      onVerify: (token: string | null) => void;
-      onFailed?: () => void;
-    }
-  >(function TurnstileStub(props, ref) {
-    turnstile.onVerify = props.onVerify;
-    turnstile.onFailed = props.onFailed;
-    useImperativeHandle(ref, () => ({ reset: vi.fn() }));
-    return <div data-testid="turnstile-stub" />;
-  }),
+  Turnstile: forwardRef<unknown, { onVerify: (token: string | null) => void }>(
+    function TurnstileStub(props, ref) {
+      turnstile.onVerify = props.onVerify;
+      useImperativeHandle(ref, () => ({ reset: vi.fn() }));
+      return <div data-testid="turnstile-stub" />;
+    },
+  ),
 }));
 
 const summaryOf = (email: string): AccountSummary => ({
@@ -355,38 +349,6 @@ describe("メールアドレス変更画面の部品", () => {
       expect(
         screen.queryByText(authText("fieldError.captcha.incomplete")),
       ).not.toBeInTheDocument();
-    });
-
-    it("セキュリティチェックの完了を待つ間は、再送のボタンを押せない", async () => {
-      // Given
-      const { clock } = setup();
-      const user = userEvent.setup();
-      await advanceToCodeStep(user);
-      waitOutCooldown(clock);
-
-      // When
-      await user.click(resendButton());
-
-      // Then
-      expect(resendButton()).toBeDisabled();
-    });
-
-    it("再送の待ちの間にチェックが失敗すると、チェックの失敗の文言を表示し、再送を頼まない", async () => {
-      // Given
-      const { authenticator, clock } = setup();
-      const user = userEvent.setup();
-      await advanceToCodeStep(user);
-      waitOutCooldown(clock);
-      await user.click(resendButton());
-
-      // When
-      act(() => turnstile.onFailed?.());
-
-      // Then
-      expect(
-        screen.getByText(authText("fieldError.captcha.incomplete")),
-      ).toBeInTheDocument();
-      expect(authenticator.resendEmailChangeCode).not.toHaveBeenCalled();
     });
   });
 

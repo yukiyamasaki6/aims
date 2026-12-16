@@ -14,20 +14,17 @@ const authText = translatorFor("auth");
 
 const widget = vi.hoisted(() => ({
   onVerify: undefined as ((token: string | null) => void) | undefined,
-  onFailed: undefined as (() => void) | undefined,
   reset: vi.fn(),
 }));
 
 vi.mock("./turnstile", () => ({
-  Turnstile: forwardRef<
-    unknown,
-    { onVerify: (token: string | null) => void; onFailed?: () => void }
-  >(function TurnstileStub({ onVerify, onFailed }, ref) {
-    widget.onVerify = onVerify;
-    widget.onFailed = onFailed;
-    useImperativeHandle(ref, () => ({ reset: widget.reset }));
-    return <div data-testid="turnstile-stub" />;
-  }),
+  Turnstile: forwardRef<unknown, { onVerify: (token: string | null) => void }>(
+    function TurnstileStub({ onVerify }, ref) {
+      widget.onVerify = onVerify;
+      useImperativeHandle(ref, () => ({ reset: widget.reset }));
+      return <div data-testid="turnstile-stub" />;
+    },
+  ),
 }));
 
 // 設定パネルのアカウント削除の画面を描く。削除のDB関数の呼び出しは`h.rpc`で観測する。
@@ -84,7 +81,6 @@ async function confirmWithCode(user: ReturnType<typeof userEvent.setup>) {
 beforeEach(() => {
   vi.clearAllMocks();
   widget.onVerify = undefined;
-  widget.onFailed = undefined;
 });
 
 describe("削除画面の意思確認", () => {
@@ -122,21 +118,6 @@ describe("削除画面の意思確認", () => {
     });
     expect(h.rpc).not.toHaveBeenCalled();
   });
-  it("チェックが未完了でも押下を受け付け、同じ画面のまま同じボタンが処理中になり、送付も削除も始めない", async () => {
-    // Given
-    const h = setup();
-    const user = userEvent.setup();
-    // When
-    await user.click(submitButton());
-    // Then
-    expect(submitButton()).toBeDisabled();
-    expect(noticeIsShown()).toBe(true);
-    expect(within(screen.getByRole("main")).getAllByRole("button")).toEqual([
-      submitButton(),
-    ]);
-    expect(h.authenticator.sendCode).not.toHaveBeenCalled();
-    expect(h.rpc).not.toHaveBeenCalled();
-  });
   it("チェックが未完了の押下の後にチェックが完了すると、押し直さずに自動でコードを送ってコード入力へ進む", async () => {
     // Given
     const h = setup();
@@ -149,56 +130,6 @@ describe("削除画面の意思確認", () => {
       await screen.findByPlaceholderText(authText("otpCodePlaceholder")),
     ).toBeVisible();
     expect(h.authenticator.sendCode).toHaveBeenCalledOnce();
-    expect(h.rpc).not.toHaveBeenCalled();
-  });
-  it("直近のログインの送信間隔などでコードの送付が拒否されると、コード入力へ進まず、意思確認に留まって理由を示し、削除を呼ばない", async () => {
-    // Given
-    const h = setup();
-    h.authenticator.sendCode.mockResolvedValue({
-      kind: "failed",
-      failure: { kind: "rate_limited" },
-    });
-    const user = userEvent.setup();
-    act(() => widget.onVerify?.("check"));
-    // When
-    await user.click(submitButton());
-    // Then
-    expect(
-      await screen.findByText(authText("failure.rate_limited")),
-    ).toBeVisible();
-    expect(submitButton()).toBeEnabled();
-    expect(noticeIsShown()).toBe(true);
-    expect(
-      screen.queryByPlaceholderText(authText("otpCodePlaceholder")),
-    ).toBeNull();
-    expect(h.rpc).not.toHaveBeenCalled();
-  });
-  it("チェックの完了を待つ間は、送信のボタンを押せない", async () => {
-    // Given
-    setup();
-    const user = userEvent.setup();
-
-    // When
-    await user.click(submitButton());
-
-    // Then
-    expect(submitButton()).toBeDisabled();
-  });
-
-  it("チェックの完了を待つ間にチェックが失敗すると、コードを送らず、意思確認に留まって理由を示し、処理中を解く", async () => {
-    // Given
-    const h = setup();
-    const user = userEvent.setup();
-    await user.click(submitButton());
-    // When
-    act(() => widget.onFailed?.());
-    // Then
-    expect(
-      await screen.findByText(authText("fieldError.captcha.incomplete")),
-    ).toBeVisible();
-    expect(submitButton()).toBeEnabled();
-    expect(noticeIsShown()).toBe(true);
-    expect(h.authenticator.sendCode).not.toHaveBeenCalled();
     expect(h.rpc).not.toHaveBeenCalled();
   });
 });

@@ -21,6 +21,7 @@ const accepted: CallResult = { kind: "accepted" };
 
 const widget = vi.hoisted(() => ({
   onVerify: undefined as ((token: string | null) => void) | undefined,
+  onFailed: undefined as (() => void) | undefined,
   siteKey: undefined as string | undefined,
   waiting: undefined as boolean | undefined,
 }));
@@ -32,10 +33,12 @@ vi.mock("./turnstile", () => ({
     {
       siteKey: string;
       onVerify: (token: string | null) => void;
+      onFailed: () => void;
       waiting: boolean;
     }
-  >(function TurnstileStub({ siteKey, onVerify, waiting }, ref) {
+  >(function TurnstileStub({ siteKey, onVerify, onFailed, waiting }, ref) {
     widget.onVerify = onVerify;
+    widget.onFailed = onFailed;
     widget.siteKey = siteKey;
     widget.waiting = waiting;
     useImperativeHandle(ref, () => ({ reset: () => {} }));
@@ -78,6 +81,7 @@ async function sendEmail(user: ReturnType<typeof userEvent.setup>) {
 
 beforeEach(() => {
   widget.onVerify = undefined;
+  widget.onFailed = undefined;
   widget.siteKey = undefined;
   widget.waiting = undefined;
 });
@@ -449,6 +453,30 @@ describe("サインインの画面のメールのコード", () => {
     expect(
       screen.getByRole("button", { name: authText("emailContinue") }),
     ).toBeDisabled();
+    expect(h.authenticator.sendCode).not.toHaveBeenCalled();
+  });
+  // チェックの待ちを解く結線は、メールの確認コードを使う3機能(サインイン・メール変更・退会)で共通のため、ここだけが持つ。
+  it("チェックの完了を待つ間にチェックが失敗すると、送付せず、チェックの失敗の文言を示し、送信のボタンを押せるようにする", async () => {
+    // Given
+    const h = setup();
+    h.render();
+    const user = userEvent.setup();
+    await user.type(
+      screen.getByPlaceholderText(authText("emailPlaceholder")),
+      "archer@example.test",
+    );
+    await user.click(
+      screen.getByRole("button", { name: authText("emailContinue") }),
+    );
+    // When
+    act(() => widget.onFailed?.());
+    // Then
+    expect(
+      await screen.findByText(authText("fieldError.captcha.incomplete")),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: authText("emailContinue") }),
+    ).toBeEnabled();
     expect(h.authenticator.sendCode).not.toHaveBeenCalled();
   });
 

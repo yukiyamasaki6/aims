@@ -27,6 +27,7 @@ function setup({
     ...harness,
     view,
     authenticator: h.authenticator,
+    connectivity: h.connectivity,
     clock: h.clock,
     loadReplacing: h.page.loadReplacing,
     procedure: h.account.signIn,
@@ -362,6 +363,48 @@ describe("送付の開始の判定", () => {
     // Then
     expect(h.authenticator.sendCode).not.toHaveBeenCalled();
     expect(h.view.observedState.awaitingCheck).toBe(true);
+  });
+  it("チェックを待つ間に、トークンが無いまま再び押しても、状態を変えない", async () => {
+    // Given
+    const h = setup({ token: null });
+    await h.procedure.sendCode({ email }, h.view);
+    const waiting = h.view.observedState;
+    // When
+    await h.procedure.sendCode({ email }, h.view);
+    // Then
+    expect(h.view.observedState).toEqual(waiting);
+    expect(h.authenticator.sendCode).not.toHaveBeenCalled();
+  });
+  it("待ちが解けた後に押すと、すぐには誤りを示さず、再び待つ", async () => {
+    // Given
+    const h = setup({ token: null });
+    await h.procedure.sendCode({ email }, h.view);
+    h.view.dispatch({ type: "checkWaitReleased" });
+    // When
+    await h.procedure.sendCode({ email }, h.view);
+    // Then
+    expect(h.view.observedState).toMatchObject({
+      pending: "send",
+      awaitingCheck: true,
+      error: null,
+    });
+    expect(h.view.observedState.fieldErrors.captcha).toBeUndefined();
+  });
+  it("チェックを待つ間にトークンが届いた後にオフラインなら、送付せず待ちを解き、オフラインを示す", async () => {
+    // Given
+    const h = setup({ token: null });
+    await h.procedure.sendCode({ email }, h.view);
+    h.view.dispatch({ type: "captchaChecked", token: "late-check" });
+    h.connectivity.goOffline();
+    // When
+    await h.procedure.sendCode({ email }, h.view);
+    // Then
+    expect(h.authenticator.sendCode).not.toHaveBeenCalled();
+    expect(h.view.observedState).toMatchObject({
+      error: "offline",
+      pending: null,
+      awaitingCheck: false,
+    });
   });
   it("送付の実行中は、送付も確認も受け付けず、入力に不備があっても状態を変えない", async () => {
     // Given
