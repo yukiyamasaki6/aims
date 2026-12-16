@@ -130,13 +130,13 @@ export function scoreShot(
   };
 }
 
-// 指しているマスの矢を消す。マスは指したままにする。矢が無ければ何もしない。
+// 指しているマスの矢を消す。マスは指したままにする。何も指していなければ何もしない(矢の有無は、クリアのボタンが押せるかで画面が決める)。
 export function clearShot(
   input: ShotInputState,
   ctx: ShotInputContext,
 ): ShotInputState {
-  if (!input.pointer || !isClearable(input, ctx.state.shots)) return input;
   const cell = input.pointer;
+  if (!cell) return input;
   const { before } = ctx.setShot(cell, null);
   return { ...input, ...recorded(input, { cell, before, after: null }) };
 }
