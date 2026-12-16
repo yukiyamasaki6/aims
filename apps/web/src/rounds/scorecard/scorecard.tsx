@@ -187,10 +187,13 @@ function ScorecardTitle({
   const records = useRoundRecords();
   if (state.readOnly) {
     // 名前が空なら、編集できる名前と同じく、名前が無いことを薄い「ラウンド名」で示す。
+    // 文字の大きさは、編集できる名前と、ヘッダーの「プリセット」にそろえる。
     return (
-      state.roundConfig.name || (
-        <span className="text-muted-foreground">{t("roundName")}</span>
-      )
+      <span className="block truncate text-sm">
+        {state.roundConfig.name || (
+          <span className="text-muted-foreground">{t("roundName")}</span>
+        )}
+      </span>
     );
   }
   return (
