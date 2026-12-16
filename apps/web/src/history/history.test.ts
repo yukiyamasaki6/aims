@@ -68,7 +68,8 @@ const csvOf = (result: FetchResult<Blob | null>) => textOf(fileOf(result));
 const run = (
   rig: ReturnType<typeof setupHistory>,
   input: HistoryInput = DEFAULT_HISTORY_INPUT,
-) => rig.history.exportRounds(input);
+  isCurrent = () => true,
+) => rig.history.exportRounds({ input, isCurrent });
 
 const FACE_122 = seedTargetFace("A1");
 const FACE_80 = seedTargetFace("A2");
@@ -572,6 +573,41 @@ describe("exportRounds", () => {
           exportCalls(rig).length,
           rig.fetchTargetFaces.mock.calls.length,
         ]).toEqual(calls);
+      },
+    );
+  });
+
+  describe("実行の無効化", () => {
+    // 無効かは、的の取得と続きの取得の前に確かめる。
+    it.each<["初回" | "続き", [number, number]]>([
+      ["初回", [1, 0]],
+      ["続き", [2, 1]],
+    ])(
+      "%sの取得中に無効になったら、次の取得を始めず失敗で終える",
+      async (step, expected) => {
+        // Given
+        const respond = exportResponder(exportEntries(1001));
+        let current = true;
+        const invalidate = (at: string) => {
+          if (at === step) current = false;
+        };
+        const rig = setupHistory({
+          rpc: async (_name, args) => {
+            invalidate(args.p_ids === null ? "初回" : "続き");
+            return respond(args);
+          },
+          faces: async () => ({ status: "ok", data: [seedTargetFace("A1")] }),
+        });
+
+        // When
+        const result = await run(rig, DEFAULT_HISTORY_INPUT, () => current);
+
+        // Then
+        expect([
+          exportCalls(rig).length,
+          rig.fetchTargetFaces.mock.calls.length,
+        ]).toEqual(expected);
+        expect(result).toEqual({ status: "error" });
       },
     );
   });

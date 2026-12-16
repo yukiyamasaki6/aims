@@ -508,7 +508,7 @@ describe("点数一覧のCSV出力", () => {
   });
 
   describe("画面を離れる", () => {
-    it("出力中に画面を離れると、取得が終わっても保存しない", async () => {
+    it("出力中に画面を離れると、保存せず次の取得をしない", async () => {
       // Given
       exportEntries = manyEntries(501);
       const pending = holdExport();
@@ -521,7 +521,7 @@ describe("点数一覧のCSV出力", () => {
       await release(pending);
 
       // Then
-      await waitFor(() => expect(exportCalls()).toHaveLength(2));
+      expect(exportCalls()).toHaveLength(1);
       expect(downloads.saved).toEqual([]);
     });
   });
