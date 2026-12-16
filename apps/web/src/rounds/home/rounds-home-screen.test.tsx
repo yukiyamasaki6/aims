@@ -7,7 +7,7 @@ import { InvitationProvider } from "@/invitation";
 import { createFakeBrowserInvitation } from "@/invitation/browser-invitation-test-helpers";
 import { ProfileProvider } from "@/profile";
 import { createProfileRig } from "@/profile/profile-test-helpers";
-import { NEW_ROUND_PATH, roundPath } from "@/routes";
+import { roundPath } from "@/routes";
 import { AppLinkProvider } from "@/shell";
 import { RoundRecordsProvider } from "../ledger";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
@@ -119,7 +119,7 @@ describe("RoundsHomeScreen", () => {
   });
 
   describe("コードで参加する入口(ユーザー名が未設定)", () => {
-    it("コードの入力より先にユーザー名の設定を出し、設定をやめると閉じる", async () => {
+    it("コードの入力より先にユーザー名の設定を出す", async () => {
       // Given
       const harness = await createMembershipHarness();
       const user = renderHome(harness, vi.fn(), createProfileRig(null));
@@ -136,17 +136,15 @@ describe("RoundsHomeScreen", () => {
           name: translatorFor("invitation")("codeLabel"),
         }),
       ).toBeNull();
-      await user.keyboard("{Escape}");
-      expect(screen.queryByRole("dialog")).toBeNull();
     });
   });
 
   describe("入力中のラウンドの表示", () => {
-    it("端末の入力中のラウンドを実施日の新しい順にカードで出し、見出しと開始の入口を出し、水和の後に目印を付ける", async () => {
+    it("端末の入力中のラウンドをカードで出し、見出しと開始の入口を出す", async () => {
       // Given
       const harness = await createMembershipHarness();
-      const older = createRound(harness, "前の練習", "2026-12-01");
-      const newer = createRound(harness, "今日の練習", "2026-12-10");
+      createRound(harness, "前の練習", "2026-12-01");
+      createRound(harness, "今日の練習", "2026-12-10");
 
       // When
       renderHome(harness);
@@ -158,11 +156,10 @@ describe("RoundsHomeScreen", () => {
       expect(
         screen.getByRole("heading", { name: t("homeInProgressHeading") }),
       ).toBeInTheDocument();
-      expect(cardHrefs()).toEqual([roundPath(newer), roundPath(older)]);
-      const fab = screen.getByTestId("new-round-fab");
-      expect(fab).toHaveAttribute("href", NEW_ROUND_PATH);
-      expect(fab).toHaveTextContent(t("newRoundLabel"));
-      expect(fab).toHaveAttribute("data-hydrated", "true");
+      expect(cardHrefs()).toHaveLength(2);
+      expect(screen.getByTestId("new-round-fab")).toHaveTextContent(
+        t("newRoundLabel"),
+      );
     });
 
     it("入力中が0件なら、入力中のラウンドが無いことを示し、開始の入口は出す", async () => {

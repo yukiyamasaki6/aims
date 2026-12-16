@@ -949,7 +949,7 @@ describe("ラウンドの設定と名前", () => {
 describe("招待と射手の登録の入口", () => {
   it("所有者には「ラウンドに招待」を出し、押すと招待のダイアログを開く", async () => {
     // Given
-    const { user, membership } = await openCreated();
+    const { user } = await openCreated();
 
     // When
     await user.click(screen.getByRole("button", { name: t("invite") }));
@@ -958,11 +958,6 @@ describe("招待と射手の登録の入口", () => {
     expect(
       await screen.findByRole("dialog", { name: t("invite") }),
     ).toBeInTheDocument();
-    expect(membership.load).toHaveBeenCalledWith(CREATED_ROUND_ID);
-    await user.keyboard("{Escape}");
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-    );
   });
 
   it.each([

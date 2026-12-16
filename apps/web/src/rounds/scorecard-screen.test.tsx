@@ -114,7 +114,7 @@ async function renderDetail(path: string, offline = false) {
 }
 
 describe("ラウンドの公開面の画面(詳細)", () => {
-  it("開始した端末のラウンドを、文脈の内側で、通信を待たずに描き、水和の目印を付ける", async () => {
+  it("開始した端末のラウンドを、文脈の内側で、通信を待たずに描く", async () => {
     // Given: 開始の画面で始め、詳細の経路へ移る。
     const { navigation, rendered, tree, user } = await renderDetail(
       `${ROUNDS_PATH}/new`,
@@ -130,7 +130,6 @@ describe("ラウンドの公開面の画面(詳細)", () => {
     expect(
       await screen.findByTestId("round-config-summary"),
     ).toBeInTheDocument();
-    expect(document.querySelector('[data-hydrated="true"]')).not.toBeNull();
   });
 
   it("オフラインで端末に無いラウンドを開くと、通信の復帰を待って取り直す", async () => {

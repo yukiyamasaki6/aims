@@ -141,19 +141,6 @@ describe("サインインの画面の枠", () => {
       expect(screen.queryByRole("link", { name: legalText(kind) })).toBeNull();
     }
   });
-
-  it("水和の後、送付のフォームに水和の目印を付ける", async () => {
-    // Given
-    const h = setup();
-
-    // When
-    h.render();
-
-    // Then
-    await waitFor(() =>
-      expect(document.querySelector('[data-hydrated="true"]')).not.toBeNull(),
-    );
-  });
 });
 
 describe("サインインの画面", () => {

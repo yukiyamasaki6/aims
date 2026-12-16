@@ -45,13 +45,12 @@ afterEach(() => {
 });
 
 describe("端末に保持しているラウンド", () => {
-  it("通信を待たずに表示し、表示したときだけ水和の目印を付ける", async () => {
+  it("通信を待たずに表示する", async () => {
     // Given / When
-    const { container } = await renderScorecard({ prepare: createRound });
+    await renderScorecard({ prepare: createRound });
 
     // Then
     expect(await screen.findByTestId("shot-cell-1-1-1")).toBeInTheDocument();
-    expect(container.querySelector('[data-hydrated="true"]')).not.toBeNull();
   });
 });
 

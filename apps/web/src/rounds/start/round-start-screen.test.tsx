@@ -200,7 +200,7 @@ function presetButton(name: string) {
 
 describe("RoundStartScreen", () => {
   describe("枠", () => {
-    it("ヘッダーに現在地の見出しがあり、水和の後に目印を付ける", async () => {
+    it("ヘッダーに現在地の見出しがある", async () => {
       // Given
       // When
       await renderScreen();
@@ -209,7 +209,6 @@ describe("RoundStartScreen", () => {
       expect(
         screen.getByRole("heading", { level: 1, name: t("newRoundTitle") }),
       ).toBeInTheDocument();
-      expect(screen.getByRole("main")).toHaveAttribute("data-hydrated", "true");
     });
   });
 
