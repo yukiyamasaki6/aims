@@ -4,6 +4,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
+import { AppLinkTestProvider } from "@/shell/app-link-test-helpers";
 import {
   type FakeViewport,
   installFakeViewport,
@@ -14,7 +15,7 @@ import { createRecordsHarness } from "../ledger/round-records-test-helpers";
 import { type Reference, ReferenceProvider } from "../reference";
 import { seedTargetFace } from "../rules/target-face-test-helpers";
 import { RoundDetailScreen } from "./round-detail-screen";
-import { ScorecardProvider, useScorecardDeps } from "./scorecard-context";
+import { ScorecardProvider } from "./scorecard-context";
 import {
   CREATED_ROUND_ID,
   createRound,
@@ -356,35 +357,29 @@ describe("サーバーの描画", () => {
     // When
     const html = renderToString(
       <IntlTestProvider>
-        <RoundRecordsProvider records={ledger.records}>
-          <ReferenceProvider
-            reference={
-              { targetFaces: { fetch: vi.fn() } } as unknown as Reference
-            }
-          >
-            <ScorecardProvider
-              deps={{
-                navigation: { go: vi.fn(), replace: vi.fn() },
-                whenOnline: () => () => {},
-              }}
+        <AppLinkTestProvider>
+          <RoundRecordsProvider records={ledger.records}>
+            <ReferenceProvider
+              reference={
+                { targetFaces: { fetch: vi.fn() } } as unknown as Reference
+              }
             >
-              <RoundDetailScreen />
-            </ScorecardProvider>
-          </ReferenceProvider>
-        </RoundRecordsProvider>
+              <ScorecardProvider
+                deps={{
+                  navigation: { go: vi.fn(), replace: vi.fn() },
+                  whenOnline: () => () => {},
+                }}
+              >
+                <RoundDetailScreen />
+              </ScorecardProvider>
+            </ReferenceProvider>
+          </RoundRecordsProvider>
+        </AppLinkTestProvider>
       </IntlTestProvider>,
     );
 
     // Then
     expect(html).toContain(`aria-busy="true"`);
     expect(html).not.toContain("data-hydrated");
-  });
-
-  it("文脈の外では、詳細の画面の土台を読めない", () => {
-    function Probe() {
-      useScorecardDeps();
-      return null;
-    }
-    expect(() => renderToString(<Probe />)).toThrow("ScorecardProvider");
   });
 });

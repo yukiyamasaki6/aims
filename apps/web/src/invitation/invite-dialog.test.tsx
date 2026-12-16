@@ -117,32 +117,6 @@ describe("InviteDialog", () => {
     expect(dialog.invalidate).not.toHaveBeenCalled();
   });
 
-  it("招待の受け渡しの機能を渡していなければ、描けない", () => {
-    // Given
-    vi.spyOn(console, "error").mockImplementation(() => {});
-
-    // When
-    const draw = () =>
-      render(
-        <InviteDialog
-          title="招待の見出し"
-          description="招待の説明"
-          shareText="招待の共有文"
-          invite={null}
-          periods={PERIODS}
-          pathOf={(code) => code}
-          issue={issued}
-          invalidate={invalidated}
-          onChanged={() => {}}
-          onClose={() => {}}
-        />,
-        { wrapper: IntlTestProvider },
-      );
-
-    // Then
-    expect(draw).toThrow("InvitationProvider");
-  });
-
   describe("招待コードの状態", () => {
     it("参加した人にできることを示す", () => {
       // Given

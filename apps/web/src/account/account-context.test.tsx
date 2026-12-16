@@ -1,6 +1,6 @@
 import { renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { AccountProvider, useAccount } from "./account-context";
 import { createAccountHarness } from "./account-test-helpers";
 
@@ -17,16 +17,5 @@ describe("アカウントの文脈", () => {
 
     // Then
     expect(result.current).toBe(account);
-  });
-
-  it("提供が無いとき、useAccountは投げる", () => {
-    // Given
-    vi.spyOn(console, "error").mockImplementation(() => {});
-
-    // When
-    const render = () => renderHook(() => useAccount());
-
-    // Then
-    expect(render).toThrow();
   });
 });

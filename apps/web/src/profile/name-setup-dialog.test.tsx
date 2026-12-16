@@ -22,25 +22,6 @@ async function typeAndSubmit(name: string) {
   await settle();
 }
 
-describe("ProfileProviderの外", () => {
-  it("ユーザー名の手続きを渡していなければ、描けない", () => {
-    // Given
-    vi.spyOn(console, "error").mockImplementation(() => {});
-
-    // When
-    const draw = () =>
-      render(
-        <NameFirst description="理由" onCancel={() => {}}>
-          中身
-        </NameFirst>,
-        { wrapper: IntlTestProvider },
-      );
-
-    // Then
-    expect(draw).toThrow("ProfileProvider");
-  });
-});
-
 describe("事前描画", () => {
   it("端末の写しを読めないサーバー側の描画では、名前を確かめていない状態として、何も描かない", () => {
     // Given

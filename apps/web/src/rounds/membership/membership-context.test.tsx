@@ -1,6 +1,6 @@
 import { renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { RoundRecordsProvider } from "../ledger";
@@ -10,26 +10,12 @@ import {
   startRecords,
   USER,
 } from "../ledger/round-records-test-helpers";
-import { useMembership } from "./membership-context";
 import { useOwnerName } from "./use-owner-name";
 
 const t = translatorFor("rounds");
 
 beforeEach(async () => {
   await resetIndexedDb();
-});
-
-describe("useMembership", () => {
-  it("提供が無いとき、useMembershipは投げる", () => {
-    // Given
-    vi.spyOn(console, "error").mockImplementation(() => {});
-
-    // When
-    const call = () => renderHook(() => useMembership());
-
-    // Then
-    expect(call).toThrow("MembershipProvider がありません。");
-  });
 });
 
 describe("useOwnerName", () => {

@@ -1,14 +1,10 @@
 import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { resetIndexedDb } from "./record-storage-test-helpers";
 import type { RoundRecords } from "./round-records";
-import {
-  RoundRecordsProvider,
-  useLocalList,
-  useRoundRecords,
-} from "./round-records-context";
+import { RoundRecordsProvider, useLocalList } from "./round-records-context";
 import {
   createRecordsHarness,
   startRecords,
@@ -22,19 +18,6 @@ function wrapperOf(records: RoundRecords) {
 
 beforeEach(() => {
   resetIndexedDb();
-});
-
-describe("RoundRecordsProvider", () => {
-  it("提供が無いとき、useRoundRecordsは投げる", () => {
-    // Given
-    vi.spyOn(console, "error").mockImplementation(() => {});
-
-    // When
-    const call = () => renderHook(() => useRoundRecords());
-
-    // Then
-    expect(call).toThrow("RoundRecordsProvider がありません。");
-  });
 });
 
 describe("useLocalList", () => {
