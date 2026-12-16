@@ -341,7 +341,7 @@ describe("HistoryScreen", () => {
 
       // Then
       expect(
-        await screen.findByText("該当するラウンドがありません"),
+        await screen.findByText(roundsText("historyEmpty")),
       ).toBeInTheDocument();
       expect(screen.queryAllByRole("listitem")).toHaveLength(0);
       expect(screen.queryByText(roundsText("historyEnd"))).toBeNull();
@@ -1034,7 +1034,7 @@ describe("HistoryScreen", () => {
   });
 
   describe("一覧の末尾", () => {
-    it("続きがなく1件以上あるときは「以上です」を出す", async () => {
+    it("続きがなく1件以上あるときは「記録は以上です」を出す", async () => {
       // Given
       fetchResolves(completed);
 
