@@ -40,10 +40,7 @@ export function useCsvExport(input: HistoryInput) {
     void run(
       true,
       async () => {
-        const result = await history.exportRounds({
-          input,
-          isCurrent: () => alive.current,
-        });
+        const result = await history.exportRounds(input);
         if (alive.current && result.status === "ok" && result.data !== null) {
           saveCsv(result.data, history.csvFileName());
         }

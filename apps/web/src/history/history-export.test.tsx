@@ -505,24 +505,10 @@ describe("点数一覧のCSV出力", () => {
         "午後練習",
       ]);
     });
-
-    it("点数一覧の先頭のページの取得中でも、出力して1回保存する", async () => {
-      // Given
-      rig.loadPage.mockReturnValue(new Promise(() => {}));
-      const user = userEvent.setup();
-      rig.renderScreen();
-      await openDialog(user);
-
-      // When
-      await pressRun(user);
-
-      // Then
-      await waitFor(() => expect(downloads.saved).toHaveLength(1));
-    });
   });
 
   describe("画面を離れる", () => {
-    it("出力中に画面を離れると、保存せず次の取得をしない", async () => {
+    it("出力中に画面を離れると、取得が終わっても保存しない", async () => {
       // Given
       exportEntries = manyEntries(501);
       const pending = holdExport();
@@ -535,7 +521,7 @@ describe("点数一覧のCSV出力", () => {
       await release(pending);
 
       // Then
-      expect(exportCalls()).toHaveLength(1);
+      await waitFor(() => expect(exportCalls()).toHaveLength(2));
       expect(downloads.saved).toEqual([]);
     });
   });

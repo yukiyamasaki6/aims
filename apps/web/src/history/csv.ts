@@ -171,11 +171,11 @@ function roundExportItemCsvOf(input: {
   return lines.join("");
 }
 
-// 受け取ったラウンドを、1回分ごとのCSVの断片にする。ラウンドと行は持ち続けない。round_numberは、回をまたいで受け取った順に1から振る。
+// 受け取ったラウンドを、1回分ごとのCSVの断片にする。round_numberは、回をまたいで受け取った順に1から振る。
 export function createCsvFile(faces: readonly TargetFaceOption[]) {
   const targetFaces = new Map(faces.map((face) => [face.id, face]));
   let roundNumber = 0;
-  const parts: Blob[] = [];
+  const parts: string[] = [];
   return {
     append(items: readonly RoundExportItem[]): void {
       let text = "";
@@ -183,7 +183,7 @@ export function createCsvFile(faces: readonly TargetFaceOption[]) {
         roundNumber += 1;
         text += roundExportItemCsvOf({ item, roundNumber, targetFaces });
       }
-      parts.push(new Blob([text]));
+      parts.push(text);
     },
     // BOM付きの見出し1行に、受け取った順の行をつないだ1つのファイル。出すラウンドがなければファイルを作らない(対象0件)。
     toFile(): Blob | null {

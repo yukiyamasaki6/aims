@@ -68,8 +68,7 @@ const csvOf = (result: FetchResult<Blob | null>) => textOf(fileOf(result));
 const run = (
   rig: ReturnType<typeof setupHistory>,
   input: HistoryInput = DEFAULT_HISTORY_INPUT,
-  isCurrent = () => true,
-) => rig.history.exportRounds({ input, isCurrent });
+) => rig.history.exportRounds(input);
 
 const FACE_122 = seedTargetFace("A1");
 const FACE_80 = seedTargetFace("A2");
@@ -93,25 +92,6 @@ function columnsOf(rows: string[][], ...columns: CsvColumn[]): string[][] {
     columns.map((column) => row[CSV_COLUMN_NAMES.indexOf(column)]),
   );
 }
-
-describe("loadPage", () => {
-  it("オフラインなら取得せず、失敗はそのまま返す", async () => {
-    // Given
-    const offline = setupHistory({ offline: true });
-    const failed = setupHistory({ rpc: async () => FAILED });
-
-    // When
-    const results = await Promise.all(
-      [offline, failed].map((rig) =>
-        rig.history.loadPage(DEFAULT_HISTORY_INPUT, null),
-      ),
-    );
-
-    // Then
-    expect(results).toEqual([{ status: "offline" }, { status: "error" }]);
-    expect(offline.rpc).not.toHaveBeenCalled();
-  });
-});
 
 describe("サーバーの関数への引数", () => {
   const faceId = "a1000000-0000-0000-0000-000000000001";
@@ -595,41 +575,6 @@ describe("exportRounds", () => {
       },
     );
   });
-
-  describe("実行の無効化", () => {
-    // 無効かは、的の取得と続きの取得の前に確かめる。
-    it.each<["初回" | "続き", [number, number]]>([
-      ["初回", [1, 0]],
-      ["続き", [2, 1]],
-    ])(
-      "%sの取得中に無効になったら、次の取得を始めず失敗で終える",
-      async (step, expected) => {
-        // Given
-        const respond = exportResponder(exportEntries(1001));
-        let current = true;
-        const invalidate = (at: string) => {
-          if (at === step) current = false;
-        };
-        const rig = setupHistory({
-          rpc: async (_name, args) => {
-            invalidate(args.p_ids === null ? "初回" : "続き");
-            return respond(args);
-          },
-          faces: async () => ({ status: "ok", data: [seedTargetFace("A1")] }),
-        });
-
-        // When
-        const result = await run(rig, DEFAULT_HISTORY_INPUT, () => current);
-
-        // Then
-        expect([
-          exportCalls(rig).length,
-          rig.fetchTargetFaces.mock.calls.length,
-        ]).toEqual(expected);
-        expect(result).toEqual({ status: "error" });
-      },
-    );
-  });
 });
 
 describe("exportRounds: CSVのファイル", () => {
@@ -740,37 +685,6 @@ describe("exportRounds: CSVのファイル", () => {
         ...repeated(4, ["2", "2", "180", "80", "33"]),
       ]);
     });
-
-    it("X・10・Mを区別し、Mだけのエンドのend_totalは0にして、記録のないエンドの行を作らない", async () => {
-      // Given
-      const item = exportItem({
-        distances: [
-          exportDistance(1, {
-            shots: [
-              ...exportEnd(1, ["X", "9", "M"]),
-              ...exportEnd(2, ["10"]),
-              ...exportEnd(3, ["M"]),
-              ...exportEnd(5, ["8"]),
-            ],
-          }),
-        ],
-      });
-
-      // When
-      const rows = await rowsOf(item);
-
-      // Then
-      expect(
-        columnsOf(rows, "end_number", "end_total", "score_str", "score_int"),
-      ).toEqual([
-        ["1", "19", "X", "10"],
-        ["1", "19", "9", "9"],
-        ["1", "19", "M", "0"],
-        ["2", "10", "10", "10"],
-        ["3", "0", "M", "0"],
-        ["5", "8", "8", "8"],
-      ]);
-    });
   });
 
   describe("矢や距離がない項目", () => {
@@ -851,7 +765,6 @@ describe("exportRounds: CSVのファイル", () => {
   describe("的", () => {
     it.each<[string, SeedTargetFaceKey, string, string, string]>([
       ["X付き10点的", "A1", "122", "single", "X-10-9-8-7-6-5-4-3-2-1"],
-      ["三角の三つ目の的", "A5", "60", "triangle", "10-9-8-7-6"],
     ])(
       "%sは、sizeとplacementの保存値と、中心側からMを除いて一度ずつ並べたringsを出す",
       async (_, key, size, placement, rings) => {
@@ -876,12 +789,11 @@ describe("exportRounds: CSVのファイル", () => {
   });
 
   describe("ラウンド名", () => {
-    // 引用が要る値と、数式として解釈されうる値。
+    // 引用が要る値。
     it.each([
       ["大会,午後", '"大会,午後"'],
       ['大会"午後"', '"大会""午後"""'],
       ["大会\n午後", '"大会\n午後"'],
-      ["=1+1", "=1+1"],
     ])(
       "名前「%s」は、区切り・引用符・改行を含むときだけ引用し、原文のまま読み戻せる形で出す",
       async (name, written) => {

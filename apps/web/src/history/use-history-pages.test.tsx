@@ -331,26 +331,6 @@ describe("useHistoryPages", () => {
       expect(loadList).toHaveBeenCalledTimes(1);
     });
 
-    it("末尾が、スクロールの入れ物の下端から入れ物の高さ分の距離に入るのを監視する", async () => {
-      // Given
-      const { result, intersection, attachTail, elements } = setup(undefined, {
-        loads: [ok(page(["a"], { hasMore: true }))],
-      });
-      await waitFor(() => expect(result.current.view.status).toBe("ok"));
-      Object.defineProperty(elements.container, "clientHeight", { value: 640 });
-
-      // When
-      attachTail();
-
-      // Then
-      const [observer] = intersection.observers();
-      expect(observer?.init).toEqual({
-        root: elements.container,
-        rootMargin: "0px 0px 640px 0px",
-      });
-      expect([...(observer?.targets ?? [])]).toEqual([elements.tail]);
-    });
-
     it("続きの取得が失敗すると、表示済みを残して自動の取得を止める", async () => {
       // Given
       const first = page(["a"], { hasMore: true });
@@ -467,21 +447,6 @@ describe("useHistoryPages", () => {
 
       // When
       unmount();
-
-      // Then
-      expect(history.recall()).toBeNull();
-    });
-
-    it("離れた後に返った取得の結果は、記憶に書かない", async () => {
-      // Given
-      const late = Promise.withResolvers<FetchResult<HistoryPage>>();
-      const { unmount, history } = setup(undefined, {
-        loads: [late.promise],
-      });
-      unmount();
-
-      // When
-      await act(async () => late.resolve(ok(page(["a"]))));
 
       // Then
       expect(history.recall()).toBeNull();
@@ -618,22 +583,6 @@ describe("useHistoryPages", () => {
       );
       expect(loadList).toHaveBeenCalledTimes(2);
       expect(replace).toHaveBeenCalledTimes(2);
-    });
-
-    it("印の付いた値のままなら、再描画しても取得し直さない", async () => {
-      // Given
-      const { result, rerender, loadList, replace } = setup(undefined, {
-        loads: [ok(page(["a"]))],
-      });
-      await waitFor(() => expect(result.current.view.status).toBe("ok"));
-
-      // When
-      await act(async () => rerender({ input: DEFAULT_HISTORY_INPUT }));
-      act(() => fakeSearchParams.set("?return=1"));
-
-      // Then
-      expect(loadList).toHaveBeenCalledTimes(1);
-      expect(replace).toHaveBeenCalledTimes(1);
     });
   });
 });

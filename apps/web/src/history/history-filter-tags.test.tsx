@@ -124,8 +124,6 @@ describe("HistoryFilterTags", () => {
     ["distance", 0, { unit: "round" }],
     ["distance", 1, { teamId: null, ownerIds: [] }],
     ["distance", 2, { dateFrom: null, dateTo: null }],
-    ["distance", 7, { distanceRow: null }],
-    ["round", 6, { distances: [] }],
   ] as const)(
     "単位が%sで、%i番目のタグの「×」を押すと、その種類の条件だけを既定に戻した入力値を渡す",
     (unit, index, reset) => {

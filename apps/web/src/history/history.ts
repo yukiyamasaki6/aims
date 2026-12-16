@@ -56,10 +56,6 @@ type StoredView = {
 
 // 出力の1回に受け取るラウンドの件数。
 const EXPORT_PAGE_SIZE = 500;
-const EXPORT_FAILED = { status: "error" } as const;
-
-// 出力の要求。`isCurrent`が偽になった実行は、次の取得を始めずに終える(その結果は画面が捨てる)。
-type ExportRequest = { input: HistoryInput; isCurrent: () => boolean };
 
 export type History = ReturnType<typeof createHistory>;
 
@@ -104,14 +100,11 @@ export function createHistory(deps: HistoryDeps) {
     );
 
   // 条件に合うラウンドを、出力の時点のサーバーの値で、500件ずつ受け取ってCSVにする。成功の値はCSVのファイルで、対象0件はnull。
-  async function exportRounds({
-    input,
-    isCurrent,
-  }: ExportRequest): Promise<FetchResult<Blob | null>> {
-    // 項目を持ち続けないよう、応答は1つの変数に上書きする。
+  async function exportRounds(
+    input: HistoryInput,
+  ): Promise<FetchResult<Blob | null>> {
     let page = await exportPage(input, null);
     if (page.status !== "ok") return page;
-    if (!isCurrent()) return EXPORT_FAILED;
     const faces = await rounds.fetchTargetFaces();
     if (faces.status !== "ok") return faces;
     const csv = createCsvFile(faces.data);
@@ -122,7 +115,6 @@ export function createHistory(deps: HistoryDeps) {
       received < ids.length;
       received += EXPORT_PAGE_SIZE
     ) {
-      if (!isCurrent()) return EXPORT_FAILED;
       page = await exportPage(
         input,
         ids.slice(received, received + EXPORT_PAGE_SIZE),

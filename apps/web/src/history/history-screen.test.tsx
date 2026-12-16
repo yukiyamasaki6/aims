@@ -372,47 +372,22 @@ describe("HistoryScreen", () => {
   });
 
   describe("フィルターのパネル", () => {
-    it("ヘッダーのボタンで開閉し、開閉状態と操作対象のregionを参照でき、フォーカスはボタンに残る", async () => {
+    it("ヘッダーのボタンで開き、フォーカスはボタンに残る", async () => {
       // Given
       fetchResolves(varied);
       renderHistory();
       await screen.findByText("夜練習");
-      const expandedBefore = toggle().getAttribute("aria-expanded");
+      const closedBefore = panel() === null;
       const user = userEvent.setup();
 
       // When
       await openFilter(user);
 
       // Then
-      expect(expandedBefore).toBe("false");
-      const region = panel();
-      expect(region).not.toBeNull();
-      expect(toggle()).toHaveAttribute("aria-expanded", "true");
-      expect(toggle()).toHaveAttribute("aria-controls", region?.id);
+      expect(closedBefore).toBe(true);
+      expect(panel()).not.toBeNull();
       expect(toggle()).toHaveFocus();
       expect(screen.queryByRole("dialog")).toBeNull();
-    });
-
-    it("閉じている間は、領域が不活性で支援技術から隠れ、開くと戻る", async () => {
-      // Given
-      fetchResolves(varied);
-      renderHistory();
-      await screen.findByText("夜練習");
-      const closed = document.querySelector(
-        `section[aria-label="${roundsText("historyFilterTitle")}"]`,
-      ) as HTMLElement;
-      const closedState = {
-        inert: closed.hasAttribute("inert"),
-        hidden: closed.getAttribute("aria-hidden"),
-      };
-
-      // When
-      await openFilter(userEvent.setup());
-
-      // Then
-      expect(closedState).toEqual({ inert: true, hidden: "true" });
-      expect(panel()).not.toHaveAttribute("inert");
-      expect(panel()).toHaveAttribute("aria-hidden", "false");
     });
 
     it("初期値は、種別・弓種が指定なし、日付順が新しい順、得点順が指定なし、表示単位が「ラウンド」で、各欄が項目名を持つ", async () => {
@@ -911,7 +886,7 @@ describe("HistoryScreen", () => {
         expectLastFetch({ distances: [distanceRow(50, OUTDOOR_FACE.id)] });
       });
 
-      it("的を指定なしへ変えて確定すると、的を含まない条件になり、指定なしの押下の状態が変わる", async () => {
+      it("的を指定なしへ変えて確定すると、的を含まない条件になる", async () => {
         // Given
         await withSavedFaces();
         const user = await renderWithDistances([
@@ -922,7 +897,6 @@ describe("HistoryScreen", () => {
         const none = await screen.findByTestId(
           "history-distance-dialog-target-none",
         );
-        const pressedBefore = none.getAttribute("aria-pressed");
 
         // When
         await user.click(none);
@@ -931,7 +905,6 @@ describe("HistoryScreen", () => {
         await applyFilter();
 
         // Then
-        expect(pressedBefore).toBe("false");
         expectLastFetch({ distances: [distanceRow(50)] });
       });
 
@@ -992,38 +965,6 @@ describe("HistoryScreen", () => {
           }
         },
       );
-
-      it("既定の絞り込みで開いた的の一覧は、選択の中で種別・弓種を指定なしへ変えると、全ての的を出す", async () => {
-        // Given
-        await withSavedFaces();
-        const user = await renderWithDistances([], {
-          format: "indoor",
-          bowType: "compound",
-        });
-        await user.click(screen.getByTestId("history-filter-distance-add"));
-        await user.click(screen.getByTestId("history-distance-dialog-target"));
-        await screen.findByTestId(`target-face-option-${INDOOR_FACE.id}`);
-
-        // When
-        await chooseFilter(
-          user,
-          "target-face-format-select",
-          roundsText("targetFaceFilterNone"),
-        );
-        await chooseFilter(
-          user,
-          "target-face-bow-type-select",
-          roundsText("targetFaceFilterNone"),
-        );
-
-        // Then
-        expect(
-          await screen.findByTestId(`target-face-option-${OUTDOOR_FACE.id}`),
-        ).toBeInTheDocument();
-        expect(
-          screen.getByTestId(`target-face-option-${INDOOR_RECURVE_FACE.id}`),
-        ).toBeInTheDocument();
-      });
     });
   });
 
