@@ -52,7 +52,6 @@ type ScorecardProps = {
 };
 
 // 表示できるラウンドの画面。ラウンドの変更は、記録の持ち主の意図として渡す(表示中だけ描くため、意図は表示中にだけ起きる)。
-// 水和の印(data-hydrated)は、表示できる内容を描いた時点で付ける。E2Eは操作の前にこの印を待つ(取得中の枠には付けない)。
 export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
   // 読むだけのラウンドは、入力中でも矢を指さず、設定のダイアログを開かない。
   const inProgress = isRoundInProgress(state) && !state.readOnly;
@@ -90,7 +89,7 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
         />
       }
     >
-      <div data-hydrated="true" className="@container flex h-full">
+      <div className="@container flex h-full">
         <div className="flex min-w-0 flex-1 flex-col">
           <ScrollArea keypad={keypad}>
             <ScorecardBody

@@ -35,6 +35,7 @@ test("射手2の行で共同所有者を選んで割り当て、射手2を選ん
   const roundId = await addRound(owner, "射手の共有", "2026-08-24");
   await page.goto(`/rounds/${roundId}`);
   await waitForHydration(page);
+  await expect(page.getByTestId("round-summary")).toBeVisible();
 
   // 射手割当の前提として共同所有者を準備し、射手を登録を開く。
   const mateSession = await signInAsTestUser(mate.email);

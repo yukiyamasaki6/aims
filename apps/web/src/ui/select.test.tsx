@@ -144,17 +144,19 @@ describe("Select 無効と見出し", () => {
     await user.click(screen.getByRole("combobox"));
 
     // Then
+    // 開く操作は非同期のため、押した直後に選択肢が無いことだけでは、開かないことを確かめられない。トリガーが無効であることを確かめる。
+    expect(screen.getByRole("combobox")).toBeDisabled();
     expect(screen.queryByRole("option")).not.toBeInTheDocument();
   });
 
-  it("labelHiddenなら、項目名を画面に出さず、読み上げの名前にしてトリガーを引ける", () => {
+  it("labelHiddenなら、項目名を画面に出さず、トリガーの名前にする", () => {
     // Given
 
     // When
     renderSelect({ labelHidden: true });
 
     // Then
-    expect(screen.getByText("色")).toHaveClass("sr-only");
+    expect(screen.queryByText("色")).toBeNull();
     expect(screen.getByRole("combobox", { name: "色" })).toBeInTheDocument();
   });
 });

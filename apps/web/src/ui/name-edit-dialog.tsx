@@ -4,7 +4,7 @@ import { Pencil } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { BusyButton } from "./busy-button";
-import { Dialog, DialogContent, DialogTitle } from "./dialog";
+import { Dialog, DialogContent } from "./dialog";
 import { FieldError } from "./field-error";
 import { Input } from "./input";
 import { useOperation } from "./use-operation";
@@ -44,10 +44,9 @@ export function NameForm({
   const [invalid, setInvalid] = useState<string | null>(null);
   const { pending, failure, setFailure, run } = useOperation<true, string>();
   const busy = pending !== null;
-  // 取り外されるときは、処理中を解いて親へ知らせる(親が処理中のまま閉じ込められない)。
+  // 処理中かを親へ知らせる。取り外された後に開き直すと、描き直しの最初の通知が処理中を解く。
   useEffect(() => {
     onBusyChange?.(busy);
-    return () => onBusyChange?.(false);
   }, [busy, onBusyChange]);
 
   async function submit(event: FormEvent) {
@@ -121,9 +120,8 @@ export function NameEditDialog({
       }}
     >
       {/* ほかのダイアログの中から開くことがあるため、nestedにする。 */}
-      <DialogContent nested>
+      <DialogContent nested aria-label={title}>
         <div className="flex flex-col gap-3">
-          <DialogTitle className="sr-only">{title}</DialogTitle>
           {description && <p className="text-sm">{description}</p>}
           <NameForm
             {...fields}

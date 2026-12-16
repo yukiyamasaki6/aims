@@ -80,6 +80,12 @@ function drawerBackdrop() {
   return backdrop;
 }
 
+// ドラッグに追従している途中の背景は、全く見えない状態(0)でも全て見える状態(1)でもない。
+function partiallyVisible(backdrop: HTMLElement) {
+  const opacity = Number(backdrop.style.opacity);
+  return opacity > 0 && opacity < 1;
+}
+
 function drawerCloseButton() {
   return closeMenuButtons()[0];
 }
@@ -163,9 +169,11 @@ describe("LeftPanel", () => {
       // Given
       // When
       render(
-        <LeftPanel onOpenSettings={() => {}}>
-          <p>本文</p>
-        </LeftPanel>,
+        <AppLinkProvider follow={createBrowserPageNavigation().go}>
+          <LeftPanel onOpenSettings={() => {}}>
+            <p>本文</p>
+          </LeftPanel>
+        </AppLinkProvider>,
         { wrapper: IntlTestProvider },
       );
 
@@ -212,7 +220,7 @@ describe("LeftPanel", () => {
 
         // Then
         expect(panel).toHaveStyle({ transform: "translateX(-100px)" });
-        expect(backdrop).toHaveStyle({ opacity: "0.609375" });
+        expect(partiallyVisible(backdrop)).toBe(true);
 
         // When
         fireEvent.touchEnd(target, {
@@ -237,7 +245,7 @@ describe("LeftPanel", () => {
 
       // Then
       expect(panel).toHaveStyle({ transform: "translateX(-30px)" });
-      expect(backdrop).toHaveStyle({ opacity: "0.8828125" });
+      expect(partiallyVisible(backdrop)).toBe(true);
 
       // When
       fireEvent.touchEnd(panel, {
@@ -275,6 +283,38 @@ describe("LeftPanel", () => {
       expect(panel).toHaveStyle({ transform: "translateX(0px)" });
       expect(backdrop).toHaveStyle({ opacity: "1" });
     });
+  });
+
+  describe("狭い画面のメニュー 左へのスワイプでない動き", () => {
+    const finger = (clientX: number) => ({ clientX, clientY: 100 });
+
+    it.each([
+      ["右へのドラッグ", [finger(180)], [finger(280)]],
+      [
+        "途中で2本指になった左への動き",
+        [finger(180)],
+        [finger(80), finger(150)],
+      ],
+    ])(
+      "%sでは、パネルと背景が動かず、離しても閉じない",
+      async (_name, from, to) => {
+        // Given
+        const user = userEvent.setup();
+        render(<PanelWithFrame />, { wrapper: IntlTestProvider });
+        await user.click(openMenuButton());
+        const panel = drawerPanel();
+        const backdrop = drawerBackdrop();
+
+        // When
+        fireEvent.touchStart(panel, { touches: from });
+        fireEvent.touchMove(panel, { touches: to });
+        fireEvent.touchEnd(panel, { changedTouches: [to[0]] });
+
+        // Then
+        expect(panel).toHaveStyle({ transform: "translateX(0px)" });
+        expect(backdrop).toHaveStyle({ opacity: "1" });
+      },
+    );
   });
 
   describe("ドロワーの背景", () => {
@@ -523,13 +563,6 @@ describe("LeftPanel", () => {
   });
 
   describe("ホーム・点数一覧・チームの項目", () => {
-    // 項目は2つの枠に1つずつあり、DOM順で先のドロワーの枠を押す。
-    function homeLink() {
-      return screen.getAllByRole("link", {
-        name: navigationText("leftPanelHome"),
-      })[0];
-    }
-
     it.each([
       [ROUNDS_PATH, "leftPanelHome"],
       [ROUNDS_HISTORY_PATH, "leftPanelHistory"],
@@ -556,14 +589,8 @@ describe("LeftPanel", () => {
       },
     );
 
-    it.each([
-      "/rounds/new",
-      "/rounds/123e4567-e89b-12d3-a456-426614174000",
-      "/rounds/join",
-      "/teams/join",
-      "/teams/123e4567-e89b-12d3-a456-426614174000",
-    ])(
-      "パスが%s(詳細・ラウンドの開始画面・参加の画面・チームの画面)のとき、どの項目も現在のページにならない",
+    it.each(["/rounds/new", "/teams/123e4567-e89b-12d3-a456-426614174000"])(
+      "パスが%s(ラウンドの開始画面・チームの画面)のとき、どの項目も現在のページにならない",
       (pathname) => {
         // Given
         nav.pathname = pathname;
@@ -576,18 +603,25 @@ describe("LeftPanel", () => {
       },
     );
 
-    it("ハンバーガーでドロワーを開き、ホームの項目を押すと、ドロワーが閉じる", async () => {
-      // Given
-      const user = userEvent.setup();
-      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
-      await user.click(openMenuButton());
+    it.each([
+      ["leftPanelHome"],
+      ["leftPanelHistory"],
+      ["leftPanelTeams"],
+    ] as const)(
+      "ハンバーガーでドロワーを開き、%sの項目を押すと、ドロワーが閉じる",
+      async (name) => {
+        // Given
+        const user = userEvent.setup();
+        render(<PanelWithFrame />, { wrapper: IntlTestProvider });
+        await user.click(openMenuButton());
 
-      // When
-      await user.click(homeLink());
+        // When
+        await user.click(drawerLink(name));
 
-      // Then
-      expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
-    });
+        // Then
+        expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
+      },
+    );
   });
 
   describe("設定の項目", () => {

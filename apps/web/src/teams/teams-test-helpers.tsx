@@ -352,7 +352,6 @@ export function createTeamsRig(
   const teams = createTeams({
     database: fake.database,
     content,
-    pageNavigation: navigation.pageNavigation,
     connectivity,
   });
   const profile = createProfile({
@@ -394,7 +393,12 @@ export function renderWithTeams(
           invitation={rig.browser.invitation}
           navigation={rig.browser.navigation}
         >
-          <TeamsProvider teams={rig.teams}>{children}</TeamsProvider>
+          <TeamsProvider
+            teams={rig.teams}
+            navigation={rig.navigation.pageNavigation}
+          >
+            {children}
+          </TeamsProvider>
         </InvitationProvider>
       </ProfileProvider>
     </AppLinkProvider>

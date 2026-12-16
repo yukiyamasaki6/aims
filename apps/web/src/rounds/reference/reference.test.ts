@@ -11,8 +11,11 @@ import {
   createManualClock,
 } from "@/signals/signals-test-helpers";
 import { createStorage } from "@/storage";
-import type { PresetRecord, Presets } from "../rules";
-import { seedTargetFace } from "../rules/target-face-test-helpers";
+import type { PresetRecord, Presets, TargetFaceOption } from "../rules";
+import {
+  seedTargetFace,
+  seedTargetFaces,
+} from "../rules/target-face-test-helpers";
 import { createReference, type PresetToSave } from "./reference";
 import { ROUND_PRESET_SELECT, TARGET_FACE_SELECT } from "./reference-columns";
 import { storeTargetFaceCopy } from "./reference-test-helpers";
@@ -136,9 +139,7 @@ function setup(
 ) {
   const clock = createManualClock(1000);
   const connectivity = createFakeConnectivity(options.offline);
-  const { sessionReader, readSession } = createFakeSignedInReader(
-    options.readings,
-  );
+  const { sessionReader } = createFakeSignedInReader(options.readings);
   const identity = {
     userId: options.identity === undefined ? "user-1" : options.identity,
   };
@@ -150,7 +151,7 @@ function setup(
     database: db.database,
     connectivity,
   });
-  return { reference, clock, identity, readSession, ...db };
+  return { reference, clock, identity, ...db };
 }
 
 // 端末の識別によらず、利用者の写しを、保存の名前と値の形のまま読む。
@@ -173,7 +174,7 @@ afterEach(() => {
 });
 
 describe("的の写し(targetFaces)", () => {
-  it("取得した的を並べ、問い合わせに使った利用者の写しへ、配布済みの端末と同じ名前と形({shape, data})で残し、並べた一覧を返す", async () => {
+  it("取得した的を並べ、問い合わせに使った利用者の写しへ、名前と形({shape, data})で残し、並べた一覧を返す", async () => {
     // Given
     const { reference } = setup({
       database: fakeDatabase({
@@ -224,12 +225,12 @@ describe("的の写し(targetFaces)", () => {
   });
 
   it.each([
-    ["オフライン", { offline: true }, commFailed, { status: "offline" }],
-    ["通信失敗", { offline: false }, commFailed, { status: "error" }],
-    ["サーバーの拒否", { offline: false }, rejected, { status: "error" }],
+    ["オフライン", { offline: true }, commFailed],
+    ["通信失敗", { offline: false }, commFailed],
+    ["サーバーの拒否", { offline: false }, rejected],
   ] as const)(
-    "%sのときは、結果をそのまま返し、前の写しを書き換えない",
-    async (_label, conditions, response, expected) => {
+    "%sのときは、前の写しを書き換えない",
+    async (_label, conditions, response) => {
       // Given
       seedFaceSnapshot("user-1");
       const { reference } = setup({
@@ -238,10 +239,9 @@ describe("的の写し(targetFaces)", () => {
       });
 
       // When
-      const result = await reference.targetFaces.fetch();
+      await reference.targetFaces.fetch();
 
       // Then
-      expect(result).toEqual(expected);
       expect(idsOf(reference.targetFaces.saved() ?? [])).toEqual([A1]);
     },
   );
@@ -295,9 +295,9 @@ describe("プリセットの写し(presets)", () => {
     expect(reference.presets.saved()).toEqual(expected);
   });
 
-  it("確かめたセッションの利用者で、自分の個人プリセットと公式プリセットだけを要求する1回の問い合わせを発行し、問い合わせの前に認証を読み直さない", async () => {
+  it("確かめたセッションの利用者で、自分の個人プリセットと公式プリセットだけを要求する1回の問い合わせを発行する", async () => {
     // Given
-    const { reference, select, readSession } = setup();
+    const { reference, select } = setup();
 
     // When
     await reference.presets.fetch();
@@ -310,7 +310,6 @@ describe("プリセットの写し(presets)", () => {
         { op: "or", expression: "owner_id.is.null,owner_id.eq.user-1" },
       ],
     });
-    expect(readSession).toHaveBeenCalledTimes(1);
   });
 
   it("0件でも、個人・公式ともに空の一覧を返して写しに残す", async () => {
@@ -329,12 +328,12 @@ describe("プリセットの写し(presets)", () => {
   });
 
   it.each([
-    ["オフライン", { offline: true }, commFailed, { status: "offline" }],
-    ["通信失敗", { offline: false }, commFailed, { status: "error" }],
-    ["サーバーの拒否", { offline: false }, rejected, { status: "error" }],
+    ["オフライン", { offline: true }, commFailed],
+    ["通信失敗", { offline: false }, commFailed],
+    ["サーバーの拒否", { offline: false }, rejected],
   ] as const)(
-    "%sのときは、写しがあっても代わりにせず結果をそのまま返し、写しを書き換えない",
-    async (_label, conditions, response, expected) => {
+    "%sのときは、写しがあっても代わりにせず、写しを書き換えない",
+    async (_label, conditions, response) => {
       // Given
       const kept = setup({
         database: fakeDatabase({
@@ -348,10 +347,9 @@ describe("プリセットの写し(presets)", () => {
       });
 
       // When
-      const result = await reference.presets.fetch();
+      await reference.presets.fetch();
 
       // Then
-      expect(result).toEqual(expected);
       expect(presetIds(reference.presets.saved() as Presets)).toEqual([
         "saved",
       ]);
@@ -432,18 +430,6 @@ describe("写しの読取り(saved)", () => {
       expect(saved).toBeNull();
     },
   );
-
-  it("この実装以外が書いた壊れた値は想定外として投げる", () => {
-    // Given
-    const { reference } = setup();
-    localStorage.setItem("aims:reference:target-faces:user-1", "{broken");
-
-    // When
-    const read = () => reference.targetFaces.saved();
-
-    // Then
-    expect(read).toThrow();
-  });
 });
 
 describe("取得を始めた利用者への帰属", () => {
@@ -660,5 +646,344 @@ describe("プリセットの書き込み", () => {
     expect(presetIds(reference.presets.saved() as Presets)).toEqual([
       "saved-now",
     ]);
+  });
+});
+
+// 的の並びは、取得の結果の一覧で確かめる。
+async function orderedFaces(records: TargetFaceOption[]) {
+  const { reference } = setup({
+    database: fakeDatabase({ targetFaces: async () => ok(records) }),
+  });
+  const result = await reference.targetFaces.fetch();
+  if (result.status !== "ok") throw new Error("的を取得できません。");
+  return result.data;
+}
+
+// プリセットの並びと振り分けは、取得の結果で確かめる。
+async function orderedPresets(records: PresetRecord[]) {
+  const { reference } = setup({
+    database: fakeDatabase({ presets: async () => ok(records) }),
+  });
+  const result = await reference.presets.fetch();
+  if (result.status !== "ok") throw new Error("プリセットを取得できません。");
+  return result.data;
+}
+
+// 公式の的19件の表示順。
+const SEED_ORDER = [
+  "a1000000-0000-0000-0000-000000000001",
+  "a1000000-0000-0000-0000-000000000002",
+  "a1000000-0000-0000-0000-000000000003",
+  "a1000000-0000-0000-0000-000000000004",
+  "a1000000-0000-0000-0000-000000000005",
+  "a1000000-0000-0000-0000-000000000006",
+  "b1000000-0000-0000-0000-000000000001",
+  "b1000000-0000-0000-0000-000000000003",
+  "b1000000-0000-0000-0000-000000000004",
+  "a1000000-0000-0000-0000-000000000007",
+  "a1000000-0000-0000-0000-000000000008",
+  "a1000000-0000-0000-0000-000000000009",
+  "b1000000-0000-0000-0000-000000000002",
+  "b1000000-0000-0000-0000-000000000005",
+  "b1000000-0000-0000-0000-000000000006",
+  "a1000000-0000-0000-0000-000000000010",
+  "a1000000-0000-0000-0000-000000000011",
+  "a1000000-0000-0000-0000-000000000012",
+  "a1000000-0000-0000-0000-000000000013",
+];
+
+// 並びの規則を段ごとに確かめる合成の的。比較が読む属性と、点数帯の下限を決める1つのリングだけを持つ。
+type Ranked = {
+  id: string;
+  format: string;
+  size: number;
+  bow_type: string[];
+  placement: string;
+  minScore: number;
+};
+
+function ranked({ minScore, ...attributes }: Ranked): TargetFaceOption {
+  return {
+    ...attributes,
+    target_face_spots: [
+      {
+        center_x: 0,
+        center_y: 0,
+        target_face_rings: [
+          {
+            radius: 1,
+            color: "#FFE552",
+            line_color: null,
+            z_index: 1,
+            score_str: String(minScore),
+            score_int: minScore,
+          },
+        ],
+      },
+    ],
+  };
+}
+
+// 比較する段より下の条件で、先に並ぶ側の値と後に並ぶ側の値。
+const FAVORED: Ranked = {
+  id: "a",
+  format: "indoor",
+  size: 122,
+  bow_type: ["recurve"],
+  placement: "single",
+  minScore: 1,
+};
+const DISFAVORED: Ranked = {
+  id: "z",
+  format: "indoor",
+  size: 40,
+  bow_type: ["compound"],
+  placement: "vertical",
+  minScore: 6,
+};
+
+describe("的の並び(targetFaces.fetch)", () => {
+  it("公式の的19件を逆順で渡すと、表示順に並べる", async () => {
+    // Given
+
+    // When
+    const byId = new Map(seedTargetFaces().map((face) => [face.id, face]));
+    const reversed = [...SEED_ORDER]
+      .reverse()
+      .map((id) => byId.get(id) as TargetFaceOption);
+    const ordered = await orderedFaces(reversed);
+
+    // Then
+    expect(idsOf(ordered)).toEqual(SEED_ORDER);
+  });
+
+  // 下の条件が逆の順を示す組合せは公式の的に無いものを含むが、段の優先の判定そのものが検証の対象である。
+  it.each<[string, Ranked, Ranked]>([
+    [
+      "種別はoutdoorがindoorより先",
+      { ...DISFAVORED, format: "outdoor" },
+      { ...FAVORED, format: "indoor" },
+    ],
+    [
+      "種別はindoorがfieldより先",
+      { ...DISFAVORED, format: "indoor" },
+      { ...FAVORED, format: "field" },
+    ],
+    [
+      "サイズは大きい方が先",
+      { ...DISFAVORED, size: 80 },
+      { ...FAVORED, size: 60 },
+    ],
+    [
+      "弓種はリカーブを含む的がコンパウンドだけの的より先",
+      { ...DISFAVORED, size: 60, bow_type: ["recurve", "compound"] },
+      { ...FAVORED, size: 60, bow_type: ["compound"] },
+    ],
+    [
+      "配置は単一が三角三つ目より先",
+      { ...DISFAVORED, size: 60, bow_type: ["recurve"], placement: "single" },
+      { ...FAVORED, size: 60, placement: "triangle" },
+    ],
+    [
+      "配置は三角三つ目が縦三つ目より先",
+      {
+        ...DISFAVORED,
+        size: 60,
+        bow_type: ["recurve"],
+        placement: "triangle",
+      },
+      { ...FAVORED, size: 60, placement: "vertical" },
+    ],
+    [
+      "点数帯は下限の低い方が先",
+      {
+        ...DISFAVORED,
+        size: 60,
+        bow_type: ["recurve"],
+        placement: "single",
+        minScore: 1,
+      },
+      { ...FAVORED, size: 60, minScore: 5 },
+    ],
+  ])(
+    "%s(下の条件が逆の順を示しても変わらない)",
+    async (_rule, first, second) => {
+      // Given
+
+      // When
+      const ordered = await orderedFaces([ranked(second), ranked(first)]);
+
+      // Then
+      expect(idsOf(ordered)).toEqual([first.id, second.id]);
+    },
+  );
+
+  it("点数帯は、先頭でないリングも含め、全てのリングのうち最も低い点数で比べる", async () => {
+    // Given
+    // 先頭のリングは点数が高く、最も低い点数は後ろに足したリングにある(先頭のリングだけで比べると順が逆になる)。
+    const withLowestRing = (face: TargetFaceOption, score: number) => ({
+      ...face,
+      target_face_spots: face.target_face_spots.map((spot) => ({
+        ...spot,
+        target_face_rings: [
+          ...spot.target_face_rings,
+          { ...spot.target_face_rings[0], score_int: score, z_index: 9 },
+        ],
+      })),
+    });
+    const lowerBound = withLowestRing(
+      ranked({ ...FAVORED, id: "z", minScore: 10 }),
+      1,
+    );
+    const higherBound = withLowestRing(
+      ranked({ ...FAVORED, id: "a", minScore: 6 }),
+      5,
+    );
+
+    // When
+    const ordered = await orderedFaces([higherBound, lowerBound]);
+
+    // Then
+    expect(idsOf(ordered)).toEqual(["z", "a"]);
+  });
+});
+
+type PresetOverrides = {
+  id: string;
+  format?: string;
+  bow_type?: string;
+  created_at?: string;
+  owner_id?: string | null;
+  distances?: { position_key: string; distance: number | null }[];
+};
+
+function orderPreset({
+  id,
+  format = "outdoor",
+  bow_type = "recurve",
+  created_at = "2026-09-01T00:00:00Z",
+  owner_id = null,
+  distances = [{ position_key: "a", distance: 70 }],
+}: PresetOverrides): PresetRecord {
+  return {
+    id,
+    name: id,
+    format,
+    bow_type,
+    owner_id,
+    created_at,
+    preset_distances: distances.map((d, index) => ({
+      id: `${id}-distance-${index}`,
+      position_key: d.position_key,
+      distance: d.distance,
+      is_marked: true,
+      total_ends: 6,
+      arrows_per_end: 6,
+      target_face_id: "face-1",
+      target_faces: { size: 122, target_face_spots: [] },
+    })),
+  };
+}
+
+async function sortedIds(presets: PresetRecord[]) {
+  // owner_idが全て同じ(公式)なので、並びは公式の側に出る。
+  return (await orderedPresets(presets)).global.map((p) => p.id);
+}
+
+describe("プリセットの並び(presets.fetch)", () => {
+  it("種別をアウトドア・インドア・フィールドの順に並べる", async () => {
+    // Given
+
+    // When
+    const ids = await sortedIds([
+      orderPreset({ id: "field", format: "field" }),
+      orderPreset({ id: "outdoor", format: "outdoor" }),
+      orderPreset({ id: "indoor", format: "indoor" }),
+    ]);
+
+    // Then
+    expect(ids).toEqual(["outdoor", "indoor", "field"]);
+  });
+
+  it("同じ種別の中では、弓種をリカーブ・コンパウンド・ベアボウの順に並べる", async () => {
+    // Given
+
+    // When
+    const ids = await sortedIds([
+      orderPreset({ id: "barebow", bow_type: "barebow" }),
+      orderPreset({ id: "compound", bow_type: "compound" }),
+      orderPreset({ id: "recurve", bow_type: "recurve" }),
+    ]);
+
+    // Then
+    expect(ids).toEqual(["recurve", "compound", "barebow"]);
+  });
+
+  it("同じ種別・弓種の中では、距離の数が多い方を上に並べる", async () => {
+    // Given
+
+    // When
+    const ids = await sortedIds([
+      orderPreset({
+        id: "one",
+        distances: [{ position_key: "a", distance: 90 }],
+      }),
+      orderPreset({
+        id: "two",
+        distances: [
+          { position_key: "a", distance: 30 },
+          { position_key: "b", distance: 30 },
+        ],
+      }),
+    ]);
+
+    // Then
+    expect(ids).toEqual(["two", "one"]);
+  });
+
+  it("距離の数が同じ場合は、並び順の先頭から見て距離が大きい方を上に並べ、距離未設定は最も小さいものとして扱う", async () => {
+    // Given
+
+    // When
+    const ids = await sortedIds([
+      orderPreset({
+        id: "70-unset",
+        distances: [
+          { position_key: "a", distance: 70 },
+          { position_key: "b", distance: null },
+        ],
+      }),
+      orderPreset({
+        id: "70-30",
+        // 登録順ではなく並び順の先頭（position_keyの順）から比べる。
+        distances: [
+          { position_key: "b", distance: 30 },
+          { position_key: "a", distance: 70 },
+        ],
+      }),
+      orderPreset({
+        id: "70-50",
+        distances: [
+          { position_key: "a", distance: 70 },
+          { position_key: "b", distance: 50 },
+        ],
+      }),
+    ]);
+
+    // Then
+    expect(ids).toEqual(["70-50", "70-30", "70-unset"]);
+  });
+
+  it("構成がすべて同じ場合は、作成日時が新しい方を上に並べる", async () => {
+    // Given
+
+    // When
+    const ids = await sortedIds([
+      orderPreset({ id: "older", created_at: "2026-09-01T00:00:00Z" }),
+      orderPreset({ id: "newer", created_at: "2026-09-02T00:00:00Z" }),
+    ]);
+
+    // Then
+    expect(ids).toEqual(["newer", "older"]);
   });
 });

@@ -34,13 +34,4 @@ describe("homeRoundsOf", () => {
       "same-2",
     ]);
   });
-
-  it("端末の一覧を読み込む前(null)は、何も出さない(null)", () => {
-    // Given
-    // When
-    const rounds = homeRoundsOf(null);
-
-    // Then
-    expect(rounds).toBeNull();
-  });
 });

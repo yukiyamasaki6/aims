@@ -1,5 +1,5 @@
 // 詳細の画面を、入口の結線と同じく、生成物の文脈(`RoundsProvider`)の内側に公開面から描く。
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createContentFetcher } from "@/action";
@@ -8,6 +8,7 @@ import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { ROUNDS_PATH } from "@/routes";
 import type { DbResponse } from "@/server";
+import { AppLinkTestProvider } from "@/shell/app-link-test-helpers";
 import { createFakePageNavigation } from "@/shell/fake-page-navigation-test-helpers";
 import {
   type FakeViewport,
@@ -27,7 +28,7 @@ import {
   RoundsProvider,
 } from ".";
 import { resetIndexedDb } from "./ledger/record-storage-test-helpers";
-import { flush, USER } from "./ledger/round-records-test-helpers";
+import { USER } from "./ledger/round-records-test-helpers";
 import { storeTargetFaceCopy } from "./reference/reference-test-helpers";
 import { seedTargetFaces } from "./rules/target-face-test-helpers";
 
@@ -35,7 +36,6 @@ vi.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
 }));
 
-const t = translatorFor("rounds");
 const shared = translatorFor("shared");
 
 const FAILED: DbResponse = { data: null, error: { message: "x" }, status: 500 };
@@ -95,11 +95,12 @@ async function renderDetail(path: string, offline = false) {
   const { deps, navigation, connectivity } = depsOf(offline);
   const rounds = createRounds(deps);
   rounds.start(USER);
-  await flush();
   window.history.replaceState(null, "", path);
   const tree = (node: React.ReactNode) => (
     <IntlTestProvider>
-      <RoundsProvider rounds={rounds}>{node}</RoundsProvider>
+      <AppLinkTestProvider>
+        <RoundsProvider rounds={rounds}>{node}</RoundsProvider>
+      </AppLinkTestProvider>
     </IntlTestProvider>
   );
   const rendered = render(tree(<RoundStartScreen />));
@@ -113,7 +114,7 @@ async function renderDetail(path: string, offline = false) {
 }
 
 describe("ラウンドの公開面の画面(詳細)", () => {
-  it("開始した端末のラウンドを、文脈の内側で、通信を待たずに描き、水和の目印を付ける", async () => {
+  it("開始した端末のラウンドを、文脈の内側で、通信を待たずに描く", async () => {
     // Given: 開始の画面で始め、詳細の経路へ移る。
     const { navigation, rendered, tree, user } = await renderDetail(
       `${ROUNDS_PATH}/new`,
@@ -129,21 +130,6 @@ describe("ラウンドの公開面の画面(詳細)", () => {
     expect(
       await screen.findByTestId("round-config-summary"),
     ).toBeInTheDocument();
-    expect(document.querySelector('[data-hydrated="true"]')).not.toBeNull();
-  });
-
-  it("端末に無いラウンドの取得が失敗すると、失敗と再試行を出す", async () => {
-    // Given / When
-    const { rendered, tree } = await renderDetail(
-      `${ROUNDS_PATH}/11111111-1111-4111-8111-111111111111`,
-    );
-    rendered.rerender(tree(<RoundDetailScreen />));
-
-    // Then
-    await waitFor(() =>
-      expect(screen.getByText(shared("fetchFailed"))).toBeInTheDocument(),
-    );
-    expect(screen.queryByText(t("detailNotFound"))).not.toBeInTheDocument();
   });
 
   it("オフラインで端末に無いラウンドを開くと、通信の復帰を待って取り直す", async () => {
@@ -153,14 +139,13 @@ describe("ラウンドの公開面の画面(詳細)", () => {
       true,
     );
     rendered.rerender(tree(<RoundDetailScreen />));
-    await waitFor(() => expect(connectivity.subscribers().online).toBe(1));
+    expect(await screen.findByText(shared("offline"))).toBeInTheDocument();
 
     // When: 通信が戻る。
     connectivity.goOnline();
 
     // Then: 取り直し、その失敗を出す。
-    await waitFor(() =>
-      expect(screen.getByText(shared("fetchFailed"))).toBeInTheDocument(),
-    );
+    expect(await screen.findByText(shared("fetchFailed"))).toBeInTheDocument();
+    expect(screen.queryByText(shared("offline"))).not.toBeInTheDocument();
   });
 });

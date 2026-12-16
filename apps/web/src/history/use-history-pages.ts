@@ -68,7 +68,7 @@ export function useHistoryPages(options: Options) {
   const pages: Pages = state.key === key ? state : { key, ...LOADING };
   const latest = useRef<Latest>({ input, pages, people });
   latest.current = { input, pages, people };
-  // 古い取得の結果を捨てるための世代。取得の組が替わる・離れるたびに進める。
+  // 古い取得の結果を捨てるための世代。取得の組が替わるたびに進める(離れた後の結果は、外れた画面の状態への設定で何も起きない)。
   const generation = useRef(0);
   const restorable = useRef(marked);
   const pendingScroll = useRef<number | null>(null);
@@ -148,10 +148,6 @@ export function useHistoryPages(options: Options) {
     pages.view.data.after !== null &&
     pages.more.status === "idle";
 
-  const loadMore = useCallback(() => {
-    if (latest.current.pages.more.status === "idle") startMore();
-  }, [startMore]);
-
   // 一覧の末尾が、スクロールの入れ物の下端から入れ物の高さ分の距離に入ると、続きを取得する。
   // 取得の成功後も末尾がその距離にあれば、監視を作り直した最初の通知で続けて取得する。
   useEffect(() => {
@@ -159,13 +155,13 @@ export function useHistoryPages(options: Options) {
     if (!tail || !root || !canLoadMore) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) loadMore();
+        if (entries.some((entry) => entry.isIntersecting)) startMore();
       },
       { root, rootMargin: `0px 0px ${root.clientHeight}px 0px` },
     );
     observer.observe(tail);
     return () => observer.disconnect();
-  }, [tail, canLoadMore, loadMore, scrollRef]);
+  }, [tail, canLoadMore, startMore, scrollRef]);
 
   // 戻ったときのスクロールの位置を戻す。一覧が描かれたときに画面が呼ぶ。
   const restoreScroll = useCallback(() => {
@@ -177,7 +173,6 @@ export function useHistoryPages(options: Options) {
   // 離れるとき、表示を記憶する。画面を外す直前に読む。
   useLayoutEffect(
     () => () => {
-      generation.current += 1;
       rememberPages(history, latest.current, scrollRef.current?.scrollTop ?? 0);
     },
     [history, scrollRef],

@@ -10,12 +10,11 @@ import {
   Popover,
   PopoverTrigger,
 } from "@/ui";
-import { PresetInfo } from "../parts";
+import { lookupTargetFace, PresetInfo } from "../parts";
 import { useReference } from "../reference";
 import {
   compareDistancePosition,
   type Distance,
-  lookupTargetFace,
   NAME_MAX_LENGTH,
   type TargetFaceOption,
 } from "../rules";

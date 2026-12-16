@@ -11,7 +11,7 @@ import {
   FloatingJoinButton,
   ScreenFrame,
 } from "@/shell";
-import { SectionHeading, useHydrated } from "@/ui";
+import { SectionHeading } from "@/ui";
 import { useLocalList } from "../ledger";
 import { useRoundCardLeave } from "../membership";
 import { RoundCards, RowNotice, useRoundCardDelete } from "../parts";
@@ -21,7 +21,6 @@ import { homeRoundsOf } from "./home-rounds";
 // カードから削除・外れると、記録の持ち主の一覧からすぐ外れ、画面は描き直すだけで、自分では除かない。
 export function RoundsHomeScreen() {
   const t = useTranslations("rounds");
-  const hydrated = useHydrated();
   const [joining, setJoining] = useState(false);
   const rounds = homeRoundsOf(useLocalList());
   const { requestDelete, dialog: deleteDialog } = useRoundCardDelete();
@@ -54,11 +53,7 @@ export function RoundsHomeScreen() {
         <FloatingJoinButton onClick={() => setJoining(true)}>
           {t("joinRound")}
         </FloatingJoinButton>
-        <FloatingActionLink
-          href={NEW_ROUND_PATH}
-          data-hydrated={hydrated}
-          data-testid="new-round-fab"
-        >
+        <FloatingActionLink href={NEW_ROUND_PATH} data-testid="new-round-fab">
           {t("newRoundLabel")}
         </FloatingActionLink>
       </FloatingActions>

@@ -23,7 +23,7 @@ import {
 } from "@/rounds";
 import { ScreenFrame } from "@/shell";
 import type { People } from "@/teams";
-import { FetchState, useHydrated } from "@/ui";
+import { FetchState } from "@/ui";
 import { useHistory } from "./history-context";
 import { HistoryControls } from "./history-controls";
 import { HistoryExportDialog } from "./history-export";
@@ -85,8 +85,6 @@ function HistoryFrame({
   const panelId = useId();
   const { open, formKey, close, toggle, restart } = useHistoryFilter();
   const apply = (next: HistoryInput) => onApply?.(next);
-  // 水和の後に目印を付ける(E2Eが`page.goto`の直後の操作の前に待つ)。
-  const hydrated = useHydrated();
   return (
     <ScreenFrame
       title={t("historyTitle")}
@@ -99,10 +97,7 @@ function HistoryFrame({
         )
       }
     >
-      <div
-        data-hydrated={hydrated}
-        className="@container flex h-full min-h-0 flex-col landscape:flex-row"
-      >
+      <div className="@container flex h-full min-h-0 flex-col landscape:flex-row">
         <HistoryFilterPanel open={open} panelId={panelId} onClose={close}>
           {input && (
             <HistoryFilterForm

@@ -66,18 +66,13 @@ function TileRow({ children }: { children: ReactNode }) {
   );
 }
 
+function AddIcon() {
+  return <Plus className="size-6 text-ring" aria-hidden="true" />;
+}
+
 // 入力欄の見出し。ラウンド構成と距離構成で同じ見た目にする。
 function GroupLabel({ children }: { children: string }) {
   return <span className="text-muted-foreground text-sm">{children}</span>;
-}
-
-function AddLabel({ children }: { children: string }) {
-  return (
-    <>
-      <Plus className="size-6 text-ring" aria-hidden="true" />
-      <span className="sr-only">{children}</span>
-    </>
-  );
 }
 
 // ラウンド構成の入力。追加済みの距離のタイルを射つ順に横へ並べ、末尾の追加のタイルで増やす。タイルを押すと編集(決定・削除)になる。値(確定済みの行)を受けて、変更を返すだけである。
@@ -116,7 +111,8 @@ export function HistoryDistanceList({
         <HistoryDistanceDialog
           row={null}
           filter={filter}
-          trigger={<AddLabel>{t("addDistance")}</AddLabel>}
+          trigger={<AddIcon />}
+          triggerLabel={t("addDistance")}
           triggerTestId="history-filter-distance-add"
           triggerClassName={ADD_TILE_CLASS}
           onConfirm={(next) => onChange([...rows, next])}
@@ -147,10 +143,13 @@ export function HistoryDistanceSelect({
           filter={filter}
           trigger={
             row === null ? (
-              <AddLabel>{t("historyFilterDistanceSelect")}</AddLabel>
+              <AddIcon />
             ) : (
               <DistanceTileContent row={row} targetFaces={targetFaces} />
             )
+          }
+          triggerLabel={
+            row === null ? t("historyFilterDistanceSelect") : undefined
           }
           triggerTestId={
             row === null

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { compareDistancePosition, type Distance, nextPositionKey } from ".";
-import { comparePositionKey } from "./round";
 
 function distance(id: string, positionKey: string): Distance {
   return {
@@ -14,29 +13,27 @@ function distance(id: string, positionKey: string): Distance {
   };
 }
 
-describe("comparePositionKey", () => {
-  it("position_keyの辞書順で並べる", () => {
-    expect(comparePositionKey("a", "z", "b", "a")).toBeLessThan(0);
-  });
-
-  it("position_keyが同じ場合はIDで順序を確定する", () => {
-    expect(comparePositionKey("a", "1", "a", "2")).toBeLessThan(0);
-  });
-
-  it("position_key・ID共に同じ場合は0を返す", () => {
-    expect(comparePositionKey("a", "1", "a", "1")).toBe(0);
-  });
-});
-
 describe("nextPositionKey", () => {
   it("最後の文字を1つ進める", () => {
-    expect(nextPositionKey("a")).toBe("b");
-    expect(nextPositionKey("ay")).toBe("az");
+    // Given
+    const keys = ["a", "ay"];
+
+    // When
+    const next = keys.map(nextPositionKey);
+
+    // Then
+    expect(next).toEqual(["b", "az"]);
   });
 
   it("最後の文字がzなら、aを足す", () => {
-    expect(nextPositionKey("z")).toBe("za");
-    expect(nextPositionKey("az")).toBe("aza");
+    // Given
+    const keys = ["z", "az"];
+
+    // When
+    const next = keys.map(nextPositionKey);
+
+    // Then
+    expect(next).toEqual(["za", "aza"]);
   });
 });
 

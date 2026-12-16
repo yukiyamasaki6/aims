@@ -1,5 +1,5 @@
 // 詳細の画面の開く手順。取得(`refresh`)を呼ぶ時点と、自分が呼んだ結果からの表示を持つ。取得してよいかの判断は、記録の持ち主の内側にある。
-// 呼ぶ時点は、開いたとき、「延期」の後に表示できる内容が無くなったとき(作成の拒否)、利用者の再試行の3つ。オフラインの表示の間の通信の復帰は、画面の効果(`useRoundOpening`)が再試行を呼ぶ。止めた後に届いた結果は使わない。
+// 呼ぶ時点は、開いたとき、「延期」の後に表示できる内容が無くなったとき(作成の拒否)、利用者の再試行の3つ。オフラインの表示の間の通信の復帰は、画面の効果(`useRoundOpening`)が再試行を呼ぶ。
 // 作成が未確定で「延期」が返ったラウンドは、端末の作成の内容で表示できるため、作成が確定しても呼び直さない(サーバーの内容は次の一括の取得で入る)。
 import type { FetchResult } from "@/action";
 import type { RefreshResult, RoundRecords, RoundView } from "../ledger";
@@ -42,7 +42,7 @@ function failureView(result: string | null): OpeningView {
 }
 
 // ラウンドの値と、自分が呼んだ取得の最新の結果から、表示を決める。結果がnullは、結果待ちか、まだ呼んでいない。
-export function openingViewOf(
+function openingViewOf(
   round: RoundView,
   roundResult: RefreshResult | null,
   facesResult: FetchResult<unknown>["status"] | null,
@@ -65,7 +65,6 @@ export function createRoundOpening(
 ): RoundOpening {
   const { records } = deps;
   const listeners = new Set<() => void>();
-  let active = false;
   let stopWatch: (() => void) | null = null;
   let roundResult: RefreshResult | null = null;
   // 的の取得。的の一覧が無いときに1度だけ呼び、再試行で戻す。
@@ -78,7 +77,6 @@ export function createRoundOpening(
   function refresh() {
     roundResult = null;
     void records.refresh(roundId).then((result) => {
-      if (!active) return;
       roundResult = result;
       changed();
     });
@@ -88,7 +86,6 @@ export function createRoundOpening(
     facesRequested = true;
     facesResult = null;
     void deps.fetchTargetFaces().then((result) => {
-      if (!active) return;
       facesResult = result.status;
       changed();
     });
@@ -123,13 +120,11 @@ export function createRoundOpening(
 
   return {
     start() {
-      active = true;
       stopWatch = records.watchRound(roundId, changed);
       refresh();
       changed();
     },
     stop() {
-      active = false;
       stopWatch?.();
       stopWatch = null;
     },

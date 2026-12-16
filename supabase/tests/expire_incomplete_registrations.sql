@@ -2,11 +2,12 @@
 --   - メールアドレスを確認していない利用者のうち、最後の送付から3年を過ぎたものだけを、関係する行とともに消す
 --   - 3年以内の未完了の登録、作成は古くても送り直しが新しい未完了の登録、確認済みの古い利用者、削除済みの利用者の特別な行は残す
 --   - 削除の経路(法定記録と削除の記録)を通らないため、記録先に届かなくても成功する
+--   - 毎日04:00(JST)に実行する予約(pg_cron)が存在する
 -- 時刻は、このトランザクションのnow()から暦の3年を引き、±1時間ずらして作る。now()とclock_timestamp()のどちらで判定しても結果が変わらない幅である。
 
 begin;
 
-select plan(3);
+select plan(4);
 
 -- ============================================================
 -- fixture
@@ -142,6 +143,12 @@ select is(
   pg_temp.fingerprint(pg_temp.uid('Expired')),
   (select snap from ex_before),
   '3年以内の未完了の登録、送り直しが3年以内の未完了の登録、確認済みの古い利用者、削除済みの利用者の特別な行は、実行の前と同一である'
+);
+
+select results_eq(
+  $$select schedule, command, active from cron.job where jobname = 'expire-incomplete-registrations'$$,
+  $$values ('0 19 * * *'::text, 'select private.expire_incomplete_registrations()'::text, true)$$,
+  '期限削除は、毎日04:00(JST)に実行するよう予約されている'
 );
 
 select * from finish();

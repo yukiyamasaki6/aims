@@ -6,9 +6,12 @@ import { originPathOf, type RoundOrigin } from "./origin";
 export function BackLink({ origin }: { origin: RoundOrigin }) {
   const t = useTranslations("rounds");
   return (
-    <AppLink href={originPathOf(origin)} className={BACK_CONTROL_CLASS}>
+    <AppLink
+      href={originPathOf(origin)}
+      aria-label={t("back")}
+      className={BACK_CONTROL_CLASS}
+    >
       <BackIcon />
-      <span className="sr-only">{t("back")}</span>
     </AppLink>
   );
 }

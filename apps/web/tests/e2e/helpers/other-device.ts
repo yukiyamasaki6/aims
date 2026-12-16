@@ -119,20 +119,6 @@ export function recordShotAs(
   });
 }
 
-// 他端末が、マスの矢を消す。
-export function clearShotAs(supabase: SupabaseClient, cell: ShotCellInput) {
-  return call(supabase, "clear_shots", {
-    p_shots: [
-      {
-        shot_event_id: randomUUID(),
-        distance_id: cell.distanceId,
-        end_number: cell.endNumber,
-        shot_number: cell.shotNumber,
-      },
-    ],
-  });
-}
-
 export function disableRound(supabase: SupabaseClient, roundId: string) {
   return call(supabase, "disable_round", {
     p_round_event_id: randomUUID(),

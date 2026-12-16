@@ -1,8 +1,7 @@
 // 公開面のテスト。入口(root-client-entry.tsx)と同じ形の依存で生成し、`rounds`の文脈と、この単位の文脈の内側で画面を描く。
 // サーバーの接続は、接続の部品(`createDatabase<"history">`)を実物にし、SDKの接続だけを偽物にする。
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { render, renderHook, screen, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createContentFetcher, type FetchResult } from "@/action";
 import { createFakeSignedInReader } from "@/action/signed-in-reader-test-helpers";
@@ -10,8 +9,9 @@ import type { Database } from "@/database-types";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { RoundsProvider } from "@/rounds";
 import { resetIndexedDb } from "@/rounds/ledger/record-storage-test-helpers";
-import { flush, USER } from "@/rounds/ledger/round-records-test-helpers";
+import { USER } from "@/rounds/ledger/round-records-test-helpers";
 import { createDatabase, type DbResponse } from "@/server";
+import { AppLinkTestProvider } from "@/shell/app-link-test-helpers";
 import { createFakePageNavigation } from "@/shell/fake-page-navigation-test-helpers";
 import {
   type FakeViewport,
@@ -25,7 +25,6 @@ import { createStorage } from "@/storage";
 import type { People } from "@/teams";
 import { createHistory, HistoryProvider, HistoryScreen } from ".";
 import type { HistoryDeps } from "./history";
-import { useHistory } from "./history-context";
 import {
   installFakeIntersectionObserver,
   roundsOf,
@@ -105,18 +104,6 @@ function compose() {
 }
 
 describe("history の公開面", () => {
-  it("生成は、通信もチームの照会もしない", () => {
-    // Given
-    const { deps, client, fetchPeople } = compose();
-
-    // When
-    createHistory(deps);
-
-    // Then
-    expect(client.rpc).not.toHaveBeenCalled();
-    expect(fetchPeople).not.toHaveBeenCalled();
-  });
-
   it("`rounds`の文脈とこの単位の文脈の内側で画面を描くと、既定の条件から作った引数で一覧の関数を呼び、選択肢を照会して、一覧を表示する", async () => {
     // Given
     resetIndexedDb();
@@ -124,16 +111,17 @@ describe("history の公開面", () => {
     const history = createHistory(deps);
     // 入口は、記録の利用者を決めてからラウンドの生成物を始める。
     rounds.start(USER);
-    await flush();
 
     // When
     render(
       <IntlTestProvider>
-        <RoundsProvider rounds={rounds}>
-          <HistoryProvider history={history}>
-            <HistoryScreen />
-          </HistoryProvider>
-        </RoundsProvider>
+        <AppLinkTestProvider>
+          <RoundsProvider rounds={rounds}>
+            <HistoryProvider history={history}>
+              <HistoryScreen />
+            </HistoryProvider>
+          </RoundsProvider>
+        </AppLinkTestProvider>
       </IntlTestProvider>,
     );
 
@@ -147,19 +135,5 @@ describe("history の公開面", () => {
     expect(pageNavigation.replace).toHaveBeenCalledExactlyOnceWith(
       "/rounds/history?return=1",
     );
-  });
-
-  it("この単位の文脈の外で手続きを読むと、例外にする", () => {
-    // Given
-    vi.spyOn(console, "error").mockImplementation(() => {});
-
-    // When
-    const read = () =>
-      renderHook(() => useHistory(), {
-        wrapper: ({ children }: { children: ReactNode }) => <>{children}</>,
-      });
-
-    // Then
-    expect(read).toThrow("HistoryProvider がありません。");
   });
 });

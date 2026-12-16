@@ -1,4 +1,4 @@
-// ラウンドの共通の表示部品。2つ以上の画面(ホーム、履歴、詳細、開始)が使う、カード、カードからの削除、的の表示と選択、プリセットの表示、種別と弓種の表示名、戻るリンク、遷移元。
+// ラウンドの共通の表示部品。2つ以上の画面(ホーム、履歴、詳細、開始)が使う、カード、カードからの削除、的の表示と選択と絞り込み、プリセットの表示、種別と弓種の表示名、戻るリンク、遷移元。
 // 関数・型・部品だけの単位で、生成関数と文脈を持たない。
 
 export { BackLink } from "./back-link";
@@ -12,6 +12,11 @@ export {
   RoundCardsSkeleton,
   RowNotice,
 } from "./round-cards";
+export {
+  FILTER_ALL,
+  filterTargetFaces,
+  lookupTargetFace,
+} from "./target-face-filter";
 export { TargetFaceIcon, TargetFaceInfo } from "./target-face-info";
 export {
   TargetFaceFilters,

@@ -3,7 +3,7 @@ import {
   compareDistancePosition,
   type Distance,
   nextPositionKey,
-  type RoundConfig,
+  type RoundSettings,
   type RoundStatus,
   type Shot,
 } from "./round";
@@ -44,7 +44,7 @@ export type SyncOperation =
       format: string;
       bowType: string;
       // 端末が作成者を射手の番号1を持つ所有者にするための、操作した利用者。サーバーへは送らない(作成者は認証で決まる)。
-      creatorUserId: string | null;
+      creatorUserId: string;
       distances: {
         eventId: string;
         id: string;
@@ -117,7 +117,7 @@ export type NewRoundInput = {
 export function roundCreatedOperation(
   input: NewRoundInput,
   newId: () => string,
-  creatorUserId: string | null,
+  creatorUserId: string,
 ): RoundCreated {
   const { preset, roundDate } = input;
   return {
@@ -143,10 +143,9 @@ export function roundCreatedOperation(
 }
 
 // 設定のダイアログで保存した値と表示中の値の差分。差分が無ければnull。
-// 名前はダイアログで変えないため比べない(名前の編集と並んで開いたダイアログが、古い名前で上書きしないため)。
 export function roundChangesOf(
-  saved: RoundConfig,
-  config: RoundConfig,
+  saved: RoundSettings,
+  config: RoundSettings,
 ): RoundChanges | null {
   const changes: RoundChanges = {};
   if (config.roundDate !== saved.roundDate) {

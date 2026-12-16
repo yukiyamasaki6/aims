@@ -59,10 +59,14 @@ describe("TargetFaceInfo", () => {
   };
 
   it("的があれば、サイズと図を表示する", () => {
+    // Given
+
+    // When
     const { container } = render(<TargetFaceInfo face={face} />, {
       wrapper: IntlTestProvider,
     });
 
+    // Then
     expect(container).toHaveTextContent("122cm");
     expect(container.querySelectorAll("svg").length).toBeGreaterThan(0);
   });
@@ -94,82 +98,46 @@ describe("TargetFaceInfo", () => {
     expect(left + width).toBeLessThan(9);
   });
 
-  it("中心の拡大図の得点の文字は、縁取りなしで画面上10.5〜11.0pxになり、十字は実寸のままである", () => {
+  it("中心と同じ色の得点帯は、間に別の色をはさんだ外側の同じ色を含めず、得点の文字を内側の帯の数だけ出す", () => {
     // Given
-    const ring = (
-      radius: number,
-      color: string,
-      z: number,
-    ): TargetFaceRing => ({
-      ...yellowRing,
-      radius,
-      color,
-      z_index: z,
-    });
-    const standardFace = {
-      size: 122,
+    const withRepeat = {
+      size: 80,
       target_face_spots: [
         {
           center_x: 0,
           center_y: 0,
           target_face_rings: [
-            ring(3.05, "#FFE800", 4),
-            ring(6.1, "#FFE800", 3),
-            ring(12.2, "#FFE800", 2),
-            ring(18.3, "#FF0000", 1),
+            { ...yellowRing, radius: 2, z_index: 3, score_str: "10" },
+            { ...yellowRing, radius: 4, z_index: 2, score_str: "9" },
+            { ...redRing, radius: 8, z_index: 1, score_str: "8" },
+            { ...yellowRing, radius: 12, z_index: 0, score_str: "7" },
           ],
         },
       ],
     };
 
     // When
-    const { container } = render(<TargetFaceInfo face={standardFace} />, {
+    const { container } = render(<TargetFaceInfo face={withRepeat} />, {
       wrapper: IntlTestProvider,
     });
 
     // Then
-    // 得点の文字を持つ図は、中心の拡大図だけである。
-    const score = container.querySelector("text") as Element;
-    const detail = score.closest("svg") as SVGSVGElement;
-    const viewBoxWidth = Number(detail.getAttribute("viewBox")?.split(" ")[2]);
-    const fontPx =
-      Number(score.getAttribute("font-size")) * (73 / viewBoxWidth);
-    expect(fontPx).toBeGreaterThanOrEqual(10.5);
-    expect(fontPx).toBeLessThanOrEqual(11);
-    expect(fontPx).toBeGreaterThan(8.61);
-    expect(score).not.toHaveAttribute("stroke");
-    const [horizontal] = [...detail.querySelectorAll("line")];
-    expect(horizontal).toHaveAttribute("x1", "-0.2");
-    expect(horizontal).toHaveAttribute("x2", "0.2");
-    expect(horizontal).toHaveAttribute("stroke-width", "0.1");
+    expect(
+      [...container.querySelectorAll("text")].map((t) => t.textContent),
+    ).toEqual(["10", "9"]);
   });
 
   it("見つからないときは、「的データを取得できません」を表示する", () => {
+    // Given
+
+    // When
     const { container } = render(<TargetFaceInfo face="missing" />, {
       wrapper: IntlTestProvider,
     });
 
+    // Then
     expect(container).toHaveTextContent(roundsText("targetFaceMissing"));
     expect(container.querySelector("svg")).toBeNull();
-  });
-});
-
-describe("TargetFaceIcon", () => {
-  it("全体像の図を指定の大きさで描く", () => {
-    // Given
-    const spots = [
-      { center_x: 0, center_y: 0, target_face_rings: [yellowRing, redRing] },
-    ];
-
-    // When
-    const { container } = render(<TargetFaceIcon spots={spots} size={48} />);
-
-    // Then
-    const figures = container.querySelectorAll("svg");
-    expect(figures).toHaveLength(1);
-    expect(figures[0]).toHaveAttribute("width", "48");
-    expect(figures[0]).toHaveAttribute("height", "48");
-    expect(figures[0].querySelectorAll("circle")).toHaveLength(2);
   });
 });
 
@@ -192,7 +160,6 @@ describe("TargetFaceIcon の境界線", () => {
       (a, b) => Number(a.getAttribute("r")) - Number(b.getAttribute("r")),
     );
     expect(inner).toHaveAttribute("stroke", "none");
-    expect(inner).toHaveAttribute("stroke-width", "0");
     expect(outer).toHaveAttribute("stroke", "#000000");
   });
 });

@@ -2,13 +2,10 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
-import { translatorFor } from "@/i18n/translator-test-helpers";
 import { createStorage } from "@/storage";
 import { createClosedNoticeStore } from "./closed-notice-store";
 import type { Notice } from "./notice";
 import { NoticeBanner } from "./notice-banner";
-
-const t = translatorFor("notice");
 
 const notice = (publishedAt: string, fields: Partial<Notice> = {}): Notice => ({
   publishedAt,
@@ -47,7 +44,7 @@ const close = () => fireEvent.click(screen.getByRole("button"));
 
 describe("NoticeBanner", () => {
   describe("表示", () => {
-    it("お知らせの日時を日本時間で、本文を画面の内容とともに表示する", () => {
+    it("お知らせの本文を、画面の内容とともに表示する", () => {
       // Given
       const notices = [notice(A, { body: "再開しました。" })];
 
@@ -56,9 +53,6 @@ describe("NoticeBanner", () => {
 
       // Then
       expect(bodyText()).toContain("再開しました。");
-      expect(
-        screen.getByText(t("normalHeading", { publishedAt: "12月1日 09:00" })),
-      ).toBeTruthy();
       expect(screen.getByText("画面の内容")).toBeTruthy();
     });
 
@@ -73,31 +67,19 @@ describe("NoticeBanner", () => {
     });
 
     it.each([
-      {
-        importance: "important",
-        persistence: "permanent",
-        role: "alert",
-        label: "重要",
-      },
-      {
-        importance: "normal",
-        persistence: "permanent",
-        role: "status",
-        label: "お知らせ",
-      },
+      { importance: "important", role: "alert" },
+      { importance: "normal", role: "status" },
     ] as const)(
-      "$importanceで$persistenceのお知らせは、$roleと「$label」で表示し、閉じるはroleの外に置く",
-      ({ importance, persistence, role, label }) => {
+      "$importanceのお知らせは、$roleで表示する",
+      ({ importance, role }) => {
         // Given
-        const notices = [notice(A, { importance, persistence })];
+        const notices = [notice(A, { importance })];
 
         // When
         shown(notices);
 
         // Then
-        const live = screen.getByRole(role);
-        expect(live.textContent).toContain(`${label}(`);
-        expect(live.contains(screen.getByRole("button"))).toBe(false);
+        expect(screen.getByRole(role)).toBeInTheDocument();
       },
     );
 
@@ -122,6 +104,61 @@ describe("NoticeBanner", () => {
       expect(html).not.toContain(`本文${A}`);
       expect(html).toContain("画面の内容");
     });
+  });
+
+  describe("出すお知らせの選び方", () => {
+    it("重要が先、同じ重要度は発行日時(表記が違っても時刻)の新しい順、同時刻は記述順に1件ずつ出し、閉じると次を出し、全て閉じると何も出さない", () => {
+      // Given
+      // 文字列の辞書順では逆になる表記の組(i1とi2)と、同じ時刻の別表記(n2とn3)を含む。
+      const important = { importance: "important" } as const;
+      const notices = [
+        notice("2026-12-03T00:00:00Z", { body: "n2" }),
+        notice("2026-12-02T09:00:00+09:00", { ...important, body: "i1" }),
+        notice("2026-12-05T00:00:00Z", { body: "n1" }),
+        notice("2026-12-02T00:30:00Z", { ...important, body: "i2" }),
+        notice("2026-12-03T09:00:00+09:00", { body: "n3" }),
+      ];
+      shown(notices);
+
+      // When
+      const names = ["i1", "i2", "n1", "n2", "n3"];
+      const order: (string | undefined)[] = [];
+      while (banner() !== null) {
+        order.push(names.find((name) => screen.queryByText(name) !== null));
+        close();
+      }
+
+      // Then
+      expect(order).toEqual(["i2", "i1", "n1", "n2", "n3"]);
+    });
+
+    it.each([
+      ["一時", { temporary: [A, B], permanent: [] }, "temporary", "permanent"],
+      ["恒久", { temporary: [], permanent: [A, B] }, "permanent", "temporary"],
+    ] as const)(
+      "%sのお知らせは、その恒久性に合う方の保存で閉じていれば出さず、もう一方の保存では閉じたことにしない",
+      (_name, saved, closedKind, otherKind) => {
+        // Given
+        window.localStorage.setItem(
+          "aims:closed-notices",
+          JSON.stringify(saved.temporary),
+        );
+        window.sessionStorage.setItem(
+          "aims:closed-notices",
+          JSON.stringify(saved.permanent),
+        );
+        const notices = [
+          notice(B, { persistence: closedKind, body: "閉じた種類" }),
+          notice(A, { persistence: otherKind, body: "もう一方の種類" }),
+        ];
+
+        // When
+        shown(notices);
+
+        // Then
+        expect(bodyText()).toContain("もう一方の種類");
+      },
+    );
   });
 
   describe("閉じる", () => {

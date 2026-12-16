@@ -1,25 +1,19 @@
 import { openDB } from "idb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SyncOperation } from "../rules";
-import {
-  roundCreated,
-  roundTables,
-  roundUpdated,
-} from "../rules/round-op-test-helpers";
+import { roundTables, roundUpdated } from "../rules/round-op-test-helpers";
 import {
   createRecordStorage,
   type RecordStorage,
   upgradeRecordDatabase,
 } from "./browser-record-storage";
-import { outboxOf, type RoundBase, recordOfStored } from "./core";
+import type { RoundBase } from "./core";
 import {
+  CURRENT_DEFINITIONS,
   readRawStorage,
   readStoreDefinitions,
   resetIndexedDb,
-  SAMPLE_DEFINITIONS,
-  SAMPLE_READ_AFTER_UPGRADE,
-  SAMPLE_USERS,
-  seedSampleStorage,
+  seedVersion10,
 } from "./record-storage-test-helpers";
 
 const ROUND = "round-1";
@@ -40,11 +34,7 @@ function base(name: string, keep = true): RoundBase {
 }
 
 // 利用者のラウンドの組。変更は名前で表す。
-async function groupOf(
-  storage: RecordStorage,
-  roundId = ROUND,
-  userId: string | null = USER,
-) {
+async function groupOf(storage: RecordStorage, roundId = ROUND, userId = USER) {
   const group = (await storage.load(userId)).get(roundId);
   return {
     base: group?.base,
@@ -90,19 +80,6 @@ describe("記録の保存", () => {
       expect(await groupOf(storage, ROUND, OTHER_USER)).toMatchObject({
         names: ["other"],
       });
-    });
-
-    it("利用者がnullなら、利用者の無い行だけを読む", async () => {
-      // Given
-      const storage = createRecordStorage();
-      await storage.append(ROUND, null, [op("anonymous")]);
-      await storage.append(ROUND, USER, [op("mine")]);
-
-      // When
-      const anonymous = await groupOf(storage, ROUND, null);
-
-      // Then
-      expect(anonymous.names).toEqual(["anonymous"]);
     });
   });
 
@@ -166,17 +143,15 @@ describe("記録の保存", () => {
       });
     });
 
-    it("サーバーに無い(null)写しと、利用者の無い変更では、写しの行を書かない", async () => {
+    it("サーバーに無い(null)写しでは、写しの行を書かない", async () => {
       // Given
       const storage = createRecordStorage();
 
       // When
       await storage.append(ROUND, USER, [op("a")], null);
-      await storage.append(OTHER_ROUND, null, [op("b")], base("memory"));
 
       // Then
       expect((await groupOf(storage)).base).toBeUndefined();
-      expect((await groupOf(storage, OTHER_ROUND, null)).base).toBeUndefined();
     });
   });
 
@@ -314,14 +289,13 @@ describe("記録の保存", () => {
   });
 
   describe("退会の消去", () => {
-    it("利用者の写しと変更を全てのラウンドから消し、別の利用者と利用者の無い行を残す", async () => {
+    it("利用者の写しと変更を全てのラウンドから消し、別の利用者を残す", async () => {
       // Given
       const storage = createRecordStorage();
       await storage.commit(ROUND, USER, base("v1"), []);
       await storage.append(ROUND, USER, [op("a")]);
       await storage.append(OTHER_ROUND, USER, [op("b", OTHER_ROUND)]);
       await storage.commit(ROUND, OTHER_USER, base("v1"), []);
-      await storage.append(ROUND, null, [op("anonymous")]);
 
       // When
       await storage.erase(USER);
@@ -331,9 +305,6 @@ describe("記録の保存", () => {
       expect((await groupOf(storage, ROUND, OTHER_USER)).base).toEqual(
         base("v1"),
       );
-      expect((await groupOf(storage, ROUND, null)).names).toEqual([
-        "anonymous",
-      ]);
     });
 
     it("写しの消去が失敗したら、全て取り消し、変更と写しの一部だけが消えた状態にしない", async () => {
@@ -358,90 +329,6 @@ describe("記録の保存", () => {
       // Then
       expect((error as Error).message).toBe("bases");
       expect(await storage.load(USER)).toEqual(before);
-    });
-  });
-
-  describe("版10の保存(見本)を現在の版へ上げて開く", () => {
-    it("写しだけを作り直して開き、未送信の変更と確定の印(3通り、利用者の無い行を含む)を、配布済みの版が読んだのと同じ列で利用者ごとに読む", async () => {
-      // Given
-      await seedSampleStorage();
-      const storage = createRecordStorage();
-      const users = [SAMPLE_USERS.A, SAMPLE_USERS.B, null];
-
-      // When
-      const read = await Promise.all(
-        users.map(async (userId) =>
-          [...(await storage.load(userId))].map(([roundId, group]) => ({
-            roundId,
-            ...group,
-          })),
-        ),
-      );
-
-      // Then
-      expect(read).toEqual(
-        users.map((userId) => SAMPLE_READ_AFTER_UPGRADE[String(userId)]),
-      );
-      expect(await readStoreDefinitions()).toEqual(SAMPLE_DEFINITIONS);
-    });
-
-    it("見本に足した変更は、見本に残る全ての行より後に採番され、欠番の前後の未送信の変更とともに列の順に並ぶ", async () => {
-      // Given
-      await seedSampleStorage();
-      const storage = createRecordStorage();
-      const roundId = "10000000-0000-4000-8000-000000000001";
-      const added = roundUpdated({
-        eventId: "e0000000-0000-4000-8000-000000000099",
-        roundId,
-        changes: { name: "追記" },
-      });
-      const sampleKeys = (await readRawStorage()).ops.map(({ key }) => key);
-
-      // When
-      await storage.append(roundId, SAMPLE_USERS.A, [added]);
-
-      // Then
-      const keys = (await readRawStorage()).ops.map(({ key }) => key);
-      const addedKey = keys.find((key) => !sampleKeys.includes(key));
-      // 配布済みの版が、同じ見本の後に1件追記したときに採番したseq。
-      expect(addedKey).toBe(18);
-      const group = (await storage.load(SAMPLE_USERS.A)).get(roundId);
-      expect(
-        outboxOf(recordOfStored(group ?? { base: undefined, entries: [] })).map(
-          ({ eventId }) => eventId.slice(-2),
-        ),
-      ).toEqual(["06", "07", "10", "11", "13", "99"]);
-    });
-
-    it("新しく書いた行は、見本の行と同じ形(未送信の行は確定の印を持たず、写しの鍵は利用者とラウンド)を持つ", async () => {
-      // Given
-      await seedSampleStorage();
-      const storage = createRecordStorage();
-      const roundId = "10000000-0000-4000-8000-000000000009";
-      const created = roundCreated({
-        eventId: "e0000000-0000-4000-8000-000000000098",
-        roundId,
-      });
-
-      // When
-      await storage.append(roundId, SAMPLE_USERS.A, [created], base("new"));
-
-      // Then
-      const raw = await readRawStorage();
-      const sampleOp = raw.ops.find(({ key }) => key === 4)?.value;
-      const newOp = raw.ops.at(-1)?.value;
-      expect(Object.keys(newOp as object).sort()).toEqual(
-        Object.keys(sampleOp as object).sort(),
-      );
-      expect(newOp).not.toHaveProperty("confirmedFields");
-      expect(
-        raw.bases.find(
-          ({ value }) => (value as { roundId: string }).roundId === roundId,
-        ),
-      ).toEqual({
-        key: [SAMPLE_USERS.A, roundId],
-        value: { userId: SAMPLE_USERS.A, roundId, base: base("new") },
-      });
     });
   });
 
@@ -490,12 +377,12 @@ describe("記録の保存", () => {
         names: ["a"],
       });
       const definitions = await readStoreDefinitions();
-      expect(definitions).toEqual(SAMPLE_DEFINITIONS);
+      expect(definitions).toEqual(CURRENT_DEFINITIONS);
     });
 
     it("変更の形が同じ版から上げると、写しだけを作り直し、変更は鍵と索引と採番とともに残る", async () => {
       // Given
-      await seedSampleStorage();
+      await seedVersion10(USER);
       const before = (await readRawStorage()).ops;
 
       // When

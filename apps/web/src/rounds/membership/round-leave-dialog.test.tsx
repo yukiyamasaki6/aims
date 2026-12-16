@@ -1,9 +1,10 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { FetchResult } from "@/action";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
-import type { MemberOutcome } from "./member-outcome";
+import type { MemberWrite } from "./member-outcome";
 import {
   createFakeMembership,
   renderWithMembership,
@@ -81,27 +82,17 @@ describe("RoundLeaveDialog", () => {
     );
   });
 
-  it.each<[string, MemberOutcome, string]>([
+  it.each<[string, FetchResult<MemberWrite>, string]>([
     [
       "未送信の記録がある",
       {
-        write: {
-          status: "ok",
-          data: { applied: false, reason: "UNSENT_RECORDS" },
-        },
+        status: "ok",
+        data: { applied: false, reason: "UNSENT_RECORDS" },
       },
       t("membersFailure.unsentRecords"),
     ],
-    [
-      "通信できない",
-      { write: { status: "offline" } },
-      t("membersFailure.offline"),
-    ],
-    [
-      "サーバーの失敗",
-      { write: { status: "error" } },
-      t("membersFailure.leaveFailed"),
-    ],
+    ["通信できない", { status: "offline" }, t("membersFailure.offline")],
+    ["サーバーの失敗", { status: "error" }, t("membersFailure.leaveFailed")],
   ])(
     "%sなら、確認の中に理由を示し、もう一度押せるようにする。閉じると`onClose`を呼ぶ",
     async (_case, outcome, message) => {

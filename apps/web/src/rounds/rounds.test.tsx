@@ -23,7 +23,7 @@ import {
 } from ".";
 import { useRoundRecords } from "./ledger";
 import { resetIndexedDb } from "./ledger/record-storage-test-helpers";
-import { flush, USER } from "./ledger/round-records-test-helpers";
+import { USER } from "./ledger/round-records-test-helpers";
 import { useReference } from "./reference";
 import { seedTargetFace } from "./rules/target-face-test-helpers";
 
@@ -86,7 +86,7 @@ describe("createRounds", () => {
     ).toBe(true);
   });
 
-  it("入口と履歴へは、開始、利用者、保存の完了待ち、古い版の通知、読める範囲が変わった通知、的の一覧の取得だけを出す", async () => {
+  it("開始した利用者を、端末の記録の利用者として持つ", async () => {
     // Given
     const { deps } = depsOf();
     const rounds = createRounds(deps);
@@ -96,16 +96,6 @@ describe("createRounds", () => {
     await rounds.settled();
 
     // Then
-    expect(Object.keys(rounds).sort()).toEqual(
-      [
-        "fetchTargetFaces",
-        "onAccessChanged",
-        "onOutdated",
-        "settled",
-        "start",
-        "user",
-      ].sort(),
-    );
     expect(rounds.user()).toBe(USER);
   });
 
@@ -145,7 +135,6 @@ describe("RoundsProvider", () => {
     const { deps } = depsOf();
     const rounds = createRounds(deps);
     rounds.start(USER);
-    await flush();
 
     // When
     const { result } = renderHook(
@@ -171,7 +160,6 @@ describe("RoundsProvider", () => {
     database.rpc.mockResolvedValue({ ...APPLIED, data: "round-new" });
     const rounds = createRounds(deps);
     rounds.start(USER);
-    await flush();
     const changed = vi.fn();
     rounds.onAccessChanged(changed);
     function Host() {

@@ -2,14 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
-import {
-  Button,
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  FieldError,
-  Input,
-} from "@/ui";
+import { Button, Dialog, DialogContent, FieldError, Input } from "@/ui";
 import { useInvitationNavigation } from "./invitation-context";
 
 // 空文字は送らない。ほかは入力のまま渡し、正規化と正しいかの確かめは参加の画面が行う。
@@ -69,9 +62,8 @@ export function InviteCodeDialog({
   const navigation = useInvitationNavigation();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent aria-label={title}>
         <div className="flex flex-col gap-3">
-          <DialogTitle className="sr-only">{title}</DialogTitle>
           <CodeForm onSubmit={(code) => navigation.go(pathOf(code))} />
         </div>
       </DialogContent>

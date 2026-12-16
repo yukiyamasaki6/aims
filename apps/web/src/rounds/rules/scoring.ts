@@ -96,7 +96,7 @@ export function shotsFitDistance(
 }
 
 // 距離の的に実在する点数のリングだけを、点数ごとに1つに重複排除して返す。
-// 3つ目の的(トライアングル/バーティカル)は通常スポットごとに同一の点数構成だが、異なる可能性も考慮して全スポットのリングを対象にする。
+// 3つ目の的(トライアングル/バーティカル)は、同じ的の全てのスポットが同じ点数構成を持つ(`supabase/tests/target_faces.sql`のテストが保証する)。異なる的が加わる場合も考慮して全スポットのリングを対象にする。
 function uniqueRingsFor(targetFace: ScoringTargetFace | undefined) {
   const allRings = (targetFace?.target_face_spots ?? []).flatMap(
     (spot) => spot.target_face_rings,
@@ -128,7 +128,7 @@ function topScoreRuleFor(
 
 // ラウンド全体の集計は、全ての距離で的のX有無・最高点数・次点数が一致する場合のみ意味を持つ。
 // 例えば18mが10点的・30mが6点的だと「X数」も「10」も両方の距離を跨いで比較できないため、一致しなければnullを返す。
-// 一致する場合、カウントの基準となるリング構成は先頭の距離の的を代表として使う。
+// 一致する場合、カウントの基準となるリング構成は先頭の距離の的を代表として使う。X有無は、次点の点数名がXかで決まるため、点数名の一致に含まれる。
 function roundTopScoreRule(
   distances: Distance[],
   targetFaces: ScoringTargetFace[],
@@ -142,7 +142,6 @@ function roundTopScoreRule(
   const allSame = perDistance.every(
     (rule) =>
       rule !== null &&
-      rule.hasX === first.hasX &&
       rule.first.score_str === first.first.score_str &&
       rule.second.score_str === first.second.score_str,
   );

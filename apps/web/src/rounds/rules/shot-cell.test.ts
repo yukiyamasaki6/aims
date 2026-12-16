@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { isSameCell, type Shot, type ShotCell, shotAt } from ".";
-import { cellOfShot, shotCellKey } from "./shot-cell";
 
 const base: ShotCell = { distanceId: "d-a", endNumber: 2, shotNumber: 3 };
 
@@ -15,8 +14,8 @@ function shot(cell: ShotCell, scoreStr = "9", scoreInt = 9): Shot {
   };
 }
 
-describe("isSameCell・shotCellKey", () => {
-  it("同じマスの判定は、距離・エンド・番号の3つが一致するときだけ真になり、鍵も同じ区別で一意になる", () => {
+describe("isSameCell", () => {
+  it("同じマスの判定は、距離・エンド・番号の3つが一致するときだけ真になる", () => {
     // Given
     const same = { ...base };
     const others: ShotCell[] = [
@@ -28,25 +27,10 @@ describe("isSameCell・shotCellKey", () => {
     // When
     const sameResult = isSameCell(base, same);
     const otherResults = others.map((o) => isSameCell(base, o));
-    const keys = new Set([base, ...others].map(shotCellKey));
 
     // Then
     expect(sameResult).toBe(true);
     expect(otherResults).toEqual([false, false, false]);
-    expect(shotCellKey(base)).toBe(shotCellKey(same));
-    expect(keys.size).toBe(4);
-  });
-});
-
-describe("cellOfShot", () => {
-  it("矢のマスを、距離・エンド・番号で返す", () => {
-    // Given
-
-    // When
-    const cell = cellOfShot(shot(base));
-
-    // Then
-    expect(cell).toEqual(base);
   });
 });
 

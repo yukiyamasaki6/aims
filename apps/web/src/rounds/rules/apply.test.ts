@@ -157,6 +157,21 @@ describe("update_round(round.updated)", () => {
       });
     });
 
+    it("種別と状態も、効いたと返った項目だけを反映する", () => {
+      // Given
+      const op = round({ format: "indoor", status: "completed" });
+
+      // When
+      const onlyFormat = applyConfirmed(base, op, ["format"]);
+      const onlyStatus = applyConfirmed(base, op, ["status"]);
+
+      // Then
+      expect(onlyFormat.round.config.format).toBe("indoor");
+      expect(onlyFormat.round.status).toBe("in_progress");
+      expect(onlyStatus.round.config.format).toBe("outdoor");
+      expect(onlyStatus.round.status).toBe("completed");
+    });
+
     it("空は、何も効いていない。差分に無い項目が効いたと返っても反映しない", () => {
       // Given
       // When
@@ -392,6 +407,42 @@ describe("update_distance(distance.updated)", () => {
         target_face_id: "face-1",
         distance: 40,
       });
+    });
+
+    it("記録済みのエンドより小さいエンド数にする構成は、反映しない。記録済みのエンドまでなら反映する", () => {
+      // Given
+      const shotInEnd5 = withShot(5);
+      const config = (totalEnds: number) => ({
+        totalEnds,
+        arrowsPerEnd: 6,
+        targetFaceId: "face-1",
+      });
+
+      // When
+      const narrowed = apply(shotInEnd5, update({ config: config(4) }));
+      const upToEnd5 = apply(shotInEnd5, update({ config: config(5) }));
+
+      // Then
+      expect(narrowed.distances[0].total_ends).toBe(6);
+      expect(upToEnd5.distances[0].total_ends).toBe(5);
+    });
+
+    it("ほかの距離の矢は、この距離の構成の変更を妨げない", () => {
+      // Given
+      const two = apply(base, distanceCreated({ id: "d-2", positionKey: "b" }));
+      const shotInOther = apply(
+        two,
+        shotRecorded({ distanceId: "d-2", endNumber: 5 }),
+      );
+
+      // When
+      const next = apply(
+        shotInOther,
+        update({ config: { ...cfg, totalEnds: 2 } }),
+      );
+
+      // Then
+      expect(next.distances[0].total_ends).toBe(2);
     });
 
     it("的が変わって矢の得点が無効になるなら、反映しない", () => {
@@ -632,6 +683,60 @@ describe("record_shots(shot.recorded)", () => {
     expect(offRing).toBe(first);
   });
 
+  it("未確定の矢は、エンドは1〜エンド数、番号は1〜射数/エンドの内側だけ効く", () => {
+    // Given
+    const recordedAt = (cell: { endNumber?: number; shotNumber?: number }) =>
+      apply(base, shotRecorded(cell)).shots.length;
+
+    // When
+    const ends = [0, 1, 6, 7].map((endNumber) => recordedAt({ endNumber }));
+    const numbers = [0, 1, 6, 7].map((shotNumber) =>
+      recordedAt({ shotNumber }),
+    );
+
+    // Then
+    expect(ends).toEqual([0, 1, 1, 0]);
+    expect(numbers).toEqual([0, 1, 1, 0]);
+  });
+
+  it("未確定の矢は、点数名と点数の両方が的のリングと一致するときだけ効き、Mは的にリングが無くても効く", () => {
+    // Given
+    const recorded = (scoreStr: string, scoreInt: number) =>
+      apply(base, shotRecorded({ scoreStr, scoreInt })).shots.length;
+
+    // When
+    const results = [
+      ["10", 10],
+      ["10", 9],
+      ["9", 10],
+      ["M", 0],
+      ["M", 5],
+      ["X", 0],
+    ].map(([scoreStr, scoreInt]) =>
+      recorded(scoreStr as string, scoreInt as number),
+    );
+
+    // Then
+    expect(results).toEqual([1, 0, 0, 1, 0, 0]);
+  });
+
+  it("未確定の矢は、距離の的のリングが手元に無ければ、点数を判定せずに効く", () => {
+    // Given
+    const unknownFace: RoundTables = {
+      ...base,
+      distances: [{ ...base.distances[0], target_face_id: "face-unknown" }],
+    };
+
+    // When
+    const next = apply(
+      unknownFace,
+      shotRecorded({ scoreStr: "7", scoreInt: 7 }),
+    );
+
+    // Then
+    expect(next.shots).toHaveLength(1);
+  });
+
   it("確定済みの矢は、構成の判定をせずに反映し、構成が狭まっていても重ねる", () => {
     // Given
     const narrow: RoundTables = {
@@ -754,19 +859,6 @@ describe("round.created", () => {
       ],
       shots: [],
     });
-  });
-
-  it("作成者が分からない作成の操作は、所有者の無い、読むだけでないテーブルにする", () => {
-    // Given
-    const operation = roundCreated({ creatorUserId: null });
-    if (operation.type !== "round.created") throw new Error("type");
-
-    // When
-    const tables = roundTablesFromCreated(operation);
-
-    // Then
-    expect(tables.owners).toEqual([]);
-    expect(tables.round.readOnly).toBe(false);
   });
 
   it("基準が作成の操作から作られているため、重ねても変えない", () => {
@@ -896,6 +988,15 @@ describe("reopeningRequired", () => {
       [
         "同じ点数の上書き",
         shotRecorded({ shotNumber: 1, scoreStr: "10", scoreInt: 10 }),
+      ],
+      [
+        "同じ点数で射手だけが違う上書き",
+        shotRecorded({
+          shotNumber: 1,
+          scoreStr: "10",
+          scoreInt: 10,
+          shooterNumber: 2,
+        }),
       ],
       ["空のマスのクリア", shotCleared({ shotNumber: 2 })],
       [

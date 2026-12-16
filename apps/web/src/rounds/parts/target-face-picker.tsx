@@ -3,12 +3,12 @@
 import { useTranslations } from "next-intl";
 import { type ReactNode, useState } from "react";
 import { cn, Dialog, DialogContent, DialogTrigger, Select } from "@/ui";
+import type { TargetFaceOption } from "../rules";
 import {
   FILTER_ALL,
   filterTargetFaces,
   lookupTargetFace,
-  type TargetFaceOption,
-} from "../rules";
+} from "./target-face-filter";
 import { TargetFaceInfo } from "./target-face-info";
 import { useOptionLabels } from "./use-option-labels";
 

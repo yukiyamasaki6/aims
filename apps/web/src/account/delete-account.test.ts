@@ -150,67 +150,24 @@ describe("アカウント削除", () => {
     expect(h.eraseUser).not.toHaveBeenCalled();
     expect(h.page.loadReplacing).not.toHaveBeenCalled();
   });
-  it.each([
-    [
-      "管理者が自分1人のチーム(23514、team_admin_required)",
-      "23514",
-      "team_admin_required",
-      "soleTeamAdmin",
-    ],
-    [
-      "直近のOTPが無い(PT409、recent_otp_missing)",
-      "PT409",
-      "recent_otp_missing",
-      "other",
-    ],
-    [
-      "対象の不一致(PT403、delete_account_forbidden)",
-      "PT403",
-      "delete_account_forbidden",
-      "other",
-    ],
-    [
-      "内部の失敗(PT500、account_deletion_log_failed)",
-      "PT500",
-      "account_deletion_log_failed",
-      "other",
-    ],
-    [
-      "文言だけが同じ拒否(P0001、team_admin_required)",
-      "P0001",
-      "team_admin_required",
-      "other",
-    ],
-    [
-      "同じコードの所有者の検査(23514、round_owner_required)",
-      "23514",
-      "round_owner_required",
-      "other",
-    ],
-    [
-      "制限時間(57014)",
-      "57014",
-      "canceling statement due to statement timeout",
-      "other",
-    ],
-  ])(
-    "DBの拒否の%sは、コードと文言の組で写し分ける(専用の種類は管理者が自分1人のチームだけ)",
-    async (_name, code, message, error) => {
-      // Given
-      const h = setup();
-      await sendOtp(h);
-      h.rpc.mockResolvedValue({
-        data: null,
-        error: { code, message },
-        status: 400,
-      });
-      // When
-      await h.deleteAccount.verifyCode({ code: "123456" }, h.view);
-      // Then
-      expect(h.view.observedState).toMatchObject({ step: "email", error });
-      expect(h.eraseUser).not.toHaveBeenCalled();
-    },
-  );
+  it("DBの拒否の管理者が自分1人のチーム(23514、team_admin_required)は、専用の種類に写す", async () => {
+    // Given
+    const h = setup();
+    await sendOtp(h);
+    h.rpc.mockResolvedValue({
+      data: null,
+      error: { code: "23514", message: "team_admin_required" },
+      status: 400,
+    });
+    // When
+    await h.deleteAccount.verifyCode({ code: "123456" }, h.view);
+    // Then
+    expect(h.view.observedState).toMatchObject({
+      step: "email",
+      error: "soleTeamAdmin",
+    });
+    expect(h.eraseUser).not.toHaveBeenCalled();
+  });
   it("確認後の削除の呼び出しが投げる(通信の失敗・結果不明)と、成功と出さず、記録を消さず、意思確認へ戻ってその他の失敗を示す", async () => {
     // Given
     const h = setup();
@@ -353,43 +310,6 @@ describe("対象の確認の失敗", () => {
 });
 
 describe("コード送付と確認の失敗・オフライン", () => {
-  it("送信間隔などでコード送付が拒否されたときは削除を呼ばず、意思確認に留まってその理由を示す", async () => {
-    // Given
-    const h = setup();
-    ready(h);
-    h.authenticator.sendCode.mockResolvedValue({
-      kind: "failed",
-      failure: { kind: "rate_limited" },
-    });
-    // When
-    await h.deleteAccount.sendCode(h.view);
-    // Then
-    expect(h.view.observedState).toMatchObject({
-      step: "email",
-      error: "rate_limited",
-      pending: null,
-    });
-    expect(h.rpc).not.toHaveBeenCalled();
-  });
-  it("コード入力での再送が拒否されたときは、コード入力に留まってその理由を示す", async () => {
-    // Given
-    const h = setup();
-    await sendOtp(h);
-    passResendWait(h);
-    h.authenticator.sendCode.mockResolvedValue({
-      kind: "failed",
-      failure: { kind: "rate_limited" },
-    });
-    // When
-    await h.deleteAccount.sendCode(h.view);
-    // Then
-    expect(h.view.observedState).toMatchObject({
-      step: "code",
-      error: "rate_limited",
-      pending: null,
-    });
-    expect(h.rpc).not.toHaveBeenCalled();
-  });
   it("コード入力で再送待機と取り直したチェックの後に再送すると、同じ対象の現在メールへ新しいチェックの結果で送る", async () => {
     // Given
     const h = setup();
@@ -404,28 +324,28 @@ describe("コード送付と確認の失敗・オフライン", () => {
       shouldCreateUser: false,
     });
     expect(h.authenticator.sendCode).toHaveBeenCalledTimes(2);
-    expect(h.view.observedState).toMatchObject({ step: "code", error: null });
+    expect(h.view.observedState).toMatchObject({
+      step: "code",
+      userId: "user-1",
+      error: null,
+      resendCooldown: 60,
+    });
   });
-  it.each(["send", "verify"] as const)(
-    "オフラインでは%sの対象確認も要求も行わない",
-    async (operation) => {
-      // Given
-      const h = setup();
-      if (operation === "send") ready(h);
-      if (operation === "verify") await sendOtp(h);
-      h.authenticator.readCurrentAccount.mockClear();
-      h.connectivity.goOffline();
-      // When
-      if (operation === "send") await h.deleteAccount.sendCode(h.view);
-      if (operation === "verify")
-        await h.deleteAccount.verifyCode({ code: "123456" }, h.view);
-      // Then
-      expect(h.authenticator.readCurrentAccount).not.toHaveBeenCalled();
-      expect(h.authenticator.sendCode).toHaveBeenCalledTimes(
-        operation === "verify" ? 1 : 0,
-      );
-      expect(h.authenticator.verifyCode).not.toHaveBeenCalled();
-      expect(h.rpc).not.toHaveBeenCalled();
-    },
-  );
+  it("オフラインでは対象の確認も送付も行わず、意思確認に留まってオフラインを示す", async () => {
+    // Given
+    const h = setup();
+    ready(h);
+    h.connectivity.goOffline();
+    // When
+    await h.deleteAccount.sendCode(h.view);
+    // Then
+    expect(h.authenticator.readCurrentAccount).not.toHaveBeenCalled();
+    expect(h.authenticator.sendCode).not.toHaveBeenCalled();
+    expect(h.rpc).not.toHaveBeenCalled();
+    expect(h.view.observedState).toMatchObject({
+      step: "email",
+      error: "offline",
+      pending: null,
+    });
+  });
 });

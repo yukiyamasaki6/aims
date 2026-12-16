@@ -114,13 +114,18 @@ export function createFakeVisibility(): FakeVisibility {
 }
 
 // 払い出し済みのIDを観測できる、連番のID。
-// next()は`<prefix>-<n>`(nは1から)を返す。
-export function createFakeUniqueIds(options: { prefix?: string } = {}) {
+// next()は`<prefix>-<n>`(nは1から)を返す。`uuidShaped`なら、nを12桁にそろえたUUIDの形(`00000000-0000-4000-8000-<n>`)を返す。
+export function createFakeUniqueIds(
+  options: { prefix?: string; uuidShaped?: boolean } = {},
+) {
   const prefix = options.prefix ?? "id";
   const issuedIds: string[] = [];
   const ids: UniqueIds = {
     next: () => {
-      const id = `${prefix}-${issuedIds.length + 1}`;
+      const serial = issuedIds.length + 1;
+      const id = options.uuidShaped
+        ? `00000000-0000-4000-8000-${String(serial).padStart(12, "0")}`
+        : `${prefix}-${serial}`;
       issuedIds.push(id);
       return id;
     },

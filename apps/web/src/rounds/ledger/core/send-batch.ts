@@ -29,6 +29,7 @@ function batchKeyOf(operation: SyncOperation): string | null {
 
 // 次に送る要求に入れる変更。列の先頭の変更と、それに続く同じ組の変更を、上限までまとめる。
 // `solo`(拒否されたまとまりを切り分けた変更)は、単独の要求にする。
+// 切り分けた変更は、列の先頭に連続して残る(新しい変更は後ろに足され、切り分けは先頭のまとまりに限る)ので、先頭が`solo`でなければ、後続に`solo`は無い。
 export function nextBatch(
   outbox: readonly OutboxItem[],
   solo: ReadonlySet<string>,
@@ -40,7 +41,7 @@ export function nextBatch(
   const batch = [first];
   for (const item of rest) {
     if (batch.length >= SHOT_BATCH_LIMIT) break;
-    if (solo.has(item.eventId) || batchKeyOf(item.operation) !== key) break;
+    if (batchKeyOf(item.operation) !== key) break;
     batch.push(item);
   }
   return batch;

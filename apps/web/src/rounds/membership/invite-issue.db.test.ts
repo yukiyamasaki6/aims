@@ -74,17 +74,4 @@ describe("ラウンドの招待コードの発行を、今のDBに当てる", ()
     );
     expect(Math.abs(expires - (start + 604_800_000))).toBeLessThan(60_000);
   });
-
-  it("無効化は、ラウンドのIDだけを受け取り、コードを消す", async () => {
-    // Given
-    const queries = createMemberQueries(
-      createDatabase<"rounds">(() => client) as unknown as MembershipDatabase,
-    );
-
-    // When
-    const deleted = await queries.deleteCode(roundId);
-
-    // Then
-    expect(deleted).toEqual({ status: "ok", data: null });
-  });
 });

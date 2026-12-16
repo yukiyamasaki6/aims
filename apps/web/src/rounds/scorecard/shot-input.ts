@@ -12,7 +12,6 @@ import {
 } from "../rules";
 import {
   firstEmptyCell,
-  isSamePointer,
   type Pointer,
   pointerAfterScore,
   reconcilePointer,
@@ -65,7 +64,7 @@ export function initialShotInput(
 }
 
 // 選択している射手の番号。選んだ番号、無ければ操作する利用者が所有者として持つ番号、どちらも無ければ1。
-export function selectedShooterNumber(
+function selectedShooterNumber(
   owners: readonly RoundOwner[],
   userId: string | null,
   chosen: number | undefined,
@@ -131,13 +130,13 @@ export function scoreShot(
   };
 }
 
-// 指しているマスの矢を消す。マスは指したままにする。矢が無ければ何もしない。
+// 指しているマスの矢を消す。マスは指したままにする。何も指していなければ何もしない(矢の有無は、クリアのボタンが押せるかで画面が決める)。
 export function clearShot(
   input: ShotInputState,
   ctx: ShotInputContext,
 ): ShotInputState {
-  if (!input.pointer || !isClearable(input, ctx.state.shots)) return input;
   const cell = input.pointer;
+  if (!cell) return input;
   const { before } = ctx.setShot(cell, null);
   return { ...input, ...recorded(input, { cell, before, after: null }) };
 }
@@ -241,5 +240,5 @@ export function reconcileInput(
   distances: readonly Distance[],
 ): ShotInputState {
   const pointer = reconcilePointer(distances, input.pointer);
-  return isSamePointer(pointer, input.pointer) ? input : { ...input, pointer };
+  return pointer === input.pointer ? input : { ...input, pointer };
 }

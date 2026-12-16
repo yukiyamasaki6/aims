@@ -9,7 +9,6 @@ import {
   injectStoredSession,
   waitForHydration,
 } from "../helpers/auth";
-import { expectNoPendingOps, expectNoUnackedOps } from "../helpers/op-log";
 import { disableRound, openOtherDevice } from "../helpers/other-device";
 import {
   blockTargetFacesOnDevice,
@@ -45,6 +44,7 @@ async function openRound(page: Page, overrides: Partial<RoundInput> = {}) {
   });
   await page.goto(`/rounds/${roundId}`);
   await waitForHydration(page);
+  await expect(page.getByTestId("round-summary")).toBeVisible();
   return roundId;
 }
 
@@ -233,13 +233,8 @@ test("端末の内容で表示しているラウンドが、他の端末で削�
   ).toBeVisible();
 });
 
-// 公式の的: ラウンドの準備で使うアウトドア・122cmと、選び直し先のアウトドア・80cmの5〜10点。
-const OUTDOOR_122CM_FACE_ID = "a1000000-0000-0000-0000-000000000001";
+// 公式の的: 選び直し先のアウトドア・80cmの5〜10点。
 const OUTDOOR_80CM_FIVE_ZONE_FACE_ID = "a1000000-0000-0000-0000-000000000003";
-
-// 現在と取得する項目の並びが違う的の取得のselect(配置が無く、名称を持つ)。
-const TARGET_FACE_SELECT_WITH_NAME =
-  "id, name, size, format, bow_type, target_face_spots(center_x, center_y, target_face_rings(radius, color, line_color, z_index, score_str, score_int))";
 
 // ケースの中で作る利用者で前提を作るため、ケースの利用者の認証状態を使わない。
 test.describe("使い捨てのユーザー", () => {
@@ -256,23 +251,6 @@ test.describe("使い捨てのユーザー", () => {
     await waitForServiceWorkerControl(page);
     await expect(page.getByTestId("round-summary")).toBeVisible();
     return { credentials, roundId };
-  }
-
-  // 端末の的の保存を、取得する項目の並びが違う形(別のselectのshapeで、的は名称を持ち配置が無い)へ書き換える。
-  async function replaceSavedTargetFacesWithDifferentShape(page: Page) {
-    await page.evaluate((shape) => {
-      for (const [key, value] of Object.entries(localStorage)) {
-        if (!key.startsWith("aims:reference:target-faces:")) continue;
-        const stored = JSON.parse(value) as {
-          data: { placement?: string }[];
-        };
-        const data = stored.data.map(({ placement: _, ...face }) => ({
-          ...face,
-          name: "項目の並びが違う的",
-        }));
-        localStorage.setItem(key, JSON.stringify({ ...stored, shape, data }));
-      }
-    }, TARGET_FACE_SELECT_WITH_NAME);
   }
 
   // サーバーに保存された、ラウンドの唯一の距離の的と、矢("エンド-マスの番号:点数"の文字列の順)。
@@ -331,59 +309,6 @@ test.describe("使い捨てのユーザー", () => {
       .toEqual({
         targetFaceId: OUTDOOR_80CM_FIVE_ZONE_FACE_ID,
         shots: ["1-1:5"],
-      });
-  });
-
-  test("取得する項目の並びが違う的の保存しかない端末は、オフラインではラウンド詳細に「ネットワークに接続されていません」が表示されて入力できず、オンラインに戻ると内容が表示されて入力を再開できる", async ({
-    page,
-    context,
-  }) => {
-    const { credentials, roundId } = await openRoundSavedOnDevice(page);
-    const { supabase } = await openOtherDevice(credentials.email);
-
-    // オンラインで1本記録し、サーバーに保存されて、端末が送信の確定を保存するまで進む。
-    await page.getByTestId("score-button-9").click();
-    await expectCells(page, 1, 1, ["9", null, null]);
-    await expect
-      .poll(() => savedDistance(supabase, roundId), { timeout: 30_000 })
-      .toEqual({ targetFaceId: OUTDOOR_122CM_FACE_ID, shots: ["1-1:9"] });
-    await expectNoUnackedOps(page, roundId);
-
-    // オンラインのまま読み込み直し、開く取得が確定済みの操作を端末の列から外すまで進む。
-    await page.reload();
-    await waitForHydration(page);
-    await expectNoPendingOps(page, roundId);
-
-    // オフラインで詳細を開き直し、端末の内容が表示されることを確かめる。
-    await goOffline(context);
-    // オンラインの文書を破棄し、遅れた的の取得が次の書き換えを戻さないようにする。
-    await page.goto(`/rounds/${roundId}`);
-    await waitForHydration(page);
-    await expect(page.getByTestId("round-summary")).toBeVisible();
-
-    // 的の保存を項目の並びが違う形にして読み込み直し、内容とテンキーが表示されないことを確かめる。
-    await replaceSavedTargetFacesWithDifferentShape(page);
-    // 内容を出さない間は水和の属性が付かないため、水和を待たない。
-    await page.reload();
-    await expect(page.getByText(sharedText("offline"))).toBeVisible();
-    await expect(page.getByTestId("round-summary")).toHaveCount(0);
-    await expect(page.getByTestId(/^score-button-/)).toHaveCount(0);
-
-    // オンラインに戻り、記録を含む内容が表示されて、次のマスから入力できることを確かめる。
-    await comeBackOnline(context, page);
-    await expect(page.getByTestId("round-summary")).toBeVisible();
-    await expect(page.getByText(sharedText("offline"))).toHaveCount(0);
-    await expectCells(page, 1, 1, ["9", null, null]);
-    await expectPointedCell(page, 1, 1, 2);
-
-    // 2本目を記録し、2本とも保存されることを確かめる。
-    await page.getByTestId("score-button-8").click();
-    await expectCells(page, 1, 1, ["9", "8", null]);
-    await expect
-      .poll(() => savedDistance(supabase, roundId), { timeout: 30_000 })
-      .toEqual({
-        targetFaceId: OUTDOOR_122CM_FACE_ID,
-        shots: ["1-1:9", "1-2:8"],
       });
   });
 

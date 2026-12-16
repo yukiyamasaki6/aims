@@ -12,7 +12,7 @@ const ACTION_VALUE = "select-action";
 const ITEM_CLASS =
   "cursor-default rounded-md px-2 py-1.5 text-base outline-none data-highlighted:bg-muted data-selected:font-semibold md:text-sm";
 
-// base-uiのSelectを包んだ選択欄。項目名はラベルで、トリガーへ関連付ける。見出しを出さない場所では`labelHidden`で、読み上げの名前だけにする。必須の印などは、使う側が項目名(ReactNode)として渡す。
+// base-uiのSelectを包んだ選択欄。項目名はラベルで、トリガーへ関連付ける。見出しを出さない場所では`labelHidden`で、ラベルを描かず、トリガーの名前(`aria-label`)にする(文字列の項目名に限る)。必須の印などは、使う側が項目名(ReactNode)として渡す。
 // 値の状態は使う側が持ち、値の型は選択肢の値の型にそろう。未選択の表示も、選択肢の1つとして使う側が渡す。
 // `action`は、選択肢の下に線で区切って置く操作で、選ぶと一覧を閉じて`onSelect`を呼び、値は変えない。キーボードでは選択肢と続けて選べる。
 function Select<V extends string>({
@@ -50,15 +50,15 @@ function Select<V extends string>({
       }}
     >
       <div className={cn("flex min-w-0 flex-col gap-1", className)}>
-        <SelectPrimitive.Label
-          className={cn(
-            "text-muted-foreground text-xs",
-            labelHidden && "sr-only",
-          )}
-        >
-          {label}
-        </SelectPrimitive.Label>
+        {!labelHidden && (
+          <SelectPrimitive.Label className="text-muted-foreground text-xs">
+            {label}
+          </SelectPrimitive.Label>
+        )}
         <SelectPrimitive.Trigger
+          aria-label={
+            labelHidden && typeof label === "string" ? label : undefined
+          }
           data-testid={testId}
           className="flex h-8 w-full min-w-0 items-center justify-between gap-1 rounded-lg border border-input bg-transparent px-2 py-1 text-base transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
         >

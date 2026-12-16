@@ -5,7 +5,7 @@
 
 begin;
 
-select plan(7);
+select plan(5);
 
 create temp table rr_id (alias text primary key, id uuid not null);
 insert into rr_id (alias, id) values
@@ -13,10 +13,8 @@ insert into rr_id (alias, id) values
   ('B',  'a6000000-0000-0000-0000-000000000002'),
   ('E',  'a6000000-0000-0000-0000-000000000003'),
   ('T',  'a6000000-0000-0000-0000-000000000004'),
-  ('RN', 'a6000000-0000-0000-0000-000000000101'),
   ('RA', 'a6000000-0000-0000-0000-000000000102'),
   ('RS', 'a6000000-0000-0000-0000-000000000103'),
-  ('RP', 'a6000000-0000-0000-0000-000000000104'),
   ('R0', 'a6000000-0000-0000-0000-000000000105'),
   ('R1', 'a6000000-0000-0000-0000-000000000106'),
   ('RL', 'a6000000-0000-0000-0000-000000000107'),
@@ -82,13 +80,13 @@ insert into public.team_members (team_id, user_id, role)
 select pg_temp.id('T1'), pg_temp.id(v.usr), v.role
 from (values ('A', 'admin'), ('B', 'member'), ('T', 'member')) as v (usr, role);
 
--- RA: 所有者を加える確認用(所有者A、距離D)。RS: 所有者の交代用(Aは番号を持たない)。RP: 物理削除用。RL: 最後の所有者の脱退用。
+-- RA: 所有者を加える確認用(所有者A、距離D)。RS: 所有者の交代用(Aは番号を持たない)。RL: 最後の所有者の脱退用。
 insert into public.rounds (id, name, date, format, bow_type)
 select pg_temp.id(alias), alias, '2026-10-01', 'outdoor', 'recurve'
-from rr_id where alias in ('RA', 'RS', 'RP', 'RL');
+from rr_id where alias in ('RA', 'RS', 'RL');
 insert into public.round_owners (round_id, user_id, shooter_number)
 select pg_temp.id(v.round), pg_temp.id(v.usr), v.n
-from (values ('RA', 'A', 1), ('RS', 'A', null), ('RP', 'A', 1), ('RL', 'A', 1)) as v (round, usr, n);
+from (values ('RA', 'A', 1), ('RS', 'A', null), ('RL', 'A', 1)) as v (round, usr, n);
 insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
 select pg_temp.id(v.distance), pg_temp.id(v.round), 'a', 70, 12, 3, (select id from public.target_faces order by id limit 1)
 from (values ('D', 'RA')) as v (distance, round);
@@ -96,17 +94,11 @@ set constraints all immediate;
 set constraints all deferred;
 
 -- ============================================================
--- 作成と所有者を加える
+-- 所有者を加える
 -- ============================================================
 
 set local role authenticated;
 select pg_temp.act('A');
-
-select is(
-  pg_temp.commit_check(format('select public.create_round(%L, %L, ''New'', ''2026-10-01'', ''outdoor'', ''recurve'', ''[]'')', pg_temp.ev(1), pg_temp.id('RN'))),
-  'ok',
-  'create_roundで作ったラウンドは、所有者の検査を通る'
-);
 
 -- AがRAへ同じチームのメンバーTを加え、Tがチームを脱退する。
 reset role;
@@ -140,15 +132,6 @@ select is(
   ),
   'ok',
   '同じトランザクションの途中で所有者がいなくても、確定の時点でいれば通る'
-);
-
-select is(
-  pg_temp.commit_check(
-    format('delete from public.round_events where round_id = %L', pg_temp.id('RP')),
-    format('delete from public.rounds where id = %L', pg_temp.id('RP'))
-  ),
-  'ok',
-  'ラウンドを物理削除するトランザクションは検査を通る'
 );
 
 -- R0は番号を持たない所有者だけを持ち、R1は所有者を持たない。

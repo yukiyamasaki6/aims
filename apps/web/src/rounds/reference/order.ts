@@ -25,16 +25,12 @@ function minScoreOf(face: TargetFaceOption): number {
   );
 }
 
-// リカーブかベアボウに対応する的は0、コンパウンドだけの的は1。
+// リカーブに対応する的は0、コンパウンドだけの的は1。
 function bowGroupOf(face: TargetFaceOption): number {
-  return face.bow_type.some(
-    (bowType) => bowType === "recurve" || bowType === "barebow",
-  )
-    ? 0
-    : 1;
+  return face.bow_type.includes("recurve") ? 0 : 1;
 }
 
-// 種類(outdoor→indoor→field)→サイズ(大→小)→弓種(リカーブかベアボウを含む→コンパウンドだけ)→配置→点数帯の下限(低→高)の順に並べる。IDは同順位の並びを再現するためだけに使う。
+// 種類(outdoor→indoor→field)→サイズ(大→小)→弓種(リカーブを含む→コンパウンドだけ)→配置→点数帯の下限(低→高)の順に並べる。
 function compareTargetFaces(a: TargetFaceOption, b: TargetFaceOption): number {
   return (
     optionIndex(FORMAT_OPTIONS, a.format) -
@@ -43,8 +39,7 @@ function compareTargetFaces(a: TargetFaceOption, b: TargetFaceOption): number {
     bowGroupOf(a) - bowGroupOf(b) ||
     optionIndex(PLACEMENT_OPTIONS, a.placement) -
       optionIndex(PLACEMENT_OPTIONS, b.placement) ||
-    minScoreOf(a) - minScoreOf(b) ||
-    a.id.localeCompare(b.id)
+    minScoreOf(a) - minScoreOf(b)
   );
 }
 

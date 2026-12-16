@@ -5,14 +5,11 @@ import { type FetchResult, whenOnlineOf } from "@/action";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { ProfileProvider } from "@/profile";
-import {
-  createProfileRig,
-  PROFILE_FAILED,
-} from "@/profile/profile-test-helpers";
+import { createProfileRig } from "@/profile/profile-test-helpers";
 import { createFakeConnectivity } from "@/signals/signals-test-helpers";
 import { createFakeBrowserInvitation } from "./browser-invitation-test-helpers";
 import { InvitationProvider } from "./invitation-context";
-import type { InviteMatch } from "./invite-match-types";
+import type { InviteMatch } from "./invite-types";
 import { JoinFlow } from "./join-flow";
 
 const nav = vi.hoisted(() => ({ search: "" }));
@@ -152,7 +149,7 @@ describe("JoinFlow", () => {
     it("URLのコードは正規化して、照会と参加に渡す", async () => {
       // Given
       const user = userEvent.setup();
-      const flow = setup({ search: "invite=abcd-oil1-2345" });
+      const flow = setup({ search: "invite=abcd-oil1-2u45" });
       await settle();
 
       // When
@@ -160,14 +157,12 @@ describe("JoinFlow", () => {
       await settle();
 
       // Then
-      expect(flow.lookup).toHaveBeenCalledExactlyOnceWith("ABCD01112345");
-      expect(flow.join).toHaveBeenCalledExactlyOnceWith("ABCD01112345");
+      expect(flow.lookup).toHaveBeenCalledExactlyOnceWith("ABCD01112U45");
+      expect(flow.join).toHaveBeenCalledExactlyOnceWith("ABCD01112U45");
     });
 
     it.each([
       ["招待の指定が無い", ""],
-      ["コードが空", "invite="],
-      ["ハイフンだけ", "invite=---"],
       ["一致する招待が無い", "invite=ZZZZZZZZZZZZ"],
     ])(
       "%sときは、照会して不一致なら、招待が使えないことと戻る操作を出し、招待の先と「参加」を出さない",
@@ -214,6 +209,22 @@ describe("JoinFlow", () => {
         expect(next.join).not.toHaveBeenCalled();
       },
     );
+
+    it("通信できずに照会できなかったときは、通信の復帰を待って照会し直す", async () => {
+      // Given
+      const replies: Looked[] = [{ status: "offline" }, FOUND];
+      const flow = setup({ lookup: async () => replies.shift() as Looked });
+      flow.connectivity.goOffline();
+      await settle();
+      expect(flow.lookup).toHaveBeenCalledTimes(1);
+
+      // When
+      await act(async () => flow.connectivity.goOnline());
+
+      // Then
+      expect(flow.lookup).toHaveBeenCalledTimes(2);
+      expect(screen.getByText("朝練")).toBeInTheDocument();
+    });
   });
 
   describe("「参加」", () => {
@@ -247,6 +258,21 @@ describe("JoinFlow", () => {
       // Then
       expect(joinButton()).toBeDisabled();
       expect(flow.join).toHaveBeenCalledTimes(1);
+    });
+
+    it("参加に成功したら、移るまで「参加」を押せないままにする", async () => {
+      // Given
+      const user = userEvent.setup();
+      const flow = setup();
+      await settle();
+
+      // When
+      await user.click(joinButton());
+      await settle();
+
+      // Then
+      expect(flow.navigation.replace).toHaveBeenCalledTimes(1);
+      expect(joinButton()).toBeDisabled();
     });
 
     it("確認の後に招待が使えなくなっていれば、使えない表示にし、参加した扱いにしない", async () => {
@@ -297,60 +323,37 @@ describe("JoinFlow", () => {
   });
 
   describe("ユーザー名", () => {
-    it("名前を決めていなければ、名前の設定を出して「参加」を出さず、決めると「参加」を出す", async () => {
-      // Given
-      const user = userEvent.setup();
-      const flow = setup({ userName: null });
-      await settle();
-      expect(screen.getByText("名前を決めてください")).toBeInTheDocument();
-      expect(queryJoin()).toBeNull();
+    it.each([
+      ["使える招待", FOUND, true],
+      ["使えない招待", UNMATCHED, false],
+    ])(
+      "名前を決めていなければ、%sでも名前の設定を先に出して招待の結果を出さず、決めた後に結果を出し、自動では参加しない",
+      async (_name, looked, usable) => {
+        // Given
+        const user = userEvent.setup();
+        const flow = setup({ userName: null, lookup: async () => looked });
+        await settle();
+        expect(screen.getByText("名前を決めてください")).toBeInTheDocument();
+        expect(queryJoin()).toBeNull();
+        expect(screen.queryByText("朝練")).toBeNull();
+        expect(screen.queryByText(t("unmatched"))).toBeNull();
 
-      // When
-      await user.type(
-        screen.getByRole("textbox", { name: profileText("userName") }),
-        "佐藤",
-      );
-      await user.click(
-        screen.getByRole("button", { name: profileText("setupSubmit") }),
-      );
-      await settle();
+        // When
+        await user.type(
+          screen.getByRole("textbox", { name: profileText("userName") }),
+          "佐藤",
+        );
+        await user.click(
+          screen.getByRole("button", { name: profileText("setupSubmit") }),
+        );
+        await settle();
 
-      // Then
-      expect(flow.profile.update).toHaveBeenCalledTimes(1);
-      expect(screen.getByText("朝練")).toBeInTheDocument();
-      expect(joinButton()).toBeEnabled();
-    });
-
-    it("端末に名前が無く読めなければ、失敗と再試行を出し、読めたら本文へ進む", async () => {
-      // Given
-      const user = userEvent.setup();
-      setup({
-        arrange: (profile) =>
-          profile.select.mockResolvedValueOnce(PROFILE_FAILED as never),
-      });
-      await settle();
-      expect(queryJoin()).toBeNull();
-
-      // When
-      await user.click(
-        screen.getByRole("button", { name: sharedText("fetchRetry") }),
-      );
-      await settle();
-
-      // Then
-      expect(joinButton()).toBeEnabled();
-    });
-
-    it("端末に名前があれば、名前の読み込みを待たずに「参加」を出す", async () => {
-      // Given
-      const flow = setup({ userName: "佐藤", cached: "佐藤" });
-
-      // When
-      await settle();
-
-      // Then
-      expect(joinButton()).toBeEnabled();
-      expect(flow.join).not.toHaveBeenCalled();
-    });
+        // Then
+        expect(flow.profile.update).toHaveBeenCalledTimes(1);
+        expect(queryJoin() !== null).toBe(usable);
+        expect(screen.queryByText(t("unmatched")) === null).toBe(usable);
+        expect(flow.join).not.toHaveBeenCalled();
+      },
+    );
   });
 });

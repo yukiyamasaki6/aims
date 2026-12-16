@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect } from "react";
+import type { FetchResult } from "@/action";
 import { useOperation } from "@/ui";
 import {
   type MemberFailure,
-  type MemberOutcome,
+  type MemberWrite,
   memberFailureOf,
 } from "./member-outcome";
 import { useMembership } from "./membership-context";
@@ -24,12 +25,15 @@ function useMemberOperation() {
   return {
     ...operation,
     clearFailure: () => setFailure(null),
-    run(next: PendingMemberOperation, send: () => Promise<MemberOutcome>) {
+    run(
+      next: PendingMemberOperation,
+      send: () => Promise<FetchResult<MemberWrite>>,
+    ) {
       return run(
         next,
         send,
         (sent) => memberFailureOf(next.operation, sent),
-        ({ write }) =>
+        (write) =>
           next.operation === "leave" &&
           write.status === "ok" &&
           write.data.applied,

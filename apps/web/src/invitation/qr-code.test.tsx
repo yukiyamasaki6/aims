@@ -10,7 +10,7 @@ vi.mock("qrcode", () => ({ create: vi.fn() }));
 
 const t = translatorFor("invitation");
 
-// 指定のマスだけが黒い、2×2の符号化の結果。
+// 指定のマス(行・列)だけが黒い、2×2の符号化の結果。
 const encoded = (row: number, column: number) =>
   ({
     modules: {
@@ -19,8 +19,7 @@ const encoded = (row: number, column: number) =>
     },
   }) as unknown as ReturnType<typeof create>;
 
-const FIRST = "https://aims.test/rounds/join?invite=0123456789AB";
-const SECOND = "https://aims.test/rounds/join?invite=ABCDEFGHJKMN";
+const URL = "https://aims.test/rounds/join?invite=0123456789AB";
 
 const drawn = () =>
   screen.getByRole("img", { name: t("qrLabel") }).querySelector("path");
@@ -30,9 +29,7 @@ const show = (url: string) =>
 
 beforeEach(() => {
   vi.mocked(create).mockReset();
-  vi.mocked(create).mockImplementation((url) =>
-    url === FIRST ? encoded(0, 0) : encoded(1, 1),
-  );
+  vi.mocked(create).mockReturnValue(encoded(0, 1));
 });
 
 describe("QrCode", () => {
@@ -40,24 +37,10 @@ describe("QrCode", () => {
     // Given
 
     // When
-    show(FIRST);
+    show(URL);
 
     // Then
-    expect(vi.mocked(create).mock.calls.map((call) => call[0])).toEqual([
-      FIRST,
-    ]);
-    expect(drawn()).toHaveAttribute("d", "M0 0h1v1h-1z");
-  });
-
-  it("URLが変わると、新しいURLの符号化の画像にする", () => {
-    // Given
-    const { rerender } = show(FIRST);
-
-    // When
-    rerender(<QrCode url={SECOND} />);
-
-    // Then
-    expect(vi.mocked(create).mock.lastCall?.[0]).toBe(SECOND);
-    expect(drawn()).toHaveAttribute("d", "M1 1h1v1h-1z");
+    expect(vi.mocked(create).mock.calls.map((call) => call[0])).toEqual([URL]);
+    expect(drawn()).toHaveAttribute("d", "M1 0h1v1h-1z");
   });
 });

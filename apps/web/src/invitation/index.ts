@@ -3,6 +3,5 @@ export { createBrowserInvitation } from "./browser-invitation";
 export { InvitationProvider } from "./invitation-context";
 export { InviteCodeDialog } from "./invite-code-dialog";
 export { InviteDialog } from "./invite-dialog";
-export type { InviteMatch } from "./invite-match-types";
-export type { InviteCode, InvitePeriods } from "./invite-types";
+export type { InviteCode, InviteMatch, InvitePeriods } from "./invite-types";
 export { JoinFlow } from "./join-flow";

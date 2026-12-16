@@ -9,7 +9,7 @@ export type ServerPeopleTeam = Pick<Tables<"teams">, "id" | "name"> & {
   })[];
 };
 
-export type Person = { id: string; name: string };
+type Person = { id: string; name: string };
 
 export type PeopleTeam = {
   id: string;
@@ -28,14 +28,6 @@ export type People = {
 function memberOrder(selfId: string) {
   return (a: Person, b: Person) =>
     Number(b.id === selfId) - Number(a.id === selfId) || byName(a, b);
-}
-
-// 所属する全チームのメンバー。複数のチームにいる人は1回だけで、並びはチームの中と同じである。
-export function allMembersOf({ selfId, teams }: People): Person[] {
-  const members = new Map(
-    teams.flatMap((team) => team.members).map((member) => [member.id, member]),
-  );
-  return [...members.values()].sort(memberOrder(selfId));
 }
 
 export function peopleOf(

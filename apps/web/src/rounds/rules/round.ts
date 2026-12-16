@@ -11,6 +11,9 @@ export type RoundConfig = {
   bowType: string;
 };
 
+// 設定のダイアログが編集する項目。名前はヘッダーの別の部品で編集する。
+export type RoundSettings = Omit<RoundConfig, "name">;
+
 // ラウンドの距離の行。
 export type Distance = Pick<
   Tables<"distances">,

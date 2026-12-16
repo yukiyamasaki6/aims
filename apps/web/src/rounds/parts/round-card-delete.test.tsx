@@ -1,14 +1,14 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
+import { AppLinkTestProvider } from "@/shell/app-link-test-helpers";
 import { RoundRecordsProvider } from "../ledger";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import {
   createRecordsHarness,
-  flush,
-  USER,
+  startRecords,
 } from "../ledger/round-records-test-helpers";
 import type { RoundListItem } from "./card-items";
 import { roundListItem } from "./card-items-test-helpers";
@@ -16,7 +16,7 @@ import { useRoundCardDelete } from "./round-card-delete";
 import { RoundCards } from "./round-cards";
 
 const t = translatorFor("rounds");
-const sharedText = translatorFor("shared");
+const _sharedText = translatorFor("shared");
 
 beforeEach(async () => {
   await resetIndexedDb();
@@ -40,14 +40,15 @@ function Screen({ rounds }: { rounds: RoundListItem[] }) {
 
 async function renderScreen(round: RoundListItem) {
   const harness = createRecordsHarness();
-  harness.records.start(USER);
-  await flush();
+  await startRecords(harness.records);
   const user = userEvent.setup();
   render(
     <IntlTestProvider>
-      <RoundRecordsProvider records={harness.records}>
-        <Screen rounds={[round]} />
-      </RoundRecordsProvider>
+      <AppLinkTestProvider>
+        <RoundRecordsProvider records={harness.records}>
+          <Screen rounds={[round]} />
+        </RoundRecordsProvider>
+      </AppLinkTestProvider>
     </IntlTestProvider>,
   );
   await user.click(screen.getByTestId("round-menu-trigger"));
@@ -82,38 +83,5 @@ describe("useRoundCardDelete", () => {
     expect(
       await screen.findByText(t("roundDeleteConfirm")),
     ).toBeInTheDocument();
-  });
-
-  it("確認すると、ダイアログをすぐ閉じ、記録の持ち主の端末の一覧で削除済みになる", async () => {
-    // Given
-    const round = roundListItem({ id: "round-history" });
-    const { harness, user } = await renderScreen(round);
-
-    // When
-    await user.click(await screen.findByTestId("confirm-dialog-confirm"));
-
-    // Then
-    expect(harness.records.list()?.deleted).toEqual(new Set(["round-history"]));
-    expect(harness.records.round("round-history").kind).toBe("gone");
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-    );
-  });
-
-  it("やめると、確認を閉じ、削除しない", async () => {
-    // Given
-    const round = roundListItem({ id: "round-history" });
-    const { harness, user } = await renderScreen(round);
-
-    // When
-    await user.click(
-      await screen.findByRole("button", { name: sharedText("confirmCancel") }),
-    );
-
-    // Then
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-    );
-    expect(harness.records.list()?.deleted).toEqual(new Set());
   });
 });

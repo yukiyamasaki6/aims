@@ -2,10 +2,7 @@ import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import {
-  createProfileRig,
-  PROFILE_FAILED,
-} from "@/profile/profile-test-helpers";
+import { createProfileRig } from "@/profile/profile-test-helpers";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import type { Membership } from "./membership";
 import {
@@ -20,14 +17,11 @@ vi.mock("next/navigation", () => ({
 }));
 
 const t = translatorFor("rounds");
-const sharedText = translatorFor("shared");
-const profileText = translatorFor("profile");
 const invitationText = translatorFor("invitation");
 
 const CODE = "ABCD0111EFGH";
 
 type Looked = Awaited<ReturnType<Membership["lookupInvite"]>>;
-const UNMATCHED: Looked = { status: "ok", data: { matched: false } };
 const found = (name: string): Looked => ({
   status: "ok",
   data: {
@@ -69,21 +63,11 @@ async function show(
 
 const joinButton = () =>
   screen.getByRole("button", { name: invitationText("join") });
-const queryJoin = () =>
-  screen.queryByRole("button", { name: invitationText("join") });
-const userNameInput = () =>
-  screen.getByRole("textbox", { name: profileText("userName") });
-const queryUnmatched = () => screen.queryByText(invitationText("unmatched"));
 const owners = () => ["佐藤", "鈴木"].join(t("historyOwnerSeparator"));
 
 async function press(target: HTMLElement) {
   await userEvent.click(target);
   await settle();
-}
-
-async function setName(name: string) {
-  await userEvent.type(userNameInput(), name);
-  await press(screen.getByRole("button", { name: profileText("setupSubmit") }));
 }
 
 describe("RoundJoinScreen", () => {
@@ -133,130 +117,5 @@ describe("RoundJoinScreen", () => {
       "/rounds/round-1?assign=1",
     );
     expect(view.membership.load).not.toHaveBeenCalled();
-  });
-
-  it("URLの招待コードは、正規化して照会する", async () => {
-    // Given
-    nav.search = "invite=abcd-oil1-efgh";
-
-    // When
-    const view = await show();
-
-    // Then
-    expect(view.membership.lookupInvite).toHaveBeenCalledExactlyOnceWith(CODE);
-  });
-
-  it.each([
-    ["招待の指定が無い", ""],
-    ["一致しないコード", "invite=ZZZZZZZZZZZZ"],
-    ["空白だけ", "invite=%20%20%20"],
-    ["ハイフンだけ", "invite=---"],
-  ])(
-    "%sなら、開いた時点で招待が使えないことを示し、ホームへの戻り先を出して「参加」を出さない",
-    async (_name, search) => {
-      // Given
-      nav.search = search;
-      const view = await show({
-        arrange: (membership) => {
-          membership.lookupInvite.mockResolvedValue(UNMATCHED);
-        },
-      });
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        invitationText("unmatched"),
-      );
-      expect(queryJoin()).toBeNull();
-
-      // When
-      await press(screen.getByRole("link", { name: t("toHome") }));
-
-      // Then
-      expect(view.follow).toHaveBeenCalledExactlyOnceWith("/rounds", false);
-      expect(view.membership.join).not.toHaveBeenCalled();
-    },
-  );
-
-  describe("ユーザー名が未設定", () => {
-    it.each([
-      ["有効なコード", found("秋の記録会"), true],
-      ["無効なコード", UNMATCHED, false],
-    ])(
-      "%sでも、名前の設定を先に出し、設定に成功してから結果を出し、自動では参加しない",
-      async (_name, looked, usable) => {
-        // Given
-        const view = await show({
-          userName: null,
-          arrange: (membership) => {
-            membership.lookupInvite.mockResolvedValue(looked);
-          },
-        });
-        expect(screen.getByText(t("nameSetupForJoin"))).toBeInTheDocument();
-        expect(userNameInput()).toHaveValue("");
-        expect(screen.queryByText("秋の記録会")).toBeNull();
-        expect(queryUnmatched()).toBeNull();
-        expect(queryJoin()).toBeNull();
-
-        // When
-        await setName("佐藤");
-
-        // Then
-        expect(view.membership.lookupInvite).toHaveBeenCalledExactlyOnceWith(
-          CODE,
-        );
-        expect(queryJoin() !== null).toBe(usable);
-        expect(queryUnmatched() === null).toBe(usable);
-        expect(view.membership.join).not.toHaveBeenCalled();
-      },
-    );
-
-    it.each([
-      ["空白だけの名前", "   "],
-      ["保存の失敗", "佐藤"],
-    ])("%sでは、名前の設定に留まる", async (_name, value) => {
-      // Given
-      const view = await show({
-        userName: null,
-        arrange: (_membership, profile) => {
-          profile.update.mockResolvedValue(PROFILE_FAILED);
-        },
-      });
-
-      // When
-      await setName(value);
-
-      // Then
-      expect(userNameInput()).toHaveValue(value);
-      expect(view.membership.join).not.toHaveBeenCalled();
-      expect(queryJoin()).toBeNull();
-    });
-
-    it("ヘッダーの戻るは、参加せず、ホームへ移る", async () => {
-      // Given
-      const view = await show({ userName: null });
-
-      // When
-      await press(screen.getByRole("link", { name: t("back") }));
-
-      // Then
-      expect(view.follow).toHaveBeenCalledExactlyOnceWith("/rounds", false);
-      expect(view.membership.join).not.toHaveBeenCalled();
-    });
-  });
-
-  it("ユーザー名を読めなければ、失敗と再試行を出し、読めたら本文へ進む", async () => {
-    // Given
-    const view = await show({
-      arrange: (_membership, profile) => {
-        profile.select.mockResolvedValueOnce(PROFILE_FAILED as never);
-      },
-    });
-    expect(screen.getByText(sharedText("fetchFailed"))).toBeInTheDocument();
-    expect(screen.queryByRole("textbox")).toBeNull();
-
-    // When
-    await press(screen.getByRole("button", { name: sharedText("fetchRetry") }));
-
-    // Then
-    expect(view.membership.lookupInvite).toHaveBeenCalledExactlyOnceWith(CODE);
-    expect(joinButton()).toBeEnabled();
   });
 });

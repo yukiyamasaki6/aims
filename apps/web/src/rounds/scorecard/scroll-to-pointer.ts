@@ -1,17 +1,15 @@
 // 指しているマスの行を、テンキーと固定表示に隠れない位置まで見せる。要素は、呼ぶ側(フック)が渡す文書から探す。
 const MARGIN = 16;
-// サブピクセルの誤差で、固定表示やテンキーに接する見えている行を動かさないための許容。
-const TOLERANCE = 1;
 
-// 見えるべき範囲(固定表示の下端から領域の下端まで)に行を収めるスクロール量。下に隠れる場合を優先し、許容の範囲で接している行は動かさない。
+// 見えるべき範囲(固定表示の下端から領域の下端まで)に行を収めるスクロール量。下に隠れる場合を優先する。
 function revealDelta(
   cell: { top: number; bottom: number },
   visible: { top: number; bottom: number },
 ): number {
-  if (cell.bottom > visible.bottom + TOLERANCE) {
+  if (cell.bottom > visible.bottom) {
     return cell.bottom - visible.bottom;
   }
-  if (cell.top < visible.top - TOLERANCE) return cell.top - visible.top;
+  if (cell.top < visible.top) return cell.top - visible.top;
   return 0;
 }
 

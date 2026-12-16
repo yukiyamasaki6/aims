@@ -98,10 +98,6 @@ declare
   v_round_ids uuid[];
   v_deleted_round_ids uuid[];
 begin
-  if target_user_id is null or target_user_id = v_deleted_user then
-    raise exception 'account_purge_failed' using errcode = 'PT500';
-  end if;
-
   if not exists (select 1 from auth.users where id = target_user_id) then
     return;
   end if;

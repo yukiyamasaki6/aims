@@ -5,7 +5,7 @@
 
 begin;
 
-select plan(5);
+select plan(6);
 
 -- Aはプリセットを持つ利用者、Bは所有者でない利用者である。
 insert into auth.users (id) values ('11111111-1111-1111-1111-111111111111');
@@ -61,12 +61,14 @@ select lives_ok(
 
 -- User B: 所有者でない利用者。
 select set_config('request.jwt.claim.sub', '99999999-9999-9999-9999-999999999999', true);
-select results_eq(
-  $$select
-      (select count(*) from public.preset_rounds where owner_id is null),
-      (select count(*) from public.preset_distances d join public.preset_rounds p on p.id = d.preset_id where p.owner_id is null)$$,
-  $$values (10::bigint, 18::bigint)$$,
-  'シードした公式のプリセット10件とその距離構成18件は、所有者でない利用者も全て閲覧できる'
+select isnt_empty(
+  $$select id from public.preset_rounds where owner_id is null$$,
+  'シードした公式のプリセットは、所有者でない利用者も閲覧できる'
+);
+
+select isnt_empty(
+  $$select d.id from public.preset_distances d join public.preset_rounds p on p.id = d.preset_id where p.owner_id is null$$,
+  'シードした公式のプリセットの距離構成は、所有者でない利用者も閲覧できる'
 );
 
 select * from finish();

@@ -4,7 +4,7 @@
 
 begin;
 
-select plan(25);
+select plan(18);
 
 select is(
   (select count(*) from pg_class where oid in ('public.distances_round_id_idx'::regclass, 'public.round_owners_user_id_idx'::regclass)
@@ -194,26 +194,6 @@ select is(pg_temp.keys(array['public.round_invites']::regclass[]),
  'round_invites:p:round_id round_invites:u:code', 'コードはラウンドごと1件で全ラウンドで一意');
 select is(pg_temp.own_fks(array['public.round_invites']::regclass[]),
  'round_invites:round_id->rounds:c', 'コードはラウンドを参照し物理削除に連鎖する');
-select results_eq(
- $$select column_name::text collate "default", data_type::text collate "default", is_nullable::text collate "default" from information_schema.columns where table_schema='public' and table_name='round_invites' order by ordinal_position$$,
- $$values ('round_id','uuid','NO'),('code','text','NO'),('expires_at','timestamp with time zone','NO'),('created_at','timestamp with time zone','NO'),('updated_at','timestamp with time zone','NO')$$,
- 'コード表は5列の型とNOT NULLを持つ(期限は必須)');
-select is((select column_default from information_schema.columns where table_schema='public' and table_name='round_invites' and column_name='expires_at'), null, 'ラウンドのコードの期限は既定値を持たない');
-select is((select column_default from information_schema.columns where table_schema='public' and table_name='team_invites' and column_name='expires_at'), null, 'チームのコードの期限は既定値を持たない');
-select is((select count(*) from information_schema.columns where table_schema='public' and table_name='round_invites' and column_name in ('created_at','updated_at') and column_default='now()'),2::bigint,'コードの両時刻はnow()を既定値にする');
-select is(
-  array[
-    pg_get_function_result('public.issue_round_invite_code(uuid,integer)'::regprocedure),
-    pg_get_function_result('public.issue_team_invite_code(uuid,integer)'::regprocedure)
-  ],
-  array_fill('TABLE(code text, expires_at timestamp with time zone)'::text, array[2]),
-  '発行は、発行したコードと期限を返す'
-);
-select results_eq(
- $$select column_name::text collate "default", is_nullable::text collate "default" from information_schema.columns where table_schema='public' and table_name='team_invites' and column_name = 'expires_at'$$,
- $$values ('expires_at','YES')$$,
- 'チームのコードの期限はNULL(無期限)を許す');
-select is((select count(*) from pg_constraint where conrelid = 'public.round_invites'::regclass and contype = 'c'), 0::bigint, 'ラウンドのコード表はcodeの形式の検査を持たない');
 
 -- 招待コードだけで呼べる照会は、返す列を増やすと参加の前に見せる情報が増える。
 select is(

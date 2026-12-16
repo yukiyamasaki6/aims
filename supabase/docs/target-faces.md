@@ -305,4 +305,4 @@ bow_type: recurve, compound, barebow
 | `b1000000-0000-0000-0000-000000000006` | Indoor 40cm Vertical 3-spot Compound | `vertical` |
 
 `placement`は、`single`(単一。中心(0, 0)の1スポット)、`triangle`(三角三つ目)、`vertical`(縦三つ目)のいずれかで、スポットの中心座標と一致させる。
-的はmigrationで追加・変更し、`placement`とスポットの座標を同じ変更でそろえて、`supabase/tests/target_faces.sql`で整合を確かめる。
+的はmigrationで追加・変更し、`placement`とスポットの座標を同じ変更でそろえる。同じ的の全てのスポットが同じリングの構成を持つことは、`supabase/tests/target_faces.sql`で確かめる。

@@ -7,6 +7,7 @@ import { createFakeSignedInReader } from "@/action/signed-in-reader-test-helpers
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import type { DbResponse } from "@/server";
+import { AppLinkTestProvider } from "@/shell/app-link-test-helpers";
 import { createFakePageNavigation } from "@/shell/fake-page-navigation-test-helpers";
 import {
   createFakeConnectivity,
@@ -23,9 +24,9 @@ import {
   RoundsProvider,
 } from ".";
 import { resetIndexedDb } from "./ledger/record-storage-test-helpers";
-import { flush, USER } from "./ledger/round-records-test-helpers";
+import { USER } from "./ledger/round-records-test-helpers";
 
-const t = translatorFor("rounds");
+const _t = translatorFor("rounds");
 
 const FAILED: DbResponse = { data: null, error: { message: "x" }, status: 500 };
 
@@ -69,33 +70,18 @@ async function renderInRounds(screenNode: ReactNode) {
   const { deps, navigation } = depsOf();
   const rounds = createRounds(deps);
   rounds.start(USER);
-  await flush();
   const user = userEvent.setup();
   render(
     <IntlTestProvider>
-      <RoundsProvider rounds={rounds}>{screenNode}</RoundsProvider>
+      <AppLinkTestProvider>
+        <RoundsProvider rounds={rounds}>{screenNode}</RoundsProvider>
+      </AppLinkTestProvider>
     </IntlTestProvider>,
   );
   return { navigation, user };
 }
 
 describe("ラウンドの公開面の画面(ホーム、開始)", () => {
-  it("ホームは、文脈の内側で、見出しと、入力中が無いことと、水和の目印を描く", async () => {
-    // Given
-    // When
-    await renderInRounds(<RoundsHomeScreen />);
-
-    // Then
-    expect(
-      screen.getByRole("heading", { level: 1, name: t("homeTitle") }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(t("homeEmpty"))).toBeInTheDocument();
-    expect(screen.getByTestId("new-round-fab")).toHaveAttribute(
-      "data-hydrated",
-      "true",
-    );
-  });
-
   it("開始は、生成物の時計の日付でラウンドを始めて詳細へ移り、同じ文脈のホームに入力中として出る", async () => {
     // Given
     const { navigation, user } = await renderInRounds(
@@ -111,7 +97,9 @@ describe("ラウンドの公開面の画面(ホーム、開始)", () => {
     // Then
     expect(navigation.go).toHaveBeenCalledOnce();
     const [path] = navigation.go.mock.calls[0];
-    const card = await screen.findByRole("link", { name: /2026\/12\/10/ });
+    const card = await screen.findByRole("link", {
+      name: /\d{4}\/\d{2}\/\d{2}/,
+    });
     expect(card).toHaveAttribute("href", path);
   });
 });

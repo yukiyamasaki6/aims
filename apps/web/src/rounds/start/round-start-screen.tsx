@@ -8,7 +8,6 @@ import {
   BusyButton,
   FetchState,
   useFetchResult,
-  useHydrated,
 } from "@/ui";
 import { BackLink } from "../parts";
 import { useReference } from "../reference";
@@ -40,7 +39,6 @@ export function RoundStartScreen() {
     [onClient, presets],
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const hydrated = useHydrated();
   const { removedIds, requestDelete, dialog } = usePresetDelete();
   const list = presetListOf(fetched, saved, removedIds, selectedId);
 
@@ -49,10 +47,7 @@ export function RoundStartScreen() {
       title={t("newRoundTitle")}
       leading={<BackLink origin="home" />}
     >
-      <main
-        data-hydrated={hydrated}
-        className="flex h-full flex-col overflow-hidden"
-      >
+      <main className="flex h-full flex-col overflow-hidden">
         <div className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-4 overflow-y-auto px-8 py-4">
           {list.status === "ok" ? (
             <PresetSections

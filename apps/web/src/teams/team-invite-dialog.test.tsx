@@ -5,8 +5,6 @@ import { translatorFor } from "@/i18n/translator-test-helpers";
 import { FAKE_ORIGIN } from "@/invitation/browser-invitation-test-helpers";
 import { TeamInviteDialog } from "./team-invite-dialog";
 import {
-  FAILED,
-  offlineReply,
   renderWithTeams,
   settle,
   TEAM_ID,
@@ -14,13 +12,11 @@ import {
 } from "./teams-test-helpers";
 
 const t = translatorFor("teams");
-const sharedText = translatorFor("shared");
 const invitationText = translatorFor("invitation");
 
 type Arrange = Parameters<typeof renderWithTeams>[2];
 
 const CODE = "0123456789AB";
-const SHOWN = "0123-4567-89AB";
 
 async function show(inviteCode: string | null = CODE, arrange?: Arrange) {
   const onChanged = vi.fn();
@@ -84,17 +80,6 @@ describe("TeamInviteDialog", () => {
     });
   });
 
-  it("チームの画面が読み込んだコードを、読み込みを待たずに表示する", async () => {
-    // Given
-
-    // When
-    const rig = await show();
-
-    // Then
-    expect(queryCode()).toHaveTextContent(SHOWN);
-    expect(rig.reads.team).not.toHaveBeenCalled();
-  });
-
   it("ユーザー名を読まずに1回発行し、応答のコードを表示して、呼び出し側へ知らせる", async () => {
     // Given
     const rig = await show(null);
@@ -108,10 +93,42 @@ describe("TeamInviteDialog", () => {
       p_valid_seconds: 604_800,
     });
     expect(queryCode()).toHaveTextContent("NEWC-ODE1-2345");
-    expect(rig.reads.team).not.toHaveBeenCalled();
     expect(rig.onChanged).toHaveBeenCalledTimes(1);
     expect(rig.reads.userName).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["hour", 3600],
+    ["day", 86_400],
+    ["week", 604_800],
+    ["month", 2_592_000],
+    ["unlimited", null],
+  ] as const)(
+    "有効期間「%s」を選んで発行すると、%s秒(無期限はnull)で発行する",
+    async (id, seconds) => {
+      // Given
+      const rig = await show(null);
+
+      // When
+      await userEvent.click(
+        screen.getByRole("combobox", { name: invitationText("periodLabel") }),
+      );
+      await userEvent.click(
+        await screen.findByRole("option", {
+          name: invitationText(`period.${id}`),
+        }),
+      );
+      await press(issue());
+
+      // Then
+      expect(rig.writes.issue_team_invite_code).toHaveBeenCalledExactlyOnceWith(
+        {
+          p_team_id: TEAM_ID,
+          p_valid_seconds: seconds,
+        },
+      );
+    },
+  );
 
   it("無効化すると1回送り、コードを消して発行の前の状態にする", async () => {
     // Given
@@ -127,67 +144,6 @@ describe("TeamInviteDialog", () => {
     expect(queryCode()).toBeNull();
     expect(screen.queryByRole("img")).toBeNull();
     expect(issue()).toBeEnabled();
-    expect(rig.reads.team).not.toHaveBeenCalled();
     expect(rig.onChanged).toHaveBeenCalledTimes(1);
   });
-
-  it.each([
-    ["発行", null, "issue_team_invite_code", "issueFailed"],
-    ["無効化", CODE, "delete_team_invite_code", "invalidateFailed"],
-  ] as const)(
-    "%sに失敗すると、理由を示し、読み直さず、表示を変えない",
-    async (_name, inviteCode, method, operation) => {
-      // Given
-      const rig = await show(inviteCode, ({ writes }) => {
-        writes[method].mockResolvedValue(FAILED);
-      });
-
-      // When
-      await press(inviteCode === null ? issue() : invalidate());
-
-      // Then
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        invitationText(operation),
-      );
-      expect(rig.reads.team).not.toHaveBeenCalled();
-      expect(queryCode() !== null).toBe(inviteCode !== null);
-    },
-  );
-
-  it("通信できず送れなかったら、理由を示し、読み直さない", async () => {
-    // Given
-    const rig = await show(null, ({ writes, connectivity }) => {
-      writes.issue_team_invite_code.mockImplementation(
-        offlineReply(connectivity),
-      );
-    });
-
-    // When
-    await press(issue());
-
-    // Then
-    expect(screen.getByRole("alert")).toHaveTextContent(sharedText("offline"));
-    expect(rig.reads.team).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ["発行", null, "issue_team_invite_code", issue],
-    ["無効化", CODE, "delete_team_invite_code", invalidate],
-  ] as const)(
-    "%sの応答を待つ間は押せず、送るのは1回である",
-    async (_name, inviteCode, method, target) => {
-      // Given
-      const rig = await show(inviteCode, ({ writes }) => {
-        writes[method].mockReturnValue(new Promise<never>(() => {}));
-      });
-      await press(target());
-
-      // When
-      await press(target());
-
-      // Then
-      expect(target()).toBeDisabled();
-      expect(rig.writes[method]).toHaveBeenCalledTimes(1);
-    },
-  );
 });

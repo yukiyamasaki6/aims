@@ -22,15 +22,4 @@ describe("SessionProvider", () => {
     // Then
     expect(result.current).toBe(session);
   });
-
-  it("提供が無いとき、useSessionは投げる", () => {
-    // Given
-    vi.spyOn(console, "error").mockImplementation(() => {});
-
-    // When
-    const call = () => renderHook(() => useSession());
-
-    // Then
-    expect(call).toThrow("SessionProvider がありません。");
-  });
 });

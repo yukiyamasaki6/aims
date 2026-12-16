@@ -1,19 +1,8 @@
 // 指しているマス(次に指すマス)の判断。画面の寿命の状態だけに関わる。
-import {
-  type Distance,
-  isSameCell,
-  type Shot,
-  type ShotCell,
-  shotAt,
-} from "../rules";
+import { type Distance, type Shot, type ShotCell, shotAt } from "../rules";
 
 // 指しているマス。何も指していないときはnull。
 export type Pointer = ShotCell | null;
-
-export function isSamePointer(a: Pointer, b: Pointer): boolean {
-  if (a === null || b === null) return a === b;
-  return isSameCell(a, b);
-}
 
 // エンドの`fromNumber`以降の、空の最初のマス。
 function emptyCellInEnd(

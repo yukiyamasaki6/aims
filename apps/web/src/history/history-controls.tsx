@@ -18,6 +18,7 @@ export function HistoryControls({
       type="button"
       aria-expanded={open}
       aria-controls={panelId}
+      aria-label={t("historyFilterTitle")}
       onClick={onToggle}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || !open || event.defaultPrevented) return;
@@ -31,7 +32,6 @@ export function HistoryControls({
         open && "bg-muted hover:bg-foreground/10",
       )}
     >
-      <span className="sr-only">{t("historyFilterTitle")}</span>
       <svg
         aria-hidden="true"
         viewBox="0 0 24 24"

@@ -1170,6 +1170,16 @@ describe("サインインの通知のアカウントの概要", () => {
       [googleIdentity, emailIdentity],
       { id: "google-1", email: "archer@gmail.test" },
     ],
+    [
+      "Googleが複数(最初の1つを示す)",
+      [googleIdentity, identityOf("google", "google-2", "other@gmail.test")],
+      { id: "google-1", email: "archer@gmail.test" },
+    ],
+    [
+      "Google以外の手段だけ",
+      [emailIdentity, identityOf("github", "github-1", "archer@github.test")],
+      null,
+    ],
   ])(
     "%sの利用者から、メールアドレスと行に示すGoogleの手段を作る",
     (_name, identities, google) => {

@@ -62,9 +62,37 @@ describe("Googleでのサインインの手続き", () => {
       expect(view.observedState).toEqual({ running: false, error: "offline" });
     });
 
+    it("以前の失敗を示していても、開始すると失敗を消して実行中にする", async () => {
+      // Given
+      const { googleSignIn, viewOf } = setup();
+      const view = viewOf({ running: false, error: "google_auth_failed" });
+
+      // When
+      await googleSignIn.start({ returnPath: RETURN_PATH }, view);
+
+      // Then
+      expect(view.observedState).toEqual({ running: true, error: null });
+    });
+
     it("実行中の再押下は、認証を呼ばず、何も変えない", async () => {
       // Given
       const { googleSignIn, authenticator, events, viewOf } = setup();
+      const view = viewOf(running);
+
+      // When
+      await googleSignIn.start({ returnPath: RETURN_PATH }, view);
+
+      // Then
+      expect(authenticator.startGoogleSignIn).not.toHaveBeenCalled();
+      expect(events).toEqual([]);
+      expect(view.observedState).toEqual(running);
+    });
+
+    it("実行中かつオフラインの再押下は、オフラインを示さず、何も変えない", async () => {
+      // Given
+      const { googleSignIn, authenticator, events, viewOf } = setup({
+        offline: true,
+      });
       const view = viewOf(running);
 
       // When
@@ -159,8 +187,9 @@ describe("Googleでのサインインの手続き", () => {
   });
 
   describe("codeの戻り", () => {
-    it("先に戻りを外し、交換して成功なら遷移元(ハッシュ付き)へページ全体を置き換え、実行中を解かない", async () => {
+    it("先に戻りを外して遷移元を残し、交換して成功なら遷移元(ハッシュ付き)へページ全体を置き換え、実行中を解かない", async () => {
       // Given
+      const returnTo = encodeURIComponent("/rounds/history#settings/account");
       const {
         googleSignIn,
         search,
@@ -168,7 +197,7 @@ describe("Googleでのサインインの手続き", () => {
         replace,
         loadReplacing,
         viewOf,
-      } = setup({ search: "?code=x" });
+      } = setup({ search: `?returnTo=${returnTo}&code=x` });
       const order: string[] = [];
       replace.mockImplementation(() => {
         order.push("rewrite");
@@ -187,36 +216,6 @@ describe("Googleでのサインインの手続き", () => {
 
       // Then
       expect(order).toEqual(["rewrite", "exchange"]);
-      expect(authenticator.exchangeGoogleCode).toHaveBeenCalledExactlyOnceWith(
-        "x",
-      );
-      expect(loadReplacing).toHaveBeenCalledExactlyOnceWith(
-        "/rounds/history#settings/account",
-      );
-      expect(view.observedState.running).toBe(true);
-    });
-
-    it("招待が遷移元なら、戻りの`code`を外しても招待を残し、交換の後に招待へ置き換える", async () => {
-      // Given
-      const returnTo = encodeURIComponent("/rounds/join?invite=0123456789AB");
-      const {
-        googleSignIn,
-        search,
-        authenticator,
-        replace,
-        loadReplacing,
-        viewOf,
-      } = setup({ search: `?returnTo=${returnTo}&code=x` });
-      authenticator.exchangeGoogleCode.mockResolvedValue({ kind: "accepted" });
-      const view = viewOf(initialGoogleSignInFlow);
-
-      // When
-      await googleSignIn.resume(
-        { destination: "/rounds/join?invite=0123456789AB", search },
-        view,
-      );
-
-      // Then
       expect(replace).toHaveBeenCalledExactlyOnceWith(
         `/signin?returnTo=${returnTo}`,
       );
@@ -224,8 +223,9 @@ describe("Googleでのサインインの手続き", () => {
         "x",
       );
       expect(loadReplacing).toHaveBeenCalledExactlyOnceWith(
-        "/rounds/join?invite=0123456789AB",
+        "/rounds/history#settings/account",
       );
+      expect(view.observedState.running).toBe(true);
     });
 
     it("遷移元が経路の規則で拒否される値(外部のURL)なら、ホームへ置き換える", async () => {

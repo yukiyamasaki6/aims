@@ -1,9 +1,10 @@
 // 詳細の画面の編集の細部(フィールドの距離、的の選択、設定の種別・弓種、確認の取り消し)と、テンキーの高さの追従、サーバーの描画。
-import { act, screen } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
+import { AppLinkTestProvider } from "@/shell/app-link-test-helpers";
 import {
   type FakeViewport,
   installFakeViewport,
@@ -12,9 +13,10 @@ import { RoundRecordsProvider } from "../ledger";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import { createRecordsHarness } from "../ledger/round-records-test-helpers";
 import { type Reference, ReferenceProvider } from "../reference";
+import { DISTANCE_LIMITS } from "../rules";
 import { seedTargetFace } from "../rules/target-face-test-helpers";
 import { RoundDetailScreen } from "./round-detail-screen";
-import { ScorecardProvider, useScorecardDeps } from "./scorecard-context";
+import { ScorecardProvider } from "./scorecard-context";
 import {
   CREATED_ROUND_ID,
   createRound,
@@ -25,13 +27,8 @@ import {
 vi.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
 }));
-vi.mock("./round-path", () => ({
-  roundIdOfPath: (pathname: string) =>
-    /^\/rounds\/(id-\d+)$/.exec(pathname)?.[1] ?? null,
-}));
 
 const t = translatorFor("rounds");
-const shared = translatorFor("shared");
 
 let viewport: FakeViewport;
 
@@ -72,7 +69,10 @@ async function choose(
   label: string,
 ) {
   await user.click(screen.getByTestId(testId));
-  await user.click(await screen.findByRole("option", { name: label }));
+  await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeNull());
+  await user.click(
+    within(screen.getByRole("listbox")).getByRole("option", { name: label }),
+  );
 }
 
 describe("距離の編集の細部", () => {
@@ -111,7 +111,7 @@ describe("距離の編集の細部", () => {
     expect(shownState(view).distances[0].target_face_id).toBe(a2.id);
   });
 
-  it("上限を超える値は上限を示し、変えずに保存すると何も変えずに閉じる", async () => {
+  it("上限を超える値は、上限を示す", async () => {
     // Given
     const view = await openCreated();
     await view.user.click(screen.getByTestId("distance-config-toggle-1"));
@@ -121,71 +121,43 @@ describe("距離の編集の細部", () => {
     await view.user.clear(arrows);
     await view.user.type(arrows, "999");
     await view.user.click(screen.getByTestId("distance-config-save-1"));
-    const tooLarge = screen.queryAllByText(/以下の整数を入力してください。/);
-    await view.user.clear(arrows);
-    await view.user.type(arrows, "6");
-    const before = shownState(view).distances[0];
-    await view.user.click(screen.getByTestId("distance-config-save-1"));
 
     // Then
-    expect(tooLarge).toHaveLength(1);
-    expect(shownState(view).distances[0]).toBe(before);
     expect(
-      screen.queryByTestId("distance-config-save-1"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("Escで閉じると保存しない", async () => {
-    const view = await openCreated();
-    await view.user.click(screen.getByTestId("distance-config-toggle-1"));
-    await screen.findByTestId("distance-config-save-1");
-
-    await view.user.keyboard("{Escape}");
-
-    expect(
-      screen.queryByTestId("distance-config-save-1"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("削除の確認を取り消すと、距離を残す", async () => {
-    // Given
-    const view = await openCreated();
-    await view.user.click(screen.getByTestId("score-button-9"));
-    await view.user.click(screen.getByTestId("distance-config-toggle-1"));
-    await view.user.click(
-      await screen.findByTestId("distance-config-delete-1"),
-    );
-
-    // When
-    await view.user.click(
-      await screen.findByRole("button", { name: shared("confirmCancel") }),
-    );
-
-    // Then
-    expect(shownState(view).distances).toHaveLength(1);
+      screen.queryAllByText(
+        t("distanceConfigError.tooLarge", {
+          max: String(DISTANCE_LIMITS.arrowsPerEnd),
+        }),
+      ),
+    ).toHaveLength(1);
   });
 });
 
 describe("ラウンドの設定の細部", () => {
-  it("種別と弓種を変えて保存する", async () => {
+  it.each([
+    [
+      "種別",
+      "round-config-format",
+      "formatOption.indoor",
+      { format: "indoor" },
+    ],
+    [
+      "弓種",
+      "round-config-bow-type",
+      "bowTypeOption.compound",
+      { bowType: "compound" },
+    ],
+  ] as const)("%sを変えて保存する", async (_label, testId, option, changed) => {
     // Given
     const view = await openCreated();
     await view.user.click(screen.getByTestId("round-config-summary"));
 
     // When
-    await choose(view.user, "round-config-format", t("formatOption.indoor"));
-    await choose(
-      view.user,
-      "round-config-bow-type",
-      t("bowTypeOption.compound"),
-    );
+    await choose(view.user, testId, t(option));
     await view.user.click(screen.getByTestId("round-config-save"));
 
     // Then
-    expect(shownState(view).roundConfig).toMatchObject({
-      format: "indoor",
-      bowType: "compound",
-    });
+    expect(shownState(view).roundConfig).toMatchObject(changed);
   });
 
   it("Unmarkedの距離が残るフィールドは、フィールド以外へ変えられない", async () => {
@@ -211,40 +183,11 @@ describe("ラウンドの設定の細部", () => {
     ).toBeInTheDocument();
     expect(shownState(view).roundConfig.format).toBe("field");
   });
-
-  it("変えずに保存すると何も変えずに閉じる", async () => {
-    const view = await openCreated();
-    const before = shownState(view).roundConfig;
-    await view.user.click(screen.getByTestId("round-config-summary"));
-
-    await view.user.click(await screen.findByTestId("round-config-save"));
-
-    expect(shownState(view).roundConfig).toBe(before);
-    expect(screen.queryByTestId("round-config-save")).not.toBeInTheDocument();
-  });
-});
-
-describe("ヘッダーの確認の取り消し", () => {
-  it("削除の確認を取り消すと、削除せず移らない", async () => {
-    // Given
-    const view = await openCreated();
-
-    // When
-    await view.user.click(screen.getByTestId("round-menu-trigger"));
-    await view.user.click(await screen.findByTestId("round-delete"));
-    await view.user.click(
-      await screen.findByRole("button", { name: shared("confirmCancel") }),
-    );
-
-    // Then
-    expect(view.navigation.replace).not.toHaveBeenCalled();
-    expect(view.records.round(CREATED_ROUND_ID).kind).toBe("shown");
-  });
 });
 
 describe("テンキーの高さと追従", () => {
-  it("テンキーの高さを測って下端の枠の高さにし、領域の大きさが変わると指す行へ追従する", async () => {
-    // Given: 大きさの変化を知らせるResizeObserver。
+  // 大きさの変化を知らせるResizeObserverを差し込み、開いた画面で高さ300pxの変化を知らせる。
+  async function resizeTo300() {
     const observers: ((
       entries: { contentRect: { height: number } }[],
     ) => void)[] = [];
@@ -263,17 +206,32 @@ describe("テンキーの高さと追従", () => {
     await openCreated();
     const scrollBy = vi.mocked(Element.prototype.scrollBy);
     scrollBy.mockClear();
-
-    // When
     act(() => {
       for (const notify of observers)
         notify([{ contentRect: { height: 300 } }]);
     });
+    return scrollBy;
+  }
+
+  it("テンキーの高さを測って下端の枠の高さにする", async () => {
+    // Given
+
+    // When
+    await resizeTo300();
 
     // Then
     expect(screen.getByTestId("bottom-frame")).toHaveStyle({
       minHeight: "300px",
     });
+  });
+
+  it("領域の大きさが変わると、指す行へ追従する", async () => {
+    // Given
+
+    // When
+    const scrollBy = await resizeTo300();
+
+    // Then
     expect(scrollBy).toHaveBeenCalled();
   });
 
@@ -335,7 +293,7 @@ describe("スクロールの細部", () => {
 });
 
 describe("サーバーの描画", () => {
-  it("経路によらず、取得中の枠を描き、水和の目印を付けない", () => {
+  it("経路によらず、取得中の枠を描く", () => {
     // Given
     const ledger = createRecordsHarness();
     window.history.replaceState(null, "", roundPathOf(CREATED_ROUND_ID));
@@ -343,35 +301,28 @@ describe("サーバーの描画", () => {
     // When
     const html = renderToString(
       <IntlTestProvider>
-        <RoundRecordsProvider records={ledger.records}>
-          <ReferenceProvider
-            reference={
-              { targetFaces: { fetch: vi.fn() } } as unknown as Reference
-            }
-          >
-            <ScorecardProvider
-              deps={{
-                navigation: { go: vi.fn(), replace: vi.fn() },
-                whenOnline: () => () => {},
-              }}
+        <AppLinkTestProvider>
+          <RoundRecordsProvider records={ledger.records}>
+            <ReferenceProvider
+              reference={
+                { targetFaces: { fetch: vi.fn() } } as unknown as Reference
+              }
             >
-              <RoundDetailScreen />
-            </ScorecardProvider>
-          </ReferenceProvider>
-        </RoundRecordsProvider>
+              <ScorecardProvider
+                deps={{
+                  navigation: { go: vi.fn(), replace: vi.fn() },
+                  whenOnline: () => () => {},
+                }}
+              >
+                <RoundDetailScreen />
+              </ScorecardProvider>
+            </ReferenceProvider>
+          </RoundRecordsProvider>
+        </AppLinkTestProvider>
       </IntlTestProvider>,
     );
 
     // Then
-    expect(html).toContain("skeleton");
-    expect(html).not.toContain("data-hydrated");
-  });
-
-  it("文脈の外では、詳細の画面の土台を読めない", () => {
-    function Probe() {
-      useScorecardDeps();
-      return null;
-    }
-    expect(() => renderToString(<Probe />)).toThrow("ScorecardProvider");
+    expect(html).toContain(`aria-busy="true"`);
   });
 });

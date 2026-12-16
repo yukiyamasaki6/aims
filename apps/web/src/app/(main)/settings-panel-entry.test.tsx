@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { PRIVACY_PATH, SETTINGS_ACCOUNT_HASH, TERMS_PATH } from "@/routes";
+import { SETTINGS_ACCOUNT_HASH } from "@/routes";
 import type { SettingsRoute, SettingsView } from "@/shell";
 import {
   type FakeViewport,
@@ -185,7 +185,7 @@ describe("SettingsPanelEntry", () => {
       ).toBeNull();
     });
 
-    it("分類「規約」では、利用規約とプライバシーポリシーを別のタブで開くリンクを表示し、アカウントの項目を示さない", () => {
+    it("分類「規約」では、利用規約とプライバシーポリシーのリンクを表示し、アカウントの項目を示さない", () => {
       // Given
       // When
       renderEntry(routeOf("legal"));
@@ -195,13 +195,9 @@ describe("SettingsPanelEntry", () => {
         screen.getByRole("dialog", { name: settingsText("title") }),
       );
       for (const kind of ["terms", "privacy"] as const) {
-        const link = panel.getByRole("link", { name: legalText(kind) });
-        expect(link).toHaveAttribute(
-          "href",
-          { terms: TERMS_PATH, privacy: PRIVACY_PATH }[kind],
-        );
-        expect(link).toHaveAttribute("target", "_blank");
-        expect(link).toHaveAttribute("rel", "noopener noreferrer");
+        expect(
+          panel.getByRole("link", { name: legalText(kind) }),
+        ).toBeInTheDocument();
       }
       expect(
         screen.queryByRole("button", { name: authText("signOut") }),

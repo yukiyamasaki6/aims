@@ -82,10 +82,16 @@ test.describe("画面ごとの掲載の指示とメタデータ", () => {
   }
 });
 
+// 紹介画面の題名と説明。
+async function homeTitleAndDescription(page: Page) {
+  const title = (await page.locator("head title").textContent()) ?? "";
+  const description = await contentOf(page, "name", "description");
+  return { title, description };
+}
+
 test.describe("紹介画面の検索と共有向けの情報", () => {
-  test("紹介画面を開くと、アーチェリーの点数記録アプリAIMSであることが、本文、題名、説明、構造化データ、共有の情報から読める", async ({
+  test("紹介画面を開くと、アーチェリーの点数記録アプリAIMSであることが、本文、題名、説明から読める", async ({
     page,
-    request,
   }) => {
     await page.goto(HOME_PATH);
 
@@ -96,16 +102,21 @@ test.describe("紹介画面の検索と共有向けの情報", () => {
       page.getByRole("banner").locator("img"),
       "ロゴの代替テキスト",
     ).toHaveAttribute("alt", "AIMS");
-
-    const title = (await page.locator("head title").textContent()) ?? "";
+    const { title, description } = await homeTitleAndDescription(page);
     for (const word of ["AIMS", "アーチェリー", "点数記録アプリ"]) {
       expect(title, "題名").toContain(word);
     }
-    const description = await contentOf(page, "name", "description");
     for (const word of ["AIMS", "アーチェリー", "点数を記録", "Webアプリ"]) {
       expect(description, "説明").toContain(word);
     }
+  });
 
+  test("紹介画面を開くと、構造化データが、サイトの名前・URL・説明・言語を示す", async ({
+    page,
+  }) => {
+    await page.goto(HOME_PATH);
+
+    const { description } = await homeTitleAndDescription(page);
     const structuredData = page.locator('script[type="application/ld+json"]');
     await expect(structuredData, "構造化データ").toHaveCount(1);
     expect(
@@ -120,7 +131,15 @@ test.describe("紹介画面の検索と共有向けの情報", () => {
       description,
       inLanguage: "ja",
     });
+  });
 
+  test("紹介画面を開くと、共有の情報が題名と説明と本番の絶対URLの画像を示し、画像を取得できる", async ({
+    page,
+    request,
+  }) => {
+    await page.goto(HOME_PATH);
+
+    const { title, description } = await homeTitleAndDescription(page);
     expect(await contentOf(page, "property", "og:title")).toBe(title);
     expect(await contentOf(page, "property", "og:description")).toBe(
       description,
@@ -131,7 +150,6 @@ test.describe("紹介画面の検索と共有向けの情報", () => {
       headMeta(page, "name", "twitter:image"),
       "headのtwitter:image",
     ).toHaveCount(1);
-
     // 共有の画像は本番の絶対URLで示すので、同じパスをテストのサーバーから取得する。
     const image = new URL(await contentOf(page, "property", "og:image"));
     expect(image.origin).toBe("https://aims-archery.com");

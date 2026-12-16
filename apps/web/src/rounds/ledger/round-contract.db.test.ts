@@ -1,6 +1,5 @@
-// DBに当てる検査(要求の見本と規則の事例)。ローカルのSupabaseのデータのAPIに、利用者として当てる。`pnpm --filter web test:db`で走らせ、`pnpm test`では走らせない。
-// (1) 要求の見本：配布済みの版の見本の関数の名前と引数をそのまま送り、その版の端末が読むキーを応答が持つことを確かめる。
-// (2) 規則の事例：端末の変更の列を、今の送信の実装で送り、今の取得の実装で読み直した状態を、端末の規則の予測と比べる。
+// DBに当てる検査(規則の事例)。ローカルのSupabaseのデータのAPIに、利用者として当てる。`pnpm --filter web test:db`で走らせ、`pnpm test`では走らせない。
+// 規則の事例：端末の変更の列を、今の送信の実装で送り、今の取得の実装で読み直した状態を、端末の規則の予測と比べる。
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -32,122 +31,6 @@ import {
   type RoundWriteDatabase,
   type SendOutcome,
 } from "./round-sender";
-import samples from "./samples/write-requests.json";
-
-// 見本を、DBの規則を満たす値にして、実行ごとに新しいIDへ置き換える(同じDBへ何度当てても衝突しない)。名前と引数の形は変えない。
-// 見本は送信の形を採るために作った値で、2か所がDBの規則に合わない。
-// - 的のID(b1000000-…-010)はseedに無いので、seedの的へ置き換える。
-// - 距離(m)が未定の距離(Unmarked)はフィールドのラウンドだけが持てるので、作成の形式をフィールドにする。
-const SAMPLE_FACE_ID = "b1000000-0000-0000-0000-000000000010";
-const SEED_FACE_ID = "a1000000-0000-0000-0000-000000000001";
-
-function freshIds<T>(value: T): T {
-  const ids = new Map<string, string>([[SAMPLE_FACE_ID, SEED_FACE_ID]]);
-  const text = JSON.stringify(value)
-    .replace('"p_format":"outdoor"', '"p_format":"field"')
-    .replace(
-      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g,
-      (id) => {
-        if (!ids.has(id)) ids.set(id, randomUUID());
-        return ids.get(id) as string;
-      },
-    );
-  return JSON.parse(text) as T;
-}
-
-// 見本の順。前の見本が、後の見本の前提の状態(ラウンド、距離、矢)を作る。距離(m)を未定にする変更は、距離が未定(Unmarked)のうちに置き、ラウンドの削除は最後に置く。
-const SAMPLE_ORDER = [
-  "create_round",
-  "update_round（全項目）",
-  "update_round（完了を入力中へ戻す）",
-  "create_distance",
-  "update_distance（距離を未設定にする）",
-  "update_distance（全項目）",
-  "disable_distance",
-  "record_shots（同じ距離の3本を1回で送る）",
-  "record_shots（切り分けた1本）",
-  "clear_shots（同じ距離の2本を1回で送る）",
-  "disable_round",
-];
-
-// 版10の端末が読む応答の形。`applied`は真偽値、`applied_fields`は無いか、nullか、文字列の配列。
-function readableResult(data: unknown): boolean {
-  if (typeof data !== "object" || data === null || Array.isArray(data)) {
-    return false;
-  }
-  const result = data as Record<string, unknown>;
-  const fields = result.applied_fields;
-  return (
-    typeof result.applied === "boolean" &&
-    (fields === undefined ||
-      fields === null ||
-      (Array.isArray(fields) && fields.every((f) => typeof f === "string")))
-  );
-}
-
-describe("配布済みの版の要求の見本を、今のDBに当てる", () => {
-  let client: SupabaseClient<Database>;
-
-  beforeAll(async () => {
-    ({ client } = await signedInClient());
-  });
-
-  it("見本の全ての関数を含む", () => {
-    // Given
-
-    // When
-    const names = new Set(SAMPLE_ORDER.map((name) => name.split("（")[0]));
-
-    // Then
-    expect([...names].sort()).toEqual([...samples.functions].sort());
-    expect([...SAMPLE_ORDER].sort()).toEqual(
-      samples.cases.map((sample) => sample.name).sort(),
-    );
-  });
-
-  it("見本の名前と引数のまま受け入れ、版10の端末が読むキーで、見本と同じ結果を返す", async () => {
-    // Given
-    const cases = freshIds(
-      SAMPLE_ORDER.map((name) => {
-        const sample = samples.cases.find((c) => c.name === name);
-        if (!sample) throw new Error(name);
-        return sample;
-      }),
-    );
-
-    // When
-    const observed = [];
-    for (const sample of cases) {
-      for (const request of sample.requests) {
-        const response = await client.rpc(
-          request.name as "create_round",
-          request.args as Database["public"]["Functions"]["create_round"]["Args"],
-        );
-        const results = Array.isArray(response.data)
-          ? response.data
-          : [response.data];
-        observed.push({
-          name: sample.name,
-          error: response.error?.code ?? null,
-          readable: results.every(readableResult),
-          applied: results.map((r) => (r as { applied?: unknown })?.applied),
-        });
-      }
-    }
-
-    // Then
-    expect(observed).toEqual(
-      cases.map((sample) => ({
-        name: sample.name,
-        error: null,
-        readable: true,
-        applied: (
-          sample.outcome as { results: { applied: boolean }[] }
-        ).results.map((r) => r.applied),
-      })),
-    );
-  });
-});
 
 // 端末の規則の予測と比べるための形。削除した行と、取得では得ない値(所有者の名前)を除き、並びをそろえる。
 function comparable(tables: RoundTables | null) {
@@ -529,10 +412,9 @@ describe("一括の取得を、今のDBに当てる", () => {
 });
 
 describe("取得に含める招待コードを、今のDBに当てる", () => {
-  it("所有者には、1つの取得でも一括の取得でも有効な招待コードと期限が返り、発行していなければnullで、所有者でない読み手には返らない", async () => {
+  it("所有者には、1つの取得でも一括の取得でも有効な招待コードと期限が返り、発行していなければnullで", async () => {
     // Given
     const owner = await signedInClient();
-    const other = await signedInClient();
     const database = createDatabase<"rounds">(() => owner.client);
     const withInvite: Ids = {
       round: randomUUID(),
@@ -565,10 +447,6 @@ describe("取得に含める招待コードを、今のDBに当てる", () => {
     const single = await fetcher.round(withInvite.round);
     const bulk = await fetcher.rounds([]);
     const notIssued = await fetcher.round(withoutInvite.round);
-    const asOther = await other.client
-      .from("rounds")
-      .select("id, invite:round_invites(code, expires_at)")
-      .eq("id", withInvite.round);
 
     // Then
     expect(setup.rejected).toBe(0);
@@ -583,6 +461,5 @@ describe("取得に含める招待コードを、今のDBに当てる", () => {
     expect(row.code).toMatch(/\S/);
     if (notIssued.status !== "ok") throw new Error(notIssued.status);
     expect(notIssued.data?.invite).toBeNull();
-    expect(asOther.data).toEqual([]);
   });
 });

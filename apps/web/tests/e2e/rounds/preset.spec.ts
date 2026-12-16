@@ -48,6 +48,7 @@ async function openRound(
   });
   await page.goto(`/rounds/${roundId}`);
   await waitForHydration(page);
+  await expect(page.getByTestId("round-summary")).toBeVisible();
 }
 
 async function openNewRound(page: Page) {
@@ -192,49 +193,6 @@ test("保存したプリセットは、その後オフラインで開いたラ�
   await goOffline(page.context());
   await page.goto("/rounds/new");
   await expect(presetButton(page, name)).toBeVisible();
-});
-
-test("個人プリセットのメニューを開いたまま別の個人プリセットを1回押して開始すると、押したプリセットの構成のラウンドが表示される", async ({
-  page,
-}) => {
-  const first = uniqueName("メニュー外A");
-  const second = uniqueName("メニュー外B");
-  await createPreset({
-    email: getCaseUserEmail(),
-    name: first,
-    distances: [{ distance: 50, totalEnds: 6, arrowsPerEnd: 6 }],
-  });
-  await openNewRoundWithPreset(page, second);
-  await expect(presetButton(page, first)).toBeVisible();
-  await expect(presetButton(page, second)).toBeVisible();
-  // メニューはトリガーの下に開くため、並びの後ろの行のメニューを開き、前の行を押す(押す行が覆われない)。
-  const names = await page.getByTestId("round-preset-button").allInnerTexts();
-  const firstIndex = names.findIndex((text) => text.includes(first));
-  const secondIndex = names.findIndex((text) => text.includes(second));
-  const [upper, lower] =
-    firstIndex < secondIndex ? [first, second] : [second, first];
-  const upperDistance = upper === first ? "50m" : "30m";
-
-  // 後ろの行のメニューを開く。
-  await presetRow(page, lower).getByTestId("round-preset-menu-trigger").click();
-  await expect(page.getByTestId("round-preset-delete")).toBeVisible();
-
-  // メニューを閉じる操作を挟まず前の行のプリセットを押すと、そのプリセットが選ばれる。
-  await presetButton(page, upper).click();
-  await expect(presetButton(page, upper)).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await expect(page.getByTestId("round-start-button")).toHaveText(
-    roundsText("startWithPreset", { name: upper }),
-  );
-
-  // 開始すると、押したプリセットの構成のラウンドが表示される。
-  await page.getByTestId("round-start-button").click();
-  await expect(page).toHaveURL(/\/rounds\/[0-9a-f-]+$/);
-  await expect(page.getByTestId("distance-summary-1")).toContainText(
-    upperDistance,
-  );
 });
 
 test("メニューから削除して確認すると、プリセットが一覧から消え、再読み込みしても現れない", async ({

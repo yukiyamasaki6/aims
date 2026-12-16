@@ -11,14 +11,13 @@ import {
   BusyButton,
   FetchState,
   NameForm,
-  RowList,
   Skeleton,
   useFetchResult,
   useOperation,
 } from "@/ui";
 import { useInvitationNavigation } from "./invitation-context";
 import { normalizeInviteCode } from "./invite-code";
-import type { InviteMatch } from "./invite-match-types";
+import type { InviteMatch } from "./invite-types";
 
 // 招待の先の1項目。項目名は先に描き、値は照会が終わるまで棒にする。
 type JoinRow<T> = {
@@ -171,7 +170,7 @@ function JoinContent<T>({
     view.status === "ok" && view.data.matched ? view.data.value : null;
   return (
     <div className="flex flex-col gap-4">
-      <RowList>
+      <div className="flex flex-col [&>*:not(:last-child)]:border-b [&>*:not(:last-child)]:border-border">
         {rows.map((row) => (
           <TargetRow key={row.label} label={row.label}>
             {target === null ? (
@@ -181,7 +180,7 @@ function JoinContent<T>({
             )}
           </TargetRow>
         ))}
-      </RowList>
+      </div>
       <p className="text-balance text-center text-muted-foreground text-sm">
         {note}
       </p>

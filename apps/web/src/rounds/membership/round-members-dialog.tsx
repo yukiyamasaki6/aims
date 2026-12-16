@@ -1,5 +1,5 @@
 import { useTranslations } from "next-intl";
-import { Button, Dialog, DialogContent, DialogTitle } from "@/ui";
+import { Button, Dialog, DialogContent } from "@/ui";
 import type { RoundOwner } from "../rules";
 import { ShooterBoard } from "./shooter-board";
 import {
@@ -25,9 +25,13 @@ export function RoundMembersDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const t = useTranslations("rounds");
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-testid="round-members-dialog">
+      <DialogContent
+        aria-label={t("membersTitle")}
+        data-testid="round-members-dialog"
+      >
         <RoundMembersBody {...props} />
       </DialogContent>
     </Dialog>
@@ -35,12 +39,10 @@ export function RoundMembersDialog({
 }
 
 function RoundMembersBody({ roundId, owners }: RoundMembersProps) {
-  const t = useTranslations("rounds");
   const model = useRoundMembers(roundId);
   return (
     <div className="flex flex-col gap-2">
       <div className={REGISTER_CLASS}>
-        <DialogTitle className="sr-only">{t("membersTitle")}</DialogTitle>
         <ShooterBoard model={model} owners={owners} />
       </div>
       {/* 失敗は、このダイアログに重ねて示す。 */}

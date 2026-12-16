@@ -16,8 +16,8 @@ import { RoundRecordsProvider } from "../ledger";
 import {
   createRecordsHarness,
   fetched,
-  flush,
   serverRound,
+  startRecords,
   USER,
 } from "../ledger/round-records-test-helpers";
 import type { MembershipDatabase } from "./member-queries";
@@ -30,9 +30,13 @@ export const ok = (data: unknown): DbResponse => ({
   status: 200,
 });
 
-export const errored = (status: number, code?: string): DbResponse => ({
+export const errored = (
+  status: number,
+  code?: string,
+  message = "error",
+): DbResponse => ({
   data: null,
-  error: { code, message: "error" },
+  error: { code, message },
   status,
 });
 
@@ -47,8 +51,7 @@ export async function createMembershipHarness(
   options: { replies?: Replies } = {},
 ) {
   const ledger = createRecordsHarness();
-  ledger.records.start(USER);
-  await flush();
+  await startRecords(ledger.records);
   // 分離の成功の応答は、新しいラウンドのID。
   const replies: Replies = {
     split_round: ok("round-new"),
@@ -84,7 +87,7 @@ export async function openRound(
   owners: string[] = [USER, "user-2"],
 ) {
   const refreshing = harness.records.refresh("round-server");
-  await flush();
+  await harness.fetch.single.requested();
   harness.fetch.single.respond(fetched(serverRound({ owners })));
   await refreshing;
   return "round-server";
@@ -93,10 +96,7 @@ export async function openRound(
 // 所有者の操作の偽物。全ての操作を観測でき、既定では効いた結果を返す。通信の復帰の合図は、`connectivity`で動かす。
 export function createFakeMembership() {
   const connectivity = createFakeConnectivity();
-  const done = {
-    write: { status: "ok" as const, data: { applied: true as const } },
-    refresh: "ok" as const,
-  };
+  const done = { status: "ok" as const, data: { applied: true as const } };
   const membership = {
     load: vi.fn<Membership["load"]>(),
     issueCode: vi.fn<Membership["issueCode"]>(async () => ({
@@ -121,9 +121,9 @@ export function createFakeMembership() {
     setNumber: vi.fn<Membership["setNumber"]>(async () => done),
     leave: vi.fn<Membership["leave"]>(async (_roundId, keep, onLeft) => {
       onLeft(keep ? "round-new" : null);
-      return { ...done, refresh: null };
+      return done;
     }),
-    onAccessChanged: vi.fn<Membership["onAccessChanged"]>(() => () => {}),
+    onAccessChanged: vi.fn<Membership["onAccessChanged"]>(),
     whenOnline: whenOnlineOf(connectivity),
   } satisfies Membership;
   return { ...membership, connectivity };
@@ -136,8 +136,7 @@ export async function renderWithMembership(
   profileRig = createProfileRig(),
 ) {
   const ledger = createRecordsHarness();
-  ledger.records.start(USER);
-  await flush();
+  await startRecords(ledger.records);
   const browser = createFakeBrowserInvitation();
   // アプリの中のリンクと、参加の画面などの移動を受ける。
   const follow = vi.fn<(path: string, replace: boolean) => void>();

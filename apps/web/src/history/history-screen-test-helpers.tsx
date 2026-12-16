@@ -13,8 +13,9 @@ import {
   type TargetFaceOption,
 } from "@/rounds";
 import { resetIndexedDb } from "@/rounds/ledger/record-storage-test-helpers";
-import { flush, USER } from "@/rounds/ledger/round-records-test-helpers";
+import { USER } from "@/rounds/ledger/round-records-test-helpers";
 import type { DbResponse } from "@/server";
+import { AppLinkTestProvider } from "@/shell/app-link-test-helpers";
 import {
   createFakeConnectivity,
   createFakeUniqueIds,
@@ -127,7 +128,6 @@ export async function setupScreen(options: ScreenOptions = {}) {
   rounds.start(USER);
   // 写しの的は、生成物の取得で端末へ書く。
   if (options.faces) await rounds.fetchTargetFaces();
-  await flush();
   const { faces: _faces, ...historyOptions } = options;
   const rig = historyDepsOf(historyOptions);
   rig.navigation.replace.mockImplementation((path: string) => {
@@ -142,9 +142,11 @@ export async function setupScreen(options: ScreenOptions = {}) {
   const exportRounds = vi.spyOn(history, "exportRounds");
   const wrapper = ({ children }: { children: ReactNode }) => (
     <IntlTestProvider>
-      <RoundsProvider rounds={rounds}>
-        <HistoryProvider history={history}>{children}</HistoryProvider>
-      </RoundsProvider>
+      <AppLinkTestProvider>
+        <RoundsProvider rounds={rounds}>
+          <HistoryProvider history={history}>{children}</HistoryProvider>
+        </RoundsProvider>
+      </AppLinkTestProvider>
     </IntlTestProvider>
   );
   return {

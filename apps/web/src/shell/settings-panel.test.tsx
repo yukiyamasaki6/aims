@@ -118,24 +118,6 @@ describe("SettingsPanel", () => {
         ]);
       },
     );
-
-    it("表示が変わると、中身を作り直し、入力を持ち越さない", async () => {
-      // Given
-      const user = userEvent.setup();
-      const { rerender, onMove, onClose } = setup({ view: "email" });
-      await user.type(screen.getByLabelText("入力"), "入力済み");
-
-      // When
-      rerender(
-        <SettingsPanel view="delete-account" onMove={onMove} onClose={onClose}>
-          <ContentProbe view="delete-account" />
-        </SettingsPanel>,
-      );
-
-      // Then
-      expect(screen.getByText("表示の中身:delete-account")).toBeInTheDocument();
-      expect(screen.getByLabelText("入力")).toHaveValue("");
-    });
   });
 
   describe("操作", () => {

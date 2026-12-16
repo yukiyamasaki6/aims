@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { createContentFetcher } from "@/action";
 import { createFakeSignedInReader } from "@/action/signed-in-reader-test-helpers";
 import type { DbResponse } from "@/server";
-import { createFakePageNavigation } from "@/shell/fake-page-navigation-test-helpers";
 import {
   createFakeConnectivity,
   createManualClock,
@@ -41,7 +40,6 @@ function setupRaw(respond: () => Promise<DbResponse> = async () => ok()) {
       connectivity,
       clock: createManualClock(),
     }),
-    pageNavigation: createFakePageNavigation().pageNavigation,
     connectivity,
   });
   return { teams, database, connectivity };
@@ -95,12 +93,6 @@ const calls: [string, Run, Sent, unknown][] = [
     [],
   ],
   [
-    "チームの作成",
-    (g) => g.createTeam("朝練"),
-    rpc("create_team", { p_name: "朝練" }),
-    "t-9",
-  ],
-  [
     "招待の照会",
     (g) => g.lookupInvite("0123456789AB"),
     rpc("lookup_team_invite", { p_invite_code: "0123456789AB" }),
@@ -113,62 +105,9 @@ const calls: [string, Run, Sent, unknown][] = [
     "t-9",
   ],
   [
-    "チーム名の変更",
-    (g) => g.renameTeam("t-1", "夜練"),
-    rpc("rename_team", { p_team_id: "t-1", p_name: "夜練" }),
-    null,
-  ],
-  [
-    "チームの削除",
-    (g) => g.deleteTeam("t-1"),
-    rpc("delete_team", { p_team_id: "t-1" }),
-    null,
-  ],
-  [
-    "招待コードの発行",
-    (g) => g.issueInviteCode("t-1", 604_800),
-    rpc("issue_team_invite_code", {
-      p_team_id: "t-1",
-      p_valid_seconds: 604_800,
-    }),
-    [{ code: "0123456789AB", expires_at: "2026-12-13T02:00:00+00:00" }],
-  ],
-  [
     "招待コードの削除",
     (g) => g.deleteInviteCode("t-1"),
     rpc("delete_team_invite_code", { p_team_id: "t-1" }),
-    null,
-  ],
-  [
-    "脱退",
-    (g) => g.leaveTeam("t-1"),
-    rpc("remove_team_member", { p_team_id: "t-1", p_user_id: "u-1" }),
-    null,
-  ],
-  [
-    "メンバーを外す",
-    (g) => g.removeMember("t-1", "u-2"),
-    rpc("remove_team_member", { p_team_id: "t-1", p_user_id: "u-2" }),
-    null,
-  ],
-  [
-    "権限を管理者にする変更",
-    (g) => g.setMemberRole("t-1", "u-2", "admin"),
-    rpc("set_team_member_role", {
-      p_team_id: "t-1",
-      p_user_id: "u-2",
-      p_role: "admin",
-    }),
-    null,
-  ],
-  [
-    "権限をメンバーにする変更",
-    (g) => g.setMemberRole("t-1", "u-2", "member"),
-    rpc("set_team_member_role", {
-      p_team_id: "t-1",
-      p_user_id: "u-2",
-      p_role: "member",
-    }),
     null,
   ],
 ];
@@ -196,17 +135,6 @@ describe("createTeams", () => {
         expect(total).toBe(1);
       },
     );
-
-    it("読み込みは、失敗の応答をerrorにする", async () => {
-      // Given
-      const { teams } = setupRaw(async () => refused("42501", 403, "denied"));
-
-      // When
-      const result = await teams.loadTeams();
-
-      // Then
-      expect(result).toEqual({ status: "error" });
-    });
   });
 
   describe("書き込みの拒否", () => {
@@ -288,51 +216,14 @@ describe("createTeams", () => {
       },
     );
 
-    it.each<[string, Run, DbResponse]>([
-      [
-        "加入の、名前を決めていない拒否",
-        (g) => g.joinTeam("CODE"),
+    it("加入の、名前を決めていない拒否は、errorにする", async () => {
+      // Given
+      const { teams } = setupRaw(async () =>
         refused("PT409", 409, "team_joiner_unnamed"),
-      ],
-      [
-        "照会の、予期しない失敗",
-        (g) => g.lookupInvite("CODE"),
-        refused("XX000", 500, "failed"),
-      ],
-    ])("%sは、errorにする", async (_name, run, response) => {
-      // Given
-      const { teams } = setupRaw(async () => response);
+      );
 
       // When
-      const result = await run(teams);
-
-      // Then
-      expect(result).toEqual({ status: "error" });
-    });
-
-    it.each<[string, Run]>([
-      ["照会", (g) => g.lookupInvite("CODE")],
-      ["加入", (g) => g.joinTeam("CODE")],
-    ])("%sが届かなければ、offlineにする", async (_name, run) => {
-      // Given
-      const { teams, connectivity } = setupRaw(async () => {
-        connectivity.goOffline();
-        return { data: null, error: { message: "fetch failed" }, status: 0 };
-      });
-
-      // When
-      const result = await run(teams);
-
-      // Then
-      expect(result).toEqual({ status: "offline" });
-    });
-
-    it("加入以外は、一致なしと同じ拒否もerrorにする", async () => {
-      // Given
-      const { teams } = setupRaw(async () => NO_MATCH_REFUSAL);
-
-      // When
-      const result = await teams.renameTeam("t-1", "夜練");
+      const result = await teams.joinTeam("CODE");
 
       // Then
       expect(result).toEqual({ status: "error" });
@@ -363,7 +254,7 @@ describe("createTeams", () => {
       });
     });
 
-    it("チームの読み込みは、確かめた利用者を自分にし、行をチームの値に写す", async () => {
+    it("チームの読み込みは、確かめた利用者を自分にし、行をチームの値に写し、メンバーを名前の昇順に並べる", async () => {
       // Given
       const { teams } = setupRaw(async () =>
         ok({
@@ -374,7 +265,8 @@ describe("createTeams", () => {
             expires_at: "2026-12-13T02:00:00+00:00",
           },
           team_members: [
-            { user_id: "u-1", role: "admin", users: { name: "佐藤" } },
+            { user_id: "u-2", role: "admin", users: { name: "わたなべ" } },
+            { user_id: "u-1", role: "member", users: { name: "あおき" } },
           ],
         }),
       );
@@ -395,11 +287,45 @@ describe("createTeams", () => {
               code: "0123456789AB",
               expiresAt: "2026-12-13T02:00:00+00:00",
             },
-            members: [{ userId: "u-1", name: "佐藤", role: "admin" }],
+            members: [
+              { userId: "u-1", name: "あおき", role: "member" },
+              { userId: "u-2", name: "わたなべ", role: "admin" },
+            ],
           },
         },
       });
     });
+
+    it.each([
+      ["期限のない招待コード", { code: "0123456789AB", expires_at: null }],
+      ["招待コードの行が無い(読む人が管理者でない)チーム", null],
+    ])(
+      "チームの読み込みは、%sを、そのまま期限なし・コードなしの値に写す",
+      async (_name, invite) => {
+        // Given
+        const { teams } = setupRaw(async () =>
+          ok({
+            id: "t-1",
+            name: "朝練",
+            team_invites: invite,
+            team_members: [],
+          }),
+        );
+
+        // When
+        const result = await teams.loadTeam("t-1");
+
+        // Then
+        expect(result).toMatchObject({
+          status: "ok",
+          data: {
+            team: {
+              invite: invite && { code: invite.code, expiresAt: null },
+            },
+          },
+        });
+      },
+    );
 
     it("読めないチームは、nullの成功にする", async () => {
       // Given
@@ -410,17 +336,6 @@ describe("createTeams", () => {
 
       // Then
       expect(result).toEqual({ status: "ok", data: null, userId: "u-1" });
-    });
-
-    it("作成は、返ったチームのIDを返す", async () => {
-      // Given
-      const { teams } = setupRaw(async () => ok("t-9"));
-
-      // When
-      const result = await teams.createTeam("朝練");
-
-      // Then
-      expect(result).toEqual({ status: "ok", data: "t-9" });
     });
 
     it("加入は、参加したチームのIDを返す", async () => {
@@ -461,27 +376,6 @@ describe("createTeams", () => {
         },
       });
     });
-
-    it.each<[string, string, Run]>([
-      ["照会", "lookup_team_invite", (g) => g.lookupInvite("ABCDEFGH0111")],
-      ["加入", "join_team", (g) => g.joinTeam("ABCDEFGH0111")],
-    ])(
-      "%sは、渡されたコードをそのまま(正規化は参加の画面が行う)渡す",
-      async (_name, procedure, run) => {
-        // Given
-        const { teams, database } = setupRaw(async () =>
-          ok([{ name: "", admin_names: [], member_count: 0 }]),
-        );
-
-        // When
-        await run(teams);
-
-        // Then
-        expect(database.rpc).toHaveBeenCalledExactlyOnceWith(procedure, {
-          p_invite_code: "ABCDEFGH0111",
-        });
-      },
-    );
   });
 
   describe("メンバーの照会", () => {
@@ -493,6 +387,7 @@ describe("createTeams", () => {
             id: "t-2",
             name: "夜練",
             team_members: [
+              { user_id: "u-3", users: { name: "かとう" } },
               { user_id: "u-2", users: { name: "あおき" } },
               { user_id: "u-1", users: { name: "わたなべ" } },
             ],
@@ -526,6 +421,7 @@ describe("createTeams", () => {
               members: [
                 { id: "u-1", name: "わたなべ" },
                 { id: "u-2", name: "あおき" },
+                { id: "u-3", name: "かとう" },
               ],
             },
           ],

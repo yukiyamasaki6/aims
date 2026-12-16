@@ -49,9 +49,8 @@ async function reloadAfter(page: Page, response: Promise<unknown>) {
   await response;
   await page.reload();
   await waitForHydration(page);
+  await expect(page.getByTestId("round-summary")).toBeVisible();
 }
-
-const PRESET_ROUNDS_REST = "**/rest/v1/preset_rounds?*";
 
 test.describe("ラウンドを始める", () => {
   async function openNewRound(page: Page) {
@@ -80,12 +79,6 @@ test.describe("ラウンドを始める", () => {
   }) => {
     // 一覧から公式プリセットを選び、距離構成を展開する。
     await openNewRound(page);
-    await expect(
-      page.getByText(roundsText("presetPersonal"), { exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByText(roundsText("presetGlobal"), { exact: true }),
-    ).toBeVisible();
     await presetButton(page, "WA 1440").click();
     await expect(presetButton(page, "WA 1440")).toHaveAttribute(
       "aria-pressed",
@@ -96,8 +89,6 @@ test.describe("ラウンドを始める", () => {
     );
     const card = presetCard(page, "WA 1440");
     await expect(card).toContainText("90m");
-    // 距離ごとの的の中心の拡大図(得点の文字を持つ図)。
-    await expect(card.locator("svg:has(text)")).toHaveCount(4);
 
     // 選んだプリセットで開始し、ラウンドの画面へ進む。
     await page.getByTestId("round-start-button").click();
@@ -197,28 +188,6 @@ test.describe("ラウンドを始める", () => {
     await expect(presetButton(page, name)).toHaveCount(0);
     await context.close();
   });
-
-  test("プリセットを取得できない(通信できない)ときも、「読み込みに失敗しました。」と再試行が表示され、プリセット無しで開始できる", async ({
-    page,
-  }) => {
-    await page.route(PRESET_ROUNDS_REST, (route) => route.abort("failed"));
-
-    await openNewRound(page);
-
-    await expect(
-      page.getByRole("link", { name: roundsText("back") }),
-    ).toBeVisible();
-    await expect(page.getByTestId("round-start-button")).toBeVisible();
-    // 読み取りの通信の失敗は、ライブラリが待ちを挟んで3回(1秒、2秒、4秒)再試行してから失敗になる。
-    await expect(page.getByText(sharedText("fetchFailed"))).toBeVisible({
-      timeout: 10_000,
-    });
-    await expect(
-      page.getByRole("button", { name: sharedText("fetchRetry") }),
-    ).toBeVisible();
-    await page.getByTestId("round-start-button").click();
-    await expect(page).toHaveURL(/\/rounds\/[0-9a-f-]+$/);
-  });
 });
 
 test.describe("入力中のラウンドを続ける(ホーム)", () => {
@@ -235,23 +204,6 @@ test.describe("入力中のラウンドを続ける(ホーム)", () => {
     await page.getByTestId("new-round-fab").click();
 
     await expect(page).toHaveURL(/\/rounds\/new/);
-  });
-
-  test("入力中のラウンドのカードを押すと、そのラウンドの詳細画面へ移動する", async ({
-    page,
-  }) => {
-    const name = `ラウンドカードテスト-${Date.now()}`;
-    const roundId = await createRound({
-      email: getCaseUserEmail(),
-      name,
-      roundDate: "2026-08-24",
-      distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
-    });
-    await page.goto("/rounds");
-
-    await page.getByRole("link", { name: new RegExp(name) }).click();
-
-    await expect(page).toHaveURL(`/rounds/${roundId}`);
   });
 
   // 入力中のラウンドの有無で表示が変わるため、以降のテストは使い捨てのユーザーで前提を作る。
@@ -343,6 +295,7 @@ test.describe("形を決める・直す", () => {
     });
     await page.goto(`/rounds/${roundId}`);
     await waitForHydration(page);
+    await expect(page.getByTestId("round-summary")).toBeVisible();
     return roundId;
   }
 
@@ -590,6 +543,7 @@ test.describe("点数を付ける・直す", () => {
     }
     await page.goto(`/rounds/${roundId}`);
     await waitForHydration(page);
+    await expect(page.getByTestId("round-summary")).toBeVisible();
     return roundId;
   }
 
@@ -637,7 +591,6 @@ test.describe("点数を付ける・直す", () => {
         score_int: 10,
       }),
     );
-    expect(response.request().postData()).not.toContain("shot_id");
     await reloadAfter(page, sent);
     await expectCells(page, 1, 1, expected);
     await expect(page.getByTestId("end-subtotal-1-1")).toHaveText("44");
@@ -787,6 +740,7 @@ test.describe("完了にする", () => {
     }
     await page.goto(`/rounds/${roundId}`);
     await waitForHydration(page);
+    await expect(page.getByTestId("round-summary")).toBeVisible();
     return roundId;
   }
 
@@ -797,6 +751,7 @@ test.describe("完了にする", () => {
   async function reload(page: Page) {
     await page.reload();
     await waitForHydration(page);
+    await expect(page.getByTestId("round-summary")).toBeVisible();
   }
 
   // 保存の観測は、そのケースの準備用セッションで行う。

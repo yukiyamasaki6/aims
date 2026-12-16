@@ -109,16 +109,6 @@ describe("HistoryFilterTags", () => {
     ]);
   });
 
-  it("終了日だけの期間は、開始日の側を空にする", () => {
-    // Given
-
-    // When
-    renderTags({ dateTo: "2026-12-31" });
-
-    // Then
-    expectTags(["~2026-12-31"]);
-  });
-
   it("チーム名が分からない間は、チームのタグを「チーム」にする", () => {
     // Given
 
@@ -129,37 +119,49 @@ describe("HistoryFilterTags", () => {
     expectTags([roundsText("historyFilterTeam")]);
   });
 
-  it("タグの「×」を押すと、そのタグの条件だけを外した入力値を1回渡す", () => {
-    // Given
-    const input: HistoryInput = {
-      ...DEFAULT_HISTORY_INPUT,
-      teamId: TEAM_ID,
-      ownerIds: [SELF_ID],
-      format: "outdoor",
-    };
-    const applyInput = vi.fn();
-    render(
-      <HistoryFilterTags
-        input={input}
-        people={people}
-        applyInput={applyInput}
-      />,
-      { wrapper: IntlTestProvider },
-    );
-    const ownersRemove = screen
-      .getAllByRole("button")
-      .find((button) => button.parentElement?.textContent === "朝練");
+  // 全ての条件が既定でない入力の、上から並ぶ順のタグ。単位が距離なら単位と距離の指定、ラウンドならラウンド構成を持つ。
+  it.each([
+    ["distance", 0, { unit: "round" }],
+    ["distance", 1, { teamId: null, ownerIds: [] }],
+    ["distance", 2, { dateFrom: null, dateTo: null }],
+  ] as const)(
+    "単位が%sで、%i番目のタグの「×」を押すと、その種類の条件だけを既定に戻した入力値を渡す",
+    (unit, index, reset) => {
+      // Given
+      const input: HistoryInput = {
+        ...DEFAULT_HISTORY_INPUT,
+        unit,
+        teamId: TEAM_ID,
+        ownerIds: [SELF_ID],
+        dateFrom: "2026-01-01",
+        dateTo: "2026-12-31",
+        dateDirection: "asc",
+        scoreDirection: "desc",
+        format: "outdoor",
+        bowType: "recurve",
+        distances: [row(30)],
+        distanceRow: row(50),
+      };
+      const applyInput = vi.fn();
+      render(
+        <HistoryFilterTags
+          input={input}
+          people={people}
+          applyInput={applyInput}
+        />,
+        { wrapper: IntlTestProvider },
+      );
 
-    // When
-    fireEvent.click(ownersRemove as HTMLElement);
+      // When
+      fireEvent.click(screen.getAllByRole("button")[index]);
 
-    // Then
-    expect(applyInput).toHaveBeenCalledExactlyOnceWith({
-      ...input,
-      teamId: null,
-      ownerIds: [],
-    });
-  });
+      // Then
+      expect(applyInput).toHaveBeenCalledExactlyOnceWith({
+        ...input,
+        ...reset,
+      });
+    },
+  );
 
   it("既定の条件では、タグも表示領域も出さない", () => {
     // Given

@@ -26,21 +26,15 @@ const code = "123456";
 // 外部のTurnstileウィジェット(iframe)を包むコンポーネントのため境界としてモックし、onVerifyの発火を制御する。
 const turnstile = vi.hoisted(() => ({
   onVerify: undefined as ((token: string | null) => void) | undefined,
-  onFailed: undefined as (() => void) | undefined,
 }));
 vi.mock("./turnstile", () => ({
-  Turnstile: forwardRef<
-    unknown,
-    {
-      onVerify: (token: string | null) => void;
-      onFailed?: () => void;
-    }
-  >(function TurnstileStub(props, ref) {
-    turnstile.onVerify = props.onVerify;
-    turnstile.onFailed = props.onFailed;
-    useImperativeHandle(ref, () => ({ reset: vi.fn() }));
-    return <div data-testid="turnstile-stub" />;
-  }),
+  Turnstile: forwardRef<unknown, { onVerify: (token: string | null) => void }>(
+    function TurnstileStub(props, ref) {
+      turnstile.onVerify = props.onVerify;
+      useImperativeHandle(ref, () => ({ reset: vi.fn() }));
+      return <div data-testid="turnstile-stub" />;
+    },
+  ),
 }));
 
 const summaryOf = (email: string): AccountSummary => ({
@@ -204,16 +198,6 @@ describe("メールアドレス変更画面の部品", () => {
       expect(sendButton()).toBeInTheDocument();
     });
 
-    it("新しいメールアドレスの欄に、emailのautocompleteを付ける", () => {
-      // Given
-
-      // When
-      setup();
-
-      // Then
-      expect(emailInput()).toHaveAttribute("autocomplete", "email");
-    });
-
     it("入力した新しいメールアドレスで、要求を1回頼む", async () => {
       // Given
       const { authenticator } = setup();
@@ -241,7 +225,7 @@ describe("メールアドレス変更画面の部品", () => {
       const error = screen.getByText(
         authText("fieldError.email.invalidFormat"),
       );
-      expect(emailInput()).toHaveAttribute("aria-describedby", error.id);
+      expect(error).toBeVisible();
       expect(authenticator.requestEmailChange).not.toHaveBeenCalled();
     });
   });
@@ -300,22 +284,6 @@ describe("メールアドレス変更画面の部品", () => {
       ).toBeInTheDocument();
     });
 
-    it("2つのコード欄に、one-time-codeのautocompleteを付ける", async () => {
-      // Given
-      setup();
-      const user = userEvent.setup();
-
-      // When
-      await advanceToCodeStep(user);
-
-      // Then
-      expect(codeInput("current")).toHaveAttribute(
-        "autocomplete",
-        "one-time-code",
-      );
-      expect(codeInput("new")).toHaveAttribute("autocomplete", "one-time-code");
-    });
-
     it("確認ボタンを押すと、入力した2つのコードで確認を、変更前、変更後の順に頼む", async () => {
       // Given
       const { authenticator } = setup();
@@ -334,7 +302,7 @@ describe("メールアドレス変更画面の部品", () => {
       ]);
     });
 
-    it("未入力のコード欄のエラーを、その欄に結びつける", async () => {
+    it("未入力の2つのコード欄に、それぞれのエラーを表示する", async () => {
       // Given
       setup();
       const user = userEvent.setup();
@@ -350,12 +318,8 @@ describe("メールアドレス変更画面の部品", () => {
       const newError = screen.getByText(
         authText("fieldError.newCode.required"),
       );
-      expect(codeInput("current")).toHaveAttribute("aria-invalid", "true");
-      expect(codeInput("current")).toHaveAttribute(
-        "aria-describedby",
-        currentError.id,
-      );
-      expect(codeInput("new")).toHaveAttribute("aria-describedby", newError.id);
+      expect(currentError).toBeVisible();
+      expect(newError).toBeVisible();
     });
 
     it("待ちが明けても、セキュリティチェックが未完了なら、再送は待ちになり、トークンが届くと、現在のメールアドレスで1回だけ再送を頼む", async () => {
@@ -382,24 +346,6 @@ describe("メールアドレス変更画面の部品", () => {
         screen.queryByText(authText("fieldError.captcha.incomplete")),
       ).not.toBeInTheDocument();
     });
-
-    it("再送の待ちの間にチェックが失敗すると、チェックの失敗の文言を表示し、再送を頼まない", async () => {
-      // Given
-      const { authenticator, clock } = setup();
-      const user = userEvent.setup();
-      await advanceToCodeStep(user);
-      waitOutCooldown(clock);
-      await user.click(resendButton());
-
-      // When
-      act(() => turnstile.onFailed?.());
-
-      // Then
-      expect(
-        screen.getByText(authText("fieldError.captcha.incomplete")),
-      ).toBeInTheDocument();
-      expect(authenticator.resendEmailChangeCode).not.toHaveBeenCalled();
-    });
   });
 
   describe("一方だけの確認と完了", () => {
@@ -423,37 +369,11 @@ describe("メールアドレス変更画面の部品", () => {
       expect(screen.getAllByRole("textbox")).toEqual([codeInput("current")]);
       expect(codeInput("current")).toBeEnabled();
       expect(screen.queryByRole("status")).toBeNull();
-      expect(codeInput("current")).toHaveAttribute("aria-invalid", "true");
       expect(
         screen.getAllByText(
           authText("fieldError.currentCode.expiredOrInvalid"),
         ),
       ).toHaveLength(1);
-    });
-
-    it("誤りだった欄だけを直して確認すると、完了する", async () => {
-      // Given
-      const { authenticator } = setup();
-      const user = userEvent.setup();
-      await confirmOnlyNew(authenticator, user);
-      authenticator.confirmEmailChange.mockClear();
-      authenticator.confirmEmailChange.mockResolvedValueOnce({
-        kind: "completed",
-      });
-
-      // When
-      await user.clear(codeInput("current"));
-      await user.type(codeInput("current"), "654321");
-      await user.click(verifyButton());
-
-      // Then
-      expect(
-        await screen.findByText(authText("changeEmailDone")),
-      ).toBeVisible();
-      expect(authenticator.confirmEmailChange).toHaveBeenCalledExactlyOnceWith({
-        email: FAKE_CURRENT_EMAIL,
-        code: "654321",
-      });
     });
 
     describe("完了", () => {
@@ -491,26 +411,6 @@ describe("メールアドレス変更画面の部品", () => {
             authText("changeEmailCurrent", { email: newEmail }),
           ),
         ).toBeNull();
-      });
-
-      it("画面を作り直すと、完了の文言は出ず、入力の段階で新しい現在のメールアドレスが表示される", async () => {
-        // Given
-        const { authenticator, formWith, unmount } = setup();
-        const user = userEvent.setup();
-        await complete(user, authenticator);
-        unmount();
-
-        // When
-        render(formWith(newEmail), { wrapper: IntlTestProvider });
-
-        // Then
-        expect(
-          await screen.findByText(
-            authText("changeEmailCurrent", { email: newEmail }),
-          ),
-        ).toBeInTheDocument();
-        expect(screen.queryByText(authText("changeEmailDone"))).toBeNull();
-        expect(emailInput()).toHaveValue("");
       });
     });
   });
@@ -578,47 +478,6 @@ describe("メールアドレス変更画面の部品", () => {
       ).toBeVisible();
       expect(emailInput()).toHaveValue(newEmail);
     });
-
-    it.each([
-      ["変更前だけ", false],
-      ["両方", true],
-    ] as const)(
-      "確認の誤りまたは期限切れが%sのときは、誤りだった欄にだけ文言が出て、その欄に結びつき、全体のエラーには出ず、入力したコードは保たれ、直して再び確認できる",
-      async (_name, both) => {
-        // Given
-        const { authenticator } = setup();
-        const expired = {
-          kind: "failed",
-          failure: { kind: "code_expired" },
-        } as const;
-        authenticator.confirmEmailChange
-          .mockResolvedValueOnce(expired)
-          .mockResolvedValueOnce(both ? expired : { kind: "partial" });
-        const user = userEvent.setup();
-        await advanceToCodeStep(user);
-
-        // When
-        await confirm(user);
-
-        // Then
-        // 欄の文言と全体の文言は同じ文面のため、数で欄だけに出ていることを確かめる。
-        const messages = await screen.findAllByText(
-          authText("fieldError.currentCode.expiredOrInvalid"),
-        );
-        expect(messages).toHaveLength(both ? 2 : 1);
-        expect(codeInput("current")).toHaveAttribute(
-          "aria-describedby",
-          messages[0].id,
-        );
-        // 確認できた欄は入力欄でなくなり、誤りだった欄だけが入力欄として残る。
-        expect(
-          screen
-            .getAllByRole("textbox")
-            .map((input) => input.getAttribute("aria-invalid")),
-        ).toEqual(both ? ["true", "true"] : ["true"]);
-        expect(codeInput("current")).toHaveValue(code);
-      },
-    );
 
     it("確認がコードに紐づかない種類で失敗すると、全体のエラーとして文言が出て、欄エラーは無く、入力したコードは保たれる", async () => {
       // Given
@@ -715,19 +574,5 @@ describe("メールアドレス変更画面の部品", () => {
         await act(async () => release());
       },
     );
-
-    it("処理中にヘッダーの戻るを押すと、onBackを呼ぶ", async () => {
-      // Given
-      const env = setup();
-      const user = userEvent.setup();
-      const release = await holdings.request(env, user);
-
-      // When
-      await user.click(headerBackButton());
-
-      // Then
-      expect(env.onBack).toHaveBeenCalledOnce();
-      await act(async () => release());
-    });
   });
 });

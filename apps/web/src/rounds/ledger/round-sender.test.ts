@@ -3,14 +3,15 @@ import { describe, expect, it, vi } from "vitest";
 import type { Database } from "@/database-types";
 import { createDatabase, type DbResponse } from "@/server";
 import type { SyncOperation } from "../rules";
-import { distanceCreated } from "../rules/round-op-test-helpers";
-import { IDLE_STREAM, launchNext, type OutboxItem } from "./core";
+import {
+  distanceCreated,
+  roundUpdated,
+  shotRecorded,
+} from "../rules/round-op-test-helpers";
+import type { OutboxItem } from "./core";
 import { createRoundSender, type RoundWriteDatabase } from "./round-sender";
-import samples from "./samples/write-requests.json";
 
-type Sample = (typeof samples.cases)[number];
-
-// 呼出しを記録し、決まった応答を返す接続(見本を採ったときと同じ形)。
+// 呼出しを記録し、決まった応答を返す接続。
 function recordingDatabase(response: DbResponse | (() => never)) {
   const calls: { name: string; args: unknown }[] = [];
   const rpc = vi.fn(async (name: string, args: unknown) => {
@@ -26,74 +27,86 @@ const outboxOf = (operations: readonly unknown[]): OutboxItem[] =>
     operation,
   }));
 
-// 見本の変更の列から、送信の組の規則で、1回の要求のまとまりを作る。
-function batchOf(sample: Sample): readonly OutboxItem[] {
-  const stream = { ...IDLE_STREAM, solo: new Set(sample.input.solo) };
-  return launchNext(stream, outboxOf(sample.input.outbox))?.flight
-    .entries as readonly OutboxItem[];
-}
+const ok = (data: unknown): DbResponse => ({ data, error: null, status: 200 });
+
+// 3本の矢のまとまり。
+const threeShots = () =>
+  outboxOf([
+    shotRecorded({ eventId: "e-1", shotNumber: 1 }),
+    shotRecorded({ eventId: "e-2", shotNumber: 2 }),
+    shotRecorded({ eventId: "e-3", shotNumber: 3 }),
+  ]);
 
 describe("記録の送信", () => {
-  describe("書き込み8種(見本)", () => {
-    it.each(samples.cases.map((sample) => [sample.name, sample] as const))(
-      "%s：同じ変更の列から同じまとまりを作り、同じ関数の名前と引数で送り、応答から同じ結果を作る",
-      async (_name, sample) => {
-        // Given
-        const { database, calls } = recordingDatabase(
-          sample.response as DbResponse,
-        );
-        const batch = batchOf(sample);
-
-        // When
-        const outcome = await createRoundSender(database).send(batch);
-
-        // Then
-        expect(batch.map(({ eventId }) => eventId)).toEqual(
-          sample.input.batchEventIds,
-        );
-        expect(calls).toEqual(sample.requests);
-        expect(outcome).toEqual(sample.outcome);
-      },
-    );
-
-    it.each(
-      samples.responseReading.map(
-        (reading) => [reading.name, reading] as const,
-      ),
-    )("応答の読み方の%s：見本と同じ結果にする", async (_name, reading) => {
+  describe("応答の読み方", () => {
+    it.each([
+      [
+        "失敗(エラーのコード)",
+        {
+          data: null,
+          error: { code: "P0001", message: "x" },
+          status: 400,
+        } as DbResponse,
+        { ok: false, failure: { code: "P0001" } },
+      ],
+      [
+        "効かなかった(applied=false、rejected_fieldsあり)",
+        ok({
+          applied: false,
+          applied_fields: [],
+          rejected_fields: ["config"],
+          reason: "UNFIT",
+        }),
+        {
+          ok: true,
+          results: [
+            { applied: false, appliedFields: [], hasRejectedFields: true },
+          ],
+        },
+      ],
+      [
+        "形の不正(appliedが無い)",
+        ok({ applied_fields: null }),
+        { ok: false, failure: {} },
+      ],
+    ] as const)("%s：その結果にする", async (_name, response, expected) => {
       // Given
-      const sample = samples.cases.find((candidate) =>
-        candidate.input.outbox.some(
-          ({ eventId }) => eventId === reading.inputEventId,
-        ),
-      ) as Sample;
-      const { database } = recordingDatabase(reading.response as DbResponse);
+      const { database } = recordingDatabase(response);
 
       // When
-      const outcome = await createRoundSender(database).send(batchOf(sample));
+      const outcome = await createRoundSender(database).send(
+        outboxOf([roundUpdated()]),
+      );
 
       // Then
-      expect(outcome).toEqual(reading.outcome);
+      expect(outcome).toEqual(expected);
     });
-  });
 
-  describe("矢のまとまりの応答", () => {
-    it("要素の1つでも形が違えば、種類の分からない失敗にする", async () => {
+    it("矢のまとまりの応答の件数が要求の件数と合わなければ、種類の分からない失敗にする", async () => {
       // Given
-      const sample = samples.cases.find(
-        (candidate) =>
-          candidate.name === "record_shots（同じ距離の3本を1回で送る）",
-      ) as Sample;
-      const response = sample.response as DbResponse<unknown[]>;
-      const { database } = recordingDatabase({
-        ...response,
-        data: (response.data ?? []).map((item, index) =>
-          index === 1 ? { applied_fields: null } : item,
-        ),
-      });
+      const { database } = recordingDatabase(ok([]));
 
       // When
-      const outcome = await createRoundSender(database).send(batchOf(sample));
+      const outcome = await createRoundSender(database).send(threeShots());
+
+      // Then
+      expect(outcome).toEqual({ ok: false, failure: {} });
+    });
+
+    it("矢のまとまりの応答は、要素の1つでも形が違えば、種類の分からない失敗にする", async () => {
+      // Given
+      const applied = {
+        applied: true,
+        applied_fields: ["score", "shooter_number"],
+        rejected_fields: [],
+        reason: null,
+      };
+      const { database } = recordingDatabase(
+        ok([applied, { applied_fields: null }, applied]),
+      );
+
+      // When
+      const outcome = await createRoundSender(database).send(threeShots());
 
       // Then
       expect(outcome).toEqual({ ok: false, failure: {} });

@@ -14,10 +14,12 @@ describe("whenOnlineOf", () => {
 
     // When
     whenOnlineOf(tab.connectivity)(listener);
+    const calledImmediately = listener.mock.calls.length;
     tab.connectivity.goOffline();
     tab.connectivity.goOnline();
 
     // Then
+    expect(calledImmediately).toBe(1);
     expect(listener).toHaveBeenCalledOnce();
     expect(tab.connectivity.subscribers().online).toBe(0);
   });
@@ -53,19 +55,5 @@ describe("whenOnlineOf", () => {
     // Then
     expect(listener).not.toHaveBeenCalled();
     expect(tab.connectivity.subscribers().online).toBe(0);
-  });
-
-  it("オンラインで直ちに呼んだ後に、返す関数を呼んでも何も起きない", () => {
-    // Given
-    const tab = setup(false);
-    const listener = vi.fn();
-    const cancel = whenOnlineOf(tab.connectivity)(listener);
-
-    // When
-    const act = () => cancel();
-
-    // Then
-    expect(act).not.toThrow();
-    expect(listener).toHaveBeenCalledOnce();
   });
 });

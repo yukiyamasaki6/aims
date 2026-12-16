@@ -34,6 +34,7 @@ export function AppLink({
   ...props
 }: ComponentProps<"a"> & { href: string }) {
   const follow = useContext(FollowContext);
+  if (!follow) throw new Error("AppLinkProvider がありません。");
   return (
     <a
       {...props}
@@ -45,10 +46,7 @@ export function AppLink({
         event.preventDefault();
         const { pathname, search } = window.location;
         if (href === pathname + search) return;
-        follow?.(
-          href,
-          new URL(href, window.location.href).pathname === pathname,
-        );
+        follow(href, new URL(href, window.location.href).pathname === pathname);
       }}
     />
   );

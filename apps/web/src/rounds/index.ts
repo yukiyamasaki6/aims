@@ -14,6 +14,9 @@ export { RoundJoinScreen, useRoundCardLeave } from "./membership";
 export {
   DistanceCards,
   type DistanceListItem,
+  FILTER_ALL,
+  filterTargetFaces,
+  lookupTargetFace,
   RoundCards,
   RoundCardsSkeleton,
   type RoundListItem,
@@ -33,10 +36,7 @@ export { RoundsProvider, useSavedTargetFaces } from "./rounds-context";
 export {
   type BowTypeOption,
   DISTANCE_LIMITS,
-  FILTER_ALL,
   type FormatOption,
-  filterTargetFaces,
-  lookupTargetFace,
   scoreKeysFor,
   type TargetFaceOption,
 } from "./rules";

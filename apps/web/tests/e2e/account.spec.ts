@@ -17,6 +17,10 @@ import {
   getOtpCodeFromMailpit,
   mailIds,
 } from "./helpers/mailpit";
+import {
+  expectStillSignedIn,
+  signInOnOtherDevice,
+} from "./helpers/other-browser-device";
 import { revokeAllSessions } from "./helpers/session-revoke";
 import { homeHeading, settingsPanel } from "./helpers/settings";
 import { authMethodOf, readStoredSession } from "./helpers/stored-session";
@@ -407,6 +411,25 @@ test.describe("サインアウトする", () => {
     // ラウンド一覧を開き直して、この端末のセッションが終了したことを確かめる。
     await page.goto("/rounds");
     await expect(page).toHaveURL(/\/signin/);
+  });
+
+  test("この端末でサインアウトしても、同じ利用者の他の端末のサインインは続く", async ({
+    page,
+    browser,
+  }) => {
+    const email = `signout-other-${Date.now()}@aims.test`;
+    await createUserAndSignIn(page, { email });
+    await waitForHydration(page);
+    const other = await signInOnOtherDevice(browser, { email });
+
+    // この端末でサインアウトして、サインイン画面へ移る。
+    const { confirmButton } = await openSignOutDialog(page);
+    await confirmButton.click();
+    await expect(page).toHaveURL(/\/signin$/);
+
+    // 他の端末は、アクセストークンの期限を過ぎても更新でき、サインインしたままである。
+    await expectStillSignedIn(other.page);
+    await other.context.close();
   });
 
   test("オフラインでサインアウトを確認すると、理由が表示されサインインを保ち、オンラインに戻して再度確認するとサインイン画面へ移動する", async ({

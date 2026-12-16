@@ -1,12 +1,18 @@
 // 端末の記録の所有者の、時系列のテストの準備。保存は実物(`fake-indexeddb`の上の`createRecordStorage`)を使い、
 // 送信、写しの取得、セッション、合図、的の一覧を偽物にする。偽物の応答は、テストが届ける時点を決める。
 import { vi } from "vitest";
-import type { ContentResult, SessionReading, SignedInReader } from "@/action";
+import type {
+  ContentResult,
+  FetchResult,
+  SessionReading,
+  SignedInReader,
+} from "@/action";
 import {
   createFakeConnectivity,
   createFakeUniqueIds,
   createFakeVisibility,
   createManualClock,
+  type ManualClock,
 } from "@/signals/signals-test-helpers";
 import type { RoundStatus, Shot, TargetFaceOption } from "../rules";
 import { seedTargetFaces } from "../rules/target-face-test-helpers";
@@ -16,7 +22,11 @@ import {
 } from "./browser-record-storage";
 import type { OutboxItem, RecordSendResult, ServerRound } from "./core";
 import type { RoundFetcher } from "./round-fetcher";
-import { createRecordsOwner, type TargetFaceSource } from "./round-records";
+import {
+  createRecordsOwner,
+  type RoundRecords,
+  type TargetFaceSource,
+} from "./round-records";
 import type { RoundSender, SendOutcome } from "./round-sender";
 
 // 待っている要求と、その応答を届ける関数。
@@ -30,16 +40,44 @@ function createRequestQueue<Request, Response>() {
   const log: Request[] = [];
   const waiting: Pending<Request, Response>[] = [];
   let auto: ((request: Request) => Response) | null = null;
+  const arrivals = new Set<() => void>();
+  // 要求が増えたとき、待っている条件を確かめ直す。
+  const arrive = () => {
+    for (const check of [...arrivals]) check();
+  };
+  // 条件が成り立つまで待つ。
+  const until = (holds: () => boolean) =>
+    new Promise<void>((resolve) => {
+      const check = () => {
+        if (!holds()) return;
+        arrivals.delete(check);
+        resolve();
+      };
+      arrivals.add(check);
+      check();
+    });
   return {
     log,
     waiting,
     handle(request: Request): Promise<Response> {
       log.push(request);
       const answer = auto;
-      if (answer) return Promise.resolve(answer(request));
+      if (answer) {
+        arrive();
+        return Promise.resolve(answer(request));
+      }
       return new Promise((resolve) => {
         waiting.push({ request, respond: resolve });
+        arrive();
       });
+    },
+    // 応答を待つ要求が`count`件以上になるまで待つ。
+    requested(count = 1): Promise<void> {
+      return until(() => waiting.length >= count);
+    },
+    // 応答済みを含め、要求が`count`件以上届くまで待つ。
+    arrived(count: number): Promise<void> {
+      return until(() => log.length >= count);
     },
     // 待っている要求に応答する。`index`を省くと、最も古い要求に応答する。
     respond(response: Response | ((request: Request) => Response), index = 0) {
@@ -71,6 +109,8 @@ function createFakeSender() {
     // 送った要求ごとの、変更のイベントID。
     sent: () => queue.log.map((entries) => entries.map((e) => e.eventId)),
     waiting: () => queue.waiting.length,
+    requested: queue.requested,
+    arrived: queue.arrived,
     respond: queue.respond,
     setAuto: queue.setAuto,
   };
@@ -203,7 +243,9 @@ export function serverRound(
 function createFakeTargetFaces(initial: TargetFaceOption[] | null) {
   let saved = initial;
   const listeners = new Set<() => void>();
-  const fetch = vi.fn(async () => ({ status: "offline" as const }));
+  const fetch = vi.fn(
+    async (): Promise<FetchResult<unknown>> => ({ status: "offline" }),
+  );
   const source: TargetFaceSource = {
     saved: () => saved,
     fetch,
@@ -218,7 +260,7 @@ function createFakeTargetFaces(initial: TargetFaceOption[] | null) {
     source,
     fetch,
     // 的の一覧の持ち主が、写しを書いた。
-    write(faces: TargetFaceOption[]) {
+    write(faces: TargetFaceOption[] | null) {
       saved = faces;
       for (const listener of [...listeners]) listener();
     },
@@ -243,11 +285,95 @@ export function signedIn(userId = USER): SessionReading {
   return { status: "authenticated", userId };
 }
 
-// IndexedDBの処理と、待っている非同期の処理を進める。
-export async function flush(): Promise<void> {
-  for (let i = 0; i < 10; i += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  }
+// 待ちを挟まずに進む処理(送信の呼出し、応答の受け入れ)と、それが積んだ保存の完了を待つ。「何も起きていない」ことを確かめる前と、保存を伴う結果を読む前に使う。
+// 保存の読み出しは積んだ順に終わり、終わった時点では、それより前に始まった待ちを挟まない処理が済んでいる。続けて2回読めば、1回目の後に積まれた読み出し(一括の取得の保存の読み出しなど)の後の処理も済む。
+export async function drained({
+  storage,
+  records,
+}: {
+  storage: RecordStorage;
+  records: RoundRecords;
+}): Promise<void> {
+  const user = records.user() ?? USER;
+  await storage.load(user);
+  await storage.load(user);
+  await records.settled();
+}
+
+// 端末の一覧の変化の通知を受け、`holds`が成り立つまで待つ(今すでに成り立っていれば、すぐ返る)。
+export function whenList(
+  records: RoundRecords,
+  holds: () => boolean,
+): Promise<void> {
+  return new Promise((resolve) => {
+    const check = () => {
+      if (!holds()) return;
+      stop();
+      resolve();
+    };
+    const stop = records.watchList(check);
+    check();
+  });
+}
+
+// ラウンドの記録の変化の通知を受け、`holds`が成り立つまで待つ(今すでに成り立っていれば、すぐ返る)。
+export function whenRound(
+  records: RoundRecords,
+  roundId: string,
+  holds: () => boolean,
+): Promise<void> {
+  return new Promise((resolve) => {
+    const check = () => {
+      if (!holds()) return;
+      stop();
+      resolve();
+    };
+    const stop = records.watchRound(roundId, check);
+    check();
+  });
+}
+
+// 記録の所有者を始め、端末の記録の読み込みの完了(一覧がnullでなくなること)を待つ。
+export async function startRecords(
+  records: RoundRecords,
+  userId = USER,
+): Promise<void> {
+  const loaded = new Promise<void>((resolve) => {
+    const stop = records.watchList(() => {
+      if (records.list() === null) return;
+      stop();
+      resolve();
+    });
+  });
+  records.start(userId);
+  await loaded;
+}
+
+// 時計の登録を観測できる手動の時計。`armed(delayMs, count)`は、その待機の時計が`count`回以上登録されるまで待つ。
+// 送信の失敗は時計に送り直しを登録するだけで通知を出さないため、時計を進める前に、登録を条件で待つのに使う。
+function createObservedClock() {
+  const manual = createManualClock(0);
+  const delays: number[] = [];
+  const watchers = new Set<() => void>();
+  const clock: ManualClock = {
+    ...manual,
+    after(delayMs, run) {
+      delays.push(delayMs);
+      for (const watcher of [...watchers]) watcher();
+      return manual.after(delayMs, run);
+    },
+  };
+  const armed = (delayMs: number, count = 1) =>
+    new Promise<void>((resolve) => {
+      const check = () => {
+        if (delays.filter((delay) => delay === delayMs).length < count) return;
+        watchers.delete(check);
+        resolve();
+      };
+      watchers.add(check);
+      check();
+    });
+  return { clock, armed };
 }
 
 // 所有者を、実物の保存と偽物の境界で組み立てる。的の写しは、省くと公式の的の全て。
@@ -259,16 +385,21 @@ export function createRecordsHarness(
     faces?: TargetFaceOption[] | null;
     storage?: RecordStorage;
     idPrefix?: string;
+    // 払い出すIDをUUIDの形にする(IDを経路から読む画面を通すとき)。
+    uuidShapedIds?: boolean;
   } = {},
 ) {
   const storage = options.storage ?? createRecordStorage();
   const send = createFakeSender();
   const fetch = createFakeFetcher();
   const session = createSwitchableSession(options.session ?? signedIn());
-  const clock = createManualClock(0);
+  const { clock, armed } = createObservedClock();
   const connectivity = createFakeConnectivity(options.offline ?? false);
   const visibility = createFakeVisibility();
-  const unique = createFakeUniqueIds({ prefix: options.idPrefix ?? "id" });
+  const unique = createFakeUniqueIds({
+    prefix: options.idPrefix ?? "id",
+    uuidShaped: options.uuidShapedIds,
+  });
   const faces = createFakeTargetFaces(
     options.faces === undefined ? seedTargetFaces() : options.faces,
   );
@@ -290,6 +421,7 @@ export function createRecordsHarness(
     fetch,
     session,
     clock,
+    armed,
     connectivity,
     visibility,
     unique,

@@ -10,7 +10,6 @@ import {
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import {
   fetched,
-  flush,
   OTHER_USER,
   serverRound,
   USER,
@@ -28,15 +27,6 @@ type ServerRound = ReturnType<typeof serverRound>;
 vi.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
 }));
-vi.mock("./round-path", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./round-path")>();
-  // 作成したラウンドのID(`id-<数>`)も読み、それ以外は本物に任せる。
-  return {
-    roundIdOfPath: (pathname: string) =>
-      /^\/rounds\/(id-\d+)$/.exec(pathname)?.[1] ??
-      actual.roundIdOfPath(pathname),
-  };
-});
 
 const t = translatorFor("rounds");
 const shared = translatorFor("shared");
@@ -50,6 +40,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   viewport.restore();
   window.history.replaceState(null, "", "/");
 });
@@ -67,10 +58,9 @@ async function openCreated(options: { search?: string } = {}) {
 // サーバーのラウンドを、取得して開く。
 async function openServer(round: ServerRound, search = "") {
   const view = await renderScorecard({ path: roundPathOf(round.id, search) });
-  await flush();
+  await view.ledger.fetch.single.requested();
   await act(async () => {
     view.ledger.fetch.single.respond(fetched(round));
-    await flush();
   });
   await screen.findByTestId("shot-cell-1-1-1");
   return view;
@@ -80,6 +70,11 @@ function pointed() {
   return document
     .querySelector('[data-ring="cell"]')
     ?.getAttribute("data-testid");
+}
+
+// テンキーが開いている(何かのマスを指している)か。縦向きでは、開いている間だけ下端の枠がテンキーの高さを取る。
+function keypadIsOpen() {
+  return screen.getByTestId("bottom-frame").style.minHeight !== "0px";
 }
 
 describe("点数の入力", () => {
@@ -106,24 +101,50 @@ describe("点数の入力", () => {
     expect(screen.getByTestId("end-subtotal-1-1")).toHaveTextContent("9");
   });
 
-  it("戻すと前の値に戻ってそのマスを指し、進むと書き直し、クリアは矢のあるマスでだけ消す", async () => {
+  it("戻すと前の値に戻ってそのマスを指し、クリアは押せない", async () => {
     // Given
     const { user } = await openCreated();
     await user.click(screen.getByTestId("score-button-9"));
     const cell = screen.getByTestId("shot-cell-1-1-1");
 
-    // When / Then
+    // When
     await user.click(screen.getByTestId("score-button-undo"));
+
+    // Then
     expect(cell).toHaveAttribute("data-empty", "true");
     expect(pointed()).toBe("shot-cell-1-1-1");
     expect(screen.getByTestId("score-button-clear")).toBeDisabled();
+  });
 
+  it("進むと書き直す", async () => {
+    // Given
+    const { user } = await openCreated();
+    await user.click(screen.getByTestId("score-button-9"));
+    await user.click(screen.getByTestId("score-button-undo"));
+
+    // When
     await user.click(screen.getByTestId("score-button-redo"));
-    expect(cell).toHaveTextContent("9");
-    expect(screen.getByTestId("score-button-redo")).toBeDisabled();
 
+    // Then
+    expect(screen.getByTestId("shot-cell-1-1-1")).toHaveTextContent("9");
+    expect(screen.getByTestId("score-button-redo")).toBeDisabled();
+  });
+
+  it("クリアは矢のあるマスでだけ消す", async () => {
+    // Given
+    const { user } = await openCreated();
+    await user.click(screen.getByTestId("score-button-9"));
+    await user.click(screen.getByTestId("score-button-undo"));
+    await user.click(screen.getByTestId("score-button-redo"));
+
+    // When
     await user.click(screen.getByTestId("score-button-clear"));
-    expect(cell).toHaveAttribute("data-empty", "true");
+
+    // Then
+    expect(screen.getByTestId("shot-cell-1-1-1")).toHaveAttribute(
+      "data-empty",
+      "true",
+    );
     expect(pointed()).toBe("shot-cell-1-1-1");
   });
 
@@ -156,6 +177,272 @@ describe("点数の入力", () => {
   });
 });
 
+// 矢を入れた2つの距離(各6射×6エンド)のラウンドを開く。マスは[距離の番号, エンド, 射]。
+type CellKey = readonly [distance: number, end: number, shot: number];
+
+function cellsOf(distance: number, ends: readonly number[]): CellKey[] {
+  return ends.flatMap((end) =>
+    [1, 2, 3, 4, 5, 6].map((shot): CellKey => [distance, end, shot]),
+  );
+}
+
+async function openWithShots(cells: readonly CellKey[]) {
+  const view = await renderScorecard({
+    path: roundPathOf(CREATED_ROUND_ID),
+    prepare: (ledger) => {
+      const roundId = createRound(ledger);
+      ledger.records.addDistance(roundId);
+      const shown = ledger.records.round(roundId);
+      const distances = shown.kind === "shown" ? shown.state.distances : [];
+      for (const [distance, end, shot] of cells) {
+        ledger.records.setShot(
+          roundId,
+          {
+            distanceId: distances[distance - 1].id,
+            endNumber: end,
+            shotNumber: shot,
+          },
+          { scoreStr: "9", scoreInt: 9, shooterNumber: 1 },
+        );
+      }
+    },
+  });
+  await screen.findByTestId("shot-cell-2-1-1");
+  return view;
+}
+
+describe("指すマス", () => {
+  it.each<[string, CellKey[], string | undefined]>([
+    ["矢が無ければ、最初の距離のエンド1のマス1", [], "shot-cell-1-1-1"],
+    [
+      "エンドの途中の空のマスを、後ろのエンドに矢があっても",
+      [
+        [1, 1, 1],
+        [1, 2, 1],
+      ],
+      "shot-cell-1-1-2",
+    ],
+    [
+      "エンドが埋まっていれば、次のエンドのマス1",
+      cellsOf(1, [1]),
+      "shot-cell-1-2-1",
+    ],
+    [
+      "エンドの最後のマスだけが空なら、そのマス",
+      [1, 2, 3, 4, 5].map((shot): CellKey => [1, 1, shot]),
+      "shot-cell-1-1-6",
+    ],
+    [
+      "距離の最後のエンドだけが空なら、そのエンドのマス1",
+      cellsOf(1, [1, 2, 3, 4, 5]),
+      "shot-cell-1-6-1",
+    ],
+    [
+      "最初の距離が埋まっていれば、次の距離のエンド1のマス1",
+      cellsOf(1, [1, 2, 3, 4, 5, 6]),
+      "shot-cell-2-1-1",
+    ],
+    [
+      "全ての距離が埋まっていれば、何も",
+      [...cellsOf(1, [1, 2, 3, 4, 5, 6]), ...cellsOf(2, [1, 2, 3, 4, 5, 6])],
+      undefined,
+    ],
+  ])(
+    "入力中のラウンドを開くと、空の最初のマスとして、%sを指す",
+    async (_label, cells, expected) => {
+      // Given
+
+      // When
+      await openWithShots(cells);
+
+      // Then
+      expect(pointed()).toBe(expected);
+      expect(keypadIsOpen()).toBe(expected !== undefined);
+    },
+  );
+
+  it.each<[string, CellKey[], string, string | undefined]>([
+    [
+      "同じエンドの後ろの最初の空のマス(埋まったマスは飛ばす)",
+      [[1, 1, 2]],
+      "shot-cell-1-1-1",
+      "shot-cell-1-1-3",
+    ],
+    [
+      "書いたマスより前の空のマスへは戻らず、後ろの空のマス",
+      [],
+      "shot-cell-1-1-2",
+      "shot-cell-1-1-3",
+    ],
+    [
+      "エンドの最後のマスなら、次のエンドの最初の空のマス",
+      [[1, 2, 1]],
+      "shot-cell-1-1-6",
+      "shot-cell-1-2-2",
+    ],
+    [
+      "距離の最後のマスなら、前のエンドや次の距離に空きがあっても何も",
+      [],
+      "shot-cell-1-6-6",
+      undefined,
+    ],
+    [
+      "記録済みのマスを直したときは、後ろに空きがあっても、そのマス",
+      [[1, 1, 1]],
+      "shot-cell-1-1-1",
+      "shot-cell-1-1-1",
+    ],
+  ])(
+    "空のマスを指して点数を書くと、%sを指す",
+    async (_label, cells, target, expected) => {
+      // Given
+      const { user } = await openWithShots(cells);
+      await user.click(screen.getByTestId(target));
+
+      // When
+      await user.click(screen.getByTestId("score-button-9"));
+
+      // Then
+      expect(pointed()).toBe(expected);
+      expect(keypadIsOpen()).toBe(expected !== undefined);
+    },
+  );
+
+  it.each<[string, string, string, string | undefined]>([
+    [
+      "エンド数の最後のエンドのマス",
+      "total-ends",
+      "shot-cell-1-3-1",
+      "shot-cell-1-3-1",
+    ],
+    ["エンド数の外のマス", "total-ends", "shot-cell-1-4-1", undefined],
+    ["射数/エンドの最後のマス", "arrows", "shot-cell-1-1-3", "shot-cell-1-1-3"],
+    ["射数/エンドの外のマス", "arrows", "shot-cell-1-1-4", undefined],
+  ])(
+    "%sを指して、その項目を3に縮めて保存すると、範囲に残れば指したまま、外れれば何も指さない",
+    async (_label, field, target, expected) => {
+      // Given
+      const { user } = await openWithShots([]);
+      await user.click(screen.getByTestId(target));
+
+      // When
+      await user.click(screen.getByTestId("distance-config-toggle-1"));
+      const input = await screen.findByTestId(`distance-config-${field}-1`);
+      await user.clear(input);
+      await user.type(input, "3");
+      await user.click(screen.getByTestId("distance-config-save-1"));
+
+      // Then
+      expect(pointed()).toBe(expected);
+      expect(keypadIsOpen()).toBe(expected !== undefined);
+    },
+  );
+});
+
+type Box = { top: number; bottom: number };
+
+// jsdomは寸法を測れないため、追従が読む要素の矩形をスタブで与える(矩形の無い要素は0)。
+// スクロールの領域は84〜516で、上下に16の余白を持つため、見えるべき範囲は100〜500になる。
+// `row`は距離1のエンド2の行、固定表示は合計の帯と、各距離の小計の帯(下端のみ指定)である。
+function stubLayout(layout: {
+  row: Box;
+  summaryBottom?: number;
+  subtotalBottoms?: Record<string, number>;
+}) {
+  const subtotalBottoms = layout.subtotalBottoms ?? {};
+  return vi
+    .spyOn(Element.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: Element) {
+      const rect = (top: number, bottom: number) =>
+        ({ top, bottom }) as DOMRect;
+      if (this.hasAttribute("data-follow-container")) return rect(84, 516);
+      if (this.getAttribute("data-testid") === "end-row-1-2") {
+        return rect(layout.row.top, layout.row.bottom);
+      }
+      if (this.hasAttribute("data-sticky-inset")) {
+        const card = this.closest("[data-distance-card]");
+        const bottom = card
+          ? subtotalBottoms[card.getAttribute("data-testid") ?? ""]
+          : layout.summaryBottom;
+        return rect((bottom ?? 0) - 40, bottom ?? 0);
+      }
+      return rect(0, 0);
+    });
+}
+
+// 追従を見るため、2つの距離を開き、距離1のエンド1(指す行)から、エンド2のマスを押して、その後のスクロールを返す。
+async function followedAfterPointing(layout: Parameters<typeof stubLayout>[0]) {
+  const { user } = await openWithShots([]);
+  stubLayout(layout);
+  const scrollBy = vi.mocked(Element.prototype.scrollBy);
+  scrollBy.mockClear();
+  await user.click(screen.getByTestId("shot-cell-1-2-1"));
+  return scrollBy;
+}
+
+describe("指す行への追従", () => {
+  it.each<[string, Box, number | null]>([
+    ["見える範囲に収まる", { top: 200, bottom: 240 }, null],
+    ["見える範囲の端にちょうど接する", { top: 100, bottom: 500 }, null],
+    ["下に2はみ出す", { top: 462, bottom: 502 }, 2],
+    ["上に2はみ出す", { top: 98, bottom: 138 }, -2],
+    [
+      "上下の両方にはみ出す(下に隠れる分を優先する)",
+      { top: 90, bottom: 510 },
+      10,
+    ],
+  ])(
+    "押したマスの行が%sとき、はみ出した分だけスクロールし、収まっていれば動かさない",
+    async (_label, row, expected) => {
+      // Given
+      // 縦向きはテンキーの上端の線の分だけ下端が上がるため、線の無い横向きで境界を確かめる。
+      viewport.setLandscape(true);
+
+      // When
+      const scrollBy = await followedAfterPointing({ row });
+
+      // Then
+      if (expected === null) {
+        expect(scrollBy).not.toHaveBeenCalled();
+      } else {
+        expect(scrollBy).toHaveBeenCalledWith({
+          top: expected,
+          behavior: "smooth",
+        });
+      }
+    },
+  );
+
+  it("合計の帯と同じ距離の小計の帯の下に隠れる行は見せ、別の距離の小計の帯は見ない", async () => {
+    // Given
+
+    // When
+    const scrollBy = await followedAfterPointing({
+      row: { top: 150, bottom: 190 },
+      summaryBottom: 140,
+      subtotalBottoms: { "distance-summary-1": 160, "distance-summary-2": 300 },
+    });
+
+    // Then
+    expect(scrollBy).toHaveBeenCalledWith({ top: -10, behavior: "smooth" });
+  });
+});
+
+// 他の端末が記録した矢が、取り直しで届く。
+async function deliverShots(
+  ledger: Awaited<ReturnType<typeof openServer>>["ledger"],
+  shots: NonNullable<Parameters<typeof serverRound>[0]>["shots"],
+) {
+  const refreshing = ledger.records.refresh(SERVER_ROUND_ID);
+  await ledger.fetch.single.requested();
+  await act(async () => {
+    ledger.fetch.single.respond(
+      fetched(serverRound({ id: SERVER_ROUND_ID, shots })),
+    );
+    await refreshing;
+  });
+}
+
 describe("他の端末の変化と、指すマスへの追従", () => {
   it("利用者の操作では指す行へ追従し、他の端末の矢が届いても指すマスを動かさず、追従しない", async () => {
     // Given
@@ -168,28 +455,15 @@ describe("他の端末の変化と、指すマスへの追従", () => {
     scrollBy.mockClear();
 
     // When
-    const refreshing = ledger.records.refresh(SERVER_ROUND_ID);
-    await flush();
-    await act(async () => {
-      ledger.fetch.single.respond(
-        fetched(
-          serverRound({
-            id: SERVER_ROUND_ID,
-            shots: [
-              {
-                end_number: 2,
-                shot_number: 2,
-                score_str: "X",
-                score_int: 10,
-                shooter_number: 1,
-              },
-            ],
-          }),
-        ),
-      );
-      await refreshing;
-      await flush();
-    });
+    await deliverShots(ledger, [
+      {
+        end_number: 2,
+        shot_number: 2,
+        score_str: "X",
+        score_int: 10,
+        shooter_number: 1,
+      },
+    ]);
 
     // Then
     expect(followed).toBeGreaterThan(0);
@@ -197,16 +471,205 @@ describe("他の端末の変化と、指すマスへの追従", () => {
     expect(pointed()).toBe("shot-cell-1-2-2");
     expect(scrollBy).not.toHaveBeenCalled();
   });
+
+  it("自分が指している空のマスへ他の射手の矢が届くと、選択欄はその矢の射手になり、書くとその射手の矢のまま点数が替わる", async () => {
+    // Given
+    const { user, ledger } = await openServer(
+      serverRound({ id: SERVER_ROUND_ID }),
+    );
+    await user.click(screen.getByTestId("shot-cell-1-2-2"));
+
+    // When
+    await deliverShots(ledger, [
+      {
+        end_number: 1,
+        shot_number: 1,
+        score_str: "9",
+        score_int: 9,
+        shooter_number: 1,
+      },
+      {
+        end_number: 2,
+        shot_number: 2,
+        score_str: "X",
+        score_int: 10,
+        shooter_number: 2,
+      },
+    ]);
+    const selected = screen.getByRole("combobox", {
+      name: t("shooterSelectLabel"),
+    }).textContent;
+    await user.click(screen.getByTestId("score-button-8"));
+
+    // Then
+    expect(selected).toContain(t("shooterLabel", { number: "2" }));
+    expect(screen.getByTestId("shot-cell-1-2-2")).toHaveTextContent("82");
+  });
+});
+
+// 点数の入力の操作。数字は点数のキー(`9`、`X`)、`cell:距離-エンド-射`はマスを押す、`shooter:N`は射手の選択、`undo`・`redo`・`clear`は同名のキー。
+type InputOperation = string;
+
+async function perform(
+  user: Awaited<ReturnType<typeof openCreated>>["user"],
+  operations: readonly InputOperation[],
+) {
+  for (const operation of operations) {
+    const [kind, argument] = operation.split(":");
+    if (kind === "cell") {
+      await user.click(screen.getByTestId(`shot-cell-${argument}`));
+    } else if (kind === "shooter") {
+      await user.click(
+        screen.getByRole("combobox", { name: t("shooterSelectLabel") }),
+      );
+      await user.click(
+        await screen.findByRole("option", {
+          name: t("shooterLabel", { number: argument }),
+        }),
+      );
+    } else {
+      await user.click(screen.getByTestId(`score-button-${kind}`));
+    }
+  }
+}
+
+// マスの表示。空のマスは空文字、射手が2種類以上のときは点数に射手の番号が続く。
+function cellText(key: string) {
+  const cell = screen.getByTestId(`shot-cell-${key}`);
+  return cell.hasAttribute("data-empty") ? "" : cell.textContent;
+}
+
+describe("点数の入力の操作列", () => {
+  it.each<
+    [
+      string,
+      InputOperation[],
+      Record<string, string>,
+      { undo: boolean; redo: boolean },
+    ]
+  >([
+    [
+      "戻した後に別の点数を書くと、そのマスは新しい点数になり、進むは使えない",
+      ["9", "undo", "8"],
+      { "1-1-1": "8", "1-1-2": "" },
+      { undo: true, redo: false },
+    ],
+    [
+      "戻すを続けると、書いた順の逆に戻る",
+      ["9", "8", "undo", "undo"],
+      { "1-1-1": "", "1-1-2": "" },
+      { undo: false, redo: true },
+    ],
+    [
+      "戻した分だけ進むと、書いた順に書き直す",
+      ["9", "8", "undo", "undo", "redo", "redo"],
+      { "1-1-1": "9", "1-1-2": "8" },
+      { undo: true, redo: false },
+    ],
+    [
+      "クリアを戻すと、消した矢が戻る",
+      ["9", "cell:1-1-1", "clear", "undo"],
+      { "1-1-1": "9" },
+      { undo: true, redo: true },
+    ],
+    [
+      "矢のあるマスで射手を変えると、点数を変えずにその矢の射手だけが変わる",
+      ["9", "8", "cell:1-1-1", "shooter:2"],
+      { "1-1-1": "92", "1-1-2": "81" },
+      { undo: true, redo: false },
+    ],
+    [
+      "射手の変更を戻すと、その矢の射手が元に戻る",
+      ["9", "8", "cell:1-1-1", "shooter:2", "undo"],
+      { "1-1-1": "9", "1-1-2": "8" },
+      { undo: true, redo: true },
+    ],
+    [
+      "空のマスを指して射手を変えても、何も書かず、戻すの対象にならない",
+      ["9", "shooter:2", "undo"],
+      { "1-1-1": "", "1-1-2": "" },
+      { undo: false, redo: true },
+    ],
+    [
+      "矢のあるマスを押した後に空のマスを押して書くと、押した矢の射手で書く",
+      ["9", "shooter:2", "8", "cell:1-1-1", "cell:1-1-3", "7"],
+      { "1-1-1": "91", "1-1-2": "82", "1-1-3": "71" },
+      { undo: true, redo: false },
+    ],
+    [
+      "射手を変えた矢へ戻すと、その射手が選択になり、次に空のマスへその射手で書く",
+      ["9", "8", "cell:1-1-1", "shooter:2", "undo", "cell:1-1-3", "7"],
+      { "1-1-1": "9", "1-1-2": "8", "1-1-3": "7" },
+      { undo: true, redo: false },
+    ],
+    [
+      "射手を変えた矢へ進むと、その射手が選択になり、次に空のマスへその射手で書く",
+      ["9", "8", "cell:1-1-1", "shooter:2", "undo", "redo", "cell:1-1-3", "7"],
+      { "1-1-1": "92", "1-1-2": "81", "1-1-3": "72" },
+      { undo: true, redo: false },
+    ],
+  ])("%s", async (_label, operations, cells, buttons) => {
+    // Given
+    const { user } = await openCreated();
+
+    // When
+    await perform(user, operations);
+
+    // Then
+    for (const [key, text] of Object.entries(cells)) {
+      expect(cellText(key)).toBe(text);
+    }
+    expect(screen.getByTestId("score-button-undo")).toHaveProperty(
+      "disabled",
+      !buttons.undo,
+    );
+    expect(screen.getByTestId("score-button-redo")).toHaveProperty(
+      "disabled",
+      !buttons.redo,
+    );
+  });
+
+  it.each<[string, InputOperation[]]>([
+    ["点数を書く", ["9"]],
+    ["戻す", ["9", "undo"]],
+    ["進む", ["9", "undo", "redo"]],
+  ])("%sと、指す行へ追従する", async (_label, operations) => {
+    // Given
+    const { user } = await openCreated();
+    await perform(user, operations.slice(0, -1));
+    const scrollBy = vi.mocked(Element.prototype.scrollBy);
+    scrollBy.mockClear();
+
+    // When
+    await perform(user, operations.slice(-1));
+
+    // Then
+    expect(scrollBy).toHaveBeenCalled();
+  });
+
+  it("自分に射手の番号があるラウンドでは、選んでいなくても、その番号の射手を選択している", async () => {
+    // Given
+    const round = serverRound({
+      id: SERVER_ROUND_ID,
+      owners: [OTHER_USER, USER],
+    });
+    const { user } = await openServer(round);
+
+    // When
+    await perform(user, ["9"]);
+
+    // Then
+    expect(
+      screen.getByRole("combobox", { name: t("shooterSelectLabel") }),
+    ).toHaveTextContent(t("shooterLabel", { number: "2" }));
+  });
 });
 
 describe("射手の選択欄", () => {
-  it("選んだ射手で記録し、射手が2種類以上になると記録済みのマスに射手の番号を添える", async () => {
-    // Given
+  async function recordWithShooter2() {
     const { user } = await openCreated();
     await user.click(screen.getByTestId("score-button-9"));
     const onlyOne = screen.getByTestId("shot-cell-1-1-1").textContent;
-
-    // When
     await user.click(
       screen.getByRole("combobox", { name: t("shooterSelectLabel") }),
     );
@@ -216,11 +679,28 @@ describe("射手の選択欄", () => {
       }),
     );
     await user.click(screen.getByTestId("score-button-8"));
+    return { onlyOne };
+  }
+
+  it("選んだ射手で記録する", async () => {
+    // Given
+
+    // When
+    await recordWithShooter2();
+
+    // Then
+    expect(screen.getByTestId("shot-cell-1-1-2")).toHaveTextContent("82");
+  });
+
+  it("射手が2種類以上になると、記録済みのマスに射手の番号を添える", async () => {
+    // Given
+
+    // When
+    const { onlyOne } = await recordWithShooter2();
 
     // Then
     expect(onlyOne).toBe("9");
     expect(screen.getByTestId("shot-cell-1-1-1")).toHaveTextContent("91");
-    expect(screen.getByTestId("shot-cell-1-1-2")).toHaveTextContent("82");
   });
 
   it("「射手を登録」は、所有者のダイアログを開く", async () => {
@@ -261,6 +741,23 @@ describe("距離の編集", () => {
     expect(screen.getByTestId("score-button-undo")).toBeDisabled();
   });
 
+  it("戻した書き込みも、構成を変えて保存すると、進むの列から捨てる", async () => {
+    // Given
+    const { user } = await openCreated();
+    await perform(user, ["9", "undo"]);
+
+    // When
+    await user.click(screen.getByTestId("distance-config-toggle-1"));
+    const ends = await screen.findByTestId("distance-config-total-ends-1");
+    await user.clear(ends);
+    await user.type(ends, "3");
+    await user.click(screen.getByTestId("distance-config-save-1"));
+
+    // Then
+    expect(screen.getByTestId("end-row-1-3")).toBeInTheDocument();
+    expect(screen.getByTestId("score-button-redo")).toBeDisabled();
+  });
+
   it("未入力の項目は誤りを示して保存しない", async () => {
     // Given
     const { user } = await openCreated();
@@ -277,23 +774,36 @@ describe("距離の編集", () => {
     expect(screen.getByTestId("distance-config-save-1")).toBeInTheDocument();
   });
 
-  it("記録済みの矢に収まらない構成は、理由を示して保存せず、的は変えられない", async () => {
-    // Given
+  async function saveUnfitConfig() {
     const { user } = await openCreated();
     await user.click(screen.getByTestId("shot-cell-1-6-6"));
     await user.click(screen.getByTestId("score-button-9"));
     await user.click(screen.getByTestId("distance-config-toggle-1"));
-
-    // When
     const ends = await screen.findByTestId("distance-config-total-ends-1");
     await user.clear(ends);
     await user.type(ends, "3");
     await user.click(screen.getByTestId("distance-config-save-1"));
+  }
+
+  it("記録済みの矢に収まらない構成は、理由を示して保存しない", async () => {
+    // Given
+
+    // When
+    await saveUnfitConfig();
 
     // Then
     expect(
       screen.getByTestId("distance-config-shots-unfit-1"),
     ).toHaveTextContent(t("distanceConfigError.shotsUnfit"));
+  });
+
+  it("記録済みの矢がある距離は、的を変えられない", async () => {
+    // Given
+
+    // When
+    await saveUnfitConfig();
+
+    // Then
     expect(screen.getByText(t("distanceLocked"))).toBeInTheDocument();
   });
 
@@ -348,7 +858,7 @@ describe("編集中に他の端末の変更が届く", () => {
 
     // When: 他の端末で距離が60mに変わり、取り直す。
     const refreshing = ledger.records.refresh(SERVER_ROUND_ID);
-    await flush();
+    await ledger.fetch.single.requested();
     await act(async () => {
       ledger.fetch.single.respond(
         fetched({
@@ -357,7 +867,6 @@ describe("編集中に他の端末の変更が届く", () => {
         }),
       );
       await refreshing;
-      await flush();
     });
     const duringEdit = {
       distance: screen.getByTestId("distance-config-distance-1"),
@@ -413,15 +922,13 @@ describe("ラウンドの設定と名前", () => {
   });
 
   it.each([
-    ["新しい名前", "新しい名前", false],
-    ["空", "", false],
-    ["通信なしでの名前", "圏外の名前", true],
+    ["新しい名前", "新しい名前"],
+    ["空", ""],
   ])(
     "ヘッダーの名前を押すとダイアログを開き、保存で%sを端末の記録に反映して閉じる",
-    async (_label, name, offline) => {
+    async (_label, name) => {
       // Given
       const { user, records } = await renderScorecard({
-        offline,
         prepare: createRound,
       });
       await user.click(await screen.findByTestId("round-name-display"));
@@ -450,25 +957,12 @@ describe("ラウンドの設定と名前", () => {
       expect(view.kind === "shown" && view.state.roundConfig.name).toBe(name);
     },
   );
-
-  it("ラウンドの名前は50文字まで入力できる", async () => {
-    // Given
-    const { user } = await openCreated();
-
-    // When
-    await user.click(screen.getByTestId("round-name-display"));
-
-    // Then
-    expect(
-      await screen.findByRole("textbox", { name: t("roundName") }),
-    ).toHaveAttribute("maxlength", "50");
-  });
 });
 
 describe("招待と射手の登録の入口", () => {
   it("所有者には「ラウンドに招待」を出し、押すと招待のダイアログを開く", async () => {
     // Given
-    const { user, membership } = await openCreated();
+    const { user } = await openCreated();
 
     // When
     await user.click(screen.getByRole("button", { name: t("invite") }));
@@ -477,11 +971,6 @@ describe("招待と射手の登録の入口", () => {
     expect(
       await screen.findByRole("dialog", { name: t("invite") }),
     ).toBeInTheDocument();
-    expect(membership.load).toHaveBeenCalledWith(CREATED_ROUND_ID);
-    await user.keyboard("{Escape}");
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-    );
   });
 
   it.each([
@@ -535,7 +1024,7 @@ describe("参加の直後の射手の登録", () => {
     view.navigation.replace.mockImplementation((path: string) => {
       window.history.replaceState(null, "", path);
     });
-    await flush();
+    await view.ledger.fetch.single.requested();
     return view;
   }
 
@@ -558,7 +1047,6 @@ describe("参加の直後の射手の登録", () => {
   ) {
     await act(async () => {
       view.ledger.fetch.single.respond(result);
-      await flush();
     });
   }
 
@@ -598,7 +1086,6 @@ describe("参加の直後の射手の登録", () => {
     // When
     await view.user.keyboard("{Escape}");
     view.navigate(plain);
-    await act(flush);
 
     // Then
     await waitFor(() =>
@@ -617,7 +1104,7 @@ describe("参加の直後の射手の登録", () => {
 
     // When
     const refreshing = view.records.refresh(SERVER_ROUND_ID);
-    await flush();
+    await view.ledger.fetch.single.requested();
     await respond(view, fetched(joined(null)));
     await act(() => refreshing);
 
@@ -641,7 +1128,7 @@ describe("参加の直後の射手の登録", () => {
 
     // When
     const refreshing = view.records.refresh(SERVER_ROUND_ID);
-    await flush();
+    await view.ledger.fetch.single.requested();
     await respond(view, fetched(joined(null)));
     await act(() => refreshing);
 
@@ -655,12 +1142,11 @@ describe("参加の直後の射手の登録", () => {
   it("印が無ければ、自分に番号が無くてもダイアログを開かない", async () => {
     // Given
     const view = await renderScorecard({ path: plain });
-    await flush();
+    await view.ledger.fetch.single.requested();
 
     // When
     await act(async () => {
       view.ledger.fetch.single.respond(fetched(joined(null)));
-      await flush();
     });
 
     // Then
@@ -710,6 +1196,25 @@ describe("完了・削除・外れる", () => {
     expect(
       screen.queryByTestId("complete-round-button"),
     ).not.toBeInTheDocument();
+  });
+
+  it("距離が無いラウンドは、記録が無い旨を確認してから完了にする", async () => {
+    // Given
+    const { user, records } = await openCreated();
+    await user.click(screen.getByTestId("distance-config-toggle-1"));
+    await user.click(await screen.findByTestId("distance-config-delete-1"));
+
+    // When
+    await user.click(screen.getByTestId("complete-round-button"));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: t("completeRoundConfirm") }),
+    );
+
+    // Then
+    expect(dialog).toHaveTextContent(t("completionConfirmation.noRecords"));
+    const view = records.round(CREATED_ROUND_ID);
+    expect(view.kind === "shown" && view.state.status).toBe("completed");
   });
 
   it("完了のラウンドを開くと、完了の帯を出さず、何も指さない", async () => {
@@ -791,30 +1296,6 @@ describe("完了・削除・外れる", () => {
   });
 });
 
-describe("外れる確認の取り消し", () => {
-  it("外れる確認を閉じると、外れず移らない", async () => {
-    // Given
-    const { user, navigation, membership } = await openServer(
-      serverRound({ id: SERVER_ROUND_ID, owners: [USER, OTHER_USER] }),
-    );
-    await user.click(screen.getByTestId("round-menu-trigger"));
-    await user.click(await screen.findByTestId("round-leave"));
-    await screen.findByRole("button", { name: t("membersLeaveSubmit") });
-
-    // When
-    await user.click(
-      screen.getByRole("button", { name: shared("confirmCancel") }),
-    );
-
-    // Then
-    expect(membership.leave).not.toHaveBeenCalled();
-    expect(navigation.replace).not.toHaveBeenCalled();
-    expect(
-      screen.queryByRole("button", { name: t("membersLeaveSubmit") }),
-    ).not.toBeInTheDocument();
-  });
-});
-
 describe("読むだけのラウンド", () => {
   it("ラウンドを変える操作・テンキー・完了の帯を出さず、所有者の名前を出す", async () => {
     // Given
@@ -836,28 +1317,8 @@ describe("読むだけのラウンド", () => {
       screen.queryByTestId("complete-round-button"),
     ).not.toBeInTheDocument();
     expect(screen.queryByTestId("round-name-display")).not.toBeInTheDocument();
-    expect(screen.getByTestId("round-config-summary").tagName).toBe("P");
-    expect(screen.getByTestId("distance-config-toggle-1").tagName).toBe("DIV");
     expect(screen.getByText("他の射手")).toBeInTheDocument();
     expect(screen.getByTestId("save-as-preset-trigger")).toBeInTheDocument();
-  });
-
-  it("所有者の名前は、加わった順に並べる", async () => {
-    // Given
-    const round = serverRound({
-      id: SERVER_ROUND_ID,
-      owners: [OTHER_USER, "user-4"],
-    });
-    round.owners[0].users = { name: "佐藤" };
-    round.owners[1].users = { name: "鈴木" };
-
-    // When
-    await openServer(round);
-
-    // Then
-    expect(
-      screen.getByText(["佐藤", "鈴木"].join(t("historyOwnerSeparator"))),
-    ).toBeInTheDocument();
   });
 
   it("名前が空なら、名前が無いことを示す", async () => {

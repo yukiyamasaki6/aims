@@ -35,8 +35,6 @@ export function refreshPlan(
 // 1つのラウンドの取得の券。そのとき既に確定していた変更の控え。
 export type FetchTicket = {
   readonly covered: readonly string[];
-  // 始めたときに作成が未確定だったか。取得の間に作成が確定しても、見つからないを採らないため、始めた時点で決める。
-  readonly unknownToServer: boolean;
 };
 
 // 取得の結果を記録へ受け入れる内容。写しを置き換え、控えの変更を外す。
@@ -47,7 +45,7 @@ export type Acceptance = {
 
 // 取得の結果。`fetchedBy`は取得に使ったセッションの利用者、`currentUser`は結果が届いたときの記録の利用者。
 type Receipt<T> = {
-  readonly currentUser: string | null;
+  readonly currentUser: string;
   readonly fetchedBy: string;
   readonly data: T;
 };
@@ -59,25 +57,18 @@ function isSameUser(receipt: Receipt<unknown>): boolean {
 
 // 1つのラウンドの取得を始めるときに、券を発行する。控えは、メモリの記録の確定済みの変更から作る。
 export function issueFetchTicket(record: RoundRecord | undefined): FetchTicket {
-  return {
-    covered: record ? confirmedEventIds(record.items) : [],
-    unknownToServer: record ? isUnknownToServer(record) : false,
-  };
+  return { covered: record ? confirmedEventIds(record.items) : [] };
 }
 
 // 1つのラウンドの取得の結果(見つからなければnull)を受け入れるか。受け入れないときはnull。
-// 新旧は比べず、届いた順に受け入れる。作成が未確定だったラウンドでは、見つからないを採らない。
+// 新旧は比べず、届いた順に受け入れる。作成が未確定のラウンドは取得を始めない(`refreshPlan`)ので、見つからないは常に採る。
 export function acceptFetched(
   ticket: FetchTicket,
   receipt: Receipt<ServerRound | null>,
 ): Acceptance | null {
   if (!isSameUser(receipt)) return null;
   const round = receipt.data;
-  if (round === null) {
-    return ticket.unknownToServer
-      ? null
-      : { base: null, covered: ticket.covered };
-  }
+  if (round === null) return { base: null, covered: ticket.covered };
   return {
     base: baseOfServerRound(round, receipt.fetchedBy),
     covered: ticket.covered,

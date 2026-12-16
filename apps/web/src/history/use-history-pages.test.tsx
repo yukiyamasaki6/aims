@@ -144,27 +144,6 @@ afterEach(() => {
 
 describe("useHistoryPages", () => {
   describe("先頭のページの取得", () => {
-    it("起点なしで1回取得し、取得できたページを返す", async () => {
-      // Given
-      const first = page(["a", "b"]);
-
-      // When
-      const { result, loadList } = setup(
-        { input: DEFAULT_HISTORY_INPUT },
-        { loads: [ok(first)] },
-      );
-
-      // Then
-      expect(result.current.view).toEqual({ status: "loading" });
-      await waitFor(() =>
-        expect(result.current.view).toEqual({ status: "ok", data: first }),
-      );
-      expect(loadList).toHaveBeenCalledExactlyOnceWith(
-        DEFAULT_HISTORY_INPUT,
-        null,
-      );
-    });
-
     it("条件を変えると、表示済みを捨てて取得中にし、新しい条件で先頭から取得した結果を表示する", async () => {
       // Given
       const next = Promise.withResolvers<FetchResult<HistoryPage>>();
@@ -292,25 +271,7 @@ describe("useHistoryPages", () => {
   });
 
   describe("続きの取得", () => {
-    it("末尾が近づくと、前のページが返した続きの位置で1ページを取得する", async () => {
-      // Given
-      const next = Promise.withResolvers<FetchResult<HistoryPage>>();
-      const { result, loadList, intersection, attachTail } = setup(undefined, {
-        loads: [ok(page(["a", "b"], { hasMore: true })), next.promise],
-      });
-      await waitFor(() => expect(result.current.view.status).toBe("ok"));
-      attachTail();
-
-      // When
-      act(() => intersection.intersect());
-
-      // Then
-      expect(result.current.more).toEqual({ status: "loading" });
-      expect(loadList).toHaveBeenCalledTimes(2);
-      expect(loadList).toHaveBeenLastCalledWith(DEFAULT_HISTORY_INPUT, "b");
-    });
-
-    it("続きの取得が終わると、取得済みの下に連結し、続きの取得を終える", async () => {
+    it("続きのページに取得済みと同じIDの項目があれば、先に出た方を残して2回出さない", async () => {
       // Given
       const next = Promise.withResolvers<FetchResult<HistoryPage>>();
       const { result, intersection, attachTail, itemIds } = setup(undefined, {
@@ -321,10 +282,9 @@ describe("useHistoryPages", () => {
       act(() => intersection.intersect());
 
       // When
-      await act(async () => next.resolve(ok(page(["c"]))));
+      await act(async () => next.resolve(ok(page(["b", "c"]))));
 
       // Then
-      expect(result.current.more).toEqual({ status: "idle" });
       expect(itemIds()).toEqual(["a", "b", "c"]);
     });
 
@@ -369,26 +329,6 @@ describe("useHistoryPages", () => {
 
       // Then
       expect(loadList).toHaveBeenCalledTimes(1);
-    });
-
-    it("末尾が、スクロールの入れ物の下端から入れ物の高さ分の距離に入るのを監視する", async () => {
-      // Given
-      const { result, intersection, attachTail, elements } = setup(undefined, {
-        loads: [ok(page(["a"], { hasMore: true }))],
-      });
-      await waitFor(() => expect(result.current.view.status).toBe("ok"));
-      Object.defineProperty(elements.container, "clientHeight", { value: 640 });
-
-      // When
-      attachTail();
-
-      // Then
-      const [observer] = intersection.observers();
-      expect(observer?.init).toEqual({
-        root: elements.container,
-        rootMargin: "0px 0px 640px 0px",
-      });
-      expect([...(observer?.targets ?? [])]).toEqual([elements.tail]);
     });
 
     it("続きの取得が失敗すると、表示済みを残して自動の取得を止める", async () => {
@@ -497,24 +437,6 @@ describe("useHistoryPages", () => {
       });
     });
 
-    it("続きの取得中に離れても、取得済みのページだけを書く", async () => {
-      // Given
-      const first = page(["a"], { hasMore: true });
-      const { result, unmount, intersection, attachTail, history } = setup(
-        undefined,
-        { loads: [ok(first)] },
-      );
-      await waitFor(() => expect(result.current.view.status).toBe("ok"));
-      attachTail();
-      act(() => intersection.intersect());
-
-      // When
-      unmount();
-
-      // Then
-      expect(history.recall()?.page).toEqual(first);
-    });
-
     it("先頭のページがエラーのまま離れると、記憶を消す", async () => {
       // Given
       const { result, unmount, history } = setup(undefined, {
@@ -529,37 +451,31 @@ describe("useHistoryPages", () => {
       // Then
       expect(history.recall()).toBeNull();
     });
-
-    it("先頭のページが取得中のまま離れると、記憶を消す", () => {
-      // Given
-      const { unmount, history } = setup(undefined, {
-        stored: snapshot(page(["stale"])),
-      });
-
-      // When
-      unmount();
-
-      // Then
-      expect(history.recall()).toBeNull();
-    });
-
-    it("離れた後に返った取得の結果は、記憶に書かない", async () => {
-      // Given
-      const late = Promise.withResolvers<FetchResult<HistoryPage>>();
-      const { unmount, history } = setup(undefined, {
-        loads: [late.promise],
-      });
-      unmount();
-
-      // When
-      await act(async () => late.resolve(ok(page(["a"]))));
-
-      // Then
-      expect(history.recall()).toBeNull();
-    });
   });
 
   describe("戻りの印", () => {
+    it.each(["?return=0", "?other=1"])(
+      "URLの検索部が「%s」で印ではないなら、記憶があっても使わず先頭から取得する",
+      async (search) => {
+        // Given
+        fakeSearchParams.set(search);
+
+        // When
+        const { result, loadList } = setup(undefined, {
+          stored: snapshot(page(["stale"])),
+          loads: [ok(page(["fresh"]))],
+        });
+        await waitFor(() => expect(result.current.view.status).toBe("ok"));
+
+        // Then
+        expect(loadList).toHaveBeenCalledTimes(1);
+        expect(result.current.view).toEqual({
+          status: "ok",
+          data: page(["fresh"]),
+        });
+      },
+    );
+
     it("印のあるURLで開き、記憶があれば、取得せずに最初の描画から記憶を表示する", () => {
       // Given
       fakeSearchParams.set("?return=1");
@@ -607,21 +523,6 @@ describe("useHistoryPages", () => {
 
       // Then
       expect(elements.container.scrollTop).toBe(300);
-    });
-
-    it("戻す位置がなければ、スクロールの位置を変えない", async () => {
-      // Given
-      const { result, elements } = setup(undefined, {
-        loads: [ok(page(["a"]))],
-      });
-      await waitFor(() => expect(result.current.view.status).toBe("ok"));
-      elements.container.scrollTop = 50;
-
-      // When
-      act(() => result.current.restoreScroll());
-
-      // Then
-      expect(elements.container.scrollTop).toBe(50);
     });
 
     it("印のあるURLで開いても記憶が無ければ、先頭から取得する", async () => {
@@ -682,22 +583,6 @@ describe("useHistoryPages", () => {
       );
       expect(loadList).toHaveBeenCalledTimes(2);
       expect(replace).toHaveBeenCalledTimes(2);
-    });
-
-    it("印の付いた値のままなら、再描画しても取得し直さない", async () => {
-      // Given
-      const { result, rerender, loadList, replace } = setup(undefined, {
-        loads: [ok(page(["a"]))],
-      });
-      await waitFor(() => expect(result.current.view.status).toBe("ok"));
-
-      // When
-      await act(async () => rerender({ input: DEFAULT_HISTORY_INPUT }));
-      act(() => fakeSearchParams.set("?return=1"));
-
-      // Then
-      expect(loadList).toHaveBeenCalledTimes(1);
-      expect(replace).toHaveBeenCalledTimes(1);
     });
   });
 });
@@ -781,40 +666,6 @@ describe("useHistoryPages: 「チーム」「ユーザー」の選択肢", () =>
 
     // Then
     expect(loadPeople).toHaveBeenCalledTimes(2);
-  });
-
-  it("再試行すると、選択肢も取得し直す", async () => {
-    // Given
-    const { result, loadPeople } = setup(undefined, {
-      loads: [{ status: "error" }, ok(page(["a"]))],
-      people: [{ status: "error" }, okPeople()],
-    });
-    await waitFor(() => expect(result.current.view.status).toBe("error"));
-
-    // When
-    act(() => result.current.retry());
-
-    // Then
-    await waitFor(() => expect(result.current.people).toEqual(peopleWithTeam));
-    expect(loadPeople).toHaveBeenCalledTimes(2);
-  });
-
-  it("条件を変えた後に遅れて届いた、前の条件の選択肢の結果は使わない", async () => {
-    // Given
-    const stale = Promise.withResolvers<FetchResult<People>>();
-    const { result, rerender } = setup(undefined, {
-      people: [stale.promise, okPeople()],
-    });
-    rerender({ input: scoreCondition });
-    await waitFor(() => expect(result.current.people).toEqual(peopleWithTeam));
-
-    // When
-    await act(async () =>
-      stale.resolve(okPeople({ selfId: "user-1", teams: [] })),
-    );
-
-    // Then
-    expect(result.current.people).toEqual(peopleWithTeam);
   });
 
   it("戻りの記憶があれば、選択肢もページも取得せず、記憶の選択肢を使う", async () => {

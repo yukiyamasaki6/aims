@@ -40,16 +40,16 @@ export type RoundsDeps = {
 
 // 入口と履歴が読む、ラウンドの記録の能力の生成物。
 export type Rounds = {
-  // 起動時に読んだ利用者で、端末の記録の持ち主を始める。1度だけ呼ぶ。
-  start(userId: string | null): void;
-  // 端末の記録の利用者(セッションの「記録の利用者か」の確かめへ渡す)。
+  // サインイン済みの文書の起動時に、端末の識別情報の利用者で、端末の記録の持ち主を始める。1度だけ呼ぶ。
+  start(userId: string): void;
+  // 端末の記録の利用者(セッションの「記録の利用者か」の確かめへ渡す)。始める前はnull。
   user(): string | null;
   // 呼んだ時点までの変更の保存の完了を待つ(版の切替の前に待つ)。
   settled(): Promise<void>;
   // 保存の形式が新しい版に替わった(別のタブで保存の形を上げる版が開いた)。
   onOutdated(listener: () => void): void;
-  // 読める範囲が変わった(ラウンドから外れた)。履歴が購読し、戻ったときの表示の記憶を捨てる。購読をやめる関数を返す。
-  onAccessChanged(listener: () => void): () => void;
+  // 読める範囲が変わった(ラウンドから外れた)。履歴が購読し、戻ったときの表示の記憶を捨てる。
+  onAccessChanged(listener: () => void): void;
   // 的の一覧を取得し、端末の写しを書き換える。履歴のCSVの出力が、出力の時点の的を読む。
   fetchTargetFaces(): Promise<FetchResult<TargetFaceOption[]>>;
 };

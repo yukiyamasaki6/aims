@@ -2,16 +2,19 @@ import "fake-indexeddb/auto";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { IDBFactory } from "fake-indexeddb";
-import { forwardRef } from "react";
+import { forwardRef, useEffect } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SignInScreen } from "@/account";
 import {
   readRawStorage,
-  SAMPLE_USERS,
-  seedSampleStorage,
+  seedRecordsOf,
 } from "@/rounds/ledger/record-storage-test-helpers";
-import { SIGNED_IN_ATTRIBUTE, SIGNED_IN_MARK_SCRIPT } from "@/session";
+import {
+  SIGNED_IN_ATTRIBUTE,
+  SIGNED_IN_MARK_SCRIPT,
+  useSession,
+} from "@/session";
 import { AppLink } from "@/shell";
 import {
   type FakeViewport,
@@ -19,7 +22,7 @@ import {
 } from "@/shell/fake-viewport-test-helpers";
 import { type DeviceStorage, referenceName } from "@/storage";
 import { AUDIENCE_GATE_STYLE } from "./audience-gate";
-import { RootClientEntry } from "./root-client-entry";
+import { HYDRATED_ATTRIBUTE, RootClientEntry } from "./root-client-entry";
 
 // 入口のテスト。SDK(@supabase/supabase-js)の接続だけを差し替え、土台と能力の生成、提供、画面は実物を通す。
 const supabase = vi.hoisted(() => ({
@@ -106,6 +109,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
   window.localStorage.clear();
   window.history.replaceState(null, "", "/");
+  document.documentElement.removeAttribute(HYDRATED_ATTRIBUTE);
 });
 
 describe("RootClientEntry", () => {
@@ -133,6 +137,22 @@ describe("RootClientEntry", () => {
       expect(replaceState).not.toHaveBeenCalled();
       expect(getItem).not.toHaveBeenCalled();
       expect(supabase.createClient).not.toHaveBeenCalled();
+      expect(document.documentElement).not.toHaveAttribute(HYDRATED_ATTRIBUTE);
+    });
+
+    it("水和の後に、<html>へ水和の印を付ける", () => {
+      // Given
+      expect(document.documentElement).not.toHaveAttribute(HYDRATED_ATTRIBUTE);
+
+      // When
+      render(
+        <RootClientEntry>
+          <p>子要素</p>
+        </RootClientEntry>,
+      );
+
+      // Then
+      expect(document.documentElement).toHaveAttribute(HYDRATED_ATTRIBUTE);
     });
   });
 
@@ -157,8 +177,8 @@ describe("RootClientEntry", () => {
     it("入口が作る保存で退会の消去を呼ぶと、その利用者の端末の記録と的・プリセットの写しを消し、ほかの利用者の記録は残す", async () => {
       // Given
       globalThis.indexedDB = new IDBFactory();
-      await seedSampleStorage();
-      localStorage.setItem(referenceName("presets", SAMPLE_USERS.A), "[]");
+      await seedRecordsOf("user-a", "user-b");
+      localStorage.setItem(referenceName("presets", "user-a"), "[]");
       storages.length = 0;
       render(
         <RootClientEntry>
@@ -167,7 +187,7 @@ describe("RootClientEntry", () => {
       );
 
       // When
-      await storages[0].eraseUser(SAMPLE_USERS.A);
+      await storages[0].eraseUser("user-a");
 
       // Then
       const owners = new Set(
@@ -175,10 +195,10 @@ describe("RootClientEntry", () => {
           rows.map(({ value }) => (value as { userId?: string }).userId),
         ),
       );
-      expect(owners.has(SAMPLE_USERS.A)).toBe(false);
-      expect(owners.has(SAMPLE_USERS.B)).toBe(true);
+      expect(owners.has("user-a")).toBe(false);
+      expect(owners.has("user-b")).toBe(true);
       expect(
-        localStorage.getItem(referenceName("presets", SAMPLE_USERS.A)),
+        localStorage.getItem(referenceName("presets", "user-a")),
       ).toBeNull();
     });
   });
@@ -238,6 +258,64 @@ describe("RootClientEntry", () => {
       );
       expect(summary.userName).toBe("佐藤");
       expect(rig.read).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // 記録の利用者は、記録の持ち主(`rounds`)の利用者である。開始のときに、端末の識別情報から決める。
+  describe("記録の利用者", () => {
+    // セッションの見張りは、サインインの後の画面の集合が始める。入口が渡すセッションを、その代わりに始める。
+    function SessionWatcher() {
+      const session = useSession();
+      useEffect(() => session.watch(), [session]);
+      return null;
+    }
+
+    it("端末に別の利用者を記録しているとき、サインインの通知で、新しい利用者を端末に記録して1度だけ読み込み直す", async () => {
+      // Given
+      window.localStorage.setItem("aims:local-user-id", "user-2");
+      const listeners: ((event: string, session: unknown) => void)[] = [];
+      supabase.onAuthStateChange.mockImplementation(
+        (listener: (event: string, session: unknown) => void) => {
+          listeners.push(listener);
+          return { data: { subscription: { unsubscribe: () => {} } } };
+        },
+      );
+      supabase.from.mockReturnValue({
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({
+              data: { name: "佐藤" },
+              error: null,
+              status: 200,
+            }),
+          }),
+        }),
+      });
+      const reload = vi.fn();
+      vi.stubGlobal("location", {
+        ...window.location,
+        reload,
+        replace: vi.fn(),
+      });
+      render(
+        <RootClientEntry>
+          <SessionWatcher />
+        </RootClientEntry>,
+      );
+      const session = { user: { id: "user-1", identities: [] } };
+      await act(async () => {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      });
+
+      // When
+      await act(async () => {
+        for (const listener of listeners) listener("SIGNED_IN", session);
+        for (const listener of listeners) listener("INITIAL_SESSION", session);
+      });
+
+      // Then
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(window.localStorage.getItem("aims:local-user-id")).toBe("user-1");
     });
   });
 

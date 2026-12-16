@@ -13,6 +13,8 @@ export default defineConfig({
     environment: "node",
     include: ["src/**/*.db.test.ts"],
     testTimeout: 30_000,
+    // 競合の検査は、履歴の表を共有ロックして書き込みを止めるため、並行するファイルのロックの待ちと干渉する。
+    fileParallelism: false,
   },
   resolve: {
     alias: {

@@ -10,7 +10,6 @@ import {
   HeaderPanel,
   HeaderPanelScrollArea,
   Popover,
-  PopoverTitle,
   PopoverTrigger,
 } from "@/ui";
 import type { HistoryInput } from "./input";
@@ -39,6 +38,7 @@ function ExportFailure({ failure }: { failure: CsvExportFailure | null }) {
 // 出力を始めるとパネルを閉じ、出力中はアイコンをスピナーにする。閉じても出力は続き、中止は画面を離れたときだけである。
 // 保存できたら出力前の状態に戻る。保存できなかった結果(失敗、対象0件)は、パネルを開いて示し、パネルを閉じる操作まで保つ。
 export function HistoryExportDialog({ input }: { input: HistoryInput }) {
+  const t = useTranslations("rounds");
   const [open, setOpen] = useState(false);
   const { loading, failure, start, reset } = useCsvExport(input);
   const run = () => {
@@ -54,7 +54,7 @@ export function HistoryExportDialog({ input }: { input: HistoryInput }) {
       }}
     >
       <ExportTrigger loading={loading} />
-      <HeaderPanel>
+      <HeaderPanel label={t("exportAction")}>
         <ExportPanelBody loading={loading} failure={failure} onRun={run} />
       </HeaderPanel>
     </Popover>
@@ -66,9 +66,9 @@ function ExportTrigger({ loading }: { loading: boolean }) {
   const t = useTranslations("rounds");
   return (
     <PopoverTrigger
+      aria-label={t("exportAction")}
       className={cn(buttonVariants({ variant: "ghost" }), "size-8 px-0")}
     >
-      <span className="sr-only">{t("exportAction")}</span>
       {loading ? (
         <Loader2
           aria-hidden="true"
@@ -94,7 +94,6 @@ function ExportPanelBody({
   const t = useTranslations("rounds");
   return (
     <>
-      <PopoverTitle className="sr-only">{t("exportAction")}</PopoverTitle>
       {/* 説明だけがスクロールし、下の出力のボタンと結果は常に見える。 */}
       <HeaderPanelScrollArea>
         <p className="text-sm">{t("exportDescription")}</p>

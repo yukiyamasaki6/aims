@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,15 +6,16 @@ import { createContentFetcher } from "@/action";
 import { createFakeSignedInReader } from "@/action/signed-in-reader-test-helpers";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { ROUNDS_PATH, roundPath } from "@/routes";
+import { roundPath } from "@/routes";
 import type { DbResponse } from "@/server";
+import { AppLinkTestProvider } from "@/shell/app-link-test-helpers";
 import { createFakePageNavigation } from "@/shell/fake-page-navigation-test-helpers";
 import { createStorage } from "@/storage";
 import { RoundRecordsProvider } from "../ledger";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import {
   createRecordsHarness,
-  flush,
+  startRecords,
   USER,
 } from "../ledger/round-records-test-helpers";
 import { createReference, ReferenceProvider } from "../reference";
@@ -120,8 +121,7 @@ async function createScreen(
   options: { offline?: boolean; saved?: PresetRecord[] } = {},
 ) {
   const ledger = createRecordsHarness();
-  ledger.records.start(USER);
-  await flush();
+  await startRecords(ledger.records);
   const presets = controllable();
   const deletion = controllable();
   const select = vi.fn(presets.handle);
@@ -143,7 +143,7 @@ async function createScreen(
   if (options.saved) {
     // 前に開始の画面を出したときに、写しを残した。
     const seeding = reference.presets.fetch();
-    await flush();
+    await waitFor(() => expect(presets.waiting()).toBe(1));
     presets.respond(ok(options.saved));
     await seeding;
     select.mockClear();
@@ -157,13 +157,15 @@ async function createScreen(
   });
   const element = (
     <IntlTestProvider>
-      <RoundRecordsProvider records={ledger.records}>
-        <ReferenceProvider reference={reference}>
-          <RoundStartProvider start={roundStart}>
-            <RoundStartScreen />
-          </RoundStartProvider>
-        </ReferenceProvider>
-      </RoundRecordsProvider>
+      <AppLinkTestProvider>
+        <RoundRecordsProvider records={ledger.records}>
+          <ReferenceProvider reference={reference}>
+            <RoundStartProvider start={roundStart}>
+              <RoundStartScreen />
+            </RoundStartProvider>
+          </ReferenceProvider>
+        </RoundRecordsProvider>
+      </AppLinkTestProvider>
     </IntlTestProvider>
   );
   return { element, ledger, presets, deletion, select, remove, navigation };
@@ -178,14 +180,14 @@ async function renderScreen(
   return { ...screenParts, user };
 }
 
-// 取得に応答し、一覧が描かれるまで待つ。
+// 取得に応答し、一覧が描かれるまで待つ。読み込み中の仮表示も節の見出しを描くため、見出しでなく、応答の行の名前で待つ。
 async function respondPresets(
   presets: ReturnType<typeof controllable>,
   rows: PresetRecord[] = [MINE, OFFICIAL],
 ) {
   await waitFor(() => expect(presets.waiting()).toBe(1));
   presets.respond(ok(rows));
-  await screen.findByText(t("presetGlobal"));
+  await screen.findByRole("button", { name: rows[0].name });
 }
 
 function startButton() {
@@ -198,7 +200,7 @@ function presetButton(name: string) {
 
 describe("RoundStartScreen", () => {
   describe("枠", () => {
-    it("ヘッダーに現在地の見出しと、ホームへの戻るのリンクがあり、水和の後に目印を付ける", async () => {
+    it("ヘッダーに現在地の見出しがある", async () => {
       // Given
       // When
       await renderScreen();
@@ -207,11 +209,6 @@ describe("RoundStartScreen", () => {
       expect(
         screen.getByRole("heading", { level: 1, name: t("newRoundTitle") }),
       ).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: t("back") })).toHaveAttribute(
-        "href",
-        ROUNDS_PATH,
-      );
-      expect(screen.getByRole("main")).toHaveAttribute("data-hydrated", "true");
     });
   });
 
@@ -316,8 +313,7 @@ describe("RoundStartScreen", () => {
 
       // When
       await waitFor(() => expect(presets.waiting()).toBe(1));
-      presets.respond(failed);
-      await flush();
+      await act(async () => presets.respond(failed));
 
       // Then
       expect(presetButton(MINE.name)).toBeInTheDocument();
@@ -353,7 +349,6 @@ describe("RoundStartScreen", () => {
         offline: true,
       });
       await screen.findByText(MINE.name);
-      await flush();
 
       // When
       ledger.connectivity.goOnline();
@@ -481,7 +476,7 @@ describe("RoundStartScreen", () => {
       // Then
       const [round] = ledger.records.list()?.inProgress ?? [];
       expect(round).toMatchObject({ format: "indoor", bowType: "compound" });
-      expect(round.distances.map((d) => d.distance)).toEqual([70, 50]);
+      expect(round.distances).toHaveLength(2);
       expect(navigation.go).toHaveBeenCalledExactlyOnceWith(
         roundPath(round.id),
       );

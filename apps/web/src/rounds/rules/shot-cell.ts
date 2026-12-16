@@ -9,17 +9,12 @@ export type ShotCell = {
 
 type CellShot = Pick<Shot, "distance_id" | "end_number" | "shot_number">;
 
-export function cellOfShot(shot: CellShot): ShotCell {
+function cellOfShot(shot: CellShot): ShotCell {
   return {
     distanceId: shot.distance_id,
     endNumber: shot.end_number,
     shotNumber: shot.shot_number,
   };
-}
-
-// マスの鍵。
-export function shotCellKey(cell: ShotCell): string {
-  return `${cell.distanceId}:${cell.endNumber}:${cell.shotNumber}`;
 }
 
 export function isSameCell(a: ShotCell, b: ShotCell): boolean {

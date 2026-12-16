@@ -65,7 +65,7 @@ export function exportResponder(entries: readonly ExportEntry[]) {
 }
 
 // 一覧の関数の偽の応答(ラウンド単位)。項目のIDだけを持つ、完了したラウンドの1ページ。
-export function listResponse(ids: readonly string[], after: unknown = null) {
+function listResponse(ids: readonly string[], after: unknown = null) {
   return ok({
     rounds: ids.map((id) => ({
       id,
@@ -137,7 +137,6 @@ export function historyDepsOf(options: Options = {}) {
     rounds: {
       onAccessChanged(listener) {
         accessListeners.add(listener);
-        return () => accessListeners.delete(listener);
       },
       fetchTargetFaces,
     },

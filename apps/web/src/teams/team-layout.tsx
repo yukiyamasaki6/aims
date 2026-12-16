@@ -7,9 +7,12 @@ import { AppLink, BACK_CONTROL_CLASS, BackIcon } from "@/shell";
 export function BackToTeams() {
   const t = useTranslations("teams");
   return (
-    <AppLink href={TEAMS_PATH} className={BACK_CONTROL_CLASS}>
+    <AppLink
+      href={TEAMS_PATH}
+      aria-label={t("back")}
+      className={BACK_CONTROL_CLASS}
+    >
       <BackIcon />
-      <span className="sr-only">{t("back")}</span>
     </AppLink>
   );
 }

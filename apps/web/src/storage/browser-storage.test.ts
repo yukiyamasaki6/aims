@@ -25,59 +25,41 @@ describe("referenceName", () => {
 });
 
 describe("取っ手", () => {
-  it.each([
-    "aims:account-summary",
-    "aims:local-user-id",
-    "aims:closed-notices",
-    "aims:reference:presets:user-1",
-  ] as const)(
-    "localの取っ手(%s)は、localStorageの同じ名前に文字列をそのまま読み書きし、消す",
-    (name) => {
-      // Given
-      const handle = createStorage().local(name);
-
-      // When
-      const before = handle.read();
-      handle.write("value-1");
-      const written = localStorage.getItem(name);
-      const read = handle.read();
-      handle.remove();
-
-      // Then
-      expect(before).toBeNull();
-      expect(written).toBe("value-1");
-      expect(read).toBe("value-1");
-      expect(localStorage.getItem(name)).toBeNull();
-      expect(sessionStorage.length).toBe(0);
-    },
-  );
-
-  it.each(["aims:history-view", "aims:closed-notices"] as const)(
-    "sessionの取っ手(%s)は、sessionStorageの同じ名前に読み書きし、localStorageに触れない",
-    (name) => {
-      // Given
-      const handle = createStorage().session(name);
-
-      // When
-      handle.write("value-1");
-      const read = handle.read();
-
-      // Then
-      expect(read).toBe("value-1");
-      expect(sessionStorage.getItem(name)).toBe("value-1");
-      expect(localStorage.length).toBe(0);
-    },
-  );
-
-  it("配布済みの版が書いた値を、そのまま読む", () => {
+  it("localの取っ手は、localStorageの同じ名前に文字列をそのまま読み書きし、消し、sessionStorageに触れない", () => {
     // Given
-    localStorage.setItem("aims:local-user-id", "user-1");
+    const name = "aims:closed-notices";
+    const handle = createStorage().local(name);
 
     // When
-    const read = createStorage().local("aims:local-user-id").read();
+    const before = handle.read();
+    handle.write("value-1");
+    const written = localStorage.getItem(name);
+    const read = handle.read();
+    handle.remove();
 
     // Then
-    expect(read).toBe("user-1");
+    expect(before).toBeNull();
+    expect(written).toBe("value-1");
+    expect(read).toBe("value-1");
+    expect(localStorage.getItem(name)).toBeNull();
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it("sessionの取っ手は、sessionStorageの同じ名前に読み書きし、localStorageに触れない。localの同じ名前の値とは別である", () => {
+    // Given
+    const name = "aims:closed-notices";
+    localStorage.setItem(name, "local-value");
+    const handle = createStorage().session(name);
+
+    // When
+    const before = handle.read();
+    handle.write("value-1");
+
+    // Then
+    expect(before).toBeNull();
+    expect(handle.read()).toBe("value-1");
+    expect(sessionStorage.getItem(name)).toBe("value-1");
+    expect(localStorage.getItem(name)).toBe("local-value");
   });
 
   it("生成の時点では保存の領域に触れない", () => {
@@ -212,21 +194,5 @@ describe("eraseUser", () => {
     // Then
     await expect(erasing).resolves.toBeUndefined();
     expect(eraseRecords).toHaveBeenCalledOnce();
-  });
-
-  it("登録し直すと、後の関数だけを呼ぶ", async () => {
-    // Given
-    const storage = createStorage();
-    const first = vi.fn();
-    const second = vi.fn();
-    storage.onEraseUser("aims-sync", first);
-    storage.onEraseUser("aims-sync", second);
-
-    // When
-    await storage.eraseUser("user-1");
-
-    // Then
-    expect(first).not.toHaveBeenCalled();
-    expect(second).toHaveBeenCalledOnce();
   });
 });

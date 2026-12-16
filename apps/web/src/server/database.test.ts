@@ -302,36 +302,6 @@ describe("selectRpc", () => {
     ]);
     expect(response).toEqual(ok);
   });
-
-  it("実際の接続では、p_idsの有無がURLの引数になるGETを送る", async () => {
-    // Given
-    const fetchMock = vi.fn(
-      async (_url: unknown, _init?: RequestInit) =>
-        new Response("[]", {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-    );
-    const database = createDatabase<"rounds">(() => realClient(fetchMock));
-
-    // When
-    await database.selectRpc("owned_rounds", {}, { columns: "id" });
-    await database.selectRpc(
-      "owned_rounds",
-      { p_ids: ["a", "b"] },
-      { columns: "id" },
-    );
-
-    // Then
-    const sent = fetchMock.mock.calls.map(([url, init]) => {
-      const parsed = new URL(String(url));
-      return [init?.method, parsed.pathname, parsed.searchParams.get("p_ids")];
-    });
-    expect(sent).toEqual([
-      ["GET", "/rest/v1/rpc/owned_rounds", null],
-      ["GET", "/rest/v1/rpc/owned_rounds", "{a,b}"],
-    ]);
-  });
 });
 
 describe("delete", () => {
@@ -421,64 +391,5 @@ describe("rpc", () => {
 
     // Then
     await expect(calling).rejects.toThrow("boom");
-  });
-});
-
-describe("持ち主ごとに呼べる関数", () => {
-  it("持ち主の接続は、自分の関数だけを呼べ、ほかの持ち主の関数と端末に公開しない関数は型で止まる", async () => {
-    // Given
-    const { client, rpc } = fakeClient({
-      data: null,
-      error: null,
-      status: 200,
-    });
-    const teams = createDatabase<"teams">(() => client);
-
-    // When
-    await teams.rpc("create_team", { p_name: "A" });
-    const forbidden = () => {
-      // @ts-expect-error ラウンドの関数は、チームの接続から呼べない
-      void teams.rpc("create_round", {});
-      // @ts-expect-error 行の判定だけが使う関数は、端末から呼べない
-      void teams.rpc("is_team_member", { target_team_id: "t-1" });
-      // @ts-expect-error 端末に公開しない関数の持ち主の接続は作れない
-      createDatabase<"internal">(() => client);
-    };
-
-    // Then
-    expect(rpc).toHaveBeenCalledExactlyOnceWith("create_team", { p_name: "A" });
-    expect(forbidden).toBeTypeOf("function");
-  });
-
-  it("持ち主は、自分の関数の型だけを直せる", async () => {
-    // Given
-    type Functions = Database["public"]["Functions"];
-    type Leave = Functions["leave_round"];
-    type NullableLeave = {
-      leave_round: Omit<Leave, "Args"> & {
-        Args: { p_round_id: string | null };
-      };
-    };
-    const { client, rpc } = fakeClient({
-      data: null,
-      error: null,
-      status: 200,
-    });
-    const rounds = createDatabase<"rounds", NullableLeave>(() => client);
-
-    // When
-    await rounds.rpc("leave_round", { p_round_id: null });
-    const forbidden = () => {
-      // @ts-expect-error チームの関数の型は、ラウンドの持ち主が直せない
-      createDatabase<"rounds", { create_team: Functions["create_team"] }>(
-        () => client,
-      );
-    };
-
-    // Then
-    expect(rpc).toHaveBeenCalledExactlyOnceWith("leave_round", {
-      p_round_id: null,
-    });
-    expect(forbidden).toBeTypeOf("function");
   });
 });

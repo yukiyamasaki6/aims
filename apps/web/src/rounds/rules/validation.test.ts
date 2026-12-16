@@ -3,14 +3,13 @@ import {
   DISTANCE_LIMITS,
   type Distance,
   type DistanceDraft,
-  type RoundConfig,
+  type RoundSettings,
   type Shot,
   validateDistanceDraft,
   validateRoundConfig,
 } from ".";
 
-const validRoundDraft: RoundConfig = {
-  name: "午前練習",
+const validRoundDraft: RoundSettings = {
   roundDate: "2026-09-15",
   format: "outdoor",
   bowType: "recurve",
@@ -29,42 +28,10 @@ describe("validateRoundConfig", () => {
       expect(result).toEqual({
         type: "valid",
         config: {
-          name: "午前練習",
           roundDate: "2026-09-15",
           format: "outdoor",
           bowType: "recurve",
         },
-      });
-    });
-  });
-
-  describe("ラウンド名", () => {
-    it("名前はダイアログで編集しないため検証せず、51文字の名前でも他の項目が有効なら有効で、名前の誤りを返さない", () => {
-      // Given
-      const draft = { ...validRoundDraft, name: "あ".repeat(51) };
-
-      // When
-      const result = validateRoundConfig(draft, false);
-
-      // Then
-      expect(result).toEqual({ type: "valid", config: draft });
-    });
-
-    it("51文字の名前があっても、他の項目の誤りだけを返し、名前の誤りを含めない", () => {
-      // Given
-      const draft = {
-        ...validRoundDraft,
-        name: "あ".repeat(51),
-        roundDate: "",
-      };
-
-      // When
-      const result = validateRoundConfig(draft, false);
-
-      // Then
-      expect(result).toEqual({
-        type: "invalid",
-        errors: { roundDate: "required" },
       });
     });
   });

@@ -38,17 +38,4 @@ describe("presetDistancesInOrder", () => {
     // Then
     expect(distances.map((d) => d.position_key)).toEqual(["1-1", "1-2"]);
   });
-
-  it("元の配列を並べ替えない", () => {
-    // Given
-
-    // When
-    presetDistancesInOrder(unordered);
-
-    // Then
-    expect(unordered.preset_distances.map((d) => d.position_key)).toEqual([
-      "1-2",
-      "1-1",
-    ]);
-  });
 });

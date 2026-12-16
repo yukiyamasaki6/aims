@@ -2,35 +2,53 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { openDB } from "idb";
-import sample from "./samples/storage-v10.json";
+import { roundUpdated } from "../rules/round-op-test-helpers";
+import { createRecordStorage } from "./browser-record-storage";
+
+const DATABASE_NAME = "aims-sync";
 
 // テストごとに、空のIndexedDBへ替える。
 export function resetIndexedDb(): void {
   globalThis.indexedDB = new IDBFactory();
 }
 
-// 見本(配布済みの版が書いた版10の保存)の、利用者。
-export const SAMPLE_USERS = sample.users;
+// 保存のstoreの定義(名前、鍵、採番、索引)。
+const STORES = [
+  {
+    name: "bases",
+    keyPath: ["userId", "roundId"],
+    autoIncrement: false,
+    indexes: [],
+  },
+  {
+    name: "ops",
+    keyPath: "seq",
+    autoIncrement: true,
+    indexes: [
+      {
+        name: "by-event-id",
+        keyPath: "eventId",
+        unique: true,
+        multiEntry: false,
+      },
+      {
+        name: "by-round",
+        keyPath: "roundId",
+        unique: false,
+        multiEntry: false,
+      },
+    ],
+  },
+];
 
-// 配布済みの版が、見本の保存から利用者ごとに読んだ組(ラウンドIDと、写しと変更)。
-const SAMPLE_READ_BY_USER: Record<string, unknown[]> = sample.readByUser;
+// 現在の版(11)の、storeの定義。
+export const CURRENT_DEFINITIONS = { version: 11, stores: STORES };
 
-// 見本を現在の版へ上げた後に読む組。写し(`bases`)は作り直されて無く、未送信の変更と確定の印は残る。
-export const SAMPLE_READ_AFTER_UPGRADE: Record<string, unknown[]> =
-  Object.fromEntries(
-    Object.entries(SAMPLE_READ_BY_USER).map(([userId, groups]) => [
-      userId,
-      groups.map((group) => ({ ...(group as object), base: undefined })),
-    ]),
-  );
-
-// 見本の行を、見本のstoreの定義(鍵、採番、索引)のまま入れた版10の保存を作る。配布済みの端末が持つ保存の代わりである。
-// 変更の行は見本の`seq`を鍵として入れるため、採番は入れた最大の`seq`の次から続く。
-export async function seedSampleStorage(): Promise<void> {
-  const { name, version, stores } = sample.database;
-  const database = await openDB(name, version, {
+// 変更の形が現在と同じ前の版(10)の保存を、利用者の変更(欠番のある`seq`)と写しとともに作る。
+export async function seedVersion10(userId: string): Promise<void> {
+  const database = await openDB(DATABASE_NAME, 10, {
     upgrade(opened) {
-      for (const store of stores) {
+      for (const store of STORES) {
         const created = opened.createObjectStore(store.name, {
           keyPath: store.keyPath,
           autoIncrement: store.autoIncrement,
@@ -44,17 +62,35 @@ export async function seedSampleStorage(): Promise<void> {
       }
     },
   });
-  for (const store of stores) {
-    for (const row of store.rows) await database.put(store.name, row.value);
+  for (const seq of [1, 2, 5]) {
+    await database.put("ops", {
+      seq,
+      eventId: `e-${seq}`,
+      roundId: "round-1",
+      userId,
+      operation: roundUpdated({ eventId: `e-${seq}`, roundId: "round-1" }),
+    });
   }
+  await database.put("bases", { userId, roundId: "round-1", base: null });
   database.close();
+}
+
+// 利用者ごとに1つのラウンドの変更を、現在の版の保存へ書く。
+export async function seedRecordsOf(...userIds: string[]): Promise<void> {
+  const storage = createRecordStorage();
+  for (const userId of userIds) {
+    const roundId = `round-of-${userId}`;
+    await storage.append(roundId, userId, [
+      roundUpdated({ eventId: `e-${userId}`, roundId }),
+    ]);
+  }
 }
 
 // 保存の全ての行を、storeごとに、鍵と値の組で読む(保存の形を確かめるため)。
 export async function readRawStorage(): Promise<
   Record<string, { key: unknown; value: unknown }[]>
 > {
-  const database = await openDB(sample.database.name);
+  const database = await openDB(DATABASE_NAME);
   const raw: Record<string, { key: unknown; value: unknown }[]> = {};
   for (const name of Array.from(database.objectStoreNames)) {
     const keys = await database.getAllKeys(name);
@@ -67,7 +103,7 @@ export async function readRawStorage(): Promise<
 
 // 保存のstoreの定義(名前、鍵、採番、索引)。
 export async function readStoreDefinitions() {
-  const database = await openDB(sample.database.name);
+  const database = await openDB(DATABASE_NAME);
   const tx = database.transaction(Array.from(database.objectStoreNames));
   const definitions = Array.from(database.objectStoreNames).map((name) => {
     const store = tx.objectStore(name);
@@ -91,11 +127,3 @@ export async function readStoreDefinitions() {
   database.close();
   return { version, stores: definitions };
 }
-
-// 見本を現在の版(11)へ上げた後の、storeの定義(行を除く)。storeの形は見本(版10)と同じである。
-export const SAMPLE_DEFINITIONS = {
-  version: 11,
-  stores: sample.database.stores.map(({ rows: _rows, ...definition }) => ({
-    ...definition,
-  })),
-};

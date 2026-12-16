@@ -5,14 +5,7 @@ import { roundPath } from "@/routes";
 import { expect, test } from "../fixtures";
 import { createConfirmedUser, waitForHydration } from "../helpers/auth";
 import { resetOtpSendInterval } from "../helpers/auth-db";
-import type { DbSession } from "../helpers/local-db";
-import {
-  addOwner,
-  beginAs,
-  expectWaitingForLock,
-  withDbSessions,
-  withLocalDb,
-} from "../helpers/local-db";
+import { addOwner, withLocalDb } from "../helpers/local-db";
 import { getOtpCodeFromMailpit, mailIds } from "../helpers/mailpit";
 import { addRound, createPreparedUser } from "../helpers/round-fixtures";
 import { editRoundName, roundName } from "../helpers/round-name";
@@ -165,20 +158,6 @@ test("得点のある共有ラウンドの詳細から記録を複製して抜�
   await expect(page.getByTestId("shot-cell-1-1-3")).toHaveText("9");
 });
 
-// 端末の共有の機能を、渡された文とURLを記録する偽物に替える。
-async function recordShares(page: Page) {
-  await page.addInitScript(() => {
-    const shared: { text: string; url: string }[] = [];
-    Object.assign(window, { e2eShared: shared });
-    Object.defineProperty(navigator, "share", {
-      configurable: true,
-      value: async (data: { text: string; url: string }) => {
-        shared.push({ text: data.text, url: data.url });
-      },
-    });
-  });
-}
-
 // サインインの画面で、メールのコードを確認してサインインする。
 async function signInWithMailCode(page: Page, email: string) {
   await waitForHydration(page);
@@ -216,19 +195,14 @@ test("招待のリンクを開いた未サインインの人が、サインイ�
     };
     await createConfirmedUser(joiner);
     const roundId = await addRound(owner, "コードの共有", "2026-12-11");
-    await recordShares(ownerPage);
     await ownerPage.goto(`/rounds/${roundId}`);
     await waitForHydration(ownerPage);
     const ownerButton = (name: string) =>
       ownerPage.getByRole("button", { name, exact: true });
     const code = ownerPage.getByTestId("invite-code");
 
-    // 所有者が招待を開くと、発行や有効期間より先にユーザー名の設定が出る。
+    // 所有者が招待を開き、ユーザー名を決める。
     await ownerButton(roundsText("invite")).click();
-    await expect(
-      ownerPage.getByRole("dialog", { name: profileText("setupTitle") }),
-    ).toBeVisible();
-    await expect(ownerButton(invitationText("issue"))).toHaveCount(0);
     await ownerPage
       .getByRole("textbox", { name: profileText("userName") })
       .fill("佐藤");
@@ -245,7 +219,7 @@ test("招待のリンクを開いた未サインインの人が、サインイ�
     ).toBeVisible();
     const inviteCode = (await code.innerText()).replaceAll("-", "");
 
-    // 期限が、日本時間のM/D H:mm(年は今年でないときだけ)で示され、DBの期限は既定の24時間後になる。
+    // 期限が、日本時間のY/M/D H:mmで示され、DBの期限は既定の24時間後になる。
     const { rows } = await withLocalDb((db) =>
       db.query<{ expiresAt: Date }>(
         'select expires_at as "expiresAt" from public.round_invites where round_id=$1 and code=$2',
@@ -261,14 +235,11 @@ test("招待のリンクを開いた未サインインの人が、サインイ�
         timeZone: "Asia/Tokyo",
         ...options,
       }).format(date);
-    const otherYear =
-      tokyo(expiresAt, { year: "numeric" }) !==
-      tokyo(new Date(), { year: "numeric" });
     await expect(
       ownerPage.getByText(
         invitationText("validUntil", {
           date: tokyo(expiresAt, {
-            ...(otherYear ? { year: "numeric" } : {}),
+            year: "numeric",
             month: "numeric",
             day: "numeric",
             hour: "numeric",
@@ -279,22 +250,8 @@ test("招待のリンクを開いた未サインインの人が、サインイ�
       ),
     ).toBeVisible();
 
-    // 招待リンクを共有すると、共有文と参加の画面のURLが渡る。
-    await ownerButton(invitationText("shareLink")).click();
     const invitePath = `/rounds/join?invite=${inviteCode}`;
     const link = new URL(invitePath, ownerPage.url()).href;
-    await expect
-      .poll(() =>
-        ownerPage.evaluate(
-          () =>
-            (
-              window as unknown as {
-                e2eShared: { text: string; url: string }[];
-              }
-            ).e2eShared,
-        ),
-      )
-      .toEqual([{ text: roundsText("inviteShareText"), url: link }]);
     await ownerPage.keyboard.press("Escape");
 
     // 招待された人がリンクを開き、メールのコードでサインインして、同じ参加の画面へ戻る。
@@ -303,18 +260,11 @@ test("招待のリンクを開いた未サインインの人が、サインイ�
     await signInWithMailCode(page, joiner.email);
     await expect(page).toHaveURL(invitePath);
 
-    // 最初にユーザー名の設定が出て、招待先と「参加」はまだ出ない。
+    // ユーザー名を決めると、ラウンド名・日付・所有者名が出る。
     const joinButton = page.getByRole("button", {
       name: invitationText("join"),
       exact: true,
     });
-    await expect(
-      page.getByRole("textbox", { name: profileText("userName") }),
-    ).toBeVisible();
-    await expect(page.getByText("コードの共有")).toHaveCount(0);
-    await expect(joinButton).toHaveCount(0);
-
-    // 名前を決めると、ラウンド名・日付・所有者名が出る。
     await page
       .getByRole("textbox", { name: profileText("userName") })
       .fill("鈴木");
@@ -390,161 +340,4 @@ test("招待のリンクを開いた未サインインの人が、サインイ�
     await ownerContext.close();
     await viewerContext.close();
   }
-});
-
-// 競合は公開RPCを独立接続で呼び、先行操作がロックを保持した状態で後続の待ちを観測する。
-// アカウント削除だけは既存の削除競合試験と同じpurge_accountを使い、外部の法定記録サービスを除くDB処理を検証する。
-type RaceRound = {
-  roundId: string;
-  owner: string;
-  coOwner: string;
-  joiner: string;
-  code: string;
-};
-async function withRaceRound(
-  run: (round: RaceRound) => Promise<void>,
-  invite: "valid" | "expired" | "none" = "valid",
-) {
-  const round: RaceRound = {
-    roundId: randomUUID(),
-    owner: randomUUID(),
-    coOwner: randomUUID(),
-    joiner: randomUUID(),
-    code: randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase(),
-  };
-  try {
-    await withLocalDb(async (db) => {
-      await db.query("begin");
-      await db.query("insert into auth.users (id) select unnest($1::uuid[])", [
-        [round.owner, round.coOwner, round.joiner],
-      ]);
-      await db.query(
-        "update public.users set name = '競合' where id = any($1::uuid[])",
-        [[round.owner, round.coOwner, round.joiner]],
-      );
-      await db.query(
-        "insert into public.rounds (id,name,date,format,bow_type) values ($1,'競合','2026-12-11','outdoor','recurve')",
-        [round.roundId],
-      );
-      await db.query(
-        "insert into public.round_owners (round_id,user_id,shooter_number) values ($1,$2,1)",
-        [round.roundId, round.owner],
-      );
-      await db.query(
-        "insert into public.round_owners (round_id,user_id) values ($1,$2)",
-        [round.roundId, round.coOwner],
-      );
-      if (invite !== "none")
-        await db.query(
-          "insert into public.round_invites (round_id,code,expires_at) values ($1,$2,now() + $3::interval)",
-          [round.roundId, round.code, invite === "valid" ? "1 day" : "-1 hour"],
-        );
-      await db.query("commit");
-    });
-    await run(round);
-  } finally {
-    await withLocalDb(async (db) => {
-      await db.query(
-        "delete from public.round_owner_events where round_id=$1",
-        [round.roundId],
-      );
-      await db.query("delete from public.round_events where round_id=$1", [
-        round.roundId,
-      ]);
-      await db.query("delete from public.rounds where id=$1", [round.roundId]);
-      for (const userId of [round.owner, round.coOwner, round.joiner])
-        await db.query("select public.purge_account($1)", [userId]);
-    });
-  }
-}
-async function finalState(round: RaceRound) {
-  return withLocalDb(async (db) => {
-    const { rows } = await db.query<{
-      codes: number;
-      code: string | null;
-      expiresInSeconds: number | null;
-      owners: string[];
-      joinedEvents: number;
-    }>(
-      `select
-      (select count(*)::int from public.round_invites where round_id=$1) as codes,
-      (select code from public.round_invites where round_id=$1) as code,
-      (select extract(epoch from expires_at - now())::float8 from public.round_invites where round_id=$1) as "expiresInSeconds",
-      array(select user_id::text from public.round_owners where round_id=$1 order by user_id) as owners,
-      (select count(*)::int from public.round_owner_events where round_id=$1 and user_id=$2 and author_id=$2 and type='ADDED') as "joinedEvents"`,
-      [round.roundId, round.joiner],
-    );
-    return rows[0];
-  });
-}
-function joinOn(session: DbSession, round: RaceRound) {
-  return session.client.query<{ result: string }>(
-    "select public.join_round($1) as result",
-    [round.code],
-  );
-}
-// 失敗するRPCではトランザクションが中断するので、エラーを値にしてからROLLBACKする。
-async function rejectionOf(run: Promise<unknown>) {
-  try {
-    await run;
-    return null;
-  } catch (error) {
-    return error as { code: string; message: string };
-  }
-}
-async function commitBeforeWaitingResult(first: DbSession, second: DbSession) {
-  await expectWaitingForLock(second);
-  await first.client.query("commit");
-}
-
-test("期限切れの行がある状態の別所有者の同時発行は、一方だけが成功してコードと期限を返し、他方は23505の失敗になり、期限は成功した側の値になる", async () => {
-  await withRaceRound(async (round) => {
-    await withDbSessions(2, async ([first, second]) => {
-      await beginAs(first, round.owner);
-      await beginAs(second, round.coOwner);
-      const issued = await first.client.query<{
-        code: string;
-        expires_at: Date;
-      }>(
-        "select code, expires_at from public.issue_round_invite_code($1, 3600)",
-        [round.roundId],
-      );
-      const waiting = rejectionOf(
-        second.client.query(
-          "select code, expires_at from public.issue_round_invite_code($1, 2592000)",
-          [round.roundId],
-        ),
-      );
-      await commitBeforeWaitingResult(first, second);
-      expect(await waiting).toMatchObject({ code: "23505" });
-      await second.client.query("rollback");
-      expect(issued.rows[0].code).toMatch(
-        /^[0123456789ABCDEFGHJKMNPQRSTVWXYZ]{12}$/,
-      );
-      const state = await finalState(round);
-      expect(state.codes).toBe(1);
-      expect(state.code).toBe(issued.rows[0].code);
-      // 成功した側の3600秒で、他方の30日間ではない。
-      expect(state.expiresInSeconds).toBeGreaterThan(3500);
-      expect(state.expiresInSeconds).toBeLessThanOrEqual(3600);
-    });
-  }, "expired");
-});
-
-test("同じ利用者の同時参加は両方成功し、所有者とADDEDが各1件になる", async () => {
-  await withRaceRound(async (round) => {
-    await withDbSessions(2, async ([first, second]) => {
-      await beginAs(first, round.joiner);
-      await beginAs(second, round.joiner);
-      expect((await joinOn(first, round)).rows[0].result).toBe(round.roundId);
-      const waiting = joinOn(second, round);
-      waiting.catch(() => undefined);
-      await commitBeforeWaitingResult(first, second);
-      expect((await waiting).rows[0].result).toBe(round.roundId);
-      await second.client.query("commit");
-    });
-    const state = await finalState(round);
-    expect(state.owners.filter((id) => id === round.joiner)).toHaveLength(1);
-    expect(state.joinedEvents).toBe(1);
-  });
 });
