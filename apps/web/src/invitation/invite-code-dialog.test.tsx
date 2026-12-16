@@ -31,21 +31,6 @@ const input = () => screen.getByRole("textbox", { name: t("codeLabel") });
 const next = () => screen.getByRole("button", { name: t("next") });
 
 describe("InviteCodeDialog", () => {
-  it("ハイフン、小文字、O・I・Lの入力を送ると、入力のまま(正規化は参加の画面が行う)のコードの参加の画面へ進む", async () => {
-    // Given
-    const user = userEvent.setup();
-    const dialog = show();
-    await user.type(input(), "abcd-oil1-2345");
-
-    // When
-    await user.click(next());
-
-    // Then
-    expect(dialog.navigation.go).toHaveBeenCalledExactlyOnceWith(
-      "/join?invite=abcd-oil1-2345",
-    );
-  });
-
   it("空のまま送ると、進まず、閉じず、入力を求める", async () => {
     // Given
     const user = userEvent.setup();

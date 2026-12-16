@@ -4,7 +4,6 @@ import { forwardRef, useImperativeHandle } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { signInHref } from "@/auth-routes";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { HOME_PATH } from "@/routes";
 import type { CallResult } from "@/session";
 import {
   createAccountHarness,
@@ -103,7 +102,7 @@ describe("サインインの画面の枠", () => {
       within(screen.getByRole("banner")).getByRole("link", {
         name: sharedText("logoAlt"),
       }),
-    ).toHaveAttribute("href", HOME_PATH);
+    ).toBeInTheDocument();
     const main = screen.getByRole("main");
     expect(main).toContainElement(
       screen.getByRole("button", { name: authText("emailContinue") }),

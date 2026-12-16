@@ -6,7 +6,7 @@
 
 begin;
 
-select plan(7);
+select plan(8);
 
 create temp table sh_id (alias text primary key, id uuid not null);
 insert into sh_id (alias, id) values
@@ -210,7 +210,15 @@ select is(
 );
 
 -- 番号を外す。
+reset role;
+delete from public.round_owner_events where round_id = pg_temp.id('R');
+set local role authenticated;
 do $$ begin perform pg_temp.set_number('R', 'E', 'null'); end $$;
+select is(
+  array[pg_temp.owners('R'), pg_temp.history('R')],
+  array['A:1 B:- E:-', 'NUMBER_CHANGED/E/-/A'],
+  '番号を外すと、所有者は残って番号が無くなり、1件記録する'
+);
 
 select is(
   pg_temp.score_state(),

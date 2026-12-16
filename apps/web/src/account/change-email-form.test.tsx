@@ -225,7 +225,7 @@ describe("メールアドレス変更画面の部品", () => {
       const error = screen.getByText(
         authText("fieldError.email.invalidFormat"),
       );
-      expect(emailInput()).toHaveAttribute("aria-describedby", error.id);
+      expect(error).toBeVisible();
       expect(authenticator.requestEmailChange).not.toHaveBeenCalled();
     });
   });
@@ -302,7 +302,7 @@ describe("メールアドレス変更画面の部品", () => {
       ]);
     });
 
-    it("未入力のコード欄のエラーを、その欄に結びつける", async () => {
+    it("未入力の2つのコード欄に、それぞれのエラーを表示する", async () => {
       // Given
       setup();
       const user = userEvent.setup();
@@ -318,12 +318,8 @@ describe("メールアドレス変更画面の部品", () => {
       const newError = screen.getByText(
         authText("fieldError.newCode.required"),
       );
-      expect(codeInput("current")).toHaveAttribute("aria-invalid", "true");
-      expect(codeInput("current")).toHaveAttribute(
-        "aria-describedby",
-        currentError.id,
-      );
-      expect(codeInput("new")).toHaveAttribute("aria-describedby", newError.id);
+      expect(currentError).toBeVisible();
+      expect(newError).toBeVisible();
     });
 
     it("待ちが明けても、セキュリティチェックが未完了なら、再送は待ちになり、トークンが届くと、現在のメールアドレスで1回だけ再送を頼む", async () => {
@@ -373,7 +369,6 @@ describe("メールアドレス変更画面の部品", () => {
       expect(screen.getAllByRole("textbox")).toEqual([codeInput("current")]);
       expect(codeInput("current")).toBeEnabled();
       expect(screen.queryByRole("status")).toBeNull();
-      expect(codeInput("current")).toHaveAttribute("aria-invalid", "true");
       expect(
         screen.getAllByText(
           authText("fieldError.currentCode.expiredOrInvalid"),

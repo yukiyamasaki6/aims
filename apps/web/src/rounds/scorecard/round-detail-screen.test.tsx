@@ -46,7 +46,9 @@ afterEach(() => {
 
 describe("端末に保持しているラウンド", () => {
   it("通信を待たずに表示する", async () => {
-    // Given / When
+    // Given
+
+    // When
     await renderScorecard({ prepare: createRound });
 
     // Then

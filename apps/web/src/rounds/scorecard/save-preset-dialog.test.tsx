@@ -78,7 +78,9 @@ function isBusy(button: HTMLElement) {
 
 describe("プリセットとして保存", () => {
   it("開くとラウンド名を名前欄に入れる", async () => {
-    // Given / When
+    // Given
+
+    // When
     await openPanel((ledger) => {
       const roundId = createRound(ledger);
       ledger.records.changeConfig(roundId, { name: "ラウンド名" });
@@ -148,7 +150,9 @@ describe("プリセットとして保存", () => {
   });
 
   it("距離が無ければ、押す前から理由を示し、保存を押せない", async () => {
-    // Given / When
+    // Given
+
+    // When
     const { user, savePreset } = await openPanel((ledger) =>
       ledger.records.create({ preset: null, roundDate: "2026-12-10" }),
     );
@@ -162,7 +166,9 @@ describe("プリセットとして保存", () => {
   });
 
   it("名前欄の候補は、距離を並び順に「-」で連結し、未設定の距離は「??」とする", async () => {
-    // Given / When
+    // Given
+
+    // When
     await openPanel(roundWith([70, 50, null]));
 
     // Then

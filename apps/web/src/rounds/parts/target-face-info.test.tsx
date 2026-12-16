@@ -59,10 +59,14 @@ describe("TargetFaceInfo", () => {
   };
 
   it("的があれば、サイズと図を表示する", () => {
+    // Given
+
+    // When
     const { container } = render(<TargetFaceInfo face={face} />, {
       wrapper: IntlTestProvider,
     });
 
+    // Then
     expect(container).toHaveTextContent("122cm");
     expect(container.querySelectorAll("svg").length).toBeGreaterThan(0);
   });
@@ -124,10 +128,14 @@ describe("TargetFaceInfo", () => {
   });
 
   it("見つからないときは、「的データを取得できません」を表示する", () => {
+    // Given
+
+    // When
     const { container } = render(<TargetFaceInfo face="missing" />, {
       wrapper: IntlTestProvider,
     });
 
+    // Then
     expect(container).toHaveTextContent(roundsText("targetFaceMissing"));
     expect(container.querySelector("svg")).toBeNull();
   });

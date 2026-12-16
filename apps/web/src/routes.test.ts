@@ -49,10 +49,16 @@ describe("経路の表から導くもの", () => {
   });
 
   it("枠を持つ行の枠は、URLの型の`:名前`を枠のIDに替えたものである", () => {
-    for (const route of SCREEN_ROUTES) {
-      if (route.frame === null) continue;
-      expect(route.frame).toBe(route.pattern.replace(/:\w+/g, FRAME_ID));
-    }
+    // Given
+    const framed = SCREEN_ROUTES.filter((route) => route.frame !== null);
+
+    // When
+    const expected = framed.map((route) =>
+      route.pattern.replace(/:\w+/g, FRAME_ID),
+    );
+
+    // Then
+    expect(framed.map((route) => route.frame)).toEqual(expected);
   });
 });
 
@@ -69,26 +75,56 @@ describe("framePathOf", () => {
     ["/teams/join", "/teams/join"],
     ["/teams/abc-123", "/teams/_"],
   ])("%sは、枠%sに写る", (pathname, frame) => {
-    expect(framePathOf(pathname)).toBe(frame);
+    // Given
+
+    // When
+    const result = framePathOf(pathname);
+
+    // Then
+    expect(result).toBe(frame);
   });
 
   it.each(["/", "/rounds/", "/rounds/abc/def", "/teams/abc/", "/unknown"])(
     "%sは、枠を持たない",
     (pathname) => {
-      expect(framePathOf(pathname)).toBeNull();
+      // Given
+
+      // When
+      const result = framePathOf(pathname);
+
+      // Then
+      expect(result).toBeNull();
     },
   );
 });
 
 describe("URLを作る関数", () => {
   it("詳細の経路は、履歴から開くときだけ遷移元のクエリを付ける", () => {
-    expect(roundPath("r1")).toBe("/rounds/r1");
-    expect(roundPath("r1", "history")).toBe("/rounds/r1?from=history");
-    expect(roundPath("r1", "other")).toBe("/rounds/r1");
+    // Given
+
+    // When
+    const paths = [
+      roundPath("r1"),
+      roundPath("r1", "history"),
+      roundPath("r1", "other"),
+    ];
+
+    // Then
+    expect(paths).toEqual([
+      "/rounds/r1",
+      "/rounds/r1?from=history",
+      "/rounds/r1",
+    ]);
   });
 
   it("参加の直後の詳細の経路は、参加の印を付ける", () => {
-    expect(roundPath("r1", undefined, true)).toBe("/rounds/r1?assign=1");
+    // Given
+
+    // When
+    const path = roundPath("r1", undefined, true);
+
+    // Then
+    expect(path).toBe("/rounds/r1?assign=1");
   });
 
   it.each([
@@ -97,12 +133,23 @@ describe("URLを作る関数", () => {
   ])(
     "%sの招待の経路は、参加の画面の経路に招待コードを1つの値として載せる",
     (_name, pathOf, prefix) => {
-      expect(pathOf("0123456789AB")).toBe(`${prefix}0123456789AB`);
-      expect(pathOf("a&b#c")).toBe(`${prefix}a%26b%23c`);
+      // Given
+
+      // When
+      const paths = [pathOf("0123456789AB"), pathOf("a&b#c")];
+
+      // Then
+      expect(paths).toEqual([`${prefix}0123456789AB`, `${prefix}a%26b%23c`]);
     },
   );
 
   it("チームの画面の経路は、チームのIDを1区切りとして持つ", () => {
-    expect(teamPath("t1")).toBe("/teams/t1");
+    // Given
+
+    // When
+    const path = teamPath("t1");
+
+    // Then
+    expect(path).toBe("/teams/t1");
   });
 });

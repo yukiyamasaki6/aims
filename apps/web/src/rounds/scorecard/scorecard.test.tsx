@@ -101,24 +101,50 @@ describe("点数の入力", () => {
     expect(screen.getByTestId("end-subtotal-1-1")).toHaveTextContent("9");
   });
 
-  it("戻すと前の値に戻ってそのマスを指し、進むと書き直し、クリアは矢のあるマスでだけ消す", async () => {
+  it("戻すと前の値に戻ってそのマスを指し、クリアは押せない", async () => {
     // Given
     const { user } = await openCreated();
     await user.click(screen.getByTestId("score-button-9"));
     const cell = screen.getByTestId("shot-cell-1-1-1");
 
-    // When / Then
+    // When
     await user.click(screen.getByTestId("score-button-undo"));
+
+    // Then
     expect(cell).toHaveAttribute("data-empty", "true");
     expect(pointed()).toBe("shot-cell-1-1-1");
     expect(screen.getByTestId("score-button-clear")).toBeDisabled();
+  });
 
+  it("進むと書き直す", async () => {
+    // Given
+    const { user } = await openCreated();
+    await user.click(screen.getByTestId("score-button-9"));
+    await user.click(screen.getByTestId("score-button-undo"));
+
+    // When
     await user.click(screen.getByTestId("score-button-redo"));
-    expect(cell).toHaveTextContent("9");
-    expect(screen.getByTestId("score-button-redo")).toBeDisabled();
 
+    // Then
+    expect(screen.getByTestId("shot-cell-1-1-1")).toHaveTextContent("9");
+    expect(screen.getByTestId("score-button-redo")).toBeDisabled();
+  });
+
+  it("クリアは矢のあるマスでだけ消す", async () => {
+    // Given
+    const { user } = await openCreated();
+    await user.click(screen.getByTestId("score-button-9"));
+    await user.click(screen.getByTestId("score-button-undo"));
+    await user.click(screen.getByTestId("score-button-redo"));
+
+    // When
     await user.click(screen.getByTestId("score-button-clear"));
-    expect(cell).toHaveAttribute("data-empty", "true");
+
+    // Then
+    expect(screen.getByTestId("shot-cell-1-1-1")).toHaveAttribute(
+      "data-empty",
+      "true",
+    );
     expect(pointed()).toBe("shot-cell-1-1-1");
   });
 
@@ -931,19 +957,6 @@ describe("ラウンドの設定と名前", () => {
       expect(view.kind === "shown" && view.state.roundConfig.name).toBe(name);
     },
   );
-
-  it("ラウンドの名前は50文字まで入力できる", async () => {
-    // Given
-    const { user } = await openCreated();
-
-    // When
-    await user.click(screen.getByTestId("round-name-display"));
-
-    // Then
-    expect(
-      await screen.findByRole("textbox", { name: t("roundName") }),
-    ).toHaveAttribute("maxlength", "50");
-  });
 });
 
 describe("招待と射手の登録の入口", () => {

@@ -116,6 +116,20 @@ select throws_ok('select public.join_round(''0123456789AD'')', 'PT409', 'round_i
 select is(pg_temp.state(10), (select data from kept where label='before_unmatched'), '不一致で所有者・履歴・矢は変わらない');
 select is(public.join_round('ABCDEFGHJKMN'), pg_temp.id(10), '新しいコードで参加できる');
 
+-- 履歴の障害を注入し、所有者追加と履歴の原子性を確認する。
+reset role;
+insert into public.round_invites (round_id, code, expires_at) values (pg_temp.id(16), 'ABCDEFGHJKMP', now() + interval '1 day');
+create function pg_temp.fail_owner_event() returns trigger language plpgsql as $$
+begin raise exception 'injected_history_failure' using errcode='PT500'; end $$;
+create trigger fail_owner_event before insert on public.round_owner_events for each row execute function pg_temp.fail_owner_event();
+set local role authenticated;
+select pg_temp.act(3);
+insert into kept values ('before_failure', pg_temp.state(16));
+select throws_ok('select public.join_round(''ABCDEFGHJKMP'')', 'PT500', 'injected_history_failure', '履歴の書込み失敗を呼出し元に返す');
+select is(pg_temp.state(16), (select data from kept where label='before_failure'), '履歴失敗時は所有者の追加もロールバックする');
+reset role;
+drop trigger fail_owner_event on public.round_owner_events;
+
 -- 参加の前の照会。所有者の追加の順はIDの順と逆の組と、同じ時刻の組を含む。照会する21番は名前もチームも持たない。
 reset role;
 insert into auth.users (id) select pg_temp.id(n) from generate_series(21, 24) n;
@@ -165,6 +179,9 @@ select is(
  '照会した後も、ラウンド・矢・所有者・招待コードは読めない');
 
 select throws_ok($$select * from public.lookup_round_invite('unregistered')$$, 'PT409', 'round_invite_code_unmatched', '照会: 未登録のコードは不一致になる');
+select throws_ok($$select * from public.lookup_round_invite('')$$, 'PT409', 'round_invite_code_unmatched', '照会: 空文字は不一致になる');
+select throws_ok($$select * from public.lookup_round_invite('abcdefghjkmr')$$, 'PT409', 'round_invite_code_unmatched', '照会: 小文字にした有効なコードは不一致になる');
+select throws_ok($$select * from public.lookup_round_invite('ABCDEFGHJKMV')$$, 'PT409', 'round_invite_code_unmatched', '照会: チームの有効な招待コードは不一致になる');
 select pg_temp.act(22);
 select public.delete_round_invite_code(pg_temp.id(20));
 select pg_temp.act(21);
