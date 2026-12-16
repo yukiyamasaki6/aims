@@ -210,7 +210,7 @@ select is(
 );
 
 -- 番号を外す。
-select pg_temp.set_number('R', 'E', 'null');
+do $$ begin perform pg_temp.set_number('R', 'E', 'null'); end $$;
 
 select is(
   pg_temp.score_state(),

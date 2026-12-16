@@ -4,7 +4,7 @@
 
 begin;
 
-select plan(25);
+select plan(18);
 
 select is(
   (select count(*) from pg_class where oid in ('public.distances_round_id_idx'::regclass, 'public.round_owners_user_id_idx'::regclass)
