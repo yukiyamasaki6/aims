@@ -11,11 +11,11 @@
 2. **原因の修正を反映し、止まったままかを確かめる**
    1. **【戻せない】画面: 原因の修正のPRをmainへ入れる**
       - 条件: 原因の修正(アプリかDBの定義)がある場合。無ければ2-2へ。
-      - 注意: `supabase/`のmigrationか設定を変えるPRでは、マージでCDが動き、本番のバックアップがR2に1件増える(30日は消せない)。
-      - 内容: 修正のPRを通常どおりマージする(アプリはVercelの本番の配信、DBの定義はCDのmigrationで反映される)。
+      - 注意: `supabase/`のmigrationか設定を変えるPRでは、マージで動くCDがDBを反映し、本番のバックアップがR2に1件増える(30日は消せない)。
+      - 内容: 修正のPRを通常どおりマージする(CDが、DBの定義と設定を反映した後に、アプリの画面を公開する)。
    2. **端末: CDの結果と停止を確かめる**
       - コマンド: `recovery cd stopped`
-      - 内容: 止まり始めの後のmainの変更を含むCDの実行が全て終わるのを待ち、最新の実行が成功したかで判定する。CDの対象に触れる変更もCDの実行も無ければ、CDを起動しない。どちらも最後に止まったままかを確かめる。CDが動いた場合の所要時間は約2〜3分。
+      - 内容: mainの先端のcommitの`CD`の実行が終わるのを待ち、成功したかで判定する(成功は、DBの反映と画面の公開が済んだことを表す)。最後に止まったままかを確かめる。CDを待つ場合の所要時間は約2〜3分。
       - 合格: `OK`
       - うまくいかない時: 「直ちに画面でオフにして Save を押してください」と出たら、[03_stop.md](03_stop.md)の「止め直す時」を行い、この2-2をやり直す。出力が`recovery cd stopped --dispatch`を示した時だけ、それを実行する。
 
@@ -47,7 +47,7 @@
         | Attack Protection | CAPTCHAが有効で、`[auth.captcha]`の`provider`(Turnstile) |
         | Auth Hooks | Custom Access Token が有効で、`[auth.hook.custom_access_token]`の`uri`の関数(`public.email_otp_access_token_hook`) |
 
-      - うまくいかない時: 再開せず、設定の誤りを[01_triage.md](01_triage.md)の切り分けの2の「認証」で調べる。CDが当てる設定なら、修正をmainへ入れて2から。
+      - うまくいかない時: 再開せず、設定の誤りを[01_triage.md](01_triage.md)の切り分けの2の「認証」で調べる。CDが当てる設定なら、修正をmainへ入れて2から。GitHubの秘密か変数を直した場合は、`recovery cd stopped --dispatch`を実行してから3をやり直す。
 
 4. **再開する**
    1. **画面: Data APIをオンにして Save を押す**
@@ -68,9 +68,10 @@
         | --- | --- | --- |
         | 1 | Supabase > 本番 > Project Settings > API Keys の Publishable key > New publishable key | 名前を`default`にして作る |
         | 2 | Vercel > `aims-archery.com`のプロジェクト > サイドバーの「Environment Variables」 | Productionの`NEXT_PUBLIC_SUPABASE_ANON_KEY`の行が、Productionだけの行であることを確かめ、行の右の「…」から1で作ったキーにして保存する |
-        | 3 | Vercel > `aims-archery.com`のプロジェクト > サイドバーの「Deployments」> 今のProductionの配信の行の「…」> Redeploy | 確認の窓で「Use existing Build Cache」を外して Redeploy |
+        | 3 | Vercel > `aims-archery.com`のプロジェクト > サイドバーの「Deployments」> 今のProductionの配信(本番のドメインが割り当たっている配信。一覧の先頭とは限らない)の行の「…」> Redeploy | 確認の窓で「Use existing Build Cache」を外して Redeploy |
 
-      - 合格: 配信がReadyになる。
+      - 合格: 配信がReadyになり、本番のドメインに割り当たる。
+      - うまくいかない時: 配信がReadyになっても本番のドメインに割り当たらない場合は、同じ「Deployments」で、そのRedeployで作った配信を本番へPromoteする(ほかの配信はPromoteしない。DBの反映に失敗したCDの配信もあるため)。
 
    4. **端末: 作ったキーを入れて再開を確かめる**
       - 値: 公開キー(4-3の1で作った`default`。`sb_publishable_`で始まる)

@@ -13,12 +13,14 @@
   scene.json  場面の指定:
     dispatch      {"<ワークフローのファイル>": {"outcome": 結論, "log": 記録の文, "polls": 照会の回数}}
                   (workflow run が足す実行)
+  runs.json の実行の "advance": "<パス>" は、終わるまでの間に、別のPRのマージでmainがそのファイルを変えて進むことを表す。
   記録の文の {production} は、その時点のmainの config.toml の本番のIDに、{name} は実行ごとに違う保管の名前に置き換える。
 """
 import datetime
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -126,7 +128,23 @@ def advance(runs, selected):
                 complete(run)
 
 
+def advance_main(path):
+    """実行の間に、別のPRのマージでmainが進む。"""
+    clone = STATE / "advance-clone"
+    git("clone", "-q", ORIGIN, str(clone), cwd=STATE)
+    file = clone / path
+    file.parent.mkdir(parents=True, exist_ok=True)
+    with file.open("a") as stream:
+        stream.write("merged while running\n")
+    git("add", "-A", cwd=clone)
+    git("commit", "-qm", f"change {path}", cwd=clone)
+    git("push", "-q", "origin", "main", cwd=clone)
+    shutil.rmtree(clone)
+
+
 def complete(run):
+    if run.get("advance"):
+        advance_main(run["advance"])
     run["status"] = "completed"
     run["conclusion"] = run.get("outcome", "success")
 
@@ -159,11 +177,12 @@ def command_run(arguments):
     runs = load("runs.json", [])
     if action == "list":
         _, options = parse(rest, {"--workflow": "workflow", "-w": "workflow", "--branch": "branch", "-b": "branch",
-                                  "--event": "event", "-e": "event", "--limit": "limit", "-L": "limit",
+                                  "--event": "event", "-e": "event", "--commit": "commit", "-c": "commit", "--limit": "limit", "-L": "limit",
                                   "--json": "json"})
         selected = [run for run in runs if matches_workflow(run, last(options, "workflow"))
                     and last(options, "branch", run["headBranch"]) == run["headBranch"]
-                    and last(options, "event", run["event"]) == run["event"]]
+                    and last(options, "event", run["event"]) == run["event"]
+                    and last(options, "commit", run["headSha"]) == run["headSha"]]
         advance(runs, {run["databaseId"] for run in selected})
         save("runs.json", runs)
         selected.sort(key=lambda run: (run["createdAt"], run["databaseId"]), reverse=True)

@@ -25,7 +25,7 @@
 - `recovery/scripts/project-ref.py`がこの値を読む。20文字の英小文字でない場合と、`[remotes.preview]`と同じIDの場合は失敗する(本番の設定をプレビューへ当てる誤りを、接続の前に止める)。
 - CD(`cd.yml`)と毎日のバックアップ(`backup.yml`)は、この値で`supabase link`する。読み出しに失敗すれば、接続の前に止まる。接続先とSupabase CLIの本番の設定の上書き(`[remotes.production]`)は同じ値から決まるため、常に一致する。
 - 本番を新しいプロジェクトへ切り替えることと旧本番へ戻すことは、この1行を変えるPRを運営者がGitHubの画面で作り、必須のチェックの後にマージするだけで行う。マージで動くCDは、mainの先頭の値の先へ当たる。PRの差分が1行であることは運営者が目で確かめ、誤ったIDは`recovery cd running`と`recovery cd stopped`が見つける(下の「保全とCDの判定」)。
-- プレビューのプロジェクトのIDも同様に、`[remotes.preview]`の`project_id`の1か所に置く。プレビューDBの同期(`sync-preview-db.yml`)が`recovery/scripts/project-ref.py preview`で読み、`プレビューのプロジェクト: <ID>`を記録に出して`supabase link`する。
+- プレビューのプロジェクトのIDも同様に、`[remotes.preview]`の`project_id`の1か所に置く。プレビューの作成(`deploy-preview.yml`)が`recovery/scripts/project-ref.py preview`で読み、`プレビューのプロジェクト: <ID>`を記録に出して`supabase link`する。
 - このほかに本番のIDを持つのは、Vercelの本番の環境変数`NEXT_PUBLIC_SUPABASE_URL`(と、プロジェクトに属する`NEXT_PUBLIC_SUPABASE_ANON_KEY`)と、Googleの本番のクライアントの戻り先である。Vercelの変数を保存する時点を公開の境目にしているため、`config.toml`から自動では決めない。切り替えの間、Googleの戻り先には旧と新の2件が並び、旧本番の後始末で旧を除く。
 
 ### 停止の仕組み
@@ -43,7 +43,7 @@ Data APIを無効にすると、表の読み取りとRPCは、HTTP 503で本文�
 - 認証の入口は、[03_stop.md](procedures/03_stop.md)の3の条件に当たる場合だけ止める。当たらない場合に止めないのは、Data APIが止まっていれば記録を読み書きできず、認証の変更は同じDBに入るためである。
 - 認証のデータを書き換える時と新しいプロジェクトの土台には、認証の入口を止めた後の保全を使う。
 - 公開キーを削除するとData APIへの要求も鍵の拒否で返り、Data APIの状態を応答で見分けられない。そのため、Data APIの停止を確かめてから削除する。削除している間のData APIの停止は、ダッシュボードの表示で確かめる。
-- `supabase/config.toml`は`[api]`の`enabled`を書かないため、CDの`config push`はData APIの有効・無効を変えない(CLI v3.1.0)。止めるのも戻すのもダッシュボードで行う。本番のData APIが無効の間は、CDの`config push`がAPIの設定を書けず(`Remote API config has ... differences config push cannot write`、`the Data API is disabled on the project`)、公開するスキーマなども送られない。そのため、有効にした後に公開するスキーマを確かめる。
+- `supabase/config.toml`は`[api]`の`enabled`を書かないため、CDの`config push`はData APIの有効・無効を変えない(CLI v3.1.0)。止めるのも戻すのもダッシュボードで行う。本番のData APIが無効の間は、CDの`config push`がAPIの設定を書けず(`Remote API config has ... differences config push cannot write`、`the Data API is disabled on the project`)、公開するスキーマなども送られない。その間のCDが成功で終わると、以後の実行は`supabase/`に差分が無ければ設定を反映し直さないため、有効にした後に公開するスキーマを確かめ、必要ならCDを手動実行する。
 - 応答で区別できない場合が残る。Data APIが有効でも、PostgRESTがスキーマを読み込めない間は同じ503と`PGRST002`を返し、DBが読めれば停止と判定する。書き戻し、再開、公開、一時停止の直前の確かめで、回復した応答(`42501`)は不合格になる。
 
 ### 公開キーの交換と端末
@@ -83,7 +83,8 @@ Vaultは空の確認と復元の対象外のため、復元の前に新しいプ
   | 戻せないこと(失われた範囲) | 重要 | 一時 | 一度知れば足りる |
 
 - 復旧は、自分が出したお知らせだけを足し、消す。ほかのお知らせは変えない。出したときの`publishedAt`を障害対応記録([incident-record.md](incident-record.md))に残し、消すときは同じ`publishedAt`の記述だけを消す。再開の告知を出すときは、同じPRで停止の記述を消す。出し方は[01_triage.md](procedures/01_triage.md)の「告知を出す時」にある。
-- 告知は、アプリのビルドに入るため、PRのマージ、配信、端末のアプリの更新を経て届く。開いたままのアプリと、更新が遅れる端末には、画面を移る、または開き直すまで、遅れて届く。
+- 告知は、アプリのビルドに入るため、PRのマージ、CDによる公開、端末のアプリの更新を経て届く。開いたままのアプリと、更新が遅れる端末には、画面を移る、または開き直すまで、遅れて届く。
+- Supabaseのファイルを変えない告知は、CDが本番のDBに触れずに公開する。未反映のSupabaseの変更がmainに残っている間(反映の失敗が直るまで)は公開されない。失敗が一時的ならCDの実行を再実行し、原因が変更の内容にあるなら修正を足すPRをマージする。migrationが本番に一部でも適用された変更は、revertしても適用が失敗するため再開できない。
 - どの告知でも、端末のサイトのデータを消すよう求めない([公開キーの交換と端末](#公開キーの交換と端末))。認証の入口を止められていない場合は、サインインできないとは断定しない。端末にだけ残っていた記録の消失は、実際に該当する場合に限って伝える。
 - 開き直しとサインインし直しの文([公開キーの交換と端末](#公開キーの交換と端末))と、それを使う条件は、再開の告知の操作([05_resume.md](procedures/05_resume.md)の4-6、[06_switch.md](procedures/06_switch.md)の7-4)にある。
 
@@ -154,9 +155,13 @@ Vaultは空の確認と復元の対象外のため、復元の前に新しいプ
 
 保全とCDの判定:
 
-- 止まり始めの時刻は、`recovery stopped`の合格で記録し、稼働の応答と`recovery resumed`で外す。保全とCDの判定は、この時刻より後の実行だけを見る。
+- 止まり始めの時刻は、`recovery stopped`の合格で記録し、稼働の応答と`recovery resumed`で外す。保全の判定は、この時刻より後の実行だけを見る。
 - `recovery backup`は、止まり始めと認証の入口を止めた時刻の両方より後に起動した保全が無ければ、`Backup`を起動する。止め直した後と認証の入口を止めた後は、新しく取ることになる。
-- `recovery cd stopped`と`recovery cd running`は、mainの本番のIDを状態の本番、新しいプロジェクト、最初の旧本番と照合して、ふつうの反映、切り替え(`running`だけ)、戻し(`stopped`だけ)を見分け、どれでもなければCDを待たずに`NG`にする。CDは結果で判定する: 止まり始めの後のmainのCDの対象の変更を含む実行がすべて終わるのを待ち、最新の実行が成功していれば合格にする。記録の文言は見ない(反映先はmainの本番のIDで決まり、成否は実行の結果に出るため)。
+- `recovery cd stopped`と`recovery cd running`は、mainの本番のIDを状態の本番、新しいプロジェクト、最初の旧本番と照合して、ふつうの反映、切り替え(`running`だけ)、戻し(`stopped`だけ)を見分け、どれでもなければCDを待たずに`NG`にする。CDは、mainの先端のcommitの、最も新しく作られた実行の結果で判定する。
+  - 成功で終わっていれば合格にする。先端のcommitの実行の成功は、DBの反映と画面の公開が済んだことを表す。それより前のcommitの実行の成功では合格にしない(反映していない実行で合格しないため)。
+  - 実行中か待機中なら終わるのを待つ。待つ間にmainが進んだら、新しい先端で判定し直す。
+  - 成功以外で終わっていれば不合格にする。実行が一覧に現れなければ、短く待ってから不合格にする。どちらも`--dispatch`での起動を示す。
+  - `--dispatch`を付けると手動実行を起動し、その実行を同じ規則で判定する。
 - 切り替えと戻しの判定に合格した時に、状態の本番を更新する。旧本番のIDは障害対応記録にも書き(状態ファイルは後始末で消える)、旧本番の後始末はそれで対象を確かめる。
 - `recovery abort-new`は、中止した新しいプロジェクトを以後の書き戻し、`recovery sql base`、`recovery vault copy`の写し元にしない。
 - `recovery vault copy`の写し元は、最初は旧本番、作り直しでは前の新しいプロジェクトである。旧本番は一時停止の後は読めないため、作り直しでは読まない。そのため、作り直しでは前の新しいプロジェクトを`vault copy`の後に削除する。
@@ -181,14 +186,18 @@ CIで作れないもの(本番のData APIと認証の入口の応答、本番の
 
 | 置き場所 | 設定 |
 | --- | --- |
-| GitHub Secrets | `BACKUP_R2_ACCESS_KEY_ID`、`BACKUP_R2_SECRET_ACCESS_KEY`、`BACKUP_HEALTHCHECK_PING_URL`と、`cd.yml`が参照する認証の秘密 |
-| GitHub Variables | `BACKUP_R2_ENDPOINT`、`BACKUP_AGE_RECIPIENT`(`age`の公開鍵)、`GOOGLE_OAUTH_PROD_CLIENT_ID` |
+| GitHub Secrets | `BACKUP_R2_ACCESS_KEY_ID`、`BACKUP_R2_SECRET_ACCESS_KEY`、`BACKUP_HEALTHCHECK_PING_URL`、`VERCEL_TOKEN`(対象のチームに限定して発行する)と、`cd.yml`が参照する認証の秘密 |
+| GitHub Variables | `BACKUP_R2_ENDPOINT`、`BACKUP_AGE_RECIPIENT`(`age`の公開鍵)、`GOOGLE_OAUTH_PROD_CLIENT_ID`、`VERCEL_ORG_ID`、`VERCEL_PROJECT_ID` |
+| Vercelのプロジェクト | Root Directoryは`apps/web`、Production Branchは`main`、Rolling Releasesは無効(CDの公開の確かめが失敗するため) |
 | `apps/account-deletion-log/wrangler.toml` | `[vars]`の法定記録専用の`age`の公開鍵。置き場所はここだけで、`BACKUP_AGE_RECIPIENT`とは別の値。秘密ではない |
 | Cloudflare R2の画面 | `provision-records/`のライフサイクルとバケットロック(どちらも1096日)。設定した後に画面で読み戻して確かめる。日次の検査は、1097日(ライフサイクルの日数に`backups/`、`deletions/`と同じ1日を足した値)を過ぎて残る物を失敗にする |
 | `supabase/config.toml` | `[remotes.production]`の本番の接続先(`project_id`。CD、毎日のバックアップ、復旧用のシェルが読む唯一の置き場所。[本番の接続先](#本番の接続先))と認証の設定 |
 | 本番のVault | `account_deletion_log_endpoint`(WorkerのURL)、`account_deletion_log_key`(Workerの秘密`authKey`と同じ値) |
 | Vercelの本番の環境変数 | `NEXT_PUBLIC_SUPABASE_URL`、`NEXT_PUBLIC_SUPABASE_ANON_KEY`(本番の公開キー。通常は名前`default`の1件) |
 | Googleの管理画面 | 本番のクライアントの戻り先(`https://<プロジェクトID>.supabase.co/auth/v1/callback`) |
+
+CDは、gitのタグ`supabase-reflected`(DBと設定の反映に最後に成功したcommit。CDが付けて消す)から`supabase/`のmigration、設定、テンプレートに差分が無ければ、DBと設定を反映しない。
+復元などCI/CDの外で本番のDBか設定を変えた後と、GitHubの秘密か変数を変えた後は、CDをmainで手動実行して反映し直す。
 
 ### 運営者が持っておく物
 

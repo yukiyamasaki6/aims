@@ -680,66 +680,169 @@ add_cd_run() {
   add_run cd.yml push "${3:-completed}" "$1" 2 "${2:-$(origin_main)}" "" "${4:-0}"
 }
 cd_dispatches() { gh_calls workflow run cd.yml; }
+unfinished_runs() { jq '[.[] | select(.workflowFile == "cd.yml" and .status != "completed")] | length' "$work/gh/runs.json"; }
+sleeps() { calls '.name == "sleep"'; }
+# expect_unreleased <名前> <stopped|running>: 不合格で --dispatch を示し、自分では起動せず、状態を変えない。
+expect_unreleased() {
+  local before dispatches
+  before=$(cat "$state_file")
+  dispatches=$(cd_dispatches)
+  run "recovery cd $2"
+  expect_ng "$1"
+  check_contains "$scene_name: $1: --dispatch を示す" "--dispatch" "$run_last"
+  check "$scene_name: $1: 起動しない" "$dispatches" "$(cd_dispatches)"
+  check "$scene_name: $1: 状態を変えない" "$before" "$(cat "$state_file")"
+}
+# expect_released <名前>: 停止中と稼働中の両方で合格し、起動しない。
+expect_released() {
+  local mode
+  for mode in stopped running; do
+    run "recovery cd $mode"
+    expect_ok "$1(cd $mode)"
+  done
+  check "$scene_name: $1: 起動しない" 0 "$(cd_dispatches)"
+}
 
-if scene "CD(停止中): 停止の後のmainのCDが全て終わるのを待ち、最新の実行が成功なら、前の失敗を見ずに合格して停止を確かめる"; then
+if scene "CD: mainの先端の実行が成功なら、前のコミットの失敗を見ずに合格し、停止中は停止を確かめる"; then
   begin_stopped
-  push_commit supabase/migrations/29990101000001_verify_tools_first.sql
   add_cd_run failure
-  push_commit supabase/migrations/29990101000002_verify_tools_second.sql
-  add_cd_run success "" in_progress 2
+  push_commit supabase/migrations/29990101000001_verify_tools.sql
+  add_cd_run success
   : >"$work/http.log"
   run 'recovery cd stopped'
-  expect_ok "実行中の最新の実行を待った判定"
-  check_contains "$scene_name: 実行中の実行の終わりを待つ" "終了を待っています" "$run_output"
-  check "$scene_name: CDを起動しない" 0 "$(cd_dispatches)"
+  expect_ok "cd stopped"
   check "$scene_name: 停止を確かめる(本番への要求がある)" true \
     "$(jq -s --arg host "$prod_ref.supabase.co" 'any(.[]; .host == $host)' "$work/http.log")"
+  run 'recovery cd running'
+  expect_ok "cd running"
+  check "$scene_name: 起動しない" 0 "$(cd_dispatches)"
 fi
 
-if scene "CD(停止中): 最新の実行が失敗なら不合格にして --dispatch を示し、--dispatch はその度にmainで起動する"; then
+for status in in_progress pending; do
+  for conclusion in success failure; do
+    if scene "CD: 先端の実行が$status なら終わるのを待ち、結論($conclusion)で判定する"; then
+      begin_stopped
+      add_cd_run "$conclusion" "" "$status" 3
+      if [[ $conclusion == success ]]; then
+        run 'recovery cd stopped'
+        expect_ok "待った実行が成功"
+      else
+        expect_unreleased "待った実行が失敗" stopped
+      fi
+      check "$scene_name: 実行の終わりを待つ" 0 "$(unfinished_runs)"
+      check "$scene_name: 起動しない" 0 "$(cd_dispatches)"
+    fi
+  done
+done
+
+for conclusion in failure cancelled; do
+  if scene "CD: 先端の実行が $conclusion で終わっていれば不合格にし、起動しない"; then
+    begin_stopped
+    add_cd_run "$conclusion"
+    expect_unreleased "cd stopped" stopped
+    expect_unreleased "cd running" running
+  fi
+done
+
+for path in supabase/migrations/29990101000001_verify_tools.sql apps/web/verify-tools.txt; do
+  if scene "CD: 先端の実行が無ければ、前の成功があっても、短い待ちの後に不合格にする($path の変更)"; then
+    begin_stopped
+    add_cd_run success
+    push_commit "$path"
+    before=$(sleeps)
+    expect_unreleased "先端の実行が無い cd stopped" stopped
+    check "$scene_name: 実行が現れるのを待つ" true "$([[ $(sleeps) -gt $before ]] && echo true || echo false)"
+    expect_unreleased "先端の実行が無い cd running" running
+  fi
+done
+
+if scene "CD: 先端の実行が短い待ちの間に一覧へ現れたら、その実行を待って判定する"; then
   begin_stopped
   add_cd_run failure
-  run 'recovery cd stopped'
-  expect_ng "失敗したCD"
-  check_contains "$scene_name: --dispatch を示す" "--dispatch" "$run_last"
-  gh_scene '.dispatch["cd.yml"] = {outcome: "success"}'
-  run 'recovery cd stopped --dispatch'
-  expect_ok "1回目の --dispatch"
-  run 'recovery cd stopped --dispatch'
-  expect_ok "2回目の --dispatch"
-  check "$scene_name: CDの起動は2回" 2 "$(cd_dispatches)"
-  check_contains "$scene_name: 起動はmainを明示する" "--ref main" \
-    "$(jq -rs '[.[] | select(.name == "gh" and .args[0:2] == ["workflow", "run"]) | .args | join(" ")] | join("\n")' "$calls_log")"
-fi
-
-if scene "CD(停止中): 停止の後のコミットがCDの対象に触れていなければ、CDを起動せず停止の確かめだけを行う"; then
-  begin_stopped
-  push_commit apps/web/verify-tools.txt
-  run 'recovery cd stopped'
-  expect_ok "CDの対象に触れないコミット"
-  check "$scene_name: CDを起動しない" 0 "$(cd_dispatches)"
-fi
-
-if scene "CD(停止中): 停止の後のmigrationのコミットを含む実行が無ければ、待った後に不合格にして --dispatch を示す"; then
-  begin_stopped
-  before_change=$(origin_main)
   push_commit supabase/migrations/29990101000001_verify_tools.sql
-  add_cd_run success "$before_change"
+  jq -n --arg sha "$(origin_main)" --arg created "$(date -u -d "@$(($(date +%s) + 2))" +%Y-%m-%dT%H:%M:%SZ)" \
+    '{databaseId: 47000000100, workflowFile: "cd.yml", workflowName: "CD", event: "push", headBranch: "main", headSha: $sha,
+      status: "queued", conclusion: "", outcome: "success", createdAt: $created, polls: 1, log: ""}' >"$work/scene/appearing-run.json"
+  # 最初の待ちの間に、実行が一覧に現れる。
+  cat >"$work/scene/sleep.handler" <<'HANDLER'
+if [[ -f $VT_SCENE/appearing-run.json ]]; then
+  jq --slurpfile run "$VT_SCENE/appearing-run.json" '. + $run' "$VT_GH/runs.json" >"$VT_GH/runs.json.new"
+  mv "$VT_GH/runs.json.new" "$VT_GH/runs.json"
+  rm "$VT_SCENE/appearing-run.json"
+fi
+HANDLER
   run 'recovery cd stopped'
-  expect_ng "変更を含む実行の無いCD"
-  check_contains "$scene_name: --dispatch を示す" "--dispatch" "$run_last"
-  check "$scene_name: 示すだけで起動しない" 0 "$(cd_dispatches)"
+  expect_ok "後から現れた実行"
+  check "$scene_name: 現れた実行の終わりを待つ" 0 "$(unfinished_runs)"
+  check "$scene_name: 起動しない" 0 "$(cd_dispatches)"
 fi
 
-if scene "CD(稼働中): 最新の実行が成功なら合格し、失敗なら不合格にする"; then
+if scene "CD: 待つ間にmainが進んだら、新しい先端で判定し直し、前の先端の成功では合格にしない"; then
   begin_stopped
-  add_cd_run success
-  run 'recovery cd running'
-  expect_ok "成功した実行"
-  add_cd_run failure
-  run 'recovery cd running'
-  expect_ng "失敗した実行"
+  add_cd_run success "" in_progress 1
+  jq '.[-1].advance = "apps/web/verify-tools.txt"' "$work/gh/runs.json" >"$work/gh/runs.json.new"
+  mv "$work/gh/runs.json.new" "$work/gh/runs.json"
+  waited_head=$(origin_main)
+  expect_unreleased "待つ間のmainの前進" stopped
+  check "$scene_name: 前の先端の実行は終わり、mainは先へ進んでいる" "0:true" \
+    "$(unfinished_runs):$([[ $(origin_main) != "$waited_head" ]] && echo true || echo false)"
 fi
+
+# 同じコミットの2件の実行。add_run の作成の時刻で、作った順を決める。
+for later in success failure; do
+  earlier=$([[ $later == success ]] && echo failure || echo success)
+  for finish in 両方終了 後の実行が先に終わる; do
+    if scene "CD: 先端のコミットの実行が複数あれば、後に作られた実行の結果で判定する(先 $earlier、後 $later、$finish)"; then
+      begin_stopped
+      if [[ $finish == 両方終了 ]]; then
+        add_run cd.yml push completed "$earlier" 2 "$(origin_main)" ""
+        add_run cd.yml workflow_dispatch completed "$later" 60 "$(origin_main)" ""
+      else
+        add_run cd.yml push in_progress "$earlier" 2 "$(origin_main)" "" 6
+        add_run cd.yml workflow_dispatch in_progress "$later" 60 "$(origin_main)" "" 1
+      fi
+      if [[ $later == success ]]; then
+        expect_released "後の実行が成功"
+      else
+        expect_unreleased "後の実行が失敗 cd stopped" stopped
+        expect_unreleased "後の実行が失敗 cd running" running
+      fi
+    fi
+  done
+done
+
+for conclusion in success failure; do
+  if scene "CD: 停止の後の変更も実行も無ければ、停止の前からの先端の実行の結果($conclusion)で判定する"; then
+    GIT_COMMITTER_DATE="@$(($(date +%s) - 7200)) +0000" push_commit supabase/migrations/29990101000001_verify_tools.sql
+    add_run cd.yml push completed "$conclusion" -3600 "$(origin_main)" ""
+    begin_stopped
+    if [[ $conclusion == success ]]; then
+      expect_released "停止の前の成功"
+    else
+      expect_unreleased "停止の前の失敗" stopped
+    fi
+  fi
+done
+
+for conclusion in success failure; do
+  if scene "CD: --dispatch はmainで1回起動して終わりを待ち、起動した実行の結果($conclusion)で判定する"; then
+    begin_stopped
+    # 前の実行は、起動する実行と逆の結論にする。
+    add_run cd.yml push completed "$([[ $conclusion == success ]] && echo failure || echo success)" -60 "$(origin_main)" ""
+    gh_scene --arg conclusion "$conclusion" '.dispatch["cd.yml"] = {outcome: $conclusion, polls: 3}'
+    before=$(cat "$state_file")
+    run 'recovery cd stopped --dispatch'
+    if [[ $conclusion == success ]]; then
+      expect_ok "起動した実行が成功"
+    else
+      expect_ng "起動した実行が失敗"
+      check "$scene_name: 状態を変えない" "$before" "$(cat "$state_file")"
+    fi
+    check "$scene_name: 起動は1回で、終わりまで待つ" "1:0" "$(cd_dispatches):$(unfinished_runs)"
+    check_contains "$scene_name: 起動はmainを明示する" "--ref main" \
+      "$(jq -rs '[.[] | select(.name == "gh" and .args[0:2] == ["workflow", "run"]) | .args | join(" ")] | join("\n")' "$calls_log")"
+  fi
+done
 
 # ---- 切り替え、戻し、中止 ----
 change_row="update public.verify_tools_rows set value = 'changed' where id = 1;"
@@ -817,6 +920,32 @@ if scene "切り替え: CDの判定が不合格なら状態を変えず、成功
   run 'recovery cd running'
   expect_ok "成功した実行の後の判定"
   check "$scene_name: 本番のIDが新しいID" "PROD_REF=$new_ref" "$(state_lines PROD_REF)"
+fi
+
+if scene "切り替え: 切り替えの後にmainが進めば、切り替えのコミットの成功では状態を変えず、先端の実行の成功で切り替わる"; then
+  begin_switch
+  merge_ref "$new_ref" success
+  push_commit apps/web/verify-tools.txt
+  expect_unreleased "切り替えのコミットの実行だけが成功" running
+  check "$scene_name: 本番のIDを替えず、旧本番を記録しない" "PROD_REF=$prod_ref" "$(state_lines PROD_REF OLD_PROD_REF)"
+  add_cd_run success
+  run 'recovery cd running'
+  expect_ok "先端の実行が成功した後の判定"
+  check "$scene_name: 状態の本番と最初の旧本番" "PROD_REF=$new_ref OLD_PROD_REF=$prod_ref" "$(state_lines PROD_REF OLD_PROD_REF)"
+fi
+
+if scene "戻し: 戻しの後にmainが進めば、戻しのコミットの成功では状態を変えず、先端の実行の成功で戻る"; then
+  begin_switch
+  set_http prod stop
+  do_switch
+  merge_ref "$prod_ref" success
+  push_commit apps/web/verify-tools.txt
+  expect_unreleased "戻しのコミットの実行だけが成功" stopped
+  check "$scene_name: 状態の本番は新しいプロジェクトのまま" "PROD_REF=$new_ref" "$(state_lines PROD_REF)"
+  add_cd_run success
+  run 'recovery cd stopped'
+  expect_ok "先端の実行が成功した後の判定"
+  check "$scene_name: 状態の本番が旧本番" "PROD_REF=$prod_ref" "$(state_lines PROD_REF)"
 fi
 
 if scene "CD: mainの本番のIDが、状態の本番、新しいプロジェクト、旧本番のどれとも違えば、CDを待たずに不合格にする"; then

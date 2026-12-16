@@ -2,8 +2,6 @@
 # 復旧用のシェルのGitHubの操作(recovery/scripts/shell.sh が読む)。
 # 実行の待ち、保全、CDの起動と判定(切り替えと戻しの照合と状態の更新を含む)、中止の記録。PRは作らない(運営者が画面で作る)。
 
-_RECOVERY_CD_PATHS=(supabase/migrations supabase/config.toml supabase/templates)
-
 _recovery_gh() { # ghは、クローンのリポジトリを対象にする。
   (cd "$_RECOVERY_ROOT" && gh "$@")
 }
@@ -93,44 +91,32 @@ _recovery_op_backup() {
 
 # ---- CD ----
 
-# 止まり始め以後に作られたmainのCDの実行を、古い順に「ID コミット 状態 結論」の1行ずつで _recovery_runs に入れる。
-# 止まり始めの記録が無ければ、一覧の全てを対象にする。
-_recovery_cd_runs() {
-  local runs
-  runs=$(_recovery_gh run list --workflow cd.yml --branch main --limit 30 --json databaseId,headSha,createdAt,status,conclusion) ||
-    { _recovery_fail "CDの実行の一覧を取得できません"; return 1; }
-  _recovery_runs=$(jq -r --arg since "$(_recovery_state_get STOPPED_AT)" \
-    '[.[] | select($since == "" or .createdAt >= $since)] | sort_by(.createdAt, .databaseId) | .[] | "\(.databaseId) \(.headSha) \(.status) \(.conclusion)"' <<<"$runs")
-}
-
-# _recovery_cd <stopped|running> <期待するID> [--dispatch]: 止まり始め以後のmainのCDが全て終わるのを待ち、最新の実行の成否で判定する。
-# 止まり始め以後にCDの対象(cd.ymlのpaths)に触れたコミットがあれば、最新の実行はそのコミットを含んでいなければならない(マージの直後は、実行が一覧に出るまで待つ)。
+# _recovery_cd <stopped|running> <期待するID> [--dispatch]: mainの先端のcommitの、最も新しいCDの実行の成否で判定する。
+# 実行中と待機中は終わりを待ち、待つ間にmainが進んだら新しい先端で判定し直す(マージの直後は、実行が一覧に出るまで待つ)。
 # stopped は、続けて停止を確かめる。
 _recovery_cd() {
-  local mode=$1 expected=$2 dispatch=${3-} since change id sha status conclusion pending attempt=0
-  _recovery_tool gh jq && _recovery_fetch_main || return 1
+  local mode=$1 expected=$2 dispatch=${3-} tip runs id status conclusion attempt=0
+  _recovery_tool gh jq || return 1
   if [[ -n $dispatch ]]; then _recovery_dispatch_run cd.yml || return 1; fi
-  since=$(_recovery_state_get STOPPED_AT)
-  change=$(git -C "$_RECOVERY_ROOT" log -1 --format=%H ${since:+"--since=${since%%.*}Z"} origin/main -- "${_RECOVERY_CD_PATHS[@]}")
   while :; do
-    _recovery_cd_runs || return 1
-    read -r id sha status conclusion <<<"$(tail -n 1 <<<"$_recovery_runs")"
-    if [[ -z $id && -z $change && $mode == stopped ]]; then
-      _recovery_say "停止の後に、CDの対象(supabase/ の migrations、config.toml、templates)に触れるコミットとCDの実行が無いため、CDは待ちません"
-      break
-    elif [[ -n $id ]] && { [[ -z $change ]] || git -C "$_RECOVERY_ROOT" merge-base --is-ancestor "$change" "$sha" 2>/dev/null; }; then
-      pending=$(awk '$3 != "completed" { print $1; exit }' <<<"$_recovery_runs")
-      if [[ -z $pending ]]; then
-        [[ $conclusion == success ]] ||
-          { _recovery_fail "CDの実行 $id が成功していません($conclusion)。記録を確かめて原因を直してから、recovery cd $mode --dispatch で起動してください"; return 1; }
-        _recovery_say "CDの実行 $id は成功しています"
-        break
-      fi
-      _recovery_run_wait "$pending" || return 1
-    elif ((attempt++ < 12)); then
+    _recovery_fetch_main || return 1
+    tip=$(git -C "$_RECOVERY_ROOT" rev-parse origin/main)
+    runs=$(_recovery_gh run list --workflow cd.yml --branch main --limit 30 --json databaseId,headSha,createdAt,status,conclusion) ||
+      { _recovery_fail "CDの実行の一覧を取得できません"; return 1; }
+    read -r id status conclusion <<<"$(jq -r --arg tip "$tip" \
+      '[.[] | select(.headSha == $tip)] | sort_by(.createdAt, .databaseId) | last // empty | "\(.databaseId) \(.status) \(.conclusion)"' <<<"$runs")"
+    if [[ -z $id ]]; then
+      ((attempt++ < 12)) ||
+        { _recovery_fail "mainの先端のcommitのCDの実行がありません。recovery cd $mode --dispatch で起動してください"; return 1; }
       sleep 5
+    elif [[ $status != completed ]]; then
+      _recovery_run_wait "$id" || return 1
+      attempt=0
+    elif [[ $conclusion == success ]]; then
+      _recovery_say "CDの実行 $id は成功しています"
+      break
     else
-      _recovery_fail "停止の後のmainの変更を含むCDの実行がありません。recovery cd $mode --dispatch で起動してください"
+      _recovery_fail "CDの実行 $id が成功していません($conclusion)。記録を確かめて原因を直してから、recovery cd $mode --dispatch で起動してください"
       return 1
     fi
   done

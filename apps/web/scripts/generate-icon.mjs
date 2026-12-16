@@ -5,6 +5,7 @@ import pngToIco from "png-to-ico";
 import sharp from "sharp";
 
 // AIMS icon — the "aim ring" design: an archery sight's ring and pin.
+// デザインを変えたら`node apps/web/scripts/generate-icon.mjs`を実行し、出力の画像をコミットする。
 //
 // Shape: one mark region made of a ring (constant width from
 // RING_START_ANGLE_DEG to SWISH_START_ANGLE_DEG) whose outer edge stays a

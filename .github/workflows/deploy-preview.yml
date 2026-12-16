@@ -1,0 +1,78 @@
+name: Deploy Preview
+
+# 起動で選んだブランチの画面の配信とプレビューDBを、同じcommitの内容で作る。本番には触れない。
+# Vercelの自動配信は apps/web/vercel.json で止めているため、プレビューの画面はこの実行だけで作られる。
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-preview
+  # DBの作り直しを途中で取り消さないため
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  reset-preview-db:
+    name: Reset Preview Database
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA"
+      GOOGLE_OAUTH_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_PREVIEW_CLIENT_ID }}
+      GOOGLE_OAUTH_SECRET: ${{ secrets.GOOGLE_OAUTH_PREVIEW_CLIENT_SECRET }}
+      SMTP_PASSWORD: ${{ secrets.SMTP_PREVIEW_PASSWORD }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 3.1.0
+
+      # プレビューの接続先は supabase/config.toml の [remotes.preview] の project_id だけで決まる。読めなければ、linkの前に止まる。
+      - name: Link to Preview Project
+        run: |
+          ref=$(python3 recovery/scripts/project-ref.py preview)
+          echo "プレビューのプロジェクト: $ref"
+          supabase link --project-ref "$ref"
+
+      - name: Reset Preview DB
+        run: supabase db reset --remote --yes
+
+      - name: Push config to Preview Project
+        run: supabase config push --yes
+
+  deploy-preview-app:
+    name: Deploy Preview App
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ".node-version"
+
+      # 版は cd.yml と合わせる。
+      - name: Install Vercel CLI
+        run: npm install --global vercel@69.2.0
+
+      # Vercelの画面でどのブランチの配信かが分かるように、ブランチ名を付ける。
+      - name: Deploy the preview
+        run: |
+          url=$(vercel deploy --yes --meta githubDeployment=1 --meta githubCommitRef="$GITHUB_REF_NAME")
+          if [[ $url != https://* ]]; then
+            echo "::error::プレビューの配信のURLを取得できません。"
+            exit 1
+          fi
+          echo "プレビュー: $url(commit $GITHUB_SHA)" | tee -a "$GITHUB_STEP_SUMMARY"
