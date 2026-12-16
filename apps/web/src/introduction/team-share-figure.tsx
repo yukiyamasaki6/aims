@@ -34,11 +34,10 @@ const CIRCLE_X = CENTER_X - CIRCLE_DISTANCE / 2;
 // 輪の交点の、中心の高さからの距離
 const CROSS = Math.sqrt(CIRCLE_RADIUS ** 2 - (CIRCLE_DISTANCE / 2) ** 2);
 
-// 人は、拡大率scaleで拡大し、線の太さは逆数で補正して、図の座標で12にする。胴体(頭を含まない肩の形)の上下の中央を、輪の上の位置に置く。
+// 人は、全員を同じ拡大率PERSON_SCALEで拡大し、線の太さは逆数で補正して、図の座標で12にする。胴体(頭を含まない肩の形)の上下の中央を、輪の上の位置に置く。
 // 胴体の上端と下端の中間の、頭の中心からの下向きの距離(拡大率1)
 const PERSON_TORSO_MIDDLE = (PERSON_TORSO_TOP + PERSON_BOTTOM) / 2;
-const SELF_SCALE = 1.792;
-const MEMBER_SCALE = 1.152;
+const PERSON_SCALE = 1.152;
 // 左の輪の仲間の位置の角度(度。右向きが0、時計回り)。右の輪は左右対称
 const MEMBER_ANGLE = (215 * Math.PI) / 180;
 const MEMBER_X = CIRCLE_X + CIRCLE_RADIUS * Math.cos(MEMBER_ANGLE);
@@ -48,21 +47,18 @@ const PEOPLE = [
     id: "left",
     x: MEMBER_X,
     y: MEMBER_Y,
-    scale: MEMBER_SCALE,
     fill: PERSON_COLORS[0].fill,
   },
   {
     id: "both",
     x: CENTER_X,
     y: CENTER_Y + CROSS,
-    scale: MEMBER_SCALE,
     fill: PERSON_COLORS[1].fill,
   },
   {
     id: "right",
     x: mirror(MEMBER_X),
     y: MEMBER_Y,
-    scale: MEMBER_SCALE,
     fill: PERSON_COLORS[2].fill,
   },
   // 自分は、塗りがなく、最前面に描くため、最後に置く。
@@ -70,7 +66,6 @@ const PEOPLE = [
     id: "self",
     x: CENTER_X,
     y: CENTER_Y - CROSS,
-    scale: SELF_SCALE,
     fill: undefined,
   },
 ];
@@ -92,16 +87,16 @@ function ScaledPerson({
   fill,
   line = FIGURE_LINE,
 }: {
-  person: { x: number; y: number; scale: number };
+  person: { x: number; y: number };
   fill?: string;
   line?: number;
 }) {
-  const { x, y, scale } = person;
-  const head = y - PERSON_TORSO_MIDDLE * scale;
+  const { x, y } = person;
+  const head = y - PERSON_TORSO_MIDDLE * PERSON_SCALE;
   return (
     <g
-      transform={`translate(${x} ${head}) scale(${scale})`}
-      strokeWidth={line / scale}
+      transform={`translate(${x} ${head}) scale(${PERSON_SCALE})`}
+      strokeWidth={line / PERSON_SCALE}
     >
       <PersonMark x={0} y={0} fill={fill} />
     </g>
