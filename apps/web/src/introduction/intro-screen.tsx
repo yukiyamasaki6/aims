@@ -2,30 +2,68 @@
 
 import { useTranslations } from "next-intl";
 import { CloudFigure } from "./cloud-figure";
+import { CsvFigure } from "./csv-figure";
 import { HistoryFigure } from "./history-figure";
 import { IntroCard } from "./intro-card";
 import { OfflineFigure } from "./offline-figure";
 import { PresetFigure } from "./preset-figure";
 import { SetupFigure } from "./setup-figure";
 import { StartButton } from "./start-button";
+import { TeamRecordFigure } from "./team-record-figure";
+import { TeamShareFigure } from "./team-share-figure";
 
 const ITEMS = [
-  { id: "setup", bodies: ["setupBody1", "setupBody2"], Figure: SetupFigure },
+  {
+    id: "setup",
+    details: [
+      "setupDetail1",
+      "setupDetail2",
+      "setupDetail3",
+      "setupDetail4",
+      "setupDetail5",
+    ],
+    Figure: SetupFigure,
+  },
   {
     id: "preset",
-    bodies: ["presetBody1", "presetBody2"],
+    details: ["presetDetail1", "presetDetail2"],
     Figure: PresetFigure,
   },
-  { id: "cloud", bodies: ["cloudBody1", "cloudBody2"], Figure: CloudFigure },
+  {
+    id: "cloud",
+    details: ["cloudDetail1", "cloudDetail2"],
+    Figure: CloudFigure,
+  },
   {
     id: "offline",
-    bodies: ["offlineBody1", "offlineBody2"],
+    details: [],
     Figure: OfflineFigure,
   },
   {
+    id: "teamRecord",
+    details: [
+      "teamRecordDetail1",
+      "teamRecordDetail2",
+      "teamRecordDetail3",
+      "teamRecordDetail4",
+      "teamRecordDetail5",
+    ],
+    Figure: TeamRecordFigure,
+  },
+  {
+    id: "teamShare",
+    details: ["teamShareDetail1", "teamShareDetail2", "teamShareDetail3"],
+    Figure: TeamShareFigure,
+  },
+  {
     id: "history",
-    bodies: ["historyBody1", "historyBody2"],
+    details: ["historyDetail1", "historyDetail2", "historyDetail3"],
     Figure: HistoryFigure,
+  },
+  {
+    id: "csv",
+    details: ["csvDetail1", "csvDetail2"],
+    Figure: CsvFigure,
   },
 ] as const;
 
@@ -40,14 +78,15 @@ export function IntroScreen() {
         </h1>
         <StartButton />
       </div>
-      <div className="grid w-full gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))]">
-        {ITEMS.map(({ id, bodies, Figure }, index) => (
+      <div className="@container grid w-full gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))]">
+        {ITEMS.map(({ id, details, Figure }, index) => (
           <IntroCard
             key={id}
             number={String(index + 1).padStart(2, "0")}
             figure={<Figure />}
             title={t(`${id}Title`)}
-            body={bodies.map((key) => t(key))}
+            body={t(`${id}Body`)}
+            details={details.map((key) => t(key))}
           />
         ))}
       </div>

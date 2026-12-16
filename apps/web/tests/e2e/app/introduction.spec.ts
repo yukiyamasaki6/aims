@@ -23,6 +23,32 @@ function catchHeading(page: Page) {
   });
 }
 
+// 引数を取らない文言のキー。
+type IntroKey = Exclude<
+  Parameters<typeof introductionText>[0],
+  "introCardDetailsLabel"
+>;
+
+// 紹介の項目(見出しで特定する1件)の、見出し・本文と詳細。
+function introItem(
+  page: Page,
+  titleKey: IntroKey,
+  bodyKey: IntroKey,
+  detailKeys: IntroKey[],
+) {
+  const name = introductionText(titleKey);
+  const article = page.getByRole("article").filter({
+    has: page.getByRole("heading", { name, exact: true }),
+  });
+  return {
+    heading: article.getByRole("heading", { level: 2, name }),
+    body: article.getByText(introductionText(bodyKey), { exact: true }),
+    summary: article.locator("summary"),
+    lines: article.getByRole("listitem", { includeHidden: true }),
+    detailTexts: detailKeys.map((key) => introductionText(key)),
+  };
+}
+
 async function expectSignInScreen(page: Page) {
   await expect(page).toHaveURL(/\/signin$/);
   await expect(
@@ -64,6 +90,59 @@ test.describe("紹介画面(未認証)", () => {
       await expectCurrentLegalDocument(page, kind);
     });
   }
+});
+
+test.describe("紹介画面(未認証・JavaScriptを実行しない)", () => {
+  test.use({
+    storageState: { cookies: [], origins: [] },
+    javaScriptEnabled: false,
+  });
+
+  test("JavaScriptを実行せずに紹介画面を開くと、共同記録・チーム共有・CSVの紹介が読め、詳細を開いて閉じられる", async ({
+    page,
+  }) => {
+    const teamRecord = introItem(page, "teamRecordTitle", "teamRecordBody", [
+      "teamRecordDetail1",
+      "teamRecordDetail2",
+      "teamRecordDetail3",
+      "teamRecordDetail4",
+      "teamRecordDetail5",
+    ]);
+    const teamShare = introItem(page, "teamShareTitle", "teamShareBody", [
+      "teamShareDetail1",
+      "teamShareDetail2",
+      "teamShareDetail3",
+    ]);
+    const csv = introItem(page, "csvTitle", "csvBody", [
+      "csvDetail1",
+      "csvDetail2",
+    ]);
+
+    // 紹介画面を開き、見出しと本文を読む。詳細は閉じている。
+    await page.goto("/");
+    for (const item of [teamRecord, teamShare, csv]) {
+      await expect(item.heading).toBeVisible();
+      await expect(item.body).toBeVisible();
+      await expect(item.lines).toHaveText(item.detailTexts);
+      await expect(item.lines.filter({ visible: true })).toHaveCount(0);
+    }
+
+    // チームで記録する項目の詳細を押して開き、行を読む。
+    await teamRecord.summary.click();
+    await expect(teamRecord.lines.filter({ visible: true })).toHaveText(
+      teamRecord.detailTexts,
+    );
+
+    // もう一度押して、詳細を閉じる。
+    await teamRecord.summary.click();
+    await expect(teamRecord.lines.filter({ visible: true })).toHaveCount(0);
+
+    // チームで共有する項目の詳細を、キーボードで開いて行を読む。
+    await teamShare.summary.press("Enter");
+    await expect(teamShare.lines.filter({ visible: true })).toHaveText(
+      teamShare.detailTexts,
+    );
+  });
 });
 
 test.describe("紹介画面(認証済み)", () => {

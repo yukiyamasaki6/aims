@@ -2,13 +2,11 @@ import { FieldTarget } from "./field-target";
 import { FIGURE_BACKGROUND, FigureSvg } from "./figure-svg";
 import { PHONE_SCREEN_CENTER, PhoneFrame } from "./phone-frame";
 
-// 「オフラインでも、記録を止めない」の図。山間の射場で、通信が途切れたことを示すWi-Fiの斜線の下に、スマホを大きく置く。左右に木と茂み、右の丘に屋根付きの射場の的がある。
+// offline の項目の図。山間の射場で、通信が途切れたことを示すWi-Fiの斜線の下に、スマホを大きく置く。左右に木と茂み、右の丘に屋根付きの射場の的がある。
 // 構成: 地面と丘・木・茂み・射場の的・Wi-Fi・スマホ(PHONE)。
 // 線が他の線につながる端は、相手の線の中心線の上で終わる。自由端は、草の線、Wi-Fiの弧と斜線、地面の左右の端、樹冠の左右の先端、茂みの左下と右の先端である。
-// スマホ(左上の座標と拡大率。カード03と同じ設計の比率)
+// スマホ(左上の座標と拡大率。cloud の項目の図と同じ設計の比率)
 const PHONE = { x: 515, y: 341, scale: 2.38 };
-// スマホの中の的の縦の位置(画面の中央 101.5×拡大率 = 241.57 を、見た目に合わせて 241.6 にしたもの)
-const PHONE_TARGET_OFFSET_Y = 241.6;
 
 export function OfflineFigure() {
   return (
@@ -53,11 +51,11 @@ export function OfflineFigure() {
       <path d="M608.8 218.0A112 112 0 0 1 725.5 178.7M760.8 194.9A112 112 0 0 1 785.3 218.0M634.1 244.5A76 76 0 0 1 696.4 211.0M733.8 220.5A76 76 0 0 1 760.1 244.5" />
       <circle cx="697.07" cy="287" r="9" fill="currentColor" />
       <path d="M629.6 299.5 L764.6 164.5" />
-      {/* スマホ(カード03と同じ設計の比率) */}
+      {/* スマホ(cloud の項目の図と同じ設計の比率) */}
       <PhoneFrame x={PHONE.x} y={PHONE.y} scale={PHONE.scale}>
         <FieldTarget
           x={PHONE.x + PHONE_SCREEN_CENTER.x * PHONE.scale}
-          y={PHONE.y + PHONE_TARGET_OFFSET_Y}
+          y={PHONE.y + PHONE_SCREEN_CENTER.y * PHONE.scale}
           outer={123}
         />
       </PhoneFrame>

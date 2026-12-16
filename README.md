@@ -2,6 +2,8 @@
 
 # Archery Integrated Management System
 
+[AIMS公式サイト](https://aims-archery.com/)
+
 ## Purpose
 
 "To provide every archer with the premier tracking experience, growing together with peers through score analysis and sharing."
