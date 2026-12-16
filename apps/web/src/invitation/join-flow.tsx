@@ -17,7 +17,7 @@ import {
 } from "@/ui";
 import { useInvitationNavigation } from "./invitation-context";
 import { normalizeInviteCode } from "./invite-code";
-import type { InviteMatch } from "./invite-match-types";
+import type { InviteMatch } from "./invite-types";
 
 // 招待の先の1項目。項目名は先に描き、値は照会が終わるまで棒にする。
 type JoinRow<T> = {

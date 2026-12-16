@@ -22,10 +22,7 @@ export type Membership = {
   // 所有者のダイアログを開くときにラウンドを裏で取り直す。結果は待たず、失敗は黙って許す。
   load(roundId: string): void;
   // 有効期間は秒数で渡し、発行したコードと期限を返す。
-  issueCode(
-    roundId: string,
-    seconds: number | null,
-  ): Promise<FetchResult<InviteCode>>;
+  issueCode(roundId: string, seconds: number): Promise<FetchResult<InviteCode>>;
   deleteCode(roundId: string): Promise<FetchResult<null>>;
   // 招待の先のラウンド。参加はしない。
   lookupInvite(

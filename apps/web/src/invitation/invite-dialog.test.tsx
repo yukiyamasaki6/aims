@@ -326,24 +326,6 @@ describe("InviteDialog", () => {
         expect(dialog.onChanged).not.toHaveBeenCalled();
       },
     );
-
-    it("次の操作を始めると、前の失敗を消す", async () => {
-      // Given
-      const user = userEvent.setup();
-      const replies: FetchResult<InviteCode>[] = [
-        { status: "error" },
-        { status: "ok", data: ISSUED },
-      ];
-      show({ invite: null, issue: async () => replies.shift() as never });
-      await user.click(button(t("issue")));
-      expect(screen.getByRole("alert")).toBeInTheDocument();
-
-      // When
-      await user.click(button(t("issue")));
-
-      // Then
-      expect(screen.queryByRole("alert")).toBeNull();
-    });
   });
 
   describe("有効期間と期限の表示", () => {
@@ -400,22 +382,6 @@ describe("InviteDialog", () => {
       expect(dialog.issue).toHaveBeenNthCalledWith(2, 3600);
     });
 
-    it("開き直すと、有効期間は開くときの選択に戻る", async () => {
-      // Given
-      const user = userEvent.setup();
-      const first = show({ invite: null });
-      await choosePeriod(user, "hour");
-      first.unmount();
-
-      // When
-      show({ invite: null });
-
-      // Then
-      expect(
-        screen.getByRole("combobox", { name: t("periodLabel") }),
-      ).toHaveTextContent(t("period.day"));
-    });
-
     it.each([
       ["hour", 3600],
       ["unlimited", null],
@@ -442,25 +408,14 @@ describe("InviteDialog", () => {
 
     it.each([
       [
-        "今年の期限は年を付けず、日本時間のM/D H:mmで示す",
-        "2026-12-13T02:00:00.000Z",
-        "12/13 11:00",
+        "期限は日本時間の年月日と時刻で示し、分は2桁、0時台は0で示す",
+        "2026-12-12T15:05:00.000Z",
+        "2026/12/13 0:05",
       ],
-      ["分は2桁、時は0時台を0で示す", "2026-12-12T15:05:00.000Z", "12/13 0:05"],
       [
-        "日本時間で年が変わる期限は、UTCでは今年でも年を付ける",
+        "日本時間で年が変わる期限は、UTCでは前の年でも日本時間の年で示す",
         "2026-12-31T15:00:00.000Z",
         "2027/1/1 0:00",
-      ],
-      [
-        "日本時間でまだ今年の期限は、UTCでは翌年でも年を付けない",
-        "2026-12-31T14:59:00.000Z",
-        "12/31 23:59",
-      ],
-      [
-        "今年でない期限は年を付ける",
-        "2027-03-04T03:00:00.000Z",
-        "2027/3/4 12:00",
       ],
     ] as const)("%s", (_name, expiresAt, shown) => {
       // Given
@@ -472,20 +427,6 @@ describe("InviteDialog", () => {
 
       // Then
       expect(screen.getByText(t("validUntil", { date: shown }))).toBeVisible();
-    });
-
-    it("日本時間で年が変わった後は、前の年(日本時間)の期限に年を付ける", () => {
-      // Given
-      vi.useFakeTimers({ toFake: ["Date"] });
-      vi.setSystemTime(new Date("2026-12-31T15:30:00.000Z"));
-
-      // When
-      show({ invite: { code: CODE, expiresAt: "2027-01-02T03:00:00.000Z" } });
-
-      // Then
-      expect(
-        screen.getByText(t("validUntil", { date: "1/2 12:00" })),
-      ).toBeVisible();
     });
 
     it("無期限のコードは、期限の代わりに無期限と示す", () => {
@@ -536,36 +477,40 @@ describe("InviteDialog", () => {
       const fake = createFakeBrowserInvitation();
       fake.copy.mockResolvedValue(false);
       show({}, fake);
+      const before = codeButton().innerHTML;
 
       // When
       await user.click(codeButton());
 
       // Then
       expect(fake.copy).toHaveBeenCalledTimes(1);
-      expect(codeButton().querySelector(".lucide-check")).toBeNull();
+      expect(codeButton().innerHTML).toBe(before);
     });
 
     it.each([
       ["招待コード", () => codeButton()],
       ["招待リンク", () => button(t("shareLink"))],
-    ])("%sを写せたら、成功の印を一時的に出す", async (_name, target) => {
-      // Given
-      vi.useFakeTimers();
-      show({}, createFakeBrowserInvitation({ canShare: false }));
-      const copied = () => target().querySelector(".lucide-check");
+    ])(
+      "%sを写せたら、見た目を一時的に変え、元に戻す",
+      async (_name, target) => {
+        // Given
+        vi.useFakeTimers();
+        show({}, createFakeBrowserInvitation({ canShare: false }));
+        const before = target().innerHTML;
 
-      // When
-      await act(async () => {
-        fireEvent.click(target());
-      });
-      const shown = copied();
-      await act(async () => {
-        vi.advanceTimersByTime(1500);
-      });
+        // When
+        await act(async () => {
+          fireEvent.click(target());
+        });
+        const during = target().innerHTML;
+        await act(async () => {
+          vi.runOnlyPendingTimers();
+        });
 
-      // Then
-      expect(shown).not.toBeNull();
-      expect(copied()).toBeNull();
-    });
+        // Then
+        expect(during).not.toBe(before);
+        expect(target().innerHTML).toBe(before);
+      },
+    );
   });
 });

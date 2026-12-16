@@ -4,7 +4,7 @@ const HOUR = 60 * 60;
 const DAY = 24 * HOUR;
 
 // ラウンドの招待コードの有効期間。無期限はない。
-export const ROUND_INVITE_PERIODS: InvitePeriods = {
+export const ROUND_INVITE_PERIODS: InvitePeriods<number> = {
   options: [
     { id: "hour", seconds: HOUR },
     { id: "day", seconds: DAY },

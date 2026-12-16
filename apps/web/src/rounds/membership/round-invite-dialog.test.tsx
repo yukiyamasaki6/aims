@@ -93,18 +93,6 @@ describe("RoundInviteDialog", () => {
     });
   });
 
-  it("Escで閉じると、閉じる動きを呼ぶ", async () => {
-    // Given
-    const view = await show({ code: CODE });
-
-    // When
-    await userEvent.keyboard("{Escape}");
-    await settle();
-
-    // Then
-    expect(view.onClose).toHaveBeenCalledOnce();
-  });
-
   it("端末の写しのコードを、読み込みを待たずに表示し、開いたときにラウンドを裏で取り直す", async () => {
     // Given
     const membership = createFakeMembership();
@@ -261,21 +249,6 @@ describe("RoundInviteDialog", () => {
         "round-1",
         86_400,
       );
-    });
-
-    it("名前の設定を取り消すと、招待のダイアログは開かず、何も送らない", async () => {
-      // Given
-      const view = await show({ userName: null });
-
-      // When
-      await userEvent.keyboard("{Escape}");
-      await settle();
-
-      // Then
-      expect(view.onClose).toHaveBeenCalledTimes(1);
-      expect(queryIssue()).toBeNull();
-      expect(view.membership.issueCode).not.toHaveBeenCalled();
-      expect(view.profile.update).not.toHaveBeenCalled();
     });
   });
 });

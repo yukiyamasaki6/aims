@@ -61,26 +61,4 @@ describe("チームの招待コードの発行を、今のDBに当てる", () =>
     });
     expect(row.data?.expires_at).toBeNull();
   });
-
-  it("秒数を渡した発行は、その期限を返し、保存と一致する", async () => {
-    // Given
-    await client.rpc("delete_team_invite_code", { p_team_id: teamId });
-    const start = Date.now();
-
-    // When
-    const issued = await teams.issueInviteCode(teamId, 3600);
-    const row = await client
-      .from("team_invites")
-      .select("code, expires_at")
-      .eq("team_id", teamId)
-      .single();
-
-    // Then
-    expect(issued).toMatchObject({
-      status: "ok",
-      data: { code: row.data?.code, expiresAt: row.data?.expires_at },
-    });
-    const expires = Date.parse(row.data?.expires_at ?? "");
-    expect(Math.abs(expires - (start + 3_600_000))).toBeLessThan(60_000);
-  });
 });

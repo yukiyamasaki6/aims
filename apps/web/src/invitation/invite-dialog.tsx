@@ -72,8 +72,8 @@ function LinkShare({ url, text }: { url: string; text: string }) {
       type="button"
       variant="outline"
       aria-label={t("shareLink")}
-      // QRコードのすぐ右に8px空けて置く。幅360px未満は、右の余白に収まる大きさにする。
-      className="ml-2 size-12 justify-self-start rounded-full px-0 max-[359px]:size-10"
+      // QRコードのすぐ右に8px空けて置く。
+      className="ml-2 size-12 justify-self-start rounded-full px-0"
       onClick={() =>
         void (invitation.canShare()
           ? invitation.share({ text, url })
@@ -101,18 +101,14 @@ function Description({ text }: { text: string }) {
   );
 }
 
-// 期限の表示。無期限は「無期限」、期限は「M/D H:mmまで有効」で、年は今年でないときだけ付ける(年は、文言の設定の時間帯で比べる)。
+// 期限の表示。無期限は「無期限」、期限は「Y/M/D H:mmまで有効」(文言の設定の時間帯)。
 function Expiry({ expiresAt }: { expiresAt: string | null }) {
   const t = useTranslations("invitation");
   const format = useFormatter();
   if (expiresAt === null) return t("period.unlimited");
-  const date = new Date(expiresAt);
-  const year = { year: "numeric" } as const;
-  const otherYear =
-    format.dateTime(date, year) !== format.dateTime(new Date(), year);
   return t("validUntil", {
-    date: format.dateTime(date, {
-      ...(otherYear ? year : {}),
+    date: format.dateTime(new Date(expiresAt), {
+      year: "numeric",
       month: "numeric",
       day: "numeric",
       hour: "numeric",
@@ -123,22 +119,21 @@ function Expiry({ expiresAt }: { expiresAt: string | null }) {
 }
 
 // 発行の前の、有効期間の選択欄と「招待コードを発行」のボタン。選んだ期間は呼び出し側が持つ。
-function IssueForm({
+function IssueForm<Seconds extends number | null>({
   periods,
   selected,
   onSelect: setSelected,
   busy,
   onIssue,
 }: {
-  periods: InvitePeriods;
+  periods: InvitePeriods<Seconds>;
   selected: InvitePeriodId;
   onSelect: (id: InvitePeriodId) => void;
   busy: boolean;
-  onIssue: (seconds: number | null) => void;
+  onIssue: (seconds: Seconds) => void;
 }) {
   const t = useTranslations("invitation");
-  const seconds =
-    periods.options.find((o) => o.id === selected)?.seconds ?? null;
+  const option = periods.options.find((o) => o.id === selected);
   return (
     <>
       <div className="flex items-center justify-between gap-2">
@@ -162,7 +157,7 @@ function IssueForm({
         variant="outline"
         className={AREA}
         disabled={busy}
-        onClick={() => onIssue(seconds)}
+        onClick={() => option && onIssue(option.seconds)}
       >
         <Plus aria-hidden="true" />
         {t("issue")}
@@ -176,7 +171,7 @@ function sameInvite(a: InviteCode | null, b: InviteCode | null) {
   return a?.code === b?.code;
 }
 
-type InviteDialogProps = {
+type InviteDialogProps<Seconds extends number | null> = {
   onClose: () => void;
   title: string;
   // 参加した人にできること。
@@ -186,11 +181,11 @@ type InviteDialogProps = {
   // 端末が持つ招待コードと期限。発行していなければnull。期限が過ぎていれば表示しない。
   invite: InviteCode | null;
   // 有効期間の選択肢。
-  periods: InvitePeriods;
+  periods: InvitePeriods<Seconds>;
   // コードの参加の画面の経路。
   pathOf: (code: string) => string;
-  // 選んだ有効期間の秒数(無期限はnull)で発行し、発行したコードを返す。
-  issue: (seconds: number | null) => Promise<FetchResult<InviteCode>>;
+  // 選んだ有効期間の秒数(無期限を選べる機能ではnull)で発行し、発行したコードを返す。
+  issue: (seconds: Seconds) => Promise<FetchResult<InviteCode>>;
   // コードを無効化する。
   invalidate: () => Promise<FetchResult<unknown>>;
   // 発行・無効化の成功の後に、呼び出し側が持つコードを最新にする。
@@ -199,7 +194,7 @@ type InviteDialogProps = {
 
 // 招待のダイアログ。開いている間だけ描く。発行の前は有効期間の選択と発行のボタン、後はQRコード、コード、招待リンクの共有と、期限と枠付きの「無効化」を1行で中央に並べて出す。
 // コードは呼び出し側が持つ値を即座に出す。発行・無効化の成功は、応答から決めた表示を重ね、呼び出し側へ最新にするよう知らせる。失敗と通信できない場合は、表示を変えない(同じ操作を再試行できる)。
-export function InviteDialog({
+export function InviteDialog<Seconds extends number | null>({
   onClose,
   title,
   description,
@@ -210,7 +205,7 @@ export function InviteDialog({
   issue,
   invalidate,
   onChanged,
-}: InviteDialogProps) {
+}: InviteDialogProps<Seconds>) {
   const t = useTranslations("invitation");
   const shared = useTranslations("shared");
   const invitation = useInvitation();
@@ -272,9 +267,9 @@ export function InviteDialog({
             />
           ) : (
             <>
-              {/* QRコードは中央に置き、右の余白の上下中央に共有のボタンを置く。 */}
-              <div className="grid grid-cols-[1fr_auto_1fr] items-center">
-                <div className="col-start-2">
+              {/* QRコードは中央に置き(最大11rem。狭いときは列の幅に縮む)、右の余白の上下中央に共有のボタンを置く。 */}
+              <div className="grid grid-cols-[1fr_minmax(0,11rem)_1fr] items-center">
+                <div className="col-start-2 min-w-0">
                   <QrCode url={urlOf(invite.code)} />
                 </div>
                 <LinkShare url={urlOf(invite.code)} text={shareText} />

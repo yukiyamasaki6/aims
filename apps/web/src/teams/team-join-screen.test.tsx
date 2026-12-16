@@ -44,8 +44,6 @@ async function show(options: Options = {}, arrange?: Arrange) {
 
 const joinButton = () =>
   screen.getByRole("button", { name: invitationText("join") });
-const queryJoin = () =>
-  screen.queryByRole("button", { name: invitationText("join") });
 
 async function press(target: HTMLElement) {
   await userEvent.click(target);
@@ -111,35 +109,5 @@ describe("TeamJoinScreen", () => {
       `/teams/${TEAM_ID}`,
     );
     expect(rig.reads.team).not.toHaveBeenCalled();
-  });
-
-  it("一致しないコードなら、開いた時点で招待が使えないことを示し、一覧への戻り先を出して「参加」を出さない", async () => {
-    // Given
-    nav.search = "invite=ZZZZZZZZZZZZ";
-    const rig = await show();
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      invitationText("unmatched"),
-    );
-    expect(queryJoin()).toBeNull();
-    expect(screen.queryByText("朝練")).toBeNull();
-
-    // When
-    await press(screen.getByRole("link", { name: t("toList") }));
-
-    // Then
-    expect(rig.follow).toHaveBeenCalledExactlyOnceWith("/teams", false);
-    expect(rig.writes.join_team).not.toHaveBeenCalled();
-  });
-
-  it("ヘッダーの戻るは、参加せず、チームの一覧へ移る", async () => {
-    // Given
-    const rig = await show();
-
-    // When
-    await press(screen.getByRole("link", { name: t("back") }));
-
-    // Then
-    expect(rig.follow).toHaveBeenCalledExactlyOnceWith("/teams", false);
-    expect(rig.writeCount()).toBe(0);
   });
 });

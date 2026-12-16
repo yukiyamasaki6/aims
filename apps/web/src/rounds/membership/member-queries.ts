@@ -12,15 +12,9 @@ import { type DbRefusal, failureOfResponses, isRefusal } from "@/server";
 import type { MemberWrite } from "./member-outcome";
 
 type SetOwnerNumber = FunctionsOf<"rounds">["set_round_owner_number"];
-type IssueInviteCode = FunctionsOf<"rounds">["issue_round_invite_code"];
 
-// SQLは番号を外すnullを受け付けるが、生成型では数値だけになるため引数を補う。発行は、有効期間の型を呼び出し側(無期限を選べる招待のダイアログ)の型に合わせて補う(ラウンドの選択肢に無期限は無く、DBは列の制約でnullを拒否する)。
+// SQLは番号を外すnullを受け付けるが、生成型では数値だけになるため引数を補う。
 type MemberFunctions = {
-  issue_round_invite_code: Omit<IssueInviteCode, "Args"> & {
-    Args: Omit<IssueInviteCode["Args"], "p_valid_seconds"> & {
-      p_valid_seconds: number | null;
-    };
-  };
   set_round_owner_number: Omit<SetOwnerNumber, "Args"> & {
     Args: Omit<SetOwnerNumber["Args"], "p_shooter_number"> & {
       p_shooter_number: number | null;
@@ -82,7 +76,7 @@ export function createMemberQueries(database: MembershipDatabase) {
     // 発行したコードと期限を返す。主キーの違反(先に発行されていた)を含め、発行の失敗は全て失敗にする。
     async issueCode(
       roundId: string,
-      seconds: number | null,
+      seconds: number,
     ): Promise<QueryOutcome<InviteCode>> {
       const response = await database.rpc("issue_round_invite_code", {
         p_round_id: roundId,

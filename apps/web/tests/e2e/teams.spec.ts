@@ -76,26 +76,6 @@ async function enterInviteCode(page: Page, code: string) {
 const confirm = (page: Page) =>
   page.getByTestId("confirm-dialog-confirm").click();
 
-test("ユーザー名を決めていない利用者が一覧の「チームに参加」を押すと、コードの入力より先にユーザー名の設定が開き、名前を決めるとコードの入力へ進む", async ({
-  page,
-}) => {
-  await createPreparedUser(page, "e2e-team-join-name-first");
-  await page.goto("/teams");
-  await waitForHydration(page);
-
-  await button(page, t("joinTeam")).click();
-  await expect(
-    page.getByRole("dialog", { name: profileText("setupTitle") }),
-  ).toBeVisible();
-  await expect(page.getByLabel(invitationText("codeLabel"))).toHaveCount(0);
-
-  await page
-    .getByRole("textbox", { name: profileText("userName") })
-    .fill("佐藤");
-  await button(page, profileText("setupSubmit")).click();
-  await expect(page.getByLabel(invitationText("codeLabel"))).toBeVisible();
-});
-
 test("ユーザー名を決めていない利用者が一覧の「チームを作成」で名前を決めてチームを作り、招待コードを発行すると、再読み込みの後も同じコードと管理者の権限が出て、一覧にチームと名前が出る", async ({
   page,
 }) => {

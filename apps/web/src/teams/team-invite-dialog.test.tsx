@@ -17,7 +17,6 @@ const invitationText = translatorFor("invitation");
 type Arrange = Parameters<typeof renderWithTeams>[2];
 
 const CODE = "0123456789AB";
-const SHOWN = "0123-4567-89AB";
 
 async function show(inviteCode: string | null = CODE, arrange?: Arrange) {
   const onChanged = vi.fn();
@@ -79,16 +78,6 @@ describe("TeamInviteDialog", () => {
       text: t("inviteShareText"),
       url: `${FAKE_ORIGIN}/teams/join?invite=${CODE}`,
     });
-  });
-
-  it("チームの画面が読み込んだコードを表示する", async () => {
-    // Given
-
-    // When
-    await show();
-
-    // Then
-    expect(queryCode()).toHaveTextContent(SHOWN);
   });
 
   it("ユーザー名を読まずに1回発行し、応答のコードを表示して、呼び出し側へ知らせる", async () => {

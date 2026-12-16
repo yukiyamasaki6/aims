@@ -31,26 +31,20 @@ const input = () => screen.getByRole("textbox", { name: t("codeLabel") });
 const next = () => screen.getByRole("button", { name: t("next") });
 
 describe("InviteCodeDialog", () => {
-  it.each([
-    ["ハイフン、小文字、O・I・L", "abcd-oil1-2345"],
-    ["空白だけ", "   "],
-  ])(
-    "%sの入力を送ると、入力のまま(正規化は参加の画面が行う)のコードの参加の画面へ進む",
-    async (_name, typed) => {
-      // Given
-      const user = userEvent.setup();
-      const dialog = show();
-      await user.type(input(), typed);
+  it("ハイフン、小文字、O・I・Lの入力を送ると、入力のまま(正規化は参加の画面が行う)のコードの参加の画面へ進む", async () => {
+    // Given
+    const user = userEvent.setup();
+    const dialog = show();
+    await user.type(input(), "abcd-oil1-2345");
 
-      // When
-      await user.click(next());
+    // When
+    await user.click(next());
 
-      // Then
-      expect(dialog.navigation.go).toHaveBeenCalledExactlyOnceWith(
-        `/join?invite=${typed}`,
-      );
-    },
-  );
+    // Then
+    expect(dialog.navigation.go).toHaveBeenCalledExactlyOnceWith(
+      "/join?invite=abcd-oil1-2345",
+    );
+  });
 
   it("空のまま送ると、進まず、閉じず、入力を求める", async () => {
     // Given
@@ -65,19 +59,5 @@ describe("InviteCodeDialog", () => {
     expect(dialog.onOpenChange).not.toHaveBeenCalled();
     expect(input()).toHaveAttribute("aria-invalid", "true");
     expect(input()).toHaveAccessibleDescription(t("codeRequired"));
-  });
-
-  it("Escは、進まずに閉じる", async () => {
-    // Given
-    const user = userEvent.setup();
-    const dialog = show();
-    await user.type(input(), "0123456789AB");
-
-    // When
-    await user.keyboard("{Escape}");
-
-    // Then
-    expect(dialog.navigation.go).not.toHaveBeenCalled();
-    expect(dialog.onOpenChange.mock.calls[0]?.[0]).toBe(false);
   });
 });

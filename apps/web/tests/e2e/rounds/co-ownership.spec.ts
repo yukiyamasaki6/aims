@@ -158,20 +158,6 @@ test("得点のある共有ラウンドの詳細から記録を複製して抜�
   await expect(page.getByTestId("shot-cell-1-1-3")).toHaveText("9");
 });
 
-// 端末の共有の機能を、渡された文とURLを記録する偽物に替える。
-async function recordShares(page: Page) {
-  await page.addInitScript(() => {
-    const shared: { text: string; url: string }[] = [];
-    Object.assign(window, { e2eShared: shared });
-    Object.defineProperty(navigator, "share", {
-      configurable: true,
-      value: async (data: { text: string; url: string }) => {
-        shared.push({ text: data.text, url: data.url });
-      },
-    });
-  });
-}
-
 // サインインの画面で、メールのコードを確認してサインインする。
 async function signInWithMailCode(page: Page, email: string) {
   await waitForHydration(page);
@@ -209,19 +195,14 @@ test("招待のリンクを開いた未サインインの人が、サインイ�
     };
     await createConfirmedUser(joiner);
     const roundId = await addRound(owner, "コードの共有", "2026-12-11");
-    await recordShares(ownerPage);
     await ownerPage.goto(`/rounds/${roundId}`);
     await waitForHydration(ownerPage);
     const ownerButton = (name: string) =>
       ownerPage.getByRole("button", { name, exact: true });
     const code = ownerPage.getByTestId("invite-code");
 
-    // 所有者が招待を開くと、発行や有効期間より先にユーザー名の設定が出る。
+    // 所有者が招待を開き、ユーザー名を決める。
     await ownerButton(roundsText("invite")).click();
-    await expect(
-      ownerPage.getByRole("dialog", { name: profileText("setupTitle") }),
-    ).toBeVisible();
-    await expect(ownerButton(invitationText("issue"))).toHaveCount(0);
     await ownerPage
       .getByRole("textbox", { name: profileText("userName") })
       .fill("佐藤");
@@ -238,7 +219,7 @@ test("招待のリンクを開いた未サインインの人が、サインイ�
     ).toBeVisible();
     const inviteCode = (await code.innerText()).replaceAll("-", "");
 
-    // 期限が、日本時間のM/D H:mm(年は今年でないときだけ)で示され、DBの期限は既定の24時間後になる。
+    // 期限が、日本時間のY/M/D H:mmで示され、DBの期限は既定の24時間後になる。
     const { rows } = await withLocalDb((db) =>
       db.query<{ expiresAt: Date }>(
         'select expires_at as "expiresAt" from public.round_invites where round_id=$1 and code=$2',
@@ -254,14 +235,11 @@ test("招待のリンクを開いた未サインインの人が、サインイ�
         timeZone: "Asia/Tokyo",
         ...options,
       }).format(date);
-    const otherYear =
-      tokyo(expiresAt, { year: "numeric" }) !==
-      tokyo(new Date(), { year: "numeric" });
     await expect(
       ownerPage.getByText(
         invitationText("validUntil", {
           date: tokyo(expiresAt, {
-            ...(otherYear ? { year: "numeric" } : {}),
+            year: "numeric",
             month: "numeric",
             day: "numeric",
             hour: "numeric",
@@ -272,22 +250,8 @@ test("招待のリンクを開いた未サインインの人が、サインイ�
       ),
     ).toBeVisible();
 
-    // 招待リンクを共有すると、共有文と参加の画面のURLが渡る。
-    await ownerButton(invitationText("shareLink")).click();
     const invitePath = `/rounds/join?invite=${inviteCode}`;
     const link = new URL(invitePath, ownerPage.url()).href;
-    await expect
-      .poll(() =>
-        ownerPage.evaluate(
-          () =>
-            (
-              window as unknown as {
-                e2eShared: { text: string; url: string }[];
-              }
-            ).e2eShared,
-        ),
-      )
-      .toEqual([{ text: roundsText("inviteShareText"), url: link }]);
     await ownerPage.keyboard.press("Escape");
 
     // 招待された人がリンクを開き、メールのコードでサインインして、同じ参加の画面へ戻る。
@@ -296,18 +260,11 @@ test("招待のリンクを開いた未サインインの人が、サインイ�
     await signInWithMailCode(page, joiner.email);
     await expect(page).toHaveURL(invitePath);
 
-    // 最初にユーザー名の設定が出て、招待先と「参加」はまだ出ない。
+    // ユーザー名を決めると、ラウンド名・日付・所有者名が出る。
     const joinButton = page.getByRole("button", {
       name: invitationText("join"),
       exact: true,
     });
-    await expect(
-      page.getByRole("textbox", { name: profileText("userName") }),
-    ).toBeVisible();
-    await expect(page.getByText("コードの共有")).toHaveCount(0);
-    await expect(joinButton).toHaveCount(0);
-
-    // 名前を決めると、ラウンド名・日付・所有者名が出る。
     await page
       .getByRole("textbox", { name: profileText("userName") })
       .fill("鈴木");

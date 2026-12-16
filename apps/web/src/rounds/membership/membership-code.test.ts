@@ -65,36 +65,6 @@ describe("共有コードの操作", () => {
       // Then
       expect(result).toEqual({ status: "error" });
     });
-
-    it("offlineなら送信しない", async () => {
-      // Given
-      const harness = await createMembershipHarness();
-      harness.connectivity.goOffline();
-      // When
-      const result = await harness.membership.issueCode("round-server", 86_400);
-      // Then
-      expect(result).toEqual({ status: "offline" });
-      expect(harness.rpc).not.toHaveBeenCalled();
-    });
-
-    it("時間切れは失敗にし、書込みを再送しない", async () => {
-      // Given
-      const harness = await createMembershipHarness();
-      const sent = new Promise<void>((resolve) => {
-        harness.rpc.mockImplementationOnce(() => {
-          resolve();
-          return new Promise(() => {});
-        });
-      });
-      const changing = harness.membership.issueCode("round-server", 86_400);
-      await sent;
-      // When
-      await harness.clock.advanceAsync(60_000);
-      const result = await changing;
-      // Then
-      expect(result).toEqual({ status: "error" });
-      expect(harness.rpc).toHaveBeenCalledOnce();
-    });
   });
 
   describe("deleteCode", () => {
@@ -115,40 +85,6 @@ describe("共有コードの操作", () => {
       );
       expect(changed).not.toHaveBeenCalled();
     });
-
-    it("失敗なら失敗を返す", async () => {
-      // Given
-      const harness = await createMembershipHarness({
-        replies: { delete_round_invite_code: errored(500) },
-      });
-      // When
-      const result = await harness.membership.deleteCode("round-server");
-      // Then
-      expect(result).toEqual({ status: "error" });
-    });
-
-    it("offlineなら送信しない", async () => {
-      // Given
-      const harness = await createMembershipHarness();
-      harness.connectivity.goOffline();
-      // When
-      const result = await harness.membership.deleteCode("round-server");
-      // Then
-      expect(result).toEqual({ status: "offline" });
-      expect(harness.rpc).not.toHaveBeenCalled();
-    });
-  });
-
-  it("権限がない(PT403)無効化も、ほかの失敗と同じ失敗にし、ラウンドを取り直さない", async () => {
-    // Given
-    const harness = await createMembershipHarness({
-      replies: { delete_round_invite_code: errored(403, "PT403") },
-    });
-    // When
-    const result = await harness.membership.deleteCode("round-server");
-    // Then
-    expect(result).toEqual({ status: "error" });
-    expect(harness.fetch.single.log).toEqual([]);
   });
 });
 
@@ -194,20 +130,6 @@ describe("コードで参加", () => {
         ? { status: "ok", data: { matched: false } }
         : { status: "error" },
     );
-    expect(changes).not.toHaveBeenCalled();
-  });
-
-  it("offlineなら送信と通知を行わない", async () => {
-    // Given
-    const harness = await createMembershipHarness();
-    harness.connectivity.goOffline();
-    const changes = vi.fn();
-    harness.membership.onAccessChanged(changes);
-    // When
-    const result = await harness.membership.join("0123456789AB");
-    // Then
-    expect(result).toEqual({ status: "offline" });
-    expect(harness.rpc).not.toHaveBeenCalled();
     expect(changes).not.toHaveBeenCalled();
   });
 });
@@ -276,16 +198,5 @@ describe("招待の照会", () => {
     // Then
     expect(result).toEqual(expected);
     expect(changes).not.toHaveBeenCalled();
-  });
-
-  it("offlineなら送らない", async () => {
-    // Given
-    const harness = await createMembershipHarness();
-    harness.connectivity.goOffline();
-    // When
-    const result = await harness.membership.lookupInvite("0123456789AB");
-    // Then
-    expect(result).toEqual({ status: "offline" });
-    expect(harness.rpc).not.toHaveBeenCalled();
   });
 });

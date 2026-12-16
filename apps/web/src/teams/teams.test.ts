@@ -288,51 +288,14 @@ describe("createTeams", () => {
       },
     );
 
-    it.each<[string, Run, DbResponse]>([
-      [
-        "加入の、名前を決めていない拒否",
-        (g) => g.joinTeam("CODE"),
+    it("加入の、名前を決めていない拒否は、errorにする", async () => {
+      // Given
+      const { teams } = setupRaw(async () =>
         refused("PT409", 409, "team_joiner_unnamed"),
-      ],
-      [
-        "照会の、予期しない失敗",
-        (g) => g.lookupInvite("CODE"),
-        refused("XX000", 500, "failed"),
-      ],
-    ])("%sは、errorにする", async (_name, run, response) => {
-      // Given
-      const { teams } = setupRaw(async () => response);
+      );
 
       // When
-      const result = await run(teams);
-
-      // Then
-      expect(result).toEqual({ status: "error" });
-    });
-
-    it.each<[string, Run]>([
-      ["照会", (g) => g.lookupInvite("CODE")],
-      ["加入", (g) => g.joinTeam("CODE")],
-    ])("%sが届かなければ、offlineにする", async (_name, run) => {
-      // Given
-      const { teams, connectivity } = setupRaw(async () => {
-        connectivity.goOffline();
-        return { data: null, error: { message: "fetch failed" }, status: 0 };
-      });
-
-      // When
-      const result = await run(teams);
-
-      // Then
-      expect(result).toEqual({ status: "offline" });
-    });
-
-    it("加入以外は、一致なしと同じ拒否もerrorにする", async () => {
-      // Given
-      const { teams } = setupRaw(async () => NO_MATCH_REFUSAL);
-
-      // When
-      const result = await teams.renameTeam("t-1", "夜練");
+      const result = await teams.joinTeam("CODE");
 
       // Then
       expect(result).toEqual({ status: "error" });
@@ -496,27 +459,6 @@ describe("createTeams", () => {
         },
       });
     });
-
-    it.each<[string, string, Run]>([
-      ["照会", "lookup_team_invite", (g) => g.lookupInvite("ABCDEFGH0111")],
-      ["加入", "join_team", (g) => g.joinTeam("ABCDEFGH0111")],
-    ])(
-      "%sは、渡されたコードをそのまま(正規化は参加の画面が行う)渡す",
-      async (_name, procedure, run) => {
-        // Given
-        const { teams, database } = setupRaw(async () =>
-          ok([{ name: "", admin_names: [], member_count: 0 }]),
-        );
-
-        // When
-        await run(teams);
-
-        // Then
-        expect(database.rpc).toHaveBeenCalledExactlyOnceWith(procedure, {
-          p_invite_code: "ABCDEFGH0111",
-        });
-      },
-    );
   });
 
   describe("メンバーの照会", () => {

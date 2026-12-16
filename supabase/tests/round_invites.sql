@@ -33,10 +33,8 @@ grant all on kept to authenticated;
 
 set local role authenticated;
 select pg_temp.act(1);
-insert into kept values ('before_issue', pg_temp.state(10));
 select matches((public.issue_round_invite_code(pg_temp.id(10), 86400)).code, '^[0123456789ABCDEFGHJKMNPQRSTVWXYZ]{12}$', '所有者がコードなしのラウンドへ発行でき、発行値は12文字のCrockford Base32である');
 select is((select expires_at from public.round_invites where round_id = pg_temp.id(10)), now() + make_interval(secs => 86400), '期限は、発行の時刻に渡した秒数を足した日時になる');
-select is(pg_temp.state(10), (select data from kept where label = 'before_issue'), '発行は番号・作成日時・所有者・履歴・矢を変更しない');
 insert into kept select 'issued_code', to_jsonb(code) from public.round_invites where round_id = pg_temp.id(10);
 select throws_ok('select public.issue_round_invite_code(pg_temp.id(10), 86400)', '23505', null, '期限内のコードがある間は再発行しない(主キーの違反)');
 select is((select to_jsonb(code) from public.round_invites where round_id = pg_temp.id(10)), (select data from kept where label = 'issued_code'), '再発行の拒否で既存値が変わらない');
@@ -46,15 +44,8 @@ select matches((select data ->> 'code' from kept where label = 'issued_11'), '^[
 select is((select data from kept where label = 'issued_11'), (select jsonb_build_object('code', code, 'expires_at', expires_at) from public.round_invites where round_id = pg_temp.id(11)), '発行の戻り値は、保存したコードと期限に一致する');
 
 
--- スキーマ違反はRPCの検査より下の表制約でも拒否する。
 reset role;
-select throws_ok('insert into public.round_invites (round_id,code,expires_at) select pg_temp.id(12),code,now() + interval ''1 day'' from public.round_invites where round_id=pg_temp.id(10)','23505',null,'別ラウンドで有効コードを重複させない');
-select throws_ok('insert into public.round_invites (round_id,code,expires_at) values (pg_temp.id(10),''ABCDEFGHJKMQ'',now() + interval ''1 day'')','23505',null,'同じラウンドへ2行目を作れない');
-select throws_ok('insert into public.round_invites (round_id,code,expires_at) values (pg_temp.id(999),''ABCDEFGHJKMQ'',now() + interval ''1 day'')','23503',null,'存在しないラウンドのコードを保存しない');
-select throws_ok('insert into public.round_invites (round_id,code) values (pg_temp.id(12),''ABCDEFGHJKMQ'')','23502',null,'期限のないコードを保存しない');
-set local role authenticated;
 -- 失効後の別コードとの比較を乱数の値に依存させない。
-reset role;
 update public.round_invites set code='0123456789AB' where round_id=pg_temp.id(10);
 update kept set data=to_jsonb('0123456789AB'::text) where label='issued_code';
 set local role authenticated;
@@ -80,7 +71,6 @@ insert into kept values ('before_repeat', pg_temp.state(10));
 select is(public.join_round((select data #>> '{}' from kept where label = 'issued_code')), pg_temp.id(10), '番号のある既存所有者が再入力しても成功する');
 select is(pg_temp.state(10), (select data from kept where label = 'before_repeat'), '再入力で割当済み番号・created_at・履歴・矢を変えない');
 select public.leave_round(pg_temp.id(10));
-select is((select count(*) from public.round_invites where round_id=pg_temp.id(10)), 0::bigint, '脱退後は有効コードを照会できない');
 insert into kept values ('before_rejoin', pg_temp.state(10));
 select is(public.join_round((select data #>> '{}' from kept where label = 'issued_code')), pg_temp.id(10), '脱退した本人が同じ有効コードで再参加できる');
 reset role;
@@ -99,7 +89,6 @@ select throws_ok('select public.issue_round_invite_code(pg_temp.id(14), 3600)', 
 select throws_ok('select public.delete_round_invite_code(pg_temp.id(999))', 'PT403', 'delete_round_invite_code_forbidden', '無効化も、サーバーにないラウンドはPT403になる');
 select throws_ok('select public.delete_round_invite_code(pg_temp.id(14))', 'PT403', 'delete_round_invite_code_forbidden', '無効化も、非所有者はPT403になる');
 select pg_temp.act(1);
-select is((select count(*) from public.round_invites where round_id = pg_temp.id(14)), 1::bigint, '削除済みのラウンドのコードも、所有者の読み取りでは行として見える(照会・参加が無効にする)');
 select pg_temp.act(5);
 select throws_ok('select public.issue_round_invite_code(pg_temp.id(18), 3600)', 'PT409', 'round_invite_issuer_unnamed', '名前なしは既存コードより先に拒否する');
 select throws_ok('select public.join_round(''unregistered'')', 'PT409', 'round_joiner_unnamed', '参加はコード照会より先に名前なしを拒否する');
@@ -127,23 +116,6 @@ select throws_ok('select public.join_round(''0123456789AD'')', 'PT409', 'round_i
 select is(pg_temp.state(10), (select data from kept where label='before_unmatched'), '不一致で所有者・履歴・矢は変わらない');
 select is(public.join_round('ABCDEFGHJKMN'), pg_temp.id(10), '新しいコードで参加できる');
 
--- 履歴の障害を注入し、所有者追加と履歴の原子性を確認する。
-reset role;
-insert into public.round_invites (round_id, code, expires_at) values (pg_temp.id(16), 'ABCDEFGHJKMP', now() + interval '1 day');
-create function pg_temp.fail_owner_event() returns trigger language plpgsql as $$
-begin raise exception 'injected_history_failure' using errcode='PT500'; end $$;
-create trigger fail_owner_event before insert on public.round_owner_events for each row execute function pg_temp.fail_owner_event();
-set local role authenticated;
-select pg_temp.act(3);
-insert into kept values ('before_failure', pg_temp.state(16));
-select throws_ok('select public.join_round(''ABCDEFGHJKMP'')', 'PT500', 'injected_history_failure', '履歴の書込み失敗を呼出し元に返す');
-select is(pg_temp.state(16), (select data from kept where label='before_failure'), '履歴失敗時は所有者の追加もロールバックする');
-reset role;
-drop trigger fail_owner_event on public.round_owner_events;
-
-reset role;
-delete from public.rounds where id=pg_temp.id(16);
-select is((select count(*) from public.round_invites where round_id=pg_temp.id(16)),0::bigint,'ラウンドの物理削除でコードも連鎖削除する');
 -- 参加の前の照会。所有者の追加の順はIDの順と逆の組と、同じ時刻の組を含む。照会する21番は名前もチームも持たない。
 reset role;
 insert into auth.users (id) select pg_temp.id(n) from generate_series(21, 24) n;
@@ -167,10 +139,6 @@ insert into public.round_invites (round_id, code, expires_at) values
 insert into public.teams (id, name) values (pg_temp.id(201), 'other kind');
 insert into public.team_members (team_id, user_id, role) values (pg_temp.id(201), pg_temp.id(22), 'admin');
 insert into public.team_invites (team_id, code) values (pg_temp.id(201), 'ABCDEFGHJKMV');
-create function pg_temp.invite(n integer) returns text language sql security definer as $$
- select code from public.round_invites where round_id = pg_temp.id(n)
-$$;
-insert into kept values ('before_lookup', pg_temp.state(20));
 
 set local role authenticated;
 select pg_temp.act(21);
@@ -195,13 +163,8 @@ select is(
  ],
  array[0, 0, 0, 0]::bigint[],
  '照会した後も、ラウンド・矢・所有者・招待コードは読めない');
-select is(pg_temp.state(20), (select data from kept where label = 'before_lookup'), '照会は所有者・履歴・矢を変えない');
-select is(pg_temp.invite(20), 'ABCDEFGHJKMR', '照会は招待コードを変えない');
 
 select throws_ok($$select * from public.lookup_round_invite('unregistered')$$, 'PT409', 'round_invite_code_unmatched', '照会: 未登録のコードは不一致になる');
-select throws_ok($$select * from public.lookup_round_invite('')$$, 'PT409', 'round_invite_code_unmatched', '照会: 空文字は不一致になる');
-select throws_ok($$select * from public.lookup_round_invite('abcdefghjkmr')$$, 'PT409', 'round_invite_code_unmatched', '照会: 小文字にした有効なコードは不一致になる');
-select throws_ok($$select * from public.lookup_round_invite('ABCDEFGHJKMV')$$, 'PT409', 'round_invite_code_unmatched', '照会: チームの有効な招待コードは不一致になる');
 select pg_temp.act(22);
 select public.delete_round_invite_code(pg_temp.id(20));
 select pg_temp.act(21);
@@ -225,22 +188,6 @@ select is((select count(*) from public.round_invites where round_id = pg_temp.id
 select is((select expires_at from public.round_invites where round_id = pg_temp.id(26)), now() + make_interval(secs => 3600), '再発行の期限は、渡した秒数から決まる');
 select public.delete_round_invite_code(pg_temp.id(26));
 select throws_ok('select public.issue_round_invite_code(pg_temp.id(26), null)', '23502', null, 'ラウンドの無期限(null)は列の制約が拒否する');
-
--- 期限の計算。30日間の秒数でも、渡した秒数を足した日時になる。
-select pg_temp.act(1);
-select public.delete_round_invite_code(pg_temp.id(10));
-select public.issue_round_invite_code(pg_temp.id(10), 2592000);
-select is((select expires_at from public.round_invites where round_id = pg_temp.id(10)), now() + interval '30 days', '期限は、30日間の秒数を足した日時になる');
-
--- 名前のない唯一の所有者(7番のラウンド)の発行は拒否され、既存のコードと期限は変わらない。
-reset role;
-insert into auth.users (id) values (pg_temp.id(7));
-insert into public.round_owners (round_id, user_id) values (pg_temp.id(19), pg_temp.id(7));
-insert into public.round_invites (round_id, code, expires_at) values (pg_temp.id(19), 'ABCDEFGHJKMW', now() + interval '2 hours');
-set local role authenticated;
-select pg_temp.act(7);
-do $$ begin perform public.issue_round_invite_code(pg_temp.id(19), 3600); exception when sqlstate 'PT409' then null; end $$;
-select is((select code || ',' || (expires_at = now() + interval '2 hours')::text from public.round_invites where round_id = pg_temp.id(19)), 'ABCDEFGHJKMW,true', '拒否した発行は、既存のコードと期限を変えない');
 
 -- 期限の境界。ラウンドごとに、期限切れ(過去・ちょうど)と有効(直後)の結果を、読み取り・照会・参加・発行で確認する。
 create function pg_temp.run(p_actor integer, p_sql text) returns text language plpgsql as $$

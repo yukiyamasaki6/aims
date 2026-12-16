@@ -22,7 +22,7 @@ export function QrCode({ url }: { url: string }) {
       aria-label={t("qrLabel")}
       viewBox={`${-MARGIN} ${-MARGIN} ${width} ${width}`}
       shapeRendering="crispEdges"
-      className="block size-44 rounded-lg border max-[359px]:size-[158px]"
+      className="block aspect-square w-full rounded-lg border"
     >
       <rect x={-MARGIN} y={-MARGIN} width={width} height={width} fill="white" />
       <path d={path} fill="black" />
