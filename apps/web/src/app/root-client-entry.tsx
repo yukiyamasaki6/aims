@@ -141,11 +141,12 @@ function composeApp() {
     closedNotices: createClosedNoticeStore(storage),
     // アプリの中のリンクの移動。新しい版へ替わっていれば、保存を待ってからページ全体を読み込む。
     follow: activation.follow,
-    // 描く前の判定(audience-gate.ts)のうち、描いた後・描画の前に行うもの。<html>の印を端末の識別情報に合わせ、今の場所の画面を見せてはいけなければ、ページ全体を置き換えて移る。
-    admit: () => {
+    // 描く前の判定(audience-gate.ts)のうち、描いた後・描画の前に行うもの。<html>の印を端末の識別情報に合わせ、開いた画面(パス)を見せてはいけなければ、ページ全体を置き換えて移る。
+    admit: (pathname: string) => {
       const signedIn = localIdentity.read() !== null;
       document.documentElement.toggleAttribute(SIGNED_IN_ATTRIBUTE, signedIn);
-      const destination = redirectOf(window.location, signedIn);
+      const { search, hash } = window.location;
+      const destination = redirectOf({ pathname, search, hash }, signedIn);
       if (destination !== null) pageNavigation.loadReplacing(destination);
     },
     // 記録の利用者(この文書の間、変わらない)を端末の識別情報から決めて記録を始めてから、識別情報の追従と、版の切替の見張りを始める。追従をやめる関数を返す。
@@ -179,8 +180,7 @@ export function RootClientEntry({ children }: { children: ReactNode }) {
   // アプリ全体の領域の高さ(根の枠が決める)を、スタンドアロンでは実測の可視の高さに合わせる。
   useAppHeight();
   // 開いた画面ごとに、描画の前に判定する。画面ごとには判定しない。
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 判定は今の場所を読むので、パスが変わるたびに行う。
-  useLayoutEffect(() => app.admit(), [app, pathname]);
+  useLayoutEffect(() => app.admit(pathname), [app, pathname]);
   useEffect(() => app.start(), [app]);
 
   return (
