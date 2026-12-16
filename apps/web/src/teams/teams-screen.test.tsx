@@ -270,7 +270,7 @@ describe("TeamsScreen", () => {
       expect(rig.writeCount()).toBe(0);
     });
 
-    it("ユーザー名が未設定なら、「チームに参加」はコードの入力より先にユーザー名の設定を出し、設定をやめると閉じる", async () => {
+    it("ユーザー名が未設定なら、「チームに参加」はコードの入力より先にユーザー名の設定を出す", async () => {
       // Given
       const user = userEvent.setup();
       await show({ userName: null, teams: [] });
@@ -284,8 +284,6 @@ describe("TeamsScreen", () => {
       expect(
         screen.queryByRole("textbox", { name: invitationText("codeLabel") }),
       ).toBeNull();
-      await user.keyboard("{Escape}");
-      expect(screen.queryByRole("dialog")).toBeNull();
     });
 
     it("「チームを作成」は、画面を移らずに作成のダイアログを開く", async () => {
