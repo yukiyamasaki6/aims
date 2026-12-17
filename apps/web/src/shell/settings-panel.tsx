@@ -1,10 +1,18 @@
 "use client";
 
-import { Bell, FileText, type LucideIcon, UserRound, X } from "lucide-react";
+import {
+  Bell,
+  FileText,
+  type LucideIcon,
+  Mail,
+  UserRound,
+  X,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { MouseEvent, ReactNode } from "react";
 import {
   SETTINGS_ACCOUNT_HASH,
+  SETTINGS_CONTACT_HASH,
   SETTINGS_LEGAL_HASH,
   SETTINGS_NOTICES_HASH,
 } from "@/routes";
@@ -77,6 +85,14 @@ export function SettingsPanel({
               onSelect={() => onMove("legal")}
             >
               {t("legalTitle")}
+            </CategoryLink>
+            <CategoryLink
+              href={SETTINGS_CONTACT_HASH}
+              icon={Mail}
+              current={view === "contact"}
+              onSelect={() => onMove("contact")}
+            >
+              {t("contactTitle")}
             </CategoryLink>
           </nav>
           <div className="min-h-0 min-w-0 flex-1">

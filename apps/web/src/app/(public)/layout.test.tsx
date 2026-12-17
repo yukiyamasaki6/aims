@@ -4,11 +4,12 @@ import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import PublicLayout from "./layout";
 
+const contactText = translatorFor("contact");
 const legalText = translatorFor("legal");
 const sharedText = translatorFor("shared");
 
 describe("PublicLayout", () => {
-  it("紹介画面へのロゴのリンクだけのヘッダー、画面、利用規約とプライバシーポリシーへのリンクを持つフッターを表示する", () => {
+  it("紹介画面へのロゴのリンクだけのヘッダー、画面、利用規約、プライバシーポリシー、お問い合わせのリンクをこの順に持つフッターを表示する", () => {
     // Given
     // When
     render(
@@ -26,11 +27,8 @@ describe("PublicLayout", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("main")).toHaveTextContent("画面");
     const footer = within(screen.getByRole("contentinfo"));
-    expect(
-      footer.getByRole("link", { name: legalText("terms") }),
-    ).toBeInTheDocument();
-    expect(
-      footer.getByRole("link", { name: legalText("privacy") }),
-    ).toBeInTheDocument();
+    expect(footer.getAllByRole("link").map((link) => link.textContent)).toEqual(
+      [legalText("terms"), legalText("privacy"), contactText("footerLink")],
+    );
   });
 });

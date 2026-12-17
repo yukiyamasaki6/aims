@@ -151,7 +151,7 @@ jobs:
       - name: Build without assigning the production domain
         id: deploy
         run: |
-          url=$(vercel deploy --prod --skip-domain --yes)
+          url=$(vercel deploy --prod --skip-domain --yes --build-env NEXT_PUBLIC_APP_VERSION=${GITHUB_SHA::7})
           if [[ $url != https://* ]]; then
             echo "::error::ビルドした配信のURLを取得できません。"
             exit 1

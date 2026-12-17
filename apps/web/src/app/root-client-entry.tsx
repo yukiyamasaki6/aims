@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { AccountProvider, createAccount } from "@/account";
 import { createContentFetcher } from "@/action";
 import { audienceOf, redirectOf } from "@/auth-routes";
+import { ContactProvider, createBrowserContact } from "@/contact";
 import { createHistory, HistoryProvider } from "@/history";
 import { intlConfig } from "@/i18n";
 import { createBrowserInvitation, InvitationProvider } from "@/invitation";
@@ -137,6 +138,7 @@ function composeApp() {
     profile,
     invitation: createBrowserInvitation(),
     pageNavigation,
+    contact: createBrowserContact(localIdentity.read),
     teams,
     rounds,
     history,
@@ -212,7 +214,9 @@ export function RootClientEntry({ children }: { children: ReactNode }) {
                         closedStore={app.closedNotices}
                       >
                         <AppLinkProvider follow={app.follow}>
-                          {children}
+                          <ContactProvider contact={app.contact}>
+                            {children}
+                          </ContactProvider>
                         </AppLinkProvider>
                       </NoticeBanner>
                     </div>

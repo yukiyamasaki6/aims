@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 import { PRIVACY_PATH, TERMS_PATH } from "@/routes";
 import { ActionRowList, buttonVariants, cn } from "@/ui";
 
@@ -15,8 +16,8 @@ const FOOTER_LINK_STYLE = cn(
 
 const ROW_LINK_STYLE = cn(buttonVariants({ variant: "ghost", size: "row" }));
 
-// 未ログインでも開く画面(紹介、利用規約、プライバシーポリシー)の共通のフッター。
-export function LegalFooter() {
+// 未ログインでも開く画面(紹介、利用規約、プライバシーポリシー)の共通のフッター。両文書へのリンクに続けて、渡された子を同じ1行に並べる(子の中身は知らない)。
+export function LegalFooter({ children }: { children?: ReactNode }) {
   const t = useTranslations("legal");
   return (
     <footer className="shrink-0 bg-muted">
@@ -27,6 +28,7 @@ export function LegalFooter() {
         <Link href={PRIVACY_PATH} className={FOOTER_LINK_STYLE}>
           {t("privacy")}
         </Link>
+        {children}
       </div>
     </footer>
   );

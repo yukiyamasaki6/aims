@@ -86,6 +86,7 @@ export const SETTINGS_HASH = "#settings";
 export const SETTINGS_ACCOUNT_HASH = `${SETTINGS_HASH}/account`;
 export const SETTINGS_NOTICES_HASH = `${SETTINGS_HASH}/notices`;
 export const SETTINGS_LEGAL_HASH = `${SETTINGS_HASH}/legal`;
+export const SETTINGS_CONTACT_HASH = `${SETTINGS_HASH}/contact`;
 export const CHANGE_EMAIL_HASH = `${SETTINGS_ACCOUNT_HASH}/email`;
 export const DELETE_ACCOUNT_HASH = `${SETTINGS_ACCOUNT_HASH}/delete-account`;
 
