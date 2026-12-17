@@ -6,8 +6,16 @@ import {
   type IDBPDatabase,
   type IDBPTransaction,
   openDB,
+  type StoreNames,
 } from "idb";
-import type { IndexedDbName } from "@/storage";
+import {
+  currentVersion,
+  type IndexedDbName,
+  type ShapeHistory,
+  type ShapeRule,
+  type ShapeStep,
+  stepsAfter,
+} from "@/storage";
 import type { SyncOperation } from "../rules";
 import {
   keepsRoundBase,
@@ -17,12 +25,48 @@ import {
 } from "./core";
 
 const DB_NAME: IndexedDbName = "aims-sync";
-// 保存の形を変えたら上げる。上げたときの作り直しの範囲は、`upgradeRecordDatabase`の規則が決める。
-const DB_VERSION = 11;
-// `ops`の行の形が今と同じになった版。`ops`の形を変えたら、上げた版の番号にする。
-const OPS_SHAPE_SINCE = 10;
 const OPS = "ops";
 const BASES = "bases";
+const RECORD_STORES = [OPS, BASES] as const;
+type RecordStoreName = (typeof RECORD_STORES)[number];
+
+// storeの鍵と索引の定義。
+type StoreDefinition = {
+  keyPath: string | string[];
+  autoIncrement?: boolean;
+  // 索引の名前ごとの定義。
+  indexes?: Record<string, { keyPath: string; unique?: boolean }>;
+};
+
+// `aims-sync`の形の版の規則の表。データベースの版を、2つのstoreの形の版として共有する。
+// `stores`は床の形で、段は鍵・索引を変えるときだけ、その段の後の形をstoreごとに持つ。
+export type RecordShapeHistory = ShapeHistory<RecordStoreName> & {
+  stores: Record<RecordStoreName, StoreDefinition>;
+  steps: readonly RecordShapeStep[];
+};
+type RecordShapeStep = ShapeStep<RecordStoreName> & {
+  stores?: Partial<Record<RecordStoreName, StoreDefinition>>;
+};
+
+// 保存の形を変えたら、段を足して`ops`と`bases`の扱いを決める。床(10)は`ops`の形が今と同じになった版で、それより前の端末は全て作り直す。
+const RECORD_SHAPE_HISTORY: RecordShapeHistory = {
+  floor: 10,
+  stores: {
+    ops: {
+      keyPath: "seq",
+      autoIncrement: true,
+      indexes: {
+        "by-event-id": { keyPath: "eventId", unique: true },
+        "by-round": { keyPath: "roundId" },
+      },
+    },
+    bases: { keyPath: ["userId", "roundId"] },
+  },
+  steps: [{ version: 11, rules: { bases: { kind: "erase" } } }],
+};
+
+// 表の最後の段の版。手で書かない。
+const DB_VERSION = currentVersion(RECORD_SHAPE_HISTORY);
 
 // `ops`の行。保存の後は、確定の印(`confirmedFields`)の書込み以外で変わらない。
 type StoredOperation = {
@@ -94,26 +138,107 @@ export type RecordStorage = {
   onOutdated(listener: () => void): void;
 };
 
-// 版上げの規則。`ops`の行の形が今と同じ版からは、写し(`bases`)と、ほかの全てのstoreを作り直し、未送信の変更(`ops`)を残す。
-// `ops`の形が違う版から(と、新しく作るとき)は、移行せずに全てを作り直す。
-export function upgradeRecordDatabase(
+// 版の更新のトランザクション(`openDB`の`upgrade`が渡す)。
+type UpgradeTx = IDBPTransaction<
+  RecordDb,
+  StoreNames<RecordDb>[],
+  "versionchange"
+>;
+
+function createStore(
   database: IDBPDatabase<RecordDb>,
-  oldVersion: number,
+  name: RecordStoreName,
+  definition: StoreDefinition,
 ): void {
-  const keepsOperations = oldVersion >= OPS_SHAPE_SINCE;
-  for (const name of Array.from(database.objectStoreNames)) {
-    if (keepsOperations && name === OPS) continue;
+  const store = database.createObjectStore(name, {
+    keyPath: definition.keyPath,
+    autoIncrement: definition.autoIncrement,
+  });
+  for (const [index, { keyPath, unique }] of Object.entries(
+    definition.indexes ?? {},
+  )) {
+    // 索引の名前は段ごとの定義が決めるため、現在の型の索引の名前に限らない。
+    store.createIndex(index as never, keyPath, { unique });
+  }
+}
+
+// 変換の関数で行を移す。投げた行だけを落とす。
+function convertRows(
+  rows: readonly unknown[],
+  convert: (previous: never) => unknown,
+): unknown[] {
+  return rows.flatMap((row) => {
+    try {
+      return [convert(row as never)];
+    } catch {
+      return [];
+    }
+  });
+}
+
+// 1つの段の、1つのstoreの扱いを適用する。鍵・索引を定義し直す段では、行を保ったままstoreを作り直す。
+// 変換の段で行の鍵が変わっても古い行が残らないよう、行を全て消してから書き直す。
+// 自動採番の続きは、行を消す経路(`clear`)では保たれる。定義し直す経路ではstoreを作り直すので採番が初めに戻り、書き直した行の最大の`seq`の次から続く。`seq`は昇順の並びにだけ使うため、どちらでも動作は変わらない。
+async function applyStep(
+  database: IDBPDatabase<RecordDb>,
+  transaction: UpgradeTx,
+  name: RecordStoreName,
+  rule: ShapeRule | undefined,
+  redefined: StoreDefinition | undefined,
+): Promise<void> {
+  if ((rule === undefined || rule.kind === "keep") && !redefined) return;
+  const rows =
+    rule?.kind === "erase" ? [] : await transaction.objectStore(name).getAll();
+  const next =
+    rule?.kind === "convert" ? convertRows(rows, rule.convert) : rows;
+  if (redefined) {
     database.deleteObjectStore(name);
+    createStore(database, name, redefined);
+  } else {
+    await transaction.objectStore(name).clear();
   }
-  if (!keepsOperations) {
-    const ops = database.createObjectStore(OPS, {
-      keyPath: "seq",
-      autoIncrement: true,
-    });
-    ops.createIndex("by-event-id", "eventId", { unique: true });
-    ops.createIndex("by-round", "roundId");
+  const store = transaction.objectStore(name);
+  // 行の形は段ごとの定義が決めるため、現在の型の行に限らない。
+  for (const row of next) await store.put(row as never);
+}
+
+// 版の更新。表の段を、保存の版の次から現在の版まで順に適用する。床より前(新規を含む)の保存は、全てのstoreを床の形で作り直してから全ての段を当てる。
+// 現在の定義に無いstoreは消す。全てを版の更新の1つのトランザクションで行い、途中で失敗したら取り消して古い版のまま残す(開く処理は失敗する)。
+export async function upgradeRecordDatabase(
+  database: IDBPDatabase<RecordDb>,
+  transaction: UpgradeTx,
+  oldVersion: number,
+  history: RecordShapeHistory = RECORD_SHAPE_HISTORY,
+): Promise<void> {
+  try {
+    const { rebuild, steps } = stepsAfter(history, oldVersion);
+    const known: readonly string[] = RECORD_STORES;
+    for (const name of Array.from(database.objectStoreNames)) {
+      if (rebuild || !known.includes(name)) database.deleteObjectStore(name);
+    }
+    if (rebuild) {
+      for (const name of RECORD_STORES) {
+        createStore(database, name, history.stores[name]);
+      }
+    }
+    for (const step of steps) {
+      for (const name of RECORD_STORES) {
+        await applyStep(
+          database,
+          transaction,
+          name,
+          step.rules[name],
+          step.stores?.[name],
+        );
+      }
+    }
+  } catch {
+    try {
+      transaction.abort();
+    } catch {
+      // 既に中止・終了したトランザクションは、取り消すものが無い。
+    }
   }
-  database.createObjectStore(BASES, { keyPath: ["userId", "roundId"] });
 }
 
 // 版上げが古い版の接続で塞がれているとき、開く処理は塞ぎが解けるまで終わらない。古い版は、塞いだと知るとすぐ接続を閉じる。
@@ -121,7 +246,8 @@ async function openRecordDatabase(
   onClosed: () => void,
 ): Promise<IDBPDatabase<RecordDb>> {
   const database = await openDB<RecordDb>(DB_NAME, DB_VERSION, {
-    upgrade: (opened, oldVersion) => upgradeRecordDatabase(opened, oldVersion),
+    upgrade: (opened, oldVersion, _newVersion, transaction) =>
+      void upgradeRecordDatabase(opened, transaction, oldVersion),
     blocking() {
       database.close();
       onClosed();

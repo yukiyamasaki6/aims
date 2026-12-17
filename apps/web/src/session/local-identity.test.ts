@@ -197,6 +197,20 @@ describe("アカウントの概要の記録", () => {
     expect(localIdentity.summaries.read()).toBeNull();
   });
 
+  it("記録がJSONでないときは、nullを返し、保存から消す", () => {
+    // Given
+    const { localIdentity } = setup();
+    localIdentity.write("user-1");
+    localStorage.setItem("aims:account-summary", "{broken");
+
+    // When
+    const read = localIdentity.summaries.read();
+
+    // Then
+    expect(read).toBeNull();
+    expect(localStorage.getItem("aims:account-summary")).toBeNull();
+  });
+
   it("消去すると、読み出しはnullを返す", () => {
     // Given
     const { localIdentity } = setup();

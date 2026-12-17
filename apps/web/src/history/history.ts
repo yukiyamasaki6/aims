@@ -6,7 +6,11 @@ import { ROUNDS_HISTORY_RETURN_PATH } from "@/routes";
 import type { IdentityReader } from "@/session";
 import type { PageNavigation } from "@/shell";
 import type { Clock, Connectivity } from "@/signals";
-import type { DeviceStorage } from "@/storage";
+import {
+  type DeviceStorage,
+  type ValueShapeHistory,
+  versionedValueOf,
+} from "@/storage";
 import type { People, Teams } from "@/teams";
 import { createCsvFile } from "./csv";
 import { createHistoryQueries, type HistoryDatabase } from "./history-queries";
@@ -45,13 +49,28 @@ export type HistorySnapshot = {
 };
 
 const VIEW_KEY = "aims:history-view";
-// 条件の保存値の形の版。条件の形を変えたら進め、前の形の保存値を既定に戻す。
-const VIEW_VERSION = 2;
-// 利用者のIDは、書いた時点の端末の識別情報(この画面はサインイン中にだけ出る)。
+// 記憶した条件。利用者のIDは、書いた時点の端末の識別情報(この画面はサインイン中にだけ出る)。
 type StoredView = {
-  version: number;
   userId: string | null;
   input: HistoryInput;
+};
+// 版1の値(配布済みの形)が持つ条件の形の番号。この番号の値だけを版1として読む。
+const FIRST_VIEW_NUMBER = 2;
+
+// 条件の保存の形の版の規則の表。条件の形を変えたら段を足す。
+const VIEW_HISTORY: ValueShapeHistory<StoredView> = {
+  floor: 1,
+  steps: [],
+  readFirst(raw) {
+    const { version, ...view } = JSON.parse(raw) as StoredView & {
+      version: unknown;
+    };
+    if (version !== FIRST_VIEW_NUMBER)
+      throw new Error("条件の形の番号が版1と違う");
+    return view;
+  },
+  writeFirst: (view) =>
+    JSON.stringify({ version: FIRST_VIEW_NUMBER, ...(view as StoredView) }),
 };
 
 // 出力の1回に受け取るラウンドの件数。
@@ -79,7 +98,10 @@ function csvFileNameOf(clock: Clock): string {
 export function createHistory(deps: HistoryDeps) {
   const { content, identity, clock, rounds } = deps;
   const queries = createHistoryQueries(deps.database);
-  const view = deps.storage.session(VIEW_KEY);
+  const view = versionedValueOf<StoredView>(
+    deps.storage.session(VIEW_KEY),
+    VIEW_HISTORY,
+  );
   // 戻ったときの表示の記憶。タブのメモリに、最後に離れた履歴の1つだけを持つ。再読み込み、別のタブ、アプリの起動では無い。
   let snapshot: HistorySnapshot | null = null;
   // 読める範囲が変わったら、記憶を捨てる(戻ったときに取得し直す)。
@@ -147,22 +169,15 @@ export function createHistory(deps: HistoryDeps) {
     exportRounds,
     // CSVのファイルの名前。呼んだ時点の端末の日時から作る。
     csvFileName: () => csvFileNameOf(clock),
-    // 記憶した条件。記憶が無い、別の利用者のもの、形の版が違うときは既定。保存値を書くのはこの単位だけで、形は検査しない。
+    // 記憶した条件。記憶が無い、読めない、別の利用者のものなら既定。保存値を書くのはこの単位だけで、項目ごとの形は検査しない。
     readInput(): HistoryInput {
-      const raw = view.read();
-      const stored: StoredView | null = raw === null ? null : JSON.parse(raw);
-      return stored?.version === VIEW_VERSION &&
-        stored.userId === identity.read()
+      const stored = view.read();
+      return stored?.userId === identity.read()
         ? stored.input
         : DEFAULT_HISTORY_INPUT;
     },
     writeInput(input: HistoryInput): void {
-      const stored: StoredView = {
-        version: VIEW_VERSION,
-        userId: identity.read(),
-        input,
-      };
-      view.write(JSON.stringify(stored));
+      view.write({ userId: identity.read(), input });
     },
     recall: (): HistorySnapshot | null => snapshot,
     remember(next: HistorySnapshot | null): void {

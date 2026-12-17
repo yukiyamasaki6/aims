@@ -10,7 +10,7 @@ import {
 import { type ShotCell, shotAt } from "./shot-cell";
 
 // 変更の語彙と、変更を作る判断。
-// 変更の形を変えるときは、保存の版の規則(`ledger/browser-record-storage.ts`の`OPS_SHAPE_SINCE`)に従う。版を上げると未送信の変更を捨てる。
+// 変更の形を変えるときは、保存の形の版の規則の表(`ledger/browser-record-storage.ts`の`RECORD_SHAPE_HISTORY`)に段を足し、保存した変更(`ops`)の扱いを決める。
 
 // 保存で変えた項目だけの差分。値の無い(undefined)項目は変えない。
 export type RoundChanges = Partial<{

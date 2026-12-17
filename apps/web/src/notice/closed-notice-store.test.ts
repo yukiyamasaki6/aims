@@ -28,4 +28,23 @@ describe("createClosedNoticeStore", () => {
     ]);
     expect(window.sessionStorage.getItem(KEY)).toBeNull();
   });
+
+  it.each([
+    ["temporary", () => window.localStorage],
+    ["permanent", () => window.sessionStorage],
+  ] as const)(
+    "%sの保存がJSONでないときは、その閉じたお知らせを無いものとして読み、その置き場の保存を消す",
+    (persistence, area) => {
+      // Given
+      area().setItem(KEY, "{broken");
+      const store = createClosedNoticeStore(createStorage());
+
+      // When
+      const closed = store.read();
+
+      // Then
+      expect([...closed[persistence]]).toEqual([]);
+      expect(area().getItem(KEY)).toBeNull();
+    },
+  );
 });
