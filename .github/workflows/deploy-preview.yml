@@ -70,7 +70,7 @@ jobs:
       # Vercelの画面でどのブランチの配信かが分かるように、ブランチ名を付ける。
       - name: Deploy the preview
         run: |
-          url=$(vercel deploy --yes --meta githubDeployment=1 --meta githubCommitRef="$GITHUB_REF_NAME")
+          url=$(vercel deploy --yes --meta githubDeployment=1 --meta githubCommitRef="$GITHUB_REF_NAME" --build-env NEXT_PUBLIC_APP_VERSION=${GITHUB_SHA::7})
           if [[ $url != https://* ]]; then
             echo "::error::プレビューの配信のURLを取得できません。"
             exit 1

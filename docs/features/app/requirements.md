@@ -17,6 +17,7 @@
 ```mermaid
 flowchart TD
     Logo(("AIMSロゴ"))
+    Mail(("メール作成画面<br/>（公式メール宛）"))
 
     subgraph public ["(public)"]
         Landing["/<br/>紹介画面"]
@@ -80,10 +81,14 @@ flowchart TD
     TeamDetail -->|「戻る」リンク、脱退・削除の成功| Teams
     LeftPanel -->|「設定」項目| Settings
     Settings -->|分類「規約」のリンク| Legal
+    Settings -->|分類「お問い合わせ」の操作| Mail
+    Landing -->|フッターの連絡先の操作| Mail
+    Legal -->|フッターの連絡先の操作| Mail
     Settings -->|サインアウト成功| SignIn
     Settings -->|アカウント削除成功| SignIn
 ```
 
+メール作成画面は、アプリの画面ではなく、端末のメールアプリが開く画面である(`app/contact`)。
 招待リンクとQRコードは、参加の画面を直接開く(`teams/requirements.md`の「招待と参加に共通する操作」)。
 
 ### レフトパネルから移動する

@@ -63,6 +63,7 @@ const ALL_VIEWS: SettingsView[] = [
   "delete-account",
   "notices",
   "legal",
+  "contact",
 ];
 
 describe("SettingsPanel", () => {
@@ -76,7 +77,7 @@ describe("SettingsPanel", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
 
-    it("開くと、名前「設定」の対話の領域に、閉じる操作と分類の一覧(「アカウント」「お知らせ」「規約」)を表示する", () => {
+    it("開くと、名前「設定」の対話の領域に、閉じる操作と分類の一覧(「アカウント」「お知らせ」「規約」「お問い合わせ」)を表示する", () => {
       // Given
       // When
       setup({ view: "account" });
@@ -92,6 +93,7 @@ describe("SettingsPanel", () => {
         settingsText("accountTitle"),
         settingsText("noticesTitle"),
         settingsText("legalTitle"),
+        settingsText("contactTitle"),
       ]);
     });
 
@@ -104,7 +106,9 @@ describe("SettingsPanel", () => {
             ? "noticesTitle"
             : view === "legal"
               ? "legalTitle"
-              : "accountTitle";
+              : view === "contact"
+                ? "contactTitle"
+                : "accountTitle";
 
         // When
         setup({ view });
@@ -136,6 +140,7 @@ describe("SettingsPanel", () => {
     it.each([
       [settingsText("noticesTitle"), "notices"],
       [settingsText("legalTitle"), "legal"],
+      [settingsText("contactTitle"), "contact"],
     ] as const)(
       "分類「%s」を選ぶと、%sの表示で移る操作を呼ぶ",
       async (title, view) => {

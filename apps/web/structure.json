@@ -23,6 +23,7 @@
     "account": ["signals", "server", "ui", "shell", "session"],
     "introduction": ["ui"],
     "legal": ["ui"],
+    "contact": ["ui"],
     "notice": ["storage", "ui"],
     "rounds": [
       "signals",
