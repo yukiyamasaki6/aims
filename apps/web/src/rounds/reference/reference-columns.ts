@@ -1,5 +1,4 @@
-// 的とプリセットの取得で選ぶ列。端末の写しの形の印(`shape`)でもあり、取得する列を変えると、変える前の写しは読まれない。
-// E2Eの補助が、端末の写しを作り、確かめるために、このファイルを直接読む(ほかのファイルを読まないのはそのため)。
+// 的とプリセットの取得で選ぶ列。端末の写しの形には関わらない(写しの版1は、`reference.ts`の凍結した列の一覧を使う)。
 
 export const TARGET_FACE_SELECT =
   "id, placement, size, format, bow_type, target_face_spots(center_x, center_y, target_face_rings(radius, color, line_color, z_index, score_str, score_int))";

@@ -399,10 +399,6 @@ describe("条件の記憶", () => {
   it.each([
     ["何も書いていない", null],
     [
-      "保存値の形の版が違う",
-      JSON.stringify({ version: 1, userId: USER, input }),
-    ],
-    [
       "別の利用者が書いた",
       JSON.stringify({ version: 2, userId: "user-2", input }),
     ],
@@ -416,6 +412,22 @@ describe("条件の記憶", () => {
 
     // Then
     expect(read).toEqual(DEFAULT_HISTORY_INPUT);
+  });
+
+  it.each([
+    ["JSONでない", "{broken"],
+    ["形の版が2でない", JSON.stringify({ version: 1, userId: USER, input })],
+  ])("保存値が%sときは、既定の条件を返し、保存から消す", (_, stored) => {
+    // Given
+    sessionStorage.setItem("aims:history-view", stored);
+    const rig = setupHistory();
+
+    // When
+    const read = rig.history.readInput();
+
+    // Then
+    expect(read).toEqual(DEFAULT_HISTORY_INPUT);
+    expect(sessionStorage.getItem("aims:history-view")).toBeNull();
   });
 });
 

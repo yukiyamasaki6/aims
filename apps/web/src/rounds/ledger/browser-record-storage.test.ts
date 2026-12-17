@@ -1,5 +1,6 @@
 import { openDB } from "idb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { currentVersion } from "@/storage";
 import type { SyncOperation } from "../rules";
 import { roundTables, roundUpdated } from "../rules/round-op-test-helpers";
 import {
@@ -14,6 +15,7 @@ import {
   readStoreDefinitions,
   resetIndexedDb,
   seedVersion10,
+  seedVersion11,
 } from "./record-storage-test-helpers";
 
 const ROUND = "round-1";
@@ -31,6 +33,14 @@ function base(name: string, keep = true): RoundBase {
   return {
     tables: roundTables({ name, status: keep ? "in_progress" : "completed" }),
   };
+}
+
+// 変更のstoreの索引で引いた鍵。
+async function opsKeysByIndex(index: string, query: string) {
+  const database = await openDB("aims-sync");
+  const keys = await database.getAllKeysFromIndex("ops", index, query);
+  database.close();
+  return keys;
 }
 
 // 利用者のラウンドの組。変更は名前で表す。
@@ -380,41 +390,44 @@ describe("記録の保存", () => {
       expect(definitions).toEqual(CURRENT_DEFINITIONS);
     });
 
-    it("変更の形が同じ版から上げると、写しだけを作り直し、変更は鍵と索引と採番とともに残る", async () => {
+    it("変更の形が同じ版(10)からは、写しと定義に無いstoreを消し、変更は鍵と索引と採番とともに残り、版は11になる", async () => {
       // Given
-      await seedVersion10(USER);
+      await seedVersion10(USER, { otherStore: true });
       const before = (await readRawStorage()).ops;
+      const storage = createRecordStorage();
 
       // When
-      // 次の版(12)で、写しの形だけを変えたとする。
-      const next = await openDB("aims-sync", 12, {
-        upgrade: (database, oldVersion) =>
-          upgradeRecordDatabase(
-            database as Parameters<typeof upgradeRecordDatabase>[0],
-            oldVersion,
-          ),
-      });
-      const added = await next.add("ops", {
-        eventId: "e-next",
-        roundId: ROUND,
-        userId: USER,
-        operation: op("next"),
-      });
-      const duplicate = await next
-        .add("ops", { eventId: "e-next", roundId: ROUND, userId: USER })
+      await storage.append(ROUND, USER, [op("next")]);
+      // 残った変更と同じイベントIDの変更は、一意の索引で保存できない。
+      const duplicate = await storage
+        .append(ROUND, USER, [op("1")])
         .catch((e: unknown) => e);
-      const indexNames = Array.from(next.transaction("ops").store.indexNames);
-      next.close();
 
       // Then
       const raw = await readRawStorage();
       expect(raw.bases).toEqual([]);
       expect(raw.ops.slice(0, -1)).toEqual(before);
-      expect(added).toBeGreaterThan(
+      expect(raw.ops.at(-1)?.key).toBeGreaterThan(
         Math.max(...before.map(({ key }) => key as number)),
       );
-      expect((duplicate as Error).name).toBe("ConstraintError");
-      expect(indexNames.sort()).toEqual(["by-event-id", "by-round"]);
+      expect((duplicate as DOMException).name).toBe("ConstraintError");
+      expect(await opsKeysByIndex("by-round", ROUND)).toEqual(
+        raw.ops.map(({ key }) => key),
+      );
+      expect(await readStoreDefinitions()).toEqual(CURRENT_DEFINITIONS);
+    });
+
+    it("現在の版(11)の保存は、変更も写しも変えない", async () => {
+      // Given
+      await seedVersion11(USER);
+      const before = await readRawStorage();
+
+      // When
+      await createRecordStorage().load(OTHER_USER);
+
+      // Then
+      expect(await readRawStorage()).toEqual(before);
+      expect((await readStoreDefinitions()).version).toBe(11);
     });
 
     it("新しい版の接続が保存の形を上げようとすると、接続を閉じて知らせ、以後の読み書きは失敗する", async () => {
@@ -431,6 +444,217 @@ describe("記録の保存", () => {
       // Then
       expect(outdated).toHaveBeenCalledOnce();
       await expect(storage.load(USER)).rejects.toThrow();
+    });
+
+    describe("規則の表に従った版上げ(合成した表)", () => {
+      type RecordHistory = NonNullable<
+        Parameters<typeof upgradeRecordDatabase>[3]
+      >;
+      type RecordStep = RecordHistory["steps"][number];
+      type Row = { key: unknown; value: unknown };
+      type OpsRow = { eventId: string; converted?: number[] };
+
+      // 床(版10)のstoreの形。実際の床と同じ鍵と索引。
+      const FloorStores = {
+        ops: {
+          keyPath: "seq",
+          autoIncrement: true,
+          indexes: {
+            "by-event-id": { keyPath: "eventId", unique: true },
+            "by-round": { keyPath: "roundId", unique: false },
+          },
+        },
+        bases: {
+          keyPath: ["userId", "roundId"],
+          autoIncrement: false,
+          indexes: {},
+        },
+      };
+
+      const historyOf = (...steps: RecordStep[]): RecordHistory => ({
+        floor: 10,
+        stores: FloorStores,
+        steps,
+      });
+
+      const eraseBases = (version: number): RecordStep => ({
+        version,
+        rules: { bases: { kind: "erase" } },
+      });
+
+      // 変更の行に、適用した段の版を順に残す変換。`failOn`のイベントIDの行では投げる。
+      const convertOps = (version: number, failOn?: string): RecordStep => ({
+        version,
+        rules: {
+          ops: {
+            kind: "convert",
+            convert: (row: OpsRow) => {
+              if (row.eventId === failOn) throw new Error("変換できない");
+              return { ...row, converted: [...(row.converted ?? []), version] };
+            },
+          },
+        },
+      });
+
+      const converted = (rows: Row[], version: number): Row[] =>
+        rows.map(({ key, value }) => ({
+          key,
+          value: { ...(value as object), converted: [version] },
+        }));
+
+      // 表の現在の版で、表に従って保存を開く。
+      async function openWith(history: RecordHistory) {
+        const database = await openDB("aims-sync", currentVersion(history), {
+          upgrade: (opened, oldVersion, _newVersion, transaction) =>
+            upgradeRecordDatabase(
+              opened as Parameters<typeof upgradeRecordDatabase>[0],
+              transaction as unknown as Parameters<
+                typeof upgradeRecordDatabase
+              >[1],
+              oldVersion,
+              history,
+            ),
+        });
+        database.close();
+      }
+
+      // 空の端末に版10の保存を作り、表を順に開いた後の、行と定義。
+      async function upgradeVersion10(...histories: RecordHistory[]) {
+        resetIndexedDb();
+        await seedVersion10(USER);
+        for (const history of histories) await openWith(history);
+        return {
+          raw: await readRawStorage(),
+          definitions: await readStoreDefinitions(),
+        };
+      }
+
+      it("版10から13へ一度に上げた結果は、11・12・13と1版ずつ上げた結果と同じで、段を順に適用した結果である", async () => {
+        // Given
+        const history = historyOf(
+          eraseBases(11),
+          convertOps(12),
+          eraseBases(13),
+        );
+        const cut = (k: number) => ({
+          ...history,
+          steps: history.steps.slice(0, k),
+        });
+        await seedVersion10(USER);
+        const before = await readRawStorage();
+
+        // When
+        const atOnce = await upgradeVersion10(history);
+        const oneByOne = await upgradeVersion10(cut(1), cut(2), cut(3));
+
+        // Then
+        expect(oneByOne).toEqual(atOnce);
+        expect(atOnce.raw).toEqual({
+          ops: converted(before.ops, 12),
+          bases: [],
+        });
+        expect(atOnce.definitions.version).toBe(13);
+      });
+
+      it("段に書いていないstoreの行は、その段を経ても変わらない", async () => {
+        // Given
+        await seedVersion11(USER);
+        const before = await readRawStorage();
+
+        // When
+        await openWith(historyOf(eraseBases(11), convertOps(12)));
+
+        // Then
+        const raw = await readRawStorage();
+        expect(raw.bases).toEqual(before.bases);
+        expect(raw.ops).toEqual(converted(before.ops, 12));
+      });
+
+      describe("鍵・索引を定義し直す段", () => {
+        // 変更のstoreの索引`by-round`を外し、`by-user`を足す。
+        const redefine: RecordStep = {
+          version: 11,
+          rules: { ops: { kind: "keep" } },
+          stores: {
+            ops: {
+              keyPath: "seq",
+              autoIncrement: true,
+              indexes: {
+                "by-event-id": { keyPath: "eventId", unique: true },
+                "by-user": { keyPath: "userId", unique: false },
+              },
+            },
+          },
+        };
+
+        it("版10から上げると、行を全て保ち、新しい索引で引け、定義が段の形になる", async () => {
+          // Given
+          await seedVersion10(USER);
+          const before = await readRawStorage();
+
+          // When
+          await openWith(historyOf(redefine));
+
+          // Then
+          const raw = await readRawStorage();
+          expect(raw.ops).toEqual(before.ops);
+          expect(await opsKeysByIndex("by-user", USER)).toEqual(
+            before.ops.map(({ key }) => key),
+          );
+          const { stores } = await readStoreDefinitions();
+          expect(stores.find(({ name }) => name === "ops")).toEqual({
+            name: "ops",
+            keyPath: "seq",
+            autoIncrement: true,
+            indexes: [
+              {
+                name: "by-event-id",
+                keyPath: "eventId",
+                unique: true,
+                multiEntry: false,
+              },
+              {
+                name: "by-user",
+                keyPath: "userId",
+                unique: false,
+                multiEntry: false,
+              },
+            ],
+          });
+        });
+
+        it("新規の端末の定義は、版10から上げた端末の定義と同じである", async () => {
+          // Given
+          const history = historyOf(redefine);
+          const upgraded = (await upgradeVersion10(history)).definitions;
+          resetIndexedDb();
+
+          // When
+          await openWith(history);
+
+          // Then
+          expect(await readStoreDefinitions()).toEqual(upgraded);
+        });
+      });
+
+      it("変換が投げる行だけを消し、ほかの行は変換し、段に書いていないstoreは変えない", async () => {
+        // Given
+        await seedVersion10(USER);
+        const before = await readRawStorage();
+
+        // When
+        await openWith(historyOf(convertOps(11, "e-2")));
+
+        // Then
+        const raw = await readRawStorage();
+        expect(raw.ops).toEqual(
+          converted(
+            before.ops.filter(({ key }) => key !== 2),
+            11,
+          ),
+        );
+        expect(raw.bases).toEqual(before.bases);
+      });
     });
   });
 });

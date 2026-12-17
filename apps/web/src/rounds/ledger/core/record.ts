@@ -3,7 +3,7 @@ import type { AppliedOperation, RoundTables, SyncOperation } from "../../rules";
 // 1つのラウンドの端末の記録(サーバーの写しと、変更の列)を、変更しない値と関数にしたもの。
 // 送信の状態(応答待ち、再送の待機)は持たない(所有者が送信の列ごとに持つ)。
 
-// 取得して端末に持つ、ラウンドの写し(`bases`の行の`base`)。形を変えるときは、保存の版を上げる。
+// 取得して端末に持つ、ラウンドの写し(`bases`の行の`base`)。形を変えるときは、保存の形の版の規則の表(`ledger/browser-record-storage.ts`の`RECORD_SHAPE_HISTORY`)に段を足し、写し(`bases`)の扱いを決める。
 export type RoundBase = {
   tables: RoundTables;
 };

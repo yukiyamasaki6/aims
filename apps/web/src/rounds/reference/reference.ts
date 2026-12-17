@@ -1,7 +1,7 @@
 // 的とプリセットの、端末の写しと取得、プリセットの書き込み。写しの持ち主として、取得とプリセットの書き込みの後の写しの更新を持つ。
 // 写しは、最後にオンラインで得た一覧を利用者ごとに端末へ残したもので、取得が終わる前と、取得の失敗・時間切れのときと、オフラインで使う。
 // サインアウトでは消さず、別の利用者は名前が違い読めない。退会での消去は、保存の登録表(`storage`)が名前から行う。
-// 保存先が使えない・満杯の環境と、この実装以外が書いた壊れた値は、想定外とする(そのとき投げる)。
+// 保存先が使えない・満杯の環境は、想定外とする(そのとき投げる)。読めない写しは、無いものとして消す。
 import {
   type ContentFetcher,
   type FetchResult,
@@ -22,22 +22,43 @@ import {
   type DeviceStorage,
   type ReferenceKind,
   referenceName,
+  type ValueShapeHistory,
+  versionedValueOf,
 } from "@/storage";
 import type { PresetRecord, Presets, TargetFaceOption } from "../rules";
 import { orderTargetFaces, presetsOf } from "./order";
 import { ROUND_PRESET_SELECT, TARGET_FACE_SELECT } from "./reference-columns";
 
-// 写しの値の形。shapeは取得の列で、取得する列を変えたビルドが、古い形の写しを読まないために持つ。配布済みの端末と同じ形である。
-type Stored<T> = { shape: string; data: T };
+// 写しの版1の形(配布済みの端末と同じ形)。shapeは版1を配布した時点の取得の列の一覧で、それと一致する値だけを版1として読む。
+// 一覧は凍結した値で、取得の列(`reference-columns.ts`)を変えても変えない。版1を書くときも、この一覧を書く。
+type FirstStored = { shape: string; data: unknown };
 
-const SHAPES = {
-  presets: ROUND_PRESET_SELECT,
-  "target-faces": TARGET_FACE_SELECT,
+const FIRST_SHAPES = {
+  presets:
+    "id, name, format, bow_type, owner_id, created_at, preset_distances(id, position_key, distance, is_marked, total_ends, arrows_per_end, target_face_id, target_faces(size, target_face_spots(center_x, center_y, target_face_rings(radius, color, line_color, z_index, score_str, score_int))))",
+  "target-faces":
+    "id, placement, size, format, bow_type, target_face_spots(center_x, center_y, target_face_rings(radius, color, line_color, z_index, score_str, score_int))",
 } as const satisfies Record<ReferenceKind, string>;
+
+// 写しの形の版の規則の表。種類ごとに1つで、利用者IDによらず同じ表を使う。形を変えたら段を足す。
+function snapshotHistory<T>(kind: ReferenceKind): ValueShapeHistory<T> {
+  return {
+    floor: 1,
+    steps: [],
+    readFirst(raw) {
+      const stored = JSON.parse(raw) as FirstStored;
+      if (stored.shape !== FIRST_SHAPES[kind])
+        throw new Error("取得の列の一覧が版1と違う");
+      return stored.data;
+    },
+    writeFirst: (data) =>
+      JSON.stringify({ shape: FIRST_SHAPES[kind], data } satisfies FirstStored),
+  };
+}
 
 // 一覧1つ(的か、プリセット)の、写しの読取りと取得。
 type ReferenceList<T> = {
-  // 端末の識別の利用者の写し。無いか、取得の列が今と違えばnull。
+  // 端末の識別の利用者の写し。無いか、読めなければnull。
   // オフラインではセッションを確かめられないため、記録と同じ基準(端末の識別)で読む。
   saved(): T | null;
   // 取得して、取得に使ったセッションの利用者の写しを、最新で上書きする。取得できないときは、結果をそのまま返す(写しは呼ぶ側が先に見せる)。
@@ -86,23 +107,21 @@ function createSnapshot<T>(
   deps: { storage: Pick<DeviceStorage, "local">; identity: IdentityReader },
 ) {
   const listeners = new Set<() => void>();
+  const history = snapshotHistory<T>(kind);
+  const snapshotOf = (userId: string) =>
+    versionedValueOf<T>(
+      deps.storage.local(referenceName(kind, userId)),
+      history,
+    );
   return {
     read(): T | null {
       const userId = deps.identity.read();
-      if (!userId) return null;
-      const raw = deps.storage.local(referenceName(kind, userId)).read();
-      if (raw === null) return null;
-      // 取得する列を変えたビルドが旧いビルドの写しを新しい型として読まないよう、shapeだけ照合する(ほかの項目は読まない)。
-      const stored = JSON.parse(raw) as Stored<T>;
-      return stored.shape === SHAPES[kind] ? stored.data : null;
+      return userId ? snapshotOf(userId).read() : null;
     },
     // userIdは、取得を始めたときに問い合わせに使ったセッションの利用者。遅れて届いた結果が、別の利用者の写しへ書かれないようにする。
     // 常に上書きする。取得が逆順に終わったときは、後に終わった取得の内容が残る。
     write(userId: string, data: T): void {
-      const stored: Stored<T> = { shape: SHAPES[kind], data };
-      deps.storage
-        .local(referenceName(kind, userId))
-        .write(JSON.stringify(stored));
+      snapshotOf(userId).write(data);
       for (const listener of listeners) listener();
     },
     watch(listener: () => void): () => void {

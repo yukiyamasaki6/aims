@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { TARGET_FACE_SELECT } from "@/rounds/reference/reference-columns";
+import { FIRST_TARGET_FACE_SHAPE } from "@/rounds/reference/reference-test-helpers";
 import { getCaseUserEmail, waitForHydration } from "./auth";
 import { createRound } from "./rounds";
 import { goOffline, waitForServiceWorkerControl } from "./service-worker";
@@ -47,7 +47,7 @@ export async function saveTargetFacesOnDevice(page: Page) {
   await waitForServiceWorkerControl(page);
 }
 
-// 現在の形の的の一覧が端末(localStorage)に保存されたか。取得のselectが同じで、全ての的が配置を持ち、公式の的を含む。
+// 版1の形の的の一覧が端末(localStorage)に保存されたか。写しの形の印が版1の列の一覧で、全ての的が配置を持ち、公式の的を含む。
 // キーがあるだけの保存は、読めない形の場合があるため、保存の完了にしない。
 function targetFacesSaved(page: Page): Promise<boolean> {
   return page.evaluate(
@@ -64,7 +64,7 @@ function targetFacesSaved(page: Page): Promise<boolean> {
           stored.data.some((face) => face.id === faceId)
         );
       }),
-    { shape: TARGET_FACE_SELECT, faceId: OFFICIAL_FACE_ID },
+    { shape: FIRST_TARGET_FACE_SHAPE, faceId: OFFICIAL_FACE_ID },
   );
 }
 

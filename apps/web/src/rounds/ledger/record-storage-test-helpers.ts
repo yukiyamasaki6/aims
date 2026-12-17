@@ -2,7 +2,7 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { openDB } from "idb";
-import { roundUpdated } from "../rules/round-op-test-helpers";
+import { roundTables, roundUpdated } from "../rules/round-op-test-helpers";
 import { createRecordStorage } from "./browser-record-storage";
 
 const DATABASE_NAME = "aims-sync";
@@ -44,10 +44,15 @@ const STORES = [
 // 現在の版(11)の、storeの定義。
 export const CURRENT_DEFINITIONS = { version: 11, stores: STORES };
 
-// 変更の形が現在と同じ前の版(10)の保存を、利用者の変更(欠番のある`seq`)と写しとともに作る。
-export async function seedVersion10(userId: string): Promise<void> {
-  const database = await openDB(DATABASE_NAME, 10, {
+// 床(版10)と同じstoreの形の版の保存を、利用者の変更(欠番のある`seq`)と写しとともに作る。`otherStore`なら、定義に無い名前のstoreと行も置く。
+async function seedFloorShape(
+  version: number,
+  userId: string,
+  { otherStore = false }: { otherStore?: boolean },
+): Promise<void> {
+  const database = await openDB(DATABASE_NAME, version, {
     upgrade(opened) {
+      if (otherStore) opened.createObjectStore("other", { keyPath: "id" });
       for (const store of STORES) {
         const created = opened.createObjectStore(store.name, {
           keyPath: store.keyPath,
@@ -71,8 +76,26 @@ export async function seedVersion10(userId: string): Promise<void> {
       operation: roundUpdated({ eventId: `e-${seq}`, roundId: "round-1" }),
     });
   }
-  await database.put("bases", { userId, roundId: "round-1", base: null });
+  await database.put("bases", {
+    userId,
+    roundId: "round-1",
+    base: { tables: roundTables({ name: "saved" }) },
+  });
+  if (otherStore) await database.put("other", { id: "other-1" });
   database.close();
+}
+
+// 変更の形が現在と同じ前の版(10)の保存。
+export function seedVersion10(
+  userId: string,
+  options: { otherStore?: boolean } = {},
+): Promise<void> {
+  return seedFloorShape(10, userId, options);
+}
+
+// 現在の版(11)の保存。
+export function seedVersion11(userId: string): Promise<void> {
+  return seedFloorShape(11, userId, {});
 }
 
 // 利用者ごとに1つのラウンドの変更を、現在の版の保存へ書く。

@@ -18,7 +18,11 @@ import {
 } from "../rules/target-face-test-helpers";
 import { createReference, type PresetToSave } from "./reference";
 import { ROUND_PRESET_SELECT, TARGET_FACE_SELECT } from "./reference-columns";
-import { storeTargetFaceCopy } from "./reference-test-helpers";
+import {
+  FIRST_PRESET_SHAPE,
+  FIRST_TARGET_FACE_SHAPE,
+  storeTargetFaceCopy,
+} from "./reference-test-helpers";
 
 type RoundsDatabase = DatabaseGateway<DbSchemaOf<"rounds">>;
 
@@ -189,7 +193,7 @@ describe("的の写し(targetFaces)", () => {
     // Then
     expect(result.status === "ok" && idsOf(result.data)).toEqual([A2, A3]);
     expect(storedOf("target-faces", "user-1")).toEqual({
-      shape: TARGET_FACE_SELECT,
+      shape: FIRST_TARGET_FACE_SHAPE,
       data: [seedTargetFace("A2"), seedTargetFace("A3")],
     });
     expect(reference.targetFaces.saved()).toEqual([
@@ -289,7 +293,7 @@ describe("プリセットの写し(presets)", () => {
     };
     expect(result).toEqual({ status: "ok", data: expected });
     expect(storedOf("presets", "user-1")).toEqual({
-      shape: ROUND_PRESET_SELECT,
+      shape: FIRST_PRESET_SHAPE,
       data: expected,
     });
     expect(reference.presets.saved()).toEqual(expected);
@@ -408,17 +412,24 @@ describe("写しの読取り(saved)", () => {
   });
 
   it.each([
-    ["target-faces", "的"],
-    ["presets", "プリセット"],
+    ["target-faces", "JSONでない", "{broken"],
+    ["presets", "JSONでない", "{broken"],
+    [
+      "target-faces",
+      "shapeが版1の列の一覧と違う",
+      JSON.stringify({ shape: "id, old", data: [] }),
+    ],
+    [
+      "presets",
+      "shapeが版1の列の一覧と違う",
+      JSON.stringify({ shape: "id, old", data: [] }),
+    ],
   ] as const)(
-    "%s(%s)の写しのshapeが今の取得の列と違えば(取得する列を変えた前のビルドの写し)、無いものとして扱う",
-    (kind, _label) => {
+    "%sの写しが%s値は、無いものとして扱い、保存から消す",
+    (kind, _label, stored) => {
       // Given
       const { reference } = setup();
-      localStorage.setItem(
-        `aims:reference:${kind}:user-1`,
-        JSON.stringify({ shape: "id, old", data: [] }),
-      );
+      localStorage.setItem(`aims:reference:${kind}:user-1`, stored);
 
       // When
       const saved =
@@ -428,6 +439,7 @@ describe("写しの読取り(saved)", () => {
 
       // Then
       expect(saved).toBeNull();
+      expect(localStorage.getItem(`aims:reference:${kind}:user-1`)).toBeNull();
     },
   );
 });
