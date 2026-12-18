@@ -241,7 +241,7 @@ describe("的入力", () => {
       const view = await openTarget();
       await chooseShooter(view, "2");
       const p = { x: 180, y: 260 };
-      const q = { x: 220, y: 220 };
+      const q = { x: 200, y: 240 };
 
       // When
       down(p);

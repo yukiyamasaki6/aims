@@ -35,14 +35,14 @@ export type TargetMark = {
 // 矢の印。画面上の大きさは、拡大・縮小や的の大きさによらず一定で、中心を矢の着弾位置に置く。
 // 指しているマスの矢は、ほかの矢と同じ大きさと描き方(半透明の塗りと背景色の縁)で、塗りの色だけを変える。塗りの色は、的の帯(黄・赤・青・黒・白)のどれとも、ほかの矢の濃い色とも違う色相にする。
 const MARK_CLASS =
-  "absolute size-7 -translate-x-1/2 -translate-y-1/2 rounded-full border-4 border-background";
+  "absolute size-10.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-6 border-background";
 const FILL_CLASS = "bg-foreground/70";
 const POINTED_FILL_CLASS = "bg-fuchsia-500/70";
 
-// 置く・動かす間の点数の表示。ポインターの上に、ポインターの輪(直径28px)から離して置き、狙う点も指(ポインターの下)も隠さない。上に重ねたボタンの行より手前に描く。
+// 置く・動かす間の点数の表示。ポインターの上に、ポインターの輪(直径42px)から8px離して置き、狙う点も指(ポインターの下)も隠さない。上に重ねたボタンの行より手前に描く。
 const SCORE_LABEL_CLASS =
   "pointer-events-none absolute z-10 flex h-7 min-w-9 -translate-x-1/2 -translate-y-full items-center justify-center rounded-md bg-background/90 px-2 font-semibold text-foreground shadow-md";
-const SCORE_LABEL_GAP = 22;
+const SCORE_LABEL_GAP = 29;
 
 // 矢の印を押した指(マウス)が、この画面上の距離(px)より動くと、その矢を動かし始める。これ以下の動きは手ぶれとして扱い、離してもその矢のマスを指すだけにする。
 const DRAG_THRESHOLD = 8;
@@ -419,7 +419,7 @@ export function TargetInput({
           <>
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute size-7 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-foreground after:absolute after:inset-0 after:m-auto after:size-1 after:rounded-full after:bg-foreground"
+              className="pointer-events-none absolute size-10.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-3 border-foreground after:absolute after:inset-0 after:m-auto after:size-1.5 after:rounded-full after:bg-foreground"
               style={{ left: pointer.x, top: pointer.y }}
             />
             <span
