@@ -1,5 +1,5 @@
 -- 矢のマス(distance_id, end_number, shot_number)の記録のうち、rpc_matrix.sqlの表に現れない振る舞いを確認する。
---   - record_shotsとclear_shotsの履歴の行は、種別・set_fields・射手番号・マスを持つ。clear_shotsは消した行の射手番号を写す
+--   - record_shotsとclear_shotsの履歴の行は、種別・set_fields・射手番号・マス・着弾位置を持つ。clear_shotsは消した行の射手番号を写し、着弾位置を持たない
 --   - clear_shotsで消した後に前の記録を同じevent_idで再送しても、矢は戻らない
 --   - shotsの行は、マスの番号のCHECK制約と、マスの主キーで守る
 -- RPC × 観点（権限、入力検証、冪等性、マスの範囲）はrpc_matrix.sql、射手の指定の検査はshooters.sqlで固定している。
@@ -63,13 +63,14 @@ as $$
   ), 'absent')
 $$;
 
--- イベントを 種別/set_fields/射手番号/マス で表す。
+-- イベントを 種別/set_fields/射手番号/マス@着弾位置 で表す。着弾位置が無ければ@-である。
 create function pg_temp.evst(p_event int) returns text
 language sql stable
 as $$
   select coalesce((
     select e.type || '/' || coalesce(array_to_string(e.set_fields, ','), '-') || '/s' || e.shooter_number
       || '/' || e.end_number || '#' || e.shot_number
+      || '@' || coalesce(e.x || ',' || e.y, '-')
     from public.shot_events e
     where e.event_id = pg_temp.ev(p_event)
   ), 'absent')
@@ -91,13 +92,13 @@ select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
 -- 履歴の行
 -- ============================================================
 
-select public.record_shots(jsonb_build_array(pg_temp.rec(1, 1, 1, 9)));
-select is(pg_temp.evst(1), 'RECORDED/score,shooter_number/s1/1#1', '記録の履歴はマスと射手番号を持ち、点数と射手番号をset_fieldsに残す');
+select public.record_shots(jsonb_build_array(pg_temp.rec(1, 1, 1, 9, '{"x":-12.34,"y":5.6}')));
+select is(pg_temp.evst(1), 'RECORDED/score,shooter_number,position/s1/1#1@-12.34,5.60', '記録の履歴はマスと射手番号と着弾位置を持ち、点数と射手番号と着弾位置をset_fieldsに残す');
 
--- Given: 射手2の矢。When: 消す
-select public.record_shots(jsonb_build_array(pg_temp.rec(2, 2, 1, 9, '{"shooter_number":2}')));
+-- Given: 射手2の着弾位置のある矢。When: 消す
+select public.record_shots(jsonb_build_array(pg_temp.rec(2, 2, 1, 9, '{"shooter_number":2,"x":3,"y":-4}')));
 select public.clear_shots(jsonb_build_array(pg_temp.clr(3, 2, 1)));
-select is(pg_temp.evst(3), 'CLEARED/-/s2/2#1', '消去の履歴は消した行の射手番号とマスを持ち、set_fieldsを持たない');
+select is(pg_temp.evst(3), 'CLEARED/-/s2/2#1@-', '消去の履歴は消した行の射手番号とマスを持ち、set_fieldsと着弾位置を持たない');
 
 -- ============================================================
 -- 消した後の再送
@@ -109,7 +110,7 @@ select public.clear_shots(jsonb_build_array(pg_temp.clr(5, 3, 1)));
 select is(
   pg_temp.res(public.record_shots(jsonb_build_array(pg_temp.rec(4, 3, 1, 9)))) || ' ' || pg_temp.st(3, 1)
     || ' events=' || (select count(*) from public.shot_events where distance_id = pg_temp.id('D') and end_number = 3),
-  'applied{score,shooter_number} absent events=2',
+  'applied{score,shooter_number,position} absent events=2',
   '消した後に前の記録を同じevent_idで再送すると、効いた結果を返し、矢を戻さず、履歴も増やさない'
 );
 

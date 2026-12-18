@@ -119,6 +119,8 @@ describe("失敗の語彙とmigrationの照合", () => {
         scoreStr,
         scoreInt,
         shooterNumber: 1,
+        x: null,
+        y: null,
       });
       harness.records.setShot(roundId, first, value("10", 10));
       harness.records.setShot(roundId, second, value("9", 9));

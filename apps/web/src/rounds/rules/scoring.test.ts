@@ -73,6 +73,8 @@ function shot(
     score_int: scoreInt,
     shot_number: 1,
     shooter_number: 1,
+    x: null,
+    y: null,
     ...overrides,
   };
 }

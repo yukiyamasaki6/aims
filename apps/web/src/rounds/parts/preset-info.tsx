@@ -52,7 +52,7 @@ export function DistanceInfo({
           })}
         </span>
       </div>
-      <TargetFaceInfo face={face} />
+      <TargetFaceInfo face={face === "missing" ? face : { ...face, format }} />
     </div>
   );
 }

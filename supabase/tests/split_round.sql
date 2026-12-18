@@ -33,7 +33,7 @@ as $$ select id from sr_id where alias = p_alias $$;
 -- ============================================================
 -- R: 呼び出し元U(射手2)と他の所有者O(射手1)の完了したfieldのラウンド。
 --   有効な距離は表示順にD1、D2、D3。D1とD2はposition_keyが同じで、IDが大きいD2を先に作る。DXは削除済みの距離。
---   D2の1エンド目のマス2は、記録してから消した矢である。
+--   D2の1エンド目のマス2は、記録してから消した矢である。D1の1エンド目のマス1とD3の2エンド目のマス1(余白のM)は着弾位置を持つ。
 -- 履歴の日時は過去にして、分離で書く履歴と区別する。
 insert into auth.users (id) select id from sr_id where alias in ('U', 'O');
 
@@ -51,17 +51,17 @@ insert into public.distances (id, round_id, position_key, distance, total_ends, 
   (pg_temp.id('D3'), pg_temp.id('R'), 'c', null, 4, 4, pg_temp.id('F1'), false, null),
   (pg_temp.id('DX'), pg_temp.id('R'), 'a', 70, 6, 6, pg_temp.id('F1'), true, '2026-01-03 00:00:00+00');
 
-insert into public.shots (round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int)
-select pg_temp.id('R'), pg_temp.id(v.distance), v.end_number, v.shot_number, v.shooter_number, v.score_str, v.score_int
+insert into public.shots (round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int, x, y)
+select pg_temp.id('R'), pg_temp.id(v.distance), v.end_number, v.shot_number, v.shooter_number, v.score_str, v.score_int, v.x, v.y
 from (values
-  ('D1', 1, 1, 1, 'X', 10),
-  ('D1', 1, 2, 2, 'M', 0),
-  ('D1', 2, 1, 2, '7', 7),
-  ('D2', 1, 1, 1, '9', 9),
-  ('D3', 1, 1, 2, 'X', 10),
-  ('D3', 2, 1, 1, 'M', 0),
-  ('DX', 1, 1, 1, '8', 8)
-) as v(distance, end_number, shot_number, shooter_number, score_str, score_int);
+  ('D1', 1, 1, 1, 'X', 10, 0.5, -1.25),
+  ('D1', 1, 2, 2, 'M', 0, null, null),
+  ('D1', 2, 1, 2, '7', 7, null, null),
+  ('D2', 1, 1, 1, '9', 9, null, null),
+  ('D3', 1, 1, 2, 'X', 10, null, null),
+  ('D3', 2, 1, 1, 'M', 0, -60, 40),
+  ('DX', 1, 1, 1, '8', 8, null, null)
+) as v(distance, end_number, shot_number, shooter_number, score_str, score_int, x, y);
 
 insert into public.round_events (event_id, round_id, type, author_id, set_fields, name, date, format, bow_type, status, created_at, updated_at) values
   (gen_random_uuid(), pg_temp.id('R'), 'CREATED', pg_temp.id('O'), null, 'Split Source', '2026-01-01', 'field', 'compound', null, '2026-01-02', '2026-01-02'),
@@ -73,11 +73,11 @@ from public.distances where round_id = pg_temp.id('R');
 insert into public.distance_events (event_id, round_id, distance_id, type, author_id, created_at, updated_at) values
   (gen_random_uuid(), pg_temp.id('R'), pg_temp.id('DX'), 'DISABLED', pg_temp.id('O'), '2026-01-03', '2026-01-03');
 
-insert into public.shot_events (event_id, round_id, distance_id, type, author_id, end_number, shot_number, shooter_number, score_str, score_int, set_fields, created_at, updated_at)
-select gen_random_uuid(), round_id, distance_id, 'RECORDED', pg_temp.id('O'), end_number, shot_number, shooter_number, score_str, score_int, array['score', 'shooter_number'], '2026-01-02', '2026-01-02'
+insert into public.shot_events (event_id, round_id, distance_id, type, author_id, end_number, shot_number, shooter_number, score_str, score_int, x, y, set_fields, created_at, updated_at)
+select gen_random_uuid(), round_id, distance_id, 'RECORDED', pg_temp.id('O'), end_number, shot_number, shooter_number, score_str, score_int, x, y, array['score', 'shooter_number', 'position'], '2026-01-02', '2026-01-02'
 from public.shots where round_id = pg_temp.id('R');
 insert into public.shot_events (event_id, round_id, distance_id, type, author_id, end_number, shot_number, shooter_number, score_str, score_int, set_fields, created_at, updated_at) values
-  (gen_random_uuid(), pg_temp.id('R'), pg_temp.id('D2'), 'RECORDED', pg_temp.id('O'), 1, 2, 1, '6', 6, array['score', 'shooter_number'], '2026-01-02', '2026-01-02'),
+  (gen_random_uuid(), pg_temp.id('R'), pg_temp.id('D2'), 'RECORDED', pg_temp.id('O'), 1, 2, 1, '6', 6, array['score', 'shooter_number', 'position'], '2026-01-02', '2026-01-02'),
   (gen_random_uuid(), pg_temp.id('R'), pg_temp.id('D2'), 'CLEARED', pg_temp.id('O'), 1, 2, 1, null, null, null, '2026-01-03', '2026-01-03');
 
 -- R27: position_keyを振り直す式の26個目と27個目の境界を確認する、距離が27個のfieldのラウンド。距離長が表示順を表し、IDは表示順と逆に並ぶ。
@@ -136,22 +136,23 @@ select is(
   '新しいラウンドの名前、日付、種別、弓種、状態、作成日時は元と同じで、削除されていない'
 );
 
--- 距離は 距離長/エンド数x射数/的の末尾4桁/Marked/削除済み[エンド#マス:点数=点/s射手番号] で、表示順に表す。
+-- 距離は 距離長/エンド数x射数/的の末尾4桁/Marked/削除済み[エンド#マス:点数=点/s射手番号@着弾位置] で、表示順に表す。着弾位置が無ければ@-である。
 select is(
   (select string_agg(
     format('%s/%sx%s/%s/%s/%s[%s]', coalesce(d.distance::text, '-'), d.total_ends, d.arrows_per_end, right(d.target_face_id::text, 4),
       d.is_marked::text, (d.disabled_at is not null)::text,
       coalesce((
-        select string_agg(format('%s#%s:%s=%s/s%s', s.end_number, s.shot_number, s.score_str, s.score_int, s.shooter_number),
+        select string_agg(format('%s#%s:%s=%s/s%s@%s', s.end_number, s.shot_number, s.score_str, s.score_int, s.shooter_number,
+            coalesce(s.x || ',' || s.y, '-')),
           ' ' order by s.end_number, s.shot_number)
         from public.shots s where s.distance_id = d.id
       ), '')),
     ' | ' order by d.position_key, d.id)
   from public.distances d where d.round_id = pg_temp.id('NEW')),
-  '30/5x3/0002/true/false[1#1:X=10/s1 1#2:M=0/s2 2#1:7=7/s2]'
-    || ' | 50/6x6/0001/true/false[1#1:9=9/s1]'
-    || ' | -/4x4/0001/false/false[1#1:X=10/s2 2#1:M=0/s1]',
-  '距離の構成と矢は元の表示順のまま複製し、削除済みの距離と消した矢は持たない'
+  '30/5x3/0002/true/false[1#1:X=10/s1@0.50,-1.25 1#2:M=0/s2@- 2#1:7=7/s2@-]'
+    || ' | 50/6x6/0001/true/false[1#1:9=9/s1@-]'
+    || ' | -/4x4/0001/false/false[1#1:X=10/s2@- 2#1:M=0/s1@-60.00,40.00]',
+  '距離の構成と矢(着弾位置を含む)は元の表示順のまま複製し、削除済みの距離と消した矢は持たない'
 );
 
 select is(
@@ -178,9 +179,9 @@ select bag_eq(
 );
 
 select bag_eq(
-  $$select distance_id, end_number, shot_number, shooter_number, score_str, score_int
+  $$select distance_id, end_number, shot_number, shooter_number, score_str, score_int, x, y
     from public.shots where round_id = pg_temp.id('NEW')$$,
-  $$select distance_id, end_number, shot_number, shooter_number, score_str, score_int
+  $$select distance_id, end_number, shot_number, shooter_number, score_str, score_int, x, y
     from public.shot_events where round_id = pg_temp.id('NEW')$$,
   '新しい矢の現在値は、矢の履歴と一致する'
 );
@@ -204,7 +205,7 @@ select is(
   'distance CREATED - author=U new=true x3'
     || '; round CREATED - author=U new=true x1'
     || '; round UPDATED status author=U new=true x1'
-    || '; shot RECORDED score,shooter_number author=U new=true x6',
+    || '; shot RECORDED score,shooter_number,position author=U new=true x6',
   '新しいラウンドの履歴は、分離した本人が分離の時刻に作成した内容だけである'
 );
 

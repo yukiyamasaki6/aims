@@ -1,5 +1,11 @@
 // 表示できるラウンドの画面(点数の入力、距離と設定の編集、完了・削除・外れる、読むだけ)を、記録の持ち主の実物の上で確かめる。
-import { act, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { ROUNDS_HISTORY_RETURN_PATH, ROUNDS_PATH, roundPath } from "@/routes";
@@ -202,7 +208,7 @@ async function openWithShots(cells: readonly CellKey[]) {
             endNumber: end,
             shotNumber: shot,
           },
-          { scoreStr: "9", scoreInt: 9, shooterNumber: 1 },
+          { scoreStr: "9", scoreInt: 9, shooterNumber: 1, x: null, y: null },
         );
       }
     },
@@ -508,6 +514,7 @@ describe("他の端末の変化と、指すマスへの追従", () => {
 });
 
 // 点数の入力の操作。数字は点数のキー(`9`、`X`)、`cell:距離-エンド-射`はマスを押す、`shooter:N`は射手の選択、`undo`・`redo`・`clear`は同名のキー。
+// `place`は的入力に切り替えて的の中心をマウスで押して離し、テンキー入力に戻す(中心は全ての的でXか最高点の帯)。
 type InputOperation = string;
 
 async function perform(
@@ -518,6 +525,22 @@ async function perform(
     const [kind, argument] = operation.split(":");
     if (kind === "cell") {
       await user.click(screen.getByTestId(`shot-cell-${argument}`));
+    } else if (kind === "place") {
+      await user.click(screen.getByTestId("keypad-input-toggle"));
+      const target = screen.getByTestId("target-input");
+      const rect = { left: 0, top: 0, width: 300, height: 400 };
+      vi.spyOn(target, "getBoundingClientRect").mockReturnValue({
+        ...rect,
+        x: 0,
+        y: 0,
+        right: 300,
+        bottom: 400,
+        toJSON: () => rect,
+      });
+      const center = { pointerId: 1, pointerType: "mouse", button: 0 };
+      fireEvent.pointerDown(target, { ...center, clientX: 150, clientY: 200 });
+      fireEvent.pointerUp(target, { ...center, clientX: 150, clientY: 200 });
+      await user.click(screen.getByTestId("keypad-input-toggle"));
     } else if (kind === "shooter") {
       await user.click(
         screen.getByRole("combobox", { name: t("shooterSelectLabel") }),
@@ -546,6 +569,8 @@ describe("点数の入力の操作列", () => {
       InputOperation[],
       Record<string, string>,
       { undo: boolean; redo: boolean },
+      // 着弾位置を持ち続けるマス(距離1、`エンド-射`)。
+      placed?: string,
     ]
   >([
     [
@@ -573,10 +598,11 @@ describe("点数の入力の操作列", () => {
       { undo: true, redo: true },
     ],
     [
-      "矢のあるマスで射手を変えると、点数を変えずにその矢の射手だけが変わる",
-      ["9", "8", "cell:1-1-1", "shooter:2"],
-      { "1-1-1": "92", "1-1-2": "81" },
+      "矢のあるマスで射手を変えると、点数と着弾位置を変えずにその矢の射手だけが変わる",
+      ["place", "8", "cell:1-1-1", "shooter:2"],
+      { "1-1-1": "X2", "1-1-2": "81" },
       { undo: true, redo: false },
+      "1-1-1",
     ],
     [
       "射手の変更を戻すと、その矢の射手が元に戻る",
@@ -608,9 +634,9 @@ describe("点数の入力の操作列", () => {
       { "1-1-1": "92", "1-1-2": "81", "1-1-3": "72" },
       { undo: true, redo: false },
     ],
-  ])("%s", async (_label, operations, cells, buttons) => {
+  ])("%s", async (_label, operations, cells, buttons, placed) => {
     // Given
-    const { user } = await openCreated();
+    const { user, records } = await openCreated();
 
     // When
     await perform(user, operations);
@@ -627,6 +653,16 @@ describe("点数の入力の操作列", () => {
       "disabled",
       !buttons.redo,
     );
+    if (placed) {
+      const round = records.round(CREATED_ROUND_ID);
+      const state = round.kind === "shown" ? round.state : null;
+      const [end, shot] = placed.split("-").map(Number);
+      expect(
+        state?.shots.find(
+          (s) => s.end_number === end && s.shot_number === shot,
+        ),
+      ).toMatchObject({ x: expect.any(Number), y: expect.any(Number) });
+    }
   });
 
   it.each<[string, InputOperation[]]>([

@@ -98,7 +98,7 @@ function HistoryFrame({
       }
     >
       <div className="@container flex h-full min-h-0 flex-col landscape:flex-row">
-        <HistoryFilterPanel open={open} panelId={panelId} onClose={close}>
+        <HistoryFilterPanel open={open} panelId={panelId}>
           {input && (
             <HistoryFilterForm
               key={formKey}

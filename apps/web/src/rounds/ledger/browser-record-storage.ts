@@ -48,8 +48,8 @@ type RecordShapeStep = ShapeStep<RecordStoreName> & {
   stores?: Partial<Record<RecordStoreName, StoreDefinition>>;
 };
 
-// 版11の`ops`の行のうち、版12で形が変わる作成の操作(ラウンドの作成とその距離、距離の作成)。ほかの項目と操作は、形を問わずそのまま移す。
-type OperationRowV11 = {
+// 前の版の`ops`の行のうち、変換が読む形。変換は形の変わる操作だけを書き換え、ほかの項目と操作は、形を問わずそのまま移す。
+type PreviousOperationRow = {
   operation: {
     type: string;
     distances?: Record<string, unknown>[];
@@ -57,7 +57,7 @@ type OperationRowV11 = {
 } & Record<string, unknown>;
 
 // 版11→12の`ops`の変換。作成の操作に、ラウンドの種類(target)と距離の入力方式(shots)を補う。版11の操作は、項目が無いだけで、補った値と同じ意味で送られていた。
-function withCreationModes(row: OperationRowV11): OperationRowV11 {
+function withCreationModes(row: PreviousOperationRow): PreviousOperationRow {
   const { operation } = row;
   if (operation.type === "round.created") {
     return {
@@ -78,8 +78,15 @@ function withCreationModes(row: OperationRowV11): OperationRowV11 {
   return row;
 }
 
+// 版12→13の`ops`の変換。矢の記録の操作に、着弾位置の無いこと(`x`・`y`がnull)を補う。版12の記録の操作は、着弾位置を持たない矢を記録していたので、補った値と同じ意味である。
+function withShotPositions(row: PreviousOperationRow): PreviousOperationRow {
+  if (row.operation.type !== "shot.recorded") return row;
+  return { ...row, operation: { ...row.operation, x: null, y: null } };
+}
+
 // 保存の形を変えたら、段を足して`ops`と`bases`の扱いを決める。床(10)は`ops`を段で今の形へ移せる最も古い版で、それより前の端末は全て作り直す。
 // 版12: ラウンドの種類と射数、距離の入力方式と小計を足した。`ops`は作成の操作に種類と入力方式を補い、`bases`は新しい項目を持たないため消す(取得し直す)。
+// 版13: 矢の着弾位置を足した。`ops`は矢の記録の操作に着弾位置の無いことを補い、`bases`は別の端末で記録した着弾位置を持たないため消す(取得し直す)。
 const RECORD_SHAPE_HISTORY: RecordShapeHistory = {
   floor: 10,
   stores: {
@@ -102,6 +109,13 @@ const RECORD_SHAPE_HISTORY: RecordShapeHistory = {
         bases: { kind: "erase" },
       },
     },
+    {
+      version: 13,
+      rules: {
+        ops: { kind: "convert", convert: withShotPositions },
+        bases: { kind: "erase" },
+      },
+    },
   ],
 };
 
@@ -116,7 +130,7 @@ type StoredOperation = {
   eventId: string;
   roundId: string;
   userId: string;
-  // 確定の印。未確定なら無い。確定済みなら、項目に分ける更新は効いた項目(サーバーの関数のキー名)、矢の記録は点数と射手の番号(`score`・`shooter_number`)、それ以外の変更はnull。
+  // 確定の印。未確定なら無い。確定済みなら、項目に分ける更新は効いた項目(サーバーの関数のキー名)、矢の記録は点数、射手の番号、着弾位置(`score`・`shooter_number`・`position`)、それ以外の変更はnull。
   confirmedFields?: string[] | null;
   operation: SyncOperation;
 };

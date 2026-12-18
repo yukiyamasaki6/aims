@@ -11,7 +11,7 @@ DBの実体(表)の意味、実体の間の関係、各表の列、複数の機�
 | `round_invites` | ラウンドの招待コード(`rounds/co-ownership`) |
 | `round_owners` | ラウンドの所有者(`rounds/co-ownership`)と、所有者が持つ射手の番号(`rounds/shooters`) |
 | `distances` | ラウンドの中の1つの距離と、その構成(エンド数、1エンドの射数、的)、入力方式(素点入力か小計入力か)、小計入力の距離で入力した小計 |
-| `shots` | 1つのマスに記録した矢の点数と、その矢の射手の番号。マスは、1本の矢を記録する枠で、距離、エンド、マスの番号で決まる。マスの番号が、そのエンドの中で矢を射った順を表す |
+| `shots` | 1つのマスに記録した矢の点数と、その矢の射手の番号、着弾位置(`rounds/shot-position`)。マスは、1本の矢を記録する枠で、距離、エンド、マスの番号で決まる。マスの番号が、そのエンドの中で矢を射った順を表す |
 | `round_events`、`distance_events`、`shot_events` | ラウンド、距離、矢への変更の履歴 |
 | `round_owner_events` | 所有者の変更の履歴(`rounds/co-ownership`) |
 | `teams`、`team_members`、`team_invites` | チーム、チームのメンバーとその権限(管理者かメンバーか)、チームの招待コード(`teams/requirements.md`) |
@@ -119,6 +119,8 @@ erDiagram
         bigint shooter_number "射手の番号 [NOT NULL] [CHECK: 1〜4]"
         string score_str "点数の文字列表現（例：X, M, 10）"
         bigint score_int "点数の整数表現"
+        numeric x "着弾位置の横の座標(cm)。target_face_spotsと同じ座標で、右が正 [NULLABLE: null=着弾位置なし] [numeric(5,2)] [CHECK: xとyは両方NULLか両方非NULL]"
+        numeric y "着弾位置の縦の座標(cm)。上が正 [NULLABLE: null=着弾位置なし] [numeric(5,2)]"
         timestamp created_at "作成時刻"
         timestamp updated_at "最終更新時刻"
     }
@@ -165,12 +167,14 @@ erDiagram
         string type "操作種別 [CHECK: RECORDED / CLEARED]"
         uuid author_id FK "操作実行ユーザ"
         bigint seq "変更の順 [自動の連番]"
-        text_array set_fields "RECORDEDで効いた属性 [DB制約でなくRPCが保つ形。RECORDED: 常にscoreとshooter_numberの2つ / CLEARED: NULL]"
+        text_array set_fields "RECORDEDで効いた属性 [DB制約でなくRPCが保つ形。RECORDED: 常にscore、shooter_number、positionの3つ / CLEARED: NULL]"
         bigint end_number "対象のマスのエンド。shots.end_numberと同じ制約。全イベント種別で必須"
         bigint shot_number "対象のマスの番号。shots.shot_numberと同じ制約。全イベント種別で必須"
         bigint shooter_number "射手の番号。全イベント種別で必須。CLEAREDは取り消した矢の射手 [NOT NULL] [CHECK: 1〜4]"
         string score_str "shots.score_strと同じ制約 [DB制約でなくRPCが保つ形。RECORDED: 必須 / CLEARED: NULL]"
         bigint score_int "shots.score_intと同じ制約 [DB制約でなくRPCが保つ形。RECORDED: 必須 / CLEARED: NULL]"
+        numeric x "shots.xと同じ制約 [DB制約でなくRPCが保つ形。RECORDED: 記録した着弾位置(NULLは着弾位置なし) / CLEARED: NULL]"
+        numeric y "shots.yと同じ制約 [DB制約でなくRPCが保つ形。RECORDED: 記録した着弾位置(NULLは着弾位置なし) / CLEARED: NULL]"
         timestamp created_at "サーバー受領時刻 [DEFAULT: clock_timestamp()]"
         timestamp updated_at "最終更新時刻"
     }

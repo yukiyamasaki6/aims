@@ -14,7 +14,7 @@ import { type DistanceRow, type RoundTables, selectRoundState } from "./state";
 type Op<T extends SyncOperation["type"]> = Extract<SyncOperation, { type: T }>;
 
 // 操作と、サーバーが確定した効いた項目。
-// confirmedFieldsは、未確定ならundefined。確定済みなら、項目に分ける更新(update_round・update_distance)はサーバーが効かせた項目(手続きのキー名)、矢の記録は点数と射手の番号、それ以外の操作はnull。
+// confirmedFieldsは、未確定ならundefined。確定済みなら、項目に分ける更新(update_round・update_distance)はサーバーが効かせた項目(手続きのキー名)、矢の記録は点数、射手の番号、着弾位置、それ以外の操作はnull。
 export type AppliedOperation = {
   operation: SyncOperation;
   confirmedFields: string[] | null | undefined;
@@ -257,7 +257,7 @@ function disableDistance(
   return replaceDistance(tables, { ...target, disabled: true });
 }
 
-// record_shotsが効くか。確定済みの矢は判定せずに効かせる(サーバーは点数と射手を常に両方書く)。
+// record_shotsが効くか。確定済みの矢は判定せずに効かせる(サーバーは点数、射手、着弾位置を常に全て書く)。
 // 未確定の矢は、小計入力の距離か、現在の構成で無効なマス・点数なら効かない。
 function shotApplies(
   distance: DistanceRow,
@@ -275,7 +275,7 @@ function shotApplies(
   );
 }
 
-// record_shots。点数と指定の射手を書く。同じマスの行は上書きし、無ければ足す。
+// record_shots。点数、指定の射手、着弾位置(無いことを含む)を書く。同じマスの行は上書きし、無ければ足す。
 function recordShot(
   tables: RoundTables,
   operation: Op<"shot.recorded">,
@@ -293,6 +293,8 @@ function recordShot(
     score_str: operation.scoreStr,
     score_int: operation.scoreInt,
     shooter_number: operation.shooterNumber,
+    x: operation.x,
+    y: operation.y,
   };
   return {
     ...tables,
@@ -366,10 +368,10 @@ function isEditOperation(operation: SyncOperation): boolean {
   );
 }
 
-// 点数だけを、矢の並びのまま取り出す。射手は、同じ点数の上書きの判定に使わない。
-// 操作は矢の行を、同じマスで置き換える(並びを保つ)、末尾へ足す、除くのどれかで、マスが変われば本数も変わるため、点数の並びでマスの変化も分かる。
-function shotScores(shots: Shot[]) {
-  return shots.map((s) => [s.score_str, s.score_int]);
+// 点数と着弾位置だけを、矢の並びのまま取り出す。射手は、同じ値の上書きの判定に使わない。
+// 操作は矢の行を、同じマスで置き換える(並びを保つ)、末尾へ足す、除くのどれかで、マスが変われば本数も変わるため、値の並びでマスの変化も分かる。
+function shotValues(shots: Shot[]) {
+  return shots.map((s) => [s.score_str, s.score_int, s.x, s.y]);
 }
 
 // 完了のラウンドで、表示中の距離か矢か近射の射数が変わる編集の操作を積むとき、続けて入力中へ戻す必要があるか。
@@ -390,9 +392,9 @@ export function reopeningRequired(
   return (
     JSON.stringify([
       before.distances,
-      shotScores(before.shots),
+      shotValues(before.shots),
       before.arrowCount,
     ]) !==
-    JSON.stringify([after.distances, shotScores(after.shots), after.arrowCount])
+    JSON.stringify([after.distances, shotValues(after.shots), after.arrowCount])
   );
 }

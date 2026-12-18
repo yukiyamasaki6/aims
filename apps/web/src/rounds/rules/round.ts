@@ -29,6 +29,7 @@ export type Distance = Pick<
 > & { mode: DistanceMode };
 
 // 矢1本の記録。矢はマス(距離、エンド、`shot_number`)で識別し、`shot_number`が射順を兼ねる。
+// `x`・`y`は着弾位置(cm、的の中心が原点で右と上が正)。両方がnullなら着弾位置が無い。
 export type Shot = Pick<
   Tables<"shots">,
   | "distance_id"
@@ -37,6 +38,8 @@ export type Shot = Pick<
   | "score_int"
   | "shot_number"
   | "shooter_number"
+  | "x"
+  | "y"
 >;
 
 // ラウンドの所有者。`shooter_number`は所有者が持つ射手の番号で、持たなければnull。`name`は名前を決めていなければnull。

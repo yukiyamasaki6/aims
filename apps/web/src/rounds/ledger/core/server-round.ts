@@ -19,6 +19,8 @@ type ServerShot = Pick<
   | "score_str"
   | "score_int"
   | "shot_number"
+  | "x"
+  | "y"
 >;
 type ServerDistance = Pick<
   Tables<"distances">,

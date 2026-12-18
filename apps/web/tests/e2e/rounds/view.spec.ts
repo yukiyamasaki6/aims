@@ -88,7 +88,7 @@ test("記録済みの得点があるラウンドを開くと、スコアカー�
     roundsText("distanceSubtotal", { total: "5" }),
   );
   await expect(page.getByTestId("distance-top-scores-1")).toHaveText(
-    "10: 1 / X: 1",
+    "10: 1 X: 1",
   );
 });
 

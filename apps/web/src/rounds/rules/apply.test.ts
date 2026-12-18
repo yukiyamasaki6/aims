@@ -580,6 +580,8 @@ const withShotRow = (
       score_str: "10",
       score_int: 10,
       shooter_number: 1,
+      x: null,
+      y: null,
       ...overrides,
     },
   ],
@@ -630,6 +632,22 @@ describe("record_shots(shot.recorded)", () => {
         score_str: "9",
         shooter_number: 3,
       }),
+    ]);
+  });
+
+  it("同じマスの記録は、着弾位置も操作の値に置き換え、着弾位置の無い記録は着弾位置を消す", () => {
+    // Given
+    const placed = apply(base, shotRecorded({ x: 1.5, y: -2.25 }));
+
+    // When
+    const unplaced = apply(placed, shotRecorded({ x: null, y: null }));
+
+    // Then
+    expect(placed.shots).toEqual([
+      expect.objectContaining({ score_str: "10", x: 1.5, y: -2.25 }),
+    ]);
+    expect(unplaced.shots).toEqual([
+      expect.objectContaining({ score_str: "10", x: null, y: null }),
     ]);
   });
 
@@ -943,10 +961,14 @@ const reopeningShot = (shotNumber: number, scoreStr = "10", endNumber = 1) => ({
   shooter_number: 1,
   score_str: scoreStr,
   score_int: Number(scoreStr),
+  x: null as number | null,
+  y: null as number | null,
 });
+// 着弾位置のある矢。
+const placedShot = { ...reopeningShot(1), x: 1.5, y: -2.25 };
 function reopeningTables(
   status: "in_progress" | "completed",
-  shots: ReturnType<typeof reopeningShot>[] = [reopeningShot(1)],
+  shots: ReturnType<typeof reopeningShot>[] = [placedShot],
   distances = [reopeningDistance],
 ): RoundTables {
   return roundTablesFromServer({
@@ -976,6 +998,18 @@ describe("reopeningRequired", () => {
         "別の点数への変更",
         shotRecorded({ shotNumber: 1, scoreStr: "9", scoreInt: 9 }),
       ],
+      [
+        "着弾位置の横の座標だけが違う記録",
+        shotRecorded({ shotNumber: 1, x: 1.51, y: -2.25 }),
+      ],
+      [
+        "着弾位置の縦の座標だけが違う記録",
+        shotRecorded({ shotNumber: 1, x: 1.5, y: -2.26 }),
+      ],
+      [
+        "着弾位置を消すだけの記録",
+        shotRecorded({ shotNumber: 1, x: null, y: null }),
+      ],
       ["記録済みのマスのクリア", shotCleared({ shotNumber: 1 })],
       ["距離の追加", distanceCreated({ id: "d-2", positionKey: "b" })],
       ["距離の変更", distanceUpdated({ changes: { distance: 50 } })],
@@ -995,16 +1029,24 @@ describe("reopeningRequired", () => {
   describe("戻さない場合", () => {
     it.each<[string, SyncOperation]>([
       [
-        "同じ点数の上書き",
-        shotRecorded({ shotNumber: 1, scoreStr: "10", scoreInt: 10 }),
+        "同じ点数と着弾位置の上書き",
+        shotRecorded({
+          shotNumber: 1,
+          scoreStr: "10",
+          scoreInt: 10,
+          x: 1.5,
+          y: -2.25,
+        }),
       ],
       [
-        "同じ点数で射手だけが違う上書き",
+        "同じ点数と着弾位置で射手だけが違う上書き",
         shotRecorded({
           shotNumber: 1,
           scoreStr: "10",
           scoreInt: 10,
           shooterNumber: 2,
+          x: 1.5,
+          y: -2.25,
         }),
       ],
       ["空のマスのクリア", shotCleared({ shotNumber: 2 })],
@@ -1154,6 +1196,8 @@ const thirtyShots: Shot[] = Array.from({ length: 30 }, (_, i) => {
     shooter_number: 1,
     score_str: scoreStr as string,
     score_int: scoreInt as number,
+    x: null,
+    y: null,
   };
 });
 

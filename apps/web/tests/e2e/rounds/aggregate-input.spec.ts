@@ -26,6 +26,19 @@ async function reloadRound(page: Page) {
   await waitForHydration(page);
 }
 
+// 数の欄に値を打ち直す。欄はフォーカスを受けると次の描画でカーソルを末尾へ動かすため、その後に打ち直す(先に打つと、全選択が畳まれて元の値の後ろに足される)。
+async function fillCountField(page: Page, testId: string, value: string) {
+  const field = page.getByTestId(testId);
+  await field.focus();
+  await field.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
+  await field.fill(value);
+}
+
 // サーバーに保存された距離の入力方式と小計、有効な矢の本数。
 async function savedDistance(supabase: SupabaseClient, distanceId: string) {
   const { data, error } = await supabase
@@ -115,7 +128,7 @@ test("矢を記録した距離で「小計のみ」をオンにすると、確�
   await expect(cell(page, 1, 1, 1)).toHaveCount(0);
 
   // 小計の欄に300を打ってEnterを押し、送信の確定を待ってから再読み込みすると、小計と合計点が保たれ、矢は無い。
-  await page.getByTestId("distance-total-1").fill("300");
+  await fillCountField(page, "distance-total-1", "300");
   await page.getByTestId("distance-total-1").press("Enter");
   await expect(page.getByTestId("round-summary")).toContainText(
     roundsText("roundTotal", { total: "319" }),
@@ -170,7 +183,7 @@ test("開始画面から近射を始めて数えると、再読み込みして�
   await expect(page.getByTestId("arrow-count")).toHaveValue("8");
 
   // 射数の欄に120を打ってEnterを押し、送信の確定を待ってから再読み込みすると、射数が保たれる。
-  await page.getByTestId("arrow-count").fill("120");
+  await fillCountField(page, "arrow-count", "120");
   await page.getByTestId("arrow-count").press("Enter");
   await expect(page.getByTestId("arrow-count")).toHaveValue("120");
   await expectNoUnackedOps(page, roundId);

@@ -68,13 +68,19 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
   const { readOnly } = state;
   // テンキーの中身と射手の選択欄。指すマスがあるか、格納の動きの間(直近の距離を保持)だけ付く。一度も指していないときは距離が無く、付かない。
   const distance = keypad.keypadDistance;
-  const keypadButtons = distance && (
-    <KeypadButtons
-      keypadDistance={distance}
-      targetFaces={targetFaces}
-      input={input}
-    />
-  );
+  const keypadContent = (topRow: ReactNode) =>
+    distance ? (
+      <KeypadButtons
+        topRow={topRow}
+        keypadDistance={distance}
+        targetFaces={targetFaces}
+        shots={state.shots}
+        targetInput={keypad.targetInput}
+        input={input}
+      />
+    ) : (
+      topRow
+    );
   const shooterSelect = distance && (
     <ShooterSelect
       owners={state.owners}
@@ -114,17 +120,17 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
               shooterSelect={shooterSelect}
               completeBar={<CompleteRoundBar roundId={roundId} state={state} />}
             >
-              {keypadButtons}
+              {keypadContent}
             </BottomFrame>
           )}
         </div>
         {!readOnly && keypad.isLandscape && (
           <KeypadPanel
-            open={keypad.keypadOpen}
+            keypad={keypad}
             onClose={input.closeKeypad}
             shooterSelect={shooterSelect}
           >
-            {keypadButtons}
+            {keypadContent}
           </KeypadPanel>
         )}
         {!readOnly && (
@@ -399,15 +405,18 @@ function RoundSummaryBar({ summary }: { summary: ScoreSummary }) {
       data-sticky-inset
       className="-mt-6 sticky top-0 z-20 grid grid-cols-3 items-baseline gap-2 text-center rounded-b-xl border bg-card px-3 py-2 shadow-sm [clip-path:inset(0_-8px_-8px_-8px)]"
     >
-      <span className="font-heading text-lg font-semibold">
+      <span className="break-keep font-heading text-lg font-semibold">
         {t("scoreAverage", { average: formatAverage(summary.average) })}
       </span>
-      <span className="font-heading text-lg font-semibold">
+      <span className="break-keep font-heading text-lg font-semibold">
         {t("roundTotal", { total: String(summary.total) })}
       </span>
       <div>
         {summary.topScores && (
-          <span data-testid="round-top-scores" className="text-sm">
+          <span
+            data-testid="round-top-scores"
+            className="font-heading text-lg font-semibold"
+          >
             <TopScores summary={summary.topScores} />
           </span>
         )}

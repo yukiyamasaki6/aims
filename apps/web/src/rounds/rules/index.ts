@@ -56,6 +56,7 @@ export {
   distanceArrows,
   distanceSubtotal,
   endSubtotal,
+  MISS_SCORE,
   type ScoreSummary,
   type ScoringTargetFace,
   scoreKeysFor,
@@ -76,6 +77,7 @@ export {
   selectRoundState,
 } from "./state";
 export type {
+  TargetFaceLayout,
   TargetFaceOption,
   TargetFaceRing,
   TargetFaceSpotLayout,

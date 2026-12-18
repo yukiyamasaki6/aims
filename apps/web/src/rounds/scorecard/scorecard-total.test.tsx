@@ -89,6 +89,8 @@ function shotsDistance(
       score_str: "9",
       score_int: 9,
       shooter_number: 1,
+      x: null,
+      y: null,
     })),
   };
 }
@@ -118,6 +120,8 @@ function shotsDistanceWith(
       score_str: scoreStr,
       score_int: scoreInt,
       shooter_number: 1,
+      x: null,
+      y: null,
     })),
   };
 }

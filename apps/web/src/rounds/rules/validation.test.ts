@@ -338,6 +338,8 @@ describe("validateDistanceDraft", () => {
       score_int: scoreInt,
       shot_number: shotNumber,
       shooter_number: 1,
+      x: null,
+      y: null,
     });
     const shots = [
       shot(3, 1, "10", 10),

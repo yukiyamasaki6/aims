@@ -211,17 +211,20 @@ function DistanceSubtotalBar({
           : "grid-cols-3 items-baseline border-b",
       )}
     >
-      <span className="text-sm font-semibold">
+      <span className="break-keep text-sm font-semibold">
         {t("scoreAverage", { average: formatAverage(summary.average) })}
       </span>
       {totalField || (
-        <span className="text-sm font-semibold">
+        <span className="break-keep text-sm font-semibold">
           {t("distanceSubtotal", { total: String(summary.total) })}
         </span>
       )}
       <div>
         {summary.topScores && (
-          <span data-testid={`distance-top-scores-${displayNumber}`}>
+          <span
+            data-testid={`distance-top-scores-${displayNumber}`}
+            className="text-sm font-semibold"
+          >
             <TopScores summary={summary.topScores} />
           </span>
         )}
@@ -230,19 +233,29 @@ function DistanceSubtotalBar({
   );
 }
 
-// 最高点数とX数(または次点数)の本数。
+// 最高点数とX数(または次点数)の本数。2つは空白で分け、折り返すときは2つの間で折り返す(それぞれの中では折り返さない)。
 export function TopScores({
   summary,
 }: {
   summary: NonNullable<ScoreSummary["topScores"]>;
 }) {
   const t = useTranslations("rounds");
-  return t("topScores", {
-    firstLabel: summary.firstLabel,
-    firstCount: String(summary.firstCount),
-    secondLabel: summary.secondLabel,
-    secondCount: String(summary.secondCount),
-  });
+  return (
+    <>
+      <span className="mx-1 inline-block whitespace-nowrap">
+        {t("topScore", {
+          label: summary.firstLabel,
+          count: String(summary.firstCount),
+        })}
+      </span>{" "}
+      <span className="mx-1 inline-block whitespace-nowrap">
+        {t("topScore", {
+          label: summary.secondLabel,
+          count: String(summary.secondCount),
+        })}
+      </span>
+    </>
+  );
 }
 
 type EndRowProps = {

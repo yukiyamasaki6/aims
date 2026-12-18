@@ -58,7 +58,7 @@ function cell(distanceId: string, shotNumber = 1, endNumber = 1): ShotCell {
 
 function score(scoreStr: string, shooterNumber = 1): ShotValue {
   const scoreInt = scoreStr === "X" ? 10 : Number(scoreStr);
-  return { scoreStr, scoreInt, shooterNumber };
+  return { scoreStr, scoreInt, shooterNumber, x: null, y: null };
 }
 
 // 表示の値の矢を、マスと点数で表す。
@@ -1520,7 +1520,7 @@ describe("保存の形式を上げる版が、別のタブで開く", () => {
     harness.records.onOutdated(listener);
 
     // When
-    const newer = await openDB("aims-sync", 13);
+    const newer = await openDB("aims-sync", 14);
     newer.close();
 
     // Then

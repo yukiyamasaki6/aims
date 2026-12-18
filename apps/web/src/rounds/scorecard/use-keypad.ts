@@ -43,7 +43,8 @@ function useKeypadHeight() {
   return { keypadHeight, setKeypadNode };
 }
 
-// テンキーの開閉、高さ、向きと、指しているマスの行へのスクロール。
+// テンキーの開閉、高さ、向き、入力のしかた(的入力かテンキー入力か)と、指しているマスの行へのスクロール。
+// 入力のしかたは詳細の画面の中だけで持ち、保存しない。テンキーを閉じて開き直しても保ち、詳細を開き直すとテンキー入力に戻る。
 // 指しているマスの有無が、そのままテンキーの開閉である。
 // 行へスクロールするのは、利用者の操作で指すマスを決めたとき(`moves`が増えたとき。開いたときを含む)と、スクロール領域の大きさが変わったとき(向き、窓、テンキーの高さ)だけである。
 // 他の端末の変化で内容が変わっても、内容が伸びても、利用者がスクロールした位置を戻さない。
@@ -59,6 +60,7 @@ export function useKeypad({
   const keypadOpen = pointer !== null;
   const { keypadHeight, setKeypadNode } = useKeypadHeight();
   const isLandscape = useIsLandscape();
+  const [targetInput, setTargetInput] = useState(false);
   const keypadDistance = useLastDistance(
     pointer ? distances.find((d) => d.id === pointer.distanceId) : undefined,
   );
@@ -92,6 +94,8 @@ export function useKeypad({
     isLandscape,
     keypadDistance,
     observeContainer,
+    targetInput,
+    toggleTargetInput: () => setTargetInput((current) => !current),
   };
 }
 

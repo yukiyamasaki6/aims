@@ -357,7 +357,7 @@ as $$
     ), ''))
 $$;
 
--- 矢は エンド#マスの番号:点数/s射手番号 で表す。
+-- 矢は エンド#マスの番号:点数/s射手番号 で表し、着弾位置のある矢だけ @x,y を付ける。
 create function pg_temp.st_shots(p_alias text) returns text
 language sql stable
 as $$
@@ -365,7 +365,8 @@ as $$
     (select count(*) from shot_events where distance_id = pg_temp.id(p_alias)),
     coalesce((
       select string_agg(
-        format('%s#%s:%s/s%s', s.end_number, s.shot_number, s.score_str, s.shooter_number),
+        format('%s#%s:%s/s%s', s.end_number, s.shot_number, s.score_str, s.shooter_number)
+          || case when s.x is not null or s.y is not null then format('@%s,%s', s.x, s.y) else '' end,
         ' ' order by s.end_number, s.shot_number)
       from shots s
       where s.distance_id = pg_temp.id(p_alias)
@@ -695,6 +696,15 @@ insert into rpc_call (rpc, aspect, variant, setup, call, repeat, probe) values
   ('record_shots', 'invalid', 'negative_shot_number', null, pg_temp.q('record_shots', '{"p_shots":[{"shot_number":-1}]}'), 1, $$select pg_temp.st_shots('D1') || ' ' || pg_temp.res($1)$$),
   ('record_shots', 'invalid', 'fractional_shot_number', null, pg_temp.q('record_shots', '{"p_shots":[{"shot_number":1.5}]}'), 1, $$select pg_temp.st_shots('D1') || ' ' || pg_temp.res($1)$$),
   ('record_shots', 'idempotent', 'replay', null, pg_temp.q('record_shots'), 2, $$select pg_temp.st_shots('D1') || ' ' || pg_temp.res($1)$$),
+  -- 着弾位置(rounds/shot-position)。x・yの項目の無い要素は、古い版の画面の記録である。
+  ('record_shots', 'success', 'without_position_clears', pg_temp.q('record_shots', '{"p_shots":[{"shot_event_id":"@EV2","x":1.5,"y":-2.25}]}'), pg_temp.q('record_shots'), 1, $$select pg_temp.st_shots('D1') || ' ' || pg_temp.res($1)$$),
+  ('record_shots', 'invalid', 'position_x_only', null, pg_temp.q('record_shots', '{"p_shots":[{"x":1.5}]}'), 1, $$select pg_temp.st_shots('D1') || ' ' || pg_temp.res($1)$$),
+  ('record_shots', 'invalid', 'position_y_only', null, pg_temp.q('record_shots', '{"p_shots":[{"y":1.5}]}'), 1, $$select pg_temp.st_shots('D1') || ' ' || pg_temp.res($1)$$),
+  ('record_shots', 'invalid', 'position_not_number', null, pg_temp.q('record_shots', '{"p_shots":[{"x":"a","y":1.5}]}'), 1, $$select pg_temp.st_shots('D1') || ' ' || pg_temp.res($1)$$),
+  ('record_shots', 'invalid', 'position_nan', null, pg_temp.q('record_shots', '{"p_shots":[{"x":"NaN","y":1.5}]}'), 1, $$select pg_temp.st_shots('D1') || ' ' || pg_temp.res($1)$$),
+  ('record_shots', 'invalid', 'position_x_1000', null, pg_temp.q('record_shots', '{"p_shots":[{"x":1000,"y":0}]}'), 1, $$select pg_temp.st_shots('D1') || ' ' || pg_temp.res($1)$$),
+  ('record_shots', 'invalid', 'position_y_minus_1000', null, pg_temp.q('record_shots', '{"p_shots":[{"x":0,"y":-1000}]}'), 1, $$select pg_temp.st_shots('D1') || ' ' || pg_temp.res($1)$$),
+  ('record_shots', 'invalid', 'position_rounds_to_1000', null, pg_temp.q('record_shots', '{"p_shots":[{"x":999.995,"y":0}]}'), 1, $$select pg_temp.st_shots('D1') || ' ' || pg_temp.res($1)$$),
 
   -- clear_shots
   ('clear_shots', 'success', 'single', null, pg_temp.q('clear_shots'), 1, $$select pg_temp.st_shots('D2') || ' ' || pg_temp.res($1)$$),
@@ -961,16 +971,16 @@ insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
   ('disable_distance', 'idempotent', 'replay', 'number_owner', 'ok', 'events=2 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=true ret=applied'),
   ('disable_distance', 'idempotent', 'already_disabled', 'number_owner', 'ok', 'events=2 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=true ret=DISABLED'),
 
-  ('record_shots', 'success', 'single', 'number_owner', 'ok', 'events=1 shots=[1#1:9/s1] ret=[applied{score,shooter_number}]'),
-  ('record_shots', 'success', 'single', 'numberless_owner', 'ok', 'events=1 shots=[1#1:9/s1] ret=[applied{score,shooter_number}]'),
-  ('record_shots', 'success', 'reassign_shooter', 'number_owner', 'ok', 'events=3 shots=[1#1:9/s2 1#2:9/s1] ret=[applied{score,shooter_number}]'),
-  ('record_shots', 'success', 'reassign_shooter', 'numberless_owner', 'ok', 'events=3 shots=[1#1:9/s2 1#2:9/s1] ret=[applied{score,shooter_number}]'),
-  ('record_shots', 'success', 'batch_overwrite_and_proxy', 'number_owner', 'ok', 'events=5 shots=[1#1:9/s1 1#2:9/s1 2#1:7/s1 2#2:5/s2] ret=[applied{score,shooter_number},applied{score,shooter_number},applied{score,shooter_number}]'),
-  ('record_shots', 'success', 'batch_partial_unfit', 'number_owner', 'ok', 'events=1 shots=[1#1:9/s1] ret=[applied{score,shooter_number},UNFIT]'),
-  ('record_shots', 'success', 'last_cell_of_range', 'number_owner', 'ok', 'events=1 shots=[6#6:9/s1] ret=[applied{score,shooter_number}]'),
-  ('record_shots', 'success', 'same_cell_later_event_wins', 'number_owner', 'ok', 'events=2 shots=[1#1:7/s1] ret=[applied{score,shooter_number},applied{score,shooter_number}]'),
+  ('record_shots', 'success', 'single', 'number_owner', 'ok', 'events=1 shots=[1#1:9/s1] ret=[applied{score,shooter_number,position}]'),
+  ('record_shots', 'success', 'single', 'numberless_owner', 'ok', 'events=1 shots=[1#1:9/s1] ret=[applied{score,shooter_number,position}]'),
+  ('record_shots', 'success', 'reassign_shooter', 'number_owner', 'ok', 'events=3 shots=[1#1:9/s2 1#2:9/s1] ret=[applied{score,shooter_number,position}]'),
+  ('record_shots', 'success', 'reassign_shooter', 'numberless_owner', 'ok', 'events=3 shots=[1#1:9/s2 1#2:9/s1] ret=[applied{score,shooter_number,position}]'),
+  ('record_shots', 'success', 'batch_overwrite_and_proxy', 'number_owner', 'ok', 'events=5 shots=[1#1:9/s1 1#2:9/s1 2#1:7/s1 2#2:5/s2] ret=[applied{score,shooter_number,position},applied{score,shooter_number,position},applied{score,shooter_number,position}]'),
+  ('record_shots', 'success', 'batch_partial_unfit', 'number_owner', 'ok', 'events=1 shots=[1#1:9/s1] ret=[applied{score,shooter_number,position},UNFIT]'),
+  ('record_shots', 'success', 'last_cell_of_range', 'number_owner', 'ok', 'events=1 shots=[6#6:9/s1] ret=[applied{score,shooter_number,position}]'),
+  ('record_shots', 'success', 'same_cell_later_event_wins', 'number_owner', 'ok', 'events=2 shots=[1#1:7/s1] ret=[applied{score,shooter_number,position},applied{score,shooter_number,position}]'),
   ('record_shots', 'unauthorized', 'default', 'reader', 'error:[PT403]record_shots_forbidden', 'events=0 shots=[] ret=-'),
-  ('record_shots', 'success', 'unowned_number', 'number_owner', 'ok', 'events=1 shots=[1#1:9/s4] ret=[applied{score,shooter_number}]'),
+  ('record_shots', 'success', 'unowned_number', 'number_owner', 'ok', 'events=1 shots=[1#1:9/s4] ret=[applied{score,shooter_number,position}]'),
   ('record_shots', 'invalid', 'shooter_out_of_range', 'number_owner', 'error:[PT422]shot_shooter_number_invalid', 'events=0 shots=[] ret=-'),
   ('record_shots', 'invalid', 'batch_with_invalid_shooter', 'number_owner', 'error:[PT422]shot_shooter_number_invalid', 'events=0 shots=[] ret=-'),
   ('record_shots', 'invalid', 'unknown_distance', 'number_owner', 'ok', 'events=0 shots=[] ret=[MISSING]'),
@@ -989,7 +999,15 @@ insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
   ('record_shots', 'invalid', 'zero_shot_number', 'number_owner', 'error:[PT422]shot_cell_invalid', 'events=0 shots=[] ret=-'),
   ('record_shots', 'invalid', 'negative_shot_number', 'number_owner', 'error:[PT422]shot_cell_invalid', 'events=0 shots=[] ret=-'),
   ('record_shots', 'invalid', 'fractional_shot_number', 'number_owner', 'error:[PT422]shot_cell_invalid', 'events=0 shots=[] ret=-'),
-  ('record_shots', 'idempotent', 'replay', 'number_owner', 'ok', 'events=1 shots=[1#1:9/s1] ret=[applied{score,shooter_number}]'),
+  ('record_shots', 'idempotent', 'replay', 'number_owner', 'ok', 'events=1 shots=[1#1:9/s1] ret=[applied{score,shooter_number,position}]'),
+  ('record_shots', 'success', 'without_position_clears', 'number_owner', 'ok', 'events=2 shots=[1#1:9/s1] ret=[applied{score,shooter_number,position}]'),
+  ('record_shots', 'invalid', 'position_x_only', 'number_owner', 'error:[PT422]shot_position_invalid', 'events=0 shots=[] ret=-'),
+  ('record_shots', 'invalid', 'position_y_only', 'number_owner', 'error:[PT422]shot_position_invalid', 'events=0 shots=[] ret=-'),
+  ('record_shots', 'invalid', 'position_not_number', 'number_owner', 'error:[PT422]shot_position_invalid', 'events=0 shots=[] ret=-'),
+  ('record_shots', 'invalid', 'position_nan', 'number_owner', 'error:[PT422]shot_position_invalid', 'events=0 shots=[] ret=-'),
+  ('record_shots', 'invalid', 'position_x_1000', 'number_owner', 'error:[PT422]shot_position_invalid', 'events=0 shots=[] ret=-'),
+  ('record_shots', 'invalid', 'position_y_minus_1000', 'number_owner', 'error:[PT422]shot_position_invalid', 'events=0 shots=[] ret=-'),
+  ('record_shots', 'invalid', 'position_rounds_to_1000', 'number_owner', 'error:[PT422]shot_position_invalid', 'events=0 shots=[] ret=-'),
   ('clear_shots', 'success', 'single', 'number_owner', 'ok', 'events=3 shots=[1#2:9/s1] ret=[applied]'),
   ('clear_shots', 'success', 'single', 'numberless_owner', 'ok', 'events=3 shots=[1#2:9/s1] ret=[applied]'),
   ('clear_shots', 'success', 'batch', 'number_owner', 'ok', 'events=4 shots=[] ret=[applied,applied]'),

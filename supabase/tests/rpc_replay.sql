@@ -129,7 +129,7 @@ select public.record_shots(jsonb_build_array(pg_temp.shot(10, 'D2', 1, 1, 9)));
 select public.record_shots(jsonb_build_array(pg_temp.shot(11, 'D2', 1, 1, 7)));
 select is(
   public.record_shots(jsonb_build_array(pg_temp.shot(10, 'D2', 1, 1, 9), pg_temp.shot(12, 'D2', 1, 2, 5))),
-  '[{"applied":true,"applied_fields":["score","shooter_number"],"rejected_fields":[],"reason":null},{"applied":true,"applied_fields":["score","shooter_number"],"rejected_fields":[],"reason":null}]'::jsonb,
+  '[{"applied":true,"applied_fields":["score","shooter_number","position"],"rejected_fields":[],"reason":null},{"applied":true,"applied_fields":["score","shooter_number","position"],"rejected_fields":[],"reason":null}]'::jsonb,
   'record_shotsは、確定済みと新しい要素が混ざる配列で、要素ごとに効いた結果を返す'
 );
 select is(
