@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { AggregateInputFigure } from "./aggregate-input-figure";
 import { CloudFigure } from "./cloud-figure";
 import { CsvFigure } from "./csv-figure";
 import { HistoryFigure } from "./history-figure";
@@ -8,6 +9,7 @@ import { IntroCard } from "./intro-card";
 import { OfflineFigure } from "./offline-figure";
 import { PresetFigure } from "./preset-figure";
 import { SetupFigure } from "./setup-figure";
+import { ShotPositionFigure } from "./shot-position-figure";
 import { StartButton } from "./start-button";
 import { TeamRecordFigure } from "./team-record-figure";
 import { TeamShareFigure } from "./team-share-figure";
@@ -28,6 +30,16 @@ const ITEMS = [
     id: "preset",
     details: ["presetDetail1", "presetDetail2"],
     Figure: PresetFigure,
+  },
+  {
+    id: "shotPosition",
+    details: ["shotPositionDetail1", "shotPositionDetail2"],
+    Figure: ShotPositionFigure,
+  },
+  {
+    id: "aggregateInput",
+    details: ["aggregateInputDetail1", "aggregateInputDetail2"],
+    Figure: AggregateInputFigure,
   },
   {
     id: "cloud",

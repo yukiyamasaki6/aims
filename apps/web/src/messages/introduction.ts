@@ -18,6 +18,16 @@ export const introduction = {
     "お気に入りのラウンド構成をプリセットとして保存し、選ぶだけで記録を始められます。",
   presetDetail1: "独自のラウンドや練習用の構成も保存できます",
   presetDetail2: "1440・70W・SHなど複数の公式プリセットを提供",
+  shotPositionTitle: "的中位置まで記録",
+  shotPositionBody: "点数だけでなく、矢が的のどこに当たったか記録できます。",
+  shotPositionDetail1: "的を拡大して位置を細かく調整できます",
+  shotPositionDetail2: "点数のみの入力と自由に切り替えられます",
+  aggregateInputTitle: "合計点や射数だけでも記録",
+  aggregateInputBody:
+    "素点を入力することなく、距離ごとの合計や近射の射数だけを記録できます。",
+  aggregateInputDetail1: "練習中に素点から合計点の入力に切り替えられます",
+  aggregateInputDetail2:
+    "カウンターで射数を数えられるため、練習中に射数を覚えておく必要がありません",
   cloudTitle: "クラウド同期",
   cloudBody:
     "記録した点数を自動でクラウドに保存し、複数の端末から同じ記録にアクセスできます。",
