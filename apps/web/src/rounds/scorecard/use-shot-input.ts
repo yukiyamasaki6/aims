@@ -19,6 +19,7 @@ import {
   selectCell,
   undoShot,
 } from "./shot-input";
+import type { PositionedScore } from "./shot-position";
 
 // 点数の入力の状態と操作。操作は、描いた時点の入力の状態とラウンドの状態から判断する。書き込みは、記録の持ち主の意図として渡す。
 export function useShotInput(
@@ -52,7 +53,11 @@ export function useShotInput(
     canUndo: input.undoStack.length > 0,
     canRedo: input.redoStack.length > 0,
     score: (scoreStr: string, scoreInt: number) =>
-      update((current, c) => scoreShot(current, c, { scoreStr, scoreInt })),
+      update((current, c) =>
+        scoreShot(current, c, { scoreStr, scoreInt, x: null, y: null }),
+      ),
+    place: (shot: PositionedScore) =>
+      update((current, c) => scoreShot(current, c, shot)),
     clear: () => update(clearShot),
     undo: () => update(undoShot),
     redo: () => update(redoShot),

@@ -78,6 +78,8 @@ export const shotRecorded = (
   scoreStr: "10",
   scoreInt: 10,
   shooterNumber: 1,
+  x: null,
+  y: null,
   ...overrides,
 });
 

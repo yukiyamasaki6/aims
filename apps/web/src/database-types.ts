@@ -490,6 +490,8 @@ export type Database = {
           shot_number: number;
           type: string;
           updated_at: string;
+          x: number | null;
+          y: number | null;
         };
         ComputedFields: never;
         Insert: {
@@ -507,6 +509,8 @@ export type Database = {
           shot_number: number;
           type: string;
           updated_at?: string;
+          x?: number | null;
+          y?: number | null;
         };
         Update: {
           author_id?: string;
@@ -523,6 +527,8 @@ export type Database = {
           shot_number?: number;
           type?: string;
           updated_at?: string;
+          x?: number | null;
+          y?: number | null;
         };
         Relationships: [
           {
@@ -552,6 +558,8 @@ export type Database = {
           shooter_number: number;
           shot_number: number;
           updated_at: string;
+          x: number | null;
+          y: number | null;
         };
         ComputedFields: never;
         Insert: {
@@ -564,6 +572,8 @@ export type Database = {
           shooter_number: number;
           shot_number: number;
           updated_at?: string;
+          x?: number | null;
+          y?: number | null;
         };
         Update: {
           created_at?: string;
@@ -575,6 +585,8 @@ export type Database = {
           shooter_number?: number;
           shot_number?: number;
           updated_at?: string;
+          x?: number | null;
+          y?: number | null;
         };
         Relationships: [
           {

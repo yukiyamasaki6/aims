@@ -101,6 +101,9 @@ export type SyncOperation =
       scoreStr: string;
       scoreInt: number;
       shooterNumber: number;
+      // 着弾位置(cm)。無いときは両方null。記録は着弾位置の無いことも書く。
+      x: number | null;
+      y: number | null;
     }
   | {
       type: "shot.cleared";
@@ -273,11 +276,13 @@ export function distanceDisabledOperation(
   return { type: "distance.disabled", eventId, distanceId };
 }
 
-// マス1つの矢の値。点数と射手の番号を持つ。
+// マス1つの矢の値。点数、射手の番号、着弾位置(無ければ両方null)を持つ。
 export type ShotValue = {
   scoreStr: string;
   scoreInt: number;
   shooterNumber: number;
+  x: number | null;
+  y: number | null;
 };
 
 // マスにある矢の値。矢が無ければnull。
@@ -291,6 +296,8 @@ export function shotValueAt(
         scoreStr: shot.score_str,
         scoreInt: shot.score_int,
         shooterNumber: shot.shooter_number,
+        x: shot.x,
+        y: shot.y,
       }
     : null;
 }
@@ -313,6 +320,8 @@ export function shotOperation(
       scoreStr: value.scoreStr,
       scoreInt: value.scoreInt,
       shooterNumber: value.shooterNumber,
+      x: value.x,
+      y: value.y,
     };
   }
   return { type: "shot.cleared", eventId, distanceId, endNumber, shotNumber };

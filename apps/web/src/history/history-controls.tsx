@@ -2,7 +2,6 @@ import { useTranslations } from "next-intl";
 import { buttonVariants, cn } from "@/ui";
 
 // ヘッダーの操作。図柄と名前は開閉によらず一定で、開閉は`aria-expanded`と背景(開いている間は`bg-muted`、そのホバーはより濃い`bg-foreground/10`)で示す。
-// 開いた直後はフォーカスがこのボタンに残るため、開いている間はこのボタンでのEscでも閉じる(フィルターの中のEscと同じ扱い)。
 export function HistoryControls({
   open,
   panelId,
@@ -20,11 +19,6 @@ export function HistoryControls({
       aria-controls={panelId}
       aria-label={t("historyFilterTitle")}
       onClick={onToggle}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape" || !open || event.defaultPrevented) return;
-        event.preventDefault();
-        onToggle();
-      }}
       data-testid="history-controls-toggle"
       className={cn(
         buttonVariants({ variant: "ghost" }),

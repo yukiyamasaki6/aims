@@ -208,6 +208,8 @@ async function sendShots(
         score_str: operation.scoreStr,
         score_int: operation.scoreInt,
         shooter_number: operation.shooterNumber,
+        x: operation.x,
+        y: operation.y,
       })),
     });
     return outcomeOf(response, read);

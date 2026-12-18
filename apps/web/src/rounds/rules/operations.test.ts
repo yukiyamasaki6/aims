@@ -436,6 +436,8 @@ describe("shotValueAt・shotOperation", () => {
     score_str: "9",
     score_int: 9,
     shooter_number: 2,
+    x: null,
+    y: null,
   };
 
   it("マスに矢があれば点数と射手の番号を値として返し、無ければnullを返す", () => {
@@ -447,7 +449,13 @@ describe("shotValueAt・shotOperation", () => {
     const empty = shotValueAt(shots, { ...cell, shotNumber: 1 });
 
     // Then
-    expect(value).toEqual({ scoreStr: "9", scoreInt: 9, shooterNumber: 2 });
+    expect(value).toEqual({
+      scoreStr: "9",
+      scoreInt: 9,
+      shooterNumber: 2,
+      x: null,
+      y: null,
+    });
     expect(empty).toBeNull();
   });
 
@@ -457,7 +465,7 @@ describe("shotValueAt・shotOperation", () => {
     // When
     const operation = shotOperation(
       cell,
-      { scoreStr: "9", scoreInt: 9, shooterNumber: 2 },
+      { scoreStr: "9", scoreInt: 9, shooterNumber: 2, x: null, y: null },
       "e-1",
     );
 
@@ -471,6 +479,8 @@ describe("shotValueAt・shotOperation", () => {
       scoreStr: "9",
       scoreInt: 9,
       shooterNumber: 2,
+      x: null,
+      y: null,
     });
   });
 

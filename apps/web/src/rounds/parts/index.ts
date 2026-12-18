@@ -17,7 +17,11 @@ export {
   filterTargetFaces,
   lookupTargetFace,
 } from "./target-face-filter";
-export { TargetFaceIcon, TargetFaceInfo } from "./target-face-info";
+export {
+  TargetFaceIcon,
+  TargetFaceInfo,
+  TargetFaceSpots,
+} from "./target-face-info";
 export {
   TargetFaceFilters,
   TargetFaceList,

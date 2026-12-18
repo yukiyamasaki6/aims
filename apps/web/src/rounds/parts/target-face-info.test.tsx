@@ -37,9 +37,12 @@ describe("TargetFaceInfo のスポットの図", () => {
   it("スポットごとにグループを描き、center_x/center_yの位置へ置く(center_yは上が正のため符号を反転する)", () => {
     // Given
     // When
-    const { container } = render(<TargetFaceInfo face={twoSpotFace} />, {
-      wrapper: IntlTestProvider,
-    });
+    const { container } = render(
+      <TargetFaceInfo face={{ ...twoSpotFace, format: "indoor" }} />,
+      {
+        wrapper: IntlTestProvider,
+      },
+    );
 
     // Then
     const groups = container.querySelectorAll("g");
@@ -62,9 +65,12 @@ describe("TargetFaceInfo", () => {
     // Given
 
     // When
-    const { container } = render(<TargetFaceInfo face={face} />, {
-      wrapper: IntlTestProvider,
-    });
+    const { container } = render(
+      <TargetFaceInfo face={{ ...face, format: "indoor" }} />,
+      {
+        wrapper: IntlTestProvider,
+      },
+    );
 
     // Then
     expect(container).toHaveTextContent("122cm");
@@ -85,9 +91,12 @@ describe("TargetFaceInfo", () => {
     };
 
     // When
-    const { container } = render(<TargetFaceInfo face={plain} />, {
-      wrapper: IntlTestProvider,
-    });
+    const { container } = render(
+      <TargetFaceInfo face={{ ...plain, format: "indoor" }} />,
+      {
+        wrapper: IntlTestProvider,
+      },
+    );
 
     // Then
     const detail = [...container.querySelectorAll("svg")].at(-1);
@@ -117,9 +126,12 @@ describe("TargetFaceInfo", () => {
     };
 
     // When
-    const { container } = render(<TargetFaceInfo face={withRepeat} />, {
-      wrapper: IntlTestProvider,
-    });
+    const { container } = render(
+      <TargetFaceInfo face={{ ...withRepeat, format: "indoor" }} />,
+      {
+        wrapper: IntlTestProvider,
+      },
+    );
 
     // Then
     expect(
@@ -153,7 +165,9 @@ describe("TargetFaceIcon の境界線", () => {
     ];
 
     // When
-    const { container } = render(<TargetFaceIcon spots={spots} size={48} />);
+    const { container } = render(
+      <TargetFaceIcon spots={spots} format="indoor" size={48} />,
+    );
 
     // Then
     const [inner, outer] = [...container.querySelectorAll("circle")].sort(

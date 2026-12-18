@@ -24,6 +24,8 @@ const shot = (distanceId: string, end: number) => ({
   score_str: "10",
   score_int: 10,
   shooter_number: 1,
+  x: null,
+  y: null,
 });
 const config = {
   name: "n",

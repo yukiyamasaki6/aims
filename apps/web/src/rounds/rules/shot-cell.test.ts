@@ -11,6 +11,8 @@ function shot(cell: ShotCell, scoreStr = "9", scoreInt = 9): Shot {
     score_str: scoreStr,
     score_int: scoreInt,
     shooter_number: 1,
+    x: null,
+    y: null,
   };
 }
 

@@ -108,16 +108,17 @@ function recorded(
   return { undoStack: [...input.undoStack, entry], redoStack: [] };
 }
 
-// 指しているマスへ点数を書く。空のマスなら後ろの空のマスへ進み、記録済みのマスなら留まる。何も指していなければ何もしない。
+// 指しているマスへ点数と着弾位置を書く。空のマスなら後ろの空のマスへ進み、記録済みのマスなら留まる。何も指していなければ何もしない。
+// テンキーの書き込みは、常に着弾位置の無い矢を書く(マスの矢と同じ点数でも、着弾位置を消す)。
 export function scoreShot(
   input: ShotInputState,
   ctx: ShotInputContext,
-  score: { scoreStr: string; scoreInt: number },
+  shot: Omit<ShotValue, "shooterNumber">,
 ): ShotInputState {
   const cell = input.pointer;
   if (!cell) return input;
   const after: ShotValue = {
-    ...score,
+    ...shot,
     shooterNumber: currentShooter(input, ctx),
   };
   const { state, before } = ctx.setShot(cell, after);

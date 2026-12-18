@@ -1,27 +1,17 @@
 import { useTranslations } from "next-intl";
-import type { KeyboardEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { cn } from "@/ui";
 
-// パネル内(Portalの子を除く)のEscで閉じる。子ダイアログが処理したEscは対象外。
-function closeOnEscape(event: KeyboardEvent<HTMLElement>, onClose: () => void) {
-  if (event.key !== "Escape" || event.defaultPrevented) return;
-  if (!event.currentTarget.contains(event.target as Node)) return;
-  event.preventDefault();
-  event.stopPropagation();
-  onClose();
-}
-
 // 横長の中身は、開いたときの外枠(w-2/5、左の線1px)と同じ幅(40cqw-1px、親の@container基準)に固定し、右端に寄せて外枠で切り取る。閉じる間に文字が折り返されて縦長に見えない。
+// Escでは閉じない(詳細のテンキーと同じ)。閉じるのはヘッダーのボタンと、縦長での検索。
 // 縦長は一覧の上(下端に枠・影)、横長は右の列(左の線だけ)。外枠が中身を切り取り、枠・影は外枠自身に付ける。
 export function HistoryFilterPanel({
   open,
   panelId,
-  onClose,
   children,
 }: {
   open: boolean;
   panelId: string;
-  onClose: () => void;
   children: ReactNode;
 }) {
   const t = useTranslations("rounds");
@@ -38,7 +28,6 @@ export function HistoryFilterPanel({
         aria-label={t("historyFilterTitle")}
         aria-hidden={!open}
         inert={!open}
-        onKeyDown={(event) => closeOnEscape(event, onClose)}
         className="flex min-h-0 min-w-0 flex-col overflow-hidden landscape:ml-auto landscape:w-[calc(40cqw-1px)] landscape:shrink-0"
       >
         {children}

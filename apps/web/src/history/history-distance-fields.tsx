@@ -50,7 +50,11 @@ function DistanceTileContent({
       >
         {face === "missing" && t("targetFaceMissing")}
         {face !== null && face !== "missing" && (
-          <TargetFaceIcon spots={face.target_face_spots} size={FACE_SIZE} />
+          <TargetFaceIcon
+            spots={face.target_face_spots}
+            format={face.format}
+            size={FACE_SIZE}
+          />
         )}
       </span>
     </>

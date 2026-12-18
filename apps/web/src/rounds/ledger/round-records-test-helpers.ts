@@ -251,6 +251,8 @@ export function serverRound(
             mode: "shots",
             total: null,
             shots: (overrides.shots ?? []).map((shot) => ({
+              x: null,
+              y: null,
               ...shot,
               distance_id: distanceId,
             })),

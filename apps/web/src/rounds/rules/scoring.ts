@@ -47,7 +47,11 @@ type TopScoreRule = {
 };
 
 // Mは的のリングではなく「的の外」を表す固定の得点のため、的の構成によらず常に同じ点数・色を使う。
-const MISS_SCORE: ScoreKey = { scoreStr: "M", scoreInt: 0, color: "#4CD964" };
+export const MISS_SCORE: ScoreKey = {
+  scoreStr: "M",
+  scoreInt: 0,
+  color: "#4CD964",
+};
 
 // 矢が、距離の構成(エンド数・射数/エンド・的)で有効か。サーバーの`shot_fits`と同じ判定にする。
 // マスの番号は1〜射数/エンド。Mは的によらず有効。的のリングが手元に無い場合は、点数を判定せず有効とする(サーバーに委ねる)。

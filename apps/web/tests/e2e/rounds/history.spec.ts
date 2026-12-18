@@ -359,7 +359,7 @@ test.describe("履歴", () => {
     await expect(page.getByTestId("history-filter-format")).toHaveText(
       roundsText("formatOption.indoor"),
     );
-    await page.keyboard.press("Escape");
+    await page.getByTestId("history-controls-toggle").click();
 
     // 1件の詳細を開き、戻って履歴へ移っても、条件が保たれる。
     await page.getByRole("link", { name: /屋内コンパウンド/ }).click();

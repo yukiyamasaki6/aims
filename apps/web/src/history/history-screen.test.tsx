@@ -470,67 +470,6 @@ describe("HistoryScreen", () => {
         expect(dateInput("dateFrom")).toHaveValue("");
         expect(screen.queryByRole("alert")).toBeNull();
       });
-
-      it.each([
-        ["入力欄", () => dateInput("dateFrom")],
-        ["操作行", () => filterAction("apply")],
-      ])("パネルの%s内のEscで閉じる", async (_place, target) => {
-        // Given
-        await renderOpenedHistory();
-
-        // When
-        fireEvent.keyDown(target(), { key: "Escape" });
-
-        // Then
-        expect(panel()).toBeNull();
-        expect(toggle()).toHaveAttribute("aria-expanded", "false");
-      });
-
-      it("開いた直後に、フォーカスを動かさずにEscを押すと閉じる", async () => {
-        // Given
-        const user = await renderOpenedHistory();
-        expect(toggle()).toHaveFocus();
-
-        // When
-        await user.keyboard("{Escape}");
-
-        // Then
-        expect(panel()).toBeNull();
-        expect(toggle()).toHaveAttribute("aria-expanded", "false");
-      });
-
-      it("開いているときの一覧の中のEscでは閉じない", async () => {
-        // Given
-        await renderOpenedHistory();
-
-        // When
-        fireEvent.keyDown(screen.getByRole("main"), { key: "Escape" });
-
-        // Then
-        expect(panel()).toBeInTheDocument();
-      });
-
-      it("種別の選択肢のEscは選択肢だけを閉じて、編集中の値を保つ", async () => {
-        // Given
-        const user = await renderOpenedHistory();
-        await chooseFilter(
-          user,
-          BOW_TYPE_TEST_ID,
-          roundsText("bowTypeOption.compound"),
-        );
-        await user.click(screen.getByTestId(FORMAT_TEST_ID));
-        await screen.findAllByRole("option");
-
-        // When
-        await user.keyboard("{Escape}");
-
-        // Then
-        await waitFor(() => expect(screen.queryByRole("option")).toBeNull());
-        expect(panel()).toBeInTheDocument();
-        expect(selectedOf(BOW_TYPE_TEST_ID)).toBe(
-          roundsText("bowTypeOption.compound"),
-        );
-      });
     });
 
     describe("検索", () => {
@@ -826,7 +765,6 @@ describe("HistoryScreen", () => {
       // Then
       expect(summaries()).toEqual([]);
       expect(dialogDistance()).toHaveValue("");
-      expect(toggle()).toHaveAttribute("aria-expanded", "true");
     });
 
     it("タイルを押すと、元の値で開き、変えて確定するとその行を置き換え、削除するとその行を除く", async () => {

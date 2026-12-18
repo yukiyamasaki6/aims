@@ -1,14 +1,14 @@
 import { useTranslations } from "next-intl";
 import type {
+  TargetFaceLayout,
   TargetFaceRing,
   TargetFaceSpotLayout,
-  TargetFaceView,
 } from "../rules";
 
-// 的画像本体の境界線は、得点帯を区切る情報として最低限見えれば十分で、
-// 主役はあくまで色（得点帯）なので極力薄くする（拡大バッジの境界線はこれとは
-// 別に太さを持つ）。
-const STROKE_WIDTH_RATIO = 0.008;
+// 帯の境界線の太さ(cm)。競技規則(WA Book 2)の上限で、フィールド的(8.2.1.2)は1mm、それ以外の的(7.2.2.1)は2mm。実寸なので、図を大きく描くほど太く見える。
+function lineWidthCm(format: string): number {
+  return format === "field" ? 0.1 : 0.2;
+}
 
 // 規定（標的中心に太さ1mm・長さ4mm以下の「＋」を付け、中心位置を示す）に
 // 基づく固定値。radius等と同じcm単位で、的のサイズに関わらず一定の実寸。
@@ -24,9 +24,12 @@ const CENTER_CROSS_STROKE_WIDTH_CM = 0.1;
 // （下が正）に合わせて符号を反転させる。
 export function TargetFaceIcon({
   spots,
+  format,
   size,
 }: {
   spots: TargetFaceSpotLayout[];
+  // 的の種別。境界線の太さを決める。
+  format: string;
   size: number;
 }) {
   const viewExtent = spotsViewExtent(spots);
@@ -39,11 +42,27 @@ export function TargetFaceIcon({
       className="shrink-0"
       aria-hidden="true"
     >
-      {spots.map((spot) => (
-        <TargetFaceSpot key={`${spot.center_x}-${spot.center_y}`} spot={spot} />
-      ))}
+      <TargetFaceSpots spots={spots} format={format} />
     </svg>
   );
+}
+
+// 的の全てのスポットを、cm単位の座標(SVGのy軸に合わせて下が正)で描く。大きさと位置は、描く先のSVGが決める。
+export function TargetFaceSpots({
+  spots,
+  format,
+}: {
+  spots: readonly TargetFaceSpotLayout[];
+  // 的の種別。境界線の太さを決める。
+  format: string;
+}) {
+  return spots.map((spot) => (
+    <TargetFaceSpot
+      key={`${spot.center_x}-${spot.center_y}`}
+      spot={spot}
+      lineWidth={lineWidthCm(format)}
+    />
+  ));
 }
 
 // 全スポットを収める半分の幅。
@@ -59,24 +78,24 @@ function spotsViewExtent(spots: TargetFaceSpotLayout[]): number {
       Math.abs(spot.center_y) + spotMaxRadius,
     );
   }
-  // strokeはパス（リング半径）を中心に太さの半分ずつ内外に描かれるため、
-  // 最外リングの境界線がviewBoxの端で見切れないよう半分だけ余白を確保する。
-  return extent + (extent * STROKE_WIDTH_RATIO) / 2;
+  // 境界線はリングの半径の内側に描く(`RingCircle`)ので、半径の外に余白は要らない。
+  return extent;
 }
 
-function TargetFaceSpot({ spot }: { spot: TargetFaceSpotLayout }) {
+function TargetFaceSpot({
+  spot,
+  lineWidth,
+}: {
+  spot: TargetFaceSpotLayout;
+  lineWidth: number;
+}) {
   const sorted = [...spot.target_face_rings].sort(
     (a, b) => b.radius - a.radius,
   );
-  const spotMaxRadius = sorted[0].radius;
   return (
     <g transform={`translate(${spot.center_x} ${-spot.center_y})`}>
       {sorted.map((r) => (
-        <RingCircle
-          key={r.z_index}
-          ring={r}
-          strokeWidth={spotMaxRadius * STROKE_WIDTH_RATIO}
-        />
+        <RingCircle key={r.z_index} ring={r} strokeWidth={lineWidth} />
       ))}
       <CenterCross />
     </g>
@@ -139,7 +158,13 @@ const CENTER_DETAIL_LEFT_MARGIN_RATIO = 0.05;
 // ものだと伝わるよう、少しだけ次の色を見せる。
 const NEXT_RING_PEEK_RATIO = 0.15;
 
-function TargetFaceCenterDetail({ rings }: { rings: TargetFaceRing[] }) {
+function TargetFaceCenterDetail({
+  rings,
+  lineWidth,
+}: {
+  rings: TargetFaceRing[];
+  lineWidth: number;
+}) {
   const sorted = [...rings].sort((a, b) => a.radius - b.radius);
   const cluster = innerSameColorRings(sorted);
 
@@ -155,9 +180,9 @@ function TargetFaceCenterDetail({ rings }: { rings: TargetFaceRing[] }) {
       className="box-content shrink-0 rounded-md border overflow-hidden"
       aria-hidden="true"
     >
-      {nextRing && <RingCircle ring={nextRing} strokeWidth={g.strokeWidth} />}
+      {nextRing && <RingCircle ring={nextRing} strokeWidth={lineWidth} />}
       {[...cluster].reverse().map((r) => (
-        <RingCircle key={r.z_index} ring={r} strokeWidth={g.strokeWidth} />
+        <RingCircle key={r.z_index} ring={r} strokeWidth={lineWidth} />
       ))}
       {cluster.map((r, i) => {
         const innerEdge = i === 0 ? 0 : cluster[i - 1].radius;
@@ -192,11 +217,7 @@ function centerDetailGeometry(
       (nextRing.radius - clusterOuterRadius) * NEXT_RING_PEEK_RATIO
     : clusterOuterRadius;
 
-  const strokeWidth = cropRadius * STROKE_WIDTH_RATIO;
-  // strokeはパス（リング半径）を中心に太さの半分ずつ内外に描かれるため、
-  // 最外リングの境界線がviewBoxの端で見切れないよう半分だけ余白を確保する
-  // （TargetFaceIconと同じ考え方）。
-  const viewExtent = cropRadius + strokeWidth / 2;
+  const viewExtent = cropRadius;
   const bandHalfHeight = viewExtent * CENTER_DETAIL_BAND_RATIO;
   const leftEdge = -viewExtent * CENTER_DETAIL_LEFT_MARGIN_RATIO;
   const cropWidth = viewExtent - leftEdge;
@@ -205,7 +226,6 @@ function centerDetailGeometry(
   // 必要がある（そうしないと極端に巨大な文字になる）。
   const fontSize = clusterOuterRadius / 6;
   return {
-    strokeWidth,
     bandHalfHeight,
     leftEdge,
     cropWidth,
@@ -214,6 +234,11 @@ function centerDetailGeometry(
   };
 }
 
+// 境界線の外縁を、リングの半径から内側へ離す幅(cm)。的入力は着弾位置を0.01cmの単位に丸めてから点数を決め、丸めで点は最大で約0.0071cm(0.005cmの√2倍)外へ動く。線の外縁を0.01cm内側に置き、線の上のどの点も丸めた後に半径の内側に残るようにする。
+const LINE_INSET_CM = 0.01;
+
+// 得点帯の円。境界線は、競技規則どおり高い方の帯(この円)の内側に描く(線に触れた矢は高い方の点数になる)。
+// strokeはパスを中心に太さの半分ずつ内外に描かれるため、線のある円はパスの半径を、太さの半分と`LINE_INSET_CM`だけ小さくする。線の外の`LINE_INSET_CM`の幅は外の帯の色に見えるが、点数はこの帯になる(画面では、的入力の最も大きい拡大でも2px未満)。
 function RingCircle({
   ring,
   strokeWidth,
@@ -223,7 +248,11 @@ function RingCircle({
 }) {
   return (
     <circle
-      r={ring.radius}
+      r={
+        ring.line_color
+          ? ring.radius - strokeWidth / 2 - LINE_INSET_CM
+          : ring.radius
+      }
       fill={ring.color}
       stroke={ring.line_color ?? "none"}
       strokeWidth={strokeWidth}
@@ -241,7 +270,11 @@ const THUMBNAIL_SIZE = 48;
 // 拡大図の描く領域（枠線の内側）の幅。box-contentのため枠線2pxを足した外側は75px。
 const CENTER_DETAIL_WIDTH = 73;
 
-export function TargetFaceInfo({ face }: { face: TargetFaceView }) {
+export function TargetFaceInfo({
+  face,
+}: {
+  face: (TargetFaceLayout & { format: string }) | "missing";
+}) {
   const t = useTranslations("rounds");
   if (face === "missing") {
     return <span className="min-w-0">{t("targetFaceMissing")}</span>;
@@ -249,13 +282,18 @@ export function TargetFaceInfo({ face }: { face: TargetFaceView }) {
 
   return (
     <span className="flex items-center justify-center gap-1">
-      <TargetFaceIcon spots={face.target_face_spots} size={THUMBNAIL_SIZE} />
+      <TargetFaceIcon
+        spots={face.target_face_spots}
+        format={face.format}
+        size={THUMBNAIL_SIZE}
+      />
       <span className="flex flex-col items-start">
         <span className="text-sm leading-4">
           {t("targetFaceSize", { size: String(face.size) })}
         </span>
         <TargetFaceCenterDetail
           rings={face.target_face_spots[0].target_face_rings}
+          lineWidth={lineWidthCm(face.format)}
         />
       </span>
     </span>
