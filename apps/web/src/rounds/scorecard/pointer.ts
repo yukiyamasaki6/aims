@@ -1,5 +1,11 @@
 // 指しているマス(次に指すマス)の判断。画面の寿命の状態だけに関わる。
-import { type Distance, type Shot, type ShotCell, shotAt } from "../rules";
+import {
+  type Distance,
+  type RoundMode,
+  type Shot,
+  type ShotCell,
+  shotAt,
+} from "../rules";
 
 // 指しているマス。何も指していないときはnull。
 export type Pointer = ShotCell | null;
@@ -31,13 +37,14 @@ function emptyCellFrom(
   return null;
 }
 
-// 空の最初のマス(距離の並び順、エンドの昇順、マスの番号順)。全てのマスが埋まっていればnull。
+// 空の最初のマス(距離の並び順、エンドの昇順、マスの番号順)。小計入力の距離はマスを持たないので飛ばす。全てのマスが埋まっていればnull。
 // `distances`は並び順、`shots`は生きている矢とする。
 export function firstEmptyCell(
   distances: readonly Distance[],
   shots: readonly Shot[],
 ): Pointer {
   for (const distance of distances) {
+    if (distance.mode === "total") continue;
     const cell = emptyCellFrom(distance, shots, 1);
     if (cell) return cell;
   }
@@ -67,7 +74,7 @@ export function pointerAfterScore(
 }
 
 // 指しているマスを、いまの構成に合わせる。他の端末の矢の変化では動かさない。
-// 距離が無い、またはマスが距離の範囲(エンド数・射数/エンド)の外になったら何も指さない。
+// 距離が無い、小計入力の距離になった、またはマスが距離の範囲(エンド数・射数/エンド)の外になったら何も指さない。
 export function reconcilePointer(
   distances: readonly Distance[],
   pointer: Pointer,
@@ -76,6 +83,7 @@ export function reconcilePointer(
   const distance = distances.find((d) => d.id === pointer.distanceId);
   if (
     !distance ||
+    distance.mode === "total" ||
     pointer.endNumber > distance.total_ends ||
     pointer.shotNumber > distance.arrows_per_end
   ) {
@@ -84,14 +92,22 @@ export function reconcilePointer(
   return pointer;
 }
 
-// 入力を完了にする前の確認の種類。noRecords: 距離が無い。unfilledCells: 未入力のマスがある。全てのマスが埋まっていればnull(確認しない)。
+// 入力を完了にする前の確認の種類。noRecords: 距離が無い。unfilledCells: 未入力のマスか、小計を入力していない小計入力の距離がある。全てが埋まっていればnull(確認しない)。
+// 近射は距離を持たないので、確認しない。
 export type CompletionConfirmation = "noRecords" | "unfilledCells";
 
 export function completionConfirmation(
+  mode: RoundMode,
   distances: readonly Distance[],
   shots: readonly Shot[],
 ): CompletionConfirmation | null {
+  if (mode === "blank_bale") return null;
   if (distances.length === 0) return "noRecords";
-  if (firstEmptyCell(distances, shots) !== null) return "unfilledCells";
+  if (
+    firstEmptyCell(distances, shots) !== null ||
+    distances.some((d) => d.mode === "total" && d.total === null)
+  ) {
+    return "unfilledCells";
+  }
   return null;
 }

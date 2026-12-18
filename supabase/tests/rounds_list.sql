@@ -4,11 +4,12 @@
 --   - ページの切り出し（続きの位置after、全ページの連結）と、ページの間の変更
 --   - 所有者の判定（owned）、所有者の名前（owner_names）、所有者の指定（p_owner_ids）の受け渡し
 --   - 続きの位置に読めないラウンドの値を渡しても、読めるラウンドだけを返すこと
+--   - 近射と小計入力の距離（種類と射数、小計入力の距離の小計、得点順で近射が末尾、距離の構成の指定に近射が一致しないこと）
 -- 返す行の範囲（完了・無効でない・読める・所有者の指定）はhistory_rounds.sqlとhistory_read_visibility.sqlで、関数の実行権限（anon、authenticated）はrls_matrix.sqlの関数表で固定している。
 
 begin;
 
-select plan(48);
+select plan(53);
 
 create temp table rl_id (alias text primary key, id uuid not null);
 insert into rl_id (alias, id) values
@@ -263,13 +264,14 @@ select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
 -- 返す項目・合計点
 -- ============================================================
 
--- 画面が写す項目(id・name・date・format・bow_type・total)が、キーの名前も値も画面の契約どおりに返る。距離ごとの小計・owned・owner_namesは別の検証が持つ。
+-- 画面が写す項目(id・name・date・format・bow_type・total・mode・arrow_count)が、キーの名前も値も画面の契約どおりに返る。距離ごとの小計・owned・owner_namesは別の検証が持つ。
 select is(
   (select e.r - 'distances' - 'owned' - 'owner_names'
    from jsonb_array_elements(pg_temp.list(null, null, null, null, null, 100) -> 'rounds') as e(r)
    where (e.r ->> 'id')::uuid = pg_temp.id('A')),
-  jsonb_build_object('id', pg_temp.id('A'), 'name', 'A', 'date', '2026-09-10', 'format', 'outdoor', 'bow_type', 'recurve', 'total', 540),
-  '1件は、ラウンドのID・名前・実施日・種別・弓種・合計点を画面が読む名前で持つ'
+  jsonb_build_object('id', pg_temp.id('A'), 'name', 'A', 'date', '2026-09-10', 'format', 'outdoor', 'bow_type', 'recurve', 'total', 540,
+    'mode', 'target', 'arrow_count', null),
+  '1件は、ラウンドのID・名前・実施日・種別・弓種・合計点・種類・射数（通常のラウンドは種類target、射数null）を画面が読む名前で持つ'
 );
 
 select is(
@@ -657,6 +659,84 @@ select is(
   pg_temp.ids(pg_temp.scoped('desc', null)),
   'SB,SZ,SA',
   '前提: 同じラウンドは、読めるようになれば一覧に入る'
+);
+
+-- ============================================================
+-- 近射と小計入力の距離（利用者W）
+-- ============================================================
+-- WA: 300点、WZ: 0点(矢は全てM)のラウンド。WT: 小計300の小計入力の距離70m、未入力の小計入力の距離60m、矢の和50の素点入力の距離50m(全て6エンド×6射)。
+-- WB1・WB2: 射数120・30の近射で、実施日はWB2が新しい。0点のWZを入れるのは、近射が0点と区別して並ぶことを確かめるためである。
+reset role;
+insert into rl_id (alias, id) values
+  ('W', 'c0000000-0000-0000-0000-000000000171'),
+  ('WA', 'c0000000-0000-0000-0000-000000000172'),
+  ('WZ', 'c0000000-0000-0000-0000-000000000173'),
+  ('WT', 'c0000000-0000-0000-0000-000000000174'),
+  ('WB1', 'c0000000-0000-0000-0000-000000000175'),
+  ('WB2', 'c0000000-0000-0000-0000-000000000176');
+insert into auth.users (id) values (pg_temp.id('W'));
+select pg_temp.mk('WA', 'W', '2026-11-01', 'outdoor', 'recurve', '2026-11-01 09:00+00', 300);
+select pg_temp.mk('WZ', 'W', '2026-11-02', 'outdoor', 'recurve', '2026-11-02 09:00+00', 0);
+insert into public.rounds (id, name, date, created_at, format, bow_type, status, mode, arrow_count) values
+  (pg_temp.id('WT'), 'WT', '2026-11-03', '2026-11-03 09:00+00', 'outdoor', 'recurve', 'completed', 'target', null),
+  (pg_temp.id('WB1'), 'WB1', '2026-11-04', '2026-11-04 09:00+00', 'outdoor', 'recurve', 'completed', 'blank_bale', 120),
+  (pg_temp.id('WB2'), 'WB2', '2026-11-05', '2026-11-05 09:00+00', 'outdoor', 'recurve', 'completed', 'blank_bale', 30);
+insert into public.round_owners (round_id, user_id, shooter_number)
+select pg_temp.id(a), pg_temp.id('W'), 1 from unnest(array['WT', 'WB1', 'WB2']) as a;
+insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id, mode, total) values
+  ('c0000000-0000-0000-0000-0000000001e1', pg_temp.id('WT'), '1', 70, 6, 6, 'a1000000-0000-0000-0000-000000000001', 'total', 300),
+  ('c0000000-0000-0000-0000-0000000001e2', pg_temp.id('WT'), '2', 60, 6, 6, 'a1000000-0000-0000-0000-000000000001', 'total', null),
+  ('c0000000-0000-0000-0000-0000000001e3', pg_temp.id('WT'), '3', 50, 6, 6, 'a1000000-0000-0000-0000-000000000001', 'shots', null);
+insert into public.shots (round_id, distance_id, end_number, shot_number, shooter_number, score_str, score_int)
+select pg_temp.id('WT'), 'c0000000-0000-0000-0000-0000000001e3', 1, i, 1, 'X', 10 from generate_series(1, 5) as i;
+
+select set_config('request.jwt.claim.sub', pg_temp.id('W')::text, true);
+set local role authenticated;
+
+select is(
+  (select e.r - 'owned' - 'owner_names'
+   from jsonb_array_elements(pg_temp.list(null, null, null, null, null, 100) -> 'rounds') as e(r)
+   where (e.r ->> 'id')::uuid = pg_temp.id('WB1')),
+  jsonb_build_object('id', pg_temp.id('WB1'), 'name', 'WB1', 'date', '2026-11-04', 'format', 'outdoor', 'bow_type', 'recurve', 'total', 0,
+    'mode', 'blank_bale', 'arrow_count', 120, 'distances', '[]'::jsonb),
+  '近射は、種類blank_bale・射数・合計点0・空の距離の一覧を返す'
+);
+
+select is(
+  array[
+    (select jsonb_agg(d -> 'total' order by o) from jsonb_array_elements(pg_temp.ds(pg_temp.list(null, null, null, null, null, 100), 'WT')) with ordinality as t(d, o)),
+    (select e.r -> 'total' from jsonb_array_elements(pg_temp.list(null, null, null, null, null, 100) -> 'rounds') as e(r) where (e.r ->> 'id')::uuid = pg_temp.id('WT'))
+  ],
+  array['[300, 0, 50]'::jsonb, '350'::jsonb],
+  '距離の小計は、小計入力の距離は入力した小計、未入力の小計入力の距離は0、素点入力の距離は矢の和で、合計点はその和である'
+);
+
+select is(
+  array[
+    pg_temp.ids(pg_temp.list('score', 'desc', null, null, null, 100)),
+    pg_temp.ids(pg_temp.list('score', 'asc', null, null, null, 100))
+  ],
+  array['WT,WA,WZ,WB2,WB1', 'WZ,WA,WT,WB2,WB1'],
+  '得点順では、向きによらず近射を0点を含む全ての得点のあるラウンドの後に並べ、近射どうしは実施日の新しい順である'
+);
+
+-- 件数を3、1の順にすると、近射の境目（WZとWB2の間）と近射どうしの間（WB2とWB1の間）でページが切れる。
+select is(
+  array[
+    pg_temp.walk('desc', 'desc', array[3, 1]),
+    pg_temp.walk('desc', 'asc', array[3, 1])
+  ],
+  array[
+    pg_temp.ids(pg_temp.list('score', 'desc', null, null, null, 100)),
+    pg_temp.ids(pg_temp.list('score', 'asc', null, null, null, 100))
+  ],
+  '得点順で近射の境目と近射どうしの間でページが切れても、全ページの連結が1回の取得と一致する'
+);
+
+select is(
+  pg_temp.ids(pg_temp.list(null, null, null, null, null, 100, null, null, '[{"distance": 30}, {"distance": 60}]'::jsonb)),
+  'WZ,WA',
+  '距離の構成を指定すると、近射は一致しない'
 );
 
 select * from finish();

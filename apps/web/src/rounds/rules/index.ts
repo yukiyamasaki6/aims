@@ -7,12 +7,15 @@ export {
   reopeningRequired,
 } from "./apply";
 export {
+  ARROW_COUNT_MAX,
   BOW_TYPE_OPTIONS,
   type BowTypeOption,
   DISTANCE_LIMITS,
+  type DistanceMode,
   FORMAT_OPTIONS,
   type FormatOption,
   NAME_MAX_LENGTH,
+  type RoundMode,
   SHOOTER_NUMBERS,
 } from "./limits";
 export {
@@ -50,6 +53,8 @@ export {
   type Shot,
 } from "./round";
 export {
+  distanceArrows,
+  distanceSubtotal,
   endSubtotal,
   type ScoreSummary,
   type ScoringTargetFace,
@@ -77,9 +82,12 @@ export type {
   TargetFaceView,
 } from "./target-face";
 export {
+  type CountInputValidation,
   type DistanceConfigErrors,
   type DistanceDraft,
   type RoundConfigErrors,
+  validateArrowCountInput,
   validateDistanceDraft,
   validateRoundConfig,
+  validateTotalInput,
 } from "./validation";

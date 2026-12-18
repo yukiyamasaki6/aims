@@ -224,9 +224,25 @@ test("屋外に絞った点数一覧から出力すると、画面に未読み�
   expect(csvRows(file.text)).toHaveLength(506);
 
   const bands = "X-10-9-8-7-6-5-4-3-2-1";
-  const common = ["501", "2024-01-01", oldestName, "outdoor", "recurve", "44"];
-  const first = ["1", "true", "70", "122", "single", bands, "6", "6", "19"];
-  const second = ["2", "true", "50", "80", "single", bands, "6", "6", "25"];
+  // 射った本数は、素点入力の距離ではMを含む記録した矢の本数で、ラウンドではその和である。
+  const common = [
+    "501",
+    "2024-01-01",
+    oldestName,
+    "target",
+    "outdoor",
+    "recurve",
+    "44",
+    "6",
+  ];
+  const first = [
+    ...["1", "true", "70", "122", "single", bands, "6", "6"],
+    ...["shots", "19", "3"],
+  ];
+  const second = [
+    ...["2", "true", "50", "80", "single", bands, "6", "6"],
+    ...["shots", "25", "3"],
+  ];
   // 射手1は名前を決めた利用者、射手2は利用者に紐づかない射手である。
   const named = ["1", "佐藤"];
   expect(csvRows(file.text).slice(-6)).toEqual([

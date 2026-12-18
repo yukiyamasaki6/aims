@@ -1,3 +1,4 @@
+import type { DistanceMode, RoundMode } from "./limits";
 import { type Preset, presetDistancesInOrder } from "./preset";
 import {
   compareDistancePosition,
@@ -19,6 +20,8 @@ export type RoundChanges = Partial<{
   format: string;
   bowType: string;
   status: RoundStatus;
+  // 近射の射数。増減した後の値を送る(後に届いた値が残る)。
+  arrowCount: number;
 }>;
 
 // 構成は的・エンド数・射数/エンドの1組で、どれかが変われば3項目全てを持つ。
@@ -28,10 +31,13 @@ type DistanceConfigChange = {
   targetFaceId: string;
 };
 
+// 入力方式と小計は、同じ操作で送ると互いの条件を満たさず、どちらも効かないため、別の操作で送る。
 export type DistanceChanges = Partial<{
   distance: number | null;
   isMarked: boolean;
   config: DistanceConfigChange;
+  mode: DistanceMode;
+  total: number;
 }>;
 
 export type SyncOperation =
@@ -43,6 +49,7 @@ export type SyncOperation =
       roundDate: string;
       format: string;
       bowType: string;
+      mode: RoundMode;
       // 端末が作成者を射手の番号1を持つ所有者にするための、操作した利用者。サーバーへは送らない(作成者は認証で決まる)。
       creatorUserId: string;
       distances: {
@@ -54,6 +61,7 @@ export type SyncOperation =
         totalEnds: number;
         arrowsPerEnd: number;
         targetFaceId: string;
+        mode: DistanceMode;
       }[];
     }
   | {
@@ -74,6 +82,7 @@ export type SyncOperation =
       arrowsPerEnd: number;
       targetFaceId: string;
       isMarked: boolean;
+      mode: DistanceMode;
     }
   | {
       type: "distance.updated";
@@ -106,28 +115,29 @@ export type RoundCreated = Extract<SyncOperation, { type: "round.created" }>;
 // 10点的(アウトドア・122cm)。距離が1件も無い状態で追加する距離の的として使う。
 const DEFAULT_TARGET_FACE_ID = "a1000000-0000-0000-0000-000000000001";
 
-// ラウンドを始める内容。選んだプリセット(無ければnull)と、実施日(YYYY-MM-DD)。実施日の求め方は開始の画面が持つ。
-export type NewRoundInput = {
-  preset: Preset | null;
-  roundDate: string;
-};
+// ラウンドを始める内容。実施日(YYYY-MM-DD)と、通常のラウンドなら選んだプリセット(無ければnull)。近射はプリセットを持たない。種類を省くと通常のラウンドである。実施日の求め方は開始の画面が持つ。
+export type NewRoundInput = { roundDate: string } & (
+  | { mode?: "target"; preset: Preset | null }
+  | { mode: "blank_bale" }
+);
 
-// 作成の操作。名前は空で、プリセットが無ければ屋外・リカーブの距離無し。距離はプリセットの位置の順。
+// 作成の操作。名前は空で、プリセットが無ければ屋外・リカーブの距離無し(近射も同じ)。距離はプリセットの位置の順で、入力方式は素点入力(プリセットは入力方式を持たない)。
 // IDは`newId`で、操作、ラウンド、距離ごとに(操作、距離)の順に振る。IDはどれも新しい値で、振る順は意味を持たない。
 export function roundCreatedOperation(
   input: NewRoundInput,
   newId: () => string,
   creatorUserId: string,
 ): RoundCreated {
-  const { preset, roundDate } = input;
+  const preset = input.mode === "blank_bale" ? null : input.preset;
   return {
     type: "round.created",
     eventId: newId(),
     roundId: newId(),
     name: "",
-    roundDate,
+    roundDate: input.roundDate,
     format: preset?.format ?? "outdoor",
     bowType: preset?.bow_type ?? "recurve",
+    mode: input.mode ?? "target",
     creatorUserId,
     distances: (preset ? presetDistancesInOrder(preset) : []).map((d) => ({
       eventId: newId(),
@@ -138,6 +148,7 @@ export function roundCreatedOperation(
       totalEnds: d.total_ends,
       arrowsPerEnd: d.arrows_per_end,
       targetFaceId: d.target_face_id,
+      mode: "shots" as const,
     })),
   };
 }
@@ -182,7 +193,7 @@ export function roundDisabledOperation(
 }
 
 // 追加する距離と、その作成の操作。
-// 並び順で最後の距離の内容を引き継ぎ、距離が1件も無い場合は既定の内容にする。最後の距離の距離(m)が未設定の場合は、距離(m)だけ既定の値にする。
+// 並び順で最後の距離の内容(入力方式を含む)を引き継ぎ、距離が1件も無い場合は既定の内容にする。最後の距離の距離(m)が未設定の場合は、距離(m)だけ既定の値にする。小計は引き継がない。
 export function distanceToAdd(
   distances: Distance[],
   ids: { id: string; eventId: string; roundId: string },
@@ -199,6 +210,8 @@ export function distanceToAdd(
     arrows_per_end: last?.arrows_per_end ?? 6,
     target_face_id: last?.target_face_id ?? DEFAULT_TARGET_FACE_ID,
     is_marked: last?.is_marked ?? true,
+    mode: last?.mode ?? "shots",
+    total: null,
   };
   return {
     distance,
@@ -213,6 +226,7 @@ export function distanceToAdd(
       arrowsPerEnd: distance.arrows_per_end,
       targetFaceId: distance.target_face_id,
       isMarked: distance.is_marked,
+      mode: distance.mode,
     },
   };
 }
@@ -225,7 +239,7 @@ function configChanged(saved: Distance, config: Distance): boolean {
   );
 }
 
-// 保存した値と編集後の値の差分。差分が無ければnull。
+// 距離の編集のダイアログで保存した値と編集後の値の差分。差分が無ければnull。ダイアログは入力方式と小計を扱わないので、差分に含めない(入力方式の切り替えと小計の入力は、それぞれの項目だけを持つ操作で送る)。
 // 構成は的・エンド数・射数/エンドの1組で、どれかが変われば3項目全てを持つ。
 export function distanceChangesOf(
   saved: Distance,

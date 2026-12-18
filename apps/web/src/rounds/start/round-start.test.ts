@@ -167,4 +167,30 @@ describe("createRoundStart", () => {
       expect(settled).toHaveBeenCalledOnce();
     });
   });
+
+  describe("startBlankBale", () => {
+    it("開始の日付で、プリセット無しと同じ種別・弓種の、射数0で距離の無い近射を記録の持ち主に作らせ、その詳細へ移る", async () => {
+      // Given
+      const { ledger, navigation, roundStart } = await setup();
+
+      // When
+      roundStart.startBlankBale();
+
+      // Then
+      const [roundId] =
+        ledger.records.list()?.inProgress.map((r) => r.id) ?? [];
+      expect(navigation.go).toHaveBeenCalledExactlyOnceWith(roundPath(roundId));
+      const view = ledger.records.round(roundId);
+      if (view.kind !== "shown") throw new Error(view.kind);
+      expect(view.state.mode).toBe("blank_bale");
+      expect(view.state.arrowCount).toBe(0);
+      expect(view.state.roundConfig).toEqual({
+        name: "",
+        roundDate: "2026-12-10",
+        format: "outdoor",
+        bowType: "recurve",
+      });
+      expect(view.state.distances).toEqual([]);
+    });
+  });
 });

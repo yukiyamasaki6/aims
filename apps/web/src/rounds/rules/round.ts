@@ -1,4 +1,5 @@
 import type { Tables } from "@/database-types";
+import type { DistanceMode } from "./limits";
 
 // ラウンドの状態。入力中は記録や編集を続けている途中、完了は利用者が入力を終えたと示した状態。
 export type RoundStatus = "in_progress" | "completed";
@@ -14,7 +15,7 @@ export type RoundConfig = {
 // 設定のダイアログが編集する項目。名前はヘッダーの別の部品で編集する。
 export type RoundSettings = Omit<RoundConfig, "name">;
 
-// ラウンドの距離の行。
+// ラウンドの距離の行。`mode`だけ、生成型が`string`のため入力方式の型で絞る。`total`は小計入力の距離の小計で、未入力と素点入力の距離ではnull。
 export type Distance = Pick<
   Tables<"distances">,
   | "id"
@@ -24,7 +25,8 @@ export type Distance = Pick<
   | "arrows_per_end"
   | "target_face_id"
   | "is_marked"
->;
+  | "total"
+> & { mode: DistanceMode };
 
 // 矢1本の記録。矢はマス(距離、エンド、`shot_number`)で識別し、`shot_number`が射順を兼ねる。
 export type Shot = Pick<

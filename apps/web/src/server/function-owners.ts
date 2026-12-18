@@ -64,6 +64,8 @@ export const FUNCTION_OWNER = {
   is_round_editor: "internal",
   shot_fits: "internal",
   distance_config_over_limit: "internal",
+  distance_subtotal: "internal",
+  distance_total_limit: "internal",
   email_otp_access_token_hook: "internal",
   purge_account: "internal",
 } as const satisfies Record<keyof Functions, FunctionOwner>;

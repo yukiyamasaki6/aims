@@ -1,7 +1,9 @@
 import {
   applyOperations,
   compareDistancePosition,
+  distanceSubtotal,
   isRoundInProgress,
+  type RoundMode,
   type RoundState,
   type RoundTables,
   roundTablesFromCreated,
@@ -75,12 +77,15 @@ type DistanceSubtotal = {
 
 // 端末の一覧の1件。履歴の一覧の項目と同じ形にし、カードが同じ部品で描けるようにする。
 // 端末の一覧は自分が所有者のラウンドだけなので、`owned`は常に真で、所有者の名前は出さない。
+// `arrowCount`は近射の射数で、近射でなければnull。近射の`total`は0で、カードは表示しない。
 export type LocalRound = {
   id: string;
   name: string;
   roundDate: string;
   format: string;
   bowType: string;
+  mode: RoundMode;
+  arrowCount: number | null;
   total: number;
   distances: DistanceSubtotal[];
   owned: boolean;
@@ -101,9 +106,12 @@ function localRoundOf(roundId: string, state: RoundState): LocalRound {
     .map((d) => ({
       distance: d.distance,
       isMarked: d.is_marked,
-      total: state.shots
-        .filter((shot) => shot.distance_id === d.id)
-        .reduce((sum, shot) => sum + shot.score_int, 0),
+      total: distanceSubtotal(
+        d.total,
+        state.shots
+          .filter((shot) => shot.distance_id === d.id)
+          .map((shot) => shot.score_int),
+      ),
     }));
   return {
     id: roundId,
@@ -111,6 +119,8 @@ function localRoundOf(roundId: string, state: RoundState): LocalRound {
     roundDate: state.roundConfig.roundDate,
     format: state.roundConfig.format,
     bowType: state.roundConfig.bowType,
+    mode: state.mode,
+    arrowCount: state.arrowCount,
     total: distances.reduce((sum, d) => sum + d.total, 0),
     distances,
     owned: true,

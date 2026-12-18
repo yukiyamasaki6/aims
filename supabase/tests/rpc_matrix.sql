@@ -43,6 +43,9 @@ select plan(1);
 --   EV1〜EV3: 呼び出しごとのevent_id。ケースは巻き戻されるため、ケース間で使い回せる
 --   矢はIDでなくマス(距離、エンド、番号)で指す。D2の1エンド目のマス1・2とD3の1エンド目のマス1に矢がある
 --   F1/F2: シードの的。UNKNOWN: どこにも存在しないID
+--   RB: Eが番号1の所有者の近射のラウンド(射数0)
+--   DT: R1の屋外の小計入力の距離(6エンド×6射・F1、小計300)。DU: R1の屋外の小計入力の距離(6エンド×6射・F1、未入力)
+--   DF: R2のフィールドの小計入力の距離(12エンド×3射・F10、未入力)。F10: シードのフィールドの的(最高点6)
 create temp table rpc_id (alias text primary key, id uuid not null);
 insert into rpc_id (alias, id) values
   ('E',       'c0000000-0000-0000-0000-000000000001'),
@@ -78,6 +81,11 @@ insert into rpc_id (alias, id) values
   ('TO',      'c0000000-0000-0000-0000-000000000073'),
   ('F1',      'a1000000-0000-0000-0000-000000000001'),
   ('F2',      'a1000000-0000-0000-0000-000000000002'),
+  ('F10',     'a1000000-0000-0000-0000-000000000010'),
+  ('RB',      'c0000000-0000-0000-0000-000000000014'),
+  ('DT',      'c0000000-0000-0000-0000-000000000024'),
+  ('DU',      'c0000000-0000-0000-0000-000000000025'),
+  ('DF',      'c0000000-0000-0000-0000-000000000026'),
   ('UNKNOWN', 'c0000000-0000-0000-0000-0000000000ff');
 
 create function pg_temp.id(p_alias text) returns uuid
@@ -147,6 +155,25 @@ insert into public.shot_events (event_id, round_id, distance_id, type, author_id
   ('c0000000-0000-0000-0000-00000000f021', pg_temp.id('R1'), pg_temp.id('D2'), 'RECORDED', pg_temp.id('E'), 1, 1, 1, 'X', 10, array['score', 'shooter_number']),
   ('c0000000-0000-0000-0000-00000000f022', pg_temp.id('R1'), pg_temp.id('D2'), 'RECORDED', pg_temp.id('E'), 1, 2, 1, '9', 9, array['score', 'shooter_number']),
   ('c0000000-0000-0000-0000-00000000f023', pg_temp.id('R2'), pg_temp.id('D3'), 'RECORDED', pg_temp.id('E'), 1, 1, 1, '9', 9, array['score', 'shooter_number']);
+
+-- 近射のラウンドと小計入力の距離。
+insert into public.rounds (id, name, date, format, bow_type, mode, arrow_count) values
+  (pg_temp.id('RB'), 'Matrix Blank Bale', '2026-01-01', 'outdoor', 'recurve', 'blank_bale', 0);
+insert into public.round_owners (round_id, user_id, shooter_number) values (pg_temp.id('RB'), pg_temp.id('E'), 1);
+insert into public.round_events (event_id, round_id, type, author_id, name, date, format, bow_type, mode, arrow_count) values
+  ('c0000000-0000-0000-0000-00000000f005', pg_temp.id('RB'), 'CREATED', pg_temp.id('E'), 'Matrix Blank Bale', '2026-01-01', 'outdoor', 'recurve', 'blank_bale', 0);
+
+insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, mode, total) values
+  (pg_temp.id('DT'), pg_temp.id('R1'), 'c', 60, 6, 6, pg_temp.id('F1'), true, 'total', 300),
+  (pg_temp.id('DU'), pg_temp.id('R1'), 'd', 40, 6, 6, pg_temp.id('F1'), true, 'total', null),
+  (pg_temp.id('DF'), pg_temp.id('R2'), 'b', 50, 12, 3, pg_temp.id('F10'), true, 'total', null);
+
+insert into public.distance_events (event_id, round_id, distance_id, type, author_id, position_key, distance, is_marked, total_ends, arrows_per_end, target_face_id, mode) values
+  ('c0000000-0000-0000-0000-00000000f014', pg_temp.id('R1'), pg_temp.id('DT'), 'CREATED', pg_temp.id('E'), 'c', 60, true, 6, 6, pg_temp.id('F1'), 'total'),
+  ('c0000000-0000-0000-0000-00000000f015', pg_temp.id('R1'), pg_temp.id('DU'), 'CREATED', pg_temp.id('E'), 'd', 40, true, 6, 6, pg_temp.id('F1'), 'total'),
+  ('c0000000-0000-0000-0000-00000000f016', pg_temp.id('R2'), pg_temp.id('DF'), 'CREATED', pg_temp.id('E'), 'b', 50, true, 12, 3, pg_temp.id('F10'), 'total');
+insert into public.distance_events (event_id, round_id, distance_id, type, author_id, total, set_fields) values
+  ('c0000000-0000-0000-0000-00000000f017', pg_temp.id('R1'), pg_temp.id('DT'), 'UPDATED', pg_temp.id('E'), 300, array['total']);
 
 -- ============================================================
 -- 共通ヘルパー
@@ -244,9 +271,9 @@ create function pg_temp.st_round(p_alias text) returns text
 language sql stable
 as $$
   select coalesce((
-    select format('events=%s name=%s date=%s format=%s bow=%s disabled=%s',
+    select format('events=%s name=%s date=%s format=%s bow=%s mode=%s arrow_count=%s disabled=%s',
       (select count(*) from round_events where round_id = r.id),
-      r.name, r.date, r.format, r.bow_type, (r.disabled_at is not null)::text)
+      r.name, r.date, r.format, r.bow_type, r.mode, coalesce(r.arrow_count::text, '-'), (r.disabled_at is not null)::text)
     from rounds r where r.id = pg_temp.id(p_alias)
   ), 'round=absent')
 $$;
@@ -255,10 +282,10 @@ create function pg_temp.st_distance(p_alias text) returns text
 language sql stable
 as $$
   select coalesce((
-    select format('events=%s distance=%s ends=%s arrows=%s face=%s marked=%s disabled=%s',
+    select format('events=%s distance=%s ends=%s arrows=%s face=%s marked=%s mode=%s total=%s disabled=%s',
       (select count(*) from distance_events where distance_id = d.id),
       coalesce(d.distance::text, '-'), d.total_ends, d.arrows_per_end, right(d.target_face_id::text, 4),
-      d.is_marked::text, (d.disabled_at is not null)::text)
+      d.is_marked::text, d.mode, coalesce(d.total::text, '-'), (d.disabled_at is not null)::text)
     from distances d where d.id = pg_temp.id(p_alias)
   ), 'distance=absent')
 $$;
@@ -267,17 +294,18 @@ $$;
 create function pg_temp.st_new_distance(p_alias text) returns text
 language sql stable
 as $$
-  select format('distances=%s distance_events=%s position=%s distance=%s ends=%s arrows=%s face=%s marked=%s',
+  select format('distances=%s distance_events=%s position=%s distance=%s ends=%s arrows=%s face=%s marked=%s mode=%s total=%s',
     count(d.id),
     (select count(*) from distance_events where distance_id = pg_temp.id(p_alias)),
     coalesce(max(d.position_key), '-'), coalesce(max(d.distance)::text, '-'),
     coalesce(max(d.total_ends)::text, '-'), coalesce(max(d.arrows_per_end)::text, '-'),
-    coalesce(right(max(d.target_face_id::text), 4), '-'), coalesce(bool_or(d.is_marked)::text, '-'))
+    coalesce(right(max(d.target_face_id::text), 4), '-'), coalesce(bool_or(d.is_marked)::text, '-'),
+    coalesce(max(d.mode), '-'), coalesce(max(d.total)::text, '-'))
   from distances d where d.id = pg_temp.id(p_alias)
 $$;
 
 -- RPCの戻り値の要約。配列は要素ごとの理由（効いた要素はapplied）と、要素が持てば{効いた項目}と!効かなかった項目:理由を表す。
--- オブジェクトは効いたか、効いた項目、効かなかった項目と理由を表す。
+-- オブジェクトは効いたか、効いた項目、効かなかった項目と理由を表す。効かなかった項目は、返す順が契約でないため項目の名前順に並べる。
 create function pg_temp.res(p_returned text) returns text
 language sql stable
 as $$
@@ -288,25 +316,25 @@ as $$
         select string_agg(
           coalesce(e ->> 'reason', case when (e ->> 'applied')::boolean then 'applied' else 'none' end)
             || coalesce('{' || (select string_agg(f, ',') from jsonb_array_elements_text(case when jsonb_typeof(e -> 'applied_fields') = 'array' then e -> 'applied_fields' else '[]' end) f) || '}', '')
-            || coalesce('!' || (select string_agg((r ->> 'field') || ':' || (r ->> 'reason'), ',') from jsonb_array_elements(case when jsonb_typeof(e -> 'rejected_fields') = 'array' then e -> 'rejected_fields' else '[]' end) r), ''),
+            || coalesce('!' || (select string_agg((r ->> 'field') || ':' || (r ->> 'reason'), ',' order by r ->> 'field') from jsonb_array_elements(case when jsonb_typeof(e -> 'rejected_fields') = 'array' then e -> 'rejected_fields' else '[]' end) r), ''),
           ',' order by o)
         from jsonb_array_elements(p_returned::jsonb) with ordinality as t(e, o)
       ), '') || ']'
     else
       'ret=' || coalesce(p_returned::jsonb ->> 'reason', case when (p_returned::jsonb ->> 'applied')::boolean then 'applied' else 'none' end)
         || coalesce(' fields=' || (select string_agg(f, ',') from jsonb_array_elements_text(case when jsonb_typeof(p_returned::jsonb -> 'applied_fields') = 'array' then p_returned::jsonb -> 'applied_fields' else '[]' end) f), '')
-        || coalesce(' rejected=' || (select string_agg((r ->> 'field') || ':' || (r ->> 'reason'), ',') from jsonb_array_elements(p_returned::jsonb -> 'rejected_fields') r), '')
+        || coalesce(' rejected=' || (select string_agg((r ->> 'field') || ':' || (r ->> 'reason'), ',' order by r ->> 'field') from jsonb_array_elements(p_returned::jsonb -> 'rejected_fields') r), '')
   end
 $$;
 
 -- p_returned はRPCの戻り値。create_roundは、他の書き込みRPCと同じ形で判定結果を返す。
--- 距離は 位置:距離:Marked:エンド数x射数/エンド:的の末尾4桁:IDの末尾2桁 で表し、クライアント生成のIDが保存されることも見る。
+-- ラウンドは 名前/実施日/種別/弓種/種類/射数、距離は 位置:距離:Marked:エンド数x射数/エンド:的の末尾4桁:IDの末尾2桁:入力方式:小計 で表し、クライアント生成のIDが保存されることも見る。
 create function pg_temp.st_create_round(p_returned text) returns text
 language sql stable
 as $$
   select format('%s round=[%s] rounds=%s round_events=%s owners=%s owner_events=[%s] distances=%s distance_events=%s list=[%s]',
     pg_temp.res(p_returned),
-    coalesce((select format('%s/%s/%s/%s', name, date, format, bow_type) from rounds where id = pg_temp.id('RN')), '-'),
+    coalesce((select format('%s/%s/%s/%s/%s/%s', name, date, format, bow_type, mode, coalesce(arrow_count::text, '-')) from rounds where id = pg_temp.id('RN')), '-'),
     (select count(*) from rounds where id = pg_temp.id('RN')),
     (select count(*) from round_events where round_id = pg_temp.id('RN')),
     (select count(*) from round_owners u
@@ -322,8 +350,8 @@ as $$
     (select count(*) from distance_events where round_id = pg_temp.id('RN')),
     coalesce((
       select string_agg(
-        format('%s:%s:%s:%sx%s:%s:%s', position_key, coalesce(distance::text, '-'), is_marked::text,
-          total_ends, arrows_per_end, right(target_face_id::text, 4), right(id::text, 2)),
+        format('%s:%s:%s:%sx%s:%s:%s:%s:%s', position_key, coalesce(distance::text, '-'), is_marked::text,
+          total_ends, arrows_per_end, right(target_face_id::text, 4), right(id::text, 2), mode, coalesce(total::text, '-')),
         ' ' order by position_key, id)
       from distances where round_id = pg_temp.id('RN')
     ), ''))
@@ -741,7 +769,41 @@ insert into rpc_call (rpc, aspect, variant, setup, call, repeat, probe) values
   ('save_round_as_preset', 'invalid', 'total_ends_over_limit', null, pg_temp.q('save_round_as_preset', '{"p_distances":[{"total_ends":61}]}'), 1, $$select pg_temp.st_preset('Matrix Preset')$$),
   ('save_round_as_preset', 'invalid', 'arrows_per_end_over_limit', null, pg_temp.q('save_round_as_preset', '{"p_distances":[{"arrows_per_end":13}]}'), 1, $$select pg_temp.st_preset('Matrix Preset')$$),
   ('save_round_as_preset', 'invalid', 'unknown_target_face', null, pg_temp.q('save_round_as_preset', '{"p_distances":[{"target_face_id":"@UNKNOWN"}]}'), 1, $$select pg_temp.st_preset('Matrix Preset')$$),
-  ('save_round_as_preset', 'idempotent', 'duplicate_save', null, pg_temp.q('save_round_as_preset'), 2, $$select pg_temp.st_preset('Matrix Preset')$$);
+  ('save_round_as_preset', 'idempotent', 'duplicate_save', null, pg_temp.q('save_round_as_preset'), 2, $$select pg_temp.st_preset('Matrix Preset')$$),
+
+  -- 小計入力の距離と近射(rounds/aggregate-input)
+  ('create_round', 'success', 'blank_bale', null, pg_temp.q('create_round', '{"p_mode":"blank_bale","p_distances":[]}'), 1, 'select pg_temp.st_create_round($1)'),
+  ('create_round', 'success', 'total_distance', null, pg_temp.q('create_round', '{"p_distances":[{"mode":"total"}]}'), 1, 'select pg_temp.st_create_round($1)'),
+  ('create_round', 'invalid', 'blank_bale_with_distance', null, pg_temp.q('create_round', '{"p_mode":"blank_bale"}'), 1, 'select pg_temp.st_create_round($1)'),
+  ('create_round', 'invalid', 'invalid_mode', null, pg_temp.q('create_round', '{"p_mode":"unknown"}'), 1, 'select pg_temp.st_create_round($1)'),
+  ('create_round', 'invalid', 'invalid_distance_mode', null, pg_temp.q('create_round', '{"p_distances":[{"mode":"unknown"}]}'), 1, 'select pg_temp.st_create_round($1)'),
+  ('create_distance', 'success', 'total_mode', null, pg_temp.q('create_distance', '{"p_mode":"total"}'), 1, $$select pg_temp.st_new_distance('DN') || ' ' || pg_temp.res($1)$$),
+  ('create_distance', 'invalid', 'into_blank_bale', null, pg_temp.q('create_distance', '{"p_round_id":"@RB"}'), 1, $$select pg_temp.st_new_distance('DN') || ' ' || pg_temp.res($1)$$),
+  ('update_round', 'success', 'arrow_count', null, pg_temp.q('update_round', '{"p_round_id":"@RB","p_round_event_id":"@EV1","p_changes":{"arrow_count":10}}'), 1, $$select pg_temp.st_round('RB') || ' ' || pg_temp.res($1)$$),
+  ('update_round', 'success', 'arrow_count_at_limit', null, pg_temp.q('update_round', '{"p_round_id":"@RB","p_round_event_id":"@EV1","p_changes":{"arrow_count":720}}'), 1, $$select pg_temp.st_round('RB') || ' ' || pg_temp.res($1)$$),
+  ('update_round', 'invalid', 'arrow_count_negative', null, pg_temp.q('update_round', '{"p_round_id":"@RB","p_round_event_id":"@EV1","p_changes":{"arrow_count":-1}}'), 1, $$select pg_temp.st_round('RB') || ' ' || pg_temp.res($1)$$),
+  ('update_round', 'invalid', 'arrow_count_over_limit', null, pg_temp.q('update_round', '{"p_round_id":"@RB","p_round_event_id":"@EV1","p_changes":{"arrow_count":721}}'), 1, $$select pg_temp.st_round('RB') || ' ' || pg_temp.res($1)$$),
+  ('update_round', 'invalid', 'arrow_count_fractional', null, pg_temp.q('update_round', '{"p_round_id":"@RB","p_round_event_id":"@EV1","p_changes":{"arrow_count":1.5}}'), 1, $$select pg_temp.st_round('RB') || ' ' || pg_temp.res($1)$$),
+  ('update_round', 'invalid', 'arrow_count_on_target', null, pg_temp.q('update_round', '{"p_round_id":"@R1","p_round_event_id":"@EV1","p_changes":{"arrow_count":10}}'), 1, $$select pg_temp.st_round('R1') || ' ' || pg_temp.res($1)$$),
+  ('update_round', 'idempotent', 'arrow_count_replay', null, pg_temp.q('update_round', '{"p_round_id":"@RB","p_round_event_id":"@EV1","p_changes":{"arrow_count":10}}'), 2, $$select pg_temp.st_round('RB') || ' ' || pg_temp.res($1)$$),
+  ('update_distance', 'success', 'mode_to_total', null, pg_temp.q('update_distance', '{"p_distance_id":"@D1","p_distance_event_id":"@EV1","p_changes":{"mode":"total"}}'), 1, $$select pg_temp.st_distance('D1') || ' ' || pg_temp.res($1)$$),
+  ('update_distance', 'success', 'mode_back_to_shots', null, pg_temp.q('update_distance', '{"p_distance_id":"@DU","p_distance_event_id":"@EV1","p_changes":{"mode":"shots"}}'), 1, $$select pg_temp.st_distance('DU') || ' ' || pg_temp.res($1)$$),
+  ('update_distance', 'success', 'mode_to_total_with_shots', null, pg_temp.q('update_distance', '{"p_distance_id":"@D2","p_distance_event_id":"@EV1","p_changes":{"mode":"total"}}'), 1, $$select pg_temp.st_distance('D2') || ' ' || pg_temp.st_shots('D2') || ' ' || pg_temp.res($1)$$),
+  ('update_distance', 'success', 'mode_to_shots_with_total', null, pg_temp.q('update_distance', '{"p_distance_id":"@DT","p_distance_event_id":"@EV1","p_changes":{"mode":"shots"}}'), 1, $$select pg_temp.st_distance('DT') || ' ' || pg_temp.res($1)$$),
+  ('update_distance', 'success', 'mode_same', null, pg_temp.q('update_distance', '{"p_distance_id":"@D1","p_distance_event_id":"@EV1","p_changes":{"mode":"shots"}}'), 1, $$select pg_temp.st_distance('D1') || ' ' || pg_temp.res($1)$$),
+  ('update_distance', 'idempotent', 'mode_replay', null, pg_temp.q('update_distance', '{"p_distance_id":"@D2","p_distance_event_id":"@EV1","p_changes":{"mode":"total"}}'), 2, $$select pg_temp.st_distance('D2') || ' ' || pg_temp.st_shots('D2') || ' ' || pg_temp.res($1)$$),
+  ('update_distance', 'success', 'total_at_limit', null, pg_temp.q('update_distance', '{"p_distance_id":"@DU","p_distance_event_id":"@EV1","p_changes":{"total":360}}'), 1, $$select pg_temp.st_distance('DU') || ' ' || pg_temp.res($1)$$),
+  ('update_distance', 'success', 'total_zero', null, pg_temp.q('update_distance', '{"p_distance_id":"@DU","p_distance_event_id":"@EV1","p_changes":{"total":0}}'), 1, $$select pg_temp.st_distance('DU') || ' ' || pg_temp.res($1)$$),
+  ('update_distance', 'invalid', 'total_over_limit', null, pg_temp.q('update_distance', '{"p_distance_id":"@DU","p_distance_event_id":"@EV1","p_changes":{"total":361}}'), 1, $$select pg_temp.st_distance('DU') || ' ' || pg_temp.res($1)$$),
+  ('update_distance', 'success', 'total_at_face_limit', null, pg_temp.q('update_distance', '{"p_distance_id":"@DF","p_distance_event_id":"@EV1","p_changes":{"total":216}}'), 1, $$select pg_temp.st_distance('DF') || ' ' || pg_temp.res($1)$$),
+  ('update_distance', 'invalid', 'total_over_face_limit', null, pg_temp.q('update_distance', '{"p_distance_id":"@DF","p_distance_event_id":"@EV1","p_changes":{"total":217}}'), 1, $$select pg_temp.st_distance('DF') || ' ' || pg_temp.res($1)$$),
+  ('update_distance', 'invalid', 'total_negative', null, pg_temp.q('update_distance', '{"p_distance_id":"@DU","p_distance_event_id":"@EV1","p_changes":{"total":-1}}'), 1, $$select pg_temp.st_distance('DU') || ' ' || pg_temp.res($1)$$),
+  ('update_distance', 'invalid', 'total_fractional', null, pg_temp.q('update_distance', '{"p_distance_id":"@DU","p_distance_event_id":"@EV1","p_changes":{"total":1.5}}'), 1, $$select pg_temp.st_distance('DU') || ' ' || pg_temp.res($1)$$),
+  ('update_distance', 'invalid', 'total_on_shots', null, pg_temp.q('update_distance', '{"p_distance_id":"@D1","p_distance_event_id":"@EV1","p_changes":{"total":100}}'), 1, $$select pg_temp.st_distance('D1') || ' ' || pg_temp.res($1)$$),
+  ('update_distance', 'success', 'config_within_total', null, pg_temp.q('update_distance', '{"p_distance_id":"@DT","p_distance_event_id":"@EV1","p_changes":{"config":{"total_ends":5,"arrows_per_end":6,"target_face_id":"@F1"}}}'), 1, $$select pg_temp.st_distance('DT') || ' ' || pg_temp.res($1)$$),
+  ('update_distance', 'invalid', 'config_over_total', null, pg_temp.q('update_distance', '{"p_distance_id":"@DT","p_distance_event_id":"@EV1","p_changes":{"distance":45,"config":{"total_ends":4,"arrows_per_end":6,"target_face_id":"@F1"}}}'), 1, $$select pg_temp.st_distance('DT') || ' ' || pg_temp.res($1)$$),
+  ('record_shots', 'invalid', 'into_total_distance', null, pg_temp.q('record_shots', '{"p_shots":[{"distance_id":"@DU"}]}'), 1, $$select pg_temp.st_shots('DU') || ' ' || pg_temp.res($1)$$),
+  ('record_shots', 'invalid', 'into_switched_distance', pg_temp.q('update_distance', '{"p_distance_id":"@D2","p_distance_event_id":"@EV2","p_changes":{"mode":"total"}}'), pg_temp.q('record_shots', '{"p_shots":[{"distance_id":"@D2","end_number":2,"shot_number":1}]}'), 1, $$select pg_temp.st_shots('D2') || ' ' || pg_temp.res($1)$$);
 
 -- ============================================================
 -- 期待値表: RPC × 観点 × 変種 × アクター
@@ -757,12 +819,12 @@ create temp table rpc_expected (
 );
 
 insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
-  ('create_round', 'success', 'default', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=1 distance_events=1 list=[a:70:true:6x6:0001:40]'),
-  ('create_round', 'success', 'field_unmarked', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/field/recurve] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=1 distance_events=1 list=[a:-:false:6x6:0001:40]'),
-  ('create_round', 'success', 'empty_distances', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'success', 'multi_distances', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=2 distance_events=2 list=[a:70:true:6x6:0001:40 b:50:true:6x6:0001:41]'),
-  ('create_round', 'success', 'name_50_chars', 'number_owner', 'ok', 'ret=applied round=[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/2026-01-01/outdoor/recurve] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=1 distance_events=1 list=[a:70:true:6x6:0001:40]'),
-  ('create_round', 'success', 'at_limit', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=1 distance_events=1 list=[a:100:true:60x12:0001:40]'),
+  ('create_round', 'success', 'default', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve/target/-] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=1 distance_events=1 list=[a:70:true:6x6:0001:40:shots:-]'),
+  ('create_round', 'success', 'field_unmarked', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/field/recurve/target/-] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=1 distance_events=1 list=[a:-:false:6x6:0001:40:shots:-]'),
+  ('create_round', 'success', 'empty_distances', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve/target/-] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'success', 'multi_distances', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve/target/-] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=2 distance_events=2 list=[a:70:true:6x6:0001:40:shots:- b:50:true:6x6:0001:41:shots:-]'),
+  ('create_round', 'success', 'name_50_chars', 'number_owner', 'ok', 'ret=applied round=[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/2026-01-01/outdoor/recurve/target/-] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=1 distance_events=1 list=[a:70:true:6x6:0001:40:shots:-]'),
+  ('create_round', 'success', 'at_limit', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve/target/-] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=1 distance_events=1 list=[a:100:true:60x12:0001:40:shots:-]'),
   ('create_round', 'invalid', 'missing_is_marked', 'number_owner', 'error:[PT422]distance_is_marked_invalid', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
   ('create_round', 'invalid', 'unmarked_in_outdoor', 'number_owner', 'error:[PT422]distance_is_marked_invalid', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
   ('create_round', 'invalid', 'invalid_format', 'number_owner', 'error:[PT422]round_format_invalid', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
@@ -777,13 +839,13 @@ insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
   ('create_round', 'invalid', 'marked_without_distance', 'number_owner', 'error:[PT422]distance_length_invalid', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
   ('create_round', 'invalid', 'total_ends_zero', 'number_owner', 'error:[PT422]distance_config_invalid', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
   ('create_round', 'invalid', 'unknown_target_face', 'number_owner', 'error:[PT422]distance_config_invalid', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'invalid', 'existing_round_id', 'number_owner', 'error:[23505]', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false'),
+  ('create_round', 'invalid', 'existing_round_id', 'number_owner', 'error:[23505]', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false'),
   ('create_round', 'invalid', 'existing_distance_id', 'number_owner', 'error:[23505]', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
   ('create_round', 'invalid', 'existing_distance_event_id', 'number_owner', 'error:[23505]', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
   ('create_round', 'unauthorized', 'replay_of_others_event', 'numberless_owner', 'error:[PT403]create_round_forbidden', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
   ('create_round', 'unauthorized', 'replay_of_others_event', 'reader', 'error:[PT403]create_round_forbidden', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
   ('create_round', 'invalid', 'event_id_of_update', 'number_owner', 'error:[PT422]round_event_id_invalid', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'success', 'duplicate_position_key', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=2 distance_events=2 list=[a:70:true:6x6:0001:40 a:70:true:6x6:0001:41]'),
+  ('create_round', 'success', 'duplicate_position_key', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve/target/-] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=2 distance_events=2 list=[a:70:true:6x6:0001:40:shots:- a:70:true:6x6:0001:41:shots:-]'),
   ('create_round', 'invalid', 'distances_not_array', 'number_owner', 'error:[PT422]round_distances_invalid', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
   ('create_round', 'invalid', 'invalid_distance_id', 'number_owner', 'error:[PT422]distance_id_invalid', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
   ('create_round', 'invalid', 'missing_id', 'number_owner', 'error:[PT422]round_id_invalid', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
@@ -793,111 +855,111 @@ insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
   ('create_round', 'invalid', 'total_ends_over_limit', 'number_owner', 'error:[PT422]distance_config_invalid', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
   ('create_round', 'invalid', 'arrows_per_end_over_limit', 'number_owner', 'error:[PT422]distance_config_invalid', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
   ('create_round', 'invalid', 'second_distance_over_limit', 'number_owner', 'error:[PT422]distance_length_invalid', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
-  ('create_round', 'idempotent', 'replay', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=1 distance_events=1 list=[a:70:true:6x6:0001:40]'),
+  ('create_round', 'idempotent', 'replay', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve/target/-] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=1 distance_events=1 list=[a:70:true:6x6:0001:40:shots:-]'),
 
-  ('update_round', 'success', 'default', 'number_owner', 'ok', 'events=2 name=Renamed Round date=2026-02-02 format=indoor bow=compound disabled=false ret=applied fields=name,date,format,bow_type'),
-  ('update_round', 'success', 'default', 'numberless_owner', 'ok', 'events=2 name=Renamed Round date=2026-02-02 format=indoor bow=compound disabled=false ret=applied fields=name,date,format,bow_type'),
-  ('update_round', 'success', 'status', 'number_owner', 'ok', 'events=2 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false status=completed ret=applied fields=status'),
-  ('update_round', 'success', 'status', 'numberless_owner', 'ok', 'events=2 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false status=completed ret=applied fields=status'),
-  ('update_round', 'success', 'name_only', 'number_owner', 'ok', 'events=2 name=Only Name date=2026-01-01 format=outdoor bow=recurve disabled=false ret=applied fields=name'),
-  ('update_round', 'success', 'field_with_unmarked', 'number_owner', 'ok', 'events=2 name=Field Renamed date=2026-01-01 format=field bow=barebow disabled=false ret=applied fields=name,format,bow_type'),
-  ('update_round', 'success', 'unmarked_resolved', 'number_owner', 'ok', 'events=2 name=Outdoor Renamed date=2026-01-01 format=outdoor bow=recurve disabled=false ret=applied fields=name,format,bow_type'),
-  ('update_round', 'success', 'partial_invariant', 'number_owner', 'ok', 'events=2 name=Partly Renamed date=2026-01-01 format=field bow=recurve disabled=false ret=applied fields=name rejected=format:INVARIANT'),
-  ('update_round', 'unauthorized', 'default', 'reader', 'error:[PT403]update_round_forbidden', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
-  ('update_round', 'unauthorized', 'default', 'numberless_teammate', 'error:[PT403]update_round_forbidden', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
-  ('update_round', 'invalid', 'unmarked_remains', 'number_owner', 'ok', 'events=1 name=Matrix Field date=2026-01-01 format=field bow=recurve disabled=false ret=none rejected=format:INVARIANT'),
-  ('update_round', 'invalid', 'round_disabled', 'number_owner', 'ok', 'events=2 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=true ret=DISABLED'),
-  ('update_round', 'invalid', 'unknown_round', 'number_owner', 'error:[PT403]update_round_forbidden', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
-  ('update_round', 'invalid', 'invalid_format', 'number_owner', 'error:[PT422]round_format_invalid', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
-  ('update_round', 'invalid', 'invalid_bow_type', 'number_owner', 'error:[PT422]round_bow_type_invalid', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
-  ('update_round', 'invalid', 'name_51_chars', 'number_owner', 'error:[PT422]round_name_invalid', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
-  ('update_round', 'invalid', 'missing_name', 'number_owner', 'error:[PT422]round_name_invalid', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
-  ('update_round', 'invalid', 'missing_date', 'number_owner', 'error:[PT422]round_date_invalid', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
-  ('update_round', 'invalid', 'missing_format', 'number_owner', 'error:[PT422]round_format_invalid', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
-  ('update_round', 'invalid', 'missing_bow_type', 'number_owner', 'error:[PT422]round_bow_type_invalid', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
-  ('update_round', 'invalid', 'invalid_date', 'number_owner', 'error:[PT422]round_date_invalid', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
-  ('update_round', 'invalid', 'unknown_key', 'number_owner', 'error:[PT422]round_changes_invalid', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
-  ('update_round', 'invalid', 'empty_changes', 'number_owner', 'error:[PT422]round_changes_invalid', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
-  ('update_round', 'invalid', 'unknown_status', 'number_owner', 'error:[PT422]round_status_invalid', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
-  ('update_round', 'invalid', 'missing_status', 'number_owner', 'error:[PT422]round_status_invalid', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false ret=-'),
-  ('update_round', 'idempotent', 'replay', 'number_owner', 'ok', 'events=2 name=Renamed Round date=2026-02-02 format=indoor bow=compound disabled=false ret=applied fields=name,date,format,bow_type'),
-  ('update_round', 'idempotent', 'replay_partial', 'number_owner', 'ok', 'events=2 name=Partly Renamed date=2026-01-01 format=field bow=recurve disabled=false ret=applied fields=name rejected=format:REJECTED'),
+  ('update_round', 'success', 'default', 'number_owner', 'ok', 'events=2 name=Renamed Round date=2026-02-02 format=indoor bow=compound mode=target arrow_count=- disabled=false ret=applied fields=name,date,format,bow_type'),
+  ('update_round', 'success', 'default', 'numberless_owner', 'ok', 'events=2 name=Renamed Round date=2026-02-02 format=indoor bow=compound mode=target arrow_count=- disabled=false ret=applied fields=name,date,format,bow_type'),
+  ('update_round', 'success', 'status', 'number_owner', 'ok', 'events=2 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false status=completed ret=applied fields=status'),
+  ('update_round', 'success', 'status', 'numberless_owner', 'ok', 'events=2 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false status=completed ret=applied fields=status'),
+  ('update_round', 'success', 'name_only', 'number_owner', 'ok', 'events=2 name=Only Name date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false ret=applied fields=name'),
+  ('update_round', 'success', 'field_with_unmarked', 'number_owner', 'ok', 'events=2 name=Field Renamed date=2026-01-01 format=field bow=barebow mode=target arrow_count=- disabled=false ret=applied fields=name,format,bow_type'),
+  ('update_round', 'success', 'unmarked_resolved', 'number_owner', 'ok', 'events=2 name=Outdoor Renamed date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false ret=applied fields=name,format,bow_type'),
+  ('update_round', 'success', 'partial_invariant', 'number_owner', 'ok', 'events=2 name=Partly Renamed date=2026-01-01 format=field bow=recurve mode=target arrow_count=- disabled=false ret=applied fields=name rejected=format:INVARIANT'),
+  ('update_round', 'unauthorized', 'default', 'reader', 'error:[PT403]update_round_forbidden', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false ret=-'),
+  ('update_round', 'unauthorized', 'default', 'numberless_teammate', 'error:[PT403]update_round_forbidden', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false ret=-'),
+  ('update_round', 'invalid', 'unmarked_remains', 'number_owner', 'ok', 'events=1 name=Matrix Field date=2026-01-01 format=field bow=recurve mode=target arrow_count=- disabled=false ret=none rejected=format:INVARIANT'),
+  ('update_round', 'invalid', 'round_disabled', 'number_owner', 'ok', 'events=2 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=true ret=DISABLED'),
+  ('update_round', 'invalid', 'unknown_round', 'number_owner', 'error:[PT403]update_round_forbidden', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false ret=-'),
+  ('update_round', 'invalid', 'invalid_format', 'number_owner', 'error:[PT422]round_format_invalid', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false ret=-'),
+  ('update_round', 'invalid', 'invalid_bow_type', 'number_owner', 'error:[PT422]round_bow_type_invalid', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false ret=-'),
+  ('update_round', 'invalid', 'name_51_chars', 'number_owner', 'error:[PT422]round_name_invalid', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false ret=-'),
+  ('update_round', 'invalid', 'missing_name', 'number_owner', 'error:[PT422]round_name_invalid', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false ret=-'),
+  ('update_round', 'invalid', 'missing_date', 'number_owner', 'error:[PT422]round_date_invalid', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false ret=-'),
+  ('update_round', 'invalid', 'missing_format', 'number_owner', 'error:[PT422]round_format_invalid', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false ret=-'),
+  ('update_round', 'invalid', 'missing_bow_type', 'number_owner', 'error:[PT422]round_bow_type_invalid', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false ret=-'),
+  ('update_round', 'invalid', 'invalid_date', 'number_owner', 'error:[PT422]round_date_invalid', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false ret=-'),
+  ('update_round', 'invalid', 'unknown_key', 'number_owner', 'error:[PT422]round_changes_invalid', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false ret=-'),
+  ('update_round', 'invalid', 'empty_changes', 'number_owner', 'error:[PT422]round_changes_invalid', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false ret=-'),
+  ('update_round', 'invalid', 'unknown_status', 'number_owner', 'error:[PT422]round_status_invalid', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false ret=-'),
+  ('update_round', 'invalid', 'missing_status', 'number_owner', 'error:[PT422]round_status_invalid', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false ret=-'),
+  ('update_round', 'idempotent', 'replay', 'number_owner', 'ok', 'events=2 name=Renamed Round date=2026-02-02 format=indoor bow=compound mode=target arrow_count=- disabled=false ret=applied fields=name,date,format,bow_type'),
+  ('update_round', 'idempotent', 'replay_partial', 'number_owner', 'ok', 'events=2 name=Partly Renamed date=2026-01-01 format=field bow=recurve mode=target arrow_count=- disabled=false ret=applied fields=name rejected=format:REJECTED'),
 
-  ('create_distance', 'success', 'default', 'number_owner', 'ok', 'distances=1 distance_events=1 position=c distance=30 ends=4 arrows=3 face=0002 marked=true ret=applied'),
-  ('create_distance', 'success', 'default', 'numberless_owner', 'ok', 'distances=1 distance_events=1 position=c distance=30 ends=4 arrows=3 face=0002 marked=true ret=applied'),
-  ('create_distance', 'success', 'unmarked_in_field', 'number_owner', 'ok', 'distances=1 distance_events=1 position=c distance=- ends=4 arrows=3 face=0002 marked=false ret=applied'),
-  ('create_distance', 'success', 'at_limit', 'number_owner', 'ok', 'distances=1 distance_events=1 position=c distance=100 ends=60 arrows=12 face=0002 marked=true ret=applied'),
-  ('create_distance', 'unauthorized', 'default', 'reader', 'error:[PT403]create_distance_forbidden', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- ret=-'),
-  ('create_distance', 'unauthorized', 'over_limit', 'reader', 'error:[PT403]create_distance_forbidden', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- ret=-'),
-  ('create_distance', 'invalid', 'unmarked_in_outdoor', 'number_owner', 'ok', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- ret=INVARIANT'),
-  ('create_distance', 'invalid', 'round_disabled', 'number_owner', 'ok', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- ret=DISABLED'),
-  ('create_distance', 'invalid', 'unknown_round', 'number_owner', 'error:[PT403]create_distance_forbidden', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- ret=-'),
-  ('create_distance', 'invalid', 'missing_is_marked', 'number_owner', 'error:[PT422]distance_is_marked_invalid', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- ret=-'),
-  ('create_distance', 'invalid', 'missing_target_face', 'number_owner', 'error:[PT422]distance_config_invalid', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- ret=-'),
-  ('create_distance', 'invalid', 'missing_position_key', 'number_owner', 'error:[PT422]distance_position_key_invalid', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- ret=-'),
-  ('create_distance', 'invalid', 'marked_without_distance', 'number_owner', 'error:[PT422]distance_length_invalid', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- ret=-'),
-  ('create_distance', 'invalid', 'total_ends_zero', 'number_owner', 'error:[PT422]distance_config_invalid', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- ret=-'),
-  ('create_distance', 'invalid', 'distance_over_limit', 'number_owner', 'error:[PT422]distance_length_invalid', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- ret=-'),
-  ('create_distance', 'invalid', 'total_ends_over_limit', 'number_owner', 'error:[PT422]distance_config_invalid', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- ret=-'),
-  ('create_distance', 'invalid', 'arrows_per_end_over_limit', 'number_owner', 'error:[PT422]distance_config_invalid', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- ret=-'),
-  ('create_distance', 'invalid', 'unknown_target_face', 'number_owner', 'error:[PT422]distance_config_invalid', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- ret=-'),
-  ('create_distance', 'invalid', 'existing_distance_id', 'number_owner', 'error:[23505]', 'distances=1 distance_events=1 position=a distance=70 ends=6 arrows=6 face=0001 marked=true ret=-'),
-  ('create_distance', 'success', 'duplicate_position_key', 'number_owner', 'ok', 'distances=1 distance_events=1 position=a distance=30 ends=4 arrows=3 face=0002 marked=true ret=applied'),
-  ('create_distance', 'idempotent', 'replay', 'number_owner', 'ok', 'distances=1 distance_events=1 position=c distance=30 ends=4 arrows=3 face=0002 marked=true ret=applied'),
+  ('create_distance', 'success', 'default', 'number_owner', 'ok', 'distances=1 distance_events=1 position=c distance=30 ends=4 arrows=3 face=0002 marked=true mode=shots total=- ret=applied'),
+  ('create_distance', 'success', 'default', 'numberless_owner', 'ok', 'distances=1 distance_events=1 position=c distance=30 ends=4 arrows=3 face=0002 marked=true mode=shots total=- ret=applied'),
+  ('create_distance', 'success', 'unmarked_in_field', 'number_owner', 'ok', 'distances=1 distance_events=1 position=c distance=- ends=4 arrows=3 face=0002 marked=false mode=shots total=- ret=applied'),
+  ('create_distance', 'success', 'at_limit', 'number_owner', 'ok', 'distances=1 distance_events=1 position=c distance=100 ends=60 arrows=12 face=0002 marked=true mode=shots total=- ret=applied'),
+  ('create_distance', 'unauthorized', 'default', 'reader', 'error:[PT403]create_distance_forbidden', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- mode=- total=- ret=-'),
+  ('create_distance', 'unauthorized', 'over_limit', 'reader', 'error:[PT403]create_distance_forbidden', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- mode=- total=- ret=-'),
+  ('create_distance', 'invalid', 'unmarked_in_outdoor', 'number_owner', 'ok', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- mode=- total=- ret=INVARIANT'),
+  ('create_distance', 'invalid', 'round_disabled', 'number_owner', 'ok', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- mode=- total=- ret=DISABLED'),
+  ('create_distance', 'invalid', 'unknown_round', 'number_owner', 'error:[PT403]create_distance_forbidden', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- mode=- total=- ret=-'),
+  ('create_distance', 'invalid', 'missing_is_marked', 'number_owner', 'error:[PT422]distance_is_marked_invalid', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- mode=- total=- ret=-'),
+  ('create_distance', 'invalid', 'missing_target_face', 'number_owner', 'error:[PT422]distance_config_invalid', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- mode=- total=- ret=-'),
+  ('create_distance', 'invalid', 'missing_position_key', 'number_owner', 'error:[PT422]distance_position_key_invalid', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- mode=- total=- ret=-'),
+  ('create_distance', 'invalid', 'marked_without_distance', 'number_owner', 'error:[PT422]distance_length_invalid', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- mode=- total=- ret=-'),
+  ('create_distance', 'invalid', 'total_ends_zero', 'number_owner', 'error:[PT422]distance_config_invalid', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- mode=- total=- ret=-'),
+  ('create_distance', 'invalid', 'distance_over_limit', 'number_owner', 'error:[PT422]distance_length_invalid', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- mode=- total=- ret=-'),
+  ('create_distance', 'invalid', 'total_ends_over_limit', 'number_owner', 'error:[PT422]distance_config_invalid', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- mode=- total=- ret=-'),
+  ('create_distance', 'invalid', 'arrows_per_end_over_limit', 'number_owner', 'error:[PT422]distance_config_invalid', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- mode=- total=- ret=-'),
+  ('create_distance', 'invalid', 'unknown_target_face', 'number_owner', 'error:[PT422]distance_config_invalid', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- mode=- total=- ret=-'),
+  ('create_distance', 'invalid', 'existing_distance_id', 'number_owner', 'error:[23505]', 'distances=1 distance_events=1 position=a distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- ret=-'),
+  ('create_distance', 'success', 'duplicate_position_key', 'number_owner', 'ok', 'distances=1 distance_events=1 position=a distance=30 ends=4 arrows=3 face=0002 marked=true mode=shots total=- ret=applied'),
+  ('create_distance', 'idempotent', 'replay', 'number_owner', 'ok', 'distances=1 distance_events=1 position=c distance=30 ends=4 arrows=3 face=0002 marked=true mode=shots total=- ret=applied'),
 
-  ('update_distance', 'success', 'default', 'number_owner', 'ok', 'events=2 distance=55 ends=3 arrows=3 face=0002 marked=true disabled=false ret=applied fields=distance,config'),
-  ('update_distance', 'success', 'default', 'numberless_owner', 'ok', 'events=2 distance=55 ends=3 arrows=3 face=0002 marked=true disabled=false ret=applied fields=distance,config'),
-  ('update_distance', 'success', 'distance_only', 'number_owner', 'ok', 'events=2 distance=40 ends=6 arrows=6 face=0001 marked=true disabled=false ret=applied fields=distance'),
-  ('update_distance', 'success', 'config_only', 'number_owner', 'ok', 'events=2 distance=70 ends=3 arrows=3 face=0002 marked=true disabled=false ret=applied fields=config'),
-  ('update_distance', 'success', 'field_marked_to_unmarked', 'number_owner', 'ok', 'events=2 distance=- ends=4 arrows=3 face=0002 marked=false disabled=false ret=applied fields=is_marked,distance'),
-  ('update_distance', 'success', 'with_shots_distance_only', 'number_owner', 'ok', 'events=2 distance=40 ends=6 arrows=6 face=0001 marked=true disabled=false ret=applied fields=distance'),
-  ('update_distance', 'success', 'with_shots_config_fits', 'number_owner', 'ok', 'events=2 distance=50 ends=4 arrows=6 face=0002 marked=true disabled=false ret=applied fields=config'),
-  ('update_distance', 'success', 'with_shots_unmarked_to_marked', 'number_owner', 'ok', 'events=3 distance=60 ends=6 arrows=6 face=0001 marked=true disabled=false ret=applied fields=is_marked'),
-  ('update_distance', 'success', 'with_shots_unmarked_stays', 'number_owner', 'ok', 'events=2 distance=45 ends=6 arrows=6 face=0001 marked=false disabled=false ret=applied fields=is_marked,distance'),
-  ('update_distance', 'success', 'marked_with_distance_same_save', 'number_owner', 'ok', 'events=2 distance=60 ends=6 arrows=6 face=0001 marked=true disabled=false ret=applied fields=is_marked,distance'),
-  ('update_distance', 'success', 'partial_config_unfit', 'number_owner', 'ok', 'events=2 distance=45 ends=6 arrows=6 face=0001 marked=true disabled=false ret=applied fields=distance rejected=config:UNFIT'),
-  ('update_distance', 'success', 'at_limit_config', 'number_owner', 'ok', 'events=2 distance=70 ends=60 arrows=12 face=0002 marked=true disabled=false ret=applied fields=config'),
-  ('update_distance', 'success', 'at_limit_distance', 'number_owner', 'ok', 'events=2 distance=100 ends=6 arrows=6 face=0001 marked=true disabled=false ret=applied fields=distance'),
-  ('update_distance', 'unauthorized', 'default', 'reader', 'error:[PT403]update_distance_forbidden', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true disabled=false ret=-'),
-  ('update_distance', 'unauthorized', 'over_limit', 'reader', 'error:[PT403]update_distance_forbidden', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true disabled=false ret=-'),
-  ('update_distance', 'invalid', 'unmarked_in_outdoor', 'number_owner', 'ok', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true disabled=false ret=none rejected=is_marked:INVARIANT'),
-  ('update_distance', 'invalid', 'marked_distance_cleared', 'number_owner', 'ok', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true disabled=false ret=none rejected=distance:INVARIANT'),
-  ('update_distance', 'invalid', 'with_shots_arrows_unfit', 'number_owner', 'ok', 'events=1 distance=50 ends=6 arrows=6 face=0001 marked=true disabled=false ret=none rejected=config:UNFIT'),
-  ('update_distance', 'invalid', 'with_shots_ends_unfit', 'number_owner', 'ok', 'events=1 distance=50 ends=6 arrows=6 face=0001 marked=true disabled=false ret=none rejected=config:UNFIT'),
-  ('update_distance', 'invalid', 'distance_disabled', 'number_owner', 'ok', 'events=2 distance=70 ends=6 arrows=6 face=0001 marked=true disabled=true ret=DISABLED'),
-  ('update_distance', 'invalid', 'unknown_distance', 'number_owner', 'ok', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true disabled=false ret=MISSING'),
-  ('update_distance', 'invalid', 'missing_is_marked', 'number_owner', 'error:[PT422]distance_is_marked_invalid', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true disabled=false ret=-'),
-  ('update_distance', 'invalid', 'marked_with_unset_distance', 'number_owner', 'error:[PT422]distance_length_invalid', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true disabled=false ret=-'),
-  ('update_distance', 'invalid', 'config_missing_target_face', 'number_owner', 'error:[PT422]distance_config_invalid', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true disabled=false ret=-'),
-  ('update_distance', 'invalid', 'config_target_face_null', 'number_owner', 'error:[PT422]distance_config_invalid', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true disabled=false ret=-'),
-  ('update_distance', 'invalid', 'total_ends_zero', 'number_owner', 'error:[PT422]distance_config_invalid', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true disabled=false ret=-'),
-  ('update_distance', 'invalid', 'unknown_target_face', 'number_owner', 'error:[PT422]distance_config_invalid', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true disabled=false ret=-'),
-  ('update_distance', 'invalid', 'distance_zero', 'number_owner', 'error:[PT422]distance_length_invalid', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true disabled=false ret=-'),
-  ('update_distance', 'invalid', 'distance_over_limit', 'number_owner', 'error:[PT422]distance_length_invalid', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true disabled=false ret=-'),
-  ('update_distance', 'invalid', 'config_total_ends_over_limit', 'number_owner', 'error:[PT422]distance_config_invalid', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true disabled=false ret=-'),
-  ('update_distance', 'invalid', 'config_arrows_per_end_over_limit', 'number_owner', 'error:[PT422]distance_config_invalid', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true disabled=false ret=-'),
-  ('update_distance', 'invalid', 'unknown_key', 'number_owner', 'error:[PT422]distance_changes_invalid', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true disabled=false ret=-'),
-  ('update_distance', 'invalid', 'empty_changes', 'number_owner', 'error:[PT422]distance_changes_invalid', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true disabled=false ret=-'),
-  ('update_distance', 'idempotent', 'replay', 'number_owner', 'ok', 'events=2 distance=55 ends=3 arrows=3 face=0002 marked=true disabled=false ret=applied fields=distance,config'),
-  ('update_distance', 'idempotent', 'replay_partial', 'number_owner', 'ok', 'events=2 distance=45 ends=6 arrows=6 face=0001 marked=true disabled=false ret=applied fields=distance rejected=config:REJECTED'),
+  ('update_distance', 'success', 'default', 'number_owner', 'ok', 'events=2 distance=55 ends=3 arrows=3 face=0002 marked=true mode=shots total=- disabled=false ret=applied fields=distance,config'),
+  ('update_distance', 'success', 'default', 'numberless_owner', 'ok', 'events=2 distance=55 ends=3 arrows=3 face=0002 marked=true mode=shots total=- disabled=false ret=applied fields=distance,config'),
+  ('update_distance', 'success', 'distance_only', 'number_owner', 'ok', 'events=2 distance=40 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=applied fields=distance'),
+  ('update_distance', 'success', 'config_only', 'number_owner', 'ok', 'events=2 distance=70 ends=3 arrows=3 face=0002 marked=true mode=shots total=- disabled=false ret=applied fields=config'),
+  ('update_distance', 'success', 'field_marked_to_unmarked', 'number_owner', 'ok', 'events=2 distance=- ends=4 arrows=3 face=0002 marked=false mode=shots total=- disabled=false ret=applied fields=is_marked,distance'),
+  ('update_distance', 'success', 'with_shots_distance_only', 'number_owner', 'ok', 'events=2 distance=40 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=applied fields=distance'),
+  ('update_distance', 'success', 'with_shots_config_fits', 'number_owner', 'ok', 'events=2 distance=50 ends=4 arrows=6 face=0002 marked=true mode=shots total=- disabled=false ret=applied fields=config'),
+  ('update_distance', 'success', 'with_shots_unmarked_to_marked', 'number_owner', 'ok', 'events=3 distance=60 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=applied fields=is_marked'),
+  ('update_distance', 'success', 'with_shots_unmarked_stays', 'number_owner', 'ok', 'events=2 distance=45 ends=6 arrows=6 face=0001 marked=false mode=shots total=- disabled=false ret=applied fields=is_marked,distance'),
+  ('update_distance', 'success', 'marked_with_distance_same_save', 'number_owner', 'ok', 'events=2 distance=60 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=applied fields=is_marked,distance'),
+  ('update_distance', 'success', 'partial_config_unfit', 'number_owner', 'ok', 'events=2 distance=45 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=applied fields=distance rejected=config:UNFIT'),
+  ('update_distance', 'success', 'at_limit_config', 'number_owner', 'ok', 'events=2 distance=70 ends=60 arrows=12 face=0002 marked=true mode=shots total=- disabled=false ret=applied fields=config'),
+  ('update_distance', 'success', 'at_limit_distance', 'number_owner', 'ok', 'events=2 distance=100 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=applied fields=distance'),
+  ('update_distance', 'unauthorized', 'default', 'reader', 'error:[PT403]update_distance_forbidden', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=-'),
+  ('update_distance', 'unauthorized', 'over_limit', 'reader', 'error:[PT403]update_distance_forbidden', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=-'),
+  ('update_distance', 'invalid', 'unmarked_in_outdoor', 'number_owner', 'ok', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=none rejected=is_marked:INVARIANT'),
+  ('update_distance', 'invalid', 'marked_distance_cleared', 'number_owner', 'ok', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=none rejected=distance:INVARIANT'),
+  ('update_distance', 'invalid', 'with_shots_arrows_unfit', 'number_owner', 'ok', 'events=1 distance=50 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=none rejected=config:UNFIT'),
+  ('update_distance', 'invalid', 'with_shots_ends_unfit', 'number_owner', 'ok', 'events=1 distance=50 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=none rejected=config:UNFIT'),
+  ('update_distance', 'invalid', 'distance_disabled', 'number_owner', 'ok', 'events=2 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=true ret=DISABLED'),
+  ('update_distance', 'invalid', 'unknown_distance', 'number_owner', 'ok', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=MISSING'),
+  ('update_distance', 'invalid', 'missing_is_marked', 'number_owner', 'error:[PT422]distance_is_marked_invalid', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=-'),
+  ('update_distance', 'invalid', 'marked_with_unset_distance', 'number_owner', 'error:[PT422]distance_length_invalid', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=-'),
+  ('update_distance', 'invalid', 'config_missing_target_face', 'number_owner', 'error:[PT422]distance_config_invalid', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=-'),
+  ('update_distance', 'invalid', 'config_target_face_null', 'number_owner', 'error:[PT422]distance_config_invalid', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=-'),
+  ('update_distance', 'invalid', 'total_ends_zero', 'number_owner', 'error:[PT422]distance_config_invalid', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=-'),
+  ('update_distance', 'invalid', 'unknown_target_face', 'number_owner', 'error:[PT422]distance_config_invalid', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=-'),
+  ('update_distance', 'invalid', 'distance_zero', 'number_owner', 'error:[PT422]distance_length_invalid', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=-'),
+  ('update_distance', 'invalid', 'distance_over_limit', 'number_owner', 'error:[PT422]distance_length_invalid', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=-'),
+  ('update_distance', 'invalid', 'config_total_ends_over_limit', 'number_owner', 'error:[PT422]distance_config_invalid', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=-'),
+  ('update_distance', 'invalid', 'config_arrows_per_end_over_limit', 'number_owner', 'error:[PT422]distance_config_invalid', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=-'),
+  ('update_distance', 'invalid', 'unknown_key', 'number_owner', 'error:[PT422]distance_changes_invalid', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=-'),
+  ('update_distance', 'invalid', 'empty_changes', 'number_owner', 'error:[PT422]distance_changes_invalid', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=-'),
+  ('update_distance', 'idempotent', 'replay', 'number_owner', 'ok', 'events=2 distance=55 ends=3 arrows=3 face=0002 marked=true mode=shots total=- disabled=false ret=applied fields=distance,config'),
+  ('update_distance', 'idempotent', 'replay_partial', 'number_owner', 'ok', 'events=2 distance=45 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=applied fields=distance rejected=config:REJECTED'),
 
-  ('disable_round', 'success', 'sole_number_owner', 'number_owner', 'ok', 'events=2 name=Matrix Sole Number date=2026-01-01 format=outdoor bow=recurve disabled=true'),
-  ('disable_round', 'success', 'sole_numberless_owner', 'numberless_owner', 'ok', 'events=2 name=Matrix Sole Numberless date=2026-01-01 format=outdoor bow=recurve disabled=true'),
-  ('disable_round', 'unauthorized', 'other_owners', 'number_owner', 'error:[PT403]disable_round_forbidden', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false'),
-  ('disable_round', 'unauthorized', 'other_owners', 'numberless_owner', 'error:[PT403]disable_round_forbidden', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false'),
-  ('disable_round', 'unauthorized', 'other_owners', 'reader', 'error:[PT403]disable_round_forbidden', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false'),
-  ('disable_round', 'unauthorized', 'other_owners', 'numberless_teammate', 'error:[PT403]disable_round_forbidden', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve disabled=false'),
-  ('disable_round', 'unauthorized', 'sole_owner', 'reader', 'error:[PT403]disable_round_forbidden', 'events=1 name=Matrix Sole Number date=2026-01-01 format=outdoor bow=recurve disabled=false'),
-  ('disable_round', 'invalid', 'unknown_round', 'number_owner', 'error:[PT403]disable_round_forbidden', 'events=1 name=Matrix Sole Number date=2026-01-01 format=outdoor bow=recurve disabled=false'),
-  ('disable_round', 'idempotent', 'replay', 'number_owner', 'ok', 'events=2 name=Matrix Sole Number date=2026-01-01 format=outdoor bow=recurve disabled=true'),
-  ('disable_round', 'idempotent', 'already_disabled', 'number_owner', 'ok', 'events=2 name=Matrix Sole Number date=2026-01-01 format=outdoor bow=recurve disabled=true'),
+  ('disable_round', 'success', 'sole_number_owner', 'number_owner', 'ok', 'events=2 name=Matrix Sole Number date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=true'),
+  ('disable_round', 'success', 'sole_numberless_owner', 'numberless_owner', 'ok', 'events=2 name=Matrix Sole Numberless date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=true'),
+  ('disable_round', 'unauthorized', 'other_owners', 'number_owner', 'error:[PT403]disable_round_forbidden', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false'),
+  ('disable_round', 'unauthorized', 'other_owners', 'numberless_owner', 'error:[PT403]disable_round_forbidden', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false'),
+  ('disable_round', 'unauthorized', 'other_owners', 'reader', 'error:[PT403]disable_round_forbidden', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false'),
+  ('disable_round', 'unauthorized', 'other_owners', 'numberless_teammate', 'error:[PT403]disable_round_forbidden', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false'),
+  ('disable_round', 'unauthorized', 'sole_owner', 'reader', 'error:[PT403]disable_round_forbidden', 'events=1 name=Matrix Sole Number date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false'),
+  ('disable_round', 'invalid', 'unknown_round', 'number_owner', 'error:[PT403]disable_round_forbidden', 'events=1 name=Matrix Sole Number date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false'),
+  ('disable_round', 'idempotent', 'replay', 'number_owner', 'ok', 'events=2 name=Matrix Sole Number date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=true'),
+  ('disable_round', 'idempotent', 'already_disabled', 'number_owner', 'ok', 'events=2 name=Matrix Sole Number date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=true'),
 
-  ('disable_distance', 'success', 'default', 'number_owner', 'ok', 'events=2 distance=70 ends=6 arrows=6 face=0001 marked=true disabled=true ret=applied'),
-  ('disable_distance', 'success', 'default', 'numberless_owner', 'ok', 'events=2 distance=70 ends=6 arrows=6 face=0001 marked=true disabled=true ret=applied'),
-  ('disable_distance', 'unauthorized', 'default', 'reader', 'error:[PT403]disable_distance_forbidden', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true disabled=false ret=-'),
-  ('disable_distance', 'invalid', 'unknown_distance', 'number_owner', 'ok', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true disabled=false ret=MISSING'),
-  ('disable_distance', 'idempotent', 'replay', 'number_owner', 'ok', 'events=2 distance=70 ends=6 arrows=6 face=0001 marked=true disabled=true ret=applied'),
-  ('disable_distance', 'idempotent', 'already_disabled', 'number_owner', 'ok', 'events=2 distance=70 ends=6 arrows=6 face=0001 marked=true disabled=true ret=DISABLED'),
+  ('disable_distance', 'success', 'default', 'number_owner', 'ok', 'events=2 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=true ret=applied'),
+  ('disable_distance', 'success', 'default', 'numberless_owner', 'ok', 'events=2 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=true ret=applied'),
+  ('disable_distance', 'unauthorized', 'default', 'reader', 'error:[PT403]disable_distance_forbidden', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=-'),
+  ('disable_distance', 'invalid', 'unknown_distance', 'number_owner', 'ok', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=MISSING'),
+  ('disable_distance', 'idempotent', 'replay', 'number_owner', 'ok', 'events=2 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=true ret=applied'),
+  ('disable_distance', 'idempotent', 'already_disabled', 'number_owner', 'ok', 'events=2 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=true ret=DISABLED'),
 
   ('record_shots', 'success', 'single', 'number_owner', 'ok', 'events=1 shots=[1#1:9/s1] ret=[applied{score,shooter_number}]'),
   ('record_shots', 'success', 'single', 'numberless_owner', 'ok', 'events=1 shots=[1#1:9/s1] ret=[applied{score,shooter_number}]'),
@@ -1011,7 +1073,41 @@ insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
   ('save_round_as_preset', 'invalid', 'total_ends_over_limit', 'number_owner', 'error:[23514]', 'presets=0 owner=- format=- bow=- distance_rows=0 distances=[]'),
   ('save_round_as_preset', 'invalid', 'arrows_per_end_over_limit', 'number_owner', 'error:[23514]', 'presets=0 owner=- format=- bow=- distance_rows=0 distances=[]'),
   ('save_round_as_preset', 'invalid', 'unknown_target_face', 'number_owner', 'error:[23503]', 'presets=0 owner=- format=- bow=- distance_rows=0 distances=[]'),
-  ('save_round_as_preset', 'idempotent', 'duplicate_save', 'number_owner', 'ok', 'presets=2 owner=number_owner format=field bow=compound distance_rows=4 distances=[a:50:true:6x6:0001 b:-:false:4x6:0001]');
+  ('save_round_as_preset', 'idempotent', 'duplicate_save', 'number_owner', 'ok', 'presets=2 owner=number_owner format=field bow=compound distance_rows=4 distances=[a:50:true:6x6:0001 b:-:false:4x6:0001]'),
+
+  -- 小計入力の距離と近射(rounds/aggregate-input)
+  ('create_round', 'success', 'blank_bale', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve/blank_bale/0] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'success', 'total_distance', 'number_owner', 'ok', 'ret=applied round=[Matrix New Round/2026-01-01/outdoor/recurve/target/-] rounds=1 round_events=1 owners=1 owner_events=[ADDED/E/1/E] distances=1 distance_events=1 list=[a:70:true:6x6:0001:40:total:-]'),
+  ('create_round', 'invalid', 'blank_bale_with_distance', 'number_owner', 'error:[PT422]round_distances_invalid', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'invalid_mode', 'number_owner', 'error:[PT422]round_mode_invalid', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_round', 'invalid', 'invalid_distance_mode', 'number_owner', 'error:[PT422]distance_mode_invalid', 'ret=- round=[-] rounds=0 round_events=0 owners=0 owner_events=[] distances=0 distance_events=0 list=[]'),
+  ('create_distance', 'success', 'total_mode', 'number_owner', 'ok', 'distances=1 distance_events=1 position=c distance=30 ends=4 arrows=3 face=0002 marked=true mode=total total=- ret=applied'),
+  ('create_distance', 'invalid', 'into_blank_bale', 'number_owner', 'ok', 'distances=0 distance_events=0 position=- distance=- ends=- arrows=- face=- marked=- mode=- total=- ret=INVARIANT'),
+  ('update_round', 'success', 'arrow_count', 'number_owner', 'ok', 'events=2 name=Matrix Blank Bale date=2026-01-01 format=outdoor bow=recurve mode=blank_bale arrow_count=10 disabled=false ret=applied fields=arrow_count'),
+  ('update_round', 'success', 'arrow_count_at_limit', 'number_owner', 'ok', 'events=2 name=Matrix Blank Bale date=2026-01-01 format=outdoor bow=recurve mode=blank_bale arrow_count=720 disabled=false ret=applied fields=arrow_count'),
+  ('update_round', 'invalid', 'arrow_count_negative', 'number_owner', 'error:[PT422]round_arrow_count_invalid', 'events=1 name=Matrix Blank Bale date=2026-01-01 format=outdoor bow=recurve mode=blank_bale arrow_count=0 disabled=false ret=-'),
+  ('update_round', 'invalid', 'arrow_count_over_limit', 'number_owner', 'error:[PT422]round_arrow_count_invalid', 'events=1 name=Matrix Blank Bale date=2026-01-01 format=outdoor bow=recurve mode=blank_bale arrow_count=0 disabled=false ret=-'),
+  ('update_round', 'invalid', 'arrow_count_fractional', 'number_owner', 'error:[PT422]round_arrow_count_invalid', 'events=1 name=Matrix Blank Bale date=2026-01-01 format=outdoor bow=recurve mode=blank_bale arrow_count=0 disabled=false ret=-'),
+  ('update_round', 'invalid', 'arrow_count_on_target', 'number_owner', 'ok', 'events=1 name=Matrix Outdoor date=2026-01-01 format=outdoor bow=recurve mode=target arrow_count=- disabled=false ret=none rejected=arrow_count:INVARIANT'),
+  ('update_round', 'idempotent', 'arrow_count_replay', 'number_owner', 'ok', 'events=2 name=Matrix Blank Bale date=2026-01-01 format=outdoor bow=recurve mode=blank_bale arrow_count=10 disabled=false ret=applied fields=arrow_count'),
+  ('update_distance', 'success', 'mode_to_total', 'number_owner', 'ok', 'events=2 distance=70 ends=6 arrows=6 face=0001 marked=true mode=total total=- disabled=false ret=applied fields=mode'),
+  ('update_distance', 'success', 'mode_back_to_shots', 'number_owner', 'ok', 'events=2 distance=40 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=applied fields=mode'),
+  ('update_distance', 'success', 'mode_to_total_with_shots', 'number_owner', 'ok', 'events=2 distance=50 ends=6 arrows=6 face=0001 marked=true mode=total total=19 disabled=false events=4 shots=[] ret=applied fields=mode'),
+  ('update_distance', 'success', 'mode_to_shots_with_total', 'number_owner', 'ok', 'events=3 distance=60 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=applied fields=mode'),
+  ('update_distance', 'success', 'mode_same', 'number_owner', 'ok', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=applied fields=mode'),
+  ('update_distance', 'idempotent', 'mode_replay', 'number_owner', 'ok', 'events=2 distance=50 ends=6 arrows=6 face=0001 marked=true mode=total total=19 disabled=false events=4 shots=[] ret=applied fields=mode'),
+  ('update_distance', 'success', 'total_at_limit', 'number_owner', 'ok', 'events=2 distance=40 ends=6 arrows=6 face=0001 marked=true mode=total total=360 disabled=false ret=applied fields=total'),
+  ('update_distance', 'success', 'total_zero', 'number_owner', 'ok', 'events=2 distance=40 ends=6 arrows=6 face=0001 marked=true mode=total total=0 disabled=false ret=applied fields=total'),
+  ('update_distance', 'invalid', 'total_over_limit', 'number_owner', 'ok', 'events=1 distance=40 ends=6 arrows=6 face=0001 marked=true mode=total total=- disabled=false ret=none rejected=total:UNFIT'),
+  ('update_distance', 'success', 'total_at_face_limit', 'number_owner', 'ok', 'events=2 distance=50 ends=12 arrows=3 face=0010 marked=true mode=total total=216 disabled=false ret=applied fields=total'),
+  ('update_distance', 'invalid', 'total_over_face_limit', 'number_owner', 'ok', 'events=1 distance=50 ends=12 arrows=3 face=0010 marked=true mode=total total=- disabled=false ret=none rejected=total:UNFIT'),
+  ('update_distance', 'invalid', 'total_negative', 'number_owner', 'error:[PT422]distance_total_invalid', 'events=1 distance=40 ends=6 arrows=6 face=0001 marked=true mode=total total=- disabled=false ret=-'),
+  ('update_distance', 'invalid', 'total_fractional', 'number_owner', 'error:[PT422]distance_total_invalid', 'events=1 distance=40 ends=6 arrows=6 face=0001 marked=true mode=total total=- disabled=false ret=-'),
+  ('update_distance', 'invalid', 'total_on_shots', 'number_owner', 'ok', 'events=1 distance=70 ends=6 arrows=6 face=0001 marked=true mode=shots total=- disabled=false ret=none rejected=total:UNFIT'),
+  ('update_distance', 'success', 'config_within_total', 'number_owner', 'ok', 'events=3 distance=60 ends=5 arrows=6 face=0001 marked=true mode=total total=300 disabled=false ret=applied fields=config'),
+  ('update_distance', 'invalid', 'config_over_total', 'number_owner', 'ok', 'events=3 distance=45 ends=6 arrows=6 face=0001 marked=true mode=total total=300 disabled=false ret=applied fields=distance rejected=config:UNFIT'),
+  ('record_shots', 'invalid', 'into_total_distance', 'number_owner', 'ok', 'events=0 shots=[] ret=[UNFIT]'),
+  ('record_shots', 'invalid', 'into_switched_distance', 'number_owner', 'ok', 'events=4 shots=[] ret=[UNFIT]');
 
 
 -- コードRPCの認可行列。チームの有無と番号の有無を認可条件にしない。

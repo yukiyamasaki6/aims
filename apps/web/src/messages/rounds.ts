@@ -13,6 +13,7 @@ export const rounds = {
   startNotice: "種別・弓種・距離は開始後に変更可能です。",
   startWithPreset: "「{name}」で開始",
   startWithoutPreset: "プリセット無しで開始",
+  startBlankBale: "射数のみ記録",
   presetPersonal: "個人プリセット",
   presetPersonalEmpty: "プリセットとして保存すると、ここに表示されます。",
   presetGlobal: "公式プリセット",
@@ -72,6 +73,8 @@ export const rounds = {
   // 点数カードの中央で、表示しきれない距離の数。
   historyDistancesRest: "+{count}",
   historyDistanceMarked: "{distance}m",
+  // 近射のカードの、距離ごとの一覧の場所のセル。
+  arrowCountUnit: "{count}射",
   roundMenuLabel: "ラウンドのメニュー",
   roundDeleteConfirm:
     "このラウンドを削除しますか？記録したスコアもすべて失われます。",
@@ -169,12 +172,27 @@ export const rounds = {
   distanceFieldTotalEnds: "総エンド数",
   distanceTargetFace: "的",
   distanceMarkedToggle: "Marked / Unmarked",
+  subtotalOnly: "小計のみ",
+  modeSwitchToTotalTitle: "小計入力に切り替えますか？",
+  modeSwitchToTotalDescription: "素点は削除され、小計のみが引き継がれます。",
+  modeSwitchToShotsTitle: "素点入力に切り替えますか？",
+  modeSwitchToShotsDescription: "小計は削除されます。",
+  modeSwitchConfirm: "切り替える",
   distanceConfigError: {
     required: "距離を入力してください。",
     notPositiveInteger: "1以上の整数を入力してください。",
     tooLarge: "{max}以下の整数を入力してください。",
     shotsUnfit:
       "記録済みのスコアが失われるため、変更できません。先にスコアを削除してください。",
+    totalUnfit: "入力済みの小計が満点を超えるため、変更できません。",
+  },
+  // 欄に直接打つ合計点と近射の射数。上限を超えるときは`distanceConfigError.tooLarge`の文言を使う。
+  distanceTotal: "小計",
+  arrowCount: "射数",
+  arrowCountDecrease: "−{count}",
+  arrowCountIncrease: "+{count}",
+  countInputError: {
+    notNonNegativeInteger: "0以上の整数を入力してください。",
   },
   keypadClose: "テンキーを閉じる",
   keypadUndo: "一つ戻る",
@@ -189,6 +207,6 @@ export const rounds = {
   completeRoundConfirm: "完了する",
   completionConfirmation: {
     noRecords: "記録がありません。入力を完了しますか？",
-    unfilledCells: "未入力のマスがあります。入力を完了しますか？",
+    unfilledCells: "未入力のスコアがあります。入力を完了しますか？",
   },
 } as const;

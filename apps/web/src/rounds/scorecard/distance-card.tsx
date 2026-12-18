@@ -1,9 +1,11 @@
 import { ChevronRight } from "lucide-react";
 import { useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 import { cn } from "@/ui";
 import { DistanceInfo, lookupTargetFace } from "../parts";
 import {
   type Distance,
+  type DistanceMode,
   endSubtotal,
   type ScoreSummary,
   type ScoringTargetFace,
@@ -12,12 +14,15 @@ import {
   shotAt,
   summarizeDistance,
   type TargetFaceOption,
+  validateTotalInput,
 } from "../rules";
+import { CountField } from "./count-field";
 import type { Pointer } from "./pointer";
 import { formatAverage, paleTone, ringColorFor } from "./score-colors";
 import { followRowKey } from "./scroll-to-pointer";
+import { SubtotalOnlyToggle } from "./subtotal-only-toggle";
 
-// 距離1つのカード。見出し(押すと編集を開く)、小計、エンドの行。
+// 距離1つのカード。カードの外の右上に入力方式の切り替えを置き、カードに見出し(押すと編集を開く)、小計、エンドの行を置く。小計入力の距離は、エンドの行を置かず、小計の帯に小計の欄を置く。
 export function DistanceCard({
   distance: d,
   displayNumber,
@@ -29,6 +34,8 @@ export function DistanceCard({
   pointer,
   onOpenEditing,
   onSelectCell,
+  onCommitTotal,
+  onChangeMode,
 }: {
   distance: Distance;
   // 画面に並ぶ順での距離の番号(1始まり)。テストの目印に使う。
@@ -44,7 +51,10 @@ export function DistanceCard({
   pointer: Pointer;
   onOpenEditing: () => void;
   onSelectCell: (cell: ShotCell) => void;
+  onCommitTotal: (total: number) => void;
+  onChangeMode: (mode: DistanceMode) => void;
 }) {
+  const t = useTranslations("rounds");
   const face = targetFaces.find((f) => f.id === d.target_face_id);
   const byEnd = new Map<number, Shot[]>();
   for (const shot of shots) {
@@ -72,36 +82,60 @@ export function DistanceCard({
     />
   );
 
+  // 小計のみの距離は、エンドの行の代わりに、小計の帯の中央に小計の欄を置く。
+  const totalField = d.mode === "total" && (
+    <CountField
+      id={`distance-total-${displayNumber}`}
+      label={t("distanceTotal")}
+      value={d.total}
+      validate={(raw) => validateTotalInput(raw, d, targetFaces)}
+      disabled={readOnly}
+      onCommit={onCommitTotal}
+    />
+  );
   return (
-    <div
-      data-testid={`distance-summary-${displayNumber}`}
-      data-distance-card
-      className="rounded-xl border bg-card text-card-foreground shadow-sm"
-    >
-      {/* 小計の張り付きの範囲(直接の親)を最終行の手前までにするため、最終行以外をこの内側にまとめる。 */}
-      <div>
-        <DistanceHeader
-          distance={d}
-          displayNumber={displayNumber}
-          roundFormat={roundFormat}
-          targetFaces={targetFaces}
-          onOpen={readOnly ? undefined : onOpenEditing}
-        />
-        <DistanceSubtotalBar
-          displayNumber={displayNumber}
-          summary={summarizeDistance(d.id, face, shots)}
-        />
-        {d.total_ends > 1 && (
-          <div className="divide-y">
-            {Array.from({ length: d.total_ends - 1 }, (_, i) =>
-              renderEndRow(i + 1),
-            )}
+    <div className="flex flex-col gap-1">
+      {/* 入力方式の切り替えは、カードの外の右上に置く。 */}
+      <SubtotalOnlyToggle
+        displayNumber={displayNumber}
+        mode={d.mode}
+        recorded={byEnd.size > 0 || d.total !== null}
+        readOnly={readOnly}
+        onChange={onChangeMode}
+      />
+      <div
+        data-testid={`distance-summary-${displayNumber}`}
+        data-distance-card
+        className="rounded-xl border bg-card text-card-foreground shadow-sm"
+      >
+        {/* 小計の張り付きの範囲(直接の親)を最終行の手前までにするため、最終行以外をこの内側にまとめる。 */}
+        <div>
+          <DistanceHeader
+            distance={d}
+            displayNumber={displayNumber}
+            roundFormat={roundFormat}
+            targetFaces={targetFaces}
+            onOpen={readOnly ? undefined : onOpenEditing}
+          />
+          <DistanceSubtotalBar
+            displayNumber={displayNumber}
+            summary={summarizeDistance(d, face, shots)}
+            totalField={totalField}
+          />
+          {d.mode === "shots" && d.total_ends > 1 && (
+            <div className="divide-y">
+              {Array.from({ length: d.total_ends - 1 }, (_, i) =>
+                renderEndRow(i + 1),
+              )}
+            </div>
+          )}
+        </div>
+        {/* 最終行だけを小計の張り付きの範囲の外に置く。1エンドのときは、小計の下の線が区切りになる。 */}
+        {d.mode === "shots" && (
+          <div className={cn(d.total_ends > 1 && "border-t")}>
+            {renderEndRow(d.total_ends)}
           </div>
         )}
-      </div>
-      {/* 最終行だけを小計の張り付きの範囲の外に置く。1エンドのときは、小計の下の線が区切りになる。 */}
-      <div className={cn(d.total_ends > 1 && "border-t")}>
-        {renderEndRow(d.total_ends)}
       </div>
     </div>
   );
@@ -123,7 +157,7 @@ function DistanceHeader({
 }) {
   const testId = `distance-config-toggle-${displayNumber}`;
   const className =
-    "relative z-[15] flex w-full items-center gap-1 rounded-t-xl border-b bg-card px-3 py-2 text-left text-muted-foreground text-sm";
+    "relative z-[15] flex w-full items-center gap-1 rounded-t-xl border-b bg-card px-3 py-2 text-left text-sm";
   const info = (
     <DistanceInfo
       distance={d.distance}
@@ -149,31 +183,42 @@ function DistanceHeader({
       className={className}
     >
       {info}
-      <ChevronRight className="ml-auto size-4 shrink-0" />
+      <ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground" />
     </button>
   );
 }
 
 // 距離の小計。見出しの下の余白へ食い込ませ、スクロールでは合計の下に張り付く。
+// 小計のみの距離は、中央の列に小計の値の代わりに小計の欄(`totalField`)を置き、欄の幅に合わせて中央の列を広げ、平均を欄に対して上下中央にそろえる(最高点数は集計しないので右の列は空く)。
+// 帯がカードの下端になるので、下の線を引かず、角を丸める。
 function DistanceSubtotalBar({
   displayNumber,
   summary,
+  totalField,
 }: {
   displayNumber: number;
   summary: ScoreSummary;
+  totalField: ReactNode;
 }) {
   const t = useTranslations("rounds");
   return (
     <div
       data-sticky-inset
-      className="-mt-3.5 sticky top-8 z-10 grid grid-cols-3 items-baseline gap-2 text-center border-b bg-card px-3 pt-6 pb-2 text-muted-foreground text-xs"
+      className={cn(
+        "-mt-3.5 sticky top-8 z-10 grid gap-2 text-center bg-card px-3 pt-6 pb-2 text-xs",
+        totalField
+          ? "grid-cols-[1fr_auto_1fr] items-center rounded-b-xl"
+          : "grid-cols-3 items-baseline border-b",
+      )}
     >
-      <span className="text-foreground text-sm font-semibold">
+      <span className="text-sm font-semibold">
         {t("scoreAverage", { average: formatAverage(summary.average) })}
       </span>
-      <span className="text-foreground text-sm font-semibold">
-        {t("distanceSubtotal", { total: String(summary.total) })}
-      </span>
+      {totalField || (
+        <span className="text-sm font-semibold">
+          {t("distanceSubtotal", { total: String(summary.total) })}
+        </span>
+      )}
       <div>
         {summary.topScores && (
           <span data-testid={`distance-top-scores-${displayNumber}`}>

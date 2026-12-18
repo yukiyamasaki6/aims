@@ -18,11 +18,13 @@ export type Database = {
           distance_id: string;
           event_id: string;
           is_marked: boolean | null;
+          mode: string | null;
           position_key: string | null;
           round_id: string;
           seq: number;
           set_fields: string[] | null;
           target_face_id: string | null;
+          total: number | null;
           total_ends: number | null;
           type: string;
           updated_at: string;
@@ -36,11 +38,13 @@ export type Database = {
           distance_id: string;
           event_id: string;
           is_marked?: boolean | null;
+          mode?: string | null;
           position_key?: string | null;
           round_id: string;
           seq?: never;
           set_fields?: string[] | null;
           target_face_id?: string | null;
+          total?: number | null;
           total_ends?: number | null;
           type: string;
           updated_at?: string;
@@ -53,11 +57,13 @@ export type Database = {
           distance_id?: string;
           event_id?: string;
           is_marked?: boolean | null;
+          mode?: string | null;
           position_key?: string | null;
           round_id?: string;
           seq?: never;
           set_fields?: string[] | null;
           target_face_id?: string | null;
+          total?: number | null;
           total_ends?: number | null;
           type?: string;
           updated_at?: string;
@@ -80,9 +86,11 @@ export type Database = {
           distance: number | null;
           id: string;
           is_marked: boolean;
+          mode: string;
           position_key: string;
           round_id: string;
           target_face_id: string;
+          total: number | null;
           total_ends: number;
           updated_at: string;
         };
@@ -94,9 +102,11 @@ export type Database = {
           distance?: number | null;
           id?: string;
           is_marked?: boolean;
+          mode?: string;
           position_key: string;
           round_id: string;
           target_face_id: string;
+          total?: number | null;
           total_ends: number;
           updated_at?: string;
         };
@@ -107,9 +117,11 @@ export type Database = {
           distance?: number | null;
           id?: string;
           is_marked?: boolean;
+          mode?: string;
           position_key?: string;
           round_id?: string;
           target_face_id?: string;
+          total?: number | null;
           total_ends?: number;
           updated_at?: string;
         };
@@ -226,12 +238,14 @@ export type Database = {
       };
       round_events: {
         Row: {
+          arrow_count: number | null;
           author_id: string;
           bow_type: string | null;
           created_at: string;
           date: string | null;
           event_id: string;
           format: string | null;
+          mode: string | null;
           name: string | null;
           round_id: string;
           seq: number;
@@ -242,12 +256,14 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          arrow_count?: number | null;
           author_id: string;
           bow_type?: string | null;
           created_at?: string;
           date?: string | null;
           event_id: string;
           format?: string | null;
+          mode?: string | null;
           name?: string | null;
           round_id: string;
           seq?: never;
@@ -257,12 +273,14 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          arrow_count?: number | null;
           author_id?: string;
           bow_type?: string | null;
           created_at?: string;
           date?: string | null;
           event_id?: string;
           format?: string | null;
+          mode?: string | null;
           name?: string | null;
           round_id?: string;
           seq?: never;
@@ -415,35 +433,41 @@ export type Database = {
       };
       rounds: {
         Row: {
+          arrow_count: number | null;
           bow_type: string;
           created_at: string;
           date: string;
           disabled_at: string | null;
           format: string;
           id: string;
+          mode: string;
           name: string;
           status: string;
           updated_at: string;
         };
         ComputedFields: never;
         Insert: {
+          arrow_count?: number | null;
           bow_type: string;
           created_at?: string;
           date: string;
           disabled_at?: string | null;
           format: string;
           id?: string;
+          mode?: string;
           name: string;
           status?: string;
           updated_at?: string;
         };
         Update: {
+          arrow_count?: number | null;
           bow_type?: string;
           created_at?: string;
           date?: string;
           disabled_at?: string | null;
           format?: string;
           id?: string;
+          mode?: string;
           name?: string;
           status?: string;
           updated_at?: string;
@@ -807,6 +831,7 @@ export type Database = {
           p_distance_event_id: string;
           p_id: string;
           p_is_marked: boolean;
+          p_mode?: string;
           p_position_key: string;
           p_round_id: string;
           p_target_face_id: string;
@@ -821,6 +846,7 @@ export type Database = {
           p_distances: Json;
           p_format: string;
           p_id: string;
+          p_mode?: string;
           p_name: string;
           p_round_event_id: string;
         };
@@ -856,6 +882,18 @@ export type Database = {
         };
         Returns: boolean;
       };
+      distance_subtotal: {
+        Args: { p_distance_id: string; p_total: number };
+        Returns: number;
+      };
+      distance_total_limit: {
+        Args: {
+          p_arrows_per_end: number;
+          p_target_face_id: string;
+          p_total_ends: number;
+        };
+        Returns: number;
+      };
       distances_list: {
         Args: {
           p_after: Json;
@@ -886,12 +924,14 @@ export type Database = {
           p_owner_ids: string[];
         };
         Returns: {
+          arrow_count: number | null;
           bow_type: string;
           created_at: string;
           date: string;
           disabled_at: string | null;
           format: string;
           id: string;
+          mode: string;
           name: string;
           status: string;
           updated_at: string;
@@ -943,12 +983,14 @@ export type Database = {
       owned_rounds: {
         Args: { p_ids?: string[] };
         Returns: {
+          arrow_count: number | null;
           bow_type: string;
           created_at: string;
           date: string;
           disabled_at: string | null;
           format: string;
           id: string;
+          mode: string;
           name: string;
           status: string;
           updated_at: string;

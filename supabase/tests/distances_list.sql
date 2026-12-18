@@ -4,11 +4,12 @@
 --   - ページの切り出し（続きの位置after、全ページの連結）と、ページの間の変更
 --   - 所有者の名前（owner_names）、所有者の指定（p_owner_ids）の受け渡し
 --   - 続きの位置に読めない距離の値を渡しても、読める距離だけを返すこと
+--   - 小計入力の距離の小計と、近射を返さないこと
 -- 返すラウンドの範囲（完了・無効でない・読める・所有者の指定）と、種別・弓種・期間の詳細はhistory_rounds.sql、history_read_visibility.sql、rounds_list.sqlで、関数の実行権限（anon、authenticated）はrls_matrix.sqlの関数表で固定している。
 
 begin;
 
-select plan(35);
+select plan(37);
 
 -- 利用者とラウンドの別名。距離の別名は、ラウンドの別名に番号を付けた形（A1、A2）にする。
 create temp table dl_id (alias text primary key, id uuid not null);
@@ -501,6 +502,39 @@ select is(
   '読めない距離の値を続きの位置にしても、その位置より後の読める距離だけを返す（日付の向き' || v.d || '、得点の向き' || coalesce(v.s, '指定なし') || '）'
 )
 from (values ('desc', null, 'QA1'), ('asc', null, 'QB1'), ('desc', 'desc', 'QA1'), ('desc', 'asc', 'QB1')) as v(d, s, expected);
+
+-- ============================================================
+-- 小計入力の距離と近射（利用者W）
+-- ============================================================
+-- WT: 小計300の小計入力の距離WT1と、未入力の小計入力の距離WT2(6エンド×6射)。WB: 射数120の近射。
+reset role;
+insert into dl_id (alias, id) values
+  ('W', 'c2000000-0000-0000-0000-000000000171'),
+  ('WT', 'c2000000-0000-0000-0000-000000000172'),
+  ('WB', 'c2000000-0000-0000-0000-000000000173');
+insert into auth.users (id) values (pg_temp.id('W'));
+select pg_temp.mkd('WT', 'W', '2026-11-01', 'outdoor', 'recurve',
+  '[{"n":"WT1","k":"1","d":70,"e":6,"a":6},{"n":"WT2","k":"2","d":50,"e":6,"a":6}]');
+update public.distances set mode = 'total', total = 300 where id = pg_temp.did('WT1');
+update public.distances set mode = 'total' where id = pg_temp.did('WT2');
+insert into public.rounds (id, name, date, created_at, format, bow_type, status, mode, arrow_count) values
+  (pg_temp.id('WB'), 'WB', '2026-11-02', '2026-11-02 09:00+00', 'outdoor', 'recurve', 'completed', 'blank_bale', 120);
+insert into public.round_owners (round_id, user_id, shooter_number) values (pg_temp.id('WB'), pg_temp.id('W'), 1);
+select set_config('request.jwt.claim.sub', pg_temp.id('W')::text, true);
+set local role authenticated;
+
+select is(
+  pg_temp.totals(pg_temp.list(null, null, null, null, null, 100)),
+  'WT1:300,WT2:0',
+  '小計入力の距離の小計は入力した小計で、未入力の小計入力の距離の小計は0である'
+);
+
+select is(
+  (select count(*) from jsonb_array_elements(pg_temp.list(null, null, null, null, null, 100) -> 'distances') as e(r)
+   where (e.r ->> 'round_id')::uuid = pg_temp.id('WB')),
+  0::bigint,
+  '近射のラウンドは、距離単位の一覧に行を出さない'
+);
 
 select * from finish();
 

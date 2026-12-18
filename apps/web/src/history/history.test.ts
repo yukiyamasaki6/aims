@@ -329,6 +329,28 @@ describe("loadPage: 応答の写し", () => {
     });
   });
 
+  it("ラウンド単位は、ラウンドの種類と射数を、画面の名前へ写す", async () => {
+    // Given
+    const target = roundSummary("round-3", {
+      mode: "target",
+      arrow_count: null,
+    });
+    const blankBale = roundSummary("round-4", {
+      mode: "blank_bale",
+      arrow_count: 120,
+      total: 0,
+    });
+
+    // When
+    const page = await loaded({ rounds: [target, blankBale], after: null });
+
+    // Then
+    expect(page.items).toMatchObject([
+      { id: "round-3", mode: "target", arrowCount: null },
+      { id: "round-4", mode: "blank_bale", arrowCount: 120 },
+    ]);
+  });
+
   it("距離単位は、サーバーの応答の列を画面の名前へ写し、距離がnullならnullのまま写す", async () => {
     // Given
     const summary = (id: string, distance: number | null) => ({
@@ -641,7 +663,7 @@ describe("exportRounds: CSVのファイル", () => {
       expect(file.type).toBe("text/csv;charset=utf-8");
       const text = await textOf(file);
       expect(text.split("\r\n")[0]).toBe(
-        "round_number,date,name,format,bow_type,round_total,distance_number,is_marked,distance,size,placement,rings,arrows_per_end,total_ends,distance_total,end_number,end_total,shot_number,score_str,score_int,shooter_number,shooter_name",
+        "round_number,date,name,round_mode,format,bow_type,round_total,round_arrows,distance_number,is_marked,distance,size,placement,rings,arrows_per_end,total_ends,distance_mode,distance_total,distance_arrows,end_number,end_total,shot_number,score_str,score_int,shooter_number,shooter_name",
       );
       expect(csvColumns(text, "round_number", "name")).toEqual([
         ["1", "a"],
@@ -652,7 +674,7 @@ describe("exportRounds: CSVのファイル", () => {
   });
 
   describe("列と値", () => {
-    it("矢1本を1行にし、22列に保存値を決まった順に並べて、属性を反復し、射手の番号と名前は矢ごとの値を出し、番号を詰めず、内部IDを出さない", async () => {
+    it("矢1本を1行にし、26列に保存値を決まった順に並べて、属性を反復し、射手の番号と名前は矢ごとの値を出し、番号を詰めず、内部IDを出さない", async () => {
       // Given
       const item = exportItem({
         name: "練習",
@@ -676,13 +698,18 @@ describe("exportRounds: CSVのファイル", () => {
       const rows = await rowsOf(item);
 
       // Then
-      const common = ["1", "2026-11-20", "練習", "outdoor", "recurve", "19"];
+      const common = [
+        ...["1", "2026-11-20", "練習", "target", "outdoor", "recurve"],
+        ...["19", "3"],
+      ];
       const bands = "X-10-9-8-7-6-5-4-3-2-1";
       const first = [
-        ...["1", "true", "70", "122", "single", bands, "6", "6", "19"],
+        ...["1", "true", "70", "122", "single", bands, "6", "6"],
+        ...["shots", "19", "2"],
       ];
       const second = [
-        ...["2", "true", "50", "80", "single", bands, "6", "6", "0"],
+        ...["2", "true", "50", "80", "single", bands, "6", "6"],
+        ...["shots", "0", "1"],
       ];
       expect(rows).toEqual([
         [...common, ...first, "1", "19", "2", "X", "10", "3", "佐藤"],
@@ -738,9 +765,10 @@ describe("exportRounds: CSVのファイル", () => {
   describe("矢や距離がない項目", () => {
     it.each([
       [
-        "矢のない距離は、end_numberからshooter_nameまでを空欄にしてdistance_totalが0の",
+        "矢のない距離は、end_numberからshooter_nameまでを空欄にしてdistance_totalとdistance_arrowsが0の",
         [exportDistance(1, { distance: 50, targetFaceId: FACE_80.id })],
         [
+          "0",
           "0",
           "1",
           "true",
@@ -750,14 +778,16 @@ describe("exportRounds: CSVのファイル", () => {
           "X-10-9-8-7-6-5-4-3-2-1",
           "6",
           "6",
+          "shots",
+          "0",
           "0",
           ...Array<string>(7).fill(""),
         ],
       ],
       [
-        "距離のないラウンドは、distance_numberからshooter_nameまでを空欄にしてround_totalが0の",
+        "距離のないラウンドは、distance_numberからshooter_nameまでを空欄にしてround_totalとround_arrowsが0の",
         [],
-        ["0", ...Array<string>(16).fill("")],
+        ["0", "0", ...Array<string>(18).fill("")],
       ],
     ])("%s1行を残す", async (_, distances, expected) => {
       // Given
@@ -768,7 +798,10 @@ describe("exportRounds: CSVのファイル", () => {
 
       // Then
       expect(rows).toEqual([
-        ["1", "2026-11-20", "午前練習", "outdoor", "recurve", ...expected],
+        [
+          ...["1", "2026-11-20", "午前練習", "target", "outdoor", "recurve"],
+          ...expected,
+        ],
       ]);
     });
 
@@ -806,6 +839,138 @@ describe("exportRounds: CSVのファイル", () => {
         ["false", "", "3", "12"],
         ["true", "70", "6", "6"],
         ["true", "18", "3", "10"],
+      ]);
+    });
+  });
+
+  describe("近射と小計入力の距離", () => {
+    const bands = "X-10-9-8-7-6-5-4-3-2-1";
+    const roundCells = ["1", "2026-11-20", "午前練習"];
+    // 70mの屋外122cmの的、6エンド×6射の距離の、構成までの列(distance_numberからtotal_endsまで)。
+    const distanceCells = (number: number) => [
+      ...[String(number), "true", "70", "122", "single", bands, "6", "6"],
+    ];
+    const noShotCells = Array<string>(7).fill("");
+    // 6エンド×6射のうち5エンド30本(Mを2本含む)。和は234。
+    const thirtyShots = () => [
+      ...exportEnd(1, ["10", "9", "9", "8", "M", "7"]),
+      ...exportEnd(2, ["M", "9", "9", "8", "8", "7"]),
+      ...exportEnd(3, ["9", "9", "9", "8", "8", "7"]),
+      ...exportEnd(4, ["9", "9", "9", "8", "8", "7"]),
+      ...exportEnd(5, ["9", "9", "9", "8", "8", "7"]),
+    ];
+
+    it("近射は1行にし、round_modeはblank_bale、round_totalは空欄、round_arrowsは射数、distance_numberから後は空欄にする", async () => {
+      // Given
+      const item = exportItem({ mode: "blank_bale", arrowCount: 120 });
+
+      // When
+      const rows = await rowsOf(item);
+
+      // Then
+      expect(rows).toEqual([
+        [
+          ...roundCells,
+          ...["blank_bale", "outdoor", "recurve", "", "120"],
+          ...Array<string>(18).fill(""),
+        ],
+      ]);
+    });
+
+    it("小計を入力した距離は1行にし、distance_modeはtotal、distance_totalは小計、distance_arrowsは総エンド数×射数/エンド、end_numberから後は空欄にする", async () => {
+      // Given
+      const item = exportItem({
+        distances: [exportDistance(1, { mode: "total", total: 300 })],
+      });
+
+      // When
+      const rows = await rowsOf(item);
+
+      // Then
+      expect(rows).toEqual([
+        [
+          ...roundCells,
+          ...["target", "outdoor", "recurve", "300", "36"],
+          ...distanceCells(1),
+          ...["total", "300", "36"],
+          ...noShotCells,
+        ],
+      ]);
+    });
+
+    it("小計を入力していない小計入力の距離は1行にし、distance_totalとdistance_arrowsを0にする", async () => {
+      // Given
+      const item = exportItem({
+        distances: [exportDistance(1, { mode: "total", total: null })],
+      });
+
+      // When
+      const rows = await rowsOf(item);
+
+      // Then
+      expect(
+        columnsOf(
+          rows,
+          "round_total",
+          "round_arrows",
+          "distance_mode",
+          "distance_total",
+          "distance_arrows",
+          "end_number",
+        ),
+      ).toEqual([["0", "0", "total", "0", "0", ""]]);
+    });
+
+    it("素点入力の距離は矢1本を1行にし、distance_modeはshots、distance_arrowsはMを含む記録した矢の本数にする", async () => {
+      // Given
+      const item = exportItem({
+        distances: [exportDistance(1, { shots: thirtyShots() })],
+      });
+
+      // When
+      const rows = await rowsOf(item);
+
+      // Then
+      expect(rows).toHaveLength(30);
+      expect(
+        new Set(
+          columnsOf(
+            rows,
+            "distance_mode",
+            "distance_arrows",
+            "round_arrows",
+          ).map((values) => values.join(",")),
+        ),
+      ).toEqual(new Set(["shots,30,30"]));
+    });
+
+    it("素点入力の距離と小計入力の距離を持つラウンドは、全ての行のround_totalを2つの小計の和、round_arrowsを射った本数の和にする", async () => {
+      // Given
+      const item = exportItem({
+        distances: [
+          exportDistance(1, { shots: thirtyShots() }),
+          exportDistance(2, { distance: 50, mode: "total", total: 300 }),
+        ],
+      });
+
+      // When
+      const rows = await rowsOf(item);
+
+      // Then
+      expect(
+        columnsOf(
+          rows,
+          "round_mode",
+          "round_total",
+          "round_arrows",
+          "distance_number",
+          "distance_total",
+        ),
+      ).toEqual([
+        ...Array.from({ length: 30 }, () => [
+          ...["target", "534", "66", "1", "234"],
+        ]),
+        ["target", "534", "66", "2", "300"],
       ]);
     });
   });
@@ -852,7 +1017,7 @@ describe("exportRounds: CSVのファイル", () => {
         const text = await textOf(await csvFileOf([item]));
 
         // Then
-        expect(text).toContain(`1,2026-11-20,${written},outdoor`);
+        expect(text).toContain(`1,2026-11-20,${written},target,outdoor`);
         expect(csvColumns(text, "name").flat()).toEqual([name]);
       },
     );

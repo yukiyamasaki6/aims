@@ -23,6 +23,8 @@ const distanceA: Distance = {
   arrows_per_end: 3,
   target_face_id: "face-1",
   is_marked: true,
+  mode: "shots",
+  total: null,
 };
 
 const distanceB: Distance = {
@@ -33,6 +35,8 @@ const distanceB: Distance = {
   arrows_per_end: 3,
   target_face_id: "face-2",
   is_marked: false,
+  mode: "shots",
+  total: null,
 };
 
 const ids = { id: "d-new", eventId: "e-1", roundId: "round-1" };
@@ -54,6 +58,8 @@ describe("distanceToAdd", () => {
         arrows_per_end: 3,
         target_face_id: "face-2",
         is_marked: false,
+        mode: "shots",
+        total: null,
       });
     });
 
@@ -75,6 +81,7 @@ describe("distanceToAdd", () => {
         arrowsPerEnd: 3,
         targetFaceId: "face-2",
         isMarked: false,
+        mode: "shots",
       });
     });
 
@@ -93,7 +100,24 @@ describe("distanceToAdd", () => {
         arrows_per_end: 3,
         target_face_id: "face-2",
         is_marked: false,
+        mode: "shots",
+        total: null,
       });
+    });
+  });
+
+  describe("最後の距離が小計入力の距離の場合", () => {
+    it("追加する距離の作成の操作は、小計入力の入力方式を引き継ぐ", () => {
+      // Given
+      // When
+      const distances = [
+        distanceA,
+        { ...distanceB, mode: "total" as const, total: 300 },
+      ];
+      const result = distanceToAdd(distances, ids);
+
+      // Then
+      expect(result.operation.mode).toBe("total");
     });
   });
 
@@ -114,6 +138,8 @@ describe("distanceToAdd", () => {
           arrows_per_end: 6,
           target_face_id: "a1000000-0000-0000-0000-000000000001",
           is_marked: true,
+          mode: "shots",
+          total: null,
         },
         operation: {
           type: "distance.created",
@@ -126,6 +152,7 @@ describe("distanceToAdd", () => {
           arrowsPerEnd: 6,
           targetFaceId: "a1000000-0000-0000-0000-000000000001",
           isMarked: true,
+          mode: "shots",
         },
       });
     });
@@ -141,6 +168,8 @@ describe("distanceChangesOf・distanceUpdatedOperation", () => {
     arrows_per_end: 6,
     target_face_id: "face-1",
     is_marked: true,
+    mode: "shots",
+    total: null,
   };
 
   it("変えた項目だけを差分に持ち、その差分で距離を指す操作を作る", () => {
@@ -320,6 +349,31 @@ describe("roundCreatedOperation", () => {
       format: "outdoor",
       bowType: "recurve",
       creatorUserId: "user-1",
+      mode: "target",
+      distances: [],
+    });
+  });
+
+  it("近射は、種類が近射で、距離を持たず、名前は空、種別と弓種はプリセットなしで始めたときと同じ値になる", () => {
+    // Given
+    const withoutPreset = roundCreatedOperation(
+      { preset: null, roundDate: "2026-09-29" },
+      sequentialIds(),
+      "user-1",
+    );
+
+    // When
+    const operation = roundCreatedOperation(
+      { mode: "blank_bale", roundDate: "2026-09-29" },
+      sequentialIds(),
+      "user-1",
+    );
+
+    // Then
+    expect(operation).toEqual({
+      ...withoutPreset,
+      mode: "blank_bale",
+      name: "",
       distances: [],
     });
   });
@@ -344,6 +398,7 @@ describe("roundCreatedOperation", () => {
       format: "indoor",
       bowType: "compound",
       creatorUserId: "user-1",
+      mode: "target",
       distances: [
         {
           eventId: "id-3",
@@ -354,6 +409,7 @@ describe("roundCreatedOperation", () => {
           totalEnds: 20,
           arrowsPerEnd: 3,
           targetFaceId: "face-1",
+          mode: "shots",
         },
         {
           eventId: "id-5",
@@ -364,6 +420,7 @@ describe("roundCreatedOperation", () => {
           totalEnds: 10,
           arrowsPerEnd: 3,
           targetFaceId: "face-2",
+          mode: "shots",
         },
       ],
     });

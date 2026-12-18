@@ -1337,6 +1337,78 @@ describe("完了のラウンドに点数を1本書く", () => {
   });
 });
 
+describe("近射の射数を続けて変える", () => {
+  it("3回の意図(10、11、14)は、押した順に3つの設定の保存の変更を積み、開き直すと同じ順で残り、その順に送る", async () => {
+    // Given
+    const harness = await started({ offline: true });
+    harness.connectivity.goOnline();
+    await openServerRound(
+      harness,
+      serverRound({ blankBale: { arrowCount: 0 } }),
+    );
+    harness.connectivity.goOffline();
+
+    // When
+    for (const arrowCount of [10, 11, 14]) {
+      harness.records.changeConfig("round-server", { arrowCount });
+    }
+    await harness.records.settled();
+
+    // Then
+    const stored = (await harness.storage.load(USER)).get("round-server");
+    expect(stored?.entries.map((entry) => entry.operation)).toMatchObject([
+      { type: "round.updated", changes: { arrowCount: 10 } },
+      { type: "round.updated", changes: { arrowCount: 11 } },
+      { type: "round.updated", changes: { arrowCount: 14 } },
+    ]);
+    const reopened = createRecordsHarness({
+      storage: harness.storage,
+      idPrefix: "next",
+    });
+    confirmAll(reopened);
+    await startRecords(reopened.records);
+    await settledRound(reopened, "round-server");
+    expect(
+      reopened.send
+        .sentOperations()
+        .flat()
+        .map((operation) =>
+          operation.type === "round.updated"
+            ? operation.changes.arrowCount
+            : operation.type,
+        ),
+    ).toEqual([10, 11, 14]);
+  });
+});
+
+describe("完了の近射の射数を変える", () => {
+  it("射数の変更と入力中へ戻す変更を、端末の保存へ1つのまとまりで書く", async () => {
+    // Given
+    const harness = await started({ offline: true });
+    harness.connectivity.goOnline();
+    await openServerRound(
+      harness,
+      serverRound({ status: "completed", blankBale: { arrowCount: 10 } }),
+    );
+    harness.connectivity.goOffline();
+    const append = vi.spyOn(harness.storage, "append");
+
+    // When
+    const result = harness.records.changeConfig("round-server", {
+      arrowCount: 25,
+    });
+    await harness.records.settled();
+
+    // Then
+    expect(result.state.status).toBe("in_progress");
+    expect(append).toHaveBeenCalledTimes(1);
+    expect(append.mock.calls[0][2]).toMatchObject([
+      { type: "round.updated", changes: { arrowCount: 25 } },
+      { type: "round.updated", changes: { status: "in_progress" } },
+    ]);
+  });
+});
+
 describe("他の端末が完了にしたことを知らない端末で、編集する", () => {
   it("入力中へ戻す変更を足さず(対象外)、取り直すとサーバーの状態で表示する", async () => {
     // Given
@@ -1448,7 +1520,7 @@ describe("保存の形式を上げる版が、別のタブで開く", () => {
     harness.records.onOutdated(listener);
 
     // When
-    const newer = await openDB("aims-sync", 12);
+    const newer = await openDB("aims-sync", 13);
     newer.close();
 
     // Then

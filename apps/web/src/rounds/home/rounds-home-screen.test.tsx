@@ -162,6 +162,23 @@ describe("RoundsHomeScreen", () => {
       );
     });
 
+    it("端末の入力中の近射を、端末で数えた射数のカードで出す", async () => {
+      // Given
+      const harness = await createMembershipHarness();
+      const { roundId } = harness.records.create({
+        mode: "blank_bale",
+        roundDate: "2026-12-10",
+      });
+      harness.records.changeConfig(roundId, { arrowCount: 25 });
+
+      // When
+      renderHome(harness);
+
+      // Then
+      const [card] = within(screen.getByRole("list")).getAllByRole("listitem");
+      expect(card).toHaveTextContent(t("arrowCountUnit", { count: "25" }));
+    });
+
     it("入力中が0件なら、入力中のラウンドが無いことを示し、開始の入口は出す", async () => {
       // Given
       const harness = await createMembershipHarness();

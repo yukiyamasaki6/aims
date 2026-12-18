@@ -16,6 +16,7 @@ import {
   resetIndexedDb,
   seedVersion10,
   seedVersion11,
+  seedVersion12,
 } from "./record-storage-test-helpers";
 
 const ROUND = "round-1";
@@ -390,7 +391,80 @@ describe("記録の保存", () => {
       expect(definitions).toEqual(CURRENT_DEFINITIONS);
     });
 
-    it("変更の形が同じ版(10)からは、写しと定義に無いstoreを消し、変更は鍵と索引と採番とともに残り、版は11になる", async () => {
+    // 版11までの`ops`の行(`seedVersion10`・`seedVersion11`)が、段12の変換を経た期待値。作成の操作にだけ、ラウンドの種類`target`と距離の入力方式`shots`が補われ、鍵、確定の印、ほかの項目と行は元のまま。
+    const convertedOps = (before: { key: unknown; value: unknown }[]) => [
+      {
+        key: 1,
+        value: {
+          seq: 1,
+          eventId: "e-1",
+          roundId: ROUND,
+          userId: USER,
+          operation: {
+            type: "round.created",
+            eventId: "e-1",
+            roundId: ROUND,
+            name: "",
+            roundDate: "2026-09-29",
+            format: "outdoor",
+            bowType: "recurve",
+            creatorUserId: USER,
+            mode: "target",
+            distances: [
+              {
+                eventId: "e-created-d-1",
+                id: "d-1",
+                positionKey: "a",
+                distance: 70,
+                isMarked: true,
+                totalEnds: 6,
+                arrowsPerEnd: 6,
+                targetFaceId: "a1000000-0000-0000-0000-000000000001",
+                mode: "shots",
+              },
+              {
+                eventId: "e-created-d-2",
+                id: "d-2",
+                positionKey: "b",
+                distance: 50,
+                isMarked: true,
+                totalEnds: 6,
+                arrowsPerEnd: 6,
+                targetFaceId: "a1000000-0000-0000-0000-000000000001",
+                mode: "shots",
+              },
+            ],
+          },
+        },
+      },
+      {
+        key: 2,
+        value: {
+          seq: 2,
+          eventId: "e-2",
+          roundId: ROUND,
+          userId: USER,
+          confirmedFields: null,
+          operation: {
+            type: "distance.created",
+            eventId: "e-2",
+            id: "d-3",
+            roundId: ROUND,
+            positionKey: "c",
+            distance: 30,
+            totalEnds: 6,
+            arrowsPerEnd: 6,
+            targetFaceId: "a1000000-0000-0000-0000-000000000001",
+            isMarked: true,
+            mode: "shots",
+          },
+        },
+      },
+      before[2],
+      before[3],
+    ];
+
+    it("変更の形が同じ版(10)からは、写しと定義に無いstoreを消し、変更は段12の変換を経て鍵と索引と採番とともに残り、版は12になる", async () => {
       // Given
       await seedVersion10(USER, { otherStore: true });
       const before = (await readRawStorage()).ops;
@@ -406,7 +480,7 @@ describe("記録の保存", () => {
       // Then
       const raw = await readRawStorage();
       expect(raw.bases).toEqual([]);
-      expect(raw.ops.slice(0, -1)).toEqual(before);
+      expect(raw.ops.slice(0, -1)).toEqual(convertedOps(before));
       expect(raw.ops.at(-1)?.key).toBeGreaterThan(
         Math.max(...before.map(({ key }) => key as number)),
       );
@@ -417,9 +491,31 @@ describe("記録の保存", () => {
       expect(await readStoreDefinitions()).toEqual(CURRENT_DEFINITIONS);
     });
 
-    it("現在の版(11)の保存は、変更も写しも変えない", async () => {
+    it("版11の保存を開くと、作成の操作に種類と入力方式を補い、ほかの行は変えず、写しを消して版12にする", async () => {
       // Given
       await seedVersion11(USER);
+      const before = await readRawStorage();
+      expect(before.bases).toHaveLength(1);
+
+      // When
+      const storage = createRecordStorage();
+      await storage.append(ROUND, USER, [op("next")]);
+
+      // Then
+      const raw = await readRawStorage();
+      expect(raw.bases).toEqual([]);
+      expect(raw.ops.slice(0, -1)).toEqual(convertedOps(before.ops));
+      expect(await opsKeysByIndex("by-event-id", "e-2")).toEqual([2]);
+      expect(await opsKeysByIndex("by-round", ROUND)).toEqual(
+        raw.ops.map(({ key }) => key),
+      );
+      expect(raw.ops.at(-1)?.key).toBeGreaterThan(7);
+      expect(await readStoreDefinitions()).toEqual(CURRENT_DEFINITIONS);
+    });
+
+    it("現在の版(12)の保存は、変更も写しも変えない", async () => {
+      // Given
+      await seedVersion12(USER);
       const before = await readRawStorage();
 
       // When
@@ -427,7 +523,7 @@ describe("記録の保存", () => {
 
       // Then
       expect(await readRawStorage()).toEqual(before);
-      expect((await readStoreDefinitions()).version).toBe(11);
+      expect((await readStoreDefinitions()).version).toBe(12);
     });
 
     it("新しい版の接続が保存の形を上げようとすると、接続を閉じて知らせ、以後の読み書きは失敗する", async () => {
@@ -438,7 +534,7 @@ describe("記録の保存", () => {
       await storage.append(ROUND, USER, [op("a")]);
 
       // When
-      const next = await openDB("aims-sync", 12);
+      const next = await openDB("aims-sync", 13);
       next.close();
 
       // Then

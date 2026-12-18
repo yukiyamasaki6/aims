@@ -1,9 +1,16 @@
 import type { Tables } from "@/database-types";
-import type { DistanceRow, RoundOwner, RoundStatus, Shot } from "../../rules";
+import type {
+  DistanceMode,
+  DistanceRow,
+  RoundMode,
+  RoundOwner,
+  RoundStatus,
+  Shot,
+} from "../../rules";
 import type { RoundBase } from "./record";
 
 // サーバーから取得した、1つのラウンドの行。取り消した矢と無効にした距離の行は含まない。
-// 列の型は生成型から導く。`status`だけ、生成型が`string`のため状態の型で絞る。
+// 列の型は生成型から導く。`status`と`mode`だけ、生成型が`string`のため状態・種類・入力方式の型で絞る。
 type ServerShot = Pick<
   Tables<"shots">,
   | "distance_id"
@@ -22,16 +29,18 @@ type ServerDistance = Pick<
   | "arrows_per_end"
   | "target_face_id"
   | "is_marked"
-> & { shots: ServerShot[] };
+  | "total"
+> & { mode: DistanceMode; shots: ServerShot[] };
 type ServerOwner = Pick<
   Tables<"round_owners">,
   "user_id" | "shooter_number" | "created_at"
 > & { users: { name: string | null } | null };
 export type ServerRound = Pick<
   Tables<"rounds">,
-  "id" | "name" | "date" | "format" | "bow_type"
+  "id" | "name" | "date" | "format" | "bow_type" | "arrow_count"
 > & {
   status: RoundStatus;
+  mode: RoundMode;
   owners: ServerOwner[];
   // 所有者だけが読める、有効な招待コード。無ければnull。
   invite: Pick<Tables<"round_invites">, "code" | "expires_at"> | null;
@@ -73,6 +82,8 @@ export function baseOfServerRound(
           bowType: round.bow_type,
         },
         status: round.status,
+        mode: round.mode,
+        arrowCount: round.arrow_count,
         disabled: false,
         readOnly: !owners.some((owner) => owner.user_id === userId),
       },

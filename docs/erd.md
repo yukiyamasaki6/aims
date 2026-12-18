@@ -7,10 +7,10 @@ DBの実体(表)の意味、実体の間の関係、各表の列、複数の機�
 | 実体 | 意味 |
 | :--- | :--- |
 | `users` | 利用者。認証のアカウントと1対1で対応し、ほかの利用者に見せる名前を持つ。「削除済みの利用者」という特別な1行があり、削除したアカウントが残した操作の履歴は、操作した人としてこの行を指す。この行の利用者でサインインすることはできない |
-| `rounds` | ラウンド。1回の練習や試合の記録の単位で、種別、弓種、状態(入力中か完了か)を持つ |
+| `rounds` | ラウンド。1回の練習や試合の記録の単位で、種別、弓種、状態(入力中か完了か)、種類(距離を持つラウンドか近射か)を持つ。近射のラウンドは距離を持たず、射数を持つ(`rounds/aggregate-input`) |
 | `round_invites` | ラウンドの招待コード(`rounds/co-ownership`) |
 | `round_owners` | ラウンドの所有者(`rounds/co-ownership`)と、所有者が持つ射手の番号(`rounds/shooters`) |
-| `distances` | ラウンドの中の1つの距離と、その構成(エンド数、1エンドの射数、的) |
+| `distances` | ラウンドの中の1つの距離と、その構成(エンド数、1エンドの射数、的)、入力方式(素点入力か小計入力か)、小計入力の距離で入力した小計 |
 | `shots` | 1つのマスに記録した矢の点数と、その矢の射手の番号。マスは、1本の矢を記録する枠で、距離、エンド、マスの番号で決まる。マスの番号が、そのエンドの中で矢を射った順を表す |
 | `round_events`、`distance_events`、`shot_events` | ラウンド、距離、矢への変更の履歴 |
 | `round_owner_events` | 所有者の変更の履歴(`rounds/co-ownership`) |
@@ -56,6 +56,8 @@ erDiagram
         string format "種別 [CHECK: outdoor / indoor / field]"
         string bow_type "弓種 [CHECK: recurve / compound / barebow]"
         string status "状態 [NOT NULL] [DEFAULT: in_progress] [CHECK: in_progress / completed]"
+        string mode "種類 [NOT NULL] [DEFAULT: target] [CHECK: target(距離を持つ) / blank_bale(近射)]"
+        bigint arrow_count "近射の射数 [CHECK: 0〜720] [CHECK: mode=blank_bale のときだけ非NULL]"
         timestamp disabled_at "論理削除時刻 [NULLABLE: null=有効、値あり=無効]"
         timestamp created_at "作成時刻。記録を複製して作ったラウンドは、複製元の作成時刻"
         timestamp updated_at "最終更新時刻"
@@ -103,6 +105,8 @@ erDiagram
         bigint arrows_per_end "射数/エンド(1エンドあたりに射つ数) [CHECK: > 0, <= 12]"
         uuid target_face_id FK "使用する的"
         boolean is_marked "距離が判明しているか [true=距離が判明している、false=距離不明] [trueならdistanceは必須]"
+        string mode "入力方式 [NOT NULL] [DEFAULT: shots] [CHECK: shots(素点入力) / total(小計入力)]"
+        bigint total "入力した小計 [NULLABLE: null=未入力] [CHECK: >= 0] [CHECK: mode=total か NULL] [上限(エンド数×射数/エンド×的の最高点)はRPCが保つ]"
         timestamp disabled_at "論理削除時刻 [NULLABLE: null=有効、値あり=無効]"
         timestamp created_at "作成時刻"
         timestamp updated_at "最終更新時刻"
@@ -130,6 +134,8 @@ erDiagram
         string format "rounds.formatと同じ制約 [DB制約でなくRPCが保つ形。CREATED: 必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
         string bow_type "rounds.bow_typeと同じ制約 [DB制約でなくRPCが保つ形。CREATED: 必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
         string status "rounds.statusと同じ制約 [DB制約でなくRPCが保つ形。UPDATED: set_fieldsにstatusを含むとき必須 / それ以外: NULL]"
+        string mode "rounds.modeと同じ値 [CHECK: NULLかtarget / blank_bale] [DB制約でなくRPCが保つ形。CREATED: 必須 / それ以外: NULL]"
+        bigint arrow_count "rounds.arrow_countと同じ範囲 [DB制約でなくRPCが保つ形。CREATED: 近射なら必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
         timestamp created_at "サーバー受領時刻 [DEFAULT: clock_timestamp()]"
         timestamp updated_at "最終更新時刻"
     }
@@ -140,13 +146,15 @@ erDiagram
         string type "操作種別 [CHECK: CREATED / UPDATED / DISABLED]"
         uuid author_id FK "操作実行ユーザ"
         bigint seq "変更の順 [自動の連番]"
-        text_array set_fields "UPDATEDで効いた項目 [DB制約でなくRPCが保つ形。UPDATED: 必須。空でなく、挙げた項目の値が非NULL。構成の3項目は全て含むか全て含まない / CREATED・DISABLED: NULL]"
+        text_array set_fields "UPDATEDで効いた項目 [DB制約でなくRPCが保つ形。UPDATED: 必須。空でなく、挙げた項目の値が非NULL(distanceとtotalを除く)。構成の3項目は全て含むか全て含まない。入力方式の切り替えはmodeとtotalを両方含む / CREATED・DISABLED: NULL]"
         string position_key "distances.position_keyと同じ制約 [DB制約でなくRPCが保つ形。CREATED・UPDATED: 必須 / DISABLED: NULL]"
         bigint distance "distances.distanceと同じ制約 [DB制約でなくRPCが保つ形。CREATED: is_marked=trueなら必須・falseならNULL / UPDATED: set_fieldsに含むときの値(NULLは未設定) / DISABLED: NULL]"
         boolean is_marked "distances.is_markedと同じ制約 [DB制約でなくRPCが保つ形。CREATED: 必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
         bigint total_ends "distances.total_endsと同じ制約 [DB制約でなくRPCが保つ形。CREATED: 必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
         bigint arrows_per_end "distances.arrows_per_endと同じ制約 [DB制約でなくRPCが保つ形。CREATED: 必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
         uuid target_face_id "distances.target_face_idと同じ制約 [DB制約でなくRPCが保つ形。CREATED: 必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
+        string mode "distances.modeと同じ値 [CHECK: NULLかshots / total] [DB制約でなくRPCが保つ形。CREATED: 必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
+        bigint total "distances.totalと同じ範囲 [DB制約でなくRPCが保つ形。UPDATED: set_fieldsに含むときの値(NULLは未入力) / それ以外: NULL]"
         timestamp created_at "サーバー受領時刻 [DEFAULT: clock_timestamp()]"
         timestamp updated_at "最終更新時刻"
     }
@@ -239,6 +247,7 @@ erDiagram
 - ラウンドと距離を削除するときは、行を消さずに、削除済みの印を付ける(論理削除)。距離の変更の履歴が距離の行を参照し、削除の後に同じ操作が届いても、ラウンドと距離を作り直さないためである。
 - 矢は、マスごとに1行だけを持つ。矢を消すと、その行を消す(消したことは矢の変更の履歴に残る)。同じマスに記録すると、行が無ければ作り、あれば上書きする。消した後に、消す前の記録の操作が届いても、矢は戻らない(操作のIDで記録済みと分かるため)。
 - マスは、エンドが1からその距離のエンド数まで、マスの番号が1から1エンドの射数までの範囲にある。範囲の外のマスへの記録と、範囲の外に有効な矢が残る構成の変更は、書き込みの関数が効かせない(`rounds/sync`)。
+- 矢を持てるのは素点入力の距離だけで、近射のラウンドは距離を持たない。小計は、その距離の構成の上限(エンド数×射数/エンド×的の最高点)以下である。この3つは書き込みの関数が保つ(`rounds/aggregate-input`)。
 - 残るラウンドには、所有者が常に1人以上いる(`rounds/co-ownership`)。残るチームには、管理者が常に1人以上いる(`teams/requirements.md`)。この2つは、DBが制約として検査する。
 - 射手の番号は、利用者を直接は指さない。同じラウンドにその番号を持つ所有者がいればその所有者の矢を表し、いなければ、番号だけを持つ射手の矢を表す(`rounds/shooters`)。所有者の番号が変わっても、記録済みの矢の番号は変わらない。
 - ラウンドの距離とプリセットの距離は、並び順を表す値の順に並べ、その値が同じときはIDの順に並べる。画面に表示する距離の番号は、この順から求める。画面とサーバーの関数は、どちらもこの順に従う。

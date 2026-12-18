@@ -99,10 +99,11 @@ function roundChangesJson(changes: RoundChanges): Json {
   if (changes.format !== undefined) json.format = changes.format;
   if (changes.bowType !== undefined) json.bow_type = changes.bowType;
   if (changes.status !== undefined) json.status = changes.status;
+  if (changes.arrowCount !== undefined) json.arrow_count = changes.arrowCount;
   return json;
 }
 
-// 構成の3項目(的、エンド数、射数)は、1組の`config`で送る。
+// 構成の3項目(的、エンド数、射数)は、1組の`config`で送る。入力方式と小計は、それぞれ`mode`と`total`で送る。
 function distanceChangesJson(changes: DistanceChanges): Json {
   const json: { [key: string]: Json } = {};
   // 距離(m)の未定は、キーを送ってnullにする。
@@ -115,6 +116,8 @@ function distanceChangesJson(changes: DistanceChanges): Json {
       target_face_id: changes.config.targetFaceId,
     };
   }
+  if (changes.mode !== undefined) json.mode = changes.mode;
+  if (changes.total !== undefined) json.total = changes.total;
   return json;
 }
 
@@ -135,6 +138,7 @@ function sendSingle(
         p_date: operation.roundDate,
         p_format: operation.format,
         p_bow_type: operation.bowType,
+        p_mode: operation.mode,
         p_distances: operation.distances.map((distance) => ({
           distance_event_id: distance.eventId,
           id: distance.id,
@@ -144,6 +148,7 @@ function sendSingle(
           total_ends: distance.totalEnds,
           arrows_per_end: distance.arrowsPerEnd,
           target_face_id: distance.targetFaceId,
+          mode: distance.mode,
         })),
       });
     case "round.updated":
@@ -168,6 +173,7 @@ function sendSingle(
         p_arrows_per_end: operation.arrowsPerEnd,
         p_target_face_id: operation.targetFaceId,
         p_is_marked: operation.isMarked,
+        p_mode: operation.mode,
       });
     case "distance.updated":
       return database.rpc("update_distance", {

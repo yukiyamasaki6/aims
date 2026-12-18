@@ -1,11 +1,12 @@
 -- 点数一覧のCSV出力の読取の関数rounds_exportの振る舞いを確認する。
 --   - 初回の全IDと項目。一覧の関数（rounds_list）との対象と順の一致
 --   - 続きの項目（今も条件に一致し、読めるものだけ）、返す内容
+--   - 近射と小計入力の距離の項目、得点順で近射が末尾に並ぶこと
 -- 対象の範囲（読める完了した有効な記録、所有者の指定）はhistory_rounds.sqlで、関数の実行権限と持ち主の権限で動くことはrls_matrix.sqlで固定している。
 
 begin;
 
-select plan(10);
+select plan(12);
 
 create temp table re_id (alias text primary key, id uuid not null);
 insert into re_id (alias, id)
@@ -14,7 +15,8 @@ from unnest(array[
   'S', 'O',
   'A', 'B', 'C', 'DD', 'E', 'F', 'G', 'H', 'I', 'J',
   'K', 'P', 'Q', 'R',
-  'Y', 'Z', 'W', 'T', 'U', 'N'
+  'Y', 'Z', 'W', 'T', 'U', 'N',
+  'XB1', 'XB2', 'XT'
 ]) with ordinality as a(alias, n);
 
 grant select on re_id to authenticated;
@@ -133,6 +135,13 @@ select pg_temp.mk('H', 'S', '2026-09-14', '2026-09-14 09:00+00', 'outdoor', 'rec
 select pg_temp.mk('I', 'S', '2026-09-08', '2026-09-08 09:00+00', 'outdoor', 'recurve',
   '[{"k":"a","d":30,"f":"80","t":6},{"k":"B","d":50,"f":"80","t":9}]');
 select pg_temp.mk('J', 'S', '2026-09-15', '2026-09-15 09:00+00', 'outdoor', 'recurve', '[]');
+-- XB1・XB2は射数120・30の近射で、実施日はXB2が新しい。得点順では、合計点0のJを含む全ての得点のあるラウンドの後に並ぶ。
+insert into public.rounds (id, name, date, created_at, format, bow_type, status, mode, arrow_count) values
+  (pg_temp.id('XB1'), 'XB1', '2026-09-12', '2026-09-12 08:00+00', 'outdoor', 'recurve', 'completed', 'blank_bale', 120),
+  (pg_temp.id('XB2'), 'XB2', '2026-09-16', '2026-09-16 09:00+00', 'outdoor', 'recurve', 'completed', 'blank_bale', 30);
+insert into public.round_owners (round_id, user_id, shooter_number) values
+  (pg_temp.id('XB1'), pg_temp.id('S'), 1),
+  (pg_temp.id('XB2'), pg_temp.id('S'), 1);
 -- 仲間の完了: Sが所有者でなく、所有者Oと同じチームのため読める（Q）。
 -- 対象外: 削除済み（K）、入力中（P）、同じチームでない利用者Uの完了で読めない（R）。
 select pg_temp.mk('K', 'S', '2026-09-12', '2026-09-12 11:00+00', 'outdoor', 'recurve',
@@ -223,13 +232,22 @@ select results_eq(
   $$select l.n,
       pg_temp.ids(r.result) = pg_temp.walk('desc', null, null, null, null, null, null, pg_temp.everyone()),
       cardinality(pg_temp.ids(r.result)) = (select count(distinct id) from unnest(pg_temp.ids(r.result)) as id),
-      jsonb_array_length(r.result -> 'items') = least(11, l.n),
-      pg_temp.item_rounds(r.result) = (pg_temp.ids(r.result))[1:least(11, l.n)]
-    from (values (12), (11), (10)) as l(n)
+      jsonb_array_length(r.result -> 'items') = least(13, l.n),
+      pg_temp.item_rounds(r.result) = (pg_temp.ids(r.result))[1:least(13, l.n)]
+    from (values (14), (13), (12)) as l(n)
     cross join lateral (select pg_temp.rx(null, l.n) as result) as r
     order by l.n desc$$,
-  $$values (12, true, true, true, true), (11, true, true, true, true), (10, true, true, true, true)$$,
-  '初回は、対象（11件）が件数より少ない・同じ・1件多いときに、重複のない全IDと、先頭から件数以下の項目をIDと同じ順に返す'
+  $$values (14, true, true, true, true), (13, true, true, true, true), (12, true, true, true, true)$$,
+  '初回は、対象（近射2件を含む13件）が件数より少ない・同じ・1件多いときに、重複のない全IDと、先頭から件数以下の項目をIDと同じ順に返す'
+);
+
+select is(
+  array[
+    (pg_temp.ids(pg_temp.rx(null, 500, 'desc', 'desc')))[12:13],
+    (pg_temp.ids(pg_temp.rx(null, 500, 'desc', 'asc')))[12:13]
+  ],
+  array[array[pg_temp.id('XB2'), pg_temp.id('XB1')], array[pg_temp.id('XB2'), pg_temp.id('XB1')]],
+  '得点順では、向きによらず近射を合計点0のラウンドを含む全ての得点のあるラウンドの後に、実施日の新しい順で並べる'
 );
 
 select is(
@@ -285,6 +303,11 @@ select pg_temp.mk('W', 'S', '2026-07-01', '2026-07-01 09:00+00', 'outdoor', 'rec
   '[{"k":"1","d":70,"f":"122","t":6},{"k":"2","d":50,"f":"80","t":2},{"k":"3","d":30,"f":"80","t":1}]');
 update public.round_owners set shooter_number = null where round_id = pg_temp.id('W') and user_id = pg_temp.id('S');
 insert into public.round_owners (round_id, user_id, shooter_number) values (pg_temp.id('W'), pg_temp.id('O'), 1);
+-- XTは、小計300の小計入力の距離と、未入力の小計入力の距離を持つ屋外6エンド×6射のラウンドである。
+select pg_temp.mk('XT', 'S', '2026-07-02', '2026-07-02 09:00+00', 'outdoor', 'recurve',
+  '[{"k":"1","d":70,"f":"122"},{"k":"2","d":50,"f":"122"}]');
+update public.distances set mode = 'total', total = 300 where round_id = pg_temp.id('XT') and position_key = '1';
+update public.distances set mode = 'total' where round_id = pg_temp.id('XT') and position_key = '2';
 set local role authenticated;
 select set_config('request.jwt.claim.sub', pg_temp.id('S')::text, true);
 
@@ -293,23 +316,24 @@ select is(
   pg_temp.rx(array[pg_temp.id('Y'), pg_temp.id('G')]) -> 'items',
   jsonb_build_array(
     jsonb_build_object(
-      'name', '大会,"午後"', 'roundDate', '2026-07-20', 'format', 'outdoor', 'bowType', 'compound',
+      'name', '大会,"午後"', 'roundDate', '2026-07-20', 'format', 'outdoor', 'bowType', 'compound', 'mode', 'target', 'arrowCount', null,
       'distances', jsonb_build_array(
         jsonb_build_object('number', 1, 'isMarked', true, 'distance', 70, 'arrowsPerEnd', 3, 'totalEnds', 12, 'targetFaceId', pg_temp.face('122'),
+          'mode', 'shots', 'total', null,
           'shots', '[
             {"endNumber": 2, "shotNumber": 1, "scoreStr": "10", "scoreInt": 10, "shooterNumber": 1, "shooterName": "Saki"},
             {"endNumber": 2, "shotNumber": 3, "scoreStr": "X", "scoreInt": 10, "shooterNumber": 2, "shooterName": "Nao"},
             {"endNumber": 10, "shotNumber": 1, "scoreStr": "9", "scoreInt": 9, "shooterNumber": 3, "shooterName": null},
             {"endNumber": 10, "shotNumber": 3, "scoreStr": "M", "scoreInt": 0, "shooterNumber": 1, "shooterName": "Saki"}
           ]'::jsonb),
-        jsonb_build_object('number', 2, 'isMarked', true, 'distance', 30, 'arrowsPerEnd', 3, 'totalEnds', 12, 'targetFaceId', pg_temp.face('80'), 'shots', '[]'::jsonb)
+        jsonb_build_object('number', 2, 'isMarked', true, 'distance', 30, 'arrowsPerEnd', 3, 'totalEnds', 12, 'targetFaceId', pg_temp.face('80'), 'mode', 'shots', 'total', null, 'shots', '[]'::jsonb)
       )
     ),
     jsonb_build_object(
-      'name', 'G', 'roundDate', '2026-09-09', 'format', 'field', 'bowType', 'barebow',
+      'name', 'G', 'roundDate', '2026-09-09', 'format', 'field', 'bowType', 'barebow', 'mode', 'target', 'arrowCount', null,
       'distances', jsonb_build_array(
-        jsonb_build_object('number', 1, 'isMarked', true, 'distance', 50, 'arrowsPerEnd', 3, 'totalEnds', 12, 'targetFaceId', pg_temp.face('field'), 'shots', '[]'::jsonb),
-        jsonb_build_object('number', 2, 'isMarked', false, 'distance', null, 'arrowsPerEnd', 3, 'totalEnds', 12, 'targetFaceId', pg_temp.face('field'), 'shots', '[]'::jsonb)
+        jsonb_build_object('number', 1, 'isMarked', true, 'distance', 50, 'arrowsPerEnd', 3, 'totalEnds', 12, 'targetFaceId', pg_temp.face('field'), 'mode', 'shots', 'total', null, 'shots', '[]'::jsonb),
+        jsonb_build_object('number', 2, 'isMarked', false, 'distance', null, 'arrowsPerEnd', 3, 'totalEnds', 12, 'targetFaceId', pg_temp.face('field'), 'mode', 'shots', 'total', null, 'shots', '[]'::jsonb)
       )
     )
   ),
@@ -317,8 +341,24 @@ select is(
 );
 
 select is(
+  (select jsonb_agg(jsonb_build_object('name', i.v -> 'name', 'mode', i.v -> 'mode', 'arrowCount', i.v -> 'arrowCount',
+      'distances', (select coalesce(jsonb_agg(jsonb_build_object('mode', d.v -> 'mode', 'total', d.v -> 'total', 'shots', d.v -> 'shots') order by d.n), '[]'::jsonb)
+        from jsonb_array_elements(i.v -> 'distances') with ordinality as d(v, n)))
+    order by i.n)
+   from jsonb_array_elements(pg_temp.rx(array[pg_temp.id('XB1'), pg_temp.id('XT')]) -> 'items') with ordinality as i(v, n)),
+  '[
+    {"name": "XB1", "mode": "blank_bale", "arrowCount": 120, "distances": []},
+    {"name": "XT", "mode": "target", "arrowCount": null, "distances": [
+      {"mode": "total", "total": 300, "shots": []},
+      {"mode": "total", "total": null, "shots": []}
+    ]}
+  ]'::jsonb,
+  '近射の項目は種類と射数を持ち、距離を持たない。小計入力の距離の項目は入力方式と小計(未入力はnull)を持ち、矢を持たない'
+);
+
+select is(
   pg_temp.rx(array[pg_temp.id('Z')]) -> 'items',
-  jsonb_build_array(jsonb_build_object('name', 'Z', 'roundDate', '2026-07-19', 'format', 'outdoor', 'bowType', 'recurve', 'distances', '[]'::jsonb)),
+  jsonb_build_array(jsonb_build_object('name', 'Z', 'roundDate', '2026-07-19', 'format', 'outdoor', 'bowType', 'recurve', 'mode', 'target', 'arrowCount', null, 'distances', '[]'::jsonb)),
   '距離のないラウンドは、空の距離の項目になる'
 );
 

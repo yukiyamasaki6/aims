@@ -56,8 +56,11 @@ export function DistanceDialog({
   const [draft, setDraft] = useState<DistanceDraft>(distance);
   const [fieldErrors, setFieldErrors] = useState<DistanceConfigErrors>({});
 
+  // 記録(矢か小計)がある距離は、的を変えられない。
+  const locked = shots.length > 0 || distance.total !== null;
+
   function save() {
-    const validation = validateDistanceDraft(draft, shots);
+    const validation = validateDistanceDraft(draft, shots, targetFaces);
     if (validation.type === "invalid") {
       setFieldErrors(validation.errors);
       return;
@@ -88,7 +91,7 @@ export function DistanceDialog({
             roundFormat={roundFormat}
             roundBowType={roundBowType}
             onSelect={(id) => setDraft((d) => ({ ...d, target_face_id: id }))}
-            locked={shots.length > 0}
+            locked={locked}
           />
           <Button
             type="button"
@@ -100,7 +103,7 @@ export function DistanceDialog({
           </Button>
           <DeleteDistance
             distanceNumber={displayNumber}
-            hasShots={shots.length > 0}
+            hasRecords={locked}
             onDelete={onDelete}
           />
         </div>
@@ -109,14 +112,14 @@ export function DistanceDialog({
   );
 }
 
-// 距離を削除するボタン。記録済みの矢がある距離は、確認してから削除する。
+// 距離を削除するボタン。記録(矢か小計)がある距離は、確認してから削除する。
 function DeleteDistance({
   distanceNumber,
-  hasShots,
+  hasRecords,
   onDelete,
 }: {
   distanceNumber: number;
-  hasShots: boolean;
+  hasRecords: boolean;
   onDelete: () => void;
 }) {
   const t = useTranslations("rounds");
@@ -128,7 +131,7 @@ function DeleteDistance({
         variant="destructive"
         className="w-full"
         data-testid={`distance-config-delete-${distanceNumber}`}
-        onClick={() => (hasShots ? setConfirmOpen(true) : onDelete())}
+        onClick={() => (hasRecords ? setConfirmOpen(true) : onDelete())}
       >
         {t("distanceDelete")}
       </Button>
@@ -279,12 +282,13 @@ function DistanceRow({
   );
 }
 
-// 2行目。射数/エンドと総エンド数の2列。記録済みの矢に収まらない理由は、行の下に1つ出し、2つの欄から参照する。
+// 2行目。射数/エンドと総エンド数の2列。記録済みの矢か小計に収まらない理由(矢と小計で文言を分ける)は、行の下に1つ出し、2つの欄から参照する。
 function CountsRow({ distanceNumber, draft, setDraft, fieldErrors }: RowProps) {
   const t = useTranslations("rounds");
   const errorText = useErrorText();
   const unfitId = `distance-config-shots-unfit-${distanceNumber}`;
-  const unfitShown = fieldErrors.shotsUnfit !== undefined;
+  const unfit = fieldErrors.shotsUnfit ?? fieldErrors.totalUnfit;
+  const unfitShown = unfit !== undefined;
   return (
     <>
       <FieldRow
@@ -328,14 +332,14 @@ function CountsRow({ distanceNumber, draft, setDraft, fieldErrors }: RowProps) {
           data-testid={unfitId}
           className="text-destructive text-sm"
         >
-          {t("distanceConfigError.shotsUnfit")}
+          {unfit && t(`distanceConfigError.${unfit}`)}
         </p>
       )}
     </>
   );
 }
 
-// 的の欄。記録済みの矢がある距離では変えられず、その理由を薄くした的の上に重ねて常に出す。
+// 的の欄。記録(矢か小計)がある距離では変えられず、その理由を薄くした的の上に重ねて常に出す。
 function TargetFaceField({
   targetFaces,
   selectedId,

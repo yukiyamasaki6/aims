@@ -44,6 +44,7 @@ export const distanceCreated = (
   arrowsPerEnd: 6,
   targetFaceId: "face-1",
   isMarked: true,
+  mode: "shots",
   ...overrides,
 });
 
@@ -102,6 +103,7 @@ export const roundCreated = (
   format: "indoor",
   bowType: "compound",
   creatorUserId: "user-1",
+  mode: "target",
   distances: [
     {
       eventId: "e-created-d-1",
@@ -112,6 +114,7 @@ export const roundCreated = (
       totalEnds: 10,
       arrowsPerEnd: 3,
       targetFaceId: "face-1",
+      mode: "shots",
     },
   ],
   ...overrides,
@@ -134,6 +137,8 @@ export function roundTablesFromServer(fetched: {
     round: {
       config: fetched.roundConfig,
       status: fetched.status,
+      mode: "target",
+      arrowCount: null,
       disabled: false,
       readOnly: false,
     },

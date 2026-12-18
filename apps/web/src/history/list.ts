@@ -1,6 +1,6 @@
 // 履歴の一覧の値。取得した1ページの写し方、ページの連結、端末の記録による除外、戻りの印。
 import type { Json, Tables } from "@/database-types";
-import type { DistanceListItem, RoundListItem } from "@/rounds";
+import type { DistanceListItem, RoundListItem, RoundMode } from "@/rounds";
 import {
   ROUNDS_HISTORY_RETURN_PARAM,
   ROUNDS_HISTORY_RETURN_VALUE,
@@ -12,11 +12,12 @@ export const HISTORY_PAGE_SIZE = 50;
 // 続きの位置。履歴の関数が返した最後の行の並びの値で、端末は中身を読まずに、続きの取得でそのまま送り返す。続きが無ければnull。
 export type HistoryPageCursor = Json;
 
-// 履歴の関数(rounds_list)が返す1件。行の列は生成型(rounds、distances)から導き、合計点と距離ごとの小計、所有者か、所有者の名前だけを足す。
+// 履歴の関数(rounds_list)が返す1件。行の列は生成型(rounds、distances)から導き、合計点と距離ごとの小計、所有者か、所有者の名前だけを足す。`mode`だけ、生成型が`string`のため種類の型で絞る。近射の合計点は0で返る。
 type ServerRoundSummary = Pick<
   Tables<"rounds">,
-  "id" | "name" | "date" | "format" | "bow_type"
+  "id" | "name" | "date" | "format" | "bow_type" | "arrow_count"
 > & {
+  mode: RoundMode;
   total: number;
   distances: (Pick<Tables<"distances">, "distance" | "is_marked"> & {
     total: number;
@@ -67,6 +68,8 @@ function roundListItemOf(summary: ServerRoundSummary): RoundListItem {
     roundDate: summary.date,
     format: summary.format,
     bowType: summary.bow_type,
+    mode: summary.mode,
+    arrowCount: summary.arrow_count,
     total: summary.total,
     distances: summary.distances.map((d) => ({
       distance: d.distance,

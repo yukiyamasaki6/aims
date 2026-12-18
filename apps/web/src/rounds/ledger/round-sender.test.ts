@@ -5,11 +5,34 @@ import { createDatabase, type DbResponse } from "@/server";
 import type { SyncOperation } from "../rules";
 import {
   distanceCreated,
+  distanceUpdated,
+  roundCreated,
   roundUpdated,
   shotRecorded,
 } from "../rules/round-op-test-helpers";
 import type { OutboxItem } from "./core";
 import { createRoundSender, type RoundWriteDatabase } from "./round-sender";
+
+// 全ての呼び出しに効いたと応答するfetchと、それを使う`createDatabase<"rounds">()`の接続。
+function appliedFetchDatabase() {
+  const fetchMock = vi.fn(
+    async (_url: unknown, _init?: RequestInit) =>
+      new Response(JSON.stringify({ applied: true, applied_fields: null }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+  );
+  const client = createClient<Database>("http://localhost:54321", "key", {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: fetchMock as unknown as typeof fetch },
+  });
+  const requests = () =>
+    fetchMock.mock.calls.map(([url, init]) => ({
+      name: String(url).replace("http://localhost:54321/rest/v1/rpc/", ""),
+      body: JSON.parse(String(init?.body)),
+    }));
+  return { database: createDatabase<"rounds">(() => client), requests };
+}
 
 // 呼出しを記録し、決まった応答を返す接続。
 function recordingDatabase(response: DbResponse | (() => never)) {
@@ -167,6 +190,50 @@ describe("記録の送信", () => {
           { applied: true, appliedFields: null, hasRejectedFields: false },
         ],
       });
+    });
+
+    it("ラウンドの種類、距離の入力方式、射数、小計を、操作の値のまま関数の引数で送る", async () => {
+      // Given
+      const { database, requests } = appliedFetchDatabase();
+      const sender = createRoundSender(database);
+      const created = roundCreated({ eventId: "e-1" });
+      if (created.type !== "round.created") throw new Error("作成の操作でない");
+      const operations: SyncOperation[] = [
+        roundCreated({ eventId: "e-0", mode: "blank_bale", distances: [] }),
+        roundCreated({
+          eventId: "e-1",
+          mode: "target",
+          distances: created.distances.map((d) => ({
+            ...d,
+            mode: "total" as const,
+          })),
+        }),
+        distanceCreated({ eventId: "e-2", mode: "total" }),
+        roundUpdated({ eventId: "e-3", changes: { arrowCount: 25 } }),
+        distanceUpdated({ eventId: "e-4", changes: { mode: "total" } }),
+        distanceUpdated({ eventId: "e-5", changes: { total: 300 } }),
+      ];
+
+      // When
+      for (const operation of operations) {
+        await sender.send(outboxOf([operation]));
+      }
+
+      // Then
+      expect(requests()).toMatchObject([
+        {
+          name: "create_round",
+          body: { p_mode: "blank_bale", p_distances: [] },
+        },
+        {
+          name: "create_round",
+          body: { p_mode: "target", p_distances: [{ mode: "total" }] },
+        },
+        { name: "create_distance", body: { p_mode: "total" } },
+        { name: "update_round", body: { p_changes: { arrow_count: 25 } } },
+        { name: "update_distance", body: { p_changes: { mode: "total" } } },
+        { name: "update_distance", body: { p_changes: { total: 300 } } },
+      ]);
     });
   });
 });

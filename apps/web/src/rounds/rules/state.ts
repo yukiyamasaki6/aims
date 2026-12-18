@@ -1,3 +1,4 @@
+import type { RoundMode } from "./limits";
 import type { RoundCreated } from "./operations";
 import type {
   Distance,
@@ -13,6 +14,10 @@ import type {
 type RoundRow = {
   config: RoundConfig;
   status: RoundStatus;
+  // 種類は作成のときに決まり、変わらない。
+  mode: RoundMode;
+  // 近射の射数。近射でなければnull。
+  arrowCount: number | null;
   disabled: boolean;
   // 自分が所有者でない(読むだけ)。
   readOnly: boolean;
@@ -36,6 +41,8 @@ export type RoundTables = {
 export type RoundState = {
   roundConfig: RoundConfig;
   status: RoundStatus;
+  mode: RoundMode;
+  arrowCount: number | null;
   distances: Distance[];
   shots: Shot[];
   owners: RoundOwner[];
@@ -58,6 +65,9 @@ export function roundTablesFromCreated(operation: RoundCreated): RoundTables {
       },
       // 作成直後は入力中。作成の操作は状態を持たない。
       status: "in_progress",
+      mode: operation.mode,
+      // 近射の射数は0で始まる。
+      arrowCount: operation.mode === "blank_bale" ? 0 : null,
       disabled: false,
       readOnly: false,
     },
@@ -74,6 +84,8 @@ export function roundTablesFromCreated(operation: RoundCreated): RoundTables {
       arrows_per_end: d.arrowsPerEnd,
       target_face_id: d.targetFaceId,
       is_marked: d.isMarked,
+      mode: d.mode,
+      total: null,
       disabled: false,
     })),
     shots: [],
@@ -95,6 +107,8 @@ export function selectRoundState(tables: RoundTables): RoundState {
   return {
     roundConfig: tables.round.config,
     status: tables.round.status,
+    mode: tables.round.mode,
+    arrowCount: tables.round.arrowCount,
     distances: live.map(withoutDisabled),
     shots: tables.shots.filter((s) => liveIds.has(s.distance_id)),
     owners: tables.owners,

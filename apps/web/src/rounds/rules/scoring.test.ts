@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   type Distance,
+  distanceSubtotal,
   endSubtotal,
   type ScoringTargetFace,
   type Shot,
@@ -54,6 +55,8 @@ function distance(
     arrows_per_end: 6,
     target_face_id: targetFaceId,
     is_marked: true,
+    mode: "shots",
+    total: null,
   };
 }
 
@@ -113,6 +116,8 @@ describe("scoreKeysFor", () => {
 });
 
 describe("summarizeDistance", () => {
+  const arrowDistance = distance("d-1", "a", "face-x");
+
   describe("Xのある的の場合", () => {
     it("最高点数はXを含む実点数で、X数は種別で数え、合計と平均にはその距離の記録だけを含め、Mは0点の1本として平均に数える", () => {
       // Given
@@ -125,7 +130,7 @@ describe("summarizeDistance", () => {
         shot("d-1", "M", 0),
         shot("d-2", "X", 10),
       ];
-      const summary = summarizeDistance("d-1", faceX, shots);
+      const summary = summarizeDistance(arrowDistance, faceX, shots);
 
       // Then
       expect(summary).toEqual({
@@ -150,7 +155,7 @@ describe("summarizeDistance", () => {
       ]);
       const xOnly = face("face-x-only", [ring("X", 10, 1, "#FFF200")]);
       const results = [xAnd10, xOnly].map(
-        (f) => summarizeDistance("d-1", f, []).topScores,
+        (f) => summarizeDistance(arrowDistance, f, []).topScores,
       );
 
       // Then
@@ -173,7 +178,7 @@ describe("summarizeDistance", () => {
         shot("d-1", "4", 4),
         shot("d-1", "M", 0),
       ];
-      const summary = summarizeDistance("d-1", faceNoX, shots);
+      const summary = summarizeDistance(arrowDistance, faceNoX, shots);
 
       // Then
       expect(summary).toEqual({
@@ -198,7 +203,7 @@ describe("summarizeDistance", () => {
       ]);
       const oneRing = face("face-one", [ring("6", 6, 1, "#FFF200")]);
       const results = [twoRings, oneRing].map(
-        (f) => summarizeDistance("d-1", f, []).topScores,
+        (f) => summarizeDistance(arrowDistance, f, []).topScores,
       );
 
       // Then
@@ -214,7 +219,7 @@ describe("summarizeDistance", () => {
       // Given
 
       // When
-      const summary = summarizeDistance("d-1", faceX, []);
+      const summary = summarizeDistance(arrowDistance, faceX, []);
 
       // Then
       expect(summary).toEqual({
@@ -237,13 +242,51 @@ describe("summarizeDistance", () => {
       // When
       const shots = [shot("d-1", "10", 10)];
       const faces = [undefined, { id: "face-blank", target_face_spots: [] }];
-      const results = faces.map((f) => summarizeDistance("d-1", f, shots));
+      const results = faces.map((f) =>
+        summarizeDistance(arrowDistance, f, shots),
+      );
 
       // Then
       expect(results).toEqual([
         { total: 10, average: 10, topScores: null },
         { total: 10, average: 10, topScores: null },
       ]);
+    });
+  });
+
+  describe("小計入力の距離の場合", () => {
+    it("小計300の6エンド×6射の距離は、合計300、平均の分母36で、最高点数などは集計しない", () => {
+      // Given
+
+      // When
+      const totalDistance: Distance = {
+        ...distance("d-total", "a", "face-x"),
+        mode: "total",
+        total: 300,
+      };
+      const summary = summarizeDistance(totalDistance, faceX, []);
+
+      // Then
+      expect(summary).toEqual({
+        total: 300,
+        average: 300 / 36,
+        topScores: null,
+      });
+    });
+
+    it("未入力の距離は、合計0で、平均を持たない", () => {
+      // Given
+
+      // When
+      const unentered: Distance = {
+        ...distance("d-total", "a", "face-x"),
+        mode: "total",
+        total: null,
+      };
+      const summary = summarizeDistance(unentered, faceX, []);
+
+      // Then
+      expect(summary).toEqual({ total: 0, average: null, topScores: null });
     });
   });
 });
@@ -391,6 +434,52 @@ describe("summarizeRound", () => {
       expect(summary).toEqual({ total: 0, average: null, topScores: null });
     });
   });
+
+  describe("小計入力の距離がある場合", () => {
+    it("合計は矢の和と小計の和、平均の分母は矢の本数と小計入力の距離の総エンド数×射数/エンドの和で、最高点数などは集計しない", () => {
+      // Given
+      // 素点入力の距離に、10点25本とM5本(和250、30本)を記録する。
+      const shots = Array.from({ length: 30 }, (_, i) =>
+        i < 25
+          ? shot("d-shots", "10", 10, {
+              end_number: Math.floor(i / 6) + 1,
+              shot_number: (i % 6) + 1,
+            })
+          : shot("d-shots", "M", 0, {
+              end_number: Math.floor(i / 6) + 1,
+              shot_number: (i % 6) + 1,
+            }),
+      );
+      const distances: Distance[] = [
+        distance("d-shots", "a", "face-x"),
+        { ...distance("d-total", "b", "face-x"), mode: "total", total: 300 },
+      ];
+
+      // When
+      const summary = summarizeRound(distances, [faceX], shots);
+
+      // Then
+      expect(summary).toEqual({
+        total: 550,
+        average: 550 / 66,
+        topScores: null,
+      });
+    });
+
+    it("未入力の小計入力の距離と矢の無い距離だけなら、合計0で、平均を持たない", () => {
+      // Given
+
+      // When
+      const distances: Distance[] = [
+        { ...distance("d-total", "a", "face-x"), mode: "total", total: null },
+        distance("d-shots", "b", "face-x"),
+      ];
+      const summary = summarizeRound(distances, [faceX], []);
+
+      // Then
+      expect(summary).toEqual({ total: 0, average: null, topScores: null });
+    });
+  });
 });
 
 describe("endSubtotal", () => {
@@ -417,5 +506,21 @@ describe("endSubtotal", () => {
 
     // Then
     expect(results).toEqual([0, null]);
+  });
+});
+
+describe("distanceSubtotal", () => {
+  it("小計300の距離は300、未入力の小計入力の距離は0、素点の和50の距離は50になる", () => {
+    // Given
+
+    // When
+    const subtotals = [
+      distanceSubtotal(300, []),
+      distanceSubtotal(null, []),
+      distanceSubtotal(null, [10, 10, 10, 10, 10, 0]),
+    ];
+
+    // Then
+    expect(subtotals).toEqual([300, 0, 50]);
   });
 });

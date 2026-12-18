@@ -167,6 +167,24 @@ describe("RoundCards", () => {
     expect(within(owned).getByTestId("round-menu-trigger")).toBeInTheDocument();
     expect(within(teammate).queryByTestId("round-menu-trigger")).toBeNull();
   });
+
+  it("近射のカードは、距離ごとの一覧の場所に射数を単位付きで出し、合計点と開始のボタンの文言を出さない", () => {
+    // Given
+    // When
+    const card = renderRound({
+      mode: "blank_bale",
+      arrowCount: 120,
+      distances: [],
+      total: 0,
+    });
+
+    // Then
+    const arrowCount = roundsText("arrowCountUnit", { count: "120" });
+    expect(card).toHaveTextContent(arrowCount);
+    // 合計点の列は射数のセルの後ろに続くので、射数で終われば合計点が出ていない。
+    expect(card.textContent?.endsWith(arrowCount)).toBe(true);
+    expect(card).not.toHaveTextContent(roundsText("startBlankBale"));
+  });
 });
 
 describe("RoundCards のメニュー", () => {

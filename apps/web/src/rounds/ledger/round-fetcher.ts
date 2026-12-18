@@ -29,7 +29,7 @@ export type RoundFetcher = {
 // 取得する列。削除したラウンドと距離の行は取得しない(`LIVE_ROWS`)。取り消した矢は行が無い。
 // 所有者は別名`owners`で、射手の番号と名前とともに全員を受ける。招待コードは別名`invite`で、所有者だけに有効な1行が返る(無ければnull)。
 const ROUND_SELECT =
-  "id, name, date, format, bow_type, status, owners:round_owners(user_id, shooter_number, created_at, users(name)), invite:round_invites(code, expires_at), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number))";
+  "id, name, date, format, bow_type, status, mode, arrow_count, owners:round_owners(user_id, shooter_number, created_at, users(name)), invite:round_invites(code, expires_at), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, mode, total, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number))";
 
 const LIVE_ROWS = [
   { op: "is", column: "disabled_at", value: null },

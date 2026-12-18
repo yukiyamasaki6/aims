@@ -414,7 +414,7 @@ where p.pronamespace = 'public'::regnamespace;
 --   RPC、アカウント削除（delete_account）、履歴の取得（rounds_list、distances_list）と出力の読取（rounds_export）、一括の取得の関数（owned_rounds）、SELECTポリシーのヘルパー（owned_round_ids、is_team_member、is_team_admin）: authenticatedだけtrue。anonはfalse。
 --   history_rounds: 履歴の取得と出力の関数（SECURITY DEFINER）の内部だけが呼ぶため、どちらもfalse。
 --   purge_account: 復元の手順（recovery/mechanism.md）だけが所有者のpostgresで呼ぶ内部関数のため、どちらもfalse。
---   is_round_editor、shot_fits、distance_config_over_limit: RPC（SECURITY DEFINER）の内部だけが呼ぶため、どちらもfalse。
+--   is_round_editor、shot_fits、distance_config_over_limit、distance_subtotal、distance_total_limit: RPC（SECURITY DEFINER）の内部だけが呼ぶため、どちらもfalse。
 --   ensure_email_identity: authenticatedだけtrue。anonはfalse（メールの手段の作成は呼び出した本人だけ）。
 --   トリガー関数（handle_new_user, set_updated_at, keep_email_identity, require_round_owner, keep_user_name, require_team_admin）: EXECUTEはCREATE TRIGGERの時点で検査されるため、どちらもfalse。
 -- 新しい関数を追加したら、PUBLICからREVOKEし、この表に行を追加する。
@@ -436,10 +436,10 @@ insert into rls_fn_expected (signature, role_name, can_execute) values
 
   ('public.clear_shots(jsonb)', 'anon', false),
   ('public.clear_shots(jsonb)', 'authenticated', true),
-  ('public.create_distance(uuid,uuid,uuid,text,bigint,bigint,bigint,uuid,boolean)', 'anon', false),
-  ('public.create_distance(uuid,uuid,uuid,text,bigint,bigint,bigint,uuid,boolean)', 'authenticated', true),
-  ('public.create_round(uuid,uuid,text,date,text,text,jsonb)', 'anon', false),
-  ('public.create_round(uuid,uuid,text,date,text,text,jsonb)', 'authenticated', true),
+  ('public.create_distance(uuid,uuid,uuid,text,bigint,bigint,bigint,uuid,boolean,text)', 'anon', false),
+  ('public.create_distance(uuid,uuid,uuid,text,bigint,bigint,bigint,uuid,boolean,text)', 'authenticated', true),
+  ('public.create_round(uuid,uuid,text,date,text,text,jsonb,text)', 'anon', false),
+  ('public.create_round(uuid,uuid,text,date,text,text,jsonb,text)', 'authenticated', true),
   ('public.create_team(text)', 'anon', false),
   ('public.create_team(text)', 'authenticated', true),
   ('public.delete_account(uuid)', 'anon', false),
@@ -454,6 +454,10 @@ insert into rls_fn_expected (signature, role_name, can_execute) values
   ('public.disable_round(uuid,uuid)', 'authenticated', true),
   ('public.distance_config_over_limit(numeric,numeric,numeric)', 'anon', false),
   ('public.distance_config_over_limit(numeric,numeric,numeric)', 'authenticated', false),
+  ('public.distance_subtotal(uuid,bigint)', 'anon', false),
+  ('public.distance_subtotal(uuid,bigint)', 'authenticated', false),
+  ('public.distance_total_limit(uuid,bigint,bigint)', 'anon', false),
+  ('public.distance_total_limit(uuid,bigint,bigint)', 'authenticated', false),
   ('public.distances_list(uuid[],text,text,text,text,jsonb,integer,date,date,jsonb)', 'anon', false),
   ('public.distances_list(uuid[],text,text,text,text,jsonb,integer,date,date,jsonb)', 'authenticated', true),
   ('public.email_otp_access_token_hook(jsonb)', 'anon', false),
