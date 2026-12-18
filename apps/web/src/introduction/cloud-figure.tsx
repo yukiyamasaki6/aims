@@ -12,66 +12,42 @@ import {
   PHONE_WIDTH,
   PhoneFrame,
 } from "./phone-frame";
-import { PresetCard, standardCardTarget } from "./preset-card";
 import { StandardTarget } from "./standard-target";
 
-// cloud の項目の図。左のスマホから、上のクラウド(プリセットのカード1枚)を経て、右のノートPCへ、矢印でつなぐ。
-// 構成: Phone・Cloud(クラウドの輪郭と、プリセットのカード)・Laptop・矢印2本。まとまりごとに、元の形の座標(自然な座標)のまま Group で拡大する。端末側の矢印の端は定数、クラウド側の端はカードの縁から導き、スマホとノートPCは矢印の端から導く。
+// cloud の項目の図。左のスマホと右のノートPCを、上のクラウド(中は空)の中を通る1本の両向きの矢印でつなぐ。
+// 構成: Phone・CloudOutline・Laptop・矢印1本。まとまりごとに、元の形の座標(自然な座標)のまま Group で拡大する。矢印の両端は定数で、スマホとノートPCは矢印の端から導く。
 // 配置: クラウドを上の中央、スマホを左下、ノートPCを右下に置く。
 // 絵は設計の座標(クラウドの左上を原点)で描き、全体を拡大率Kで拡大して、viewBoxの中央に置く。線の太さは、拡大率の逆数で補正して、図の座標で12にする。
 const K = 1.295;
 // 矢印の端と、周りの要素との隙間は、図の座標で14。端から周りの要素の線の中心までは、隙間に線の太さを足した距離にする。
 const REACH = (FIGURE_GAP + FIGURE_LINE) / K;
 
-// クラウドの輪郭(半径の違う円弧4つ)。自然な座標の外接の範囲は、横554〜982.7・縦201.8〜478で、CLOUD_BOX はその左上(カードを置く基準)。
+// クラウドの輪郭(半径の違う円弧4つ)。自然な座標の外接の上端は201.8。
 const CLOUD_PATH =
   "M642 478H917A64 64 0 0 0 950 358.2A74 74 0 0 0 858 284A110 110 0 0 0 642 302A88 88 0 0 0 642 478Z";
-const CLOUD_BOX = { left: 554, top: 201.8 };
-const CLOUD_SCALE = 0.9;
-// 雲の輪郭は、カードの拡大率 CLOUD_SCALE より大きい拡大率 OUTLINE_SCALE で、位置 OUTLINE_ORIGIN に描く(設計の座標)。輪郭の上端の高さ CLOUD_OUTLINE_TOP は、この位置と拡大率から決まる(図全体の範囲の上端)。
+// 雲の輪郭は、拡大率 OUTLINE_SCALE で、位置 OUTLINE_ORIGIN に描く(設計の座標)。輪郭の上端の高さ CLOUD_OUTLINE_TOP は、この位置と拡大率から決まる(図全体の範囲の上端)。
 const OUTLINE_SCALE = 1.26;
 const OUTLINE_ORIGIN = { x: -775.206, y: -285.268 };
-const CLOUD_OUTLINE_TOP = OUTLINE_ORIGIN.y + CLOUD_BOX.top * OUTLINE_SCALE;
-// クラウドの中のプリセットのカード(しおりなし。自然な座標)。クラウドの輪郭との余白が均等になる位置と大きさ。
-const CARD = { x: 623, y: 321.5, width: 290 };
+const CLOUD_OUTLINE_TOP = OUTLINE_ORIGIN.y + 201.8 * OUTLINE_SCALE;
 
-// 雲の輪郭を広げた分だけ、カードと矢印のカード側の端を下げる量(設計の座標。輪郭の中のカードの余白が均等に保たれる値)。
-const CARD_DROP = 36.371;
-
-// 矢印1(スマホ→カード)は、スマホの真上から垂直に出て、クラウドの中のカードの左の縁に水平に入る。矢印2(カード→ノートPC)は、カードの右の縁から水平に出て、ノートPCの真上に垂直に降りる。どちらも四分の一の楕円弧で、端とカード・端末との隙間は同じ。
-// 端末側の端(設計の座標)は、矢印1の始点(スマホの真上)と矢印2の終点(ノートPCの真上)。雲の輪郭の円弧の外側に、スマホ・ノートPCが入る位置。
-const ARROW1_START = { x: -150.785, y: 344.189 };
-const ARROW2_END = { x: 536.941, y: 362.058 };
+// 矢印の軸は、スマホの真上の始点 ARROW_START から垂直に上がり、雲の中を通って、ノートPCの真上の終点 ARROW_END へ垂直に降りる3次ベジエ曲線。
+// 2つの制御点は、端の真上の高さ ARROW_CONTROL_Y にあり、曲線のいちばん高い所が雲の中にくる。矢印は雲の上に描き、雲の中でも見える。雲の輪郭は、矢印と交わる所を切り欠く。矢じりは両端に付け、同期が双方向であることを示す。
+const ARROW_START = { x: -150.785, y: 344.189 };
+const ARROW_END = { x: 536.941, y: 362.058 };
+const ARROW_CONTROL_Y = 110;
 const PHONE_SCALE = 1.3;
 const LAPTOP_SCALE = 1.4;
 
-// クラウドの自然な座標を、設計の座標にする。
-const cloudAt = (x: number, y: number) => ({
-  x: (x - CLOUD_BOX.left) * CLOUD_SCALE,
-  y: (y - CLOUD_BOX.top) * CLOUD_SCALE,
-});
-// カード側の端。横は縁から隙間14の位置。高さは、端末側の端から横の距離と同じだけ上の位置を、カードを下げた分だけ下げる。
-const ARROW1_END_X = cloudAt(CARD.x, CARD.y).x - REACH;
-const ARROW1_END = {
-  x: ARROW1_END_X,
-  y: ARROW1_START.y - (ARROW1_END_X - ARROW1_START.x) + CARD_DROP,
-};
-const ARROW2_START_X = cloudAt(CARD.x + CARD.width, CARD.y).x + REACH;
-const ARROW2_START = {
-  x: ARROW2_START_X,
-  y: ARROW2_END.y - (ARROW2_END.x - ARROW2_START_X) + CARD_DROP,
-};
-
-// スマホ(自然な座標は、PhoneFrame の基準。左上が原点)。上の辺の中心が、矢印1の始点の真下(隙間14)にくる。
+// スマホ(自然な座標は、PhoneFrame の基準。左上が原点)。上の辺の中心が、矢印の始点の真下(隙間14)にくる。
 const PHONE = {
-  left: ARROW1_START.x - (PHONE_WIDTH * PHONE_SCALE) / 2,
-  top: ARROW1_START.y + REACH,
+  left: ARROW_START.x - (PHONE_WIDTH * PHONE_SCALE) / 2,
+  top: ARROW_START.y + REACH,
 };
-// ノートPC(自然な座標の、画面の上の辺の中心は x=1153、上の辺の線の中心は y=625、土台の半幅は 167)。上の辺の中心が、矢印2の終点の真下(隙間14)にくる。
+// ノートPC(自然な座標の、画面の上の辺の中心は x=1153、上の辺の線の中心は y=625、土台の半幅は 167)。上の辺の中心が、矢印の終点の真下(隙間14)にくる。
 const LAPTOP = { centerX: 1153, top: 625, halfWidth: 167 };
 const LAPTOP_ORIGIN = {
-  x: ARROW2_END.x - LAPTOP.centerX * LAPTOP_SCALE,
-  y: ARROW2_END.y + REACH - LAPTOP.top * LAPTOP_SCALE,
+  x: ARROW_END.x - LAPTOP.centerX * LAPTOP_SCALE,
+  y: ARROW_END.y + REACH - LAPTOP.top * LAPTOP_SCALE,
 };
 
 // 図全体の範囲(設計の座標)を、viewBoxの中央に置く。左端はスマホ、上端は雲の輪郭、右端はノートPC、下端はスマホで決まる。
@@ -89,10 +65,7 @@ const { x: TRANSLATE_X, y: TRANSLATE_Y } = centeringOffset(
   K,
 );
 
-const ARROW_PATHS = [
-  `M${ARROW1_START.x} ${ARROW1_START.y}A${ARROW1_END.x - ARROW1_START.x} ${ARROW1_START.y - ARROW1_END.y} 0 0 1 ${ARROW1_END.x} ${ARROW1_END.y}`,
-  `M${ARROW2_START.x} ${ARROW2_START.y}A${ARROW2_END.x - ARROW2_START.x} ${ARROW2_END.y - ARROW2_START.y} 0 0 1 ${ARROW2_END.x} ${ARROW2_END.y}`,
-];
+const ARROW_PATH = `M${ARROW_START.x} ${ARROW_START.y}C${ARROW_START.x} ${ARROW_CONTROL_Y} ${ARROW_END.x} ${ARROW_CONTROL_Y} ${ARROW_END.x} ${ARROW_END.y}`;
 
 // 拡大率scaleの、自然な座標のまとまり。線の太さは、拡大率の逆数で補正する。
 function Group({
@@ -131,7 +104,7 @@ function Phone() {
   );
 }
 
-// 雲の輪郭。内側は背景色で塗り、線は矢印(軸と矢じり)の周りを隙間14で切り欠く。
+// 雲の輪郭。内側は背景色で塗り、線は矢印(軸と両端の矢じり)の周りを隙間14で切り欠く。
 function CloudOutline() {
   const outline = { ...OUTLINE_ORIGIN, scale: OUTLINE_SCALE };
   // 切り欠きの太さ。矢印の線の太さに、両側の隙間を足す。
@@ -143,15 +116,13 @@ function CloudOutline() {
         <rect {...area} fill="white" stroke="none" />
         <g stroke="black" fill="black">
           <ArrowheadMarker id="cloud-figure-cut-head" k={K} width={cut} />
-          {ARROW_PATHS.map((d) => (
-            <path
-              key={d}
-              d={d}
-              fill="none"
-              strokeWidth={cut}
-              markerEnd="url(#cloud-figure-cut-head)"
-            />
-          ))}
+          <path
+            d={ARROW_PATH}
+            fill="none"
+            strokeWidth={cut}
+            markerStart="url(#cloud-figure-cut-head)"
+            markerEnd="url(#cloud-figure-cut-head)"
+          />
         </g>
       </mask>
       <Group {...outline}>
@@ -163,24 +134,6 @@ function CloudOutline() {
         </Group>
       </g>
     </>
-  );
-}
-
-function Cloud() {
-  return (
-    <Group
-      x={-CLOUD_BOX.left * CLOUD_SCALE}
-      y={-CLOUD_BOX.top * CLOUD_SCALE + CARD_DROP}
-      scale={CLOUD_SCALE}
-    >
-      <PresetCard
-        x={CARD.x}
-        y={CARD.y}
-        width={CARD.width}
-        bookmark={false}
-        target={standardCardTarget(1 / (K * CLOUD_SCALE))}
-      />
-    </Group>
   );
 }
 
@@ -229,11 +182,12 @@ export function CloudFigure() {
       >
         <Phone />
         <CloudOutline />
-        <Cloud />
         <Laptop />
-        {ARROW_PATHS.map((d) => (
-          <path key={d} d={d} markerEnd="url(#cloud-figure-arrowhead)" />
-        ))}
+        <path
+          d={ARROW_PATH}
+          markerStart="url(#cloud-figure-arrowhead)"
+          markerEnd="url(#cloud-figure-arrowhead)"
+        />
       </g>
     </FigureSvg>
   );
