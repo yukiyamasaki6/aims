@@ -1,6 +1,14 @@
-// CSVの組立て。出力の関数(rounds_export)が返す項目を、22列の行にする(列の名前・意味・順、空欄の規則、ラウンド名の符号化は固定)。
+// CSVの組立て。出力の関数(rounds_export)が返す項目を、26列の行にする(列の名前・意味・順、空欄の規則、ラウンド名の符号化は固定)。
+// 1行は、矢1本か、矢の行を持たない記録1件(矢の無い距離、小計入力の距離、距離の無いラウンド、近射)を表す。
 import type { Tables } from "@/database-types";
-import { scoreKeysFor, type TargetFaceOption } from "@/rounds";
+import {
+  type DistanceMode,
+  distanceArrows,
+  distanceSubtotal,
+  type RoundMode,
+  scoreKeysFor,
+  type TargetFaceOption,
+} from "@/rounds";
 
 type RoundExportShot = {
   endNumber: Tables<"shots">["end_number"];
@@ -12,7 +20,7 @@ type RoundExportShot = {
   shooterName: Tables<"users">["name"];
 };
 
-// `number`は、ラウンドの有効な全距離の中の射つ順の番号。`shots`は有効な矢で、エンドとマス番号の順である。
+// `number`は、ラウンドの有効な全距離の中の射つ順の番号。`shots`は有効な矢で、エンドとマス番号の順である。`total`は小計入力の距離の小計(未入力はnull)。
 type RoundExportDistance = {
   number: number;
   isMarked: Tables<"distances">["is_marked"];
@@ -20,15 +28,19 @@ type RoundExportDistance = {
   arrowsPerEnd: Tables<"distances">["arrows_per_end"];
   totalEnds: Tables<"distances">["total_ends"];
   targetFaceId: Tables<"distances">["target_face_id"];
+  mode: DistanceMode;
+  total: Tables<"distances">["total"];
   shots: RoundExportShot[];
 };
 
-// 出力の1項目。`distances`は射つ順である。
+// 出力の1項目。`distances`は射つ順である。`arrowCount`は近射の射数で、近射でなければnull。
 export type RoundExportItem = {
   name: Tables<"rounds">["name"];
   roundDate: Tables<"rounds">["date"];
   format: Tables<"rounds">["format"];
   bowType: Tables<"rounds">["bow_type"];
+  mode: RoundMode;
+  arrowCount: Tables<"rounds">["arrow_count"];
   distances: RoundExportDistance[];
 };
 
@@ -45,9 +57,11 @@ const COLUMN_NAMES = [
   "round_number",
   "date",
   "name",
+  "round_mode",
   "format",
   "bow_type",
   "round_total",
+  "round_arrows",
   "distance_number",
   "is_marked",
   "distance",
@@ -56,7 +70,9 @@ const COLUMN_NAMES = [
   "rings",
   "arrows_per_end",
   "total_ends",
+  "distance_mode",
   "distance_total",
+  "distance_arrows",
   "end_number",
   "end_total",
   "shot_number",
@@ -66,8 +82,8 @@ const COLUMN_NAMES = [
   "shooter_name",
 ];
 
-// 距離の列(7〜15列目)と、矢の列(16〜22列目)の数。
-const DISTANCE_COLUMN_COUNT = 9;
+// 距離の列(9〜19列目)と、矢の列(20〜26列目)の数。
+const DISTANCE_COLUMN_COUNT = 11;
 const SHOT_COLUMN_COUNT = 7;
 
 function emptyCells(count: number): CsvCell[] {
@@ -86,8 +102,42 @@ function csvLineOf(cells: readonly CsvCell[]): string {
   return `${line}\r\n`;
 }
 
-function totalOf(shots: readonly RoundExportShot[]): number {
-  return shots.reduce((sum, shot) => sum + shot.scoreInt, 0);
+// 距離の小計(画面の小計と同じ式)。
+function distanceTotalOf(distance: RoundExportDistance): number {
+  return distanceSubtotal(
+    distance.total,
+    distance.shots.map((shot) => shot.scoreInt),
+  );
+}
+
+// 距離で射った本数(詳細の平均点の分母と同じ値)。
+function distanceArrowsOf(distance: RoundExportDistance): number {
+  return distanceArrows({
+    mode: distance.mode,
+    total: distance.total,
+    totalEnds: distance.totalEnds,
+    arrowsPerEnd: distance.arrowsPerEnd,
+    shotCount: distance.shots.length,
+  });
+}
+
+function sumOf(values: readonly number[]): number {
+  return values.reduce((sum, value) => sum + value, 0);
+}
+
+// ラウンドの列。近射の合計点は、画面が表示しないので空欄にし、射った本数は射数にする。ほかのラウンドの合計点と射った本数は距離の値の和で、距離が無ければ0である。
+function roundCellsOf(item: RoundExportItem, roundNumber: number): CsvCell[] {
+  const blankBale = item.mode === "blank_bale";
+  return [
+    roundNumber,
+    item.roundDate,
+    item.name,
+    item.mode,
+    item.format,
+    item.bowType,
+    blankBale ? "" : sumOf(item.distances.map(distanceTotalOf)),
+    blankBale ? item.arrowCount : sumOf(item.distances.map(distanceArrowsOf)),
+  ];
 }
 
 function distanceCellsOf(
@@ -107,11 +157,13 @@ function distanceCellsOf(
       .join("-"),
     distance.arrowsPerEnd,
     distance.totalEnds,
-    totalOf(distance.shots),
+    distance.mode,
+    distanceTotalOf(distance),
+    distanceArrowsOf(distance),
   ];
 }
 
-// 矢1本を1行にする。矢が無い距離は、矢の列を空欄にした1行にする。
+// 矢1本を1行にする。矢が無い距離(小計入力の距離を含む)は、矢の列を空欄にした1行にする。
 function shotCellRowsOf(shots: readonly RoundExportShot[]): CsvCell[][] {
   if (shots.length === 0) return [emptyCells(SHOT_COLUMN_COUNT)];
   const endTotals = new Map<number, number>();
@@ -145,14 +197,8 @@ function roundExportItemCsvOf(input: {
   targetFaces: ReadonlyMap<string, TargetFaceOption>;
 }): string {
   const { item, roundNumber, targetFaces } = input;
-  const roundCells: CsvCell[] = [
-    roundNumber,
-    item.roundDate,
-    item.name,
-    item.format,
-    item.bowType,
-    totalOf(item.distances.flatMap((distance) => distance.shots)),
-  ];
+  const roundCells = roundCellsOf(item, roundNumber);
+  // 距離の無いラウンド(近射を含む)は、距離と矢の列を空欄にした1行にする。
   if (item.distances.length === 0) {
     return csvLineOf([
       ...roundCells,

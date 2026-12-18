@@ -804,7 +804,8 @@ describe("距離の編集", () => {
     await saveUnfitConfig();
 
     // Then
-    expect(screen.getByText(t("distanceLocked"))).toBeInTheDocument();
+    expect(screen.getByTestId("target-face-picker-trigger")).toBeDisabled();
+    expect(screen.getAllByText(t("distanceLocked")).length).toBeGreaterThan(0);
   });
 
   it("距離を足すと、足した距離の編集を開く", async () => {

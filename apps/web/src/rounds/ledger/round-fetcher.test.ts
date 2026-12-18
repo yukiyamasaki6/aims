@@ -10,7 +10,7 @@ import type { ServerRound } from "./core";
 import { createRoundFetcher, type RoundReadDatabase } from "./round-fetcher";
 
 const ROUND_COLUMNS =
-  "id, name, date, format, bow_type, status, owners:round_owners(user_id, shooter_number, created_at, users(name)), invite:round_invites(code, expires_at), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number))";
+  "id, name, date, format, bow_type, status, mode, arrow_count, owners:round_owners(user_id, shooter_number, created_at, users(name)), invite:round_invites(code, expires_at), distances(id, position_key, distance, total_ends, arrows_per_end, target_face_id, is_marked, mode, total, shots(distance_id, end_number, shooter_number, score_str, score_int, shot_number))";
 
 const LIVE_ROWS = [
   { op: "is", column: "disabled_at", value: null },
@@ -40,6 +40,8 @@ function serverRound(id: string, status = "in_progress"): ServerRound {
     format: "outdoor",
     bow_type: "recurve",
     status: status as ServerRound["status"],
+    mode: "target",
+    arrow_count: null,
     owners: [
       {
         user_id: "user-1",
@@ -58,6 +60,8 @@ function serverRound(id: string, status = "in_progress"): ServerRound {
         arrows_per_end: 6,
         target_face_id: "face-1",
         is_marked: true,
+        mode: "shots",
+        total: null,
         shots: [],
       },
     ],

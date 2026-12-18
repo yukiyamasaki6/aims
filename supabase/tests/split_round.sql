@@ -3,7 +3,7 @@
 
 begin;
 
-select plan(10);
+select plan(12);
 
 create temp table sr_id (alias text primary key, id uuid not null);
 insert into sr_id (alias, id) values
@@ -15,6 +15,10 @@ insert into sr_id (alias, id) values
   ('D2',  'a7000000-0000-0000-0000-000000000202'),
   ('D3',  'a7000000-0000-0000-0000-000000000203'),
   ('DX',  'a7000000-0000-0000-0000-000000000204'),
+  ('RB',  'a7000000-0000-0000-0000-000000000103'),
+  ('RT',  'a7000000-0000-0000-0000-000000000104'),
+  ('DT',  'a7000000-0000-0000-0000-000000000205'),
+  ('DU',  'a7000000-0000-0000-0000-000000000206'),
   ('F1',  'a1000000-0000-0000-0000-000000000001'),
   ('F2',  'a1000000-0000-0000-0000-000000000002');
 
@@ -85,6 +89,19 @@ insert into public.round_owners (round_id, user_id) values
 insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id)
 select ('a7000000-0000-0000-0000-' || lpad((1000 - n)::text, 12, '0'))::uuid, pg_temp.id('R27'), lpad(n::text, 12, '0'), n, 6, 6, pg_temp.id('F1')
 from generate_series(1, 27) as n;
+
+-- RB: 射数120の近射。RT: 小計300の小計入力の距離DTと、未入力の小計入力の距離DUを持つラウンド。
+insert into public.rounds (id, name, date, format, bow_type, mode, arrow_count) values
+  (pg_temp.id('RB'), 'Split Blank Bale', '2026-01-01', 'outdoor', 'recurve', 'blank_bale', 120),
+  (pg_temp.id('RT'), 'Split Total', '2026-01-01', 'outdoor', 'recurve', 'target', null);
+insert into public.round_owners (round_id, user_id) values
+  (pg_temp.id('RB'), pg_temp.id('U')),
+  (pg_temp.id('RB'), pg_temp.id('O')),
+  (pg_temp.id('RT'), pg_temp.id('U')),
+  (pg_temp.id('RT'), pg_temp.id('O'));
+insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id, mode, total) values
+  (pg_temp.id('DT'), pg_temp.id('RT'), 'a', 70, 6, 6, pg_temp.id('F1'), 'total', 300),
+  (pg_temp.id('DU'), pg_temp.id('RT'), 'b', 50, 6, 6, pg_temp.id('F1'), 'total', null);
 
 -- 元のラウンドの、分離で変えない内容。
 create function pg_temp.source_snapshot() returns jsonb
@@ -219,6 +236,26 @@ select is(
     (select string_agg(n::text, ' ' order by n) from generate_series(1, 27) as n)
   ],
   '27個目の距離の並び順の値はzaになり、距離の順は元と一致する'
+);
+
+set local role authenticated;
+
+insert into sr_id (alias, id) select 'NEWB', public.split_round(pg_temp.id('RB'));
+insert into sr_id (alias, id) select 'NEWT', public.split_round(pg_temp.id('RT'));
+
+reset role;
+
+select is(
+  (select format('%s/%s', mode, arrow_count) from public.rounds where id = pg_temp.id('NEWB')),
+  'blank_bale/120',
+  '近射を分離すると、新しいラウンドは種類と射数を写す'
+);
+
+select is(
+  (select string_agg(format('%s/%s', mode, coalesce(total::text, '-')), ' ' order by position_key, id)
+  from public.distances where round_id = pg_temp.id('NEWT')),
+  'total/300 total/-',
+  '小計入力の距離を分離すると、新しい距離は入力方式と小計(未入力を含む)を写す'
 );
 
 select * from finish();

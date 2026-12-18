@@ -22,6 +22,7 @@ import {
   shotCleared,
   shotRecorded,
 } from "./round-op-test-helpers";
+import { seedTargetFace } from "./target-face-test-helpers";
 
 const ring = (scoreStr: string, scoreInt: number, zIndex: number) => ({
   score_str: scoreStr,
@@ -59,6 +60,8 @@ const distance1 = {
   arrows_per_end: 6,
   target_face_id: "face-1",
   is_marked: true,
+  mode: "shots" as const,
+  total: null,
 };
 
 const base: RoundTables = roundTablesFromServer({
@@ -840,6 +843,8 @@ describe("round.created", () => {
           bowType: "compound",
         },
         status: "in_progress",
+        mode: "target",
+        arrowCount: null,
         disabled: false,
         readOnly: false,
       },
@@ -854,6 +859,8 @@ describe("round.created", () => {
           arrows_per_end: 3,
           target_face_id: "face-1",
           is_marked: true,
+          mode: "shots",
+          total: null,
           disabled: false,
         },
       ],
@@ -925,6 +932,8 @@ const reopeningDistance = {
   arrows_per_end: 3,
   target_face_id: "face-1",
   is_marked: true,
+  mode: "shots" as const,
+  total: null,
 };
 const reopeningShot = (shotNumber: number, scoreStr = "10", endNumber = 1) => ({
   distance_id: "d-1",
@@ -1067,5 +1076,429 @@ describe("reopeningRequired", () => {
       // Then
       expect(result).toBe(false);
     });
+  });
+});
+
+// 小計入力の距離と近射(`rounds/aggregate-input`)。上限は的の最高点で決まるので、シードの的を使う(屋外122cmは最高点10、フィールド80cmは最高点6)。
+const OUTDOOR_FACE = seedTargetFace("A1");
+const FIELD_FACE = seedTargetFace("A10");
+const seedFaces = [OUTDOOR_FACE, FIELD_FACE];
+
+// 屋外の小計入力の距離(6エンド×6射、上限360)。
+const outdoorTotal = (overrides: Record<string, unknown> = {}) => ({
+  id: "d-1",
+  position_key: "a",
+  distance: 70,
+  total_ends: 6,
+  arrows_per_end: 6,
+  target_face_id: OUTDOOR_FACE.id,
+  is_marked: true,
+  mode: "total",
+  total: null,
+  ...overrides,
+});
+// 素点入力の距離(屋外、6エンド×6射)。
+const outdoorShots = (overrides: Record<string, unknown> = {}) =>
+  outdoorTotal({ mode: "shots", ...overrides });
+
+function aggregateTables(
+  distances: Record<string, unknown>[],
+  {
+    shots = [],
+    status = "in_progress",
+    format = "outdoor",
+  }: {
+    shots?: Shot[];
+    status?: "in_progress" | "completed";
+    format?: string;
+  } = {},
+): RoundTables {
+  return roundTablesFromServer({
+    status,
+    roundConfig: {
+      name: "R",
+      roundDate: "2026-09-01",
+      format,
+      bowType: "recurve",
+    },
+    distances,
+    shots,
+  } as never);
+}
+
+const applySeed = (tables: RoundTables, operation: SyncOperation) =>
+  applyOperation(tables, pending(operation), seedFaces);
+const distanceRow = (tables: RoundTables, id = "d-1") =>
+  tables.distances.find((d) => d.id === id);
+const arrowCountUpdate = (arrowCount: number, eventId = `e-${arrowCount}`) =>
+  roundUpdated({ eventId, changes: { arrowCount } } as never);
+
+// 作成したばかりの近射(射数0、距離なし)。
+function blankBale(): RoundTables {
+  const operation = roundCreated({
+    mode: "blank_bale",
+    distances: [],
+  } as never);
+  if (operation.type !== "round.created") throw new Error("type");
+  return roundTablesFromCreated(operation);
+}
+
+// 素点入力の距離(d-1)の5エンド分の30本。10点22本、5点6本、M2本で、和は250。
+const thirtyShots: Shot[] = Array.from({ length: 30 }, (_, i) => {
+  const [scoreStr, scoreInt] =
+    i < 22 ? ["10", 10] : i < 28 ? ["5", 5] : ["M", 0];
+  return {
+    distance_id: "d-1",
+    end_number: Math.floor(i / 6) + 1,
+    shot_number: (i % 6) + 1,
+    shooter_number: 1,
+    score_str: scoreStr as string,
+    score_int: scoreInt as number,
+  };
+});
+
+describe("update_distance(distance.updated)の入力方式の切り替え", () => {
+  it("矢が無く小計が未入力の距離は、小計入力に変わり、小計は未入力のまま", () => {
+    // Given
+    const tables = aggregateTables([outdoorShots()]);
+
+    // When
+    const next = applySeed(tables, update({ mode: "total" }));
+
+    // Then
+    expect(distanceRow(next)).toMatchObject({ mode: "total", total: null });
+  });
+
+  it("矢のある距離は、小計入力に変わり、矢の点数の和を小計に引き継ぎ、その距離の矢を消す", () => {
+    // Given
+    const tables = aggregateTables([outdoorShots()], { shots: thirtyShots });
+
+    // When
+    const next = applySeed(tables, update({ mode: "total" }));
+
+    // Then
+    expect(distanceRow(next)).toMatchObject({ mode: "total", total: 250 });
+    expect(next.shots.filter((s) => s.distance_id === "d-1")).toEqual([]);
+  });
+
+  it("小計を入力済みの距離は、素点入力に変わり、小計を消す", () => {
+    // Given
+    const tables = aggregateTables([outdoorTotal({ total: 300 })]);
+
+    // When
+    const next = applySeed(tables, update({ mode: "shots" }));
+
+    // Then
+    expect(distanceRow(next)).toMatchObject({ mode: "shots", total: null });
+  });
+
+  it("今と同じ方式への切り替えは、何も変えない", () => {
+    // Given
+    const tables = aggregateTables([outdoorShots()], {
+      shots: thirtyShots.slice(0, 3),
+    });
+
+    // When
+    const next = applySeed(tables, update({ mode: "shots" }));
+
+    // Then
+    expect(next).toEqual(tables);
+  });
+});
+
+describe("update_distance(distance.updated)の小計", () => {
+  it("屋外の小計入力の距離は、0から上限(6エンド×6射×10点=360)までを反映し、上限を超える値は反映しない", () => {
+    // Given
+    const tables = aggregateTables([outdoorTotal()]);
+
+    // When
+    const totals = [360, 361, 0].map(
+      (total) => distanceRow(applySeed(tables, update({ total })))?.total,
+    );
+
+    // Then
+    expect(totals).toEqual([360, null, 0]);
+  });
+
+  it("フィールドの小計入力の距離は、上限が的の最高点で決まり(12エンド×3射×6点=216)、超える値は反映しない", () => {
+    // Given
+    const tables = aggregateTables(
+      [
+        outdoorTotal({
+          total_ends: 12,
+          arrows_per_end: 3,
+          target_face_id: FIELD_FACE.id,
+        }),
+      ],
+      { format: "field" },
+    );
+
+    // When
+    const totals = [216, 217].map(
+      (total) => distanceRow(applySeed(tables, update({ total })))?.total,
+    );
+
+    // Then
+    expect(totals).toEqual([216, null]);
+  });
+
+  it("素点入力の距離へは、小計を反映しない", () => {
+    // Given
+    const tables = aggregateTables([outdoorShots()]);
+
+    // When
+    const next = applySeed(tables, update({ total: 100 }));
+
+    // Then
+    expect(distanceRow(next)).toMatchObject({ mode: "shots", total: null });
+  });
+
+  it("効いたと確定した小計は、規則の判定をせずに反映する", () => {
+    // Given
+    const tables = aggregateTables([outdoorTotal()]);
+
+    // When
+    const next = applyOperation(
+      tables,
+      confirmed(update({ total: 361 }), ["total"]),
+      seedFaces,
+    );
+
+    // Then
+    expect(distanceRow(next)?.total).toBe(361);
+  });
+});
+
+describe("update_distance(distance.updated)の構成と小計", () => {
+  it("小計が新しい構成の上限以下なら、構成を反映する", () => {
+    // Given
+    const tables = aggregateTables([outdoorTotal({ total: 300 })]);
+
+    // When
+    const next = applySeed(
+      tables,
+      update({
+        config: {
+          totalEnds: 5,
+          arrowsPerEnd: 6,
+          targetFaceId: OUTDOOR_FACE.id,
+        },
+      }),
+    );
+
+    // Then
+    expect(distanceRow(next)).toMatchObject({
+      total_ends: 5,
+      arrows_per_end: 6,
+      total: 300,
+    });
+  });
+
+  it("小計が新しい構成の上限を超えるなら、構成の3項目とも反映せず、同じ操作の他の項目は反映する", () => {
+    // Given
+    const tables = aggregateTables([outdoorTotal({ total: 300 })]);
+
+    // When
+    const next = applySeed(
+      tables,
+      update({
+        distance: 40,
+        config: {
+          totalEnds: 4,
+          arrowsPerEnd: 6,
+          targetFaceId: OUTDOOR_FACE.id,
+        },
+      }),
+    );
+
+    // Then
+    expect(distanceRow(next)).toMatchObject({
+      total_ends: 6,
+      arrows_per_end: 6,
+      target_face_id: OUTDOOR_FACE.id,
+      distance: 40,
+      total: 300,
+    });
+  });
+});
+
+describe("record_shots(shot.recorded)と小計入力の距離", () => {
+  it("小計入力の距離への矢は、反映しない", () => {
+    // Given
+    const tables = aggregateTables([outdoorTotal()]);
+
+    // When
+    const next = applySeed(tables, shotRecorded());
+
+    // Then
+    expect(next.shots).toEqual([]);
+  });
+
+  it("素点入力から小計入力へ切り替えた後の距離への矢は、反映しない", () => {
+    // Given
+    const switched = applySeed(
+      aggregateTables([outdoorShots()], { shots: thirtyShots.slice(0, 3) }),
+      update({ mode: "total" }),
+    );
+
+    // When
+    const next = applySeed(switched, shotRecorded());
+
+    // Then
+    expect(next.shots).toEqual([]);
+  });
+});
+
+describe("update_round(round.updated)の射数", () => {
+  it("後勝ち: 近射の射数を続けて変えると、最後の値だけを変えた結果と同じになる", () => {
+    // Given
+    const created = blankBale();
+    const onlyLast = applySeed(created, arrowCountUpdate(25));
+
+    // When
+    const next = applyOperations(
+      created,
+      [pending(arrowCountUpdate(10)), pending(arrowCountUpdate(25))],
+      seedFaces,
+    );
+
+    // Then
+    expect(onlyLast).not.toEqual(created);
+    expect(next).toEqual(onlyLast);
+  });
+});
+
+describe("reopeningRequired(小計入力の距離と近射)", () => {
+  // 射数10で完了した近射。
+  function completedBlankBale(): RoundTables {
+    return applyOperations(
+      blankBale(),
+      [
+        pending(arrowCountUpdate(10)),
+        pending(
+          roundUpdated({ eventId: "e-c", changes: { status: "completed" } }),
+        ),
+      ],
+      seedFaces,
+    );
+  }
+
+  it("完了の近射で射数を変えると、入力中へ戻す必要がある", () => {
+    // Given
+    const tables = completedBlankBale();
+
+    // When
+    const result = reopeningRequired(tables, arrowCountUpdate(25), seedFaces);
+
+    // Then
+    expect(result).toBe(true);
+  });
+
+  it.each<[string, SyncOperation]>([
+    ["同じ射数", arrowCountUpdate(10, "e-same")],
+    [
+      "名前と実施日の変更",
+      roundUpdated({ changes: { name: "新", roundDate: "2026-10-01" } }),
+    ],
+  ])("完了の近射で、%sは戻す必要がない", (_name, op) => {
+    // Given
+    const tables = completedBlankBale();
+
+    // When
+    const result = reopeningRequired(tables, op, seedFaces);
+
+    // Then
+    expect(result).toBe(false);
+  });
+
+  it("完了のラウンドで小計を変えると、入力中へ戻す必要がある", () => {
+    // Given
+    const tables = aggregateTables([outdoorTotal({ total: 300 })], {
+      status: "completed",
+    });
+
+    // When
+    const result = reopeningRequired(tables, update({ total: 310 }), seedFaces);
+
+    // Then
+    expect(result).toBe(true);
+  });
+
+  it("完了のラウンドで矢の無い距離の入力方式を変えると、入力中へ戻す必要がある", () => {
+    // Given
+    const tables = aggregateTables([outdoorShots()], { status: "completed" });
+
+    // When
+    const result = reopeningRequired(
+      tables,
+      update({ mode: "total" }),
+      seedFaces,
+    );
+
+    // Then
+    expect(result).toBe(true);
+  });
+
+  it("完了のラウンドで矢のある距離を小計入力に切り替えると、入力中へ戻す必要がある", () => {
+    // Given
+    const tables = aggregateTables([outdoorShots()], {
+      status: "completed",
+      shots: thirtyShots.slice(0, 3),
+    });
+
+    // When
+    const result = reopeningRequired(
+      tables,
+      update({ mode: "total" }),
+      seedFaces,
+    );
+
+    // Then
+    expect(result).toBe(true);
+  });
+
+  it("完了のラウンドで小計入力の距離を素点入力に切り替えると、入力中へ戻す必要がある", () => {
+    // Given
+    const tables = aggregateTables([outdoorTotal({ total: 300 })], {
+      status: "completed",
+    });
+
+    // When
+    const result = reopeningRequired(
+      tables,
+      update({ mode: "shots" }),
+      seedFaces,
+    );
+
+    // Then
+    expect(result).toBe(true);
+  });
+
+  it("完了のラウンドで素点入力の距離を同じ素点入力にしても、戻す必要がない", () => {
+    // Given
+    const tables = aggregateTables([outdoorShots()], { status: "completed" });
+
+    // When
+    const result = reopeningRequired(
+      tables,
+      update({ mode: "shots" }),
+      seedFaces,
+    );
+
+    // Then
+    expect(result).toBe(false);
+  });
+
+  it("完了のラウンドで、上限を超えて効かない小計は戻す必要がない", () => {
+    // Given
+    const tables = aggregateTables([outdoorTotal({ total: 300 })], {
+      status: "completed",
+    });
+
+    // When
+    const result = reopeningRequired(tables, update({ total: 361 }), seedFaces);
+
+    // Then
+    expect(result).toBe(false);
   });
 });

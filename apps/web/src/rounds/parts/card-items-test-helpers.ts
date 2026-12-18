@@ -12,6 +12,8 @@ export function roundListItem(
     roundDate: "2026-09-15",
     format: "outdoor",
     bowType: "recurve",
+    mode: "target",
+    arrowCount: null,
     total,
     distances: [{ distance: 70, isMarked: true, total }],
     owned: true,

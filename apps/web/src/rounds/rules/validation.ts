@@ -1,5 +1,6 @@
-import { DISTANCE_LIMITS } from "./limits";
+import { ARROW_COUNT_MAX, DISTANCE_LIMITS } from "./limits";
 import type { Distance, RoundSettings, Shot } from "./round";
+import { distanceTotalLimit, type ScoringTargetFace } from "./scoring";
 
 // 構成の検証。どれもサーバーも拒否する条件で、端末が持っている値だけで判定できるため、送る前に同期的に検証する(送信後の非同期の誤りにしない)。
 
@@ -39,12 +40,13 @@ export type DistanceDraft = Omit<Distance, "total_ends" | "arrows_per_end"> & {
   arrows_per_end: number | null;
 };
 
-// 距離の誤りの種類。required: 未入力。notPositiveInteger: 1以上の整数でない。tooLarge: 上限を超える。shotsUnfit: 記録済みの矢が新しい構成に収まらない。
+// 距離の誤りの種類。required: 未入力。notPositiveInteger: 1以上の整数でない。tooLarge: 上限を超える。shotsUnfit: 記録済みの矢が新しい構成に収まらない。totalUnfit: 入力済みの小計が新しい構成の上限を超える。
 type DistanceConfigError =
   | "required"
   | "notPositiveInteger"
   | "tooLarge"
-  | "shotsUnfit";
+  | "shotsUnfit"
+  | "totalUnfit";
 export type DistanceConfigErrors = {
   distance?: Extract<
     DistanceConfigError,
@@ -57,6 +59,8 @@ export type DistanceConfigErrors = {
   totalEnds?: Extract<DistanceConfigError, "notPositiveInteger" | "tooLarge">;
   // 総エンド数と射数/エンドの組が、記録済みの矢に収まらない。
   shotsUnfit?: Extract<DistanceConfigError, "shotsUnfit">;
+  // 総エンド数と射数/エンドの組の上限を、入力済みの小計が超える。
+  totalUnfit?: Extract<DistanceConfigError, "totalUnfit">;
 };
 
 export type DistanceConfigValidation =
@@ -83,11 +87,12 @@ function distanceError(draft: DistanceDraft) {
   return rangeError(draft.distance, DISTANCE_LIMITS.distance);
 }
 
-// `shots`(その距離の矢)が、新しい総エンド数と射数/エンドのマスに収まるかも判定する(サーバーの`update_distance`が構成の変更を効かせない条件)。
-// 記録済みの矢がある距離は的を変えられず、記録済みの矢の点数はその的にあるので、マスの範囲だけを見る。構成を変えない保存では、記録済みの矢は必ず収まる。
+// `shots`(その距離の矢)が、新しい総エンド数と射数/エンドのマスに収まるかと、入力済みの小計(`draft.total`)が新しい構成の上限以下かも判定する(サーバーの`update_distance`が構成の変更を効かせない条件)。
+// 記録済みの矢か小計がある距離は的を変えられず、記録済みの矢の点数はその的にあるので、矢はマスの範囲だけを見る。構成を変えない保存では、記録は必ず収まる。
 export function validateDistanceDraft(
   draft: DistanceDraft,
   shots: readonly Pick<Shot, "end_number" | "shot_number">[],
+  targetFaces: ScoringTargetFace[],
 ): DistanceConfigValidation {
   const { arrows_per_end: arrowsPerEnd, total_ends: totalEnds } = draft;
   const errors: DistanceConfigErrors = {};
@@ -112,8 +117,52 @@ export function validateDistanceDraft(
   ) {
     return { type: "invalid", errors: { shotsUnfit: "shotsUnfit" } };
   }
+  const limit = distanceTotalLimit(
+    { ...draft, total_ends: totalEnds, arrows_per_end: arrowsPerEnd },
+    targetFaces,
+  );
+  if (draft.total !== null && limit !== null && draft.total > limit) {
+    return { type: "invalid", errors: { totalUnfit: "totalUnfit" } };
+  }
   return {
     type: "valid",
     distance: { ...draft, arrows_per_end: arrowsPerEnd, total_ends: totalEnds },
   };
+}
+
+// 欄に直接打つ数(小計、近射の射数)の検証の結果。誤りの種類は、notNonNegativeInteger: 空か、0以上の整数でない。tooLarge: 上限(`max`)を超える。
+export type CountInputValidation =
+  | { type: "valid"; value: number }
+  | { type: "invalid"; error: "notNonNegativeInteger" }
+  | { type: "invalid"; error: "tooLarge"; max: number };
+
+// 欄に打った文字列を、0以上で`max`以下の整数として検証する。サーバーも同じ範囲を裁定する。`max`がnullなら上限を判定しない(サーバーに委ねる)。
+// 欄は文字の入力欄なので、前後の空白を除いて数字だけの並びを整数とする(空、符号、小数点、指数の表記は整数でない)。
+function validateCountInput(
+  raw: string,
+  max: number | null,
+): CountInputValidation {
+  const trimmed = raw.trim();
+  if (!/^[0-9]+$/.test(trimmed)) {
+    return { type: "invalid", error: "notNonNegativeInteger" };
+  }
+  const value = Number(trimmed);
+  if (max !== null && value > max) {
+    return { type: "invalid", error: "tooLarge", max };
+  }
+  return { type: "valid", value };
+}
+
+// 小計の欄の値の検証。上限は距離の構成と的で決まる(的のリングが手元に無ければ判定しない)。
+export function validateTotalInput(
+  raw: string,
+  distance: Pick<Distance, "total_ends" | "arrows_per_end" | "target_face_id">,
+  targetFaces: ScoringTargetFace[],
+): CountInputValidation {
+  return validateCountInput(raw, distanceTotalLimit(distance, targetFaces));
+}
+
+// 近射の射数の欄の値の検証。空(空白だけを含む)は0として扱う。
+export function validateArrowCountInput(raw: string): CountInputValidation {
+  return validateCountInput(raw.trim() === "" ? "0" : raw, ARROW_COUNT_MAX);
 }

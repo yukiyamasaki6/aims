@@ -76,7 +76,7 @@ export function RoundInviteButton({
   );
 }
 
-// ラウンドのメニュー。「射手を登録」と、ほかに所有者がいる(`shared`)ときは「ラウンドから抜ける」、いないときは「ラウンドを削除」を出す。確認のダイアログは項目が替わっても開いたままにし、開いている間だけ描く。
+// ラウンドのメニュー。「射手を登録」(`onShooters`がnullなら出さない)と、ほかに所有者がいる(`shared`)ときは「ラウンドから抜ける」、いないときは「ラウンドを削除」を出す。確認のダイアログは項目が替わっても開いたままにし、開いている間だけ描く。
 export function RoundMenu({
   roundId,
   shared,
@@ -86,7 +86,7 @@ export function RoundMenu({
 }: {
   roundId: string;
   shared: boolean;
-  onShooters: () => void;
+  onShooters: (() => void) | null;
   onLeft: (newRoundId: string | null) => void;
   onDelete: () => void;
 }) {
@@ -104,9 +104,11 @@ export function RoundMenu({
           <MoreHorizontal className="size-6" />
         </DropdownMenuTrigger>
         <DropdownMenuContent>
-          <DropdownMenuItem data-testid="round-shooters" onClick={onShooters}>
-            {t("shooterManage")}
-          </DropdownMenuItem>
+          {onShooters && (
+            <DropdownMenuItem data-testid="round-shooters" onClick={onShooters}>
+              {t("shooterManage")}
+            </DropdownMenuItem>
+          )}
           {shared ? (
             <DropdownMenuItem
               data-testid="round-leave"

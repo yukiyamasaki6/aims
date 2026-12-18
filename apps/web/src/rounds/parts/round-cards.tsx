@@ -16,6 +16,7 @@ import {
 import type { DistanceListItem, RoundListItem } from "./card-items";
 import { cardLayout, cardStages } from "./card-layout";
 import {
+  BlankBaleStrip,
   DistanceLabel,
   DistanceStrip,
   useDistanceParts,
@@ -195,8 +196,8 @@ function Divider() {
   );
 }
 
-// 合計点(距離単位では小計)。固定幅の列の中で右揃え。
-function Total({ children }: { children: number }) {
+// 合計点(距離単位では小計)。固定幅の列の中で右揃え。近射は合計点を持たず、列の幅だけを空ける(nullを渡す)。
+function Total({ children }: { children: number | null }) {
   return (
     <span
       className="shrink-0 whitespace-nowrap text-right font-semibold text-lg"
@@ -220,6 +221,8 @@ function RoundCardItem({
   onDelete: (round: RoundListItem) => void;
   onLeave: (round: RoundListItem) => void;
 }) {
+  const stages = withOwners ? cardStages.roundWithOwners : cardStages.round;
+  const blankBale = round.mode === "blank_bale";
   return (
     <li className={ROW_SEPARATOR_CLASS}>
       <CardRow
@@ -229,16 +232,21 @@ function RoundCardItem({
         item={round}
         trailing={
           <>
-            {round.distances.length > 0 && (
-              <DistanceStrip
-                distances={round.distances}
-                format={round.format}
-                stages={
-                  withOwners ? cardStages.roundWithOwners : cardStages.round
-                }
+            {blankBale ? (
+              <BlankBaleStrip
+                arrowCount={round.arrowCount ?? 0}
+                stages={stages}
               />
+            ) : (
+              round.distances.length > 0 && (
+                <DistanceStrip
+                  distances={round.distances}
+                  format={round.format}
+                  stages={stages}
+                />
+              )
             )}
-            <Total>{round.total}</Total>
+            <Total>{blankBale ? null : round.total}</Total>
             {/* メニューのアイコンの場所(アイコンは下のボタンが右端に置く)。 */}
             <span
               aria-hidden="true"

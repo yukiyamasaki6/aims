@@ -33,6 +33,7 @@ export { SectionHeading } from "./section-heading";
 export { SegmentedControl } from "./segmented-control";
 export { Select } from "./select";
 export { Skeleton } from "./skeleton";
+export { Switch } from "./switch";
 export { useFetchResult } from "./use-fetch-result";
 export { useHydrated } from "./use-hydrated";
 export { useOperation } from "./use-operation";

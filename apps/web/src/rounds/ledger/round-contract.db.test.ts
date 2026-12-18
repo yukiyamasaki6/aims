@@ -37,9 +37,10 @@ function comparable(tables: RoundTables | null) {
   if (!tables || tables.round.disabled) return null;
   const live = tables.distances.filter((d) => !d.disabled);
   const liveIds = new Set(live.map((d) => d.id));
+  // ラウンドの行は、設定・状態と、種類・射数を含めて比べる(削除済みは上で除き、読むだけの印は所有者の自分では常に偽)。
+  const { disabled: _disabled, readOnly: _readOnly, ...round } = tables.round;
   return {
-    config: tables.round.config,
-    status: tables.round.status,
+    round,
     owners: tables.owners.map((o) => [o.user_id, o.shooter_number]),
     distances: live
       .map(({ disabled: _disabled, ...d }) => d)
@@ -60,6 +61,8 @@ type Example = {
   name: string;
   // DBが効かせない変更(拒否、効かない、項目の拒否)の数。事例が裁定の分かれる場面を含むことを確かめる。
   rejected: number;
+  // 作成の操作。無ければ`created`。
+  create?: (ids: Ids, userId: string) => SyncOperation;
   // 作成の後に送る変更。IDは`ids`の名前で書き、実行ごとに新しいIDへ置き換える。
   operations: (ids: Ids) => SyncOperation[];
 };
@@ -76,6 +79,7 @@ function created(ids: Ids, userId: string): SyncOperation {
     format: "outdoor",
     bowType: "recurve",
     creatorUserId: userId,
+    mode: "target",
     distances: [
       {
         eventId: randomUUID(),
@@ -86,6 +90,7 @@ function created(ids: Ids, userId: string): SyncOperation {
         totalEnds: 6,
         arrowsPerEnd: 6,
         targetFaceId: OUTDOOR_FACE,
+        mode: "shots",
       },
       {
         eventId: randomUUID(),
@@ -96,12 +101,34 @@ function created(ids: Ids, userId: string): SyncOperation {
         totalEnds: 2,
         arrowsPerEnd: 3,
         targetFaceId: VERTICAL_FACE,
+        mode: "shots",
       },
     ],
   });
 }
 
+// 近射の作成の操作。距離を持たない。
+function createdBlankBale(ids: Ids, userId: string): SyncOperation {
+  return roundCreated({
+    eventId: randomUUID(),
+    roundId: ids.round,
+    format: "outdoor",
+    bowType: "recurve",
+    creatorUserId: userId,
+    mode: "blank_bale",
+    distances: [],
+  } as never);
+}
+
 const e = () => randomUUID();
+
+const outdoorConfig = (totalEnds: number) => ({
+  totalEnds,
+  arrowsPerEnd: 6,
+  targetFaceId: OUTDOOR_FACE,
+});
+const distanceChange = (distanceId: string, changes: Record<string, unknown>) =>
+  distanceUpdated({ eventId: e(), distanceId, changes } as never);
 
 // 規則の事例。端末の規則とサーバーの規則が、同じ結果を出すことを確かめる場面。
 const EXAMPLES: Example[] = [
@@ -246,6 +273,59 @@ const EXAMPLES: Example[] = [
       }),
     ],
   },
+  {
+    name: "小計の距離への切り替えと小計の入力、上限を超える小計、上限を超える構成、小計の距離への矢",
+    rejected: 3,
+    operations: ({ d1 }) => [
+      distanceChange(d1, { mode: "total" }),
+      distanceChange(d1, { total: 300 }),
+      distanceChange(d1, { total: 361 }),
+      distanceChange(d1, { config: outdoorConfig(5) }),
+      distanceChange(d1, { config: outdoorConfig(4) }),
+      shotRecorded({ eventId: e(), distanceId: d1 }),
+    ],
+  },
+  {
+    name: "矢のある距離の切り替えと戻し、切り替えの後の矢",
+    rejected: 1,
+    operations: ({ d1 }) => [
+      shotRecorded({ eventId: e(), distanceId: d1, shotNumber: 1 }),
+      shotRecorded({
+        eventId: e(),
+        distanceId: d1,
+        shotNumber: 2,
+        scoreStr: "9",
+        scoreInt: 9,
+      }),
+      shotRecorded({
+        eventId: e(),
+        distanceId: d1,
+        shotNumber: 3,
+        scoreStr: "M",
+        scoreInt: 0,
+      }),
+      distanceChange(d1, { mode: "total" }),
+      shotRecorded({ eventId: e(), distanceId: d1, endNumber: 2 }),
+      distanceChange(d1, { mode: "shots" }),
+    ],
+  },
+  {
+    name: "近射の射数(後勝ち)",
+    rejected: 0,
+    create: createdBlankBale,
+    operations: ({ round }) => [
+      roundUpdated({
+        eventId: e(),
+        roundId: round,
+        changes: { arrowCount: 10 },
+      } as never),
+      roundUpdated({
+        eventId: e(),
+        roundId: round,
+        changes: { arrowCount: 25 },
+      } as never),
+    ],
+  },
 ];
 
 // 変更を1件ずつ、今の送信の実装で送る。効いた変更は、サーバーが効かせた項目とともに返す。
@@ -323,7 +403,7 @@ describe("規則の事例を、今の送信と取得の実装で今のDBに当�
         d2: randomUUID(),
         d3: randomUUID(),
       };
-      const first = created(ids, userId);
+      const first = (example.create ?? created)(ids, userId);
       const changes = example.operations(ids);
       const database = createDatabase<"rounds">(() => client);
       const faces = seedTargetFaces();

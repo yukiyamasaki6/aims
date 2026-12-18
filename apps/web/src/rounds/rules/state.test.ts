@@ -14,6 +14,8 @@ const distance = (id: string, key: string) => ({
   arrows_per_end: 3,
   target_face_id: "face-1",
   is_marked: true,
+  mode: "shots" as const,
+  total: null,
 });
 const shot = (distanceId: string, end: number) => ({
   distance_id: distanceId,
@@ -36,7 +38,14 @@ const owners: RoundOwner[] = [
 ];
 
 const tables: RoundTables = {
-  round: { config, status: "in_progress", disabled: false, readOnly: false },
+  round: {
+    config,
+    status: "in_progress",
+    mode: "target",
+    arrowCount: null,
+    disabled: false,
+    readOnly: false,
+  },
   owners,
   invite: null,
   distances: [
@@ -56,6 +65,8 @@ describe("selectRoundState", () => {
     // Then
     expect(state).toEqual({
       status: "in_progress",
+      mode: "target",
+      arrowCount: null,
       roundConfig: config,
       distances: [distance("d-1", "a")],
       shots: [shot("d-1", 1)],

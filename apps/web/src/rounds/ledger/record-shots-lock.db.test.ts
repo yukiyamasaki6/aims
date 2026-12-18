@@ -81,6 +81,17 @@ function recording(round: SharedRound): Stall<string[]> {
   };
 }
 
+// 距離の入力方式と入力した小計。
+function distanceMode(distanceId: string) {
+  return withLocalDb(async (client) => {
+    const { rows } = await client.query<{ mode: string; total: number | null }>(
+      "select mode, total::int from public.distances where id = $1",
+      [distanceId],
+    );
+    return rows[0];
+  });
+}
+
 function shotNumbers(roundId: string) {
   return withLocalDb(async (client) => {
     const { rows } = await client.query<{ shot_number: number }>(
@@ -245,4 +256,35 @@ describe("記録とラウンドを排他ロックする操作の競合を、今�
       expect(operated.rows[0].result.applied).toBe(true);
     },
   );
+  it("小計入力への切り替えが最初の挿入で止まっている間の矢の記録は、距離の行のロックで切り替えの確定を待ち、確定の後に効かない", async () => {
+    // Given
+    const [u1, u2] = await newUsers(2);
+    const round = await createSharedRound([u1, u2]);
+
+    // When
+    const { written, operated } = await runWhileStalled(
+      stallOn(
+        "shot_events",
+        "select public.update_distance($1, $2, $3::jsonb) as result",
+        () => [
+          randomUUID(),
+          round.distanceId,
+          JSON.stringify({ mode: "total" }),
+        ],
+      ),
+      u1,
+      u2,
+      (session) => recordOn(session, round, 2, NEW_SHOT_NUMBER),
+    );
+
+    // Then
+    expect(written).toBe(true);
+    expect(operated.rows[0].result.map((r) => r.reason)).toEqual(["UNFIT"]);
+    expect(await shotNumbers(round.roundId)).toEqual([]);
+    // 作成のときに2人が記録した矢(9と9)の和。
+    expect(await distanceMode(round.distanceId)).toEqual({
+      mode: "total",
+      total: 18,
+    });
+  });
 });

@@ -109,13 +109,13 @@ describe("formatAverage", () => {
     expect(shown).toEqual(["10.0", "10.0", "10.0", "9.99"]);
   });
 
-  it("平均が無いときは空にする", () => {
+  it("平均が無い(射った本数が0)ときは「-」にする", () => {
     // Given
 
     // When
     const shown = formatAverage(null);
 
     // Then
-    expect(shown).toBe("");
+    expect(shown).toBe("-");
   });
 });

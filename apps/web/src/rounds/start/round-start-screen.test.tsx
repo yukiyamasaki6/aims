@@ -497,6 +497,25 @@ describe("RoundStartScreen", () => {
     });
   });
 
+  describe("射数のみ記録のボタン", () => {
+    it("押すと、近射を作らせ、その詳細へ移る", async () => {
+      // Given
+      const { ledger, navigation, user } = await renderScreen();
+
+      // When
+      await user.click(
+        screen.getByRole("button", { name: t("startBlankBale") }),
+      );
+
+      // Then
+      const [round] = ledger.records.list()?.inProgress ?? [];
+      expect(round).toMatchObject({ mode: "blank_bale", arrowCount: 0 });
+      expect(navigation.go).toHaveBeenCalledExactlyOnceWith(
+        roundPath(round.id),
+      );
+    });
+  });
+
   describe("個人プリセットの削除", () => {
     async function openDeleteConfirm() {
       const rendered = await renderScreen();

@@ -4,7 +4,7 @@
 
 begin;
 
-select plan(16);
+select plan(20);
 
 -- 制約のテスト向けのfixture生成ヘルパー。プロダクションの
 -- create_roundはid/position_keyを必須とするため、簡潔なfixtureの入力を、
@@ -252,6 +252,69 @@ select results_eq(
   $$select type, end_number from shot_events where distance_id = '90000000-0000-0000-0000-000000000028' and end_number = 6 and shot_number = 2 order by seq$$,
   $$values ('RECORDED'::text, 6::bigint), ('CLEARED'::text, 6::bigint), ('RECORDED'::text, 6::bigint)$$,
   '記録・取り消し・再記録はマスごとの順序を保って追記され、取り消しにも行のエンドを写す'
+);
+
+-- 近射の種類と射数、距離の入力方式と小計の変更履歴(rounds/aggregate-input)
+select create_round(
+  p_round_event_id => '90000000-0000-0000-0000-000000000030', p_id => '90000000-0000-0000-0000-000000000031',
+  p_name => 'Blank Bale Round', p_date => current_date, p_format => 'outdoor', p_bow_type => 'recurve',
+  p_distances => '[]'::jsonb, p_mode => 'blank_bale'
+);
+
+select results_eq(
+  $$select type, mode, arrow_count::text from round_events where round_id = '90000000-0000-0000-0000-000000000031'$$,
+  $$values ('CREATED'::text, 'blank_bale'::text, '0'::text)$$,
+  '近射の作成はround_eventsの作成の行に種類と射数0を記録する'
+);
+
+select update_round(
+  '90000000-0000-0000-0000-000000000032', '90000000-0000-0000-0000-000000000031',
+  '{"arrow_count":25}'::jsonb
+);
+
+select results_eq(
+  $$select 'arrow_count' = any(set_fields), arrow_count::text from round_events
+    where round_id = '90000000-0000-0000-0000-000000000031' and type = 'UPDATED'$$,
+  $$values (true, '25'::text)$$,
+  '射数の更新はround_eventsの設定の行のset_fieldsにarrow_countを含め、値25を記録する'
+);
+
+select create_distance(
+  p_distance_event_id => '90000000-0000-0000-0000-000000000033', p_id => '90000000-0000-0000-0000-000000000034',
+  p_round_id => '90000000-0000-0000-0000-000000000021', p_position_key => 'b', p_distance => 30,
+  p_total_ends => 6, p_arrows_per_end => 6, p_target_face_id => 'a1000000-0000-0000-0000-000000000001',
+  p_is_marked => true, p_mode => 'total'
+);
+
+select results_eq(
+  $$select type, mode from distance_events where distance_id = '90000000-0000-0000-0000-000000000034'$$,
+  $$values ('CREATED'::text, 'total'::text)$$,
+  '小計入力の距離の作成はdistance_eventsの作成の行に入力方式を記録する'
+);
+
+select create_distance(
+  p_distance_event_id => '90000000-0000-0000-0000-000000000035', p_id => '90000000-0000-0000-0000-000000000036',
+  p_round_id => '90000000-0000-0000-0000-000000000021', p_position_key => 'c', p_distance => 30,
+  p_total_ends => 6, p_arrows_per_end => 6, p_target_face_id => 'a1000000-0000-0000-0000-000000000001',
+  p_is_marked => true
+);
+
+select update_distance(
+  '90000000-0000-0000-0000-000000000037', '90000000-0000-0000-0000-000000000036',
+  '{"mode":"total"}'::jsonb
+);
+
+select update_distance(
+  '90000000-0000-0000-0000-000000000038', '90000000-0000-0000-0000-000000000036',
+  '{"total":100}'::jsonb
+);
+
+select results_eq(
+  $$select case when 'mode' = any(set_fields) then 'mode=' || mode end,
+      case when 'total' = any(set_fields) then 'total=' || total::text end
+    from distance_events where distance_id = '90000000-0000-0000-0000-000000000036' and type = 'UPDATED' order by seq$$,
+  $$values ('mode=total'::text, null::text), (null::text, 'total=100'::text)$$,
+  '入力方式と小計を別の操作で変えると、各変更の行のset_fieldsがそれぞれmodeとtotalを含み、値を記録する'
 );
 
 select * from finish();

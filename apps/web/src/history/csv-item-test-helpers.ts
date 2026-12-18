@@ -29,7 +29,7 @@ export function exportEnd(
   return scores.map((score, index) => exportShot(endNumber, index + 1, score));
 }
 
-// 距離。`number`は有効な距離の中の番号。既定は70mで、シードの屋外122cmの的。
+// 距離。`number`は有効な距離の中の番号。既定は70mで、シードの屋外122cmの的の、素点入力の距離。
 export function exportDistance(
   number: number,
   overrides: Partial<RoundExportDistance> = {},
@@ -41,6 +41,8 @@ export function exportDistance(
     arrowsPerEnd: 6,
     totalEnds: 6,
     targetFaceId: seedTargetFace("A1").id,
+    mode: "shots",
+    total: null,
     shots: [],
     ...overrides,
   };
@@ -74,13 +76,15 @@ export function fieldExportDistance(
   });
 }
 
-// 項目。既定は屋外・リカーブで、距離は無い。
+// 項目。既定は屋外・リカーブの通常のラウンドで、距離は無い。
 export function exportItem(
   overrides: Partial<RoundExportItem> = {},
 ): RoundExportItem {
   return {
     name: "午前練習",
     roundDate: "2026-11-20",
+    mode: "target",
+    arrowCount: null,
     format: "outdoor",
     bowType: "recurve",
     distances: [],

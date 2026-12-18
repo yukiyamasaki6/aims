@@ -5,9 +5,12 @@ import {
   type DistanceDraft,
   type RoundSettings,
   type Shot,
+  validateArrowCountInput,
   validateDistanceDraft,
   validateRoundConfig,
+  validateTotalInput,
 } from ".";
+import { seedTargetFace } from "./target-face-test-helpers";
 
 const validRoundDraft: RoundSettings = {
   roundDate: "2026-09-15",
@@ -130,13 +133,15 @@ const validDraft: Distance = {
   arrows_per_end: 6,
   target_face_id: "face-1",
   is_marked: true,
+  mode: "shots",
+  total: null,
 };
 
 const POSITIVE_INTEGER_ERROR = "notPositiveInteger";
 
-// 矢は無い(範囲だけを見る)。
+// 矢は無く、素点入力の距離なので的は見ない(範囲だけを見る)。
 function validate(draft: DistanceDraft) {
-  return validateDistanceDraft(draft, []);
+  return validateDistanceDraft(draft, [], []);
 }
 
 describe("validateDistanceDraft", () => {
@@ -157,6 +162,8 @@ describe("validateDistanceDraft", () => {
           arrows_per_end: 6,
           target_face_id: "face-1",
           is_marked: true,
+          mode: "shots",
+          total: null,
         },
       });
     });
@@ -184,6 +191,8 @@ describe("validateDistanceDraft", () => {
             arrows_per_end: 6,
             target_face_id: "face-1",
             is_marked: false,
+            mode: "shots",
+            total: null,
           },
         });
       });
@@ -336,7 +345,7 @@ describe("validateDistanceDraft", () => {
       shot(3, 3, "8", 8),
     ];
     const change = (config: Partial<DistanceDraft>, withShots = shots) =>
-      validateDistanceDraft({ ...origin, ...config }, withShots);
+      validateDistanceDraft({ ...origin, ...config }, withShots, []);
     const unfit = { type: "invalid", errors: { shotsUnfit: "shotsUnfit" } };
 
     it("総エンド数は、記録済みの最大のエンドと同じ値までは保存でき、それより小さいと収まらない", () => {
@@ -430,6 +439,137 @@ describe("validateDistanceDraft", () => {
           arrowsPerEnd: POSITIVE_INTEGER_ERROR,
           totalEnds: POSITIVE_INTEGER_ERROR,
         },
+      });
+    });
+  });
+});
+
+// 屋外122cmの的(最高点10)の6エンド×6射の小計入力の距離。上限は360。
+const OUTDOOR_FACE = seedTargetFace("A1");
+const totalDistance: Distance = {
+  ...validDraft,
+  target_face_id: OUTDOOR_FACE.id,
+  mode: "total",
+  total: null,
+};
+
+describe("validateTotalInput", () => {
+  describe("0以上で上限以下の整数の場合", () => {
+    it("0と上限ちょうどは、その値で有効になる", () => {
+      // Given
+      // When
+      const results = ["0", "360"].map((raw) =>
+        validateTotalInput(raw, totalDistance, [OUTDOOR_FACE]),
+      );
+
+      // Then
+      expect(results).toEqual([
+        { type: "valid", value: 0 },
+        { type: "valid", value: 360 },
+      ]);
+    });
+  });
+
+  describe("上限を超える場合", () => {
+    it("上限超えとして、上限の値を返す", () => {
+      // Given
+      // When
+      const result = validateTotalInput("361", totalDistance, [OUTDOOR_FACE]);
+
+      // Then
+      expect(result).toEqual({ type: "invalid", error: "tooLarge", max: 360 });
+    });
+  });
+
+  describe("0以上の整数でない場合", () => {
+    it("負の値、小数、空、整数の数字列でない表記は、0以上の整数でないとして無効になる", () => {
+      // Given
+      // When
+      const results = ["-1", "1.5", "", "1e2", "+5", "0x10"].map((raw) =>
+        validateTotalInput(raw, totalDistance, [OUTDOOR_FACE]),
+      );
+
+      // Then
+      expect(results).toEqual(
+        Array(6).fill({ type: "invalid", error: "notNonNegativeInteger" }),
+      );
+    });
+  });
+});
+
+describe("validateArrowCountInput", () => {
+  describe("0以上720以下の整数の場合", () => {
+    it("0と720は、その値で有効になる", () => {
+      // Given
+      // When
+      const results = ["0", "720"].map(validateArrowCountInput);
+
+      // Then
+      expect(results).toEqual([
+        { type: "valid", value: 0 },
+        { type: "valid", value: 720 },
+      ]);
+    });
+  });
+
+  describe("空の場合", () => {
+    it("0として有効になる", () => {
+      // Given
+      // When
+      const result = validateArrowCountInput("");
+
+      // Then
+      expect(result).toEqual({ type: "valid", value: 0 });
+    });
+  });
+
+  describe("720を超える場合", () => {
+    it("上限超えとして、上限の720を返す", () => {
+      // Given
+      // When
+      const result = validateArrowCountInput("721");
+
+      // Then
+      expect(result).toEqual({ type: "invalid", error: "tooLarge", max: 720 });
+    });
+  });
+
+  describe("0以上の整数でない場合", () => {
+    it("負の値、小数、整数の数字列でない表記は、0以上の整数でないとして無効になる", () => {
+      // Given
+      // When
+      const results = ["-1", "1.5", "1e2", "+5", "0x10"].map(
+        validateArrowCountInput,
+      );
+
+      // Then
+      expect(results).toEqual(
+        Array(5).fill({ type: "invalid", error: "notNonNegativeInteger" }),
+      );
+    });
+  });
+});
+
+describe("validateDistanceDraft(入力済みの小計が収まるか)", () => {
+  describe("小計300の距離の構成を変える場合", () => {
+    it("上限が300の5エンド×6射は有効で、上限が240の4エンド×6射は小計が収まらない", () => {
+      // Given
+      const origin: Distance = { ...totalDistance, total: 300 };
+
+      // When
+      const results = [5, 4].map((totalEnds) =>
+        validateDistanceDraft(
+          { ...origin, total_ends: totalEnds },
+          [],
+          [OUTDOOR_FACE],
+        ),
+      );
+
+      // Then
+      expect(results[0].type).toBe("valid");
+      expect(results[1]).toEqual({
+        type: "invalid",
+        errors: { totalUnfit: "totalUnfit" },
       });
     });
   });

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  ARROW_COUNT_MAX,
   BOW_TYPE_OPTIONS,
   DISTANCE_LIMITS,
   FORMAT_OPTIONS,
@@ -24,6 +25,10 @@ const roundOwnersSql = readFileSync(
 );
 const presetsSql = readFileSync(
   path.join(MIGRATIONS, "20261211100006_preset_rounds.sql"),
+  "utf8",
+);
+const aggregateInputSql = readFileSync(
+  path.join(MIGRATIONS, "20261218100001_aggregate_input.sql"),
   "utf8",
 );
 
@@ -114,6 +119,27 @@ describe("値の上限とmigrationの本文の照合", () => {
       DISTANCE_LIMITS.totalEnds,
       DISTANCE_LIMITS.arrowsPerEnd,
     ]);
+  });
+
+  it("近射の射数の上限は、ラウンドの表の制約とラウンドの更新の手続きの値と同じである", () => {
+    // Given
+    const tableLimits = capturesOf(
+      aggregateInputSql,
+      /CHECK \(\(arrow_count >= 0\) AND \(arrow_count <= (\d+)\)\)/g,
+    );
+    const procedureLimits = capturesOf(
+      aggregateInputSql,
+      /\(p_changes #>> '\{arrow_count\}'\)::numeric > (\d+)/g,
+    );
+
+    // When
+    const values = [...tableLimits, ...procedureLimits].map(Number);
+
+    // Then
+    expect(tableLimits).toHaveLength(1);
+    expect(procedureLimits).toHaveLength(1);
+    expect(new Set(values)).toEqual(new Set([ARROW_COUNT_MAX]));
+    expect(ARROW_COUNT_MAX).toBe(720);
   });
 
   it("距離・総エンド数・射数/エンドの下限は、表の制約でも1である(端末は1以上の整数を有効にする)", () => {

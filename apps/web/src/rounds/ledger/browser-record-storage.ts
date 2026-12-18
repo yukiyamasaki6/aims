@@ -48,7 +48,38 @@ type RecordShapeStep = ShapeStep<RecordStoreName> & {
   stores?: Partial<Record<RecordStoreName, StoreDefinition>>;
 };
 
-// 保存の形を変えたら、段を足して`ops`と`bases`の扱いを決める。床(10)は`ops`の形が今と同じになった版で、それより前の端末は全て作り直す。
+// 版11の`ops`の行のうち、版12で形が変わる作成の操作(ラウンドの作成とその距離、距離の作成)。ほかの項目と操作は、形を問わずそのまま移す。
+type OperationRowV11 = {
+  operation: {
+    type: string;
+    distances?: Record<string, unknown>[];
+  } & Record<string, unknown>;
+} & Record<string, unknown>;
+
+// 版11→12の`ops`の変換。作成の操作に、ラウンドの種類(target)と距離の入力方式(shots)を補う。版11の操作は、項目が無いだけで、補った値と同じ意味で送られていた。
+function withCreationModes(row: OperationRowV11): OperationRowV11 {
+  const { operation } = row;
+  if (operation.type === "round.created") {
+    return {
+      ...row,
+      operation: {
+        ...operation,
+        mode: "target",
+        distances: (operation.distances ?? []).map((distance) => ({
+          ...distance,
+          mode: "shots",
+        })),
+      },
+    };
+  }
+  if (operation.type === "distance.created") {
+    return { ...row, operation: { ...operation, mode: "shots" } };
+  }
+  return row;
+}
+
+// 保存の形を変えたら、段を足して`ops`と`bases`の扱いを決める。床(10)は`ops`を段で今の形へ移せる最も古い版で、それより前の端末は全て作り直す。
+// 版12: ラウンドの種類と射数、距離の入力方式と小計を足した。`ops`は作成の操作に種類と入力方式を補い、`bases`は新しい項目を持たないため消す(取得し直す)。
 const RECORD_SHAPE_HISTORY: RecordShapeHistory = {
   floor: 10,
   stores: {
@@ -62,7 +93,16 @@ const RECORD_SHAPE_HISTORY: RecordShapeHistory = {
     },
     bases: { keyPath: ["userId", "roundId"] },
   },
-  steps: [{ version: 11, rules: { bases: { kind: "erase" } } }],
+  steps: [
+    { version: 11, rules: { bases: { kind: "erase" } } },
+    {
+      version: 12,
+      rules: {
+        ops: { kind: "convert", convert: withCreationModes },
+        bases: { kind: "erase" },
+      },
+    },
+  ],
 };
 
 // 表の最後の段の版。手で書かない。

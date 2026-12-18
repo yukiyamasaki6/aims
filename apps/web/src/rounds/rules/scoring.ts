@@ -1,3 +1,4 @@
+import type { DistanceMode } from "./limits";
 import type { Distance, Shot } from "./round";
 
 // 採点・集計に使う的のリング(描画用の半径・境界線などは扱わない)。
@@ -30,7 +31,7 @@ type TopScoreSummary = {
   secondCount: number;
 };
 
-// 合計点、入力済みの矢1本あたりの平均点と、集計できる場合の最高点数などの本数。
+// 合計点、射った1本あたりの平均点と、集計できる場合の最高点数などの本数。
 export type ScoreSummary = {
   total: number;
   average: number | null;
@@ -173,16 +174,67 @@ function sumScores(shots: readonly Shot[]): number {
   return shots.reduce((sum, s) => sum + s.score_int, 0);
 }
 
-function summarize(
-  rule: TopScoreRule | null,
+// 距離の小計。入力した小計(未入力は0)と、有効な矢の点数の和の和である。小計入力の距離は矢を持たず、素点入力の距離は小計を持たないので、入力方式で分けずに求める。
+// サーバーの`distance_subtotal`と同じ式で、詳細、ホームのカード、CSVの値が使う。
+export function distanceSubtotal(
+  total: number | null,
+  scores: readonly number[],
+): number {
+  return scores.reduce((sum, score) => sum + score, total ?? 0);
+}
+
+// 距離で射った本数。素点入力の距離は記録した矢の本数、小計入力の距離は、入力済みなら総エンド数×射数/エンド、未入力なら0。平均点の分母とCSVの射った本数が使う。
+export function distanceArrows(distance: {
+  mode: DistanceMode;
+  total: number | null;
+  totalEnds: number;
+  arrowsPerEnd: number;
+  shotCount: number;
+}): number {
+  if (distance.mode === "shots") return distance.shotCount;
+  return distance.total === null
+    ? 0
+    : distance.totalEnds * distance.arrowsPerEnd;
+}
+
+// 小計の上限(総エンド数×射数/エンド×的の最高点)。サーバーの`distance_total_limit`と同じ値である。
+// 的のリングが手元に無い場合は、上限を判定できないのでnull(サーバーに委ねる)。
+export function distanceTotalLimit(
+  distance: Pick<Distance, "total_ends" | "arrows_per_end" | "target_face_id">,
+  targetFaces: ScoringTargetFace[],
+): number | null {
+  const rings = uniqueRingsFor(
+    targetFaces.find((f) => f.id === distance.target_face_id),
+  );
+  if (rings.length === 0) return null;
+  const top = Math.max(...rings.map((r) => r.score_int));
+  return distance.total_ends * distance.arrows_per_end * top;
+}
+
+// 距離の小計と射った本数。
+function distanceScore(
+  distance: Distance,
   shots: readonly Shot[],
-): ScoreSummary {
-  const total = sumScores(shots);
+): { total: number; arrows: number } {
+  const own = shots.filter((s) => s.distance_id === distance.id);
   return {
-    total,
-    average: shots.length > 0 ? total / shots.length : null,
-    topScores: rule ? countTopScores(rule, shots) : null,
+    total: distanceSubtotal(
+      distance.total,
+      own.map((s) => s.score_int),
+    ),
+    arrows: distanceArrows({
+      mode: distance.mode,
+      total: distance.total,
+      totalEnds: distance.total_ends,
+      arrowsPerEnd: distance.arrows_per_end,
+      shotCount: own.length,
+    }),
   };
+}
+
+// 射った本数が0なら、平均点を持たない。
+function averageOf(total: number, arrows: number): number | null {
+  return arrows > 0 ? total / arrows : null;
 }
 
 // 距離の的に実在する点数だけを、中心側(z_indexの大きい順)から並べ、末尾に固定のMを加えてテンキーのキーとする。
@@ -198,25 +250,44 @@ export function scoreKeysFor(
   return [...scoreKeys, MISS_SCORE];
 }
 
-// ラウンド全体の合計点と、全ての距離の的で集計できる場合の最高点数などの本数を求める。
+// ラウンド全体の合計点(距離の小計の和)と平均点(分母は距離の射った本数の和)と、全ての距離の的で集計できる場合の最高点数などの本数を求める。
+// 小計入力の距離が1つでもあれば、矢ごとの本数が分からないので、最高点数などは集計しない。
 export function summarizeRound(
   distances: Distance[],
   targetFaces: ScoringTargetFace[],
   shots: Shot[],
 ): ScoreSummary {
-  return summarize(roundTopScoreRule(distances, targetFaces), shots);
+  const scores = distances.map((d) => distanceScore(d, shots));
+  const total = scores.reduce((sum, score) => sum + score.total, 0);
+  const arrows = scores.reduce((sum, score) => sum + score.arrows, 0);
+  const rule = distances.some((d) => d.mode === "total")
+    ? null
+    : roundTopScoreRule(distances, targetFaces);
+  return {
+    total,
+    average: averageOf(total, arrows),
+    topScores: rule ? countTopScores(rule, shots) : null,
+  };
 }
 
-// 距離の合計点と、その距離の的で集計できる場合の最高点数などの本数を求める。
+// 距離の小計と平均点と、その距離の的で集計できる場合の最高点数などの本数を求める。小計入力の距離では、最高点数などは集計しない。
 export function summarizeDistance(
-  distanceId: string,
+  distance: Distance,
   targetFace: ScoringTargetFace | undefined,
   shots: readonly Shot[],
 ): ScoreSummary {
-  return summarize(
-    topScoreRuleFor(targetFace),
-    shots.filter((s) => s.distance_id === distanceId),
-  );
+  const { total, arrows } = distanceScore(distance, shots);
+  const rule = distance.mode === "total" ? null : topScoreRuleFor(targetFace);
+  return {
+    total,
+    average: averageOf(total, arrows),
+    topScores: rule
+      ? countTopScores(
+          rule,
+          shots.filter((s) => s.distance_id === distance.id),
+        )
+      : null,
+  };
 }
 
 // エンドの小計を求める。

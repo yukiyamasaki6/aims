@@ -10,6 +10,8 @@ function distance(id: string, positionKey: string): Distance {
     arrows_per_end: 6,
     target_face_id: "face-1",
     is_marked: true,
+    mode: "shots",
+    total: null,
   };
 }
 

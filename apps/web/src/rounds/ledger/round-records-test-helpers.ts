@@ -108,6 +108,9 @@ function createFakeSender() {
     sender,
     // 送った要求ごとの、変更のイベントID。
     sent: () => queue.log.map((entries) => entries.map((e) => e.eventId)),
+    // 送った要求ごとの、変更。
+    sentOperations: () =>
+      queue.log.map((entries) => entries.map((e) => e.operation)),
     waiting: () => queue.waiting.length,
     requested: queue.requested,
     arrived: queue.arrived,
@@ -124,20 +127,28 @@ function appliedOf(entry: OutboxItem): RecordSendResult {
     appliedFields = ["score", "shooter_number"];
   }
   if (operation.type === "round.updated") {
-    const { name, roundDate, format, bowType, status } = operation.changes;
+    const { name, roundDate, format, bowType, status, arrowCount } =
+      operation.changes;
     appliedFields = Object.entries({
       name,
       date: roundDate,
       format,
       bow_type: bowType,
       status,
+      arrow_count: arrowCount,
     })
       .filter(([, value]) => value !== undefined)
       .map(([key]) => key);
   }
   if (operation.type === "distance.updated") {
-    const { distance, isMarked, config } = operation.changes;
-    appliedFields = Object.entries({ distance, is_marked: isMarked, config })
+    const { distance, isMarked, config, mode, total } = operation.changes;
+    appliedFields = Object.entries({
+      distance,
+      is_marked: isMarked,
+      config,
+      mode,
+      total,
+    })
       .filter(([, value]) => value !== undefined)
       .map(([key]) => key);
   }
@@ -194,7 +205,7 @@ type ServerShot = Pick<
   "end_number" | "shot_number" | "score_str" | "score_int" | "shooter_number"
 >;
 
-// サーバーから取得したラウンドの行。距離は1つ(的は`faceId`)で、矢は`shots`。`owners`を省くと`USER`だけが所有者である。
+// サーバーから取得したラウンドの行。通常のラウンドは、素点入力の距離が1つ(的は`faceId`)で、矢は`shots`。`owners`を省くと`USER`だけが所有者である。
 export function serverRound(
   overrides: {
     id?: string;
@@ -203,15 +214,20 @@ export function serverRound(
     owners?: string[];
     faceId?: string;
     shots?: ServerShot[];
+    // 近射にする。射数を持ち、距離を持たない。
+    blankBale?: { arrowCount: number };
   } = {},
 ): ServerRound {
   const distanceId = "d-server";
+  const { blankBale } = overrides;
   return {
     id: overrides.id ?? "round-server",
     name: overrides.name ?? "サーバーの名前",
     date: "2026-12-01",
     format: "outdoor",
     bow_type: "recurve",
+    mode: blankBale ? "blank_bale" : "target",
+    arrow_count: blankBale ? blankBale.arrowCount : null,
     status: overrides.status ?? "in_progress",
     owners: (overrides.owners ?? [USER]).map((userId, index) => ({
       user_id: userId,
@@ -220,22 +236,26 @@ export function serverRound(
       users: { name: null },
     })),
     invite: null,
-    distances: [
-      {
-        id: distanceId,
-        position_key: "a",
-        distance: 70,
-        total_ends: 6,
-        arrows_per_end: 6,
-        target_face_id:
-          overrides.faceId ?? "a1000000-0000-0000-0000-000000000001",
-        is_marked: true,
-        shots: (overrides.shots ?? []).map((shot) => ({
-          ...shot,
-          distance_id: distanceId,
-        })),
-      },
-    ],
+    distances: blankBale
+      ? []
+      : [
+          {
+            id: distanceId,
+            position_key: "a",
+            distance: 70,
+            total_ends: 6,
+            arrows_per_end: 6,
+            target_face_id:
+              overrides.faceId ?? "a1000000-0000-0000-0000-000000000001",
+            is_marked: true,
+            mode: "shots",
+            total: null,
+            shots: (overrides.shots ?? []).map((shot) => ({
+              ...shot,
+              distance_id: distanceId,
+            })),
+          },
+        ],
   };
 }
 

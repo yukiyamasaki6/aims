@@ -332,6 +332,25 @@ describe("HistoryScreen", () => {
       expect(screen.queryByRole("status")).not.toBeInTheDocument();
     });
 
+    it("近射の項目を、取得した射数のカードで表示する", async () => {
+      // Given
+      fetchResolves([
+        roundItem("round-1", "近射の練習", {
+          mode: "blank_bale",
+          arrowCount: 120,
+          distances: [],
+        }),
+      ]);
+
+      // When
+      renderHistory();
+
+      // Then
+      expect(
+        (await screen.findByText("近射の練習")).closest("li"),
+      ).toHaveTextContent(roundsText("arrowCountUnit", { count: "120" }));
+    });
+
     it("0件のときは、カードがなく、0件の文言だけを表示する", async () => {
       // Given
       fetchResolves([]);

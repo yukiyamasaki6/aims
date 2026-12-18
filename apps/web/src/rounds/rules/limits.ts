@@ -17,5 +17,14 @@ export const DISTANCE_LIMITS = {
   arrowsPerEnd: 12,
 } as const;
 
+// ラウンドの種類。targetは距離を持つ通常のラウンド、blank_baleは近射(距離を持たず、射数だけを記録する)。
+export type RoundMode = "target" | "blank_bale";
+
+// 距離の入力方式。shotsは素点入力、totalは小計入力。
+export type DistanceMode = "shots" | "total";
+
+// 近射の射数の上限。1つの距離で記録できる矢の最大(総エンド数60×射数/エンド12)にそろえる。
+export const ARROW_COUNT_MAX = 720;
+
 // 射手の番号は1〜4で、選択欄の候補と射手の表の行は常にこの全部である。
 export const SHOOTER_NUMBERS: readonly number[] = [1, 2, 3, 4];

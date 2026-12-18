@@ -130,3 +130,35 @@ export function DistanceStrip({
     </span>
   );
 }
+
+// 近射のラウンドの中央の列。距離ごとの一覧の場所に、距離のセルと同じ幅のセルを1つ置き、射数だけを単位付きで上下中央に出す。
+// 距離ごとの一覧と同じ幅の段階(`stages`)で表示し、同じ幅の列で右に揃えて、ほかのカードの距離ごとの一覧と右端の位置を合わせる。右に縦線を続ける。
+export function BlankBaleStrip({
+  arrowCount,
+  stages,
+}: {
+  arrowCount: number;
+  stages: StripStages;
+}) {
+  const t = useTranslations("rounds");
+  return (
+    <span className={cn("shrink-0 self-stretch", stages.strip)}>
+      <span
+        className={cn(
+          "flex items-center justify-end whitespace-nowrap",
+          stages.width,
+        )}
+      >
+        <span
+          className={cn(
+            CELL_CLASS,
+            "flex items-center justify-center self-stretch font-medium text-sm tabular-nums",
+          )}
+        >
+          {t("arrowCountUnit", { count: String(arrowCount) })}
+        </span>
+      </span>
+      <span aria-hidden="true" className="w-px shrink-0 bg-border" />
+    </span>
+  );
+}

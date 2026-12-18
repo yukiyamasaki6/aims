@@ -4,11 +4,13 @@ import { roundPath } from "@/routes";
 import type { PageNavigation } from "@/shell";
 import type { Clock } from "@/signals";
 import type { RoundRecords } from "../ledger";
-import type { Preset } from "../rules";
+import type { NewRoundInput, Preset } from "../rules";
 
 export type RoundStart = {
   // 選んだプリセット(無ければnull)でラウンドを開始し、詳細の画面へ移る。
   start(preset: Preset | null): void;
+  // 種別と弓種を既定値にした近射のラウンドを開始し、詳細の画面へ移る。
+  startBlankBale(): void;
 };
 
 // 開始の日付。開始の時点の端末のローカルの日付(YYYY-MM-DD)である。
@@ -23,13 +25,16 @@ export function createRoundStart(deps: {
   pageNavigation: Pick<PageNavigation, "go">;
 }): RoundStart {
   const { records, clock, pageNavigation } = deps;
+  function begin(
+    input: { mode: "target"; preset: Preset | null } | { mode: "blank_bale" },
+  ) {
+    const roundDate = roundDateOf(clock.now(), clock.utcOffsetMinutes());
+    const created: NewRoundInput = { ...input, roundDate };
+    const { roundId } = records.create(created);
+    pageNavigation.go(roundPath(roundId));
+  }
   return {
-    start(preset) {
-      const { roundId } = records.create({
-        preset,
-        roundDate: roundDateOf(clock.now(), clock.utcOffsetMinutes()),
-      });
-      pageNavigation.go(roundPath(roundId));
-    },
+    start: (preset) => begin({ mode: "target", preset }),
+    startBlankBale: () => begin({ mode: "blank_bale" }),
   };
 }

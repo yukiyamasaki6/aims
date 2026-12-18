@@ -41,8 +41,123 @@ const STORES = [
   },
 ];
 
-// 現在の版(11)の、storeの定義。
-export const CURRENT_DEFINITIONS = { version: 11, stores: STORES };
+// 現在の版(12)の、storeの定義。
+export const CURRENT_DEFINITIONS = { version: 12, stores: STORES };
+
+// 版11までの形の`ops`の行(鍵`seq`を除く)。変更は現在の型や補助から作らず、版11の形をリテラルで書く(現在の型に項目が足されると補助の出力も変わり、変換を経ずに通るため)。
+// 作成の操作は、ラウンドの種類と距離の入力方式を持たない。`seq`は欠番を持つ。
+function version11OpsRows(userId: string) {
+  return [
+    {
+      seq: 1,
+      eventId: "e-1",
+      roundId: "round-1",
+      userId,
+      operation: {
+        type: "round.created",
+        eventId: "e-1",
+        roundId: "round-1",
+        name: "",
+        roundDate: "2026-09-29",
+        format: "outdoor",
+        bowType: "recurve",
+        creatorUserId: userId,
+        distances: [
+          {
+            eventId: "e-created-d-1",
+            id: "d-1",
+            positionKey: "a",
+            distance: 70,
+            isMarked: true,
+            totalEnds: 6,
+            arrowsPerEnd: 6,
+            targetFaceId: "a1000000-0000-0000-0000-000000000001",
+          },
+          {
+            eventId: "e-created-d-2",
+            id: "d-2",
+            positionKey: "b",
+            distance: 50,
+            isMarked: true,
+            totalEnds: 6,
+            arrowsPerEnd: 6,
+            targetFaceId: "a1000000-0000-0000-0000-000000000001",
+          },
+        ],
+      },
+    },
+    {
+      seq: 2,
+      eventId: "e-2",
+      roundId: "round-1",
+      userId,
+      confirmedFields: null,
+      operation: {
+        type: "distance.created",
+        eventId: "e-2",
+        id: "d-3",
+        roundId: "round-1",
+        positionKey: "c",
+        distance: 30,
+        totalEnds: 6,
+        arrowsPerEnd: 6,
+        targetFaceId: "a1000000-0000-0000-0000-000000000001",
+        isMarked: true,
+      },
+    },
+    {
+      seq: 5,
+      eventId: "e-5",
+      roundId: "round-1",
+      userId,
+      operation: {
+        type: "round.updated",
+        eventId: "e-5",
+        roundId: "round-1",
+        changes: { name: "午後練習" },
+      },
+    },
+    {
+      seq: 7,
+      eventId: "e-7",
+      roundId: "round-1",
+      userId,
+      confirmedFields: ["score", "shooter_number"],
+      operation: {
+        type: "shot.recorded",
+        eventId: "e-7",
+        distanceId: "d-1",
+        endNumber: 1,
+        shotNumber: 1,
+        scoreStr: "10",
+        scoreInt: 10,
+        shooterNumber: 1,
+      },
+    },
+  ];
+}
+
+// 版12の形の`ops`の行。版11の行の作成の操作に、ラウンドの種類と距離の入力方式を持たせた形。
+function version12OpsRows(userId: string) {
+  return version11OpsRows(userId).map((row) => {
+    const operation = row.operation as Record<string, unknown>;
+    if (operation.type === "round.created") {
+      const distances = operation.distances as Record<string, unknown>[];
+      return {
+        ...row,
+        operation: {
+          ...operation,
+          mode: "target",
+          distances: distances.map((d) => ({ ...d, mode: "shots" })),
+        },
+      };
+    }
+    if (operation.type === "distance.created") {
+      return { ...row, operation: { ...operation, mode: "shots" } };
+    }
+    return row;
+  });
+}
 
 // 床(版10)と同じstoreの形の版の保存を、利用者の変更(欠番のある`seq`)と写しとともに作る。`otherStore`なら、定義に無い名前のstoreと行も置く。
 async function seedFloorShape(
@@ -67,15 +182,9 @@ async function seedFloorShape(
       }
     },
   });
-  for (const seq of [1, 2, 5]) {
-    await database.put("ops", {
-      seq,
-      eventId: `e-${seq}`,
-      roundId: "round-1",
-      userId,
-      operation: roundUpdated({ eventId: `e-${seq}`, roundId: "round-1" }),
-    });
-  }
+  const rows =
+    version >= 12 ? version12OpsRows(userId) : version11OpsRows(userId);
+  for (const row of rows) await database.put("ops", row);
   await database.put("bases", {
     userId,
     roundId: "round-1",
@@ -85,7 +194,7 @@ async function seedFloorShape(
   database.close();
 }
 
-// 変更の形が現在と同じ前の版(10)の保存。
+// 床の版(10)の保存。変更は版11と同じ形。
 export function seedVersion10(
   userId: string,
   options: { otherStore?: boolean } = {},
@@ -93,9 +202,14 @@ export function seedVersion10(
   return seedFloorShape(10, userId, options);
 }
 
-// 現在の版(11)の保存。
+// 前の版(11)の保存。作成の操作は、ラウンドの種類と距離の入力方式を持たない。
 export function seedVersion11(userId: string): Promise<void> {
   return seedFloorShape(11, userId, {});
+}
+
+// 現在の版(12)の保存。
+export function seedVersion12(userId: string): Promise<void> {
+  return seedFloorShape(12, userId, {});
 }
 
 // 利用者ごとに1つのラウンドの変更を、現在の版の保存へ書く。

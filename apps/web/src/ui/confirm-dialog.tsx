@@ -2,7 +2,7 @@ import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { BusyButton } from "./busy-button";
 import { Button } from "./button";
-import { Dialog, DialogContent } from "./dialog";
+import { Dialog, DialogContent, DialogTitle } from "./dialog";
 
 // window.confirmではブラウザ標準の素っ気ないOK/キャンセルしか出せず、何が
 // 失われるかを十分に説明できないため、アプリのデザインに沿った共通コンポーネントとして用意する。
@@ -10,6 +10,7 @@ import { Dialog, DialogContent } from "./dialog";
 export function ConfirmDialog({
   open,
   onOpenChange,
+  title,
   description,
   confirmLabel,
   confirmVariant = "destructive",
@@ -18,6 +19,8 @@ export function ConfirmDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  // 問いを本文の上に見出しとして出すとき(本文は、その結果の説明)。
+  title?: string;
   description: string;
   confirmLabel?: string;
   // 削除など破壊的でない確認(入力の完了など)では"default"にする。
@@ -32,6 +35,9 @@ export function ConfirmDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent nested={nested}>
         <div className="flex flex-col gap-4">
+          {title && (
+            <DialogTitle className="font-semibold">{title}</DialogTitle>
+          )}
           <p className="text-sm">{description}</p>
           <div className="flex justify-end gap-2">
             <Button

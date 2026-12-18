@@ -23,6 +23,7 @@ import {
   summarizeRound,
   type TargetFaceOption,
 } from "../rules";
+import { BlankBaleCounter } from "./blank-bale-counter";
 import { DistanceCard, TopScores } from "./distance-card";
 import { DistanceDialog } from "./distance-dialog";
 import {
@@ -57,9 +58,13 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
   const inProgress = isRoundInProgress(state) && !state.readOnly;
   const input = useShotInput(roundId, state, inProgress);
   const keypad = useKeypad({ ...input.input, distances: state.distances });
-  // 所有者のダイアログは、ヘッダーのメニューと射手の選択欄の「射手を登録」、参加の直後に開く。
+  // 所有者のダイアログは、ヘッダーのメニューと射手の選択欄の「射手を登録」、参加の直後に開く。近射は射手を記録しないので、どれも出さず、開かない。
   const [membersOpen, setMembersOpen] = useState(false);
-  useAssignmentAfterJoin(roundId, state.owners, () => setMembersOpen(true));
+  useAssignmentAfterJoin(
+    roundId,
+    state.owners,
+    state.mode === "target" ? () => setMembersOpen(true) : null,
+  );
   const { readOnly } = state;
   // テンキーの中身と射手の選択欄。指すマスがあるか、格納の動きの間(直近の距離を保持)だけ付く。一度も指していないときは距離が無く、付かない。
   const distance = keypad.keypadDistance;
@@ -135,11 +140,11 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
   );
 }
 
-// 参加の直後(URLの印)は、自分を含む所有者を読み込んだ時点で1度だけ、番号が無ければ`open`を呼び、印の無いURLに置き換える。
+// 参加の直後(URLの印)は、自分を含む所有者を読み込んだ時点で1度だけ、番号が無ければ`open`を呼び、印の無いURLに置き換える。`open`がnullなら開かずに置き換える。
 function useAssignmentAfterJoin(
   roundId: string,
   owners: readonly RoundOwner[],
-  open: () => void,
+  open: (() => void) | null,
 ) {
   const records = useRoundRecords();
   const { navigation } = useScorecardDeps();
@@ -149,7 +154,7 @@ function useAssignmentAfterJoin(
       ROUND_ASSIGN_PARAM,
     );
     if (!self || mark !== ROUND_ASSIGN_VALUE) return;
-    if (self.shooter_number === null) open();
+    if (self.shooter_number === null) open?.();
     navigation.replace(roundPath(roundId));
   }, [self, roundId, navigation, open]);
 }
@@ -204,7 +209,7 @@ function ScorecardTitle({
   );
 }
 
-// ヘッダーの操作。プリセットとして保存と、(読むだけでなければ)招待とラウンドのメニュー。
+// ヘッダーの操作。プリセットとして保存(近射では出さない)と、(読むだけでなければ)招待とラウンドのメニュー。
 function ScorecardActions({
   roundId,
   state,
@@ -214,21 +219,24 @@ function ScorecardActions({
   const records = useRoundRecords();
   const { navigation } = useScorecardDeps();
   const origin = useRoundOrigin();
+  const target = state.mode === "target";
   return (
     <>
-      <SavePresetDialog
-        roundName={state.roundConfig.name}
-        format={state.roundConfig.format}
-        bowType={state.roundConfig.bowType}
-        distances={state.distances}
-        targetFaces={targetFaces}
-      />
+      {target && (
+        <SavePresetDialog
+          roundName={state.roundConfig.name}
+          format={state.roundConfig.format}
+          bowType={state.roundConfig.bowType}
+          distances={state.distances}
+          targetFaces={targetFaces}
+        />
+      )}
       {!state.readOnly && (
         <>
           <RoundInviteButton roundId={roundId} invite={state.invite} />
           <RoundMenu
             roundId={roundId}
-            onShooters={onShooters}
+            onShooters={target ? onShooters : null}
             shared={state.owners.length > 1}
             // 外れたら、記録を複製したときは複製先の詳細へ、しないときは遷移元へ置き換えて移る。
             onLeft={(newRoundId) =>
@@ -277,7 +285,7 @@ function useDistanceEditing(roundId: string, input: ShotInput) {
   };
 }
 
-// ラウンドの設定、合計、距離ごとのカード、距離を足すボタン。
+// ラウンドの設定、合計、距離ごとのカード、距離を足すボタン。近射は、合計と距離の代わりに射数のカウンターを置く。
 function ScorecardBody({
   roundId,
   state,
@@ -294,15 +302,35 @@ function ScorecardBody({
     new Set(shots.map((s) => s.shooter_number)).size >= 2;
   const editingIndex = distances.findIndex((d) => d.id === editing.editingId);
   const editingDistance = distances[editingIndex];
+  const configPanel = (
+    <RoundConfigPanel
+      config={roundConfig}
+      readOnly={readOnly}
+      // 近射は開いてすぐカウンターを使えるよう、最初から開かない。
+      defaultExpanded={
+        state.mode === "target" && state.distances.length === 0 && inProgress
+      }
+      hasUnmarkedDistances={distances.some((d) => !d.is_marked)}
+      onSave={(changes) => records.changeConfig(roundId, changes)}
+    />
+  );
+  if (state.mode === "blank_bale") {
+    return (
+      <div className="flex flex-1 flex-col gap-6 px-8 pt-4 pb-8">
+        {configPanel}
+        <BlankBaleCounter
+          arrowCount={state.arrowCount ?? 0}
+          readOnly={readOnly}
+          onChange={(arrowCount) =>
+            records.changeConfig(roundId, { arrowCount })
+          }
+        />
+      </div>
+    );
+  }
   return (
     <div className="flex flex-1 flex-col gap-6 px-8 pt-4 pb-8">
-      <RoundConfigPanel
-        config={roundConfig}
-        readOnly={readOnly}
-        defaultExpanded={state.distances.length === 0 && inProgress}
-        hasUnmarkedDistances={distances.some((d) => !d.is_marked)}
-        onSave={(changes) => records.changeConfig(roundId, changes)}
-      />
+      {configPanel}
       <RoundSummaryBar
         summary={summarizeRound(distances, targetFaces, shots)}
       />
@@ -320,6 +348,14 @@ function ScorecardBody({
             pointer={input.input.pointer}
             onOpenEditing={() => editing.open(d.id)}
             onSelectCell={input.selectCell}
+            onCommitTotal={(total) =>
+              records.changeDistance(roundId, d.id, { total })
+            }
+            onChangeMode={(mode) => {
+              records.changeDistance(roundId, d.id, { mode });
+              // 矢を消す切り替えがあるので、その距離の書き込みを戻す・進むの列から捨てる。
+              input.discardDistance(d.id);
+            }}
           />
         ))}
         {editingDistance && (
@@ -371,10 +407,7 @@ function RoundSummaryBar({ summary }: { summary: ScoreSummary }) {
       </span>
       <div>
         {summary.topScores && (
-          <span
-            data-testid="round-top-scores"
-            className="text-muted-foreground text-sm"
-          >
+          <span data-testid="round-top-scores" className="text-sm">
             <TopScores summary={summary.topScores} />
           </span>
         )}
@@ -397,7 +430,11 @@ function CompleteRoundBar({
   const { navigation } = useScorecardDeps();
   const [confirming, setConfirming] = useState(false);
   if (state.status === "completed") return null;
-  const confirmation = completionConfirmation(state.distances, state.shots);
+  const confirmation = completionConfirmation(
+    state.mode,
+    state.distances,
+    state.shots,
+  );
   const complete = () => {
     records.complete(roundId);
     navigation.go(ROUNDS_PATH);
