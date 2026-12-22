@@ -5,12 +5,12 @@ import { AggregateInputFigure } from "./aggregate-input-figure";
 import { CloudFigure } from "./cloud-figure";
 import { CsvFigure } from "./csv-figure";
 import { HistoryFigure } from "./history-figure";
+import { IntroActions } from "./intro-actions";
 import { IntroCard } from "./intro-card";
 import { OfflineFigure } from "./offline-figure";
 import { PresetFigure } from "./preset-figure";
 import { SetupFigure } from "./setup-figure";
 import { ShotPositionFigure } from "./shot-position-figure";
-import { StartButton } from "./start-button";
 import { TeamRecordFigure } from "./team-record-figure";
 import { TeamShareFigure } from "./team-share-figure";
 
@@ -88,7 +88,7 @@ export function IntroScreen() {
         <h1 className="font-heading text-3xl leading-tight font-bold tracking-tight text-balance [word-break:auto-phrase] sm:text-4xl">
           {t("catch")}
         </h1>
-        <StartButton />
+        <IntroActions />
       </div>
       <div className="@container grid w-full gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))]">
         {ITEMS.map(({ id, details, Figure }, index) => (
@@ -102,7 +102,7 @@ export function IntroScreen() {
           />
         ))}
       </div>
-      <StartButton />
+      <IntroActions />
     </main>
   );
 }

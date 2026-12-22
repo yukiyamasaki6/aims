@@ -1,8 +1,60 @@
-import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { IntroScreen } from "./intro-screen";
+import { INSTALL_PROMPT_SCRIPT, IntroScreen } from ".";
+
+// スクリプトは`window`を購読するため、テストごとに実行すると重なる。ファイルごとに1回だけ実行する。
+beforeAll(() => {
+  new Function(INSTALL_PROMPT_SCRIPT)();
+});
+
+// 保管を空にする。設計の捨てる規則(`appinstalled`)による公開の方法で、内部に依存しない。
+afterEach(() => {
+  cleanup();
+  window.dispatchEvent(new Event("appinstalled"));
+  window.history.replaceState(null, "", "/");
+});
+
+function installButtons() {
+  return screen.getAllByRole("button", {
+    name: translatorFor("introduction")("installButton"),
+  });
+}
+
+async function pressFirstInstall() {
+  await userEvent.click(installButtons()[0] as HTMLElement);
+}
+
+type Outcome = "accepted" | "dismissed";
+
+// ブラウザの`beforeinstallprompt`のイベントの偽物。
+// 実ブラウザと同じく、`userChoice`は、`prompt()`を経ても経なくても、テストが`settle`で明示したときだけ決まる。
+function fakeInstallPromptEvent() {
+  let resolveChoice: (choice: { outcome: Outcome; platform: string }) => void =
+    () => {};
+  const userChoice = new Promise<{ outcome: Outcome; platform: string }>(
+    (resolve) => {
+      resolveChoice = resolve;
+    },
+  );
+  const event = Object.assign(
+    new Event("beforeinstallprompt", { cancelable: true }),
+    { prompt: vi.fn(() => userChoice), userChoice },
+  );
+  return {
+    event,
+    prompt: event.prompt,
+    settle: (outcome: Outcome) => resolveChoice({ outcome, platform: "web" }),
+  };
+}
+
+function notifyInstallPrompt(
+  fake: ReturnType<typeof fakeInstallPromptEvent>,
+): void {
+  window.dispatchEvent(fake.event);
+}
 
 describe("IntroScreen", () => {
   it("オフラインの項目を除く各項目は、閉じた詳細を持ち、その要約の名前に項目の見出しを含む", () => {
@@ -48,5 +100,86 @@ describe("IntroScreen", () => {
         expect(figure).toHaveAttribute("aria-hidden", "true");
       }
     }
+  });
+
+  describe("アプリをインストール", () => {
+    it("サインイン画面でイベントを知らされても既定の動きを止めて保管し、紹介画面のボタンはその確認を出す(全ての画面で止める)", async () => {
+      // Given
+      window.history.replaceState(null, "", "/signin");
+      const fake = fakeInstallPromptEvent();
+      notifyInstallPrompt(fake);
+      render(<IntroScreen />, { wrapper: IntlTestProvider });
+
+      // When
+      await pressFirstInstall();
+
+      // Then
+      expect(fake.event.defaultPrevented).toBe(true);
+      expect(fake.prompt).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("画面を描いた後に知らされたイベントも、押した時点の保管で確認を出す", async () => {
+      // Given
+      render(<IntroScreen />, { wrapper: IntlTestProvider });
+      const fake = fakeInstallPromptEvent();
+      notifyInstallPrompt(fake);
+
+      // When
+      await pressFirstInstall();
+
+      // Then
+      expect(fake.prompt).toHaveBeenCalledTimes(1);
+    });
+
+    it("ボタンを経ずにブラウザの案内で答えた後は、確認を出さず手順のダイアログを開く", async () => {
+      // Given
+      const fake = fakeInstallPromptEvent();
+      notifyInstallPrompt(fake);
+      await act(async () => {
+        fake.settle("dismissed");
+      });
+      render(<IntroScreen />, { wrapper: IntlTestProvider });
+
+      // When
+      await pressFirstInstall();
+
+      // Then
+      expect(fake.prompt).not.toHaveBeenCalled();
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    });
+
+    it("appinstalledが届いた後は、確認を出さず手順のダイアログを開く", async () => {
+      // Given
+      const fake = fakeInstallPromptEvent();
+      notifyInstallPrompt(fake);
+      window.dispatchEvent(new Event("appinstalled"));
+      render(<IntroScreen />, { wrapper: IntlTestProvider });
+
+      // When
+      await pressFirstInstall();
+
+      // Then
+      expect(fake.prompt).not.toHaveBeenCalled();
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    });
+
+    it("古いイベントの答えが決まっても、新しいイベントは捨てず、新しい方で確認を出す", async () => {
+      // Given
+      const old = fakeInstallPromptEvent();
+      const latest = fakeInstallPromptEvent();
+      notifyInstallPrompt(old);
+      notifyInstallPrompt(latest);
+      await act(async () => {
+        old.settle("dismissed");
+      });
+      render(<IntroScreen />, { wrapper: IntlTestProvider });
+
+      // When
+      await pressFirstInstall();
+
+      // Then
+      expect(latest.prompt).toHaveBeenCalledTimes(1);
+    });
   });
 });
