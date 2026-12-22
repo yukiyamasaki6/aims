@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { INSTALL_PROMPT_SCRIPT } from "@/introduction";
 import { SIGNED_IN_MARK_SCRIPT } from "@/session";
 import { AUDIENCE_GATE_STYLE } from "./audience-gate";
 import RootLayout from "./layout";
@@ -13,7 +14,7 @@ vi.mock("geist/font/sans", () => ({
 vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
 
 describe("RootLayout", () => {
-  it("子要素を、日本語の文書の本文に描き、本文より前に、描く前の判定のスクリプトとスタイルを置く", () => {
+  it("子要素を、日本語の文書の本文に描き、本文より前に、描く前の判定とインストールの確認を受け取るスクリプトと、スタイルを置く", () => {
     // Given
     const children = <p>子要素</p>;
 
@@ -24,9 +25,11 @@ describe("RootLayout", () => {
     const document = new DOMParser().parseFromString(html, "text/html");
     expect(document.documentElement.lang).toBe("ja");
     expect(document.body.textContent).toContain("子要素");
-    expect(document.head.querySelector("script")?.textContent).toBe(
-      SIGNED_IN_MARK_SCRIPT,
+    const scripts = [...document.head.querySelectorAll("script")].map(
+      (script) => script.textContent,
     );
+    expect(scripts).toContain(SIGNED_IN_MARK_SCRIPT);
+    expect(scripts).toContain(INSTALL_PROMPT_SCRIPT);
     expect(document.head.querySelector("style")?.textContent).toBe(
       AUDIENCE_GATE_STYLE,
     );

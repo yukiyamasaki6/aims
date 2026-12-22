@@ -2,6 +2,7 @@ import { GeistSans } from "geist/font/sans";
 import type { Metadata, Viewport } from "next";
 import { createTranslator } from "next-intl";
 import { intlConfig } from "@/i18n";
+import { INSTALL_PROMPT_SCRIPT } from "@/introduction";
 import { SIGNED_IN_MARK_SCRIPT } from "@/session";
 import { AUDIENCE_GATE_STYLE } from "./audience-gate";
 import "./globals.css";
@@ -38,6 +39,8 @@ export default function RootLayout({
       <head>
         {/* 描く前の判定。印を付けるスクリプトは、本文より前で、最初の描画の前に動く。 */}
         <script>{SIGNED_IN_MARK_SCRIPT}</script>
+        {/* アプリとして入れる確認のイベントを、どの画面でも水和の前から受け取り、ブラウザの自動の案内を止めて保管する。 */}
+        <script>{INSTALL_PROMPT_SCRIPT}</script>
         <style>{AUDIENCE_GATE_STYLE}</style>
       </head>
       {/* アプリ全体が描かれる領域の高さは、根の枠であるこのbodyだけが--app-heightで決め、画面はその高さに従う。 */}

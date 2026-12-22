@@ -3,6 +3,18 @@ export const introduction = {
   pageTitle: "AIMS | アーチェリーの点数記録アプリ",
   catch: "アーチェリーの点数記録を、もっと自由に",
   startButton: "記録を始める",
+  installButton: "インストール",
+  installStepsDialogTitle: "アプリとしてインストール",
+  installStepsDialogIphone: "iPhone・iPad",
+  installStepsDialogIphoneSteps:
+    "共有ボタンから「ホーム画面に追加」を選びます。",
+  installStepsDialogAndroid: "Android",
+  installStepsDialogAndroidSteps:
+    "ブラウザのメニューから「アプリをインストール」または「ホーム画面に追加」を選びます。",
+  installStepsDialogPc: "PC",
+  installStepsDialogPcSteps:
+    "ChromeとEdgeでは、アドレスバーのインストールのボタンか、メニューからインストールします。MacのSafariでは、「ファイル」メニューの「Dockに追加」を選びます。",
+  installStepsDialogClose: "閉じる",
   introCardDetails: "詳しく見る",
   introCardDetailsLabel: "詳しく見る: {title}",
   setupTitle: "自由なラウンド構成",
