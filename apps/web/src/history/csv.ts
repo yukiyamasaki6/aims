@@ -1,13 +1,16 @@
-// CSVの組立て。出力の関数(rounds_export)が返す項目を、26列の行にする(列の名前・意味・順、空欄の規則、ラウンド名の符号化は固定)。
+// CSVの組立て。出力の関数(rounds_export)が返す項目を、29列の行にする(列の名前・意味・順、空欄の規則、ラウンド名の符号化は固定)。
 // 1行は、矢1本か、矢の行を持たない記録1件(矢の無い距離、小計入力の距離、距離の無いラウンド、近射)を表す。
 import type { Tables } from "@/database-types";
 import {
+  type CategoryOption,
   type DistanceMode,
   distanceArrows,
   distanceSubtotal,
   type RoundMode,
   scoreKeysFor,
   type TargetFaceOption,
+  type WeatherOption,
+  type WindOption,
 } from "@/rounds";
 
 type RoundExportShot = {
@@ -39,6 +42,9 @@ export type RoundExportItem = {
   roundDate: Tables<"rounds">["date"];
   format: Tables<"rounds">["format"];
   bowType: Tables<"rounds">["bow_type"];
+  category: CategoryOption;
+  weather: WeatherOption | null;
+  wind: WindOption | null;
   mode: RoundMode;
   arrowCount: Tables<"rounds">["arrow_count"];
   distances: RoundExportDistance[];
@@ -58,8 +64,11 @@ const COLUMN_NAMES = [
   "date",
   "name",
   "round_mode",
+  "category",
   "format",
   "bow_type",
+  "weather",
+  "wind",
   "round_total",
   "round_arrows",
   "distance_number",
@@ -82,7 +91,7 @@ const COLUMN_NAMES = [
   "shooter_name",
 ];
 
-// 距離の列(9〜19列目)と、矢の列(20〜26列目)の数。
+// 距離の列(12〜22列目)と、矢の列(23〜29列目)の数。
 const DISTANCE_COLUMN_COUNT = 11;
 const SHOT_COLUMN_COUNT = 7;
 
@@ -133,8 +142,11 @@ function roundCellsOf(item: RoundExportItem, roundNumber: number): CsvCell[] {
     item.roundDate,
     item.name,
     item.mode,
+    item.category,
     item.format,
     item.bowType,
+    item.weather,
+    item.wind,
     blankBale ? "" : sumOf(item.distances.map(distanceTotalOf)),
     blankBale ? item.arrowCount : sumOf(item.distances.map(distanceArrowsOf)),
   ];

@@ -9,7 +9,7 @@
 
 begin;
 
-select plan(37);
+select plan(38);
 
 -- 利用者とラウンドの別名。距離の別名は、ラウンドの別名に番号を付けた形（A1、A2）にする。
 create temp table dl_id (alias text primary key, id uuid not null);
@@ -94,11 +94,12 @@ as $$ select array_agg(id) from dl_id $$;
 -- 期間以降は任意で、指定しなければ絞り込まない。所有者は全員を指定する。
 create function pg_temp.list(
   p_sort_key text, p_sort_direction text, p_format text, p_bow_type text, p_after jsonb, p_limit int,
-  p_from date default null, p_to date default null, p_distance jsonb default null
+  p_from date default null, p_to date default null, p_distance jsonb default null,
+  p_category text default null, p_weather text default null, p_wind text default null
 ) returns jsonb
 language sql stable
 as $$
-  select public.distances_list(pg_temp.everyone(), pg_temp.date_direction(p_sort_key, p_sort_direction), pg_temp.score_direction(p_sort_key, p_sort_direction), p_format, p_bow_type, p_after, p_limit, p_from, p_to, p_distance)
+  select public.distances_list(pg_temp.everyone(), pg_temp.date_direction(p_sort_key, p_sort_direction), pg_temp.score_direction(p_sort_key, p_sort_direction), p_format, p_bow_type, p_after, p_limit, p_from, p_to, p_distance, p_category, p_weather, p_wind)
 $$;
 
 -- 距離の並びの値で作った続きの位置（サーバーが返すafterと同じ形）。読めない距離の値も作れるよう、持ち主の権限で読む。
@@ -218,6 +219,8 @@ select pg_temp.mkd('J', 'E', '2026-09-18', 'outdoor', 'recurve',
 select pg_temp.mkd('Z', 'N', '2026-09-11', 'indoor', 'recurve',
   '[{"n":"Z1","k":"1","d":18,"e":10,"a":3,"f":"a1000000-0000-0000-0000-000000000004","t":22}]');
 insert into public.round_owners (round_id, user_id) values (pg_temp.id('Z'), pg_temp.id('E'));
+-- 距離の項目が属するラウンドの区分・天気・風を返すことの検証用に、Aだけ設定する。Zは既定（練習・天気なし・風なし）のままである。
+update public.rounds set category = 'match', weather = 'light_rain', wind = 'strong' where id = pg_temp.id('A');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
@@ -228,8 +231,19 @@ select set_config('request.jwt.claim.sub', pg_temp.id('E')::text, true);
 
 select is(
   pg_temp.item(pg_temp.list(null, null, null, null, null, 100), 'A2'),
-  jsonb_build_object('id', pg_temp.did('A2'), 'round_id', pg_temp.id('A'), 'name', 'A', 'date', '2026-09-10', 'format', 'outdoor', 'bow_type', 'recurve', 'distance', 30, 'is_marked', true, 'total', 320, 'owner_names', '[]'::jsonb),
-  '1件の項目は、距離の値、属するラウンドの名前・実施日・種別・弓種、小計、所有者の名前を持つ'
+  jsonb_build_object('id', pg_temp.did('A2'), 'round_id', pg_temp.id('A'), 'name', 'A', 'date', '2026-09-10', 'format', 'outdoor', 'bow_type', 'recurve', 'distance', 30, 'is_marked', true, 'total', 320, 'owner_names', '[]'::jsonb,
+    'category', 'match', 'weather', 'light_rain', 'wind', 'strong'),
+  '1件の項目は、距離の値、属するラウンドの名前・実施日・種別・弓種・区分・天気・風、小計、所有者の名前を持つ'
+);
+
+select is(
+  jsonb_build_array(
+    pg_temp.item(pg_temp.list(null, null, null, null, null, 100), 'Z1') ?& array['category', 'weather', 'wind'],
+    pg_temp.item(pg_temp.list(null, null, null, null, null, 100), 'Z1') -> 'category',
+    pg_temp.item(pg_temp.list(null, null, null, null, null, 100), 'Z1') -> 'weather',
+    pg_temp.item(pg_temp.list(null, null, null, null, null, 100), 'Z1') -> 'wind'),
+  '[true, "practice", null, null]'::jsonb,
+  '区分・天気・風を設定していないラウンドの距離は、区分が練習で、天気と風はキーを持ったままnullである'
 );
 
 select is(

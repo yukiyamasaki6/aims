@@ -136,7 +136,7 @@
   | `distance_mode` | 距離の構成として、`total_ends`の後 | 距離の入力方式。`shots`か`total` |
   | `distance_arrows` | 距離の結果として、`distance_total`の後 | 距離で射った本数 |
 
-  列は、round_number, date, name, round_mode, format, bow_type, round_total, round_arrows, distance_number, is_marked, distance, size, placement, rings, arrows_per_end, total_ends, distance_mode, distance_total, distance_arrows, end_number, end_total, shot_number, score_str, score_int, shooter_number, shooter_name の26列である。
+  全ての列の名前と並びは、`rounds/export/requirements.md`の「CSVの形」に従う。区分・天気・風の列は、ラウンドの属性として、この規則で置く(`rounds/export/design.md`)。
 - 1行は、矢1本か、矢の行を持たない記録1件(矢の無い距離、小計入力の距離、距離の無いラウンド、近射)を表す。矢の行を持たない記録は1行にし、下の粒度の列を空欄にする。記録の無い距離とラウンドも、点数一覧と同じ対象を出し、距離の構成を残すために出力する。
 - 合計点と小計の列(`round_total`、`distance_total`)は、画面が表示する合計点・小計と同じく、上の式の値を出す。矢の無い距離、小計を入力していない距離、距離の無いラウンドは0である。近射の`round_total`は空欄にする。近射の画面は合計点を表示しないからである。合計点・小計と射った本数の列で、そのほかに空欄になるのは、距離の無い行の`distance_total`と`distance_arrows`だけである。
 - 射った本数は、近射では記録した射数、素点入力の距離では記録した(クリアされていない)矢の本数、小計を入力した距離では総エンド数×射数/エンド、小計を入力していない距離では0とする。距離の無い行の`distance_arrows`は空欄にし、距離の無いラウンドの`round_arrows`は0とする。ラウンドの射った本数は、近射では射数、それ以外では距離の射った本数の和とする。近射を除き、詳細の平均点の分母と同じ値である。射った本数が0になる範囲は、近射を除き、合計点・小計の列が記録の無いために0になる範囲とそろう。

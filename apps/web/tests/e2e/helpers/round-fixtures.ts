@@ -44,6 +44,10 @@ export async function addRound(
     completed?: boolean;
     format?: "outdoor" | "indoor";
     bowType?: "recurve" | "compound" | "barebow";
+    // 省くと、練習で天気と風は未設定(ラウンドを作った直後の状態)にする。
+    category?: "practice" | "match";
+    weather?: "sunny" | "cloudy" | "light_rain" | "rain" | "snow";
+    wind?: "calm" | "weak" | "medium" | "strong";
     distances?: {
       distance: number;
       totalEnds: number;
@@ -95,6 +99,13 @@ export async function createRoundFixture<T>(
             ],
             shots: numberShots(options.shots),
           });
+          const attributes = {
+            ...(options.category && { category: options.category }),
+            ...(options.weather && { weather: options.weather }),
+            ...(options.wind && { wind: options.wind }),
+          };
+          if (Object.keys(attributes).length > 0)
+            await updateRound(supabase, roundId, attributes);
           if (options.completed)
             await updateRound(supabase, roundId, { status: "completed" });
           return roundId;

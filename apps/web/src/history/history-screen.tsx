@@ -63,7 +63,13 @@ function useHistoryFilter() {
     if (!open) restart();
     setOpen(!open);
   };
-  return { open, formKey, close: () => setOpen(false), toggle, restart };
+  return {
+    open,
+    formKey,
+    close: () => setOpen(false),
+    toggle,
+    restart,
+  };
 }
 
 // 本文だけを分割し、一覧のスクロール要素は開閉・向き変更でも保つ。フィルターのフォームは常に置き、閉じている間は操作できない。

@@ -4,12 +4,15 @@ import { DEFAULT_HISTORY_INPUT, type HistoryInput } from "./input";
 // タグの種類。並びはフィルターのパネルの上からの順である。`dates`は開始日と終了日を1つにまとめる。
 const HISTORY_TAG_KINDS = [
   "unit",
-  "owners",
-  "dates",
   "dateDirection",
   "scoreDirection",
+  "owners",
+  "dates",
   "format",
   "bowType",
+  "category",
+  "weather",
+  "wind",
   "distances",
   "distanceRow",
 ] as const;

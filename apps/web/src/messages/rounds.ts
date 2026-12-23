@@ -32,6 +32,7 @@ export const rounds = {
   exportFailed: "出力に失敗しました。",
   // 履歴の条件(フィルター)
   historyFilterTitle: "フィルター",
+  historyFilterGroupDetail: "詳細条件",
   // 一覧の表示領域の最上部の、適用中の条件のタグ。
   historyTagUnit: "距離表示",
   historyTagRange: "{from}~{to}",

@@ -57,10 +57,26 @@ type StoredView = {
 // 版1の値(配布済みの形)が持つ条件の形の番号。この番号の値だけを版1として読む。
 const FIRST_VIEW_NUMBER = 2;
 
+// 版1→2の変換。区分・天気・風を、指定なし(null)で足す。ほかの条件は保つ。
+function withRoundConditions(previous: {
+  userId: string | null;
+  input: object;
+}) {
+  return {
+    ...previous,
+    input: { ...previous.input, category: null, weather: null, wind: null },
+  };
+}
+
 // 条件の保存の形の版の規則の表。条件の形を変えたら段を足す。
 const VIEW_HISTORY: ValueShapeHistory<StoredView> = {
   floor: 1,
-  steps: [],
+  steps: [
+    {
+      version: 2,
+      rules: { value: { kind: "convert", convert: withRoundConditions } },
+    },
+  ],
   readFirst(raw) {
     const { version, ...view } = JSON.parse(raw) as StoredView & {
       version: unknown;

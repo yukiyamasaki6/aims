@@ -6,6 +6,7 @@ import {
   Snowflake,
   Sun,
 } from "lucide-react";
+import { cn } from "@/ui";
 import type { WeatherOption, WindOption } from "../rules";
 
 const WEATHER_ICONS = {
@@ -36,13 +37,25 @@ const WIND_ICONS = {
   strong: createLucideIcon("wind-strong", [TOP, MIDDLE, BOTTOM]),
 } satisfies Record<WindOption, typeof Sun>;
 
-// 天気・風の絵。意味は隣の文言が伝えるので、読み上げからは外す。
-export function WeatherIcon({ value }: { value: WeatherOption }) {
+// 天気・風の絵。意味は隣の文言が伝えるので、読み上げからは外す。`className`は大きさ(`size-*`)で、既定は`size-4`。
+export function WeatherIcon({
+  value,
+  className = "size-4",
+}: {
+  value: WeatherOption;
+  className?: string;
+}) {
   const Icon = WEATHER_ICONS[value];
-  return <Icon aria-hidden="true" className="size-4 shrink-0" />;
+  return <Icon aria-hidden="true" className={cn("shrink-0", className)} />;
 }
 
-export function WindIcon({ value }: { value: WindOption }) {
+export function WindIcon({
+  value,
+  className = "size-4",
+}: {
+  value: WindOption;
+  className?: string;
+}) {
   const Icon = WIND_ICONS[value];
-  return <Icon aria-hidden="true" className="size-4 shrink-0" />;
+  return <Icon aria-hidden="true" className={cn("shrink-0", className)} />;
 }

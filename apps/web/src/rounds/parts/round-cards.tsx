@@ -13,8 +13,10 @@ import {
   ROW_SHAPE_CLASS,
   Skeleton,
 } from "@/ui";
+import type { CategoryOption, WeatherOption, WindOption } from "../rules";
 import type { DistanceListItem, RoundListItem } from "./card-items";
 import { cardLayout, cardStages } from "./card-layout";
+import { WeatherIcon, WindIcon } from "./condition-icons";
 import {
   BlankBaleStrip,
   DistanceLabel,
@@ -72,6 +74,9 @@ type CardItem = {
   roundDate: string;
   format: string;
   bowType: string;
+  category: CategoryOption;
+  weather: WeatherOption | null;
+  wind: WindOption | null;
   ownerNames: string[];
 };
 
@@ -105,20 +110,34 @@ function OwnersColumn({ names }: { names: string[] }) {
   );
 }
 
-// 左の塊。上に日付とその直下のラウンド名(小さい文字)、その下に種別と弓種のタグ(左寄せ)。ラウンド名は残りの幅で「…」で切る。タグは1行の高さの中で折り返し、入らないタグは2行目へ送って見せない(弓種は種別の後に並ぶ)。
+// タグの絵の大きさ。タグの文字(11px)の高さに収め、タグの高さを変えない。
+const TAG_ICON_CLASS = "size-[11px]";
+
+// 左の塊。上に日付と区分の文字、その直下のラウンド名(小さい文字)、その下にタグ(左寄せ)。タグは、種別、弓種、天気、風(設定があるときだけ)の順に並べ、天気と風は絵を添える。ラウンド名は残りの幅で「…」で切る。タグは1行の高さの中で折り返し、入らないタグは2行目へ送って見せない(後ろのタグから隠れる)。
 function NameBlock({ item }: { item: CardItem }) {
   // 文字の左端を基準にする。塊の左にタグの囲みの余白(tagPadding/2)の分の内側の余白を取り、タグの行だけがその分左へ出る(囲みは文字より左に出る)。
   const pad = widthPx.tagPadding / 2;
   const style = { marginLeft: -pad, paddingLeft: pad };
-  const { formatLabel, bowTypeLabel } = useOptionLabels();
-  const tag = (label: string) => (
+  const t = useTranslations("rounds");
+  const { formatLabel, bowTypeLabel, categoryLabel, weatherLabel, windLabel } =
+    useOptionLabels();
+  // `icon`は、絵を添えるタグの絵。`hiddenPrefix`は項目名で、読み上げだけに出す。
+  const tag = (
+    label: string,
+    decoration?: { icon: ReactNode; hiddenPrefix: string },
+  ) => (
     <span
-      className="rounded bg-muted leading-[11px]"
+      className={cn(
+        "rounded bg-muted leading-[11px]",
+        decoration && "inline-flex items-center gap-0.5",
+      )}
       style={{
         paddingInline: widthPx.tagPadding / 2,
         paddingBlock: widthPx.tagPadding / 2,
       }}
     >
+      {decoration?.icon}
+      {decoration && <span className="sr-only">{decoration.hiddenPrefix}</span>}
       {label}
     </span>
   );
@@ -128,11 +147,17 @@ function NameBlock({ item }: { item: CardItem }) {
       style={{ ...style, paddingTop: lines.top }}
     >
       {/* 3段は、ラウンド名や日付が無くても高さを確保し、日付とタグの位置を変えない。 */}
+      {/* 日付の右隣に区分(練習・試合)を、日付と同じ見た目の文字で置く。段階の基準の幅に含めるので、いつも入る。 */}
       <span
-        className="whitespace-nowrap text-sm"
-        style={{ height: lines.date, lineHeight: `${lines.date}px` }}
+        className="flex whitespace-nowrap text-sm"
+        style={{
+          height: lines.date,
+          lineHeight: `${lines.date}px`,
+          columnGap: widthPx.gap,
+        }}
       >
-        {formatCardDate(item.roundDate)}
+        <span>{formatCardDate(item.roundDate)}</span>
+        <span>{categoryLabel(item.category)}</span>
       </span>
       <span
         className="truncate text-[10px] text-muted-foreground"
@@ -154,6 +179,18 @@ function NameBlock({ item }: { item: CardItem }) {
       >
         {tag(formatLabel(item.format))}
         {tag(bowTypeLabel(item.bowType))}
+        {item.weather !== null &&
+          tag(weatherLabel(item.weather), {
+            icon: (
+              <WeatherIcon value={item.weather} className={TAG_ICON_CLASS} />
+            ),
+            hiddenPrefix: t("roundConfigWeatherItem"),
+          })}
+        {item.wind !== null &&
+          tag(windLabel(item.wind), {
+            icon: <WindIcon value={item.wind} className={TAG_ICON_CLASS} />,
+            hiddenPrefix: t("roundConfigWindItem"),
+          })}
       </span>
     </span>
   );

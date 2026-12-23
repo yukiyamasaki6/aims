@@ -14,6 +14,7 @@ import type {
   RoundListItem,
   TargetFaceOption,
 } from "@/rounds";
+import { USER } from "@/rounds/ledger/round-records-test-helpers";
 import {
   distanceListItem,
   roundListItem,
@@ -169,6 +170,9 @@ const confirmButton = () =>
 const summaries = () =>
   screen.queryAllByTestId(/^history-filter-distance-\d+$/);
 
+const CATEGORY_TEST_ID = "history-filter-category";
+const WEATHER_TEST_ID = "history-filter-weather";
+const WIND_TEST_ID = "history-filter-wind";
 const FORMAT_TEST_ID = "history-filter-format";
 const BOW_TYPE_TEST_ID = "history-filter-bow-type";
 const DATE_DIRECTION_TEST_ID = "history-sort-date-direction";
@@ -332,6 +336,21 @@ describe("HistoryScreen", () => {
       expect(screen.queryByRole("status")).not.toBeInTheDocument();
     });
 
+    it("試合と天気を設定した項目は、カードに区分と天気を表示する", async () => {
+      // Given
+      fetchResolves([
+        roundItem("round-1", "大会", { category: "match", weather: "rain" }),
+      ]);
+
+      // When
+      renderHistory();
+
+      // Then
+      const card = (await screen.findByText("大会")).closest("li");
+      expect(card).toHaveTextContent(roundsText("categoryOption.match"));
+      expect(card).toHaveTextContent(roundsText("weatherOption.rain"));
+    });
+
     it("近射の項目を、取得した射数のカードで表示する", async () => {
       // Given
       fetchResolves([
@@ -409,11 +428,14 @@ describe("HistoryScreen", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
 
-    it("初期値は、種別・弓種が指定なし、日付順が新しい順、得点順が指定なし、表示単位が「ラウンド」で、各欄が項目名を持つ", async () => {
+    it("初期値は、種別・弓種・区分が指定なし、日付順が新しい順、得点順が指定なし、表示単位が「ラウンド」で、各欄が項目名を持つ", async () => {
       // When
       await renderOpenedHistory();
 
       // Then
+      expect(selectedOf(CATEGORY_TEST_ID)).toBe(
+        roundsText("historyFilterNone"),
+      );
       expect(selectedOf(FORMAT_TEST_ID)).toBe(roundsText("historyFilterNone"));
       expect(selectedOf(BOW_TYPE_TEST_ID)).toBe(
         roundsText("historyFilterNone"),
@@ -426,6 +448,7 @@ describe("HistoryScreen", () => {
       );
       expect(unitRadio("round")).toHaveAttribute("aria-checked", "true");
       for (const name of [
+        "roundConfigCategory",
         "roundConfigFormat",
         "roundConfigBowType",
         "historyFilterDateDirection",
@@ -613,7 +636,11 @@ describe("HistoryScreen", () => {
       it("リセットすると下書きが既定に戻り、閉じず、検索すると既定の条件で取得する", async () => {
         // Given
         viewport.setLandscape(true);
-        remember({ format: "indoor", distances: [distanceRow(50)] });
+        remember({
+          format: "indoor",
+          category: "match",
+          distances: [distanceRow(50)],
+        });
         const user = await renderOpenedHistory();
         const requests = loadList().mock.calls.length;
 
@@ -621,6 +648,7 @@ describe("HistoryScreen", () => {
         await user.click(filterAction("reset"));
         const afterReset = {
           format: selectedOf(FORMAT_TEST_ID),
+          category: selectedOf(CATEGORY_TEST_ID),
           summaries: summaries().length,
           panel: panel() !== null,
           fetches: loadList().mock.calls.length,
@@ -630,6 +658,7 @@ describe("HistoryScreen", () => {
         // Then
         expect(afterReset).toEqual({
           format: roundsText("historyFilterNone"),
+          category: roundsText("historyFilterNone"),
           summaries: 0,
           panel: true,
           fetches: requests,
@@ -680,6 +709,192 @@ describe("HistoryScreen", () => {
           roundsText("historyScoreDirection.desc"),
         );
         expect(dateInput("dateFrom")).toHaveValue("2026-01-01");
+      });
+    });
+
+    describe("フィルターの構成", () => {
+      // 画面の上からの並び。ラウンド単位ではラウンド構成の追加、距離単位では距離の指定が最後に入る。
+      const orderedFields = (distanceField: string) => [
+        DATE_DIRECTION_TEST_ID,
+        SCORE_DIRECTION_TEST_ID,
+        "history-filter-dateFrom",
+        FORMAT_TEST_ID,
+        BOW_TYPE_TEST_ID,
+        CATEGORY_TEST_ID,
+        WEATHER_TEST_ID,
+        WIND_TEST_ID,
+        distanceField,
+      ];
+
+      function expectInOrder(testIds: string[]) {
+        const elements = testIds.map((id) => screen.getByTestId(id));
+        for (const element of elements) expect(element).toBeVisible();
+        for (const [index, element] of elements.slice(1).entries()) {
+          expect(
+            elements[index].compareDocumentPosition(element) &
+              Node.DOCUMENT_POSITION_FOLLOWING,
+          ).not.toBe(0);
+        }
+      }
+
+      it("フィルターを初めて開くと、全ての欄が初めから見え、種別、弓種、区分、天気、風、ラウンド構成の順に並び、「詳細条件」のラベルが区分の後、天気の前に見え、見出しは無い", async () => {
+        // Given
+        // When
+        await renderOpenedHistory();
+
+        // Then
+        expectInOrder(orderedFields("history-filter-distance-add"));
+        const label = within(panel() as HTMLElement).getByText(
+          roundsText("historyFilterGroupDetail"),
+        );
+        expect(label).toBeVisible();
+        expect(
+          within(panel() as HTMLElement).queryAllByRole("heading"),
+        ).toEqual([]);
+        expect(
+          screen.getByTestId(CATEGORY_TEST_ID).compareDocumentPosition(label) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+        ).not.toBe(0);
+        expect(
+          label.compareDocumentPosition(screen.getByTestId(WEATHER_TEST_ID)) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+        ).not.toBe(0);
+      });
+
+      it("距離単位でも、区分・天気・風の欄と「詳細条件」のラベルが残り、ラウンド構成の代わりに距離の指定が出る", async () => {
+        // Given
+        remember({ unit: "distance" });
+        fetchResolves(distances);
+        renderHistory();
+        await screen.findAllByText("午前練習");
+
+        // When
+        await openFilter(userEvent.setup());
+
+        // Then
+        expectInOrder(orderedFields("history-filter-distance-select"));
+        expect(screen.queryByTestId("history-filter-distance-add")).toBeNull();
+        expect(
+          within(panel() as HTMLElement).getByText(
+            roundsText("historyFilterGroupDetail"),
+          ),
+        ).toBeVisible();
+      });
+
+      it.each([
+        [CATEGORY_TEST_ID, 2, false],
+        [WEATHER_TEST_ID, 5, true],
+        [WIND_TEST_ID, 4, true],
+      ] as const)(
+        "%sの選択肢は、先頭が「指定なし」で、「未設定」を含まず、値の数だけあり、天気と風は絵を添える(絵: %s)",
+        async (testId, valueCount, hasIcon) => {
+          // Given
+          const user = await renderOpenedHistory();
+
+          // When
+          await user.click(screen.getByTestId(testId));
+          const options = await screen.findAllByRole("option");
+
+          // Then
+          expect(options).toHaveLength(valueCount + 1);
+          expect(options[0]).toHaveTextContent(roundsText("historyFilterNone"));
+          expect(
+            options.filter((option) =>
+              option.textContent?.includes(roundsText("optionUnset")),
+            ),
+          ).toEqual([]);
+          expect(
+            options
+              .slice(1)
+              .every((option) => option.querySelector("svg") !== null),
+          ).toBe(hasIcon);
+        },
+      );
+
+      it("区分・天気・風を選んで検索するまでは取得せず、検索すると3つの値で取得する", async () => {
+        // Given
+        const user = await renderOpenedHistory();
+        await chooseFilter(
+          user,
+          CATEGORY_TEST_ID,
+          roundsText("categoryOption.match"),
+        );
+        await chooseFilter(
+          user,
+          WEATHER_TEST_ID,
+          roundsText("weatherOption.light_rain"),
+        );
+        await chooseFilter(user, WIND_TEST_ID, roundsText("windOption.weak"));
+        const fetchesBefore = loadList().mock.calls.length;
+
+        // When
+        await applyFilter();
+
+        // Then
+        expect(fetchesBefore).toBe(1);
+        const applied = input({
+          category: "match",
+          weather: "light_rain",
+          wind: "weak",
+        });
+        expectLastFetch({
+          category: "match",
+          weather: "light_rain",
+          wind: "weak",
+        });
+        expect(memory.stored()).toEqual(applied);
+      });
+
+      it("区分・天気・風は、表示単位を切り替えても下書きに残る", async () => {
+        // Given
+        const user = await renderOpenedHistory();
+        await chooseFilter(
+          user,
+          CATEGORY_TEST_ID,
+          roundsText("categoryOption.match"),
+        );
+        await chooseFilter(
+          user,
+          WEATHER_TEST_ID,
+          roundsText("weatherOption.rain"),
+        );
+
+        // When
+        await user.click(unitRadio("distance"));
+
+        // Then
+        expect(selectedOf(CATEGORY_TEST_ID)).toBe(
+          roundsText("categoryOption.match"),
+        );
+        expect(selectedOf(WEATHER_TEST_ID)).toBe(
+          roundsText("weatherOption.rain"),
+        );
+      });
+
+      it("区分・天気・風を持たない古い形の保存でも、タグを出さず、指定なしで取得する", async () => {
+        // Given
+        const firstInput = Object.fromEntries(
+          Object.entries(DEFAULT_HISTORY_INPUT).filter(
+            ([key]) => !["category", "weather", "wind"].includes(key),
+          ),
+        );
+        sessionStorage.setItem(
+          "aims:history-view",
+          JSON.stringify({ version: 2, userId: USER, input: firstInput }),
+        );
+        fetchResolves(varied);
+
+        // When
+        renderHistory();
+        await screen.findByText("夜練習");
+
+        // Then
+        expectLastFetch();
+        expect(
+          screen.queryAllByRole("button", {
+            name: roundsText("historyTagRemove"),
+          }),
+        ).toEqual([]);
       });
     });
   });

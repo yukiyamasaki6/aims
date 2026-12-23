@@ -9,7 +9,7 @@
 
 begin;
 
-select plan(53);
+select plan(60);
 
 create temp table rl_id (alias text primary key, id uuid not null);
 insert into rl_id (alias, id) values
@@ -100,10 +100,20 @@ as $$ select array_agg(id) from rl_id $$;
 -- 期間（p_from、p_to）、距離の構成（p_distances）は任意で、指定しなければ絞り込まない。所有者は全員を指定する。
 create function pg_temp.list(
   p_sort_key text, p_sort_direction text, p_format text, p_bow_type text, p_after jsonb, p_limit int,
-  p_from date default null, p_to date default null, p_distances jsonb default null
+  p_from date default null, p_to date default null, p_distances jsonb default null,
+  p_category text default null, p_weather text default null, p_wind text default null
 ) returns jsonb
 language sql stable
-as $$ select public.rounds_list(pg_temp.everyone(), pg_temp.date_direction(p_sort_key, p_sort_direction), pg_temp.score_direction(p_sort_key, p_sort_direction), p_format, p_bow_type, p_after, p_limit, p_from, p_to, p_distances) $$;
+as $$ select public.rounds_list(pg_temp.everyone(), pg_temp.date_direction(p_sort_key, p_sort_direction), pg_temp.score_direction(p_sort_key, p_sort_direction), p_format, p_bow_type, p_after, p_limit, p_from, p_to, p_distances, p_category, p_weather, p_wind) $$;
+
+-- 返した行の別名を、別名の順に並べる（並びを確かめない絞り込みの検証用）。
+create function pg_temp.sorted_ids(p_page jsonb) returns text
+language sql stable
+as $$
+  select coalesce(string_agg(i.alias, ',' order by i.alias), '')
+  from jsonb_array_elements(p_page -> 'rounds') as e(r)
+  join rl_id i on i.id = (e.r ->> 'id')::uuid
+$$;
 
 -- ラウンドの並びの値で作った続きの位置（サーバーが返すafterと同じ形）。読めないラウンドの値も作れるよう、持ち主の権限で読む。
 create function pg_temp.cursor(p_alias text, p_sort_key text default null, p_sort_direction text default null) returns jsonb
@@ -216,6 +226,13 @@ select pg_temp.mk('D', 'E', '2026-09-12', 'outdoor', 'recurve', '2026-09-12 10:0
 select pg_temp.mk('I', 'E', '2026-09-13', 'outdoor', 'recurve', '2026-09-13 09:00+00', 580);
 select pg_temp.mk('F', 'E', '2026-09-14', 'indoor',  'recurve', '2026-09-14 09:00+00', 450);
 select pg_temp.mk('G', 'E', '2026-09-14', 'outdoor', 'compound', '2026-09-14 08:00+00', 597);
+-- 区分・天気・風の絞り込みの検証用に、3つがそれぞれ1つだけ違う組を作る。それ以外のラウンドは、練習・天気なし・風なしである。
+--   A: 試合・晴・弱  H: 試合・晴・無  B: 試合・雨・弱  C: 練習・晴・弱  D: 試合・天気なし・風なし  I: 練習・天気なし・風なし（既定）
+update public.rounds set category = 'match', weather = 'sunny', wind = 'weak' where id = pg_temp.id('A');
+update public.rounds set category = 'match', weather = 'sunny', wind = 'calm' where id = pg_temp.id('H');
+update public.rounds set category = 'match', weather = 'rain', wind = 'weak' where id = pg_temp.id('B');
+update public.rounds set category = 'practice', weather = 'sunny', wind = 'weak' where id = pg_temp.id('C');
+update public.rounds set category = 'match' where id = pg_temp.id('D');
 -- Eが番号を持たない所有者である、他人（N）が射手のラウンド。
 select pg_temp.mk('Z', 'N', '2026-09-11', 'indoor',  'recurve', '2026-09-11 09:00+00', 400);
 insert into public.round_owners (round_id, user_id) values (pg_temp.id('Z'), pg_temp.id('E'));
@@ -270,8 +287,17 @@ select is(
    from jsonb_array_elements(pg_temp.list(null, null, null, null, null, 100) -> 'rounds') as e(r)
    where (e.r ->> 'id')::uuid = pg_temp.id('A')),
   jsonb_build_object('id', pg_temp.id('A'), 'name', 'A', 'date', '2026-09-10', 'format', 'outdoor', 'bow_type', 'recurve', 'total', 540,
-    'mode', 'target', 'arrow_count', null),
-  '1件は、ラウンドのID・名前・実施日・種別・弓種・合計点・種類・射数（通常のラウンドは種類target、射数null）を画面が読む名前で持つ'
+    'mode', 'target', 'arrow_count', null, 'category', 'match', 'weather', 'sunny', 'wind', 'weak'),
+  '1件は、ラウンドのID・名前・実施日・種別・弓種・合計点・種類・射数（通常のラウンドは種類target、射数null）・区分・天気・風を画面が読む名前で持つ'
+);
+
+select is(
+  (select e.r - 'distances' - 'owned' - 'owner_names'
+   from jsonb_array_elements(pg_temp.list(null, null, null, null, null, 100) -> 'rounds') as e(r)
+   where (e.r ->> 'id')::uuid = pg_temp.id('I')),
+  jsonb_build_object('id', pg_temp.id('I'), 'name', 'I', 'date', '2026-09-13', 'format', 'outdoor', 'bow_type', 'recurve', 'total', 580,
+    'mode', 'target', 'arrow_count', null, 'category', 'practice', 'weather', null, 'wind', null),
+  '区分・天気・風を設定していないラウンドは、区分が練習で、天気と風はキーを持ったままnullである'
 );
 
 select is(
@@ -368,6 +394,48 @@ select is(
   ],
   array['F,B,Z,H', 'G,B'],
   '種別だけ、弓種だけで絞り込める'
+);
+
+select is(
+  array[
+    pg_temp.sorted_ids(pg_temp.list(null, null, null, null, null, 100, p_category => 'match')),
+    pg_temp.sorted_ids(pg_temp.list(null, null, null, null, null, 100, p_category => 'practice'))
+  ],
+  array['A,B,D,H', 'C,F,G,I,Z'],
+  '区分で絞り込むと、一致するラウンドだけを返し、試合と練習の結果は重ならず、合わせると全件になる'
+);
+
+select is(
+  pg_temp.sorted_ids(pg_temp.list(null, null, null, null, null, 100, p_weather => 'sunny')),
+  'A,C,H',
+  '天気で絞り込むと、その天気のラウンドだけを返し、天気が未設定のラウンドを返さない'
+);
+
+select is(
+  pg_temp.sorted_ids(pg_temp.list(null, null, null, null, null, 100, p_wind => 'weak')),
+  'A,B,C',
+  '風で絞り込むと、その風のラウンドだけを返し、風が未設定のラウンドと、天気だけが一致するラウンドを返さない'
+);
+
+select is(
+  pg_temp.sorted_ids(pg_temp.list(null, null, null, null, null, 100, p_category => 'match', p_weather => 'sunny', p_wind => 'weak')),
+  'A',
+  '区分・天気・風を全て指定すると、3つ全てに一致するラウンドだけを返し、2つだけ一致するラウンドを返さない'
+);
+
+select is(
+  array[
+    pg_temp.sorted_ids(public.rounds_list(pg_temp.everyone(), 'desc', null, null, null, null, 100, null, null, null)),
+    pg_temp.sorted_ids(pg_temp.list(null, null, null, null, null, 100))
+  ],
+  array['A,B,C,D,F,G,H,I,Z', 'A,B,C,D,F,G,H,I,Z'],
+  '区分・天気・風を送らない呼び出しと、3つをnullで送る呼び出しは、どちらも絞り込まず、区分・天気・風の違うラウンドを全て返す'
+);
+
+select is(
+  pg_temp.sorted_ids(pg_temp.list(null, null, null, null, null, 100, p_weather => 'foo')),
+  '',
+  '語彙に無い値で絞り込んでも、エラーにならず、どのラウンドも返さない'
 );
 
 select is(
@@ -698,7 +766,7 @@ select is(
    from jsonb_array_elements(pg_temp.list(null, null, null, null, null, 100) -> 'rounds') as e(r)
    where (e.r ->> 'id')::uuid = pg_temp.id('WB1')),
   jsonb_build_object('id', pg_temp.id('WB1'), 'name', 'WB1', 'date', '2026-11-04', 'format', 'outdoor', 'bow_type', 'recurve', 'total', 0,
-    'mode', 'blank_bale', 'arrow_count', 120, 'distances', '[]'::jsonb),
+    'mode', 'blank_bale', 'arrow_count', 120, 'distances', '[]'::jsonb, 'category', 'practice', 'weather', null, 'wind', null),
   '近射は、種類blank_bale・射数・合計点0・空の距離の一覧を返す'
 );
 

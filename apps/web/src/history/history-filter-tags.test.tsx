@@ -71,8 +71,11 @@ describe("HistoryFilterTags", () => {
       dateTo: "2026-12-31",
       dateDirection: "asc",
       scoreDirection: "desc",
+      category: "match",
       format: "outdoor",
       bowType: "recurve",
+      weather: "light_rain",
+      wind: "weak",
       distances: [row(30)],
       distanceRow: row(50),
     });
@@ -80,12 +83,15 @@ describe("HistoryFilterTags", () => {
     // Then
     expectTags([
       roundsText("historyTagUnit"),
-      "朝練",
-      "2026-01-01~2026-12-31",
       roundsText("historyDateDirection.asc"),
       roundsText("historyScoreDirection.desc"),
+      "朝練",
+      "2026-01-01~2026-12-31",
       roundsText("formatOption.outdoor"),
       roundsText("bowTypeOption.recurve"),
+      roundsText("categoryOption.match"),
+      roundsText("weatherOption.light_rain"),
+      roundsText("windOption.weak"),
       roundsText("historyFilterDistanceGroup"),
     ]);
   });
@@ -103,8 +109,8 @@ describe("HistoryFilterTags", () => {
 
     // Then
     expectTags([
-      "2026-01-01~",
       roundsText("historyScoreDirection.asc"),
+      "2026-01-01~",
       roundsText("historyFilterDistances"),
     ]);
   });
@@ -120,25 +126,32 @@ describe("HistoryFilterTags", () => {
   });
 
   // 全ての条件が既定でない入力の、上から並ぶ順のタグ。単位が距離なら単位と距離の指定、ラウンドならラウンド構成を持つ。
+  // タグは文字で指す(並びの変更の影響を受けない)。
   it.each([
-    ["distance", 0, { unit: "round" }],
-    ["distance", 1, { teamId: null, ownerIds: [] }],
-    ["distance", 2, { dateFrom: null, dateTo: null }],
+    ["表示単位", roundsText("historyTagUnit"), { unit: "round" }],
+    ["チーム", "朝練", { teamId: null, ownerIds: [] }],
+    ["期間", "2026-01-01~2026-12-31", { dateFrom: null, dateTo: null }],
+    ["区分", roundsText("categoryOption.match"), { category: null }],
+    ["天気", roundsText("weatherOption.light_rain"), { weather: null }],
+    ["風", roundsText("windOption.weak"), { wind: null }],
   ] as const)(
-    "単位が%sで、%i番目のタグの「×」を押すと、その種類の条件だけを既定に戻した入力値を渡す",
-    (unit, index, reset) => {
+    "距離単位で、%sのタグの「×」を押すと、その種類の条件だけを既定に戻した入力値を渡す",
+    (_, label, reset) => {
       // Given
       const input: HistoryInput = {
         ...DEFAULT_HISTORY_INPUT,
-        unit,
+        unit: "distance",
         teamId: TEAM_ID,
         ownerIds: [SELF_ID],
         dateFrom: "2026-01-01",
         dateTo: "2026-12-31",
         dateDirection: "asc",
         scoreDirection: "desc",
+        category: "match",
         format: "outdoor",
         bowType: "recurve",
+        weather: "light_rain",
+        wind: "weak",
         distances: [row(30)],
         distanceRow: row(50),
       };
@@ -153,7 +166,11 @@ describe("HistoryFilterTags", () => {
       );
 
       // When
-      fireEvent.click(screen.getAllByRole("button")[index]);
+      const remove = screen
+        .getAllByRole("button")
+        .find((button) => button.parentElement?.textContent === label);
+      if (!remove) throw new Error(`タグ「${label}」が無い`);
+      fireEvent.click(remove);
 
       // Then
       expect(applyInput).toHaveBeenCalledExactlyOnceWith({

@@ -18,13 +18,14 @@ function useTeamText(people: People | null) {
   };
 }
 
-// タグの文字。期間は両端をそのまま出し、指定のない側は空にする。タグは既定でない種類だけに出すため、得点順・種別・弓種の値はnullでない。
+// タグの文字。期間は両端をそのまま出し、指定のない側は空にする。タグは既定でない種類だけに出すため、得点順・種別・弓種・区分・天気・風の値はnullでない。
 function useTagText(
   input: HistoryInput,
   people: People | null,
 ): (kind: HistoryTagKind) => string {
   const t = useTranslations("rounds");
-  const { formatLabel, bowTypeLabel } = useOptionLabels();
+  const { formatLabel, bowTypeLabel, categoryLabel, weatherLabel, windLabel } =
+    useOptionLabels();
   const teamText = useTeamText(people);
   const { teamId, dateFrom, dateTo, dateDirection, scoreDirection } = input;
   const texts: Record<HistoryTagKind, () => string> = {
@@ -35,8 +36,11 @@ function useTagText(
     dateDirection: () => t(`historyDateDirection.${dateDirection}`),
     scoreDirection: () =>
       t(`historyScoreDirection.${scoreDirection as HistorySortDirection}`),
+    category: () => categoryLabel(input.category as string),
     format: () => formatLabel(input.format as string),
     bowType: () => bowTypeLabel(input.bowType as string),
+    weather: () => weatherLabel(input.weather as string),
+    wind: () => windLabel(input.wind as string),
     distances: () => t("historyFilterDistances"),
     distanceRow: () => t("historyFilterDistanceGroup"),
   };

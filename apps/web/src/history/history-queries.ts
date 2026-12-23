@@ -18,7 +18,7 @@ import {
 
 type Functions = FunctionsOf<"history">;
 
-// SQLは、条件の引数(種別・弓種・得点の向き・期間・距離)と`Position`の引数にnullを受け付けるが、生成した型は値の型だけで出す。
+// SQLは、条件の引数(種別・弓種・区分・天気・風・得点の向き・期間・距離)と`Position`の引数にnullを受け付けるが、生成した型は値の型だけで出す。
 // `Position`は、一覧では続きの位置(nullは先頭のページ)、出力では受け取る項目のID(nullは初回)である。`Distances`は、距離の条件の引数である。
 type NullableArgs<
   F extends { Args: object },
@@ -29,6 +29,9 @@ type NullableArgs<
     F["Args"],
     | "p_format"
     | "p_bow_type"
+    | "p_category"
+    | "p_weather"
+    | "p_wind"
     | "p_score_direction"
     | "p_date_from"
     | "p_date_to"
@@ -38,6 +41,9 @@ type NullableArgs<
     p_score_direction: string | null;
     p_format: string | null;
     p_bow_type: string | null;
+    p_category: string | null;
+    p_weather: string | null;
+    p_wind: string | null;
     p_date_from: string | null;
     p_date_to: string | null;
   } & Position &
@@ -87,6 +93,9 @@ function commonArgsOf(input: HistoryInput, userId: string) {
     p_score_direction: input.scoreDirection,
     p_format: input.format,
     p_bow_type: input.bowType,
+    p_category: input.category,
+    p_weather: input.weather,
+    p_wind: input.wind,
     p_date_from: input.dateFrom,
     p_date_to: input.dateTo,
   };

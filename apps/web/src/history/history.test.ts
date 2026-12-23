@@ -104,6 +104,9 @@ describe("サーバーの関数への引数", () => {
     scoreDirection: "desc",
     format: "indoor",
     bowType: "compound",
+    category: "match",
+    weather: "light_rain",
+    wind: "weak",
     dateFrom: "2026-05-01",
     dateTo: "2026-05-31",
     distances: [
@@ -121,6 +124,9 @@ describe("サーバーの関数への引数", () => {
     p_score_direction: "desc",
     p_format: "indoor",
     p_bow_type: "compound",
+    p_category: "match",
+    p_weather: "light_rain",
+    p_wind: "weak",
     p_date_from: "2026-05-01",
     p_date_to: "2026-05-31",
   };
@@ -204,6 +210,9 @@ describe("サーバーの関数への引数", () => {
         p_score_direction: null,
         p_format: null,
         p_bow_type: null,
+        p_category: null,
+        p_weather: null,
+        p_wind: null,
         p_date_from: null,
         p_date_to: null,
         p_after: null,
@@ -255,6 +264,9 @@ describe("loadPage: 応答の写し", () => {
     date: "2026-09-16",
     format: "outdoor",
     bow_type: "recurve",
+    category: "practice",
+    weather: null,
+    wind: null,
     total: 500,
     distances: [],
     owned: true,
@@ -294,6 +306,9 @@ describe("loadPage: 応答の写し", () => {
       name: "午後練習",
       format: "indoor",
       bow_type: "compound",
+      category: "match",
+      weather: "rain",
+      wind: null,
       total: 640,
       distances: [
         { distance: 18, is_marked: true, total: 400 },
@@ -315,6 +330,9 @@ describe("loadPage: 応答の写し", () => {
           roundDate: "2026-09-16",
           format: "indoor",
           bowType: "compound",
+          category: "match",
+          weather: "rain",
+          wind: null,
           total: 640,
           distances: [
             { distance: 18, isMarked: true, total: 400 },
@@ -360,6 +378,9 @@ describe("loadPage: 応答の写し", () => {
       date: "2026-09-16",
       format: "outdoor",
       bow_type: "recurve",
+      category: "match",
+      weather: "snow",
+      wind: "strong",
       distance,
       is_marked: distance !== null,
       total: 300,
@@ -379,6 +400,9 @@ describe("loadPage: 応答の写し", () => {
         roundId: "r-1",
         name: "r-1の名前",
         roundDate: "2026-09-16",
+        category: "match",
+        weather: "snow",
+        wind: "strong",
         total: 300,
         ownerNames: ["d-1の所有者"],
       }),
@@ -387,6 +411,9 @@ describe("loadPage: 応答の写し", () => {
         roundId: "r-1",
         name: "r-1の名前",
         roundDate: "2026-09-16",
+        category: "match",
+        weather: "snow",
+        wind: "strong",
         distance: null,
         isMarked: false,
         total: 300,
@@ -401,6 +428,9 @@ describe("条件の記憶", () => {
     ...DEFAULT_HISTORY_INPUT,
     unit: "distance",
     scoreDirection: "desc",
+    category: "match",
+    weather: "rain",
+    wind: "weak",
     distances: [{ distance: 70, targetFaceId: null }],
   };
 
@@ -412,10 +442,37 @@ describe("条件の記憶", () => {
     rig.history.writeInput(input);
 
     // Then
-    expect(
-      JSON.parse(sessionStorage.getItem("aims:history-view") ?? ""),
-    ).toEqual({ version: 2, userId: USER, input });
+    const written = JSON.parse(
+      sessionStorage.getItem("aims:history-view") ?? "",
+    );
+    expect(written["aims:shape-version"]).toBe(2);
+    expect(written.value).toMatchObject({ userId: USER, input });
     expect(rig.history.readInput()).toEqual(input);
+  });
+
+  it("保存の版1(配布済みの形)の保存は、区分・天気・風を指定なしにして読み、ほかの条件を変えない", () => {
+    // Given
+    const firstInput = Object.fromEntries(
+      Object.entries(input).filter(
+        ([key]) => !["category", "weather", "wind"].includes(key),
+      ),
+    );
+    sessionStorage.setItem(
+      "aims:history-view",
+      JSON.stringify({ version: 2, userId: USER, input: firstInput }),
+    );
+    const rig = setupHistory();
+
+    // When
+    const read = rig.history.readInput();
+
+    // Then
+    expect(read).toEqual({
+      ...input,
+      category: null,
+      weather: null,
+      wind: null,
+    });
   });
 
   it.each([
@@ -663,7 +720,7 @@ describe("exportRounds: CSVのファイル", () => {
       expect(file.type).toBe("text/csv;charset=utf-8");
       const text = await textOf(file);
       expect(text.split("\r\n")[0]).toBe(
-        "round_number,date,name,round_mode,format,bow_type,round_total,round_arrows,distance_number,is_marked,distance,size,placement,rings,arrows_per_end,total_ends,distance_mode,distance_total,distance_arrows,end_number,end_total,shot_number,score_str,score_int,shooter_number,shooter_name",
+        "round_number,date,name,round_mode,category,format,bow_type,weather,wind,round_total,round_arrows,distance_number,is_marked,distance,size,placement,rings,arrows_per_end,total_ends,distance_mode,distance_total,distance_arrows,end_number,end_total,shot_number,score_str,score_int,shooter_number,shooter_name",
       );
       expect(csvColumns(text, "round_number", "name")).toEqual([
         ["1", "a"],
@@ -674,10 +731,13 @@ describe("exportRounds: CSVのファイル", () => {
   });
 
   describe("列と値", () => {
-    it("矢1本を1行にし、26列に保存値を決まった順に並べて、属性を反復し、射手の番号と名前は矢ごとの値を出し、番号を詰めず、内部IDを出さない", async () => {
+    it("矢1本を1行にし、29列に保存値を決まった順に並べて、属性を反復し、射手の番号と名前は矢ごとの値を出し、番号を詰めず、内部IDを出さない", async () => {
       // Given
       const item = exportItem({
         name: "練習",
+        category: "match",
+        weather: "rain",
+        wind: "weak",
         distances: [
           exportDistance(1, {
             targetFaceId: FACE_122.id,
@@ -699,8 +759,8 @@ describe("exportRounds: CSVのファイル", () => {
 
       // Then
       const common = [
-        ...["1", "2026-11-20", "練習", "target", "outdoor", "recurve"],
-        ...["19", "3"],
+        ...["1", "2026-11-20", "練習", "target", "match", "outdoor"],
+        ...["recurve", "rain", "weak", "19", "3"],
       ];
       const bands = "X-10-9-8-7-6-5-4-3-2-1";
       const first = [
@@ -711,6 +771,10 @@ describe("exportRounds: CSVのファイル", () => {
         ...["2", "true", "50", "80", "single", bands, "6", "6"],
         ...["shots", "0", "1"],
       ];
+      expect(rows[0]).toHaveLength(29);
+      expect(rows[0][4]).toBe("match");
+      expect(rows[0][7]).toBe("rain");
+      expect(rows[0][8]).toBe("weak");
       expect(rows).toEqual([
         [...common, ...first, "1", "19", "2", "X", "10", "3", "佐藤"],
         [...common, ...first, "1", "19", "5", "9", "9", "2", ""],
@@ -799,11 +863,48 @@ describe("exportRounds: CSVのファイル", () => {
       // Then
       expect(rows).toEqual([
         [
-          ...["1", "2026-11-20", "午前練習", "target", "outdoor", "recurve"],
+          ...["1", "2026-11-20", "午前練習", "target", "practice", "outdoor"],
+          ...["recurve", "", ""],
           ...expected,
         ],
       ]);
     });
+
+    it.each<[string, RoundExportItem["distances"], Partial<RoundExportItem>]>([
+      [
+        "矢のある距離",
+        [exportDistance(1, { shots: exportEnd(1, ["10"]) })],
+        {},
+      ],
+      ["矢のない距離", [exportDistance(1)], {}],
+      [
+        "小計を入力した距離",
+        [exportDistance(1, { mode: "total", total: 300 })],
+        {},
+      ],
+      ["距離のないラウンド", [], {}],
+      ["近射", [], { mode: "blank_bale", arrowCount: 120 }],
+    ])(
+      "天気と風が未設定のとき、%sの行は、weatherとwindを空欄にし、categoryは保存値を出す(文字列のnullにしない)",
+      async (_, distances, overrides) => {
+        // Given
+        const item = exportItem({
+          ...overrides,
+          distances,
+          category: "practice",
+          weather: null,
+          wind: null,
+        });
+
+        // When
+        const rows = await rowsOf(item);
+
+        // Then
+        expect(columnsOf(rows, "category", "weather", "wind")).toEqual(
+          rows.map(() => ["practice", "", ""]),
+        );
+      },
+    );
 
     it("is_marked・arrows_per_end・total_endsは全ての種別で保存値を出し、未定の距離は空欄にする", async () => {
       // Given
@@ -871,7 +972,8 @@ describe("exportRounds: CSVのファイル", () => {
       expect(rows).toEqual([
         [
           ...roundCells,
-          ...["blank_bale", "outdoor", "recurve", "", "120"],
+          ...["blank_bale", "practice", "outdoor", "recurve", "", ""],
+          ...["", "120"],
           ...Array<string>(18).fill(""),
         ],
       ]);
@@ -890,7 +992,8 @@ describe("exportRounds: CSVのファイル", () => {
       expect(rows).toEqual([
         [
           ...roundCells,
-          ...["target", "outdoor", "recurve", "300", "36"],
+          ...["target", "practice", "outdoor", "recurve", "", ""],
+          ...["300", "36"],
           ...distanceCells(1),
           ...["total", "300", "36"],
           ...noShotCells,
@@ -1017,7 +1120,9 @@ describe("exportRounds: CSVのファイル", () => {
         const text = await textOf(await csvFileOf([item]));
 
         // Then
-        expect(text).toContain(`1,2026-11-20,${written},target,outdoor`);
+        expect(text).toContain(
+          `1,2026-11-20,${written},target,practice,outdoor`,
+        );
         expect(csvColumns(text, "name").flat()).toEqual([name]);
       },
     );
