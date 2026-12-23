@@ -1,4 +1,10 @@
-import type { DistanceMode, RoundMode } from "./limits";
+import type {
+  CategoryOption,
+  DistanceMode,
+  RoundMode,
+  WeatherOption,
+  WindOption,
+} from "./limits";
 import { type Preset, presetDistancesInOrder } from "./preset";
 import {
   compareDistancePosition,
@@ -13,12 +19,15 @@ import { type ShotCell, shotAt } from "./shot-cell";
 // 変更の語彙と、変更を作る判断。
 // 変更の形を変えるときは、保存の形の版の規則の表(`ledger/browser-record-storage.ts`の`RECORD_SHAPE_HISTORY`)に段を足し、保存した変更(`ops`)の扱いを決める。
 
-// 保存で変えた項目だけの差分。値の無い(undefined)項目は変えない。
+// 保存で変えた項目だけの差分。値の無い(undefined)項目は変えない。天気と風のnullは、未設定へ戻す変更である。
 export type RoundChanges = Partial<{
   name: string;
   roundDate: string;
   format: string;
   bowType: string;
+  category: CategoryOption;
+  weather: WeatherOption | null;
+  wind: WindOption | null;
   status: RoundStatus;
   // 近射の射数。増減した後の値を送る(後に届いた値が残る)。
   arrowCount: number;
@@ -167,6 +176,9 @@ export function roundChangesOf(
   }
   if (config.format !== saved.format) changes.format = config.format;
   if (config.bowType !== saved.bowType) changes.bowType = config.bowType;
+  if (config.category !== saved.category) changes.category = config.category;
+  if (config.weather !== saved.weather) changes.weather = config.weather;
+  if (config.wind !== saved.wind) changes.wind = config.wind;
   return Object.keys(changes).length === 0 ? null : changes;
 }
 

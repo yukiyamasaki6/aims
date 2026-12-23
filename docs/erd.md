@@ -7,7 +7,7 @@ DBの実体(表)の意味、実体の間の関係、各表の列、複数の機�
 | 実体 | 意味 |
 | :--- | :--- |
 | `users` | 利用者。認証のアカウントと1対1で対応し、ほかの利用者に見せる名前を持つ。「削除済みの利用者」という特別な1行があり、削除したアカウントが残した操作の履歴は、操作した人としてこの行を指す。この行の利用者でサインインすることはできない |
-| `rounds` | ラウンド。1回の練習や試合の記録の単位で、種別、弓種、状態(入力中か完了か)、種類(距離を持つラウンドか近射か)を持つ。近射のラウンドは距離を持たず、射数を持つ(`rounds/aggregate-input`) |
+| `rounds` | ラウンド。1回の練習や試合の記録の単位で、区分(練習か試合か)、種別、弓種、天気、風、状態(入力中か完了か)、種類(距離を持つラウンドか近射か)を持つ。近射のラウンドは距離を持たず、射数を持つ(`rounds/aggregate-input`) |
 | `round_invites` | ラウンドの招待コード(`rounds/co-ownership`) |
 | `round_owners` | ラウンドの所有者(`rounds/co-ownership`)と、所有者が持つ射手の番号(`rounds/shooters`) |
 | `distances` | ラウンドの中の1つの距離と、その構成(エンド数、1エンドの射数、的)、入力方式(素点入力か小計入力か)、小計入力の距離で入力した小計 |
@@ -55,6 +55,9 @@ erDiagram
         date date "記録日"
         string format "種別 [CHECK: outdoor / indoor / field]"
         string bow_type "弓種 [CHECK: recurve / compound / barebow]"
+        string category "区分 [NOT NULL] [DEFAULT: practice] [CHECK: practice(練習) / match(試合)]"
+        string weather "天気 [NULLABLE: null=未設定] [CHECK: sunny(晴) / cloudy(曇) / light_rain(小雨) / rain(雨) / snow(雪)]"
+        string wind "風 [NULLABLE: null=未設定] [CHECK: calm(無) / weak(弱) / medium(中) / strong(強)]"
         string status "状態 [NOT NULL] [DEFAULT: in_progress] [CHECK: in_progress / completed]"
         string mode "種類 [NOT NULL] [DEFAULT: target] [CHECK: target(距離を持つ) / blank_bale(近射)]"
         bigint arrow_count "近射の射数 [CHECK: 0〜720] [CHECK: mode=blank_bale のときだけ非NULL]"
@@ -130,11 +133,14 @@ erDiagram
         string type "操作種別 [CHECK: CREATED / UPDATED / DISABLED]"
         uuid author_id FK "操作実行ユーザ"
         bigint seq "変更の順 [自動の連番]"
-        text_array set_fields "UPDATEDで効いた項目 [DB制約でなくRPCが保つ形。UPDATED: 必須。空でなく、挙げた項目の値が非NULL / CREATED・DISABLED: NULL]"
+        text_array set_fields "UPDATEDで効いた項目 [DB制約でなくRPCが保つ形。UPDATED: 必須。空でなく、挙げた項目の値が非NULL(weatherとwindを除く) / CREATED・DISABLED: NULL]"
         string name "rounds.nameと同じ制約 [DB制約でなくRPCが保つ形。CREATED: 必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
         date date "rounds.dateと同じ制約 [DB制約でなくRPCが保つ形。CREATED: 必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
         string format "rounds.formatと同じ制約 [DB制約でなくRPCが保つ形。CREATED: 必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
         string bow_type "rounds.bow_typeと同じ制約 [DB制約でなくRPCが保つ形。CREATED: 必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
+        string category "rounds.categoryと同じ値 [CHECK: NULLかpractice / match] [DB制約でなくRPCが保つ形。CREATED: 必須(区分の導入前の行はNULL) / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"
+        string weather "rounds.weatherと同じ値 [CHECK: NULLかsunny / cloudy / light_rain / rain / snow] [DB制約でなくRPCが保つ形。CREATED: 記録の複製だけが値を持つ(それ以外はNULL) / UPDATED: set_fieldsに含むときの値(NULLは未設定へ戻した値) / DISABLED: NULL]"
+        string wind "rounds.windと同じ値 [CHECK: NULLかcalm / weak / medium / strong] [DB制約でなくRPCが保つ形。CREATED: 記録の複製だけが値を持つ(それ以外はNULL) / UPDATED: set_fieldsに含むときの値(NULLは未設定へ戻した値) / DISABLED: NULL]"
         string status "rounds.statusと同じ制約 [DB制約でなくRPCが保つ形。UPDATED: set_fieldsにstatusを含むとき必須 / それ以外: NULL]"
         string mode "rounds.modeと同じ値 [CHECK: NULLかtarget / blank_bale] [DB制約でなくRPCが保つ形。CREATED: 必須 / それ以外: NULL]"
         bigint arrow_count "rounds.arrow_countと同じ範囲 [DB制約でなくRPCが保つ形。CREATED: 近射なら必須 / UPDATED: set_fieldsに含むとき必須 / DISABLED: NULL]"

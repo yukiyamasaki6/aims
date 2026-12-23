@@ -316,16 +316,38 @@ test.describe("形を決める・直す", () => {
       "round-config-bow-type",
       roundsText("bowTypeOption.compound"),
     );
+    await chooseOption(
+      page,
+      "round-config-category",
+      roundsText("categoryOption.match"),
+    );
+    await chooseOption(
+      page,
+      "round-config-weather",
+      roundsText("weatherOption.rain"),
+    );
+    await chooseOption(
+      page,
+      "round-config-wind",
+      roundsText("windOption.strong"),
+    );
     const sent = page.waitForResponse(UPDATE_ROUND_RPC);
     await page.getByTestId("round-config-save").click();
     const summary = page.getByTestId("round-config-summary");
-    const expected = "2026-08-25 / インドア / コンパウンド";
-    await expect(summary).toHaveText(expected);
+    const expectedParts = [
+      "2026-08-25",
+      roundsText("categoryOption.match"),
+      roundsText("formatOption.indoor"),
+      roundsText("bowTypeOption.compound"),
+      roundsText("weatherOption.rain"),
+      roundsText("windOption.strong"),
+    ];
+    for (const part of expectedParts) await expect(summary).toContainText(part);
     await expect(page.getByTestId("round-config-save")).toBeHidden();
 
     // 再読み込みして、変えた内容が残ることを確かめる。
     await reloadAfter(page, sent);
-    await expect(summary).toHaveText(expected);
+    for (const part of expectedParts) await expect(summary).toContainText(part);
   });
 
   test("ヘッダーのラウンド名を押してダイアログで変え、保存すると、すぐに反映され、再読み込みしても保たれる", async ({

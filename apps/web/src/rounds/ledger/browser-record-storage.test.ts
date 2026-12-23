@@ -18,6 +18,7 @@ import {
   seedVersion11,
   seedVersion12,
   seedVersion13,
+  seedVersion14,
 } from "./record-storage-test-helpers";
 
 const ROUND = "round-1";
@@ -489,7 +490,7 @@ describe("記録の保存", () => {
       recordedWithoutPosition,
     ];
 
-    it("変更の形が同じ版(10)からは、写しと定義に無いstoreを消し、変更は段12・13の変換を経て鍵と索引と採番とともに残り、版は13になる", async () => {
+    it("変更の形が同じ版(10)からは、写しと定義に無いstoreを消し、変更は段12・13の変換を経て鍵と索引と採番とともに残り、版は14になる", async () => {
       // Given
       await seedVersion10(USER, { otherStore: true });
       const before = (await readRawStorage()).ops;
@@ -516,7 +517,7 @@ describe("記録の保存", () => {
       expect(await readStoreDefinitions()).toEqual(CURRENT_DEFINITIONS);
     });
 
-    it("版11の保存を開くと、作成の操作に種類と入力方式を、矢の記録の操作に着弾位置の無いことを補い、ほかの行は変えず、写しを消して版13にする", async () => {
+    it("版11の保存を開くと、作成の操作に種類と入力方式を、矢の記録の操作に着弾位置の無いことを補い、ほかの行は変えず、写しを消して版14にする", async () => {
       // Given
       await seedVersion11(USER);
       const before = await readRawStorage();
@@ -538,7 +539,7 @@ describe("記録の保存", () => {
       expect(await readStoreDefinitions()).toEqual(CURRENT_DEFINITIONS);
     });
 
-    it("版12の保存を開くと、矢の記録の操作に着弾位置の無いことを補い、ほかの行は変えず、写しを消して版13にする", async () => {
+    it("版12の保存を開くと、矢の記録の操作に着弾位置の無いことを補い、ほかの行は変えず、写しを消して版14にする", async () => {
       // Given
       await seedVersion12(USER);
       const before = await readRawStorage();
@@ -559,9 +560,26 @@ describe("記録の保存", () => {
       expect(await readStoreDefinitions()).toEqual(CURRENT_DEFINITIONS);
     });
 
-    it("現在の版(13)の保存は、変更も写しも変えない", async () => {
+    it("版13の保存を開くと、変更の行は鍵・索引・採番とともに変えず、写しを消して版14にする", async () => {
       // Given
       await seedVersion13(USER);
+      const before = await readRawStorage();
+      expect(before.bases).toHaveLength(1);
+      expect(before.ops).toHaveLength(4);
+
+      // When
+      await createRecordStorage().load(OTHER_USER);
+
+      // Then
+      const raw = await readRawStorage();
+      expect(raw.bases).toEqual([]);
+      expect(raw.ops).toEqual(before.ops);
+      expect(await readStoreDefinitions()).toEqual(CURRENT_DEFINITIONS);
+    });
+
+    it("現在の版(14)の保存は、変更も写しも変えない", async () => {
+      // Given
+      await seedVersion14(USER);
       const before = await readRawStorage();
 
       // When
@@ -569,7 +587,7 @@ describe("記録の保存", () => {
 
       // Then
       expect(await readRawStorage()).toEqual(before);
-      expect((await readStoreDefinitions()).version).toBe(13);
+      expect((await readStoreDefinitions()).version).toBe(14);
     });
 
     it("新しい版の接続が保存の形を上げようとすると、接続を閉じて知らせ、以後の読み書きは失敗する", async () => {
@@ -580,7 +598,7 @@ describe("記録の保存", () => {
       await storage.append(ROUND, USER, [op("a")]);
 
       // When
-      const next = await openDB("aims-sync", 14);
+      const next = await openDB("aims-sync", 15);
       next.close();
 
       // Then

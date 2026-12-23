@@ -231,6 +231,9 @@ describe("roundChangesOf・roundUpdatedOperation", () => {
     roundDate: "2026-09-15",
     format: "outdoor",
     bowType: "recurve",
+    category: "practice",
+    weather: null,
+    wind: null,
   };
 
   it("保存した値と変えた項目だけを差分に持ち、その差分でラウンドを指す操作を作る", () => {
@@ -260,6 +263,44 @@ describe("roundChangesOf・roundUpdatedOperation", () => {
 
     // Then
     expect(changes).toEqual({ roundDate: "2026-10-01", bowType: "compound" });
+  });
+
+  it("区分・天気・風だけが変わった設定は、その項目だけを差分に持つ", () => {
+    // Given
+    const config: RoundSettings = {
+      ...saved,
+      category: "match",
+      weather: "light_rain",
+      wind: "calm",
+    };
+
+    // When
+    const changes = roundChangesOf(saved, config);
+    const operation =
+      changes && roundUpdatedOperation("round-1", changes, "event-1");
+
+    // Then
+    expect(operation?.changes).toStrictEqual({
+      category: "match",
+      weather: "light_rain",
+      wind: "calm",
+    });
+  });
+
+  it("天気が設定済みから未設定に変わると、差分はキーを付けたnullを持ち、風のキーは持たない", () => {
+    // Given
+    const configured: RoundSettings = {
+      ...saved,
+      weather: "sunny",
+      wind: "weak",
+    };
+    const config = { ...configured, weather: null };
+
+    // When
+    const changes = roundChangesOf(configured, config);
+
+    // Then
+    expect(changes).toStrictEqual({ weather: null });
   });
 
   it("保存した値と同じ設定は、差分を作らない", () => {

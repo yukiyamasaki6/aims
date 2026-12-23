@@ -1,16 +1,19 @@
 import type { Tables } from "@/database-types";
 import type {
+  CategoryOption,
   DistanceMode,
   DistanceRow,
   RoundMode,
   RoundOwner,
   RoundStatus,
   Shot,
+  WeatherOption,
+  WindOption,
 } from "../../rules";
 import type { RoundBase } from "./record";
 
 // サーバーから取得した、1つのラウンドの行。取り消した矢と無効にした距離の行は含まない。
-// 列の型は生成型から導く。`status`と`mode`だけ、生成型が`string`のため状態・種類・入力方式の型で絞る。
+// 列の型は生成型から導く。`status`・`mode`・`category`・`weather`・`wind`だけ、生成型が`string`のため状態・種類・入力方式・区分・天気・風の型で絞る。
 type ServerShot = Pick<
   Tables<"shots">,
   | "distance_id"
@@ -41,6 +44,9 @@ export type ServerRound = Pick<
   Tables<"rounds">,
   "id" | "name" | "date" | "format" | "bow_type" | "arrow_count"
 > & {
+  category: CategoryOption;
+  weather: WeatherOption | null;
+  wind: WindOption | null;
   status: RoundStatus;
   mode: RoundMode;
   owners: ServerOwner[];
@@ -80,8 +86,11 @@ export function baseOfServerRound(
         config: {
           name: round.name,
           roundDate: round.date,
+          category: round.category,
           format: round.format,
           bowType: round.bow_type,
+          weather: round.weather,
+          wind: round.wind,
         },
         status: round.status,
         mode: round.mode,

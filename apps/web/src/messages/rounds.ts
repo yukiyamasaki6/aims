@@ -130,6 +130,30 @@ export const rounds = {
   formatBowType: "{format} / {bowType}",
   roundConfigFormat: "種別",
   roundConfigBowType: "弓種",
+  // 区分・天気・風
+  categoryOption: {
+    practice: "練習",
+    match: "試合",
+  },
+  weatherOption: {
+    sunny: "晴",
+    cloudy: "曇",
+    light_rain: "小雨",
+    rain: "雨",
+    snow: "雪",
+  },
+  windOption: {
+    calm: "無",
+    weak: "弱",
+    medium: "中",
+    strong: "強",
+  },
+  optionUnset: "未設定",
+  roundConfigCategory: "区分",
+  roundConfigWeather: "天気",
+  roundConfigWind: "風",
+  roundConfigWeatherItem: "天気：",
+  roundConfigWindItem: "風：",
   // 距離
   distanceMarked: "Marked",
   distanceUnmarked: "Unmarked",

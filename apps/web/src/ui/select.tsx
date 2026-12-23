@@ -3,7 +3,12 @@ import type { ReactNode } from "react";
 
 import { cn } from "./cn";
 
-type SelectOption<V extends string> = { value: V; label: string };
+// `icon`は任意の飾りの絵で、文言の前に並べる。意味は文言が伝えるので、使う側が読み上げから外した絵を渡す。
+type SelectOption<V extends string> = {
+  value: V;
+  label: string;
+  icon?: ReactNode;
+};
 type SelectAction = { label: string; onSelect: () => void };
 
 // 操作の項目の値。選択肢の値とは重ならない。
@@ -62,7 +67,17 @@ function Select<V extends string>({
           data-testid={testId}
           className="flex h-8 w-full min-w-0 items-center justify-between gap-1 rounded-lg border border-input bg-transparent px-2 py-1 text-base transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
         >
-          <SelectPrimitive.Value className="min-w-0 truncate" />
+          {options.some((o) => o.icon) ? (
+            <SelectPrimitive.Value className="min-w-0 truncate">
+              {(current: V) => (
+                <OptionContent
+                  option={options.find((o) => o.value === current)}
+                />
+              )}
+            </SelectPrimitive.Value>
+          ) : (
+            <SelectPrimitive.Value className="min-w-0 truncate" />
+          )}
           <SelectPrimitive.Icon className="text-muted-foreground">
             <svg
               aria-hidden="true"
@@ -92,7 +107,9 @@ function Select<V extends string>({
                 value={o.value}
                 className={ITEM_CLASS}
               >
-                <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>
+                <SelectPrimitive.ItemText>
+                  <OptionContent option={o} />
+                </SelectPrimitive.ItemText>
               </SelectPrimitive.Item>
             ))}
             {action && <ActionItem label={action.label} />}
@@ -100,6 +117,22 @@ function Select<V extends string>({
         </SelectPrimitive.Positioner>
       </SelectPrimitive.Portal>
     </SelectPrimitive.Root>
+  );
+}
+
+// 選択肢の表示。絵があれば、文言の前に並べる。絵が無い選択肢は文言だけを描く。
+function OptionContent<V extends string>({
+  option,
+}: {
+  option: SelectOption<V> | undefined;
+}) {
+  if (!option) return null;
+  if (!option.icon) return option.label;
+  return (
+    <span className="inline-flex items-center gap-1.5 align-middle">
+      {option.icon}
+      {option.label}
+    </span>
   );
 }
 

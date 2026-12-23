@@ -10,6 +10,8 @@ export {
   ARROW_COUNT_MAX,
   BOW_TYPE_OPTIONS,
   type BowTypeOption,
+  CATEGORY_OPTIONS,
+  type CategoryOption,
   DISTANCE_LIMITS,
   type DistanceMode,
   FORMAT_OPTIONS,
@@ -17,6 +19,10 @@ export {
   NAME_MAX_LENGTH,
   type RoundMode,
   SHOOTER_NUMBERS,
+  WEATHER_OPTIONS,
+  type WeatherOption,
+  WIND_OPTIONS,
+  type WindOption,
 } from "./limits";
 export {
   type DistanceChanges,

@@ -1,15 +1,23 @@
 import type { Tables } from "@/database-types";
-import type { DistanceMode } from "./limits";
+import type {
+  CategoryOption,
+  DistanceMode,
+  WeatherOption,
+  WindOption,
+} from "./limits";
 
 // ラウンドの状態。入力中は記録や編集を続けている途中、完了は利用者が入力を終えたと示した状態。
 export type RoundStatus = "in_progress" | "completed";
 
-// ラウンドの設定。
+// ラウンドの設定。天気と風のnullは未設定。
 export type RoundConfig = {
   name: string;
   roundDate: string;
+  category: CategoryOption;
   format: string;
   bowType: string;
+  weather: WeatherOption | null;
+  wind: WindOption | null;
 };
 
 // 設定のダイアログが編集する項目。名前はヘッダーの別の部品で編集する。

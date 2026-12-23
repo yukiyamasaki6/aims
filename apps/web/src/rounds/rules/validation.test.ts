@@ -16,6 +16,9 @@ const validRoundDraft: RoundSettings = {
   roundDate: "2026-09-15",
   format: "outdoor",
   bowType: "recurve",
+  category: "practice",
+  weather: null,
+  wind: null,
 };
 
 const UNMARKED_ERROR = "unmarkedDistances";
@@ -34,6 +37,9 @@ describe("validateRoundConfig", () => {
           roundDate: "2026-09-15",
           format: "outdoor",
           bowType: "recurve",
+          category: "practice",
+          weather: null,
+          wind: null,
         },
       });
     });

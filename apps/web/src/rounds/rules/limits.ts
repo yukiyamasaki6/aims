@@ -7,6 +7,22 @@ export type FormatOption = (typeof FORMAT_OPTIONS)[number];
 export const BOW_TYPE_OPTIONS = ["recurve", "compound", "barebow"] as const;
 export type BowTypeOption = (typeof BOW_TYPE_OPTIONS)[number];
 
+// 区分(練習か試合)は必ず値を持つ。天気と風は任意で、未設定はnullで表す。
+export const CATEGORY_OPTIONS = ["practice", "match"] as const;
+export type CategoryOption = (typeof CATEGORY_OPTIONS)[number];
+
+export const WEATHER_OPTIONS = [
+  "sunny",
+  "cloudy",
+  "light_rain",
+  "rain",
+  "snow",
+] as const;
+export type WeatherOption = (typeof WEATHER_OPTIONS)[number];
+
+export const WIND_OPTIONS = ["calm", "weak", "medium", "strong"] as const;
+export type WindOption = (typeof WIND_OPTIONS)[number];
+
 // ラウンド名・プリセット名は、一覧・要約行のどちらも折り返し・省略に対応していないため、表示崩れを防ぐ目的で上限を設ける。
 export const NAME_MAX_LENGTH = 50;
 

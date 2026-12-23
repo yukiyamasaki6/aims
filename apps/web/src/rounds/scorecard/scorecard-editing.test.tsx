@@ -11,7 +11,10 @@ import {
 } from "@/shell/fake-viewport-test-helpers";
 import { RoundRecordsProvider } from "../ledger";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
-import { createRecordsHarness } from "../ledger/round-records-test-helpers";
+import {
+  createRecordsHarness,
+  USER,
+} from "../ledger/round-records-test-helpers";
 import { type Reference, ReferenceProvider } from "../reference";
 import { DISTANCE_LIMITS } from "../rules";
 import { seedTargetFace } from "../rules/target-face-test-helpers";
@@ -61,6 +64,17 @@ function shownState(view: Awaited<ReturnType<typeof openCreated>>) {
   const round = view.records.round(CREATED_ROUND_ID);
   if (round.kind !== "shown") throw new Error(round.kind);
   return round.state;
+}
+
+// 開いてから積んだ設定の保存の変更。
+async function queuedRoundChanges(
+  view: Awaited<ReturnType<typeof openCreated>>,
+) {
+  await view.records.settled();
+  const stored = (await view.ledger.storage.load(USER)).get(CREATED_ROUND_ID);
+  return (stored?.entries ?? []).flatMap(({ operation }) =>
+    operation.type === "round.updated" ? [operation.changes] : [],
+  );
 }
 
 async function choose(
@@ -147,6 +161,14 @@ describe("ラウンドの設定の細部", () => {
       "bowTypeOption.compound",
       { bowType: "compound" },
     ],
+    [
+      "区分",
+      "round-config-category",
+      "categoryOption.match",
+      { category: "match" },
+    ],
+    ["天気", "round-config-weather", "weatherOption.rain", { weather: "rain" }],
+    ["風", "round-config-wind", "windOption.strong", { wind: "strong" }],
   ] as const)("%sを変えて保存する", async (_label, testId, option, changed) => {
     // Given
     const view = await openCreated();
@@ -158,6 +180,47 @@ describe("ラウンドの設定の細部", () => {
 
     // Then
     expect(shownState(view).roundConfig).toMatchObject(changed);
+  });
+
+  it("天気が設定済みのラウンドで「未設定」を選んで保存すると、天気が未設定になり、設定の保存の変更は天気のキーをnullで持つ", async () => {
+    // Given
+    const view = await openCreated((ledger) => {
+      const roundId = createRound(ledger);
+      ledger.records.changeConfig(roundId, { weather: "rain" });
+    });
+    view.ledger.connectivity.goOffline();
+    await view.user.click(screen.getByTestId("round-config-summary"));
+
+    // When
+    await choose(view.user, "round-config-weather", t("optionUnset"));
+    await view.user.click(screen.getByTestId("round-config-save"));
+
+    // Then
+    expect(shownState(view).roundConfig.weather).toBeNull();
+    expect(screen.getByTestId("round-config-summary")).not.toHaveTextContent(
+      t("weatherOption.rain"),
+    );
+    expect((await queuedRoundChanges(view)).at(-1)).toStrictEqual({
+      weather: null,
+    });
+  });
+
+  it("天気と風が未設定のラウンドで実施日だけを変えて保存すると、設定の保存の変更は実施日のキーだけを持つ", async () => {
+    // Given
+    const view = await openCreated();
+    view.ledger.connectivity.goOffline();
+    await view.user.click(screen.getByTestId("round-config-summary"));
+
+    // When
+    const date = await screen.findByTestId("round-config-date");
+    await view.user.clear(date);
+    await view.user.type(date, "2026-12-01");
+    await view.user.click(screen.getByTestId("round-config-save"));
+
+    // Then
+    expect(await queuedRoundChanges(view)).toStrictEqual([
+      { roundDate: "2026-12-01" },
+    ]);
   });
 
   it("Unmarkedの距離が残るフィールドは、フィールド以外へ変えられない", async () => {
