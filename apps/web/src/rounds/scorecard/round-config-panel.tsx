@@ -4,7 +4,7 @@ import { ChevronRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useState } from "react";
 import { Button, cn, Dialog, DialogContent, Input, Select } from "@/ui";
-import { useOptionLabels } from "../parts";
+import { useOptionLabels, WeatherIcon, WindIcon } from "../parts";
 import {
   type RoundChanges,
   type RoundConfigErrors,
@@ -12,7 +12,6 @@ import {
   roundChangesOf,
   validateRoundConfig,
 } from "../rules";
-import { WeatherIcon, WindIcon } from "./condition-icons";
 
 // 天気か風のタグ。種別・弓種のタグ(`round-cards.tsx`)と同じ`rounded bg-muted`で、絵は装飾にし、項目名は読み上げだけに出す。
 function ConditionTag({

@@ -55,6 +55,14 @@ function renderDistance(
   );
 }
 
+// 文字が、挙げた順にカードの中に現れる。
+function expectOrder(card: HTMLElement, texts: string[]) {
+  const text = card.textContent ?? "";
+  const positions = texts.map((value) => text.indexOf(value));
+  expect(positions.every((position) => position >= 0)).toBe(true);
+  expect(positions).toEqual([...positions].sort((a, b) => a - b));
+}
+
 const metersOf = (card: HTMLElement) => card.textContent?.match(/\d+m/g) ?? [];
 const marked = (distance: number, total: number): DistanceSubtotal => ({
   distance,
@@ -142,6 +150,87 @@ describe("RoundCards", () => {
     expect(card).toHaveTextContent(roundsText("bowTypeOption.barebow"));
   });
 
+  it.each([
+    ["practice", "練習", "試合"],
+    ["match", "試合", "練習"],
+  ] as const)(
+    "区分が%sのとき、練習でも試合でも、自分の区分の文字だけを表示する",
+    (category, shown, hidden) => {
+      // Given
+      // When
+      const card = renderRound({ name: "記録", category });
+
+      // Then
+      expect(card).toHaveTextContent(roundsText(`categoryOption.${category}`));
+      expect(card.textContent).toContain(shown);
+      expect(card.textContent).not.toContain(hidden);
+    },
+  );
+
+  it("天気と風は設定があるときだけ表示名を表示し、未設定のときはどちらの文字も表示しない", () => {
+    // Given
+    const labels = [
+      ...(["sunny", "cloudy", "light_rain", "rain", "snow"] as const).map(
+        (value) => roundsText(`weatherOption.${value}`),
+      ),
+      ...(["calm", "weak", "medium", "strong"] as const).map((value) =>
+        roundsText(`windOption.${value}`),
+      ),
+    ];
+
+    // When
+    const unset = renderRound({ weather: null, wind: null });
+    const unsetText = unset.textContent ?? "";
+    cleanup();
+    const set = renderRound({ weather: "light_rain", wind: "weak" });
+
+    // Then
+    expect(labels.filter((label) => unsetText.includes(label))).toEqual([]);
+    expect(set).toHaveTextContent(roundsText("weatherOption.light_rain"));
+    expect(set).toHaveTextContent(roundsText("windOption.weak"));
+  });
+
+  it("天気だけ、風だけを設定したときは、設定した方だけを表示する", () => {
+    // Given
+    // When
+    const weatherOnly = renderRound({ weather: "snow", wind: null });
+    const weatherText = weatherOnly.textContent ?? "";
+    cleanup();
+    const windOnly = renderRound({ weather: null, wind: "strong" });
+
+    // Then
+    expect(weatherText).toContain(roundsText("weatherOption.snow"));
+    expect(weatherText).not.toContain(roundsText("windOption.strong"));
+    expect(windOnly).toHaveTextContent(roundsText("windOption.strong"));
+    expect(windOnly).not.toHaveTextContent(roundsText("weatherOption.snow"));
+  });
+
+  it("区分は日付の隣に置き、タグは種別、弓種、天気、風の順に並ぶ", () => {
+    // Given
+    const overrides = {
+      name: "記録",
+      category: "match",
+      format: "indoor",
+      bowType: "barebow",
+      weather: "light_rain",
+      wind: "weak",
+    } as const;
+
+    // When
+    const card = renderRound(overrides);
+
+    // Then
+    expectOrder(card, [
+      "2026/09/15",
+      roundsText("categoryOption.match"),
+      "記録",
+      roundsText("formatOption.indoor"),
+      roundsText("bowTypeOption.barebow"),
+      roundsText("weatherOption.light_rain"),
+      roundsText("windOption.weak"),
+    ]);
+  });
+
   it("自分が所有者のラウンドの行だけがメニューを持つ", () => {
     // Given
     const rounds = [
@@ -184,6 +273,49 @@ describe("RoundCards", () => {
     // 合計点の列は射数のセルの後ろに続くので、射数で終われば合計点が出ていない。
     expect(card.textContent?.endsWith(arrowCount)).toBe(true);
     expect(card).not.toHaveTextContent(roundsText("startBlankBale"));
+  });
+});
+
+describe("DistanceCards の区分・天気・風", () => {
+  it("距離単位のカードは、属するラウンドの区分を日付の隣に、種別、弓種、天気、風をタグの順に表示する", () => {
+    // Given
+    const overrides = {
+      name: "記録",
+      category: "match",
+      weather: "light_rain",
+      wind: "weak",
+    } as const;
+
+    // When
+    const card = renderDistance(overrides);
+
+    // Then
+    expectOrder(card, [
+      "2026/09/15",
+      roundsText("categoryOption.match"),
+      "記録",
+      roundsText("formatOption.outdoor"),
+      roundsText("bowTypeOption.recurve"),
+      roundsText("weatherOption.light_rain"),
+      roundsText("windOption.weak"),
+    ]);
+  });
+
+  it("練習で天気と風が未設定の距離のカードは、区分に練習を表示し、天気と風の文字を表示しない", () => {
+    // Given
+    // When
+    const card = renderDistance({
+      name: "記録",
+      category: "practice",
+      weather: null,
+      wind: null,
+    });
+
+    // Then
+    expect(card).toHaveTextContent(roundsText("categoryOption.practice"));
+    expect(card).not.toHaveTextContent(roundsText("categoryOption.match"));
+    expect(card).not.toHaveTextContent(roundsText("weatherOption.sunny"));
+    expect(card).not.toHaveTextContent(roundsText("windOption.weak"));
   });
 });
 

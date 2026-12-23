@@ -928,6 +928,7 @@ export type Database = {
         Args: {
           p_after: Json;
           p_bow_type: string;
+          p_category?: string;
           p_date_direction: string;
           p_date_from: string;
           p_date_to: string;
@@ -936,6 +937,8 @@ export type Database = {
           p_limit: number;
           p_owner_ids: string[];
           p_score_direction: string;
+          p_weather?: string;
+          p_wind?: string;
         };
         Returns: Json;
       };
@@ -947,11 +950,14 @@ export type Database = {
       history_rounds: {
         Args: {
           p_bow_type: string;
+          p_category: string;
           p_date_from: string;
           p_date_to: string;
           p_distances: Json;
           p_format: string;
           p_owner_ids: string[];
+          p_weather: string;
+          p_wind: string;
         };
         Returns: {
           arrow_count: number | null;
@@ -1051,6 +1057,7 @@ export type Database = {
       rounds_export: {
         Args: {
           p_bow_type: string;
+          p_category?: string;
           p_date_direction: string;
           p_date_from: string;
           p_date_to: string;
@@ -1060,6 +1067,8 @@ export type Database = {
           p_limit: number;
           p_owner_ids: string[];
           p_score_direction: string;
+          p_weather?: string;
+          p_wind?: string;
         };
         Returns: Json;
       };
@@ -1067,6 +1076,7 @@ export type Database = {
         Args: {
           p_after: Json;
           p_bow_type: string;
+          p_category?: string;
           p_date_direction: string;
           p_date_from: string;
           p_date_to: string;
@@ -1075,6 +1085,8 @@ export type Database = {
           p_limit: number;
           p_owner_ids: string[];
           p_score_direction: string;
+          p_weather?: string;
+          p_wind?: string;
         };
         Returns: Json;
       };

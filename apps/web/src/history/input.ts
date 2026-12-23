@@ -1,8 +1,11 @@
 // 履歴の条件の定義。適用済みの値、フィルターの下書き、保存値、取得の引数の元が、同じ型を使う。
 import {
   type BowTypeOption,
+  type CategoryOption,
   DISTANCE_LIMITS,
   type FormatOption,
+  type WeatherOption,
+  type WindOption,
 } from "@/rounds";
 
 // 一覧の単位。ラウンド単位は完了したラウンドを、距離単位は完了したラウンドの距離を1件ずつ出す。
@@ -18,7 +21,7 @@ export type HistoryDistanceRow = {
 };
 
 // 並べ替えは、日付の向き(必ず指定)と得点の向き(null は指定なし)。得点の向きがあれば、得点を第1キー、日付を第2キーにする。
-// 種別と弓種はそれぞれ1つ、期間の両端は YYYY-MM-DD(どれも null は指定なし)。`teamId`は選んだチーム(null は指定なし)、`ownerIds`はチームを選んだときに絞り込む利用者のID(指定なしのときは空)。
+// 種別・弓種・区分・天気・風はそれぞれ1つ、期間の両端は YYYY-MM-DD(どれも null は指定なし)。`teamId`は選んだチーム(null は指定なし)、`ownerIds`はチームを選んだときに絞り込む利用者のID(指定なしのときは空)。
 // ラウンド構成(`distances`)はラウンド単位のときだけ、距離の指定(`distanceRow`)は距離単位のときだけ使い、表示していない単位の指定も値として残す。
 export type HistoryInput = {
   unit: HistoryUnit;
@@ -26,6 +29,9 @@ export type HistoryInput = {
   scoreDirection: HistorySortDirection | null;
   format: FormatOption | null;
   bowType: BowTypeOption | null;
+  category: CategoryOption | null;
+  weather: WeatherOption | null;
+  wind: WindOption | null;
   dateFrom: string | null;
   dateTo: string | null;
   distances: HistoryDistanceRow[];
@@ -40,6 +46,9 @@ export const DEFAULT_HISTORY_INPUT: HistoryInput = {
   scoreDirection: null,
   format: null,
   bowType: null,
+  category: null,
+  weather: null,
+  wind: null,
   dateFrom: null,
   dateTo: null,
   distances: [],

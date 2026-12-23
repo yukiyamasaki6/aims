@@ -1,5 +1,6 @@
 import {
   applyOperations,
+  type CategoryOption,
   compareDistancePosition,
   distanceSubtotal,
   isRoundInProgress,
@@ -9,6 +10,8 @@ import {
   roundTablesFromCreated,
   selectRoundState,
   type TargetFaceOption,
+  type WeatherOption,
+  type WindOption,
 } from "../../rules";
 import {
   hasDeletion,
@@ -84,6 +87,9 @@ export type LocalRound = {
   roundDate: string;
   format: string;
   bowType: string;
+  category: CategoryOption;
+  weather: WeatherOption | null;
+  wind: WindOption | null;
   mode: RoundMode;
   arrowCount: number | null;
   total: number;
@@ -119,6 +125,9 @@ function localRoundOf(roundId: string, state: RoundState): LocalRound {
     roundDate: state.roundConfig.roundDate,
     format: state.roundConfig.format,
     bowType: state.roundConfig.bowType,
+    category: state.roundConfig.category,
+    weather: state.roundConfig.weather,
+    wind: state.roundConfig.wind,
     mode: state.mode,
     arrowCount: state.arrowCount,
     total: distances.reduce((sum, d) => sum + d.total, 0),

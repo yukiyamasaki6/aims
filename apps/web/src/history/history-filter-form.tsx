@@ -3,15 +3,19 @@
 import { Eraser } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { useOptionLabels } from "@/rounds";
 import type { People } from "@/teams";
-import { buttonVariants, cn, NullableSelect, SegmentedControl } from "@/ui";
+import { buttonVariants, cn, SegmentedControl } from "@/ui";
+import {
+  CategoryField,
+  FormatAndBowType,
+  WeatherAndWind,
+} from "./history-condition-fields";
 import {
   HistoryDistanceList,
   HistoryDistanceSelect,
 } from "./history-distance-fields";
 import { HistoryOwnerFields } from "./history-owner-fields";
-import { HistoryRangeFields } from "./history-range-fields";
+import { HistoryRangeFields, HistorySortFields } from "./history-range-fields";
 import {
   DEFAULT_HISTORY_INPUT,
   type HistoryInput,
@@ -21,38 +25,6 @@ import {
 } from "./input";
 
 type Change = (change: Partial<HistoryInput>) => void;
-
-// 種別と弓種の選択。
-function FormatAndBowType({
-  draft,
-  onChange,
-}: {
-  draft: HistoryInput;
-  onChange: Change;
-}) {
-  const t = useTranslations("rounds");
-  const { formatOptions, bowTypeOptions } = useOptionLabels();
-  return (
-    <div className="grid grid-cols-2 gap-2">
-      <NullableSelect
-        noneLabel={t("historyFilterNone")}
-        label={t("roundConfigFormat")}
-        options={formatOptions}
-        value={draft.format}
-        onChange={(format) => onChange({ format })}
-        testId="history-filter-format"
-      />
-      <NullableSelect
-        noneLabel={t("historyFilterNone")}
-        label={t("roundConfigBowType")}
-        options={bowTypeOptions}
-        value={draft.bowType}
-        onChange={(bowType) => onChange({ bowType })}
-        testId="history-filter-bow-type"
-      />
-    </div>
-  );
-}
 
 function useFilterDraft(
   input: HistoryInput,
@@ -130,6 +102,22 @@ function FilterHeaderRow({
   );
 }
 
+// グループの間の薄い灰色の線。
+function GroupDivider() {
+  return <hr className="border-border" />;
+}
+
+// 中央にラベルを置き、左右に線が伸びる区切り。ラベルは見出しではなく、文字として読み上げられる。
+function LabeledDivider({ label }: { label: string }) {
+  return (
+    <div className="flex items-center gap-2">
+      <hr className="flex-1 border-border" />
+      <span className="text-muted-foreground text-xs">{label}</span>
+      <hr className="flex-1 border-border" />
+    </div>
+  );
+}
+
 // 下部の行(スクロールしない)。検索だけを置く。
 function FilterActionRow() {
   const t = useTranslations("rounds");
@@ -146,7 +134,7 @@ function FilterActionRow() {
   );
 }
 
-// 開くたびに作り直す、下書きと検証を持つ単一フォーム。people は「チーム」「ユーザー」の選択肢で、持っていない間はnull。input は適用済みの条件で、下書きの元になる。上から、表示単位の切り替えとリセットの行(スクロールしない)、入力欄(スクロールする)、検索の行(スクロールしない)。
+// 開くたびに作り直す、下書きと検証を持つ単一フォーム。people は「チーム」「ユーザー」の選択肢で、持っていない間はnull。input は適用済みの条件で、下書きの元になる。上から、表示単位の切り替えとリセットの行(スクロールしない)、入力欄(スクロールする。並べ替え、絞り込み、詳細条件の3つのグループを、薄い灰色の線で区切る)、検索の行(スクロールしない)。
 export function HistoryFilterForm({
   input,
   people,
@@ -156,6 +144,7 @@ export function HistoryFilterForm({
   people: People | null;
   onApply: (input: HistoryInput) => void;
 }) {
+  const t = useTranslations("rounds");
   const { draft, errors, change, apply, reset } = useFilterDraft(
     input,
     onApply,
@@ -178,7 +167,9 @@ export function HistoryFilterForm({
         unit={draft.unit}
         onUnitChange={(unit) => change({ unit })}
       />
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+        <HistorySortFields draft={draft} onChange={change} />
+        <GroupDivider />
         <HistoryOwnerFields
           people={people}
           teamId={draft.teamId}
@@ -192,6 +183,9 @@ export function HistoryFilterForm({
           onChange={change}
         />
         <FormatAndBowType draft={draft} onChange={change} />
+        <CategoryField draft={draft} onChange={change} />
+        <LabeledDivider label={t("historyFilterGroupDetail")} />
+        <WeatherAndWind draft={draft} onChange={change} />
         {draft.unit === "distance" ? (
           <HistoryDistanceSelect
             row={draft.distanceRow}

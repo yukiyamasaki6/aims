@@ -386,6 +386,66 @@ test.describe("履歴", () => {
     ]);
   });
 
+  it("区分と天気で絞り込むと、未設定のラウンドが出ず、条件のタグで外せる", async ({
+    page,
+  }) => {
+    const credentials = await createPreparedUser(page, "e2e-history");
+    // 区分と天気の組が1つずつ違う4件を、実施日の古い順に作る。名前は区分・天気の表示名を含まない。
+    await addRound(credentials, "甲", "2026-05-01", {
+      completed: true,
+      category: "match",
+      weather: "light_rain",
+    });
+    await addRound(credentials, "乙", "2026-05-02", {
+      completed: true,
+      category: "match",
+    });
+    await addRound(credentials, "丙", "2026-05-03", {
+      completed: true,
+      weather: "light_rain",
+    });
+    await addRound(credentials, "丁", "2026-05-04", {
+      completed: true,
+      weather: "rain",
+    });
+    const cards = page.getByRole("listitem");
+    const match = roundsText("categoryOption.match");
+    const lightRain = roundsText("weatherOption.light_rain");
+    const rain = roundsText("weatherOption.rain");
+    // 条件のタグの「×」。名前はどのタグも同じため、並ぶタグの文字で選ぶ。
+    const tagRemove = (tag: string) =>
+      page.locator(`xpath=//button[parent::*[normalize-space(.)='${tag}']]`);
+
+    // 履歴を開くと、練習と試合の区分が日付の隣に、設定のあるラウンドだけに天気が表示される。
+    await page.goto("/rounds/history");
+    await expect(cards).toHaveText([/丁/, /丙/, /乙/, /甲/]);
+    await expect(cards.nth(0)).toContainText(rain);
+    await expect(cards.nth(0)).not.toContainText(match);
+    await expect(cards.nth(0)).toContainText(
+      roundsText("categoryOption.practice"),
+    );
+    await expect(cards.nth(1)).toContainText(lightRain);
+    await expect(cards.nth(1)).not.toContainText(match);
+    await expect(cards.nth(2)).toContainText(match);
+    await expect(cards.nth(2)).not.toContainText(lightRain);
+    await expect(cards.nth(3)).toContainText(match);
+    await expect(cards.nth(3)).toContainText(lightRain);
+
+    // フィルターを開いて、区分=試合、天気=小雨を選んで検索すると、一致する1件だけが表示され、条件のタグに2つが出る。
+    await openFilter(page);
+    await chooseOption(page, "history-filter-category", match);
+    await chooseOption(page, "history-filter-weather", lightRain);
+    await applyFilter(page);
+    await expect(cards).toHaveText([/甲/]);
+    await expect(tagRemove(match)).toBeVisible();
+    await expect(tagRemove(lightRain)).toBeVisible();
+
+    // 天気のタグの「×」で天気を外すと、試合の2件(天気が未設定の乙を含む)が表示される。
+    await openFilter(page);
+    await tagRemove(lightRain).click();
+    await expect(cards).toHaveText([/乙/, /甲/]);
+  });
+
   it("完了したラウンドを距離の構成と的で絞り込むと、射つ順と個数と的が一致するラウンドだけが表示される", async ({
     page,
   }) => {

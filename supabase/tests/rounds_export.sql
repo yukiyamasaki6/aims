@@ -6,7 +6,7 @@
 
 begin;
 
-select plan(12);
+select plan(14);
 
 create temp table re_id (alias text primary key, id uuid not null);
 insert into re_id (alias, id)
@@ -78,10 +78,11 @@ as $$ select array_agg(id) from re_id $$;
 -- 出力の関数の呼び出し。所有者は全員を指定し、条件を省くと指定なしにする。
 create function pg_temp.rx(
   p_ids uuid[], p_limit int default 500, p_date text default 'desc', p_score text default null,
-  p_format text default null, p_bow text default null
+  p_format text default null, p_bow text default null,
+  p_category text default null, p_weather text default null, p_wind text default null
 ) returns jsonb
 language sql stable
-as $$ select public.rounds_export(pg_temp.everyone(), p_date, p_score, p_format, p_bow, p_ids, p_limit, null, null, null) $$;
+as $$ select public.rounds_export(pg_temp.everyone(), p_date, p_score, p_format, p_bow, p_ids, p_limit, null, null, null, p_category, p_weather, p_wind) $$;
 
 -- 応答のIDの並び。
 create function pg_temp.ids(p_result jsonb) returns uuid[]
@@ -142,6 +143,17 @@ insert into public.rounds (id, name, date, created_at, format, bow_type, status,
 insert into public.round_owners (round_id, user_id, shooter_number) values
   (pg_temp.id('XB1'), pg_temp.id('S'), 1),
   (pg_temp.id('XB2'), pg_temp.id('S'), 1);
+-- 区分・天気・風の照合（一覧・距離単位の一覧・出力が同じ対象を選ぶ）のために、完了のラウンドに設定を散らす。
+-- 設定していないラウンド（練習・天気なし・風なし）は、XB1・DD以外の残りである。3つの組合せごとに結果が変わるようにする。
+--   A・E・H・XB2: 試合・晴・弱  B: 試合・晴・無  C: 試合・雨・弱  J: 試合・天気なし・風なし
+--   DD: 練習・晴・弱  F: 練習・晴・風なし  G: 練習・天気なし・弱  I: 練習・雨・風なし
+update public.rounds r set category = v.category, weather = v.weather, wind = v.wind
+from (values
+  ('A', 'match', 'sunny', 'weak'), ('E', 'match', 'sunny', 'weak'), ('H', 'match', 'sunny', 'weak'), ('XB2', 'match', 'sunny', 'weak'),
+  ('B', 'match', 'sunny', 'calm'), ('C', 'match', 'rain', 'weak'), ('J', 'match', null, null),
+  ('DD', 'practice', 'sunny', 'weak'), ('F', 'practice', 'sunny', null), ('G', 'practice', null, 'weak'), ('I', 'practice', 'rain', null)
+) as v (alias, category, weather, wind)
+where r.id = pg_temp.id(v.alias);
 -- 仲間の完了: Sが所有者でなく、所有者Oと同じチームのため読める（Q）。
 -- 対象外: 削除済み（K）、入力中（P）、同じチームでない利用者Uの完了で読めない（R）。
 select pg_temp.mk('K', 'S', '2026-09-12', '2026-09-12 11:00+00', 'outdoor', 'recurve',
@@ -152,6 +164,7 @@ select pg_temp.mk('Q', 'O', '2026-09-12', '2026-09-12 13:00+00', 'outdoor', 'rec
   '[{"k":"1","d":50,"f":"80","t":15}]');
 select pg_temp.mk('R', 'U', '2026-09-12', '2026-09-12 14:00+00', 'outdoor', 'recurve',
   '[{"k":"1","d":50,"f":"80","t":15}]');
+update public.rounds set category = 'match', weather = 'sunny', wind = 'weak' where id = pg_temp.id('Q');
 insert into public.teams (id, name) values (pg_temp.id('T'), 'T');
 insert into public.team_members (team_id, user_id, role)
 values (pg_temp.id('T'), pg_temp.id('O'), 'admin'), (pg_temp.id('T'), pg_temp.id('S'), 'member');
@@ -224,6 +237,83 @@ select ok(
   '照合は、距離の構成、仲間の所有者の指定に一致する結果が0件でない組を含む'
 );
 
+-- 区分・天気・風の8組（それぞれ、指定なしか1つの値）で、一覧・距離単位の一覧・出力が同じ対象を選ぶ。
+create function pg_temp.walk_attr(p_category text, p_weather text, p_wind text) returns uuid[]
+language plpgsql stable
+as $$
+declare
+  v_page jsonb;
+  v_after jsonb := null;
+  v_ids uuid[] := '{}';
+begin
+  for v_n in 1..50 loop
+    v_page := public.rounds_list(pg_temp.everyone(), 'desc', null, null, null, v_after, 3, null, null, null, p_category, p_weather, p_wind);
+    v_ids := v_ids || array(select (e.v ->> 'id')::uuid from jsonb_array_elements(v_page -> 'rounds') with ordinality as e(v, n) order by e.n);
+    exit when jsonb_typeof(v_page -> 'after') is distinct from 'object';
+    v_after := v_page -> 'after';
+  end loop;
+  return v_ids;
+end;
+$$;
+
+-- 距離単位の一覧の全ページで返した距離が属するラウンドのIDの集合。
+create function pg_temp.distance_rounds_attr(p_category text, p_weather text, p_wind text) returns uuid[]
+language plpgsql stable
+as $$
+declare
+  v_page jsonb;
+  v_after jsonb := null;
+  v_ids uuid[] := '{}';
+begin
+  for v_n in 1..50 loop
+    v_page := public.distances_list(pg_temp.everyone(), 'desc', null, null, null, v_after, 3, null, null, null, p_category, p_weather, p_wind);
+    v_ids := v_ids || array(select (e.v ->> 'round_id')::uuid from jsonb_array_elements(v_page -> 'distances') as e(v));
+    exit when jsonb_typeof(v_page -> 'after') is distinct from 'object';
+    v_after := v_page -> 'after';
+  end loop;
+  return array(select distinct x from unnest(v_ids) as x order by x);
+end;
+$$;
+
+-- 距離を1つ以上持つラウンド（無効でない距離）だけに絞った、IDの並び。距離単位の一覧は、距離を持たないラウンドを返さない。
+create function pg_temp.with_distances(p_ids uuid[]) returns uuid[]
+language sql stable
+as $$
+  select coalesce(array_agg(x.id order by x.n), '{}')
+  from unnest(p_ids) with ordinality as x(id, n)
+  where exists (select 1 from public.distances d where d.round_id = x.id and d.disabled_at is null)
+$$;
+
+create temp table re_attr as
+select c.*,
+  pg_temp.walk_attr(c.category, c.weather, c.wind) as listed,
+  pg_temp.ids(public.rounds_export(pg_temp.everyone(), 'desc', null, null, null, null, 1, null, null, null, c.category, c.weather, c.wind)) as exported,
+  pg_temp.distance_rounds_attr(c.category, c.weather, c.wind) as distance_rounds
+from (
+  select cat.category, w.weather, wi.wind
+  from (values (null::text), ('match')) as cat(category)
+  cross join (values (null::text), ('sunny')) as w(weather)
+  cross join (values (null::text), ('weak')) as wi(wind)
+) as c;
+
+select is(
+  (select string_agg(to_jsonb(c)::text, E'\n') from (
+    select * from re_attr
+    where exported is distinct from listed
+      or distance_rounds is distinct from (select coalesce(array_agg(x order by x), '{}') from unnest(pg_temp.with_distances(listed)) as x)
+    limit 5) as c),
+  null,
+  '区分・天気・風の8組の全てで、出力の全IDはラウンド単位の一覧の全ページと同じ対象と順で、距離単位の一覧が返す距離のラウンドは、その一覧から距離を持たないラウンドを除いたものと同じである'
+);
+
+select ok(
+  (select count(*) from re_attr) = 8
+  and (select count(*) from re_attr where cardinality(listed) > 3) > 0
+  and (select count(*) from re_attr where cardinality(listed) = 0) = 0
+  and (select count(distinct listed) from re_attr) = 8,
+  '区分・天気・風の照合は、8組で、複数ページになる結果を含み、結果が0件の組を含まず、組ごとに結果が違う'
+);
+
 -- ============================================================
 -- 初回の全IDと項目
 -- ============================================================
@@ -281,8 +371,8 @@ select is(
 reset role;
 -- Y: 位置の順と違う順で作った屋外12エンド×3射の距離。先頭の距離は無効で、3番目の位置の距離は矢がない。
 -- Yの射手は、番号1が名前のあるSで、番号2が名前のあるN、番号3はどの所有者も持たない。
-insert into public.rounds (id, name, date, format, bow_type, status)
-values (pg_temp.id('Y'), '大会,"午後"', '2026-07-20', 'outdoor', 'compound', 'completed');
+insert into public.rounds (id, name, date, format, bow_type, status, category, weather, wind)
+values (pg_temp.id('Y'), '大会,"午後"', '2026-07-20', 'outdoor', 'compound', 'completed', 'match', 'snow', 'strong');
 insert into public.round_owners (round_id, user_id, shooter_number) values (pg_temp.id('Y'), pg_temp.id('S'), 1), (pg_temp.id('Y'), pg_temp.id('N'), 2);
 insert into public.distances (id, round_id, position_key, distance, total_ends, arrows_per_end, target_face_id, disabled_at) values
   ('e1000000-0000-0000-0000-000000000003', pg_temp.id('Y'), '3', 30, 12, 3, pg_temp.face('80'), null),
@@ -316,7 +406,8 @@ select is(
   pg_temp.rx(array[pg_temp.id('Y'), pg_temp.id('G')]) -> 'items',
   jsonb_build_array(
     jsonb_build_object(
-      'name', '大会,"午後"', 'roundDate', '2026-07-20', 'format', 'outdoor', 'bowType', 'compound', 'mode', 'target', 'arrowCount', null,
+      'name', '大会,"午後"', 'roundDate', '2026-07-20', 'format', 'outdoor', 'bowType', 'compound', 'category', 'match', 'weather', 'snow', 'wind', 'strong',
+      'mode', 'target', 'arrowCount', null,
       'distances', jsonb_build_array(
         jsonb_build_object('number', 1, 'isMarked', true, 'distance', 70, 'arrowsPerEnd', 3, 'totalEnds', 12, 'targetFaceId', pg_temp.face('122'),
           'mode', 'shots', 'total', null,
@@ -330,14 +421,15 @@ select is(
       )
     ),
     jsonb_build_object(
-      'name', 'G', 'roundDate', '2026-09-09', 'format', 'field', 'bowType', 'barebow', 'mode', 'target', 'arrowCount', null,
+      'name', 'G', 'roundDate', '2026-09-09', 'format', 'field', 'bowType', 'barebow', 'category', 'practice', 'weather', null, 'wind', 'weak',
+      'mode', 'target', 'arrowCount', null,
       'distances', jsonb_build_array(
         jsonb_build_object('number', 1, 'isMarked', true, 'distance', 50, 'arrowsPerEnd', 3, 'totalEnds', 12, 'targetFaceId', pg_temp.face('field'), 'mode', 'shots', 'total', null, 'shots', '[]'::jsonb),
         jsonb_build_object('number', 2, 'isMarked', false, 'distance', null, 'arrowsPerEnd', 3, 'totalEnds', 12, 'targetFaceId', pg_temp.face('field'), 'mode', 'shots', 'total', null, 'shots', '[]'::jsonb)
       )
     )
   ),
-  'ラウンドの項目は、属性と、有効な距離を射つ順に1からの番号とMarkedで持ち、有効な矢をエンドとマス番号の順に返して、矢のない距離は空の矢にする'
+  'ラウンドの項目は、区分・天気・風を含む属性（未設定の天気と風はnull）と、有効な距離を射つ順に1からの番号とMarkedで持ち、有効な矢をエンドとマス番号の順に返して、矢のない距離は空の矢にする'
 );
 
 select is(
@@ -358,7 +450,7 @@ select is(
 
 select is(
   pg_temp.rx(array[pg_temp.id('Z')]) -> 'items',
-  jsonb_build_array(jsonb_build_object('name', 'Z', 'roundDate', '2026-07-19', 'format', 'outdoor', 'bowType', 'recurve', 'mode', 'target', 'arrowCount', null, 'distances', '[]'::jsonb)),
+  jsonb_build_array(jsonb_build_object('name', 'Z', 'roundDate', '2026-07-19', 'format', 'outdoor', 'bowType', 'recurve', 'category', 'practice', 'weather', null, 'wind', null, 'mode', 'target', 'arrowCount', null, 'distances', '[]'::jsonb)),
   '距離のないラウンドは、空の距離の項目になる'
 );
 

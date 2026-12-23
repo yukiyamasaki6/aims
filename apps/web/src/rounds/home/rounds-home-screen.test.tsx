@@ -162,6 +162,24 @@ describe("RoundsHomeScreen", () => {
       );
     });
 
+    it("端末の記録で未送信の変更を重ねた区分と天気を、カードに出す", async () => {
+      // Given
+      const harness = await createMembershipHarness();
+      const roundId = createRound(harness, "大会", "2026-12-10");
+      harness.records.changeConfig(roundId, {
+        category: "match",
+        weather: "light_rain",
+      });
+
+      // When
+      renderHome(harness);
+
+      // Then
+      const card = screen.getByText("大会").closest("li");
+      expect(card).toHaveTextContent(t("categoryOption.match"));
+      expect(card).toHaveTextContent(t("weatherOption.light_rain"));
+    });
+
     it("端末の入力中の近射を、端末で数えた射数のカードで出す", async () => {
       // Given
       const harness = await createMembershipHarness();

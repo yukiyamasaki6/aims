@@ -70,7 +70,7 @@ create function pg_temp.history_rounds_aliases() returns text
 language sql security definer
 as $$
   select coalesce(string_agg(i.alias, ',' order by i.alias), '')
-  from public.history_rounds(null, null, null, null, null, (select array_agg(id) from hv_id)) h join hv_id i on i.id = h.id
+  from public.history_rounds(null, null, null, null, null, (select array_agg(id) from hv_id), null, null, null) h join hv_id i on i.id = h.id
 $$;
 
 create function pg_temp.history() returns text

@@ -76,7 +76,7 @@ export function fieldExportDistance(
   });
 }
 
-// 項目。既定は屋外・リカーブの通常のラウンドで、距離は無い。
+// 項目。既定は屋外・リカーブの練習の通常のラウンドで、天気と風は未設定、距離は無い。
 export function exportItem(
   overrides: Partial<RoundExportItem> = {},
 ): RoundExportItem {
@@ -87,6 +87,9 @@ export function exportItem(
     arrowCount: null,
     format: "outdoor",
     bowType: "recurve",
+    category: "practice",
+    weather: null,
+    wind: null,
     distances: [],
     ...overrides,
   };

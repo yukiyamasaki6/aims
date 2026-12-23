@@ -34,6 +34,9 @@ type SeedRound = {
   name: string;
   date: string;
   format?: "indoor";
+  // 省くと、練習で天気と風は未設定にする。
+  category?: "match";
+  weather?: "rain";
   distances: SeedDistance[];
 };
 
@@ -79,9 +82,9 @@ async function insertRounds(email: string, rounds: SeedRound[]) {
     const data = JSON.stringify(values);
     await client.query("begin");
     await client.query(
-      `insert into public.rounds (id, name, date, format, bow_type, status)
-       select r.id, r.name, r.date, coalesce(r.format, 'outdoor'), 'recurve', 'completed'
-       from jsonb_to_recordset($1) as r(id uuid, name text, date date, format text)`,
+      `insert into public.rounds (id, name, date, format, bow_type, status, category, weather)
+       select r.id, r.name, r.date, coalesce(r.format, 'outdoor'), 'recurve', 'completed', coalesce(r.category, 'practice'), r.weather
+       from jsonb_to_recordset($1) as r(id uuid, name text, date date, format text, category text, weather text)`,
       [data],
     );
     await client.query(
@@ -160,6 +163,8 @@ test("屋外に絞った点数一覧から出力すると、画面に未読み�
     {
       name: oldestName,
       date: "2024-01-01",
+      category: "match",
+      weather: "rain",
       distances: [
         at70([score("X"), score("9"), score("M")]),
         at50([score("10"), score("8"), score("7", 2)]),
@@ -232,6 +237,9 @@ test("屋外に絞った点数一覧から出力すると、画面に未読み�
     "target",
     "outdoor",
     "recurve",
+    "match",
+    "rain",
+    "",
     "44",
     "6",
   ];
