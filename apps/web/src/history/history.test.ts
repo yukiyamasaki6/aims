@@ -720,7 +720,7 @@ describe("exportRounds: CSVのファイル", () => {
       expect(file.type).toBe("text/csv;charset=utf-8");
       const text = await textOf(file);
       expect(text.split("\r\n")[0]).toBe(
-        "round_number,date,name,round_mode,format,bow_type,category,weather,wind,round_total,round_arrows,distance_number,is_marked,distance,size,placement,rings,arrows_per_end,total_ends,distance_mode,distance_total,distance_arrows,end_number,end_total,shot_number,score_str,score_int,shooter_number,shooter_name",
+        "round_number,date,name,round_mode,category,format,bow_type,weather,wind,round_total,round_arrows,distance_number,is_marked,distance,size,placement,rings,arrows_per_end,total_ends,distance_mode,distance_total,distance_arrows,end_number,end_total,shot_number,score_str,score_int,shooter_number,shooter_name",
       );
       expect(csvColumns(text, "round_number", "name")).toEqual([
         ["1", "a"],
@@ -759,8 +759,8 @@ describe("exportRounds: CSVのファイル", () => {
 
       // Then
       const common = [
-        ...["1", "2026-11-20", "練習", "target", "outdoor", "recurve"],
-        ...["match", "rain", "weak", "19", "3"],
+        ...["1", "2026-11-20", "練習", "target", "match", "outdoor"],
+        ...["recurve", "rain", "weak", "19", "3"],
       ];
       const bands = "X-10-9-8-7-6-5-4-3-2-1";
       const first = [
@@ -772,7 +772,7 @@ describe("exportRounds: CSVのファイル", () => {
         ...["shots", "0", "1"],
       ];
       expect(rows[0]).toHaveLength(29);
-      expect(rows[0][6]).toBe("match");
+      expect(rows[0][4]).toBe("match");
       expect(rows[0][7]).toBe("rain");
       expect(rows[0][8]).toBe("weak");
       expect(rows).toEqual([
@@ -863,8 +863,8 @@ describe("exportRounds: CSVのファイル", () => {
       // Then
       expect(rows).toEqual([
         [
-          ...["1", "2026-11-20", "午前練習", "target", "outdoor", "recurve"],
-          ...["practice", "", ""],
+          ...["1", "2026-11-20", "午前練習", "target", "practice", "outdoor"],
+          ...["recurve", "", ""],
           ...expected,
         ],
       ]);
@@ -972,7 +972,7 @@ describe("exportRounds: CSVのファイル", () => {
       expect(rows).toEqual([
         [
           ...roundCells,
-          ...["blank_bale", "outdoor", "recurve", "practice", "", ""],
+          ...["blank_bale", "practice", "outdoor", "recurve", "", ""],
           ...["", "120"],
           ...Array<string>(18).fill(""),
         ],
@@ -992,7 +992,7 @@ describe("exportRounds: CSVのファイル", () => {
       expect(rows).toEqual([
         [
           ...roundCells,
-          ...["target", "outdoor", "recurve", "practice", "", ""],
+          ...["target", "practice", "outdoor", "recurve", "", ""],
           ...["300", "36"],
           ...distanceCells(1),
           ...["total", "300", "36"],
@@ -1120,7 +1120,9 @@ describe("exportRounds: CSVのファイル", () => {
         const text = await textOf(await csvFileOf([item]));
 
         // Then
-        expect(text).toContain(`1,2026-11-20,${written},target,outdoor`);
+        expect(text).toContain(
+          `1,2026-11-20,${written},target,practice,outdoor`,
+        );
         expect(csvColumns(text, "name").flat()).toEqual([name]);
       },
     );
