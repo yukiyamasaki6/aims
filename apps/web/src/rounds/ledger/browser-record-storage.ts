@@ -87,6 +87,7 @@ function withShotPositions(row: PreviousOperationRow): PreviousOperationRow {
 // 保存の形を変えたら、段を足して`ops`と`bases`の扱いを決める。床(10)は`ops`を段で今の形へ移せる最も古い版で、それより前の端末は全て作り直す。
 // 版12: ラウンドの種類と射数、距離の入力方式と小計を足した。`ops`は作成の操作に種類と入力方式を補い、`bases`は新しい項目を持たないため消す(取得し直す)。
 // 版13: 矢の着弾位置を足した。`ops`は矢の記録の操作に着弾位置の無いことを補い、`bases`は別の端末で記録した着弾位置を持たないため消す(取得し直す)。
+// 版14: ラウンドの区分・天気・風を足した。`ops`はそのままにし(設定の保存の変更は、キーが無ければ項目を変えない)、`bases`は別の端末で設定した値を持たないため消す(取得し直す)。
 const RECORD_SHAPE_HISTORY: RecordShapeHistory = {
   floor: 10,
   stores: {
@@ -116,6 +117,7 @@ const RECORD_SHAPE_HISTORY: RecordShapeHistory = {
         bases: { kind: "erase" },
       },
     },
+    { version: 14, rules: { bases: { kind: "erase" } } },
   ],
 };
 

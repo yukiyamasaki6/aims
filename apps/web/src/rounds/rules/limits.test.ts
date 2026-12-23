@@ -4,10 +4,13 @@ import { describe, expect, it } from "vitest";
 import {
   ARROW_COUNT_MAX,
   BOW_TYPE_OPTIONS,
+  CATEGORY_OPTIONS,
   DISTANCE_LIMITS,
   FORMAT_OPTIONS,
   NAME_MAX_LENGTH,
   SHOOTER_NUMBERS,
+  WEATHER_OPTIONS,
+  WIND_OPTIONS,
 } from ".";
 
 // サーバーの定義の本文。上限は、表の制約、サーバーの手続き、端末の3か所に同じ値で持つ。端末の値をmigrationの本文と照合し、片方だけを直すと止まるようにする。
@@ -25,6 +28,10 @@ const roundOwnersSql = readFileSync(
 );
 const presetsSql = readFileSync(
   path.join(MIGRATIONS, "20261211100006_preset_rounds.sql"),
+  "utf8",
+);
+const roundCategorySql = readFileSync(
+  path.join(MIGRATIONS, "20261223100001_round_category.sql"),
   "utf8",
 );
 const aggregateInputSql = readFileSync(
@@ -186,6 +193,40 @@ describe("値の上限とmigrationの本文の照合", () => {
     expect(formats).toEqual([[...FORMAT_OPTIONS], [...FORMAT_OPTIONS]]);
     expect(bowTypes).toEqual([[...BOW_TYPE_OPTIONS], [...BOW_TYPE_OPTIONS]]);
   });
+
+  it.each([
+    ["区分", "category", CATEGORY_OPTIONS, ["practice", "match"]],
+    [
+      "天気",
+      "weather",
+      WEATHER_OPTIONS,
+      ["sunny", "cloudy", "light_rain", "rain", "snow"],
+    ],
+    ["風", "wind", WIND_OPTIONS, ["calm", "weak", "medium", "strong"]],
+  ] as const)(
+    "%sの選択肢は、ラウンドと履歴の表の制約の値と同じ並びである(履歴の表はNULLを許す)",
+    (_label, column, options, vocabulary) => {
+      // Given
+      const roundsPattern = new RegExp(
+        `CHECK \\(${column} IN \\(([^)]*)\\)\\)`,
+        "g",
+      );
+      const eventsPattern = new RegExp(
+        `CHECK \\(${column} IS NULL OR ${column} IN \\(([^)]*)\\)\\)`,
+        "g",
+      );
+
+      // When
+      const lists = [
+        ...capturesOf(roundCategorySql, roundsPattern),
+        ...capturesOf(roundCategorySql, eventsPattern),
+      ].map(listOf);
+
+      // Then
+      expect([...options]).toEqual([...vocabulary]);
+      expect(lists).toEqual([[...options], [...options]]);
+    },
+  );
 
   it("射手の番号は、矢と所有者の表の制約の範囲(下限から上限まで)を全て並べたものである", () => {
     // Given

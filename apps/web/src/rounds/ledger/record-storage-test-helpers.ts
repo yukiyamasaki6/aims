@@ -41,8 +41,8 @@ const STORES = [
   },
 ];
 
-// 現在の版(13)の、storeの定義。
-export const CURRENT_DEFINITIONS = { version: 13, stores: STORES };
+// 現在の版(14)の、storeの定義。
+export const CURRENT_DEFINITIONS = { version: 14, stores: STORES };
 
 // 版11までの形の`ops`の行(鍵`seq`を除く)。変更は現在の型や補助から作らず、版11の形をリテラルで書く(現在の型に項目が足されると補助の出力も変わり、変換を経ずに通るため)。
 // 作成の操作は、ラウンドの種類と距離の入力方式を持たない。`seq`は欠番を持つ。
@@ -159,7 +159,7 @@ function version12OpsRows(userId: string) {
   });
 }
 
-// 版13の形の`ops`の行。版12の行の矢の記録の操作に、着弾位置の無いこと(`x`・`y`のnull)を持たせた形。
+// 版13と版14の形の`ops`の行(版14は`ops`を変えない)。版12の行の矢の記録の操作に、着弾位置の無いこと(`x`・`y`のnull)を持たせた形。
 function version13OpsRows(userId: string) {
   return version12OpsRows(userId).map((row) => {
     const operation = row.operation as Record<string, unknown>;
@@ -226,9 +226,14 @@ export function seedVersion12(userId: string): Promise<void> {
   return seedFloorShape(12, userId, {});
 }
 
-// 現在の版(13)の保存。
+// 前の版(13)の保存。ラウンドの写しは、区分・天気・風を持たない。
 export function seedVersion13(userId: string): Promise<void> {
   return seedFloorShape(13, userId, {});
+}
+
+// 現在の版(14)の保存。
+export function seedVersion14(userId: string): Promise<void> {
+  return seedFloorShape(14, userId, {});
 }
 
 // 利用者ごとに1つのラウンドの変更を、現在の版の保存へ書く。

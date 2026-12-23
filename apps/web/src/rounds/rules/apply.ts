@@ -44,6 +44,9 @@ const ROUND_FIELDS = [
   "date",
   "format",
   "bow_type",
+  "category",
+  "weather",
+  "wind",
   "status",
   "arrow_count",
 ];
@@ -74,6 +77,16 @@ function updateRound(
   }
   if (fields.has("bow_type") && changes.bowType !== undefined) {
     next.bowType = changes.bowType;
+  }
+  if (fields.has("category") && changes.category !== undefined) {
+    next.category = changes.category;
+  }
+  // 天気と風のnullは未設定へ戻す変更で、undefined(変えない)と区別する。
+  if (fields.has("weather") && changes.weather !== undefined) {
+    next.weather = changes.weather;
+  }
+  if (fields.has("wind") && changes.wind !== undefined) {
+    next.wind = changes.wind;
   }
   const status =
     fields.has("status") && changes.status !== undefined

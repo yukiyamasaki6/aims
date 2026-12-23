@@ -9,6 +9,7 @@ import { signedInClient } from "@/server/local-supabase-test-helpers";
 import {
   type AppliedOperation,
   applyOperations,
+  type RoundChanges,
   type RoundTables,
   roundTablesFromCreated,
   type SyncOperation,
@@ -37,7 +38,7 @@ function comparable(tables: RoundTables | null) {
   if (!tables || tables.round.disabled) return null;
   const live = tables.distances.filter((d) => !d.disabled);
   const liveIds = new Set(live.map((d) => d.id));
-  // ラウンドの行は、設定・状態と、種類・射数を含めて比べる(削除済みは上で除き、読むだけの印は所有者の自分では常に偽)。
+  // ラウンドの行は、設定(区分・天気・風を含む)・状態と、種類・射数を含めて比べる(削除済みは上で除き、読むだけの印は所有者の自分では常に偽)。
   const { disabled: _disabled, readOnly: _readOnly, ...round } = tables.round;
   return {
     round,
@@ -375,6 +376,25 @@ const EXAMPLES: Example[] = [
         changes: { arrowCount: 25 },
       } as never),
     ],
+  },
+  {
+    name: "区分・天気・風の設定、キーの無い変更、未設定へ戻す",
+    rejected: 0,
+    operations: ({ round }) => {
+      const steps: RoundChanges[] = [
+        { category: "practice", weather: "sunny", wind: "calm" },
+        { weather: "cloudy", wind: "weak" },
+        { weather: "light_rain", wind: "medium" },
+        { weather: "rain", wind: "strong" },
+        { category: "match", weather: "snow" },
+        { name: "名前だけ" },
+        { weather: null },
+        { category: "match" },
+      ];
+      return steps.map((changes) =>
+        roundUpdated({ eventId: e(), roundId: round, changes }),
+      );
+    },
   },
 ];
 

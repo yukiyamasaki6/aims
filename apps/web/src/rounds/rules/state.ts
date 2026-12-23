@@ -62,6 +62,10 @@ export function roundTablesFromCreated(operation: RoundCreated): RoundTables {
         roundDate: operation.roundDate,
         format: operation.format,
         bowType: operation.bowType,
+        // 作成の操作は区分・天気・風を持たない。サーバーの作成と同じく、練習・未設定で始まる。
+        category: "practice",
+        weather: null,
+        wind: null,
       },
       // 作成直後は入力中。作成の操作は状態を持たない。
       status: "in_progress",

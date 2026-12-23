@@ -3,7 +3,7 @@
 
 begin;
 
-select plan(12);
+select plan(13);
 
 create temp table sr_id (alias text primary key, id uuid not null);
 insert into sr_id (alias, id) values
@@ -37,8 +37,8 @@ as $$ select id from sr_id where alias = p_alias $$;
 -- 履歴の日時は過去にして、分離で書く履歴と区別する。
 insert into auth.users (id) select id from sr_id where alias in ('U', 'O');
 
-insert into public.rounds (id, name, date, format, bow_type, status, created_at, updated_at) values
-  (pg_temp.id('R'), 'Split Source', '2026-01-01', 'field', 'compound', 'completed', '2026-01-02 03:04:05+00', '2026-01-03 03:04:05+00');
+insert into public.rounds (id, name, date, format, bow_type, category, weather, wind, status, created_at, updated_at) values
+  (pg_temp.id('R'), 'Split Source', '2026-01-01', 'field', 'compound', 'match', 'snow', 'medium', 'completed', '2026-01-02 03:04:05+00', '2026-01-03 03:04:05+00');
 insert into public.round_owners (round_id, user_id, shooter_number) values
   (pg_temp.id('R'), pg_temp.id('U'), 2),
   (pg_temp.id('R'), pg_temp.id('O'), 1);
@@ -133,7 +133,7 @@ reset role;
 select is(
   (select to_jsonb(r) - 'id' - 'updated_at' from public.rounds r where r.id = pg_temp.id('NEW')),
   (select to_jsonb(r) - 'id' - 'updated_at' from public.rounds r where r.id = pg_temp.id('R')),
-  '新しいラウンドの名前、日付、種別、弓種、状態、作成日時は元と同じで、削除されていない'
+  '新しいラウンドの名前、日付、種別、弓種、区分、天気、風、状態、作成日時は元と同じで、削除されていない'
 );
 
 -- 距離は 距離長/エンド数x射数/的の末尾4桁/Marked/削除済み[エンド#マス:点数=点/s射手番号@着弾位置] で、表示順に表す。着弾位置が無ければ@-である。
@@ -207,6 +207,12 @@ select is(
     || '; round UPDATED status author=U new=true x1'
     || '; shot RECORDED score,shooter_number,position author=U new=true x6',
   '新しいラウンドの履歴は、分離した本人が分離の時刻に作成した内容だけである'
+);
+
+select is(
+  (select format('%s/%s/%s', category, weather, wind) from public.round_events where round_id = pg_temp.id('NEW') and type = 'CREATED'),
+  'match/snow/medium',
+  '新しいラウンドの作成の履歴は、元の区分、天気、風を持つ'
 );
 
 select is(

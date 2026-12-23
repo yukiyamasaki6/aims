@@ -98,6 +98,10 @@ function roundChangesJson(changes: RoundChanges): Json {
   if (changes.roundDate !== undefined) json.date = changes.roundDate;
   if (changes.format !== undefined) json.format = changes.format;
   if (changes.bowType !== undefined) json.bow_type = changes.bowType;
+  if (changes.category !== undefined) json.category = changes.category;
+  // 天気と風のnullは、未設定へ戻す変更として、キーを付けて送る。
+  if (changes.weather !== undefined) json.weather = changes.weather;
+  if (changes.wind !== undefined) json.wind = changes.wind;
   if (changes.status !== undefined) json.status = changes.status;
   if (changes.arrowCount !== undefined) json.arrow_count = changes.arrowCount;
   return json;

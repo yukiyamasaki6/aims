@@ -3,7 +3,7 @@
 import { ChevronRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useState } from "react";
-import { Button, Dialog, DialogContent, Input, Select } from "@/ui";
+import { Button, cn, Dialog, DialogContent, Input, Select } from "@/ui";
 import { useOptionLabels } from "../parts";
 import {
   type RoundChanges,
@@ -12,16 +12,75 @@ import {
   roundChangesOf,
   validateRoundConfig,
 } from "../rules";
+import { WeatherIcon, WindIcon } from "./condition-icons";
 
-// 設定の要約。実施日、種別、弓種を並べる(名前はヘッダーに出す)。
-function useSummaryText(config: RoundSettings): string {
-  const { formatLabel, bowTypeLabel } = useOptionLabels();
-  return [
-    config.roundDate,
-    formatLabel(config.format),
-    bowTypeLabel(config.bowType),
-  ].join(" / ");
+// 天気か風のタグ。種別・弓種のタグ(`round-cards.tsx`)と同じ`rounded bg-muted`で、絵は装飾にし、項目名は読み上げだけに出す。
+function ConditionTag({
+  hiddenPrefix,
+  icon,
+  label,
+}: {
+  hiddenPrefix: string;
+  icon: ReactNode;
+  label: string;
+}) {
+  return (
+    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded bg-muted px-1.5 py-0.5 text-xs">
+      {icon}
+      <span className="sr-only">{hiddenPrefix}</span>
+      {label}
+    </span>
+  );
 }
+
+// 設定の要約。1行目は実施日・区分・種別・弓種の文字(名前はヘッダーに出す。項目ごとに空白(gap)で区切り、幅が足りなければ項目の間で折り返す)、2行目は設定のある天気と風のタグ(未設定は出さない)。
+// タグが無いときは文字の上下に余白を足し、タグがあるときとカードの高さをそろえて上下中央に置く。
+function SummaryLines({ config }: { config: RoundSettings }) {
+  const t = useTranslations("rounds");
+  const { formatLabel, bowTypeLabel, categoryLabel, weatherLabel, windLabel } =
+    useOptionLabels();
+  const { weather, wind } = config;
+  const hasTags = weather !== null || wind !== null;
+  return (
+    <span className="flex min-w-0 flex-1 flex-col break-words">
+      {/* タグが無いときは、タグの行の高さ(h-6)の半分ずつを文字の上下に足し、タグがあるときとカードの高さを同じにして、文字を上下中央に置く。 */}
+      <span
+        className={cn("flex flex-wrap gap-x-2", hasTags ? undefined : "py-3")}
+      >
+        {[
+          config.roundDate,
+          categoryLabel(config.category),
+          formatLabel(config.format),
+          bowTypeLabel(config.bowType),
+        ].map((item) => (
+          <span key={item}>{item}</span>
+        ))}
+      </span>
+      {/* 天気と風は設定があるものだけ、2行目にタグで並べる。タグ内は折り返さず、2つが1行に収まらないときだけ、タグ単位で次の行へ送る。 */}
+      {hasTags && (
+        <span className="flex min-h-6 flex-wrap items-center gap-x-1.5 gap-y-1">
+          {weather !== null && (
+            <ConditionTag
+              hiddenPrefix={t("roundConfigWeatherItem")}
+              icon={<WeatherIcon value={weather} />}
+              label={weatherLabel(weather)}
+            />
+          )}
+          {wind !== null && (
+            <ConditionTag
+              hiddenPrefix={t("roundConfigWindItem")}
+              icon={<WindIcon value={wind} />}
+              label={windLabel(wind)}
+            />
+          )}
+        </span>
+      )}
+    </span>
+  );
+}
+
+// 天気と風の選択欄の「未設定」の値。選択肢の値(文字列)と重ならない。
+const UNSET = "unset";
 
 // 要約を載せるカードの枠。下端は合計の帯と接する継ぎ目なので、影を上と左右にだけ残す。
 function SummaryCard({ children }: { children: ReactNode }) {
@@ -47,13 +106,12 @@ export function RoundConfigPanel({
   hasUnmarkedDistances: boolean;
   onSave: (changes: RoundChanges) => void;
 }) {
-  const summary = useSummaryText(config);
   const [expanded, setExpanded] = useState(defaultExpanded);
   if (readOnly) {
     return (
       <SummaryCard>
-        <p data-testid="round-config-summary" className="truncate p-3 text-sm">
-          {summary}
+        <p data-testid="round-config-summary" className="p-3 text-sm">
+          <SummaryLines config={config} />
         </p>
       </SummaryCard>
     );
@@ -67,7 +125,7 @@ export function RoundConfigPanel({
           onClick={() => setExpanded(true)}
           className="flex w-full items-center justify-between gap-2 rounded-t-xl p-3 text-left text-sm"
         >
-          <span className="truncate">{summary}</span>
+          <SummaryLines config={config} />
           <ChevronRight className="size-4 shrink-0" />
         </button>
       </SummaryCard>
@@ -108,7 +166,14 @@ function RoundConfigForm({
   onSave: (changes: RoundChanges | null) => void;
 }) {
   const t = useTranslations("rounds");
-  const { formatOptions, bowTypeOptions } = useOptionLabels();
+  const {
+    formatOptions,
+    bowTypeOptions,
+    categoryOptions,
+    weatherOptions,
+    windOptions,
+    unsetLabel,
+  } = useOptionLabels();
   const [origin] = useState(initial);
   const [draft, setDraft] = useState(initial);
   const [fieldErrors, setFieldErrors] = useState<RoundConfigErrors>({});
@@ -124,28 +189,41 @@ function RoundConfigForm({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <label
-          htmlFor="round-config-date"
-          className="text-muted-foreground text-xs"
-        >
-          {t("roundConfigDate")} <RequiredMark />
-        </label>
-        <Input
-          id="round-config-date"
-          type="date"
-          data-testid="round-config-date"
-          value={draft.roundDate}
-          onChange={(e) =>
-            setDraft((d) => ({ ...d, roundDate: e.target.value }))
+      <div className="grid grid-cols-2 items-start gap-2">
+        <div className="flex min-w-0 flex-col gap-1">
+          <label
+            htmlFor="round-config-date"
+            className="text-muted-foreground text-xs"
+          >
+            {t("roundConfigDate")} <RequiredMark />
+          </label>
+          <Input
+            id="round-config-date"
+            type="date"
+            data-testid="round-config-date"
+            value={draft.roundDate}
+            onChange={(e) =>
+              setDraft((d) => ({ ...d, roundDate: e.target.value }))
+            }
+            aria-invalid={Boolean(fieldErrors.roundDate)}
+          />
+          {fieldErrors.roundDate && (
+            <p className="text-destructive text-sm">
+              {t(`roundConfigError.${fieldErrors.roundDate}`)}
+            </p>
+          )}
+        </div>
+        <Select
+          label={
+            <>
+              {t("roundConfigCategory")} <RequiredMark />
+            </>
           }
-          aria-invalid={Boolean(fieldErrors.roundDate)}
+          options={categoryOptions}
+          value={draft.category}
+          onChange={(category) => setDraft((d) => ({ ...d, category }))}
+          testId="round-config-category"
         />
-        {fieldErrors.roundDate && (
-          <p className="text-destructive text-sm">
-            {t(`roundConfigError.${fieldErrors.roundDate}`)}
-          </p>
-        )}
       </div>
       <div className="flex flex-col gap-1">
         <div className="grid grid-cols-2 gap-2">
@@ -177,6 +255,41 @@ function RoundConfigForm({
             {t(`roundConfigError.${fieldErrors.format}`)}
           </p>
         )}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <Select
+          label={t("roundConfigWeather")}
+          options={[
+            { value: UNSET, label: unsetLabel },
+            ...weatherOptions.map((o) => ({
+              ...o,
+              icon: <WeatherIcon value={o.value} />,
+            })),
+          ]}
+          value={draft.weather ?? UNSET}
+          onChange={(weather) =>
+            setDraft((d) => ({
+              ...d,
+              weather: weather === UNSET ? null : weather,
+            }))
+          }
+          testId="round-config-weather"
+        />
+        <Select
+          label={t("roundConfigWind")}
+          options={[
+            { value: UNSET, label: unsetLabel },
+            ...windOptions.map((o) => ({
+              ...o,
+              icon: <WindIcon value={o.value} />,
+            })),
+          ]}
+          value={draft.wind ?? UNSET}
+          onChange={(wind) =>
+            setDraft((d) => ({ ...d, wind: wind === UNSET ? null : wind }))
+          }
+          testId="round-config-wind"
+        />
       </div>
       <Button
         type="button"

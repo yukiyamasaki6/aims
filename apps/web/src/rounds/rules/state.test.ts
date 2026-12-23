@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isRoundInProgress,
+  type RoundConfig,
   type RoundOwner,
   type RoundTables,
   selectRoundState,
@@ -27,11 +28,14 @@ const shot = (distanceId: string, end: number) => ({
   x: null,
   y: null,
 });
-const config = {
+const config: RoundConfig = {
   name: "n",
   roundDate: "2026-09-01",
   format: "outdoor",
   bowType: "recurve",
+  category: "practice",
+  weather: null,
+  wind: null,
 };
 
 // 利用者`user-1`は番号1の所有者で、番号2はどの所有者も持たない。

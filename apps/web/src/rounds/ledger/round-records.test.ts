@@ -1520,7 +1520,7 @@ describe("保存の形式を上げる版が、別のタブで開く", () => {
     harness.records.onOutdated(listener);
 
     // When
-    const newer = await openDB("aims-sync", 14);
+    const newer = await openDB("aims-sync", 15);
     newer.close();
 
     // Then

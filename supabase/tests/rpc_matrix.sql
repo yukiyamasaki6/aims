@@ -1128,6 +1128,62 @@ insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
   ('record_shots', 'invalid', 'into_switched_distance', 'number_owner', 'ok', 'events=4 shots=[] ret=[UNFIT]');
 
 
+-- 区分・天気・風。値の拒否(PT422)、3項目を1回で変える、天気を未設定へ戻す、キーの無い変更が他の項目を変えない、作成の既定。
+-- 観測は、ラウンドの区分・天気・風(未設定は-)と、最新の履歴が更新ならその効いた項目と、効いた項目の値。
+-- 効いた項目は名前順に並べる(順は契約でない)。作成の履歴の行は、区分の導入前の行と同じ形のfixtureのため、更新のときだけ見る。
+create function pg_temp.st_round_meta(p_alias text) returns text
+language sql stable
+as $$
+  select coalesce((
+    select format('events=%s category=%s weather=%s wind=%s', (select count(*) from round_events where round_id = r.id),
+        r.category, coalesce(r.weather, '-'), coalesce(r.wind, '-'))
+      || case when e.type = 'UPDATED' then format(' fields=%s last=[%s]',
+          array_to_string(array(select f from unnest(e.set_fields) f order by f), ','),
+          (select string_agg(f || '=' || coalesce(case f when 'category' then e.category when 'weather' then e.weather when 'wind' then e.wind end, '-'), ',' order by f)
+            from unnest(e.set_fields) f where f in ('category', 'weather', 'wind')))
+        else '' end
+    from rounds r
+    left join lateral (select * from round_events where round_id = r.id order by seq desc limit 1) e on true
+    where r.id = pg_temp.id(p_alias)
+  ), 'round=absent')
+$$;
+
+create function pg_temp.st_round_meta_created() returns text
+language sql stable
+as $$
+  select format('rounds=%s category=%s weather=%s wind=%s event_category=%s',
+    count(r.id), coalesce(max(r.category), '-'), coalesce(max(r.weather), '-'), coalesce(max(r.wind), '-'),
+    coalesce((select max(category) from round_events where round_id = pg_temp.id('RN')), '-'))
+  from rounds r where r.id = pg_temp.id('RN')
+$$;
+
+insert into rpc_call (rpc, aspect, variant, setup, call, repeat, probe) values
+  ('create_round', 'success', 'category_default', null, pg_temp.q('create_round'), 1, 'select pg_temp.st_round_meta_created()'),
+  ('update_round', 'success', 'meta_all', null, pg_temp.q('update_round', '{"p_changes":{"category":"match","weather":"rain","wind":"strong"}}'), 1, $$select pg_temp.st_round_meta('R1')$$),
+  ('update_round', 'success', 'meta_weather_to_null', pg_temp.q('update_round', '{"p_round_event_id":"@EV2","p_changes":{"weather":"rain","wind":"weak"}}'), pg_temp.q('update_round', '{"p_changes":{"weather":null}}'), 1, $$select pg_temp.st_round_meta('R1')$$),
+  ('update_round', 'success', 'meta_untouched_by_name_only', pg_temp.q('update_round', '{"p_round_event_id":"@EV2","p_changes":{"category":"match","weather":"rain","wind":"weak"}}'), pg_temp.q('update_round', '{"p_changes":{"name":"Only Name"}}'), 1, $$select pg_temp.st_round_meta('R1')$$),
+  ('update_round', 'invalid', 'category_null', null, pg_temp.q('update_round', '{"p_changes":{"category":null}}'), 1, $$select pg_temp.st_round_meta('R1')$$),
+  ('update_round', 'invalid', 'category_unknown', null, pg_temp.q('update_round', '{"p_changes":{"category":"tournament"}}'), 1, $$select pg_temp.st_round_meta('R1')$$),
+  ('update_round', 'invalid', 'category_number', null, pg_temp.q('update_round', '{"p_changes":{"category":1}}'), 1, $$select pg_temp.st_round_meta('R1')$$),
+  ('update_round', 'invalid', 'weather_unknown', null, pg_temp.q('update_round', '{"p_changes":{"weather":"hail"}}'), 1, $$select pg_temp.st_round_meta('R1')$$),
+  ('update_round', 'invalid', 'weather_number', null, pg_temp.q('update_round', '{"p_changes":{"weather":1}}'), 1, $$select pg_temp.st_round_meta('R1')$$),
+  ('update_round', 'invalid', 'wind_unknown', null, pg_temp.q('update_round', '{"p_changes":{"wind":"gale"}}'), 1, $$select pg_temp.st_round_meta('R1')$$),
+  ('update_round', 'invalid', 'wind_number', null, pg_temp.q('update_round', '{"p_changes":{"wind":1}}'), 1, $$select pg_temp.st_round_meta('R1')$$);
+
+insert into rpc_expected (rpc, aspect, variant, actor, result, state) values
+  ('create_round', 'success', 'category_default', 'number_owner', 'ok', 'rounds=1 category=practice weather=- wind=- event_category=practice'),
+  ('update_round', 'success', 'meta_all', 'number_owner', 'ok', 'events=2 category=match weather=rain wind=strong fields=category,weather,wind last=[category=match,weather=rain,wind=strong]'),
+  ('update_round', 'success', 'meta_weather_to_null', 'number_owner', 'ok', 'events=3 category=practice weather=- wind=weak fields=weather last=[weather=-]'),
+  ('update_round', 'success', 'meta_untouched_by_name_only', 'number_owner', 'ok', 'events=3 category=match weather=rain wind=weak fields=name last=[]'),
+  ('update_round', 'invalid', 'category_null', 'number_owner', 'error:[PT422]round_category_invalid', 'events=1 category=practice weather=- wind=-'),
+  ('update_round', 'invalid', 'category_unknown', 'number_owner', 'error:[PT422]round_category_invalid', 'events=1 category=practice weather=- wind=-'),
+  ('update_round', 'invalid', 'category_number', 'number_owner', 'error:[PT422]round_category_invalid', 'events=1 category=practice weather=- wind=-'),
+  ('update_round', 'invalid', 'weather_unknown', 'number_owner', 'error:[PT422]round_weather_invalid', 'events=1 category=practice weather=- wind=-'),
+  ('update_round', 'invalid', 'weather_number', 'number_owner', 'error:[PT422]round_weather_invalid', 'events=1 category=practice weather=- wind=-'),
+  ('update_round', 'invalid', 'wind_unknown', 'number_owner', 'error:[PT422]round_wind_invalid', 'events=1 category=practice weather=- wind=-'),
+  ('update_round', 'invalid', 'wind_number', 'number_owner', 'error:[PT422]round_wind_invalid', 'events=1 category=practice weather=- wind=-');
+
+
 -- コードRPCの認可行列。チームの有無と番号の有無を認可条件にしない。
 insert into public.round_invites (round_id, code, expires_at) values (pg_temp.id('R1'), '0123456789AB', now() + interval '1 day');
 insert into rpc_actor (actor, alias) values ('missing_user', 'UNKNOWN');

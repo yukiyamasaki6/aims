@@ -186,3 +186,38 @@ describe("Select 開いている間の周りの操作", () => {
     expect(input).toHaveValue("25");
   });
 });
+
+describe("Select アイコン付きの選択肢", () => {
+  const Weathers = [
+    { value: "unset", label: "未設定" },
+    { value: "sunny", label: "晴", icon: <span aria-hidden="true">◆</span> },
+    { value: "rain", label: "雨", icon: <span aria-hidden="true">◇</span> },
+  ];
+
+  it.each([
+    ["アイコンのある選択肢", "rain", "雨"],
+    ["アイコンの無い選択肢", "unset", "未設定"],
+  ])("現在値が%sでも、トリガーに表示名を表示する", (_label, value, name) => {
+    // Given
+
+    // When
+    renderSelect({ options: Weathers, value });
+
+    // Then
+    expect(screen.getByRole("combobox")).toHaveTextContent(name);
+  });
+
+  it("表示名で選択肢を押すと、その value で onChange を呼ぶ", async () => {
+    // Given
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    renderSelect({ options: Weathers, value: "unset", onChange });
+    await user.click(screen.getByRole("combobox"));
+
+    // When
+    await user.click(await screen.findByRole("option", { name: "晴" }));
+
+    // Then
+    expect(onChange).toHaveBeenCalledWith("sunny");
+  });
+});

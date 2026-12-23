@@ -71,6 +71,9 @@ const base: RoundTables = roundTablesFromServer({
     roundDate: "2026-09-01",
     format: "outdoor",
     bowType: "recurve",
+    category: "practice",
+    weather: null,
+    wind: null,
   },
   distances: [distance1],
   shots: [],
@@ -104,7 +107,7 @@ const applyConfirmed = (
   confirmedFields: string[] | null,
 ) => applyOperation(tables, confirmed(operation, confirmedFields), faces);
 
-const round = (changes: Record<string, string>) =>
+const round = (changes: Record<string, string | null>) =>
   roundUpdated({ changes } as never);
 const update = (changes: Record<string, unknown>, distanceId = "d-1") =>
   distanceUpdated({ distanceId, changes } as never);
@@ -185,6 +188,37 @@ describe("update_round(round.updated)", () => {
       expect(none.round.config).toEqual(base.round.config);
       expect(notInDiff.round.config).toEqual(base.round.config);
     });
+  });
+});
+
+describe("update_round(round.updated)の天気と風", () => {
+  const configured = apply(base, round({ weather: "rain", wind: "weak" }));
+
+  it("未確定: nullは天気を未設定へ戻し、キーの無い更新は天気と風を変えない", () => {
+    // Given
+    expect(configured.round.config.weather).toBe("rain");
+
+    // When
+    const cleared = apply(configured, round({ weather: null }));
+    const renamed = apply(configured, round({ name: "N" }));
+
+    // Then
+    expect(cleared.round.config.weather).toBeNull();
+    expect(cleared.round.config.wind).toBe("weak");
+    expect(renamed.round.config.weather).toBe("rain");
+    expect(renamed.round.config.wind).toBe("weak");
+  });
+
+  it("確定済み: 効いた項目に天気があり値がnullなら、未設定へ戻す", () => {
+    // Given
+    const op = round({ weather: null });
+
+    // When
+    const next = applyConfirmed(configured, op, ["weather"]);
+
+    // Then
+    expect(next.round.config.weather).toBeNull();
+    expect(next.round.config.wind).toBe("weak");
   });
 });
 
@@ -859,6 +893,9 @@ describe("round.created", () => {
           roundDate: "2026-09-29",
           format: "indoor",
           bowType: "compound",
+          category: "practice",
+          weather: null,
+          wind: null,
         },
         status: "in_progress",
         mode: "target",
@@ -1063,6 +1100,12 @@ describe("reopeningRequired", () => {
         distanceUpdated({ changes: { distance: 70 } }),
       ],
       ["ラウンド設定の変更", roundUpdated({ changes: { name: "新" } })],
+      [
+        "区分・天気・風だけの設定の変更",
+        roundUpdated({
+          changes: { category: "match", weather: "rain", wind: "strong" },
+        }),
+      ],
       ["ラウンドの削除", roundDisabled()],
     ])("%sは戻す必要がない", (_name, op) => {
       // Given

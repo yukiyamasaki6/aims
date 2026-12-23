@@ -129,6 +129,9 @@ describe("createRoundStart", () => {
         roundDate: "2026-12-10",
         format: "outdoor",
         bowType: "recurve",
+        category: "practice",
+        weather: null,
+        wind: null,
       });
       expect(view.state.distances).toEqual([]);
     });
@@ -189,6 +192,9 @@ describe("createRoundStart", () => {
         roundDate: "2026-12-10",
         format: "outdoor",
         bowType: "recurve",
+        category: "practice",
+        weather: null,
+        wind: null,
       });
       expect(view.state.distances).toEqual([]);
     });

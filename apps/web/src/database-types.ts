@@ -241,6 +241,7 @@ export type Database = {
           arrow_count: number | null;
           author_id: string;
           bow_type: string | null;
+          category: string | null;
           created_at: string;
           date: string | null;
           event_id: string;
@@ -253,12 +254,15 @@ export type Database = {
           status: string | null;
           type: string;
           updated_at: string;
+          weather: string | null;
+          wind: string | null;
         };
         ComputedFields: never;
         Insert: {
           arrow_count?: number | null;
           author_id: string;
           bow_type?: string | null;
+          category?: string | null;
           created_at?: string;
           date?: string | null;
           event_id: string;
@@ -271,11 +275,14 @@ export type Database = {
           status?: string | null;
           type: string;
           updated_at?: string;
+          weather?: string | null;
+          wind?: string | null;
         };
         Update: {
           arrow_count?: number | null;
           author_id?: string;
           bow_type?: string | null;
+          category?: string | null;
           created_at?: string;
           date?: string | null;
           event_id?: string;
@@ -288,6 +295,8 @@ export type Database = {
           status?: string | null;
           type?: string;
           updated_at?: string;
+          weather?: string | null;
+          wind?: string | null;
         };
         Relationships: [
           {
@@ -435,6 +444,7 @@ export type Database = {
         Row: {
           arrow_count: number | null;
           bow_type: string;
+          category: string;
           created_at: string;
           date: string;
           disabled_at: string | null;
@@ -444,11 +454,14 @@ export type Database = {
           name: string;
           status: string;
           updated_at: string;
+          weather: string | null;
+          wind: string | null;
         };
         ComputedFields: never;
         Insert: {
           arrow_count?: number | null;
           bow_type: string;
+          category?: string;
           created_at?: string;
           date: string;
           disabled_at?: string | null;
@@ -458,10 +471,13 @@ export type Database = {
           name: string;
           status?: string;
           updated_at?: string;
+          weather?: string | null;
+          wind?: string | null;
         };
         Update: {
           arrow_count?: number | null;
           bow_type?: string;
+          category?: string;
           created_at?: string;
           date?: string;
           disabled_at?: string | null;
@@ -471,6 +487,8 @@ export type Database = {
           name?: string;
           status?: string;
           updated_at?: string;
+          weather?: string | null;
+          wind?: string | null;
         };
         Relationships: [];
       };
@@ -938,6 +956,7 @@ export type Database = {
         Returns: {
           arrow_count: number | null;
           bow_type: string;
+          category: string;
           created_at: string;
           date: string;
           disabled_at: string | null;
@@ -947,6 +966,8 @@ export type Database = {
           name: string;
           status: string;
           updated_at: string;
+          weather: string | null;
+          wind: string | null;
         }[];
         SetofOptions: {
           from: "*";
@@ -997,6 +1018,7 @@ export type Database = {
         Returns: {
           arrow_count: number | null;
           bow_type: string;
+          category: string;
           created_at: string;
           date: string;
           disabled_at: string | null;
@@ -1006,6 +1028,8 @@ export type Database = {
           name: string;
           status: string;
           updated_at: string;
+          weather: string | null;
+          wind: string | null;
         }[];
         SetofOptions: {
           from: "*";
