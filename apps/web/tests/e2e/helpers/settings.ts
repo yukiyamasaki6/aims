@@ -11,6 +11,26 @@ export function settingsPanel(page: Page) {
   return page.getByRole("dialog", { name: settingsText("title") });
 }
 
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// 分類「アカウント」のユーザー名の行。名前と「変更」を持つリンク。
+export function userNameRow(page: Page) {
+  return settingsPanel(page).getByRole("link", {
+    name: new RegExp(
+      `^${escapeRegExp(translatorFor("profile")("userName"))}.*${escapeRegExp(settingsText("userNameChange"))}$`,
+    ),
+  });
+}
+
+// 項目の画面「ユーザー名」の入力欄。
+export function userNameField(page: Page) {
+  return settingsPanel(page).getByRole("textbox", {
+    name: translatorFor("profile")("userName"),
+  });
+}
+
 // ホーム(水和の後)で「設定」項目を押して、設定パネルを分類「アカウント」で開く。
 export async function openHomeThenSettings(page: Page) {
   await page.goto("/rounds");

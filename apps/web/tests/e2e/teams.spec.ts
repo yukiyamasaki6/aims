@@ -24,8 +24,6 @@ const teamHeading = (page: Page, name: string) =>
   page.getByRole("heading", { level: 1 }).filter({ hasText: name });
 const memberRow = (page: Page, name: string) =>
   page.getByRole("listitem").filter({ hasText: name });
-// 名前の編集のボタンは、名前を見える文字と読み上げ名に持つ。
-const userNameButton = (page: Page, name: string) => button(page, name);
 
 const teamNameButton = (page: Page, name: string) =>
   page
@@ -76,15 +74,13 @@ async function enterInviteCode(page: Page, code: string) {
 const confirm = (page: Page) =>
   page.getByTestId("confirm-dialog-confirm").click();
 
-test("ユーザー名を決めていない利用者が一覧の「チームを作成」で名前を決めてチームを作り、招待コードを発行すると、再読み込みの後も同じコードと管理者の権限が出て、一覧にチームと名前が出る", async ({
+test("ユーザー名を決めていない利用者が一覧の「チームを作成」で名前を決めてチームを作り、招待コードを発行すると、再読み込みの後も同じコードと管理者の権限が出て、一覧にチームが出る", async ({
   page,
 }) => {
   await createPreparedUser(page, "e2e-team-create");
   await page.goto("/teams");
   await waitForHydration(page);
-  await expect(
-    userNameButton(page, profileText("userNamePlaceholder")),
-  ).toBeVisible();
+  await expect(button(page, t("createTeam"))).toBeVisible();
 
   // 「チームを作成」を押すと、チーム名の入力より先にユーザー名の設定が開く。
   await button(page, t("createTeam")).click();
@@ -138,11 +134,10 @@ test("ユーザー名を決めていない利用者が一覧の「チームを�
   ).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // 「戻る」で一覧へ移り、作ったチームと決めた名前を確かめる。
+  // 「戻る」で一覧へ移り、作ったチームを確かめる。
   await page.getByRole("link", { name: t("back") }).click();
   await expect(page).toHaveURL(/\/teams$/);
   await expect(page.getByRole("link", { name: "朝練" })).toBeVisible();
-  await expect(userNameButton(page, "佐藤")).toBeVisible();
 });
 
 test("名前を決めた利用者が招待コードを入れて参加の画面でチームを確かめて参加すると管理者の操作がないチームの画面へ移り、確認して脱退すると一覧に所属がなくなる", async ({

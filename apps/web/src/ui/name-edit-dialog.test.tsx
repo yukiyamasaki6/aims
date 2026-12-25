@@ -61,6 +61,16 @@ describe("NameEditDialog", () => {
     expect(input()).toHaveValue("佐藤");
   });
 
+  it("placeholderを渡すと、入力欄の空のときの表示にする", () => {
+    // Given
+    // When
+    show({ value: "", placeholder: "未設定" });
+
+    // Then
+    expect(input()).toHaveValue("");
+    expect(input()).toHaveAttribute("placeholder", "未設定");
+  });
+
   it.each([
     ["「確定」", () => userEvent.click(save())],
     ["Enter", () => userEvent.type(input(), "{Enter}")],

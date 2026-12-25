@@ -2,6 +2,8 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
+import { ProfileProvider } from "@/profile";
+import { createProfileRig } from "@/profile/profile-test-helpers";
 import type { CallResult } from "@/session";
 import { Dialog, DialogContent } from "@/ui";
 import { AccountSettings } from "./account-settings";
@@ -25,12 +27,14 @@ function setup({ inDialog = false }: { inDialog?: boolean } = {}) {
   const h = createAccountHarness();
   const parentOpenChange = vi.fn();
   const settings = (
-    <AccountSettings
-      view="account"
-      onMove={vi.fn()}
-      onBack={vi.fn()}
-      takeGoogleReturn={() => null}
-    />
+    <ProfileProvider profile={createProfileRig("佐藤", "佐藤").profile}>
+      <AccountSettings
+        view="account"
+        onMove={vi.fn()}
+        onBack={vi.fn()}
+        takeGoogleReturn={() => null}
+      />
+    </ProfileProvider>
   );
   renderWithAccount(
     h.account,

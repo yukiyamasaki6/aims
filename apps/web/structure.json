@@ -20,7 +20,7 @@
       "invitation",
       "profile"
     ],
-    "account": ["signals", "server", "ui", "shell", "session"],
+    "account": ["signals", "server", "ui", "shell", "session", "profile"],
     "introduction": ["ui"],
     "legal": ["ui"],
     "contact": ["ui"],

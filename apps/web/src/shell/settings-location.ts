@@ -2,6 +2,7 @@
 // 表示はハッシュだけから決める。パネルが積む履歴の項目は、起点からの段数を状態に持つ。
 import {
   CHANGE_EMAIL_HASH,
+  CHANGE_USER_NAME_HASH,
   DELETE_ACCOUNT_HASH,
   SETTINGS_ACCOUNT_HASH,
   SETTINGS_CONTACT_HASH,
@@ -11,7 +12,7 @@ import {
 } from "@/routes";
 
 // 項目の画面の表示。中身は入口が渡す(枠は、ハッシュと履歴の積み方だけを知る)。
-export type SettingsItemView = "email" | "delete-account";
+export type SettingsItemView = "user-name" | "email" | "delete-account";
 
 // 設定パネルの表示。分類「アカウント」か、その項目の画面か、分類「お知らせ」か、分類「規約」か、分類「お問い合わせ」。
 export type SettingsView =
@@ -26,6 +27,7 @@ const HASH_OF_VIEW: Record<SettingsView, string> = {
   notices: SETTINGS_NOTICES_HASH,
   legal: SETTINGS_LEGAL_HASH,
   contact: SETTINGS_CONTACT_HASH,
+  "user-name": CHANGE_USER_NAME_HASH,
   email: CHANGE_EMAIL_HASH,
   "delete-account": DELETE_ACCOUNT_HASH,
 };
@@ -57,7 +59,7 @@ export function settingsLocationOf(hash: string): SettingsLocation {
 export function isSettingsItemView(
   view: SettingsView,
 ): view is SettingsItemView {
-  return view === "email" || view === "delete-account";
+  return view === "user-name" || view === "email" || view === "delete-account";
 }
 
 // 表示のハッシュ。

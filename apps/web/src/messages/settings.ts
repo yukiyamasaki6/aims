@@ -6,6 +6,7 @@ export const settings = {
   noticesTitle: "お知らせ",
   legalTitle: "規約",
   contactTitle: "お問い合わせ",
+  userNameChange: "変更",
   emailRow: "メールアドレス",
   emailChange: "変更",
   googleRow: "Google認証",

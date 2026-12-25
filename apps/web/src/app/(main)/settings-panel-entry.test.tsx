@@ -14,6 +14,7 @@ import { RootClientEntry } from "../root-client-entry";
 import { SettingsPanelEntry } from "./settings-panel-entry";
 
 const authText = translatorFor("auth");
+const profileText = translatorFor("profile");
 const legalText = translatorFor("legal");
 const settingsText = translatorFor("settings");
 
@@ -112,6 +113,19 @@ function renderEntry(route: SettingsRoute) {
   return { ...rendered, rerender };
 }
 
+// 端末のアカウントの概要の記録に、ユーザー名の写しを足す。
+function writeUserNameCopy(userName: string | null) {
+  localStorage.setItem(
+    SUMMARY_KEY,
+    JSON.stringify({
+      userId: "user-1",
+      email: "user@example.com",
+      google: null,
+      userName,
+    }),
+  );
+}
+
 // jsdomにmatchMediaが無いため、入口の表示領域の補償が読む名前を、タブ(補償しない)の偽物で差す。
 let viewport: FakeViewport;
 
@@ -166,6 +180,24 @@ describe("SettingsPanelEntry", () => {
       expect(
         screen.getByRole("button", { name: authText("signOut") }),
       ).toBeInTheDocument();
+    });
+
+    it("端末にユーザー名の写しがあれば、分類「アカウント」のユーザー名の行に、その名前と「変更」を、メールアドレスの行より前に表示する", () => {
+      // Given
+      writeUserNameCopy("佐藤");
+
+      // When
+      renderEntry(routeOf("account"));
+
+      // Then
+      const row = screen.getByText("佐藤").parentElement as HTMLElement;
+      expect(row).toHaveTextContent(profileText("userName"));
+      expect(row).toHaveTextContent(settingsText("userNameChange"));
+      expect(
+        row.compareDocumentPosition(
+          screen.getByText(settingsText("emailRow")),
+        ) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
     });
 
     it("分類「お知らせ」では、同梱のお知らせの全件を一覧に表示し、アカウントの項目を示さない", () => {
