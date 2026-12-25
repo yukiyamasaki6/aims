@@ -2,7 +2,6 @@
 export const profile = {
   userName: "ユーザー名",
   userNamePlaceholder: "未設定",
-  editTitle: "ユーザー名を編集",
   setupTitle: "ユーザー名を設定",
   setupSubmit: "設定",
   required: "ユーザー名を入力してください。",

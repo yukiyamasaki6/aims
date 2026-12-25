@@ -5,13 +5,14 @@ import type { AccountSummaryStore } from "@/session";
 import type { SettingsView } from "@/shell";
 import { useAccount } from "./account-context";
 import { ChangeEmailForm } from "./change-email-form";
+import { ChangeUserNameForm } from "./change-user-name-form";
 import { DeleteAccountForm } from "./delete-account-form";
 import type { GoogleReturn } from "./google-return";
 import { LinkGoogleRow } from "./link-google-row";
 import { SettingsAccount } from "./settings-account";
 import { SignOutButton } from "./sign-out-button";
 
-// 設定パネルのうち、アカウントの表示。分類「アカウント」の本文と、その項目の画面(メールアドレスの変更、アカウント削除)。
+// 設定パネルのうち、アカウントの表示。分類「アカウント」の本文と、その項目の画面(ユーザー名とメールアドレスの変更、アカウント削除)。
 export type AccountSettingsView = Exclude<SettingsView, "notices" | "legal">;
 
 // 設定パネルの中身のうち、アカウントの表示を描く。枠(見出し、分類の一覧、閉じる)は入口が組み立てる。
@@ -48,6 +49,8 @@ export function AccountSettings({
           onMove={onMove}
         />
       );
+    case "user-name":
+      return <ChangeUserNameForm onBack={onBack} />;
     case "email":
       return (
         <ChangeEmailForm

@@ -14,6 +14,8 @@ type NameFields = {
   // 開いたときの値。同じ値の確定は送らない(開いている間にほかの人が変えた名前を戻さないため)。
   value: string;
   maxLength?: number;
+  // 欄が空のときに、薄い文字で示す内容。
+  placeholder?: string;
   submitLabel?: string;
   // 送らない入力の理由。送れるならnull。
   validate?: (name: string) => string | null;
@@ -26,6 +28,7 @@ export function NameForm({
   label,
   value,
   maxLength,
+  placeholder,
   submitLabel,
   validate,
   onSave,
@@ -79,6 +82,7 @@ export function NameForm({
               id={inputId}
               value={draft}
               maxLength={maxLength}
+              placeholder={placeholder}
               onChange={(event) => setDraft(event.target.value)}
               {...aria}
             />

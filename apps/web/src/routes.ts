@@ -88,6 +88,7 @@ export const SETTINGS_NOTICES_HASH = `${SETTINGS_HASH}/notices`;
 export const SETTINGS_LEGAL_HASH = `${SETTINGS_HASH}/legal`;
 export const SETTINGS_CONTACT_HASH = `${SETTINGS_HASH}/contact`;
 export const CHANGE_EMAIL_HASH = `${SETTINGS_ACCOUNT_HASH}/email`;
+export const CHANGE_USER_NAME_HASH = `${SETTINGS_ACCOUNT_HASH}/user-name`;
 export const DELETE_ACCOUNT_HASH = `${SETTINGS_ACCOUNT_HASH}/delete-account`;
 
 // Googleアカウントの追加の戻り先のクエリ。戻りが追加のものだと見分けるための固定の値の組(`?link-google=1`)。

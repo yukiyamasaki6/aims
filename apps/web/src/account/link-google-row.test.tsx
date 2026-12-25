@@ -2,6 +2,8 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
+import { ProfileProvider } from "@/profile";
+import { createProfileRig } from "@/profile/profile-test-helpers";
 import type { AccountSummary } from "@/session";
 import { AccountSettings } from "./account-settings";
 import {
@@ -54,12 +56,14 @@ function setup(
   const mount = () =>
     renderWithAccount(
       h.account,
-      <AccountSettings
-        view="account"
-        onMove={vi.fn()}
-        onBack={vi.fn()}
-        takeGoogleReturn={takeReturn}
-      />,
+      <ProfileProvider profile={createProfileRig("佐藤", "佐藤").profile}>
+        <AccountSettings
+          view="account"
+          onMove={vi.fn()}
+          onBack={vi.fn()}
+          takeGoogleReturn={takeReturn}
+        />
+      </ProfileProvider>,
     );
   return { authenticator: h.authenticator, rpc: h.rpc, takeReturn, mount };
 }

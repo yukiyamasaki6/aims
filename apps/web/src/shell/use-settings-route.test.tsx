@@ -3,6 +3,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CHANGE_EMAIL_HASH,
+  CHANGE_USER_NAME_HASH,
   DELETE_ACCOUNT_HASH,
   SETTINGS_ACCOUNT_HASH,
   SETTINGS_HASH,
@@ -59,6 +60,17 @@ describe("useSettingsRoute", () => {
 
       // Then
       expect(result.current.view).toBe("email");
+    });
+
+    it("マウントの後、ハッシュがユーザー名の変更を指していれば、その表示で開く", async () => {
+      // Given
+      await openedAtLoad(CHANGE_USER_NAME_HASH);
+
+      // When
+      const { result } = setup();
+
+      // Then
+      expect(result.current.view).toBe("user-name");
     });
   });
 

@@ -60,6 +60,7 @@ function backdrop() {
 const ALL_VIEWS: SettingsView[] = [
   "account",
   "email",
+  "user-name",
   "delete-account",
   "notices",
   "legal",

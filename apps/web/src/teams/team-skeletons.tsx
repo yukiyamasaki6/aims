@@ -2,15 +2,6 @@ import { cn, ROW_SEPARATOR_CLASS, Skeleton } from "@/ui";
 
 const ROWS = [0, 1, 2];
 
-// ユーザー名の値の場所。読み込み後の編集の行と同じ高さにする。
-export function UserNameSkeleton() {
-  return (
-    <div role="status" aria-busy="true" className="flex h-8 items-center px-3">
-      <Skeleton className="h-4 w-36" />
-    </div>
-  );
-}
-
 // 所属するチームの行の場所。
 export function TeamRowsSkeleton() {
   return (
