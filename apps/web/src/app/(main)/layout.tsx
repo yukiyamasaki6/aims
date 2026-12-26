@@ -24,7 +24,13 @@ import {
 } from "@/routes";
 import { useSession } from "@/session";
 import { LeftPanel, useSettingsRoute } from "@/shell";
-import { TeamJoinScreen, TeamScreen, TeamsScreen } from "@/teams";
+import {
+  TeamJoinScreen,
+  TeamListItems,
+  TeamScreen,
+  TeamsScreen,
+  useTeamListUpdates,
+} from "@/teams";
 import { SettingsPanelEntry } from "./settings-panel-entry";
 
 // サインイン後の画面の表(枠の経路ごとの画面の部品。その経路のページが返すものと同じ)。経路の表の型で、行の欠けを止める。
@@ -47,7 +53,10 @@ const SCREENS: Record<
 // アプリの中の移動はHistory APIでURLだけを変え、Next.jsはパスを新しいURLに合わせるが、子は読み込んだ文書の経路のまま替えないため。
 // このレイアウトの下の経路は、全て枠を持つ。
 export default function MainLayout() {
-  const Screen = SCREENS[framePathOf(usePathname()) as keyof typeof SCREENS];
+  const pathname = usePathname();
+  const Screen = SCREENS[framePathOf(pathname) as keyof typeof SCREENS];
+  // レフトパネルの所属するチームの行は`teams`が持ち、`shell`は`teams`を読まないので、ここで結ぶ。
+  const refreshTeams = useTeamListUpdates(pathname);
   const session = useSession();
   // セッションを失ったら/signinへ移す。認証が要る画面の集合(このレイアウトの下)の間、見張る。
   useEffect(() => session.watch(), [session]);
@@ -57,7 +66,11 @@ export default function MainLayout() {
   // 設定パネルの入口はLeftPanelの外(兄弟)に描く。LeftPanelが本文領域に渡すメニューの文脈を受けず、項目の画面のヘッダーにメニューボタンを出さないため。
   return (
     <div className="flex h-full overflow-hidden">
-      <LeftPanel onOpenSettings={settings.open}>
+      <LeftPanel
+        onOpenSettings={settings.open}
+        onOpen={refreshTeams}
+        teamItems={(onNavigate) => <TeamListItems onNavigate={onNavigate} />}
+      >
         <Screen />
       </LeftPanel>
       <SettingsPanelEntry route={settings} />

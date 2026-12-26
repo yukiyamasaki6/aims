@@ -26,13 +26,25 @@ export function useUserName() {
     setFailure(null);
     load();
   }, [load]);
+  // 操作の時点の名前。端末の写しがあればその値を、無ければ読み込みの結果を返す。
+  const confirm = useCallback(async () => {
+    const copy = profile.userName.read();
+    return copy === undefined
+      ? profile.refresh()
+      : ({ status: "ok", data: copy } as const);
+  }, [profile]);
   // 写しが無いまま読めなかったときだけ、通信の復帰で読み直す。
   const offline = failure === "offline";
   useEffect(() => {
     if (!offline) return;
     return profile.whenOnline(retry);
   }, [offline, profile, retry]);
-  return { userName, failure: userName === undefined ? failure : null, retry };
+  return {
+    userName,
+    failure: userName === undefined ? failure : null,
+    retry,
+    confirm,
+  };
 }
 
 // ユーザー名の入力の確かめと保存。空白だけの名前は送らない。

@@ -28,19 +28,6 @@ export function FloatingActionLink({
   );
 }
 
-// 主の操作のボタン。
-export function FloatingActionButton({
-  children,
-  ...props
-}: Omit<ComponentProps<"button">, "className" | "type">) {
-  return (
-    <button {...props} type="button" className={PRIMARY}>
-      <Plus aria-hidden="true" className="size-5" />
-      {children}
-    </button>
-  );
-}
-
 // 副の操作の、招待コードでの参加のボタン。
 export function FloatingJoinButton({
   children,

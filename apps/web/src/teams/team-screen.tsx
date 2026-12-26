@@ -26,7 +26,7 @@ import {
   teamIdOfPath,
 } from "./team";
 import { TeamInviteDialog } from "./team-invite-dialog";
-import { BackToTeams, TeamBody } from "./team-layout";
+import { TeamBody } from "./team-layout";
 import { TeamMemberList, TeamMembersLoading } from "./team-member-list";
 import { TeamTitleSkeleton } from "./team-skeletons";
 import { useTeams, useTeamsNavigation } from "./teams-context";
@@ -56,7 +56,6 @@ function TeamLoader({ teamId }: { teamId: string }) {
 
   return (
     <ScreenFrame
-      leading={<BackToTeams />}
       title={
         view ? (
           <TeamTitle view={view} busy={operations.busy} reload={reload} />
@@ -224,8 +223,8 @@ function TeamDialogs({
   const t = useTranslations("teams");
   const teams = useTeams();
   const navigation = useTeamsNavigation();
-  // 脱退・削除の後に、戻る操作でその画面に戻らないように、一覧へ置き換えで移る。
-  const leaveToList = () => navigation.replace(TEAMS_PATH);
+  // 脱退・削除の後に、戻る操作でその画面に戻らないように、参加と作成の入力の画面へ置き換えで移る。
+  const leaveToTeams = () => navigation.replace(TEAMS_PATH);
   // 確認ダイアログの無い操作(メンバーの行)の失敗も、拒否と同じ形のダイアログで出す。
   const refused = dialog === "refused" || (dialog === null && failure !== null);
   const common = {
@@ -243,7 +242,7 @@ function TeamDialogs({
         description={t("leaveConfirm")}
         confirmLabel={t("leaveConfirmSubmit")}
         onConfirm={() =>
-          void run("leaveTeam", () => teams.leaveTeam(team.id), leaveToList)
+          void run("leaveTeam", () => teams.leaveTeam(team.id), leaveToTeams)
         }
       />
       <BlockingConfirmDialog
@@ -251,7 +250,7 @@ function TeamDialogs({
         open={dialog === "delete"}
         description={t("deleteTeamConfirm")}
         onConfirm={() =>
-          void run("deleteTeam", () => teams.deleteTeam(team.id), leaveToList)
+          void run("deleteTeam", () => teams.deleteTeam(team.id), leaveToTeams)
         }
       />
       <Dialog

@@ -14,7 +14,8 @@ export function NameFirst({
   // 名前を決める理由(どの操作に要るか)。
   description: string;
   onCancel: () => void;
-  children: ReactNode;
+  // 本来のダイアログ。名前の設定だけを出すときは渡さない。
+  children?: ReactNode;
 }) {
   const t = useTranslations("profile");
   const { userName, failure, retry } = useUserName();

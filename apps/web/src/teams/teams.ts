@@ -26,6 +26,7 @@ import {
   type TeamWrite,
   teamOf,
 } from "./team";
+import { createTeamList } from "./team-list";
 
 type IssueInviteCode = FunctionsOf<"teams">["issue_team_invite_code"];
 
@@ -138,7 +139,28 @@ export function createTeams(deps: {
     return result.status === "ok" ? result.data : result;
   };
 
+  const whenOnline = whenOnlineOf(connectivity);
+  // 所属するチームの一覧。名前の昇順に並べる。
+  const list = createTeamList({
+    load: () =>
+      content.fetchContent(() =>
+        readOf(
+          database.select({ table: "teams", columns: TEAMS_COLUMNS }),
+          (data) => sortedTeams(data as TeamSummary[]),
+        ),
+      ),
+    whenOnline,
+  });
+
+  // 一覧が変わり得る操作は、結果の種類によらず(結果が分からないときもあるため)一覧の読み直しを始めてから、結果を返す。読み直しは待たない。
+  const thenRefreshList = async <T>(operation: Promise<T>): Promise<T> => {
+    const result = await operation;
+    list.refresh();
+    return result;
+  };
+
   return {
+    list,
     // 所属するチームごとのメンバー(所有者の候補、履歴の条件の選択肢)。
     fetchPeople: (): Promise<FetchResult<People>> =>
       content.fetchContent(({ userId }) =>
@@ -147,15 +169,7 @@ export function createTeams(deps: {
           (data) => peopleOf(data as ServerPeopleTeam[], userId),
         ),
       ),
-    whenOnline: whenOnlineOf(connectivity),
-    // 所属するチームを名前の昇順で返す。
-    loadTeams: () =>
-      content.fetchContent(() =>
-        readOf(
-          database.select({ table: "teams", columns: TEAMS_COLUMNS }),
-          (data) => sortedTeams(data as TeamSummary[]),
-        ),
-      ),
+    whenOnline,
     // 1つのチーム。見つからない(読めない)チームはnull。team_invitesはチームごとに0か1行で、管理者でなければ行の判定によりnullになる。
     loadTeam: (teamId: string) =>
       content.fetchContent(({ userId }) =>
@@ -174,7 +188,11 @@ export function createTeams(deps: {
       ),
     // 作成は、チームのIDを返す。
     createTeam: (name: string) =>
-      write(() => writeOf(database.rpc("create_team", { p_name: name }), idOf)),
+      thenRefreshList(
+        write(() =>
+          writeOf(database.rpc("create_team", { p_name: name }), idOf),
+        ),
+      ),
     // 招待の先のチームの名前と、名前を決めた管理者の名前(加わった順)と、メンバーの人数。参加はしない。
     lookupInvite: (inviteCode: string) =>
       content.fetchContent(() =>
@@ -195,22 +213,28 @@ export function createTeams(deps: {
       ),
     // 加入は、チームのIDを返す。
     joinTeam: (inviteCode: string) =>
-      content.fetchContent(() =>
-        matchOf(
-          database.rpc("join_team", {
-            p_invite_code: inviteCode,
-          }),
-          idOf,
+      thenRefreshList(
+        content.fetchContent(() =>
+          matchOf(
+            database.rpc("join_team", {
+              p_invite_code: inviteCode,
+            }),
+            idOf,
+          ),
         ),
       ),
     renameTeam: (teamId: string, name: string) =>
-      write(() =>
-        doneOf(
-          database.rpc("rename_team", { p_team_id: teamId, p_name: name }),
+      thenRefreshList(
+        write(() =>
+          doneOf(
+            database.rpc("rename_team", { p_team_id: teamId, p_name: name }),
+          ),
         ),
       ),
     deleteTeam: (teamId: string) =>
-      write(() => doneOf(database.rpc("delete_team", { p_team_id: teamId }))),
+      thenRefreshList(
+        write(() => doneOf(database.rpc("delete_team", { p_team_id: teamId }))),
+      ),
     // 有効期間は秒数で、無期限はnull。発行したコードと期限を返す。
     issueInviteCode: (
       teamId: string,
@@ -233,12 +257,14 @@ export function createTeams(deps: {
         ),
       ),
     leaveTeam: (teamId: string) =>
-      write(({ userId }) =>
-        doneOf(
-          database.rpc("remove_team_member", {
-            p_team_id: teamId,
-            p_user_id: userId,
-          }),
+      thenRefreshList(
+        write(({ userId }) =>
+          doneOf(
+            database.rpc("remove_team_member", {
+              p_team_id: teamId,
+              p_user_id: userId,
+            }),
+          ),
         ),
       ),
     removeMember: (teamId: string, userId: string) =>
