@@ -2,7 +2,7 @@
 
 import { Download, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import {
   BusyButton,
   buttonVariants,
@@ -12,8 +12,23 @@ import {
   Popover,
   PopoverTrigger,
 } from "@/ui";
+import type { CsvExportState } from "./history";
+import { useHistory } from "./history-context";
 import type { HistoryInput } from "./input";
-import { type CsvExportFailure, useCsvExport } from "./use-csv-export";
+
+type CsvExportFailure = Exclude<CsvExportState, "idle" | "running">;
+
+// 保存の開始の直後にURLを解放すると保存に失敗し得るため、後で解放する。画面を移った後にも呼ばれるため、画面の状態を持たない。
+function saveCsv(file: Blob, name: string) {
+  const url = URL.createObjectURL(file);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = name;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
 
 // 保存できなかった結果。出力前と処理中は何も出さない。
 function ExportFailure({ failure }: { failure: CsvExportFailure | null }) {
@@ -35,21 +50,28 @@ function ExportFailure({ failure }: { failure: CsvExportFailure | null }) {
 }
 
 // ヘッダーのアイコンと、その直下の出力のパネル。modalにせず、開いている間も外側を操作できる。
-// 出力を始めるとパネルを閉じ、出力中はアイコンをスピナーにする。閉じても出力は続き、中止は画面を離れたときだけである。
-// 保存できたら出力前の状態に戻る。保存できなかった結果(失敗、対象0件)は、パネルを開いて示し、パネルを閉じる操作まで保つ。
+// 出力を始めるとパネルを閉じ、出力中はアイコンをスピナーにする。閉じても、ほかの画面へ移っても、出力は続く。
+// 保存できたら出力前の状態に戻る。保存できなかった結果(失敗、対象0件)は、パネルを開いて示し、パネルを閉じる操作まで保つ(離れて戻っても示す)。
 export function HistoryExportDialog({ input }: { input: HistoryInput }) {
   const t = useTranslations("rounds");
   const [open, setOpen] = useState(false);
-  const { loading, failure, start, reset } = useCsvExport(input);
+  const { csvExport } = useHistory();
+  const state = useSyncExternalStore(
+    csvExport.watch,
+    csvExport.read,
+    csvExport.read,
+  );
+  const loading = state === "running";
+  const failure = state === "idle" || state === "running" ? null : state;
   const run = () => {
-    start();
+    csvExport.start(input, saveCsv);
     setOpen(false);
   };
   return (
     <Popover
       open={open || failure !== null}
       onOpenChange={(next) => {
-        if (!next) reset();
+        if (!next) csvExport.dismiss();
         setOpen(next);
       }}
     >

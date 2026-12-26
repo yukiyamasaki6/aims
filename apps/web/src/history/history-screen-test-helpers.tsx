@@ -144,7 +144,6 @@ export async function setupScreen(options: ScreenOptions = {}) {
     rounds,
   });
   const loadPage = fakeLoadPage(history, () => rounds.accepted.count());
-  const exportRounds = vi.spyOn(history, "exportRounds");
   const wrapper = ({ children }: { children: ReactNode }) => (
     <IntlTestProvider>
       <AppLinkTestProvider>
@@ -168,7 +167,6 @@ export async function setupScreen(options: ScreenOptions = {}) {
     history,
     loadPage,
     teamsRig,
-    exportRounds,
     wrapper,
     renderScreen: () => render(<HistoryScreen />, { wrapper }),
   };

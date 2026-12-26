@@ -311,10 +311,12 @@ describe("点数一覧のCSV出力", () => {
 
       // When
       await closeDialog(user);
+      const spinnerAfterClose = spinner() !== null;
       await release(pending);
 
       // Then
       await waitFor(() => expect(downloads.saved).toHaveLength(1));
+      expect(spinnerAfterClose).toBe(true);
       expect(exportCalls()).toHaveLength(1);
       expect(csvColumn(await savedText(), "name")).toEqual([
         "午前練習",
@@ -508,7 +510,7 @@ describe("点数一覧のCSV出力", () => {
   });
 
   describe("画面を離れる", () => {
-    it("出力中に画面を離れると、保存せず次の取得をしない", async () => {
+    it("501件の出力中に離れると、画面が無くても続きを取得して1回保存し、戻るとパネルもスピナーも出ない", async () => {
       // Given
       exportEntries = manyEntries(501);
       const pending = holdExport();
@@ -519,9 +521,53 @@ describe("点数一覧のCSV出力", () => {
       // When
       unmount();
       await release(pending);
+      await waitFor(() => expect(downloads.saved).toHaveLength(1));
+      await openHistory();
 
       // Then
-      expect(exportCalls()).toHaveLength(1);
+      expect(exportCalls()).toHaveLength(2);
+      expect(downloads.saved).toHaveLength(1);
+      expect(csvColumn(await savedText(), "name")).toHaveLength(501 * 2);
+      expect(queryDialog()).toBeNull();
+      expect(spinner()).toBeNull();
+    });
+
+    it("出力中に離れて戻ると、スピナーを出し、パネルの出力ボタンは押せない", async () => {
+      // Given
+      holdExport();
+      const { user, unmount } = await openExport();
+      await pressRun(user);
+      unmount();
+
+      // When
+      const returned = await openHistory();
+      const spinnerOnReturn = spinner() !== null;
+      await openDialog(returned.user);
+
+      // Then
+      expect(spinnerOnReturn).toBe(true);
+      expect(disabledOfButton(roundsText("exportRun"))).toBe(true);
+    });
+
+    it("離れた後に取得が失敗して戻ると、パネルを自動で開いて理由を示す", async () => {
+      // Given
+      const pending = Promise.withResolvers<void>();
+      overrides.push(async () => {
+        await pending.promise;
+        return { data: null, error: { message: "x" }, status: 500 };
+      });
+      const { user, unmount } = await openExport();
+      await pressRun(user);
+      await waitFor(() => expect(exportCalls()).toHaveLength(1));
+      unmount();
+      await release(pending);
+
+      // When
+      rig.renderScreen();
+
+      // Then
+      await waitForStatus(roundsText("exportFailed"));
+      expectFinished(roundsText("exportFailed"));
       expect(downloads.saved).toEqual([]);
     });
   });

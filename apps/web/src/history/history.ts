@@ -88,10 +88,10 @@ const VIEW_HISTORY: ValueShapeHistory<StoredView> = {
 
 // 出力の1回に受け取るラウンドの件数。
 const EXPORT_PAGE_SIZE = 500;
-const EXPORT_FAILED = { status: "error" } as const;
 
-// 出力の要求。`isCurrent`が偽になった実行は、次の取得を始めずに終える(その結果は画面が捨てる)。
-type ExportRequest = { input: HistoryInput; isCurrent: () => boolean };
+// CSVの出力の状態。empty: 対象が0件で終わった。offline・error: 失敗で終わった。保存へ渡し終えたらidleに戻る。
+export type CsvExportState = "idle" | "running" | "empty" | "offline" | "error";
+type SaveCsv = (file: Blob, name: string) => void;
 
 export type History = ReturnType<typeof createHistory>;
 
@@ -117,6 +117,9 @@ export function createHistory(deps: HistoryDeps) {
   );
   // 戻ったときの表示の記憶。タブのメモリに、最後に離れた履歴の1つだけを持つ。再読み込み、別のタブ、アプリの起動では無い。
   let snapshot: HistorySnapshot | null = null;
+  // 出力の状態。画面を移っても続けるため、画面でなくここに、アプリで1つ持つ。
+  let exportState: CsvExportState = "idle";
+  const exportListeners = new Set<() => void>();
 
   // 続きの位置から`limit`件を取得する。受け付けの数は、読み始める前(サインインの確認より前)のものを付ける。
   async function loadPage(
@@ -138,14 +141,12 @@ export function createHistory(deps: HistoryDeps) {
     );
 
   // 条件に合うラウンドを、出力の時点のサーバーの値で、500件ずつ受け取ってCSVにする。成功の値はCSVのファイルで、対象0件はnull。
-  async function exportRounds({
-    input,
-    isCurrent,
-  }: ExportRequest): Promise<FetchResult<Blob | null>> {
+  async function exportRounds(
+    input: HistoryInput,
+  ): Promise<FetchResult<Blob | null>> {
     // 項目を持ち続けないよう、応答は1つの変数に上書きする。
     let page = await exportPage(input, null);
     if (page.status !== "ok") return page;
-    if (!isCurrent()) return EXPORT_FAILED;
     const faces = await rounds.fetchTargetFaces();
     if (faces.status !== "ok") return faces;
     const csv = createCsvFile(faces.data);
@@ -156,7 +157,6 @@ export function createHistory(deps: HistoryDeps) {
       received < ids.length;
       received += EXPORT_PAGE_SIZE
     ) {
-      if (!isCurrent()) return EXPORT_FAILED;
       page = await exportPage(
         input,
         ids.slice(received, received + EXPORT_PAGE_SIZE),
@@ -166,6 +166,47 @@ export function createHistory(deps: HistoryDeps) {
     }
     return { status: "ok", data: csv.toFile() };
   }
+
+  function setExportState(next: CsvExportState) {
+    exportState = next;
+    for (const listener of [...exportListeners]) listener();
+  }
+
+  // 出力し、ファイルを保存へ渡して、終わりの状態を返す。想定外の例外も失敗にする(出力中のまま残さない)。
+  async function exportTo(
+    save: SaveCsv,
+    input: HistoryInput,
+  ): Promise<CsvExportState> {
+    try {
+      const result = await exportRounds(input);
+      if (result.status !== "ok") return result.status;
+      if (result.data === null) return "empty";
+      save(result.data, csvFileNameOf(clock));
+      return "idle";
+    } catch {
+      return "error";
+    }
+  }
+
+  const csvExport = {
+    read: (): CsvExportState => exportState,
+    watch(listener: () => void): () => void {
+      exportListeners.add(listener);
+      return () => {
+        exportListeners.delete(listener);
+      };
+    },
+    // 出力中なら何もしない。画面を移っても最後まで続け、ファイルができたら、その時点の端末の日時の名前でsaveへ渡す。
+    start(input: HistoryInput, save: SaveCsv): void {
+      if (exportState === "running") return;
+      setExportState("running");
+      void exportTo(save, input).then(setExportState);
+    },
+    // 結果の表示を終える。出力中は何もしない。
+    dismiss(): void {
+      if (exportState !== "running") setExportState("idle");
+    },
+  };
 
   // 今の場所のハッシュ(設定パネルの表示)。
   const hashOfHere = () => {
@@ -178,9 +219,7 @@ export function createHistory(deps: HistoryDeps) {
     loadPage,
     // 変更の受け付けの数。取得したページの`acceptedAt`と違えば、読み直す。
     accepted: rounds.accepted,
-    exportRounds,
-    // CSVのファイルの名前。呼んだ時点の端末の日時から作る。
-    csvFileName: () => csvFileNameOf(clock),
+    csvExport,
     // 記憶した条件。記憶が無い、読めない、別の利用者のものなら既定。保存値を書くのはこの単位だけで、項目ごとの形は検査しない。
     readInput(): HistoryInput {
       const stored = view.read();

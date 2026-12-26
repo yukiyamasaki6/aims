@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { FetchResult } from "@/action";
 import { distanceListItem } from "@/rounds/parts/card-items-test-helpers";
 import {
   type SeedTargetFaceKey,
@@ -55,20 +54,44 @@ function exportSetup(
 const exportCalls = (rig: ReturnType<typeof setupHistory>) =>
   rig.rpc.mock.calls.filter(([name]) => name === "rounds_export");
 
-// 成功の値は保存するファイルで、対象0件はファイルを持たない。
-function fileOf(result: FetchResult<Blob | null>): Blob {
-  if (result.status !== "ok") throw new Error(`出力に失敗: ${result.status}`);
-  if (result.data === null) throw new Error("出力にファイルが無い");
-  return result.data;
+type Saved = { file: Blob; name: string };
+
+// 出力の状態が出力中でなくなるまで待つ。
+function finished(rig: ReturnType<typeof setupHistory>) {
+  const { csvExport } = rig.history;
+  return new Promise<void>((resolve) => {
+    const check = () => {
+      if (csvExport.read() === "running") return;
+      stop();
+      resolve();
+    };
+    const stop = csvExport.watch(check);
+    check();
+  });
 }
 
-const csvOf = (result: FetchResult<Blob | null>) => textOf(fileOf(result));
-
-const run = (
+// 出力を始めて終わるまで待ち、終わりの状態と、保存へ渡したファイルを返す。
+async function run(
   rig: ReturnType<typeof setupHistory>,
   input: HistoryInput = DEFAULT_HISTORY_INPUT,
-  isCurrent = () => true,
-) => rig.history.exportRounds({ input, isCurrent });
+) {
+  const saved: Saved[] = [];
+  rig.history.csvExport.start(input, (file, name) => {
+    saved.push({ file, name });
+  });
+  await finished(rig);
+  return { state: rig.history.csvExport.read(), saved };
+}
+
+// 出力に成功して、保存へ1回渡したファイル。
+function fileOf(result: Awaited<ReturnType<typeof run>>): Blob {
+  if (result.state !== "idle" || result.saved.length !== 1)
+    throw new Error(`出力に失敗: ${result.state}, ${result.saved.length}件`);
+  return result.saved[0].file;
+}
+
+const csvOf = (result: Awaited<ReturnType<typeof run>>) =>
+  textOf(fileOf(result));
 
 const FACE_122 = seedTargetFace("A1");
 const FACE_80 = seedTargetFace("A2");
@@ -558,23 +581,7 @@ describe("markReturn", () => {
   });
 });
 
-describe("csvFileName", () => {
-  it("端末のローカルの日時で、`aims_scores_YYYYMMDD_HHmmss.csv`の名前にする", () => {
-    // Given
-    const rig = setupHistory({
-      now: Date.UTC(2026, 0, 2, 15, 4, 5),
-      utcOffsetMinutes: 540,
-    });
-
-    // When
-    const name = rig.history.csvFileName();
-
-    // Then
-    expect(name).toBe("aims_scores_20260103_000405.csv");
-  });
-});
-
-describe("exportRounds", () => {
+describe("csvExport", () => {
   describe("区切った取得", () => {
     it.each([500, 1201])(
       "%i件は、適用済み条件で500件ずつ、残りのIDを順に指定して末尾まで受け取り、全て一度ずつ出力する",
@@ -624,6 +631,24 @@ describe("exportRounds", () => {
     );
   });
 
+  describe("ファイルの名前", () => {
+    it("保存へ渡す名前は、端末のローカルの日時の`aims_scores_YYYYMMDD_HHmmss.csv`である", async () => {
+      // Given
+      const rig = exportSetup(exportEntries(1), {
+        now: Date.UTC(2026, 0, 2, 15, 4, 5),
+        utcOffsetMinutes: 540,
+      });
+
+      // When
+      const result = await run(rig);
+
+      // Then
+      expect(result.saved.map(({ name }) => name)).toEqual([
+        "aims_scores_20260103_000405.csv",
+      ]);
+    });
+  });
+
   describe("対象0件", () => {
     it("対象のIDが無ければ、ファイルを作らず対象0件にする", async () => {
       // Given
@@ -633,16 +658,16 @@ describe("exportRounds", () => {
       const result = await run(rig);
 
       // Then
-      expect(result).toEqual({ status: "ok", data: null });
+      expect(result).toEqual({ state: "empty", saved: [] });
     });
   });
 
   describe("取得の失敗", () => {
     // 呼び出しは、失敗する取得までに始まる、出力の取得と的の取得の回数。
-    it.each<[string, FetchResult<never>, [number, number]]>([
-      ["初回", { status: "offline" }, [1, 0]],
-      ["的", { status: "error" }, [1, 1]],
-      ["続き", { status: "error" }, [2, 1]],
+    it.each<[string, "offline" | "error", [number, number]]>([
+      ["初回", "offline", [1, 0]],
+      ["的", "error", [1, 1]],
+      ["続き", "error", [2, 1]],
     ])(
       "%sの取得が失敗なら、同じ種類の失敗にしてファイルを返さず、後続を取得しない",
       async (step, expected, calls) => {
@@ -669,7 +694,7 @@ describe("exportRounds", () => {
         const result = await run(rig);
 
         // Then
-        expect(result).toEqual(expected);
+        expect(result).toEqual({ state: expected, saved: [] });
         expect([
           exportCalls(rig).length,
           rig.fetchTargetFaces.mock.calls.length,
@@ -678,43 +703,44 @@ describe("exportRounds", () => {
     );
   });
 
-  describe("実行の無効化", () => {
-    // 無効かは、的の取得と続きの取得の前に確かめる。
-    it.each<["初回" | "続き", [number, number]]>([
-      ["初回", [1, 0]],
-      ["続き", [2, 1]],
-    ])(
-      "%sの取得中に無効になったら、次の取得を始めず失敗で終える",
-      async (step, expected) => {
-        // Given
-        const respond = exportResponder(exportEntries(1001));
-        let current = true;
-        const invalidate = (at: string) => {
-          if (at === step) current = false;
-        };
-        const rig = setupHistory({
-          rpc: async (_name, args) => {
-            invalidate(args.p_ids === null ? "初回" : "続き");
-            return respond(args);
-          },
-          faces: async () => ({ status: "ok", data: [seedTargetFace("A1")] }),
-        });
+  describe("出力中の開始", () => {
+    it("出力中にもう一度始めても、取得も保存も1回のままである", async () => {
+      // Given
+      const rig = exportSetup(exportEntries(1));
+      const saved: Blob[] = [];
+      const save = (file: Blob) => {
+        saved.push(file);
+      };
+      rig.history.csvExport.start(DEFAULT_HISTORY_INPUT, save);
 
-        // When
-        const result = await run(rig, DEFAULT_HISTORY_INPUT, () => current);
+      // When
+      rig.history.csvExport.start(DEFAULT_HISTORY_INPUT, save);
+      await finished(rig);
 
-        // Then
-        expect([
-          exportCalls(rig).length,
-          rig.fetchTargetFaces.mock.calls.length,
-        ]).toEqual(expected);
-        expect(result).toEqual({ status: "error" });
-      },
-    );
+      // Then
+      expect(exportCalls(rig)).toHaveLength(1);
+      expect(saved).toHaveLength(1);
+    });
+  });
+
+  describe("例外", () => {
+    it("保存が例外を投げると、失敗になり、出力中のまま残らない", async () => {
+      // Given
+      const rig = exportSetup(exportEntries(1));
+
+      // When
+      rig.history.csvExport.start(DEFAULT_HISTORY_INPUT, () => {
+        throw new Error("保存できない");
+      });
+      await finished(rig);
+
+      // Then
+      expect(rig.history.csvExport.read()).toBe("error");
+    });
   });
 });
 
-describe("exportRounds: CSVのファイル", () => {
+describe("csvExport: CSVのファイル", () => {
   describe("ファイル", () => {
     it("BOM付きの見出し1行に、受け取った順の行をつなぎ、round_numberを受け取った順に1から振る", async () => {
       // Given
