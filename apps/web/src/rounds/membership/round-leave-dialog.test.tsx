@@ -83,14 +83,6 @@ describe("RoundLeaveDialog", () => {
   });
 
   it.each<[string, FetchResult<MemberWrite>, string]>([
-    [
-      "未送信の記録がある",
-      {
-        status: "ok",
-        data: { applied: false, reason: "UNSENT_RECORDS" },
-      },
-      t("membersFailure.unsentRecords"),
-    ],
     ["通信できない", { status: "offline" }, t("membersFailure.offline")],
     ["サーバーの失敗", { status: "error" }, t("membersFailure.leaveFailed")],
   ])(

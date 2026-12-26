@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { FETCH_TIMEOUT_MS } from "@/action";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
+import {
+  appliedAll,
+  drained,
+  whenRound,
+} from "../ledger/round-records-test-helpers";
 import {
   createMembershipHarness,
   errored,
@@ -105,25 +111,79 @@ describe("createMembership", () => {
       expect(harness.fetch.single.log).toEqual([roundId, "round-new"]);
     });
 
-    it("記録を複製する指定でも、このタブに未送信の記録があれば、送らずに理由を返し、動きも受け付けの知らせも保持の終了もしない", async () => {
+    it("このタブに未送信の記録があれば、送り、確定してから分離を呼んで抜ける", async () => {
       // Given
       const harness = await createMembershipHarness();
       const roundId = await openRound(harness);
       harness.records.changeConfig(roundId, { name: "未送信の名前" });
+      await harness.send.requested();
       const onLeft = vi.fn();
 
       // When
-      const outcome = await harness.membership.leave(roundId, true, onLeft);
+      const leaving = harness.membership.leave(roundId, true, onLeft);
+      await drained(harness);
+      const calledBeforeSent = harness.called();
+      harness.send.respond(appliedAll);
+      const outcome = await leaving;
 
       // Then
-      expect(outcome).toEqual({
-        status: "ok",
-        data: { applied: false, reason: "UNSENT_RECORDS" },
-      });
+      expect(calledBeforeSent).toEqual([]);
+      expect(harness.called()).toEqual(["split_round"]);
+      expect(outcome.status).toBe("ok");
+      expect(onLeft).toHaveBeenCalledExactlyOnceWith("round-new");
+    });
+
+    it("送信の応答が無いまま取得の上限に達すると、失敗を返して記録を残し、後で送り終わっても抜ける要求を送らない", async () => {
+      // Given
+      const harness = await createMembershipHarness();
+      const roundId = await openRound(harness);
+      harness.records.changeConfig(roundId, { name: "未送信の名前" });
+      await harness.send.requested();
+      const onLeft = vi.fn();
+
+      // When
+      const leaving = harness.membership.leave(roundId, false, onLeft);
+      await harness.clock.advanceAsync(FETCH_TIMEOUT_MS);
+      const outcome = await leaving;
+      const unsentAtTimeout = harness.records.hasUnsent(roundId);
+      harness.send.respond(appliedAll);
+      await whenRound(
+        harness.records,
+        roundId,
+        () => !harness.records.hasUnsent(roundId),
+      );
+      await drained(harness);
+
+      // Then
+      expect(outcome).toEqual({ status: "error" });
+      expect(unsentAtTimeout).toBe(true);
       expect(harness.called()).toEqual([]);
       expect(onLeft).not.toHaveBeenCalled();
-      expect(harness.onAccepted).not.toHaveBeenCalled();
-      expect(harness.records.round(roundId).kind).toBe("shown");
+    });
+
+    it("送信の応答が7秒後で抜ける要求の応答が無ければ、押してから10秒で失敗を返す", async () => {
+      // Given
+      const harness = await createMembershipHarness();
+      const roundId = await openRound(harness);
+      harness.records.changeConfig(roundId, { name: "未送信の名前" });
+      await harness.send.requested();
+      harness.rpc.mockImplementationOnce(() => new Promise(() => {}));
+
+      // When
+      let outcome: unknown = null;
+      void harness.membership.leave(roundId, false, vi.fn()).then((result) => {
+        outcome = result;
+      });
+      await harness.clock.advanceAsync(7000);
+      harness.send.respond(appliedAll);
+      await vi.waitFor(() => expect(harness.called()).toEqual(["leave_round"]));
+      await harness.clock.advanceAsync(2999);
+      const before = outcome;
+      await harness.clock.advanceAsync(1);
+
+      // Then
+      expect(before).toBeNull();
+      expect(outcome).toEqual({ status: "error" });
     });
 
     it.each([
@@ -172,14 +232,18 @@ describe("createMembership", () => {
       const harness = await createMembershipHarness();
       const roundId = await openRound(harness);
       harness.connectivity.goOffline();
+      harness.records.changeConfig(roundId, { name: "未送信の名前" });
       const onLeft = vi.fn();
 
       // When
       const outcome = await harness.membership.leave(roundId, true, onLeft);
+      await drained(harness);
 
       // Then
       expect(outcome).toEqual({ status: "offline" });
       expect(harness.called()).toEqual([]);
+      expect(harness.send.sent()).toEqual([]);
+      expect(harness.records.hasUnsent(roundId)).toBe(true);
       expect(harness.fetch.single.log).toEqual([roundId]);
       expect(onLeft).not.toHaveBeenCalled();
       expect(harness.onAccepted).not.toHaveBeenCalled();
@@ -268,6 +332,74 @@ describe("createMembership", () => {
       expect(harness.called()).toEqual([]);
       expect(harness.fetch.single.log).toEqual([roundId]);
     });
+  });
+
+  describe("作成の送り終わりを待つ操作", () => {
+    const issued = ok([
+      { code: "0123456789AB", expires_at: "2099-12-13T02:00:00.000Z" },
+    ]);
+    const operations = [
+      [
+        "招待コードの発行",
+        "issue_round_invite_code",
+        (harness: Harness, roundId: string) =>
+          harness.membership.issueCode(roundId, 3600),
+      ],
+      [
+        "射手の番号の変更",
+        "set_round_owner_number",
+        (harness: Harness, roundId: string) =>
+          harness.membership.setNumber(roundId, "user-1", 2),
+      ],
+    ] as const;
+
+    it.each(operations)(
+      "%sは、端末で作ったラウンドの作成が未送信なら、作成が確定してから呼ぶ",
+      async (_case, name, operate) => {
+        // Given
+        const harness = await createMembershipHarness({
+          replies: { issue_round_invite_code: issued },
+        });
+        const { roundId } = harness.records.create({
+          preset: null,
+          roundDate: "2026-12-10",
+        });
+        await harness.send.requested();
+
+        // When
+        const operating = operate(harness, roundId);
+        await drained(harness);
+        const calledBeforeSent = harness.called();
+        harness.send.respond(appliedAll);
+        const outcome = await operating;
+
+        // Then
+        expect(calledBeforeSent).toEqual([]);
+        expect(harness.called()).toEqual([name]);
+        expect(outcome.status).toBe("ok");
+      },
+    );
+
+    it.each(operations)(
+      "%sは、作成が確定していれば、別の変更の送信の応答を待たずに呼ぶ",
+      async (_case, name, operate) => {
+        // Given
+        const harness = await createMembershipHarness({
+          replies: { issue_round_invite_code: issued },
+        });
+        const roundId = await openRound(harness);
+        harness.records.changeConfig(roundId, { name: "未送信の名前" });
+        await harness.send.requested();
+
+        // When
+        const outcome = await operate(harness, roundId);
+
+        // Then
+        expect(harness.called()).toEqual([name]);
+        expect(outcome.status).toBe("ok");
+        expect(harness.records.hasUnsent(roundId)).toBe(true);
+      },
+    );
   });
 
   describe("所有者のダイアログの取得", () => {

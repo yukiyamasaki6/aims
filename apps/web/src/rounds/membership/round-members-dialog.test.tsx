@@ -272,7 +272,6 @@ describe("RoundMembersDialog", () => {
 
     it.each<[string, FetchResult<MemberWrite>, MemberFailure]>([
       ["通信できない", { status: "offline" }, "offline"],
-      ["ラウンドが端末だけにある(MISSING)", rejected("MISSING"), "unsent"],
       [
         "対象が所有者でない(NOT_OWNER)",
         rejected("NOT_OWNER"),

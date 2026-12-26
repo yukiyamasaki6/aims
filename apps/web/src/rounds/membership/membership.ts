@@ -55,16 +55,10 @@ export type Membership = {
   whenOnline: WhenOnline;
 };
 
-// このタブに未送信の記録があるため、脱退を送らなかった結果。
-const REFUSED_UNSENT: FetchResult<MemberWrite> = {
-  status: "ok",
-  data: { applied: false, reason: "UNSENT_RECORDS" },
-};
-
 const ignore = () => {};
 
 export function createMembership(deps: {
-  records: Pick<RoundRecords, "hasUnsent" | "forget" | "refresh">;
+  records: Pick<RoundRecords, "sent" | "forget" | "refresh">;
   content: ContentFetcher;
   database: MembershipDatabase;
   connectivity: Connectivity;
@@ -75,9 +69,24 @@ export function createMembership(deps: {
   const queries = createMemberQueries(deps.database);
   const send = <T>(run: () => PromiseLike<QueryOutcome<T>>) =>
     content.fetchContent(run);
-  // 脱退と参加を送る。自動で送り直さないため、offline以外は、失敗や時間切れでも受け付けとみなす。
-  const sendCounted = async <T>(run: () => PromiseLike<QueryOutcome<T>>) => {
-    const result = await send(run);
+  // ラウンドの未送信の変更を送ってから、操作を送る。待ちと操作を合わせた上限は、contentが持つ。
+  // 上限の後に送り終わっても、操作は送らない(失敗を示した後に効かせないため)。
+  const sendAfter = async <T>(
+    roundId: string,
+    what: Parameters<RoundRecords["sent"]>[1],
+    run: () => PromiseLike<QueryOutcome<T>>,
+  ) => {
+    let over = false;
+    const result = await send<T>(async () => {
+      await records.sent(roundId, what);
+      return over ? { status: "failed" } : run();
+    });
+    over = true;
+    return result;
+  };
+  // 脱退と参加の結果を待つ。自動で送り直さないため、offline以外は、失敗や時間切れでも受け付けとみなす。
+  const counted = async <T>(sending: Promise<FetchResult<T>>) => {
+    const result = await sending;
     if (result.status !== "offline") onAccepted();
     return result;
   };
@@ -94,7 +103,7 @@ export function createMembership(deps: {
     return write;
   };
 
-  // 未送信の記録は、脱退後に送ると権限がなく捨てられるため、脱退を送らない。
+  // 未送信の記録は、脱退後に送ると権限がなく捨てられるため、全て送ってから脱退を送る。
   // 成功時は受け付けの知らせ、呼び出し側の動き、記録の保持終了の順に行う。複製先があれば、一覧に出るように取得も始める。
   // 画面の表示が記録の破棄で変わる前に移動できるよう、呼び出し側の動きが終わるまで記録を保つ。
   // 元のラウンドは取り直さない(抜けた後に表示する画面が無い)。
@@ -104,9 +113,10 @@ export function createMembership(deps: {
     keep: boolean,
     onLeft: AfterLeave,
   ): Promise<FetchResult<MemberWrite>> {
-    if (records.hasUnsent(roundId)) return REFUSED_UNSENT;
-    const write = await sendCounted(() =>
-      keep ? queries.split(roundId) : queries.leave(roundId),
+    const write = await counted(
+      sendAfter(roundId, "all", () =>
+        keep ? queries.split(roundId) : queries.leave(roundId),
+      ),
     );
     if (write.status !== "ok" || !write.data.applied)
       return settled(roundId, write);
@@ -119,11 +129,11 @@ export function createMembership(deps: {
   return {
     load: refreshInBackground,
     issueCode: (roundId, seconds) =>
-      send(() => queries.issueCode(roundId, seconds)),
+      sendAfter(roundId, "creation", () => queries.issueCode(roundId, seconds)),
     deleteCode: (roundId) => send(() => queries.deleteCode(roundId)),
     lookupInvite: (code) => send(() => queries.lookup(code)),
     async join(code) {
-      const joined = await sendCounted(() => queries.join(code));
+      const joined = await counted(send(() => queries.join(code)));
       if (joined.status === "ok" && joined.data.matched)
         await records.refresh(joined.data.value).then(ignore, ignore);
       return joined;
@@ -131,7 +141,9 @@ export function createMembership(deps: {
     setNumber: async (roundId, userId, shooterNumber) =>
       settled(
         roundId,
-        await send(() => queries.setNumber(roundId, userId, shooterNumber)),
+        await sendAfter(roundId, "creation", () =>
+          queries.setNumber(roundId, userId, shooterNumber),
+        ),
       ),
     leave,
     whenOnline: whenOnlineOf(connectivity),
