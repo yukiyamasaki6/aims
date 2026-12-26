@@ -31,10 +31,12 @@ type Arrange = Parameters<typeof renderWithTeams>[2];
 
 afterEach(() => {
   vi.restoreAllMocks();
+  window.history.replaceState(null, "", "/");
 });
 
 beforeEach(() => {
-  nav.pathname = `/teams/${TEAM_ID}`;
+  nav.pathname = teamPath(TEAM_ID);
+  window.history.replaceState(null, "", teamPath(TEAM_ID));
 });
 
 // 応答を返さない問い合わせ。
@@ -662,24 +664,30 @@ describe("TeamScreen", () => {
       expect(screen.queryByText(t("soleAdminFailure.leaveTeam"))).toBeNull();
     });
 
-    it("処理中に別の操作があれば、成功しても移らず、ダイアログを閉じてチームを1回読み直す", async () => {
+    it.each([
+      [
+        "そのチームの画面に居れば、別の操作があっても移る",
+        teamPath(TEAM_ID),
+        1,
+      ],
+      ["別の画面へ移っていれば、移さない", "/rounds", 0],
+    ])("成功した時点で%s", async (_name, here, moves) => {
       // Given
       const user = userEvent.setup();
       const reply = Promise.withResolvers<DbResponse>();
       const rig = await show("member", {}, ({ writes }) => {
         writes.remove_team_member.mockReturnValue(reply.promise);
       });
-      const readsBefore = rig.reads.team.mock.calls.length;
       await leave(user);
+      rig.navigation.begin();
+      window.history.replaceState(null, "", here);
 
       // When
-      rig.navigation.begin();
       await act(async () => reply.resolve(ok()));
 
       // Then
-      expect(rig.navigation.replace).not.toHaveBeenCalled();
-      expect(screen.queryByRole("dialog")).toBeNull();
-      expect(rig.reads.team).toHaveBeenCalledTimes(readsBefore + 1);
+      expect(rig.navigation.replace).toHaveBeenCalledTimes(moves);
+      expect(rig.navigation.go).not.toHaveBeenCalled();
     });
 
     it("処理中は、ダイアログをEscで閉じられず、確定を重ねて押しても送るのは1回である", async () => {

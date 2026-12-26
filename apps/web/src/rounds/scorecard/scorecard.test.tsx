@@ -8,7 +8,12 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { ROUNDS_HISTORY_RETURN_PATH, ROUNDS_PATH, roundPath } from "@/routes";
+import {
+  ROUNDS_HISTORY_PATH,
+  ROUNDS_HISTORY_RETURN_PATH,
+  ROUNDS_PATH,
+  roundPath,
+} from "@/routes";
 import {
   type FakeViewport,
   installFakeViewport,
@@ -1332,18 +1337,17 @@ describe("完了・削除・外れる", () => {
     );
   });
 
-  describe("外れる応答を待つ間に別の操作があり、元の詳細に残る", () => {
-    // 所有者の操作の実物と同じく、画面が渡した動きが終わってから、元のラウンドの記録を外す。
-    async function leaveThenStay() {
+  describe("外れる応答を待つ間の別の操作", () => {
+    // 記録を複製して外れる操作を送り、応答を待つ。`reply`で応答を返す。
+    async function leaving() {
       const view = await openServer(
         serverRound({ id: SERVER_ROUND_ID, owners: [USER, OTHER_USER] }),
       );
-      const reply = Promise.withResolvers<void>();
+      const response = Promise.withResolvers<void>();
       view.membership.leave.mockImplementation(
-        async (roundId, _keep, onLeft) => {
-          await reply.promise;
+        async (_roundId, _keep, onLeft) => {
+          await response.promise;
           await onLeft("round-new");
-          view.records.forget(roundId);
           return { status: "ok", data: { applied: true } };
         },
       );
@@ -1352,51 +1356,52 @@ describe("完了・削除・外れる", () => {
       await view.user.click(
         await screen.findByRole("button", { name: t("membersLeaveSubmit") }),
       );
-      view.navigation.begin();
-      await act(async () => reply.resolve());
-      await waitFor(() => expect(view.ledger.fetch.single.log).toHaveLength(2));
-      return view;
+      return {
+        ...view,
+        reply: () => act(async () => response.resolve()),
+      };
     }
 
-    it.each([
-      ["通信できない", { status: "offline" as const }, shared("offline")],
-      ["失敗する", { status: "error" as const }, shared("fetchFailed")],
-    ])(
-      "移らずに確認のダイアログを閉じ、元のラウンドの取り直しが%sと、失敗と再試行を出して待ちを終える",
-      async (_name, result, message) => {
-        // Given
-        const { ledger, navigation } = await leaveThenStay();
-        expect(screen.queryByText(t("membersLeaveConfirm"))).toBeNull();
-
-        // When
-        await act(async () => {
-          if (result.status === "offline") ledger.connectivity.goOffline();
-          ledger.fetch.single.respond(result);
-        });
-
-        // Then
-        expect(await screen.findByText(message)).toBeInTheDocument();
-        expect(
-          screen.getByRole("button", { name: shared("fetchRetry") }),
-        ).toBeEnabled();
-        expect(navigation.waiting()).toBe(false);
-        expect(navigation.go).not.toHaveBeenCalled();
-        expect(navigation.replace).not.toHaveBeenCalled();
-      },
-    );
-
-    it("元のラウンドの取り直しで見つからなければ、見つからない表示にして待ちを終える", async () => {
+    it("別の操作があっても、そのラウンドの詳細に居れば、外れた後に移る", async () => {
       // Given
-      const { ledger, navigation } = await leaveThenStay();
+      const { navigation, reply } = await leaving();
+      navigation.begin();
 
       // When
-      await act(async () => {
-        ledger.fetch.single.respond(fetched(null));
-      });
+      await reply();
 
       // Then
-      expect(await screen.findByText(t("detailNotFound"))).toBeInTheDocument();
-      expect(navigation.waiting()).toBe(false);
+      expect(navigation.replace).toHaveBeenCalledExactlyOnceWith(
+        roundPath("round-new"),
+      );
+    });
+
+    it("外れた時点で別の画面へ移っていれば、移さない", async () => {
+      // Given
+      const { navigation, reply } = await leaving();
+      window.history.replaceState(null, "", ROUNDS_HISTORY_PATH);
+
+      // When
+      await reply();
+
+      // Then
+      expect(navigation.replace).not.toHaveBeenCalled();
+      expect(navigation.go).not.toHaveBeenCalled();
+    });
+
+    it("外れた後の移動がやめられても、そのラウンドの詳細に居れば、移り直す", async () => {
+      // Given
+      const { navigation, reply } = await leaving();
+      navigation.replace.mockResolvedValueOnce(false);
+
+      // When
+      await reply();
+
+      // Then
+      expect(navigation.replace.mock.calls).toEqual([
+        [roundPath("round-new")],
+        [roundPath("round-new")],
+      ]);
     });
   });
 });

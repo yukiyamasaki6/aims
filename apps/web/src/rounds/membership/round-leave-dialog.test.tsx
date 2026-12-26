@@ -24,21 +24,15 @@ const keepCopy = () =>
   screen.getByRole("checkbox", { name: t("membersLeaveKeepCopy") });
 
 describe("RoundLeaveDialog", () => {
-  it("開いたまま確認すると、送る前に外れた後の動きを1回受け取り、記録を複製して外れる操作を送り、外れたら動きを呼び、処理中のままにする", async () => {
+  it("開いたまま確認すると、記録を複製して外れる操作を送り、外れたら画面が渡した動きを呼び、処理中のままにする", async () => {
     // Given
     const user = userEvent.setup();
     const membership = createFakeMembership();
     const onLeft = vi.fn(async () => {});
-    const onConfirm = vi.fn(() => onLeft);
     await renderWithMembership(
-      <RoundLeaveDialog
-        onClose={() => {}}
-        roundId="round-1"
-        onConfirm={onConfirm}
-      />,
+      <RoundLeaveDialog onClose={() => {}} roundId="round-1" onLeft={onLeft} />,
       membership,
     );
-    expect(onConfirm).not.toHaveBeenCalled();
     expect(screen.getByText(t("membersLeaveConfirm"))).toBeInTheDocument();
     expect(screen.getByText(t("membersLeaveKeepCopyNote"))).toBeInTheDocument();
     expect(keepCopy()).toBeChecked();
@@ -55,10 +49,6 @@ describe("RoundLeaveDialog", () => {
       true,
       expect.any(Function),
     );
-    expect(onConfirm).toHaveBeenCalledOnce();
-    expect(onConfirm.mock.invocationCallOrder[0]).toBeLessThan(
-      membership.leave.mock.invocationCallOrder[0],
-    );
     expect(onLeft).toHaveBeenCalledExactlyOnceWith("round-new");
     expect(submit()).toBeDisabled();
     expect(keepCopy()).toBeDisabled();
@@ -72,7 +62,7 @@ describe("RoundLeaveDialog", () => {
       <RoundLeaveDialog
         onClose={() => {}}
         roundId="round-1"
-        onConfirm={() => async () => {}}
+        onLeft={() => {}}
       />,
       membership,
     );
@@ -116,7 +106,7 @@ describe("RoundLeaveDialog", () => {
         <RoundLeaveDialog
           onClose={onClose}
           roundId="round-1"
-          onConfirm={() => onLeft}
+          onLeft={onLeft}
         />,
         membership,
       );
