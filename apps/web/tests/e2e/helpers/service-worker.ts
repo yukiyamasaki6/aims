@@ -40,9 +40,11 @@ export async function goOffline(context: BrowserContext) {
 }
 
 export async function comeBackOnline(context: BrowserContext, page: Page) {
-  await context.setOffline(false);
   await page.evaluate(() => {
     (window as unknown as { e2eOffline: boolean }).e2eOffline = false;
+  });
+  await context.setOffline(false);
+  await page.evaluate(() => {
     window.dispatchEvent(new Event("online"));
   });
 }
