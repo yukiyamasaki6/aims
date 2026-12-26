@@ -78,20 +78,6 @@ describe("ユーザー名の変更の画面", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
 
-    it("名前が未設定なら、入力欄は空で、「未設定」を薄い文字で示す", async () => {
-      // Given
-      // When
-      show(createProfileRig(null, null));
-      await settle();
-
-      // Then
-      expect(input()).toHaveValue("");
-      expect(input()).toHaveAttribute(
-        "placeholder",
-        profileText("userNamePlaceholder"),
-      );
-    });
-
     it("端末に名前の写しがあれば、サーバーの応答を待たずに入力欄へ入れる", () => {
       // Given
       const rig = createProfileRig("佐藤", "佐藤");
@@ -104,14 +90,14 @@ describe("ユーザー名の変更の画面", () => {
       expect(input()).toHaveValue("佐藤");
     });
 
-    it("端末に写しが無ければ、応答を待たずに、薄い文字の無い空の入力欄と保存の操作を出し、後から名前が届いても欄は変えない", async () => {
+    it("端末に名前が無ければ、応答を待たずに、「未設定」を薄い文字で示す空の入力欄と保存の操作を出し、後から名前が届いても欄は変えない", async () => {
       // Given
       const rig = createProfileRig("佐藤");
       const reply = Promise.withResolvers<ReturnType<typeof okResponse>>();
       rig.select.mockReturnValueOnce(reply.promise);
       show(rig);
       expect(input()).toHaveValue("");
-      expect(input()).not.toHaveAttribute(
+      expect(input()).toHaveAttribute(
         "placeholder",
         profileText("userNamePlaceholder"),
       );

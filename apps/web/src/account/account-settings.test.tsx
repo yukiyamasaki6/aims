@@ -2,7 +2,10 @@ import { act, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { ProfileProvider } from "@/profile";
-import { createProfileRig } from "@/profile/profile-test-helpers";
+import {
+  createProfileRig,
+  PROFILE_FAILED,
+} from "@/profile/profile-test-helpers";
 import type { AccountSummary } from "@/session";
 import { AccountSettings } from "./account-settings";
 import {
@@ -84,17 +87,6 @@ describe("設定の分類「アカウント」", () => {
       });
     const pending = () => new Promise<never>(() => {});
 
-    it("名前が未設定なら、名前の場所に「未設定」を出す", () => {
-      // Given
-      const profile = createProfileRig(null, null);
-
-      // When
-      renderAccount({ profile });
-
-      // Then
-      expect(row()).toHaveTextContent(profileText("userNamePlaceholder"));
-    });
-
     it("端末に写しがあれば、待たずにその名前を出す", () => {
       // Given
       const profile = createProfileRig("佐藤", "佐藤");
@@ -107,35 +99,38 @@ describe("設定の分類「アカウント」", () => {
       expect(row()).toHaveTextContent("佐藤");
     });
 
-    it.each([
-      ["未応答", "pending"],
-      ["失敗", "failed"],
-    ] as const)(
-      "端末に写しが無く、読み込みが%sの間は、名前の場所を空にし、「未設定」にせず、行は押せる",
-      async (_name, reading) => {
-        // Given
-        const profile = createProfileRig("佐藤");
-        profile.select.mockReturnValue(
-          reading === "pending"
-            ? pending()
-            : Promise.resolve({
-                data: null,
-                error: { code: "XX000", message: "failed" },
-                status: 500,
-              }),
-        );
+    it("端末に名前が無ければ、応答を待つ間は「未設定」を出して押せ、届くとその名前に替わる", async () => {
+      // Given
+      const profile = createProfileRig("佐藤");
+      const reply =
+        Promise.withResolvers<Awaited<ReturnType<typeof profile.select>>>();
+      profile.select.mockReturnValue(reply.promise);
+      renderAccount({ profile });
+      expect(row()).toHaveTextContent(profileText("userNamePlaceholder"));
+      expect(row()).not.toHaveAttribute("aria-disabled");
 
-        // When
-        renderAccount({ profile });
-        await act(async () => {});
+      // When
+      await act(async () =>
+        reply.resolve({ data: { name: "佐藤" }, error: null, status: 200 }),
+      );
 
-        // Then
-        expect(row()).not.toHaveTextContent(profileText("userNamePlaceholder"));
-        expect(row()).toHaveTextContent(
-          `${profileText("userName")}${settingsText("userNameChange")}`,
-        );
-        expect(row()).not.toHaveAttribute("aria-disabled");
-      },
-    );
+      // Then
+      expect(row()).toHaveTextContent("佐藤");
+      expect(row()).not.toHaveTextContent(profileText("userNamePlaceholder"));
+    });
+
+    it("端末に名前が無く、読み込みに失敗しても、「未設定」を出して押せる", async () => {
+      // Given
+      const profile = createProfileRig("佐藤");
+      profile.select.mockResolvedValue(PROFILE_FAILED);
+
+      // When
+      renderAccount({ profile });
+      await act(async () => {});
+
+      // Then
+      expect(row()).toHaveTextContent(profileText("userNamePlaceholder"));
+      expect(row()).not.toHaveAttribute("aria-disabled");
+    });
   });
 });
