@@ -379,6 +379,50 @@ describe("TeamScreen", () => {
       ).toHaveTextContent("0123-4567-89AB");
     });
 
+    it("押すと手元のコードを待たずに出してチームを読み直し、ほかの管理者が替えたコードが届くと差し替える", async () => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show("admin", { inviteCode: "0123456789AB" });
+      rig.setInviteCode(TEAM_ID, "ZYXW98765432");
+      const latest = await rig.reads.team(TEAM_ID);
+      const reply = Promise.withResolvers<DbResponse>();
+      rig.reads.team.mockReturnValueOnce(reply.promise);
+
+      // When
+      await user.click(inviteButton() as HTMLElement);
+      await settle();
+      const dialog = screen.getByRole("dialog", { name: t("invite") });
+      const during = dialog.textContent;
+      const spinnerDuring = screen.queryByTestId("waiting-spinner");
+      await act(async () => reply.resolve(latest));
+
+      // Then
+      expect(during).toContain("0123-4567-89AB");
+      expect(spinnerDuring).toBeNull();
+      expect(dialog).toHaveTextContent("ZYXW-9876-5432");
+      expect(dialog).not.toHaveTextContent("0123-4567-89AB");
+    });
+
+    it("押したときの読み直しが失敗すると、手元のコードのままで、失敗を示さない", async () => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show("admin", { inviteCode: "0123456789AB" });
+      rig.setInviteCode(TEAM_ID, "ZYXW98765432");
+      rig.reads.team.mockResolvedValueOnce(FAILED);
+      const readsBefore = rig.reads.team.mock.calls.length;
+
+      // When
+      await user.click(inviteButton() as HTMLElement);
+      await settle();
+
+      // Then
+      expect(rig.reads.team.mock.calls.length).toBe(readsBefore + 1);
+      expect(
+        screen.getByRole("dialog", { name: t("invite") }),
+      ).toHaveTextContent("0123-4567-89AB");
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
     it("メンバーには、招待の操作もコードも出さない", async () => {
       // Given
       const team = { inviteCode: "0123456789AB" };

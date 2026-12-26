@@ -7,12 +7,13 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import type { FetchResult } from "@/action";
 import type { History } from "./history";
 import { useHistory } from "./history-context";
 import type { HistoryInput } from "./input";
-import { appendHistoryPage, type HistoryPage } from "./list";
+import { appendHistoryPage, HISTORY_PAGE_SIZE, type HistoryPage } from "./list";
 
 // 取得の失敗。retrying: 失敗を表示したまま取り直している間。
 type Failed = { status: "offline" | "error"; retrying: boolean };
@@ -26,11 +27,15 @@ export type PagesView =
 // 続きの取得の状態。idle: 取得していない(続きの取得を始められる)。失敗は、再試行ボタンだけが取り直す。
 export type MoreStatus = { status: "idle" } | { status: "loading" } | Failed;
 
-// 取得の組(key)ごとに持つ、先頭のページの状態と続きの状態。
+// 最後に始めた裏の読み直し。atは始めた時点の受け付けの数で、失敗の後も残し、同じ数では始め直さない。
+type Refresh = { at: number; running: boolean };
+
+// 取得の組(key)ごとに持つ、先頭のページの状態、続きの状態、裏の読み直しの状態。
 type Pages = {
   key: string;
   view: PagesView;
   more: MoreStatus;
+  refresh: Refresh | null;
 };
 
 type Options = {
@@ -45,6 +50,7 @@ type Options = {
 const LOADING: Omit<Pages, "key"> = {
   view: { status: "loading" },
   more: { status: "idle" },
+  refresh: null,
 };
 
 function pagesViewOf(result: FetchResult<HistoryPage>): PagesView {
@@ -66,12 +72,20 @@ function restarted<S extends { status: string }>(
     : { status: "loading" };
 }
 
+// 裏で読み直すか。表示中のページを読み始めた後に変更の受け付けがあり、読み直しも続きの取得(再試行を含む)も動いていないとき。
+function refreshDue({ view, more, refresh }: Pages, accepted: number): boolean {
+  if (view.status !== "ok" || refresh?.running) return false;
+  if (more.status === "loading" || (more.status !== "idle" && more.retrying))
+    return false;
+  return accepted !== (refresh?.at ?? view.data.acceptedAt);
+}
+
 type Latest = Pick<Options, "input"> & {
   pages: Pages;
 };
 
-// 履歴のページの取得、連結、再試行、続きの自動の取得、戻ったときの表示の記憶を扱う。
-// 先頭のページは、条件の変更、`restart`、履歴の項目で開いたとき(URLに戻りの印が無いとき)に、表示済みを捨てて取得中から始める。失敗の再試行だけは、失敗の表示を残して取り直す。
+// 履歴のページの取得、連結、再試行、続きの自動の取得、裏の読み直し、戻ったときの表示の記憶を扱う。
+// 先頭のページは、条件の変更、履歴の項目で開いたとき(URLに戻りの印が無いとき)に、表示済みを捨てて取得中から始める。失敗の再試行だけは、失敗の表示を残して取り直す。
 export function useHistoryPages(options: Options) {
   const { input, marked, scrollRef } = options;
   const history = useHistory();
@@ -128,12 +142,12 @@ export function useHistoryPages(options: Options) {
     const snapshot = restorable.current ? history.recall() : null;
     restorable.current = false;
     if (snapshot) {
-      // 戻ったときは取得せず、記憶の表示を使う。
+      // 戻ったときは、記憶の表示を使う。
       pendingScroll.current = snapshot.scrollTop;
       setState({
         key,
+        ...LOADING,
         view: { status: "ok", data: snapshot.page },
-        more: { status: "idle" },
       });
       return;
     }
@@ -149,24 +163,58 @@ export function useHistoryPages(options: Options) {
     return history.whenOnline(retry);
   }, [awaiting, retry, history]);
 
-  // 続きの取得は、先頭のページが成功し、続きがあるときだけ始まる。
+  // 続きの取得は、先頭のページが成功し、続きがあるときだけ始まる。実行中の裏の読み直しは取りやめる(続きの後に、増えた件数で始め直す)。
   const startMore = useCallback(() => {
     const { input: current, pages: at } = latest.current;
     const base = (at.view as { data: HistoryPage }).data;
     const gen = generation.current;
-    setState({ ...at, more: restarted(at.more) });
+    setState((now) => ({
+      ...now,
+      more: restarted(now.more),
+      refresh: now.refresh?.running ? null : now.refresh,
+    }));
     void history.loadPage(current, base.after).then((result) => {
       if (generation.current !== gen) return;
-      setState({
-        key: at.key,
+      // 続きの位置が合うよう、頼んだときのページにつなぐ。
+      setState((now) => ({
+        ...now,
         view:
           result.status === "ok"
             ? { status: "ok", data: appendHistoryPage(base, result.data) }
-            : at.view,
+            : now.view,
         more: moreStatusOf(result),
-      });
+      }));
     });
   }, [history]);
+
+  const accepted = useSyncExternalStore(
+    history.accepted.watch,
+    history.accepted.count,
+    history.accepted.count,
+  );
+  const due = refreshDue(pages, accepted);
+
+  // 裏の読み直し。前の表示を残したまま、読み込み済みの件数を先頭から1回で取得し、丸ごと差し替える。失敗は示さず、前の表示を保つ。
+  // 届いたときに`refresh`が始めたときの値でなければ、取りやめられているので捨てる。
+  useEffect(() => {
+    if (!due) return;
+    const { input: current, pages: at } = latest.current;
+    const { items } = (at.view as { data: HistoryPage }).data;
+    const gen = generation.current;
+    const own: Refresh = { at: history.accepted.count(), running: true };
+    setState((now) => ({ ...now, refresh: own }));
+    void history
+      .loadPage(current, null, Math.max(items.length, HISTORY_PAGE_SIZE))
+      .then((result) => {
+        if (generation.current !== gen) return;
+        setState((now) => {
+          if (now.refresh !== own) return now;
+          return result.status === "ok"
+            ? { ...now, view: result, refresh: null }
+            : { ...now, refresh: { ...own, running: false } };
+        });
+      });
+  }, [due, history]);
 
   const canLoadMore =
     pages.view.status === "ok" &&
@@ -207,7 +255,6 @@ export function useHistoryPages(options: Options) {
     view: pages.view,
     more: pages.more,
     retry,
-    restart,
     retryMore: startMore,
     restoreScroll,
     tailRef: setTail,

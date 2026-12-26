@@ -20,27 +20,20 @@ beforeEach(async () => {
   await resetIndexedDb();
 });
 
-// 読める範囲が変わった通知の回数を数える。
-function countAccessChanges(harness: Harness) {
-  const listener = vi.fn();
-  harness.membership.onAccessChanged(listener);
-  return listener;
-}
-
 // 端末の一覧の入力中のラウンドのID。
 const inProgressOf = (harness: Harness) =>
   harness.records.list()?.inProgress.map((round) => round.id);
 
 describe("createMembership", () => {
   describe("外れる", () => {
-    it("記録を複製せずに成功すると、(1)通知 (2)画面が渡した動き (3)動きが終わってから保持の終了 の順に行い、元のラウンドは取り直さない", async () => {
+    it("記録を複製せずに成功すると、(1)受け付けの知らせ (2)画面が渡した動き (3)動きが終わってから保持の終了 の順に行い、元のラウンドは取り直さない", async () => {
       // Given
       const harness = await createMembershipHarness();
       const roundId = await openRound(harness);
       const log: string[] = [];
-      harness.membership.onAccessChanged(() =>
-        log.push(`通知:${harness.records.round(roundId).kind}`),
-      );
+      harness.onAccepted.mockImplementation(() => {
+        log.push(`通知:${harness.records.round(roundId).kind}`);
+      });
 
       const moving = Promise.withResolvers<void>();
       const onLeft = vi.fn((_newRoundId: string | null) => {
@@ -73,14 +66,14 @@ describe("createMembership", () => {
       expect(harness.fetch.single.waiting).toHaveLength(0);
     });
 
-    it("記録を複製して成功すると、通知、新しいラウンドを渡した画面の動き、動きが終わってから保持の終了の順に行い、元のラウンドは取り直さずに新しいラウンドを取得する", async () => {
+    it("記録を複製して成功すると、受け付けの知らせ、新しいラウンドを渡した画面の動き、動きが終わってから保持の終了の順に行い、元のラウンドは取り直さずに新しいラウンドを取得する", async () => {
       // Given
       const harness = await createMembershipHarness();
       const roundId = await openRound(harness);
       const log: string[] = [];
-      harness.membership.onAccessChanged(() =>
-        log.push(`通知:${harness.records.round(roundId).kind}`),
-      );
+      harness.onAccepted.mockImplementation(() => {
+        log.push(`通知:${harness.records.round(roundId).kind}`);
+      });
       const moving = Promise.withResolvers<void>();
       const onLeft = vi.fn((_newRoundId: string | null) => {
         log.push(`動き:${harness.records.round(roundId).kind}`);
@@ -112,12 +105,11 @@ describe("createMembership", () => {
       expect(harness.fetch.single.log).toEqual([roundId, "round-new"]);
     });
 
-    it("記録を複製する指定でも、このタブに未送信の記録があれば、送らずに理由を返し、動きも通知も保持の終了もしない", async () => {
+    it("記録を複製する指定でも、このタブに未送信の記録があれば、送らずに理由を返し、動きも受け付けの知らせも保持の終了もしない", async () => {
       // Given
       const harness = await createMembershipHarness();
       const roundId = await openRound(harness);
       harness.records.changeConfig(roundId, { name: "未送信の名前" });
-      const changes = countAccessChanges(harness);
       const onLeft = vi.fn();
 
       // When
@@ -130,7 +122,7 @@ describe("createMembership", () => {
       });
       expect(harness.called()).toEqual([]);
       expect(onLeft).not.toHaveBeenCalled();
-      expect(changes).not.toHaveBeenCalled();
+      expect(harness.onAccepted).not.toHaveBeenCalled();
       expect(harness.records.round(roundId).kind).toBe("shown");
     });
 
@@ -152,14 +144,13 @@ describe("createMembership", () => {
         "ok",
       ],
     ])(
-      "%sなら、保持をやめず、取り直しは待たずに裏で始めて結果を返し、動きと通知を行わない",
+      "%sなら、保持をやめず、取り直しは待たずに裏で始めて結果を返し、動きは行わず、受け付けを1回知らせる",
       async (_case, keep, name, reply, status) => {
         // Given
         const harness = await createMembershipHarness({
           replies: { [name]: reply },
         });
         const roundId = await openRound(harness);
-        const changes = countAccessChanges(harness);
         const onLeft = vi.fn();
 
         // When
@@ -171,7 +162,7 @@ describe("createMembership", () => {
         expect(outcome.status).toBe(status);
         expect(harness.fetch.single.log).toEqual([roundId, roundId]);
         expect(onLeft).not.toHaveBeenCalled();
-        expect(changes).not.toHaveBeenCalled();
+        expect(harness.onAccepted).toHaveBeenCalledOnce();
         expect(inProgressOf(harness)).toEqual([roundId]);
       },
     );
@@ -191,15 +182,15 @@ describe("createMembership", () => {
       expect(harness.called()).toEqual([]);
       expect(harness.fetch.single.log).toEqual([roundId]);
       expect(onLeft).not.toHaveBeenCalled();
+      expect(harness.onAccepted).not.toHaveBeenCalled();
     });
   });
 
   describe("射手の番号を変える", () => {
-    it("番号を外す指定を渡し、取り直しは待たずに裏で始めて返し、読める範囲が変わったとは知らせない", async () => {
+    it("番号を外す指定を渡し、取り直しは待たずに裏で始めて返し、受け付けは知らせない", async () => {
       // Given
       const harness = await createMembershipHarness();
       const roundId = await openRound(harness);
-      const changes = countAccessChanges(harness);
 
       // When
       const outcome = await harness.membership.setNumber(
@@ -217,7 +208,7 @@ describe("createMembership", () => {
           { p_round_id: roundId, p_user_id: "user-2", p_shooter_number: null },
         ],
       ]);
-      expect(changes).not.toHaveBeenCalled();
+      expect(harness.onAccepted).not.toHaveBeenCalled();
       expect(harness.fetch.single.waiting).toHaveLength(1);
     });
 

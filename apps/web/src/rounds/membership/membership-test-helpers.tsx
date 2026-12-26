@@ -69,14 +69,18 @@ export async function createMembershipHarness(
     connectivity: ledger.connectivity,
     clock: ledger.clock,
   });
+  // 所有者の操作の受け付けの知らせ(記録の送信の知らせとは別に数える)。
+  const onAccepted = vi.fn<() => void>();
   const membership = createMembership({
     records: ledger.records,
     content,
     database: { rpc } as unknown as MembershipDatabase,
     connectivity: ledger.connectivity,
+    onAccepted,
   });
   return {
     ...ledger,
+    onAccepted,
     membership,
     rpc,
     replies,
@@ -127,7 +131,6 @@ export function createFakeMembership() {
       await onLeft(keep ? "round-new" : null);
       return done;
     }),
-    onAccessChanged: vi.fn<Membership["onAccessChanged"]>(),
     whenOnline: whenOnlineOf(connectivity),
   } satisfies Membership;
   return { ...membership, connectivity };

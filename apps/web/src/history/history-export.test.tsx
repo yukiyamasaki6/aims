@@ -68,7 +68,7 @@ function listPage(input: HistoryInput): HistoryPage {
       ? distanceListItem({ id: `d-${id}`, roundId: id, name: item.name })
       : roundListItem({ id, name: item.name }),
   );
-  return { items, after: null };
+  return { items, after: null, acceptedAt: 0 };
 }
 
 // 件数の境界を超える対象。区切りが検証の対象である。

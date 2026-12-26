@@ -59,7 +59,8 @@ function loaded(
   items: HistoryListItem[],
   overrides: Partial<HistoryPage> = {},
 ): HistoryPage {
-  return { items, after: null, ...overrides };
+  // `acceptedAt`は、`loadPage`の差し替えが呼んだ時点の受け付けの数にする。
+  return { items, after: null, acceptedAt: 0, ...overrides };
 }
 
 function renderHistory() {
@@ -1462,24 +1463,27 @@ describe("HistoryScreen", () => {
       expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
     });
 
-    it("削除したラウンドは、取り直しで取得が変わっても表示しない", async () => {
+    it("削除したラウンドは、削除の後の読み直しに含まれていても表示しない", async () => {
       // Given
+      const added = roundItem("round-5", "夕方練習");
       loadList()
         .mockResolvedValueOnce({ status: "ok", data: loaded(completed) })
-        .mockResolvedValueOnce({ status: "offline" })
-        .mockResolvedValueOnce({ status: "ok", data: loaded(completed) });
+        .mockResolvedValue({
+          status: "ok",
+          data: loaded([...completed, added]),
+        });
       const user = userEvent.setup();
       renderHistory();
       await screen.findByText("午前練習");
       await openRoundMenu(user, "午前練習");
       await user.click(await screen.findByTestId("round-delete"));
-      await user.click(screen.getByTestId("confirm-dialog-confirm"));
 
       // When
-      await act(async () => rig.connectivity.goOnline());
+      await user.click(screen.getByTestId("confirm-dialog-confirm"));
 
       // Then
-      expect(await screen.findByText("午後練習")).toBeInTheDocument();
+      expect(await screen.findByText("夕方練習")).toBeInTheDocument();
+      expect(screen.getByText("午後練習")).toBeInTheDocument();
       expect(screen.queryByText("午前練習")).toBeNull();
     });
 
@@ -1493,6 +1497,9 @@ describe("HistoryScreen", () => {
       await user.click(await screen.findByTestId("round-delete"));
       await user.click(screen.getByTestId("confirm-dialog-confirm"));
       await waitFor(() => expect(screen.queryByText("午前練習")).toBeNull());
+      // 削除の受け付けの後の読み直しを終えてから離れる。
+      await waitFor(() => expect(loadList()).toHaveBeenCalledTimes(2));
+      await act(async () => {});
       unmount();
 
       // When
@@ -1501,7 +1508,7 @@ describe("HistoryScreen", () => {
       // Then
       expect(screen.getByText("午後練習")).toBeInTheDocument();
       expect(screen.queryByText("午前練習")).toBeNull();
-      expect(loadList()).toHaveBeenCalledTimes(1);
+      expect(loadList()).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -1561,17 +1568,24 @@ describe("HistoryScreen", () => {
       return user;
     }
 
-    it("抜けられると、確認を閉じ、先頭のページから取り直す", async () => {
+    it("抜けると、確認を閉じ、一覧を出したまま先頭から読み直す", async () => {
       // Given
       const user = await openLeaveConfirm();
+      // 読み直しは終わらせない。
+      loadList().mockReturnValue(new Promise(() => {}));
 
       // When
       await user.click(screen.getByTestId("confirm-dialog-confirm"));
 
       // Then
       await waitFor(() => expect(loadList()).toHaveBeenCalledTimes(2));
-      expect(loadList().mock.calls[1]).toEqual(loadList().mock.calls[0]);
+      expect(loadList()).toHaveBeenLastCalledWith(
+        DEFAULT_HISTORY_INPUT,
+        null,
+        50,
+      );
       expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
+      expect(screen.getByText("午後練習")).toBeInTheDocument();
     });
   });
 

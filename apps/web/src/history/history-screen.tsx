@@ -247,10 +247,8 @@ function HistoryScreenBody() {
   const pages = useHistoryPages({ input, marked, scrollRef });
   // カードから削除したラウンドは、端末の一覧の削除済みに入り、表示から除かれる。
   const { requestDelete, dialog: deleteDialog } = useRoundCardDelete();
-  // 抜けたラウンドは仲間のラウンドとして残る場合があるため、除かずに先頭のページから取り直す。
-  const { requestLeave, dialog: leaveDialog } = useRoundCardLeave(
-    pages.restart,
-  );
+  // 抜けたラウンドは仲間のラウンドとして残る場合があるため、除かない。抜けた結果は、裏の読み直しで出る。
+  const { requestLeave, dialog: leaveDialog } = useRoundCardLeave();
   const content = contentOf(pages, local);
   const shown = content.rest === null;
   const { restoreScroll } = pages;

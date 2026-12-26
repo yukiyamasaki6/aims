@@ -148,7 +148,7 @@ function TeamTitle({
   );
 }
 
-// ヘッダーの招待のボタン(管理者だけ)。
+// ヘッダーの招待のボタン(管理者だけ)。押すと、手元の招待を出してダイアログを開き、裏で読み直す(ほかの管理者の発行と無効化が出る)。
 function TeamInviteButton({
   view: { team },
   busy,
@@ -167,7 +167,10 @@ function TeamInviteButton({
         aria-label={t("invite")}
         className="cursor-pointer p-1 disabled:cursor-default disabled:opacity-50"
         disabled={busy}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setOpen(true);
+          reload();
+        }}
       >
         <UserRoundPlus className="size-6" />
       </button>

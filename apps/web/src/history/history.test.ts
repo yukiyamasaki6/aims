@@ -25,7 +25,6 @@ import {
   csvRows,
   textOf,
 } from "./csv-test-helpers";
-import type { HistorySnapshot } from "./history";
 import {
   type ExportEntry,
   exportEntries,
@@ -257,6 +256,36 @@ describe("サーバーの関数への引数", () => {
   });
 });
 
+describe("loadPage: 受け付けの数と件数", () => {
+  it("結果の`acceptedAt`は、呼んだ時点の受け付けの数で、解決の前の受け付けは含めない", async () => {
+    // Given
+    const rig = setupHistory();
+    rig.accept();
+
+    // When
+    const loading = rig.history.loadPage(DEFAULT_HISTORY_INPUT, null);
+    rig.accept();
+    const result = await loading;
+
+    // Then
+    expect(result).toMatchObject({ status: "ok", data: { acceptedAt: 1 } });
+  });
+
+  it("件数を指定すると、その件数で関数を呼ぶ", async () => {
+    // Given
+    const rig = setupHistory();
+
+    // When
+    await rig.history.loadPage(DEFAULT_HISTORY_INPUT, null, 120);
+
+    // Then
+    expect(rig.rpc).toHaveBeenCalledExactlyOnceWith(
+      "rounds_list",
+      expect.objectContaining({ p_after: null, p_limit: 120 }),
+    );
+  });
+});
+
 describe("loadPage: 応答の写し", () => {
   const roundSummary = (id: string, overrides: object = {}) => ({
     id,
@@ -344,6 +373,7 @@ describe("loadPage: 応答の写し", () => {
         },
       ],
       after: "next",
+      acceptedAt: 0,
     });
   });
 
@@ -507,25 +537,6 @@ describe("条件の記憶", () => {
     // Then
     expect(read).toEqual(DEFAULT_HISTORY_INPUT);
     expect(sessionStorage.getItem("aims:history-view")).toBeNull();
-  });
-});
-
-describe("戻ったときの表示の記憶", () => {
-  const snapshot: HistorySnapshot = {
-    page: { items: [], after: null },
-    scrollTop: 120,
-  };
-
-  it("読める範囲が変わった通知(ラウンドから外れた)で、記憶を捨てる", () => {
-    // Given
-    const rig = setupHistory();
-    rig.history.remember(snapshot);
-
-    // When
-    rig.changeAccess();
-
-    // Then
-    expect(rig.history.recall()).toBeNull();
   });
 });
 

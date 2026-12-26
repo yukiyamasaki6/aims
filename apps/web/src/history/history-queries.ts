@@ -10,11 +10,7 @@ import {
 } from "@/server";
 import type { RoundExportPage } from "./csv";
 import type { HistoryDistanceRow, HistoryInput } from "./input";
-import {
-  HISTORY_PAGE_SIZE,
-  type HistoryPageCursor,
-  type ServerHistoryPage,
-} from "./list";
+import type { HistoryPageCursor, ServerHistoryPage } from "./list";
 
 type Functions = FunctionsOf<"history">;
 
@@ -116,12 +112,13 @@ export function createHistoryQueries(database: HistoryDatabase) {
       input: HistoryInput;
       userId: string;
       after: HistoryPageCursor | null;
+      limit: number;
     }): Promise<QueryOutcome<ServerHistoryPage>> {
       const { input } = request;
       const args = {
         ...commonArgsOf(input, request.userId),
         p_after: request.after,
-        p_limit: HISTORY_PAGE_SIZE,
+        p_limit: request.limit,
       };
       const response =
         input.unit === "distance"

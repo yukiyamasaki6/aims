@@ -16,7 +16,7 @@ import {
 import { createStorage } from "@/storage";
 import type { RoundExportItem } from "./csv";
 import { exportDistance, exportEnd, exportItem } from "./csv-item-test-helpers";
-import { createHistory, type HistoryDeps } from "./history";
+import { createHistory, type History, type HistoryDeps } from "./history";
 import type { HistoryDatabase } from "./history-queries";
 
 export const USER = "user-1";
@@ -111,7 +111,8 @@ export function historyDepsOf(options: Options = {}) {
         name === "rounds_export" ? responder(args) : listResponse([])),
   );
   const navigation = createFakePageNavigation({ here: options.here });
-  const accessListeners = new Set<() => void>();
+  let acceptedCount = 0;
+  const acceptedListeners = new Set<() => void>();
   const fetchTargetFaces = vi.fn(
     options.faces ??
       (async (): Promise<FetchResult<TargetFaceOption[]>> => ({
@@ -128,8 +129,14 @@ export function historyDepsOf(options: Options = {}) {
     connectivity,
     clock,
     rounds: {
-      onAccessChanged(listener) {
-        accessListeners.add(listener);
+      accepted: {
+        count: () => acceptedCount,
+        watch(listener) {
+          acceptedListeners.add(listener);
+          return () => {
+            acceptedListeners.delete(listener);
+          };
+        },
       },
       fetchTargetFaces,
     },
@@ -141,11 +148,25 @@ export function historyDepsOf(options: Options = {}) {
     clock,
     navigation,
     fetchTargetFaces,
-    // 読める範囲が変わった通知を出す。
-    changeAccess: () => {
-      for (const listener of accessListeners) listener();
+    // サーバーが変更を1つ受け付けたことにする。
+    accept: () => {
+      acceptedCount += 1;
+      for (const listener of [...acceptedListeners]) listener();
     },
   };
+}
+
+// `history.loadPage`を、差し替えられる`vi.fn`(初期の中身は実物)を通す形にする。結果の`acceptedAt`は、実物と同じく、呼んだ時点の受け付けの数にする。
+export function fakeLoadPage(history: History, count: () => number) {
+  const load = vi.fn<History["loadPage"]>(history.loadPage);
+  history.loadPage = async (...args) => {
+    const acceptedAt = count();
+    const result = await load(...args);
+    return result.status === "ok"
+      ? { status: "ok", data: { ...result.data, acceptedAt } }
+      : result;
+  };
+  return load;
 }
 
 export function setupHistory(options: Options = {}) {

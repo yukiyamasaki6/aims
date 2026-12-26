@@ -68,10 +68,11 @@ function roundIdOfItem(item: HistoryListItem): string {
   return isDistanceListItem(item) ? item.roundId : item.id;
 }
 
-// 一覧の材料。サーバーが返した順の項目(端末の記録を重ねていない)と、続きの位置(続きが無ければnull)。
+// 一覧の材料。サーバーが返した順の項目(端末の記録を重ねていない)、続きの位置(続きが無ければnull)、読み始めた時点の変更の受け付けの数。
 export type HistoryPage = {
   items: HistoryListItem[];
   after: HistoryPageCursor | null;
+  acceptedAt: number;
 };
 
 function roundListItemOf(summary: ServerRoundSummary): RoundListItem {
@@ -118,15 +119,18 @@ function distanceListItemOf(summary: ServerDistanceSummary): DistanceListItem {
 }
 
 // 履歴の関数が返した1ページを、材料の1ページにする。
-export function historyPageOf(page: ServerHistoryPage): HistoryPage {
+export function historyPageOf(
+  page: ServerHistoryPage,
+  acceptedAt: number,
+): HistoryPage {
   const items =
     "distances" in page
       ? page.distances.map(distanceListItemOf)
       : page.rounds.map(roundListItemOf);
-  return { items, after: page.after };
+  return { items, after: page.after, acceptedAt };
 }
 
-// 取得済みの一覧に次のページを連結する。IDが重なる項目は先の方を残す(他の端末での変更で境界がずれても、同じ行を2回出さない)。続きの位置は次のページのものにする。
+// 取得済みの一覧に次のページを連結する。IDが重なる項目は先の方を残す(他の端末での変更で境界がずれても、同じ行を2回出さない)。続きの位置は次のページのものにする。受け付けの数は、先のページより後の受け付けを見落とさないよう、先の方を残す。
 export function appendHistoryPage(
   current: HistoryPage,
   next: HistoryPage,
@@ -138,6 +142,7 @@ export function appendHistoryPage(
       ...next.items.filter((item) => !seen.has(item.id)),
     ],
     after: next.after,
+    acceptedAt: current.acceptedAt,
   };
 }
 

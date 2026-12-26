@@ -52,8 +52,8 @@ export function RoundLeaveDialog({
   );
 }
 
-// ホームと履歴が共有する、カードからラウンドを外れる確認。外れたら確認を閉じて一覧に留まり、`onLeft`があれば呼ぶ。
-export function useRoundCardLeave(onLeft?: (roundId: string) => void) {
+// ホームと履歴が共有する、カードからラウンドを外れる確認。外れたら確認を閉じて一覧に留まる。
+export function useRoundCardLeave() {
   // 確認の対象。閉じると無くし、開くたびに確認の中身を作り直す。
   const [roundId, setRoundId] = useState<string | null>(null);
   return {
@@ -62,10 +62,7 @@ export function useRoundCardLeave(onLeft?: (roundId: string) => void) {
       <RoundLeaveDialog
         roundId={roundId}
         onClose={() => setRoundId(null)}
-        onLeft={() => {
-          setRoundId(null);
-          onLeft?.(roundId);
-        }}
+        onLeft={() => setRoundId(null)}
       />
     ),
   };
