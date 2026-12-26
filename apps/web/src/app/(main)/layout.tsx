@@ -26,8 +26,8 @@ import { useSession } from "@/session";
 import { LeftPanel, useSettingsRoute } from "@/shell";
 import {
   TeamJoinScreen,
-  TeamListItems,
   TeamScreen,
+  TeamSection,
   TeamsScreen,
   useTeamListUpdates,
 } from "@/teams";
@@ -55,7 +55,7 @@ const SCREENS: Record<
 export default function MainLayout() {
   const pathname = usePathname();
   const Screen = SCREENS[framePathOf(pathname) as keyof typeof SCREENS];
-  // レフトパネルの所属するチームの行は`teams`が持ち、`shell`は`teams`を読まないので、ここで結ぶ。
+  // レフトパネルの「チーム」のまとまりは`teams`が持ち、`shell`は`teams`を読まないので、ここで結ぶ。
   const refreshTeams = useTeamListUpdates(pathname);
   const session = useSession();
   // セッションを失ったら/signinへ移す。認証が要る画面の集合(このレイアウトの下)の間、見張る。
@@ -69,7 +69,7 @@ export default function MainLayout() {
       <LeftPanel
         onOpenSettings={settings.open}
         onOpen={refreshTeams}
-        teamItems={(onNavigate) => <TeamListItems onNavigate={onNavigate} />}
+        teamSection={(onNavigate) => <TeamSection onNavigate={onNavigate} />}
       >
         <Screen />
       </LeftPanel>

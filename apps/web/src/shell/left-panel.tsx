@@ -1,14 +1,6 @@
 "use client";
 
-import {
-  House,
-  ListOrdered,
-  Menu,
-  Plus,
-  Settings,
-  UsersRound,
-  X,
-} from "lucide-react";
+import { House, ListOrdered, Menu, Plus, Settings, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
@@ -24,7 +16,6 @@ import {
   ROUNDS_HISTORY_PATH,
   ROUNDS_PATH,
   SETTINGS_ACCOUNT_HASH,
-  TEAMS_PATH,
 } from "@/routes";
 import { cn } from "@/ui";
 import { AppLink } from "./app-link";
@@ -125,22 +116,22 @@ function useDrawerEscape(active: boolean, onClose: () => void) {
 }
 
 // children: 本文領域。onOpenSettings: 設定パネルを開く操作(入口が設定の経路の操作から渡す)。
-// teamItems: 「チーム」の見出しの下の行(入口が渡す)。onOpen: ドロワーか列を開いたときに呼ぶ。
+// teamSection: 点数一覧の下の「チーム」のまとまり(入口が渡す)。onOpen: ドロワーか列を開いたときに呼ぶ。
 export function LeftPanel({
   children,
   onOpenSettings,
-  teamItems,
+  teamSection,
   onOpen,
 }: {
   children: ReactNode;
   onOpenSettings: () => void;
-  teamItems: PanelNav["teamItems"];
+  teamSection: PanelNav["teamSection"];
   onOpen: () => void;
 }) {
   // 画面の幅768px未満のドロワーと、768px以上の縦の列は別の枠で、それぞれの開閉を持つ。初期値は固定で、幅で分岐しない。
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [railOpen, setRailOpen] = useState(true);
-  // ホーム・点数一覧・チーム・設定の項目の押下は、ドロワーの値だけを閉にする。列の値は変えない。
+  // 画面へ移る項目と設定の項目の押下は、ドロワーの値だけを閉にする。列の値は変えない。
   const closeDrawer = () => setDrawerOpen(false);
   const closeRail = () => setRailOpen(false);
   // 幅を広げるとドロワーは見えなくなるが、開閉の値は開のまま残る。狭い間だけ本文を操作できなくし、Escを受ける。
@@ -150,7 +141,7 @@ export function LeftPanel({
   useDrawerEscape(modal, closeDrawer);
   // 「設定」項目の押下は、ドロワーを閉じ(列は変えない)、設定パネルを開く。
   const nav: PanelNav = {
-    teamItems,
+    teamSection,
     onNavigate: closeDrawer,
     onOpenSettings: () => {
       closeDrawer();
@@ -252,7 +243,7 @@ function DrawerFrame({
         touchAction: "pan-y pinch-zoom",
       }}
       className={cn(
-        "fixed inset-y-0 left-0 z-50 flex w-64 -translate-x-full flex-col overflow-y-auto border-r bg-card text-card-foreground md:hidden",
+        "fixed inset-y-0 left-0 z-50 flex w-64 -translate-x-full flex-col border-r bg-card text-card-foreground md:hidden",
         // 閉じるときは、動きの終わりまで見せる。
         dragging
           ? "transition-none"
@@ -285,7 +276,7 @@ function RailFrame({
         open ? "w-56" : "invisible w-0",
       )}
     >
-      <div className="flex h-full w-56 flex-col overflow-y-auto border-r bg-card text-card-foreground">
+      <div className="flex h-full w-56 flex-col border-r bg-card text-card-foreground">
         <PanelTopRow onClose={onClose} />
         <PanelBody nav={nav} />
       </div>
@@ -345,9 +336,9 @@ export function LeftPanelItem({
   );
 }
 
-// パネルの中身に渡すもの。onNavigate: 画面へ移る項目の押下。onOpenSettings: 「設定」項目の押下。teamItems: 所属するチームの行。
+// パネルの中身に渡すもの。onNavigate: 画面へ移る項目の押下。onOpenSettings: 「設定」項目の押下。teamSection: 「チーム」のまとまり。
 type PanelNav = {
-  teamItems: (onNavigate: () => void) => ReactNode;
+  teamSection: (onNavigate: () => void) => ReactNode;
   onNavigate: () => void;
   onOpenSettings: () => void;
 };
@@ -370,31 +361,32 @@ function StartRoundLink({ onNavigate }: { onNavigate: () => void }) {
   );
 }
 
+// 最上段と「設定」は固定し、その間だけを1つの縦スクロールにする。
 function PanelBody({ nav }: { nav: PanelNav }) {
   const t = useTranslations("navigation");
   return (
     <>
-      <StartRoundLink onNavigate={nav.onNavigate} />
+      {/* スクロールする要素の中では外側の枠の指定が効かないので、横のスワイプをブラウザに取られないように、ここにも指定する。 */}
+      <div
+        className="min-h-0 flex-1 overflow-y-auto"
+        style={{ touchAction: "pan-y pinch-zoom" }}
+      >
+        <StartRoundLink onNavigate={nav.onNavigate} />
 
-      <nav className="flex flex-1 flex-col px-2">
-        <LeftPanelItem href={ROUNDS_PATH} onNavigate={nav.onNavigate}>
-          <House aria-hidden="true" className="size-5 shrink-0" />
-          {t("leftPanelHome")}
-        </LeftPanelItem>
-        <LeftPanelItem href={ROUNDS_HISTORY_PATH} onNavigate={nav.onNavigate}>
-          <ListOrdered aria-hidden="true" className="size-5 shrink-0" />
-          {t("leftPanelHistory")}
-        </LeftPanelItem>
-        <LeftPanelItem href={TEAMS_PATH} onNavigate={nav.onNavigate}>
-          <UsersRound aria-hidden="true" className="size-5 shrink-0" />
-          {t("leftPanelTeams")}
-          {/* 押すと移る先が参加と作成の画面であることを示す印。見出しのリンクの一部である。 */}
-          <Plus aria-hidden="true" className="ml-auto size-5 shrink-0" />
-        </LeftPanelItem>
-        {nav.teamItems(nav.onNavigate)}
-      </nav>
+        <nav className="flex flex-col px-2">
+          <LeftPanelItem href={ROUNDS_PATH} onNavigate={nav.onNavigate}>
+            <House aria-hidden="true" className="size-5 shrink-0" />
+            {t("leftPanelHome")}
+          </LeftPanelItem>
+          <LeftPanelItem href={ROUNDS_HISTORY_PATH} onNavigate={nav.onNavigate}>
+            <ListOrdered aria-hidden="true" className="size-5 shrink-0" />
+            {t("leftPanelHistory")}
+          </LeftPanelItem>
+          {nav.teamSection(nav.onNavigate)}
+        </nav>
+      </div>
 
-      <div className="flex flex-col p-2">
+      <div className="flex shrink-0 flex-col border-t p-2">
         {/* 画面を移らずに設定パネルを開く。hrefは開いたときのハッシュで、押下は既定の動作を止める。 */}
         <a
           href={SETTINGS_ACCOUNT_HASH}

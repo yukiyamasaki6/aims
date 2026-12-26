@@ -79,6 +79,7 @@ function composeApp() {
     database: createDatabase<"teams">(),
     content,
     connectivity,
+    storage,
   });
   // 退会のときの端末の記録の消去は、生成のときに保存の登録表へ登録する。
   const rounds = createRounds({

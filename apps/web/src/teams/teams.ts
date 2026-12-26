@@ -15,6 +15,7 @@ import {
   TEAM_ADMIN_REQUIRED,
 } from "@/server";
 import type { Connectivity } from "@/signals";
+import type { DeviceStorage } from "@/storage";
 import { type People, peopleOf, type ServerPeopleTeam } from "./people";
 import {
   type ServerTeam,
@@ -27,6 +28,7 @@ import {
   teamOf,
 } from "./team";
 import { createTeamList } from "./team-list";
+import { createTeamSectionState } from "./team-section-state";
 
 type IssueInviteCode = FunctionsOf<"teams">["issue_team_invite_code"];
 
@@ -128,6 +130,7 @@ export function createTeams(deps: {
   database: TeamsDatabase;
   content: ContentFetcher;
   connectivity: Connectivity;
+  storage: Pick<DeviceStorage, "local">;
 }) {
   const { database, content, connectivity } = deps;
 
@@ -161,6 +164,7 @@ export function createTeams(deps: {
 
   return {
     list,
+    section: createTeamSectionState(deps.storage),
     // 所属するチームごとのメンバー(所有者の候補、履歴の条件の選択肢)。
     fetchPeople: (): Promise<FetchResult<People>> =>
       content.fetchContent(({ userId }) =>

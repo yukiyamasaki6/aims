@@ -1,6 +1,7 @@
 // 文言の一覧(名前空間: teams)。チームの画面の文言。
 export const teams = {
   back: "戻る",
+  sectionHeading: "チーム",
   notFound: "チームが見つかりません。",
   createTeam: "新しくチームを作成",
   create: "作成",
