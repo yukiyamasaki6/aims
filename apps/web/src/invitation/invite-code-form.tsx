@@ -9,9 +9,12 @@ import { useInvitationNavigation } from "./invitation-context";
 // 空文字は送らない。ほかは入力のまま渡し、正規化と正しいかの確かめは参加の画面が行う。
 export function InviteCodeForm({
   pathOf,
+  submitLabel,
 }: {
   // コードの参加の画面の経路。
   pathOf: (code: string) => string;
+  // 送信のボタンの文言。渡さなければ「次へ」。
+  submitLabel?: string;
 }) {
   const t = useTranslations("invitation");
   const navigation = useInvitationNavigation();
@@ -47,7 +50,7 @@ export function InviteCodeForm({
         )}
       </FieldError>
       <Button type="submit" className="w-full">
-        {t("next")}
+        {submitLabel ?? t("next")}
       </Button>
     </form>
   );

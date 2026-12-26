@@ -2,7 +2,7 @@
 export const teams = {
   back: "戻る",
   notFound: "チームが見つかりません。",
-  createTeam: "チームを作成",
+  createTeam: "新しくチームを作成",
   create: "作成",
   joinTeam: "チームに参加",
   joinTargetAdmins: "管理者",
@@ -11,7 +11,7 @@ export const teams = {
     "チームメンバーは、互いにラウンドを閲覧できます。このチームに参加しますか？",
   toList: "招待コードを入力",
   sharingNote: "チームメンバーは、互いにラウンドを閲覧できます",
-  joinByCodeHeading: "招待コードで参加",
+  joinByCodeHeading: "既存のチームに参加",
   invite: "チームに招待",
   inviteNote: "・チームメンバーは、互いにラウンドを閲覧できます",
   inviteShareText: "AIMSでチームに参加しませんか？",
