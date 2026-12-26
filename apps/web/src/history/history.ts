@@ -15,6 +15,7 @@ import { createCsvFile } from "./csv";
 import { createHistoryQueries, type HistoryDatabase } from "./history-queries";
 import { DEFAULT_HISTORY_INPUT, type HistoryInput } from "./input";
 import {
+  HISTORY_PAGE_SIZE,
   type HistoryPage,
   type HistoryPageCursor,
   historyPageOf,
@@ -34,8 +35,8 @@ export type HistoryDeps = {
   pageNavigation: Pick<PageNavigation, "rewrite" | "here">;
   connectivity: Connectivity;
   clock: Clock;
-  // 読める範囲が変わった通知(戻ったときの表示の記憶を捨てる)と、CSVの的の一覧の取得。
-  rounds: Pick<Rounds, "onAccessChanged" | "fetchTargetFaces">;
+  // 変更の受け付けの数(一覧の読み直しの判定)と、CSVの的の一覧の取得。
+  rounds: Pick<Rounds, "accepted" | "fetchTargetFaces">;
 };
 
 // 戻ったときの表示。連結したページと、スクロールの位置。
@@ -116,20 +117,19 @@ export function createHistory(deps: HistoryDeps) {
   );
   // 戻ったときの表示の記憶。タブのメモリに、最後に離れた履歴の1つだけを持つ。再読み込み、別のタブ、アプリの起動では無い。
   let snapshot: HistorySnapshot | null = null;
-  // 読める範囲が変わったら、記憶を捨てる(戻ったときに取得し直す)。
-  rounds.onAccessChanged(() => {
-    snapshot = null;
-  });
 
+  // 続きの位置から`limit`件を取得する。受け付けの数は、読み始める前(サインインの確認より前)のものを付ける。
   async function loadPage(
     input: HistoryInput,
     after: HistoryPageCursor | null,
+    limit = HISTORY_PAGE_SIZE,
   ): Promise<FetchResult<HistoryPage>> {
+    const acceptedAt = rounds.accepted.count();
     const result = await content.fetchContent(({ userId }) =>
-      queries.page({ input, userId, after }),
+      queries.page({ input, userId, after, limit }),
     );
     if (result.status !== "ok") return result;
-    return { status: "ok", data: historyPageOf(result.data) };
+    return { status: "ok", data: historyPageOf(result.data, acceptedAt) };
   }
 
   const exportPage = (input: HistoryInput, ids: readonly string[] | null) =>
@@ -176,6 +176,8 @@ export function createHistory(deps: HistoryDeps) {
 
   return {
     loadPage,
+    // 変更の受け付けの数。取得したページの`acceptedAt`と違えば、読み直す。
+    accepted: rounds.accepted,
     exportRounds,
     // CSVのファイルの名前。呼んだ時点の端末の日時から作る。
     csvFileName: () => csvFileNameOf(clock),

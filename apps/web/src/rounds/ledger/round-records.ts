@@ -103,6 +103,8 @@ export type RoundRecordsDeps = {
   clock: Clock;
   ids: UniqueIds;
   targetFaces: TargetFaceSource;
+  // 送った変更をサーバーが受け付けた(送信の応答が成功)たびに、1回呼ぶ。
+  onAccepted: () => void;
 };
 
 export type RoundRecords = {
@@ -185,6 +187,7 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
     clock,
     ids,
     targetFaces,
+    onAccepted,
   } = deps;
   // 始める前はnull。
   let user: string | null = null;
@@ -378,6 +381,7 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
 
   async function attempt(roundId: string, flight: Flight) {
     const outcome = await sendWithinLimit(flight.entries);
+    if (outcome.ok) onAccepted();
     const stream = streams.get(roundId);
     // 保持を終えたか退会で消したラウンドの、前から送っていた結果は、反映する記録がもう無いので何もしない。
     if (stream?.flight !== flight) return;

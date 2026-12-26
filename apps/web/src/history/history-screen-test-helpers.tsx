@@ -1,5 +1,5 @@
 // 履歴の画面の、テストの準備。ラウンドの能力は本物の生成物(偽の接続と、テスト用のIndexedDB)を使い、履歴の手続きも本物を使う。
-// 一覧の取得の結果は、テストが手続きの関数(`loadPage`)を差し替えて決める。所属するチームの一覧は、チームの能力の本物の生成物(偽の接続)が持ち、テストが`teamsRig`で読ませる。
+// 一覧の取得の結果は、テストが手続きの関数(`loadPage`)を差し替えて決める(`acceptedAt`は差し替えた結果にも実物と同じく付く)。所属するチームの一覧は、チームの能力の本物の生成物(偽の接続)が持ち、テストが`teamsRig`で読ませる。
 import { render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { vi } from "vitest";
@@ -29,7 +29,7 @@ import { TeamsProvider } from "@/teams";
 import { createTeamsRig, type FakeTeam } from "@/teams/teams-test-helpers";
 import { HistoryProvider, HistoryScreen } from ".";
 import { createHistory } from "./history";
-import { historyDepsOf } from "./history-test-helpers";
+import { fakeLoadPage, historyDepsOf } from "./history-test-helpers";
 import { fakeSearchParams } from "./search-params-test-helpers";
 
 type Callback = (
@@ -143,7 +143,7 @@ export async function setupScreen(options: ScreenOptions = {}) {
     ...rig.deps,
     rounds,
   });
-  const loadPage = vi.spyOn(history, "loadPage");
+  const loadPage = fakeLoadPage(history, () => rounds.accepted.count());
   const exportRounds = vi.spyOn(history, "exportRounds");
   const wrapper = ({ children }: { children: ReactNode }) => (
     <IntlTestProvider>

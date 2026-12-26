@@ -445,6 +445,66 @@ describe("変更は確定したが、応答が届かず送り直す", () => {
   });
 });
 
+describe("サーバーの受け付けの知らせ", () => {
+  it.each([
+    ["効いた", true],
+    ["効かなかった", false],
+  ])("送信に成功の応答(%s)が返ると、1回知らせる", async (_case, applied) => {
+    // Given
+    const harness = await started();
+    await openServerRound(harness, serverRound());
+    harness.records.changeConfig("round-server", { name: "自分の名前" });
+    await harness.send.requested();
+
+    // When
+    harness.send.respond(resultsOf({ "id-1": { applied } }));
+    await settledRound(harness, "round-server");
+
+    // Then
+    expect(harness.onAccepted).toHaveBeenCalledOnce();
+  });
+
+  it("種類の分からない失敗では知らせず、待機の後の再送が成功すると1回知らせる", async () => {
+    // Given
+    const harness = await started();
+    const { roundId } = harness.records.create({
+      preset: null,
+      roundDate: "2026-12-10",
+    });
+    await harness.send.requested();
+
+    // When
+    harness.send.respond(failureOf());
+    await harness.armed(3000);
+    const afterFailure = harness.onAccepted.mock.calls.length;
+    harness.clock.advance(3000);
+    await harness.send.requested();
+    harness.send.respond(appliedAll);
+    await settledRound(harness, roundId);
+
+    // Then
+    expect(afterFailure).toBe(0);
+    expect(harness.onAccepted).toHaveBeenCalledOnce();
+  });
+
+  it("拒否の応答では知らせない", async () => {
+    // Given
+    const harness = await started();
+    const { roundId } = harness.records.create({
+      preset: null,
+      roundDate: "2026-12-10",
+    });
+    await harness.send.requested();
+
+    // When
+    harness.send.respond(failureOf("PT403"));
+    await settledRound(harness, roundId);
+
+    // Then
+    expect(harness.onAccepted).not.toHaveBeenCalled();
+  });
+});
+
 describe("まとめて送った矢の記録のうち、1件だけが拒否される", () => {
   it("1件ずつに切り分けて送り直し、拒否された1件だけを端末から消し、ほかは保存する", async () => {
     // Given: 3本をオフラインで記録し、オンラインに戻ってまとめて送る

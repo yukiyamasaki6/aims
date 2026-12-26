@@ -1,6 +1,6 @@
-// 所有者の番号変更・脱退と共有コードの管理・参加、読める範囲の変更通知を扱う。
+// 所有者の番号変更・脱退と共有コードの管理・参加を扱う。
 // 操作はその場で送って後送りせず、通信・認証・時間制限と失敗の分類はcontentに任せる。
-// 履歴のキャッシュと画面遷移は持たず、通知と呼び出し側のコールバックで連携する。
+// 画面遷移は持たず、呼び出し側のコールバックで連携する。
 import {
   type ContentFetcher,
   type FetchResult,
@@ -51,8 +51,6 @@ export type Membership = {
     keep: boolean,
     onLeft: AfterLeave,
   ): Promise<FetchResult<MemberWrite>>;
-  // 脱退で読める範囲が変わったことを購読する(購読は文書の寿命の間続く)。
-  onAccessChanged(listener: () => void): void;
   // 今オンラインなら直ちに、オフラインなら次の復帰で1回だけ呼ぶ。
   whenOnline: WhenOnline;
 };
@@ -70,15 +68,19 @@ export function createMembership(deps: {
   content: ContentFetcher;
   database: MembershipDatabase;
   connectivity: Connectivity;
+  // 脱退か参加をサーバーが受け付けたとみなすたびに、1回呼ぶ。
+  onAccepted: () => void;
 }): Membership {
-  const { records, content, connectivity } = deps;
+  const { records, content, connectivity, onAccepted } = deps;
   const queries = createMemberQueries(deps.database);
-  const listeners = new Set<() => void>();
-  const accessChanged = () => {
-    for (const listener of listeners) listener();
-  };
   const send = <T>(run: () => PromiseLike<QueryOutcome<T>>) =>
     content.fetchContent(run);
+  // 脱退と参加を送る。自動で送り直さないため、offline以外は、失敗や時間切れでも受け付けとみなす。
+  const sendCounted = async <T>(run: () => PromiseLike<QueryOutcome<T>>) => {
+    const result = await send(run);
+    if (result.status !== "offline") onAccepted();
+    return result;
+  };
 
   // offline以外は、失敗や時間切れでも書き込みが効いた可能性があるため、ラウンドを取り直す。結果は待たず、取り直しの失敗は黙って許す(表示は次の取得で直る)。
   const refreshInBackground = (roundId: string) => {
@@ -93,7 +95,7 @@ export function createMembership(deps: {
   };
 
   // 未送信の記録は、脱退後に送ると権限がなく捨てられるため、脱退を送らない。
-  // 成功時は通知、呼び出し側の動き、記録の保持終了の順に行う。複製先があれば、一覧に出るように取得も始める。
+  // 成功時は受け付けの知らせ、呼び出し側の動き、記録の保持終了の順に行う。複製先があれば、一覧に出るように取得も始める。
   // 画面の表示が記録の破棄で変わる前に移動できるよう、呼び出し側の動きが終わるまで記録を保つ。
   // 元のラウンドは取り直さない(抜けた後に表示する画面が無い)。
   // 失敗か結果不明なら記録を保持し、ラウンドを取り直す。
@@ -103,13 +105,12 @@ export function createMembership(deps: {
     onLeft: AfterLeave,
   ): Promise<FetchResult<MemberWrite>> {
     if (records.hasUnsent(roundId)) return REFUSED_UNSENT;
-    const write = await send(() =>
+    const write = await sendCounted(() =>
       keep ? queries.split(roundId) : queries.leave(roundId),
     );
     if (write.status !== "ok" || !write.data.applied)
       return settled(roundId, write);
     const newRoundId = write.data.newRoundId ?? null;
-    accessChanged();
     await onLeft(newRoundId);
     records.forget(roundId);
     if (newRoundId) refreshInBackground(newRoundId);
@@ -122,7 +123,7 @@ export function createMembership(deps: {
     deleteCode: (roundId) => send(() => queries.deleteCode(roundId)),
     lookupInvite: (code) => send(() => queries.lookup(code)),
     async join(code) {
-      const joined = await send(() => queries.join(code));
+      const joined = await sendCounted(() => queries.join(code));
       if (joined.status === "ok" && joined.data.matched)
         await records.refresh(joined.data.value).then(ignore, ignore);
       return joined;
@@ -133,9 +134,6 @@ export function createMembership(deps: {
         await send(() => queries.setNumber(roundId, userId, shooterNumber)),
       ),
     leave,
-    onAccessChanged(listener) {
-      listeners.add(listener);
-    },
     whenOnline: whenOnlineOf(connectivity),
   };
 }

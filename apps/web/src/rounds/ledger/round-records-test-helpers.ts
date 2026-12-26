@@ -428,6 +428,8 @@ export function createRecordsHarness(
   const faces = createFakeTargetFaces(
     options.faces === undefined ? seedTargetFaces() : options.faces,
   );
+  // 送信の受け付けの知らせ。
+  const onAccepted = vi.fn<() => void>();
   const records = createRecordsOwner({
     storage,
     sender: send.sender,
@@ -438,9 +440,11 @@ export function createRecordsHarness(
     clock,
     ids: unique.ids,
     targetFaces: faces.source,
+    onAccepted,
   });
   return {
     records,
+    onAccepted,
     storage,
     send,
     fetch,

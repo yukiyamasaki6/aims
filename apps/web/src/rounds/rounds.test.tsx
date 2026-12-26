@@ -312,7 +312,27 @@ describe("RoundsProvider", () => {
     expect(result.current.faces).toEqual([]);
   });
 
-  it("カードからラウンドを外れると、生成物の読める範囲が変わった通知を受ける", async () => {
+  it("記録を作って送信が成功すると、受け付けの数が1になり、購読者へ1回知らせる", async () => {
+    // Given
+    const { deps, database } = depsOf();
+    const rounds = createRounds(deps);
+    rounds.start(USER);
+    const listener = vi.fn();
+    rounds.accepted.watch(listener);
+
+    // When
+    startLocalRound(rounds, "2026-12-10");
+
+    // Then
+    await waitFor(() => expect(listener).toHaveBeenCalledOnce());
+    expect(rounds.accepted.count()).toBe(1);
+    expect(database.rpc).toHaveBeenCalledExactlyOnceWith(
+      "create_round",
+      expect.anything(),
+    );
+  });
+
+  it("カードからラウンドを外れると、受け付けの数が1になり、購読者へ1回知らせる", async () => {
     // Given
     const user = userEvent.setup();
     const { deps, database } = depsOf();
@@ -320,8 +340,8 @@ describe("RoundsProvider", () => {
     database.rpc.mockResolvedValue({ ...APPLIED, data: "round-new" });
     const rounds = createRounds(deps);
     rounds.start(USER);
-    const changed = vi.fn();
-    rounds.onAccessChanged(changed);
+    const listener = vi.fn();
+    rounds.accepted.watch(listener);
     function Host() {
       const { requestLeave, dialog } = useRoundCardLeave();
       return (
@@ -342,7 +362,8 @@ describe("RoundsProvider", () => {
     );
 
     // Then
-    await waitFor(() => expect(changed).toHaveBeenCalledOnce());
+    await waitFor(() => expect(listener).toHaveBeenCalledOnce());
+    expect(rounds.accepted.count()).toBe(1);
     expect(database.rpc).toHaveBeenCalledWith("split_round", {
       p_round_id: "round-1",
     });

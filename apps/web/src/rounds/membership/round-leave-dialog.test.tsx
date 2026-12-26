@@ -124,8 +124,8 @@ describe("RoundLeaveDialog", () => {
   );
 });
 
-function CardHost({ onLeft }: { onLeft?: (roundId: string) => void }) {
-  const { requestLeave, dialog } = useRoundCardLeave(onLeft);
+function CardHost() {
+  const { requestLeave, dialog } = useRoundCardLeave();
   return (
     <>
       <button type="button" onClick={() => requestLeave({ id: "round-7" })}>
@@ -137,12 +137,11 @@ function CardHost({ onLeft }: { onLeft?: (roundId: string) => void }) {
 }
 
 describe("useRoundCardLeave", () => {
-  it("カードから求めると、そのラウンドの確認を開き、外れたら確認を閉じて、外れたラウンドを知らせる", async () => {
+  it("カードから求めると、そのラウンドの確認を開き、外れたら確認を閉じる", async () => {
     // Given
     const user = userEvent.setup();
     const membership = createFakeMembership();
-    const onLeft = vi.fn();
-    await renderWithMembership(<CardHost onLeft={onLeft} />, membership);
+    await renderWithMembership(<CardHost />, membership);
     await user.click(screen.getByRole("button", { name: "外れる" }));
 
     // When
@@ -154,10 +153,9 @@ describe("useRoundCardLeave", () => {
       expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
     );
     expect(screen.queryByText(t("membersLeaveConfirm"))).toBeNull();
-    expect(onLeft).toHaveBeenCalledExactlyOnceWith("round-7");
   });
 
-  it("外れずに閉じると、確認を閉じる。知らせる先が無くても外れられる", async () => {
+  it("外れずに閉じると、確認を閉じ、開き直すと外れられる", async () => {
     // Given
     const user = userEvent.setup();
     await renderWithMembership(<CardHost />, createFakeMembership());

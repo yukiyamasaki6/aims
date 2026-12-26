@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import { fetched, serverRound } from "../ledger/round-records-test-helpers";
 import {
@@ -20,13 +20,11 @@ const ISSUED = [
 
 describe("共有コードの操作", () => {
   describe("issueCode", () => {
-    it("成功すると、応答のコードと期限を返し、所有者・履歴キャッシュを更新しない", async () => {
+    it("成功すると、応答のコードと期限を返し、所有者を取り直さず、受け付けを知らせない", async () => {
       // Given
       const harness = await createMembershipHarness({
         replies: { issue_round_invite_code: ok(ISSUED) },
       });
-      const changed = vi.fn();
-      harness.membership.onAccessChanged(changed);
       // When
       const result = await harness.membership.issueCode("round-server", 86_400);
       // Then
@@ -42,7 +40,7 @@ describe("共有コードの操作", () => {
         { p_round_id: "round-server", p_valid_seconds: 86_400 },
       );
       expect(harness.fetch.single.log).toEqual([]);
-      expect(changed).not.toHaveBeenCalled();
+      expect(harness.onAccepted).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -69,13 +67,11 @@ describe("共有コードの操作", () => {
   });
 
   describe("deleteCode", () => {
-    it("成功すると、内容の無い成功を返し、所有者・履歴キャッシュを更新しない", async () => {
+    it("成功すると、内容の無い成功を返し、所有者を取り直さず、受け付けを知らせない", async () => {
       // Given
       const harness = await createMembershipHarness({
         replies: { delete_round_invite_code: ok(null) },
       });
-      const changed = vi.fn();
-      harness.membership.onAccessChanged(changed);
       // When
       const result = await harness.membership.deleteCode("round-server");
       // Then
@@ -84,13 +80,13 @@ describe("共有コードの操作", () => {
         "delete_round_invite_code",
         { p_round_id: "round-server" },
       );
-      expect(changed).not.toHaveBeenCalled();
+      expect(harness.onAccepted).not.toHaveBeenCalled();
     });
   });
 });
 
 describe("コードで参加", () => {
-  it("渡されたコードをそのまま(正規化は参加の画面が行う)送り、参加したラウンドの取り直しに失敗しても参加は成功とする", async () => {
+  it("渡されたコードをそのまま(正規化は参加の画面が行う)送り、受け付けは取り直しを待たずに1回知らせ、参加したラウンドの取り直しに失敗しても参加は成功とする", async () => {
     // Given
     const harness = await createMembershipHarness({
       replies: { join_round: ok("completed-round") },
@@ -98,9 +94,12 @@ describe("コードで参加", () => {
     // When
     const joining = harness.membership.join("ABCDEFGH0111");
     await harness.fetch.single.requested();
+    const acceptedWhileFetching = harness.onAccepted.mock.calls.length;
     harness.fetch.single.respond({ status: "error" });
     const result = await joining;
     // Then
+    expect(acceptedWhileFetching).toBe(1);
+    expect(harness.onAccepted).toHaveBeenCalledOnce();
     expect(harness.rpc).toHaveBeenCalledExactlyOnceWith("join_round", {
       p_invite_code: "ABCDEFGH0111",
     });
@@ -108,6 +107,18 @@ describe("コードで参加", () => {
       status: "ok",
       data: { matched: true, value: "completed-round" },
     });
+  });
+
+  it("通信できなければ、送らず、受け付けを知らせない", async () => {
+    // Given
+    const harness = await createMembershipHarness();
+    harness.connectivity.goOffline();
+    // When
+    const result = await harness.membership.join("ABCDEFGH0111");
+    // Then
+    expect(result).toEqual({ status: "offline" });
+    expect(harness.called()).toEqual([]);
+    expect(harness.onAccepted).not.toHaveBeenCalled();
   });
 
   it("成功すると、参加したラウンドを1回取り直し、届いてから結果を返す", async () => {
@@ -134,23 +145,24 @@ describe("コードで参加", () => {
       "error",
     ],
     ["予期しない失敗", errored(500, "XX000", "unexpected"), "error"],
-  ])("%sは、その結果にして通知しない", async (_name, reply, expected) => {
-    // Given
-    const harness = await createMembershipHarness({
-      replies: { join_round: reply },
-    });
-    const changes = vi.fn();
-    harness.membership.onAccessChanged(changes);
-    // When
-    const result = await harness.membership.join("ABCDEFGH0111");
-    // Then
-    expect(result).toMatchObject(
-      expected === "unmatched"
-        ? { status: "ok", data: { matched: false } }
-        : { status: "error" },
-    );
-    expect(changes).not.toHaveBeenCalled();
-  });
+  ])(
+    "%sは、その結果にして、受け付けを1回知らせる",
+    async (_name, reply, expected) => {
+      // Given
+      const harness = await createMembershipHarness({
+        replies: { join_round: reply },
+      });
+      // When
+      const result = await harness.membership.join("ABCDEFGH0111");
+      // Then
+      expect(result).toMatchObject(
+        expected === "unmatched"
+          ? { status: "ok", data: { matched: false } }
+          : { status: "error" },
+      );
+      expect(harness.onAccepted).toHaveBeenCalledOnce();
+    },
+  );
 });
 
 describe("招待の照会", () => {
@@ -160,13 +172,11 @@ describe("招待の照会", () => {
     owner_names: ["佐藤", "鈴木"],
   };
 
-  it("渡されたコードで照会して招待の先を返し、アクセス変更の通知も、ラウンドの取得も、未送信の記録も起こさない", async () => {
+  it("渡されたコードで照会して招待の先を返し、受け付けの知らせも、ラウンドの取得も、未送信の記録も起こさない", async () => {
     // Given
     const harness = await createMembershipHarness({
       replies: { lookup_round_invite: ok([row]) },
     });
-    const changes = vi.fn();
-    harness.membership.onAccessChanged(changes);
     // When
     const result = await harness.membership.lookupInvite("ABCDEFGH0111");
     // Then
@@ -184,7 +194,7 @@ describe("招待の照会", () => {
         },
       },
     });
-    expect(changes).not.toHaveBeenCalled();
+    expect(harness.onAccepted).not.toHaveBeenCalled();
     expect(harness.fetch.single.log).toEqual([]);
     expect(harness.records.hasUnsent("round-server")).toBe(false);
   });
@@ -205,17 +215,18 @@ describe("招待の照会", () => {
       errored(500, "XX000", "unexpected"),
       { status: "error" },
     ],
-  ])("%sは、その結果にして通知しない", async (_name, reply, expected) => {
-    // Given
-    const harness = await createMembershipHarness({
-      replies: { lookup_round_invite: reply },
-    });
-    const changes = vi.fn();
-    harness.membership.onAccessChanged(changes);
-    // When
-    const result = await harness.membership.lookupInvite("0123456789AB");
-    // Then
-    expect(result).toEqual(expected);
-    expect(changes).not.toHaveBeenCalled();
-  });
+  ])(
+    "%sは、その結果にして、受け付けを知らせない",
+    async (_name, reply, expected) => {
+      // Given
+      const harness = await createMembershipHarness({
+        replies: { lookup_round_invite: reply },
+      });
+      // When
+      const result = await harness.membership.lookupInvite("0123456789AB");
+      // Then
+      expect(result).toEqual(expected);
+      expect(harness.onAccepted).not.toHaveBeenCalled();
+    },
+  );
 });

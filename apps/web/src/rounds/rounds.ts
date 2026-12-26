@@ -1,5 +1,5 @@
 // ラウンドの記録の能力の生成。子(的とプリセットの写し、記録の持ち主、所有者の操作)を組み立て、子の間をつなぐ。
-// 子の間の結線(的の一覧を記録の持ち主へ渡す、記録の持ち主を所有者の操作へ渡す)と、端末の記録の消去の登録は、ここだけで行い、入口へ出さない。
+// 子の間の結線(的の一覧を記録の持ち主へ渡す、記録の持ち主を所有者の操作へ渡す)と、変更の受け付けの数と、端末の記録の消去の登録は、ここだけで行い、入口へ出さない。
 import {
   type ContentFetcher,
   type FetchResult,
@@ -59,8 +59,12 @@ export type Rounds = {
   settled(): Promise<void>;
   // 保存の形式が新しい版に替わった(別のタブで保存の形を上げる版が開いた)。
   onOutdated(listener: () => void): void;
-  // 読める範囲が変わった(ラウンドから外れた)。履歴が購読し、戻ったときの表示の記憶を捨てる。
-  onAccessChanged(listener: () => void): void;
+  // このタブの変更をサーバーが受け付けた数(記録の送信の成功と、オフライン以外の結果になった、外れる・招待コードでの参加)。0から始まり、減らない。
+  // 履歴が、一覧を読み始めた後に受け付けがあったかを確かめる。`watch`は増えるたびに1回知らせ、返す関数で購読をやめる。
+  accepted: {
+    count(): number;
+    watch(listener: () => void): () => void;
+  };
   // 的の一覧を取得し、端末の写しを書き換える。履歴のCSVの出力が、出力の時点の的を読む。
   fetchTargetFaces(): Promise<FetchResult<TargetFaceOption[]>>;
 };
@@ -92,6 +96,12 @@ export function createRounds(deps: RoundsDeps): Rounds {
     database,
     connectivity,
   });
+  let acceptedCount = 0;
+  const acceptedListeners = new Set<() => void>();
+  const onAccepted = () => {
+    acceptedCount += 1;
+    for (const listener of [...acceptedListeners]) listener();
+  };
   const records = createRoundRecords({
     database,
     content,
@@ -101,6 +111,7 @@ export function createRounds(deps: RoundsDeps): Rounds {
     clock: deps.clock,
     ids: deps.ids,
     targetFaces: reference.targetFaces,
+    onAccepted,
   });
   // 退会では、端末の記録を、保存とメモリの両方から消す。
   storage.onEraseUser("aims-sync", records.eraseUser);
@@ -109,6 +120,7 @@ export function createRounds(deps: RoundsDeps): Rounds {
     content,
     database,
     connectivity,
+    onAccepted,
   });
   const rounds: Rounds = {
     start: records.start,
@@ -125,7 +137,15 @@ export function createRounds(deps: RoundsDeps): Rounds {
     user: records.user,
     settled: records.settled,
     onOutdated: records.onOutdated,
-    onAccessChanged: membership.onAccessChanged,
+    accepted: {
+      count: () => acceptedCount,
+      watch(listener) {
+        acceptedListeners.add(listener);
+        return () => {
+          acceptedListeners.delete(listener);
+        };
+      },
+    },
     fetchTargetFaces: reference.targetFaces.fetch,
   };
   const roundStart = createRoundStart({

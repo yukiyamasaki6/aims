@@ -6,7 +6,7 @@ import { roundListItem } from "@/rounds/parts/card-items-test-helpers";
 import type { HistorySnapshot } from "./history";
 import { HistoryProvider } from "./history-context";
 import { installFakeIntersectionObserver } from "./history-screen-test-helpers";
-import { setupHistory } from "./history-test-helpers";
+import { fakeLoadPage, setupHistory } from "./history-test-helpers";
 import { DEFAULT_HISTORY_INPUT, type HistoryInput } from "./input";
 import { type HistoryPage, isHistoryReturn } from "./list";
 import { fakeSearchParams } from "./search-params-test-helpers";
@@ -33,8 +33,13 @@ function page(
   return {
     items: ids.map((id) => roundListItem({ id, name: id })),
     after: hasMore ? (ids.at(-1) ?? null) : null,
+    acceptedAt: 0,
   };
 }
+
+// 重ならないIDを、`from`番目から`count`件作る。
+const idsOf = (count: number, from = 0) =>
+  Array.from({ length: count }, (_, index) => `i${from + index}`);
 
 const ok = (data: HistoryPage): FetchResult<HistoryPage> => ({
   status: "ok",
@@ -59,6 +64,8 @@ type Rig = {
   // 描画の前に書いておく、戻ったときの表示の記憶。
   stored?: HistorySnapshot;
   offline?: boolean;
+  // 描画の前に起こしておく受け付けの数。
+  accepted?: number;
 };
 
 // `loads`は、描画の直後から順に起きる取得の結果。使い切った後の取得は終わらない。
@@ -68,36 +75,42 @@ function setup(
   rig: Rig = {},
 ) {
   const harness = setupHistory({ offline: rig.offline });
-  const { history, navigation, connectivity } = harness;
+  const { history, navigation, connectivity, accept } = harness;
   navigation.rewrite.mockImplementation((path: string) => {
     fakeSearchParams.set(new URL(path, "http://localhost").search);
   });
-  const loadList = vi.spyOn(history, "loadPage");
+  // 結果の`acceptedAt`は、呼んだ時点の受け付けの数になる。
+  const loadList = fakeLoadPage(history, () => history.accepted.count());
   loadList.mockReturnValue(new Promise(() => {}));
   for (const load of rig.loads ?? []) {
     loadList.mockReturnValueOnce(Promise.resolve(load));
   }
   if (rig.stored) history.remember(rig.stored);
+  for (let i = 0; i < (rig.accepted ?? 0); i += 1) accept();
   const intersection = installFakeIntersectionObserver();
   const elements = mountElements();
   const scrollRef: RefObject<HTMLElement | null> = {
     current: elements.container,
   };
   // 画面と同じく、戻りの印はURLの検索部から読んで渡す。
-  const hook = renderHook(
-    ({ input }: Props) =>
-      useHistoryPages({
-        input,
-        marked: isHistoryReturn(fakeSearchParams.useSearchParams().toString()),
-        scrollRef,
-      }),
-    {
-      initialProps: initial,
-      wrapper: ({ children }: { children: ReactNode }) => (
-        <HistoryProvider history={history}>{children}</HistoryProvider>
-      ),
-    },
-  );
+  const mount = () =>
+    renderHook(
+      ({ input }: Props) =>
+        useHistoryPages({
+          input,
+          marked: isHistoryReturn(
+            fakeSearchParams.useSearchParams().toString(),
+          ),
+          scrollRef,
+        }),
+      {
+        initialProps: initial,
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <HistoryProvider history={history}>{children}</HistoryProvider>
+        ),
+      },
+    );
+  const hook = mount();
   const attachTail = () =>
     act(() => {
       hook.result.current.tailRef(elements.tail);
@@ -116,6 +129,10 @@ function setup(
     elements,
     attachTail,
     itemIds,
+    // サーバーの受け付けを1つ起こす。
+    accept: () => act(async () => accept()),
+    // 離れた後に、同じ手続きで画面を開き直す。
+    mount,
   };
 }
 
@@ -421,6 +438,324 @@ describe("useHistoryPages", () => {
 
       // Then
       expect(itemIds()).toEqual(["fresh"]);
+    });
+  });
+
+  describe("受け付けの後の読み直し", () => {
+    it.each([
+      { loaded: 2, limit: 50 },
+      { loaded: 60, limit: 60 },
+    ])(
+      "記憶より受け付けが進んで戻ると、記憶を出したまま先頭から$limit件を1回取得し、届いた結果に丸ごと差し替える(読み込み済み$loaded件)",
+      async ({ loaded, limit }) => {
+        // Given
+        fakeSearchParams.set("?return=1");
+        const remembered = page(idsOf(loaded), { hasMore: true });
+        const fresh = page(["new", "i0"], { hasMore: true });
+        const reply = Promise.withResolvers<FetchResult<HistoryPage>>();
+
+        // When
+        const { result, loadList } = setup(undefined, {
+          stored: snapshot(remembered),
+          accepted: 1,
+          loads: [reply.promise],
+        });
+        const during = result.current.view;
+        await act(async () => reply.resolve(ok(fresh)));
+
+        // Then
+        expect(during).toEqual({ status: "ok", data: remembered });
+        expect(loadList).toHaveBeenCalledExactlyOnceWith(
+          DEFAULT_HISTORY_INPUT,
+          null,
+          limit,
+        );
+        expect(result.current.view).toEqual({
+          status: "ok",
+          data: { ...fresh, acceptedAt: 1 },
+        });
+      },
+    );
+
+    it("表示中の受け付けで、前の一覧を出したまま1回取得し、差し替える", async () => {
+      // Given
+      const first = page(["a"]);
+      const reply = Promise.withResolvers<FetchResult<HistoryPage>>();
+      const { result, loadList, accept } = setup(undefined, {
+        loads: [ok(first), reply.promise],
+      });
+      await settledFirst(result);
+
+      // When
+      await accept();
+      const during = result.current.view;
+      await act(async () => reply.resolve(ok(page(["b"]))));
+
+      // Then
+      expect(during).toEqual({ status: "ok", data: first });
+      expect(loadList).toHaveBeenCalledTimes(2);
+      expect(loadList).toHaveBeenLastCalledWith(
+        DEFAULT_HISTORY_INPUT,
+        null,
+        50,
+      );
+      expect(result.current.view).toEqual({
+        status: "ok",
+        data: { ...page(["b"]), acceptedAt: 1 },
+      });
+    });
+
+    it("先頭のページの取得中に受け付けがあれば、表示した後に1回読み直す", async () => {
+      // Given
+      const first = Promise.withResolvers<FetchResult<HistoryPage>>();
+      const reply = Promise.withResolvers<FetchResult<HistoryPage>>();
+      const { result, loadList, accept } = setup(undefined, {
+        loads: [first.promise, reply.promise],
+      });
+      await accept();
+
+      // When
+      await act(async () => first.resolve(ok(page(["a"]))));
+      const shown = result.current.view;
+      await act(async () => reply.resolve(ok(page(["b"]))));
+
+      // Then
+      expect(shown).toEqual({ status: "ok", data: page(["a"]) });
+      expect(loadList).toHaveBeenCalledTimes(2);
+      expect(loadList).toHaveBeenLastCalledWith(
+        DEFAULT_HISTORY_INPUT,
+        null,
+        50,
+      );
+      expect(result.current.view).toEqual({
+        status: "ok",
+        data: { ...page(["b"]), acceptedAt: 1 },
+      });
+    });
+
+    it("読み直しの間の複数の受け付けは、終わった後の1回にまとめる", async () => {
+      // Given
+      const reply = Promise.withResolvers<FetchResult<HistoryPage>>();
+      const { result, loadList, accept, itemIds } = setup(undefined, {
+        loads: [ok(page(["a"])), reply.promise, ok(page(["c"]))],
+      });
+      await settledFirst(result);
+      await accept();
+      await accept();
+      await accept();
+      const callsWhileRefreshing = loadList.mock.calls.length;
+
+      // When
+      await act(async () => reply.resolve(ok(page(["b"]))));
+
+      // Then
+      expect(callsWhileRefreshing).toBe(2);
+      expect(loadList).toHaveBeenCalledTimes(3);
+      expect(itemIds()).toEqual(["c"]);
+    });
+
+    it.each(["error", "offline"] as const)(
+      "読み直しが%sで失敗すると、前の一覧のままで何も示さず、通信が戻っても取得せず、次の受け付けで読み直す",
+      async (status) => {
+        // Given
+        const first = page(["a"]);
+        const { result, loadList, accept, connectivity, itemIds } = setup(
+          undefined,
+          {
+            offline: true,
+            loads: [ok(first), { status }, ok(page(["b"]))],
+          },
+        );
+        await settledFirst(result);
+        await accept();
+        const failed = {
+          view: result.current.view,
+          more: result.current.more,
+        };
+
+        // When
+        await act(async () => connectivity.goOnline());
+        const callsAfterReturnOnline = loadList.mock.calls.length;
+        await accept();
+
+        // Then
+        expect(failed).toEqual({
+          view: { status: "ok", data: first },
+          more: { status: "idle" },
+        });
+        expect(callsAfterReturnOnline).toBe(2);
+        expect(loadList).toHaveBeenCalledTimes(3);
+        expect(itemIds()).toEqual(["b"]);
+      },
+    );
+
+    it("読み直しが失敗した後に離れて戻ると、受け付けが増えていなくても読み直す", async () => {
+      // Given
+      const first = page(["a"]);
+      const { result, loadList, accept, unmount, mount } = setup(undefined, {
+        loads: [ok(first), { status: "error" }, ok(page(["b"]))],
+      });
+      await settledFirst(result);
+      await accept();
+      unmount();
+
+      // When
+      const returned = mount();
+      await act(async () => {});
+
+      // Then
+      expect(loadList).toHaveBeenCalledTimes(3);
+      expect(loadList).toHaveBeenLastCalledWith(
+        DEFAULT_HISTORY_INPUT,
+        null,
+        50,
+      );
+      expect(returned.result.current.view).toEqual({
+        status: "ok",
+        data: { ...page(["b"]), acceptedAt: 1 },
+      });
+    });
+
+    it("続きの取得中の受け付けは、続きが届くまで読み直さず、届いた後に、つないだ件数で読み直す", async () => {
+      // Given
+      const next = Promise.withResolvers<FetchResult<HistoryPage>>();
+      const { result, loadList, accept, intersection, attachTail } = setup(
+        undefined,
+        {
+          loads: [
+            ok(page(idsOf(50), { hasMore: true })),
+            next.promise,
+            ok(page(["b"])),
+          ],
+        },
+      );
+      await settledFirst(result);
+      attachTail();
+      act(() => intersection.intersect());
+      await accept();
+      const callsWhileLoadingMore = loadList.mock.calls.length;
+
+      // When
+      await act(async () => next.resolve(ok(page(idsOf(10, 50)))));
+
+      // Then
+      expect(callsWhileLoadingMore).toBe(2);
+      expect(loadList).toHaveBeenCalledTimes(3);
+      expect(loadList).toHaveBeenLastCalledWith(
+        DEFAULT_HISTORY_INPUT,
+        null,
+        60,
+      );
+    });
+
+    it("読み直しの間に末尾が近づくと、すぐ続きを取得し、続きの後につないだ件数で読み直し、先の読み直しの結果は使わない", async () => {
+      // Given
+      const stale = Promise.withResolvers<FetchResult<HistoryPage>>();
+      const next = Promise.withResolvers<FetchResult<HistoryPage>>();
+      const fresh = Promise.withResolvers<FetchResult<HistoryPage>>();
+      const { result, loadList, accept, intersection, attachTail, itemIds } =
+        setup(undefined, {
+          loads: [
+            ok(page(idsOf(50), { hasMore: true })),
+            stale.promise,
+            next.promise,
+            fresh.promise,
+          ],
+        });
+      await settledFirst(result);
+      attachTail();
+      await accept();
+
+      // When
+      await act(async () => intersection.intersect());
+      const callsOnMore = loadList.mock.calls.length;
+      await act(async () =>
+        next.resolve(ok(page(idsOf(10, 50), { hasMore: true }))),
+      );
+      await act(async () => fresh.resolve(ok(page(["fresh"]))));
+      await act(async () => stale.resolve(ok(page(["stale"]))));
+
+      // Then
+      expect(callsOnMore).toBe(3);
+      expect(loadList.mock.calls.slice(1)).toEqual([
+        [DEFAULT_HISTORY_INPUT, null, 50],
+        [DEFAULT_HISTORY_INPUT, "i49"],
+        [DEFAULT_HISTORY_INPUT, null, 60],
+      ]);
+      expect(itemIds()).toEqual(["fresh"]);
+    });
+
+    it("読み直しが失敗した後は、続きを取得しても読み直さない", async () => {
+      // Given
+      const { result, loadList, accept, intersection, attachTail, itemIds } =
+        setup(undefined, {
+          loads: [
+            ok(page(["a"], { hasMore: true })),
+            { status: "error" },
+            ok(page(["b"])),
+          ],
+        });
+      await settledFirst(result);
+      await accept();
+      attachTail();
+
+      // When
+      await act(async () => intersection.intersect());
+
+      // Then
+      expect(loadList).toHaveBeenCalledTimes(3);
+      expect(loadList).toHaveBeenLastCalledWith(DEFAULT_HISTORY_INPUT, "a");
+      expect(itemIds()).toEqual(["a", "b"]);
+    });
+
+    it("読み直しの間に条件が変わったら、読み直しの結果は捨てる", async () => {
+      // Given
+      const stale = Promise.withResolvers<FetchResult<HistoryPage>>();
+      const { result, rerender, loadList, accept, itemIds } = setup(undefined, {
+        loads: [ok(page(["a"])), stale.promise, ok(page(["fresh"]))],
+      });
+      await settledFirst(result);
+      await accept();
+      await act(async () => rerender({ input: scoreCondition }));
+
+      // When
+      await act(async () => stale.resolve(ok(page(["stale"]))));
+
+      // Then
+      expect(itemIds()).toEqual(["fresh"]);
+      expect(loadList).toHaveBeenCalledTimes(3);
+    });
+
+    it("続きの失敗を表示している間の受け付けは読み直し、失敗の表示を残し、再試行は新しい続きの位置から取る", async () => {
+      // Given
+      const { result, loadList, accept, intersection, attachTail, itemIds } =
+        setup(undefined, {
+          loads: [
+            ok(page(["a"], { hasMore: true })),
+            { status: "error" },
+            ok(page(["x", "y"], { hasMore: true })),
+            ok(page(["z"])),
+          ],
+        });
+      await settledFirst(result);
+      attachTail();
+      await act(async () => intersection.intersect());
+      await accept();
+      await act(async () => intersection.intersect());
+      const refreshed = { ids: itemIds(), more: result.current.more };
+      const callsBeforeRetry = loadList.mock.calls.length;
+
+      // When
+      await act(async () => result.current.retryMore());
+
+      // Then
+      expect(refreshed).toEqual({
+        ids: ["x", "y"],
+        more: { status: "error", retrying: false },
+      });
+      expect(callsBeforeRetry).toBe(3);
+      expect(loadList).toHaveBeenLastCalledWith(DEFAULT_HISTORY_INPUT, "y");
+      expect(itemIds()).toEqual(["x", "y", "z"]);
     });
   });
 

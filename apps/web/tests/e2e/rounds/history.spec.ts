@@ -12,6 +12,7 @@ import {
   createRoundFixture,
   signInFreshUser,
 } from "../helpers/round-fixtures";
+import { editRoundName, roundName } from "../helpers/round-name";
 import {
   comeBackOnline,
   goOffline,
@@ -258,6 +259,34 @@ test.describe("履歴", () => {
     // 完了ラウンドのカードを押して、そのラウンドの詳細へ進む。
     await card.click();
     await expect(page).toHaveURL(new RegExp(`/rounds/${completedId}(?:\\?|$)`));
+  });
+
+  it("点数一覧から詳細を開いてラウンド名を変え、戻るリンクで戻ると、一覧のカードに新しい名前が出る", async ({
+    page,
+  }) => {
+    const credentials = await createPreparedUser(page, "e2e-history");
+    await addRound(credentials, "変える前の名前", "2026-05-01", {
+      completed: true,
+      shots: [{ scoreStr: "10", scoreInt: 10 }],
+    });
+
+    // 点数一覧を開き、カードから詳細へ進む。
+    await page.goto("/rounds/history");
+    await page.getByRole("link", { name: /変える前の名前/ }).click();
+    await expect(page).toHaveURL(/\/rounds\/[0-9a-f-]{36}/);
+
+    // ヘッダーでラウンド名を変える。
+    await waitForHydration(page);
+    await editRoundName(page, "変えた後の名前");
+    await expect(roundName(page)).toContainText("変えた後の名前");
+
+    // 戻るリンクで一覧へ戻ると、再読み込みせずに、カードに新しい名前が出る。
+    await page.getByRole("link", { name: roundsText("back") }).click();
+    await expect(page).toHaveURL(/\/rounds\/history\?return=1$/);
+    await expect(
+      page.getByRole("link", { name: /変えた後の名前/ }),
+    ).toBeVisible();
+    await expect(page.getByText("変える前の名前")).toHaveCount(0);
   });
 
   it("点数一覧の表示中にレフトパネルの「点数一覧」を押すと、先頭から取得し直し、戻るとホームへ戻る(履歴を増やさない)", async ({
