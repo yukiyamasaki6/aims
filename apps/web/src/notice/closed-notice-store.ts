@@ -5,9 +5,9 @@ import {
 } from "@/storage";
 import type { Notice, StoredClosed } from "./notice";
 
-const STORAGE_KEY = "aims:closed-notices";
+export const CLOSED_STORAGE_KEY = "aims:closed-notices";
 
-// 閉じたお知らせの保存の形の版の規則の表。2つの置き場で同じ表を使う。版1は`publishedAt`の配列のJSONである。形を変えたら段を足す。
+// 閉じたお知らせの保存の形の版の規則の表。2つの置き場で同じ表を使う。版1は`publishedAt`の配列のJSONである。形を変えたら段を足し、描画の前に保存を直接読むスクリプト(`notice-mark.ts`)も直す。
 const CLOSED_HISTORY: ValueShapeHistory<string[]> = {
   floor: 1,
   steps: [],
@@ -32,11 +32,11 @@ export function createClosedNoticeStore(
 ): ClosedNoticeStore {
   const records = {
     temporary: versionedValueOf<string[]>(
-      storage.local(STORAGE_KEY),
+      storage.local(CLOSED_STORAGE_KEY),
       CLOSED_HISTORY,
     ),
     permanent: versionedValueOf<string[]>(
-      storage.session(STORAGE_KEY),
+      storage.session(CLOSED_STORAGE_KEY),
       CLOSED_HISTORY,
     ),
   } satisfies Record<Notice["persistence"], unknown>;

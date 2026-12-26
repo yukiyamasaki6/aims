@@ -5,9 +5,9 @@ import {
   versionedValueOf,
 } from "@/storage";
 
-const STORAGE_KEY = "aims:teams-section";
+export const SECTION_STORAGE_KEY = "aims:teams-section";
 
-// 開閉の保存の形の版の規則の表。版1は、閉じていることを表す文字列`closed`だけである(開いているときは保存しない)。形を変えたら段を足す。
+// 開閉の保存の形の版の規則の表。版1は、閉じていることを表す文字列`closed`だけである(開いているときは保存しない)。形を変えたら段を足し、描画の前に保存を直接読むスクリプト(`team-section-mark.ts`)も直す。
 const SECTION_HISTORY: ValueShapeHistory<"closed"> = {
   floor: 1,
   steps: [],
@@ -21,7 +21,7 @@ const SECTION_HISTORY: ValueShapeHistory<"closed"> = {
 // 保存の領域は、状態を初めて読むときに触る(生成と事前描画では触らない)。ほかのタブの変更は、次の読み込みで反映する。
 export function createTeamSectionState(storage: Pick<DeviceStorage, "local">) {
   const record = versionedValueOf<"closed">(
-    storage.local(STORAGE_KEY),
+    storage.local(SECTION_STORAGE_KEY),
     SECTION_HISTORY,
   );
   let open: boolean | null = null;
