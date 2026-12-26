@@ -289,6 +289,9 @@ function createFakeTeamsDatabase(
         0,
       ),
     // 別の端末での変更を表す。
+    setInviteCode(teamId: string, inviteCode: string | null) {
+      change(teamId, (team) => ({ ...team, inviteCode }));
+    },
     addTeam(team: FakeTeam) {
       teams = [...teams, structuredClone(team)];
     },
