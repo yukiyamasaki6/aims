@@ -2,7 +2,7 @@
 
 import { Check, Copy, Plus, Share2 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FetchResult } from "@/action";
 import type { Naming } from "@/profile";
 import {
@@ -28,12 +28,16 @@ const AREA = "h-12 w-full shrink-0 rounded-2xl";
 function useCopy() {
   const invitation = useInvitation();
   const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
   return {
     copied,
     async copy(text: string) {
       if (!(await invitation.copy(text))) return;
       setCopied(true);
-      setTimeout(() => setCopied(false), COPIED_MS);
     },
   };
 }
