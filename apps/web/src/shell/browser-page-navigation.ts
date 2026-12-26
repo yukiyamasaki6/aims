@@ -25,6 +25,8 @@ export type PageNavigation = {
   watch(listener: () => void): () => void;
   // 今のURLの画面を準備し、ブラウザの戻る・進むを扱い始める。水和の後に入口が1回呼ぶ。やめる関数を返す。
   start(): () => void;
+  // この持ち主を通らずに、アプリの画面の外(紹介画面など)へ出た。待ちをやめ、覚えた画面を捨てる。同じURLへ戻ったときに、準備し直す。
+  leave(): void;
   // ページ全体を読み込み、前の画面の状態とメモリ上の内容を捨てる(load: 履歴を積む、loadReplacing: 履歴を残さない、reload: 今の文書をハッシュを保って読み込み直す)。
   load(path: string): void;
   loadReplacing(path: string): void;
@@ -171,6 +173,11 @@ export function createBrowserPageNavigation(
       window.addEventListener("popstate", onTraverse);
       open();
       return () => window.removeEventListener("popstate", onTraverse);
+    },
+    leave() {
+      take();
+      current = null;
+      notify();
     },
     load: (path) => window.location.assign(path),
     loadReplacing: (path) => window.location.replace(path),

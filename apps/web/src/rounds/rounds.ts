@@ -43,7 +43,7 @@ export type RoundsDeps = {
   // 画面の移動(開始の後に詳細の画面へ移る。詳細の完了・削除・外れた後に一覧へ移る)。
   pageNavigation: Pick<
     PageNavigation,
-    "begin" | "go" | "replace" | "rewrite" | "arrival" | "watch" | "wait"
+    "go" | "replace" | "rewrite" | "arrival" | "watch" | "wait"
   >;
 };
 

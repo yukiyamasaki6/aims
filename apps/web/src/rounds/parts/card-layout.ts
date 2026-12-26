@@ -1,7 +1,7 @@
 const ROW_HEIGHT_PX = 60;
 const ROW_BORDER_PX = 1;
 
-// 点数カード(行)の寸法。数値は1か所に持ち、行・スケルトン・末尾と0件の領域の高さ(style)と、列の出し分けの幅の段階(下の`stages`)が同じ値を使う。
+// 点数カード(行)の寸法。数値は1か所に持ち、行・末尾と0件の領域の高さ(style)と、列の出し分けの幅の段階(下の`stages`)が同じ値を使う。
 export const cardLayout = {
   // 行の高さ(上下の余白6px×2+内側48px)。内側は3段: 距離一覧は Marked/Unmarked 12px+距離20px+小計16px、左の塊は 上から日付14px・ラウンド名12px・タグ17px(下の`lines`。上7px・ラウンド名とタグの間4px・下6pxを含めて60px)。
   heightPx: ROW_HEIGHT_PX,

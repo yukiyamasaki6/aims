@@ -170,12 +170,14 @@ function composeApp() {
     // アプリの中のリンクの移動。新しい版へ替わっていれば、保存を待ってからページ全体を読み込む。
     follow: activation.follow,
     // 描く前の判定(audience-gate.ts)のうち、描いた後・描画の前に行うもの。<html>の印を端末の識別情報に合わせ、開いた画面(パス)を見せてはいけなければ、ページ全体を置き換えて移る。
+    // アプリの画面でなくなったら、移動の持ち主が覚えた画面を捨てる。ロゴのリンクやブラウザの戻る・進むは、持ち主を通らずに外へ出るためである。
     admit: (pathname: string) => {
       const signedIn = localIdentity.read() !== null;
       document.documentElement.toggleAttribute(SIGNED_IN_ATTRIBUTE, signedIn);
       const { search, hash } = window.location;
       const destination = redirectOf({ pathname, search, hash }, signedIn);
       if (destination !== null) pageNavigation.loadReplacing(destination);
+      if (audienceOf(pathname) !== "signed-in") pageNavigation.leave();
     },
     // 記録の利用者(この文書の間、変わらない)を端末の識別情報から決め、サインイン済みなら記録とチームの一覧を始めてから、識別情報の追従と、版の切替の見張りと、画面の移動を始める。追従と移動をやめる関数を返す。
     // サインアウト状態の文書はどちらも始めない(使う画面は見せない)。サインインは文書を読み込み直し(`session`)、読み込み直した文書が記録を始める。
