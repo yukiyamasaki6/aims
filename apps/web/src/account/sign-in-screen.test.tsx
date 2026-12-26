@@ -56,6 +56,9 @@ function setup(options: { search?: string; offline?: boolean } = {}) {
     "",
     `/signin?returnTo=${encodeURIComponent(FROM)}${extra}`,
   );
+  h.page.here.mockImplementation(
+    () => window.location.pathname + window.location.search,
+  );
   return {
     ...h,
     loadReplacing: h.page.loadReplacing,

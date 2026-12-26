@@ -23,7 +23,10 @@ export type AccountDependencies = {
   eraseUser: (userId: string) => Promise<void>;
   // 持ち主が`account`の関数を呼べる接続(`createDatabase<"account">()`)。
   database: AccountDatabase;
-  pageNavigation: Pick<PageNavigation, "replace" | "rewrite" | "loadReplacing">;
+  pageNavigation: Pick<
+    PageNavigation,
+    "replace" | "rewrite" | "here" | "loadReplacing"
+  >;
   clock: Clock;
   connectivity: Pick<Connectivity, "isOffline">;
   // セキュリティチェックのサイトキー(環境変数の値)。空のときはウィジェットがエラーを報告し、チェック未完了のまま送信は止まる。

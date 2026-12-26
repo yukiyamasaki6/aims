@@ -3,7 +3,7 @@ import { LogoLink, ScreenFrame } from "@/shell";
 import { useAccount } from "./account-context";
 import { SignInForm } from "./signin-form";
 
-// 送信時のURLのクエリの遷移元の値(検証しない。検証は手続きが経路の規則で行う)。事前描画を静的に保つため、描画時には読まない。
+// 呼んだ時点のURLのクエリの遷移元の値(検証しない。検証は、戻った後に経路の規則で行う)。事前描画を静的に保つため、描画時には読まない。
 const readReturnTo = () =>
   new URLSearchParams(window.location.search).get(RETURN_TO_PARAM);
 

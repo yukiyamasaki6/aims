@@ -17,7 +17,7 @@ import { useScreenView } from "./use-screen-view";
 
 // 「Googleで続ける」と、メールとの区切り「または」(フォームの上に置く)。サインインのメール入力の段階が使う。
 // 読み込み後に1回、戻りを手続きへ渡し(`resume`)、bfcacheで戻ったときは実行中を解く。
-// readReturnTo: 押した時点と戻りの時点で読む遷移元(検証していない値で、無ければnull)。
+// readReturnTo: 押した時点で読む遷移元(検証していない値で、無ければnull)。
 // 戻り先は、押した時点の遷移元を載せた/signin。戻った画面が、同じ遷移元へ進む。
 export function GoogleSignInSection({
   googleSignIn,
@@ -37,13 +37,7 @@ export function GoogleSignInSection({
   // 画面を開いている間に1回だけ、戻りを処理する。
   // biome-ignore lint/correctness/useExhaustiveDependencies: 読み込み後に1回だけ呼ぶ(戻りはURLから外すため、2回目は何もしない)。
   useEffect(() => {
-    void googleSignIn.resume(
-      {
-        destination: readReturnTo(),
-        search: window.location.search,
-      },
-      view,
-    );
+    void googleSignIn.resume({ search: window.location.search }, view);
   }, []);
   usePageRestore(() => dispatch({ type: "restored" }));
 
