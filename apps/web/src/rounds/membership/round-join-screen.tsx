@@ -3,6 +3,7 @@ import { JoinFlow } from "@/invitation";
 import { ROUNDS_PATH, roundPath } from "@/routes";
 import { AppLink, BACK_CONTROL_CLASS, BackIcon } from "@/shell";
 import { buttonVariants, cn } from "@/ui";
+import { roundJoinKeyOf } from "./membership";
 import { useMembership } from "./membership-context";
 
 // 招待のURLのコードのラウンドを確かめて参加する。参加の後は、自分の射手の番号を決める(`?assign=1`)詳細へ移る。
@@ -21,6 +22,7 @@ export function RoundJoinScreen() {
           <BackIcon />
         </AppLink>
       }
+      arrivalKeyOf={roundJoinKeyOf}
       lookup={membership.lookupInvite}
       join={membership.join}
       whenOnline={membership.whenOnline}

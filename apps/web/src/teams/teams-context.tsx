@@ -6,12 +6,15 @@ import type { Teams } from "./teams";
 
 type TeamsContextValue = {
   teams: Teams;
-  navigation: Pick<PageNavigation, "begin" | "go" | "replace">;
+  navigation: Pick<
+    PageNavigation,
+    "begin" | "go" | "replace" | "arrival" | "watch"
+  >;
 };
 
 const TeamsContext = createContext<TeamsContextValue | null>(null);
 
-// チームの画面へ、読み込みと操作の手続きと、通信の復帰の合図と、作成・脱退・削除の後の移動を渡す。
+// チームの画面へ、読み込みと操作の手続きと、通信の復帰の合図と、作成・脱退・削除の後の移動と画面の準備の結果を渡す。
 export function TeamsProvider({
   teams,
   navigation,

@@ -13,10 +13,12 @@ export {
 } from "./floating-actions";
 export { LeftPanel, LeftPanelItem } from "./left-panel";
 export { LogoLink } from "./logo-link";
+export { MoveLine } from "./move-line";
 export { ScreenFrame } from "./screen-frame";
 export type { SettingsView } from "./settings-location";
 export { SettingsPanel } from "./settings-panel";
 export { createUpdateActivation } from "./update-activation";
 export { useAppHeight } from "./use-app-height";
+export { useArrival } from "./use-arrival";
 export type { SettingsRoute } from "./use-settings-route";
 export { useSettingsRoute } from "./use-settings-route";

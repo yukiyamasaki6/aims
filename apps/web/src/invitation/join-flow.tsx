@@ -5,20 +5,13 @@ import { useTranslations } from "next-intl";
 import { type ReactNode, Suspense, useState } from "react";
 import type { FetchResult, WhenOnline } from "@/action";
 import { useNaming } from "@/profile";
-import { INVITE_PARAM } from "@/routes";
-import { ScreenFrame } from "@/shell";
-import {
-  BusyButton,
-  FetchState,
-  Skeleton,
-  useFetchResult,
-  useOperation,
-} from "@/ui";
+import { ScreenFrame, useArrival } from "@/shell";
+import { BusyButton, FetchState, useFetchResult, useOperation } from "@/ui";
 import { useInvitationNavigation } from "./invitation-context";
-import { normalizeInviteCode } from "./invite-code";
+import { inviteCodeOf } from "./invite-code";
 import type { InviteMatch } from "./invite-types";
 
-// 招待の先の1項目。項目名は先に描き、値は照会が終わるまで棒にする。
+// 招待の先の1項目。
 type JoinRow<T> = {
   label: string;
   value: (target: T) => ReactNode;
@@ -28,7 +21,9 @@ type JoinFlowProps<T> = {
   // 画面の見出しと、ヘッダーの戻る操作。
   title: string;
   back: ReactNode;
-  // 招待の先の照会。渡るコードは正規化済みである。
+  // 画面の準備で照会した結果を受け取る鍵。コードは正規化済みである。
+  arrivalKeyOf: (code: string) => string;
+  // 招待の先の照会の取り直し。渡るコードは正規化済みである。
   lookup: (code: string) => Promise<FetchResult<InviteMatch<T>>>;
   // 参加し、参加した先のIDを返す。
   join: (code: string) => Promise<FetchResult<InviteMatch<string>>>;
@@ -72,22 +67,42 @@ function TargetRow({
   );
 }
 
-// 参加の画面。招待の先を照会して示し、「参加」で参加する。URLの招待コードは、ここで正規化する。ユーザー名が無ければ、「参加」を押したときに名前を決めさせ、続けて参加する。参加すると、参加の画面を置き換えて移る。押した後に画面を移す別の操作があれば、参加しても移らない。
-// 確定している見出し・項目名・文・「参加」は照会を待たずに描き、値の場所だけを棒にする。「参加」はコードだけで動くので、照会中も押せる。照会の後に招待が使えなくなっていれば、使えない表示にする。
+// 参加の画面。画面の準備で照会した招待の先を示し、「参加」で参加する。ユーザー名が無ければ、「参加」を押したときに名前を決めさせ、続けて参加する。参加すると、参加の画面を置き換えて移る。押した後に画面を移す別の操作があれば、参加しても移らない。
+// 招待が使えなければ項目名・文・「参加」は無いので、照会の結果が届くまでは題名と戻る操作だけを描く。照会の後に招待が使えなくなっていれば、使えない表示にする。
 export function JoinFlow<T>({ title, back, ...props }: JoinFlowProps<T>) {
   return (
     <ScreenFrame leading={back} title={title}>
       <JoinBody>
         {/* URLのクエリは、静的な枠の描画では読めない。 */}
         <Suspense>
-          <JoinContent {...props} />
+          <JoinArrival {...props} />
         </Suspense>
       </JoinBody>
     </ScreenFrame>
   );
 }
 
+// 照会の結果が届いたら本文を描く。
+function JoinArrival<T>(props: Omit<JoinFlowProps<T>, "title" | "back">) {
+  const code = inviteCodeOf(useSearchParams());
+  return <JoinCode key={code} code={code} {...props} />;
+}
+
+type JoinCodeProps<T> = Omit<JoinFlowProps<T>, "title" | "back"> & {
+  code: string;
+};
+
+function JoinCode<T>(props: JoinCodeProps<T>) {
+  const looked = useArrival<FetchResult<InviteMatch<T>>>(
+    useInvitationNavigation(),
+    props.arrivalKeyOf(props.code),
+  );
+  return looked && <JoinContent {...props} looked={looked} />;
+}
+
 function JoinContent<T>({
+  code,
+  looked,
   lookup,
   join,
   whenOnline,
@@ -96,16 +111,19 @@ function JoinContent<T>({
   rows,
   note,
   exit,
-}: Omit<JoinFlowProps<T>, "title" | "back">) {
+}: JoinCodeProps<T> & { looked: FetchResult<InviteMatch<T>> }) {
   const t = useTranslations("invitation");
   const shared = useTranslations("shared");
   const navigation = useInvitationNavigation();
-  const code = normalizeInviteCode(useSearchParams().get(INVITE_PARAM) ?? "");
   const naming = useNaming({
     description: nameDescription,
     submitLabel: t("nameSetupSubmit"),
   });
-  const { view, retry } = useFetchResult(() => lookup(code), whenOnline);
+  const { view, retrying, reload } = useFetchResult(
+    () => lookup(code),
+    whenOnline,
+    looked,
+  );
   const { pending, failure, run } = useOperation<
     "join",
     "offline" | "joinFailed"
@@ -140,10 +158,10 @@ function JoinContent<T>({
 
   // 招待の先の照会の結果で変わる本文。
   function body() {
-    if (view.status === "offline" || view.status === "error") {
-      return <FetchState view={view} onRetry={retry} />;
+    if (view.status !== "ok") {
+      return <FetchState view={view} retrying={retrying} onRetry={reload} />;
     }
-    if (revoked || (view.status === "ok" && !view.data.matched)) {
+    if (revoked || !view.data.matched) {
       return (
         <div className="flex flex-col items-center gap-4 text-center text-sm">
           <p role="alert" className="text-balance">
@@ -153,18 +171,13 @@ function JoinContent<T>({
         </div>
       );
     }
-    const target =
-      view.status === "ok" && view.data.matched ? view.data.value : null;
+    const target = view.data.value;
     return (
       <div className="flex flex-col gap-4">
         <div className="flex flex-col [&>*:not(:last-child)]:border-b [&>*:not(:last-child)]:border-border">
           {rows.map((row) => (
             <TargetRow key={row.label} label={row.label}>
-              {target === null ? (
-                <Skeleton role="status" aria-busy="true" className="h-4 w-36" />
-              ) : (
-                row.value(target)
-              )}
+              {row.value(target)}
             </TargetRow>
           ))}
         </div>

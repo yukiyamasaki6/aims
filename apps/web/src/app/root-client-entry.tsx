@@ -13,7 +13,14 @@ import { createBrowserInvitation, InvitationProvider } from "@/invitation";
 import { createClosedNoticeStore, NoticeBanner, notices } from "@/notice";
 import { createProfile, ProfileProvider, type UserNameStore } from "@/profile";
 import { createRounds, RoundsProvider } from "@/rounds";
-import { SW_PATH } from "@/routes";
+import {
+  framePathOf,
+  ROUND_FRAME_PATH,
+  ROUNDS_JOIN_PATH,
+  SW_PATH,
+  TEAM_FRAME_PATH,
+  TEAMS_JOIN_PATH,
+} from "@/routes";
 import { createClient, createDatabase } from "@/server";
 import {
   createAuthenticator,
@@ -27,6 +34,7 @@ import {
   createBrowserPageNavigation,
   createBrowserServiceWorker,
   createUpdateActivation,
+  MoveLine,
   useAppHeight,
 } from "@/shell";
 import {
@@ -42,12 +50,24 @@ import { AUDIENCE_ATTRIBUTE } from "./audience-gate";
 // 水和の完了の印。E2Eが、ハードナビゲーションの直後に操作する前に待つ(tests/e2e/helpers/auth.tsのwaitForHydration)。画面の内容が描かれたことは表さない。
 export const HYDRATED_ATTRIBUTE = "data-app-hydrated";
 
+// 本文を描く前に準備を待つ画面の枠。静的な枠に、待っている形の線を入れる。
+const PREPARED_FRAMES: (string | null)[] = [
+  TEAM_FRAME_PATH,
+  TEAMS_JOIN_PATH,
+  ROUND_FRAME_PATH,
+  ROUNDS_JOIN_PATH,
+];
+
 // アプリで1つの部品を、1度だけ生成して結ぶ。生成は副作用を持たない(事前描画でも生成でき、実行環境の大域の名前には、使うときに初めて触る)。
 function composeApp() {
   const storage = createStorage();
   const clock = createBrowserClock();
   const connectivity = createBrowserConnectivity();
-  const pageNavigation = createBrowserPageNavigation(() => null);
+  // 画面の準備は、それぞれの能力が持つ。移動の持ち主は、移るときに初めて準備を呼ぶので、能力より先に作る。
+  const pageNavigation = createBrowserPageNavigation((path) => {
+    const url = new URL(path, window.location.href);
+    return teams.prepare(url) ?? rounds.prepare(url);
+  });
   const authenticator = createAuthenticator(createClient);
   const localIdentity = createLocalIdentity({
     storage,
@@ -212,6 +232,12 @@ export function RootClientEntry({ children }: { children: ReactNode }) {
                       className="contents"
                       {...{ [AUDIENCE_ATTRIBUTE]: audienceOf(pathname) }}
                     >
+                      <MoveLine
+                        navigation={app.pageNavigation}
+                        prepares={PREPARED_FRAMES.includes(
+                          framePathOf(pathname),
+                        )}
+                      />
                       <NoticeBanner
                         notices={notices}
                         closedStore={app.closedNotices}

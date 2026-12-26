@@ -9,6 +9,7 @@ import {
 } from "@/action";
 import type { InviteCode, InviteMatch } from "@/invitation";
 import type { QueryOutcome } from "@/server";
+import type { Preparation } from "@/shell";
 import type { Connectivity } from "@/signals";
 import type { RoundRecords } from "../ledger";
 import type { MemberWrite } from "./member-outcome";
@@ -17,6 +18,9 @@ import {
   type MembershipDatabase,
   type RoundInvitation,
 } from "./member-queries";
+
+// 参加の画面の準備の結果を受け取る鍵。
+export const roundJoinKeyOf = (code: string) => `round-join:${code}`;
 
 export type Membership = {
   // 所有者のダイアログを開くときにラウンドを裏で取り直す。結果は待たず、失敗は黙って許す。
@@ -123,4 +127,12 @@ export function createMembership(deps: {
     },
     whenOnline: whenOnlineOf(connectivity),
   };
+}
+
+// 参加の画面の準備。招待の先の照会を始める。
+export function prepareRoundJoin(
+  code: string,
+  membership: Pick<Membership, "lookupInvite">,
+): Preparation {
+  return { key: roundJoinKeyOf(code), result: membership.lookupInvite(code) };
 }

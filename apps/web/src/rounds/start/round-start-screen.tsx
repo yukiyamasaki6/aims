@@ -8,12 +8,13 @@ import {
   BusyButton,
   FetchState,
   useFetchResult,
+  WaitingSpinner,
 } from "@/ui";
 import { BackLink } from "../parts";
 import { useReference } from "../reference";
 import type { Preset } from "../rules";
 import { presetListOf } from "./preset-list";
-import { PresetListLoading, PresetSections } from "./preset-sections";
+import { PresetSections } from "./preset-sections";
 import { useRoundStart } from "./round-start-context";
 import { usePresetDelete } from "./use-preset-delete";
 
@@ -23,11 +24,15 @@ function subscribeNothing() {
 }
 
 // 開始の画面(/rounds/new)。プリセット(個人と公式)を選んで、または選ばずに、ラウンドを開始する。
-// 開始は、プリセットの一覧の取得も履歴の取得も待たない。取得が終わる前と、取得できないときは、端末の写しを出す。
+// 開始は、プリセットの一覧の取得も履歴の取得も待たない。取得が終わる前と、取得できないときは、端末の写しを出す。節の見出しは、失敗のとき消えるので、一覧と一緒に出す。
 export function RoundStartScreen() {
   const t = useTranslations("rounds");
   const { presets, whenOnline } = useReference();
-  const { view: fetched, retry } = useFetchResult(presets.fetch, whenOnline);
+  const {
+    view: fetched,
+    retrying,
+    reload,
+  } = useFetchResult(presets.fetch, whenOnline);
   // 写しは、最初の読み込み(水和)では描画の後に読み、最初の描画を静的な枠と同じにする。アプリの中の移動では、最初の描画で読む。
   const onClient = useSyncExternalStore(
     subscribeNothing,
@@ -49,7 +54,8 @@ export function RoundStartScreen() {
     >
       <main className="flex h-full flex-col overflow-hidden">
         <div className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-4 overflow-y-auto px-8 py-4">
-          {list.status === "ok" ? (
+          <WaitingSpinner waiting={list.status === "loading"} />
+          {list.status === "ok" && (
             <PresetSections
               personal={list.personal}
               global={list.global}
@@ -59,10 +65,9 @@ export function RoundStartScreen() {
               }
               onDelete={requestDelete}
             />
-          ) : list.status === "loading" ? (
-            <PresetListLoading />
-          ) : (
-            <FetchState view={list} onRetry={retry} />
+          )}
+          {(list.status === "offline" || list.status === "error") && (
+            <FetchState view={list} retrying={retrying} onRetry={reload} />
           )}
         </div>
 

@@ -2,7 +2,8 @@
 // 外部の引数名、列、拒否の見分け方は、ここだけが知る。
 // 通信の可否、サインインの確認、時間の上限、結果の写し方は、通信が要る操作の手続き(`action`の`fetchContent`)が持つ。
 import { type ContentFetcher, type FetchResult, whenOnlineOf } from "@/action";
-import type { InviteCode, InviteMatch } from "@/invitation";
+import { type InviteCode, type InviteMatch, inviteCodeOf } from "@/invitation";
+import { framePathOf, TEAM_FRAME_PATH, TEAMS_JOIN_PATH } from "@/routes";
 import {
   type DatabaseGateway,
   type DbRefusal,
@@ -14,6 +15,7 @@ import {
   type QueryOutcome,
   TEAM_ADMIN_REQUIRED,
 } from "@/server";
+import type { Preparation } from "@/shell";
 import type { Connectivity } from "@/signals";
 import type { DeviceStorage } from "@/storage";
 import { type People, peopleOf, type ServerPeopleTeam } from "./people";
@@ -25,6 +27,9 @@ import {
   type TeamSummary,
   type TeamView,
   type TeamWrite,
+  teamIdOfPath,
+  teamJoinKeyOf,
+  teamKeyOf,
   teamOf,
 } from "./team";
 import { createTeamList } from "./team-list";
@@ -162,6 +167,42 @@ export function createTeams(deps: {
     return result;
   };
 
+  // 1つのチーム。見つからない(読めない)チームはnull。team_invitesはチームごとに0か1行で、管理者でなければ行の判定によりnullになる。
+  const loadTeam = (teamId: string) =>
+    content.fetchContent(({ userId }) =>
+      readOf(
+        database.select({
+          table: "teams",
+          columns: TEAM_COLUMNS,
+          filters: [{ op: "eq", column: "id", value: teamId }],
+          single: "maybe",
+        }),
+        (data): TeamView | null => {
+          const row = data as ServerTeam | null;
+          return row && { selfId: userId, team: teamOf(row) };
+        },
+      ),
+    );
+
+  // 招待の先のチームの名前と、名前を決めた管理者の名前(加わった順)と、メンバーの人数。参加はしない。
+  const lookupInvite = (inviteCode: string) =>
+    content.fetchContent(() =>
+      matchOf(
+        database.rpc("lookup_team_invite", {
+          p_invite_code: inviteCode,
+        }),
+        (data): TeamInvitation => {
+          const [row] =
+            data as FunctionsOf<"teams">["lookup_team_invite"]["Returns"];
+          return {
+            name: row.name,
+            adminNames: row.admin_names,
+            memberCount: row.member_count,
+          };
+        },
+      ),
+    );
+
   return {
     list,
     section: createTeamSectionState(deps.storage),
@@ -174,45 +215,23 @@ export function createTeams(deps: {
         ),
       ),
     whenOnline,
-    // 1つのチーム。見つからない(読めない)チームはnull。team_invitesはチームごとに0か1行で、管理者でなければ行の判定によりnullになる。
-    loadTeam: (teamId: string) =>
-      content.fetchContent(({ userId }) =>
-        readOf(
-          database.select({
-            table: "teams",
-            columns: TEAM_COLUMNS,
-            filters: [{ op: "eq", column: "id", value: teamId }],
-            single: "maybe",
-          }),
-          (data): TeamView | null => {
-            const row = data as ServerTeam | null;
-            return row && { selfId: userId, team: teamOf(row) };
-          },
-        ),
-      ),
+    loadTeam,
+    lookupInvite,
+    // 画面を描く前に要る内容の準備を始める。チームの準備が要らない経路はnull。
+    prepare(url: URL): Preparation | null {
+      if (url.pathname === TEAMS_JOIN_PATH) {
+        const code = inviteCodeOf(url.searchParams);
+        return { key: teamJoinKeyOf(code), result: lookupInvite(code) };
+      }
+      if (framePathOf(url.pathname) !== TEAM_FRAME_PATH) return null;
+      const teamId = teamIdOfPath(url.pathname);
+      return { key: teamKeyOf(teamId), result: loadTeam(teamId) };
+    },
     // 作成は、チームのIDを返す。
     createTeam: (name: string) =>
       thenRefreshList(
         write(() =>
           writeOf(database.rpc("create_team", { p_name: name }), idOf),
-        ),
-      ),
-    // 招待の先のチームの名前と、名前を決めた管理者の名前(加わった順)と、メンバーの人数。参加はしない。
-    lookupInvite: (inviteCode: string) =>
-      content.fetchContent(() =>
-        matchOf(
-          database.rpc("lookup_team_invite", {
-            p_invite_code: inviteCode,
-          }),
-          (data): TeamInvitation => {
-            const [row] =
-              data as FunctionsOf<"teams">["lookup_team_invite"]["Returns"];
-            return {
-              name: row.name,
-              adminNames: row.admin_names,
-              memberCount: row.member_count,
-            };
-          },
         ),
       ),
     // 加入は、チームのIDを返す。

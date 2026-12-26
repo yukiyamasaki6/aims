@@ -4,10 +4,13 @@ import { createContext, type ReactNode, useContext } from "react";
 import type { PageNavigation } from "@/shell";
 import type { BrowserInvitation } from "./browser-invitation";
 
-// 招待の受け渡しの機能と、コードの入力・参加の後の移動。
+// 招待の受け渡しの機能と、コードの入力・参加の後の移動と、参加の画面の準備の結果。
 type InvitationContextValue = {
   invitation: BrowserInvitation;
-  navigation: Pick<PageNavigation, "begin" | "go" | "replace">;
+  navigation: Pick<
+    PageNavigation,
+    "begin" | "go" | "replace" | "arrival" | "watch"
+  >;
 };
 
 const InvitationContext = createContext<InvitationContextValue | null>(null);

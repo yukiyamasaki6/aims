@@ -14,7 +14,6 @@ import {
 import {
   DistanceCards,
   RoundCards,
-  RoundCardsSkeleton,
   type RoundListItem,
   RowNotice,
   useLocalList,
@@ -23,7 +22,7 @@ import {
 } from "@/rounds";
 import { ScreenFrame } from "@/shell";
 import type { People } from "@/teams";
-import { FetchState } from "@/ui";
+import { FetchState, WaitingSpinner } from "@/ui";
 import { useHistory } from "./history-context";
 import { HistoryControls } from "./history-controls";
 import { HistoryExportDialog } from "./history-export";
@@ -45,7 +44,7 @@ export function HistoryScreen() {
     <Suspense
       fallback={
         <HistoryFrame>
-          <RoundCardsSkeleton />
+          <WaitingSpinner waiting />
         </HistoryFrame>
       }
     >
@@ -157,10 +156,9 @@ function HistoryTail({
   }
   return (
     <div ref={tailRef}>
-      {more.status === "loading" ? (
-        <RoundCardsSkeleton />
-      ) : (
-        more.status !== "idle" && <FetchState view={more} onRetry={onRetry} />
+      <WaitingSpinner waiting={more.status === "loading"} />
+      {(more.status === "offline" || more.status === "error") && (
+        <FetchState view={more} retrying={false} onRetry={onRetry} />
       )}
     </div>
   );
@@ -265,10 +263,13 @@ function HistoryScreenBody() {
     >
       <div>
         {/* 一覧の本体。取得の状態、0件、カードと末尾。 */}
-        {content.rest?.status === "loading" ? (
-          <RoundCardsSkeleton />
-        ) : content.rest ? (
-          <FetchState view={content.rest} onRetry={pages.retry} />
+        <WaitingSpinner waiting={content.rest?.status === "loading"} />
+        {content.rest?.status === "loading" ? null : content.rest ? (
+          <FetchState
+            view={content.rest}
+            retrying={false}
+            onRetry={pages.retry}
+          />
         ) : content.rounds.length === 0 && !content.hasMore ? (
           <RowNotice>{t("historyEmpty")}</RowNotice>
         ) : (

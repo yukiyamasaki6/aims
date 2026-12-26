@@ -3,6 +3,7 @@ import { JoinFlow } from "@/invitation";
 import { TEAMS_PATH, teamPath } from "@/routes";
 import { AppLink } from "@/shell";
 import { buttonVariants, cn } from "@/ui";
+import { teamJoinKeyOf } from "./team";
 import { BackToTeams } from "./team-layout";
 import { useTeams } from "./teams-context";
 
@@ -14,6 +15,7 @@ export function TeamJoinScreen() {
     <JoinFlow
       title={t("joinTeam")}
       back={<BackToTeams />}
+      arrivalKeyOf={teamJoinKeyOf}
       lookup={teams.lookupInvite}
       join={teams.joinTeam}
       whenOnline={teams.whenOnline}

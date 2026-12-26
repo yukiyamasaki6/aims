@@ -6,16 +6,22 @@ import {
   type SignedInReader,
   whenOnlineOf,
 } from "@/action";
+import { inviteCodeOf } from "@/invitation";
+import { ROUNDS_JOIN_PATH } from "@/routes";
 import type { DatabaseGateway, DbSchemaOf } from "@/server";
 import type { IdentityReader } from "@/session";
-import type { PageNavigation } from "@/shell";
+import type { PageNavigation, Preparation } from "@/shell";
 import type { Clock, Connectivity, UniqueIds, Visibility } from "@/signals";
 import type { DeviceStorage } from "@/storage";
 import { createRoundRecords, type RoundRecords } from "./ledger";
-import { createMembership, type Membership } from "./membership";
+import {
+  createMembership,
+  type Membership,
+  prepareRoundJoin,
+} from "./membership";
 import { createReference, type Reference } from "./reference";
 import type { TargetFaceOption } from "./rules";
-import type { ScorecardDeps } from "./scorecard";
+import { prepareRound, roundIdOfPath, type ScorecardDeps } from "./scorecard";
 import { createRoundStart, type RoundStart } from "./start";
 
 // 入口が渡す依存。土台の実装。
@@ -35,13 +41,18 @@ export type RoundsDeps = {
   clock: Clock;
   ids: UniqueIds;
   // 画面の移動(開始の後に詳細の画面へ移る。詳細の完了・削除・外れた後に一覧へ移る)。
-  pageNavigation: Pick<PageNavigation, "begin" | "go" | "replace" | "rewrite">;
+  pageNavigation: Pick<
+    PageNavigation,
+    "begin" | "go" | "replace" | "rewrite" | "arrival" | "watch" | "wait"
+  >;
 };
 
 // 入口と履歴が読む、ラウンドの記録の能力の生成物。
 export type Rounds = {
   // サインイン済みの文書の起動時に、端末の識別情報の利用者で、端末の記録の持ち主を始める。1度だけ呼ぶ。
   start(userId: string): void;
+  // 画面を描く前に要る内容の準備を始める。ラウンドの準備が要らない経路はnull。
+  prepare(url: URL): Preparation | null;
   // 端末の記録の利用者(セッションの「記録の利用者か」の確かめへ渡す)。始める前はnull。
   user(): string | null;
   // 呼んだ時点までの変更の保存の完了を待つ(版の切替の前に待つ)。
@@ -101,6 +112,16 @@ export function createRounds(deps: RoundsDeps): Rounds {
   });
   const rounds: Rounds = {
     start: records.start,
+    prepare(url) {
+      if (url.pathname === ROUNDS_JOIN_PATH)
+        return prepareRoundJoin(inviteCodeOf(url.searchParams), membership);
+      const roundId = roundIdOfPath(url.pathname);
+      if (roundId === null) return null;
+      return prepareRound(roundId, {
+        records,
+        fetchTargetFaces: reference.targetFaces.fetch,
+      });
+    },
     user: records.user,
     settled: records.settled,
     onOutdated: records.onOutdated,

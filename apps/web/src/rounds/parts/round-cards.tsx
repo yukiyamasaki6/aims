@@ -11,7 +11,6 @@ import {
   DropdownMenuTrigger,
   ROW_SEPARATOR_CLASS,
   ROW_SHAPE_CLASS,
-  Skeleton,
 } from "@/ui";
 import type { CategoryOption, WeatherOption, WindOption } from "../rules";
 import type { DistanceListItem, RoundListItem } from "./card-items";
@@ -38,24 +37,6 @@ const listClassName = "-mx-3";
 // 一覧の幅を、列の出し分けの段階(cardStages)の基準にする。
 const cardListClassName = `@container ${listClassName}`;
 const rowClassName = `relative flex items-center ${cardLayout.padding} text-card-foreground transition-colors hover:bg-muted/60 ${ROW_SHAPE_CLASS}`;
-
-// 読み込み後の行と同じ高さ(境界線を含む)・同じ左右の位置の線で、間隔0の3行。棒の左端は、ほかの画面の仮表示とそろえる。
-export function RoundCardsSkeleton() {
-  return (
-    <div className={listClassName}>
-      {[0, 1, 2].map((i) => (
-        <div
-          key={i}
-          data-testid="round-skeleton-row"
-          className={cn("flex items-center px-6", ROW_SEPARATOR_CLASS)}
-          style={{ height: cardLayout.pitchPx }}
-        >
-          <Skeleton className="h-4 w-36" />
-        </div>
-      ))}
-    </div>
-  );
-}
 
 // 末尾と0件の文言。行1つと同じ幅・高さ(境界線を含む)の領域の上下左右の中央に置く。境界線は引かない。
 export function RowNotice({ children }: { children: string }) {

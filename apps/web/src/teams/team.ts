@@ -9,6 +9,10 @@ export type TeamSummary = Pick<Tables<"teams">, "id" | "name">;
 
 type TeamMember = { userId: string; name: string; role: TeamRole };
 
+// 画面の準備の結果を受け取る鍵。
+export const teamKeyOf = (teamId: string) => `team:${teamId}`;
+export const teamJoinKeyOf = (code: string) => `team-join:${code}`;
+
 // 1つのチーム。招待コードは、無いとき(期限切れを含む)、読む人が管理者でないときはnull。
 export type Team = TeamSummary & {
   invite: InviteCode | null;

@@ -41,7 +41,13 @@ export function ChangeUserNameForm({ onBack }: { onBack: () => void }) {
               />
             </div>
           ) : (
-            failure && <FetchState view={{ status: failure }} onRetry={retry} />
+            failure && (
+              <FetchState
+                view={{ status: failure }}
+                retrying={false}
+                onRetry={retry}
+              />
+            )
           )}
         </main>
       </div>

@@ -10,7 +10,6 @@ export { useRoundCardDelete } from "./round-card-delete";
 export {
   DistanceCards,
   RoundCards,
-  RoundCardsSkeleton,
   RowNotice,
 } from "./round-cards";
 export {

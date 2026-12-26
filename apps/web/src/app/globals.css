@@ -57,30 +57,36 @@
   }
 }
 
-/* 取得中の枠。帯は縦から20度傾いた「/」(110deg)で、幅480pxのタイルを横に繰り返して動かし、
-   枠の幅によらず同じ速さにする。帯の定義は動きを減らさない設定のときだけ置き、
-   低減時は静的な枠にする。 */
-@utility skeleton {
-  background-color: var(--muted);
+/* 画面の一番上の待ちの線(`MoveLine`)。待ちが0.5秒続いたら出し、0.3秒で10%まで、その後20秒で40%まで伸ばす。
+   終わりは、伸びる動きを残したまま、その時点の幅から右端まで0.3秒で伸ばし(始点を書かない)、後半の0.15秒で消す。 */
+.move-line[data-state="waiting"] > * {
+  animation: move-line-grow 20s linear 0.5s forwards;
+}
 
-  @media (prefers-reduced-motion: no-preference) {
-    background-image: linear-gradient(
-      110deg,
-      transparent calc(50% - 48px),
-      color-mix(in oklch, var(--foreground) 7%, transparent) 50%,
-      transparent calc(50% + 48px)
-    );
-    background-size: 480px 100%;
-    background-repeat: repeat-x;
-    animation: skeleton-wave 1.6s linear infinite;
+.move-line[data-state="ending"] > * {
+  animation:
+    move-line-grow 20s linear 0.5s forwards,
+    move-line-finish 0.3s ease-out forwards,
+    move-line-fade 0.15s ease-in 0.15s forwards;
+}
+
+@keyframes move-line-grow {
+  1.5% {
+    width: 10%;
+  }
+  to {
+    width: 40%;
   }
 }
 
-@keyframes skeleton-wave {
-  from {
-    background-position-x: 0;
-  }
+@keyframes move-line-finish {
   to {
-    background-position-x: 480px;
+    width: 100%;
+  }
+}
+
+@keyframes move-line-fade {
+  to {
+    opacity: 0;
   }
 }
