@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import type { FetchResult } from "@/action";
-import { TEAMS_PATH } from "@/routes";
+import { TEAMS_PATH, teamPath } from "@/routes";
 import { ScreenFrame, useArrival } from "@/shell";
 import {
   ActionRowList,
@@ -229,10 +229,10 @@ function TeamDialogs({
   const teams = useTeams();
   const navigation = useTeamsNavigation();
   // 脱退・削除の後に、戻る操作でその画面に戻らないように、参加と作成の入力の画面へ置き換えで移る。
-  // 押した時点で呼ぶ。処理の間に画面を移す別の操作があれば、移らない。
-  const leavingToTeams = () => {
-    const isLast = navigation.begin();
-    return async () => isLast() && (await navigation.replace(TEAMS_PATH));
+  // 既に別の画面へ移っていれば、移さない。
+  const leaveToTeams = () => {
+    if (window.location.pathname === teamPath(team.id))
+      void navigation.replace(TEAMS_PATH);
   };
   // 確認ダイアログの無い操作(メンバーの行)の失敗も、拒否と同じ形のダイアログで出す。
   const refused = dialog === "refused" || (dialog === null && failure !== null);
@@ -251,11 +251,7 @@ function TeamDialogs({
         description={t("leaveConfirm")}
         confirmLabel={t("leaveConfirmSubmit")}
         onConfirm={() =>
-          void run(
-            "leaveTeam",
-            () => teams.leaveTeam(team.id),
-            leavingToTeams(),
-          )
+          void run("leaveTeam", () => teams.leaveTeam(team.id), leaveToTeams)
         }
       />
       <BlockingConfirmDialog
@@ -263,11 +259,7 @@ function TeamDialogs({
         open={dialog === "delete"}
         description={t("deleteTeamConfirm")}
         onConfirm={() =>
-          void run(
-            "deleteTeam",
-            () => teams.deleteTeam(team.id),
-            leavingToTeams(),
-          )
+          void run("deleteTeam", () => teams.deleteTeam(team.id), leaveToTeams)
         }
       />
       <Dialog

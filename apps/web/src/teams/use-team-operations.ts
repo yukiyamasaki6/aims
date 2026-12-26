@@ -28,29 +28,24 @@ export function useTeamOperations<Dialog>(reload: () => void) {
   const { failure, setFailure } = operation;
   const textOf = useFailureText();
 
-  // `leave`は画面を移る操作の移り方で、移ったら真を返す。移るまでと移った後は処理中のままにし(処理中は、操作の部品を押せない)、読み直さない。
-  // 移らなかった成功、ほかの成功と全ての失敗の後は、画面のデータを読み直す。
+  // `leave`は画面を移る操作の移り方で、成功したときは読み直さずに移り、移るまで処理中のままにする(処理中は、操作の部品を押せない)。
+  // ほかの成功と全ての失敗の後は、画面のデータを読み直す。
   async function run<T>(
     name: TeamOperation,
     send: () => Promise<TeamResult<T>>,
-    leave?: (data: T) => Promise<boolean>,
+    leave?: (data: T) => void,
   ) {
-    const { result, moved } = await operation.run(
+    const result = await operation.run(
       name,
-      async () => {
-        const result = await send();
-        const moved =
-          result.status === "ok" &&
-          leave !== undefined &&
-          (await leave(result.data));
-        return { result, moved };
-      },
-      ({ result }) =>
-        result.status === "ok" ? null : textOf(name, result.status),
-      ({ moved }) => moved,
+      send,
+      (sent) => (sent.status === "ok" ? null : textOf(name, sent.status)),
+      (sent) => sent.status === "ok" && leave !== undefined,
     );
-    if (result.status === "ok") setDialog(null);
-    if (!moved) reload();
+    if (result.status === "ok") {
+      setDialog(null);
+      if (leave) return leave(result.data);
+    }
+    reload();
   }
 
   // `failureText`を渡すと、開くと同時にダイアログの中の失敗にする(管理者が自分1人のときの直接の拒否)。送らず、読み直さない。

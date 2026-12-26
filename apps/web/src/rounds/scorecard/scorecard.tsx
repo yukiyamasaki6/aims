@@ -53,15 +53,7 @@ type ScorecardProps = {
 };
 
 // 表示できるラウンドの画面。ラウンドの変更は、記録の持ち主の意図として渡す(表示中だけ描くため、意図は表示中にだけ起きる)。
-export function Scorecard({
-  roundId,
-  state,
-  targetFaces,
-  reopen,
-}: ScorecardProps & {
-  // ラウンドを取り直し、結果(見つからない、失敗を含む)をこの画面に出す。
-  reopen: () => void;
-}) {
+export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
   // 読むだけのラウンドは、入力中でも矢を指さず、設定のダイアログを開かない。
   const inProgress = isRoundInProgress(state) && !state.readOnly;
   const input = useShotInput(roundId, state, inProgress);
@@ -104,7 +96,6 @@ export function Scorecard({
           roundId={roundId}
           state={state}
           targetFaces={targetFaces}
-          reopen={reopen}
           onShooters={() => setMembersOpen(true)}
         />
       }
@@ -229,9 +220,8 @@ function ScorecardActions({
   roundId,
   state,
   targetFaces,
-  reopen,
   onShooters,
-}: ScorecardProps & { reopen: () => void; onShooters: () => void }) {
+}: ScorecardProps & { onShooters: () => void }) {
   const records = useRoundRecords();
   const { navigation } = useScorecardDeps();
   const origin = useRoundOrigin();
@@ -254,21 +244,15 @@ function ScorecardActions({
             roundId={roundId}
             onShooters={target ? onShooters : null}
             shared={state.owners.length > 1}
-            // 外れたら、記録を複製したときは複製先の詳細へ、しないときは遷移元へ置き換えて移る。確定を押した後に画面を移す別の操作があれば、移らない。
-            // 移らなければ取り直す。この後に元の保持が終わって内容が無くなるので、残った画面は、取り直しの結果を示す。
-            onLeave={() => {
-              const isLast = navigation.begin();
-              return async (newRoundId) => {
-                const moved =
-                  isLast() &&
-                  (await navigation.replace(
-                    newRoundId
-                      ? roundPath(newRoundId, origin)
-                      : originPathOf(origin),
-                  ));
-                if (!moved) reopen();
-                return moved;
-              };
+            // 外れたら、記録を複製したときは複製先の詳細へ、しないときは遷移元へ置き換えて移る。
+            // 外れたラウンドには残れないので、ここに居る間は、待つ移動が途中でやめられても必ず移る。既に別の画面へ移っていれば、移さない。
+            onLeft={async (newRoundId) => {
+              const target = newRoundId
+                ? roundPath(newRoundId, origin)
+                : originPathOf(origin);
+              let moved = false;
+              while (!moved && window.location.pathname === roundPath(roundId))
+                moved = await navigation.replace(target);
             }}
             // 削除は保存と送信の完了を待たず、遷移元へ置き換えて移る。
             onDelete={() => {
