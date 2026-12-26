@@ -81,7 +81,7 @@ const panelTeam = (page: Page, name: string) =>
 // /teamsの招待コードの欄にコードを入れて、参加の画面へ進む。
 async function enterInviteCode(page: Page, code: string) {
   await page.getByLabel(invitationText("codeLabel")).fill(code);
-  await button(page, invitationText("next")).click();
+  await button(page, invitationText("join")).click();
 }
 
 // 確認のダイアログの確定を押す。

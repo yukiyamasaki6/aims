@@ -41,8 +41,8 @@ function deferredReply() {
 const codeInput = () =>
   screen.getByRole("textbox", { name: invitationText("codeLabel") });
 const nameInput = () => screen.getByRole("textbox", { name: t("teamName") });
-const nextButton = () =>
-  screen.getByRole("button", { name: invitationText("next") });
+const joinButton = () =>
+  screen.getByRole("button", { name: invitationText("join") });
 const createButton = () => screen.getByRole("button", { name: t("create") });
 const nameSetup = () =>
   screen.queryByRole("dialog", { name: profileText("setupTitle") });
@@ -115,7 +115,7 @@ describe("TeamsScreen", () => {
     });
   });
 
-  describe("招待コードで参加", () => {
+  describe("既存のチームに参加", () => {
     it("ユーザー名が未設定でも、入力のままのコードの参加の画面へ1回進み、照会も書き込みもしない", async () => {
       // Given
       const user = userEvent.setup();
@@ -123,7 +123,7 @@ describe("TeamsScreen", () => {
       await user.type(codeInput(), "abcd-oil1-2345");
 
       // When
-      await user.click(nextButton());
+      await user.click(joinButton());
       await settle();
 
       // Then
@@ -141,7 +141,7 @@ describe("TeamsScreen", () => {
       const rig = await show();
 
       // When
-      await user.click(nextButton());
+      await user.click(joinButton());
 
       // Then
       expect(rig.browser.navigation.go).not.toHaveBeenCalled();
@@ -151,7 +151,7 @@ describe("TeamsScreen", () => {
     });
   });
 
-  describe("チームを作成", () => {
+  describe("新しくチームを作成", () => {
     it("チーム名で1回作成し、返ったIDのチームの画面へ履歴を積んで進む", async () => {
       // Given
       const user = userEvent.setup();
