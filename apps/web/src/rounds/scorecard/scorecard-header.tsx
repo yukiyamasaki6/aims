@@ -12,7 +12,11 @@ import {
   DropdownMenuTrigger,
   EditableName,
 } from "@/ui";
-import { RoundInviteDialog, RoundLeaveDialog } from "../membership";
+import {
+  type AfterLeave,
+  RoundInviteDialog,
+  RoundLeaveDialog,
+} from "../membership";
 import { NAME_MAX_LENGTH } from "../rules";
 
 // 箱の左を、ヘッダーのタイトルの左の余白(6px)のうち3pxだけ左へ出す。残る3pxは、フォーカスの縁がタイトルの枠で切れない余裕である。
@@ -77,17 +81,18 @@ export function RoundInviteButton({
 }
 
 // ラウンドのメニュー。「射手を登録」(`onShooters`がnullなら出さない)と、ほかに所有者がいる(`shared`)ときは「ラウンドから抜ける」、いないときは「ラウンドを削除」を出す。確認のダイアログは項目が替わっても開いたままにし、開いている間だけ描く。
+// `onLeave`は、外れる確定を押した時点で呼び、外れた後の移動を受け取る。移らなければ、確認を閉じる。
 export function RoundMenu({
   roundId,
   shared,
-  onLeft,
+  onLeave,
   onDelete,
   onShooters,
 }: {
   roundId: string;
   shared: boolean;
   onShooters: (() => void) | null;
-  onLeft: (newRoundId: string | null) => void;
+  onLeave: () => AfterLeave;
   onDelete: () => void;
 }) {
   const t = useTranslations("rounds");
@@ -131,7 +136,14 @@ export function RoundMenu({
         <RoundLeaveDialog
           onClose={() => setLeaveOpen(false)}
           roundId={roundId}
-          onLeft={onLeft}
+          onConfirm={() => {
+            const move = onLeave();
+            return async (newRoundId) => {
+              const moved = await move(newRoundId);
+              if (moved === false) setLeaveOpen(false);
+              return moved !== false;
+            };
+          }}
         />
       )}
       <ConfirmDialog

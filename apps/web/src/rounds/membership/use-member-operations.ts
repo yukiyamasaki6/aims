@@ -8,6 +8,7 @@ import {
   type MemberWrite,
   memberFailureOf,
 } from "./member-outcome";
+import type { AfterLeave } from "./membership";
 import { useMembership } from "./membership-context";
 
 // 処理中の操作。番号の変更は、対象の所有者と選んだ番号を持つ。
@@ -43,19 +44,18 @@ function useMemberOperation() {
 }
 
 // ラウンドから外れる操作と、その処理中の状態と、示す失敗。
-// `onLeft`は、外れた後の動き(詳細なら複製先か遷移元への移動、カードなら確認を閉じて一覧に留まる)で、外れる手順の(2)で呼ぶ。
-export function useRoundLeave(
-  roundId: string,
-  onLeft: (newRoundId: string | null) => void,
-) {
+// `onConfirm`は、確定を押した時点で呼び、外れた後の動き(詳細なら複製先か遷移元への移動、カードなら確認を閉じて一覧に留まる)を受け取る。動きは、外れる手順の中で呼ぶ。
+export function useRoundLeave(roundId: string, onConfirm: () => AfterLeave) {
   const membership = useMembership();
   const { run, ...operation } = useMemberOperation();
   return {
     ...operation,
-    leave: (keep: boolean) =>
-      run({ operation: "leave" }, () =>
+    leave(keep: boolean) {
+      const onLeft = onConfirm();
+      return run({ operation: "leave" }, () =>
         membership.leave(roundId, keep, onLeft),
-      ),
+      );
+    },
   };
 }
 

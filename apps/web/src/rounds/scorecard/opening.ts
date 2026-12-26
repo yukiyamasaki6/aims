@@ -64,10 +64,7 @@ function openingViewOf(
   }
 }
 
-function createRoundOpening(
-  roundId: string,
-  deps: OpeningDeps,
-): RoundOpening {
+function createRoundOpening(roundId: string, deps: OpeningDeps): RoundOpening {
   const { records } = deps;
   const listeners = new Set<() => void>();
   let stopWatch: (() => void) | null = null;
