@@ -16,16 +16,10 @@ export function TeamsScreen() {
         <section>
           <SectionHeading>{t("joinByCodeHeading")}</SectionHeading>
           <InviteCodeForm pathOf={teamInvitePath} />
-          <p className="mt-3 text-muted-foreground text-sm">
-            {t("joinByCodeNote")}
-          </p>
         </section>
-        <section>
+        <section className="border-t pt-6">
           <SectionHeading>{t("createTeam")}</SectionHeading>
           <TeamCreateForm />
-          <p className="mt-3 text-muted-foreground text-sm">
-            {t("createTeamNote")}
-          </p>
         </section>
       </TeamBody>
     </ScreenFrame>

@@ -12,8 +12,6 @@ export const teams = {
   toList: "招待コードを入力",
   sharingNote: "チームメンバーは、互いにラウンドを閲覧できます",
   joinByCodeHeading: "招待コードで参加",
-  joinByCodeNote: "招待リンクやQRコードからも参加できます",
-  createTeamNote: "作成した人が管理者になり、仲間を招待できます",
   invite: "チームに招待",
   inviteNote: "・チームメンバーは、互いにラウンドを閲覧できます",
   inviteShareText: "AIMSでチームに参加しませんか？",
