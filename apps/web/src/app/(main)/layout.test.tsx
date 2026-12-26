@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
@@ -20,6 +21,11 @@ const supabase = vi.hoisted(() => {
   > = [];
   return { listeners, getSession: vi.fn(), createClient: vi.fn() };
 });
+// 所属するチームの一覧の問い合わせへの応答と、問い合わせの回数。
+const teamsTable = vi.hoisted(() => ({
+  rows: [] as { id: string; name: string }[],
+  reads: 0,
+}));
 vi.mock("@supabase/supabase-js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   createClient: supabase.createClient,
@@ -33,17 +39,25 @@ vi.mock("next/navigation", () => ({
 // 能力の画面は、それぞれの単位のテストで確かめるため、どの画面かだけを描く代役に差し替える。
 vi.mock("@/teams", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  TeamsScreen: () => <p>チームの一覧の画面</p>,
+  TeamsScreen: () => <p>チームに参加の画面</p>,
   TeamJoinScreen: () => <p>チームの参加の画面</p>,
   TeamScreen: () => <p>チームの画面</p>,
 }));
-vi.mock("@/rounds", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  RoundsHomeScreen: () => <p>ラウンドのホームの画面</p>,
-  RoundStartScreen: () => <p>ラウンドの開始の画面</p>,
-  RoundDetailScreen: () => <p>ラウンドの詳細の画面</p>,
-  RoundJoinScreen: () => <p>ラウンドの参加の画面</p>,
-}));
+vi.mock("@/rounds", async (importOriginal) => {
+  const { ScreenFrame } = await import("@/shell");
+  return {
+    ...(await importOriginal<object>()),
+    RoundsHomeScreen: () => <p>ラウンドのホームの画面</p>,
+    // 左のパネルを開くボタンは画面の枠が置くため、テストの起点の画面だけは枠を持つ。
+    RoundStartScreen: () => (
+      <ScreenFrame title="開始">
+        <p>ラウンドの開始の画面</p>
+      </ScreenFrame>
+    ),
+    RoundDetailScreen: () => <p>ラウンドの詳細の画面</p>,
+    RoundJoinScreen: () => <p>ラウンドの参加の画面</p>,
+  };
+});
 vi.mock("@/history", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   HistoryScreen: () => <p>履歴の画面</p>,
@@ -101,13 +115,44 @@ function emit(event: string, userId: string | null) {
 
 const IDENTITY_KEY = "aims:local-user-id";
 
+// 一覧の問い合わせ(teamsのid, name)だけに応える接続の問い合わせ。ほかの表は、この入口のテストの範囲外で、読めない。
+function fromTeams(table: string) {
+  if (table !== "teams") throw new Error(`unexpected table: ${table}`);
+  let columns = "";
+  const builder: Record<string, unknown> = new Proxy(
+    {},
+    {
+      get(_, method) {
+        if (method === "then") {
+          return (resolve: (value: unknown) => void) => {
+            if (columns === "id, name") teamsTable.reads += 1;
+            resolve({
+              data: columns === "id, name" ? [...teamsTable.rows] : [],
+              error: null,
+              status: 200,
+            });
+          };
+        }
+        return (...args: unknown[]) => {
+          if (method === "select") columns = String(args[0]);
+          return builder;
+        };
+      },
+    },
+  );
+  return builder;
+}
+
 // jsdomにmatchMediaが無いため、入口の表示領域の補償が読む名前を、タブ(補償しない)の偽物で差す。
 let viewport: FakeViewport;
 
 beforeEach(() => {
   viewport = installFakeViewport();
   supabase.listeners.length = 0;
+  teamsTable.rows = [{ id: "team-1", name: "朝練" }];
+  teamsTable.reads = 0;
   supabase.createClient.mockImplementation(() => ({
+    from: fromTeams,
     auth: {
       getSession: supabase.getSession,
       onAuthStateChange: (listener: (typeof supabase.listeners)[number]) => {
@@ -141,7 +186,7 @@ describe("MainLayout", () => {
     const Id = "123e4567-e89b-12d3-a456-426614174000";
 
     it.each([
-      ["/teams", "チームの一覧の画面"],
+      ["/teams", "チームに参加の画面"],
       ["/teams/join", "チームの参加の画面"],
       [`/teams/${Id}`, "チームの画面"],
     ])("パスが%sのとき、%sを描く", async (pathname, name) => {
@@ -202,8 +247,118 @@ describe("MainLayout", () => {
       view.rerender(<MainLayout />);
 
       // Then
-      expect(screen.getByText("チームの一覧の画面")).toBeInTheDocument();
+      expect(screen.getByText("チームに参加の画面")).toBeInTheDocument();
       expect(screen.queryByText("チームの参加の画面")).toBeNull();
+    });
+  });
+
+  describe("左のパネルの所属するチーム", () => {
+    // 左のパネルは、ドロワーと縦の列に同じ行を描く。
+    const rows = (name: string) => screen.queryAllByRole("link", { name });
+    const navigationText = translatorFor("navigation");
+    const buttons = (key: "leftPanelOpenMenu" | "leftPanelCloseMenu") =>
+      screen.getAllByRole("button", { name: navigationText(key) });
+    const Changed = [{ id: "team-2", name: "夜練" }];
+
+    async function open() {
+      const view = renderLayout();
+      await flush();
+      return view;
+    }
+
+    it("開くと、一覧を読み、左のパネルに行を出す", async () => {
+      // Given
+
+      // When
+      await open();
+
+      // Then
+      expect(teamsTable.reads).toBeGreaterThan(0);
+      expect(rows("朝練")).toHaveLength(2);
+    });
+
+    it("ドロワーを開くと、一覧を読み直して出す", async () => {
+      // Given
+      const user = userEvent.setup();
+      await open();
+      teamsTable.rows = Changed;
+
+      // When
+      await user.click(buttons("leftPanelOpenMenu")[0]);
+      await flush();
+
+      // Then
+      expect(rows("夜練")).toHaveLength(2);
+      expect(rows("朝練")).toHaveLength(0);
+    });
+
+    it("列を閉じてから開くと、一覧を読み直して出す", async () => {
+      // Given
+      const user = userEvent.setup();
+      await open();
+      const before = buttons("leftPanelOpenMenu");
+      // 閉じるボタンは、ドロワー、列の順に並ぶ。
+      await user.click(buttons("leftPanelCloseMenu")[1]);
+      const railMenu = buttons("leftPanelOpenMenu").find(
+        (button) => !before.includes(button),
+      ) as HTMLElement;
+      teamsTable.rows = Changed;
+
+      // When
+      await user.click(railMenu);
+      await flush();
+
+      // Then
+      expect(rows("夜練")).toHaveLength(2);
+    });
+
+    it("パスが変わると、一覧を読み直して出す", async () => {
+      // Given
+      const view = await open();
+      teamsTable.rows = Changed;
+
+      // When
+      window.history.pushState(null, "", "/teams");
+      view.rerender(<MainLayout />);
+      await flush();
+
+      // Then
+      expect(rows("夜練")).toHaveLength(2);
+    });
+
+    it("ドロワーの見出し「チーム」を押すと、ドロワーと列の両方で行と「チームに参加」が無くなり、ドロワーは開いたままである", async () => {
+      // Given
+      const user = userEvent.setup();
+      await open();
+      await user.click(buttons("leftPanelOpenMenu")[0]);
+      await flush();
+      // jsdomはCSSを当てないため、開いたドロワーは本文領域のinertで確かめる。
+      const inertBefore = document.querySelector("[inert]") !== null;
+      expect(rows("チームに参加")).toHaveLength(2);
+
+      // When
+      await user.click(
+        screen.getAllByRole("button", { name: "チーム" })[0] as HTMLElement,
+      );
+
+      // Then
+      expect(rows("朝練")).toHaveLength(0);
+      expect(rows("チームに参加")).toHaveLength(0);
+      expect(inertBefore).toBe(true);
+      expect(document.querySelector("[inert]")).not.toBeNull();
+    });
+
+    it("同じパスで描き直しても、一覧を読み直さない", async () => {
+      // Given
+      const view = await open();
+      const reads = teamsTable.reads;
+
+      // When
+      view.rerender(<MainLayout />);
+      await flush();
+
+      // Then
+      expect(teamsTable.reads).toBe(reads);
     });
   });
 

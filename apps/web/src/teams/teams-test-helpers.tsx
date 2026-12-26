@@ -17,6 +17,7 @@ import {
   createManualClock,
   type FakeConnectivity,
 } from "@/signals/signals-test-helpers";
+import { createStorage } from "@/storage";
 import type { ServerPeopleTeam } from "./people";
 import type { ServerTeam, TeamRole } from "./team";
 import {
@@ -297,6 +298,9 @@ function createFakeTeamsDatabase(
         0,
       ),
     // 別の端末での変更を表す。
+    addTeam(team: FakeTeam) {
+      teams = [...teams, structuredClone(team)];
+    },
     removeTeam(teamId: string) {
       teams = teams.filter((team) => team.id !== teamId);
     },
@@ -353,6 +357,7 @@ export function createTeamsRig(
     database: fake.database,
     content,
     connectivity,
+    storage: createStorage(),
   });
   const profile = createProfile({
     database: fake.database as unknown as Parameters<

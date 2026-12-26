@@ -2,6 +2,7 @@
 export type { People, PeopleTeam } from "./people";
 export { TeamJoinScreen } from "./team-join-screen";
 export { TeamScreen } from "./team-screen";
+export { TeamSection, useTeamListUpdates } from "./team-section";
 export type { Teams } from "./teams";
 export { createTeams } from "./teams";
 export { TeamsProvider } from "./teams-context";

@@ -5,7 +5,10 @@ import { type FetchResult, whenOnlineOf } from "@/action";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { ProfileProvider } from "@/profile";
-import { createProfileRig } from "@/profile/profile-test-helpers";
+import {
+  createProfileRig,
+  PROFILE_FAILED,
+} from "@/profile/profile-test-helpers";
 import { createFakeConnectivity } from "@/signals/signals-test-helpers";
 import { createFakeBrowserInvitation } from "./browser-invitation-test-helpers";
 import { InvitationProvider } from "./invitation-context";
@@ -323,37 +326,225 @@ describe("JoinFlow", () => {
   });
 
   describe("ユーザー名", () => {
+    const queryNameSetup = () =>
+      screen.queryByRole("dialog", { name: profileText("setupTitle") });
+    // ダイアログの後ろの「参加」(支援技術から隠れる)。
+    const hiddenJoinButton = () =>
+      screen.getByRole("button", { name: t("join"), hidden: true });
+
+    async function press(target: HTMLElement) {
+      await userEvent.click(target);
+      await settle();
+    }
+
+    async function decideName() {
+      await userEvent.type(
+        screen.getByRole("textbox", { name: profileText("userName") }),
+        "佐藤",
+      );
+      await press(screen.getByRole("button", { name: "設定して参加" }));
+    }
+
+    // 名前が未設定の利用者が「参加」を押して、名前の設定を開いた状態にする。
+    async function pressUnnamed(options: Parameters<typeof setup>[0] = {}) {
+      const flow = setup({ userName: null, ...options });
+      await settle();
+      await press(joinButton());
+      return flow;
+    }
+
     it.each([
-      ["使える招待", FOUND, true],
-      ["使えない招待", UNMATCHED, false],
+      ["使える招待は、招待の先と「参加」", FOUND],
+      ["使えない招待は、使えない表示", UNMATCHED],
     ])(
-      "名前を決めていなければ、%sでも名前の設定を先に出して招待の結果を出さず、決めた後に結果を出し、自動では参加しない",
-      async (_name, looked, usable) => {
+      "未設定で開くと、名前を読まず求めずに照会し、%sを出す",
+      async (_name, looked) => {
         // Given
-        const user = userEvent.setup();
-        const flow = setup({ userName: null, lookup: async () => looked });
-        await settle();
-        expect(screen.getByText("名前を決めてください")).toBeInTheDocument();
-        expect(queryJoin()).toBeNull();
-        expect(screen.queryByText("朝練")).toBeNull();
-        expect(screen.queryByText(t("unmatched"))).toBeNull();
+        const pendingName: Parameters<typeof setup>[0] = {
+          userName: null,
+          arrange: (profile) => {
+            profile.select.mockReturnValue(new Promise<never>(() => {}));
+          },
+          lookup: async () => looked,
+        };
 
         // When
-        await user.type(
-          screen.getByRole("textbox", { name: profileText("userName") }),
-          "佐藤",
-        );
-        await user.click(
-          screen.getByRole("button", { name: profileText("setupSubmit") }),
-        );
+        const flow = setup(pendingName);
         await settle();
 
         // Then
-        expect(flow.profile.update).toHaveBeenCalledTimes(1);
-        expect(queryJoin() !== null).toBe(usable);
-        expect(screen.queryByText(t("unmatched")) === null).toBe(usable);
+        expect(flow.lookup).toHaveBeenCalledTimes(1);
+        expect(flow.profile.select).not.toHaveBeenCalled();
+        expect(queryNameSetup()).toBeNull();
+        if (looked === FOUND) {
+          expect(screen.getByText("朝練")).toBeInTheDocument();
+          expect(joinButton()).toBeEnabled();
+        } else {
+          expectUnusable();
+        }
+      },
+    );
+
+    it("未設定で「参加」を押すと、理由を示して名前の設定を出し、参加せず、「参加」を押せない", async () => {
+      // Given
+      const unnamed = {};
+
+      // When
+      const flow = await pressUnnamed(unnamed);
+
+      // Then
+      expect(queryNameSetup()).toHaveTextContent("名前を決めてください");
+      expect(hiddenJoinButton()).toBeDisabled();
+      expect(flow.join).not.toHaveBeenCalled();
+    });
+
+    it("「設定して参加」で、もう一度押さずに1回参加して、参加した先へ移る", async () => {
+      // Given
+      const flow = await pressUnnamed();
+
+      // When
+      await decideName();
+
+      // Then
+      expect(flow.join).toHaveBeenCalledExactlyOnceWith("0123456789AB");
+      expect(flow.navigation.replace).toHaveBeenCalledExactlyOnceWith(
+        "/joined/target-1",
+      );
+      expect(queryNameSetup()).toBeNull();
+    });
+
+    it("名前の設定を閉じると、参加せず、失敗を出さず、もう一度押すと再び求める", async () => {
+      // Given
+      const flow = await pressUnnamed();
+      await userEvent.keyboard("{Escape}");
+      await settle();
+      expect(queryNameSetup()).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(joinButton()).toBeEnabled();
+
+      // When
+      await press(joinButton());
+
+      // Then
+      expect(queryNameSetup()).not.toBeNull();
+      expect(flow.join).not.toHaveBeenCalled();
+    });
+
+    it("名前の保存に失敗したら参加せず、ダイアログの中でやり直すと参加する", async () => {
+      // Given
+      const flow = await pressUnnamed({
+        arrange: (profile) => {
+          profile.update.mockResolvedValueOnce(PROFILE_FAILED as never);
+        },
+      });
+      await decideName();
+      expect(queryNameSetup()).not.toBeNull();
+      expect(flow.join).not.toHaveBeenCalled();
+
+      // When
+      await press(screen.getByRole("button", { name: "設定して参加" }));
+
+      // Then
+      expect(flow.join).toHaveBeenCalledTimes(1);
+    });
+
+    it("名前を決めた後の参加が失敗すると、理由を示し、もう一度押すと名前を求めずに参加する", async () => {
+      // Given
+      const replies: Joined[] = [{ status: "error" }, JOINED];
+      const flow = await pressUnnamed({
+        join: async () => replies.shift() as Joined,
+      });
+      await decideName();
+      expect(screen.getByRole("alert")).toHaveTextContent(t("joinFailed"));
+
+      // When
+      await press(joinButton());
+
+      // Then
+      expect(queryNameSetup()).toBeNull();
+      expect(flow.profile.update).toHaveBeenCalledTimes(1);
+      expect(flow.join).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      ["offline", sharedText("offline")],
+      ["error", t("joinFailed")],
+    ] as const)(
+      "名前の読み込みが%sなら、参加せず、「参加」の下に理由を出す",
+      async (status, message) => {
+        // Given
+        const flow = setup({
+          userName: null,
+          arrange: (profile) => {
+            if (status === "offline") {
+              profile.select.mockImplementation(profile.offlineReply as never);
+            } else {
+              profile.select.mockResolvedValue(PROFILE_FAILED as never);
+            }
+          },
+        });
+        await settle();
+
+        // When
+        await press(joinButton());
+
+        // Then
+        expect(screen.getByRole("alert")).toHaveTextContent(message);
+        expect(queryNameSetup()).toBeNull();
         expect(flow.join).not.toHaveBeenCalled();
       },
     );
+
+    it("名前の保存中に画面を外すと、後から保存が成功しても参加しない", async () => {
+      // Given
+      const reply = deferred<never>();
+      const flow = await pressUnnamed({
+        arrange: (profile) => {
+          profile.update.mockReturnValue(reply.promise);
+        },
+      });
+      await decideName();
+
+      // When
+      flow.unmount();
+      await act(async () =>
+        reply.resolve({ data: null, error: null, status: 200 } as never),
+      );
+
+      // Then
+      expect(flow.join).not.toHaveBeenCalled();
+    });
+
+    it.each<[string, Looked]>([
+      ["不一致", UNMATCHED],
+      ["失敗", { status: "error" }],
+    ])(
+      "名前の設定を開いている間に照会が%sを返しても、ダイアログを残し、決めると1回参加する",
+      async (_name, looked) => {
+        // Given
+        const reply = deferred<Looked>();
+        const flow = await pressUnnamed({ lookup: () => reply.promise });
+        await act(async () => reply.resolve(looked));
+        expect(queryNameSetup()).not.toBeNull();
+
+        // When
+        await decideName();
+
+        // Then
+        expect(flow.join).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it("名前を決めた後の参加が不一致なら、使えない招待の表示にする", async () => {
+      // Given
+      const flow = await pressUnnamed({ join: async () => UNMATCHED });
+
+      // When
+      await decideName();
+
+      // Then
+      expectUnusable();
+      expect(flow.navigation.replace).not.toHaveBeenCalled();
+    });
   });
 });

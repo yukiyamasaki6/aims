@@ -94,6 +94,7 @@ export const rounds = {
     "・共同所有者は、ラウンドの編集やほかの人の招待ができます\n・共同所有者の所属するチームメンバーも、ラウンドを閲覧できます",
   inviteShareText: "AIMSでラウンドの編集に参加しませんか？",
   nameSetupForInvite: "ラウンドに招待するには、ユーザー名を設定してください。",
+  nameSetupSubmitForInvite: "設定して発行",
   nameSetupForJoin: "ラウンドに参加するには、ユーザー名を設定してください。",
   joinRound: "ラウンドに参加",
   joinNoName: "なし",

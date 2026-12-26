@@ -3,7 +3,6 @@ export const profile = {
   userName: "ユーザー名",
   userNamePlaceholder: "未設定",
   setupTitle: "ユーザー名を設定",
-  setupSubmit: "設定",
   required: "ユーザー名を入力してください。",
   offline: "ネットワークに接続されていません",
   failed: "変更に失敗しました。",

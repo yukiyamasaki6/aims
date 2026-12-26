@@ -182,7 +182,7 @@ async function renameTeam(user: User, name: string, from = "朝練") {
 
 describe("TeamScreen", () => {
   describe("読み込み", () => {
-    it("読み込みの間は、戻る・見出し・「脱退」を先に出し、チーム名とメンバーの場所だけを読み込み中の表示にして、「脱退」は押せず、管理者の操作は出さない", () => {
+    it("読み込みの間は、戻る操作を置かず、見出し・「脱退」を先に出し、チーム名とメンバーの場所だけを読み込み中の表示にして、「脱退」は押せず、管理者の操作は出さない", () => {
       // Given
       const arrange: Arrange = ({ reads }) => {
         reads.team.mockReturnValue(pending());
@@ -192,8 +192,7 @@ describe("TeamScreen", () => {
       renderWithTeams(<TeamScreen />, {}, arrange);
 
       // Then
-      expect(screen.getByRole("link", { name: t("back") })).toBeInTheDocument();
-      expect(screen.getAllByRole("link")).toHaveLength(1);
+      expect(screen.queryAllByRole("link")).toEqual([]);
       expect(screen.getByRole("heading", { name: t("members") })).toBeVisible();
       expect(
         screen.getByRole("heading", { name: t("teamManagement") }),
@@ -223,9 +222,10 @@ describe("TeamScreen", () => {
         "朝練",
       );
       expect(screen.getAllByRole("listitem")).toHaveLength(2);
+      expect(screen.queryByRole("link", { name: t("back") })).toBeNull();
     });
 
-    it("所属していないなどで行が無いチームは、「チームが見つかりません。」と戻るを出す(文言)", async () => {
+    it("所属していないなどで行が無いチームは、「チームが見つかりません。」を出し、戻る操作を置かない(文言)", async () => {
       // Given
 
       // When
@@ -234,11 +234,11 @@ describe("TeamScreen", () => {
 
       // Then
       expect(screen.getByText("チームが見つかりません。")).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "戻る" })).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "戻る" })).toBeNull();
       expect(screen.queryAllByRole("button")).toEqual([]);
     });
 
-    it("取得の失敗は、失敗の文言と戻ると再試行を出し、内容を出さない(文言)", async () => {
+    it("取得の失敗は、失敗の文言と再試行を出し、戻る操作と内容を出さない(文言)", async () => {
       // Given
       const arrange: Arrange = ({ reads }) => {
         reads.team.mockResolvedValue(FAILED);
@@ -250,7 +250,7 @@ describe("TeamScreen", () => {
       // Then
       expect(screen.getByText("読み込みに失敗しました。")).toBeInTheDocument();
       expect(button(sharedText("fetchRetry"))).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "戻る" })).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "戻る" })).toBeNull();
       expect(screen.queryAllByRole("listitem")).toEqual([]);
     });
   });
@@ -596,11 +596,11 @@ describe("TeamScreen", () => {
     });
 
     // 偽の画面の移動は画面を替えないため、成功の直後の、移る前の表示が残る。
-    it("確定して成功すると、自分を1回外し、読み込みを呼ばず、「チームが見つかりません。」を出さずにチームの表示のまま、一覧へ置き換えで移る(文言)", async () => {
+    it("確定して成功すると、自分を1回外し、チームを読み直さず、「チームが見つかりません。」を出さずにチームの表示のまま、一覧へ置き換えで移る(文言)", async () => {
       // Given
       const user = userEvent.setup();
       const rig = await show("member");
-      const readsBefore = rig.readCount();
+      const readsBefore = rig.reads.team.mock.calls.length;
 
       // When
       await leave(user);
@@ -612,7 +612,7 @@ describe("TeamScreen", () => {
       });
       expect(rig.navigation.replace).toHaveBeenCalledExactlyOnceWith("/teams");
       expect(rig.navigation.go).not.toHaveBeenCalled();
-      expect(rig.readCount()).toBe(readsBefore);
+      expect(rig.reads.team).toHaveBeenCalledTimes(readsBefore);
       expect(screen.queryByText("チームが見つかりません。")).toBeNull();
       expect(
         screen.getByRole("heading", { level: 1, hidden: true }),
@@ -667,11 +667,11 @@ describe("TeamScreen", () => {
 
   describe("チームの削除の確認", () => {
     // 偽の画面の移動は画面を替えないため、成功の直後の、移る前の表示が残る。
-    it("確定すると、チームを削除し、読み込みを呼ばず、「チームが見つかりません。」を出さずにチームの表示のまま、一覧へ置き換えで移る(文言)", async () => {
+    it("確定すると、チームを削除し、チームを読み直さず、「チームが見つかりません。」を出さずにチームの表示のまま、一覧へ置き換えで移る(文言)", async () => {
       // Given
       const user = userEvent.setup();
       const rig = await show("admin");
-      const readsBefore = rig.readCount();
+      const readsBefore = rig.reads.team.mock.calls.length;
 
       // When
       await deleteTeam(user);
@@ -681,7 +681,7 @@ describe("TeamScreen", () => {
         p_team_id: TEAM_ID,
       });
       expect(rig.navigation.replace).toHaveBeenCalledExactlyOnceWith("/teams");
-      expect(rig.readCount()).toBe(readsBefore);
+      expect(rig.reads.team).toHaveBeenCalledTimes(readsBefore);
       expect(screen.queryByText("チームが見つかりません。")).toBeNull();
       expect(
         screen.getByRole("heading", { level: 1, hidden: true }),

@@ -10,6 +10,7 @@ import {
   createFakeConnectivity,
   createManualClock,
 } from "@/signals/signals-test-helpers";
+import { createStorage } from "@/storage";
 import { createTeams } from "./teams";
 
 describe("チームの招待コードの発行を、今のDBに当てる", () => {
@@ -39,6 +40,7 @@ describe("チームの招待コードの発行を、今のDBに当てる", () =>
         clock: createManualClock(),
       }),
       connectivity,
+      storage: createStorage(),
     });
   });
 

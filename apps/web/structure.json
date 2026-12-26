@@ -18,7 +18,8 @@
       "ui",
       "shell",
       "invitation",
-      "profile"
+      "profile",
+      "storage"
     ],
     "account": ["signals", "server", "ui", "shell", "session", "profile"],
     "introduction": ["ui"],

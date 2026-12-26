@@ -145,14 +145,16 @@ test("的の一覧を端末に保存せずにオフラインで開始したラ�
   page,
 }) => {
   await startRoundOfflineWithoutTargetFaces(page);
-  await expect(page.getByText(sharedText("offline"))).toBeVisible();
+  // 左のパネルには所属するチームの一覧の失敗が出るため、本文だけを見る。
+  const bodyFailure = page.getByRole("main").getByText(sharedText("offline"));
+  await expect(bodyFailure).toBeVisible();
   await expect(page.getByTestId("round-summary")).toHaveCount(0);
 
   // 的の一覧の取得を戻してオンラインに戻り、ラウンドの内容が表示されるのを確かめる。
   await page.context().unroute(TARGET_FACES_REST);
   await comeBackOnline(page.context(), page);
   await expect(page.getByTestId("round-summary")).toBeVisible();
-  await expect(page.getByText(sharedText("offline"))).toHaveCount(0);
+  await expect(bodyFailure).toHaveCount(0);
 });
 
 test("他の端末で記録した入力中のラウンドは、オンラインで取得を済ませた後なら、一度も開かずにオフラインで再起動して開いても、記録と合計と最初の空のマスとテンキーが表示される", async ({

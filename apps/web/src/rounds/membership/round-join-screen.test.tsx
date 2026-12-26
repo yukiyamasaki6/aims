@@ -118,4 +118,24 @@ describe("RoundJoinScreen", () => {
     );
     expect(view.membership.load).not.toHaveBeenCalled();
   });
+
+  it("ユーザー名が未設定で「参加」を押すと、ラウンドの参加の理由で名前を求め、「設定して参加」で1回参加する", async () => {
+    // Given
+    const view = await show({ userName: null });
+    await press(joinButton());
+    expect(screen.getByRole("dialog")).toHaveTextContent(t("nameSetupForJoin"));
+    expect(view.membership.join).not.toHaveBeenCalled();
+    await userEvent.type(
+      screen.getByRole("textbox", {
+        name: translatorFor("profile")("userName"),
+      }),
+      "鈴木",
+    );
+
+    // When
+    await press(screen.getByRole("button", { name: "設定して参加" }));
+
+    // Then
+    expect(view.membership.join).toHaveBeenCalledExactlyOnceWith(CODE);
+  });
 });

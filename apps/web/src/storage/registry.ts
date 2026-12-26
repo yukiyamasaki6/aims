@@ -74,6 +74,12 @@ export const STORAGE_REGISTRY = [
     places: ["localStorage", "sessionStorage"],
     onEraseUser: "keep",
   },
+  {
+    // レフトパネルの「チーム」を閉じたこと。持ち主は`teams`で、端末で1つ。サインアウトでも退会でも消さない。
+    key: "aims:teams-section",
+    places: ["localStorage"],
+    onEraseUser: "keep",
+  },
 ] as const satisfies readonly StorageRow[];
 
 type Row = (typeof STORAGE_REGISTRY)[number];

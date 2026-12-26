@@ -9,6 +9,7 @@ import {
   AppLinkProvider,
   createBrowserPageNavigation,
   LeftPanel,
+  LeftPanelItem,
   ScreenFrame,
 } from ".";
 import {
@@ -36,14 +37,29 @@ afterEach(() => {
 });
 
 // ドロワーの開き口はScreenFrameが置くため、ヘッダー枠を描く子を持たせる。
+const TEAM_ROW_PATH = "/teams/123e4567-e89b-12d3-a456-426614174000";
+
+// 「チーム」のまとまりの代役。まとまりは`teams`が持つので、パネルの項目の部品で1行を返す。
+const teamSection = (onNavigate: () => void) => (
+  <LeftPanelItem href={TEAM_ROW_PATH} onNavigate={onNavigate}>
+    朝練
+  </LeftPanelItem>
+);
+
 function PanelWithFrame({
   onOpenSettings = () => {},
+  onOpen = () => {},
 }: {
   onOpenSettings?: () => void;
+  onOpen?: () => void;
 }) {
   return (
     <AppLinkProvider follow={createBrowserPageNavigation().go}>
-      <LeftPanel onOpenSettings={onOpenSettings}>
+      <LeftPanel
+        onOpenSettings={onOpenSettings}
+        onOpen={onOpen}
+        teamSection={teamSection}
+      >
         <ScreenFrame title="ホーム">
           <p>本文</p>
         </ScreenFrame>
@@ -111,7 +127,6 @@ function drawerLink(
     | "leftPanelStartRound"
     | "leftPanelHome"
     | "leftPanelHistory"
-    | "leftPanelTeams"
     | "leftPanelSettings",
 ) {
   return within(drawerPanel()).getByRole("link", {
@@ -170,7 +185,11 @@ describe("LeftPanel", () => {
       // When
       render(
         <AppLinkProvider follow={createBrowserPageNavigation().go}>
-          <LeftPanel onOpenSettings={() => {}}>
+          <LeftPanel
+            onOpenSettings={() => {}}
+            onOpen={() => {}}
+            teamSection={teamSection}
+          >
             <p>本文</p>
           </LeftPanel>
         </AppLinkProvider>,
@@ -469,7 +488,6 @@ describe("LeftPanel", () => {
     it.each([
       ["leftPanelHome"],
       ["leftPanelHistory"],
-      ["leftPanelTeams"],
       ["leftPanelSettings"],
     ] as const)("列の%sの項目を押しても、列は閉じない", async (name) => {
       // Given
@@ -562,11 +580,10 @@ describe("LeftPanel", () => {
     });
   });
 
-  describe("ホーム・点数一覧・チームの項目", () => {
+  describe("ホーム・点数一覧の項目", () => {
     it.each([
       [ROUNDS_PATH, "leftPanelHome"],
       [ROUNDS_HISTORY_PATH, "leftPanelHistory"],
-      [TEAMS_PATH, "leftPanelTeams"],
     ] as const)(
       "パスが%sのとき、%sの項目だけが現在のページになり、項目の行き先はそのパスである",
       (pathname, current) => {
@@ -578,10 +595,9 @@ describe("LeftPanel", () => {
 
         // Then
         const currentLinks = screen.getAllByRole("link", { current: "page" });
-        expect(currentLinks.map((link) => link.textContent)).toEqual([
-          navigationText(current),
-          navigationText(current),
-        ]);
+        for (const link of currentLinks) {
+          expect(link).toHaveAccessibleName(navigationText(current));
+        }
         expect(currentLinks.map((link) => link.getAttribute("href"))).toEqual([
           pathname,
           pathname,
@@ -589,8 +605,8 @@ describe("LeftPanel", () => {
       },
     );
 
-    it.each(["/rounds/new", "/teams/123e4567-e89b-12d3-a456-426614174000"])(
-      "パスが%s(ラウンドの開始画面・チームの画面)のとき、どの項目も現在のページにならない",
+    it.each(["/rounds/new", "/teams/join"])(
+      "パスが%s(ラウンドの開始画面・チームの参加の画面)のとき、どの項目も現在のページにならない",
       (pathname) => {
         // Given
         nav.pathname = pathname;
@@ -603,11 +619,7 @@ describe("LeftPanel", () => {
       },
     );
 
-    it.each([
-      ["leftPanelHome"],
-      ["leftPanelHistory"],
-      ["leftPanelTeams"],
-    ] as const)(
+    it.each([["leftPanelHome"], ["leftPanelHistory"]] as const)(
       "ハンバーガーでドロワーを開き、%sの項目を押すと、ドロワーが閉じる",
       async (name) => {
         // Given
@@ -622,6 +634,164 @@ describe("LeftPanel", () => {
         expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
       },
     );
+  });
+
+  describe("チームのまとまり", () => {
+    it.each([
+      ["ドロワー", drawerPanel],
+      ["列", railPanel],
+    ])(
+      "%sは、渡したまとまりを点数一覧の後で設定の前に描き、/teamsへのリンクを自分では持たない",
+      (_name, panel) => {
+        // Given
+
+        // When
+        render(<PanelWithFrame />, { wrapper: IntlTestProvider });
+
+        // Then
+        const links = within(panel()).getAllByRole("link");
+        const row = within(panel()).getByRole("link", { name: "朝練" });
+        const history = within(panel()).getByRole("link", {
+          name: navigationText("leftPanelHistory"),
+        });
+        const settings = within(panel()).getByRole("link", {
+          name: navigationText("leftPanelSettings"),
+        });
+        expect(links.indexOf(row)).toBeGreaterThan(links.indexOf(history));
+        expect(links.indexOf(row)).toBeLessThan(links.indexOf(settings));
+        expect(row).toHaveAttribute("href", TEAM_ROW_PATH);
+        expect(
+          links.filter((link) => link.getAttribute("href") === TEAMS_PATH),
+        ).toEqual([]);
+      },
+    );
+
+    it("パスが行の行き先のとき、その行だけが現在のページになる", () => {
+      // Given
+      nav.pathname = TEAM_ROW_PATH;
+
+      // When
+      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
+
+      // Then
+      const currentLinks = screen.getAllByRole("link", { current: "page" });
+      expect(currentLinks).toHaveLength(2);
+      for (const link of currentLinks) {
+        expect(link).toHaveAccessibleName("朝練");
+      }
+    });
+
+    it("ドロワーで行を押すと、ドロワーが閉じる", async () => {
+      // Given
+      const user = userEvent.setup();
+      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
+      await openDrawer(user);
+
+      // When
+      await user.click(
+        within(drawerPanel()).getByRole("link", { name: "朝練" }),
+      );
+
+      // Then
+      expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
+    });
+
+    it("列で行を押しても、列は閉じない", async () => {
+      // Given
+      viewport.setWide(true);
+      const user = userEvent.setup();
+      render(<PanelWithFrame />, { wrapper: IntlTestProvider });
+
+      // When
+      await user.click(within(railPanel()).getByRole("link", { name: "朝練" }));
+
+      // Then
+      expect(openMenuButtons()).toHaveLength(1);
+    });
+  });
+
+  describe("開いたことの通知", () => {
+    it("描いただけでは、知らせない", () => {
+      // Given
+      const onOpen = vi.fn();
+
+      // When
+      render(<PanelWithFrame onOpen={onOpen} />, { wrapper: IntlTestProvider });
+
+      // Then
+      expect(onOpen).not.toHaveBeenCalled();
+    });
+
+    it("ドロワーを開くと、1回知らせる", async () => {
+      // Given
+      const user = userEvent.setup();
+      const onOpen = vi.fn();
+      render(<PanelWithFrame onOpen={onOpen} />, { wrapper: IntlTestProvider });
+
+      // When
+      await openDrawer(user);
+
+      // Then
+      expect(onOpen).toHaveBeenCalledOnce();
+    });
+
+    it("閉じた列を開くと、1回知らせる", async () => {
+      // Given
+      viewport.setWide(true);
+      const user = userEvent.setup();
+      const onOpen = vi.fn();
+      render(<PanelWithFrame onOpen={onOpen} />, { wrapper: IntlTestProvider });
+      const railMenu = await closeRail(user);
+
+      // When
+      await user.click(railMenu);
+
+      // Then
+      expect(onOpen).toHaveBeenCalledOnce();
+    });
+
+    it.each<[string, (user: User) => Promise<void> | void]>([
+      ["閉じるボタン", (user) => user.click(drawerCloseButton())],
+      ["背景", (user) => user.click(drawerBackdrop())],
+      ["Esc", (user) => user.keyboard("{Escape}")],
+      [
+        "左へのスワイプ",
+        () => {
+          drag(drawerPanel(), 180, 80);
+          fireEvent.touchEnd(drawerPanel(), {
+            changedTouches: [{ clientX: 80, clientY: 100 }],
+          });
+        },
+      ],
+    ])("ドロワーを%sで閉じても、知らせない", async (_name, close) => {
+      // Given
+      const user = userEvent.setup();
+      const onOpen = vi.fn();
+      render(<PanelWithFrame onOpen={onOpen} />, { wrapper: IntlTestProvider });
+      await openDrawer(user);
+      onOpen.mockClear();
+
+      // When
+      await close(user);
+
+      // Then
+      expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
+      expect(onOpen).not.toHaveBeenCalled();
+    });
+
+    it("列を閉じても、知らせない", async () => {
+      // Given
+      viewport.setWide(true);
+      const user = userEvent.setup();
+      const onOpen = vi.fn();
+      render(<PanelWithFrame onOpen={onOpen} />, { wrapper: IntlTestProvider });
+
+      // When
+      await user.click(railCloseButton());
+
+      // Then
+      expect(onOpen).not.toHaveBeenCalled();
+    });
   });
 
   describe("設定の項目", () => {

@@ -33,7 +33,7 @@ export function useTeams(): Teams {
   return useTeamsContext().teams;
 }
 
-// 作成の後にチームの画面へ進む(履歴を積む)・脱退と削除の後に一覧へ置き換えで移る。ページは読み込み直さない。
+// 作成の後にチームの画面へ進む(履歴を積む)・脱退と削除の後に参加と作成の入力の画面へ置き換えで移る。ページは読み込み直さない。
 export function useTeamsNavigation() {
   return useTeamsContext().navigation;
 }

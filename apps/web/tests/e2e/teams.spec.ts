@@ -3,12 +3,22 @@ import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, test } from "./fixtures";
 import { waitForHydration } from "./helpers/auth";
 import { createPreparedUser } from "./helpers/round-fixtures";
-import { createOtherUser, createTeam, nameUser } from "./helpers/teams";
+import {
+  createOtherUser,
+  createTeam,
+  nameUser,
+  removeTeamMember,
+} from "./helpers/teams";
 
 const t = translatorFor("teams");
 const profileText = translatorFor("profile");
 const invitationText = translatorFor("invitation");
 const sharedText = translatorFor("shared");
+const navigationText = translatorFor("navigation");
+
+// 要件に定めた文言。
+const JOIN_SCREEN_TITLE = "チームに参加";
+const SHARING_NOTE = /互いにラウンドを閲覧できます/;
 
 const TEAM_URL = /\/teams\/[0-9a-f-]{36}$/;
 // 招待コードは、紛らわしい文字を除く英大文字と数字の12文字で、表示は4文字ごとに「-」で区切る。
@@ -63,45 +73,47 @@ async function removeMember(page: Page, name: string) {
 // 招待のダイアログの、招待コードの表示。
 const inviteCodeShown = (page: Page) => page.getByTestId("invite-code");
 
-// 一覧の「参加」から、招待コードを入れて参加の画面へ進む。
+// 左のパネルの縦の列(画面は広い幅)。「チーム」の見出し、所属するチームの行、「チームに参加」を持つ。
+const panel = (page: Page) => page.getByRole("complementary");
+const panelTeam = (page: Page, name: string) =>
+  panel(page).getByRole("link", { name, exact: true });
+
+const panelHeading = (page: Page) =>
+  panel(page).getByRole("button", { name: "チーム", exact: true });
+const panelJoin = (page: Page) => panelTeam(page, JOIN_SCREEN_TITLE);
+
+// /teamsの招待コードの欄にコードを入れて、参加の画面へ進む。
 async function enterInviteCode(page: Page, code: string) {
-  await button(page, t("joinTeam")).click();
   await page.getByLabel(invitationText("codeLabel")).fill(code);
-  await button(page, invitationText("next")).click();
+  await button(page, invitationText("join")).click();
 }
 
 // 確認のダイアログの確定を押す。
 const confirm = (page: Page) =>
   page.getByTestId("confirm-dialog-confirm").click();
 
-test("ユーザー名を決めていない利用者が一覧の「チームを作成」で名前を決めてチームを作り、招待コードを発行すると、再読み込みの後も同じコードと管理者の権限が出て、一覧にチームが出る", async ({
+test("ユーザー名を決めていない利用者がチーム名を入れて作成し、名前を決めて「設定して作成」を押すと、左パネルにチームが出て、招待コードを発行すると再読み込みの後も同じコードと管理者の権限が出る", async ({
   page,
 }) => {
   await createPreparedUser(page, "e2e-team-create");
   await page.goto("/teams");
   await waitForHydration(page);
-  await expect(button(page, t("createTeam"))).toBeVisible();
 
-  // 「チームを作成」を押すと、チーム名の入力より先にユーザー名の設定が開く。
-  await button(page, t("createTeam")).click();
+  // チーム名を入れて作成を押すと、ユーザー名の設定が開く。
+  await page.getByLabel(t("teamName")).fill("朝練");
+  await button(page, t("create")).click();
   await expect(
     page.getByRole("dialog", { name: profileText("setupTitle") }),
   ).toBeVisible();
 
-  // ユーザー名を決めると、チーム名の入力へ進む。
+  // ユーザー名を決めて「設定して作成」を押すと、そのまま作ったチームの画面へ進む。
   await page
     .getByRole("textbox", { name: profileText("userName") })
     .fill("佐藤");
-  await button(page, profileText("setupSubmit")).click();
-  await expect(
-    page.getByRole("dialog", { name: profileText("setupTitle") }),
-  ).toHaveCount(0);
-
-  // チーム名を入れて作成を押し、作ったチームの画面へ進む。
-  await page.getByLabel(t("teamName")).fill("朝練");
-  await button(page, t("create")).click();
+  await button(page, "設定して作成").click();
   await expect(page).toHaveURL(TEAM_URL);
   await expect(teamHeading(page, "朝練")).toBeVisible();
+  await expect(panelTeam(page, "朝練")).toBeVisible();
 
   // 招待のダイアログで有効期間に「無期限」を選んでコードを発行し、コードとQRコードと、期限の位置の「無期限」を確かめる。
   await button(page, t("invite")).click();
@@ -134,13 +146,11 @@ test("ユーザー名を決めていない利用者が一覧の「チームを�
   ).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // 「戻る」で一覧へ移り、作ったチームを確かめる。
-  await page.getByRole("link", { name: t("back") }).click();
-  await expect(page).toHaveURL(/\/teams$/);
-  await expect(page.getByRole("link", { name: "朝練" })).toBeVisible();
+  // 左パネルで、開いているチームの行が現在地であることを確かめる。
+  await expect(panelTeam(page, "朝練")).toHaveAttribute("aria-current", "page");
 });
 
-test("名前を決めた利用者が招待コードを入れて参加の画面でチームを確かめて参加すると管理者の操作がないチームの画面へ移り、確認して脱退すると一覧に所属がなくなる", async ({
+test("名前を決めた利用者が招待コードを入れて参加の画面でチームを確かめて参加すると管理者の操作がないチームの画面へ移り、左パネルにチームが出て、確認して脱退すると行がなくなる", async ({
   page,
 }) => {
   const admin = await createOtherUser("e2e-team-admin");
@@ -156,10 +166,10 @@ test("名前を決めた利用者が招待コードを入れて参加の画面�
   await expect(page).toHaveURL(/\/teams\/join\?invite=ZZZZ-ZZZZ-ZZZZ$/);
   await expect(page.getByText(invitationText("unmatched"))).toBeVisible();
 
-  // 「チーム一覧へ」で一覧へ戻る。
+  // 「招待コードを入力」で/teamsへ戻る。
   await page.getByRole("link", { name: t("toList") }).click();
   await expect(page).toHaveURL(/\/teams$/);
-  await expect(page.getByText(t("noTeams"))).toBeVisible();
+  await expect(panelTeam(page, "朝練")).toHaveCount(0);
 
   // ハイフンで区切った小文字の形のコードを入れて、チームを確かめる。
   const typed = inviteCode.toLowerCase().replace(/(.{4})(?=.)/g, "$1-");
@@ -169,6 +179,7 @@ test("名前を決めた利用者が招待コードを入れて参加の画面�
   await expect(page.getByText(t("joinTargetAdmins"))).toBeVisible();
   await expect(page.getByText("鈴木", { exact: true })).toBeVisible();
   await expect(page.getByText(t("memberCount", { count: "1" }))).toBeVisible();
+  await expect(page.getByText(SHARING_NOTE)).toBeVisible();
 
   // 参加の画面を再読み込みしても同じチームを確かめられ、参加するとチームの画面へ進む。
   await page.reload();
@@ -176,6 +187,7 @@ test("名前を決めた利用者が招待コードを入れて参加の画面�
   await button(page, invitationText("join")).click();
   await expect(page).toHaveURL(TEAM_URL);
   await expect(teamHeading(page, "朝練")).toBeVisible();
+  await expect(panelTeam(page, "朝練")).toBeVisible();
   await expect(memberRow(page, "佐藤")).toContainText(t("memberRole.member"));
   for (const target of [
     button(page, t("invite")),
@@ -187,20 +199,20 @@ test("名前を決めた利用者が招待コードを入れて参加の画面�
     await expect(target).toHaveCount(0);
   }
 
-  // ブラウザの戻るは、参加の画面でなく一覧へ移る。
+  // ブラウザの戻るは、参加の画面でなく/teamsへ移る。
   await page.goBack();
   await expect(page).toHaveURL(/\/teams$/);
 
-  // 一覧の行からチームの画面へ入り直し、脱退を確認して確定する。
-  await page.getByRole("link", { name: "朝練" }).click();
+  // 左パネルの行からチームの画面へ入り直し、脱退を確認して確定する。
+  await panelTeam(page, "朝練").click();
   await expect(page).toHaveURL(new RegExp(`/teams/${teamId}$`));
   await button(page, t("leaveTeam")).click();
   await confirm(page);
   await expect(page).toHaveURL(/\/teams$/);
-  await expect(page.getByText(t("noTeams"))).toBeVisible();
+  await expect(panelTeam(page, "朝練")).toHaveCount(0);
 });
 
-test("管理者がチーム名を変え、メンバーの権限を切り替え、外し、チームを削除すると、各結果が表示されて一覧からチームがなくなる", async ({
+test("管理者がチーム名を変え、メンバーの権限を切り替え、外し、チームを削除すると、各結果が表示され、左パネルの行は新しい名前になってからなくなる", async ({
   page,
 }) => {
   const admin = await createPreparedUser(page, "e2e-team-manage");
@@ -215,6 +227,8 @@ test("管理者がチーム名を変え、メンバーの権限を切り替え�
   await page.getByRole("textbox", { name: t("teamName") }).fill("夜練");
   await button(page, sharedText("nameSave")).click();
   await expect(teamHeading(page, "夜練")).toBeVisible();
+  await expect(panelTeam(page, "夜練")).toBeVisible();
+  await expect(panelTeam(page, "朝練")).toHaveCount(0);
   await page.reload();
   await expect(teamHeading(page, "夜練")).toBeVisible();
 
@@ -242,11 +256,12 @@ test("管理者がチーム名を変え、メンバーの権限を切り替え�
   await expect(memberRow(page, "鈴木")).toHaveCount(0);
   await expect(page.getByText(t("memberCount", { count: "1" }))).toBeVisible();
 
-  // チームを削除して、一覧にチームがないことを確かめる。
+  // チームを削除して、左パネルの行がなくなることを確かめる。
+  await expect(panelTeam(page, "夜練")).toBeVisible();
   await button(page, t("deleteTeam")).click();
   await confirm(page);
   await expect(page).toHaveURL(/\/teams$/);
-  await expect(page.getByText(t("noTeams"))).toBeVisible();
+  await expect(panelTeam(page, "夜練")).toHaveCount(0);
 });
 
 test("管理者がメンバーの権限の選択を開いたまま、その行のメニューを1回押して「チームから除外」を選ぶと、そのメンバーが一覧から消える", async ({
@@ -272,7 +287,7 @@ test("管理者がメンバーの権限の選択を開いたまま、その行�
   await expect(page.getByText(t("memberCount", { count: "1" }))).toBeVisible();
 });
 
-test("所属していないチームのURLを開くと見つからない表示になり、「戻る」を押すとチームの一覧が表示される", async ({
+test("所属していないチームのURLを開くと戻る操作のない見つからない表示になり、左パネルの「チームに参加」を押すと「チームに参加」の画面が表示される", async ({
   page,
 }) => {
   const admin = await createOtherUser("e2e-team-hidden");
@@ -280,12 +295,112 @@ test("所属していないチームのURLを開くと見つからない表示�
   const { teamId } = await createTeam(admin, "他のチーム");
   const outsider = await createPreparedUser(page, "e2e-team-outsider");
   await nameUser(outsider, "佐藤");
+
+  // 所属していないチームのURLを開き、見つからない表示を確かめる。
   await page.goto(`/teams/${teamId}`);
   await expect(page.getByText(t("notFound"))).toBeVisible();
+  await expect(page.getByRole("link", { name: t("back") })).toHaveCount(0);
 
-  await page.getByRole("link", { name: t("back") }).click();
-
+  // 左パネルの「チームに参加」から、参加と作成の画面へ移る。
+  await panelJoin(page).click();
   await expect(page).toHaveURL(/\/teams$/);
-  await expect(teamHeading(page, t("title"))).toBeVisible();
-  await expect(page.getByText(t("noTeams"))).toBeVisible();
+  await expect(teamHeading(page, JOIN_SCREEN_TITLE)).toBeVisible();
 });
+
+test("ほかの利用者がチームから除外した後に画面を移ると、左パネルからそのチームがなくなる", async ({
+  page,
+}) => {
+  const viewer = await createPreparedUser(page, "e2e-team-removed");
+  const admin = await createOtherUser("e2e-team-remover");
+  await nameUser(admin, "鈴木");
+  await nameUser(viewer, "佐藤");
+  const { teamId } = await createTeam(admin, "朝練", [viewer]);
+
+  // 左パネルに所属するチームが出る。
+  await page.goto("/teams");
+  await waitForHydration(page);
+  await expect(panelTeam(page, "朝練")).toBeVisible();
+
+  // 管理者が除外した後、「ホーム」へ移ると、行がなくなる。
+  await removeTeamMember(admin, teamId, viewer);
+  await panel(page)
+    .getByRole("link", { name: navigationText("leftPanelHome"), exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/rounds$/);
+  await expect(panelTeam(page, "朝練")).toHaveCount(0);
+});
+
+test("左パネルの見出し「チーム」を押すと画面を移らずに行と「チームに参加」が隠れ、再読み込みしても閉じたままで、もう一度押すと両方出る", async ({
+  page,
+}) => {
+  const viewer = await createPreparedUser(page, "e2e-team-fold");
+  await nameUser(viewer, "佐藤");
+  await createTeam(viewer, "朝練");
+
+  await page.goto("/rounds");
+  await waitForHydration(page);
+  await expect(panelTeam(page, "朝練")).toBeVisible();
+  await expect(panelJoin(page)).toBeVisible();
+
+  // 見出しを押して閉じる。画面は移らない。
+  await panelHeading(page).click();
+  await expect(panelHeading(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(panelTeam(page, "朝練")).toHaveCount(0);
+  await expect(panelJoin(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/rounds$/);
+
+  // 再読み込みしても閉じたままである。
+  await page.reload();
+  await waitForHydration(page);
+  await expect(panelHeading(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(panelTeam(page, "朝練")).toHaveCount(0);
+  await expect(panelJoin(page)).toHaveCount(0);
+
+  // もう一度押すと、両方出る。
+  await panelHeading(page).click();
+  await expect(panelTeam(page, "朝練")).toBeVisible();
+  await expect(panelJoin(page)).toBeVisible();
+});
+
+for (const { label, viewport } of [
+  { label: "広い画面の縦の列", viewport: { width: 1280, height: 720 } },
+  {
+    label: "横向きのスマートフォンのドロワー",
+    viewport: { width: 667, height: 375 },
+  },
+]) {
+  test(`所属が画面の高さを超えても、${label}で、スクロールせずに「設定」と閉じる操作が画面の中にあり、「チームに参加」を押して移れる`, async ({
+    page,
+  }) => {
+    const viewer = await createPreparedUser(page, "e2e-team-many");
+    await nameUser(viewer, "佐藤");
+    for (let index = 1; index <= 20; index += 1) {
+      await createTeam(viewer, `チーム${String(index).padStart(2, "0")}`);
+    }
+    await page.setViewportSize(viewport);
+    await page.goto("/rounds");
+    await waitForHydration(page);
+    if (viewport.width < 768) {
+      await button(page, navigationText("leftPanelOpenMenu")).click();
+    }
+    await expect(panelTeam(page, "チーム20")).toBeAttached();
+
+    await expect(
+      panel(page).getByRole("link", {
+        name: navigationText("leftPanelSettings"),
+        exact: true,
+      }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(
+      panel(page).getByRole("button", {
+        name: navigationText("leftPanelCloseMenu"),
+        exact: true,
+      }),
+    ).toBeInViewport({ ratio: 1 });
+    // 前提として、一覧は画面に収まらない。
+    await expect(panelJoin(page)).not.toBeInViewport();
+
+    await panelJoin(page).click();
+    await expect(page).toHaveURL(/\/teams$/);
+  });
+}

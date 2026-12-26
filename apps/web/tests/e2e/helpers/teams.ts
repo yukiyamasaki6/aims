@@ -41,6 +41,24 @@ export async function nameUser(
     }));
 }
 
+// 公開APIで、管理者がメンバーをチームから除外する。
+export async function removeTeamMember(
+  admin: Credentials,
+  teamId: string,
+  member: Credentials,
+): Promise<void> {
+  await test.step("メンバーをチームから除外する", async () => {
+    const memberId = await asUser(member, async (_supabase, userId) => userId);
+    await asUser(admin, async (supabase) => {
+      const { error } = await supabase.rpc("remove_team_member", {
+        p_team_id: teamId,
+        p_user_id: memberId,
+      });
+      expect(error).toBeNull();
+    });
+  });
+}
+
 // 公開APIで、名前を決めた管理者がチームを作り、名前を決めたメンバーが招待コードで加入する。招待コードを返す。
 export async function createTeam(
   admin: Credentials,

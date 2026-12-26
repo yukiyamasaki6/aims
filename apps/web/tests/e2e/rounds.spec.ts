@@ -241,7 +241,10 @@ test.describe("入力中のラウンドを続ける(ホーム)", () => {
       await expect(card).toContainText(roundsText("formatOption.outdoor"));
       await expect(card).toContainText(roundsText("bowTypeOption.recurve"));
       await expect(card).toContainText(totals);
-      await expect(page.getByText(sharedText("offline"))).toHaveCount(0);
+      // 左のパネルには所属するチームの一覧の失敗が出るため、本文だけを見る。
+      await expect(
+        page.getByRole("main").getByText(sharedText("offline")),
+      ).toHaveCount(0);
 
       // 入力中のラウンドのカードを押し、オフラインのままラウンド詳細を開く。
       await card.click();

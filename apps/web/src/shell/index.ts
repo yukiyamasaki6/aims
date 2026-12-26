@@ -6,12 +6,11 @@ export {
 } from "./browser-page-navigation";
 export { createBrowserServiceWorker } from "./browser-service-worker";
 export {
-  FloatingActionButton,
   FloatingActionLink,
   FloatingActions,
   FloatingJoinButton,
 } from "./floating-actions";
-export { LeftPanel } from "./left-panel";
+export { LeftPanel, LeftPanelItem } from "./left-panel";
 export { LogoLink } from "./logo-link";
 export { ScreenFrame } from "./screen-frame";
 export type { SettingsView } from "./settings-location";

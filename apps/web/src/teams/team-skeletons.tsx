@@ -1,22 +1,6 @@
-import { cn, ROW_SEPARATOR_CLASS, Skeleton } from "@/ui";
+import { Skeleton } from "@/ui";
 
 const ROWS = [0, 1, 2];
-
-// 所属するチームの行の場所。
-export function TeamRowsSkeleton() {
-  return (
-    <div role="status" aria-busy="true">
-      {ROWS.map((row) => (
-        <div
-          key={row}
-          className={cn("flex h-[45px] items-center px-3", ROW_SEPARATOR_CLASS)}
-        >
-          <Skeleton className="h-4 w-36" />
-        </div>
-      ))}
-    </div>
-  );
-}
 
 // メンバー数の場所。見出しの横に置く。
 export function MemberCountSkeleton() {
