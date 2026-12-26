@@ -44,7 +44,7 @@ export function ChangeUserNameForm({ onBack }: { onBack: () => void }) {
 }
 
 // 開いたときの名前で作り、後から替わっても変えない。
-// 決めていなければ、空の欄に「未設定」を薄い文字で示す。控えが無ければ、決めているかが分からないので示さない。
+// 端末に控えた名前が無ければ、空の欄に「未設定」を薄い文字で示す。
 function UserNameForm({
   userName,
   onDone,
@@ -59,7 +59,7 @@ function UserNameForm({
     <NameForm
       label={t("userName")}
       value={opened ?? ""}
-      placeholder={opened === null ? t("userNamePlaceholder") : undefined}
+      placeholder={opened ? undefined : t("userNamePlaceholder")}
       validate={validate}
       onSave={save}
       onDone={onDone}
