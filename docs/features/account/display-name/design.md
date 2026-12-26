@@ -28,7 +28,7 @@
 - `account`: 分類「アカウント」の本文の最上部に、ユーザー名の行を足す(メールアドレスの行と同じ形)。項目の画面(見出し、戻る操作、`NameForm`、読み込めるまで欄を出さないことと、失敗の表示)を足し、`account-settings.tsx`の表示の分岐に加える。
 - `ui`: `NameForm`に任意の`placeholder`を足し、`ui/name-edit-dialog.test.tsx`に、`placeholder`を欄に示すテストを足す。`EditableName`と`NameEditDialog`は、チーム名とラウンド名の編集が使うので残す。
 - 項目の画面(`account`)は、画面が外れた後に届いた保存の成功では、戻る操作を呼ばない。この判定のテストを足す(保存の応答待ち中に画面を外し、成功を返しても、分類へ移動しないこと。名前は保存されること)。
-- `teams`: `teams-screen.tsx`の`UserNameSection`と、未使用になる`team-skeletons.tsx`の`UserNameSkeleton`を削除する。一覧は名前を読まない。
+- `teams`: `teams-screen.tsx`の`UserNameSection`と、未使用になる`team-skeletons.tsx`の`UserNameSkeleton`を削除する。
 - 文言: `messages/profile.ts`の`editTitle`は、ほかに使う場所が無ければ削除する。設定の文言に、行の操作「変更」と項目の画面の見出しを足す。
 - テスト: `teams-screen.test.tsx`の名前の区画のテストを、行と項目の画面のテストへ移す。`account-settings.test.tsx`に、行が最上部にあることと、項目の画面を足す。E2Eは、`tests/e2e/account/display-name.spec.ts`を、設定の行から項目の画面で保存し、戻って再読み込みしても反映される流れに書き換える。`tests/e2e/teams.spec.ts`の`userNameButton`の参照(一覧の名前のボタン)は、名前を決める操作に合わせて直す。
 
