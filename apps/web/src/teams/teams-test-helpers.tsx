@@ -297,6 +297,9 @@ function createFakeTeamsDatabase(
         0,
       ),
     // 別の端末での変更を表す。
+    addTeam(team: FakeTeam) {
+      teams = [...teams, structuredClone(team)];
+    },
     removeTeam(teamId: string) {
       teams = teams.filter((team) => team.id !== teamId);
     },

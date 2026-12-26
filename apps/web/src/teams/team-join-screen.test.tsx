@@ -69,6 +69,7 @@ describe("TeamJoinScreen", () => {
       screen.getByText(t("memberCount", { count: "1" })),
     ).toBeInTheDocument();
     expect(screen.getByText(t("joinNote"))).toBeInTheDocument();
+    expect(screen.getByText(/互いにラウンドを閲覧できます/)).toBeVisible();
     expect(joinButton()).toBeEnabled();
     expect(rig.writes.join_team).not.toHaveBeenCalled();
   });

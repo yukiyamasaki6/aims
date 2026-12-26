@@ -3,7 +3,11 @@ import type { Page } from "@playwright/test";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { FRAME_PATHS, NEW_ROUND_PATH, ROUNDS_PATH } from "@/routes";
 import { expect, test } from "../fixtures";
-import { CASE_USER_STATE_PATH, createUserAndSignIn } from "../helpers/auth";
+import {
+  CASE_USER_STATE_PATH,
+  createUserAndSignIn,
+  getCaseUserEmail,
+} from "../helpers/auth";
 import { collectHydrationErrors } from "../helpers/hydration";
 import {
   comeBackOnline,
@@ -11,12 +15,20 @@ import {
   waitForServiceWorkerControl,
 } from "../helpers/service-worker";
 import { homeHeading } from "../helpers/settings";
+import { createTeam, nameUser } from "../helpers/teams";
 
 const authText = translatorFor("auth");
 const navigationText = translatorFor("navigation");
 const roundsText = translatorFor("rounds");
 const teamsText = translatorFor("teams");
+const invitationText = translatorFor("invitation");
 const sharedText = translatorFor("shared");
+
+// 要件に定めた/teamsの画面名。
+const JOIN_SCREEN_TITLE = "チームに参加";
+
+// 本文の表示を見る。左のパネルにも、所属するチームの一覧の失敗が出るため、範囲を絞る。
+const body = (page: Page) => page.getByRole("main");
 
 // 認証に依存しない/を使い、Service Workerが有効になるまで待つ。
 async function openWithServiceWorker(page: Page) {
@@ -131,7 +143,7 @@ test("未認証で紹介画面を開くと画面の枠が保存され、サイ�
   await expect(page).toHaveURL(/\/rounds$/);
   await expect(homeHeading(page)).toBeVisible();
   await expect(page.getByText(roundsText("homeEmpty"))).toBeVisible();
-  await expect(page.getByText(sharedText("offline"))).toHaveCount(0);
+  await expect(body(page).getByText(sharedText("offline"))).toHaveCount(0);
   await expect(page.getByPlaceholder(authText("emailPlaceholder"))).toHaveCount(
     0,
   );
@@ -141,7 +153,7 @@ test("未認証で紹介画面を開くと画面の枠が保存され、サイ�
   const historyResponse = await page.goto("/rounds/history");
   expect(historyResponse?.fromServiceWorker()).toBe(true);
   await expect(page).toHaveURL(/\/rounds\/history\?return=1$/);
-  await expect(page.getByText(sharedText("offline"))).toBeVisible();
+  await expect(body(page).getByText(sharedText("offline"))).toBeVisible();
   await expect(page.getByText(roundsText("historyEmpty"))).toHaveCount(0);
   await expect(page.getByPlaceholder(authText("emailPlaceholder"))).toHaveCount(
     0,
@@ -194,59 +206,71 @@ test.describe("認証済みで開く", () => {
     const response = await page.goto("/rounds/new");
     expect(response?.fromServiceWorker()).toBe(true);
     await expect(page.getByTestId("round-start-button")).toBeVisible();
-    await expect(page.getByText(sharedText("offline"))).toBeVisible();
+    await expect(body(page).getByText(sharedText("offline"))).toBeVisible();
     expect(errors, "ハイドレーションエラーがないこと").toEqual([]);
 
     // オンラインに戻り、プリセット一覧が表示されることを確かめる。
     await comeBackOnline(context, page);
     await expect(page.getByTestId("round-preset-button").first()).toBeVisible();
-    await expect(page.getByText(sharedText("offline"))).toHaveCount(0);
+    await expect(body(page).getByText(sharedText("offline"))).toHaveCount(0);
   });
 
-  test("オフラインでチームの一覧を開くと、枠とレフトパネルと「ネットワークに接続されていません」と再試行が表示され、サインイン画面にならず、レフトパネルでラウンドの開始画面へ移って戻れ、オンラインに戻ると再試行を押さずにチームの一覧が表示される", async ({
+  test("オフラインで/teamsを開くと、レフトパネルに「ネットワークに接続されていません」と再試行が出て、/teamsの欄を使え、サインイン画面にならず、ラウンドの開始画面へ移って戻れ、オンラインに戻ると再試行を押さずにチームが出る", async ({
     page,
     context,
   }) => {
-    // オフラインでチームの一覧を開き、Service Workerが返した枠と失敗の表示を確かめる。
+    const user = { email: getCaseUserEmail() };
+    await nameUser(user, "佐藤");
+    await createTeam(user, "朝練");
+    const panel = page.getByRole("complementary");
+    const panelFailure = panel.getByText(sharedText("offline"));
+    const panelTeam = panel.getByRole("link", { name: "朝練", exact: true });
+    const joinHeading = page.getByRole("heading", {
+      level: 1,
+      name: JOIN_SCREEN_TITLE,
+    });
+
+    // オフラインで/teamsを開き、Service Workerが返した枠と、左パネルの失敗の表示を確かめる。
     const errors = collectHydrationErrors(page);
     await openWithServiceWorker(page);
     await goOffline(context);
     const response = await page.goto("/teams");
     expect(response?.fromServiceWorker()).toBe(true);
     await expect(page).toHaveURL(/\/teams$/);
+    await expect(joinHeading).toBeVisible();
+    await expect(panelFailure).toBeVisible();
     await expect(
-      page.getByRole("link", { name: navigationText("leftPanelHome") }),
+      panel.getByRole("button", { name: sharedText("fetchRetry") }),
     ).toBeVisible();
-    await expect(page.getByText(sharedText("offline"))).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: sharedText("fetchRetry") }),
-    ).toBeVisible();
+    await expect(page.getByLabel(invitationText("codeLabel"))).toBeEditable();
+    await expect(page.getByLabel(teamsText("teamName"))).toBeEditable();
     await expect(
       page.getByPlaceholder(authText("emailPlaceholder")),
     ).toHaveCount(0);
     expect(errors, "ハイドレーションエラーがないこと").toEqual([]);
 
-    // レフトパネルから、文書を読み込み直さずにラウンドの開始画面へ移り、チームの一覧へ戻る。
+    // レフトパネルから、文書を読み込み直さずにラウンドの開始画面へ移り、/teamsへ戻る。
     // 文書に目印を置き、移った後も残ることで、読み込み直していないことを確かめる(Next.jsが自分以外の積んだ履歴の扱いを変えたときに検知するため)。
     await markDocument(page);
-    await page
+    await panel
       .getByRole("link", { name: navigationText("leftPanelStartRound") })
       .click();
     await expect(page).toHaveURL(/\/rounds\/new$/);
     await expect(page.getByTestId("round-start-button")).toBeVisible();
-    await page
-      .getByRole("link", { name: navigationText("leftPanelTeams") })
+    await panel
+      .getByRole("link", {
+        name: navigationText("leftPanelTeams"),
+        exact: true,
+      })
       .click();
     await expect(page).toHaveURL(/\/teams$/);
-    await expect(page.getByText(sharedText("offline"))).toBeVisible();
+    await expect(panelFailure).toBeVisible();
     expect(await markOf(page)).toBe("kept");
 
-    // オンラインに戻り、再試行を押さずにチームの一覧が表示されることを確かめる。
+    // オンラインに戻り、再試行を押さずに左パネルにチームが出ることを確かめる。
     await comeBackOnline(context, page);
-    await expect(
-      page.getByRole("heading", { name: teamsText("joinedTeamsHeading") }),
-    ).toBeVisible();
-    await expect(page.getByText(sharedText("offline"))).toHaveCount(0);
+    await expect(panelTeam).toBeVisible();
+    await expect(panelFailure).toHaveCount(0);
   });
 
   test("開いている2つのタブは、新しい版が届いた後、どちらのタブでもリンクを押すと文書を読み込み直して移り先を表示する", async ({
@@ -277,14 +301,17 @@ test.describe("認証済みで開く", () => {
     await Promise.all(
       [page, other].map((tab) =>
         tab
-          .getByRole("link", { name: navigationText("leftPanelTeams") })
+          .getByRole("link", {
+            name: navigationText("leftPanelTeams"),
+            exact: true,
+          })
           .click(),
       ),
     );
     for (const tab of [page, other]) {
       await expect(tab).toHaveURL(/\/teams$/);
       await expect(
-        tab.getByRole("heading", { name: teamsText("joinedTeamsHeading") }),
+        tab.getByRole("heading", { level: 1, name: JOIN_SCREEN_TITLE }),
       ).toBeVisible();
       expect(await markOf(tab)).toBeUndefined();
     }
