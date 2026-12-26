@@ -1,35 +1,29 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { useRoundRecords } from "../ledger";
-import { useReference } from "../reference";
-import { createRoundOpening, type OpeningView } from "./opening";
+import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
+import type { RoundOpening } from "./opening";
 import { useScorecardDeps } from "./scorecard-context";
 
-const LOADING: OpeningView = { kind: "loading" };
-
-// ラウンド1つの開く手順を、画面の寿命の間だけ動かし、表示を購読する。サーバーの描画と水和は読み込み中で描く。
-// 呼ぶ側はラウンドのIDごとに部品を作り直す(別のラウンドへ移ると、前の手順を捨てる)。
-export function useRoundOpening(roundId: string) {
-  const records = useRoundRecords();
-  const { targetFaces } = useReference();
-  const { whenOnline } = useScorecardDeps();
-  const [opening] = useState(() =>
-    createRoundOpening(roundId, {
-      records,
-      fetchTargetFaces: targetFaces.fetch,
-    }),
-  );
+// 画面の準備が始めた開く手順を引き継ぎ、画面の寿命の間だけ動かして、表示を購読する。
+// 呼ぶ側はラウンドのIDごとに部品を作り直す(別のラウンドへ移ると、前の手順を止める)。
+export function useRoundOpening(opening: RoundOpening) {
+  const { navigation, whenOnline } = useScorecardDeps();
   useEffect(() => {
     opening.start();
     return opening.stop;
   }, [opening]);
-  const view = useSyncExternalStore(opening.watch, opening.view, () => LOADING);
-  // オフラインの表示の間だけ、通信の復帰を待って取り直す。失敗の表示では、自動でやり直さない。
-  const offline = view.kind === "offline";
+  const view = useSyncExternalStore(opening.watch, opening.view);
+  // 着いた後に読み込み中へ戻る間(作成の拒否の後の取り直しなど)は、本文が無いことを、待ちとして届ける。描画の前に届け、続いている待ちを途切れさせない。
+  const loading = view.kind === "loading";
+  useLayoutEffect(
+    () => (loading ? navigation.wait() : undefined),
+    [loading, navigation],
+  );
+  // オフラインを表示していて取り直していない間だけ、通信の復帰を待って取り直す。失敗の表示では、自動でやり直さない。
+  const awaiting = view.kind === "offline" && !view.retrying;
   useEffect(
-    () => (offline ? whenOnline(opening.retry) : undefined),
-    [offline, whenOnline, opening],
+    () => (awaiting ? whenOnline(opening.retry) : undefined),
+    [awaiting, whenOnline, opening],
   );
   return { view, retry: opening.retry };
 }

@@ -24,7 +24,9 @@ import {
   ReferenceProvider,
 } from "../reference";
 import type { TargetFaceOption } from "../rules";
+import { prepareRound } from "./opening";
 import { RoundDetailScreen } from "./round-detail-screen";
+import { roundIdOfPath } from "./round-path";
 import { ScorecardProvider } from "./scorecard-context";
 
 // 作成したラウンドのID(作成は1番目が変更、2番目がラウンド)。経路の読み取りが実物のままUUIDの形だけを読むため、払い出すIDをUUIDの形にする。
@@ -89,6 +91,21 @@ export async function renderScorecard(
     navigation: navigation.pageNavigation,
     whenOnline: whenOnlineOf(ledger.connectivity),
   };
+  // 今の経路のラウンドを開く準備を、画面の移動と同じく、画面を描く前に始める。
+  let preparedId: string | null = null;
+  const prepareHere = () => {
+    const roundId = roundIdOfPath(window.location.pathname);
+    if (roundId === preparedId) return;
+    preparedId = roundId;
+    navigation.prepare(
+      roundId === null
+        ? null
+        : prepareRound(roundId, {
+            records: ledger.records,
+            fetchTargetFaces: reference.targetFaces.fetch,
+          }),
+    );
+  };
   const tree = () => (
     <IntlTestProvider>
       <AppLinkTestProvider>
@@ -112,6 +129,7 @@ export async function renderScorecard(
     </IntlTestProvider>
   );
   const user = userEvent.setup();
+  prepareHere();
   const rendered = render(tree());
   return {
     ...rendered,
@@ -124,6 +142,7 @@ export async function renderScorecard(
     // 経路を変えて描き直す(詳細から別の詳細へ移る)。
     navigate(path: string) {
       window.history.replaceState(null, "", path);
+      prepareHere();
       rendered.rerender(tree());
     },
   };

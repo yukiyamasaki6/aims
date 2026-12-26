@@ -70,12 +70,14 @@ export const STORAGE_REGISTRY = [
   },
   {
     // 閉じたお知らせ。持ち主は`notice`で、全員共通。一時のお知らせは端末に、恒久のお知らせはタブ・PWAの利用の間だけ残す。
+    // 最初の描画から正しいお知らせを出すため、ルートレイアウトの<head>のスクリプトが、取っ手を使わずに読む(`notice`が渡す)。
     key: "aims:closed-notices",
     places: ["localStorage", "sessionStorage"],
     onEraseUser: "keep",
   },
   {
     // レフトパネルの「チーム」を閉じたこと。持ち主は`teams`で、端末で1つ。サインアウトでも退会でも消さない。
+    // 最初の描画から保存した開閉で見せるため、ルートレイアウトの<head>のスクリプトが、取っ手を使わずに読む(`teams`が渡す)。
     key: "aims:teams-section",
     places: ["localStorage"],
     onEraseUser: "keep",

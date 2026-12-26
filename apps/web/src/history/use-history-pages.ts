@@ -8,24 +8,28 @@ import {
   useRef,
   useState,
 } from "react";
-import type { FetchResult, FetchView } from "@/action";
-import type { People } from "@/teams";
+import type { FetchResult } from "@/action";
 import type { History } from "./history";
 import { useHistory } from "./history-context";
 import type { HistoryInput } from "./input";
 import { appendHistoryPage, type HistoryPage } from "./list";
 
-// 続きの取得の状態。idle: 取得していない(続きの取得を始められる)。offline・error: 失敗。再試行ボタンだけが取り直す。
-export type MoreStatus =
-  | { status: "idle" }
-  | { status: "loading" }
-  | { status: "offline" }
-  | { status: "error" };
+// 取得の失敗。retrying: 失敗を表示したまま取り直している間。
+type Failed = { status: "offline" | "error"; retrying: boolean };
 
-// 取得の組(key)ごとに持つ、先頭のページの状態(成功のときは連結したページ)と続きの状態。
+// 先頭のページの状態。成功のときは連結したページを持つ。
+export type PagesView =
+  | { status: "loading" }
+  | { status: "ok"; data: HistoryPage }
+  | Failed;
+
+// 続きの取得の状態。idle: 取得していない(続きの取得を始められる)。失敗は、再試行ボタンだけが取り直す。
+export type MoreStatus = { status: "idle" } | { status: "loading" } | Failed;
+
+// 取得の組(key)ごとに持つ、先頭のページの状態と続きの状態。
 type Pages = {
   key: string;
-  view: FetchView<HistoryPage>;
+  view: PagesView;
   more: MoreStatus;
 };
 
@@ -43,38 +47,69 @@ const LOADING: Omit<Pages, "key"> = {
   more: { status: "idle" },
 };
 
+function pagesViewOf(result: FetchResult<HistoryPage>): PagesView {
+  return result.status === "ok" ? result : { ...result, retrying: false };
+}
+
 function moreStatusOf(result: FetchResult<unknown>): MoreStatus {
-  return result.status === "ok" ? { status: "idle" } : result;
+  return result.status === "ok"
+    ? { status: "idle" }
+    : { ...result, retrying: false };
+}
+
+// 取り直しを始めた後の状態。失敗を表示していれば残し、そうでなければ取得中にする。
+function restarted<S extends { status: string }>(
+  status: S | Failed,
+): Failed | { status: "loading" } {
+  return status.status === "offline" || status.status === "error"
+    ? { status: status.status, retrying: true }
+    : { status: "loading" };
 }
 
 type Latest = Pick<Options, "input"> & {
   pages: Pages;
-  // 「チーム」「ユーザー」の選択肢。取得の前と、取得の失敗の後はnull。
-  people: People | null;
 };
 
 // 履歴のページの取得、連結、再試行、続きの自動の取得、戻ったときの表示の記憶を扱う。
-// 先頭のページと「チーム」「ユーザー」の選択肢は、条件の変更、再試行、履歴の項目で開いたとき(URLに戻りの印が無いとき)に並行して取得し、一覧は選択肢を待たない。
+// 先頭のページは、条件の変更、`restart`、履歴の項目で開いたとき(URLに戻りの印が無いとき)に、表示済みを捨てて取得中から始める。失敗の再試行だけは、失敗の表示を残して取り直す。
 export function useHistoryPages(options: Options) {
   const { input, marked, scrollRef } = options;
   const history = useHistory();
   const [run, setRun] = useState(0);
   const [state, setState] = useState<Pages>({ key: "", ...LOADING });
-  const [people, setPeople] = useState<People | null>(null);
   const [tail, setTail] = useState<HTMLElement | null>(null);
 
   const key = `${run}|${JSON.stringify(input)}`;
   // 取得の組が替わった直後の描画は、前の内容を見せず取得中にする。
   const pages: Pages = state.key === key ? state : { key, ...LOADING };
-  const latest = useRef<Latest>({ input, pages, people });
-  latest.current = { input, pages, people };
+  const latest = useRef<Latest>({ input, pages });
+  latest.current = { input, pages };
   // 古い取得の結果を捨てるための世代。取得の組が替わるたびに進める(離れた後の結果は、外れた画面の状態への設定で何も起きない)。
   const generation = useRef(0);
   const restorable = useRef(marked);
   const pendingScroll = useRef<number | null>(null);
   const opened = useRef(false);
 
-  const retry = useCallback(() => setRun((n) => n + 1), []);
+  // 表示済みを捨てて、先頭から取得し直す。
+  const restart = useCallback(() => setRun((n) => n + 1), []);
+
+  // 今の条件の先頭のページを取得する。
+  const loadFirst = useCallback(() => {
+    generation.current += 1;
+    const gen = generation.current;
+    const { input: current, pages: at } = latest.current;
+    void history.loadPage(current, null).then((result) => {
+      if (generation.current !== gen) return;
+      setState({ key: at.key, ...LOADING, view: pagesViewOf(result) });
+    });
+  }, [history]);
+
+  // 先頭のページの失敗の再試行。
+  const retry = useCallback(() => {
+    const { pages: at } = latest.current;
+    setState({ ...at, view: restarted(at.view) });
+    loadFirst();
+  }, [loadFirst]);
 
   // 履歴の項目で開いたとき(戻りの印が無いとき)は、表示済みを捨てて先頭から取得し、自分のURLに印を付ける。
   useEffect(() => {
@@ -83,20 +118,17 @@ export function useHistoryPages(options: Options) {
       return;
     }
     restorable.current = false;
-    if (opened.current) setRun((n) => n + 1);
+    if (opened.current) restart();
     opened.current = true;
     history.markReturn();
-  }, [marked, history]);
+  }, [marked, history, restart]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: 取得するのは取得の組が替わったときだけで、最新の値はrefから読む
   useEffect(() => {
-    generation.current += 1;
-    const gen = generation.current;
     const snapshot = restorable.current ? history.recall() : null;
     restorable.current = false;
     if (snapshot) {
       // 戻ったときは取得せず、記憶の表示を使う。
-      setPeople(snapshot.people);
       pendingScroll.current = snapshot.scrollTop;
       setState({
         key,
@@ -107,29 +139,22 @@ export function useHistoryPages(options: Options) {
     }
     // 取得し直すときは、戻したときのスクロールの位置を使わない。
     pendingScroll.current = null;
-    void history.loadPeople().then((result) => {
-      if (generation.current !== gen) return;
-      setPeople(result.status === "ok" ? result.data : null);
-    });
-    void history.loadPage(input, null).then((result) => {
-      if (generation.current !== gen) return;
-      setState({ key, ...LOADING, view: result });
-    });
+    loadFirst();
   }, [key]);
 
-  // 先頭のページがオフラインの間は、通信の復帰で取り直す。
-  const firstOffline = pages.view.status === "offline";
+  // 先頭のページがオフラインで、取り直していない間は、通信の復帰で取り直す。
+  const awaiting = pages.view.status === "offline" && !pages.view.retrying;
   useEffect(() => {
-    if (!firstOffline) return;
+    if (!awaiting) return;
     return history.whenOnline(retry);
-  }, [firstOffline, retry, history]);
+  }, [awaiting, retry, history]);
 
   // 続きの取得は、先頭のページが成功し、続きがあるときだけ始まる。
   const startMore = useCallback(() => {
     const { input: current, pages: at } = latest.current;
     const base = (at.view as { data: HistoryPage }).data;
     const gen = generation.current;
-    setState({ ...at, more: { status: "loading" } });
+    setState({ ...at, more: restarted(at.more) });
     void history.loadPage(current, base.after).then((result) => {
       if (generation.current !== gen) return;
       setState({
@@ -181,18 +206,18 @@ export function useHistoryPages(options: Options) {
   return {
     view: pages.view,
     more: pages.more,
-    people,
     retry,
+    restart,
     retryMore: startMore,
     restoreScroll,
     tailRef: setTail,
   };
 }
 
-// 先頭のページが成功していれば、連結したページ、選択肢(取得できていなければnull)、スクロールの位置を記憶し、成功していなければ記憶を消す。
+// 先頭のページが成功していれば、連結したページとスクロールの位置を記憶し、成功していなければ記憶を消す。
 function rememberPages(
   history: Pick<History, "remember">,
-  { pages, people }: Latest,
+  { pages }: Latest,
   scrollTop: number,
 ): void {
   if (pages.view.status !== "ok") {
@@ -201,7 +226,6 @@ function rememberPages(
   }
   history.remember({
     page: pages.view.data,
-    people,
     scrollTop,
   });
 }

@@ -23,14 +23,8 @@ import {
   TEAMS_PATH,
 } from "@/routes";
 import { useSession } from "@/session";
-import { LeftPanel, useSettingsRoute } from "@/shell";
-import {
-  TeamJoinScreen,
-  TeamScreen,
-  TeamSection,
-  TeamsScreen,
-  useTeamListUpdates,
-} from "@/teams";
+import { LeftPanel, useBeginMove, useSettingsRoute } from "@/shell";
+import { TeamJoinScreen, TeamScreen, TeamSection, TeamsScreen } from "@/teams";
 import { SettingsPanelEntry } from "./settings-panel-entry";
 
 // サインイン後の画面の表(枠の経路ごとの画面の部品。その経路のページが返すものと同じ)。経路の表の型で、行の欠けを止める。
@@ -55,20 +49,23 @@ const SCREENS: Record<
 export default function MainLayout() {
   const pathname = usePathname();
   const Screen = SCREENS[framePathOf(pathname) as keyof typeof SCREENS];
-  // レフトパネルの「チーム」のまとまりは`teams`が持ち、`shell`は`teams`を読まないので、ここで結ぶ。
-  const refreshTeams = useTeamListUpdates(pathname);
   const session = useSession();
   // セッションを失ったら/signinへ移す。認証が要る画面の集合(このレイアウトの下)の間、見張る。
   useEffect(() => session.watch(), [session]);
   // 設定パネルの開閉と表示は、URLのハッシュと履歴から決める。
   const settings = useSettingsRoute();
+  const begin = useBeginMove();
 
   // 設定パネルの入口はLeftPanelの外(兄弟)に描く。LeftPanelが本文領域に渡すメニューの文脈を受けず、項目の画面のヘッダーにメニューボタンを出さないため。
   return (
     <div className="flex h-full overflow-hidden">
       <LeftPanel
-        onOpenSettings={settings.open}
-        onOpen={refreshTeams}
+        onOpenSettings={() => {
+          // パネルはURLのハッシュで開くので、下の画面が後から移ると閉じる。待っている移動をやめる。
+          begin();
+          settings.open();
+        }}
+        // 「チーム」のまとまりは`teams`が持ち、`shell`は`teams`を読まないので、ここで結ぶ。
         teamSection={(onNavigate) => <TeamSection onNavigate={onNavigate} />}
       >
         <Screen />

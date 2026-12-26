@@ -22,6 +22,7 @@ import {
 import { startLocalRound } from "@/rounds/rounds-test-helpers";
 import { seedTargetFace } from "@/rounds/rules/target-face-test-helpers";
 import { installFakeViewport } from "@/shell/fake-viewport-test-helpers";
+import type { FakeTeam } from "@/teams/teams-test-helpers";
 import {
   installFakeIntersectionObserver,
   setupScreen,
@@ -52,7 +53,6 @@ let viewport: ReturnType<typeof installFakeViewport>;
 let intersection: ReturnType<typeof installFakeIntersectionObserver>;
 
 const loadList = () => rig.loadPage;
-const loadPeople = () => rig.loadPeople;
 
 // 続きは既定では無い。
 function loaded(
@@ -1259,7 +1259,7 @@ describe("HistoryScreen", () => {
       expect(screen.getByText(roundsText("historyEnd"))).toBeInTheDocument();
     });
 
-    it("続きの取得中は、取得済みを残して読み込み中の表示を出す", async () => {
+    it("続きの取得中は、取得済みを残して、続きの場所を読み込み中の表示にする", async () => {
       // Given
       fetchResolves([completed[0]], { after: { v1: 1 } });
       renderHistory();
@@ -1270,7 +1270,7 @@ describe("HistoryScreen", () => {
       await act(async () => intersection.intersect());
 
       // Then
-      expect(screen.getAllByTestId("round-skeleton-row")).toHaveLength(3);
+      expect(screen.getByTestId("waiting-spinner")).toBeInTheDocument();
       expect(screen.getByText("午前練習")).toBeInTheDocument();
       expect(loadList()).toHaveBeenCalledTimes(2);
     });
@@ -1337,12 +1337,12 @@ describe("HistoryScreen", () => {
   });
 
   describe("取得の状態", () => {
-    it("取得中は、読み込み中の表示を出し、ラウンドも空の表示も出さない", () => {
+    it("取得中は、一覧の場所を読み込み中の表示にし、ラウンドも空の表示も出さない", () => {
       // When
       renderHistory();
 
       // Then
-      expect(screen.getAllByTestId("round-skeleton-row")).toHaveLength(3);
+      expect(screen.getByTestId("waiting-spinner")).toBeInTheDocument();
       expect(screen.queryByRole("listitem")).toBeNull();
       expect(screen.queryByText(roundsText("historyEmpty"))).toBeNull();
     });
@@ -1367,17 +1367,26 @@ describe("HistoryScreen", () => {
       expectLastFetch({ format: "indoor" });
     });
 
-    it("再試行すると、同じ条件で取得し直す", async () => {
+    it("再試行すると、失敗の文を残して再試行を処理中にし、同じ条件で取得し直して表示する", async () => {
       // Given
+      const reply =
+        Promise.withResolvers<
+          Awaited<ReturnType<typeof rig.history.loadPage>>
+        >();
       loadList()
-        .mockResolvedValueOnce({ status: "offline" })
-        .mockResolvedValueOnce({ status: "ok", data: loaded(completed) });
+        .mockResolvedValueOnce({ status: "error" })
+        .mockReturnValueOnce(reply.promise);
       const user = userEvent.setup();
       renderHistory();
+      const retry = () =>
+        screen.findByRole("button", { name: sharedText("fetchRetry") });
+      await user.click(await retry());
+      expect(screen.getByText(sharedText("fetchFailed"))).toBeInTheDocument();
+      expect(await retry()).toBeDisabled();
 
       // When
-      await user.click(
-        await screen.findByRole("button", { name: sharedText("fetchRetry") }),
+      await act(async () =>
+        reply.resolve({ status: "ok", data: loaded(completed) }),
       );
 
       // Then
@@ -1567,17 +1576,17 @@ describe("HistoryScreen", () => {
   });
 
   describe("「チーム」「ユーザー」の絞り込み", () => {
-    const SelfId = "b2000000-0000-0000-0000-000000000001";
-    const UedaId = "b2000000-0000-0000-0000-000000000002";
-    const team = {
+    // 自分は`user-1`。
+    const UedaId = "user-ueda";
+    const team: FakeTeam = {
       id: "team-1",
       name: "朝練",
+      inviteCode: null,
       members: [
-        { id: SelfId, name: "わたなべ" },
-        { id: UedaId, name: "うえだ" },
+        { userId: "user-1", name: "わたなべ", role: "admin" },
+        { userId: UedaId, name: "うえだ", role: "member" },
       ],
     };
-    const people = { selfId: SelfId, teams: [team] };
 
     const teamField = () => screen.getByTestId("history-filter-team");
     const userField = () => screen.getByTestId("history-filter-owners");
@@ -1599,11 +1608,39 @@ describe("HistoryScreen", () => {
       await user.click(await screen.findByRole("option", { name }));
     }
 
+    // 所属するチームの一覧を読む。
+    const readTeams = () => act(async () => rig.teamsRig.teams.list.refresh());
+
     // 選択肢のある一覧を表示してから、パネルを開く。
     async function openWithPeople() {
-      loadPeople().mockResolvedValue({ status: "ok", data: people });
+      rig.teamsRig.addTeam(team);
+      await readTeams();
       return renderOpenedHistory();
     }
+
+    it("所属するチームの一覧がまだ無いとき、適用中のチームの条件で取得し、パネルを開閉しても条件が変わらず、一覧が届くとチーム名と欄が使える", async () => {
+      // Given
+      remember({ teamId: team.id, ownerIds: [UedaId] });
+      rig.teamsRig.addTeam(team);
+      const user = await renderOpenedHistory();
+      await user.click(toggle());
+      await user.click(toggle());
+      expect(requested()).toEqual([[team.id, [UedaId]]]);
+      expect(memory.stored()).toMatchObject({
+        teamId: team.id,
+        ownerIds: [UedaId],
+      });
+      expect(screen.queryByText(team.name)).toBeNull();
+      expect(userField()).toBeDisabled();
+
+      // When
+      await readTeams();
+
+      // Then
+      expect(teamField()).toHaveTextContent(team.name);
+      expect(userField()).toBeEnabled();
+      expect(requested()).toHaveLength(1);
+    });
 
     it("チームを選ぶと全員を選んだ状態になり、チェックを外して検索すると、その条件で取得し、記憶へ書く", async () => {
       // Given

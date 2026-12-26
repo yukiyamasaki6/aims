@@ -21,7 +21,7 @@ export function newestFirst(notices: readonly Notice[]): Notice[] {
 }
 
 // 重要度が先、同じ重要度は発行日時の新しい順に並べる。
-function orderNotices(notices: readonly Notice[]): Notice[] {
+export function orderNotices(notices: readonly Notice[]): Notice[] {
   const sorted = newestFirst(notices);
   return [
     ...sorted.filter((notice) => notice.importance === "important"),

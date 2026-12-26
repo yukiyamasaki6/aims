@@ -21,7 +21,11 @@ import {
   USER,
 } from "../ledger/round-records-test-helpers";
 import type { MembershipDatabase } from "./member-queries";
-import { createMembership, type Membership } from "./membership";
+import {
+  createMembership,
+  type Membership,
+  prepareRoundJoin,
+} from "./membership";
 import { MembershipProvider } from "./membership-context";
 
 export const ok = (data: unknown): DbResponse => ({
@@ -120,7 +124,7 @@ export function createFakeMembership() {
     })),
     setNumber: vi.fn<Membership["setNumber"]>(async () => done),
     leave: vi.fn<Membership["leave"]>(async (_roundId, keep, onLeft) => {
-      onLeft(keep ? "round-new" : null);
+      await onLeft(keep ? "round-new" : null);
       return done;
     }),
     onAccessChanged: vi.fn<Membership["onAccessChanged"]>(),
@@ -129,17 +133,21 @@ export function createFakeMembership() {
   return { ...membership, connectivity };
 }
 
+// inviteCode: 参加の画面を描くとき、描く前に照会する招待コード。
 // 文言、記録の持ち主(実物。利用者は`USER`)、所有者の操作の文脈の中で描く。
 export async function renderWithMembership(
   ui: ReactNode,
   membership: Membership,
   profileRig = createProfileRig(),
+  inviteCode?: string,
 ) {
   const ledger = createRecordsHarness();
   await startRecords(ledger.records);
   const browser = createFakeBrowserInvitation();
+  if (inviteCode !== undefined)
+    browser.page.prepare(prepareRoundJoin(inviteCode, membership));
   // アプリの中のリンクと、参加の画面などの移動を受ける。
-  const follow = vi.fn<(path: string, replace: boolean) => void>();
+  const follow = vi.fn<(path: string) => void>();
   const tree = (node: ReactNode) => (
     <IntlTestProvider>
       <AppLinkProvider follow={follow}>

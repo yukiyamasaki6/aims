@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
+import { fetched, serverRound } from "../ledger/round-records-test-helpers";
 import {
   createMembershipHarness,
   errored,
@@ -89,13 +90,16 @@ describe("共有コードの操作", () => {
 });
 
 describe("コードで参加", () => {
-  it("渡されたコードをそのまま(正規化は参加の画面が行う)送る", async () => {
+  it("渡されたコードをそのまま(正規化は参加の画面が行う)送り、参加したラウンドの取り直しに失敗しても参加は成功とする", async () => {
     // Given
     const harness = await createMembershipHarness({
       replies: { join_round: ok("completed-round") },
     });
     // When
-    const result = await harness.membership.join("ABCDEFGH0111");
+    const joining = harness.membership.join("ABCDEFGH0111");
+    await harness.fetch.single.requested();
+    harness.fetch.single.respond({ status: "error" });
+    const result = await joining;
     // Then
     expect(harness.rpc).toHaveBeenCalledExactlyOnceWith("join_round", {
       p_invite_code: "ABCDEFGH0111",
@@ -104,7 +108,22 @@ describe("コードで参加", () => {
       status: "ok",
       data: { matched: true, value: "completed-round" },
     });
-    expect(harness.fetch.single.log).toEqual([]);
+  });
+
+  it("成功すると、参加したラウンドを1回取り直し、届いてから結果を返す", async () => {
+    // Given
+    const harness = await createMembershipHarness({
+      replies: { join_round: ok("round-server") },
+    });
+    const kindAtReturn = harness.membership
+      .join("ABCDEFGH0111")
+      .then(() => harness.records.round("round-server").kind);
+    await harness.fetch.single.requested();
+    // When
+    harness.fetch.single.respond(fetched(serverRound()));
+    // Then
+    expect(await kindAtReturn).toBe("shown");
+    expect(harness.fetch.single.log).toEqual(["round-server"]);
   });
 
   it.each([

@@ -1,11 +1,12 @@
 // 履歴の画面の、テストの準備。ラウンドの能力は本物の生成物(偽の接続と、テスト用のIndexedDB)を使い、履歴の手続きも本物を使う。
-// 取得の結果は、テストが手続きの関数(`loadPage`、`loadPeople`)を差し替えて決める。
+// 一覧の取得の結果は、テストが手続きの関数(`loadPage`)を差し替えて決める。所属するチームの一覧は、チームの能力の本物の生成物(偽の接続)が持ち、テストが`teamsRig`で読ませる。
 import { render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { vi } from "vitest";
 import { createContentFetcher } from "@/action";
 import { createFakeSignedInReader } from "@/action/signed-in-reader-test-helpers";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
+import { ProfileProvider } from "@/profile";
 import {
   createRounds,
   type RoundsDeps,
@@ -16,6 +17,7 @@ import { resetIndexedDb } from "@/rounds/ledger/record-storage-test-helpers";
 import { USER } from "@/rounds/ledger/round-records-test-helpers";
 import type { DbResponse } from "@/server";
 import { AppLinkTestProvider } from "@/shell/app-link-test-helpers";
+import { createFakePageNavigation } from "@/shell/fake-page-navigation-test-helpers";
 import {
   createFakeConnectivity,
   createFakeUniqueIds,
@@ -23,6 +25,8 @@ import {
   createManualClock,
 } from "@/signals/signals-test-helpers";
 import { createStorage } from "@/storage";
+import { TeamsProvider } from "@/teams";
+import { createTeamsRig, type FakeTeam } from "@/teams/teams-test-helpers";
 import { HistoryProvider, HistoryScreen } from ".";
 import { createHistory } from "./history";
 import { historyDepsOf } from "./history-test-helpers";
@@ -107,9 +111,8 @@ export function roundsOf(faces: TargetFaceOption[] = []) {
     visibility: createFakeVisibility(),
     clock,
     ids: createFakeUniqueIds().ids,
-    teams: { fetchPeople: vi.fn() },
-    pageNavigation: { go: vi.fn(), replace: vi.fn() },
-  } as RoundsDeps;
+    pageNavigation: createFakePageNavigation().pageNavigation,
+  };
   return { rounds: createRounds(deps), database };
 }
 
@@ -119,18 +122,21 @@ type ScreenOptions = Pick<
 > & {
   // 端末に写し、取得で返す的の一覧(条件の的の選択、CSVの的)。
   faces?: TargetFaceOption[];
+  // 所属するチーム。一覧は、`teamsRig.teams.list.refresh()`で読む。
+  teams?: FakeTeam[];
 };
 
-// 本物のラウンドの生成物を始め(端末の記録は空)、本物の履歴の手続きを作る。画面の移動の置き換えは、URLの検索部を替える。
+// 本物のラウンドの生成物を始め(端末の記録は空)、本物の履歴の手続きを作る。画面のURLの書き直しは、URLの検索部を替える。
 export async function setupScreen(options: ScreenOptions = {}) {
   resetIndexedDb();
   const { rounds, database: roundsDatabase } = roundsOf(options.faces);
   rounds.start(USER);
   // 写しの的は、生成物の取得で端末へ書く。
   if (options.faces) await rounds.fetchTargetFaces();
-  const { faces: _faces, ...historyOptions } = options;
+  const { faces: _faces, teams, ...historyOptions } = options;
+  const teamsRig = createTeamsRig({ teams });
   const rig = historyDepsOf(historyOptions);
-  rig.navigation.replace.mockImplementation((path: string) => {
+  rig.navigation.rewrite.mockImplementation((path: string) => {
     fakeSearchParams.set(new URL(path, "http://localhost").search);
   });
   const history = createHistory({
@@ -138,13 +144,19 @@ export async function setupScreen(options: ScreenOptions = {}) {
     rounds,
   });
   const loadPage = vi.spyOn(history, "loadPage");
-  const loadPeople = vi.spyOn(history, "loadPeople");
   const exportRounds = vi.spyOn(history, "exportRounds");
   const wrapper = ({ children }: { children: ReactNode }) => (
     <IntlTestProvider>
       <AppLinkTestProvider>
         <RoundsProvider rounds={rounds}>
-          <HistoryProvider history={history}>{children}</HistoryProvider>
+          <ProfileProvider profile={teamsRig.profile}>
+            <TeamsProvider
+              teams={teamsRig.teams}
+              navigation={teamsRig.navigation.pageNavigation}
+            >
+              <HistoryProvider history={history}>{children}</HistoryProvider>
+            </TeamsProvider>
+          </ProfileProvider>
         </RoundsProvider>
       </AppLinkTestProvider>
     </IntlTestProvider>
@@ -155,7 +167,7 @@ export async function setupScreen(options: ScreenOptions = {}) {
     roundsDatabase,
     history,
     loadPage,
-    loadPeople,
+    teamsRig,
     exportRounds,
     wrapper,
     renderScreen: () => render(<HistoryScreen />, { wrapper }),

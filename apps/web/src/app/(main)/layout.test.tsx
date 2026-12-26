@@ -21,10 +21,11 @@ const supabase = vi.hoisted(() => {
   > = [];
   return { listeners, getSession: vi.fn(), createClient: vi.fn() };
 });
-// 所属するチームの一覧の問い合わせへの応答と、問い合わせの回数。
+// 所属するチームの一覧の問い合わせへの応答と、一覧の問い合わせの回数。1つのチームの問い合わせは、`team`の応答を返す。
 const teamsTable = vi.hoisted(() => ({
-  rows: [] as { id: string; name: string }[],
+  rows: [] as { id: string; name: string; team_members: unknown[] }[],
   reads: 0,
+  team: vi.fn<() => Promise<unknown>>(),
 }));
 vi.mock("@supabase/supabase-js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -115,26 +116,23 @@ function emit(event: string, userId: string | null) {
 
 const IDENTITY_KEY = "aims:local-user-id";
 
-// 一覧の問い合わせ(teamsのid, name)だけに応える接続の問い合わせ。ほかの表は、この入口のテストの範囲外で、読めない。
+// teamsの問い合わせだけに応える接続の問い合わせ。IDで絞らない問い合わせを、一覧の問い合わせとする。ほかの表は、この入口のテストの範囲外で、読めない。
 function fromTeams(table: string) {
   if (table !== "teams") throw new Error(`unexpected table: ${table}`);
-  let columns = "";
+  let filtered = false;
   const builder: Record<string, unknown> = new Proxy(
     {},
     {
       get(_, method) {
         if (method === "then") {
           return (resolve: (value: unknown) => void) => {
-            if (columns === "id, name") teamsTable.reads += 1;
-            resolve({
-              data: columns === "id, name" ? [...teamsTable.rows] : [],
-              error: null,
-              status: 200,
-            });
+            if (filtered) return void teamsTable.team().then(resolve);
+            teamsTable.reads += 1;
+            resolve({ data: [...teamsTable.rows], error: null, status: 200 });
           };
         }
-        return (...args: unknown[]) => {
-          if (method === "select") columns = String(args[0]);
+        return () => {
+          if (method === "eq") filtered = true;
           return builder;
         };
       },
@@ -149,7 +147,7 @@ let viewport: FakeViewport;
 beforeEach(() => {
   viewport = installFakeViewport();
   supabase.listeners.length = 0;
-  teamsTable.rows = [{ id: "team-1", name: "朝練" }];
+  teamsTable.rows = [{ id: "team-1", name: "朝練", team_members: [] }];
   teamsTable.reads = 0;
   supabase.createClient.mockImplementation(() => ({
     from: fromTeams,
@@ -258,7 +256,6 @@ describe("MainLayout", () => {
     const navigationText = translatorFor("navigation");
     const buttons = (key: "leftPanelOpenMenu" | "leftPanelCloseMenu") =>
       screen.getAllByRole("button", { name: navigationText(key) });
-    const Changed = [{ id: "team-2", name: "夜練" }];
 
     async function open() {
       const view = renderLayout();
@@ -266,64 +263,38 @@ describe("MainLayout", () => {
       return view;
     }
 
-    it("開くと、一覧を読み、左のパネルに行を出す", async () => {
+    it("サインイン済みで開くと、一覧を1回読み、左のパネルに行を出す", async () => {
       // Given
 
       // When
       await open();
 
       // Then
-      expect(teamsTable.reads).toBeGreaterThan(0);
+      expect(teamsTable.reads).toBe(1);
       expect(rows("朝練")).toHaveLength(2);
     });
 
-    it("ドロワーを開くと、一覧を読み直して出す", async () => {
+    it("ドロワーと列を開いても、パスが変わっても、一覧を読み直さない", async () => {
       // Given
       const user = userEvent.setup();
-      await open();
-      teamsTable.rows = Changed;
-
-      // When
-      await user.click(buttons("leftPanelOpenMenu")[0]);
-      await flush();
-
-      // Then
-      expect(rows("夜練")).toHaveLength(2);
-      expect(rows("朝練")).toHaveLength(0);
-    });
-
-    it("列を閉じてから開くと、一覧を読み直して出す", async () => {
-      // Given
-      const user = userEvent.setup();
-      await open();
+      const view = await open();
       const before = buttons("leftPanelOpenMenu");
       // 閉じるボタンは、ドロワー、列の順に並ぶ。
       await user.click(buttons("leftPanelCloseMenu")[1]);
       const railMenu = buttons("leftPanelOpenMenu").find(
         (button) => !before.includes(button),
       ) as HTMLElement;
-      teamsTable.rows = Changed;
 
       // When
       await user.click(railMenu);
-      await flush();
-
-      // Then
-      expect(rows("夜練")).toHaveLength(2);
-    });
-
-    it("パスが変わると、一覧を読み直して出す", async () => {
-      // Given
-      const view = await open();
-      teamsTable.rows = Changed;
-
-      // When
+      await user.click(buttons("leftPanelOpenMenu")[0]);
       window.history.pushState(null, "", "/teams");
       view.rerender(<MainLayout />);
       await flush();
 
       // Then
-      expect(rows("夜練")).toHaveLength(2);
+      expect(rows("朝練")).toHaveLength(2);
+      expect(teamsTable.reads).toBe(1);
     });
 
     it("ドロワーの見出し「チーム」を押すと、ドロワーと列の両方で行と「チームに参加」が無くなり、ドロワーは開いたままである", async () => {
@@ -346,19 +317,6 @@ describe("MainLayout", () => {
       expect(rows("チームに参加")).toHaveLength(0);
       expect(inertBefore).toBe(true);
       expect(document.querySelector("[inert]")).not.toBeNull();
-    });
-
-    it("同じパスで描き直しても、一覧を読み直さない", async () => {
-      // Given
-      const view = await open();
-      const reads = teamsTable.reads;
-
-      // When
-      view.rerender(<MainLayout />);
-      await flush();
-
-      // Then
-      expect(teamsTable.reads).toBe(reads);
     });
   });
 
@@ -405,6 +363,33 @@ describe("MainLayout", () => {
       await flush();
 
       // Then
+      expect(panel()).not.toBeNull();
+    });
+
+    it("チームの詳細への移動を待つ間に設定を開くと、後から応答が届いても画面を移さず、設定パネルを開いたままにする", async () => {
+      // Given
+      const user = userEvent.setup();
+      const reply = Promise.withResolvers<unknown>();
+      teamsTable.team.mockReturnValue(reply.promise);
+      renderLayout();
+      await flush();
+      await user.click(screen.getAllByRole("link", { name: "朝練" })[0]);
+      await flush();
+      expect(teamsTable.team).toHaveBeenCalledOnce();
+
+      // When
+      await user.click(
+        screen.getAllByRole("link", {
+          name: translatorFor("navigation")("leftPanelSettings"),
+        })[0],
+      );
+      await act(async () =>
+        reply.resolve({ data: null, error: null, status: 200 }),
+      );
+      await flush();
+
+      // Then
+      expect(window.location.pathname).toBe("/rounds/new");
       expect(panel()).not.toBeNull();
     });
   });

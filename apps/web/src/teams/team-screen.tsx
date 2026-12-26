@@ -4,8 +4,9 @@ import { UserRoundPlus } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { TEAMS_PATH } from "@/routes";
-import { ScreenFrame } from "@/shell";
+import type { FetchResult } from "@/action";
+import { TEAMS_PATH, teamPath } from "@/routes";
+import { ScreenFrame, useArrival } from "@/shell";
 import {
   ActionRowList,
   BlockingConfirmDialog,
@@ -24,11 +25,11 @@ import {
   type TeamRole,
   type TeamView,
   teamIdOfPath,
+  teamKeyOf,
 } from "./team";
 import { TeamInviteDialog } from "./team-invite-dialog";
 import { TeamBody } from "./team-layout";
-import { TeamMemberList, TeamMembersLoading } from "./team-member-list";
-import { TeamTitleSkeleton } from "./team-skeletons";
+import { TeamMemberList } from "./team-member-list";
 import { useTeams, useTeamsNavigation } from "./teams-context";
 import { useFailureText, useTeamOperations } from "./use-team-operations";
 
@@ -37,31 +38,48 @@ type TeamDialog = "leave" | "delete" | "demoteSelf" | "refused";
 
 type Operations = ReturnType<typeof useTeamOperations<TeamDialog>>;
 
-// チームの画面。初回の描画は、どのIDでも読み込み中の枠になる(静的な枠のHTMLと水和が一致する)。IDごとに部品を作り直す。
+// チームの画面。準備した結果が届くまでは枠だけを描く(初回の描画はどのIDでも枠になり、静的な枠のHTMLと水和が一致する)。IDごとに部品を作り直す。
 export function TeamScreen() {
   const teamId = teamIdOfPath(usePathname());
-  return <TeamLoader key={teamId} teamId={teamId} />;
+  return <TeamArrival key={teamId} teamId={teamId} />;
 }
 
-function TeamLoader({ teamId }: { teamId: string }) {
+function TeamArrival({ teamId }: { teamId: string }) {
+  const loaded = useArrival<FetchResult<TeamView | null>>(
+    useTeamsNavigation(),
+    teamKeyOf(teamId),
+  );
+  if (loaded === null) {
+    return (
+      <ScreenFrame>
+        <TeamBody />
+      </ScreenFrame>
+    );
+  }
+  return <LoadedTeam teamId={teamId} loaded={loaded} />;
+}
+
+function LoadedTeam({
+  teamId,
+  loaded,
+}: {
+  teamId: string;
+  loaded: FetchResult<TeamView | null>;
+}) {
   const t = useTranslations("teams");
   const teams = useTeams();
   const {
     view: result,
-    retry,
+    retrying,
     reload,
-  } = useFetchResult(() => teams.loadTeam(teamId), teams.whenOnline);
+  } = useFetchResult(() => teams.loadTeam(teamId), teams.whenOnline, loaded);
   const operations = useTeamOperations<TeamDialog>(reload);
   const view = result.status === "ok" ? result.data : null;
 
   return (
     <ScreenFrame
       title={
-        view ? (
-          <TeamTitle view={view} busy={operations.busy} reload={reload} />
-        ) : (
-          result.status === "loading" && <TeamTitleSkeleton />
-        )
+        view && <TeamTitle view={view} busy={operations.busy} reload={reload} />
       }
       trailing={
         view &&
@@ -75,12 +93,10 @@ function TeamLoader({ teamId }: { teamId: string }) {
       }
     >
       <TeamBody>
-        {result.status === "offline" || result.status === "error" ? (
-          <FetchState view={result} onRetry={retry} />
+        {result.status !== "ok" ? (
+          <FetchState view={result} retrying={retrying} onRetry={reload} />
         ) : view ? (
           <TeamContent view={view} operations={operations} />
-        ) : result.status === "loading" ? (
-          <TeamLoading />
         ) : (
           <p className="flex flex-1 items-center justify-center text-sm">
             {t("notFound")}
@@ -168,25 +184,24 @@ function TeamInviteButton({
 }
 
 // チーム管理。設定の画面と同じ行(左揃え、間は線)で、「脱退」、その下に「チームを削除」(管理者だけ。どちらも赤字だけ)。どちらも確認ダイアログを開く。
-// 操作がnullのとき、「脱退」は押せず(読み込み中。管理者が自分1人かが分からない)、「チームを削除」は出さない(管理者かが分からない)。
 function TeamActions({
   busy,
   onLeave,
   onDelete,
 }: {
   busy: boolean;
-  onLeave: (() => void) | null;
+  onLeave: () => void;
   onDelete: (() => void) | null;
 }) {
   const t = useTranslations("teams");
-  const action = (label: string, onClick: (() => void) | null) => (
+  const action = (label: string, onClick: () => void) => (
     <Button
       type="button"
       variant="ghost"
       size="row"
       className="text-destructive hover:text-destructive"
-      disabled={busy || onClick === null}
-      onClick={onClick ?? undefined}
+      disabled={busy}
+      onClick={onClick}
     >
       {label}
     </Button>
@@ -202,16 +217,6 @@ function TeamActions({
   );
 }
 
-// 読み込み中の本文。確定している見出しと「脱退」の行を描き、メンバーの場所だけを棒にする。
-function TeamLoading() {
-  return (
-    <>
-      <TeamMembersLoading />
-      <TeamActions busy={false} onLeave={null} onDelete={null} />
-    </>
-  );
-}
-
 // 確認ダイアログ。確定で送り、失敗はダイアログの中に出す。やめると送らない。
 function TeamDialogs({
   view: { selfId, team },
@@ -224,7 +229,11 @@ function TeamDialogs({
   const teams = useTeams();
   const navigation = useTeamsNavigation();
   // 脱退・削除の後に、戻る操作でその画面に戻らないように、参加と作成の入力の画面へ置き換えで移る。
-  const leaveToTeams = () => navigation.replace(TEAMS_PATH);
+  // 既に別の画面へ移っていれば、移さない。
+  const leaveToTeams = () => {
+    if (window.location.pathname === teamPath(team.id))
+      void navigation.replace(TEAMS_PATH);
+  };
   // 確認ダイアログの無い操作(メンバーの行)の失敗も、拒否と同じ形のダイアログで出す。
   const refused = dialog === "refused" || (dialog === null && failure !== null);
   const common = {

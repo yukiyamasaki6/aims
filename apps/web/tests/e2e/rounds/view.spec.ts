@@ -9,6 +9,7 @@ import {
   injectStoredSession,
   waitForHydration,
 } from "../helpers/auth";
+import { collectHydrationErrors } from "../helpers/hydration";
 import { disableRound, openOtherDevice } from "../helpers/other-device";
 import {
   blockTargetFacesOnDevice,
@@ -71,10 +72,12 @@ const TWO_DISTANCES = [
 test("記録済みの得点があるラウンドを開くと、スコアカードが表示され、ラウンド結果に合計が、距離結果に距離ごとの小計と、Xのある的ではX数と最高点数が表示される", async ({
   page,
 }) => {
+  const errors = collectHydrationErrors(page);
   await openRound(page, {
     distances: TWO_DISTANCES,
     shots: [shot(0, 1, 1, "X"), shot(0, 1, 2, "8"), shot(1, 1, 1, "5")],
   });
+  expect(errors, "ハイドレーションエラーがないこと").toEqual([]);
 
   await expect(page.getByTestId("round-config-summary")).toBeVisible();
   await expect(page.getByTestId("end-row-1-1")).toBeVisible();

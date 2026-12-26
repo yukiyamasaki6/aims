@@ -411,7 +411,21 @@ describe("TeamsScreen", () => {
       },
     );
 
-    it("応答の前に画面が外れたら、成功しても画面を移らない", async () => {
+    it("作成したチームの画面への移動を待つ間は、「作成」を押せない", async () => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show();
+      rig.navigation.go.mockReturnValue(new Promise<never>(() => {}));
+
+      // When
+      await create(user);
+
+      // Then
+      expect(rig.navigation.go).toHaveBeenCalledOnce();
+      expect(createButton()).toBeDisabled();
+    });
+
+    it("応答を待つ間に別の操作があれば、成功しても画面を移らず、欄を空にして「作成」をまた押せる", async () => {
       // Given
       const user = userEvent.setup();
       const reply = deferredReply();
@@ -421,14 +435,15 @@ describe("TeamsScreen", () => {
       await create(user);
 
       // When
-      rig.update(null);
+      rig.navigation.begin();
       reply.resolve(ok("new-team-1"));
       await settle();
 
       // Then
       expect(rig.writes.create_team).toHaveBeenCalledTimes(1);
       expect(rig.navigation.go).not.toHaveBeenCalled();
-      expect(rig.navigation.replace).not.toHaveBeenCalled();
+      expect(nameInput()).toHaveValue("");
+      expect(createButton()).toBeEnabled();
     });
 
     it.each<[string, DbResponse, { p_name: string }[][]]>([
@@ -440,7 +455,7 @@ describe("TeamsScreen", () => {
       ["未設定を返すと、作成せず、画面を移らない", ok({ name: null }), []],
       ["失敗を返すと、作成せず、画面を移らない", FAILED, []],
     ])(
-      "ユーザー名の確認中に画面が外れ、確認が%s",
+      "ユーザー名の確認中に別の操作で画面が外れ、確認が%s",
       async (_name, response, calls) => {
         // Given
         const user = userEvent.setup();
@@ -451,6 +466,7 @@ describe("TeamsScreen", () => {
         await create(user);
 
         // When
+        rig.navigation.begin();
         rig.update(null);
         name.resolve(response);
         await settle();

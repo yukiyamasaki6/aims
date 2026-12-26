@@ -1,4 +1,4 @@
-// 履歴の手続きの、テストの準備。土台(保存、取得の手続き、時計、通信の状態)は実物か土台の偽物を使い、サーバーの接続、チームの照会、ラウンドの生成物を偽物にする。
+// 履歴の手続きの、テストの準備。土台(保存、取得の手続き、時計、通信の状態)は実物か土台の偽物を使い、サーバーの接続とラウンドの生成物を偽物にする。
 import { vi } from "vitest";
 import { createContentFetcher, type FetchResult } from "@/action";
 import {
@@ -14,7 +14,6 @@ import {
   createManualClock,
 } from "@/signals/signals-test-helpers";
 import { createStorage } from "@/storage";
-import type { People } from "@/teams";
 import type { RoundExportItem } from "./csv";
 import { exportDistance, exportEnd, exportItem } from "./csv-item-test-helpers";
 import { createHistory, type HistoryDeps } from "./history";
@@ -91,7 +90,6 @@ type Options = {
   readings?: FakeSessionReading[];
   offline?: boolean;
   here?: string;
-  people?: () => Promise<FetchResult<People>>;
   faces?: () => Promise<FetchResult<TargetFaceOption[]>>;
   // 時計の開始(UTCのミリ秒)と時差(分)。
   now?: number;
@@ -114,13 +112,6 @@ export function historyDepsOf(options: Options = {}) {
   );
   const navigation = createFakePageNavigation({ here: options.here });
   const accessListeners = new Set<() => void>();
-  const fetchPeople = vi.fn(
-    options.people ??
-      (async (): Promise<FetchResult<People>> => ({
-        status: "ok",
-        data: { selfId: USER, teams: [] },
-      })),
-  );
   const fetchTargetFaces = vi.fn(
     options.faces ??
       (async (): Promise<FetchResult<TargetFaceOption[]>> => ({
@@ -136,7 +127,6 @@ export function historyDepsOf(options: Options = {}) {
     pageNavigation: navigation.pageNavigation,
     connectivity,
     clock,
-    teams: { fetchPeople },
     rounds: {
       onAccessChanged(listener) {
         accessListeners.add(listener);
@@ -150,7 +140,6 @@ export function historyDepsOf(options: Options = {}) {
     connectivity,
     clock,
     navigation,
-    fetchPeople,
     fetchTargetFaces,
     // 読める範囲が変わった通知を出す。
     changeAccess: () => {

@@ -8,12 +8,13 @@ import {
   BusyButton,
   FetchState,
   useFetchResult,
+  WaitingSpinner,
 } from "@/ui";
 import { BackLink } from "../parts";
 import { useReference } from "../reference";
 import type { Preset } from "../rules";
 import { presetListOf } from "./preset-list";
-import { PresetListLoading, PresetSections } from "./preset-sections";
+import { PresetSections } from "./preset-sections";
 import { useRoundStart } from "./round-start-context";
 import { usePresetDelete } from "./use-preset-delete";
 
@@ -23,11 +24,15 @@ function subscribeNothing() {
 }
 
 // 開始の画面(/rounds/new)。プリセット(個人と公式)を選んで、または選ばずに、ラウンドを開始する。
-// 開始は、プリセットの一覧の取得も履歴の取得も待たない。取得が終わる前と、取得できないときは、端末の写しを出す。
+// 開始は、プリセットの一覧の取得も履歴の取得も待たない。取得が終わる前と、取得できないときは、端末の写しを出す。節の見出しは、失敗のとき消えるので、一覧と一緒に出す。
 export function RoundStartScreen() {
   const t = useTranslations("rounds");
   const { presets, whenOnline } = useReference();
-  const { view: fetched, retry } = useFetchResult(presets.fetch, whenOnline);
+  const {
+    view: fetched,
+    retrying,
+    reload,
+  } = useFetchResult(presets.fetch, whenOnline);
   // 写しは、最初の読み込み(水和)では描画の後に読み、最初の描画を静的な枠と同じにする。アプリの中の移動では、最初の描画で読む。
   const onClient = useSyncExternalStore(
     subscribeNothing,
@@ -49,7 +54,8 @@ export function RoundStartScreen() {
     >
       <main className="flex h-full flex-col overflow-hidden">
         <div className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-4 overflow-y-auto px-8 py-4">
-          {list.status === "ok" ? (
+          <WaitingSpinner waiting={list.status === "loading"} />
+          {list.status === "ok" && (
             <PresetSections
               personal={list.personal}
               global={list.global}
@@ -59,10 +65,9 @@ export function RoundStartScreen() {
               }
               onDelete={requestDelete}
             />
-          ) : list.status === "loading" ? (
-            <PresetListLoading />
-          ) : (
-            <FetchState view={list} onRetry={retry} />
+          )}
+          {(list.status === "offline" || list.status === "error") && (
+            <FetchState view={list} retrying={retrying} onRetry={reload} />
           )}
         </div>
 
@@ -86,13 +91,20 @@ export function RoundStartScreen() {
 }
 
 // 選んでいるプリセット(無ければプリセット無し)でラウンドを開始する操作と、近射を始める操作。開始の手続きが詳細の画面へ移す。
-// 押した後は、どちらの操作も処理中を戻さない。画面が替わるまでこの部品は残り、戻すと替わる前に再び押せるため。
+// 押した後は、移らないと決まったときだけ処理中を戻す。移ったときに戻すと、画面が替わる前に再び押せるため。
 function StartBar({ selected }: { selected: Preset | null }) {
   const t = useTranslations("rounds");
   const roundStart = useRoundStart();
   const [submitting, setSubmitting] = useState<"round" | "blankBale" | null>(
     null,
   );
+  async function begin(
+    operation: "round" | "blankBale",
+    start: () => Promise<boolean>,
+  ) {
+    setSubmitting(operation);
+    if (!(await start())) setSubmitting(null);
+  }
   return (
     <div className="border-t bg-card shadow-lg">
       <div className="mx-auto flex w-full max-w-xl flex-col gap-2 p-4">
@@ -105,10 +117,7 @@ function StartBar({ selected }: { selected: Preset | null }) {
             busy={submitting !== null}
             spinner={submitting === "blankBale"}
             data-testid="blank-bale-start-button"
-            onClick={() => {
-              setSubmitting("blankBale");
-              roundStart.startBlankBale();
-            }}
+            onClick={() => void begin("blankBale", roundStart.startBlankBale)}
           >
             {t("startBlankBale")}
           </BusyButton>
@@ -118,10 +127,9 @@ function StartBar({ selected }: { selected: Preset | null }) {
             spinner={submitting === "round"}
             data-testid="round-start-button"
             className="min-w-0 flex-1"
-            onClick={() => {
-              setSubmitting("round");
-              roundStart.start(selected);
-            }}
+            onClick={() =>
+              void begin("round", () => roundStart.start(selected))
+            }
           >
             <span className="truncate">
               {selected

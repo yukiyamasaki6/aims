@@ -9,6 +9,7 @@ import {
 } from "@/action";
 import type { InviteCode, InviteMatch } from "@/invitation";
 import type { QueryOutcome } from "@/server";
+import type { Preparation } from "@/shell";
 import type { Connectivity } from "@/signals";
 import type { RoundRecords } from "../ledger";
 import type { MemberWrite } from "./member-outcome";
@@ -17,6 +18,14 @@ import {
   type MembershipDatabase,
   type RoundInvitation,
 } from "./member-queries";
+
+// 参加の画面の準備の結果を受け取る鍵。
+export const roundJoinKeyOf = (code: string) => `round-join:${code}`;
+
+// 外れた後の動き(移動や、確認を閉じる動き)。引数は複製先のラウンドで、複製しなければnull。
+export type AfterLeave =
+  | ((newRoundId: string | null) => Promise<void>)
+  | ((newRoundId: string | null) => void);
 
 export type Membership = {
   // 所有者のダイアログを開くときにラウンドを裏で取り直す。結果は待たず、失敗は黙って許す。
@@ -28,7 +37,7 @@ export type Membership = {
   lookupInvite(
     code: string,
   ): Promise<FetchResult<InviteMatch<RoundInvitation>>>;
-  // 招待コードで参加し、ラウンドのIDを返す。
+  // 招待コードで参加し、ラウンドのIDを返す。参加したラウンドは、端末の記録に取り込んでから返す(取り込めなくても、参加は成功として返す)。
   join(code: string): Promise<FetchResult<InviteMatch<string>>>;
   setNumber(
     roundId: string,
@@ -36,11 +45,11 @@ export type Membership = {
     shooterNumber: number | null,
   ): Promise<FetchResult<MemberWrite>>;
   // keepが真なら、記録を新しいラウンドに複製して外れる。
-  // 外れた後の移動や確認を閉じる動きは呼び出し側が渡す。引数は複製先のラウンドで、複製しなければnull。
+  // 外れた後の動きは呼び出し側が渡し、終わるまで待つ。
   leave(
     roundId: string,
     keep: boolean,
-    onLeft: (newRoundId: string | null) => void,
+    onLeft: AfterLeave,
   ): Promise<FetchResult<MemberWrite>>;
   // 脱退で読める範囲が変わったことを購読する(購読は文書の寿命の間続く)。
   onAccessChanged(listener: () => void): void;
@@ -84,13 +93,14 @@ export function createMembership(deps: {
   };
 
   // 未送信の記録は、脱退後に送ると権限がなく捨てられるため、脱退を送らない。
-  // 成功時は通知、呼び出し側の動き、記録の保持終了の順に行う。複製先があれば、一覧に出るように取得も始める。元のラウンドは取り直さない(抜けた後に表示する画面が無い)。
-  // 画面の表示が記録の破棄で変わる前に移動できるよう、呼び出し側の動きを先にする。
+  // 成功時は通知、呼び出し側の動き、記録の保持終了の順に行う。複製先があれば、一覧に出るように取得も始める。
+  // 画面の表示が記録の破棄で変わる前に移動できるよう、呼び出し側の動きが終わるまで記録を保つ。
+  // 元のラウンドは取り直さない(抜けた後に表示する画面が無い)。
   // 失敗か結果不明なら記録を保持し、ラウンドを取り直す。
   async function leave(
     roundId: string,
     keep: boolean,
-    onLeft: (newRoundId: string | null) => void,
+    onLeft: AfterLeave,
   ): Promise<FetchResult<MemberWrite>> {
     if (records.hasUnsent(roundId)) return REFUSED_UNSENT;
     const write = await send(() =>
@@ -100,7 +110,7 @@ export function createMembership(deps: {
       return settled(roundId, write);
     const newRoundId = write.data.newRoundId ?? null;
     accessChanged();
-    onLeft(newRoundId);
+    await onLeft(newRoundId);
     records.forget(roundId);
     if (newRoundId) refreshInBackground(newRoundId);
     return write;
@@ -111,7 +121,12 @@ export function createMembership(deps: {
       send(() => queries.issueCode(roundId, seconds)),
     deleteCode: (roundId) => send(() => queries.deleteCode(roundId)),
     lookupInvite: (code) => send(() => queries.lookup(code)),
-    join: (code) => send(() => queries.join(code)),
+    async join(code) {
+      const joined = await send(() => queries.join(code));
+      if (joined.status === "ok" && joined.data.matched)
+        await records.refresh(joined.data.value).then(ignore, ignore);
+      return joined;
+    },
     setNumber: async (roundId, userId, shooterNumber) =>
       settled(
         roundId,
@@ -123,4 +138,12 @@ export function createMembership(deps: {
     },
     whenOnline: whenOnlineOf(connectivity),
   };
+}
+
+// 参加の画面の準備。招待の先の照会を始める。
+export function prepareRoundJoin(
+  code: string,
+  membership: Pick<Membership, "lookupInvite">,
+): Preparation {
+  return { key: roundJoinKeyOf(code), result: membership.lookupInvite(code) };
 }

@@ -18,7 +18,7 @@ export function BackToTeams() {
 }
 
 // 本文。スクロールの入れ物と、幅を絞った列。
-export function TeamBody({ children }: { children: ReactNode }) {
+export function TeamBody({ children }: { children?: ReactNode }) {
   return (
     <div className="h-full overflow-y-auto">
       <main className="mx-auto flex min-h-full w-full max-w-xl flex-col gap-6 px-8 pt-4 pb-8">

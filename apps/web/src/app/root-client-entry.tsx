@@ -13,7 +13,14 @@ import { createBrowserInvitation, InvitationProvider } from "@/invitation";
 import { createClosedNoticeStore, NoticeBanner, notices } from "@/notice";
 import { createProfile, ProfileProvider, type UserNameStore } from "@/profile";
 import { createRounds, RoundsProvider } from "@/rounds";
-import { SW_PATH } from "@/routes";
+import {
+  framePathOf,
+  ROUND_FRAME_PATH,
+  ROUNDS_JOIN_PATH,
+  SW_PATH,
+  TEAM_FRAME_PATH,
+  TEAMS_JOIN_PATH,
+} from "@/routes";
 import { createClient, createDatabase } from "@/server";
 import {
   createAuthenticator,
@@ -27,6 +34,7 @@ import {
   createBrowserPageNavigation,
   createBrowserServiceWorker,
   createUpdateActivation,
+  MoveLine,
   useAppHeight,
 } from "@/shell";
 import {
@@ -42,12 +50,25 @@ import { AUDIENCE_ATTRIBUTE } from "./audience-gate";
 // 水和の完了の印。E2Eが、ハードナビゲーションの直後に操作する前に待つ(tests/e2e/helpers/auth.tsのwaitForHydration)。画面の内容が描かれたことは表さない。
 export const HYDRATED_ATTRIBUTE = "data-app-hydrated";
 
+// 本文を描く前に準備を待つ画面の枠。静的な枠に、待っている形の線を入れる。
+const PREPARED_FRAMES: (string | null)[] = [
+  TEAM_FRAME_PATH,
+  TEAMS_JOIN_PATH,
+  ROUND_FRAME_PATH,
+  ROUNDS_JOIN_PATH,
+];
+
 // アプリで1つの部品を、1度だけ生成して結ぶ。生成は副作用を持たない(事前描画でも生成でき、実行環境の大域の名前には、使うときに初めて触る)。
 function composeApp() {
   const storage = createStorage();
   const clock = createBrowserClock();
   const connectivity = createBrowserConnectivity();
-  const pageNavigation = createBrowserPageNavigation();
+  const visibility = createBrowserVisibility();
+  // 画面の準備は、それぞれの能力が持つ。移動の持ち主は、移るときに初めて準備を呼ぶので、能力より先に作る。
+  const pageNavigation = createBrowserPageNavigation((path) => {
+    const url = new URL(path, window.location.href);
+    return teams.prepare(url) ?? rounds.prepare(url);
+  });
   const authenticator = createAuthenticator(createClient);
   const localIdentity = createLocalIdentity({
     storage,
@@ -74,11 +95,14 @@ function composeApp() {
     content,
     connectivity,
     store: userNames,
+    // チームの一覧は、メンバーとして自分の名前も持つ。
+    onChanged: () => teams.list.refresh(),
   });
   const teams = createTeams({
     database: createDatabase<"teams">(),
     content,
     connectivity,
+    visibility,
     storage,
   });
   // 退会のときの端末の記録の消去は、生成のときに保存の登録表へ登録する。
@@ -89,7 +113,7 @@ function composeApp() {
     database: createDatabase<"rounds">(),
     sessionReader: authenticator,
     connectivity,
-    visibility: createBrowserVisibility(),
+    visibility,
     clock,
     ids: createBrowserUniqueIds(),
     pageNavigation,
@@ -102,7 +126,6 @@ function composeApp() {
     pageNavigation,
     connectivity,
     clock,
-    teams,
     rounds,
   });
   // 新しい版への切替。ページを読み込む前に、記録の保存の完了を待つ。保存の形式を上げる版が別のタブで開いたら、新しい版で読み込み直す。
@@ -147,19 +170,26 @@ function composeApp() {
     // アプリの中のリンクの移動。新しい版へ替わっていれば、保存を待ってからページ全体を読み込む。
     follow: activation.follow,
     // 描く前の判定(audience-gate.ts)のうち、描いた後・描画の前に行うもの。<html>の印を端末の識別情報に合わせ、開いた画面(パス)を見せてはいけなければ、ページ全体を置き換えて移る。
+    // アプリの画面でなくなったら、移動の持ち主が覚えた画面を捨てる。ロゴのリンクやブラウザの戻る・進むは、持ち主を通らずに外へ出るためである。
     admit: (pathname: string) => {
       const signedIn = localIdentity.read() !== null;
       document.documentElement.toggleAttribute(SIGNED_IN_ATTRIBUTE, signedIn);
       const { search, hash } = window.location;
       const destination = redirectOf({ pathname, search, hash }, signedIn);
       if (destination !== null) pageNavigation.loadReplacing(destination);
+      if (audienceOf(pathname) !== "signed-in") pageNavigation.leave();
     },
-    // 記録の利用者(この文書の間、変わらない)を端末の識別情報から決め、サインイン済みなら記録を始めてから、識別情報の追従と、版の切替の見張りを始める。追従をやめる関数を返す。
-    // サインアウト状態の文書は記録を始めない(記録を使う画面は見せない)。サインインは文書を読み込み直し(`session`)、読み込み直した文書が記録を始める。
+    // 記録の利用者(この文書の間、変わらない)を端末の識別情報から決め、サインイン済みなら記録とチームの一覧を始めてから、識別情報の追従と、版の切替の見張りと、画面の移動を始める。追従と移動をやめる関数を返す。
+    // サインアウト状態の文書はどちらも始めない(使う画面は見せない)。サインインは文書を読み込み直し(`session`)、読み込み直した文書が記録を始める。
     start: () => {
       const user = localIdentity.read();
-      if (user !== null) rounds.start(user);
+      let stopTeams = () => {};
+      if (user !== null) {
+        rounds.start(user);
+        stopTeams = teams.start();
+      }
       activation.start();
+      const stopNavigation = pageNavigation.start();
       const stopIdentity = localIdentity.start();
       // サインインの通知で、端末にユーザー名の写しが無ければ読んでおく。
       // オンライン復帰の待ちは1つだけ持ち、止めるときに解く。
@@ -174,6 +204,8 @@ function composeApp() {
         stopWaiting();
         stopWarming();
         stopIdentity();
+        stopNavigation();
+        stopTeams();
       };
     },
   };
@@ -210,11 +242,20 @@ export function RootClientEntry({ children }: { children: ReactNode }) {
                       className="contents"
                       {...{ [AUDIENCE_ATTRIBUTE]: audienceOf(pathname) }}
                     >
+                      <MoveLine
+                        navigation={app.pageNavigation}
+                        prepares={PREPARED_FRAMES.includes(
+                          framePathOf(pathname),
+                        )}
+                      />
                       <NoticeBanner
                         notices={notices}
                         closedStore={app.closedNotices}
                       >
-                        <AppLinkProvider follow={app.follow}>
+                        <AppLinkProvider
+                          follow={app.follow}
+                          begin={app.pageNavigation.begin}
+                        >
                           <ContactProvider contact={app.contact}>
                             {children}
                           </ContactProvider>

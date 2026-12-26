@@ -3,7 +3,8 @@
 import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
-import type { People, PeopleTeam } from "@/teams";
+import { useSavedUserName } from "@/profile";
+import type { PeopleTeam } from "@/teams";
 import {
   FieldError,
   NullableSelect,
@@ -11,7 +12,7 @@ import {
   PopoverListContent,
   PopoverTrigger,
 } from "@/ui";
-import { memberIdsOf, selfNameOf, toggleOwner } from "./owners";
+import { memberIdsOf, toggleOwner } from "./owners";
 
 function CheckRow({
   label,
@@ -71,21 +72,23 @@ function OwnerChecklist({
 const TRIGGER_CLASS =
   "flex h-8 w-full min-w-0 items-center justify-between gap-1 rounded-lg border border-input bg-transparent px-2 py-1 text-base transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 disabled:cursor-not-allowed disabled:text-muted-foreground disabled:opacity-50 md:text-sm";
 
-// 「ユーザー」欄。チームが指定なしのときは自分のユーザー名を出して操作できない。チームを選んだときは「N人選択中」で、押すとチェックリストを開く。
+// 「ユーザー」欄。チームが指定なしのときは自分のユーザー名(端末の控えが無いか、決めていなければ「自分」)を出して操作できない。チームを選んだときは「N人選択中」で、押すとチェックリストを開く。チームを選んでいて、メンバーがまだ分からない間(`team`がnull)は、人数だけを出して操作できない。
 function HistoryUserField({
+  self,
   team,
-  selfName,
   ownerIds,
   error,
   onChange,
 }: {
+  // チームが指定なしで、自分だけを対象にしているか。
+  self: boolean;
   team: PeopleTeam | null;
-  selfName: string;
   ownerIds: string[];
   error: boolean;
   onChange: (ownerIds: string[]) => void;
 }) {
   const t = useTranslations("rounds");
+  const userName = useSavedUserName();
   const errorId = useId();
   const [open, setOpen] = useState(false);
   return (
@@ -106,9 +109,9 @@ function HistoryUserField({
               {...aria}
             >
               <span className="truncate">
-                {team === null
-                  ? selfName
-                  : ownerIds.length === team.members.length
+                {self
+                  ? (userName ?? t("selfName"))
+                  : ownerIds.length === team?.members.length
                     ? t("historyFilterOwnersAll")
                     : t("historyFilterOwnersCount", {
                         count: String(ownerIds.length),
@@ -128,24 +131,26 @@ function HistoryUserField({
   );
 }
 
-// 点数一覧の「チーム」「ユーザー」の欄。チームは指定なしと所属するチームの1つだけを選べる。選択肢を取得し終えていて、所属するチームがあるときだけ、2つの欄を出す。
+// 点数一覧の「チーム」「ユーザー」の欄。チームは指定なしと所属するチームの1つだけを選べる。
+// チームの一覧がまだ無い間は、選べるのが指定なしだけで、条件のチームは名前が分からないので空にする。適用中と下書きの条件は変えない。
 export function HistoryOwnerFields({
-  people,
+  teams,
   teamId,
   ownerIds,
   error,
   onChange,
 }: {
-  people: People | null;
+  teams: PeopleTeam[] | null;
   teamId: string | null;
   ownerIds: string[];
   error: boolean;
   onChange: (change: { teamId: string | null; ownerIds: string[] }) => void;
 }) {
   const t = useTranslations("rounds");
-  const selfName = people && selfNameOf(people);
-  if (people === null || selfName === null) return null;
-  const team = people.teams.find((candidate) => candidate.id === teamId);
+  const options = teams ?? [];
+  const team = options.find((candidate) => candidate.id === teamId) ?? null;
+  // 一覧に無いチーム(抜けたチーム)の条件は、指定なしとして示す。
+  const shownTeamId = teams === null ? teamId : (team?.id ?? null);
   return (
     <div
       className="grid grid-cols-2 gap-2"
@@ -154,13 +159,13 @@ export function HistoryOwnerFields({
       <NullableSelect
         noneLabel={t("historyFilterNone")}
         label={t("historyFilterTeam")}
-        options={people.teams.map((candidate) => ({
+        options={options.map((candidate) => ({
           value: candidate.id,
           label: candidate.name,
         }))}
-        value={team?.id ?? null}
+        value={shownTeamId}
         onChange={(id) => {
-          const next = people.teams.find((candidate) => candidate.id === id);
+          const next = options.find((candidate) => candidate.id === id);
           onChange({
             teamId: next?.id ?? null,
             ownerIds: next ? memberIdsOf(next) : [],
@@ -169,13 +174,11 @@ export function HistoryOwnerFields({
         testId="history-filter-team"
       />
       <HistoryUserField
-        team={team ?? null}
-        selfName={selfName}
+        self={shownTeamId === null}
+        team={team}
         ownerIds={ownerIds}
         error={error}
-        onChange={(ids) =>
-          onChange({ teamId: team?.id ?? null, ownerIds: ids })
-        }
+        onChange={(ids) => onChange({ teamId: shownTeamId, ownerIds: ids })}
       />
     </div>
   );

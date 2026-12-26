@@ -33,7 +33,7 @@ const inProgressOf = (harness: Harness) =>
 
 describe("createMembership", () => {
   describe("外れる", () => {
-    it("記録を複製せずに成功すると、(1)通知 (2)画面が渡した動き (3)保持の終了 の順に行い、元のラウンドは取り直さない", async () => {
+    it("記録を複製せずに成功すると、(1)通知 (2)画面が渡した動き (3)動きが終わってから保持の終了 の順に行い、元のラウンドは取り直さない", async () => {
       // Given
       const harness = await createMembershipHarness();
       const roundId = await openRound(harness);
@@ -42,16 +42,28 @@ describe("createMembership", () => {
         log.push(`通知:${harness.records.round(roundId).kind}`),
       );
 
-      const onLeft = vi.fn(() =>
-        log.push(`動き:${harness.records.round(roundId).kind}`),
-      );
+      const moving = Promise.withResolvers<void>();
+      const onLeft = vi.fn((_newRoundId: string | null) => {
+        log.push(`動き:${harness.records.round(roundId).kind}`);
+        return moving.promise;
+      });
 
       // When
-      const outcome = await harness.membership.leave(roundId, false, onLeft);
+      const leaving = harness.membership.leave(roundId, false, onLeft);
+      await vi.waitFor(() => expect(onLeft).toHaveBeenCalled());
+      await new Promise((resolve) => setTimeout(resolve));
+      log.push(`移る間:${harness.records.round(roundId).kind}`);
+      moving.resolve();
+      const outcome = await leaving;
       log.push(`後:${harness.records.round(roundId).kind}`);
 
       // Then
-      expect(log).toEqual(["通知:shown", "動き:shown", "後:unready"]);
+      expect(log).toEqual([
+        "通知:shown",
+        "動き:shown",
+        "移る間:shown",
+        "後:unready",
+      ]);
       expect(onLeft).toHaveBeenCalledExactlyOnceWith(null);
       expect(outcome).toEqual(LEFT);
       expect(harness.rpc.mock.calls).toEqual([
@@ -61,7 +73,7 @@ describe("createMembership", () => {
       expect(harness.fetch.single.waiting).toHaveLength(0);
     });
 
-    it("記録を複製して成功すると、通知、新しいラウンドを渡した画面の動き、保持の終了の順に行い、元のラウンドは取り直さずに新しいラウンドを取得する", async () => {
+    it("記録を複製して成功すると、通知、新しいラウンドを渡した画面の動き、動きが終わってから保持の終了の順に行い、元のラウンドは取り直さずに新しいラウンドを取得する", async () => {
       // Given
       const harness = await createMembershipHarness();
       const roundId = await openRound(harness);
@@ -69,17 +81,29 @@ describe("createMembership", () => {
       harness.membership.onAccessChanged(() =>
         log.push(`通知:${harness.records.round(roundId).kind}`),
       );
-      const onLeft = vi.fn(() =>
-        log.push(`動き:${harness.records.round(roundId).kind}`),
-      );
+      const moving = Promise.withResolvers<void>();
+      const onLeft = vi.fn((_newRoundId: string | null) => {
+        log.push(`動き:${harness.records.round(roundId).kind}`);
+        return moving.promise;
+      });
 
       // When
-      const outcome = await harness.membership.leave(roundId, true, onLeft);
+      const leaving = harness.membership.leave(roundId, true, onLeft);
+      await vi.waitFor(() => expect(onLeft).toHaveBeenCalled());
+      await new Promise((resolve) => setTimeout(resolve));
+      log.push(`移る間:${harness.records.round(roundId).kind}`);
+      moving.resolve();
+      const outcome = await leaving;
       log.push(`後:${harness.records.round(roundId).kind}`);
       await harness.fetch.single.requested();
 
       // Then
-      expect(log).toEqual(["通知:shown", "動き:shown", "後:unready"]);
+      expect(log).toEqual([
+        "通知:shown",
+        "動き:shown",
+        "移る間:shown",
+        "後:unready",
+      ]);
       expect(onLeft).toHaveBeenCalledExactlyOnceWith("round-new");
       expect(outcome.status).toBe("ok");
       expect(harness.rpc.mock.calls).toEqual([

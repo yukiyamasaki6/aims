@@ -2,13 +2,13 @@ import type { ReactNode } from "react";
 import { ScreenFrame } from "@/shell";
 import { BackLink, useRoundOrigin } from "../parts";
 
-// 取得中・見つからない・表示中のどれでも同じ枠にし、取得中から表示への遷移でヘッダーを動かさない。
+// 本文が確定していない間・見つからない・表示中のどれでも同じ枠にし、確定していない間から表示への遷移でヘッダーを動かさない。
 export function DetailFrame({
   title,
   actions,
   children,
 }: {
-  // ラウンド名の部品。取得中・見つからない・オフライン・エラーでは無し。
+  // ラウンド名の部品。本文が確定していない間・見つからない・オフライン・エラーでは無し。
   title?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;

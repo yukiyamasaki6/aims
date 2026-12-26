@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import { BlockingConfirmDialog } from "@/ui";
+import type { AfterLeave } from "./membership";
 import { useRoundLeave } from "./use-member-operations";
 
 // ラウンドから外れる確認のダイアログ(詳細とカードで共通)。開いている間だけ描き、閉じると`onClose`を呼ぶ(呼んだ画面が描くのをやめる)。
@@ -15,7 +16,7 @@ export function RoundLeaveDialog({
 }: {
   onClose: () => void;
   roundId: string;
-  onLeft: (newRoundId: string | null) => void;
+  onLeft: AfterLeave;
 }) {
   const t = useTranslations("rounds");
   const { pending, failure, leave } = useRoundLeave(roundId, onLeft);

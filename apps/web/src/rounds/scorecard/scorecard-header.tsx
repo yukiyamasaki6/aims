@@ -12,7 +12,11 @@ import {
   DropdownMenuTrigger,
   EditableName,
 } from "@/ui";
-import { RoundInviteDialog, RoundLeaveDialog } from "../membership";
+import {
+  type AfterLeave,
+  RoundInviteDialog,
+  RoundLeaveDialog,
+} from "../membership";
 import { NAME_MAX_LENGTH } from "../rules";
 
 // 箱の左を、ヘッダーのタイトルの左の余白(6px)のうち3pxだけ左へ出す。残る3pxは、フォーカスの縁がタイトルの枠で切れない余裕である。
@@ -87,7 +91,7 @@ export function RoundMenu({
   roundId: string;
   shared: boolean;
   onShooters: (() => void) | null;
-  onLeft: (newRoundId: string | null) => void;
+  onLeft: AfterLeave;
   onDelete: () => void;
 }) {
   const t = useTranslations("rounds");

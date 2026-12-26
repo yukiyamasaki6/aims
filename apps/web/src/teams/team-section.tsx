@@ -2,54 +2,56 @@
 
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { TEAMS_PATH, teamPath } from "@/routes";
 import { LeftPanelItem } from "@/shell";
-import { FetchState, Skeleton } from "@/ui";
-import { useTeams } from "./teams-context";
+import { SECTION_FORM_ATTRIBUTE } from "./team-section-mark";
+import { useTeamList, useTeams } from "./teams-context";
 
-const SKELETON_ROWS = [0, 1, 2];
+// サーバーの描画と水和では、保存を読めない。
+const UNKNOWN_BEFORE_HYDRATION = () => null;
 
-// サーバーの描画と水和では、保存を読まず、開いた形にする。
-const OPEN_BEFORE_HYDRATION = () => true;
-
-// レフトパネルの「チーム」のまとまり。開閉する見出し、所属するチームの行、参加と作成の画面への行を持つ。一覧の読み込みの失敗は、閉じていても出す。
+// レフトパネルの「チーム」のまとまり。開閉する見出し、所属するチームの行、参加と作成の画面への行を持つ。行は移動の添え物なので、読めない間は何も出さず、待ちも失敗も示さない。
 export function TeamSection({ onNavigate }: { onNavigate: () => void }) {
   const t = useTranslations("teams");
-  const { list, section } = useTeams();
-  const { teams, failure } = useSyncExternalStore(
-    list.subscribe,
-    list.read,
-    list.read,
-  );
+  const { section } = useTeams();
+  const teams = useTeamList();
   const open = useSyncExternalStore(
     section.subscribe,
     section.isOpen,
-    OPEN_BEFORE_HYDRATION,
+    UNKNOWN_BEFORE_HYDRATION,
   );
-  const Mark = open ? ChevronDown : ChevronRight;
+  // 開閉が分からない間は両方の形を描き、描く前の印のスタイルが片方を隠す。
+  const formOf = (form: "open" | "closed") => ({
+    [SECTION_FORM_ATTRIBUTE]: open === null ? form : undefined,
+  });
   return (
     <>
       <button
         type="button"
-        aria-expanded={open}
+        aria-expanded={open ?? undefined}
         onClick={section.toggle}
         className="flex h-11 w-full items-center gap-1 rounded-lg px-3 text-muted-foreground text-xs transition-colors hover:bg-foreground/5"
       >
         {t("sectionHeading")}
-        <Mark aria-hidden="true" className="size-4 shrink-0" />
+        {open !== false && (
+          <ChevronDown
+            aria-hidden="true"
+            className="size-4 shrink-0"
+            {...formOf("open")}
+          />
+        )}
+        {open !== true && (
+          <ChevronRight
+            aria-hidden="true"
+            className="size-4 shrink-0"
+            {...formOf("closed")}
+          />
+        )}
       </button>
-      {/* 行が多くても画面の中に出るように、行の上に置く。`FetchState`は残りの高さに広がるので、flexでない要素で包む。 */}
-      {failure !== null && (
-        <div className="py-3">
-          <FetchState view={{ status: failure }} onRetry={list.retry} />
-        </div>
-      )}
-      {open && (
-        <>
-          {teams === null ? (
-            failure === null && <TeamRowsSkeleton />
-          ) : teams.length > 0 ? (
+      {open !== false && (
+        <div {...formOf("open")}>
+          {teams !== null && teams.length > 0 && (
             <ul>
               {teams.map((team) => (
                 <li key={team.id}>
@@ -62,35 +64,13 @@ export function TeamSection({ onNavigate }: { onNavigate: () => void }) {
                 </li>
               ))}
             </ul>
-          ) : null}
+          )}
           <LeftPanelItem href={TEAMS_PATH} onNavigate={onNavigate}>
             <Plus aria-hidden="true" className="size-5 shrink-0" />
             {t("joinTeam")}
           </LeftPanelItem>
-        </>
+        </div>
       )}
     </>
   );
-}
-
-// 所属するチームの行の場所。
-function TeamRowsSkeleton() {
-  return (
-    <div role="status" aria-busy="true">
-      {SKELETON_ROWS.map((row) => (
-        <div key={row} className="flex h-11 items-center px-3">
-          <Skeleton className="h-4 w-28" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-// 画面を開いたときとパスが変わったときに、一覧を読み直す。返す関数は、ほかの契機の読み直しに使う。
-// まとまりは2か所に描かれるので、入口が1回だけ使う。
-export function useTeamListUpdates(pathname: string) {
-  const { list } = useTeams();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: pathnameが変わるたびに読み直す
-  useEffect(() => list.refresh(), [list, pathname]);
-  return list.refresh;
 }

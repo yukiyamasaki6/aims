@@ -51,8 +51,8 @@ export function SettingsAccount({
 }) {
   const t = useTranslations("settings");
   const tProfile = useTranslations("profile");
-  // 端末に写しが無い間(読み込み中と取得失敗)は空にする。失敗の表示と再試行は項目の画面が持つ。決めていなければ「未設定」。
-  const { userName } = useUserName();
+  // 端末に控えた名前が無ければ「未設定」。
+  const userName = useUserName();
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-xl px-8 pt-4 pb-8">
@@ -64,11 +64,7 @@ export function SettingsAccount({
           >
             <RowContent
               name={tProfile("userName")}
-              value={
-                userName === undefined
-                  ? ""
-                  : (userName ?? tProfile("userNamePlaceholder"))
-              }
+              value={userName ?? tProfile("userNamePlaceholder")}
               action={t("userNameChange")}
             />
           </ItemLink>

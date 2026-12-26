@@ -31,6 +31,9 @@ const t = translatorFor("rounds");
 const shared = translatorFor("shared");
 const OTHER_ROUND_ID = "22222222-2222-4222-8222-222222222222";
 
+const findRetry = () =>
+  screen.findByRole("button", { name: shared("fetchRetry") });
+
 let viewport: FakeViewport;
 
 beforeEach(() => {
@@ -57,7 +60,7 @@ describe("端末に保持しているラウンド", () => {
 });
 
 describe("端末に無いラウンド", () => {
-  it("取得まで読み込み中で、取得すると表示する", async () => {
+  it("取得まで戻るの枠だけを出し、1回の取得で表示する", async () => {
     // Given
     const { ledger } = await renderScorecard({
       path: roundPathOf(SERVER_ROUND_ID),
@@ -69,6 +72,7 @@ describe("端末に無いラウンド", () => {
       shared("offline"),
       shared("fetchRetry"),
     ].filter((text) => screen.queryByText(text) !== null);
+    expect(screen.getByRole("link", { name: t("back") })).toBeInTheDocument();
 
     // When
     await act(async () => {
@@ -80,6 +84,7 @@ describe("端末に無いラウンド", () => {
     // Then
     expect(announced).toEqual([]);
     expect(await screen.findByTestId("shot-cell-1-1-1")).toBeInTheDocument();
+    expect(ledger.fetch.single.log).toEqual([SERVER_ROUND_ID]);
   });
 });
 
@@ -104,7 +109,7 @@ describe("見つからない・失敗", () => {
     },
   );
 
-  it("取得の失敗は失敗と再試行を出し、再試行で取り直して表示する", async () => {
+  it("取得の失敗は失敗と再試行を出し、再試行の間は失敗の文を残して処理中にし、届くと表示する", async () => {
     // Given
     const { ledger, user } = await renderScorecard({
       path: roundPathOf(SERVER_ROUND_ID),
@@ -113,11 +118,11 @@ describe("見つからない・失敗", () => {
     await act(async () => {
       ledger.fetch.single.respond({ status: "error" });
     });
+    await user.click(await findRetry());
+    expect(screen.getByText(shared("fetchFailed"))).toBeInTheDocument();
+    expect(await findRetry()).toBeDisabled();
 
     // When
-    await user.click(
-      await screen.findByRole("button", { name: shared("fetchRetry") }),
-    );
     await act(async () => {
       ledger.fetch.single.respond(
         fetched(serverRound({ id: SERVER_ROUND_ID })),
@@ -127,6 +132,37 @@ describe("見つからない・失敗", () => {
     // Then
     expect(ledger.fetch.single.log).toHaveLength(2);
     expect(await screen.findByTestId("shot-cell-1-1-1")).toBeInTheDocument();
+  });
+
+  it("再試行でラウンドの後に的も取得する間を通して、失敗の文を残す", async () => {
+    // Given
+    const { ledger, user } = await renderScorecard({
+      path: roundPathOf(SERVER_ROUND_ID),
+      faces: null,
+      prepare: (ledger) => {
+        ledger.faces.fetch.mockReturnValue(new Promise<never>(() => {}));
+      },
+    });
+    await ledger.fetch.single.requested();
+    await act(async () => {
+      ledger.fetch.single.respond({ status: "error" });
+    });
+    const before = ledger.faces.fetch.mock.calls.length;
+    await user.click(await findRetry());
+
+    // When: ラウンドが届き、的の取得を待つ。
+    await act(async () => {
+      ledger.fetch.single.respond(
+        fetched(serverRound({ id: SERVER_ROUND_ID })),
+      );
+    });
+    await waitFor(() =>
+      expect(ledger.faces.fetch.mock.calls.length).toBeGreaterThan(before),
+    );
+
+    // Then
+    expect(screen.getByText(shared("fetchFailed"))).toBeInTheDocument();
+    expect(await findRetry()).toBeDisabled();
   });
 });
 
@@ -154,6 +190,39 @@ describe("オフライン", () => {
     });
 
     // Then
+    expect(await screen.findByTestId("shot-cell-1-1-1")).toBeInTheDocument();
+  });
+
+  it("取り直しも再びオフラインになった後、次の復帰でもう1回取り直して表示する", async () => {
+    // Given
+    const { ledger } = await renderScorecard({
+      path: roundPathOf(SERVER_ROUND_ID),
+      offline: true,
+    });
+    await ledger.fetch.single.requested();
+    await act(async () => {
+      ledger.fetch.single.respond({ status: "offline" });
+    });
+    await act(async () => {
+      ledger.connectivity.goOnline();
+    });
+    await act(async () => {
+      ledger.connectivity.goOffline();
+      ledger.fetch.single.respond({ status: "offline" });
+    });
+
+    // When
+    await act(async () => {
+      ledger.connectivity.goOnline();
+    });
+    await act(async () => {
+      ledger.fetch.single.respond(
+        fetched(serverRound({ id: SERVER_ROUND_ID })),
+      );
+    });
+
+    // Then
+    expect(ledger.fetch.single.log).toHaveLength(3);
     expect(await screen.findByTestId("shot-cell-1-1-1")).toBeInTheDocument();
   });
 
@@ -240,9 +309,11 @@ describe("別のラウンドへ移り、離れた後に結果が届く", () => {
 });
 
 describe("作成が拒否される", () => {
-  it("作成が未確定の間は表示し、拒否されると見つからない表示にする", async () => {
+  it("作成が未確定の間は表示し、拒否されると本文を空にして待ち、見つからない表示にする", async () => {
     // Given
-    const { ledger } = await renderScorecard({ prepare: createRound });
+    const { ledger, navigation } = await renderScorecard({
+      prepare: createRound,
+    });
     await ledger.send.requested();
     expect(await screen.findByTestId("shot-cell-1-1-1")).toBeInTheDocument();
 
@@ -250,6 +321,10 @@ describe("作成が拒否される", () => {
     await act(async () => {
       ledger.send.respond(failureOf("PT403"));
     });
+    await ledger.fetch.single.requested();
+    expect(screen.queryByTestId("shot-cell-1-1-1")).toBeNull();
+    expect(screen.queryByText(t("detailNotFound"))).toBeNull();
+    expect(navigation.waiting()).toBe(true);
     await act(async () => {
       ledger.fetch.single.respond(fetched(null));
     });
@@ -259,6 +334,7 @@ describe("作成が拒否される", () => {
     await waitFor(() =>
       expect(screen.getByText(t("detailNotFound"))).toBeInTheDocument(),
     );
+    expect(navigation.waiting()).toBe(false);
   });
 });
 

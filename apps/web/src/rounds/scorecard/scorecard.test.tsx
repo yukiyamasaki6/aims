@@ -8,7 +8,12 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { ROUNDS_HISTORY_RETURN_PATH, ROUNDS_PATH, roundPath } from "@/routes";
+import {
+  ROUNDS_HISTORY_PATH,
+  ROUNDS_HISTORY_RETURN_PATH,
+  ROUNDS_PATH,
+  roundPath,
+} from "@/routes";
 import {
   type FakeViewport,
   installFakeViewport,
@@ -1055,10 +1060,10 @@ describe("参加の直後の射手の登録", () => {
   const plain = roundPathOf(SERVER_ROUND_ID);
 
   // 自分の射手の番号が`own`のラウンドを、印を付けて開き、取得の応答を待つ前の状態で返す。
-  // 置き換えは、実際のブラウザと同じく、URLを書き換える。
+  // 書き直しは、実際のブラウザと同じく、URLを書き換える。
   async function openMarked() {
     const view = await renderScorecard({ path: marked });
-    view.navigation.replace.mockImplementation((path: string) => {
+    view.navigation.rewrite.mockImplementation((path: string) => {
       window.history.replaceState(null, "", path);
     });
     await view.ledger.fetch.single.requested();
@@ -1087,7 +1092,7 @@ describe("参加の直後の射手の登録", () => {
     });
   }
 
-  it("自分に射手の番号が無ければ、射手の登録のダイアログを開き、印の無いURLに置き換える", async () => {
+  it("自分に射手の番号が無ければ、射手の登録のダイアログを開き、印の無いURLに書き直す", async () => {
     // Given
     const view = await openMarked();
 
@@ -1098,10 +1103,10 @@ describe("参加の直後の射手の登録", () => {
     expect(
       await screen.findByTestId("round-members-dialog"),
     ).toBeInTheDocument();
-    expect(view.navigation.replace).toHaveBeenCalledExactlyOnceWith(plain);
+    expect(view.navigation.rewrite).toHaveBeenCalledExactlyOnceWith(plain);
   });
 
-  it("自分に射手の番号があれば、ダイアログを開かず、印の無いURLに置き換える", async () => {
+  it("自分に射手の番号があれば、ダイアログを開かず、印の無いURLに書き直す", async () => {
     // Given
     const view = await openMarked();
 
@@ -1111,7 +1116,7 @@ describe("参加の直後の射手の登録", () => {
     // Then
     await screen.findByTestId("shot-cell-1-1-1");
     expect(screen.queryByTestId("round-members-dialog")).toBeNull();
-    expect(view.navigation.replace).toHaveBeenCalledExactlyOnceWith(plain);
+    expect(view.navigation.rewrite).toHaveBeenCalledExactlyOnceWith(plain);
   });
 
   it("ダイアログを閉じると、番号を送らず、開き直さない", async () => {
@@ -1129,7 +1134,7 @@ describe("参加の直後の射手の登録", () => {
       expect(screen.queryByTestId("round-members-dialog")).toBeNull(),
     );
     expect(view.membership.setNumber).not.toHaveBeenCalled();
-    expect(view.navigation.replace).toHaveBeenCalledTimes(1);
+    expect(view.navigation.rewrite).toHaveBeenCalledTimes(1);
   });
 
   it("ラウンドを取得できない間は判定せず、後で取得できたときに判定する", async () => {
@@ -1137,7 +1142,7 @@ describe("参加の直後の射手の登録", () => {
     const view = await openMarked();
     await respond(view, { status: "error" } as never);
     expect(screen.queryByTestId("round-members-dialog")).toBeNull();
-    expect(view.navigation.replace).not.toHaveBeenCalled();
+    expect(view.navigation.rewrite).not.toHaveBeenCalled();
 
     // When
     const refreshing = view.records.refresh(SERVER_ROUND_ID);
@@ -1149,7 +1154,7 @@ describe("参加の直後の射手の登録", () => {
     expect(
       await screen.findByTestId("round-members-dialog"),
     ).toBeInTheDocument();
-    expect(view.navigation.replace).toHaveBeenCalledExactlyOnceWith(plain);
+    expect(view.navigation.rewrite).toHaveBeenCalledExactlyOnceWith(plain);
   });
 
   it("表示した内容の所有者に自分がいない間は判定せず、取得で自分が現れたときに判定する", async () => {
@@ -1161,7 +1166,7 @@ describe("参加の直後の射手の登録", () => {
     );
     await screen.findByTestId("shot-cell-1-1-1");
     expect(screen.queryByTestId("round-members-dialog")).toBeNull();
-    expect(view.navigation.replace).not.toHaveBeenCalled();
+    expect(view.navigation.rewrite).not.toHaveBeenCalled();
 
     // When
     const refreshing = view.records.refresh(SERVER_ROUND_ID);
@@ -1173,7 +1178,7 @@ describe("参加の直後の射手の登録", () => {
     expect(
       await screen.findByTestId("round-members-dialog"),
     ).toBeInTheDocument();
-    expect(view.navigation.replace).toHaveBeenCalledExactlyOnceWith(plain);
+    expect(view.navigation.rewrite).toHaveBeenCalledExactlyOnceWith(plain);
   });
 
   it("印が無ければ、自分に番号が無くてもダイアログを開かない", async () => {
@@ -1189,7 +1194,7 @@ describe("参加の直後の射手の登録", () => {
     // Then
     await screen.findByTestId("shot-cell-1-1-1");
     expect(screen.queryByTestId("round-members-dialog")).toBeNull();
-    expect(view.navigation.replace).not.toHaveBeenCalled();
+    expect(view.navigation.rewrite).not.toHaveBeenCalled();
   });
 });
 
@@ -1330,6 +1335,74 @@ describe("完了・削除・外れる", () => {
     expect(navigation.replace).toHaveBeenCalledExactlyOnceWith(
       roundPath("round-new", "history"),
     );
+  });
+
+  describe("外れる応答を待つ間の別の操作", () => {
+    // 記録を複製して外れる操作を送り、応答を待つ。`reply`で応答を返す。
+    async function leaving() {
+      const view = await openServer(
+        serverRound({ id: SERVER_ROUND_ID, owners: [USER, OTHER_USER] }),
+      );
+      const response = Promise.withResolvers<void>();
+      view.membership.leave.mockImplementation(
+        async (_roundId, _keep, onLeft) => {
+          await response.promise;
+          await onLeft("round-new");
+          return { status: "ok", data: { applied: true } };
+        },
+      );
+      await view.user.click(screen.getByTestId("round-menu-trigger"));
+      await view.user.click(await screen.findByTestId("round-leave"));
+      await view.user.click(
+        await screen.findByRole("button", { name: t("membersLeaveSubmit") }),
+      );
+      return {
+        ...view,
+        reply: () => act(async () => response.resolve()),
+      };
+    }
+
+    it("別の操作があっても、そのラウンドの詳細に居れば、外れた後に移る", async () => {
+      // Given
+      const { navigation, reply } = await leaving();
+      navigation.begin();
+
+      // When
+      await reply();
+
+      // Then
+      expect(navigation.replace).toHaveBeenCalledExactlyOnceWith(
+        roundPath("round-new"),
+      );
+    });
+
+    it("外れた時点で別の画面へ移っていれば、移さない", async () => {
+      // Given
+      const { navigation, reply } = await leaving();
+      window.history.replaceState(null, "", ROUNDS_HISTORY_PATH);
+
+      // When
+      await reply();
+
+      // Then
+      expect(navigation.replace).not.toHaveBeenCalled();
+      expect(navigation.go).not.toHaveBeenCalled();
+    });
+
+    it("外れた後の移動がやめられても、そのラウンドの詳細に居れば、移り直す", async () => {
+      // Given
+      const { navigation, reply } = await leaving();
+      navigation.replace.mockResolvedValueOnce(false);
+
+      // When
+      await reply();
+
+      // Then
+      expect(navigation.replace.mock.calls).toEqual([
+        [roundPath("round-new")],
+        [roundPath("round-new")],
+      ]);
+    });
   });
 });
 

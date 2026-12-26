@@ -45,6 +45,7 @@
       "ui",
       "shell",
       "session",
+      "profile",
       "teams",
       "rounds"
     ]

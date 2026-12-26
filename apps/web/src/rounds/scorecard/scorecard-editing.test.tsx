@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { AppLinkTestProvider } from "@/shell/app-link-test-helpers";
+import { createFakePageNavigation } from "@/shell/fake-page-navigation-test-helpers";
 import {
   type FakeViewport,
   installFakeViewport,
@@ -13,6 +14,7 @@ import { RoundRecordsProvider } from "../ledger";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import {
   createRecordsHarness,
+  startRecords,
   USER,
 } from "../ledger/round-records-test-helpers";
 import { type Reference, ReferenceProvider } from "../reference";
@@ -356,9 +358,11 @@ describe("スクロールの細部", () => {
 });
 
 describe("サーバーの描画", () => {
-  it("経路によらず、取得中の枠を描く", () => {
+  it("端末に記録があるラウンドの経路でも、戻るの枠だけを描く", async () => {
     // Given
-    const ledger = createRecordsHarness();
+    const ledger = createRecordsHarness({ uuidShapedIds: true });
+    await startRecords(ledger.records);
+    createRound(ledger);
     window.history.replaceState(null, "", roundPathOf(CREATED_ROUND_ID));
 
     // When
@@ -373,7 +377,7 @@ describe("サーバーの描画", () => {
             >
               <ScorecardProvider
                 deps={{
-                  navigation: { go: vi.fn(), replace: vi.fn() },
+                  navigation: createFakePageNavigation().pageNavigation,
                   whenOnline: () => () => {},
                 }}
               >
@@ -386,6 +390,8 @@ describe("サーバーの描画", () => {
     );
 
     // Then
-    expect(html).toContain(`aria-busy="true"`);
+    expect(html).toContain(`aria-label="${t("back")}"`);
+    expect(html).not.toContain(`data-testid="shot-cell-1-1-1"`);
+    expect(html).not.toContain(t("detailNotFound"));
   });
 });

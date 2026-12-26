@@ -23,7 +23,7 @@ export type AccountDependencies = {
   eraseUser: (userId: string) => Promise<void>;
   // 持ち主が`account`の関数を呼べる接続(`createDatabase<"account">()`)。
   database: AccountDatabase;
-  pageNavigation: Pick<PageNavigation, "replace" | "loadReplacing">;
+  pageNavigation: Pick<PageNavigation, "replace" | "rewrite" | "loadReplacing">;
   clock: Clock;
   connectivity: Pick<Connectivity, "isOffline">;
   // セキュリティチェックのサイトキー(環境変数の値)。空のときはウィジェットがエラーを報告し、チェック未完了のまま送信は止まる。
@@ -41,7 +41,7 @@ export type Account = {
   signOut: Session["signOut"];
   siteKey: string;
   // 戻りを外したURLへの書き換え(Googleアカウントの追加の戻り)。
-  pageNavigation: Pick<PageNavigation, "replace">;
+  pageNavigation: Pick<PageNavigation, "rewrite">;
 };
 
 // 生成は副作用を持たない(事前描画でも作れる)。

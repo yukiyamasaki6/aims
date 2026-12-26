@@ -8,6 +8,7 @@ import { createDatabase } from "@/server";
 import { signedInClient } from "@/server/local-supabase-test-helpers";
 import {
   createFakeConnectivity,
+  createFakeVisibility,
   createManualClock,
 } from "@/signals/signals-test-helpers";
 import { createStorage } from "@/storage";
@@ -40,6 +41,7 @@ describe("チームの招待コードの発行を、今のDBに当てる", () =>
         clock: createManualClock(),
       }),
       connectivity,
+      visibility: createFakeVisibility(),
       storage: createStorage(),
     });
   });

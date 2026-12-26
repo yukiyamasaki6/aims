@@ -53,7 +53,7 @@ describe("useFetchResult", () => {
       expect(result.current.view).toEqual({ status: "ok", data: 1 });
     });
 
-    it("retryで、loadingに戻って再取得する", async () => {
+    it("失敗の表示中にreloadすると、失敗を残したままretryingにし、結果が届くと差し替える", async () => {
       // Given
       const { fake } = setup();
       fake.goOffline();
@@ -67,17 +67,19 @@ describe("useFetchResult", () => {
       await waitFor(() => expect(result.current.view.status).toBe("offline"));
 
       // When
-      act(() => result.current.retry());
+      act(() => result.current.reload());
 
       // Then
-      expect(result.current.view).toEqual({ status: "loading" });
+      expect(result.current.view).toEqual({ status: "offline" });
+      expect(result.current.retrying).toBe(true);
       await waitFor(() =>
         expect(result.current.view).toEqual({ status: "ok", data: 2 }),
       );
+      expect(result.current.retrying).toBe(false);
       expect(fetcher).toHaveBeenCalledTimes(2);
     });
 
-    it("offlineのとき、通信が戻ると、loadingに戻って再取得する", async () => {
+    it("offlineのとき、通信が戻ると、失敗を残したままretryingにして再取得し、結果が届くと差し替える", async () => {
       // Given
       const { fake } = setup();
       fake.goOffline();
@@ -94,11 +96,57 @@ describe("useFetchResult", () => {
       act(() => fake.returnOnline());
 
       // Then
-      expect(result.current.view).toEqual({ status: "loading" });
+      expect(result.current.view).toEqual({ status: "offline" });
+      expect(result.current.retrying).toBe(true);
       await waitFor(() =>
         expect(result.current.view).toEqual({ status: "ok", data: 2 }),
       );
+      expect(result.current.retrying).toBe(false);
       expect(fetcher).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe("最初の結果を渡したとき", () => {
+    it("取得せず、最初からその結果を返す", async () => {
+      // Given
+      const { fake } = setup();
+      const fetcher = vi.fn(
+        async (): Promise<FetchResult<number>> => ({ status: "ok", data: 2 }),
+      );
+      const first: FetchResult<number> = { status: "ok", data: 1 };
+      const views: unknown[] = [];
+
+      // When
+      renderHook(() => {
+        const fetched = useFetchResult(fetcher, fake.whenOnline, first);
+        views.push(fetched.view);
+      });
+      await act(async () => {});
+
+      // Then
+      expect(fetcher).not.toHaveBeenCalled();
+      expect(views[0]).toEqual({ status: "ok", data: 1 });
+      expect(views.at(-1)).toEqual({ status: "ok", data: 1 });
+    });
+
+    it("それがofflineなら、通信の復帰で1回取り直す", async () => {
+      // Given
+      const { fake } = setup();
+      fake.goOffline();
+      const fetcher = vi.fn(
+        async (): Promise<FetchResult<number>> => ({ status: "ok", data: 2 }),
+      );
+      const first: FetchResult<number> = { status: "offline" };
+      const { result } = renderHook(() =>
+        useFetchResult(fetcher, fake.whenOnline, first),
+      );
+
+      // When
+      await act(async () => fake.returnOnline());
+
+      // Then
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(result.current.view).toEqual({ status: "ok", data: 2 });
     });
   });
 
@@ -156,6 +204,32 @@ describe("useFetchResult", () => {
   });
 
   describe("境界", () => {
+    it("取り直しが重なり、先に始めた結果が後から届いても、最後に始めた結果のままにする", async () => {
+      // Given
+      const { fake } = setup();
+      const earlier = deferred<FetchResult<number>>();
+      const later = deferred<FetchResult<number>>();
+      const fetcher = vi
+        .fn<() => Promise<FetchResult<number>>>()
+        .mockResolvedValueOnce({ status: "ok", data: 1 })
+        .mockReturnValueOnce(earlier.promise)
+        .mockReturnValueOnce(later.promise);
+      const { result } = renderHook(() =>
+        useFetchResult(fetcher, fake.whenOnline),
+      );
+      await waitFor(() => expect(result.current.view.status).toBe("ok"));
+      act(() => result.current.reload());
+      act(() => result.current.reload());
+
+      // When
+      await act(async () => later.resolve({ status: "ok", data: 3 }));
+      await act(async () => earlier.resolve({ status: "ok", data: 2 }));
+
+      // Then
+      expect(fetcher).toHaveBeenCalledTimes(3);
+      expect(result.current.view).toEqual({ status: "ok", data: 3 });
+    });
+
     it("通信の復帰が続けて起きても、再取得は1回だけ", async () => {
       // Given
       const { fake } = setup();
@@ -216,7 +290,7 @@ describe("useFetchResult", () => {
       expect(fetcher).toHaveBeenCalledTimes(3);
     });
 
-    it("再試行ボタンで先にloadingにした後の復帰では、古い購読を取り消してあり、重複して取得しない", async () => {
+    it("再試行の間の復帰では、古い購読を取り消してあり、重複して取得しない", async () => {
       // Given
       const { fake } = setup();
       fake.goOffline();
@@ -229,7 +303,7 @@ describe("useFetchResult", () => {
         useFetchResult(fetcher, fake.whenOnline),
       );
       await waitFor(() => expect(result.current.view.status).toBe("offline"));
-      act(() => result.current.retry());
+      act(() => result.current.reload());
 
       // When
       act(() => fake.returnOnline());

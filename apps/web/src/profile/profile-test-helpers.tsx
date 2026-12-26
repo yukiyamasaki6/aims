@@ -73,6 +73,7 @@ export function createProfileRig(
     }),
     connectivity,
     store,
+    onChanged: () => {},
   });
   // 送っている間に通信できなくなり、届かなかった応答。
   const offlineReply = async (): Promise<DbResponse> => {

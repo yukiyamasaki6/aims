@@ -6,7 +6,10 @@ import { createContentFetcher, type SessionReading } from "@/action";
 import { createFakeSignedInReader } from "@/action/signed-in-reader-test-helpers";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { InvitationProvider } from "@/invitation";
-import { createFakeBrowserInvitation } from "@/invitation/browser-invitation-test-helpers";
+import {
+  createFakeBrowserInvitation,
+  FAKE_ORIGIN,
+} from "@/invitation/browser-invitation-test-helpers";
 import { createProfile, ProfileProvider } from "@/profile";
 import { createMemoryUserNameStore } from "@/profile/profile-test-helpers";
 import type { DbResponse } from "@/server";
@@ -14,19 +17,13 @@ import { AppLinkProvider } from "@/shell";
 import { createFakePageNavigation } from "@/shell/fake-page-navigation-test-helpers";
 import {
   createFakeConnectivity,
+  createFakeVisibility,
   createManualClock,
   type FakeConnectivity,
 } from "@/signals/signals-test-helpers";
 import { createStorage } from "@/storage";
-import type { ServerPeopleTeam } from "./people";
 import type { ServerTeam, TeamRole } from "./team";
-import {
-  createTeams,
-  PEOPLE_COLUMNS,
-  TEAM_COLUMNS,
-  TEAMS_COLUMNS,
-  type TeamsDatabase,
-} from "./teams";
+import { createTeams, type TeamsDatabase } from "./teams";
 import { TeamsProvider } from "./teams-context";
 
 export const TEAM_ID = "123e4567-e89b-12d3-a456-426614174000";
@@ -149,20 +146,18 @@ function createFakeTeamsDatabase(
       },
     ),
     userName: vi.fn(async (_userId: string) => ok({ name: userName })),
-    teams: vi.fn(async () => ok(own().map(({ id, name }) => ({ id, name })))),
     team: vi.fn(async (teamId: string) => ok(rowOf(teamId))),
-    people: vi.fn(async () =>
+    // 所属するチームとメンバーの一覧。
+    teams: vi.fn(async () =>
       ok(
-        own().map(
-          (team): ServerPeopleTeam => ({
-            id: team.id,
-            name: team.name,
-            team_members: team.members.map((member) => ({
-              user_id: member.userId,
-              users: { name: member.name },
-            })),
-          }),
-        ),
+        own().map((team) => ({
+          id: team.id,
+          name: team.name,
+          team_members: team.members.map((member) => ({
+            user_id: member.userId,
+            users: { name: member.name },
+          })),
+        })),
       ),
     ),
   };
@@ -252,19 +247,15 @@ function createFakeTeamsDatabase(
 
   type Query = {
     table: string;
-    columns: string;
     filters?: { value?: unknown }[];
   };
-  const tableOf: Record<string, (query: Query) => Promise<DbResponse>> = {
-    [TEAMS_COLUMNS]: () => reads.teams(),
-    [TEAM_COLUMNS]: (query) => reads.team(String(query.filters?.[0]?.value)),
-    [PEOPLE_COLUMNS]: () => reads.people(),
-  };
   const database = {
-    select: async (query: Query) =>
-      query.table === "users"
-        ? reads.userName(String(query.filters?.[0]?.value))
-        : tableOf[query.columns](query),
+    // チームの表は、IDの指定があれば1つのチーム、無ければ一覧を読む。
+    select: async ({ table, filters }: Query) => {
+      const id = String(filters?.[0]?.value);
+      if (table === "users") return reads.userName(id);
+      return filters ? reads.team(id) : reads.teams();
+    },
     update: async (command: Query & { values: { name: string } }) =>
       writes.updateUserName(
         String(command.filters?.[0]?.value),
@@ -353,10 +344,12 @@ export function createTeamsRig(
   });
   const navigation = createFakePageNavigation();
   const content = createContentFetcher({ sessionReader, connectivity, clock });
+  const visibility = createFakeVisibility();
   const teams = createTeams({
     database: fake.database,
     content,
     connectivity,
+    visibility,
     storage: createStorage(),
   });
   const profile = createProfile({
@@ -366,10 +359,12 @@ export function createTeamsRig(
     content,
     connectivity,
     store: createMemoryUserNameStore(),
+    onChanged: () => {},
   });
-  const browser = createFakeBrowserInvitation();
-  // アプリの中のリンクと、参加の画面などの移動を受ける。
-  const follow = vi.fn<(path: string, replace: boolean) => void>();
+  // 参加の画面と、チームの画面の移動は、同じ持ち主が行う。
+  const browser = createFakeBrowserInvitation({ page: navigation });
+  // アプリの中のリンクの移動を受ける。
+  const follow = vi.fn<(path: string) => void>();
   return {
     ...fake,
     teams,
@@ -378,19 +373,25 @@ export function createTeamsRig(
     follow,
     clock,
     connectivity,
+    visibility,
     session,
     navigation,
   };
 }
 
-// 画面を、本物の手続きと偽の境界で描く。`arrange`は描画の前の偽物の準備。
+// 画面を、本物の手続きと偽の境界で描く。`arrange`は描画の前の偽物の準備。`path`は今の画面の経路で、その準備の結果を画面へ渡す。
 export function renderWithTeams(
   screen: ReactNode,
-  options: Parameters<typeof createTeamsRig>[0] = {},
+  {
+    path,
+    ...options
+  }: NonNullable<Parameters<typeof createTeamsRig>[0]> & { path?: string } = {},
   arrange: (rig: Fake & { connectivity: FakeConnectivity }) => void = () => {},
 ) {
   const rig = createTeamsRig(options);
   arrange(rig);
+  if (path !== undefined)
+    rig.navigation.prepare(rig.teams.prepare(new URL(path, FAKE_ORIGIN)));
   const wrap = (children: ReactNode) => (
     <AppLinkProvider follow={rig.follow}>
       <ProfileProvider profile={rig.profile}>

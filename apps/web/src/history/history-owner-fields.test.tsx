@@ -4,49 +4,48 @@ import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import type { People } from "@/teams";
+import { ProfileProvider } from "@/profile";
+import { createProfileRig } from "@/profile/profile-test-helpers";
+import type { PeopleTeam } from "@/teams";
 import { HistoryOwnerFields } from "./history-owner-fields";
 
 const roundsText = translatorFor("rounds");
 
-// あおきは2つのチームに所属する。チームは名前の順、メンバーは自分が先頭で名前の順に並ぶ(並べるのはチームの照会)。
-const people: People = {
-  selfId: "self",
-  teams: [
-    {
-      id: "team-morning",
-      name: "朝練",
-      members: [
-        { id: "self", name: "わたなべ" },
-        { id: "aoki", name: "あおき" },
-        { id: "ueda", name: "うえだ" },
-      ],
-    },
-    {
-      id: "team-night",
-      name: "夜練",
-      members: [
-        { id: "self", name: "わたなべ" },
-        { id: "kato", name: "かとう" },
-      ],
-    },
-  ],
-};
+// あおきは2つのチームに所属する。チームは名前の順、メンバーは自分が先頭で名前の順に並ぶ(並べるのはチームの一覧)。
+const teams: PeopleTeam[] = [
+  {
+    id: "team-morning",
+    name: "朝練",
+    members: [
+      { id: "self", name: "わたなべ" },
+      { id: "aoki", name: "あおき" },
+      { id: "ueda", name: "うえだ" },
+    ],
+  },
+  {
+    id: "team-night",
+    name: "夜練",
+    members: [
+      { id: "self", name: "わたなべ" },
+      { id: "kato", name: "かとう" },
+    ],
+  },
+];
 
 // 選択の状態を持つ親。確定ボタンは無く、チェックを押すたびに選択へ反映する。
 function Harness({
-  value = people,
+  value = teams,
   initial = { teamId: null as string | null, ownerIds: [] as string[] },
   error = false,
 }: {
-  value?: People | null;
+  value?: PeopleTeam[] | null;
   initial?: { teamId: string | null; ownerIds: string[] };
   error?: boolean;
 }) {
   const [selection, setSelection] = useState(initial);
   return (
     <HistoryOwnerFields
-      people={value}
+      teams={value}
       teamId={selection.teamId}
       ownerIds={selection.ownerIds}
       error={error}
@@ -55,8 +54,24 @@ function Harness({
   );
 }
 
-function renderFields(props: Parameters<typeof Harness>[0] = {}) {
-  render(<Harness {...props} />, { wrapper: IntlTestProvider });
+// savedName: 端末に控えたユーザー名(未設定はnull、控えが無ければundefined)。
+function renderFields(
+  {
+    savedName,
+    ...props
+  }: Parameters<typeof Harness>[0] & {
+    savedName: string | null | undefined;
+  } = {
+    savedName: "わたなべ",
+  },
+) {
+  const { profile } = createProfileRig(savedName, savedName);
+  render(
+    <ProfileProvider profile={profile}>
+      <Harness {...props} />
+    </ProfileProvider>,
+    { wrapper: IntlTestProvider },
+  );
   return userEvent.setup();
 }
 
@@ -85,7 +100,7 @@ const states = () =>
     .map((box) => [box.closest("label")?.textContent, box.checked]);
 
 describe("HistoryOwnerFields", () => {
-  it("選択肢を取得し終え、所属するチームがあれば、「チーム」欄と「ユーザー」欄を出し、「チーム」欄の選択肢は指定なしと所属するチームを受けた順に並べる", async () => {
+  it("「チーム」欄と「ユーザー」欄を出し、「チーム」欄の選択肢は指定なしと所属するチームを受けた順に並べる", async () => {
     // Given
     const user = renderFields();
 
@@ -103,7 +118,7 @@ describe("HistoryOwnerFields", () => {
     ]);
   });
 
-  it("チームが指定なしのときは、「ユーザー」欄に自分のユーザー名を出し、操作できない", () => {
+  it("チームが指定なしのときは、「ユーザー」欄に端末に控えた自分のユーザー名を出し、操作できない", () => {
     // Given
 
     // When
@@ -190,6 +205,7 @@ describe("HistoryOwnerFields", () => {
   it("チームを替えると利用者は替えた先のメンバー全員になり、指定なしに戻すと空になる", async () => {
     // Given
     const user = renderFields({
+      savedName: "わたなべ",
       initial: { teamId: "team-morning", ownerIds: ["self"] },
     });
 
@@ -210,16 +226,57 @@ describe("HistoryOwnerFields", () => {
     expect(userField()).toHaveTextContent("わたなべ");
   });
 
+  it("一覧がまだ無くても、チームの条件があれば、「チーム」欄は空で選択肢を「指定なし」だけにし、「ユーザー」欄は人数を出して操作できない", async () => {
+    // Given
+    const user = renderFields({
+      savedName: "わたなべ",
+      value: null,
+      initial: { teamId: "team-morning", ownerIds: ["self", "aoki"] },
+    });
+
+    // When
+    const shownTeam = teamField().textContent;
+    await user.click(teamField());
+    const options = await screen.findAllByRole("option");
+
+    // Then
+    expect(shownTeam).toBe("");
+    expect(options.map((option) => option.textContent)).toEqual([
+      roundsText("historyFilterNone"),
+    ]);
+    expect(userField()).toHaveTextContent(
+      roundsText("historyFilterOwnersCount", { count: "2" }),
+    );
+    expect(userField()).toBeDisabled();
+  });
+
+  it("所属するチームが無ければ、「チーム」欄の選択肢を「指定なし」だけにし、「ユーザー」欄に控えた名前を出して操作できない", async () => {
+    // Given
+    const user = renderFields({ savedName: "わたなべ", value: [] });
+
+    // When
+    await user.click(teamField());
+    const options = await screen.findAllByRole("option");
+
+    // Then
+    expect(options.map((option) => option.textContent)).toEqual([
+      roundsText("historyFilterNone"),
+    ]);
+    expect(userField()).toHaveTextContent("わたなべ");
+    expect(userField()).toBeDisabled();
+  });
+
   it.each([
-    ["選択肢を取得していない", null],
-    ["所属するチームが無い", { ...people, teams: [] }],
-  ])("%sときは、2つの欄を出さない", (_name, value) => {
+    ["ユーザー名が未設定", { savedName: null }],
+    ["端末にユーザー名の控えが無い", { savedName: undefined }],
+  ])("%sなら、「ユーザー」欄を「自分」にする", (_name, props) => {
     // Given
 
     // When
-    renderFields({ value });
+    renderFields(props);
 
     // Then
-    expect(screen.queryByTestId("history-filter-owner-fields")).toBeNull();
+    expect(userField()).toHaveTextContent("自分");
+    expect(userField()).toBeDisabled();
   });
 });

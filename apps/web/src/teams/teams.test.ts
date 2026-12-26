@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { createContentFetcher } from "@/action";
+import { type ContentFetcher, createContentFetcher } from "@/action";
 import { createFakeSignedInReader } from "@/action/signed-in-reader-test-helpers";
+import { FAKE_ORIGIN } from "@/invitation/browser-invitation-test-helpers";
+import { roundPath, teamInvitePath, teamPath } from "@/routes";
 import type { DbResponse } from "@/server";
-import type { Connectivity } from "@/signals";
 import {
   createFakeConnectivity,
+  createFakeVisibility,
   createManualClock,
 } from "@/signals/signals-test-helpers";
 import { createStorage } from "@/storage";
@@ -13,7 +15,6 @@ import {
   createTeamsRig,
   FAILED,
   NO_MATCH_REFUSAL,
-  offlineReply,
   ok,
   SOLE_ADMIN_REFUSAL,
   TEAM_ID,
@@ -31,12 +32,14 @@ const refused = (
 });
 
 // 全ての口が同じ応答を返す接続で組み立てる。送った問い合わせと手続きを、そのまま観測する。
+// wrapContent: 通信の口を包む。
 function setupRaw(
   respond: () => Promise<DbResponse> = async () => ok(),
-  connectivity:
-    | ReturnType<typeof createFakeConnectivity>
-    | Connectivity = createFakeConnectivity(),
+  wrapContent: (content: ContentFetcher) => ContentFetcher = (content) =>
+    content,
 ) {
+  const connectivity = createFakeConnectivity();
+  const visibility = createFakeVisibility();
   const database = {
     select: vi.fn(respond),
     selectRpc: vi.fn(respond),
@@ -48,23 +51,29 @@ function setupRaw(
     database: database as unknown as Parameters<
       typeof createTeams
     >[0]["database"],
-    content: createContentFetcher({
-      sessionReader: createFakeSignedInReader([
-        { status: "authenticated", userId: "u-1" },
-      ]).sessionReader,
-      connectivity,
-      clock: createManualClock(),
-    }),
+    content: wrapContent(
+      createContentFetcher({
+        sessionReader: createFakeSignedInReader([
+          { status: "authenticated", userId: "u-1" },
+        ]).sessionReader,
+        connectivity,
+        clock: createManualClock(),
+      }),
+    ),
     connectivity,
+    visibility,
     storage: createStorage(),
   });
-  return { teams, database };
+  return { teams, database, connectivity, visibility };
 }
 
 // 一覧の読み直しは操作の結果と別に進むので、非同期の処理を進めてから確かめる。
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-const LIST_QUERY = { table: "teams", columns: "id, name" };
+const LIST_QUERY = {
+  table: "teams",
+  columns: "id, name, team_members(user_id, users(name))",
+};
 
 type Run = (teams: Teams) => Promise<{ status: string }>;
 type Sent = { method: "select" | "update" | "rpc"; args: unknown[] };
@@ -81,7 +90,7 @@ const calls: [string, Run, Sent, unknown][] = [
     async (g) => {
       g.list.refresh();
       await flush();
-      return { status: g.list.read().failure ?? "ok" };
+      return { status: g.list.read() === null ? "unread" : "ok" };
     },
     { method: "select", args: [LIST_QUERY] },
     [],
@@ -102,20 +111,6 @@ const calls: [string, Run, Sent, unknown][] = [
       ],
     },
     null,
-  ],
-  [
-    "メンバーの照会",
-    (g) => g.fetchPeople(),
-    {
-      method: "select",
-      args: [
-        {
-          table: "teams",
-          columns: "id, name, team_members(user_id, users(name))",
-        },
-      ],
-    },
-    [],
   ],
   [
     "招待の照会",
@@ -180,6 +175,12 @@ describe("createTeams", () => {
         "脱退",
         (g) => g.leaveTeam("t-1"),
         rpc("remove_team_member", { p_team_id: "t-1", p_user_id: "u-1" }),
+        null,
+      ],
+      [
+        "除外",
+        (g) => g.removeMember("t-1", "u-2"),
+        rpc("remove_team_member", { p_team_id: "t-1", p_user_id: "u-2" }),
         null,
       ],
       [
@@ -427,66 +428,38 @@ describe("createTeams", () => {
     });
   });
 
-  describe("メンバーの照会", () => {
-    it("確かめた利用者を自分にして、所属するチームごとのメンバーを、チーム名の昇順・自分が先頭の並びで返す", async () => {
-      // Given
-      const { teams } = setupRaw(async () =>
-        ok([
-          {
-            id: "t-2",
-            name: "夜練",
-            team_members: [
-              { user_id: "u-3", users: { name: "かとう" } },
-              { user_id: "u-2", users: { name: "あおき" } },
-              { user_id: "u-1", users: { name: "わたなべ" } },
-            ],
-          },
-          {
-            id: "t-1",
-            name: "朝練",
-            team_members: [{ user_id: "u-1", users: { name: "わたなべ" } }],
-          },
-        ]),
-      );
-
-      // When
-      const result = await teams.fetchPeople();
-
-      // Then
-      expect(result).toEqual({
-        status: "ok",
-        userId: "u-1",
-        data: {
-          selfId: "u-1",
-          teams: [
-            {
-              id: "t-1",
-              name: "朝練",
-              members: [{ id: "u-1", name: "わたなべ" }],
-            },
-            {
-              id: "t-2",
-              name: "夜練",
-              members: [
-                { id: "u-1", name: "わたなべ" },
-                { id: "u-2", name: "あおき" },
-                { id: "u-3", name: "かとう" },
-              ],
-            },
-          ],
-        },
-      });
-    });
-  });
-
   describe("所属するチームの一覧", () => {
     const rows = [
-      { id: "t-2", name: "ゆうれん" },
-      { id: "t-1", name: "あされん" },
+      {
+        id: "t-2",
+        name: "ゆうれん",
+        team_members: [
+          { user_id: "u-3", users: { name: "かとう" } },
+          { user_id: "u-2", users: { name: "あおき" } },
+          { user_id: "u-1", users: { name: "わたなべ" } },
+        ],
+      },
+      {
+        id: "t-1",
+        name: "あされん",
+        team_members: [{ user_id: "u-1", users: { name: "わたなべ" } }],
+      },
     ];
     const sorted = [
-      { id: "t-1", name: "あされん" },
-      { id: "t-2", name: "ゆうれん" },
+      {
+        id: "t-1",
+        name: "あされん",
+        members: [{ id: "u-1", name: "わたなべ" }],
+      },
+      {
+        id: "t-2",
+        name: "ゆうれん",
+        members: [
+          { id: "u-1", name: "わたなべ" },
+          { id: "u-2", name: "あおき" },
+          { id: "u-3", name: "かとう" },
+        ],
+      },
     ];
 
     // 一覧を読み直し、結果が状態に出るまで進める。
@@ -496,21 +469,23 @@ describe("createTeams", () => {
     };
 
     describe("読み込み", () => {
-      it("読む前は、一覧も失敗も無く、続けて読むと同じ参照を返す", () => {
+      it("読む前は、一覧が無い", () => {
         // Given
         const { teams } = setupRaw();
 
         // When
-        const first = teams.list.read();
-        const second = teams.list.read();
+        const before = teams.list.read();
 
         // Then
-        expect(first).toEqual({ teams: null, failure: null });
-        expect(second).toBe(first);
+        expect(before).toBeNull();
       });
 
       it.each([
-        ["名前が逆順の2件は、名前の昇順にする", rows, sorted],
+        [
+          "2件は、チーム名の昇順にし、メンバーは自分を先頭に名前の昇順にする",
+          rows,
+          sorted,
+        ],
         ["0件は、空の配列にする", [], []],
       ])("読み直しに成功して%s", async (_name, data, expected) => {
         // Given
@@ -520,7 +495,7 @@ describe("createTeams", () => {
         await refresh(teams);
 
         // Then
-        expect(teams.list.read()).toEqual({ teams: expected, failure: null });
+        expect(teams.list.read()).toEqual(expected);
       });
 
       it("状態が変わると購読者に知らせ、解除した後は知らせない", async () => {
@@ -554,169 +529,96 @@ describe("createTeams", () => {
         expect(teams.list.read()).toBe(before);
       });
 
-      it.each([
-        ["error", async () => FAILED],
-        ["offline", undefined],
-      ] as const)(
-        "読めた後の読み直しが%sになると、前の一覧と失敗の両方を持ち、次の成功で失敗が消える",
-        async (failure, reply) => {
-          // Given
-          const connectivity = createFakeConnectivity();
-          const { teams, database } = setupRaw(
-            async () => ok(rows),
-            connectivity,
-          );
-          await refresh(teams);
-          database.select.mockImplementationOnce(
-            reply ?? offlineReply(connectivity),
-          );
-
-          // When
-          await refresh(teams);
-          const failed = teams.list.read();
-          connectivity.goOnline();
-          await refresh(teams);
-
-          // Then
-          expect(failed).toEqual({ teams: sorted, failure });
-          expect(teams.list.read()).toEqual({ teams: sorted, failure: null });
-        },
-      );
-
-      it("読み込みの口が例外を投げると、errorにする", async () => {
-        // Given
-        const { teams } = setupRaw(async () => {
-          throw new Error("failed");
-        });
-
-        // When
-        await refresh(teams);
-
-        // Then
-        expect(teams.list.read()).toEqual({ teams: null, failure: "error" });
-      });
-
-      it.each([
+      it.each<[string, () => Promise<DbResponse>]>([
+        ["失敗の応答になる", async () => FAILED],
         [
-          "先の成功が後の失敗より後に届く",
-          ok(rows),
-          FAILED,
-          { teams: null, failure: "error" },
-        ],
-        [
-          "先の失敗が後の成功より後に届く",
-          FAILED,
-          ok(rows),
-          { teams: sorted, failure: null },
+          "例外になる",
+          async () => {
+            throw new Error("failed");
+          },
         ],
       ])(
-        "読み直しが重なり%sときは、後に始めた結果のままにする",
-        async (_name, first, second, expected) => {
+        "読み直しが%sと、読めた一覧を保ち、一度も読めていなければ一覧は無いままである",
+        async (_name, fail) => {
           // Given
-          const earlier = Promise.withResolvers<DbResponse>();
-          const later = Promise.withResolvers<DbResponse>();
-          const { teams, database } = setupRaw();
-          database.select
-            .mockReturnValueOnce(earlier.promise)
-            .mockReturnValueOnce(later.promise);
-          await refresh(teams);
-          await refresh(teams);
+          const loaded = setupRaw(async () => ok(rows));
+          await refresh(loaded.teams);
+          loaded.database.select.mockImplementation(fail);
+          const unread = setupRaw(fail);
 
           // When
-          later.resolve(second);
-          await flush();
-          earlier.resolve(first);
-          await flush();
+          await refresh(loaded.teams);
+          await refresh(unread.teams);
 
           // Then
-          expect(teams.list.read()).toEqual(expected);
+          expect(loaded.teams.list.read()).toEqual(sorted);
+          expect(unread.teams.list.read()).toBeNull();
         },
       );
-    });
 
-    describe("通信の復帰", () => {
-      it("オフラインの失敗を重ねた後、オンラインに戻ると、1回だけ読み直す", async () => {
+      it("読み直しが重なり、先に始めた結果が後に始めた結果より後に届いても、後に始めた結果のままにする", async () => {
         // Given
-        const connectivity = createFakeConnectivity(true);
-        const { teams, database } = setupRaw(
-          async () => ok(rows),
-          connectivity,
-        );
+        const earlier = Promise.withResolvers<DbResponse>();
+        const later = Promise.withResolvers<DbResponse>();
+        const { teams, database } = setupRaw();
+        database.select
+          .mockReturnValueOnce(earlier.promise)
+          .mockReturnValueOnce(later.promise);
         await refresh(teams);
         await refresh(teams);
 
         // When
-        connectivity.goOnline();
+        later.resolve(ok(rows));
+        await flush();
+        earlier.resolve(ok([]));
         await flush();
 
         // Then
-        expect(database.select).toHaveBeenCalledTimes(1);
-        expect(teams.list.read()).toEqual({ teams: sorted, failure: null });
-      });
-
-      it("オフラインで失敗した後、別の契機で成功してから、オンラインの通知が来ても読み直さない", async () => {
-        // Given
-        // 通信が戻ってから通知が届くまでの間を作るため、共有の偽物(戻すと同時に知らせる)でなく、可否と通知を別に動かす。
-        let offline = true;
-        const listeners = new Set<() => void>();
-        const { teams, database } = setupRaw(async () => ok(rows), {
-          isOffline: () => offline,
-          onOnline(listener) {
-            listeners.add(listener);
-            return () => {
-              listeners.delete(listener);
-            };
-          },
-        });
-        await refresh(teams);
-        offline = false;
-        await refresh(teams);
-
-        // When
-        for (const listener of [...listeners]) listener();
-        await flush();
-
-        // Then
-        expect(database.select).toHaveBeenCalledTimes(1);
-      });
-
-      it("errorで失敗した後は、オフラインからオンラインに切り替わっても読み直さない", async () => {
-        // Given
-        const connectivity = createFakeConnectivity();
-        const { teams, database } = setupRaw(async () => FAILED, connectivity);
-        await refresh(teams);
-
-        // When
-        connectivity.goOffline();
-        connectivity.goOnline();
-        await flush();
-
-        // Then
-        expect(database.select).toHaveBeenCalledTimes(1);
+        expect(teams.list.read()).toEqual(sorted);
       });
     });
 
-    describe("再試行", () => {
-      it.each([
-        ["一覧が無いときは、読み込み中に戻し", null],
-        ["一覧があるときは、一覧を保ち", sorted],
-      ])("%s、失敗を消して1回読み直す", async (_name, before) => {
+    describe("読む時点", () => {
+      it("始めると1回読む", async () => {
         // Given
         const { teams, database } = setupRaw(async () => ok(rows));
-        if (before) await refresh(teams);
-        database.select.mockResolvedValueOnce(FAILED);
-        await refresh(teams);
-        const reads = database.select.mock.calls.length;
 
         // When
-        teams.list.retry();
-        const retrying = teams.list.read();
+        teams.start();
         await flush();
 
         // Then
-        expect(retrying).toEqual({ teams: before, failure: null });
-        expect(database.select).toHaveBeenCalledTimes(reads + 1);
-        expect(teams.list.read()).toEqual({ teams: sorted, failure: null });
+        expect(database.select).toHaveBeenCalledExactlyOnceWith(LIST_QUERY);
+        expect(teams.list.read()).toEqual(sorted);
+      });
+
+      it.each<[string, (raw: ReturnType<typeof setupRaw>) => void]>([
+        [
+          "通信が復帰する",
+          ({ connectivity }) => {
+            connectivity.goOffline();
+            connectivity.goOnline();
+          },
+        ],
+        [
+          "画面が見える状態になる",
+          ({ visibility }) => visibility.becomeVisible(),
+        ],
+      ])("始めた後に%sと、1回読み直す", async (_name, happen) => {
+        // Given
+        const raw = setupRaw(async () => ok([]));
+        raw.teams.start();
+        await flush();
+        raw.database.select.mockClear();
+        raw.database.select.mockResolvedValue(ok(rows));
+
+        // When
+        happen(raw);
+        await flush();
+
+        // Then
+        expect(raw.database.select).toHaveBeenCalledTimes(1);
+        expect(raw.teams.list.read()).toEqual(sorted);
       });
     });
 
@@ -726,21 +628,29 @@ describe("createTeams", () => {
         inviteCode: Code,
         members: [{ userId: "user-2", name: "鈴木", role: "admin" }],
       });
-      const own = [{ id: TEAM_ID, name: "朝練" }];
+      const self = { id: "user-1", name: "佐藤" };
+      const other = { id: "user-2", name: "鈴木" };
+      const both = { id: TEAM_ID, name: "朝練", members: [self, other] };
 
       it.each<[string, Parameters<typeof createTeamsRig>[0], Run, unknown]>([
         [
           "作成",
           {},
           (g) => g.createTeam("夜練"),
-          [{ id: "new-team-1", name: "夜練" }],
+          [{ id: "new-team-1", name: "夜練", members: [self] }],
         ],
-        ["加入", { teams: [joinable] }, (g) => g.joinTeam(Code), own],
+        ["加入", { teams: [joinable] }, (g) => g.joinTeam(Code), [both]],
         [
           "改名",
           { teams: [teamWith("admin")] },
           (g) => g.renameTeam(TEAM_ID, "夜練"),
-          [{ id: TEAM_ID, name: "夜練" }],
+          [{ ...both, name: "夜練" }],
+        ],
+        [
+          "除外",
+          { teams: [teamWith("admin")] },
+          (g) => g.removeMember(TEAM_ID, "user-2"),
+          [{ ...both, members: [self] }],
         ],
         [
           "脱退",
@@ -766,10 +676,7 @@ describe("createTeams", () => {
           await flush();
 
           // Then
-          expect(rig.teams.list.read()).toEqual({
-            teams: expected,
-            failure: null,
-          });
+          expect(rig.teams.list.read()).toEqual(expected);
         },
       );
 
@@ -821,19 +728,29 @@ describe("createTeams", () => {
         expect(rig.reads.teams).toHaveBeenCalledTimes(1);
       });
 
-      it("操作がofflineでも、一覧の読み直しを始める", async () => {
+      it("操作がofflineでも、一覧の問い合わせを始める", async () => {
         // Given
-        const rig = createTeamsRig({ teams: [teamWith("admin")] });
-        rig.writes.rename_team.mockImplementation(
-          offlineReply(rig.connectivity),
+        // 操作だけを通信できずに終え、続く読み直しは送れるようにするため、最初の1回だけofflineを返す。
+        let sent = 0;
+        const { teams, database } = setupRaw(
+          async () => ok(rows),
+          (content) => ({
+            fetchContent: async (run) => {
+              sent += 1;
+              return sent === 1
+                ? { status: "offline" }
+                : content.fetchContent(run);
+            },
+          }),
         );
 
         // When
-        await rig.teams.renameTeam(TEAM_ID, "夜練");
+        const result = await teams.renameTeam("t-1", "夜練");
         await flush();
 
         // Then
-        expect(rig.teams.list.read().failure).toBe("offline");
+        expect(result).toEqual({ status: "offline" });
+        expect(database.select).toHaveBeenCalledExactlyOnceWith(LIST_QUERY);
       });
 
       it("一覧の読み込みが終わらなくても、操作の応答は返る", async () => {
@@ -849,7 +766,6 @@ describe("createTeams", () => {
       });
 
       it.each<[string, Run]>([
-        ["除外", (g) => g.removeMember(TEAM_ID, "user-2")],
         ["権限の変更", (g) => g.setMemberRole(TEAM_ID, "user-2", "admin")],
         ["招待コードの発行", (g) => g.issueInviteCode(TEAM_ID, null)],
         ["招待コードの削除", (g) => g.deleteInviteCode(TEAM_ID)],
@@ -868,6 +784,59 @@ describe("createTeams", () => {
         expect(result.status).toBe("ok");
         expect(rig.reads.teams).not.toHaveBeenCalled();
       });
+    });
+  });
+
+  describe("画面の準備", () => {
+    const Code = "0123456789AB";
+    const prepare = (rig: ReturnType<typeof createTeamsRig>, path: string) =>
+      rig.teams.prepare(new URL(path, FAKE_ORIGIN));
+
+    it.each([
+      ["チームの詳細", teamPath(TEAM_ID), { team: { name: "朝練" } }],
+      [
+        "参加",
+        teamInvitePath(Code),
+        { matched: true, value: { name: "朝練" } },
+      ],
+    ])(
+      "%sは、画面が示すチームの読み込みの結果で解決する",
+      async (_name, path, data) => {
+        // Given
+        const rig = createTeamsRig({
+          teams: [teamWith("admin", { inviteCode: Code })],
+        });
+
+        // When
+        const result = await prepare(rig, path)?.result;
+
+        // Then
+        expect(result).toMatchObject({ status: "ok", data });
+      },
+    );
+
+    it("読み込みの失敗も、拒否せずに結果にする", async () => {
+      // Given
+      const rig = createTeamsRig();
+      rig.reads.team.mockResolvedValue(FAILED);
+
+      // When
+      const result = await prepare(rig, teamPath(TEAM_ID))?.result;
+
+      // Then
+      expect(result).toEqual({ status: "error" });
+    });
+
+    it.each(["/teams", roundPath(TEAM_ID)])("%sは、準備しない", (path) => {
+      // Given
+      const rig = createTeamsRig();
+
+      // When
+      const preparation = prepare(rig, path);
+
+      // Then
+      expect(preparation).toBeNull();
+      expect(rig.readCount()).toBe(0);
     });
   });
 });

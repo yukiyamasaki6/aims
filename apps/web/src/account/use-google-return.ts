@@ -16,7 +16,7 @@ export function useGoogleReturn(open: () => void): () => GoogleReturn | null {
     const { pathname, search } = window.location;
     googleReturn.current = linkGoogleReturnOf(search);
     if (googleReturn.current === null) return;
-    pageNavigation.replace(pathname + withoutGoogleReturn(search));
+    pageNavigation.rewrite(pathname + withoutGoogleReturn(search));
     open();
   }, []);
   return () => {

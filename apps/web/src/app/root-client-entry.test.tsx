@@ -6,6 +6,7 @@ import { forwardRef, useEffect } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SignInScreen } from "@/account";
+import { useUserNameInput } from "@/profile";
 import {
   readRawStorage,
   seedRecordsOf,
@@ -111,6 +112,34 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
   document.documentElement.removeAttribute(HYDRATED_ATTRIBUTE);
 });
+
+// user-1のセッションを持ち、どの問い合わせにも空の成功で応える接続にする。
+function answerEveryQuery() {
+  supabase.getSession.mockResolvedValue({
+    data: { session: { user: { id: "user-1" } } },
+    error: null,
+  });
+  const filter = vi.fn();
+  supabase.from.mockImplementation((table: string) => {
+    const reply = { data: [], error: null, status: 200 };
+    const builder: object = new Proxy(
+      {},
+      {
+        get: (_, method) => {
+          if (method === "then")
+            return (resolve: (value: unknown) => void) => resolve(reply);
+          return (...args: unknown[]) => {
+            if (method === "eq") filter(table, ...args);
+            return builder;
+          };
+        },
+      },
+    );
+    return builder;
+  });
+  // 表と、`eq`の絞り込みの引数を観測する。
+  return { filter };
+}
 
 describe("RootClientEntry", () => {
   describe("組み立て", () => {
@@ -261,6 +290,38 @@ describe("RootClientEntry", () => {
     });
   });
 
+  describe("ユーザー名の変更", () => {
+    function RenameButton() {
+      const { save } = useUserNameInput();
+      return (
+        <button type="button" onClick={() => void save("鈴木")}>
+          変更
+        </button>
+      );
+    }
+
+    it("ユーザー名を変えると、名前を持つチームの一覧を1回読み直す", async () => {
+      // Given
+      const user = userEvent.setup();
+      answerEveryQuery();
+      const readsOfTeams = () =>
+        supabase.from.mock.calls.filter(([table]) => table === "teams").length;
+      render(
+        <RootClientEntry>
+          <RenameButton />
+        </RootClientEntry>,
+      );
+      expect(readsOfTeams()).toBe(0);
+
+      // When
+      await user.click(screen.getByRole("button", { name: "変更" }));
+
+      // Then
+      await waitFor(() => expect(readsOfTeams()).toBe(1));
+      expect(supabase.from).toHaveBeenCalledWith("users");
+    });
+  });
+
   // 記録の利用者は、記録の持ち主(`rounds`)の利用者である。開始のときに、端末の識別情報から決める。
   describe("記録の利用者", () => {
     // セッションの見張りは、サインインの後の画面の集合が始める。入口が渡すセッションを、その代わりに始める。
@@ -364,6 +425,7 @@ describe("RootClientEntry", () => {
       document.head.append(style);
       const replace = vi.fn();
       vi.stubGlobal("location", {
+        href: window.location.href,
         pathname: window.location.pathname,
         search: window.location.search,
         hash: window.location.hash,
@@ -445,6 +507,7 @@ describe("RootClientEntry", () => {
       window.localStorage.removeItem("aims:local-user-id");
       window.history.pushState(null, "", "/teams");
       vi.stubGlobal("location", {
+        href: "http://localhost/teams",
         pathname: "/teams",
         search: "",
         hash: "",
@@ -464,6 +527,42 @@ describe("RootClientEntry", () => {
         "/signin?returnTo=%2Fteams",
       );
       page.cleanup();
+    });
+  });
+
+  describe("サインイン後の画面の外との行き来", () => {
+    it("チームの画面から、移動の持ち主を通らずに紹介画面へ出て、ブラウザの戻るで戻ると、チームを取得し直す", async () => {
+      // Given
+      const teamId = "123e4567-e89b-12d3-a456-426614174000";
+      window.history.replaceState(null, "", `/teams/${teamId}`);
+      window.localStorage.setItem("aims:local-user-id", "user-1");
+      const { filter } = answerEveryQuery();
+      const readsOfTeam = () =>
+        filter.mock.calls.filter(
+          ([table, , value]) => table === "teams" && value === teamId,
+        ).length;
+      const tree = () => (
+        <RootClientEntry>
+          <p>子要素</p>
+        </RootClientEntry>
+      );
+      const view = render(tree());
+      await waitFor(() => expect(readsOfTeam()).toBe(1));
+      window.history.pushState(null, "", "/");
+      view.rerender(tree());
+
+      // When
+      await act(async () => {
+        const returned = new Promise((resolve) =>
+          window.addEventListener("popstate", resolve, { once: true }),
+        );
+        window.history.back();
+        await returned;
+      });
+      view.rerender(tree());
+
+      // Then
+      await waitFor(() => expect(readsOfTeam()).toBe(2));
     });
   });
 

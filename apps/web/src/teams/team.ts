@@ -5,9 +5,13 @@ import { TEAMS_PATH } from "@/routes";
 
 export type TeamRole = "admin" | "member";
 
-export type TeamSummary = Pick<Tables<"teams">, "id" | "name">;
+type TeamSummary = Pick<Tables<"teams">, "id" | "name">;
 
 type TeamMember = { userId: string; name: string; role: TeamRole };
+
+// 画面の準備の結果を受け取る鍵。
+export const teamKeyOf = (teamId: string) => `team:${teamId}`;
+export const teamJoinKeyOf = (code: string) => `team-join:${code}`;
 
 // 1つのチーム。招待コードは、無いとき(期限切れを含む)、読む人が管理者でないときはnull。
 export type Team = TeamSummary & {
@@ -51,11 +55,6 @@ export type ServerTeam = TeamSummary & {
 // 名前の昇順(日本語の照合順)。
 export function byName(a: { name: string }, b: { name: string }): number {
   return a.name.localeCompare(b.name, "ja");
-}
-
-// 一覧の画面のデータ。チームは名前の昇順に並べる。
-export function sortedTeams(teams: readonly TeamSummary[]): TeamSummary[] {
-  return [...teams].sort(byName);
 }
 
 // チームの画面のデータ。メンバーは名前の昇順に並べる。

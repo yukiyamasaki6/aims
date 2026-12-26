@@ -48,18 +48,12 @@ const teamSection = (onNavigate: () => void) => (
 
 function PanelWithFrame({
   onOpenSettings = () => {},
-  onOpen = () => {},
 }: {
   onOpenSettings?: () => void;
-  onOpen?: () => void;
 }) {
   return (
-    <AppLinkProvider follow={createBrowserPageNavigation().go}>
-      <LeftPanel
-        onOpenSettings={onOpenSettings}
-        onOpen={onOpen}
-        teamSection={teamSection}
-      >
+    <AppLinkProvider follow={createBrowserPageNavigation(() => null).go}>
+      <LeftPanel onOpenSettings={onOpenSettings} teamSection={teamSection}>
         <ScreenFrame title="ホーム">
           <p>本文</p>
         </ScreenFrame>
@@ -184,12 +178,8 @@ describe("LeftPanel", () => {
       // Given
       // When
       render(
-        <AppLinkProvider follow={createBrowserPageNavigation().go}>
-          <LeftPanel
-            onOpenSettings={() => {}}
-            onOpen={() => {}}
-            teamSection={teamSection}
-          >
+        <AppLinkProvider follow={createBrowserPageNavigation(() => null).go}>
+          <LeftPanel onOpenSettings={() => {}} teamSection={teamSection}>
             <p>本文</p>
           </LeftPanel>
         </AppLinkProvider>,
@@ -707,90 +697,6 @@ describe("LeftPanel", () => {
 
       // Then
       expect(openMenuButtons()).toHaveLength(1);
-    });
-  });
-
-  describe("開いたことの通知", () => {
-    it("描いただけでは、知らせない", () => {
-      // Given
-      const onOpen = vi.fn();
-
-      // When
-      render(<PanelWithFrame onOpen={onOpen} />, { wrapper: IntlTestProvider });
-
-      // Then
-      expect(onOpen).not.toHaveBeenCalled();
-    });
-
-    it("ドロワーを開くと、1回知らせる", async () => {
-      // Given
-      const user = userEvent.setup();
-      const onOpen = vi.fn();
-      render(<PanelWithFrame onOpen={onOpen} />, { wrapper: IntlTestProvider });
-
-      // When
-      await openDrawer(user);
-
-      // Then
-      expect(onOpen).toHaveBeenCalledOnce();
-    });
-
-    it("閉じた列を開くと、1回知らせる", async () => {
-      // Given
-      viewport.setWide(true);
-      const user = userEvent.setup();
-      const onOpen = vi.fn();
-      render(<PanelWithFrame onOpen={onOpen} />, { wrapper: IntlTestProvider });
-      const railMenu = await closeRail(user);
-
-      // When
-      await user.click(railMenu);
-
-      // Then
-      expect(onOpen).toHaveBeenCalledOnce();
-    });
-
-    it.each<[string, (user: User) => Promise<void> | void]>([
-      ["閉じるボタン", (user) => user.click(drawerCloseButton())],
-      ["背景", (user) => user.click(drawerBackdrop())],
-      ["Esc", (user) => user.keyboard("{Escape}")],
-      [
-        "左へのスワイプ",
-        () => {
-          drag(drawerPanel(), 180, 80);
-          fireEvent.touchEnd(drawerPanel(), {
-            changedTouches: [{ clientX: 80, clientY: 100 }],
-          });
-        },
-      ],
-    ])("ドロワーを%sで閉じても、知らせない", async (_name, close) => {
-      // Given
-      const user = userEvent.setup();
-      const onOpen = vi.fn();
-      render(<PanelWithFrame onOpen={onOpen} />, { wrapper: IntlTestProvider });
-      await openDrawer(user);
-      onOpen.mockClear();
-
-      // When
-      await close(user);
-
-      // Then
-      expect(drawerBackdrop()).toHaveStyle({ opacity: "0" });
-      expect(onOpen).not.toHaveBeenCalled();
-    });
-
-    it("列を閉じても、知らせない", async () => {
-      // Given
-      viewport.setWide(true);
-      const user = userEvent.setup();
-      const onOpen = vi.fn();
-      render(<PanelWithFrame onOpen={onOpen} />, { wrapper: IntlTestProvider });
-
-      // When
-      await user.click(railCloseButton());
-
-      // Then
-      expect(onOpen).not.toHaveBeenCalled();
     });
   });
 

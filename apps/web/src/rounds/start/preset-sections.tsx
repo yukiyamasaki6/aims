@@ -8,7 +8,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  Skeleton,
 } from "@/ui";
 import { PresetInfo } from "../parts";
 import { type Preset, presetDistancesInOrder } from "../rules";
@@ -26,27 +25,6 @@ function PresetSection({
       <span className="font-medium text-sm">{heading}</span>
       {children}
     </div>
-  );
-}
-
-// 読み込み中の2つの節。見出しは先に描き、プリセットの行の場所だけを棒にする(個人1件、公式3件)。行は読み込み後と同じ高さ(50px)にする。
-export function PresetListLoading() {
-  const t = useTranslations("rounds");
-  return (
-    <>
-      <PresetSection heading={t("presetPersonal")}>
-        <div role="status" aria-busy="true" className="flex flex-col gap-2">
-          <Skeleton className="h-[50px] rounded-xl" />
-        </div>
-      </PresetSection>
-      <PresetSection heading={t("presetGlobal")}>
-        <div role="status" aria-busy="true" className="flex flex-col gap-2">
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-[50px] rounded-xl" />
-          ))}
-        </div>
-      </PresetSection>
-    </>
   );
 }
 

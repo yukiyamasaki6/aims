@@ -2,13 +2,10 @@ import type { Page } from "@playwright/test";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { expect, test } from "./fixtures";
 import { waitForHydration } from "./helpers/auth";
+import { collectHydrationErrors } from "./helpers/hydration";
+import { expectMoveLine } from "./helpers/move-line";
 import { createPreparedUser } from "./helpers/round-fixtures";
-import {
-  createOtherUser,
-  createTeam,
-  nameUser,
-  removeTeamMember,
-} from "./helpers/teams";
+import { createOtherUser, createTeam, nameUser } from "./helpers/teams";
 
 const t = translatorFor("teams");
 const profileText = translatorFor("profile");
@@ -307,29 +304,6 @@ test("所属していないチームのURLを開くと戻る操作のない見�
   await expect(teamHeading(page, JOIN_SCREEN_TITLE)).toBeVisible();
 });
 
-test("ほかの利用者がチームから除外した後に画面を移ると、左パネルからそのチームがなくなる", async ({
-  page,
-}) => {
-  const viewer = await createPreparedUser(page, "e2e-team-removed");
-  const admin = await createOtherUser("e2e-team-remover");
-  await nameUser(admin, "鈴木");
-  await nameUser(viewer, "佐藤");
-  const { teamId } = await createTeam(admin, "朝練", [viewer]);
-
-  // 左パネルに所属するチームが出る。
-  await page.goto("/teams");
-  await waitForHydration(page);
-  await expect(panelTeam(page, "朝練")).toBeVisible();
-
-  // 管理者が除外した後、「ホーム」へ移ると、行がなくなる。
-  await removeTeamMember(admin, teamId, viewer);
-  await panel(page)
-    .getByRole("link", { name: navigationText("leftPanelHome"), exact: true })
-    .click();
-  await expect(page).toHaveURL(/\/rounds$/);
-  await expect(panelTeam(page, "朝練")).toHaveCount(0);
-});
-
 test("左パネルの見出し「チーム」を押すと画面を移らずに行と「チームに参加」が隠れ、再読み込みしても閉じたままで、もう一度押すと両方出る", async ({
   page,
 }) => {
@@ -360,6 +334,47 @@ test("左パネルの見出し「チーム」を押すと画面を移らずに�
   await panelHeading(page).click();
   await expect(panelTeam(page, "朝練")).toBeVisible();
   await expect(panelJoin(page)).toBeVisible();
+});
+
+test.describe("JavaScriptが届く前の表示", () => {
+  // Service Workerが保存したJavaScriptを返すと、配信を止められない。
+  test.use({ serviceWorkers: "block" });
+
+  test("左パネルの「チーム」を閉じた端末でチームの画面を開き直すと、JavaScriptが届く前から閉じていて待ちの線が見え、届いた後も閉じたまま内容が出て、見出しを押すと開く", async ({
+    page,
+  }) => {
+    const viewer = await createPreparedUser(page, "e2e-team-fold-first");
+    await nameUser(viewer, "佐藤");
+    const { teamId } = await createTeam(viewer, "朝練");
+    await page.goto("/rounds");
+    await waitForHydration(page);
+    await panelHeading(page).click();
+    await expect(panelJoin(page)).toHaveCount(0);
+
+    // JavaScriptの配信を止めて、チームの画面を開き直す。
+    const errors = collectHydrationErrors(page);
+    const scripts = Promise.withResolvers<void>();
+    await page.route("**/_next/static/**/*.js*", async (route) => {
+      await scripts.promise;
+      await route.continue();
+    });
+    await page.goto(`/teams/${teamId}`, { waitUntil: "commit" });
+    await expect(
+      panel(page).getByText("チーム", { exact: true }),
+    ).toBeVisible();
+    await expect(panelJoin(page)).toBeHidden();
+    await expectMoveLine(page);
+
+    // 配信を再開すると、閉じたままチームの内容が出る。
+    scripts.resolve();
+    await expect(teamHeading(page, "朝練")).toBeVisible();
+    await expect(panelJoin(page)).toBeHidden();
+    expect(errors, "ハイドレーションエラーがないこと").toEqual([]);
+
+    // 見出しを押すと開く。
+    await panelHeading(page).click();
+    await expect(panelJoin(page)).toBeVisible();
+  });
 });
 
 for (const { label, viewport } of [

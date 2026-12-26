@@ -12,9 +12,14 @@ describe("FetchState", () => {
     it("offlineのとき、「ネットワークに接続されていません」をalertにせずに表示し、再試行ボタンを表示する", () => {
       // Given
       // When
-      render(<FetchState view={{ status: "offline" }} onRetry={vi.fn()} />, {
-        wrapper: IntlTestProvider,
-      });
+      render(
+        <FetchState
+          view={{ status: "offline" }}
+          retrying={false}
+          onRetry={vi.fn()}
+        />,
+        { wrapper: IntlTestProvider },
+      );
 
       // Then
       expect(screen.getByText(sharedText("offline"))).toBeInTheDocument();
@@ -27,9 +32,14 @@ describe("FetchState", () => {
     it("offlineのとき、再試行を押すとonRetryを呼ぶ", async () => {
       // Given
       const onRetry = vi.fn();
-      render(<FetchState view={{ status: "offline" }} onRetry={onRetry} />, {
-        wrapper: IntlTestProvider,
-      });
+      render(
+        <FetchState
+          view={{ status: "offline" }}
+          retrying={false}
+          onRetry={onRetry}
+        />,
+        { wrapper: IntlTestProvider },
+      );
 
       // When
       await userEvent.click(
@@ -43,9 +53,14 @@ describe("FetchState", () => {
     it("errorのとき、取得の失敗の文言をalertで表示し、再試行ボタンを表示する", () => {
       // Given
       // When
-      render(<FetchState view={{ status: "error" }} onRetry={vi.fn()} />, {
-        wrapper: IntlTestProvider,
-      });
+      render(
+        <FetchState
+          view={{ status: "error" }}
+          retrying={false}
+          onRetry={vi.fn()}
+        />,
+        { wrapper: IntlTestProvider },
+      );
 
       // Then
       expect(screen.getByRole("alert")).toHaveTextContent(
@@ -54,6 +69,23 @@ describe("FetchState", () => {
       expect(
         screen.getByRole("button", { name: sharedText("fetchRetry") }),
       ).toBeInTheDocument();
+    });
+
+    it("再試行中は、失敗の文を残し、再試行を押せない処理中にする", () => {
+      // Given
+      // When
+      render(
+        <FetchState view={{ status: "error" }} retrying onRetry={vi.fn()} />,
+        { wrapper: IntlTestProvider },
+      );
+
+      // Then
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        sharedText("fetchFailed"),
+      );
+      expect(
+        screen.getByRole("button", { name: sharedText("fetchRetry") }),
+      ).toBeDisabled();
     });
   });
 });

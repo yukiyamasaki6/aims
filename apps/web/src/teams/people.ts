@@ -1,4 +1,4 @@
-// チームのメンバーの照会の値。所属するチームごとのメンバーを、ほかの能力(所有者の候補、履歴の条件)へ渡す。
+// 所属するチームとそのメンバーの一覧の値。レフトパネルの行と、点数一覧の「チーム」「ユーザー」の条件が使う。
 import type { Tables } from "@/database-types";
 import { byName } from "./team";
 
@@ -18,23 +18,18 @@ export type PeopleTeam = {
   members: Person[];
 };
 
-// 所属するチーム(名前の昇順)ごとのメンバーと、自分のID。
-export type People = {
-  selfId: string;
-  teams: PeopleTeam[];
-};
-
 // メンバーの並び。自分が先頭で、ほかは名前の昇順。
 function memberOrder(selfId: string) {
   return (a: Person, b: Person) =>
     Number(b.id === selfId) - Number(a.id === selfId) || byName(a, b);
 }
 
-export function peopleOf(
+// 所属するチームの一覧。名前の昇順に並べる。
+export function peopleTeamsOf(
   rows: readonly ServerPeopleTeam[],
   selfId: string,
-): People {
-  const teams = rows
+): PeopleTeam[] {
+  return rows
     .map((row) => ({
       id: row.id,
       name: row.name,
@@ -43,5 +38,4 @@ export function peopleOf(
         .sort(memberOrder(selfId)),
     }))
     .sort(byName);
-  return { selfId, teams };
 }

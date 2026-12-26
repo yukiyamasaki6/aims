@@ -1,5 +1,6 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
@@ -11,6 +12,7 @@ import {
 import { AccountProvider } from "./account-context";
 import { AccountSettings } from "./account-settings";
 import { createAccountHarness } from "./account-test-helpers";
+import { ChangeUserNameForm } from "./change-user-name-form";
 
 const authText = translatorFor("auth");
 const profileText = translatorFor("profile");
@@ -47,8 +49,6 @@ function show(rig = createProfileRig("佐藤", "佐藤")) {
 const input = () =>
   screen.getByRole("textbox", { name: profileText("userName") });
 const save = () => screen.getByRole("button", { name: sharedText("nameSave") });
-const retry = () =>
-  screen.getByRole("button", { name: sharedText("fetchRetry") });
 const headerBack = () =>
   within(screen.getByRole("banner")).getByRole("button", {
     name: authText("back"),
@@ -78,20 +78,6 @@ describe("ユーザー名の変更の画面", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
 
-    it("名前が未設定なら、入力欄は空で、「未設定」を薄い文字で示す", async () => {
-      // Given
-      // When
-      show(createProfileRig(null, null));
-      await settle();
-
-      // Then
-      expect(input()).toHaveValue("");
-      expect(input()).toHaveAttribute(
-        "placeholder",
-        profileText("userNamePlaceholder"),
-      );
-    });
-
     it("端末に名前の写しがあれば、サーバーの応答を待たずに入力欄へ入れる", () => {
       // Given
       const rig = createProfileRig("佐藤", "佐藤");
@@ -104,66 +90,47 @@ describe("ユーザー名の変更の画面", () => {
       expect(input()).toHaveValue("佐藤");
     });
 
-    it("端末に写しが無く読み込みの応答を待つ間は、見出しと戻る操作は出すが入力欄と保存の操作は出さず、応答が届くと読み込んだ名前の入力欄を出す", async () => {
+    it("端末に名前が無ければ、応答を待たずに、「未設定」を薄い文字で示す空の入力欄と保存の操作を出し、後から名前が届いても欄は変えない", async () => {
       // Given
       const rig = createProfileRig("佐藤");
       const reply = Promise.withResolvers<ReturnType<typeof okResponse>>();
       rig.select.mockReturnValueOnce(reply.promise);
       show(rig);
-      expect(
-        screen.getByRole("heading", { name: profileText("userName") }),
-      ).toBeVisible();
-      expect(headerBack()).toBeVisible();
-      expect(screen.queryByRole("textbox")).toBeNull();
-      expect(
-        screen.queryByRole("button", { name: sharedText("nameSave") }),
-      ).toBeNull();
+      expect(input()).toHaveValue("");
+      expect(input()).toHaveAttribute(
+        "placeholder",
+        profileText("userNamePlaceholder"),
+      );
+      expect(save()).toBeEnabled();
 
       // When
       reply.resolve(okResponse({ name: "佐藤" }));
       await settle();
 
       // Then
-      expect(input()).toHaveValue("佐藤");
-      expect(save()).toBeEnabled();
+      expect(input()).toHaveValue("");
     });
 
-    it("端末に写しが無く通信できずに読めなかった後、通信が戻ると、再試行を押さずに読み直して入力欄を出す", async () => {
+    it("サーバーの描画から水和しても、入力欄の最初の値は端末の写しの名前にする", async () => {
       // Given
-      const rig = createProfileRig("佐藤");
-      rig.select.mockImplementationOnce(rig.offlineReply as never);
-      show(rig);
-      await settle();
-      expect(screen.getByText(sharedText("offline"))).toBeInTheDocument();
-
-      // When
-      await act(async () => rig.connectivity.goOnline());
-      await settle();
-
-      // Then
-      expect(input()).toHaveValue("佐藤");
-    });
-
-    it("端末に写しが無く読み込みに失敗したら、入力欄の代わりに失敗と再試行を出し、再試行で読めたら入力欄を出す", async () => {
-      // Given
-      const user = userEvent.setup();
-      const rig = createProfileRig("佐藤");
-      rig.select.mockResolvedValueOnce(PROFILE_FAILED);
-      show(rig);
-      await settle();
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        sharedText("fetchFailed"),
+      const { profile } = createProfileRig("佐藤", "佐藤");
+      const tree = (
+        <IntlTestProvider>
+          <ProfileProvider profile={profile}>
+            <ChangeUserNameForm onBack={vi.fn()} />
+          </ProfileProvider>
+        </IntlTestProvider>
       );
-      expect(screen.queryByRole("textbox")).toBeNull();
-      expect(headerBack()).toBeVisible();
+      const container = document.createElement("div");
+      container.innerHTML = renderToString(tree);
+      document.body.append(container);
 
       // When
-      await user.click(retry());
+      render(tree, { container, hydrate: true });
       await settle();
 
       // Then
       expect(input()).toHaveValue("佐藤");
-      expect(screen.queryByRole("alert")).toBeNull();
     });
 
     it("入力の途中に、裏の読み込みが別の名前を返しても、入力は変えない", async () => {

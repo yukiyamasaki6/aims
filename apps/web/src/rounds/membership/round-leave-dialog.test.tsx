@@ -28,7 +28,7 @@ describe("RoundLeaveDialog", () => {
     // Given
     const user = userEvent.setup();
     const membership = createFakeMembership();
-    const onLeft = vi.fn();
+    const onLeft = vi.fn(async () => {});
     await renderWithMembership(
       <RoundLeaveDialog onClose={() => {}} roundId="round-1" onLeft={onLeft} />,
       membership,
@@ -49,7 +49,7 @@ describe("RoundLeaveDialog", () => {
       true,
       expect.any(Function),
     );
-    expect(onLeft).toHaveBeenCalledOnce();
+    expect(onLeft).toHaveBeenCalledExactlyOnceWith("round-new");
     expect(submit()).toBeDisabled();
     expect(keepCopy()).toBeDisabled();
   });

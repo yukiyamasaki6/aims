@@ -3,7 +3,7 @@
 import { Eraser } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import type { People } from "@/teams";
+import type { PeopleTeam } from "@/teams";
 import { buttonVariants, cn, SegmentedControl } from "@/ui";
 import {
   CategoryField,
@@ -134,14 +134,14 @@ function FilterActionRow() {
   );
 }
 
-// 開くたびに作り直す、下書きと検証を持つ単一フォーム。people は「チーム」「ユーザー」の選択肢で、持っていない間はnull。input は適用済みの条件で、下書きの元になる。上から、表示単位の切り替えとリセットの行(スクロールしない)、入力欄(スクロールする。並べ替え、絞り込み、詳細条件の3つのグループを、薄い灰色の線で区切る)、検索の行(スクロールしない)。
+// 開くたびに作り直す、下書きと検証を持つ単一フォーム。teams は「チーム」「ユーザー」の選択肢の所属するチームで、まだ読めていなければnull。input は適用済みの条件で、下書きの元になる。上から、表示単位の切り替えとリセットの行(スクロールしない)、入力欄(スクロールする。並べ替え、絞り込み、詳細条件の3つのグループを、薄い灰色の線で区切る)、検索の行(スクロールしない)。
 export function HistoryFilterForm({
   input,
-  people,
+  teams,
   onApply,
 }: {
   input: HistoryInput;
-  people: People | null;
+  teams: PeopleTeam[] | null;
   onApply: (input: HistoryInput) => void;
 }) {
   const t = useTranslations("rounds");
@@ -171,7 +171,7 @@ export function HistoryFilterForm({
         <HistorySortFields draft={draft} onChange={change} />
         <GroupDivider />
         <HistoryOwnerFields
-          people={people}
+          teams={teams}
           teamId={draft.teamId}
           ownerIds={draft.ownerIds}
           error={errors.ownersEmpty}
