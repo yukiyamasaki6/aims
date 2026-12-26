@@ -392,6 +392,26 @@ describe("createBrowserPageNavigation", () => {
       expect(navigation.arrival("/teams/a")).toBe("/teams/aの内容");
     });
 
+    it("持ち主を通らずに外へ出てleaveした後、戻る操作で同じURLへ戻ると、準備し直し、届くまで前の結果を返さない", async () => {
+      // Given
+      window.history.replaceState(null, "", "/teams/a");
+      const { navigation, prepare, start, arrive } = setup();
+      start();
+      await arrive("/teams/a", "前の内容");
+      window.history.pushState(null, "", "/");
+      navigation.leave();
+
+      // When
+      await back();
+      const beforeArrival = navigation.arrival("/teams/a");
+      await arrive("/teams/a", "新しい内容");
+
+      // Then
+      expect(beforeArrival).toBeNull();
+      expect(prepare).toHaveBeenCalledTimes(2);
+      expect(navigation.arrival("/teams/a")).toBe("新しい内容");
+    });
+
     it("URLの違うpopstateの前に始めた準備が後から届いても、使わない", async () => {
       // Given
       window.history.replaceState(null, "", "/teams/a");

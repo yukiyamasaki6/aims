@@ -29,6 +29,11 @@ export function createFakePageNavigation(options: { here?: string } = {}) {
   const load = vi.fn<(path: string) => void>();
   const loadReplacing = vi.fn<(path: string) => void>();
   const reload = vi.fn<() => void>();
+  const leave = vi.fn(() => {
+    begin();
+    arrived = null;
+    notify();
+  });
   const here = vi.fn(() => options.here ?? "/");
   const waiting = () => waits > 0;
   const arrive = (key: string, value: unknown) => {
@@ -61,6 +66,7 @@ export function createFakePageNavigation(options: { here?: string } = {}) {
       };
     },
     start: () => () => {},
+    leave,
     load,
     loadReplacing,
     reload,

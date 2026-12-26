@@ -113,6 +113,34 @@ afterEach(() => {
   document.documentElement.removeAttribute(HYDRATED_ATTRIBUTE);
 });
 
+// user-1のセッションを持ち、どの問い合わせにも空の成功で応える接続にする。
+function answerEveryQuery() {
+  supabase.getSession.mockResolvedValue({
+    data: { session: { user: { id: "user-1" } } },
+    error: null,
+  });
+  const filter = vi.fn();
+  supabase.from.mockImplementation((table: string) => {
+    const reply = { data: [], error: null, status: 200 };
+    const builder: object = new Proxy(
+      {},
+      {
+        get: (_, method) => {
+          if (method === "then")
+            return (resolve: (value: unknown) => void) => resolve(reply);
+          return (...args: unknown[]) => {
+            if (method === "eq") filter(table, ...args);
+            return builder;
+          };
+        },
+      },
+    );
+    return builder;
+  });
+  // 表と、`eq`の絞り込みの引数を観測する。
+  return { filter };
+}
+
 describe("RootClientEntry", () => {
   describe("組み立て", () => {
     it("事前描画(サーバー側の描画)で生成しても、ブラウザの購読や大域の名前、接続に触れず、投げない", () => {
@@ -275,24 +303,7 @@ describe("RootClientEntry", () => {
     it("ユーザー名を変えると、名前を持つチームの一覧を1回読み直す", async () => {
       // Given
       const user = userEvent.setup();
-      supabase.getSession.mockResolvedValue({
-        data: { session: { user: { id: "user-1" } } },
-        error: null,
-      });
-      // どの問い合わせにも成功で応える。
-      const reply = { data: [], error: null, status: 200 };
-      supabase.from.mockImplementation(() => {
-        const builder: object = new Proxy(
-          {},
-          {
-            get: (_, method) =>
-              method === "then"
-                ? (resolve: (value: unknown) => void) => resolve(reply)
-                : () => builder,
-          },
-        );
-        return builder;
-      });
+      answerEveryQuery();
       const readsOfTeams = () =>
         supabase.from.mock.calls.filter(([table]) => table === "teams").length;
       render(
@@ -516,6 +527,42 @@ describe("RootClientEntry", () => {
         "/signin?returnTo=%2Fteams",
       );
       page.cleanup();
+    });
+  });
+
+  describe("サインイン後の画面の外との行き来", () => {
+    it("チームの画面から、移動の持ち主を通らずに紹介画面へ出て、ブラウザの戻るで戻ると、チームを取得し直す", async () => {
+      // Given
+      const teamId = "123e4567-e89b-12d3-a456-426614174000";
+      window.history.replaceState(null, "", `/teams/${teamId}`);
+      window.localStorage.setItem("aims:local-user-id", "user-1");
+      const { filter } = answerEveryQuery();
+      const readsOfTeam = () =>
+        filter.mock.calls.filter(
+          ([table, , value]) => table === "teams" && value === teamId,
+        ).length;
+      const tree = () => (
+        <RootClientEntry>
+          <p>子要素</p>
+        </RootClientEntry>
+      );
+      const view = render(tree());
+      await waitFor(() => expect(readsOfTeam()).toBe(1));
+      window.history.pushState(null, "", "/");
+      view.rerender(tree());
+
+      // When
+      await act(async () => {
+        const returned = new Promise((resolve) =>
+          window.addEventListener("popstate", resolve, { once: true }),
+        );
+        window.history.back();
+        await returned;
+      });
+      view.rerender(tree());
+
+      // Then
+      await waitFor(() => expect(readsOfTeam()).toBe(2));
     });
   });
 
