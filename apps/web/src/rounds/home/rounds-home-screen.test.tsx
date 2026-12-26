@@ -119,23 +119,32 @@ describe("RoundsHomeScreen", () => {
   });
 
   describe("コードで参加する入口(ユーザー名が未設定)", () => {
-    it("コードの入力より先にユーザー名の設定を出す", async () => {
+    const invitationText = translatorFor("invitation");
+
+    it("コードの入力をすぐ開き、名前を読まず求めずに参加の画面へ進む", async () => {
       // Given
       const harness = await createMembershipHarness();
-      const user = renderHome(harness, vi.fn(), createProfileRig(null));
+      const go = vi.fn();
+      const profileRig = createProfileRig(null);
+      const user = renderHome(harness, go, profileRig);
+      await user.click(screen.getByRole("button", { name: t("joinRound") }));
+      const dialog = screen.getByRole("dialog", { name: t("joinRound") });
+      await user.type(
+        within(dialog).getByRole("textbox", {
+          name: invitationText("codeLabel"),
+        }),
+        "abcd",
+      );
 
       // When
-      await user.click(screen.getByRole("button", { name: t("joinRound") }));
+      await user.click(
+        within(dialog).getByRole("button", { name: invitationText("next") }),
+      );
 
       // Then
-      expect(
-        await screen.findByText(t("nameSetupForJoin")),
-      ).toBeInTheDocument();
-      expect(
-        screen.queryByRole("textbox", {
-          name: translatorFor("invitation")("codeLabel"),
-        }),
-      ).toBeNull();
+      expect(go).toHaveBeenCalledExactlyOnceWith("/rounds/join?invite=abcd");
+      expect(screen.queryByText(t("nameSetupForJoin"))).toBeNull();
+      expect(profileRig.select).not.toHaveBeenCalled();
     });
   });
 

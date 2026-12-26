@@ -128,6 +128,22 @@ describe("ユーザー名の変更の画面", () => {
       expect(save()).toBeEnabled();
     });
 
+    it("端末に写しが無く通信できずに読めなかった後、通信が戻ると、再試行を押さずに読み直して入力欄を出す", async () => {
+      // Given
+      const rig = createProfileRig("佐藤");
+      rig.select.mockImplementationOnce(rig.offlineReply as never);
+      show(rig);
+      await settle();
+      expect(screen.getByText(sharedText("offline"))).toBeInTheDocument();
+
+      // When
+      await act(async () => rig.connectivity.goOnline());
+      await settle();
+
+      // Then
+      expect(input()).toHaveValue("佐藤");
+    });
+
     it("端末に写しが無く読み込みに失敗したら、入力欄の代わりに失敗と再試行を出し、再試行で読めたら入力欄を出す", async () => {
       // Given
       const user = userEvent.setup();

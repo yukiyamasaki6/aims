@@ -111,4 +111,26 @@ describe("TeamJoinScreen", () => {
     );
     expect(rig.reads.team).not.toHaveBeenCalled();
   });
+
+  it("ユーザー名が未設定で「参加」を押すと、チームの参加の理由で名前を求め、「設定して参加」で1回参加する", async () => {
+    // Given
+    const rig = await show({ userName: null });
+    await press(joinButton());
+    expect(screen.getByRole("dialog")).toHaveTextContent(t("nameSetupForJoin"));
+    expect(rig.writes.join_team).not.toHaveBeenCalled();
+    await userEvent.type(
+      screen.getByRole("textbox", {
+        name: translatorFor("profile")("userName"),
+      }),
+      "佐藤",
+    );
+
+    // When
+    await press(screen.getByRole("button", { name: "設定して参加" }));
+
+    // Then
+    expect(rig.writes.join_team).toHaveBeenCalledExactlyOnceWith({
+      p_invite_code: CODE,
+    });
+  });
 });

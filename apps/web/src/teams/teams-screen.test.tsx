@@ -53,14 +53,16 @@ async function create(user: User, name = "夜練") {
   await settle();
 }
 
+// ダイアログの後ろの「作成」(支援技術から隠れる)。
+const hiddenCreateButton = () =>
+  screen.getByRole("button", { name: t("create"), hidden: true });
+
 async function decideName(user: User) {
   await user.type(
     screen.getByRole("textbox", { name: profileText("userName") }),
     "鈴木",
   );
-  await user.click(
-    screen.getByRole("button", { name: profileText("setupSubmit") }),
-  );
+  await user.click(screen.getByRole("button", { name: "設定して作成" }));
   await settle();
 }
 
@@ -77,8 +79,17 @@ describe("TeamsScreen", () => {
       expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
         "チームに参加",
       );
-      expect(codeInput()).toBeVisible();
-      expect(nameInput()).toBeVisible();
+      const sections = [
+        ["既存のチームに参加", codeInput(), joinButton()],
+        ["新しくチームを作成", nameInput(), createButton()],
+      ] as const;
+      for (const [heading, input, submit] of sections) {
+        const section = screen
+          .getByRole("heading", { level: 2, name: heading })
+          .closest("section");
+        expect(section).toContainElement(input);
+        expect(section).toContainElement(submit);
+      }
       expect(screen.queryByRole("dialog")).toBeNull();
       expect(screen.queryByText("朝練")).toBeNull();
       expect(screen.queryByRole("link")).toBeNull();
@@ -103,14 +114,15 @@ describe("TeamsScreen", () => {
       }
     });
 
-    it("ユーザー名が未設定でも、開いただけでは名前の設定を出さない", async () => {
+    it("ユーザー名が未設定でも、開いただけでは名前を読まず、名前の設定を出さない", async () => {
       // Given
       const unnamed = { userName: null };
 
       // When
-      await show(unnamed);
+      const rig = await show(unnamed);
 
       // Then
+      expect(rig.reads.userName).not.toHaveBeenCalled();
       expect(nameSetup()).toBeNull();
     });
   });
@@ -131,6 +143,7 @@ describe("TeamsScreen", () => {
         "/teams/join?invite=abcd-oil1-2345",
       );
       expect(nameSetup()).toBeNull();
+      expect(rig.reads.userName).not.toHaveBeenCalled();
       expect(rig.reads.lookup_team_invite).not.toHaveBeenCalled();
       expect(rig.writeCount()).toBe(0);
     });
@@ -185,45 +198,127 @@ describe("TeamsScreen", () => {
 
         // Then
         expect(rig.writeCount()).toBe(0);
+        expect(rig.reads.userName).not.toHaveBeenCalled();
         expect(nameSetup()).toBeNull();
         expect(nameInput()).toHaveAccessibleDescription(t("teamNameRequired"));
       },
     );
 
-    it.each<[string, (user: User) => Promise<void>, number, number]>([
-      ["決めると、次の1回で作成する", decideName, 0, 1],
-      [
-        "閉じると、次は設定を再び出す",
-        async (user) => {
-          await user.keyboard("{Escape}");
-          await settle();
-        },
-        1,
-        0,
-      ],
-    ])(
-      "ユーザー名が未設定で作成すると、作成せず名前の設定を出し、%s(チーム名は残る)",
-      async (_name, answer, dialogs, creations) => {
-        // Given
-        const user = userEvent.setup();
-        const rig = await show({ userName: null });
-        await create(user);
-        expect(nameSetup()).toHaveTextContent(t("nameSetupForCreate"));
-        expect(rig.writes.create_team).not.toHaveBeenCalled();
-        await answer(user);
-        expect(nameSetup()).toBeNull();
-        expect(rig.writes.create_team).not.toHaveBeenCalled();
-        expect(nameInput()).toHaveValue("夜練");
+    it("ユーザー名が未設定で作成すると、理由を示して名前の設定を出し、作成せず、「作成」を押せない", async () => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show({ userName: null });
 
-        // When
-        await user.click(createButton());
-        await settle();
+      // When
+      await create(user);
 
-        // Then
-        expect(screen.queryAllByRole("dialog")).toHaveLength(dialogs);
-        expect(rig.writes.create_team).toHaveBeenCalledTimes(creations);
-      },
-    );
+      // Then
+      expect(nameSetup()).toHaveTextContent(t("nameSetupForCreate"));
+      expect(hiddenCreateButton()).toBeDisabled();
+      expect(rig.writes.create_team).not.toHaveBeenCalled();
+    });
+
+    it("「設定して作成」で、もう一度押さずに、入力したチーム名で1回作成し、チームの画面へ進む", async () => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show({ userName: null });
+      await create(user);
+
+      // When
+      await decideName(user);
+
+      // Then
+      expect(rig.writes.create_team).toHaveBeenCalledExactlyOnceWith({
+        p_name: "夜練",
+      });
+      expect(rig.navigation.go).toHaveBeenCalledExactlyOnceWith(
+        "/teams/new-team-1",
+      );
+      expect(nameSetup()).toBeNull();
+    });
+
+    it("名前の設定を閉じると、作成せず、失敗を出さず、チーム名を残し、もう一度押すと再び求める", async () => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show({ userName: null });
+      await create(user);
+      await user.keyboard("{Escape}");
+      await settle();
+      expect(nameSetup()).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(nameInput()).toHaveValue("夜練");
+
+      // When
+      await user.click(createButton());
+      await settle();
+
+      // Then
+      expect(nameSetup()).not.toBeNull();
+      expect(rig.writes.create_team).not.toHaveBeenCalled();
+    });
+
+    it("名前の保存が失敗する間は作成せずダイアログに残り、成功すると1回作成する", async () => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show({ userName: null }, ({ writes }) => {
+        writes.updateUserName.mockResolvedValueOnce(FAILED);
+      });
+      await create(user);
+      await decideName(user);
+      expect(nameSetup()).not.toBeNull();
+      expect(rig.writes.create_team).not.toHaveBeenCalled();
+
+      // When
+      await user.click(screen.getByRole("button", { name: "設定して作成" }));
+      await settle();
+
+      // Then
+      expect(rig.writes.create_team).toHaveBeenCalledTimes(1);
+      expect(nameSetup()).toBeNull();
+    });
+
+    it("名前を決めた後の作成が失敗すると、失敗を出し、もう一度押すと名前を求めずに送る", async () => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show({ userName: null }, ({ writes }) => {
+        writes.create_team.mockResolvedValueOnce(FAILED);
+      });
+      await create(user);
+      await decideName(user);
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        t("operationFailure.createTeam"),
+      );
+      expect(nameInput()).toHaveValue("夜練");
+
+      // When
+      await user.click(createButton());
+      await settle();
+
+      // Then
+      expect(nameSetup()).toBeNull();
+      expect(rig.writes.updateUserName).toHaveBeenCalledTimes(1);
+      expect(rig.writes.create_team).toHaveBeenCalledTimes(2);
+    });
+
+    it("名前の保存中に画面が外れたら、後から保存が成功しても、作成せず、画面を移らない", async () => {
+      // Given
+      const user = userEvent.setup();
+      const reply = deferredReply();
+      const rig = await show({ userName: null }, ({ writes }) => {
+        writes.updateUserName.mockImplementation(reply.mock);
+      });
+      await create(user);
+      await decideName(user);
+
+      // When
+      rig.update(null);
+      reply.resolve(ok());
+      await settle();
+
+      // Then
+      expect(rig.writes.create_team).not.toHaveBeenCalled();
+      expect(rig.navigation.go).not.toHaveBeenCalled();
+    });
 
     it.each<[string, Arrange, string]>([
       [
@@ -361,6 +456,7 @@ describe("TeamsScreen", () => {
         await settle();
 
         // Then
+        expect(screen.queryByRole("dialog")).toBeNull();
         expect(rig.writes.create_team.mock.calls).toEqual(calls);
         expect(rig.navigation.go).not.toHaveBeenCalled();
         expect(rig.navigation.replace).not.toHaveBeenCalled();

@@ -174,7 +174,7 @@ async function signInWithMailCode(page: Page, email: string) {
     .click();
 }
 
-test("招待のリンクを開いた未サインインの人が、サインインと名前の設定の後にラウンドを確かめて参加し、無効化後も記録と名前を変更できる", async ({
+test("招待のリンクを開いた未サインインの人が、サインインの後にラウンドを確かめ、名前を決めて参加し、無効化後も記録と名前を変更できる", async ({
   page,
   browser,
 }) => {
@@ -201,18 +201,18 @@ test("招待のリンクを開いた未サインインの人が、サインイ�
       ownerPage.getByRole("button", { name, exact: true });
     const code = ownerPage.getByTestId("invite-code");
 
-    // 所有者が招待を開き、ユーザー名を決める。
+    // 所有者が招待を開き、発行を押してユーザー名を決めると、続けて既定の期間で発行する。
     await ownerButton(roundsText("invite")).click();
+    await ownerButton(invitationText("issue")).click();
     await ownerPage
       .getByRole("textbox", { name: profileText("userName") })
       .fill("佐藤");
-    await ownerButton(profileText("setupSubmit")).click();
+    await ownerButton("設定して発行").click();
     await expect(
       ownerPage.getByRole("dialog", { name: profileText("setupTitle") }),
     ).toHaveCount(0);
 
-    // 名前を決めると招待のダイアログへ進み、既定の期間で発行すると、コードとQRコードが出る。
-    await ownerButton(invitationText("issue")).click();
+    // コードとQRコードが出る。
     await expect(code).toBeVisible();
     await expect(
       ownerPage.getByRole("img", { name: invitationText("qrLabel") }),
@@ -260,23 +260,21 @@ test("招待のリンクを開いた未サインインの人が、サインイ�
     await signInWithMailCode(page, joiner.email);
     await expect(page).toHaveURL(invitePath);
 
-    // ユーザー名を決めると、ラウンド名・日付・所有者名が出る。
-    const joinButton = page.getByRole("button", {
-      name: invitationText("join"),
-      exact: true,
-    });
-    await page
-      .getByRole("textbox", { name: profileText("userName") })
-      .fill("鈴木");
-    await page
-      .getByRole("button", { name: profileText("setupSubmit"), exact: true })
-      .click();
+    // 名前を決める前に、ラウンド名・日付・所有者名が出る。
     await expect(page.getByText("コードの共有")).toBeVisible();
     await expect(page.getByText("2026-12-11")).toBeVisible();
     await expect(page.getByText("佐藤", { exact: true })).toBeVisible();
 
-    // 参加すると詳細で「射手を登録」が開き、閉じて再読み込みしても開かない。
-    await joinButton.click();
+    // 参加を押してユーザー名を決めると、そのまま参加して詳細へ移る。詳細で「射手を登録」が開き、閉じて再読み込みしても開かない。
+    await page
+      .getByRole("button", { name: invitationText("join"), exact: true })
+      .click();
+    await page
+      .getByRole("textbox", { name: profileText("userName") })
+      .fill("鈴木");
+    await page
+      .getByRole("button", { name: "設定して参加", exact: true })
+      .click();
     await expect(page).toHaveURL(`/rounds/${roundId}`);
     const members = page.getByTestId("round-members-dialog");
     await expect(members).toBeVisible();

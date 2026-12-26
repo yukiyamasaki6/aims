@@ -88,7 +88,7 @@ async function enterInviteCode(page: Page, code: string) {
 const confirm = (page: Page) =>
   page.getByTestId("confirm-dialog-confirm").click();
 
-test("ユーザー名を決めていない利用者がチーム名を入れて作成し、名前を決めてもう一度作成すると、左パネルにチームが出て、招待コードを発行すると再読み込みの後も同じコードと管理者の権限が出る", async ({
+test("ユーザー名を決めていない利用者がチーム名を入れて作成し、名前を決めて「設定して作成」を押すと、左パネルにチームが出て、招待コードを発行すると再読み込みの後も同じコードと管理者の権限が出る", async ({
   page,
 }) => {
   await createPreparedUser(page, "e2e-team-create");
@@ -102,18 +102,11 @@ test("ユーザー名を決めていない利用者がチーム名を入れて�
     page.getByRole("dialog", { name: profileText("setupTitle") }),
   ).toBeVisible();
 
-  // ユーザー名を決めると、チーム名を残したまま画面に戻る。
+  // ユーザー名を決めて「設定して作成」を押すと、そのまま作ったチームの画面へ進む。
   await page
     .getByRole("textbox", { name: profileText("userName") })
     .fill("佐藤");
-  await button(page, profileText("setupSubmit")).click();
-  await expect(
-    page.getByRole("dialog", { name: profileText("setupTitle") }),
-  ).toHaveCount(0);
-
-  // もう一度作成を押し、作ったチームの画面へ進む。
-  await expect(page.getByLabel(t("teamName"))).toHaveValue("朝練");
-  await button(page, t("create")).click();
+  await button(page, "設定して作成").click();
   await expect(page).toHaveURL(TEAM_URL);
   await expect(teamHeading(page, "朝練")).toBeVisible();
   await expect(panelTeam(page, "朝練")).toBeVisible();

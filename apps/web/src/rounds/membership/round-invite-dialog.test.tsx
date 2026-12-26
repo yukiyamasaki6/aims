@@ -3,7 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { FAKE_ORIGIN } from "@/invitation/browser-invitation-test-helpers";
-import { createProfileRig } from "@/profile/profile-test-helpers";
+import {
+  createProfileRig,
+  PROFILE_FAILED,
+} from "@/profile/profile-test-helpers";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import {
   createFakeMembership,
@@ -63,8 +66,6 @@ async function show(
 
 const button = (name: string) => screen.getByRole("button", { name });
 const issue = () => button(invitationText("issue"));
-const queryIssue = () =>
-  screen.queryByRole("button", { name: invitationText("issue") });
 const invalidate = () => button(invitationText("invalidate"));
 const queryCode = () => screen.queryByTestId("invite-code");
 async function press(target: HTMLElement) {
@@ -227,27 +228,231 @@ describe("RoundInviteDialog", () => {
     expect(issue()).toBeEnabled();
   });
 
-  describe("ユーザー名(招待のダイアログを開く前に決める)", () => {
-    const userNameInput = () =>
-      screen.getByRole("textbox", { name: profileText("userName") });
+  describe("ユーザー名(発行を押したときに決める)", () => {
+    const sharedText = translatorFor("shared");
+    const queryNameSetup = () =>
+      screen.queryByRole("dialog", { name: profileText("setupTitle") });
+    const setupSubmit = () => button("設定して発行");
+    // 名前の設定の後ろの発行のボタン(支援技術から隠れる)。
+    const hiddenIssue = () =>
+      screen.getByRole("button", {
+        name: invitationText("issue"),
+        hidden: true,
+      });
+    const periodSelect = () =>
+      screen.getByRole("combobox", { name: invitationText("periodLabel") });
+    // 名前の設定の背景は、招待のダイアログの背景の後に描かれる。
+    const nameBackdrop = () =>
+      [...document.querySelectorAll('[role="presentation"][data-open]')].at(
+        -1,
+      ) as Element;
 
-    it("名前が未設定なら、招待のダイアログより先に名前の設定を開き、設定すると招待のダイアログへ進み、発行できる", async () => {
+    async function decideName() {
+      await userEvent.type(
+        screen.getByRole("textbox", { name: profileText("userName") }),
+        "鈴木",
+      );
+      await press(setupSubmit());
+    }
+
+    async function chooseWeek() {
+      await userEvent.click(periodSelect());
+      await userEvent.click(
+        await screen.findByRole("option", {
+          name: invitationText("period.week"),
+        }),
+      );
+    }
+
+    it.each([
+      ["コードが無ければ、有効期間と発行", null],
+      ["コードがあれば、コード", CODE],
+    ])(
+      "未設定で開くと、名前の読み込みを待たず読まず求めずに、%sを出し、写しを取り直す",
+      async (_name, code) => {
+        // Given
+        const arrange = (_membership: Membership, profile: Profile) => {
+          profile.select.mockReturnValue(new Promise<never>(() => {}));
+        };
+
+        // When
+        const view = await show({ code, userName: null, arrange });
+
+        // Then
+        if (code === null) {
+          expect(periodSelect()).toBeEnabled();
+          expect(issue()).toBeEnabled();
+        } else {
+          expect(queryCode()).toHaveTextContent(SHOWN);
+        }
+        expect(view.profile.select).not.toHaveBeenCalled();
+        expect(queryNameSetup()).toBeNull();
+        expect(view.membership.load).toHaveBeenCalledExactlyOnceWith("round-1");
+      },
+    );
+
+    it("未設定で発行を押すと、理由を示して名前の設定を出し、発行せず、発行を押せない", async () => {
       // Given
       const view = await show({ userName: null });
-      expect(screen.getByText(t("nameSetupForInvite"))).toBeInTheDocument();
-      expect(queryIssue()).toBeNull();
-      await userEvent.type(userNameInput(), "鈴木");
 
       // When
-      await press(button(profileText("setupSubmit")));
+      await press(issue());
 
       // Then
-      expect(view.profile.update).toHaveBeenCalledTimes(1);
+      expect(queryNameSetup()).toHaveTextContent(t("nameSetupForInvite"));
+      expect(hiddenIssue()).toBeDisabled();
       expect(view.membership.issueCode).not.toHaveBeenCalled();
+    });
+
+    it("「設定して発行」で、もう一度押さずに、選んだ期間で1回発行してコードを出す", async () => {
+      // Given
+      const view = await show({ userName: null });
+      await chooseWeek();
       await press(issue());
+
+      // When
+      await decideName();
+
+      // Then
       expect(view.membership.issueCode).toHaveBeenCalledExactlyOnceWith(
         "round-1",
-        86_400,
+        604_800,
+      );
+      expect(queryCode()).toHaveTextContent(SHOWN);
+      expect(queryNameSetup()).toBeNull();
+    });
+
+    it.each([
+      ["Esc", () => userEvent.keyboard("{Escape}")],
+      ["背景", () => userEvent.click(nameBackdrop())],
+    ])(
+      "名前の設定を%sで閉じると、招待のダイアログと選んだ期間は残り、発行せず失敗を出さず、もう一度押すと再び求める",
+      async (_name, close) => {
+        // Given
+        const view = await show({ userName: null });
+        await chooseWeek();
+        await press(issue());
+
+        // When
+        await close();
+        await settle();
+
+        // Then
+        expect(queryNameSetup()).toBeNull();
+        expect(view.onClose).not.toHaveBeenCalled();
+        expect(periodSelect()).toHaveTextContent(invitationText("period.week"));
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(view.membership.issueCode).not.toHaveBeenCalled();
+        await press(issue());
+        expect(queryNameSetup()).not.toBeNull();
+      },
+    );
+
+    it("名前の保存に失敗したら発行せず、ダイアログの中でやり直すと発行する", async () => {
+      // Given
+      const view = await show({
+        userName: null,
+        arrange: (_membership, profile) => {
+          profile.update.mockResolvedValueOnce(PROFILE_FAILED as never);
+        },
+      });
+      await press(issue());
+      await decideName();
+      expect(queryNameSetup()).not.toBeNull();
+      expect(view.membership.issueCode).not.toHaveBeenCalled();
+
+      // When
+      await press(setupSubmit());
+
+      // Then
+      expect(view.membership.issueCode).toHaveBeenCalledTimes(1);
+    });
+
+    it("名前を決めた後の発行が失敗すると、理由を示し、もう一度押すと名前を求めずに発行する", async () => {
+      // Given
+      const view = await show({
+        userName: null,
+        arrange: (membership) => {
+          membership.issueCode.mockResolvedValueOnce({ status: "error" });
+        },
+      });
+      await press(issue());
+      await decideName();
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        invitationText("issueFailed"),
+      );
+
+      // When
+      await press(issue());
+
+      // Then
+      expect(queryNameSetup()).toBeNull();
+      expect(view.profile.update).toHaveBeenCalledTimes(1);
+      expect(view.membership.issueCode).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      ["offline", sharedText("offline")],
+      ["error", invitationText("issueFailed")],
+    ] as const)(
+      "名前の読み込みが%sなら、発行せず、理由を出す",
+      async (status, message) => {
+        // Given
+        const view = await show({
+          userName: null,
+          arrange: (_membership, profile) => {
+            if (status === "offline") {
+              profile.select.mockImplementation(profile.offlineReply as never);
+            } else {
+              profile.select.mockResolvedValue(PROFILE_FAILED as never);
+            }
+          },
+        });
+
+        // When
+        await press(issue());
+
+        // Then
+        expect(screen.getByRole("alert")).toHaveTextContent(message);
+        expect(queryNameSetup()).toBeNull();
+        expect(view.membership.issueCode).not.toHaveBeenCalled();
+      },
+    );
+
+    it("名前の保存中に画面を外すと、後から保存が成功しても発行しない", async () => {
+      // Given
+      const reply = Promise.withResolvers<never>();
+      const view = await show({
+        userName: null,
+        arrange: (_membership, profile) => {
+          profile.update.mockReturnValue(reply.promise);
+        },
+      });
+      await press(issue());
+      await decideName();
+
+      // When
+      view.close();
+      await act(async () =>
+        reply.resolve({ data: null, error: null, status: 200 } as never),
+      );
+
+      // Then
+      expect(view.membership.issueCode).not.toHaveBeenCalled();
+    });
+
+    it("未設定でも、無効化は名前を読まず求めずに行う", async () => {
+      // Given
+      const view = await show({ code: CODE, userName: null });
+
+      // When
+      await press(invalidate());
+
+      // Then
+      expect(queryNameSetup()).toBeNull();
+      expect(view.profile.select).not.toHaveBeenCalled();
+      expect(view.membership.deleteCode).toHaveBeenCalledExactlyOnceWith(
+        "round-1",
       );
     });
   });
