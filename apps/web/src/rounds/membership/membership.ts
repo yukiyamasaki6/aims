@@ -23,9 +23,8 @@ import {
 export const roundJoinKeyOf = (code: string) => `round-join:${code}`;
 
 // 外れた後の動き(移動や、確認を閉じる動き)。引数は複製先のラウンドで、複製しなければnull。
-// 元のラウンドの画面に残ったら偽を返す。
 export type AfterLeave =
-  | ((newRoundId: string | null) => Promise<boolean>)
+  | ((newRoundId: string | null) => Promise<void>)
   | ((newRoundId: string | null) => void);
 
 export type Membership = {
@@ -111,10 +110,9 @@ export function createMembership(deps: {
       return settled(roundId, write);
     const newRoundId = write.data.newRoundId ?? null;
     accessChanged();
-    const moved = await onLeft(newRoundId);
+    await onLeft(newRoundId);
     records.forget(roundId);
     if (newRoundId) refreshInBackground(newRoundId);
-    if (moved === false) refreshInBackground(roundId);
     return write;
   }
   return {

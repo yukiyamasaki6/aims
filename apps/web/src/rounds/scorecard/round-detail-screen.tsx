@@ -81,6 +81,7 @@ function OpenedRound({
         roundId={roundId}
         state={view.state}
         targetFaces={view.targetFaces}
+        reopen={retry}
       />
     );
   }
