@@ -513,7 +513,6 @@ describe("条件の記憶", () => {
 describe("戻ったときの表示の記憶", () => {
   const snapshot: HistorySnapshot = {
     page: { items: [], after: null },
-    people: null,
     scrollTop: 120,
   };
 
@@ -544,7 +543,7 @@ describe("markReturn", () => {
     rig.history.markReturn();
 
     // Then
-    expect(rig.navigation.replace).toHaveBeenCalledWith(expected);
+    expect(rig.navigation.rewrite).toHaveBeenCalledWith(expected);
   });
 });
 

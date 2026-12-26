@@ -2,6 +2,7 @@ import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
+import { teamPath } from "@/routes";
 import type { DbResponse } from "@/server";
 import { TeamScreen } from "./team-screen";
 import {
@@ -46,7 +47,7 @@ async function show(
 ) {
   const rig = renderWithTeams(
     <TeamScreen />,
-    { teams: [teamWith(role, overrides)] },
+    { teams: [teamWith(role, overrides)], path: teamPath(TEAM_ID) },
     arrange,
   );
   await settle();
@@ -182,32 +183,21 @@ async function renameTeam(user: User, name: string, from = "朝練") {
 
 describe("TeamScreen", () => {
   describe("読み込み", () => {
-    it("読み込みの間は、戻る操作を置かず、見出し・「脱退」を先に出し、チーム名とメンバーの場所だけを読み込み中の表示にして、「脱退」は押せず、管理者の操作は出さない", () => {
+    it("結果が届くまでは、ヘッダーだけを出し、内容も操作も出さない", () => {
       // Given
       const arrange: Arrange = ({ reads }) => {
         reads.team.mockReturnValue(pending());
       };
 
       // When
-      renderWithTeams(<TeamScreen />, {}, arrange);
+      renderWithTeams(<TeamScreen />, { path: teamPath(TEAM_ID) }, arrange);
 
       // Then
-      expect(screen.queryAllByRole("link")).toEqual([]);
-      expect(screen.getByRole("heading", { name: t("members") })).toBeVisible();
-      expect(
-        screen.getByRole("heading", { name: t("teamManagement") }),
-      ).toBeVisible();
-      expect(document.querySelectorAll('[aria-busy="true"]')).toHaveLength(1);
-      expect(screen.getAllByRole("button")).toEqual([
-        screen.getByRole("button", { name: t("leaveTeam") }),
-      ]);
-      expect(
-        screen.getByRole("button", { name: t("leaveTeam") }),
-      ).toBeDisabled();
-      expect(
-        screen.queryByRole("button", { name: t("deleteTeam") }),
-      ).toBeNull();
-      expect(screen.queryByRole("button", { name: t("invite") })).toBeNull();
+      expect(screen.getByRole("banner")).toBeInTheDocument();
+      expect(screen.queryByText(t("members"))).toBeNull();
+      expect(queryButton(t("leaveTeam"))).toBeNull();
+      expect(queryButton(t("deleteTeam"))).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
     });
 
     it("URLのIDのチームを読み、チームの名前を見出しにして、メンバーを表示する", async () => {
@@ -229,7 +219,7 @@ describe("TeamScreen", () => {
       // Given
 
       // When
-      renderWithTeams(<TeamScreen />);
+      renderWithTeams(<TeamScreen />, { path: teamPath(TEAM_ID) });
       await settle();
 
       // Then
@@ -252,6 +242,33 @@ describe("TeamScreen", () => {
       expect(button(sharedText("fetchRetry"))).toBeInTheDocument();
       expect(screen.queryByRole("link", { name: "戻る" })).toBeNull();
       expect(screen.queryAllByRole("listitem")).toEqual([]);
+    });
+
+    it("再試行の応答を待つ間は、失敗の文を残して再試行を処理中にし、届くと内容を出す", async () => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show("member", {}, ({ reads }) => {
+        reads.team.mockResolvedValueOnce(FAILED);
+      });
+      const release = Promise.withResolvers<void>();
+      const read = rig.reads.team.getMockImplementation();
+      rig.reads.team.mockImplementationOnce(async (teamId) => {
+        await release.promise;
+        return (read as NonNullable<typeof read>)(teamId);
+      });
+      await user.click(button(sharedText("fetchRetry")));
+      expect(screen.getByText(sharedText("fetchFailed"))).toBeInTheDocument();
+      expect(button(sharedText("fetchRetry"))).toBeDisabled();
+
+      // When
+      release.resolve();
+      await settle();
+
+      // Then
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+        "朝練",
+      );
+      expect(screen.queryByText(sharedText("fetchFailed"))).toBeNull();
     });
   });
 
@@ -643,6 +660,26 @@ describe("TeamScreen", () => {
       await user.click(cancelButton());
       expect(screen.queryByRole("dialog")).toBeNull();
       expect(screen.queryByText(t("soleAdminFailure.leaveTeam"))).toBeNull();
+    });
+
+    it("処理中に別の操作があれば、成功しても移らず、ダイアログを閉じてチームを1回読み直す", async () => {
+      // Given
+      const user = userEvent.setup();
+      const reply = Promise.withResolvers<DbResponse>();
+      const rig = await show("member", {}, ({ writes }) => {
+        writes.remove_team_member.mockReturnValue(reply.promise);
+      });
+      const readsBefore = rig.reads.team.mock.calls.length;
+      await leave(user);
+
+      // When
+      rig.navigation.begin();
+      await act(async () => reply.resolve(ok()));
+
+      // Then
+      expect(rig.navigation.replace).not.toHaveBeenCalled();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(rig.reads.team).toHaveBeenCalledTimes(readsBefore + 1);
     });
 
     it("処理中は、ダイアログをEscで閉じられず、確定を重ねて押しても送るのは1回である", async () => {

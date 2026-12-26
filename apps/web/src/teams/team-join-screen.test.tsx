@@ -2,6 +2,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
+import { teamInvitePath } from "@/routes";
 import { TeamJoinScreen } from "./team-join-screen";
 import {
   renderWithTeams,
@@ -35,7 +36,7 @@ beforeEach(() => {
 async function show(options: Options = {}, arrange?: Arrange) {
   const rig = renderWithTeams(
     <TeamJoinScreen />,
-    { teams: [invited], ...options },
+    { teams: [invited], path: teamInvitePath(CODE), ...options },
     arrange,
   );
   await settle();

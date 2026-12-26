@@ -1,8 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { createStorage } from "@/storage";
+import { openBeforeHydration } from "@/ui/before-hydration-test-helpers";
+import { noticeMarkScriptOf, noticeMarkStyleOf } from ".";
 import { createClosedNoticeStore } from "./closed-notice-store";
 import type { Notice } from "./notice";
 import { NoticeBanner } from "./notice-banner";
@@ -22,9 +23,9 @@ afterEach(() => {
   window.sessionStorage.clear();
 });
 
-// 閉じた状態の保存は実物(jsdomのlocalStorage)を使う。再度呼ぶと、アプリを開き直したことになる。
-function shown(notices: Notice[]) {
-  return render(
+// 閉じた状態の保存は実物(jsdomのlocalStorage)を使う。
+function bannerOf(notices: Notice[]) {
+  return (
     <IntlTestProvider>
       <NoticeBanner
         notices={notices}
@@ -32,9 +33,12 @@ function shown(notices: Notice[]) {
       >
         <p>画面の内容</p>
       </NoticeBanner>
-    </IntlTestProvider>,
+    </IntlTestProvider>
   );
 }
+
+// 再度呼ぶと、アプリを開き直したことになる。
+const shown = (notices: Notice[]) => render(bannerOf(notices));
 
 // 重要度・日時・本文を囲む、読み上げの対象の要素(重要はalert、通常はstatus)。
 const banner = () =>
@@ -82,27 +86,78 @@ describe("NoticeBanner", () => {
         expect(screen.getByRole(role)).toBeInTheDocument();
       },
     );
+  });
 
-    it("最初の描画(サーバーでの事前描画)では、閉じた一時のお知らせを一瞬も出さず、画面の内容は出す", () => {
+  describe("水和の前の表示", () => {
+    // 閉じた状態の保存がある端末で、スクリプトが動いた後の、サーバーの描画の結果を開く。
+    function openPage(notices: Notice[]) {
+      return openBeforeHydration({
+        script: noticeMarkScriptOf(notices),
+        style: noticeMarkStyleOf(notices),
+        screen: bannerOf(notices),
+      });
+    }
+    // 名前(お知らせの本文)のうち、見えているもの。
+    const visibleOf = (names: string[]) =>
+      names.filter((name) =>
+        screen.queryAllByText(name).some((element) => isVisible(element)),
+      );
+    const isVisible = (element: HTMLElement) => {
+      for (let at: HTMLElement | null = element; at; at = at.parentElement)
+        if (getComputedStyle(at).display === "none") return false;
+      return true;
+    };
+
+    it("重要度・日時・恒久性の違うお知らせの一部を閉じていると、見えるのは、水和の後に出るものと同じ1件だけである", () => {
       // Given
-      window.localStorage.setItem("aims:closed-notices", JSON.stringify([A]));
-      const notices = [notice(A, { persistence: "temporary" })];
+      const important = { importance: "important" } as const;
+      const temporary = { persistence: "temporary" } as const;
+      const notices = [
+        notice("2026-12-03T09:00:00+09:00", { body: "通常・新" }),
+        notice("2026-12-02T09:00:00+09:00", { ...important, body: "重要・新" }),
+        notice("2026-12-04T09:00:00+09:00", {
+          ...temporary,
+          body: "通常・一時",
+        }),
+        notice(A, { ...important, ...temporary, body: "重要・旧" }),
+      ];
+      const names = notices.map(({ body }) => body);
+      // 重要な2件を、画面の操作で閉じる(恒久と一時の両方の保存を使う)。
+      const first = shown(notices);
+      close();
+      close();
+      first.unmount();
 
       // When
-      const html = renderToString(
-        <IntlTestProvider>
-          <NoticeBanner
-            notices={notices}
-            closedStore={createClosedNoticeStore(createStorage())}
-          >
-            <p>画面の内容</p>
-          </NoticeBanner>
-        </IntlTestProvider>,
-      );
+      const page = openPage(notices);
+      const before = visibleOf(names);
+      page.close();
+      shown(notices);
+      const after = visibleOf(names);
 
       // Then
-      expect(html).not.toContain(`本文${A}`);
-      expect(html).toContain("画面の内容");
+      expect(before).toEqual(["通常・一時"]);
+      expect(after).toEqual(before);
+    });
+
+    it.each([
+      ["保存が壊れていれば、空の保存として選ぶ", "{", [`本文${B}`]],
+      ["全て閉じていれば、1件も見せない", JSON.stringify([A, B]), []],
+    ])("%s", (_name, stored, expected) => {
+      // Given
+      localStorage.setItem("aims:closed-notices", stored);
+      const notices = [
+        notice(A, { persistence: "temporary" }),
+        notice(B, { persistence: "temporary" }),
+      ];
+
+      // When
+      const page = openPage(notices);
+
+      // Then
+      expect(visibleOf([`本文${A}`, `本文${B}`])).toEqual(expected);
+      expect(screen.getByText("画面の内容")).toBeVisible();
+      page.close();
     });
   });
 

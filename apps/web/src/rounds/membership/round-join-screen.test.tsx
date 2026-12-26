@@ -56,6 +56,7 @@ async function show(
     <RoundJoinScreen />,
     membership,
     profile,
+    CODE,
   );
   await settle();
   return { ...view, membership, profile };

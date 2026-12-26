@@ -1055,10 +1055,10 @@ describe("参加の直後の射手の登録", () => {
   const plain = roundPathOf(SERVER_ROUND_ID);
 
   // 自分の射手の番号が`own`のラウンドを、印を付けて開き、取得の応答を待つ前の状態で返す。
-  // 置き換えは、実際のブラウザと同じく、URLを書き換える。
+  // 書き直しは、実際のブラウザと同じく、URLを書き換える。
   async function openMarked() {
     const view = await renderScorecard({ path: marked });
-    view.navigation.replace.mockImplementation((path: string) => {
+    view.navigation.rewrite.mockImplementation((path: string) => {
       window.history.replaceState(null, "", path);
     });
     await view.ledger.fetch.single.requested();
@@ -1087,7 +1087,7 @@ describe("参加の直後の射手の登録", () => {
     });
   }
 
-  it("自分に射手の番号が無ければ、射手の登録のダイアログを開き、印の無いURLに置き換える", async () => {
+  it("自分に射手の番号が無ければ、射手の登録のダイアログを開き、印の無いURLに書き直す", async () => {
     // Given
     const view = await openMarked();
 
@@ -1098,10 +1098,10 @@ describe("参加の直後の射手の登録", () => {
     expect(
       await screen.findByTestId("round-members-dialog"),
     ).toBeInTheDocument();
-    expect(view.navigation.replace).toHaveBeenCalledExactlyOnceWith(plain);
+    expect(view.navigation.rewrite).toHaveBeenCalledExactlyOnceWith(plain);
   });
 
-  it("自分に射手の番号があれば、ダイアログを開かず、印の無いURLに置き換える", async () => {
+  it("自分に射手の番号があれば、ダイアログを開かず、印の無いURLに書き直す", async () => {
     // Given
     const view = await openMarked();
 
@@ -1111,7 +1111,7 @@ describe("参加の直後の射手の登録", () => {
     // Then
     await screen.findByTestId("shot-cell-1-1-1");
     expect(screen.queryByTestId("round-members-dialog")).toBeNull();
-    expect(view.navigation.replace).toHaveBeenCalledExactlyOnceWith(plain);
+    expect(view.navigation.rewrite).toHaveBeenCalledExactlyOnceWith(plain);
   });
 
   it("ダイアログを閉じると、番号を送らず、開き直さない", async () => {
@@ -1129,7 +1129,7 @@ describe("参加の直後の射手の登録", () => {
       expect(screen.queryByTestId("round-members-dialog")).toBeNull(),
     );
     expect(view.membership.setNumber).not.toHaveBeenCalled();
-    expect(view.navigation.replace).toHaveBeenCalledTimes(1);
+    expect(view.navigation.rewrite).toHaveBeenCalledTimes(1);
   });
 
   it("ラウンドを取得できない間は判定せず、後で取得できたときに判定する", async () => {
@@ -1137,7 +1137,7 @@ describe("参加の直後の射手の登録", () => {
     const view = await openMarked();
     await respond(view, { status: "error" } as never);
     expect(screen.queryByTestId("round-members-dialog")).toBeNull();
-    expect(view.navigation.replace).not.toHaveBeenCalled();
+    expect(view.navigation.rewrite).not.toHaveBeenCalled();
 
     // When
     const refreshing = view.records.refresh(SERVER_ROUND_ID);
@@ -1149,7 +1149,7 @@ describe("参加の直後の射手の登録", () => {
     expect(
       await screen.findByTestId("round-members-dialog"),
     ).toBeInTheDocument();
-    expect(view.navigation.replace).toHaveBeenCalledExactlyOnceWith(plain);
+    expect(view.navigation.rewrite).toHaveBeenCalledExactlyOnceWith(plain);
   });
 
   it("表示した内容の所有者に自分がいない間は判定せず、取得で自分が現れたときに判定する", async () => {
@@ -1161,7 +1161,7 @@ describe("参加の直後の射手の登録", () => {
     );
     await screen.findByTestId("shot-cell-1-1-1");
     expect(screen.queryByTestId("round-members-dialog")).toBeNull();
-    expect(view.navigation.replace).not.toHaveBeenCalled();
+    expect(view.navigation.rewrite).not.toHaveBeenCalled();
 
     // When
     const refreshing = view.records.refresh(SERVER_ROUND_ID);
@@ -1173,7 +1173,7 @@ describe("参加の直後の射手の登録", () => {
     expect(
       await screen.findByTestId("round-members-dialog"),
     ).toBeInTheDocument();
-    expect(view.navigation.replace).toHaveBeenCalledExactlyOnceWith(plain);
+    expect(view.navigation.rewrite).toHaveBeenCalledExactlyOnceWith(plain);
   });
 
   it("印が無ければ、自分に番号が無くてもダイアログを開かない", async () => {
@@ -1189,7 +1189,7 @@ describe("参加の直後の射手の登録", () => {
     // Then
     await screen.findByTestId("shot-cell-1-1-1");
     expect(screen.queryByTestId("round-members-dialog")).toBeNull();
-    expect(view.navigation.replace).not.toHaveBeenCalled();
+    expect(view.navigation.rewrite).not.toHaveBeenCalled();
   });
 });
 
@@ -1329,6 +1329,37 @@ describe("完了・削除・外れる", () => {
     // Then
     expect(navigation.replace).toHaveBeenCalledExactlyOnceWith(
       roundPath("round-new", "history"),
+    );
+  });
+
+  it("外れる応答を待つ間に別の操作があれば、外れても移らず、移らなかったことを返して、確認のダイアログを閉じる", async () => {
+    // Given
+    const { user, navigation, membership } = await openServer(
+      serverRound({ id: SERVER_ROUND_ID, owners: [USER, OTHER_USER] }),
+    );
+    const reply = Promise.withResolvers<void>();
+    const moved = vi.fn();
+    membership.leave.mockImplementation(async (_roundId, _keep, onLeft) => {
+      await reply.promise;
+      moved(await onLeft("round-new"));
+      return { status: "ok", data: { applied: true } };
+    });
+    await user.click(screen.getByTestId("round-menu-trigger"));
+    await user.click(await screen.findByTestId("round-leave"));
+    await user.click(
+      await screen.findByRole("button", { name: t("membersLeaveSubmit") }),
+    );
+
+    // When
+    navigation.begin();
+    await act(async () => reply.resolve());
+
+    // Then
+    expect(moved).toHaveBeenCalledExactlyOnceWith(false);
+    expect(navigation.go).not.toHaveBeenCalled();
+    expect(navigation.replace).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(screen.queryByText(t("membersLeaveConfirm"))).toBeNull(),
     );
   });
 });

@@ -12,6 +12,7 @@ import {
 import { createFakeConnectivity } from "@/signals/signals-test-helpers";
 import { createFakeBrowserInvitation } from "./browser-invitation-test-helpers";
 import { InvitationProvider } from "./invitation-context";
+import { inviteCodeOf } from "./invite-code";
 import type { InviteMatch } from "./invite-types";
 import { JoinFlow } from "./join-flow";
 
@@ -40,6 +41,7 @@ function deferred<T>() {
   return Promise.withResolvers<T>();
 }
 
+// 参加の画面を描く。最初の照会は、移動の準備と同じように、描く前に始めて結果を渡す。
 function setup(
   options: {
     search?: string;
@@ -61,6 +63,9 @@ function setup(
   const browser = createFakeBrowserInvitation();
   const profile = createProfileRig(options.userName, options.cached);
   options.arrange?.(profile);
+  const arrivalKeyOf = (code: string) => `join:${code}`;
+  const code = inviteCodeOf(new URLSearchParams(nav.search));
+  browser.page.prepare({ key: arrivalKeyOf(code), result: lookup(code) });
   const rendered = render(
     <ProfileProvider profile={profile.profile}>
       <InvitationProvider
@@ -70,6 +75,7 @@ function setup(
         <JoinFlow
           title="参加の見出し"
           back={<a href="/back">戻る</a>}
+          arrivalKeyOf={arrivalKeyOf}
           lookup={lookup}
           join={join}
           whenOnline={whenOnlineOf(connectivity)}
@@ -108,7 +114,7 @@ function expectUnusable() {
 
 describe("JoinFlow", () => {
   describe("招待の照会", () => {
-    it("照会の間も、見出し・項目名・文・押せる「参加」を出して値の場所だけを棒にし、照会が終わると値を出す", async () => {
+    it("照会が届くまでは見出しと戻る操作だけを出し、届くと項目名・値・確認の文・押せる「参加」を出す", async () => {
       // Given
       const reply = deferred<Looked>();
       const flow = setup({ lookup: () => reply.promise });
@@ -116,37 +122,22 @@ describe("JoinFlow", () => {
       expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
         "参加の見出し",
       );
-      expect(screen.getByText("名前の項目")).toBeInTheDocument();
-      expect(screen.getByText("参加しますか")).toBeInTheDocument();
-      expect(joinButton()).toBeEnabled();
-      expect(screen.queryByText("朝練")).toBeNull();
+      expect(screen.getByRole("link", { name: "戻る" })).toBeVisible();
+      expect(screen.queryByText("名前の項目")).toBeNull();
+      expect(screen.queryByText("参加しますか")).toBeNull();
+      expect(queryJoin()).toBeNull();
+      expect(screen.queryByText(t("unmatched"))).toBeNull();
 
       // When
       await act(async () => reply.resolve(FOUND));
 
       // Then
+      expect(screen.getByText("名前の項目")).toBeInTheDocument();
+      expect(screen.getByText("参加しますか")).toBeInTheDocument();
       expect(screen.getByText("朝練")).toBeInTheDocument();
       expect(joinButton()).toBeEnabled();
       expect(flow.lookup).toHaveBeenCalledExactlyOnceWith("0123456789AB");
       expect(flow.join).not.toHaveBeenCalled();
-    });
-
-    it("照会の間に「参加」を押すと、参加できる", async () => {
-      // Given
-      const user = userEvent.setup();
-      const reply = deferred<Looked>();
-      const flow = setup({ lookup: () => reply.promise });
-      await settle();
-
-      // When
-      await user.click(joinButton());
-      await settle();
-
-      // Then
-      expect(flow.join).toHaveBeenCalledExactlyOnceWith("0123456789AB");
-      expect(flow.navigation.replace).toHaveBeenCalledExactlyOnceWith(
-        "/joined/target-1",
-      );
     });
 
     it("URLのコードは正規化して、照会と参加に渡す", async () => {
@@ -213,6 +204,26 @@ describe("JoinFlow", () => {
       },
     );
 
+    it("照会し直す間は、失敗の文を残して再試行を処理中にする", async () => {
+      // Given
+      const user = userEvent.setup();
+      const replies: Promise<Looked>[] = [
+        Promise.resolve({ status: "error" }),
+        new Promise<never>(() => {}),
+      ];
+      setup({ lookup: () => replies.shift() as Promise<Looked> });
+      await settle();
+      const retry = () =>
+        screen.getByRole("button", { name: sharedText("fetchRetry") });
+
+      // When
+      await user.click(retry());
+
+      // Then
+      expect(screen.getByText(sharedText("fetchFailed"))).toBeInTheDocument();
+      expect(retry()).toBeDisabled();
+    });
+
     it("通信できずに照会できなかったときは、通信の復帰を待って照会し直す", async () => {
       // Given
       const replies: Looked[] = [{ status: "offline" }, FOUND];
@@ -267,6 +278,7 @@ describe("JoinFlow", () => {
       // Given
       const user = userEvent.setup();
       const flow = setup();
+      flow.navigation.replace.mockReturnValue(new Promise<never>(() => {}));
       await settle();
 
       // When
@@ -276,6 +288,24 @@ describe("JoinFlow", () => {
       // Then
       expect(flow.navigation.replace).toHaveBeenCalledTimes(1);
       expect(joinButton()).toBeDisabled();
+    });
+
+    it("参加の応答を待つ間に別の操作があれば、成功しても移らず、「参加」をまた押せる", async () => {
+      // Given
+      const user = userEvent.setup();
+      const reply = deferred<Joined>();
+      const flow = setup({ join: () => reply.promise });
+      await settle();
+      await user.click(joinButton());
+
+      // When
+      flow.navigation.begin();
+      await act(async () => reply.resolve(JOINED));
+
+      // Then
+      expect(flow.navigation.replace).not.toHaveBeenCalled();
+      expect(joinButton()).toBeEnabled();
+      expect(screen.queryByRole("alert")).toBeNull();
     });
 
     it("確認の後に招待が使えなくなっていれば、使えない表示にし、参加した扱いにしない", async () => {
@@ -514,26 +544,6 @@ describe("JoinFlow", () => {
       // Then
       expect(flow.join).not.toHaveBeenCalled();
     });
-
-    it.each<[string, Looked]>([
-      ["不一致", UNMATCHED],
-      ["失敗", { status: "error" }],
-    ])(
-      "名前の設定を開いている間に照会が%sを返しても、ダイアログを残し、決めると1回参加する",
-      async (_name, looked) => {
-        // Given
-        const reply = deferred<Looked>();
-        const flow = await pressUnnamed({ lookup: () => reply.promise });
-        await act(async () => reply.resolve(looked));
-        expect(queryNameSetup()).not.toBeNull();
-
-        // When
-        await decideName();
-
-        // Then
-        expect(flow.join).toHaveBeenCalledTimes(1);
-      },
-    );
 
     it("名前を決めた後の参加が不一致なら、使えない招待の表示にする", async () => {
       // Given

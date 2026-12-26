@@ -9,6 +9,7 @@ import { ProfileProvider } from "@/profile";
 import { createProfileRig } from "@/profile/profile-test-helpers";
 import { roundPath } from "@/routes";
 import { AppLinkProvider } from "@/shell";
+import { createFakePageNavigation } from "@/shell/fake-page-navigation-test-helpers";
 import { RoundRecordsProvider } from "../ledger";
 import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
 import {
@@ -35,7 +36,7 @@ type Harness = Awaited<ReturnType<typeof createMembershipHarness>>;
 // 記録の持ち主(実物)と所有者の操作(実物。データベースの接続は偽物)の文脈で、ホームを描く。
 function renderHome(
   harness: Pick<Harness, "records" | "membership">,
-  go = vi.fn(),
+  go = createFakePageNavigation().go,
   profileRig = createProfileRig(),
 ) {
   const browser = createFakeBrowserInvitation();
@@ -92,7 +93,7 @@ describe("RoundsHomeScreen", () => {
     it("入力欄に貼り付けた小文字とハイフンの入るコードを、入力のまま参加の画面へ進み、参加はしない", async () => {
       // Given
       const harness = await createMembershipHarness();
-      const go = vi.fn();
+      const { go } = createFakePageNavigation();
       const user = renderHome(harness, go);
       await user.click(screen.getByRole("button", { name: t("joinRound") }));
       const dialog = await screen.findByRole("dialog", {
@@ -124,7 +125,7 @@ describe("RoundsHomeScreen", () => {
     it("コードの入力をすぐ開き、名前を読まず求めずに参加の画面へ進む", async () => {
       // Given
       const harness = await createMembershipHarness();
-      const go = vi.fn();
+      const { go } = createFakePageNavigation();
       const profileRig = createProfileRig(null);
       const user = renderHome(harness, go, profileRig);
       await user.click(screen.getByRole("button", { name: t("joinRound") }));

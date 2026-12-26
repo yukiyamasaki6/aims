@@ -5,12 +5,14 @@ import { AccountProvider } from "./account-context";
 import { createAccountHarness } from "./account-test-helpers";
 import { useGoogleReturn } from "./use-google-return";
 
-// 読み込み時のURLを置き、フックを描く。戻りを外す置き換えと、開く操作の順を記録する。
+// 読み込み時のURLを置き、フックを描く。戻りを外す書き直しと、開く操作の順を記録する。
 function setup(url: string) {
   window.history.replaceState(null, "", url);
   const h = createAccountHarness();
   const calls: string[] = [];
-  h.page.replace.mockImplementation((path) => calls.push(`replace:${path}`));
+  h.page.rewrite.mockImplementation((path) => {
+    calls.push(`rewrite:${path}`);
+  });
   const open = vi.fn(() => calls.push("open"));
   const wrapper = ({ children }: { children: ReactNode }) => (
     <AccountProvider account={h.account}>{children}</AccountProvider>
@@ -24,7 +26,7 @@ afterEach(() => {
 });
 
 describe("useGoogleReturn", () => {
-  it("印つきの戻りで読み込むと、戻りを外したURLに置き換えてから設定パネルを開き、戻りは1回だけ取り出せる", () => {
+  it("印つきの戻りで読み込むと、戻りを外したURLに書き直してから設定パネルを開き、戻りは1回だけ取り出せる", () => {
     // Given
     // When
     const { take, calls } = setup(
@@ -32,7 +34,7 @@ describe("useGoogleReturn", () => {
     );
 
     // Then
-    expect(calls).toEqual(["replace:/rounds/new", "open"]);
+    expect(calls).toEqual(["rewrite:/rounds/new", "open"]);
     expect(take()).toEqual({ kind: "cancelled" });
     expect(take()).toBeNull();
   });

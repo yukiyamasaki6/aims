@@ -180,7 +180,7 @@ async function renderScreen(
   return { ...screenParts, user };
 }
 
-// 取得に応答し、一覧が描かれるまで待つ。読み込み中の仮表示も節の見出しを描くため、見出しでなく、応答の行の名前で待つ。
+// 取得に応答し、一覧が描かれるまで待つ。応答の行の名前で待つ。
 async function respondPresets(
   presets: ReturnType<typeof controllable>,
   rows: PresetRecord[] = [MINE, OFFICIAL],
@@ -192,6 +192,10 @@ async function respondPresets(
 
 function startButton() {
   return screen.getByTestId("round-start-button");
+}
+
+function blankBaleButton() {
+  return screen.getByRole("button", { name: t("startBlankBale") });
 }
 
 function presetButton(name: string) {
@@ -213,17 +217,18 @@ describe("RoundStartScreen", () => {
   });
 
   describe("取得の状態", () => {
-    it("取得中は、プリセットの見出しを先に出し、行の場所だけを読み込み中の表示にして、開始ボタンは押せる", async () => {
+    it("取得中は、プリセットの見出しと行を出さず、その場所を読み込み中の表示にして、2つの開始ボタンは押せる", async () => {
       // Given
       // When
       await renderScreen();
 
       // Then
-      expect(screen.getByText(t("presetPersonal"))).toBeInTheDocument();
-      expect(screen.getByText(t("presetGlobal"))).toBeInTheDocument();
-      expect(document.querySelectorAll('[aria-busy="true"]')).toHaveLength(2);
+      expect(screen.getByTestId("waiting-spinner")).toBeInTheDocument();
+      expect(screen.queryByText(t("presetPersonal"))).toBeNull();
+      expect(screen.queryByText(t("presetGlobal"))).toBeNull();
       expect(screen.queryByTestId("round-preset-button")).toBeNull();
       expect(startButton()).toBeEnabled();
+      expect(blankBaleButton()).toBeEnabled();
       expect(startButton()).toHaveTextContent(t("startWithoutPreset"));
     });
 
@@ -248,7 +253,7 @@ describe("RoundStartScreen", () => {
       );
     });
 
-    it("取得に失敗して写しも無ければ、失敗と再試行を表示し、再試行で取り直したプリセットを表示する", async () => {
+    it("取得に失敗して写しも無ければ、失敗と再試行を表示し、取り直す間は失敗の文を残し、取り直したプリセットを表示する", async () => {
       // Given
       const { presets, select, user } = await renderScreen();
       await waitFor(() => expect(presets.waiting()).toBe(1));
@@ -259,6 +264,7 @@ describe("RoundStartScreen", () => {
       await user.click(
         screen.getByRole("button", { name: sharedText("fetchRetry") }),
       );
+      expect(screen.getByText(sharedText("fetchFailed"))).toBeInTheDocument();
       await respondPresets(presets);
 
       // Then
@@ -482,6 +488,23 @@ describe("RoundStartScreen", () => {
       );
     });
 
+    it("移る間は2つのボタンを押せず、移らないと決まるとまた押せる", async () => {
+      // Given
+      const { navigation, user } = await renderScreen();
+      const moving = Promise.withResolvers<boolean>();
+      navigation.go.mockReturnValue(moving.promise);
+      await user.click(startButton());
+      expect(startButton()).toBeDisabled();
+      expect(blankBaleButton()).toBeDisabled();
+
+      // When
+      await act(async () => moving.resolve(false));
+
+      // Then
+      expect(startButton()).toBeEnabled();
+      expect(blankBaleButton()).toBeEnabled();
+    });
+
     it("押した後は押せない表示のままにし、もう一度押しても開始は1回だけ", async () => {
       // Given
       const { ledger, navigation, user } = await renderScreen();
@@ -503,9 +526,7 @@ describe("RoundStartScreen", () => {
       const { ledger, navigation, user } = await renderScreen();
 
       // When
-      await user.click(
-        screen.getByRole("button", { name: t("startBlankBale") }),
-      );
+      await user.click(blankBaleButton());
 
       // Then
       const [round] = ledger.records.list()?.inProgress ?? [];

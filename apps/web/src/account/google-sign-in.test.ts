@@ -199,8 +199,9 @@ describe("Googleでのサインインの手続き", () => {
         viewOf,
       } = setup({ search: `?returnTo=${returnTo}&code=x` });
       const order: string[] = [];
-      replace.mockImplementation(() => {
+      replace.mockImplementation(async () => {
         order.push("rewrite");
+        return true;
       });
       authenticator.exchangeGoogleCode.mockImplementation(async () => {
         order.push("exchange");

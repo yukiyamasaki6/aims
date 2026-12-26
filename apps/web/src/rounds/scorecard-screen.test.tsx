@@ -91,11 +91,11 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-async function renderDetail(path: string, offline = false) {
+async function renderStart(offline = false) {
   const { deps, navigation, connectivity } = depsOf(offline);
   const rounds = createRounds(deps);
   rounds.start(USER);
-  window.history.replaceState(null, "", path);
+  window.history.replaceState(null, "", `${ROUNDS_PATH}/new`);
   const tree = (node: React.ReactNode) => (
     <IntlTestProvider>
       <AppLinkTestProvider>
@@ -105,10 +105,14 @@ async function renderDetail(path: string, offline = false) {
   );
   const rendered = render(tree(<RoundStartScreen />));
   return {
+    // 経路を替え、画面を描く前に、公開面の準備を通す。
+    openDetail(detailPath: string) {
+      window.history.replaceState(null, "", detailPath);
+      navigation.prepare(rounds.prepare(new URL(window.location.href)));
+      rendered.rerender(tree(<RoundDetailScreen />));
+    },
     connectivity,
     navigation,
-    rendered,
-    tree,
     user: userEvent.setup(),
   };
 }
@@ -116,15 +120,12 @@ async function renderDetail(path: string, offline = false) {
 describe("ラウンドの公開面の画面(詳細)", () => {
   it("開始した端末のラウンドを、文脈の内側で、通信を待たずに描く", async () => {
     // Given: 開始の画面で始め、詳細の経路へ移る。
-    const { navigation, rendered, tree, user } = await renderDetail(
-      `${ROUNDS_PATH}/new`,
-    );
+    const { navigation, openDetail, user } = await renderStart();
     await user.click(screen.getByTestId("round-start-button"));
     const [path] = navigation.go.mock.calls[0];
 
     // When
-    window.history.replaceState(null, "", path);
-    rendered.rerender(tree(<RoundDetailScreen />));
+    openDetail(path);
 
     // Then
     expect(
@@ -134,11 +135,8 @@ describe("ラウンドの公開面の画面(詳細)", () => {
 
   it("オフラインで端末に無いラウンドを開くと、通信の復帰を待って取り直す", async () => {
     // Given: オフラインで、端末に無いラウンドを開く。
-    const { connectivity, rendered, tree } = await renderDetail(
-      `${ROUNDS_PATH}/11111111-1111-4111-8111-111111111111`,
-      true,
-    );
-    rendered.rerender(tree(<RoundDetailScreen />));
+    const { connectivity, openDetail } = await renderStart(true);
+    openDetail(`${ROUNDS_PATH}/11111111-1111-4111-8111-111111111111`);
     expect(await screen.findByText(shared("offline"))).toBeInTheDocument();
 
     // When: 通信が戻る。

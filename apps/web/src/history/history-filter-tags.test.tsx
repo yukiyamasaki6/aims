@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import type { People } from "@/teams";
+import type { PeopleTeam } from "@/teams";
 import { HistoryFilterTags } from "./history-filter-tags";
 import {
   DEFAULT_HISTORY_INPUT,
@@ -15,16 +15,13 @@ const roundsText = translatorFor("rounds");
 const TEAM_ID = "b2000000-0000-0000-0000-0000000000c1";
 const SELF_ID = "b2000000-0000-0000-0000-00000000000a";
 
-const people: People = {
-  selfId: SELF_ID,
-  teams: [
-    {
-      id: TEAM_ID,
-      name: "朝練",
-      members: [{ id: SELF_ID, name: "わたなべ" }],
-    },
-  ],
-};
+const teams: PeopleTeam[] = [
+  {
+    id: TEAM_ID,
+    name: "朝練",
+    members: [{ id: SELF_ID, name: "わたなべ" }],
+  },
+];
 
 function row(distance: number): HistoryDistanceRow {
   return { distance, targetFaceId: null };
@@ -32,12 +29,12 @@ function row(distance: number): HistoryDistanceRow {
 
 function renderTags(
   change: Partial<HistoryInput>,
-  loadedPeople: People | null = people,
+  loadedTeams: PeopleTeam[] | null = teams,
 ) {
   return render(
     <HistoryFilterTags
       input={{ ...DEFAULT_HISTORY_INPUT, ...change }}
-      people={loadedPeople}
+      teams={loadedTeams}
       applyInput={vi.fn()}
     />,
     { wrapper: IntlTestProvider },
@@ -159,7 +156,7 @@ describe("HistoryFilterTags", () => {
       render(
         <HistoryFilterTags
           input={input}
-          people={people}
+          teams={teams}
           applyInput={applyInput}
         />,
         { wrapper: IntlTestProvider },

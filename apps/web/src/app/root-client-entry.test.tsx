@@ -6,6 +6,7 @@ import { forwardRef, useEffect } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SignInScreen } from "@/account";
+import { useUserNameInput } from "@/profile";
 import {
   readRawStorage,
   seedRecordsOf,
@@ -261,6 +262,55 @@ describe("RootClientEntry", () => {
     });
   });
 
+  describe("ユーザー名の変更", () => {
+    function RenameButton() {
+      const { save } = useUserNameInput();
+      return (
+        <button type="button" onClick={() => void save("鈴木")}>
+          変更
+        </button>
+      );
+    }
+
+    it("ユーザー名を変えると、名前を持つチームの一覧を1回読み直す", async () => {
+      // Given
+      const user = userEvent.setup();
+      supabase.getSession.mockResolvedValue({
+        data: { session: { user: { id: "user-1" } } },
+        error: null,
+      });
+      // どの問い合わせにも成功で応える。
+      const reply = { data: [], error: null, status: 200 };
+      supabase.from.mockImplementation(() => {
+        const builder: object = new Proxy(
+          {},
+          {
+            get: (_, method) =>
+              method === "then"
+                ? (resolve: (value: unknown) => void) => resolve(reply)
+                : () => builder,
+          },
+        );
+        return builder;
+      });
+      const readsOfTeams = () =>
+        supabase.from.mock.calls.filter(([table]) => table === "teams").length;
+      render(
+        <RootClientEntry>
+          <RenameButton />
+        </RootClientEntry>,
+      );
+      expect(readsOfTeams()).toBe(0);
+
+      // When
+      await user.click(screen.getByRole("button", { name: "変更" }));
+
+      // Then
+      await waitFor(() => expect(readsOfTeams()).toBe(1));
+      expect(supabase.from).toHaveBeenCalledWith("users");
+    });
+  });
+
   // 記録の利用者は、記録の持ち主(`rounds`)の利用者である。開始のときに、端末の識別情報から決める。
   describe("記録の利用者", () => {
     // セッションの見張りは、サインインの後の画面の集合が始める。入口が渡すセッションを、その代わりに始める。
@@ -364,6 +414,7 @@ describe("RootClientEntry", () => {
       document.head.append(style);
       const replace = vi.fn();
       vi.stubGlobal("location", {
+        href: window.location.href,
         pathname: window.location.pathname,
         search: window.location.search,
         hash: window.location.hash,
@@ -445,6 +496,7 @@ describe("RootClientEntry", () => {
       window.localStorage.removeItem("aims:local-user-id");
       window.history.pushState(null, "", "/teams");
       vi.stubGlobal("location", {
+        href: "http://localhost/teams",
         pathname: "/teams",
         search: "",
         hash: "",
