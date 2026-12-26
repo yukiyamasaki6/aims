@@ -84,13 +84,15 @@ export const CLOSED_PRESET_DIALOG: PresetDialogState = {
   saving: false,
 };
 
-// 開くときはラウンド名を名前欄に入れ、閉じるときは誤りを捨てる(名前欄は開くたびに上書きする)。
+// 開くときはラウンド名を名前欄に入れ、閉じるときは誤りを捨てる。保存の間は、失敗したときに示す名前なので、開いても上書きしない。
 export function changePresetDialogOpen(
   state: PresetDialogState,
   open: boolean,
   roundName: string,
 ): PresetDialogState {
-  if (open) return { ...state, open: true, name: roundName };
+  if (open) {
+    return { ...state, open, name: state.saving ? state.name : roundName };
+  }
   return { ...state, open: false, error: null };
 }
 
@@ -113,12 +115,11 @@ export function startPresetSave(
 }
 
 // 成功は実行中を解くだけで、パネルの開閉と入力中の名前を変えない。
-// 失敗(オフライン、時間切れ、拒否を区別しない)は、パネルを開き、その保存の名前と誤りを示す。
+// 失敗(オフライン、時間切れ、拒否を区別しない)は、名前を変えずにパネルを開き、誤りを示す。
 export function finishPresetSave(
   state: PresetDialogState,
-  name: string,
   result: PresetWriteResult,
 ): PresetDialogState {
   if (result.status === "ok") return { ...state, saving: false };
-  return { open: true, name, error: "saveFailed", saving: false };
+  return { ...state, open: true, error: "saveFailed", saving: false };
 }

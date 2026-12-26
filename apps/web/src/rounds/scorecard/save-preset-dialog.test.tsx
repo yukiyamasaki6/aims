@@ -267,6 +267,55 @@ describe("プリセットとして保存", () => {
     expect(screen.queryByText(tooLong)).not.toBeInTheDocument();
   });
 
+  // ラウンド名を持つラウンドで、応答をテストが届ける保存を「練習」の名前で始める。
+  async function startSaving() {
+    const view = await openPanel((ledger) => {
+      const roundId = createRound(ledger);
+      ledger.records.changeConfig(roundId, { name: "ラウンド名" });
+    });
+    const response = Promise.withResolvers<FetchResult<null>>();
+    view.savePreset.mockImplementationOnce(() => response.promise);
+    const field = screen.getByTestId("save-as-preset-name");
+    await view.user.clear(field);
+    await view.user.type(field, "練習");
+    await view.user.click(screen.getByTestId("save-as-preset-confirm"));
+    await waitForClosed();
+    return { ...view, finish: response.resolve };
+  }
+
+  it("保存の間に開き直すと、名前欄はラウンド名に置き換わらず、保存中の名前になる", async () => {
+    // Given
+    const { user } = await startSaving();
+
+    // When
+    await user.click(screen.getByTestId("save-as-preset-trigger"));
+
+    // Then
+    expect(await screen.findByTestId("save-as-preset-name")).toHaveValue(
+      "練習",
+    );
+  });
+
+  it("保存の間に開き直して打ち直し、閉じてまた開いてから失敗すると、打ち直した名前と保存できなかった旨を示す", async () => {
+    // Given
+    const { user, finish } = await startSaving();
+    await user.click(screen.getByTestId("save-as-preset-trigger"));
+    await user.clear(screen.getByTestId("save-as-preset-name"));
+    await user.type(screen.getByTestId("save-as-preset-name"), "別の名前");
+    await user.click(screen.getByTestId("save-as-preset-trigger"));
+    await waitForClosed();
+    await user.click(screen.getByTestId("save-as-preset-trigger"));
+
+    // When
+    await act(async () => finish({ status: "error" }));
+
+    // Then
+    expect(
+      await screen.findByText(t("presetSaveFailure.saveFailed")),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("save-as-preset-name")).toHaveValue("別の名前");
+  });
+
   it("保存の間に開き直して名前を入れ直しても、成功ではパネルを閉じず、名前を保ち、保存を押せるようにする", async () => {
     // Given
     const { user, savePreset } = await openPanel();
@@ -280,6 +329,7 @@ describe("プリセットとして保存", () => {
     await user.type(screen.getByTestId("save-as-preset-name"), "練習");
     await user.click(screen.getByTestId("save-as-preset-confirm"));
     await user.click(screen.getByTestId("save-as-preset-trigger"));
+    await user.clear(screen.getByTestId("save-as-preset-name"));
     await user.type(screen.getByTestId("save-as-preset-name"), "別の名前");
     const busyWhileSaving = isBusy(
       screen.getByTestId("save-as-preset-confirm"),

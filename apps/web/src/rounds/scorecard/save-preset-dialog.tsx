@@ -50,7 +50,7 @@ export function SavePresetDialog({
     setState(start.state);
     if (start.type === "invalid") return;
     const result = await reference.savePreset(start.preset);
-    setState((prev) => finishPresetSave(prev, state.name, result));
+    setState((prev) => finishPresetSave(prev, result));
   }
 
   // 距離がないときは、押す前から理由を示し、保存を押せなくする。
