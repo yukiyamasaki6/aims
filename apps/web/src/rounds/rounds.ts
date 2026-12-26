@@ -35,7 +35,7 @@ export type RoundsDeps = {
   clock: Clock;
   ids: UniqueIds;
   // 画面の移動(開始の後に詳細の画面へ移る。詳細の完了・削除・外れた後に一覧へ移る)。
-  pageNavigation: Pick<PageNavigation, "go" | "replace">;
+  pageNavigation: Pick<PageNavigation, "begin" | "go" | "replace" | "rewrite">;
 };
 
 // 入口と履歴が読む、ラウンドの記録の能力の生成物。

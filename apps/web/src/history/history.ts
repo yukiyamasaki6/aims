@@ -31,8 +31,8 @@ export type HistoryDeps = {
   content: ContentFetcher;
   // `createDatabase<"history">()`の接続。
   database: HistoryDatabase;
-  // 履歴の画面のURLに戻りの印を付ける(ページを読み込み直さずに、今の履歴を置き換える)。
-  pageNavigation: Pick<PageNavigation, "replace" | "here">;
+  // 履歴の画面のURLに戻りの印を付ける(画面が自分のURLを書き直す)。
+  pageNavigation: Pick<PageNavigation, "rewrite" | "here">;
   connectivity: Connectivity;
   clock: Clock;
   // 「チーム」「ユーザー」の選択肢の元。
@@ -201,7 +201,7 @@ export function createHistory(deps: HistoryDeps) {
     },
     // 開いた履歴のURLに戻りの印を付ける。今のハッシュ(設定パネルの表示)を保つ。落とすと、ハッシュ付きで開いた履歴で設定パネルが閉じる。
     markReturn: () =>
-      deps.pageNavigation.replace(ROUNDS_HISTORY_RETURN_PATH + hashOfHere()),
+      deps.pageNavigation.rewrite(ROUNDS_HISTORY_RETURN_PATH + hashOfHere()),
     whenOnline: whenOnlineOf(deps.connectivity),
   };
 }

@@ -146,7 +146,7 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
   );
 }
 
-// 参加の直後(URLの印)は、自分を含む所有者を読み込んだ時点で1度だけ、番号が無ければ`open`を呼び、印の無いURLに置き換える。`open`がnullなら開かずに置き換える。
+// 参加の直後(URLの印)は、自分を含む所有者を読み込んだ時点で1度だけ、番号が無ければ`open`を呼び、印の無いURLに書き直す。`open`がnullなら開かずに書き直す。
 function useAssignmentAfterJoin(
   roundId: string,
   owners: readonly RoundOwner[],
@@ -161,7 +161,7 @@ function useAssignmentAfterJoin(
     );
     if (!self || mark !== ROUND_ASSIGN_VALUE) return;
     if (self.shooter_number === null) open?.();
-    navigation.replace(roundPath(roundId));
+    navigation.rewrite(roundPath(roundId));
   }, [self, roundId, navigation, open]);
 }
 
@@ -255,7 +255,7 @@ function ScorecardActions({
             // 削除は保存と送信の完了を待たず、遷移元へ置き換えて移る。
             onDelete={() => {
               records.remove(roundId);
-              navigation.replace(originPathOf(origin));
+              void navigation.replace(originPathOf(origin));
             }}
           />
         </>
@@ -446,7 +446,7 @@ function CompleteRoundBar({
   );
   const complete = () => {
     records.complete(roundId);
-    navigation.go(ROUNDS_PATH);
+    void navigation.go(ROUNDS_PATH);
   };
   return (
     <div className="border-t bg-card">

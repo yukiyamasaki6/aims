@@ -21,13 +21,16 @@ export type SwHost = {
 export type UpdateActivation = {
   // Service Workerを登録し、制御するService Workerが替わったことを見張る。
   start(): void;
-  // アプリの中のリンクで、その経路へ移る。読み込みの後に新しい版へ替わっていれば、保存を待ってからページ全体を読み込む。替わっていなければ、更新を確かめ、ページを読み込み直さずに移る。
-  // replace: 履歴を積まず、今の履歴を置き換える(どちらの移り方でも)。
-  follow(path: string, replace: boolean): void;
+  // アプリの中のリンクで、その経路へ移る。待っている移動はやめる。表示中と同じURL(パスとクエリ)へは移らず、履歴も積まない。
+  // 表示中と同じ画面(パス)でクエリだけが違うURLへは、履歴を置き換えて移る(同じ画面を開き直すたびに戻る先を増やさない)。
+  // 読み込みの後に新しい版へ替わっていれば、保存を待ってからページ全体を読み込む。替わっていなければ、更新を確かめ、ページを読み込み直さずに移る。
+  follow(path: string): void;
   // 新しい版で今のページを読み込み直す(新しい版が端末の保存の形を上げようとしたとき)。
   // 制御するService Workerが替わっていれば、保存を待ってから直ちに読み込み直す。まだなら更新を確かめ、次に替わったときに読み込み直す。
   reloadToLatest(): void;
 };
+
+const pathnameOf = (path: string) => path.split(/[?#]/, 1)[0];
 
 // アプリの中のリンクの移動を受け持ち、開いたままの画面を新しい版へ移す。
 // 新しい版は届くとすぐに有効になり、表示中の画面は読み込み直さない(古い画面は、読み込みの後にビルドごとのファイルを読まない)。
@@ -45,7 +48,7 @@ export function createUpdateActivation({
   settled: () => Promise<void>;
   navigation: Pick<
     PageNavigation,
-    "go" | "replace" | "load" | "loadReplacing" | "reload"
+    "begin" | "go" | "replace" | "load" | "loadReplacing" | "reload" | "here"
   >;
 }): UpdateActivation {
   let registration: SwRegistration | undefined;
@@ -78,16 +81,23 @@ export function createUpdateActivation({
         })
         .catch(() => {});
     },
-    follow(path, replace) {
+    follow(path) {
+      const isLast = navigation.begin();
+      const [shown] = navigation.here().split("#");
+      if (path === shown) return;
+      const replace = pathnameOf(path) === pathnameOf(shown);
       if (replaced) {
-        void settled().then(() =>
-          replace ? navigation.loadReplacing(path) : navigation.load(path),
-        );
+        void settled().then(() => {
+          // 保存を待つ間に別の操作があれば、移らない。
+          if (!isLast()) return;
+          if (replace) navigation.loadReplacing(path);
+          else navigation.load(path);
+        });
         return;
       }
       checkUpdate();
-      if (replace) navigation.replace(path);
-      else navigation.go(path);
+      if (replace) void navigation.replace(path);
+      else void navigation.go(path);
     },
     reloadToLatest() {
       if (replaced) {

@@ -1,8 +1,9 @@
-export { AppLink, AppLinkProvider } from "./app-link";
+export { AppLink, AppLinkProvider, useBeginMove } from "./app-link";
 export { BACK_CONTROL_CLASS, BackIcon } from "./back-control";
 export {
   createBrowserPageNavigation,
   type PageNavigation,
+  type Preparation,
 } from "./browser-page-navigation";
 export { createBrowserServiceWorker } from "./browser-service-worker";
 export {

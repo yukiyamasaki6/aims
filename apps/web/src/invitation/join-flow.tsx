@@ -72,7 +72,7 @@ function TargetRow({
   );
 }
 
-// 参加の画面。招待の先を照会して示し、「参加」で参加する。URLの招待コードは、ここで正規化する。ユーザー名が無ければ、「参加」を押したときに名前を決めさせ、続けて参加する。参加すると、参加の画面を置き換えて移る。
+// 参加の画面。招待の先を照会して示し、「参加」で参加する。URLの招待コードは、ここで正規化する。ユーザー名が無ければ、「参加」を押したときに名前を決めさせ、続けて参加する。参加すると、参加の画面を置き換えて移る。押した後に画面を移す別の操作があれば、参加しても移らない。
 // 確定している見出し・項目名・文・「参加」は照会を待たずに描き、値の場所だけを棒にする。「参加」はコードだけで動くので、照会中も押せる。照会の後に招待が使えなくなっていれば、使えない表示にする。
 export function JoinFlow<T>({ title, back, ...props }: JoinFlowProps<T>) {
   return (
@@ -113,23 +113,29 @@ function JoinContent<T>({
   const [revoked, setRevoked] = useState(false);
 
   async function press() {
-    const result = await run(
+    const isLast = navigation.begin();
+    const { sent } = await run(
       "join",
       async () => {
         const named = await naming.ensure();
-        return named.status === "ok" ? join(code) : named;
+        if (named.status !== "ok") return { sent: named, moved: false };
+        const sent = await join(code);
+        // 戻る操作で参加の画面に戻らないように、置き換えて移る。
+        const moved =
+          sent.status === "ok" &&
+          sent.data.matched &&
+          isLast() &&
+          (await navigation.replace(joinedPathOf(sent.data.value)));
+        return { sent, moved };
       },
-      (sent) => {
+      ({ sent }) => {
         if (sent.status === "ok" || sent.status === "cancelled") return null;
         return sent.status === "offline" ? "offline" : "joinFailed";
       },
-      (sent) => sent.status === "ok" && sent.data.matched,
+      ({ moved }) => moved,
     );
-    if (result.status !== "ok") return;
-    // 戻る操作で参加の画面に戻らないように、置き換えて移る。
-    if (result.data.matched)
-      navigation.replace(joinedPathOf(result.data.value));
-    else setRevoked(true);
+    if (sent.status === "ok" && "data" in sent && !sent.data.matched)
+      setRevoked(true);
   }
 
   // 招待の先の照会の結果で変わる本文。

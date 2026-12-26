@@ -6,7 +6,7 @@ import type { Teams } from "./teams";
 
 type TeamsContextValue = {
   teams: Teams;
-  navigation: Pick<PageNavigation, "go" | "replace">;
+  navigation: Pick<PageNavigation, "begin" | "go" | "replace">;
 };
 
 const TeamsContext = createContext<TeamsContextValue | null>(null);

@@ -5,36 +5,43 @@ import {
   createContext,
   type ReactNode,
   useContext,
+  useMemo,
 } from "react";
 
-// アプリの中のリンクを押したときに、その経路へ移る処理。replace: 履歴を積まず、今の履歴を置き換える。
-type Follow = (path: string, replace: boolean) => void;
+type LinkOperations = {
+  // アプリの中のリンクを押したときに、その経路へ移る処理。
+  follow: (path: string) => void;
+  // 移動の持ち主を通さずに画面を移す・覆う操作(ロゴのリンク、設定を開く)の始まり。待っている移動をやめる。
+  begin?: () => void;
+};
 
-const FollowContext = createContext<Follow | null>(null);
+const LinkContext = createContext<LinkOperations | null>(null);
 
-// アプリの中のリンクを押したときの移動(新しい版への切り替えを含む)を、入口から渡す。
+// アプリの中のリンクを押したときの移動(新しい版への切り替えを含む)と、待っている移動をやめる処理を、入口から渡す。
 export function AppLinkProvider({
   follow,
+  begin,
   children,
-}: {
-  follow: Follow;
-  children: ReactNode;
-}) {
-  return (
-    <FollowContext.Provider value={follow}>{children}</FollowContext.Provider>
-  );
+}: LinkOperations & { children: ReactNode }) {
+  const value = useMemo(() => ({ follow, begin }), [follow, begin]);
+  return <LinkContext.Provider value={value}>{children}</LinkContext.Provider>;
 }
 
-// アプリの中の画面へのリンク。押すと、ページを読み込み直さずに移る(移る方法は入口が決める)。
-// 修飾キーつきの押下(別のタブ・ウィンドウで開く操作など)は、ブラウザに任せる。表示中と同じURL(パスとクエリ)へは移らず、履歴も積まない。
-// 表示中と同じ画面(パス)でクエリだけが違うURLへは、履歴を置き換えて移る(同じ画面を開き直すたびに戻る先を増やさない)。
+const nothing = () => {};
+
+export function useBeginMove(): () => void {
+  return useContext(LinkContext)?.begin ?? nothing;
+}
+
+// アプリの中の画面へのリンク。押すと、ページを読み込み直さずに移る(移り方は`follow`が決める)。
+// 修飾キーつきの押下(別のタブ・ウィンドウで開く操作など)は、ブラウザに任せる。
 export function AppLink({
   href,
   onClick,
   ...props
 }: ComponentProps<"a"> & { href: string }) {
-  const follow = useContext(FollowContext);
-  if (!follow) throw new Error("AppLinkProvider がありません。");
+  const operations = useContext(LinkContext);
+  if (!operations) throw new Error("AppLinkProvider がありません。");
   return (
     <a
       {...props}
@@ -44,9 +51,7 @@ export function AppLink({
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
           return;
         event.preventDefault();
-        const { pathname, search } = window.location;
-        if (href === pathname + search) return;
-        follow(href, new URL(href, window.location.href).pathname === pathname);
+        operations.follow(href);
       }}
     />
   );

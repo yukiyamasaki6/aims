@@ -47,7 +47,7 @@ function composeApp() {
   const storage = createStorage();
   const clock = createBrowserClock();
   const connectivity = createBrowserConnectivity();
-  const pageNavigation = createBrowserPageNavigation();
+  const pageNavigation = createBrowserPageNavigation(() => null);
   const authenticator = createAuthenticator(createClient);
   const localIdentity = createLocalIdentity({
     storage,
@@ -154,12 +154,13 @@ function composeApp() {
       const destination = redirectOf({ pathname, search, hash }, signedIn);
       if (destination !== null) pageNavigation.loadReplacing(destination);
     },
-    // 記録の利用者(この文書の間、変わらない)を端末の識別情報から決め、サインイン済みなら記録を始めてから、識別情報の追従と、版の切替の見張りを始める。追従をやめる関数を返す。
+    // 記録の利用者(この文書の間、変わらない)を端末の識別情報から決め、サインイン済みなら記録を始めてから、識別情報の追従と、版の切替の見張りと、画面の移動を始める。追従と移動をやめる関数を返す。
     // サインアウト状態の文書は記録を始めない(記録を使う画面は見せない)。サインインは文書を読み込み直し(`session`)、読み込み直した文書が記録を始める。
     start: () => {
       const user = localIdentity.read();
       if (user !== null) rounds.start(user);
       activation.start();
+      const stopNavigation = pageNavigation.start();
       const stopIdentity = localIdentity.start();
       // サインインの通知で、端末にユーザー名の写しが無ければ読んでおく。
       // オンライン復帰の待ちは1つだけ持ち、止めるときに解く。
@@ -174,6 +175,7 @@ function composeApp() {
         stopWaiting();
         stopWarming();
         stopIdentity();
+        stopNavigation();
       };
     },
   };
@@ -214,7 +216,10 @@ export function RootClientEntry({ children }: { children: ReactNode }) {
                         notices={notices}
                         closedStore={app.closedNotices}
                       >
-                        <AppLinkProvider follow={app.follow}>
+                        <AppLinkProvider
+                          follow={app.follow}
+                          begin={app.pageNavigation.begin}
+                        >
                           <ContactProvider contact={app.contact}>
                             {children}
                           </ContactProvider>

@@ -7,7 +7,7 @@ import type { BrowserInvitation } from "./browser-invitation";
 // 招待の受け渡しの機能と、コードの入力・参加の後の移動。
 type InvitationContextValue = {
   invitation: BrowserInvitation;
-  navigation: Pick<PageNavigation, "go" | "replace">;
+  navigation: Pick<PageNavigation, "begin" | "go" | "replace">;
 };
 
 const InvitationContext = createContext<InvitationContextValue | null>(null);

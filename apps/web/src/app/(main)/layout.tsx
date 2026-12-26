@@ -23,7 +23,7 @@ import {
   TEAMS_PATH,
 } from "@/routes";
 import { useSession } from "@/session";
-import { LeftPanel, useSettingsRoute } from "@/shell";
+import { LeftPanel, useBeginMove, useSettingsRoute } from "@/shell";
 import {
   TeamJoinScreen,
   TeamScreen,
@@ -62,12 +62,17 @@ export default function MainLayout() {
   useEffect(() => session.watch(), [session]);
   // 設定パネルの開閉と表示は、URLのハッシュと履歴から決める。
   const settings = useSettingsRoute();
+  const begin = useBeginMove();
 
   // 設定パネルの入口はLeftPanelの外(兄弟)に描く。LeftPanelが本文領域に渡すメニューの文脈を受けず、項目の画面のヘッダーにメニューボタンを出さないため。
   return (
     <div className="flex h-full overflow-hidden">
       <LeftPanel
-        onOpenSettings={settings.open}
+        onOpenSettings={() => {
+          // パネルはURLのハッシュで開くので、下の画面が後から移ると閉じる。待っている移動をやめる。
+          begin();
+          settings.open();
+        }}
         onOpen={refreshTeams}
         teamSection={(onNavigate) => <TeamSection onNavigate={onNavigate} />}
       >

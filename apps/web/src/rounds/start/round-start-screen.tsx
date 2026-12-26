@@ -86,13 +86,20 @@ export function RoundStartScreen() {
 }
 
 // 選んでいるプリセット(無ければプリセット無し)でラウンドを開始する操作と、近射を始める操作。開始の手続きが詳細の画面へ移す。
-// 押した後は、どちらの操作も処理中を戻さない。画面が替わるまでこの部品は残り、戻すと替わる前に再び押せるため。
+// 押した後は、移らないと決まったときだけ処理中を戻す。移ったときに戻すと、画面が替わる前に再び押せるため。
 function StartBar({ selected }: { selected: Preset | null }) {
   const t = useTranslations("rounds");
   const roundStart = useRoundStart();
   const [submitting, setSubmitting] = useState<"round" | "blankBale" | null>(
     null,
   );
+  async function begin(
+    operation: "round" | "blankBale",
+    start: () => Promise<boolean>,
+  ) {
+    setSubmitting(operation);
+    if (!(await start())) setSubmitting(null);
+  }
   return (
     <div className="border-t bg-card shadow-lg">
       <div className="mx-auto flex w-full max-w-xl flex-col gap-2 p-4">
@@ -105,10 +112,7 @@ function StartBar({ selected }: { selected: Preset | null }) {
             busy={submitting !== null}
             spinner={submitting === "blankBale"}
             data-testid="blank-bale-start-button"
-            onClick={() => {
-              setSubmitting("blankBale");
-              roundStart.startBlankBale();
-            }}
+            onClick={() => void begin("blankBale", roundStart.startBlankBale)}
           >
             {t("startBlankBale")}
           </BusyButton>
@@ -118,10 +122,9 @@ function StartBar({ selected }: { selected: Preset | null }) {
             spinner={submitting === "round"}
             data-testid="round-start-button"
             className="min-w-0 flex-1"
-            onClick={() => {
-              setSubmitting("round");
-              roundStart.start(selected);
-            }}
+            onClick={() =>
+              void begin("round", () => roundStart.start(selected))
+            }
           >
             <span className="truncate">
               {selected
