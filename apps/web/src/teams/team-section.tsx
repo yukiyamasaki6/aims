@@ -57,8 +57,7 @@ export function TeamSection({ onNavigate }: { onNavigate: () => void }) {
                     href={teamPath(team.id)}
                     onNavigate={onNavigate}
                   >
-                    {/* 文字の始まりを、アイコンのある項目の文字にそろえる。 */}
-                    <span className="min-w-0 truncate pl-7">{team.name}</span>
+                    <span className="min-w-0 truncate">{team.name}</span>
                   </LeftPanelItem>
                 </li>
               ))}
@@ -79,7 +78,7 @@ function TeamRowsSkeleton() {
   return (
     <div role="status" aria-busy="true">
       {SKELETON_ROWS.map((row) => (
-        <div key={row} className="flex h-11 items-center pr-3 pl-10">
+        <div key={row} className="flex h-11 items-center px-3">
           <Skeleton className="h-4 w-28" />
         </div>
       ))}
