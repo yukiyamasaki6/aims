@@ -39,8 +39,8 @@ afterEach(() => {
 // ドロワーの開き口はScreenFrameが置くため、ヘッダー枠を描く子を持たせる。
 const TEAM_ROW_PATH = "/teams/123e4567-e89b-12d3-a456-426614174000";
 
-// 所属するチームの行の代役。行は`teams`が持つので、パネルの項目の部品で1行を返す。
-const teamItems = (onNavigate: () => void) => (
+// 「チーム」のまとまりの代役。まとまりは`teams`が持つので、パネルの項目の部品で1行を返す。
+const teamSection = (onNavigate: () => void) => (
   <LeftPanelItem href={TEAM_ROW_PATH} onNavigate={onNavigate}>
     朝練
   </LeftPanelItem>
@@ -58,7 +58,7 @@ function PanelWithFrame({
       <LeftPanel
         onOpenSettings={onOpenSettings}
         onOpen={onOpen}
-        teamItems={teamItems}
+        teamSection={teamSection}
       >
         <ScreenFrame title="ホーム">
           <p>本文</p>
@@ -127,7 +127,6 @@ function drawerLink(
     | "leftPanelStartRound"
     | "leftPanelHome"
     | "leftPanelHistory"
-    | "leftPanelTeams"
     | "leftPanelSettings",
 ) {
   return within(drawerPanel()).getByRole("link", {
@@ -189,7 +188,7 @@ describe("LeftPanel", () => {
           <LeftPanel
             onOpenSettings={() => {}}
             onOpen={() => {}}
-            teamItems={teamItems}
+            teamSection={teamSection}
           >
             <p>本文</p>
           </LeftPanel>
@@ -489,7 +488,6 @@ describe("LeftPanel", () => {
     it.each([
       ["leftPanelHome"],
       ["leftPanelHistory"],
-      ["leftPanelTeams"],
       ["leftPanelSettings"],
     ] as const)("列の%sの項目を押しても、列は閉じない", async (name) => {
       // Given
@@ -582,11 +580,10 @@ describe("LeftPanel", () => {
     });
   });
 
-  describe("ホーム・点数一覧・チームの項目", () => {
+  describe("ホーム・点数一覧の項目", () => {
     it.each([
       [ROUNDS_PATH, "leftPanelHome"],
       [ROUNDS_HISTORY_PATH, "leftPanelHistory"],
-      [TEAMS_PATH, "leftPanelTeams"],
     ] as const)(
       "パスが%sのとき、%sの項目だけが現在のページになり、項目の行き先はそのパスである",
       (pathname, current) => {
@@ -622,11 +619,7 @@ describe("LeftPanel", () => {
       },
     );
 
-    it.each([
-      ["leftPanelHome"],
-      ["leftPanelHistory"],
-      ["leftPanelTeams"],
-    ] as const)(
+    it.each([["leftPanelHome"], ["leftPanelHistory"]] as const)(
       "ハンバーガーでドロワーを開き、%sの項目を押すと、ドロワーが閉じる",
       async (name) => {
         // Given
@@ -643,28 +636,33 @@ describe("LeftPanel", () => {
     );
   });
 
-  describe("チームの見出しと行", () => {
+  describe("チームのまとまり", () => {
     it.each([
-      ["ドロワー", drawerPanel, drawerCloseButton],
-      ["列", railPanel, railCloseButton],
+      ["ドロワー", drawerPanel],
+      ["列", railPanel],
     ])(
-      "%sに、名前が「チーム」で/teamsへのリンクを1つと、渡した行を描き、作成だけの操作は置かない",
-      (_name, panel, closeButton) => {
+      "%sは、渡したまとまりを点数一覧の後で設定の前に描き、/teamsへのリンクを自分では持たない",
+      (_name, panel) => {
         // Given
 
         // When
         render(<PanelWithFrame />, { wrapper: IntlTestProvider });
 
         // Then
-        const headings = within(panel())
-          .getAllByRole("link")
-          .filter((link) => link.getAttribute("href") === TEAMS_PATH);
-        expect(headings).toHaveLength(1);
-        expect(headings[0]).toHaveAccessibleName("チーム");
+        const links = within(panel()).getAllByRole("link");
+        const row = within(panel()).getByRole("link", { name: "朝練" });
+        const history = within(panel()).getByRole("link", {
+          name: navigationText("leftPanelHistory"),
+        });
+        const settings = within(panel()).getByRole("link", {
+          name: navigationText("leftPanelSettings"),
+        });
+        expect(links.indexOf(row)).toBeGreaterThan(links.indexOf(history));
+        expect(links.indexOf(row)).toBeLessThan(links.indexOf(settings));
+        expect(row).toHaveAttribute("href", TEAM_ROW_PATH);
         expect(
-          within(panel()).getByRole("link", { name: "朝練" }),
-        ).toHaveAttribute("href", TEAM_ROW_PATH);
-        expect(within(panel()).getAllByRole("button")).toEqual([closeButton()]);
+          links.filter((link) => link.getAttribute("href") === TEAMS_PATH),
+        ).toEqual([]);
       },
     );
 

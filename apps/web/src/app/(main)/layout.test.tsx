@@ -326,6 +326,28 @@ describe("MainLayout", () => {
       expect(rows("夜練")).toHaveLength(2);
     });
 
+    it("ドロワーの見出し「チーム」を押すと、ドロワーと列の両方で行と「チームに参加」が無くなり、ドロワーは開いたままである", async () => {
+      // Given
+      const user = userEvent.setup();
+      await open();
+      await user.click(buttons("leftPanelOpenMenu")[0]);
+      await flush();
+      // jsdomはCSSを当てないため、開いたドロワーは本文領域のinertで確かめる。
+      const inertBefore = document.querySelector("[inert]") !== null;
+      expect(rows("チームに参加")).toHaveLength(2);
+
+      // When
+      await user.click(
+        screen.getAllByRole("button", { name: "チーム" })[0] as HTMLElement,
+      );
+
+      // Then
+      expect(rows("朝練")).toHaveLength(0);
+      expect(rows("チームに参加")).toHaveLength(0);
+      expect(inertBefore).toBe(true);
+      expect(document.querySelector("[inert]")).not.toBeNull();
+    });
+
     it("同じパスで描き直しても、一覧を読み直さない", async () => {
       // Given
       const view = await open();

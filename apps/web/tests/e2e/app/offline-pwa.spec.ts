@@ -259,7 +259,7 @@ test.describe("認証済みで開く", () => {
     await expect(page.getByTestId("round-start-button")).toBeVisible();
     await panel
       .getByRole("link", {
-        name: navigationText("leftPanelTeams"),
+        name: "チームに参加",
         exact: true,
       })
       .click();
@@ -302,7 +302,7 @@ test.describe("認証済みで開く", () => {
       [page, other].map((tab) =>
         tab
           .getByRole("link", {
-            name: navigationText("leftPanelTeams"),
+            name: "チームに参加",
             exact: true,
           })
           .click(),

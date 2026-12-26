@@ -7,6 +7,7 @@ import {
   createFakeConnectivity,
   createManualClock,
 } from "@/signals/signals-test-helpers";
+import { createStorage } from "@/storage";
 import { createTeams, type Teams } from "./teams";
 import {
   createTeamsRig,
@@ -55,6 +56,7 @@ function setupRaw(
       clock: createManualClock(),
     }),
     connectivity,
+    storage: createStorage(),
   });
   return { teams, database };
 }

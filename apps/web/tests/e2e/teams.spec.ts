@@ -73,10 +73,14 @@ async function removeMember(page: Page, name: string) {
 // 招待のダイアログの、招待コードの表示。
 const inviteCodeShown = (page: Page) => page.getByTestId("invite-code");
 
-// 左のパネルの縦の列(画面は広い幅)。所属するチームの行と「チーム」の見出しを持つ。
+// 左のパネルの縦の列(画面は広い幅)。「チーム」の見出し、所属するチームの行、「チームに参加」を持つ。
 const panel = (page: Page) => page.getByRole("complementary");
 const panelTeam = (page: Page, name: string) =>
   panel(page).getByRole("link", { name, exact: true });
+
+const panelHeading = (page: Page) =>
+  panel(page).getByRole("button", { name: "チーム", exact: true });
+const panelJoin = (page: Page) => panelTeam(page, JOIN_SCREEN_TITLE);
 
 // /teamsの招待コードの欄にコードを入れて、参加の画面へ進む。
 async function enterInviteCode(page: Page, code: string) {
@@ -283,7 +287,7 @@ test("管理者がメンバーの権限の選択を開いたまま、その行�
   await expect(page.getByText(t("memberCount", { count: "1" }))).toBeVisible();
 });
 
-test("所属していないチームのURLを開くと戻る操作のない見つからない表示になり、左パネルの「チーム」を押すと「チームに参加」の画面が表示される", async ({
+test("所属していないチームのURLを開くと戻る操作のない見つからない表示になり、左パネルの「チームに参加」を押すと「チームに参加」の画面が表示される", async ({
   page,
 }) => {
   const admin = await createOtherUser("e2e-team-hidden");
@@ -297,13 +301,8 @@ test("所属していないチームのURLを開くと戻る操作のない見�
   await expect(page.getByText(t("notFound"))).toBeVisible();
   await expect(page.getByRole("link", { name: t("back") })).toHaveCount(0);
 
-  // 左パネルの「チーム」の見出しから、参加と作成の画面へ移る。
-  await panel(page)
-    .getByRole("link", {
-      name: navigationText("leftPanelTeams"),
-      exact: true,
-    })
-    .click();
+  // 左パネルの「チームに参加」から、参加と作成の画面へ移る。
+  await panelJoin(page).click();
   await expect(page).toHaveURL(/\/teams$/);
   await expect(teamHeading(page, JOIN_SCREEN_TITLE)).toBeVisible();
 });
@@ -330,3 +329,78 @@ test("ほかの利用者がチームから除外した後に画面を移ると�
   await expect(page).toHaveURL(/\/rounds$/);
   await expect(panelTeam(page, "朝練")).toHaveCount(0);
 });
+
+test("左パネルの見出し「チーム」を押すと画面を移らずに行と「チームに参加」が隠れ、再読み込みしても閉じたままで、もう一度押すと両方出る", async ({
+  page,
+}) => {
+  const viewer = await createPreparedUser(page, "e2e-team-fold");
+  await nameUser(viewer, "佐藤");
+  await createTeam(viewer, "朝練");
+
+  await page.goto("/rounds");
+  await waitForHydration(page);
+  await expect(panelTeam(page, "朝練")).toBeVisible();
+  await expect(panelJoin(page)).toBeVisible();
+
+  // 見出しを押して閉じる。画面は移らない。
+  await panelHeading(page).click();
+  await expect(panelHeading(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(panelTeam(page, "朝練")).toHaveCount(0);
+  await expect(panelJoin(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/rounds$/);
+
+  // 再読み込みしても閉じたままである。
+  await page.reload();
+  await waitForHydration(page);
+  await expect(panelHeading(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(panelTeam(page, "朝練")).toHaveCount(0);
+  await expect(panelJoin(page)).toHaveCount(0);
+
+  // もう一度押すと、両方出る。
+  await panelHeading(page).click();
+  await expect(panelTeam(page, "朝練")).toBeVisible();
+  await expect(panelJoin(page)).toBeVisible();
+});
+
+for (const { label, viewport } of [
+  { label: "広い画面の縦の列", viewport: { width: 1280, height: 720 } },
+  {
+    label: "横向きのスマートフォンのドロワー",
+    viewport: { width: 667, height: 375 },
+  },
+]) {
+  test(`所属が画面の高さを超えても、${label}で、スクロールせずに「設定」と閉じる操作が画面の中にあり、「チームに参加」を押して移れる`, async ({
+    page,
+  }) => {
+    const viewer = await createPreparedUser(page, "e2e-team-many");
+    await nameUser(viewer, "佐藤");
+    for (let index = 1; index <= 20; index += 1) {
+      await createTeam(viewer, `チーム${String(index).padStart(2, "0")}`);
+    }
+    await page.setViewportSize(viewport);
+    await page.goto("/rounds");
+    await waitForHydration(page);
+    if (viewport.width < 768) {
+      await button(page, navigationText("leftPanelOpenMenu")).click();
+    }
+    await expect(panelTeam(page, "チーム20")).toBeAttached();
+
+    await expect(
+      panel(page).getByRole("link", {
+        name: navigationText("leftPanelSettings"),
+        exact: true,
+      }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(
+      panel(page).getByRole("button", {
+        name: navigationText("leftPanelCloseMenu"),
+        exact: true,
+      }),
+    ).toBeInViewport({ ratio: 1 });
+    // 前提として、一覧は画面に収まらない。
+    await expect(panelJoin(page)).not.toBeInViewport();
+
+    await panelJoin(page).click();
+    await expect(page).toHaveURL(/\/teams$/);
+  });
+}

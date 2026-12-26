@@ -17,6 +17,7 @@ import {
   createManualClock,
   type FakeConnectivity,
 } from "@/signals/signals-test-helpers";
+import { createStorage } from "@/storage";
 import type { ServerPeopleTeam } from "./people";
 import type { ServerTeam, TeamRole } from "./team";
 import {
@@ -356,6 +357,7 @@ export function createTeamsRig(
     database: fake.database,
     content,
     connectivity,
+    storage: createStorage(),
   });
   const profile = createProfile({
     database: fake.database as unknown as Parameters<

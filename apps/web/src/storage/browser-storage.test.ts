@@ -128,6 +128,7 @@ describe("eraseUser", () => {
     localStorage.setItem("aims:account-summary", "{}");
     localStorage.setItem("aims:local-user-id", "user-1");
     localStorage.setItem("aims:closed-notices", "[]");
+    localStorage.setItem("aims:teams-section", "closed");
     sessionStorage.setItem("aims:closed-notices", "[]");
     sessionStorage.setItem("aims:history-view", "{}");
     const storage = createStorage();
@@ -142,6 +143,7 @@ describe("eraseUser", () => {
       "aims:local-user-id",
       "aims:reference:presets:user-2",
       "aims:reference:target-faces:user-2",
+      "aims:teams-section",
     ]);
     expect(Object.keys({ ...sessionStorage }).sort()).toEqual([
       "aims:closed-notices",
