@@ -21,7 +21,7 @@ import {
   useRoundCardLeave,
 } from "@/rounds";
 import { ScreenFrame } from "@/shell";
-import type { People } from "@/teams";
+import { useTeamList } from "@/teams";
 import { FetchState, WaitingSpinner } from "@/ui";
 import { useHistory } from "./history-context";
 import { HistoryControls } from "./history-controls";
@@ -36,7 +36,11 @@ import {
   isHistoryReturn,
   visibleItemsOf,
 } from "./list";
-import { type MoreStatus, useHistoryPages } from "./use-history-pages";
+import {
+  type MoreStatus,
+  type PagesView,
+  useHistoryPages,
+} from "./use-history-pages";
 
 // 履歴。サーバーで完了と記録されたラウンドを、ページごとに取得して表示する。取得の成功時だけラウンドを出す。
 export function HistoryScreen() {
@@ -75,18 +79,17 @@ function useHistoryFilter() {
 // 条件(`input`)を持たないのは、静的な枠の代替表示だけで、出力・フィルターの操作と条件のタグを出さない。
 function HistoryFrame({
   input,
-  people = null,
   onApply,
   scrollRef,
   children,
 }: {
   input?: HistoryInput;
-  people?: People | null;
   onApply?: (input: HistoryInput) => void;
   scrollRef?: RefObject<HTMLDivElement | null>;
   children: ReactNode;
 }) {
   const t = useTranslations("rounds");
+  const teams = useTeamList();
   const panelId = useId();
   const { open, formKey, close, toggle, restart } = useHistoryFilter();
   const apply = (next: HistoryInput) => onApply?.(next);
@@ -108,7 +111,7 @@ function HistoryFrame({
             <HistoryFilterForm
               key={formKey}
               input={input}
-              people={people}
+              teams={teams}
               onApply={(next) => {
                 apply(next);
                 // 検索を押した時点の向きで決める。縦長は閉じ、横長は開いたまま。
@@ -122,7 +125,7 @@ function HistoryFrame({
           {input && (
             <HistoryFilterTags
               input={input}
-              people={people}
+              teams={teams}
               applyInput={(next) => {
                 apply(next);
                 restart();
@@ -158,7 +161,7 @@ function HistoryTail({
     <div ref={tailRef}>
       <WaitingSpinner waiting={more.status === "loading"} />
       {(more.status === "offline" || more.status === "error") && (
-        <FetchState view={more} retrying={false} onRetry={onRetry} />
+        <FetchState view={more} retrying={more.retrying} onRetry={onRetry} />
       )}
     </div>
   );
@@ -205,7 +208,7 @@ type HistoryContent =
   | { rounds: HistoryListItem[]; hasMore: boolean; rest: null }
   | {
       rounds: null;
-      rest: { status: "loading" } | { status: "offline" | "error" };
+      rest: Exclude<PagesView, { status: "ok" }>;
     };
 
 function contentOf(
@@ -245,7 +248,9 @@ function HistoryScreenBody() {
   // カードから削除したラウンドは、端末の一覧の削除済みに入り、表示から除かれる。
   const { requestDelete, dialog: deleteDialog } = useRoundCardDelete();
   // 抜けたラウンドは仲間のラウンドとして残る場合があるため、除かずに先頭のページから取り直す。
-  const { requestLeave, dialog: leaveDialog } = useRoundCardLeave(pages.retry);
+  const { requestLeave, dialog: leaveDialog } = useRoundCardLeave(
+    pages.restart,
+  );
   const content = contentOf(pages, local);
   const shown = content.rest === null;
   const { restoreScroll } = pages;
@@ -255,19 +260,14 @@ function HistoryScreenBody() {
   }, [shown, restoreScroll]);
 
   return (
-    <HistoryFrame
-      input={input}
-      people={pages.people}
-      onApply={applyInput}
-      scrollRef={scrollRef}
-    >
+    <HistoryFrame input={input} onApply={applyInput} scrollRef={scrollRef}>
       <div>
         {/* 一覧の本体。取得の状態、0件、カードと末尾。 */}
         <WaitingSpinner waiting={content.rest?.status === "loading"} />
         {content.rest?.status === "loading" ? null : content.rest ? (
           <FetchState
             view={content.rest}
-            retrying={false}
+            retrying={content.rest.retrying}
             onRetry={pages.retry}
           />
         ) : content.rounds.length === 0 && !content.hasMore ? (

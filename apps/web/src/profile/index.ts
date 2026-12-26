@@ -2,4 +2,8 @@
 export { createProfile, type UserNameStore } from "./profile";
 export { ProfileProvider } from "./profile-context";
 export { type Naming, useNaming } from "./use-naming";
-export { useUserName, useUserNameInput } from "./use-user-name";
+export {
+  useSavedUserName,
+  useUserName,
+  useUserNameInput,
+} from "./use-user-name";

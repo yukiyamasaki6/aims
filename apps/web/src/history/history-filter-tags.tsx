@@ -1,7 +1,7 @@
 import { X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useOptionLabels } from "@/rounds";
-import type { People } from "@/teams";
+import type { PeopleTeam } from "@/teams";
 import type { HistoryInput, HistorySortDirection } from "./input";
 import {
   type HistoryTagKind,
@@ -9,11 +9,11 @@ import {
   historyTagKindsOf,
 } from "./tags";
 
-// チームのタグの文字。チーム名だけにし、選択肢を持っていない間は「チーム」にする。
-function useTeamText(people: People | null) {
+// チームのタグの文字。チーム名だけにし、チームの一覧をまだ読めていない間は「チーム」にする。
+function useTeamText(teams: PeopleTeam[] | null) {
   const t = useTranslations("rounds");
   return (teamId: string | null) => {
-    const team = people?.teams.find((candidate) => candidate.id === teamId);
+    const team = teams?.find((candidate) => candidate.id === teamId);
     return team ? team.name : t("historyFilterTeam");
   };
 }
@@ -21,12 +21,12 @@ function useTeamText(people: People | null) {
 // タグの文字。期間は両端をそのまま出し、指定のない側は空にする。タグは既定でない種類だけに出すため、得点順・種別・弓種・区分・天気・風の値はnullでない。
 function useTagText(
   input: HistoryInput,
-  people: People | null,
+  teams: PeopleTeam[] | null,
 ): (kind: HistoryTagKind) => string {
   const t = useTranslations("rounds");
   const { formatLabel, bowTypeLabel, categoryLabel, weatherLabel, windLabel } =
     useOptionLabels();
-  const teamText = useTeamText(people);
+  const teamText = useTeamText(teams);
   const { teamId, dateFrom, dateTo, dateDirection, scoreDirection } = input;
   const texts: Record<HistoryTagKind, () => string> = {
     unit: () => t("historyTagUnit"),
@@ -67,14 +67,14 @@ function FilterTag({ text, onRemove }: { text: string; onRemove: () => void }) {
 // 一覧の表示領域の最上部に並べる、適用中の条件のタグ。「×」を押すと、その条件を外した入力値を確定する。既定の条件だけのときは何も出さない。
 export function HistoryFilterTags({
   input,
-  people,
+  teams,
   applyInput,
 }: {
   input: HistoryInput;
-  people: People | null;
+  teams: PeopleTeam[] | null;
   applyInput: (input: HistoryInput) => void;
 }) {
-  const textOf = useTagText(input, people);
+  const textOf = useTagText(input, teams);
   const kinds = historyTagKindsOf(input);
   if (kinds.length === 0) return null;
   return (

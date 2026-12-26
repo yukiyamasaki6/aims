@@ -116,17 +116,15 @@ function useDrawerEscape(active: boolean, onClose: () => void) {
 }
 
 // children: 本文領域。onOpenSettings: 設定パネルを開く操作(入口が設定の経路の操作から渡す)。
-// teamSection: 点数一覧の下の「チーム」のまとまり(入口が渡す)。onOpen: ドロワーか列を開いたときに呼ぶ。
+// teamSection: 点数一覧の下の「チーム」のまとまり(入口が渡す)。
 export function LeftPanel({
   children,
   onOpenSettings,
   teamSection,
-  onOpen,
 }: {
   children: ReactNode;
   onOpenSettings: () => void;
   teamSection: PanelNav["teamSection"];
-  onOpen: () => void;
 }) {
   // 画面の幅768px未満のドロワーと、768px以上の縦の列は別の枠で、それぞれの開閉を持つ。初期値は固定で、幅で分岐しない。
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -173,14 +171,8 @@ export function LeftPanel({
       <ContentArea
         inert={modal}
         railOpen={railOpen}
-        onOpenDrawer={() => {
-          setDrawerOpen(true);
-          onOpen();
-        }}
-        onOpenRail={() => {
-          setRailOpen(true);
-          onOpen();
-        }}
+        onOpenDrawer={() => setDrawerOpen(true)}
+        onOpenRail={() => setRailOpen(true)}
       >
         {children}
       </ContentArea>

@@ -63,6 +63,7 @@ function composeApp() {
   const storage = createStorage();
   const clock = createBrowserClock();
   const connectivity = createBrowserConnectivity();
+  const visibility = createBrowserVisibility();
   // 画面の準備は、それぞれの能力が持つ。移動の持ち主は、移るときに初めて準備を呼ぶので、能力より先に作る。
   const pageNavigation = createBrowserPageNavigation((path) => {
     const url = new URL(path, window.location.href);
@@ -94,11 +95,14 @@ function composeApp() {
     content,
     connectivity,
     store: userNames,
+    // チームの一覧は、メンバーとして自分の名前も持つ。
+    onChanged: () => teams.list.refresh(),
   });
   const teams = createTeams({
     database: createDatabase<"teams">(),
     content,
     connectivity,
+    visibility,
     storage,
   });
   // 退会のときの端末の記録の消去は、生成のときに保存の登録表へ登録する。
@@ -109,7 +113,7 @@ function composeApp() {
     database: createDatabase<"rounds">(),
     sessionReader: authenticator,
     connectivity,
-    visibility: createBrowserVisibility(),
+    visibility,
     clock,
     ids: createBrowserUniqueIds(),
     pageNavigation,
@@ -122,7 +126,6 @@ function composeApp() {
     pageNavigation,
     connectivity,
     clock,
-    teams,
     rounds,
   });
   // 新しい版への切替。ページを読み込む前に、記録の保存の完了を待つ。保存の形式を上げる版が別のタブで開いたら、新しい版で読み込み直す。
@@ -174,11 +177,15 @@ function composeApp() {
       const destination = redirectOf({ pathname, search, hash }, signedIn);
       if (destination !== null) pageNavigation.loadReplacing(destination);
     },
-    // 記録の利用者(この文書の間、変わらない)を端末の識別情報から決め、サインイン済みなら記録を始めてから、識別情報の追従と、版の切替の見張りと、画面の移動を始める。追従と移動をやめる関数を返す。
-    // サインアウト状態の文書は記録を始めない(記録を使う画面は見せない)。サインインは文書を読み込み直し(`session`)、読み込み直した文書が記録を始める。
+    // 記録の利用者(この文書の間、変わらない)を端末の識別情報から決め、サインイン済みなら記録とチームの一覧を始めてから、識別情報の追従と、版の切替の見張りと、画面の移動を始める。追従と移動をやめる関数を返す。
+    // サインアウト状態の文書はどちらも始めない(使う画面は見せない)。サインインは文書を読み込み直し(`session`)、読み込み直した文書が記録を始める。
     start: () => {
       const user = localIdentity.read();
-      if (user !== null) rounds.start(user);
+      let stopTeams = () => {};
+      if (user !== null) {
+        rounds.start(user);
+        stopTeams = teams.start();
+      }
       activation.start();
       const stopNavigation = pageNavigation.start();
       const stopIdentity = localIdentity.start();
@@ -196,6 +203,7 @@ function composeApp() {
         stopWarming();
         stopIdentity();
         stopNavigation();
+        stopTeams();
       };
     },
   };

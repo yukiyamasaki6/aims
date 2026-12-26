@@ -28,6 +28,8 @@ export function createProfile(deps: {
   content: ContentFetcher;
   connectivity: Connectivity;
   store: UserNameStore;
+  // 名前の変更を試みた後に呼ぶ(結果が分からないときもあるため、結果の種類によらない)。
+  onChanged: () => void;
 }) {
   const { database, content, store } = deps;
   // 名前を変えた回数。読み込みの間に変えていたら、古い読み込みの結果で写しを戻さない。
@@ -72,6 +74,7 @@ export function createProfile(deps: {
         changes += 1;
         store.write(result.userId, name);
       }
+      deps.onChanged();
       return result;
     },
   };

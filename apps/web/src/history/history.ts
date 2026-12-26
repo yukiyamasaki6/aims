@@ -11,7 +11,6 @@ import {
   type ValueShapeHistory,
   versionedValueOf,
 } from "@/storage";
-import type { People, Teams } from "@/teams";
 import { createCsvFile } from "./csv";
 import { createHistoryQueries, type HistoryDatabase } from "./history-queries";
 import { DEFAULT_HISTORY_INPUT, type HistoryInput } from "./input";
@@ -35,16 +34,13 @@ export type HistoryDeps = {
   pageNavigation: Pick<PageNavigation, "rewrite" | "here">;
   connectivity: Connectivity;
   clock: Clock;
-  // 「チーム」「ユーザー」の選択肢の元。
-  teams: Pick<Teams, "fetchPeople">;
   // 読める範囲が変わった通知(戻ったときの表示の記憶を捨てる)と、CSVの的の一覧の取得。
   rounds: Pick<Rounds, "onAccessChanged" | "fetchTargetFaces">;
 };
 
-// 戻ったときの表示。連結したページ、「チーム」「ユーザー」の選択肢(取得できていなければnull)、スクロールの位置。
+// 戻ったときの表示。連結したページと、スクロールの位置。
 export type HistorySnapshot = {
   page: HistoryPage;
-  people: People | null;
   scrollTop: number;
 };
 
@@ -180,8 +176,6 @@ export function createHistory(deps: HistoryDeps) {
 
   return {
     loadPage,
-    // 「チーム」「ユーザー」の選択肢。
-    loadPeople: (): Promise<FetchResult<People>> => deps.teams.fetchPeople(),
     exportRounds,
     // CSVのファイルの名前。呼んだ時点の端末の日時から作る。
     csvFileName: () => csvFileNameOf(clock),
