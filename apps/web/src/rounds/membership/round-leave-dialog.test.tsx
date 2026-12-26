@@ -28,7 +28,7 @@ describe("RoundLeaveDialog", () => {
     // Given
     const user = userEvent.setup();
     const membership = createFakeMembership();
-    const onLeft = vi.fn(async () => true);
+    const onLeft = vi.fn(async () => {});
     const onConfirm = vi.fn(() => onLeft);
     await renderWithMembership(
       <RoundLeaveDialog
@@ -72,7 +72,7 @@ describe("RoundLeaveDialog", () => {
       <RoundLeaveDialog
         onClose={() => {}}
         roundId="round-1"
-        onConfirm={() => async () => true}
+        onConfirm={() => async () => {}}
       />,
       membership,
     );

@@ -42,7 +42,7 @@ describe("createMembership", () => {
         log.push(`通知:${harness.records.round(roundId).kind}`),
       );
 
-      const moving = Promise.withResolvers<boolean>();
+      const moving = Promise.withResolvers<void>();
       const onLeft = vi.fn((_newRoundId: string | null) => {
         log.push(`動き:${harness.records.round(roundId).kind}`);
         return moving.promise;
@@ -53,7 +53,7 @@ describe("createMembership", () => {
       await vi.waitFor(() => expect(onLeft).toHaveBeenCalled());
       await new Promise((resolve) => setTimeout(resolve));
       log.push(`移る間:${harness.records.round(roundId).kind}`);
-      moving.resolve(true);
+      moving.resolve();
       const outcome = await leaving;
       log.push(`後:${harness.records.round(roundId).kind}`);
 
@@ -81,7 +81,7 @@ describe("createMembership", () => {
       harness.membership.onAccessChanged(() =>
         log.push(`通知:${harness.records.round(roundId).kind}`),
       );
-      const moving = Promise.withResolvers<boolean>();
+      const moving = Promise.withResolvers<void>();
       const onLeft = vi.fn((_newRoundId: string | null) => {
         log.push(`動き:${harness.records.round(roundId).kind}`);
         return moving.promise;
@@ -92,7 +92,7 @@ describe("createMembership", () => {
       await vi.waitFor(() => expect(onLeft).toHaveBeenCalled());
       await new Promise((resolve) => setTimeout(resolve));
       log.push(`移る間:${harness.records.round(roundId).kind}`);
-      moving.resolve(true);
+      moving.resolve();
       const outcome = await leaving;
       log.push(`後:${harness.records.round(roundId).kind}`);
       await harness.fetch.single.requested();
@@ -110,20 +110,6 @@ describe("createMembership", () => {
         ["split_round", { p_round_id: roundId }],
       ]);
       expect(harness.fetch.single.log).toEqual([roundId, "round-new"]);
-    });
-
-    it("画面が渡した動きが、移らなかったことを返すと、保持を終えた後に元のラウンドを1回取り直す", async () => {
-      // Given
-      const harness = await createMembershipHarness();
-      const roundId = await openRound(harness);
-
-      // When
-      await harness.membership.leave(roundId, false, async () => false);
-      await harness.fetch.single.requested();
-
-      // Then
-      expect(harness.records.round(roundId).kind).toBe("unready");
-      expect(harness.fetch.single.log).toEqual([roundId, roundId]);
     });
 
     it("記録を複製する指定でも、このタブに未送信の記録があれば、送らずに理由を返し、動きも通知も保持の終了もしない", async () => {

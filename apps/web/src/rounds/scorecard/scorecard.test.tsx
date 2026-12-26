@@ -1332,35 +1332,72 @@ describe("完了・削除・外れる", () => {
     );
   });
 
-  it("外れる応答を待つ間に別の操作があれば、外れても移らず、移らなかったことを返して、確認のダイアログを閉じる", async () => {
-    // Given
-    const { user, navigation, membership } = await openServer(
-      serverRound({ id: SERVER_ROUND_ID, owners: [USER, OTHER_USER] }),
+  describe("外れる応答を待つ間に別の操作があり、元の詳細に残る", () => {
+    // 所有者の操作の実物と同じく、画面が渡した動きが終わってから、元のラウンドの記録を外す。
+    async function leaveThenStay() {
+      const view = await openServer(
+        serverRound({ id: SERVER_ROUND_ID, owners: [USER, OTHER_USER] }),
+      );
+      const reply = Promise.withResolvers<void>();
+      view.membership.leave.mockImplementation(
+        async (roundId, _keep, onLeft) => {
+          await reply.promise;
+          await onLeft("round-new");
+          view.records.forget(roundId);
+          return { status: "ok", data: { applied: true } };
+        },
+      );
+      await view.user.click(screen.getByTestId("round-menu-trigger"));
+      await view.user.click(await screen.findByTestId("round-leave"));
+      await view.user.click(
+        await screen.findByRole("button", { name: t("membersLeaveSubmit") }),
+      );
+      view.navigation.begin();
+      await act(async () => reply.resolve());
+      await waitFor(() => expect(view.ledger.fetch.single.log).toHaveLength(2));
+      return view;
+    }
+
+    it.each([
+      ["通信できない", { status: "offline" as const }, shared("offline")],
+      ["失敗する", { status: "error" as const }, shared("fetchFailed")],
+    ])(
+      "移らずに確認のダイアログを閉じ、元のラウンドの取り直しが%sと、失敗と再試行を出して待ちを終える",
+      async (_name, result, message) => {
+        // Given
+        const { ledger, navigation } = await leaveThenStay();
+        expect(screen.queryByText(t("membersLeaveConfirm"))).toBeNull();
+
+        // When
+        await act(async () => {
+          if (result.status === "offline") ledger.connectivity.goOffline();
+          ledger.fetch.single.respond(result);
+        });
+
+        // Then
+        expect(await screen.findByText(message)).toBeInTheDocument();
+        expect(
+          screen.getByRole("button", { name: shared("fetchRetry") }),
+        ).toBeEnabled();
+        expect(navigation.waiting()).toBe(false);
+        expect(navigation.go).not.toHaveBeenCalled();
+        expect(navigation.replace).not.toHaveBeenCalled();
+      },
     );
-    const reply = Promise.withResolvers<void>();
-    const moved = vi.fn();
-    membership.leave.mockImplementation(async (_roundId, _keep, onLeft) => {
-      await reply.promise;
-      moved(await onLeft("round-new"));
-      return { status: "ok", data: { applied: true } };
+
+    it("元のラウンドの取り直しで見つからなければ、見つからない表示にして待ちを終える", async () => {
+      // Given
+      const { ledger, navigation } = await leaveThenStay();
+
+      // When
+      await act(async () => {
+        ledger.fetch.single.respond(fetched(null));
+      });
+
+      // Then
+      expect(await screen.findByText(t("detailNotFound"))).toBeInTheDocument();
+      expect(navigation.waiting()).toBe(false);
     });
-    await user.click(screen.getByTestId("round-menu-trigger"));
-    await user.click(await screen.findByTestId("round-leave"));
-    await user.click(
-      await screen.findByRole("button", { name: t("membersLeaveSubmit") }),
-    );
-
-    // When
-    navigation.begin();
-    await act(async () => reply.resolve());
-
-    // Then
-    expect(moved).toHaveBeenCalledExactlyOnceWith(false);
-    expect(navigation.go).not.toHaveBeenCalled();
-    expect(navigation.replace).not.toHaveBeenCalled();
-    await waitFor(() =>
-      expect(screen.queryByText(t("membersLeaveConfirm"))).toBeNull(),
-    );
   });
 });
 
