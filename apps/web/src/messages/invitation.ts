@@ -3,6 +3,7 @@ export const invitation = {
   codeLabel: "招待コード",
   codeRequired: "招待コードを入力してください。",
   next: "次へ",
+  nameSetupSubmit: "設定して参加",
   issue: "招待コードを発行",
   invalidate: "無効化",
   shareLink: "招待リンクを共有",

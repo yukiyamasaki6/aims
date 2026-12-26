@@ -3,12 +3,12 @@
 import { useTranslations } from "next-intl";
 import { useEffect } from "react";
 import { type InviteCode, InviteDialog } from "@/invitation";
-import { NameFirst } from "@/profile";
+import { useNaming } from "@/profile";
 import { roundInvitePath } from "@/routes";
 import { ROUND_INVITE_PERIODS } from "./invite-periods";
 import { useMembership } from "./membership-context";
 
-// ラウンドの招待のダイアログ(所有者だけが開く)。コードは端末の写しの値を即座に出し、開いたときと発行・無効化の成功の後に、写しを裏で取り直す。発行にはユーザー名が要るので、開く前に`NameFirst`が決めさせる。
+// ラウンドの招待のダイアログ(所有者だけが開く)。コードは端末の写しの値を即座に出し、開いたときと発行・無効化の成功の後に、写しを裏で取り直す。発行にはユーザー名が要るので、発行を押したときに確かめる。
 export function RoundInviteDialog({
   roundId,
   invite,
@@ -20,24 +20,11 @@ export function RoundInviteDialog({
   onClose: () => void;
 }) {
   const t = useTranslations("rounds");
-  return (
-    <NameFirst description={t("nameSetupForInvite")} onCancel={onClose}>
-      <InviteContent roundId={roundId} invite={invite} onClose={onClose} />
-    </NameFirst>
-  );
-}
-
-function InviteContent({
-  roundId,
-  invite,
-  onClose,
-}: {
-  roundId: string;
-  invite: InviteCode | null;
-  onClose: () => void;
-}) {
-  const t = useTranslations("rounds");
   const membership = useMembership();
+  const naming = useNaming({
+    description: t("nameSetupForInvite"),
+    submitLabel: t("nameSetupSubmitForInvite"),
+  });
   // 開いたときの取り直し。結果は表示せず、届いた内容は画面の状態に反映される。
   useEffect(
     () => membership.whenOnline(() => membership.load(roundId)),
@@ -52,6 +39,7 @@ function InviteContent({
       periods={ROUND_INVITE_PERIODS}
       pathOf={roundInvitePath}
       issue={(seconds) => membership.issueCode(roundId, seconds)}
+      naming={naming}
       invalidate={() => membership.deleteCode(roundId)}
       onChanged={() => membership.load(roundId)}
       onClose={onClose}

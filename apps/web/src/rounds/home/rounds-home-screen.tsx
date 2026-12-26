@@ -3,7 +3,6 @@
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { InviteCodeDialog } from "@/invitation";
-import { NameFirst } from "@/profile";
 import { NEW_ROUND_PATH, roundInvitePath } from "@/routes";
 import {
   FloatingActionLink,
@@ -58,17 +57,12 @@ export function RoundsHomeScreen() {
         </FloatingActionLink>
       </FloatingActions>
       {joining && (
-        <NameFirst
-          description={t("nameSetupForJoin")}
-          onCancel={() => setJoining(false)}
-        >
-          <InviteCodeDialog
-            open
-            onOpenChange={setJoining}
-            title={t("joinRound")}
-            pathOf={roundInvitePath}
-          />
-        </NameFirst>
+        <InviteCodeDialog
+          open
+          onOpenChange={setJoining}
+          title={t("joinRound")}
+          pathOf={roundInvitePath}
+        />
       )}
     </ScreenFrame>
   );

@@ -16,6 +16,7 @@ export const teams = {
   inviteNote: "・チームメンバーは、互いにラウンドを閲覧できます",
   inviteShareText: "AIMSでチームに参加しませんか？",
   nameSetupForCreate: "チームを作成するには、ユーザー名を設定してください。",
+  nameSetupSubmit: "設定して作成",
   nameSetupForJoin: "チームに参加するには、ユーザー名を設定してください。",
   editTeamName: "チーム名を編集",
   teamName: "チーム名",

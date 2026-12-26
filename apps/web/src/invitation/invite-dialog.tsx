@@ -4,6 +4,7 @@ import { Check, Copy, Plus, Share2 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import type { FetchResult } from "@/action";
+import type { Naming } from "@/profile";
 import {
   Button,
   Dialog,
@@ -186,6 +187,8 @@ type InviteDialogProps<Seconds extends number | null> = {
   pathOf: (code: string) => string;
   // 選んだ有効期間の秒数(無期限を選べる機能ではnull)で発行し、発行したコードを返す。
   issue: (seconds: Seconds) => Promise<FetchResult<InviteCode>>;
+  // 発行にユーザー名が要る招待で渡す。発行を押したときに名前を確かめ、決めたら続けて発行する。
+  naming?: Naming;
   // コードを無効化する。
   invalidate: () => Promise<FetchResult<unknown>>;
   // 発行・無効化の成功の後に、呼び出し側が持つコードを最新にする。
@@ -203,6 +206,7 @@ export function InviteDialog<Seconds extends number | null>({
   periods,
   pathOf,
   issue,
+  naming,
   invalidate,
   onChanged,
 }: InviteDialogProps<Seconds>) {
@@ -225,11 +229,11 @@ export function InviteDialog<Seconds extends number | null>({
 
   async function change<T>(
     operation: "issue" | "invalidate",
-    send: () => Promise<FetchResult<T>>,
+    send: () => Promise<FetchResult<T> | { status: "cancelled" }>,
     decide: (data: T) => InviteCode | null,
   ) {
     const result = await run(true, send, (sent) => {
-      if (sent.status === "ok") return null;
+      if (sent.status === "ok" || sent.status === "cancelled") return null;
       if (sent.status === "offline") return shared("offline");
       return operation === "issue" ? t("issueFailed") : t("invalidateFailed");
     });
@@ -260,7 +264,12 @@ export function InviteDialog<Seconds extends number | null>({
               onIssue={(seconds) =>
                 void change(
                   "issue",
-                  () => issue(seconds),
+                  async () => {
+                    const named = await naming?.ensure();
+                    return named && named.status !== "ok"
+                      ? named
+                      : issue(seconds);
+                  },
                   (issued) => issued,
                 )
               }
@@ -299,6 +308,8 @@ export function InviteDialog<Seconds extends number | null>({
             </p>
           )}
         </div>
+        {/* 名前の設定を閉じる押下で招待のダイアログが閉じないように、中に描く。 */}
+        {naming?.dialog}
       </DialogContent>
     </Dialog>
   );

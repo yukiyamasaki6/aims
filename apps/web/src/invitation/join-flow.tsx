@@ -4,13 +4,12 @@ import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type ReactNode, Suspense, useState } from "react";
 import type { FetchResult, WhenOnline } from "@/action";
-import { useUserName, useUserNameInput } from "@/profile";
+import { useNaming } from "@/profile";
 import { INVITE_PARAM } from "@/routes";
 import { ScreenFrame } from "@/shell";
 import {
   BusyButton,
   FetchState,
-  NameForm,
   Skeleton,
   useFetchResult,
   useOperation,
@@ -73,7 +72,7 @@ function TargetRow({
   );
 }
 
-// 参加の画面。招待の先を照会して示し、「参加」で参加する。URLの招待コードは、ここで正規化する。ユーザー名が無ければ、名前を決めさせる。参加すると、参加の画面を置き換えて移る。
+// 参加の画面。招待の先を照会して示し、「参加」で参加する。URLの招待コードは、ここで正規化する。ユーザー名が無ければ、「参加」を押したときに名前を決めさせ、続けて参加する。参加すると、参加の画面を置き換えて移る。
 // 確定している見出し・項目名・文・「参加」は照会を待たずに描き、値の場所だけを棒にする。「参加」はコードだけで動くので、照会中も押せる。照会の後に招待が使えなくなっていれば、使えない表示にする。
 export function JoinFlow<T>({ title, back, ...props }: JoinFlowProps<T>) {
   return (
@@ -99,12 +98,13 @@ function JoinContent<T>({
   exit,
 }: Omit<JoinFlowProps<T>, "title" | "back">) {
   const t = useTranslations("invitation");
-  const profile = useTranslations("profile");
   const shared = useTranslations("shared");
   const navigation = useInvitationNavigation();
   const code = normalizeInviteCode(useSearchParams().get(INVITE_PARAM) ?? "");
-  const name = useUserName();
-  const { validate, save } = useUserNameInput();
+  const naming = useNaming({
+    description: nameDescription,
+    submitLabel: t("nameSetupSubmit"),
+  });
   const { view, retry } = useFetchResult(() => lookup(code), whenOnline);
   const { pending, failure, run } = useOperation<
     "join",
@@ -115,9 +115,12 @@ function JoinContent<T>({
   async function press() {
     const result = await run(
       "join",
-      () => join(code),
+      async () => {
+        const named = await naming.ensure();
+        return named.status === "ok" ? join(code) : named;
+      },
       (sent) => {
-        if (sent.status === "ok") return null;
+        if (sent.status === "ok" || sent.status === "cancelled") return null;
         return sent.status === "offline" ? "offline" : "joinFailed";
       },
       (sent) => sent.status === "ok" && sent.data.matched,
@@ -129,73 +132,60 @@ function JoinContent<T>({
     else setRevoked(true);
   }
 
-  if (name.userName === null) {
+  // 招待の先の照会の結果で変わる本文。
+  function body() {
+    if (view.status === "offline" || view.status === "error") {
+      return <FetchState view={view} onRetry={retry} />;
+    }
+    if (revoked || (view.status === "ok" && !view.data.matched)) {
+      return (
+        <div className="flex flex-col items-center gap-4 text-center text-sm">
+          <p role="alert" className="text-balance">
+            {t("unmatched")}
+          </p>
+          {exit}
+        </div>
+      );
+    }
+    const target =
+      view.status === "ok" && view.data.matched ? view.data.value : null;
     return (
-      <div className="flex flex-col gap-3">
-        <p className="text-sm">{nameDescription}</p>
-        <NameForm
-          label={profile("userName")}
-          value=""
-          submitLabel={profile("setupSubmit")}
-          validate={validate}
-          onSave={save}
-        />
-      </div>
-    );
-  }
-  const unreadable =
-    name.failure ?? (view.status === "ok" ? null : view.status);
-  if (unreadable === "offline" || unreadable === "error") {
-    return (
-      <FetchState
-        view={{ status: unreadable }}
-        onRetry={() => {
-          if (name.failure !== null) name.retry();
-          if (view.status !== "ok" && view.status !== "loading") retry();
-        }}
-      />
-    );
-  }
-  if (revoked || (view.status === "ok" && !view.data.matched)) {
-    return (
-      <div className="flex flex-col items-center gap-4 text-center text-sm">
-        <p role="alert" className="text-balance">
-          {t("unmatched")}
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col [&>*:not(:last-child)]:border-b [&>*:not(:last-child)]:border-border">
+          {rows.map((row) => (
+            <TargetRow key={row.label} label={row.label}>
+              {target === null ? (
+                <Skeleton role="status" aria-busy="true" className="h-4 w-36" />
+              ) : (
+                row.value(target)
+              )}
+            </TargetRow>
+          ))}
+        </div>
+        <p className="text-balance text-center text-muted-foreground text-sm">
+          {note}
         </p>
-        {exit}
+        <BusyButton
+          type="button"
+          busy={pending !== null}
+          onClick={() => void press()}
+        >
+          {t("join")}
+        </BusyButton>
+        {failure && (
+          <p role="alert" className="text-center text-destructive text-sm">
+            {failure === "offline" ? shared("offline") : t(failure)}
+          </p>
+        )}
       </div>
     );
   }
-  const target =
-    view.status === "ok" && view.data.matched ? view.data.value : null;
+
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col [&>*:not(:last-child)]:border-b [&>*:not(:last-child)]:border-border">
-        {rows.map((row) => (
-          <TargetRow key={row.label} label={row.label}>
-            {target === null ? (
-              <Skeleton role="status" aria-busy="true" className="h-4 w-36" />
-            ) : (
-              row.value(target)
-            )}
-          </TargetRow>
-        ))}
-      </div>
-      <p className="text-balance text-center text-muted-foreground text-sm">
-        {note}
-      </p>
-      <BusyButton
-        type="button"
-        busy={pending !== null}
-        onClick={() => void press()}
-      >
-        {t("join")}
-      </BusyButton>
-      {failure && (
-        <p role="alert" className="text-center text-destructive text-sm">
-          {failure === "offline" ? shared("offline") : t(failure)}
-        </p>
-      )}
-    </div>
+    <>
+      {body()}
+      {/* 照会の結果が変わっても、名前の設定が消えないように、本文の分岐の外に描く。 */}
+      {naming.dialog}
+    </>
   );
 }
