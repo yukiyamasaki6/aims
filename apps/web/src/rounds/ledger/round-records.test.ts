@@ -1572,6 +1572,134 @@ describe("ラウンドから外れる(記録の持ち主の分：hasUnsent・for
   });
 });
 
+describe("未送信の変更の送り終わりを待つ(sent)", () => {
+  // 解決したかを、後から読めるようにする。
+  function tracked(promise: Promise<void>) {
+    const state = { done: false };
+    void promise.then(() => {
+      state.done = true;
+    });
+    return state;
+  }
+
+  it("対象のラウンドに未送信が無ければ、別のラウンドに未送信があっても、すぐ解決し、要求を増やさない", async () => {
+    // Given
+    const harness = await started();
+    await openServerRound(harness, serverRound());
+    harness.records.create({ preset: null, roundDate: "2026-12-10" });
+    await harness.send.requested();
+    const requests = harness.send.sent().length;
+
+    // When
+    await harness.records.sent("round-server", "all");
+
+    // Then
+    expect(harness.send.sent()).toHaveLength(requests);
+  });
+
+  it("送り直しの待機中に呼び、待つ間に変更を足すと、時計を進めずに送り直し、足した変更も確定してから解決する", async () => {
+    // Given
+    const harness = await started();
+    const { roundId } = harness.records.create({
+      preset: null,
+      roundDate: "2026-12-10",
+    });
+    await harness.send.requested();
+    harness.send.respond(failureOf());
+    await harness.armed(3000);
+
+    // When
+    const waiting = harness.records.sent(roundId, "all");
+    const state = tracked(waiting);
+    await harness.send.requested();
+    harness.records.changeConfig(roundId, { name: "待つ間の名前" });
+    harness.send.respond(appliedAll);
+    await harness.send.requested();
+    await drained(harness);
+    const doneBeforeAdded = state.done;
+    harness.send.respond(appliedAll);
+    await waiting;
+
+    // Then
+    expect(doneBeforeAdded).toBe(false);
+    expect(harness.send.sent()).toHaveLength(3);
+    expect(harness.records.hasUnsent(roundId)).toBe(false);
+  });
+
+  it("作成が確定し後の変更が未送信なら、creationは解決し、allは送信の応答の後に解決し、応答待ちの要求を二重に送らない", async () => {
+    // Given
+    const harness = await started();
+    const { roundId } = harness.records.create({
+      preset: null,
+      roundDate: "2026-12-10",
+    });
+    await harness.send.requested();
+    harness.send.respond(appliedAll);
+    await settledRound(harness, roundId);
+    harness.records.changeConfig(roundId, { name: "未送信の名前" });
+    await harness.send.requested();
+
+    // When
+    await harness.records.sent(roundId, "creation");
+    const all = harness.records.sent(roundId, "all");
+    const state = tracked(all);
+    await drained(harness);
+    const doneBeforeResponse = state.done;
+    harness.send.respond(appliedAll);
+    await all;
+
+    // Then
+    expect(doneBeforeResponse).toBe(false);
+    expect(harness.send.sent()).toHaveLength(2);
+  });
+
+  it("未送信が拒否(PT403)されて捨てられると、解決する", async () => {
+    // Given
+    const harness = await started();
+    const { roundId } = harness.records.create({
+      preset: null,
+      roundDate: "2026-12-10",
+    });
+    await harness.send.requested();
+    const waiting = harness.records.sent(roundId, "all");
+
+    // When
+    harness.send.respond(failureOf("PT403"));
+    await waiting;
+
+    // Then
+    expect(harness.records.hasUnsent(roundId)).toBe(false);
+  });
+
+  it("端末の保存に未送信があるとき、始めた直後(読み込みの前)に呼んでも、送信の応答までは解決しない", async () => {
+    // Given
+    const before = await started({ offline: true });
+    const { roundId } = before.records.create({
+      preset: null,
+      roundDate: "2026-12-10",
+    });
+    await before.records.settled();
+    const harness = createRecordsHarness({
+      storage: before.storage,
+      idPrefix: "next",
+    });
+
+    // When
+    harness.records.start(USER);
+    const waiting = harness.records.sent(roundId, "all");
+    const state = tracked(waiting);
+    await harness.send.requested();
+    await drained(harness);
+    const doneBeforeResponse = state.done;
+    harness.send.respond(appliedAll);
+    await waiting;
+
+    // Then
+    expect(doneBeforeResponse).toBe(false);
+    expect(harness.records.hasUnsent(roundId)).toBe(false);
+  });
+});
+
 describe("保存の形式を上げる版が、別のタブで開く", () => {
   it("古い版の所有者は、保存の接続を閉じて、購読者へ知らせる", async () => {
     // Given

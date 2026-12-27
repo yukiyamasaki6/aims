@@ -19,13 +19,15 @@ const failed = (failure: AuthFailure): CallResult => ({
 });
 
 function setup({ search = "", offline = false } = {}) {
-  const h = createAccountHarness({ offline });
+  // 交換の後の今の場所は、戻りを外した後のサインインの画面(遷移元は残る)。
+  const h = createAccountHarness({ offline, here: `/signin${search}` });
   return {
     googleSignIn: h.account.googleSignIn,
     search,
     authenticator: h.authenticator,
     replace: h.page.replace,
     loadReplacing: h.page.loadReplacing,
+    here: h.page.here,
     ...screenHarness<GoogleSignInFlow, GoogleSignInEvent>(googleSignInReducer),
   };
 }
@@ -138,7 +140,7 @@ describe("Googleでのサインインの手続き", () => {
       const view = viewOf(initialGoogleSignInFlow);
 
       // When
-      await googleSignIn.resume({ destination: null, search }, view);
+      await googleSignIn.resume({ search }, view);
 
       // Then
       expect(replace).not.toHaveBeenCalled();
@@ -156,7 +158,7 @@ describe("Googleでのサインインの手続き", () => {
       const view = viewOf(initialGoogleSignInFlow);
 
       // When
-      await googleSignIn.resume({ destination: null, search }, view);
+      await googleSignIn.resume({ search }, view);
 
       // Then
       expect(replace).toHaveBeenCalledExactlyOnceWith(
@@ -174,7 +176,7 @@ describe("Googleでのサインインの手続き", () => {
       const view = viewOf(initialGoogleSignInFlow);
 
       // When
-      await googleSignIn.resume({ destination: null, search }, view);
+      await googleSignIn.resume({ search }, view);
 
       // Then
       expect(replace).toHaveBeenCalledExactlyOnceWith("/signin");
@@ -210,10 +212,7 @@ describe("Googleでのサインインの手続き", () => {
       const view = viewOf(initialGoogleSignInFlow);
 
       // When
-      await googleSignIn.resume(
-        { destination: "/rounds/history#settings/account", search },
-        view,
-      );
+      await googleSignIn.resume({ search }, view);
 
       // Then
       expect(order).toEqual(["rewrite", "exchange"]);
@@ -232,17 +231,36 @@ describe("Googleでのサインインの手続き", () => {
     it("遷移元が経路の規則で拒否される値(外部のURL)なら、ホームへ置き換える", async () => {
       // Given
       const { googleSignIn, search, loadReplacing, viewOf } = setup({
-        search: "?code=x",
+        search: `?returnTo=${encodeURIComponent("https://example.com/")}&code=x`,
       });
 
       // When
-      await googleSignIn.resume(
-        { destination: "https://example.com/", search },
-        viewOf(initialGoogleSignInFlow),
-      );
+      await googleSignIn.resume({ search }, viewOf(initialGoogleSignInFlow));
 
       // Then
       expect(loadReplacing).toHaveBeenCalledExactlyOnceWith("/rounds");
+    });
+
+    it("交換を待つ間に別の画面へ移っていれば、移らない", async () => {
+      // Given
+      const {
+        googleSignIn,
+        search,
+        authenticator,
+        loadReplacing,
+        here,
+        viewOf,
+      } = setup({ search: "?code=x" });
+      authenticator.exchangeGoogleCode.mockImplementation(async () => {
+        here.mockReturnValue("/");
+        return { kind: "accepted" };
+      });
+
+      // When
+      await googleSignIn.resume({ search }, viewOf(initialGoogleSignInFlow));
+
+      // Then
+      expect(loadReplacing).not.toHaveBeenCalled();
     });
 
     it("交換が失敗したら、失敗の種類によらずGoogleでの認証の失敗を示し、実行中を解いて、置き換えない", async () => {
@@ -257,7 +275,7 @@ describe("Googleでのサインインの手続き", () => {
       const view = viewOf(initialGoogleSignInFlow);
 
       // When
-      await googleSignIn.resume({ destination: null, search }, view);
+      await googleSignIn.resume({ search }, view);
 
       // Then
       expect(loadReplacing).not.toHaveBeenCalled();

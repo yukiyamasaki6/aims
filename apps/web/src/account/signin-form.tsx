@@ -18,7 +18,7 @@ import { useResendCooldownTick } from "./use-resend-cooldown-tick";
 import { useScreenView } from "./use-screen-view";
 
 // サインインのフォーム。メール入力の段階(Googleの操作と、メールのコードの送付と、同意の文)と、コード入力の段階(先頭の行の左端に「戻る」)。
-// readReturnTo: 押した時点と確認の時点で読む遷移元(検証していない値で、無ければnull)。
+// readReturnTo: Googleの開始を押した時点で読む遷移元(検証していない値で、無ければnull)。
 export function SignInForm({
   signIn,
   googleSignIn,
@@ -63,9 +63,7 @@ export function SignInForm({
           checkProps={checkProps}
           verifyLabel={t("otpVerify")}
           verifyVariant="default"
-          onVerify={(code) =>
-            void signIn.verifyCode({ email, code, from: readReturnTo() }, view)
-          }
+          onVerify={(code) => void signIn.verifyCode({ email, code }, view)}
           onResend={() => run({ email })}
         />
       ) : (

@@ -113,10 +113,7 @@ export const rounds = {
   membersFailure: {
     offline: "ネットワークに接続されていません",
     setNumberFailed: "射手の番号の変更に失敗しました。",
-    unsent: "ラウンドがまだ送信されていないため、操作できません。",
     leaveFailed: "ラウンドからの離脱に失敗しました。",
-    unsentRecords:
-      "このラウンドに未送信の記録があるため、抜けられません。送信が終わってから、もう一度操作してください。",
   },
   // 種別と弓種
   formatOption: {

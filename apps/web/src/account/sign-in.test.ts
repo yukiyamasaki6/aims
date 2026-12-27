@@ -17,7 +17,7 @@ function setup({
   offline?: boolean;
   token?: string | null;
 } = {}) {
-  const h = createAccountHarness({ offline });
+  const h = createAccountHarness({ offline, here: "/signin" });
   const harness = screenHarness<EmailOtpFlow, EmailOtpEvent>(emailOtpReducer);
   const view = harness.viewOf({
     ...initialEmailOtpFlow,
@@ -30,6 +30,7 @@ function setup({
     connectivity: h.connectivity,
     clock: h.clock,
     loadReplacing: h.page.loadReplacing,
+    here: h.page.here,
     procedure: h.account.signIn,
   };
 }
@@ -39,12 +40,12 @@ describe("ログインの入口", () => {
   it("確認の時点の遷移元が経路の規則で拒否される値(外部のURL)なら、確認後にホームへ移る", async () => {
     // Given
     const h = setup();
+    h.here.mockReturnValue(
+      `/signin?returnTo=${encodeURIComponent("https://external.example")}`,
+    );
     await h.procedure.sendCode({ email }, h.view);
     // When
-    await h.procedure.verifyCode(
-      { email, code: "123456", from: "https://external.example" },
-      h.view,
-    );
+    await h.procedure.verifyCode({ email, code: "123456" }, h.view);
     // Then
     expect(h.loadReplacing).toHaveBeenCalledExactlyOnceWith("/rounds");
   });
@@ -54,12 +55,10 @@ describe("サインインの手続き", () => {
   it("コードを送付して確認すると、遷移元へ移り、確認の実行中のままにする", async () => {
     // Given
     const h = setup();
+    h.here.mockReturnValue("/signin?returnTo=%2Frounds%2Fhistory");
     await h.procedure.sendCode({ email }, h.view);
     // When
-    await h.procedure.verifyCode(
-      { email, code: "123456", from: "/rounds/history" },
-      h.view,
-    );
+    await h.procedure.verifyCode({ email, code: "123456" }, h.view);
     // Then
     expect(h.authenticator.sendCode).toHaveBeenCalledExactlyOnceWith({
       email,
@@ -73,6 +72,20 @@ describe("サインインの手続き", () => {
     expect(h.loadReplacing).toHaveBeenCalledExactlyOnceWith("/rounds/history");
     expect(h.view.observedState.pending).toBe("verify");
   });
+  it("確認の応答を待つ間に別の画面へ移っていれば、移らない", async () => {
+    // Given
+    const h = setup();
+    await h.procedure.sendCode({ email }, h.view);
+    const response = Promise.withResolvers<CodeVerification>();
+    h.authenticator.verifyCode.mockReturnValue(response.promise);
+    const verifying = h.procedure.verifyCode({ email, code: "123456" }, h.view);
+    // When
+    h.here.mockReturnValue("/");
+    response.resolve({ kind: "verified" });
+    await verifying;
+    // Then
+    expect(h.loadReplacing).not.toHaveBeenCalled();
+  });
   it("確認の失敗(rate_limited)を成功にせず、コード入力の段階で理由を示す", async () => {
     // Given
     const h = setup();
@@ -82,7 +95,7 @@ describe("サインインの手続き", () => {
       failure: { kind: "rate_limited" },
     });
     // When
-    await h.procedure.verifyCode({ email, code: "123456", from: null }, h.view);
+    await h.procedure.verifyCode({ email, code: "123456" }, h.view);
     // Then
     expect(h.view.observedState).toMatchObject({
       step: "code",
@@ -99,9 +112,9 @@ describe("サインインの手続き", () => {
       kind: "failed",
       failure: { kind: "other" },
     });
-    await h.procedure.verifyCode({ email, code: "000000", from: null }, h.view);
+    await h.procedure.verifyCode({ email, code: "000000" }, h.view);
     // When
-    await h.procedure.verifyCode({ email, code: "123456", from: null }, h.view);
+    await h.procedure.verifyCode({ email, code: "123456" }, h.view);
     // Then
     expect(h.loadReplacing).toHaveBeenCalledOnce();
     expect(h.view.observedState.error).toBeNull();
@@ -149,12 +162,9 @@ it("確認中の二重操作で確認も送付も重複させない", async () =
   await h.procedure.sendCode({ email }, h.view);
   const response = Promise.withResolvers<CodeVerification>();
   h.authenticator.verifyCode.mockReturnValue(response.promise);
-  const first = h.procedure.verifyCode(
-    { email, code: "123456", from: null },
-    h.view,
-  );
+  const first = h.procedure.verifyCode({ email, code: "123456" }, h.view);
   // When
-  await h.procedure.verifyCode({ email, code: "123456", from: null }, h.view);
+  await h.procedure.verifyCode({ email, code: "123456" }, h.view);
   await h.procedure.sendCode({ email }, h.view);
   response.resolve({ kind: "verified" });
   await first;
@@ -227,7 +237,7 @@ describe("コードの送付と再送の待機", () => {
       kind: "failed",
       failure: { kind: "code_expired" },
     });
-    await h.procedure.verifyCode({ email, code: "000000", from: null }, h.view);
+    await h.procedure.verifyCode({ email, code: "000000" }, h.view);
     h.view.dispatch({ type: "captchaChecked", token: "next-check" });
     h.view.dispatch({ type: "cooldownTicked" });
     // When
@@ -415,7 +425,7 @@ describe("送付の開始の判定", () => {
     const running = h.view.observedState;
     // When
     await h.procedure.sendCode({ email: "" }, h.view);
-    await h.procedure.verifyCode({ email, code: "", from: null }, h.view);
+    await h.procedure.verifyCode({ email, code: "" }, h.view);
     // Then
     expect(h.view.observedState).toEqual(running);
     expect(h.authenticator.sendCode).toHaveBeenCalledOnce();
@@ -431,7 +441,7 @@ describe("コードの確認の判定と失敗", () => {
     const h = setup();
     await h.procedure.sendCode({ email }, h.view);
     // When
-    await h.procedure.verifyCode({ email, code: "", from: null }, h.view);
+    await h.procedure.verifyCode({ email, code: "" }, h.view);
     // Then
     expect(h.authenticator.verifyCode).not.toHaveBeenCalled();
     expect(h.view.observedState.fieldErrors.code).toBe("required");
@@ -443,7 +453,7 @@ describe("コードの確認の判定と失敗", () => {
     const h = setup();
     await h.procedure.sendCode({ email }, h.view);
     // When
-    await h.procedure.verifyCode({ email, code: "1", from: null }, h.view);
+    await h.procedure.verifyCode({ email, code: "1" }, h.view);
     // Then
     expect(h.authenticator.verifyCode).toHaveBeenCalledExactlyOnceWith({
       email,
@@ -460,7 +470,7 @@ describe("コードの確認の判定と失敗", () => {
       failure: { kind: "code_expired" },
     });
     // When
-    await h.procedure.verifyCode({ email, code: "000000", from: null }, h.view);
+    await h.procedure.verifyCode({ email, code: "000000" }, h.view);
     // Then
     expect(h.view.observedState).toMatchObject({
       step: "code",
@@ -478,7 +488,7 @@ describe("コードの確認の判定と失敗", () => {
       failure: { kind: "unreachable" },
     });
     // When
-    await h.procedure.verifyCode({ email, code: "000000", from: null }, h.view);
+    await h.procedure.verifyCode({ email, code: "000000" }, h.view);
     // Then
     expect(h.view.observedState).toMatchObject({
       pending: null,

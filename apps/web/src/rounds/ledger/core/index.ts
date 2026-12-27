@@ -21,6 +21,7 @@ export {
   commitFetched,
   EMPTY_RECORD,
   hasUnsent,
+  isUnknownToServer,
   type OutboxItem,
   outboxOf,
   type RecordBase,

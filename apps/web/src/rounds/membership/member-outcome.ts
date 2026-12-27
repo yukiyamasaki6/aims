@@ -2,13 +2,12 @@
 import type { FetchResult } from "@/action";
 import type { RoundOwner } from "../rules";
 
-// 効かなかった(applied: false)理由。MISSING: ラウンドが無い(作成が未送信を含む)、DISABLED: ラウンドが削除済み、NOT_OWNER: 対象が所有者でない、FORBIDDEN: 権限が無い(拒否)、UNSENT_RECORDS: このタブにラウンドの未送信の記録があるため、外れる操作を送らなかった。
+// 効かなかった(applied: false)理由。MISSING: ラウンドが無い、DISABLED: ラウンドが削除済み、NOT_OWNER: 対象が所有者でない、FORBIDDEN: 権限が無い(拒否)。
 export type MemberRejection =
   | "MISSING"
   | "DISABLED"
   | "NOT_OWNER"
-  | "FORBIDDEN"
-  | "UNSENT_RECORDS";
+  | "FORBIDDEN";
 
 // newRoundIdは、記録を複製して外れたときの新しいラウンド。
 export type MemberWrite =
@@ -17,12 +16,8 @@ export type MemberWrite =
 
 export type MemberOperation = "setNumber" | "leave";
 
-// 操作が成功でなかったときに利用者へ示す内容の種類。通信できない、操作ごとの失敗、ラウンドが未送信、未送信の記録があって外れられない、の4つである。
-export type MemberFailure =
-  | "offline"
-  | `${MemberOperation}Failed`
-  | "unsent"
-  | "unsentRecords";
+// 操作が成功でなかったときに利用者へ示す内容の種類。通信できない、操作ごとの失敗、の2つである。
+export type MemberFailure = "offline" | `${MemberOperation}Failed`;
 
 // 操作の結果(書き込みの応答)から、利用者へ示す内容を決める。操作の後のラウンドの取り直しは、待たずに裏で行い、結果に含めない(失敗しても操作の成否に影響しない)。呼び出し、効かなかった理由の順に優先し、示すものが無ければnull。
 // 効かなかった理由のうち、DISABLEDと、番号の変更と外れるのFORBIDDEN(呼び出し元が所有者でない)は、裏の取り直しで画面が切り替わるため示さない。
@@ -35,8 +30,6 @@ export function memberFailureOf(
   if (write.status !== "ok") return failed;
   if (write.data.applied) return null;
   const { reason } = write.data;
-  if (reason === "MISSING") return "unsent";
-  if (reason === "UNSENT_RECORDS") return "unsentRecords";
   if (reason === "DISABLED") return null;
   if (reason === "FORBIDDEN") return null;
   return failed;

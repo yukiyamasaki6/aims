@@ -1,4 +1,3 @@
-import { destinationOf } from "@/auth-routes";
 import { SIGN_IN_PATH } from "@/routes";
 import {
   type AuthFailure,
@@ -15,6 +14,7 @@ import {
   type GoogleSignInFlow,
 } from "./google-sign-in-flow";
 import type { ScreenView } from "./screen-view";
+import { moveOnSignedIn } from "./sign-in";
 
 type GoogleSignInView = ScreenView<GoogleSignInFlow, GoogleSignInEvent>;
 
@@ -22,12 +22,9 @@ type GoogleSignInView = ScreenView<GoogleSignInFlow, GoogleSignInEvent>;
 export type GoogleSignIn = {
   // 押下。オフラインなら示して留まり、そうでなければGoogleの画面へ移す。
   start(input: { returnPath: string }, view: GoogleSignInView): Promise<void>;
-  // サインイン画面の読み込み後に1回呼ぶ。今のURLが戻りなら、戻りを外し、`code`を交換して遷移するか、理由を示す。
-  // destination: 遷移元の値(検証していない値で、無ければnull)。検証は経路の規則で行う。search: 今のURLのクエリ(`location.search`の形)。
-  resume(
-    input: { destination: string | null; search: string },
-    view: GoogleSignInView,
-  ): Promise<void>;
+  // サインイン画面の読み込み後に1回呼ぶ。今のURLが戻りなら、戻りを外し、`code`を交換して遷移元へ移すか、理由を示す。
+  // search: 今のURLのクエリ(`location.search`の形)。
+  resume(input: { search: string }, view: GoogleSignInView): Promise<void>;
 };
 
 // 開始・交換・戻りの失敗は、理由によらず同じ種類で示す。
@@ -39,7 +36,7 @@ export function createGoogleSignIn({
   connectivity,
 }: {
   authenticator: GoogleSignInAuthenticator;
-  pageNavigation: Pick<PageNavigation, "replace" | "loadReplacing">;
+  pageNavigation: Pick<PageNavigation, "replace" | "here" | "loadReplacing">;
   connectivity: Pick<Connectivity, "isOffline">;
 }): GoogleSignIn {
   return {
@@ -75,7 +72,7 @@ export function createGoogleSignIn({
         return;
       }
       // 成功時は実行中を解除しない。遷移が終わるまでの再押下を防ぐため。
-      pageNavigation.loadReplacing(destinationOf(input.destination));
+      moveOnSignedIn(pageNavigation);
     },
   };
 }

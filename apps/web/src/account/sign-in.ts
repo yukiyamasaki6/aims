@@ -1,4 +1,4 @@
-import { destinationOf } from "@/auth-routes";
+import { redirectOf } from "@/auth-routes";
 import type { EmailOtpAuthenticator } from "@/session";
 import type { PageNavigation } from "@/shell";
 import type { Clock, Connectivity } from "@/signals";
@@ -18,15 +18,23 @@ import type { ScreenView } from "./screen-view";
 type SignInView = ScreenView<EmailOtpFlow, EmailOtpEvent>;
 
 // メールの認証コードでのサインイン(新規登録を含む)。サインイン済みの利用者をサインイン画面から先へ送るのは、入口の描く前の判定である。
-// from: 確認の時点の遷移元(検証していない値で、無ければnull)。確認できたら、その画面へ移る。
 export type SignIn = {
   sendCode(input: { email: string }, view: SignInView): Promise<void>;
   verifyCode(
-    input: { email: string; code: string; from: string | null },
+    input: { email: string; code: string },
     view: SignInView,
   ): Promise<void>;
   tickCooldown: CooldownTick;
 };
+
+// サインインできた。今もサインインの画面にいるときだけ、遷移元へ移す(入口の描く前の判定と同じ規則)。ほかの画面へ離れていれば、移さない。
+export function moveOnSignedIn(
+  pageNavigation: Pick<PageNavigation, "here" | "loadReplacing">,
+) {
+  const here = new URL(pageNavigation.here(), "http://localhost");
+  const destination = redirectOf(here, true);
+  if (destination !== null) pageNavigation.loadReplacing(destination);
+}
 
 export function createSignIn({
   authenticator,
@@ -37,7 +45,7 @@ export function createSignIn({
   authenticator: EmailOtpAuthenticator;
   clock: Clock;
   connectivity: Pick<Connectivity, "isOffline">;
-  pageNavigation: Pick<PageNavigation, "loadReplacing">;
+  pageNavigation: Pick<PageNavigation, "here" | "loadReplacing">;
 }): SignIn {
   return {
     async sendCode(input, view) {
@@ -52,7 +60,7 @@ export function createSignIn({
         { type: "codeSent" },
       );
     },
-    async verifyCode({ from, ...input }, view) {
+    async verifyCode(input, view) {
       const request = view.begin((flow) =>
         beginVerifyCode(flow, { ...input, offline: connectivity.isOffline() }),
       );
@@ -60,7 +68,7 @@ export function createSignIn({
       const result = await authenticator.verifyCode(request);
       if (result.kind === "failed")
         view.dispatch({ type: "failed", failure: result.failure });
-      else pageNavigation.loadReplacing(destinationOf(from));
+      else moveOnSignedIn(pageNavigation);
     },
     tickCooldown: tickResendCooldown(clock),
   };

@@ -56,6 +56,7 @@ import {
   IDLE_STREAM,
   issueBulkTicket,
   issueFetchTicket,
+  isUnknownToServer,
   type LocalList,
   launchNext,
   localListOf,
@@ -151,6 +152,9 @@ export type RoundRecords = {
   refresh(roundId: string): Promise<RefreshResult>;
   // 呼んだ時点の、このタブの記録の未送信の変更の有無。錠ではない。
   hasUnsent(roundId: string): boolean;
+  // このタブの未送信の変更を、送り直しの待機を待たずに送り、送り終わったら解決する。拒否しない。上限は持たず、呼び出し側が区切る。
+  // what: 送り終わりを待つ変更。creationは作成だけ、allは待つ間に足されたものを含む全て。サーバーに拒否されて捨てた変更も、送り終わりと数える。
+  sent(roundId: string, what: "creation" | "all"): Promise<void>;
   // 写しと未送信の変更を、メモリと端末の保存から外し、通知する。
   forget(roundId: string): void;
 };
@@ -231,6 +235,14 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
 
   function settledChains(): Promise<unknown> {
     return Promise.all([...chains.values()]);
+  }
+
+  function watchRound(roundId: string, listener: () => void): () => void {
+    const entry = { roundId, listener };
+    roundListeners.add(entry);
+    return () => {
+      roundListeners.delete(entry);
+    };
   }
 
   function notifyAll() {
@@ -501,6 +513,25 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
     if (begin.run) void runBulk();
   }
 
+  // 端末の記録の読み込みの前に、未送信が無いと誤らないよう、読み込みを待つ。
+  async function sent(
+    roundId: string,
+    what: "creation" | "all",
+  ): Promise<void> {
+    await ready;
+    const remains = what === "all" ? hasUnsentChange : isUnknownToServer;
+    resend(roundId);
+    pump(roundId);
+    if (!remains(recordOf(roundId))) return;
+    await new Promise<void>((resolve) => {
+      const stop = watchRound(roundId, () => {
+        if (remains(recordOf(roundId))) return;
+        stop();
+        resolve();
+      });
+    });
+  }
+
   // 通信の復帰。送り直しの待機を待たずに送り、一括の取得を行う。
   function resume() {
     for (const roundId of [...streams.keys()]) resend(roundId);
@@ -553,13 +584,7 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
     },
 
     round: (roundId) => (loaded ? deriveOf(roundId).view : LOADING),
-    watchRound(roundId, listener) {
-      const entry = { roundId, listener };
-      roundListeners.add(entry);
-      return () => {
-        roundListeners.delete(entry);
-      };
-    },
+    watchRound,
     list() {
       if (!loaded) return null;
       localList ??= localListOf(records);
@@ -625,6 +650,7 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
 
     refresh,
     hasUnsent: (roundId) => hasUnsentChange(recordOf(roundId)),
+    sent,
     forget(roundId) {
       records.delete(roundId);
       streams.delete(roundId);
