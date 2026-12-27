@@ -91,10 +91,11 @@ function Select<V extends string>({
         </SelectPrimitive.Trigger>
       </div>
       <SelectPrimitive.Portal>
+        {/* Dialogと同じz-50にし、後から開いたものを前に出す。開いている間に出たDialogは一覧を覆い、Dialogの中で開いた一覧はDialogの前に出る。 */}
         <SelectPrimitive.Positioner
           alignItemWithTrigger={false}
           sideOffset={4}
-          className="z-[60]"
+          className="z-50"
         >
           <SelectPrimitive.Popup className="max-h-(--available-height) min-w-(--anchor-width) overflow-y-auto rounded-lg border bg-card p-1 text-card-foreground shadow-md outline-none">
             {options.map((o) => (
