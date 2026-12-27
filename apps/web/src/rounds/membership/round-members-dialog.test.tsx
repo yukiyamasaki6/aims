@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -30,6 +30,13 @@ const suzuki: RoundOwner = {
 const owners = [self, sato, suzuki];
 
 type Procedures = ReturnType<typeof createFakeMembership>;
+
+// 次の1回の番号の変更の応答を止める。
+function holdSetNumber(procedures: Procedures) {
+  const release = Promise.withResolvers<FetchResult<MemberWrite>>();
+  procedures.setNumber.mockReturnValueOnce(release.promise);
+  return (outcome: FetchResult<MemberWrite>) => release.resolve(outcome);
+}
 
 // ダイアログの開閉を持つ入れ物。閉じた後は「開く」で開き直す。
 function Host({ ownersNow }: { ownersNow: RoundOwner[] }) {
@@ -185,7 +192,7 @@ describe("RoundMembersDialog", () => {
   });
 
   describe("処理中", () => {
-    it("番号の変更の処理中は、前の持ち主から外して付け替えた後の割り当てを示し、選択欄を無効にする", async () => {
+    it("番号の変更の処理中は、前の持ち主から外して付け替えた後の割り当てを示し、4つの欄とも選べる", async () => {
       // Given
       const user = userEvent.setup();
       const procedures = createFakeMembership();
@@ -198,10 +205,35 @@ describe("RoundMembersDialog", () => {
       // Then
       expect(slotSelect(1)).toHaveTextContent(t("membersUnassigned"));
       expect(slotSelect(2)).toHaveTextContent(t("selfName"));
-      for (const n of [1, 2, 3, 4]) expect(slotSelect(n)).toBeDisabled();
+      for (const n of [1, 2, 3, 4]) expect(slotSelect(n)).toBeEnabled();
     });
 
-    it("応答が届いた後は、取り直しを待たずに選択欄を有効に戻し、取り直しが届くまで変更後の割り当てを示す", async () => {
+    it("2件を続けて送ると両方の割り当てを示し、1件目が失敗すると1件目だけが戻る", async () => {
+      // Given
+      const user = userEvent.setup();
+      const procedures = createFakeMembership();
+      const respondFirst = holdSetNumber(procedures);
+      holdSetNumber(procedures);
+      await renderDialog(procedures);
+      await choose(user, 2, t("selfName"));
+      await choose(user, 3, "鈴木");
+      const during = [1, 2, 3].map((n) => slotSelect(n).textContent);
+
+      // When
+      await act(async () => respondFirst({ status: "error" }));
+
+      // Then
+      expect(during).toEqual([
+        expect.stringContaining(t("membersUnassigned")),
+        expect.stringContaining(t("selfName")),
+        expect.stringContaining("鈴木"),
+      ]);
+      expect(slotSelect(1)).toHaveTextContent(t("selfName"));
+      expect(slotSelect(2)).toHaveTextContent("佐藤");
+      expect(slotSelect(3)).toHaveTextContent("鈴木");
+    });
+
+    it("効いた変更は、取り直しが届くまで示す", async () => {
       // Given
       const user = userEvent.setup();
       const procedures = createFakeMembership();
@@ -217,7 +249,6 @@ describe("RoundMembersDialog", () => {
       // Then
       expect(slotSelect(1)).toHaveTextContent(t("membersUnassigned"));
       expect(slotSelect(2)).toHaveTextContent(t("selfName"));
-      for (const n of [1, 2, 3, 4]) expect(slotSelect(n)).toBeEnabled();
       expect(screen.queryByRole("alert")).toBeNull();
     });
   });
@@ -241,6 +272,23 @@ describe("RoundMembersDialog", () => {
       expect(slotSelect(1)).toHaveTextContent(t("membersUnassigned"));
       expect(slotSelect(2)).toHaveTextContent("佐藤");
       expect(slotSelect(3)).toHaveTextContent(t("selfName"));
+    });
+
+    it("効いた後に届いた所有者が変更前と同じ内容でも、届いた割り当てを示す", async () => {
+      // Given
+      const user = userEvent.setup();
+      const procedures = createFakeMembership();
+      const respond = holdSetNumber(procedures);
+      const view = await renderDialog(procedures);
+      await choose(user, 2, t("selfName"));
+      await act(async () => respond({ status: "ok", data: { applied: true } }));
+
+      // When
+      view.setOwners([...owners]);
+
+      // Then
+      expect(slotSelect(1)).toHaveTextContent(t("selfName"));
+      expect(slotSelect(2)).toHaveTextContent("佐藤");
     });
 
     it("効かなかった変更の割り当ては、示さない", async () => {
@@ -312,33 +360,39 @@ describe("RoundMembersDialog", () => {
         await choose(user, 2, t("membersUnassigned"));
 
         // Then
-        await waitFor(() => expect(slotSelect(2)).toBeEnabled());
+        await waitFor(() => expect(slotSelect(2)).toHaveTextContent("佐藤"));
         expect(screen.queryByRole("alert")).toBeNull();
       },
     );
 
-    it("番号の変更が失敗すると、重ねたダイアログに文言を出し、「閉じる」で閉じると消える", async () => {
+    it("2件の番号の変更が両方失敗すると、重ねたダイアログに2件とも出て、「閉じる」で両方消え、元のダイアログは残る", async () => {
       // Given
       const user = userEvent.setup();
       const procedures = createFakeMembership();
-      procedures.setNumber.mockResolvedValue(failedWrite);
+      const respondFirst = holdSetNumber(procedures);
+      const respondSecond = holdSetNumber(procedures);
       await renderDialog(procedures);
       await choose(user, 2, t("membersUnassigned"));
-      const message = await screen.findByText(
-        t("membersFailure.setNumberFailed"),
-      );
-      expect(message.closest("[role='dialog']")).not.toBe(
-        screen.getByTestId("round-members-dialog"),
-      );
+      await choose(user, 3, "鈴木");
+      const text = t("membersFailure.setNumberFailed");
 
       // When
-      await user.click(screen.getByRole("button", { name: t("membersClose") }));
+      await act(async () => {
+        respondFirst(failedWrite);
+        respondSecond(failedWrite);
+      });
 
       // Then
+      const messages = await screen.findAllByText(text);
+      expect(messages).toHaveLength(2);
+      const failureDialog = messages[0].closest("[role='dialog']");
+      expect(failureDialog).toBe(messages[1].closest("[role='dialog']"));
+      expect(failureDialog).not.toBe(
+        screen.getByTestId("round-members-dialog"),
+      );
+      await user.click(screen.getByRole("button", { name: t("membersClose") }));
       await waitFor(() =>
-        expect(
-          screen.queryByText(t("membersFailure.setNumberFailed")),
-        ).not.toBeInTheDocument(),
+        expect(screen.queryByText(text)).not.toBeInTheDocument(),
       );
       expect(screen.getByTestId("round-members-dialog")).toBeInTheDocument();
     });

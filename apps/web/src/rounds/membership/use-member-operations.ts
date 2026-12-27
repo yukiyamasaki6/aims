@@ -1,65 +1,33 @@
 "use client";
 
-import { useEffect } from "react";
-import type { FetchResult } from "@/action";
+import { useEffect, useState } from "react";
 import { useOperation } from "@/ui";
-import {
-  type MemberFailure,
-  type MemberWrite,
-  memberFailureOf,
-} from "./member-outcome";
+import { type MemberFailure, memberFailureOf } from "./member-outcome";
 import type { AfterLeave } from "./membership";
 import { useMembership } from "./membership-context";
 
-// 処理中の操作。番号の変更は、対象の所有者と選んだ番号を持つ。
-type PendingMemberOperation =
-  | { operation: "leave" }
-  | { operation: "setNumber"; userId: string; shooterNumber: number | null };
-
-// 通信が要る操作の、処理中の状態と、示す失敗。外れる操作の失敗は確認のダイアログの中に、ほかは重ねたダイアログで示す。
-// 外れた後は、画面が渡した動き(移動か確認を閉じる)に任せるため、処理中のままにする。
-function useMemberOperation() {
-  const { run, setFailure, ...operation } = useOperation<
-    PendingMemberOperation,
-    MemberFailure
-  >();
-  return {
-    ...operation,
-    clearFailure: () => setFailure(null),
-    run(
-      next: PendingMemberOperation,
-      send: () => Promise<FetchResult<MemberWrite>>,
-    ) {
-      return run(
-        next,
-        send,
-        (sent) => memberFailureOf(next.operation, sent),
-        (write) =>
-          next.operation === "leave" &&
-          write.status === "ok" &&
-          write.data.applied,
-      );
-    },
-  };
-}
-
 // ラウンドから外れる操作と、その処理中の状態と、示す失敗。
 // `onLeft`は、外れた後の動き(詳細なら複製先か遷移元への移動、カードなら確認を閉じて一覧に留まる)で、外れる手順の中で呼び、終わるまで待つ。
+// 外れた後は、その動きに任せるため、処理中のままにする。
 export function useRoundLeave(roundId: string, onLeft: AfterLeave) {
   const membership = useMembership();
-  const { run, ...operation } = useMemberOperation();
+  const { pending, failure, run } = useOperation<"leave", MemberFailure>();
   return {
-    ...operation,
+    pending,
+    failure,
     leave: (keep: boolean) =>
-      run({ operation: "leave" }, () =>
-        membership.leave(roundId, keep, onLeft),
+      run(
+        "leave",
+        () => membership.leave(roundId, keep, onLeft),
+        (sent) => memberFailureOf("leave", sent),
+        (sent) => sent.status === "ok" && sent.data.applied,
       ),
   };
 }
 
 // 所有者のダイアログのラウンド取得と、通信が要る操作。
-// 失敗は、新しい操作を始めるときと、ダイアログを閉じるとき(この部品が取り除かれるとき)に消す。
-// 操作の後のラウンドの取り直しは待たない。操作の応答で操作を解き、取り直しは裏で行い、失敗しても操作の失敗にしない。
+// 操作はほかの操作を止めず、失敗を届いた順に足す。失敗は、示したダイアログか所有者のダイアログを閉じると消える。
+// 操作の後のラウンドの取り直しは待たない。取り直しは裏で行い、失敗しても操作の失敗にしない。
 export function useRoundMembers(roundId: string) {
   const membership = useMembership();
   // 開いたときの取り直し(オフラインなら復帰で1回)。結果は表示せず、届いた内容は画面の状態に反映される。
@@ -67,14 +35,17 @@ export function useRoundMembers(roundId: string) {
     () => membership.whenOnline(() => membership.load(roundId)),
     [membership, roundId],
   );
-  const { run, ...operation } = useMemberOperation();
+  const [failures, setFailures] = useState<MemberFailure[]>([]);
 
   return {
-    ...operation,
-    setNumber: (userId: string, shooterNumber: number | null) =>
-      run({ operation: "setNumber", userId, shooterNumber }, () =>
-        membership.setNumber(roundId, userId, shooterNumber),
-      ),
+    failures,
+    clearFailures: () => setFailures([]),
+    async setNumber(userId: string, shooterNumber: number | null) {
+      const sent = await membership.setNumber(roundId, userId, shooterNumber);
+      const failure = memberFailureOf("setNumber", sent);
+      if (failure) setFailures((all) => [...all, failure]);
+      return sent;
+    },
   };
 }
 

@@ -9,11 +9,9 @@ const ROW_CLASS = "flex h-10 items-center";
 // 射手の表。行ごとの選択欄で、その番号の所有者を選ぶ。選んだ所有者の前の番号と、その番号の前の持ち主はサーバーが外す。「未登録」を選ぶと、その番号の持ち主から番号を外す。
 export function ShooterTable({
   owners,
-  disabled,
   onChange,
 }: {
   owners: RoundOwner[];
-  disabled: boolean;
   onChange: (userId: string, shooterNumber: number | null) => void;
 }) {
   const t = useTranslations("rounds");
@@ -55,7 +53,6 @@ export function ShooterTable({
                       label={t("membersShooterColumn")}
                       labelHidden
                       noneLabel={t("membersUnassigned")}
-                      disabled={disabled}
                       options={options}
                       value={holder?.user_id ?? null}
                       onChange={(userId) => {

@@ -49,7 +49,6 @@ test("射手2の行で共同所有者を選んで割り当て、射手2を選ん
 
   // 射手2の行の選択欄で仲間を選ぶ。
   const slotSelect = page.getByTestId("shooter-slot-select-2");
-  await expect(slotSelect).toBeEnabled();
   const numbered = page.waitForResponse(
     "**/rest/v1/rpc/set_round_owner_number",
   );

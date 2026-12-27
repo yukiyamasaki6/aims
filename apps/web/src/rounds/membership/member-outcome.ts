@@ -1,4 +1,4 @@
-// 所有者の操作結果、失敗の分類、番号変更の応答までの所有者の予測。
+// 所有者の操作結果、失敗の分類、番号を変更した後の所有者の予測。
 import type { FetchResult } from "@/action";
 import type { RoundOwner } from "../rules";
 
@@ -36,7 +36,7 @@ export function memberFailureOf(
 }
 
 // `userId`の番号を`shooterNumber`にした後の所有者。同じ番号を持つほかの所有者は、番号を持たなくなる(サーバーの`set_round_owner_number`と同じ規則)。
-// 応答から取り直しが届くまでの表示に使う予測で、食い違っても取り直しで直る。
+// 送ってから取り直しが届くまでの表示に使う予測で、食い違っても取り直しで直る。
 export function ownersWithNumber(
   owners: readonly RoundOwner[],
   userId: string,
