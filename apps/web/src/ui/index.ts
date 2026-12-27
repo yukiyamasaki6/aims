@@ -34,6 +34,7 @@ export { SegmentedControl } from "./segmented-control";
 export { Select } from "./select";
 export { Switch } from "./switch";
 export { useFetchResult } from "./use-fetch-result";
+export { useHeldChanges } from "./use-held-changes";
 export { useHydrated } from "./use-hydrated";
 export { useOperation } from "./use-operation";
 export { WaitingSpinner } from "./waiting-spinner";

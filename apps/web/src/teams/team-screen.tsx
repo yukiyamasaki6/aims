@@ -33,8 +33,7 @@ import { TeamMemberList } from "./team-member-list";
 import { useTeams, useTeamsNavigation } from "./teams-context";
 import { useFailureText, useTeamOperations } from "./use-team-operations";
 
-// refused: 管理者が自分1人のときの直接の拒否。確認の問いも実行の選択肢も持たない。
-type TeamDialog = "leave" | "delete" | "demoteSelf" | "refused";
+type TeamDialog = "leave" | "delete" | "demoteSelf";
 
 type Operations = ReturnType<typeof useTeamOperations<TeamDialog>>;
 
@@ -73,8 +72,11 @@ function LoadedTeam({
     retrying,
     reload,
   } = useFetchResult(() => teams.loadTeam(teamId), teams.whenOnline, loaded);
-  const operations = useTeamOperations<TeamDialog>(reload);
-  const view = result.status === "ok" ? result.data : null;
+  const operations = useTeamOperations<TeamDialog>(
+    result.status === "ok" ? result.data : null,
+    reload,
+  );
+  const { view } = operations;
 
   return (
     <ScreenFrame
@@ -114,7 +116,7 @@ function TeamTitle({
   reload,
 }: {
   view: TeamView;
-  // 画面のほかの操作の処理中。重ねて送らないように、編集と招待を押せなくする。
+  // 確認の操作の処理中。重ねて送らないように、編集と招待を押せなくする。
   busy: boolean;
   reload: () => void;
 }) {
@@ -237,8 +239,6 @@ function TeamDialogs({
     if (window.location.pathname === teamPath(team.id))
       void navigation.replace(TEAMS_PATH);
   };
-  // 確認ダイアログの無い操作(メンバーの行)の失敗も、拒否と同じ形のダイアログで出す。
-  const refused = dialog === "refused" || (dialog === null && failure !== null);
   const common = {
     onOpenChange: (open: boolean) => {
       if (!open) closeDialog();
@@ -265,23 +265,6 @@ function TeamDialogs({
           void run("deleteTeam", () => teams.deleteTeam(team.id), leaveToTeams)
         }
       />
-      <Dialog
-        open={refused}
-        onOpenChange={(open) => {
-          if (!open) closeDialog();
-        }}
-      >
-        <DialogContent>
-          <div className="flex flex-col gap-4">
-            <p className="text-destructive text-sm">{failure}</p>
-            <div className="flex justify-end">
-              <Button type="button" variant="outline" onClick={closeDialog}>
-                {t("close")}
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
       <BlockingConfirmDialog
         {...common}
         open={dialog === "demoteSelf"}
@@ -297,6 +280,35 @@ function TeamDialogs({
   );
 }
 
+// 確認の無い操作の失敗と、管理者が自分1人のときの直接の拒否を、1件1行で示すダイアログ。
+function TeamNotices({
+  operations: { notices, clearNotices },
+}: {
+  operations: Operations;
+}) {
+  const t = useTranslations("teams");
+  return (
+    // 開くのは示すものがあるときだけなので、開閉の知らせは閉じることである。
+    <Dialog open={notices.length > 0} onOpenChange={clearNotices}>
+      <DialogContent>
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1 text-destructive text-sm">
+            {notices.map((notice, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: 同じ文が並びえて、並びは後ろに足すだけである
+              <p key={index}>{notice}</p>
+            ))}
+          </div>
+          <div className="flex justify-end">
+            <Button type="button" variant="outline" onClick={clearNotices}>
+              {t("close")}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function TeamContent({
   view,
   operations,
@@ -307,12 +319,8 @@ function TeamContent({
   const t = useTranslations("teams");
   const teams = useTeams();
   const { team, selfId } = view;
-  const { busy, run, openDialog } = operations;
+  const { busy, changeMember, notify, openDialog } = operations;
   const isAdmin = isTeamAdmin(team, selfId);
-  const memberRun = (
-    operation: "changeMemberRole" | "removeMember",
-    send: () => ReturnType<typeof teams.removeMember>,
-  ) => void run(operation, send);
   return (
     <>
       <TeamMemberList
@@ -320,29 +328,32 @@ function TeamContent({
         selfId={selfId}
         busy={busy}
         onChangeRole={(userId: string, role: TeamRole) =>
-          memberRun("changeMemberRole", () =>
+          void changeMember("changeMemberRole", { userId, role }, () =>
             teams.setMemberRole(team.id, userId, role),
           )
         }
         onDemoteSelf={() =>
           isSoleAdmin(team, selfId)
-            ? openDialog("refused", t("soleAdminFailure.changeMemberRole"))
+            ? notify(t("soleAdminFailure.changeMemberRole"))
             : openDialog("demoteSelf")
         }
         onRemove={(userId) =>
-          memberRun("removeMember", () => teams.removeMember(team.id, userId))
+          void changeMember("removeMember", { userId, role: null }, () =>
+            teams.removeMember(team.id, userId),
+          )
         }
       />
       <TeamActions
         busy={busy}
         onLeave={() =>
           isSoleAdmin(team, selfId)
-            ? openDialog("refused", t("soleAdminFailure.leaveTeam"))
+            ? notify(t("soleAdminFailure.leaveTeam"))
             : openDialog("leave")
         }
         onDelete={isAdmin ? () => openDialog("delete") : null}
       />
       <TeamDialogs view={view} operations={operations} />
+      <TeamNotices operations={operations} />
     </>
   );
 }

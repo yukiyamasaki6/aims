@@ -22,6 +22,9 @@ export type Team = TeamSummary & {
 // チームの画面のデータ。`selfId`は自分の利用者のID。
 export type TeamView = { selfId: string; team: Team };
 
+// メンバーへの変更。roleは新しい権限で、nullは除外。
+export type MemberChange = { userId: string; role: TeamRole | null };
+
 // 書き込みの結果。拒否は、原因を利用者に伝える、管理者が自分1人のための拒否(sole-admin)だけを持つ。
 export type TeamWrite<T = null> =
   | { status: "ok"; data: T }
@@ -74,6 +77,22 @@ export function teamOf(row: ServerTeam): Team {
         role: member.role as TeamRole,
       }))
       .sort(byName),
+  };
+}
+
+// メンバーへの変更を反映したチーム。いない人への変更は何もしない。
+export function teamWithChange(
+  team: Team,
+  { userId, role }: MemberChange,
+): Team {
+  return {
+    ...team,
+    members:
+      role === null
+        ? team.members.filter((member) => member.userId !== userId)
+        : team.members.map((member) =>
+            member.userId === userId ? { ...member, role } : member,
+          ),
   };
 }
 
