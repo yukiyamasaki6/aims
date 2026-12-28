@@ -32,10 +32,31 @@ const teamHeading = (page: Page, name: string) =>
 const memberRow = (page: Page, name: string) =>
   page.getByRole("listitem").filter({ hasText: name });
 
+const teamSettings = (page: Page) =>
+  page.getByRole("dialog", { name: t("teamSettings"), exact: true });
+const teamSettingsCategory = (page: Page, category: "members" | "general") =>
+  teamSettings(page).getByRole("link", { name: t(category), exact: true });
+// チーム設定の分類「全般」の、チームの名前の編集のボタン。
 const teamNameButton = (page: Page, name: string) =>
-  page
-    .getByRole("heading", { level: 1 })
-    .getByRole("button", { name, exact: true });
+  teamSettings(page).getByRole("button", { name, exact: true });
+
+// ヘッダーからチーム設定を開き、分類を選ぶ。
+async function openTeamSettings(
+  page: Page,
+  category: "members" | "general" = "members",
+) {
+  await button(page, t("teamSettings")).click();
+  await expect(teamSettings(page)).toBeVisible();
+  if (category === "general")
+    await teamSettingsCategory(page, "general").click();
+}
+
+async function closeTeamSettings(page: Page) {
+  await teamSettings(page)
+    .getByRole("button", { name: t("close"), exact: true })
+    .click();
+  await expect(teamSettings(page)).toHaveCount(0);
+}
 // 権限のボタンは、今の権限を見える文字に持つ。
 const roleButton = (page: Page, name: string, role: "admin" | "member") =>
   memberRow(page, name)
@@ -146,7 +167,9 @@ test("ユーザー名を決めていない利用者がチーム名を入れて�
 
   // 再読み込みして、同じコードと自分の管理者の権限を確かめる。
   await page.reload();
+  await openTeamSettings(page);
   await expect(memberRow(page, "佐藤")).toContainText(t("memberRole.admin"));
+  await closeTeamSettings(page);
   await button(page, t("invite")).click();
   await expect(inviteCodeShown(page)).toHaveText(issued);
   await expect(
@@ -196,16 +219,22 @@ test("名前を決めた利用者が招待コードを入れて参加の画面�
   await expect(page).toHaveURL(TEAM_URL);
   await expect(teamHeading(page, "朝練")).toBeVisible();
   await expect(panelTeam(page, "朝練")).toBeVisible();
+  await expect(button(page, t("invite"))).toHaveCount(0);
+
+  // チーム設定を開き、両方の分類に管理者の操作がないことを確かめる。
+  await openTeamSettings(page);
   await expect(memberRow(page, "佐藤")).toContainText(t("memberRole.member"));
-  for (const target of [
-    button(page, t("invite")),
-    button(page, t("deleteTeam")),
-    teamNameButton(page, "朝練"),
-    roleButton(page, "鈴木", "admin"),
-    menuButton(page, "鈴木"),
-  ]) {
-    await expect(target).toHaveCount(0);
-  }
+  await expect(roleButton(page, "鈴木", "admin")).toHaveCount(0);
+  await expect(menuButton(page, "鈴木")).toHaveCount(0);
+  await teamSettingsCategory(page, "general").click();
+  await expect(button(page, t("leaveTeam"))).toBeVisible();
+  await expect(button(page, t("deleteTeam"))).toHaveCount(0);
+  await expect(teamNameButton(page, "朝練")).toHaveCount(0);
+
+  // ブラウザの戻るは、画面を移らずにチーム設定を閉じる。
+  await page.goBack();
+  await expect(teamSettings(page)).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/teams/${teamId}$`));
 
   // ブラウザの戻るは、参加の画面でなく/teamsへ移る。
   await page.goBack();
@@ -214,10 +243,17 @@ test("名前を決めた利用者が招待コードを入れて参加の画面�
   // 左パネルの行からチームの画面へ入り直し、脱退を確認して確定する。
   await panelTeam(page, "朝練").click();
   await expect(page).toHaveURL(new RegExp(`/teams/${teamId}$`));
+  await openTeamSettings(page, "general");
   await button(page, t("leaveTeam")).click();
   await confirm(page);
   await expect(page).toHaveURL(/\/teams$/);
+  await expect(teamSettings(page)).toHaveCount(0);
   await expect(panelTeam(page, "朝練")).toHaveCount(0);
+
+  // ブラウザの戻るは、抜けたチームの画面でなく、その前の/teamsへ移る。
+  await page.goBack();
+  await expect(page).toHaveURL(/\/teams$/);
+  await expect(teamHeading(page, JOIN_SCREEN_TITLE)).toBeVisible();
 });
 
 test("管理者がチーム名を変え、メンバーの権限を切り替え、外し、チームを削除すると、各結果が表示され、左パネルの行は新しい名前になってからなくなる", async ({
@@ -229,18 +265,25 @@ test("管理者がチーム名を変え、メンバーの権限を切り替え�
   await nameUser(member, "鈴木");
   const { teamId } = await createTeam(admin, "朝練", [member]);
 
-  // チームの画面で名前を押して開くダイアログで保存し、再読み込みしても残る。
+  // チーム設定の「全般」で名前を押して開くダイアログで保存すると、ヘッダーと左パネルが新しい名前になる。
   await page.goto(`/teams/${teamId}`);
+  await openTeamSettings(page, "general");
   await teamNameButton(page, "朝練").click();
   await page.getByRole("textbox", { name: t("teamName") }).fill("夜練");
   await button(page, sharedText("nameSave")).click();
+  await expect(teamNameButton(page, "夜練")).toBeVisible();
+
+  // 再読み込みすると同じ分類でチーム設定が開き、新しい名前が残る。閉じて見出しと左パネルを確かめる。
+  await page.reload();
+  await expect(teamNameButton(page, "夜練")).toBeVisible();
+  await closeTeamSettings(page);
+  await expect(page).toHaveURL(new RegExp(`/teams/${teamId}$`));
   await expect(teamHeading(page, "夜練")).toBeVisible();
   await expect(panelTeam(page, "夜練")).toBeVisible();
   await expect(panelTeam(page, "朝練")).toHaveCount(0);
-  await page.reload();
-  await expect(teamHeading(page, "夜練")).toBeVisible();
 
-  // メンバーを管理者にして、メンバーに戻す(確認のダイアログは出ない)。
+  // メンバーを管理者にして、メンバーに戻す(確認のダイアログは出ず、チーム設定は開いたまま)。
+  await openTeamSettings(page);
   await expectServerSuccess(page, "set_team_member_role", () =>
     chooseRole(page, "鈴木", "member", "admin"),
   );
@@ -249,7 +292,9 @@ test("管理者がチーム名を変え、メンバーの権限を切り替え�
     chooseRole(page, "鈴木", "admin", "member"),
   );
   await expect(memberRow(page, "鈴木")).toContainText(t("memberRole.member"));
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(teamSettings(page)).toBeVisible();
+  await closeTeamSettings(page);
 
   // 招待のダイアログで無効化すると、コードが消えて発行のボタンが出る。発行し直すと別のコードが出る(どちらも確認のダイアログは出ない)。
   await button(page, t("invite")).click();
@@ -263,6 +308,7 @@ test("管理者がチーム名を変え、メンバーの権限を切り替え�
   await page.keyboard.press("Escape");
 
   // チームから外すと、行が消えて、人数が減る。
+  await openTeamSettings(page);
   await expect(page.getByText(t("memberCount", { count: "2" }))).toBeVisible();
   await expectServerSuccess(page, "remove_team_member", () =>
     removeMember(page, "鈴木"),
@@ -271,10 +317,11 @@ test("管理者がチーム名を変え、メンバーの権限を切り替え�
   await expect(page.getByText(t("memberCount", { count: "1" }))).toBeVisible();
 
   // チームを削除して、左パネルの行がなくなることを確かめる。
-  await expect(panelTeam(page, "夜練")).toBeVisible();
+  await teamSettingsCategory(page, "general").click();
   await button(page, t("deleteTeam")).click();
   await confirm(page);
   await expect(page).toHaveURL(/\/teams$/);
+  await expect(teamSettings(page)).toHaveCount(0);
   await expect(panelTeam(page, "夜練")).toHaveCount(0);
 });
 
@@ -289,6 +336,7 @@ test("管理者がメンバーの権限の選択を開いたまま、その行�
 
   // 鈴木の権限の選択を開く。
   await page.goto(`/teams/${teamId}`);
+  await openTeamSettings(page);
   await roleButton(page, "鈴木", "member").click();
   await expect(
     page.getByRole("option", { name: t("memberRole.admin"), exact: true }),
@@ -299,6 +347,7 @@ test("管理者がメンバーの権限の選択を開いたまま、その行�
   await page.getByRole("menuitem", { name: t("removeMember") }).click();
   await expect(memberRow(page, "鈴木")).toHaveCount(0);
   await expect(page.getByText(t("memberCount", { count: "1" }))).toBeVisible();
+  await expect(teamSettings(page)).toBeVisible();
 });
 
 test("所属していないチームのURLを開くと戻る操作のない見つからない表示になり、左パネルの「チームに参加」を押すと「チームに参加」の画面が表示される", async ({

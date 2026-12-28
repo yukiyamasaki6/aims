@@ -5,7 +5,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  SectionHeading,
   Select,
 } from "@/ui";
 import { isTeamAdmin, type Team, type TeamRole } from "./team";
@@ -129,7 +128,7 @@ function MemberRow({
   );
 }
 
-// メンバーの区画。見出しに人数を添える。
+// メンバーの一覧。上に人数を示す。
 export function TeamMemberList({
   team,
   selfId,
@@ -143,13 +142,10 @@ export function TeamMemberList({
   const t = useTranslations("teams");
   const viewerIsAdmin = isTeamAdmin(team, selfId);
   return (
-    <section>
-      <div className="mb-3 flex items-baseline gap-2 [&>h2]:mb-0">
-        <SectionHeading>{t("members")}</SectionHeading>
-        <span className="text-muted-foreground text-sm">
-          {t("memberCount", { count: String(team.members.length) })}
-        </span>
-      </div>
+    <div>
+      <p className="mb-3 text-muted-foreground text-sm">
+        {t("memberCount", { count: String(team.members.length) })}
+      </p>
       <ul className="divide-y border-y">
         {team.members.map((member) => (
           <MemberRow
@@ -162,6 +158,6 @@ export function TeamMemberList({
           />
         ))}
       </ul>
-    </section>
+    </div>
   );
 }

@@ -41,6 +41,7 @@ flowchart TD
         Teams["/teams<br/>チームの参加と作成の入力"]
         TeamJoin["/teams/join<br/>チームの参加"]
         TeamDetail["/teams/[id]<br/>チームの詳細"]
+        TeamSettings["#team-settings/…<br/>チーム設定<br/>（チームの詳細の上に重ねる）"]
     end
 
     %% 認証状態による自動リダイレクト
@@ -78,7 +79,8 @@ flowchart TD
     Teams -->|作成の成功| TeamDetail
     TeamJoin -->|「戻る」リンク| Teams
     TeamJoin -->|参加の成功| TeamDetail
-    TeamDetail -->|脱退・削除の成功| Teams
+    TeamDetail -->|ヘッダーのチーム設定| TeamSettings
+    TeamSettings -->|脱退・削除の成功| Teams
     LeftPanel -->|「設定」項目| Settings
     Settings -->|分類「規約」のリンク| Legal
     Settings -->|分類「お問い合わせ」の操作| Mail

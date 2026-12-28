@@ -91,6 +91,12 @@ export const CHANGE_EMAIL_HASH = `${SETTINGS_ACCOUNT_HASH}/email`;
 export const CHANGE_USER_NAME_HASH = `${SETTINGS_ACCOUNT_HASH}/user-name`;
 export const DELETE_ACCOUNT_HASH = `${SETTINGS_ACCOUNT_HASH}/delete-account`;
 
+// チーム設定の表示を表すURLのハッシュ。チームの詳細の上に重ねる。対象はパスのチームで、ハッシュはチームのIDを持たない。
+// TEAM_SETTINGS_HASHはチーム設定全体の接頭で、それ自体は分類「メンバー」として開く。
+export const TEAM_SETTINGS_HASH = "#team-settings";
+export const TEAM_SETTINGS_MEMBERS_HASH = `${TEAM_SETTINGS_HASH}/members`;
+export const TEAM_SETTINGS_GENERAL_HASH = `${TEAM_SETTINGS_HASH}/general`;
+
 // Googleアカウントの追加の戻り先のクエリ。戻りが追加のものだと見分けるための固定の値の組(`?link-google=1`)。
 export const LINK_GOOGLE_PARAM = "link-google";
 export const LINK_GOOGLE_VALUE = "1";

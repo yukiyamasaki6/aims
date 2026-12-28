@@ -35,7 +35,8 @@ export const teams = {
   demoteSelfConfirmSubmit: "メンバーにする",
   deleteTeamConfirm: "チームを削除しますか？",
   leaveTeam: "脱退",
-  teamManagement: "チーム管理",
+  teamSettings: "チーム設定",
+  general: "全般",
   close: "閉じる",
   operationFailure: {
     createTeam: "チームの作成に失敗しました。",

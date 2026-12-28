@@ -396,7 +396,7 @@ export function renderWithTeams(
   if (path !== undefined)
     rig.navigation.prepare(rig.teams.prepare(new URL(path, FAKE_ORIGIN)));
   const wrap = (children: ReactNode) => (
-    <AppLinkProvider follow={rig.follow}>
+    <AppLinkProvider follow={rig.follow} begin={rig.navigation.begin}>
       <ProfileProvider profile={rig.profile}>
         <InvitationProvider
           invitation={rig.browser.invitation}
