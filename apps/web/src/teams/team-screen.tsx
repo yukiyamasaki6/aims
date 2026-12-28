@@ -100,15 +100,6 @@ function LoadedTeam({
     if (settingsView === null && dialog !== null) closeDialog();
   }, [settingsView, dialog, closeDialog]);
 
-  // チーム名の項目の画面は管理者だけが開ける。そうでなければ「全般」にする。
-  const forbidden =
-    settingsView === "name" &&
-    view !== null &&
-    !isTeamAdmin(view.team, view.selfId);
-  useEffect(() => {
-    if (forbidden) move("general");
-  }, [forbidden, move]);
-
   // 保存した後は、読み直しでチームの名前が変わるまで、保存した名前を表示する。
   const name =
     view && (saved?.from === view.team.name ? saved.name : view.team.name);
@@ -401,7 +392,7 @@ function TeamSettings({
           />
         </TeamSettingsBody>
       )}
-      {settingsView === "name" && isTeamAdmin(team, selfId) && (
+      {settingsView === "name" && (
         <TeamNameForm
           teamId={team.id}
           name={name}

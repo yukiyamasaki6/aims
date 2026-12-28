@@ -911,7 +911,7 @@ describe("TeamScreen", () => {
       expect(window.history.length).toBe(length);
     });
 
-    it("管理者でないメンバーが項目の画面のハッシュを開くと、履歴を増やさず「全般」を表示する", async () => {
+    it("管理者でないメンバーが項目の画面のハッシュを開いても、ハッシュと履歴を変えず項目の画面を表示する", async () => {
       // Given
       atHash(TEAM_SETTINGS_NAME_HASH);
       const length = window.history.length;
@@ -920,9 +920,38 @@ describe("TeamScreen", () => {
       await show("member");
 
       // Then
-      await waitForGeneral();
+      expect(nameInput()).toHaveValue("朝練");
+      expect(saveName()).toBeEnabled();
       expect(categoryLink("general")).toHaveAttribute("aria-current", "page");
+      expect(window.location.hash).toBe(TEAM_SETTINGS_NAME_HASH);
       expect(window.history.length).toBe(length);
+    });
+
+    it("降格された後の保存が拒否されると、読み直しで降格が分かった後も、項目の画面と入力と失敗が残る", async () => {
+      // Given
+      at("general");
+      const user = userEvent.setup();
+      const rig = await show("admin");
+      rig.writes.rename_team.mockResolvedValue(FAILED);
+      await openName(user);
+      await typeName(user, "夜練");
+      rig.removeTeam(TEAM_ID);
+      rig.addTeam(teamWith("member"));
+
+      // When
+      await user.click(saveName());
+      await settle();
+
+      // Then
+      expect(inviteButton()).toBeNull();
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        t("operationFailure.rename"),
+      );
+      expect(nameInput()).toHaveValue("夜練");
+      expect(saveName()).toBeEnabled();
+      expect(header()).toHaveTextContent("朝練");
+      expect(window.location.hash).toBe(TEAM_SETTINGS_NAME_HASH);
+      expectOnlySettings();
     });
 
     it.each<[string, (user: User) => Promise<void>]>([
