@@ -16,7 +16,6 @@ export function NullableSelect<T extends string>({
   onChange,
   testId,
   className,
-  disabled,
 }: {
   label: string;
   // 見出しを出さず、読み上げの名前だけにする。
@@ -27,13 +26,11 @@ export function NullableSelect<T extends string>({
   onChange: (value: T | null) => void;
   testId?: string;
   className?: string;
-  disabled?: boolean;
 }) {
   return (
     <Select
       label={label}
       labelHidden={labelHidden}
-      disabled={disabled}
       options={[{ value: NONE, label: noneLabel }, ...options]}
       value={value ?? NONE}
       onChange={(next) =>

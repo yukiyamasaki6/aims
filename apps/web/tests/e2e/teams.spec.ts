@@ -67,6 +67,17 @@ async function removeMember(page: Page, name: string) {
   await page.getByRole("menuitem", { name: t("removeMember") }).click();
 }
 
+// 権限の変更と除外は、応答を待たずに表示へ反映されるため、サーバーの成功を応答で確かめる。
+async function expectServerSuccess(
+  page: Page,
+  rpc: "set_team_member_role" | "remove_team_member",
+  operate: () => Promise<void>,
+) {
+  const responded = page.waitForResponse(`**/rest/v1/rpc/${rpc}`);
+  await operate();
+  expect((await responded).ok()).toBe(true);
+}
+
 // 招待のダイアログの、招待コードの表示。
 const inviteCodeShown = (page: Page) => page.getByTestId("invite-code");
 
@@ -230,9 +241,13 @@ test("管理者がチーム名を変え、メンバーの権限を切り替え�
   await expect(teamHeading(page, "夜練")).toBeVisible();
 
   // メンバーを管理者にして、メンバーに戻す(確認のダイアログは出ない)。
-  await chooseRole(page, "鈴木", "member", "admin");
+  await expectServerSuccess(page, "set_team_member_role", () =>
+    chooseRole(page, "鈴木", "member", "admin"),
+  );
   await expect(memberRow(page, "鈴木")).toContainText(t("memberRole.admin"));
-  await chooseRole(page, "鈴木", "admin", "member");
+  await expectServerSuccess(page, "set_team_member_role", () =>
+    chooseRole(page, "鈴木", "admin", "member"),
+  );
   await expect(memberRow(page, "鈴木")).toContainText(t("memberRole.member"));
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
@@ -249,7 +264,9 @@ test("管理者がチーム名を変え、メンバーの権限を切り替え�
 
   // チームから外すと、行が消えて、人数が減る。
   await expect(page.getByText(t("memberCount", { count: "2" }))).toBeVisible();
-  await removeMember(page, "鈴木");
+  await expectServerSuccess(page, "remove_team_member", () =>
+    removeMember(page, "鈴木"),
+  );
   await expect(memberRow(page, "鈴木")).toHaveCount(0);
   await expect(page.getByText(t("memberCount", { count: "1" }))).toBeVisible();
 

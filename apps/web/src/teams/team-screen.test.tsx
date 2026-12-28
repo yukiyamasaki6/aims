@@ -63,6 +63,14 @@ const bothAdmins: Partial<FakeTeam> = {
     { userId: "user-2", name: "鈴木", role: "admin" },
   ],
 };
+// 3人目の田中(メンバー)を足したチーム。
+const threeMembers: Partial<FakeTeam> = {
+  members: [
+    { userId: "user-1", name: "佐藤", role: "admin" },
+    { userId: "user-2", name: "鈴木", role: "member" },
+    { userId: "user-3", name: "田中", role: "member" },
+  ],
+};
 // 管理者が自分1人のチーム。
 const soleAdmin: Partial<FakeTeam> = {
   members: [
@@ -158,6 +166,34 @@ async function deleteTeam(user: User) {
   await user.click(button(t("deleteTeam")));
   await user.click(confirmButton());
   await settle();
+}
+
+type Write = (args: never) => Promise<DbResponse>;
+
+// 次の1回の書き込みの応答を止める。`ok()`で解くと偽のサーバーへ反映し、失敗で解くと反映しない。
+function holdOnce(write: object) {
+  const mock = write as ReturnType<typeof vi.fn<Write>>;
+  const release = Promise.withResolvers<DbResponse>();
+  const apply = mock.getMockImplementation() as Write;
+  mock.mockImplementationOnce(async (args) => {
+    const reply = await release.promise;
+    return reply.error ? reply : apply(args);
+  });
+  return {
+    reply: async (response: DbResponse) => {
+      await act(async () => release.resolve(response));
+      await settle();
+    },
+  };
+}
+
+// ダイアログの下に隠れた行も含めて探す。
+function hiddenRow(name: string) {
+  const found = screen
+    .getAllByRole("listitem", { hidden: true })
+    .find((item) => item.textContent?.startsWith(name));
+  if (!found) throw new Error(`member row not found: ${name}`);
+  return found;
 }
 
 // 自分の行で「メンバー」を選び、確認のダイアログを開く。
@@ -581,6 +617,8 @@ describe("TeamScreen", () => {
         writes.set_team_member_role.mockResolvedValue(FAILED);
       });
       const suzuki = row("鈴木");
+      // 読み直しに頼らずに戻ることを確かめるため、読み直しは届かない。
+      rig.reads.team.mockReturnValueOnce(pending());
 
       // When
       await chooseRole(user, "鈴木", "member", "admin");
@@ -781,8 +819,8 @@ describe("TeamScreen", () => {
     });
   });
 
-  describe("処理中", () => {
-    it("画面の操作の処理中は、権限とメニューのトリガー、「脱退」、「チームを削除」を操作できない", async () => {
+  describe("行の操作の応答待ち中", () => {
+    it("権限を選んだ時点で行の権限が変わり、ダイアログや処理中の印を出さず、名前、招待、全行の権限と除外、脱退、削除を操作できる", async () => {
       // Given
       const user = userEvent.setup();
       await show("admin", {}, ({ writes }) => {
@@ -793,33 +831,244 @@ describe("TeamScreen", () => {
       await chooseRole(user, "鈴木", "member", "admin");
 
       // Then
-      expect(roleButton("佐藤", "admin")).toBeDisabled();
-      expect(menuButton("鈴木")).toBeDisabled();
-      expect(button(t("leaveTeam"))).toBeDisabled();
-      expect(button(t("deleteTeam"))).toBeDisabled();
+      expect(roleButton("鈴木", "admin")).toBeEnabled();
+      expect(roleButton("佐藤", "admin")).toBeEnabled();
+      expect(menuButton("鈴木")).toBeEnabled();
+      expect(nameEditor()).toBeEnabled();
+      expect(inviteButton()).toBeEnabled();
+      expect(button(t("leaveTeam"))).toBeEnabled();
+      expect(button(t("deleteTeam"))).toBeEnabled();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.queryByTestId("waiting-spinner")).toBeNull();
     });
 
-    it("メンバー操作の処理中は名前と招待のボタンを操作できず、完了すると操作できる", async () => {
+    it("応答待ち中に元の権限へ戻すと、2回目も送り、元の権限を示す", async () => {
       // Given
       const user = userEvent.setup();
-      const reply = Promise.withResolvers<DbResponse>();
-      await show("admin", {}, ({ writes }) => {
-        writes.set_team_member_role.mockReturnValue(reply.promise);
+      const rig = await show("admin", {}, ({ writes }) => {
+        writes.set_team_member_role.mockReturnValue(pending());
       });
-      const nameButton = () =>
-        within(screen.getByRole("heading", { level: 1 })).getByRole("button");
-
-      // When
       await chooseRole(user, "鈴木", "member", "admin");
 
-      // Then
-      expect(nameButton()).toBeDisabled();
-      expect(inviteButton()).toBeDisabled();
+      // When
+      await chooseRole(user, "鈴木", "admin", "member");
 
-      await act(async () => reply.resolve(ok(null)));
+      // Then
+      expect(rig.writes.set_team_member_role).toHaveBeenCalledTimes(2);
+      expect(rig.writes.set_team_member_role).toHaveBeenLastCalledWith({
+        p_team_id: TEAM_ID,
+        p_user_id: "user-2",
+        p_role: "member",
+      });
+      expect(row("鈴木")).toHaveTextContent(t("memberRole.member"));
+    });
+
+    it("除外した時点で、行が消えて人数が減る", async () => {
+      // Given
+      const user = userEvent.setup();
+      await show("admin", {}, ({ writes }) => {
+        writes.remove_team_member.mockReturnValue(pending());
+      });
+
+      // When
+      await removeMember(user, "鈴木");
+
+      // Then
+      expect(screen.getAllByRole("listitem")).toHaveLength(1);
+      expect(screen.queryByText("鈴木")).toBeNull();
+      expect(region(t("members"))).toHaveTextContent(
+        t("memberCount", { count: "1" }),
+      );
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("除外が失敗すると、読み直しを待たずに行と人数が戻り、失敗のダイアログが出る", async () => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show("admin");
+      const removal = holdOnce(rig.writes.remove_team_member);
+      await removeMember(user, "鈴木");
+      rig.reads.team.mockReturnValueOnce(pending());
+
+      // When
+      await removal.reply(FAILED);
+
+      // Then
+      expectNoticeDialog(t("operationFailure.removeMember"));
+      await user.click(closeButton());
+      expect(screen.getAllByRole("listitem")).toHaveLength(2);
+      expect(row("鈴木")).toHaveTextContent(t("memberRole.member"));
+      expect(region(t("members"))).toHaveTextContent(
+        t("memberCount", { count: "2" }),
+      );
+    });
+
+    it("2件の失敗は1つの失敗のダイアログに2件とも出て、閉じると消え、後の失敗でまた開く", async () => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show("admin", threeMembers);
+      const first = holdOnce(rig.writes.set_team_member_role);
+      await chooseRole(user, "鈴木", "member", "admin");
+      const second = holdOnce(rig.writes.set_team_member_role);
+      await chooseRole(user, "田中", "member", "admin");
+      const text = t("operationFailure.changeMemberRole");
+
+      // When
+      await first.reply(FAILED);
+      await second.reply(FAILED);
+
+      // Then
+      expect(screen.getAllByRole("dialog")).toHaveLength(1);
+      expect(screen.getAllByText(text)).toHaveLength(2);
+      await user.click(closeButton());
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.queryByText(text)).toBeNull();
+      rig.writes.remove_team_member.mockResolvedValueOnce(FAILED);
+      await removeMember(user, "鈴木");
+      expectNoticeDialog(t("operationFailure.removeMember"));
+      expect(screen.queryByText(text)).toBeNull();
+    });
+
+    it("権限の変更が成功した後、読み直しが届くまで新しい権限を示し、届いた後は届いた権限を示す", async () => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show("admin");
+      // 別の端末が元の権限に戻した状況を、変更前の内容の応答で表す。
+      const restored = await rig.reads.team(TEAM_ID);
+      const reload = Promise.withResolvers<DbResponse>();
+      rig.reads.team.mockReturnValueOnce(reload.promise);
+      await chooseRole(user, "鈴木", "member", "admin");
+
+      // When
+      const during = row("鈴木").textContent;
+      await act(async () => reload.resolve(restored));
       await settle();
-      expect(nameButton()).toBeEnabled();
-      expect(inviteButton()).toBeEnabled();
+
+      // Then
+      expect(during).toContain(t("memberRole.admin"));
+      expect(row("鈴木")).toHaveTextContent(t("memberRole.member"));
+    });
+
+    it("名前の入力中に先の操作が失敗しても、失敗のダイアログを閉じると名前のダイアログと入力が残る", async () => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show("admin");
+      const change = holdOnce(rig.writes.set_team_member_role);
+      await chooseRole(user, "鈴木", "member", "admin");
+      await user.click(nameEditor() as HTMLElement);
+      await user.clear(nameInput());
+      await user.type(nameInput(), "夜練");
+
+      // When
+      await change.reply(FAILED);
+      const shown = screen.queryByText(t("operationFailure.changeMemberRole"));
+      await user.click(closeButton());
+
+      // Then
+      expect(shown).not.toBeNull();
+      expect(
+        screen.queryByText(t("operationFailure.changeMemberRole")),
+      ).toBeNull();
+      expect(nameInput()).toHaveValue("夜練");
+    });
+  });
+
+  describe("先の行の操作と確認の操作", () => {
+    it.each([
+      ["成功", ok(), 0],
+      ["失敗", FAILED, 1],
+    ])(
+      "応答待ち中に開いた脱退の確認は、先の操作が%sしても開いたままで確定もやめるも押せ、中に先の失敗を出さない",
+      async (_result, response, failures) => {
+        // Given
+        const user = userEvent.setup();
+        const rig = await show("admin");
+        const change = holdOnce(rig.writes.set_team_member_role);
+        await chooseRole(user, "鈴木", "member", "admin");
+        await user.click(button(t("leaveTeam")));
+
+        // When
+        await change.reply(response);
+
+        // Then
+        const text = t("operationFailure.changeMemberRole");
+        const confirmDialog = confirmButton().closest(
+          "[role='dialog']",
+        ) as HTMLElement;
+        expect(screen.queryAllByText(text)).toHaveLength(failures);
+        expect(confirmDialog).not.toHaveTextContent(text);
+        expect(
+          within(confirmDialog).queryByRole("alert", { hidden: true }),
+        ).toBeNull();
+        if (failures > 0) await user.click(closeButton());
+        expect(screen.queryByText(text)).toBeNull();
+        expect(screen.getByRole("dialog")).toHaveTextContent(t("leaveConfirm"));
+        expect(confirmButton()).toBeEnabled();
+        expect(cancelButton()).toBeEnabled();
+      },
+    );
+
+    it("確認の操作の実行中に先の操作が終わっても、確認のダイアログは処理中のままである", async () => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show("admin", {}, ({ writes }) => {
+        writes.remove_team_member.mockReturnValue(pending());
+      });
+      const change = holdOnce(rig.writes.set_team_member_role);
+      await chooseRole(user, "鈴木", "member", "admin");
+      await leave(user);
+
+      // When
+      await change.reply(ok());
+
+      // Then
+      expect(screen.getByRole("dialog")).toHaveTextContent(t("leaveConfirm"));
+      expect(confirmButton()).toBeDisabled();
+      expect(cancelButton()).toBeDisabled();
+    });
+
+    it("管理者を自分1人にする変更の応答待ち中に「脱退」を押すと、送らずに拒否のダイアログが出る", async () => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show("admin", bothAdmins, ({ writes }) => {
+        writes.set_team_member_role.mockReturnValue(pending());
+      });
+      await chooseRole(user, "鈴木", "admin", "member");
+
+      // When
+      await user.click(button(t("leaveTeam")));
+
+      // Then
+      expectNoticeDialog(t("soleAdminFailure.leaveTeam"));
+      expect(rig.writes.remove_team_member).not.toHaveBeenCalled();
+    });
+
+    it("自分の降格は、確定しても応答までダイアログを閉じず、表示と管理者の操作を変えない", async () => {
+      // Given
+      const user = userEvent.setup();
+      await show("admin", bothAdmins, ({ writes }) => {
+        writes.set_team_member_role.mockReturnValue(pending());
+      });
+
+      // When
+      await demoteSelf(user);
+
+      // Then
+      expect(screen.getByRole("dialog")).toHaveTextContent(
+        t("demoteSelfConfirm"),
+      );
+      expect(
+        within(hiddenRow("佐藤")).getByRole("combobox", {
+          name: t("memberRoleLabel"),
+          hidden: true,
+        }),
+      ).toHaveTextContent(t("memberRole.admin"));
+      expect(
+        screen.getByRole("button", { name: t("invite"), hidden: true }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: t("deleteTeam"), hidden: true }),
+      ).toBeInTheDocument();
     });
   });
 

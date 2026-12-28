@@ -51,20 +51,23 @@ function RoundMembersBody({ roundId, owners }: RoundMembersProps) {
   );
 }
 
-// 操作の失敗を、重ねたダイアログで示す。
+// 操作の失敗を、重ねたダイアログに1件1行で示す。
 function MembersFailure({ model }: { model: RoundMembersModel }) {
   const t = useTranslations("rounds");
-  const { failure, clearFailure } = model;
+  const { failures, clearFailures } = model;
   return (
     // 開くのは失敗を示すときだけなので、開閉の知らせは閉じることである。
-    <Dialog open={failure !== null} onOpenChange={clearFailure}>
+    <Dialog open={failures.length > 0} onOpenChange={clearFailures}>
       <DialogContent nested>
         <div className="flex flex-col gap-4">
-          <p className="text-sm" role="alert">
-            {failure && t(`membersFailure.${failure}`)}
-          </p>
+          <div className="flex flex-col gap-1 text-sm" role="alert">
+            {failures.map((failure, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: 同じ失敗が並びえて、並びは後ろに足すだけである
+              <p key={index}>{t(`membersFailure.${failure}`)}</p>
+            ))}
+          </div>
           <div className="flex justify-end">
-            <Button type="button" variant="outline" onClick={clearFailure}>
+            <Button type="button" variant="outline" onClick={clearFailures}>
               {t("membersClose")}
             </Button>
           </div>

@@ -2,8 +2,15 @@
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { useOperation } from "@/ui";
-import type { TeamFailure, TeamOperation, TeamResult } from "./team";
+import { useHeldChanges, useOperation } from "@/ui";
+import {
+  type MemberChange,
+  type TeamFailure,
+  type TeamOperation,
+  type TeamResult,
+  type TeamView,
+  teamWithChange,
+} from "./team";
 
 // 操作の失敗の文言を、失敗した操作と失敗の種類から決める。
 export function useFailureText() {
@@ -20,9 +27,15 @@ export function useFailureText() {
   };
 }
 
-// 画面の操作の状態。開いているダイアログ、失敗の文言、処理中を持つ。処理中は操作の部品を押せない(`useOperation`)。
-// 失敗は、次の操作を始めるときと、ダイアログを開く・閉じるときに消す。
-export function useTeamOperations<Dialog>(reload: () => void) {
+// 画面の操作の状態と、送ったメンバーへの変更を読み込んだ値(`loaded`)に重ねた`view`。
+// 確認ダイアログの操作は、開いているダイアログ、失敗の文言、処理中を持つ。処理中は操作の部品を押せない(`useOperation`)。失敗は、次の操作を始めるときと、ダイアログを開く・閉じるときに消す。
+// 確認の無い操作は、ほかの操作を止めず、失敗を`notices`に届いた順に足す。
+export function useTeamOperations<Dialog>(
+  loaded: TeamView | null,
+  reload: () => void,
+) {
+  const { changes, hold } = useHeldChanges<MemberChange>(loaded);
+  const [notices, setNotices] = useState<string[]>([]);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const operation = useOperation<TeamOperation, string>();
   const { failure, setFailure } = operation;
@@ -48,9 +61,24 @@ export function useTeamOperations<Dialog>(reload: () => void) {
     reload();
   }
 
-  // `failureText`を渡すと、開くと同時にダイアログの中の失敗にする(管理者が自分1人のときの直接の拒否)。送らず、読み直さない。
-  const openDialog = (next: Dialog, failureText?: string) => {
-    setFailure(failureText ?? null);
+  const notify = (text: string) => setNotices((all) => [...all, text]);
+
+  // 送った時点で`view`に反映し、効かなければ戻す。
+  // 効いた変更は次に届く読み直しで外れるので、読み直しを始めてから結果を返す。
+  const changeMember = (
+    name: TeamOperation,
+    change: MemberChange,
+    send: () => Promise<TeamResult>,
+  ) =>
+    hold(change, async () => {
+      const { status } = await send();
+      if (status !== "ok") notify(textOf(name, status));
+      reload();
+      return status === "ok";
+    });
+
+  const openDialog = (next: Dialog) => {
+    setFailure(null);
     setDialog(next);
   };
   const closeDialog = () => {
@@ -59,6 +87,14 @@ export function useTeamOperations<Dialog>(reload: () => void) {
   };
 
   return {
+    view: loaded && {
+      ...loaded,
+      team: changes.reduce(teamWithChange, loaded.team),
+    },
+    notices,
+    notify,
+    clearNotices: () => setNotices([]),
+    changeMember,
     dialog,
     failure,
     busy: operation.pending !== null,
