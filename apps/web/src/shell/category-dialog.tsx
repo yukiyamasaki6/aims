@@ -3,6 +3,7 @@
 import { type LucideIcon, X } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import { cn, Dialog, DialogContent, DialogTitle } from "@/ui";
+import { ScreenMenuProvider } from "./screen-frame";
 
 type Category = {
   key: string;
@@ -14,7 +15,7 @@ type Category = {
 };
 
 // 分類つきのダイアログ。今の画面の上に重ねるモーダルのダイアログで、見出し、閉じる、分類の一覧と、表示の領域を描く。幅768px未満では全画面にする。
-// onClose: 閉じる操作。children: 表示の中身。
+// onClose: 閉じる操作。children: 表示の中身。中身の画面のヘッダーには、ダイアログを描く場所のメニューを出さない。
 // 閉じた後のフォーカスの戻し先は指定せず、ダイアログの部品の既定(開く前にフォーカスがあった要素)に任せる。
 export function CategoryDialog({
   open,
@@ -60,7 +61,9 @@ export function CategoryDialog({
             ))}
           </nav>
           <div className="min-h-0 min-w-0 flex-1">
-            <div className="h-full">{children}</div>
+            <div className="h-full">
+              <ScreenMenuProvider menu={null}>{children}</ScreenMenuProvider>
+            </div>
           </div>
         </div>
       </DialogContent>

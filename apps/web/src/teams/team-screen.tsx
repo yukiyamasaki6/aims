@@ -27,7 +27,8 @@ import { TeamGeneralSettings } from "./team-general-settings";
 import { TeamInviteDialog } from "./team-invite-dialog";
 import { TeamBody } from "./team-layout";
 import { TeamMemberList } from "./team-member-list";
-import { TeamSettingsDialog } from "./team-settings-dialog";
+import { TeamNameForm } from "./team-name-form";
+import { TeamSettingsBody, TeamSettingsDialog } from "./team-settings-dialog";
 import {
   TEAM_SETTINGS_ROUTE,
   type TeamSettingsView,
@@ -81,7 +82,7 @@ function LoadedTeam({
   const { view, dialog, closeDialog } = operations;
   // チーム設定の開閉と分類は、URLのハッシュと履歴から決める。
   const route = useHashRoute(TEAM_SETTINGS_ROUTE);
-  const { view: settingsView, close: closeSettings } = route;
+  const { view: settingsView, move, close: closeSettings } = route;
   // 改名の処理中と、保存した名前。チーム設定を閉じても残るように、画面が持つ。
   const [renaming, setRenaming] = useState(false);
   const [saved, setSaved] = useState<{ name: string; from: string } | null>(
@@ -98,6 +99,15 @@ function LoadedTeam({
   useEffect(() => {
     if (settingsView === null && dialog !== null) closeDialog();
   }, [settingsView, dialog, closeDialog]);
+
+  // チーム名の項目の画面は管理者だけが開ける。そうでなければ「全般」にする。
+  const forbidden =
+    settingsView === "name" &&
+    view !== null &&
+    !isTeamAdmin(view.team, view.selfId);
+  useEffect(() => {
+    if (forbidden) move("general");
+  }, [forbidden, move]);
 
   // 保存した後は、読み直しでチームの名前が変わるまで、保存した名前を表示する。
   const name =
@@ -130,7 +140,8 @@ function LoadedTeam({
               view={view}
               name={name}
               settingsView={settingsView}
-              onMove={route.move}
+              onMove={move}
+              onBack={route.back}
               closeSettings={closeSettings}
               operations={operations}
               renaming={renaming}
@@ -314,12 +325,13 @@ function TeamNotices({
   );
 }
 
-// チーム設定と、その分類の中身と、その中で開くダイアログ。
+// チーム設定と、その表示の中身と、その中で開くダイアログ。
 function TeamSettings({
   view,
   name,
   settingsView,
   onMove,
+  onBack,
   closeSettings,
   operations,
   renaming,
@@ -331,6 +343,7 @@ function TeamSettings({
   name: string;
   settingsView: TeamSettingsView | null;
   onMove: (view: TeamSettingsView) => void;
+  onBack: () => void;
   closeSettings: () => Promise<void>;
   operations: Operations;
   renaming: boolean;
@@ -348,42 +361,55 @@ function TeamSettings({
       onMove={onMove}
       onClose={() => void closeSettings()}
     >
-      {settingsView === "members" ? (
-        <TeamMemberList
-          team={team}
-          selfId={selfId}
-          busy={busy}
-          onChangeRole={(userId: string, role: TeamRole) =>
-            void changeMember("changeMemberRole", { userId, role }, () =>
-              teams.setMemberRole(team.id, userId, role),
-            )
-          }
-          onDemoteSelf={() =>
-            isSoleAdmin(team, selfId)
-              ? notify(t("soleAdminFailure.changeMemberRole"))
-              : openDialog("demoteSelf")
-          }
-          onRemove={(userId) =>
-            void changeMember("removeMember", { userId, role: null }, () =>
-              teams.removeMember(team.id, userId),
-            )
-          }
-        />
-      ) : (
-        <TeamGeneralSettings
-          view={view}
+      {settingsView === "members" && (
+        <TeamSettingsBody>
+          <TeamMemberList
+            team={team}
+            selfId={selfId}
+            busy={busy}
+            onChangeRole={(userId: string, role: TeamRole) =>
+              void changeMember("changeMemberRole", { userId, role }, () =>
+                teams.setMemberRole(team.id, userId, role),
+              )
+            }
+            onDemoteSelf={() =>
+              isSoleAdmin(team, selfId)
+                ? notify(t("soleAdminFailure.changeMemberRole"))
+                : openDialog("demoteSelf")
+            }
+            onRemove={(userId) =>
+              void changeMember("removeMember", { userId, role: null }, () =>
+                teams.removeMember(team.id, userId),
+              )
+            }
+          />
+        </TeamSettingsBody>
+      )}
+      {settingsView === "general" && (
+        <TeamSettingsBody>
+          <TeamGeneralSettings
+            view={view}
+            name={name}
+            busy={busy}
+            onEditName={() => onMove("name")}
+            onLeave={() =>
+              isSoleAdmin(team, selfId)
+                ? notify(t("soleAdminFailure.leaveTeam"))
+                : openDialog("leave")
+            }
+            onDelete={() => openDialog("delete")}
+          />
+        </TeamSettingsBody>
+      )}
+      {settingsView === "name" && isTeamAdmin(team, selfId) && (
+        <TeamNameForm
+          teamId={team.id}
           name={name}
-          busy={busy}
           renaming={renaming}
           onRenamingChange={onRenamingChange}
           onRenamed={onRenamed}
           reload={reload}
-          onLeave={() =>
-            isSoleAdmin(team, selfId)
-              ? notify(t("soleAdminFailure.leaveTeam"))
-              : openDialog("leave")
-          }
-          onDelete={() => openDialog("delete")}
+          onBack={onBack}
         />
       )}
       <TeamDialogs

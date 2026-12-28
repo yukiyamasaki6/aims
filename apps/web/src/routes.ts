@@ -96,6 +96,7 @@ export const DELETE_ACCOUNT_HASH = `${SETTINGS_ACCOUNT_HASH}/delete-account`;
 export const TEAM_SETTINGS_HASH = "#team-settings";
 export const TEAM_SETTINGS_MEMBERS_HASH = `${TEAM_SETTINGS_HASH}/members`;
 export const TEAM_SETTINGS_GENERAL_HASH = `${TEAM_SETTINGS_HASH}/general`;
+export const TEAM_SETTINGS_NAME_HASH = `${TEAM_SETTINGS_GENERAL_HASH}/name`;
 
 // Googleアカウントの追加の戻り先のクエリ。戻りが追加のものだと見分けるための固定の値の組(`?link-google=1`)。
 export const LINK_GOOGLE_PARAM = "link-google";

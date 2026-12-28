@@ -36,9 +36,13 @@ const teamSettings = (page: Page) =>
   page.getByRole("dialog", { name: t("teamSettings"), exact: true });
 const teamSettingsCategory = (page: Page, category: "members" | "general") =>
   teamSettings(page).getByRole("link", { name: t(category), exact: true });
-// チーム設定の分類「全般」の、チームの名前の編集のボタン。
-const teamNameButton = (page: Page, name: string) =>
-  teamSettings(page).getByRole("button", { name, exact: true });
+// チーム設定の分類「全般」の、管理者が押せるチームの名前の行。
+const teamNameRow = (page: Page, name: string) =>
+  teamSettings(page).getByRole("link", {
+    name: new RegExp(`^${t("teamName")}.*${name}`),
+  });
+const teamNameField = (page: Page) =>
+  teamSettings(page).getByRole("textbox", { name: t("teamName") });
 
 // ヘッダーからチーム設定を開き、分類を選ぶ。
 async function openTeamSettings(
@@ -229,7 +233,7 @@ test("名前を決めた利用者が招待コードを入れて参加の画面�
   await teamSettingsCategory(page, "general").click();
   await expect(button(page, t("leaveTeam"))).toBeVisible();
   await expect(button(page, t("deleteTeam"))).toHaveCount(0);
-  await expect(teamNameButton(page, "朝練")).toHaveCount(0);
+  await expect(teamNameRow(page, "朝練")).toHaveCount(0);
 
   // ブラウザの戻るは、画面を移らずにチーム設定を閉じる。
   await page.goBack();
@@ -265,17 +269,24 @@ test("管理者がチーム名を変え、メンバーの権限を切り替え�
   await nameUser(member, "鈴木");
   const { teamId } = await createTeam(admin, "朝練", [member]);
 
-  // チーム設定の「全般」で名前を押して開くダイアログで保存すると、ヘッダーと左パネルが新しい名前になる。
+  // チーム設定の「全般」の名前の行から項目の画面へ進み、ブラウザの戻るで「全般」へ戻る。
   await page.goto(`/teams/${teamId}`);
   await openTeamSettings(page, "general");
-  await teamNameButton(page, "朝練").click();
-  await page.getByRole("textbox", { name: t("teamName") }).fill("夜練");
+  await teamNameRow(page, "朝練").click();
+  await expect(page).toHaveURL(/#team-settings\/general\/name$/);
+  await page.goBack();
+  await expect(teamNameRow(page, "朝練")).toBeVisible();
+
+  // 開き直して保存すると、「全般」へ戻り、行が新しい名前になる。
+  await teamNameRow(page, "朝練").click();
+  await teamNameField(page).fill("夜練");
   await button(page, sharedText("nameSave")).click();
-  await expect(teamNameButton(page, "夜練")).toBeVisible();
+  await expect(teamNameRow(page, "夜練")).toBeVisible();
+  await expect(page).toHaveURL(/#team-settings\/general$/);
 
   // 再読み込みすると同じ分類でチーム設定が開き、新しい名前が残る。閉じて見出しと左パネルを確かめる。
   await page.reload();
-  await expect(teamNameButton(page, "夜練")).toBeVisible();
+  await expect(teamNameRow(page, "夜練")).toBeVisible();
   await closeTeamSettings(page);
   await expect(page).toHaveURL(new RegExp(`/teams/${teamId}$`));
   await expect(teamHeading(page, "夜練")).toBeVisible();

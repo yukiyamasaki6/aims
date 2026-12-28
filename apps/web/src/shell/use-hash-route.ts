@@ -5,7 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 // ハッシュで開くパネル(全体の設定パネル、チーム設定)の経路の操作。
 // view: 開いている表示。閉じているときはnull。
 // open: 根の表示で開く(履歴を1つ積む)。move: パネルの中で移る。項目の画面へは履歴を1つ積み、ほかの表示へは今の項目を置き換える。
-// back: 項目の画面から根の表示へ戻る(履歴を1つ戻る)。
+// back: 項目の画面からその戻り先へ戻る(履歴を1つ戻る)。
 // close: 起点まで履歴を戻して閉じる。自分のハッシュが外れて起点に居る状態になってから解決する。今のハッシュが自分のものでなければ、何もしない。
 // open・move・backは、今と同じ表示へは移らない。
 // 項目の処理中も、どの操作も受け付ける。表示が変わると項目の画面は外れ、実行中の処理の結果は画面に示さない(処理は止めない)。
@@ -32,6 +32,8 @@ export type HashRouteRules<View> = {
   hashOf(view: View): string;
   isItem(view: View): boolean;
   rootView: View;
+  // 項目の画面の戻り先。積んだ項目が無いときの`back`の置き換え先。
+  parentView: View;
   depthKey: string;
 };
 
@@ -69,6 +71,7 @@ function createHashHistory<View>({
   hashOf,
   isItem,
   rootView,
+  parentView,
   depthKey,
 }: HashRouteRules<View>) {
   const store = createHashStore(onTraverse);
@@ -127,14 +130,14 @@ function createHashHistory<View>({
       if (isItem(view)) return push(hash);
       if (!closing && window.location.hash !== hash) replace(hash);
     },
-    // 積んだ項目なら1つ戻って、下りる前の表示へ着く。パネルが積んでいない項目(アドレス欄や読み込みで開いた項目の画面)では、置き換えて根の表示へ移る。
+    // 積んだ項目なら1つ戻って、下りる前の表示へ着く。パネルが積んでいない項目(アドレス欄や読み込みで開いた項目の画面)では、置き換えて戻り先へ移る。
     back() {
       if (closing) return;
       if (currentDepth() > 0) {
         window.history.back();
         return;
       }
-      replace(rootHash);
+      replace(hashOf(parentView));
     },
     // 今の段数だけ戻って起点へ着き、起点のハッシュが自分のものなら外す(着いたときのpopstateで行う)。段数が0なら戻らずに外す。
     close(): Promise<void> {

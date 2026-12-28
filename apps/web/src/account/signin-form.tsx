@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import { PRIVACY_PATH, TERMS_PATH } from "@/routes";
+import { BackButton } from "@/shell";
 import { FieldError, Input } from "@/ui";
-import { BackButton } from "./back-button";
 import { emailOtpReducer, initialEmailOtpFlow } from "./email-otp-flow";
 import type { GoogleSignIn } from "./google-sign-in";
 import { GoogleSignInSection } from "./google-sign-in-section";
@@ -50,6 +50,7 @@ export function SignInForm({
       {flow.step === "code" && (
         <div className="flex w-full">
           <BackButton
+            label={t("back")}
             onBack={() => view.dispatch({ type: "emailStepReturned" })}
             disabled={flow.pending !== null}
           />

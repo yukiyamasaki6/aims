@@ -3,10 +3,9 @@
 import { Check } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type FormEvent, type RefObject, useId, useState } from "react";
-import { ScreenFrame } from "@/shell";
+import { BackButton, ScreenFrame } from "@/shell";
 import { BusyButton, FieldError, Input } from "@/ui";
 import { AUTH_CODE_LENGTH } from "./auth-code";
-import { BackButton } from "./back-button";
 import type { ChangeEmail, ChangeEmailView } from "./change-email";
 import {
   type ChangeEmailFlow,
@@ -61,7 +60,7 @@ export function ChangeEmailForm({
   return (
     <ScreenFrame
       title={t("changeEmailTitle")}
-      leading={<BackButton onBack={onBack} />}
+      leading={<BackButton label={t("back")} onBack={onBack} />}
     >
       <div className="h-full overflow-y-auto">
         <main className="mx-auto flex min-h-full max-w-sm flex-col items-center justify-center gap-4 p-8">

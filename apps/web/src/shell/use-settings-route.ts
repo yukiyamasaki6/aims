@@ -20,6 +20,7 @@ const SETTINGS_ROUTE: HashRouteRules<SettingsView> = {
   hashOf: settingsHashOf,
   isItem: isSettingsItemView,
   rootView: "account",
+  parentView: "account",
   depthKey: "settingsDepth",
 };
 

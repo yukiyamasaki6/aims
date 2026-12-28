@@ -1,4 +1,5 @@
 export { AppLink, AppLinkProvider, useBeginMove } from "./app-link";
+export { BackButton } from "./back-button";
 export { BACK_CONTROL_CLASS, BackIcon } from "./back-control";
 export {
   createBrowserPageNavigation,

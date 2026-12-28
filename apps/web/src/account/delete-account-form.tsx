@@ -1,6 +1,5 @@
 import { useTranslations } from "next-intl";
-import { ScreenFrame } from "@/shell";
-import { BackButton } from "./back-button";
+import { BackButton, ScreenFrame } from "@/shell";
 import type { DeleteAccount } from "./delete-account";
 import {
   type DeleteAccountEvent,
@@ -40,7 +39,7 @@ export function DeleteAccountForm({
   return (
     <ScreenFrame
       title={t("deleteAccountTitle")}
-      leading={<BackButton onBack={onBack} />}
+      leading={<BackButton label={t("back")} onBack={onBack} />}
     >
       <div className="h-full overflow-y-auto">
         <main className="mx-auto flex min-h-full max-w-sm flex-col items-center justify-center gap-4 p-8">

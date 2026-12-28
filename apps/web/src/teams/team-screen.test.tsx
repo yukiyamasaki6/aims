@@ -8,6 +8,7 @@ import {
   TEAM_SETTINGS_GENERAL_HASH,
   TEAM_SETTINGS_HASH,
   TEAM_SETTINGS_MEMBERS_HASH,
+  TEAM_SETTINGS_NAME_HASH,
   teamPath,
 } from "@/routes";
 import type { DbResponse } from "@/server";
@@ -148,11 +149,24 @@ const categoryLink = (category: Category) =>
   within(settings()).getByRole("link", {
     name: t(category === "members" ? "members" : "general"),
   });
-// ヘッダーの見出し。
-const header = () => screen.getByRole("heading", { level: 1, hidden: true });
-// 「全般」の、チーム名の編集のボタン。その名前を表示しているときだけ返す。
-const nameEditor = (name = "朝練") =>
-  within(settings()).queryByRole("button", { name });
+// チームの画面のヘッダーの見出し(ダイアログの中の項目の画面の見出しは除く)。
+const header = () => {
+  const found = screen
+    .getAllByRole("heading", { level: 1, hidden: true })
+    .find((heading) => !heading.closest("[role='dialog']"));
+  if (!found) throw new Error("screen heading not found");
+  return found;
+};
+// 「全般」の、管理者が押せるチーム名の行。その名前を表示しているときだけ返す。
+const nameRow = (name = "朝練") =>
+  within(settings()).queryByRole("link", {
+    name: new RegExp(`^${t("teamName")}.*${name}`),
+  });
+// チーム名の項目の画面の、戻る操作。
+const itemBack = () =>
+  within(settings()).getByRole("button", { name: t("back") });
+const queryNameInput = () =>
+  screen.queryByRole("textbox", { name: t("teamName"), hidden: true });
 const confirmButton = () => screen.getByTestId("confirm-dialog-confirm");
 const cancelButton = () => screen.getByTestId("confirm-dialog-cancel");
 const confirmDialog = () =>
@@ -290,11 +304,22 @@ async function demoteSelf(user: User) {
   await settle();
 }
 
-// チームの名前を押し、開いたダイアログで変えて保存する。
-async function renameTeam(user: User, name: string, from = "朝練") {
-  await user.click(nameEditor(from) as HTMLElement);
+// 「全般」のチーム名の行を押して、項目の画面を開く。
+async function openName(user: User, name = "朝練") {
+  await user.click(nameRow(name) as HTMLElement);
+  await settle();
+}
+
+// 項目の画面の名前を入れ直す。
+async function typeName(user: User, name: string) {
   await user.clear(nameInput());
   if (name !== "") await user.type(nameInput(), name);
+}
+
+// 項目の画面を開き、名前を変えて保存する。
+async function renameTeam(user: User, name: string, from = "朝練") {
+  await openName(user, from);
+  await typeName(user, name);
   await user.click(saveName());
   await settle();
 }
@@ -492,11 +517,11 @@ describe("TeamScreen", () => {
       ).toBeInTheDocument();
       const links = within(dialog).getAllByRole("link");
       expect(links.map((link) => link.textContent)).toEqual([
-        "メンバー",
         "全般",
+        "メンバー",
       ]);
-      expect(links[0]).toHaveAttribute("aria-current", "page");
-      expect(links[1]).not.toHaveAttribute("aria-current");
+      expect(links[1]).toHaveAttribute("aria-current", "page");
+      expect(links[0]).not.toHaveAttribute("aria-current");
       expect(pushState).toHaveBeenCalledTimes(1);
       expect(window.location.hash).toBe(TEAM_SETTINGS_MEMBERS_HASH);
       expect(window.location.pathname).toBe(teamPath(TEAM_ID));
@@ -750,7 +775,7 @@ describe("TeamScreen", () => {
   });
 
   describe("分類「全般」", () => {
-    it("管理者には、名前の編集、脱退、チームの削除がある", async () => {
+    it("管理者には、名前の行、脱退、チームの削除がある", async () => {
       // Given
       at("general");
 
@@ -758,7 +783,7 @@ describe("TeamScreen", () => {
       await show("admin");
 
       // Then
-      expect(nameEditor()).toBeEnabled();
+      expect(nameRow()).toBeInTheDocument();
       expect(button(t("leaveTeam"))).toBeEnabled();
       expect(button(t("deleteTeam"))).toBeEnabled();
     });
@@ -777,31 +802,176 @@ describe("TeamScreen", () => {
       expect(categoryLink("members")).toBeInTheDocument();
       expect(settings()).toHaveTextContent(t("teamName"));
       expect(settings()).toHaveTextContent("朝練");
-      expect(nameEditor()).toBeNull();
+      expect(nameRow()).toBeNull();
+      expect(settings()).not.toHaveTextContent("変更");
       expect(button(t("leaveTeam"))).toBeEnabled();
       expect(queryButton(t("deleteTeam"))).toBeNull();
       expect(screen.queryByText("0123-4567-89AB")).toBeNull();
     });
   });
 
-  describe("チームの名前の編集", () => {
-    it("名前を押してダイアログで保存すると、その名前で1回変更し、読み直して新しい名前を表示して閉じる", async () => {
+  describe("チームの名前の変更", () => {
+    // 項目の画面から戻る操作は、履歴の移動なので、着くのを待つ。
+    const waitForGeneral = () =>
+      waitFor(() => {
+        expect(queryNameInput()).toBeNull();
+        expect(window.location.hash).toBe(TEAM_SETTINGS_GENERAL_HASH);
+      });
+
+    // 歯車で開いて、チーム名の項目の画面まで進む。
+    async function openNameByGear(user: User, name = "朝練") {
+      await openByGear(user, "general");
+      await openName(user, name);
+    }
+
+    it("「全般」は、チーム名の行、脱退、削除の順で、名前の行は名前と「変更」を持つ(文言)", async () => {
       // Given
       at("general");
-      const user = userEvent.setup();
-      const rig = await show("admin");
 
       // When
-      await renameTeam(user, "夜練");
+      await show("admin");
 
       // Then
+      const rowLink = nameRow() as HTMLElement;
+      expect(rowLink).toHaveTextContent("チーム名");
+      expect(rowLink).toHaveTextContent("朝練");
+      expect(rowLink).toHaveTextContent("変更");
+      const inOrder = [
+        rowLink,
+        button(t("leaveTeam")),
+        button(t("deleteTeam")),
+      ];
+      for (const [index, element] of inOrder.slice(1).entries()) {
+        expect(
+          inOrder[index].compareDocumentPosition(element) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+      }
+    });
+
+    it("行を押すと、履歴を1つ積んで項目の画面を開き、見出し、戻る操作、今の名前の入力欄、保存の操作を出す", async () => {
+      // Given
+      const user = userEvent.setup();
+      await show("admin");
+      await openByGear(user, "general");
+      const pushState = vi.spyOn(window.history, "pushState");
+
+      // When
+      await openName(user);
+
+      // Then
+      expect(
+        within(settings()).getByRole("heading", { name: t("teamName") }),
+      ).toBeInTheDocument();
+      expect(itemBack()).toBeEnabled();
+      expect(nameInput()).toHaveValue("朝練");
+      expect(saveName()).toBeEnabled();
+      expectOnlySettings();
+      expect(categoryLink("general")).toHaveAttribute("aria-current", "page");
+      expect(window.location.hash).toBe(TEAM_SETTINGS_NAME_HASH);
+      expect(pushState).toHaveBeenCalledTimes(1);
+    });
+
+    it.each<[string, (user: User) => Promise<void>]>([
+      ["項目の戻る操作", (user) => user.click(itemBack())],
+      [
+        "ブラウザの戻る",
+        async () => {
+          act(() => window.history.back());
+        },
+      ],
+    ])("%sで、「全般」へ戻る", async (_name, goBack) => {
+      // Given
+      const user = userEvent.setup();
+      await show("admin");
+      await openNameByGear(user);
+
+      // When
+      await goBack(user);
+
+      // Then
+      await waitForGeneral();
+      expect(nameRow()).toBeInTheDocument();
+      expect(window.history.state).toMatchObject({ teamSettingsDepth: 1 });
+    });
+
+    it("読み込み時に開いた項目の画面で戻ると、履歴を増やさず「全般」へ置き換える", async () => {
+      // Given
+      atHash(TEAM_SETTINGS_NAME_HASH);
+      const user = userEvent.setup();
+      await show("admin");
+      expect(nameInput()).toHaveValue("朝練");
+      const length = window.history.length;
+
+      // When
+      await user.click(itemBack());
+
+      // Then
+      await waitForGeneral();
+      expect(window.history.length).toBe(length);
+    });
+
+    it("管理者でないメンバーが項目の画面のハッシュを開くと、履歴を増やさず「全般」を表示する", async () => {
+      // Given
+      atHash(TEAM_SETTINGS_NAME_HASH);
+      const length = window.history.length;
+
+      // When
+      await show("member");
+
+      // Then
+      await waitForGeneral();
+      expect(categoryLink("general")).toHaveAttribute("aria-current", "page");
+      expect(window.history.length).toBe(length);
+    });
+
+    it.each<[string, (user: User) => Promise<void>]>([
+      ["閉じる操作", async () => {}],
+      [
+        "分類「メンバー」へ切り替えてから閉じる操作",
+        (user) => chooseCategory(user, "members"),
+      ],
+    ])(
+      "項目の画面から%sで閉じると、開く前の履歴の状態に戻る",
+      async (_name, before) => {
+        // Given
+        const user = userEvent.setup();
+        await show("admin");
+        await openNameByGear(user);
+        await before(user);
+
+        // When
+        await user.click(settingsClose());
+
+        // Then
+        await waitFor(() => expect(querySettings()).toBeNull());
+        expect(window.location.hash).toBe("");
+        expect(window.history.state).toBeNull();
+      },
+    );
+
+    it("名前を変えて保存すると、その名前で1回送り、「全般」へ戻って、行と見出しが新しい名前になる", async () => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show("admin");
+      await openNameByGear(user);
+      await typeName(user, "夜練");
+      const readsBefore = rig.reads.team.mock.calls.length;
+
+      // When
+      await user.click(saveName());
+      await settle();
+
+      // Then
+      await waitForGeneral();
       expect(rig.writes.rename_team).toHaveBeenCalledExactlyOnceWith({
         p_team_id: TEAM_ID,
         p_name: "夜練",
       });
-      expect(rig.reads.team).toHaveBeenCalledTimes(2);
-      expect(nameEditor("夜練")).toBeInTheDocument();
+      expect(rig.reads.team).toHaveBeenCalledTimes(readsBefore + 1);
+      expect(nameRow("夜練")).toBeInTheDocument();
       expect(header()).toHaveTextContent("夜練");
+      expect(window.history.state).toMatchObject({ teamSettingsDepth: 1 });
       expectOnlySettings();
     });
 
@@ -810,22 +980,23 @@ describe("TeamScreen", () => {
       at("general");
       const user = userEvent.setup();
       const rig = await show("admin");
-      const reload = Promise.withResolvers<never>();
-      rig.reads.team.mockImplementationOnce(() => reload.promise as never);
+      rig.reads.team.mockReturnValueOnce(pending());
 
       // When
       await renameTeam(user, "夜練");
 
       // Then
-      expect(nameEditor("夜練")).toBeInTheDocument();
-      expect(nameEditor("朝練")).toBeNull();
+      await waitForGeneral();
+      expect(nameRow("夜練")).toBeInTheDocument();
+      expect(nameRow("朝練")).toBeNull();
+      expect(header()).toHaveTextContent("夜練");
     });
 
     it.each([
       ["空", ""],
       ["空白だけ", "   "],
     ])(
-      "%sにして保存すると、送らず、ダイアログを開いたまま名前を求める",
+      "%sにして保存すると、送らず、項目の画面のまま名前を求める",
       async (_state, value) => {
         // Given
         at("general");
@@ -841,27 +1012,227 @@ describe("TeamScreen", () => {
       },
     );
 
-    it.each([
-      ["error", t("operationFailure.rename")],
-      ["offline", sharedText("offline")],
-    ] as const)("変更が%sなら、その理由を示す", async (status, message) => {
+    it("今と同じ名前の保存は、送らずに「全般」へ戻る", async () => {
       // Given
       at("general");
       const user = userEvent.setup();
-      await show("admin", {}, ({ writes, connectivity }) => {
-        if (status === "error") {
-          writes.rename_team.mockResolvedValue(FAILED);
-        } else {
-          writes.rename_team.mockImplementation(offlineReply(connectivity));
-        }
-      });
+      const rig = await show("admin");
 
       // When
-      await renameTeam(user, "夜練");
+      await renameTeam(user, "朝練");
 
       // Then
-      expect(screen.getByRole("alert")).toHaveTextContent(message);
+      await waitForGeneral();
+      expect(rig.writes.rename_team).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ["error", t("operationFailure.rename")],
+      ["offline", sharedText("offline")],
+    ] as const)(
+      "保存が%sなら、入力を残して項目の画面に理由を示す",
+      async (status, message) => {
+        // Given
+        at("general");
+        const user = userEvent.setup();
+        await show("admin", {}, ({ writes, connectivity }) => {
+          if (status === "error") {
+            writes.rename_team.mockResolvedValue(FAILED);
+          } else {
+            writes.rename_team.mockImplementation(offlineReply(connectivity));
+          }
+        });
+
+        // When
+        await renameTeam(user, "夜練");
+
+        // Then
+        expect(screen.getByRole("alert")).toHaveTextContent(message);
+        expect(nameInput()).toHaveValue("夜練");
+        expect(window.location.hash).toBe(TEAM_SETTINGS_NAME_HASH);
+        expectOnlySettings();
+      },
+    );
+
+    it("入力途中の名前は、戻って開き直すと残らない", async () => {
+      // Given
+      const user = userEvent.setup();
+      await show("admin");
+      await openNameByGear(user);
+      await typeName(user, "夜練");
+      await user.click(itemBack());
+      await waitForGeneral();
+
+      // When
+      await openName(user);
+
+      // Then
+      expect(nameInput()).toHaveValue("朝練");
+    });
+
+    it("開いている入力欄は、後から別の名前が読めても変えない", async () => {
+      // Given
+      const user = userEvent.setup();
+      const rig = await show("admin");
+      const reply = holdOnce(rig.writes.set_team_member_role);
+      await openByGear(user);
+      await chooseRole(user, "鈴木", "member", "admin");
+      await chooseCategory(user, "general");
+      await openName(user);
+      rig.removeTeam(TEAM_ID);
+      rig.addTeam(teamWith("admin", { name: "夕練" }));
+
+      // When
+      await reply.reply(ok());
+
+      // Then
+      expect(header()).toHaveTextContent("夕練");
+      expect(nameInput()).toHaveValue("朝練");
+    });
+
+    // 項目の画面から離れる操作。
+    const leaves: [string, (user: User) => Promise<void>][] = [
+      [
+        "項目の戻る操作",
+        async (user) => {
+          await user.click(itemBack());
+          await waitForGeneral();
+        },
+      ],
+      [
+        "ブラウザの戻る",
+        async () => {
+          act(() => window.history.back());
+          await waitForGeneral();
+        },
+      ],
+      ["分類の切り替え", (user) => chooseCategory(user, "members")],
+      [
+        "閉じる操作",
+        async (user) => {
+          await user.click(settingsClose());
+          await waitFor(() => expect(querySettings()).toBeNull());
+        },
+      ],
+      [
+        "Escキー",
+        async (user) => {
+          await user.keyboard("{Escape}");
+          await waitFor(() => expect(querySettings()).toBeNull());
+        },
+      ],
+    ];
+
+    // 保存して応答を待つ間に、項目の画面を離れる。
+    async function saveAndLeave(
+      user: User,
+      leaveScreen: (user: User) => Promise<void>,
+    ) {
+      const rig = await show("admin");
+      const held = holdOnce(rig.writes.rename_team);
+      await openNameByGear(user);
+      await typeName(user, "夜練");
+      await user.click(saveName());
+      await leaveScreen(user);
+      return { rig, held };
+    }
+
+    // 離れた場所から、分類「全般」を表示し直す。
+    async function reopenGeneral(user: User) {
+      if (querySettings() === null) await openByGear(user, "general");
+      else await chooseCategory(user, "general");
+    }
+
+    it.each(leaves)(
+      "保存の応答待ち中に%sで離れた後に成功すると、画面を移さず、読み直しが届く前から新しい名前になる",
+      async (_name, leaveScreen) => {
+        // Given
+        const user = userEvent.setup();
+        const { rig, held } = await saveAndLeave(user, leaveScreen);
+        const hash = window.location.hash;
+        const back = vi.spyOn(window.history, "back");
+        rig.reads.team.mockReturnValue(pending());
+
+        // When
+        await held.reply(ok());
+
+        // Then
+        expect(back).not.toHaveBeenCalled();
+        expect(window.location.hash).toBe(hash);
+        expect(header()).toHaveTextContent("夜練");
+        await reopenGeneral(user);
+        expect(nameRow("夜練")).toBeInTheDocument();
+      },
+    );
+
+    it.each(leaves)(
+      "保存の応答待ち中に%sで離れた後の失敗は表示せず、開き直すと前の失敗なしで保存し直せる",
+      async (_name, leaveScreen) => {
+        // Given
+        const user = userEvent.setup();
+        const { rig, held } = await saveAndLeave(user, leaveScreen);
+
+        // When
+        await held.reply(FAILED);
+
+        // Then
+        const text = t("operationFailure.rename");
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.queryByText(text)).toBeNull();
+        expect(header()).toHaveTextContent("朝練");
+        await reopenGeneral(user);
+        await openName(user);
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(nameInput()).toHaveValue("朝練");
+        await typeName(user, "夜練");
+        await user.click(saveName());
+        await settle();
+        expect(rig.writes.rename_team).toHaveBeenCalledTimes(2);
+      },
+    );
+
+    it("保存の応答待ち中に開き直すと、保存は押せずEnterでも送らず、脱退と削除は押せる", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { rig } = await saveAndLeave(user, leaves[0][1]);
+      await openName(user);
+
+      // When
+      await typeName(user, "別練");
+      await user.type(nameInput(), "{Enter}");
+
+      // Then
+      expect(saveName()).toBeDisabled();
+      expect(rig.writes.rename_team).toHaveBeenCalledTimes(1);
+      await user.click(itemBack());
+      await waitForGeneral();
+      expect(button(t("leaveTeam"))).toBeEnabled();
+      expect(button(t("deleteTeam"))).toBeEnabled();
+      expect(inviteButton()).toBeEnabled();
+    });
+
+    it.each([
+      ["成功", ok(), "夜練"],
+      ["失敗", FAILED, "朝練"],
+    ])(
+      "開き直した項目の画面は、先の保存の%sが届いても、移らず入力を変えず、保存が押せる",
+      async (_name, response, shown) => {
+        // Given
+        const user = userEvent.setup();
+        const { held } = await saveAndLeave(user, leaves[0][1]);
+        await openName(user);
+
+        // When
+        await held.reply(response);
+
+        // Then
+        expect(window.location.hash).toBe(TEAM_SETTINGS_NAME_HASH);
+        expect(nameInput()).toHaveValue("朝練");
+        expect(saveName()).toBeEnabled();
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(header()).toHaveTextContent(shown);
+      },
+    );
   });
 
   describe("招待の入口", () => {
@@ -1018,7 +1389,7 @@ describe("TeamScreen", () => {
       expect(queryMenuButton("鈴木")).toBeNull();
       await chooseCategory(user, "general");
       expect(queryButton(t("deleteTeam"))).toBeNull();
-      expect(nameEditor()).toBeNull();
+      expect(nameRow()).toBeNull();
     });
 
     it("画面の一覧が古く、確定した後にサーバーが管理者が自分1人として断ると、専用の文言を確認ダイアログの中に出し、閉じず、読み直し、やめると文言が消えて管理者のままである", async () => {
@@ -1276,7 +1647,7 @@ describe("TeamScreen", () => {
       expect(menuButton("鈴木")).toBeEnabled();
       expect(inviteButton()).toBeEnabled();
       await chooseCategory(user, "general");
-      expect(nameEditor()).toBeEnabled();
+      expect(nameRow()).toBeInTheDocument();
       expect(button(t("leaveTeam"))).toBeEnabled();
       expect(button(t("deleteTeam"))).toBeEnabled();
     });
@@ -1389,7 +1760,7 @@ describe("TeamScreen", () => {
       expect(row("鈴木")).toHaveTextContent(t("memberRole.member"));
     });
 
-    it("名前の入力中に先の操作が失敗しても、失敗のダイアログを閉じると名前のダイアログと入力が残る", async () => {
+    it("名前の入力中に先の操作が失敗しても、失敗のダイアログを閉じると項目の画面と入力が残る", async () => {
       // Given
       at("members");
       const user = userEvent.setup();
@@ -1397,9 +1768,8 @@ describe("TeamScreen", () => {
       const change = holdOnce(rig.writes.set_team_member_role);
       await chooseRole(user, "鈴木", "member", "admin");
       await chooseCategory(user, "general");
-      await user.click(nameEditor() as HTMLElement);
-      await user.clear(nameInput());
-      await user.type(nameInput(), "夜練");
+      await openName(user);
+      await typeName(user, "夜練");
 
       // When
       await change.reply(FAILED);
@@ -1634,11 +2004,6 @@ describe("TeamScreen", () => {
         (user) => user.click(button(t("leaveTeam"))),
         () => screen.queryByTestId("confirm-dialog-confirm") !== null,
       ],
-      [
-        "名前の編集",
-        (user) => user.click(nameEditor() as HTMLElement),
-        () => screen.queryByRole("textbox") !== null,
-      ],
     ];
     const dismissals: [string, (user: User) => Promise<void>][] = [
       ["Escキー", (user) => user.keyboard("{Escape}")],
@@ -1668,26 +2033,6 @@ describe("TeamScreen", () => {
         expectOnlySettings();
         expect(window.location.hash).toBe(TEAM_SETTINGS_GENERAL_HASH);
         expect(rig.writeCount()).toBe(0);
-      },
-    );
-
-    it.each(dismissals)(
-      "名前の保存の応答待ち中は、%sで何も閉じない",
-      async (_how, dismiss) => {
-        // Given
-        const user = userEvent.setup();
-        at("general");
-        await show("admin", {}, ({ writes }) => {
-          writes.rename_team.mockReturnValue(pending());
-        });
-        await renameTeam(user, "夜練");
-
-        // When
-        await dismiss(user);
-
-        // Then
-        expect(nameInput()).toHaveValue("夜練");
-        expect(querySettings()).not.toBeNull();
       },
     );
 
@@ -1839,7 +2184,6 @@ describe("TeamScreen", () => {
         await chooseCategory(user, "general");
         expect(button(t("leaveTeam"))).toBeDisabled();
         expect(button(t("deleteTeam"))).toBeDisabled();
-        expect(nameEditor()).toBeDisabled();
         expect(rig.writes[confirmation.write]).toHaveBeenCalledTimes(1);
       },
     );
@@ -1876,79 +2220,6 @@ describe("TeamScreen", () => {
       expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
       expectOnlySettings();
       expect(rig.writeCount()).toBe(0);
-    });
-
-    // 名前を保存して応答を待ち、ブラウザの戻るで閉じる。
-    async function renameAndClose(user: User) {
-      const rig = await show("admin");
-      const held = holdOnce(rig.writes.rename_team);
-      await openByGear(user, "general");
-      await renameTeam(user, "夜練");
-      await closeByBack();
-      return { rig, held };
-    }
-
-    it.each(timings)(
-      "名前の保存中に閉じ、%sに失敗が届いても表示せず、前の失敗を残さずに保存し直せる",
-      async (_when, reopen) => {
-        // Given
-        const user = userEvent.setup();
-        const { rig, held } = await renameAndClose(user);
-        expect(screen.queryByRole("textbox")).toBeNull();
-        if (reopen) await openByGear(user, "general");
-
-        // When
-        await held.reply(FAILED);
-
-        // Then
-        const text = t("operationFailure.rename");
-        expect(dialogs()).toEqual(reopen ? [settings()] : []);
-        expect(screen.queryByRole("alert")).toBeNull();
-        expect(screen.queryByText(text)).toBeNull();
-        expect(header()).toHaveTextContent("朝練");
-        if (!reopen) await openByGear(user, "general");
-        await user.click(nameEditor() as HTMLElement);
-        expect(screen.queryByRole("alert")).toBeNull();
-        await user.clear(nameInput());
-        await user.type(nameInput(), "夜練");
-        await user.click(saveName());
-        await settle();
-        expect(rig.writes.rename_team).toHaveBeenCalledTimes(2);
-      },
-    );
-
-    it("名前の保存中に開き直すと、名前の編集だけが押せず、成功が届くと新しい名前で押せる", async () => {
-      // Given
-      const user = userEvent.setup();
-      const { rig, held } = await renameAndClose(user);
-      await openByGear(user, "general");
-      expect(nameEditor()).toBeDisabled();
-      expect(button(t("leaveTeam"))).toBeEnabled();
-      expect(button(t("deleteTeam"))).toBeEnabled();
-      expect(inviteButton()).toBeEnabled();
-
-      // When
-      await held.reply(ok());
-
-      // Then
-      expect(nameEditor("夜練")).toBeEnabled();
-      expect(rig.writes.rename_team).toHaveBeenCalledTimes(1);
-    });
-
-    it("名前の保存中に閉じて成功すると、読み直しが届く前から、見出しと「全般」が新しい名前である", async () => {
-      // Given
-      const user = userEvent.setup();
-      const { rig, held } = await renameAndClose(user);
-      rig.reads.team.mockReturnValue(pending());
-
-      // When
-      await held.reply(ok());
-      const shown = header().textContent;
-      await openByGear(user, "general");
-
-      // Then
-      expect(shown).toContain("夜練");
-      expect(nameEditor("夜練")).toBeInTheDocument();
     });
 
     it("権限の切り替えと除外の応答待ち中に閉じて開き直すと、送った変更を示したままである", async () => {

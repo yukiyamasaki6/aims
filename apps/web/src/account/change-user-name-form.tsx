@@ -3,9 +3,8 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { useUserName, useUserNameInput } from "@/profile";
-import { ScreenFrame } from "@/shell";
+import { BackButton, ScreenFrame } from "@/shell";
 import { NameForm, useHydrated } from "@/ui";
-import { BackButton } from "./back-button";
 
 // ユーザー名変更の画面。見出しと戻る操作の下に、名前を決める画面と同じ入力欄と保存の部品を置く。保存に成功したら分類「アカウント」へ戻り、成功の表示は出さない。
 // 欄は待たずに出し、端末に控えた名前を入れる。裏の読み込みで控えが変わっても、開いている欄は変えず、次に開いたときに反映する。
@@ -13,6 +12,7 @@ import { BackButton } from "./back-button";
 // onBack: 設定パネルの分類「アカウント」へ戻る。
 export function ChangeUserNameForm({ onBack }: { onBack: () => void }) {
   const t = useTranslations("profile");
+  const tAuth = useTranslations("auth");
   const userName = useUserName();
   const hydrated = useHydrated();
   // Strict Modeの再実行でも、表示されている間だけ真になる。
@@ -24,7 +24,10 @@ export function ChangeUserNameForm({ onBack }: { onBack: () => void }) {
     };
   }, []);
   return (
-    <ScreenFrame title={t("userName")} leading={<BackButton onBack={onBack} />}>
+    <ScreenFrame
+      title={t("userName")}
+      leading={<BackButton label={tAuth("back")} onBack={onBack} />}
+    >
       <div className="h-full overflow-y-auto">
         <main className="mx-auto flex min-h-full max-w-sm flex-col items-center justify-center gap-4 p-8">
           <div className="w-full">

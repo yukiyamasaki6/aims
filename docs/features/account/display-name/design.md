@@ -37,7 +37,7 @@
 - 経路: `routes.ts`にユーザー名の項目の画面のハッシュ(`CHANGE_USER_NAME_HASH`)を足す。`shell/settings-location.ts`の項目の画面の型(`SettingsItemView`)、ハッシュと表示の対応、`isSettingsItemView`に足す。`account-settings.tsx`の`AccountSettingsView`と表示の分岐に足す。画面の表と経路の照合のテストを合わせる。
 - 依存: `account`が`profile`を読む。`docs/architecture.md`の「向きごとの理由」の`account`の行と`apps/web/structure.json`に`profile`を足す。
 - `account`: 分類「アカウント」の本文の最上部に、ユーザー名の行を足す(メールアドレスの行と同じ形)。項目の画面(見出し、戻る操作、`NameForm`、読み込めるまで欄を出さないことと、失敗の表示)を足し、`account-settings.tsx`の表示の分岐に加える。
-- `ui`: `NameForm`に任意の`placeholder`を足し、`ui/name-edit-dialog.test.tsx`に、`placeholder`を欄に示すテストを足す。`EditableName`と`NameEditDialog`は、チーム名とラウンド名の編集が使うので残す。
+- `ui`: `NameForm`に任意の`placeholder`を足し、`ui/name-edit-dialog.test.tsx`に、`placeholder`を欄に示すテストを足す。`EditableName`と`NameEditDialog`は、ラウンド名の編集が使うので残す。
 - 項目の画面(`account`)は、画面が外れた後に届いた保存の成功では、戻る操作を呼ばない。この判定のテストを足す(保存の応答待ち中に画面を外し、成功を返しても、分類へ移動しないこと。名前は保存されること)。
 - `teams`: `teams-screen.tsx`の`UserNameSection`と、未使用になる`team-skeletons.tsx`の`UserNameSkeleton`を削除する。
 - 文言: `messages/profile.ts`の`editTitle`は、ほかに使う場所が無ければ削除する。設定の文言に、行の操作「変更」と項目の画面の見出しを足す。
