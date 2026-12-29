@@ -1,3 +1,4 @@
+import { Funnel } from "lucide-react";
 import { buttonVariants } from "./button";
 import { cn } from "./cn";
 
@@ -30,18 +31,7 @@ export function FilterToggle({
         open && "bg-foreground/10 hover:bg-foreground/15",
       )}
     >
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        className="size-6"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M3 5h18l-7 8v6l-4 2v-8z" />
-      </svg>
+      <Funnel className="size-6" />
     </button>
   );
 }

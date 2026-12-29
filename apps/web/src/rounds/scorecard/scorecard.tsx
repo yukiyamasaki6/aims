@@ -46,7 +46,7 @@ import { DetailFrame } from "./round-detail-frame";
 import { SavePresetDialog } from "./save-preset-dialog";
 import { formatAverage } from "./score-colors";
 import { useScorecardDeps } from "./scorecard-context";
-import { RoundMenu } from "./scorecard-header";
+import { RoundActions } from "./scorecard-header";
 import { Stat } from "./stat";
 import { useAnalysisSelection } from "./use-analysis-selection";
 import { type KeypadLayout, useKeypad } from "./use-keypad";
@@ -291,7 +291,7 @@ function ScrollArea({
   );
 }
 
-// ヘッダーの操作。記録ではプリセットとして保存(近射では出さない)、分析では同じ位置に分析条件の開閉(距離があるとき)、(読むだけでなければ)ラウンドのメニュー。
+// ヘッダーの操作。記録ではプリセットとして保存(近射では出さない)、分析では同じ位置に分析条件の開閉(距離があるとき)、(読むだけでなければ)招待とラウンドのメニュー。
 function ScorecardActions({
   roundId,
   state,
@@ -310,7 +310,7 @@ function ScorecardActions({
   const { navigation } = useScorecardDeps();
   const origin = useRoundOrigin();
   const target = state.mode === "target";
-  return (
+  const actions = (
     <>
       {!analysisFilter && target && (
         <SavePresetDialog
@@ -328,28 +328,31 @@ function ScorecardActions({
           testId="analysis-filter-toggle"
         />
       )}
-      {!state.readOnly && (
-        <RoundMenu
-          roundId={roundId}
-          invite={state.invite}
-          onShooters={target ? onShooters : null}
-          shared={state.owners.length > 1}
-          // 外れたら、記録を複製したときは複製先の詳細へ、しないときは遷移元へ置き換えて移る。
-          // 外れたラウンドには残れないので、ここに居る間は、待つ移動が途中でやめられても必ず移る。既に別の画面へ移っていれば、移さない。
-          onLeft={async (newRoundId) => {
-            const target = newRoundId ? roundPath(newRoundId, origin) : origin;
-            let moved = false;
-            while (!moved && window.location.pathname === roundPath(roundId))
-              moved = await navigation.replace(target);
-          }}
-          // 削除は保存と送信の完了を待たず、遷移元へ置き換えて移る。
-          onDelete={() => {
-            records.remove(roundId);
-            void navigation.replace(origin);
-          }}
-        />
-      )}
     </>
+  );
+  if (state.readOnly) return actions;
+  return (
+    <RoundActions
+      roundId={roundId}
+      invite={state.invite}
+      onShooters={target ? onShooters : null}
+      shared={state.owners.length > 1}
+      // 外れたら、記録を複製したときは複製先の詳細へ、しないときは遷移元へ置き換えて移る。
+      // 外れたラウンドには残れないので、ここに居る間は、待つ移動が途中でやめられても必ず移る。既に別の画面へ移っていれば、移さない。
+      onLeft={async (newRoundId) => {
+        const target = newRoundId ? roundPath(newRoundId, origin) : origin;
+        let moved = false;
+        while (!moved && window.location.pathname === roundPath(roundId))
+          moved = await navigation.replace(target);
+      }}
+      // 削除は保存と送信の完了を待たず、遷移元へ置き換えて移る。
+      onDelete={() => {
+        records.remove(roundId);
+        void navigation.replace(origin);
+      }}
+    >
+      {actions}
+    </RoundActions>
   );
 }
 
