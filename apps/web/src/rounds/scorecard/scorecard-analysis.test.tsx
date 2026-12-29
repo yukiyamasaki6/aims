@@ -354,29 +354,21 @@ describe("得点分布", () => {
 
   // 122cmの的の列は、M・1〜10・Xの12列である。
   it.each([
-    ["8と9", ["8", "9"], "8.50", 8.5],
-    ["XとX(10点。Xの列でなく10の列)", ["X", "X"], "10.0", 10],
-    ["MとM(0点)", ["M", "M"], "0.00", 0],
-  ])(
-    "%sの平均点を下に表示し、点数に対応する横の位置に縦線で示す",
-    async (_label, scores, average, column) => {
-      // Given
-      const { user } = await openWith([{ scores }]);
+    ["8と9", ["8", "9"], "8.50"],
+    ["XとX(10点)", ["X", "X"], "10.0"],
+    ["MとM(0点)", ["M", "M"], "0.00"],
+  ])("%sの平均点を下に表示する", async (_label, scores, average) => {
+    // Given
+    const { user } = await openWith([{ scores }]);
 
-      // When
-      await toAnalysis(user);
+    // When
+    await toAnalysis(user);
 
-      // Then
-      expect(screen.getByTestId("analysis-average")).toHaveTextContent(
-        `${t("scoreAverage")}${average}`,
-      );
-      expect(
-        Number.parseFloat(
-          screen.getByTestId("analysis-average-line").style.left,
-        ),
-      ).toBeCloseTo(((column + 0.5) / 12) * 100);
-    },
-  );
+    // Then
+    expect(screen.getByTestId("analysis-average")).toHaveTextContent(
+      `${t("scoreAverage")}${average}`,
+    );
+  });
 
   it("タブを押すと、その距離の分布に切り替わる", async () => {
     // Given
@@ -613,7 +605,7 @@ describe("射順とエンドの絞り込み", () => {
     },
   );
 
-  it("当てはまる矢が無ければ、射数を0、平均と標準偏差を「-」にして、平均の線と棒を置かず、選び直せる", async () => {
+  it("当てはまる矢が無ければ、射数を0、平均と標準偏差を「-」にして、棒を置かず、選び直せる", async () => {
     // Given
     const { user } = await openFiltered();
 
@@ -622,7 +614,6 @@ describe("射順とエンドの絞り込み", () => {
 
     // Then
     expect(statistics()).toEqual(statisticsOf(0, "-", "-"));
-    expect(screen.queryByTestId("analysis-average-line")).toBeNull();
     expect(barLabel("X")).toBe("");
     expect(
       filter("analysisShotNumber").getByRole("radio", { name: "1" }),
@@ -684,7 +675,7 @@ describe("射順とエンドの絞り込み", () => {
 });
 
 describe("分布を表示できないとき", () => {
-  it("対象に数える矢が無ければ、記録が無いことを示す", async () => {
+  it("対象に数える矢が無ければ、記録が無いことを示し、エンドと射順の選択は置いたままにする", async () => {
     // Given
     const { user } = await openWith([{}]);
 
@@ -694,9 +685,14 @@ describe("分布を表示できないとき", () => {
     // Then
     expect(screen.getByText(t("analysisNoShots"))).toBeInTheDocument();
     expect(screen.queryByTestId("analysis-row-M")).toBeNull();
+    for (const name of ["analysisEnd", "analysisShotNumber"] as const) {
+      expect(
+        screen.getByRole("radiogroup", { name: t(name) }),
+      ).toBeInTheDocument();
+    }
   });
 
-  it("小計のみの距離は、分析できないことを示す", async () => {
+  it("小計のみの距離は、分析できないことを示し、エンドと射順の選択を置かない", async () => {
     // Given
     const { user } = await openWith([{ changes: { mode: "total" } }]);
 
@@ -706,6 +702,9 @@ describe("分布を表示できないとき", () => {
     // Then
     expect(screen.getByText(t("analysisTotalOnly"))).toBeInTheDocument();
     expect(screen.queryByTestId("analysis-row-M")).toBeNull();
+    for (const name of ["analysisEnd", "analysisShotNumber"] as const) {
+      expect(screen.queryByRole("radiogroup", { name: t(name) })).toBeNull();
+    }
   });
 
   it("小計のみの距離を含む条件は、素点の分布と、含まないことを示す", async () => {

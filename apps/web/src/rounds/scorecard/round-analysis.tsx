@@ -14,6 +14,7 @@ import {
   scoreStatistics,
   type TargetFaceOption,
 } from "../rules";
+import { NumberFilter } from "./number-filter";
 import { ScoreChart } from "./score-chart";
 import type {
   AnalysisUnit,
@@ -26,7 +27,7 @@ const ALL_SHOOTERS = "all";
 
 const UNITS: readonly AnalysisUnit[] = ["distance", "combination"];
 
-// 得点分布の分析。射手(矢に2種類以上の番号があるときだけ)、単位の切り替え、対象のタブ、対象の分布を置く。
+// ラウンドの分析。上に分析条件(射手(矢に2種類以上の番号があるときだけ)、単位、対象のタブと要約、エンド、射順)、下に分析機能(得点分布)を置く。
 export function RoundAnalysis({
   state,
   targetFaces,
@@ -150,7 +151,7 @@ function ChartHeading() {
   );
 }
 
-// 対象(1つの距離か、同じ条件の距離)の要約と分布。
+// 対象(1つの距離か、同じ条件の距離)の分析条件と、条件で絞った矢の分析。分析機能は矢を絞り込まない。
 function TargetDistribution({
   unit,
   distances,
@@ -174,7 +175,7 @@ function TargetDistribution({
   const scoredIds = new Set(scored.map((d) => d.id));
   const targetShots = shots.filter((s) => scoredIds.has(s.distance_id));
   const scoringFace = face === "missing" ? undefined : face;
-  // 射順とエンドの選択肢は、対象の距離の構成のうち最大まで。対象に無い番号は「全」として扱う。
+  // エンドと射順の選択肢は、対象の距離の構成のうち最大まで。対象に無い番号は「全」として扱う。
   const arrowsPerEnd = Math.max(0, ...scored.map((d) => d.arrows_per_end));
   const totalEnds = Math.max(0, ...scored.map((d) => d.total_ends));
   const shotNumber =
@@ -205,45 +206,59 @@ function TargetDistribution({
   const counted = scored.length > 0 && face !== "missing" && recorded > 0;
   return (
     <div data-testid="analysis-distribution" className="flex flex-col gap-6">
-      {/* 対象の要約は、記録の距離カードの見出しと同じ部品と寸法で、タブに接して置く。条件は、射数とエンド数が揃わないので省く。 */}
-      <div className="px-3 py-2 text-sm">
-        <DistanceInfo
-          distance={first.distance}
-          isMarked={first.is_marked}
-          format={format}
-          face={face}
-          arrowsPerEnd={unit === "distance" ? first.arrows_per_end : undefined}
-          totalEnds={unit === "distance" ? first.total_ends : undefined}
-        />
+      <div className="flex flex-col gap-3">
+        {/* 対象の要約は、記録の距離カードの見出しと同じ部品と寸法で、タブに接して置く。条件は、射数とエンド数が揃わないので省く。 */}
+        <div className="px-3 py-2 text-sm">
+          <DistanceInfo
+            distance={first.distance}
+            isMarked={first.is_marked}
+            format={format}
+            face={face}
+            arrowsPerEnd={
+              unit === "distance" ? first.arrows_per_end : undefined
+            }
+            totalEnds={unit === "distance" ? first.total_ends : undefined}
+          />
+        </div>
+        {scored.length > 0 && (
+          <>
+            <NumberFilter
+              label={t("analysisEnd")}
+              count={totalEnds}
+              value={endNumber}
+              onChange={selection.setEndNumber}
+              testId="analysis-end"
+            />
+            <NumberFilter
+              label={t("analysisShotNumber")}
+              count={arrowsPerEnd}
+              value={shotNumber}
+              onChange={selection.setShotNumber}
+              testId="analysis-shot-number"
+            />
+          </>
+        )}
+        {scored.length > 0 && scored.length < distances.length && (
+          <Notice>{t("analysisTotalExcluded")}</Notice>
+        )}
       </div>
       {(notice || counted) && (
-        <div className="flex flex-col gap-2">
-          <div className="rounded-xl border bg-card text-card-foreground text-sm shadow-sm">
-            {notice && (
-              <div className="flex flex-col gap-3 px-3 py-3">
-                <ChartHeading />
-                <Notice>{notice}</Notice>
-              </div>
-            )}
-            {counted && (
-              <ScoreChart
-                heading={<ChartHeading />}
-                rows={rows}
-                total={total}
-                statistics={scoreStatistics(rows)}
-                measure={selection.measure}
-                onMeasureChange={selection.setMeasure}
-                arrowsPerEnd={arrowsPerEnd}
-                totalEnds={totalEnds}
-                shotNumber={shotNumber}
-                onShotNumberChange={selection.setShotNumber}
-                endNumber={endNumber}
-                onEndNumberChange={selection.setEndNumber}
-              />
-            )}
-          </div>
-          {scored.length > 0 && scored.length < distances.length && (
-            <Notice>{t("analysisTotalExcluded")}</Notice>
+        <div className="rounded-xl border bg-card text-card-foreground text-sm shadow-sm">
+          {notice && (
+            <div className="flex flex-col gap-3 px-3 py-3">
+              <ChartHeading />
+              <Notice>{notice}</Notice>
+            </div>
+          )}
+          {counted && (
+            <ScoreChart
+              heading={<ChartHeading />}
+              rows={rows}
+              total={total}
+              statistics={scoreStatistics(rows)}
+              measure={selection.measure}
+              onMeasureChange={selection.setMeasure}
+            />
           )}
         </div>
       )}
