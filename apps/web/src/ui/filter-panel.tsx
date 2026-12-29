@@ -1,20 +1,22 @@
-import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
-import { cn } from "@/ui";
+import { cn } from "./cn";
 
+// 絞り込みの条件を置く、開閉する領域。親は`@container`で、縦長は縦、横長は横に並べる。
 // 横長の中身は、開いたときの外枠(w-2/5、左の線1px)と同じ幅(40cqw-1px、親の@container基準)に固定し、右端に寄せて外枠で切り取る。閉じる間に文字が折り返されて縦長に見えない。
-// Escでは閉じない(詳細のテンキーと同じ)。閉じるのはヘッダーのボタンと、縦長での検索。
-// 縦長は一覧の上(下端に枠・影)、横長は右の列(左の線だけ)。外枠が中身を切り取り、枠・影は外枠自身に付ける。
-export function HistoryFilterPanel({
+// Escでは閉じない(詳細のテンキーと同じ)。閉じるのは、使う側の操作(ヘッダーのボタンなど)。
+// 縦長は中身の上(下端に枠・影)、横長は右の列(左の線だけ)。外枠が中身を切り取り、枠・影は外枠自身に付ける。
+export function FilterPanel({
+  label,
   open,
   panelId,
   children,
 }: {
+  // 領域の名前。支援技術に伝える。
+  label: string;
   open: boolean;
   panelId: string;
   children: ReactNode;
 }) {
-  const t = useTranslations("rounds");
   return (
     <div
       className={cn(
@@ -25,7 +27,7 @@ export function HistoryFilterPanel({
     >
       <section
         id={panelId}
-        aria-label={t("historyFilterTitle")}
+        aria-label={label}
         aria-hidden={!open}
         inert={!open}
         className="flex min-h-0 min-w-0 flex-col overflow-hidden landscape:ml-auto landscape:w-[calc(40cqw-1px)] landscape:shrink-0"

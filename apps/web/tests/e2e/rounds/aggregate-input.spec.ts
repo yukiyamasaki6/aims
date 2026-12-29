@@ -131,14 +131,14 @@ test("矢を記録した距離で「小計のみ」をオンにすると、確�
   await fillCountField(page, "distance-total-1", "300");
   await page.getByTestId("distance-total-1").press("Enter");
   await expect(page.getByTestId("round-summary")).toContainText(
-    roundsText("roundTotal", { total: "319" }),
+    `${roundsText("roundTotal")}319`,
   );
   await expectNoUnackedOps(page, roundId);
   await reloadRound(page);
   await expect(page.getByTestId("distance-total-1")).toHaveValue("300");
   await expect(cell(page, 1, 1, 1)).toHaveCount(0);
   await expect(page.getByTestId("round-summary")).toContainText(
-    roundsText("roundTotal", { total: "319" }),
+    `${roundsText("roundTotal")}319`,
   );
   const { supabase } = await openOtherDevice(getCaseUserEmail());
   const [distanceId] = await getDistanceIds(supabase, roundId);

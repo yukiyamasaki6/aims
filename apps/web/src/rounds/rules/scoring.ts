@@ -1,5 +1,5 @@
 import type { DistanceMode } from "./limits";
-import type { Distance, Shot } from "./round";
+import { compareDistancePosition, type Distance, type Shot } from "./round";
 
 // 採点・集計に使う的のリング(描画用の半径・境界線などは扱わない)。
 type ScoringRing = {
@@ -299,4 +299,88 @@ export function summarizeDistance(
 export function endSubtotal(endShots: Shot[]): number | null {
   if (endShots.length === 0) return null;
   return sumScores(endShots);
+}
+
+// 分析でまとめられる距離は、的、距離(m)、Marked/Unmarkedが全て同じ距離である。距離(m)の無い距離は、ほかのどの距離とも同じにならない。
+export function isSameCondition(a: Distance, b: Distance): boolean {
+  return (
+    a.id === b.id ||
+    (a.distance !== null &&
+      a.distance === b.distance &&
+      a.target_face_id === b.target_face_id &&
+      a.is_marked === b.is_marked)
+  );
+}
+
+// 分析の対象の距離の有効な選択を、射つ順で返す。選んだ距離のうち残っているもので、最初の距離と条件が同じもの。無ければ先頭の距離。
+export function selectedDistances(
+  distances: readonly Distance[],
+  chosenIds: readonly string[],
+): Distance[] {
+  const sorted = [...distances].sort(compareDistancePosition);
+  const chosen = sorted.filter((d) => chosenIds.includes(d.id));
+  const [first] = chosen;
+  if (!first) return sorted.slice(0, 1);
+  return chosen.filter((d) => isSameCondition(first, d));
+}
+
+// 距離を押した後の選択。条件が違えばその距離だけにし、同じなら足すか外す。最後の1つは外さない。
+export function toggleDistance(
+  selected: readonly Distance[],
+  distance: Distance,
+): string[] {
+  const [first] = selected;
+  if (!first || !isSameCondition(first, distance)) return [distance.id];
+  const ids = selected.map((d) => d.id);
+  if (!ids.includes(distance.id)) return [...ids, distance.id];
+  return ids.length === 1 ? ids : ids.filter((id) => id !== distance.id);
+}
+
+// エンドと射順の番号の有効な選択。対象の最大の番号までのものを小さい順に返す。空は「全」。
+export function selectedNumbers(
+  chosen: readonly number[],
+  max: number,
+): number[] {
+  return chosen.filter((n) => n <= max).sort((a, b) => a - b);
+}
+
+// 番号を押した後の選択。有効な選択に足すか外すので、対象に無い番号は残らない。
+export function toggleNumber(
+  selected: readonly number[],
+  value: number,
+): number[] {
+  return selected.includes(value)
+    ? selected.filter((n) => n !== value)
+    : [...selected, value];
+}
+
+// 得点分布。的の点数(テンキーのキーと同じ順)ごとの本数と、その合計。矢がどの距離やラウンドのものかは問わない。
+export function scoreDistribution(
+  targetFace: ScoringTargetFace | undefined,
+  shots: readonly Shot[],
+): {
+  rows: (ScoreKey & { count: number })[];
+  total: number;
+} {
+  const rows = scoreKeysFor(targetFace).map((key) => ({
+    ...key,
+    count: shots.filter((s) => s.score_str === key.scoreStr).length,
+  }));
+  return { rows, total: rows.reduce((sum, row) => sum + row.count, 0) };
+}
+
+// 点数分布の平均と母標準偏差。Xは10点、Mは0点の1本として数える(`scoreInt`)。矢が無ければnull。
+export function scoreStatistics(
+  rows: readonly { scoreInt: number; count: number }[],
+): { average: number | null; deviation: number | null } {
+  const total = rows.reduce((sum, row) => sum + row.count, 0);
+  if (total === 0) return { average: null, deviation: null };
+  const average =
+    rows.reduce((sum, row) => sum + row.scoreInt * row.count, 0) / total;
+  const variance =
+    rows.reduce(
+      (sum, row) => sum + (row.scoreInt - average) ** 2 * row.count,
+      0,
+    ) / total;
+  return { average, deviation: Math.sqrt(variance) };
 }

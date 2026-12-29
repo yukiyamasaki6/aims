@@ -56,7 +56,7 @@ function FilterTag({ text, onRemove }: { text: string; onRemove: () => void }) {
         type="button"
         aria-label={t("historyTagRemove")}
         onClick={onRemove}
-        className="flex h-full w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="flex h-full w-8 shrink-0 items-center justify-center rounded-lg outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <X aria-hidden="true" className="size-4" />
       </button>

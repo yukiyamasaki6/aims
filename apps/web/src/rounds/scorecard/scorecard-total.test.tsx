@@ -211,7 +211,7 @@ describe("入力方式の切り替え", () => {
     expect(totalField()).toHaveValue("19");
     expect(screen.queryByTestId("shot-cell-1-1-1")).not.toBeInTheDocument();
     expect(screen.getByTestId("round-summary")).toHaveTextContent(
-      t("roundTotal", { total: "19" }),
+      `${t("roundTotal")}19`,
     );
     expect(shownState(view).shots).toEqual([]);
     const operations = await queued(view);
@@ -237,7 +237,7 @@ describe("入力方式の切り替え", () => {
     expect(screen.getByTestId("shot-cell-1-1-1")).toBeInTheDocument();
     expect(screen.queryByTestId("distance-total-1")).not.toBeInTheDocument();
     expect(screen.getByTestId("distance-summary-1")).toHaveTextContent(
-      t("distanceSubtotal", { total: "0" }),
+      `${t("distanceSubtotal")}0`,
     );
     const operations = await queued(view);
     expect(operations).toHaveLength(1);
@@ -283,7 +283,7 @@ describe("小計の欄", () => {
     // Then
     expect(totalField()).toHaveValue("300");
     expect(screen.getByTestId("round-summary")).toHaveTextContent(
-      t("roundTotal", { total: "300" }),
+      `${t("roundTotal")}300`,
     );
     const operations = await queued(view);
     expect(operations).toHaveLength(1);
@@ -421,11 +421,11 @@ describe("小計の帯と成績の欄", () => {
 
     // Then
     const card = screen.getByTestId("distance-summary-1");
-    expect(card).toHaveTextContent(t("scoreAverage", { average: "-" }));
-    expect(card).not.toHaveTextContent(t("distanceSubtotal", { total: "0" }));
+    expect(card).toHaveTextContent(`${t("scoreAverage")}-`);
+    expect(card).not.toHaveTextContent(`${t("distanceSubtotal")}0`);
     expect(totalField()).toHaveValue("");
     expect(screen.getByTestId("round-summary")).toHaveTextContent(
-      t("roundTotal", { total: "0" }),
+      `${t("roundTotal")}0`,
     );
   });
 
@@ -442,7 +442,7 @@ describe("小計の帯と成績の欄", () => {
 
     // Then
     expect(screen.getByTestId("round-summary")).toHaveTextContent(
-      t("scoreAverage", { average: "-" }),
+      `${t("scoreAverage")}-`,
     );
   });
 
@@ -456,8 +456,8 @@ describe("小計の帯と成績の欄", () => {
 
     // Then
     const summary = screen.getByTestId("round-summary");
-    expect(summary).toHaveTextContent(t("roundTotal", { total: "570" }));
-    expect(summary).toHaveTextContent(t("scoreAverage", { average: "8.64" }));
+    expect(summary).toHaveTextContent(`${t("roundTotal")}570`);
+    expect(summary).toHaveTextContent(`${t("scoreAverage")}8.64`);
     expect(screen.queryByTestId("round-top-scores")).not.toBeInTheDocument();
     expect(
       screen.queryByTestId("distance-top-scores-2"),

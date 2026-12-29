@@ -54,7 +54,6 @@ export {
   nextPositionKey,
   type RoundConfig,
   type RoundOwner,
-  type RoundSettings,
   type RoundStatus,
   type Shot,
 } from "./round";
@@ -62,12 +61,19 @@ export {
   distanceArrows,
   distanceSubtotal,
   endSubtotal,
+  isSameCondition,
   MISS_SCORE,
   type ScoreSummary,
   type ScoringTargetFace,
+  scoreDistribution,
   scoreKeysFor,
+  scoreStatistics,
+  selectedDistances,
+  selectedNumbers,
   summarizeDistance,
   summarizeRound,
+  toggleDistance,
+  toggleNumber,
 } from "./scoring";
 export {
   isSameCell,

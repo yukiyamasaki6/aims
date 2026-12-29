@@ -2,14 +2,20 @@
 
 import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import {
   ROUND_ASSIGN_PARAM,
   ROUND_ASSIGN_VALUE,
   ROUNDS_PATH,
   roundPath,
 } from "@/routes";
-import { Button, ConfirmDialog } from "@/ui";
+import {
+  Button,
+  ConfirmDialog,
+  FilterPanel,
+  FilterToggle,
+  SegmentedControl,
+} from "@/ui";
 import { useRoundRecords } from "../ledger";
 import { RoundMembersDialog } from "../membership";
 import { useRoundOrigin } from "../parts";
@@ -23,6 +29,7 @@ import {
   summarizeRound,
   type TargetFaceOption,
 } from "../rules";
+import { AnalysisFilter } from "./analysis-filter";
 import { BlankBaleCounter } from "./blank-bale-counter";
 import { DistanceCard, TopScores } from "./distance-card";
 import { DistanceDialog } from "./distance-dialog";
@@ -33,18 +40,20 @@ import {
   ShooterSelect,
 } from "./keypad";
 import { completionConfirmation } from "./pointer";
+import { RoundAnalysis } from "./round-analysis";
 import { RoundConfigPanel } from "./round-config-panel";
 import { DetailFrame } from "./round-detail-frame";
 import { SavePresetDialog } from "./save-preset-dialog";
 import { formatAverage } from "./score-colors";
 import { useScorecardDeps } from "./scorecard-context";
-import {
-  RoundInviteButton,
-  RoundMenu,
-  RoundNameEditor,
-} from "./scorecard-header";
+import { RoundActions } from "./scorecard-header";
+import { Stat } from "./stat";
+import { useAnalysisSelection } from "./use-analysis-selection";
 import { type KeypadLayout, useKeypad } from "./use-keypad";
 import { type ShotInput, useShotInput } from "./use-shot-input";
+
+const DETAIL_VIEWS = ["record", "analysis"] as const;
+type DetailView = (typeof DETAIL_VIEWS)[number];
 
 type ScorecardProps = {
   roundId: string;
@@ -58,7 +67,7 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
   const inProgress = isRoundInProgress(state) && !state.readOnly;
   const input = useShotInput(roundId, state, inProgress);
   const keypad = useKeypad({ ...input.input, distances: state.distances });
-  // 所有者のダイアログは、ヘッダーのメニューと射手の選択欄の「射手を登録」、参加の直後に開く。近射は射手を記録しないので、どれも出さず、開かない。
+  // 所有者のダイアログは、ヘッダーのメニューと射手の選択欄の「射手管理」、参加の直後に開く。近射は射手を記録しないので、どれも出さず、開かない。
   const [membersOpen, setMembersOpen] = useState(false);
   useAssignmentAfterJoin(
     roundId,
@@ -66,6 +75,10 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
     state.mode === "target" ? () => setMembersOpen(true) : null,
   );
   const { readOnly } = state;
+  const [view, setView] = useState<DetailView>("record");
+  const analysisSelection = useAnalysisSelection(state);
+  const analysis = view === "analysis";
+  const filterId = useId();
   // テンキーの中身と射手の選択欄。指すマスがあるか、格納の動きの間(直近の距離を保持)だけ付く。一度も指していないときは距離が無く、付かない。
   const distance = keypad.keypadDistance;
   const keypadContent = (topRow: ReactNode) =>
@@ -90,9 +103,20 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
   );
   return (
     <DetailFrame
-      title={<ScorecardTitle roundId={roundId} state={state} />}
+      switcher={
+        state.mode === "target" && (
+          <DetailViewSwitch value={view} onChange={setView} />
+        )
+      }
       actions={
         <ScorecardActions
+          analysisFilter={
+            analysis && {
+              panelId: filterId,
+              open: analysisSelection.open,
+              onToggle: analysisSelection.toggleOpen,
+            }
+          }
           roundId={roundId}
           state={state}
           targetFaces={targetFaces}
@@ -100,39 +124,56 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
         />
       }
     >
-      <div className="@container flex h-full">
-        <div className="flex min-w-0 flex-1 flex-col">
-          <ScrollArea keypad={keypad}>
-            <ScorecardBody
-              roundId={roundId}
+      <div className="@container flex h-full flex-col">
+        <div className="relative min-h-0 flex-1">
+          {/* 分析の間も記録は描いたままにして隠し、指すマス、ダイアログの開閉、スクロールの位置を保つ。隠した直後は開閉の遷移を持つ部品が残るので、分析は背景を塗って覆う。 */}
+          <div
+            className="isolate flex h-full"
+            style={analysis ? { visibility: "hidden" } : undefined}
+          >
+            <div className="flex min-w-0 flex-1 flex-col">
+              <ScrollArea keypad={keypad}>
+                <ScorecardBody
+                  roundId={roundId}
+                  state={state}
+                  targetFaces={targetFaces}
+                  inProgress={inProgress}
+                  input={input}
+                />
+              </ScrollArea>
+              {!readOnly && (
+                <BottomFrame
+                  keypad={keypad}
+                  onClose={input.closeKeypad}
+                  shooterSelect={shooterSelect}
+                  completeBar={
+                    <CompleteRoundBar roundId={roundId} state={state} />
+                  }
+                >
+                  {keypadContent}
+                </BottomFrame>
+              )}
+            </div>
+            {!readOnly && keypad.isLandscape && (
+              <KeypadPanel
+                keypad={keypad}
+                onClose={input.closeKeypad}
+                shooterSelect={shooterSelect}
+              >
+                {keypadContent}
+              </KeypadPanel>
+            )}
+          </div>
+          {analysis && (
+            <AnalysisView
+              panelId={filterId}
               state={state}
               targetFaces={targetFaces}
-              inProgress={inProgress}
-              input={input}
+              selection={analysisSelection}
             />
-          </ScrollArea>
-          {readOnly ? (
-            <ReadOnlyOwners owners={state.owners} />
-          ) : (
-            <BottomFrame
-              keypad={keypad}
-              onClose={input.closeKeypad}
-              shooterSelect={shooterSelect}
-              completeBar={<CompleteRoundBar roundId={roundId} state={state} />}
-            >
-              {keypadContent}
-            </BottomFrame>
           )}
         </div>
-        {!readOnly && keypad.isLandscape && (
-          <KeypadPanel
-            keypad={keypad}
-            onClose={input.closeKeypad}
-            shooterSelect={shooterSelect}
-          >
-            {keypadContent}
-          </KeypadPanel>
-        )}
+        {readOnly && <ReadOnlyOwners owners={state.owners} />}
         {!readOnly && (
           <RoundMembersDialog
             open={membersOpen}
@@ -143,6 +184,70 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
         )}
       </div>
     </DetailFrame>
+  );
+}
+
+// 分析の表示。条件の領域(縦長は上、横長は右の列)と、スクロールする分析を並べる。距離が無ければ、領域を置かない。
+function AnalysisView({
+  panelId,
+  state,
+  targetFaces,
+  selection,
+}: {
+  panelId: string;
+  state: RoundState;
+  targetFaces: TargetFaceOption[];
+  selection: ReturnType<typeof useAnalysisSelection>;
+}) {
+  const t = useTranslations("rounds");
+  return (
+    <div className="@container absolute inset-0 flex min-h-0 flex-col bg-background landscape:flex-row">
+      {state.distances.length > 0 && (
+        <FilterPanel
+          label={t("analysisFilterTitle")}
+          open={selection.open}
+          panelId={panelId}
+        >
+          <AnalysisFilter
+            state={state}
+            targetFaces={targetFaces}
+            selection={selection}
+          />
+        </FilterPanel>
+      )}
+      <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-xl flex-col gap-4 px-8 pt-4 pb-8">
+          <RoundAnalysis
+            state={state}
+            targetFaces={targetFaces}
+            selection={selection}
+          />
+        </div>
+      </main>
+    </div>
+  );
+}
+
+// ヘッダーの、記録と分析の切り替え。
+function DetailViewSwitch({
+  value,
+  onChange,
+}: {
+  value: DetailView;
+  onChange: (value: DetailView) => void;
+}) {
+  const t = useTranslations("rounds");
+  return (
+    <SegmentedControl
+      label={t("detailViewLabel")}
+      options={DETAIL_VIEWS.map((view) => ({
+        value: view,
+        label: t(`detailViewOption.${view}`),
+      }))}
+      value={value}
+      onChange={onChange}
+      testId="detail-view"
+    />
   );
 }
 
@@ -186,49 +291,28 @@ function ScrollArea({
   );
 }
 
-// ヘッダーのラウンド名。読むだけでなければ編集できる。
-function ScorecardTitle({
-  roundId,
-  state,
-}: {
-  roundId: string;
-  state: RoundState;
-}) {
-  const t = useTranslations("rounds");
-  const records = useRoundRecords();
-  if (state.readOnly) {
-    // 名前が空なら、編集できる名前と同じく、名前が無いことを薄い「ラウンド名」で示す。
-    // 文字の大きさは、編集できる名前と、ヘッダーの「プリセット」にそろえる。
-    return (
-      <span className="block truncate text-sm">
-        {state.roundConfig.name || (
-          <span className="text-muted-foreground">{t("roundName")}</span>
-        )}
-      </span>
-    );
-  }
-  return (
-    <RoundNameEditor
-      name={state.roundConfig.name}
-      onCommit={(name) => records.changeConfig(roundId, { name })}
-    />
-  );
-}
-
-// ヘッダーの操作。プリセットとして保存(近射では出さない)と、(読むだけでなければ)招待とラウンドのメニュー。
+// ヘッダーの操作。記録ではプリセットとして保存(近射では出さない)、分析では同じ位置に分析条件の開閉(距離があるとき)、(読むだけでなければ)招待とラウンドのメニュー。
 function ScorecardActions({
   roundId,
   state,
   targetFaces,
   onShooters,
-}: ScorecardProps & { onShooters: () => void }) {
+  analysisFilter,
+}: ScorecardProps & {
+  onShooters: () => void;
+  // 分析を表示している間の、分析条件の領域の開閉。
+  analysisFilter:
+    | false
+    | { panelId: string; open: boolean; onToggle: () => void };
+}) {
+  const t = useTranslations("rounds");
   const records = useRoundRecords();
   const { navigation } = useScorecardDeps();
   const origin = useRoundOrigin();
   const target = state.mode === "target";
-  return (
+  const actions = (
     <>
-      {target && (
+      {!analysisFilter && target && (
         <SavePresetDialog
           roundName={state.roundConfig.name}
           format={state.roundConfig.format}
@@ -237,32 +321,38 @@ function ScorecardActions({
           targetFaces={targetFaces}
         />
       )}
-      {!state.readOnly && (
-        <>
-          <RoundInviteButton roundId={roundId} invite={state.invite} />
-          <RoundMenu
-            roundId={roundId}
-            onShooters={target ? onShooters : null}
-            shared={state.owners.length > 1}
-            // 外れたら、記録を複製したときは複製先の詳細へ、しないときは遷移元へ置き換えて移る。
-            // 外れたラウンドには残れないので、ここに居る間は、待つ移動が途中でやめられても必ず移る。既に別の画面へ移っていれば、移さない。
-            onLeft={async (newRoundId) => {
-              const target = newRoundId
-                ? roundPath(newRoundId, origin)
-                : origin;
-              let moved = false;
-              while (!moved && window.location.pathname === roundPath(roundId))
-                moved = await navigation.replace(target);
-            }}
-            // 削除は保存と送信の完了を待たず、遷移元へ置き換えて移る。
-            onDelete={() => {
-              records.remove(roundId);
-              void navigation.replace(origin);
-            }}
-          />
-        </>
+      {analysisFilter && state.distances.length > 0 && (
+        <FilterToggle
+          label={t("analysisFilterTitle")}
+          {...analysisFilter}
+          testId="analysis-filter-toggle"
+        />
       )}
     </>
+  );
+  if (state.readOnly) return actions;
+  return (
+    <RoundActions
+      roundId={roundId}
+      invite={state.invite}
+      onShooters={target ? onShooters : null}
+      shared={state.owners.length > 1}
+      // 外れたら、記録を複製したときは複製先の詳細へ、しないときは遷移元へ置き換えて移る。
+      // 外れたラウンドには残れないので、ここに居る間は、待つ移動が途中でやめられても必ず移る。既に別の画面へ移っていれば、移さない。
+      onLeft={async (newRoundId) => {
+        const target = newRoundId ? roundPath(newRoundId, origin) : origin;
+        let moved = false;
+        while (!moved && window.location.pathname === roundPath(roundId))
+          moved = await navigation.replace(target);
+      }}
+      // 削除は保存と送信の完了を待たず、遷移元へ置き換えて移る。
+      onDelete={() => {
+        records.remove(roundId);
+        void navigation.replace(origin);
+      }}
+    >
+      {actions}
+    </RoundActions>
   );
 }
 
@@ -401,26 +491,30 @@ function ScorecardBody({
 // 合計の帯。設定のカードと継ぎ目なく見せ(-mt-6で親の間隔を打ち消す)、DOMでは本文の列の直接の子にして、本文のスクロールの間ずっと張り付く。上端は継ぎ目なので、影を下と左右にだけ残す。
 function RoundSummaryBar({ summary }: { summary: ScoreSummary }) {
   const t = useTranslations("rounds");
+  const valueClassName = "break-keep font-heading font-semibold text-lg";
   return (
     <div
       data-testid="round-summary"
       data-sticky-inset
-      className="-mt-6 sticky top-0 z-20 grid grid-cols-3 items-baseline gap-2 text-center rounded-b-xl border bg-card px-3 py-2 shadow-sm [clip-path:inset(0_-8px_-8px_-8px)]"
+      className="-mt-6 sticky top-0 z-20 grid grid-cols-3 items-start justify-items-center gap-2 rounded-b-xl border bg-card px-3 py-2 shadow-sm [clip-path:inset(0_-8px_-8px_-8px)]"
     >
-      <span className="break-keep font-heading text-lg font-semibold">
-        {t("scoreAverage", { average: formatAverage(summary.average) })}
-      </span>
-      <span className="break-keep font-heading text-lg font-semibold">
-        {t("roundTotal", { total: String(summary.total) })}
-      </span>
+      <Stat label={t("scoreAverage")}>
+        <span className={valueClassName}>{formatAverage(summary.average)}</span>
+      </Stat>
+      <Stat label={t("roundTotal")}>
+        <span className={valueClassName}>{summary.total}</span>
+      </Stat>
       <div>
         {summary.topScores && (
-          <span
+          <div
             data-testid="round-top-scores"
-            className="font-heading text-lg font-semibold"
+            className="flex flex-wrap justify-center gap-x-4"
           >
-            <TopScores summary={summary.topScores} />
-          </span>
+            <TopScores
+              summary={summary.topScores}
+              valueClassName={valueClassName}
+            />
+          </div>
         )}
       </div>
     </div>

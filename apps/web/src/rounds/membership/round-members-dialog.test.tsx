@@ -88,7 +88,7 @@ afterEach(() => {
 
 describe("RoundMembersDialog", () => {
   describe("開閉と重ね方", () => {
-    it("開くと「射手を登録」を示し、ラウンドの内容を取得する", async () => {
+    it("開くと「射手管理」を示し、ラウンドの内容を取得する", async () => {
       // Given
       const procedures = createFakeMembership();
 

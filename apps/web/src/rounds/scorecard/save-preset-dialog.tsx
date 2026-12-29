@@ -66,7 +66,7 @@ export function SavePresetDialog({
       {/* ヘッダーの幅を抑えるため、見える表示は「プリセット」にする。背景と枠の無い文字にし、ホバーの変化は持たない。 */}
       <PopoverTrigger
         data-testid="save-as-preset-trigger"
-        className="mx-1 inline-flex h-7 shrink-0 cursor-pointer select-none items-center whitespace-nowrap px-[7px] text-sm text-foreground"
+        className="mx-1 inline-flex h-7 shrink-0 select-none items-center whitespace-nowrap px-[7px] text-sm text-foreground"
       >
         {t("presetSaveTriggerShort")}
       </PopoverTrigger>

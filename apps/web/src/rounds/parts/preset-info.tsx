@@ -5,19 +5,19 @@ import { useOptionLabels } from "./use-option-labels";
 
 // 1行目の文字列。フィールドは区分を先に置き、距離を括弧で添える（例: `Marked (90m)`）。
 // 距離が無ければ区分のみ、フィールド以外は距離のみにする。
-// kindは、Marked・Unmarkedの表示名。
-function distanceLabel(
-  kind: string,
-  distance: number | null,
-  format: string,
-): string {
-  if (format !== "field") return distance !== null ? `${distance}m` : "";
-  return distance !== null ? `${kind} (${distance}m)` : kind;
+export function useDistanceLabel() {
+  const t = useTranslations("rounds");
+  return (distance: number | null, isMarked: boolean, format: string) => {
+    if (format !== "field") return distance !== null ? `${distance}m` : "";
+    const kind = t(isMarked ? "distanceMarked" : "distanceUnmarked");
+    return distance !== null ? `${kind} (${distance}m)` : kind;
+  };
 }
 
 // 距離1件分の情報表示（Marked/距離・的情報・エンド構成）。プリセット選択・
 // ラウンド詳細の距離一覧で共通して使う。左にMarked/距離とエンド構成を縦に、
-// 右に的情報を置く1行で、幅375pxでも横にあふれない。的情報は左側のすぐ右に
+// 右に的情報を置く1行で、幅375pxでも横にあふれない。射数/エンドと総エンド数を渡さないとき(分析の組み合わせ)は、
+// その行を空けて、距離の位置を変えない。的情報は左側のすぐ右に
 // 詰め、左側の最小幅で、行をまたいで的情報の左端をそろえる。
 export function DistanceInfo({
   distance,
@@ -31,25 +31,22 @@ export function DistanceInfo({
   isMarked: boolean;
   format: string;
   face: TargetFaceView;
-  arrowsPerEnd: number;
-  totalEnds: number;
+  arrowsPerEnd?: number;
+  totalEnds?: number;
 }) {
   const t = useTranslations("rounds");
+  const distanceLabel = useDistanceLabel();
   return (
     <div className="flex min-w-0 items-center gap-3">
       <div className="flex min-w-[7.5rem] shrink-0 flex-col whitespace-nowrap">
-        <span>
-          {distanceLabel(
-            t(isMarked ? "distanceMarked" : "distanceUnmarked"),
-            distance,
-            format,
-          )}
-        </span>
-        <span>
-          {t("distanceEnds", {
-            arrowsPerEnd: String(arrowsPerEnd),
-            totalEnds: String(totalEnds),
-          })}
+        <span>{distanceLabel(distance, isMarked, format)}</span>
+        <span className="min-h-lh">
+          {arrowsPerEnd !== undefined &&
+            totalEnds !== undefined &&
+            t("distanceEnds", {
+              arrowsPerEnd: String(arrowsPerEnd),
+              totalEnds: String(totalEnds),
+            })}
         </span>
       </div>
       <TargetFaceInfo face={face === "missing" ? face : { ...face, format }} />

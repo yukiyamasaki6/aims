@@ -1,6 +1,6 @@
 "use client";
 
-import { Eraser } from "lucide-react";
+import { RotateCcw, Search } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import type { PeopleTeam } from "@/teams";
@@ -72,32 +72,27 @@ function UnitToggle({
   );
 }
 
-// 先頭の行(スクロールしない)。表示単位の切り替えを行の中央に、リセット(消しゴム)を右端に置く。左右の空きは同じ基準の幅から広がり、行に余裕があれば切り替えが中央に来る。狭いときは左の空きが縮む。
-function FilterHeaderRow({
-  unit,
-  onUnitChange,
-}: {
-  unit: HistoryUnit;
-  onUnitChange: (unit: HistoryUnit) => void;
-}) {
+// 先頭の行(スクロールしない)。左から、リセット、検索(残りの幅いっぱい)を置く。
+function FilterHeaderRow() {
   const t = useTranslations("rounds");
   return (
     <div className="flex shrink-0 items-center gap-2 p-3">
-      <div className="min-w-0 flex-1 basis-0" />
-      <UnitToggle unit={unit} onChange={onUnitChange} />
-      <div className="flex min-w-8 flex-1 basis-0 justify-end">
-        <button
-          type="reset"
-          aria-label={t("historyControlsReset")}
-          data-testid="history-controls-reset"
-          className={cn(
-            buttonVariants({ variant: "ghost" }),
-            "size-8 shrink-0 px-0",
-          )}
-        >
-          <Eraser aria-hidden="true" className="size-5" />
-        </button>
-      </div>
+      <button
+        type="reset"
+        data-testid="history-controls-reset"
+        className={cn(buttonVariants({ variant: "outline" }))}
+      >
+        <RotateCcw aria-hidden="true" />
+        {t("historyControlsReset")}
+      </button>
+      <button
+        type="submit"
+        data-testid="history-controls-apply"
+        className={cn(buttonVariants(), "grow")}
+      >
+        <Search aria-hidden="true" />
+        {t("historyControlsApply")}
+      </button>
     </div>
   );
 }
@@ -118,23 +113,7 @@ function LabeledDivider({ label }: { label: string }) {
   );
 }
 
-// 下部の行(スクロールしない)。検索だけを置く。
-function FilterActionRow() {
-  const t = useTranslations("rounds");
-  return (
-    <div className="flex shrink-0 items-center p-3">
-      <button
-        type="submit"
-        data-testid="history-controls-apply"
-        className={cn(buttonVariants(), "w-full")}
-      >
-        {t("historyControlsApply")}
-      </button>
-    </div>
-  );
-}
-
-// 開くたびに作り直す、下書きと検証を持つ単一フォーム。teams は「チーム」「ユーザー」の選択肢の所属するチームで、まだ読めていなければnull。input は適用済みの条件で、下書きの元になる。上から、表示単位の切り替えとリセットの行(スクロールしない)、入力欄(スクロールする。並べ替え、絞り込み、詳細条件の3つのグループを、薄い灰色の線で区切る)、検索の行(スクロールしない)。
+// 開くたびに作り直す、下書きと検証を持つ単一フォーム。teams は「チーム」「ユーザー」の選択肢の所属するチームで、まだ読めていなければnull。input は適用済みの条件で、下書きの元になる。上から、リセットと検索の行(スクロールしない)、入力欄(スクロールする。表示単位の切り替えを中央に置き、並べ替え、絞り込み、詳細条件の3つのグループを、薄い灰色の線で区切る)。
 export function HistoryFilterForm({
   input,
   teams,
@@ -163,11 +142,12 @@ export function HistoryFilterForm({
         reset();
       }}
     >
-      <FilterHeaderRow
-        unit={draft.unit}
-        onUnitChange={(unit) => change({ unit })}
-      />
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+      <FilterHeaderRow />
+      {/* 上の余白は、先頭の行の下の余白が持つ。 */}
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 pt-0">
+        <div className="flex shrink-0 justify-center">
+          <UnitToggle unit={draft.unit} onChange={(unit) => change({ unit })} />
+        </div>
         <HistorySortFields draft={draft} onChange={change} />
         <GroupDivider />
         <HistoryOwnerFields
@@ -200,7 +180,6 @@ export function HistoryFilterForm({
           />
         )}
       </div>
-      <FilterActionRow />
     </form>
   );
 }

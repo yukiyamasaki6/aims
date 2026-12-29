@@ -23,6 +23,7 @@ import {
 import {
   CREATED_ROUND_ID,
   createRound,
+  fakeHeaderWidth,
   renderScorecard,
   roundPathOf,
   SERVER_ROUND_ID,
@@ -99,10 +100,10 @@ describe("点数の入力", () => {
     expect(first).not.toHaveAttribute("data-empty");
     expect(pointed()).toBe("shot-cell-1-1-2");
     expect(screen.getByTestId("round-summary")).toHaveTextContent(
-      t("roundTotal", { total: "9" }),
+      `${t("roundTotal")}9`,
     );
     expect(screen.getByTestId("distance-summary-1")).toHaveTextContent(
-      t("distanceSubtotal", { total: "9" }),
+      `${t("distanceSubtotal")}9`,
     );
     expect(screen.getByTestId("end-subtotal-1-1")).toHaveTextContent("9");
   });
@@ -739,7 +740,7 @@ describe("射手の選択欄", () => {
     expect(screen.getByTestId("shot-cell-1-1-1")).toHaveTextContent("91");
   });
 
-  it("「射手を登録」は、所有者のダイアログを開く", async () => {
+  it("「射手管理」は、所有者のダイアログを開く", async () => {
     // Given
     const { user } = await openCreated();
 
@@ -962,84 +963,128 @@ describe("ラウンドの設定と名前", () => {
     ["新しい名前", "新しい名前"],
     ["空", ""],
   ])(
-    "ヘッダーの名前を押すとダイアログを開き、保存で%sを端末の記録に反映して閉じる",
+    "名前の欄で%sを保存すると、端末の記録に反映し、要約には名前があるときだけ名前を出す",
     async (_label, name) => {
       // Given
       const { user, records } = await renderScorecard({
-        prepare: createRound,
+        prepare: (ledger) => {
+          const roundId = createRound(ledger);
+          ledger.records.changeConfig(roundId, { name: "前の名前" });
+        },
       });
-      await user.click(await screen.findByTestId("round-name-display"));
-      const dialog = await screen.findByRole("dialog", {
-        name: t("editRoundName"),
-      });
-      const input = within(dialog).getByRole("textbox", {
-        name: t("roundName"),
-      });
+      const summary = await screen.findByTestId("round-config-summary");
+      await user.click(summary);
+      const input = within(await screen.findByRole("dialog")).getByRole(
+        "textbox",
+        { name: t("roundName") },
+      );
       await user.clear(input);
       if (name !== "") await user.type(input, name);
 
       // When
-      await user.click(
-        within(dialog).getByRole("button", { name: shared("nameSave") }),
-      );
+      await user.click(screen.getByTestId("round-config-save"));
 
       // Then
-      await waitFor(() =>
-        expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-      );
-      expect(screen.getByTestId("round-name-display")).toHaveTextContent(
-        name === "" ? t("roundName") : name,
-      );
+      expect(summary).not.toHaveTextContent("前の名前");
+      expect(summary).not.toHaveTextContent(t("roundName"));
+      expect(summary.textContent).toContain(name);
       const view = records.round(CREATED_ROUND_ID);
       expect(view.kind === "shown" && view.state.roundConfig.name).toBe(name);
     },
   );
-});
 
-describe("招待と射手の登録の入口", () => {
-  it("所有者には「ラウンドに招待」を出し、押すと招待のダイアログを開く", async () => {
+  it("名前の欄は50文字まで入力できる", async () => {
     // Given
     const { user } = await openCreated();
 
     // When
-    await user.click(screen.getByRole("button", { name: t("invite") }));
+    await user.click(screen.getByTestId("round-config-summary"));
 
     // Then
     expect(
-      await screen.findByRole("dialog", { name: t("invite") }),
-    ).toBeInTheDocument();
+      within(await screen.findByRole("dialog")).getByRole("textbox", {
+        name: t("roundName"),
+      }),
+    ).toHaveAttribute("maxlength", "50");
+  });
+});
+
+describe("招待と射手管理の入口", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
+  async function openMenu(
+    user: Awaited<ReturnType<typeof openCreated>>["user"],
+  ) {
+    await user.click(screen.getByTestId("round-menu-trigger"));
+    return (await screen.findAllByRole("menuitem")).map(
+      (item) => item.textContent,
+    );
+  }
+
+  const inviteButton = () =>
+    screen.queryByRole("button", { name: t("invite") });
+
   it.each([
-    ["自分だけ", [USER], "round-delete"],
-    ["ほかに所有者がいる", [USER, OTHER_USER], "round-leave"],
+    [33, false],
+    [34, true],
   ])(
-    "%sラウンドの「…」は、「射手を登録」と、削除か外れる操作を持つ",
-    async (_label, owners, testId) => {
+    "常に出す操作の後に%ipx残ると、招待をアイコンか「…」の項目のどちらかに出し、「射手管理」は「…」に区切り線の上で出す",
+    async (rest, icon) => {
       // Given
-      const { user } = await openServer(
-        serverRound({ id: SERVER_ROUND_ID, owners }),
-      );
+      const notify = fakeHeaderWidth(rest);
+      const { user } = await openCreated();
 
       // When
-      await user.click(screen.getByTestId("round-menu-trigger"));
+      notify();
 
       // Then
-      const items = await screen.findAllByRole("menuitem");
-      expect(items).toHaveLength(2);
-      expect(items[0]).toHaveTextContent(t("shooterManage"));
-      expect(items[1]).toHaveAttribute("data-testid", testId);
+      expect(inviteButton() !== null).toBe(icon);
+      expect(
+        screen.queryByRole("button", { name: t("shooterManage") }),
+      ).toBeNull();
+      expect(await openMenu(user)).toEqual([
+        ...(icon ? [] : [t("inviteMenuItem")]),
+        t("shooterManage"),
+        t("roundDelete"),
+      ]);
+      expect(screen.getByRole("separator")).toBeInTheDocument();
     },
   );
 
-  it("「…」の「射手を登録」は、射手の登録のダイアログを開く", async () => {
+  it.each([
+    ["アイコン", 34],
+    ["「…」の項目", 0],
+  ])(
+    "%sの招待を押すと招待のダイアログを開き、幅が変わっても開いたままにする",
+    async (_label, rest) => {
+      // Given
+      const notify = fakeHeaderWidth(rest);
+      const { user } = await openCreated();
+      notify();
+      if (!inviteButton()) await openMenu(user);
+
+      // When
+      await user.click(screen.getByTestId("round-invite-trigger"));
+      await screen.findByRole("dialog", { name: t("invite") });
+      notify(rest === 0 ? 34 : 0);
+
+      // Then
+      expect(
+        screen.getByRole("dialog", { name: t("invite") }),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it("「…」の「射手管理」は、射手管理のダイアログを開く", async () => {
     // Given
     const { user } = await openCreated();
-    await user.click(screen.getByTestId("round-menu-trigger"));
+    await openMenu(user);
 
     // When
     await user.click(
-      await screen.findByRole("menuitem", { name: t("shooterManage") }),
+      screen.getByRole("menuitem", { name: t("shooterManage") }),
     );
 
     // Then
@@ -1047,9 +1092,25 @@ describe("招待と射手の登録の入口", () => {
       await screen.findByTestId("round-members-dialog"),
     ).toBeInTheDocument();
   });
+
+  it("ほかに所有者がいるラウンドの「…」の最後は、ラウンドから抜ける操作である", async () => {
+    // Given
+    const { user } = await openServer(
+      serverRound({ id: SERVER_ROUND_ID, owners: [USER, OTHER_USER] }),
+    );
+
+    // When
+    await openMenu(user);
+
+    // Then
+    expect(screen.getAllByRole("menuitem").at(-1)).toHaveAttribute(
+      "data-testid",
+      "round-leave",
+    );
+  });
 });
 
-describe("参加の直後の射手の登録", () => {
+describe("参加の直後の射手管理", () => {
   const mark = "?assign=1";
   const marked = roundPathOf(SERVER_ROUND_ID, mark);
   const plain = roundPathOf(SERVER_ROUND_ID);
@@ -1087,7 +1148,7 @@ describe("参加の直後の射手の登録", () => {
     });
   }
 
-  it("自分に射手の番号が無ければ、射手の登録のダイアログを開き、印の無いURLに書き直す", async () => {
+  it("自分に射手の番号が無ければ、射手管理のダイアログを開き、印の無いURLに書き直す", async () => {
     // Given
     const view = await openMarked();
 
@@ -1422,12 +1483,14 @@ describe("読むだけのラウンド", () => {
     expect(
       screen.queryByTestId("complete-round-button"),
     ).not.toBeInTheDocument();
-    expect(screen.queryByTestId("round-name-display")).not.toBeInTheDocument();
+    expect(screen.getByTestId("round-config-summary")).toHaveTextContent(
+      "サーバーの名前",
+    );
     expect(screen.getByText("他の射手")).toBeInTheDocument();
     expect(screen.getByTestId("save-as-preset-trigger")).toBeInTheDocument();
   });
 
-  it("名前が空なら、名前が無いことを示す", async () => {
+  it("名前が空なら、名前の行も名前が無いことの表示も出さない", async () => {
     // Given
     const round = serverRound({
       id: SERVER_ROUND_ID,
@@ -1439,6 +1502,6 @@ describe("読むだけのラウンド", () => {
     await openServer(round);
 
     // Then
-    expect(screen.getByText(t("roundName"))).toBeInTheDocument();
+    expect(screen.queryByText(t("roundName"))).not.toBeInTheDocument();
   });
 });

@@ -8,7 +8,7 @@ import { type CountCommit, countCommitOf, countTextOf } from "./count-input";
 
 type InvalidCount = Extract<CountCommit, { kind: "invalid" }>["validation"];
 
-// 欄に直接打つ数(小計、近射の射数)の入力欄。中央に大きく置き、項目名を欄の左に並べる(小計と射数で同じ見た目)。
+// 欄に直接打つ数(小計、近射の射数)の入力欄。中央に大きく置き、項目名を他の入力欄と同じく欄の左上に置く(小計と射数で同じ見た目)。
 // Enterかフォーカスが外れたときに検査して保存する。入力を始めたときと同じ値は送らない。
 // 無効な値は、欄を赤い枠にして欄の下に理由を出し、保存せず、欄は入力した値のまま残す。Enterで無効なら、フォーカスを欄に残す。
 // 欄を押してフォーカスが入ると、カーソルを値の末尾に置く(選択範囲を扱えるよう、数値の欄でなく文字の欄に数字の画面キーボードを出す)。
@@ -62,11 +62,11 @@ export function CountField({
   return (
     <FieldError errorId={`${id}-error`} error={error}>
       {(aria) => (
-        <div className="flex items-center justify-center gap-2">
-          <label htmlFor={id} className="shrink-0 font-semibold text-sm">
-            {label}
-          </label>
-          <div className="w-28">
+        <div className="flex justify-center">
+          <div className="flex w-28 flex-col gap-1 text-left">
+            <label htmlFor={id} className="text-muted-foreground text-xs">
+              {label}
+            </label>
             <Input
               {...aria}
               id={id}
@@ -74,7 +74,7 @@ export function CountField({
               inputMode="numeric"
               autoComplete="off"
               data-testid={id}
-              className="h-14 text-center font-semibold text-3xl tabular-nums md:text-3xl"
+              className="h-14 text-center font-semibold text-3xl tabular-nums"
               value={editing ? editing.text : countTextOf(value)}
               disabled={disabled}
               onFocus={(e) => {

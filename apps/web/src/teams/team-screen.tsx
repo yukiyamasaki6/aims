@@ -1,6 +1,6 @@
 "use client";
 
-import { Settings, UserRoundPlus } from "lucide-react";
+import { Settings, Share2 } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
@@ -253,7 +253,7 @@ function TeamSettingsButton({
     <button
       type="button"
       aria-label={t("teamSettings")}
-      className="cursor-pointer p-1"
+      className="p-1"
       onClick={() => {
         // チーム設定はURLのハッシュで開くので、下の画面が後から移ると閉じる。待っている移動をやめる。
         begin();
@@ -283,14 +283,14 @@ function TeamInviteButton({
       <button
         type="button"
         aria-label={t("invite")}
-        className="cursor-pointer p-1 disabled:cursor-default disabled:opacity-50"
+        className="p-1 disabled:opacity-50"
         disabled={busy}
         onClick={() => {
           setOpen(true);
           reload();
         }}
       >
-        <UserRoundPlus className="size-6" />
+        <Share2 className="size-6" />
       </button>
       {open && (
         <TeamInviteDialog

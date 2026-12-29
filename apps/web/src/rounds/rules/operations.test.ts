@@ -5,7 +5,7 @@ import {
   distanceToAdd,
   distanceUpdatedOperation,
   type Preset,
-  type RoundSettings,
+  type RoundConfig,
   roundChangesOf,
   roundCreatedOperation,
   roundDisabledOperation,
@@ -227,7 +227,8 @@ describe("distanceChangesOf・distanceUpdatedOperation", () => {
 });
 
 describe("roundChangesOf・roundUpdatedOperation", () => {
-  const saved: RoundSettings = {
+  const saved: RoundConfig = {
+    name: "朝練",
     roundDate: "2026-09-15",
     format: "outdoor",
     bowType: "recurve",
@@ -267,7 +268,7 @@ describe("roundChangesOf・roundUpdatedOperation", () => {
 
   it("区分・天気・風だけが変わった設定は、その項目だけを差分に持つ", () => {
     // Given
-    const config: RoundSettings = {
+    const config: RoundConfig = {
       ...saved,
       category: "match",
       weather: "light_rain",
@@ -289,7 +290,7 @@ describe("roundChangesOf・roundUpdatedOperation", () => {
 
   it("天気が設定済みから未設定に変わると、差分はキーを付けたnullを持ち、風のキーは持たない", () => {
     // Given
-    const configured: RoundSettings = {
+    const configured: RoundConfig = {
       ...saved,
       weather: "sunny",
       wind: "weak",
@@ -302,6 +303,20 @@ describe("roundChangesOf・roundUpdatedOperation", () => {
     // Then
     expect(changes).toStrictEqual({ weather: null });
   });
+
+  it.each(["夕練", ""])(
+    "ラウンド名を「%s」に変えた設定は、名前だけを差分に持つ",
+    (name) => {
+      // Given
+      const config = { ...saved, name };
+
+      // When
+      const changes = roundChangesOf(saved, config);
+
+      // Then
+      expect(changes).toStrictEqual({ name });
+    },
+  );
 
   it("保存した値と同じ設定は、差分を作らない", () => {
     // Given

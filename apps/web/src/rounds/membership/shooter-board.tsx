@@ -6,7 +6,7 @@ import type { RoundMembersModel } from "./use-member-operations";
 
 type NumberChange = { userId: string; shooterNumber: number | null };
 
-// 射手を登録の画面の本体。変更を送るときに、変更を反映した所有者を示し始め、効かなかった変更だけを取り下げる。効いた変更は、裏の取り直しが届くまで示し続ける。
+// 射手管理の画面の本体。変更を送るときに、変更を反映した所有者を示し始め、効かなかった変更だけを取り下げる。効いた変更は、裏の取り直しが届くまで示し続ける。
 export function ShooterBoard({
   model,
   owners,

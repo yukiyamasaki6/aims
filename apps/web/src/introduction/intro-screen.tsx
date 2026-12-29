@@ -85,7 +85,7 @@ export function IntroScreen() {
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col items-center gap-8 p-8">
       <div className="flex w-full max-w-3xl flex-col items-center gap-6 text-center">
-        <h1 className="font-heading text-3xl leading-tight font-bold tracking-tight text-balance [word-break:auto-phrase] sm:text-4xl">
+        <h1 className="font-heading text-3xl leading-tight font-bold tracking-tight text-balance [word-break:auto-phrase]">
           {t("catch")}
         </h1>
         <IntroActions />

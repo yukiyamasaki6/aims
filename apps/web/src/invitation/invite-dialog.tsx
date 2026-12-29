@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy, Plus, Share2 } from "lucide-react";
+import { Check, Copy, Link, Plus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import type { FetchResult } from "@/action";
@@ -71,7 +71,7 @@ function LinkShare({ url, text }: { url: string; text: string }) {
   const t = useTranslations("invitation");
   const invitation = useInvitation();
   const { copied, copy } = useCopy();
-  const Icon = copied ? Check : Share2;
+  const Icon = copied ? Check : Link;
   return (
     <Button
       type="button"

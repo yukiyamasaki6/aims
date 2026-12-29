@@ -340,7 +340,7 @@ test.describe("履歴", () => {
     await page.getByRole("link", { name: /変える前の名前/ }).click();
     await expect(page).toHaveURL(/\/rounds\/[0-9a-f-]{36}/);
 
-    // ヘッダーでラウンド名を変える。
+    // ラウンドの設定でラウンド名を変える。
     await waitForHydration(page);
     await editRoundName(page, "変えた後の名前");
     await expect(roundName(page)).toContainText("変えた後の名前");

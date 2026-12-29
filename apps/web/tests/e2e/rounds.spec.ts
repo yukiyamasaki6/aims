@@ -28,7 +28,7 @@ import {
   startRoundOffline,
 } from "./helpers/reference-data";
 import { addRound, signInFreshUser } from "./helpers/round-fixtures";
-import { chooseOption, editRoundName, roundName } from "./helpers/round-name";
+import { chooseOption } from "./helpers/round-name";
 import { createRound, signInAsTestUser } from "./helpers/rounds";
 import { cell, expectCells, expectPointedCell } from "./helpers/score-cells";
 import { sectionOf } from "./helpers/sections";
@@ -109,7 +109,7 @@ test.describe("ラウンドを始める", () => {
 
     await expect(page).toHaveURL(/\/rounds\/[0-9a-f-]+$/);
     await expect(page.getByTestId("round-summary")).toContainText(
-      roundsText("roundTotal", { total: "0" }),
+      `${roundsText("roundTotal")}0`,
     );
     await expect(page.getByTestId("distance-summary-1")).toHaveCount(0);
     const id = page.url().split("/").pop() as string;
@@ -140,7 +140,7 @@ test.describe("ラウンドを始める", () => {
     await expect(page).toHaveURL(/\/rounds\/[0-9a-f-]+$/);
     await waitForHydration(page);
     await expect(page.getByTestId("round-summary")).toContainText(
-      roundsText("roundTotal", { total: "0" }),
+      `${roundsText("roundTotal")}0`,
     );
   });
 
@@ -316,6 +316,9 @@ test.describe("形を決める・直す", () => {
     // 設定を変えて保存し、すぐに反映されて閉じることを確かめる。
     await openRound(page);
     await page.getByTestId("round-config-summary").click();
+    await page
+      .getByRole("textbox", { name: roundsText("roundName") })
+      .fill("変えた名前");
     await page.getByTestId("round-config-date").fill("2026-08-25");
     await chooseOption(
       page,
@@ -346,6 +349,7 @@ test.describe("形を決める・直す", () => {
     await page.getByTestId("round-config-save").click();
     const summary = page.getByTestId("round-config-summary");
     const expectedParts = [
+      "変えた名前",
       "2026-08-25",
       roundsText("categoryOption.match"),
       roundsText("formatOption.indoor"),
@@ -359,20 +363,6 @@ test.describe("形を決める・直す", () => {
     // 再読み込みして、変えた内容が残ることを確かめる。
     await reloadAfter(page, sent);
     for (const part of expectedParts) await expect(summary).toContainText(part);
-  });
-
-  test("ヘッダーのラウンド名を押してダイアログで変え、保存すると、すぐに反映され、再読み込みしても保たれる", async ({
-    page,
-  }) => {
-    // ヘッダーの名前を押して開くダイアログで新しい名前を保存すると、すぐに反映される。
-    await openRound(page);
-    const sent = page.waitForResponse(UPDATE_ROUND_RPC);
-    await editRoundName(page, "ヘッダーで変えた名前");
-    await expect(roundName(page)).toContainText("ヘッダーで変えた名前");
-
-    // 再読み込みして、変えた名前が残ることを確かめる。
-    await reloadAfter(page, sent);
-    await expect(roundName(page)).toContainText("ヘッダーで変えた名前");
   });
 
   test("距離があるときに距離を追加すると、最後の距離をコピーした編集ダイアログが開き、再読み込みしても保たれる", async ({

@@ -9,13 +9,13 @@ type SelectOption<V extends string> = {
   label: string;
   icon?: ReactNode;
 };
-type SelectAction = { label: string; onSelect: () => void };
+type SelectAction = { label: string; icon?: ReactNode; onSelect: () => void };
 
 // 操作の項目の値。選択肢の値とは重ならない。
 const ACTION_VALUE = "select-action";
 
 const ITEM_CLASS =
-  "cursor-default rounded-md px-2 py-1.5 text-base outline-none data-highlighted:bg-muted data-selected:font-semibold md:text-sm";
+  "rounded-md px-2 py-1.5 text-base outline-none data-highlighted:bg-muted data-selected:font-semibold";
 
 // base-uiのSelectを包んだ選択欄。項目名はラベルで、トリガーへ関連付ける。見出しを出さない場所では`labelHidden`で、ラベルを描かず、トリガーの名前(`aria-label`)にする(文字列の項目名に限る)。必須の印などは、使う側が項目名(ReactNode)として渡す。
 // 値の状態は使う側が持ち、値の型は選択肢の値の型にそろう。未選択の表示も、選択肢の1つとして使う側が渡す。値が選択肢に無ければ、空で示す。
@@ -65,7 +65,7 @@ function Select<V extends string>({
             labelHidden && typeof label === "string" ? label : undefined
           }
           data-testid={testId}
-          className="flex h-8 w-full min-w-0 items-center justify-between gap-1 rounded-lg border border-input bg-transparent px-2 py-1 text-base transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
+          className="flex h-8 w-full min-w-0 items-center justify-between gap-1 rounded-lg border border-input bg-transparent px-2 py-1 text-base transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <SelectPrimitive.Value className="min-w-0 truncate">
             {(current: V) => (
@@ -109,7 +109,7 @@ function Select<V extends string>({
                 </SelectPrimitive.ItemText>
               </SelectPrimitive.Item>
             ))}
-            {action && <ActionItem label={action.label} />}
+            {action && <ActionItem label={action.label} icon={action.icon} />}
           </SelectPrimitive.Popup>
         </SelectPrimitive.Positioner>
       </SelectPrimitive.Portal>
@@ -117,11 +117,11 @@ function Select<V extends string>({
   );
 }
 
-// 選択肢の表示。絵があれば、文言の前に並べる。絵が無い選択肢は文言だけを描く。
-function OptionContent<V extends string>({
+// 選択肢と操作の表示。絵があれば、文言の前に並べる。絵が無ければ文言だけを描く。
+function OptionContent({
   option,
 }: {
-  option: SelectOption<V> | undefined;
+  option: { label: string; icon?: ReactNode } | undefined;
 }) {
   if (!option) return null;
   if (!option.icon) return option.label;
@@ -134,12 +134,14 @@ function OptionContent<V extends string>({
 }
 
 // 操作の項目と、選択肢との区切りの線。
-function ActionItem({ label }: { label: string }) {
+function ActionItem({ label, icon }: { label: string; icon?: ReactNode }) {
   return (
     <>
       <SelectPrimitive.Separator className="my-1 h-px bg-border" />
       <SelectPrimitive.Item value={ACTION_VALUE} className={ITEM_CLASS}>
-        <SelectPrimitive.ItemText>{label}</SelectPrimitive.ItemText>
+        <SelectPrimitive.ItemText>
+          <OptionContent option={{ label, icon }} />
+        </SelectPrimitive.ItemText>
       </SelectPrimitive.Item>
     </>
   );

@@ -3,11 +3,18 @@ import {
   type Distance,
   distanceSubtotal,
   endSubtotal,
+  isSameCondition,
   type ScoringTargetFace,
   type Shot,
+  scoreDistribution,
   scoreKeysFor,
+  scoreStatistics,
+  selectedDistances,
+  selectedNumbers,
   summarizeDistance,
   summarizeRound,
+  toggleDistance,
+  toggleNumber,
 } from ".";
 
 // 公開の契約(的の型)から、採点に使うリングの型を得る。
@@ -524,5 +531,211 @@ describe("distanceSubtotal", () => {
 
     // Then
     expect(subtotals).toEqual([300, 0, 50]);
+  });
+});
+
+describe("isSameCondition", () => {
+  const base = distance("d-1", "a", "face-x");
+  const other = distance("d-2", "b", "face-x");
+
+  it("的・距離・Marked/Unmarkedが同じ距離は、エンドの構成が違っても同じ条件である", () => {
+    // Given
+    const differentEnds = { ...other, total_ends: 12, arrows_per_end: 3 };
+
+    // When
+    const same = isSameCondition(base, differentEnds);
+
+    // Then
+    expect(same).toBe(true);
+  });
+
+  it.each([
+    ["的", { target_face_id: "face-no-x" }],
+    ["距離", { distance: 50 }],
+    ["Marked/Unmarked", { is_marked: false }],
+  ])("%sだけが違う距離は、同じ条件でない", (_label, difference) => {
+    // Given
+    const changed = { ...other, ...difference };
+
+    // When
+    const same = isSameCondition(base, changed);
+
+    // Then
+    expect(same).toBe(false);
+  });
+
+  it("距離(m)を決めていない距離は、自身とだけ同じ条件である", () => {
+    // Given
+    const unknown = { distance: null, is_marked: false };
+    const first = { ...base, ...unknown };
+
+    // When
+    const results = [
+      isSameCondition(first, first),
+      isSameCondition(first, { ...other, ...unknown }),
+    ];
+
+    // Then
+    expect(results).toEqual([true, false]);
+  });
+});
+
+describe("selectedDistances", () => {
+  // 射つ順はd-1、d-2、d-3。d-2だけ条件が違う。
+  const distances = [
+    distance("d-3", "c", "face-x"),
+    distance("d-2", "b", "face-no-x"),
+    distance("d-1", "a", "face-x"),
+  ];
+
+  it.each([
+    ["何も選んでいなければ、先頭の距離", [], ["d-1"]],
+    ["選んだ距離が残っていなければ、先頭の距離", ["gone"], ["d-1"]],
+    ["同じ条件の選択は、射つ順で全て", ["d-3", "d-1"], ["d-1", "d-3"]],
+    ["無くなった距離は除いたもの", ["gone", "d-3"], ["d-3"]],
+    [
+      "条件が揃わなければ、射つ順で最初の距離と同じ条件のもの",
+      ["d-3", "d-2"],
+      ["d-2"],
+    ],
+  ])("%sを返す", (_label, chosen, expected) => {
+    // Given
+
+    // When
+    const selected = selectedDistances(distances, chosen);
+
+    // Then
+    expect(selected.map((d) => d.id)).toEqual(expected);
+  });
+
+  it("距離が無ければ、何も返さない", () => {
+    // Given
+
+    // When
+    const selected = selectedDistances([], ["d-1"]);
+
+    // Then
+    expect(selected).toEqual([]);
+  });
+});
+
+describe("toggleDistance", () => {
+  const first = distance("d-1", "a", "face-x");
+  const second = distance("d-2", "b", "face-x");
+  const different = distance("d-3", "c", "face-no-x");
+
+  it.each([
+    ["同じ条件の距離を押すと、足す", [first], second, ["d-1", "d-2"]],
+    ["選んでいる距離を押すと、外す", [first, second], first, ["d-2"]],
+    ["最後の1つを押しても、外さない", [first], first, ["d-1"]],
+    [
+      "条件が違う距離を押すと、その距離だけにする",
+      [first, second],
+      different,
+      ["d-3"],
+    ],
+  ])("%s", (_label, selected, pressed, expected) => {
+    // Given
+
+    // When
+    const ids = toggleDistance(selected, pressed);
+
+    // Then
+    expect(ids).toEqual(expected);
+  });
+});
+
+describe("selectedNumbers", () => {
+  it.each([
+    ["対象の最大までを小さい順に返す", [5, 3, 1], 3, [1, 3]],
+    ["1つも無ければ空(全)を返す", [5], 3, []],
+  ])("選んだ番号のうち、%s", (_label, chosen, max, expected) => {
+    // Given
+
+    // When
+    const numbers = selectedNumbers(chosen, max);
+
+    // Then
+    expect(numbers).toEqual(expected);
+  });
+});
+
+describe("toggleNumber", () => {
+  it.each([
+    ["選んでいない番号を押すと、足す", [1], 2, [1, 2]],
+    ["選んでいる番号を押すと、外す", [1, 2], 1, [2]],
+    ["最後の番号を押すと、空(全)になる", [1], 1, []],
+  ])("%s", (_label, selected, pressed, expected) => {
+    // Given
+
+    // When
+    const numbers = toggleNumber(selected, pressed);
+
+    // Then
+    expect(numbers).toEqual(expected);
+  });
+});
+
+describe("scoreDistribution", () => {
+  it("テンキーと同じ順の全ての点数の本数を、Xと10を分けて数え、0本の点数も持つ", () => {
+    // Given
+    const shots = [
+      shot("d-1", "X", 10),
+      shot("d-2", "10", 10),
+      shot("d-1", "8", 8),
+      shot("d-1", "8", 8),
+      shot("d-1", "M", 0),
+    ];
+
+    // When
+    const { rows, total } = scoreDistribution(faceX, shots);
+
+    // Then
+    expect(rows.map((r) => [r.scoreStr, r.count])).toEqual([
+      ["X", 1],
+      ["10", 1],
+      ["9", 0],
+      ["8", 2],
+      ["M", 1],
+    ]);
+    expect(total).toBe(5);
+  });
+
+  it("矢が無ければ、合計は0である", () => {
+    // Given
+
+    // When
+    const { total } = scoreDistribution(faceX, []);
+
+    // Then
+    expect(total).toBe(0);
+  });
+});
+
+describe("scoreStatistics", () => {
+  it("本数で重みを付けた平均と母標準偏差を返し、Xは10点、Mは0点として数える", () => {
+    // Given
+    const { rows } = scoreDistribution(faceX, [
+      shot("d-1", "X", 10),
+      shot("d-1", "10", 10),
+      shot("d-1", "M", 0),
+      shot("d-1", "M", 0),
+    ]);
+
+    // When
+    const statistics = scoreStatistics(rows);
+
+    // Then
+    expect(statistics).toEqual({ average: 5, deviation: 5 });
+  });
+
+  it("矢が無ければ、平均も標準偏差も無い", () => {
+    // Given
+
+    // When
+    const statistics = scoreStatistics(scoreDistribution(faceX, []).rows);
+
+    // Then
+    expect(statistics).toEqual({ average: null, deviation: null });
   });
 });
