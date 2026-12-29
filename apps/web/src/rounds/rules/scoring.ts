@@ -323,13 +323,12 @@ export function scoreDistribution(
   targetFace: ScoringTargetFace | undefined,
   shots: readonly Shot[],
 ): {
-  rows: { scoreStr: string; color: string; count: number }[];
+  rows: (ScoreKey & { count: number })[];
   total: number;
 } {
-  const rows = scoreKeysFor(targetFace).map(({ scoreStr, color }) => ({
-    scoreStr,
-    color,
-    count: shots.filter((s) => s.score_str === scoreStr).length,
+  const rows = scoreKeysFor(targetFace).map((key) => ({
+    ...key,
+    count: shots.filter((s) => s.score_str === key.scoreStr).length,
   }));
   return { rows, total: rows.reduce((sum, row) => sum + row.count, 0) };
 }

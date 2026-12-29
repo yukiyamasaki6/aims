@@ -99,10 +99,10 @@ describe("点数の入力", () => {
     expect(first).not.toHaveAttribute("data-empty");
     expect(pointed()).toBe("shot-cell-1-1-2");
     expect(screen.getByTestId("round-summary")).toHaveTextContent(
-      t("roundTotal", { total: "9" }),
+      `${t("roundTotal")}9`,
     );
     expect(screen.getByTestId("distance-summary-1")).toHaveTextContent(
-      t("distanceSubtotal", { total: "9" }),
+      `${t("distanceSubtotal")}9`,
     );
     expect(screen.getByTestId("end-subtotal-1-1")).toHaveTextContent("9");
   });

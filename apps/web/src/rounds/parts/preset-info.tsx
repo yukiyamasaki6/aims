@@ -16,7 +16,8 @@ export function useDistanceLabel() {
 
 // 距離1件分の情報表示（Marked/距離・的情報・エンド構成）。プリセット選択・
 // ラウンド詳細の距離一覧で共通して使う。左にMarked/距離とエンド構成を縦に、
-// 右に的情報を置く1行で、幅375pxでも横にあふれない。的情報は左側のすぐ右に
+// 右に的情報を置く1行で、幅375pxでも横にあふれない。射数/エンドと総エンド数を渡さないとき(分析の組み合わせ)は、
+// その行を空けて、距離の位置を変えない。的情報は左側のすぐ右に
 // 詰め、左側の最小幅で、行をまたいで的情報の左端をそろえる。
 export function DistanceInfo({
   distance,
@@ -30,8 +31,8 @@ export function DistanceInfo({
   isMarked: boolean;
   format: string;
   face: TargetFaceView;
-  arrowsPerEnd: number;
-  totalEnds: number;
+  arrowsPerEnd?: number;
+  totalEnds?: number;
 }) {
   const t = useTranslations("rounds");
   const distanceLabel = useDistanceLabel();
@@ -39,11 +40,13 @@ export function DistanceInfo({
     <div className="flex min-w-0 items-center gap-3">
       <div className="flex min-w-[7.5rem] shrink-0 flex-col whitespace-nowrap">
         <span>{distanceLabel(distance, isMarked, format)}</span>
-        <span>
-          {t("distanceEnds", {
-            arrowsPerEnd: String(arrowsPerEnd),
-            totalEnds: String(totalEnds),
-          })}
+        <span className="min-h-lh">
+          {arrowsPerEnd !== undefined &&
+            totalEnds !== undefined &&
+            t("distanceEnds", {
+              arrowsPerEnd: String(arrowsPerEnd),
+              totalEnds: String(totalEnds),
+            })}
         </span>
       </div>
       <TargetFaceInfo face={face === "missing" ? face : { ...face, format }} />

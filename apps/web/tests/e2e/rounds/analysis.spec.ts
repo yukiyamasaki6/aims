@@ -25,7 +25,7 @@ test("記録の途中で分析に切り替えると書いた点数の分布が�
     page.getByRole("radio", { name: roundsText(`detailViewOption.${option}`) });
   const total = page.getByTestId("analysis-total");
   const arrows = (count: number) =>
-    roundsText("analysisArrowCount", { count: String(count) });
+    `${roundsText("analysisArrowCount")}${count}`;
 
   // ホームのカードから詳細を開き、点数を1本書く。
   await page.goto("/rounds");

@@ -2,8 +2,9 @@ import { useState } from "react";
 import { distanceCombinations, type RoundState } from "../rules";
 
 export type AnalysisUnit = "distance" | "combination";
+export type AnalysisMeasure = "count" | "percent";
 
-// 分析の単位、単位ごとに選んだ対象、射手。記録と分析を切り替えても残るよう、詳細の画面が持つ。
+// 分析の単位、単位ごとに選んだ対象、射手、グラフの値(本数か割合)。記録と分析を切り替えても残るよう、詳細の画面が持つ。
 // 選んだ対象が無くなれば先頭に、選んだ射手の矢が無くなれば「指定なし」(null)に戻す。
 export function useAnalysisSelection({
   distances,
@@ -15,6 +16,7 @@ export function useAnalysisSelection({
     combination: null,
   });
   const [shooter, setShooter] = useState<number | null>(null);
+  const [measure, setMeasure] = useState<AnalysisMeasure>("count");
   const targets =
     unit === "distance"
       ? distances.map((d) => ({ key: d.id, distances: [d] }))
@@ -37,5 +39,7 @@ export function useAnalysisSelection({
     shooterNumbers,
     shooter,
     setShooter,
+    measure,
+    setMeasure,
   };
 }

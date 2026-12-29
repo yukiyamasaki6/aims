@@ -20,6 +20,7 @@ import { CountField } from "./count-field";
 import type { Pointer } from "./pointer";
 import { formatAverage, paleTone, ringColorFor } from "./score-colors";
 import { followRowKey } from "./scroll-to-pointer";
+import { Stat } from "./stat";
 import { SubtotalOnlyToggle } from "./subtotal-only-toggle";
 
 // 距離1つのカード。カードの外の右上に入力方式の切り替えを置き、カードに見出し(押すと編集を開く)、小計、エンドの行を置く。小計入力の距離は、エンドの行を置かず、小計の帯に小計の欄を置く。
@@ -188,8 +189,8 @@ function DistanceHeader({
   );
 }
 
-// 距離の小計。見出しの下の余白へ食い込ませ、スクロールでは合計の下に張り付く。
-// 小計のみの距離は、中央の列に小計の値の代わりに小計の欄(`totalField`)を置き、欄の幅に合わせて中央の列を広げ、平均を欄に対して上下中央にそろえる(最高点数は集計しないので右の列は空く)。
+// 距離の小計。見出しの下の余白へ食い込ませ、スクロールでは合計の下に張り付く。張り付く位置は、合計の帯の高さに合わせる。
+// 小計のみの距離は、中央の列に小計の値の代わりに小計の欄(`totalField`)を置き、欄の幅に合わせて中央の列を広げる(最高点数は集計しないので右の列は空く)。
 // 帯がカードの下端になるので、下の線を引かず、角を丸める。
 function DistanceSubtotalBar({
   displayNumber,
@@ -201,59 +202,58 @@ function DistanceSubtotalBar({
   totalField: ReactNode;
 }) {
   const t = useTranslations("rounds");
+  const valueClassName = "break-keep font-semibold text-sm";
   return (
     <div
       data-sticky-inset
       className={cn(
-        "-mt-3.5 sticky top-8 z-10 grid gap-2 text-center bg-card px-3 pt-6 pb-2 text-xs",
+        "-mt-3.5 sticky top-12 z-10 grid items-start gap-2 text-center bg-card px-3 pt-6 pb-2 text-xs",
         totalField
-          ? "grid-cols-[1fr_auto_1fr] items-center rounded-b-xl"
-          : "grid-cols-3 items-baseline border-b",
+          ? "grid-cols-[1fr_auto_1fr] rounded-b-xl"
+          : "grid-cols-3 border-b",
       )}
     >
-      <span className="break-keep text-sm font-semibold">
-        {t("scoreAverage", { average: formatAverage(summary.average) })}
-      </span>
+      <Stat label={t("scoreAverage")}>
+        <span className={valueClassName}>{formatAverage(summary.average)}</span>
+      </Stat>
       {totalField || (
-        <span className="break-keep text-sm font-semibold">
-          {t("distanceSubtotal", { total: String(summary.total) })}
-        </span>
+        <Stat label={t("distanceSubtotal")}>
+          <span className={valueClassName}>{summary.total}</span>
+        </Stat>
       )}
       <div>
         {summary.topScores && (
-          <span
+          <div
             data-testid={`distance-top-scores-${displayNumber}`}
-            className="text-sm font-semibold"
+            className="flex flex-wrap justify-center gap-x-4"
           >
-            <TopScores summary={summary.topScores} />
-          </span>
+            <TopScores
+              summary={summary.topScores}
+              valueClassName={valueClassName}
+            />
+          </div>
         )}
       </div>
     </div>
   );
 }
 
-// 最高点数とX数(または次点数)の本数。2つは空白で分け、折り返すときは2つの間で折り返す(それぞれの中では折り返さない)。
+// 最高点数とX数(または次点数)の本数。点数の名前を見出しにする。
 export function TopScores({
   summary,
+  valueClassName,
 }: {
   summary: NonNullable<ScoreSummary["topScores"]>;
+  valueClassName: string;
 }) {
-  const t = useTranslations("rounds");
   return (
     <>
-      <span className="mx-1 inline-block whitespace-nowrap">
-        {t("topScore", {
-          label: summary.firstLabel,
-          count: String(summary.firstCount),
-        })}
-      </span>{" "}
-      <span className="mx-1 inline-block whitespace-nowrap">
-        {t("topScore", {
-          label: summary.secondLabel,
-          count: String(summary.secondCount),
-        })}
-      </span>
+      <Stat label={summary.firstLabel}>
+        <span className={valueClassName}>{summary.firstCount}</span>
+      </Stat>
+      <Stat label={summary.secondLabel}>
+        <span className={valueClassName}>{summary.secondCount}</span>
+      </Stat>
     </>
   );
 }

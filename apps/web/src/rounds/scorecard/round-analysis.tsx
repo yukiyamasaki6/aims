@@ -1,14 +1,21 @@
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { SegmentedControl, Select, Tabs } from "@/ui";
-import { lookupTargetFace, TargetFaceIcon, useDistanceLabel } from "../parts";
+import {
+  DistanceInfo,
+  lookupTargetFace,
+  TargetFaceIcon,
+  useDistanceLabel,
+} from "../parts";
 import {
   type Distance,
   type RoundState,
   scoreDistribution,
   type TargetFaceOption,
 } from "../rules";
+import { ScoreChart } from "./score-chart";
 import type {
+  AnalysisMeasure,
   AnalysisUnit,
   useAnalysisSelection,
 } from "./use-analysis-selection";
@@ -35,7 +42,13 @@ export function RoundAnalysis({
   const { unit, targets, target, shooter, shooterNumbers } = selection;
   if (!target) return <Notice>{t("analysisNoDistances")}</Notice>;
   const { format } = state.roundConfig;
-  const tabs = targets.map(({ key, distances: [first] }, index) => {
+  // 距離(m)の無い組み合わせは、表示が同じになるので、2つ以上あるときは並び順の番号で区別する。
+  const unmeasured = targets.filter((t) => t.distances[0].distance === null);
+  const tabs = targets.map((item, index) => {
+    const {
+      key,
+      distances: [first],
+    } = item;
     const label = distanceLabel(first.distance, first.is_marked, format);
     if (unit === "distance") {
       return {
@@ -46,8 +59,15 @@ export function RoundAnalysis({
         }),
       };
     }
+    const distance =
+      unmeasured.length >= 2 && first.distance === null
+        ? t("analysisNumberedDistance", {
+            distance: label,
+            number: String(unmeasured.indexOf(item) + 1),
+          })
+        : label;
     const face = lookupTargetFace(targetFaces, first.target_face_id);
-    if (face === "missing") return { value: key, label };
+    if (face === "missing") return { value: key, label: distance };
     return {
       value: key,
       label: (
@@ -58,7 +78,7 @@ export function RoundAnalysis({
             size={20}
           />
           {t("analysisCombinationTab", {
-            distance: label,
+            distance,
             size: t("targetFaceSize", { size: String(face.size) }),
           })}
         </>
@@ -110,6 +130,8 @@ export function RoundAnalysis({
           )}
           format={format}
           targetFaces={targetFaces}
+          measure={selection.measure}
+          onMeasureChange={selection.setMeasure}
         />
       </Tabs>
     </>
@@ -122,13 +144,22 @@ function Notice({ children }: { children: ReactNode }) {
   );
 }
 
-// 対象(1つの距離か、同じ組み合わせの距離)の見出しと分布。
+function ChartHeading() {
+  const t = useTranslations("rounds");
+  return (
+    <h2 className="font-semibold text-base">{t("analysisChartHeading")}</h2>
+  );
+}
+
+// 対象(1つの距離か、同じ条件の距離)の要約と分布。
 function TargetDistribution({
   unit,
   distances,
   shots,
   format,
   targetFaces,
+  measure,
+  onMeasureChange,
 }: {
   unit: AnalysisUnit;
   distances: Distance[];
@@ -136,9 +167,10 @@ function TargetDistribution({
   shots: RoundState["shots"];
   format: string;
   targetFaces: TargetFaceOption[];
+  measure: AnalysisMeasure;
+  onMeasureChange: (measure: AnalysisMeasure) => void;
 }) {
   const t = useTranslations("rounds");
-  const distanceLabel = useDistanceLabel();
   const [first] = distances;
   const face = lookupTargetFace(targetFaces, first.target_face_id);
   const scored = new Set(
@@ -148,94 +180,50 @@ function TargetDistribution({
     face === "missing" ? undefined : face,
     shots.filter((s) => scored.has(s.distance_id)),
   );
+  // 的の情報が無いことは、要約が示すので、分布の区画は置かない。
   const notice =
     scored.size === 0
       ? t("analysisTotalOnly")
-      : face === "missing"
-        ? t("targetFaceMissing")
-        : total === 0
-          ? t("analysisNoShots")
-          : null;
+      : face !== "missing" && total === 0
+        ? t("analysisNoShots")
+        : null;
+  const counted = scored.size > 0 && face !== "missing" && total > 0;
   return (
-    <div className="flex flex-col gap-2">
-      <div
-        data-testid="analysis-distribution"
-        className="rounded-xl border bg-card text-card-foreground text-sm shadow-sm"
-      >
-        <div className="flex items-center gap-3 border-b px-3 py-2">
-          <div className="flex min-w-0 flex-col">
-            <span>
-              {distanceLabel(first.distance, first.is_marked, format)}
-            </span>
-            {unit === "distance" ? (
-              <span>
-                {t("distanceEnds", {
-                  arrowsPerEnd: String(first.arrows_per_end),
-                  totalEnds: String(first.total_ends),
-                })}
-              </span>
-            ) : (
-              face !== "missing" && (
-                <span>{t("targetFaceSize", { size: String(face.size) })}</span>
-              )
+    <div data-testid="analysis-distribution" className="flex flex-col gap-6">
+      {/* 対象の要約は、記録の距離カードの見出しと同じ部品と寸法で、タブに接して置く。条件は、射数とエンド数が揃わないので省く。 */}
+      <div className="px-3 py-2 text-sm">
+        <DistanceInfo
+          distance={first.distance}
+          isMarked={first.is_marked}
+          format={format}
+          face={face}
+          arrowsPerEnd={unit === "distance" ? first.arrows_per_end : undefined}
+          totalEnds={unit === "distance" ? first.total_ends : undefined}
+        />
+      </div>
+      {(notice || counted) && (
+        <div className="flex flex-col gap-2">
+          <div className="rounded-xl border bg-card text-card-foreground text-sm shadow-sm">
+            {notice && (
+              <div className="flex flex-col gap-3 px-3 py-3">
+                <ChartHeading />
+                <Notice>{notice}</Notice>
+              </div>
+            )}
+            {counted && (
+              <ScoreChart
+                heading={<ChartHeading />}
+                rows={rows}
+                total={total}
+                measure={measure}
+                onMeasureChange={onMeasureChange}
+              />
             )}
           </div>
-          {face !== "missing" && (
-            <TargetFaceIcon
-              spots={face.target_face_spots}
-              format={format}
-              size={48}
-            />
-          )}
-          {!notice && (
-            <span
-              data-testid="analysis-total"
-              className="ml-auto font-semibold"
-            >
-              {t("analysisArrowCount", { count: String(total) })}
-            </span>
+          {scored.size > 0 && scored.size < distances.length && (
+            <Notice>{t("analysisTotalExcluded")}</Notice>
           )}
         </div>
-        {notice ? (
-          <div className="px-3 py-4">
-            <Notice>{notice}</Notice>
-          </div>
-        ) : (
-          <ul className="py-1">
-            {rows.map((row) => (
-              <li
-                key={row.scoreStr}
-                data-testid={`analysis-row-${row.scoreStr}`}
-                className="grid grid-cols-[1.5rem_1fr_3rem_2.5rem] items-center gap-2 px-3 py-1.5 tabular-nums"
-              >
-                <span className="text-center">{row.scoreStr}</span>
-                {/* 横棒の長さは、100%を基準にする。白い帯の色でも見えるよう、縁を付ける。 */}
-                <span aria-hidden="true" className="flex h-5">
-                  {row.count > 0 && (
-                    <span
-                      className="rounded-r-sm border border-foreground/20"
-                      style={{
-                        width: `${(row.count / total) * 100}%`,
-                        backgroundColor: row.color,
-                      }}
-                    />
-                  )}
-                </span>
-                <span className="text-right">
-                  {t("analysisArrowCount", { count: String(row.count) })}
-                </span>
-                <span className="text-right text-muted-foreground">
-                  {t("analysisPercent", {
-                    percent: String(Math.round((row.count / total) * 100)),
-                  })}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      {scored.size > 0 && scored.size < distances.length && (
-        <Notice>{t("analysisTotalExcluded")}</Notice>
       )}
     </div>
   );

@@ -82,16 +82,17 @@ test("記録済みの得点があるラウンドを開くと、スコアカー�
   await expect(page.getByTestId("round-config-summary")).toBeVisible();
   await expect(page.getByTestId("end-row-1-1")).toBeVisible();
   await expect(page.getByTestId("round-summary")).toContainText(
-    roundsText("roundTotal", { total: "23" }),
+    `${roundsText("roundTotal")}23`,
   );
   await expect(page.getByTestId("distance-summary-1")).toContainText(
-    roundsText("distanceSubtotal", { total: "18" }),
+    `${roundsText("distanceSubtotal")}18`,
   );
   await expect(page.getByTestId("distance-summary-2")).toContainText(
-    roundsText("distanceSubtotal", { total: "5" }),
+    `${roundsText("distanceSubtotal")}5`,
   );
   await expect(page.getByTestId("distance-top-scores-1")).toHaveText(
-    "10: 1 X: 1",
+    // 「10」の本数が1、「X」の本数が1。
+    "101X1",
   );
 });
 
@@ -188,7 +189,7 @@ test("他の端末で記録した入力中のラウンドは、オンライン�
   await page.goto(`/rounds/${roundId}`);
   await waitForHydration(page);
   await expect(page.getByTestId("round-summary")).toContainText(
-    roundsText("roundTotal", { total: "18" }),
+    `${roundsText("roundTotal")}18`,
   );
   await expect(page.getByTestId("distance-summary-1")).toContainText("18m");
   await expectCells(page, 1, 1, ["X", "8", null]);

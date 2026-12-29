@@ -21,7 +21,7 @@ function Tabs({
     <TabsPrimitive.Root
       value={value}
       onValueChange={(next) => onChange(next as string)}
-      className="flex flex-col gap-4"
+      className="flex flex-col"
     >
       <TabsPrimitive.List
         aria-label={label}

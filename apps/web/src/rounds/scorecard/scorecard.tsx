@@ -40,6 +40,7 @@ import { SavePresetDialog } from "./save-preset-dialog";
 import { formatAverage } from "./score-colors";
 import { useScorecardDeps } from "./scorecard-context";
 import { RoundInviteButton, RoundMenu } from "./scorecard-header";
+import { Stat } from "./stat";
 import { useAnalysisSelection } from "./use-analysis-selection";
 import { type KeypadLayout, useKeypad } from "./use-keypad";
 import { type ShotInput, useShotInput } from "./use-shot-input";
@@ -423,26 +424,30 @@ function ScorecardBody({
 // 合計の帯。設定のカードと継ぎ目なく見せ(-mt-6で親の間隔を打ち消す)、DOMでは本文の列の直接の子にして、本文のスクロールの間ずっと張り付く。上端は継ぎ目なので、影を下と左右にだけ残す。
 function RoundSummaryBar({ summary }: { summary: ScoreSummary }) {
   const t = useTranslations("rounds");
+  const valueClassName = "break-keep font-heading font-semibold text-lg";
   return (
     <div
       data-testid="round-summary"
       data-sticky-inset
-      className="-mt-6 sticky top-0 z-20 grid grid-cols-3 items-baseline gap-2 text-center rounded-b-xl border bg-card px-3 py-2 shadow-sm [clip-path:inset(0_-8px_-8px_-8px)]"
+      className="-mt-6 sticky top-0 z-20 grid grid-cols-3 items-start gap-2 text-center rounded-b-xl border bg-card px-3 py-2 shadow-sm [clip-path:inset(0_-8px_-8px_-8px)]"
     >
-      <span className="break-keep font-heading text-lg font-semibold">
-        {t("scoreAverage", { average: formatAverage(summary.average) })}
-      </span>
-      <span className="break-keep font-heading text-lg font-semibold">
-        {t("roundTotal", { total: String(summary.total) })}
-      </span>
+      <Stat label={t("scoreAverage")}>
+        <span className={valueClassName}>{formatAverage(summary.average)}</span>
+      </Stat>
+      <Stat label={t("roundTotal")}>
+        <span className={valueClassName}>{summary.total}</span>
+      </Stat>
       <div>
         {summary.topScores && (
-          <span
+          <div
             data-testid="round-top-scores"
-            className="font-heading text-lg font-semibold"
+            className="flex flex-wrap justify-center gap-x-4"
           >
-            <TopScores summary={summary.topScores} />
-          </span>
+            <TopScores
+              summary={summary.topScores}
+              valueClassName={valueClassName}
+            />
+          </div>
         )}
       </div>
     </div>

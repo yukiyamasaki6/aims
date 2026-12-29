@@ -109,7 +109,7 @@ test.describe("ラウンドを始める", () => {
 
     await expect(page).toHaveURL(/\/rounds\/[0-9a-f-]+$/);
     await expect(page.getByTestId("round-summary")).toContainText(
-      roundsText("roundTotal", { total: "0" }),
+      `${roundsText("roundTotal")}0`,
     );
     await expect(page.getByTestId("distance-summary-1")).toHaveCount(0);
     const id = page.url().split("/").pop() as string;
@@ -140,7 +140,7 @@ test.describe("ラウンドを始める", () => {
     await expect(page).toHaveURL(/\/rounds\/[0-9a-f-]+$/);
     await waitForHydration(page);
     await expect(page.getByTestId("round-summary")).toContainText(
-      roundsText("roundTotal", { total: "0" }),
+      `${roundsText("roundTotal")}0`,
     );
   });
 

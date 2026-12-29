@@ -67,7 +67,7 @@ function write(
 ) {
   records.setShot(CREATED_ROUND_ID, cell, {
     scoreStr: score,
-    scoreInt: score === "X" ? 10 : Number(score),
+    scoreInt: score === "X" ? 10 : score === "M" ? 0 : Number(score),
     shooterNumber,
     x: null,
     y: null,
@@ -123,15 +123,18 @@ const tabNames = () => screen.getAllByRole("tab").map((tab) => tab.textContent);
 const distanceTab = (number: number, distance: string) =>
   t("analysisDistanceTab", { number: String(number), distance });
 
-const arrows = (count: number) =>
-  t("analysisArrowCount", { count: String(count) });
-
-const percent = (value: number) =>
-  t("analysisPercent", { percent: String(value) });
+const arrows = (count: number) => `${t("analysisArrowCount")}${count}`;
 
 const total = () => screen.getByTestId("analysis-total");
 
 const row = (score: string) => screen.getByTestId(`analysis-row-${score}`);
+
+// 点数の列の、棒の上の値。0本の列は値を持たない。
+const barLabel = (score: string) =>
+  row(score).textContent?.slice(0, -score.length);
+
+const barHeight = (score: string) =>
+  row(score).querySelector<HTMLElement>("[aria-hidden]")?.style.height;
 
 function pointed() {
   return document
@@ -301,7 +304,7 @@ describe("記録と分析の切り替え", () => {
 });
 
 describe("得点分布", () => {
-  it("距離ごとの先頭の距離を、点数ごとの本数と四捨五入した割合で、0本の点数も出して表示する", async () => {
+  it("距離ごとの先頭の距離を、点数の低い順の全ての列と、棒の上の本数と、最大の本数に合わせた棒の高さで表示する", async () => {
     // Given
     const { user } = await openWith([
       { scores: ["9", "9", "X"] },
@@ -315,14 +318,65 @@ describe("得点分布", () => {
     expect(
       screen.getByRole("radio", { name: t("analysisUnit.distance") }),
     ).toBeChecked();
+    expect(
+      screen.getByRole("radio", { name: t("analysisMeasure.count") }),
+    ).toBeChecked();
     expect(tabNames()).toEqual([distanceTab(1, "70m"), distanceTab(2, "50m")]);
     expect(screen.getAllByTestId("analysis-distribution")).toHaveLength(1);
+    expect(
+      screen
+        .getAllByTestId(/^analysis-row-/)
+        .map((column) => column.dataset.testid?.replace("analysis-row-", "")),
+    ).toEqual(["M", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "X"]);
+    expect(barLabel("9")).toBe("2");
+    expect(barLabel("X")).toBe("1");
+    expect(barLabel("10")).toBe("");
+    expect(barHeight("9")).toBe("100%");
+    expect(barHeight("X")).toBe("50%");
     expect(total()).toHaveTextContent(arrows(3));
-    expect(row("9")).toHaveTextContent(`${arrows(2)}${percent(67)}`);
-    expect(row("X")).toHaveTextContent(`${arrows(1)}${percent(33)}`);
-    expect(row("10")).toHaveTextContent(`${arrows(0)}${percent(0)}`);
-    expect(row("M")).toHaveTextContent(`${arrows(0)}${percent(0)}`);
+    expect(
+      screen.getByRole("heading", { name: t("analysisChartHeading") }),
+    ).toBeInTheDocument();
   });
+
+  it("「割合」を選ぶと、棒の上の値が、四捨五入した割合の数字になる", async () => {
+    // Given
+    const { user } = await openWith([{ scores: ["9", "9", "X"] }]);
+    await toAnalysis(user);
+
+    // When
+    await choose(user, t("analysisMeasure.percent"));
+
+    // Then
+    expect(barLabel("9")).toBe("67");
+    expect(barLabel("X")).toBe("33");
+  });
+
+  // 122cmの的の列は、M・1〜10・Xの12列である。
+  it.each([
+    ["8と9", ["8", "9"], "8.50", 8.5],
+    ["XとX(10点。Xの列でなく10の列)", ["X", "X"], "10.0", 10],
+    ["MとM(0点)", ["M", "M"], "0.00", 0],
+  ])(
+    "%sの平均点を下に表示し、点数に対応する横の位置に縦線で示す",
+    async (_label, scores, average, column) => {
+      // Given
+      const { user } = await openWith([{ scores }]);
+
+      // When
+      await toAnalysis(user);
+
+      // Then
+      expect(screen.getByTestId("analysis-average")).toHaveTextContent(
+        `${t("scoreAverage")}${average}`,
+      );
+      expect(
+        Number.parseFloat(
+          screen.getByTestId("analysis-average-line").style.left,
+        ),
+      ).toBeCloseTo(((column + 0.5) / 12) * 100);
+    },
+  );
 
   it("タブを押すと、その距離の分布に切り替わる", async () => {
     // Given
@@ -337,10 +391,10 @@ describe("得点分布", () => {
 
     // Then
     expect(total()).toHaveTextContent(arrows(1));
-    expect(row("8")).toHaveTextContent(percent(100));
+    expect(barLabel("8")).toBe("1");
   });
 
-  it("組み合わせごとは、同じ距離と的の距離の矢をまとめ、選んだ対象を単位ごとに覚える", async () => {
+  it("単位が条件のときは、同じ距離と的の距離の矢をまとめ、選んだ対象を単位ごとに覚える", async () => {
     // Given
     const { user } = await openWith([
       { scores: ["9"] },
@@ -375,7 +429,7 @@ describe("得点分布", () => {
 
     // Then
     expect(total()).toHaveTextContent(arrows(2));
-    expect(row("8")).toHaveTextContent(arrows(1));
+    expect(barLabel("8")).toBe("1");
   });
 
   it("選んでいた距離が削除されると、先頭の距離に戻る", async () => {
@@ -397,6 +451,79 @@ describe("得点分布", () => {
       screen.getByRole("tab", { name: distanceTab(1, "70m") }),
     ).toHaveAttribute("aria-selected", "true");
     expect(total()).toHaveTextContent(arrows(1));
+  });
+});
+
+describe("対象の要約", () => {
+  const ends = t("distanceEnds", { arrowsPerEnd: "6", totalEnds: "6" });
+  const size = t("targetFaceSize", { size: "122" });
+
+  it.each([
+    ["距離", "distance" as const, true],
+    ["条件", "combination" as const, false],
+  ])(
+    "単位が%sのとき、距離と的を出し、射数とエンド数は単位が距離のときだけ出す",
+    async (_label, unit, showsEnds) => {
+      // Given
+      const { user } = await openWith([{ scores: ["9"] }]);
+      await toAnalysis(user);
+
+      // When
+      await choose(user, t(`analysisUnit.${unit}`));
+
+      // Then
+      const distribution = screen.getByTestId("analysis-distribution");
+      expect(distribution).toHaveTextContent("70m");
+      expect(distribution).toHaveTextContent(size);
+      expect(within(distribution).queryByText(ends) !== null).toBe(showsEnds);
+    },
+  );
+});
+
+describe("距離(m)の無い距離の、条件のタブ", () => {
+  // フィールドで、指定した距離(m)の並び(nullは距離(m)を決めないUnmarked)のラウンドを、単位を条件にして開く。
+  async function openCombinations(meters: (number | null)[]) {
+    const view = await renderScorecard({
+      prepare: (ledger) => {
+        const roundId = createRound(ledger);
+        ledger.records.changeConfig(roundId, { format: "field" });
+        meters.forEach((distance, index) => {
+          if (index > 0) ledger.records.addDistance(roundId);
+          const { id } = distancesOf(ledger.records)[index];
+          ledger.records.changeDistance(roundId, id, {
+            distance,
+            isMarked: false,
+          });
+        });
+      },
+    });
+    await toAnalysis(view.user);
+    await choose(view.user, t("analysisUnit.combination"));
+    return view;
+  }
+
+  const unmarked = t("distanceUnmarked");
+
+  it("2つ以上あれば、距離の並び順の番号で区別する", async () => {
+    // Given
+
+    // When
+    await openCombinations([null, 30, null]);
+
+    // Then
+    const [first, , third] = tabNames();
+    expect(first?.startsWith(`${unmarked} (1)`)).toBe(true);
+    expect(third?.startsWith(`${unmarked} (2)`)).toBe(true);
+  });
+
+  it("1つなら、番号を付けない", async () => {
+    // Given
+
+    // When
+    await openCombinations([null, 30]);
+
+    // Then
+    expect(tabNames()[0]).not.toContain("(");
   });
 });
 
@@ -425,7 +552,7 @@ describe("分布を表示できないとき", () => {
     expect(screen.queryByTestId("analysis-row-M")).toBeNull();
   });
 
-  it("小計のみの距離を含む組み合わせは、素点の分布と、含まないことを示す", async () => {
+  it("小計のみの距離を含む条件は、素点の分布と、含まないことを示す", async () => {
     // Given
     const { user } = await openWith([
       { scores: ["9"] },
@@ -520,7 +647,7 @@ describe("分析の射手", () => {
 
     // Then
     expect(total()).toHaveTextContent(arrows(1));
-    expect(row("8")).toHaveTextContent(percent(100));
+    expect(barLabel("8")).toBe("1");
     await toRecord(user);
     expect(recording()).toHaveTextContent(t("shooterLabel", { number: "1" }));
   });
