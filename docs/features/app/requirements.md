@@ -57,7 +57,10 @@ flowchart TD
     Legal -->|ヘッダーのAIMSロゴ| Landing
     SignIn -->|サインイン成功（Googleでの認証を含む）| Rounds
     Rounds -->|ラウンドの開始ボタン| RoundsNew
-    Rounds -->|入力中のカードクリック| RoundDetail
+    Rounds -->|入力中と最近の活動のカードクリック| RoundDetail
+    Rounds -->|最近の活動の「もっと見る」| History
+    TeamDetail -->|最近の活動の「もっと見る」| History
+    TeamDetail -->|最近の活動のカードクリック| RoundDetail
     History -->|ラウンドカードクリック（from=history）| RoundDetail
     RoundsNew -->|「戻る」リンク| Rounds
     RoundsNew -->|開始の実行ボタン| RoundDetail
