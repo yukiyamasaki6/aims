@@ -3,7 +3,7 @@
 import { Settings, UserRoundPlus } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import type { FetchResult } from "@/action";
 import { TEAMS_PATH, teamPath } from "@/routes";
 import { ScreenFrame, useArrival, useBeginMove, useHashRoute } from "@/shell";
@@ -37,13 +37,31 @@ type TeamDialog = "leave" | "delete" | "demoteSelf";
 
 type Operations = ReturnType<typeof useTeamOperations<TeamDialog>>;
 
+// 本文に添える最近の活動。入口が渡し、チームの内容があるときだけ描く。
+type RecentActivitySlot = (team: {
+  id: string;
+  memberIds: string[];
+}) => ReactNode;
+
 // チームの画面。準備した結果が届くまでは枠だけを描く(初回の描画はどのIDでも枠になり、静的な枠のHTMLと水和が一致する)。IDごとに部品を作り直す。
-export function TeamScreen() {
+export function TeamScreen({
+  recentActivity,
+}: {
+  recentActivity?: RecentActivitySlot;
+}) {
   const teamId = teamIdOfPath(usePathname());
-  return <TeamArrival key={teamId} teamId={teamId} />;
+  return (
+    <TeamArrival key={teamId} teamId={teamId} recentActivity={recentActivity} />
+  );
 }
 
-function TeamArrival({ teamId }: { teamId: string }) {
+function TeamArrival({
+  teamId,
+  recentActivity,
+}: {
+  teamId: string;
+  recentActivity: RecentActivitySlot | undefined;
+}) {
   const loaded = useArrival<FetchResult<TeamView | null>>(
     useTeamsNavigation(),
     teamKeyOf(teamId),
@@ -55,15 +73,23 @@ function TeamArrival({ teamId }: { teamId: string }) {
       </ScreenFrame>
     );
   }
-  return <LoadedTeam teamId={teamId} loaded={loaded} />;
+  return (
+    <LoadedTeam
+      teamId={teamId}
+      loaded={loaded}
+      recentActivity={recentActivity}
+    />
+  );
 }
 
 function LoadedTeam({
   teamId,
   loaded,
+  recentActivity,
 }: {
   teamId: string;
   loaded: FetchResult<TeamView | null>;
+  recentActivity: RecentActivitySlot | undefined;
 }) {
   const t = useTranslations("teams");
   const teams = useTeams();
@@ -130,73 +156,79 @@ function LoadedTeam({
         {result.status !== "ok" ? (
           <FetchState view={result} retrying={retrying} onRetry={reload} />
         ) : view && name !== null ? (
-          <TeamSettingsDialog
-            view={settingsView}
-            onMove={move}
-            onClose={() => void closeSettings()}
-          >
-            {settingsView === "members" && (
-              <TeamSettingsBody>
-                <TeamMemberList
-                  team={view.team}
-                  selfId={view.selfId}
-                  busy={busy}
-                  onChangeRole={(userId: string, role: TeamRole) =>
-                    void changeMember(
-                      "changeMemberRole",
-                      { userId, role },
-                      () => teams.setMemberRole(view.team.id, userId, role),
-                    )
-                  }
-                  onDemoteSelf={() =>
-                    isSoleAdmin(view.team, view.selfId)
-                      ? notify(t("soleAdminFailure.changeMemberRole"))
-                      : openDialog("demoteSelf")
-                  }
-                  onRemove={(userId) =>
-                    void changeMember(
-                      "removeMember",
-                      { userId, role: null },
-                      () => teams.removeMember(view.team.id, userId),
-                    )
-                  }
-                />
-              </TeamSettingsBody>
-            )}
-            {settingsView === "general" && (
-              <TeamSettingsBody>
-                <TeamGeneralSettings
-                  view={view}
+          <>
+            <TeamSettingsDialog
+              view={settingsView}
+              onMove={move}
+              onClose={() => void closeSettings()}
+            >
+              {settingsView === "members" && (
+                <TeamSettingsBody>
+                  <TeamMemberList
+                    team={view.team}
+                    selfId={view.selfId}
+                    busy={busy}
+                    onChangeRole={(userId: string, role: TeamRole) =>
+                      void changeMember(
+                        "changeMemberRole",
+                        { userId, role },
+                        () => teams.setMemberRole(view.team.id, userId, role),
+                      )
+                    }
+                    onDemoteSelf={() =>
+                      isSoleAdmin(view.team, view.selfId)
+                        ? notify(t("soleAdminFailure.changeMemberRole"))
+                        : openDialog("demoteSelf")
+                    }
+                    onRemove={(userId) =>
+                      void changeMember(
+                        "removeMember",
+                        { userId, role: null },
+                        () => teams.removeMember(view.team.id, userId),
+                      )
+                    }
+                  />
+                </TeamSettingsBody>
+              )}
+              {settingsView === "general" && (
+                <TeamSettingsBody>
+                  <TeamGeneralSettings
+                    view={view}
+                    name={name}
+                    busy={busy}
+                    onEditName={() => move("name")}
+                    onLeave={() =>
+                      isSoleAdmin(view.team, view.selfId)
+                        ? notify(t("soleAdminFailure.leaveTeam"))
+                        : openDialog("leave")
+                    }
+                    onDelete={() => openDialog("delete")}
+                  />
+                </TeamSettingsBody>
+              )}
+              {settingsView === "name" && (
+                <TeamNameForm
+                  teamId={view.team.id}
                   name={name}
-                  busy={busy}
-                  onEditName={() => move("name")}
-                  onLeave={() =>
-                    isSoleAdmin(view.team, view.selfId)
-                      ? notify(t("soleAdminFailure.leaveTeam"))
-                      : openDialog("leave")
+                  onRenamed={(next) =>
+                    setSaved({ name: next, from: view.team.name })
                   }
-                  onDelete={() => openDialog("delete")}
+                  reload={reload}
+                  onBack={route.back}
                 />
-              </TeamSettingsBody>
-            )}
-            {settingsView === "name" && (
-              <TeamNameForm
-                teamId={view.team.id}
-                name={name}
-                onRenamed={(next) =>
-                  setSaved({ name: next, from: view.team.name })
-                }
-                reload={reload}
-                onBack={route.back}
+              )}
+              <TeamDialogs
+                view={view}
+                operations={operations}
+                closeSettings={closeSettings}
               />
-            )}
-            <TeamDialogs
-              view={view}
-              operations={operations}
-              closeSettings={closeSettings}
-            />
-            <TeamNotices operations={operations} />
-          </TeamSettingsDialog>
+              <TeamNotices operations={operations} />
+            </TeamSettingsDialog>
+            {recentActivity?.({
+              id: view.team.id,
+              memberIds: view.team.members.map((member) => member.userId),
+            })}
+          </>
         ) : (
           <p className="flex flex-1 items-center justify-center text-sm">
             {t("notFound")}

@@ -99,21 +99,27 @@ describe("framePathOf", () => {
 });
 
 describe("URLを作る関数", () => {
-  it("詳細の経路は、履歴から開くときだけ遷移元のクエリを付ける", () => {
+  it("詳細の経路は、遷移元を渡さなければクエリを持たない", () => {
     // Given
 
     // When
-    const paths = [
-      roundPath("r1"),
-      roundPath("r1", "history"),
-      roundPath("r1", "other"),
-    ];
+    const path = roundPath("r1");
 
     // Then
-    expect(paths).toEqual([
-      "/rounds/r1",
-      "/rounds/r1?from=history",
-      "/rounds/r1",
+    expect(path).toBe("/rounds/r1");
+  });
+
+  it("詳細の経路は、渡した遷移元のパスを、クエリを含むまま`from`の値にする", () => {
+    // Given
+
+    // When
+    const path = roundPath("r1", "/rounds/history?return=1");
+
+    // Then
+    const url = new URL(path, "http://localhost");
+    expect(url.pathname).toBe("/rounds/r1");
+    expect([...url.searchParams]).toEqual([
+      ["from", "/rounds/history?return=1"],
     ]);
   });
 

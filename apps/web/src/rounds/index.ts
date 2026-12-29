@@ -19,6 +19,7 @@ export {
   lookupTargetFace,
   RoundCards,
   type RoundListItem,
+  RowLink,
   RowNotice,
   TargetFaceFilters,
   TargetFaceIcon,

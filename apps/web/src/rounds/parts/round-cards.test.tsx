@@ -35,7 +35,6 @@ function renderRound(
   return renderWith(
     <RoundCards
       rounds={[roundListItem(overrides)]}
-      origin="history"
       withOwners={withOwners}
       onDelete={vi.fn()}
       onLeave={vi.fn()}
@@ -240,12 +239,7 @@ describe("RoundCards", () => {
 
     // When
     render(
-      <RoundCards
-        rounds={rounds}
-        origin="history"
-        onDelete={vi.fn()}
-        onLeave={vi.fn()}
-      />,
+      <RoundCards rounds={rounds} onDelete={vi.fn()} onLeave={vi.fn()} />,
       {
         wrapper: Wrapper,
       },
@@ -327,12 +321,7 @@ describe("RoundCards のメニュー", () => {
     const user = userEvent.setup();
     const round = roundListItem(overrides);
     render(
-      <RoundCards
-        rounds={[round]}
-        origin="home"
-        onDelete={vi.fn()}
-        onLeave={onLeave}
-      />,
+      <RoundCards rounds={[round]} onDelete={vi.fn()} onLeave={onLeave} />,
       { wrapper: Wrapper },
     );
     await user.click(screen.getByTestId("round-menu-trigger"));
@@ -427,6 +416,17 @@ describe("所有者の名前", () => {
 });
 
 describe("DistanceCards", () => {
+  it("距離のカードから開く詳細の遷移元は、点数一覧である", () => {
+    // When
+    const card = renderDistance({ roundId: "round-1" });
+
+    // Then
+    const href = within(card).getByRole("link").getAttribute("href") ?? "";
+    const url = new URL(href, "http://localhost");
+    expect(url.pathname).toBe("/rounds/round-1");
+    expect(url.searchParams.get("from")).toBe("/rounds/history?return=1");
+  });
+
   it("日付・ラウンド名・種別・弓種・距離・小計を表示し、「小計」の文言と距離のn/Nを付けない", () => {
     // Given
     const overrides = {
@@ -477,12 +477,7 @@ describe("RoundCards のメニューの削除", () => {
     const onDelete = vi.fn();
     const round = roundListItem({ owned: true, deletable: true });
     render(
-      <RoundCards
-        rounds={[round]}
-        origin="home"
-        onDelete={onDelete}
-        onLeave={vi.fn()}
-      />,
+      <RoundCards rounds={[round]} onDelete={onDelete} onLeave={vi.fn()} />,
       { wrapper: Wrapper },
     );
     await user.click(screen.getByTestId("round-menu-trigger"));

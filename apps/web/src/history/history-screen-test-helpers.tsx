@@ -124,6 +124,8 @@ type ScreenOptions = Pick<
   faces?: TargetFaceOption[];
   // 所属するチーム。一覧は、`teamsRig.teams.list.refresh()`で読む。
   teams?: FakeTeam[];
+  // 変更の受け付けの数を、ラウンドの生成物でなく偽物にする(`accept()`で、好きな時点に起こせる)。
+  fakeAccepted?: boolean;
 };
 
 // 本物のラウンドの生成物を始め(端末の記録は空)、本物の履歴の手続きを作る。画面のURLの書き直しは、URLの検索部を替える。
@@ -133,17 +135,18 @@ export async function setupScreen(options: ScreenOptions = {}) {
   rounds.start(USER);
   // 写しの的は、生成物の取得で端末へ書く。
   if (options.faces) await rounds.fetchTargetFaces();
-  const { faces: _faces, teams, ...historyOptions } = options;
+  const { faces: _faces, teams, fakeAccepted, ...historyOptions } = options;
   const teamsRig = createTeamsRig({ teams });
   const rig = historyDepsOf(historyOptions);
   rig.navigation.rewrite.mockImplementation((path: string) => {
     fakeSearchParams.set(new URL(path, "http://localhost").search);
   });
+  const accepted = fakeAccepted ? rig.deps.rounds.accepted : rounds.accepted;
   const history = createHistory({
     ...rig.deps,
-    rounds,
+    rounds: { accepted, fetchTargetFaces: rounds.fetchTargetFaces },
   });
-  const loadPage = fakeLoadPage(history, () => rounds.accepted.count());
+  const loadPage = fakeLoadPage(history, () => accepted.count());
   const wrapper = ({ children }: { children: ReactNode }) => (
     <IntlTestProvider>
       <AppLinkTestProvider>

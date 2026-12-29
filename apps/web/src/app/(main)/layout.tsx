@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { type ComponentType, useEffect } from "react";
-import { HistoryScreen } from "@/history";
+import { HistoryScreen, RecentActivity } from "@/history";
 import {
   RoundDetailScreen,
   RoundJoinScreen,
@@ -27,20 +27,31 @@ import { LeftPanel, useBeginMove, useSettingsRoute } from "@/shell";
 import { TeamJoinScreen, TeamScreen, TeamSection, TeamsScreen } from "@/teams";
 import { SettingsPanelEntry } from "./settings-panel-entry";
 
+// 最近の活動は`history`が持ち、`rounds`と`teams`は`history`を読まないので、ここで結ぶ。
+function HomeScreen() {
+  return <RoundsHomeScreen recentActivity={<RecentActivity team={null} />} />;
+}
+
+function TeamDetailScreen() {
+  return (
+    <TeamScreen recentActivity={(team) => <RecentActivity team={team} />} />
+  );
+}
+
 // サインイン後の画面の表(枠の経路ごとの画面の部品。その経路のページが返すものと同じ)。経路の表の型で、行の欠けを止める。
 // サインイン画面の枠は、このレイアウトの外のページで、表に入れない。
 const SCREENS: Record<
   Exclude<FramePath, typeof SIGN_IN_PATH>,
   ComponentType
 > = {
-  [ROUNDS_PATH]: RoundsHomeScreen,
+  [ROUNDS_PATH]: HomeScreen,
   [ROUNDS_HISTORY_PATH]: HistoryScreen,
   [NEW_ROUND_PATH]: RoundStartScreen,
   [ROUNDS_JOIN_PATH]: RoundJoinScreen,
   [ROUND_FRAME_PATH]: RoundDetailScreen,
   [TEAMS_PATH]: TeamsScreen,
   [TEAMS_JOIN_PATH]: TeamJoinScreen,
-  [TEAM_FRAME_PATH]: TeamScreen,
+  [TEAM_FRAME_PATH]: TeamDetailScreen,
 };
 
 // 画面は、Next.jsが描く子(読み込んだ文書の経路のページ)でなく、今のURLのパスから選んで描く。

@@ -1,16 +1,11 @@
 import { useTranslations } from "next-intl";
 import { AppLink, BACK_CONTROL_CLASS, BackIcon } from "@/shell";
-import { originPathOf, type RoundOrigin } from "./origin";
 
-// 遷移元(ホームか履歴)へ戻るリンク。左矢印だけを表示し、読み上げの名前は「戻る」にする。
-export function BackLink({ origin }: { origin: RoundOrigin }) {
+// 戻り先の画面へ移るリンク。左矢印だけを表示し、読み上げの名前は「戻る」にする。
+export function BackLink({ to }: { to: string }) {
   const t = useTranslations("rounds");
   return (
-    <AppLink
-      href={originPathOf(origin)}
-      aria-label={t("back")}
-      className={BACK_CONTROL_CLASS}
-    >
+    <AppLink href={to} aria-label={t("back")} className={BACK_CONTROL_CLASS}>
       <BackIcon />
     </AppLink>
   );

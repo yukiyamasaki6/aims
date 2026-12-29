@@ -16,7 +16,7 @@ export function DetailFrame({
   const origin = useRoundOrigin();
   return (
     <ScreenFrame
-      leading={<BackLink origin={origin} />}
+      leading={<BackLink to={origin} />}
       title={title}
       trailing={actions}
     >

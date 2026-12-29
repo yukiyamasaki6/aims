@@ -27,12 +27,7 @@ function Screen({ rounds }: { rounds: RoundListItem[] }) {
   const { requestDelete, dialog } = useRoundCardDelete();
   return (
     <>
-      <RoundCards
-        rounds={rounds}
-        origin="history"
-        onDelete={requestDelete}
-        onLeave={() => {}}
-      />
+      <RoundCards rounds={rounds} onDelete={requestDelete} onLeave={() => {}} />
       {dialog}
     </>
   );

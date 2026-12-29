@@ -325,6 +325,50 @@ async function renameTeam(user: User, name: string, from = "朝練") {
 }
 
 describe("TeamScreen", () => {
+  describe("最近の活動", () => {
+    it("チームの内容を読めたら、チームのIDと全てのメンバーのIDを渡した内容を本文に出す", async () => {
+      // Given
+      const recentActivity = vi.fn(
+        (_team: { id: string; memberIds: string[] }) => <p>最近の活動の内容</p>,
+      );
+
+      // When
+      renderWithTeams(<TeamScreen recentActivity={recentActivity} />, {
+        teams: [teamWith("member", threeMembers)],
+        path: teamPath(TEAM_ID),
+      });
+      await settle();
+
+      // Then
+      expect(
+        within(screen.getByRole("main")).getByText("最近の活動の内容"),
+      ).toBeInTheDocument();
+      expect(recentActivity).toHaveBeenLastCalledWith({
+        id: TEAM_ID,
+        memberIds: expect.any(Array),
+      });
+      // メンバーの並びは問わない。
+      expect(
+        [...(recentActivity.mock.lastCall?.[0].memberIds ?? [])].sort(),
+      ).toEqual(["user-1", "user-2", "user-3"]);
+    });
+
+    it("チームが見つからなければ、最近の活動を出さない", async () => {
+      // Given
+      const recentActivity = vi.fn(() => <p>最近の活動の内容</p>);
+
+      // When
+      renderWithTeams(<TeamScreen recentActivity={recentActivity} />, {
+        path: teamPath(TEAM_ID),
+      });
+      await settle();
+
+      // Then
+      expect(screen.getByText(t("notFound"))).toBeInTheDocument();
+      expect(recentActivity).not.toHaveBeenCalled();
+    });
+  });
+
   describe("読み込み", () => {
     it("結果が届くまでは、ヘッダーだけを出し、内容も操作も出さない", () => {
       // Given

@@ -34,15 +34,14 @@ export const ROUNDS_HISTORY_RETURN_PARAM = "return";
 export const ROUNDS_HISTORY_RETURN_VALUE = "1";
 export const ROUNDS_HISTORY_RETURN_PATH = `${ROUNDS_HISTORY_PATH}?${ROUNDS_HISTORY_RETURN_PARAM}=${ROUNDS_HISTORY_RETURN_VALUE}`;
 
-// 詳細の遷移元。URLのクエリに載せ、履歴から開いたときだけ付ける(無ければホーム)。
+// 詳細の遷移元(開いた画面のパス)。URLのクエリに載せる(無ければホーム)。
 export const ROUND_ORIGIN_PARAM = "from";
-export const ROUND_ORIGIN_HISTORY = "history";
 
 // 参加の直後の印。詳細が1度だけ読み、射手の番号が無ければ射手の登録を開く。
 export const ROUND_ASSIGN_PARAM = "assign";
 export const ROUND_ASSIGN_VALUE = "1";
 
-// 詳細の経路。履歴から開くとき(from = "history")は遷移元のクエリを、参加の直後(joined)は参加の印を付ける。
+// 詳細の経路。開いた画面のパス(from)があれば遷移元のクエリを、参加の直後(joined)は参加の印を付ける。
 export function roundPath(
   roundId: string,
   from?: string,
@@ -50,8 +49,8 @@ export function roundPath(
 ): string {
   const path = `${ROUNDS_PATH}/${roundId}`;
   if (joined) return `${path}?${ROUND_ASSIGN_PARAM}=${ROUND_ASSIGN_VALUE}`;
-  return from === ROUND_ORIGIN_HISTORY
-    ? `${path}?${ROUND_ORIGIN_PARAM}=${ROUND_ORIGIN_HISTORY}`
+  return from
+    ? `${path}?${ROUND_ORIGIN_PARAM}=${encodeURIComponent(from)}`
     : path;
 }
 

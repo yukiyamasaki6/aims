@@ -12,7 +12,7 @@ import {
 import { Button, ConfirmDialog } from "@/ui";
 import { useRoundRecords } from "../ledger";
 import { RoundMembersDialog } from "../membership";
-import { originPathOf, useRoundOrigin } from "../parts";
+import { useRoundOrigin } from "../parts";
 import {
   type Distance,
   distanceChangesOf,
@@ -249,7 +249,7 @@ function ScorecardActions({
             onLeft={async (newRoundId) => {
               const target = newRoundId
                 ? roundPath(newRoundId, origin)
-                : originPathOf(origin);
+                : origin;
               let moved = false;
               while (!moved && window.location.pathname === roundPath(roundId))
                 moved = await navigation.replace(target);
@@ -257,7 +257,7 @@ function ScorecardActions({
             // 削除は保存と送信の完了を待たず、遷移元へ置き換えて移る。
             onDelete={() => {
               records.remove(roundId);
-              void navigation.replace(originPathOf(origin));
+              void navigation.replace(origin);
             }}
           />
         </>

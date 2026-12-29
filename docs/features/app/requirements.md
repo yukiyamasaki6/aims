@@ -61,14 +61,13 @@ flowchart TD
     Rounds -->|最近の活動の「もっと見る」| History
     TeamDetail -->|最近の活動の「もっと見る」| History
     TeamDetail -->|最近の活動のカードクリック| RoundDetail
-    History -->|ラウンドカードクリック（from=history）| RoundDetail
+    History -->|ラウンドカードクリック| RoundDetail
     RoundsNew -->|「戻る」リンク| Rounds
     RoundsNew -->|開始の実行ボタン| RoundDetail
     RoundDetail -->|入力を完了する| Rounds
-    RoundDetail -->|「戻る」リンク（点数一覧以外から開いたとき）| Rounds
-    RoundDetail -->|「戻る」リンク（点数一覧から開いたとき）| History
-    RoundDetail -->|ラウンド削除成功（点数一覧以外から開いたとき）| Rounds
-    RoundDetail -->|ラウンド削除成功（点数一覧から開いたとき）| History
+    RoundDetail -->|「戻る」リンクとラウンド削除成功（点数一覧とチームの詳細以外から開いたとき）| Rounds
+    RoundDetail -->|「戻る」リンクとラウンド削除成功（点数一覧から開いたとき）| History
+    RoundDetail -->|「戻る」リンクとラウンド削除成功（チームの詳細から開いたとき）| TeamDetail
     Rounds -->|参加の招待コードを入力| RoundJoin
     RoundJoin -->|「戻る」リンク| Rounds
     RoundJoin -->|参加の成功| RoundDetail
