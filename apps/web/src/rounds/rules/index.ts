@@ -60,6 +60,7 @@ export {
 export {
   distanceArrows,
   distanceSubtotal,
+  endScores,
   endSubtotal,
   isSameCondition,
   MISS_SCORE,

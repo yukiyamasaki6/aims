@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   type Distance,
   distanceSubtotal,
+  endScores,
   endSubtotal,
   isSameCondition,
   type ScoringTargetFace,
@@ -737,5 +738,102 @@ describe("scoreStatistics", () => {
 
     // Then
     expect(statistics).toEqual({ average: null, deviation: null });
+  });
+});
+
+describe("endScores", () => {
+  const distances = [
+    { id: "d-2", total_ends: 2 },
+    { id: "d-1", total_ends: 3 },
+  ];
+  const at = (
+    distanceId: string,
+    end: number,
+    number: number,
+    scoreStr: string,
+    scoreInt: number,
+    shooter = 1,
+  ): Shot => ({
+    ...shot(distanceId, scoreStr, scoreInt),
+    end_number: end,
+    shot_number: number,
+    shooter_number: shooter,
+  });
+  const shots = [
+    at("d-2", 1, 1, "X", 10),
+    at("d-2", 1, 2, "M", 0),
+    at("d-2", 1, 3, "8", 8, 2),
+    at("d-1", 2, 1, "9", 9, 2),
+    at("d-1", 3, 2, "7", 7),
+    at("other", 1, 1, "6", 6),
+  ];
+  const all = { shooter: null, endNumbers: [], shotNumbers: [] };
+  const rows = (result: ReturnType<typeof endScores>) =>
+    result.map((e) => [e.distanceId, e.end, e.count, e.sum]);
+
+  it("渡した距離の順、距離の中はエンドの順に、数える矢の本数と点数の和を返し、矢の無いエンドも残す", () => {
+    // Given
+
+    // When
+    const result = endScores(distances, shots, all);
+
+    // Then
+    expect(rows(result)).toEqual([
+      ["d-2", 1, 3, 18],
+      ["d-2", 2, 0, 0],
+      ["d-1", 1, 0, 0],
+      ["d-1", 2, 1, 9],
+      ["d-1", 3, 1, 7],
+    ]);
+  });
+
+  it.each([
+    [
+      "エンドの絞り込みは、並べるエンドを減らし、距離に無い番号は並べない",
+      { endNumbers: [1, 3] },
+      [
+        ["d-2", 1, 3, 18],
+        ["d-1", 1, 0, 0],
+        ["d-1", 3, 1, 7],
+      ],
+    ],
+    [
+      "射順の絞り込みは、エンドを残して数える矢を減らす",
+      { shotNumbers: [2, 3] },
+      [
+        ["d-2", 1, 2, 8],
+        ["d-2", 2, 0, 0],
+        ["d-1", 1, 0, 0],
+        ["d-1", 2, 0, 0],
+        ["d-1", 3, 1, 7],
+      ],
+    ],
+    [
+      "射手の絞り込みは、エンドを残して数える矢を減らす",
+      { shooter: 2 },
+      [
+        ["d-2", 1, 1, 8],
+        ["d-2", 2, 0, 0],
+        ["d-1", 1, 0, 0],
+        ["d-1", 2, 1, 9],
+        ["d-1", 3, 0, 0],
+      ],
+    ],
+    [
+      "エンドと射順と射手の絞り込みは、全てに当てはまる矢だけを数える",
+      { shooter: 1, endNumbers: [1], shotNumbers: [1] },
+      [
+        ["d-2", 1, 1, 10],
+        ["d-1", 1, 0, 0],
+      ],
+    ],
+  ])("%s", (_label, filter, expected) => {
+    // Given
+
+    // When
+    const result = endScores(distances, shots, { ...all, ...filter });
+
+    // Then
+    expect(rows(result)).toEqual(expected);
   });
 });

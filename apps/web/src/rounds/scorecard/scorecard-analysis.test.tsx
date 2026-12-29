@@ -1,4 +1,4 @@
-// 詳細の記録と分析の切り替えと、得点分布の表示を、記録の持ち主の実物の上で確かめる。
+// 詳細の記録と分析の切り替えと、得点分布と得点推移の表示を、記録の持ち主の実物の上で確かめる。
 import { act, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
@@ -188,12 +188,60 @@ const columns = () =>
     .getAllByTestId(/^analysis-row-/)
     .map((column) => column.dataset.testid?.replace("analysis-row-", ""));
 
+const region = (heading: "analysisChartHeading" | "analysisTrendHeading") =>
+  within(screen.getByRole("region", { name: t(heading) }));
+
+const distribution = () => region("analysisChartHeading");
+
+const trend = () => region("analysisTrendHeading");
+
+// 得点推移の横軸のエンド。
+const trendItems = () => trend().queryAllByTestId(/^analysis-trend-\d+-\d+$/);
+
+// 横軸の各エンドの「距離の番号-エンド」と、点の読み上げの文(点が無ければnull)。
+const trendPoints = () =>
+  trendItems().map((item) => [
+    item.dataset.testid?.replace("analysis-trend-", ""),
+    item.querySelector(".sr-only")?.textContent ?? null,
+  ]);
+
+// 期待する横軸と値。キーは「距離の番号-エンド」。
+const pointsOf = (values: [string, string | null][]) =>
+  values.map(([key, value]) => {
+    const [distance, end] = key.split("-");
+    return [
+      key,
+      value === null ? null : t("analysisTrendPoint", { distance, end, value }),
+    ];
+  });
+
+// 1つの距離の、1エンド目から6エンド目までの値。
+const sixEnds = (
+  distance: number,
+  ...values: string[]
+): [string, string | null][] =>
+  Array.from({ length: 6 }, (_, index) => [
+    `${distance}-${index + 1}`,
+    values[index] || null,
+  ]);
+
+const trendLines = () =>
+  screen
+    .getByRole("region", { name: t("analysisTrendHeading") })
+    .querySelectorAll("line");
+
 // 数える矢が無いときの得点分布。列は残し、棒を置かず、理由を示す。
 function expectEmptyDistribution(reason: string) {
-  expect(screen.getByText(reason)).toBeInTheDocument();
+  expect(distribution().getByText(reason)).toBeInTheDocument();
   expect(columns()).toEqual(COLUMNS);
   for (const score of COLUMNS) expect(barLabel(score)).toBe("");
   expect(statistics()).toEqual(statisticsOf(0, "-", "-"));
+}
+
+// 数える矢が無いときの得点推移。横軸は`axis`のまま、点を置かず、理由を示す。
+function expectEmptyTrend(reason: string, axis: [string, string | null][]) {
+  expect(trend().getByText(reason)).toBeInTheDocument();
+  expect(trendPoints()).toEqual(pointsOf(axis));
 }
 
 function pointed() {
@@ -707,6 +755,45 @@ describe("エンドと射順の絞り込み", () => {
 
     // Then
     expectEmptyDistribution(t("analysisNoShots"));
+    expectEmptyTrend(t("analysisNoShots"), sixEnds(1));
+  });
+
+  it.each<[string, string[], string[], [string, string | null][]]>([
+    ["絞り込みなし", [], [], sixEnds(1, "18", "9")],
+    ["エンドの2", [], ["2"], [["1-2", "9"]]],
+    ["射順の1", ["1"], [], sixEnds(1, "10", "9")],
+    ["射順の2とエンドの2", ["2"], ["2"], [["1-2", "0"]]],
+  ])(
+    "%sでは、得点推移の横軸と合計が、当てはまる矢で決まる",
+    async (_label, shotNumbers, endNumbers, expected) => {
+      // Given
+      const { user } = await openFiltered();
+
+      // When
+      for (const n of shotNumbers) await pick(user, "analysisShotNumber", n);
+      for (const n of endNumbers) await pick(user, "analysisEnd", n);
+
+      // Then
+      expect(trendPoints()).toEqual(pointsOf(expected));
+    },
+  );
+
+  it("条件が違う距離に切り替えると、得点推移はその距離のエンドと矢になる", async () => {
+    // Given
+    const { user } = await openFiltered();
+
+    // When
+    await pressDistance(user, 2);
+
+    // Then
+    expect(trendPoints()).toEqual(
+      pointsOf([
+        ["2-1", "7"],
+        ["2-2", null],
+        ["2-3", null],
+        ["2-4", null],
+      ]),
+    );
   });
 
   it("選んだ番号は対象を切り替えても保ち、対象に無い番号は数えない", async () => {
@@ -784,6 +871,7 @@ describe("分布を表示できないとき", () => {
 
     // Then
     expectEmptyDistribution(t("analysisNoShots"));
+    expectEmptyTrend(t("analysisNoShots"), sixEnds(1));
     for (const name of ["analysisEnd", "analysisShotNumber"] as const) {
       expect(screen.getByRole("group", { name: t(name) })).toBeInTheDocument();
     }
@@ -798,6 +886,7 @@ describe("分布を表示できないとき", () => {
 
     // Then
     expectEmptyDistribution(t("analysisTotalOnly"));
+    expectEmptyTrend(t("analysisTotalOnly"), []);
     for (const name of ["analysisEnd", "analysisShotNumber"] as const) {
       expect(screen.queryByRole("group", { name: t(name) })).toBeNull();
     }
@@ -817,6 +906,7 @@ describe("分布を表示できないとき", () => {
     // Then
     expect(total()).toHaveTextContent(arrows(1));
     expect(screen.getByText(t("analysisTotalExcluded"))).toBeInTheDocument();
+    expect(trendPoints()).toEqual(pointsOf(sixEnds(1, "9")));
   });
 
   it("的の情報が無い対象は、的を取得できないことを示す", async () => {
@@ -885,6 +975,7 @@ describe("分析の射手", () => {
     // Then
     expect(shooterField()).toHaveTextContent(t("analysisShooterNone"));
     expect(total()).toHaveTextContent(arrows(3));
+    expect(trendPoints()).toEqual(pointsOf(sixEnds(1, "26")));
   });
 
   it("番号を選ぶと、その射手の矢だけを数え、次に記録する射手は変わらない", async () => {
@@ -899,6 +990,7 @@ describe("分析の射手", () => {
     // Then
     expect(total()).toHaveTextContent(arrows(1));
     expect(barLabel("8")).toBe("1");
+    expect(trendPoints()).toEqual(pointsOf(sixEnds(1, "8")));
     await toRecord(user);
     expect(recording()).toHaveTextContent(t("shooterLabel", { number: "1" }));
   });
@@ -941,5 +1033,120 @@ describe("分析の射手", () => {
     // Then
     expect(shooterField()).toHaveTextContent(t("analysisShooterNone"));
     expect(total()).toHaveTextContent(arrows(2));
+  });
+});
+
+describe("得点推移", () => {
+  it("得点分布の下に置き、はじめは「合計」で、途中のエンドにもエンドの合計を示す", async () => {
+    // Given
+    const { user } = await openWith([{ scores: ["X", "9"] }]);
+
+    // When
+    await toAnalysis(user);
+
+    // Then
+    const headings = screen
+      .getAllByRole("heading", { level: 2 })
+      .map((heading) => heading.textContent);
+    expect(headings).toEqual([
+      t("analysisChartHeading"),
+      t("analysisTrendHeading"),
+    ]);
+    expect(
+      screen.getByRole("radio", { name: t("analysisTrendMeasure.total") }),
+    ).toBeChecked();
+    expect(trendPoints()).toEqual(pointsOf(sixEnds(1, "19")));
+    expect(trendItems()[0]).toHaveTextContent("19");
+  });
+
+  it("「平均」を選ぶと矢1本あたりの点数を小数第1位まで示し、得点分布の値は変えない", async () => {
+    // Given
+    const { user } = await openWith([{ scores: ["9", "9", "8"] }]);
+    await toAnalysis(user);
+
+    // When
+    await choose(user, t("analysisTrendMeasure.average"));
+
+    // Then
+    expect(trendPoints()).toEqual(pointsOf(sixEnds(1, "8.7")));
+    expect(barLabel("9")).toBe("2");
+    expect(
+      screen.getByRole("radio", { name: t("analysisMeasure.count") }),
+    ).toBeChecked();
+  });
+
+  it("選んだ「平均」は記録と分析を切り替えても保ち、書いた点数をすぐ反映する", async () => {
+    // Given
+    const { user } = await openWith([{ scores: ["9"] }]);
+    await toAnalysis(user);
+    await choose(user, t("analysisTrendMeasure.average"));
+    await toRecord(user);
+    await user.click(screen.getByTestId("score-button-8"));
+
+    // When
+    await toAnalysis(user);
+
+    // Then
+    expect(
+      screen.getByRole("radio", { name: t("analysisTrendMeasure.average") }),
+    ).toBeChecked();
+    expect(trendPoints()).toEqual(pointsOf(sixEnds(1, "8.5")));
+  });
+
+  it.each([
+    ["続くエンド", [1, 2], 1],
+    ["間に矢の無いエンドがある", [1, 3], 0],
+  ])("%sの点を結ぶ線は、点の無いエンドで切る", async (_label, ends, lines) => {
+    // Given
+    const view = await renderScorecard({
+      prepare: (ledger) => {
+        createRound(ledger);
+        for (const endNumber of ends) {
+          write(
+            ledger.records,
+            { ...cellOf(ledger.records, 1, 1), endNumber },
+            "9",
+          );
+        }
+      },
+    });
+
+    // When
+    await toAnalysis(view.user);
+
+    // Then
+    expect(trendLines()).toHaveLength(lines);
+  });
+
+  it("条件が同じ距離を足すと、射つ順にエンドを並べて距離の番号を示し、エンドの絞り込みはどの距離にも効く", async () => {
+    // Given
+    const { user } = await openWith([
+      { scores: ["9"] },
+      { changes: { distance: 50 }, scores: ["8"] },
+      { changes: { distance: 70 }, scores: ["7", "7"] },
+    ]);
+    await toFilter(user);
+    const label = (number: number) =>
+      trend().queryByText(
+        t("analysisTrendDistance", { number: String(number) }),
+      );
+    expect(label(1)).toBeNull();
+
+    // When
+    await pressDistance(user, 3);
+
+    // Then
+    expect(trendPoints()).toEqual(
+      pointsOf([...sixEnds(1, "9"), ...sixEnds(3, "14")]),
+    );
+    expect(label(1)).toBeInTheDocument();
+    expect(label(3)).toBeInTheDocument();
+    await pick(user, "analysisEnd", "1");
+    expect(trendPoints()).toEqual(
+      pointsOf([
+        ["1-1", "9"],
+        ["3-1", "14"],
+      ]),
+    );
   });
 });

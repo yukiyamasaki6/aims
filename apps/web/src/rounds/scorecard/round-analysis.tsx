@@ -2,14 +2,17 @@ import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { DistanceInfo, lookupTargetFace } from "../parts";
 import {
+  compareDistancePosition,
+  endScores,
   type RoundState,
   scoreDistribution,
   type TargetFaceOption,
 } from "../rules";
 import { ScoreChart } from "./score-chart";
+import { TrendChart } from "./trend-chart";
 import type { useAnalysisSelection } from "./use-analysis-selection";
 
-// ラウンドの分析の表示。対象の距離の見出しと、分析条件で絞った矢の分析機能(得点分布)を置く。分析機能は矢を絞り込まない。
+// ラウンドの分析の表示。対象の距離の見出しと、分析条件で絞った矢の分析機能(得点分布、得点推移)を置く。分析機能は矢を絞り込まない。
 export function RoundAnalysis({
   state,
   targetFaces,
@@ -46,6 +49,19 @@ export function RoundAnalysis({
       : total === 0
         ? t("analysisNoShots")
         : null;
+  // 距離の番号は、ラウンドの中の射つ順である。
+  const ordered = [...state.distances].sort(compareDistancePosition);
+  const distanceNumbers = new Map(
+    scored.map((d) => [d.id, ordered.findIndex((o) => o.id === d.id) + 1]),
+  );
+  const cellsPerEnd = Math.max(
+    0,
+    ...scored.map((d) =>
+      shotNumbers.length === 0
+        ? d.arrows_per_end
+        : shotNumbers.filter((n) => n <= d.arrows_per_end).length,
+    ),
+  );
   // 射数/エンドと総エンド数は、対象の距離の全てで同じときだけ示す。
   const sameEnds = selected.every(
     (d) =>
@@ -74,6 +90,18 @@ export function RoundAnalysis({
         total={total}
         measure={selection.measure}
         onMeasureChange={selection.setMeasure}
+      />
+      <TrendChart
+        ends={endScores(scored, state.shots, {
+          shooter,
+          endNumbers,
+          shotNumbers,
+        })}
+        cellsPerEnd={cellsPerEnd}
+        distanceNumbers={distanceNumbers}
+        notice={notice}
+        measure={selection.trendMeasure}
+        onMeasureChange={selection.setTrendMeasure}
       />
     </div>
   );
