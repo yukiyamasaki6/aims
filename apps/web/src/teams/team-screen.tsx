@@ -29,10 +29,7 @@ import { TeamBody } from "./team-layout";
 import { TeamMemberList } from "./team-member-list";
 import { TeamNameForm } from "./team-name-form";
 import { TeamSettingsBody, TeamSettingsDialog } from "./team-settings-dialog";
-import {
-  TEAM_SETTINGS_ROUTE,
-  type TeamSettingsView,
-} from "./team-settings-location";
+import { TEAM_SETTINGS_ROUTE } from "./team-settings-location";
 import { useTeams, useTeamsNavigation } from "./teams-context";
 import { useTeamOperations } from "./use-team-operations";
 
@@ -79,7 +76,17 @@ function LoadedTeam({
     result.status === "ok" ? result.data : null,
     reload,
   );
-  const { view, dialog, closeDialog } = operations;
+  const {
+    view,
+    busy,
+    dialog,
+    closeDialog,
+    notices,
+    clearNotices,
+    changeMember,
+    notify,
+    openDialog,
+  } = operations;
   // チーム設定の開閉と分類は、URLのハッシュと履歴から決める。
   const route = useHashRoute(TEAM_SETTINGS_ROUTE);
   const { view: settingsView, move, close: closeSettings } = route;
@@ -94,10 +101,12 @@ function LoadedTeam({
     if (missing && settingsView !== null) void closeSettings();
   }, [missing, settingsView, closeSettings]);
 
-  // 確認のダイアログは、チーム設定と一緒に閉じる。送った操作は続ける。
+  // 確認のダイアログと失敗の通知は、チーム設定と一緒に閉じる。送った操作は続け、閉じた後に届いた失敗は捨てる。
   useEffect(() => {
-    if (settingsView === null && dialog !== null) closeDialog();
-  }, [settingsView, dialog, closeDialog]);
+    if (settingsView !== null) return;
+    if (dialog !== null) closeDialog();
+    if (notices.length > 0) clearNotices();
+  }, [settingsView, dialog, closeDialog, notices, clearNotices]);
 
   // 保存した後は、読み直しでチームの名前が変わるまで、保存した名前を表示する。
   const name =
@@ -110,11 +119,7 @@ function LoadedTeam({
         view && (
           <>
             {isTeamAdmin(view.team, view.selfId) && (
-              <TeamInviteButton
-                view={view}
-                busy={operations.busy}
-                reload={reload}
-              />
+              <TeamInviteButton view={view} busy={busy} reload={reload} />
             )}
             <TeamSettingsButton open={route.open} reload={reload} />
           </>
@@ -125,23 +130,73 @@ function LoadedTeam({
         {result.status !== "ok" ? (
           <FetchState view={result} retrying={retrying} onRetry={reload} />
         ) : view && name !== null ? (
-          <>
-            <TeamSettings
+          <TeamSettingsDialog
+            view={settingsView}
+            onMove={move}
+            onClose={() => void closeSettings()}
+          >
+            {settingsView === "members" && (
+              <TeamSettingsBody>
+                <TeamMemberList
+                  team={view.team}
+                  selfId={view.selfId}
+                  busy={busy}
+                  onChangeRole={(userId: string, role: TeamRole) =>
+                    void changeMember(
+                      "changeMemberRole",
+                      { userId, role },
+                      () => teams.setMemberRole(view.team.id, userId, role),
+                    )
+                  }
+                  onDemoteSelf={() =>
+                    isSoleAdmin(view.team, view.selfId)
+                      ? notify(t("soleAdminFailure.changeMemberRole"))
+                      : openDialog("demoteSelf")
+                  }
+                  onRemove={(userId) =>
+                    void changeMember(
+                      "removeMember",
+                      { userId, role: null },
+                      () => teams.removeMember(view.team.id, userId),
+                    )
+                  }
+                />
+              </TeamSettingsBody>
+            )}
+            {settingsView === "general" && (
+              <TeamSettingsBody>
+                <TeamGeneralSettings
+                  view={view}
+                  name={name}
+                  busy={busy}
+                  onEditName={() => move("name")}
+                  onLeave={() =>
+                    isSoleAdmin(view.team, view.selfId)
+                      ? notify(t("soleAdminFailure.leaveTeam"))
+                      : openDialog("leave")
+                  }
+                  onDelete={() => openDialog("delete")}
+                />
+              </TeamSettingsBody>
+            )}
+            {settingsView === "name" && (
+              <TeamNameForm
+                teamId={view.team.id}
+                name={name}
+                onRenamed={(next) =>
+                  setSaved({ name: next, from: view.team.name })
+                }
+                reload={reload}
+                onBack={route.back}
+              />
+            )}
+            <TeamDialogs
               view={view}
-              name={name}
-              settingsView={settingsView}
-              onMove={move}
-              onBack={route.back}
-              closeSettings={closeSettings}
               operations={operations}
-              onRenamed={(next) =>
-                setSaved({ name: next, from: view.team.name })
-              }
-              reload={reload}
+              closeSettings={closeSettings}
             />
-            {/* チーム設定が開いている間は、チーム設定の中に入れ子で出す。 */}
-            {settingsView === null && <TeamNotices operations={operations} />}
-          </>
+            <TeamNotices operations={operations} />
+          </TeamSettingsDialog>
         ) : (
           <p className="flex flex-1 items-center justify-center text-sm">
             {t("notFound")}
@@ -285,16 +340,14 @@ function TeamDialogs({
 // 確認の無い操作の失敗と、管理者が自分1人のときの直接の拒否を、1件1行で示すダイアログ。
 function TeamNotices({
   operations: { notices, clearNotices },
-  nested = false,
 }: {
   operations: Operations;
-  nested?: boolean;
 }) {
   const t = useTranslations("teams");
   return (
     // 開くのは示すものがあるときだけなので、開閉の知らせは閉じることである。
     <Dialog open={notices.length > 0} onOpenChange={clearNotices}>
-      <DialogContent nested={nested}>
+      <DialogContent nested>
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1 text-destructive text-sm">
             {notices.map((notice, index) => (
@@ -310,96 +363,5 @@ function TeamNotices({
         </div>
       </DialogContent>
     </Dialog>
-  );
-}
-
-// チーム設定と、その表示の中身と、その中で開くダイアログ。
-function TeamSettings({
-  view,
-  name,
-  settingsView,
-  onMove,
-  onBack,
-  closeSettings,
-  operations,
-  onRenamed,
-  reload,
-}: {
-  view: TeamView;
-  name: string;
-  settingsView: TeamSettingsView | null;
-  onMove: (view: TeamSettingsView) => void;
-  onBack: () => void;
-  closeSettings: () => Promise<void>;
-  operations: Operations;
-  onRenamed: (name: string) => void;
-  reload: () => void;
-}) {
-  const t = useTranslations("teams");
-  const teams = useTeams();
-  const { team, selfId } = view;
-  const { busy, changeMember, notify, openDialog } = operations;
-  return (
-    <TeamSettingsDialog
-      view={settingsView}
-      onMove={onMove}
-      onClose={() => void closeSettings()}
-    >
-      {settingsView === "members" && (
-        <TeamSettingsBody>
-          <TeamMemberList
-            team={team}
-            selfId={selfId}
-            busy={busy}
-            onChangeRole={(userId: string, role: TeamRole) =>
-              void changeMember("changeMemberRole", { userId, role }, () =>
-                teams.setMemberRole(team.id, userId, role),
-              )
-            }
-            onDemoteSelf={() =>
-              isSoleAdmin(team, selfId)
-                ? notify(t("soleAdminFailure.changeMemberRole"))
-                : openDialog("demoteSelf")
-            }
-            onRemove={(userId) =>
-              void changeMember("removeMember", { userId, role: null }, () =>
-                teams.removeMember(team.id, userId),
-              )
-            }
-          />
-        </TeamSettingsBody>
-      )}
-      {settingsView === "general" && (
-        <TeamSettingsBody>
-          <TeamGeneralSettings
-            view={view}
-            name={name}
-            busy={busy}
-            onEditName={() => onMove("name")}
-            onLeave={() =>
-              isSoleAdmin(team, selfId)
-                ? notify(t("soleAdminFailure.leaveTeam"))
-                : openDialog("leave")
-            }
-            onDelete={() => openDialog("delete")}
-          />
-        </TeamSettingsBody>
-      )}
-      {settingsView === "name" && (
-        <TeamNameForm
-          teamId={team.id}
-          name={name}
-          onRenamed={onRenamed}
-          reload={reload}
-          onBack={onBack}
-        />
-      )}
-      <TeamDialogs
-        view={view}
-        operations={operations}
-        closeSettings={closeSettings}
-      />
-      <TeamNotices operations={operations} nested />
-    </TeamSettingsDialog>
   );
 }

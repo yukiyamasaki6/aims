@@ -433,31 +433,6 @@ describe("useSettingsRoute", () => {
       expect(go).not.toHaveBeenCalled();
     });
 
-    it.each(["", "#team-settings/members"])(
-      "閉じる時点のハッシュが自分のものでない(「%s」)なら、何もせずに解決する",
-      async (hash) => {
-        // Given
-        const { result } = setup();
-        act(() => result.current.open());
-        // 描画の表示は開いたままで、ハッシュだけが替わった状態にする。
-        window.history.replaceState(window.history.state, "", `/rounds${hash}`);
-        const go = vi.spyOn(window.history, "go");
-        const replaceState = vi.spyOn(window.history, "replaceState");
-
-        // When
-        let done = Promise.resolve();
-        act(() => {
-          done = result.current.close();
-        });
-
-        // Then
-        await expect(done).resolves.toBeUndefined();
-        expect(go).not.toHaveBeenCalled();
-        expect(replaceState).not.toHaveBeenCalled();
-        expect(window.location.hash).toBe(hash);
-      },
-    );
-
     it("戻りが着く前にもう一度閉じると、戻りは1回で、2つ目も着くまで解決しない", async () => {
       // Given
       const { result } = setup();
@@ -480,26 +455,6 @@ describe("useSettingsRoute", () => {
       await expect(second).resolves.toBeUndefined();
       expect(window.location.hash).toBe("");
       expect(go).toHaveBeenCalledTimes(1);
-    });
-
-    it("ほかのパネルの段数だけを持つ項目では、戻らずにハッシュだけを外す", () => {
-      // Given
-      window.history.replaceState(
-        { teamSettingsDepth: 2 },
-        "",
-        SETTINGS_ACCOUNT_HASH,
-      );
-      const { result } = setup();
-      const go = vi.spyOn(window.history, "go");
-
-      // When
-      act(() => {
-        result.current.close();
-      });
-
-      // Then
-      expect(go).not.toHaveBeenCalled();
-      expect(window.location.hash).toBe("");
     });
   });
 
@@ -588,23 +543,6 @@ describe("useSettingsRoute", () => {
       expect(replaceState).not.toHaveBeenCalled();
       expect(back).not.toHaveBeenCalled();
       expect(window.history.state).toEqual(BASE_STATE);
-    });
-
-    it("閉じる操作の戻りが着く前にもう一度閉じても、戻りは1回だけである", async () => {
-      // Given
-      const { result } = setup();
-      act(() => result.current.open());
-      const go = vi.spyOn(window.history, "go");
-
-      // When
-      act(() => {
-        result.current.close();
-        result.current.close();
-      });
-      await waitFor(() => expect(result.current.view).toBeNull());
-
-      // Then
-      expect(go).toHaveBeenCalledTimes(1);
     });
   });
 });

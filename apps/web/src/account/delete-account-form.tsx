@@ -39,7 +39,7 @@ export function DeleteAccountForm({
   return (
     <ScreenFrame
       title={t("deleteAccountTitle")}
-      leading={<BackButton label={t("back")} onBack={onBack} />}
+      leading={<BackButton onBack={onBack} />}
     >
       <div className="h-full overflow-y-auto">
         <main className="mx-auto flex min-h-full max-w-sm flex-col items-center justify-center gap-4 p-8">

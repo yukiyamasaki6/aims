@@ -50,7 +50,6 @@ export function SignInForm({
       {flow.step === "code" && (
         <div className="flex w-full">
           <BackButton
-            label={t("back")}
             onBack={() => view.dispatch({ type: "emailStepReturned" })}
             disabled={flow.pending !== null}
           />

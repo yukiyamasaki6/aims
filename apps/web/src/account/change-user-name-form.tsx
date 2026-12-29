@@ -12,7 +12,6 @@ import { NameForm, useHydrated } from "@/ui";
 // onBack: 設定パネルの分類「アカウント」へ戻る。
 export function ChangeUserNameForm({ onBack }: { onBack: () => void }) {
   const t = useTranslations("profile");
-  const tAuth = useTranslations("auth");
   const userName = useUserName();
   const hydrated = useHydrated();
   // Strict Modeの再実行でも、表示されている間だけ真になる。
@@ -24,10 +23,7 @@ export function ChangeUserNameForm({ onBack }: { onBack: () => void }) {
     };
   }, []);
   return (
-    <ScreenFrame
-      title={t("userName")}
-      leading={<BackButton label={tAuth("back")} onBack={onBack} />}
-    >
+    <ScreenFrame title={t("userName")} leading={<BackButton onBack={onBack} />}>
       <div className="h-full overflow-y-auto">
         <main className="mx-auto flex min-h-full max-w-sm flex-col items-center justify-center gap-4 p-8">
           <div className="w-full">

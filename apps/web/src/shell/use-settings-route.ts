@@ -21,7 +21,6 @@ const SETTINGS_ROUTE: HashRouteRules<SettingsView> = {
   isItem: isSettingsItemView,
   rootView: "account",
   parentView: "account",
-  depthKey: "settingsDepth",
 };
 
 // 設定パネルの開閉と表示を、URLのハッシュと履歴から決める。サインイン後の画面の枠(入口)が1つ呼ぶ。

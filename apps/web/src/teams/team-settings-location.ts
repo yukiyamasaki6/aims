@@ -35,5 +35,4 @@ export const TEAM_SETTINGS_ROUTE: HashRouteRules<TeamSettingsView> = {
   isItem: (view) => view === "name",
   rootView: "members",
   parentView: "general",
-  depthKey: "teamSettingsDepth",
 };

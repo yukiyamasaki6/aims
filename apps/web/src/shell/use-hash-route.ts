@@ -6,7 +6,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 // view: 開いている表示。閉じているときはnull。
 // open: 根の表示で開く(履歴を1つ積む)。move: パネルの中で移る。項目の画面へは履歴を1つ積み、ほかの表示へは今の項目を置き換える。
 // back: 項目の画面からその戻り先へ戻る(履歴を1つ戻る)。
-// close: 起点まで履歴を戻して閉じる。自分のハッシュが外れて起点に居る状態になってから解決する。今のハッシュが自分のものでなければ、何もしない。
+// close: 起点まで履歴を戻して閉じる。パネルのハッシュが外れて起点に居る状態になってから解決する。
 // open・move・backは、今と同じ表示へは移らない。
 // 項目の処理中も、どの操作も受け付ける。表示が変わると項目の画面は外れ、実行中の処理の結果は画面に示さない(処理は止めない)。
 export type HashRoute<View> = {
@@ -26,7 +26,6 @@ type HashLocation<View> = {
 };
 
 // パネルごとの規則。描画ごとに変わらない定数で渡す。
-// depthKey: 履歴の項目の状態に、起点からの段数を持たせるキー。パネルごとに分け、ほかのパネルが積んだ項目を数えない。
 export type HashRouteRules<View> = {
   locationOf(hash: string): HashLocation<View>;
   hashOf(view: View): string;
@@ -34,11 +33,13 @@ export type HashRouteRules<View> = {
   rootView: View;
   // 項目の画面の戻り先。積んだ項目が無いときの`back`の置き換え先。
   parentView: View;
-  depthKey: string;
 };
 
 // 事前描画と水和では閉じている(枠は静的なため、開くのは水和の後)。
 const SERVER_HASH = "";
+
+// 履歴の項目の状態に、起点からの段数を持たせるキー。
+const DEPTH_KEY = "settingsDepth";
 
 function urlWithHash(hash: string): string {
   return window.location.pathname + window.location.search + hash;
@@ -72,7 +73,6 @@ function createHashHistory<View>({
   isItem,
   rootView,
   parentView,
-  depthKey,
 }: HashRouteRules<View>) {
   const store = createHashStore(onTraverse);
   const rootHash = hashOf(rootView);
@@ -83,7 +83,7 @@ function createHashHistory<View>({
   function currentDepth(): number {
     const state: unknown = window.history.state;
     if (typeof state !== "object" || state === null) return 0;
-    const depth = (state as Record<string, unknown>)[depthKey];
+    const depth = (state as Record<string, unknown>)[DEPTH_KEY];
     return typeof depth === "number" ? depth : 0;
   }
 
@@ -106,7 +106,7 @@ function createHashHistory<View>({
   // 今の段数に1を足した項目を積む。今と同じハッシュへは積まない。
   function push(hash: string) {
     if (closing || window.location.hash === hash) return;
-    const state = { [depthKey]: currentDepth() + 1 };
+    const state = { [DEPTH_KEY]: currentDepth() + 1 };
     window.history.pushState(state, "", urlWithHash(hash));
     store.notify();
   }
@@ -114,7 +114,7 @@ function createHashHistory<View>({
   // 履歴を増やさずに、ハッシュを書き換える。今の項目の段数は保つ。
   function replace(hash: string) {
     const depth = currentDepth();
-    const state = depth > 0 ? { [depthKey]: depth } : {};
+    const state = depth > 0 ? { [DEPTH_KEY]: depth } : {};
     window.history.replaceState(state, "", urlWithHash(hash));
     store.notify();
   }
@@ -142,8 +142,6 @@ function createHashHistory<View>({
     // 今の段数だけ戻って起点へ着き、起点のハッシュが自分のものなら外す(着いたときのpopstateで行う)。段数が0なら戻らずに外す。
     close(): Promise<void> {
       if (closing) return closing.done;
-      if (locationOf(window.location.hash).view === null)
-        return Promise.resolve();
       const depth = currentDepth();
       if (depth === 0) {
         removeHash();

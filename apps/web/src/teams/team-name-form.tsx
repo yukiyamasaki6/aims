@@ -46,10 +46,7 @@ export function TeamNameForm({
   }
 
   return (
-    <ScreenFrame
-      title={t("teamName")}
-      leading={<BackButton label={t("back")} onBack={onBack} />}
-    >
+    <ScreenFrame title={t("teamName")} leading={<BackButton onBack={onBack} />}>
       <div className="h-full overflow-y-auto">
         <main className="mx-auto flex min-h-full max-w-sm flex-col items-center justify-center gap-4 p-8">
           <div className="w-full">

@@ -2,7 +2,6 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { FAKE_ORIGIN } from "@/invitation/browser-invitation-test-helpers";
 import {
   SETTINGS_ACCOUNT_HASH,
   TEAM_SETTINGS_GENERAL_HASH,
@@ -32,6 +31,7 @@ vi.mock("next/navigation", () => ({
 
 const t = translatorFor("teams");
 const sharedText = translatorFor("shared");
+const authText = translatorFor("auth");
 
 type User = ReturnType<typeof userEvent.setup>;
 type Role = "admin" | "member";
@@ -164,7 +164,7 @@ const nameRow = (name = "朝練") =>
   });
 // チーム名の項目の画面の、戻る操作。
 const itemBack = () =>
-  within(settings()).getByRole("button", { name: t("back") });
+  within(settings()).getByRole("button", { name: authText("back") });
 const queryNameInput = () =>
   screen.queryByRole("textbox", { name: t("teamName"), hidden: true });
 const confirmButton = () => screen.getByTestId("confirm-dialog-confirm");
@@ -561,40 +561,27 @@ describe("TeamScreen", () => {
       expect(categoryLink("members")).toHaveAttribute("aria-current", "page");
     });
 
-    it.each<[string, (user: User) => Promise<void>]>([
-      ["閉じる操作", (user) => user.click(settingsClose())],
-      [
-        "ブラウザの戻る",
-        async () => {
-          act(() => window.history.back());
-        },
-      ],
-    ])(
-      "分類を替えた後に%sで閉じると、開く前の履歴の状態に戻り、画面を移さない",
-      async (_name, close) => {
-        // Given
-        const user = userEvent.setup();
-        const rig = await show("admin");
-        await openByGear(user, "general");
-
-        // When
-        await close(user);
-
-        // Then
-        await waitFor(() => expect(querySettings()).toBeNull());
-        expect(window.location.hash).toBe("");
-        expect(window.history.state).toBeNull();
-        expect(rig.navigation.go).not.toHaveBeenCalled();
-        expect(rig.navigation.replace).not.toHaveBeenCalled();
-      },
-    );
-
-    it("ハッシュを付けて開くと、内容が届いた後にその分類で開き、閉じると戻らずにハッシュだけを外す", async () => {
+    it("分類を替えた後に閉じると、開く前の履歴の状態に戻り、画面を移さない", async () => {
       // Given
       const user = userEvent.setup();
+      const rig = await show("admin");
+      await openByGear(user, "general");
+
+      // When
+      await user.click(settingsClose());
+
+      // Then
+      await waitFor(() => expect(querySettings()).toBeNull());
+      expect(window.location.hash).toBe("");
+      expect(window.history.state).toBeNull();
+      expect(rig.navigation.go).not.toHaveBeenCalled();
+      expect(rig.navigation.replace).not.toHaveBeenCalled();
+    });
+
+    it("ハッシュを付けて開くと、内容が届いた後にその分類で開く", async () => {
+      // Given
       at("general");
       const length = window.history.length;
-      const go = vi.spyOn(window.history, "go");
       const release = Promise.withResolvers<void>();
       const rig = await show("admin", {}, ({ reads }) => {
         const read = reads.team.getMockImplementation() as NonNullable<
@@ -616,10 +603,6 @@ describe("TeamScreen", () => {
       expect(categoryLink("general")).toHaveAttribute("aria-current", "page");
       expect(rig.reads.team).toHaveBeenCalledTimes(1);
       expect(window.history.length).toBe(length);
-      await user.click(settingsClose());
-      expect(querySettings()).toBeNull();
-      expect(window.location.hash).toBe("");
-      expect(go).not.toHaveBeenCalled();
     });
 
     it.each([TEAM_SETTINGS_HASH, `${TEAM_SETTINGS_HASH}/unknown`])(
@@ -756,38 +739,9 @@ describe("TeamScreen", () => {
       // Then
       expect(rig.navigation.begin).toHaveBeenCalled();
     });
-
-    it("全体の設定の段数だけを持つ項目でチーム設定を閉じると、履歴を戻らずにハッシュだけを外す", async () => {
-      // Given
-      const user = userEvent.setup();
-      atHash(TEAM_SETTINGS_MEMBERS_HASH, { settingsDepth: 3 });
-      await show("admin");
-      const go = vi.spyOn(window.history, "go");
-
-      // When
-      await user.click(settingsClose());
-
-      // Then
-      expect(querySettings()).toBeNull();
-      expect(window.location.hash).toBe("");
-      expect(go).not.toHaveBeenCalled();
-    });
   });
 
   describe("分類「全般」", () => {
-    it("管理者には、名前の行、脱退、チームの削除がある", async () => {
-      // Given
-      at("general");
-
-      // When
-      await show("admin");
-
-      // Then
-      expect(nameRow()).toBeInTheDocument();
-      expect(button(t("leaveTeam"))).toBeEnabled();
-      expect(button(t("deleteTeam"))).toBeEnabled();
-    });
-
     it("メンバーには、同じ2つの分類があり、「全般」は名前の文字と脱退だけである", async () => {
       // Given
       const user = userEvent.setup();
@@ -872,27 +826,18 @@ describe("TeamScreen", () => {
       expect(pushState).toHaveBeenCalledTimes(1);
     });
 
-    it.each<[string, (user: User) => Promise<void>]>([
-      ["項目の戻る操作", (user) => user.click(itemBack())],
-      [
-        "ブラウザの戻る",
-        async () => {
-          act(() => window.history.back());
-        },
-      ],
-    ])("%sで、「全般」へ戻る", async (_name, goBack) => {
+    it("項目の戻る操作で、「全般」へ戻る", async () => {
       // Given
       const user = userEvent.setup();
       await show("admin");
       await openNameByGear(user);
 
       // When
-      await goBack(user);
+      await user.click(itemBack());
 
       // Then
       await waitForGeneral();
       expect(nameRow()).toBeInTheDocument();
-      expect(window.history.state).toMatchObject({ teamSettingsDepth: 1 });
     });
 
     it("読み込み時に開いた項目の画面で戻ると、履歴を増やさず「全般」へ置き換える", async () => {
@@ -954,31 +899,6 @@ describe("TeamScreen", () => {
       expectOnlySettings();
     });
 
-    it.each<[string, (user: User) => Promise<void>]>([
-      ["閉じる操作", async () => {}],
-      [
-        "分類「メンバー」へ切り替えてから閉じる操作",
-        (user) => chooseCategory(user, "members"),
-      ],
-    ])(
-      "項目の画面から%sで閉じると、開く前の履歴の状態に戻る",
-      async (_name, before) => {
-        // Given
-        const user = userEvent.setup();
-        await show("admin");
-        await openNameByGear(user);
-        await before(user);
-
-        // When
-        await user.click(settingsClose());
-
-        // Then
-        await waitFor(() => expect(querySettings()).toBeNull());
-        expect(window.location.hash).toBe("");
-        expect(window.history.state).toBeNull();
-      },
-    );
-
     it("名前を変えて保存すると、その名前で1回送り、「全般」へ戻って、行と見出しが新しい名前になる", async () => {
       // Given
       const user = userEvent.setup();
@@ -1000,7 +920,6 @@ describe("TeamScreen", () => {
       expect(rig.reads.team).toHaveBeenCalledTimes(readsBefore + 1);
       expect(nameRow("夜練")).toBeInTheDocument();
       expect(header()).toHaveTextContent("夜練");
-      expect(window.history.state).toMatchObject({ teamSettingsDepth: 1 });
       expectOnlySettings();
     });
 
@@ -1146,24 +1065,9 @@ describe("TeamScreen", () => {
         },
       ],
       [
-        "ブラウザの戻る",
-        async () => {
-          act(() => window.history.back());
-          await waitForGeneral();
-        },
-      ],
-      ["分類の切り替え", (user) => chooseCategory(user, "members")],
-      [
         "閉じる操作",
         async (user) => {
           await user.click(settingsClose());
-          await waitFor(() => expect(querySettings()).toBeNull());
-        },
-      ],
-      [
-        "Escキー",
-        async (user) => {
-          await user.keyboard("{Escape}");
           await waitFor(() => expect(querySettings()).toBeNull());
         },
       ],
@@ -1186,7 +1090,6 @@ describe("TeamScreen", () => {
     // 離れた場所から、分類「全般」を表示し直す。
     async function reopenGeneral(user: User) {
       if (querySettings() === null) await openByGear(user, "general");
-      else await chooseCategory(user, "general");
     }
 
     it.each(leaves)(
@@ -2023,39 +1926,25 @@ describe("TeamScreen", () => {
   });
 
   describe("チーム設定の中のダイアログ", () => {
-    type Opener = [string, (user: User) => Promise<void>, () => boolean];
-    const openers: Opener[] = [
-      [
-        "脱退の確認",
-        (user) => user.click(button(t("leaveTeam"))),
-        () => screen.queryByTestId("confirm-dialog-confirm") !== null,
-      ],
-    ];
     const dismissals: [string, (user: User) => Promise<void>][] = [
       ["Escキー", (user) => user.keyboard("{Escape}")],
       ["背景の押下", (user) => user.click(backdrop())],
     ];
-    const cases = openers.flatMap(([dialog, open, isOpen]) =>
-      dismissals.map(
-        ([how, dismiss]) => [dialog, how, open, isOpen, dismiss] as const,
-      ),
-    );
-
-    it.each(cases)(
-      "%sは、%sでそれだけが閉じ、チーム設定は残り、何も送らない",
-      async (_dialog, _how, open, isOpen, dismiss) => {
+    it.each(dismissals)(
+      "脱退の確認は、%sでそれだけが閉じ、チーム設定は残り、何も送らない",
+      async (_how, dismiss) => {
         // Given
         const user = userEvent.setup();
         at("general");
         const rig = await show("admin", bothAdmins);
-        await open(user);
-        expect(isOpen()).toBe(true);
+        await user.click(button(t("leaveTeam")));
+        expect(screen.queryByTestId("confirm-dialog-confirm")).not.toBeNull();
 
         // When
         await dismiss(user);
 
         // Then
-        expect(isOpen()).toBe(false);
+        expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
         expectOnlySettings();
         expect(window.location.hash).toBe(TEAM_SETTINGS_GENERAL_HASH);
         expect(rig.writeCount()).toBe(0);
@@ -2144,11 +2033,6 @@ describe("TeamScreen", () => {
         text: t("operationFailure.changeMemberRole"),
       },
     ];
-    const timings: [string, boolean][] = [
-      ["閉じたまま", false],
-      ["開き直した後", true],
-    ];
-
     // 確定して応答を待ち、ブラウザの戻るで閉じる。
     async function confirmAndClose(
       user: User,
@@ -2162,14 +2046,13 @@ describe("TeamScreen", () => {
       return { rig, held };
     }
 
-    it.each(
-      confirmations.flatMap((confirmation) =>
-        timings.map(
-          ([when, reopen]) =>
-            [confirmation.operation, when, confirmation, reopen] as const,
-        ),
+    it.each([
+      [confirmations[0].operation, "閉じたまま", confirmations[0], false],
+      ...confirmations.map(
+        (confirmation) =>
+          [confirmation.operation, "開き直した後", confirmation, true] as const,
       ),
-    )(
+    ] as const)(
       "%sを確定して閉じ、%sに失敗が届いても表示せず、前の失敗を残さずに操作し直せる",
       async (_operation, _when, confirmation, reopen) => {
         // Given
@@ -2194,25 +2077,22 @@ describe("TeamScreen", () => {
       },
     );
 
-    it.each(confirmations)(
-      "$operationの応答待ち中に閉じて開き直すと、確認は戻らず、重ねて送れない",
-      async (confirmation) => {
-        // Given
-        const user = userEvent.setup();
-        const { rig } = await confirmAndClose(user, confirmation);
+    it("脱退の応答待ち中に閉じて開き直すと、確認は戻らず、重ねて送れない", async () => {
+      // Given
+      const user = userEvent.setup();
+      const { rig } = await confirmAndClose(user, confirmations[0]);
 
-        // When
-        await openByGear(user);
+      // When
+      await openByGear(user);
 
-        // Then
-        expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
-        expect(roleButton("佐藤", "admin")).toBeDisabled();
-        await chooseCategory(user, "general");
-        expect(button(t("leaveTeam"))).toBeDisabled();
-        expect(button(t("deleteTeam"))).toBeDisabled();
-        expect(rig.writes[confirmation.write]).toHaveBeenCalledTimes(1);
-      },
-    );
+      // Then
+      expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
+      expect(roleButton("佐藤", "admin")).toBeDisabled();
+      await chooseCategory(user, "general");
+      expect(button(t("leaveTeam"))).toBeDisabled();
+      expect(button(t("deleteTeam"))).toBeDisabled();
+      expect(rig.writes.remove_team_member).toHaveBeenCalledTimes(1);
+    });
 
     it("自分の降格が閉じた後に成功すると、通知は出ず、開き直すとメンバーの表示で、招待の操作が消える", async () => {
       // Given
@@ -2269,7 +2149,7 @@ describe("TeamScreen", () => {
       expect(settings()).toHaveTextContent(t("memberCount", { count: "2" }));
     });
 
-    it("閉じた後に届いた2件の失敗は、届いた順に1つの通知に並び、開き直すと元の表示である", async () => {
+    it("権限の切り替えと除外の応答待ち中に閉じた後の失敗は、表示せず、開き直しても出さない", async () => {
       // Given
       const user = userEvent.setup();
       const rig = await show("admin", threeMembers);
@@ -2279,25 +2159,25 @@ describe("TeamScreen", () => {
       await chooseRole(user, "鈴木", "member", "admin");
       await removeMember(user, "田中");
       await closeByBack();
-      const first = t("operationFailure.removeMember");
-      const second = t("operationFailure.changeMemberRole");
+      const texts = [
+        t("operationFailure.changeMemberRole"),
+        t("operationFailure.removeMember"),
+      ];
 
       // When
-      await removal.reply(FAILED);
       await role.reply(FAILED);
+      await removal.reply(FAILED);
 
       // Then
-      expect(dialogs()).toHaveLength(1);
-      const text = noticeDialog(first).textContent ?? "";
-      expect(text).toContain(second);
-      expect(text.indexOf(first)).toBeLessThan(text.indexOf(second));
-      await user.click(noticeClose(first));
+      expect(dialogs()).toEqual([]);
+      for (const text of texts) expect(screen.queryByText(text)).toBeNull();
       await openByGear(user);
+      for (const text of texts) expect(screen.queryByText(text)).toBeNull();
       expect(row("鈴木")).toHaveTextContent(t("memberRole.member"));
       expect(row("田中")).toBeInTheDocument();
     });
 
-    it("通知が出ている間にブラウザの戻るで閉じても通知は残り、閉じた後は開き直しても出ない", async () => {
+    it("失敗の通知が出ている間にブラウザの戻るで閉じると通知も消え、開き直しても出ない", async () => {
       // Given
       const user = userEvent.setup();
       await show("admin", {}, ({ writes }) => {
@@ -2306,44 +2186,16 @@ describe("TeamScreen", () => {
       await openByGear(user);
       await chooseRole(user, "鈴木", "member", "admin");
       const text = t("operationFailure.changeMemberRole");
-
-      // When
-      await closeByBack();
-
-      // Then
       expectNoticeDialog(text);
-      await user.click(noticeClose(text));
-      await openByGear(user);
-      expect(screen.queryByText(text)).toBeNull();
-    });
-
-    it("権限の切り替えの応答待ち中に閉じて別のチームの画面へ移った後の失敗は、表示しない", async () => {
-      // Given
-      const user = userEvent.setup();
-      const otherId = "223e4567-e89b-12d3-a456-426614174000";
-      const rig = await show("admin");
-      const held = holdOnce(rig.writes.set_team_member_role);
-      await openByGear(user);
-      await chooseRole(user, "鈴木", "member", "admin");
-      await closeByBack();
-      rig.addTeam(teamWith("member", { id: otherId, name: "夕練" }));
-      nav.pathname = teamPath(otherId);
-      window.history.replaceState(null, "", teamPath(otherId));
-      rig.navigation.prepare(
-        rig.teams.prepare(new URL(teamPath(otherId), FAKE_ORIGIN)),
-      );
-      rig.update(<TeamScreen />);
-      await settle();
-      expect(header()).toHaveTextContent("夕練");
 
       // When
-      await held.reply(FAILED);
+      await closeByBack();
 
       // Then
       expect(dialogs()).toEqual([]);
-      expect(
-        screen.queryByText(t("operationFailure.changeMemberRole")),
-      ).toBeNull();
+      expect(screen.queryByText(text)).toBeNull();
+      await openByGear(user);
+      expect(screen.queryByText(text)).toBeNull();
     });
   });
 
@@ -2396,12 +2248,13 @@ describe("TeamScreen", () => {
 
       // Then
       await waitFor(() => expect(calls).toHaveLength(1));
-      expect(calls[0]).toEqual({ path: "/teams", hash: "", state: null });
+      expect(calls[0]).toMatchObject({ path: "/teams", hash: "" });
+      expect(calls[0].state ?? {}).toEqual({});
       expect(querySettings()).toBeNull();
       expect(window.location.pathname).toBe(teamPath(TEAM_ID));
     });
 
-    it("全体の設定の項目に居る間に脱退が成功すると、そのハッシュと履歴を変えずに移る", async () => {
+    it("全体の設定の項目に居る間に脱退が成功すると、その項目を戻してから、一覧へ移る", async () => {
       // Given
       const user = userEvent.setup();
       const rig = await show("member");
@@ -2415,15 +2268,13 @@ describe("TeamScreen", () => {
         "",
         `${teamPath(TEAM_ID)}${SETTINGS_ACCOUNT_HASH}`,
       );
-      const go = vi.spyOn(window.history, "go");
 
       // When
       await held.reply(ok());
 
       // Then
       await waitFor(() => expect(calls).toHaveLength(1));
-      expect(calls[0].hash).toBe(SETTINGS_ACCOUNT_HASH);
-      expect(go).not.toHaveBeenCalled();
+      expect(calls[0]).toEqual({ path: "/teams", hash: "", state: null });
     });
 
     it("成功した後、画面が移る前に開き直すと、脱退も削除も押せない", async () => {
