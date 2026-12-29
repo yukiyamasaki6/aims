@@ -1,16 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
   type Distance,
-  distanceCombinations,
   distanceSubtotal,
   endSubtotal,
+  isSameCondition,
   type ScoringTargetFace,
   type Shot,
   scoreDistribution,
   scoreKeysFor,
   scoreStatistics,
+  selectedDistances,
+  selectedNumbers,
   summarizeDistance,
   summarizeRound,
+  toggleDistance,
+  toggleNumber,
 } from ".";
 
 // 公開の契約(的の型)から、採点に使うリングの型を得る。
@@ -530,57 +534,145 @@ describe("distanceSubtotal", () => {
   });
 });
 
-describe("distanceCombinations", () => {
-  // まとめた組み合わせを、含む距離のIDの並びにする。
-  const idsOf = (distances: Distance[]) =>
-    distanceCombinations(distances).map((c) => c.distances.map((d) => d.id));
+describe("isSameCondition", () => {
+  const base = distance("d-1", "a", "face-x");
+  const other = distance("d-2", "b", "face-x");
 
-  it("的・距離・Marked/Unmarkedが同じ距離は、エンドの構成が違ってもまとめ、先に射つ距離の順に並べる", () => {
+  it("的・距離・Marked/Unmarkedが同じ距離は、エンドの構成が違っても同じ条件である", () => {
     // Given
-    const distances = [
-      distance("d-3", "c", "face-x"),
-      distance("d-2", "b", "face-no-x"),
-      { ...distance("d-1", "a", "face-x"), total_ends: 12, arrows_per_end: 3 },
-    ];
+    const differentEnds = { ...other, total_ends: 12, arrows_per_end: 3 };
 
     // When
-    const ids = idsOf(distances);
+    const same = isSameCondition(base, differentEnds);
 
     // Then
-    expect(ids).toEqual([["d-1", "d-3"], ["d-2"]]);
+    expect(same).toBe(true);
   });
 
   it.each([
     ["的", { target_face_id: "face-no-x" }],
     ["距離", { distance: 50 }],
     ["Marked/Unmarked", { is_marked: false }],
-  ])("%sだけが違う距離は、まとめない", (_label, difference) => {
+  ])("%sだけが違う距離は、同じ条件でない", (_label, difference) => {
     // Given
-    const distances = [
-      distance("d-1", "a", "face-x"),
-      { ...distance("d-2", "b", "face-x"), ...difference },
-    ];
+    const changed = { ...other, ...difference };
 
     // When
-    const ids = idsOf(distances);
+    const same = isSameCondition(base, changed);
 
     // Then
-    expect(ids).toEqual([["d-1"], ["d-2"]]);
+    expect(same).toBe(false);
   });
 
-  it("距離(m)を決めていない距離は、的とUnmarkedが同じでもまとめない", () => {
+  it("距離(m)を決めていない距離は、自身とだけ同じ条件である", () => {
     // Given
     const unknown = { distance: null, is_marked: false };
-    const distances = [
-      { ...distance("d-1", "a", "face-x"), ...unknown },
-      { ...distance("d-2", "b", "face-x"), ...unknown },
-    ];
+    const first = { ...base, ...unknown };
 
     // When
-    const ids = idsOf(distances);
+    const results = [
+      isSameCondition(first, first),
+      isSameCondition(first, { ...other, ...unknown }),
+    ];
 
     // Then
-    expect(ids).toEqual([["d-1"], ["d-2"]]);
+    expect(results).toEqual([true, false]);
+  });
+});
+
+describe("selectedDistances", () => {
+  // 射つ順はd-1、d-2、d-3。d-2だけ条件が違う。
+  const distances = [
+    distance("d-3", "c", "face-x"),
+    distance("d-2", "b", "face-no-x"),
+    distance("d-1", "a", "face-x"),
+  ];
+
+  it.each([
+    ["何も選んでいなければ、先頭の距離", [], ["d-1"]],
+    ["選んだ距離が残っていなければ、先頭の距離", ["gone"], ["d-1"]],
+    ["同じ条件の選択は、射つ順で全て", ["d-3", "d-1"], ["d-1", "d-3"]],
+    ["無くなった距離は除いたもの", ["gone", "d-3"], ["d-3"]],
+    [
+      "条件が揃わなければ、射つ順で最初の距離と同じ条件のもの",
+      ["d-3", "d-2"],
+      ["d-2"],
+    ],
+  ])("%sを返す", (_label, chosen, expected) => {
+    // Given
+
+    // When
+    const selected = selectedDistances(distances, chosen);
+
+    // Then
+    expect(selected.map((d) => d.id)).toEqual(expected);
+  });
+
+  it("距離が無ければ、何も返さない", () => {
+    // Given
+
+    // When
+    const selected = selectedDistances([], ["d-1"]);
+
+    // Then
+    expect(selected).toEqual([]);
+  });
+});
+
+describe("toggleDistance", () => {
+  const first = distance("d-1", "a", "face-x");
+  const second = distance("d-2", "b", "face-x");
+  const different = distance("d-3", "c", "face-no-x");
+
+  it.each([
+    ["同じ条件の距離を押すと、足す", [first], second, ["d-1", "d-2"]],
+    ["選んでいる距離を押すと、外す", [first, second], first, ["d-2"]],
+    ["最後の1つを押しても、外さない", [first], first, ["d-1"]],
+    [
+      "条件が違う距離を押すと、その距離だけにする",
+      [first, second],
+      different,
+      ["d-3"],
+    ],
+  ])("%s", (_label, selected, pressed, expected) => {
+    // Given
+
+    // When
+    const ids = toggleDistance(selected, pressed);
+
+    // Then
+    expect(ids).toEqual(expected);
+  });
+});
+
+describe("selectedNumbers", () => {
+  it.each([
+    ["対象の最大までを小さい順に返す", [5, 3, 1], 3, [1, 3]],
+    ["1つも無ければ空(全)を返す", [5], 3, []],
+  ])("選んだ番号のうち、%s", (_label, chosen, max, expected) => {
+    // Given
+
+    // When
+    const numbers = selectedNumbers(chosen, max);
+
+    // Then
+    expect(numbers).toEqual(expected);
+  });
+});
+
+describe("toggleNumber", () => {
+  it.each([
+    ["選んでいない番号を押すと、足す", [1], 2, [1, 2]],
+    ["選んでいる番号を押すと、外す", [1, 2], 1, [2]],
+    ["最後の番号を押すと、空(全)になる", [1], 1, []],
+  ])("%s", (_label, selected, pressed, expected) => {
+    // Given
+
+    // When
+    const numbers = toggleNumber(selected, pressed);
+
+    // Then
+    expect(numbers).toEqual(expected);
   });
 });
 

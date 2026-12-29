@@ -55,6 +55,16 @@ test("記録の途中で分析に切り替えると書いた点数の分布が�
   // 分析を表示してブラウザの戻るを押すと、ホームへ移る。
   await view("analysis").click();
   await expect(total).toHaveText(arrows(2));
+
+  // 分析条件の領域を開いて射順で絞り、「全」で戻す。
+  await page
+    .getByRole("button", { name: roundsText("analysisFilterTitle") })
+    .click();
+  await page.getByTestId("analysis-shot-number-2").click();
+  await expect(total).toHaveText(arrows(1));
+  await page.getByTestId("analysis-shot-number-all").click();
+  await expect(total).toHaveText(arrows(2));
+
   await page.goBack();
   await expect(page).toHaveURL(/\/rounds$/);
 });

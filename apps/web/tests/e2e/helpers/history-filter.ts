@@ -10,15 +10,13 @@ export async function openFilter(page: Page) {
   await expect(page.getByTestId("history-controls")).toBeVisible();
 }
 
-// 検索を押す。縦長では検索で閉じ、横長では開いたままのため、ヘッダーのフィルターで閉じて、パネルが閉じるまで待つ。
+// 検索を押す。検索では閉じないので、ヘッダーのフィルターで閉じて、パネルが閉じるまで待つ。
 export async function applyFilter(page: Page) {
-  const size = page.viewportSize();
-  const landscape = size !== null && size.width > size.height;
   await page
     .getByTestId("history-controls-apply")
     .filter({ visible: true })
     .click();
-  if (landscape) await page.getByTestId("history-controls-toggle").click();
+  await page.getByTestId("history-controls-toggle").click();
   await expect(
     page.getByRole("region", { name: roundsText("historyFilterTitle") }),
   ).toBeHidden();

@@ -59,17 +59,21 @@ export {
 } from "./round";
 export {
   distanceArrows,
-  distanceCombinations,
   distanceSubtotal,
   endSubtotal,
+  isSameCondition,
   MISS_SCORE,
   type ScoreSummary,
   type ScoringTargetFace,
   scoreDistribution,
   scoreKeysFor,
   scoreStatistics,
+  selectedDistances,
+  selectedNumbers,
   summarizeDistance,
   summarizeRound,
+  toggleDistance,
+  toggleNumber,
 } from "./scoring";
 export {
   isSameCell,

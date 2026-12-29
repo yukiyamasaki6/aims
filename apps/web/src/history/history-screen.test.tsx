@@ -497,7 +497,7 @@ describe("HistoryScreen", () => {
     });
 
     describe("検索", () => {
-      it("変えた値は検索を押すまで取得せず、検索すると、その条件で先頭から取得し、記憶へ書き、縦長では閉じる", async () => {
+      it("変えた値は検索を押すまで取得せず、検索すると、その条件で先頭から取得し、記憶へ書き、縦長でも閉じない", async () => {
         // Given
         const user = await renderOpenedHistory();
         await chooseFilter(
@@ -531,7 +531,7 @@ describe("HistoryScreen", () => {
         });
         expect(loadList()).toHaveBeenLastCalledWith(applied, null);
         expect(memory.stored()).toEqual(applied);
-        expect(panel()).toBeNull();
+        expect(panel()).toBeInTheDocument();
       });
 
       it("横長で検索すると、開いたまま下書きを保ち、条件を確定する", async () => {
@@ -557,7 +557,6 @@ describe("HistoryScreen", () => {
 
       it("期間を入れて検索すると、その期間で取得し、空にすると指定なしに戻る", async () => {
         // Given
-        viewport.setLandscape(true);
         await renderOpenedHistory();
         fireEvent.change(dateInput("dateFrom"), {
           target: { value: "2026-01-01" },
@@ -636,7 +635,6 @@ describe("HistoryScreen", () => {
 
       it("リセットすると下書きが既定に戻り、閉じず、検索すると既定の条件で取得する", async () => {
         // Given
-        viewport.setLandscape(true);
         remember({
           format: "indoor",
           category: "match",

@@ -2,14 +2,20 @@
 
 import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import {
   ROUND_ASSIGN_PARAM,
   ROUND_ASSIGN_VALUE,
   ROUNDS_PATH,
   roundPath,
 } from "@/routes";
-import { Button, ConfirmDialog, SegmentedControl } from "@/ui";
+import {
+  Button,
+  ConfirmDialog,
+  FilterPanel,
+  FilterToggle,
+  SegmentedControl,
+} from "@/ui";
 import { useRoundRecords } from "../ledger";
 import { RoundMembersDialog } from "../membership";
 import { useRoundOrigin } from "../parts";
@@ -23,6 +29,7 @@ import {
   summarizeRound,
   type TargetFaceOption,
 } from "../rules";
+import { AnalysisFilter } from "./analysis-filter";
 import { BlankBaleCounter } from "./blank-bale-counter";
 import { DistanceCard, TopScores } from "./distance-card";
 import { DistanceDialog } from "./distance-dialog";
@@ -71,6 +78,7 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
   const [view, setView] = useState<DetailView>("record");
   const analysisSelection = useAnalysisSelection(state);
   const analysis = view === "analysis";
+  const filterId = useId();
   // テンキーの中身と射手の選択欄。指すマスがあるか、格納の動きの間(直近の距離を保持)だけ付く。一度も指していないときは距離が無く、付かない。
   const distance = keypad.keypadDistance;
   const keypadContent = (topRow: ReactNode) =>
@@ -102,6 +110,13 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
       }
       actions={
         <ScorecardActions
+          analysisFilter={
+            analysis && {
+              panelId: filterId,
+              open: analysisSelection.open,
+              onToggle: analysisSelection.toggleOpen,
+            }
+          }
           roundId={roundId}
           state={state}
           targetFaces={targetFaces}
@@ -150,15 +165,12 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
             )}
           </div>
           {analysis && (
-            <main className="absolute inset-0 overflow-y-auto bg-background">
-              <div className="mx-auto flex w-full max-w-xl flex-col gap-4 px-8 pt-4 pb-8">
-                <RoundAnalysis
-                  state={state}
-                  targetFaces={targetFaces}
-                  selection={analysisSelection}
-                />
-              </div>
-            </main>
+            <AnalysisView
+              panelId={filterId}
+              state={state}
+              targetFaces={targetFaces}
+              selection={analysisSelection}
+            />
           )}
         </div>
         {readOnly && <ReadOnlyOwners owners={state.owners} />}
@@ -172,6 +184,47 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
         )}
       </div>
     </DetailFrame>
+  );
+}
+
+// 分析の表示。条件の領域(縦長は上、横長は右の列)と、スクロールする分析を並べる。距離が無ければ、領域を置かない。
+function AnalysisView({
+  panelId,
+  state,
+  targetFaces,
+  selection,
+}: {
+  panelId: string;
+  state: RoundState;
+  targetFaces: TargetFaceOption[];
+  selection: ReturnType<typeof useAnalysisSelection>;
+}) {
+  const t = useTranslations("rounds");
+  return (
+    <div className="@container absolute inset-0 flex min-h-0 flex-col bg-background landscape:flex-row">
+      {state.distances.length > 0 && (
+        <FilterPanel
+          label={t("analysisFilterTitle")}
+          open={selection.open}
+          panelId={panelId}
+        >
+          <AnalysisFilter
+            state={state}
+            targetFaces={targetFaces}
+            selection={selection}
+          />
+        </FilterPanel>
+      )}
+      <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-xl flex-col gap-4 px-8 pt-4 pb-8">
+          <RoundAnalysis
+            state={state}
+            targetFaces={targetFaces}
+            selection={selection}
+          />
+        </div>
+      </main>
+    </div>
   );
 }
 
@@ -238,20 +291,35 @@ function ScrollArea({
   );
 }
 
-// ヘッダーの操作。プリセットとして保存(近射では出さない)と、(読むだけでなければ)招待とラウンドのメニュー。
+// ヘッダーの操作。分析では分析条件の開閉(距離があるとき)、記録ではプリセットとして保存(近射では出さない)と、(読むだけでなければ)招待とラウンドのメニュー。
 function ScorecardActions({
   roundId,
   state,
   targetFaces,
   onShooters,
-}: ScorecardProps & { onShooters: () => void }) {
+  analysisFilter,
+}: ScorecardProps & {
+  onShooters: () => void;
+  // 分析を表示している間の、分析条件の領域の開閉。
+  analysisFilter:
+    | false
+    | { panelId: string; open: boolean; onToggle: () => void };
+}) {
+  const t = useTranslations("rounds");
   const records = useRoundRecords();
   const { navigation } = useScorecardDeps();
   const origin = useRoundOrigin();
   const target = state.mode === "target";
   return (
     <>
-      {target && (
+      {analysisFilter && state.distances.length > 0 && (
+        <FilterToggle
+          label={t("analysisFilterTitle")}
+          {...analysisFilter}
+          testId="analysis-filter-toggle"
+        />
+      )}
+      {!analysisFilter && target && (
         <SavePresetDialog
           roundName={state.roundConfig.name}
           format={state.roundConfig.format}

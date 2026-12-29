@@ -118,10 +118,43 @@ async function choose(user: User, name: string) {
 const toAnalysis = (user: User) => choose(user, t("detailViewOption.analysis"));
 const toRecord = (user: User) => choose(user, t("detailViewOption.record"));
 
-const tabNames = () => screen.getAllByRole("tab").map((tab) => tab.textContent);
+const filterToggle = () =>
+  screen.getByRole("button", { name: t("analysisFilterTitle") });
 
-const distanceTab = (number: number, distance: string) =>
-  t("analysisDistanceTab", { number: String(number), distance });
+// 分析を表示して、分析条件の領域を開く。
+async function toFilter(user: User) {
+  await toAnalysis(user);
+  await user.click(filterToggle());
+}
+
+const distanceButton = (number: number) =>
+  screen.getByTestId(`analysis-distance-${number}`);
+
+async function pressDistance(user: User, number: number) {
+  await user.click(distanceButton(number));
+}
+
+// 押されている距離の番号。
+const chosenDistances = () =>
+  screen
+    .getAllByTestId(/^analysis-distance-\d+$/)
+    .flatMap((button, index) =>
+      button.getAttribute("aria-pressed") === "true" ? [index + 1] : [],
+    );
+
+type NumberCondition = "analysisShotNumber" | "analysisEnd";
+
+const filter = (name: NumberCondition) =>
+  within(screen.getByRole("group", { name: t(name) }));
+
+async function pick(user: User, name: NumberCondition, option: string) {
+  await user.click(filter(name).getByRole("button", { name: option }));
+}
+
+const pressedNumbers = (name: NumberCondition) =>
+  filter(name)
+    .getAllByRole("button", { pressed: true })
+    .map((button) => button.textContent);
 
 const arrows = (count: number) => `${t("analysisArrowCount")}${count}`;
 
@@ -175,6 +208,22 @@ describe("記録と分析の切り替え", () => {
     expect(screen.getByTestId("complete-round-button")).not.toBeVisible();
   });
 
+  it("「プリセット」は記録にだけ出し、分析では分析条件を開くボタンを出す", async () => {
+    // Given
+    const { user } = await openWith([{}]);
+    expect(screen.getByTestId("save-as-preset-trigger")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: t("analysisFilterTitle") }),
+    ).toBeNull();
+
+    // When
+    await toAnalysis(user);
+
+    // Then
+    expect(screen.queryByTestId("save-as-preset-trigger")).toBeNull();
+    expect(filterToggle()).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("分析を見て記録へ戻ると、指すマス・テンキー・戻せる内容・記録する射手がそのままである", async () => {
     // Given
     const { user } = await openWith([{}]);
@@ -215,7 +264,7 @@ describe("記録と分析の切り替え", () => {
     expect(keypadIsOpen()).toBe(false);
   });
 
-  it("距離の無いラウンドは分析で距離が無いことを示し、記録へ戻っても閉じた設定のダイアログは開かない", async () => {
+  it("距離の無いラウンドは分析で距離が無いことを示して条件のボタンを出さず、記録へ戻っても閉じた設定のダイアログは開かない", async () => {
     // Given
     const { user } = await renderScorecard({
       prepare: (ledger) =>
@@ -225,6 +274,9 @@ describe("記録と分析の切り替え", () => {
     await user.keyboard("{Escape}");
     await toAnalysis(user);
     expect(screen.getByText(t("analysisNoDistances"))).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: t("analysisFilterTitle") }),
+    ).toBeNull();
 
     // When
     await toRecord(user);
@@ -304,7 +356,7 @@ describe("記録と分析の切り替え", () => {
 });
 
 describe("得点分布", () => {
-  it("距離ごとの先頭の距離を、点数の低い順の全ての列と、棒の上の本数と、最大の本数に合わせた棒の高さで表示する", async () => {
+  it("はじめは先頭の距離を、点数の低い順の全ての列と、棒の上の本数と、最大の本数に合わせた棒の高さで表示する", async () => {
     // Given
     const { user } = await openWith([
       { scores: ["9", "9", "X"] },
@@ -316,12 +368,8 @@ describe("得点分布", () => {
 
     // Then
     expect(
-      screen.getByRole("radio", { name: t("analysisUnit.distance") }),
-    ).toBeChecked();
-    expect(
       screen.getByRole("radio", { name: t("analysisMeasure.count") }),
     ).toBeChecked();
-    expect(tabNames()).toEqual([distanceTab(1, "70m"), distanceTab(2, "50m")]);
     expect(screen.getAllByTestId("analysis-distribution")).toHaveLength(1);
     expect(
       screen
@@ -370,45 +418,6 @@ describe("得点分布", () => {
     );
   });
 
-  it("タブを押すと、その距離の分布に切り替わる", async () => {
-    // Given
-    const { user } = await openWith([
-      { scores: ["9", "9"] },
-      { scores: ["8"] },
-    ]);
-    await toAnalysis(user);
-
-    // When
-    await user.click(screen.getByRole("tab", { name: distanceTab(2, "70m") }));
-
-    // Then
-    expect(total()).toHaveTextContent(arrows(1));
-    expect(barLabel("8")).toBe("1");
-  });
-
-  it("単位が条件のときは、同じ距離と的の距離の矢をまとめ、選んだ対象を単位ごとに覚える", async () => {
-    // Given
-    const { user } = await openWith([
-      { scores: ["9"] },
-      { changes: { distance: 50 }, scores: ["8", "8", "8"] },
-      { changes: { distance: 70 }, scores: ["7"] },
-    ]);
-    await toAnalysis(user);
-    await user.click(screen.getByRole("tab", { name: distanceTab(2, "50m") }));
-    await choose(user, t("analysisUnit.combination"));
-    expect(screen.getAllByRole("tab")).toHaveLength(2);
-    expect(total()).toHaveTextContent(arrows(2));
-
-    // When
-    await choose(user, t("analysisUnit.distance"));
-
-    // Then
-    expect(
-      screen.getByRole("tab", { name: distanceTab(2, "50m") }),
-    ).toHaveAttribute("aria-selected", "true");
-    expect(total()).toHaveTextContent(arrows(3));
-  });
-
   it("記録で書いた点数は、分析に切り替えるとすぐ数える", async () => {
     // Given
     const { user } = await openWith([{ scores: ["9"] }]);
@@ -423,15 +432,110 @@ describe("得点分布", () => {
     expect(total()).toHaveTextContent(arrows(2));
     expect(barLabel("8")).toBe("1");
   });
+});
 
-  it("選んでいた距離が削除されると、先頭の距離に戻る", async () => {
+describe("分析条件の領域", () => {
+  it("はじめは閉じていて、ヘッダーのボタンで開閉し、Escでは閉じない", async () => {
     // Given
-    const { user, records } = await openWith([
-      { scores: ["9"] },
-      { changes: { distance: 50 }, scores: ["8", "8"] },
-    ]);
+    const { user } = await openWith([{}]);
     await toAnalysis(user);
-    await user.click(screen.getByRole("tab", { name: distanceTab(2, "50m") }));
+    const region = () =>
+      screen.queryByRole("region", { name: t("analysisFilterTitle") });
+    expect(region()).toBeNull();
+
+    // When
+    await user.click(filterToggle());
+    await user.keyboard("{Escape}");
+
+    // Then
+    expect(region()).toBeInTheDocument();
+    expect(filterToggle()).toHaveAttribute("aria-expanded", "true");
+    await user.click(filterToggle());
+    expect(region()).toBeNull();
+  });
+
+  it("開閉と選んだ条件は、記録と分析を切り替えても保つ", async () => {
+    // Given
+    const { user } = await openWith([{ scores: ["9"] }]);
+    await toFilter(user);
+    await pick(user, "analysisShotNumber", "2");
+    await toRecord(user);
+
+    // When
+    await toAnalysis(user);
+
+    // Then
+    expect(filterToggle()).toHaveAttribute("aria-expanded", "true");
+    expect(pressedNumbers("analysisShotNumber")).toEqual(["2"]);
+  });
+});
+
+describe("対象の距離", () => {
+  // 1・3距離目は70mで同じ条件、2距離目は50mである。
+  async function openThree() {
+    const view = await openWith([
+      { scores: ["9"] },
+      { changes: { distance: 50 }, scores: ["8", "8", "8"] },
+      { changes: { distance: 70 }, scores: ["7", "7"] },
+    ]);
+    await toFilter(view.user);
+    return view;
+  }
+
+  it("はじめは先頭の距離だけを選び、条件が違う距離は、そのことを支援技術にも伝える", async () => {
+    // Given
+
+    // When
+    await openThree();
+
+    // Then
+    expect(chosenDistances()).toEqual([1]);
+    expect(distanceButton(1)).toHaveTextContent(
+      t("analysisDistanceOption", {
+        number: "1",
+        distance: "70m",
+        size: t("targetFaceSize", { size: "122" }),
+      }),
+    );
+    const other = t("analysisOtherCondition");
+    expect(distanceButton(2)).toHaveTextContent(other);
+    expect(distanceButton(3)).not.toHaveTextContent(other);
+  });
+
+  it("条件が同じ距離は足して矢を合わせ、もう一度押すと外し、最後の1つは外せない", async () => {
+    // Given
+    const { user } = await openThree();
+
+    // When
+    await pressDistance(user, 3);
+
+    // Then
+    expect(chosenDistances()).toEqual([1, 3]);
+    expect(total()).toHaveTextContent(arrows(3));
+    await pressDistance(user, 1);
+    expect(chosenDistances()).toEqual([3]);
+    await pressDistance(user, 3);
+    expect(chosenDistances()).toEqual([3]);
+    expect(total()).toHaveTextContent(arrows(2));
+  });
+
+  it("条件が違う距離を押すと、その距離だけに切り替わる", async () => {
+    // Given
+    const { user } = await openThree();
+    await pressDistance(user, 3);
+
+    // When
+    await pressDistance(user, 2);
+
+    // Then
+    expect(chosenDistances()).toEqual([2]);
+    expect(total()).toHaveTextContent(arrows(3));
+  });
+
+  it("選んでいた距離が削除されると、先頭の距離を選ぶ", async () => {
+    // Given
+    const { user, records } = await openThree();
+    await pressDistance(user, 2);
 
     // When
     act(() => {
@@ -439,88 +543,50 @@ describe("得点分布", () => {
     });
 
     // Then
-    expect(
-      screen.getByRole("tab", { name: distanceTab(1, "70m") }),
-    ).toHaveAttribute("aria-selected", "true");
+    expect(chosenDistances()).toEqual([1]);
     expect(total()).toHaveTextContent(arrows(1));
   });
-});
-
-describe("対象の要約", () => {
-  const ends = t("distanceEnds", { arrowsPerEnd: "6", totalEnds: "6" });
-  const size = t("targetFaceSize", { size: "122" });
 
   it.each([
-    ["距離", "distance" as const, true],
-    ["条件", "combination" as const, false],
+    ["全て同じなら出す", 6, true],
+    ["違うものがあれば出さない", 3, false],
   ])(
-    "単位が%sのとき、距離と的を出し、射数とエンド数は単位が距離のときだけ出す",
-    async (_label, unit, showsEnds) => {
+    "見出しの射数とエンド数は、選んでいる距離で%s",
+    async (_label, arrowsPerEnd, shows) => {
       // Given
-      const { user } = await openWith([{ scores: ["9"] }]);
-      await toAnalysis(user);
+      const view = await renderScorecard({
+        prepare: (ledger) => {
+          const roundId = createRound(ledger);
+          ledger.records.addDistance(roundId);
+          const [, second] = distancesOf(ledger.records);
+          ledger.records.changeDistance(roundId, second.id, {
+            config: {
+              totalEnds: 6,
+              arrowsPerEnd,
+              targetFaceId: second.target_face_id,
+            },
+          });
+        },
+      });
+      await toFilter(view.user);
 
       // When
-      await choose(user, t(`analysisUnit.${unit}`));
+      await pressDistance(view.user, 2);
 
       // Then
       const distribution = screen.getByTestId("analysis-distribution");
       expect(distribution).toHaveTextContent("70m");
-      expect(distribution).toHaveTextContent(size);
-      expect(within(distribution).queryByText(ends) !== null).toBe(showsEnds);
+      expect(distribution).toHaveTextContent(
+        t("targetFaceSize", { size: "122" }),
+      );
+      const ends = t("distanceEnds", { arrowsPerEnd: "6", totalEnds: "6" });
+      expect(within(distribution).queryByText(ends) !== null).toBe(shows);
     },
   );
 });
 
-describe("距離(m)の無い距離の、条件のタブ", () => {
-  // フィールドで、指定した距離(m)の並び(nullは距離(m)を決めないUnmarked)のラウンドを、単位を条件にして開く。
-  async function openCombinations(meters: (number | null)[]) {
-    const view = await renderScorecard({
-      prepare: (ledger) => {
-        const roundId = createRound(ledger);
-        ledger.records.changeConfig(roundId, { format: "field" });
-        meters.forEach((distance, index) => {
-          if (index > 0) ledger.records.addDistance(roundId);
-          const { id } = distancesOf(ledger.records)[index];
-          ledger.records.changeDistance(roundId, id, {
-            distance,
-            isMarked: false,
-          });
-        });
-      },
-    });
-    await toAnalysis(view.user);
-    await choose(view.user, t("analysisUnit.combination"));
-    return view;
-  }
-
-  const unmarked = t("distanceUnmarked");
-
-  it("2つ以上あれば、距離の並び順の番号で区別する", async () => {
-    // Given
-
-    // When
-    await openCombinations([null, 30, null]);
-
-    // Then
-    const [first, , third] = tabNames();
-    expect(first?.startsWith(`${unmarked} (1)`)).toBe(true);
-    expect(third?.startsWith(`${unmarked} (2)`)).toBe(true);
-  });
-
-  it("1つなら、番号を付けない", async () => {
-    // Given
-
-    // When
-    await openCombinations([null, 30]);
-
-    // Then
-    expect(tabNames()[0]).not.toContain("(");
-  });
-});
-
-describe("射順とエンドの絞り込み", () => {
-  // 1距離目(70m、6射×6エンド)の2エンドに2本ずつ書き、2距離目(50m、3射×4エンド)の1射目に1本書いて、分析で開く。
+describe("エンドと射順の絞り込み", () => {
+  // 1距離目(70m、6射×6エンド)の2エンドに2本ずつ書き、2距離目(50m、3射×4エンド)の1射目に1本書いて、分析の条件を開く。
   async function openFiltered() {
     const view = await renderScorecard({
       prepare: (ledger) => {
@@ -543,19 +609,8 @@ describe("射順とエンドの絞り込み", () => {
         write(ledger.records, cellOf(ledger.records, 2, 1), "7");
       },
     });
-    await toAnalysis(view.user);
+    await toFilter(view.user);
     return view;
-  }
-
-  const filter = (name: "analysisShotNumber" | "analysisEnd") =>
-    within(screen.getByRole("radiogroup", { name: t(name) }));
-
-  async function pick(
-    user: User,
-    name: "analysisShotNumber" | "analysisEnd",
-    option: string,
-  ) {
-    await user.click(filter(name).getByRole("radio", { name: option }));
   }
 
   const statistics = () =>
@@ -569,7 +624,7 @@ describe("射順とエンドの絞り込み", () => {
     `${t("analysisDeviation")}${deviation}`,
   ];
 
-  it("はじめは射順もエンドも「全」で、選択肢は対象の距離の構成までである", async () => {
+  it("はじめはエンドも射順も「全」で、選択肢は対象の距離の構成までである", async () => {
     // Given
 
     // When
@@ -577,27 +632,37 @@ describe("射順とエンドの絞り込み", () => {
 
     // Then
     for (const name of ["analysisShotNumber", "analysisEnd"] as const) {
-      expect(
-        filter(name).getByRole("radio", { name: t("analysisAll") }),
-      ).toBeChecked();
-      expect(filter(name).getAllByRole("radio")).toHaveLength(7);
+      expect(pressedNumbers(name)).toEqual([t("analysisAll")]);
+      expect(filter(name).getAllByRole("button")).toHaveLength(7);
     }
     expect(statistics()).toEqual(statisticsOf(4, "6.75", "3.96"));
   });
 
   it.each([
-    ["射順の1", "1", null, statisticsOf(2, "9.50", "0.50")],
-    ["エンドの2", null, "2", statisticsOf(2, "4.50", "4.50")],
-    ["射順の2とエンドの2の両方", "2", "2", statisticsOf(1, "0.00", "0.00")],
+    ["射順の1", ["1"], [], statisticsOf(2, "9.50", "0.50")],
+    ["エンドの2", [], ["2"], statisticsOf(2, "4.50", "4.50")],
+    ["射順の2とエンドの2", ["2"], ["2"], statisticsOf(1, "0.00", "0.00")],
+    [
+      "射順の1と2とエンドの2",
+      ["1", "2"],
+      ["2"],
+      statisticsOf(2, "4.50", "4.50"),
+    ],
+    [
+      "射順の1とエンドの1と2",
+      ["1"],
+      ["1", "2"],
+      statisticsOf(2, "9.50", "0.50"),
+    ],
   ])(
-    "%sを選ぶと、当てはまる矢だけでグラフと射数・平均・標準偏差を求める",
-    async (_label, shotNumber, endNumber, expected) => {
+    "%sを選ぶと、当てはまる矢だけで射数・平均・標準偏差を求める",
+    async (_label, shotNumbers, endNumbers, expected) => {
       // Given
       const { user } = await openFiltered();
 
       // When
-      if (shotNumber) await pick(user, "analysisShotNumber", shotNumber);
-      if (endNumber) await pick(user, "analysisEnd", endNumber);
+      for (const n of shotNumbers) await pick(user, "analysisShotNumber", n);
+      for (const n of endNumbers) await pick(user, "analysisEnd", n);
 
       // Then
       expect(statistics()).toEqual(expected);
@@ -605,7 +670,24 @@ describe("射順とエンドの絞り込み", () => {
     },
   );
 
-  it("当てはまる矢が無ければ、射数を0、平均と標準偏差を「-」にして、棒を置かず、選び直せる", async () => {
+  it.each([
+    ["選んだ番号を全て押して外す", ["1", "2"]],
+    ["「全」を押す", [t("analysisAll")]],
+  ])("%sと、「全」に戻る", async (_label, presses) => {
+    // Given
+    const { user } = await openFiltered();
+    await pick(user, "analysisShotNumber", "1");
+    await pick(user, "analysisShotNumber", "2");
+
+    // When
+    for (const name of presses) await pick(user, "analysisShotNumber", name);
+
+    // Then
+    expect(pressedNumbers("analysisShotNumber")).toEqual([t("analysisAll")]);
+    expect(total()).toHaveTextContent(arrows(4));
+  });
+
+  it("当てはまる矢が無ければ、射数を0、平均と標準偏差を「-」にして、棒を置かない", async () => {
     // Given
     const { user } = await openFiltered();
 
@@ -615,33 +697,40 @@ describe("射順とエンドの絞り込み", () => {
     // Then
     expect(statistics()).toEqual(statisticsOf(0, "-", "-"));
     expect(barLabel("X")).toBe("");
-    expect(
-      filter("analysisShotNumber").getByRole("radio", { name: "1" }),
-    ).toBeEnabled();
   });
 
-  it("選んだ番号はタブをまたいで保ち、その距離に無い番号は「全」として扱う", async () => {
+  it("選んだ番号は対象を切り替えても保ち、対象に無い番号は数えない", async () => {
     // Given
     const { user } = await openFiltered();
     await pick(user, "analysisShotNumber", "5");
+    await pick(user, "analysisShotNumber", "1");
 
     // When
-    await user.click(screen.getByRole("tab", { name: distanceTab(2, "50m") }));
+    await pressDistance(user, 2);
 
     // Then
-    expect(
-      filter("analysisShotNumber").getByRole("radio", {
-        name: t("analysisAll"),
-      }),
-    ).toBeChecked();
-    expect(total()).toHaveTextContent(arrows(1));
-    await user.click(screen.getByRole("tab", { name: distanceTab(1, "70m") }));
-    expect(
-      filter("analysisShotNumber").getByRole("radio", { name: "5" }),
-    ).toBeChecked();
+    expect(pressedNumbers("analysisShotNumber")).toEqual(["1"]);
+    await pressDistance(user, 1);
+    expect(pressedNumbers("analysisShotNumber")).toEqual(["1", "5"]);
   });
 
-  it("条件では、含む距離の同じ番号の矢を合わせ、小計のみの距離の構成は選択肢に含めない", async () => {
+  it("選んだ番号が対象に1つも無ければ「全」として扱い、選び直すと無い番号を忘れる", async () => {
+    // Given
+    const { user } = await openFiltered();
+    await pick(user, "analysisShotNumber", "5");
+    await pressDistance(user, 2);
+    expect(pressedNumbers("analysisShotNumber")).toEqual([t("analysisAll")]);
+    expect(total()).toHaveTextContent(arrows(1));
+
+    // When
+    await pick(user, "analysisShotNumber", "2");
+    await pressDistance(user, 1);
+
+    // Then
+    expect(pressedNumbers("analysisShotNumber")).toEqual(["2"]);
+  });
+
+  it("複数の距離では同じ番号の矢を合わせ、小計のみの距離の構成は選択肢に含めない", async () => {
     // Given
     const view = await renderScorecard({
       prepare: (ledger) => {
@@ -662,15 +751,16 @@ describe("射順とエンドの絞り込み", () => {
         write(ledger.records, cellOf(ledger.records, 2, 2), "5");
       },
     });
-    await toAnalysis(view.user);
-    await choose(view.user, t("analysisUnit.combination"));
+    await toFilter(view.user);
+    await pressDistance(view.user, 2);
+    await pressDistance(view.user, 3);
 
     // When
     await pick(view.user, "analysisShotNumber", "1");
 
     // Then
     expect(statistics()).toEqual(statisticsOf(2, "8.00", "1.00"));
-    expect(filter("analysisEnd").getAllByRole("radio")).toHaveLength(7);
+    expect(filter("analysisEnd").getAllByRole("button")).toHaveLength(7);
   });
 });
 
@@ -680,15 +770,13 @@ describe("分布を表示できないとき", () => {
     const { user } = await openWith([{}]);
 
     // When
-    await toAnalysis(user);
+    await toFilter(user);
 
     // Then
     expect(screen.getByText(t("analysisNoShots"))).toBeInTheDocument();
     expect(screen.queryByTestId("analysis-row-M")).toBeNull();
     for (const name of ["analysisEnd", "analysisShotNumber"] as const) {
-      expect(
-        screen.getByRole("radiogroup", { name: t(name) }),
-      ).toBeInTheDocument();
+      expect(screen.getByRole("group", { name: t(name) })).toBeInTheDocument();
     }
   });
 
@@ -697,26 +785,26 @@ describe("分布を表示できないとき", () => {
     const { user } = await openWith([{ changes: { mode: "total" } }]);
 
     // When
-    await toAnalysis(user);
+    await toFilter(user);
 
     // Then
     expect(screen.getByText(t("analysisTotalOnly"))).toBeInTheDocument();
     expect(screen.queryByTestId("analysis-row-M")).toBeNull();
     for (const name of ["analysisEnd", "analysisShotNumber"] as const) {
-      expect(screen.queryByRole("radiogroup", { name: t(name) })).toBeNull();
+      expect(screen.queryByRole("group", { name: t(name) })).toBeNull();
     }
   });
 
-  it("小計のみの距離を含む条件は、素点の分布と、含まないことを示す", async () => {
+  it("小計のみの距離と素点の距離を選ぶと、素点の分布と、含まないことを示す", async () => {
     // Given
     const { user } = await openWith([
       { scores: ["9"] },
       { changes: { mode: "total" } },
     ]);
-    await toAnalysis(user);
+    await toFilter(user);
 
     // When
-    await choose(user, t("analysisUnit.combination"));
+    await pressDistance(user, 2);
 
     // Then
     expect(total()).toHaveTextContent(arrows(1));
@@ -751,7 +839,7 @@ describe("分析の射手", () => {
         write(ledger.records, cellOf(ledger.records, 1, 3), "8", 2);
       },
     });
-    await toAnalysis(view.user);
+    await toFilter(view.user);
     return view;
   }
 
@@ -772,7 +860,7 @@ describe("分析の射手", () => {
     const { user } = await openWith([{ scores: ["9"] }]);
 
     // When
-    await toAnalysis(user);
+    await toFilter(user);
 
     // Then
     expect(
@@ -840,7 +928,7 @@ describe("分析の射手", () => {
     const { user } = await openServer(round);
 
     // When
-    await toAnalysis(user);
+    await toFilter(user);
 
     // Then
     expect(shooterField()).toHaveTextContent(t("analysisShooterNone"));

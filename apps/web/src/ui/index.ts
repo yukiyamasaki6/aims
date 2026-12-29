@@ -12,6 +12,8 @@ export {
 } from "./dropdown-menu";
 export { FetchState } from "./fetch-state";
 export { FieldError } from "./field-error";
+export { FilterPanel } from "./filter-panel";
+export { FilterToggle } from "./filter-toggle";
 export { Input } from "./input";
 export { NameEditDialog, NameForm } from "./name-edit-dialog";
 export { NullableSelect } from "./nullable-select";
@@ -33,7 +35,6 @@ export { SectionHeading } from "./section-heading";
 export { SegmentedControl } from "./segmented-control";
 export { Select } from "./select";
 export { Switch } from "./switch";
-export { Tabs } from "./tabs";
 export { useFetchResult } from "./use-fetch-result";
 export { useHeldChanges } from "./use-held-changes";
 export { useHydrated } from "./use-hydrated";

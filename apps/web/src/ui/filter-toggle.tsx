@@ -1,25 +1,29 @@
-import { useTranslations } from "next-intl";
-import { buttonVariants, cn } from "@/ui";
+import { buttonVariants } from "./button";
+import { cn } from "./cn";
 
-// ヘッダーの操作。図柄と名前は開閉によらず一定で、開閉は`aria-expanded`と背景(開いている間は`bg-muted`、そのホバーはより濃い`bg-foreground/10`)で示す。
-export function HistoryControls({
+// 絞り込みの領域を開閉する、ヘッダーの操作。図柄と名前は開閉によらず一定で、開閉は`aria-expanded`と背景(開いている間は`bg-muted`、そのホバーはより濃い`bg-foreground/10`)で示す。
+export function FilterToggle({
+  label,
   open,
   panelId,
   onToggle,
+  testId,
 }: {
+  // ボタンの名前。画面には出さない。
+  label: string;
   open: boolean;
   panelId: string;
   onToggle: () => void;
+  testId: string;
 }) {
-  const t = useTranslations("rounds");
   return (
     <button
       type="button"
       aria-expanded={open}
       aria-controls={panelId}
-      aria-label={t("historyFilterTitle")}
+      aria-label={label}
       onClick={onToggle}
-      data-testid="history-controls-toggle"
+      data-testid={testId}
       className={cn(
         buttonVariants({ variant: "ghost" }),
         "size-8 px-0",

@@ -23,12 +23,10 @@ import {
 import { ROUNDS_HISTORY_RETURN_PATH } from "@/routes";
 import { ScreenFrame } from "@/shell";
 import { useTeamList } from "@/teams";
-import { FetchState, WaitingSpinner } from "@/ui";
+import { FetchState, FilterPanel, FilterToggle, WaitingSpinner } from "@/ui";
 import { useHistory } from "./history-context";
-import { HistoryControls } from "./history-controls";
 import { HistoryExportDialog } from "./history-export";
 import { HistoryFilterForm } from "./history-filter-form";
-import { HistoryFilterPanel } from "./history-filter-panel";
 import { HistoryFilterTags } from "./history-filter-tags";
 import type { HistoryInput } from "./input";
 import {
@@ -70,7 +68,6 @@ function useHistoryFilter() {
   return {
     open,
     formKey,
-    close: () => setOpen(false),
     toggle,
     restart,
   };
@@ -92,7 +89,7 @@ function HistoryFrame({
   const t = useTranslations("rounds");
   const teams = useTeamList();
   const panelId = useId();
-  const { open, formKey, close, toggle, restart } = useHistoryFilter();
+  const { open, formKey, toggle, restart } = useHistoryFilter();
   const apply = (next: HistoryInput) => onApply?.(next);
   return (
     <ScreenFrame
@@ -101,27 +98,32 @@ function HistoryFrame({
         input && (
           <>
             <HistoryExportDialog input={input} />
-            <HistoryControls open={open} panelId={panelId} onToggle={toggle} />
+            <FilterToggle
+              label={t("historyFilterTitle")}
+              open={open}
+              panelId={panelId}
+              onToggle={toggle}
+              testId="history-controls-toggle"
+            />
           </>
         )
       }
     >
       <div className="@container flex h-full min-h-0 flex-col landscape:flex-row">
-        <HistoryFilterPanel open={open} panelId={panelId}>
+        <FilterPanel
+          label={t("historyFilterTitle")}
+          open={open}
+          panelId={panelId}
+        >
           {input && (
             <HistoryFilterForm
               key={formKey}
               input={input}
               teams={teams}
-              onApply={(next) => {
-                apply(next);
-                // 検索を押した時点の向きで決める。縦長は閉じ、横長は開いたまま。
-                if (!window.matchMedia("(orientation: landscape)").matches)
-                  close();
-              }}
+              onApply={apply}
             />
           )}
-        </HistoryFilterPanel>
+        </FilterPanel>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {input && (
             <HistoryFilterTags
