@@ -4,7 +4,6 @@ import { DistanceInfo, lookupTargetFace } from "../parts";
 import {
   type RoundState,
   scoreDistribution,
-  scoreStatistics,
   type TargetFaceOption,
 } from "../rules";
 import { ScoreChart } from "./score-chart";
@@ -69,17 +68,13 @@ export function RoundAnalysis({
       {scored.length > 0 && scored.length < selected.length && (
         <Notice>{t("analysisTotalExcluded")}</Notice>
       )}
-      <div className="rounded-xl border bg-card text-card-foreground text-sm shadow-sm">
-        <ScoreChart
-          heading={<ChartHeading />}
-          rows={rows}
-          notice={notice}
-          total={total}
-          statistics={scoreStatistics(rows)}
-          measure={selection.measure}
-          onMeasureChange={selection.setMeasure}
-        />
-      </div>
+      <ScoreChart
+        rows={rows}
+        notice={notice}
+        total={total}
+        measure={selection.measure}
+        onMeasureChange={selection.setMeasure}
+      />
     </div>
   );
 }
@@ -87,12 +82,5 @@ export function RoundAnalysis({
 function Notice({ children }: { children: ReactNode }) {
   return (
     <p className="text-center text-muted-foreground text-sm">{children}</p>
-  );
-}
-
-function ChartHeading() {
-  const t = useTranslations("rounds");
-  return (
-    <h2 className="font-semibold text-base">{t("analysisChartHeading")}</h2>
   );
 }

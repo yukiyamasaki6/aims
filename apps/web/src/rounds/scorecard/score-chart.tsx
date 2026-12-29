@@ -1,7 +1,6 @@
 import { useTranslations } from "next-intl";
-import type { ReactNode } from "react";
 import { SegmentedControl } from "@/ui";
-import type { scoreDistribution, scoreStatistics } from "../rules";
+import { type scoreDistribution, scoreStatistics } from "../rules";
 import { formatAverage } from "./score-colors";
 import { Stat } from "./stat";
 import type { AnalysisMeasure } from "./use-analysis-selection";
@@ -11,15 +10,12 @@ const MEASURES: readonly AnalysisMeasure[] = ["count", "percent"];
 // 得点分布のカードの中身。見出しと値の切り替え、縦棒グラフ、射数と平均と標準偏差の順に置く。グラフは、点数の低い順(M、…、10、X)に並べ、最大の本数の棒を高さいっぱいにする。矢の絞り込みは、呼ぶ側の分析条件が持つ。
 // 矢が無いときも同じ形で描き、高さを変えない。`notice`は棒の場所に重ねる理由の文。
 export function ScoreChart({
-  heading,
   rows,
   notice,
   total,
   measure,
   onMeasureChange,
-  statistics,
 }: {
-  heading: ReactNode;
   // テンキーの順(中心から外へ、末尾がM)の点数ごとの本数。
   rows: ReturnType<typeof scoreDistribution>["rows"];
   notice: string | null;
@@ -27,7 +23,6 @@ export function ScoreChart({
   total: number;
   measure: AnalysisMeasure;
   onMeasureChange: (measure: AnalysisMeasure) => void;
-  statistics: ReturnType<typeof scoreStatistics>;
 }) {
   const t = useTranslations("rounds");
   const columns = [...rows].reverse();
@@ -36,10 +31,20 @@ export function ScoreChart({
   // 割合は、列が狭いので「%」を付けず、数字だけにする。
   const labelOf = (count: number) =>
     String(measure === "count" ? count : Math.round((count / total) * 100));
+  const { average, deviation } = scoreStatistics(rows);
+  const stats = [
+    { id: "total", label: t("analysisArrowCount"), value: total },
+    { id: "average", label: t("scoreAverage"), value: formatAverage(average) },
+    {
+      id: "deviation",
+      label: t("analysisDeviation"),
+      value: deviation === null ? "-" : deviation.toFixed(2),
+    },
+  ];
   return (
-    <div className="flex flex-col gap-3 px-3 py-3">
+    <div className="flex flex-col gap-3 rounded-xl border bg-card px-3 py-3 text-card-foreground text-sm shadow-sm">
       <div className="flex items-center justify-between gap-2">
-        {heading}
+        <h2 className="font-semibold text-base">{t("analysisChartHeading")}</h2>
         <SegmentedControl
           label={t("analysisMeasureLabel")}
           options={MEASURES.map((value) => ({
@@ -94,27 +99,15 @@ export function ScoreChart({
         </div>
       </div>
       <div className="grid grid-cols-3 gap-2">
-        <div data-testid="analysis-total">
-          <Stat label={t("analysisArrowCount")}>
-            <span className="font-heading font-semibold text-lg">{total}</span>
-          </Stat>
-        </div>
-        <div data-testid="analysis-average">
-          <Stat label={t("scoreAverage")}>
-            <span className="font-heading font-semibold text-lg">
-              {formatAverage(statistics.average)}
-            </span>
-          </Stat>
-        </div>
-        <div data-testid="analysis-deviation">
-          <Stat label={t("analysisDeviation")}>
-            <span className="font-heading font-semibold text-lg">
-              {statistics.deviation === null
-                ? "-"
-                : statistics.deviation.toFixed(2)}
-            </span>
-          </Stat>
-        </div>
+        {stats.map((stat) => (
+          <div key={stat.id} data-testid={`analysis-${stat.id}`}>
+            <Stat label={stat.label}>
+              <span className="font-heading font-semibold text-lg">
+                {stat.value}
+              </span>
+            </Stat>
+          </div>
+        ))}
       </div>
     </div>
   );
