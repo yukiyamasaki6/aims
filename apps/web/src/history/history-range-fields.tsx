@@ -2,9 +2,6 @@ import { useTranslations } from "next-intl";
 import { Input, NullableSelect, Select } from "@/ui";
 import { HISTORY_SORT_DIRECTIONS, type HistoryInput } from "./input";
 
-// 範囲の2つの入力の間の記号。翻訳しない装飾である。
-const RANGE_SEPARATOR = "~";
-
 type Change = (change: Partial<HistoryInput>) => void;
 
 function DateInput({
@@ -21,7 +18,7 @@ function DateInput({
   onChange: Change;
 }) {
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-1">
+    <div className="flex min-w-0 flex-col gap-1">
       <label
         htmlFor={`history-filter-${field}`}
         className="text-muted-foreground text-xs"
@@ -53,7 +50,7 @@ export function HistoryRangeFields({
   const t = useTranslations("rounds");
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-end gap-2">
+      <div className="grid grid-cols-2 gap-2">
         <DateInput
           field="dateFrom"
           label={t("historyFilterDateFrom")}
@@ -61,9 +58,6 @@ export function HistoryRangeFields({
           invalid={dateOrderError}
           onChange={onChange}
         />
-        <span aria-hidden="true" className="pb-1.5 text-muted-foreground">
-          {RANGE_SEPARATOR}
-        </span>
         <DateInput
           field="dateTo"
           label={t("historyFilterDateTo")}
