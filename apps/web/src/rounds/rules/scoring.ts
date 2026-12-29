@@ -419,3 +419,20 @@ export function endScores(
       }),
   );
 }
+
+// 得点推移に出す値(エンドの合計か1射平均)の、最高、最低、母標準偏差。値が無ければnull。
+export function trendStatistics(values: readonly number[]): {
+  max: number | null;
+  min: number | null;
+  deviation: number | null;
+} {
+  const { deviation } = scoreStatistics(
+    values.map((value) => ({ scoreInt: value, count: 1 })),
+  );
+  const present = values.length > 0;
+  return {
+    max: present ? Math.max(...values) : null,
+    min: present ? Math.min(...values) : null,
+    deviation,
+  };
+}

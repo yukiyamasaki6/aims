@@ -1,5 +1,6 @@
 import { type ReactNode, useId } from "react";
 import { SegmentedControl } from "@/ui";
+import { Stat } from "./stat";
 
 // 分析機能のカード。見出しで名前を付けた領域にし、見出しの行の右端に、その分析の値の切り替えを置く。
 export function ChartCard<V extends string>({
@@ -48,5 +49,26 @@ export function ChartNotice({ children }: { children: ReactNode }) {
     <p className="absolute inset-0 flex items-center justify-center text-center text-muted-foreground text-sm">
       {children}
     </p>
+  );
+}
+
+// グラフの下の統計量の3項目。
+export function ChartStats({
+  stats,
+}: {
+  stats: readonly { id: string; label: string; value: ReactNode }[];
+}) {
+  return (
+    <div className="grid grid-cols-3 gap-2">
+      {stats.map((stat) => (
+        <div key={stat.id} data-testid={`analysis-${stat.id}`}>
+          <Stat label={stat.label}>
+            <span className="font-heading font-semibold text-lg">
+              {stat.value}
+            </span>
+          </Stat>
+        </div>
+      ))}
+    </div>
   );
 }

@@ -1,8 +1,7 @@
 import { useTranslations } from "next-intl";
 import { type scoreDistribution, scoreStatistics } from "../rules";
-import { ChartCard, ChartNotice } from "./chart-card";
+import { ChartCard, ChartNotice, ChartStats } from "./chart-card";
 import { formatAverage } from "./score-colors";
-import { Stat } from "./stat";
 import type { AnalysisMeasure } from "./use-analysis-selection";
 
 const MEASURES: readonly AnalysisMeasure[] = ["count", "percent"];
@@ -33,7 +32,11 @@ export function ScoreChart({
     String(measure === "count" ? count : Math.round((count / total) * 100));
   const { average, deviation } = scoreStatistics(rows);
   const stats = [
-    { id: "total", label: t("analysisArrowCount"), value: total },
+    {
+      id: "total",
+      label: t("analysisArrowCount"),
+      value: total === 0 ? "-" : total,
+    },
     { id: "average", label: t("scoreAverage"), value: formatAverage(average) },
     {
       id: "deviation",
@@ -91,17 +94,7 @@ export function ScoreChart({
           {notice && <ChartNotice>{notice}</ChartNotice>}
         </div>
       </div>
-      <div className="grid grid-cols-3 gap-2">
-        {stats.map((stat) => (
-          <div key={stat.id} data-testid={`analysis-${stat.id}`}>
-            <Stat label={stat.label}>
-              <span className="font-heading font-semibold text-lg">
-                {stat.value}
-              </span>
-            </Stat>
-          </div>
-        ))}
-      </div>
+      <ChartStats stats={stats} />
     </ChartCard>
   );
 }

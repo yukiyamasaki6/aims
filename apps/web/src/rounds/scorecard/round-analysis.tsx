@@ -42,13 +42,8 @@ export function RoundAnalysis({
         (endNumbers.length === 0 || endNumbers.includes(s.end_number)),
     ),
   );
-  // 数える矢が無いときは、分布の場所に理由を示す。
-  const notice =
-    scored.length === 0
-      ? t("analysisTotalOnly")
-      : total === 0
-        ? t("analysisNoShots")
-        : null;
+  // 数える矢が無いときは、グラフの場所に理由を示す。
+  const notice = total === 0 ? t("analysisNoShots") : null;
   // 距離の番号は、ラウンドの中の射つ順である。
   const ordered = [...state.distances].sort(compareDistancePosition);
   const distanceNumbers = new Map(
@@ -81,9 +76,6 @@ export function RoundAnalysis({
           totalEnds={sameEnds ? first.total_ends : undefined}
         />
       </div>
-      {scored.length > 0 && scored.length < selected.length && (
-        <Notice>{t("analysisTotalExcluded")}</Notice>
-      )}
       <ScoreChart
         rows={rows}
         notice={notice}

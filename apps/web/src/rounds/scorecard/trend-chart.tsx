@@ -1,6 +1,6 @@
 import { useTranslations } from "next-intl";
-import type { endScores } from "../rules";
-import { ChartCard, ChartNotice } from "./chart-card";
+import { type endScores, trendStatistics } from "../rules";
+import { ChartCard, ChartNotice, ChartStats } from "./chart-card";
 import { isValueBelow, trendRange } from "./trend-scale";
 import type { TrendMeasure } from "./use-analysis-selection";
 
@@ -12,7 +12,7 @@ const FITTED_ENDS = 12;
 // 平均の縦軸の幅の下限。値の差が小さいときに大きく見せない。
 const AVERAGE_MIN_SPAN = 2;
 
-// 得点推移のカード。エンドごとの得点を折れ線で示し、矢の無いエンドは点を置かずに線を切る。矢の絞り込みは、呼ぶ側の分析条件が持つ。
+// 得点推移のカード。エンドごとの得点を折れ線で示し、下にその値の最高、最低、標準偏差を置く。矢の無いエンドは点を置かずに線を切る。矢の絞り込みは、呼ぶ側の分析条件が持つ。
 // 矢が無いときも同じ形で描き、高さを変えない。`notice`は線の場所に重ねる理由の文。
 export function TrendChart({
   ends,
@@ -45,6 +45,26 @@ export function TrendChart({
     range ? (value - range.low) / (range.high - range.low) : 0;
   const labelOf = (value: number) =>
     measure === "total" ? String(value) : value.toFixed(1);
+  const { max, min, deviation } = trendStatistics(
+    values.filter((v) => v !== null),
+  );
+  const stats = [
+    {
+      id: "trend-max",
+      label: t("analysisMax"),
+      value: max === null ? "-" : labelOf(max),
+    },
+    {
+      id: "trend-min",
+      label: t("analysisMin"),
+      value: min === null ? "-" : labelOf(min),
+    },
+    {
+      id: "trend-deviation",
+      label: t("analysisDeviation"),
+      value: deviation === null ? "-" : deviation.toFixed(2),
+    },
+  ];
   // 隣り合う点を結ぶ線。
   const lines = values.flatMap((value, index) => {
     const next = values[index + 1];
@@ -160,6 +180,7 @@ export function TrendChart({
           </div>
         )}
       </div>
+      <ChartStats stats={stats} />
     </ChartCard>
   );
 }

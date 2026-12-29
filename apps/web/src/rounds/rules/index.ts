@@ -75,6 +75,7 @@ export {
   summarizeRound,
   toggleDistance,
   toggleNumber,
+  trendStatistics,
 } from "./scoring";
 export {
   isSameCell,
