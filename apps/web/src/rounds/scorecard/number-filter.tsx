@@ -69,7 +69,7 @@ function NumberButton({
       onClick={onClick}
       data-testid={testId}
       className={cn(
-        "h-7 min-w-8.5 cursor-pointer rounded-full px-2.5 text-muted-foreground text-sm outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+        "h-7 min-w-8.5 rounded-full px-2.5 text-muted-foreground text-sm outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
         pressed && "bg-foreground/10 text-foreground",
       )}
     >

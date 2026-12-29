@@ -46,7 +46,7 @@ import { DetailFrame } from "./round-detail-frame";
 import { SavePresetDialog } from "./save-preset-dialog";
 import { formatAverage } from "./score-colors";
 import { useScorecardDeps } from "./scorecard-context";
-import { RoundInviteButton, RoundMenu } from "./scorecard-header";
+import { RoundActions } from "./scorecard-header";
 import { Stat } from "./stat";
 import { useAnalysisSelection } from "./use-analysis-selection";
 import { type KeypadLayout, useKeypad } from "./use-keypad";
@@ -67,7 +67,7 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
   const inProgress = isRoundInProgress(state) && !state.readOnly;
   const input = useShotInput(roundId, state, inProgress);
   const keypad = useKeypad({ ...input.input, distances: state.distances });
-  // 所有者のダイアログは、ヘッダーのメニューと射手の選択欄の「射手を登録」、参加の直後に開く。近射は射手を記録しないので、どれも出さず、開かない。
+  // 所有者のダイアログは、ヘッダーのメニューと射手の選択欄の「射手管理」、参加の直後に開く。近射は射手を記録しないので、どれも出さず、開かない。
   const [membersOpen, setMembersOpen] = useState(false);
   useAssignmentAfterJoin(
     roundId,
@@ -291,7 +291,7 @@ function ScrollArea({
   );
 }
 
-// ヘッダーの操作。分析では分析条件の開閉(距離があるとき)、記録ではプリセットとして保存(近射では出さない)と、(読むだけでなければ)招待とラウンドのメニュー。
+// ヘッダーの操作。プリセットとして保存(近射では出さない)、分析では分析条件の開閉(距離があるとき)と、(読むだけでなければ)招待とラウンドのメニュー。
 function ScorecardActions({
   roundId,
   state,
@@ -310,16 +310,9 @@ function ScorecardActions({
   const { navigation } = useScorecardDeps();
   const origin = useRoundOrigin();
   const target = state.mode === "target";
-  return (
+  const actions = (
     <>
-      {analysisFilter && state.distances.length > 0 && (
-        <FilterToggle
-          label={t("analysisFilterTitle")}
-          {...analysisFilter}
-          testId="analysis-filter-toggle"
-        />
-      )}
-      {!analysisFilter && target && (
+      {target && (
         <SavePresetDialog
           roundName={state.roundConfig.name}
           format={state.roundConfig.format}
@@ -328,32 +321,38 @@ function ScorecardActions({
           targetFaces={targetFaces}
         />
       )}
-      {!state.readOnly && (
-        <>
-          <RoundInviteButton roundId={roundId} invite={state.invite} />
-          <RoundMenu
-            roundId={roundId}
-            onShooters={target ? onShooters : null}
-            shared={state.owners.length > 1}
-            // 外れたら、記録を複製したときは複製先の詳細へ、しないときは遷移元へ置き換えて移る。
-            // 外れたラウンドには残れないので、ここに居る間は、待つ移動が途中でやめられても必ず移る。既に別の画面へ移っていれば、移さない。
-            onLeft={async (newRoundId) => {
-              const target = newRoundId
-                ? roundPath(newRoundId, origin)
-                : origin;
-              let moved = false;
-              while (!moved && window.location.pathname === roundPath(roundId))
-                moved = await navigation.replace(target);
-            }}
-            // 削除は保存と送信の完了を待たず、遷移元へ置き換えて移る。
-            onDelete={() => {
-              records.remove(roundId);
-              void navigation.replace(origin);
-            }}
-          />
-        </>
+      {analysisFilter && state.distances.length > 0 && (
+        <FilterToggle
+          label={t("analysisFilterTitle")}
+          {...analysisFilter}
+          testId="analysis-filter-toggle"
+        />
       )}
     </>
+  );
+  if (state.readOnly) return actions;
+  return (
+    <RoundActions
+      roundId={roundId}
+      invite={state.invite}
+      onShooters={target ? onShooters : null}
+      shared={state.owners.length > 1}
+      // 外れたら、記録を複製したときは複製先の詳細へ、しないときは遷移元へ置き換えて移る。
+      // 外れたラウンドには残れないので、ここに居る間は、待つ移動が途中でやめられても必ず移る。既に別の画面へ移っていれば、移さない。
+      onLeft={async (newRoundId) => {
+        const target = newRoundId ? roundPath(newRoundId, origin) : origin;
+        let moved = false;
+        while (!moved && window.location.pathname === roundPath(roundId))
+          moved = await navigation.replace(target);
+      }}
+      // 削除は保存と送信の完了を待たず、遷移元へ置き換えて移る。
+      onDelete={() => {
+        records.remove(roundId);
+        void navigation.replace(origin);
+      }}
+    >
+      {actions}
+    </RoundActions>
   );
 }
 

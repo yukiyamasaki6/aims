@@ -169,6 +169,33 @@ const barLabel = (score: string) =>
 const barHeight = (score: string) =>
   row(score).querySelector<HTMLElement>("[aria-hidden]")?.style.height;
 
+const statistics = () =>
+  ["total", "average", "deviation"].map(
+    (id) => screen.getByTestId(`analysis-${id}`).textContent,
+  );
+
+const statisticsOf = (count: number, average: string, deviation: string) => [
+  arrows(count),
+  `${t("scoreAverage")}${average}`,
+  `${t("analysisDeviation")}${deviation}`,
+];
+
+// 122cmの的の、得点分布の列(点数の低い順)。
+const COLUMNS = ["M", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "X"];
+
+const columns = () =>
+  screen
+    .getAllByTestId(/^analysis-row-/)
+    .map((column) => column.dataset.testid?.replace("analysis-row-", ""));
+
+// 数える矢が無いときの得点分布。列は残し、棒を置かず、理由を示す。
+function expectEmptyDistribution(reason: string) {
+  expect(screen.getByText(reason)).toBeInTheDocument();
+  expect(columns()).toEqual(COLUMNS);
+  for (const score of COLUMNS) expect(barLabel(score)).toBe("");
+  expect(statistics()).toEqual(statisticsOf(0, "-", "-"));
+}
+
 function pointed() {
   return document
     .querySelector('[data-ring="cell"]')
@@ -208,7 +235,7 @@ describe("記録と分析の切り替え", () => {
     expect(screen.getByTestId("complete-round-button")).not.toBeVisible();
   });
 
-  it("「プリセット」は記録にだけ出し、分析では分析条件を開くボタンを出す", async () => {
+  it("「プリセット」は記録と分析の両方に出し、分析条件を開くボタンは分析だけに出す", async () => {
     // Given
     const { user } = await openWith([{}]);
     expect(screen.getByTestId("save-as-preset-trigger")).toBeInTheDocument();
@@ -220,7 +247,7 @@ describe("記録と分析の切り替え", () => {
     await toAnalysis(user);
 
     // Then
-    expect(screen.queryByTestId("save-as-preset-trigger")).toBeNull();
+    expect(screen.getByTestId("save-as-preset-trigger")).toBeInTheDocument();
     expect(filterToggle()).toHaveAttribute("aria-expanded", "false");
   });
 
@@ -371,11 +398,7 @@ describe("得点分布", () => {
       screen.getByRole("radio", { name: t("analysisMeasure.count") }),
     ).toBeChecked();
     expect(screen.getAllByTestId("analysis-distribution")).toHaveLength(1);
-    expect(
-      screen
-        .getAllByTestId(/^analysis-row-/)
-        .map((column) => column.dataset.testid?.replace("analysis-row-", "")),
-    ).toEqual(["M", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "X"]);
+    expect(columns()).toEqual(COLUMNS);
     expect(barLabel("9")).toBe("2");
     expect(barLabel("X")).toBe("1");
     expect(barLabel("10")).toBe("");
@@ -491,11 +514,10 @@ describe("対象の距離", () => {
     // Then
     expect(chosenDistances()).toEqual([1]);
     expect(distanceButton(1)).toHaveTextContent(
-      t("analysisDistanceOption", {
-        number: "1",
-        distance: "70m",
-        size: t("targetFaceSize", { size: "122" }),
-      }),
+      t("analysisDistanceOption", { number: "1", distance: "70m" }),
+    );
+    expect(distanceButton(1)).toHaveAccessibleName(
+      expect.stringContaining(t("targetFaceSize", { size: "122" })),
     );
     const other = t("analysisOtherCondition");
     expect(distanceButton(2)).toHaveTextContent(other);
@@ -613,17 +635,6 @@ describe("エンドと射順の絞り込み", () => {
     return view;
   }
 
-  const statistics = () =>
-    ["total", "average", "deviation"].map(
-      (id) => screen.getByTestId(`analysis-${id}`).textContent,
-    );
-
-  const statisticsOf = (count: number, average: string, deviation: string) => [
-    arrows(count),
-    `${t("scoreAverage")}${average}`,
-    `${t("analysisDeviation")}${deviation}`,
-  ];
-
   it("はじめはエンドも射順も「全」で、選択肢は対象の距離の構成までである", async () => {
     // Given
 
@@ -687,7 +698,7 @@ describe("エンドと射順の絞り込み", () => {
     expect(total()).toHaveTextContent(arrows(4));
   });
 
-  it("当てはまる矢が無ければ、射数を0、平均と標準偏差を「-」にして、棒を置かない", async () => {
+  it("当てはまる矢が無ければ、列を残して記録が無いことを示し、射数を0、平均と標準偏差を「-」にする", async () => {
     // Given
     const { user } = await openFiltered();
 
@@ -695,8 +706,7 @@ describe("エンドと射順の絞り込み", () => {
     await pick(user, "analysisShotNumber", "3");
 
     // Then
-    expect(statistics()).toEqual(statisticsOf(0, "-", "-"));
-    expect(barLabel("X")).toBe("");
+    expectEmptyDistribution(t("analysisNoShots"));
   });
 
   it("選んだ番号は対象を切り替えても保ち、対象に無い番号は数えない", async () => {
@@ -765,7 +775,7 @@ describe("エンドと射順の絞り込み", () => {
 });
 
 describe("分布を表示できないとき", () => {
-  it("対象に数える矢が無ければ、記録が無いことを示し、エンドと射順の選択は置いたままにする", async () => {
+  it("対象に数える矢が無ければ、空の分布に記録が無いことを示し、エンドと射順の選択は置いたままにする", async () => {
     // Given
     const { user } = await openWith([{}]);
 
@@ -773,14 +783,13 @@ describe("分布を表示できないとき", () => {
     await toFilter(user);
 
     // Then
-    expect(screen.getByText(t("analysisNoShots"))).toBeInTheDocument();
-    expect(screen.queryByTestId("analysis-row-M")).toBeNull();
+    expectEmptyDistribution(t("analysisNoShots"));
     for (const name of ["analysisEnd", "analysisShotNumber"] as const) {
       expect(screen.getByRole("group", { name: t(name) })).toBeInTheDocument();
     }
   });
 
-  it("小計のみの距離は、分析できないことを示し、エンドと射順の選択を置かない", async () => {
+  it("小計のみの距離は、空の分布に分析できないことを示し、エンドと射順の選択を置かない", async () => {
     // Given
     const { user } = await openWith([{ changes: { mode: "total" } }]);
 
@@ -788,8 +797,7 @@ describe("分布を表示できないとき", () => {
     await toFilter(user);
 
     // Then
-    expect(screen.getByText(t("analysisTotalOnly"))).toBeInTheDocument();
-    expect(screen.queryByTestId("analysis-row-M")).toBeNull();
+    expectEmptyDistribution(t("analysisTotalOnly"));
     for (const name of ["analysisEnd", "analysisShotNumber"] as const) {
       expect(screen.queryByRole("group", { name: t(name) })).toBeNull();
     }

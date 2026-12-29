@@ -1,7 +1,7 @@
 import { buttonVariants } from "./button";
 import { cn } from "./cn";
 
-// 絞り込みの領域を開閉する、ヘッダーの操作。図柄と名前は開閉によらず一定で、開閉は`aria-expanded`と背景(開いている間は`bg-muted`、そのホバーはより濃い`bg-foreground/10`)で示す。
+// 絞り込みの領域を開閉する、ヘッダーの操作。図柄と名前は開閉によらず一定で、開閉は`aria-expanded`と背景(開いている間は条件の選択中と同じ濃さの`bg-foreground/10`、そのホバーはより濃い`bg-foreground/15`)で示す。
 export function FilterToggle({
   label,
   open,
@@ -27,7 +27,7 @@ export function FilterToggle({
       className={cn(
         buttonVariants({ variant: "ghost" }),
         "size-8 px-0",
-        open && "bg-muted hover:bg-foreground/10",
+        open && "bg-foreground/10 hover:bg-foreground/15",
       )}
     >
       <svg

@@ -266,7 +266,7 @@ test("招待のリンクを開いた未サインインの人が、サインイ�
     await expect(page.getByText("2026-12-11")).toBeVisible();
     await expect(page.getByText("佐藤", { exact: true })).toBeVisible();
 
-    // 参加を押してユーザー名を決めると、そのまま参加して詳細へ移る。詳細で「射手を登録」が開き、閉じて再読み込みしても開かない。
+    // 参加を押してユーザー名を決めると、そのまま参加して詳細へ移る。詳細で「射手管理」が開き、閉じて再読み込みしても開かない。
     await page
       .getByRole("button", { name: invitationText("join"), exact: true })
       .click();

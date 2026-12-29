@@ -54,7 +54,7 @@ export function IntroCard({
           <details className="group border-t pt-2 details-content:grid details-content:grid-rows-[0fr] details-content:transition-[grid-template-rows,content-visibility] details-content:transition-discrete details-content:duration-200 open:details-content:grid-rows-[1fr] motion-reduce:details-content:transition-none">
             <summary
               aria-label={t("introCardDetailsLabel", { title })}
-              className="flex cursor-pointer list-none items-center gap-1.5 rounded-sm py-1 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden"
+              className="flex list-none items-center gap-1.5 rounded-sm py-1 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden"
             >
               <ChevronDown
                 className="size-4 shrink-0 transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"

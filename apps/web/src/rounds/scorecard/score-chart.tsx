@@ -9,9 +9,11 @@ import type { AnalysisMeasure } from "./use-analysis-selection";
 const MEASURES: readonly AnalysisMeasure[] = ["count", "percent"];
 
 // 得点分布のカードの中身。見出しと値の切り替え、縦棒グラフ、射数と平均と標準偏差の順に置く。グラフは、点数の低い順(M、…、10、X)に並べ、最大の本数の棒を高さいっぱいにする。矢の絞り込みは、呼ぶ側の分析条件が持つ。
+// 矢が無いときも同じ形で描き、高さを変えない。`notice`は棒の場所に重ねる理由の文。
 export function ScoreChart({
   heading,
   rows,
+  notice,
   total,
   measure,
   onMeasureChange,
@@ -20,6 +22,7 @@ export function ScoreChart({
   heading: ReactNode;
   // テンキーの順(中心から外へ、末尾がM)の点数ごとの本数。
   rows: ReturnType<typeof scoreDistribution>["rows"];
+  notice: string | null;
   // 絞り込んだ後の矢の本数。
   total: number;
   measure: AnalysisMeasure;
@@ -28,7 +31,7 @@ export function ScoreChart({
 }) {
   const t = useTranslations("rounds");
   const columns = [...rows].reverse();
-  // 絞り込みで矢が無いときは、棒を置かない。
+  // 矢が無いときは、棒を置かない。
   const max = Math.max(...columns.map((c) => c.count));
   // 割合は、列が狭いので「%」を付けず、数字だけにする。
   const labelOf = (count: number) =>
@@ -83,6 +86,11 @@ export function ScoreChart({
               </li>
             ))}
           </ul>
+          {notice && (
+            <p className="absolute inset-0 flex items-center justify-center text-center text-muted-foreground text-sm">
+              {notice}
+            </p>
+          )}
         </div>
       </div>
       <div className="grid grid-cols-3 gap-2">

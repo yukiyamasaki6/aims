@@ -32,7 +32,7 @@ function DropdownMenuItem({
   return (
     <MenuPrimitive.Item
       className={cn(
-        "cursor-pointer rounded-md px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-muted",
+        "rounded-md px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-muted",
         className,
       )}
       {...props}
@@ -40,9 +40,15 @@ function DropdownMenuItem({
   );
 }
 
+// 項目のまとまりを分ける線。
+function DropdownMenuSeparator() {
+  return <MenuPrimitive.Separator className="my-1 h-px bg-border" />;
+}
+
 export {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 };

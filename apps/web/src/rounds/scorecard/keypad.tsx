@@ -1,4 +1,4 @@
-import { Redo, Target, Undo, X } from "lucide-react";
+import { Redo, Target, Undo, UsersRound, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { Button, cn, Select } from "@/ui";
@@ -204,7 +204,7 @@ function ScoreKeys({
 }
 
 // 記録する射手の選択欄。テンキーのすぐ上の行の、格納ボタンの左に置く。見出しは出さず、読み上げの名前だけを持つ。
-// 一覧の一番下の「射手を登録」は操作で、射手の選択とマスの矢を変えない。
+// 一覧の一番下の「射手管理」は操作で、射手の選択とマスの矢を変えない。
 export function ShooterSelect({
   owners,
   input,
@@ -229,7 +229,11 @@ export function ShooterSelect({
       value={String(input.currentShooter)}
       onChange={(next) => input.changeShooter(Number(next))}
       testId="shooter-select"
-      action={{ label: t("shooterManage"), onSelect: onManage }}
+      action={{
+        label: t("shooterManage"),
+        icon: <UsersRound aria-hidden="true" className="size-4" />,
+        onSelect: onManage,
+      }}
     />
   );
 }

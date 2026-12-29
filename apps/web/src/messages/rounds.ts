@@ -88,11 +88,12 @@ export const rounds = {
   shooterLabel: "射手{number}",
   selfName: "自分",
   // 所有者
-  membersTitle: "射手を登録",
+  membersTitle: "射手管理",
   membersShooterColumn: "射手",
   membersUnassigned: "未登録",
   // 招待と参加
   invite: "ラウンドに招待",
+  inviteMenuItem: "招待",
   inviteNote:
     "・共同所有者は、ラウンドの編集やほかの人の招待ができます\n・共同所有者の所属するチームメンバーも、ラウンドを閲覧できます",
   inviteShareText: "AIMSでラウンドの編集に参加しませんか？",
@@ -168,11 +169,12 @@ export const rounds = {
   confirm: "確定",
   requiredMark: "*",
   historyOwnerSeparator: "、",
-  roundDelete: "ラウンドを削除",
+  roundDelete: "削除",
+  roundLeave: "抜ける",
   detailNotFound: "ラウンドが見つかりません。",
   shooterLabelNamed: "射手{number} {name}",
   shooterSelectLabel: "記録する射手",
-  shooterManage: "射手を登録",
+  shooterManage: "射手管理",
   // 詳細の記録と分析
   detailViewLabel: "表示の切り替え",
   detailViewOption: {
@@ -181,9 +183,8 @@ export const rounds = {
   },
   analysisFilterTitle: "分析条件",
   analysisDistance: "距離",
-  analysisDistanceOption: "{number}. {distance}・{size}",
+  analysisDistanceOption: "{number}. {distance}",
   analysisOtherCondition: "条件が違う距離",
-  analysisDistanceOptionNoFace: "{number}. {distance}",
   analysisShooterLabel: "射手",
   analysisShooterNone: "指定なし",
   analysisChartHeading: "得点分布",

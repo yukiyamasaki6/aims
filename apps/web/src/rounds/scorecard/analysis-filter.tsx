@@ -114,10 +114,6 @@ function DistanceButton({
   const face = lookupTargetFace(targetFaces, distance.target_face_id);
   const pressed = selected.some((d) => d.id === distance.id);
   const other = selected.some((d) => !isSameCondition(d, distance));
-  const label = {
-    number: String(displayNumber),
-    distance: distanceLabel(distance.distance, distance.is_marked, format),
-  };
   return (
     <Button
       type="button"
@@ -131,6 +127,17 @@ function DistanceButton({
         other && "opacity-40",
       )}
     >
+      {t("analysisDistanceOption", {
+        number: String(displayNumber),
+        distance: distanceLabel(distance.distance, distance.is_marked, format),
+      })}
+      {face !== "missing" && (
+        // 的の大きさは、図で示し、支援技術には文字で伝える。
+        <span className="sr-only">
+          {t("targetFaceSize", { size: String(face.size) })}
+        </span>
+      )}
+      {other && <span className="sr-only">{t("analysisOtherCondition")}</span>}
       {face !== "missing" && (
         <TargetFaceIcon
           spots={face.target_face_spots}
@@ -138,16 +145,6 @@ function DistanceButton({
           size={20}
         />
       )}
-      {face === "missing"
-        ? t("analysisDistanceOptionNoFace", {
-            number: label.number,
-            distance: label.distance,
-          })
-        : t("analysisDistanceOption", {
-            ...label,
-            size: t("targetFaceSize", { size: String(face.size) }),
-          })}
-      {other && <span className="sr-only">{t("analysisOtherCondition")}</span>}
     </Button>
   );
 }

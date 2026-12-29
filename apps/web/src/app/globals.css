@@ -55,6 +55,21 @@
   html {
     @apply font-sans;
   }
+  /* 押せる要素は指の形にする。ブラウザとTailwindの既定では、ボタンは矢印のままになる。 */
+  :is(
+    button,
+    summary,
+    [role="button"],
+    [role="switch"],
+    [role="radio"],
+    [role="checkbox"],
+    [role="tab"],
+    [role="option"],
+    [role="menuitem"]
+  ):not(:disabled, [aria-disabled="true"], [data-disabled]),
+  label:has(+ [role="switch"]:not([data-disabled])) {
+    cursor: pointer;
+  }
 }
 
 /* 画面の一番上の待ちの線(`MoveLine`)。待ちが0.5秒続いたら出し、0.3秒で10%まで、その後20秒で40%まで伸ばす。
