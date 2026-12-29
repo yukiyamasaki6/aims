@@ -348,12 +348,15 @@ export function createTeamsRig(
   const navigation = createFakePageNavigation();
   const content = createContentFetcher({ sessionReader, connectivity, clock });
   const visibility = createFakeVisibility();
+  // ラウンドの変更の受け付けを増やす、入口が渡す手続き。
+  const onChanged = vi.fn<() => void>();
   const teams = createTeams({
     database: fake.database,
     content,
     connectivity,
     visibility,
     storage: createStorage(),
+    onChanged,
   });
   const profile = createProfile({
     database: fake.database as unknown as Parameters<
@@ -371,6 +374,7 @@ export function createTeamsRig(
   return {
     ...fake,
     teams,
+    onChanged,
     profile,
     browser,
     follow,

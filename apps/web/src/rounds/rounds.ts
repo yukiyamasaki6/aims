@@ -59,12 +59,14 @@ export type Rounds = {
   settled(): Promise<void>;
   // 保存の形式が新しい版に替わった(別のタブで保存の形を上げる版が開いた)。
   onOutdated(listener: () => void): void;
-  // このタブの変更をサーバーが受け付けた数(記録の送信の成功と、オフライン以外の結果になった、外れる・招待コードでの参加)。0から始まり、減らない。
+  // このタブの変更をサーバーが受け付けた数(記録の送信の成功、オフライン以外の結果になった外れる・招待コードでの参加、結果が出たチームの操作)。0から始まり、減らない。
   // 履歴が、一覧を読み始めた後に受け付けがあったかを確かめる。`watch`は増えるたびに1回知らせ、返す関数で購読をやめる。
   accepted: {
     count(): number;
     watch(listener: () => void): () => void;
   };
+  // 記録の出口の外の変更(チームの操作)を、受け付けとして数える。
+  notifyAccepted(): void;
   // 的の一覧を取得し、端末の写しを書き換える。履歴のCSVの出力が、出力の時点の的を読む。
   fetchTargetFaces(): Promise<FetchResult<TargetFaceOption[]>>;
 };
@@ -137,6 +139,7 @@ export function createRounds(deps: RoundsDeps): Rounds {
     user: records.user,
     settled: records.settled,
     onOutdated: records.onOutdated,
+    notifyAccepted: onAccepted,
     accepted: {
       count: () => acceptedCount,
       watch(listener) {

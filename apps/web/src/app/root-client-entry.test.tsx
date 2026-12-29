@@ -6,6 +6,7 @@ import { forwardRef, useEffect } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SignInScreen } from "@/account";
+import { RecentActivity } from "@/history";
 import { useUserNameInput } from "@/profile";
 import {
   readRawStorage,
@@ -22,6 +23,7 @@ import {
   installFakeViewport,
 } from "@/shell/fake-viewport-test-helpers";
 import { type DeviceStorage, referenceName } from "@/storage";
+import type { createTeams } from "@/teams";
 import { AUDIENCE_GATE_STYLE } from "./audience-gate";
 import { HYDRATED_ATTRIBUTE, RootClientEntry } from "./root-client-entry";
 
@@ -31,6 +33,7 @@ const supabase = vi.hoisted(() => ({
   getSession: vi.fn(),
   onAuthStateChange: vi.fn(),
   from: vi.fn(),
+  rpc: vi.fn(),
 }));
 vi.mock("@supabase/supabase-js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -47,6 +50,20 @@ vi.mock("@/storage", async (importOriginal) => {
       const storage = actual.createStorage();
       storages.push(storage);
       return storage;
+    },
+  };
+});
+
+// 入口が作るチームの操作を呼ぶため、生成関数だけを包む(操作は実物)。
+const createdTeams = vi.hoisted((): ReturnType<typeof createTeams>[] => []);
+vi.mock("@/teams", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/teams")>();
+  return {
+    ...actual,
+    createTeams: (deps: Parameters<typeof actual.createTeams>[0]) => {
+      const teams = actual.createTeams(deps);
+      createdTeams.push(teams);
+      return teams;
     },
   };
 });
@@ -92,6 +109,7 @@ beforeEach(() => {
       onAuthStateChange: supabase.onAuthStateChange,
     },
     from: supabase.from,
+    rpc: supabase.rpc,
   }));
   supabase.onAuthStateChange.mockReturnValue({
     data: { subscription: { unsubscribe: () => {} } },
@@ -319,6 +337,34 @@ describe("RootClientEntry", () => {
       // Then
       await waitFor(() => expect(readsOfTeams()).toBe(1));
       expect(supabase.from).toHaveBeenCalledWith("users");
+    });
+  });
+
+  describe("チームの操作", () => {
+    it("チームを操作すると、ラウンドの変更の受け付けとして、表示中の最近の活動を1回読み直す", async () => {
+      // Given
+      answerEveryQuery();
+      createdTeams.length = 0;
+      supabase.rpc.mockImplementation(async (name: string) => ({
+        data: name === "rounds_list" ? { rounds: [], after: null } : null,
+        error: null,
+        status: 200,
+      }));
+      const readsOfRecent = () =>
+        supabase.rpc.mock.calls.filter(([name]) => name === "rounds_list")
+          .length;
+      render(
+        <RootClientEntry>
+          <RecentActivity team={null} />
+        </RootClientEntry>,
+      );
+      await waitFor(() => expect(readsOfRecent()).toBe(1));
+
+      // When
+      await act(async () => void (await createdTeams[0].deleteTeam("t-1")));
+
+      // Then
+      await waitFor(() => expect(readsOfRecent()).toBe(2));
     });
   });
 

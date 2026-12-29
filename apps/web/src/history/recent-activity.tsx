@@ -44,18 +44,19 @@ export function RecentActivity({
   const { requestDelete, dialog: deleteDialog } = useRoundCardDelete();
   const { requestLeave, dialog: leaveDialog } = useRoundCardLeave();
 
-  // 変更の受け付けがあれば、前の表示を残して取り直す。表示の開始時の取得とは重ねない。
+  // 変更の受け付けがあるか、条件(チームのメンバー)が変われば、前の表示を残して取り直す。表示の開始時の取得とは重ねない。
   const accepted = useSyncExternalStore(
     history.accepted.watch,
     history.accepted.count,
     history.accepted.count,
   );
-  const seen = useRef(accepted);
+  const key = `${accepted}|${JSON.stringify(input)}`;
+  const seen = useRef(key);
   useEffect(() => {
-    if (seen.current === accepted) return;
-    seen.current = accepted;
+    if (seen.current === key) return;
+    seen.current = key;
     reload();
-  }, [accepted, reload]);
+  }, [key, reload]);
 
   const content = () => {
     if (view.status === "offline" || view.status === "error")

@@ -47,6 +47,7 @@ function setupRaw(
     delete: vi.fn(respond),
     rpc: vi.fn(respond),
   };
+  const onChanged = vi.fn();
   const teams = createTeams({
     database: database as unknown as Parameters<
       typeof createTeams
@@ -63,8 +64,9 @@ function setupRaw(
     connectivity,
     visibility,
     storage: createStorage(),
+    onChanged,
   });
-  return { teams, database, connectivity, visibility };
+  return { teams, database, connectivity, visibility, onChanged };
 }
 
 // 一覧の読み直しは操作の結果と別に進むので、非同期の処理を進めてから確かめる。
@@ -190,10 +192,10 @@ describe("createTeams", () => {
         null,
       ],
     ])(
-      "%sは、対象の手続きを1回呼び、ほかの呼び出しは一覧の読み込みだけにする",
+      "%sは、対象の手続きを1回呼び、ほかの呼び出しは一覧の読み込みだけにして、変更を1回知らせる",
       async (_name, run, sent, data) => {
         // Given
-        const { teams, database } = setupRaw(async () => ok(data));
+        const { teams, database, onChanged } = setupRaw(async () => ok(data));
 
         // When
         const result = await run(teams);
@@ -206,8 +208,25 @@ describe("createTeams", () => {
         expect(database.selectRpc).not.toHaveBeenCalled();
         expect(database.update).not.toHaveBeenCalled();
         expect(database.delete).not.toHaveBeenCalled();
+        expect(onChanged).toHaveBeenCalledOnce();
       },
     );
+
+    it("変更は、操作の応答が届いてから知らせる", async () => {
+      // Given
+      const reply = Promise.withResolvers<DbResponse>();
+      const { teams, onChanged } = setupRaw(() => reply.promise);
+
+      // When
+      const removing = teams.removeMember("t-1", "u-2");
+      await flush();
+      expect(onChanged).not.toHaveBeenCalled();
+      reply.resolve(ok());
+      await removing;
+
+      // Then
+      expect(onChanged).toHaveBeenCalledOnce();
+    });
   });
 
   describe("書き込みの拒否", () => {
@@ -715,18 +734,22 @@ describe("createTeams", () => {
           (g) => g.leaveTeam(TEAM_ID),
         ],
         ["加入が一致なし", () => {}, (g) => g.joinTeam("UNKNOWN")],
-      ])("%sでも、一覧を読み直す", async (_name, arrange, run) => {
-        // Given
-        const rig = createTeamsRig({ teams: [teamWith("admin")] });
-        arrange(rig);
+      ])(
+        "%sでも、一覧を読み直して、変更を知らせる",
+        async (_name, arrange, run) => {
+          // Given
+          const rig = createTeamsRig({ teams: [teamWith("admin")] });
+          arrange(rig);
 
-        // When
-        await run(rig.teams);
-        await flush();
+          // When
+          await run(rig.teams);
+          await flush();
 
-        // Then
-        expect(rig.reads.teams).toHaveBeenCalledTimes(1);
-      });
+          // Then
+          expect(rig.reads.teams).toHaveBeenCalledTimes(1);
+          expect(rig.onChanged).toHaveBeenCalledOnce();
+        },
+      );
 
       it("操作がofflineでも、一覧の問い合わせを始める", async () => {
         // Given
@@ -770,7 +793,7 @@ describe("createTeams", () => {
         ["招待コードの発行", (g) => g.issueInviteCode(TEAM_ID, null)],
         ["招待コードの削除", (g) => g.deleteInviteCode(TEAM_ID)],
         ["招待の照会", (g) => g.lookupInvite(Code)],
-      ])("%sでは、一覧を読み直さない", async (_name, run) => {
+      ])("%sでは、一覧を読み直さず、変更も知らせない", async (_name, run) => {
         // Given
         const rig = createTeamsRig({
           teams: [teamWith("admin", { inviteCode: Code })],
@@ -783,6 +806,7 @@ describe("createTeams", () => {
         // Then
         expect(result.status).toBe("ok");
         expect(rig.reads.teams).not.toHaveBeenCalled();
+        expect(rig.onChanged).not.toHaveBeenCalled();
       });
     });
   });

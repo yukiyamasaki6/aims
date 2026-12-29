@@ -43,6 +43,7 @@ describe("チームの招待コードの発行を、今のDBに当てる", () =>
       connectivity,
       visibility: createFakeVisibility(),
       storage: createStorage(),
+      onChanged: () => {},
     });
   });
 

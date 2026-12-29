@@ -49,16 +49,16 @@ const page = (
   data: { items: list, after, acceptedAt: 0 },
 });
 
-type Team = typeof TEAM | null;
+type Team = { id: string; memberIds: string[] } | null;
 
-function renderRecent(team: Team, follow: (path: string) => void = () => {}) {
-  return render(
-    <AppLinkProvider follow={follow}>
-      <RecentActivity team={team} />
-    </AppLinkProvider>,
-    { wrapper: rig.wrapper },
-  );
-}
+const recentOf = (team: Team, follow: (path: string) => void = () => {}) => (
+  <AppLinkProvider follow={follow}>
+    <RecentActivity team={team} />
+  </AppLinkProvider>
+);
+
+const renderRecent = (team: Team, follow?: (path: string) => void) =>
+  render(recentOf(team, follow), { wrapper: rig.wrapper });
 
 const heading = () =>
   screen.queryByRole("heading", { name: roundsText("recentActivityHeading") });
@@ -305,6 +305,42 @@ describe("RecentActivity", () => {
       expect(screen.getByText("午後練習")).toBeInTheDocument();
       expect(screen.queryByText(sharedText("fetchFailed"))).toBeNull();
       expect(spinner()).toBeNull();
+    });
+
+    it("チームのメンバーが変わったときだけ、前のカードを残して、新しいメンバーで取り直す", async () => {
+      // Given
+      const reply =
+        Promise.withResolvers<
+          Awaited<ReturnType<typeof rig.history.loadPage>>
+        >();
+      rig.loadPage
+        .mockResolvedValueOnce(page(items))
+        .mockReturnValueOnce(reply.promise);
+      const { rerender } = renderRecent(TEAM);
+      await screen.findByText("午前練習");
+      // 同じメンバーの別の配列では、取り直さない。
+      await act(async () =>
+        rerender(recentOf({ ...TEAM, memberIds: [...TEAM.memberIds] })),
+      );
+      expect(rig.loadPage).toHaveBeenCalledTimes(1);
+
+      // When
+      await act(async () =>
+        rerender(recentOf({ ...TEAM, memberIds: ["user-1"] })),
+      );
+      expect(screen.getByText("午前練習")).toBeInTheDocument();
+      expect(spinner()).toBeNull();
+      await act(async () => reply.resolve(page([item("round-3", "夕方練習")])));
+
+      // Then
+      expect(screen.getByText("夕方練習")).toBeInTheDocument();
+      expect(screen.queryByText("午前練習")).toBeNull();
+      expect(rig.loadPage).toHaveBeenCalledTimes(2);
+      expect(rig.loadPage).toHaveBeenLastCalledWith(
+        { ...TEAM_INPUT, ownerIds: ["user-1"] },
+        null,
+        5,
+      );
     });
 
     it("最初の取得を待つ間にサーバーの受け付けがあれば、もう一度取り直して、後の結果を表示する", async () => {
