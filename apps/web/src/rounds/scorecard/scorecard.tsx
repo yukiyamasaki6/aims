@@ -1,6 +1,6 @@
 "use client";
 
-import { ChartColumn, Plus, Table } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import {
@@ -9,7 +9,13 @@ import {
   ROUNDS_PATH,
   roundPath,
 } from "@/routes";
-import { Button, ConfirmDialog, cn, FilterPanel, FilterToggle } from "@/ui";
+import {
+  Button,
+  ConfirmDialog,
+  FilterPanel,
+  FilterToggle,
+  SegmentedControl,
+} from "@/ui";
 import { useRoundRecords } from "../ledger";
 import { RoundMembersDialog } from "../membership";
 import { useRoundOrigin } from "../parts";
@@ -36,7 +42,7 @@ import {
 import { completionConfirmation } from "./pointer";
 import { RoundAnalysis } from "./round-analysis";
 import { RoundConfigPanel } from "./round-config-panel";
-import { DetailFrame, HEADER_TEXT_BUTTON_CLASS } from "./round-detail-frame";
+import { DetailFrame } from "./round-detail-frame";
 import { SavePresetDialog } from "./save-preset-dialog";
 import { formatAverage } from "./score-colors";
 import { useScorecardDeps } from "./scorecard-context";
@@ -46,7 +52,8 @@ import { useAnalysisSelection } from "./use-analysis-selection";
 import { type KeypadLayout, useKeypad } from "./use-keypad";
 import { type ShotInput, useShotInput } from "./use-shot-input";
 
-type DetailView = "record" | "analysis";
+const DETAIL_VIEWS = ["record", "analysis"] as const;
+type DetailView = (typeof DETAIL_VIEWS)[number];
 
 type ScorecardProps = {
   roundId: string;
@@ -221,7 +228,7 @@ function AnalysisView({
   );
 }
 
-// ヘッダーの、記録と分析を移るボタン。移る先をアイコンと名前で示す。
+// ヘッダーの、記録と分析の切り替え。
 function DetailViewSwitch({
   value,
   onChange,
@@ -230,21 +237,17 @@ function DetailViewSwitch({
   onChange: (value: DetailView) => void;
 }) {
   const t = useTranslations("rounds");
-  const next: DetailView = value === "record" ? "analysis" : "record";
-  const Icon = next === "analysis" ? ChartColumn : Table;
   return (
-    <button
-      type="button"
-      data-testid={`detail-view-${next}`}
-      onClick={() => onChange(next)}
-      className={cn(
-        HEADER_TEXT_BUTTON_CLASS,
-        "gap-1 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-      )}
-    >
-      <Icon aria-hidden="true" className="size-4" />
-      {t(`detailViewGo.${next}`)}
-    </button>
+    <SegmentedControl
+      label={t("detailViewLabel")}
+      options={DETAIL_VIEWS.map((view) => ({
+        value: view,
+        label: t(`detailViewOption.${view}`),
+      }))}
+      value={value}
+      onChange={onChange}
+      testId="detail-view"
+    />
   );
 }
 

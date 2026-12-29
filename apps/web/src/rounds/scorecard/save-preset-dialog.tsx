@@ -25,7 +25,6 @@ import {
   generatePresetName,
   startPresetSave,
 } from "./preset-save";
-import { HEADER_TEXT_BUTTON_CLASS } from "./round-detail-frame";
 
 // 表示中の構成を、プリセットとして保存するパネル。背景を暗くしないポップオーバーで、開いている間も外側を操作できる。
 // 保存を始めると閉じ、保存の間も開閉と画面の移動ができ、次の保存は終わるまで押せない。失敗したときだけ自動で開く。
@@ -64,10 +63,10 @@ export function SavePresetDialog({
         setState((prev) => changePresetDialogOpen(prev, open, roundName))
       }
     >
-      {/* ヘッダーの幅を抑えるため、見える表示は「プリセット」にする。背景と枠の無い文字にする。 */}
+      {/* ヘッダーの幅を抑えるため、見える表示は「プリセット」にする。背景と枠の無い文字にし、ホバーの変化は持たない。 */}
       <PopoverTrigger
         data-testid="save-as-preset-trigger"
-        className={HEADER_TEXT_BUTTON_CLASS}
+        className="mx-1 inline-flex h-7 shrink-0 cursor-pointer select-none items-center whitespace-nowrap px-[7px] text-sm text-foreground"
       >
         {t("presetSaveTriggerShort")}
       </PopoverTrigger>
