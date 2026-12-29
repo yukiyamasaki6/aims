@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { InviteCodeDialog } from "@/invitation";
 import { NEW_ROUND_PATH, roundInvitePath } from "@/routes";
 import {
@@ -17,8 +17,13 @@ import { RoundCards, RowNotice, useRoundCardDelete } from "../parts";
 import { homeRoundsOf } from "./home-rounds";
 
 // ホーム(/rounds)。端末の記録の入力中のラウンドだけを出し、履歴の取得も同期の完了も待たず、取得を起こさない(一覧の購読は取得を始めない)。
+// 最近の活動は入口が渡し、入力中のラウンドの下に置く。
 // カードから削除・外れると、記録の持ち主の一覧からすぐ外れ、画面は描き直すだけで、自分では除かない。
-export function RoundsHomeScreen() {
+export function RoundsHomeScreen({
+  recentActivity,
+}: {
+  recentActivity?: ReactNode;
+}) {
   const t = useTranslations("rounds");
   const [joining, setJoining] = useState(false);
   const rounds = homeRoundsOf(useLocalList());
@@ -37,12 +42,12 @@ export function RoundsHomeScreen() {
               ) : (
                 <RoundCards
                   rounds={rounds}
-                  origin="home"
                   onDelete={requestDelete}
                   onLeave={requestLeave}
                 />
               ))}
           </section>
+          {recentActivity}
           {deleteDialog}
           {leaveDialog}
         </main>

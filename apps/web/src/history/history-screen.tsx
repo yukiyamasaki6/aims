@@ -20,6 +20,7 @@ import {
   useRoundCardDelete,
   useRoundCardLeave,
 } from "@/rounds";
+import { ROUNDS_HISTORY_RETURN_PATH } from "@/routes";
 import { ScreenFrame } from "@/shell";
 import { useTeamList } from "@/teams";
 import { FetchState, WaitingSpinner } from "@/ui";
@@ -194,7 +195,7 @@ function HistoryCards({
       rounds={items.filter(
         (item): item is RoundListItem => !isDistanceListItem(item),
       )}
-      origin="history"
+      from={ROUNDS_HISTORY_RETURN_PATH}
       withOwners={withOwners}
       onDelete={onDelete}
       onLeave={onLeave}

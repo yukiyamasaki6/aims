@@ -8,12 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import {
-  ROUNDS_HISTORY_PATH,
-  ROUNDS_HISTORY_RETURN_PATH,
-  ROUNDS_PATH,
-  roundPath,
-} from "@/routes";
+import { ROUNDS_HISTORY_PATH, ROUNDS_PATH } from "@/routes";
 import {
   type FakeViewport,
   installFakeViewport,
@@ -1270,7 +1265,7 @@ describe("完了・削除・外れる", () => {
 
   it.each([
     ["ホーム", "", ROUNDS_PATH],
-    ["履歴", "?from=history", ROUNDS_HISTORY_RETURN_PATH],
+    ["チーム", "?from=%2Fteams%2Ft1", "/teams/t1"],
   ])(
     "%sから開いた自分だけのラウンドを削除すると、遷移元へ置き換えて移る",
     async (_label, search, expected) => {
@@ -1317,11 +1312,11 @@ describe("完了・削除・外れる", () => {
     expect(navigation.replace).toHaveBeenCalledWith(ROUNDS_PATH);
   });
 
-  it("点数一覧から開いた共有ラウンドから記録を複製して外れると、遷移元を引き継いで新しいラウンドの詳細へ置き換えて移る", async () => {
+  it("チームの詳細から開いた共有ラウンドから記録を複製して外れると、遷移元を引き継いで新しいラウンドの詳細へ置き換えて移る", async () => {
     // Given
     const { user, navigation } = await openServer(
       serverRound({ id: SERVER_ROUND_ID, owners: [USER, OTHER_USER] }),
-      "?from=history",
+      "?from=%2Fteams%2Ft1",
     );
     await user.click(screen.getByTestId("round-menu-trigger"));
     await user.click(await screen.findByTestId("round-leave"));
@@ -1333,11 +1328,14 @@ describe("完了・削除・外れる", () => {
 
     // Then
     expect(navigation.replace).toHaveBeenCalledExactlyOnceWith(
-      roundPath("round-new", "history"),
+      "/rounds/round-new?from=%2Fteams%2Ft1",
     );
   });
 
   describe("外れる応答を待つ間の別の操作", () => {
+    // ホームから開いた詳細の戻り先はホームで、新しいラウンドの詳細へも引き継ぐ。
+    const leftFromHome = "/rounds/round-new?from=%2Frounds";
+
     // 記録を複製して外れる操作を送り、応答を待つ。`reply`で応答を返す。
     async function leaving() {
       const view = await openServer(
@@ -1371,9 +1369,7 @@ describe("完了・削除・外れる", () => {
       await reply();
 
       // Then
-      expect(navigation.replace).toHaveBeenCalledExactlyOnceWith(
-        roundPath("round-new"),
-      );
+      expect(navigation.replace).toHaveBeenCalledExactlyOnceWith(leftFromHome);
     });
 
     it("外れた時点で別の画面へ移っていれば、移さない", async () => {
@@ -1399,8 +1395,8 @@ describe("完了・削除・外れる", () => {
 
       // Then
       expect(navigation.replace.mock.calls).toEqual([
-        [roundPath("round-new")],
-        [roundPath("round-new")],
+        [leftFromHome],
+        [leftFromHome],
       ]);
     });
   });

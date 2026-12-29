@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { roundPath } from "@/routes";
+import { ROUNDS_PATH, roundPath } from "@/routes";
 import { expect, test } from "../fixtures";
 import { createConfirmedUser, waitForHydration } from "../helpers/auth";
 import { resetOtpSendInterval } from "../helpers/auth-db";
@@ -146,7 +146,8 @@ test("得点のある共有ラウンドの詳細から記録を複製して抜�
   expect(response.ok()).toBe(true);
   const newId: string = await response.json();
   expect(newId).not.toBe(shared.id);
-  await expect(page).toHaveURL(roundPath(newId));
+  // 戻り先(ここではホーム)は、新しいラウンドの詳細へ引き継ぐ。
+  await expect(page).toHaveURL(roundPath(newId, ROUNDS_PATH));
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByTestId("shot-cell-1-1-1")).toHaveText("10");
   await expect(page.getByTestId("shot-cell-1-1-2")).toHaveText("9");

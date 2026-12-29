@@ -31,6 +31,7 @@ import { addRound, signInFreshUser } from "./helpers/round-fixtures";
 import { chooseOption, editRoundName, roundName } from "./helpers/round-name";
 import { createRound, signInAsTestUser } from "./helpers/rounds";
 import { cell, expectCells, expectPointedCell } from "./helpers/score-cells";
+import { sectionOf } from "./helpers/sections";
 import {
   comeBackOnline,
   goOffline,
@@ -241,10 +242,17 @@ test.describe("入力中のラウンドを続ける(ホーム)", () => {
       await expect(card).toContainText(roundsText("formatOption.outdoor"));
       await expect(card).toContainText(roundsText("bowTypeOption.recurve"));
       await expect(card).toContainText(totals);
-      // 左のパネルには所属するチームの一覧の失敗が出るため、本文だけを見る。
+      // オフラインの表示は、入力中の区画には出ず、取得する最近の活動の区画に出る。
       await expect(
-        page.getByRole("main").getByText(sharedText("offline")),
+        sectionOf(page, "homeInProgressHeading").getByText(
+          sharedText("offline"),
+        ),
       ).toHaveCount(0);
+      await expect(
+        sectionOf(page, "recentActivityHeading").getByText(
+          sharedText("offline"),
+        ),
+      ).toBeVisible();
 
       // 入力中のラウンドのカードを押し、オフラインのままラウンド詳細を開く。
       await card.click();

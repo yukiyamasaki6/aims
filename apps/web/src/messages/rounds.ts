@@ -24,6 +24,9 @@ export const rounds = {
   historyTitle: "点数一覧",
   historyEmpty: "記録がありません",
   historyEnd: "記録は以上です",
+  // ホームとチームの詳細の最近の活動
+  recentActivityHeading: "最近の活動",
+  recentActivityMore: "もっと見る",
   // 点数一覧のCSV出力
   exportAction: "CSV出力",
   exportDescription: "該当する記録をダウンロードします。",

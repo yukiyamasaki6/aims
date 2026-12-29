@@ -1,6 +1,5 @@
 import { useTranslations } from "next-intl";
-import { ScreenFrame } from "@/shell";
-import { BackButton } from "./back-button";
+import { BackButton, ScreenFrame } from "@/shell";
 import type { DeleteAccount } from "./delete-account";
 import {
   type DeleteAccountEvent,

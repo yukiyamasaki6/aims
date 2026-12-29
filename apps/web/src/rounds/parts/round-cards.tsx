@@ -1,7 +1,7 @@
 import { MoreHorizontal } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
-import { roundPath } from "@/routes";
+import { ROUNDS_HISTORY_RETURN_PATH, roundPath } from "@/routes";
 import { AppLink } from "@/shell";
 import {
   cn,
@@ -22,7 +22,6 @@ import {
   DistanceStrip,
   useDistanceParts,
 } from "./distance-strip";
-import type { RoundOrigin } from "./origin";
 import { useOptionLabels } from "./use-option-labels";
 
 // 点数カードに出す日付。ISO形式(YYYY-MM-DD)の年月日の数字を、ロケールやタイムゾーンに頼らずスラッシュでつなぐ(ゼロ埋めのまま)。
@@ -47,6 +46,28 @@ export function RowNotice({ children }: { children: string }) {
     >
       {children}
     </p>
+  );
+}
+
+// 一覧の下に置くリンク。行1つと同じ幅・高さ(境界線を含む)で、文言を中央に置く。
+export function RowLink({
+  href,
+  onClick,
+  children,
+}: {
+  href: string;
+  onClick: () => void;
+  children: string;
+}) {
+  return (
+    <AppLink
+      href={href}
+      onClick={onClick}
+      className={cn(rowClassName, "-mx-3 justify-center text-sm")}
+      style={{ height: cardLayout.pitchPx }}
+    >
+      {children}
+    </AppLink>
   );
 }
 
@@ -179,13 +200,13 @@ function NameBlock({ item }: { item: CardItem }) {
 
 // 行。所有者の名前の列(`withOwners`のときだけ)、左の塊、種類ごとの右側(trailing)を並べる。
 function CardRow({
-  origin,
+  from,
   withOwners,
   roundId,
   item,
   trailing,
 }: {
-  origin: RoundOrigin;
+  from: string | undefined;
   withOwners: boolean;
   roundId: string;
   item: CardItem;
@@ -193,7 +214,7 @@ function CardRow({
 }) {
   return (
     <AppLink
-      href={roundPath(roundId, origin)}
+      href={roundPath(roundId, from)}
       className={rowClassName}
       style={{ gap: widthPx.gap, height: cardLayout.heightPx }}
     >
@@ -228,13 +249,13 @@ function Total({ children }: { children: number | null }) {
 
 function RoundCardItem({
   round,
-  origin,
+  from,
   withOwners,
   onDelete,
   onLeave,
 }: {
   round: RoundListItem;
-  origin: RoundOrigin;
+  from: string | undefined;
   withOwners: boolean;
   onDelete: (round: RoundListItem) => void;
   onLeave: (round: RoundListItem) => void;
@@ -244,7 +265,7 @@ function RoundCardItem({
   return (
     <li className={ROW_SEPARATOR_CLASS}>
       <CardRow
-        origin={origin}
+        from={from}
         withOwners={withOwners}
         roundId={round.id}
         item={round}
@@ -323,17 +344,17 @@ function RoundCardMenu({
   );
 }
 
-// origin: 行から開く詳細の遷移元。履歴だけが"history"を渡す(ホームは"home"でクエリなし)。
+// from: 行から開く詳細の遷移元(開いた画面のパス)。ホームは渡さない。
 // withOwners: 所有者の名前の列を出す(チームを選んだ点数一覧だけ)。
 export function RoundCards({
   rounds,
-  origin,
+  from,
   withOwners = false,
   onDelete,
   onLeave,
 }: {
   rounds: RoundListItem[];
-  origin: RoundOrigin;
+  from?: string;
   withOwners?: boolean;
   onDelete: (round: RoundListItem) => void;
   onLeave: (round: RoundListItem) => void;
@@ -344,7 +365,7 @@ export function RoundCards({
         <RoundCardItem
           key={round.id}
           round={round}
-          origin={origin}
+          from={from}
           withOwners={withOwners}
           onDelete={onDelete}
           onLeave={onLeave}
@@ -365,7 +386,7 @@ function DistanceCardItem({
   return (
     <li className={ROW_SEPARATOR_CLASS}>
       <CardRow
-        origin="history"
+        from={ROUNDS_HISTORY_RETURN_PATH}
         withOwners={withOwners}
         roundId={item.roundId}
         item={item}

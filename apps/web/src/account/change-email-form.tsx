@@ -3,10 +3,9 @@
 import { Check } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type FormEvent, type RefObject, useId, useState } from "react";
-import { ScreenFrame } from "@/shell";
+import { BackButton, ScreenFrame } from "@/shell";
 import { BusyButton, FieldError, Input } from "@/ui";
 import { AUTH_CODE_LENGTH } from "./auth-code";
-import { BackButton } from "./back-button";
 import type { ChangeEmail, ChangeEmailView } from "./change-email";
 import {
   type ChangeEmailFlow,

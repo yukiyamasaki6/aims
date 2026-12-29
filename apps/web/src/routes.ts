@@ -34,15 +34,14 @@ export const ROUNDS_HISTORY_RETURN_PARAM = "return";
 export const ROUNDS_HISTORY_RETURN_VALUE = "1";
 export const ROUNDS_HISTORY_RETURN_PATH = `${ROUNDS_HISTORY_PATH}?${ROUNDS_HISTORY_RETURN_PARAM}=${ROUNDS_HISTORY_RETURN_VALUE}`;
 
-// 詳細の遷移元。URLのクエリに載せ、履歴から開いたときだけ付ける(無ければホーム)。
+// 詳細の遷移元(開いた画面のパス)。URLのクエリに載せる(無ければホーム)。
 export const ROUND_ORIGIN_PARAM = "from";
-export const ROUND_ORIGIN_HISTORY = "history";
 
 // 参加の直後の印。詳細が1度だけ読み、射手の番号が無ければ射手の登録を開く。
 export const ROUND_ASSIGN_PARAM = "assign";
 export const ROUND_ASSIGN_VALUE = "1";
 
-// 詳細の経路。履歴から開くとき(from = "history")は遷移元のクエリを、参加の直後(joined)は参加の印を付ける。
+// 詳細の経路。開いた画面のパス(from)があれば遷移元のクエリを、参加の直後(joined)は参加の印を付ける。
 export function roundPath(
   roundId: string,
   from?: string,
@@ -50,8 +49,8 @@ export function roundPath(
 ): string {
   const path = `${ROUNDS_PATH}/${roundId}`;
   if (joined) return `${path}?${ROUND_ASSIGN_PARAM}=${ROUND_ASSIGN_VALUE}`;
-  return from === ROUND_ORIGIN_HISTORY
-    ? `${path}?${ROUND_ORIGIN_PARAM}=${ROUND_ORIGIN_HISTORY}`
+  return from
+    ? `${path}?${ROUND_ORIGIN_PARAM}=${encodeURIComponent(from)}`
     : path;
 }
 
@@ -90,6 +89,13 @@ export const SETTINGS_CONTACT_HASH = `${SETTINGS_HASH}/contact`;
 export const CHANGE_EMAIL_HASH = `${SETTINGS_ACCOUNT_HASH}/email`;
 export const CHANGE_USER_NAME_HASH = `${SETTINGS_ACCOUNT_HASH}/user-name`;
 export const DELETE_ACCOUNT_HASH = `${SETTINGS_ACCOUNT_HASH}/delete-account`;
+
+// チーム設定の表示を表すURLのハッシュ。チームの詳細の上に重ねる。対象はパスのチームで、ハッシュはチームのIDを持たない。
+// TEAM_SETTINGS_HASHはチーム設定全体の接頭で、それ自体は分類「メンバー」として開く。
+export const TEAM_SETTINGS_HASH = "#team-settings";
+export const TEAM_SETTINGS_MEMBERS_HASH = `${TEAM_SETTINGS_HASH}/members`;
+export const TEAM_SETTINGS_GENERAL_HASH = `${TEAM_SETTINGS_HASH}/general`;
+export const TEAM_SETTINGS_NAME_HASH = `${TEAM_SETTINGS_GENERAL_HASH}/name`;
 
 // Googleアカウントの追加の戻り先のクエリ。戻りが追加のものだと見分けるための固定の値の組(`?link-google=1`)。
 export const LINK_GOOGLE_PARAM = "link-google";

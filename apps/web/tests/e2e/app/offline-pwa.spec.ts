@@ -9,6 +9,7 @@ import {
   getCaseUserEmail,
 } from "../helpers/auth";
 import { collectHydrationErrors } from "../helpers/hydration";
+import { sectionOf } from "../helpers/sections";
 import {
   comeBackOnline,
   goOffline,
@@ -133,14 +134,19 @@ test("未認証で紹介画面を開くと画面の枠が保存され、サイ�
     email: `e2e-offline-list-${Date.now()}-${randomUUID().slice(0, 8)}@example.com`,
   });
 
-  // オフラインでホームを開き、Service Workerが返したホームの枠と入力中のラウンドがない旨が表示され、サインイン画面と取得の失敗の表示が出ないことを確かめる。
+  // オフラインでホームを開き、Service Workerが返したホームの枠と入力中のラウンドがない旨が表示され、サインイン画面が出ず、オフラインの表示が最近の活動にだけ出ることを確かめる。
   await goOffline(context);
   const response = await page.goto("/rounds");
   expect(response?.fromServiceWorker()).toBe(true);
   await expect(page).toHaveURL(/\/rounds$/);
   await expect(homeHeading(page)).toBeVisible();
   await expect(page.getByText(roundsText("homeEmpty"))).toBeVisible();
-  await expect(page.getByText(sharedText("offline"))).toHaveCount(0);
+  await expect(
+    sectionOf(page, "homeInProgressHeading").getByText(sharedText("offline")),
+  ).toHaveCount(0);
+  await expect(
+    sectionOf(page, "recentActivityHeading").getByText(sharedText("offline")),
+  ).toBeVisible();
   await expect(page.getByPlaceholder(authText("emailPlaceholder"))).toHaveCount(
     0,
   );

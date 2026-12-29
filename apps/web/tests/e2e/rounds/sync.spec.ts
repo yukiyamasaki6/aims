@@ -36,6 +36,7 @@ import { addRound, signInFreshUser } from "../helpers/round-fixtures";
 import { editRoundName, roundName } from "../helpers/round-name";
 import { createRound, signInAsTestUser } from "../helpers/rounds";
 import { cell, expectCells, expectPointedCell } from "../helpers/score-cells";
+import { sectionOf } from "../helpers/sections";
 import {
   comeBackOnline,
   goOffline,
@@ -536,7 +537,10 @@ test.describe("端末が保持するラウンドの取り直し", () => {
     await page.goto("/rounds");
 
     // 同期の反映は、入力中のままのラウンドが残ったまま、2件が消えることで確かめる。
-    await expect(page.getByText(completingName)).toHaveCount(0);
+    // 完了にした方は、最近の活動には出るため、入力中の区画だけを見る。
+    await expect(
+      sectionOf(page, "homeInProgressHeading").getByText(completingName),
+    ).toHaveCount(0);
     await expect(page.getByText(deletingName)).toHaveCount(0);
     await expect(page.getByText(remainingName)).toBeVisible();
   });

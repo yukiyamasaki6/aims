@@ -1,5 +1,4 @@
-// 設定パネルの表示とURLのハッシュの対応、ブラウザの履歴に積む状態の規則。
-// 表示はハッシュだけから決める。パネルが積む履歴の項目は、起点からの段数を状態に持つ。
+// 設定パネルの表示とURLのハッシュの対応。表示はハッシュだけから決める。
 import {
   CHANGE_EMAIL_HASH,
   CHANGE_USER_NAME_HASH,
@@ -65,24 +64,4 @@ export function isSettingsItemView(
 // 表示のハッシュ。
 export function settingsHashOf(view: SettingsView): string {
   return HASH_OF_VIEW[view];
-}
-
-// パネルが積む履歴の項目の状態。depth: 起点からの段数(1以上)。
-type SettingsHistoryState = {
-  settingsDepth: number;
-};
-
-// 履歴の項目の起点からの段数。パネルが積んでいない項目(アドレス欄や読み込みで開いた項目)は0。
-// state: 今の`history.state`。
-export function settingsDepthOf(state: unknown): number {
-  if (typeof state !== "object" || state === null) return 0;
-  const { settingsDepth } = state as Partial<
-    Record<keyof SettingsHistoryState, unknown>
-  >;
-  return typeof settingsDepth === "number" ? settingsDepth : 0;
-}
-
-// 積む項目の状態。自分の値だけを持つ新しいオブジェクトを返す(Next.jsの内部の印を持つ今の状態を渡すと、Next.jsが取り込まないため)。
-export function settingsHistoryStateOf(depth: number): SettingsHistoryState {
-  return { settingsDepth: depth };
 }

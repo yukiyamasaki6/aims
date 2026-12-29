@@ -134,6 +134,8 @@ export function createTeams(deps: {
   connectivity: Connectivity;
   visibility: Visibility;
   storage: Pick<DeviceStorage, "local">;
+  // 一覧が変わり得る操作の結果が出たことを知らせる(点数一覧と最近の活動の読み直し)。
+  onChanged: () => void;
 }) {
   const { database, content, connectivity, visibility } = deps;
 
@@ -156,10 +158,11 @@ export function createTeams(deps: {
     ),
   );
 
-  // 一覧が変わり得る操作は、結果の種類によらず(結果が分からないときもあるため)一覧の読み直しを始めてから、結果を返す。読み直しは待たない。
+  // 一覧が変わり得る操作は、結果の種類によらず(結果が分からないときもあるため)一覧の読み直しを始めて知らせてから、結果を返す。読み直しは待たない。
   const thenRefreshList = async <T>(operation: Promise<T>): Promise<T> => {
     const result = await operation;
     list.refresh();
+    deps.onChanged();
     return result;
   };
 

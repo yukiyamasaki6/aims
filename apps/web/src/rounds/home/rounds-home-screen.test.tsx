@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
@@ -38,6 +39,7 @@ function renderHome(
   harness: Pick<Harness, "records" | "membership">,
   go = createFakePageNavigation().go,
   profileRig = createProfileRig(),
+  recentActivity?: ReactNode,
 ) {
   const browser = createFakeBrowserInvitation();
   browser.navigation.go = go;
@@ -52,7 +54,7 @@ function renderHome(
                 invitation={browser.invitation}
                 navigation={browser.navigation}
               >
-                <RoundsHomeScreen />
+                <RoundsHomeScreen recentActivity={recentActivity} />
               </InvitationProvider>
             </AppLinkProvider>
           </MembershipProvider>
@@ -170,6 +172,22 @@ describe("RoundsHomeScreen", () => {
       expect(screen.getByTestId("new-round-fab")).toHaveTextContent(
         t("newRoundLabel"),
       );
+    });
+
+    it("渡された最近の活動を、入力中のラウンドの後に出す", async () => {
+      // Given
+      const harness = await createMembershipHarness();
+      createRound(harness, "今日の練習", "2026-12-10");
+
+      // When
+      renderHome(harness, undefined, undefined, <p>最近の活動の内容</p>);
+
+      // Then
+      expect(
+        screen
+          .getByRole("list")
+          .compareDocumentPosition(screen.getByText("最近の活動の内容")),
+      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     });
 
     it("端末の記録で未送信の変更を重ねた区分と天気を、カードに出す", async () => {

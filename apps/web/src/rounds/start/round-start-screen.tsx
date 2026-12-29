@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useMemo, useState, useSyncExternalStore } from "react";
+import { ROUNDS_PATH } from "@/routes";
 import { ScreenFrame } from "@/shell";
 import {
   BlockingConfirmDialog,
@@ -50,7 +51,7 @@ export function RoundStartScreen() {
   return (
     <ScreenFrame
       title={t("newRoundTitle")}
-      leading={<BackLink origin="home" />}
+      leading={<BackLink to={ROUNDS_PATH} />}
     >
       <main className="flex h-full flex-col overflow-hidden">
         <div className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-4 overflow-y-auto px-8 py-4">

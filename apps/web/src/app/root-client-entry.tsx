@@ -104,6 +104,8 @@ function composeApp() {
     connectivity,
     visibility,
     storage,
+    // 読めるラウンドが変わり得るので、点数一覧と最近の活動に読み直させる。
+    onChanged: () => rounds.notifyAccepted(),
   });
   // 退会のときの端末の記録の消去は、生成のときに保存の登録表へ登録する。
   const rounds = createRounds({

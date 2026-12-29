@@ -41,6 +41,7 @@ flowchart TD
         Teams["/teams<br/>チームの参加と作成の入力"]
         TeamJoin["/teams/join<br/>チームの参加"]
         TeamDetail["/teams/[id]<br/>チームの詳細"]
+        TeamSettings["#team-settings/…<br/>チーム設定<br/>（チームの詳細の上に重ねる）"]
     end
 
     %% 認証状態による自動リダイレクト
@@ -56,15 +57,17 @@ flowchart TD
     Legal -->|ヘッダーのAIMSロゴ| Landing
     SignIn -->|サインイン成功（Googleでの認証を含む）| Rounds
     Rounds -->|ラウンドの開始ボタン| RoundsNew
-    Rounds -->|入力中のカードクリック| RoundDetail
-    History -->|ラウンドカードクリック（from=history）| RoundDetail
+    Rounds -->|入力中と最近の活動のカードクリック| RoundDetail
+    Rounds -->|最近の活動の「もっと見る」| History
+    TeamDetail -->|最近の活動の「もっと見る」| History
+    TeamDetail -->|最近の活動のカードクリック| RoundDetail
+    History -->|ラウンドカードクリック| RoundDetail
     RoundsNew -->|「戻る」リンク| Rounds
     RoundsNew -->|開始の実行ボタン| RoundDetail
     RoundDetail -->|入力を完了する| Rounds
-    RoundDetail -->|「戻る」リンク（点数一覧以外から開いたとき）| Rounds
-    RoundDetail -->|「戻る」リンク（点数一覧から開いたとき）| History
-    RoundDetail -->|ラウンド削除成功（点数一覧以外から開いたとき）| Rounds
-    RoundDetail -->|ラウンド削除成功（点数一覧から開いたとき）| History
+    RoundDetail -->|「戻る」リンクとラウンド削除成功（点数一覧とチームの詳細以外から開いたとき）| Rounds
+    RoundDetail -->|「戻る」リンクとラウンド削除成功（点数一覧から開いたとき）| History
+    RoundDetail -->|「戻る」リンクとラウンド削除成功（チームの詳細から開いたとき）| TeamDetail
     Rounds -->|参加の招待コードを入力| RoundJoin
     RoundJoin -->|「戻る」リンク| Rounds
     RoundJoin -->|参加の成功| RoundDetail
@@ -78,7 +81,8 @@ flowchart TD
     Teams -->|作成の成功| TeamDetail
     TeamJoin -->|「戻る」リンク| Teams
     TeamJoin -->|参加の成功| TeamDetail
-    TeamDetail -->|脱退・削除の成功| Teams
+    TeamDetail -->|ヘッダーのチーム設定| TeamSettings
+    TeamSettings -->|脱退・削除の成功| Teams
     LeftPanel -->|「設定」項目| Settings
     Settings -->|分類「規約」のリンク| Legal
     Settings -->|分類「お問い合わせ」の操作| Mail

@@ -13,11 +13,13 @@ import {
   signInFreshUser,
 } from "../helpers/round-fixtures";
 import { editRoundName, roundName } from "../helpers/round-name";
+import { sectionOf } from "../helpers/sections";
 import {
   comeBackOnline,
   goOffline,
   waitForServiceWorkerControl,
 } from "../helpers/service-worker";
+import { prepareTeammates } from "../helpers/team-rounds";
 import { createOtherUser, createTeam, nameUser } from "../helpers/teams";
 
 const navigationText = translatorFor("navigation");
@@ -204,6 +206,69 @@ test.describe("履歴", () => {
     await expect(page.getByText("鈴木の記録")).toBeVisible();
     await expect(page.getByText("自分の記録")).toHaveCount(0);
     await expect(page.getByText("高橋の記録")).toHaveCount(0);
+  });
+
+  it("ホームの最近の活動は自分の記録だけを出し、チームの詳細は全員の新しい5件を出して、詳細から戻れ、「もっと見る」でチームの条件の点数一覧に6件が出る", async ({
+    page,
+  }) => {
+    const { viewer, mate } = await prepareTeammates(page);
+    // 実施日の新しい順。自分と仲間の記録が交互に並ぶ。
+    const records = [
+      { owner: viewer, name: "自分の6日", date: "2026-05-06" },
+      { owner: mate, name: "仲間の5日", date: "2026-05-05" },
+      { owner: viewer, name: "自分の4日", date: "2026-05-04" },
+      { owner: mate, name: "仲間の3日", date: "2026-05-03" },
+      { owner: viewer, name: "自分の2日", date: "2026-05-02" },
+      { owner: mate, name: "仲間の1日", date: "2026-05-01" },
+    ];
+    for (const { owner, name, date } of records) {
+      await addRound(owner, name, date, { completed: true });
+    }
+    const recent = sectionOf(page, "recentActivityHeading");
+    const cards = recent.getByRole("listitem");
+    const more = recent.getByRole("link", {
+      name: roundsText("recentActivityMore"),
+    });
+
+    // ホームを開くと、自分の記録だけが出て、「もっと見る」は出ない。
+    await page.goto("/rounds");
+    await waitForHydration(page);
+    await expect(cards).toContainText(["自分の6日", "自分の4日", "自分の2日"]);
+    await expect(cards).toHaveCount(3);
+    await expect(more).toHaveCount(0);
+
+    // 左パネルからチームを開くと、全員の新しい5件が所有者の名前付きで出る。
+    await page
+      .getByRole("complementary")
+      .getByRole("link", { name: "共有", exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/teams\/[0-9a-f-]+$/);
+    const teamPath = new URL(page.url()).pathname;
+    await expect(cards).toContainText(
+      records.slice(0, 5).map(({ name }) => name),
+    );
+    await expect(cards).toHaveCount(5);
+    await expect(cards.filter({ hasText: "仲間の5日" })).toContainText("鈴木");
+    await expect(cards.filter({ hasText: "自分の6日" })).toContainText("佐藤");
+
+    // 仲間のカードから詳細を開き、「戻る」でチームの詳細に戻る。
+    await cards.filter({ hasText: "仲間の5日" }).getByRole("link").click();
+    await expect(page).toHaveURL(/\/rounds\/[0-9a-f-]+\?from=/);
+    await page.getByRole("link", { name: roundsText("back") }).click();
+    await expect(page).toHaveURL(teamPath);
+
+    // 「もっと見る」を押すと、チームで絞った点数一覧に全ての記録が出る。
+    await more.click();
+    await expect(page).toHaveURL(/\/rounds\/history(\?return=1)?$/);
+    await expect(page.getByRole("main").getByRole("listitem")).toContainText(
+      records.map(({ name }) => name),
+    );
+    await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(6);
+    await expect(
+      page
+        .getByRole("button", { name: roundsText("historyTagRemove") })
+        .locator(".."),
+    ).toHaveText("共有");
   });
 
   it("ホームの入力中ラウンドを確認して点数一覧を開くと完了ラウンドだけが表示されカードから詳細を開ける", async ({

@@ -4,7 +4,8 @@ import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { SettingsPanel, type SettingsView } from ".";
+import { ScreenFrame, SettingsPanel, type SettingsView } from ".";
+import { ScreenMenuProvider } from "./screen-frame";
 
 const settingsText = translatorFor("settings");
 
@@ -180,6 +181,31 @@ describe("SettingsPanel", () => {
 
       // Then
       expect(onClose).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe("中身の画面のヘッダー", () => {
+    it("レフトパネルの本文の中に描いても、レフトパネルを開く操作を出さない", () => {
+      // Given
+      const panel = (
+        <SettingsPanel view="user-name" onMove={vi.fn()} onClose={vi.fn()}>
+          <ScreenFrame title="項目">中身</ScreenFrame>
+        </SettingsPanel>
+      );
+
+      // When
+      render(
+        <ScreenMenuProvider menu={<button type="button">メニュー</button>}>
+          {panel}
+        </ScreenMenuProvider>,
+        { wrapper: IntlTestProvider },
+      );
+
+      // Then
+      expect(screen.getByRole("heading", { name: "項目" })).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "メニュー", hidden: true }),
+      ).toBeNull();
     });
   });
 });

@@ -275,7 +275,9 @@ describe("useSettingsRoute", () => {
         for (const view of moves) act(() => result.current.move(view));
 
         // When
-        act(() => result.current.close());
+        act(() => {
+          result.current.close();
+        });
         await waitFor(() => expect(result.current.view).toBeNull());
 
         // Then
@@ -289,7 +291,9 @@ describe("useSettingsRoute", () => {
       const { result } = setup();
       act(() => result.current.open());
       act(() => result.current.move("email"));
-      act(() => result.current.close());
+      act(() => {
+        result.current.close();
+      });
       await waitFor(() => expect(result.current.view).toBeNull());
 
       // When
@@ -308,7 +312,9 @@ describe("useSettingsRoute", () => {
       const go = vi.spyOn(window.history, "go");
 
       // When
-      act(() => result.current.close());
+      act(() => {
+        result.current.close();
+      });
 
       // Then
       expect(result.current.view).toBeNull();
@@ -325,7 +331,9 @@ describe("useSettingsRoute", () => {
       act(() => result.current.move("delete-account"));
 
       // When
-      act(() => result.current.close());
+      act(() => {
+        result.current.close();
+      });
       await waitFor(() => expect(result.current.view).toBeNull());
 
       // Then
@@ -344,10 +352,109 @@ describe("useSettingsRoute", () => {
       const go = vi.spyOn(window.history, "go").mockImplementation(() => {});
 
       // When
-      act(() => result.current.close());
+      act(() => {
+        result.current.close();
+      });
 
       // Then
       expect(go).toHaveBeenCalledExactlyOnceWith(-2);
+    });
+  });
+
+  describe("閉じ終わり", () => {
+    // 返り値が解決したかを、後から読めるようにする。
+    function track(done: Promise<unknown>) {
+      const state = { settled: false };
+      void done.then(() => {
+        state.settled = true;
+      });
+      return state;
+    }
+
+    // 解決した時点のハッシュと履歴の状態を返す。
+    const capture = (done: Promise<void>) =>
+      done.then(() => ({
+        hash: window.location.hash,
+        state: window.history.state as unknown,
+      }));
+
+    it("戻って閉じるとき、着いて開く前の状態になってから解決する", async () => {
+      // Given
+      const { result } = setup();
+      act(() => result.current.open());
+
+      // When
+      let done: Promise<unknown> = Promise.resolve();
+      let state = { settled: false };
+      act(() => {
+        done = capture(result.current.close());
+        state = track(done);
+      });
+      const immediately = state.settled;
+
+      // Then
+      expect(immediately).toBe(false);
+      await expect(done).resolves.toEqual({ hash: "", state: BASE_STATE });
+    });
+
+    it("読み込み時に開いて移った後に閉じると、起点のハッシュを外してから解決する", async () => {
+      // Given
+      await openedAtLoad(SETTINGS_ACCOUNT_HASH);
+      const { result } = setup();
+      act(() => result.current.move("email"));
+      act(() => result.current.move("delete-account"));
+
+      // When
+      let done: Promise<unknown> = Promise.resolve();
+      act(() => {
+        done = capture(result.current.close());
+      });
+
+      // Then
+      await expect(done).resolves.toMatchObject({ hash: "" });
+      await waitFor(() => expect(result.current.view).toBeNull());
+    });
+
+    it("読み込み時に開いたパネルを閉じると、戻らずにハッシュを外して解決する", async () => {
+      // Given
+      await openedAtLoad(SETTINGS_ACCOUNT_HASH);
+      const { result } = setup();
+      const go = vi.spyOn(window.history, "go");
+
+      // When
+      let done = Promise.resolve();
+      act(() => {
+        done = result.current.close();
+      });
+
+      // Then
+      await expect(done).resolves.toBeUndefined();
+      expect(window.location.hash).toBe("");
+      expect(go).not.toHaveBeenCalled();
+    });
+
+    it("戻りが着く前にもう一度閉じると、戻りは1回で、2つ目も着くまで解決しない", async () => {
+      // Given
+      const { result } = setup();
+      act(() => result.current.open());
+      const go = vi.spyOn(window.history, "go");
+
+      // When
+      let second = Promise.resolve();
+      let state = { settled: false };
+      act(() => {
+        result.current.close();
+        second = result.current.close();
+        state = track(second);
+      });
+      await Promise.resolve();
+      const immediately = state.settled;
+
+      // Then
+      expect(immediately).toBe(false);
+      await expect(second).resolves.toBeUndefined();
+      expect(window.location.hash).toBe("");
+      expect(go).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -436,23 +543,6 @@ describe("useSettingsRoute", () => {
       expect(replaceState).not.toHaveBeenCalled();
       expect(back).not.toHaveBeenCalled();
       expect(window.history.state).toEqual(BASE_STATE);
-    });
-
-    it("閉じる操作の戻りが着く前にもう一度閉じても、戻りは1回だけである", async () => {
-      // Given
-      const { result } = setup();
-      act(() => result.current.open());
-      const go = vi.spyOn(window.history, "go");
-
-      // When
-      act(() => {
-        result.current.close();
-        result.current.close();
-      });
-      await waitFor(() => expect(result.current.view).toBeNull());
-
-      // Then
-      expect(go).toHaveBeenCalledTimes(1);
     });
   });
 });

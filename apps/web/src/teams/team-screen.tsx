@@ -1,25 +1,21 @@
 "use client";
 
-import { UserRoundPlus } from "lucide-react";
+import { Settings, UserRoundPlus } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import type { FetchResult } from "@/action";
 import { TEAMS_PATH, teamPath } from "@/routes";
-import { ScreenFrame, useArrival } from "@/shell";
+import { ScreenFrame, useArrival, useBeginMove, useHashRoute } from "@/shell";
 import {
-  ActionRowList,
   BlockingConfirmDialog,
   Button,
   Dialog,
   DialogContent,
-  EditableName,
   FetchState,
-  SectionHeading,
   useFetchResult,
 } from "@/ui";
 import {
-  isBlank,
   isSoleAdmin,
   isTeamAdmin,
   type TeamRole,
@@ -27,23 +23,45 @@ import {
   teamIdOfPath,
   teamKeyOf,
 } from "./team";
+import { TeamGeneralSettings } from "./team-general-settings";
 import { TeamInviteDialog } from "./team-invite-dialog";
 import { TeamBody } from "./team-layout";
 import { TeamMemberList } from "./team-member-list";
+import { TeamNameForm } from "./team-name-form";
+import { TeamSettingsBody, TeamSettingsDialog } from "./team-settings-dialog";
+import { TEAM_SETTINGS_ROUTE } from "./team-settings-location";
 import { useTeams, useTeamsNavigation } from "./teams-context";
-import { useFailureText, useTeamOperations } from "./use-team-operations";
+import { useTeamOperations } from "./use-team-operations";
 
 type TeamDialog = "leave" | "delete" | "demoteSelf";
 
 type Operations = ReturnType<typeof useTeamOperations<TeamDialog>>;
 
+// 本文に添える最近の活動。入口が渡し、チームの内容があるときだけ描く。
+type RecentActivitySlot = (team: {
+  id: string;
+  memberIds: string[];
+}) => ReactNode;
+
 // チームの画面。準備した結果が届くまでは枠だけを描く(初回の描画はどのIDでも枠になり、静的な枠のHTMLと水和が一致する)。IDごとに部品を作り直す。
-export function TeamScreen() {
+export function TeamScreen({
+  recentActivity,
+}: {
+  recentActivity?: RecentActivitySlot;
+}) {
   const teamId = teamIdOfPath(usePathname());
-  return <TeamArrival key={teamId} teamId={teamId} />;
+  return (
+    <TeamArrival key={teamId} teamId={teamId} recentActivity={recentActivity} />
+  );
 }
 
-function TeamArrival({ teamId }: { teamId: string }) {
+function TeamArrival({
+  teamId,
+  recentActivity,
+}: {
+  teamId: string;
+  recentActivity: RecentActivitySlot | undefined;
+}) {
   const loaded = useArrival<FetchResult<TeamView | null>>(
     useTeamsNavigation(),
     teamKeyOf(teamId),
@@ -55,15 +73,23 @@ function TeamArrival({ teamId }: { teamId: string }) {
       </ScreenFrame>
     );
   }
-  return <LoadedTeam teamId={teamId} loaded={loaded} />;
+  return (
+    <LoadedTeam
+      teamId={teamId}
+      loaded={loaded}
+      recentActivity={recentActivity}
+    />
+  );
 }
 
 function LoadedTeam({
   teamId,
   loaded,
+  recentActivity,
 }: {
   teamId: string;
   loaded: FetchResult<TeamView | null>;
+  recentActivity: RecentActivitySlot | undefined;
 }) {
   const t = useTranslations("teams");
   const teams = useTeams();
@@ -76,29 +102,133 @@ function LoadedTeam({
     result.status === "ok" ? result.data : null,
     reload,
   );
-  const { view } = operations;
+  const {
+    view,
+    busy,
+    dialog,
+    closeDialog,
+    notices,
+    clearNotices,
+    changeMember,
+    notify,
+    openDialog,
+  } = operations;
+  // チーム設定の開閉と分類は、URLのハッシュと履歴から決める。
+  const route = useHashRoute(TEAM_SETTINGS_ROUTE);
+  const { view: settingsView, move, close: closeSettings } = route;
+  // 保存した名前。ヘッダーと「全般」で同じ値を使い、チーム設定を閉じても残るように、画面が持つ。
+  const [saved, setSaved] = useState<{ name: string; from: string } | null>(
+    null,
+  );
+
+  // チームが見つからなければ、チーム設定を閉じる。
+  const missing = result.status === "ok" && !view;
+  useEffect(() => {
+    if (missing && settingsView !== null) void closeSettings();
+  }, [missing, settingsView, closeSettings]);
+
+  // 確認のダイアログと失敗の通知は、チーム設定と一緒に閉じる。送った操作は続け、閉じた後に届いた失敗は捨てる。
+  useEffect(() => {
+    if (settingsView !== null) return;
+    if (dialog !== null) closeDialog();
+    if (notices.length > 0) clearNotices();
+  }, [settingsView, dialog, closeDialog, notices, clearNotices]);
+
+  // 保存した後は、読み直しでチームの名前が変わるまで、保存した名前を表示する。
+  const name =
+    view && (saved?.from === view.team.name ? saved.name : view.team.name);
 
   return (
     <ScreenFrame
-      title={
-        view && <TeamTitle view={view} busy={operations.busy} reload={reload} />
-      }
+      title={name}
       trailing={
-        view &&
-        isTeamAdmin(view.team, view.selfId) && (
-          <TeamInviteButton
-            view={view}
-            busy={operations.busy}
-            reload={reload}
-          />
+        view && (
+          <>
+            {isTeamAdmin(view.team, view.selfId) && (
+              <TeamInviteButton view={view} busy={busy} reload={reload} />
+            )}
+            <TeamSettingsButton open={route.open} reload={reload} />
+          </>
         )
       }
     >
       <TeamBody>
         {result.status !== "ok" ? (
           <FetchState view={result} retrying={retrying} onRetry={reload} />
-        ) : view ? (
-          <TeamContent view={view} operations={operations} />
+        ) : view && name !== null ? (
+          <>
+            <TeamSettingsDialog
+              view={settingsView}
+              onMove={move}
+              onClose={() => void closeSettings()}
+            >
+              {settingsView === "members" && (
+                <TeamSettingsBody>
+                  <TeamMemberList
+                    team={view.team}
+                    selfId={view.selfId}
+                    busy={busy}
+                    onChangeRole={(userId: string, role: TeamRole) =>
+                      void changeMember(
+                        "changeMemberRole",
+                        { userId, role },
+                        () => teams.setMemberRole(view.team.id, userId, role),
+                      )
+                    }
+                    onDemoteSelf={() =>
+                      isSoleAdmin(view.team, view.selfId)
+                        ? notify(t("soleAdminFailure.changeMemberRole"))
+                        : openDialog("demoteSelf")
+                    }
+                    onRemove={(userId) =>
+                      void changeMember(
+                        "removeMember",
+                        { userId, role: null },
+                        () => teams.removeMember(view.team.id, userId),
+                      )
+                    }
+                  />
+                </TeamSettingsBody>
+              )}
+              {settingsView === "general" && (
+                <TeamSettingsBody>
+                  <TeamGeneralSettings
+                    view={view}
+                    name={name}
+                    busy={busy}
+                    onEditName={() => move("name")}
+                    onLeave={() =>
+                      isSoleAdmin(view.team, view.selfId)
+                        ? notify(t("soleAdminFailure.leaveTeam"))
+                        : openDialog("leave")
+                    }
+                    onDelete={() => openDialog("delete")}
+                  />
+                </TeamSettingsBody>
+              )}
+              {settingsView === "name" && (
+                <TeamNameForm
+                  teamId={view.team.id}
+                  name={name}
+                  onRenamed={(next) =>
+                    setSaved({ name: next, from: view.team.name })
+                  }
+                  reload={reload}
+                  onBack={route.back}
+                />
+              )}
+              <TeamDialogs
+                view={view}
+                operations={operations}
+                closeSettings={closeSettings}
+              />
+              <TeamNotices operations={operations} />
+            </TeamSettingsDialog>
+            {recentActivity?.({
+              id: view.team.id,
+              memberIds: view.team.members.map((member) => member.userId),
+            })}
+          </>
         ) : (
           <p className="flex flex-1 items-center justify-center text-sm">
             {t("notFound")}
@@ -109,44 +239,30 @@ function LoadedTeam({
   );
 }
 
-// ヘッダーのチームの名前。管理者には編集できる部品、そうでなければ文字。保存した後は、読み直しでチームの名前が変わるまで、保存した名前を表示する。
-function TeamTitle({
-  view: { selfId, team },
-  busy,
+// ヘッダーのチーム設定を開くボタン。押すと、手元の内容を出してチーム設定を開き、裏で読み直す。
+function TeamSettingsButton({
+  open,
   reload,
 }: {
-  view: TeamView;
-  // 確認の操作の処理中。重ねて送らないように、編集と招待を押せなくする。
-  busy: boolean;
+  open: () => void;
   reload: () => void;
 }) {
   const t = useTranslations("teams");
-  const teams = useTeams();
-  const failureText = useFailureText();
-  const [saved, setSaved] = useState<{ name: string; from: string } | null>(
-    null,
-  );
-  if (!isTeamAdmin(team, selfId)) return team.name;
-
-  async function save(next: string) {
-    const result = await teams.renameTeam(team.id, next);
-    reload();
-    if (result.status !== "ok") return failureText("rename", result.status);
-    setSaved({ name: next, from: team.name });
-    return null;
-  }
-
+  const begin = useBeginMove();
   return (
-    <EditableName
-      title={t("editTeamName")}
-      label={t("teamName")}
-      placeholder={t("teamName")}
-      value={saved?.from === team.name ? saved.name : team.name}
-      className="-ml-[3px]"
-      disabled={busy}
-      validate={(name) => (isBlank(name) ? t("teamNameRequired") : null)}
-      onSave={save}
-    />
+    <button
+      type="button"
+      aria-label={t("teamSettings")}
+      className="cursor-pointer p-1"
+      onClick={() => {
+        // チーム設定はURLのハッシュで開くので、下の画面が後から移ると閉じる。待っている移動をやめる。
+        begin();
+        open();
+        reload();
+      }}
+    >
+      <Settings className="size-6" />
+    </button>
   );
 }
 
@@ -188,56 +304,26 @@ function TeamInviteButton({
   );
 }
 
-// チーム管理。設定の画面と同じ行(左揃え、間は線)で、「脱退」、その下に「チームを削除」(管理者だけ。どちらも赤字だけ)。どちらも確認ダイアログを開く。
-function TeamActions({
-  busy,
-  onLeave,
-  onDelete,
-}: {
-  busy: boolean;
-  onLeave: () => void;
-  onDelete: (() => void) | null;
-}) {
-  const t = useTranslations("teams");
-  const action = (label: string, onClick: () => void) => (
-    <Button
-      type="button"
-      variant="ghost"
-      size="row"
-      className="text-destructive hover:text-destructive"
-      disabled={busy}
-      onClick={onClick}
-    >
-      {label}
-    </Button>
-  );
-  return (
-    <section>
-      <SectionHeading>{t("teamManagement")}</SectionHeading>
-      <ActionRowList>
-        {action(t("leaveTeam"), onLeave)}
-        {onDelete && action(t("deleteTeam"), onDelete)}
-      </ActionRowList>
-    </section>
-  );
-}
-
 // 確認ダイアログ。確定で送り、失敗はダイアログの中に出す。やめると送らない。
 function TeamDialogs({
   view: { selfId, team },
   operations: { dialog, busy, failure, run, closeDialog },
+  closeSettings,
 }: {
   view: TeamView;
   operations: Operations;
+  closeSettings: () => Promise<void>;
 }) {
   const t = useTranslations("teams");
   const teams = useTeams();
   const navigation = useTeamsNavigation();
-  // 脱退・削除の後に、戻る操作でその画面に戻らないように、参加と作成の入力の画面へ置き換えで移る。
-  // 既に別の画面へ移っていれば、移さない。
-  const leaveToTeams = () => {
-    if (window.location.pathname === teamPath(team.id))
-      void navigation.replace(TEAMS_PATH);
+  // 脱退・削除の後に、戻る操作でその画面に戻らないように、チーム設定が積んだ履歴を戻してから、参加と作成の入力の画面へ置き換えで移る。
+  // 既に別の画面へ移っていれば、移さない。履歴を戻すのを待つ間に移ることもあるので、待った後にも確かめる。
+  const leaveToTeams = async () => {
+    const isHere = () => window.location.pathname === teamPath(team.id);
+    if (!isHere()) return;
+    await closeSettings();
+    if (isHere()) void navigation.replace(TEAMS_PATH);
   };
   const common = {
     onOpenChange: (open: boolean) => {
@@ -249,6 +335,7 @@ function TeamDialogs({
   return (
     <>
       <BlockingConfirmDialog
+        nested
         {...common}
         open={dialog === "leave"}
         description={t("leaveConfirm")}
@@ -258,6 +345,7 @@ function TeamDialogs({
         }
       />
       <BlockingConfirmDialog
+        nested
         {...common}
         open={dialog === "delete"}
         description={t("deleteTeamConfirm")}
@@ -266,6 +354,7 @@ function TeamDialogs({
         }
       />
       <BlockingConfirmDialog
+        nested
         {...common}
         open={dialog === "demoteSelf"}
         description={t("demoteSelfConfirm")}
@@ -290,7 +379,7 @@ function TeamNotices({
   return (
     // 開くのは示すものがあるときだけなので、開閉の知らせは閉じることである。
     <Dialog open={notices.length > 0} onOpenChange={clearNotices}>
-      <DialogContent>
+      <DialogContent nested>
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1 text-destructive text-sm">
             {notices.map((notice, index) => (
@@ -306,54 +395,5 @@ function TeamNotices({
         </div>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function TeamContent({
-  view,
-  operations,
-}: {
-  view: TeamView;
-  operations: Operations;
-}) {
-  const t = useTranslations("teams");
-  const teams = useTeams();
-  const { team, selfId } = view;
-  const { busy, changeMember, notify, openDialog } = operations;
-  const isAdmin = isTeamAdmin(team, selfId);
-  return (
-    <>
-      <TeamMemberList
-        team={team}
-        selfId={selfId}
-        busy={busy}
-        onChangeRole={(userId: string, role: TeamRole) =>
-          void changeMember("changeMemberRole", { userId, role }, () =>
-            teams.setMemberRole(team.id, userId, role),
-          )
-        }
-        onDemoteSelf={() =>
-          isSoleAdmin(team, selfId)
-            ? notify(t("soleAdminFailure.changeMemberRole"))
-            : openDialog("demoteSelf")
-        }
-        onRemove={(userId) =>
-          void changeMember("removeMember", { userId, role: null }, () =>
-            teams.removeMember(team.id, userId),
-          )
-        }
-      />
-      <TeamActions
-        busy={busy}
-        onLeave={() =>
-          isSoleAdmin(team, selfId)
-            ? notify(t("soleAdminFailure.leaveTeam"))
-            : openDialog("leave")
-        }
-        onDelete={isAdmin ? () => openDialog("delete") : null}
-      />
-      <TeamDialogs view={view} operations={operations} />
-      <TeamNotices operations={operations} />
-    </>
   );
 }
