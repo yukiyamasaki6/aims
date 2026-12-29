@@ -174,8 +174,7 @@ export const rounds = {
   shooterSelectLabel: "記録する射手",
   shooterManage: "射手を登録",
   // 詳細の記録と分析
-  detailViewLabel: "表示の切り替え",
-  detailViewOption: {
+  detailViewGo: {
     record: "記録",
     analysis: "分析",
   },

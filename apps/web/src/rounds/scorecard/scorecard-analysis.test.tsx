@@ -115,8 +115,17 @@ async function choose(user: User, name: string) {
   await user.click(await screen.findByRole("radio", { name }));
 }
 
-const toAnalysis = (user: User) => choose(user, t("detailViewOption.analysis"));
-const toRecord = (user: User) => choose(user, t("detailViewOption.record"));
+async function go(user: User, to: "record" | "analysis") {
+  await user.click(
+    await screen.findByRole("button", { name: t(`detailViewGo.${to}`) }),
+  );
+}
+
+const toAnalysis = (user: User) => go(user, "analysis");
+const toRecord = (user: User) => go(user, "record");
+
+// 記録と分析を移るボタン。
+const viewButtons = () => screen.queryAllByTestId(/^detail-view-/);
 
 const filterToggle = () =>
   screen.getByRole("button", { name: t("analysisFilterTitle") });
@@ -183,18 +192,24 @@ describe("記録と分析の切り替え", () => {
   it.each([
     ["入力中", "in_progress" as const],
     ["完了", "completed" as const],
-  ])("%sのラウンドは「記録」で開く", async (_label, status) => {
-    // Given
+  ])(
+    "%sのラウンドは「記録」で開き、移る先の「分析」だけを出す",
+    async (_label, status) => {
+      // Given
 
-    // When
-    await openServer(serverRound({ id: SERVER_ROUND_ID, status }));
+      // When
+      await openServer(serverRound({ id: SERVER_ROUND_ID, status }));
 
-    // Then
-    expect(
-      screen.getByRole("radio", { name: t("detailViewOption.record") }),
-    ).toBeChecked();
-    expect(screen.queryByTestId("analysis-distribution")).toBeNull();
-  });
+      // Then
+      expect(
+        screen.getByRole("button", { name: t("detailViewGo.analysis") }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: t("detailViewGo.record") }),
+      ).toBeNull();
+      expect(screen.queryByTestId("analysis-distribution")).toBeNull();
+    },
+  );
 
   it("分析の間は、点数を書く操作と完了にする操作を出さない", async () => {
     // Given
@@ -208,7 +223,7 @@ describe("記録と分析の切り替え", () => {
     expect(screen.getByTestId("complete-round-button")).not.toBeVisible();
   });
 
-  it("「プリセット」は記録にだけ出し、分析では分析条件を開くボタンを出す", async () => {
+  it("分析では、移る先が「記録」になり、「プリセット」の代わりに分析条件を開くボタンを出す", async () => {
     // Given
     const { user } = await openWith([{}]);
     expect(screen.getByTestId("save-as-preset-trigger")).toBeInTheDocument();
@@ -221,6 +236,12 @@ describe("記録と分析の切り替え", () => {
 
     // Then
     expect(screen.queryByTestId("save-as-preset-trigger")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: t("detailViewGo.record") }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: t("detailViewGo.analysis") }),
+    ).toBeNull();
     expect(filterToggle()).toHaveAttribute("aria-expanded", "false");
   });
 
@@ -311,7 +332,7 @@ describe("記録と分析の切り替え", () => {
     expect(screen.getByText("他の射手")).toBeVisible();
   });
 
-  it("近射には切り替えが無い", async () => {
+  it("近射には記録と分析を移るボタンが無い", async () => {
     // Given
     const round: ServerRound = {
       ...serverRound({ id: SERVER_ROUND_ID }),
@@ -333,16 +354,16 @@ describe("記録と分析の切り替え", () => {
     expect(
       await screen.findByTestId("complete-round-button"),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("radio")).toBeNull();
+    expect(viewButtons()).toHaveLength(0);
   });
 
-  it("ラウンドの内容を表示していない間と、見つからないときは、切り替えが無い", async () => {
+  it("ラウンドの内容を表示していない間と、見つからないときは、記録と分析を移るボタンが無い", async () => {
     // Given
     const { ledger } = await renderScorecard({
       path: roundPathOf(SERVER_ROUND_ID),
     });
     await ledger.fetch.single.requested();
-    expect(screen.queryByRole("radio")).toBeNull();
+    expect(viewButtons()).toHaveLength(0);
 
     // When
     await act(async () => {
@@ -351,7 +372,7 @@ describe("記録と分析の切り替え", () => {
 
     // Then
     expect(await screen.findByText(t("detailNotFound"))).toBeInTheDocument();
-    expect(screen.queryByRole("radio")).toBeNull();
+    expect(viewButtons()).toHaveLength(0);
   });
 });
 

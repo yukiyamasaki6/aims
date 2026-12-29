@@ -22,7 +22,10 @@ test("記録の途中で分析に切り替えると書いた点数の分布が�
     distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
   });
   const view = (option: "record" | "analysis") =>
-    page.getByRole("radio", { name: roundsText(`detailViewOption.${option}`) });
+    page.getByRole("button", {
+      name: roundsText(`detailViewGo.${option}`),
+      exact: true,
+    });
   const total = page.getByTestId("analysis-total");
   const arrows = (count: number) =>
     `${roundsText("analysisArrowCount")}${count}`;
@@ -49,7 +52,7 @@ test("記録の途中で分析に切り替えると書いた点数の分布が�
   expect((await sent).ok()).toBe(true);
   await page.reload();
   await waitForHydration(page);
-  await expect(view("record")).toBeChecked();
+  await expect(view("analysis")).toBeVisible();
   await expect(page.getByTestId("shot-cell-1-1-2")).toHaveText("8");
 
   // 分析を表示してブラウザの戻るを押すと、ホームへ移る。
