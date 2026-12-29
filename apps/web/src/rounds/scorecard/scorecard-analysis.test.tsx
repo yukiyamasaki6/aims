@@ -156,7 +156,8 @@ const pressedNumbers = (name: NumberCondition) =>
     .getAllByRole("button", { pressed: true })
     .map((button) => button.textContent);
 
-const arrows = (count: number) => `${t("analysisArrowCount")}${count}`;
+// 射数の表示。数える矢が0本なら「-」である。
+const arrows = (count: number) => `${t("analysisArrowCount")}${count || "-"}`;
 
 const total = () => screen.getByTestId("analysis-total");
 
@@ -225,6 +226,18 @@ const sixEnds = (
     values[index] || null,
   ]);
 
+// 得点推移の下の、最高、最低、標準偏差。
+const trendStats = () =>
+  ["max", "min", "deviation"].map(
+    (id) => trend().getByTestId(`analysis-trend-${id}`).textContent,
+  );
+
+const trendStatsOf = (max: string, min: string, deviation: string) => [
+  `${t("analysisMax")}${max}`,
+  `${t("analysisMin")}${min}`,
+  `${t("analysisDeviation")}${deviation}`,
+];
+
 const trendLines = () =>
   screen
     .getByRole("region", { name: t("analysisTrendHeading") })
@@ -242,6 +255,7 @@ function expectEmptyDistribution(reason: string) {
 function expectEmptyTrend(reason: string, axis: [string, string | null][]) {
   expect(trend().getByText(reason)).toBeInTheDocument();
   expect(trendPoints()).toEqual(pointsOf(axis));
+  expect(trendStats()).toEqual(trendStatsOf("-", "-", "-"));
 }
 
 function pointed() {
@@ -746,7 +760,7 @@ describe("エンドと射順の絞り込み", () => {
     expect(total()).toHaveTextContent(arrows(4));
   });
 
-  it("当てはまる矢が無ければ、列を残して記録が無いことを示し、射数を0、平均と標準偏差を「-」にする", async () => {
+  it("当てはまる矢が無ければ、列を残して分析できる記録が無いことを示し、射数と平均と標準偏差を「-」にする", async () => {
     // Given
     const { user } = await openFiltered();
 
@@ -758,14 +772,32 @@ describe("エンドと射順の絞り込み", () => {
     expectEmptyTrend(t("analysisNoShots"), sixEnds(1));
   });
 
-  it.each<[string, string[], string[], [string, string | null][]]>([
-    ["絞り込みなし", [], [], sixEnds(1, "18", "9")],
-    ["エンドの2", [], ["2"], [["1-2", "9"]]],
-    ["射順の1", ["1"], [], sixEnds(1, "10", "9")],
-    ["射順の2とエンドの2", ["2"], ["2"], [["1-2", "0"]]],
+  it.each<[string, string[], string[], [string, string | null][], string[]]>([
+    [
+      "絞り込みなし",
+      [],
+      [],
+      sixEnds(1, "18", "9"),
+      trendStatsOf("18", "9", "4.50"),
+    ],
+    ["エンドの2", [], ["2"], [["1-2", "9"]], trendStatsOf("9", "9", "0.00")],
+    [
+      "射順の1",
+      ["1"],
+      [],
+      sixEnds(1, "10", "9"),
+      trendStatsOf("10", "9", "0.50"),
+    ],
+    [
+      "射順の2とエンドの2",
+      ["2"],
+      ["2"],
+      [["1-2", "0"]],
+      trendStatsOf("0", "0", "0.00"),
+    ],
   ])(
-    "%sでは、得点推移の横軸と合計が、当てはまる矢で決まる",
-    async (_label, shotNumbers, endNumbers, expected) => {
+    "%sでは、得点推移の横軸と合計と統計が、当てはまる矢で決まる",
+    async (_label, shotNumbers, endNumbers, expected, stats) => {
       // Given
       const { user } = await openFiltered();
 
@@ -775,6 +807,7 @@ describe("エンドと射順の絞り込み", () => {
 
       // Then
       expect(trendPoints()).toEqual(pointsOf(expected));
+      expect(trendStats()).toEqual(stats);
     },
   );
 
@@ -794,6 +827,7 @@ describe("エンドと射順の絞り込み", () => {
         ["2-4", null],
       ]),
     );
+    expect(trendStats()).toEqual(trendStatsOf("7", "7", "0.00"));
   });
 
   it("選んだ番号は対象を切り替えても保ち、対象に無い番号は数えない", async () => {
@@ -862,7 +896,7 @@ describe("エンドと射順の絞り込み", () => {
 });
 
 describe("分布を表示できないとき", () => {
-  it("対象に数える矢が無ければ、空の分布に記録が無いことを示し、エンドと射順の選択は置いたままにする", async () => {
+  it("対象に数える矢が無ければ、空の分布に分析できる記録が無いことを示し、エンドと射順の選択は置いたままにする", async () => {
     // Given
     const { user } = await openWith([{}]);
 
@@ -877,7 +911,7 @@ describe("分布を表示できないとき", () => {
     }
   });
 
-  it("小計のみの距離は、空の分布に分析できないことを示し、エンドと射順の選択を置かない", async () => {
+  it("小計のみの距離は、空の分布に分析できる記録がないことを示し、エンドと射順の選択を置かない", async () => {
     // Given
     const { user } = await openWith([{ changes: { mode: "total" } }]);
 
@@ -885,14 +919,14 @@ describe("分布を表示できないとき", () => {
     await toFilter(user);
 
     // Then
-    expectEmptyDistribution(t("analysisTotalOnly"));
-    expectEmptyTrend(t("analysisTotalOnly"), []);
+    expectEmptyDistribution(t("analysisNoShots"));
+    expectEmptyTrend(t("analysisNoShots"), []);
     for (const name of ["analysisEnd", "analysisShotNumber"] as const) {
       expect(screen.queryByRole("group", { name: t(name) })).toBeNull();
     }
   });
 
-  it("小計のみの距離と素点の距離を選ぶと、素点の分布と、含まないことを示す", async () => {
+  it("小計のみの距離と素点の距離を選ぶと、素点の分布と推移を示す", async () => {
     // Given
     const { user } = await openWith([
       { scores: ["9"] },
@@ -905,7 +939,6 @@ describe("分布を表示できないとき", () => {
 
     // Then
     expect(total()).toHaveTextContent(arrows(1));
-    expect(screen.getByText(t("analysisTotalExcluded"))).toBeInTheDocument();
     expect(trendPoints()).toEqual(pointsOf(sixEnds(1, "9")));
   });
 
@@ -991,6 +1024,7 @@ describe("分析の射手", () => {
     expect(total()).toHaveTextContent(arrows(1));
     expect(barLabel("8")).toBe("1");
     expect(trendPoints()).toEqual(pointsOf(sixEnds(1, "8")));
+    expect(trendStats()).toEqual(trendStatsOf("8", "8", "0.00"));
     await toRecord(user);
     expect(recording()).toHaveTextContent(t("shooterLabel", { number: "1" }));
   });
@@ -1075,6 +1109,38 @@ describe("得点推移", () => {
     ).toBeChecked();
   });
 
+  // 1エンド目が9・9・8(平均8.66…)、2エンド目が9である。表示の丸めた値から求めると、標準偏差は0.15になる。
+  it.each([
+    ["total" as const, trendStatsOf("26", "9", "8.50")],
+    ["average" as const, trendStatsOf("9.0", "8.7", "0.17")],
+  ])(
+    "下の最高、最低、標準偏差は、切り替えた値のエンドごとの値から、矢の無いエンドを除いて求める(%s)",
+    async (measure, expected) => {
+      // Given
+      const view = await renderScorecard({
+        prepare: (ledger) => {
+          createRound(ledger);
+          const first = cellOf(ledger.records, 1, 1);
+          write(ledger.records, first, "9");
+          write(ledger.records, { ...first, shotNumber: 2 }, "9");
+          write(ledger.records, { ...first, shotNumber: 3 }, "8");
+          write(ledger.records, { ...first, endNumber: 2 }, "9");
+        },
+      });
+      await toAnalysis(view.user);
+
+      // When
+      await choose(view.user, t(`analysisTrendMeasure.${measure}`));
+
+      // Then
+      expect(trendStats()).toEqual(expected);
+      // 得点分布の標準偏差は、矢ごとの値のままである。
+      expect(screen.getByTestId("analysis-deviation")).toHaveTextContent(
+        `${t("analysisDeviation")}0.43`,
+      );
+    },
+  );
+
   it("選んだ「平均」は記録と分析を切り替えても保ち、書いた点数をすぐ反映する", async () => {
     // Given
     const { user } = await openWith([{ scores: ["9"] }]);
@@ -1141,6 +1207,7 @@ describe("得点推移", () => {
     );
     expect(label(1)).toBeInTheDocument();
     expect(label(3)).toBeInTheDocument();
+    expect(trendStats()).toEqual(trendStatsOf("14", "9", "2.50"));
     await pick(user, "analysisEnd", "1");
     expect(trendPoints()).toEqual(
       pointsOf([

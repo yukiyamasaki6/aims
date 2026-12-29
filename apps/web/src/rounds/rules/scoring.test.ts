@@ -16,6 +16,7 @@ import {
   summarizeRound,
   toggleDistance,
   toggleNumber,
+  trendStatistics,
 } from ".";
 
 // 公開の契約(的の型)から、採点に使うリングの型を得る。
@@ -835,5 +836,21 @@ describe("endScores", () => {
 
     // Then
     expect(rows(result)).toEqual(expected);
+  });
+});
+
+describe("trendStatistics", () => {
+  it.each([
+    ["複数の値", [18, 9, 18, 9], { max: 18, min: 9, deviation: 4.5 }],
+    ["値が1つ", [9], { max: 9, min: 9, deviation: 0 }],
+    ["値が無い", [], { max: null, min: null, deviation: null }],
+  ])("%sなら、最高、最低、母標準偏差を返す", (_label, values, expected) => {
+    // Given
+
+    // When
+    const statistics = trendStatistics(values);
+
+    // Then
+    expect(statistics).toEqual(expected);
   });
 });
