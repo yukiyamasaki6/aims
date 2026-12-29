@@ -70,7 +70,7 @@ function OwnerChecklist({
 }
 
 const TRIGGER_CLASS =
-  "flex h-8 w-full min-w-0 items-center justify-between gap-1 rounded-lg border border-input bg-transparent px-2 py-1 text-base transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 disabled:cursor-not-allowed disabled:text-muted-foreground disabled:opacity-50 md:text-sm";
+  "flex h-8 w-full min-w-0 items-center justify-between gap-1 rounded-lg border border-input bg-transparent px-2 py-1 text-base transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 disabled:cursor-not-allowed disabled:text-muted-foreground disabled:opacity-50";
 
 // 「ユーザー」欄。チームが指定なしのときは自分のユーザー名(端末の控えが無いか、決めていなければ「自分」)を出して操作できない。チームを選んだときは「N人選択中」で、押すとチェックリストを開く。チームを選んでいて、メンバーがまだ分からない間(`team`がnull)は、人数だけを出して操作できない。
 function HistoryUserField({

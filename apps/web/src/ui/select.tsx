@@ -15,7 +15,7 @@ type SelectAction = { label: string; onSelect: () => void };
 const ACTION_VALUE = "select-action";
 
 const ITEM_CLASS =
-  "cursor-default rounded-md px-2 py-1.5 text-base outline-none data-highlighted:bg-muted data-selected:font-semibold md:text-sm";
+  "cursor-default rounded-md px-2 py-1.5 text-base outline-none data-highlighted:bg-muted data-selected:font-semibold";
 
 // base-uiのSelectを包んだ選択欄。項目名はラベルで、トリガーへ関連付ける。見出しを出さない場所では`labelHidden`で、ラベルを描かず、トリガーの名前(`aria-label`)にする(文字列の項目名に限る)。必須の印などは、使う側が項目名(ReactNode)として渡す。
 // 値の状態は使う側が持ち、値の型は選択肢の値の型にそろう。未選択の表示も、選択肢の1つとして使う側が渡す。値が選択肢に無ければ、空で示す。
@@ -65,7 +65,7 @@ function Select<V extends string>({
             labelHidden && typeof label === "string" ? label : undefined
           }
           data-testid={testId}
-          className="flex h-8 w-full min-w-0 items-center justify-between gap-1 rounded-lg border border-input bg-transparent px-2 py-1 text-base transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
+          className="flex h-8 w-full min-w-0 items-center justify-between gap-1 rounded-lg border border-input bg-transparent px-2 py-1 text-base transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <SelectPrimitive.Value className="min-w-0 truncate">
             {(current: V) => (

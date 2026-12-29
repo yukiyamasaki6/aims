@@ -74,7 +74,7 @@ export function CountField({
               inputMode="numeric"
               autoComplete="off"
               data-testid={id}
-              className="h-14 text-center font-semibold text-3xl tabular-nums md:text-3xl"
+              className="h-14 text-center font-semibold text-3xl tabular-nums"
               value={editing ? editing.text : countTextOf(value)}
               disabled={disabled}
               onFocus={(e) => {
