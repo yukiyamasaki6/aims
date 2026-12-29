@@ -3,7 +3,7 @@ import { cn } from "@/ui";
 import { toggleNumber } from "../rules";
 
 // 1からの番号をいくつでも選ぶ。選びが空なら「全」。分析条件のエンドと射順に使う。
-// 見出しの下に選択肢を1行で並べ、はみ出すと、選択肢の並びだけを横にスクロールする。
+// 見出しと選択肢の2つを返し、呼ぶ側の2列の格子の1行にする。選択肢は1行に並べ、はみ出すと、選択肢の並びだけを横にスクロールする。
 export function NumberFilter({
   label,
   count,
@@ -20,7 +20,7 @@ export function NumberFilter({
 }) {
   const t = useTranslations("rounds");
   return (
-    <div className="flex flex-col gap-1">
+    <>
       <span className="text-muted-foreground text-xs">{label}</span>
       <div className="flex overflow-x-auto">
         <fieldset
@@ -47,7 +47,7 @@ export function NumberFilter({
           ))}
         </fieldset>
       </div>
-    </div>
+    </>
   );
 }
 

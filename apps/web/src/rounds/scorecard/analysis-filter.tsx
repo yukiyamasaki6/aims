@@ -50,29 +50,25 @@ export function AnalysisFilter({
           />
         </div>
       )}
-      <div className="flex flex-col gap-1">
-        <span className="text-muted-foreground text-xs">
-          {t("analysisDistance")}
-        </span>
-        <fieldset
-          aria-label={t("analysisDistance")}
-          className="flex flex-wrap gap-2"
-        >
-          {state.distances.map((d, index) => (
-            <DistanceButton
-              key={d.id}
-              distance={d}
-              displayNumber={index + 1}
-              format={state.roundConfig.format}
-              targetFaces={targetFaces}
-              selected={selection.selected}
-              onClick={() => selection.toggleDistance(d)}
-            />
-          ))}
-        </fieldset>
-      </div>
+      <fieldset
+        aria-label={t("analysisDistance")}
+        className="flex flex-wrap gap-2"
+      >
+        {state.distances.map((d, index) => (
+          <DistanceButton
+            key={d.id}
+            distance={d}
+            displayNumber={index + 1}
+            format={state.roundConfig.format}
+            targetFaces={targetFaces}
+            selected={selection.selected}
+            onClick={() => selection.toggleDistance(d)}
+          />
+        ))}
+      </fieldset>
       {totalEnds > 0 && (
-        <>
+        // 見出しの列は、長い方の見出しの幅になり、選択肢の左端がそろう。
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-3">
           <NumberFilter
             label={t("analysisEnd")}
             count={totalEnds}
@@ -87,7 +83,7 @@ export function AnalysisFilter({
             onChange={selection.setShotNumbers}
             testId="analysis-shot-number"
           />
-        </>
+        </div>
       )}
     </div>
   );

@@ -15,7 +15,6 @@ import {
   USER,
 } from "../ledger/round-records-test-helpers";
 import {
-  fakeHeaderWidth,
   renderScorecard,
   roundPathOf,
   SERVER_ROUND_ID,
@@ -39,7 +38,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.unstubAllGlobals();
   viewport.restore();
   window.history.replaceState(null, "", "/");
 });
@@ -290,14 +288,9 @@ describe("完了", () => {
 });
 
 describe("ヘッダーのメニュー", () => {
-  it("近射の所有者には、ヘッダーに幅があっても、「射手管理」と「プリセットとして保存」を出さない", async () => {
+  it("近射の所有者がメニューを開くと、「射手管理」と「プリセットとして保存」を出さない", async () => {
     // Given
-    const notify = fakeHeaderWidth(200);
     const view = await openServer(blankBale(0));
-    notify();
-    expect(
-      screen.queryByRole("button", { name: t("shooterManage") }),
-    ).not.toBeInTheDocument();
 
     // When
     await view.user.click(screen.getByTestId("round-menu-trigger"));

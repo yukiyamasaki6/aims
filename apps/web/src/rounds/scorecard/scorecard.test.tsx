@@ -23,7 +23,6 @@ import {
 import {
   CREATED_ROUND_ID,
   createRound,
-  fakeHeaderWidth,
   renderScorecard,
   roundPathOf,
   SERVER_ROUND_ID,
@@ -1010,106 +1009,70 @@ describe("ラウンドの設定と名前", () => {
 });
 
 describe("招待と射手管理の入口", () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  const headerButton = (name: "invite" | "shooterManage") =>
-    screen.queryByRole("button", { name: t(name) });
-
   async function openMenu(
     user: Awaited<ReturnType<typeof openCreated>>["user"],
   ) {
     await user.click(screen.getByTestId("round-menu-trigger"));
-    return (await screen.findAllByRole("menuitem")).map(
-      (item) => item.textContent,
-    );
+    return screen.findAllByRole("menuitem");
   }
 
   it.each([
-    [33, false, false],
-    [34, true, false],
-    [67, true, false],
-    [68, true, true],
+    ["自分だけ", [USER], "roundDelete" as const],
+    ["ほかに所有者がいる", [USER, OTHER_USER], "roundLeave" as const],
   ])(
-    "常に出す操作の後に%ipx残ると、招待、射手管理の順でアイコンにし、残りを「…」に区切り線の上で出す",
-    async (rest, invite, shooters) => {
+    "%sラウンドの「…」は、招待、「射手管理」、区切り線、削除か抜ける操作の順に持ち、ヘッダーには招待と「射手管理」を置かない",
+    async (_label, owners, last) => {
       // Given
-      const notify = fakeHeaderWidth(rest);
-      const { user } = await openCreated();
+      const { user } = await openServer(
+        serverRound({ id: SERVER_ROUND_ID, owners }),
+      );
+      for (const name of ["invite", "shooterManage"] as const) {
+        expect(screen.queryByRole("button", { name: t(name) })).toBeNull();
+      }
 
       // When
-      notify();
+      const items = await openMenu(user);
 
       // Then
-      expect(headerButton("invite") !== null).toBe(invite);
-      expect(headerButton("shooterManage") !== null).toBe(shooters);
-      expect(await openMenu(user)).toEqual([
-        ...(invite ? [] : [t("inviteMenuItem")]),
-        ...(shooters ? [] : [t("shooterManage")]),
-        t("roundDelete"),
+      expect(items.map((item) => item.textContent)).toEqual([
+        t("inviteMenuItem"),
+        t("shooterManage"),
+        t(last),
       ]);
-      expect(screen.queryByRole("separator") !== null).toBe(!shooters);
+      expect(screen.getByRole("separator")).toBeInTheDocument();
     },
   );
 
-  it.each([
-    ["アイコン", 68],
-    ["「…」の項目", 0],
-  ])(
-    "%sの招待を押すと招待のダイアログを開き、幅が変わっても開いたままにする",
-    async (_label, rest) => {
-      // Given
-      const notify = fakeHeaderWidth(rest);
-      const { user } = await openCreated();
-      notify();
-      if (!headerButton("invite")) await openMenu(user);
-
-      // When
-      await user.click(screen.getByTestId("round-invite-trigger"));
-      await screen.findByRole("dialog", { name: t("invite") });
-      notify(rest === 0 ? 68 : 0);
-
-      // Then
-      expect(
-        screen.getByRole("dialog", { name: t("invite") }),
-      ).toBeInTheDocument();
-    },
-  );
-
-  it.each([
-    ["アイコン", 68],
-    ["「…」の項目", 0],
-  ])("%sの「射手管理」は、射手管理のダイアログを開く", async (_label, rest) => {
+  it("「…」の招待は、招待のダイアログを開く", async () => {
     // Given
-    const notify = fakeHeaderWidth(rest);
     const { user } = await openCreated();
-    notify();
-    if (!headerButton("shooterManage")) await openMenu(user);
+    await openMenu(user);
 
     // When
-    await user.click(screen.getByTestId("round-shooters"));
+    await user.click(
+      screen.getByRole("menuitem", { name: t("inviteMenuItem") }),
+    );
+
+    // Then
+    expect(
+      await screen.findByRole("dialog", { name: t("invite") }),
+    ).toBeInTheDocument();
+  });
+
+  it("「…」の「射手管理」は、射手管理のダイアログを開く", async () => {
+    // Given
+    const { user } = await openCreated();
+    await openMenu(user);
+
+    // When
+    await user.click(
+      screen.getByRole("menuitem", { name: t("shooterManage") }),
+    );
 
     // Then
     expect(
       await screen.findByTestId("round-members-dialog"),
     ).toBeInTheDocument();
-  });
-
-  it("ほかに所有者がいるラウンドの「…」の最後は、ラウンドから抜ける操作である", async () => {
-    // Given
-    const { user } = await openServer(
-      serverRound({ id: SERVER_ROUND_ID, owners: [USER, OTHER_USER] }),
-    );
-
-    // When
-    await openMenu(user);
-
-    // Then
-    expect(screen.getAllByRole("menuitem").at(-1)).toHaveAttribute(
-      "data-testid",
-      "round-leave",
-    );
   });
 });
 

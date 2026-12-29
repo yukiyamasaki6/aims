@@ -1,6 +1,6 @@
 // 詳細の画面を、記録の持ち主(実物)・的とプリセット(偽物)・所有者の操作(偽物)の文脈の中で描く。
 // 経路は`window.location`で決め、テストのファイルは`next/navigation`の`usePathname`を`window.location.pathname`へ差し替える。
-import { act, render } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
 import { type FetchResult, whenOnlineOf } from "@/action";
@@ -158,33 +158,4 @@ export function createRound(
   });
   ledger.records.addDistance(roundId);
   return roundId;
-}
-
-// ヘッダーの幅を差し替える。常に出す操作の幅を100pxとし、その後に`rest`pxが残る。返す関数で、残る幅を変えて知らせる。差し替えは、使う側が`vi.unstubAllGlobals`と`vi.restoreAllMocks`で戻す。
-export function fakeHeaderWidth(rest: number) {
-  let current = rest;
-  const observers: ((
-    entries: { contentRect: { width: number; height: number } }[],
-  ) => void)[] = [];
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      constructor(private callback: (typeof observers)[number]) {}
-      observe() {
-        observers.push(this.callback);
-      }
-      disconnect() {}
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(100);
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(
-    () => 100 + current,
-  );
-  return (next = current) => {
-    current = next;
-    act(() => {
-      for (const notify of observers)
-        notify([{ contentRect: { width: 0, height: 0 } }]);
-    });
-  };
 }

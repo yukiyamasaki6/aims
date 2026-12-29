@@ -49,13 +49,8 @@ export function ScreenFrame({
               {title}
             </h1>
           )}
-          {/* titleが無い画面では、余りの幅をtrailingに渡し、中で空きに応じて出し分けられるようにする。 */}
           {trailing && (
-            <div
-              className={`ml-auto flex items-center gap-0.5 ${title ? "" : "min-w-0 flex-1 justify-end"}`}
-            >
-              {trailing}
-            </div>
+            <div className="ml-auto flex items-center gap-0.5">{trailing}</div>
           )}
         </div>
       </header>

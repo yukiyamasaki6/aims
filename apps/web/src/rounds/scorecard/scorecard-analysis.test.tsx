@@ -235,7 +235,7 @@ describe("記録と分析の切り替え", () => {
     expect(screen.getByTestId("complete-round-button")).not.toBeVisible();
   });
 
-  it("「プリセット」は記録と分析の両方に出し、分析条件を開くボタンは分析だけに出す", async () => {
+  it("「プリセット」は記録だけに出し、分析では分析条件を開くボタンを出す", async () => {
     // Given
     const { user } = await openWith([{}]);
     expect(screen.getByTestId("save-as-preset-trigger")).toBeInTheDocument();
@@ -247,7 +247,7 @@ describe("記録と分析の切り替え", () => {
     await toAnalysis(user);
 
     // Then
-    expect(screen.getByTestId("save-as-preset-trigger")).toBeInTheDocument();
+    expect(screen.queryByTestId("save-as-preset-trigger")).toBeNull();
     expect(filterToggle()).toHaveAttribute("aria-expanded", "false");
   });
 
