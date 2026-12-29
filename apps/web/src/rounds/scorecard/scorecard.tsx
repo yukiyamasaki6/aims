@@ -110,7 +110,7 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
     >
       <div className="@container flex h-full flex-col">
         <div className="relative min-h-0 flex-1">
-          {/* 分析の間も記録は描いたままにして隠し、指すマス、ダイアログの開閉、スクロールの位置を保つ。 */}
+          {/* 分析の間も記録は描いたままにして隠し、指すマス、ダイアログの開閉、スクロールの位置を保つ。隠した直後は開閉の遷移を持つ部品が残るので、分析は背景を塗って覆う。 */}
           <div
             className="isolate flex h-full"
             style={analysis ? { visibility: "hidden" } : undefined}
@@ -149,7 +149,7 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
             )}
           </div>
           {analysis && (
-            <main className="absolute inset-0 overflow-y-auto">
+            <main className="absolute inset-0 overflow-y-auto bg-background">
               <div className="mx-auto flex w-full max-w-xl flex-col gap-4 px-8 pt-4 pb-8">
                 <RoundAnalysis
                   state={state}
