@@ -20,9 +20,6 @@ export type RoundConfig = {
   wind: WindOption | null;
 };
 
-// 設定のダイアログが編集する項目。名前はヘッダーの別の部品で編集する。
-export type RoundSettings = Omit<RoundConfig, "name">;
-
 // ラウンドの距離の行。`mode`だけ、生成型が`string`のため入力方式の型で絞る。`total`は小計入力の距離の小計で、未入力と素点入力の距離ではnull。
 export type Distance = Pick<
   Tables<"distances">,

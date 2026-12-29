@@ -2,7 +2,6 @@ import { Redo, Target, Undo, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { Button, cn, Select } from "@/ui";
-import { useOwnerName } from "../membership";
 import {
   type Distance,
   type RoundOwner,
@@ -15,6 +14,7 @@ import { contrastText } from "./score-colors";
 import { scoreAtPosition } from "./shot-position";
 import { TargetInput, type TargetMark } from "./target-input";
 import type { KeypadLayout } from "./use-keypad";
+import { useShooterLabel } from "./use-shooter-label";
 import type { ShotInput } from "./use-shot-input";
 
 // テンキーの中身。最上段と戻す・進む・クリアの行に、テンキー入力では指しているマスの距離の的の点数のキーを続け、的入力ではその的を領域全体に置いて2つの行を重ねる。
@@ -215,18 +215,11 @@ export function ShooterSelect({
   onManage: () => void;
 }) {
   const t = useTranslations("rounds");
-  const nameOf = useOwnerName();
-  const options = SHOOTER_NUMBERS.map((shooterNumber) => {
-    const number = String(shooterNumber);
-    const name = nameOf(owners.find((o) => o.shooter_number === shooterNumber));
-    return {
-      value: number,
-      label:
-        name === ""
-          ? t("shooterLabel", { number })
-          : t("shooterLabelNamed", { number, name }),
-    };
-  });
+  const shooterLabel = useShooterLabel(owners);
+  const options = SHOOTER_NUMBERS.map((shooterNumber) => ({
+    value: String(shooterNumber),
+    label: shooterLabel(shooterNumber),
+  }));
   return (
     <Select
       label={t("shooterSelectLabel")}

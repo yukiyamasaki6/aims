@@ -3,7 +3,7 @@ import {
   DISTANCE_LIMITS,
   type Distance,
   type DistanceDraft,
-  type RoundSettings,
+  type RoundConfig,
   type Shot,
   validateArrowCountInput,
   validateDistanceDraft,
@@ -12,7 +12,8 @@ import {
 } from ".";
 import { seedTargetFace } from "./target-face-test-helpers";
 
-const validRoundDraft: RoundSettings = {
+const validRoundDraft: RoundConfig = {
+  name: "朝練",
   roundDate: "2026-09-15",
   format: "outdoor",
   bowType: "recurve",
@@ -34,6 +35,7 @@ describe("validateRoundConfig", () => {
       expect(result).toEqual({
         type: "valid",
         config: {
+          name: "朝練",
           roundDate: "2026-09-15",
           format: "outdoor",
           bowType: "recurve",

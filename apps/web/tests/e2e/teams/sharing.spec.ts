@@ -13,10 +13,9 @@ const roundsText = translatorFor("rounds");
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
-// 読むだけの詳細: 合計と点が出て、ラウンド名は文字で、ラウンドのメニューがなく、マスを押してもテンキーが出ない。
+// 読むだけの詳細: 合計と点が出て、ラウンド名が出て、ラウンドのメニューがなく、マスを押してもテンキーが出ない。
 async function expectReadOnlyDetail(page: Page, name: string) {
   await expect(page.getByText(name)).toBeVisible();
-  await expect(page.getByTestId("round-name-display")).toHaveCount(0);
   await expect(
     page.getByText(roundsText("roundTotal", { total: "19" })),
   ).toBeVisible();

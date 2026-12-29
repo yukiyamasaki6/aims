@@ -9,7 +9,7 @@ import {
   ROUNDS_PATH,
   roundPath,
 } from "@/routes";
-import { Button, ConfirmDialog } from "@/ui";
+import { Button, ConfirmDialog, SegmentedControl } from "@/ui";
 import { useRoundRecords } from "../ledger";
 import { RoundMembersDialog } from "../membership";
 import { useRoundOrigin } from "../parts";
@@ -33,18 +33,19 @@ import {
   ShooterSelect,
 } from "./keypad";
 import { completionConfirmation } from "./pointer";
+import { RoundAnalysis } from "./round-analysis";
 import { RoundConfigPanel } from "./round-config-panel";
 import { DetailFrame } from "./round-detail-frame";
 import { SavePresetDialog } from "./save-preset-dialog";
 import { formatAverage } from "./score-colors";
 import { useScorecardDeps } from "./scorecard-context";
-import {
-  RoundInviteButton,
-  RoundMenu,
-  RoundNameEditor,
-} from "./scorecard-header";
+import { RoundInviteButton, RoundMenu } from "./scorecard-header";
+import { useAnalysisSelection } from "./use-analysis-selection";
 import { type KeypadLayout, useKeypad } from "./use-keypad";
 import { type ShotInput, useShotInput } from "./use-shot-input";
+
+const DETAIL_VIEWS = ["record", "analysis"] as const;
+type DetailView = (typeof DETAIL_VIEWS)[number];
 
 type ScorecardProps = {
   roundId: string;
@@ -66,6 +67,9 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
     state.mode === "target" ? () => setMembersOpen(true) : null,
   );
   const { readOnly } = state;
+  const [view, setView] = useState<DetailView>("record");
+  const analysisSelection = useAnalysisSelection(state);
+  const analysis = view === "analysis";
   // テンキーの中身と射手の選択欄。指すマスがあるか、格納の動きの間(直近の距離を保持)だけ付く。一度も指していないときは距離が無く、付かない。
   const distance = keypad.keypadDistance;
   const keypadContent = (topRow: ReactNode) =>
@@ -90,7 +94,11 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
   );
   return (
     <DetailFrame
-      title={<ScorecardTitle roundId={roundId} state={state} />}
+      switcher={
+        state.mode === "target" && (
+          <DetailViewSwitch value={view} onChange={setView} />
+        )
+      }
       actions={
         <ScorecardActions
           roundId={roundId}
@@ -100,39 +108,59 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
         />
       }
     >
-      <div className="@container flex h-full">
-        <div className="flex min-w-0 flex-1 flex-col">
-          <ScrollArea keypad={keypad}>
-            <ScorecardBody
-              roundId={roundId}
-              state={state}
-              targetFaces={targetFaces}
-              inProgress={inProgress}
-              input={input}
-            />
-          </ScrollArea>
-          {readOnly ? (
-            <ReadOnlyOwners owners={state.owners} />
-          ) : (
-            <BottomFrame
-              keypad={keypad}
-              onClose={input.closeKeypad}
-              shooterSelect={shooterSelect}
-              completeBar={<CompleteRoundBar roundId={roundId} state={state} />}
-            >
-              {keypadContent}
-            </BottomFrame>
+      <div className="@container flex h-full flex-col">
+        <div className="relative min-h-0 flex-1">
+          {/* 分析の間も記録は描いたままにして隠し、指すマス、ダイアログの開閉、スクロールの位置を保つ。 */}
+          <div
+            className="isolate flex h-full"
+            style={analysis ? { visibility: "hidden" } : undefined}
+          >
+            <div className="flex min-w-0 flex-1 flex-col">
+              <ScrollArea keypad={keypad}>
+                <ScorecardBody
+                  roundId={roundId}
+                  state={state}
+                  targetFaces={targetFaces}
+                  inProgress={inProgress}
+                  input={input}
+                />
+              </ScrollArea>
+              {!readOnly && (
+                <BottomFrame
+                  keypad={keypad}
+                  onClose={input.closeKeypad}
+                  shooterSelect={shooterSelect}
+                  completeBar={
+                    <CompleteRoundBar roundId={roundId} state={state} />
+                  }
+                >
+                  {keypadContent}
+                </BottomFrame>
+              )}
+            </div>
+            {!readOnly && keypad.isLandscape && (
+              <KeypadPanel
+                keypad={keypad}
+                onClose={input.closeKeypad}
+                shooterSelect={shooterSelect}
+              >
+                {keypadContent}
+              </KeypadPanel>
+            )}
+          </div>
+          {analysis && (
+            <main className="absolute inset-0 overflow-y-auto">
+              <div className="mx-auto flex w-full max-w-xl flex-col gap-4 px-8 pt-4 pb-8">
+                <RoundAnalysis
+                  state={state}
+                  targetFaces={targetFaces}
+                  selection={analysisSelection}
+                />
+              </div>
+            </main>
           )}
         </div>
-        {!readOnly && keypad.isLandscape && (
-          <KeypadPanel
-            keypad={keypad}
-            onClose={input.closeKeypad}
-            shooterSelect={shooterSelect}
-          >
-            {keypadContent}
-          </KeypadPanel>
-        )}
+        {readOnly && <ReadOnlyOwners owners={state.owners} />}
         {!readOnly && (
           <RoundMembersDialog
             open={membersOpen}
@@ -143,6 +171,29 @@ export function Scorecard({ roundId, state, targetFaces }: ScorecardProps) {
         )}
       </div>
     </DetailFrame>
+  );
+}
+
+// ヘッダーの、記録と分析の切り替え。
+function DetailViewSwitch({
+  value,
+  onChange,
+}: {
+  value: DetailView;
+  onChange: (value: DetailView) => void;
+}) {
+  const t = useTranslations("rounds");
+  return (
+    <SegmentedControl
+      label={t("detailViewLabel")}
+      options={DETAIL_VIEWS.map((view) => ({
+        value: view,
+        label: t(`detailViewOption.${view}`),
+      }))}
+      value={value}
+      onChange={onChange}
+      testId="detail-view"
+    />
   );
 }
 
@@ -183,35 +234,6 @@ function ScrollArea({
         {children}
       </div>
     </main>
-  );
-}
-
-// ヘッダーのラウンド名。読むだけでなければ編集できる。
-function ScorecardTitle({
-  roundId,
-  state,
-}: {
-  roundId: string;
-  state: RoundState;
-}) {
-  const t = useTranslations("rounds");
-  const records = useRoundRecords();
-  if (state.readOnly) {
-    // 名前が空なら、編集できる名前と同じく、名前が無いことを薄い「ラウンド名」で示す。
-    // 文字の大きさは、編集できる名前と、ヘッダーの「プリセット」にそろえる。
-    return (
-      <span className="block truncate text-sm">
-        {state.roundConfig.name || (
-          <span className="text-muted-foreground">{t("roundName")}</span>
-        )}
-      </span>
-    );
-  }
-  return (
-    <RoundNameEditor
-      name={state.roundConfig.name}
-      onCommit={(name) => records.changeConfig(roundId, { name })}
-    />
   );
 }
 

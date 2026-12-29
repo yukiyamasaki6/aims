@@ -1,6 +1,5 @@
 "use client";
 
-import { Pencil } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { BusyButton } from "./busy-button";
@@ -135,45 +134,5 @@ export function NameEditDialog({
         </div>
       </DialogContent>
     </Dialog>
-  );
-}
-
-// 鉛筆を添えた名前のボタン。押すと名前を編集するダイアログを開く。
-export function EditableName({
-  placeholder,
-  testId,
-  className,
-  disabled,
-  ...dialog
-}: NameFields & {
-  title: string;
-  // 名前が空のときに、薄い文字で示す内容。
-  placeholder: string;
-  testId?: string;
-  className?: string;
-  // 真の間は、ボタンを押せず、ダイアログを開かない。
-  disabled?: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const empty = dialog.value === "";
-  return (
-    <>
-      <button
-        type="button"
-        data-testid={testId}
-        disabled={disabled}
-        onClick={() => setOpen(true)}
-        className={`relative block h-8 max-w-full cursor-pointer items-center rounded-lg border border-transparent pr-[27px] pl-[5px] text-left text-sm enabled:hover:bg-muted disabled:cursor-default ${empty ? "text-muted-foreground" : ""} ${className ?? ""}`}
-      >
-        <span className="block truncate">
-          {empty ? placeholder : dialog.value}
-        </span>
-        <Pencil
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 right-[5px] size-4 -translate-y-1/2 text-muted-foreground"
-        />
-      </button>
-      <NameEditDialog {...dialog} open={open} onOpenChange={setOpen} />
-    </>
   );
 }

@@ -10,7 +10,7 @@ import {
   compareDistancePosition,
   type Distance,
   nextPositionKey,
-  type RoundSettings,
+  type RoundConfig,
   type RoundStatus,
   type Shot,
 } from "./round";
@@ -167,10 +167,11 @@ export function roundCreatedOperation(
 
 // 設定のダイアログで保存した値と表示中の値の差分。差分が無ければnull。
 export function roundChangesOf(
-  saved: RoundSettings,
-  config: RoundSettings,
+  saved: RoundConfig,
+  config: RoundConfig,
 ): RoundChanges | null {
   const changes: RoundChanges = {};
+  if (config.name !== saved.name) changes.name = config.name;
   if (config.roundDate !== saved.roundDate) {
     changes.roundDate = config.roundDate;
   }

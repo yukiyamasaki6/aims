@@ -1,5 +1,5 @@
 import type { DistanceMode } from "./limits";
-import type { Distance, Shot } from "./round";
+import { compareDistancePosition, type Distance, type Shot } from "./round";
 
 // 採点・集計に使う的のリング(描画用の半径・境界線などは扱わない)。
 type ScoringRing = {
@@ -299,4 +299,37 @@ export function summarizeDistance(
 export function endSubtotal(endShots: Shot[]): number | null {
   if (endShots.length === 0) return null;
   return sumScores(endShots);
+}
+
+// 距離を、的・距離・Marked/Unmarkedの同じ組み合わせにまとめ、射つ順(組み合わせの順は、先頭の距離の順)で返す。距離(m)の無い距離は、1つずつの組み合わせにする。
+export function distanceCombinations(
+  distances: readonly Distance[],
+): { key: string; distances: Distance[] }[] {
+  const combinations = new Map<string, Distance[]>();
+  for (const d of [...distances].sort(compareDistancePosition)) {
+    const key =
+      d.distance === null
+        ? d.id
+        : `${d.target_face_id}/${d.distance}/${d.is_marked}`;
+    const same = combinations.get(key);
+    if (same) same.push(d);
+    else combinations.set(key, [d]);
+  }
+  return Array.from(combinations, ([key, same]) => ({ key, distances: same }));
+}
+
+// 得点分布。的の点数(テンキーのキーと同じ順)ごとの本数と、その合計。矢がどの距離やラウンドのものかは問わない。
+export function scoreDistribution(
+  targetFace: ScoringTargetFace | undefined,
+  shots: readonly Shot[],
+): {
+  rows: { scoreStr: string; color: string; count: number }[];
+  total: number;
+} {
+  const rows = scoreKeysFor(targetFace).map(({ scoreStr, color }) => ({
+    scoreStr,
+    color,
+    count: shots.filter((s) => s.score_str === scoreStr).length,
+  }));
+  return { rows, total: rows.reduce((sum, row) => sum + row.count, 0) };
 }

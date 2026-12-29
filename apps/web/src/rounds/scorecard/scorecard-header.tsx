@@ -10,43 +10,12 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  EditableName,
 } from "@/ui";
 import {
   type AfterLeave,
   RoundInviteDialog,
   RoundLeaveDialog,
 } from "../membership";
-import { NAME_MAX_LENGTH } from "../rules";
-
-// 箱の左を、ヘッダーのタイトルの左の余白(6px)のうち3pxだけ左へ出す。残る3pxは、フォーカスの縁がタイトルの枠で切れない余裕である。
-const NAME_OFFSET = "-ml-[3px]";
-
-// ヘッダーのラウンド名。開いたときの名前と異なる保存のときだけ、名前を変える。
-export function RoundNameEditor({
-  name,
-  onCommit,
-}: {
-  name: string;
-  onCommit: (name: string) => void;
-}) {
-  const t = useTranslations("rounds");
-  return (
-    <EditableName
-      title={t("editRoundName")}
-      label={t("roundName")}
-      placeholder={t("roundName")}
-      value={name}
-      maxLength={NAME_MAX_LENGTH}
-      testId="round-name-display"
-      className={NAME_OFFSET}
-      onSave={(next) => {
-        onCommit(next);
-        return null;
-      }}
-    />
-  );
-}
 
 // 招待のボタン。押すと招待のダイアログを開く。
 export function RoundInviteButton({

@@ -324,13 +324,7 @@ test("招待のリンクを開いた未サインインの人が、サインイ�
     await createTeam(joiner, "参加者のチーム", [viewer]);
     await viewerPage.goto(`/rounds/${roundId}`);
     await waitForHydration(viewerPage);
-    await expect(
-      viewerPage.getByRole("heading", {
-        level: 1,
-        name: "参加者が変更",
-        exact: true,
-      }),
-    ).toBeVisible();
+    await expect(roundName(viewerPage)).toContainText("参加者が変更");
     await expect(viewerPage.getByTestId("shot-cell-1-1-1")).toHaveText("9");
     await expect(viewerPage.getByTestId("shot-cell-1-1-1")).toBeDisabled();
     await expect(viewerPage.getByTestId("score-button-9")).toHaveCount(0);

@@ -1,0 +1,567 @@
+// 詳細の記録と分析の切り替えと、得点分布の表示を、記録の持ち主の実物の上で確かめる。
+import { act, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { translatorFor } from "@/i18n/translator-test-helpers";
+import {
+  type FakeViewport,
+  installFakeViewport,
+} from "@/shell/fake-viewport-test-helpers";
+import { resetIndexedDb } from "../ledger/record-storage-test-helpers";
+import {
+  fetched,
+  OTHER_USER,
+  serverRound,
+  USER,
+} from "../ledger/round-records-test-helpers";
+import type { DistanceChanges, ShotCell } from "../rules";
+import {
+  CREATED_ROUND_ID,
+  createRound,
+  renderScorecard,
+  roundPathOf,
+  SERVER_ROUND_ID,
+} from "./scorecard-render-test-helpers";
+
+type Records = Awaited<ReturnType<typeof renderScorecard>>["records"];
+type ServerRound = ReturnType<typeof serverRound>;
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => window.location.pathname,
+}));
+
+const t = translatorFor("rounds");
+
+let viewport: FakeViewport;
+
+beforeEach(() => {
+  resetIndexedDb();
+  viewport = installFakeViewport();
+  Element.prototype.scrollBy = vi.fn();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  viewport.restore();
+  window.history.replaceState(null, "", "/");
+});
+
+function distancesOf(records: Records) {
+  const view = records.round(CREATED_ROUND_ID);
+  return view.kind === "shown" ? view.state.distances : [];
+}
+
+// 距離(1始まり)のマス。
+function cellOf(records: Records, distance: number, shot: number): ShotCell {
+  return {
+    distanceId: distancesOf(records)[distance - 1].id,
+    endNumber: 1,
+    shotNumber: shot,
+  };
+}
+
+function write(
+  records: Records,
+  cell: ShotCell,
+  score: string,
+  shooterNumber = 1,
+) {
+  records.setShot(CREATED_ROUND_ID, cell, {
+    scoreStr: score,
+    scoreInt: score === "X" ? 10 : Number(score),
+    shooterNumber,
+    x: null,
+    y: null,
+  });
+}
+
+// 距離ごとに、変える内容(無ければ最初の距離のコピー)と、1エンド目の点数を指定して、作成したラウンドを開く。
+async function openWith(
+  distances: { changes?: DistanceChanges; scores?: string[] }[],
+) {
+  return renderScorecard({
+    prepare: (ledger) => {
+      const roundId = createRound(ledger);
+      distances.forEach(({ changes }, index) => {
+        if (index > 0) ledger.records.addDistance(roundId);
+        const { id } = distancesOf(ledger.records)[index];
+        if (changes) ledger.records.changeDistance(roundId, id, changes);
+      });
+      distances.forEach(({ scores = [] }, index) => {
+        scores.forEach((score, shot) => {
+          write(
+            ledger.records,
+            cellOf(ledger.records, index + 1, shot + 1),
+            score,
+          );
+        });
+      });
+    },
+  });
+}
+
+async function openServer(round: ServerRound) {
+  const view = await renderScorecard({ path: roundPathOf(round.id) });
+  await view.ledger.fetch.single.requested();
+  await act(async () => {
+    view.ledger.fetch.single.respond(fetched(round));
+  });
+  await screen.findByTestId("shot-cell-1-1-1");
+  return view;
+}
+
+type User = Awaited<ReturnType<typeof renderScorecard>>["user"];
+
+async function choose(user: User, name: string) {
+  await user.click(await screen.findByRole("radio", { name }));
+}
+
+const toAnalysis = (user: User) => choose(user, t("detailViewOption.analysis"));
+const toRecord = (user: User) => choose(user, t("detailViewOption.record"));
+
+const tabNames = () => screen.getAllByRole("tab").map((tab) => tab.textContent);
+
+const distanceTab = (number: number, distance: string) =>
+  t("analysisDistanceTab", { number: String(number), distance });
+
+const arrows = (count: number) =>
+  t("analysisArrowCount", { count: String(count) });
+
+const percent = (value: number) =>
+  t("analysisPercent", { percent: String(value) });
+
+const total = () => screen.getByTestId("analysis-total");
+
+const row = (score: string) => screen.getByTestId(`analysis-row-${score}`);
+
+function pointed() {
+  return document
+    .querySelector('[data-ring="cell"]')
+    ?.getAttribute("data-testid");
+}
+
+function keypadIsOpen() {
+  return screen.getByTestId("bottom-frame").style.minHeight !== "0px";
+}
+
+describe("記録と分析の切り替え", () => {
+  it.each([
+    ["入力中", "in_progress" as const],
+    ["完了", "completed" as const],
+  ])("%sのラウンドは「記録」で開く", async (_label, status) => {
+    // Given
+
+    // When
+    await openServer(serverRound({ id: SERVER_ROUND_ID, status }));
+
+    // Then
+    expect(
+      screen.getByRole("radio", { name: t("detailViewOption.record") }),
+    ).toBeChecked();
+    expect(screen.queryByTestId("analysis-distribution")).toBeNull();
+  });
+
+  it("分析の間は、点数を書く操作と完了にする操作を出さない", async () => {
+    // Given
+    const { user } = await openWith([{}]);
+
+    // When
+    await toAnalysis(user);
+
+    // Then
+    expect(screen.queryByTestId("score-button-9")).not.toBeVisible();
+    expect(screen.getByTestId("complete-round-button")).not.toBeVisible();
+  });
+
+  it("分析を見て記録へ戻ると、指すマス・テンキー・戻せる内容・記録する射手がそのままである", async () => {
+    // Given
+    const { user } = await openWith([{}]);
+    await user.click(
+      screen.getByRole("combobox", { name: t("shooterSelectLabel") }),
+    );
+    await user.click(
+      await screen.findByRole("option", {
+        name: t("shooterLabel", { number: "2" }),
+      }),
+    );
+    await user.click(screen.getByTestId("score-button-9"));
+    await toAnalysis(user);
+
+    // When
+    await toRecord(user);
+
+    // Then
+    expect(pointed()).toBe("shot-cell-1-1-2");
+    expect(keypadIsOpen()).toBe(true);
+    expect(
+      screen.getByRole("combobox", { name: t("shooterSelectLabel") }),
+    ).toHaveTextContent(t("shooterLabel", { number: "2" }));
+    expect(screen.getByTestId("score-button-undo")).toBeEnabled();
+  });
+
+  it("テンキーを閉じて分析を見ると、戻った後も閉じたままである", async () => {
+    // Given
+    const { user } = await openWith([{}]);
+    await user.click(screen.getByTestId("keypad-toggle"));
+    await toAnalysis(user);
+
+    // When
+    await toRecord(user);
+
+    // Then
+    expect(pointed()).toBeUndefined();
+    expect(keypadIsOpen()).toBe(false);
+  });
+
+  it("距離の無いラウンドは分析で距離が無いことを示し、記録へ戻っても閉じた設定のダイアログは開かない", async () => {
+    // Given
+    const { user } = await renderScorecard({
+      prepare: (ledger) =>
+        ledger.records.create({ preset: null, roundDate: "2026-12-10" }),
+    });
+    await screen.findByRole("dialog");
+    await user.keyboard("{Escape}");
+    await toAnalysis(user);
+    expect(screen.getByText(t("analysisNoDistances"))).toBeInTheDocument();
+
+    // When
+    await toRecord(user);
+
+    // Then
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("所有者でない人も分布を見られ、所有者の名前は出たままである", async () => {
+    // Given
+    const round = serverRound({
+      id: SERVER_ROUND_ID,
+      owners: [OTHER_USER],
+      shots: [
+        {
+          end_number: 1,
+          shot_number: 1,
+          shooter_number: 1,
+          score_str: "9",
+          score_int: 9,
+        },
+      ],
+    });
+    round.owners[0].users = { name: "他の射手" };
+    const { user } = await openServer(round);
+
+    // When
+    await toAnalysis(user);
+
+    // Then
+    expect(total()).toHaveTextContent(arrows(1));
+    expect(screen.getByText("他の射手")).toBeVisible();
+  });
+
+  it("近射には切り替えが無い", async () => {
+    // Given
+    const round: ServerRound = {
+      ...serverRound({ id: SERVER_ROUND_ID }),
+      mode: "blank_bale",
+      arrow_count: 0,
+      distances: [],
+    };
+    const { ledger } = await renderScorecard({
+      path: roundPathOf(SERVER_ROUND_ID),
+    });
+    await ledger.fetch.single.requested();
+
+    // When
+    await act(async () => {
+      ledger.fetch.single.respond(fetched(round));
+    });
+
+    // Then
+    expect(
+      await screen.findByTestId("complete-round-button"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).toBeNull();
+  });
+
+  it("ラウンドの内容を表示していない間と、見つからないときは、切り替えが無い", async () => {
+    // Given
+    const { ledger } = await renderScorecard({
+      path: roundPathOf(SERVER_ROUND_ID),
+    });
+    await ledger.fetch.single.requested();
+    expect(screen.queryByRole("radio")).toBeNull();
+
+    // When
+    await act(async () => {
+      ledger.fetch.single.respond(fetched(null));
+    });
+
+    // Then
+    expect(await screen.findByText(t("detailNotFound"))).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).toBeNull();
+  });
+});
+
+describe("得点分布", () => {
+  it("距離ごとの先頭の距離を、点数ごとの本数と四捨五入した割合で、0本の点数も出して表示する", async () => {
+    // Given
+    const { user } = await openWith([
+      { scores: ["9", "9", "X"] },
+      { changes: { distance: 50 }, scores: ["8"] },
+    ]);
+
+    // When
+    await toAnalysis(user);
+
+    // Then
+    expect(
+      screen.getByRole("radio", { name: t("analysisUnit.distance") }),
+    ).toBeChecked();
+    expect(tabNames()).toEqual([distanceTab(1, "70m"), distanceTab(2, "50m")]);
+    expect(screen.getAllByTestId("analysis-distribution")).toHaveLength(1);
+    expect(total()).toHaveTextContent(arrows(3));
+    expect(row("9")).toHaveTextContent(`${arrows(2)}${percent(67)}`);
+    expect(row("X")).toHaveTextContent(`${arrows(1)}${percent(33)}`);
+    expect(row("10")).toHaveTextContent(`${arrows(0)}${percent(0)}`);
+    expect(row("M")).toHaveTextContent(`${arrows(0)}${percent(0)}`);
+  });
+
+  it("タブを押すと、その距離の分布に切り替わる", async () => {
+    // Given
+    const { user } = await openWith([
+      { scores: ["9", "9"] },
+      { scores: ["8"] },
+    ]);
+    await toAnalysis(user);
+
+    // When
+    await user.click(screen.getByRole("tab", { name: distanceTab(2, "70m") }));
+
+    // Then
+    expect(total()).toHaveTextContent(arrows(1));
+    expect(row("8")).toHaveTextContent(percent(100));
+  });
+
+  it("組み合わせごとは、同じ距離と的の距離の矢をまとめ、選んだ対象を単位ごとに覚える", async () => {
+    // Given
+    const { user } = await openWith([
+      { scores: ["9"] },
+      { changes: { distance: 50 }, scores: ["8", "8", "8"] },
+      { changes: { distance: 70 }, scores: ["7"] },
+    ]);
+    await toAnalysis(user);
+    await user.click(screen.getByRole("tab", { name: distanceTab(2, "50m") }));
+    await choose(user, t("analysisUnit.combination"));
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+    expect(total()).toHaveTextContent(arrows(2));
+
+    // When
+    await choose(user, t("analysisUnit.distance"));
+
+    // Then
+    expect(
+      screen.getByRole("tab", { name: distanceTab(2, "50m") }),
+    ).toHaveAttribute("aria-selected", "true");
+    expect(total()).toHaveTextContent(arrows(3));
+  });
+
+  it("記録で書いた点数は、分析に切り替えるとすぐ数える", async () => {
+    // Given
+    const { user } = await openWith([{ scores: ["9"] }]);
+    await toAnalysis(user);
+    await toRecord(user);
+    await user.click(screen.getByTestId("score-button-8"));
+
+    // When
+    await toAnalysis(user);
+
+    // Then
+    expect(total()).toHaveTextContent(arrows(2));
+    expect(row("8")).toHaveTextContent(arrows(1));
+  });
+
+  it("選んでいた距離が削除されると、先頭の距離に戻る", async () => {
+    // Given
+    const { user, records } = await openWith([
+      { scores: ["9"] },
+      { changes: { distance: 50 }, scores: ["8", "8"] },
+    ]);
+    await toAnalysis(user);
+    await user.click(screen.getByRole("tab", { name: distanceTab(2, "50m") }));
+
+    // When
+    act(() => {
+      records.removeDistance(CREATED_ROUND_ID, distancesOf(records)[1].id);
+    });
+
+    // Then
+    expect(
+      screen.getByRole("tab", { name: distanceTab(1, "70m") }),
+    ).toHaveAttribute("aria-selected", "true");
+    expect(total()).toHaveTextContent(arrows(1));
+  });
+});
+
+describe("分布を表示できないとき", () => {
+  it("対象に数える矢が無ければ、記録が無いことを示す", async () => {
+    // Given
+    const { user } = await openWith([{}]);
+
+    // When
+    await toAnalysis(user);
+
+    // Then
+    expect(screen.getByText(t("analysisNoShots"))).toBeInTheDocument();
+    expect(screen.queryByTestId("analysis-row-M")).toBeNull();
+  });
+
+  it("小計のみの距離は、分析できないことを示す", async () => {
+    // Given
+    const { user } = await openWith([{ changes: { mode: "total" } }]);
+
+    // When
+    await toAnalysis(user);
+
+    // Then
+    expect(screen.getByText(t("analysisTotalOnly"))).toBeInTheDocument();
+    expect(screen.queryByTestId("analysis-row-M")).toBeNull();
+  });
+
+  it("小計のみの距離を含む組み合わせは、素点の分布と、含まないことを示す", async () => {
+    // Given
+    const { user } = await openWith([
+      { scores: ["9"] },
+      { changes: { mode: "total" } },
+    ]);
+    await toAnalysis(user);
+
+    // When
+    await choose(user, t("analysisUnit.combination"));
+
+    // Then
+    expect(total()).toHaveTextContent(arrows(1));
+    expect(screen.getByText(t("analysisTotalExcluded"))).toBeInTheDocument();
+  });
+
+  it("的の情報が無い対象は、的を取得できないことを示す", async () => {
+    // Given
+    const { user } = await openServer(
+      serverRound({ id: SERVER_ROUND_ID, faceId: "unknown-face" }),
+    );
+
+    // When
+    await toAnalysis(user);
+
+    // Then
+    const distribution = screen.getByTestId("analysis-distribution");
+    expect(
+      within(distribution).getByText(t("targetFaceMissing")),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("分析の射手", () => {
+  // 射手1が9を2本、射手2が8を1本書いたラウンドを、分析で開く。
+  async function openTwoShooters() {
+    const view = await renderScorecard({
+      prepare: (ledger) => {
+        createRound(ledger);
+        write(ledger.records, cellOf(ledger.records, 1, 1), "9");
+        write(ledger.records, cellOf(ledger.records, 1, 2), "9");
+        write(ledger.records, cellOf(ledger.records, 1, 3), "8", 2);
+      },
+    });
+    await toAnalysis(view.user);
+    return view;
+  }
+
+  const shooterField = () =>
+    screen.getByRole("combobox", { name: t("analysisShooterLabel") });
+
+  async function chooseShooter(user: User, number: number) {
+    await user.click(shooterField());
+    await user.click(
+      await screen.findByRole("option", {
+        name: t("shooterLabel", { number: String(number) }),
+      }),
+    );
+  }
+
+  it("矢の射手が1人なら、射手の欄を出さない", async () => {
+    // Given
+    const { user } = await openWith([{ scores: ["9"] }]);
+
+    // When
+    await toAnalysis(user);
+
+    // Then
+    expect(
+      screen.queryByRole("combobox", { name: t("analysisShooterLabel") }),
+    ).toBeNull();
+  });
+
+  it("矢の射手が2人なら、はじめは「指定なし」で全員の矢を数える", async () => {
+    // Given
+
+    // When
+    await openTwoShooters();
+
+    // Then
+    expect(shooterField()).toHaveTextContent(t("analysisShooterNone"));
+    expect(total()).toHaveTextContent(arrows(3));
+  });
+
+  it("番号を選ぶと、その射手の矢だけを数え、次に記録する射手は変わらない", async () => {
+    // Given
+    const { user } = await openTwoShooters();
+    const recording = () =>
+      screen.getByRole("combobox", { name: t("shooterSelectLabel") });
+
+    // When
+    await chooseShooter(user, 2);
+
+    // Then
+    expect(total()).toHaveTextContent(arrows(1));
+    expect(row("8")).toHaveTextContent(percent(100));
+    await toRecord(user);
+    expect(recording()).toHaveTextContent(t("shooterLabel", { number: "1" }));
+  });
+
+  it("選んだ射手の矢が無くなると、「指定なし」に戻る", async () => {
+    // Given
+    const { user, records } = await openTwoShooters();
+    await chooseShooter(user, 2);
+
+    // When
+    act(() => {
+      records.setShot(CREATED_ROUND_ID, cellOf(records, 1, 3), null);
+    });
+
+    // Then
+    expect(total()).toHaveTextContent(arrows(2));
+    expect(
+      screen.queryByRole("combobox", { name: t("analysisShooterLabel") }),
+    ).toBeNull();
+  });
+
+  it("サインインしている利用者の番号があっても、はじめは「指定なし」である", async () => {
+    // Given
+    const round = serverRound({
+      id: SERVER_ROUND_ID,
+      owners: [USER, OTHER_USER],
+      shots: [1, 2].map((shooterNumber) => ({
+        end_number: 1,
+        shot_number: shooterNumber,
+        shooter_number: shooterNumber,
+        score_str: "9",
+        score_int: 9,
+      })),
+    });
+    const { user } = await openServer(round);
+
+    // When
+    await toAnalysis(user);
+
+    // Then
+    expect(shooterField()).toHaveTextContent(t("analysisShooterNone"));
+    expect(total()).toHaveTextContent(arrows(2));
+  });
+});

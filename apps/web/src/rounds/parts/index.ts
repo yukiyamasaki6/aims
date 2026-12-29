@@ -4,7 +4,11 @@
 export { BackLink } from "./back-link";
 export type { DistanceListItem, RoundListItem } from "./card-items";
 export { WeatherIcon, WindIcon } from "./condition-icons";
-export { DistanceInfo, PresetInfo } from "./preset-info";
+export {
+  DistanceInfo,
+  PresetInfo,
+  useDistanceLabel,
+} from "./preset-info";
 export { useRoundCardDelete } from "./round-card-delete";
 export {
   DistanceCards,

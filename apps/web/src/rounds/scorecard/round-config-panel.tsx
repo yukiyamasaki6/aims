@@ -6,9 +6,10 @@ import { type ReactNode, useState } from "react";
 import { Button, cn, Dialog, DialogContent, Input, Select } from "@/ui";
 import { useOptionLabels, WeatherIcon, WindIcon } from "../parts";
 import {
+  NAME_MAX_LENGTH,
   type RoundChanges,
+  type RoundConfig,
   type RoundConfigErrors,
-  type RoundSettings,
   roundChangesOf,
   validateRoundConfig,
 } from "../rules";
@@ -32,9 +33,9 @@ function ConditionTag({
   );
 }
 
-// 設定の要約。1行目は実施日・区分・種別・弓種の文字(名前はヘッダーに出す。項目ごとに空白(gap)で区切り、幅が足りなければ項目の間で折り返す)、2行目は設定のある天気と風のタグ(未設定は出さない)。
+// 設定の要約。ラウンド名(空なら行を置かない。長い名前は省略する)、実施日・区分・種別・弓種の文字(項目ごとに空白(gap)で区切り、幅が足りなければ項目の間で折り返す)、設定のある天気と風のタグ(未設定は出さない)の順に並べる。
 // タグが無いときは文字の上下に余白を足し、タグがあるときとカードの高さをそろえて上下中央に置く。
-function SummaryLines({ config }: { config: RoundSettings }) {
+function SummaryLines({ config }: { config: RoundConfig }) {
   const t = useTranslations("rounds");
   const { formatLabel, bowTypeLabel, categoryLabel, weatherLabel, windLabel } =
     useOptionLabels();
@@ -43,19 +44,22 @@ function SummaryLines({ config }: { config: RoundSettings }) {
   return (
     <span className="flex min-w-0 flex-1 flex-col break-words">
       {/* タグが無いときは、タグの行の高さ(h-6)の半分ずつを文字の上下に足し、タグがあるときとカードの高さを同じにして、文字を上下中央に置く。 */}
-      <span
-        className={cn("flex flex-wrap gap-x-2", hasTags ? undefined : "py-3")}
-      >
-        {[
-          config.roundDate,
-          categoryLabel(config.category),
-          formatLabel(config.format),
-          bowTypeLabel(config.bowType),
-        ].map((item) => (
-          <span key={item}>{item}</span>
-        ))}
+      <span className={cn("flex flex-col", hasTags ? undefined : "py-3")}>
+        {config.name && (
+          <span className="truncate font-semibold">{config.name}</span>
+        )}
+        <span className="flex flex-wrap gap-x-2">
+          {[
+            config.roundDate,
+            categoryLabel(config.category),
+            formatLabel(config.format),
+            bowTypeLabel(config.bowType),
+          ].map((item) => (
+            <span key={item}>{item}</span>
+          ))}
+        </span>
       </span>
-      {/* 天気と風は設定があるものだけ、2行目にタグで並べる。タグ内は折り返さず、2つが1行に収まらないときだけ、タグ単位で次の行へ送る。 */}
+      {/* 天気と風は設定があるものだけ、文字の下の行にタグで並べる。タグ内は折り返さず、2つが1行に収まらないときだけ、タグ単位で次の行へ送る。 */}
       {hasTags && (
         <span className="flex min-h-6 flex-wrap items-center gap-x-1.5 gap-y-1">
           {weather !== null && (
@@ -99,7 +103,7 @@ export function RoundConfigPanel({
   hasUnmarkedDistances,
   onSave,
 }: {
-  config: RoundSettings;
+  config: RoundConfig;
   readOnly: boolean;
   defaultExpanded: boolean;
   hasUnmarkedDistances: boolean;
@@ -160,7 +164,7 @@ function RoundConfigForm({
   hasUnmarkedDistances,
   onSave,
 }: {
-  initial: RoundSettings;
+  initial: RoundConfig;
   hasUnmarkedDistances: boolean;
   onSave: (changes: RoundChanges | null) => void;
 }) {
@@ -188,6 +192,21 @@ function RoundConfigForm({
 
   return (
     <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <label
+          htmlFor="round-config-name"
+          className="text-muted-foreground text-xs"
+        >
+          {t("roundName")}
+        </label>
+        <Input
+          id="round-config-name"
+          data-testid="round-config-name"
+          value={draft.name}
+          maxLength={NAME_MAX_LENGTH}
+          onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+        />
+      </div>
       <div className="grid grid-cols-2 items-start gap-2">
         <div className="flex min-w-0 flex-col gap-1">
           <label

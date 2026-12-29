@@ -962,38 +962,50 @@ describe("ラウンドの設定と名前", () => {
     ["新しい名前", "新しい名前"],
     ["空", ""],
   ])(
-    "ヘッダーの名前を押すとダイアログを開き、保存で%sを端末の記録に反映して閉じる",
+    "名前の欄で%sを保存すると、端末の記録に反映し、要約には名前があるときだけ名前を出す",
     async (_label, name) => {
       // Given
       const { user, records } = await renderScorecard({
-        prepare: createRound,
+        prepare: (ledger) => {
+          const roundId = createRound(ledger);
+          ledger.records.changeConfig(roundId, { name: "前の名前" });
+        },
       });
-      await user.click(await screen.findByTestId("round-name-display"));
-      const dialog = await screen.findByRole("dialog", {
-        name: t("editRoundName"),
-      });
-      const input = within(dialog).getByRole("textbox", {
-        name: t("roundName"),
-      });
+      const summary = await screen.findByTestId("round-config-summary");
+      await user.click(summary);
+      const input = within(await screen.findByRole("dialog")).getByRole(
+        "textbox",
+        { name: t("roundName") },
+      );
       await user.clear(input);
       if (name !== "") await user.type(input, name);
 
       // When
-      await user.click(
-        within(dialog).getByRole("button", { name: shared("nameSave") }),
-      );
+      await user.click(screen.getByTestId("round-config-save"));
 
       // Then
-      await waitFor(() =>
-        expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-      );
-      expect(screen.getByTestId("round-name-display")).toHaveTextContent(
-        name === "" ? t("roundName") : name,
-      );
+      expect(summary).not.toHaveTextContent("前の名前");
+      expect(summary).not.toHaveTextContent(t("roundName"));
+      expect(summary.textContent).toContain(name);
       const view = records.round(CREATED_ROUND_ID);
       expect(view.kind === "shown" && view.state.roundConfig.name).toBe(name);
     },
   );
+
+  it("名前の欄は50文字まで入力できる", async () => {
+    // Given
+    const { user } = await openCreated();
+
+    // When
+    await user.click(screen.getByTestId("round-config-summary"));
+
+    // Then
+    expect(
+      within(await screen.findByRole("dialog")).getByRole("textbox", {
+        name: t("roundName"),
+      }),
+    ).toHaveAttribute("maxlength", "50");
+  });
 });
 
 describe("招待と射手の登録の入口", () => {
@@ -1422,12 +1434,14 @@ describe("読むだけのラウンド", () => {
     expect(
       screen.queryByTestId("complete-round-button"),
     ).not.toBeInTheDocument();
-    expect(screen.queryByTestId("round-name-display")).not.toBeInTheDocument();
+    expect(screen.getByTestId("round-config-summary")).toHaveTextContent(
+      "サーバーの名前",
+    );
     expect(screen.getByText("他の射手")).toBeInTheDocument();
     expect(screen.getByTestId("save-as-preset-trigger")).toBeInTheDocument();
   });
 
-  it("名前が空なら、名前が無いことを示す", async () => {
+  it("名前が空なら、名前の行も名前が無いことの表示も出さない", async () => {
     // Given
     const round = serverRound({
       id: SERVER_ROUND_ID,
@@ -1439,6 +1453,6 @@ describe("読むだけのラウンド", () => {
     await openServer(round);
 
     // Then
-    expect(screen.getByText(t("roundName"))).toBeInTheDocument();
+    expect(screen.queryByText(t("roundName"))).not.toBeInTheDocument();
   });
 });

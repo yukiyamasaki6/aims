@@ -13,7 +13,7 @@ export {
 export { FetchState } from "./fetch-state";
 export { FieldError } from "./field-error";
 export { Input } from "./input";
-export { EditableName, NameEditDialog, NameForm } from "./name-edit-dialog";
+export { NameEditDialog, NameForm } from "./name-edit-dialog";
 export { NullableSelect } from "./nullable-select";
 export {
   HeaderPanel,
@@ -33,6 +33,7 @@ export { SectionHeading } from "./section-heading";
 export { SegmentedControl } from "./segmented-control";
 export { Select } from "./select";
 export { Switch } from "./switch";
+export { Tabs } from "./tabs";
 export { useFetchResult } from "./use-fetch-result";
 export { useHeldChanges } from "./use-held-changes";
 export { useHydrated } from "./use-hydrated";

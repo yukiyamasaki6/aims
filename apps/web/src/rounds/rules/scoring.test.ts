@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   type Distance,
+  distanceCombinations,
   distanceSubtotal,
   endSubtotal,
   type ScoringTargetFace,
   type Shot,
+  scoreDistribution,
   scoreKeysFor,
   summarizeDistance,
   summarizeRound,
@@ -524,5 +526,95 @@ describe("distanceSubtotal", () => {
 
     // Then
     expect(subtotals).toEqual([300, 0, 50]);
+  });
+});
+
+describe("distanceCombinations", () => {
+  // まとめた組み合わせを、含む距離のIDの並びにする。
+  const idsOf = (distances: Distance[]) =>
+    distanceCombinations(distances).map((c) => c.distances.map((d) => d.id));
+
+  it("的・距離・Marked/Unmarkedが同じ距離は、エンドの構成が違ってもまとめ、先に射つ距離の順に並べる", () => {
+    // Given
+    const distances = [
+      distance("d-3", "c", "face-x"),
+      distance("d-2", "b", "face-no-x"),
+      { ...distance("d-1", "a", "face-x"), total_ends: 12, arrows_per_end: 3 },
+    ];
+
+    // When
+    const ids = idsOf(distances);
+
+    // Then
+    expect(ids).toEqual([["d-1", "d-3"], ["d-2"]]);
+  });
+
+  it.each([
+    ["的", { target_face_id: "face-no-x" }],
+    ["距離", { distance: 50 }],
+    ["Marked/Unmarked", { is_marked: false }],
+  ])("%sだけが違う距離は、まとめない", (_label, difference) => {
+    // Given
+    const distances = [
+      distance("d-1", "a", "face-x"),
+      { ...distance("d-2", "b", "face-x"), ...difference },
+    ];
+
+    // When
+    const ids = idsOf(distances);
+
+    // Then
+    expect(ids).toEqual([["d-1"], ["d-2"]]);
+  });
+
+  it("距離(m)を決めていない距離は、的とUnmarkedが同じでもまとめない", () => {
+    // Given
+    const unknown = { distance: null, is_marked: false };
+    const distances = [
+      { ...distance("d-1", "a", "face-x"), ...unknown },
+      { ...distance("d-2", "b", "face-x"), ...unknown },
+    ];
+
+    // When
+    const ids = idsOf(distances);
+
+    // Then
+    expect(ids).toEqual([["d-1"], ["d-2"]]);
+  });
+});
+
+describe("scoreDistribution", () => {
+  it("テンキーと同じ順の全ての点数の本数を、Xと10を分けて数え、0本の点数も持つ", () => {
+    // Given
+    const shots = [
+      shot("d-1", "X", 10),
+      shot("d-2", "10", 10),
+      shot("d-1", "8", 8),
+      shot("d-1", "8", 8),
+      shot("d-1", "M", 0),
+    ];
+
+    // When
+    const { rows, total } = scoreDistribution(faceX, shots);
+
+    // Then
+    expect(rows.map((r) => [r.scoreStr, r.count])).toEqual([
+      ["X", 1],
+      ["10", 1],
+      ["9", 0],
+      ["8", 2],
+      ["M", 1],
+    ]);
+    expect(total).toBe(5);
+  });
+
+  it("矢が無ければ、合計は0である", () => {
+    // Given
+
+    // When
+    const { total } = scoreDistribution(faceX, []);
+
+    // Then
+    expect(total).toBe(0);
   });
 });

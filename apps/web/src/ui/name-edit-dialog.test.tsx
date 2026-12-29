@@ -4,7 +4,7 @@ import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
-import { EditableName, NameEditDialog } from ".";
+import { NameEditDialog } from ".";
 
 const sharedText = translatorFor("shared");
 
@@ -180,38 +180,4 @@ describe("NameEditDialog", () => {
     expect(save()).toBeEnabled();
     expect(dialog.onOpenChange).not.toHaveBeenCalled();
   });
-});
-
-describe("EditableName", () => {
-  const showName = (value: string) =>
-    render(
-      <EditableName
-        title="名前を編集"
-        label="名前の入力"
-        placeholder="未設定"
-        value={value}
-        onSave={() => null}
-      />,
-      { wrapper: IntlTestProvider },
-    );
-
-  it.each([
-    ["名前があれば、その名前", "佐藤", "佐藤"],
-    ["名前が空なら、代わりの文字", "", "未設定"],
-  ])(
-    "%sのボタンを出し、押すと現在の名前の編集を開く",
-    async (_n, value, shown) => {
-      // Given
-      const user = userEvent.setup();
-      showName(value);
-      expect(screen.queryByRole("dialog")).toBeNull();
-
-      // When
-      await user.click(screen.getByRole("button", { name: shown }));
-
-      // Then
-      expect(screen.getByRole("dialog", { name: "名前を編集" })).toBeVisible();
-      expect(input()).toHaveValue(value);
-    },
-  );
 });
