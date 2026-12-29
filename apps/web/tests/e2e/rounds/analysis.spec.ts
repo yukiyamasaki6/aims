@@ -68,3 +68,40 @@ test("記録の途中で分析に切り替えると書いた点数の分布が�
   await page.goBack();
   await expect(page).toHaveURL(/\/rounds$/);
 });
+
+test("幅375pxの詳細は、記録でも分析でも招待をヘッダーのアイコンに出し、「射手管理」は「…」に出す", async ({
+  page,
+}) => {
+  const name = `ヘッダー-${Date.now()}`;
+  await createRound({
+    email: getCaseUserEmail(),
+    name,
+    roundDate: "2026-08-24",
+    distances: [{ distance: 18, totalEnds: 12, arrowsPerEnd: 3 }],
+  });
+  const invite = page.getByRole("button", { name: roundsText("invite") });
+  const menu = page.getByTestId("round-menu-trigger");
+  const item = (key: "inviteMenuItem" | "shooterManage") =>
+    page.getByRole("menuitem", { name: roundsText(key) });
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto("/rounds");
+  await page.getByRole("link", { name: new RegExp(name) }).click();
+  await waitForHydration(page);
+
+  // 記録。
+  await expect(invite).toBeVisible();
+  await menu.click();
+  await expect(item("shooterManage")).toBeVisible();
+  await expect(item("inviteMenuItem")).toBeHidden();
+  await page.keyboard.press("Escape");
+
+  // 分析では、「プリセット」と同じ位置が分析条件のボタンに替わる。
+  await page
+    .getByRole("radio", { name: roundsText("detailViewOption.analysis") })
+    .click();
+  await expect(page.getByTestId("analysis-filter-toggle")).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(invite).toBeInViewport({ ratio: 1 });
+  await expect(menu).toBeInViewport({ ratio: 1 });
+});

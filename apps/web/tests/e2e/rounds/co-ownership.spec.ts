@@ -203,8 +203,7 @@ test("招待のリンクを開いた未サインインの人が、サインイ�
     const code = ownerPage.getByTestId("invite-code");
 
     // 所有者が招待を開き、発行を押してユーザー名を決めると、続けて既定の期間で発行する。
-    await ownerPage.getByTestId("round-menu-trigger").click();
-    await ownerPage.getByTestId("round-invite-trigger").click();
+    await ownerButton(roundsText("invite")).click();
     await ownerButton(invitationText("issue")).click();
     await ownerPage
       .getByRole("textbox", { name: profileText("userName") })
@@ -299,8 +298,7 @@ test("招待のリンクを開いた未サインインの人が、サインイ�
     await expect(ownerPage.getByTestId("round-members-dialog")).toHaveCount(0);
 
     // 所有者が招待を無効化する。
-    await ownerPage.getByTestId("round-menu-trigger").click();
-    await ownerPage.getByTestId("round-invite-trigger").click();
+    await ownerButton(roundsText("invite")).click();
     await ownerButton(invitationText("invalidate")).click();
     await expect(ownerButton(invitationText("issue"))).toBeVisible();
 
@@ -330,6 +328,7 @@ test("招待のリンクを開いた未サインインの人が、サインイ�
     await expect(viewerPage.getByTestId("shot-cell-1-1-1")).toHaveText("9");
     await expect(viewerPage.getByTestId("shot-cell-1-1-1")).toBeDisabled();
     await expect(viewerPage.getByTestId("score-button-9")).toHaveCount(0);
+    await expect(viewerPage.getByTestId("round-invite-trigger")).toHaveCount(0);
     await expect(viewerPage.getByTestId("round-menu-trigger")).toHaveCount(0);
   } finally {
     await ownerContext.close();
