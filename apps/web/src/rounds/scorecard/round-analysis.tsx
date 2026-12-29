@@ -11,11 +11,11 @@ import {
   type Distance,
   type RoundState,
   scoreDistribution,
+  scoreStatistics,
   type TargetFaceOption,
 } from "../rules";
 import { ScoreChart } from "./score-chart";
 import type {
-  AnalysisMeasure,
   AnalysisUnit,
   useAnalysisSelection,
 } from "./use-analysis-selection";
@@ -130,8 +130,7 @@ export function RoundAnalysis({
           )}
           format={format}
           targetFaces={targetFaces}
-          measure={selection.measure}
-          onMeasureChange={selection.setMeasure}
+          selection={selection}
         />
       </Tabs>
     </>
@@ -158,8 +157,7 @@ function TargetDistribution({
   shots,
   format,
   targetFaces,
-  measure,
-  onMeasureChange,
+  selection,
 }: {
   unit: AnalysisUnit;
   distances: Distance[];
@@ -167,27 +165,44 @@ function TargetDistribution({
   shots: RoundState["shots"];
   format: string;
   targetFaces: TargetFaceOption[];
-  measure: AnalysisMeasure;
-  onMeasureChange: (measure: AnalysisMeasure) => void;
+  selection: ReturnType<typeof useAnalysisSelection>;
 }) {
   const t = useTranslations("rounds");
   const [first] = distances;
   const face = lookupTargetFace(targetFaces, first.target_face_id);
-  const scored = new Set(
-    distances.filter((d) => d.mode === "shots").map((d) => d.id),
-  );
+  const scored = distances.filter((d) => d.mode === "shots");
+  const scoredIds = new Set(scored.map((d) => d.id));
+  const targetShots = shots.filter((s) => scoredIds.has(s.distance_id));
+  const scoringFace = face === "missing" ? undefined : face;
+  // 射順とエンドの選択肢は、対象の距離の構成のうち最大まで。対象に無い番号は「全」として扱う。
+  const arrowsPerEnd = Math.max(0, ...scored.map((d) => d.arrows_per_end));
+  const totalEnds = Math.max(0, ...scored.map((d) => d.total_ends));
+  const shotNumber =
+    selection.shotNumber !== null && selection.shotNumber <= arrowsPerEnd
+      ? selection.shotNumber
+      : null;
+  const endNumber =
+    selection.endNumber !== null && selection.endNumber <= totalEnds
+      ? selection.endNumber
+      : null;
+  // 絞り込む前の本数。0なら、分布の代わりに理由を示す。
+  const { total: recorded } = scoreDistribution(scoringFace, targetShots);
   const { rows, total } = scoreDistribution(
-    face === "missing" ? undefined : face,
-    shots.filter((s) => scored.has(s.distance_id)),
+    scoringFace,
+    targetShots.filter(
+      (s) =>
+        (shotNumber === null || s.shot_number === shotNumber) &&
+        (endNumber === null || s.end_number === endNumber),
+    ),
   );
   // 的の情報が無いことは、要約が示すので、分布の区画は置かない。
   const notice =
-    scored.size === 0
+    scored.length === 0
       ? t("analysisTotalOnly")
-      : face !== "missing" && total === 0
+      : face !== "missing" && recorded === 0
         ? t("analysisNoShots")
         : null;
-  const counted = scored.size > 0 && face !== "missing" && total > 0;
+  const counted = scored.length > 0 && face !== "missing" && recorded > 0;
   return (
     <div data-testid="analysis-distribution" className="flex flex-col gap-6">
       {/* 対象の要約は、記録の距離カードの見出しと同じ部品と寸法で、タブに接して置く。条件は、射数とエンド数が揃わないので省く。 */}
@@ -215,12 +230,19 @@ function TargetDistribution({
                 heading={<ChartHeading />}
                 rows={rows}
                 total={total}
-                measure={measure}
-                onMeasureChange={onMeasureChange}
+                statistics={scoreStatistics(rows)}
+                measure={selection.measure}
+                onMeasureChange={selection.setMeasure}
+                arrowsPerEnd={arrowsPerEnd}
+                totalEnds={totalEnds}
+                shotNumber={shotNumber}
+                onShotNumberChange={selection.setShotNumber}
+                endNumber={endNumber}
+                onEndNumberChange={selection.setEndNumber}
               />
             )}
           </div>
-          {scored.size > 0 && scored.size < distances.length && (
+          {scored.length > 0 && scored.length < distances.length && (
             <Notice>{t("analysisTotalExcluded")}</Notice>
           )}
         </div>

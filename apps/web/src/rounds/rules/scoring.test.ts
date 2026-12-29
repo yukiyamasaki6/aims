@@ -8,6 +8,7 @@ import {
   type Shot,
   scoreDistribution,
   scoreKeysFor,
+  scoreStatistics,
   summarizeDistance,
   summarizeRound,
 } from ".";
@@ -616,5 +617,33 @@ describe("scoreDistribution", () => {
 
     // Then
     expect(total).toBe(0);
+  });
+});
+
+describe("scoreStatistics", () => {
+  it("本数で重みを付けた平均と母標準偏差を返し、Xは10点、Mは0点として数える", () => {
+    // Given
+    const { rows } = scoreDistribution(faceX, [
+      shot("d-1", "X", 10),
+      shot("d-1", "10", 10),
+      shot("d-1", "M", 0),
+      shot("d-1", "M", 0),
+    ]);
+
+    // When
+    const statistics = scoreStatistics(rows);
+
+    // Then
+    expect(statistics).toEqual({ average: 5, deviation: 5 });
+  });
+
+  it("矢が無ければ、平均も標準偏差も無い", () => {
+    // Given
+
+    // When
+    const statistics = scoreStatistics(scoreDistribution(faceX, []).rows);
+
+    // Then
+    expect(statistics).toEqual({ average: null, deviation: null });
   });
 });

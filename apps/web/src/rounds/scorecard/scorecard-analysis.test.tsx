@@ -527,6 +527,162 @@ describe("距離(m)の無い距離の、条件のタブ", () => {
   });
 });
 
+describe("射順とエンドの絞り込み", () => {
+  // 1距離目(70m、6射×6エンド)の2エンドに2本ずつ書き、2距離目(50m、3射×4エンド)の1射目に1本書いて、分析で開く。
+  async function openFiltered() {
+    const view = await renderScorecard({
+      prepare: (ledger) => {
+        const roundId = createRound(ledger);
+        ledger.records.addDistance(roundId);
+        const [, second] = distancesOf(ledger.records);
+        ledger.records.changeDistance(roundId, second.id, {
+          distance: 50,
+          config: {
+            totalEnds: 4,
+            arrowsPerEnd: 3,
+            targetFaceId: second.target_face_id,
+          },
+        });
+        const first = cellOf(ledger.records, 1, 1);
+        write(ledger.records, first, "X");
+        write(ledger.records, { ...first, shotNumber: 2 }, "8");
+        write(ledger.records, { ...first, endNumber: 2 }, "9");
+        write(ledger.records, { ...first, endNumber: 2, shotNumber: 2 }, "M");
+        write(ledger.records, cellOf(ledger.records, 2, 1), "7");
+      },
+    });
+    await toAnalysis(view.user);
+    return view;
+  }
+
+  const filter = (name: "analysisShotNumber" | "analysisEnd") =>
+    within(screen.getByRole("radiogroup", { name: t(name) }));
+
+  async function pick(
+    user: User,
+    name: "analysisShotNumber" | "analysisEnd",
+    option: string,
+  ) {
+    await user.click(filter(name).getByRole("radio", { name: option }));
+  }
+
+  const statistics = () =>
+    ["total", "average", "deviation"].map(
+      (id) => screen.getByTestId(`analysis-${id}`).textContent,
+    );
+
+  const statisticsOf = (count: number, average: string, deviation: string) => [
+    arrows(count),
+    `${t("scoreAverage")}${average}`,
+    `${t("analysisDeviation")}${deviation}`,
+  ];
+
+  it("はじめは射順もエンドも「全」で、選択肢は対象の距離の構成までである", async () => {
+    // Given
+
+    // When
+    await openFiltered();
+
+    // Then
+    for (const name of ["analysisShotNumber", "analysisEnd"] as const) {
+      expect(
+        filter(name).getByRole("radio", { name: t("analysisAll") }),
+      ).toBeChecked();
+      expect(filter(name).getAllByRole("radio")).toHaveLength(7);
+    }
+    expect(statistics()).toEqual(statisticsOf(4, "6.75", "3.96"));
+  });
+
+  it.each([
+    ["射順の1", "1", null, statisticsOf(2, "9.50", "0.50")],
+    ["エンドの2", null, "2", statisticsOf(2, "4.50", "4.50")],
+    ["射順の2とエンドの2の両方", "2", "2", statisticsOf(1, "0.00", "0.00")],
+  ])(
+    "%sを選ぶと、当てはまる矢だけでグラフと射数・平均・標準偏差を求める",
+    async (_label, shotNumber, endNumber, expected) => {
+      // Given
+      const { user } = await openFiltered();
+
+      // When
+      if (shotNumber) await pick(user, "analysisShotNumber", shotNumber);
+      if (endNumber) await pick(user, "analysisEnd", endNumber);
+
+      // Then
+      expect(statistics()).toEqual(expected);
+      expect(barLabel("8")).toBe("");
+    },
+  );
+
+  it("当てはまる矢が無ければ、射数を0、平均と標準偏差を「-」にして、平均の線と棒を置かず、選び直せる", async () => {
+    // Given
+    const { user } = await openFiltered();
+
+    // When
+    await pick(user, "analysisShotNumber", "3");
+
+    // Then
+    expect(statistics()).toEqual(statisticsOf(0, "-", "-"));
+    expect(screen.queryByTestId("analysis-average-line")).toBeNull();
+    expect(barLabel("X")).toBe("");
+    expect(
+      filter("analysisShotNumber").getByRole("radio", { name: "1" }),
+    ).toBeEnabled();
+  });
+
+  it("選んだ番号はタブをまたいで保ち、その距離に無い番号は「全」として扱う", async () => {
+    // Given
+    const { user } = await openFiltered();
+    await pick(user, "analysisShotNumber", "5");
+
+    // When
+    await user.click(screen.getByRole("tab", { name: distanceTab(2, "50m") }));
+
+    // Then
+    expect(
+      filter("analysisShotNumber").getByRole("radio", {
+        name: t("analysisAll"),
+      }),
+    ).toBeChecked();
+    expect(total()).toHaveTextContent(arrows(1));
+    await user.click(screen.getByRole("tab", { name: distanceTab(1, "70m") }));
+    expect(
+      filter("analysisShotNumber").getByRole("radio", { name: "5" }),
+    ).toBeChecked();
+  });
+
+  it("条件では、含む距離の同じ番号の矢を合わせ、小計のみの距離の構成は選択肢に含めない", async () => {
+    // Given
+    const view = await renderScorecard({
+      prepare: (ledger) => {
+        const roundId = createRound(ledger);
+        ledger.records.addDistance(roundId);
+        ledger.records.addDistance(roundId);
+        const [, , third] = distancesOf(ledger.records);
+        ledger.records.changeDistance(roundId, third.id, {
+          config: {
+            totalEnds: 12,
+            arrowsPerEnd: 3,
+            targetFaceId: third.target_face_id,
+          },
+        });
+        ledger.records.changeDistance(roundId, third.id, { mode: "total" });
+        write(ledger.records, cellOf(ledger.records, 1, 1), "9");
+        write(ledger.records, cellOf(ledger.records, 2, 1), "7");
+        write(ledger.records, cellOf(ledger.records, 2, 2), "5");
+      },
+    });
+    await toAnalysis(view.user);
+    await choose(view.user, t("analysisUnit.combination"));
+
+    // When
+    await pick(view.user, "analysisShotNumber", "1");
+
+    // Then
+    expect(statistics()).toEqual(statisticsOf(2, "8.00", "1.00"));
+    expect(filter("analysisEnd").getAllByRole("radio")).toHaveLength(7);
+  });
+});
+
 describe("分布を表示できないとき", () => {
   it("対象に数える矢が無ければ、記録が無いことを示す", async () => {
     // Given

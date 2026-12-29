@@ -332,3 +332,19 @@ export function scoreDistribution(
   }));
   return { rows, total: rows.reduce((sum, row) => sum + row.count, 0) };
 }
+
+// 点数分布の平均と母標準偏差。Xは10点、Mは0点の1本として数える(`scoreInt`)。矢が無ければnull。
+export function scoreStatistics(
+  rows: readonly { scoreInt: number; count: number }[],
+): { average: number | null; deviation: number | null } {
+  const total = rows.reduce((sum, row) => sum + row.count, 0);
+  if (total === 0) return { average: null, deviation: null };
+  const average =
+    rows.reduce((sum, row) => sum + row.scoreInt * row.count, 0) / total;
+  const variance =
+    rows.reduce(
+      (sum, row) => sum + (row.scoreInt - average) ** 2 * row.count,
+      0,
+    ) / total;
+  return { average, deviation: Math.sqrt(variance) };
+}

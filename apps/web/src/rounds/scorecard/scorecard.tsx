@@ -429,7 +429,7 @@ function RoundSummaryBar({ summary }: { summary: ScoreSummary }) {
     <div
       data-testid="round-summary"
       data-sticky-inset
-      className="-mt-6 sticky top-0 z-20 grid grid-cols-3 items-start gap-2 text-center rounded-b-xl border bg-card px-3 py-2 shadow-sm [clip-path:inset(0_-8px_-8px_-8px)]"
+      className="-mt-6 sticky top-0 z-20 grid grid-cols-3 items-start justify-items-center gap-2 rounded-b-xl border bg-card px-3 py-2 shadow-sm [clip-path:inset(0_-8px_-8px_-8px)]"
     >
       <Stat label={t("scoreAverage")}>
         <span className={valueClassName}>{formatAverage(summary.average)}</span>

@@ -207,7 +207,7 @@ function DistanceSubtotalBar({
     <div
       data-sticky-inset
       className={cn(
-        "-mt-3.5 sticky top-12 z-10 grid items-start gap-2 text-center bg-card px-3 pt-6 pb-2 text-xs",
+        "-mt-3.5 sticky top-12 z-10 grid items-start justify-items-center gap-2 bg-card px-3 pt-6 pb-2 text-xs",
         totalField
           ? "grid-cols-[1fr_auto_1fr] rounded-b-xl"
           : "grid-cols-3 border-b",

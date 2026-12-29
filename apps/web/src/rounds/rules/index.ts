@@ -67,6 +67,7 @@ export {
   type ScoringTargetFace,
   scoreDistribution,
   scoreKeysFor,
+  scoreStatistics,
   summarizeDistance,
   summarizeRound,
 } from "./scoring";
