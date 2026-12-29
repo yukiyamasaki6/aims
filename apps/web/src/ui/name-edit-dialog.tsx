@@ -34,10 +34,7 @@ export function NameForm({
   onSave,
   onDone,
   onBusyChange,
-  busy: heldBusy = false,
 }: NameFields & {
-  // 呼び出し側が持つ処理中。この部品が取り外されても続く保存を、重ねて送らないために使う。
-  busy?: boolean;
   onDone?: () => void;
   onBusyChange?: (busy: boolean) => void;
 }) {
@@ -49,7 +46,7 @@ export function NameForm({
   // 入力の検査の失敗は欄に、保存(通信)の失敗はボタンの下に示す。
   const [invalid, setInvalid] = useState<string | null>(null);
   const { pending, failure, setFailure, run } = useOperation<true, string>();
-  const busy = heldBusy || pending !== null;
+  const busy = pending !== null;
   // 処理中かを親へ知らせる。取り外された後に開き直すと、描き直しの最初の通知が処理中を解く。
   useEffect(() => {
     onBusyChange?.(busy);
@@ -57,7 +54,6 @@ export function NameForm({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy) return;
     const rejected = validate?.(draft) ?? null;
     setInvalid(rejected);
     setFailure(null);

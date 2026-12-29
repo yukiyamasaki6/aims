@@ -83,8 +83,7 @@ function LoadedTeam({
   // チーム設定の開閉と分類は、URLのハッシュと履歴から決める。
   const route = useHashRoute(TEAM_SETTINGS_ROUTE);
   const { view: settingsView, move, close: closeSettings } = route;
-  // 改名の処理中と、保存した名前。チーム設定を閉じても残るように、画面が持つ。
-  const [renaming, setRenaming] = useState(false);
+  // 保存した名前。ヘッダーと「全般」で同じ値を使い、チーム設定を閉じても残るように、画面が持つ。
   const [saved, setSaved] = useState<{ name: string; from: string } | null>(
     null,
   );
@@ -135,8 +134,6 @@ function LoadedTeam({
               onBack={route.back}
               closeSettings={closeSettings}
               operations={operations}
-              renaming={renaming}
-              onRenamingChange={setRenaming}
               onRenamed={(next) =>
                 setSaved({ name: next, from: view.team.name })
               }
@@ -325,8 +322,6 @@ function TeamSettings({
   onBack,
   closeSettings,
   operations,
-  renaming,
-  onRenamingChange,
   onRenamed,
   reload,
 }: {
@@ -337,8 +332,6 @@ function TeamSettings({
   onBack: () => void;
   closeSettings: () => Promise<void>;
   operations: Operations;
-  renaming: boolean;
-  onRenamingChange: (renaming: boolean) => void;
   onRenamed: (name: string) => void;
   reload: () => void;
 }) {
@@ -396,8 +389,6 @@ function TeamSettings({
         <TeamNameForm
           teamId={team.id}
           name={name}
-          renaming={renaming}
-          onRenamingChange={onRenamingChange}
           onRenamed={onRenamed}
           reload={reload}
           onBack={onBack}

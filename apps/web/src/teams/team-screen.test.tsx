@@ -1083,6 +1083,23 @@ describe("TeamScreen", () => {
       },
     );
 
+    it("保存の応答待ち中は、保存が押せず、Enterでも重ねて送らない", async () => {
+      // Given
+      at("general");
+      const user = userEvent.setup();
+      const rig = await show("admin", {}, ({ writes }) => {
+        writes.rename_team.mockReturnValue(pending());
+      });
+      await renameTeam(user, "夜練");
+
+      // When
+      await user.type(nameInput(), "{Enter}");
+
+      // Then
+      expect(saveName()).toBeDisabled();
+      expect(rig.writes.rename_team).toHaveBeenCalledTimes(1);
+    });
+
     it("入力途中の名前は、戻って開き直すと残らない", async () => {
       // Given
       const user = userEvent.setup();
@@ -1219,26 +1236,6 @@ describe("TeamScreen", () => {
         expect(rig.writes.rename_team).toHaveBeenCalledTimes(2);
       },
     );
-
-    it("保存の応答待ち中に開き直すと、保存は押せずEnterでも送らず、脱退と削除は押せる", async () => {
-      // Given
-      const user = userEvent.setup();
-      const { rig } = await saveAndLeave(user, leaves[0][1]);
-      await openName(user);
-
-      // When
-      await typeName(user, "別練");
-      await user.type(nameInput(), "{Enter}");
-
-      // Then
-      expect(saveName()).toBeDisabled();
-      expect(rig.writes.rename_team).toHaveBeenCalledTimes(1);
-      await user.click(itemBack());
-      await waitForGeneral();
-      expect(button(t("leaveTeam"))).toBeEnabled();
-      expect(button(t("deleteTeam"))).toBeEnabled();
-      expect(inviteButton()).toBeEnabled();
-    });
 
     it.each([
       ["成功", ok(), "夜練"],
