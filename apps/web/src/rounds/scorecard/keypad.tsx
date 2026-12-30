@@ -145,7 +145,6 @@ function EditRow({ input }: { input: ShotInput }) {
           variant="outline"
           size="lg"
           className="h-12 flex-1 text-lg"
-          disabled={!input.clearable}
           data-testid="score-button-clear"
           aria-label={t("keypadClear")}
           onClick={input.clear}
