@@ -44,7 +44,12 @@ const node = [layer("node.0"), layer("node.2"), layer("node.4")];
 const WIDTH = message[1].b.length;
 
 // 入力に0が多い(直前がReLU)ときの計算。0の項を省くだけで、足す順は同じなので結果は変わらない。
-function applySparse(l: Linear, x: Float64Array, out: Float64Array) {
+function applySparse(
+  l: Linear,
+  x: Float64Array,
+  out: Float64Array,
+  relu = true,
+) {
   const outputs = l.b.length;
   out.set(l.b);
   for (let i = 0; i < l.inputs; i++) {
@@ -53,16 +58,7 @@ function applySparse(l: Linear, x: Float64Array, out: Float64Array) {
     const row = i * outputs;
     for (let o = 0; o < outputs; o++) out[o] += l.wT[row + o] * v;
   }
-  for (let o = 0; o < outputs; o++) if (out[o] < 0) out[o] = 0;
-}
-
-function apply(l: Linear, x: Float64Array, out: Float64Array, relu: boolean) {
-  const n = l.inputs;
-  for (let o = 0, base = 0; o < l.b.length; o++, base += n) {
-    let sum = l.b[o];
-    for (let i = 0; i < n; i++) sum += l.w[base + i] * x[i];
-    out[o] = relu && sum < 0 ? 0 : sum;
-  }
+  if (relu) for (let o = 0; o < outputs; o++) if (out[o] < 0) out[o] = 0;
 }
 
 // 矢のスコア(144×13)。
@@ -140,9 +136,9 @@ function arrowScores(ev: Evidence): Float64Array {
       for (let k = 0; k < CLASSES; k++) nodeFeatures[4 + k] = k === c ? 1 : 0;
       for (let w = 0; w < WIDTH; w++)
         nodeFeatures[4 + CLASSES + w] = summed[idx * WIDTH + w] / 8;
-      apply(node[0], nodeFeatures, h1, true);
-      apply(node[1], h1, h2, true);
-      apply(node[2], h2, h3, false);
+      applySparse(node[0], nodeFeatures, h1);
+      applySparse(node[1], h1, h2);
+      applySparse(node[2], h2, h3, false);
       scores[idx] = standard[idx] + h3[0];
     }
   }

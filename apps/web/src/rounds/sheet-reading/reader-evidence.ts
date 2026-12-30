@@ -43,10 +43,11 @@ function convolve(a: Float64Array, b: Float64Array): Float64Array {
 // out[k] = Σ_j a[k+j]·v[j](numpyのcorrelate "valid")。aはvより短くない。
 function correlate(a: Float64Array, v: Float64Array): Float64Array {
   const out = new Float64Array(a.length - v.length + 1);
-  for (let k = 0; k < out.length; k++) {
-    let sum = 0;
-    for (let j = 0; j < v.length; j++) sum += a[k + j] * v[j];
-    out[k] = sum;
+  // vが0の項は省く(足す順は同じなので、結果は変わらない)。
+  for (let j = 0; j < v.length; j++) {
+    const weight = v[j];
+    if (weight === 0) continue;
+    for (let k = 0; k < out.length; k++) out[k] += a[k + j] * weight;
   }
   return out;
 }

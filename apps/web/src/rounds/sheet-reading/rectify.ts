@@ -9,7 +9,7 @@ export type Gray = { data: Uint8Array; width: number; height: number };
 type Matrix = number[];
 type Vec3 = [number, number, number];
 
-const WORK_SIDE = 800;
+const WORK_SIDE = 640;
 const MAX_POINTS = 30000;
 const MIN_POINTS = 50;
 const MAX_TILT = 22;
@@ -275,14 +275,19 @@ export function estimateHomography(image: Gray): Matrix {
   }
   const m = px.length;
   const half = Math.max(sw, sh) / 2;
-  const P = px.map((x, i): [number, number] => [
-    (x - sw / 2) / half,
-    (py[i] - sh / 2) / half,
-  ]);
-  const N = px.map((x, i): [number, number] => [
-    ux[py[i] * sw + x],
-    uy[py[i] * sw + x],
-  ]);
+  // 点ごとの座標(Px, Py)、縁の向き(Nx, Ny)、接線(同次座標の直線 L0, L1, L2)。
+  const Px = new Float64Array(m);
+  const Py = new Float64Array(m);
+  const Nx = new Float64Array(m);
+  const Ny = new Float64Array(m);
+  const L2 = new Float64Array(m);
+  for (let i = 0; i < m; i++) {
+    Px[i] = (px[i] - sw / 2) / half;
+    Py[i] = (py[i] - sh / 2) / half;
+    Nx[i] = ux[py[i] * sw + px[i]];
+    Ny[i] = uy[py[i] * sw + px[i]];
+    L2[i] = -(Nx[i] * Px[i] + Ny[i] * Py[i]);
+  }
   // 重み: 接線の先にも同じ向きの縁が続く点(直線に乗る点)を重くする。
   const steps = [-24, -16, -8, 8, 16, 24];
   const support = new Float64Array(m);
@@ -290,28 +295,24 @@ export function estimateHomography(image: Gray): Matrix {
     const mag = magnitude[py[i] * sw + px[i]];
     let s = 0;
     for (const d of steps) {
-      const x = px[i] - d * N[i][1];
-      const y = py[i] + d * N[i][0];
+      const x = px[i] - d * Ny[i];
+      const y = py[i] + d * Nx[i];
       const qx = sample(gx, sw, sh, x, y);
       const qy = sample(gy, sw, sh, x, y);
       const strength = Math.sqrt(qx * qx + qy * qy);
       const cos = Math.min(
-        Math.max((qx * N[i][0] + qy * N[i][1]) / (strength + 1e-9), 0),
+        Math.max((qx * Nx[i] + qy * Ny[i]) / (strength + 1e-9), 0),
         1,
       );
       s += cos ** 16 * Math.min(Math.max(strength / (mag + 1e-9), 0), 1);
     }
     support[i] = (s / steps.length) ** 2 + 0.01;
   }
-  // 縁の接線(同次座標の直線)。
-  const lines = P.map(
-    ([x, y], i): Vec3 => [N[i][0], N[i][1], -(N[i][0] * x + N[i][1] * y)],
-  );
   // 接線の向きの角度(mod 90)のヒストグラム。
   const bins = 180;
   const histogram = new Float64Array(bins);
   for (let i = 0; i < m; i++) {
-    const deg = (Math.atan2(N[i][0], -N[i][1]) * 180) / Math.PI;
+    const deg = (Math.atan2(Nx[i], -Ny[i]) * 180) / Math.PI;
     const mod = ((deg % 90) + 90) % 90;
     histogram[Math.floor(mod * 2) % bins] += support[i];
   }
@@ -343,23 +344,34 @@ export function estimateHomography(image: Gray): Matrix {
       0,
     ];
     for (const scale of SCALES) {
-      const moment = new Array<number>(9).fill(0);
+      let m00 = 0;
+      let m01 = 0;
+      let m02 = 0;
+      let m11 = 0;
+      let m12 = 0;
+      let m22 = 0;
       let weightSum = 0;
-      const sinScale = Math.sin((scale * Math.PI) / 180);
+      const inverseScale = 1 / Math.sin((scale * Math.PI) / 180);
       for (let i = 0; i < m; i++) {
-        const dx = v[0] - v[2] * P[i][0];
-        const dy = v[1] - v[2] * P[i][1];
+        const dx = v[0] - v[2] * Px[i];
+        const dy = v[1] - v[2] * Py[i];
         const length = Math.sqrt(dx * dx + dy * dy) + 1e-9;
-        const residual =
-          (lines[i][0] * v[0] + lines[i][1] * v[1] + lines[i][2] * v[2]) /
-          length;
-        const weight = support[i] * Math.exp(-((residual / sinScale) ** 2));
+        const residual = (Nx[i] * v[0] + Ny[i] * v[1] + L2[i] * v[2]) / length;
+        const r = residual * inverseScale;
+        const weight = support[i] * Math.exp(-(r * r));
         const scaled = weight / (length * length);
         weightSum += weight;
-        for (let r = 0; r < 3; r++)
-          for (let c = 0; c < 3; c++)
-            moment[r * 3 + c] += scaled * lines[i][r] * lines[i][c];
+        const a0 = scaled * Nx[i];
+        const a1 = scaled * Ny[i];
+        const a2 = scaled * L2[i];
+        m00 += a0 * Nx[i];
+        m01 += a0 * Ny[i];
+        m02 += a0 * L2[i];
+        m11 += a1 * Ny[i];
+        m12 += a1 * L2[i];
+        m22 += a2 * L2[i];
       }
+      const moment = [m00, m01, m02, m01, m11, m12, m02, m12, m22];
       moment[8] += 2e-4 * weightSum;
       v = smallestEigenvector(moment);
     }

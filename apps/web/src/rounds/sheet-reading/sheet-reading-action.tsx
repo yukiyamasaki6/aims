@@ -42,8 +42,10 @@ export function SheetReadingAction({
       const version = await reading.version().catch(() => null);
       if (!active) return;
       if (version !== null) {
+        // 認識の用意(モデルの読み込みとシェーダーの用意)が終わってから押せるようにする。用意に失敗しても、読むときにもう一度試す。
+        await reading.warmUp().catch(() => {});
+        if (!active) return;
         setStatus((current) => (current === "preparing" ? "ready" : current));
-        void reading.warmUp().catch(() => {});
         return;
       }
       timer = setTimeout(check, pollMilliseconds);
