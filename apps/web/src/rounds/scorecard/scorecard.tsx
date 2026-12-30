@@ -216,7 +216,8 @@ function AnalysisView({
         </FilterPanel>
       )}
       <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-xl flex-col gap-4 px-8 pt-4 pb-8">
+        {/* 分析は、枠を横に並べるので、記録より広い幅にする。 */}
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-8 pt-4 pb-8">
           <RoundAnalysis
             state={state}
             targetFaces={targetFaces}

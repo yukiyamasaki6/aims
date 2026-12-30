@@ -6,6 +6,7 @@ export {
   applyOperations,
   reopeningRequired,
 } from "./apply";
+export { shotGrouping } from "./grouping";
 export {
   ARROW_COUNT_MAX,
   BOW_TYPE_OPTIONS,

@@ -1,4 +1,5 @@
 import { useTranslations } from "next-intl";
+import { SegmentedControl } from "@/ui";
 import { type endScores, trendStatistics } from "../rules";
 import { ChartCard, ChartNotice, ChartStats } from "./chart-card";
 import { isValueBelow, trendRange } from "./trend-scale";
@@ -74,20 +75,24 @@ export function TrendChart({
   return (
     <ChartCard
       title={t("analysisTrendHeading")}
-      measureLabel={t("analysisTrendMeasureLabel")}
-      measures={MEASURES.map((value) => ({
-        value,
-        label: t(`analysisTrendMeasure.${value}`),
-      }))}
-      measure={measure}
-      onMeasureChange={onMeasureChange}
-      measureTestId="analysis-trend-measure"
+      control={
+        <SegmentedControl
+          label={t("analysisTrendMeasureLabel")}
+          options={MEASURES.map((value) => ({
+            value,
+            label: t(`analysisTrendMeasure.${value}`),
+          }))}
+          value={measure}
+          onChange={onMeasureChange}
+          testId="analysis-trend-measure"
+        />
+      }
     >
-      <div className="relative text-xs tabular-nums">
+      <div className="relative flex min-h-40 flex-col text-xs tabular-nums">
         {/* 上の余白は距離の番号、下の余白はエンドの番号が使う。 */}
-        <div className="overflow-x-auto pt-5 pb-6">
+        <div className="flex flex-1 flex-col overflow-x-auto pt-5 pb-6">
           <div
-            className="relative h-40 border-b"
+            className="relative flex-1 border-b"
             style={{
               width:
                 ends.length > FITTED_ENDS
@@ -99,7 +104,7 @@ export function TrendChart({
             {lines.length > 0 && (
               <svg
                 aria-hidden="true"
-                className="absolute inset-x-0 top-5 h-30 w-full overflow-visible"
+                className="absolute inset-x-0 top-5 h-[calc(100%-2.5rem)] w-full overflow-visible"
                 viewBox={`0 0 ${ends.length} 1`}
                 preserveAspectRatio="none"
               >
@@ -134,7 +139,7 @@ export function TrendChart({
                       </span>
                     )}
                     {value !== null && (
-                      <span className="absolute inset-x-0 top-5 h-30">
+                      <span className="absolute inset-x-0 top-5 bottom-5">
                         <span className="sr-only">
                           {t("analysisTrendPoint", {
                             distance: String(number),
@@ -175,7 +180,7 @@ export function TrendChart({
         </div>
         {/* 理由の文は、横にスクロールしない位置で、グラフの高さの中央に置く。 */}
         {notice && (
-          <div className="absolute inset-x-0 top-5 h-40">
+          <div className="absolute inset-x-0 top-5 bottom-6">
             <ChartNotice>{notice}</ChartNotice>
           </div>
         )}

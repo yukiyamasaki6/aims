@@ -145,3 +145,168 @@ for (const totalEnds of [12, 13, 36]) {
     }
   });
 }
+
+test("分析の枠は幅に入るだけ横に並んで幅がそろい、横に並ぶ枠は高さと統計の上端もそろい、高さ200pxの着弾の図に全ての矢が収まり、拡大しても点の大きさは変わらない", async ({
+  page,
+}) => {
+  const name = `グルーピング-${Date.now()}`;
+  await createRound({
+    email: getCaseUserEmail(),
+    name,
+    roundDate: "2026-08-24",
+    distances: [{ distance: 18, totalEnds: 13, arrowsPerEnd: 3 }],
+    // 1本は的の外の余白の端に置く。
+    shots: [
+      [-30, 20],
+      [30, -20],
+      [0, 70],
+    ].map(([x, y], index) => ({
+      distanceIndex: 0,
+      endNumber: 1,
+      shotNumber: index + 1,
+      scoreStr: "5",
+      scoreInt: 5,
+      x,
+      y,
+    })),
+  });
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto("/rounds");
+  await page.getByRole("link", { name: new RegExp(name) }).click();
+  await waitForHydration(page);
+  await page
+    .getByRole("radio", { name: roundsText("detailViewOption.analysis") })
+    .click();
+  const cards = (
+    [
+      "analysisChartHeading",
+      "analysisGroupingHeading",
+      "analysisTrendHeading",
+    ] as const
+  ).map((key) => page.getByRole("region", { name: roundsText(key) }));
+  const figure = page.getByTestId("analysis-grouping-target");
+  const dots = page.getByTestId("analysis-grouping-shot");
+  const boxOf = async (locator: typeof figure) => {
+    const box = await locator.boundingBox();
+    if (!box) throw new Error("表示されていない");
+    return box;
+  };
+  const boxes = () => Promise.all(cards.map(boxOf));
+  // 図の高さと、全ての点が図の中にあること。
+  const expectFitted = async () => {
+    await expect(dots).toHaveCount(3);
+    await expect(async () => {
+      const area = await boxOf(figure);
+      expect(area.height).toBeCloseTo(200, 0);
+      for (const dot of await dots.all()) {
+        const box = await boxOf(dot);
+        expect(box.x).toBeGreaterThanOrEqual(area.x);
+        expect(box.y).toBeGreaterThanOrEqual(area.y);
+        expect(box.x + box.width).toBeLessThanOrEqual(area.x + area.width);
+        expect(box.y + box.height).toBeLessThanOrEqual(area.y + area.height);
+      }
+    }).toPass();
+  };
+  const sameSize = (a: { width: number; height: number }, b: typeof a) => {
+    expect(Math.abs(a.width - b.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(a.height - b.height)).toBeLessThanOrEqual(1);
+  };
+  const sameWidth = (a: { width: number }, b: typeof a) => {
+    expect(Math.abs(a.width - b.width)).toBeLessThanOrEqual(1);
+  };
+  // 枠の最後の統計が、枠の中に収まる。
+  const expectContained = async () => {
+    for (const card of cards) {
+      expect(
+        await card.evaluate((el) => el.scrollHeight - el.clientHeight),
+      ).toBeLessThanOrEqual(0);
+    }
+  };
+
+  // 得点分布と得点推移の図(軸の文字と値の余白を含む)の高さ。横軸の項目から図の外枠までたどる。
+  const plots = [
+    page.getByTestId("analysis-row-M").locator("xpath=../../.."),
+    page.getByTestId("analysis-trend-1-1").locator("xpath=../../../.."),
+  ];
+  const expectPlotHeights = async (distribution: number, trend: number) => {
+    await expect(async () => {
+      expect((await boxOf(plots[0])).height).toBeCloseTo(distribution, 0);
+      expect((await boxOf(plots[1])).height).toBeCloseTo(trend, 0);
+    }).toPass();
+  };
+  // 枠ごとの最初の統計の上端。
+  const statTops = async () =>
+    Promise.all(
+      ["total", "grouping-count", "trend-max"].map(
+        async (id) => (await boxOf(page.getByTestId(`analysis-${id}`))).y,
+      ),
+    );
+
+  // 375px幅では1列で、幅がそろい、高さは中身なり(補足のあるグルーピングが高い)。
+  await expectFitted();
+  let [distribution, grouping, trend] = await boxes();
+  expect(grouping.y).toBeGreaterThan(distribution.y + distribution.height);
+  expect(trend.y).toBeGreaterThan(grouping.y + grouping.height);
+  sameWidth(grouping, distribution);
+  sameWidth(trend, distribution);
+  expect(grouping.height).toBeGreaterThan(distribution.height + 1);
+  await expectContained();
+  await expectPlotHeights(160, 160);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+
+  // 横向きでも、着弾の図の高さは変わらず全ての点が入る。
+  await page.setViewportSize({ width: 667, height: 375 });
+  await expectFitted();
+
+  // 2列の幅では、同じ行の2つは高さがそろい、推移は次の行に同じ幅で置く。
+  await page.setViewportSize({ width: 1000, height: 720 });
+  await expect(async () => {
+    [distribution, grouping, trend] = await boxes();
+    expect(grouping.y).toBeCloseTo(distribution.y, 0);
+    expect(trend.y).toBeGreaterThan(distribution.y + distribution.height);
+    sameSize(grouping, distribution);
+    sameWidth(trend, distribution);
+    const [first, second] = await statTops();
+    expect(second).toBeCloseTo(first, 0);
+  }).toPass();
+  await expectContained();
+  // 同じ行の得点分布は伸び、次の行の得点推移は伸びない。
+  await expectPlotHeights(200, 160);
+
+  // 3列の幅では横に並び、13エンドの推移は枠の中で横にスクロールする。
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(async () => {
+    [distribution, grouping, trend] = await boxes();
+    expect(grouping.y).toBeCloseTo(distribution.y, 0);
+    expect(trend.y).toBeCloseTo(distribution.y, 0);
+    sameSize(grouping, distribution);
+    sameSize(trend, distribution);
+    const [first, second, third] = await statTops();
+    expect(second).toBeCloseTo(first, 0);
+    expect(third).toBeCloseTo(first, 0);
+  }).toPass();
+  await expectPlotHeights(200, 200);
+  await expectContained();
+  await page.getByTestId("analysis-trend-1-1").scrollIntoViewIfNeeded();
+  await expect(page.getByTestId("analysis-trend-1-13")).not.toBeInViewport({
+    ratio: 0.5,
+  });
+
+  // 拡大すると点の間隔は広がり、点の大きさは変わらない。
+  await figure.scrollIntoViewIfNeeded();
+  await expectFitted();
+  const gap = async () =>
+    (await boxOf(dots.nth(1))).x - (await boxOf(dots.nth(0))).x;
+  const width = await gap();
+  const size = (await boxOf(dots.first())).width;
+  await figure.hover();
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -50);
+  await page.keyboard.up("Control");
+  await expect.poll(gap).toBeGreaterThan(width * 1.2);
+  expect((await boxOf(dots.first())).width).toBeCloseTo(size, 1);
+});
