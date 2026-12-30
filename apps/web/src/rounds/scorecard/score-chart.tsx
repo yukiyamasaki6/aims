@@ -62,8 +62,8 @@ export function ScoreChart({
       }
     >
       {/* 上の余白は最大の棒の値、下の余白は点数の行が使う。 */}
-      <div className="pt-5 pb-6 text-xs tabular-nums">
-        <div className="relative h-49 border-b">
+      <div className="flex min-h-40 flex-col pt-5 pb-6 text-xs tabular-nums">
+        <div className="relative flex-1 border-b">
           <ul className="absolute inset-0 flex">
             {columns.map((c) => (
               <li

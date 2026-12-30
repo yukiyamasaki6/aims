@@ -78,7 +78,7 @@ export function RoundAnalysis({
           totalEnds={sameEnds ? first.total_ends : undefined}
         />
       </div>
-      {/* 枠は、最小の幅(375pxの画面の枠の幅)を保って、入るだけ横に並べる。高さは、横に並んだ枠だけが揃う。 */}
+      {/* 枠は、最小の幅(375pxの画面の枠の幅)を保って、入るだけ横に並べる。高さと中の行は、横に並んだ枠だけが揃う。 */}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,19.4375rem),1fr))] gap-6">
         <ScoreChart
           rows={rows}

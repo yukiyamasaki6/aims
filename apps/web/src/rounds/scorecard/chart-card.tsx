@@ -2,6 +2,7 @@ import { type ReactNode, useId } from "react";
 import { Stat } from "./stat";
 
 // 分析機能のカード。見出しで名前を付けた領域にし、見出しの行の右端に、その分析の操作(`control`)を置く。
+// 親のグリッドの3行(見出し、図、統計)を使い、横に並んだカードと行の高さを共有する。`children`は図と統計の2要素にする。
 export function ChartCard({
   title,
   control,
@@ -15,9 +16,9 @@ export function ChartCard({
   return (
     <section
       aria-labelledby={titleId}
-      className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card px-3 py-3 text-card-foreground text-sm shadow-sm"
+      className="row-span-3 grid min-w-0 grid-cols-1 grid-rows-subgrid gap-y-3 rounded-xl border bg-card px-3 py-3 text-card-foreground text-sm shadow-sm"
     >
-      {/* 操作の無いカードも、切り替えの高さを取り、グラフと統計の位置を揃える。 */}
+      {/* 操作の無いカードも、切り替えの高さを取り、1列でも見出しの行の高さを揃える。 */}
       <div className="flex min-h-8 items-center justify-between gap-2">
         <h2 id={titleId} className="font-semibold text-base">
           {title}

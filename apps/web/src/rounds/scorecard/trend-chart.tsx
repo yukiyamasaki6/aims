@@ -88,11 +88,11 @@ export function TrendChart({
         />
       }
     >
-      <div className="relative text-xs tabular-nums">
+      <div className="relative flex min-h-40 flex-col text-xs tabular-nums">
         {/* 上の余白は距離の番号、下の余白はエンドの番号が使う。 */}
-        <div className="overflow-x-auto pt-5 pb-6">
+        <div className="flex flex-1 flex-col overflow-x-auto pt-5 pb-6">
           <div
-            className="relative h-49 border-b"
+            className="relative flex-1 border-b"
             style={{
               width:
                 ends.length > FITTED_ENDS
@@ -104,7 +104,7 @@ export function TrendChart({
             {lines.length > 0 && (
               <svg
                 aria-hidden="true"
-                className="absolute inset-x-0 top-5 h-39 w-full overflow-visible"
+                className="absolute inset-x-0 top-5 h-[calc(100%-2.5rem)] w-full overflow-visible"
                 viewBox={`0 0 ${ends.length} 1`}
                 preserveAspectRatio="none"
               >
@@ -139,7 +139,7 @@ export function TrendChart({
                       </span>
                     )}
                     {value !== null && (
-                      <span className="absolute inset-x-0 top-5 h-39">
+                      <span className="absolute inset-x-0 top-5 bottom-5">
                         <span className="sr-only">
                           {t("analysisTrendPoint", {
                             distance: String(number),
@@ -180,7 +180,7 @@ export function TrendChart({
         </div>
         {/* 理由の文は、横にスクロールしない位置で、グラフの高さの中央に置く。 */}
         {notice && (
-          <div className="absolute inset-x-0 top-5 h-49">
+          <div className="absolute inset-x-0 top-5 bottom-6">
             <ChartNotice>{notice}</ChartNotice>
           </div>
         )}

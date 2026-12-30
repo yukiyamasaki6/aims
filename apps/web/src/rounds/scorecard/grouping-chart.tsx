@@ -268,13 +268,13 @@ export function GroupingChart({
   const centerAt = center && screenOf(layout, bounds, view, center);
   return (
     <ChartCard title={t("analysisGroupingHeading")}>
-      {/* 高さは他のカードのグラフと同じ(240px)で、幅はカードいっぱいにする。 */}
+      {/* 高さは200pxで、幅はカードいっぱいにする。 */}
       <div
         ref={observeArea}
         role="img"
         aria-label={t("analysisGroupingTarget")}
         data-testid="analysis-grouping-target"
-        className="relative h-60 w-full touch-pan-y select-none overflow-hidden"
+        className="relative h-50 w-full touch-pan-y select-none overflow-hidden"
         onPointerDown={handleDown}
         onPointerMove={handleMove}
         onPointerUp={handleEnd}
