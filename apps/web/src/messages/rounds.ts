@@ -16,8 +16,6 @@ export const rounds = {
   startBlankBale: "射数のみ記録",
   sheetReadCamera: "写真を撮って記録",
   sheetReadCameraHint: "写真を撮って記録(長押しで、端末の写真を選ぶ)",
-  sheetReadUnsupported:
-    "この端末では、写真から記録を使えません。手入力で記録できます。",
   sheetReadReading: "写真を読み取っています。",
   sheetReadNothing: "矢を読み取れませんでした。写真を撮り直してください。",
   sheetReadFailed: "写真を読み取れませんでした。",

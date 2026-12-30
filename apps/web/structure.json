@@ -61,7 +61,7 @@
       "membership": ["rules", "ledger"],
       "start": ["rules", "reference", "ledger", "parts", "sheet-reading"],
       "scorecard": ["rules", "reference", "ledger", "parts", "membership"],
-      "home": ["ledger", "parts", "membership"],
+      "home": ["ledger", "parts", "membership", "sheet-reading", "start"],
       "sheet-reading": ["rules"]
     }
   },

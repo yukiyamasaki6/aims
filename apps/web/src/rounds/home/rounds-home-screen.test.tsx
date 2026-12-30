@@ -23,6 +23,9 @@ import {
   createMembershipHarness,
   openRound,
 } from "../membership/membership-test-helpers";
+import { SheetReadingProvider } from "../sheet-reading";
+import { createFakeSheetReading } from "../sheet-reading/sheet-reading-test-helpers";
+import { type RoundStart, RoundStartProvider } from "../start";
 import { RoundsHomeScreen } from "./rounds-home-screen";
 
 const t = translatorFor("rounds");
@@ -49,14 +52,18 @@ function renderHome(
       <ProfileProvider profile={profileRig.profile}>
         <RoundRecordsProvider records={harness.records}>
           <MembershipProvider membership={harness.membership}>
-            <AppLinkProvider follow={vi.fn()}>
-              <InvitationProvider
-                invitation={browser.invitation}
-                navigation={browser.navigation}
-              >
-                <RoundsHomeScreen recentActivity={recentActivity} />
-              </InvitationProvider>
-            </AppLinkProvider>
+            <RoundStartProvider start={{} as RoundStart}>
+              <SheetReadingProvider reading={createFakeSheetReading()}>
+                <AppLinkProvider follow={vi.fn()}>
+                  <InvitationProvider
+                    invitation={browser.invitation}
+                    navigation={browser.navigation}
+                  >
+                    <RoundsHomeScreen recentActivity={recentActivity} />
+                  </InvitationProvider>
+                </AppLinkProvider>
+              </SheetReadingProvider>
+            </RoundStartProvider>
           </MembershipProvider>
         </RoundRecordsProvider>
       </ProfileProvider>

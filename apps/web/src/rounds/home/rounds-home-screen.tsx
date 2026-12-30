@@ -14,6 +14,8 @@ import { SectionHeading } from "@/ui";
 import { useLocalList } from "../ledger";
 import { useRoundCardLeave } from "../membership";
 import { RoundCards, RowNotice, useRoundCardDelete } from "../parts";
+import { useSheetReadingAction } from "../sheet-reading";
+import { useRoundStart } from "../start";
 import { homeRoundsOf } from "./home-rounds";
 
 // ホーム(/rounds)。端末の記録の入力中のラウンドだけを出し、履歴の取得も同期の完了も待たず、取得を起こさない(一覧の購読は取得を始めない)。
@@ -29,6 +31,10 @@ export function RoundsHomeScreen({
   const rounds = homeRoundsOf(useLocalList());
   const { requestDelete, dialog: deleteDialog } = useRoundCardDelete();
   const { requestLeave, dialog: leaveDialog } = useRoundCardLeave();
+  // 写真から記録するカメラのボタンは、用意が終わった端末にだけ出る。案内は、操作の上に出る。
+  const camera = useSheetReadingAction({
+    start: useRoundStart().startFromSheet,
+  });
 
   return (
     <ScreenFrame title={t("homeTitle")}>
@@ -57,9 +63,13 @@ export function RoundsHomeScreen({
         <FloatingJoinButton onClick={() => setJoining(true)}>
           {t("joinRound")}
         </FloatingJoinButton>
-        <FloatingActionLink href={NEW_ROUND_PATH} data-testid="new-round-fab">
-          {t("newRoundLabel")}
-        </FloatingActionLink>
+        {camera.notice}
+        <div className="flex items-center gap-3">
+          {camera.button}
+          <FloatingActionLink href={NEW_ROUND_PATH} data-testid="new-round-fab">
+            {t("newRoundLabel")}
+          </FloatingActionLink>
+        </div>
       </FloatingActions>
       {joining && (
         <InviteCodeDialog

@@ -11,7 +11,7 @@ import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { createSheetOrigins } from "./sheet-origins";
 import type { SheetReading, SheetReadResult } from "./sheet-reading";
-import { SheetReadingAction } from "./sheet-reading-action";
+import { useSheetReadingAction } from "./sheet-reading-action";
 import { SheetReadingProvider } from "./sheet-reading-context";
 import type { SheetRead } from "./sheet-round";
 
@@ -24,6 +24,23 @@ const READ: SheetRead = {
   units: [],
   date: null,
 };
+
+function Harness({
+  start,
+}: {
+  start: (read: SheetRead, onCreated: (id: string) => void) => Promise<boolean>;
+}) {
+  const { button, notice } = useSheetReadingAction({
+    start,
+    pollMilliseconds: 5,
+  });
+  return (
+    <>
+      {button}
+      {notice}
+    </>
+  );
+}
 
 function setup(options: {
   support?: boolean;
@@ -64,7 +81,7 @@ function setup(options: {
   render(
     <IntlTestProvider>
       <SheetReadingProvider reading={reading}>
-        <SheetReadingAction start={start} pollMilliseconds={5} />
+        <Harness start={start} />
       </SheetReadingProvider>
     </IntlTestProvider>,
   );
@@ -196,17 +213,18 @@ describe("SheetReadingAction", () => {
     expect(release).toHaveBeenCalled();
   });
 
-  it("WebGPUを使えない端末では、使えないと伝え、カメラのボタンを出さない", async () => {
+  it("WebGPUを使えない端末では、カメラのボタンも案内も出さない", async () => {
     // Given
-    setup({ support: false });
+    const { warmUp } = setup({ support: false });
 
     // When
-    const notice = await screen.findByText(t("sheetReadUnsupported"));
+    await new Promise((resolve) => setTimeout(resolve, 30));
 
     // Then
-    expect(notice).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: CAMERA }),
     ).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(warmUp).not.toHaveBeenCalled();
   });
 });

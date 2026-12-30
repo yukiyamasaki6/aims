@@ -33,13 +33,16 @@ test.describe("写真から記録", () => {
   }) => {
     // Given
     test.setTimeout(180_000);
-    await page.goto("/rounds/new");
+    await page.goto("/rounds");
     await waitForHydration(page);
     await waitForServiceWorkerControl(page);
     const button = page.getByTestId("sheet-read-button");
     await expect(
       page.getByRole("button", { name: roundsText("sheetReadCamera") }),
     ).toBeEnabled({ timeout: 120_000 });
+    const camera = await button.boundingBox();
+    const start = await page.getByTestId("new-round-fab").boundingBox();
+    expect(camera && start && camera.x + camera.width <= start.x).toBe(true);
     await goOffline(context);
 
     // When
@@ -54,7 +57,7 @@ test.describe("写真から記録", () => {
     await expect(button).toHaveCount(0);
   });
 
-  test("WebGPUを使えない端末では、使えないと伝え、部品を取得せず、押せない", async ({
+  test("WebGPUを使えない端末では、カメラのボタンを出さず、部品を取得しない", async ({
     page,
   }) => {
     // Given
@@ -68,13 +71,11 @@ test.describe("写真から記録", () => {
     });
 
     // When
-    await page.goto("/rounds/new");
+    await page.goto("/rounds");
     await waitForHydration(page);
 
     // Then
-    await expect(
-      page.getByText(roundsText("sheetReadUnsupported")),
-    ).toBeVisible();
+    await expect(page.getByTestId("new-round-fab")).toBeVisible();
     await expect(page.getByTestId("sheet-read-button")).toHaveCount(0);
     expect(requested).toEqual([]);
   });

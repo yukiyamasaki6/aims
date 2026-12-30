@@ -120,7 +120,7 @@ Webアプリ(`apps/web`)のコードの構造の規則を書く。
 | `rounds/start` → `rules`・`reference`・`ledger`・`parts`・`sheet-reading` | プリセットの一覧、作成の意図、プリセットの表示、写真から記録する操作の部品 |
 | `rounds` → `sheet-parts` | 写真の認識の部品の使える版と、取得の要求(`rounds/sheet-reading`が読む) |
 | `rounds/scorecard` → `rules`・`reference`・`ledger`・`parts`・`membership` | 意図と表示、的の取得とプリセットの書き込み、招待・射手の登録・脱退のダイアログ。別の画面(`start`、`home`)は読まない |
-| `rounds/home` → `ledger`・`parts`・`membership` | 端末の一覧、カード、カードから外れる確認 |
+| `rounds/home` → `ledger`・`parts`・`membership`・`sheet-reading`・`start` | 端末の一覧、カード、カードから外れる確認、写真から記録するカメラのボタン |
 
 `teams`と`account`は、端末の保存を読まない(退会の消去は入口が渡す)。
 
