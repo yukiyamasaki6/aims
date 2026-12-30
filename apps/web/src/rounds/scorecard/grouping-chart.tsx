@@ -280,7 +280,11 @@ export function GroupingChart({
         onPointerUp={handleEnd}
         onPointerCancel={handleEnd}
       >
-        <svg className="absolute inset-0 size-full" aria-hidden="true">
+        {/* 矢が無いときは、的の全体をぼかして、上の文を読めるようにする。 */}
+        <svg
+          className={`absolute inset-0 size-full ${points.length === 0 ? "opacity-20 blur-xs" : ""}`}
+          aria-hidden="true"
+        >
           <g transform={`translate(${origin.x} ${origin.y}) scale(${scale})`}>
             <TargetFaceSpots spots={spots} format={face.format} />
             {center && ellipse && (
@@ -332,11 +336,7 @@ export function GroupingChart({
           </svg>
         )}
         {points.length === 0 && (
-          <ChartNotice>
-            <span className="rounded-md bg-background/90 px-2 py-1">
-              {t("analysisNoShots")}
-            </span>
-          </ChartNotice>
+          <ChartNotice>{t("analysisNoShots")}</ChartNotice>
         )}
       </div>
       <ChartStats stats={stats} />
