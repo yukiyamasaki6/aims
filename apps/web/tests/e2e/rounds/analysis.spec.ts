@@ -146,7 +146,7 @@ for (const totalEnds of [12, 13, 36]) {
   });
 }
 
-test("分析の枠は幅に入るだけ横に並んで幅がそろい、横に並ぶ枠は高さもそろい、図は高さ240pxに全ての矢が収まり、拡大しても点の大きさは変わらない", async ({
+test("分析の枠は幅に入るだけ横に並んで幅がそろい、横に並ぶ枠は高さと統計の上端もそろい、高さ200pxの着弾の図に全ての矢が収まり、拡大しても点の大きさは変わらない", async ({
   page,
 }) => {
   const name = `グルーピング-${Date.now()}`;
@@ -197,7 +197,7 @@ test("分析の枠は幅に入るだけ横に並んで幅がそろい、横に�
     await expect(dots).toHaveCount(3);
     await expect(async () => {
       const area = await boxOf(figure);
-      expect(area.height).toBeCloseTo(240, 0);
+      expect(area.height).toBeCloseTo(200, 0);
       for (const dot of await dots.all()) {
         const box = await boxOf(dot);
         expect(box.x).toBeGreaterThanOrEqual(area.x);
@@ -223,6 +223,25 @@ test("分析の枠は幅に入るだけ横に並んで幅がそろい、横に�
     }
   };
 
+  // 得点分布と得点推移の図(軸の文字と値の余白を含む)の高さ。横軸の項目から図の外枠までたどる。
+  const plots = [
+    page.getByTestId("analysis-row-M").locator("xpath=../../.."),
+    page.getByTestId("analysis-trend-1-1").locator("xpath=../../../.."),
+  ];
+  const expectPlotHeights = async (distribution: number, trend: number) => {
+    await expect(async () => {
+      expect((await boxOf(plots[0])).height).toBeCloseTo(distribution, 0);
+      expect((await boxOf(plots[1])).height).toBeCloseTo(trend, 0);
+    }).toPass();
+  };
+  // 枠ごとの最初の統計の上端。
+  const statTops = async () =>
+    Promise.all(
+      ["total", "grouping-count", "trend-max"].map(
+        async (id) => (await boxOf(page.getByTestId(`analysis-${id}`))).y,
+      ),
+    );
+
   // 375px幅では1列で、幅がそろい、高さは中身なり(補足のあるグルーピングが高い)。
   await expectFitted();
   let [distribution, grouping, trend] = await boxes();
@@ -232,13 +251,14 @@ test("分析の枠は幅に入るだけ横に並んで幅がそろい、横に�
   sameWidth(trend, distribution);
   expect(grouping.height).toBeGreaterThan(distribution.height + 1);
   await expectContained();
+  await expectPlotHeights(160, 160);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
     ),
   ).toBeLessThanOrEqual(0);
 
-  // 横向きでも、図の高さは変わらず全ての点が入る。
+  // 横向きでも、着弾の図の高さは変わらず全ての点が入る。
   await page.setViewportSize({ width: 667, height: 375 });
   await expectFitted();
 
@@ -250,8 +270,12 @@ test("分析の枠は幅に入るだけ横に並んで幅がそろい、横に�
     expect(trend.y).toBeGreaterThan(distribution.y + distribution.height);
     sameSize(grouping, distribution);
     sameWidth(trend, distribution);
+    const [first, second] = await statTops();
+    expect(second).toBeCloseTo(first, 0);
   }).toPass();
   await expectContained();
+  // 同じ行の得点分布は伸び、次の行の得点推移は伸びない。
+  await expectPlotHeights(200, 160);
 
   // 3列の幅では横に並び、13エンドの推移は枠の中で横にスクロールする。
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -261,7 +285,11 @@ test("分析の枠は幅に入るだけ横に並んで幅がそろい、横に�
     expect(trend.y).toBeCloseTo(distribution.y, 0);
     sameSize(grouping, distribution);
     sameSize(trend, distribution);
+    const [first, second, third] = await statTops();
+    expect(second).toBeCloseTo(first, 0);
+    expect(third).toBeCloseTo(first, 0);
   }).toPass();
+  await expectPlotHeights(200, 200);
   await expectContained();
   await page.getByTestId("analysis-trend-1-1").scrollIntoViewIfNeeded();
   await expect(page.getByTestId("analysis-trend-1-13")).not.toBeInViewport({
