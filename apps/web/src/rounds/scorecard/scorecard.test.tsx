@@ -108,7 +108,7 @@ describe("点数の入力", () => {
     expect(screen.getByTestId("end-subtotal-1-1")).toHaveTextContent("9");
   });
 
-  it("戻すと前の値に戻ってそのマスを指し、クリアは押せない", async () => {
+  it("戻すと前の値に戻ってそのマスを指し、空のマスでもクリアは押せる", async () => {
     // Given
     const { user } = await openCreated();
     await user.click(screen.getByTestId("score-button-9"));
@@ -120,7 +120,7 @@ describe("点数の入力", () => {
     // Then
     expect(cell).toHaveAttribute("data-empty", "true");
     expect(pointed()).toBe("shot-cell-1-1-1");
-    expect(screen.getByTestId("score-button-clear")).toBeDisabled();
+    expect(screen.getByTestId("score-button-clear")).toBeEnabled();
   });
 
   it("進むと書き直す", async () => {
@@ -137,7 +137,7 @@ describe("点数の入力", () => {
     expect(screen.getByTestId("score-button-redo")).toBeDisabled();
   });
 
-  it("クリアは矢のあるマスでだけ消す", async () => {
+  it("進むで書き直した矢のマスを指し、クリアで消す", async () => {
     // Given
     const { user } = await openCreated();
     await user.click(screen.getByTestId("score-button-9"));
@@ -269,49 +269,72 @@ describe("指すマス", () => {
   );
 
   it.each<[string, CellKey[], string, string | undefined]>([
+    ["次が空のマスなら、そのマス", [], "1-1-1", "shot-cell-1-1-2"],
     [
-      "同じエンドの後ろの最初の空のマス(埋まったマスは飛ばす)",
+      "次が記録済みでも、後ろの空のマスへ飛ばず、次のマス",
       [[1, 1, 2]],
-      "shot-cell-1-1-1",
-      "shot-cell-1-1-3",
-    ],
-    [
-      "書いたマスより前の空のマスへは戻らず、後ろの空のマス",
-      [],
+      "1-1-1",
       "shot-cell-1-1-2",
-      "shot-cell-1-1-3",
     ],
     [
-      "エンドの最後のマスなら、次のエンドの最初の空のマス",
+      "記録済みのマスを直しても、次のマス",
+      [[1, 1, 1]],
+      "1-1-1",
+      "shot-cell-1-1-2",
+    ],
+    [
+      "エンドの最後のマスなら、次のエンドのマス1",
       [[1, 2, 1]],
-      "shot-cell-1-1-6",
-      "shot-cell-1-2-2",
+      "1-1-6",
+      "shot-cell-1-2-1",
     ],
     [
-      "距離の最後のマスなら、前のエンドや次の距離に空きがあっても何も",
+      "距離の最後のマスなら、前のマスや次の距離に空きがあっても何も",
       [],
-      "shot-cell-1-6-6",
+      "1-6-6",
       undefined,
     ],
+    ["記録済みの最後のマスを直しても何も", [[1, 6, 6]], "1-6-6", undefined],
+  ])("点数を書くと、%sを指す", async (_label, cells, target, expected) => {
+    // Given
+    const { user } = await openWithShots(cells);
+    await user.click(screen.getByTestId(`shot-cell-${target}`));
+
+    // When
+    await user.click(screen.getByTestId("score-button-9"));
+
+    // Then
+    expect(pointed()).toBe(expected);
+    expect(keypadIsOpen()).toBe(expected !== undefined);
+  });
+
+  it.each<[string, CellKey[], string, string]>([
+    ["記録済みのマスなら、前のマス", [[1, 1, 2]], "1-1-2", "1-1-1"],
+    ["空のマスでも、前のマス", [], "1-1-2", "1-1-1"],
+    ["エンドの最初のマスなら、前のエンドの最後のマス", [], "1-2-1", "1-1-6"],
+    ["距離の最初のマスなら、同じマス", [[1, 1, 1]], "1-1-1", "1-1-1"],
     [
-      "記録済みのマスを直したときは、後ろに空きがあっても、そのマス",
-      [[1, 1, 1]],
-      "shot-cell-1-1-1",
-      "shot-cell-1-1-1",
+      "次の距離の最初のマスなら、前の距離へ移らず、同じマス",
+      [[2, 1, 1]],
+      "2-1-1",
+      "2-1-1",
     ],
   ])(
-    "空のマスを指して点数を書くと、%sを指す",
+    "クリアすると、マスを空にして、%sを指す",
     async (_label, cells, target, expected) => {
       // Given
       const { user } = await openWithShots(cells);
-      await user.click(screen.getByTestId(target));
+      await user.click(screen.getByTestId(`shot-cell-${target}`));
 
       // When
-      await user.click(screen.getByTestId("score-button-9"));
+      await user.click(screen.getByTestId("score-button-clear"));
 
       // Then
-      expect(pointed()).toBe(expected);
-      expect(keypadIsOpen()).toBe(expected !== undefined);
+      expect(screen.getByTestId(`shot-cell-${target}`)).toHaveAttribute(
+        "data-empty",
+        "true",
+      );
+      expect(pointed()).toBe(`shot-cell-${expected}`);
     },
   );
 
@@ -599,6 +622,18 @@ describe("点数の入力の操作列", () => {
       { undo: true, redo: true },
     ],
     [
+      "クリアを続けて押すと後ろから順に消え、戻すは最後に消した矢を戻す",
+      ["9", "8", "clear", "clear", "clear", "undo"],
+      { "1-1-1": "9", "1-1-2": "" },
+      { undo: true, redo: true },
+    ],
+    [
+      "空のマスのクリアは、戻すの対象にならず、進むを残す",
+      ["9", "undo", "cell:1-1-3", "clear", "redo"],
+      { "1-1-1": "9" },
+      { undo: true, redo: false },
+    ],
+    [
       "矢のあるマスで射手を変えると、点数と着弾位置を変えずにその矢の射手だけが変わる",
       ["place", "8", "cell:1-1-1", "shooter:2"],
       { "1-1-1": "X2", "1-1-2": "81" },
@@ -670,6 +705,7 @@ describe("点数の入力の操作列", () => {
     ["点数を書く", ["9"]],
     ["戻す", ["9", "undo"]],
     ["進む", ["9", "undo", "redo"]],
+    ["クリアする", ["9", "clear"]],
   ])("%sと、指す行へ追従する", async (_label, operations) => {
     // Given
     const { user } = await openCreated();
@@ -682,6 +718,28 @@ describe("点数の入力の操作列", () => {
 
     // Then
     expect(scrollBy).toHaveBeenCalled();
+  });
+
+  it("移った先が他の射手の矢なら、選択欄にその射手を出して矢の射手のまま直し、その先の空のマスには選んでいた射手で書く", async () => {
+    // Given
+    // マス1-1-1は射手2、1-1-2は射手3の矢で、射手2を選んでマス1-1-1を指す。
+    const { user } = await openCreated();
+    await perform(user, ["shooter:2", "9", "shooter:3", "8", "cell:1-1-1"]);
+
+    // When
+    await perform(user, ["7"]);
+    const selected = screen.getByRole("combobox", {
+      name: t("shooterSelectLabel"),
+    }).textContent;
+    await perform(user, ["5", "6"]);
+
+    // Then
+    expect(selected).toContain(t("shooterLabel", { number: "3" }));
+    expect(["1-1-1", "1-1-2", "1-1-3"].map(cellText)).toEqual([
+      "72",
+      "53",
+      "62",
+    ]);
   });
 
   it("自分に射手の番号があるラウンドでは、選んでいなくても、その番号の射手を選択している", async () => {
