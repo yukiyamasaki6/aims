@@ -384,3 +384,55 @@ export function scoreStatistics(
     ) / total;
   return { average, deviation: Math.sqrt(variance) };
 }
+
+// エンドごとの得点。距離の列の順、距離の中はエンドの昇順に並べ、数える矢の本数と点数の和を持つ。エンドの絞り込みがあれば選んだ番号だけを並べ、射順と射手の絞り込みは数える矢に効く。射手のnullと、番号の空は「全」である。
+export function endScores(
+  distances: readonly Pick<Distance, "id" | "total_ends">[],
+  shots: readonly Shot[],
+  {
+    shooter,
+    endNumbers,
+    shotNumbers,
+  }: {
+    shooter: number | null;
+    endNumbers: readonly number[];
+    shotNumbers: readonly number[];
+  },
+): { distanceId: string; end: number; count: number; sum: number }[] {
+  return distances.flatMap((distance) =>
+    Array.from({ length: distance.total_ends }, (_, index) => index + 1)
+      .filter((end) => endNumbers.length === 0 || endNumbers.includes(end))
+      .map((end) => {
+        const counted = shots.filter(
+          (s) =>
+            s.distance_id === distance.id &&
+            s.end_number === end &&
+            (shooter === null || s.shooter_number === shooter) &&
+            (shotNumbers.length === 0 || shotNumbers.includes(s.shot_number)),
+        );
+        return {
+          distanceId: distance.id,
+          end,
+          count: counted.length,
+          sum: sumScores(counted),
+        };
+      }),
+  );
+}
+
+// 得点推移に出す値(エンドの合計か1射平均)の、最高、最低、母標準偏差。値が無ければnull。
+export function trendStatistics(values: readonly number[]): {
+  max: number | null;
+  min: number | null;
+  deviation: number | null;
+} {
+  const { deviation } = scoreStatistics(
+    values.map((value) => ({ scoreInt: value, count: 1 })),
+  );
+  const present = values.length > 0;
+  return {
+    max: present ? Math.max(...values) : null,
+    min: present ? Math.min(...values) : null,
+    deviation,
+  };
+}

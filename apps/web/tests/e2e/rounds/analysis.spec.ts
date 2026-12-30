@@ -105,3 +105,43 @@ test("幅375pxの詳細は、記録でも分析でも招待をヘッダーのア
   await expect(invite).toBeInViewport({ ratio: 1 });
   await expect(menu).toBeInViewport({ ratio: 1 });
 });
+
+for (const totalEnds of [12, 13, 36]) {
+  test(`幅375pxの得点推移は、${totalEnds}エンドの${totalEnds > 12 ? "先の方を、グラフを横にスクロールして見る" : "全てを幅に収める"}`, async ({
+    page,
+  }) => {
+    const name = `推移-${totalEnds}-${Date.now()}`;
+    await createRound({
+      email: getCaseUserEmail(),
+      name,
+      roundDate: "2026-08-24",
+      distances: [{ distance: 18, totalEnds, arrowsPerEnd: 3 }],
+    });
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto("/rounds");
+    await page.getByRole("link", { name: new RegExp(name) }).click();
+    await waitForHydration(page);
+    await page
+      .getByRole("radio", { name: roundsText("detailViewOption.analysis") })
+      .click();
+    const first = page.getByTestId("analysis-trend-1-1");
+    const last = page.getByTestId(`analysis-trend-1-${totalEnds}`);
+
+    await first.scrollIntoViewIfNeeded();
+    await expect(first).toBeInViewport({ ratio: 1 });
+
+    // スクロール前に、12エンド目までが幅に収まる。端の1px未満の丸めは許す。
+    await expect(page.getByTestId("analysis-trend-1-12")).toBeInViewport({
+      ratio: 0.95,
+    });
+
+    if (totalEnds > 12) {
+      await expect(last).not.toBeInViewport();
+      await last.scrollIntoViewIfNeeded();
+      await expect(last).toBeInViewport({ ratio: 1 });
+      // 横に動くのはグラフだけで、画面は横にスクロールしない。
+      await expect(first).not.toBeInViewport({ ratio: 0.5 });
+      expect(await page.evaluate(() => window.scrollX)).toBe(0);
+    }
+  });
+}

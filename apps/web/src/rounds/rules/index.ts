@@ -60,6 +60,7 @@ export {
 export {
   distanceArrows,
   distanceSubtotal,
+  endScores,
   endSubtotal,
   isSameCondition,
   MISS_SCORE,
@@ -74,6 +75,7 @@ export {
   summarizeRound,
   toggleDistance,
   toggleNumber,
+  trendStatistics,
 } from "./scoring";
 export {
   isSameCell,

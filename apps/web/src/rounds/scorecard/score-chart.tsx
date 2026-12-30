@@ -1,8 +1,7 @@
 import { useTranslations } from "next-intl";
-import { SegmentedControl } from "@/ui";
 import { type scoreDistribution, scoreStatistics } from "../rules";
+import { ChartCard, ChartNotice, ChartStats } from "./chart-card";
 import { formatAverage } from "./score-colors";
-import { Stat } from "./stat";
 import type { AnalysisMeasure } from "./use-analysis-selection";
 
 const MEASURES: readonly AnalysisMeasure[] = ["count", "percent"];
@@ -33,7 +32,11 @@ export function ScoreChart({
     String(measure === "count" ? count : Math.round((count / total) * 100));
   const { average, deviation } = scoreStatistics(rows);
   const stats = [
-    { id: "total", label: t("analysisArrowCount"), value: total },
+    {
+      id: "total",
+      label: t("analysisArrowCount"),
+      value: total === 0 ? "-" : total,
+    },
     { id: "average", label: t("scoreAverage"), value: formatAverage(average) },
     {
       id: "deviation",
@@ -42,20 +45,17 @@ export function ScoreChart({
     },
   ];
   return (
-    <div className="flex flex-col gap-3 rounded-xl border bg-card px-3 py-3 text-card-foreground text-sm shadow-sm">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="font-semibold text-base">{t("analysisChartHeading")}</h2>
-        <SegmentedControl
-          label={t("analysisMeasureLabel")}
-          options={MEASURES.map((value) => ({
-            value,
-            label: t(`analysisMeasure.${value}`),
-          }))}
-          value={measure}
-          onChange={onMeasureChange}
-          testId="analysis-measure"
-        />
-      </div>
+    <ChartCard
+      title={t("analysisChartHeading")}
+      measureLabel={t("analysisMeasureLabel")}
+      measures={MEASURES.map((value) => ({
+        value,
+        label: t(`analysisMeasure.${value}`),
+      }))}
+      measure={measure}
+      onMeasureChange={onMeasureChange}
+      measureTestId="analysis-measure"
+    >
       {/* 上の余白は最大の棒の値、下の余白は点数の行が使う。 */}
       <div className="pt-5 pb-6 text-xs tabular-nums">
         <div className="relative h-40 border-b">
@@ -91,24 +91,10 @@ export function ScoreChart({
               </li>
             ))}
           </ul>
-          {notice && (
-            <p className="absolute inset-0 flex items-center justify-center text-center text-muted-foreground text-sm">
-              {notice}
-            </p>
-          )}
+          {notice && <ChartNotice>{notice}</ChartNotice>}
         </div>
       </div>
-      <div className="grid grid-cols-3 gap-2">
-        {stats.map((stat) => (
-          <div key={stat.id} data-testid={`analysis-${stat.id}`}>
-            <Stat label={stat.label}>
-              <span className="font-heading font-semibold text-lg">
-                {stat.value}
-              </span>
-            </Stat>
-          </div>
-        ))}
-      </div>
-    </div>
+      <ChartStats stats={stats} />
+    </ChartCard>
   );
 }

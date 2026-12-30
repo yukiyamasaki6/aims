@@ -8,8 +8,9 @@ import {
 } from "../rules";
 
 export type AnalysisMeasure = "count" | "percent";
+export type TrendMeasure = "total" | "average";
 
-// 分析条件(対象の距離、射手、エンドと射順の番号)、条件の領域の開閉、グラフの値(本数か割合)。記録と分析を切り替えても残るよう、詳細の画面が持つ。
+// 分析条件(対象の距離、射手、エンドと射順の番号)、条件の領域の開閉、グラフの値(得点分布は本数か割合、得点推移は合計か平均)。記録と分析を切り替えても残るよう、詳細の画面が持つ。
 // 対象の距離が無くなれば有効な選択に、選んだ射手の矢が無くなれば「指定なし」(null)に直す。エンドと射順は、対象に無い番号を数えないだけで、選び直すまで残す。
 export function useAnalysisSelection({
   distances,
@@ -21,6 +22,7 @@ export function useAnalysisSelection({
   const [chosenEnds, setEndNumbers] = useState<number[]>([]);
   const [chosenShots, setShotNumbers] = useState<number[]>([]);
   const [measure, setMeasure] = useState<AnalysisMeasure>("count");
+  const [trendMeasure, setTrendMeasure] = useState<TrendMeasure>("total");
   const selected = selectedDistances(distances, distanceIds);
   const selectedIds = selected.map((d) => d.id);
   const shooterNumbers = [...new Set(shots.map((s) => s.shooter_number))].sort(
@@ -50,5 +52,7 @@ export function useAnalysisSelection({
     setShotNumbers,
     measure,
     setMeasure,
+    trendMeasure,
+    setTrendMeasure,
   };
 }
