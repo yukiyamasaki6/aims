@@ -653,7 +653,7 @@ test.describe("点数を付ける・直す", () => {
     const sent = page.waitForResponse(RECORD_SHOTS_RPC);
     await page.getByTestId("score-button-7").click();
     await expectCells(page, 1, 1, ["7", "9", null]);
-    await expectPointedCell(page, 1, 1, 1);
+    await expectPointedCell(page, 1, 1, 2);
 
     // 再読み込みして、直した点数が残ることを確かめる。
     await reloadAfter(page, sent);

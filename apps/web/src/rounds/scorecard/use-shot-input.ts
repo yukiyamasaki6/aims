@@ -10,7 +10,6 @@ import {
   currentShooter,
   discardDistance,
   initialShotInput,
-  isClearable,
   reconcileInput,
   redoShot,
   type ShotInputContext,
@@ -49,7 +48,6 @@ export function useShotInput(
   return {
     input,
     currentShooter: currentShooter(input, ctx),
-    clearable: isClearable(input, state.shots),
     canUndo: input.undoStack.length > 0,
     canRedo: input.redoStack.length > 0,
     score: (scoreStr: string, scoreInt: number) =>

@@ -410,7 +410,7 @@ describe("的入力", () => {
       });
     }
 
-    it("押すとその矢のマスを指し、動かして離すと同じ矢の位置と点数が変わり、射手と指すマスは変わらず、タッチで動かさず離すと位置は変わらない", async () => {
+    it("押すとその矢のマスを指し、動かして離すと同じ矢の位置と点数が変わって射手は変わらず次のマスを指し、タッチで動かさず離すと指すだけで位置は変わらない", async () => {
       // Given
       const view = await openWithShooter2Shot();
       showWhole();
@@ -422,6 +422,7 @@ describe("的入力", () => {
       const pointedWhilePressed = pointed();
       move(CORNER);
       up(CORNER);
+      const pointedAfterDrag = pointed();
       const toCorner = shotAt(view, 1, 1, 1);
       down(CORNER, { target: mark(1, 1) ?? undefined });
       move(low);
@@ -433,6 +434,7 @@ describe("的入力", () => {
       // Then
       expect(pointedBefore).toBe("shot-cell-1-1-2");
       expect(pointedWhilePressed).toBe("shot-cell-1-1-1");
+      expect(pointedAfterDrag).toBe("shot-cell-1-1-2");
       expect(toCorner).toMatchObject({ score_str: "M", shooter_number: 2 });
       const byTouch = shotAt(view, 1, 1, 1);
       expect(byTouch?.shooter_number).toBe(2);

@@ -11,9 +11,9 @@ import {
   shotValueAt,
 } from "../rules";
 import {
+  adjacentCell,
   firstEmptyCell,
   type Pointer,
-  pointerAfterScore,
   reconcilePointer,
 } from "./pointer";
 
@@ -92,14 +92,6 @@ export function currentShooter(
   );
 }
 
-// クリアは、指しているマスに矢があるときだけ使える。
-export function isClearable(
-  input: ShotInputState,
-  shots: readonly Shot[],
-): boolean {
-  return pointedShot(input, shots) !== undefined;
-}
-
 // 書き込みを戻す・進むの列へ積み、進むの列を捨てる。
 function recorded(
   input: ShotInputState,
@@ -108,7 +100,12 @@ function recorded(
   return { undoStack: [...input.undoStack, entry], redoStack: [] };
 }
 
-// 指しているマスへ点数と着弾位置を書く。空のマスなら後ろの空のマスへ進み、記録済みのマスなら留まる。何も指していなければ何もしない。
+// 書き込みの後に指すマスを移す。選んだ射手は変えない。
+function moveTo(input: ShotInputState, pointer: Pointer): ShotInputState {
+  return { ...input, pointer, moves: input.moves + 1 };
+}
+
+// 指しているマスへ点数と着弾位置を書き、同じ距離の次のマスを指す。距離の最後のマスの後は、何も指さない。何も指していなければ何もしない。
 // テンキーの書き込みは、常に着弾位置の無い矢を書く(マスの矢と同じ点数でも、着弾位置を消す)。
 export function scoreShot(
   input: ShotInputState,
@@ -122,24 +119,25 @@ export function scoreShot(
     shooterNumber: currentShooter(input, ctx),
   };
   const { state, before } = ctx.setShot(cell, after);
-  return {
-    ...input,
-    ...recorded(input, { cell, before, after }),
-    // 次に指すマスは、書いた後の状態から決める。規則で効かない書き込みは、状態に現れない。
-    pointer: pointerAfterScore(state.distances, state.shots, cell, !before),
-    moves: input.moves + 1,
-  };
+  return moveTo(
+    { ...input, ...recorded(input, { cell, before, after }) },
+    adjacentCell(state.distances, cell, 1),
+  );
 }
 
-// 指しているマスの矢を消す。マスは指したままにする。何も指していなければ何もしない(矢の有無は、クリアのボタンが押せるかで画面が決める)。
+// 指しているマスの矢を消し、同じ距離の前のマスを指す。距離の最初のマスでは、指したままにする。空のマスでは何も書かずに移る。何も指していなければ何もしない。
 export function clearShot(
   input: ShotInputState,
   ctx: ShotInputContext,
 ): ShotInputState {
   const cell = input.pointer;
   if (!cell) return input;
-  const { before } = ctx.setShot(cell, null);
-  return { ...input, ...recorded(input, { cell, before, after: null }) };
+  let cleared = input;
+  if (pointedShot(input, ctx.state.shots)) {
+    const { before } = ctx.setShot(cell, null);
+    cleared = { ...input, ...recorded(input, { cell, before, after: null }) };
+  }
+  return moveTo(cleared, adjacentCell(ctx.state.distances, cell, -1) ?? cell);
 }
 
 // 戻す・進むの書き込みで、そのマスを書き、そのマスを指す。矢のある値なら、選択をその番号にする。
