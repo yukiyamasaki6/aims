@@ -57,7 +57,7 @@ function cross(a: Vec3, b: Vec3): Vec3 {
   ];
 }
 
-// 双一次の縮小(元の大きさ以下だけ)。画素の中心を合わせる。
+// 縮小。縮める倍率に応じて、三角の窓を広げて平均する(PILのBILINEARのリサイズと同じ。縮めるときに、細い線が欠けない)。
 function resizeBilinear(
   src: Uint8Array | Float32Array,
   sw: number,
@@ -65,25 +65,66 @@ function resizeBilinear(
   dw: number,
   dh: number,
 ): Float32Array {
-  const out = new Float32Array(dw * dh);
-  const rx = sw / dw;
-  const ry = sh / dh;
-  for (let y = 0; y < dh; y++) {
-    const fy = Math.min(Math.max((y + 0.5) * ry - 0.5, 0), sh - 1);
-    const y0 = Math.floor(fy);
-    const y1 = Math.min(y0 + 1, sh - 1);
-    const ty = fy - y0;
-    for (let x = 0; x < dw; x++) {
-      const fx = Math.min(Math.max((x + 0.5) * rx - 0.5, 0), sw - 1);
-      const x0 = Math.floor(fx);
-      const x1 = Math.min(x0 + 1, sw - 1);
-      const tx = fx - x0;
-      const top = src[y0 * sw + x0] * (1 - tx) + src[y0 * sw + x1] * tx;
-      const bottom = src[y1 * sw + x0] * (1 - tx) + src[y1 * sw + x1] * tx;
-      out[y * dw + x] = top * (1 - ty) + bottom * ty;
+  const horizontal = resizePass(src, sw, sh, dw, true);
+  return resizePass(horizontal, dw, sh, dh, false);
+}
+
+// 横(horizontal)または縦に、n画素へ縮める(拡げるときの窓は広げない)。
+function resizePass(
+  src: Uint8Array | Float32Array,
+  w: number,
+  h: number,
+  n: number,
+  horizontal: boolean,
+): Float32Array {
+  const length = horizontal ? w : h;
+  const scale = length / n;
+  const support = Math.max(scale, 1);
+  const out = new Float32Array(horizontal ? n * h : w * n);
+  const others = horizontal ? h : w;
+  for (let o = 0; o < n; o++) {
+    const center = (o + 0.5) * scale;
+    const first = Math.max(0, Math.floor(center - support + 0.5));
+    const last = Math.min(length, Math.ceil(center + support - 0.5));
+    const weights: number[] = [];
+    let total = 0;
+    for (let i = first; i < last; i++) {
+      const weight = Math.max(0, 1 - Math.abs((i + 0.5 - center) / support));
+      weights.push(weight);
+      total += weight;
+    }
+    for (let k = 0; k < others; k++) {
+      let sum = 0;
+      for (let i = first; i < last; i++) {
+        const at = horizontal ? k * w + i : i * w + k;
+        sum += weights[i - first] * src[at];
+      }
+      out[horizontal ? k * n + o : o * w + k] = sum / total;
     }
   }
   return out;
+}
+
+// 縦横を2のlevel乗分の1に、平均で縮める(端の余りは捨てる)。
+function boxDown(image: Gray, level: number): Gray {
+  let { data, width, height } = image;
+  for (let l = 0; l < level; l++) {
+    const w = width >> 1;
+    const h = height >> 1;
+    const next = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = 2 * y * width + 2 * x;
+        next[y * w + x] =
+          (data[i] + data[i + 1] + data[i + width] + data[i + width + 1] + 2) >>
+          2;
+      }
+    }
+    data = next;
+    width = w;
+    height = h;
+  }
+  return { data, width, height };
 }
 
 // 小さい方からk番目(0始まり)の値。配列は並べ替えずに、写しで選ぶ(クイックセレクト)。
@@ -472,26 +513,32 @@ export function rectifyToSquare(image: Gray, side: number): Uint8Array {
   const back = inverse(homography);
   const out = new Uint8Array(side * side);
   const scale = long / side;
-  const src = image.data;
+  // 出力より細かい写真は、先に平均で縮めてから標本を取る(標本が荒くならないように)。
+  const level = Math.max(0, Math.round(Math.log2(scale)));
+  const reduced = boxDown(image, level);
+  const factor = 2 ** level;
+  const src = reduced.data;
+  const rw = reduced.width;
+  const rh = reduced.height;
   const [m0, m1, m2, m3, m4, m5, m6, m7, m8] = back;
   for (let v = 0; v < side; v++) {
     const y0 = (v + 0.5) * scale;
     for (let u = 0; u < side; u++) {
       const x0 = (u + 0.5) * scale;
       const wz = m6 * x0 + m7 * y0 + m8;
-      const px = (m0 * x0 + m1 * y0 + m2) / wz - 0.5;
-      const py = (m3 * x0 + m4 * y0 + m5) / wz - 0.5;
-      if (px < -0.5 || py < -0.5 || px > w - 0.5 || py > h - 0.5) continue;
-      const fx = px < 0 ? 0 : px > w - 1 ? w - 1 : px;
-      const fy = py < 0 ? 0 : py > h - 1 ? h - 1 : py;
+      const px = (m0 * x0 + m1 * y0 + m2) / wz / factor - 0.5;
+      const py = (m3 * x0 + m4 * y0 + m5) / wz / factor - 0.5;
+      if (px < -0.5 || py < -0.5 || px > rw - 0.5 || py > rh - 0.5) continue;
+      const fx = px < 0 ? 0 : px > rw - 1 ? rw - 1 : px;
+      const fy = py < 0 ? 0 : py > rh - 1 ? rh - 1 : py;
       const ix = Math.floor(fx);
       const iy = Math.floor(fy);
-      const jx = ix + 1 < w ? ix + 1 : w - 1;
-      const jy = iy + 1 < h ? iy + 1 : h - 1;
+      const jx = ix + 1 < rw ? ix + 1 : rw - 1;
+      const jy = iy + 1 < rh ? iy + 1 : rh - 1;
       const tx = fx - ix;
       const ty = fy - iy;
-      const top = src[iy * w + ix] * (1 - tx) + src[iy * w + jx] * tx;
-      const bottom = src[jy * w + ix] * (1 - tx) + src[jy * w + jx] * tx;
+      const top = src[iy * rw + ix] * (1 - tx) + src[iy * rw + jx] * tx;
+      const bottom = src[jy * rw + ix] * (1 - tx) + src[jy * rw + jx] * tx;
       out[v * side + u] = Math.round(top * (1 - ty) + bottom * ty);
     }
   }

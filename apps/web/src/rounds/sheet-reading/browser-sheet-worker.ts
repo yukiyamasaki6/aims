@@ -8,9 +8,8 @@ import type { SheetRead } from "./sheet-round";
 const SIDE = 1024;
 
 export type SheetWorkerRequest =
-  // 部品の置き場(末尾のスラッシュを含む絶対URL)と、モデルの精度(fp16かfp32)。
-  | { type: "warm"; base: string; group: string }
-  | { type: "read"; base: string; group: string; image: Gray };
+  // 部品の置き場(末尾のスラッシュを含む絶対URL)。
+  { type: "warm"; base: string } | { type: "read"; base: string; image: Gray };
 export type SheetWorkerResponse =
   | { kind: "warmed" }
   | { kind: "done"; read: SheetRead; timings: Record<string, number> }
@@ -23,20 +22,20 @@ const scope = self as unknown as {
 
 let session: Promise<InferenceSession> | null = null;
 
-function sessionOf(base: string, group: string): Promise<InferenceSession> {
+function sessionOf(base: string): Promise<InferenceSession> {
   env.wasm.numThreads = 1;
   env.wasm.wasmPaths = { wasm: `${base}ort-wasm-simd-threaded.asyncify.wasm` };
-  session ??= InferenceSession.create(`${base}model-${group}.onnx`, {
+  session ??= InferenceSession.create(`${base}model.onnx`, {
     executionProviders: ["webgpu"],
     graphOptimizationLevel: "all",
   });
   return session;
 }
 
-async function infer(base: string, group: string, square: Uint8Array) {
+async function infer(base: string, square: Uint8Array) {
   const input = new Float32Array(square.length);
   for (let i = 0; i < square.length; i++) input[i] = square[i] / 255;
-  const outputs = await (await sessionOf(base, group)).run({
+  const outputs = await (await sessionOf(base)).run({
     image: new Tensor("float32", input, [1, 1, SIDE, SIDE]),
   });
   return {
@@ -60,11 +59,7 @@ scope.onmessage = async (event) => {
       }
       for (let n = 0; n < 2; n++) {
         const square = rectifyToSquare({ data, width, height }, SIDE);
-        const { arrows, numbers } = await infer(
-          request.base,
-          request.group,
-          square,
-        );
+        const { arrows, numbers } = await infer(request.base, square);
         readSheet(arrows, numbers);
       }
       scope.postMessage({ kind: "warmed" });
@@ -73,11 +68,7 @@ scope.onmessage = async (event) => {
     const t0 = performance.now();
     const square = rectifyToSquare(request.image, SIDE);
     const t1 = performance.now();
-    const { arrows, numbers } = await infer(
-      request.base,
-      request.group,
-      square,
-    );
+    const { arrows, numbers } = await infer(request.base, square);
     const t2 = performance.now();
     const read = readSheet(arrows, numbers);
     const t3 = performance.now();

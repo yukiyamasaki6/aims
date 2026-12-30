@@ -112,7 +112,7 @@ function StartBar({ selected }: { selected: Preset | null }) {
       <div className="mx-auto flex w-full max-w-xl flex-col gap-2 p-4">
         <p className="text-center font-medium text-sm">{t("startNotice")}</p>
         {/* 近射を始める操作を左、ラウンドを開始する操作を右に並べる。開始の文言はプリセット名で長くなるので、残りの幅に収めて省略する。 */}
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <BusyButton
             type="button"
             variant="outline"
@@ -123,6 +123,7 @@ function StartBar({ selected }: { selected: Preset | null }) {
           >
             {t("startBlankBale")}
           </BusyButton>
+          <SheetReadingAction start={roundStart.startFromSheet} />
           <BusyButton
             type="button"
             busy={submitting !== null}
@@ -140,7 +141,6 @@ function StartBar({ selected }: { selected: Preset | null }) {
             </span>
           </BusyButton>
         </div>
-        <SheetReadingAction start={roundStart.startFromSheet} />
       </div>
     </div>
   );

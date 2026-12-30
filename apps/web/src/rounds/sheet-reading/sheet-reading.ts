@@ -4,10 +4,6 @@ import type { Gray } from "./rectify";
 import { createSheetOrigins, type SheetOrigins } from "./sheet-origins";
 import { type SheetRead, sheetRoundOf } from "./sheet-round";
 
-// 端末のWebGPUの対応。noneは使えない、fp16は半精度の計算(shader-f16)も使える、fp32は単精度だけ使える。
-// 配る部品の組(モデルの精度)は、この値から決める。
-export type GpuSupport = "none" | "fp16" | "fp32";
-
 // 写真を読んだ結果。unsupported: この端末は使えない。preparing: 部品の取得が終わっていない。nothing: 矢が1本も読めなかった。
 export type SheetReadResult =
   | { kind: "unsupported" }
@@ -17,7 +13,8 @@ export type SheetReadResult =
 
 export type SheetReading = {
   origins: SheetOrigins;
-  support(): Promise<GpuSupport>;
+  // 端末がWebGPUを使えるか。
+  support(): Promise<boolean>;
   // 端末で使える部品の版。取得し終えていなければnull(準備中)。
   version(): Promise<string | null>;
   // 部品の取得を求める。使えない端末では何もしない。
@@ -33,50 +30,38 @@ export type SheetReading = {
 export function createSheetReading(deps: {
   storage: Pick<DeviceStorage, "local">;
   identity: IdentityReader;
-  gpuSupport(): Promise<GpuSupport>;
+  webgpu(): Promise<boolean>;
   parts: {
-    version(group: string): Promise<string | null>;
-    prepare(group: string): Promise<void>;
+    version(): Promise<string | null>;
+    prepare(): Promise<void>;
   };
   // 写真を、認識の入力にする濃淡の画像へ直す。
   decodePhoto(photo: Blob): Promise<Gray>;
-  // 濃淡の画像を、版の部品(精度groupのモデル)で認識し、読みの結果を返す。
-  recognize(image: Gray, version: string, group: string): Promise<SheetRead>;
-  warm(version: string, group: string): Promise<void>;
+  // 濃淡の画像を、版の部品で認識し、読みの結果を返す。
+  recognize(image: Gray, version: string): Promise<SheetRead>;
+  warm(version: string): Promise<void>;
   release(): void;
 }): SheetReading {
-  const groupOf = async () => {
-    const support = await deps.gpuSupport();
-    return support === "none" ? null : support;
-  };
   return {
     origins: createSheetOrigins(deps),
-    support: deps.gpuSupport,
+    support: deps.webgpu,
     async version() {
-      const group = await groupOf();
-      return group === null ? null : deps.parts.version(group);
+      return (await deps.webgpu()) ? deps.parts.version() : null;
     },
     async requestPreparation() {
-      const group = await groupOf();
-      if (group !== null) await deps.parts.prepare(group);
+      if (await deps.webgpu()) await deps.parts.prepare();
     },
     async warmUp() {
-      const group = await groupOf();
-      if (group === null) return;
-      const version = await deps.parts.version(group);
-      if (version !== null) await deps.warm(version, group);
+      if (!(await deps.webgpu())) return;
+      const version = await deps.parts.version();
+      if (version !== null) await deps.warm(version);
     },
     release: deps.release,
     async read(photo) {
-      const group = await groupOf();
-      if (group === null) return { kind: "unsupported" };
-      const version = await deps.parts.version(group);
+      if (!(await deps.webgpu())) return { kind: "unsupported" };
+      const version = await deps.parts.version();
       if (version === null) return { kind: "preparing" };
-      const read = await deps.recognize(
-        await deps.decodePhoto(photo),
-        version,
-        group,
-      );
+      const read = await deps.recognize(await deps.decodePhoto(photo), version);
       if (sheetRoundOf(read, "2000-01-01") === null) return { kind: "nothing" };
       return { kind: "read", read, version };
     },

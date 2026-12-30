@@ -105,25 +105,24 @@ describe("sw", () => {
       return waitUntil;
     }
 
-    it("組を指した要求を受けたら、その組の部品を取得する", () => {
+    it("取得の要求を受けたら、部品を取得する", () => {
       // Given
       parts.prepare.mockClear();
 
       // When
-      const waitUntil = send({ type: "sheet-parts:prepare", group: "fp32" });
+      const waitUntil = send({ type: "sheet-parts:prepare" });
 
       // Then
-      expect(parts.prepare).toHaveBeenCalledWith("fp32");
+      expect(parts.prepare).toHaveBeenCalledOnce();
       expect(waitUntil).toHaveBeenCalledOnce();
     });
 
-    it("組のない要求と、別の種類のメッセージでは、取得しない", () => {
+    it("別の種類のメッセージでは、取得しない", () => {
       // Given
       parts.prepare.mockClear();
 
       // When
-      send({ type: "sheet-parts:prepare" });
-      send({ type: "other", group: "fp32" });
+      send({ type: "other" });
 
       // Then
       expect(parts.prepare).not.toHaveBeenCalled();

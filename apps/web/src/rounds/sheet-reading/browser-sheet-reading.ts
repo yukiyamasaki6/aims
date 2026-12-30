@@ -12,28 +12,21 @@ import type {
 } from "./browser-sheet-worker";
 import { fitSize, grayOfRgba } from "./gray";
 import type { Gray } from "./rectify";
-import {
-  createSheetReading,
-  type GpuSupport,
-  type SheetReading,
-} from "./sheet-reading";
+import { createSheetReading, type SheetReading } from "./sheet-reading";
 
 // 認識の入力にする写真の長辺(画素)。モデルの入力(1024)より十分大きく、補正の標本に足りる。
 const PHOTO_LONG_SIDE = 2000;
 
 // WebGPUの最小限の型(型の定義を足さないため)。
-type GpuAdapter = { features: { has(name: string): boolean } };
-type Gpu = { requestAdapter(): Promise<GpuAdapter | null> };
+type Gpu = { requestAdapter(): Promise<object | null> };
 
-async function gpuSupport(): Promise<GpuSupport> {
+async function webgpu(): Promise<boolean> {
   const gpu = (navigator as unknown as { gpu?: Gpu }).gpu;
-  if (!gpu) return "none";
+  if (!gpu) return false;
   try {
-    const adapter = await gpu.requestAdapter();
-    if (!adapter) return "none";
-    return adapter.features.has("shader-f16") ? "fp16" : "fp32";
+    return (await gpu.requestAdapter()) !== null;
   } catch {
-    return "none";
+    return false;
   }
 }
 
@@ -49,6 +42,8 @@ async function decodePhoto(photo: Blob): Promise<Gray> {
   const canvas = new OffscreenCanvas(width, height);
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) throw new Error("画像を描けません。");
+  // 縮小は、細い字が欠けにくい高品質の補間にする。
+  context.imageSmoothingQuality = "high";
   context.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
   return grayOfRgba(
@@ -96,18 +91,17 @@ function createRecognizer() {
     new URL(`${PARTS_BASE}/${version}/`, location.origin).href;
 
   return {
-    async warm(version: string, group: string) {
+    async warm(version: string) {
       const response = await call(version, {
         type: "warm",
         base: baseOf(version),
-        group,
       });
       if (response.kind === "failed") throw new Error(response.message);
     },
-    async recognize(image: Gray, version: string, group: string) {
+    async recognize(image: Gray, version: string) {
       const response = await call(
         version,
-        { type: "read", base: baseOf(version), group, image },
+        { type: "read", base: baseOf(version), image },
         [image.data.buffer],
       );
       if (response.kind !== "done") {
@@ -134,11 +128,10 @@ export function createBrowserSheetReading(deps: {
   const recognizer = createRecognizer();
   return createSheetReading({
     ...deps,
-    gpuSupport,
+    webgpu,
     parts: {
-      version: async (group) =>
-        (await readPartsManifest(group))?.version ?? null,
-      prepare: (group) => requestPartsPreparation(group),
+      version: async () => (await readPartsManifest())?.version ?? null,
+      prepare: requestPartsPreparation,
     },
     decodePhoto,
     recognize: recognizer.recognize,

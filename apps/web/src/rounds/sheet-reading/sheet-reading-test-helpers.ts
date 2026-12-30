@@ -5,7 +5,7 @@ import type { SheetReading } from "./sheet-reading";
 export function createFakeSheetReading(): SheetReading {
   return {
     origins: { record: vi.fn(), versionOf: () => null },
-    support: async () => "none",
+    support: async () => false,
     version: async () => null,
     requestPreparation: vi.fn(async () => {}),
     warmUp: vi.fn(async () => {}),

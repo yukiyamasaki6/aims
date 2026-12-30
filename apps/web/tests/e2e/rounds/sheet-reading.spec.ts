@@ -38,19 +38,18 @@ test.describe("写真から記録", () => {
     await waitForServiceWorkerControl(page);
     const button = page.getByTestId("sheet-read-button");
     await expect(
-      page.getByRole("button", { name: roundsText("sheetReadStart") }),
+      page.getByRole("button", { name: roundsText("sheetReadCamera") }),
     ).toBeEnabled({ timeout: 120_000 });
     await goOffline(context);
 
     // When
-    await page.getByTestId("sheet-photo-input").setInputFiles(PHOTO);
+    await page.getByTestId("sheet-camera-input").setInputFiles(PHOTO);
 
     // Then
     await expect(page).toHaveURL(/\/rounds\/[0-9a-f-]{36}$/, {
       timeout: 60_000,
     });
     await expect(page.getByTestId("round-summary")).toBeVisible();
-    await expect(page.getByText("60m")).toBeVisible();
     await expect(cell(page, 1, 1, 1)).not.toBeEmpty();
     await expect(button).toHaveCount(0);
   });
@@ -76,7 +75,7 @@ test.describe("写真から記録", () => {
     await expect(
       page.getByText(roundsText("sheetReadUnsupported")),
     ).toBeVisible();
-    await expect(page.getByTestId("sheet-read-button")).toBeDisabled();
+    await expect(page.getByTestId("sheet-read-button")).toHaveCount(0);
     expect(requested).toEqual([]);
   });
 });

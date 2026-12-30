@@ -14,12 +14,10 @@ export const rounds = {
   startWithPreset: "「{name}」で開始",
   startWithoutPreset: "プリセット無しで開始",
   startBlankBale: "射数のみ記録",
-  sheetReadStart: "写真から記録",
-  sheetReadPreparing: "写真から記録(準備中)",
+  sheetReadCamera: "写真を撮って記録",
+  sheetReadCameraHint: "写真を撮って記録(長押しで、端末の写真を選ぶ)",
   sheetReadUnsupported:
     "この端末では、写真から記録を使えません。手入力で記録できます。",
-  sheetReadPreparingNotice:
-    "写真の読み取りの準備をしています。終わるまでお待ちください。",
   sheetReadReading: "写真を読み取っています。",
   sheetReadNothing: "矢を読み取れませんでした。写真を撮り直してください。",
   sheetReadFailed: "写真を読み取れませんでした。",

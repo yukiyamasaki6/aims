@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createSheetReading, type GpuSupport } from "./sheet-reading";
+import { createSheetReading } from "./sheet-reading";
 import type { SheetRead } from "./sheet-round";
 
 const photo = new Blob(["photo"]);
@@ -22,7 +22,7 @@ const written = (() => {
 
 function setup(
   options: {
-    support?: GpuSupport;
+    support?: boolean;
     version?: string | null;
     read?: SheetRead;
   } = {},
@@ -41,7 +41,7 @@ function setup(
       local: () => ({ read: () => null, write: vi.fn(), remove: vi.fn() }),
     },
     identity: { read: () => "user-1" },
-    gpuSupport: async () => options.support ?? "fp32",
+    webgpu: async () => options.support ?? true,
     parts,
     decodePhoto,
     recognize,
@@ -54,7 +54,7 @@ function setup(
 describe("read", () => {
   it("WebGPUを使えない端末では、写真を読まず、使えないと答える", async () => {
     // Given
-    const { reading, decodePhoto } = setup({ support: "none" });
+    const { reading, decodePhoto } = setup({ support: false });
 
     // When
     const result = await reading.read(photo);
@@ -76,16 +76,15 @@ describe("read", () => {
     expect(decodePhoto).not.toHaveBeenCalled();
   });
 
-  it("写真を濃淡にして、端末の精度の部品で認識し、読みの結果と版を返す", async () => {
+  it("写真を濃淡にして、部品で認識し、読みの結果と版を返す", async () => {
     // Given
-    const { reading, recognize, parts } = setup({ support: "fp16" });
+    const { reading, recognize } = setup({});
 
     // When
     const result = await reading.read(photo);
 
     // Then
-    expect(parts.version).toHaveBeenCalledWith("fp16");
-    expect(recognize).toHaveBeenCalledWith(gray, "v1", "fp16");
+    expect(recognize).toHaveBeenCalledWith(gray, "v1");
     expect(result).toMatchObject({ kind: "read", version: "v1" });
   });
 
@@ -104,20 +103,20 @@ describe("read", () => {
 });
 
 describe("requestPreparation", () => {
-  it("端末の精度の組を指して、部品の取得を求める", async () => {
+  it("部品の取得を求める", async () => {
     // Given
-    const { reading, parts } = setup({ support: "fp32" });
+    const { reading, parts } = setup({});
 
     // When
     await reading.requestPreparation();
 
     // Then
-    expect(parts.prepare).toHaveBeenCalledWith("fp32");
+    expect(parts.prepare).toHaveBeenCalledOnce();
   });
 
   it("WebGPUを使えない端末では、部品を取得しない", async () => {
     // Given
-    const { reading, parts } = setup({ support: "none" });
+    const { reading, parts } = setup({ support: false });
 
     // When
     await reading.requestPreparation();
@@ -130,19 +129,19 @@ describe("requestPreparation", () => {
 describe("warmUp", () => {
   it("使える部品の版で、認識の用意をする", async () => {
     // Given
-    const { reading, warm } = setup({ support: "fp16" });
+    const { reading, warm } = setup({});
 
     // When
     await reading.warmUp();
 
     // Then
-    expect(warm).toHaveBeenCalledWith("v1", "fp16");
+    expect(warm).toHaveBeenCalledWith("v1");
   });
 
   it("準備中と、使えない端末では、何もしない", async () => {
     // Given
     const preparing = setup({ version: null });
-    const none = setup({ support: "none" });
+    const none = setup({ support: false });
 
     // When
     await preparing.reading.warmUp();

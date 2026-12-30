@@ -61,12 +61,8 @@ const serwist: Serwist = new Serwist({
 
 serwist.addEventListeners();
 
-// 部品は、端末が使える画面から、必要な組を指して求められたときだけ取得する(WebGPUを使えない端末では取得しない)。
+// 部品は、画面(WebGPUを使える端末だけ)から求められたときだけ取得する。
 self.addEventListener("message", (event) => {
-  if (
-    event.data?.type !== PREPARE_MESSAGE ||
-    typeof event.data.group !== "string"
-  )
-    return;
-  event.waitUntil(parts.prepare(event.data.group).catch(() => {}));
+  if (event.data?.type !== PREPARE_MESSAGE) return;
+  event.waitUntil(parts.prepare().catch(() => {}));
 });

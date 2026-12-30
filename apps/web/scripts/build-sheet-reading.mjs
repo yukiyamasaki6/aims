@@ -1,6 +1,5 @@
 // 写真の認識の部品を、配信の置き場(public/sheet-reading)に作る(`pnpm build`・`pnpm preview`の前段)。
-// 部品は、認識のWorker(コードと実行環境のJSを1つに束ねたもの)、実行環境のWebAssembly(WebGPU用)、モデル(半精度と単精度)である。
-// モデルは精度ごとの組(group)に分け、端末のWebGPUが半精度に対応するときだけ半精度を、そうでなければ単精度を取得する。
+// 部品は、認識のWorker(コードと実行環境のJSを1つに束ねたもの)、実行環境のWebAssembly(WebGPU用)、モデル(重みだけ半精度で保存し、読み込み時に単精度へ戻す1つのファイル)である。
 // 版は、全ファイルの内容のハッシュから決める。最新の版の一覧(latest.json)は、Service Workerが取得の対象を知るために読む。
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -32,21 +31,13 @@ const contents = {
       path.join(root, "node_modules/onnxruntime-web/dist", wasmName),
     ),
   },
-  "model-fp16.onnx": {
-    body: fs.readFileSync(path.join(models, "model-fp16.onnx")),
-    group: "fp16",
-  },
-  "model-fp32.onnx": {
-    body: fs.readFileSync(path.join(models, "model-fp32.onnx")),
-    group: "fp32",
-  },
+  "model.onnx": { body: fs.readFileSync(path.join(models, "model.onnx")) },
 };
 const sha256 = (buffer) => createHash("sha256").update(buffer).digest("hex");
-const files = Object.entries(contents).map(([name, { body, group }]) => ({
+const files = Object.entries(contents).map(([name, { body }]) => ({
   name,
   size: body.byteLength,
   hash: sha256(body),
-  ...(group ? { group } : {}),
 }));
 const version = sha256(files.map((f) => f.hash).join()).slice(0, 12);
 

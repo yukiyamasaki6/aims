@@ -1,5 +1,6 @@
 "use client";
 
+import { Camera } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { BusyButton } from "@/ui";
@@ -17,8 +18,12 @@ type Status =
   | "nothing"
   | "failed";
 
-// 開始の画面の「写真から記録」。写真を選ぶ(端末の写真か、その場の撮影)と、端末の中で読み、読めた距離と矢でラウンドを始める。
-// 部品の取得が終わるまでは「準備中」で、押せない。読んだ結果は、専用の画面で確かめず、詳細で直す。
+// 長押しとみなす時間(ミリ秒)。
+const LONG_PRESS_MILLISECONDS = 500;
+
+// 開始の画面の、カメラのボタン。押すと、その場で撮影し(スマートフォンは撮影の画面)、長押しすると、端末の中の写真を選べる。撮った(選んだ)写真を端末の中で読み、読めた距離と矢でラウンドを始める。
+// 部品の取得と認識の用意が終わるまでと、WebGPUを使えない端末では、ボタンを出さない(使えない端末では、使えないことだけを伝える)。読んだ結果は、専用の画面で確かめず、詳細で直す。
+// 行の中のボタンと、行の下の案内を、続けて返す(呼び出し側は、折り返せる行に置く)。
 export function SheetReadingAction({
   start,
   pollMilliseconds = POLL_MILLISECONDS,
@@ -33,7 +38,10 @@ export function SheetReadingAction({
   const t = useTranslations("rounds");
   const reading = useSheetReading();
   const [status, setStatus] = useState<Status>("preparing");
-  const input = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  const library = useRef<HTMLInputElement>(null);
+  const pressedAt = useRef<number | null>(null);
+  const longPressed = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -52,7 +60,7 @@ export function SheetReadingAction({
     };
     void (async () => {
       // WebGPUを使えない端末は、部品を取得せず、使えないと伝える。
-      if ((await reading.support().catch(() => "none")) === "none") {
+      if (!(await reading.support().catch(() => false))) {
         if (active) setStatus("unsupported");
         return;
       }
@@ -89,45 +97,78 @@ export function SheetReadingAction({
     }
   }
 
+  const choose = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const photo = event.target.files?.[0];
+    event.target.value = "";
+    if (photo) void read(photo);
+  };
   const busy = status === "reading";
   const notice =
     status === "unsupported"
       ? "sheetReadUnsupported"
-      : status === "preparing"
-        ? "sheetReadPreparingNotice"
-        : status === "reading"
-          ? "sheetReadReading"
-          : status === "nothing"
-            ? "sheetReadNothing"
-            : status === "failed"
-              ? "sheetReadFailed"
-              : null;
+      : status === "reading"
+        ? "sheetReadReading"
+        : status === "nothing"
+          ? "sheetReadNothing"
+          : status === "failed"
+            ? "sheetReadFailed"
+            : null;
+  const shown = status !== "preparing" && status !== "unsupported";
   return (
     <>
-      <input
-        ref={input}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        data-testid="sheet-photo-input"
-        onChange={(event) => {
-          const photo = event.target.files?.[0];
-          event.target.value = "";
-          if (photo) void read(photo);
-        }}
-      />
-      <BusyButton
-        type="button"
-        variant="outline"
-        busy={busy || status === "preparing" || status === "unsupported"}
-        spinner={busy}
-        data-testid="sheet-read-button"
-        onClick={() => input.current?.click()}
-      >
-        {status === "preparing" ? t("sheetReadPreparing") : t("sheetReadStart")}
-      </BusyButton>
+      {shown && (
+        <>
+          <input
+            ref={camera}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="hidden"
+            data-testid="sheet-camera-input"
+            onChange={choose}
+          />
+          <input
+            ref={library}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            data-testid="sheet-photo-input"
+            onChange={choose}
+          />
+          <BusyButton
+            type="button"
+            variant="outline"
+            size="icon"
+            busy={busy}
+            spinner={false}
+            aria-label={t("sheetReadCamera")}
+            title={t("sheetReadCameraHint")}
+            data-testid="sheet-read-button"
+            className="shrink-0 select-none"
+            onPointerDown={() => {
+              pressedAt.current = Date.now();
+              longPressed.current = false;
+            }}
+            onPointerUp={() => {
+              const at = pressedAt.current;
+              pressedAt.current = null;
+              if (at !== null && Date.now() - at >= LONG_PRESS_MILLISECONDS) {
+                longPressed.current = true;
+                library.current?.click();
+              }
+            }}
+            onContextMenu={(event) => event.preventDefault()}
+            onClick={() => {
+              if (longPressed.current) longPressed.current = false;
+              else camera.current?.click();
+            }}
+          >
+            <Camera className={busy ? "animate-pulse" : undefined} />
+          </BusyButton>
+        </>
+      )}
       {notice && (
-        <p className="text-center text-sm" role="status">
+        <p className="w-full text-center text-sm" role="status">
           {t(notice)}
         </p>
       )}

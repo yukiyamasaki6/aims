@@ -27,7 +27,7 @@ describe("準備する", () => {
     await publish(network, "v1", FILES, deps.digest);
 
     // When
-    await parts.prepare("a");
+    await parts.prepare();
     network.files.clear();
 
     // Then
@@ -43,7 +43,7 @@ describe("準備する", () => {
     await publish(network, "v1", FILES, deps.digest);
 
     // When
-    await parts.prepare("a");
+    await parts.prepare();
 
     // Then
     const worker = await parts.match("/sheet-reading/v1/worker.js");
@@ -54,11 +54,11 @@ describe("準備する", () => {
     // Given
     const { parts, network, deps } = setup();
     await publish(network, "v1", FILES, deps.digest);
-    await parts.prepare("a");
+    await parts.prepare();
     network.requested.length = 0;
 
     // When
-    await parts.prepare("a");
+    await parts.prepare();
 
     // Then
     expect(network.requested).toEqual(["/sheet-reading/latest.json"]);
@@ -68,7 +68,7 @@ describe("準備する", () => {
     // Given
     const { parts, network, deps } = setup();
     await publish(network, "v1", FILES, deps.digest);
-    await parts.prepare("a");
+    await parts.prepare();
     await publish(
       network,
       "v2",
@@ -78,7 +78,7 @@ describe("準備する", () => {
     network.failOn.add("/sheet-reading/v2/worker.js");
 
     // When
-    await parts.prepare("a").catch(() => undefined);
+    await parts.prepare().catch(() => undefined);
 
     // Then
     const manifest = await parts.match("/sheet-reading/manifest.json");
@@ -91,7 +91,7 @@ describe("準備する", () => {
     // Given
     const { parts, network, deps, cacheNames } = setup();
     await publish(network, "v1", FILES, deps.digest);
-    await parts.prepare("a");
+    await parts.prepare();
     await publish(
       network,
       "v2",
@@ -100,7 +100,7 @@ describe("準備する", () => {
     );
 
     // When
-    await parts.prepare("a");
+    await parts.prepare();
 
     // Then
     const manifest = await parts.match("/sheet-reading/manifest.json");
@@ -113,12 +113,12 @@ describe("準備する", () => {
     const { parts, network, deps } = setup();
     await publish(network, "v1", FILES, deps.digest);
     network.failOn.add("/sheet-reading/v1/worker.js");
-    await parts.prepare("a").catch(() => undefined);
+    await parts.prepare().catch(() => undefined);
     network.failOn.clear();
     network.requested.length = 0;
 
     // When
-    await parts.prepare("a");
+    await parts.prepare();
 
     // Then
     expect(network.requested).toEqual([
@@ -134,7 +134,7 @@ describe("準備する", () => {
     network.files.set("/sheet-reading/v1/model.onnx", "tampered!");
 
     // When
-    const result = await parts.prepare("a").catch(() => "failed");
+    const result = await parts.prepare().catch(() => "failed");
 
     // Then
     expect(result).toBe("failed");
@@ -142,84 +142,19 @@ describe("準備する", () => {
   });
 });
 
-describe("組(精度の違い)", () => {
-  const Grouped = [
-    ["shared.js", "code", undefined],
-    ["model-a.onnx", "model-a", "a"],
-    ["model-b.onnx", "model-b", "b"],
-  ] as const;
+describe("同時の取得", () => {
+  it("取得の途中に、もう一度求められても、同じファイルを重ねて取得しない", async () => {
+    // Given
+    const { parts, network, deps } = setup();
+    await publish(network, "v1", FILES, deps.digest);
 
-  async function publishGrouped(
-    network: ReturnType<typeof setup>["network"],
-    digest: (b: ArrayBuffer) => Promise<string>,
-  ) {
-    const files = [];
-    for (const [name, body, group] of Grouped) {
-      network.files.set(`/sheet-reading/g1/${name}`, body);
-      const bytes = new TextEncoder().encode(body);
-      files.push({
-        name,
-        size: bytes.byteLength,
-        hash: await digest(bytes.buffer as ArrayBuffer),
-        group,
-      });
-    }
-    network.files.set(
-      "/sheet-reading/latest.json",
-      JSON.stringify({ version: "g1", files }),
+    // When
+    await Promise.all([parts.prepare(), parts.prepare(), parts.prepare()]);
+
+    // Then
+    const requested = network.requested.filter((p) =>
+      p.endsWith("/model.onnx"),
     );
-  }
-
-  it("選んだ組のファイルと、組のないファイルだけを取得する", async () => {
-    // Given
-    const { parts, network, deps } = setup();
-    await publishGrouped(network, deps.digest);
-
-    // When
-    await parts.prepare("b");
-
-    // Then
-    expect(network.requested).toEqual([
-      "/sheet-reading/latest.json",
-      "/sheet-reading/g1/shared.js",
-      "/sheet-reading/g1/model-b.onnx",
-    ]);
-    expect(await parts.match("/sheet-reading/g1/model-a.onnx")).toBeUndefined();
-  });
-
-  it("一覧には、取得した組を書く", async () => {
-    // Given
-    const { parts, network, deps } = setup();
-    await publishGrouped(network, deps.digest);
-
-    // When
-    await parts.prepare("a");
-
-    // Then
-    const manifest = await (
-      await parts.match("/sheet-reading/manifest.json")
-    )?.json();
-    expect(manifest).toMatchObject({ fetched: "a" });
-    expect(manifest.files.map((f: { name: string }) => f.name)).toEqual([
-      "shared.js",
-      "model-a.onnx",
-    ]);
-  });
-
-  it("同じ版でも、別の組を求められたら、足りない組のファイルを取得する", async () => {
-    // Given
-    const { parts, network, deps } = setup();
-    await publishGrouped(network, deps.digest);
-    await parts.prepare("a");
-    network.requested.length = 0;
-
-    // When
-    await parts.prepare("b");
-
-    // Then
-    expect(network.requested).toEqual([
-      "/sheet-reading/latest.json",
-      "/sheet-reading/g1/model-b.onnx",
-    ]);
+    expect(requested).toHaveLength(1);
   });
 });
