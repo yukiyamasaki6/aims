@@ -2,6 +2,12 @@
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
 import { Serwist } from "serwist";
 import { framePathOf } from "@/routes";
+import {
+  createBrowserPartsCache,
+  LATEST_PATH,
+  PARTS_BASE,
+  PREPARE_MESSAGE,
+} from "@/sheet-parts";
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -16,6 +22,9 @@ declare const self: ServiceWorkerGlobalScope;
 // (サインアウト後も前のユーザーのデータが残り続ける)。
 // キャッシュするのはビルド成果物の静的アセットとデータを含まない画面の枠(サインイン画面を含む)で、
 // どちらもプリキャッシュ(serwist.config.mjs)に入れる。
+// 写真の認識の部品は、プリキャッシュとは別に、有効になった後に取得する。取得し終えた版だけを配る。
+const parts = createBrowserPartsCache();
+
 const serwist: Serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
   // 新しいビルドは、届いたらすぐに有効にする。開いたままの画面は読み込み直さず、
@@ -29,6 +38,16 @@ const serwist: Serwist = new Serwist({
   // (全てを経由させるとTurnstileの検証が完了しなくなる不具合を確認したため)。
   runtimeCaching: [
     {
+      // 部品の最新の版の一覧(latest.json)は、取得のために通信で読むので、ここでは応えない。
+      matcher: ({ url, sameOrigin }) =>
+        sameOrigin &&
+        url.pathname.startsWith(`${PARTS_BASE}/`) &&
+        url.pathname !== LATEST_PATH,
+      handler: async ({ url }) =>
+        (await parts.match(url.pathname)) ??
+        new Response(null, { status: 404 }),
+    },
+    {
       matcher: ({ request, url }) =>
         request.mode === "navigate" && framePathOf(url.pathname) !== null,
       // インストールはプリキャッシュの全項目の保存が成功したときだけ成立するため、有効なService Workerは枠を必ず持つ。
@@ -41,3 +60,12 @@ const serwist: Serwist = new Serwist({
 });
 
 serwist.addEventListeners();
+
+// 取得の失敗は、次の要求(画面を開いたとき)で取り直す。
+const prepareParts = () => parts.prepare().catch(() => {});
+self.addEventListener("activate", () => {
+  void prepareParts();
+});
+self.addEventListener("message", (event) => {
+  if (event.data?.type === PREPARE_MESSAGE) event.waitUntil(prepareParts());
+});

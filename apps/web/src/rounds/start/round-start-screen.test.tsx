@@ -21,6 +21,8 @@ import {
 import { createReference, ReferenceProvider } from "../reference";
 import type { PresetRecord } from "../rules";
 import { seedTargetFace } from "../rules/target-face-test-helpers";
+import { SheetReadingProvider } from "../sheet-reading";
+import { createFakeSheetReading } from "../sheet-reading/sheet-reading-test-helpers";
 import { createRoundStart } from "./round-start";
 import { RoundStartProvider } from "./round-start-context";
 import { RoundStartScreen } from "./round-start-screen";
@@ -161,7 +163,9 @@ async function createScreen(
         <RoundRecordsProvider records={ledger.records}>
           <ReferenceProvider reference={reference}>
             <RoundStartProvider start={roundStart}>
-              <RoundStartScreen />
+              <SheetReadingProvider reading={createFakeSheetReading()}>
+                <RoundStartScreen />
+              </SheetReadingProvider>
             </RoundStartProvider>
           </ReferenceProvider>
         </RoundRecordsProvider>

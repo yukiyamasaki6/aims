@@ -14,6 +14,13 @@ export const rounds = {
   startWithPreset: "「{name}」で開始",
   startWithoutPreset: "プリセット無しで開始",
   startBlankBale: "射数のみ記録",
+  sheetReadStart: "写真から記録",
+  sheetReadPreparing: "写真から記録(準備中)",
+  sheetReadPreparingNotice:
+    "写真の読み取りの準備をしています。終わるまでお待ちください。",
+  sheetReadReading: "写真を読み取っています。",
+  sheetReadNothing: "矢を読み取れませんでした。写真を撮り直してください。",
+  sheetReadFailed: "写真を読み取れませんでした。",
   presetPersonal: "個人プリセット",
   presetPersonalEmpty: "プリセットとして保存すると、ここに表示されます。",
   presetGlobal: "公式プリセット",

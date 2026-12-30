@@ -165,6 +165,81 @@ export function roundCreatedOperation(
   };
 }
 
+// 写真から読んだラウンド。距離ごとに、構成(総エンド数と射数/エンド)と、読めた矢(マスと点数の文字列)を持つ。距離(m)と的は決めない。
+export type SheetRoundInput = {
+  roundDate: string;
+  distances: {
+    totalEnds: number;
+    arrowsPerEnd: number;
+    arrows: { endNumber: number; shotNumber: number; scoreStr: string }[];
+  }[];
+};
+
+// 点数の文字列の整数値。Xは10、Mは0。
+function scoreIntOf(scoreStr: string): number {
+  if (scoreStr === "X") return 10;
+  if (scoreStr === "M") return 0;
+  return Number(scoreStr);
+}
+
+// 写真から読んだラウンドを端末へ足す操作の列。先頭が作成(距離を素点入力で、位置キーの順に持つ。距離(m)は未設定、的は既定)、続いて矢の記録(射手は1、着弾位置なし)。
+// 通常の開始と同じ、屋外・リカーブ・名前なしで作る。
+export function sheetRoundOperations(
+  input: SheetRoundInput,
+  newId: () => string,
+  creatorUserId: string,
+): SyncOperation[] {
+  const eventId = newId();
+  const roundId = newId();
+  let positionKey = "a";
+  const distances = input.distances.map((d, i) => {
+    if (i > 0) positionKey = nextPositionKey(positionKey);
+    return {
+      eventId: newId(),
+      id: newId(),
+      positionKey,
+      distance: null,
+      isMarked: false,
+      totalEnds: d.totalEnds,
+      arrowsPerEnd: d.arrowsPerEnd,
+      targetFaceId: DEFAULT_TARGET_FACE_ID,
+      mode: "shots" as const,
+    };
+  });
+  const created: RoundCreated = {
+    type: "round.created",
+    eventId,
+    roundId,
+    name: "",
+    roundDate: input.roundDate,
+    format: "outdoor",
+    bowType: "recurve",
+    mode: "target",
+    creatorUserId,
+    distances,
+  };
+  const shots = input.distances.flatMap((d, i) =>
+    d.arrows.map((arrow) =>
+      shotOperation(
+        {
+          distanceId: distances[i].id,
+          endNumber: arrow.endNumber,
+          shotNumber: arrow.shotNumber,
+        },
+        {
+          scoreStr: arrow.scoreStr,
+          scoreInt: scoreIntOf(arrow.scoreStr),
+          shooterNumber: 1,
+          x: null,
+          y: null,
+        },
+        newId(),
+      ),
+    ),
+  );
+  return [created, ...shots];
+}
+
 // 設定のダイアログで保存した値と表示中の値の差分。差分が無ければnull。
 export function roundChangesOf(
   saved: RoundConfig,

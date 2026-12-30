@@ -35,7 +35,8 @@
       "shell",
       "session",
       "invitation",
-      "profile"
+      "profile",
+      "sheet-parts"
     ],
     "history": [
       "signals",
@@ -48,7 +49,8 @@
       "profile",
       "teams",
       "rounds"
-    ]
+    ],
+    "sheet-parts": []
   },
   "children": {
     "rounds": {
@@ -57,9 +59,10 @@
       "ledger": ["rules"],
       "parts": ["rules", "ledger"],
       "membership": ["rules", "ledger"],
-      "start": ["rules", "reference", "ledger", "parts"],
+      "start": ["rules", "reference", "ledger", "parts", "sheet-reading"],
       "scorecard": ["rules", "reference", "ledger", "parts", "membership"],
-      "home": ["ledger", "parts", "membership"]
+      "home": ["ledger", "parts", "membership"],
+      "sheet-reading": ["rules"]
     }
   },
   "externals": {
@@ -73,7 +76,8 @@
     "tailwind-merge": ["ui"],
     "@marsidev/react-turnstile": ["account"],
     "geist": ["app"],
-    "marked": ["legal"]
+    "marked": ["legal"],
+    "onnxruntime-web": ["rounds/sheet-reading"]
   },
   "globals": {
     "localStorage": ["storage"],

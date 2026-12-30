@@ -1,6 +1,11 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["serwist.config.mjs", "scripts/*.mjs", "src/database-types.ts"],
+  "entry": [
+    "serwist.config.mjs",
+    "scripts/*.mjs",
+    "src/database-types.ts",
+    "src/rounds/sheet-reading/browser-sheet-worker.ts"
+  ],
   "ignoreIssues": {
     "src/database-types.ts": ["exports", "types"]
   },

@@ -22,6 +22,7 @@ import {
 import { createReference, type Reference } from "./reference";
 import type { TargetFaceOption } from "./rules";
 import { prepareRound, roundIdOfPath, type ScorecardDeps } from "./scorecard";
+import { createBrowserSheetReading, type SheetReading } from "./sheet-reading";
 import { createRoundStart, type RoundStart } from "./start";
 
 // 入口が渡す依存。土台の実装。
@@ -77,6 +78,7 @@ type RoundsParts = {
   reference: Reference;
   membership: Membership;
   roundStart: RoundStart;
+  sheetReading: SheetReading;
   scorecard: ScorecardDeps;
 };
 
@@ -160,11 +162,16 @@ export function createRounds(deps: RoundsDeps): Rounds {
     navigation: deps.pageNavigation,
     whenOnline: whenOnlineOf(connectivity),
   };
+  const sheetReading = createBrowserSheetReading({
+    storage,
+    identity: deps.identity,
+  });
   partsOfRounds.set(rounds, {
     records,
     reference,
     membership,
     roundStart,
+    sheetReading,
     scorecard,
   });
   return rounds;

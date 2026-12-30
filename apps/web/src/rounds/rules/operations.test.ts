@@ -11,6 +11,7 @@ import {
   roundDisabledOperation,
   roundUpdatedOperation,
   type Shot,
+  sheetRoundOperations,
   shotOperation,
   shotValueAt,
 } from ".";
@@ -554,5 +555,102 @@ describe("shotValueAt・shotOperation", () => {
       endNumber: 2,
       shotNumber: 3,
     });
+  });
+});
+
+describe("sheetRoundOperations", () => {
+  function idSource() {
+    let n = 0;
+    return () => `id-${++n}`;
+  }
+  const input = {
+    roundDate: "2026-12-10",
+    distances: [
+      {
+        totalEnds: 2,
+        arrowsPerEnd: 3,
+        arrows: [
+          { endNumber: 1, shotNumber: 1, scoreStr: "X" },
+          { endNumber: 1, shotNumber: 2, scoreStr: "9" },
+          { endNumber: 2, shotNumber: 1, scoreStr: "M" },
+        ],
+      },
+      { totalEnds: 1, arrowsPerEnd: 6, arrows: [] },
+    ],
+  };
+
+  it("作成の操作に、読んだ数だけの距離を、素点入力で、位置キーの順に入れる", () => {
+    // Given
+
+    // When
+    const [created] = sheetRoundOperations(input, idSource(), "user-1");
+
+    // Then
+    expect(created).toMatchObject({
+      type: "round.created",
+      roundDate: "2026-12-10",
+      format: "outdoor",
+      bowType: "recurve",
+      mode: "target",
+      creatorUserId: "user-1",
+    });
+    const distances = (created as { distances: unknown[] }).distances;
+    expect(distances).toMatchObject([
+      {
+        positionKey: "a",
+        distance: null,
+        totalEnds: 2,
+        arrowsPerEnd: 3,
+        mode: "shots",
+      },
+      { positionKey: "b", distance: null, totalEnds: 1, arrowsPerEnd: 6 },
+    ]);
+  });
+
+  it("読んだ矢を、距離のマスへ、点数と射手1で、着弾位置なしに記録する", () => {
+    // Given
+
+    // When
+    const [created, ...shots] = sheetRoundOperations(
+      input,
+      idSource(),
+      "user-1",
+    );
+
+    // Then
+    const firstDistanceId = (created as { distances: { id: string }[] })
+      .distances[0].id;
+    expect(shots.map((s) => ({ ...s, eventId: "" }))).toEqual([
+      {
+        type: "shot.recorded",
+        eventId: "",
+        distanceId: firstDistanceId,
+        endNumber: 1,
+        shotNumber: 1,
+        scoreStr: "X",
+        scoreInt: 10,
+        shooterNumber: 1,
+        x: null,
+        y: null,
+      },
+      expect.objectContaining({ shotNumber: 2, scoreStr: "9", scoreInt: 9 }),
+      expect.objectContaining({
+        endNumber: 2,
+        shotNumber: 1,
+        scoreStr: "M",
+        scoreInt: 0,
+      }),
+    ]);
+  });
+
+  it("操作のIDは、全て異なる", () => {
+    // Given
+
+    // When
+    const operations = sheetRoundOperations(input, idSource(), "user-1");
+
+    // Then
+    const ids = operations.map((o) => o.eventId);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });

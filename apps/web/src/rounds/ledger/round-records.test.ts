@@ -2328,3 +2328,32 @@ describe("退会で、記録を消す", () => {
     expect(await harness.storage.load(OTHER_USER)).toEqual(new Map());
   });
 });
+
+describe("写真から作る", () => {
+  it("ラウンドと距離と読んだ矢を、1回の作成で端末の記録に入れ、表示できる", async () => {
+    // Given
+    const harness = await started();
+
+    // When
+    const { roundId } = harness.records.createFromSheet({
+      roundDate: "2026-12-10",
+      distances: [
+        {
+          totalEnds: 2,
+          arrowsPerEnd: 3,
+          arrows: [
+            { endNumber: 1, shotNumber: 1, scoreStr: "X" },
+            { endNumber: 2, shotNumber: 3, scoreStr: "7" },
+          ],
+        },
+      ],
+    });
+
+    // Then
+    expect(shotsOf(harness, roundId)).toEqual(["1-1:X", "2-3:7"]);
+    const view = harness.records.round(roundId);
+    expect(view.kind === "shown" && view.state.distances).toHaveLength(1);
+    await harness.records.settled();
+    expect((await storedOf(harness, roundId))?.entries).toHaveLength(3);
+  });
+});

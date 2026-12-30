@@ -122,6 +122,22 @@ describe("eraseUser", () => {
     ).toBeNull();
   });
 
+  it("その利用者の、写真から作ったラウンドの出所を消し、ほかの利用者の出所は消さない", async () => {
+    // Given
+    localStorage.setItem("aims:sheet-origins:user-1", "{}");
+    localStorage.setItem("aims:sheet-origins:user-2", "{}");
+    const storage = createStorage();
+    storage.onEraseUser("aims-sync", () => {});
+
+    // When
+    await storage.eraseUser("user-1");
+
+    // Then
+    expect(Object.keys({ ...localStorage })).toEqual([
+      "aims:sheet-origins:user-2",
+    ]);
+  });
+
   it("ほかの利用者の写しと、退会で消さない行は消さず、アカウントの概要は消す", async () => {
     // Given
     seedReferences();

@@ -25,6 +25,18 @@ vi.mock("serwist", async (importOriginal) => ({
 }));
 
 // ビルド時にserwistが注入するプリキャッシュ対象の一覧。
+// 写真の認識の部品の取得と配信は、`sheet-parts`の偽物に差し替える。
+const parts = vi.hoisted(() => ({
+  prepare: vi.fn(async () => {}),
+  match: vi.fn(),
+}));
+vi.mock("@/sheet-parts", () => ({
+  PARTS_BASE: "/sheet-reading",
+  LATEST_PATH: "/sheet-reading/latest.json",
+  PREPARE_MESSAGE: "sheet-parts:prepare",
+  createBrowserPartsCache: () => parts,
+}));
+
 const MANIFEST: PrecacheEntry[] = [
   { url: "/rounds", revision: "abc123" },
   { url: "/_next/static/chunks/main.js", revision: null },
@@ -107,6 +119,53 @@ describe("sw", () => {
         // Given
         // When
         const handler = findHandler("/", "navigate");
+
+        // Then
+        expect(handler).toBeUndefined();
+      });
+    });
+
+    describe("写真の認識の部品", () => {
+      it("部品のパスのリクエストには、取得済みの部品を返す", async () => {
+        // Given
+        const stored = new Response("model");
+        parts.match.mockResolvedValue(stored);
+        const handler = findHandler(
+          "/sheet-reading/v1/model.onnx",
+        ) as RouteHandlerCallback;
+
+        // When
+        const response = await handler(
+          matchOptions("/sheet-reading/v1/model.onnx"),
+        );
+
+        // Then
+        expect(response).toBe(stored);
+        expect(parts.match).toHaveBeenCalledWith(
+          "/sheet-reading/v1/model.onnx",
+        );
+      });
+
+      it("取得し終えていない部品は、404で応える(準備中)", async () => {
+        // Given
+        parts.match.mockResolvedValue(undefined);
+        const handler = findHandler(
+          "/sheet-reading/manifest.json",
+        ) as RouteHandlerCallback;
+
+        // When
+        const response = await handler(
+          matchOptions("/sheet-reading/manifest.json"),
+        );
+
+        // Then
+        expect(response).toMatchObject({ status: 404 });
+      });
+
+      it("最新の版の一覧(latest.json)は、Service Workerが応えず、通信で取得する", () => {
+        // Given
+        // When
+        const handler = findHandler("/sheet-reading/latest.json");
 
         // Then
         expect(handler).toBeUndefined();

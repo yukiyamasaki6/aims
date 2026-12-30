@@ -199,4 +199,46 @@ describe("createRoundStart", () => {
       expect(view.state.distances).toEqual([]);
     });
   });
+
+  describe("startFromSheet", () => {
+    const distances = [
+      {
+        totalEnds: 1,
+        arrowsPerEnd: 3,
+        arrows: [{ endNumber: 1, shotNumber: 1, scoreStr: "X" }],
+      },
+    ];
+
+    it("開始の日付で、読んだ距離と矢のラウンドを作らせ、そのラウンドの詳細へ移る", async () => {
+      // Given
+      const { ledger, navigation, roundStart } = await setup();
+
+      // When
+      roundStart.startFromSheet(distances);
+
+      // Then
+      const [roundId] =
+        ledger.records.list()?.inProgress.map((r) => r.id) ?? [];
+      expect(navigation.go).toHaveBeenCalledExactlyOnceWith(roundPath(roundId));
+      const view = ledger.records.round(roundId);
+      if (view.kind !== "shown") throw new Error(view.kind);
+      expect(view.state.roundConfig.roundDate).toBe("2026-12-10");
+      expect(view.state.distances).toHaveLength(1);
+      expect(view.state.shots).toHaveLength(1);
+    });
+
+    it("作ったラウンドのIDを、移る前に知らせる", async () => {
+      // Given
+      const { navigation, roundStart } = await setup();
+      const onCreated = vi.fn(() => {
+        expect(navigation.go).not.toHaveBeenCalled();
+      });
+
+      // When
+      roundStart.startFromSheet(distances, onCreated);
+
+      // Then
+      expect(onCreated).toHaveBeenCalledOnce();
+    });
+  });
 });

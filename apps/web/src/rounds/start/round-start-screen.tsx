@@ -14,6 +14,7 @@ import {
 import { BackLink } from "../parts";
 import { useReference } from "../reference";
 import type { Preset } from "../rules";
+import { SheetReadingAction } from "../sheet-reading";
 import { presetListOf } from "./preset-list";
 import { PresetSections } from "./preset-sections";
 import { useRoundStart } from "./round-start-context";
@@ -139,6 +140,7 @@ function StartBar({ selected }: { selected: Preset | null }) {
             </span>
           </BusyButton>
         </div>
+        <SheetReadingAction start={roundStart.startFromSheet} />
       </div>
     </div>
   );

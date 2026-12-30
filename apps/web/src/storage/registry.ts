@@ -33,6 +33,13 @@ export function referenceName(
   return `aims:reference:${kind}:${userId}`;
 }
 
+export type SheetOriginsName = `aims:sheet-origins:${string}`;
+
+// 写真から作ったラウンドの出所(読んだ部品の版)の名前。利用者ごとに名前が違い、別の利用者は読めない。
+export function sheetOriginsName(userId: string): SheetOriginsName {
+  return `aims:sheet-origins:${userId}`;
+}
+
 export const STORAGE_REGISTRY = [
   {
     // ラウンドの記録。持ち主は`rounds/ledger`で、行ごとに利用者IDを持つ。持ち主が、保存とメモリの両方から消す。
@@ -47,6 +54,13 @@ export const STORAGE_REGISTRY = [
     onEraseUser: "erase",
     namesOf: (userId: string) =>
       REFERENCE_KINDS.map((kind) => referenceName(kind, userId)),
+  },
+  {
+    // 写真から作ったラウンドの出所(ラウンドのIDと、読んだ部品の版)。持ち主は`rounds/sheet-reading`で、名前に利用者IDを持つ。サインアウトでは消さず、退会で消す。
+    key: "aims:sheet-origins:<userId>",
+    places: ["localStorage"],
+    onEraseUser: "erase",
+    namesOf: (userId: string) => [sheetOriginsName(userId)],
   },
   {
     // アカウントの概要(ユーザー名を含む)。持ち主は`session`で、値に利用者IDを持つ(読むときに照合する)。サインアウトの通知でも消えるが、退会では通知を待たず消す。
@@ -92,7 +106,9 @@ type NameIn<P extends Place> = Row extends infer R
     ? P extends R["places"][number]
       ? R["key"] extends `aims:reference:${string}`
         ? ReferenceName
-        : R["key"]
+        : R["key"] extends `aims:sheet-origins:${string}`
+          ? SheetOriginsName
+          : R["key"]
       : never
     : never
   : never;

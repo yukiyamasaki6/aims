@@ -20,5 +20,9 @@ export default serwist({
   globPatterns: [...generateGlobPatterns(".next/"), ".next/static/**/*.woff2"],
   additionalPrecacheEntries: frameEntries,
   // 共有の画像は共有先が取得するもので、端末は使わない。Next.jsがstaticにも出力するため、既定の対象から除く。
-  globIgnores: [".next/static/media/opengraph-image.*"],
+  // 写真の認識の部品は、プリキャッシュに入れず、別のキャッシュに有効になった後で取得する(`sheet-parts`)。
+  globIgnores: [
+    ".next/static/media/opengraph-image.*",
+    "public/sheet-reading/**",
+  ],
 });

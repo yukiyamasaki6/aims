@@ -25,9 +25,11 @@ import {
   roundCreatedOperation,
   roundDisabledOperation,
   roundUpdatedOperation,
+  type SheetRoundInput,
   type ShotCell,
   type ShotValue,
   type SyncOperation,
+  sheetRoundOperations,
   shotOperation,
   shotValueAt,
   statusOperation,
@@ -130,6 +132,8 @@ export type RoundRecords = {
 
   // 意図(待ちを挟まない)。作成以外は、`round(roundId)`が`shown`のときに呼ぶ。そうでなければ投げる。
   create(input: NewRoundInput): { roundId: string };
+  // 写真から読んだラウンドを、ラウンド・距離・矢をまとめて足す(`rules`の`sheetRoundOperations`)。1回の保存で入る。
+  createFromSheet(input: SheetRoundInput): { roundId: string };
   setShot(
     roundId: string,
     cell: ShotCell,
@@ -602,6 +606,17 @@ export function createRecordsOwner(deps: RoundRecordsDeps): RoundRecords {
       const { roundId } = operation;
       records.set(roundId, appendPending(EMPTY_RECORD, [operation]));
       persist(roundId, [operation]);
+      changed(roundId);
+      return { roundId };
+    },
+    createFromSheet(input) {
+      const operations = sheetRoundOperations(input, newId, owner());
+      const [created] = operations;
+      if (created.type !== "round.created")
+        throw new Error("作成の操作が先頭にありません。");
+      const { roundId } = created;
+      records.set(roundId, appendPending(EMPTY_RECORD, operations));
+      persist(roundId, operations);
       changed(roundId);
       return { roundId };
     },
