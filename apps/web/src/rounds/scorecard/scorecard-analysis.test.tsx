@@ -1,5 +1,5 @@
-// 詳細の記録と分析の切り替えと、得点分布と得点推移の表示を、記録の持ち主の実物の上で確かめる。
-import { act, screen, within } from "@testing-library/react";
+// 詳細の記録と分析の切り替えと、得点分布、グルーピング、得点推移の表示を、記録の持ち主の実物の上で確かめる。
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import {
@@ -1071,7 +1071,7 @@ describe("分析の射手", () => {
 });
 
 describe("得点推移", () => {
-  it("得点分布の下に置き、はじめは「合計」で、途中のエンドにもエンドの合計を示す", async () => {
+  it("得点分布、グルーピングの下に置き、はじめは「合計」で、途中のエンドにもエンドの合計を示す", async () => {
     // Given
     const { user } = await openWith([{ scores: ["X", "9"] }]);
 
@@ -1084,6 +1084,7 @@ describe("得点推移", () => {
       .map((heading) => heading.textContent);
     expect(headings).toEqual([
       t("analysisChartHeading"),
+      t("analysisGroupingHeading"),
       t("analysisTrendHeading"),
     ]);
     expect(
@@ -1215,5 +1216,484 @@ describe("得点推移", () => {
         ["3-1", "14"],
       ]),
     );
+  });
+});
+
+// 着弾位置(cm、右と上が正)のある矢を、マスに書く。
+function place(
+  records: Records,
+  cell: ShotCell,
+  x: number,
+  y: number,
+  shooterNumber = 1,
+) {
+  records.setShot(CREATED_ROUND_ID, cell, {
+    scoreStr: "9",
+    scoreInt: 9,
+    shooterNumber,
+    x,
+    y,
+  });
+}
+
+const grouping = () =>
+  within(screen.getByRole("region", { name: t("analysisGroupingHeading") }));
+
+const dots = () => grouping().queryAllByTestId("analysis-grouping-shot");
+
+const ellipse = () => grouping().queryByTestId("analysis-grouping-ellipse");
+
+// グルーピングの下の、射数、集矢直径(長径と短径)、中心ずれ(左右と上下)。
+const groupingStats = () =>
+  ["count", "diameter", "offset"].map(
+    (id) => grouping().getByTestId(`analysis-grouping-${id}`).textContent,
+  );
+
+const groupingStatsOf = (
+  count: string,
+  [diameter, major, minor]: string[],
+  [offset, horizontal, vertical]: string[],
+) => [
+  `${t("analysisArrowCount")}${count}`,
+  `${t("analysisGroupingDiameter")}${diameter}${t("analysisGroupingMajor", { value: major })}${t("analysisGroupingMinor", { value: minor })}`,
+  `${t("analysisGroupingOffset")}${offset}${horizontal}${vertical}`,
+];
+
+const NO_SHIFT = [
+  t("analysisGroupingHorizontal", { value: "-" }),
+  t("analysisGroupingVertical", { value: "-" }),
+];
+
+// 1距離目の1エンド目に、位置の列の順に矢を置いて、分析を開く。
+async function openPlaced(positions: [number, number][]) {
+  const view = await renderScorecard({
+    prepare: (ledger) => {
+      createRound(ledger);
+      positions.forEach(([x, y], index) => {
+        place(ledger.records, cellOf(ledger.records, 1, index + 1), x, y);
+      });
+    },
+  });
+  await toAnalysis(view.user);
+  return view;
+}
+
+describe("グルーピング", () => {
+  // 群の中心(-9, -2)の周りの、横に±2、縦に±1の4本。G=3.04、長径=3.85、短径=1.92、中心ずれ=9.22である。
+  const LowerLeft: [number, number][] = [
+    [-11, -2],
+    [-7, -2],
+    [-9, -1],
+    [-9, -3],
+  ];
+  const mirrored = LowerLeft.map(([x, y]): [number, number] => [-x, -y]);
+
+  it.each([
+    [
+      "左下",
+      LowerLeft,
+      [
+        t("analysisGroupingLeft", { value: "9.0" }),
+        t("analysisGroupingDown", { value: "2.0" }),
+      ],
+    ],
+    [
+      "右上",
+      mirrored,
+      [
+        t("analysisGroupingRight", { value: "9.0" }),
+        t("analysisGroupingUp", { value: "2.0" }),
+      ],
+    ],
+  ])(
+    "%sに寄った矢の点、群の中心、楕円を描き、集矢直径と中心ずれの向きを示す",
+    async (_label, positions, shift) => {
+      // Given
+
+      // When
+      await openPlaced(positions);
+
+      // Then
+      expect(dots()).toHaveLength(4);
+      expect(
+        grouping().getByTestId("analysis-grouping-center"),
+      ).toBeInTheDocument();
+      expect(ellipse()).toBeInTheDocument();
+      expect(groupingStats()).toEqual(
+        groupingStatsOf("4", ["3.0", "3.8", "1.9"], ["9.2", ...shift]),
+      );
+    },
+  );
+
+  it("丸めて0.0になる向きは、左右、上下とだけ示す", async () => {
+    // Given
+
+    // When
+    await openPlaced([[0.02, -0.03]]);
+
+    // Then
+    expect(groupingStats()[2]).toBe(
+      `${t("analysisGroupingOffset")}0.0${t("analysisGroupingHorizontal", { value: "0.0" })}${t("analysisGroupingVertical", { value: "0.0" })}`,
+    );
+  });
+
+  const right3 = [
+    "3.0",
+    t("analysisGroupingRight", { value: "3.0" }),
+    t("analysisGroupingVertical", { value: "0.0" }),
+  ];
+
+  it.each([
+    [1, "1", ["-", "-", "-"], false],
+    [2, "2", ["4.7", "-", "-"], false],
+    [3, "3", ["3.3", "4.7", "0.0"], true],
+  ])(
+    "矢が%i本のとき、求められない値は「-」にし、楕円は3本以上で描く",
+    async (count, label, sizes, hasEllipse) => {
+      // Given
+      const positions: [number, number][] = [
+        [1, 0],
+        [5, 0],
+        [3, 0],
+      ];
+
+      // When
+      await openPlaced(positions.slice(0, count));
+
+      // Then
+      const [, diameter] = groupingStats();
+      expect([groupingStats()[0], diameter]).toEqual(
+        groupingStatsOf(label, sizes, right3).slice(0, 2),
+      );
+      expect(ellipse() !== null).toBe(hasEllipse);
+    },
+  );
+
+  it("テンキーで記録した矢は含めず、得点分布には含める", async () => {
+    // Given
+    const view = await renderScorecard({
+      prepare: (ledger) => {
+        createRound(ledger);
+        place(ledger.records, cellOf(ledger.records, 1, 1), 1, 0);
+        write(ledger.records, cellOf(ledger.records, 1, 2), "9");
+      },
+    });
+
+    // When
+    await toAnalysis(view.user);
+
+    // Then
+    expect(dots()).toHaveLength(1);
+    expect(groupingStats()[0]).toBe(arrows(1));
+    expect(total()).toHaveTextContent(arrows(2));
+  });
+
+  it.each([
+    ["矢が無い", {}],
+    ["着弾位置のある矢が無い", { scores: ["9"] }],
+    ["小計のみの距離だけである", { changes: { mode: "total" as const } }],
+  ])(
+    "%sときは、的の図を残して分析できる記録が無いことを示し、値を「-」にする",
+    async (_label, distance) => {
+      // Given
+      const { user } = await openWith([distance]);
+
+      // When
+      await toAnalysis(user);
+
+      // Then
+      expect(
+        grouping().getByRole("img", { name: t("analysisGroupingTarget") }),
+      ).toBeInTheDocument();
+      expect(grouping().getByText(t("analysisNoShots"))).toBeInTheDocument();
+      expect(dots()).toHaveLength(0);
+      expect(ellipse()).toBeNull();
+      expect(groupingStats()).toEqual(
+        groupingStatsOf("-", ["-", "-", "-"], ["-", ...NO_SHIFT]),
+      );
+    },
+  );
+
+  // 1・3距離目は70m、2距離目は50mである。射数と群の中心の横の位置で、対象の矢を見分ける。
+  async function openFiltered() {
+    const view = await renderScorecard({
+      prepare: (ledger) => {
+        const roundId = createRound(ledger);
+        ledger.records.addDistance(roundId);
+        ledger.records.addDistance(roundId);
+        const [, second] = distancesOf(ledger.records);
+        ledger.records.changeDistance(roundId, second.id, { distance: 50 });
+        const first = cellOf(ledger.records, 1, 1);
+        place(ledger.records, first, 1, 0);
+        place(ledger.records, { ...first, shotNumber: 2 }, 4, 0);
+        place(ledger.records, { ...first, endNumber: 2 }, 10, 0, 2);
+        place(ledger.records, cellOf(ledger.records, 2, 1), 7, 0);
+        place(ledger.records, cellOf(ledger.records, 3, 1), 21, 0);
+      },
+    });
+    await toFilter(view.user);
+    return view;
+  }
+
+  const counted = () => [
+    groupingStats()[0],
+    grouping().getByTestId("analysis-grouping-offset").textContent,
+  ];
+
+  const countedOf = (count: number, offset: string) => [
+    arrows(count),
+    `${t("analysisGroupingOffset")}${offset}${t("analysisGroupingRight", { value: offset })}${t("analysisGroupingVertical", { value: "0.0" })}`,
+  ];
+
+  it.each<[string, (user: User) => Promise<void>, number, string]>([
+    ["絞り込みが無い", async () => {}, 3, "5.0"],
+    ["エンドの2", (u) => pick(u, "analysisEnd", "2"), 1, "10.0"],
+    ["射順の1", (u) => pick(u, "analysisShotNumber", "1"), 2, "5.5"],
+    [
+      "射手の2",
+      async (u) => {
+        await u.click(
+          screen.getByRole("combobox", { name: t("analysisShooterLabel") }),
+        );
+        await u.click(
+          await screen.findByRole("option", {
+            name: t("shooterLabel", { number: "2" }),
+          }),
+        );
+      },
+      1,
+      "10.0",
+    ],
+    ["同じ条件の距離の追加", (u) => pressDistance(u, 3), 4, "9.0"],
+    ["条件の違う距離", (u) => pressDistance(u, 2), 1, "7.0"],
+  ])(
+    "%sでは、当てはまる矢で点と値を求める",
+    async (_label, choosing, count, offset) => {
+      // Given
+      const { user } = await openFiltered();
+
+      // When
+      await choosing(user);
+
+      // Then
+      expect(dots()).toHaveLength(count);
+      expect(counted()).toEqual(countedOf(count, offset));
+    },
+  );
+
+  it("分析を表示している間に書いた矢を、すぐ数える", async () => {
+    // Given
+    const { records } = await openPlaced([[1, 0]]);
+
+    // When
+    act(() => {
+      place(records, cellOf(records, 1, 2), 5, 0);
+    });
+
+    // Then
+    expect(dots()).toHaveLength(2);
+  });
+});
+
+describe("グルーピングの図の拡大と移動", () => {
+  // 図の画面上の矩形(左上(0,0)、幅300、高さ240)。jsdomは大きさを持たないため固定する。
+  const Area = { left: 0, top: 0, width: 300, height: 240 };
+  const Center = { x: 150, y: 120 };
+
+  beforeEach(() => {
+    const original = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        if (this.getAttribute("data-testid") !== "analysis-grouping-target") {
+          return original.call(this);
+        }
+        return {
+          ...Area,
+          x: Area.left,
+          y: Area.top,
+          right: Area.width,
+          bottom: Area.height,
+          toJSON: () => Area,
+        };
+      },
+    );
+  });
+
+  const figure = () => screen.getByTestId("analysis-grouping-target");
+
+  // 点の画面上の位置。
+  const places = () =>
+    dots().map((dot) => ({
+      x: Number.parseFloat(dot.style.left),
+      y: Number.parseFloat(dot.style.top),
+    }));
+
+  // 最初の2点の横の間隔。
+  const gap = () => {
+    const [first, second] = places();
+    return second.x - first.x;
+  };
+
+  const pointer = (
+    id: number,
+    x: number,
+    pointerType: "mouse" | "touch" = "touch",
+  ) => ({ pointerId: id, pointerType, button: 0, clientX: x, clientY: 120 });
+
+  // 中央の左右に置いた2本の指の間隔を、`from`から`to`にする。
+  function pinch(from: number, to: number) {
+    const ids = [11, 12];
+    const x = (spread: number, index: number) =>
+      Center.x + ((index === 0 ? -1 : 1) * spread) / 2;
+    ids.forEach((id, i) => {
+      fireEvent.pointerDown(figure(), pointer(id, x(from, i)));
+    });
+    ids.forEach((id, i) => {
+      fireEvent.pointerMove(figure(), pointer(id, x(to, i)));
+    });
+    ids.forEach((id, i) => {
+      fireEvent.pointerUp(figure(), pointer(id, x(to, i)));
+    });
+  }
+
+  function drag(from: number, to: number, kind: "mouse" | "touch", id = 1) {
+    fireEvent.pointerDown(figure(), pointer(id, from, kind));
+    fireEvent.pointerMove(figure(), pointer(id, to, kind));
+    fireEvent.pointerUp(figure(), pointer(id, to, kind));
+  }
+
+  // 既定の動きを打ち消さなければtrueを返す。
+  const wheel = (ctrlKey: boolean) =>
+    fireEvent.wheel(figure(), {
+      ctrlKey,
+      deltaY: -50,
+      clientX: Center.x,
+      clientY: Center.y,
+    });
+
+  const open = () =>
+    openPlaced([
+      [-10, 0],
+      [10, 0],
+    ]);
+
+  it("はじめは、的の外の遠い矢も図の中に入る", async () => {
+    // Given
+
+    // When
+    await openPlaced([
+      [-100, 90],
+      [100, -90],
+    ]);
+
+    // Then
+    for (const { x, y } of places()) {
+      expect(x).toBeGreaterThan(0);
+      expect(x).toBeLessThan(Area.width);
+      expect(y).toBeGreaterThan(0);
+      expect(y).toBeLessThan(Area.height);
+    }
+  });
+
+  it("二本指で広げると拡大し、縮めきるとはじめの表示に戻る", async () => {
+    // Given
+    await open();
+    const first = places();
+    const width = gap();
+
+    // When
+    pinch(50, 100);
+    const zoomed = gap();
+    pinch(200, 2);
+
+    // Then
+    expect(zoomed).toBeCloseTo(width * 2);
+    expect(places()).toEqual(first);
+  });
+
+  it("Ctrlを押したホイールで拡大し、拡大した図はマウスのドラッグで動く", async () => {
+    // Given
+    await open();
+    const width = gap();
+
+    // When
+    const kept = wheel(true);
+    const before = places()[0];
+    drag(150, 180, "mouse");
+
+    // Then
+    expect(kept).toBe(false);
+    expect(gap()).toBeGreaterThan(width);
+    expect(places()[0].x).toBeCloseTo(before.x + 30);
+  });
+
+  it("一本指のなぞりと修飾キーの無いホイールは、図を変えず、画面のスクロールに残す", async () => {
+    // Given
+    await open();
+    pinch(50, 100);
+    const before = places();
+
+    // When
+    drag(150, 200, "touch");
+    const passed = wheel(false);
+
+    // Then
+    expect(places()).toEqual(before);
+    expect(passed).toBe(true);
+  });
+
+  it.each([
+    [1, true],
+    [2, false],
+  ])(
+    "指%i本のtouchmoveが画面に渡るかは、本数で決まる",
+    async (fingers, passed) => {
+      // Given
+      await open();
+
+      // When
+      const result = fireEvent.touchMove(figure(), {
+        touches: Array.from({ length: fingers }, () => ({})),
+      });
+
+      // Then
+      expect(result).toBe(passed);
+    },
+  );
+
+  it("拡大は、絞り込みと同じ条件の距離の追加では保ち、条件の違う距離への切り替えと記録への切り替えではじめに戻る", async () => {
+    // Given
+    const view = await renderScorecard({
+      prepare: (ledger) => {
+        const roundId = createRound(ledger);
+        ledger.records.addDistance(roundId);
+        ledger.records.addDistance(roundId);
+        const [, second] = distancesOf(ledger.records);
+        ledger.records.changeDistance(roundId, second.id, { distance: 50 });
+        for (const distance of [1, 2]) {
+          const first = cellOf(ledger.records, distance, 1);
+          place(ledger.records, first, -10, 0);
+          place(ledger.records, { ...first, shotNumber: 2 }, 10, 0);
+        }
+      },
+    });
+    await toFilter(view.user);
+    const width = gap();
+    pinch(50, 100);
+
+    // When
+    await pick(view.user, "analysisEnd", "1");
+    await pressDistance(view.user, 3);
+    const kept = gap();
+    await pressDistance(view.user, 2);
+    const changed = gap();
+    pinch(50, 100);
+    await toRecord(view.user);
+    await toAnalysis(view.user);
+
+    // Then
+    expect(kept).toBeCloseTo(width * 2);
+    expect(changed).toBeCloseTo(width);
+    expect(gap()).toBeCloseTo(width);
   });
 });

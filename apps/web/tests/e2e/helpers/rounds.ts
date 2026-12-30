@@ -56,6 +56,9 @@ export async function createRound(input: {
     scoreStr: string;
     scoreInt: number;
     shooterNumber?: number;
+    // 着弾位置(cm、右と上が正)。テンキーで記録した矢は省く。
+    x?: number;
+    y?: number;
   }[];
 }): Promise<string> {
   const { supabase } = await signInAsTestUser(input.email);
@@ -104,6 +107,8 @@ export async function createRoundWithClient(
         score_str: s.scoreStr,
         score_int: s.scoreInt,
         shooter_number: s.shooterNumber ?? 1,
+        x: s.x ?? null,
+        y: s.y ?? null,
       })),
     });
     if (shotsError) {

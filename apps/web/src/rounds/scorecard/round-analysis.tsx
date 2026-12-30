@@ -8,11 +8,12 @@ import {
   scoreDistribution,
   type TargetFaceOption,
 } from "../rules";
+import { GroupingChart } from "./grouping-chart";
 import { ScoreChart } from "./score-chart";
 import { TrendChart } from "./trend-chart";
 import type { useAnalysisSelection } from "./use-analysis-selection";
 
-// ラウンドの分析の表示。対象の距離の見出しと、分析条件で絞った矢の分析機能(得点分布、得点推移)を置く。分析機能は矢を絞り込まない。
+// ラウンドの分析の表示。対象の距離の見出しと、分析条件で絞った矢の分析機能(得点分布、グルーピング、得点推移)を置く。分析機能は矢を絞り込まない。
 export function RoundAnalysis({
   state,
   targetFaces,
@@ -34,13 +35,14 @@ export function RoundAnalysis({
       scoredIds.has(s.distance_id) &&
       (shooter === null || s.shooter_number === shooter),
   );
+  const countedShots = targetShots.filter(
+    (s) =>
+      (shotNumbers.length === 0 || shotNumbers.includes(s.shot_number)) &&
+      (endNumbers.length === 0 || endNumbers.includes(s.end_number)),
+  );
   const { rows, total } = scoreDistribution(
     face === "missing" ? undefined : face,
-    targetShots.filter(
-      (s) =>
-        (shotNumbers.length === 0 || shotNumbers.includes(s.shot_number)) &&
-        (endNumbers.length === 0 || endNumbers.includes(s.end_number)),
-    ),
+    countedShots,
   );
   // 数える矢が無いときは、グラフの場所に理由を示す。
   const notice = total === 0 ? t("analysisNoShots") : null;
@@ -76,25 +78,36 @@ export function RoundAnalysis({
           totalEnds={sameEnds ? first.total_ends : undefined}
         />
       </div>
-      <ScoreChart
-        rows={rows}
-        notice={notice}
-        total={total}
-        measure={selection.measure}
-        onMeasureChange={selection.setMeasure}
-      />
-      <TrendChart
-        ends={endScores(scored, state.shots, {
-          shooter,
-          endNumbers,
-          shotNumbers,
-        })}
-        cellsPerEnd={cellsPerEnd}
-        distanceNumbers={distanceNumbers}
-        notice={notice}
-        measure={selection.trendMeasure}
-        onMeasureChange={selection.setTrendMeasure}
-      />
+      {/* 枠は、最小の幅(375pxの画面の枠の幅)を保って、入るだけ横に並べる。高さは、横に並んだ枠だけが揃う。 */}
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,19.4375rem),1fr))] gap-6">
+        <ScoreChart
+          rows={rows}
+          notice={notice}
+          total={total}
+          measure={selection.measure}
+          onMeasureChange={selection.setMeasure}
+        />
+        {face !== "missing" && (
+          // 距離(m)か的が変わったら作り直し、図の拡大と位置をはじめに戻す。
+          <GroupingChart
+            key={`${first.target_face_id}:${first.distance ?? first.id}`}
+            face={{ ...face, format: state.roundConfig.format }}
+            shots={countedShots}
+          />
+        )}
+        <TrendChart
+          ends={endScores(scored, state.shots, {
+            shooter,
+            endNumbers,
+            shotNumbers,
+          })}
+          cellsPerEnd={cellsPerEnd}
+          distanceNumbers={distanceNumbers}
+          notice={notice}
+          measure={selection.trendMeasure}
+          onMeasureChange={selection.setTrendMeasure}
+        />
+      </div>
     </div>
   );
 }

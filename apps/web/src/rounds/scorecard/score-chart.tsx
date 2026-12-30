@@ -1,4 +1,5 @@
 import { useTranslations } from "next-intl";
+import { SegmentedControl } from "@/ui";
 import { type scoreDistribution, scoreStatistics } from "../rules";
 import { ChartCard, ChartNotice, ChartStats } from "./chart-card";
 import { formatAverage } from "./score-colors";
@@ -47,18 +48,22 @@ export function ScoreChart({
   return (
     <ChartCard
       title={t("analysisChartHeading")}
-      measureLabel={t("analysisMeasureLabel")}
-      measures={MEASURES.map((value) => ({
-        value,
-        label: t(`analysisMeasure.${value}`),
-      }))}
-      measure={measure}
-      onMeasureChange={onMeasureChange}
-      measureTestId="analysis-measure"
+      control={
+        <SegmentedControl
+          label={t("analysisMeasureLabel")}
+          options={MEASURES.map((value) => ({
+            value,
+            label: t(`analysisMeasure.${value}`),
+          }))}
+          value={measure}
+          onChange={onMeasureChange}
+          testId="analysis-measure"
+        />
+      }
     >
       {/* 上の余白は最大の棒の値、下の余白は点数の行が使う。 */}
       <div className="pt-5 pb-6 text-xs tabular-nums">
-        <div className="relative h-40 border-b">
+        <div className="relative h-49 border-b">
           <ul className="absolute inset-0 flex">
             {columns.map((c) => (
               <li
