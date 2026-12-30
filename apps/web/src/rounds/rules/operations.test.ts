@@ -643,6 +643,34 @@ describe("sheetRoundOperations", () => {
     ]);
   });
 
+  it("読めた種別・弓種・距離・的は、作成の操作に入れ、距離が読めた距離は設定済みにする", () => {
+    // Given
+    const read = {
+      roundDate: "2026-12-10",
+      format: "indoor",
+      bowType: "compound",
+      distances: [
+        {
+          distance: 18,
+          targetFaceId: "face-x",
+          totalEnds: 1,
+          arrowsPerEnd: 3,
+          arrows: [],
+        },
+      ],
+    };
+
+    // When
+    const [created] = sheetRoundOperations(read, idSource(), "user-1");
+
+    // Then
+    expect(created).toMatchObject({
+      format: "indoor",
+      bowType: "compound",
+      distances: [{ distance: 18, isMarked: true, targetFaceId: "face-x" }],
+    });
+  });
+
   it("操作のIDは、全て異なる", () => {
     // Given
 

@@ -1,34 +1,40 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { IntlTestProvider } from "@/i18n/intl-test-helpers";
 import { translatorFor } from "@/i18n/translator-test-helpers";
 import { createSheetOrigins } from "./sheet-origins";
-import type { SheetReading, SheetReadResult } from "./sheet-reading";
+import type {
+  GpuSupport,
+  SheetReading,
+  SheetReadResult,
+} from "./sheet-reading";
 import { SheetReadingAction } from "./sheet-reading-action";
 import { SheetReadingProvider } from "./sheet-reading-context";
+import type { SheetRead } from "./sheet-round";
 
 const t = translatorFor("rounds");
 
-const DISTANCES = [
-  {
-    totalEnds: 1,
-    arrowsPerEnd: 3,
-    arrows: [{ endNumber: 1, shotNumber: 1, scoreStr: "X" }],
-  },
-];
+const READ: SheetRead = {
+  arrows: new Array<number>(144).fill(12),
+  format: "outdoor",
+  bow: "recurve",
+  units: [],
+  date: null,
+};
 
 function setup(options: {
+  support?: GpuSupport;
   versions?: (string | null)[];
   result?: SheetReadResult | Error;
 }) {
   const versions = [...(options.versions ?? ["v1"])];
-  const requestPreparation = vi.fn();
+  const requestPreparation = vi.fn(async () => {});
+  const warmUp = vi.fn(async () => {});
+  const release = vi.fn();
   const read = vi.fn(async (): Promise<SheetReadResult> => {
     if (options.result instanceof Error) throw options.result;
-    return (
-      options.result ?? { kind: "read", distances: DISTANCES, version: "v1" }
-    );
+    return options.result ?? { kind: "read", read: READ, version: "v1" };
   });
   const record = vi.fn();
   const reading: SheetReading = {
@@ -43,7 +49,10 @@ function setup(options: {
     },
     version: async () =>
       versions.length > 1 ? (versions.shift() ?? null) : versions[0],
+    support: async () => options.support ?? "fp32",
     requestPreparation,
+    warmUp,
+    release,
     read,
   };
   const start = vi.fn(async (_d: unknown, onCreated?: (id: string) => void) => {
@@ -57,7 +66,7 @@ function setup(options: {
       </SheetReadingProvider>
     </IntlTestProvider>,
   );
-  return { read, record, start, requestPreparation };
+  return { read, record, start, requestPreparation, warmUp, release };
 }
 
 const photo = () => new File(["x"], "sheet.jpg", { type: "image/jpeg" });
@@ -73,8 +82,8 @@ describe("SheetReadingAction", () => {
     });
 
     // Then
-    expect(requestPreparation).toHaveBeenCalled();
     expect(preparing).toBeDisabled();
+    await waitFor(() => expect(requestPreparation).toHaveBeenCalled());
     expect(
       await screen.findByRole("button", { name: t("sheetReadStart") }),
     ).toBeEnabled();
@@ -91,7 +100,7 @@ describe("SheetReadingAction", () => {
     // Then
     await waitFor(() => expect(start).toHaveBeenCalledOnce());
     expect(read).toHaveBeenCalledOnce();
-    expect(start.mock.calls[0][0]).toEqual(DISTANCES);
+    expect(start.mock.calls[0][0]).toEqual(READ);
     expect(record).toHaveBeenCalledWith("round-1", "v1");
   });
 
@@ -119,5 +128,31 @@ describe("SheetReadingAction", () => {
     // Then
     expect(await screen.findByText(t("sheetReadFailed"))).toBeInTheDocument();
     expect(start).not.toHaveBeenCalled();
+  });
+
+  it("準備が終わったら、認識の用意を先に済ませ、画面を離れたら手放す", async () => {
+    // Given
+    const { warmUp, release } = setup({});
+
+    // When
+    await screen.findByRole("button", { name: t("sheetReadStart") });
+    cleanup();
+
+    // Then
+    expect(warmUp).toHaveBeenCalled();
+    expect(release).toHaveBeenCalled();
+  });
+
+  it("WebGPUを使えない端末では、使えないと伝え、部品の取得も求めず、押せない", async () => {
+    // Given
+    const { requestPreparation } = setup({ support: "none" });
+
+    // When
+    const notice = await screen.findByText(t("sheetReadUnsupported"));
+
+    // Then
+    expect(notice).toBeInTheDocument();
+    expect(requestPreparation).not.toHaveBeenCalled();
+    expect(screen.getByTestId("sheet-read-button")).toBeDisabled();
   });
 });

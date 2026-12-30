@@ -4,16 +4,17 @@ import { roundPath } from "@/routes";
 import type { PageNavigation } from "@/shell";
 import type { Clock } from "@/signals";
 import type { RoundRecords } from "../ledger";
-import type { NewRoundInput, Preset, SheetRoundInput } from "../rules";
+import type { NewRoundInput, Preset } from "../rules";
+import { type SheetRead, sheetRoundOf } from "../sheet-reading";
 
 export type RoundStart = {
   // 選んだプリセット(無ければnull)でラウンドを開始し、詳細の画面へ移る。移ったら真、移らないと決まったら偽で解決する。
   start(preset: Preset | null): Promise<boolean>;
   // 種別と弓種を既定値にした近射のラウンドを開始し、詳細の画面へ移る。
   startBlankBale(): Promise<boolean>;
-  // 写真から読んだ距離と矢で、屋外・リカーブのラウンドを開始し、詳細の画面へ移る。作ったラウンドのIDは、移る前に`onCreated`へ渡す。
+  // 写真の読みの結果(種別、弓種、距離、的、矢、日付)でラウンドを開始し、詳細の画面へ移る。作ったラウンドのIDは、移る前に`onCreated`へ渡す。
   startFromSheet(
-    distances: SheetRoundInput["distances"],
+    read: SheetRead,
     onCreated?: (roundId: string) => void,
   ): Promise<boolean>;
 };
@@ -40,11 +41,10 @@ export function createRoundStart(deps: {
   }
   const roundDate = () => roundDateOf(clock.now(), clock.utcOffsetMinutes());
   return {
-    startFromSheet(distances, onCreated) {
-      const { roundId } = records.createFromSheet({
-        roundDate: roundDate(),
-        distances,
-      });
+    startFromSheet(read, onCreated) {
+      const round = sheetRoundOf(read, roundDate());
+      if (round === null) return Promise.resolve(false);
+      const { roundId } = records.createFromSheet(round);
       onCreated?.(roundId);
       return pageNavigation.go(roundPath(roundId));
     },

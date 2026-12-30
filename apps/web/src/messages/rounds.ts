@@ -16,6 +16,8 @@ export const rounds = {
   startBlankBale: "射数のみ記録",
   sheetReadStart: "写真から記録",
   sheetReadPreparing: "写真から記録(準備中)",
+  sheetReadUnsupported:
+    "この端末では、写真から記録を使えません。手入力で記録できます。",
   sheetReadPreparingNotice:
     "写真の読み取りの準備をしています。終わるまでお待ちください。",
   sheetReadReading: "写真を読み取っています。",

@@ -22,14 +22,18 @@ export function createBrowserPartsCache(): PartsCache {
 }
 
 // 画面から、Service Workerに部品の取得を求める。Service Workerが無い環境では何もしない。
-export async function requestPartsPreparation(): Promise<void> {
+export async function requestPartsPreparation(group: string): Promise<void> {
   if (!("serviceWorker" in navigator)) return;
   const registration = await navigator.serviceWorker.ready;
-  registration.active?.postMessage({ type: PREPARE_MESSAGE });
+  registration.active?.postMessage({ type: PREPARE_MESSAGE, group });
 }
 
-// 使える部品の版。取得し終えていなければnull(準備中)。
-export async function readPartsManifest(): Promise<PartsManifest | null> {
+// 使える部品の版。組を取得し終えていなければnull(準備中)。
+export async function readPartsManifest(
+  group: string,
+): Promise<PartsManifest | null> {
   const response = await fetch(MANIFEST_PATH);
-  return response.ok ? ((await response.json()) as PartsManifest) : null;
+  if (!response.ok) return null;
+  const manifest = (await response.json()) as PartsManifest;
+  return manifest.fetched === group ? manifest : null;
 }

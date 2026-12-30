@@ -8,6 +8,7 @@ import {
   startRecords,
 } from "../ledger/round-records-test-helpers";
 import type { Preset } from "../rules";
+import type { SheetRead } from "../sheet-reading";
 import { createRoundStart } from "./round-start";
 
 const A1 = "a1000000-0000-0000-0000-000000000001";
@@ -201,20 +202,23 @@ describe("createRoundStart", () => {
   });
 
   describe("startFromSheet", () => {
-    const distances = [
-      {
-        totalEnds: 1,
-        arrowsPerEnd: 3,
-        arrows: [{ endNumber: 1, shotNumber: 1, scoreStr: "X" }],
-      },
-    ];
+    // 1区画の1行目の1射目に10を読んだ写真。
+    const arrows = new Array<number>(144).fill(12);
+    arrows[0] = 1;
+    const read: SheetRead = {
+      arrows,
+      format: "indoor",
+      bow: "compound",
+      units: [{ index: 0, distance: 18, face: "Indoor 60cm Compound" }],
+      date: null,
+    };
 
-    it("開始の日付で、読んだ距離と矢のラウンドを作らせ、そのラウンドの詳細へ移る", async () => {
+    it("開始の日付で、読んだ種別・弓種・距離・的・矢のラウンドを作らせ、そのラウンドの詳細へ移る", async () => {
       // Given
       const { ledger, navigation, roundStart } = await setup();
 
       // When
-      roundStart.startFromSheet(distances);
+      roundStart.startFromSheet(read);
 
       // Then
       const [roundId] =
@@ -222,8 +226,12 @@ describe("createRoundStart", () => {
       expect(navigation.go).toHaveBeenCalledExactlyOnceWith(roundPath(roundId));
       const view = ledger.records.round(roundId);
       if (view.kind !== "shown") throw new Error(view.kind);
-      expect(view.state.roundConfig.roundDate).toBe("2026-12-10");
-      expect(view.state.distances).toHaveLength(1);
+      expect(view.state.roundConfig).toMatchObject({
+        roundDate: "2026-12-10",
+        format: "indoor",
+        bowType: "compound",
+      });
+      expect(view.state.distances).toMatchObject([{ distance: 18 }]);
       expect(view.state.shots).toHaveLength(1);
     });
 
@@ -235,10 +243,26 @@ describe("createRoundStart", () => {
       });
 
       // When
-      roundStart.startFromSheet(distances, onCreated);
+      roundStart.startFromSheet(read, onCreated);
 
       // Then
       expect(onCreated).toHaveBeenCalledOnce();
+    });
+
+    it("矢が読めていなければ、ラウンドを作らず、移らない", async () => {
+      // Given
+      const { ledger, navigation, roundStart } = await setup();
+
+      // When
+      const moved = await roundStart.startFromSheet({
+        ...read,
+        arrows: new Array<number>(144).fill(12),
+      });
+
+      // Then
+      expect(moved).toBe(false);
+      expect(navigation.go).not.toHaveBeenCalled();
+      expect(ledger.records.list()?.inProgress).toEqual([]);
     });
   });
 });

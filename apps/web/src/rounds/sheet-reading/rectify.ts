@@ -59,7 +59,7 @@ function cross(a: Vec3, b: Vec3): Vec3 {
 
 // 双一次の縮小(元の大きさ以下だけ)。画素の中心を合わせる。
 function resizeBilinear(
-  src: Float32Array,
+  src: Uint8Array | Float32Array,
   sw: number,
   sh: number,
   dw: number,
@@ -84,6 +84,33 @@ function resizeBilinear(
     }
   }
   return out;
+}
+
+// 小さい方からk番目(0始まり)の値。配列は並べ替えずに、写しで選ぶ(クイックセレクト)。
+function nthSmallest(values: Float32Array, k: number): number {
+  const a = Float32Array.from(values);
+  let lo = 0;
+  let hi = a.length - 1;
+  while (lo < hi) {
+    const pivot = a[(lo + hi) >> 1];
+    let i = lo;
+    let j = hi;
+    while (i <= j) {
+      while (a[i] < pivot) i++;
+      while (a[j] > pivot) j--;
+      if (i <= j) {
+        const tmp = a[i];
+        a[i] = a[j];
+        a[j] = tmp;
+        i++;
+        j--;
+      }
+    }
+    if (k <= j) hi = j;
+    else if (k >= i) lo = i;
+    else break;
+  }
+  return a[k];
 }
 
 // ガウス核(σ=1、半径4)。orderが1なら微分(中心の差で、右が大きいと正)。
@@ -112,15 +139,22 @@ function convolve(
     while (v < 0 || v >= n) v = v < 0 ? -v - 1 : 2 * n - v - 1;
     return v;
   };
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
+  const length = axis === 0 ? w : h;
+  const stride = axis === 0 ? 1 : w;
+  // 位置ごとの参照元(折り返し済み)を、1本の線ぶんだけ先に用意する。
+  const index = new Int32Array((length + 2 * radius) * 1);
+  for (let i = 0; i < length + 2 * radius; i++)
+    index[i] = reflect(i - radius, length) * stride;
+  const taps = weights.length;
+  const lines = axis === 0 ? h : w;
+  const lineStride = axis === 0 ? w : 1;
+  for (let line = 0; line < lines; line++) {
+    const base = line * lineStride;
+    for (let i = 0; i < length; i++) {
       let sum = 0;
-      for (let k = -radius; k <= radius; k++) {
-        const sx = axis === 0 ? reflect(x + k, w) : x;
-        const sy = axis === 1 ? reflect(y + k, h) : y;
-        sum += weights[k + radius] * src[sy * w + sx];
-      }
-      out[y * w + x] = sum;
+      for (let k = 0; k < taps; k++)
+        sum += weights[k] * src[base + index[i + k]];
+      out[base + i * stride] = sum;
     }
   }
   return out;
@@ -198,16 +232,19 @@ export function estimateHomography(image: Gray): Matrix {
   const shrink = Math.min(1, WORK_SIDE / Math.max(h, w));
   const sw = Math.max(1, Math.round(w * shrink));
   const sh = Math.max(1, Math.round(h * shrink));
-  const g = resizeBilinear(Float32Array.from(image.data), w, h, sw, sh);
+  const g = resizeBilinear(image.data, w, h, sw, sh);
   const d1 = kernel(1);
   const d0 = kernel(0);
   const gx = convolve(convolve(g, sw, sh, 1, d0), sw, sh, 0, d1);
   const gy = convolve(convolve(g, sw, sh, 0, d0), sw, sh, 1, d1);
   const n = sw * sh;
   const magnitude = new Float32Array(n);
-  for (let i = 0; i < n; i++) magnitude[i] = Math.hypot(gx[i], gy[i]);
-  const sorted = Float32Array.from(magnitude).sort();
-  const threshold = Math.max(4, sorted[Math.floor(0.85 * (n - 1))]);
+  for (let i = 0; i < n; i++)
+    magnitude[i] = Math.sqrt(gx[i] * gx[i] + gy[i] * gy[i]);
+  const threshold = Math.max(
+    4,
+    nthSmallest(magnitude, Math.floor(0.85 * (n - 1))),
+  );
   const ux = new Float32Array(n);
   const uy = new Float32Array(n);
   const xs: number[] = [];
@@ -257,7 +294,7 @@ export function estimateHomography(image: Gray): Matrix {
       const y = py[i] + d * N[i][0];
       const qx = sample(gx, sw, sh, x, y);
       const qy = sample(gy, sw, sh, x, y);
-      const strength = Math.hypot(qx, qy);
+      const strength = Math.sqrt(qx * qx + qy * qy);
       const cos = Math.min(
         Math.max((qx * N[i][0] + qy * N[i][1]) / (strength + 1e-9), 0),
         1,
@@ -312,7 +349,7 @@ export function estimateHomography(image: Gray): Matrix {
       for (let i = 0; i < m; i++) {
         const dx = v[0] - v[2] * P[i][0];
         const dy = v[1] - v[2] * P[i][1];
-        const length = Math.hypot(dx, dy) + 1e-9;
+        const length = Math.sqrt(dx * dx + dy * dy) + 1e-9;
         const residual =
           (lines[i][0] * v[0] + lines[i][1] * v[1] + lines[i][2] * v[2]) /
           length;
@@ -423,27 +460,27 @@ export function rectifyToSquare(image: Gray, side: number): Uint8Array {
   const back = inverse(homography);
   const out = new Uint8Array(side * side);
   const scale = long / side;
-  const src = Float32Array.from(image.data);
+  const src = image.data;
+  const [m0, m1, m2, m3, m4, m5, m6, m7, m8] = back;
   for (let v = 0; v < side; v++) {
+    const y0 = (v + 0.5) * scale;
     for (let u = 0; u < side; u++) {
-      const [x, y] = transformPoint(back, [
-        (u + 0.5) * scale,
-        (v + 0.5) * scale,
-      ]);
-      const px = x - 0.5;
-      const py = y - 0.5;
-      out[v * side + u] =
-        px < -0.5 || py < -0.5 || px > w - 0.5 || py > h - 0.5
-          ? 0
-          : Math.round(
-              sample(
-                src,
-                w,
-                h,
-                Math.min(Math.max(px, 0), w - 1),
-                Math.min(Math.max(py, 0), h - 1),
-              ),
-            );
+      const x0 = (u + 0.5) * scale;
+      const wz = m6 * x0 + m7 * y0 + m8;
+      const px = (m0 * x0 + m1 * y0 + m2) / wz - 0.5;
+      const py = (m3 * x0 + m4 * y0 + m5) / wz - 0.5;
+      if (px < -0.5 || py < -0.5 || px > w - 0.5 || py > h - 0.5) continue;
+      const fx = px < 0 ? 0 : px > w - 1 ? w - 1 : px;
+      const fy = py < 0 ? 0 : py > h - 1 ? h - 1 : py;
+      const ix = Math.floor(fx);
+      const iy = Math.floor(fy);
+      const jx = ix + 1 < w ? ix + 1 : w - 1;
+      const jy = iy + 1 < h ? iy + 1 : h - 1;
+      const tx = fx - ix;
+      const ty = fy - iy;
+      const top = src[iy * w + ix] * (1 - tx) + src[iy * w + jx] * tx;
+      const bottom = src[jy * w + ix] * (1 - tx) + src[jy * w + jx] * tx;
+      out[v * side + u] = Math.round(top * (1 - ty) + bottom * ty);
     }
   }
   return out;

@@ -95,6 +95,41 @@ describe("sw", () => {
     expect(sw.addEventListeners).toHaveBeenCalledOnce();
   });
 
+  describe("写真の認識の部品の取得の要求", () => {
+    function send(data: unknown) {
+      const waitUntil = vi.fn();
+      const event = Object.assign(new MessageEvent("message", { data }), {
+        waitUntil,
+      });
+      self.dispatchEvent(event);
+      return waitUntil;
+    }
+
+    it("組を指した要求を受けたら、その組の部品を取得する", () => {
+      // Given
+      parts.prepare.mockClear();
+
+      // When
+      const waitUntil = send({ type: "sheet-parts:prepare", group: "fp32" });
+
+      // Then
+      expect(parts.prepare).toHaveBeenCalledWith("fp32");
+      expect(waitUntil).toHaveBeenCalledOnce();
+    });
+
+    it("組のない要求と、別の種類のメッセージでは、取得しない", () => {
+      // Given
+      parts.prepare.mockClear();
+
+      // When
+      send({ type: "sheet-parts:prepare" });
+      send({ type: "other", group: "fp32" });
+
+      // Then
+      expect(parts.prepare).not.toHaveBeenCalled();
+    });
+  });
+
   describe("ランタイムキャッシュ", () => {
     describe("画面の枠のナビゲーション", () => {
       // 枠の対応の詳細は、経路表の判定(routes.test.ts)が確かめる。

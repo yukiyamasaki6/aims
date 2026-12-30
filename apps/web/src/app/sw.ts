@@ -61,11 +61,12 @@ const serwist: Serwist = new Serwist({
 
 serwist.addEventListeners();
 
-// 取得の失敗は、次の要求(画面を開いたとき)で取り直す。
-const prepareParts = () => parts.prepare().catch(() => {});
-self.addEventListener("activate", () => {
-  void prepareParts();
-});
+// 部品は、端末が使える画面から、必要な組を指して求められたときだけ取得する(WebGPUを使えない端末では取得しない)。
 self.addEventListener("message", (event) => {
-  if (event.data?.type === PREPARE_MESSAGE) event.waitUntil(prepareParts());
+  if (
+    event.data?.type !== PREPARE_MESSAGE ||
+    typeof event.data.group !== "string"
+  )
+    return;
+  event.waitUntil(parts.prepare(event.data.group).catch(() => {}));
 });

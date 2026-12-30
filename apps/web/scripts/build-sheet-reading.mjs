@@ -1,7 +1,7 @@
 // 写真の認識の部品を、配信の置き場(public/sheet-reading)に作る(`pnpm build`・`pnpm preview`の前段)。
-// 部品は、認識のWorker(コードと実行環境のJSを1つに束ねたもの)、実行環境のWebAssembly、モデルの3つである。
-// 版は、3つのファイルの内容のハッシュから決める。最新の版の一覧(latest.json)は、Service Workerが取得の対象を知るために読む。
-// モデルは既定で半精度(sheet-reading-model/model.onnx)。環境変数SHEET_READING_MODELに別のONNXのパスを渡すと、それを使う(単精度への切り替え)。
+// 部品は、認識のWorker(コードと実行環境のJSを1つに束ねたもの)、実行環境のWebAssembly(WebGPU用)、モデル(半精度と単精度)である。
+// モデルは精度ごとの組(group)に分け、端末のWebGPUが半精度に対応するときだけ半精度を、そうでなければ単精度を取得する。
+// 版は、全ファイルの内容のハッシュから決める。最新の版の一覧(latest.json)は、Service Workerが取得の対象を知るために読む。
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -10,13 +10,8 @@ import { build } from "esbuild";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = path.join(root, "public", "sheet-reading");
-const modelPath =
-  process.env.SHEET_READING_MODEL ??
-  path.join(root, "sheet-reading-model", "model.onnx");
-const wasmPath = path.join(
-  root,
-  "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
-);
+const models = path.join(root, "sheet-reading-model");
+const wasmName = "ort-wasm-simd-threaded.asyncify.wasm";
 
 const bundle = await build({
   entryPoints: [
@@ -27,26 +22,38 @@ const bundle = await build({
   format: "esm",
   platform: "browser",
   target: "es2022",
-  minify: true,
+  minify: !process.env.NO_MINIFY,
 });
 
 const contents = {
-  "worker.js": Buffer.from(bundle.outputFiles[0].contents),
-  "ort-wasm-simd-threaded.wasm": fs.readFileSync(wasmPath),
-  "model.onnx": fs.readFileSync(modelPath),
+  "worker.js": { body: Buffer.from(bundle.outputFiles[0].contents) },
+  [wasmName]: {
+    body: fs.readFileSync(
+      path.join(root, "node_modules/onnxruntime-web/dist", wasmName),
+    ),
+  },
+  "model-fp16.onnx": {
+    body: fs.readFileSync(path.join(models, "model-fp16.onnx")),
+    group: "fp16",
+  },
+  "model-fp32.onnx": {
+    body: fs.readFileSync(path.join(models, "model-fp32.onnx")),
+    group: "fp32",
+  },
 };
 const sha256 = (buffer) => createHash("sha256").update(buffer).digest("hex");
-const files = Object.entries(contents).map(([name, buffer]) => ({
+const files = Object.entries(contents).map(([name, { body, group }]) => ({
   name,
-  size: buffer.byteLength,
-  hash: sha256(buffer),
+  size: body.byteLength,
+  hash: sha256(body),
+  ...(group ? { group } : {}),
 }));
 const version = sha256(files.map((f) => f.hash).join()).slice(0, 12);
 
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(path.join(out, version), { recursive: true });
-for (const [name, buffer] of Object.entries(contents)) {
-  fs.writeFileSync(path.join(out, version, name), buffer);
+for (const [name, { body }] of Object.entries(contents)) {
+  fs.writeFileSync(path.join(out, version, name), body);
 }
 fs.writeFileSync(
   path.join(out, "latest.json"),

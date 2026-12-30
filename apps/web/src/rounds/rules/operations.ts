@@ -168,7 +168,13 @@ export function roundCreatedOperation(
 // 写真から読んだラウンド。距離ごとに、構成(総エンド数と射数/エンド)と、読めた矢(マスと点数の文字列)を持つ。距離(m)と的は決めない。
 export type SheetRoundInput = {
   roundDate: string;
+  // 種別と弓種。読めなければ省き、屋外・リカーブにする。
+  format?: string;
+  bowType?: string;
   distances: {
+    // 距離(m)と的のID。読めなければ省き、距離は未設定、的は既定にする。
+    distance?: number | null;
+    targetFaceId?: string;
     totalEnds: number;
     arrowsPerEnd: number;
     arrows: { endNumber: number; shotNumber: number; scoreStr: string }[];
@@ -183,7 +189,7 @@ function scoreIntOf(scoreStr: string): number {
 }
 
 // 写真から読んだラウンドを端末へ足す操作の列。先頭が作成(距離を素点入力で、位置キーの順に持つ。距離(m)は未設定、的は既定)、続いて矢の記録(射手は1、着弾位置なし)。
-// 通常の開始と同じ、屋外・リカーブ・名前なしで作る。
+// 種別と弓種は、読めたものを使い、無ければ通常の開始と同じ屋外・リカーブにする。名前なし。
 export function sheetRoundOperations(
   input: SheetRoundInput,
   newId: () => string,
@@ -198,11 +204,11 @@ export function sheetRoundOperations(
       eventId: newId(),
       id: newId(),
       positionKey,
-      distance: null,
-      isMarked: false,
+      distance: d.distance ?? null,
+      isMarked: d.distance != null,
       totalEnds: d.totalEnds,
       arrowsPerEnd: d.arrowsPerEnd,
-      targetFaceId: DEFAULT_TARGET_FACE_ID,
+      targetFaceId: d.targetFaceId ?? DEFAULT_TARGET_FACE_ID,
       mode: "shots" as const,
     };
   });
@@ -212,8 +218,8 @@ export function sheetRoundOperations(
     roundId,
     name: "",
     roundDate: input.roundDate,
-    format: "outdoor",
-    bowType: "recurve",
+    format: input.format ?? "outdoor",
+    bowType: input.bowType ?? "recurve",
     mode: "target",
     creatorUserId,
     distances,

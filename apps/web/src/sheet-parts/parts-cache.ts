@@ -6,9 +6,12 @@ export const PARTS_BASE = "/sheet-reading";
 export const LATEST_PATH = `${PARTS_BASE}/latest.json`;
 export const MANIFEST_PATH = `${PARTS_BASE}/manifest.json`;
 
+// 部品の一覧。groupを持つファイルは、その組を取得するときだけ取得する(モデルの精度の違いなど)。groupを持たないファイルは、常に取得する。
 export type PartsManifest = {
   version: string;
-  files: { name: string; size: number; hash: string }[];
+  files: { name: string; size: number; hash: string; group?: string }[];
+  // 取得し終えた組(取得し終えた版の一覧にだけ入る)。
+  fetched?: string;
 };
 
 export type PartsDeps = {
@@ -19,8 +22,8 @@ export type PartsDeps = {
 };
 
 export type PartsCache = {
-  // 最新の版を取得し、全て取れたら切り替える。取れなければ投げ、使っている版は変えない。
-  prepare(): Promise<void>;
+  // 最新の版の、組(group)のファイルを取得し、全て取れたら切り替える。取れなければ投げ、使っている版は変えない。
+  prepare(group: string): Promise<void>;
   // 部品のパス(一覧を含む)の応答。使える版が無い、またはその版のものでなければundefined。
   match(path: string): Promise<Response | undefined>;
 };
@@ -41,13 +44,18 @@ export function createPartsCache(deps: PartsDeps): PartsCache {
   }
 
   return {
-    async prepare() {
+    async prepare(group) {
       const latestResponse = await deps.fetch(LATEST_PATH);
       if (!latestResponse.ok) throw new Error("部品の一覧を取得できません。");
       const latest = (await latestResponse.json()) as PartsManifest;
-      if ((await currentManifest())?.version === latest.version) return;
+      const current = await currentManifest();
+      if (current?.version === latest.version && current.fetched === group)
+        return;
       const cache = await deps.caches.open(cacheNameOf(latest.version));
-      for (const file of latest.files) {
+      const wanted = latest.files.filter(
+        (f) => f.group === undefined || f.group === group,
+      );
+      for (const file of wanted) {
         const path = `${PARTS_BASE}/${latest.version}/${file.name}`;
         if (await cache.match(path)) continue;
         const response = await deps.fetch(path);
@@ -69,7 +77,10 @@ export function createPartsCache(deps: PartsDeps): PartsCache {
           }),
         );
       }
-      await cache.put(MANIFEST_PATH, Response.json(latest));
+      await cache.put(
+        MANIFEST_PATH,
+        Response.json({ ...latest, files: wanted, fetched: group }),
+      );
       for (const name of await deps.caches.keys()) {
         if (
           name.startsWith(CACHE_PREFIX) &&

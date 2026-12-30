@@ -3,13 +3,19 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { BusyButton } from "@/ui";
-import type { SheetRoundInput } from "../rules";
 import { useSheetReading } from "./sheet-reading-context";
+import type { SheetRead } from "./sheet-round";
 
 // 部品の準備ができたかを確かめる間隔(ミリ秒)。
 const POLL_MILLISECONDS = 2000;
 
-type Status = "preparing" | "ready" | "reading" | "nothing" | "failed";
+type Status =
+  | "preparing"
+  | "unsupported"
+  | "ready"
+  | "reading"
+  | "nothing"
+  | "failed";
 
 // 開始の画面の「写真から記録」。写真を選ぶ(端末の写真か、その場の撮影)と、端末の中で読み、読めた距離と矢でラウンドを始める。
 // 部品の取得が終わるまでは「準備中」で、押せない。読んだ結果は、専用の画面で確かめず、詳細で直す。
@@ -19,7 +25,7 @@ export function SheetReadingAction({
 }: {
   // 読んだ距離でラウンドを始め、作ったラウンドのIDを移る前に渡す。移ったら真。
   start(
-    distances: SheetRoundInput["distances"],
+    read: SheetRead,
     onCreated: (roundId: string) => void,
   ): Promise<boolean>;
   pollMilliseconds?: number;
@@ -30,7 +36,6 @@ export function SheetReadingAction({
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    reading.requestPreparation();
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const check = async () => {
@@ -38,14 +43,24 @@ export function SheetReadingAction({
       if (!active) return;
       if (version !== null) {
         setStatus((current) => (current === "preparing" ? "ready" : current));
+        void reading.warmUp().catch(() => {});
         return;
       }
       timer = setTimeout(check, pollMilliseconds);
     };
-    void check();
+    void (async () => {
+      // WebGPUを使えない端末は、部品を取得せず、使えないと伝える。
+      if ((await reading.support().catch(() => "none")) === "none") {
+        if (active) setStatus("unsupported");
+        return;
+      }
+      await reading.requestPreparation().catch(() => {});
+      await check();
+    })();
     return () => {
       active = false;
       clearTimeout(timer);
+      reading.release();
     };
   }, [reading, pollMilliseconds]);
 
@@ -54,13 +69,19 @@ export function SheetReadingAction({
     try {
       const result = await reading.read(photo);
       if (result.kind === "read") {
-        const moved = await start(result.distances, (roundId) =>
+        const moved = await start(result.read, (roundId) =>
           reading.origins.record(roundId, result.version),
         );
         if (!moved) setStatus("ready");
         return;
       }
-      setStatus(result.kind === "nothing" ? "nothing" : "preparing");
+      setStatus(
+        result.kind === "nothing"
+          ? "nothing"
+          : result.kind === "unsupported"
+            ? "unsupported"
+            : "preparing",
+      );
     } catch {
       setStatus("failed");
     }
@@ -68,15 +89,17 @@ export function SheetReadingAction({
 
   const busy = status === "reading";
   const notice =
-    status === "preparing"
-      ? "sheetReadPreparingNotice"
-      : status === "reading"
-        ? "sheetReadReading"
-        : status === "nothing"
-          ? "sheetReadNothing"
-          : status === "failed"
-            ? "sheetReadFailed"
-            : null;
+    status === "unsupported"
+      ? "sheetReadUnsupported"
+      : status === "preparing"
+        ? "sheetReadPreparingNotice"
+        : status === "reading"
+          ? "sheetReadReading"
+          : status === "nothing"
+            ? "sheetReadNothing"
+            : status === "failed"
+              ? "sheetReadFailed"
+              : null;
   return (
     <>
       <input
@@ -94,7 +117,7 @@ export function SheetReadingAction({
       <BusyButton
         type="button"
         variant="outline"
-        busy={busy || status === "preparing"}
+        busy={busy || status === "preparing" || status === "unsupported"}
         spinner={busy}
         data-testid="sheet-read-button"
         onClick={() => input.current?.click()}
